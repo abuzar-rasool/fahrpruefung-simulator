@@ -44,6 +44,8 @@ export function showReport() {
     ['Licht, Scheibenwischer, Schalten', 'Lights, wipers, gear changes', /^(lights|wiper|stall|hirev|lorev|coast)$/, !!(env.dark || env.wet || SIM.opt.trans === 'manual')],
     ['Grundfahraufgabe: Abbremsen mit höchstmöglicher Verzögerung', 'Basic task: emergency stop', /^gb$/, good.has('gbok')],
     ['Grundfahraufgabe: Rückwärtsfahren in eine Parklücke (längs)', 'Basic task: reverse parallel parking', /^park/, EX.seen.park],
+    ['Grundfahraufgabe: Rückwärtsfahren nach rechts um eine Ecke', 'Basic task: reversing round a corner to the right', /^rev(Bad|Minor|Look|Fast)$/, EX.seen.rev],
+    ['Grundfahraufgabe: Umkehren', 'Basic task: turning round', /^(turnBad|turnMoves)$/, EX.seen.turn],
   ];
   h += '<div class="h">Fahraufgaben · Driving tasks</div><table><tr><th>Aufgabe · Task</th><th class="n">leicht</th><th class="n">schwer</th></tr>';
   for (const [de, en, re, seen] of tasks) {

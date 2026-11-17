@@ -11,7 +11,7 @@ const out = new Map(), add = (de, en) => out.set(de, en);
 buildMap();
 for (const n of MAP.nodeList) for (const k in n.connMap) for (const c of n.connMap[k]) { const d = describe(n, c.in, c.out.id); if (d) add(d[0], d[1]); }
 const re = /(?:exSay|showInstr)\('((?:[^'\\]|\\.)*)', '((?:[^'\\]|\\.)*)'/g;
-for (const f of ['sim/examiner.js', 'app/main.js', 'ui/hud.js', 'ui/menu.js', 'ui/report.js']) { const src = fs.readFileSync(path.join(dir, 'js', f), 'utf8'); let m; while ((m = re.exec(src))) add(m[1], m[2]); }
+for (const f of ['sim/examiner.js', 'sim/basictasks.js', 'app/main.js', 'ui/hud.js', 'ui/menu.js', 'ui/report.js']) { const src = fs.readFileSync(path.join(dir, 'js', f), 'utf8'); let m; while ((m = re.exec(src))) add(m[1], m[2]); }
 add('Freies Fahren. Bitte fahren Sie los, ich sage die Richtung an.', 'Free practice. Pull out when ready, I will give directions.');
 add('Kein Problem, wir fahren anders weiter. Ich sage Ihnen den Weg an.', 'No problem, we will take another way. I will tell you where to go.');
 add('Kein Problem. Bitte fahren Sie geradeaus weiter, am Ende der Strecke wenden wir.', 'No problem. Please drive straight on; we will turn round at the end of the road.');

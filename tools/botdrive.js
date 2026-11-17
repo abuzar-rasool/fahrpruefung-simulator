@@ -8,7 +8,7 @@ import path from 'node:path';
 import { serve, browser, waitFor } from '../test/helpers/browser.js';
 
 const ROOT = path.join(import.meta.dirname, '..');
-const [range = '1-10', mode = 'exam', pre = '', cond = '', maxS = '1500'] = process.argv.slice(2);
+const [range = '1-10', mode = 'exam', pre = '', cond = '', maxS = '2400'] = process.argv.slice(2);
 const [a, b = a] = range.split('-').map(Number);
 const bot = fs.readFileSync(path.join(ROOT, 'tools', 'testbot.js'), 'utf8');
 

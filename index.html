@@ -110,6 +110,7 @@
   .pill.s1 { background: var(--amber); color: #2b1b00; } .pill.s2 { background: #ff6a3d; color: #2b0c00; } .pill.s3 { background: var(--sign-red); } .pill.s0 { background: var(--ok); color: #082512; }
   #crash .card { border-top: 6px solid var(--sign-red); width: min(560px, 100%); }
   #hint { position: fixed; bottom: 96px; left: 50%; transform: translateX(-50%); padding: 8px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; font-size: 14px; color: var(--ink); }
+  .disclaimer { margin: 16px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--dim); } .disclaimer .en { margin-top: 6px; }
   details.cover { margin-top: 22px; border: 1px solid var(--line); border-radius: 8px; padding: 10px 16px; }
   details.cover summary { cursor: pointer; font-weight: 600; }
   details.cover ul { list-style: none; padding: 0; margin: 8px 0 4px; display: grid; gap: 4px; font-size: 14px; }
@@ -350,6 +351,7 @@
     <div class="keys" id="keys"></div>
     <p><kbd>Esc</kbd> Pause · <kbd>T</kbd> letzten Hinweis erklären (explain the last note) · <kbd>1</kbd>–<kbd>5</kbd> Begrenzer auf 30 / 50 / 70 / 100 / 130 · <kbd>Shift</kbd> + Gas = Vollgas (Kickdown, übersteuert den Assistenten) · Gas kurz antippen = wenig Gas, halten = mehr Gas · Begrenzer hält die aktuelle Geschwindigkeit als Obergrenze · Gamepad wird erkannt (Stick lenken, Trigger Gas/Bremse, LB/RB Blinker, B Spiegel, Steuerkreuz ←/→ Schulterblick). Lenkräder mit Pedalen (z. B. Logitech G29/G920) werden direkt übernommen: Lenkwinkel 1:1, Gas, Bremse, Kupplung; Schaltwippen = Blinker bzw. Gänge. <b>Schaltgetriebe:</b> Kupplung halten, Gang mit hoch/runter wählen, Kupplung loslassen – sie kommt am Schleifpunkt langsam; dabei Gas geben. Abgewürgt? Kupplung ganz durchtreten startet den Motor. · Wheels with pedals are used directly; with the manual box hold the clutch, pick a gear, release and add gas.</p>
     </details>
+    <p class="bi blk disclaimer" id="disclaimer"><span class="de"><strong>Hinweis:</strong> Diese Simulation beruht auf dem eigenen Lernen und den Erfahrungen des Autors. Die Regeln sind so dargestellt, wie der Autor sie nach bestem Wissen verstanden hat – ohne Gewähr für Richtigkeit und Vollständigkeit. Sie ersetzt keine Fahrstunden bei einer Fahrschule und keine amtliche Prüfung. Maßgeblich sind allein die geltenden Vorschriften (StVO, FeV), deine Fahrlehrerin oder dein Fahrlehrer und die Prüferin oder der Prüfer.</span><span class="en"><strong>Note:</strong> This simulator is based on the author's own learning and experience. The rules are shown as the author understood them, to the best of their knowledge, with no guarantee that they are correct or complete. It does not replace lessons at a driving school or the official test. Only the rules in force (StVO, FeV), your driving instructor and your examiner are authoritative.</span></p>
   </div>
 </div>
 

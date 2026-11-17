@@ -7,8 +7,19 @@
   right before left from both sides, turning left with oncoming car and cyclist, leaving a side road with traffic
   from both sides, pedestrians crossing the street the player turns into. Up to 4 per exam, more in practice drives,
   where the examiner explains the order afterwards.
+- Basic tasks at a junction (`js/sim/basictasks.js`): **turning round** (Umkehren), judged by the method – reversing
+  right into a side street and driving out to the left is best; forwards in and reversing out, or turning on the road,
+  are allowed with a note – and **reversing round a corner to the right**, judged on kerb distance, angle, how far in,
+  corrections, looking round and walking pace. Other traffic waits while the car reverses at the junction.
+- Each exam picks its basic tasks as in FeV Anlage 7: parallel parking or reversing round a corner (this one ends the
+  drive), plus turning round and the emergency stop on the way. The demonstration driver and the test bot do them all.
+- Disclaimer on the start screen and in the README: the simulator reflects the author's own understanding of the
+  rules, without guarantee, and does not replace driving lessons or the official test.
 - Examiner rule: pedestrians crossing the street you turn into have priority (§ 9 (3) StVO). AI traffic, the
   demonstration driver and the test bot give way to them too.
+
+### Fixed
+- The demonstration driver now slows to walking pace in good time for a bus with hazard lights at its stop.
 
 ## 1.0.0 – 2026-11-17
 

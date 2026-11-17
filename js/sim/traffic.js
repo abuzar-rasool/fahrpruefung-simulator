@@ -118,7 +118,12 @@ export function narrowBusyFrom(e, idx) {
 export function zebraBusy(e) { for (const p of TR.peds) if (p.zebra && p.e === e && (p.state === 'wait' || p.state === 'cross')) return true; return false; }
 
 // Junction entry control: must v hold at the line before taking path c through node n?
+// Within 38 m of a junction used for a Grundfahraufgabe on this route?
+const taskSite = (x, z) => (MAP.role.sites || []).some((q) => { const n = MAP.nodes[q.node]; return hyp(x - n.x, z - n.z) < 38; });
+
 export function mustWait(v, n, c, front, dt) {
+  // the player is turning round or reversing at this junction (sim/basictasks.js): other traffic waits at the line
+  if (TR.hold && TR.hold.node === n && TR.hold.on && !v.isGhost && c.in !== TR.hold.free) return 1;
   if (n.type === 'light') {
     const st = sigState(n, c.in.id, TR.time, c.turn);
     if (st !== 'g' && !(st === 'y' && front < v.v * v.v / 6)) return 1;
@@ -281,6 +286,7 @@ export function trafficInit(player) {
       if (e.bay && e.bay.side === sd && q > e.bay.s0 - 7 && q < e.bay.s1 + 7) continue;
       if (e.rail != null && Math.abs(q - e.rail) < 14) continue;
       const p = e.poly.at(q), d = sd * (e.hw + 1.0 + rand(-0.05, 0.12));
+      if (taskSite(p.x, p.z)) continue;   // the junctions of the Grundfahraufgaben are kept free
       const c = { type: 'car', parked: true, x: p.x - p.dz * d, z: p.z + p.dx * d, h: Math.atan2(p.dz, p.dx) + (sd < 0 && !e.oneway ? Math.PI : 0) + rand(-0.04, 0.04), v: 0, len: 4.3, wid: 1.8, ind: 0, brake: false, color: pick(CAR_COLORS) };
       if (!kerbCheck || !kerbCheck(c)) TR.parked.push(c);   // not onto a prop, sign, tree, drive or bus stop (render/scenery.js)
     }
