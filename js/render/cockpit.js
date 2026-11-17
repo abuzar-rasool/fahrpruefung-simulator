@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { TAU, clamp, kmh } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { TR } from '../sim/traffic.js';

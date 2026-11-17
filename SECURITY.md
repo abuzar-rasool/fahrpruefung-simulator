@@ -16,7 +16,7 @@ This is a private repository. Please report a security problem directly to the o
 - **No HTML from data.** Texts that come from settings or faults are escaped (`escHtml` in `js/core/util.js`).
 - **Stored settings are checked** (`js/ui/settings.js`): only a plain object, no prototype keys, key bindings only as
   key codes. A browser test tries a crafted entry (`test/e2e/game.test.js`).
-- **Local servers bind to 127.0.0.1 only** (`tools/serve.py`, `tools/livelog_server.py`); the log server accepts
+- **Local servers bind to 127.0.0.1 only** (the Vite dev server, `tools/livelog_server.py`); the log server accepts
   requests only from the game's local address and limits the request size.
 - **Dependencies** are only test tools (ESLint, Playwright). `npm audit` reports no known problem; Dependabot
   checks them weekly.

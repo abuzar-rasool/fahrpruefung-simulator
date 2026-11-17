@@ -6,6 +6,9 @@ release, **v1.0.0**. Until then the version is 0.x.
 ## Unreleased (towards v1.0.0)
 
 ### Changed
+- Built with Vite: `npm start` runs the dev server (with reload), `npm run build` bundles the game into `dist/`,
+  three.js comes from npm instead of a copied vendor file, the developer drive log loads only with `?live`, audio
+  moved to `public/audio`. Tests and the bot run against the built game.
 - Code audit: removed the head-tracking research notes (now built in), a dead function (`envSet`), two unread
   settings, unused styles and a global left over from the old script version; about 100 exports used only inside
   their own module are no longer exported; the Blender scripts' intermediate `models/*.glb` are no longer tracked.
