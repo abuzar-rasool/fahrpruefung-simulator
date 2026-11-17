@@ -1161,6 +1161,20 @@ const LOOKS = {
     roofs: [0x84392c, 0x55555c, 0x3f4247, 0x7a4c3c],
     brick: 0.45,
   },
+  gewerbe: {
+    floors: -1,
+    maxFloors: 2,
+    width: 2.1,
+    gap: 1.3,
+    front: 1.7,
+    shops: 0,
+    timber: 0,
+    flat: 1,
+    roofK: 1,
+    trees: 0.3,
+    walls: [0xc9ced3, 0xb7c0c8, 0xd8dcdf, 0x9fb0bd, 0xe1e3e4, 0xa9b4bb],
+    roofs: [0x55555c],
+  },
   vorstadt: {
     floors: 0,
     maxFloors: 2,
@@ -1262,6 +1276,7 @@ export function buildScenery(scene) {
 
   for (const e of M.edgeList)
     if (e.town) {
+      const lk = e.centre ? LOOKS.gewerbe : look;
       const urban = e.kind === 'main';
       const mid = e.kind === 'town';
       for (const side of [1, -1]) {
@@ -1269,16 +1284,20 @@ export function buildScenery(scene) {
         const row = { e, side, list: [] };
         rows.push(row);
         while (s < e.len - e.trimB - 8) {
+          if (e.centre && side === e.bay.side && s + 12 > e.bay.s0 - 24 && s < e.bay.s1 + 24) {
+            s += 6;
+            continue;
+          }
           const base = urban ? (W3.wrng() < 0.45 ? 4 : 3) : mid ? (W3.wrng() < 0.5 ? 3 : 2) : W3.wrng() < 0.25 ? 1 : 2;
-          const w = (urban ? wr(9, 15) : wr(8.5, 12.5)) * look.width;
+          const w = (urban ? wr(9, 15) : wr(8.5, 12.5)) * lk.width;
           const dp = wr(8.5, 11);
-          const floors = Math.max(1, Math.min(urban ? 5 : look.maxFloors || 5, base + look.floors));
+          const floors = Math.max(1, Math.min(urban ? 5 : lk.maxFloors || 5, base + lk.floors));
           const bay =
             (e.bay && e.bay.side === side && s + w + 3 > e.bay.s0 - 8 && s < e.bay.s1 + 8) ||
             (e.bus && e.bus.side === side && s + w + 3 > e.bus.s - 26 && s < e.bus.s + 26);
-          const close = look.front < 0.5;
+          const close = lk.front < 0.5;
           const p = e.poly.at(s + w / 2);
-          const front = e.hw + e.sw + (urban || close ? wr(0.4, 1.2) : wr(3, 6) * look.front) + (bay ? 3.4 : 0);
+          const front = e.hw + e.sw + (urban || close ? wr(0.4, 1.2) : wr(3, 6) * lk.front) + (bay ? 3.4 : 0);
           const set = front + dp / 2;
           const x = p.x - p.dz * side * set;
           const z = p.z + p.dx * side * set;
@@ -1310,14 +1329,104 @@ export function buildScenery(scene) {
               s1: s + w,
               bay,
               close,
+              lk,
             };
             house(b);
             row.list.push(b);
           }
-          s += w + (urban ? wr(0.3, 1.6) : (mid ? wr(1.5, 4) : wr(3.5, 7.5)) * look.gap);
+          s += w + (urban ? wr(0.3, 1.6) : (mid ? wr(1.5, 4) : wr(3.5, 7.5)) * lk.gap);
         }
       }
     }
+  const centreEdge = M.edgeList.find((e) => e.centre && e.bay);
+  if (centreEdge) testCentre(centreEdge);
+  function testCentre(e) {
+    const side = e.bay.side;
+    const sm = (e.bay.s0 + e.bay.s1) / 2;
+    const p = e.poly.at(sm);
+    const width = 34;
+    const depth = 15;
+    const forecourt = 11;
+    const kerb = e.hw + e.sw + 2.5;
+    const set = kerb + forecourt + depth / 2;
+    const x = p.x - p.dz * side * set;
+    const z = p.z + p.dx * side * set;
+    const b = {
+      x,
+      z,
+      ax: p.dx,
+      az: p.dz,
+      fx: p.dz * side,
+      fz: -p.dx * side,
+      w: width,
+      dp: depth,
+      floors: 2,
+      urban: false,
+      mid: true,
+      zone: false,
+      front: kerb + forecourt,
+      sd: e.hw + e.sw,
+      hedge: false,
+      s0: sm - width / 2,
+      s1: sm + width / 2,
+      bay: true,
+      close: false,
+      lk: Object.assign({}, LOOKS.gewerbe, { walls: [0xeef0f1], flat: 1 }),
+    };
+    blds.push({ x, z, r: width / 2 + 1 });
+    OBST.push({ x, z, hl: width / 2, hw: depth / 2, c: p.dx, s: p.dz });
+    house(b);
+    const P = (a, f, y) => [x + b.ax * a + b.fx * f, y, z + b.az * a + b.fz * f];
+    const hd = depth / 2;
+    G.plain.color(0x5a5f64);
+    G.plain.quad(
+      P(-width / 2 - 4, hd, 0.04),
+      P(width / 2 + 4, hd, 0.04),
+      P(width / 2 + 4, hd + forecourt, 0.04),
+      P(-width / 2 - 4, hd + forecourt, 0.04),
+    );
+    G.plain.color(0xf2f2ee);
+    for (let a = -width / 2; a <= width / 2; a += 2.6) G.plain.box(P, a - 0.06, a + 0.06, hd + 1, hd + 6, 0.04, 0.06);
+    G.plain.color(0x2f6f78);
+    G.plain.box(P, -6, 6, hd, hd + 2.4, 3.05, 3.3);
+    G.plain.color(0xc9ced3);
+    for (const a of [-5.6, 5.6]) G.plain.box(P, a - 0.08, a + 0.08, hd + 2.2, hd + 2.36, 0.3, 3.05);
+    const flags = [
+      [0x1f3f8f, 0x1f3f8f, 0x1f3f8f],
+      [0x111111, 0xd0202f, 0xf3c300],
+      [0xffffff, 0x2f6f78, 0xffffff],
+    ];
+    flags.forEach((cols, i) => {
+      const a = -width / 2 - 2.5 + i * 1.6;
+      const f = hd + forecourt - 1.2;
+      G.plain.color(0xd8dcdf);
+      G.plain.box(P, a - 0.05, a + 0.05, f - 0.05, f + 0.05, 0, 8);
+      cols.forEach((c, k) => {
+        G.plain.color(c);
+        G.plain.box(P, a + 0.06, a + 0.1, f - 0.02, f + 0.02, 7.6 - (k + 1) * 0.6, 7.6 - k * 0.6);
+        G.plain.box(P, a + 0.06, a + 1.3, f - 0.015, f + 0.015, 7.6 - (k + 1) * 0.6, 7.6 - k * 0.6);
+      });
+    });
+    const c = document.createElement('canvas');
+    c.width = 1024;
+    c.height = 96;
+    const g = c.getContext('2d');
+    g.fillStyle = '#2f6f78';
+    g.fillRect(0, 0, 1024, 96);
+    g.fillStyle = '#ffffff';
+    g.font = 'bold 46px Arial';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('PRÜFSTELLE · Fahrerlaubnisprüfung', 512, 50);
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(11.6, 1.09),
+      new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(c) }),
+    );
+    const q = P(0, hd + 0.12, 3.95);
+    sign.position.set(q[0], q[1], q[2]);
+    sign.rotation.y = Math.atan2(b.fx, b.fz);
+    scene.add(sign);
+  }
   function house(b) {
     const P = (a, f, y) => [b.x + b.ax * a + b.fx * f, y, b.z + b.az * a + b.fz * f];
     const W = (a, f) => [b.x + b.ax * a + b.fx * f, b.z + b.az * a + b.fz * f];
@@ -1325,17 +1434,18 @@ export function buildScenery(scene) {
     const hw = b.w / 2;
     const hd = b.dp / 2;
     const H = b.floors * 3 + 0.3;
-    let wc = wallC[Math.floor(wr(0, wallC.length))];
+    const walls = b.lk.walls || wallC;
+    let wc = walls[Math.floor(wr(0, walls.length))];
     const shade = wr(0.92, 1.04);
     let g = b.zone && W3.wrng() < 0.55 ? G.winS : G.win;
     const nu = Math.max(2, Math.round(b.w / 3));
     const nd = Math.max(2, Math.round(b.dp / 3.2));
-    if (g === G.win && !b.zone && R2() < (look.brick || (b.urban ? 0.22 : 0.3))) {
+    if (g === G.win && !b.zone && R2() < (b.lk.brick || (b.urban ? 0.22 : 0.3))) {
       g = G.brick;
       wc = pick([0xffffff, 0xf2e6e0, 0xe8dcd4, 0xfff4ea]);
     }
-    const timber = R2() < look.timber;
-    const flat = !b.urban && R2() < look.flat;
+    const timber = R2() < b.lk.timber;
+    const flat = !b.urban && R2() < b.lk.flat;
     if (timber) {
       g = G.win;
       wc = pick([0xf6efdc, 0xf2e6c8, 0xeee3cc, 0xf4ecdf]);
@@ -1349,7 +1459,7 @@ export function buildScenery(scene) {
     G.plain.box(P, -hw - 0.04, hw + 0.04, -hd - 0.04, hd + 0.04, 0, 0.32);
     let da = null;
     let shop = false;
-    if ((b.urban && W3.wrng() < look.shops) || (b.mid && b.close && W3.wrng() < (look.midShops || 0))) {
+    if ((b.urban && W3.wrng() < b.lk.shops) || (b.mid && b.close && W3.wrng() < (b.lk.midShops || 0))) {
       shop = true;
       b.shop = true;
       G.shop.seed = wallSeed(b, 1, 2);
@@ -1435,8 +1545,9 @@ export function buildScenery(scene) {
     if (flat) flatRoof(P, hw, hd, H, wc, shade);
     else {
       const o = 0.5;
-      const rh = b.dp * (b.urban ? 0.24 : wr(0.3, 0.42)) * look.roofK;
-      const rc = roofC[Math.floor(wr(0, roofC.length))];
+      const rh = b.dp * (b.urban ? 0.24 : wr(0.3, 0.42)) * b.lk.roofK;
+      const roofs = b.lk.roofs || roofC;
+      const rc = roofs[Math.floor(wr(0, roofs.length))];
       const ru = b.w / 2.2;
       const rv = Math.hypot(hd + o, rh) / 1.6;
       G.roof.color(rc);
@@ -1618,7 +1729,7 @@ export function buildScenery(scene) {
       const w = W(ba + k * 0.68, f0 - 0.9);
       put('wheeliebin', w[0], w[1], ry + rr(-0.1, 0.1), { c: binC[(k * 2 + Math.floor(R2() * 3)) % binC.length] });
     }
-    if (R2() < 0.45 * look.trees) {
+    if (R2() < 0.45 * b.lk.trees) {
       const w = W(rr(-hw + 1, gap0 - 1), (hd + f0) / 2);
       gardenTrees.push({ x: w[0], z: w[1], k: rr(0.32, 0.5), sp: pick([0, 1, 2, 3, 6, 7]) });
     }

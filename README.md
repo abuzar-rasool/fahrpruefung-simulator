@@ -101,6 +101,8 @@ Every town is different, but a town number always gives the same town and route 
   junction with you at the same moment, and you work out who goes first. In practice drives the examiner explains
   the order afterwards.
 - 🚶 Pedestrians crossing the street you turn into have priority (§ 9 StVO), with or without a zebra crossing.
+- 🏢 **Start at the test centre**: the drive begins in front of the test centre on the edge of town, in a small
+  business area, and ends with parking nearby, like the real test.
 - 🏘️ **Four kinds of town**: a small town, an old town with half-timbered houses in narrow rows, a village with big
   gardens, and a suburb with modern flat-roofed houses. Each town number has its own; pick one in the menu.
 - 🪧 **Real German traffic signs**: the official drawings, not look-alikes. And a real **sign forest**: street names
@@ -230,8 +232,9 @@ The plan, kept up to date with every change. Ticked items are on `main`.
 - [x] Kerb: a light touch is a minor fault, driving over it a serious one; practice drives warn before it happens
 - [x] Clearer directions: the instruction card disappears once you have followed it, I (or a click) repeats it,
       and the sat-nav card pulses when the turn is close
-- [ ] The drive starts at a test centre (like a TÜV/DEKRA site) and ends back there
-- [ ] More variety between town numbers: different street layouts and routes, not only a different look
+- [x] The drive starts at a test centre on the edge of town and ends with parking near it
+- [x] Each town number takes the exam items in its own order
+- [ ] Different street layouts per town number (the street grid is still the same skeleton)
 
 **Look and feel**
 - [x] Real German traffic signs and a realistic sign forest; no sign hides another
