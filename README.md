@@ -10,7 +10,7 @@
   <img alt="Runs in the browser" src="https://img.shields.io/badge/runs_in-the_browser-2b6cb0">
   <img alt="No install" src="https://img.shields.io/badge/install-none-2f855a">
   <img alt="German and English" src="https://img.shields.io/badge/language-Deutsch_%C2%B7_English-c05621">
-  <img alt="Tests" src="https://img.shields.io/badge/tests-134_passing-2f855a">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-135_passing-2f855a">
   <img alt="Logic coverage" src="https://img.shields.io/badge/logic_coverage-92%25-2f855a">
   <img alt="Licence" src="https://img.shields.io/badge/licence-all_rights_reserved-4a5568">
 </p>
@@ -93,7 +93,8 @@ Every town is different, but a town number always gives the same town and route 
   matter to you, and no sign hides another one.
 - 🛣️ **Lanes with arrows**: at traffic lights the left-turn lane has its own light. The sat-nav shows which lane you
   need, the examiner reminds you in practice drives, and in the test the wrong lane (or the red arrow of the way you
-  took) counts as it would in real life.
+  took) counts as it would in real life. Too late to change lanes? Stay in your lane: in practice the examiner tells
+  you so at once and gives you a new way, like an instructor.
 - 🌧️ **Speed limits with a condition**: "70 bei Nässe" counts only when the road is wet, "30, 22–6 h" only at night.
   The examiner checks exactly that.
 - ⚠️ Surprises like in real traffic: a car pulling out, a door that opens, a ball and a child on the road, a bus
