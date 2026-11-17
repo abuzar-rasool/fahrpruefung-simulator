@@ -95,6 +95,17 @@ test('the demonstration shows its looks: the view turns for mirror and shoulder 
     return max;
   });
   assert.ok(maxYaw > 1.2, `the view never turned to a shoulder check (max ${maxYaw.toFixed(2)} rad)`);
+  const glances = await g.page.evaluate(() => {
+    startDrive('demo');
+    const seen = new Set();
+    for (let i = 0; i < 60 * 30; i++) {
+      step(DT);
+      if (P.lookAt) seen.add(P.lookAt);
+    }
+    return [...seen].sort();
+  });
+  for (const k of ['mirror', 'mirrorL', 'shL'])
+    assert.ok(glances.includes(k), `pulling out, the demo never looked at ${k} (saw ${glances})`);
   await g.page.context().close();
 });
 
