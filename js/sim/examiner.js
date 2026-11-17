@@ -852,13 +852,24 @@ export function roadChecks(dt) {
     exCrash('offroad', 'Abkommen von der Fahrbahn', 'Left the road');
     return;
   }
-  if (!bay && far + 0.9 > 0.15 && P.v > 0.5)
+  const kerbOverlap = far + P.wid / 2;
+  EX.kerbGap = bay ? null : -kerbOverlap;
+  if (!bay && kerbOverlap > 0.6 && P.v > 0.5)
     exFault(
       'kerb',
       2,
       'FP',
       e.sw ? 'Überfahren des Bordsteins' : 'Überfahren der Fahrbahnbegrenzung',
       e.sw ? 'Drove over the kerb' : 'Drove over the edge of the road',
+      8,
+    );
+  else if (!bay && kerbOverlap > 0.15 && P.v > 0.5)
+    exFault(
+      'kerbTouch',
+      1,
+      'FP',
+      e.sw ? 'Bordstein berührt (zu dicht am rechten Fahrbahnrand)' : 'Fahrbahnbegrenzung berührt',
+      e.sw ? 'Touched the kerb (too close to the right-hand edge)' : 'Touched the edge of the road',
       8,
     );
   if (e.oneway) {
