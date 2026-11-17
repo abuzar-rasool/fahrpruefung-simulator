@@ -1,6 +1,3 @@
-// Integration: the demonstration driver (js/sim/autopilot.js) drives complete exams with real traffic and the full
-// examiner (js/sim/examiner.js). A careful driver must finish the route with no serious fault and no crash. This
-// exercises the route guidance, every junction type, the Autobahn, the special scenarios and the parking task.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EX } from '../../js/sim/examiner.js';
@@ -9,7 +6,6 @@ import { driveStep, startSimDrive } from '../../js/sim/drive.js';
 import { town } from '../helpers/game.js';
 
 const DT = 1 / 60;
-// The same simulation as a demonstration drive in the page (app/main.js startDrive + step), without drawing
 function demoExam(seed) {
   town(seed); startSimDrive('demo');
   for (let i = 0; i < 60 * 2200 && EX.phase === 'drive' && !EX.crash && AP.on; i++) driveStep(DT, {}, null);

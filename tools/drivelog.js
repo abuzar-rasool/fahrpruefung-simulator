@@ -1,12 +1,4 @@
 #!/usr/bin/env node
-// Reads the live drive log (logs/live-<date>.jsonl, written by tools/livelog_server.py) and prints faults as plain text.
-//   node tools/drivelog.js              the newest fault (minor or worse)
-//   node tools/drivelog.js 3            fault number 3 (as shown by --list); -2 = the second newest
-//   node tools/drivelog.js --list       one line per fault
-//   node tools/drivelog.js --all        every fault, one after another
-//   node tools/drivelog.js --watch      follow the log: one line per new start / fault / end
-//   --file logs/live-2026-11-16.jsonl   read this file (default: the newest live-*.jsonl)
-//   --praise                            also count sev 0 entries (praise)
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -15,11 +7,11 @@ const args = process.argv.slice(2), opt = (k) => args.includes(k), val = (k) => 
 const withPraise = opt('--praise');
 
 function newestLog() {
-  let fl = []; try { fl = fs.readdirSync(LOGS).filter((f) => /^live-.*\.jsonl$/.test(f)).sort(); } catch (e) { /* none */ }
+  let fl = []; try { fl = fs.readdirSync(LOGS).filter((f) => /^live-.*\.jsonl$/.test(f)).sort(); } catch (e) { }
   return fl.length ? path.join(LOGS, fl[fl.length - 1]) : null;
 }
 function readEvents(file) {
-  const out = []; for (const ln of fs.readFileSync(file, 'utf8').split('\n')) { if (!ln.trim()) continue; try { out.push(JSON.parse(ln)); } catch (e) { /* partial line */ } } return out;
+  const out = []; for (const ln of fs.readFileSync(file, 'utf8').split('\n')) { if (!ln.trim()) continue; try { out.push(JSON.parse(ln)); } catch (e) { } } return out;
 }
 const isFault = (e) => e.type === 'fault' && (withPraise || e.fault.sev >= 1);
 const SEV = ['praise', 'minor', 'SEVERE', 'FAIL'];
@@ -41,7 +33,6 @@ function report(e, k) {
   P('  Screenshot: ' + (e.shotPath ? path.join(ROOT, e.shotPath) : 'none (' + (e.shotWhy || e.shotErr || '?') + ')') + (e.shotBlank ? '   WARNING: blank' : ''));
   const p = e.now && e.now.p;
   if (p) P('  Car now: ' + f1(p.kmh) + ' km/h, gas ' + f1(p.gas) + ', brake ' + f1(p.brk) + ', ind ' + (p.ind < 0 ? 'L' : p.ind > 0 ? 'R' : '-') + ', ' + (p.jx ? 'inside junction ' + p.jx + ' via ' + turnTxt(p.conn) : 'edge ' + p.e + ' dir ' + p.dir + ' lat ' + f1(p.lat) + '/' + f1(p.lw)) + (p.ap ? ', next junction ' + p.ap.node + ' (' + p.ap.type + ') in ' + f1(p.ap.dist) + ' m via ' + turnTxt(p.ap.conn) : '') + ', stood ' + f1(p.waitT) + ' s');
-  // What the car did in the 10 s before
   const buf = (e.buf || []).filter((s) => s.t >= e.t - 10.05);
   if (buf.length) {
     P('');
@@ -53,16 +44,13 @@ function report(e, k) {
       const where = q.jx ? 'IN ' + q.jx + ' ' + (q.conn ? q.conn.turn : '') : (q.e || '?') + (q.ap ? ' ->' + q.ap.node + ' ' + f1(q.ap.dist) + 'm' : '');
       P('   ' + lpad(f1(s.t), 6) + ' ' + lpad(f1(q.kmh), 6) + ' ' + lpad(f1(q.gas), 4) + ' ' + lpad(f1(q.brk), 4) + '  ' + pad(q.ind < 0 ? 'L' : q.ind > 0 ? 'R' : '-', 3) + ' ' + pad(where, 28) + ' ' + lpad(f1(q.lat), 5) + '  ' + pad(q.sig || (q.stopSign ? 'STOP' : '-'), 4) + ' ' + lpad(q.yaw != null ? Math.round(q.yaw * 57.3) : '-', 5) + '  ' + (s.look ? s.look.look + '@' + f1(s.look.simT) : '-') + (s === buf[buf.length - 1] ? '   <- fault' : ''));
     }
-    // Stop phases (< 1 km/h)
     const stops = []; let st = null;
     for (const s of buf) { if (s.p.kmh < 1) { if (!st) st = { a: s.t, b: s.t, where: s.p.ap ? s.p.ap.node + ' ' + f1(s.p.ap.dist) + ' m before' : s.p.jx ? 'inside ' + s.p.jx : s.p.e }; else st.b = s.t; } else if (st) { stops.push(st); st = null; } }
     if (st) stops.push(st);
-    // View turned past the shoulder-check angle (72 deg; + = left), with how long and how far
     if (buf.some((x) => x.p.yaw != null)) { const sw = []; let cur = null; for (const x of buf) { const d = (x.p.yaw || 0) * 57.3; if (Math.abs(d) > 72) { if (!cur) cur = { a: x.t, b: x.t, mx: d }; else { cur.b = x.t; if (Math.abs(d) > Math.abs(cur.mx)) cur.mx = d; } } else if (cur) { sw.push(cur); cur = null; } } if (cur) sw.push(cur);
       P('  View past 72° (shoulder view): ' + (sw.length ? sw.map((x) => f1(x.a) + '-' + f1(x.b) + ' s, max ' + Math.round(x.mx) + '° ' + (x.mx > 0 ? 'left' : 'right')).join('; ') : 'none') + '   head tracking: ' + (buf[buf.length - 1].p.ht || '?')); }
     P('  Stops in this window: ' + (stops.length ? stops.map((x) => f1(x.a) + '-' + f1(x.b) + ' s (' + f1(x.b - x.a) + ' s, ' + x.where + ')').join('; ') : 'none'));
   }
-  // Junction and right of way
   const j = e.jc;
   P('');
   if (j) {
@@ -78,7 +66,6 @@ function report(e, k) {
   if (e.trEvents && e.trEvents.length) P('  Hard-brake events right now: ' + e.trEvents.map((x) => x.type + ' veh #' + x.veh + ' acc ' + x.acc + (x.ab ? ' (Autobahn)' : '')).join('; '));
   if (e.ex) P('  Examiner: limit ' + e.ex.limit + ', next instruction ' + JSON.stringify(e.ex.plan0) + ', last exit ' + (e.ex.lastExit ? e.ex.lastExit.node + ' at ' + e.ex.lastExit.t : '-') + ', lead ' + (e.ex.lead != null && e.ex.leadGap < 1e6 ? '#' + e.ex.lead + ' gap ' + f1(e.ex.leadGap) + ' m' : '-') + ', task ' + (e.ex.task || '-'));
   if (e.looks && e.looks.length) P('  Looks (last 10 s): ' + e.looks.filter((l) => l.simT != null && l.simT > e.t - 10).map((l) => l.look + '@' + f1(l.simT) + '(' + l.src + ')').join(' ') || '-');
-  // Vehicles near at the fault, and how the closest ones moved
   const o = (e.now && e.now.o) || [];
   if (o.length) {
     P('');
@@ -100,7 +87,6 @@ function report(e, k) {
 
 const file = val('--file') || newestLog();
 if (opt('--watch')) {
-  // Follow the newest log (a new date starts a new file) and print one line per event, except the 1 Hz track
   let cur = file, pos = cur && fs.existsSync(cur) ? fs.statSync(cur).size : 0, k = cur && fs.existsSync(cur) ? readEvents(cur).filter(isFault).length : 0, rest = '';
   console.log('watching ' + (cur || LOGS + '/live-*.jsonl') + ' (faults so far: ' + k + ')');
   setInterval(() => {

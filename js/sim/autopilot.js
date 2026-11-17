@@ -1,5 +1,3 @@
-// Demonstration drive: drives the player's car along the examiner's route the way a careful
-// learner should (indicators, mirror and shoulder checks, giving way). Also used for testing.
 import { clamp, hyp, ms, wrapPi } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { AB, MAP, START } from '../core/map.js';
@@ -15,9 +13,8 @@ export function apStart() { AP.on = true; AP.mode = 'pull'; AP.t = 0; AP.g = nul
 export function apRoute(g) {
   const n = endNode(g.e, g.idx), st = EX.plan.slice(0, 3).find((s) => s.node === n.id && !s.ab);
   if (st) { const c = connFor(n, g.e, st.out); if (c) g.next = c; }
-  // turning round or reversing round a corner: first straight on past the side street
   const T = EX.task; if (T && T.corner && !T.passed && g.e === T.I.A && g.idx === T.I.ai) g.next = T.I.approach;
-  if (!g.conn) g.poly = (g.next && g.next.appr) || laneOf(g, g.e, g.idx);   // left-turn lane only when the route turns left
+  if (!g.conn) g.poly = (g.next && g.next.appr) || laneOf(g, g.e, g.idx);
 }
 export function apStep(dt, P) {
   AP.t += dt; P.brakeIn = 0; P.throttle = 0;
@@ -38,14 +35,10 @@ export function apStep(dt, P) {
   if (!g.conn) apRoute(g);
   const sir = TR.siren && !TR.siren.dead && EX.sir && !EX.sir.done;
   if (sir) { exLook('mirror'); g.v = Math.max(Math.min(g.v, ms(40)), g.v - 3 * dt); }
-  // a parked car indicating to pull out ahead, or a bus indicating to leave its stop: ease off, be ready to brake
   for (const w of TR.veh) if (w.pull && hyp(w.x - P.x, w.z - P.z) < 45 && (w.x - P.x) * Math.cos(P.h) + (w.z - P.z) * Math.sin(P.h) > 0) g.v = Math.max(Math.min(g.v, ms(14)), g.v - 3.5 * dt);
   { const b = TR.bus; if (b && (b.st === 'out' || (b.st === 'go' && b.lo > 0.6)) && !g.conn && g.e === b.e && g.idx === b.idx) { const bd = b.s - g.s - 12; if (bd > -6 && bd < 45) g.v = Math.min(g.v, Math.sqrt(2 * 2 * Math.max(0, bd))); } }
-  // a bus at its stop with hazard lights on: pass it at walking pace (brake in good time)
   if (TR.bus && TR.bus.haz && g.e.bus && !g.conn) { const es = edgeS(g), ahead = g.idx === 0 ? g.e.bus.s - es : es - g.e.bus.s; if (ahead > -8 && ahead < 70) g.v = Math.min(g.v, Math.sqrt(ms(8) ** 2 + 2 * 1.6 * Math.max(0, ahead - 10))); }
-  // a ball rolls onto the road: brake at once, a child may follow
   if (EX.ballEv && !EX.ballEv.done) g.v = Math.max(Math.min(g.v, ms(8)), g.v - 6 * dt);
-  // a car door opening ahead on the right: wait behind it until it is shut again
   if (EX.doorEv && EX.doorEv.c.door > 0.02 && !g.conn) { const q = doorTip(EX.doorEv.c), pr = g.poly.project(q.x, q.z), dd = pr.s - g.s - g.len / 2; if (pr.dist < 1.85 && dd > -1 && dd < 45) g.v = Math.min(g.v, Math.sqrt(2 * 2.5 * Math.max(0, dd - 3))); }
   if (SIM.env) { if (SIM.env.dark || SIM.env.rain || SIM.env.fog) P.lights = true; if (SIM.env.rain) P.wiper = true; }
   navInfo(g); stepVeh(g, dt);
@@ -72,21 +65,17 @@ export function apStep(dt, P) {
     off = AP.off * (1 - smooth(clamp((g.s - AP.s0) / 12, 0, 1))); if (off > 0.3) ind = -1; else if (off < 0.01) AP.off = 0;
   }
   if (EX.task && EX.task.type === 'park' && g.e.id === MAP.role.park && !g.conn) {
-    // Drive on past the gap and stop level with the front car, then reverse in (apPark)
     const G = parkPose(), dist = (G.gu0 + G.gu1) / 2 + 5.9 - G.u;
     ind = 1; exLook('mirror');
     g.v = Math.min(g.v, Math.sqrt(2 * Math.max(0, dist))); if (dist < 0.05) { g.v = 0; AP.mode = 'park'; AP.pk = { ph: 'look', t: 0 }; }
   }
   if (EX.task && EX.task.corner && g.e === EX.task.I.B && g.idx === EX.task.I.iB && !g.conn) {
-    // past the side street: indicate right and stop about a car length beyond it, then reverse in (apCorner)
     const dist = EX.task.I.stopS - g.s; ind = 1; exLook('mirror');
     g.v = Math.min(g.v, Math.sqrt(2 * Math.max(0, dist))); if (dist < 0.05) { g.v = 0; AP.mode = 'corner'; AP.ck = { ph: 'look', t: 0 }; }
   }
   if (EX.task && EX.task.type === 'gb' && EX.task.st === 2) { g.v = Math.max(0, g.v - 9 * dt); P.brakeIn = 1; }
   if (sir && !g.conn && !g.e.zone) { AP.sirOff = Math.min(0.45, (AP.sirOff || 0) + 0.4 * dt); } else AP.sirOff = Math.max(0, (AP.sirOff || 0) - 0.4 * dt);
   off += AP.sirOff;
-  // Heading from a chord along the path (the polyline's own segments would turn the view in steps of several degrees
-  // in a bend), plus the sideways drift of the offset; both smoothed, so the view turns as smoothly as when you drive.
   const p = g.poly.at(g.s), ca = g.poly.at(g.s - 1.2), cb = g.poly.at(g.s + 1.2);
   const drift = g.v > 0.5 ? clamp(Math.atan((off - AP.prevOff) / (g.v * dt)), -0.3, 0.3) : 0; AP.prevOff = off;
   const ht = Math.atan2(cb.z - ca.z, cb.x - ca.x) + drift, h = P.h + wrapPi(ht - P.h) * Math.min(1, dt * 12);
@@ -102,13 +91,12 @@ export function apAb(dt, P) {
     if (a.x > AB.accel[0] + 30) {
       exLook('mirror'); exLook('shL');
       if ((a.v > ms(74) || a.x > AB.accel[1] - 20) && free(AB.laneE[0])) { a.ph = 'cruise'; a.tz = AB.laneE[0]; a.hold = 3.5; }
-      // no gap yet: pass a slower car alongside if that fits into the lane that is left, otherwise drop back behind it
       let al = null; for (const c of TR.ab) if (c.dir > 0 && Math.abs(c.z - AB.laneE[0]) < 2.6 && c.x - a.x > -20 && c.x - a.x < 30 && (!al || Math.abs(c.x - a.x) < Math.abs(al.x - a.x))) al = c;
       if (al) { const need = (al.x - a.x + al.len / 2 + 2.2 + 16) / Math.max(0.1, a.v + 1 - al.v), left = (AB.accel[1] - 30 - a.x) / Math.max(a.v, 1); v0 = need < left ? ms(115) : Math.max(ms(62), al.v - ms(24)); }
       else if (a.x > AB.accel[1] - 120) v0 = ms(85);
       a.v = Math.min(a.v, Math.sqrt(8 * Math.max(0, AB.accel[1] + 35 - a.x)));
     }
-    if (a.v < Math.min(v0, ms(100))) a.v += 0.9 * dt;   // full throttle on the acceleration lane
+    if (a.v < Math.min(v0, ms(100))) a.v += 0.9 * dt;
   } else if (a.ph === 'cruise') {
     if (a.hold > 0) { a.hold -= dt; ind = -1; }
     if (a.x > 2110) { ind = 1; exLook('mirror'); if (a.x > 2170) exLook('shR'); }
@@ -127,7 +115,6 @@ export function apAb(dt, P) {
   }
 }
 
-// Reverse parking by the textbook method, moved kinematically about the rear axle
 export function apPark(dt, P) {
   const K = AP.pk, G = parkPose(), R = CAR.L / Math.tan(CAR.maxSteer * 0.97); K.t += dt;
   let v = 0, d; P.ind = K.ph === 'done' ? 0 : 1; AP.rev = false;
@@ -137,7 +124,6 @@ export function apPark(dt, P) {
     if (K.ph === 'r1') { d = CAR.maxSteer * 0.97; if (G.dh < -0.72 || predLat >= latT) { K.ph = 'r2'; K.t = 0; } }
     else if (K.ph === 'r2') { d = 0; if (predLat >= latT) { K.ph = 'r3'; K.t = 0; } }
     else { d = -CAR.maxSteer * 0.97; if (G.dh > -0.01) { K.ph = 'done'; K.t = 0; } }
-    // the wheel is turned at walking pace, so slow right down while it winds over
     const turn = clamp(K.t / 0.7, 0.15, 1); v = -0.75 * (K.ph === 'r2' ? 1 : turn); AP.rev = true; exLook('mirror');
     AP.wheel = d * CAR.ratio;
     const rx = P.x - Math.cos(P.h) * CAR.cRear, rz = P.z - Math.sin(P.h) * CAR.cRear, yaw = v / CAR.L * Math.tan(d);
@@ -147,8 +133,6 @@ export function apPark(dt, P) {
   P.v = Math.abs(v);
 }
 
-// Reversing round the corner into the side street (Umkehren: the best way, then out to the left; or the task
-// "Rückwärtsfahren um die Ecke"), moved kinematically about the rear axle along the site's reversing path
 export const siteClear = (I) => !TR.veh.some((w) => !w.isGhost && ((w.e === I.S && !w.conn) || (w.conn && w.conn.node === I.n) || (w.v > 0.3 && hyp(w.x - I.n.x, w.z - I.n.z) < 32)));
 export function apCorner(dt, P) {
   const K = AP.ck, T = EX.task; K.t += dt; P.ind = 0; AP.rev = false;
@@ -167,7 +151,6 @@ export function apCorner(dt, P) {
   } else if (K.t > 1.2) {
     if (T.type === 'rev') { P.hand = true; P.gear = 'N'; }
     else {
-      // drive out of the side street to the left, back the way we came
       const g = AP.g, ln = I.S.lane[I.iS]; g.dead = false; placeOnLane(g, I.S, I.iS, ln.project(P.x, P.z).s); g.next = I.outA; g.v = 0;
       P.gear = 'D'; AP.mode = 'road'; AP.ck = null;
     }

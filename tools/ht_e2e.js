@@ -1,8 +1,3 @@
-// End-to-end test of the head-tracking setup and use, with the real face recognition on a camera video.
-//   node tools/ht_e2e.js <scenario> [video.mjpeg]     scenarios: full | denied | nocam | busy | skip | keys
-// Needs: python3 tools/serve.py running (npm start), npm install (Playwright), Google Chrome.
-// The video: a person (or a rendered head) turning left and right; --use-file-for-fake-video-capture plays it
-// as the webcam. Screenshots go to $OUT (default /tmp).
 import { chromium } from 'playwright';
 const sc = process.argv[2] || 'full', VID = process.argv[3], OUT = process.env.OUT || '/tmp';
 const res = []; const check = (n, ok, info) => { res.push(!!ok); console.log((ok ? 'PASS ' : 'FAIL ') + n + (info === undefined ? '' : '  ' + (typeof info === 'string' ? info : JSON.stringify(info)))); };
@@ -14,7 +9,6 @@ const res = []; const check = (n, ok, info) => { res.push(!!ok); console.log((ok
   const errs = []; p.on('pageerror', (e) => errs.push(String(e))); p.on('console', (m) => { if (m.type() === 'error' && !/status of 404|net::|^INFO:/.test(m.text())) errs.push(m.text()); });
   const fail = { denied: 'NotAllowedError', nocam: 'NotFoundError', busy: 'NotReadableError' }[sc];
   if (fail) await p.addInitScript((n) => { navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('test', n)); }, fail);
-  // Polls with evaluate(): page.waitForFunction would need 'unsafe-eval', which the page's Content Security Policy forbids
   const waitFor = async (fn, ms, a) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await p.evaluate(fn, a).catch(() => false)) return true; await p.waitForTimeout(100); } return false; };
   const shot = (n) => p.screenshot({ path: OUT + '/ht_' + sc + '_' + n + '.png' });
   await p.goto('http://localhost:8765/?onboard=1'); await p.waitForTimeout(2500);
@@ -54,8 +48,6 @@ const res = []; const check = (n, ok, info) => { res.push(!!ok); console.log((ok
       for (let i = 0; i < 4; i++) { await p.click('#bObSkipTry'); await waitFor((i) => OB.ti > i || OB.pg === 'done', 3000, i); }
       check('skipping all four practice looks ends on the done page', await waitFor(() => OB.pg === 'done', 3000));
     } else {
-      // the video turns the head left and right and glances at the mirrors; each prompt that the video's
-      // movements answer turns green, the others are skipped after a while
       const hit = [];
       for (let i = 0; i < 4; i++) {
         const ok = await waitFor((i) => OB.tOk[i] || OB.pg === 'done', 22000, i);

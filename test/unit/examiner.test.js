@@ -1,4 +1,3 @@
-// The examiner's rules (js/sim/examiner.js): fault book-keeping, verdict, speed limits and the shoulder-check timing.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ms } from '../../js/core/util.js';
@@ -35,7 +34,6 @@ test('the verdict follows the official scheme: one serious fault fails, minor fa
   assert.equal(verdict([3]), 'fail');
 });
 
-// Drives at a constant speed on a road with this limit for some seconds and returns the speed faults
 function speeding(limit, kmhDriven, seconds) {
   exam();
   Object.assign(EX.P, { e: { limit, hw: 3, zone: false }, loc: { dist: 1 }, jx: null, v: ms(kmhDriven), yawRate: 0 });
@@ -85,7 +83,6 @@ test('a speed limit with a condition plate applies only while the condition hold
   SIM.env = undefined;
 });
 
-// Shoulder-check timing (shJudge). Glances are [start, end, speed at end, distance to the junction at end].
 function judge({ own = [], other = [], indOn = 0, tAct = 20, side = 1 }) {
   exam();
   EX.lookHist = side < 0 ? { shL: own, shR: other } : { shR: own, shL: other };

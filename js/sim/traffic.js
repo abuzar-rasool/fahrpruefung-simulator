@@ -1,5 +1,3 @@
-// AI traffic: cars and cyclists on the road graph, Autobahn traffic, pedestrians.
-// Pure logic (no rendering) so it can also run headless for tests.
 import { RNG, clamp, hyp, kmh, ms, pick, rand, wrapPi } from '../core/util.js';
 import { AB, MAP, guessConn, limitNow, locate, sigState, yieldsTo } from '../core/map.js';
 import { SIM } from '../core/state.js';
@@ -45,7 +43,6 @@ export function idm(v, v0, gap, lv, s0, T) {
   return Math.max(-9, a * (Math.max(-1.2, 1 - Math.pow(v / v0, 4)) - (ss / g) * (ss / g)));
 }
 
-// Sample points along the vehicle's planned path ahead of its front bumper.
 export const LS = { x: new Float32Array(64), z: new Float32Array(64), d: new Float32Array(64), h: new Float32Array(64) };
 export function pathAhead(v) {
   let n = 0, d = 0, poly = v.poly, s = v.s + v.len / 2, stage = 0;
@@ -88,9 +85,7 @@ export function leader(v) {
 }
 
 export const edgeS = (v) => (v.e.narrow ? v.e.poly.project(v.x, v.z).s : v.idx === 0 ? v.e.trimA + v.s : v.e.len - v.e.trimB - v.s);
-// Level crossing: closed for the last 22 s of every 95 s cycle. Returns seconds since it closed, or -1 when open.
 export function railClosed() { const t = (TR.time + 30) % 95; return t > 73 ? t - 73 : -1; }
-// Narrow section: how far may v drive before it has to wait for oncoming traffic?
 export function narrowGap(v, e) {
   const nw = e.narrow, bi = nw.side < 0 ? 1 : 0, es = edgeS(v), a = nw.s0 - 10, b = nw.s1 + 10, inside = (q) => q > a && q < b;
   if (inside(es)) return 1e9;
@@ -98,8 +93,6 @@ export function narrowGap(v, e) {
   let wait = false;
   const chk = (W, widx, wes) => {
     if (widx === v.idx) return;
-    // a car that stands still at the start of the section, waiting in its own lane behind the obstacle, does not block
-    // the oncoming lane: only one beside the obstacle or one still moving in counts (else both sides wait for ever)
     if (inside(wes)) { if (v.idx === bi || W.v > 0.5 || (wes > nw.s0 - 3 && wes < nw.s1 + 3)) wait = true; return; }
     if (v.idx !== bi) return; const wd = widx === 0 ? a - wes : wes - b;
     if (wd >= 0 && wd < Math.max(22, W.v * 5) && (W.v > 0.5 || wd < 8)) wait = true;
@@ -108,22 +101,18 @@ export function narrowGap(v, e) {
   const P = TR.player; if (P && !v.isGhost && P.e === e && !P.jx) chk(P, P.dir, P.es);
   return wait ? Math.max(0, dist - v.len / 2 - 2) : 1e9;
 }
-// Is the narrow section of e, near where a car enters it in direction idx, taken by someone coming the other way?
 export function narrowBusyFrom(e, idx) {
   const nw = e.narrow, a = nw.s0 - 10, b = nw.s1 + 10, entry = idx === 0 ? e.trimA : e.len - e.trimB;
-  if ((idx === 0 ? a - entry : entry - b) > 40) return false;   // far enough from the junction to wait in front of it
+  if ((idx === 0 ? a - entry : entry - b) > 40) return false;
   const inside = (q) => q > a && q < b;
   for (const W of TR.veh) if (W.e === e && !W.conn && W.type === 'car' && W.idx !== idx && inside(edgeS(W))) return true;
   const P = TR.player; return !!(P && P.e === e && !P.jx && P.dir !== idx && inside(P.es));
 }
 export function zebraBusy(e) { for (const p of TR.peds) if (p.zebra && p.e === e && (p.state === 'wait' || p.state === 'cross')) return true; return false; }
 
-// Junction entry control: must v hold at the line before taking path c through node n?
-// Within 38 m of a junction used for a Grundfahraufgabe on this route?
 const taskSite = (x, z) => (MAP.role.sites || []).some((q) => { const n = MAP.nodes[q.node]; return hyp(x - n.x, z - n.z) < 38; });
 
 export function mustWait(v, n, c, front, dt) {
-  // the player is turning round or reversing at this junction (sim/basictasks.js): other traffic waits at the line
   if (TR.hold && TR.hold.node === n && TR.hold.on && !v.isGhost && c.in !== TR.hold.free) return 1;
   if (n.type === 'light') {
     const st = sigState(n, c.in.id, TR.time, c.turn);
@@ -133,8 +122,6 @@ export function mustWait(v, n, c, front, dt) {
     if (v.v < 0.2 && front < 2.5) { v.stopT += dt; if (v.stopT > 0.8) v.stopped = true; }
     return 1;
   }
-  // Turning: pedestrians waiting at or crossing the street being turned into go first (§ 9 Abs. 3 StVO). A car that
-  // waits is no longer 'coming', so they step out (crossingPedStep) and nobody waits for ever.
   if (c.turn !== 'straight' && TR.peds.some((p) => p.turnCross && p.e === c.out && (p.state === 'kerb' || p.state === 'cross'))) return 2;
   const check = (W) => {
     if (W === v) return false;
@@ -146,7 +133,6 @@ export function mustWait(v, n, c, front, dt) {
     }
     let apC = W.apNode === n ? W.apConn : null, apD = W.apDist;
     if (!apC && W.conn && W.conn.node !== n && endNode(W.conn.out, W.conn.outIdx) === n) {
-      // still crossing the junction before a short link (e.g. the gap of a double street): it may take any path here
       apD = W.conn.poly.len - W.s + laneOf(W, W.conn.out, W.conn.outIdx).len - W.len / 2;
       apC = (n.connMap[W.conn.out.id] || []).find((x) => yieldsTo(c, x)) || null;
     }
@@ -154,7 +140,6 @@ export function mustWait(v, n, c, front, dt) {
     const tta = apD / Math.max(W.v, 1);
     if (apD > 7 && tta > (W.v > 15 ? 8.5 : 5.5) + (c.turn === 'left' ? 1.5 : 0) + (v.v < 2.5 ? 1.5 : 0) + (v.isGhost ? 2.5 : 0)) return false;
     if (apC.bike && apC.in === c.in && (apD - front) / Math.max(W.v, 1) > 5.5) return false;
-    // Stalemate breaker: the other one is standing still too
     if (W.v < 0.3 && (W.waiting || W.isPlayer) && W.waitT > 1.5 && v.waitT > 2.5 + (v.id % 7) * 0.6) { v.tookPrio = true; return false; }
     if (v.aggr && W.isPlayer && tta > 2.2) { v.tookPrio = true; return false; }
     return true;
@@ -178,9 +163,7 @@ export function stepVeh(v, dt) {
       if (isFinite(c.vmax)) v0 = Math.min(v0, Math.sqrt(c.vmax * c.vmax + 3 * Math.max(0, dEnd)));
       const vn = ms(limitNow(c.out, SIM.env)) * v.v0f; if (vn < v0) v0 = Math.min(v0, Math.sqrt(vn * vn + 2.4 * Math.max(0, dEnd - 8)));
       if (dEnd < 45 && n.type !== 'roundabout' && n.type !== 'pass') v.ind = c.turn === 'left' ? -1 : c.turn === 'right' ? 1 : 0;
-      // narrow section just round the corner with someone coming through it towards us: wait before turning in
       if (!v.commit && v.type === 'car' && c.out.narrow && front < 40 && narrowBusyFrom(c.out, c.outIdx)) stopGap = Math.min(stopGap, Math.max(front - 0.4, 0));
-      // zebra crossing just round the corner: wait before turning in rather than stopping inside the junction
       if (!v.commit && v.type !== 'bike' && c.out.zebra != null && front < 40 && zebraBusy(c.out) && (c.outIdx === 0 ? c.out.zebra - c.out.trimA : c.out.len - c.out.trimB - c.out.zebra) < 25) stopGap = Math.min(stopGap, Math.max(front - 0.4, 0));
       if (front < 50 && n.type !== 'pass') {
         const mayYield = n.type === 'rvl' || n.type === 'roundabout' || (n.type === 'prio' && !n.prio.includes(e.id));
@@ -188,8 +171,6 @@ export function stepVeh(v, dt) {
         if (!v.commit) {
           const why = mustWait(v, n, c, front, dt);
           if (why) { stopGap = front - 0.4; v.waiting = true; v.waitedAt = TR.time; if (why === 2 && v.v < 0.5) v.waitT += dt; }
-          // a car that went first only to break a stand-off keeps checking until it is moving: if the one with right of
-          // way starts at the same moment, it stops again instead of driving into it
           else { v.waiting = false; if (front < 1 && !(v.tookPrio && v.v < 2.5)) v.commit = true; }
         }
       }
@@ -229,7 +210,6 @@ export function stepVeh(v, dt) {
   setPose(v);
 }
 
-// ---------- population ----------
 export function laneClear(e, idx, s, type, gap) {
   for (const w of TR.veh) if (w.e === e && w.idx === idx && !w.conn && (w.type === 'bike') === (type === 'bike') && Math.abs(w.s - s) < gap) return false;
   return true;
@@ -241,8 +221,6 @@ export function spawnAtPortal(type) {
   const P = TR.player; if (P && hyp(P.x - n.x, P.z - n.z) < 70) return false;
   const v = mkVeh(type); placeOnLane(v, e, idx, 2); v.v = type === 'bike' ? v.vb : ms(e.limit) * 0.8; TR.veh.push(v); return true;
 }
-// Where parked cars may not stand (props, signs, drives) is known only to the street scenery, which registers this
-// check when it is loaded (render/scenery.js). Without it (tests, Node) every kerb place is free.
 export let kerbCheck = null;
 export function setKerbCheck(fn) { kerbCheck = fn; }
 export function trafficInit(player) {
@@ -263,11 +241,9 @@ export function trafficInit(player) {
     if (!laneClear(e, idx, s, 'bike', 12)) continue;
     const v = mkVeh('bike'); placeOnLane(v, e, idx, s); v.v = v.vb; TR.veh.push(v);
   }
-  // Parked cars at the narrow section, the bus at its stop
   TR.siren = null; TR.parked = []; TR.train = { x: -9999, z: 0, on: false, len: 70 };
   for (const e of MAP.edgeList) {
     if (e.narrow && e.narrow.site) {
-      // Roadworks: barrier boards along the closed lane, a digger and a spoil heap inside
       const nw = e.narrow, sd = nw.side, put = (q, d, o) => { const p = e.poly.at(q); TR.parked.push(Object.assign({ parked: true, x: p.x - p.dz * d, z: p.z + p.dx * d, h: Math.atan2(p.dz, p.dx), v: 0, ind: 0, brake: false, color: 0 }, o)); };
       for (let q = nw.s0 + 1.2; q < nw.s1; q += 2.6) put(q, sd * (e.hw - 2.25), { type: 'barrier', len: 2.3, wid: 0.3 });
       for (const q of [nw.s0, nw.s1]) for (const d of [0.6, 1.7]) put(q, sd * (e.hw - d), { type: 'barrier', len: 0.3, wid: 1.0, cross: true });
@@ -279,7 +255,6 @@ export function trafficInit(player) {
       const p = e.poly.at(q), d = e.narrow.side * (e.hw - 1.0);
       TR.parked.push({ type: 'car', parked: true, x: p.x - p.dz * d, z: p.z + p.dx * d, h: Math.atan2(p.dz, p.dx) + (e.narrow.side < 0 ? Math.PI : 0), v: 0, len: 4.3, wid: 1.8, ind: 0, brake: false, color: pick(CAR_COLORS) });
     }
-    // Cars parked half on the kerb along residential and side streets
     if (e.sw && !e.bike && !e.dead) for (const sd of [1, -1]) for (let q = e.trimA + 10; q < e.len - e.trimB - 10; q += 5.7) {
       if (RNG() > (e.pk == null ? 0.42 : e.pk)) continue;
       if (e.zebra != null && Math.abs(q - e.zebra) < 9) continue;
@@ -287,9 +262,9 @@ export function trafficInit(player) {
       if (e.bay && e.bay.side === sd && q > e.bay.s0 - 7 && q < e.bay.s1 + 7) continue;
       if (e.rail != null && Math.abs(q - e.rail) < 14) continue;
       const p = e.poly.at(q), d = sd * (e.hw + 1.0 + rand(-0.05, 0.12));
-      if (taskSite(p.x, p.z)) continue;   // the junctions of the Grundfahraufgaben are kept free
+      if (taskSite(p.x, p.z)) continue;
       const c = { type: 'car', parked: true, x: p.x - p.dz * d, z: p.z + p.dx * d, h: Math.atan2(p.dz, p.dx) + (sd < 0 && !e.oneway ? Math.PI : 0) + rand(-0.04, 0.04), v: 0, len: 4.3, wid: 1.8, ind: 0, brake: false, color: pick(CAR_COLORS) };
-      if (!kerbCheck || !kerbCheck(c)) TR.parked.push(c);   // not onto a prop, sign, tree, drive or bus stop (render/scenery.js)
+      if (!kerbCheck || !kerbCheck(c)) TR.parked.push(c);
     }
     if (e.bay && e.bay.gap) for (const q of e.bay.gap.cars) {
       const p = e.poly.at(q), d = e.bay.side * (e.hw + 1.2);
@@ -306,7 +281,6 @@ export function trafficStep(dt) {
   for (const v of TR.veh) navInfo(v);
   for (const v of TR.veh) {
     stepVeh(v, dt);
-    // Safety net against gridlock: remove a vehicle that has been stuck for a long time
     if (v.waitT > 60 || v.stuckT > 12) { const P = TR.player; if (v.stuckT > 25 || !P || hyp(P.x - v.x, P.z - v.z) > 45) v.dead = true; }
   }
   if (TR.veh.some((v) => v.dead)) TR.veh = TR.veh.filter((v) => !v.dead);
@@ -318,14 +292,10 @@ export function trafficStep(dt) {
     if (bikes < Math.round(5 * Math.min(1.4, TR.density))) spawnAtPortal('bike');
   }
   pedStep(dt); abStep(dt);
-  // Bus switches its hazard lights on while passengers get on and off
   if (TR.bus) busStep(dt);
   const rc = railClosed(), T = TR.train; T.on = rc > 5 && rc < 19; T.x = T.cx - 420 + (rc - 5) * 60;
 }
 
-
-// Bus at its stop: hazard lights while passengers get on and off (pass at walking pace), then the left
-// indicator: traffic behind must let it pull out (§ 20 StVO). It drives off and is back for the next cycle.
 export function busStep(dt) {
   const b = TR.bus, e = b.e, tc = (TR.time + 12) % 64, P = TR.player, ln = e.lane[b.idx];
   const pose = () => { const p = ln.at(b.s); b.x = p.x - p.dz * b.lo; b.z = p.z + p.dx * b.lo; b.h = Math.atan2(p.dz, p.dx) - (b.st === 'go' && b.lo > 0.05 ? 0.16 : 0); };
@@ -337,7 +307,6 @@ export function busStep(dt) {
     if (P && P.e === e && !P.jx && P.dir === b.idx) chk(P, laneS(e, b.idx, P.es));
     if (clear) b.st = 'go'; else if (b.t > 10) b.st = 'stop';
   } else if (b.st === 'go') {
-    // keep a safe gap to traffic ahead in its lane (e.g. cars queuing at the lights)
     let gap = 1e9; const ahead = (ws, len) => { const g = ws - b.s - (b.len + len) / 2; if (g > -2 && g < gap) gap = g; };
     for (const W of TR.veh) if (W.e === e && W.idx === b.idx && !W.conn) ahead(W.s, W.len);
     for (const W of TR.veh) if (W.conn && W.conn.in === e && W.conn.inIdx === b.idx) ahead(ln.len + W.s, W.len);
@@ -348,13 +317,10 @@ export function busStep(dt) {
   } else if (tc < 1.5) { const p = e.poly.at(e.bus.s); if (!P || hyp(P.x - p.x, P.z - p.z) > 60) { b.st = 'stop'; b.s = b.s0; b.lo = b.lo0; b.ind = 0; pose(); } }
 }
 
-// ---------- scenario vehicles ----------
-// Lane position of the player in the coordinates of lane idx of edge e (same as v.s for AI)
 export const laneS = (e, idx, es) => (idx === 0 ? es - e.trimA : e.len - e.trimB - es);
 export function specialVeh(v, dt) {
   const e = v.e, P = TR.player;
   if (v.pull) {
-    // Parked car pulling out: indicates, waits a moment, then steers into the lane ahead of the player
     const S = v.pull; S.t += dt; v.ind = -1;
     if (S.t < S.wait) return 'hold';
     if (v.v > 0.4) { const d = clamp(-v.lo, 0, 0.75 * dt * Math.min(2.5, v.v)); v.lo += d; v.loH = -Math.atan2(d, Math.max(v.v * dt, 1e-3)); }
@@ -362,7 +328,6 @@ export function specialVeh(v, dt) {
     return null;
   }
   if (v.siren) {
-    // Ambulance with blue lights and siren: passes the player in the oncoming lane when it is clear
     let want = 0;
     const ds0 = P && P.e === e ? laneS(e, v.idx, P.es) - v.s : 99;
     if (P && !v.conn && P.e === e && !P.jx && P.dir === v.idx && (v.apDist > 150 || (v.lo > 0.5 && (v.apDist > 25 || Math.abs(ds0) < 10)))) {
@@ -382,7 +347,6 @@ export function spawnSiren(P) {
   const v = mkVeh('car'); Object.assign(v, { siren: true, sty: 5, aggr: false, len: 4.7, wid: 1.85, color: 0xffffff, v0f: 1, T: 0.9 });
   placeOnLane(v, e, P.dir, ps - 125); v.v = Math.min(ms(e.limit > 60 ? 105 : 60), P.v + 9); TR.veh.push(v); TR.siren = v; return v;
 }
-// A parked car on the player's side some way ahead pulls out of its space
 export function spawnPullOut(P) {
   const e = P.e; if (!e || P.jx || !e.sw) return null; const ch = Math.cos(P.h), sh = Math.sin(P.h);
   let best = null;
@@ -396,15 +360,12 @@ export function spawnPullOut(P) {
   const v = mkVeh('car'); Object.assign(v, { color: c.color, aggr: false, v0f: 0.75, T: 1.0, pull: { t: 0, wait: 1.4 } });
   placeOnLane(v, e, P.dir, pr.s); v.lo = -pr.d; v.v = 0; setPose(v); TR.veh.push(v); return v;
 }
-// Cyclist riding on the carriageway (Fahrradstraße) ahead of the player
 export function spawnRoadBike(P, ahead) {
   const e = P.e; if (!e || P.jx) return null; const ps = laneS(e, P.dir, P.es) + ahead; if (ps > e.lane[P.dir].len - 10) return null;
   const v = mkVeh('bike'); Object.assign(v, { carLane: true, vb: rand(4.6, 5.4), lo: -0.55 }); placeOnLane(v, e, P.dir, ps); v.v = v.vb; TR.veh.push(v); return v;
 }
 
-// ---------- pedestrians ----------
 export function mkPed(x, z) { return { id: TR.nextId++, type: 'ped', x, z, h: 0, v: 0, len: 0.5, wid: 0.5, state: 'walk', onRoad: false, t: 0, waitT: 0, color: pick([0xc0392b, 0x2e6f95, 0x444444, 0xd4a017, 0x5b3a8c]) }; }
-// A pedestrian walks up to the zebra crossing of edge e (from a random side) and crosses when the traffic lets them
 export function spawnZebraPed(e) {
   const c = e.poly.at(e.zebra), side = RNG() < 0.5 ? 1 : -1, rx = -c.dz * side, rz = c.dx * side;
   const ped = mkPed(c.x + rx * (e.hw + 4.5), c.z + rz * (e.hw + 4.5));
@@ -413,20 +374,17 @@ export function spawnZebraPed(e) {
 export function pedStep(dt) {
   const P = TR.player;
   TR.pedT -= dt;
-  // Pedestrians use the zebra crossing nearest to the player
   let e = null, bd = 260; if (P) for (const q of MAP.edgeList) if (q.zebra != null) { const c = q.poly.at(q.zebra), d = hyp(c.x - P.x, c.z - P.z); if (d < bd) { bd = d; e = q; } }
   if (e && TR.pedT <= 0 && !TR.peds.some((p) => p.zebra)) { TR.pedT = rand(16, 38) / Math.max(0.5, TR.density); spawnZebraPed(e); }
   for (const p of TR.peds) {
     p.t += dt;
     if (p.zebra) {
       const e = p.e;
-      const dC = (p.x - p.cx) * -p.dirX + (p.z - p.cz) * -p.dirZ; // distance from road centre, on the starting side
+      const dC = (p.x - p.cx) * -p.dirX + (p.z - p.cz) * -p.dirZ;
       if (p.state === 'walk') { p.v = 1.4; if (dC <= e.hw + 0.5) { p.state = 'wait'; p.waitT = 0; } }
       else if (p.state === 'wait') {
         p.v = 0; p.waitT += dt;
-        // Step out once approaching traffic has stopped or is far enough away
         let safe = p.waitT > (p.hes || 0.8);
-        // a vehicle coming towards the crossing, or one that is on the crossing now (nobody walks into the side of a car)
         const near = (W) => { const d = hyp(W.x - p.cx, W.z - p.cz); const tw = (W.x - p.cx) * Math.cos(W.h) + (W.z - p.cz) * Math.sin(W.h), lat = Math.abs((W.x - p.cx) * p.dirX + (W.z - p.cz) * p.dirZ) < e.hw + 1;
           return lat && ((W.v > 1 && tw < 0 && d < Math.max(12, W.v * 3.2)) || Math.abs(tw) < (W.len || 4.5) / 2 + 1.5); };
         for (const W of TR.veh) if (W.type === 'car' && near(W)) safe = false;
@@ -447,15 +405,12 @@ export function pedStep(dt) {
   }
   if (TR.peds.some((p) => p.dead)) TR.peds = TR.peds.filter((p) => !p.dead);
 }
-// Pedestrians crossing at a junction mouth (placed by sim/situations.js crossingPeds): walk to the kerb, step out when no vehicle is
-// about to reach the crossing (they never step in front of a moving car), cross, walk on. Returns true when done.
 function crossingPedStep(p, dt) {
-  const e = p.e, dC = (p.x - p.cx) * -p.dirX + (p.z - p.cz) * -p.dirZ;   // distance from the road centre, start side
+  const e = p.e, dC = (p.x - p.cx) * -p.dirX + (p.z - p.cz) * -p.dirZ;
   if (p.t < p.delay) { p.v = 0; return false; }
   if (p.state === 'walk') { p.v = 1.35; if (dC <= e.hw + 0.4) { p.state = 'kerb'; p.kerbT = p.t; } }
   else if (p.state === 'kerb') {
     p.v = 0;
-    // a vehicle on the crossing now, or any moving vehicle close to it and heading for it
     const coming = (W) => { const d = hyp(W.x - p.cx, W.z - p.cz), along = (p.cx - W.x) * Math.cos(W.h) + (p.cz - W.z) * Math.sin(W.h); return (d < 6 && Math.abs(along) < (W.len || 4.5) / 2 + 1.5) || (W.v > 0.8 && along > 0 && d < W.v * 1.6 + 7); };
     if (!TR.veh.some(coming) && !(TR.player && coming(TR.player))) p.state = 'cross';
   } else if (p.state === 'cross') { p.v = 1.35; p.onRoad = dC > -e.hw - 0.3; if (dC < -e.hw - 0.6) { p.state = 'leave'; p.onRoad = false; } }
@@ -463,7 +418,6 @@ function crossingPedStep(p, dt) {
   return false;
 }
 
-// A child runs across a Tempo-30 street ahead of the player.
 export function spawnChild(P) {
   const e = P.e, c = e.poly.at(P.dir === 0 ? P.es + 27 : P.es - 27), sg = P.dir === 0 ? 1 : -1;
   const rx = -c.dz * sg, rz = c.dx * sg;
@@ -471,7 +425,6 @@ export function spawnChild(P) {
   p.child = true; p.len = p.wid = 0.4; p.dirX = -rx; p.dirZ = -rz; p.h = Math.atan2(-rz, -rx); p.life = (2 * e.hw + 3) / 3.2 + 0.3; p.onRoad = true;
   TR.peds.push(p); return p;
 }
-// A ball rolls out between parked cars; a child runs after it a moment later
 export function spawnBall(P) {
   const e = P.e, c = e.poly.at(P.dir === 0 ? P.es + 33 : P.es - 33), sg = P.dir === 0 ? 1 : -1;
   const rx = -c.dz * sg, rz = c.dx * sg;
@@ -482,7 +435,6 @@ export function spawnBall(P) {
   return b;
 }
 
-// ---------- Autobahn ----------
 export function mkAb(dir, x, lane) {
   const r = RNG(), truck = r < 0.22, fast = !truck && r > 0.75;
   const c = {
@@ -505,7 +457,6 @@ export function abLaneFree(c, L, P) {
   const lz = AB.laneE[L];
   const blocked = (o) => {
     if (Math.abs(o.z - lz) > 2.6) return false; const dx = o.x - c.x;
-    // never cut in closer in front of the player than the half-speedometer distance
     const back = o.isPlayer ? kmh(o.v) * 0.5 + 18 + Math.max(0, o.v - c.v) * 3.5 : 14 + o.v + Math.max(0, o.v - c.v) * 3.5;
     return dx > -back && dx < 12 + Math.max(0, c.v - o.v) * 2.5;
   };
@@ -526,7 +477,6 @@ export function abStep(dt) {
     for (const o of TR.ab) if (o !== c && o.dir === c.dir) see(o);
     if (P && c.dir > 0) see(P);
     const acc = idm(c.v, c.v0, Math.max(gap, 0.05), lv, 2.5);
-    // Only a real hindrance counts: the car behind is close or closing fast, not merely easing off far back
     if (lead && lead.isPlayer && acc < -3.2 && c.v > 8 && gap < Math.max(c.v * 0.6, (c.v - lv) * 3)) TR.events.push({ type: 'forcedBrake', veh: c, acc, ab: true });
     c.acc = acc; c.brake = acc < -0.8; c.v = Math.max(0, c.v + acc * dt); c.x += c.v * c.dir * dt;
     c.lcT -= dt;
@@ -555,7 +505,6 @@ export function abStep(dt) {
   if (maxW < AB.x1 - TR.abGapW) { TR.ab.push(mkAb(-1, AB.x1, RNG() < 0.3 ? 1 : 0)); TR.abGapW = rand(120, 280) / TR.density; }
 }
 
-// ---------- player navigation state (shared by AI and examiner) ----------
 export function updatePlayerNav(P) {
   const loc = locate(P.x, P.z); P.loc = loc; P.navEv = P.navEv || [];
   P.apNode = null; P.apConn = null; P.apDist = 1e9; P.conn = null; P.inTL = false;
@@ -587,7 +536,6 @@ export function updatePlayerNav(P) {
       if (n.conns.length && n.connMap[onEdge.id]) {
         P.apNode = n; P.apDist = (P.dir === 0 ? onEdge.len - loc.s - onEdge.trimB : loc.s - onEdge.trimA) - P.len / 2;
         P.apConn = guessConn(n, onEdge, P.ind);
-        // Left-turn lane on the centre strip: is the car in it?
         const tl = onEdge.tl[P.dir]; P.inTL = !!tl && P.apDist < tl.len + 2 && P.lat < onEdge.cs / 2 + 0.2;
         if (tl) P.apConn = (n.connMap[onEdge.id] || []).find((c) => (c.turn === 'left') === P.inTL && (P.inTL || c.turn === (P.ind > 0 ? 'right' : 'straight'))) || P.apConn;
       }
@@ -595,7 +543,6 @@ export function updatePlayerNav(P) {
   }
   P.jn = P.jx ? P.jx.node : null;
   if (P.jx) {
-    // Best guess of the player's path through the junction, for the AI's benefit
     const list = P.jx.node.connMap[P.jx.inEdge.id], alt = []; let best = null, bs = 1e9;
     if (list) for (const c of list) {
       const pr = c.poly.project(P.x, P.z), q = c.poly.at(pr.s);

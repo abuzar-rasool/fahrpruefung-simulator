@@ -1,6 +1,3 @@
-// The heads-up display during a drive: examiner instructions, fault toasts, sat-nav card, mini-map and look prompts.
-// Feedback during the drive. 'subtle': one small line at the edge for a few seconds, and T
-// opens the explanation. 'pause': the drive stops on every fault. 'off': nothing until the report.
 import { TAU, clamp, escHtml, kmh } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { AB, MAP, RB, sigState } from '../core/map.js';
@@ -23,11 +20,8 @@ export function tipOpen(f) {
 export function toast(f) {
   const mode = SIM.opt.fb; if (f.sev > 0) SIM.lastFault = f;
   if (AP.on || EX.crash) return;
-  // Test drive: the real examiner writes faults down silently. To learn from them at once, a short line shows each
-  // mistake as it happens (setting exFb, on by default): no praise, no explanations, the record comes at the end.
   if (!SIM.help) {
     if (!SIM.opt.exFb || f.sev === 0) return;
-    // several mistakes at once (pulling out without mirror, indicator and shoulder check): list up to three
     const now = performance.now(), L = (SIM.exList = (SIM.exList || []).filter((q) => now - q.t < 5000)); L.push({ f, t: now }); if (L.length > 3) L.shift();
     const top = Math.max(...L.map((q) => q.f.sev)), esc = escHtml;
     const c = $('chip'); c.className = 's' + top; c.hidden = false; $('chipIc').textContent = '!'; $('chipKey').hidden = true;
@@ -39,7 +33,6 @@ export function toast(f) {
   $('chipKey').hidden = false;
   if (mode === 'pause' && f.sev > 0 && SIM.state === 'drive') { sfx('fault'); tipOpen(f); return; }
   if (mode === 'off' && f.sev < 3) return;
-  // Praise stays rare so it does not become noise
   if (f.sev === 0) { if (performance.now() - (SIM.praiseT || -1e9) < 40000) return; SIM.praiseT = performance.now(); }
   if (SIM.chipSev > f.sev && performance.now() - SIM.chipT < 3500) return;
   const c = $('chip'); c.className = 's' + f.sev; c.hidden = false; $('chipIc').textContent = f.sev ? '!' : '✓';
@@ -50,8 +43,6 @@ export function toast(f) {
 export function showInstr(de, en, icon) {
   const el = $('instr'); $('instrDe').textContent = de; $('instrEn').textContent = en; $('instrIc').textContent = icon || '›'; el.classList.remove('old', 'flash'); void el.offsetWidth; el.classList.add('flash'); SIM.instrT = performance.now(); speak(de, en);
 }
-// A junction ahead with a left-turn lane on the route: which lane the route needs, and where the car is
-// (for the lane picture in the sat-nav card and the practice hints)
 function laneGuide() {
   const n = P.apNode, e = P.e, st = EX.plan[0]; if (!n || !e || P.jx || !st || st.node !== n.id) return null;
   const tl = e.tl[P.dir]; if (!tl || P.apDist > tl.len + tl.taper + 70) return null;
@@ -66,7 +57,6 @@ function laneHint(g) {
   return g.late ? 'Zu spät: aus dem Linksabbiegestreifen geht es nur nach links – links abbiegen, der Prüfer sagt einen neuen Weg an · Too late: this lane is for turning left only – turn left, the examiner will find a new way'
     : 'Falsche Spur: Ihr Weg führt geradeaus oder rechts – zurück in die rechte Spur · Wrong lane: your way goes straight on or right – move back to the right lane';
 }
-// What the sat-nav card shows: the next manoeuvre and how far away it is
 function navState() {
   const st = EX.plan[0], T = EX.task, straight = { k: 'straight', d: null, de: 'Dem Straßenverlauf folgen', en: 'Follow the road' };
   if (EX.phase !== 'drive') return { k: 'park', d: null, de: 'Fahrt beendet', en: 'Drive finished' };
@@ -95,7 +85,6 @@ function navIcon(k, n) {
   if (k === 'pull') return A('M24 56 V40 Q24 30 34 26 L40 22') + head(44, 19, 50);
   return A('M32 56 V20') + head(32, 14, 0);
 }
-// Round mini-map, heading up: roads, the route ahead, other road users
 function miniMapDraw() {
   const cv = $('minimap'), g = cv.getContext('2d'), W = cv.width, c = W / 2, sc = clamp(1.25 - P.v * 0.028, 0.34, 1.25), ch = Math.cos(P.h), sh = Math.sin(P.h), R = c / sc + 20;
   const X = (x, z) => c + (-(x - P.x) * sh + (z - P.z) * ch) * sc, Y = (x, z) => c * 1.25 - ((x - P.x) * ch + (z - P.z) * sh) * sc;
@@ -107,7 +96,6 @@ function miniMapDraw() {
   for (const e of edges) line(e.poly.p, Math.max(3.5, e.hw * 2 * sc), e.zone ? '#8d949c' : '#a4abb3');
   if (Math.abs(P.z - AB.zMed) < R + 30) for (const z of [AB.laneE[0] - 1.9, AB.laneW[0] + 1.9]) line([{ x: Math.max(AB.x0, P.x - R), z }, { x: Math.min(AB.x1, P.x + R), z }], Math.max(4, 9 * sc), '#b9bfc6');
   for (const n of MAP.nodeList) if (n.type === 'roundabout' && Math.abs(n.x - P.x) < R && Math.abs(n.z - P.z) < R) { g.strokeStyle = '#a4abb3'; g.lineWidth = Math.max(3.5, 7 * sc); g.beginPath(); g.arc(X(n.x, n.z), Y(n.x, n.z), RB.rc * sc, 0, TAU); g.stroke(); g.fillStyle = '#3f6b47'; g.beginPath(); g.arc(X(n.x, n.z), Y(n.x, n.z), RB.island * sc, 0, TAU); g.fill(); }
-  // Route: the lane ahead, then through the next two junctions
   if (EX.phase === 'drive' && EX.ab.zone == null) {
     const pts = []; let cur = null;
     if (P.jx) { const st = EX.plan[0], cc = connFor(P.jx.node, P.jx.inEdge, st && st.node === P.jx.node.id ? st.out : '') || P.conn; if (cc) { pts.push(...cc.poly.p, ...cc.out.lane[cc.outIdx].p); cur = cc.out; } }
@@ -115,20 +103,16 @@ function miniMapDraw() {
     for (const st of EX.plan.slice(P.jx ? 1 : 0, P.jx ? 3 : 2)) { if (!cur || st.ab) break; const n = MAP.nodes[st.node], cc = n && n.connMap ? connFor(n, cur, st.out) : null; if (!cc) break; const ol = cc.out.lane[cc.outIdx]; pts.push(...cc.poly.p); for (let s = 0; s < Math.min(ol.len, 160); s += 4) pts.push(ol.at(s)); cur = cc.out; }
     if (pts.length > 1) { line(pts, 9, 'rgba(10,40,90,.55)'); line(pts, 5.5, '#4aa3ff'); }
   } else if (EX.ab.zone != null) line([{ x: P.x, z: P.z }, { x: Math.max(P.x, AB.decel[0]), z: AB.laneE[0] }, { x: AB.decel[1], z: AB.zAux }], 5.5, '#4aa3ff');
-  // Parking space, level crossing, lights
   const T = EX.task; if (T && T.type === 'park') { const e = MAP.edges[MAP.role.park], q = e.poly.at((e.bay.gap.s0 + e.bay.gap.s1) / 2), d = e.bay.side * (e.hw + 1.2); g.fillStyle = '#1b5fb8'; g.beginPath(); g.arc(X(q.x - q.dz * d, q.z + q.dx * d), Y(q.x - q.dz * d, q.z + q.dx * d), 9, 0, TAU); g.fill(); g.fillStyle = '#fff'; g.font = 'bold 13px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('P', X(q.x - q.dz * d, q.z + q.dx * d), Y(q.x - q.dz * d, q.z + q.dx * d) + 1); }
   for (const n of MAP.nodeList) if (n.type === 'light' && Math.abs(n.x - P.x) < R && Math.abs(n.z - P.z) < R) { const s = P.e && n.armOf[P.e.id] ? sigState(n, P.e.id, TR.time, P.inTL ? 'left' : 'straight') : null; g.fillStyle = s === 'g' ? '#3ecf73' : s === 'y' || s === 'ry' ? '#ffa200' : s ? '#e0303a' : '#888'; g.beginPath(); g.arc(X(n.x, n.z), Y(n.x, n.z), 6, 0, TAU); g.fill(); g.strokeStyle = '#111'; g.lineWidth = 1.5; g.stroke(); }
   const dot = (w, col, r) => { const x = X(w.x, w.z), y = Y(w.x, w.z); if (x < -10 || x > W + 10 || y < -10 || y > W + 10) return; g.fillStyle = col; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); };
   for (const w of TR.veh) dot(w, w.siren ? ((TR.time * 4) % 1 < 0.5 ? '#3d7bff' : '#fff') : w.type === 'bike' ? '#ffd23c' : '#e9edf2', w.siren ? 6 : w.type === 'bike' ? 3 : 4);
   for (const w of TR.ab) if (w.dir > 0) dot(w, '#e9edf2', 4);
   for (const w of TR.peds) dot(w, '#ff8a3c', 3);
-  // Player
   g.save(); g.translate(c, c * 1.25); g.fillStyle = '#f7c600'; g.strokeStyle = '#111'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -13); g.lineTo(9, 10); g.lineTo(0, 5); g.lineTo(-9, 10); g.closePath(); g.fill(); g.stroke(); g.restore();
-  // North marker on the rim
   const ang = Math.atan2(sh, -ch); g.fillStyle = '#fff'; g.font = 'bold 20px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillText('N', c + Math.cos(ang) * (c - 18), c + Math.sin(ang) * (c - 18));
 }
-// Which glance the examiner expects next (shown as a pulsing prompt when hints are on)
 function lookNeed() {
   if (!SIM.opt.hint || !SIM.help || AP.on || EX.phase !== 'drive') return null; const t = EX.t;
   if (!EX.started) return t - EX.look.mirror > 6 ? 'M' : t - EX.look.shL > 4 ? 'L' : null;
@@ -155,7 +139,6 @@ export function hudUpdate() {
   for (const [id, k, nk] of [['lkM', 'mirror', 'M'], ['lkL', 'shL', 'L'], ['lkR', 'shR', 'R']]) { const on = now - EX.look[k] < 1.2; $(id).classList.toggle('on', on); $(id).classList.toggle('need', !on && need === nk); }
   if (SIM.frame % 120 === 0 || !SIM.lkKeys) { SIM.lkKeys = true; $('lkMk').textContent = keyLabel(INPUT.map.mirror[0]); $('lkLk').textContent = keyLabel(INPUT.map.shL[0]); $('lkRk').textContent = keyLabel(INPUT.map.shR[0]); }
   if (SIM.instrT && performance.now() - SIM.instrT > 9000) $('instr').classList.add('old');
-  // Sat-nav card
   const nv = navState(), key = nv.k + (nv.n || '');
   if (SIM.navKey !== key) { SIM.navKey = key; $('navIc').innerHTML = navIcon(nv.k, nv.n); SIM.navD0 = nv.d || 0; }
   if (nv.d != null && nv.d > SIM.navD0) SIM.navD0 = nv.d;
@@ -163,10 +146,8 @@ export function hudUpdate() {
   const dtx = dd == null ? '–' : nv.d < 3 && nv.k !== 'park' ? '<small style="margin:0">jetzt · now</small>' : dd; if (SIM.navTxt !== dtx) { SIM.navTxt = dtx; $('navDist').innerHTML = dtx; }
   $('navFill').style.width = (nv.d == null || !SIM.navD0 ? 0 : clamp(1 - nv.d / Math.min(SIM.navD0, 300), 0, 1) * 100) + '%';
   if (SIM.navDe !== nv.de) { SIM.navDe = nv.de; $('navDe').textContent = nv.de; $('navEn').textContent = nv.en; }
-  // lane picture: the lane the route needs is lit (practice and demonstration)
   const lg = SIM.help ? laneGuide() : null, lk = lg ? (lg.needL ? 'L' : 'S') + (lg.right ? 'r' : '') : '';
   if (SIM.navLanes !== lk) { SIM.navLanes = lk; $('navLanes').hidden = !lg; $('navLanes').innerHTML = lg ? '<span class="' + (lg.needL ? 'on' : '') + '">↰</span><span class="' + (lg.needL ? '' : 'on') + '">' + (lg.right ? '↑↱' : '↑') + '</span>' : ''; }
-  // Score and clock
   let cg = 0, cl = 0, cs = 0; for (const f of EX.faults) { if (f.sev === 0) cg++; else if (f.sev === 1) cl++; else cs++; }
   $('scG').textContent = cg; $('scL').textContent = cl; $('scS').textContent = cs; $('scT').textContent = Math.floor(EX.t / 60) + ':' + String(Math.floor(EX.t % 60)).padStart(2, '0');
   $('score').style.display = SIM.opt.fb === 'off' ? 'none' : '';
@@ -191,7 +172,6 @@ export function hudUpdate() {
             : T.revIn ? 'Gerade ausrichten, anhalten, Handbremse · Straighten up, stop, handbrake' : 'Langsam, dicht am Bordstein, nach hinten schauen · Slowly, close to the kerb, keep looking back';
     } else if (EX.task && EX.task.type === 'park' && P.e && P.e.id === MAP.role.park && SIM.opt.hint) { const G = parkPose(), T = EX.task; hint = T.revT == null ? (G.u < (G.gu0 + G.gu1) / 2 + 4.5 ? 'Rechts blinken, an der Lücke vorbei bis neben das vordere Auto fahren · Indicate right, drive past the space and stop beside the front car' : P.v > 0.3 ? 'Anhalten · Stop here' : 'Rundumblick, Rückwärtsgang (' + kl('gear') + '), langsam zurück und ganz nach rechts lenken · Look round, select reverse, back slowly on full right lock') : (P.v < 0.05 && Math.abs(G.dh) < 0.1 && G.inGap ? 'Handbremse anziehen (' + kl('hand') + ') · Apply the handbrake to finish' : Math.abs(G.dh) > 0.6 ? 'Jetzt gerade lenken, dann ganz nach links · Straighten, then full left lock' : ''); }
   } else if (SIM.mode === 'demo') hint = 'Vorführfahrt · Demonstration drive (Esc = Pause)';
-  // hints are written "German · English": in a one-language setting only that part is shown
   if (hint && SIM.opt.lang !== 'both') { const i = hint.indexOf(' · '); if (i > 0) hint = SIM.opt.lang === 'en' ? hint.slice(i + 3) : hint.slice(0, i); }
   $('hint').hidden = !hint; $('hint').textContent = hint;
 }

@@ -1,7 +1,8 @@
 # Architecture
 
 Fahrprüfung Simulator is a static web page: plain ES modules, three.js r128 as the one classic vendor script, no
-framework and no build step. `index.html` loads `js/app/main.js`; every other file is reached through imports.
+framework and no build step. The code has no comments (see [CONTRIBUTING.md](../CONTRIBUTING.md#no-comments-in-code)):
+this document, the tests and the commit history explain it. `index.html` loads `js/app/main.js`; every other file is reached through imports.
 
 ## Layers
 

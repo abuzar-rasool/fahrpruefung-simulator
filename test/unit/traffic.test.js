@@ -1,4 +1,3 @@
-// AI traffic at junctions (js/sim/traffic.js mustWait): red lights, stop signs, right of way.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAP, yieldsTo, sigState } from '../../js/core/map.js';
@@ -9,7 +8,6 @@ const DT = 1 / 60, SEEDS = [1, 2, 3, 7, 11, 23, 42, 99];
 const car = (o) => Object.assign({ id: 1, type: 'car', v: 5, waitT: 0, stopped: false, stopT: 0, aggr: false, tookPrio: false, len: 4.3 }, o);
 const coming = (n, c, apDist, v) => car({ id: 2, apNode: n, apConn: c, apDist, v, jn: null, conn: null });
 
-// A right-before-left junction with two crossing straight paths where a must give way to b
 function rvlJunction() {
   for (const seed of SEEDS) {
     emptyTraffic(seed);
@@ -51,7 +49,7 @@ test('stop sign: a car must stand still at the line for a moment before it may g
     if (!c) continue;
     const v = car({ v: 0 });
     assert.equal(mustWait(v, c.node, c, 1.5, DT), 1, 'just arrived: must stop first');
-    for (let i = 0; i < 60; i++) mustWait(v, c.node, c, 1.5, DT);   // 1 s standing at the line
+    for (let i = 0; i < 60; i++) mustWait(v, c.node, c, 1.5, DT);
     assert.equal(v.stopped, true);
     const rolling = car({ v: 6 });
     for (let i = 0; i < 120; i++) mustWait(rolling, c.node, c, 10, DT);

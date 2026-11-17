@@ -1,5 +1,3 @@
-// Controls: the action table with default keys, the user's key bindings, held keys, and gamepads / wheels.
-// readControls() turns all of it into one plain snapshot for the car physics (sim/player.js).
 import { clamp } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { P, playerAction } from '../sim/player.js';
@@ -14,9 +12,7 @@ export const ACTIONS = [
   ['hand', 'Handbremse', 'Handbrake', ['Space']], ['lights', 'Abblendlicht', 'Headlights', ['KeyL']], ['wiper', 'Scheibenwischer', 'Wipers', ['KeyJ']],
   ['lim', 'Geschwindigkeitsbegrenzer', 'Speed limiter', ['KeyB']], ['horn', 'Hupe', 'Horn', ['KeyH']], ['recenter', 'Kopf-Tracking zentrieren', 'Re-centre head tracking', ['KeyK']],
 ];
-// Gamepad and wheel buttons arrive as virtual key codes ('Pad:gas' ...) so held actions work like keys
 export const INPUT = { held: new Set(), map: {}, mouseX: 0, pressed: [], pad: null };
-// saved: the user's key bindings from storage; anything that is not a list of key codes falls back to the default
 export function inputLoadMap(saved) {
   for (const a of ACTIONS) {
     const own = saved && Array.isArray(saved[a[0]]) ? saved[a[0]].filter((c) => typeof c === 'string' && /^[A-Za-z0-9]{1,24}$/.test(c)) : null;
@@ -25,9 +21,6 @@ export function inputLoadMap(saved) {
 }
 export const down = (act) => INPUT.map[act].some((c) => INPUT.held.has(c));
 
-// Gamepads and wheels. A pad with the standard layout uses stick and triggers; anything else is
-// treated as a wheel with pedals (Logitech G29/G920/G923, Thrustmaster ...): the rim angle is
-// passed through 1:1 and pedal axes are found from their resting position or the learnt map.
 export function padRead() {
   const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter((g) => g && g.connected && g.axes.length >= 1) : [];
   const pad = pads.find((g) => g.mapping !== 'standard' && g.axes.length >= 3) || pads.find((g) => g.axes.length >= 2) || null;
@@ -43,7 +36,6 @@ export function padRead() {
     const cand = []; for (let i = 1; i < pad.axes.length; i++) if (Math.abs(st.rest[i]) > 0.85) cand.push(i);
     const gi = map ? map.gas : cand[0], bi = map ? map.brake : cand[1], ci = map ? map.clutch : cand[2];
     out.gas = pedal(gi); out.brake = pedal(bi); out.clutch = pedal(ci);
-    // Paddles: gears with the manual box, indicators with the automatic
     const pr = [[4, P.manual ? 'gearUp' : 'indR'], [5, P.manual ? 'gearDn' : 'indL'], [0, 'hand'], [1, 'mirror'], [2, 'lights'], [3, 'gear'], [6, 'shR'], [7, 'shL'], [8, 'lim'], [10, 'horn']];
     for (const [i, act] of pr) {
       const b = btn(i);
@@ -63,11 +55,9 @@ export function padRead() {
 export function padRumble(strong, weak, ms) {
   const pad = INPUT.pad && navigator.getGamepads ? [...navigator.getGamepads()].find((g) => g && g.id === INPUT.pad.id) : null;
   if (!pad || !pad.vibrationActuator || performance.now() - (INPUT.rumbleT || 0) < ms) return;
-  INPUT.rumbleT = performance.now(); try { pad.vibrationActuator.playEffect('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: weak }); } catch (e) { /* not supported */ }
+  INPUT.rumbleT = performance.now(); try { pad.vibrationActuator.playEffect('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: weak }); } catch (e) { }
 }
 
-
-// What the driver's hands and feet do this frame, from keyboard, mouse and gamepad / wheel
 export function readControls() {
   return {
     gas: down('gas'), brake: down('brake'), left: down('left'), right: down('right'), clutch: down('clutch'), horn: down('horn'),

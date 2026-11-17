@@ -1,4 +1,3 @@
-// "How to do it right" explanations shown when the drive pauses on a fault. [German, English]
 const TIPS = {
   red: ['Bei Rot vor der Haltlinie anhalten. Schon beim Heranfahren auf die Ampel achten und bremsbereit sein.', 'Stop before the line on red. Watch the light early as you approach and be ready to brake.'],
   yellow: ['Gelb heißt: anhalten, wenn es gefahrlos möglich ist. Nur weiterfahren, wenn du nicht mehr sicher bremsen kannst.', 'Amber means stop if you safely can. Only continue if you can no longer brake safely.'],

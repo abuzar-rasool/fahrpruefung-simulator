@@ -1,5 +1,3 @@
-// Grundfahraufgaben at a junction (js/sim/basictasks.js): turning round (Umkehren) and reversing round a corner to the
-// right, how an exam picks its basic tasks (FeV Anlage 7), and how the examiner judges each way of doing them.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAP, cornerSites, pickBasicTasks } from '../../js/core/map.js';
@@ -19,7 +17,6 @@ test('every exam has three basic tasks as in FeV Anlage 7: one reversing task at
     assert.ok(last === 'last' || last === 'rev', `seed ${seed}: the drive ends with ${last}`);
     assert.equal(tasks.length, 3, `seed ${seed}: tasks ${tasks}`);
     assert.ok(tasks.includes('gb') && tasks.includes('turn'), `seed ${seed}: tasks ${tasks}`);
-    // after turning round the route goes back the way it came: the next step leaves the junction on the same street
     const k = MAP.route.findIndex((s) => s.task === 'turn'), st = MAP.route[k], back = MAP.route[k + 1];
     assert.ok(st.site && back.back && back.out === st.out && back.node === st.site.node, `seed ${seed}: no way back after turning round`);
   }
@@ -30,11 +27,9 @@ test('the task choice follows the rules: without a suitable junction the drive e
   assert.deepEqual(pickBasicTasks(seq(0.1), []), { mid: ['gb'], last: 'park' });
   assert.equal(pickBasicTasks(seq(0.2, 0.9), [{}, {}]).last, 'rev');
   assert.equal(pickBasicTasks(seq(0.7, 0.9), [{}]).last, 'park');
-  // one junction only: it is used for reversing round the corner, so turning round is not offered as well
   assert.deepEqual(pickBasicTasks(seq(0.2, 0.9), [{}]).mid, ['gb']);
 });
 
-// A site in town 7 with the car on A, 35 m before the junction, the task started and no other traffic
 function atSite(type, seed = 7) {
   town(seed);
   const q = cornerSites()[0], I = siteInfo(q), ln = I.A.lane[I.ai], p = ln.at(ln.len - 35);
@@ -45,7 +40,6 @@ function atSite(type, seed = 7) {
   startCornerTask(type, q);
   return { q, I };
 }
-// Moves the car kinematically about its rear axle: speed v (negative: reversing), front-wheel angle d
 function move(v, d) {
   const rx = P.x - Math.cos(P.h) * CAR.cRear, rz = P.z - Math.sin(P.h) * CAR.cRear;
   P.h = wrapPi(P.h + v / CAR.L * Math.tan(d) * DT);
@@ -53,7 +47,6 @@ function move(v, d) {
   P.v = Math.abs(v); P.sv = v; P.gear = v < 0 ? 'R' : P.gear === 'R' && v > 0 ? 'D' : P.gear;
   updatePlayerNav(P); exStep(DT);
 }
-// Drives forwards along a path (pure pursuit) until `until()` or the end of the path
 function follow(path, v, until = () => false) {
   for (let i = 0; i < 60 * 60 && !until(); i++) {
     const rx = P.x - Math.cos(P.h) * CAR.cRear, rz = P.z - Math.sin(P.h) * CAR.cRear, pr = path.project(rx, rz);
@@ -63,7 +56,6 @@ function follow(path, v, until = () => false) {
   }
 }
 const wait = (sec, then) => { for (let i = 0; i < sec * 60; i++) { if (then) then(); move(0, 0); } };
-// Past the side street to the stop point on B, then (looking round first unless told not to) reverse into S
 function reverseIn(I, { look = true } = {}) {
   const A = I.A.lane[I.ai], pts = [];
   for (let s = A.len - 36; s <= A.len; s += 1) pts.push(A.at(s));
@@ -122,7 +114,6 @@ test('turning round the best way (reverse into the side street on the right, dri
 
 test('turning round on the road itself is allowed, with a note that a side street is better', () => {
   const { I } = atSite('turn');
-  // a turn in three moves on A: forwards on full left lock, back on full right lock, forwards on full left lock
   for (let i = 0; i < 60 * 3.2; i++) move(1.2, -CAR.maxSteer);
   wait(0.5, () => { exLook('shR'); exLook('shL'); });
   for (let i = 0; i < 60 * 3; i++) move(-1, CAR.maxSteer);
@@ -149,7 +140,7 @@ test('while the car reverses at the junction, other traffic waits at the line; a
   const other = I.n.arms.find((a) => a.e !== I.S && a.canIn), c = (I.n.connMap[other.e.id] || []).find((x) => !x.bike);
   const car = { id: 1, type: 'car', v: 3, stopped: false, stopT: 0, waitT: 0, len: 4.3 };
   reverseIn(I);
-  move(-0.5, 0);   // still reversing
+  move(-0.5, 0);
   assert.equal(mustWait(car, I.n, c, 10, DT), 1);
   P.hand = true; wait(2.5);
   assert.equal(TR.hold, null);

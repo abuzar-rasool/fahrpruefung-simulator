@@ -10,7 +10,7 @@
   <img alt="Runs in the browser" src="https://img.shields.io/badge/runs_in-the_browser-2b6cb0">
   <img alt="No install" src="https://img.shields.io/badge/install-none-2f855a">
   <img alt="German and English" src="https://img.shields.io/badge/language-Deutsch_%C2%B7_English-c05621">
-  <img alt="Tests" src="https://img.shields.io/badge/tests-133_passing-2f855a">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-134_passing-2f855a">
   <img alt="Logic coverage" src="https://img.shields.io/badge/logic_coverage-92%25-2f855a">
   <img alt="Licence" src="https://img.shields.io/badge/licence-all_rights_reserved-4a5568">
 </p>
@@ -188,7 +188,9 @@ dev/     developer tools: the live drive log (?live) and test access (?debug)
 ```
 
 Details, the event bus and how to add a new examiner rule: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-Working on the code: [CONTRIBUTING.md](CONTRIBUTING.md). Security: [SECURITY.md](SECURITY.md).
+Working on the code: [CONTRIBUTING.md](CONTRIBUTING.md) (how we work, coding conventions, tests). The code has no
+comments: names, tests, [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and the commit history explain it, and ESLint
+keeps it that way. Security: [SECURITY.md](SECURITY.md).
 
 ### Developer tools
 

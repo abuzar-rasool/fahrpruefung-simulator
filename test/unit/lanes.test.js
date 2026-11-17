@@ -1,5 +1,3 @@
-// Lanes with arrows at traffic lights (Einordnen): the left-turn lane is for turning left only, the other lane for
-// straight on and right, and each has its own signal. The examiner judges the lane and the light of the way taken.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAP, sigState } from '../../js/core/map.js';
@@ -10,8 +8,6 @@ import { TR, updatePlayerNav } from '../../js/sim/traffic.js';
 import { exam } from '../helpers/game.js';
 import { SIM } from '../../js/core/state.js';
 
-// Town 1, Hauptstraße h02 towards the lights K12 (with a left-turn lane): drive up in one lane, then turn or go on.
-// Returns the lane and signal faults (this driver does not indicate or look: those faults are not the point here).
 function drive(lane, turn, time) {
   exam(1); EX.started = true; TR.veh.length = 0; TR.peds.length = 0;
   const e = MAP.edges.h02, n = e.nb, ln = lane === 'L' ? n.connMap[e.id].find((c) => c.appr).appr : e.lane[0];
@@ -19,12 +15,11 @@ function drive(lane, turn, time) {
   for (let s = ln.len - 60; s <= ln.len; s += 1) pts.push(ln.at(s));
   for (const q of bezQ(ln.at(ln.len), { x: n.x, z: n.z }, out.at(0), 20)) pts.push(q);
   for (let s = 0; s < 20; s++) pts.push(out.at(s));
-  const path = new Poly(pts), q0 = path.at(0); EX.plan = [{ node: n.id, out: c.out.id, said: true }];   // the route goes this way
+  const path = new Poly(pts), q0 = path.at(0); EX.plan = [{ node: n.id, out: c.out.id, said: true }];
   playerReset(q0.x, q0.z, Math.atan2(q0.dz, q0.dx), 5); P.hand = false;
   for (let s = 0; s < path.len; s += 5 / 60) { const q = path.at(s); Object.assign(P, { x: q.x, z: q.z, h: Math.atan2(q.dz, q.dx), v: 5, sv: 5 }); updatePlayerNav(P); TR.time = time; exStep(1 / 60); }
   return { faults: EX.faults.filter((f) => /^(red|einordnen|solid)$/.test(f.code)).map((f) => f.code), sig: (t) => sigState(n, e.id, time, t) };
 }
-// a moment in the signal cycle where the light for `go` is green and the one for `stop` is red
 function phase(go, stop) {
   const n = MAP.nodes.K12; for (let t = 0; t < 120; t += 0.5) if (sigState(n, 'h02', t, go) === 'g' && sigState(n, 'h02', t, stop) === 'r') return t;
   throw new Error('no such phase');

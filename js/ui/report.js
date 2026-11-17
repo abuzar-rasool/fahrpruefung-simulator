@@ -1,4 +1,3 @@
-// The exam report: the record sheet modelled on the official test form, shown after the drive.
 import { escHtml } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { EX, exSummary } from '../sim/examiner.js';
@@ -19,14 +18,12 @@ export function showReport() {
   let h = '<div class="sheet"><div class="stamp ' + s.verdict + '">' + vt[0] + '<small>' + vt[1] + '</small></div>';
   h += '<h3>Prüfprotokoll · Praktische Fahrerlaubnisprüfung Klasse B</h3><div class="sub">Übungsauswertung nach dem Fahraufgabenkatalog – kein amtliches Dokument · Practice record modelled on the official test sheet</div>';
   h += '<div class="meta"><div><span>Datum · Date</span><b>' + date + '</b></div><div><span>Fahrzeit · Time</span><b>' + mm + ':' + String(ss).padStart(2, '0') + ' min</b></div><div><span>Strecke · Distance</span><b>' + (s.dist / 1000).toFixed(1) + ' km</b></div><div><span>Getriebe · Gearbox</span><b>' + (SIM.opt.trans === 'manual' ? 'Schaltung' : 'Automatik') + '</b></div><div><span>Bedingungen · Conditions</span><b>' + (env.rain ? 'Regen' : env.wet ? 'nass' : 'trocken') + (env.dark ? ', dunkel' : '') + '</b></div><div><span>Fahrart · Mode</span><b>' + ({ exam: 'Prüfungsfahrt', free: 'Freies Fahren', demo: 'Vorführfahrt' }[SIM.mode] || '') + '</b></div></div>';
-  // Competence areas
   h += '<div class="h">Fahrkompetenzbereiche · Competence areas</div><table><tr><th>Bereich · Area</th><th class="n">leicht</th><th class="n">schwer</th><th>Bewertung · Rating</th></tr>';
   for (const c of ['VB', 'FP', 'GA', 'KO', 'FB']) {
     const l = bad.filter((f) => f.cat === c && f.sev === 1).length, sv = bad.filter((f) => f.cat === c && f.sev >= 2).length, gr = sv ? 1 : l > 2 ? 1 : l ? 2 : 3;
     h += '<tr><td>' + catN[c][0] + '<div class="en">' + catN[c][1] + '</div></td><td class="n">' + (l || '–') + '</td><td class="n">' + (sv || '–') + '</td><td><span class="meter g' + gr + '"><i></i><i></i><i></i></span> &nbsp;' + ['', 'üben · needs work', 'ordentlich · fair', 'gut · good'][gr] + '</td></tr>';
   }
   h += '</table>';
-  // Driving tasks met on this drive
   const tasks = [
     ['Anfahren vom Fahrbahnrand', 'Pulling out from the kerb', /^pull(Ind|Sh|Mir|cut)$/, EX.started],
     ['Kreuzungen und Einmündungen: Abbiegen, Vorfahrt, Ampel, Stoppschild', 'Junctions: turning, right of way, lights, stop sign', /^(ind|mir|sh|row|rowH|pedturn|rvlfast|yieldfast|stop|stopline|indwrong|red|yellow)$/, good.has('turnok') || s.dist > 300],

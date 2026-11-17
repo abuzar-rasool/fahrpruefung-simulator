@@ -42,5 +42,4 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      # Google Chrome is preinstalled on the runner; WebGL runs in software (SwiftShader)
       - run: npm run test:e2e
