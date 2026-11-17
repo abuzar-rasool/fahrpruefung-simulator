@@ -261,6 +261,7 @@ The plan, kept up to date with every change. Ticked items are on `main`.
 - [x] Code conventions written down and enforced (no comments, Prettier, ESLint)
 - [ ] Hosted on GitHub Pages, ready to share
 - [x] Privacy-friendly analytics with consent: events, consent banner and tracking plan ([docs/ANALYTICS.md](docs/ANALYTICS.md))
+- [ ] Privacy policy (Datenschutzerklärung) and Impressum pages: needed before analytics are switched on publicly
 - [ ] PostHog EU project connected: project key set, dashboards created (needs the PostHog login)
 - [ ] Decide on open source and pricing (research kept outside the repository)
 
