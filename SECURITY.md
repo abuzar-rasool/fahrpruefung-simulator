@@ -25,3 +25,6 @@ This is a private repository. Please report a security problem directly to the o
 
 - The face-tracking library is loaded at run time from a CDN by a pinned version; a script loaded with `import()`
   cannot carry a Subresource Integrity hash. The Content Security Policy limits it to that one host.
+- **Dependencies.** CI fails when a package that ships to players has a known vulnerability
+  (`npm audit --omit=dev`). Advisories in developer-only tools (Vite, ESLint, Playwright) are shown in CI but do not
+  block, because none of their code reaches the published game; Dependabot proposes the fixes.
