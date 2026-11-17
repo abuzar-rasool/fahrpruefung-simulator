@@ -363,7 +363,17 @@ export function sceneryUpdate(px, pz, force) {
   T.imp.count = ni; T.imp.instanceMatrix.needsUpdate = true; T.imp.instanceColor.needsUpdate = true; T.cell.needsUpdate = true; T.imp.visible = ni > 0;
 }
 
+const LOOKS = {
+  klein: { floors: 0, width: 1, gap: 1, front: 1, shops: 0.7, timber: 0, flat: 0, roofK: 1, trees: 1, walls: null, roofs: null },
+  alt: { floors: 1, width: 0.72, gap: 0.12, front: 0.15, shops: 0.85, midShops: 0.35, timber: 0.55, flat: 0, roofK: 1.45, trees: 0.35,
+    walls: [0xf3e7cf, 0xead2a8, 0xe6c49a, 0xf4eee2, 0xd9b39c, 0xe9c4a4, 0xf0dc9c, 0xcfa98a, 0xe8d8bc], roofs: [0x9a4636, 0x84392c, 0xa4533a, 0x8c3f30, 0x7a3a2c] },
+  dorf: { floors: -1, width: 1.12, gap: 2.4, front: 1.9, shops: 0.2, timber: 0.22, flat: 0, roofK: 1.25, trees: 2.2,
+    walls: [0xf6f2e9, 0xf3ecdc, 0xe6e1d6, 0xd8c8b0, 0xead9b6], roofs: [0x84392c, 0x55555c, 0x3f4247, 0x7a4c3c], brick: 0.45 },
+  vorstadt: { floors: 0, maxFloors: 2, width: 1.05, gap: 1.7, front: 1.45, shops: 0.35, timber: 0, flat: 0.65, roofK: 0.8, trees: 1.3,
+    walls: [0xf7f7f4, 0xeceeee, 0xe1e4e6, 0xd6d9d6, 0xf2efe8, 0xc9ccc8], roofs: [0x3f4247, 0x55555c, 0x2e3134] },
+};
 export function buildScenery(scene) {
+  const look = LOOKS[MAP.style] || LOOKS.klein;
   const M = MAP, blds = [], d = new THREE.Object3D(), col = new THREE.Color(), R2 = mulberry32(4242), rr = (a, b) => a + (b - a) * R2();
   const pick = (arr) => arr[Math.floor(R2() * arr.length)];
   const L = (o) => new THREE.MeshLambertMaterial(Object.assign({ vertexColors: true, side: THREE.DoubleSide }, o || {}));
@@ -375,8 +385,8 @@ export function buildScenery(scene) {
   const isDrive = (o) => o.kind === 'drive';
   const onDrive = (name, q) => { if (!SCENERY.drives.length || name === 'garage' || q.drive) return false; const F = propFoot(name, q); return !!(F && occFind(F, 0.05, isDrive)); };
   const nearRoad = (x, z, r, skip) => { for (const e of M.edgeList) { if (e === skip) continue; const b = e.bb; if (x < b[0] - r || x > b[1] + r || z < b[2] - r || z > b[3] + r) continue; if (e.poly.project(x, z).dist < e.hw + (e.sw || 0) + r) return true; } return false; };
-  const wallC = [0xf3ecdc, 0xead9b6, 0xe2c79a, 0xf6f2e9, 0xd8dfe2, 0xe9c4a4, 0xd9b39c, 0xf0dc9c, 0xcdd6c4, 0xe6e1d6, 0xc9b8a4];
-  const roofC = [0x9a4636, 0x84392c, 0x55555c, 0x7a4c3c, 0xa4533a, 0x3f4247];
+  const wallC = look.walls || [0xf3ecdc, 0xead9b6, 0xe2c79a, 0xf6f2e9, 0xd8dfe2, 0xe9c4a4, 0xd9b39c, 0xf0dc9c, 0xcdd6c4, 0xe6e1d6, 0xc9b8a4];
+  const roofC = look.roofs || [0x9a4636, 0x84392c, 0x55555c, 0x7a4c3c, 0xa4533a, 0x3f4247];
   const doorC = [0x5a3d2b, 0x2f4a3a, 0x7a2a22, 0x2d3b55, 0xe9e6df];
   const binC = [0x3a3d40, 0x3a3d40, 0x2c5fa8, 0x6b4a2e, 0xe8c516];
   const balC = [0xe9e5dc, 0xc9d6dc, 0xd7c3a0, 0xb8c7b0, 0xf0f0ec, 0xc96f4a, 0x8aa1b5];
@@ -390,16 +400,17 @@ export function buildScenery(scene) {
     for (const side of [1, -1]) {
       let s = e.trimA + 6 + wr(0, 4); const row = { e, side, list: [] }; rows.push(row);
       while (s < e.len - e.trimB - 8) {
-        const w = urban ? wr(9, 15) : wr(8.5, 12.5), dp = wr(8.5, 11), floors = urban ? (W3.wrng() < 0.45 ? 4 : 3) : mid ? (W3.wrng() < 0.5 ? 3 : 2) : W3.wrng() < 0.25 ? 1 : 2;
+        const base = urban ? (W3.wrng() < 0.45 ? 4 : 3) : mid ? (W3.wrng() < 0.5 ? 3 : 2) : W3.wrng() < 0.25 ? 1 : 2;
+        const w = (urban ? wr(9, 15) : wr(8.5, 12.5)) * look.width, dp = wr(8.5, 11), floors = Math.max(1, Math.min(urban ? 5 : look.maxFloors || 5, base + look.floors));
         const bay = (e.bay && e.bay.side === side && s + w + 3 > e.bay.s0 - 8 && s < e.bay.s1 + 8) || (e.bus && e.bus.side === side && s + w + 3 > e.bus.s - 26 && s < e.bus.s + 26);
-        const p = e.poly.at(s + w / 2), front = e.hw + e.sw + (urban ? wr(0.4, 1.2) : wr(3, 6)) + (bay ? 3.4 : 0), set = front + dp / 2;
+        const close = look.front < 0.5, p = e.poly.at(s + w / 2), front = e.hw + e.sw + (urban || close ? wr(0.4, 1.2) : wr(3, 6) * look.front) + (bay ? 3.4 : 0), set = front + dp / 2;
         const x = p.x - p.dz * side * set, z = p.z + p.dx * side * set, r = Math.max(w, dp) / 2 + 0.4;
-        if (!nearRoad(x, z, r - (urban ? 1 : 0), e) && !inPark(x, z, r + 1.6) && !blds.some((o) => hyp(o.x - x, o.z - z) < o.r + r - (urban ? 2.2 : 0))) {
+        if (!nearRoad(x, z, r - (urban || close ? 1 : 0), e) && !inPark(x, z, r + 1.6) && !blds.some((o) => hyp(o.x - x, o.z - z) < o.r + r - (urban || close ? 2.2 : 0))) {
           blds.push({ x, z, r }); OBST.push({ x, z, hl: w / 2, hw: dp / 2, c: p.dx, s: p.dz });
-          const b = { x, z, ax: p.dx, az: p.dz, fx: p.dz * side, fz: -p.dx * side, w, dp, floors, urban, mid, zone: !!e.zone, front, sd: e.hw + e.sw, hedge: e.zone && !bay, s0: s, s1: s + w, bay };
+          const b = { x, z, ax: p.dx, az: p.dz, fx: p.dz * side, fz: -p.dx * side, w, dp, floors, urban, mid, zone: !!e.zone, front, sd: e.hw + e.sw, hedge: e.zone && !bay && !close, s0: s, s1: s + w, bay, close };
           house(b); row.list.push(b);
         }
-        s += w + (urban ? wr(0.3, 1.6) : mid ? wr(1.5, 4) : wr(3.5, 7.5));
+        s += w + (urban ? wr(0.3, 1.6) : (mid ? wr(1.5, 4) : wr(3.5, 7.5)) * look.gap);
       }
     }
   }
@@ -408,11 +419,13 @@ export function buildScenery(scene) {
     const W = (a, f) => [b.x + b.ax * a + b.fx * f, b.z + b.az * a + b.fz * f], ry = Math.atan2(b.fx, b.fz);
     const hw = b.w / 2, hd = b.dp / 2, H = b.floors * 3 + 0.3; let wc = wallC[Math.floor(wr(0, wallC.length))]; const shade = wr(0.92, 1.04);
     let g = b.zone && W3.wrng() < 0.55 ? G.winS : G.win; const nu = Math.max(2, Math.round(b.w / 3)), nd = Math.max(2, Math.round(b.dp / 3.2));
-    if (g === G.win && !b.zone && R2() < (b.urban ? 0.22 : 0.3)) { g = G.brick; wc = pick([0xffffff, 0xf2e6e0, 0xe8dcd4, 0xfff4ea]); }
+    if (g === G.win && !b.zone && R2() < (look.brick || (b.urban ? 0.22 : 0.3))) { g = G.brick; wc = pick([0xffffff, 0xf2e6e0, 0xe8dcd4, 0xfff4ea]); }
+    const timber = R2() < look.timber, flat = !b.urban && R2() < look.flat;
+    if (timber) { g = G.win; wc = pick([0xf6efdc, 0xf2e6c8, 0xeee3cc, 0xf4ecdf]); }
     const wall = (geo, a0, f0, a1, f1, y0, y1, u, v, k) => { geo.color(wc, shade * (k || 1)); geo.seed = wallSeed(b, a0, f0); geo.quad(P(a0, f0, y0), P(a1, f1, y0), P(a1, f1, y1), P(a0, f0, y1), u / 2, v / 2); };
     G.plain.color(0x8d877c); G.plain.box(P, -hw - 0.04, hw + 0.04, -hd - 0.04, hd + 0.04, 0, 0.32);
     let da = null, shop = false;
-    if (b.urban && W3.wrng() < 0.7) {
+    if ((b.urban && W3.wrng() < look.shops) || (b.mid && b.close && W3.wrng() < (look.midShops || 0))) {
       shop = true; b.shop = true; G.shop.seed = wallSeed(b, 1, 2);
       G.shop.color([0xffffff, 0xf2e3c0, 0xd9e6ee, 0xf3d9d0][Math.floor(wr(0, 4))]); G.shop.quad(P(-hw, hd, 0.3), P(hw, hd, 0.3), P(hw, hd, 3.3), P(-hw, hd, 3.3), nu, 1);
       const aw = [0x9c2f2a, 0x2d5c88, 0x2f6b46, 0xc28a1e, 0x444a52][Math.floor(wr(0, 5))];
@@ -448,21 +461,25 @@ export function buildScenery(scene) {
         part(L - s8, L - s8 * 0.35, hd - 0.01, hd + 0.03, bt, t - px(7), 'fr'); part(R + s8 * 0.35, R + s8, hd - 0.01, hd + 0.03, bt, t - px(7), 'fl');
       } }
     wall(g, hw, -hd, -hw, -hd, 0.3, H, nu, b.floors, 0.9); wall(g, hw, hd, hw, -hd, 0.3, H, nd, b.floors, 0.94); wall(g, -hw, -hd, -hw, hd, 0.3, H, nd, b.floors, 0.94);
-    const o = 0.5, rh = b.dp * (b.urban ? 0.24 : wr(0.3, 0.42)), rc = roofC[Math.floor(wr(0, roofC.length))], ru = b.w / 2.2, rv = Math.hypot(hd + o, rh) / 1.6;
-    G.roof.color(rc); G.roof.quad(P(-hw - o, hd + o, H - 0.12), P(hw + o, hd + o, H - 0.12), P(hw + o, 0, H + rh), P(-hw - o, 0, H + rh), ru, rv);
-    G.roof.color(rc, 0.88); G.roof.quad(P(hw + o, -hd - o, H - 0.12), P(-hw - o, -hd - o, H - 0.12), P(-hw - o, 0, H + rh), P(hw + o, 0, H + rh), ru, rv);
-    G.plain.color(wc, shade * 0.94); G.plain.tri(P(hw, hd, H), P(hw, -hd, H), P(hw, 0, H + rh * (hd / (hd + o)))); G.plain.tri(P(-hw, -hd, H), P(-hw, hd, H), P(-hw, 0, H + rh * (hd / (hd + o))));
-    G.plain.color(0xe8e4da); G.plain.box(P, -hw - o, hw + o, hd + o - 0.12, hd + o, H - 0.3, H - 0.1); G.plain.box(P, -hw - o, hw + o, -hd - o, -hd - o + 0.12, H - 0.3, H - 0.1);
-    G.plain.color(0x8a8f94); G.plain.box(P, -hw - o, hw + o, hd + o - 0.02, hd + o + 0.1, H - 0.2, H - 0.1); G.plain.box(P, hw + 0.05, hw + 0.15, hd + 0.05, hd + 0.15, 0.3, H - 0.15);
-    const ca = wr(-hw * 0.6, hw * 0.6); G.plain.color(0x8e5445); G.plain.box(P, ca - 0.3, ca + 0.3, -hd * 0.45, -hd * 0.45 + 0.6, H + rh * 0.4, H + rh + 0.7);
-    if (!b.urban && R2() < 0.35 && b.w > 9) {
-      const xa = rr(-hw + 2, hw - 2), f0 = hd * 0.25, f1 = hd * 0.9, y0 = H + rh * (1 - f1 / (hd + o)), y1 = H + rh * (1 - f0 / (hd + o)) + 0.1;
-      G.plain.color(wc, shade); G.plain.box(P, xa - 1.1, xa + 1.1, f0, f1, y0 - 0.2, y1 - 0.15);
-      G.roof.color(rc, 0.95); G.roof.quad(P(xa - 1.3, f1 + 0.2, y1 - 0.25), P(xa + 1.3, f1 + 0.2, y1 - 0.25), P(xa + 1.3, f0, y1 + 0.05), P(xa - 1.3, f0, y1 + 0.05), 1, 0.6);
-      G.plain.color(0x34424f); G.plain.box(P, xa - 0.6, xa + 0.6, f1, f1 + 0.02, y0, y0 + 1.0);
-    } else if (R2() < 0.4) {
-      const xa = rr(-hw + 1.5, hw - 1.5), f = hd * 0.5, y = H + rh * (1 - f / (hd + o)) + 0.06, t = (rh / (hd + o)) * 0.55;
-      G.plain.color(0x2f3a44); G.plain.quad(P(xa - 0.4, f + 0.55, y - t), P(xa + 0.4, f + 0.55, y - t), P(xa + 0.4, f - 0.55, y + t), P(xa - 0.4, f - 0.55, y + t));
+    if (timber) halfTimber(b, P, hw, hd, H, nu, shop);
+    if (flat) flatRoof(P, hw, hd, H, wc, shade);
+    else {
+      const o = 0.5, rh = b.dp * (b.urban ? 0.24 : wr(0.3, 0.42)) * look.roofK, rc = roofC[Math.floor(wr(0, roofC.length))], ru = b.w / 2.2, rv = Math.hypot(hd + o, rh) / 1.6;
+      G.roof.color(rc); G.roof.quad(P(-hw - o, hd + o, H - 0.12), P(hw + o, hd + o, H - 0.12), P(hw + o, 0, H + rh), P(-hw - o, 0, H + rh), ru, rv);
+      G.roof.color(rc, 0.88); G.roof.quad(P(hw + o, -hd - o, H - 0.12), P(-hw - o, -hd - o, H - 0.12), P(-hw - o, 0, H + rh), P(hw + o, 0, H + rh), ru, rv);
+      G.plain.color(wc, shade * 0.94); G.plain.tri(P(hw, hd, H), P(hw, -hd, H), P(hw, 0, H + rh * (hd / (hd + o)))); G.plain.tri(P(-hw, -hd, H), P(-hw, hd, H), P(-hw, 0, H + rh * (hd / (hd + o))));
+      G.plain.color(0xe8e4da); G.plain.box(P, -hw - o, hw + o, hd + o - 0.12, hd + o, H - 0.3, H - 0.1); G.plain.box(P, -hw - o, hw + o, -hd - o, -hd - o + 0.12, H - 0.3, H - 0.1);
+      G.plain.color(0x8a8f94); G.plain.box(P, -hw - o, hw + o, hd + o - 0.02, hd + o + 0.1, H - 0.2, H - 0.1); G.plain.box(P, hw + 0.05, hw + 0.15, hd + 0.05, hd + 0.15, 0.3, H - 0.15);
+      const ca = wr(-hw * 0.6, hw * 0.6); G.plain.color(0x8e5445); G.plain.box(P, ca - 0.3, ca + 0.3, -hd * 0.45, -hd * 0.45 + 0.6, H + rh * 0.4, H + rh + 0.7);
+      if (!b.urban && R2() < 0.35 && b.w > 9) {
+        const xa = rr(-hw + 2, hw - 2), f0 = hd * 0.25, f1 = hd * 0.9, y0 = H + rh * (1 - f1 / (hd + o)), y1 = H + rh * (1 - f0 / (hd + o)) + 0.1;
+        G.plain.color(wc, shade); G.plain.box(P, xa - 1.1, xa + 1.1, f0, f1, y0 - 0.2, y1 - 0.15);
+        G.roof.color(rc, 0.95); G.roof.quad(P(xa - 1.3, f1 + 0.2, y1 - 0.25), P(xa + 1.3, f1 + 0.2, y1 - 0.25), P(xa + 1.3, f0, y1 + 0.05), P(xa - 1.3, f0, y1 + 0.05), 1, 0.6);
+        G.plain.color(0x34424f); G.plain.box(P, xa - 0.6, xa + 0.6, f1, f1 + 0.02, y0, y0 + 1.0);
+      } else if (R2() < 0.4) {
+        const xa = rr(-hw + 1.5, hw - 1.5), f = hd * 0.5, y = H + rh * (1 - f / (hd + o)) + 0.06, t = (rh / (hd + o)) * 0.55;
+        G.plain.color(0x2f3a44); G.plain.quad(P(xa - 0.4, f + 0.55, y - t), P(xa + 0.4, f + 0.55, y - t), P(xa + 0.4, f - 0.55, y + t), P(xa - 0.4, f - 0.55, y + t));
+      }
     }
     if ((b.urban || b.mid) && b.floors >= 2 && R2() < (b.urban ? 0.55 : 0.4)) {
       const bc = pick(balC), cols = []; for (let i = 0; i < nu; i++) if ((i + (nu > 3 ? 1 : 0)) % 2 === 0 && i !== Math.floor((da == null ? -1 : (da + hw) / (b.w / nu)))) cols.push(i);
@@ -480,6 +497,27 @@ export function buildScenery(scene) {
       const ba = da > 0 ? da - 2.2 : da + 2.2; for (let k = 0; k < 2 + (R2() < 0.5 ? 1 : 0); k++) { const w3 = W(ba + (da > 0 ? -k : k) * 0.68, hd + 0.9); put('wheeliebin', w3[0], w3[1], ry + rr(-0.15, 0.15), { c: binC[(k * 2 + Math.floor(R2() * 3)) % binC.length] }); }
     }
   }
+  function flatRoof(P, hw, hd, H, wc, shade) {
+    G.plain.color(0x6d7074); G.plain.box(P, -hw, hw, -hd, hd, H - 0.1, H + 0.05);
+    G.plain.color(wc, shade * 0.96); G.plain.box(P, -hw - 0.05, hw + 0.05, hd - 0.25, hd + 0.05, H - 0.1, H + 0.45); G.plain.box(P, -hw - 0.05, hw + 0.05, -hd - 0.05, -hd + 0.25, H - 0.1, H + 0.45);
+    G.plain.box(P, -hw - 0.05, -hw + 0.25, -hd, hd, H - 0.1, H + 0.45); G.plain.box(P, hw - 0.25, hw + 0.05, -hd, hd, H - 0.1, H + 0.45);
+    G.plain.color(0x8a8f94); G.plain.box(P, -hw - 0.07, hw + 0.07, hd + 0.03, hd + 0.08, H + 0.38, H + 0.47);
+  }
+  function halfTimber(b, P, hw, hd, H, nu, shop) {
+    const y0 = shop ? 3.3 : 0.3, bw = b.w / nu, f = hd + 0.045, T = 0.16;
+    G.plain.color(pick([0x4a3426, 0x3b2a20, 0x5a3b28, 0x2e2621]));
+    for (let k = 0; y0 + 3 * k < H - 0.2; k++) {
+      const y = y0 + 3 * k;
+      G.plain.box(P, -hw, hw, hd, f, y, y + T); G.plain.box(P, -hw, hw, hd, f, y + 0.5, y + 0.5 + T * 0.8);
+      for (let i = 0; i < nu; i++) {
+        const a0 = -hw + i * bw + T / 2 + 0.25, a1 = -hw + (i + 1) * bw - T / 2 - 0.25, ya = y + T, yb = y + 0.5;
+        G.plain.quad(P(a0, f, ya), P(a0 + T, f, ya), P(a1, f, yb), P(a1 - T, f, yb)); G.plain.quad(P(a1, f, ya), P(a1 - T, f, ya), P(a0, f, yb), P(a0 + T, f, yb));
+      }
+    }
+    G.plain.box(P, -hw, hw, hd, f, H - T, H);
+    for (let i = 0; i <= nu; i++) { const a = -hw + i * bw; G.plain.box(P, Math.max(-hw, a - T / 2), Math.min(hw, a + T / 2), hd, f, y0, H); }
+    for (const sd of [-1, 1]) { const x = sd * hw; G.plain.box(P, sd < 0 ? x : x - T, sd < 0 ? x + T : x, -hd, hd, y0, H); }
+  }
   function frontGarden(b, P, W, ry, hw, hd, da) {
     const f0 = hd + b.front - b.sd - 0.35, kind = R2(), seg = 2.5, gap0 = (da == null ? hw - 3.2 : da) - 0.8, gap1 = gap0 + 1.6;
     G.plain.color(pick([0x5b8a45, 0x67944c, 0x557f40, 0x6f9a50]), rr(0.92, 1.05)); G.plain.quad(P(-hw - 1.5, f0, 0.035), P(hw + 1.2, f0, 0.035), P(hw + 1.2, hd, 0.035), P(-hw - 1.5, hd, 0.035));
@@ -490,7 +528,7 @@ export function buildScenery(scene) {
     run(-hw - 1.5, gap0); run(gap1, hw + 1.2);
     if (type !== 'hedge' && type !== 'wall_garden') { for (const a of [gap0, gap1]) { const w = W(a, f0); put('bollard', w[0], w[1], ry, { s: [1.6, 1.25, 1.6], c: 0x6b5236 }); } }
     const ba = gap1 + 0.6; for (let k = 0; k < 2 + (R2() < 0.5 ? 1 : 0); k++) { const w = W(ba + k * 0.68, f0 - 0.9); put('wheeliebin', w[0], w[1], ry + rr(-0.1, 0.1), { c: binC[(k * 2 + Math.floor(R2() * 3)) % binC.length] }); }
-    if (R2() < 0.45) { const w = W(rr(-hw + 1, gap0 - 1), (hd + f0) / 2); gardenTrees.push({ x: w[0], z: w[1], k: rr(0.32, 0.5), sp: pick([0, 1, 2, 3, 6, 7]) }); }
+    if (R2() < 0.45 * look.trees) { const w = W(rr(-hw + 1, gap0 - 1), (hd + f0) / 2); gardenTrees.push({ x: w[0], z: w[1], k: rr(0.32, 0.5), sp: pick([0, 1, 2, 3, 6, 7]) }); }
   }
 
   for (const row of rows) {
