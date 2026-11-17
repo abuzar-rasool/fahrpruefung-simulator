@@ -1,4 +1,4 @@
-import { MAP, TOWN_STYLES } from '../core/map.js';
+import { MAP, TOWN_STYLES, townStyle } from '../core/map.js';
 import { SIM } from '../core/state.js';
 import { saveOpt } from './settings.js';
 import { APP } from './actions.js';
@@ -28,7 +28,7 @@ export function seedUiInit() {
   const load = () => { const v = parseInt(inp.value, 10); if (v > 0) location.href = seedUrl(v); };
   document.getElementById('seedGo').onclick = load; inp.addEventListener('keydown', (ev) => { ev.stopPropagation(); if (ev.key === 'Enter') load(); });
   const st = document.createElement('label'); st.htmlFor = 'townStyle';
-  st.innerHTML = '<span class="bi"><span class="de">Stadtbild</span><span class="en">Town style</span></span> <select id="townStyle"><option value="auto">passend zur Nummer · by number</option>' +
+  st.innerHTML = '<span class="bi"><span class="de">Stadtbild</span><span class="en">Town style</span></span> <select id="townStyle" style="padding:5px 8px;border-radius:8px;border:1px solid #8884;background:#1b1f24;color:inherit;font:inherit"><option value="auto">passend zur Nummer (' + TOWN_STYLES[townStyle(MAP.seed)].de + ') · by number (' + TOWN_STYLES[townStyle(MAP.seed)].en + ')</option>' +
     Object.entries(TOWN_STYLES).map(([k, v]) => '<option value="' + k + '">' + v.de + ' · ' + v.en + '</option>').join('') + '</select>';
   box.appendChild(st);
   const sel = document.getElementById('townStyle'); sel.value = SIM.opt.townStyle in TOWN_STYLES ? SIM.opt.townStyle : 'auto';
