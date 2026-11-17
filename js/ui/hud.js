@@ -56,6 +56,7 @@ function navState() {
   if (EX.phase !== 'drive') return { k: 'park', d: null, de: 'Fahrt beendet', en: 'Drive finished' };
   if (EX.ab.zone != null) { const d = AB.decel[0] - P.x; return { k: 'exit', d: d > 0 ? d : 0, de: 'Ausfahrt nehmen', en: 'Take the exit' }; }
   if (T && T.type === 'gb') return { k: 'gb', d: null, de: 'Gefahrbremsung: auf 30 km/h, bei „Jetzt!“ voll bremsen', en: 'Emergency stop: reach 30 km/h, brake hard on "Jetzt!"' };
+  if (T && T.corner) return T.type === 'turn' ? { k: 'turn', d: null, de: 'Umkehren an der Einmündung', en: 'Turn round at the side street' } : { k: 'turn', d: null, de: 'Rückwärts rechts um die Ecke', en: 'Reverse round the corner to the right' };
   if (T && T.type === 'park' && P.e && P.e.id === MAP.role.park && !P.jx) { const G = parkPose(); return { k: 'park', d: Math.max(0, (G.gu0 + G.gu1) / 2 - G.u), de: 'Rückwärts in die Lücke rechts einparken', en: 'Reverse into the space on the right' }; }
   const n = P.jx ? P.jx.node : P.apNode, inE = P.jx ? P.jx.inEdge : P.e;
   if (!n || !st || st.node !== n.id || !inE) { if (!EX.started) return { k: 'pull', d: null, de: 'Spiegel, links blinken, Schulterblick, anfahren', en: 'Mirrors, indicate left, shoulder check, pull out' }; straight.d = P.apNode && P.apDist < 900 ? Math.max(0, P.apDist) : null; return straight; }
@@ -74,6 +75,7 @@ function navIcon(k, n) {
   if (k === 'rb') return '<circle cx="32" cy="30" r="13" fill="none" stroke="#fff" stroke-width="6"/><path d="M32 58 V44" stroke="#fff" stroke-width="7" stroke-linecap="round"/>' + head(32, 13, 45) + '<text x="32" y="36" text-anchor="middle" font-size="17" font-weight="700" fill="#fff" font-family="Arial">' + (n || '') + '</text>';
   if (k === 'park') return '<rect x="12" y="10" width="40" height="44" rx="8" fill="#fff"/><text x="32" y="46" text-anchor="middle" font-size="38" font-weight="700" fill="#16407f" font-family="Arial">P</text>';
   if (k === 'gb') return '<path d="M32 8 L58 54 H6 Z" fill="#f7c600" stroke="#fff" stroke-width="3" stroke-linejoin="round"/><text x="32" y="48" text-anchor="middle" font-size="30" font-weight="700" fill="#111" font-family="Arial">!</text>';
+  if (k === 'turn') return A('M40 56 V28 Q40 14 30 14 Q20 14 20 28 V40') + head(20, 44, 180);
   if (k === 'pull') return A('M24 56 V40 Q24 30 34 26 L40 22') + head(44, 19, 50);
   return A('M32 56 V20') + head(32, 14, 0);
 }
@@ -115,6 +117,7 @@ function lookNeed() {
   if (!SIM.opt.hint || !SIM.help || AP.on || EX.phase !== 'drive') return null; const t = EX.t;
   if (!EX.started) return t - EX.look.mirror > 6 ? 'M' : t - EX.look.shL > 4 ? 'L' : null;
   const T = EX.task; if (T && T.type === 'park' && T.revT == null && P.v < 0.3 && P.e && P.e.id === MAP.role.park) return t - Math.max(EX.look.shL, EX.look.shR) > 5 ? 'R' : null;
+  if (T && T.corner && T.passed && T.revT == null && P.v < 0.3) return t - Math.max(EX.look.shL, EX.look.shR) > 5 ? 'R' : null;
   const st = EX.plan[0], n = P.apNode;
   if (n && st && st.node === n.id && P.apDist < 45 && n.type !== 'roundabout' && n.type !== 'pass') { const c = connFor(n, P.e, st.out); if (c && c.turn !== 'straight') { if (t - EX.look.mirror > 10) return 'M'; if (P.apDist < 14 && t - (c.turn === 'left' ? EX.look.shL : EX.look.shR) > 6) return c.turn === 'left' ? 'L' : 'R'; } }
   if (EX.ab.zone != null && P.ind) { if (t - EX.look.mirror > 6) return 'M'; if (t - (P.ind < 0 ? EX.look.shL : EX.look.shR) > 4) return P.ind < 0 ? 'L' : 'R'; }
@@ -160,7 +163,13 @@ export function hudUpdate() {
     else if (!SIM.help) hint = '';
     else if ((env.dark || env.rain || env.fog) && !P.lights && EX.t > 3 && SIM.opt.hint) hint = 'Abblendlicht einschalten: ' + kl('lights') + ' · Switch on the headlights';
     else if (env.rain && !P.wiper && EX.t > 5 && SIM.opt.hint) hint = 'Scheibenwischer einschalten: ' + kl('wiper') + ' · Switch on the wipers';
-    else if (EX.task && EX.task.type === 'park' && P.e && P.e.id === MAP.role.park && SIM.opt.hint) { const G = parkPose(), T = EX.task; hint = T.revT == null ? (G.u < (G.gu0 + G.gu1) / 2 + 4.5 ? 'Rechts blinken, an der Lücke vorbei bis neben das vordere Auto fahren · Indicate right, drive past the space and stop beside the front car' : P.v > 0.3 ? 'Anhalten · Stop here' : 'Rundumblick, Rückwärtsgang (' + kl('gear') + '), langsam zurück und ganz nach rechts lenken · Look round, select reverse, back slowly on full right lock') : (P.v < 0.05 && Math.abs(G.dh) < 0.1 && G.inGap ? 'Handbremse anziehen (' + kl('hand') + ') · Apply the handbrake to finish' : Math.abs(G.dh) > 0.6 ? 'Jetzt gerade lenken, dann ganz nach links · Straighten, then full left lock' : ''); }
+    else if (EX.task && EX.task.corner && SIM.opt.hint) {
+      const T = EX.task;
+      hint = !T.passed ? (T.type === 'turn' ? 'Tipp: an der Einmündung rechts vorbei, dahinter rechts anhalten, dann rückwärts hinein · Tip: drive past the side street on the right, stop beyond it, then reverse in' : 'An der Einmündung rechts vorbei, etwa eine Wagenlänge dahinter rechts anhalten · Drive past the side street on the right, stop about a car length beyond it')
+        : T.revT == null ? 'Rundumblick, Rückwärtsgang, langsam rückwärts rechts um die Ecke · Look all round, reverse gear, slowly back round the corner to the right'
+          : T.revIn && T.type === 'turn' ? 'Links blinken und vorwärts heraus, zurück, woher Sie kamen · Indicate left and drive out forwards, back the way you came'
+            : T.revIn ? 'Gerade ausrichten, anhalten, Handbremse · Straighten up, stop, handbrake' : 'Langsam, dicht am Bordstein, nach hinten schauen · Slowly, close to the kerb, keep looking back';
+    } else if (EX.task && EX.task.type === 'park' && P.e && P.e.id === MAP.role.park && SIM.opt.hint) { const G = parkPose(), T = EX.task; hint = T.revT == null ? (G.u < (G.gu0 + G.gu1) / 2 + 4.5 ? 'Rechts blinken, an der Lücke vorbei bis neben das vordere Auto fahren · Indicate right, drive past the space and stop beside the front car' : P.v > 0.3 ? 'Anhalten · Stop here' : 'Rundumblick, Rückwärtsgang (' + kl('gear') + '), langsam zurück und ganz nach rechts lenken · Look round, select reverse, back slowly on full right lock') : (P.v < 0.05 && Math.abs(G.dh) < 0.1 && G.inGap ? 'Handbremse anziehen (' + kl('hand') + ') · Apply the handbrake to finish' : Math.abs(G.dh) > 0.6 ? 'Jetzt gerade lenken, dann ganz nach links · Straighten, then full left lock' : ''); }
   } else if (SIM.mode === 'demo') hint = 'Vorführfahrt · Demonstration drive (Esc = Pause)';
   // hints are written "German · English": in a one-language setting only that part is shown
   if (hint && SIM.opt.lang !== 'both') { const i = hint.indexOf(' · '); if (i > 0) hint = SIM.opt.lang === 'en' ? hint.slice(i + 3) : hint.slice(0, i); }

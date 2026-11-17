@@ -7,12 +7,14 @@ import { SIM } from '../core/state.js';
 import { busEmit } from '../core/events.js';
 import { AB, MAP, guessConn, sigState, yieldsTo } from '../core/map.js';
 import { maybeStage } from './situations.js';
+import { cornerStep, releaseRoads, startCornerTask } from './basictasks.js';
 import { TR, edgeS, endNode, laneClear, laneS, mkVeh, placeOnLane, railClosed, spawnBall, spawnChild, spawnPullOut, spawnRoadBike, spawnSiren, spawnZebraPed } from './traffic.js';
 
 export const OBST = []; // building footprints, filled by the world builder: {x, z, hl, hw, c, s}
 export const EX = { onSay: null, onFault: null, onFinish: null };
 
 export function exInit(mode, P) {
+  releaseRoads();
   Object.assign(EX, {
     mode, P, t: 0, dist: 0, phase: 'drive', faults: [], cool: {}, timers: {},
     plan: mode === 'exam' ? MAP.route.map((s) => Object.assign({}, s)) : [],
@@ -119,10 +121,12 @@ export function reroute(e, idx, avoid) {
   EX.plan = best ? best.plan : [];
 }
 export function routeOnExit(n, inE, outE) {
+  if (EX.task && EX.task.corner) return;   // turning round or reversing at a junction: the task judges the moves there
   const st = EX.plan[0]; if (!st) return;
   if (st.node === n.id && st.out === outE.id) {
     EX.plan.shift();
     if (st.task === 'gb') EX.task = { type: 'gb', st: 0, t: EX.t };
+    if (st.task === 'turn' || st.task === 'rev') startCornerTask(st.task, st.site);
     if (st.second) st.second = false;
     if (st.task === 'last') { EX.task = { type: 'park', prev: inE, moves: 0, lastDir: 0, revT: null, stillT: 0, t: EX.t }; EX.seen.park = true; exSay('Bitte parken Sie rückwärts in die Parklücke zwischen den beiden Fahrzeugen auf der rechten Seite ein.', 'Please reverse into the parking space between the two cars on the right.', 'P'); }
     return;
@@ -143,6 +147,7 @@ export function routeStep(dt) {
     if (!list.length) list = P.apNode.connMap[P.e.id] || [];
     if (list.length) { const turns = list.filter((c) => c.turn !== 'straight'); const c = turns.length && RNG() < 0.6 ? pick(turns) : pick(list); EX.plan = [{ node: P.apNode.id, out: c.out.id }]; if (c.out.id === 'r1') EX.plan.push({ node: 'RE1', out: 'r2', ab: true }); }
   }
+  if (EX.task && EX.task.corner) { tm('mis', false, dt); return; }
   const st = EX.plan[0];
   if (st && st.ab && P.e && P.e.id === 'r2' && !EX.ab.zone) { EX.plan.shift(); EX.ab.exitSaid = false; return; }
   if (!st || st.ab || P.jx || !P.apNode) { tm('mis', false, dt); return; }
@@ -207,6 +212,7 @@ export function onEnter(ev) {
 export function onExit(ev) {
   const n = ev.node, jx = ev.jx, c = connFor(n, ev.inEdge, ev.outEdge.id);
   EX.lastExit = { t: EX.t, node: n, conn: c, ring: jx.ring };
+  if (jx.skip) { routeOnExit(n, ev.inEdge, ev.outEdge); return; }   // entered during a junction task (see exStep)
   // practice and demonstration: the examiner explains who had priority in the situation just passed
   if (EX.sit && EX.sit.node === n) { if (SIM.help) exSay(EX.sit.de, EX.sit.en, 'i'); EX.sit = null; }
   if (jx.rarr && (!c || c.turn !== 'right')) exFault('red', 3, 'VB', 'Nichtbeachten des Rotlichts: bei Rot gefahren (der grüne Pfeil galt nur für Rechtsabbieger)', 'Ran a red light (the green arrow was for turning right only)', 5);
@@ -296,7 +302,7 @@ export function roadChecks(dt) {
     }
     EX.tlPrev = st;
   } else EX.tlPrev = null;
-  if (tm('wrong', P.lat + c2 < (e.zone ? -1 : -0.45) && P.v > 1 && !bikeAhead && !bay && !inNw, dt) > 2) exFault('wrong', 2, 'FP', 'Nichteinhalten des Rechtsfahrgebots (Fahrstreifen des Gegenverkehrs benutzt)', 'Used the oncoming lane for no reason', 10);
+  if (tm('wrong', P.lat + c2 < (e.zone ? -1 : -0.45) && P.v > 1 && !bikeAhead && !bay && !inNw && !(EX.task && EX.task.corner), dt) > 2) exFault('wrong', 2, 'FP', 'Nichteinhalten des Rechtsfahrgebots (Fahrstreifen des Gegenverkehrs benutzt)', 'Used the oncoming lane for no reason', 10);
   // Streets without a centre line: still keep well to the right (Rechtsfahrgebot)
   if (!e.center && !e.oneway) {
     const fs = P.dir === 0 ? loc.s - e.trimA : e.len - e.trimB - loc.s, busy = TR.veh.some((w) => (w.pull || w.carLane) && hyp(w.x - P.x, w.z - P.z) < 40) || TR.peds.some((p) => hyp(p.x - P.x, p.z - P.z) < 25)
@@ -560,6 +566,7 @@ export function taskStep(dt) {
       }
     }
   } else if (T.type === 'park') parkStep(dt, T);
+  else if (T.corner) cornerStep(dt, T);
 }
 // ---------- Grundfahraufgabe: rückwärts in eine Parklücke (Längsaufstellung) ----------
 // Pose of the car relative to the parking gap: u along the direction of travel, lat to the right
@@ -782,7 +789,8 @@ export function exStep(dt) {
     if (P.ind) (EX.indOnAt || (EX.indOnAt = [null, null]))[P.ind < 0 ? 0 : 1] = EX.indSince;
   }
   if (P.ind) EX.indLast[P.ind < 0 ? 0 : 1] = EX.t;
-  for (const ev of P.navEv) { if (ev.type === 'enter') onEnter(ev); else onExit(ev); }
+  // while turning round or reversing at a junction the moves through it are judged by the task, not as turns
+  for (const ev of P.navEv) { if (ev.type === 'enter') { if (EX.task && EX.task.corner) ev.jx.skip = true; else onEnter(ev); } else onExit(ev); }
   P.navEv.length = 0;
   { // first steering input towards each side near the junction ahead (start of the turn, for the shoulder-check timing)
     const nd = P.jx ? P.jx.node : P.apNode && P.apDist < 8 ? P.apNode : null;
