@@ -104,7 +104,7 @@ export function exFault(code, sev, cat, de, en, cd) {
 export function exPraise(code, de, en, cd) {
   return exFault(code, 0, 'VB', de, en, cd == null ? 25 : cd);
 }
-export function exCrash(code, de, en) {
+function exCrash(code, de, en) {
   if (EX.crash) return;
   exFault(code, 3, 'VB', de, en, 3);
   EX.crash = { de, en };
@@ -136,7 +136,7 @@ export function exLook(kind) {
     if (jx['f_' + k] == null) jx['f_' + k] = t;
   }
 }
-export function indHeld(side, dur) {
+function indHeld(side, dur) {
   const k = side < 0 ? 0 : 1;
   if (EX.P.ind === side) return EX.t - EX.indSince >= dur;
   return EX.prevSide === side && EX.t - EX.indLast[k] < 0.6 && EX.indLast[k] - EX.prevSince >= dur;
@@ -157,7 +157,7 @@ export function shJudge(side, tAct, early) {
     return 'early';
   return null;
 }
-export const shText = (r, de, en) =>
+const shText = (r, de, en) =>
   r === 'late'
     ? [
         ' (Schulterblick zu spät – erst nach Beginn des Fahrmanövers)',
@@ -181,8 +181,8 @@ export function tm(k, cond, dt) {
   T[k] = cond ? (T[k] || 0) + dt : 0;
   return T[k];
 }
-export const sideDe = (s) => (s < 0 ? 'links' : 'rechts');
-export const sideEn = (s) => (s < 0 ? 'left' : 'right');
+const sideDe = (s) => (s < 0 ? 'links' : 'rechts');
+const sideEn = (s) => (s < 0 ? 'left' : 'right');
 
 export function vulnerableNear(r) {
   const P = EX.P;
@@ -191,7 +191,7 @@ export function vulnerableNear(r) {
   return false;
 }
 
-export const rbFirst = (n, c) =>
+const rbFirst = (n, c) =>
   !!c &&
   n.type === 'roundabout' &&
   (((n.arms.indexOf(c.ai) - n.arms.indexOf(c.ao)) % n.arms.length) + n.arms.length) % n.arms.length === 1;
@@ -242,7 +242,7 @@ export function describe(n, inE, outId) {
     ic,
   ];
 }
-export function findPath(e0, idx0, goal) {
+function findPath(e0, idx0, goal) {
   const q = [{ e: e0, idx: idx0, path: [] }];
   const seen = new Set([e0.id + idx0]);
   while (q.length) {
@@ -283,7 +283,7 @@ export function reroute(e, idx, avoid) {
   }
   EX.plan = best ? best.plan : [];
 }
-export function routeOnExit(n, inE, outE) {
+function routeOnExit(n, inE, outE) {
   if (EX.task && EX.task.corner) return;
   const st = EX.plan[0];
   if (!st) return;
@@ -334,7 +334,7 @@ export function routeOnExit(n, inE, outE) {
       );
   }
 }
-export function routeStep(dt) {
+function routeStep(dt) {
   const P = EX.P;
   if (EX.mode === 'free' && !EX.plan.length && P.apNode && !P.jx) {
     let list = (P.apNode.connMap[P.e.id] || []).filter(
@@ -436,7 +436,7 @@ export function hasRightArm(n, arm) {
   for (const o of n.arms) if (o !== arm && o.canIn && o.d.x * arm.d.z - o.d.z * arm.d.x > 0.5) return true;
   return false;
 }
-export function onEnter(ev) {
+function onEnter(ev) {
   const P = EX.P;
   const n = ev.node;
   const e = ev.inEdge;
@@ -548,7 +548,7 @@ export function onEnter(ev) {
       );
   }
 }
-export function onExit(ev) {
+function onExit(ev) {
   const n = ev.node;
   const jx = ev.jx;
   const c = connFor(n, ev.inEdge, ev.outEdge.id);
@@ -1034,7 +1034,7 @@ export function roadChecks(dt) {
       );
   }
 }
-export function specialChecks(dt) {
+function specialChecks(dt) {
   const P = EX.P;
   const e = P.e;
   if (!e || P.jx) {
@@ -1183,7 +1183,7 @@ export function specialChecks(dt) {
       exCrash('train', 'Zusammenstoß mit einem Zug', 'Hit by a train');
   } else EX.prevRs = null;
 }
-export function followCheck(dt) {
+function followCheck(dt) {
   const P = EX.P;
   const ch = Math.cos(P.h);
   const sh = Math.sin(P.h);
@@ -1237,7 +1237,7 @@ export function followCheck(dt) {
       12,
     );
 }
-export function rowCheck() {
+function rowCheck() {
   const P = EX.P;
   const n = P.jx ? P.jx.node : P.apNode && P.apDist < 2 ? P.apNode : null;
   if (!n || P.v < 0.8) return;
@@ -1287,7 +1287,7 @@ export function rowCheck() {
     }
   }
 }
-export function forcedBrakes() {
+function forcedBrakes() {
   const P = EX.P;
   for (const ev of TR.events) {
     if (ev.type !== 'forcedBrake' || ev.veh.tookPrio) continue;
@@ -1440,7 +1440,7 @@ export function pedChecks() {
         );
     }
 }
-export function collisionCheck() {
+function collisionCheck() {
   const P = EX.P;
   const ch = Math.cos(P.h);
   const sh = Math.sin(P.h);
@@ -1493,7 +1493,7 @@ export function collisionCheck() {
   }
 }
 
-export function abCheck(dt) {
+function abCheck(dt) {
   const P = EX.P;
   const A = EX.ab;
   const onRamp = P.loc && P.loc.e.oneway && P.loc.dist < P.loc.e.hw + 0.5 && (P.x < AB.accel[0] || P.x > AB.decel[1]);
@@ -1642,7 +1642,7 @@ export function abCheck(dt) {
   return zone;
 }
 
-export function taskStep(dt) {
+function taskStep(dt) {
   const P = EX.P;
   const T = EX.task;
   if (EX.inBay !== EX.wasBay && !EX.inBay && !EX.started) {
@@ -1782,7 +1782,7 @@ export function parkPose() {
     gu1,
   };
 }
-export function parkStep(dt, T) {
+function parkStep(dt, T) {
   const P = EX.P;
   const e = MAP.edges[MAP.role.park];
   if (P.e && P.e !== e && P.e !== T.prev && !P.jx) {
@@ -1938,13 +1938,13 @@ export function doorTip(c) {
   const hz = c.z + fz * (c.len / 2 - 1.05) + (lz * c.wid) / 2;
   return { x: hx + (-fx * Math.cos(a) + lx * Math.sin(a)) * 1.0, z: hz + (-fz * Math.cos(a) + lz * Math.sin(a)) * 1.0 };
 }
-export function relPos(w) {
+function relPos(w) {
   const P = EX.P;
   const ch = Math.cos(P.h);
   const sh = Math.sin(P.h);
   return { dx: (w.x - P.x) * ch + (w.z - P.z) * sh, dy: -(w.x - P.x) * sh + (w.z - P.z) * ch };
 }
-export function scenarioStep(dt) {
+function scenarioStep(dt) {
   const P = EX.P;
   const e = P.e;
   const S = TR.siren;
@@ -2155,7 +2155,7 @@ export function scenarioStep(dt) {
       );
   }
 }
-export function scenarioEvents() {
+function scenarioEvents() {
   const P = EX.P;
   const e = P.e;
   if (!e || P.jx || EX.task || EX.inBay || !EX.started) return;
@@ -2282,7 +2282,7 @@ export function exFinish() {
   busEmit('examEnd');
   if (EX.onFinish) EX.onFinish();
 }
-export function randomEvents() {
+function randomEvents() {
   const P = EX.P;
   const e = P.e;
   if (!e || P.jx || EX.task) return;
@@ -2320,7 +2320,7 @@ export function randomEvents() {
     EX.sbT = EX.t + rand(70, 130);
   }
 }
-export function laneAdvice() {
+function laneAdvice() {
   const P = EX.P;
   const n = P.apNode;
   const e = P.e;
@@ -2374,7 +2374,7 @@ function followLaneInstead(n, e) {
     way[2],
   );
 }
-export function mapEdgeCheck() {
+function mapEdgeCheck() {
   const P = EX.P;
   const e = P.e;
   if (!e || P.jx || e.oneway) return;

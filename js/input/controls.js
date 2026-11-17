@@ -36,7 +36,7 @@ export function inputLoadMap(saved) {
 }
 export const down = (act) => INPUT.map[act].some((c) => INPUT.held.has(c));
 
-export function padRead() {
+function padRead() {
   const pads = navigator.getGamepads
     ? [...navigator.getGamepads()].filter((g) => g && g.connected && g.axes.length >= 1)
     : [];
@@ -128,7 +128,7 @@ export function padRead() {
   out.pad = pad;
   return out;
 }
-export function padRumble(strong, weak, ms) {
+function padRumble(strong, weak, ms) {
   const pad =
     INPUT.pad && navigator.getGamepads ? [...navigator.getGamepads()].find((g) => g && g.id === INPUT.pad.id) : null;
   if (!pad || !pad.vibrationActuator || performance.now() - (INPUT.rumbleT || 0) < ms) return;

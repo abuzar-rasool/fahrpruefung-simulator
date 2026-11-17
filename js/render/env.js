@@ -1100,19 +1100,6 @@ export function envInit() {
   if (ENV_WX[q('weather')]) SIM.opt.weather = q('weather');
   envApply();
 }
-export function envSet(time, weather) {
-  if (ENV_TIMES[time]) SIM.opt.time = time;
-  if (ENV_WX[weather]) SIM.opt.weather = weather;
-  for (const [id, k] of [
-    ['oTime', 'time'],
-    ['oWeather', 'weather'],
-  ]) {
-    const el = document.getElementById(id);
-    if (el) el.value = SIM.opt[k];
-  }
-  envApply();
-}
-
 function envApply() {
   if (!ENV.ready) return;
   const time = SIM.opt.time;
