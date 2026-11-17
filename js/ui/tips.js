@@ -64,8 +64,8 @@ const TIPS = {
     'Driving far too slowly for no reason holds others up. On a clear road drive briskly up to the limit.',
   ],
   kerb: [
-    'Halte Abstand zum Bordstein. Beim Rechtsabbiegen nicht zu früh einlenken.',
-    'Keep away from the kerb. When turning right do not steer in too early.',
+    'Halte etwa einen halben Meter Abstand zum Bordstein, auch beim Heranfahren zum Rechtsabbiegen und beim Anhalten. Beim Rechtsabbiegen nicht zu früh einlenken: erst wenn die Vorderräder auf Höhe der Ecke sind, dann zügig einschlagen.',
+    'Keep about half a metre from the kerb, also when moving over to turn right and when stopping. When turning right do not steer in too early: start when the front wheels reach the corner, then turn briskly.',
   ],
   wrong: [
     'Es gilt das Rechtsfahrgebot: möglichst weit rechts auf deiner Fahrbahnhälfte bleiben.',
@@ -260,12 +260,14 @@ export function tipFor(code) {
           ? 'pull'
           : /^narrow/.test(code)
             ? 'narrow'
-            : /^park/.test(code)
-              ? 'park'
-              : /^turn(Bad|Moves|Hint)$|^umkehr/.test(code)
-                ? 'umkehr'
-                : /^rev(Bad|Minor|ok)$/.test(code)
-                  ? 'rev'
-                  : null;
+            : /^kerb/.test(code)
+              ? 'kerb'
+              : /^park/.test(code)
+                ? 'park'
+                : /^turn(Bad|Moves|Hint)$|^umkehr/.test(code)
+                  ? 'umkehr'
+                  : /^rev(Bad|Minor|ok)$/.test(code)
+                    ? 'rev'
+                    : null;
   return k ? TIPS[k] : null;
 }

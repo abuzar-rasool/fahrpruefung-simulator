@@ -45,6 +45,9 @@
   demonstration driver and the test bot give way to them too.
 
 ### Fixed
+- Kerb: touching the kerb by a few centimetres (very common when moving over to turn right or when stopping) was a
+  serious fault. Now a light touch is a minor fault ("Bordstein berührt"); only driving clearly over it stays serious.
+  Practice drives warn "too close to the kerb" before it happens, and the tip explains how to turn right.
 - Turning left from the straight-on lane while the left arrow was red (or going straight from the left-turn lane on
   red) was not judged as running a red light: the examiner now checks the light of the way actually taken.
 - The demonstration driver now slows to walking pace in good time for a bus with hazard lights at its stop.
