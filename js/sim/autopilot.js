@@ -1,17 +1,22 @@
-'use strict';
 // Demonstration drive: drives the player's car along the examiner's route the way a careful
 // learner should (indicators, mirror and shoulder checks, giving way). Also used for testing.
+import { clamp, hyp, ms, wrapPi } from '../core/util.js';
+import { SIM } from '../core/state.js';
+import { AB, MAP, START } from '../core/map.js';
+import { TR, edgeS, endNode, idm, laneOf, mkVeh, navInfo, placeOnLane, stepVeh } from './traffic.js';
+import { EX, connFor, doorTip, exLook, parkPose } from './examiner.js';
+import { CAR, WHEEL_MAX } from './player.js';
 
-const AP = { on: false, mode: 'pull', t: 0, g: null, off: 0, prevOff: 0, ab: null };
-const smooth = (t) => t * t * (3 - 2 * t);
+export const AP = { on: false, mode: 'pull', t: 0, g: null, off: 0, prevOff: 0, ab: null };
+export const smooth = (t) => t * t * (3 - 2 * t);
 
-function apStart() { AP.on = true; AP.mode = 'pull'; AP.t = 0; AP.g = null; AP.off = 0; AP.prevOff = 0; AP.ab = null; AP.pk = null; AP.rev = false; AP.wheel = null; }
-function apRoute(g) {
+export function apStart() { AP.on = true; AP.mode = 'pull'; AP.t = 0; AP.g = null; AP.off = 0; AP.prevOff = 0; AP.ab = null; AP.pk = null; AP.rev = false; AP.wheel = null; }
+export function apRoute(g) {
   const n = endNode(g.e, g.idx), st = EX.plan.slice(0, 3).find((s) => s.node === n.id && !s.ab);
   if (st) { const c = connFor(n, g.e, st.out); if (c) g.next = c; }
   if (!g.conn) g.poly = (g.next && g.next.appr) || laneOf(g, g.e, g.idx);   // left-turn lane only when the route turns left
 }
-function apStep(dt, P) {
+export function apStep(dt, P) {
   AP.t += dt; P.brakeIn = 0; P.throttle = 0;
   if (AP.mode === 'ab') return apAb(dt, P);
   if (AP.mode === 'park') return apPark(dt, P);
@@ -36,7 +41,7 @@ function apStep(dt, P) {
   if (EX.ballEv && !EX.ballEv.done) g.v = Math.max(Math.min(g.v, ms(8)), g.v - 6 * dt);
   // a car door opening ahead on the right: wait behind it until it is shut again
   if (EX.doorEv && EX.doorEv.c.door > 0.02 && !g.conn) { const q = doorTip(EX.doorEv.c), pr = g.poly.project(q.x, q.z), dd = pr.s - g.s - g.len / 2; if (pr.dist < 1.85 && dd > -1 && dd < 45) g.v = Math.min(g.v, Math.sqrt(2 * 2.5 * Math.max(0, dd - 3))); }
-  if (typeof SIM !== 'undefined' && SIM.env) { if (SIM.env.dark || SIM.env.rain || SIM.env.fog) P.lights = true; if (SIM.env.rain) P.wiper = true; }
+  if (SIM.env) { if (SIM.env.dark || SIM.env.rain || SIM.env.fog) P.lights = true; if (SIM.env.rain) P.wiper = true; }
   navInfo(g); stepVeh(g, dt);
   if (g.dead) {
     if (g.e.id === 'r1') { AP.mode = 'ab'; AP.ab = { x: g.x, z: g.z, v: g.v, ph: 'acc', tz: AB.zAux, hold: 0 }; } else AP.on = false;
@@ -77,7 +82,7 @@ function apStep(dt, P) {
   const cl = Math.max(1e-6, hyp(cb.x - ca.x, cb.z - ca.z)), cdx = (cb.x - ca.x) / cl, cdz = (cb.z - ca.z) / cl;
   P.x = p.x - cdz * off; P.z = p.z + cdx * off; P.yawRate = wrapPi(h - P.h) / dt; P.h = h; P.v = g.v; P.ind = ind;
 }
-function apAb(dt, P) {
+export function apAb(dt, P) {
   const a = AP.ab; let ind = 0, v0 = ms(118);
   const lead = (lz) => { let gap = 1e9, lv = 0; for (const c of TR.ab) if (c.dir > 0 && Math.abs(c.z - lz) < 2.5 && c.x > a.x) { const g = c.x - a.x - (c.len + 4.3) / 2; if (g < gap) { gap = g; lv = c.v; } } return { gap, lv }; };
   const free = (lz) => { for (const c of TR.ab) if (c.dir > 0 && Math.abs(c.z - lz) < 2.6) { const dx = c.x - a.x; const dv = Math.max(0, c.v - a.v); if (dx > -(8 + c.v * 0.8 + dv * dv / 2.2) && dx < Math.max(14, a.v * 1.3) + Math.max(0, a.v - c.v) * 3) return false; } return true; };
@@ -112,7 +117,7 @@ function apAb(dt, P) {
 }
 
 // Reverse parking by the textbook method, moved kinematically about the rear axle
-function apPark(dt, P) {
+export function apPark(dt, P) {
   const K = AP.pk, G = parkPose(), R = CAR.L / Math.tan(CAR.maxSteer * 0.97); K.t += dt;
   let v = 0, d = 0; P.ind = K.ph === 'done' ? 0 : 1; AP.rev = false;
   if (K.ph === 'look') { P.gear = 'R'; if (K.t > 0.4) exLook('mirror'); if (K.t > 0.9) exLook('shR'); if (K.t > 1.5) exLook('shL'); if (K.t > 2.2) { K.ph = 'r1'; K.t = 0; } AP.wheel = WHEEL_MAX * clamp(K.t / 0.8, 0, 1) * (K.t > 1.4 ? 1 : 0); }

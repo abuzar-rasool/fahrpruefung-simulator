@@ -631,7 +631,7 @@ def run():
     for n in ('trees', 'street'):
         with open(os.path.join(ROOT, 'models', 'props_' + n + '.glb'), 'rb') as f: out[n] = base64.b64encode(f.read()).decode()
     with open(os.path.join(ROOT, 'js', 'data', 'models_props.js'), 'w') as f:
-        f.write("'use strict';\n// Street props and trees built by tools/build_props.py (Blender), embedded as GLB\nconst MODELS_PROPS = {\n" + ''.join("  %s: '%s',\n" % (k, v) for k, v in out.items()) + "};\n")
+        f.write("// Street props and trees built by tools/build_props.py (Blender), embedded as GLB (ES module)\nexport const MODELS_PROPS = {\n" + ''.join("  %s: '%s',\n" % (k, v) for k, v in out.items()) + "};\n")
     print('MODELS_PROPS', {k: len(v) for k, v in out.items()})
 
 run()

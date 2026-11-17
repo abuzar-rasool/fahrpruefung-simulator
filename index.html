@@ -497,38 +497,9 @@
 
 <script src="js/vendor/three.min.js?v=1794439943"></script>
 <script src="js/vendor/GLTFLoader.js?v=1794439943"></script>
-<script src="js/data/models.js?v=1794439943"></script>
-<script src="js/data/models_traffic.js?v=1794439943"></script>
-<script src="js/data/models_props.js?v=1794439943"></script>
-<script src="js/data/models_tex.js?v=1794439943"></script>
-<script src="js/core/util.js?v=1794439943"></script>
-<script src="js/core/state.js?v=1794439943"></script>
-<script src="js/core/events.js?v=1794439943"></script>
-<script src="js/core/map.js?v=1794439943"></script>
-<script src="js/sim/traffic.js?v=1794439943"></script>
-<script src="js/sim/examiner.js?v=1794439943"></script>
-<script src="js/sim/autopilot.js?v=1794439943"></script>
-<script src="js/render/world.js?v=1794439943"></script>
-<script src="js/render/scenery.js?v=1794439943"></script>
-<script src="js/render/env.js?v=1794439943"></script>
-<script src="js/render/cockpit.js?v=1794439943"></script>
-<script src="js/input/controls.js?v=1794439943"></script>
-<script src="js/sim/player.js?v=1794439943"></script>
-<script src="js/input/headtrack.js?v=1794439943"></script>
-<script src="js/input/look.js?v=1794439943"></script>
-<script src="js/ui/onboard.js?v=1794439943"></script>
-<script src="js/ui/tips.js?v=1794439943"></script>
-<script src="js/audio/voice.js?v=1794439943"></script>
-<script src="js/audio/sound.js?v=1794439943"></script>
-<script src="js/ui/dom.js?v=1794439943"></script>
-<script src="js/ui/settings.js?v=1794439943"></script>
-<script src="js/render/view.js?v=1794439943"></script>
-<script src="js/ui/hud.js?v=1794439943"></script>
-<script src="js/ui/report.js?v=1794439943"></script>
-<script src="js/ui/menu.js?v=1794439943"></script>
-<script src="js/input/keys.js?v=1794439943"></script>
-<script src="js/app/main.js?v=1794439943"></script>
-<script src="js/ui/seedui.js?v=1794439943"></script>
-<script src="js/dev/livelog.js"></script>
+<!-- The game: ES modules from one entry (js/app/main.js imports everything else, layer by layer) -->
+<script type="module" src="js/app/main.js"></script>
+<!-- Developer live log, active only with ?live (removed from the public build) -->
+<script type="module" src="js/dev/livelog.js"></script>
 </body>
 </html>

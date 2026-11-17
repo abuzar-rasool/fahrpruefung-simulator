@@ -1,8 +1,13 @@
-'use strict';
 // The car interior for the driver's view: the cockpit model, the instrument cluster and the centre screen.
+import { TAU, clamp, kmh } from '../core/util.js';
+import { SIM } from '../core/state.js';
+import { TR } from '../sim/traffic.js';
+import { EX } from '../sim/examiner.js';
+import { MG } from './world.js';
+import { CAR, P } from '../sim/player.js';
 
 // ---------- cockpit ----------
-function buildCockpit(car, renderer) {
+export function buildCockpit(car, renderer) {
   const g = new THREE.Group(); car.add(g);
   const M = (c) => new THREE.MeshLambertMaterial({ color: c });
   const dark = M(0x1d1f22), darker = M(0x121315), paint = M(0x2c4d78), liner = M(0x2b2d31), seat = M(0x26282c);
@@ -125,7 +130,7 @@ function buildCockpit(car, renderer) {
   const tick = () => {
     const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); if (dt <= 0) return; last = now;
     // Hands turn with the wheel for about a quarter turn, then let go and take a new grip (hand over hand)
-    if (hands) hands.visible = !(typeof SIM !== 'undefined' && SIM.opt && SIM.opt.hands === false);
+    if (hands) hands.visible = !(SIM.opt && SIM.opt.hands === false);
     if (hands) { const span = 0.9, w = -(P.wheel || 0), t = w - Math.round(w / span) * span; handA += (t - handA) * Math.min(1, dt * 16); hands.rotation.z = handA; hands.updateMatrixWorld(true); }
     // sharpens smoothly as the gaze approaches: clear from d = 0.75 inwards, fully soft beyond 1.5
     for (const m of mirrors) { const d = P.lookAt === m.key ? 0 : P.lookD ? P.lookD[m.key] : 9, u = clamp((d - 0.75) / 0.75, 0, 1), on = u * u * (3 - 2 * u); m.mm.uniforms.blur.value += (on - m.mm.uniforms.blur.value) * Math.min(1, dt * 12); }
@@ -137,7 +142,7 @@ function buildCockpit(car, renderer) {
 }
 
 // Instrument cluster: two round dials with tell-tales and a centre display, like a current compact.
-function dashDraw(dash, blink) {
+export function dashDraw(dash, blink) {
   const W = 1024, H = 384, g = dash.ctx, A0 = Math.PI * 0.75, SW = Math.PI * 1.5, R = 150, CY = 196, CL = 196, CR = W - 196;
   const ang = (f) => A0 + clamp(f, 0, 1) * SW;
   if (!dash.bg) {
@@ -189,7 +194,7 @@ function dashDraw(dash, blink) {
   const d = new Date(); g.fillStyle = '#9aa4ae'; g.font = '19px Arial'; g.fillText(String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') + '    12 °C', W / 2, 82);
   // Driver aids only when training with help (SIM.help): the real exam car shows no recognised limit and no ISA;
   // a limiter the driver set by hand (LIM) stays, as in any car
-  const aids = typeof SIM === 'undefined' || SIM.help !== false;
+  const aids = SIM.help !== false;
   // speed limiter / limit assist, with the usual gauge-and-arrow symbol
   if (P.limEff && (aids || P.limiter)) {
     const x = W / 2 - 66, y = 352; g.strokeStyle = '#3ecf73'; g.lineWidth = 3; g.beginPath(); g.arc(x, y + 4, 13, Math.PI, 0); g.stroke();
@@ -197,7 +202,7 @@ function dashDraw(dash, blink) {
     g.fillStyle = '#3ecf73'; g.font = 'bold 22px Arial'; g.textAlign = 'left'; g.fillText((P.limiter ? 'LIM ' : 'ISA ') + P.limEff, x + 22, y + 2); g.textAlign = 'center';
   }
   // recognised speed limit sign
-  const lim = aids && typeof EX !== 'undefined' && isFinite(EX.limitNow) ? EX.limitNow : 0;
+  const lim = aids && isFinite(EX.limitNow) ? EX.limitNow : 0;
   if (lim) { const x = W / 2 + 112, y = 128; g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, 27, 0, TAU); g.fill(); g.strokeStyle = '#d0202f'; g.lineWidth = 6; g.beginPath(); g.arc(x, y, 24, 0, TAU); g.stroke(); g.fillStyle = '#111'; g.font = 'bold 22px Arial'; g.fillText(String(lim), x, y + 1); }
   // tell-tales: indicators, parking brake, seat belt (fastened, so off)
   const arrow = (x, dir, on) => {

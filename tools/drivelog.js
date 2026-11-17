@@ -7,9 +7,10 @@
 //   node tools/drivelog.js --watch      follow the log: one line per new start / fault / end
 //   --file logs/live-2026-11-16.jsonl   read this file (default: the newest live-*.jsonl)
 //   --praise                            also count sev 0 entries (praise)
-'use strict';
-const fs = require('fs'), path = require('path');
-const ROOT = path.dirname(__dirname), LOGS = path.join(ROOT, 'logs');
+import fs from 'node:fs';
+import path from 'node:path';
+
+const ROOT = path.dirname(import.meta.dirname), LOGS = path.join(ROOT, 'logs');
 const args = process.argv.slice(2), opt = (k) => args.includes(k), val = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
 const withPraise = opt('--praise');
 
@@ -119,7 +120,7 @@ if (opt('--watch')) {
   if (opt('--list')) faults.forEach((e, i) => console.log(shortLine(e, i + 1)));
   else if (opt('--all')) faults.forEach((e, i) => console.log(report(e, i + 1) + '\n'));
   else {
-    const n = args.find((a) => /^-?\d+$/.test(a)); let i = n == null ? faults.length - 1 : +n < 0 ? faults.length + +n : +n - 1;
+    const n = args.find((a) => /^-?\d+$/.test(a)); const i = n == null ? faults.length - 1 : +n < 0 ? faults.length + +n : +n - 1;
     if (!faults[i]) { console.log('No fault #' + n + ' (there are ' + faults.length + ')'); process.exit(1); }
     console.log(report(faults[i], i + 1));
   }

@@ -1,11 +1,15 @@
-'use strict';
 // Sound: engine note that follows engine speed and load, tyre and wind noise, passing traffic,
 // indicator relay, level-crossing bell, and the examiner's voice (recorded clips, with the
 // browser's speech as a fallback).
+import { clamp, hyp } from '../core/util.js';
+import { SIM } from '../core/state.js';
+import { TR, railClosed } from '../sim/traffic.js';
+import { P } from '../sim/player.js';
+import { VOICE } from './voice.js';
 
-let audio = null, voiceEl = null;
+export let audio = null, voiceEl = null;
 
-function audioInit() {
+export function audioInit() {
   if (audio) return; const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
   const ctx = new AC(), master = ctx.createGain(), comp = ctx.createDynamicsCompressor();
   master.gain.value = SIM.opt.sound ? 1 : 0; master.connect(comp); comp.connect(ctx.destination);
@@ -26,7 +30,7 @@ function audioInit() {
   audio = { ctx, master, o, lp, eg, hg, road: noise('bandpass', 480, 0.6), wind: noise('highpass', 1700, 0.5), pass: noise('bandpass', 800, 0.9), rumble: noise('lowpass', 110, 0.8), tickOn: false, bellT: 0 };
 }
 // Short one-off sounds
-function sfx(kind) {
+export function sfx(kind) {
   if (!audio) return; const c = audio.ctx, t = c.currentTime;
   const blip = (freq, dur, vol, type, at) => { const o = c.createOscillator(), g = c.createGain(); o.type = type || 'sine'; o.frequency.value = freq; g.gain.setValueAtTime(vol, t + (at || 0)); g.gain.exponentialRampToValueAtTime(0.0001, t + (at || 0) + dur); o.connect(g); g.connect(audio.master); o.start(t + (at || 0)); o.stop(t + (at || 0) + dur + 0.02); };
   if (kind === 'tick') { blip(2300, 0.012, 0.05, 'square'); blip(900, 0.03, 0.04, 'triangle'); }
@@ -39,7 +43,7 @@ function sfx(kind) {
   else if (kind === 'good') { blip(660, 0.12, 0.045, 'sine'); blip(880, 0.2, 0.045, 'sine', 0.1); }
   else if (kind === 'fault') { blip(520, 0.12, 0.05, 'sine'); blip(390, 0.18, 0.05, 'sine', 0.12); }
 }
-function audioUpdate(dt) {
+export function audioUpdate(dt) {
   if (!audio) return; const a = audio, t = a.ctx.currentTime, run = SIM.state === 'drive', set = (p, v, k) => p.setTargetAtTime(v, t, k || 0.06);
   const rpm = P.rpm || 850, f = rpm / 30, load = P.thrEff || 0;
   a.o[0].frequency.setTargetAtTime(f, t, 0.03); a.o[1].frequency.setTargetAtTime(f * 0.5, t, 0.03); a.o[2].frequency.setTargetAtTime(f * 2.01, t, 0.03); a.o[3].frequency.setTargetAtTime(f * 1.5, t, 0.03);
@@ -60,7 +64,7 @@ function audioUpdate(dt) {
   const on = run && P.ind !== 0 && (TR.time * 1.5) % 1 < 0.5;
   if (on !== a.tickOn) { a.tickOn = on; if (P.ind !== 0 && run) sfx(on ? 'tick' : 'tock'); }
 }
-function speak(de, en) {
+export function speak(de, en) {
   if (voiceEl) { voiceEl.pause(); voiceEl = null; }
   if (window.speechSynthesis) speechSynthesis.cancel();
   if (!SIM.opt.voice) return;
@@ -74,8 +78,8 @@ function speak(de, en) {
       speechSynthesis.speak(u);
     } catch (e) { /* speech not available */ }
   };
-  const file = typeof VOICE !== 'undefined' && VOICE[eng ? 'en' : 'de'][txt];
+  const file = VOICE[eng ? 'en' : 'de'][txt];
   if (!file) { fallback(); return; }
   voiceEl = new Audio('audio/' + file); voiceEl.play().catch(fallback);
 }
-function speakStop() { if (voiceEl) { voiceEl.pause(); voiceEl = null; } if (window.speechSynthesis) speechSynthesis.cancel(); }
+export function speakStop() { if (voiceEl) { voiceEl.pause(); voiceEl = null; } if (window.speechSynthesis) speechSynthesis.cancel(); }

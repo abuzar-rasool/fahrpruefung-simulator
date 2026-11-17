@@ -1,11 +1,12 @@
-'use strict';
 // AI traffic: cars and cyclists on the road graph, Autobahn traffic, pedestrians.
 // Pure logic (no rendering) so it can also run headless for tests.
+import { RNG, clamp, hyp, kmh, ms, pick, rand, wrapPi } from '../core/util.js';
+import { AB, MAP, guessConn, locate, sigState, yieldsTo } from '../core/map.js';
 
-const TR = { parked: [], bus: null, train: { x: -9999, z: 0, on: false, len: 70 }, railT: 0, veh: [], ab: [], peds: [], time: 0, nextId: 1, density: 1, player: null, events: [], spawnT: 0, pedT: 8, abGapE: 150, abGapW: 150 };
-const CAR_COLORS = [0xd9d9d9, 0x2b2b2e, 0x8a8f96, 0xf2f2f2, 0x1f3a5f, 0x7a1f1f, 0x3d5a40, 0xb8b0a0, 0x4a4d52, 0x9aa7b5];
+export const TR = { parked: [], bus: null, train: { x: -9999, z: 0, on: false, len: 70 }, railT: 0, veh: [], ab: [], peds: [], time: 0, nextId: 1, density: 1, player: null, events: [], spawnT: 0, pedT: 8, abGapE: 150, abGapW: 150 };
+export const CAR_COLORS = [0xd9d9d9, 0x2b2b2e, 0x8a8f96, 0xf2f2f2, 0x1f3a5f, 0x7a1f1f, 0x3d5a40, 0xb8b0a0, 0x4a4d52, 0x9aa7b5];
 
-function mkVeh(type) {
+export function mkVeh(type) {
   const bike = type === 'bike';
   return {
     id: TR.nextId++, type, len: bike ? 1.8 : 4.3, wid: bike ? 0.6 : 1.8, x: 0, z: 0, h: 0, v: 0, acc: 0,
@@ -14,10 +15,10 @@ function mkVeh(type) {
     commit: false, tookPrio: false, sb: 0, color: pick(CAR_COLORS), apNode: null, apConn: null, apDist: 1e9, jn: null, dead: false,
   };
 }
-const laneOf = (v, e, idx) => (v.type === 'bike' && !v.carLane ? e.blane[idx] : e.lane[idx]);
-const endNode = (e, idx) => (idx === 0 ? e.nb : e.na);
+export const laneOf = (v, e, idx) => (v.type === 'bike' && !v.carLane ? e.blane[idx] : e.lane[idx]);
+export const endNode = (e, idx) => (idx === 0 ? e.nb : e.na);
 
-function chooseNext(v) {
+export function chooseNext(v) {
   const n = endNode(v.e, v.idx);
   if (v.type === 'bike' && !v.carLane) { v.next = n.bconnMap ? n.bconnMap[v.e.id] || null : null; return; }
   const list = (n.connMap && n.connMap[v.e.id] || []).filter((c) => !c.out.noAI);
@@ -26,16 +27,16 @@ function chooseNext(v) {
   let r = RNG() * tot; let i = 0; while (i < list.length - 1 && r > w[i]) { r -= w[i]; i++; }
   v.next = list[i];
 }
-function placeOnLane(v, e, idx, s) {
+export function placeOnLane(v, e, idx, s) {
   v.e = e; v.idx = idx; v.conn = null; v.poly = laneOf(v, e, idx); v.s = s; chooseNext(v); if (v.next && v.next.appr && v.type !== 'bike') v.poly = v.next.appr; setPose(v);
 }
-function setPose(v) { const p = v.poly.at(v.s), lo = v.lo || 0; v.x = p.x + p.dz * lo; v.z = p.z - p.dx * lo; v.h = Math.atan2(p.dz, p.dx) + (v.loH || 0); }
-function navInfo(v) {
+export function setPose(v) { const p = v.poly.at(v.s), lo = v.lo || 0; v.x = p.x + p.dz * lo; v.z = p.z - p.dx * lo; v.h = Math.atan2(p.dz, p.dx) + (v.loH || 0); }
+export function navInfo(v) {
   if (v.conn) { v.jn = v.conn.node; v.apNode = null; v.apConn = null; v.apDist = 1e9; }
   else { v.jn = null; v.apNode = v.next ? endNode(v.e, v.idx) : null; v.apConn = v.next; v.apDist = v.poly.len - v.s - v.len / 2; }
 }
 
-function idm(v, v0, gap, lv, s0, T) {
+export function idm(v, v0, gap, lv, s0, T) {
   const a = 1.8, b = 2.2;
   if (v0 < 0.05) return v > 0 ? -2.5 : 0;
   const ss = s0 + Math.max(0, v * (T || 1.3) + v * (v - lv) / (2 * Math.sqrt(a * b)));
@@ -44,8 +45,8 @@ function idm(v, v0, gap, lv, s0, T) {
 }
 
 // Sample points along the vehicle's planned path ahead of its front bumper.
-const LS = { x: new Float32Array(64), z: new Float32Array(64), d: new Float32Array(64), h: new Float32Array(64) };
-function pathAhead(v) {
+export const LS = { x: new Float32Array(64), z: new Float32Array(64), d: new Float32Array(64), h: new Float32Array(64) };
+export function pathAhead(v) {
   let n = 0, d = 0, poly = v.poly, s = v.s + v.len / 2, stage = 0;
   const range = clamp(v.v * 3 + 12, 14, 80);
   while (d < range && n < 64) {
@@ -59,8 +60,8 @@ function pathAhead(v) {
   }
   return n;
 }
-const LEAD = { gap: 1e9, lv: 0, w: null };
-function leadCheck(v, W, n) {
+export const LEAD = { gap: 1e9, lv: 0, w: null };
+export function leadCheck(v, W, n) {
   const dx = W.x - v.x, dz = W.z - v.z; if (dx * dx + dz * dz > 8100) return;
   const r = (v.wid + W.wid) / 2 + 0.25, r2 = r * r, hl = Math.max(0, W.len / 2 - W.wid / 2);
   const cx = Math.cos(W.h), cz = Math.sin(W.h);
@@ -76,7 +77,7 @@ function leadCheck(v, W, n) {
     }
   }
 }
-function leader(v) {
+export function leader(v) {
   const n = pathAhead(v); LEAD.gap = 1e9; LEAD.lv = 0; LEAD.w = null;
   for (const W of TR.veh) if (W !== v) leadCheck(v, W, n);
   for (const W of TR.peds) if (W.onRoad) leadCheck(v, W, n);
@@ -85,11 +86,11 @@ function leader(v) {
   return LEAD;
 }
 
-const edgeS = (v) => (v.e.narrow ? v.e.poly.project(v.x, v.z).s : v.idx === 0 ? v.e.trimA + v.s : v.e.len - v.e.trimB - v.s);
+export const edgeS = (v) => (v.e.narrow ? v.e.poly.project(v.x, v.z).s : v.idx === 0 ? v.e.trimA + v.s : v.e.len - v.e.trimB - v.s);
 // Level crossing: closed for the last 22 s of every 95 s cycle. Returns seconds since it closed, or -1 when open.
-function railClosed() { const t = (TR.time + 30) % 95; return t > 73 ? t - 73 : -1; }
+export function railClosed() { const t = (TR.time + 30) % 95; return t > 73 ? t - 73 : -1; }
 // Narrow section: how far may v drive before it has to wait for oncoming traffic?
-function narrowGap(v, e) {
+export function narrowGap(v, e) {
   const nw = e.narrow, bi = nw.side < 0 ? 1 : 0, es = edgeS(v), a = nw.s0 - 10, b = nw.s1 + 10, inside = (q) => q > a && q < b;
   if (inside(es)) return 1e9;
   const dist = v.idx === 0 ? a - es : es - b; if (dist < 0 || dist > 45) return 1e9;
@@ -107,17 +108,17 @@ function narrowGap(v, e) {
   return wait ? Math.max(0, dist - v.len / 2 - 2) : 1e9;
 }
 // Is the narrow section of e, near where a car enters it in direction idx, taken by someone coming the other way?
-function narrowBusyFrom(e, idx) {
+export function narrowBusyFrom(e, idx) {
   const nw = e.narrow, a = nw.s0 - 10, b = nw.s1 + 10, entry = idx === 0 ? e.trimA : e.len - e.trimB;
   if ((idx === 0 ? a - entry : entry - b) > 40) return false;   // far enough from the junction to wait in front of it
   const inside = (q) => q > a && q < b;
   for (const W of TR.veh) if (W.e === e && !W.conn && W.type === 'car' && W.idx !== idx && inside(edgeS(W))) return true;
   const P = TR.player; return !!(P && P.e === e && !P.jx && P.dir !== idx && inside(P.es));
 }
-function zebraBusy(e) { for (const p of TR.peds) if (p.zebra && p.e === e && (p.state === 'wait' || p.state === 'cross')) return true; return false; }
+export function zebraBusy(e) { for (const p of TR.peds) if (p.zebra && p.e === e && (p.state === 'wait' || p.state === 'cross')) return true; return false; }
 
 // Junction entry control: must v hold at the line before taking path c through node n?
-function mustWait(v, n, c, front, dt) {
+export function mustWait(v, n, c, front, dt) {
   if (n.type === 'light') {
     const st = sigState(n, c.in.id, TR.time, c.turn);
     if (st !== 'g' && !(st === 'y' && front < v.v * v.v / 6)) return 1;
@@ -154,7 +155,7 @@ function mustWait(v, n, c, front, dt) {
   return 0;
 }
 
-function stepVeh(v, dt) {
+export function stepVeh(v, dt) {
   const e = v.e; let stopGap = 1e9;
   if (v.pull || v.siren) { const r = specialVeh(v, dt); if (r === 'hold') { v.acc = 0; v.v = 0; v.brake = true; setPose(v); return; } }
   const limit = ms(v.conn ? Math.min(v.conn.in.limit, v.conn.out.limit) : e.limit);
@@ -220,11 +221,11 @@ function stepVeh(v, dt) {
 }
 
 // ---------- population ----------
-function laneClear(e, idx, s, type, gap) {
+export function laneClear(e, idx, s, type, gap) {
   for (const w of TR.veh) if (w.e === e && w.idx === idx && !w.conn && (w.type === 'bike') === (type === 'bike') && Math.abs(w.s - s) < gap) return false;
   return true;
 }
-function spawnAtPortal(type) {
+export function spawnAtPortal(type) {
   const portals = MAP.nodeList.filter((n) => n.type === 'portal' && (type !== 'bike' || n.arms[0].e.bike));
   const n = pick(portals), a = n.arms[0], e = a.e, idx = a.outIdx;
   if (!laneClear(e, idx, 2, type, 30)) return false;
@@ -233,9 +234,9 @@ function spawnAtPortal(type) {
 }
 // Where parked cars may not stand (props, signs, drives) is known only to the street scenery, which registers this
 // check when it is loaded (render/scenery.js). Without it (tests, Node) every kerb place is free.
-let kerbCheck = null;
-function setKerbCheck(fn) { kerbCheck = fn; }
-function trafficInit(player) {
+export let kerbCheck = null;
+export function setKerbCheck(fn) { kerbCheck = fn; }
+export function trafficInit(player) {
   TR.veh = []; TR.ab = []; TR.peds = []; TR.events = []; TR.time = 0; TR.player = player; TR.spawnT = 0; TR.pedT = 6;
   const nCars = Math.round(26 * TR.density), nBikes = Math.round(5 * Math.min(1.4, TR.density));
   const edges = MAP.edgeList.filter((e) => !e.noAI && !e.narrow);
@@ -290,7 +291,7 @@ function trafficInit(player) {
   abInit();
 }
 
-function trafficStep(dt) {
+export function trafficStep(dt) {
   TR.time += dt;
   for (const v of TR.veh) navInfo(v);
   for (const v of TR.veh) {
@@ -315,7 +316,7 @@ function trafficStep(dt) {
 
 // Bus at its stop: hazard lights while passengers get on and off (pass at walking pace), then the left
 // indicator: traffic behind must let it pull out (§ 20 StVO). It drives off and is back for the next cycle.
-function busStep(dt) {
+export function busStep(dt) {
   const b = TR.bus, e = b.e, tc = (TR.time + 12) % 64, P = TR.player, ln = e.lane[b.idx];
   const pose = () => { const p = ln.at(b.s); b.x = p.x - p.dz * b.lo; b.z = p.z + p.dx * b.lo; b.h = Math.atan2(p.dz, p.dx) - (b.st === 'go' && b.lo > 0.05 ? 0.16 : 0); };
   if (b.st === 'stop') { b.haz = tc < 26; b.hazT = b.haz ? b.hazT + dt : 0; b.ind = 0; if (tc >= 26 && tc < 28) { b.st = 'out'; b.t = 0; } }
@@ -339,8 +340,8 @@ function busStep(dt) {
 
 // ---------- scenario vehicles ----------
 // Lane position of the player in the coordinates of lane idx of edge e (same as v.s for AI)
-const laneS = (e, idx, es) => (idx === 0 ? es - e.trimA : e.len - e.trimB - es);
-function specialVeh(v, dt) {
+export const laneS = (e, idx, es) => (idx === 0 ? es - e.trimA : e.len - e.trimB - es);
+export function specialVeh(v, dt) {
   const e = v.e, P = TR.player;
   if (v.pull) {
     // Parked car pulling out: indicates, waits a moment, then steers into the lane ahead of the player
@@ -365,14 +366,14 @@ function specialVeh(v, dt) {
   }
   return null;
 }
-function spawnSiren(P) {
+export function spawnSiren(P) {
   const e = P.e; if (!e || P.jx || e.oneway) return null;
   const ps = laneS(e, P.dir, P.es); if (ps < 140) return null;
   const v = mkVeh('car'); Object.assign(v, { siren: true, sty: 5, aggr: false, len: 4.7, wid: 1.85, color: 0xffffff, v0f: 1, T: 0.9 });
   placeOnLane(v, e, P.dir, ps - 125); v.v = Math.min(ms(e.limit > 60 ? 105 : 60), P.v + 9); TR.veh.push(v); TR.siren = v; return v;
 }
 // A parked car on the player's side some way ahead pulls out of its space
-function spawnPullOut(P) {
+export function spawnPullOut(P) {
   const e = P.e; if (!e || P.jx || !e.sw) return null; const ch = Math.cos(P.h), sh = Math.sin(P.h);
   let best = null;
   for (const c of TR.parked) if (c.type === 'car' && !c.bay && !c.van && hyp(c.x - P.x, c.z - P.z) < 60) {
@@ -386,20 +387,20 @@ function spawnPullOut(P) {
   placeOnLane(v, e, P.dir, pr.s); v.lo = -pr.d; v.v = 0; setPose(v); TR.veh.push(v); return v;
 }
 // Cyclist riding on the carriageway (Fahrradstraße) ahead of the player
-function spawnRoadBike(P, ahead) {
+export function spawnRoadBike(P, ahead) {
   const e = P.e; if (!e || P.jx) return null; const ps = laneS(e, P.dir, P.es) + ahead; if (ps > e.lane[P.dir].len - 10) return null;
   const v = mkVeh('bike'); Object.assign(v, { carLane: true, vb: rand(4.6, 5.4), lo: -0.55 }); placeOnLane(v, e, P.dir, ps); v.v = v.vb; TR.veh.push(v); return v;
 }
 
 // ---------- pedestrians ----------
-function mkPed(x, z) { return { id: TR.nextId++, type: 'ped', x, z, h: 0, v: 0, len: 0.5, wid: 0.5, state: 'walk', onRoad: false, t: 0, waitT: 0, color: pick([0xc0392b, 0x2e6f95, 0x444444, 0xd4a017, 0x5b3a8c]) }; }
+export function mkPed(x, z) { return { id: TR.nextId++, type: 'ped', x, z, h: 0, v: 0, len: 0.5, wid: 0.5, state: 'walk', onRoad: false, t: 0, waitT: 0, color: pick([0xc0392b, 0x2e6f95, 0x444444, 0xd4a017, 0x5b3a8c]) }; }
 // A pedestrian walks up to the zebra crossing of edge e (from a random side) and crosses when the traffic lets them
-function spawnZebraPed(e) {
+export function spawnZebraPed(e) {
   const c = e.poly.at(e.zebra), side = RNG() < 0.5 ? 1 : -1, rx = -c.dz * side, rz = c.dx * side;
   const ped = mkPed(c.x + rx * (e.hw + 4.5), c.z + rz * (e.hw + 4.5));
   ped.zebra = true; ped.e = e; ped.hes = RNG() < 0.35 ? rand(2.2, 3.6) : 0.8; ped.dirX = -rx; ped.dirZ = -rz; ped.cx = c.x; ped.cz = c.z; ped.h = Math.atan2(-rz, -rx); TR.peds.push(ped); return ped;
 }
-function pedStep(dt) {
+export function pedStep(dt) {
   const P = TR.player;
   TR.pedT -= dt;
   // Pedestrians use the zebra crossing nearest to the player
@@ -435,7 +436,7 @@ function pedStep(dt) {
   if (TR.peds.some((p) => p.dead)) TR.peds = TR.peds.filter((p) => !p.dead);
 }
 // A child runs across a Tempo-30 street ahead of the player.
-function spawnChild(P) {
+export function spawnChild(P) {
   const e = P.e, c = e.poly.at(P.dir === 0 ? P.es + 27 : P.es - 27), sg = P.dir === 0 ? 1 : -1;
   const rx = -c.dz * sg, rz = c.dx * sg;
   const p = mkPed(c.x + rx * (e.hw + 1.2), c.z + rz * (e.hw + 1.2));
@@ -443,7 +444,7 @@ function spawnChild(P) {
   TR.peds.push(p); return p;
 }
 // A ball rolls out between parked cars; a child runs after it a moment later
-function spawnBall(P) {
+export function spawnBall(P) {
   const e = P.e, c = e.poly.at(P.dir === 0 ? P.es + 33 : P.es - 33), sg = P.dir === 0 ? 1 : -1;
   const rx = -c.dz * sg, rz = c.dx * sg;
   const b = mkPed(c.x + rx * (e.hw + 0.6), c.z + rz * (e.hw + 0.6));
@@ -454,7 +455,7 @@ function spawnBall(P) {
 }
 
 // ---------- Autobahn ----------
-function mkAb(dir, x, lane) {
+export function mkAb(dir, x, lane) {
   const r = RNG(), truck = r < 0.22, fast = !truck && r > 0.75;
   const c = {
     id: TR.nextId++, type: truck ? 'truck' : 'car', ab: true, dir, x, ln: truck ? 0 : lane, v: 0, acc: 0,
@@ -464,15 +465,15 @@ function mkAb(dir, x, lane) {
   if (fast && dir > 0) c.ln = 1;
   c.z = (dir > 0 ? AB.laneE : AB.laneW)[c.ln]; c.v = c.v0 * 0.95; return c;
 }
-function abInit() {
+export function abInit() {
   for (let x = AB.x0 + 60; x < AB.x1 - 100; x += rand(110, 260) / TR.density) TR.ab.push(mkAb(1, x, RNG() < 0.3 ? 1 : 0));
   for (let x = AB.x0 + 60; x < AB.x1 - 100; x += rand(120, 280) / TR.density) TR.ab.push(mkAb(-1, x, RNG() < 0.3 ? 1 : 0));
 }
-function abPlayer() {
+export function abPlayer() {
   const P = TR.player; if (!P || P.x < AB.x0 || P.x > AB.x1 || P.z < AB.zMedE - 1.5 || P.z > AB.zOuterE + 2) return null;
   return P;
 }
-function abLaneFree(c, L, P) {
+export function abLaneFree(c, L, P) {
   const lz = AB.laneE[L];
   const blocked = (o) => {
     if (Math.abs(o.z - lz) > 2.6) return false; const dx = o.x - c.x;
@@ -483,7 +484,7 @@ function abLaneFree(c, L, P) {
   for (const o of TR.ab) if (o !== c && o.dir > 0 && blocked(o)) return false;
   return !(P && blocked(P));
 }
-function abStep(dt) {
+export function abStep(dt) {
   const P = abPlayer();
   const pAux = P && P.z > AB.zEdgeE && P.x > AB.accel[0] - 20 && P.x < AB.accel[1] + AB.taper;
   let minE = 1e9, maxW = -1e9;
@@ -527,7 +528,7 @@ function abStep(dt) {
 }
 
 // ---------- player navigation state (shared by AI and examiner) ----------
-function updatePlayerNav(P) {
+export function updatePlayerNav(P) {
   const loc = locate(P.x, P.z); P.loc = loc; P.navEv = P.navEv || [];
   P.apNode = null; P.apConn = null; P.apDist = 1e9; P.conn = null; P.inTL = false;
   let zoneNode = null, onEdge = null;
@@ -567,7 +568,7 @@ function updatePlayerNav(P) {
   P.jn = P.jx ? P.jx.node : null;
   if (P.jx) {
     // Best guess of the player's path through the junction, for the AI's benefit
-    const list = P.jx.node.connMap[P.jx.inEdge.id]; let best = null, bs = 1e9, alt = [];
+    const list = P.jx.node.connMap[P.jx.inEdge.id], alt = []; let best = null, bs = 1e9;
     if (list) for (const c of list) {
       const pr = c.poly.project(P.x, P.z), q = c.poly.at(pr.s);
       const dh = Math.abs(wrapPi(P.h - Math.atan2(q.dz, q.dx)));

@@ -1,11 +1,22 @@
-'use strict';
 // Builds the 3D scene from the road map: road surfaces, markings, kerbs, signs, signals,
 // buildings, trees and the Autobahn. Also renders vehicles with instanced meshes.
+import { MODELS } from '../data/models.js';
+import { MODELS_TRAFFIC, MODELS_TRAFFIC_META } from '../data/models_traffic.js';
+import { Poly, TAU, bezQ, clamp, lineX, mulberry32 } from '../core/util.js';
+import { SIM } from '../core/state.js';
+import { AB, RB, buildMap, sigState } from '../core/map.js';
+import { TR, railClosed } from '../sim/traffic.js';
+import { buildScenery } from './scenery.js';
+import { P } from '../sim/player.js';
+import { MODELS_PROPS } from '../data/models_props.js';
 
-const W3 = { sig: null, wrng: mulberry32(20261110) };
-const wr = (a, b) => a + (b - a) * W3.wrng();
+// The street props from Blender include the main-road lamps; then the street scenery (scenery.js) places them
+const LAMP_PROPS = !!MODELS_PROPS.street;
 
-class Batch {
+export const W3 = { sig: null, wrng: mulberry32(20261110) };
+export const wr = (a, b) => a + (b - a) * W3.wrng();
+
+export class Batch {
   constructor() { this.pos = []; this.uv = []; this.idx = []; this.n = 0; }
   v(x, y, z, u, w) { this.pos.push(x, y, z); this.uv.push(u || 0, w || 0); return this.n++; }
   quad(a, b, c, d) { this.idx.push(a, b, c, a, c, d); }
@@ -234,7 +245,7 @@ function asphaltTexture() {
 }
 
 // ---------- world ----------
-function buildWorld(scene) {
+export function buildWorld(scene) {
   const M = buildMap();
   const lam = (color, o) => new THREE.MeshLambertMaterial(Object.assign({ color, side: THREE.DoubleSide }, o || {}));
   const mark = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 };
@@ -317,7 +328,7 @@ function buildWorld(scene) {
     }
     if (e.narrow && e.narrow.site) for (const idx of [0, 1]) edgeSign(e, idx, (idx === 0 ? e.narrow.s0 - e.trimA : core.len - (e.narrow.s1 - e.trimA)) - 32, false, 'works', 0.9, 2.3);
     // Street lamps on the main road stand at the kerb; scenery.js draws them as LED masts (W3.lamps)
-    if (e.kind === 'main') for (let q = 14, k = 0; q < core.len - 10; q += 32, k++) { const p = core.at(q), sd = k % 2 ? 1 : -1, o = hw + (W3.lampProps ? 0.5 : e.sw - 0.3); poles.push({ x: p.x - p.dz * sd * o, z: p.z + p.dx * sd * o, h: 7.5, r: 2.2, lamp: Math.atan2(-p.dx * sd, p.dz * sd) }); }
+    if (e.kind === 'main') for (let q = 14, k = 0; q < core.len - 10; q += 32, k++) { const p = core.at(q), sd = k % 2 ? 1 : -1, o = hw + (LAMP_PROPS ? 0.5 : e.sw - 0.3); poles.push({ x: p.x - p.dz * sd * o, z: p.z + p.dx * sd * o, h: 7.5, r: 2.2, lamp: Math.atan2(-p.dx * sd, p.dz * sd) }); }
   }
 
   // Junction surfaces with rounded corners
@@ -393,7 +404,7 @@ function buildWorld(scene) {
     for (let i = -1; i <= 1; i++) { const c = new THREE.Mesh(new THREE.BoxGeometry(22, 3.2, 2.9), cm); c.position.set(i * 23, 2.2, 0); c.castShadow = true; W3.train.add(c); const w = new THREE.Mesh(new THREE.BoxGeometry(20, 0.9, 2.94), gm); w.position.set(i * 23, 2.7, 0); W3.train.add(w); const u = new THREE.Mesh(new THREE.BoxGeometry(21, 0.6, 2.4), gm); u.position.set(i * 23, 0.4, 0); W3.train.add(u); } }
   W3.train.visible = false; scene.add(W3.train);
   W3.lamps = poles.filter((p) => p.lamp != null).map((p) => ({ x: p.x, z: p.z, h: p.lamp }));
-  if (W3.lampProps) poles.splice(0, poles.length, ...poles.filter((p) => p.lamp == null));
+  if (LAMP_PROPS) poles.splice(0, poles.length, ...poles.filter((p) => p.lamp == null));
   { const heads = new Batch(); for (const p of poles) if (p.lamp != null) { const c = Math.cos(p.lamp), s2 = Math.sin(p.lamp), x = p.x + c * 0.9, z = p.z + s2 * 0.9; heads.quad(heads.v(x - s2 * 0.2 - c * 0.9, 7.5, z + c * 0.2 - s2 * 0.9), heads.v(x + s2 * 0.2 - c * 0.9, 7.5, z - c * 0.2 - s2 * 0.9), heads.v(x + s2 * 0.2 + c * 0.5, 7.42, z - c * 0.2 + s2 * 0.5), heads.v(x - s2 * 0.2 + c * 0.5, 7.42, z + c * 0.2 + s2 * 0.5)); } if (heads.n) scene.add(heads.mesh(lam(0x70757b), false)); }
   add(B.rail, lam(0xaab0b6), false);
   { // All sign faces share one texture atlas (crisp, mip-mapped, one draw call for fronts and one for backs)
@@ -592,7 +603,7 @@ function buildWorld(scene) {
   }
 }
 
-function updateSignals(t) {
+export function updateSignals(t) {
   const rc = railClosed(), down = rc < 0 ? 0 : clamp((rc - 2.5) / 3, 0, 1);
   for (const b of W3.booms) b.rotation.x = (1 - down) * 1.35;
   W3.railLamps.color.setHex(rc >= 0 && (t * 2) % 1 < 0.6 ? 0xff2a1f : 0x3a0806).convertSRGBToLinear();
@@ -635,10 +646,10 @@ function buildAutobahn(B) {
 
 // ---------- vehicles ----------
 // Models loaded from js/models.js (see tools/build_models.py) and js/models_traffic.js (tools/build_traffic.py)
-const MG = { cockpit: null, carPaint: null, carGlass: null, tr: null };
-function loadModels(done) {
-  if (typeof MODELS === 'undefined' || !THREE.GLTFLoader) { done(); return; }
-  const TK = typeof MODELS_TRAFFIC !== 'undefined' && typeof MODELS_TRAFFIC_META !== 'undefined' ? Object.keys(MODELS_TRAFFIC) : [];
+export const MG = { cockpit: null, carPaint: null, carGlass: null, tr: null };
+export function loadModels(done) {
+  if (!THREE.GLTFLoader) { done(); return; }
+  const TK = Object.keys(MODELS_TRAFFIC);
   const L = new THREE.GLTFLoader(); let n = 2 + TK.length; const fin = () => { if (--n === 0) done(); };
   const buf = (b64) => { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u.buffer; };
   // Vertex colours come as normalised 16-bit linear RGBA; keep plain float RGB
@@ -649,7 +660,7 @@ function loadModels(done) {
     for (const k of TK) L.parse(buf(MODELS_TRAFFIC[k]), '', (g) => { const m = {}; g.scene.traverse((o) => { if (o.isMesh) m[o.name] = rgb(o.geometry); }); (MG.tr = MG.tr || {})[k] = m; fin(); }, () => fin());
   } catch (e) { done(); }
 }
-const VR = { max: 340, d: null, col: null };
+export const VR = { max: 340, d: null, col: null };
 function carShape(pts, depth) {
   const sh = new THREE.Shape(); pts.forEach((p, i) => (i ? sh.lineTo(p[0], p[1]) : sh.moveTo(p[0], p[1])));
   const g = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: false }); g.translate(0, 0, -depth / 2); return g;
@@ -734,8 +745,8 @@ function vehSyncBox(time) {
 // vehicle's colour per instance; glass and trim keep the colours baked into their vertices. Lamps are
 // small unlit boxes (VR.lamp) at the positions listed in MODELS_TRAFFIC_META, so they can light up and blink.
 const VEH_LOD2 = 58 * 58;              // beyond this distance (squared, m) cars switch to their simple model
-function vehInit(scene) {
-  if (!MG.tr || typeof MODELS_TRAFFIC_META === 'undefined' || !MG.tr.hatch) { vehInitBox(scene); return; }
+export function vehInit(scene) {
+  if (!MG.tr || !MG.tr.hatch) { vehInitBox(scene); return; }
   VR.tr = true; VR.meta = MODELS_TRAFFIC_META; VR.parts = {}; VR.list = [];
   VR.polBlue = VR.meta.police ? VR.meta.police.lamps.filter((l) => l[0] === 'blue') : null;
   // Physically based: car paint with a clear coat and glass both reflect the sky and the street around
@@ -799,7 +810,7 @@ function vehInit(scene) {
 }
 function vehHash(v, salt) { const s = Math.sin((v.id || v.x * 7.13 + v.z * 3.71) * 12.9898 + salt * 78.233) * 43758.5453; return s - Math.floor(s); }
 // Body style and special liveries, chosen once per vehicle (only for drawing; traffic.js knows nothing of it)
-function vehStyle(v) {
+export function vehStyle(v) {
   const r = vehHash(v, 1); let k = 'hatch', c = v.color, sign = null;
   if (v.siren && !v.police) { k = 'rtw'; c = 0xffffff; v._s = 0.9; }             // ambulance: the big van at 5.3 m
   else if (v.van) k = 'dvan';                                                     // delivery van, 5.9 m
@@ -813,12 +824,12 @@ function vehStyle(v) {
   else if (r < 0.98) { k = 'police'; c = 0xffffff; }
   v._k = k; v._klo = k === 'rtw' || k === 'dvan' ? k : k === 'vanp' ? 'van_lo' : k === 'police' ? 'estate_lo' : k + '_lo'; v._c = c; v._clo = k === 'police' ? 0xc9cdd2 : c; v._sign = sign;
 }
-function vehSync(time) {
+export function vehSync(time) {
   if (!VR.tr) { vehSyncBox(time); return; }
   const d = VR.d, col = VR.col, M = VR.meta, blink = (time * 1.5) % 1 < 0.5, px = P.x, pz = P.z;
   const dt = Math.min(0.1, Math.max(0, time - (VR.t == null ? time : VR.t))); VR.t = time;
   for (const m of VR.list) m.userData.n = 0;
-  let nl = 0, nf = 0; const lmax = VR.lamp.count, FP = VR.flash.geometry.attributes.position, FC = VR.flash.geometry.attributes.color, dim = typeof SIM !== 'undefined' && SIM.env && (SIM.env.dark || SIM.env.rain || SIM.env.fog);
+  let nl = 0, nf = 0; const lmax = VR.lamp.count, FP = VR.flash.geometry.attributes.position, FC = VR.flash.geometry.attributes.color, dim = SIM.env && (SIM.env.dark || SIM.env.rain || SIM.env.fog);
   const place = (v, ox, oy, oz, sx, sy, sz, ry, rz) => {
     const c = Math.cos(v.h), s = Math.sin(v.h);
     d.position.set(v.x + c * ox - s * oz, oy, v.z + s * ox + c * oz); d.rotation.set(0, -v.h + (ry || 0), rz || 0); d.scale.set(sx, sy, sz); d.updateMatrix(); return d.matrix;

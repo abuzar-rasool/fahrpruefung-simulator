@@ -1120,8 +1120,8 @@ for fn in sorted(os.listdir(os.path.join(ROOT, 'models'))):
     if fn.startswith('traffic_') and fn.endswith('.glb'):
         with open(os.path.join(ROOT, 'models', fn), 'rb') as f: out[fn[8:-4]] = base64.b64encode(f.read()).decode()
 with open(os.path.join(ROOT, 'js', 'data', 'models_traffic.js'), 'w') as f:
-    f.write("'use strict';\n// Traffic models built by tools/build_traffic.py (Blender), embedded so the page also works from a file\n")
-    f.write("const MODELS_TRAFFIC = {\n" + ''.join("  %s: '%s',\n" % (k, v) for k, v in out.items()) + "};\n")
+    f.write("// Traffic models built by tools/build_traffic.py (Blender), embedded as base64 GLB (ES module)\n")
+    f.write("export const MODELS_TRAFFIC = {\n" + ''.join("  %s: '%s',\n" % (k, v) for k, v in out.items()) + "};\n")
     f.write("// Lamp boxes [role, x, y, z, sx, sy, sz], wheel centres [x, y, z] and roof [x, height], simulator frame\n")
-    f.write("const MODELS_TRAFFIC_META = " + json.dumps(META, separators=(',', ':')) + ";\n")
+    f.write("export const MODELS_TRAFFIC_META = " + json.dumps(META, separators=(',', ':')) + ";\n")
 print('TOTAL base64 bytes', sum(len(v) for v in out.values()))

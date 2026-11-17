@@ -1,20 +1,21 @@
-'use strict';
 // The player's car: state (P), driving physics and the gearbox. No input devices and no drawing here:
 // playerStep() gets a controls snapshot (input/controls.js readControls) and the driving options.
+import { clamp, kmh, ms, wrapPi } from '../core/util.js';
+import { TR } from './traffic.js';
 
 // Compact automatic, roughly VW Golf sized. Origin of the car model is the rear axle.
-const CAR = { L: 2.63, len: 4.3, wid: 1.8, cRear: 1.3, maxSteer: 0.61, ratio: 14.5, eye: [1.28, 1.24, -0.37] };
-const WHEEL_MAX = CAR.maxSteer * CAR.ratio; // steering wheel angle at full lock (about 1.4 turns each way)
+export const CAR = { L: 2.63, len: 4.3, wid: 1.8, cRear: 1.3, maxSteer: 0.61, ratio: 14.5, eye: [1.28, 1.24, -0.37] };
+export const WHEEL_MAX = CAR.maxSteer * CAR.ratio; // steering wheel angle at full lock (about 1.4 turns each way)
 
 // P is the object the traffic and examiner logic see. x/z is the centre of the car.
-const P = { len: CAR.len, wid: CAR.wid, isPlayer: true, navEv: [] };
-function playerReset(x, z, h, v) {
+export const P = { len: CAR.len, wid: CAR.wid, isPlayer: true, navEv: [] };
+export function playerReset(x, z, h, v) {
   Object.assign(P, { x, z, h, v: v || 0, sv: v || 0, wheel: 0, throttle: 0, brakeIn: 0, gear: 'D', hand: !v, ind: 0, yawRate: 0, waitT: 0, jx: null, lastEdge: null, e: null, loc: null, apNode: null, apConn: null, conn: null, jn: null, horn: false, indArm: false, rpm: 850, gearNo: 1, shiftT: 0, limiter: 0, acc: 0, thrEff: 0, steerT: 0, lookYaw: P.lookYaw || 0, lookPitch: P.lookPitch || 0, lookT: {},
     clutch: 0, clEng: 1, mg: v ? (v < 9 ? 2 : v < 15 ? 3 : v < 21 ? 4 : v < 28 ? 5 : 6) : 0, stalled: false, stallN: 0, restartT: 0, abs: false, brakeDec: 0, lights: !!P.lights, wiper: !!P.wiper, grind: 0 });
   P.navEv.length = 0;
 }
 
-function playerAction(act) {
+export function playerAction(act) {
   if (act === 'indL') P.ind = P.ind === -1 ? 0 : -1;
   else if (act === 'indR') P.ind = P.ind === 1 ? 0 : 1;
   else if (act === 'hand') P.hand = !P.hand;
@@ -41,8 +42,8 @@ function playerAction(act) {
 }
 
 // Seven-speed automatic: which gear the box would be in, and the engine speed that goes with it.
-const GEAR_TOP = [0, 13, 23, 34, 46, 58, 70, 84]; // m/s at 6500 rpm in gears 1-7
-function gearboxStep(dt) {
+export const GEAR_TOP = [0, 13, 23, 34, 46, 58, 70, 84]; // m/s at 6500 rpm in gears 1-7
+export function gearboxStep(dt) {
   const sp = Math.abs(P.sv); let g = P.gearNo || 1;
   if (P.gear !== 'D') { P.gearNo = 1; P.rpm += ((P.gear === 'R' ? 850 + sp / 11 * 5600 : 850 + P.throttle * 2200) - P.rpm) * Math.min(1, dt * 8); return; }
   const up = 1900 + P.throttle * 3300, dn = 1150 + P.throttle * 1500, rpmOf = (k) => sp / GEAR_TOP[k] * 6500;
@@ -57,8 +58,8 @@ function gearboxStep(dt) {
 // Six-speed manual with a clutch you have to feed in. Engine and car are two masses joined by
 // the clutch: below the bite point nothing is passed on, around it the clutch slips, fully up
 // it locks. Let it up too fast without gas and the engine is dragged under 450 rpm and stalls.
-const MAN_TOP = [0, 12.5, 22, 33, 44, 55, 66], MAN_REV = 11; // m/s at 6500 rpm
-function manualStep(dt, thr) {
+export const MAN_TOP = [0, 12.5, 22, 33, 44, 55, 66], MAN_REV = 11; // m/s at 6500 rpm
+export function manualStep(dt, thr) {
   const g = P.mg, top = g < 0 ? MAN_REV : MAN_TOP[g] || 1, eng = clamp((0.68 - P.clutch) / 0.4, 0, 1);
   P.clEng = eng; P.gear = g < 0 ? 'R' : g === 0 ? 'N' : String(g); P.gearNo = Math.max(1, g);
   if (P.stalled) {
@@ -81,13 +82,14 @@ function manualStep(dt, thr) {
   return a;
 }
 
-function playerStep(dt, opt, ctl) {
+export function playerStep(dt, opt, ctl) {
   // ----- pedals -----
   P.manual = opt.trans === 'manual';
   if (!P.manual && /^[0-6]$/.test(P.gear)) P.gear = 'D';
   if (P.manual && /^[DP]$/.test(P.gear)) { P.mg = 0; P.gear = 'N'; }
   const kick = ctl.kick, pad = ctl.pad;
-  let gasKey = ctl.gas, brkKey = ctl.brake, steerIn = (ctl.right ? 1 : 0) - (ctl.left ? 1 : 0), analog = null, direct = null;
+  const gasKey = ctl.gas, brkKey = ctl.brake, steerIn = (ctl.right ? 1 : 0) - (ctl.left ? 1 : 0);
+  let analog = null, direct = null;
   const gasA = pad && pad.gas != null && pad.gas > 0.02 ? pad.gas : null, brkA = pad && pad.brake != null && pad.brake > 0.02 ? pad.brake : null;
   if (pad && pad.steer != null) { if (pad.wheel) direct = pad.steer * (opt.wheelDeg || 900) / 2 * Math.PI / 180; else analog = pad.steer; }
   P.padLook = pad ? pad.look : null;

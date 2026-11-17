@@ -1,4 +1,3 @@
-'use strict';
 // Webcam head tracking with MediaPipe Face Landmarker. Turning the head turns the view,
 // amplified so a comfortable head turn becomes a full shoulder check on screen; moving the head
 // sideways or forwards moves the eye point (to look round the A-pillar or into a mirror).
@@ -7,10 +6,13 @@
 // HT.raw (yaw, pitch in radians; x, w as below) is the unfiltered head pose, HT.zero the pose that
 // counts as "straight ahead" (set by calibration, the recentre key, and slowly by auto-recentring).
 // x: sideways head position in metres-ish (positive = driver's left), w: closeness (bigger = nearer).
+import { clamp } from '../core/util.js';
+import { SIM } from '../core/state.js';
+import { P } from '../sim/player.js';
 
-const HT_CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
-const HT_MODEL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
-const HT = {
+export const HT_CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+export const HT_MODEL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+export const HT = {
   on: false, face: false, yaw: 0, pitch: 0, leanX: 0, leanF: 0, raw: null, zero: null, status: 'off', last: 0, gain: 4, video: null, fl: null, stream: null,
   seen: 0, still: 0, src: '', f: null, auto: true, deadzone: 0.03, err: '', starting: false, box: null, rel: null, ext: 0, prov: false,
   jit: 0, snap: null, armed: true, trigT: 0, snapPending: null, snapN: 0, leanB: 0, leanFB: 0, gaze: null, eyeZone: null,
@@ -22,7 +24,7 @@ const HT = {
 //  'snapEye' as 'snap', and an eye glance towards a calibrated mirror zone (with a small head turn) also counts.
 //  'direct'  the view follows the head continuously (personal knots from the calibration, see htMap).
 // All tunable numbers are here (angles in rad, times in ms). Defaults follow docs/head-tracking-research.md.
-const HT_CFG = {
+export const HT_CFG = {
   mode: 'direct',
   dead: 0.045,       // dead zone around straight ahead (2.5 deg); grows with measured camera jitter (jitK x jitter)
   jitK: 1.5,
@@ -50,10 +52,10 @@ const HT_CFG = {
   eye: { head: 0.1, headI: 0.05, blink: 0.5, sep: 0.12, k: 0.35, hyst: 1.3 },
   cueTrain: true,    // training drives: soft sound + edge glow when a look counts (never in the exam)
 };
-const htMode = () => (typeof SIM !== 'undefined' && SIM.opt && SIM.opt.htMode) || HT_CFG.mode;
+export const htMode = () => (SIM.opt && SIM.opt.htMode) || HT_CFG.mode;
 
 // One-Euro filter (Casiez et al. 2012): heavy smoothing while the head is still, little lag when it moves.
-function htEuro(minCut, beta, dCut) {
+export function htEuro(minCut, beta, dCut) {
   let x = null, dx = 0, t = 0;
   const alpha = (cut, dt) => 1 / (1 + 1 / (2 * Math.PI * cut * dt));
   return {
@@ -67,12 +69,12 @@ function htEuro(minCut, beta, dCut) {
     get v() { return x; },
   };
 }
-function htFilters() { return { yaw: htEuro(1.2, 0.9, 1), pitch: htEuro(1.0, 0.7, 1), x: htEuro(0.8, 2.0, 1), w: htEuro(0.8, 2.0, 1) }; }
+export function htFilters() { return { yaw: htEuro(1.2, 0.9, 1), pitch: htEuro(1.0, 0.7, 1), x: htEuro(0.8, 2.0, 1), w: htEuro(0.8, 2.0, 1) }; }
 
 // Starts camera and model. On failure HT.err says why, so the screen can tell the user what to do:
 // 'denied' (permission refused), 'nocam' (no camera found), 'busy' (camera in use by another program),
 // 'unsupported' (browser or page cannot use a camera), 'model' (the recognition model did not load).
-async function htStart(video, onStatus) {
+export async function htStart(video, onStatus) {
   const say = (s) => { HT.status = s; if (onStatus) onStatus(s); };
   if (HT.starting || HT.on) return;
   HT.starting = true; HT.err = ''; let stage = 'cam';
@@ -95,14 +97,14 @@ async function htStart(video, onStatus) {
     htStop(); HT.err = err; HT.starting = false; say('Fehler: ' + (e && e.message ? e.message : e));
   }
 }
-function htStop() {
+export function htStop() {
   HT.on = false; HT.face = false; HT.box = null; HT.ext = 0; HT.dsh = null; HT.dLock = 0; HT.dHold = 0; HT.rel = null; HT.snap = null; HT.snapPending = null; HT.gaze = null; HT.eyeZone = null;
   if (HT.stream) { for (const t of HT.stream.getTracks()) t.stop(); HT.stream = null; }
   if (HT.video) HT.video.srcObject = null;
   HT.status = 'off';
 }
 // Recentre (hotkey): the current head pose becomes straight ahead
-function htCalibrate() {
+export function htCalibrate() {
   const f = HT.f, r = HT.raw;
   if (f && f.yaw.v !== null) HT.zero = { yaw: f.yaw.v, pitch: f.pitch.v, x: f.x.v, w: f.w.v };
   else if (r) HT.zero = Object.assign({}, r);
@@ -111,7 +113,7 @@ function htCalibrate() {
 
 // Head pose from one detection result. Prefers the facial transformation matrix (a real 3-D rotation
 // and position); falls back to the nose against the face outline.
-function htPose(res) {
+export function htPose(res) {
   const lm = res && res.faceLandmarks && res.faceLandmarks[0];
   if (!lm) return null;
   const mx = res.facialTransformationMatrixes && res.facialTransformationMatrixes[0];
@@ -140,11 +142,11 @@ function htPose(res) {
 // ahead) that this driver uses for each target. With pts, each of those poses lands exactly on its target.
 // The setup measures only the two shoulder checks; the mirrors then sit at fixed fractions of that turn (HT_FRAC),
 // spaced so that each mirror and the shoulder check have a wide zone of their own.
-const HT_FRAC = { mirror: 0.4, mirL: 0.45, mirR: 0.68, shL: 1, shR: 1 };
-const HT_TGT = { mirror: [-0.72, 0.2], mirL: [0.7, -0.2], mirR: [-1.07, -0.13], shL: [1.85, 0], shR: [-1.85, 0] };
-let htKc = null, htKcFor = null;
+export const HT_FRAC = { mirror: 0.4, mirL: 0.45, mirR: 0.68, shL: 1, shR: 1 };
+export const HT_TGT = { mirror: [-0.72, 0.2], mirL: [0.7, -0.2], mirR: [-1.07, -0.13], shL: [1.85, 0], shR: [-1.85, 0] };
+export let htKc = null, htKcFor = null;
 // Knots per side: [head yaw, view yaw, head pitch at that pose, view pitch], in rising order of head yaw
-function htKnots(cal) {
+export function htKnots(cal) {
   if (htKcFor === cal) return htKc;
   htKcFor = cal; htKc = null;
   if (!cal || !cal.pts) return null;
@@ -161,23 +163,23 @@ function htKnots(cal) {
   htKc = { l: side(['mirL', 'shL'], cal.l || 0.42), r: side(['mirror', 'mirR', 'shR'], cal.r || 0.42) };
   return htKc;
 }
-const HT_DIRL = [[12, 40], [16, 52], [20, 62], [26, 132]], HT_DIRR = [[14, 58], [17, 64], [20, 68], [26, 132]];
+export const HT_DIRL = [[12, 40], [16, 52], [20, 62], [26, 132]], HT_DIRR = [[14, 58], [17, 64], [20, 68], [26, 132]];
 // Direct mode while driving: the side zone (mirrors, side roads) is continuous and stops at 62 deg view, short of the
 // shoulder check (72 deg). The shoulder check is a state with hysteresis, not a point on the curve: it starts when the
 // head is at least `enter` deg turned for `holdMs` (or `fast` deg at once), stays while the head is at least `exit` deg
 // to that side, and ends when the head comes back. So jitter at the edge cannot flip the view between 62 and 132 deg.
 // After a check, the other side only works again once the head has passed the centre (no jump to the wrong side).
 // A face lost by the camera keeps a running check for `lostMs`; it starts one only from close to the threshold.
-const HT_DIR = { enter: 23, fast: 29, holdMs: 150, exit: 17, arm: 10, view: 132, maxMs: 8000, lostMs: 2500, lostEnter: 0.85,
+export const HT_DIR = { enter: 23, fast: 29, holdMs: 150, exit: 17, arm: 10, view: 132, maxMs: 8000, lostMs: 2500, lostEnter: 0.85,
   knL: [[12, 40], [16, 52], [21, 62]], knR: [[14, 58], [21, 62]] };
-function htDirCurve(aDeg, kn, dz) {
+export function htDirCurve(aDeg, kn, dz) {
   if (aDeg <= dz) return 0;
   if (aDeg < kn[0][0]) return kn[0][1] * Math.pow((aDeg - dz) / (kn[0][0] - dz), 1.5);
   for (let i = 1; i < kn.length; i++) if (aDeg < kn[i][0]) { const A = kn[i - 1], B = kn[i], u = (aDeg - A[0]) / (B[0] - A[0]); return A[1] + (B[1] - A[1]) * u; }
   return kn[kn.length - 1][1];
 }
 // One detection in direct mode: ya, pa = head yaw / pitch relative to straight ahead (rad). Returns the view.
-function htDirect(ya, pa, dt, now) {
+export function htDirect(ya, pa, dt, now) {
   const D = HT_DIR, g = (SIM.opt.htGain || 4) / 4, side = Math.sign(ya) || 1, aDeg = Math.abs(ya) * g * 57.3;
   const dz = Math.max(HT.deadzone, HT_CFG.jitK * HT.jit) * 57.3;
   HT.dCen = aDeg < D.arm ? (HT.dCen || 0) + 1 : 0; if (HT.dCen >= 2) HT.dLock = 0;
@@ -196,14 +198,14 @@ function htDirect(ya, pa, dt, now) {
   if (!free) return { yaw: 0, pitch };
   return { yaw: side * htDirCurve(aDeg, ya > 0 ? D.knL : D.knR, dz) / 57.3, pitch };
 }
-function htMap(ya, pa) {
+export function htMap(ya, pa) {
   // HT.prov: the setup is measuring, so the standard curve applies
   const cal = null, g = HT.prov ? 1 : (SIM.opt.htGain || 4) / 4, K = htKnots(cal);
   if (K) {
     const k = ya > 0 ? K.l : K.r, a = Math.abs(ya) * g, dz = Math.min(Math.max(HT.deadzone, HT_CFG.jitK * HT.jit), k[1][0] * 0.6);
     let i = 1; while (i < k.length - 1 && a > k[i][0]) i++;
     const A = k[i - 1], B = k[i];
-    let u = i === 1 ? Math.max(0, (a - dz) / (B[0] - dz)) : (a - A[0]) / (B[0] - A[0]);
+    const u = i === 1 ? Math.max(0, (a - dz) / (B[0] - dz)) : (a - A[0]) / (B[0] - A[0]);
     const uc = Math.min(1, u), uy = i === 1 ? Math.pow(u, 1.3) : Math.min(u, 2.5);
     const yaw = Math.sign(ya) * Math.min(2.3, A[1] + (B[1] - A[1]) * uy);
     const dp = pa - (A[2] + (B[2] - A[2]) * uc), pt = A[3] + (B[3] - A[3]) * uc;
@@ -223,24 +225,24 @@ function htMap(ya, pa) {
 }
 
 // ----- Snap-Look -----
-function htDead() { return Math.max(HT_CFG.dead, HT_CFG.jitK * HT.jit); }
+export function htDead() { return Math.max(HT_CFG.dead, HT_CFG.jitK * HT.jit); }
 // Personal hold trigger for a side (+1 = driver's left): a share of the comfortable turn measured in the setup
-function htTrig(side) { return HT_CFG.trig; }   // fixed for everyone; the sensitivity slider scales the head yaw instead
+export function htTrig(side) { return HT_CFG.trig; }   // fixed for everyone; the sensitivity slider scales the head yaw instead
 // Amplified curve (head yaw a >= 0 -> view yaw), see HT_CFG.exp / mirA
-function htCurve(a, T) {
+export function htCurve(a, T) {
   const C = HT_CFG, dz = htDead(), am = Math.max(dz + 0.05, C.mirA * T / C.trig);
   if (a <= dz) return 0;
   if (a <= am) return 1.07 * Math.pow((a - dz) / (am - dz), C.exp);
   return 1.07 + (a - am) / Math.max(0.02, T - am) * 0.18;
 }
 // Fast trigger angle for trigger T: never inside the mirror range
-function htFast(T) { const C = HT_CFG; return Math.max(C.fast * T / C.trig, Math.max(htDead() + 0.05, C.mirA * T / C.trig) + C.fastGap); }
-function htSnapFire(dir, now) {
+export function htFast(T) { const C = HT_CFG; return Math.max(C.fast * T / C.trig, Math.max(htDead() + 0.05, C.mirA * T / C.trig) + C.fastGap); }
+export function htSnapFire(dir, now) {
   HT.snap = { dir, t0: now, start: now }; HT.armed = false; HT.trigT = 0; HT.snapN++;
   HT.snapPending = dir > 0 ? 'shL' : 'shR';   // lookStep reports it to the examiner at once
 }
 // The animated shoulder check: { yaw, u } while it runs (u = 0..1 how far it is turned), else null
-function htSnapView(now) {
+export function htSnapView(now) {
   const s = HT.snap; if (!s) return null;
   const C = HT_CFG, t = now - s.t0, e = (u) => u * u * (3 - 2 * u);
   let u;
@@ -252,13 +254,13 @@ function htSnapView(now) {
 // While the head stays turned to the side of the running shoulder check (or the camera lost the face there), the view
 // stays in the check; it goes back once the head comes back. So a long look is never cut short, and a short flick
 // still returns by itself. At most 4 s.
-function htSnapKeep(ya, now) {
+export function htSnapKeep(ya, now) {
   const s = HT.snap, C = HT_CFG; if (!s) return;
   const held = C.inMs + C.holdViewMs - 20;
   if (s.dir * ya >= C.rearm * htTrig(s.dir) && now - s.t0 > held && now - s.start < 4000) s.t0 = now - held;
 }
 // Snap-Look decision for one detection. a = |head yaw| (gain applied), side = its sign, vOut = outward yaw speed
-function htSnapStep(ya, pa, vy, dt, now) {
+export function htSnapStep(ya, pa, vy, dt, now) {
   const g = (SIM.opt.htGain || 4) / 4, side = Math.sign(ya) || 1, a = Math.abs(ya) * g, T = htTrig(side), vOut = side * vy * g;
   // peak outward speed of the current movement (reset when the head moves back or rests near the centre)
   HT.vPk = vOut < -0.2 || a < htDead() || side !== HT.vSide ? Math.max(0, vOut) : Math.max(HT.vPk || 0, vOut); HT.vSide = side;
@@ -276,7 +278,7 @@ function htSnapStep(ya, pa, vy, dt, now) {
   if (HT.trigT >= HT_CFG.holdMs || (Math.max(a, ar) >= htFast(T) && HT.vPk >= HT_CFG.fastV)) htSnapFire(side, now);
 }
 // View for Snap-Look mode outside a snap: the amplified curve, stopped short of a shoulder check
-function htSnapMap(ya, pa) {
+export function htSnapMap(ya, pa) {
   const g = (SIM.opt.htGain || 4) / 4, side = Math.sign(ya), a = Math.abs(ya) * g;
   // after a snap, until the head is back near the centre, the view rests straight ahead (no mirror on the way back)
   const yaw = HT.armed ? side * Math.min(HT_CFG.contMax, htCurve(a, htTrig(side || 1))) : 0;
@@ -285,7 +287,7 @@ function htSnapMap(ya, pa) {
 
 // ----- eye glance (mode 'snapEye') -----
 // Gaze from the eyeLook* blendshapes: h = sideways, v = up. Signs do not matter: the setup records each mirror zone.
-function htGaze(res) {
+export function htGaze(res) {
   const b = res && res.faceBlendshapes && res.faceBlendshapes[0]; if (!b || !b.categories) return null;
   const c = {}; for (const q of b.categories) c[q.categoryName] = q.score;
   if (c.eyeLookOutLeft === undefined) return null;
@@ -293,12 +295,12 @@ function htGaze(res) {
 }
 // Checks a calibration (SIM.opt.htEye = { c, mirror, mirrorL, mirrorR } as [h, v]): every zone far enough from the
 // centre, and left and right on opposite sides. Webcam gaze is noisy; a weak calibration switches eye mode off.
-function htEyeOk(E) {
+export function htEyeOk(E) {
   if (!E || !E.c) return false; const S = HT_CFG.eye.sep, d = (k) => (E[k] ? Math.hypot(E[k][0] - E.c[0], E[k][1] - E.c[1]) : 0);
   return d('mirror') >= S && d('mirrorL') >= S && d('mirrorR') >= S && Math.sign(E.mirrorL[0] - E.c[0]) !== Math.sign(E.mirrorR[0] - E.c[0]);
 }
 // Which mirror zone the eyes (plus a small head turn the same way) point at, with hysteresis; null if none
-function htEyeZone(ya) {
+export function htEyeZone(ya) {
   const E = SIM.opt.htEye, G = HT.gaze, C = HT_CFG.eye;
   if (htMode() !== 'snapEye' || !htEyeOk(E) || !G || G.blink > C.blink) return null;
   let best = null, bd = 1;
@@ -313,15 +315,15 @@ function htEyeZone(ya) {
 
 // Recorder for real-world tests: the last 3 minutes of raw head poses, kept in memory only. With ?debug the
 // pause screen offers to save them as a file; tools/htreplay.js plays such a file back through this code.
-const HT_REC = { f: [], max: 6000 };
-function htRecPush(now, raw, res) {
+export const HT_REC = { f: [], max: 6000 };
+export function htRecPush(now, raw, res) {
   const r = HT_REC.f, g = htGaze(res), q = (v) => Math.round(v * 1e4) / 1e4;
   const z = HT.zero;   // straight ahead before this frame (lets the replay start where the page was)
   r.push(raw ? [Math.round(now), q(raw.yaw), q(raw.pitch), q(raw.x), q(raw.w), raw.src === 'matrix' ? 1 : 0, g ? q(g.h) : null, g ? q(g.v) : null, g ? q(g.blink) : null, z ? q(z.yaw) : null, z ? q(z.pitch) : null] : [Math.round(now)]);
   if (r.length > HT_REC.max) r.splice(0, r.length - HT_REC.max);
 }
-function htRecSave() {
-  const o = (typeof SIM !== 'undefined' && SIM.opt) || {}, data = { v: 1, date: new Date().toISOString(), ua: navigator.userAgent, opt: { htGain: o.htGain, htMode: o.htMode }, cfg: HT_CFG, cols: ['t', 'yaw', 'pitch', 'x', 'w', 'matrix', 'gazeH', 'gazeV', 'blink', 'zeroYaw', 'zeroPitch'], frames: HT_REC.f, looks: (typeof P !== 'undefined' && P.lookLog) || [] };
+export function htRecSave() {
+  const o = (SIM.opt) || {}, data = { v: 1, date: new Date().toISOString(), ua: navigator.userAgent, opt: { htGain: o.htGain, htMode: o.htMode }, cfg: HT_CFG, cols: ['t', 'yaw', 'pitch', 'x', 'w', 'matrix', 'gazeH', 'gazeV', 'blink', 'zeroYaw', 'zeroPitch'], frames: HT_REC.f, looks: (P.lookLog) || [] };
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
   a.download = 'fahrsim-kopfdaten-' + data.date.slice(0, 19).replace(/[:T]/g, '-') + '.json'; document.body.appendChild(a); a.click(); a.remove();
   return HT_REC.f.length;
@@ -330,7 +332,7 @@ function htRecSave() {
 // only if a real head could get there from the last good one: not faster than 1000 deg/s (plus up to 170 deg/s
 // across a gap), and not to the other side of straight ahead without the frames in between (a real look from left
 // to right passes the centre frame by frame). A new pose that stays put for 0.4 s is real (the chain was lost).
-function htPlausible(raw, now) {
+export function htPlausible(raw, now) {
   const A = HT.acc, z = HT.zero ? HT.zero.yaw : 0;
   if (!A) { HT.acc = { yaw: raw.yaw, t: now }; return true; }
   const gap = Math.max(0, (now - A.t) / 1000 - 0.034), jump = Math.abs(raw.yaw - A.yaw);
@@ -340,7 +342,7 @@ function htPlausible(raw, now) {
   else HT.wc = { yaw: raw.yaw, t: now };
   return false;
 }
-function htTick() {
+export function htTick() {
   if (!HT.on || !HT.video || HT.video.readyState < 2) return;
   const now = performance.now(); if (now - HT.last < 30) return;
   const dt = HT.last ? Math.min(0.2, (now - HT.last) / 1000) : 0.03; HT.last = now;
