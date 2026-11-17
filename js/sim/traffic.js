@@ -1,7 +1,8 @@
 // AI traffic: cars and cyclists on the road graph, Autobahn traffic, pedestrians.
 // Pure logic (no rendering) so it can also run headless for tests.
 import { RNG, clamp, hyp, kmh, ms, pick, rand, wrapPi } from '../core/util.js';
-import { AB, MAP, guessConn, locate, sigState, yieldsTo } from '../core/map.js';
+import { AB, MAP, guessConn, limitNow, locate, sigState, yieldsTo } from '../core/map.js';
+import { SIM } from '../core/state.js';
 
 export const TR = { parked: [], bus: null, train: { x: -9999, z: 0, on: false, len: 70 }, railT: 0, veh: [], ab: [], peds: [], time: 0, nextId: 1, density: 1, player: null, events: [], spawnT: 0, pedT: 8, abGapE: 150, abGapW: 150 };
 export const CAR_COLORS = [0xd9d9d9, 0x2b2b2e, 0x8a8f96, 0xf2f2f2, 0x1f3a5f, 0x7a1f1f, 0x3d5a40, 0xb8b0a0, 0x4a4d52, 0x9aa7b5];
@@ -166,7 +167,7 @@ export function mustWait(v, n, c, front, dt) {
 export function stepVeh(v, dt) {
   const e = v.e; let stopGap = 1e9;
   if (v.pull || v.siren) { const r = specialVeh(v, dt); if (r === 'hold') { v.acc = 0; v.v = 0; v.brake = true; setPose(v); return; } }
-  const limit = ms(v.conn ? Math.min(v.conn.in.limit, v.conn.out.limit) : e.limit);
+  const limit = ms(v.conn ? Math.min(limitNow(v.conn.in, SIM.env), limitNow(v.conn.out, SIM.env)) : limitNow(e, SIM.env));
   let v0 = v.type === 'bike' ? v.vb : v.siren ? ms(e.limit > 60 ? 115 : 68) : limit * v.v0f;
   if (!v.conn && e.vcap) v0 = Math.min(v0, e.vcap);
   if (!v.conn) {
@@ -175,7 +176,7 @@ export function stepVeh(v, dt) {
     if (v.next) {
       const c = v.next;
       if (isFinite(c.vmax)) v0 = Math.min(v0, Math.sqrt(c.vmax * c.vmax + 3 * Math.max(0, dEnd)));
-      const vn = ms(c.out.limit) * v.v0f; if (vn < v0) v0 = Math.min(v0, Math.sqrt(vn * vn + 2.4 * Math.max(0, dEnd - 8)));
+      const vn = ms(limitNow(c.out, SIM.env)) * v.v0f; if (vn < v0) v0 = Math.min(v0, Math.sqrt(vn * vn + 2.4 * Math.max(0, dEnd - 8)));
       if (dEnd < 45 && n.type !== 'roundabout' && n.type !== 'pass') v.ind = c.turn === 'left' ? -1 : c.turn === 'right' ? 1 : 0;
       // narrow section just round the corner with someone coming through it towards us: wait before turning in
       if (!v.commit && v.type === 'car' && c.out.narrow && front < 40 && narrowBusyFrom(c.out, c.outIdx)) stopGap = Math.min(stopGap, Math.max(front - 0.4, 0));
