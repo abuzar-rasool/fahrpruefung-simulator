@@ -166,6 +166,11 @@ export function generateMap(seed, attempt) {
   { const m = mid(startE); startE.bay = { s0: m - 10, s1: m + 10, side: 1 }; START.edge = startE.id; START.s = m; }
   { const s0 = mid(parkE) - 10; parkE.bay = { s0, s1: s0 + 20, side: ch(0.5) ? 1 : -1, gap: { cars: [s0 + 4, s0 + 15.1], s0: s0 + 6.15, s1: s0 + 12.95 } }; }
   M.role = { start: startE.id, park: parkE.id, gb: gbE.id, siren: 'l2', sirenDir: 1 };
+  // Speed limits with a condition plate, valid only while the condition holds (limitNow): 70 "bei Nässe" on a country
+  // road, 30 "22-6 h" (noise protection, at night) on a stretch of the Hauptstraße. Own random source: the town stays the same.
+  { const C = mulberry32((seed * 97 + 3) | 0), hs = [0, 1, 2, 3, 4].map((l) => M.edges[H(l, 2)]).filter((e) => e && !e.school && !e.bus && e.zebra == null && !e.narrow && elen(e) > 104);
+    M.edges.l2.cond = { v: 70, when: 'wet' };
+    if (hs.length) hs[Math.floor(C() * hs.length)].cond = { v: 30, when: 'night' }; }
 
   // Right of way at every other junction follows from the rank of the roads that meet there
   const rank = (e) => (e.kind === 'main' ? 3 : e.kind === 'zone' ? (e.vb ? 0 : 1) : 2);
@@ -548,6 +553,11 @@ export function kerbFree(e, s, sd, m) {
   if (e.zebra != null && Math.abs(s - e.zebra) < 4 + m) return false;
   return true;
 }
+
+// The speed limit on edge e right now. A limit sign with a condition plate (e.cond = { v, when }) applies only while
+// the condition holds: 'wet' (Zusatzzeichen "bei Nässe") on a wet road, 'night' ("22-6 h") at night. env: SIM.env.
+export const condHolds = (when, env) => !!env && ((when === 'wet' && !!env.wet) || (when === 'night' && env.time === 'nacht'));
+export function limitNow(e, env) { return e.cond && condHolds(e.cond.when, env) ? Math.min(e.limit, e.cond.v) : e.limit; }
 
 // Most likely junction path for a vehicle entering node n from edge e with the given indicator.
 export function guessConn(n, e, ind) {

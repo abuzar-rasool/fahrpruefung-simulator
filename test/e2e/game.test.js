@@ -29,6 +29,15 @@ test('every mode starts and runs: exam, practice, free driving, demonstration', 
   await g.page.context().close();
 });
 
+test('signs: the official drawings are used, and almost no sign hides another one from the driver', ONE_TEST, async () => {
+  const g = await openGame(br, srv.url);
+  const st = await g.page.evaluate(() => W3.signStats);
+  assert.ok(st.real >= 35, `only ${st.real} of ${st.kinds} kinds of sign use the official drawing`);
+  assert.ok(st.blocked <= 6, `${st.blocked} sign posts still hide another sign`);
+  assert.deepEqual(g.errors, []);
+  await g.page.context().close();
+});
+
 test('the exam report opens with the faults of the drive', ONE_TEST, async () => {
   const g = await openGame(br, srv.url);
   const text = await g.page.evaluate(() => { startDrive('exam'); exFault('speed1', 1, 'GA', 'Überschreiten', 'Over the speed limit', 1); showReport(); return document.getElementById('repBody').textContent; });

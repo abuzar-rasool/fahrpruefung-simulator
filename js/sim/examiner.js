@@ -5,7 +5,7 @@
 import { RNG, hyp, kmh, ms, pick, rand, wrapPi } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { busEmit } from '../core/events.js';
-import { AB, MAP, guessConn, sigState, yieldsTo } from '../core/map.js';
+import { AB, MAP, guessConn, limitNow, sigState, yieldsTo } from '../core/map.js';
 import { maybeStage } from './situations.js';
 import { cornerStep, releaseRoads, startCornerTask } from './basictasks.js';
 import { TR, edgeS, endNode, laneClear, laneS, mkVeh, placeOnLane, railClosed, spawnBall, spawnChild, spawnPullOut, spawnRoadBike, spawnSiren, spawnZebraPed } from './traffic.js';
@@ -259,15 +259,17 @@ export function onExit(ev) {
 // ---------- continuous checks ----------
 export function speedCheck(dt, abz) {
   const P = EX.P; let lim = EX.curLim;
-  if (abz != null) lim = Infinity; else if (P.e && !P.jx && P.loc.dist < P.e.hw + 3) lim = P.e.limit;
+  if (abz != null) lim = Infinity; else if (P.e && !P.jx && P.loc.dist < P.e.hw + 3) lim = limitNow(P.e, SIM.env);
   if (lim !== EX.curLim) { if (lim < EX.curLim) EX.limGrace = EX.t + 3; EX.curLim = lim; }
   EX.limitNow = lim;
   const vbE = P.e && P.e.vb && !P.jx && abz == null;
   if (vbE && tm('vb', kmh(P.v) > 13, dt) > 1.2) exFault('vbspeed', kmh(P.v) > 20 ? 2 : 1, 'GA', 'Schrittgeschwindigkeit im verkehrsberuhigten Bereich (Zeichen 325.1) überschritten (gefahren ' + Math.round(kmh(P.v)) + ' km/h)', 'Faster than walking pace in the traffic-calmed area (driven ' + Math.round(kmh(P.v)) + ' km/h)', 12);
   const k = kmh(P.v), over = EX.t < EX.limGrace || vbE ? 0 : k - lim, bs = P.e && P.e.bikeStreet && !P.jx, txt = (bs ? ' in der Fahrradstraße' : '') + ' (erlaubt ' + lim + ', gefahren ' + Math.round(k) + ' km/h)', txe = (bs ? ' in the cycle street' : '') + ' (limit ' + lim + ', driven ' + Math.round(k) + ' km/h)';
-  if (tm('ov3', (over > 21 && lim <= 50) || over > 30, dt) > 0.8) exFault('speed3', 3, 'GA', 'Erhebliches Überschreiten der zulässigen Höchstgeschwindigkeit' + txt, 'More than 20 km/h over the limit' + txe, 15);
-  else if (tm('ov2', over > 10, dt) > 1) exFault('speed2', 2, 'GA', 'Deutliches Überschreiten der zulässigen Höchstgeschwindigkeit' + txt, 'Well over the speed limit' + txe, 12);
-  else if (tm('ov1', over > 4, dt) > 2) exFault('speed1', 1, 'GA', 'Überschreiten der zulässigen Höchstgeschwindigkeit' + txt, 'Over the speed limit' + txe, 12);
+  // a limit that applies only now (Zusatzzeichen "bei Nässe", "22-6 h"): say so, it is easy to miss
+  const cnd = abz == null && P.e && !P.jx && P.e.cond && lim === P.e.cond.v ? (P.e.cond.when === 'wet' ? [' – Zusatzzeichen „bei Nässe“: die Fahrbahn ist nass', ' – plate "when wet": the road is wet'] : [' – Zusatzzeichen „22-6 h“: es ist Nacht', ' – plate "22-6 h": it is night']) : ['', ''];
+  if (tm('ov3', (over > 21 && lim <= 50) || over > 30, dt) > 0.8) exFault('speed3', 3, 'GA', 'Erhebliches Überschreiten der zulässigen Höchstgeschwindigkeit' + txt + cnd[0], 'More than 20 km/h over the limit' + txe + cnd[1], 15);
+  else if (tm('ov2', over > 10, dt) > 1) exFault('speed2', 2, 'GA', 'Deutliches Überschreiten der zulässigen Höchstgeschwindigkeit' + txt + cnd[0], 'Well over the speed limit' + txe + cnd[1], 12);
+  else if (tm('ov1', over > 4, dt) > 2) exFault('speed1', 1, 'GA', 'Überschreiten der zulässigen Höchstgeschwindigkeit' + txt + cnd[0], 'Over the speed limit' + txe + cnd[1], 12);
   if (tm('lat', Math.abs(P.v * (P.yawRate || 0)) > 4.2, dt) > 0.7) exFault('lat', 1, 'GA', 'Nicht angepasste Geschwindigkeit in der Kurve oder beim Abbiegen', 'Took a bend or turn too fast', 8);
   // Holding up traffic for no reason
   const free = !EX.lead || EX.leadGap > 55;

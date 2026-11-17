@@ -58,7 +58,7 @@ window.BOT = { maxErr: 0, i: 0, log: [], wrong: {}, me: { v: 0, stopped: false, 
         if (P.jx) { vt = Math.min(vt, P.conn && isFinite(P.conn.vmax) ? P.conn.vmax * (P.jx.node.type === 'roundabout' ? 1 : 0.85) : ms(25)); if (P.conn && P.conn.turn !== 'straight') vt = Math.min(vt, ms(16)); }
         else if (n && d < 160) {
           const c = st && st.node === n.id ? connFor(n, P.e, st.out) : guessConn(n, P.e, 0);
-          let vc = ms(Math.min(c ? c.out.limit : 50, 100)) * 0.85;
+          let vc = ms(Math.min(c ? limitNow(c.out, SIM.env) : 50, 100)) * 0.85;
           if (c && isFinite(c.vmax)) vc = Math.min(vc, c.vmax * 0.8);
           if (c && c.turn !== 'straight' && n.type !== 'pass') vc = Math.min(vc, ms(15));
           if (n.type === 'roundabout') vc = Math.min(vc, ms(20));

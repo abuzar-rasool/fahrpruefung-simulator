@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { ms } from '../../js/core/util.js';
 import { EX, exFault, exSummary, speedCheck, shJudge } from '../../js/sim/examiner.js';
 import { exam } from '../helpers/game.js';
+import { limitNow } from '../../js/core/map.js';
+import { SIM } from '../../js/core/state.js';
 
 const DT = 1 / 60;
 const codes = () => EX.faults.map((f) => f.code);
@@ -62,6 +64,25 @@ test('a lower speed limit gives 3 s to slow down before it counts', () => {
   assert.deepEqual(codes(), [], 'still inside the grace time');
   for (let i = 0; i < Math.round(1.5 / DT); i++) { EX.t += DT; speedCheck(DT, null); }
   assert.deepEqual(codes(), ['speed2']);
+});
+
+test('a speed limit with a condition plate applies only while the condition holds ("bei Nässe", "22-6 h")', () => {
+  const drive = (env, cond, kmhDriven) => {
+    exam(); SIM.env = env;
+    Object.assign(EX.P, { e: { limit: 100, cond, hw: 3, zone: false }, loc: { dist: 1 }, jx: null, v: ms(kmhDriven), yawRate: 0 });
+    EX.curLim = limitNow(EX.P.e, env); EX.limGrace = 0;
+    for (let i = 0; i < Math.round(3 / DT); i++) { EX.t += DT; speedCheck(DT, null); }
+    return EX.faults.filter((f) => /^speed/.test(f.code));
+  };
+  const wet = { v: 70, when: 'wet' };
+  assert.deepEqual(drive({ wet: false, time: 'tag' }, wet, 95), [], 'dry road: 100 applies');
+  const f = drive({ wet: true, time: 'tag' }, wet, 95);
+  assert.deepEqual(f.map((x) => x.code), ['speed2'], 'wet road: 70 applies');
+  assert.match(f[0].de, /bei Nässe/);
+  assert.equal(limitNow({ limit: 50, cond: { v: 30, when: 'night' } }, { time: 'nacht' }), 30);
+  assert.equal(limitNow({ limit: 50, cond: { v: 30, when: 'night' } }, { time: 'abend' }), 50);
+  assert.equal(limitNow({ limit: 50, cond: { v: 30, when: 'night' } }, undefined), 50, 'no weather set (tests, before the first frame): the plain limit');
+  SIM.env = undefined;
 });
 
 // Shoulder-check timing (shJudge). Glances are [start, end, speed at end, distance to the junction at end].

@@ -19,6 +19,11 @@ Rendered with Piper TTS (MIT, https://github.com/rhasspy/piper):
   allowed, re-render the English sentences with another voice: `python tools/make_voices.py <voices folder>`.
 
 
+## Traffic signs (`js/data/signs.js`)
+
+The official drawings of the German Verkehrszeichenkatalog, from Wikimedia Commons. Official traffic signs are public
+domain in Germany (§ 5 Abs. 1 UrhG). Every file and its source page: [SIGNS.md](SIGNS.md).
+
 ## Textures and sky images
 
 All files below are CC0 1.0 (public domain), from Poly Haven (https://polyhaven.com/license).

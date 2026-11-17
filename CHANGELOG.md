@@ -3,6 +3,15 @@
 ## Unreleased
 
 ### Added
+- Real traffic signs: the official drawings of the German Verkehrszeichenkatalog (Wikimedia Commons, public domain),
+  built into `js/data/signs.js` by `tools/build_signs.js`; sources in `docs/SIGNS.md`.
+- A realistic sign forest: street-name plates at every corner in town, parking garage, children and wildlife signs,
+  road-damage warnings, traffic-light warnings out of town, speed limits on both sides of wide roads.
+- Speed limits with a condition plate that apply only while the condition holds: 70 "bei Nässe" on a country road,
+  30 "22-6 h" on a stretch of the Hauptstraße (`limitNow` in `js/core/map.js`). The examiner, AI traffic and the test
+  bot follow them; the fault text names the plate.
+- Sign placement keeps every sign readable: a post that would hide another sign (front or back) from a driver moves
+  further along the road.
 - Right-of-way situations (`js/sim/situations.js`): several road users reach a junction together with the player –
   right before left from both sides, turning left with oncoming car and cyclist, leaving a side road with traffic
   from both sides, pedestrians crossing the street the player turns into. Up to 4 per exam, more in practice drives,

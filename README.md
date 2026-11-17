@@ -10,7 +10,7 @@
   <img alt="Runs in the browser" src="https://img.shields.io/badge/runs_in-the_browser-2b6cb0">
   <img alt="No install" src="https://img.shields.io/badge/install-none-2f855a">
   <img alt="German and English" src="https://img.shields.io/badge/language-Deutsch_%C2%B7_English-c05621">
-  <img alt="Tests" src="https://img.shields.io/badge/tests-126_passing-2f855a">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-128_passing-2f855a">
   <img alt="Logic coverage" src="https://img.shields.io/badge/logic_coverage-92%25-2f855a">
   <img alt="Licence" src="https://img.shields.io/badge/licence-all_rights_reserved-4a5568">
 </p>
@@ -88,6 +88,11 @@ Every town is different, but a town number always gives the same town and route 
   junction with you at the same moment, and you work out who goes first. In practice drives the examiner explains
   the order afterwards.
 - 🚶 Pedestrians crossing the street you turn into have priority (§ 9 StVO), with or without a zebra crossing.
+- 🪧 **Real German traffic signs**: the official drawings, not look-alikes. And a real **sign forest**: street names
+  on every corner, parking rules, signs for lorries or cyclists only, warning signs. You have to find the signs that
+  matter to you, and no sign hides another one.
+- 🌧️ **Speed limits with a condition**: "70 bei Nässe" counts only when the road is wet, "30, 22–6 h" only at night.
+  The examiner checks exactly that.
 - ⚠️ Surprises like in real traffic: a car pulling out, a door that opens, a ball and a child on the road, a bus
   at its stop, an ambulance with blue lights.
 - 📝 A report sheet with your rating in the five official competence areas.
