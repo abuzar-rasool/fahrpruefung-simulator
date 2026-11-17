@@ -37,22 +37,23 @@ test('the exam report opens with the faults of the drive', async () => {
 
 test('the demonstration drive turns smoothly (no view jumps of more than 3 degrees per frame)', async () => {
   const g = await openGame(br, srv.url, '?nointro&seed=43051');
-  const maxStep = await g.page.evaluate(() => new Promise((done) => {
-    startDrive('demo'); let prev = null, max = 0, n = 0;
-    const f = () => { if (prev !== null) max = Math.max(max, Math.abs(wrapPi(P.h - prev))); prev = P.h; if (++n < 1500) requestAnimationFrame(f); else done(max); };
-    requestAnimationFrame(f);
-  }));
+  // one simulation step per frame at 60 fps: the heading change per step is what the player sees per frame
+  const maxStep = await g.page.evaluate(() => {
+    startDrive('demo'); let prev = P.h, max = 0;
+    for (let i = 0; i < 1500; i++) { step(DT); max = Math.max(max, Math.abs(wrapPi(P.h - prev))); prev = P.h; }
+    return max;
+  });
   assert.ok(maxStep < 3 / 57.3, `largest heading step ${(maxStep * 57.3).toFixed(1)} deg`);
   await g.page.context().close();
 });
 
 test('the demonstration shows its looks: the view turns for mirror and shoulder checks', async () => {
   const g = await openGame(br, srv.url, '?nointro&seed=43051');
-  const maxYaw = await g.page.evaluate(() => new Promise((done) => {
-    startDrive('demo'); let max = 0, n = 0;
-    const f = () => { for (let i = 0; i < 4; i++) step(DT); max = Math.max(max, Math.abs(P.lookYaw)); if (++n < 900) requestAnimationFrame(f); else done(max); };
-    requestAnimationFrame(f);
-  }));
+  const maxYaw = await g.page.evaluate(() => {
+    startDrive('demo'); let max = 0;
+    for (let i = 0; i < 3600; i++) { step(DT); max = Math.max(max, Math.abs(P.lookYaw)); }
+    return max;
+  });
   assert.ok(maxYaw > 1.2, `the view never turned to a shoulder check (max ${maxYaw.toFixed(2)} rad)`);
   await g.page.context().close();
 });
