@@ -1,6 +1,3 @@
-"""Live drive log server (diagnostics). Receives events from js/dev/livelog.js (page opened with ?live).
-Run:  python3 tools/livelog_server.py      (port 8766, this computer only)
-Each event is one line in logs/live-<date>.jsonl; fault screenshots go to logs/shots/<time>_<code>.jpg."""
 import base64, datetime, http.server, json, os, sys, threading
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

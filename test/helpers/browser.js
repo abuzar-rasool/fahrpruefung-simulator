@@ -1,5 +1,3 @@
-// Browser test helpers: a tiny static file server for the project folder and a headless Chrome/Chromium page
-// that records page errors and failed requests. Uses installed Google Chrome when present, else Playwright's Chromium.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -26,15 +24,12 @@ export async function browser() {
   return chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || CHROME, args: ['--use-angle=' + (process.platform === 'darwin' ? 'metal' : 'swiftshader'), '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 }
 
-// Polls a condition in the page with evaluate(). (page.waitForFunction needs 'unsafe-eval', which the game's
-// Content Security Policy forbids; polling keeps the policy switched on during the tests.)
 export async function waitFor(page, fn, ms = 30000) {
   const t0 = Date.now();
   while (Date.now() - t0 < ms) { if (await page.evaluate(fn).catch(() => false)) return; await page.waitForTimeout(100); }
   throw new Error('timed out waiting for ' + fn);
 }
 
-// A page that collects errors; wait until the 3D view is ready
 export async function openGame(br, url, query = '?nointro') {
   const page = await (await br.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
   const errors = [], failed = [], requests = [];
@@ -44,7 +39,7 @@ export async function openGame(br, url, query = '?nointro') {
   page.on('response', (r) => { if (r.status() >= 400) failed.push(r.status() + ' ' + r.url()); });
   page.on('request', (r) => requests.push(r.url()));
   await page.goto(url + query);
-  await waitFor(page, () => !!window.renderer, 120000);   // game names on window: js/dev/debug.js
+  await waitFor(page, () => !!window.renderer, 120000);
   return { page, errors, failed, requests };
 }
 

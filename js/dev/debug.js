@@ -1,7 +1,3 @@
-// Test and console access. ES modules have no globals, but the browser tests, the test bot and the browser console
-// want to reach the game state (EX, P, MAP ...) and functions (step(), startDrive() ...). This puts every module export
-// on window as a live, read-only name, and all modules under window.fahrsim. Loaded only for automated tests
-// (navigator.webdriver) or with ?debug in the address (see app/main.js).
 import * as core_events from '../core/events.js';
 import * as core_map from '../core/map.js';
 import * as core_state from '../core/state.js';
@@ -38,7 +34,6 @@ window.fahrsim = mods;
 for (const m of Object.values(mods)) {
   for (const k of Object.keys(m)) if (!(k in window)) Object.defineProperty(window, k, { get: () => m[k], configurable: true });
 }
-// Test hook: run the simulation faster than real time without drawing
 window.SIMDBG = {
   ff(sec) {
     const { step } = app_main, { DT, SIM } = core_state, { EX } = sim_examiner, { P } = sim_player;

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Changed
+- No comments in code: all comments were removed (JavaScript, Python, shell, workflow files, the page, generated
+  data). ESLint (`house/no-comments`) and `test/unit/conventions.test.js` keep it that way; explanations live in
+  `docs/ARCHITECTURE.md`, tests and commit messages. CONTRIBUTING.md rewritten as a full contribution guide.
+
 ### Added
 - Lane guidance at traffic lights with a left-turn lane: the sat-nav card shows the lanes with the one the route
   needs lit, a practice hint and a spoken reminder (once, while there is still room to change lanes), and a tip for

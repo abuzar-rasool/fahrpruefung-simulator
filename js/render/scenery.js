@@ -1,8 +1,3 @@
-// Everything beside the road: houses with windows, doors, tiled roofs, balconies and satellite
-// dishes, shop fronts with signs, front gardens with hedges, fences, bins and garages, street
-// furniture (lamps, bus shelter, benches, bollards, Litfaßsäule, Glascontainer, bikes), fields,
-// and trees. Props and trees come from tools/build_props.py (js/models_props.js) and are drawn
-// with one InstancedMesh each. Trees switch between full, reduced and impostor detail by distance.
 import { MODELS_PROPS } from '../data/models_props.js';
 import { TAU, hyp, mulberry32 } from '../core/util.js';
 import { AB, MAP, kerbFree } from '../core/map.js';
@@ -12,7 +7,6 @@ import { Batch, VR, W3, vehStyle, wr } from './world.js';
 import { P } from '../sim/player.js';
 import { camera, carGroup, scene } from './view.js';
 
-// Geometry builder with a colour per face. Every face has its own vertices, so shading is flat.
 class GeoB {
   constructor() { this.pos = []; this.uv = []; this.col = []; this.idx = []; this.n = 0; this.c = new THREE.Color(); this.sd = []; this.seed = 0; }
   v(p, u, w) { this.pos.push(p[0], p[1], p[2]); this.uv.push(u, w); this.col.push(this.c.r, this.c.g, this.c.b); this.sd.push(this.seed); return this.n++; }
@@ -30,7 +24,7 @@ class GeoB {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3)); g.setIndex(this.idx); g.computeVertexNormals();
-    if (this.useSeed) g.setAttribute('envSeed', new THREE.Float32BufferAttribute(this.sd, 1));   // per wall, picks which windows are lit at night (env.js)
+    if (this.useSeed) g.setAttribute('envSeed', new THREE.Float32BufferAttribute(this.sd, 1));
     const m = new THREE.Mesh(g, mat); m.castShadow = true; m.receiveShadow = true; return m;
   }
 }
@@ -39,9 +33,6 @@ function tileTexture(draw, size) {
   const c = document.createElement('canvas'); c.width = c.height = size || 256; draw(c.getContext('2d'));
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t;
 }
-// One 3 m x 3 m bay of wall with a window in it, 2 x 2 bays per texture so neighbouring windows
-// differ (roller shutters half down, curtains, a tilted pane). The wall is white so each house
-// can tint it; style 'brick' paints red Klinker instead.
 function windowTile(style) {
   const t = tileTexture((g) => {
     const r = mulberry32(style === 'shutter' ? 3 : style === 'brick' ? 8 : 4);
@@ -62,13 +53,10 @@ function windowTile(style) {
       g.fillStyle = '#fbfaf7'; g.fillRect(x - 3, y - 3, w + 6, h + 6);
       const gr = g.createLinearGradient(x, y, x + w, y + h); gr.addColorStop(0, '#7d98ad'); gr.addColorStop(0.45, '#3b5062'); gr.addColorStop(1, '#27323d');
       g.fillStyle = gr; g.fillRect(x, y, w, h);
-      // Shade of the reveal on the glass, so the window sits back in the wall
       { const sh = g.createLinearGradient(0, y, 0, y + 16); sh.addColorStop(0, 'rgba(0,0,0,0.45)'); sh.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = sh; g.fillRect(x, y, w, 16); const sv = g.createLinearGradient(x, 0, x + 11, 0); sv.addColorStop(0, 'rgba(0,0,0,0.35)'); sv.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = sv; g.fillRect(x, y, 11, h); }
-      // Room behind the glass: curtains, a lamp, a plant
       if (k === 1) { g.fillStyle = 'rgba(240,236,226,0.55)'; g.fillRect(x, y, 22, h); g.fillRect(x + w - 22, y, 22, h); }
       if (k === 2) { g.fillStyle = 'rgba(60,90,50,0.8)'; g.beginPath(); g.arc(x + 22, y + h - 14, 14, 0, TAU); g.fill(); }
       g.fillStyle = 'rgba(255,255,255,0.16)'; g.beginPath(); g.moveTo(x, y + h * 0.55); g.lineTo(x + w * 0.6, y); g.lineTo(x + w * 0.85, y); g.lineTo(x, y + h * 0.9); g.fill();
-      // Roller shutter box above the window, shutter partly down on some
       const down = [0.1, 0.45, 0, 0.8][k] * (style === 'shutter' ? 0 : 1);
       if (down > 0) { g.fillStyle = '#d8d4cc'; g.fillRect(x, y, w, h * down); g.fillStyle = 'rgba(0,0,0,0.12)'; for (let q = 4; q < h * down; q += 5) g.fillRect(x, y + q, w, 1); }
       g.fillStyle = 'rgba(235,228,210,0.5)'; g.fillRect(x, y, w, 6);
@@ -77,7 +65,7 @@ function windowTile(style) {
       if (k === 0 && style !== 'brick') { g.fillStyle = '#b9483a'; for (let q = 0; q < 7; q++) { g.beginPath(); g.arc(x + 8 + q * 14, y + h + 4, 5, 0, TAU); g.fill(); } g.fillStyle = '#6f5440'; g.fillRect(x - 4, y + h + 4, w + 8, 8); }
     }
   }, 512);
-  t.fx = style; return t;   // env.js adds plaster or brick relief and glass to these walls
+  t.fx = style; return t;
 }
 function shopTile() {
   return tileTexture((g) => {
@@ -86,7 +74,6 @@ function shopTile() {
     g.fillStyle = '#2c3136'; g.fillRect(10, 62, 236, 170);
     const gr = g.createLinearGradient(0, 62, 256, 232); gr.addColorStop(0, '#7f9cb0'); gr.addColorStop(0.5, '#3f5466'); gr.addColorStop(1, '#232c34');
     g.fillStyle = gr; g.fillRect(16, 68, 224, 158);
-    // Goods and shelves behind the window
     const r = mulberry32(17); for (let s = 0; s < 3; s++) { g.fillStyle = 'rgba(210,200,180,0.35)'; g.fillRect(16, 130 + s * 30, 224, 3); for (let i = 0; i < 12; i++) { g.fillStyle = 'hsla(' + Math.floor(r() * 360) + ',45%,55%,0.45)'; g.fillRect(20 + r() * 210, 108 + s * 30, 8 + r() * 10, 20); } }
     g.fillStyle = 'rgba(255,255,255,0.14)'; g.beginPath(); g.moveTo(16, 190); g.lineTo(150, 68); g.lineTo(200, 68); g.lineTo(16, 226); g.fill();
     g.fillStyle = 'rgba(250,240,210,0.18)'; g.fillRect(16, 150, 224, 76);
@@ -103,9 +90,7 @@ function roofTile() {
   });
   t.fx = 'roof'; return t;
 }
-// Which windows are lit after dark is decided per wall from this number (no random numbers used, so the town stays the same)
 function wallSeed(b, a, f) { const s = Math.sin(b.x * 12.9898 + b.z * 78.233 + a * 3.17 + f * 7.71) * 43758.5453; return s - Math.floor(s); }
-// Light behind the glass for windowTile(): the same layout, black except for the panes. env.js adds it at dusk and night.
 function windowGlowTile(style) {
   return tileTexture((g) => {
     g.fillStyle = '#000'; g.fillRect(0, 0, 512, 512);
@@ -113,7 +98,6 @@ function windowGlowTile(style) {
       const ox = tx * 256, oy = ty * 256, k = ty * 2 + tx, x = ox + 78, y = oy + 56, w = 100, h = 128;
       const gr = g.createLinearGradient(x, y, x, y + h); gr.addColorStop(0, '#fff3d2'); gr.addColorStop(0.5, '#f1d9a6'); gr.addColorStop(1, '#b89868');
       g.fillStyle = gr; g.fillRect(x, y, w, h);
-      // Ceiling lamp, furniture silhouettes, curtains
       const rg = g.createRadialGradient(x + w * (k % 2 ? 0.3 : 0.65), y + 26, 2, x + w / 2, y + 30, 60); rg.addColorStop(0, 'rgba(255,255,240,0.9)'); rg.addColorStop(1, 'rgba(255,255,240,0)'); g.fillStyle = rg; g.fillRect(x, y, w, h);
       g.fillStyle = 'rgba(40,28,18,0.55)'; g.fillRect(x + (k === 3 ? 10 : 56), y + h - 40, 34, 40); if (k === 0) g.fillRect(x + 8, y + h - 62, 20, 62);
       if (k === 1) { g.fillStyle = 'rgba(255,236,200,0.75)'; g.fillRect(x, y, 22, h); g.fillRect(x + w - 22, y, 22, h); }
@@ -132,7 +116,6 @@ function shopGlowTile() {
     g.fillStyle = '#000'; g.fillRect(126, 68, 4, 158);
   });
 }
-// Shop names for the fascia boards: one row each in a 512 x 1024 atlas
 const SHOPS = [['Bäckerei', '#f3e3b0', '#5a3315'], ['Friseur', '#1f2a36', '#f2f2f2'], ['Blumen', '#2f6b46', '#ffffff'], ['Döner', '#c0392b', '#fff4d6'], ['Optik', '#ffffff', '#20456e'], ['Café', '#3b2a22', '#f0d9b5'], ['Kiosk', '#f2c200', '#1a1a1a'], ['Metzgerei', '#8e1f1f', '#ffffff'], ['Eiscafé', '#e9f4f7', '#d05a8a'], ['Bücher', '#20304a', '#f0e6c8'], ['Reisebüro', '#0b6aa8', '#ffffff'], ['Apotheke', '#ffffff', '#c41e2a'], ['Handy-Shop', '#111111', '#4fd1ff'], ['Getränke', '#2d5c88', '#ffffff'], ['Schuhe', '#efe7da', '#333333'], ['Pizzeria', '#2f7a3d', '#ffffff']];
 function shopSigns() {
   const c = document.createElement('canvas'); c.width = 512; c.height = 1024; const g = c.getContext('2d');
@@ -143,7 +126,6 @@ function shopSigns() {
   const t = new THREE.CanvasTexture(c); t.anisotropy = 8; return t;
 }
 
-// ---------- props from Blender ----------
 const PROPS = { geo: {}, ready: false };
 function propsLoad() {
   if (PROPS.ready) return PROPS.geo; PROPS.ready = true;
@@ -170,7 +152,6 @@ function propsLoad() {
         if (at.TEXCOORD_0 != null) { const U = read(at.TEXCOORD_0), uv = new Float32Array(U.count * 2), d = U.norm ? 65535 : 1; for (let i = 0; i < U.count; i++) { uv[i * 2] = U.src[i * U.st] / d; uv[i * 2 + 1] = 1 - U.src[i * U.st + 1] / d; } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); }
         const I = read(pr.indices); g.setIndex(new THREE.BufferAttribute(I.ct === 5125 ? new Uint32Array(I.src) : new Uint16Array(I.src), 1));
         if (/_leaf$/.test(me.name)) {
-          // Foliage normals point out of the crown so the cards shade like one soft volume
           g.computeBoundingBox(); const bb = g.boundingBox, c = new THREE.Vector3(), q = new THREE.Vector3(), nn = new Float32Array(P.count * 3); bb.getCenter(c); c.y = bb.min.y + (bb.max.y - bb.min.y) * 0.45;
           for (let i = 0; i < P.count; i++) { q.set(pos[i * 3] - c.x, (pos[i * 3 + 1] - c.y) * 0.8, pos[i * 3 + 2] - c.z).normalize(); q.y += 0.35; q.normalize(); nn[i * 3] = q.x; nn[i * 3 + 1] = q.y; nn[i * 3 + 2] = q.z; }
           g.setAttribute('normal', new THREE.BufferAttribute(nn, 3));
@@ -182,11 +163,9 @@ function propsLoad() {
   return PROPS.geo;
 }
 
-// Painted textures for the props: leaf atlas, bark, hedge, posters
 function leafAtlas() {
   const W = 1024, H = 512, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
   const r = mulberry32(99), cells = [
-    // kind, base hues [h, s, l], leaf size, count
     { k: 'heart', col: [[92, 42, 30], [98, 48, 36], [84, 40, 25], [104, 38, 42]], sz: 13, n: 400 },
     { k: 'birch', col: [[82, 50, 40], [76, 52, 46], [88, 45, 34], [70, 55, 52]], sz: 8, n: 420 },
     { k: 'palm', col: [[100, 40, 24], [106, 42, 29], [94, 38, 20], [110, 36, 34]], sz: 21, n: 75 },
@@ -199,7 +178,6 @@ function leafAtlas() {
     if (!cl) return;
     const ox = (i % 4) * 256, oy = Math.floor(i / 4) * 256; g.save(); g.beginPath(); g.rect(ox + 2, oy + 2, 252, 252); g.clip();
     if (cl.k === 'fir') {
-      // Needle spray: a twig from the trunk side (left) to the tip (right) with side shoots
       g.lineCap = 'round';
       const twig = (x0, y0, x1, y1, L, w) => {
         g.strokeStyle = '#4a3a2c'; g.lineWidth = w; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
@@ -210,7 +188,6 @@ function leafAtlas() {
       for (let b = 0; b < 9; b++) { const t = 0.1 + b * 0.09, x0 = ox + 10 + t * 236, sd = b % 2 ? 1 : -1, x1 = x0 + 40 + r() * 30, y1 = cy + sd * (40 + r() * 40) * (1 - t * 0.6); twig(x0, cy + sd * 4 * t, Math.min(ox + 250, x1), y1, 14, 2); }
       twig(ox + 6, cy, ox + 250, cy + 6, 17, 4);
     } else {
-      // Twigs, then leaves in a clump that thins out towards the edge
       g.strokeStyle = '#5a4a3a'; g.lineCap = 'round';
       for (let t = 0; t < 7; t++) { const a = r() * TAU; g.lineWidth = 1.5 + r() * 2; g.beginPath(); g.moveTo(ox + 128, oy + 250); g.quadraticCurveTo(ox + 128 + Math.cos(a) * 40, oy + 160, ox + 128 + Math.cos(a) * 100, oy + 128 + Math.sin(a) * 90); g.stroke(); }
       for (let k = 0; k < cl.n; k++) {
@@ -230,7 +207,6 @@ function leafAtlas() {
     }
     g.restore();
   });
-  // Upload unpremultiplied with the leaf colour bled into the transparent pixels, so mipmaps do not darken the edges
   const im = g.getImageData(0, 0, W, H).data, out = new Uint8Array(W * H * 4);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const s = ((H - 1 - y) * W + x) * 4, d = (y * W + x) * 4, a = im[s + 3];
@@ -251,7 +227,6 @@ function hedgeTexture() {
     for (let i = 0; i < 2400; i++) { const x = r() * 256, y = r() * 256, s = 3 + r() * 5, l = 18 + r() * 22 + (r() < 0.1 ? 10 : 0); g.fillStyle = 'hsl(' + (88 + r() * 24) + ',' + (35 + r() * 20) + '%,' + l + '%)'; for (const dx of [-256, 0, 256]) for (const dy of [-256, 0, 256]) { g.save(); g.translate(x + dx, y + dy); g.rotate(r() * TAU); g.beginPath(); g.ellipse(0, 0, s, s * 0.55, 0, 0, TAU); g.fill(); g.restore(); } }
   });
 }
-// Posters on the Litfaßsäule (wrapped round the drum) and the lit panel in the bus shelter
 function posterTexture(n, w, h, seed) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), r = mulberry32(seed);
   const words = [['KONZERT', 'Stadthalle · Sa 20 Uhr'], ['FLOHMARKT', 'Sonntag am Mainufer'], ['ZIRKUS', 'Nur 3 Tage!'], ['SOMMERFEST', 'Eintritt frei'], ['THEATER', 'Die Räuber · Schiller'], ['KINO', 'Open Air im Park'], ['WAHL', 'Ihre Stimme zählt'], ['JAZZ', 'Hafen 2 · Fr 21 Uhr']];
@@ -267,15 +242,12 @@ function posterTexture(n, w, h, seed) {
   }
   const t = new THREE.CanvasTexture(c); t.anisotropy = 4; t.wrapS = THREE.RepeatWrapping; return t;
 }
-// Farmland: wheat, rapeseed, maize, meadow and ploughed soil, each with its own rows and colour noise.
-// Rows run along u; one texture tile is 8 m.
 const FIELD_KINDS = ['wheat', 'rape', 'maize', 'meadow', 'plough', 'stubble'];
 function fieldTexture(kind) {
   return tileTexture((g) => {
     const r = mulberry32(41 + FIELD_KINDS.indexOf(kind) * 7), S = 512;
     const base = { wheat: '#b3a36a', rape: '#b9b257', maize: '#6f8848', meadow: '#7b9658', plough: '#6d5a45', stubble: '#a69a72' }[kind];
     g.fillStyle = base; g.fillRect(0, 0, S, S);
-    // soft large blotches (soil moisture, growth differences)
     for (let i = 0; i < 60; i++) { const x = r() * S, y = r() * S, q = 30 + r() * 90, gr = g.createRadialGradient(x, y, 0, x, y, q), lt = r() < 0.5; gr.addColorStop(0, lt ? 'rgba(255,250,220,0.10)' : 'rgba(30,25,10,0.10)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); for (const dx of [-S, 0, S]) for (const dy of [-S, 0, S]) { g.save(); g.translate(dx, dy); g.fillStyle = gr; g.fillRect(x - q, y - q, 2 * q, 2 * q); g.restore(); } }
     const rows = { wheat: 16, rape: 21, maize: 42, meadow: 0, plough: 26, stubble: 16 }[kind];
     if (rows) for (let x = 0; x < S; x += rows) {
@@ -283,7 +255,6 @@ function fieldTexture(kind) {
       else if (kind === 'maize') { g.fillStyle = 'rgba(60,45,25,0.45)'; g.fillRect(x, 0, rows * 0.35, S); for (let y = 0; y < S; y += 6) { g.fillStyle = 'rgba(' + (r() < 0.5 ? '150,180,90' : '40,70,30') + ',0.5)'; g.fillRect(x + rows * 0.35 + r() * rows * 0.5, y, 5, 5); } }
       else { g.fillStyle = 'rgba(40,35,15,' + (0.06 + r() * 0.05) + ')'; g.fillRect(x, 0, 3, S); }
     }
-    // fine grain: stalks, flowers, clods
     const n = kind === 'meadow' ? 9000 : 6000;
     for (let i = 0; i < n; i++) {
       let c;
@@ -296,11 +267,9 @@ function fieldTexture(kind) {
   }, 512);
 }
 
-// Trees: species variants from the Blender file, three levels of detail
 const TREES = { list: [], vars: [], imp: null, near: 55, mid: 170, lastX: 1e9, lastZ: 1e9, t: 0, mats: null };
 const TREE_VARS = ['linde0', 'linde1', 'birke0', 'birke1', 'kastanie0', 'kastanie1', 'saeule0', 'fichte0', 'fichte1'];
 function windMaterial(mat, amp) {
-  // Leaves sway a little; the phase comes from the tree's position so the wood does not move in step
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uWind = SCENERY.wind;
     sh.vertexShader = 'uniform float uWind;\n' + sh.vertexShader.replace('#include <begin_vertex>', [
@@ -333,13 +302,10 @@ function treesBuild(scene, geo) {
     const bb = geo[n + '_leaf'].boundingBox.clone().union(geo[n + '_wood'].boundingBox);
     return { name: n, leaf, wood, wood1, bb, S: Math.max(bb.max.y, (bb.max.x - bb.min.x), (bb.max.z - bb.min.z)) * 1.04 };
   });
-  // Per tree: its matrix and leaf tint, worked out once
   for (const t of T.list) {
-    // Typed arrays only: a plain array here would make three's toArray() polymorphic and slow for everyone
     d.position.set(t.x, 0, t.z); d.rotation.set(0, t.ry, 0); d.scale.setScalar(t.k); d.updateMatrix(); t.m = new Float32Array(16); d.matrix.toArray(t.m);
     col.setHSL(t.hue, t.sat, t.lum); t.c = new Float32Array([col.r, col.g, col.b]);
   }
-  // Impostors: crossed quads showing a picture of the tree, one InstancedMesh for every species
   const ig = new THREE.BufferGeometry(), ip = [], iu = [], ii = [];
   for (const [ax, az] of [[1, 0], [0, 1]]) { const b = ip.length / 3; for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { ip.push((u - 0.5) * ax, v, (u - 0.5) * az); iu.push(u, v); } ii.push(b, b + 1, b + 2, b, b + 2, b + 3); }
   ig.setAttribute('position', new THREE.Float32BufferAttribute(ip, 3)); ig.setAttribute('uv', new THREE.Float32BufferAttribute(iu, 2)); ig.setIndex(ii);
@@ -352,7 +318,6 @@ function treesBuild(scene, geo) {
   T.imp = imp; T.cell = cell;
   return true;
 }
-// Called from init3D once the renderer exists: photograph each species for its impostor
 export function sceneryBake(renderer) {
   const T = TREES; if (!T.imp) return;
   const geo = PROPS.geo, rt = new THREE.WebGLRenderTarget(2048, 2048, { minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true });
@@ -372,11 +337,9 @@ export function sceneryBake(renderer) {
   rt.scissorTest = false; renderer.setRenderTarget(null);
   renderer.toneMapping = old.tm; renderer.setClearColor(old.cc, old.ca); renderer.autoClear = old.ac;
   T.imp.material.map = rt.texture; T.imp.material.needsUpdate = true;
-  // The texture was rendered in linear light: mark it so the colour pass leaves it alone
   T.imp.material.userData.rt = true; T.rt = rt;
   sceneryUpdate(P.x, P.z, true);
 }
-// Sort trees into detail levels around the player; cheap enough to do every few frames
 export function sceneryUpdate(px, pz, force) {
   const T = TREES; SCENERY.wind.value = performance.now() / 1000;
   blobUpdate(px, pz);
@@ -405,10 +368,9 @@ export function buildScenery(scene) {
   const pick = (arr) => arr[Math.floor(R2() * arr.length)];
   const L = (o) => new THREE.MeshLambertMaterial(Object.assign({ vertexColors: true, side: THREE.DoubleSide }, o || {}));
   const G = { win: new GeoB(), winS: new GeoB(), brick: new GeoB(), shop: new GeoB(), roof: new GeoB(), plain: new GeoB(), field: new GeoB(), sign: new GeoB(), trim: new GeoB() };
-  const geo = propsLoad(), PL = {};   // prop name -> list of instances {x, y, z, ry, s, c}
-  SCENERY.PL = PL;   // for the placement validator
+  const geo = propsLoad(), PL = {};
+  SCENERY.PL = PL;
   const put = (name, x, z, ry, o) => { const q = Object.assign({ x, z, ry: ry || 0, y: 0 }, o || {}); if (onDrive(name, q)) return; (PL[name] || (PL[name] = [])).push(q); };
-  // Nothing stands on a garage drive (kerb occupancy, the end of this file) except the garage and a bicycle left on purpose
   const propFoot = (name, q) => { const g = geo[name]; if (!g) return null; d.position.set(q.x, q.y || 0, q.z); d.rotation.set(0, q.ry || 0, 0); if (Array.isArray(q.s)) d.scale.set(q.s[0], q.s[1], q.s[2]); else d.scale.setScalar(q.s || 1); d.updateMatrix(); const b = occLowBox(g); if (!(b.x1 > b.x0)) return null; return [[b.x0, b.z0], [b.x1, b.z0], [b.x1, b.z1], [b.x0, b.z1]].map(([px, pz]) => { const w = new THREE.Vector3(px, b.y0, pz).applyMatrix4(d.matrix); return [w.x, w.z]; }); };
   const isDrive = (o) => o.kind === 'drive';
   const onDrive = (name, q) => { if (!SCENERY.drives.length || name === 'garage' || q.drive) return false; const F = propFoot(name, q); return !!(F && occFind(F, 0.05, isDrive)); };
@@ -418,7 +380,7 @@ export function buildScenery(scene) {
   const doorC = [0x5a3d2b, 0x2f4a3a, 0x7a2a22, 0x2d3b55, 0xe9e6df];
   const binC = [0x3a3d40, 0x3a3d40, 0x2c5fa8, 0x6b4a2e, 0xe8c516];
   const balC = [0xe9e5dc, 0xc9d6dc, 0xd7c3a0, 0xb8c7b0, 0xf0f0ec, 0xc96f4a, 0x8aa1b5];
-  const rows = [];   // houses per road side, to fill the gaps with garages afterwards
+  const rows = [];
   const gardenTrees = [], streetTrees = [], parkTrees = [];
   SCENERY.parks = parkLots(M);
   const inPark = (x, z, r) => SCENERY.parks.some((k) => Math.abs((x - k.x) * k.ax + (z - k.z) * k.az) < k.hl + r && Math.abs((x - k.x) * k.fx + (z - k.z) * k.fz) < k.hd + r);
@@ -429,7 +391,7 @@ export function buildScenery(scene) {
       let s = e.trimA + 6 + wr(0, 4); const row = { e, side, list: [] }; rows.push(row);
       while (s < e.len - e.trimB - 8) {
         const w = urban ? wr(9, 15) : wr(8.5, 12.5), dp = wr(8.5, 11), floors = urban ? (W3.wrng() < 0.45 ? 4 : 3) : mid ? (W3.wrng() < 0.5 ? 3 : 2) : W3.wrng() < 0.25 ? 1 : 2;
-        const bay = (e.bay && e.bay.side === side && s + w + 3 > e.bay.s0 - 8 && s < e.bay.s1 + 8) || (e.bus && e.bus.side === side && s + w + 3 > e.bus.s - 26 && s < e.bus.s + 26);   // the whole house and its garden fence, not only its start
+        const bay = (e.bay && e.bay.side === side && s + w + 3 > e.bay.s0 - 8 && s < e.bay.s1 + 8) || (e.bus && e.bus.side === side && s + w + 3 > e.bus.s - 26 && s < e.bus.s + 26);
         const p = e.poly.at(s + w / 2), front = e.hw + e.sw + (urban ? wr(0.4, 1.2) : wr(3, 6)) + (bay ? 3.4 : 0), set = front + dp / 2;
         const x = p.x - p.dz * side * set, z = p.z + p.dx * side * set, r = Math.max(w, dp) / 2 + 0.4;
         if (!nearRoad(x, z, r - (urban ? 1 : 0), e) && !inPark(x, z, r + 1.6) && !blds.some((o) => hyp(o.x - x, o.z - z) < o.r + r - (urban ? 2.2 : 0))) {
@@ -441,13 +403,11 @@ export function buildScenery(scene) {
       }
     }
   }
-  // One building. Local axes: a = along the road, f = towards the road.
   function house(b) {
     const P = (a, f, y) => [b.x + b.ax * a + b.fx * f, y, b.z + b.az * a + b.fz * f];
     const W = (a, f) => [b.x + b.ax * a + b.fx * f, b.z + b.az * a + b.fz * f], ry = Math.atan2(b.fx, b.fz);
     const hw = b.w / 2, hd = b.dp / 2, H = b.floors * 3 + 0.3; let wc = wallC[Math.floor(wr(0, wallC.length))]; const shade = wr(0.92, 1.04);
     let g = b.zone && W3.wrng() < 0.55 ? G.winS : G.win; const nu = Math.max(2, Math.round(b.w / 3)), nd = Math.max(2, Math.round(b.dp / 3.2));
-    // A share of the town is red Klinker brick (common in Hessen and the north)
     if (g === G.win && !b.zone && R2() < (b.urban ? 0.22 : 0.3)) { g = G.brick; wc = pick([0xffffff, 0xf2e6e0, 0xe8dcd4, 0xfff4ea]); }
     const wall = (geo, a0, f0, a1, f1, y0, y1, u, v, k) => { geo.color(wc, shade * (k || 1)); geo.seed = wallSeed(b, a0, f0); geo.quad(P(a0, f0, y0), P(a1, f1, y0), P(a1, f1, y1), P(a0, f0, y1), u / 2, v / 2); };
     G.plain.color(0x8d877c); G.plain.box(P, -hw - 0.04, hw + 0.04, -hd - 0.04, hd + 0.04, 0, 0.32);
@@ -457,10 +417,8 @@ export function buildScenery(scene) {
       G.shop.color([0xffffff, 0xf2e3c0, 0xd9e6ee, 0xf3d9d0][Math.floor(wr(0, 4))]); G.shop.quad(P(-hw, hd, 0.3), P(hw, hd, 0.3), P(hw, hd, 3.3), P(-hw, hd, 3.3), nu, 1);
       const aw = [0x9c2f2a, 0x2d5c88, 0x2f6b46, 0xc28a1e, 0x444a52][Math.floor(wr(0, 5))];
       G.plain.color(aw); G.plain.box(P, -hw + 0.3, hw - 0.3, hd, hd + 0.75, 2.95, 3.12);
-      // Awning lip and the shop's name board above it
       G.plain.color(aw, 0.8); G.plain.box(P, -hw + 0.3, hw - 0.3, hd + 0.7, hd + 0.75, 2.75, 2.95);
       const si = b.si = Math.floor(R2() * SHOPS.length), sw = Math.min(b.w - 1.4, 5.5), sa = rr(-hw + 0.7 + sw / 2, hw - 0.7 - sw / 2);
-      // u must run left to right as seen from the street, which flips with the side of the road
       const fl = b.ax * b.fz - b.az * b.fx < 0, u0 = fl ? 0.98 : 0.02, u1 = fl ? 0.02 : 0.98;
       G.sign.color(0xffffff); G.sign.quadUV(P(sa - sw / 2, hd + 0.06, 3.2), P(sa + sw / 2, hd + 0.06, 3.2), P(sa + sw / 2, hd + 0.06, 3.78), P(sa - sw / 2, hd + 0.06, 3.78), u0, 1 - (si + 1) / 16 + 0.004, u1, 1 - si / 16 - 0.004);
       G.plain.color(0x3a3f45); G.plain.box(P, sa - sw / 2 - 0.05, sa + sw / 2 + 0.05, hd, hd + 0.05, 3.15, 3.83);
@@ -471,13 +429,9 @@ export function buildScenery(scene) {
       G.plain.color(0xd9d5cb); G.plain.box(P, da - 0.75, da + 0.75, hd, hd + 0.1, 0.3, 2.62);
       G.plain.color(doorC[Math.floor(wr(0, doorC.length))]); G.plain.box(P, da - 0.55, da + 0.55, hd, hd + 0.14, 0.3, 2.45);
       G.plain.color(0xa9a59c); G.plain.box(P, da - 0.9, da + 0.9, hd, hd + 0.7, 0, 0.3);
-      // Canopy over the door, house number light, doorbell plate
       G.plain.color(0x7d8288); G.plain.box(P, da - 0.95, da + 0.95, hd, hd + 1.0, 2.7, 2.78);
       G.plain.color(0xe9e9e4); G.plain.box(P, da + 0.7, da + 0.84, hd, hd + 0.04, 1.3, 1.6);
     }
-    // Street side: window sills and surrounds as real geometry over the painted ones (layout of windowTile: per 3 m bay,
-    // window 100 x 128 px at 78, 56 of 256, surround 8 px, sill 9 px tall below it). Only the faces that can be seen,
-    // in their own mesh that casts no shadow, to keep the triangle count down.
     { const T = G.trim, bw = b.w / nu, y0 = shop ? 3.3 : 0.3, nf = shop ? b.floors - 1 : b.floors, px = (q) => q / 256 * 3, ww = bw * 100 / 256, fy = (q) => 3 - px(q);
       const part = (a0, a1, f0, f1, y0, y1, faces) => {
         if (faces.includes('f')) T.quad(P(a0, f1, y0), P(a1, f1, y0), P(a1, f1, y1), P(a0, f1, y1));
@@ -494,16 +448,13 @@ export function buildScenery(scene) {
         part(L - s8, L - s8 * 0.35, hd - 0.01, hd + 0.03, bt, t - px(7), 'fr'); part(R + s8 * 0.35, R + s8, hd - 0.01, hd + 0.03, bt, t - px(7), 'fl');
       } }
     wall(g, hw, -hd, -hw, -hd, 0.3, H, nu, b.floors, 0.9); wall(g, hw, hd, hw, -hd, 0.3, H, nd, b.floors, 0.94); wall(g, -hw, -hd, -hw, hd, 0.3, H, nd, b.floors, 0.94);
-    // Gabled roof with overhang, ridge along the road
     const o = 0.5, rh = b.dp * (b.urban ? 0.24 : wr(0.3, 0.42)), rc = roofC[Math.floor(wr(0, roofC.length))], ru = b.w / 2.2, rv = Math.hypot(hd + o, rh) / 1.6;
     G.roof.color(rc); G.roof.quad(P(-hw - o, hd + o, H - 0.12), P(hw + o, hd + o, H - 0.12), P(hw + o, 0, H + rh), P(-hw - o, 0, H + rh), ru, rv);
     G.roof.color(rc, 0.88); G.roof.quad(P(hw + o, -hd - o, H - 0.12), P(-hw - o, -hd - o, H - 0.12), P(-hw - o, 0, H + rh), P(hw + o, 0, H + rh), ru, rv);
     G.plain.color(wc, shade * 0.94); G.plain.tri(P(hw, hd, H), P(hw, -hd, H), P(hw, 0, H + rh * (hd / (hd + o)))); G.plain.tri(P(-hw, -hd, H), P(-hw, hd, H), P(-hw, 0, H + rh * (hd / (hd + o))));
     G.plain.color(0xe8e4da); G.plain.box(P, -hw - o, hw + o, hd + o - 0.12, hd + o, H - 0.3, H - 0.1); G.plain.box(P, -hw - o, hw + o, -hd - o, -hd - o + 0.12, H - 0.3, H - 0.1);
-    // Gutter and downpipe at the street corner
     G.plain.color(0x8a8f94); G.plain.box(P, -hw - o, hw + o, hd + o - 0.02, hd + o + 0.1, H - 0.2, H - 0.1); G.plain.box(P, hw + 0.05, hw + 0.15, hd + 0.05, hd + 0.15, 0.3, H - 0.15);
     const ca = wr(-hw * 0.6, hw * 0.6); G.plain.color(0x8e5445); G.plain.box(P, ca - 0.3, ca + 0.3, -hd * 0.45, -hd * 0.45 + 0.6, H + rh * 0.4, H + rh + 0.7);
-    // Dormer on some roofs, skylights on others
     if (!b.urban && R2() < 0.35 && b.w > 9) {
       const xa = rr(-hw + 2, hw - 2), f0 = hd * 0.25, f1 = hd * 0.9, y0 = H + rh * (1 - f1 / (hd + o)), y1 = H + rh * (1 - f0 / (hd + o)) + 0.1;
       G.plain.color(wc, shade); G.plain.box(P, xa - 1.1, xa + 1.1, f0, f1, y0 - 0.2, y1 - 0.15);
@@ -513,7 +464,6 @@ export function buildScenery(scene) {
       const xa = rr(-hw + 1.5, hw - 1.5), f = hd * 0.5, y = H + rh * (1 - f / (hd + o)) + 0.06, t = (rh / (hd + o)) * 0.55;
       G.plain.color(0x2f3a44); G.plain.quad(P(xa - 0.4, f + 0.55, y - t), P(xa + 0.4, f + 0.55, y - t), P(xa + 0.4, f - 0.55, y + t), P(xa - 0.4, f - 0.55, y + t));
     }
-    // Balconies on the street side of flats, with a satellite dish here and there
     if ((b.urban || b.mid) && b.floors >= 2 && R2() < (b.urban ? 0.55 : 0.4)) {
       const bc = pick(balC), cols = []; for (let i = 0; i < nu; i++) if ((i + (nu > 3 ? 1 : 0)) % 2 === 0 && i !== Math.floor((da == null ? -1 : (da + hw) / (b.w / nu)))) cols.push(i);
       for (let f = 1; f < b.floors; f++) for (const i of cols) {
@@ -525,14 +475,11 @@ export function buildScenery(scene) {
     b.da = da;
     if (b.hedge) frontGarden(b, P, W, ry, hw, hd, da);
     else if (!b.urban && !b.bay && da != null) {
-      // Town houses: paved front yard with bins
       const fb = hd + b.front - b.sd - 0.3;
       G.plain.color(0xb3ada2); G.plain.quad(P(-hw, fb, 0.03), P(hw, fb, 0.03), P(hw, hd, 0.03), P(-hw, hd, 0.03));
       const ba = da > 0 ? da - 2.2 : da + 2.2; for (let k = 0; k < 2 + (R2() < 0.5 ? 1 : 0); k++) { const w3 = W(ba + (da > 0 ? -k : k) * 0.68, hd + 0.9); put('wheeliebin', w3[0], w3[1], ry + rr(-0.15, 0.15), { c: binC[(k * 2 + Math.floor(R2() * 3)) % binC.length] }); }
     }
   }
-  // Front garden: hedge, Jägerzaun, metal fence or a low wall along the pavement, a path to the
-  // door, the bins, maybe a shrub or a small tree, and lawn with a slightly different green.
   function frontGarden(b, P, W, ry, hw, hd, da) {
     const f0 = hd + b.front - b.sd - 0.35, kind = R2(), seg = 2.5, gap0 = (da == null ? hw - 3.2 : da) - 0.8, gap1 = gap0 + 1.6;
     G.plain.color(pick([0x5b8a45, 0x67944c, 0x557f40, 0x6f9a50]), rr(0.92, 1.05)); G.plain.quad(P(-hw - 1.5, f0, 0.035), P(hw + 1.2, f0, 0.035), P(hw + 1.2, hd, 0.035), P(-hw - 1.5, hd, 0.035));
@@ -540,14 +487,12 @@ export function buildScenery(scene) {
     const type = kind < 0.34 ? 'hedge' : kind < 0.6 ? 'fence_jaeger' : kind < 0.82 ? 'fence_metal' : 'wall_garden';
     const tint = type === 'wall_garden' ? pick([0xffffff, 0xf3e6cf, 0xe3e6e8, 0xe8d4c0]) : type === 'hedge' ? pick([0xffffff, 0xe6f2dc, 0xf2f6e2]) : null;
     const run = (a0, a1) => { const L = a1 - a0; if (L < 0.6) return; const n = Math.max(1, Math.round(L / seg)), sc = L / n / seg; for (let i = 0; i < n; i++) { const a = a0 + (i + 0.5) * L / n, w = W(a, type === 'hedge' ? f0 - 0.15 : f0); put(type, w[0], w[1], ry, { s: [sc, type === 'hedge' ? rr(0.85, 1.1) : 1, 1], c: tint }); } };
-    run(-hw - 1.5, gap0); run(gap1, hw + 1.2);   // a hedge (0.8 m deep) sits 15 cm further back, so its face stays off the pavement where cars park half on it
+    run(-hw - 1.5, gap0); run(gap1, hw + 1.2);
     if (type !== 'hedge' && type !== 'wall_garden') { for (const a of [gap0, gap1]) { const w = W(a, f0); put('bollard', w[0], w[1], ry, { s: [1.6, 1.25, 1.6], c: 0x6b5236 }); } }
-    // Bins beside the path, shrubs and a small garden tree
     const ba = gap1 + 0.6; for (let k = 0; k < 2 + (R2() < 0.5 ? 1 : 0); k++) { const w = W(ba + k * 0.68, f0 - 0.9); put('wheeliebin', w[0], w[1], ry + rr(-0.1, 0.1), { c: binC[(k * 2 + Math.floor(R2() * 3)) % binC.length] }); }
     if (R2() < 0.45) { const w = W(rr(-hw + 1, gap0 - 1), (hd + f0) / 2); gardenTrees.push({ x: w[0], z: w[1], k: rr(0.32, 0.5), sp: pick([0, 1, 2, 3, 6, 7]) }); }
   }
 
-  // Garages in the gaps between detached houses, with a paved drive to the pavement
   for (const row of rows) {
     if (row.e.kind === 'main') continue;
     for (let i = 0; i < row.list.length; i++) {
@@ -560,18 +505,15 @@ export function buildScenery(scene) {
       OBST.push({ x: gx, z: gz, hl: 1.5, hw: 3, c: b.ax, s: b.az });
       const fb = b.dp / 2 + b.front - b.sd;
       G.plain.color(0xa8a49c); G.plain.quad(P(a - 1.45, fb, 0.045), P(a + 1.45, fb, 0.045), P(a + 1.45, fFront, 0.045), P(a - 1.45, fFront, 0.045));
-      // The drive, from the garage door across the pavement to the kerb, stays clear (kerb occupancy)
       { const fk = fb + b.sd - row.e.hw, D = [P(a - 1.45, fFront, 0), P(a + 1.45, fFront, 0), P(a + 1.45, fk, 0), P(a - 1.45, fk, 0)].map((c) => [c[0], c[2]]); occAdd(D, 'drive', 'drive'); SCENERY.drives.push({ P: D }); }
       if (R2() < 0.35) { const q = P(a + rr(-0.6, 0.6), (fb + fFront) / 2, 0); put('bicycle', q[0], q[2], Math.atan2(b.fx, b.fz) + Math.PI / 2 + rr(-0.2, 0.2), { c: pick([0xd23a2a, 0x2a62c4, 0x222222, 0xe0e0e0, 0x2f7d4a]), drive: true }); }
     }
   }
-  // Front gardens came first: take out what now stands on a drive; a hedge, fence or wall run is cut back to the drive's edges
   if (SCENERY.drives.length) for (const name in PL) {
     if (name === 'garage') continue; const out = [], g = geo[name], gb = g && occLowBox(g);
     for (const q of PL[name]) {
       const F = !q.drive && propFoot(name, q), D = F && occFind(F, 0.05, isDrive); if (!D) { out.push(q); continue; }
       if (!OCC_EDGE.test(name) || !gb || !(gb.x1 > gb.x0)) continue;
-      // Along the run (local x): the part of [x0, x1] the drive covers, plus 5 cm; keep what is left either side
       const sx = Array.isArray(q.s) ? q.s[0] : q.s || 1, c = Math.cos(q.ry), sn = Math.sin(q.ry); let u0 = 1e9, u1 = -1e9;
       for (const p of D.P) { const u = ((p[0] - q.x) * c - (p[1] - q.z) * sn) / sx; u0 = Math.min(u0, u); u1 = Math.max(u1, u); }
       for (const [a0, a1] of [[gb.x0, Math.min(gb.x1, u0 - 0.05 / sx)], [Math.max(gb.x0, u1 + 0.05 / sx), gb.x1]]) {
@@ -583,22 +525,17 @@ export function buildScenery(scene) {
     PL[name] = out;
   }
 
-  // ---------- street furniture ----------
   const onSide = (e, s, sd, o) => { const p = e.poly.at(s); return { x: p.x - p.dz * sd * o, z: p.z + p.dx * sd * o, ry: Math.atan2(p.dz * sd, -p.dx * sd) }; };
-  // ry turns a prop so its front (+z) faces the road from side sd
   const busS = (e) => e.bus ? [e.bus.s - 16, e.bus.s + 16] : null;
-  // Kerb-side props keep off parking bays, bus stops and zebras (map.js kerbFree)
   const kf = (e, s, sd) => kerbFree(e, s, sd);
   for (const e of M.edgeList) {
     if (!e.town) continue;
     const s0 = e.trimA + 6, s1 = e.len - e.trimB - 6, bs = busS(e);
     if (e.kind === 'main') {
-      // Street trees in tree guards near the kerb, between the lamp posts
       for (let s = s0 + 9, k = 0; s < s1 - 4; s += rr(17, 23), k++) {
         if (bs && s > bs[0] - 4 && s < bs[1] + 4) continue; if (e.zebra != null && Math.abs(s - e.zebra) < 10) continue;
         for (const sd of [1, -1]) { if (R2() < 0.25 || !kf(e, s + sd * 4, sd)) continue; const q = onSide(e, s + sd * 4, sd, e.hw + 1.1); if ((W3.lamps || []).some((l) => hyp(l.x - q.x, l.z - q.z) < 5)) continue; put('treeguard', q.x, q.z, q.ry); streetTrees.push({ x: q.x, z: q.z, k: rr(0.75, 0.95), sp: 6 }); }
       }
-      // Bins, benches, bike racks, bollards, a post box, cabinets along the shops
       for (let s = s0 + 4; s < s1; s += rr(26, 40)) {
         const sd = R2() < 0.5 ? 1 : -1; if (bs && s > bs[0] && s < bs[1]) continue; if (!kf(e, s, sd) || !kf(e, s + 2, sd) || !kf(e, s - 1, sd)) continue;
         const what = R2(), q = onSide(e, s, sd, e.hw + 0.7);
@@ -609,28 +546,21 @@ export function buildScenery(scene) {
       }
       if (e.zebra != null) for (const sd of [1, -1]) for (const ds of [-3.2, -2.4, 2.4, 3.2]) { const q = onSide(e, e.zebra + ds, sd, e.hw + 0.3); put('bollard', q.x, q.z, q.ry); }
     } else if (e.kind === 'zone') {
-      // Residential post-top lamps every 35 m on alternating sides
       for (let s = s0 + 8, k = 0; s < s1 - 4; s += 35, k++) { const sd = k % 2 ? 1 : -1; if (!kf(e, s, sd)) continue; const q = onSide(e, s, sd, e.hw + 0.85); put('lamp_post', q.x, q.z, q.ry); }
     } else {
-      // Town roads: galvanised Peitschenmasten
       for (let s = s0 + 10, k = 0; s < s1 - 4; s += 34, k++) { const sd = k % 2 ? 1 : -1; if (!kf(e, s, sd)) continue; const q = onSide(e, s, sd, e.hw + 0.7); if (!(e.narrow && s > e.narrow.s0 - 6 && s < e.narrow.s1 + 6)) put('lamp_peitsche', q.x, q.z, q.ry); }
     }
   }
-  // Main road lamps come from world.js (W3.lamps): modern LED masts
   for (const l of W3.lamps || []) put('lamp_led', l.x, l.z, Math.atan2(Math.cos(l.h), Math.sin(l.h)));
-  // Bus stop: shelter behind the pavement, bench and bin beside it
   for (const e of M.edgeList) if (e.bus) {
     const sd = e.bus.side, o = e.hw + 3.1 + e.sw - 0.8, q = onSide(e, e.bus.s - 1, sd, o);
     put('shelter', q.x, q.z, q.ry); put('shelter_glass', q.x, q.z, q.ry); put('shelter_lit', q.x, q.z, q.ry);
     const q2 = onSide(e, e.bus.s + 4.2, sd, e.hw + 3.1 + 0.5); put('bin', q2.x, q2.z, q2.ry + Math.PI);
     const q3 = onSide(e, e.bus.s - 7.5, sd, e.hw + 3.1 + e.sw - 0.5); put('bench', q3.x, q3.z, q3.ry);
   }
-  // Litfaßsäulen at two corners of the main road, Glascontainer at the edge of the 30 zone
   for (const [nid, ang] of [['M3', 2.4], ['M1', -0.8], ['S1', 0.8]]) { const n = M.nodes[nid]; if (!n) continue; const r = (n.rad || 14) + 2.2, x = n.x + Math.cos(ang) * r, z = n.z + Math.sin(ang) * r; if (!nearRoad(x, z, 0.4)) { put('litfass', x, z, R2() * 6); put('litfass_poster', x, z, R2() * 6); } }
   { const n = M.nodes.Z22; if (n) { const base = { x: n.x + 14, z: n.z + 12 }; [0xf0f0ea, 0x6b3f22, 0x2f6a3a].forEach((c, i) => { const x = base.x + i * 1.5, z = base.z; if (!nearRoad(x, z, 0.8)) put('glassbin', x, z, Math.PI, { c }); }); } }
 
-  // Fields around the town, with furrows
-  // Each field gets a crop; vertex colours on a 4 x 4 grid add large-scale variation, the gaps between fields stay grass
   const FG = {}; for (const k of FIELD_KINDS) FG[k] = new GeoB();
   const fw = [['wheat', 3], ['rape', 1.2], ['maize', 1.6], ['meadow', 2.2], ['plough', 1.4], ['stubble', 1]];
   const field = (x0, x1, z0, z1) => { for (let x = x0; x < x1; x += 230) for (let z = z0; z < z1; z += 150) {
@@ -639,7 +569,6 @@ export function buildScenery(scene) {
     const gb = FG[kind], along = R2() < 0.5, N = 6, base = rr(0.9, 1.05), ph = R2() * 6;
     for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
       const xa = a + (c - a) * i / N, xb = a + (c - a) * (i + 1) / N, za = e + (f - e) * j / N, zb = e + (f - e) * (j + 1) / N;
-      // UVs in metres / 8, rows along x or z
       const uv = (px, pz) => (along ? [px / 8, pz / 8] : [pz / 8, px / 8]);
       const P4 = [[xa, za], [xa, zb], [xb, zb], [xb, za]], ii = gb.n;
       for (const [px, pz] of P4) { const q = uv(px, pz), w = Math.sin(px * 0.031 + pz * 0.012 + ph) * 0.06 + Math.sin(pz * 0.043 - px * 0.017 + ph * 2) * 0.05, k = base * (1 + w); gb.c.setRGB(k * (1 + w * 0.5), k, k * (1 - w)); gb.v([px, -0.035, pz], q[0], q[1]); }
@@ -649,30 +578,25 @@ export function buildScenery(scene) {
   field(-760, 3760, -1100, -722); field(-760, 3760, -545, -330); field(770, 3760, -330, 520); field(-1300, -560, -330, 520); field(-560, 770, 470, 760);
 
   const tex = { win: windowTile('plain'), winS: windowTile('shutter'), brick: windowTile('brick'), shop: shopTile(), roof: roofTile(), sign: shopSigns() };
-  // Night lights (env.js): the glow texture and kind travel with the material; nothing changes by day
   const glow = { win: ['win', windowGlowTile('plain')], winS: ['win', windowGlowTile('shutter')], brick: ['win', windowGlowTile('brick')], shop: ['shop', shopGlowTile()], sign: ['sign', null] };
   for (const k of ['win', 'winS', 'brick', 'shop', 'roof', 'sign']) { tex[k].encoding = THREE.sRGBEncoding; if (G[k].n) { const wm = L({ map: tex[k] }); if (glow[k]) { G[k].useSeed = true; wm.userData.envWin = glow[k][0]; wm.userData.envWinMap = glow[k][1] || tex[k]; } scene.add(G[k].mesh(wm)); } }
   scene.add(G.plain.mesh(L()));
-  if (G.trim.n) { const tm = G.trim.mesh(L()); tm.castShadow = false; scene.add(tm); }   // window sills and surrounds
+  if (G.trim.n) { const tm = G.trim.mesh(L()); tm.castShadow = false; scene.add(tm); }
   for (const k of FIELD_KINDS) if (FG[k].n) { const t = fieldTexture(k); t.encoding = THREE.sRGBEncoding; const fm = FG[k].mesh(L({ map: t })); fm.castShadow = false; scene.add(fm); }
-  // Meadow: break up the uniform ground with large soft patches of lighter, darker and yellower grass
   scene.traverse((o) => { if (o.isMesh && o.geometry && o.geometry.type === 'PlaneGeometry' && o.geometry.parameters.width === 9000) meadow(o); });
 
   buildClutter(scene, M, rows, PL, put, parkTrees);
 
-  // ---------- trees ----------
   const railZ = M.edges.n2.poly.at(M.edges.n2.rail).z, T = TREES; T.list = [];
   const sp2v = (sp) => (sp === 6 ? 6 : sp >= 7 ? 7 + Math.floor(R2() * 2) : sp * 2 + Math.floor(R2() * 2));
   const tree = (x, z, k, sp, force) => {
     if (!force && (inPark(x, z, 1) || Math.abs(z - railZ) < 7 || nearRoad(x, z, 2.5) || blds.some((o) => hyp(o.x - x, o.z - z) < o.r + 2.5) || (z < AB.zOuterE + 3 && z > 2 * AB.zMed - AB.zOuterE - 3))) return;
-    // species 0 Linde, 1 Birke, 2 Kastanie, 6 Säulen-Hainbuche, 7 Fichte
     const v = sp2v(sp), conifer = v >= 7;
     T.list.push({ x, z, k: k || wr(0.8, 1.35), v, ry: R2() * TAU, hue: (conifer ? 0.3 : 0.23) + rr(-0.03, 0.04), sat: rr(0.12, 0.32), lum: rr(0.78, 0.98) });
   };
   const mix = (w) => { let r = R2() * w.reduce((a, b) => a + b[1], 0); for (const q of w) { if ((r -= q[1]) <= 0) return q[0]; } return w[0][0]; };
   const roadside = [[0, 4], [2, 2], [1, 2], [7, 1]], forest = [[7, 6], [1, 2], [0, 1.5], [2, 0.8]], town = [[0, 3], [1, 3], [2, 2], [7, 1.5], [6, 1]];
   for (const e of M.edgeList) if (!e.town && !e.oneway) {
-    // The Landstraße east of the Autobahn junction is an avenue of lime trees (Allee)
     if (e.id === 'l2') { for (let s = e.trimA + 30; s < e.len - e.trimB - 30; s += rr(13, 16)) for (const sd of [1, -1]) { const p = e.poly.at(s), o = e.hw + rr(3.4, 4.0); tree(p.x - p.dz * sd * o, p.z + p.dx * sd * o, rr(0.9, 1.1), 0); } continue; }
     for (let s = e.trimA + 10; s < e.len - e.trimB - 10; s += wr(16, 34)) { const p = e.poly.at(s), sd = W3.wrng() < 0.5 ? 1 : -1, o = e.hw + wr(4.5, 9); tree(p.x - p.dz * sd * o, p.z + p.dx * sd * o, undefined, mix(roadside)); }
   }
@@ -680,7 +604,6 @@ export function buildScenery(scene) {
   for (let i = 0; i < 420; i++) tree(wr(-650, 3600), wr(-790, -718), undefined, mix(forest));
   for (let i = 0; i < 160; i++) tree(wr(-560, 3100), wr(-548, -535), undefined, mix(roadside));
   for (let i = 0; i < 220; i++) tree(wr(-520, 760), wr(-330, 440), wr(0.55, 0.95), mix(town));
-  // Denser woodland: a second layer of trees in the strips beside the Autobahn
   for (let i = 0; i < 700; i++) tree(rr(-650, 3600), rr(-672, -592), rr(0.75, 1.3), mix(forest));
   for (let i = 0; i < 500; i++) tree(rr(-650, 3600), rr(-790, -722), rr(0.75, 1.3), mix(forest));
   if (W3.islandTree) T.list.push({ x: W3.islandTree.x, z: W3.islandTree.z, k: 0.8, v: 0, ry: 1, hue: 0.25, sat: 0.25, lum: 0.92 });
@@ -690,7 +613,6 @@ export function buildScenery(scene) {
   for (const t of gardenTrees) if (!nearRoad(t.x, t.z, 0.5)) { const o = { x: t.x, z: t.z, k: t.k, v: sp2v(t.sp), ry: R2() * TAU, hue: 0.24 + rr(-0.03, 0.03), sat: 0.25, lum: rr(0.8, 0.95) }; if (!treeOnDrive(t.x, t.z, t.k)) T.list.push(o); }
   if (!treesBuild(scene, geo)) fallbackTrees(scene, T.list);
 
-  // Kept clear for parked cars (kerb occupancy): 15 m either side of a bus stop, the parking bays, 5 m either side of a zebra
   for (const e of M.edgeList) {
     const zone = (sa, sb, sd, o0, o1) => { const pts = []; for (let k = 0; k <= 4; k++) { const p = e.poly.at(sa + (sb - sa) * k / 4); pts.push([p.x - p.dz * sd * o0, p.z + p.dx * sd * o0]); } for (let k = 4; k >= 0; k--) { const p = e.poly.at(sa + (sb - sa) * k / 4); pts.push([p.x - p.dz * sd * o1, p.z + p.dx * sd * o1]); } for (let k = 0; k < 4; k++) occAdd([pts[k], pts[k + 1], pts[8 - k], pts[9 - k]], 'zone', 'zone'); };
     if (e.bus) zone(e.bus.s - 15, e.bus.s + 15, e.bus.side, e.hw - 0.5, e.hw + 3);
@@ -698,26 +620,22 @@ export function buildScenery(scene) {
     if (e.zebra != null) for (const sd of [1, -1]) zone(e.zebra - 5, e.zebra + 5, sd, e.hw - 0.5, e.hw + (e.sw || 0.5));
   }
 
-  // ---------- place every prop ----------
   const mats = propMaterials();
-  // Where the street lamps shine from (env.js lights them after dark): head position and kind
   SCENERY.lamps = [];
   for (const [name, hy, hd, kind] of [['lamp_led', 8.05, 1.57, 0], ['lamp_peitsche', 8.5, 2.75, 1], ['lamp_post', 4.7, 0, 2]]) for (const q of PL[name] || []) SCENERY.lamps.push({ x: q.x + Math.sin(q.ry) * hd, y: hy, z: q.z + Math.cos(q.ry) * hd, kind });
   for (const name in PL) {
     const g = geo[name], list = PL[name]; if (!g || !list.length) continue;
-    const im = new THREE.InstancedMesh(g, mats[name] || mats.base, list.length), tint = true;   // every prop mesh gets instance colours: the shared material must see the same attributes
+    const im = new THREE.InstancedMesh(g, mats[name] || mats.base, list.length), tint = true;
     list.forEach((q, i) => {
       d.position.set(q.x, q.y || 0, q.z); d.rotation.set(0, q.ry || 0, 0);
       if (Array.isArray(q.s)) d.scale.set(q.s[0], q.s[1], q.s[2]); else d.scale.setScalar(q.s || 1);
       d.updateMatrix(); im.setMatrixAt(i, d.matrix); if (tint) im.setColorAt(i, col.setHex(q.c == null ? 0xffffff : q.c).convertSRGBToLinear());
     });
     im.frustumCulled = false; im.castShadow = !/glass|lit|poster|satdish/.test(name); im.receiveShadow = true; im.name = 'prop_' + name;
-    // Small clutter is drawn for the driver's view only (layer 1), not in the mirrors
     if (/^(bin|bollard|bikerack|bicycle|wheeliebin|satdish|postbox|cabinet|treeguard|fence_metal)$/.test(name)) im.layers.set(1);
     scene.add(im);
   }
 
-  // Reflector posts every 50 m along country roads
   const posts = [];
   for (const e of M.edgeList) if (e.kind === 'land') for (let s = e.trimA + 12; s < e.len - e.trimB - 8; s += 50) for (const sd of [1, -1]) { const p = e.poly.at(s), o = e.hw + 0.7; posts.push({ x: p.x - p.dz * sd * o, z: p.z + p.dx * sd * o, h: Math.atan2(p.dz, p.dx) }); }
   const pm = new THREE.InstancedMesh(new THREE.BoxGeometry(0.05, 1, 0.12).translate(0, 0.5, 0), new THREE.MeshLambertMaterial({ color: 0xf4f4f0 }), posts.length);
@@ -726,7 +644,6 @@ export function buildScenery(scene) {
   pm.frustumCulled = pb.frustumCulled = false; scene.add(pm, pb);
 
   buildDecals(scene, M, rows);
-  // Road and pavement textures tagged with .macro get large soft light and dark areas, so the tiling does not show
   scene.traverse((o) => { for (const m of [].concat(o.material || [])) if (m.isMeshLambertMaterial && m.map && m.map.macro && !m.userData.macro) {
     const k = m.userData.macro = m.map.macro;
     m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n{ vec2 mq = vUv * 1.7; float mm = sin(mq.x + 1.7 * sin(mq.y * 0.63)) * sin(mq.y * 1.13 + 1.3 * sin(mq.x * 0.41)) + 0.5 * sin(mq.x * 3.1 + mq.y * 2.3); diffuseColor.rgb *= 1.0 + ' + k.toFixed(3) + ' * mm; }'); };
@@ -738,16 +655,12 @@ export function buildScenery(scene) {
     const n = (x, y) => Math.sin(x * 0.011 + Math.sin(y * 0.007) * 2) * 0.5 + Math.sin(y * 0.013 - x * 0.004) * 0.35 + Math.sin((x + y) * 0.031) * 0.15;
     for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), a = n(x, y), b = n(y * 1.3 + 500, x * 0.8); q.setRGB(1 + a * 0.1 + b * 0.05, 1 + a * 0.08, 1 - b * 0.1 + a * 0.02); c[i * 3] = q.r; c[i * 3 + 1] = q.g; c[i * 3 + 2] = q.b; }
     g.setAttribute('color', new THREE.BufferAttribute(c, 3)); o.geometry.dispose(); o.geometry = g;
-    // The colour pass in init3D skips vertex-coloured materials, so convert this one here
     o.material.vertexColors = true; o.material.color.convertSRGBToLinear(); o.material.needsUpdate = true;
   }
 }
-// ---------- decals: wear on the road, dirt and shade at the foot of walls ----------
-// One 1024 x 1024 atlas. Cells are [x, y, w, h] in pixels.
 export const DECAL = { manhole: [0, 0, 256, 256], gully: [256, 0, 256, 256], patch: [512, 0, 512, 256], seam: [0, 256, 1024, 64], seam2: [0, 320, 1024, 64], blob: [0, 384, 256, 256], oil: [256, 384, 256, 256], ao: [512, 384, 256, 256], grime: [768, 384, 256, 256], cobble: [0, 640, 512, 256], tag0: [512, 640, 256, 192], tag1: [768, 640, 256, 192], tag2: [512, 832, 256, 192], tag3: [768, 832, 256, 192] };
 function decalAtlas() {
   const c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d'), r = mulberry32(515), rr = (a, b) => a + (b - a) * r();
-  // Manhole cover: cast iron ring, ribbed lid, two pick holes
   { g.save(); g.translate(128, 128);
     g.fillStyle = 'rgba(30,30,32,0.55)'; g.beginPath(); g.arc(0, 0, 124, 0, TAU); g.fill();
     g.fillStyle = '#5d5f62'; g.beginPath(); g.arc(0, 0, 116, 0, TAU); g.fill();
@@ -758,36 +671,27 @@ function decalAtlas() {
     g.fillStyle = '#17181a'; g.beginPath(); g.arc(-62, 0, 7, 0, TAU); g.arc(62, 0, 7, 0, TAU); g.fill();
     for (let i = 0; i < 500; i++) { g.fillStyle = r() < 0.5 ? 'rgba(0,0,0,0.12)' : 'rgba(160,150,130,0.10)'; const a = r() * TAU, q = Math.sqrt(r()) * 114; g.fillRect(Math.cos(a) * q, Math.sin(a) * q, 3, 3); }
     g.restore(); }
-  // Gully: frame and slotted grate
   { g.save(); g.translate(256, 0);
     g.fillStyle = 'rgba(28,28,30,0.5)'; g.fillRect(4, 4, 248, 248); g.fillStyle = '#56585b'; g.fillRect(12, 12, 232, 232); g.fillStyle = '#3a3b3e'; g.fillRect(26, 26, 204, 204);
     for (let i = 0; i < 7; i++) { g.fillStyle = '#0d0d0e'; g.fillRect(36, 36 + i * 27, 184, 13); g.fillStyle = 'rgba(120,110,90,0.25)'; g.fillRect(36 + r() * 120, 38 + i * 27, 20 + r() * 40, 5); }
     g.fillStyle = '#3a3b3e'; g.fillRect(122, 30, 12, 196); g.restore(); }
-  // Repair patch: darker, smoother asphalt with a tar edge
   { g.save(); g.translate(512, 0);
     g.fillStyle = 'rgba(52,53,57,0.62)'; g.fillRect(14, 14, 484, 228);
     for (let i = 0; i < 2600; i++) { g.fillStyle = r() < 0.5 ? 'rgba(0,0,0,0.10)' : 'rgba(190,190,190,0.08)'; g.fillRect(16 + r() * 478, 16 + r() * 222, 3, 3); }
     g.strokeStyle = 'rgba(20,20,22,0.62)'; g.lineWidth = 4.5; g.lineJoin = 'round'; g.beginPath();
     const P = []; for (let x = 14; x <= 498; x += 22) P.push([x, 14 + rr(-3, 3)]); for (let y = 36; y <= 242; y += 22) P.push([498 + rr(-3, 3), y]); for (let x = 476; x >= 14; x -= 22) P.push([x, 242 + rr(-3, 3)]); for (let y = 220; y >= 36; y -= 22) P.push([14 + rr(-3, 3), y]);
     P.forEach((q, i) => (i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]))); g.closePath(); g.stroke(); g.restore(); }
-  // Tar seams: a wavy poured line, and one with a branch
   for (let k = 0; k < 2; k++) { const y0 = 256 + k * 64 + 32; g.strokeStyle = 'rgba(18,18,20,0.7)'; g.lineCap = 'round';
     for (let x = 0; x < 1024; x += 8) { g.lineWidth = 9 + Math.sin(x * 0.02 + k) * 3 + r() * 3; g.beginPath(); g.moveTo(x, y0 + Math.sin(x * 0.012 + k * 2) * 9 + Math.sin(x * 0.05) * 3); g.lineTo(x + 8, y0 + Math.sin((x + 8) * 0.012 + k * 2) * 9 + Math.sin((x + 8) * 0.05) * 3); g.stroke(); }
     if (k) { g.lineWidth = 6; g.beginPath(); g.moveTo(300, y0 + 2); g.lineTo(420, y0 - 22); g.lineTo(520, y0 - 26); g.stroke(); g.beginPath(); g.moveTo(700, y0); g.lineTo(790, y0 + 22); g.stroke(); } }
-  // Soft shadow blob (under vehicles)
   { const gr = g.createRadialGradient(128, 512, 10, 128, 512, 126); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(0.55, 'rgba(0,0,0,0.85)'); gr.addColorStop(0.85, 'rgba(0,0,0,0.3)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 384, 256, 256); }
-  // Oil stain
   for (let i = 0; i < 9; i++) { const x = 384 + rr(-50, 50), y = 512 + rr(-50, 50), q = rr(25, 60), gr = g.createRadialGradient(x, y, 0, x, y, q); gr.addColorStop(0, 'rgba(18,17,20,0.55)'); gr.addColorStop(1, 'rgba(18,17,20,0)'); g.fillStyle = gr; g.fillRect(x - q, y - q, 2 * q, 2 * q); }
-  // Shade at the foot of a wall: dark at the bottom edge of the cell, clear at the top
   { const gr = g.createLinearGradient(0, 640, 0, 384); gr.addColorStop(0, 'rgba(10,12,18,0.72)'); gr.addColorStop(0.3, 'rgba(10,12,18,0.42)'); gr.addColorStop(0.7, 'rgba(10,12,18,0.13)'); gr.addColorStop(1, 'rgba(10,12,18,0)'); g.fillStyle = gr; g.fillRect(512, 384, 256, 256); }
-  // Splash dirt on a wall: uneven, rising from the ground; repeats sideways
   { const gr = g.createLinearGradient(0, 640, 0, 384); gr.addColorStop(0, 'rgba(70,62,50,0.34)'); gr.addColorStop(0.3, 'rgba(70,62,50,0.14)'); gr.addColorStop(1, 'rgba(70,62,50,0)'); g.fillStyle = gr; g.fillRect(768, 384, 256, 256);
     for (let i = 0; i < 26; i++) { const x = 768 + r() * 256, w = 14 + r() * 40, h = 40 + r() * 150, g2 = g.createLinearGradient(0, 640, 0, 640 - h); g2.addColorStop(0, 'rgba(60,54,44,0.09)'); g2.addColorStop(1, 'rgba(60,54,44,0)'); g.fillStyle = g2; g.fillRect(x, 640 - h, w, h); if (x + w > 1024) g.fillRect(x - 256, 640 - h, w, h); } }
-  // Betonpflaster band: rows of grey and reddish stones, a row of larger kerb stones along both long edges
   { g.save(); g.beginPath(); g.rect(0, 640, 512, 256); g.clip(); g.fillStyle = '#6f6c68'; g.fillRect(0, 640, 512, 256);
     for (let y = 0; y < 256; y += 8) { const edge = y < 16 || y >= 240; for (let x = -((y / 8) % 2) * 8; x < 512; x += edge ? 32 : 16) { const v = edge ? rr(186, 208) : rr(150, 196), red = !edge && r() < 0.42; g.fillStyle = red ? 'rgb(' + Math.round(v * 0.98) + ',' + Math.round(v * 0.74) + ',' + Math.round(v * 0.66) + ')' : 'rgb(' + Math.round(v) + ',' + Math.round(v * 0.99) + ',' + Math.round(v * 0.96) + ')'; g.fillRect(x + 1, 640 + y + 1, (edge ? 32 : 16) - 1.6, 6.6); } }
     for (let i = 0; i < 1500; i++) { g.fillStyle = 'rgba(0,0,0,0.08)'; g.fillRect(r() * 512, 640 + r() * 256, 3, 2); } g.restore(); }
-  // Tags: made-up scribbles, nothing legible
   const tagC = ['#1a1a1c', '#2a4fb0', '#b02a3a', '#1c7a55'];
   for (let k = 0; k < 4; k++) { const ox = 512 + (k % 2) * 256, oy = 640 + Math.floor(k / 2) * 192; g.save(); g.beginPath(); g.rect(ox + 4, oy + 4, 248, 184); g.clip();
     g.strokeStyle = tagC[k]; g.lineCap = 'round'; g.lineJoin = 'round'; g.globalAlpha = 0.85;
@@ -800,10 +704,8 @@ function decalAtlas() {
 function buildDecals(scene, M, rows) {
   const r = mulberry32(991), rr = (a, b) => a + (b - a) * r(), gd = new GeoB(), wl = new GeoB(), Y = 0.012;
   const uv = (cell, fu0, fu1) => { const e = 1.5 / 1024, u0 = cell[0] / 1024 + e, u1 = (cell[0] + cell[2]) / 1024 - e; return [u0 + (u1 - u0) * (fu0 || 0), 1 - (cell[1] + cell[3]) / 1024 + e, u0 + (u1 - u0) * (fu1 == null ? 1 : fu1), 1 - cell[1] / 1024 - e]; };
-  // Flat quad on the ground: centre, direction (unit), half length along it, half width across
   const flat = (cell, x, z, dx, dz, hl, hw, y, tint, a) => { const q = uv(cell), px = dz, pz = -dx; gd.color(0xffffff, tint == null ? 1 : tint); if (a) { const c = Math.cos(a), s = Math.sin(a), nx = dx * c - dz * s; dz = dx * s + dz * c; dx = nx; }
     gd.quadUV([x - dx * hl - (a ? dz : px) * hw, y, z - dz * hl - (a ? -dx : pz) * hw], [x + dx * hl - (a ? dz : px) * hw, y, z + dz * hl - (a ? -dx : pz) * hw], [x + dx * hl + (a ? dz : px) * hw, y, z + dz * hl + (a ? -dx : pz) * hw], [x - dx * hl + (a ? dz : px) * hw, y, z - dz * hl + (a ? -dx : pz) * hw], q[0], q[1], q[2], q[3]); };
-  // Strip that follows the road between s0 and s1 at lateral offset off; the cell's length runs along the road
   const strip = (cell, poly, s0, s1, off, hw, y, tint, across) => { const n = Math.max(1, Math.ceil((s1 - s0) / 3)); gd.color(0xffffff, tint == null ? 1 : tint);
     for (let i = 0; i < n; i++) { const a = poly.at(s0 + (s1 - s0) * i / n), b = poly.at(s0 + (s1 - s0) * (i + 1) / n), q = uv(cell, across ? 0 : i / n, across ? 1 : (i + 1) / n), v0 = across ? q[1] + (q[3] - q[1]) * i / n : q[1], v1 = across ? q[1] + (q[3] - q[1]) * (i + 1) / n : q[3];
       const A0 = [a.x - a.dz * (off - hw), y, a.z + a.dx * (off - hw)], A1 = [a.x - a.dz * (off + hw), y, a.z + a.dx * (off + hw)], B0 = [b.x - b.dz * (off - hw), y, b.z + b.dx * (off - hw)], B1 = [b.x - b.dz * (off + hw), y, b.z + b.dx * (off + hw)];
@@ -814,7 +716,6 @@ function buildDecals(scene, M, rows) {
     const core = e.core, L = core.len, hw = e.hw, town = !!e.town, lw = e.lw || hw / 2;
     const inBay = (s, sd) => (e.bay && e.bay.side === sd && s > e.bay.s0 - e.trimA - 2 && s < e.bay.s1 - e.trimA + 2) || (e.bus && e.bus.side === sd && Math.abs(s - (e.bus.s - e.trimA)) < 13);
     if (L < 16) continue;
-    // Paved bands at both ends of every 30-zone street
     if (e.zone && L > 30) { strip(DECAL.cobble, core, 1.4, 5.4, 0, hw - 0.01, Y, 1, true); strip(DECAL.cobble, core, L - 5.4, L - 1.4, 0, hw - 0.01, Y, 1, true); }
     const sA = e.zone ? 8 : 5, sB = L - sA;
     for (let s = sA + rr(0, 30); s < sB; s += town ? rr(30, 70) : rr(70, 160)) { const p = core.at(s), hl = rr(0.8, 2.8), w2 = rr(0.5, 1.3), o = rr(-hw + w2 + 0.5, hw - w2 - 0.5); flat(DECAL.patch, p.x - p.dz * o, p.z + p.dx * o, p.dx, p.dz, hl, w2, Y, rr(0.8, 1.5)); }
@@ -826,12 +727,10 @@ function buildDecals(scene, M, rows) {
   }
   let walkM = null; scene.traverse((o) => { if (!walkM && o.material && o.material.map && o.material.map.macro === 0.10) walkM = o.material; });
   const fore = walkM ? new Batch() : null;
-  // Houses: shade on the ground along the walls, splash dirt up the walls, a tag here and there
   for (const row of rows) for (const b of row.list) {
     const hw = b.w / 2, hd = b.dp / 2, P = (a, f, y) => [b.x + b.ax * a + b.fx * f, y, b.z + b.az * a + b.fz * f], yF = b.urban ? 0.152 : 0.058, qa = uv(DECAL.ao), W = 1.1;
     const ground = (a0, f0, a1, f1, oa, of, y) => { gd.color(0xffffff); gd.quadUV(P(a0, f0, y), P(a1, f1, y), P(a1 + oa * W, f1 + of * W, y), P(a0 + oa * W, f0 + of * W, y), qa[0], qa[1], qa[2], qa[3]); };
     ground(-hw, hd, hw, hd, 0, 1, yF); ground(hw, -hd, -hw, -hd, 0, -1, 0.058); ground(hw, hd, hw, -hd, 1, 0, 0.058); ground(-hw, -hd, -hw, hd, -1, 0, 0.058);
-    // Shops stand on the pavement: pave the strip between the public pavement and the wall
     if (b.urban && fore) { const f1 = hd + b.front - b.sd + 0.05, A = P(-hw - 0.9, hd, 0.127), B = P(hw + 0.9, hd, 0.127), C = P(hw + 0.9, f1, 0.127), D = P(-hw - 0.9, f1, 0.127); fore.quad(fore.v(A[0], A[1], A[2]), fore.v(B[0], B[1], B[2]), fore.v(C[0], C[1], C[2]), fore.v(D[0], D[1], D[2])); }
     const dirt = (a0, f0, a1, f1, oa, of, len, h) => { const n = Math.max(1, Math.round(len / 4)), q = uv(DECAL.grime); wl.color(0xffffff);
       for (let i = 0; i < n; i++) { const t0 = i / n, t1 = (i + 1) / n, A = P(a0 + (a1 - a0) * t0 + oa * 0.012, f0 + (f1 - f0) * t0 + of * 0.012, 0.32), B = P(a0 + (a1 - a0) * t1 + oa * 0.012, f0 + (f1 - f0) * t1 + of * 0.012, 0.32); wl.quadUV(A, B, [B[0], 0.32 + h, B[2]], [A[0], 0.32 + h, A[2]], q[0], q[1], q[2], q[3]); } };
@@ -848,55 +747,41 @@ function buildDecals(scene, M, rows) {
     const B = SCENERY.blob = new THREE.InstancedMesh(g, bm, 90); B.userData.cap = 90; B.count = 0; B.frustumCulled = false; B.renderOrder = -1; B.name = 'blob'; B.userData.envSkip = true; scene.add(B); }
   if (fore && fore.n) { const m = fore.mesh(walkM, true); m.receiveShadow = true; m.name = 'forecourt'; scene.add(m); }
 }
-// ---------- city clutter: signs that are not for drivers, shop fronts, a park ----------
-// Everything here is placed from general map fields (edges, junction arms, bays, bus stops, rows of
-// houses), never from fixed coordinates, so it follows the map when the layout changes.
 const STREET_NAMES = ['Lindenallee', 'Schulstraße', 'Bahnhofstraße', 'Gartenweg', 'Mühlenweg', 'Kirchgasse', 'Am Anger', 'Rosenweg', 'Birkenweg', 'Marktstraße', 'Ringstraße', 'Bergstraße', 'Wiesenweg', 'Uferstraße', 'Brunnenweg'];
 const CLUT = { name: (i) => [(i % 4) * 256, Math.floor(i / 4) * 48, 256, 48], num: (i) => [(i % 16) * 64, 192 + Math.floor(i / 16) * 48, 64, 48], way: (i) => [(i % 4) * 256, 288 + Math.floor(i / 4) * 64, 256, 64], poster: (i) => [i * 170, 416, 168, 236], board: (i) => [i * 128, 656, 128, 180], pschein: [768, 656, 128, 180], plan: [896, 656, 128, 180], sticker: [0, 840, 256, 180], awning: [256, 840, 256, 64], goods: (i) => [512 + i * 64, 840, 64, 64] };
 function clutterAtlas(names) {
   const c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d'), r = mulberry32(88), rr = (a, b) => a + (b - a) * r();
   const txt = (s, x, y, f, col, al) => { g.font = f; g.fillStyle = col; g.textAlign = al || 'center'; g.textBaseline = 'middle'; g.fillText(s, x, y); };
   g.fillStyle = '#fff'; g.fillRect(0, 0, 1024, 1024);
-  // Street-name plates: white, black edge and letters
   names.slice(0, 16).forEach((n, i) => { const q = CLUT.name(i); g.fillStyle = '#16181a'; g.fillRect(q[0], q[1], 256, 48); g.fillStyle = '#f7f7f4'; g.fillRect(q[0] + 4, q[1] + 4, 248, 40); let f = 30; g.font = 'bold ' + f + 'px Arial'; while (g.measureText(n).width > 232 && f > 14) { f -= 2; g.font = 'bold ' + f + 'px Arial'; } txt(n, q[0] + 128, q[1] + 25, 'bold ' + f + 'px Arial', '#16181a'); });
-  // House numbers: blue enamel
   for (let i = 0; i < 32; i++) { const q = CLUT.num(i); g.fillStyle = '#f2f2f0'; g.fillRect(q[0], q[1], 64, 48); g.fillStyle = '#1d4a9a'; g.fillRect(q[0] + 3, q[1] + 3, 58, 42); txt(String(i + 1), q[0] + 32, q[1] + 25, 'bold 30px Arial', '#ffffff'); }
-  // Cycle-route plates (white, green) and footpath plates (white, black)
   const ways = [['Zentrum', '1,2'], ['Bahnhof', '0,8'], ['Stadtpark', '0,5'], ['Freibad', '2,4'], ['Rathaus', '300 m'], ['Museum', '450 m'], ['Markt', '200 m'], ['Bücherei', '350 m']];
   ways.forEach((w, i) => { const q = CLUT.way(i), col = i < 4 ? '#1f7a3a' : '#1b1b1b'; g.fillStyle = col; g.fillRect(q[0], q[1], 256, 64); g.fillStyle = '#fbfbf8'; g.fillRect(q[0] + 4, q[1] + 4, 248, 56);
     txt(w[0], q[0] + 62, q[1] + 26, 'bold 26px Arial', col, 'left'); txt(w[1] + (i < 4 ? ' km' : ''), q[0] + 62, q[1] + 49, '15px Arial', col, 'left');
     g.fillStyle = col; g.beginPath(); g.moveTo(q[0] + 12, q[1] + 32); g.lineTo(q[0] + 34, q[1] + 14); g.lineTo(q[0] + 34, q[1] + 25); g.lineTo(q[0] + 52, q[1] + 25); g.lineTo(q[0] + 52, q[1] + 39); g.lineTo(q[0] + 34, q[1] + 39); g.lineTo(q[0] + 34, q[1] + 50); g.fill();
     if (i < 4) { g.strokeStyle = col; g.lineWidth = 2.5; g.beginPath(); g.arc(q[0] + 214, q[1] + 40, 9, 0, TAU); g.moveTo(q[0] + 245, q[1] + 40); g.arc(q[0] + 236, q[1] + 40, 9, 0, TAU); g.moveTo(q[0] + 214, q[1] + 40); g.lineTo(q[0] + 222, q[1] + 24); g.lineTo(q[0] + 232, q[1] + 24); g.lineTo(q[0] + 236, q[1] + 40); g.moveTo(q[0] + 222, q[1] + 24); g.lineTo(q[0] + 227, q[1] + 40); g.lineTo(q[0] + 214, q[1] + 40); g.stroke(); } });
-  // Posters: town events and a made-up local voters' list, no real parties or brands
   const posters = [['#1f6fb5', '#ffffff', 'STADTFEST', 'Lindental feiert', '14.–16. Juni'], ['#f2c21b', '#1a1a1a', 'FLOHMARKT', 'Festplatz am Anger', 'jeden 1. Samstag'], ['#b3262e', '#ffffff', 'ZIRKUS', 'Fantasia', 'Nur 5 Tage!'], ['#2f7d4a', '#ffffff', 'Mehr Grün', 'Bürgerliste Lindental', 'Ihre Stimme zählt'], ['#f4f1ea', '#20304a', 'KONZERT', 'Stadtkapelle', 'Sa 20 Uhr · Stadthalle'], ['#e9762b', '#ffffff', 'Miteinander', 'Wählergemeinschaft Anger', 'Für unser Viertel']];
   posters.forEach((q, i) => { const x = i * 170, y = 416; g.fillStyle = '#e9e9e4'; g.fillRect(x, y, 168, 236); g.fillStyle = q[0]; g.fillRect(x + 5, y + 5, 158, 226);
     if (i === 3 || i === 5) { g.fillStyle = 'rgba(255,255,255,0.9)'; g.beginPath(); g.arc(x + 84, y + 84, 34, 0, TAU); g.fill(); g.fillStyle = q[0]; g.beginPath(); g.arc(x + 84, y + 76, 13, 0, TAU); g.fill(); g.beginPath(); g.arc(x + 84, y + 112, 24, Math.PI, 0); g.fill(); }
     else { g.fillStyle = 'rgba(255,255,255,0.2)'; for (let k = 0; k < 7; k++) { g.beginPath(); g.arc(x + 20 + r() * 128, y + 60 + r() * 70, 6 + r() * 18, 0, TAU); g.fill(); } }
     let f = 27; g.font = 'bold ' + f + 'px Arial'; while (g.measureText(q[2]).width > 146) { f -= 2; g.font = 'bold ' + f + 'px Arial'; } txt(q[2], x + 84, y + (i === 3 || i === 5 ? 150 : 34), 'bold ' + f + 'px Arial', q[1]);
     txt(q[3], x + 84, y + 180, 'bold 13px Arial', q[1]); txt(q[4], x + 84, y + 204, '13px Arial', q[1]); });
-  // Pavement boards outside shops
   const boards = [['#22282c', '#f4f1e6', 'Mittagstisch', '7,90 €'], ['#22282c', '#f4f1e6', 'Kaffee +', 'Kuchen 4,50'], ['#b3262e', '#ffffff', 'ANGEBOT', '-20 %'], ['#f6f3ea', '#c0392b', 'Eis', 'Kugel 1,50'], ['#2f5d3a', '#f4f1e6', 'Frisch', 'vom Markt'], ['#f2c21b', '#1a1a1a', 'NEU', 'Jetzt geöffnet']];
   boards.forEach((q, i) => { const b = CLUT.board(i); g.fillStyle = '#8a6a48'; g.fillRect(b[0], b[1], 128, 180); g.fillStyle = q[0]; g.fillRect(b[0] + 8, b[1] + 8, 112, 164); txt(q[2], b[0] + 64, b[1] + 62, (i < 2 ? 'italic ' : '') + 'bold 19px Georgia', q[1]); txt(q[3], b[0] + 64, b[1] + 104, 'bold 20px Arial', q[1]); g.fillStyle = q[1]; g.fillRect(b[0] + 30, b[1] + 132, 68, 2); });
-  // Ticket machine front
   { const b = CLUT.pschein; g.fillStyle = '#44505c'; g.fillRect(b[0], b[1], 128, 180); g.fillStyle = '#1d4a9a'; g.fillRect(b[0] + 10, b[1] + 8, 108, 46); txt('P', b[0] + 30, b[1] + 32, 'bold 34px Arial', '#fff'); txt('Park-', b[0] + 80, b[1] + 23, 'bold 14px Arial', '#fff'); txt('schein', b[0] + 80, b[1] + 40, 'bold 14px Arial', '#fff');
     g.fillStyle = '#a9c3a0'; g.fillRect(b[0] + 18, b[1] + 64, 60, 30); g.fillStyle = '#16181a'; g.fillRect(b[0] + 90, b[1] + 66, 20, 6); g.fillStyle = '#2fa84f'; g.beginPath(); g.arc(b[0] + 100, b[1] + 88, 7, 0, TAU); g.fill(); g.fillStyle = '#c0392b'; g.beginPath(); g.arc(b[0] + 100, b[1] + 108, 7, 0, TAU); g.fill();
     g.fillStyle = '#e9e9e4'; g.fillRect(b[0] + 16, b[1] + 102, 62, 34); for (let k = 0; k < 5; k++) { g.fillStyle = '#555'; g.fillRect(b[0] + 20, b[1] + 107 + k * 6, 30 + r() * 22, 2); } g.fillStyle = '#111'; g.fillRect(b[0] + 26, b[1] + 148, 76, 20); }
-  // Timetable
   { const b = CLUT.plan; g.fillStyle = '#f7f7f2'; g.fillRect(b[0], b[1], 128, 180); g.fillStyle = '#f2c21b'; g.fillRect(b[0], b[1], 128, 26); txt('Linie 12', b[0] + 44, b[1] + 14, 'bold 15px Arial', '#1a1a1a'); txt('H', b[0] + 108, b[1] + 14, 'bold 18px Arial', '#1f7a3a');
     for (let y = 0; y < 16; y++) { txt(String(5 + y), b[0] + 12, b[1] + 38 + y * 8.6, 'bold 7px Arial', '#111'); for (let k = 0; k < 4 + (y % 3); k++) { g.fillStyle = '#444'; g.fillRect(b[0] + 24 + k * 14, b[1] + 36 + y * 8.6, 9, 3); } g.fillStyle = '#ccc'; g.fillRect(b[0] + 4, b[1] + 42.5 + y * 8.6, 120, 0.6); } }
-  // Stickers and tags on a cabinet
   { const b = CLUT.sticker; g.fillStyle = '#b4b8b2'; g.fillRect(b[0], b[1], 256, 180); for (let i = 0; i < 16; i++) { const x = b[0] + 12 + r() * 200, y = b[1] + 10 + r() * 130, w = 18 + r() * 34, h = 14 + r() * 30; g.save(); g.translate(x + w / 2, y + h / 2); g.rotate(rr(-0.4, 0.4)); g.fillStyle = 'hsl(' + Math.floor(r() * 360) + ',' + Math.floor(rr(35, 80)) + '%,' + Math.floor(rr(40, 75)) + '%)'; g.fillRect(-w / 2, -h / 2, w, h); g.fillStyle = 'rgba(255,255,255,0.7)'; g.fillRect(-w / 2 + 3, -2, w - 6, 3); g.restore(); }
     g.strokeStyle = 'rgba(20,20,24,0.8)'; g.lineWidth = 4; g.lineCap = 'round'; g.beginPath(); let x = b[0] + 30; const y = b[1] + 150; g.moveTo(x, y); for (let i = 0; i < 8; i++) { x += rr(14, 28); g.quadraticCurveTo(x - 12, y - rr(20, 50), x, b[1] + 150 + rr(-12, 12)); } g.stroke(); }
-  // Striped awning cloth, and crates of goods seen from above
   { const b = CLUT.awning; for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#f4f1ea' : '#c0392b'; g.fillRect(b[0] + i * 32, b[1], 32, 64); } }
   for (let i = 0; i < 4; i++) { const b = CLUT.goods(i), hue = [28, 100, 350, 55][i]; g.fillStyle = '#6b5236'; g.fillRect(b[0], b[1], 64, 64); for (let k = 0; k < 30; k++) { g.fillStyle = 'hsl(' + (hue + rr(-14, 14)) + ',' + rr(60, 85) + '%,' + rr(40, 60) + '%)'; g.beginPath(); g.arc(b[0] + 8 + r() * 48, b[1] + 8 + r() * 48, 6, 0, TAU); g.fill(); } }
   const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 8; return t;
 }
-// Park lots: from the map when it has them (M.parks: {x, z, w, d} or {x0, x1, z0, z1}), otherwise one lot beside the longest plain 30-zone street
 function parkLots(M) {
   const out = [];
   for (const q of M.parks || []) { const x = q.x != null ? q.x : (q.x0 + q.x1) / 2, z = q.z != null ? q.z : (q.z0 + q.z1) / 2, w = (q.w || Math.abs(q.x1 - q.x0)) - 17, d = (q.d || q.h || Math.abs(q.z1 - q.z0)) - 17; if (!(w > 6 && d > 6)) continue;
-    // Face the nearest road
     let best = null, be = null; for (const e of M.edgeList) { const pr = e.poly.project(x, z); if (!best || pr.dist < best.dist) { best = pr; be = e; } }
     const bp = be ? be.poly.at(best.s) : { x, z: z + 1 }, toX = bp.x - x, toZ = bp.z - z, alongX = Math.abs(toX) * d < Math.abs(toZ) * w;
     out.push(Object.assign(alongX ? { x, z, ax: 1, az: 0, fx: 0, fz: Math.sign(toZ) || 1, hl: w / 2, hd: d / 2 } : { x, z, ax: 0, az: 1, fx: Math.sign(toX) || 1, fz: 0, hl: d / 2, hd: w / 2 }, { kind: q.kind || 'park' })); }
@@ -910,19 +795,16 @@ function buildClutter(scene, M, rows, PL, put, parkTrees) {
   const gb = new GeoB(), sg = new GeoB();
   const frame = (x, z, ry) => ({ x, z, ax: Math.cos(ry), az: -Math.sin(ry), fx: Math.sin(ry), fz: Math.cos(ry), ry });
   const Pt = (F, a, f, y) => [F.x + F.ax * a + F.fx * f, y, F.z + F.az * a + F.fz * f];
-  // Everything that stands on the ground goes into the kerb occupancy, so no parked car is put onto it
   const occ = (F, a0, a1, f0, f1, y0, y1) => { if (y0 < 0.5 && y1 - y0 >= 0.3) occAdd([[a0, f0], [a1, f0], [a1, f1], [a0, f1]].map(([a, f]) => { const w = Pt(F, a, f, 0); return [w[0], w[2]]; }), 'prop', 'clutter', true); };
   const box = (F, hex, a0, a1, f0, f1, y0, y1, k) => { gb.color(hex, k); gb.box((a, f, y) => Pt(F, a, f, y), a0, a1, f0, f1, y0, y1); occ(F, a0, a1, f0, f1, y0, y1); };
   const prism = (F, hex, ca, cf, r0, r1, y0, y1, n, k) => { gb.color(hex, k); { const R = Math.max(r0, r1); occ(F, ca - R, ca + R, cf - R, cf + R, y0, y1); } const q = (i, rad, y) => Pt(F, ca + Math.cos(i * TAU / n) * rad, cf + Math.sin(i * TAU / n) * rad, y);
     for (let i = 0; i < n; i++) { gb.quad(q(i, r0, y0), q(i + 1, r0, y0), q(i + 1, r1, y1), q(i, r1, y1)); if (r1 > 0.01) gb.tri(Pt(F, ca, cf, y1), q(i, r1, y1), q(i + 1, r1, y1)); } };
   const uv = (c) => [(c[0] + 1) / 1024, 1 - (c[1] + c[3] - 1) / 1024, (c[0] + c[2] - 1) / 1024, 1 - (c[1] + 1) / 1024];
-  // Upright plate: bottom centre at local (a, f, y0), facing dir ('f', '-f', 'a', '-a'); lean moves the foot outwards
   const plate = (F, a, f, y0, w, h, cell, dir, both, lean) => { const sgn = dir[0] === '-' ? -1 : 1, ax = dir.slice(-1) === 'a', nx = sgn * (ax ? F.ax : F.fx), nz = sgn * (ax ? F.az : F.fz), rx = nz, rz = -nx, C = Pt(F, a, f, y0), q = uv(cell), l = lean || 0;
     sg.color(0xffffff); sg.quadUV([C[0] - rx * w / 2 + nx * l, y0, C[2] - rz * w / 2 + nz * l], [C[0] + rx * w / 2 + nx * l, y0, C[2] + rz * w / 2 + nz * l], [C[0] + rx * w / 2, y0 + h, C[2] + rz * w / 2], [C[0] - rx * w / 2, y0 + h, C[2] - rz * w / 2], q[0], q[1], q[2], q[3]);
     if (both) { const F2 = { x: F.x - nx * 0.025, z: F.z - nz * 0.025, ax: F.ax, az: F.az, fx: F.fx, fz: F.fz }; plate(F2, a, f, y0, w, h, cell, (sgn > 0 ? '-' : '') + (ax ? 'a' : 'f'), false, lean); } };
-  const side = (e, s, sd, o) => { const p = e.poly.at(s); return frame(p.x - p.dz * sd * o, p.z + p.dx * sd * o, Math.atan2(p.dz * sd, -p.dx * sd)); };   // frame on the pavement, f towards the road
+  const side = (e, s, sd, o) => { const p = e.poly.at(s); return frame(p.x - p.dz * sd * o, p.z + p.dx * sd * o, Math.atan2(p.dz * sd, -p.dx * sd)); };
   const town = M.edgeList.filter((e) => e.town && e.core);
-  // ----- street names: edges that run straight on through a junction share a name -----
   const grp = new Map(); town.forEach((e) => grp.set(e, e)); const find = (e) => { while (grp.get(e) !== e) e = grp.get(e); return e; };
   for (const n of M.nodeList) { const A = (n.arms || []).filter((a) => a.e.town && a.d); for (let i = 0; i < A.length; i++) for (let j = i + 1; j < A.length; j++) if (A[i].e.kind === A[j].e.kind && A[i].d.x * A[j].d.x + A[i].d.z * A[j].d.z < -0.9 && grp.has(A[i].e) && grp.has(A[j].e)) grp.set(find(A[i].e), find(A[j].e)); }
   const names = [], nameOf = new Map(); let ni = 0;
@@ -932,34 +814,25 @@ function buildClutter(scene, M, rows, PL, put, parkTrees) {
   for (const n of M.nodeList) {
     if (!n.arms || n.arms.length < 3 || n.type === 'portal' || n.type === 'rampend' || n.type === 'roundabout') continue;
     const A = n.arms.filter((a) => a.e.town && a.e.sw && a.d && grp.has(a.e)); if (A.length < 2) continue; jn++;
-    const corner = (a, back, along) => { const o = a.e.hw + a.e.sw - back, t = (a.trim || 8) + along; return frame(n.x + a.d.x * t - a.d.z * o, n.z + a.d.z * t + a.d.x * o, Math.atan2(-a.d.z, a.d.x)); };   // local a runs along the arm
-    // Name post: this street's plate along the arm, the crossing street's plate above it, turned
+    const corner = (a, back, along) => { const o = a.e.hw + a.e.sw - back, t = (a.trim || 8) + along; return frame(n.x + a.d.x * t - a.d.z * o, n.z + a.d.z * t + a.d.x * o, Math.atan2(-a.d.z, a.d.x)); };
     { const a = A[jn % A.length], b = A[(jn + 1) % A.length], F = corner(a, 0.3, 0.9), Fb = frame(F.x, F.z, Math.atan2(-b.d.z, b.d.x));
       box(F, 0x8a8f96, -0.03, 0.03, -0.03, 0.03, 0, 2.95); plate(F, 0, 0.035, 2.45, 0.95, 0.19, nameCell(a.e), 'f', true); plate(Fb, 0, 0.035, 2.68, 0.95, 0.19, nameCell(b.e), 'f', true); }
-    // Route signpost for cyclists and walkers at every second junction
     if (jn % 2 === 0) { const a = A[(jn + 2) % A.length], F = corner(a, 0.35, 2.2); box(F, 0x9aa0a6, -0.035, 0.035, -0.035, 0.035, 0, 3.1);
       for (let k = 0; k < 3; k++) { const Fk = frame(F.x, F.z, F.ry + (k === 1 ? Math.PI / 2 : 0)); plate(Fk, (k % 2 ? -1 : 1) * 0.48, 0.04, 2.25 + k * 0.27, 0.9, 0.225, CLUT.way((jn + k * 3) % 8), 'f', true); } }
-    // E-scooters left at the corner, one of them on its side
     if (r() < 0.7) { const a = A[(jn + 1) % A.length], n2 = 1 + Math.floor(r() * 3); for (let k = 0; k < n2; k++) { const F0 = corner(a, rr(0.4, 0.9), rr(3.2, 6.5)), F = frame(F0.x, F0.z, r() * TAU), col = pick([0x23b5a8, 0xf07a1a, 0x8bd13a]), lie = k === 2 || r() < 0.2; occ(F, -0.6, 0.6, -0.6, 0.6, 0, 1);
       const B = lie ? (hex, a0, a1, f0, f1, y0, y1) => { gb.color(hex); gb.box((aa, f, y) => Pt(F, aa, y, 0.135 + (f + 0.25) * 0.5), a0, a1, f0, f1, y0, y1); } : (hex, a0, a1, f0, f1, y0, y1) => box(F, hex, a0, a1, f0, f1, 0.13 + y0, 0.13 + y1);
       B(0x2a2d31, -0.45, 0.4, -0.07, 0.07, 0.07, 0.13); B(0x1a1a1a, -0.55, -0.4, -0.03, 0.03, 0, 0.18); B(0x1a1a1a, 0.42, 0.57, -0.03, 0.03, 0, 0.18); B(col, 0.4, 0.46, -0.03, 0.03, 0.1, 1.05); B(0x2a2d31, 0.38, 0.48, -0.24, 0.24, 1.03, 1.08); } }
   }
-  // ----- along the streets -----
   town.forEach((e, ei) => {
     const s0 = e.trimA + 8, s1 = e.len - e.trimB - 8;
-    // Ticket machine at a parking bay
     if (e.bay) { const F = side(e, e.bay.s1 + 1.5, e.bay.side, e.hw + 2.5 + 0.5); box(F, 0x4a5560, -0.2, 0.2, -0.15, 0.15, 0, 1.5); box(F, 0x20252a, -0.24, 0.24, -0.2, 0.2, 1.5, 1.56); box(F, 0x1b2a44, -0.22, 0.22, -0.16, 0.16, 1.7, 1.73); box(F, 0x6b7076, -0.02, 0.02, -0.02, 0.02, 1.56, 1.7); plate(F, 0, 0.155, 0.72, 0.36, 0.5, CLUT.pschein, 'f'); }
-    // Timetable case at the bus stop
     if (e.bus) { const F = side(e, e.bus.s + 3, e.bus.side, e.hw + 3.1 + 0.55); box(F, 0x4b5057, -0.03, 0.03, -0.03, 0.03, 0, 1.2); box(F, 0x4b5057, -0.27, 0.27, -0.03, 0.03, 1.15, 1.95); plate(F, 0, 0.035, 1.2, 0.48, 0.7, CLUT.plan, 'f'); plate(F, 0, -0.035, 1.2, 0.48, 0.7, CLUT.plan, '-f'); }
-    // Cabinets with stickers at the back of the pavement
     if (e.sw) for (let s = s0 + rr(10, 40); s < s1; s += rr(70, 120)) { const sd = r() < 0.5 ? 1 : -1; if (e.bus && Math.abs(s - e.bus.s) < 20) continue; if (e.bay && e.bay.side === sd && s > e.bay.s0 - 4 && s < e.bay.s1 + 4) continue; const F = side(e, s, sd, e.hw + e.sw - 0.22), w = rr(0.35, 0.55); box(F, 0xb4b8b2, -w, w, -0.17, 0.17, 0.13, 1.25); box(F, 0x8f938e, -w - 0.03, w + 0.03, -0.2, 0.2, 1.25, 1.29); plate(F, 0, 0.175, 0.3, w * 1.9, 0.9, CLUT.sticker, 'f'); }
   });
-  // Event and voters' posters on lamp posts, facing along the road
   for (const nm of ['lamp_led', 'lamp_peitsche']) (PL[nm] || []).forEach((q, i) => { if (i % 3 === 2) return; const F = frame(q.x, q.z, q.ry), c = (i * 5 + (nm.length % 3)) % 6; box(F, 0xf2f2ee, -0.035, 0.035, -0.32, 0.32, 1.75, 2.63); plate(F, 0.04, 0, 1.77, 0.6, 0.84, CLUT.poster(c), 'a'); plate(F, -0.04, 0, 1.77, 0.6, 0.84, CLUT.poster((c + 1 + (i % 2) * 2) % 6), '-a'); });
-  // ----- houses: numbers, things outside the shops, bins out for collection, scaffolding -----
   let scaf = 0;
   rows.forEach((row, ri) => row.list.forEach((b, i) => {
-    const hw = b.w / 2, hd = b.dp / 2, e = row.e, kerb = hd + b.front - e.hw;   // local f of the kerb line
+    const hw = b.w / 2, hd = b.dp / 2, e = row.e, kerb = hd + b.front - e.hw;
     if (b.da != null) plate(b, b.da - 0.98, hd + 0.02, 1.85, 0.27, 0.2, CLUT.num((i * 2 + (row.side > 0 ? 0 : 1)) % 32), 'f');
     if (b.shop) {
       const nm = SHOPS[b.si || 0][0], cafe = /Café|Eis|Pizz|Bäck|Döner/.test(nm), y = 0.13;
@@ -972,40 +845,32 @@ function buildClutter(scene, M, rows, PL, put, parkTrees) {
         if (/Blumen|Getränke|Kiosk|Metzg|Bücher/.test(nm)) { box(F, 0x6b5236, -0.9, 0.9, -0.3, 0.3, y, y + 0.55); for (let k = 0; k < 3; k++) { const q = uv(CLUT.goods((k + i) % 4)), x0 = -0.88 + k * 0.6; sg.color(0xffffff); sg.quadUV(Pt(F, x0, 0.3, y + 0.56), Pt(F, x0 + 0.56, 0.3, y + 0.56), Pt(F, x0 + 0.56, -0.28, y + 0.8), Pt(F, x0, -0.28, y + 0.8), q[0], q[1], q[2], q[3]); } }
         else for (let k = 0, n2 = 2 + Math.floor(r() * 3); k < n2; k++) box(frame(F.x, F.z, F.ry + rr(-0.12, 0.12)), pick([0x2f7d4a, 0x2a62c4, 0xb3262e, 0x26292d, 0xe0a81c]), -0.3, 0.3, -0.2, 0.2, y + k * 0.29, y + k * 0.29 + 0.28); }
     }
-    // Collection day in every third residential street: bins and yellow sacks at the kerb
     if (b.zone && !b.bay && ri % 3 === 0 && e.sw) { const f = kerb - 0.45, a0 = rr(-hw + 0.5, hw - 2); for (let k = 0, n2 = 1 + Math.floor(r() * 2); k < n2; k++) { const w = Pt(b, a0 + k * 0.66, f, 0); put('wheeliebin', w[0], w[2], Math.atan2(b.fx, b.fz) + rr(-0.2, 0.2), { y: 0.13, c: pick([0x2c5fa8, 0x3a3d40, 0xe8c516, 0x6b4a2e]) }); }
       if (r() < 0.6) for (let k = 0, n2 = 2 + Math.floor(r() * 3); k < n2; k++) prism(b, 0xe9d23a, a0 + 1.4 + (k % 2) * 0.42 + rr(-0.05, 0.05), f - Math.floor(k / 2) * 0.36, 0.2, 0.09, 0.13, 0.13 + rr(0.32, 0.46), 6, rr(0.85, 1)); }
-    // Scaffolding on a few facades away from the centre, with a skip in the yard
     if (!b.urban && !b.hedge && b.floors >= 2 && scaf < 5 && r() < 0.16) { scaf++; const H = b.floors * 3 + 0.3, f0 = hd + 0.2, f1 = hd + 0.95, n2 = Math.max(2, Math.round(b.w / 2.4));
       for (let k = 0; k <= n2; k++) { const a = -hw + k * (b.w / n2); for (const f of [f0, f1]) box(b, 0xa9aeb4, a - 0.025, a + 0.025, f - 0.025, f + 0.025, 0, H + 0.9); }
       for (let y = 2.1; y < H + 0.5; y += 2) { box(b, 0xa07a48, -hw, hw, f0, f1, y, y + 0.045); box(b, 0xa9aeb4, -hw, hw, f1 - 0.02, f1 + 0.02, y + 1.0, y + 1.04); box(b, 0xa9aeb4, -hw, hw, f1 - 0.02, f1 + 0.02, y + 0.5, y + 0.53); box(b, 0xa07a48, -hw, hw, f1 - 0.015, f1 + 0.015, y + 0.045, y + 0.19); }
       if (b.front - b.sd > 3.6) { const F = frame(Pt(b, hw - 2.2, hd + 2.4, 0)[0], Pt(b, hw - 2.2, hd + 2.4, 0)[2], Math.atan2(b.fx, b.fz) + Math.PI / 2 + rr(-0.1, 0.1)), sc = pick([0xd9a31a, 0x2d5c88, 0xb3521e]); box(F, sc, -0.75, 0.75, -1.3, 1.3, 0.06, 0.5, 0.9); box(F, sc, -0.85, 0.85, -1.65, 1.65, 0.5, 1.12); box(F, 0x8d877c, -0.78, 0.78, -1.55, 1.55, 1.12, 1.2); box(F, 0x7b6a55, -0.5, 0.3, -1.0, 0.2, 1.2, 1.34); } }
   }));
-  // ----- parks -----
   for (const L of SCENERY.parks || []) {
-    // L is the whole lot; K is the furnished part (at most 36 m x 26 m), moved up to the street side of a large lot
     const sq = L.kind === 'square', small = L.hl < 9 || L.hd < 9, hd = Math.min(L.hd, 13), hl = Math.min(L.hl, 18), sh = L.hd - hd, ry = Math.atan2(L.fx, L.fz);
     const K = { x: L.x + L.fx * sh, z: L.z + L.fz * sh, ax: L.ax, az: L.az, fx: L.fx, fz: L.fz };
     const gq = (hex, a0, a1, f0, f1, y, k) => { gb.color(hex, k); gb.quad(Pt(K, a0, f0, y), Pt(K, a1, f0, y), Pt(K, a1, f1, y), Pt(K, a0, f1, y)); };
     const lotTrees = (n, clear) => { for (let i = 0; i < n; i++) { const a = rr(-L.hl + 2.5, L.hl - 2.5), f = rr(-L.hd + 2.5, L.hd - 3), ka = a, kf = f - sh; if (clear && clear(ka, kf)) continue; const w = Pt(L, a, f, 0); parkTrees.push({ x: w[0], z: w[2], k: rr(0.45, 0.8), sp: pick([0, 1, 2, 1]) }); } };
-    if (small) { lotTrees(Math.round(L.hl * L.hd / 30)); continue; }   // a narrow strip (the middle of a double street): trees only
+    if (small) { lotTrees(Math.round(L.hl * L.hd / 30)); continue; }
     gb.color(sq ? 0x8a857c : 0x4f8540); gb.quad(Pt(L, -L.hl, -L.hd, 0.03), Pt(L, L.hl, -L.hd, 0.03), Pt(L, L.hl, L.hd + (sq ? 1.2 : 0), 0.03), Pt(L, -L.hl, L.hd + (sq ? 1.2 : 0), 0.03));
     if (!sq) { gq(0xb8a983, -1.1, 1.1, 2.5, hd + 1.2, 0.045); gq(0xb8a983, -hl + 2, hl - 2, -0.9, 0.9, 0.045); if (sh > 4) gq(0xb8a983, -1.1, 1.1, -2 * sh - hd + 2, -2.5, 0.045); }
     prism(K, sq ? 0x8f8a80 : 0xb8a983, 0, 0, 4.4, 4.4, 0.03, 0.05, 16);
-    // Market stall: striped roof, table, crates
     function stall(sa, sf) { const F = frame(Pt(K, sa, sf, 0)[0], Pt(K, sa, sf, 0)[2], ry); for (const [a, f] of [[-1.3, -0.8], [1.3, -0.8], [-1.3, 0.8], [1.3, 0.8]]) box(F, 0xd9d5cb, a - 0.03, a + 0.03, f - 0.03, f + 0.03, 0, f > 0 ? 2.1 : 2.45);
       const q = uv(CLUT.awning); sg.color(0xffffff); sg.quadUV(Pt(F, -1.5, 1.1, 2.05), Pt(F, 1.5, 1.1, 2.05), Pt(F, 1.5, -0.95, 2.5), Pt(F, -1.5, -0.95, 2.5), q[0], q[1], q[2], q[3]); sg.quadUV(Pt(F, 1.5, 1.1, 2.04), Pt(F, -1.5, 1.1, 2.04), Pt(F, -1.5, -0.95, 2.49), Pt(F, 1.5, -0.95, 2.49), q[0], q[1], q[2], q[3]);
       box(F, 0x8a6a48, -1.25, 1.25, -0.1, 0.75, 0.05, 0.8); for (let k = 0; k < 4; k++) { const g2 = uv(CLUT.goods(k)), x0 = -1.2 + k * 0.6; sg.quadUV(Pt(F, x0, 0.74, 0.82), Pt(F, x0 + 0.56, 0.74, 0.82), Pt(F, x0 + 0.56, 0.0, 1.05), Pt(F, x0, 0.0, 1.05), g2[0], g2[1], g2[2], g2[3]); } }
-    // Fountain
     prism(K, 0xb9b4a8, 0, 0, 1.75, 1.75, 0.05, 0.5, 12); prism(K, 0x5b9bbf, 0, 0, 1.5, 1.5, 0.5, 0.51, 12); prism(K, 0xa9a498, 0, 0, 0.22, 0.16, 0.5, 1.25, 8); prism(K, 0xb9b4a8, 0, 0, 0.3, 0.62, 1.25, 1.4, 10); prism(K, 0x7fb6d3, 0, 0, 0.56, 0.56, 1.4, 1.41, 10);
     for (const [a, f] of [[3.4, 2.6], [-3.4, 2.6], [3.4, -2.6], [-3.4, -2.6]]) { const w = Pt(K, a, f, 0); put('bench', w[0], w[2], Math.atan2(K.x - w[0], K.z - w[2])); }
     for (const [a, f] of [[4.3, 0.2], [-1.7, hd - 0.6]]) { const w = Pt(K, a, f, 0); put('bin', w[0], w[2], ry); }
     for (const [a, f] of [[-4.6, 3.4], [4.6, -3.4], [hl - 4, 0], [-hl + 4, 0]]) { const w = Pt(K, a, f, 0); put('lamp_post', w[0], w[2], ry); }
-    // Hedge around three sides, open to the street
     const hedge = (a0, f0, a1, f1) => { const D = Math.hypot(a1 - a0, f1 - f0), n = Math.max(1, Math.round(D / 2.5)); for (let i = 0; i < n; i++) { const t = (i + 0.5) / n, w = Pt(L, a0 + (a1 - a0) * t, f0 + (f1 - f0) * t, 0); put('hedge', w[0], w[2], ry + (Math.abs(a1 - a0) < 0.1 ? Math.PI / 2 : 0), { s: [D / n / 2.5, rr(0.8, 1), 1] }); } };
     if (!sq) { hedge(-L.hl, -L.hd, L.hl, -L.hd); hedge(-L.hl, -L.hd, -L.hl, L.hd); hedge(L.hl, -L.hd, L.hl, L.hd); }
     if (sq) { for (const a of [-9, 5.5, 9.5]) if (Math.abs(a) < hl - 2) stall(a, hd - 3.2); lotTrees(Math.round(L.hl * L.hd / 110), (a, f) => Math.hypot(a, f) < 7 || f > hd - 7); continue; }
-    // Playground: sand, swing, slide, seesaw
     const px = Math.min(hl - 6, 10), pf = -hd / 2 - 1; gq(0xdccb9e, px - 4.5, px + 4.5, pf - 3.2, pf + 3.2, 0.048);
     for (const [a0, a1, f0, f1] of [[px - 4.6, px + 4.6, pf - 3.3, pf - 3.2], [px - 4.6, px + 4.6, pf + 3.2, pf + 3.3], [px - 4.6, px - 4.5, pf - 3.2, pf + 3.2], [px + 4.5, px + 4.6, pf - 3.2, pf + 3.2]]) box(K, 0x8a6a48, a0, a1, f0, f1, 0, 0.2);
     { const a = px - 2.6; for (const f of [pf - 1.4, pf + 1.4]) for (const da of [-0.5, 0.5]) { gb.color(0xc0392b); gb.box((aa, ff, y) => Pt(K, aa + da * (1 - y / 2.3), ff, y), a - 0.04, a + 0.04, f - 0.04, f + 0.04, 0, 2.3); } box(K, 0xc0392b, a - 0.05, a + 0.05, pf - 1.5, pf + 1.5, 2.26, 2.36);
@@ -1015,7 +880,6 @@ function buildClutter(scene, M, rows, PL, put, parkTrees) {
       for (let k = 0; k < 4; k++) box(K, 0x70757b, a - 0.25, a + 0.25, f + 0.5, f + 0.54, 0.25 + k * 0.28, 0.29 + k * 0.28); }
     { const a = px + 1.5, f = pf - 1.8; box(K, 0x2f7d4a, a - 0.08, a + 0.08, f - 0.12, f + 0.12, 0, 0.5); gb.color(0xe0a81c); gb.box((aa, ff, y) => Pt(K, aa, ff, y + (aa - a) * 0.16), a - 1.6, a + 1.6, f - 0.1, f + 0.1, 0.5, 0.56); }
     stall(-5.5, hd - 2.6);
-    // Trees over the whole lot, clear of the paths and the furniture
     lotTrees(Math.max(12, Math.round(L.hl * L.hd / 45)), (a, f) => Math.hypot(a, f) < 6.5 || Math.abs(f) < 2.2 || Math.abs(a) < 2.5 || (Math.abs(a - px) < 5.8 && Math.abs(f - pf) < 4.4) || (Math.abs(a + 5.5) < 3 && f > hd - 5));
   }
   const tex = clutterAtlas(names);
@@ -1023,7 +887,6 @@ function buildClutter(scene, M, rows, PL, put, parkTrees) {
   if (sg.n) { const m = sg.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, map: tex })); m.name = 'clutter_signs'; m.castShadow = false; scene.add(m); }
   SCENERY.clutterTex = tex;
 }
-// Soft dark patch on the road under every vehicle near the driver (the sun shadow alone leaves cars floating in the shade)
 function blobUpdate(px, pz) {
   const B = SCENERY.blob; if (!B) return;
   const A = B.instanceMatrix.array; let n = 0;
@@ -1036,7 +899,7 @@ function blobUpdate(px, pz) {
   B.count = n; B.visible = n > 0; B.instanceMatrix.needsUpdate = true;
 }
 function propMaterials() {
-  const base = new THREE.MeshLambertMaterial({ vertexColors: true }), lampM = new THREE.MeshLambertMaterial({ vertexColors: true }); lampM.userData.envGlow = 1;   // lamp lenses glow at night (env.js)
+  const base = new THREE.MeshLambertMaterial({ vertexColors: true }), lampM = new THREE.MeshLambertMaterial({ vertexColors: true }); lampM.userData.envGlow = 1;
   return {
     base,
     lamp_led: lampM, lamp_peitsche: lampM, lamp_post: lampM,
@@ -1048,7 +911,6 @@ function propMaterials() {
     satdish: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }),
   };
 }
-// Without the Blender file: simple trunks and crowns as before
 function fallbackTrees(scene, trees) {
   const d = new THREE.Object3D(), col = new THREE.Color();
   const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.16, 0.24, 1, 6).translate(0, 0.5, 0), new THREE.MeshLambertMaterial({ color: 0x5b4636 }), trees.length);
@@ -1060,20 +922,12 @@ function fallbackTrees(scene, trees) {
   trunk.frustumCulled = crown.frustumCulled = false; trunk.castShadow = crown.castShadow = true; scene.add(trunk, crown);
 }
 
-// ---------- kerb occupancy: the one shared check for everything that stands beside the road ----------
-// Ground footprints as convex 2D polygons [[x, z], ...] in a 4 m hash grid. kind: 'prop' (posts, lamps, bins, racks,
-// trees, clutter), 'edge' (hedges, fences and garden walls along the back of the pavement), 'drive' (a garage drive
-// from the house to the kerb), 'zone' (bus stop, parking bay, zebra: kept clear for the vehicles and pedestrians there).
-// The scenery fills it while it is built; on first use it also takes every small object standing in the scene
-// (signs, signal posts, world.js lamps), so traffic.js can keep parked cars off all of them (kerbBlocked).
 const OCC = { cell: 4, grid: new Map(), log: [], swept: false, stamp: 0, dims: {}, low: new Map() };
 SCENERY.occLog = OCC.log; SCENERY.drives = [];
-// Rectangle x0..x1 along heading h (local x = (cos h, sin h), local z = (-sin h, cos h)), z0..z1 across it, grown by m
 function occRect(cx, cz, h, x0, x1, z0, z1, m) {
   m = m || 0; const c = Math.cos(h), s = Math.sin(h);
   return [[x0 - m, z0 - m], [x1 + m, z0 - m], [x1 + m, z1 + m], [x0 - m, z1 + m]].map(([a, b]) => [cx + c * a - s * b, cz + s * a + c * b]);
 }
-// Gap between two convex polygons along their edge normals (negative: they overlap by that much)
 function occGap(A, B) {
   let best = -1e9;
   for (const P of [A, B]) for (let i = 0; i < P.length; i++) {
@@ -1092,16 +946,14 @@ function occAdd(P, kind, name, log) {
   if (log) OCC.log.push(o);
   return o;
 }
-// Every stored footprint within m of polygon P for which keep(o) is true; first hit returned, or null
 function occFind(P, m, keep) {
-  const C = OCC.cell, b = occBox(P), st = ++OCC.stamp, M = typeof m === 'function' ? 0.5 : m;   // margins from a function stay below 0.5 m
+  const C = OCC.cell, b = occBox(P), st = ++OCC.stamp, M = typeof m === 'function' ? 0.5 : m;
   for (let i = Math.floor((b[0] - M) / C); i <= Math.floor((b[1] + M) / C); i++) for (let j = Math.floor((b[2] - M) / C); j <= Math.floor((b[3] + M) / C); j++) {
     const l = OCC.grid.get(i * 100003 + j); if (!l) continue;
     for (const o of l) { if (o.t === st) continue; o.t = st; if (keep && !keep(o)) continue; const mm = typeof m === 'function' ? m(o) : m; if (o.bb[0] > b[1] + mm || o.bb[1] < b[0] - mm || o.bb[2] > b[3] + mm || o.bb[3] < b[2] - mm) continue; if (occGap(P, o.P) < mm) return o; }
   }
   return null;
 }
-// Ground footprint of a prop or pole: the bounding box of the geometry below 2.2 m (lamp arms and shelter roofs overhang the kerb up there)
 function occLowBox(g) {
   let b = OCC.low.get(g); if (b) return b;
   const p = g.attributes && g.attributes.position; b = { x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9, y0: 1e9, y1: -1e9 };
@@ -1110,7 +962,6 @@ function occLowBox(g) {
   OCC.low.set(g, b); return b;
 }
 const OCC_EDGE = /hedge|fence|wall_garden/;
-// Footprint of geometry g under matrix mw, or null when it is not a small thing standing on the ground
 function occFoot(g, mw, v3) {
   const b = occLowBox(g); if (!(b.x1 > b.x0)) return null;
   const C = [[b.x0, b.z0], [b.x1, b.z0], [b.x1, b.z1], [b.x0, b.z1]].map(([x, z]) => { v3.set(x, b.y0, z).applyMatrix4(mw); return [v3.x, v3.z, v3.y]; });
@@ -1119,7 +970,6 @@ function occFoot(g, mw, v3) {
   if (h < 0.3 || y0 > 0.6 || ext > 3.2 || !isFinite(ext)) return null;
   return C.map((c) => [c[0], c[1]]);
 }
-// Once, at the first parked car: take every small object standing in the finished scene (vehicles and trees excluded)
 function occSweep() {
   if (OCC.swept || !scene) return; OCC.swept = true;
   const skip = new Set(), m = new THREE.Matrix4(), m2 = new THREE.Matrix4(), v3 = new THREE.Vector3();
@@ -1134,8 +984,6 @@ function occSweep() {
   });
   for (const t of TREES.list) { const r = 0.3 * (t.k || 1); occAdd(occRect(t.x, t.z, 0, -r, r, -r, r), 'prop', 'tree'); }
 }
-// Footprint of a vehicle as it is drawn (world.js model, so a 4.8 m estate is not taken for 4.3 m), grown by mx at
-// the ends and mz at the sides
 function vehFoot(v, mx, mz) {
   mx = mx || 0; mz = mz == null ? mx : mz;
   let b = null, s = 1;
@@ -1149,10 +997,6 @@ function occVehDim(k) {
   if (parts && parts.length) { const bb = new THREE.Box3(); for (const q of parts) { if (!q.m.geometry.boundingBox) q.m.geometry.computeBoundingBox(); bb.union(q.m.geometry.boundingBox); } r = [bb.min.x, bb.max.x, bb.min.z, bb.max.z]; }
   return (OCC.dims[k] = r);
 }
-// May a parked car stand here (traffic.js, before it adds a car at the kerb)? No post, lamp, tree, bin, rack or sign
-// within 0.3 m of its ends or 0.1 m of its sides, not touching a hedge, fence or wall, not on a garage drive, a bus stop,
-// a bay or at a zebra, not within 0.3 m of another parked vehicle. When its spot is taken, the car may move up to
-// 1.6 m forwards or backwards along the kerb to a free one (v is then changed); true when there is none.
 function kerbBlocked(v) {
   occSweep(); const x = v.x, z = v.z, c = Math.cos(v.h), s = Math.sin(v.h);
   const free = () => {
@@ -1161,7 +1005,7 @@ function kerbBlocked(v) {
     for (const w of (TR.parked) || []) if (w !== v && w.len && Math.abs(w.x - v.x) < 16 && Math.abs(w.z - v.z) < 16 && occGap(P, vehFoot(w, 0)) < 0.3) return false;
     return true;
   };
-  for (const ds of [0, -0.8, 0.8, -1.6, 1.6]) { v.x = x + c * ds; v.z = z + s * ds; v._k = null; if (free()) return false; }   // the body style follows the position (world.js vehStyle)
+  for (const ds of [0, -0.8, 0.8, -1.6, 1.6]) { v.x = x + c * ds; v.z = z + s * ds; v._k = null; if (free()) return false; }
   v.x = x; v.z = z; v._k = null; return true;
 }
-setKerbCheck(kerbBlocked);   // traffic asks the scenery where a parked car may stand
+setKerbCheck(kerbBlocked);

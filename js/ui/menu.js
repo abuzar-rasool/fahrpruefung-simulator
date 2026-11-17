@@ -1,5 +1,3 @@
-// Menu, pause and intro screens: switching between the menu and a drive.
-// First-run introduction: four short cards on the controls, the looks and how the test works
 import { SIM } from '../core/state.js';
 import { busEmit } from '../core/events.js';
 import { INPUT } from '../input/controls.js';
@@ -16,11 +14,9 @@ function introBind() {
   const show = () => { pages.forEach((p, k) => { p.hidden = k !== i; }); $('introN').textContent = (i + 1) + ' / ' + pages.length; $('bIntroPrev').style.visibility = i ? 'visible' : 'hidden'; $('bIntroNext').textContent = i === pages.length - 1 ? 'Los geht’s · Start' : 'Weiter · Next'; for (const el of document.querySelectorAll('#intro [data-key]')) el.textContent = kl(el.dataset.key); };
   const open = () => { i = 0; show(); $('intro').hidden = false; $('menu').hidden = true; }, close = () => { $('intro').hidden = true; $('menu').hidden = false; SIM.opt.introSeen = true; saveOpt(); };
   $('bIntro').onclick = open; $('bIntroPrev').onclick = () => { i = Math.max(0, i - 1); show(); }; $('bIntroNext').onclick = () => { if (i === pages.length - 1) close(); else { i++; show(); } }; $('bIntroSkip').onclick = close;
-  // The head-tracking setup comes first on the very first visit (onboard.js); it opens this introduction when it closes
   SIM.introOpen = open;
   if (!SIM.opt.introSeen && SIM.opt.htSetup && !/[?&]nointro/.test(location.search) && !navigator.webdriver) open();
 }
-// The buttons of the menu, tip, pause, crash and report screens
 export function bindMenu() {
   for (const b of document.querySelectorAll('.mode')) b.onclick = () => APP.startDrive(b.dataset.mode);
   introBind();

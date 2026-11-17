@@ -1,14 +1,3 @@
-// Time of day and weather. The default (Tag, klar) leaves the scene exactly as init3D built it:
-// nothing here touches a material or a light until another setting is chosen.
-//
-// For the other settings: sun, sky light, fog and sky change; after dark the street lamps, shop and
-// house windows and vehicle lamps light up. Lamp light on the road is worked out in the shaders of
-// the world materials (nearest lamps and headlight cones passed as uniforms), so there are no real
-// lights and no extra shadow passes. Rain adds streaks, a wet road (darker, with reflections of the
-// lamps and the sky), drops on the windscreen and wipers.
-//
-// For other modules: SIM.env (same object as SIM.wx) = { time, weather, dark, wet, rain, fog }.
-// The player's dipped headlights follow P.lights, the wipers P.wiper.
 import { MODELS_HDR, MODELS_TEX } from '../data/models_tex.js';
 import { clamp, hyp, mulberry32 } from '../core/util.js';
 import { SIM } from '../core/state.js';
@@ -33,9 +22,8 @@ const ENV_WX = {
   regen: { sunK: 0.1, hemiK: 1.08, grey: 0.92, cloud: 1, dim: 0.72, fogN: 0.12, fogF: 0.36, skyFog: 0.25, wet: 1, rain: 1 },
   nebel: { sunK: 0.25, hemiK: 1.25, grey: 1, cloud: 1, dim: 0.95, fogN: 0.01, fogF: 0.11, skyFog: 1, wet: 0.3, rain: 0 },
 };
-const ENV_LAMP = [[1, 0.93, 0.82, 6.2], [1, 0.66, 0.32, 6.2], [1, 0.82, 0.58, 2.6]];   // LED mast, sodium Peitschenmast, post-top: colour and strength
+const ENV_LAMP = [[1, 0.93, 0.82, 6.2], [1, 0.66, 0.32, 6.2], [1, 0.82, 0.58, 2.6]];
 
-// ---------- shader patch for the world materials ----------
 function envUniforms() {
   const U = ENV.U = {
     envOn: { value: 0 }, envWet: { value: 0 }, envLampEm: { value: 0 }, envSkyR: { value: new THREE.Vector3() }, envBas: { value: new THREE.Vector3(1, 1, 1) }, envWinOn: { value: new THREE.Vector3() },
@@ -73,7 +61,6 @@ const ENV_GLSL = {
     '#endif',
     'float envH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }',
     'float envNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(envH(i), envH(i + vec2(1.0, 0.0)), f.x), mix(envH(i + vec2(0.0, 1.0)), envH(i + vec2(1.0, 1.0)), f.x), f.y); }',
-    // Dipped beam: wide and flat, a sharp cut-off just below the horizontal that rises on the kerb side
     'float envSpot(vec3 P, vec4 S, vec2 f, out vec3 l, out float r2) {',
     '  vec3 d = P - S.xyz; r2 = dot(d, d); l = -d * inversesqrt(r2 + 0.0001);',
     '  float fw = dot(d.xz, f); if (fw < 0.4) return 0.0;',
@@ -122,7 +109,6 @@ const ENV_GLSL = {
     '    else outgoingLight += diffuseColor.rgb * (envWinOn.z * 0.75); }',
     '#endif',
     '}'].join('\n'),
-  // Unlit materials (traffic signs, far trees): follow the ambient light; signs reflect the headlights back
   basic: () => [
     'if (envOn > 0.5) {',
     '  vec3 eD = envBas;',
@@ -151,7 +137,6 @@ function envPatch(m, kind) {
   m.customProgramCacheKey = () => 'env:' + kind + win + ':' + key0;
   m.needsUpdate = true; ENV.patched++;
 }
-// Find the world materials. Road surfaces are recognised by their colour (world.js) and get wet properly.
 function envPatchScene() {
   const lin = (h) => new THREE.Color(h).convertSRGBToLinear(), near = (a, b) => Math.abs(a.r - b.r) + Math.abs(a.g - b.g) + Math.abs(a.b - b.b) < 0.004;
   const road = [0x4a4d53, 0x595c62, 0x42454a, 0x686b71, 0xa5503f, 0xf0f0ee, 0x6b6259].map(lin), walk = [0xb4b0a8, 0xd4d0c7, 0xa9a59c].map(lin);
@@ -168,7 +153,6 @@ function envPatchScene() {
   });
 }
 
-// ---------- sky for everything but the default day ----------
 function envSkyMaterial() {
   const v3 = () => ({ value: new THREE.Vector3() });
   return new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false,
@@ -194,13 +178,8 @@ function envSkyMaterial() {
       '  gl_FragColor = vec4(c, 1.0); }'].join('\n') });
 }
 
-// ---------- reflections: an environment map made from the sky (image-based lighting) ----------
-// Standard/Physical materials (cockpit, cars, roads) reflect it. It gives them reflections only: their
-// ambient light still comes from the hemisphere light, so nothing gets brighter or darker overall.
-// (Before, the env map also added its light as ambient: dark, baked cockpit textures went wrong.)
 if (typeof THREE !== 'undefined' && THREE.ShaderChunk.lights_fragment_maps.indexOf('ENV_NO_IBL_DIFFUSE') < 0)
   THREE.ShaderChunk.lights_fragment_maps = THREE.ShaderChunk.lights_fragment_maps.replace('iblIrradiance += getLightProbeIndirectIrradiance( geometry, maxMipLevel );', '/* ENV_NO_IBL_DIFFUSE */');
-// HDR sky photo as a material for the reflection scene (js/models_tex.js: raw RGBE, top row first)
 function envHdrMat(k) {
   ENV.hdr = ENV.hdr || {}; if (k in ENV.hdr) return ENV.hdr[k];
   if (!MODELS_HDR[k]) return (ENV.hdr[k] = null);
@@ -218,34 +197,27 @@ function envHdrMat(k) {
 function envReflect() {
   if (!ENV.pm) {
     ENV.pm = new THREE.PMREMGenerator(renderer); const s = ENV.eScene = new THREE.Scene(), R = 50;
-    // Sky as in the view, in linear light. The PMREM target is RGBE-encoded: a ShaderMaterial must encode
-    // its output itself (linearToOutputTexel), or the alpha of 1.0 reads as a huge exponent and the whole map
-    // turns to NaN: that is what made the cockpit black in the first attempt.
     const fs = (src) => src.replace(/gl_FragColor = vec4\(c, 1\.0\);\s*}$/, 'gl_FragColor = linearToOutputTexel(vec4(pow(max(c, 0.0), vec3(2.2)), 1.0)); }');
     const def = ENV.base.sky; ENV.eSkyDef = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, vertexShader: def.vertexShader, fragmentShader: fs(def.fragmentShader) });
     const su = Object.assign({}, ENV.skyMat.uniforms, { uLin: { value: 0 } }); ENV.eSkyN = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: su, vertexShader: ENV.skyMat.vertexShader, fragmentShader: fs(ENV.skyMat.fragmentShader) });
     ENV.eSky = new THREE.Mesh(new THREE.SphereGeometry(R, 48, 24), ENV.eSkyDef); s.add(ENV.eSky);
-    // Ground below, and a low band of buildings and trees around the horizon (darker than the sky, with some rows of lit and dark windows)
     const bc = document.createElement('canvas'); bc.width = 512; bc.height = 64; const g = bc.getContext('2d'), r = mulberry32(31);
     for (let x = 0; x < 512;) { const w = 14 + r() * 40, h = 20 + r() * 44, v = 150 + r() * 90; g.fillStyle = 'rgb(' + v + ',' + v + ',' + v + ')'; g.fillRect(x, 64 - h, w, h); for (let y = 64 - h + 4; y < 60; y += 7) for (let xx = x + 3; xx < x + w - 4; xx += 6) { g.fillStyle = 'rgba(40,50,60,0.5)'; g.fillRect(xx, y, 3, 4); } x += w; }
     for (let i = 0; i < 40; i++) { g.fillStyle = 'rgba(90,120,80,0.6)'; g.beginPath(); g.arc(r() * 512, 50 + r() * 14, 6 + r() * 12, 0, 7); g.fill(); }
     const bt = new THREE.CanvasTexture(bc); bt.wrapS = THREE.RepeatWrapping; bt.repeat.set(3, 1);
-    ENV.eBand = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.9, R * 0.9, 9.5, 64, 1, true).translate(0, 3.5, 0), new THREE.MeshBasicMaterial({ map: bt, side: THREE.BackSide, alphaTest: 0.5 /* no blending: it would corrupt the RGBE alpha */ })); s.add(ENV.eBand);
+    ENV.eBand = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.9, R * 0.9, 9.5, 64, 1, true).translate(0, 3.5, 0), new THREE.MeshBasicMaterial({ map: bt, side: THREE.BackSide, alphaTest: 0.5 })); s.add(ENV.eBand);
     ENV.eGround = new THREE.Mesh(new THREE.CircleGeometry(R * 0.95, 48).rotateX(-Math.PI / 2).translate(0, -1.25, 0), new THREE.MeshBasicMaterial()); s.add(ENV.eGround);
   }
   const cur = ENV.cur, def = !cur || cur.def, f = scene.fog.color, lin = (v) => (def ? v : Math.pow(v, 2.2));
-  // Fog colour is linear for the default day and a screen colour otherwise (see envApply)
   const fr = lin(f.r), fg = lin(f.g), fb = lin(f.b), k = SIM.env && SIM.env.dark ? 0.6 : 1;
   ENV.eSky.material = def ? ENV.eSkyDef : ENV.eSkyN;
   ENV.eGround.material.color.setRGB(fr * 0.12 * k + 0.008, fg * 0.12 * k + 0.008, fb * 0.11 * k + 0.008);
   ENV.eBand.material.color.setRGB(fr * 0.42 * k, fg * 0.44 * k, fb * 0.44 * k);
-  // A photographed sky (HDRI) where one fits the time and weather: real streets, trees and clouds in the reflections
   const T = cur ? SIM.opt.time : 'tag', Wn = cur ? SIM.opt.weather : 'klar';
   const hk = T === 'tag' ? (Wn === 'klar' ? 'day' : 'cloud') : T === 'abend' ? (Wn === 'klar' || Wn === 'bewoelkt' ? 'dusk' : 'cloud') : null, hm = hk && envHdrMat(hk);
   ENV.eBand.visible = ENV.eGround.visible = !hm;
   if (hm) {
     const H = MODELS_HDR[hk].meta, U = hm.uniforms, so = SIM.sunOff || new THREE.Vector3(-100, 124, 70);
-    // turn the photo so its sun stands where the scene's sun is; scale it to the brightness of the sky in the view
     U.uRot.value = Math.atan2(so.z, so.x) - (H.sunU - 0.5) * 2 * Math.PI;
     U.uK.value = (0.2126 * fr + 0.7152 * fg + 0.0722 * fb) * (T === 'abend' ? 0.9 : 1) * (Wn === 'nebel' ? 0.6 : Wn === 'regen' ? 0.75 : 1) / H.meanUp;
     ENV.eSky.material = hm;
@@ -253,10 +225,6 @@ function envReflect() {
   const rt = ENV.pm.fromScene(ENV.eScene, 0, 0.1, 100); if (ENV.envRT) ENV.envRT.dispose(); ENV.envRT = rt; scene.environment = rt.texture;
 }
 
-// ---------- PBR surfaces: road and pavement get photo-scanned albedo and normal maps ----------
-// (js/models_tex.js, CC0 from Poly Haven). The Lambert materials world.js builds are swapped for
-// MeshStandardMaterial with the same colour once the images are decoded; their macro shading and
-// night/rain patches carry over. Without js/models_tex.js nothing changes.
 const ENV_TEX = { img: {}, ready: null, surf: [] };
 ENV_TEX.ready = Promise.all(Object.keys(MODELS_TEX).map((k) => new Promise((ok) => { const im = new Image(); im.onload = im.onerror = () => ok(); im.src = MODELS_TEX[k]; ENV_TEX.img[k] = im; })));
 function envSurfaces() {
@@ -264,9 +232,6 @@ function envSurfaces() {
   ENV_TEX.ready.then(() => {
     const tex = (k, srgb, tile) => { const t = new THREE.Texture(ENV_TEX.img[k]); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy()); const r = 1 / (0.22 * tile); t.repeat.set(r, r); if (srgb) t.encoding = THREE.sRGBEncoding; t.needsUpdate = true; return t; };
     if (!ENV_TEX.img.asph_d || !ENV_TEX.img.asph_d.width) return;
-    // one texture tile: 2.1 m of asphalt, 1.8 m of pavers (their real sizes)
-    // Rain keeps its own wet look (darker, lamp and sky reflections in the shader patch above); a roughness map
-    // and stronger env reflections were tried for it and washed the road out, so the surfaces stay matt here.
     const set = { 0.16: { d: tex('asph_d', 1, 2.1), n: tex('asph_n', 0, 2.1), ns: 0.9 }, 0.1: { d: tex('pave_d', 1, 1.8), n: tex('pave_n', 0, 1.8), ns: 1 } };
     const swap = new Map();
     scene.traverse((o) => {
@@ -275,7 +240,6 @@ function envSurfaces() {
       let n = swap.get(m);
       if (!n) {
         const S = set[m.map.macro];
-        // Physical only for 'reflectivity': at the default the low sun glared off dry asphalt and washed the road out
         n = new THREE.MeshPhysicalMaterial({ color: m.color, map: S.d, normalMap: S.n, roughness: 1, metalness: 0, reflectivity: 0.2, normalScale: new THREE.Vector2(S.ns, S.ns), envMapIntensity: 0.12, side: m.side,
           polygonOffset: m.polygonOffset, polygonOffsetFactor: m.polygonOffsetFactor, polygonOffsetUnits: m.polygonOffsetUnits });
         n.onBeforeCompile = m.onBeforeCompile; if (m.customProgramCacheKey) n.customProgramCacheKey = m.customProgramCacheKey;
@@ -287,10 +251,6 @@ function envSurfaces() {
   });
 }
 
-// ---------- house walls, roofs, kerbs, bark, cobble bands: photo detail and relief (same CC0 set) ----------
-// Walls: the window tiles of scenery.js (2 x 2 bays of 3 m) get plaster or brick in the wall area, a normal
-// map with the plaster/brick relief plus window reveals, frames and sills, and glossy glass that reflects
-// the street. The window layout below must match windowTile() in scenery.js.
 const ENV_BAY = { x: 78, y: 56, w: 100, h: 128 };
 function envDetail() {
   if (!ENV_TEX.ready) return;
@@ -300,18 +260,15 @@ function envDetail() {
     const canvasTex = (c) => { const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = an; return t; };
     const imgTex = (k, srgb) => { const t = new THREE.Texture(I[k]); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = an; if (srgb) t.encoding = THREE.sRGBEncoding; t.needsUpdate = true; return t; };
     const tile = (g, im, S, step) => { for (let y = 0; y < S; y += step) for (let x = 0; x < S; x += step) g.drawImage(im, x, y, step, step); };
-    // wall area of a 512 tile: everything but window frames and sills
     const wallClip = (g, k) => { g.beginPath(); g.rect(0, 0, 512 * k, 512 * k); const B = ENV_BAY;
       for (let ty = 0; ty < 2; ty++) for (let tx = 0; tx < 2; tx++) { const x = tx * 256 + B.x, y = ty * 256 + B.y; g.rect((x - 12) * k, (y - 8) * k, (B.w + 24) * k, (B.h + 23) * k); }
       g.clip('evenodd'); };
     const facade = (src, style) => {
       const brick = style === 'brick', g = src.image.getContext('2d');
-      // albedo: plaster mottling multiplied into the painted wall, or photographed bricks
       g.save(); wallClip(g, 1);
       if (brick) { g.globalAlpha = 1; tile(g, I.brick_d, 512, 256); }
-      else { g.globalCompositeOperation = 'multiply'; g.globalAlpha = 0.55; tile(g, I.plas_d, 512, 256); }   // one plaster tile per 3 m bay: no visible grid
+      else { g.globalCompositeOperation = 'multiply'; g.globalAlpha = 0.55; tile(g, I.plas_d, 512, 256); }
       g.restore(); src.needsUpdate = true;
-      // normal map (1024): relief in the wall, then the window: frame standing out, reveal going in, a sill
       const nc = document.createElement('canvas'); nc.width = nc.height = 1024; const n = nc.getContext('2d');
       n.fillStyle = 'rgb(128,128,255)'; n.fillRect(0, 0, 1024, 1024);
       n.save(); wallClip(n, 2); tile(n, brick ? I.brick_n : I.plas_n, 1024, brick ? 512 : 256); n.restore();
@@ -321,14 +278,10 @@ function envDetail() {
       for (let ty = 0; ty < 2; ty++) for (let tx = 0; tx < 2; tx++) {
         const x = (tx * 256 + B.x) * 2, y = (ty * 256 + B.y) * 2, w = B.w * 2, h = B.h * 2, f = 16, e = 7;
         n.fillStyle = 'rgb(128,128,255)'; n.fillRect(x - f, y - f, w + 2 * f, h + 2 * f);
-        // frame: outer edges bevelled outwards
         n.fillStyle = N(0, 0.7); n.fillRect(x - f, y - f, w + 2 * f, e); n.fillStyle = N(0, -0.7); n.fillRect(x - f, y + h + f - e, w + 2 * f, e);
         n.fillStyle = N(-0.7, 0); n.fillRect(x - f, y - f, e, h + 2 * f); n.fillStyle = N(0.7, 0); n.fillRect(x + w + f - e, y - f, e, h + 2 * f);
-        // reveal: the glass sits back, its edges face into the opening
         n.fillStyle = N(0, -0.8); n.fillRect(x, y, w, 12); n.fillStyle = N(0.8, 0); n.fillRect(x, y, 12, h); n.fillStyle = N(-0.8, 0); n.fillRect(x + w - 12, y, 12, h); n.fillStyle = N(0, 0.8); n.fillRect(x, y + h - 8, w, 8);
-        // sill: top face up, front edge down
         n.fillStyle = N(0, 0.85); n.fillRect(x - 24, y + h + 12, w + 48, 10); n.fillStyle = N(0, -0.6); n.fillRect(x - 24, y + h + 26, w + 48, 6);
-        // glass: smooth (roughness map: green channel)
         r.fillStyle = 'rgb(46,46,46)'; r.fillRect(x / 2 + 3, y / 2 + 3, w / 2 - 6, h / 2 - 6);
       }
       const nt = canvasTex(nc), rt = canvasTex(rc); nt.repeat.copy(src.repeat); rt.repeat.copy(src.repeat); return { nt, rt };
@@ -341,7 +294,7 @@ function envDetail() {
       if (!o.isMesh || !o.material || Array.isArray(o.material) || o.material.userData.envP) return; const m = o.material, fx = m.map && m.map.fx;
       if (m.isMeshLambertMaterial && (fx === 'plain' || fx === 'shutter' || fx === 'brick')) swap(o, () => {
         const F = facade(m.map, fx), n = phys(m, { normalMap: F.nt, roughnessMap: F.rt, envMapIntensity: 0.22 });
-        if (fx !== 'brick') n.color = m.color.clone().multiplyScalar(1.06);   // the plaster pass darkens the paint a little
+        if (fx !== 'brick') n.color = m.color.clone().multiplyScalar(1.06);
         return n; });
       else if (m.isMeshLambertMaterial && fx === 'roof') swap(o, () => {
         if (!roofT) { roofT = { d: imgTex('roof_d', true), n: imgTex('roof_n') }; }
@@ -350,11 +303,9 @@ function envDetail() {
         if (!barkT) { barkT = { d: imgTex('bark_d', true), n: imgTex('bark_n') }; barkT.d.repeat.set(1, 2); }
         return phys(m, { map: barkT.d, normalMap: barkT.n, color: m.color.clone().multiplyScalar(1.6) }); });
       else if (m.isMeshLambertMaterial && !m.map && !m.vertexColors && kerbC.some((c) => near(c, m.color)) && !o.isInstancedMesh) swap(o, () => {
-        // kerbstones: granite, 0.22 UV units per metre (world.js), one tile per 1.2 m; colour lifted to keep the old brightness
         if (!granT) { granT = { d: imgTex('gran_d', true), n: imgTex('gran_n') }; const r = 1 / (0.22 * 1.2); granT.d.repeat.set(r, r); }
         return phys(m, { map: granT.d, normalMap: granT.n, color: m.color.clone().multiplyScalar(1.65), polygonOffset: m.polygonOffset, polygonOffsetFactor: m.polygonOffsetFactor, polygonOffsetUnits: m.polygonOffsetUnits }); });
     });
-    // 30-zone cobble bands: photographed setts in the decal atlas (cell DECAL.cobble), soft at both ends
     const dt = SCENERY.decalTex, cell = DECAL.cobble;
     if (dt && cell && I.cob_d && I.cob_d.width) {
       const g = dt.image.getContext('2d'), [cx, cy, cw, ch] = cell; g.save(); g.clearRect(cx, cy, cw, ch);
@@ -362,8 +313,6 @@ function envDetail() {
       g.globalCompositeOperation = 'destination-in'; const gr = g.createLinearGradient(cx, 0, cx + cw, 0); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.04, 'rgba(0,0,0,0.95)'); gr.addColorStop(0.96, 'rgba(0,0,0,0.95)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
       g.fillStyle = gr; g.fillRect(cx, cy, cw, ch); g.restore(); dt.needsUpdate = true;
     }
-    // Cockpit: leather grain on the wheel, a fine soft-touch grain on dashboard and door plastics. Their baked
-    // maps share one UV atlas, so the grain samples the normal map at its own, finer scale (K = repeats per UV unit).
     const leat = imgTex('leat_n'), GR = { WheelLeather: [12, 0.7], SoftTopW: [14, 0.45], SoftTop: [70, 0.35], Trim: [80, 0.3], SeatSide: [45, 0.5] };
     if (I.leat_n && I.leat_n.width) carGroup.traverse((o) => { if (!o.isMesh) return; for (const m of [].concat(o.material)) {
       const q = GR[m.name]; if (!q || !m.isMeshStandardMaterial || m.userData.grain) continue; m.userData.grain = 1;
@@ -374,7 +323,6 @@ function envDetail() {
   });
 }
 
-// ---------- glows: one instanced billboard mesh for lamp heads and vehicle lamps ----------
 function envGlowBuild() {
   const max = ENV.lamps.length + 320, g = new THREE.InstancedBufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
@@ -390,7 +338,6 @@ function envGlowBuild() {
   g.instanceCount = 0; ENV.gMax = max;
 }
 
-// ---------- rain streaks around the camera ----------
 function envRainBuild() {
   const N = 9000, pos = new Float32Array(N * 6), end = new Float32Array(N * 2), spd = new Float32Array(N * 2), r = mulberry32(77);
   for (let i = 0; i < N; i++) { const x = r() * 30, y = r() * 20, z = r() * 30, s = 0.8 + r() * 0.45; pos.set([x, y, z, x, y, z], i * 6); end[i * 2 + 1] = 1; spd[i * 2] = spd[i * 2 + 1] = s; }
@@ -411,7 +358,6 @@ function envRainBuild() {
   const ls = ENV.rain = new THREE.LineSegments(g, m); ls.frustumCulled = false; ls.visible = false; ls.renderOrder = 6; ls.userData.envSkip = true; scene.add(ls);
 }
 
-// ---------- windscreen: drops and wipers, drawn on a sheet of "glass" in front of the driver ----------
 function envScreenBuild() {
   const g = new THREE.BufferGeometry(), x0 = 2.4, y0 = 0.955, x1 = 1.63, y1 = 1.56, w = 0.82, len = Math.hypot(x1 - x0, y1 - y0);
   g.setAttribute('position', new THREE.Float32BufferAttribute([x0, y0, -w, x0, y0, w, x1, y1, w, x1, y1, -w], 3));
@@ -424,7 +370,6 @@ function envScreenBuild() {
       'const float TH = 1.46, TC = 1.3;',
       'float h1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }',
       'vec2 h2(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }',
-      // Seconds since the blade last passed this angle
       'float since(float a) { float p1 = acos(clamp(1.0 - 2.0 * a / TH, -1.0, 1.0)) / 6.2832, ph = fract(uWt / TC); float d1 = ph - p1; if (d1 < 0.0) d1 += 1.0; float d2 = ph - (1.0 - p1); if (d2 < 0.0) d2 += 1.0; float s = min(d1, d2) * TC; return s > uWt ? 999.0 : s; }',
       'void wiper(vec2 piv, float r0, float r1, float th, inout float age, inout float blade) {',
       '  vec2 q = g - piv; float r = length(q), a = atan(q.y, q.x);',
@@ -443,7 +388,6 @@ function envScreenBuild() {
       '    float delay = h1(id + 9.1) * (L == 1 ? 1.6 : L == 0 ? 4.0 : 9.0) / uRain; if (age < delay) continue;',
       '    vec2 n = (g - c) / rad; n.y *= 0.86; float dd = length(n); if (dd > 1.0) continue;',
       '    float grow = smoothstep(0.0, 0.25, age - delay);',
-      // A drop shows the world upside down: bright below, dark above, a dark rim and a small highlight
       '    vec3 dc = uAmb * mix(1.4, 0.62, smoothstep(-0.7, 0.7, n.y)) * (1.0 - 0.4 * smoothstep(0.6, 1.0, dd)) + vec3(0.9) * smoothstep(0.35, 0.0, length(n - vec2(-0.3, 0.35))) * (0.25 + uAmb.g);',
       '    float da = smoothstep(1.0, 0.7, dd) * 0.55 * grow; col = mix(col, dc, da); al = max(al, da);',
       '  }',
@@ -452,7 +396,6 @@ function envScreenBuild() {
   const mesh = ENV.screen = new THREE.Mesh(g, m); mesh.layers.set(1); mesh.frustumCulled = false; mesh.renderOrder = 8; mesh.visible = false; mesh.userData.envSkip = true; carGroup.add(mesh);
 }
 
-// ---------- setup ----------
 function envBindOptions() {
   const o = SIM.opt; if (!ENV_TIMES[o.time]) o.time = 'tag'; if (!ENV_WX[o.weather]) o.weather = 'klar';
   for (const [id, k] of [['oTime', 'time'], ['oWeather', 'weather']]) { const el = document.getElementById(id); if (!el) continue; el.value = o[k]; el.onchange = () => { o[k] = el.value; saveOpt(); envApply(); }; }
@@ -462,22 +405,18 @@ export function envInit() {
   envUniforms();
   const hemi = scene.children.find((o) => o.isHemisphereLight), sun = SIM.sun, hill = SIM.sky.children[0];
   ENV.hemi = hemi; ENV.hill = hill;
-  // The look of the default day, to go back to
   ENV.base = { sunC: sun.color.clone(), sunI: sun.intensity, hS: hemi.color.clone(), hG: hemi.groundColor.clone(), hI: hemi.intensity, fog: scene.fog.color.clone(), fogN: scene.fog.near, fogF: scene.fog.far, bg: scene.background.clone(),
     exp: renderer.toneMappingExposure, sky: SIM.sky.material, hill: hill ? hill.material.color.clone() : null, cloud: SIM.cloudMat ? SIM.cloudMat.color.clone() : null };
   ENV.clouds = scene.children.filter((o) => o.isMesh && o.material === SIM.cloudMat);
   ENV.lamps = (SCENERY.lamps && SCENERY.lamps.length) ? SCENERY.lamps : (W3.lamps || []).map((l) => ({ x: l.x + Math.cos(l.h) * 0.9, y: 7.4, z: l.z + Math.sin(l.h) * 0.9, kind: 0 }));
   ENV.skyMat = envSkyMaterial(); envGlowBuild(); envRainBuild(); envScreenBuild();
-  // Inside the car the sky is mostly hidden by the roof and pillars: the cockpit reflects it only weakly
   carGroup.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) if (m.isMeshStandardMaterial && m.userData.envK == null) { m.userData.envK = 1; m.envMapIntensity = /Glass|Piano|Lens/.test(m.name) ? 0.5 : 0.3; } });
   envSurfaces(); envDetail();
   ENV.ready = true; envBindOptions();
-  // ?time=nacht&weather=regen in the address overrides the saved setting (for testing)
   const q = (k) => (location.search.match(new RegExp('[?&]' + k + '=(\\w+)')) || [])[1];
   if (ENV_TIMES[q('time')]) SIM.opt.time = q('time'); if (ENV_WX[q('weather')]) SIM.opt.weather = q('weather');
   envApply();
 }
-// Time of day and weather from the console or a test (debug: envSet('nacht', 'regen'))
 export function envSet(time, weather) { if (ENV_TIMES[time]) SIM.opt.time = time; if (ENV_WX[weather]) SIM.opt.weather = weather; for (const [id, k] of [['oTime', 'time'], ['oWeather', 'weather']]) { const el = document.getElementById(id); if (el) el.value = SIM.opt[k]; } envApply(); }
 
 function envApply() {
@@ -487,7 +426,6 @@ function envApply() {
   ENV.cur = { T, W, def }; ENV.on = !def; ENV.lx = 1e9;
   for (const c of ENV.clouds) c.visible = W.cloud === 0;
   if (def) {
-    // Exactly the scene init3D built
     sun.color.copy(B.sunC); sun.intensity = B.sunI; hemi.color.copy(B.hS); hemi.groundColor.copy(B.hG); hemi.intensity = B.hI;
     scene.fog.color.copy(B.fog); scene.fog.near = B.fogN; scene.fog.far = B.fogF; scene.background.copy(B.bg); renderer.toneMappingExposure = B.exp;
     SIM.sky.material = B.sky; if (ENV.hill) { ENV.hill.material.color.copy(B.hill); ENV.hill.visible = true; } if (SIM.cloudMat) SIM.cloudMat.color.copy(B.cloud);
@@ -504,7 +442,6 @@ function envApply() {
   sun.color.copy(gc(T.sunC, W.grey * 0.7)); sun.intensity = T.sunI * W.sunK;
   hemi.color.copy(gc(T.hS, W.grey * 0.8)); hemi.groundColor.copy(gc(T.hG, W.grey * 0.5)); hemi.intensity = T.hI * W.hemiK * (T.dark && W.cloud ? 0.85 : 1);
   SIM.sunOff = new THREE.Vector3(T.sun[0], T.sun[1], T.sun[2]);
-  // Fog and sky share one colour at the horizon (fog is mixed in after tone mapping, so these are screen colours)
   const day = T.dark ? 0 : 1, fg = grey(T.fog, W.grey).map((v) => v * (W.grey ? (day ? 0.98 : 1.15) * W.dim : 1));
   scene.fog.color.setRGB(fg[0], fg[1], fg[2]); scene.background.setRGB(fg[0], fg[1], fg[2]);
   scene.fog.near = Math.max(1, T.fogN * W.fogN); scene.fog.far = T.fogF * W.fogF * (W.skyFog >= 1 && T.dark ? 0.85 : 1);
@@ -516,7 +453,6 @@ function envApply() {
   SIM.sky.material = ENV.skyMat;
   if (ENV.hill) { ENV.hill.visible = W.skyFog < 1; ENV.hill.material.color.setRGB(fg[0] * 0.8, fg[1] * 0.82, fg[2] * 0.85).convertSRGBToLinear(); }
   if (SIM.cloudMat) SIM.cloudMat.color.setRGB(T.cloud[0], T.cloud[1], T.cloud[2]).convertSRGBToLinear();
-  // Shader side
   const amb = 0.55 * W.hemiK + 0.45 * W.sunK;
   U.envOn.value = 1; U.envWet.value = W.wet; U.envLampEm.value = T.lamps * 2.6; U.envWinOn.value.fromArray(T.win);
   U.envBas.value.set(T.bas[0] * amb, T.bas[1] * amb, T.bas[2] * amb);
@@ -528,19 +464,16 @@ function envApply() {
   envReflect();
 }
 
-// The mirror images are drawn in linear light and encoded when shown: give them the fog and sky in linear too
 export function envMirror(on) {
   if (!ENV.ready || !ENV.on) return;
   const f = scene.fog.color;
   if (on) { ENV.fogKeep = ENV.fogKeep || new THREE.Color(); ENV.fogKeep.copy(f); f.setRGB(Math.pow(f.r, 2.2), Math.pow(f.g, 2.2), Math.pow(f.b, 2.2)); } else f.copy(ENV.fogKeep);
   ENV.skyMat.uniforms.uLin.value = on ? 1 : 0; ENV.glow.material.uniforms.uI.value = on ? 0.5 : 1;
 }
-// ---------- every frame (from render) ----------
 export function envFrame() {
   if (!ENV.ready) return;
   const now = performance.now(), dt = Math.min(0.1, (now - (ENV.last || now)) / 1000); ENV.last = now; ENV.frame++;
   const cur = ENV.cur, U = ENV.U, sm = ENV.screen.material.uniforms;
-  // Wipers finish their sweep before they stop
   const T_C = 1.3, want = !!P.wiper;
   if (ENV.wRun) { const ph0 = (ENV.wt / T_C) % 1; ENV.wt += dt; if (!want && (ENV.wt / T_C) % 1 < ph0) { ENV.wt = Math.round(ENV.wt / T_C) * T_C; ENV.wRun = false; ENV.idle = 0; } }
   else { ENV.idle += dt; if (want) { ENV.wRun = true; } }
@@ -549,9 +482,7 @@ export function envFrame() {
   if (ENV.screen.visible) { sm.uWt.value = ENV.wt; sm.uIdle.value = ENV.wRun ? 0 : ENV.idle; sm.uT.value = now / 1000; }
   if (!ENV.on) return;
   const T = cur.T, W = cur.W, dark = T.dark, c = Math.cos(P.h), s = Math.sin(P.h), cx = carGroup.position.x, cz = carGroup.position.z;
-  // The demonstration drive switches lights and wipers on by itself
   if (AP.on) { if (dark || W.rain || W.skyFog >= 1) P.lights = true; if (W.rain) P.wiper = true; }
-  // Nearest street lamps light the road
   if (T.lamps > 0 && (ENV.frame % 20 === 0 || hyp(P.x - ENV.lx, P.z - ENV.lz) > 5)) {
     ENV.lx = P.x; ENV.lz = P.z; const fx = P.x + c * 25, fz = P.z + s * 25, L = ENV.lamps, near = [];
     for (let i = 0; i < L.length; i++) { const dx = L[i].x - fx, dz = L[i].z - fz, d2 = dx * dx + dz * dz; if (d2 < 32400) near.push([d2, i]); }
@@ -562,19 +493,16 @@ export function envFrame() {
       v.set(l.x, l.y, l.z, Math.max(0.001, k[3] * fade)); U.envLC.value[i].set(k[0], k[1], k[2]);
     }
   }
-  // Headlight cones: the player's two lamps, then the nearest moving vehicles
   let ns = 0; const Sv = U.envS.value, SD = U.envSD.value, lit = dark || W.rain > 0 || W.skyFog >= 1, hk = dark ? 1 : 0.35;
   if (P.lights) for (const sd of [-1, 1]) { Sv[ns].set(cx + c * 3.5 - s * 0.62 * sd, 0.66, cz + s * 3.5 + c * 0.62 * sd, 3400 * hk); SD[ns++].set(c, s); }
   const rm = ENV.rain.material.uniforms; rm.uHead.value.set(cx + c * 3.5, 0.66, cz + s * 3.5, P.lights && dark ? 1 : 0); rm.uHD.value.set(c, s);
-  // Glows on vehicle lamps (head and tail), and their cones on the road
-  // Slots 0..319 are for vehicles, the street lamps follow
   const A = ENV.gA, n0 = ENV.lamps.length, cand = []; let gi = 0;
   if (lit) {
     const cam = ENV.camW || (ENV.camW = new THREE.Vector3()); carGroup.updateMatrixWorld(true); camera.getWorldPosition(cam);
     const one = (v) => {
       if (v.parked || v.type === 'ped' || v.ball || !(v.len > 1)) return; const dx = v.x - P.x, dz = v.z - P.z, d2 = dx * dx + dz * dz; if (d2 > 90000) return;
       const vc = Math.cos(v.h), vs = Math.sin(v.h), big = v.type === 'truck' || v.type === 'bus', bike = v.type === 'bike', hy = big ? 0.9 : bike ? 0.95 : 0.68, ty = big ? 1.05 : bike ? 0.8 : 0.9, hl = v.len / 2 + 0.06, hw = bike ? 0 : v.wid / 2 - 0.28;
-      const tcx = (cam.x - v.x), tcz = (cam.z - v.z), dl = Math.hypot(tcx, tcz) || 1, face = (tcx * vc + tcz * vs) / dl;   // +1: we look at its front
+      const tcx = (cam.x - v.x), tcz = (cam.z - v.z), dl = Math.hypot(tcx, tcz) || 1, face = (tcx * vc + tcz * vs) / dl;
       if (d2 < 19600 && face > -0.2 && !bike) cand.push([d2, v, vc, vs, hl, hy]);
       for (const sd of bike ? [0] : [-1, 1]) {
         if (gi + 2 > 320) return;

@@ -1,4 +1,3 @@
-// Recorded examiner sentences (made by tools/make_voices.py)
 export const VOICE = {
  "de": {
   "Bitte biegen Sie an der nächsten Einmündung nach links ab.": "de_be2fbc4b49.m4a",

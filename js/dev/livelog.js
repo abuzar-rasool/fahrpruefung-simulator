@@ -1,7 +1,3 @@
-// Live drive log (diagnostics). Active only with ?live in the address; otherwise this file does nothing.
-// Keeps the last 15 s of the drive (every 0.2 s of sim time) and, for each examiner fault, sends the fault,
-// that buffer, the junction context and a screenshot to tools/livelog_server.py on http://localhost:8766.
-// It only reads game state. Every hook keeps the original return value, and every error is caught.
 import { SIM } from '../core/state.js';
 import { busOn } from '../core/events.js';
 import { MAP, sigState, yieldsTo } from '../core/map.js';
@@ -23,7 +19,6 @@ import { render, renderer } from '../render/view.js';
     ev.sid = L.sid; ev.wall = new Date().toISOString();
     let body; try { body = JSON.stringify(ev); } catch (e) { L.failed++; return; }
     try {
-      // text/plain keeps it a "simple" CORS request (no preflight)
       fetch(URL_EV, { method: 'POST', mode: 'cors', headers: { 'Content-Type': 'text/plain' }, body }).then(() => { L.sent++; }, () => { L.failed++; });
     } catch (e) { L.failed++; }
   }
@@ -37,11 +32,9 @@ import { render, renderer } from '../render/view.js';
       waitT: r1(P.waitT), lookAt: P.lookAt || null, yaw: r2(P.lookYaw), pitch: r2(P.lookPitch), ht: HT.on ? (HT.face ? 'face' : 'noface') : 'off', hy: HT.on && HT.raw && HT.zero ? r2(HT.raw.yaw - HT.zero.yaw) : null, sig: sigNow(P), stopSign: !!(P.apNode && P.e && !P.jx && P.apNode.stop && P.apNode.stop.includes(P.e.id)),
     };
   }
-  // Traffic light the player is approaching or crossing: 'g', 'y', 'r' ... (null when there is none)
   function sigNow(P) {
     try { const n = P.jx ? P.jx.node : P.apNode, c = P.jx ? P.conn : P.apConn; if (!n || n.type !== 'light' || !c) return null; return sigState(n, c.in.id, TR.time, c.turn); } catch (e) { return null; }
   }
-  // Every vehicle, cyclist and pedestrian within NEAR metres, in car coordinates (fwd ahead, rt to the right)
   function nearby(P) {
     const out = [], ch = Math.cos(P.h), sh = Math.sin(P.h);
     const add = (W, kind) => {
@@ -61,7 +54,6 @@ import { render, renderer } from '../render/view.js';
     return { t: r2(EX.t), trT: r2(TR.time), p: playerState(), look: lastLook(P), o: nearby(P) };
   }
 
-  // The junction the player is in, approaching (< 80 m) or just left, and who must give way to whom there
   function junction() {
     const P = EX.P; let n = null, pc = null, via = null;
     if (P.jx) { n = P.jx.node; pc = P.conn; via = 'in'; }
@@ -69,7 +61,7 @@ import { render, renderer } from '../render/view.js';
     else if (EX.lastExit && EX.t - EX.lastExit.t < 6) { n = EX.lastExit.node; pc = EX.lastExit.conn; via = 'leftAgo' + r1(EX.t - EX.lastExit.t) + 's'; }
     if (!n) return null;
     const j = { node: n.id, type: n.type, prio: n.prio || null, stop: n.stop || null, bend: !!n.bend, quiet: !!n.quiet, arrows: !!n.arrows, via, apDist: r1(P.apDist), player: cinfo(pc), rowFlag: !!(P.jx && P.jx.row), cars: [] };
-    try { if (n.type === 'light' && pc) j.signal = sigState(n, pc.in.id, TR.time, pc.turn); } catch (e) { /* ignore */ }
+    try { if (n.type === 'light' && pc) j.signal = sigState(n, pc.in.id, TR.time, pc.turn); } catch (e) { }
     for (const W of TR.veh) {
       if (Math.hypot(W.x - P.x, W.z - P.z) > NEAR) continue;
       const wc = W.conn && W.conn.node === n ? W.conn : W.apNode === n ? W.apConn : W.lastConn && W.lastConn.node === n ? W.lastConn : W.next && W.next.node === n ? W.next : null;
@@ -80,7 +72,6 @@ import { render, renderer } from '../render/view.js';
     return j;
   }
 
-  // Screenshot: draw a frame now and read it in the same task (the WebGL buffer is valid only until the browser composites)
   const shotCv = document.createElement('canvas'), tinyCv = document.createElement('canvas'); tinyCv.width = 32; tinyCv.height = 18;
   function screenshot() {
     const t0 = performance.now();
@@ -97,16 +88,15 @@ import { render, renderer } from '../render/view.js';
 
   function startSession(mode) {
     L.sid = Date.now().toString(36); L.buf.length = 0; L.acc = 0; L.trackAcc = 0; L.driving = true;
-    let env = null; try { env = prim(SIM.env); } catch (e) { /* ignore */ }
+    let env = null; try { env = prim(SIM.env); } catch (e) { }
     post({ type: 'start', seed: MAP.seed, mode, env, trans: SIM.opt && SIM.opt.trans, dens: SIM.opt && SIM.opt.dens, route: (MAP.route || []).map((x) => (x && x.id) || x).slice(0, 80), plan: (EX.plan || []).map(prim), ua: navigator.userAgent });
   }
   function endSession(reason) {
     if (!L.driving) return; L.driving = false;
-    let sum = null; try { sum = exSummary(); } catch (e) { /* ignore */ }
+    let sum = null; try { sum = exSummary(); } catch (e) { }
     post({ type: 'end', reason, seed: MAP.seed, mode: SIM.mode, t: r2(EX.t), summary: sum && prim(sum), faults: (EX.faults || []).map((f) => ({ t: r2(f.t), code: f.code, sev: f.sev, cat: f.cat, en: f.en, de: f.de, road: f.road })) });
   }
 
-  // ---- follow the drive through the event bus (core/events.js) ----
   busOn('step', (dt) => {
     if (SIM.state !== 'drive' && SIM.state !== 'crash') return;
     L.acc += dt; if (L.acc >= SAMPLE - 1e-6) { L.acc = 0; const s = sample(); if (s) { L.buf.push(s); if (L.buf.length > KEEP / SAMPLE) L.buf.shift(); } }
@@ -132,7 +122,7 @@ import { render, renderer } from '../render/view.js';
   busOn('menu', () => endSession('menu'));
   window.addEventListener('pagehide', () => {
     if (!L.driving) return; L.driving = false;
-    try { navigator.sendBeacon(URL_EV, new Blob([JSON.stringify({ type: 'end', reason: 'pagehide', sid: L.sid, wall: new Date().toISOString(), seed: MAP.seed, t: r2(EX.t), faults: (EX.faults || []).map((f) => ({ t: r2(f.t), code: f.code, sev: f.sev, en: f.en })) })], { type: 'text/plain' })); } catch (e) { /* ignore */ }
+    try { navigator.sendBeacon(URL_EV, new Blob([JSON.stringify({ type: 'end', reason: 'pagehide', sid: L.sid, wall: new Date().toISOString(), seed: MAP.seed, t: r2(EX.t), faults: (EX.faults || []).map((f) => ({ t: r2(f.t), code: f.code, sev: f.sev, en: f.en })) })], { type: 'text/plain' })); } catch (e) { }
   });
   console.info('[livelog] active: faults go to ' + URL_EV);
 })();

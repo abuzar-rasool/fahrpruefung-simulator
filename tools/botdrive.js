@@ -1,8 +1,3 @@
-// Bot drive: the test bot (tools/testbot.js) drives the full exam route in the real page, town after town, the way a
-// careful learner should; any fault it gets points to a wrong rule or a broken route. It takes 1-2 min per town.
-//   node tools/botdrive.js 1-10            towns 1 to 10 (npm run test:bot = towns 1-10)
-//   node tools/botdrive.js 7 exam "BOT.wrong.stop = true"     with code run before driving (provoke a fault)
-// Environment: SHOT=<dir> saves a screenshot at the end of each town; V=1 also lists the praise.
 import fs from 'node:fs';
 import path from 'node:path';
 import { serve, browser, waitFor } from '../test/helpers/browser.js';
@@ -13,7 +8,6 @@ const [a, b = a] = range.split('-').map(Number);
 const bot = fs.readFileSync(path.join(ROOT, 'tools', 'testbot.js'), 'utf8');
 
 const srv = await serve(), br = await browser();
-// the bot is injected as code: this test page runs without the game's Content Security Policy
 const page = await (await br.newContext({ viewport: { width: 1280, height: 800 }, bypassCSP: true })).newPage();
 let errs = [];
 page.on('pageerror', (e) => errs.push(String(e)));

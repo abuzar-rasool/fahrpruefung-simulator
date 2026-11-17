@@ -1,4 +1,3 @@
-// Town generator, exam route and right-of-way rules (js/core/map.js)
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAP, yieldsTo, sigState } from '../../js/core/map.js';
@@ -59,8 +58,6 @@ test('priority road: a side-road car waits for the main road, never the other wa
   assert.ok(checked > 20, 'too few priority-road pairs found: ' + checked);
 });
 
-// Opposite left turners both have green and pass in front of each other (no give-way rule between them, StVO);
-// the AI handles the crossing paths because a car already in the junction goes first.
 const oppositeLefts = (a, b) => a.turn === 'left' && b.turn === 'left' && a.ai.d.x * b.ai.d.x + a.ai.d.z * b.ai.d.z < -0.7;
 
 test('traffic lights: crossing paths never have green at the same time unless one of them must give way', () => {

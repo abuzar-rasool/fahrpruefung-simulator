@@ -1,5 +1,3 @@
-// Application entry: starts a drive, runs the fixed-step simulation loop and draws each frame.
-// Layers: core (map, rules) -> sim (car, traffic, examiner) -> render / ui / audio read the sim state.
 import { busEmit } from '../core/events.js';
 import { MAP, seedFromSearch } from '../core/map.js';
 import { DT, SIM } from '../core/state.js';
@@ -23,7 +21,7 @@ import { bindOptions, camApply, loadKeyLayout, loadOpt, renderKeys } from '../ui
 import { bindInput } from './keys.js';
 
 export function startDrive(mode) {
-  if (!newTownGate(mode)) return;   // a new town for each drive reloads the page (ui/seedui.js)
+  if (!newTownGate(mode)) return;
   busEmit('beforeDrive', mode);
   SIM.mode = mode; SIM.help = mode !== 'exam'; $('drive').classList.toggle('real', !SIM.help); setRng(Math.random);
   startSimDrive(mode);
@@ -60,16 +58,14 @@ export function frame(now) {
   audioUpdate(real); render();
 }
 
-// Start-up, in a fixed order: settings and controls, the town and the car, the menus, then the 3D view and the loop
 export function boot() {
   Object.assign(APP, { startDrive, recover });
   loadOpt(); bindOptions(); renderKeys(); bindInput();
-  MAP.seed = seedFromSearch(location.search); startSimDrive('exam');   // the town and the car behind the menu
+  MAP.seed = seedFromSearch(location.search); startSimDrive('exam');
   loadModels(() => {
     init3D(); camApply(); loadKeyLayout(); seedUiInit();
     requestAnimationFrame(frame);
   });
 }
 window.addEventListener('DOMContentLoaded', boot);
-// Tests and ?debug: every module export also as a window name (dev/debug.js)
 if (navigator.webdriver || /[?&]debug\b/.test(location.search)) import('../dev/debug.js');

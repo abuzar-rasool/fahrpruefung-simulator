@@ -1,9 +1,7 @@
-// End-to-end: the real page in headless Chrome. Checks what a player would notice first.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { serve, browser, openGame } from '../helpers/browser.js';
 
-// On a machine without a graphics card (CI) the page draws in software and a test can take a minute
 const ONE_TEST = { timeout: 180000 };
 let srv, br;
 test.before(async () => { srv = await serve(); br = await browser(); });
@@ -21,7 +19,7 @@ test('every mode starts and runs: exam, practice, free driving, demonstration', 
   const g = await openGame(br, srv.url);
   for (const mode of ['exam', 'train', 'free', 'demo']) {
     const r = await g.page.evaluate((m) => { startDrive(m); for (let i = 0; i < 60 * 20 && SIM.state === 'drive'; i++) step(DT); return { state: SIM.state, t: EX.t }; }, mode);
-    await g.page.waitForTimeout(300);   // a few real frames are drawn
+    await g.page.waitForTimeout(300);
     assert.equal(r.state, 'drive', mode); assert.ok(r.t > 19, mode);
     await g.page.evaluate(() => toMenu());
   }
@@ -48,7 +46,6 @@ test('the exam report opens with the faults of the drive', ONE_TEST, async () =>
 
 test('the demonstration drive turns smoothly (no view jumps of more than 3 degrees per frame)', ONE_TEST, async () => {
   const g = await openGame(br, srv.url, '?nointro&seed=43051');
-  // one simulation step per frame at 60 fps: the heading change per step is what the player sees per frame
   const maxStep = await g.page.evaluate(() => {
     startDrive('demo'); let prev = P.h, max = 0;
     for (let i = 0; i < 1500; i++) { step(DT); max = Math.max(max, Math.abs(wrapPi(P.h - prev))); prev = P.h; }

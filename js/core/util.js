@@ -1,6 +1,3 @@
-// Shared math helpers. Ground coordinates: x = east, z = south. Heading h = atan2(dz, dx),
-// so a right turn increases h. The right-hand side of a direction (dx, dz) is (-dz, dx).
-
 export const TAU = Math.PI * 2;
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const smooth01 = (t) => { t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); };
@@ -8,7 +5,6 @@ export const wrapPi = (a) => { a = (a + Math.PI) % TAU; if (a < 0) a += TAU; ret
 export const kmh = (v) => v * 3.6;
 export const ms = (k) => k / 3.6;
 export const hyp = Math.hypot;
-// Text for innerHTML: escapes the characters that could start markup or end an attribute
 export const escHtml = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 export function mulberry32(a) {
@@ -19,13 +15,11 @@ export function mulberry32(a) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-// Simulation randomness goes through RNG so tests can seed it.
 export let RNG = Math.random;
 export const setRng = (fn) => { RNG = fn; };
 export const rand = (a, b) => a + (b - a) * RNG();
 export const pick = (arr) => arr[Math.floor(RNG() * arr.length)];
 
-// Intersection of p + t*d and q + u*e. Returns {x, z, t, u} or null when parallel.
 export function lineX(p, d, q, e) {
   const den = d.x * e.z - d.z * e.x;
   if (Math.abs(den) < 1e-6) return null;
@@ -70,14 +64,12 @@ export class Poly {
     while (lo < hi) { const m = (lo + hi + 1) >> 1; if (c[m] <= s) lo = m; else hi = m - 1; }
     return lo;
   }
-  // Point and unit direction at arc length s. Extrapolates along the end directions.
   at(s) {
     const p = this.p; const i = this.seg(clamp(s, 0, this.len));
     const a = p[i], b = p[i + 1]; const L = this.cum[i + 1] - this.cum[i];
     const dx = (b.x - a.x) / L, dz = (b.z - a.z) / L; const t = s - this.cum[i];
     return { x: a.x + dx * t, z: a.z + dz * t, dx, dz };
   }
-  // Nearest point: s = arc length, d = signed lateral offset (positive = right of travel).
   project(x, z) {
     let best = 1e18, bs = 0, bd = 0; const p = this.p;
     for (let i = 0; i < p.length - 1; i++) {
@@ -88,7 +80,6 @@ export class Poly {
     }
     return { s: bs, d: bd, dist: Math.sqrt(best) };
   }
-  // Parallel polyline shifted to the right by off (negative = left), with mitred corners.
   offset(off) {
     const p = this.p, n = p.length, out = [];
     for (let i = 0; i < n; i++) {

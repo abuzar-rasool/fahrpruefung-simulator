@@ -1,4 +1,3 @@
-// The car interior for the driver's view: the cockpit model, the instrument cluster and the centre screen.
 import { TAU, clamp, kmh } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { TR } from '../sim/traffic.js';
@@ -6,7 +5,6 @@ import { EX } from '../sim/examiner.js';
 import { MG } from './world.js';
 import { CAR, P } from '../sim/player.js';
 
-// ---------- cockpit ----------
 export function buildCockpit(car, renderer) {
   const g = new THREE.Group(); car.add(g);
   const M = (c) => new THREE.MeshLambertMaterial({ color: c });
@@ -18,33 +16,29 @@ export function buildCockpit(car, renderer) {
   };
   const model = MG.cockpit, part = (n) => (model ? model.getObjectByName(n) : null);
   if (!model) {
-  box(paint, 1.3, 0.05, 1.72, 2.86, 0.84, 0, -0.08);                      // bonnet
-  box(dark, 0.62, 0.3, 1.7, 2.0, 0.8, 0); box(darker, 0.5, 0.04, 1.7, 2.06, 0.965, 0); // dashboard
-  box(darker, 0.2, 0.1, 0.44, 1.86, 0.98, -0.37);                      // instrument hood
-  box(dark, 0.3, 0.2, 0.26, 1.72, 0.72, 0.0);                            // centre console
+  box(paint, 1.3, 0.05, 1.72, 2.86, 0.84, 0, -0.08);
+  box(dark, 0.62, 0.3, 1.7, 2.0, 0.8, 0); box(darker, 0.5, 0.04, 1.7, 2.06, 0.965, 0);
+  box(darker, 0.2, 0.1, 0.44, 1.86, 0.98, -0.37);
+  box(dark, 0.3, 0.2, 0.26, 1.72, 0.72, 0.0);
   for (const s of [-1, 1]) {
-    beam(dark, [2.22, 0.95, s * 0.8], [1.56, 1.5, s * 0.67], 0.075);    // A pillar
-    beam(dark, [0.92, 0.97, s * 0.85], [0.88, 1.49, s * 0.72], 0.1);    // B pillar
-    beam(dark, [-0.42, 0.97, s * 0.84], [-0.08, 1.49, s * 0.68], 0.16); // C pillar
-    box(dark, 3.0, 0.62, 0.07, 0.75, 0.66, s * 0.87);                   // doors below the window line
-    box(dark, 2.3, 0.05, 0.06, 0.6, 1.49, s * 0.7);                     // roof rail
+    beam(dark, [2.22, 0.95, s * 0.8], [1.56, 1.5, s * 0.67], 0.075);
+    beam(dark, [0.92, 0.97, s * 0.85], [0.88, 1.49, s * 0.72], 0.1);
+    beam(dark, [-0.42, 0.97, s * 0.84], [-0.08, 1.49, s * 0.68], 0.16);
+    box(dark, 3.0, 0.62, 0.07, 0.75, 0.66, s * 0.87);
+    box(dark, 2.3, 0.05, 0.06, 0.6, 1.49, s * 0.7);
   }
   box(liner, 2.55, 0.03, 1.42, 0.4, 1.515, 0); box(dark, 0.1, 0.07, 1.36, 1.6, 1.48, 0); box(dark, 0.12, 0.07, 1.34, -0.1, 1.49, 0);
-  box(dark, 0.5, 0.62, 1.66, -0.62, 0.66, 0);                           // parcel shelf / boot
+  box(dark, 0.5, 0.62, 1.66, -0.62, 0.66, 0);
   box(seat, 0.13, 0.62, 0.48, 0.97, 0.93, 0.37); box(seat, 0.1, 0.2, 0.26, 0.95, 1.36, 0.37); box(seat, 0.14, 0.52, 1.36, -0.14, 0.9, 0);
   box(dark, 2.9, 0.06, 1.7, 0.75, 0.36, 0);
   }
-  // Steering wheel: the tilted column, then the wheel turning about its own axis (local z)
   const tilt = new THREE.Group(); tilt.position.set(1.7, 0.93, -0.37); tilt.rotation.z = -0.5; g.add(tilt);
   const yawG = new THREE.Group(); yawG.rotation.y = -Math.PI / 2; tilt.add(yawG);
   const spin = new THREE.Group(); yawG.add(spin);
   let hands = null, stalk = null, hbrake = null, body = null;
   if (model) {
-    // Interior modelled and lit in Blender (tools/cockpit.py). Colours of untextured glTF materials are
-    // already linear; main.js converts every plain colour once more, so undo that in advance here.
     model.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) if (!m.map && !m.vertexColors && !m.userData.lin) { m.color.convertLinearToSRGB(); m.userData.lin = true; } });
     g.add(model);
-    // Wheel-frame parts keep their own node transforms (a mesh quantizer may have put offsets there)
     const w = part('Wheel'); if (w) spin.add(w);
     const col = part('Column'); if (col) yawG.add(col);
     const hm = part('Hands'); if (hm) { hands = new THREE.Group(); yawG.add(hands); hands.add(hm); }
@@ -59,8 +53,6 @@ export function buildCockpit(car, renderer) {
   const col = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.3, 10), darker); col.rotation.x = Math.PI / 2; col.position.z = -0.15; yawG.add(col);
   }
 
-  // Mirrors: each one is a small camera looking backwards, drawn on glass of the right shape facing the
-  // driver, in a housing. Door mirror glass: flat top, rounded outer end, bottom rising towards the car.
   const eye = new THREE.Vector3(...CAR.eye), mirrors = [];
   const outline = (w, h, kind, outer) => {
     const s = new THREE.Shape(), q = (x, y) => new THREE.Vector2(x * w / 2 * outer, y * h / 2);
@@ -83,10 +75,8 @@ export function buildCockpit(car, renderer) {
   const mirror = (w, h, at, yaw, fov, rw, rh, kind, outer) => {
     const rt = new THREE.WebGLRenderTarget(rw, rh, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), cam = new THREE.PerspectiveCamera(fov, w / h, 0.3, 420);
     cam.position.copy(at); cam.rotation.order = 'YXZ'; cam.rotation.y = Math.PI / 2 + yaw; cam.rotation.x = -0.03; car.add(cam);
-    // Glass sits in front of its housing along the line of sight to the driver
     const dir = eye.clone().sub(at).normalize(), mm = new THREE.ShaderMaterial({ uniforms: { map: { value: rt.texture }, blur: { value: 1 } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      // out of the line of sight a mirror is only a soft, dull patch (peripheral vision); it clears when looked at
       fragmentShader: 'uniform sampler2D map; uniform float blur; varying vec2 vUv; void main(){ vec3 c = texture2D(map, vUv, blur * 4.2).rgb; c = mix(c, vec3(dot(c, vec3(0.3, 0.5, 0.2))) * 0.8 + 0.03, blur * 0.55) * 0.87; gl_FragColor = vec4(pow(c, vec3(0.4545)), 1.0); }' });
     mm.userData.rt = true;
     const pl = new THREE.Mesh(shapeGeo(outline(w, h, kind, outer), true), mm); pl.position.copy(at).addScaledVector(dir, 0.006); g.add(pl); pl.lookAt(eye);
@@ -97,7 +87,6 @@ export function buildCockpit(car, renderer) {
     const shell = new THREE.ExtrudeGeometry(outline(w + rim * 2, h + rim * 2, kind, outer), { depth: deep, bevelEnabled: true, bevelThickness: bt, bevelSize: 0.005, bevelSegments: 4, curveSegments: 20 });
     shell.translate(0, 0, -deep - bt - 0.006); hs.add(new THREE.Mesh(shell, kind === 'door' ? capMat : housingMat));
     if (kind !== 'door') {
-      // What the inside mirror also shows: the edges of the rear window and the rear headrests
       const oc = document.createElement('canvas'); oc.width = 512; oc.height = 132; const x = oc.getContext('2d'), W = 512, H = 132;
       x.filter = 'blur(3px)'; x.fillStyle = '#7d7a74';
       x.beginPath(); x.moveTo(0, 0); x.lineTo(W, 0); x.lineTo(W, H); x.lineTo(W - 34, H); x.quadraticCurveTo(W - 44, 30, W - 70, 14); x.lineTo(70, 14); x.quadraticCurveTo(44, 30, 34, H); x.lineTo(0, H); x.closePath(); x.fill();
@@ -113,7 +102,6 @@ export function buildCockpit(car, renderer) {
   mirror(0.185, 0.115, anchor('MirrorL', [2.0, 1.03, -0.99]), -0.16, 15, 512, 256, 'door', -1);
   mirror(0.185, 0.115, anchor('MirrorR', [2.0, 1.03, 0.99]), 0.16, 15, 512, 256, 'door', 1);
   if (!model) { box(dark, 0.05, 0.05, 0.1, 2.02, 1.0, -0.92); box(dark, 0.05, 0.05, 0.1, 2.02, 1.0, 0.92); box(dark, 0.03, 0.06, 0.03, 1.8, 1.49, 0); }
-  // Instrument cluster and the centre screen, both drawn on canvases
   const dc = document.createElement('canvas'); dc.width = 1024; dc.height = 384; const dtex = new THREE.CanvasTexture(dc);
   dtex.anisotropy = renderer && renderer.capabilities ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 1;
   const sc = document.createElement('canvas'); sc.width = 1024; sc.height = 592; const stex = new THREE.CanvasTexture(sc); stex.anisotropy = dtex.anisotropy;
@@ -122,17 +110,13 @@ export function buildCockpit(car, renderer) {
   if (cl) { cl.material = clusterM; dtex.flipY = false; } else { const dpl = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.135), clusterM); dpl.position.set(1.735, 0.99, -0.37); g.add(dpl); dpl.lookAt(eye); }
   if (cs) { cs.material = screenM; stex.flipY = false; }
   g.traverse((o) => o.layers.set(1));
-  // The car's own flanks and wheels: only there to be seen in the door mirrors
   if (body) body.traverse((o) => o.layers.set(0));
-  // Moving parts, updated every frame just before drawing
   let last = performance.now(), stalkA = 0, hbA = 0, handA = 0;
   const scene = car.parent, prev = scene && scene.onBeforeRender;
   const tick = () => {
     const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); if (dt <= 0) return; last = now;
-    // Hands turn with the wheel for about a quarter turn, then let go and take a new grip (hand over hand)
     if (hands) hands.visible = !(SIM.opt && SIM.opt.hands === false);
     if (hands) { const span = 0.9, w = -(P.wheel || 0), t = w - Math.round(w / span) * span; handA += (t - handA) * Math.min(1, dt * 16); hands.rotation.z = handA; hands.updateMatrixWorld(true); }
-    // sharpens smoothly as the gaze approaches: clear from d = 0.75 inwards, fully soft beyond 1.5
     for (const m of mirrors) { const d = P.lookAt === m.key ? 0 : P.lookD ? P.lookD[m.key] : 9, u = clamp((d - 0.75) / 0.75, 0, 1), on = u * u * (3 - 2 * u); m.mm.uniforms.blur.value += (on - m.mm.uniforms.blur.value) * Math.min(1, dt * 12); }
     if (stalk) { stalkA += ((P.ind > 0 ? -0.15 : P.ind < 0 ? 0.15 : 0) - stalkA) * Math.min(1, dt * 18); stalk.rotation.z = stalkA; stalk.updateMatrixWorld(true); }
     if (hbrake) { hbA += ((P.hand ? 0.3 : 0) - hbA) * Math.min(1, dt * 14); hbrake.rotation.z = hbA; hbrake.updateMatrixWorld(true); }
@@ -141,12 +125,10 @@ export function buildCockpit(car, renderer) {
   return { group: g, spin, mirrors, dash: { ctx: dc.getContext('2d'), tex: dtex, sctx: sc.getContext('2d'), stex, bg: null, t: 0 } };
 }
 
-// Instrument cluster: two round dials with tell-tales and a centre display, like a current compact.
 export function dashDraw(dash, blink) {
   const W = 1024, H = 384, g = dash.ctx, A0 = Math.PI * 0.75, SW = Math.PI * 1.5, R = 150, CY = 196, CL = 196, CR = W - 196;
   const ang = (f) => A0 + clamp(f, 0, 1) * SW;
   if (!dash.bg) {
-    // Static faces drawn once
     const c = document.createElement('canvas'); c.width = W; c.height = H; const b = c.getContext('2d'); dash.bg = c;
     const grd = b.createLinearGradient(0, 0, 0, H); grd.addColorStop(0, '#0b0d10'); grd.addColorStop(1, '#040506'); b.fillStyle = grd; b.fillRect(0, 0, W, H);
     b.textAlign = 'center'; b.textBaseline = 'middle';
@@ -166,7 +148,6 @@ export function dashDraw(dash, blink) {
     };
     face(CL, 7000, 1000, 250, (v) => v / 1000, 6000, '1/min x1000');
     face(CR, 240, 20, 10, (v) => (v % 40 === 0 ? v : ''), 0, 'km/h');
-    // small fuel and coolant scales inside the dials
     for (const [cx, s1, s2] of [[CL, 'C', 'H'], [CR, 'E', 'F']]) {
       b.lineWidth = 3; b.strokeStyle = '#3a434c'; b.beginPath(); b.arc(cx, CY + 100, 46, Math.PI * 1.2, Math.PI * 1.8); b.stroke();
       b.fillStyle = '#6c7680'; b.font = '13px Arial'; b.fillText(s1, cx - 44, CY + 70); b.fillText(s2, cx + 44, CY + 70);
@@ -184,7 +165,6 @@ export function dashDraw(dash, blink) {
   const spd = kmh(P.v || 0);
   needle(CL, (P.rpm || 850) / 7000); needle(CR, spd / 240);
   small(CL, Math.min(0.5, 0.15 + (TR.time || 0) / 400)); small(CR, 0.72);
-  // centre display
   g.fillStyle = '#f4f6f8'; g.font = 'bold 92px Arial'; g.fillText(String(Math.round(spd)), W / 2, 160);
   g.font = '20px Arial'; g.fillStyle = '#8c96a0'; g.fillText('km/h', W / 2, 214);
   const gear = P.gear === 'D' ? 'D' + (P.gearNo || 1) : P.gear;
@@ -192,19 +172,14 @@ export function dashDraw(dash, blink) {
   g.font = '18px Arial'; g.fillStyle = '#6c7680';
   for (const [i, s] of ['P', 'R', 'N', 'D'].entries()) { g.fillStyle = s === P.gear || (s === 'P' && P.hand && P.v < 0.1 && P.gear === 'N') ? '#e8ecf0' : '#4a535c'; g.fillText(s, W / 2 - 54 + i * 36, 306); }
   const d = new Date(); g.fillStyle = '#9aa4ae'; g.font = '19px Arial'; g.fillText(String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') + '    12 °C', W / 2, 82);
-  // Driver aids only when training with help (SIM.help): the real exam car shows no recognised limit and no ISA;
-  // a limiter the driver set by hand (LIM) stays, as in any car
   const aids = SIM.help !== false;
-  // speed limiter / limit assist, with the usual gauge-and-arrow symbol
   if (P.limEff && (aids || P.limiter)) {
     const x = W / 2 - 66, y = 352; g.strokeStyle = '#3ecf73'; g.lineWidth = 3; g.beginPath(); g.arc(x, y + 4, 13, Math.PI, 0); g.stroke();
     g.beginPath(); g.moveTo(x, y + 4); g.lineTo(x + 8, y - 6); g.stroke();
     g.fillStyle = '#3ecf73'; g.font = 'bold 22px Arial'; g.textAlign = 'left'; g.fillText((P.limiter ? 'LIM ' : 'ISA ') + P.limEff, x + 22, y + 2); g.textAlign = 'center';
   }
-  // recognised speed limit sign
   const lim = aids && isFinite(EX.limitNow) ? EX.limitNow : 0;
   if (lim) { const x = W / 2 + 112, y = 128; g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, 27, 0, TAU); g.fill(); g.strokeStyle = '#d0202f'; g.lineWidth = 6; g.beginPath(); g.arc(x, y, 24, 0, TAU); g.stroke(); g.fillStyle = '#111'; g.font = 'bold 22px Arial'; g.fillText(String(lim), x, y + 1); }
-  // tell-tales: indicators, parking brake, seat belt (fastened, so off)
   const arrow = (x, dir, on) => {
     g.fillStyle = on ? '#29e05a' : '#16301e'; if (on) { g.shadowColor = '#29e05a'; g.shadowBlur = 16; }
     g.beginPath(); g.moveTo(x + dir * 26, 34); g.lineTo(x, 14); g.lineTo(x, 24); g.lineTo(x - dir * 18, 24); g.lineTo(x - dir * 18, 44); g.lineTo(x, 44); g.lineTo(x, 54); g.closePath(); g.fill(); g.shadowBlur = 0;
@@ -217,7 +192,6 @@ export function dashDraw(dash, blink) {
   }
   if (P.gearDenied > 0) { g.fillStyle = '#ffb020'; g.font = 'bold 19px Arial'; g.fillText('Erst anhalten', W / 2, 352); }
   dash.tex.needsUpdate = true;
-  // centre screen (clock, radio, climate), refreshed every couple of seconds
   if (dash.sctx && (!dash.t || performance.now() - dash.t > 2000)) { dash.t = performance.now(); screenDraw(dash.sctx); dash.stex.needsUpdate = true; }
 }
 
@@ -226,18 +200,14 @@ function screenDraw(s) {
   const bg = s.createLinearGradient(0, 0, W, H); bg.addColorStop(0, '#0d1420'); bg.addColorStop(1, '#151b26'); s.fillStyle = bg; s.fillRect(0, 0, W, H);
   s.textBaseline = 'middle';
   const card = (x, y, w, h) => { s.fillStyle = '#1b2431'; s.beginPath(); const r = 22; s.moveTo(x + r, y); s.arcTo(x + w, y, x + w, y + h, r); s.arcTo(x + w, y + h, x, y + h, r); s.arcTo(x, y + h, x, y, r); s.arcTo(x, y, x + w, y, r); s.fill(); };
-  // clock
   card(28, 76, 470, 250); s.fillStyle = '#f2f5f8'; s.textAlign = 'center'; s.font = '200 128px Arial'; s.fillText(hm, 263, 186);
   s.font = '26px Arial'; s.fillStyle = '#8f9aa8'; s.fillText(d.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }), 263, 282);
-  // radio
   card(526, 76, 470, 250); s.fillStyle = '#2f80ed'; s.fillRect(556, 106, 120, 120); s.fillStyle = '#fff'; s.font = 'bold 44px Arial'; s.fillText('FM', 616, 168);
   s.textAlign = 'left'; s.fillStyle = '#f2f5f8'; s.font = 'bold 38px Arial'; s.fillText('Radio', 704, 136); s.font = '28px Arial'; s.fillStyle = '#8f9aa8'; s.fillText('98,5 MHz', 704, 186);
   s.fillStyle = '#2b3646'; s.fillRect(556, 264, 410, 8); s.fillStyle = '#2f80ed'; s.fillRect(556, 264, 150, 8);
-  // climate
   card(28, 350, 968, 140); s.textAlign = 'center';
   for (const [x, t] of [[190, '21,0°'], [834, '21,0°']]) { s.fillStyle = '#f2f5f8'; s.font = '300 64px Arial'; s.fillText(t, x, 420); }
   s.font = '26px Arial'; s.fillStyle = '#8f9aa8'; s.fillText('AUTO', 512, 398); s.fillStyle = '#5cc8ff'; s.fillText('A/C', 512, 442);
-  // status bar and shortcut row
   s.fillStyle = '#0a0d12'; s.fillRect(0, 0, W, 56); s.fillRect(0, H - 80, W, 80);
   s.fillStyle = '#e8ecf0'; s.font = '26px Arial'; s.textAlign = 'left'; s.fillText(hm, 24, 30); s.textAlign = 'right'; s.fillText('12 °C', W - 24, 30);
   s.textAlign = 'center'; s.font = '22px Arial';

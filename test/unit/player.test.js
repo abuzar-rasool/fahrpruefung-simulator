@@ -1,5 +1,3 @@
-// Car physics (js/sim/player.js playerStep): the car must feel like a real compact car with automatic gearbox.
-// playerStep gets a controls snapshot, so the tests press pedals and steer directly.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { P, playerReset, playerStep } from '../../js/sim/player.js';
@@ -42,7 +40,6 @@ test('reverse gear drives the car backwards', () => {
   assert.ok(P.x < -0.5, 'did not move backwards');
 });
 
-// Manual gearbox: first gear, engine at idle
 const MANUAL = { trans: 'manual', isa: 0 };
 function manualCar(clutch) { car(); Object.assign(P, { gear: '1', mg: 1, clutch, rpm: 880, stalled: false }); }
 const driveManual = (seconds, ctl = {}) => { for (let i = 0; i < Math.round(seconds / DT); i++) playerStep(DT, MANUAL, ctl); };
@@ -54,8 +51,8 @@ test('manual gearbox: dropping the clutch in first gear without gas stalls the e
 });
 
 test('manual gearbox: revving first, then letting the clutch come up, moves off without stalling', () => {
-  manualCar(1); driveManual(1, { gas: true, clutch: true });   // clutch down, revs up to about 3000 rpm
-  driveManual(3, { gas: true });                                // let go of the clutch key: the pedal comes up steadily
+  manualCar(1); driveManual(1, { gas: true, clutch: true });
+  driveManual(3, { gas: true });
   assert.equal(P.stalled, false);
   assert.ok(kmh() > 10, `only ${kmh().toFixed(1)} km/h`);
 });
