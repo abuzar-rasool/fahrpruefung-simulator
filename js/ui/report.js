@@ -29,7 +29,7 @@ export function showReport() {
   // Driving tasks met on this drive
   const tasks = [
     ['Anfahren vom Fahrbahnrand', 'Pulling out from the kerb', /^pull(Ind|Sh|Mir|cut)$/, EX.started],
-    ['Kreuzungen und Einmündungen: Abbiegen, Vorfahrt, Ampel, Stoppschild', 'Junctions: turning, right of way, lights, stop sign', /^(ind|mir|sh|row|rowH|rvlfast|yieldfast|stop|stopline|indwrong|red|yellow)$/, good.has('turnok') || s.dist > 300],
+    ['Kreuzungen und Einmündungen: Abbiegen, Vorfahrt, Ampel, Stoppschild', 'Junctions: turning, right of way, lights, stop sign', /^(ind|mir|sh|row|rowH|pedturn|rvlfast|yieldfast|stop|stopline|indwrong|red|yellow)$/, good.has('turnok') || s.dist > 300],
     ['Kreisverkehr', 'Roundabout', /^rb/, good.has('rbok')],
     ['Vorbeifahren an Hindernissen, Engstelle', 'Passing obstacles, narrow section', /^narrow/, EX.seen.narrow],
     ['Haltestelle (Bus mit Warnblinklicht)', 'Bus stop', /^bus$/, EX.seen.bus],

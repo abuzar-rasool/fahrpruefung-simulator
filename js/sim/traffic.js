@@ -127,6 +127,9 @@ export function mustWait(v, n, c, front, dt) {
     if (v.v < 0.2 && front < 2.5) { v.stopT += dt; if (v.stopT > 0.8) v.stopped = true; }
     return 1;
   }
+  // Turning: pedestrians waiting at or crossing the street being turned into go first (§ 9 Abs. 3 StVO). A car that
+  // waits is no longer 'coming', so they step out (crossingPedStep) and nobody waits for ever.
+  if (c.turn !== 'straight' && TR.peds.some((p) => p.turnCross && p.e === c.out && (p.state === 'kerb' || p.state === 'cross'))) return 2;
   const check = (W) => {
     if (W === v) return false;
     if (W.jn === n) {
@@ -424,6 +427,8 @@ export function pedStep(dt) {
         if (safe) p.state = 'cross';
       } else if (p.state === 'cross') { p.v = 1.4; p.onRoad = dC > -e.hw - 0.3; if (dC < -e.hw - 0.6) { p.state = 'leave'; p.onRoad = false; } }
       else if (dC < -e.hw - 5) p.dead = true;
+    } else if (p.turnCross) {
+      if (crossingPedStep(p, dt)) p.dead = true;
     } else if (p.child) {
       p.v = p.t < (p.delay || 0.3) ? 0 : 3.2; p.onRoad = p.t >= (p.delay || 0.3) - 0.2;
       if (p.t > p.life + (p.delay || 0)) p.dead = true;
@@ -435,6 +440,22 @@ export function pedStep(dt) {
   }
   if (TR.peds.some((p) => p.dead)) TR.peds = TR.peds.filter((p) => !p.dead);
 }
+// Pedestrians crossing at a junction mouth (placed by sim/situations.js crossingPeds): walk to the kerb, step out when no vehicle is
+// about to reach the crossing (they never step in front of a moving car), cross, walk on. Returns true when done.
+function crossingPedStep(p, dt) {
+  const e = p.e, dC = (p.x - p.cx) * -p.dirX + (p.z - p.cz) * -p.dirZ;   // distance from the road centre, start side
+  if (p.t < p.delay) { p.v = 0; return false; }
+  if (p.state === 'walk') { p.v = 1.35; if (dC <= e.hw + 0.4) { p.state = 'kerb'; p.kerbT = p.t; } }
+  else if (p.state === 'kerb') {
+    p.v = 0;
+    // a vehicle on the crossing now, or any moving vehicle close to it and heading for it
+    const coming = (W) => { const d = hyp(W.x - p.cx, W.z - p.cz), along = (p.cx - W.x) * Math.cos(W.h) + (p.cz - W.z) * Math.sin(W.h); return (d < 6 && Math.abs(along) < (W.len || 4.5) / 2 + 1.5) || (W.v > 0.8 && along > 0 && d < W.v * 1.6 + 7); };
+    if (!TR.veh.some(coming) && !(TR.player && coming(TR.player))) p.state = 'cross';
+  } else if (p.state === 'cross') { p.v = 1.35; p.onRoad = dC > -e.hw - 0.3; if (dC < -e.hw - 0.6) { p.state = 'leave'; p.onRoad = false; } }
+  else { p.v = 1.35; if (dC < -e.hw - 6) return true; }
+  return false;
+}
+
 // A child runs across a Tempo-30 street ahead of the player.
 export function spawnChild(P) {
   const e = P.e, c = e.poly.at(P.dir === 0 ? P.es + 27 : P.es - 27), sg = P.dir === 0 ? 1 : -1;
