@@ -6,6 +6,9 @@ release, **v1.0.0**. Until then the version is 0.x.
 ## Unreleased (towards v1.0.0)
 
 ### Changed
+- three.js 0.187 (from r128) with the same look: colour spaces instead of encodings, light intensities in the new
+  physical units (`render/light.js`), the custom shaders use the new texture-coordinate names, buffer update ranges
+  use the new API. Colour management stays in the old mode for now, so colours are unchanged.
 - Built with Vite: `npm start` runs the dev server (with reload), `npm run build` bundles the game into `dist/`,
   three.js comes from npm instead of a copied vendor file, the developer drive log loads only with `?live`, audio
   moved to `public/audio`. Tests and the bot run against the built game.
