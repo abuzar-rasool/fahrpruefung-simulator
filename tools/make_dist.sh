@@ -3,6 +3,7 @@ set -e
 cd "$(dirname "$0")/.."
 rm -rf dist && mkdir -p dist/audio
 sed -e '/js\/dev\/livelog/d' -e 's# http://localhost:8766##' index.html > dist/index.html
+cp privacy.html dist/
 cp -R js dist/ && rm -f dist/js/dev/livelog.js
 cp audio/* dist/audio/
 cp docs/PUBLISH.md dist/README.md
