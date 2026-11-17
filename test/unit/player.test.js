@@ -41,3 +41,27 @@ test('reverse gear drives the car backwards', () => {
   car({ gear: 'R' }); drive(2, { gas: true });
   assert.ok(P.x < -0.5, 'did not move backwards');
 });
+
+// Manual gearbox: first gear, engine at idle
+const MANUAL = { trans: 'manual', isa: 0 };
+function manualCar(clutch) { car(); Object.assign(P, { gear: '1', mg: 1, clutch, rpm: 880, stalled: false }); }
+const driveManual = (seconds, ctl = {}) => { for (let i = 0; i < Math.round(seconds / DT); i++) playerStep(DT, MANUAL, ctl); };
+
+test('manual gearbox: dropping the clutch in first gear without gas stalls the engine', () => {
+  manualCar(0); driveManual(2);
+  assert.equal(P.stalled, true);
+  assert.ok(kmh() < 3, 'the car must not drive off');
+});
+
+test('manual gearbox: revving first, then letting the clutch come up, moves off without stalling', () => {
+  manualCar(1); driveManual(1, { gas: true, clutch: true });   // clutch down, revs up to about 3000 rpm
+  driveManual(3, { gas: true });                                // let go of the clutch key: the pedal comes up steadily
+  assert.equal(P.stalled, false);
+  assert.ok(kmh() > 10, `only ${kmh().toFixed(1)} km/h`);
+});
+
+test('manual gearbox: after a stall, the clutch fully down restarts the engine', () => {
+  manualCar(0); driveManual(2); assert.equal(P.stalled, true);
+  driveManual(1, { clutch: true });
+  assert.equal(P.stalled, false);
+});

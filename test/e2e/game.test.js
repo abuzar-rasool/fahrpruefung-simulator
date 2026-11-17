@@ -46,6 +46,17 @@ test('the demonstration drive turns smoothly (no view jumps of more than 3 degre
   await g.page.context().close();
 });
 
+test('the demonstration shows its looks: the view turns for mirror and shoulder checks', async () => {
+  const g = await openGame(br, srv.url, '?nointro&seed=43051');
+  const maxYaw = await g.page.evaluate(() => new Promise((done) => {
+    startDrive('demo'); let max = 0, n = 0;
+    const f = () => { for (let i = 0; i < 4; i++) step(DT); max = Math.max(max, Math.abs(P.lookYaw)); if (++n < 900) requestAnimationFrame(f); else done(max); };
+    requestAnimationFrame(f);
+  }));
+  assert.ok(maxYaw > 1.2, `the view never turned to a shoulder check (max ${maxYaw.toFixed(2)} rad)`);
+  await g.page.context().close();
+});
+
 test('without ?live the page sends nothing to the developer log server', async () => {
   const g = await openGame(br, srv.url);
   await g.page.evaluate(() => { startDrive('exam'); exFault('speed1', 1, 'GA', 'x', 'x', 1); });
