@@ -8,6 +8,10 @@
   `docs/ARCHITECTURE.md`, tests and commit messages. CONTRIBUTING.md rewritten as a full contribution guide.
 
 ### Added
+- Town styles: Kleinstadt, Altstadt (narrow half-timbered rows at the pavement, steep red roofs, shops also in side
+  streets, more parked cars), Dorf (low houses, big gardens, more trees, fewer parked cars) and Vorstadt (white
+  flat-roofed houses, hedges). Each town number has one; "Stadtbild" in the menu picks another. Roads and routes are
+  the same in every style.
 - Practice drives: when it is too late to change into the lane the route needs, the examiner says to stay in the lane
   and follow its arrow, and changes the route at once (no wrong-turn note).
 - Lane guidance at traffic lights with a left-turn lane: the sat-nav card shows the lanes with the one the route

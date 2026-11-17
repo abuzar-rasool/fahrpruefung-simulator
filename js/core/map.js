@@ -1,4 +1,16 @@
 import { Poly, TAU, bezC, bezQ, clamp, hyp, lineX, mulberry32 } from './util.js';
+import { SIM } from './state.js';
+
+export const TOWN_STYLES = {
+  klein: { de: 'Kleinstadt', en: 'Small town', parked: 1 },
+  alt: { de: 'Altstadt', en: 'Old town', parked: 1.35 },
+  dorf: { de: 'Dorf', en: 'Village', parked: 0.45 },
+  vorstadt: { de: 'Vorstadt', en: 'Suburb', parked: 0.7 },
+};
+export function townStyle(seed, choice) {
+  const ids = Object.keys(TOWN_STYLES);
+  return ids.includes(choice) ? choice : ids[(Math.imul(seed | 0, 2654435761) >>> 0) % ids.length];
+}
 
 export const KIND = {
   zone: { lw: 2.75, bike: 0, sw: 2.0, limit: 30, town: true, zone: true },
@@ -139,6 +151,8 @@ export function generateMap(seed, attempt) {
   { const ms2 = shuf([0, 1, 2, 3, 4].map((l) => M.edges[H(l, 2)]).filter((e) => elen(e) > 104)); if (ms2[0]) ms2[0].zebra = Math.round(mid(ms2[0]) + 4); if (ms2[1]) ms2[1].bus = { s: Math.round(mid(ms2[1])), side: 1 }; }
   const fs = M.edges[V(ch(0.5) ? 2 : 4, 1)]; fs.bikeStreet = true;
   for (const e of M.edgeList) if (e.sw) e.pk = e.kind === 'zone' ? rr(0.12, 0.7) : rr(0.1, 0.4);
+  M.style = townStyle(seed, SIM.opt && SIM.opt.townStyle);
+  for (const e of M.edgeList) if (e.pk != null) e.pk = Math.min(0.85, e.pk * TOWN_STYLES[M.style].parked);
   { const m = mid(startE); startE.bay = { s0: m - 10, s1: m + 10, side: 1 }; START.edge = startE.id; START.s = m; }
   { const s0 = mid(parkE) - 10; parkE.bay = { s0, s1: s0 + 20, side: ch(0.5) ? 1 : -1, gap: { cars: [s0 + 4, s0 + 15.1], s0: s0 + 6.15, s1: s0 + 12.95 } }; }
   M.role = { start: startE.id, park: parkE.id, gb: gbE.id, siren: 'l2', sirenDir: 1 };
@@ -180,8 +194,8 @@ export function mapConnected() {
 }
 
 export function buildMap() {
-  const M = MAP; if (M.built && M.builtSeed === M.seed) return M;
-  for (let at = 0; at < 30; at++) { if (generateMap(M.seed, at) && buildGraph() && genRoute(M.seed + at * 1000003)) { M.info.attempt = at; M.builtSeed = M.seed; break; } }
+  const M = MAP, styleKey = M.seed + '|' + ((SIM.opt && SIM.opt.townStyle) || 'auto'); if (M.built && M.builtKey === styleKey) return M;
+  for (let at = 0; at < 30; at++) { if (generateMap(M.seed, at) && buildGraph() && genRoute(M.seed + at * 1000003)) { M.info.attempt = at; M.builtSeed = M.seed; M.builtKey = styleKey; break; } }
   return M;
 }
 export function buildGraph() {
