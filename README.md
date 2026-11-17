@@ -10,7 +10,7 @@
   <img alt="Runs in the browser" src="https://img.shields.io/badge/runs_in-the_browser-2b6cb0">
   <img alt="No install" src="https://img.shields.io/badge/install-none-2f855a">
   <img alt="German and English" src="https://img.shields.io/badge/language-Deutsch_%C2%B7_English-c05621">
-  <img alt="Tests" src="https://img.shields.io/badge/tests-136_passing-2f855a">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-137_passing-2f855a">
   <img alt="Logic coverage" src="https://img.shields.io/badge/logic_coverage-92%25-2f855a">
   <img alt="Licence" src="https://img.shields.io/badge/licence-all_rights_reserved-4a5568">
 </p>
@@ -155,6 +155,7 @@ To put it online, see [docs/PUBLISH.md](docs/PUBLISH.md): build the public copy 
 | Handbrake | Space |
 | Gear D / N / R | R |
 | Lights / wipers | L / J |
+| Repeat the last instruction | I (or click the instruction) |
 | Pause | Esc |
 
 All keys can be changed in the menu. Address options: `?seed=123` drives town 123, `?nointro` skips the
@@ -227,7 +228,8 @@ The plan, kept up to date with every change. Ticked items are on `main`.
 - [x] All basic tasks (Grundfahraufgaben) of class B, picked per exam like the real test
 - [x] Lanes with arrows: lane guidance, wrong-lane and red-arrow faults, a new way when it is too late
 - [x] Kerb: a light touch is a minor fault, driving over it a serious one; practice drives warn before it happens
-- [ ] Clearer directions: the instruction card says where and when, and disappears once you have followed it
+- [x] Clearer directions: the instruction card disappears once you have followed it, I (or a click) repeats it,
+      and the sat-nav card pulses when the turn is close
 - [ ] The drive starts at a test centre (like a TÜV/DEKRA site) and ends back there
 - [ ] More variety between town numbers: different street layouts and routes, not only a different look
 
@@ -244,7 +246,7 @@ The plan, kept up to date with every change. Ticked items are on `main`.
 - [ ] "Who goes first?" pause at tricky junctions in practice drives
 - [ ] Replay of a fault from the driver's seat
 - [ ] Practise one topic (for example only roundabouts or only right before left)
-- [ ] Hear the last instruction again
+- [x] Hear the last instruction again
 - [ ] Progress over several drives: which faults come back
 - [ ] Difficulty setting (traffic, surprises, examiner strictness)
 - [ ] Phone and tablet version with touch controls

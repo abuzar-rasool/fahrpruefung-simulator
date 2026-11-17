@@ -11,6 +11,9 @@
   `docs/ARCHITECTURE.md`, tests and commit messages. CONTRIBUTING.md rewritten as a full contribution guide.
 
 ### Added
+- Instruction card: disappears once the instruction has been followed (other messages after 12 s) instead of staying
+  half-faded; the I key or a click on the card repeats the last instruction; in practice drives the sat-nav card
+  pulses when the turn is less than 35 m away.
 - Town styles: Kleinstadt, Altstadt (narrow half-timbered rows at the pavement, steep red roofs, shops also in side
   streets, more parked cars), Dorf (low houses, big gardens, more trees, fewer parked cars) and Vorstadt (white
   flat-roofed houses, hedges). Each town number has one; "Stadtbild" in the menu picks another. Roads and routes are

@@ -53,6 +53,34 @@ test(
   },
 );
 
+test(
+  'the instruction card disappears once the instruction has been followed, and comes back on request',
+  ONE_TEST,
+  async () => {
+    const g = await openGame(br, srv.url);
+    const r = await g.page.evaluate(() => {
+      startDrive('demo');
+      for (let i = 0; i < 60 * 240 && !(EX.said && EX.said.until); i++) step(DT);
+      const said = EX.said;
+      for (let i = 0; i < 60 * 120 && said && said.until && EX.plan.includes(said.until); i++) step(DT);
+      for (let i = 0; i < 30 && EX.said === said; i++) step(DT);
+      return { text: said && said.de, followed: !!said && !EX.plan.includes(said.until) };
+    });
+    assert.ok(r.followed, 'no route instruction was said and followed');
+    await g.page.waitForTimeout(400);
+    const card = await g.page.evaluate(() => ({
+      gone: document.getElementById('instr').classList.contains('gone'),
+      text: document.getElementById('instrDe').textContent,
+    }));
+    assert.ok(card.gone || card.text !== r.text, 'the followed instruction is still on the card: ' + r.text);
+    await g.page.evaluate(() => repeatInstruction());
+    await g.page.waitForTimeout(50);
+    assert.equal(await g.page.evaluate(() => document.getElementById('instr').classList.contains('gone')), false);
+    assert.deepEqual(g.errors, []);
+    await g.page.context().close();
+  },
+);
+
 test('the exam report opens with the faults of the drive', ONE_TEST, async () => {
   const g = await openGame(br, srv.url);
   const text = await g.page.evaluate(() => {
