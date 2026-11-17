@@ -11,6 +11,8 @@
   `docs/ARCHITECTURE.md`, tests and commit messages. CONTRIBUTING.md rewritten as a full contribution guide.
 
 ### Added
+- Privacy policy page (`privacy.html`, German with English summaries), linked from the menu and part of the public
+  build: hosting, local storage, camera, and the consent-only usage statistics.
 - Instruction card: disappears once the instruction has been followed (other messages after 12 s) instead of staying
   half-faded; the I key or a click on the card repeats the last instruction; in practice drives the sat-nav card
   pulses when the turn is less than 35 m away.
