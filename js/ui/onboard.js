@@ -5,7 +5,7 @@ import { P } from '../sim/player.js';
 import { HT, HT_CFG, HT_TGT, htCalibrate, htMode, htRecSave, htStart, htStop } from '../input/headtrack.js';
 import { lookStep } from '../input/look.js';
 import { audio } from '../audio/sound.js';
-import { $ } from './dom.js';
+import { $, $$, $1 } from './dom.js';
 import { camApply, keyLabel, saveOpt } from './settings.js';
 import { camera, cockpit } from '../render/view.js';
 import { APP } from './actions.js';
@@ -90,13 +90,13 @@ function obShow(pg) {
   const stage = pg === 'try';
   $('obCard').hidden = stage;
   $('obStage').hidden = !stage;
-  for (const el of document.querySelectorAll('#obCard .pg')) el.hidden = el.dataset.pg !== pg;
+  for (const el of $$('#obCard .pg')) el.hidden = el.dataset.pg !== pg;
   const at = { why: 0, load: 0, err: 0, keys: 0, prev: 1, cal: 2, try: 2, done: 3 }[pg];
-  document.querySelectorAll('#ob .obsteps li').forEach((li, k) => {
+  $$('#ob .obsteps li').forEach((li, k) => {
     li.className = k < at ? 'done' : k === at ? 'on' : '';
   });
   $('cam').hidden = true;
-  for (const el of document.querySelectorAll('#ob [data-key]')) el.textContent = obKey(el.dataset.key);
+  for (const el of $$('#ob [data-key]')) el.textContent = obKey(el.dataset.key);
   if (pg === 'prev') {
     OB.faceT = 0;
     $('bObCal').disabled = true;
@@ -134,7 +134,7 @@ function obShow(pg) {
         'Your camera is about ' + deg + '° to the ' + off[1] + '. This is compensated – both sides work the same.',
       );
   }
-  const go = document.querySelector('#obCard .pg:not([hidden]) .btn.go');
+  const go = $1('#obCard .pg:not([hidden]) .btn.go');
   if (go && !stage) go.focus();
 }
 function obOpen(start) {

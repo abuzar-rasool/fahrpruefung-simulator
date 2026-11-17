@@ -2,6 +2,7 @@ import { MAP, TOWN_STYLES, townStyle } from '../core/map.js';
 import { SIM } from '../core/state.js';
 import { saveOpt } from './settings.js';
 import { APP } from './actions.js';
+import { $ } from './dom.js';
 
 const seedQ = (k) => (location.search.match(new RegExp('[?&]' + k + '=(\\w+)')) || [])[1];
 const seedKeep = () => {
@@ -28,9 +29,9 @@ export function newTownGate(mode) {
   return true;
 }
 export function seedReportNote() {
-  const r = document.getElementById('report');
+  const r = $('report');
   if (!r) return;
-  let el = document.getElementById('seedRep');
+  let el = $('seedRep');
   if (!el) {
     el = document.createElement('p');
     el.id = 'seedRep';
@@ -48,7 +49,7 @@ export function seedReportNote() {
     ' – enter this number in the menu to drive it again';
 }
 export function seedUiInit() {
-  const menu = document.getElementById('menu');
+  const menu = $('menu');
   if (!menu) return;
   const box = document.createElement('div');
   box.id = 'seedBox';
@@ -59,15 +60,15 @@ export function seedUiInit() {
   const modes = menu.querySelector('.mode');
   if (modes) modes.parentElement.insertAdjacentElement('afterend', box);
   else menu.appendChild(box);
-  const inp = document.getElementById('seedIn');
-  const kp = document.getElementById('seedKeep');
+  const inp = $('seedIn');
+  const kp = $('seedKeep');
   inp.value = MAP.seed;
   kp.checked = seedKeep();
   const load = () => {
     const v = parseInt(inp.value, 10);
     if (v > 0) location.href = seedUrl(v);
   };
-  document.getElementById('seedGo').onclick = load;
+  $('seedGo').onclick = load;
   inp.addEventListener('keydown', (ev) => {
     ev.stopPropagation();
     if (ev.key === 'Enter') load();
@@ -85,7 +86,7 @@ export function seedUiInit() {
       .join('') +
     '</select>';
   box.appendChild(st);
-  const sel = document.getElementById('townStyle');
+  const sel = $('townStyle');
   sel.value = SIM.opt.townStyle in TOWN_STYLES ? SIM.opt.townStyle : 'auto';
   sel.title = 'Jetzt: ' + TOWN_STYLES[MAP.style].de + ' · Now: ' + TOWN_STYLES[MAP.style].en;
   sel.onchange = () => {
@@ -93,7 +94,7 @@ export function seedUiInit() {
     saveOpt();
     location.href = seedUrl(MAP.seed);
   };
-  document.getElementById('seedNew').onclick = () => {
+  $('seedNew').onclick = () => {
     location.href = seedUrl(1 + Math.floor(Math.random() * 99998));
   };
   kp.onchange = () => {

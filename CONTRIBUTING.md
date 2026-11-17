@@ -111,6 +111,7 @@ itself, and the explanations that are worth keeping go where they are reviewed a
 ```bash
 npm run lint        # ESLint (with the no-comments rule) and the Prettier check
 npm run format      # format all code with Prettier
+npm run typecheck   # TypeScript type check of the game code
 npm test            # logic: rules, traffic, route, examiner, 3 full demo exams headless
 npm run test:e2e    # the real page in headless Chrome
 npm run test:bot    # the test bot drives 10 full exams with real car physics (about 15 minutes)

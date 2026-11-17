@@ -55,17 +55,17 @@ export function renderKeys() {
   for (const a of ACTIONS) {
     const row = document.createElement('div');
     const b = document.createElement('button');
-    row.innerHTML = '<span>' + a[1] + ' <span style="color:var(--dim)">· ' + a[2] + '</span></span>';
-    b.textContent = INPUT.map[a[0]]
+    row.innerHTML = '<span>' + a.de + ' <span style="color:var(--dim)">· ' + a.en + '</span></span>';
+    b.textContent = INPUT.map[a.id]
       .filter((c) => !/^Pad:/.test(c))
       .map(keyLabel)
       .join(' / ');
     b.title = 'Neue Taste drücken';
     b.onclick = () => {
-      SIM.remap = a[0];
+      SIM.remap = a.id;
       renderKeys();
     };
-    if (SIM.remap === a[0]) {
+    if (SIM.remap === a.id) {
       b.textContent = 'Taste drücken …';
       b.className = 'wait';
     }
