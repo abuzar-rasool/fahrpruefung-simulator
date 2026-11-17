@@ -1,0 +1,81 @@
+'use strict';
+// End-to-end: the real page in headless Chrome. Checks what a player would notice first.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { serve, browser, openGame } = require('../helpers/browser');
+
+let srv, br;
+test.before(async () => { srv = await serve(); br = await browser(); });
+test.after(async () => { await br.close(); srv.close(); });
+
+test('the menu loads with no errors and no missing files', async () => {
+  const g = await openGame(br, srv.url, '');
+  await g.page.waitForTimeout(1000);
+  assert.equal(await g.page.evaluate(() => !document.getElementById('menu').hidden), true, 'menu not shown');
+  assert.deepEqual(g.errors, []); assert.deepEqual(g.failed, []);
+  await g.page.context().close();
+});
+
+test('every mode starts and runs: exam, practice, free driving, demonstration', async () => {
+  const g = await openGame(br, srv.url);
+  for (const mode of ['exam', 'train', 'free', 'demo']) {
+    const r = await g.page.evaluate((m) => { startDrive(m); for (let i = 0; i < 60 * 20 && SIM.state === 'drive'; i++) step(DT); return { state: SIM.state, t: EX.t }; }, mode);
+    await g.page.waitForTimeout(300);   // a few real frames are drawn
+    assert.equal(r.state, 'drive', mode); assert.ok(r.t > 19, mode);
+    await g.page.evaluate(() => toMenu());
+  }
+  assert.deepEqual(g.errors, []);
+  await g.page.context().close();
+});
+
+test('the exam report opens with the faults of the drive', async () => {
+  const g = await openGame(br, srv.url);
+  const text = await g.page.evaluate(() => { startDrive('exam'); exFault('speed1', 1, 'GA', 'Überschreiten', 'Over the speed limit', 1); showReport(); return document.getElementById('repBody').textContent; });
+  assert.match(text, /Over the speed limit/);
+  assert.deepEqual(g.errors, []);
+  await g.page.context().close();
+});
+
+test('the demonstration drive turns smoothly (no view jumps of more than 3 degrees per frame)', async () => {
+  const g = await openGame(br, srv.url, '?nointro&seed=43051');
+  const maxStep = await g.page.evaluate(() => new Promise((done) => {
+    startDrive('demo'); let prev = null, max = 0, n = 0;
+    const f = () => { if (prev !== null) max = Math.max(max, Math.abs(wrapPi(P.h - prev))); prev = P.h; if (++n < 1500) requestAnimationFrame(f); else done(max); };
+    requestAnimationFrame(f);
+  }));
+  assert.ok(maxStep < 3 / 57.3, `largest heading step ${(maxStep * 57.3).toFixed(1)} deg`);
+  await g.page.context().close();
+});
+
+test('without ?live the page sends nothing to the developer log server', async () => {
+  const g = await openGame(br, srv.url);
+  await g.page.evaluate(() => { startDrive('exam'); exFault('speed1', 1, 'GA', 'x', 'x', 1); });
+  await g.page.waitForTimeout(500);
+  assert.equal(g.requests.filter((u) => u.includes(':8766')).length, 0);
+  assert.equal(await g.page.evaluate(() => typeof window.LIVELOG), 'undefined');
+  await g.page.context().close();
+});
+
+test('security: crafted saved settings cannot change object prototypes or break the page', async () => {
+  const g = await openGame(br, srv.url);
+  await g.page.evaluate(() => localStorage.setItem('fahrsim', '{"__proto__":{"polluted":1},"constructor":{"x":1},"keys":{"gas":[1,"<img src=x onerror=alert(1)>"],"brake":"KeyS"},"fov":70}'));
+  await g.page.reload();
+  const r = await g.page.evaluate(async () => { for (let i = 0; i < 600 && !(typeof renderer !== 'undefined' && renderer); i++) await new Promise((ok) => setTimeout(ok, 100));
+    return { polluted: ({}).polluted, optPolluted: SIM.opt.polluted, gas: INPUT.map.gas, brake: INPUT.map.brake, fov: SIM.opt.fov }; });
+  assert.equal(r.polluted, undefined); assert.equal(r.optPolluted, undefined);
+  assert.deepEqual(r.gas, ['ArrowUp', 'KeyW', 'Pad:gas'], 'invalid key list falls back to the default');
+  assert.deepEqual(r.brake, ['ArrowDown', 'KeyS', 'Pad:brake']);
+  assert.equal(r.fov, 70, 'valid settings are still loaded');
+  assert.deepEqual(g.errors, []);
+  await g.page.evaluate(() => localStorage.removeItem('fahrsim'));
+  await g.page.context().close();
+});
+
+test('security: the page has a Content Security Policy that only allows its own scripts and the face-tracking CDN', async () => {
+  const g = await openGame(br, srv.url);
+  const csp = await g.page.evaluate(() => document.querySelector('meta[http-equiv="Content-Security-Policy"]').content);
+  assert.match(csp, /script-src 'self' https:\/\/cdn\.jsdelivr\.net 'wasm-unsafe-eval';/);
+  assert.match(csp, /object-src 'none'/);
+  assert.doesNotMatch(csp, /'unsafe-eval'/, 'no general eval');
+  await g.page.context().close();
+});

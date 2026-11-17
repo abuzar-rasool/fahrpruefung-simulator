@@ -1,0 +1,578 @@
+'use strict';
+// AI traffic: cars and cyclists on the road graph, Autobahn traffic, pedestrians.
+// Pure logic (no rendering) so it can also run headless for tests.
+
+const TR = { parked: [], bus: null, train: { x: -9999, z: 0, on: false, len: 70 }, railT: 0, veh: [], ab: [], peds: [], time: 0, nextId: 1, density: 1, player: null, events: [], spawnT: 0, pedT: 8, abGapE: 150, abGapW: 150 };
+const CAR_COLORS = [0xd9d9d9, 0x2b2b2e, 0x8a8f96, 0xf2f2f2, 0x1f3a5f, 0x7a1f1f, 0x3d5a40, 0xb8b0a0, 0x4a4d52, 0x9aa7b5];
+
+function mkVeh(type) {
+  const bike = type === 'bike';
+  return {
+    id: TR.nextId++, type, len: bike ? 1.8 : 4.3, wid: bike ? 0.6 : 1.8, x: 0, z: 0, h: 0, v: 0, acc: 0,
+    e: null, idx: 0, conn: null, poly: null, s: 0, next: null, ind: 0, brake: false,
+    aggr: !bike && RNG() < 0.12, v0f: rand(0.88, 1.04), vb: rand(4.2, 6), waitT: 0, waiting: false, stopped: false, stopT: 0,
+    commit: false, tookPrio: false, sb: 0, color: pick(CAR_COLORS), apNode: null, apConn: null, apDist: 1e9, jn: null, dead: false,
+  };
+}
+const laneOf = (v, e, idx) => (v.type === 'bike' && !v.carLane ? e.blane[idx] : e.lane[idx]);
+const endNode = (e, idx) => (idx === 0 ? e.nb : e.na);
+
+function chooseNext(v) {
+  const n = endNode(v.e, v.idx);
+  if (v.type === 'bike' && !v.carLane) { v.next = n.bconnMap ? n.bconnMap[v.e.id] || null : null; return; }
+  const list = (n.connMap && n.connMap[v.e.id] || []).filter((c) => !c.out.noAI);
+  if (!list.length) { v.next = null; return; }
+  let tot = 0; const w = list.map((c) => { const k = (c.turn === 'straight' ? 3 : 1.5) * (c.out.zone && !c.in.zone ? 0.6 : 1); tot += k; return k; });
+  let r = RNG() * tot; let i = 0; while (i < list.length - 1 && r > w[i]) { r -= w[i]; i++; }
+  v.next = list[i];
+}
+function placeOnLane(v, e, idx, s) {
+  v.e = e; v.idx = idx; v.conn = null; v.poly = laneOf(v, e, idx); v.s = s; chooseNext(v); if (v.next && v.next.appr && v.type !== 'bike') v.poly = v.next.appr; setPose(v);
+}
+function setPose(v) { const p = v.poly.at(v.s), lo = v.lo || 0; v.x = p.x + p.dz * lo; v.z = p.z - p.dx * lo; v.h = Math.atan2(p.dz, p.dx) + (v.loH || 0); }
+function navInfo(v) {
+  if (v.conn) { v.jn = v.conn.node; v.apNode = null; v.apConn = null; v.apDist = 1e9; }
+  else { v.jn = null; v.apNode = v.next ? endNode(v.e, v.idx) : null; v.apConn = v.next; v.apDist = v.poly.len - v.s - v.len / 2; }
+}
+
+function idm(v, v0, gap, lv, s0, T) {
+  const a = 1.8, b = 2.2;
+  if (v0 < 0.05) return v > 0 ? -2.5 : 0;
+  const ss = s0 + Math.max(0, v * (T || 1.3) + v * (v - lv) / (2 * Math.sqrt(a * b)));
+  const g = Math.max(gap, 0.05);
+  return Math.max(-9, a * (Math.max(-1.2, 1 - Math.pow(v / v0, 4)) - (ss / g) * (ss / g)));
+}
+
+// Sample points along the vehicle's planned path ahead of its front bumper.
+const LS = { x: new Float32Array(64), z: new Float32Array(64), d: new Float32Array(64), h: new Float32Array(64) };
+function pathAhead(v) {
+  let n = 0, d = 0, poly = v.poly, s = v.s + v.len / 2, stage = 0;
+  const range = clamp(v.v * 3 + 12, 14, 80);
+  while (d < range && n < 64) {
+    if (s > poly.len) {
+      s -= poly.len; let np = null;
+      if (stage === 0) { if (v.conn) { np = laneOf(v, v.conn.out, v.conn.outIdx); stage = 2; } else if (v.next) { np = v.next.poly; stage = 1; } }
+      else if (stage === 1) { np = laneOf(v, v.next.out, v.next.outIdx); stage = 2; }
+      if (!np) break; poly = np; continue;
+    }
+    const p = poly.at(s), lo = stage === 0 && !v.conn ? v.lo || 0 : 0; LS.x[n] = p.x + p.dz * lo; LS.z[n] = p.z - p.dx * lo; LS.d[n] = d; LS.h[n] = Math.atan2(p.dz, p.dx); n++; s += 1.5; d += 1.5;
+  }
+  return n;
+}
+const LEAD = { gap: 1e9, lv: 0, w: null };
+function leadCheck(v, W, n) {
+  const dx = W.x - v.x, dz = W.z - v.z; if (dx * dx + dz * dz > 8100) return;
+  const r = (v.wid + W.wid) / 2 + 0.25, r2 = r * r, hl = Math.max(0, W.len / 2 - W.wid / 2);
+  const cx = Math.cos(W.h), cz = Math.sin(W.h);
+  for (let k = 0; k < n; k++) {
+    if (LS.d[k] - 1 > LEAD.gap) return;
+    for (let o = -1; o <= 1; o++) {
+      const px = W.x + cx * hl * o - LS.x[k], pz = W.z + cz * hl * o - LS.z[k];
+      if (px * px + pz * pz < r2) {
+        const g = Math.max(0, LS.d[k] - W.wid / 2 - 0.3);
+        if (g < LEAD.gap) { LEAD.gap = g; LEAD.lv = W.v * Math.max(0, Math.cos(W.h - LS.h[k])); LEAD.w = W; }
+        return;
+      }
+    }
+  }
+}
+function leader(v) {
+  const n = pathAhead(v); LEAD.gap = 1e9; LEAD.lv = 0; LEAD.w = null;
+  for (const W of TR.veh) if (W !== v) leadCheck(v, W, n);
+  for (const W of TR.peds) if (W.onRoad) leadCheck(v, W, n);
+  if (TR.player && !v.isGhost) leadCheck(v, TR.player, n);
+  if (TR.bus && TR.bus.st === 'go') leadCheck(v, TR.bus, n);
+  return LEAD;
+}
+
+const edgeS = (v) => (v.e.narrow ? v.e.poly.project(v.x, v.z).s : v.idx === 0 ? v.e.trimA + v.s : v.e.len - v.e.trimB - v.s);
+// Level crossing: closed for the last 22 s of every 95 s cycle. Returns seconds since it closed, or -1 when open.
+function railClosed() { const t = (TR.time + 30) % 95; return t > 73 ? t - 73 : -1; }
+// Narrow section: how far may v drive before it has to wait for oncoming traffic?
+function narrowGap(v, e) {
+  const nw = e.narrow, bi = nw.side < 0 ? 1 : 0, es = edgeS(v), a = nw.s0 - 10, b = nw.s1 + 10, inside = (q) => q > a && q < b;
+  if (inside(es)) return 1e9;
+  const dist = v.idx === 0 ? a - es : es - b; if (dist < 0 || dist > 45) return 1e9;
+  let wait = false;
+  const chk = (W, widx, wes) => {
+    if (widx === v.idx) return;
+    // a car that stands still at the start of the section, waiting in its own lane behind the obstacle, does not block
+    // the oncoming lane: only one beside the obstacle or one still moving in counts (else both sides wait for ever)
+    if (inside(wes)) { if (v.idx === bi || W.v > 0.5 || (wes > nw.s0 - 3 && wes < nw.s1 + 3)) wait = true; return; }
+    if (v.idx !== bi) return; const wd = widx === 0 ? a - wes : wes - b;
+    if (wd >= 0 && wd < Math.max(22, W.v * 5) && (W.v > 0.5 || wd < 8)) wait = true;
+  };
+  for (const W of TR.veh) if (W !== v && W.e === e && !W.conn && W.type === 'car') chk(W, W.idx, edgeS(W));
+  const P = TR.player; if (P && !v.isGhost && P.e === e && !P.jx) chk(P, P.dir, P.es);
+  return wait ? Math.max(0, dist - v.len / 2 - 2) : 1e9;
+}
+// Is the narrow section of e, near where a car enters it in direction idx, taken by someone coming the other way?
+function narrowBusyFrom(e, idx) {
+  const nw = e.narrow, a = nw.s0 - 10, b = nw.s1 + 10, entry = idx === 0 ? e.trimA : e.len - e.trimB;
+  if ((idx === 0 ? a - entry : entry - b) > 40) return false;   // far enough from the junction to wait in front of it
+  const inside = (q) => q > a && q < b;
+  for (const W of TR.veh) if (W.e === e && !W.conn && W.type === 'car' && W.idx !== idx && inside(edgeS(W))) return true;
+  const P = TR.player; return !!(P && P.e === e && !P.jx && P.dir !== idx && inside(P.es));
+}
+function zebraBusy(e) { for (const p of TR.peds) if (p.zebra && p.e === e && (p.state === 'wait' || p.state === 'cross')) return true; return false; }
+
+// Junction entry control: must v hold at the line before taking path c through node n?
+function mustWait(v, n, c, front, dt) {
+  if (n.type === 'light') {
+    const st = sigState(n, c.in.id, TR.time, c.turn);
+    if (st !== 'g' && !(st === 'y' && front < v.v * v.v / 6)) return 1;
+  }
+  if (n.stop.includes(c.in.id) && !v.stopped) {
+    if (v.v < 0.2 && front < 2.5) { v.stopT += dt; if (v.stopT > 0.8) v.stopped = true; }
+    return 1;
+  }
+  const check = (W) => {
+    if (W === v) return false;
+    if (W.jn === n) {
+      if (!W.conn) return false;
+      const r = n.cr[c.id + '|' + W.conn.id]; if (!r || W.s - W.len / 2 > r[1]) return false;
+      if (n.type === 'roundabout' && (r[0] - W.s) / Math.max(W.v, 2) > (v.v < 2.5 ? 5.5 : 3.8) + (v.isGhost ? 2 : 0)) return false;
+      return true;
+    }
+    let apC = W.apNode === n ? W.apConn : null, apD = W.apDist;
+    if (!apC && W.conn && W.conn.node !== n && endNode(W.conn.out, W.conn.outIdx) === n) {
+      // still crossing the junction before a short link (e.g. the gap of a double street): it may take any path here
+      apD = W.conn.poly.len - W.s + laneOf(W, W.conn.out, W.conn.outIdx).len - W.len / 2;
+      apC = (n.connMap[W.conn.out.id] || []).find((x) => yieldsTo(c, x)) || null;
+    }
+    if (!apC || !yieldsTo(c, apC)) return false;
+    const tta = apD / Math.max(W.v, 1);
+    if (apD > 7 && tta > (W.v > 15 ? 8.5 : 5.5) + (c.turn === 'left' ? 1.5 : 0) + (v.v < 2.5 ? 1.5 : 0) + (v.isGhost ? 2.5 : 0)) return false;
+    if (apC.bike && apC.in === c.in && (apD - front) / Math.max(W.v, 1) > 5.5) return false;
+    // Stalemate breaker: the other one is standing still too
+    if (W.v < 0.3 && (W.waiting || W.isPlayer) && W.waitT > 1.5 && v.waitT > 2.5 + (v.id % 7) * 0.6) { v.tookPrio = true; return false; }
+    if (v.aggr && W.isPlayer && tta > 2.2) { v.tookPrio = true; return false; }
+    return true;
+  };
+  for (const W of TR.veh) if (check(W)) return 2;
+  if (TR.player && !v.isGhost && check(TR.player)) return 2;
+  return 0;
+}
+
+function stepVeh(v, dt) {
+  const e = v.e; let stopGap = 1e9;
+  if (v.pull || v.siren) { const r = specialVeh(v, dt); if (r === 'hold') { v.acc = 0; v.v = 0; v.brake = true; setPose(v); return; } }
+  const limit = ms(v.conn ? Math.min(v.conn.in.limit, v.conn.out.limit) : e.limit);
+  let v0 = v.type === 'bike' ? v.vb : v.siren ? ms(e.limit > 60 ? 115 : 68) : limit * v.v0f;
+  if (!v.conn && e.vcap) v0 = Math.min(v0, e.vcap);
+  if (!v.conn) {
+    const n = endNode(e, v.idx), dEnd = v.poly.len - v.s, front = dEnd - v.len / 2;
+    v.ind = 0;
+    if (v.next) {
+      const c = v.next;
+      if (isFinite(c.vmax)) v0 = Math.min(v0, Math.sqrt(c.vmax * c.vmax + 3 * Math.max(0, dEnd)));
+      const vn = ms(c.out.limit) * v.v0f; if (vn < v0) v0 = Math.min(v0, Math.sqrt(vn * vn + 2.4 * Math.max(0, dEnd - 8)));
+      if (dEnd < 45 && n.type !== 'roundabout' && n.type !== 'pass') v.ind = c.turn === 'left' ? -1 : c.turn === 'right' ? 1 : 0;
+      // narrow section just round the corner with someone coming through it towards us: wait before turning in
+      if (!v.commit && v.type === 'car' && c.out.narrow && front < 40 && narrowBusyFrom(c.out, c.outIdx)) stopGap = Math.min(stopGap, Math.max(front - 0.4, 0));
+      // zebra crossing just round the corner: wait before turning in rather than stopping inside the junction
+      if (!v.commit && v.type !== 'bike' && c.out.zebra != null && front < 40 && zebraBusy(c.out) && (c.outIdx === 0 ? c.out.zebra - c.out.trimA : c.out.len - c.out.trimB - c.out.zebra) < 25) stopGap = Math.min(stopGap, Math.max(front - 0.4, 0));
+      if (front < 50 && n.type !== 'pass') {
+        const mayYield = n.type === 'rvl' || n.type === 'roundabout' || (n.type === 'prio' && !n.prio.includes(e.id));
+        if (mayYield) v0 = Math.min(v0, Math.sqrt(30 + 3 * Math.max(0, front)));
+        if (!v.commit) {
+          const why = mustWait(v, n, c, front, dt);
+          if (why) { stopGap = front - 0.4; v.waiting = true; v.waitedAt = TR.time; if (why === 2 && v.v < 0.5) v.waitT += dt; }
+          // a car that went first only to break a stand-off keeps checking until it is moving: if the one with right of
+          // way starts at the same moment, it stops again instead of driving into it
+          else { v.waiting = false; if (front < 1 && !(v.tookPrio && v.v < 2.5)) v.commit = true; }
+        }
+      }
+    }
+    if (e.zebra != null && v.type !== 'bike') {
+      const zs = v.idx === 0 ? e.zebra - e.trimA : e.len - e.trimB - e.zebra, g = zs - 3.5 - v.s - v.len / 2;
+      if (g > -1.5 && zebraBusy(e)) stopGap = Math.min(stopGap, Math.max(g, 0));
+    }
+  } else {
+    if (isFinite(v.conn.vmax)) v0 = Math.min(v0, v.conn.vmax);
+    if (v.conn.node.type === 'roundabout') v.ind = v.conn.poly.len - v.s < 14 ? 1 : 0;
+  }
+  if (!v.conn && v.type === 'car' && (e.narrow || e.bus || e.rail != null)) {
+    const es = edgeS(v);
+    if (e.narrow) stopGap = Math.min(stopGap, narrowGap(v, e));
+    if (e.bus && TR.bus && TR.bus.haz) v0 = Math.min(v0, Math.sqrt(5.8 + 3.6 * Math.max(0, Math.abs(es - e.bus.s) - 11)));
+    if (e.rail != null) {
+      const rc = railClosed(), d = (v.idx === 0 ? e.rail - es : es - e.rail) - 6 - v.len / 2;
+      if (rc >= 0 && d > -1 && !(rc < 1 && d < v.v * v.v / 6)) stopGap = Math.min(stopGap, Math.max(d, 0));
+    }
+  }
+  if (v.sb > 0) { v.sb -= dt; v0 = Math.min(v0, 1.2); }
+  const L = leader(v);
+  let acc = idm(v.v, v0, L.gap, L.lv, 2, v.T);
+  if (stopGap < 1e8) acc = Math.min(acc, idm(v.v, v0, Math.max(stopGap, 0.01) + 0.5, 0, 0.5));
+  if (L.w && L.w.isPlayer && acc < -4 && v.v > 3 && !v.siren && !v.pull) TR.events.push({ type: 'forcedBrake', veh: v, acc });
+  if (v.sb > 0) acc = Math.min(acc, -5.5);
+  v.acc = acc; v.brake = acc < -0.7 || v.v < 0.1;
+  v.v = Math.max(0, v.v + acc * dt); v.s += v.v * dt;
+  v.stuckT = (v.conn || (e.narrow && stopGap > 1e8)) && v.v < 0.2 ? (v.stuckT || 0) + dt : 0;
+  while (v.s >= v.poly.len) {
+    v.s -= v.poly.len;
+    if (v.conn) { const c = v.conn; v.lastConn = c; v.lo = v.carLane ? -0.55 : 0; v.loH = 0; v.commit = false; v.stopped = false; v.stopT = 0; v.waitT = 0; v.tookPrio = false; v.waiting = false; placeOnLane(v, c.out, c.outIdx, v.s); }
+    else if (v.next) { v.conn = v.next; v.poly = v.conn.poly; v.next = null; }
+    else { v.dead = true; return; }
+  }
+  setPose(v);
+}
+
+// ---------- population ----------
+function laneClear(e, idx, s, type, gap) {
+  for (const w of TR.veh) if (w.e === e && w.idx === idx && !w.conn && (w.type === 'bike') === (type === 'bike') && Math.abs(w.s - s) < gap) return false;
+  return true;
+}
+function spawnAtPortal(type) {
+  const portals = MAP.nodeList.filter((n) => n.type === 'portal' && (type !== 'bike' || n.arms[0].e.bike));
+  const n = pick(portals), a = n.arms[0], e = a.e, idx = a.outIdx;
+  if (!laneClear(e, idx, 2, type, 30)) return false;
+  const P = TR.player; if (P && hyp(P.x - n.x, P.z - n.z) < 70) return false;
+  const v = mkVeh(type); placeOnLane(v, e, idx, 2); v.v = type === 'bike' ? v.vb : ms(e.limit) * 0.8; TR.veh.push(v); return true;
+}
+function trafficInit(player) {
+  TR.veh = []; TR.ab = []; TR.peds = []; TR.events = []; TR.time = 0; TR.player = player; TR.spawnT = 0; TR.pedT = 6;
+  const nCars = Math.round(26 * TR.density), nBikes = Math.round(5 * Math.min(1.4, TR.density));
+  const edges = MAP.edgeList.filter((e) => !e.noAI && !e.narrow);
+  let guard = 0;
+  while (TR.veh.filter((v) => v.type === 'car').length < nCars && guard++ < 2000) {
+    const e = pick(edges), idx = RNG() < 0.5 ? 0 : 1, lane = e.lane[idx]; if (!lane || lane.len < 30) continue;
+    const s = rand(8, lane.len - 20); const p = lane.at(s);
+    if (player && hyp(p.x - player.x, p.z - player.z) < 45) continue;
+    if (!laneClear(e, idx, s, 'car', 16)) continue;
+    const v = mkVeh('car'); placeOnLane(v, e, idx, s); v.v = ms(e.limit) * 0.5; TR.veh.push(v);
+  }
+  guard = 0; const be = edges.filter((e) => e.bike);
+  while (TR.veh.filter((v) => v.type === 'bike').length < nBikes && guard++ < 500) {
+    const e = pick(be), idx = RNG() < 0.5 ? 0 : 1, lane = e.blane[idx], s = rand(5, lane.len - 15);
+    if (!laneClear(e, idx, s, 'bike', 12)) continue;
+    const v = mkVeh('bike'); placeOnLane(v, e, idx, s); v.v = v.vb; TR.veh.push(v);
+  }
+  // Parked cars at the narrow section, the bus at its stop
+  TR.siren = null; TR.parked = []; TR.train = { x: -9999, z: 0, on: false, len: 70 };
+  for (const e of MAP.edgeList) {
+    if (e.narrow && e.narrow.site) {
+      // Roadworks: barrier boards along the closed lane, a digger and a spoil heap inside
+      const nw = e.narrow, sd = nw.side, put = (q, d, o) => { const p = e.poly.at(q); TR.parked.push(Object.assign({ parked: true, x: p.x - p.dz * d, z: p.z + p.dx * d, h: Math.atan2(p.dz, p.dx), v: 0, ind: 0, brake: false, color: 0 }, o)); };
+      for (let q = nw.s0 + 1.2; q < nw.s1; q += 2.6) put(q, sd * (e.hw - 2.25), { type: 'barrier', len: 2.3, wid: 0.3 });
+      for (const q of [nw.s0, nw.s1]) for (const d of [0.6, 1.7]) put(q, sd * (e.hw - d), { type: 'barrier', len: 0.3, wid: 1.0, cross: true });
+      put((nw.s0 + nw.s1) / 2 + 4, sd * (e.hw - 1.2), { type: 'digger', len: 4.6, wid: 1.9 }); put(nw.s0 + 5, sd * (e.hw - 1.1), { type: 'heap', len: 3.4, wid: 1.8 });
+    } else if (e.narrow && e.narrow.van) {
+      const nw = e.narrow, q = (nw.s0 + nw.s1) / 2, p = e.poly.at(q), d = nw.side * (e.hw - 1.15);
+      TR.parked.push({ type: 'car', van: true, sty: 3, parked: true, x: p.x - p.dz * d, z: p.z + p.dx * d, h: Math.atan2(p.dz, p.dx) + (nw.side < 0 ? Math.PI : 0), v: 0, len: 5.9, wid: 2.05, ind: 0, brake: false, haz: true, color: 0xf2f2ee });
+    } else if (e.narrow) for (let q = e.narrow.s0 + 2.5; q < e.narrow.s1; q += 5.6) {
+      const p = e.poly.at(q), d = e.narrow.side * (e.hw - 1.0);
+      TR.parked.push({ type: 'car', parked: true, x: p.x - p.dz * d, z: p.z + p.dx * d, h: Math.atan2(p.dz, p.dx) + (e.narrow.side < 0 ? Math.PI : 0), v: 0, len: 4.3, wid: 1.8, ind: 0, brake: false, color: pick(CAR_COLORS) });
+    }
+    // Cars parked half on the kerb along residential and side streets
+    if (e.sw && !e.bike && !e.dead) for (const sd of [1, -1]) for (let q = e.trimA + 10; q < e.len - e.trimB - 10; q += 5.7) {
+      if (RNG() > (e.pk == null ? 0.42 : e.pk)) continue;
+      if (e.zebra != null && Math.abs(q - e.zebra) < 9) continue;
+      if (e.narrow && q > e.narrow.s0 - 18 && q < e.narrow.s1 + 18) continue;
+      if (e.bay && e.bay.side === sd && q > e.bay.s0 - 7 && q < e.bay.s1 + 7) continue;
+      if (e.rail != null && Math.abs(q - e.rail) < 14) continue;
+      const p = e.poly.at(q), d = sd * (e.hw + 1.0 + rand(-0.05, 0.12));
+      const c = { type: 'car', parked: true, x: p.x - p.dz * d, z: p.z + p.dx * d, h: Math.atan2(p.dz, p.dx) + (sd < 0 && !e.oneway ? Math.PI : 0) + rand(-0.04, 0.04), v: 0, len: 4.3, wid: 1.8, ind: 0, brake: false, color: pick(CAR_COLORS) };
+      if (typeof kerbBlocked !== 'function' || !kerbBlocked(c)) TR.parked.push(c);   // not onto a prop, sign, tree, drive or bus stop (scenery.js)
+    }
+    if (e.bay && e.bay.gap) for (const q of e.bay.gap.cars) {
+      const p = e.poly.at(q), d = e.bay.side * (e.hw + 1.2);
+      TR.parked.push({ type: 'car', parked: true, bay: true, x: p.x - p.dz * d, z: p.z + p.dx * d, h: Math.atan2(p.dz, p.dx) + (e.bay.side < 0 ? Math.PI : 0), v: 0, len: 4.3, wid: 1.8, ind: 0, brake: false, color: pick(CAR_COLORS) });
+    }
+    if (e.bus) { const p = e.poly.at(e.bus.s), d = e.bus.side * (e.hw + 1.55); TR.bus = { type: 'bus', parked: true, x: p.x - p.dz * d, z: p.z + p.dx * d, h: Math.atan2(p.dz, p.dx), v: 0, len: 11.5, wid: 2.5, ind: 0, brake: false, haz: false, hazT: 0, color: 0xe8c832, e, idx: e.bus.side > 0 ? 0 : 1, st: 'stop', t: 0 }; const b = TR.bus; b.s0 = b.s = laneS(e, b.idx, e.bus.s); b.lo0 = b.lo = e.hw + 1.55 - (e.cs / 2 + e.lw / 2); TR.parked.push(b); }
+    if (e.rail != null) { const p = e.poly.at(e.rail); TR.train.z = p.z; TR.train.cx = p.x; }
+  }
+  abInit();
+}
+
+function trafficStep(dt) {
+  TR.time += dt;
+  for (const v of TR.veh) navInfo(v);
+  for (const v of TR.veh) {
+    stepVeh(v, dt);
+    // Safety net against gridlock: remove a vehicle that has been stuck for a long time
+    if (v.waitT > 60 || v.stuckT > 12) { const P = TR.player; if (v.stuckT > 25 || !P || hyp(P.x - v.x, P.z - v.z) > 45) v.dead = true; }
+  }
+  if (TR.veh.some((v) => v.dead)) TR.veh = TR.veh.filter((v) => !v.dead);
+  TR.spawnT -= dt;
+  if (TR.spawnT <= 0) {
+    TR.spawnT = 1.5;
+    const cars = TR.veh.filter((v) => v.type === 'car').length, bikes = TR.veh.length - cars;
+    if (cars < Math.round(26 * TR.density)) spawnAtPortal('car');
+    if (bikes < Math.round(5 * Math.min(1.4, TR.density))) spawnAtPortal('bike');
+  }
+  pedStep(dt); abStep(dt);
+  // Bus switches its hazard lights on while passengers get on and off
+  if (TR.bus) busStep(dt);
+  const rc = railClosed(), T = TR.train; T.on = rc > 5 && rc < 19; T.x = T.cx - 420 + (rc - 5) * 60;
+}
+
+
+// Bus at its stop: hazard lights while passengers get on and off (pass at walking pace), then the left
+// indicator: traffic behind must let it pull out (§ 20 StVO). It drives off and is back for the next cycle.
+function busStep(dt) {
+  const b = TR.bus, e = b.e, tc = (TR.time + 12) % 64, P = TR.player, ln = e.lane[b.idx];
+  const pose = () => { const p = ln.at(b.s); b.x = p.x - p.dz * b.lo; b.z = p.z + p.dx * b.lo; b.h = Math.atan2(p.dz, p.dx) - (b.st === 'go' && b.lo > 0.05 ? 0.16 : 0); };
+  if (b.st === 'stop') { b.haz = tc < 26; b.hazT = b.haz ? b.hazT + dt : 0; b.ind = 0; if (tc >= 26 && tc < 28) { b.st = 'out'; b.t = 0; } }
+  else if (b.st === 'out') {
+    b.haz = false; b.hazT = 0; b.ind = -1; b.t += dt; let clear = b.t > 2.5;
+    const chk = (W, ws) => { const d = b.s - ws; if (d > -9 && d < 16 + W.v * 2.5 && W.v > 0.8) clear = false; };
+    for (const W of TR.veh) if (W.e === e && W.idx === b.idx && !W.conn && W.type === 'car') chk(W, W.s);
+    if (P && P.e === e && !P.jx && P.dir === b.idx) chk(P, laneS(e, b.idx, P.es));
+    if (clear) b.st = 'go'; else if (b.t > 10) b.st = 'stop';
+  } else if (b.st === 'go') {
+    // keep a safe gap to traffic ahead in its lane (e.g. cars queuing at the lights)
+    let gap = 1e9; const ahead = (ws, len) => { const g = ws - b.s - (b.len + len) / 2; if (g > -2 && g < gap) gap = g; };
+    for (const W of TR.veh) if (W.e === e && W.idx === b.idx && !W.conn) ahead(W.s, W.len);
+    for (const W of TR.veh) if (W.conn && W.conn.in === e && W.conn.inIdx === b.idx) ahead(ln.len + W.s, W.len);
+    if (P && P.e === e && !P.jx && P.dir === b.idx) ahead(laneS(e, b.idx, P.es), P.len);
+    if (P && P.jx && P.jx.inEdge === e) ahead(ln.len + 1, P.len);
+    b.v = Math.min(b.v + 1.1 * dt, 8.5, Math.max(0, (gap - 3) * 0.7)); b.s += b.v * dt; b.lo = Math.max(0, b.lo - b.v * dt * 0.2); if (b.lo < 0.05) b.ind = 0;
+    if (b.s > ln.len - 5) { b.st = 'away'; b.v = 0; b.x = -9999; } else pose();
+  } else if (tc < 1.5) { const p = e.poly.at(e.bus.s); if (!P || hyp(P.x - p.x, P.z - p.z) > 60) { b.st = 'stop'; b.s = b.s0; b.lo = b.lo0; b.ind = 0; pose(); } }
+}
+
+// ---------- scenario vehicles ----------
+// Lane position of the player in the coordinates of lane idx of edge e (same as v.s for AI)
+const laneS = (e, idx, es) => (idx === 0 ? es - e.trimA : e.len - e.trimB - es);
+function specialVeh(v, dt) {
+  const e = v.e, P = TR.player;
+  if (v.pull) {
+    // Parked car pulling out: indicates, waits a moment, then steers into the lane ahead of the player
+    const S = v.pull; S.t += dt; v.ind = -1;
+    if (S.t < S.wait) return 'hold';
+    if (v.v > 0.4) { const d = clamp(-v.lo, 0, 0.75 * dt * Math.min(2.5, v.v)); v.lo += d; v.loH = -Math.atan2(d, Math.max(v.v * dt, 1e-3)); }
+    if (v.lo > -0.05) { v.lo = 0; v.loH = 0; v.pull = null; v.ind = 0; v.T = 1.3; }
+    return null;
+  }
+  if (v.siren) {
+    // Ambulance with blue lights and siren: passes the player in the oncoming lane when it is clear
+    let want = 0;
+    const ds0 = P && P.e === e ? laneS(e, v.idx, P.es) - v.s : 99;
+    if (P && !v.conn && P.e === e && !P.jx && P.dir === v.idx && (v.apDist > 150 || (v.lo > 0.5 && (v.apDist > 25 || Math.abs(ds0) < 10)))) {
+      const ds = ds0;
+      let clear = true; for (const W of TR.veh) if (W !== v && W.e === e && W.idx !== v.idx && !W.conn) { const ws = e.len - e.trimB - e.trimA - W.s; if (ws > v.s - 10 && ws < v.s + 160) clear = false; }
+      if (ds > -16 && ds < 45 && (clear || v.lo > 1)) want = e.lw;
+      v.sirenGap = ds;
+    } else v.sirenGap = null;
+    const d = clamp(want - (v.lo || 0), -1.7 * dt, 1.7 * dt); v.lo = (v.lo || 0) + d; v.loH = Math.atan2(-d, Math.max(v.v * dt, 1e-3)) * 0.6;
+    if (P && hyp(P.x - v.x, P.z - v.z) > 420) v.dead = true;
+  }
+  return null;
+}
+function spawnSiren(P) {
+  const e = P.e; if (!e || P.jx || e.oneway) return null;
+  const ps = laneS(e, P.dir, P.es); if (ps < 140) return null;
+  const v = mkVeh('car'); Object.assign(v, { siren: true, sty: 5, aggr: false, len: 4.7, wid: 1.85, color: 0xffffff, v0f: 1, T: 0.9 });
+  placeOnLane(v, e, P.dir, ps - 125); v.v = Math.min(ms(e.limit > 60 ? 105 : 60), P.v + 9); TR.veh.push(v); TR.siren = v; return v;
+}
+// A parked car on the player's side some way ahead pulls out of its space
+function spawnPullOut(P) {
+  const e = P.e; if (!e || P.jx || !e.sw) return null; const ch = Math.cos(P.h), sh = Math.sin(P.h);
+  let best = null;
+  for (const c of TR.parked) if (c.type === 'car' && !c.bay && !c.van && hyp(c.x - P.x, c.z - P.z) < 60) {
+    const dx = (c.x - P.x) * ch + (c.z - P.z) * sh, dy = -(c.x - P.x) * sh + (c.z - P.z) * ch;
+    if (dx > 30 && dx < 44 && dy > 2 && dy < 5 && Math.cos(c.h - P.h) > 0.95 && (!best || dx < best.dx)) best = { c, dx };
+  }
+  if (!best) return null;
+  const c = best.c, ln = e.lane[P.dir], pr = ln.project(c.x, c.z); if (pr.s < 5 || pr.s > ln.len - 30) return null;
+  TR.parked.splice(TR.parked.indexOf(c), 1);
+  const v = mkVeh('car'); Object.assign(v, { color: c.color, aggr: false, v0f: 0.75, T: 1.0, pull: { t: 0, wait: 1.4 } });
+  placeOnLane(v, e, P.dir, pr.s); v.lo = -pr.d; v.v = 0; setPose(v); TR.veh.push(v); return v;
+}
+// Cyclist riding on the carriageway (Fahrradstraße) ahead of the player
+function spawnRoadBike(P, ahead) {
+  const e = P.e; if (!e || P.jx) return null; const ps = laneS(e, P.dir, P.es) + ahead; if (ps > e.lane[P.dir].len - 10) return null;
+  const v = mkVeh('bike'); Object.assign(v, { carLane: true, vb: rand(4.6, 5.4), lo: -0.55 }); placeOnLane(v, e, P.dir, ps); v.v = v.vb; TR.veh.push(v); return v;
+}
+
+// ---------- pedestrians ----------
+function mkPed(x, z) { return { id: TR.nextId++, type: 'ped', x, z, h: 0, v: 0, len: 0.5, wid: 0.5, state: 'walk', onRoad: false, t: 0, waitT: 0, color: pick([0xc0392b, 0x2e6f95, 0x444444, 0xd4a017, 0x5b3a8c]) }; }
+// A pedestrian walks up to the zebra crossing of edge e (from a random side) and crosses when the traffic lets them
+function spawnZebraPed(e) {
+  const c = e.poly.at(e.zebra), side = RNG() < 0.5 ? 1 : -1, rx = -c.dz * side, rz = c.dx * side;
+  const ped = mkPed(c.x + rx * (e.hw + 4.5), c.z + rz * (e.hw + 4.5));
+  ped.zebra = true; ped.e = e; ped.hes = RNG() < 0.35 ? rand(2.2, 3.6) : 0.8; ped.dirX = -rx; ped.dirZ = -rz; ped.cx = c.x; ped.cz = c.z; ped.h = Math.atan2(-rz, -rx); TR.peds.push(ped); return ped;
+}
+function pedStep(dt) {
+  const P = TR.player;
+  TR.pedT -= dt;
+  // Pedestrians use the zebra crossing nearest to the player
+  let e = null, bd = 260; if (P) for (const q of MAP.edgeList) if (q.zebra != null) { const c = q.poly.at(q.zebra), d = hyp(c.x - P.x, c.z - P.z); if (d < bd) { bd = d; e = q; } }
+  if (e && TR.pedT <= 0 && !TR.peds.some((p) => p.zebra)) { TR.pedT = rand(16, 38) / Math.max(0.5, TR.density); spawnZebraPed(e); }
+  for (const p of TR.peds) {
+    p.t += dt;
+    if (p.zebra) {
+      const e = p.e;
+      const dC = (p.x - p.cx) * -p.dirX + (p.z - p.cz) * -p.dirZ; // distance from road centre, on the starting side
+      if (p.state === 'walk') { p.v = 1.4; if (dC <= e.hw + 0.5) { p.state = 'wait'; p.waitT = 0; } }
+      else if (p.state === 'wait') {
+        p.v = 0; p.waitT += dt;
+        // Step out once approaching traffic has stopped or is far enough away
+        let safe = p.waitT > (p.hes || 0.8);
+        // a vehicle coming towards the crossing, or one that is on the crossing now (nobody walks into the side of a car)
+        const near = (W) => { const d = hyp(W.x - p.cx, W.z - p.cz); const tw = (W.x - p.cx) * Math.cos(W.h) + (W.z - p.cz) * Math.sin(W.h), lat = Math.abs((W.x - p.cx) * p.dirX + (W.z - p.cz) * p.dirZ) < e.hw + 1;
+          return lat && ((W.v > 1 && tw < 0 && d < Math.max(12, W.v * 3.2)) || Math.abs(tw) < (W.len || 4.5) / 2 + 1.5); };
+        for (const W of TR.veh) if (W.type === 'car' && near(W)) safe = false;
+        if (P && near(P)) safe = false;
+        if (safe) p.state = 'cross';
+      } else if (p.state === 'cross') { p.v = 1.4; p.onRoad = dC > -e.hw - 0.3; if (dC < -e.hw - 0.6) { p.state = 'leave'; p.onRoad = false; } }
+      else if (dC < -e.hw - 5) p.dead = true;
+    } else if (p.child) {
+      p.v = p.t < (p.delay || 0.3) ? 0 : 3.2; p.onRoad = p.t >= (p.delay || 0.3) - 0.2;
+      if (p.t > p.life + (p.delay || 0)) p.dead = true;
+    } else if (p.ball) {
+      p.v = Math.max(1.2, 3.0 - p.t * 0.35); p.onRoad = true; p.spin = (p.spin || 0) + p.v * dt / 0.11;
+      if (p.t > p.life) p.dead = true;
+    }
+    p.x += p.dirX * p.v * dt; p.z += p.dirZ * p.v * dt;
+  }
+  if (TR.peds.some((p) => p.dead)) TR.peds = TR.peds.filter((p) => !p.dead);
+}
+// A child runs across a Tempo-30 street ahead of the player.
+function spawnChild(P) {
+  const e = P.e, c = e.poly.at(P.dir === 0 ? P.es + 27 : P.es - 27), sg = P.dir === 0 ? 1 : -1;
+  const rx = -c.dz * sg, rz = c.dx * sg;
+  const p = mkPed(c.x + rx * (e.hw + 1.2), c.z + rz * (e.hw + 1.2));
+  p.child = true; p.len = p.wid = 0.4; p.dirX = -rx; p.dirZ = -rz; p.h = Math.atan2(-rz, -rx); p.life = (2 * e.hw + 3) / 3.2 + 0.3; p.onRoad = true;
+  TR.peds.push(p); return p;
+}
+// A ball rolls out between parked cars; a child runs after it a moment later
+function spawnBall(P) {
+  const e = P.e, c = e.poly.at(P.dir === 0 ? P.es + 33 : P.es - 33), sg = P.dir === 0 ? 1 : -1;
+  const rx = -c.dz * sg, rz = c.dx * sg;
+  const b = mkPed(c.x + rx * (e.hw + 0.6), c.z + rz * (e.hw + 0.6));
+  Object.assign(b, { type: 'ball', ball: true, len: 0.24, wid: 0.24, color: 0xd83a2a, dirX: -rx, dirZ: -rz, h: Math.atan2(-rz, -rx), life: (2 * e.hw + 2) / 2.2, onRoad: true });
+  TR.peds.push(b);
+  const k = spawnChild(P); k.x = c.x + rx * (e.hw + 1.4); k.z = c.z + rz * (e.hw + 1.4); k.delay = 1.4; k.onRoad = false;
+  return b;
+}
+
+// ---------- Autobahn ----------
+function mkAb(dir, x, lane) {
+  const r = RNG(), truck = r < 0.22, fast = !truck && r > 0.75;
+  const c = {
+    id: TR.nextId++, type: truck ? 'truck' : 'car', ab: true, dir, x, ln: truck ? 0 : lane, v: 0, acc: 0,
+    v0: ms(truck ? rand(80, 88) : fast ? rand(140, 165) : rand(105, 132)), len: truck ? 12 : 4.3, wid: truck ? 2.5 : 1.8,
+    h: dir > 0 ? 0 : Math.PI, ind: 0, brake: false, polite: RNG() < 0.55, lcT: rand(0, 2), color: truck ? pick([0xe8e8e8, 0x2c4a7c, 0x8c2f2f, 0x3f6b3f]) : pick(CAR_COLORS),
+  };
+  if (fast && dir > 0) c.ln = 1;
+  c.z = (dir > 0 ? AB.laneE : AB.laneW)[c.ln]; c.v = c.v0 * 0.95; return c;
+}
+function abInit() {
+  for (let x = AB.x0 + 60; x < AB.x1 - 100; x += rand(110, 260) / TR.density) TR.ab.push(mkAb(1, x, RNG() < 0.3 ? 1 : 0));
+  for (let x = AB.x0 + 60; x < AB.x1 - 100; x += rand(120, 280) / TR.density) TR.ab.push(mkAb(-1, x, RNG() < 0.3 ? 1 : 0));
+}
+function abPlayer() {
+  const P = TR.player; if (!P || P.x < AB.x0 || P.x > AB.x1 || P.z < AB.zMedE - 1.5 || P.z > AB.zOuterE + 2) return null;
+  return P;
+}
+function abLaneFree(c, L, P) {
+  const lz = AB.laneE[L];
+  const blocked = (o) => {
+    if (Math.abs(o.z - lz) > 2.6) return false; const dx = o.x - c.x;
+    // never cut in closer in front of the player than the half-speedometer distance
+    const back = o.isPlayer ? kmh(o.v) * 0.5 + 18 + Math.max(0, o.v - c.v) * 3.5 : 14 + o.v + Math.max(0, o.v - c.v) * 3.5;
+    return dx > -back && dx < 12 + Math.max(0, c.v - o.v) * 2.5;
+  };
+  for (const o of TR.ab) if (o !== c && o.dir > 0 && blocked(o)) return false;
+  return !(P && blocked(P));
+}
+function abStep(dt) {
+  const P = abPlayer();
+  const pAux = P && P.z > AB.zEdgeE && P.x > AB.accel[0] - 20 && P.x < AB.accel[1] + AB.taper;
+  let minE = 1e9, maxW = -1e9;
+  for (const c of TR.ab) {
+    const tz = (c.dir > 0 ? AB.laneE : AB.laneW)[c.ln];
+    let gap = 1e9, lv = 0, lead = null;
+    const see = (o) => {
+      if (Math.abs(o.z - c.z) > 2.5) return; const dx = (o.x - c.x) * c.dir; if (dx <= 0) return;
+      const g = dx - (o.len + c.len) / 2; if (g < gap) { gap = g; lv = o.ab ? o.v : o.v * Math.max(0, Math.cos(o.h)); lead = o; }
+    };
+    for (const o of TR.ab) if (o !== c && o.dir === c.dir) see(o);
+    if (P && c.dir > 0) see(P);
+    const acc = idm(c.v, c.v0, Math.max(gap, 0.05), lv, 2.5);
+    // Only a real hindrance counts: the car behind is close or closing fast, not merely easing off far back
+    if (lead && lead.isPlayer && acc < -3.2 && c.v > 8 && gap < Math.max(c.v * 0.6, (c.v - lv) * 3)) TR.events.push({ type: 'forcedBrake', veh: c, acc, ab: true });
+    c.acc = acc; c.brake = acc < -0.8; c.v = Math.max(0, c.v + acc * dt); c.x += c.v * c.dir * dt;
+    c.lcT -= dt;
+    if (c.dir > 0 && c.lcT <= 0) {
+      c.lcT = 0.5;
+      const settled = Math.abs(c.z - tz) < 0.2;
+      if (c.ln === 0 && settled && c.type === 'car') {
+        const slow = lead && gap < Math.max(35, c.v * 2.2) && lv < c.v0 - 2;
+        const letIn = pAux && c.polite && P.x - c.x > -8 && P.x - c.x < 70;
+        if ((slow || letIn) && abLaneFree(c, 1, P)) { c.ln = 1; c.lcT = 5; }
+      } else if (c.ln === 1 && settled) {
+        let rg = 1e9, rv = 99;
+        for (const o of TR.ab) if (o.dir > 0 && Math.abs(o.z - AB.laneE[0]) < 2.5 && o.x > c.x && o.x - c.x < rg) { rg = o.x - c.x; rv = o.v; }
+        if (P && Math.abs(P.z - AB.laneE[0]) < 2.6 && P.x > c.x && P.x - c.x < rg) { rg = P.x - c.x; rv = P.v; }
+        const blockedAux = pAux && P.x - c.x > -20 && P.x - c.x < 90;
+        if ((rg > 110 || rv >= c.v0 - 2) && !blockedAux && abLaneFree(c, 0, P)) { c.ln = 0; c.lcT = 4; }
+      }
+    }
+    const dz = tz - c.z, stp = 1.2 * dt;
+    c.ind = Math.abs(dz) > 0.25 ? (dz * c.dir < 0 ? -1 : 1) : 0;
+    c.z += clamp(dz, -stp, stp);
+    if (c.dir > 0) { if (c.x > AB.x1) c.dead = true; minE = Math.min(minE, c.x); } else { if (c.x < AB.x0) c.dead = true; maxW = Math.max(maxW, c.x); }
+  }
+  if (TR.ab.some((c) => c.dead)) TR.ab = TR.ab.filter((c) => !c.dead);
+  if (minE > AB.x0 + TR.abGapE) { TR.ab.push(mkAb(1, AB.x0, RNG() < 0.3 ? 1 : 0)); TR.abGapE = rand(110, 260) / TR.density; }
+  if (maxW < AB.x1 - TR.abGapW) { TR.ab.push(mkAb(-1, AB.x1, RNG() < 0.3 ? 1 : 0)); TR.abGapW = rand(120, 280) / TR.density; }
+}
+
+// ---------- player navigation state (shared by AI and examiner) ----------
+function updatePlayerNav(P) {
+  const loc = locate(P.x, P.z); P.loc = loc; P.navEv = P.navEv || [];
+  P.apNode = null; P.apConn = null; P.apDist = 1e9; P.conn = null; P.inTL = false;
+  let zoneNode = null, onEdge = null;
+  if (loc) {
+    const e = loc.e, d = e.poly.at(loc.s), fwd = Math.cos(P.h) * d.dx + Math.sin(P.h) * d.dz;
+    P.e = e; P.dir = e.oneway ? 0 : fwd >= 0 ? 0 : 1; P.lat = P.dir === 0 ? loc.d : -loc.d; P.es = loc.s; P.fwd = fwd;
+    if (loc.dist < e.hw + 6) {
+      if (loc.s < e.trimA && e.na.conns.length) zoneNode = e.na;
+      else if (loc.s > e.len - e.trimB && e.nb.conns.length) zoneNode = e.nb;
+      else onEdge = e;
+    }
+  } else P.e = null;
+  if (P.jx) {
+    if (onEdge) { P.navEv.push({ type: 'exit', node: P.jx.node, inEdge: P.jx.inEdge, outEdge: onEdge, jx: P.jx }); P.jx = null; P.lastEdge = onEdge; }
+    else if (zoneNode && zoneNode !== P.jx.node) { P.navEv.push({ type: 'exit', node: P.jx.node, inEdge: P.jx.inEdge, outEdge: loc.e, jx: P.jx }); P.jx = null; P.lastEdge = loc.e; }
+  }
+  if (!P.jx) {
+    if (zoneNode) {
+      const inEdge = P.lastEdge && zoneNode.armOf[P.lastEdge.id] ? P.lastEdge : loc.e;
+      P.jx = { node: zoneNode, inEdge, t0: TR.time, v0: P.v }; P.navEv.push({ type: 'enter', node: zoneNode, inEdge, jx: P.jx });
+    } else if (onEdge) {
+      if (P.lastEdge && P.lastEdge !== onEdge) {
+        const n = [onEdge.na, onEdge.nb].find((m) => m.armOf[P.lastEdge.id]);
+        if (n && n.conns.length) { const jx = { node: n, inEdge: P.lastEdge, t0: TR.time, v0: P.v }; P.navEv.push({ type: 'enter', node: n, inEdge: P.lastEdge, jx }); P.navEv.push({ type: 'exit', node: n, inEdge: P.lastEdge, outEdge: onEdge, jx }); }
+      }
+      P.lastEdge = onEdge;
+      const n = endNode(onEdge, P.dir);
+      if (n.conns.length && n.connMap[onEdge.id]) {
+        P.apNode = n; P.apDist = (P.dir === 0 ? onEdge.len - loc.s - onEdge.trimB : loc.s - onEdge.trimA) - P.len / 2;
+        P.apConn = guessConn(n, onEdge, P.ind);
+        // Left-turn lane on the centre strip: is the car in it?
+        const tl = onEdge.tl[P.dir]; P.inTL = !!tl && P.apDist < tl.len + 2 && P.lat < onEdge.cs / 2 + 0.2;
+        if (tl) P.apConn = (n.connMap[onEdge.id] || []).find((c) => (c.turn === 'left') === P.inTL && (P.inTL || c.turn === (P.ind > 0 ? 'right' : 'straight'))) || P.apConn;
+      }
+    }
+  }
+  P.jn = P.jx ? P.jx.node : null;
+  if (P.jx) {
+    // Best guess of the player's path through the junction, for the AI's benefit
+    const list = P.jx.node.connMap[P.jx.inEdge.id]; let best = null, bs = 1e9, alt = [];
+    if (list) for (const c of list) {
+      const pr = c.poly.project(P.x, P.z), q = c.poly.at(pr.s);
+      const dh = Math.abs(wrapPi(P.h - Math.atan2(q.dz, q.dx)));
+      const want = P.ind < 0 ? 'left' : P.ind > 0 ? 'right' : 'straight';
+      const sc = pr.dist + 3 * dh + (c.turn === want ? 0 : 1.5);
+      if (P.jx.node.type === 'roundabout') { if (pr.dist < 3) alt.push({ c, rem: c.poly.len - pr.s, s: pr.s }); }
+      else if (sc < bs) { bs = sc; best = c; P.s = pr.s; }
+    }
+    if (alt.length) { alt.sort((a, b) => a.rem - b.rem); const k = alt[Math.min(alt.length - 1, P.ind > 0 ? 0 : 1)]; best = k.c; P.s = k.s; }
+    P.conn = best;
+  }
+}

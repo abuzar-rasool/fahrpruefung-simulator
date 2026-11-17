@@ -1,0 +1,50 @@
+'use strict';
+// Recorded examiner sentences (made by tools/make_voices.py)
+const VOICE = {
+ "de": {
+  "Bitte biegen Sie an der nächsten Einmündung nach links ab.": "de_be2fbc4b49.m4a",
+  "Bitte biegen Sie an der nächsten Einmündung nach rechts ab.": "de_ef77825e1b.m4a",
+  "Bitte biegen Sie an der nächsten Kreuzung nach links ab.": "de_4ed038a630.m4a",
+  "Bitte biegen Sie an der nächsten Kreuzung nach rechts ab.": "de_98eb75a005.m4a",
+  "Bitte biegen Sie an der Ampel nach links ab.": "de_345d004bb8.m4a",
+  "Bitte biegen Sie an der Ampel nach rechts ab.": "de_4596fa417e.m4a",
+  "Bitte verlassen Sie den Kreisverkehr an der dritten Ausfahrt.": "de_4908d60191.m4a",
+  "Bitte verlassen Sie den Kreisverkehr an der zweiten Ausfahrt.": "de_b9d82c23d5.m4a",
+  "Bitte verlassen Sie den Kreisverkehr an der ersten Ausfahrt.": "de_91ffdf2ebd.m4a",
+  "Bitte biegen Sie hier links ab und fahren Sie auf die Autobahn auf.": "de_f36d9057ab.m4a",
+  "Bitte halten Sie am rechten Fahrbahnrand in der Parkbucht an. Damit ist die Prüfungsfahrt beendet.": "de_849b462752.m4a",
+  "Bitte verlassen Sie die Autobahn an der nächsten Ausfahrt.": "de_f5c3b9ce9a.m4a",
+  "Ausfahrt verpasst. Ich setze Sie vor die Ausfahrt zurück.": "de_9998322a6d.m4a",
+  "Wir führen jetzt eine Gefahrbremsung durch. Beschleunigen Sie bitte auf 30 km/h. Auf mein Kommando „Jetzt“ bremsen Sie mit höchstmöglicher Verzögerung bis zum Stillstand.": "de_213922e5c5.m4a",
+  "Jetzt!": "de_27ecf36dbf.m4a",
+  "Die Gefahrbremsung lassen wir aus. Bitte fahren Sie weiter.": "de_3c774ad9a8.m4a",
+  "Danke. Bitte fahren Sie weiter und folgen Sie dem Straßenverlauf.": "de_9cb71fbacb.m4a",
+  "Sie sind an der Parkbucht vorbeigefahren. Die Fahrt ist damit beendet.": "de_28b1bd9641.m4a",
+  "Hier endet die Karte. Ich habe das Fahrzeug für Sie gewendet.": "de_b52080eb42.m4a",
+  "Vorführfahrt: Achte auf Blinker, Spiegel und Schulterblick.": "de_5d6a9b463e.m4a",
+  "Freies Fahren. Bitte fahren Sie los, ich sage die Richtung an.": "de_d91daba172.m4a",
+  "Wir beginnen mit der Prüfungsfahrt. Bitte fahren Sie los.": "de_22437963ea.m4a"
+ },
+ "en": {
+  "At the next junction, turn left.": "en_0c6233f0ca.m4a",
+  "At the next junction, turn right.": "en_7b0c0c7052.m4a",
+  "At the traffic lights, turn left.": "en_43bd654aca.m4a",
+  "At the traffic lights, turn right.": "en_efeb9d6614.m4a",
+  "At the roundabout, take the third exit.": "en_f3bfa54212.m4a",
+  "At the roundabout, take the second exit.": "en_c4d09b3032.m4a",
+  "At the roundabout, take the first exit.": "en_05123b297d.m4a",
+  "Turn left here and join the Autobahn.": "en_b4866672d5.m4a",
+  "Please stop in the parking bay on the right. That ends the drive.": "en_856d3f5b9b.m4a",
+  "Please take the next exit.": "en_7d8dcf4cab.m4a",
+  "You missed the exit. I am putting you back before it.": "en_0098b5ccc3.m4a",
+  "Emergency stop: speed up to 30 km/h. When I say \"Jetzt\", brake as hard as you can until the car stops.": "en_388f2eab84.m4a",
+  "Now!": "en_b14804b961.m4a",
+  "We will skip the emergency stop. Please continue.": "en_778b96e60b.m4a",
+  "Thank you. Please continue.": "en_d91a61b497.m4a",
+  "You drove past the parking bay. The drive ends here.": "en_f40cc7d4fe.m4a",
+  "The map ends here. I have turned the car around for you.": "en_2f75b5d722.m4a",
+  "Demonstration: watch the indicators, mirror and shoulder checks.": "en_ea09cac534.m4a",
+  "Free practice. Pull out when ready, I will give directions.": "en_5526acab5c.m4a",
+  "We are starting the test drive. Please pull out when you are ready.": "en_ec6f576342.m4a"
+ }
+};

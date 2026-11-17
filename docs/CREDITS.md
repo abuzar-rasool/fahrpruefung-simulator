@@ -1,0 +1,43 @@
+# Credits and licences
+
+Fahrprüfung Simulator uses the following third-party work. The 3D models (car interior, traffic, pedestrians,
+street props, trees) were made for this project with the Blender scripts in tools/ (no third-party meshes).
+
+## Code (loaded by the page)
+
+| Component | Licence | Where |
+|---|---|---|
+| three.js r128 (`js/vendor/three.min.js`) and GLTFLoader (`js/vendor/GLTFLoader.js`) | MIT, © 2010-2021 three.js authors | https://threejs.org |
+| MediaPipe Tasks Vision 0.10.14 and the Face Landmarker model (head tracking, loaded only when the camera is switched on) | Apache 2.0, © Google | https://ai.google.dev/edge/mediapipe |
+
+## Examiner voice (`audio/*.m4a`)
+
+Rendered with Piper TTS (MIT, https://github.com/rhasspy/piper):
+
+- German: `de_DE-thorsten-high` (Thorsten-Voice dataset, CC0).
+- English: `en_US-lessac-high` (Lessac dataset). **Check the licence of this voice before commercial use**; if it is not
+  allowed, re-render the English sentences with another voice: `python tools/make_voices.py <voices folder>`.
+
+
+## Textures and sky images
+
+All files below are CC0 1.0 (public domain), from Poly Haven (https://polyhaven.com/license).
+Textures were downloaded at 1K and levelled, desaturated, resized and re-compressed for the simulator
+(assets/textures/*.jpg). HDRIs were downloaded at 1K (.hdr), box-filtered to 512 x 256, the sun clamped,
+and stored as raw RGBE (assets/hdri/*.rgbe). js/models_tex.js holds the same data embedded, so the page
+also works when opened from a file.
+
+| Asset | Author | Source | Licence | Used for |
+|---|---|---|---|---|
+| Clean Asphalt (`clean_asphalt`) | Dimitrios Savva | https://polyhaven.com/a/clean_asphalt | CC0 | road: albedo detail, normal map |
+| Patterned Concrete Pavers (`patterned_concrete_pavers`) | Amal Kumar | https://polyhaven.com/a/patterned_concrete_pavers | CC0 | pavements: albedo, normal map |
+| White Plaster 02 (`white_plaster_02`) | Rob Tuytel | https://polyhaven.com/a/white_plaster_02 | CC0 | house walls: plaster detail, normal map |
+| Brick Wall 001 (`brick_wall_001`) | Rob Tuytel, Dimitrios Savva | https://polyhaven.com/a/brick_wall_001 | CC0 | Klinker houses: albedo, normal map |
+| Clay Roof Tiles 02 (`clay_roof_tiles_02`) | Amal Kumar | https://polyhaven.com/a/clay_roof_tiles_02 | CC0 | roofs: detail, normal map |
+| Cobblestone Floor 08 (`cobblestone_floor_08`) | Rob Tuytel | https://polyhaven.com/a/cobblestone_floor_08 | CC0 | 30-zone cobble bands |
+| Bark Brown 02 (`bark_brown_02`) | Rob Tuytel | https://polyhaven.com/a/bark_brown_02 | CC0 | tree trunks: albedo, normal map |
+| Granite Tile (`granite_tile`) | Charlotte Baglioni | https://polyhaven.com/a/granite_tile | CC0 | kerbstones: detail, normal map |
+| Fabric Leather 02 (`fabric_leather_02`) | Rob Tuytel | https://polyhaven.com/a/fabric_leather_02 | CC0 | cockpit: leather / soft-touch grain (normal map) |
+| German Town Street (HDRI) | Alexander Scholten | https://polyhaven.com/a/german_town_street | CC0 | reflections, clear day |
+| Dresden Square (HDRI) | Greg Zaal | https://polyhaven.com/a/dresden_square | CC0 | reflections, overcast / rain / fog by day |
+| Stuttgart Suburbs (HDRI) | Andreas Mischok | https://polyhaven.com/a/stuttgart_suburbs | CC0 | reflections, evening |
