@@ -4,6 +4,7 @@ import { MAP } from '../core/map.js';
 import { EX, exSummary } from '../sim/examiner.js';
 import { P } from '../sim/player.js';
 import { HT } from '../input/headtrack.js';
+import { $ } from '../ui/dom.js';
 
 export const ANALYTICS = {
   key: 'phc_GOn3GvP0VW7fC1xzQzf8Owx8VRd5LUv4vH6z8jwpOOx',
@@ -98,9 +99,9 @@ export function analyticsInit() {
   if (!analyticsEnabled()) return;
   if (consentGiven()) loadPosthog();
   else if (!consentAsked()) showConsent();
-  const box = document.getElementById('oStats');
+  const box = $('oStats');
   if (box) {
-    document.getElementById('oStatsRow').hidden = false;
+    $('oStatsRow').hidden = false;
     box.checked = consentGiven();
     box.onchange = () => setConsent(box.checked);
   }
@@ -149,14 +150,14 @@ export function analyticsInit() {
 }
 
 function showConsent() {
-  const el = document.getElementById('consent');
+  const el = $('consent');
   if (!el) return;
   el.hidden = false;
-  document.getElementById('consentYes').onclick = () => {
+  $('consentYes').onclick = () => {
     setConsent(true);
     el.hidden = true;
   };
-  document.getElementById('consentNo').onclick = () => {
+  $('consentNo').onclick = () => {
     setConsent(false);
     el.hidden = true;
   };

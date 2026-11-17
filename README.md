@@ -274,7 +274,8 @@ The plan, kept up to date with every change. Ticked items are on `main`.
 - [ ] Decide on open source and pricing (research kept outside the repository)
 
 **Code**
-- [ ] TypeScript, step by step (type checking first)
+- [x] TypeScript step 1: the JavaScript is type-checked in CI (`npm run typecheck`)
+- [ ] TypeScript step 2: strict checks, then `.ts` files module by module
 - [ ] Vite and the current three.js version for better light and materials
 
 ## 🙏 Acknowledgements

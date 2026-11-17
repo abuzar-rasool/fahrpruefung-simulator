@@ -3,13 +3,13 @@ import { busEmit } from '../core/events.js';
 import { INPUT } from '../input/controls.js';
 import { obBind, obMenu } from './onboard.js';
 import { speakStop } from '../audio/sound.js';
-import { $ } from './dom.js';
+import { $, $$ } from './dom.js';
 import { camApply, keyLabel, renderKeys, saveOpt } from './settings.js';
 import { showReport } from './report.js';
 import { APP } from './actions.js';
 
 function introBind() {
-  const pages = document.querySelectorAll('#intro .pg');
+  const pages = $$('#intro .pg');
   let i = 0;
   const kl = (a) =>
     INPUT.map[a]
@@ -23,7 +23,7 @@ function introBind() {
     $('introN').textContent = i + 1 + ' / ' + pages.length;
     $('bIntroPrev').style.visibility = i ? 'visible' : 'hidden';
     $('bIntroNext').textContent = i === pages.length - 1 ? 'Los geht’s · Start' : 'Weiter · Next';
-    for (const el of document.querySelectorAll('#intro [data-key]')) el.textContent = kl(el.dataset.key);
+    for (const el of $$('#intro [data-key]')) el.textContent = kl(el.dataset.key);
   };
   const open = () => {
     i = 0;
@@ -54,7 +54,7 @@ function introBind() {
   if (!SIM.opt.introSeen && SIM.opt.htSetup && !/[?&]nointro/.test(location.search) && !navigator.webdriver) open();
 }
 export function bindMenu() {
-  for (const b of document.querySelectorAll('.mode')) b.onclick = () => APP.startDrive(b.dataset.mode);
+  for (const b of $$('.mode')) b.onclick = () => APP.startDrive(b.dataset.mode);
   introBind();
   $('bTip').onclick = tipClose;
   $('bTipOff').onclick = () => {
