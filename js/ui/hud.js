@@ -102,11 +102,22 @@ export function showInstr(de, en, icon) {
   $('instrDe').textContent = de;
   $('instrEn').textContent = en;
   $('instrIc').textContent = icon || '›';
-  el.classList.remove('old', 'flash');
+  el.classList.remove('old', 'flash', 'gone');
   void el.offsetWidth;
   el.classList.add('flash');
   SIM.instrT = performance.now();
   speak(de, en);
+}
+export function repeatInstruction() {
+  if (!EX.said) return;
+  showInstr(EX.said.de, EX.said.en, EX.said.icon);
+  SIM.instrRepeatT = performance.now();
+}
+function instructionDone() {
+  const said = EX.said;
+  if (SIM.instrRepeatT && performance.now() - SIM.instrRepeatT < 6000) return false;
+  if (said && said.until) return !EX.plan.includes(said.until);
+  return !!SIM.instrT && performance.now() - SIM.instrT > 12000;
 }
 function laneGuide() {
   const n = P.apNode;
@@ -471,7 +482,8 @@ export function hudUpdate() {
     $('lkLk').textContent = keyLabel(INPUT.map.shL[0]);
     $('lkRk').textContent = keyLabel(INPUT.map.shR[0]);
   }
-  if (SIM.instrT && performance.now() - SIM.instrT > 9000) $('instr').classList.add('old');
+  if (instructionDone()) $('instr').classList.add('gone');
+  else if (SIM.instrT && performance.now() - SIM.instrT > 9000) $('instr').classList.add('old');
   const nv = navState();
   const key = nv.k + (nv.n || '');
   if (SIM.navKey !== key) {
@@ -480,6 +492,7 @@ export function hudUpdate() {
     SIM.navD0 = nv.d || 0;
   }
   if (nv.d != null && nv.d > SIM.navD0) SIM.navD0 = nv.d;
+  $('nav').classList.toggle('soon', !!SIM.help && nv.d != null && nv.d < 35 && /^(left|right|rb)$/.test(nv.k));
   const dd =
     nv.d == null
       ? null
