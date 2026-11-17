@@ -1,4 +1,3 @@
-'use strict';
 // "How to do it right" explanations shown when the drive pauses on a fault. [German, English]
 const TIPS = {
   red: ['Bei Rot vor der Haltlinie anhalten. Schon beim Heranfahren auf die Ampel achten und bremsbereit sein.', 'Stop before the line on red. Watch the light early as you approach and be ready to brake.'],
@@ -59,7 +58,7 @@ const TIPS = {
   keepright: ['Auch ohne Mittellinie gilt das Rechtsfahrgebot: fahre auf der rechten Hälfte, etwa einen Meter Abstand zu parkenden Autos. Nur zum Vorbeifahren an Hindernissen nach links ausscheren und danach zurück.', 'Even with no centre line you must keep right: stay on the right half, about a metre from parked cars. Move left only to pass obstacles, then come back.'],
   wrongway: ['Einbahnstraßen und Auffahrten nur in der vorgeschriebenen Richtung befahren.', 'Use one-way roads and slip roads only in the permitted direction.'],
 };
-function tipFor(code) {
+export function tipFor(code) {
   const k = TIPS[code] ? code : /^speed/.test(code) ? 'speed' : /^follow/.test(code) ? 'follow' : /^pull(Ind|Sh|Mir)/.test(code) ? 'pull' : /^narrow/.test(code) ? 'narrow' : /^park/.test(code) ? 'park' : null;
   return k ? TIPS[k] : null;
 }

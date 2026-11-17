@@ -1,7 +1,13 @@
-'use strict';
 // The exam report: the record sheet modelled on the official test form, shown after the drive.
+import { escHtml } from '../core/util.js';
+import { SIM } from '../core/state.js';
+import { EX, exSummary } from '../sim/examiner.js';
+import { tipFor } from './tips.js';
+import { speakStop } from '../audio/sound.js';
+import { $ } from './dom.js';
+import { seedReportNote } from './seedui.js';
 
-function showReport() {
+export function showReport() {
   speakStop();
   SIM.state = 'report'; EX.phase = 'done'; $('drive').hidden = true; $('crash').hidden = true; $('pause').hidden = true; $('tip').hidden = true;
   const s = exSummary(), mm = Math.floor(s.time / 60), ss = Math.round(s.time % 60);

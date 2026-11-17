@@ -1,4 +1,3 @@
-'use strict';
 // Head-tracking setup: asks for the camera, shows the camera image and lets the driver practise the looks
 // in the cockpit. Shown before the first drive and from the menu ("Kopf-Tracking einrichten").
 // Pages: why -> load -> (err) -> prev -> try -> done; 'keys' is the way out without a camera.
@@ -6,8 +5,19 @@
 // There is no personal calibration: Snap-Look works with fixed values (headtrack.js HT_CFG), "straight ahead" is
 // taken when the practice starts and follows the head slowly (auto-recentre), and a sensitivity slider remains.
 // (A measured calibration made the trigger too small for many people: glancing at the speedometer fired a shoulder check.)
+import { clamp, escHtml } from '../core/util.js';
+import { SIM } from '../core/state.js';
+import { INPUT } from '../input/controls.js';
+import { P } from '../sim/player.js';
+import { HT, HT_CFG, HT_TGT, htCalibrate, htMode, htRecSave, htStart, htStop } from '../input/headtrack.js';
+import { lookStep } from '../input/look.js';
+import { audio } from '../audio/sound.js';
+import { $ } from './dom.js';
+import { camApply, keyLabel, saveOpt } from './settings.js';
+import { camera, cockpit } from '../render/view.js';
+import { APP } from './actions.js';
 
-const OB = { open: false, pg: '', i: 0, t: 0, hold: 0, sum: null, okT: 0, peak: 0, peakP: 0, lastOut: null, lastV: 0, pts: {}, ti: 0, tOk: [], faceT: 0, auto: true, hudT: 0, v: null };
+export const OB = { open: false, pg: '', i: 0, t: 0, hold: 0, sum: null, okT: 0, peak: 0, peakP: 0, lastOut: null, lastV: 0, pts: {}, ti: 0, tOk: [], faceT: 0, auto: true, hudT: 0, v: null };
 // Practice prompts, spoken like the examiner. want: the value of P.lookAt that counts.
 const OB_TRY = [
   { want: 'mirror', k: 'mirror', de: 'Schauen Sie in den Innenspiegel.', en: 'Look in the interior mirror.', lab: ['Innenspiegel', 'Interior mirror'], snap: ['Kopf ein wenig nach rechts oben drehen – ein kleiner Blick genügt.', 'Turn your head a little up and to the right – a small glance is enough.'] },
@@ -54,7 +64,7 @@ function obClose(dest) {
   P.lookYaw = 0; P.lookPitch = 0; P.lookAt = null; P.lookD = null; SIM.state = 'menu';
   if (!SIM.opt.cam && (HT.on || HT.stream)) htStop();
   camApply(); obMenu();
-  if (dest && dest !== 'menu') { startDrive(dest); return; }
+  if (dest && dest !== 'menu') { APP.startDrive(dest); return; }
   $('menu').hidden = false;
   if (!SIM.opt.introSeen && SIM.introOpen && !navigator.webdriver) SIM.introOpen();
 }
@@ -170,7 +180,7 @@ function obTry(dt) {
   else if (OB.hintK === 'noface') obSub('snap', t.snap && htMode() !== 'direct' ? t.snap[0] : '', t.snap ? t.snap[1] : '');
 }
 
-function obFrame(dt) {
+export function obFrame(dt) {
   if (!OB.open) return;
   if (OB.pg === 'prev') obPrev(dt); else if (OB.pg === 'try') obTry(dt);
   // the camera stopped under us (unplugged, permission withdrawn)
@@ -178,19 +188,19 @@ function obFrame(dt) {
 }
 
 // ----- menu card and status during the drive -----
-function obMenu() {
+export function obMenu() {
   const done = SIM.opt.htSetup === 'done' && SIM.opt.cam, c = $('bHtCta'); if (!c) return;
   c.className = 'htcta' + (done ? ' ok' : '');
   $('htCtaT').innerHTML = done ? obBi('✓ Kopf-Tracking ist eingerichtet', 'Head tracking is set up') : obBi('Kopf-Tracking einrichten', 'Set up head tracking');
   $('htCtaS').innerHTML = done ? obBi('Startet mit jeder Fahrt. Hier nochmal üben.', 'Starts with every drive. Practise again here.') : obBi('Dreh den Kopf wie im Auto – die Sicht dreht mit. 1 Minute, das Kamerabild bleibt auf deinem Gerät.', ' Turn your head as in the car – the view turns with it. 1 minute, video stays on your device.');
 }
 // Called when a drive starts: the camera comes on by itself once head tracking has been set up
-function obDriveStart() {
+export function obDriveStart() {
   const o = SIM.opt; OB.hudK = '';
   if (o.cam && !HT.on && !HT.starting) htStart($('cam'), () => {});
   $('cam').hidden = !(o.cam && o.selfView && HT.on); $('camstat').hidden = !o.cam;
 }
-function obHud() {
+export function obHud() {
   const o = SIM.opt; if (!o.cam) return;
   const now = performance.now(); if (now - OB.hudT < 250) return; OB.hudT = now;
   const K = '<kbd>' + obKey('mirror') + '</kbd> <kbd>' + obKey('shL') + '</kbd> <kbd>' + obKey('shR') + '</kbd>';
@@ -210,7 +220,7 @@ function obLookCue(ev) {
   const e = ev.detail; if (!e || SIM.state !== 'drive' || !SIM.help || SIM.mode === 'demo' || !HT_CFG.cueTrain) return;
   const el = $('lookGlow'); el.className = e.side === 'L' ? 'l' : e.side === 'R' ? 'r' : 'i'; el.hidden = false; void el.offsetWidth; el.classList.add('go');
   clearTimeout(OB.glowT); OB.glowT = setTimeout(() => { el.hidden = true; }, 800);
-  if (typeof audio === 'undefined' || !audio || !SIM.opt.sound) return;
+  if (!audio || !SIM.opt.sound) return;
   try {
     const c = audio.ctx, t = c.currentTime, o = c.createOscillator(), g = c.createGain(), pan = c.createStereoPanner ? c.createStereoPanner() : null;
     o.type = 'sine'; o.frequency.setValueAtTime(e.kind === 'shoulder' ? 660 : 880, t); o.frequency.exponentialRampToValueAtTime(e.kind === 'shoulder' ? 440 : 660, t + 0.12);
@@ -219,7 +229,7 @@ function obLookCue(ev) {
     o.start(t); o.stop(t + 0.2);
   } catch (err) { /* sound is optional */ }
 }
-function obBind() {
+export function obBind() {
   window.addEventListener('fahrsim:look', obLookCue);
   $('bObAllow').onclick = obAllow; $('bObRetry').onclick = obAllow;
   for (const id of ['bObNoCam', 'bObNoCam2', 'bObNoCam3', 'bObNoCam4']) $(id).onclick = obNoCam;

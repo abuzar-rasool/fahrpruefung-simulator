@@ -1,8 +1,7 @@
-'use strict';
 // End-to-end: the real page in headless Chrome. Checks what a player would notice first.
-const test = require('node:test');
-const assert = require('node:assert/strict');
-const { serve, browser, openGame } = require('../helpers/browser');
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { serve, browser, openGame } from '../helpers/browser.js';
 
 let srv, br;
 test.before(async () => { srv = await serve(); br = await browser(); });

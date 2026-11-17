@@ -1,8 +1,15 @@
-'use strict';
 // Live drive log (diagnostics). Active only with ?live in the address; otherwise this file does nothing.
 // Keeps the last 15 s of the drive (every 0.2 s of sim time) and, for each examiner fault, sends the fault,
 // that buffer, the junction context and a screenshot to tools/livelog_server.py on http://localhost:8766.
 // It only reads game state. Every hook keeps the original return value, and every error is caught.
+import { SIM } from '../core/state.js';
+import { busOn } from '../core/events.js';
+import { MAP, sigState, yieldsTo } from '../core/map.js';
+import { TR } from '../sim/traffic.js';
+import { EX, exSummary } from '../sim/examiner.js';
+import { HT } from '../input/headtrack.js';
+import { render, renderer } from '../render/view.js';
+
 (function () {
   if (!/[?&]live(?:[=&]|$)/.test(location.search)) return;
   const URL_EV = 'http://localhost:8766/ev', SAMPLE = 0.2, KEEP = 15, NEAR = 60;
@@ -27,12 +34,12 @@
       x: r2(P.x), z: r2(P.z), h: r2(P.h), v: r2(P.v), kmh: r1(P.v * 3.6), ind: P.ind, wheel: r2(P.wheel), gas: r2(P.throttle), brk: r2(P.brakeIn), gear: P.gear, hand: !!P.hand,
       e: P.e ? P.e.id : null, loc: P.loc && P.loc.e ? { e: P.loc.e.id, dist: r2(P.loc.dist), hw: r2(P.loc.e.hw), ehw: P.e ? r2(P.e.hw) : null } : null, dir: P.dir, es: r1(P.es), lat: r2(P.lat), lw: P.e ? r2(P.e.lw) : null,
       jx: P.jx ? P.jx.node.id : null, conn: cinfo(P.jx ? P.conn : null), ap: P.apNode ? { node: P.apNode.id, type: P.apNode.type, dist: r1(P.apDist), conn: cinfo(P.apConn) } : null,
-      waitT: r1(P.waitT), lookAt: P.lookAt || null, yaw: r2(P.lookYaw), pitch: r2(P.lookPitch), ht: typeof HT !== 'undefined' && HT.on ? (HT.face ? 'face' : 'noface') : 'off', hy: typeof HT !== 'undefined' && HT.on && HT.raw && HT.zero ? r2(HT.raw.yaw - HT.zero.yaw) : null, sig: sigNow(P), stopSign: !!(P.apNode && P.e && !P.jx && P.apNode.stop && P.apNode.stop.includes(P.e.id)),
+      waitT: r1(P.waitT), lookAt: P.lookAt || null, yaw: r2(P.lookYaw), pitch: r2(P.lookPitch), ht: HT.on ? (HT.face ? 'face' : 'noface') : 'off', hy: HT.on && HT.raw && HT.zero ? r2(HT.raw.yaw - HT.zero.yaw) : null, sig: sigNow(P), stopSign: !!(P.apNode && P.e && !P.jx && P.apNode.stop && P.apNode.stop.includes(P.e.id)),
     };
   }
   // Traffic light the player is approaching or crossing: 'g', 'y', 'r' ... (null when there is none)
   function sigNow(P) {
-    try { const n = P.jx ? P.jx.node : P.apNode, c = P.jx ? P.conn : P.apConn; if (!n || n.type !== 'light' || !c || typeof sigState !== 'function') return null; return sigState(n, c.in.id, TR.time, c.turn); } catch (e) { return null; }
+    try { const n = P.jx ? P.jx.node : P.apNode, c = P.jx ? P.conn : P.apConn; if (!n || n.type !== 'light' || !c) return null; return sigState(n, c.in.id, TR.time, c.turn); } catch (e) { return null; }
   }
   // Every vehicle, cyclist and pedestrian within NEAR metres, in car coordinates (fwd ahead, rt to the right)
   function nearby(P) {
@@ -50,7 +57,7 @@
   }
   function lastLook(P) { const g = P.lookLog; if (!g || !g.length) return null; const e = g[g.length - 1]; return { look: e.look, src: e.src, simT: r2(e.simT) }; }
   function sample() {
-    const P = EX.P; if (!P || typeof EX === 'undefined') return null;
+    const P = EX.P; if (!P) return null;
     return { t: r2(EX.t), trT: r2(TR.time), p: playerState(), look: lastLook(P), o: nearby(P) };
   }
 
@@ -62,7 +69,7 @@
     else if (EX.lastExit && EX.t - EX.lastExit.t < 6) { n = EX.lastExit.node; pc = EX.lastExit.conn; via = 'leftAgo' + r1(EX.t - EX.lastExit.t) + 's'; }
     if (!n) return null;
     const j = { node: n.id, type: n.type, prio: n.prio || null, stop: n.stop || null, bend: !!n.bend, quiet: !!n.quiet, arrows: !!n.arrows, via, apDist: r1(P.apDist), player: cinfo(pc), rowFlag: !!(P.jx && P.jx.row), cars: [] };
-    try { if (n.type === 'light' && pc && typeof sigState === 'function') j.signal = sigState(n, pc.in.id, TR.time, pc.turn); } catch (e) { /* ignore */ }
+    try { if (n.type === 'light' && pc) j.signal = sigState(n, pc.in.id, TR.time, pc.turn); } catch (e) { /* ignore */ }
     for (const W of TR.veh) {
       if (Math.hypot(W.x - P.x, W.z - P.z) > NEAR) continue;
       const wc = W.conn && W.conn.node === n ? W.conn : W.apNode === n ? W.apConn : W.lastConn && W.lastConn.node === n ? W.lastConn : W.next && W.next.node === n ? W.next : null;
@@ -78,7 +85,7 @@
   function screenshot() {
     const t0 = performance.now();
     try {
-      if (typeof renderer === 'undefined' || !renderer || typeof render !== 'function') return { shot: null, why: 'no renderer' };
+      if (!renderer) return { shot: null, why: 'no renderer' };
       render(); const src = renderer.domElement, w = Math.min(960, src.width), h = Math.round(src.height * w / src.width);
       shotCv.width = w; shotCv.height = h; shotCv.getContext('2d').drawImage(src, 0, 0, w, h);
       const tc = tinyCv.getContext('2d'); tc.drawImage(shotCv, 0, 0, 32, 18); const d = tc.getImageData(0, 0, 32, 18).data;

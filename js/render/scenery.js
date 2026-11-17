@@ -1,9 +1,16 @@
-'use strict';
 // Everything beside the road: houses with windows, doors, tiled roofs, balconies and satellite
 // dishes, shop fronts with signs, front gardens with hedges, fences, bins and garages, street
 // furniture (lamps, bus shelter, benches, bollards, Litfaßsäule, Glascontainer, bikes), fields,
 // and trees. Props and trees come from tools/build_props.py (js/models_props.js) and are drawn
 // with one InstancedMesh each. Trees switch between full, reduced and impostor detail by distance.
+import { MODELS_PROPS } from '../data/models_props.js';
+import { TAU, hyp, mulberry32 } from '../core/util.js';
+import { AB, MAP, kerbFree } from '../core/map.js';
+import { TR, setKerbCheck } from '../sim/traffic.js';
+import { OBST } from '../sim/examiner.js';
+import { Batch, VR, W3, vehStyle, wr } from './world.js';
+import { P } from '../sim/player.js';
+import { camera, carGroup, scene } from './view.js';
 
 // Geometry builder with a colour per face. Every face has its own vertices, so shading is flat.
 class GeoB {
@@ -140,7 +147,7 @@ function shopSigns() {
 const PROPS = { geo: {}, ready: false };
 function propsLoad() {
   if (PROPS.ready) return PROPS.geo; PROPS.ready = true;
-  if (typeof MODELS_PROPS === 'undefined') return PROPS.geo;
+  
   const lin = (c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)), LUT = new Float32Array(256);
   for (let i = 0; i < 256; i++) LUT[i] = lin(i / 255);
   for (const key in MODELS_PROPS) {
@@ -310,9 +317,7 @@ function windMaterial(mat, amp) {
   };
   return mat;
 }
-const SCENERY = { wind: { value: 0 } };
-// world.js leaves the main-road lamps to us when the Blender props are there
-W3.lampProps = typeof MODELS_PROPS !== 'undefined' && !!MODELS_PROPS.street;
+export const SCENERY = { wind: { value: 0 } };
 
 function treesBuild(scene, geo) {
   const T = TREES, d = new THREE.Object3D(), col = new THREE.Color();
@@ -348,7 +353,7 @@ function treesBuild(scene, geo) {
   return true;
 }
 // Called from init3D once the renderer exists: photograph each species for its impostor
-function sceneryBake(renderer) {
+export function sceneryBake(renderer) {
   const T = TREES; if (!T.imp) return;
   const geo = PROPS.geo, rt = new THREE.WebGLRenderTarget(2048, 2048, { minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true });
   rt.texture.generateMipmaps = true;
@@ -372,7 +377,7 @@ function sceneryBake(renderer) {
   sceneryUpdate(P.x, P.z, true);
 }
 // Sort trees into detail levels around the player; cheap enough to do every few frames
-function sceneryUpdate(px, pz, force) {
+export function sceneryUpdate(px, pz, force) {
   const T = TREES; SCENERY.wind.value = performance.now() / 1000;
   blobUpdate(px, pz);
   if (!T.imp || !T.vars.length) return;
@@ -395,7 +400,7 @@ function sceneryUpdate(px, pz, force) {
   T.imp.count = ni; T.imp.instanceMatrix.needsUpdate = true; T.imp.instanceColor.needsUpdate = true; T.cell.needsUpdate = true; T.imp.visible = ni > 0;
 }
 
-function buildScenery(scene) {
+export function buildScenery(scene) {
   const M = MAP, blds = [], d = new THREE.Object3D(), col = new THREE.Color(), R2 = mulberry32(4242), rr = (a, b) => a + (b - a) * R2();
   const pick = (arr) => arr[Math.floor(R2() * arr.length)];
   const L = (o) => new THREE.MeshLambertMaterial(Object.assign({ vertexColors: true, side: THREE.DoubleSide }, o || {}));
@@ -583,7 +588,7 @@ function buildScenery(scene) {
   // ry turns a prop so its front (+z) faces the road from side sd
   const busS = (e) => e.bus ? [e.bus.s - 16, e.bus.s + 16] : null;
   // Kerb-side props keep off parking bays, bus stops and zebras (map.js kerbFree)
-  const kf = (e, s, sd) => typeof kerbFree !== 'function' || kerbFree(e, s, sd);
+  const kf = (e, s, sd) => kerbFree(e, s, sd);
   for (const e of M.edgeList) {
     if (!e.town) continue;
     const s0 = e.trimA + 6, s1 = e.len - e.trimB - 6, bs = busS(e);
@@ -739,7 +744,7 @@ function buildScenery(scene) {
 }
 // ---------- decals: wear on the road, dirt and shade at the foot of walls ----------
 // One 1024 x 1024 atlas. Cells are [x, y, w, h] in pixels.
-const DECAL = { manhole: [0, 0, 256, 256], gully: [256, 0, 256, 256], patch: [512, 0, 512, 256], seam: [0, 256, 1024, 64], seam2: [0, 320, 1024, 64], blob: [0, 384, 256, 256], oil: [256, 384, 256, 256], ao: [512, 384, 256, 256], grime: [768, 384, 256, 256], cobble: [0, 640, 512, 256], tag0: [512, 640, 256, 192], tag1: [768, 640, 256, 192], tag2: [512, 832, 256, 192], tag3: [768, 832, 256, 192] };
+export const DECAL = { manhole: [0, 0, 256, 256], gully: [256, 0, 256, 256], patch: [512, 0, 512, 256], seam: [0, 256, 1024, 64], seam2: [0, 320, 1024, 64], blob: [0, 384, 256, 256], oil: [256, 384, 256, 256], ao: [512, 384, 256, 256], grime: [768, 384, 256, 256], cobble: [0, 640, 512, 256], tag0: [512, 640, 256, 192], tag1: [768, 640, 256, 192], tag2: [512, 832, 256, 192], tag3: [768, 832, 256, 192] };
 function decalAtlas() {
   const c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d'), r = mulberry32(515), rr = (a, b) => a + (b - a) * r();
   // Manhole cover: cast iron ring, ribbed lid, two pick holes
@@ -820,7 +825,7 @@ function buildDecals(scene, M, rows) {
     if (e.sw) for (let s = sA + 3, k = 0; s < sB; s += 26, k++) { const sd = k % 2 ? 1 : -1; if (inBay(s, sd)) continue; const p = core.at(s), o = sd * (hw - 0.27); flat(DECAL.gully, p.x - p.dz * o, p.z + p.dx * o, p.dx, p.dz, 0.25, 0.2, Y + 0.004, 1); }
   }
   let walkM = null; scene.traverse((o) => { if (!walkM && o.material && o.material.map && o.material.map.macro === 0.10) walkM = o.material; });
-  const fore = walkM && typeof Batch !== 'undefined' ? new Batch() : null;
+  const fore = walkM ? new Batch() : null;
   // Houses: shade on the ground along the walls, splash dirt up the walls, a tag here and there
   for (const row of rows) for (const b of row.list) {
     const hw = b.w / 2, hd = b.dp / 2, P = (a, f, y) => [b.x + b.ax * a + b.fx * f, y, b.z + b.az * a + b.fz * f], yF = b.urban ? 0.152 : 0.058, qa = uv(DECAL.ao), W = 1.1;
@@ -881,7 +886,7 @@ function clutterAtlas(names) {
     for (let y = 0; y < 16; y++) { txt(String(5 + y), b[0] + 12, b[1] + 38 + y * 8.6, 'bold 7px Arial', '#111'); for (let k = 0; k < 4 + (y % 3); k++) { g.fillStyle = '#444'; g.fillRect(b[0] + 24 + k * 14, b[1] + 36 + y * 8.6, 9, 3); } g.fillStyle = '#ccc'; g.fillRect(b[0] + 4, b[1] + 42.5 + y * 8.6, 120, 0.6); } }
   // Stickers and tags on a cabinet
   { const b = CLUT.sticker; g.fillStyle = '#b4b8b2'; g.fillRect(b[0], b[1], 256, 180); for (let i = 0; i < 16; i++) { const x = b[0] + 12 + r() * 200, y = b[1] + 10 + r() * 130, w = 18 + r() * 34, h = 14 + r() * 30; g.save(); g.translate(x + w / 2, y + h / 2); g.rotate(rr(-0.4, 0.4)); g.fillStyle = 'hsl(' + Math.floor(r() * 360) + ',' + Math.floor(rr(35, 80)) + '%,' + Math.floor(rr(40, 75)) + '%)'; g.fillRect(-w / 2, -h / 2, w, h); g.fillStyle = 'rgba(255,255,255,0.7)'; g.fillRect(-w / 2 + 3, -2, w - 6, 3); g.restore(); }
-    g.strokeStyle = 'rgba(20,20,24,0.8)'; g.lineWidth = 4; g.lineCap = 'round'; g.beginPath(); let x = b[0] + 30, y = b[1] + 150; g.moveTo(x, y); for (let i = 0; i < 8; i++) { x += rr(14, 28); g.quadraticCurveTo(x - 12, y - rr(20, 50), x, b[1] + 150 + rr(-12, 12)); } g.stroke(); }
+    g.strokeStyle = 'rgba(20,20,24,0.8)'; g.lineWidth = 4; g.lineCap = 'round'; g.beginPath(); let x = b[0] + 30; const y = b[1] + 150; g.moveTo(x, y); for (let i = 0; i < 8; i++) { x += rr(14, 28); g.quadraticCurveTo(x - 12, y - rr(20, 50), x, b[1] + 150 + rr(-12, 12)); } g.stroke(); }
   // Striped awning cloth, and crates of goods seen from above
   { const b = CLUT.awning; for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#f4f1ea' : '#c0392b'; g.fillRect(b[0] + i * 32, b[1], 32, 64); } }
   for (let i = 0; i < 4; i++) { const b = CLUT.goods(i), hue = [28, 100, 350, 55][i]; g.fillStyle = '#6b5236'; g.fillRect(b[0], b[1], 64, 64); for (let k = 0; k < 30; k++) { g.fillStyle = 'hsl(' + (hue + rr(-14, 14)) + ',' + rr(60, 85) + '%,' + rr(40, 60) + '%)'; g.beginPath(); g.arc(b[0] + 8 + r() * 48, b[1] + 8 + r() * 48, 6, 0, TAU); g.fill(); } }
@@ -1020,7 +1025,7 @@ function buildClutter(scene, M, rows, PL, put, parkTrees) {
 }
 // Soft dark patch on the road under every vehicle near the driver (the sun shadow alone leaves cars floating in the shade)
 function blobUpdate(px, pz) {
-  const B = SCENERY.blob; if (!B || typeof TR === 'undefined') return;
+  const B = SCENERY.blob; if (!B) return;
   const A = B.instanceMatrix.array; let n = 0;
   for (const list of [TR.parked, TR.veh, TR.ab]) for (const v of list || []) {
     if (n >= B.userData.cap || !v.len || v.type === 'bike' || v.type === 'ped') continue;
@@ -1116,13 +1121,13 @@ function occFoot(g, mw, v3) {
 }
 // Once, at the first parked car: take every small object standing in the finished scene (vehicles and trees excluded)
 function occSweep() {
-  if (OCC.swept || typeof scene === 'undefined' || !scene) return; OCC.swept = true;
+  if (OCC.swept || !scene) return; OCC.swept = true;
   const skip = new Set(), m = new THREE.Matrix4(), m2 = new THREE.Matrix4(), v3 = new THREE.Vector3();
-  if (typeof VR !== 'undefined') for (const o of [].concat(VR.list || [], [VR.lamp, VR.flash])) if (o) skip.add(o);
+  for (const o of [].concat(VR.list || [], [VR.lamp, VR.flash])) if (o) skip.add(o);
   if (SCENERY.blob) skip.add(SCENERY.blob); if (TREES.imp) skip.add(TREES.imp); for (const t of TREES.vars || []) for (const k of ['leaf', 'wood', 'wood1']) if (t[k]) skip.add(t[k]);
   scene.updateMatrixWorld(true);
   scene.traverse((o) => {
-    if (!o.isMesh || !o.geometry || skip.has(o) || o.userData.occSkip || (typeof carGroup !== 'undefined' && carGroup && (o === carGroup || o.parent === carGroup)) || (typeof camera !== 'undefined' && o.parent === camera)) return;
+    if (!o.isMesh || !o.geometry || skip.has(o) || o.userData.occSkip || (carGroup && (o === carGroup || o.parent === carGroup)) || (o.parent === camera)) return;
     const kind = OCC_EDGE.test(o.name || '') ? 'edge' : 'prop';
     if (o.isInstancedMesh) { for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m); m2.multiplyMatrices(o.matrixWorld, m); const P = occFoot(o.geometry, m2, v3); if (P) occAdd(P, kind, o.name); } }
     else { const P = occFoot(o.geometry, o.matrixWorld, v3); if (P) occAdd(P, kind, o.name); }
@@ -1134,8 +1139,8 @@ function occSweep() {
 function vehFoot(v, mx, mz) {
   mx = mx || 0; mz = mz == null ? mx : mz;
   let b = null, s = 1;
-  if (v.type === 'car' && typeof VR !== 'undefined' && VR.parts && typeof vehStyle === 'function') { if (!v._k) vehStyle(v); b = occVehDim(v._k) || occVehDim('hatch'); s = v._s || 1; }
-  else if (v.type === 'bus' && typeof VR !== 'undefined' && VR.parts) b = occVehDim('bus');
+  if (v.type === 'car' && VR.parts) { if (!v._k) vehStyle(v); b = occVehDim(v._k) || occVehDim('hatch'); s = v._s || 1; }
+  else if (v.type === 'bus' && VR.parts) b = occVehDim('bus');
   if (!b) { const hl = Math.max(v.len || 4.3, v.type === 'car' ? 4.85 : 0) / 2, hw = Math.max(v.wid || 1.8, v.type === 'car' ? 2.2 : 0) / 2; return occRect(v.x, v.z, v.h, -hl - mx, hl + mx, -hw - mz, hw + mz); }
   return occRect(v.x, v.z, v.h, b[0] * s - mx, b[1] * s + mx, b[2] * s - mz, b[3] * s + mz);
 }
@@ -1153,7 +1158,7 @@ function kerbBlocked(v) {
   const free = () => {
     const P = vehFoot(v, 0), PM = vehFoot(v, 0.3, 0.1);
     if (occFind(PM, 0, (o) => o.kind === 'prop') || occFind(P, (o) => (o.kind === 'edge' ? 0.02 : 0.05), (o) => o.kind !== 'prop')) return false;
-    for (const w of (typeof TR !== 'undefined' && TR.parked) || []) if (w !== v && w.len && Math.abs(w.x - v.x) < 16 && Math.abs(w.z - v.z) < 16 && occGap(P, vehFoot(w, 0)) < 0.3) return false;
+    for (const w of (TR.parked) || []) if (w !== v && w.len && Math.abs(w.x - v.x) < 16 && Math.abs(w.z - v.z) < 16 && occGap(P, vehFoot(w, 0)) < 0.3) return false;
     return true;
   };
   for (const ds of [0, -0.8, 0.8, -1.6, 1.6]) { v.x = x + c * ds; v.z = z + s * ds; v._k = null; if (free()) return false; }   // the body style follows the position (world.js vehStyle)

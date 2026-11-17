@@ -1,6 +1,5 @@
-'use strict';
 // Recorded examiner sentences (made by tools/make_voices.py)
-const VOICE = {
+export const VOICE = {
  "de": {
   "Bitte biegen Sie an der nächsten Einmündung nach links ab.": "de_be2fbc4b49.m4a",
   "Bitte biegen Sie an der nächsten Einmündung nach rechts ab.": "de_ef77825e1b.m4a",

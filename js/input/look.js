@@ -1,17 +1,20 @@
-'use strict';
 // Where the driver is looking: keys, gamepad and head tracking turn the view; holding it on a mirror or over a
 // shoulder long enough counts as a look for the examiner (returned by lookStep, see app/main.js step).
+import { EX } from '../sim/examiner.js';
+import { INPUT, down } from './controls.js';
+import { P } from '../sim/player.js';
+import { HT_CFG, htSnapView } from './headtrack.js';
 
 // Directions (lookYaw, lookPitch) of the three mirrors from the driver's eye; left is positive yaw.
-const LOOK_AT = { mirror: [-0.72, 0.2], mirL: [0.7, -0.2], mirR: [-1.07, -0.13] };
-function lookStep(dt, ht) {
+export const LOOK_AT = { mirror: [-0.72, 0.2], mirL: [0.7, -0.2], mirR: [-1.07, -0.13] };
+export function lookStep(dt, ht) {
   let ty = 0, tp = 0, fast = 12;
   const htOn = !!(ht && ht.on && ht.face);
   // Snap-Look (headtrack.js): a running animated shoulder check overrides the head curve; its start counts at once
-  const sv = htOn && typeof htSnapView === 'function' ? htSnapView(performance.now()) : null;
+  const sv = htOn ? htSnapView(performance.now()) : null;
   const snapNow = htOn && ht.snapPending ? ht.snapPending : null; if (ht && ht.snapPending) ht.snapPending = null;
   if (htOn) { ty = sv ? sv.yaw : ht.yaw; tp = sv ? sv.pitch : ht.pitch; fast = sv ? 30 : 18; }
-  if (ht && ht.on && typeof HT_CFG !== 'undefined') { const u = sv ? sv.u * Math.sign(sv.yaw) : 0; ht.leanX = (ht.leanB || 0) + u * HT_CFG.lean; ht.leanF = (ht.leanFB || 0) + Math.abs(u) * HT_CFG.leanF; }
+  if (ht && ht.on) { const u = sv ? sv.u * Math.sign(sv.yaw) : 0; ht.leanX = (ht.leanB || 0) + u * HT_CFG.lean; ht.leanF = (ht.leanFB || 0) + Math.abs(u) * HT_CFG.leanF; }
   if (P.padLook != null) ty = P.padLook;
   // A tap on a look key counts at once; the view stays there for a moment so the glance is visible
   const keyP = down('shL') ? 'shL' : down('shR') ? 'shR' : down('mirror') ? 'mirror' : INPUT.tap || null, pressed = keyP || snapNow; INPUT.tap = null;
@@ -43,7 +46,7 @@ function lookStep(dt, ht) {
   const tNow = performance.now();
   if (P.lookAt && P.lookAt !== P.lookEvPrev && !(P.lookAt === P.lookEvLast && tNow - P.lookEvT < 1000)) {
     const k = P.lookAt, src = keyP ? 'key' : snapNow ? 'snap' : P.apLook ? 'auto' : htOn && ht.eyeZone === k && !(D[k] < 1) ? 'eye' : htOn ? 'head' : 'pad';
-    const ev = { kind: k[0] === 's' ? 'shoulder' : 'mirror', side: k === 'shL' || k === 'mirrorL' ? 'L' : k === 'shR' || k === 'mirrorR' ? 'R' : 'I', look: k, src, t: tNow, simT: typeof EX !== 'undefined' && EX ? EX.t : null };
+    const ev = { kind: k[0] === 's' ? 'shoulder' : 'mirror', side: k === 'shL' || k === 'mirrorL' ? 'L' : k === 'shR' || k === 'mirrorR' ? 'R' : 'I', look: k, src, t: tNow, simT: EX ? EX.t : null };
     (P.lookLog || (P.lookLog = [])).push(ev); if (P.lookLog.length > 60) P.lookLog.shift();
     try { window.dispatchEvent(new CustomEvent('fahrsim:look', { detail: ev })); } catch (e) { /* no window (tests) */ }
   }

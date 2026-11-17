@@ -1,43 +1,8 @@
-// Deterministic test of DIRECT head-tracking mode (the default): js/headtrack.js htDirect + lookStep() in js/player.js,
-// with a virtual head in a VM. Covers the user reports: shoulder view by itself, view stuck, jumpy.   node test/headtrack/direct.js
-const fs = require('fs'), vm = require('vm');
-const F = require('path').join(__dirname, '..', '..');
-let now = 0; const events = [];
-const win = { dispatchEvent: (e) => events.push(e.detail) };
-const ctx = { console, Math, JSON, performance: { now: () => now }, navigator: {}, document: {}, window: win, CustomEvent: function (n, o) { this.detail = o.detail; }, SIM: { opt: { htGain: 4, htCal: null, htMode: 'direct' } }, THREE: {}, MG: {} };
-vm.createContext(ctx);
-const load = (name, tail) => vm.runInContext(fs.readFileSync(F + '/js/' + name + '.js', 'utf8') + (tail || ''), ctx, { filename: require('url').pathToFileURL(F + '/js/' + name + '.js').href });
-load('core/util');
-load('input/headtrack', '\n;this.HT = HT; this.HT_CFG = HT_CFG;');
-load('sim/player', ';this.P=P;this.lookStep=lookStep;inputLoadMap(null);');
-const HT = ctx.HT, P = ctx.P, SIM = ctx.SIM;
-Object.assign(P, { lookYaw: 0, lookPitch: 0, lookT: {}, lookPrev: null, lookHold: 0, padLook: null });
-let seed = 3; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-// head: yaw (+ = driver's left), pitch; noise = uniform +-noise per detection; lose = face not found beyond these yaws
-const head = { yaw: 0, pitch: 0, noise: 0.012, loseL: 9, loseR: -9, eyeH: 0, eyeV: 0, blink: 0 };
-function detect() {
-  if (head.yaw > head.loseL || head.yaw < head.loseR) return { faceLandmarks: [] };
-  const n = () => (rnd() - 0.5) * 2 * head.noise, y = head.yaw + n(), p = head.pitch + n();
-  const cy = Math.cos(y), sy = Math.sin(y), cp = Math.cos(p), sp = Math.sin(p);
-  const rot = ([x, yy, z]) => { const y1 = yy * cp + z * sp, z1 = -yy * sp + z * cp; return [x * cy + z1 * sy, y1, -x * sy + z1 * cy]; };
-  const lm = []; for (let i = 0; i < 478; i++) lm.push({ x: 0.5, y: 0.5, z: 0 });
-  lm[234] = { x: 0.38, y: 0.5 }; lm[454] = { x: 0.62, y: 0.5 }; lm[10] = { x: 0.5, y: 0.3 }; lm[152] = { x: 0.5, y: 0.72 };
-  // eyes: h > 0 = eyes to the camera's right (whatever that means for the model; the setup calibrates the sign)
-  const en = () => (rnd() - 0.5) * 0.1, h = head.eyeH + en(), v = head.eyeV + en();
-  const cat = { eyeLookOutLeft: Math.max(0, h), eyeLookInRight: Math.max(0, h), eyeLookInLeft: Math.max(0, -h), eyeLookOutRight: Math.max(0, -h), eyeLookUpLeft: Math.max(0, v), eyeLookUpRight: Math.max(0, v), eyeLookDownLeft: Math.max(0, -v), eyeLookDownRight: Math.max(0, -v), eyeBlinkLeft: head.blink, eyeBlinkRight: head.blink };
-  return { faceLandmarks: [lm], facialTransformationMatrixes: [{ data: [...rot([1, 0, 0]), 0, ...rot([0, 1, 0]), 0, ...rot([0, 0, 1]), 0, 0, 0, -60, 1] }], faceBlendshapes: [{ categories: Object.entries(cat).map(([categoryName, score]) => ({ categoryName, score })) }] };
-}
-HT.on = true; HT.video = { readyState: 4 }; HT.fl = { detectForVideo: detect }; HT.f = ctx.htFilters();
-const res = []; const check = (name, ok, info) => { res.push(ok); console.log((ok ? 'PASS ' : 'FAIL ') + name + '  ' + (typeof info === 'string' ? info : JSON.stringify(info))); };
-// one frame: detection (throttled to 30 ms inside), then the view (like main.js)
-const looks = [];
-function run(sec, fn) { const t0 = now; let maxY = -9, minY = 9; while (now < t0 + sec * 1000) { now += 16.7; if (fn) fn((now - t0) / 1000); ctx.htTick(); const out = ctx.lookStep(1 / 60, HT); for (const k of out) looks.push({ k, t: now }); maxY = Math.max(maxY, P.lookYaw); minY = Math.min(minY, P.lookYaw); } return { maxY, minY }; }
-const ease = (a, b, T) => (t) => a + (b - a) * Math.min(1, 0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, t / T)));
-const D = Math.PI / 180;
-function reset() { head.yaw = 0; head.pitch = 0; head.noise = 0.012; head.loseL = 9; head.loseR = -9; head.eyeH = 0; head.eyeV = 0; head.blink = 0; run(2.5); ctx.htCalibrate(); HT.armed = true; HT.snap = null; run(0.5); events.length = 0; looks.length = 0; }
-const sh = () => events.filter((e) => e.kind === 'shoulder');
-HT.auto = false;
-const mir = () => events.filter((e) => e.kind === 'mirror');
+// Deterministic test of DIRECT head-tracking mode (the default): js/input/headtrack.js htDirect + lookStep() in js/input/look.js,
+// with a virtual head (test/helpers/virtual-head.js). Covers the user reports: shoulder view by itself, view stuck, jumpy.   npm test
+import { P, SIM, head, run, reset, ease, D, sh, mir, events, check, rnd } from '../helpers/virtual-head.js';
+
+SIM.opt.htMode = 'direct';
 const absMax = (r) => Math.max(Math.abs(r.maxY), Math.abs(r.minY));
 for (const side of [1, -1]) {
   const nm = side > 0 ? 'LEFT' : 'RIGHT', want = side > 0 ? 'shL' : 'shR', other = side > 0 ? 'shR' : 'shL';
@@ -66,7 +31,7 @@ for (const side of [1, -1]) {
   reset(); run(0.3, (t) => { head.yaw = ease(0, side * 28 * D, 0.25)(t); }); run(0.4); const r7 = run(0.8, () => { head.yaw = -side * 27 * D; }); run(0.5, () => { head.yaw = side * 5 * D; }); run(0.6, () => { head.yaw = 0; });
   check(nm + ' check, then a lasting wrong-side reading -> no check to the other side, view not on the other side', !sh().some((e) => e.look === other) && (side > 0 ? r7.minY : -r7.maxY) > -0.3, { ev: sh().map((e) => e.look), other: +(side > 0 ? r7.minY : -r7.maxY).toFixed(2) });
   // 8. face lost during a check: held 1 s; lost for 5 s -> back to straight ahead after 2.5 s
-  reset(); run(0.3, (t) => { head.yaw = ease(0, side * 28 * D, 0.25)(t); }); run(0.3); lose(30); head.yaw = side * 60 * D; const r8a = run(1.0); const yawAt1 = P.lookYaw; run(2.2); const yawAt35 = P.lookYaw;
+  reset(); run(0.3, (t) => { head.yaw = ease(0, side * 28 * D, 0.25)(t); }); run(0.3); lose(30); head.yaw = side * 60 * D; run(1.0); const yawAt1 = P.lookYaw; run(2.2); const yawAt35 = P.lookYaw;
   head.loseL = 9; head.loseR = -9; run(0.6, (t) => { head.yaw = ease(side * 20 * D, 0, 0.4)(t); }); run(0.8);
   check(nm + ' face lost in a check: held at 1 s, back ahead by 3.5 s', Math.abs(yawAt1) > 2 && Math.abs(yawAt35) < 0.5 && sh().filter((e) => e.look === want).length === 1, { at1: +yawAt1.toFixed(2), at35: +yawAt35.toFixed(2), ev: sh().map((e) => e.look) });
 }
@@ -85,5 +50,3 @@ for (const side of [1, -1]) {
   run(300, (t) => { head.yaw = 4 * D * Math.sin(t * 0.37) + 1.5 * D * Math.sin(t * 2.1); head.pitch = 2 * D * Math.sin(t * 0.8);
     if (t > glance) { glance = t + 6 + rnd() * 8; gl = rnd() < 0.5 ? 1 : 2; } const u = glance - t; if (u > 5.2) { const k = Math.sin((6 - Math.min(6, Math.max(5.2, u))) / 0.8 * Math.PI); if (gl === 1) head.pitch -= 20 * D * k; else head.yaw += 8 * D * k; } });
   check('5 min normal head movement, +-5 deg noise -> 0 shoulder checks', sh().length === 0, { shoulder: sh().length, mirrors: mir().length }); }
-console.log(res.filter(Boolean).length + '/' + res.length + ' passed (direct)');
-process.exitCode = res.every(Boolean) ? 0 : 1;

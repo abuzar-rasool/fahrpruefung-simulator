@@ -1,9 +1,9 @@
 // End-to-end test of the head-tracking setup and use, with the real face recognition on a camera video.
 //   node tools/ht_e2e.js <scenario> [video.mjpeg]     scenarios: full | denied | nocam | busy | skip | keys
-// Needs: python3 tools/serve.py running, Playwright (require path via NODE_PATH), Google Chrome.
+// Needs: python3 tools/serve.py running (npm start), npm install (Playwright), Google Chrome.
 // The video: a person (or a rendered head) turning left and right; --use-file-for-fake-video-capture plays it
 // as the webcam. Screenshots go to $OUT (default /tmp).
-const { chromium } = require('playwright');
+import { chromium } from 'playwright';
 const sc = process.argv[2] || 'full', VID = process.argv[3], OUT = process.env.OUT || '/tmp';
 const res = []; const check = (n, ok, info) => { res.push(!!ok); console.log((ok ? 'PASS ' : 'FAIL ') + n + (info === undefined ? '' : '  ' + (typeof info === 'string' ? info : JSON.stringify(info)))); };
 (async () => {

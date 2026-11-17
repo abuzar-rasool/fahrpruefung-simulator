@@ -1,45 +1,11 @@
-// Deterministic test of Snap-Look, eye glance and the look event: js/headtrack.js + lookStep() in js/player.js,
-// driven by a virtual head (matrix + blendshapes) in a VM.   node test/headtrack/snap.js
-const fs = require('fs'), vm = require('vm');
-const F = require('path').join(__dirname, '..', '..');
-let now = 0; const events = [];
-const win = { dispatchEvent: (e) => events.push(e.detail) };
-const ctx = { console, Math, JSON, performance: { now: () => now }, navigator: {}, document: {}, window: win, CustomEvent: function (n, o) { this.detail = o.detail; }, SIM: { opt: { htGain: 4, htCal: null, htMode: 'snap' } }, THREE: {}, MG: {} };
-vm.createContext(ctx);
-const load = (name, tail) => vm.runInContext(fs.readFileSync(F + '/js/' + name + '.js', 'utf8') + (tail || ''), ctx, { filename: require('url').pathToFileURL(F + '/js/' + name + '.js').href });
-load('core/util');
-load('input/headtrack', '\n;this.HT = HT; this.HT_CFG = HT_CFG;');
-load('sim/player', ';this.P=P;this.lookStep=lookStep;inputLoadMap(null);');
-const HT = ctx.HT, P = ctx.P, SIM = ctx.SIM;
-Object.assign(P, { lookYaw: 0, lookPitch: 0, lookT: {}, lookPrev: null, lookHold: 0, padLook: null });
-let seed = 3; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-// head: yaw (+ = driver's left), pitch; noise = uniform +-noise per detection; lose = face not found beyond these yaws
-const head = { yaw: 0, pitch: 0, noise: 0.012, loseL: 9, loseR: -9, eyeH: 0, eyeV: 0, blink: 0 };
-function detect() {
-  if (head.yaw > head.loseL || head.yaw < head.loseR) return { faceLandmarks: [] };
-  const n = () => (rnd() - 0.5) * 2 * head.noise, y = head.yaw + n(), p = head.pitch + n();
-  const cy = Math.cos(y), sy = Math.sin(y), cp = Math.cos(p), sp = Math.sin(p);
-  const rot = ([x, yy, z]) => { const y1 = yy * cp + z * sp, z1 = -yy * sp + z * cp; return [x * cy + z1 * sy, y1, -x * sy + z1 * cy]; };
-  const lm = []; for (let i = 0; i < 478; i++) lm.push({ x: 0.5, y: 0.5, z: 0 });
-  lm[234] = { x: 0.38, y: 0.5 }; lm[454] = { x: 0.62, y: 0.5 }; lm[10] = { x: 0.5, y: 0.3 }; lm[152] = { x: 0.5, y: 0.72 };
-  // eyes: h > 0 = eyes to the camera's right (whatever that means for the model; the setup calibrates the sign)
-  const en = () => (rnd() - 0.5) * 0.1, h = head.eyeH + en(), v = head.eyeV + en();
-  const cat = { eyeLookOutLeft: Math.max(0, h), eyeLookInRight: Math.max(0, h), eyeLookInLeft: Math.max(0, -h), eyeLookOutRight: Math.max(0, -h), eyeLookUpLeft: Math.max(0, v), eyeLookUpRight: Math.max(0, v), eyeLookDownLeft: Math.max(0, -v), eyeLookDownRight: Math.max(0, -v), eyeBlinkLeft: head.blink, eyeBlinkRight: head.blink };
-  return { faceLandmarks: [lm], facialTransformationMatrixes: [{ data: [...rot([1, 0, 0]), 0, ...rot([0, 1, 0]), 0, ...rot([0, 0, 1]), 0, 0, 0, -60, 1] }], faceBlendshapes: [{ categories: Object.entries(cat).map(([categoryName, score]) => ({ categoryName, score })) }] };
-}
-HT.on = true; HT.video = { readyState: 4 }; HT.fl = { detectForVideo: detect }; HT.f = ctx.htFilters();
-const res = []; const check = (name, ok, info) => { res.push(ok); console.log((ok ? 'PASS ' : 'FAIL ') + name + '  ' + (typeof info === 'string' ? info : JSON.stringify(info))); };
-// one frame: detection (throttled to 30 ms inside), then the view (like main.js)
-const looks = [];
-function run(sec, fn) { const t0 = now; let maxY = -9, minY = 9; while (now < t0 + sec * 1000) { now += 16.7; if (fn) fn((now - t0) / 1000); ctx.htTick(); const out = ctx.lookStep(1 / 60, HT); for (const k of out) looks.push({ k, t: now }); maxY = Math.max(maxY, P.lookYaw); minY = Math.min(minY, P.lookYaw); } return { maxY, minY }; }
-const ease = (a, b, T) => (t) => a + (b - a) * Math.min(1, 0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, t / T)));
-const D = Math.PI / 180;
-function reset() { head.yaw = 0; head.pitch = 0; head.noise = 0.012; head.loseL = 9; head.loseR = -9; head.eyeH = 0; head.eyeV = 0; head.blink = 0; run(2.5); ctx.htCalibrate(); HT.armed = true; HT.snap = null; run(0.5); events.length = 0; looks.length = 0; }
-const sh = () => events.filter((e) => e.kind === 'shoulder');
-HT.auto = false;
+// Deterministic test of Snap-Look, eye glance and the look event: js/input/headtrack.js + lookStep() in js/input/look.js,
+// driven by a virtual head (matrix + blendshapes, test/helpers/virtual-head.js).   npm test
+import { P, SIM, head, run, reset, ease, D, sh, events, looks, check, rnd, clock } from '../helpers/virtual-head.js';
+
+SIM.opt.htMode = 'snap';
 
 // one wild frame (a face almost in profile can give a crazy pose for a frame): no shoulder check, the view stays calm
-{ reset(); const r1 = run(0.5); run(0.034, () => { head.yaw = 60 * D; }); head.yaw = 0; const r2 = run(1.0);
+{ reset(); run(0.5); run(0.034, () => { head.yaw = 60 * D; }); head.yaw = 0; const r2 = run(1.0);
   check('one wild 60 deg frame -> no snap, view calm', sh().length === 0 && Math.max(Math.abs(r2.maxY), Math.abs(r2.minY)) < 0.3, { ev: sh().map((e) => e.look), max: +Math.max(Math.abs(r2.maxY), Math.abs(r2.minY)).toFixed(2) }); }
 // extreme turn where the face model loses track: near profile it gives wrong angles, even on the wrong side, for
 // several frames, then loses the face, then finds it again on the way back. No swing to the other side, one check only.
@@ -50,7 +16,7 @@ for (const side of [1, -1]) {
   run(0.15, () => { head.yaw = side * 25 * D; });             // jumps back, too small
   head.loseL = side > 0 ? 40 * D : 9; head.loseR = side < 0 ? -40 * D : -9; head.yaw = side * 70 * D; run(0.8);   // face lost
   head.loseL = 9; head.loseR = -9; run(0.15, () => { head.yaw = -side * 20 * D; });   // a wrong reading on finding it again
-  run(0.6, (t) => { head.yaw = ease(side * 45 * D, 0, 0.5)(t); }); const r = run(1.2);
+  run(0.6, (t) => { head.yaw = ease(side * 45 * D, 0, 0.5)(t); }); run(1.2);
   check(nm + ' extreme turn with wrong-side readings -> one check to the right side only, view calm after', sh().length === 1 && sh()[0].look === (side > 0 ? 'shL' : 'shR') && Math.abs(P.lookYaw) < 0.1, { ev: sh().map((e) => e.look), end: +P.lookYaw.toFixed(2) });
 }
 // left check, then a right check at once (looking both ways at a junction): both count
@@ -59,7 +25,7 @@ for (const side of [1, -1]) {
 for (const side of [1, -1]) {
   const nm = side > 0 ? 'LEFT' : 'RIGHT', want = side > 0 ? 'shL' : 'shR';
   // 1. quick flick: 18 deg in 0.2 s (90 deg/s), back at once
-  reset(); const t0 = now;
+  reset(); const t0 = clock.now;
   const r = run(0.25, (t) => { head.yaw = ease(0, side * 18 * D, 0.2)(t); });
   const tFire = events.length ? events[0].t - t0 : null;
   run(0.25, (t) => { head.yaw = ease(side * 18 * D, 0, 0.2)(t); }); const r2 = run(1.0);
@@ -102,10 +68,10 @@ for (const side of [1, -1]) {
 { reset(); run(1, (t) => { head.yaw = ease(0, 2 * D, 0.5)(t); });
   check('2 deg turn: inside the dead zone, view does not move', Math.abs(P.lookYaw) < 0.02, { yaw: +P.lookYaw.toFixed(3) }); run(0.5, () => { head.yaw = 0; }); }
 // 8. false triggers: 5 minutes of normal driving head movement with +-5 deg noise
-{ reset(); head.noise = 5 * D; run(1); events.length = 0; looks.length = 0; let ph = 0, glance = 0, gl = 0;
+{ reset(); head.noise = 5 * D; run(1); events.length = 0; looks.length = 0; let glance = 0, gl = 0;
   run(300, (t) => {
     // slow sway +-4 deg, small nods, now and then a look at the speedometer (down 20 deg) or a little sideways look (8 deg)
-    ph = t; head.yaw = 4 * D * Math.sin(t * 0.37) + 1.5 * D * Math.sin(t * 2.1);
+    head.yaw = 4 * D * Math.sin(t * 0.37) + 1.5 * D * Math.sin(t * 2.1);
     head.pitch = 2 * D * Math.sin(t * 0.8);
     if (t > glance) { glance = t + 6 + rnd() * 8; gl = rnd() < 0.5 ? 1 : 2; }
     const u = glance - t; if (u > 5.2) { const k = Math.sin((6 - Math.min(6, Math.max(5.2, u))) / 0.8 * Math.PI); if (gl === 1) head.pitch -= 20 * D * k; else head.yaw += 8 * D * k * (rnd() < 0.5 ? 1 : -1) * 0 + 8 * D * k; }
@@ -152,5 +118,3 @@ for (const side of [1, -1]) {
     check('direct: ' + nm + ' extreme turn, wrong-side frames and face loss -> never swings to the other side, holds the check while lost', maxS < 0.3 && minS > 1.2 && !sh().some((e) => e.look === (side > 0 ? 'shR' : 'shL')), { otherSideView: +maxS.toFixed(2), whileLost: +minS.toFixed(2), ev: sh().map((e) => e.look) });
   }
   SIM.opt.htMode = 'snap'; }
-console.log(res.filter(Boolean).length + '/' + res.length + ' passed (snap)');
-process.exitCode = res.every(Boolean) ? 0 : 1;

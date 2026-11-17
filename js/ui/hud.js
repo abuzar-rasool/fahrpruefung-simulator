@@ -1,14 +1,26 @@
-'use strict';
 // The heads-up display during a drive: examiner instructions, fault toasts, sat-nav card, mini-map and look prompts.
 // Feedback during the drive. 'subtle': one small line at the edge for a few seconds, and T
 // opens the explanation. 'pause': the drive stops on every fault. 'off': nothing until the report.
-function tipOpen(f) {
+import { TAU, clamp, escHtml, kmh } from '../core/util.js';
+import { SIM } from '../core/state.js';
+import { AB, MAP, RB, sigState } from '../core/map.js';
+import { TR } from '../sim/traffic.js';
+import { EX, connFor, describe, parkPose } from '../sim/examiner.js';
+import { AP } from '../sim/autopilot.js';
+import { INPUT } from '../input/controls.js';
+import { P, WHEEL_MAX } from '../sim/player.js';
+import { tipFor } from './tips.js';
+import { sfx, speak, speakStop } from '../audio/sound.js';
+import { $ } from './dom.js';
+import { keyLabel } from './settings.js';
+
+export function tipOpen(f) {
   const tip = tipFor(f.code), lab = ['Gut gemacht · Well done', 'Leichter Fehler · Minor fault', 'Schwerer Fehler · Serious fault', 'Schwerer Fehler mit sofortiger Beendigung · Test would end here'][f.sev];
   $('tipLab').textContent = lab; $('tipLab').className = 'pill s' + f.sev; $('tipDe').textContent = f.de; $('tipEn').textContent = f.en;
   $('tipHowDe').textContent = tip ? tip[0] : ''; $('tipHowEn').textContent = tip ? tip[1] : ''; $('tipHow').hidden = !tip;
   SIM.state = 'tip'; $('tip').hidden = false; $('chip').hidden = true; INPUT.held.clear(); speakStop();
 }
-function toast(f) {
+export function toast(f) {
   const mode = SIM.opt.fb; if (f.sev > 0) SIM.lastFault = f;
   if (AP.on || EX.crash) return;
   // Test drive: the real examiner writes faults down silently. To learn from them at once, a short line shows each
@@ -35,7 +47,7 @@ function toast(f) {
   SIM.chipSev = f.sev; SIM.chipT = performance.now(); sfx(f.sev >= 2 ? 'fault' : f.sev === 1 ? 'note' : 'good');
   clearTimeout(SIM.chipTimer); SIM.chipTimer = setTimeout(() => { c.hidden = true; SIM.chipSev = -1; }, f.sev >= 2 ? 6500 : 4500);
 }
-function showInstr(de, en, icon) {
+export function showInstr(de, en, icon) {
   const el = $('instr'); $('instrDe').textContent = de; $('instrEn').textContent = en; $('instrIc').textContent = icon || '›'; el.classList.remove('old', 'flash'); void el.offsetWidth; el.classList.add('flash'); SIM.instrT = performance.now(); speak(de, en);
 }
 // What the sat-nav card shows: the next manoeuvre and how far away it is
@@ -108,7 +120,7 @@ function lookNeed() {
   if (EX.ab.zone != null && P.ind) { if (t - EX.look.mirror > 6) return 'M'; if (t - (P.ind < 0 ? EX.look.shL : EX.look.shR) > 4) return P.ind < 0 ? 'L' : 'R'; }
   return null;
 }
-function hudUpdate() {
+export function hudUpdate() {
   $('speed').textContent = Math.round(kmh(P.v));
   const bl = (TR.time * 1.5) % 1 < 0.5;
   $('indL').classList.toggle('on', P.ind < 0 && bl); $('indR').classList.toggle('on', P.ind > 0 && bl);

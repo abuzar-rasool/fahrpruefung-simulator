@@ -1,18 +1,17 @@
-'use strict';
 // Shared math helpers. Ground coordinates: x = east, z = south. Heading h = atan2(dz, dx),
 // so a right turn increases h. The right-hand side of a direction (dx, dz) is (-dz, dx).
 
-const TAU = Math.PI * 2;
-const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-const smooth01 = (t) => { t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); };
-const wrapPi = (a) => { a = (a + Math.PI) % TAU; if (a < 0) a += TAU; return a - Math.PI; };
-const kmh = (v) => v * 3.6;
-const ms = (k) => k / 3.6;
-const hyp = Math.hypot;
+export const TAU = Math.PI * 2;
+export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+export const smooth01 = (t) => { t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); };
+export const wrapPi = (a) => { a = (a + Math.PI) % TAU; if (a < 0) a += TAU; return a - Math.PI; };
+export const kmh = (v) => v * 3.6;
+export const ms = (k) => k / 3.6;
+export const hyp = Math.hypot;
 // Text for innerHTML: escapes the characters that could start markup or end an attribute
-const escHtml = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+export const escHtml = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-function mulberry32(a) {
+export function mulberry32(a) {
   return function () {
     a |= 0; a = (a + 0x6d2b79f5) | 0;
     let t = Math.imul(a ^ (a >>> 15), 1 | a);
@@ -21,13 +20,13 @@ function mulberry32(a) {
   };
 }
 // Simulation randomness goes through RNG so tests can seed it.
-let RNG = Math.random;
-const setRng = (fn) => { RNG = fn; };
-const rand = (a, b) => a + (b - a) * RNG();
-const pick = (arr) => arr[Math.floor(RNG() * arr.length)];
+export let RNG = Math.random;
+export const setRng = (fn) => { RNG = fn; };
+export const rand = (a, b) => a + (b - a) * RNG();
+export const pick = (arr) => arr[Math.floor(RNG() * arr.length)];
 
 // Intersection of p + t*d and q + u*e. Returns {x, z, t, u} or null when parallel.
-function lineX(p, d, q, e) {
+export function lineX(p, d, q, e) {
   const den = d.x * e.z - d.z * e.x;
   if (Math.abs(den) < 1e-6) return null;
   const t = ((q.x - p.x) * e.z - (q.z - p.z) * e.x) / den;
@@ -35,7 +34,7 @@ function lineX(p, d, q, e) {
   return { x: p.x + d.x * t, z: p.z + d.z * t, t, u };
 }
 
-function bezQ(p0, c, p1, n) {
+export function bezQ(p0, c, p1, n) {
   const out = [];
   for (let i = 0; i <= n; i++) {
     const t = i / n, a = (1 - t) * (1 - t), b = 2 * (1 - t) * t, d = t * t;
@@ -43,7 +42,7 @@ function bezQ(p0, c, p1, n) {
   }
   return out;
 }
-function bezC(p0, c0, c1, p1, n) {
+export function bezC(p0, c0, c1, p1, n) {
   const out = [];
   for (let i = 0; i <= n; i++) {
     const t = i / n, s = 1 - t;
@@ -53,7 +52,7 @@ function bezC(p0, c0, c1, p1, n) {
   return out;
 }
 
-class Poly {
+export class Poly {
   constructor(pts) {
     const p = [pts[0]];
     for (let i = 1; i < pts.length; i++) {
@@ -113,4 +112,3 @@ class Poly {
   reversed() { return new Poly(this.p.slice().reverse()); }
 }
 
-if (typeof module !== 'undefined') module.exports = {};

@@ -1,9 +1,18 @@
-'use strict';
 // The 3D view: renderer, scene, driver's camera and the per-frame draw (cockpit, mirrors, look direction).
 // The 3D handles are created once in init3D() and only this file assigns them; everyone else reads them.
+import { TAU, clamp, mulberry32, smooth01 } from '../core/util.js';
+import { SIM } from '../core/state.js';
+import { TR } from '../sim/traffic.js';
+import { buildWorld, updateSignals, vehInit, vehSync } from './world.js';
+import { sceneryBake, sceneryUpdate } from './scenery.js';
+import { envFrame, envInit, envMirror } from './env.js';
+import { buildCockpit, dashDraw } from './cockpit.js';
+import { CAR, P } from '../sim/player.js';
+import { HT } from '../input/headtrack.js';
+import { $ } from '../ui/dom.js';
 
-let renderer, scene, camera, carGroup, cockpit;
-function init3D() {
+export let renderer, scene, camera, carGroup, cockpit;
+export function init3D() {
   renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.outputEncoding = THREE.sRGBEncoding;
@@ -55,13 +64,13 @@ function init3D() {
     scene.traverse((o) => { for (const m of [].concat(o.material || [])) if (m.map && m.map.isWebGLRenderTarget !== true && m.userData.rt && /MeshBasic/.test(m.type) && cockpit.mirrors.some((q) => q.rt.texture === m.map)) m.toneMapped = false; });
   }
   camera = new THREE.PerspectiveCamera(62, 1, 0.07, 1500); camera.rotation.order = 'YXZ'; camera.layers.enable(1); carGroup.add(camera);
-  if (typeof sceneryBake === 'function') sceneryBake(renderer);
+  sceneryBake(renderer);
   const size = () => { renderer.setSize(window.innerWidth, window.innerHeight, false); camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); };
   window.addEventListener('resize', size); size();
   // Time of day and weather (js/env.js); the default sunny day leaves everything above as it is
-  if (typeof envInit === 'function') envInit();
+  envInit();
 }
-function render() {
+export function render() {
   carGroup.position.set(P.x - Math.cos(P.h) * CAR.cRear, 0, P.z - Math.sin(P.h) * CAR.cRear); carGroup.rotation.y = -P.h;
   const lean = HT.on && HT.face, o = SIM.opt, ex = CAR.eye[0] + o.seatX, ey = CAR.eye[1] + o.seatH;
   // Shoulder check pose: in a real car you also twist the upper body. Looking right from the driver's seat the
@@ -80,7 +89,7 @@ function render() {
   for (const m of cockpit.mirrors) m.cam.rotation.y = Math.PI / 2 + m.yaw + (lean ? HT.leanX * 0.9 : 0);
   camera.rotation.y = -Math.PI / 2 + P.lookYaw; camera.rotation.x = P.lookPitch - 0.07 * Math.max(0, 1 - Math.abs(P.lookYaw)) - 0.2 * sR - 0.05 * sL;
   cockpit.spin.rotation.z = -P.wheel;
-  if (typeof sceneryUpdate === 'function') sceneryUpdate(P.x, P.z);
+  sceneryUpdate(P.x, P.z);
   SIM.sky.position.set(P.x, 0, P.z);
   {
     // Shadow camera follows the car in whole shadow-map texels, so shadow edges do not crawl while driving
@@ -95,13 +104,13 @@ function render() {
   }
   if (SIM.frame % 3 === 0) dashDraw(cockpit.dash, (TR.time * 1.5) % 1 < 0.5);
   updateSignals(TR.time); vehSync(TR.time);
-  if (typeof envFrame === 'function') envFrame();
+  envFrame();
   // Interior mirror every frame, door mirrors on alternating frames
   SIM.frame++;
   const ms3 = cockpit.mirrors, list = [ms3[0], ms3[1 + (SIM.frame & 1)]];
-  if (typeof envMirror === 'function') envMirror(true);
+  envMirror(true);
   for (const m of list) { renderer.setRenderTarget(m.rt); renderer.render(scene, m.cam); }
-  if (typeof envMirror === 'function') envMirror(false);
+  envMirror(false);
   // Shadows are drawn once per frame, for the driver's view (mirrors reuse the last frame's map)
   renderer.shadowMap.needsUpdate = true; renderer.setRenderTarget(null); renderer.render(scene, camera);
 }

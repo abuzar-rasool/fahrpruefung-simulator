@@ -150,5 +150,5 @@ out = {}
 for n in ('cockpit', 'car'):
     with open(os.path.join(ROOT, 'models', n + '.glb'), 'rb') as f: out[n] = base64.b64encode(f.read()).decode()
 with open(os.path.join(ROOT, 'js', 'data', 'models.js'), 'w') as f:
-    f.write("'use strict';\n// 3D models built by tools/build_models.py (Blender), embedded so the page also works from a file\nconst MODELS = {\n" + ''.join("  %s: '%s',\n" % (k, v) for k, v in out.items()) + "};\n")
+    f.write("// 3D models built by tools/build_models.py (Blender), embedded as base64 GLB (ES module)\nexport const MODELS = {\n" + ''.join("  %s: '%s',\n" % (k, v) for k, v in out.items()) + "};\n")
 print('MODELS', {k: len(v) for k, v in out.items()})

@@ -1,8 +1,8 @@
-'use strict';
 // Road network: a seeded town generator (nodes = junctions, edges = roads), lanes, junction paths,
 // right-of-way rules and the exam route. The same seed always gives the same town and route.
+import { Poly, TAU, bezC, bezQ, clamp, hyp, lineX, mulberry32 } from './util.js';
 
-const KIND = {
+export const KIND = {
   zone: { lw: 2.75, bike: 0, sw: 2.0, limit: 30, town: true, zone: true },
   town: { lw: 3.0, bike: 0, sw: 2.0, limit: 50, town: true, center: true },
   // cs = centre strip: hatched area between the carriageways that becomes the left-turn lane before signals
@@ -10,31 +10,31 @@ const KIND = {
   land: { lw: 3.5, bike: 0, sw: 0, limit: 100, town: false, center: true, edgeLine: true },
   ramp: { lw: 4.5, bike: 0, sw: 0, limit: 100, town: false, oneway: true, edgeLine: true, noAI: true },
 };
-const RB = { island: 6, rc: 9.5, outer: 13, trim: 17, delta: 0.5 };
+export const RB = { island: 6, rc: 9.5, outer: 13, trim: 17, delta: 0.5 };
 // Mini roundabout (Zeichen 215 with a flat, paved centre island)
 if (typeof window !== 'undefined') window.RB_BIG = RB;
-const RBM = { island: 3.0, rc: 6.7, outer: 9.8, trim: 13.5, delta: 0.55, mini: true };
+export const RBM = { island: 3.0, rc: 6.7, outer: 9.8, trim: 13.5, delta: 0.55, mini: true };
 // Autobahn runs west-east. Eastbound carriageway is the southern one.
-const AB = {
+export const AB = {
   x0: -700, x1: 3700, zMed: -700,
   laneE: [-692.375, -696.125], laneW: [-707.625, -703.875], zAux: -688.75,
   zEdgeE: -690.5, zLaneSep: -694.25, zMedE: -698, zOuterE: -687.6,
   accel: [630, 880], decel: [2200, 2400], taper: 40,
 };
-const SIG = { cycle: 40 };
+export const SIG = { cycle: 40 };
 
-const MAP = { nodes: {}, edges: {}, edgeList: [], nodeList: [], built: false, seed: 1, role: {}, parks: [], route: [], info: {} };
-const START = { edge: null, s: 0 };   // where the car stands at the beginning (a parking bay)
+export const MAP = { nodes: {}, edges: {}, edgeList: [], nodeList: [], built: false, seed: 1, role: {}, parks: [], route: [], info: {} };
+export const START = { edge: null, s: 0 };   // where the car stands at the beginning (a parking bay)
 
 // The town number (seed) from the address (?seed=123); without one every page load gets a new town.
 // The app sets MAP.seed from it before the first buildMap(); tests set MAP.seed directly.
-function seedFromSearch(search) {
+export function seedFromSearch(search) {
   const s = +(((search || '').match(/[?&]seed=(\d+)/) || [])[1] || 0);
   return s > 0 ? s : 1 + Math.floor(Math.random() * 99998);
 }
 
 // ---------- generator ----------
-function generateMap(seed, attempt) {
+export function generateMap(seed, attempt) {
   const M = MAP; M.nodes = {}; M.edges = {}; M.edgeList = []; M.nodeList = []; M.built = false; M.parks = []; M.role = {}; M.route = []; M.info = {};
   const R = mulberry32((seed * 7919 + (attempt || 0) * 104729 + 13) | 0), rr = (a, b) => a + (b - a) * R(), ch = (p) => R() < p;
   const shuf = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; } return a; };
@@ -190,7 +190,7 @@ function generateMap(seed, attempt) {
   return mapConnected();
 }
 // Can every lane reach every other lane? (keeps one-way streets from creating traps)
-function mapConnected() {
+export function mapConnected() {
   const M = MAP, inc = {}, ok = (e) => e.kind !== 'ramp' && !e.dead;
   for (const e of M.edgeList) { (inc[e.a] = inc[e.a] || []).push(e); (inc[e.b] = inc[e.b] || []).push(e); }
   const st = [], fwd = {}, rev = {};
@@ -205,13 +205,13 @@ function mapConnected() {
   return reach(fwd) === st.length && reach(rev) === st.length;
 }
 
-function buildMap() {
-  const M = MAP; if (M.built) return M;
+export function buildMap() {
+  const M = MAP; if (M.built && M.builtSeed === M.seed) return M;   // built once per town; a new seed builds anew
   // Generate; a seed whose first attempt fails a check gets a deterministic second try
-  for (let at = 0; at < 30; at++) { if (generateMap(M.seed, at) && buildGraph() && genRoute(M.seed + at * 1000003)) { M.info.attempt = at; break; } }
+  for (let at = 0; at < 30; at++) { if (generateMap(M.seed, at) && buildGraph() && genRoute(M.seed + at * 1000003)) { M.info.attempt = at; M.builtSeed = M.seed; break; } }
   return M;
 }
-function buildGraph() {
+export function buildGraph() {
   const M = MAP; M.built = true;
   const dot = (a, b) => a.x * b.x + a.z * b.z, cross = (a, b) => a.x * b.z - a.z * b.x;
   for (const e of M.edgeList) {
@@ -358,7 +358,7 @@ function buildGraph() {
 // depends on the seed: Tempo-30 quarter (rechts vor links, one-way street, verkehrsberuhigter
 // Bereich), Vorfahrtstraße with STOP sign, traffic lights, roundabout, level crossing, Landstraße,
 // Autobahn, back to town, emergency stop and reverse parking at the end.
-function genRoute(seed) {
+export function genRoute(seed) {
   const M = MAP, R = mulberry32((seed * 31337 + 7) | 0), noise = {}, uses = {}, eN = (e, i) => (i === 0 ? e.nb : e.na);
   for (const e of M.edgeList) noise[e.id] = R();
   const key = (e, i) => e.id + '|' + i;
@@ -438,7 +438,7 @@ function genRoute(seed) {
 // Signal state for traffic approaching node n on edge: 'g', 'y', 'r' or 'ry' (red+yellow).
 // With arrow signals (n.arrows) the left-turn lane of the main road has its own protected phase:
 // A main road straight/right, B main road left arrows, C side roads (left turners there give way to oncoming).
-function sigState(n, edgeId, t, turn) {
+export function sigState(n, edgeId, t, turn) {
   if (n.arrows) {
     const tt = (((t + (n.sigOff || 0)) % 48) + 48) % 48, ph = (a, g, y) => (tt >= a - 1 && tt < a ? 'ry' : tt >= a && tt < g ? 'g' : tt >= g && tt < y ? 'y' : 'r');
     if (!n.groups[0].includes(edgeId)) {
@@ -454,7 +454,7 @@ function sigState(n, edgeId, t, turn) {
 }
 
 // Does a vehicle on junction path a have to give way to one on path b?
-function yieldsTo(a, b) {
+export function yieldsTo(a, b) {
   const n = a.node;
   if (a.in === b.in) return !!b.bike && !a.bike && a.turn === 'right';
   if (!n.cr[a.id + '|' + b.id]) return false;
@@ -481,7 +481,7 @@ function yieldsTo(a, b) {
 }
 
 // Which road is the point on? Returns nearest edge with arc length s and signed offset d.
-function locate(x, z) {
+export function locate(x, z) {
   let best = null;
   for (const e of MAP.edgeList) {
     const b = e.bb; if (x < b[0] || x > b[1] || z < b[2] || z > b[3]) continue;
@@ -494,7 +494,7 @@ function locate(x, z) {
 // May a post, lamp, tree or other prop stand at the kerb of edge e at arc length s on side sd
 // (1 = right of the edge's a→b direction, as e.bay.side and e.bus.side)? Not in a parking bay (the exam's
 // start and parking bays), not at a bus stop, not at a zebra crossing, with margin m metres either side.
-function kerbFree(e, s, sd, m) {
+export function kerbFree(e, s, sd, m) {
   m = m == null ? 2 : m; const b = e.bay;
   if (b && sd === b.side && s > b.s0 - m && s < b.s1 + m) return false;
   if (e.bus && sd === e.bus.side && Math.abs(s - e.bus.s) < 18 + m) return false;
@@ -503,7 +503,7 @@ function kerbFree(e, s, sd, m) {
 }
 
 // Most likely junction path for a vehicle entering node n from edge e with the given indicator.
-function guessConn(n, e, ind) {
+export function guessConn(n, e, ind) {
   const list = n.connMap[e.id]; if (!list || !list.length) return null;
   const want = ind < 0 ? 'left' : ind > 0 ? 'right' : 'straight';
   return list.find((c) => c.turn === want) || list.find((c) => c.turn === 'straight') || list[0];

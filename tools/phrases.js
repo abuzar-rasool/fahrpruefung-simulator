@@ -1,10 +1,14 @@
 // Lists every sentence the examiner can say, as JSON: [[german, english], ...]
-const fs = require('fs'), vm = require('vm'), path = require('path'), dir = path.join(__dirname, '..');
-const ctx = { console, Math, Float32Array, Float64Array, Infinity, isFinite, Object, Array, Set }; vm.createContext(ctx);
-for (const f of ['core/util', 'core/map', 'sim/traffic', 'sim/examiner']) vm.runInContext(fs.readFileSync(path.join(dir, 'js', f + '.js'), 'utf8'), ctx, { filename: f });
+import fs from 'node:fs';
+import path from 'node:path';
+import { MAP, buildMap } from '../js/core/map.js';
+import { describe } from '../js/sim/examiner.js';
+
+const dir = path.join(import.meta.dirname, '..');
 const out = new Map(), add = (de, en) => out.set(de, en);
-vm.runInContext('buildMap(); var LIST = []; for (const n of MAP.nodeList) for (const k in n.connMap) for (const c of n.connMap[k]) { const d = describe(n, c.in, c.out.id); if (d) LIST.push([d[0], d[1]]); }', ctx);
-for (const [de, en] of vm.runInContext('LIST', ctx)) add(de, en);
+// every junction instruction the examiner can give in a town
+buildMap();
+for (const n of MAP.nodeList) for (const k in n.connMap) for (const c of n.connMap[k]) { const d = describe(n, c.in, c.out.id); if (d) add(d[0], d[1]); }
 const re = /(?:exSay|showInstr)\('((?:[^'\\]|\\.)*)', '((?:[^'\\]|\\.)*)'/g;
 for (const f of ['sim/examiner.js', 'app/main.js', 'ui/hud.js', 'ui/menu.js', 'ui/report.js']) { const src = fs.readFileSync(path.join(dir, 'js', f), 'utf8'); let m; while ((m = re.exec(src))) add(m[1], m[2]); }
 add('Freies Fahren. Bitte fahren Sie los, ich sage die Richtung an.', 'Free practice. Pull out when ready, I will give directions.');

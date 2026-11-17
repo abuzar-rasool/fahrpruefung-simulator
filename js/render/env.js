@@ -1,4 +1,3 @@
-'use strict';
 // Time of day and weather. The default (Tag, klar) leaves the scene exactly as init3D built it:
 // nothing here touches a material or a light until another setting is chosen.
 //
@@ -10,6 +9,16 @@
 //
 // For other modules: SIM.env (same object as SIM.wx) = { time, weather, dark, wet, rain, fog }.
 // The player's dipped headlights follow P.lights, the wipers P.wiper.
+import { MODELS_HDR, MODELS_TEX } from '../data/models_tex.js';
+import { clamp, hyp, mulberry32 } from '../core/util.js';
+import { SIM } from '../core/state.js';
+import { TR } from '../sim/traffic.js';
+import { AP } from '../sim/autopilot.js';
+import { W3 } from './world.js';
+import { DECAL, SCENERY } from './scenery.js';
+import { P } from '../sim/player.js';
+import { saveOpt } from '../ui/settings.js';
+import { camera, carGroup, renderer, scene } from './view.js';
 
 const ENV = { NL: 20, NS: 6, ready: false, on: false, patched: 0, lamps: [], frame: 0, last: 0, wt: 0, idle: 999, wRun: false, lx: 1e9, lz: 1e9, cur: null };
 const ENV_TIMES = {
@@ -194,7 +203,7 @@ if (typeof THREE !== 'undefined' && THREE.ShaderChunk.lights_fragment_maps.index
 // HDR sky photo as a material for the reflection scene (js/models_tex.js: raw RGBE, top row first)
 function envHdrMat(k) {
   ENV.hdr = ENV.hdr || {}; if (k in ENV.hdr) return ENV.hdr[k];
-  if (typeof MODELS_HDR === 'undefined' || !MODELS_HDR[k]) return (ENV.hdr[k] = null);
+  if (!MODELS_HDR[k]) return (ENV.hdr[k] = null);
   const H = MODELS_HDR[k], w = H.meta.w, h = H.meta.h, s = atob(H.rgbe), f = new Float32Array(w * h * 4);
   for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) {
     const i = (r * w + c) * 4, o = ((h - 1 - r) * w + c) * 4, e = s.charCodeAt(i + 3), q = e ? Math.pow(2, e - 136) : 0;
@@ -249,7 +258,7 @@ function envReflect() {
 // MeshStandardMaterial with the same colour once the images are decoded; their macro shading and
 // night/rain patches carry over. Without js/models_tex.js nothing changes.
 const ENV_TEX = { img: {}, ready: null, surf: [] };
-if (typeof MODELS_TEX !== 'undefined') ENV_TEX.ready = Promise.all(Object.keys(MODELS_TEX).map((k) => new Promise((ok) => { const im = new Image(); im.onload = im.onerror = () => ok(); im.src = MODELS_TEX[k]; ENV_TEX.img[k] = im; })));
+ENV_TEX.ready = Promise.all(Object.keys(MODELS_TEX).map((k) => new Promise((ok) => { const im = new Image(); im.onload = im.onerror = () => ok(); im.src = MODELS_TEX[k]; ENV_TEX.img[k] = im; })));
 function envSurfaces() {
   if (!ENV_TEX.ready) return;
   ENV_TEX.ready.then(() => {
@@ -346,7 +355,7 @@ function envDetail() {
         return phys(m, { map: granT.d, normalMap: granT.n, color: m.color.clone().multiplyScalar(1.65), polygonOffset: m.polygonOffset, polygonOffsetFactor: m.polygonOffsetFactor, polygonOffsetUnits: m.polygonOffsetUnits }); });
     });
     // 30-zone cobble bands: photographed setts in the decal atlas (cell DECAL.cobble), soft at both ends
-    const dt = typeof SCENERY !== 'undefined' && SCENERY.decalTex, cell = typeof DECAL !== 'undefined' && DECAL.cobble;
+    const dt = SCENERY.decalTex, cell = DECAL.cobble;
     if (dt && cell && I.cob_d && I.cob_d.width) {
       const g = dt.image.getContext('2d'), [cx, cy, cw, ch] = cell; g.save(); g.clearRect(cx, cy, cw, ch);
       for (let x = 0; x < cw; x += ch) g.drawImage(I.cob_d, cx + x, cy, ch, ch);
@@ -446,9 +455,9 @@ function envScreenBuild() {
 // ---------- setup ----------
 function envBindOptions() {
   const o = SIM.opt; if (!ENV_TIMES[o.time]) o.time = 'tag'; if (!ENV_WX[o.weather]) o.weather = 'klar';
-  for (const [id, k] of [['oTime', 'time'], ['oWeather', 'weather']]) { const el = document.getElementById(id); if (!el) continue; el.value = o[k]; el.onchange = () => { o[k] = el.value; if (typeof saveOpt === 'function') saveOpt(); envApply(); }; }
+  for (const [id, k] of [['oTime', 'time'], ['oWeather', 'weather']]) { const el = document.getElementById(id); if (!el) continue; el.value = o[k]; el.onchange = () => { o[k] = el.value; saveOpt(); envApply(); }; }
 }
-function envInit() {
+export function envInit() {
   SIM.env = SIM.wx = Object.assign(SIM.wx || {}, { time: 'tag', weather: 'klar', dark: false, wet: false, rain: false, fog: false });
   envUniforms();
   const hemi = scene.children.find((o) => o.isHemisphereLight), sun = SIM.sun, hill = SIM.sky.children[0];
@@ -457,7 +466,7 @@ function envInit() {
   ENV.base = { sunC: sun.color.clone(), sunI: sun.intensity, hS: hemi.color.clone(), hG: hemi.groundColor.clone(), hI: hemi.intensity, fog: scene.fog.color.clone(), fogN: scene.fog.near, fogF: scene.fog.far, bg: scene.background.clone(),
     exp: renderer.toneMappingExposure, sky: SIM.sky.material, hill: hill ? hill.material.color.clone() : null, cloud: SIM.cloudMat ? SIM.cloudMat.color.clone() : null };
   ENV.clouds = scene.children.filter((o) => o.isMesh && o.material === SIM.cloudMat);
-  ENV.lamps = (typeof SCENERY !== 'undefined' && SCENERY.lamps && SCENERY.lamps.length) ? SCENERY.lamps : (W3.lamps || []).map((l) => ({ x: l.x + Math.cos(l.h) * 0.9, y: 7.4, z: l.z + Math.sin(l.h) * 0.9, kind: 0 }));
+  ENV.lamps = (SCENERY.lamps && SCENERY.lamps.length) ? SCENERY.lamps : (W3.lamps || []).map((l) => ({ x: l.x + Math.cos(l.h) * 0.9, y: 7.4, z: l.z + Math.sin(l.h) * 0.9, kind: 0 }));
   ENV.skyMat = envSkyMaterial(); envGlowBuild(); envRainBuild(); envScreenBuild();
   // Inside the car the sky is mostly hidden by the roof and pillars: the cockpit reflects it only weakly
   carGroup.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) if (m.isMeshStandardMaterial && m.userData.envK == null) { m.userData.envK = 1; m.envMapIntensity = /Glass|Piano|Lens/.test(m.name) ? 0.5 : 0.3; } });
@@ -468,8 +477,8 @@ function envInit() {
   if (ENV_TIMES[q('time')]) SIM.opt.time = q('time'); if (ENV_WX[q('weather')]) SIM.opt.weather = q('weather');
   envApply();
 }
-/* exported envSet */ // console / test helper
-function envSet(time, weather) { if (ENV_TIMES[time]) SIM.opt.time = time; if (ENV_WX[weather]) SIM.opt.weather = weather; for (const [id, k] of [['oTime', 'time'], ['oWeather', 'weather']]) { const el = document.getElementById(id); if (el) el.value = SIM.opt[k]; } envApply(); }
+// Time of day and weather from the console or a test (debug: envSet('nacht', 'regen'))
+export function envSet(time, weather) { if (ENV_TIMES[time]) SIM.opt.time = time; if (ENV_WX[weather]) SIM.opt.weather = weather; for (const [id, k] of [['oTime', 'time'], ['oWeather', 'weather']]) { const el = document.getElementById(id); if (el) el.value = SIM.opt[k]; } envApply(); }
 
 function envApply() {
   if (!ENV.ready) return;
@@ -520,14 +529,14 @@ function envApply() {
 }
 
 // The mirror images are drawn in linear light and encoded when shown: give them the fog and sky in linear too
-function envMirror(on) {
+export function envMirror(on) {
   if (!ENV.ready || !ENV.on) return;
   const f = scene.fog.color;
   if (on) { ENV.fogKeep = ENV.fogKeep || new THREE.Color(); ENV.fogKeep.copy(f); f.setRGB(Math.pow(f.r, 2.2), Math.pow(f.g, 2.2), Math.pow(f.b, 2.2)); } else f.copy(ENV.fogKeep);
   ENV.skyMat.uniforms.uLin.value = on ? 1 : 0; ENV.glow.material.uniforms.uI.value = on ? 0.5 : 1;
 }
 // ---------- every frame (from render) ----------
-function envFrame() {
+export function envFrame() {
   if (!ENV.ready) return;
   const now = performance.now(), dt = Math.min(0.1, (now - (ENV.last || now)) / 1000); ENV.last = now; ENV.frame++;
   const cur = ENV.cur, U = ENV.U, sm = ENV.screen.material.uniforms;
@@ -541,7 +550,7 @@ function envFrame() {
   if (!ENV.on) return;
   const T = cur.T, W = cur.W, dark = T.dark, c = Math.cos(P.h), s = Math.sin(P.h), cx = carGroup.position.x, cz = carGroup.position.z;
   // The demonstration drive switches lights and wipers on by itself
-  if (typeof AP !== 'undefined' && AP.on) { if (dark || W.rain || W.skyFog >= 1) P.lights = true; if (W.rain) P.wiper = true; }
+  if (AP.on) { if (dark || W.rain || W.skyFog >= 1) P.lights = true; if (W.rain) P.wiper = true; }
   // Nearest street lamps light the road
   if (T.lamps > 0 && (ENV.frame % 20 === 0 || hyp(P.x - ENV.lx, P.z - ENV.lz) > 5)) {
     ENV.lx = P.x; ENV.lz = P.z; const fx = P.x + c * 25, fz = P.z + s * 25, L = ENV.lamps, near = [];

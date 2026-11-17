@@ -1,7 +1,18 @@
-'use strict';
-// Keyboard, mouse and gamepad events: held keys for the car, single presses for actions and menus.
+// Keyboard and mouse events: held keys for the car, single presses for car actions, menus and the pause screen.
+// App glue: it connects the input devices to the simulation and the screens.
+import { clamp } from '../core/util.js';
+import { SIM } from '../core/state.js';
+import { AP } from '../sim/autopilot.js';
+import { INPUT } from '../input/controls.js';
+import { P, playerAction } from '../sim/player.js';
+import { htCalibrate } from '../input/headtrack.js';
+import { sfx } from '../audio/sound.js';
+import { renderKeys, saveOpt } from '../ui/settings.js';
+import { tipOpen } from '../ui/hud.js';
+import { bindMenu, tipClose, togglePause } from '../ui/menu.js';
+import { recover } from './main.js';
 
-function bindInput() {
+export function bindInput() {
   window.addEventListener('keydown', (ev) => {
     const c = ev.code;
     if (SIM.remap) {

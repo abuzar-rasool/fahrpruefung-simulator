@@ -1,0 +1,47 @@
+// Test and console access. ES modules have no globals, but the browser tests, the test bot and the browser console
+// want to reach the game state (EX, P, MAP ...) and functions (step(), startDrive() ...). This puts every module export
+// on window as a live, read-only name, and all modules under window.fahrsim. Loaded only for automated tests
+// (navigator.webdriver) or with ?debug in the address (see app/main.js).
+import * as core_events from '../core/events.js';
+import * as core_map from '../core/map.js';
+import * as core_state from '../core/state.js';
+import * as core_util from '../core/util.js';
+import * as sim_autopilot from '../sim/autopilot.js';
+import * as sim_examiner from '../sim/examiner.js';
+import * as sim_player from '../sim/player.js';
+import * as sim_traffic from '../sim/traffic.js';
+import * as input_controls from '../input/controls.js';
+import * as input_headtrack from '../input/headtrack.js';
+import * as input_look from '../input/look.js';
+import * as render_cockpit from '../render/cockpit.js';
+import * as render_env from '../render/env.js';
+import * as render_scenery from '../render/scenery.js';
+import * as render_view from '../render/view.js';
+import * as render_world from '../render/world.js';
+import * as audio_sound from '../audio/sound.js';
+import * as audio_voice from '../audio/voice.js';
+import * as ui_actions from '../ui/actions.js';
+import * as ui_dom from '../ui/dom.js';
+import * as ui_hud from '../ui/hud.js';
+import * as ui_menu from '../ui/menu.js';
+import * as ui_onboard from '../ui/onboard.js';
+import * as ui_report from '../ui/report.js';
+import * as ui_seedui from '../ui/seedui.js';
+import * as ui_settings from '../ui/settings.js';
+import * as ui_tips from '../ui/tips.js';
+import * as app_keys from '../app/keys.js';
+import * as app_main from '../app/main.js';
+
+const mods = { core_events, core_map, core_state, core_util, sim_autopilot, sim_examiner, sim_player, sim_traffic, input_controls, input_headtrack, input_look, render_cockpit, render_env, render_scenery, render_view, render_world, audio_sound, audio_voice, ui_actions, ui_dom, ui_hud, ui_menu, ui_onboard, ui_report, ui_seedui, ui_settings, ui_tips, app_keys, app_main };
+window.fahrsim = mods;
+for (const m of Object.values(mods)) {
+  for (const k of Object.keys(m)) if (!(k in window)) Object.defineProperty(window, k, { get: () => m[k], configurable: true });
+}
+// Test hook: run the simulation faster than real time without drawing
+window.SIMDBG = {
+  ff(sec) {
+    const { step } = app_main, { DT, SIM } = core_state, { EX } = sim_examiner, { P } = sim_player;
+    for (let i = 0, n = Math.round(sec / DT); i < n && SIM.state === 'drive'; i++) step(DT);
+    return { t: EX.t, state: SIM.state, x: P.x, z: P.z, v: P.v * 3.6, faults: EX.faults.map((f) => f.code + ':' + f.sev) };
+  },
+};
