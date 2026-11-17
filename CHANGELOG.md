@@ -11,6 +11,9 @@
   `docs/ARCHITECTURE.md`, tests and commit messages. CONTRIBUTING.md rewritten as a full contribution guide.
 
 ### Added
+- The drive starts in the parking bay of a test centre (Prüfstelle) on a street at the edge of town, in a small
+  business area, and the final parallel parking is near it. Each town number takes the exam items in one of the good
+  orders instead of always the single shortest one (36 of 40 towns differ).
 - Instruction card: disappears once the instruction has been followed (other messages after 12 s) instead of staying
   half-faded; the I key or a click on the card repeats the last instruction; in practice drives the sat-nav card
   pulses when the turn is less than 35 m away.
