@@ -1,4 +1,6 @@
-import { MAP } from '../core/map.js';
+import { MAP, TOWN_STYLES } from '../core/map.js';
+import { SIM } from '../core/state.js';
+import { saveOpt } from './settings.js';
 import { APP } from './actions.js';
 
 const seedQ = (k) => (location.search.match(new RegExp('[?&]' + k + '=(\\w+)')) || [])[1];
@@ -25,6 +27,13 @@ export function seedUiInit() {
   const inp = document.getElementById('seedIn'), kp = document.getElementById('seedKeep'); inp.value = MAP.seed; kp.checked = seedKeep();
   const load = () => { const v = parseInt(inp.value, 10); if (v > 0) location.href = seedUrl(v); };
   document.getElementById('seedGo').onclick = load; inp.addEventListener('keydown', (ev) => { ev.stopPropagation(); if (ev.key === 'Enter') load(); });
+  const st = document.createElement('label'); st.htmlFor = 'townStyle';
+  st.innerHTML = '<span class="bi"><span class="de">Stadtbild</span><span class="en">Town style</span></span> <select id="townStyle"><option value="auto">passend zur Nummer · by number</option>' +
+    Object.entries(TOWN_STYLES).map(([k, v]) => '<option value="' + k + '">' + v.de + ' · ' + v.en + '</option>').join('') + '</select>';
+  box.appendChild(st);
+  const sel = document.getElementById('townStyle'); sel.value = SIM.opt.townStyle in TOWN_STYLES ? SIM.opt.townStyle : 'auto';
+  sel.title = 'Jetzt: ' + TOWN_STYLES[MAP.style].de + ' · Now: ' + TOWN_STYLES[MAP.style].en;
+  sel.onchange = () => { SIM.opt.townStyle = sel.value; saveOpt(); location.href = seedUrl(MAP.seed); };
   document.getElementById('seedNew').onclick = () => { location.href = seedUrl(1 + Math.floor(Math.random() * 99998)); };
   kp.onchange = () => { try { localStorage.setItem('fahrsimKeepSeed', kp.checked ? '1' : '0'); } catch (e) { } };
   const go = seedQ('go'); if (go) setTimeout(() => { seedDrives = 0; APP.startDrive(go); }, 300);

@@ -88,3 +88,18 @@ test('every town has a speed limit that holds only when wet (country road) and o
     assert.ok(MAP.route.some((st) => MAP.edges[st.out] && MAP.edges[st.out].cond && MAP.edges[st.out].cond.when === 'wet'), `seed ${seed}: the route does not use the wet-limit road`);
   }
 });
+
+test('town styles: every town number has one, the choice in the menu wins, and the roads and route stay the same', async () => {
+  const { SIM } = await import('../../js/core/state.js');
+  const { TOWN_STYLES, townStyle } = await import('../../js/core/map.js');
+  const seen = new Set(); for (let s = 1; s <= 40; s++) seen.add(townStyle(s));
+  assert.deepEqual([...seen].sort(), Object.keys(TOWN_STYLES).sort(), 'all styles occur across town numbers');
+  assert.equal(townStyle(7, 'dorf'), 'dorf');
+  const snap = () => ({ style: MAP.style, edges: MAP.edgeList.map((e) => e.id + ':' + e.len.toFixed(2)).join(), route: MAP.route.map((st) => st.node + '>' + st.out).join(), pk: MAP.edgeList.filter((e) => e.pk != null).map((e) => e.pk) });
+  const runs = {};
+  for (const st of ['alt', 'dorf']) { SIM.opt.townStyle = st; town(9); runs[st] = snap(); }
+  SIM.opt.townStyle = 'auto';
+  assert.equal(runs.alt.style, 'alt'); assert.equal(runs.dorf.style, 'dorf');
+  assert.equal(runs.alt.edges, runs.dorf.edges); assert.equal(runs.alt.route, runs.dorf.route);
+  assert.ok(runs.alt.pk.reduce((a, b) => a + b) > runs.dorf.pk.reduce((a, b) => a + b) * 2, 'the old town has far more parked cars than the village');
+});

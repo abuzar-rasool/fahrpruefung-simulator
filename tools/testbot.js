@@ -67,6 +67,10 @@ window.BOT = { maxErr: 0, i: 0, log: [], wrong: {}, me: { v: 0, stopped: false, 
         if (L.w) { const bike = L.w.type === 'bike', ped = L.w.type === 'ped' || L.w.type === 'ball', safe = ped ? 6 : bike ? 7 + P.v * 0.6 : 4.5 + kmh(P.v) * 0.55; vt = Math.min(vt, Math.max(0, L.v + (L.gap - safe) * 0.45), L.gap < safe * 0.5 ? 0 : 99); }
         for (const p of TR.peds) if (p.onRoad && hyp(p.x - P.x, p.z - P.z) < 30 && (p.x - P.x) * Math.cos(P.h) + (p.z - P.z) * Math.sin(P.h) > -1 && !B.wrong.ball) vt = Math.min(vt, p.ball || p.child ? 0 : vt);
         for (const w of TR.veh) if (w.pull && hyp(w.x - P.x, w.z - P.z) < 45 && !B.wrong.pullout) vt = Math.min(vt, ms(15));
+        { const cT = P.jx ? P.conn : n && d < 25 && st && st.node === n.id ? connFor(n, P.e, st.out) : null;
+          if (cT && cT.turn !== 'straight' && !B.wrong.pedturn && TR.peds.some((p) => p.turnCross && p.e === cT.out && (p.state === 'kerb' || p.state === 'cross'))) {
+            const dc = (P.jx ? cT.poly.len - P.s : d + cT.poly.len) + 4 - P.len / 2 - 1.8; vt = Math.min(vt, dc < 9 ? 0 : need(0, dc - 6) * 0.7);
+          } }
         if (P.e && P.e.zebra != null && !P.jx) { const zd = (P.dir === 0 ? P.e.zebra - P.es : P.es - P.e.zebra) - 2.5 - P.len / 2; if (zd > -0.5 && zd < 45 && TR.peds.some((p) => p.zebra && p.e === P.e && (p.state === 'wait' || p.state === 'cross'))) vt = Math.min(vt, zd > 1.5 ? need(0, zd - 1.5) * 0.85 : 0); else if (zd > 0 && zd < 30) vt = Math.min(vt, ms(30)); }
         if (P.e && P.e.rail != null && !P.jx) {
           const rd = (P.dir === 0 ? P.e.rail - P.es : P.es - P.e.rail) - 9, ph = (TR.time + 30) % 95, closedFor = ph > 73 ? ph - 73 : ph - 73;

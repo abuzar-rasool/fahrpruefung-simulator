@@ -10,7 +10,7 @@
   <img alt="Runs in the browser" src="https://img.shields.io/badge/runs_in-the_browser-2b6cb0">
   <img alt="No install" src="https://img.shields.io/badge/install-none-2f855a">
   <img alt="German and English" src="https://img.shields.io/badge/language-Deutsch_%C2%B7_English-c05621">
-  <img alt="Tests" src="https://img.shields.io/badge/tests-135_passing-2f855a">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-136_passing-2f855a">
   <img alt="Logic coverage" src="https://img.shields.io/badge/logic_coverage-92%25-2f855a">
   <img alt="Licence" src="https://img.shields.io/badge/licence-all_rights_reserved-4a5568">
 </p>
@@ -71,6 +71,19 @@ Every town is different, but a town number always gives the same town and route 
   </tr>
 </table>
 
+### Town styles
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/town-klein.jpg" alt="Small town: houses with front gardens"><br><sub><b>Kleinstadt.</b> Houses with front gardens, shops on the main road.</sub></td>
+    <td width="50%"><img src="docs/images/town-alt.jpg" alt="Old town: half-timbered houses in a close row"><br><sub><b>Altstadt.</b> Half-timbered houses right at the pavement, many parked cars.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/town-dorf.jpg" alt="Village: low houses with big gardens and trees"><br><sub><b>Dorf.</b> Low houses, big gardens, trees, little traffic.</sub></td>
+    <td><img src="docs/images/town-vorstadt.jpg" alt="Suburb: white flat-roofed houses with hedges"><br><sub><b>Vorstadt.</b> Modern houses with flat roofs, hedges and fences.</sub></td>
+  </tr>
+</table>
+
 ## ✨ Features
 
 **The exam**
@@ -88,6 +101,8 @@ Every town is different, but a town number always gives the same town and route 
   junction with you at the same moment, and you work out who goes first. In practice drives the examiner explains
   the order afterwards.
 - 🚶 Pedestrians crossing the street you turn into have priority (§ 9 StVO), with or without a zebra crossing.
+- 🏘️ **Four kinds of town**: a small town, an old town with half-timbered houses in narrow rows, a village with big
+  gardens, and a suburb with modern flat-roofed houses. Each town number has its own; pick one in the menu.
 - 🪧 **Real German traffic signs**: the official drawings, not look-alikes. And a real **sign forest**: street names
   on every corner, parking rules, signs for lorries or cyclists only, warning signs. You have to find the signs that
   matter to you, and no sign hides another one.
