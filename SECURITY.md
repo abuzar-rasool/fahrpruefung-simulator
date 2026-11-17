@@ -6,7 +6,8 @@ This is a private repository. Please report a security problem directly to the o
 
 ## What is in place
 
-- **No server, no accounts, no data collection.** The game is static files; everything runs in the browser.
+- **No server, no accounts.** The game is static files; everything runs in the browser. Anonymous usage statistics
+  (PostHog EU) are loaded only after the visitor agrees; see `docs/ANALYTICS.md` for exactly what is sent.
 - **Camera privacy.** Head tracking analyses the camera picture on the device (MediaPipe); the picture is never
   stored or sent. The developer live log (`js/dev/livelog.js`) sends drive data only to `http://localhost:8766`, only
   with `?live`, and it is not part of the public build (`npm run build`).
