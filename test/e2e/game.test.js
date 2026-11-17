@@ -135,6 +135,81 @@ test('analytics: nothing without consent; with consent, anonymous drive and faul
   await g.page.context().close();
 });
 
+const FAKE_POSTHOG = `window.posthog = { events: [], errors: [], init(k, o) { this.options = o; }, register() {},
+  opt_out_capturing() {}, isFeatureEnabled(f) { return f === 'practice-lane-hints' ? false : undefined; },
+  capture(e, p) { this.events.push([e, p]); }, captureException(e) { this.errors.push(e.message); } };`;
+
+async function gameWithFakePosthog() {
+  const g = await open(br, srv.url);
+  await g.page.route('https://eu-assets.i.posthog.com/**', (r) =>
+    r.fulfill({ contentType: 'text/javascript', body: FAKE_POSTHOG }),
+  );
+  await g.page.evaluate(() => {
+    localStorage.removeItem('fahrsimConsent');
+    ANALYTICS.key = 'phc_test';
+  });
+  return g;
+}
+
+test('analytics: errors are sent as exceptions only after consent', ONE_TEST, async () => {
+  const g = await gameWithFakePosthog();
+  await g.page.evaluate(() => {
+    analyticsInit();
+    setTimeout(() => {
+      throw new Error('before consent');
+    });
+  });
+  await g.page.waitForTimeout(300);
+  assert.equal(await g.page.evaluate(() => !!window.posthog), false, 'nothing is loaded before consent');
+  assert.equal(await g.page.evaluate(() => featureOn('practice-lane-hints', true)), true, 'flags fall back');
+  await g.page.evaluate(() => setConsent(true));
+  await g.page.waitForFunction(() => window.posthog && window.posthog.captureException);
+  await g.page.evaluate(() => {
+    setTimeout(() => {
+      throw new Error('uncaught boom');
+    });
+    Promise.reject(new Error('rejected boom'));
+  });
+  await g.page.waitForFunction(() => window.posthog.errors.length >= 2);
+  const errors = await g.page.evaluate(() => window.posthog.errors);
+  assert.ok(errors.includes('uncaught boom') && errors.includes('rejected boom'), 'errors: ' + errors);
+  assert.ok(!errors.includes('before consent'));
+  assert.equal(await g.page.evaluate(() => featureOn('practice-lane-hints', true)), false, 'flag from PostHog');
+  const opts = await g.page.evaluate(() => window.posthog.options);
+  assert.equal(opts.disable_session_recording, true);
+  assert.equal(opts.autocapture, false);
+  await g.page.context().close();
+});
+
+test('analytics: the survey trigger is sent only after consent and only for finished drives', ONE_TEST, async () => {
+  const g = await gameWithFakePosthog();
+  await g.page.evaluate(() => {
+    analyticsInit();
+    startDrive('exam');
+    busEmit('examEnd');
+  });
+  await g.page.waitForTimeout(300);
+  assert.equal(g.requests.filter((u) => /posthog/.test(u)).length, 0, 'no consent: nothing is loaded');
+  await g.page.evaluate(() => setConsent(true));
+  await g.page.waitForFunction(() => window.posthog && window.posthog.capture);
+  const events = await g.page.evaluate(() => {
+    startDrive('demo');
+    busEmit('examEnd');
+    startDrive('exam');
+    busEmit('menu');
+    startDrive('exam');
+    busEmit('examEnd');
+    return window.posthog.events.map((e) => e[0] + ':' + (e[1] && e[1].reason ? e[1].reason : e[1] && e[1].mode));
+  });
+  assert.deepEqual(
+    events.filter((e) => e.startsWith('drive_finished')),
+    ['drive_finished:exam'],
+    'events: ' + events,
+  );
+  assert.equal(await g.page.evaluate(() => window.posthog.options.disable_surveys), false);
+  await g.page.context().close();
+});
+
 test('the exam report opens with the faults of the drive', ONE_TEST, async () => {
   const g = await openGame(br, srv.url);
   const text = await g.page.evaluate(() => {

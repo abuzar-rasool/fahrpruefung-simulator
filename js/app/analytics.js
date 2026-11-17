@@ -58,7 +58,11 @@ function loadPosthog() {
       capture_pageview: true,
       capture_pageleave: true,
       disable_session_recording: true,
-      disable_surveys: true,
+      disable_surveys: false,
+      capture_exceptions: false,
+      capture_heatmaps: false,
+      capture_dead_clicks: false,
+      capture_performance: false,
     });
     window.posthog.register({ app_lang: SIM.opt.lang, town_style_choice: SIM.opt.townStyle });
   };
@@ -68,6 +72,17 @@ function loadPosthog() {
 export function track(event, props) {
   if (!analyticsEnabled() || !consentGiven() || !window.posthog || !window.posthog.capture) return;
   window.posthog.capture(event, props);
+}
+
+export function featureOn(flag, fallback) {
+  if (!analyticsEnabled() || !consentGiven() || !window.posthog || !window.posthog.isFeatureEnabled) return fallback;
+  const on = window.posthog.isFeatureEnabled(flag);
+  return on === undefined ? fallback : !!on;
+}
+
+function captureError(err) {
+  if (!analyticsEnabled() || !consentGiven() || !window.posthog || !window.posthog.captureException) return;
+  window.posthog.captureException(err instanceof Error ? err : new Error(String(err)));
 }
 
 function routeProgress() {
@@ -92,6 +107,7 @@ function endDrive(reason) {
     'drive_ended',
     Object.assign(driveProps(), { reason, verdict: s.verdict, minor: s.light, serious: s.severe, ending: s.fatal }),
   );
+  if (reason === 'finished' && drive.mode !== 'demo') track('drive_finished', { mode: drive.mode, verdict: s.verdict });
 }
 
 export function analyticsInit() {
@@ -146,6 +162,8 @@ export function analyticsInit() {
   busOn('examEnd', () => endDrive('finished'));
   busOn('menu', () => endDrive('left'));
   window.addEventListener('pagehide', () => endDrive('closed'));
+  window.addEventListener('error', (e) => captureError(e.error || e.message));
+  window.addEventListener('unhandledrejection', (e) => captureError(e.reason));
 }
 
 function showConsent() {
