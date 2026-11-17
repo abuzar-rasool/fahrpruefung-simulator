@@ -218,13 +218,47 @@ keeps it that way. Security: [SECURITY.md](SECURITY.md).
 
 ## 🗺️ Roadmap
 
+The plan, kept up to date with every change. Ticked items are on `main`.
+
+**Driving and the examiner**
 - [x] Exam routes with all junction types, country roads and the Autobahn
-- [x] Head tracking with any webcam
 - [x] Report sheet modelled on the official form
+- [x] Right-of-way situations with several cars, cyclists and pedestrians
+- [x] All basic tasks (Grundfahraufgaben) of class B, picked per exam like the real test
+- [x] Lanes with arrows: lane guidance, wrong-lane and red-arrow faults, a new way when it is too late
+- [ ] Kerb: corners wide enough to turn without touching the kerb; a light touch is a minor fault, driving over it
+      a serious one
+- [ ] Clearer directions: the instruction card says where and when, and disappears once you have followed it
+- [ ] The drive starts at a test centre (like a TÜV/DEKRA site) and ends back there
+- [ ] More variety between town numbers: different street layouts and routes, not only a different look
+
+**Look and feel**
+- [x] Real German traffic signs and a realistic sign forest; no sign hides another
+- [x] Town styles: small town, old town, village, suburb
+- [ ] Demonstration drive: the head turns like a real learner's (rear-view mirror, both side mirrors, shoulder
+      checks, with natural timing)
+- [ ] More realistic 3D models (cars, houses, props)
+
+**Practising**
+- [x] Head tracking with any webcam
 - [x] Live drive log for checking the examiner's decisions
-- [ ] More towns styles (old town with cobbles, industrial area)
-- [ ] Phone and tablet version with touch controls
+- [ ] "Who goes first?" pause at tricky junctions in practice drives
+- [ ] Replay of a fault from the driver's seat
+- [ ] Practise one topic (for example only roundabouts or only right before left)
+- [ ] Hear the last instruction again
 - [ ] Progress over several drives: which faults come back
+- [ ] Difficulty setting (traffic, surprises, examiner strictness)
+- [ ] Phone and tablet version with touch controls
+
+**Publishing**
+- [x] Code conventions written down and enforced (no comments, Prettier, ESLint)
+- [ ] Hosted on GitHub Pages, ready to share
+- [ ] Privacy-friendly analytics (PostHog, EU) with consent: how far people drive, which faults are most common
+- [ ] Decide on open source and pricing (research kept outside the repository)
+
+**Code**
+- [ ] TypeScript, step by step (type checking first)
+- [ ] Vite and the current three.js version for better light and materials
 
 ## 🙏 Acknowledgements
 
