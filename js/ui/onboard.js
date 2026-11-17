@@ -9,6 +9,7 @@ import { $ } from './dom.js';
 import { camApply, keyLabel, saveOpt } from './settings.js';
 import { camera, cockpit } from '../render/view.js';
 import { APP } from './actions.js';
+import { track } from '../app/analytics.js';
 
 export const OB = {
   open: false,
@@ -102,6 +103,10 @@ function obShow(pg) {
     $('bObCal').disabled = true;
   }
   if (pg === 'done') {
+    track('head_tracking_setup_completed', {
+      guided_looks_completed: OB.tOk.filter(Boolean).length,
+      head_tracking_mode: htMode(),
+    });
     const c = SIM.opt.htCal;
     const q = c && c.pts;
     const side =

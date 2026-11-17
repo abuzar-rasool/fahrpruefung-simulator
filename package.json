@@ -31,5 +31,8 @@
   "repository": {
     "type": "git",
     "url": "https://github.com/abuzar-rasool/fahrpruefung-simulator.git"
+  },
+  "dependencies": {
+    "posthog-js": "^1.450.1"
   }
 }

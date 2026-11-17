@@ -5,6 +5,7 @@ import { tipFor } from './tips.js';
 import { speakStop } from '../audio/sound.js';
 import { $ } from './dom.js';
 import { seedReportNote } from './seedui.js';
+import { track } from '../app/analytics.js';
 
 export function showReport() {
   speakStop();
@@ -15,6 +16,13 @@ export function showReport() {
   $('pause').hidden = true;
   $('tip').hidden = true;
   const s = exSummary();
+  track('report_viewed', {
+    mode: SIM.mode,
+    verdict: s.verdict,
+    minor_faults: s.light,
+    serious_faults: s.severe,
+    ended_early: !!s.fatal,
+  });
   const mm = Math.floor(s.time / 60);
   const ss = Math.round(s.time % 60);
   const vt = {

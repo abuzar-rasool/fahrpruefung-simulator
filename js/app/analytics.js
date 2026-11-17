@@ -5,10 +5,12 @@ import { EX, exSummary } from '../sim/examiner.js';
 import { P } from '../sim/player.js';
 import { HT } from '../input/headtrack.js';
 
+const posthogConfig = window.POSTHOG_CONFIG || {};
+
 export const ANALYTICS = {
-  key: '',
-  host: 'https://eu.i.posthog.com',
-  assets: 'https://eu-assets.i.posthog.com',
+  key: posthogConfig.key,
+  host: posthogConfig.host,
+  assets: posthogConfig.host && posthogConfig.host.replace('.i.', '-assets.i.'),
 };
 const CONSENT_KEY = 'fahrsimConsent';
 const DRIVES_KEY = 'fahrsimDrives';
@@ -29,7 +31,7 @@ function store(key, value) {
   } catch (e) {}
 }
 
-export const analyticsEnabled = () => !!ANALYTICS.key;
+export const analyticsEnabled = () => !!ANALYTICS.key && !!ANALYTICS.host;
 export const consentGiven = () => stored(CONSENT_KEY) === 'yes';
 export const consentAsked = () => stored(CONSENT_KEY) === 'yes' || stored(CONSENT_KEY) === 'no';
 
@@ -40,8 +42,10 @@ export function setConsent(yes) {
       localStorage.removeItem(DRIVES_KEY);
     } catch (e) {}
   }
-  if (yes) loadPosthog();
-  else if (window.posthog && window.posthog.opt_out_capturing) window.posthog.opt_out_capturing();
+  if (yes) {
+    if (window.posthog && window.posthog.opt_in_capturing) window.posthog.opt_in_capturing();
+    else loadPosthog();
+  } else if (window.posthog && window.posthog.opt_out_capturing) window.posthog.opt_out_capturing();
 }
 
 function loadPosthog() {
@@ -54,13 +58,21 @@ function loadPosthog() {
       api_host: ANALYTICS.host,
       person_profiles: 'always',
       persistence: 'localStorage',
-      autocapture: false,
       capture_pageview: true,
       capture_pageleave: true,
-      disable_session_recording: true,
-      disable_surveys: true,
+      logs: {
+        serviceName: 'fahrpruefung-simulator-web',
+        environment:
+          location.hostname === 'localhost' || location.hostname === '127.0.0.1' ? 'development' : 'production',
+      },
+      capture_exceptions: {
+        capture_unhandled_errors: true,
+        capture_unhandled_rejections: true,
+        capture_console_errors: false,
+      },
     });
     window.posthog.register({ app_lang: SIM.opt.lang, town_style_choice: SIM.opt.townStyle });
+    posthogLog('info', 'simulator analytics initialized', { language: SIM.opt.lang, town_style: SIM.opt.townStyle });
   };
   document.head.appendChild(s);
 }
@@ -68,6 +80,12 @@ function loadPosthog() {
 export function track(event, props) {
   if (!analyticsEnabled() || !consentGiven() || !window.posthog || !window.posthog.capture) return;
   window.posthog.capture(event, props);
+}
+
+function posthogLog(level, message, attributes) {
+  if (!analyticsEnabled() || !consentGiven() || !window.posthog || !window.posthog.logger) return;
+  const logger = window.posthog.logger;
+  if (typeof logger[level] === 'function') logger[level](message, attributes);
 }
 
 function routeProgress() {
@@ -92,10 +110,27 @@ function endDrive(reason) {
     'drive_ended',
     Object.assign(driveProps(), { reason, verdict: s.verdict, minor: s.light, serious: s.severe, ending: s.fatal }),
   );
+  posthogLog('info', 'simulator drive ended', {
+    mode: drive.mode,
+    reason,
+    verdict: s.verdict,
+    minor_faults: s.light,
+    serious_faults: s.severe,
+    ended_early: !!s.fatal,
+  });
 }
 
 export function analyticsInit() {
-  if (!analyticsEnabled()) return;
+  if (!analyticsEnabled()) {
+    const missingVariable = ANALYTICS.key ? 'POSTHOG_HOST' : 'POSTHOG_KEY';
+    if (location.hostname === 'localhost' || location.hostname === '127.0.0.1')
+      console.error(
+        new Error(
+          `${missingVariable} variable required by PostHog is missing or un-configured, this causes events to be silently missed. This error stops appearing once ${missingVariable} is configured`,
+        ),
+      );
+    return;
+  }
   if (consentGiven()) loadPosthog();
   else if (!consentAsked()) showConsent();
   const box = document.getElementById('oStats');
@@ -120,6 +155,14 @@ export function analyticsInit() {
       weather: SIM.opt.weather,
       traffic: SIM.opt.dens,
       $set: { drives_total: n },
+    });
+    posthogLog('info', 'simulator drive started', {
+      mode,
+      town_style: MAP.style,
+      transmission: SIM.opt.trans,
+      head_tracking: !!HT.on,
+      weather: SIM.opt.weather,
+      traffic: SIM.opt.dens,
     });
   });
   busOn('fault', (f) => {

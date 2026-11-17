@@ -16,3 +16,4 @@ docs/student-notes.md
 .vscode/
 .idea/
 *.swp
+.env
