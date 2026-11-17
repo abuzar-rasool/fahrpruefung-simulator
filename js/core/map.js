@@ -12,7 +12,7 @@ export function townStyle(seed, choice) {
   return ids.includes(choice) ? choice : ids[(Math.imul(seed | 0, 2654435761) >>> 0) % ids.length];
 }
 
-export const KIND = {
+const KIND = {
   zone: { lw: 2.75, bike: 0, sw: 2.0, limit: 30, town: true, zone: true },
   town: { lw: 3.0, bike: 0, sw: 2.0, limit: 50, town: true, center: true },
   main: { lw: 3.25, bike: 1.85, sw: 2.2, limit: 50, town: true, center: true, cs: 3.25 },
@@ -20,8 +20,7 @@ export const KIND = {
   ramp: { lw: 4.5, bike: 0, sw: 0, limit: 100, town: false, oneway: true, edgeLine: true, noAI: true },
 };
 export const RB = { island: 6, rc: 9.5, outer: 13, trim: 17, delta: 0.5 };
-if (typeof window !== 'undefined') window.RB_BIG = RB;
-export const RBM = { island: 3.0, rc: 6.7, outer: 9.8, trim: 13.5, delta: 0.55, mini: true };
+const RBM = { island: 3.0, rc: 6.7, outer: 9.8, trim: 13.5, delta: 0.55, mini: true };
 export const AB = {
   x0: -700,
   x1: 3700,
@@ -37,7 +36,7 @@ export const AB = {
   decel: [2200, 2400],
   taper: 40,
 };
-export const SIG = { cycle: 40 };
+const SIG = { cycle: 40 };
 
 export const MAP = {
   nodes: {},
@@ -58,7 +57,7 @@ export function seedFromSearch(search) {
   return s > 0 ? s : 1 + Math.floor(Math.random() * 99998);
 }
 
-export function generateMap(seed, attempt) {
+function generateMap(seed, attempt) {
   const M = MAP;
   M.nodes = {};
   M.edges = {};
@@ -544,7 +543,7 @@ export function generateMap(seed, attempt) {
   M.info = { mir, cols: lx.map(Math.round), rows: rz.map(Math.round), rt };
   return mapConnected();
 }
-export function mapConnected() {
+function mapConnected() {
   const M = MAP;
   const inc = {};
   const ok = (e) => e.kind !== 'ramp' && !e.dead;
@@ -603,7 +602,7 @@ export function buildMap() {
   }
   return M;
 }
-export function buildGraph() {
+function buildGraph() {
   const M = MAP;
   M.built = true;
   const dot = (a, b) => a.x * b.x + a.z * b.z;
@@ -910,7 +909,7 @@ export function pickBasicTasks(R, sites) {
   return { mid: pool.slice(0, 2), last };
 }
 
-export function genRoute(seed) {
+function genRoute(seed) {
   const M = MAP;
   const R = mulberry32((seed * 31337 + 7) | 0);
   const noise = {};
@@ -1246,8 +1245,7 @@ export function kerbFree(e, s, sd, m) {
   return true;
 }
 
-export const condHolds = (when, env) =>
-  !!env && ((when === 'wet' && !!env.wet) || (when === 'night' && env.time === 'nacht'));
+const condHolds = (when, env) => !!env && ((when === 'wet' && !!env.wet) || (when === 'night' && env.time === 'nacht'));
 export function limitNow(e, env) {
   return e.cond && condHolds(e.cond.when, env) ? Math.min(e.limit, e.cond.v) : e.limit;
 }

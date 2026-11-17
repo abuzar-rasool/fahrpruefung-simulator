@@ -20,9 +20,7 @@ export const TR = {
   abGapE: 150,
   abGapW: 150,
 };
-export const CAR_COLORS = [
-  0xd9d9d9, 0x2b2b2e, 0x8a8f96, 0xf2f2f2, 0x1f3a5f, 0x7a1f1f, 0x3d5a40, 0xb8b0a0, 0x4a4d52, 0x9aa7b5,
-];
+const CAR_COLORS = [0xd9d9d9, 0x2b2b2e, 0x8a8f96, 0xf2f2f2, 0x1f3a5f, 0x7a1f1f, 0x3d5a40, 0xb8b0a0, 0x4a4d52, 0x9aa7b5];
 
 export function mkVeh(type) {
   const bike = type === 'bike';
@@ -65,7 +63,7 @@ export function mkVeh(type) {
 export const laneOf = (v, e, idx) => (v.type === 'bike' && !v.carLane ? e.blane[idx] : e.lane[idx]);
 export const endNode = (e, idx) => (idx === 0 ? e.nb : e.na);
 
-export function chooseNext(v) {
+function chooseNext(v) {
   const n = endNode(v.e, v.idx);
   if (v.type === 'bike' && !v.carLane) {
     v.next = n.bconnMap ? n.bconnMap[v.e.id] || null : null;
@@ -130,13 +128,13 @@ export function idm(v, v0, gap, lv, s0, T) {
   return Math.max(-9, a * (Math.max(-1.2, 1 - Math.pow(v / v0, 4)) - (ss / g) * (ss / g)));
 }
 
-export const LS = {
+const LS = {
   x: new Float32Array(64),
   z: new Float32Array(64),
   d: new Float32Array(64),
   h: new Float32Array(64),
 };
-export function pathAhead(v) {
+function pathAhead(v) {
   let n = 0;
   let d = 0;
   let poly = v.poly;
@@ -175,8 +173,8 @@ export function pathAhead(v) {
   }
   return n;
 }
-export const LEAD = { gap: 1e9, lv: 0, w: null };
-export function leadCheck(v, W, n) {
+const LEAD = { gap: 1e9, lv: 0, w: null };
+function leadCheck(v, W, n) {
   const dx = W.x - v.x;
   const dz = W.z - v.z;
   if (dx * dx + dz * dz > 8100) return;
@@ -202,7 +200,7 @@ export function leadCheck(v, W, n) {
     }
   }
 }
-export function leader(v) {
+function leader(v) {
   const n = pathAhead(v);
   LEAD.gap = 1e9;
   LEAD.lv = 0;
@@ -220,7 +218,7 @@ export function railClosed() {
   const t = (TR.time + 30) % 95;
   return t > 73 ? t - 73 : -1;
 }
-export function narrowGap(v, e) {
+function narrowGap(v, e) {
   const nw = e.narrow;
   const bi = nw.side < 0 ? 1 : 0;
   const es = edgeS(v);
@@ -246,7 +244,7 @@ export function narrowGap(v, e) {
   if (P && !v.isGhost && P.e === e && !P.jx) chk(P, P.dir, P.es);
   return wait ? Math.max(0, dist - v.len / 2 - 2) : 1e9;
 }
-export function narrowBusyFrom(e, idx) {
+function narrowBusyFrom(e, idx) {
   const nw = e.narrow;
   const a = nw.s0 - 10;
   const b = nw.s1 + 10;
@@ -451,7 +449,7 @@ export function laneClear(e, idx, s, type, gap) {
       return false;
   return true;
 }
-export function spawnAtPortal(type) {
+function spawnAtPortal(type) {
   const portals = MAP.nodeList.filter((n) => n.type === 'portal' && (type !== 'bike' || n.arms[0].e.bike));
   const n = pick(portals);
   const a = n.arms[0];
@@ -466,7 +464,7 @@ export function spawnAtPortal(type) {
   TR.veh.push(v);
   return true;
 }
-export let kerbCheck = null;
+let kerbCheck = null;
 export function setKerbCheck(fn) {
   kerbCheck = fn;
 }
@@ -689,7 +687,7 @@ export function trafficStep(dt) {
   T.x = T.cx - 420 + (rc - 5) * 60;
 }
 
-export function busStep(dt) {
+function busStep(dt) {
   const b = TR.bus;
   const e = b.e;
   const tc = (TR.time + 12) % 64;
@@ -755,7 +753,7 @@ export function busStep(dt) {
 }
 
 export const laneS = (e, idx, es) => (idx === 0 ? es - e.trimA : e.len - e.trimB - es);
-export function specialVeh(v, dt) {
+function specialVeh(v, dt) {
   const e = v.e;
   const P = TR.player;
   if (v.pull) {
@@ -893,7 +891,7 @@ export function spawnZebraPed(e) {
   TR.peds.push(ped);
   return ped;
 }
-export function pedStep(dt) {
+function pedStep(dt) {
   const P = TR.player;
   TR.pedT -= dt;
   let e = null;
@@ -1041,7 +1039,7 @@ export function spawnBall(P) {
   return b;
 }
 
-export function mkAb(dir, x, lane) {
+function mkAb(dir, x, lane) {
   const r = RNG();
   const truck = r < 0.22;
   const fast = !truck && r > 0.75;
@@ -1069,18 +1067,18 @@ export function mkAb(dir, x, lane) {
   c.v = c.v0 * 0.95;
   return c;
 }
-export function abInit() {
+function abInit() {
   for (let x = AB.x0 + 60; x < AB.x1 - 100; x += rand(110, 260) / TR.density)
     TR.ab.push(mkAb(1, x, RNG() < 0.3 ? 1 : 0));
   for (let x = AB.x0 + 60; x < AB.x1 - 100; x += rand(120, 280) / TR.density)
     TR.ab.push(mkAb(-1, x, RNG() < 0.3 ? 1 : 0));
 }
-export function abPlayer() {
+function abPlayer() {
   const P = TR.player;
   if (!P || P.x < AB.x0 || P.x > AB.x1 || P.z < AB.zMedE - 1.5 || P.z > AB.zOuterE + 2) return null;
   return P;
 }
-export function abLaneFree(c, L, P) {
+function abLaneFree(c, L, P) {
   const lz = AB.laneE[L];
   const blocked = (o) => {
     if (Math.abs(o.z - lz) > 2.6) return false;
@@ -1093,7 +1091,7 @@ export function abLaneFree(c, L, P) {
   for (const o of TR.ab) if (o !== c && o.dir > 0 && blocked(o)) return false;
   return !(P && blocked(P));
 }
-export function abStep(dt) {
+function abStep(dt) {
   const P = abPlayer();
   const pAux = P && P.z > AB.zEdgeE && P.x > AB.accel[0] - 20 && P.x < AB.accel[1] + AB.taper;
   let minE = 1e9;

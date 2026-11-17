@@ -6,7 +6,7 @@ import { EX, exInit, exLook, exStep } from './examiner.js';
 import { CAR, P, WHEEL_MAX, playerReset, playerStep } from './player.js';
 import { TR, trafficInit, trafficStep, updatePlayerNav } from './traffic.js';
 
-export function playerPose(x, z, h, v) {
+function playerPose(x, z, h, v) {
   const keep = { ind: P.ind, gear: P.gear };
   playerReset(x, z, h, v);
   if (v) {
@@ -15,7 +15,7 @@ export function playerPose(x, z, h, v) {
     P.hand = false;
   } else Object.assign(P, { gear: keep.gear || 'D' });
 }
-export function clearAround(x, z, r) {
+function clearAround(x, z, r) {
   TR.veh = TR.veh.filter((w) => hyp(w.x - x, w.z - z) > r);
   TR.ab = TR.ab.filter((w) => w.dir < 0 || hyp(w.x - x, w.z - z) > r);
   TR.peds = TR.peds.filter((w) => hyp(w.x - x, w.z - z) > r);
