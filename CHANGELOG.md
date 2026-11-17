@@ -8,6 +8,8 @@
   `docs/ARCHITECTURE.md`, tests and commit messages. CONTRIBUTING.md rewritten as a full contribution guide.
 
 ### Added
+- Practice drives: when it is too late to change into the lane the route needs, the examiner says to stay in the lane
+  and follow its arrow, and changes the route at once (no wrong-turn note).
 - Lane guidance at traffic lights with a left-turn lane: the sat-nav card shows the lanes with the one the route
   needs lit, a practice hint and a spoken reminder (once, while there is still room to change lanes), and a tip for
   the wrong-lane fault.

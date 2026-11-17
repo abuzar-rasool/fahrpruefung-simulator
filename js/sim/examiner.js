@@ -701,12 +701,23 @@ export function randomEvents() {
 }
 export function laneAdvice() {
   const P = EX.P, n = P.apNode, e = P.e, st = EX.plan[0];
-  if (!SIM.help || !n || !e || P.jx || !st || st.node !== n.id || EX.laneSaid === n.id + e.id) return;
-  const tl = e.tl[P.dir], c = tl && connFor(n, e, st.out); if (!c || P.apDist > tl.len + tl.taper || P.apDist < Math.min(20, tl.len) + 3) return;
+  if (!SIM.help || !n || !e || P.jx || !st || st.node !== n.id) return;
+  const tl = e.tl[P.dir], c = tl && connFor(n, e, st.out); if (!c || P.apDist > tl.len + tl.taper) return;
   const needL = c.turn === 'left'; if (needL === !!P.inTL) return;
-  EX.laneSaid = n.id + e.id;
+  if (P.apDist >= Math.min(20, tl.len) + 3) { if (EX.laneSaid !== n.id + e.id) { EX.laneSaid = n.id + e.id; sayChangeLane(needL); } }
+  else if (P.apDist > 1) followLaneInstead(n, e);
+}
+function sayChangeLane(needL) {
   if (needL) exSay('Bitte ordnen Sie sich links ein: Links abbiegen nur aus dem Linksabbiegestreifen.', 'Please move into the left-turn lane: you may turn left only from that lane.', '↰');
   else exSay('Sie sind im Linksabbiegestreifen. Für Ihren Weg bitte zurück in die rechte Spur.', 'You are in the left-turn lane. For your way, please move back to the right lane.', '›');
+}
+function followLaneInstead(n, e) {
+  const P = EX.P, list = (n.connMap[e.id] || []).filter((q) => !q.bike);
+  const lane = P.inTL ? list.find((q) => q.turn === 'left') : list.find((q) => q.turn === 'straight') || list.find((q) => q.turn === 'right');
+  if (!lane) return;
+  EX.plan = EX.plan.slice(1); reroute(lane.out, lane.outIdx); EX.plan.unshift({ node: n.id, out: lane.out.id, said: true });
+  const way = lane.turn === 'left' ? ['biegen Sie links ab', 'turn left', '↰'] : lane.turn === 'right' ? ['biegen Sie rechts ab', 'turn right', '↱'] : ['fahren Sie geradeaus', 'go straight on', '↑'];
+  exSay('Zu spät zum Einordnen. Bleiben Sie in Ihrer Spur und ' + way[0] + ', ich sage Ihnen danach den neuen Weg an.', 'Too late to change lanes. Stay in your lane and ' + way[1] + '; I will give you the new way after that.', way[2]);
 }
 export function mapEdgeCheck() {
   const P = EX.P, e = P.e; if (!e || P.jx || e.oneway) return;
