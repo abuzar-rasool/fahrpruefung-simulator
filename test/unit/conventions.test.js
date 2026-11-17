@@ -25,10 +25,17 @@ test('no comments in Python, shell scripts, workflow files, the page or generate
     if (r.status === 0) bad.push(...r.stdout.split('\n').filter(Boolean));
   }
   for (const f of files) {
-    if (/\.(sh|ya?ml)$/.test(f)) read(f).split('\n').forEach((l, i) => { if (/^\s*#/.test(l) && !(i === 0 && l.startsWith('#!'))) bad.push(f + ':' + (i + 1)); });
+    if (/\.(sh|ya?ml)$/.test(f))
+      read(f)
+        .split('\n')
+        .forEach((l, i) => {
+          if (/^\s*#/.test(l) && !(i === 0 && l.startsWith('#!'))) bad.push(f + ':' + (i + 1));
+        });
     if (f === 'index.html') {
-      const s = read(f); if (s.includes('<!--')) bad.push(f + ': <!--');
-      for (const m of s.matchAll(/<style>([\s\S]*?)<\/style>/g)) if (m[1].includes('/*')) bad.push(f + ': /* in <style>');
+      const s = read(f);
+      if (s.includes('<!--')) bad.push(f + ': <!--');
+      for (const m of s.matchAll(/<style>([\s\S]*?)<\/style>/g))
+        if (m[1].includes('/*')) bad.push(f + ': /* in <style>');
     }
     if (/^js\/data\/.*\.js$/.test(f) && /^\s*\/[/*]/.test(read(f).slice(0, 200))) bad.push(f);
   }

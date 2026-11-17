@@ -16,29 +16,64 @@ export function bindInput() {
     if (SIM.remap) {
       ev.preventDefault();
       if (c !== 'Escape') {
-        const a = SIM.remap, old = INPUT.map[a].filter((k) => !/^Pad:/.test(k));
-        for (const o in INPUT.map) if (o !== a && INPUT.map[o].includes(c)) INPUT.map[o] = INPUT.map[o].filter((k) => k !== c).concat(old.length ? [old[0]] : []);
+        const a = SIM.remap;
+        const old = INPUT.map[a].filter((k) => !/^Pad:/.test(k));
+        for (const o in INPUT.map)
+          if (o !== a && INPUT.map[o].includes(c))
+            INPUT.map[o] = INPUT.map[o].filter((k) => k !== c).concat(old.length ? [old[0]] : []);
         INPUT.map[a] = [c, 'Pad:' + a];
       }
-      SIM.remap = null; saveOpt(); renderKeys(); return;
+      SIM.remap = null;
+      saveOpt();
+      renderKeys();
+      return;
     }
-    if (c === 'Escape' || (c === 'KeyP' && SIM.state !== 'menu')) { if (SIM.state === 'drive' || SIM.state === 'pause') togglePause(); return; }
-    if (SIM.state === 'crash' && (c === 'Enter' || c === 'Space')) { ev.preventDefault(); recover(); return; }
-    if (SIM.state === 'tip' && (c === 'Enter' || c === 'Space')) { ev.preventDefault(); tipClose(); return; }
+    if (c === 'Escape' || (c === 'KeyP' && SIM.state !== 'menu')) {
+      if (SIM.state === 'drive' || SIM.state === 'pause') togglePause();
+      return;
+    }
+    if (SIM.state === 'crash' && (c === 'Enter' || c === 'Space')) {
+      ev.preventDefault();
+      recover();
+      return;
+    }
+    if (SIM.state === 'tip' && (c === 'Enter' || c === 'Space')) {
+      ev.preventDefault();
+      tipClose();
+      return;
+    }
     const look = ['mirror', 'shL', 'shR'].find((a) => INPUT.map[a].includes(c));
     if (look && (SIM.state === 'drive' || SIM.state === 'onboard') && !ev.repeat) INPUT.tap = look;
-    if (SIM.state === 'onboard' && look) { INPUT.held.add(c); return; }
+    if (SIM.state === 'onboard' && look) {
+      INPUT.held.add(c);
+      return;
+    }
     if (SIM.state !== 'drive') return;
-    if (c === 'KeyT' && SIM.lastFault && !AP.on && SIM.help) { tipOpen(SIM.lastFault); return; }
+    if (c === 'KeyT' && SIM.lastFault && !AP.on && SIM.help) {
+      tipOpen(SIM.lastFault);
+      return;
+    }
     if (/^Arrow|^Space$/.test(c)) ev.preventDefault();
-    if (INPUT.held.has(c)) return; INPUT.held.add(c);
+    if (INPUT.held.has(c)) return;
+    INPUT.held.add(c);
     if (AP.on) return;
-    if (/^Digit[1-5]$/.test(c)) { const v = [30, 50, 70, 100, 130][+c.slice(5) - 1]; P.limiter = P.limiter === v ? 0 : v; sfx('click'); return; }
-    for (const a of ['indL', 'indR', 'hand', 'gear', 'lim', 'gearUp', 'gearDn', 'lights', 'wiper']) if (INPUT.map[a].includes(c)) { playerAction(a); sfx(a === 'hand' ? 'hand' : 'click'); }
+    if (/^Digit[1-5]$/.test(c)) {
+      const v = [30, 50, 70, 100, 130][+c.slice(5) - 1];
+      P.limiter = P.limiter === v ? 0 : v;
+      sfx('click');
+      return;
+    }
+    for (const a of ['indL', 'indR', 'hand', 'gear', 'lim', 'gearUp', 'gearDn', 'lights', 'wiper'])
+      if (INPUT.map[a].includes(c)) {
+        playerAction(a);
+        sfx(a === 'hand' ? 'hand' : 'click');
+      }
     if (INPUT.map.recenter.includes(c)) htCalibrate();
   });
   window.addEventListener('keyup', (ev) => INPUT.held.delete(ev.code));
   window.addEventListener('blur', () => INPUT.held.clear());
-  window.addEventListener('mousemove', (ev) => { INPUT.mouseX = clamp((ev.clientX / window.innerWidth - 0.5) * 2 / 0.7, -1, 1); });
+  window.addEventListener('mousemove', (ev) => {
+    INPUT.mouseX = clamp(((ev.clientX / window.innerWidth - 0.5) * 2) / 0.7, -1, 1);
+  });
   bindMenu();
 }

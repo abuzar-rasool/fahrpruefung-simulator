@@ -3,42 +3,64 @@ import assert from 'node:assert/strict';
 import { serve, browser, openGame } from '../helpers/browser.js';
 
 const ONE_TEST = { timeout: 180000 };
-let srv, br;
-test.before(async () => { srv = await serve(); br = await browser(); });
-test.after(async () => { await br.close(); srv.close(); });
+let srv;
+let br;
+test.before(async () => {
+  srv = await serve();
+  br = await browser();
+});
+test.after(async () => {
+  await br.close();
+  srv.close();
+});
 
 test('the menu loads with no errors and no missing files', ONE_TEST, async () => {
   const g = await openGame(br, srv.url, '');
   await g.page.waitForTimeout(1000);
   assert.equal(await g.page.evaluate(() => !document.getElementById('menu').hidden), true, 'menu not shown');
-  assert.deepEqual(g.errors, []); assert.deepEqual(g.failed, []);
+  assert.deepEqual(g.errors, []);
+  assert.deepEqual(g.failed, []);
   await g.page.context().close();
 });
 
 test('every mode starts and runs: exam, practice, free driving, demonstration', ONE_TEST, async () => {
   const g = await openGame(br, srv.url);
   for (const mode of ['exam', 'train', 'free', 'demo']) {
-    const r = await g.page.evaluate((m) => { startDrive(m); for (let i = 0; i < 60 * 20 && SIM.state === 'drive'; i++) step(DT); return { state: SIM.state, t: EX.t }; }, mode);
+    const r = await g.page.evaluate((m) => {
+      startDrive(m);
+      for (let i = 0; i < 60 * 20 && SIM.state === 'drive'; i++) step(DT);
+      return { state: SIM.state, t: EX.t };
+    }, mode);
     await g.page.waitForTimeout(300);
-    assert.equal(r.state, 'drive', mode); assert.ok(r.t > 19, mode);
+    assert.equal(r.state, 'drive', mode);
+    assert.ok(r.t > 19, mode);
     await g.page.evaluate(() => toMenu());
   }
   assert.deepEqual(g.errors, []);
   await g.page.context().close();
 });
 
-test('signs: the official drawings are used, and almost no sign hides another one from the driver', ONE_TEST, async () => {
-  const g = await openGame(br, srv.url);
-  const st = await g.page.evaluate(() => W3.signStats);
-  assert.ok(st.real >= 35, `only ${st.real} of ${st.kinds} kinds of sign use the official drawing`);
-  assert.ok(st.blocked <= 6, `${st.blocked} sign posts still hide another sign`);
-  assert.deepEqual(g.errors, []);
-  await g.page.context().close();
-});
+test(
+  'signs: the official drawings are used, and almost no sign hides another one from the driver',
+  ONE_TEST,
+  async () => {
+    const g = await openGame(br, srv.url);
+    const st = await g.page.evaluate(() => W3.signStats);
+    assert.ok(st.real >= 35, `only ${st.real} of ${st.kinds} kinds of sign use the official drawing`);
+    assert.ok(st.blocked <= 6, `${st.blocked} sign posts still hide another sign`);
+    assert.deepEqual(g.errors, []);
+    await g.page.context().close();
+  },
+);
 
 test('the exam report opens with the faults of the drive', ONE_TEST, async () => {
   const g = await openGame(br, srv.url);
-  const text = await g.page.evaluate(() => { startDrive('exam'); exFault('speed1', 1, 'GA', 'Überschreiten', 'Over the speed limit', 1); showReport(); return document.getElementById('repBody').textContent; });
+  const text = await g.page.evaluate(() => {
+    startDrive('exam');
+    exFault('speed1', 1, 'GA', 'Überschreiten', 'Over the speed limit', 1);
+    showReport();
+    return document.getElementById('repBody').textContent;
+  });
   assert.match(text, /Over the speed limit/);
   assert.deepEqual(g.errors, []);
   await g.page.context().close();
@@ -47,8 +69,14 @@ test('the exam report opens with the faults of the drive', ONE_TEST, async () =>
 test('the demonstration drive turns smoothly (no view jumps of more than 3 degrees per frame)', ONE_TEST, async () => {
   const g = await openGame(br, srv.url, '?nointro&seed=43051');
   const maxStep = await g.page.evaluate(() => {
-    startDrive('demo'); let prev = P.h, max = 0;
-    for (let i = 0; i < 1500; i++) { step(DT); max = Math.max(max, Math.abs(wrapPi(P.h - prev))); prev = P.h; }
+    startDrive('demo');
+    let prev = P.h;
+    let max = 0;
+    for (let i = 0; i < 1500; i++) {
+      step(DT);
+      max = Math.max(max, Math.abs(wrapPi(P.h - prev)));
+      prev = P.h;
+    }
     return max;
   });
   assert.ok(maxStep < 3 / 57.3, `largest heading step ${(maxStep * 57.3).toFixed(1)} deg`);
@@ -58,8 +86,12 @@ test('the demonstration drive turns smoothly (no view jumps of more than 3 degre
 test('the demonstration shows its looks: the view turns for mirror and shoulder checks', ONE_TEST, async () => {
   const g = await openGame(br, srv.url, '?nointro&seed=43051');
   const maxYaw = await g.page.evaluate(() => {
-    startDrive('demo'); let max = 0;
-    for (let i = 0; i < 3600; i++) { step(DT); max = Math.max(max, Math.abs(P.lookYaw)); }
+    startDrive('demo');
+    let max = 0;
+    for (let i = 0; i < 3600; i++) {
+      step(DT);
+      max = Math.max(max, Math.abs(P.lookYaw));
+    }
     return max;
   });
   assert.ok(maxYaw > 1.2, `the view never turned to a shoulder check (max ${maxYaw.toFixed(2)} rad)`);
@@ -68,7 +100,10 @@ test('the demonstration shows its looks: the view turns for mirror and shoulder 
 
 test('without ?live the page sends nothing to the developer log server', ONE_TEST, async () => {
   const g = await openGame(br, srv.url);
-  await g.page.evaluate(() => { startDrive('exam'); exFault('speed1', 1, 'GA', 'x', 'x', 1); });
+  await g.page.evaluate(() => {
+    startDrive('exam');
+    exFault('speed1', 1, 'GA', 'x', 'x', 1);
+  });
   await g.page.waitForTimeout(500);
   assert.equal(g.requests.filter((u) => u.includes(':8766')).length, 0);
   assert.equal(await g.page.evaluate(() => typeof window.LIVELOG), 'undefined');
@@ -77,11 +112,26 @@ test('without ?live the page sends nothing to the developer log server', ONE_TES
 
 test('security: crafted saved settings cannot change object prototypes or break the page', ONE_TEST, async () => {
   const g = await openGame(br, srv.url);
-  await g.page.evaluate(() => localStorage.setItem('fahrsim', '{"__proto__":{"polluted":1},"constructor":{"x":1},"keys":{"gas":[1,"<img src=x onerror=alert(1)>"],"brake":"KeyS"},"fov":70}'));
+  await g.page.evaluate(() =>
+    localStorage.setItem(
+      'fahrsim',
+      '{"__proto__":{"polluted":1},"constructor":{"x":1},"keys":{"gas":[1,"<img src=x onerror=alert(1)>"],"brake":"KeyS"},"fov":70}',
+    ),
+  );
   await g.page.reload();
-  const r = await g.page.evaluate(async () => { for (let i = 0; i < 600 && !(typeof renderer !== 'undefined' && renderer); i++) await new Promise((ok) => setTimeout(ok, 100));
-    return { polluted: ({}).polluted, optPolluted: SIM.opt.polluted, gas: INPUT.map.gas, brake: INPUT.map.brake, fov: SIM.opt.fov }; });
-  assert.equal(r.polluted, undefined); assert.equal(r.optPolluted, undefined);
+  const r = await g.page.evaluate(async () => {
+    for (let i = 0; i < 600 && !(typeof renderer !== 'undefined' && renderer); i++)
+      await new Promise((ok) => setTimeout(ok, 100));
+    return {
+      polluted: {}.polluted,
+      optPolluted: SIM.opt.polluted,
+      gas: INPUT.map.gas,
+      brake: INPUT.map.brake,
+      fov: SIM.opt.fov,
+    };
+  });
+  assert.equal(r.polluted, undefined);
+  assert.equal(r.optPolluted, undefined);
   assert.deepEqual(r.gas, ['ArrowUp', 'KeyW', 'Pad:gas'], 'invalid key list falls back to the default');
   assert.deepEqual(r.brake, ['ArrowDown', 'KeyS', 'Pad:brake']);
   assert.equal(r.fov, 70, 'valid settings are still loaded');
@@ -90,11 +140,17 @@ test('security: crafted saved settings cannot change object prototypes or break 
   await g.page.context().close();
 });
 
-test('security: the page has a Content Security Policy that only allows its own scripts and the face-tracking CDN', ONE_TEST, async () => {
-  const g = await openGame(br, srv.url);
-  const csp = await g.page.evaluate(() => document.querySelector('meta[http-equiv="Content-Security-Policy"]').content);
-  assert.match(csp, /script-src 'self' https:\/\/cdn\.jsdelivr\.net 'wasm-unsafe-eval';/);
-  assert.match(csp, /object-src 'none'/);
-  assert.doesNotMatch(csp, /'unsafe-eval'/, 'no general eval');
-  await g.page.context().close();
-});
+test(
+  'security: the page has a Content Security Policy that only allows its own scripts and the face-tracking CDN',
+  ONE_TEST,
+  async () => {
+    const g = await openGame(br, srv.url);
+    const csp = await g.page.evaluate(
+      () => document.querySelector('meta[http-equiv="Content-Security-Policy"]').content,
+    );
+    assert.match(csp, /script-src 'self' https:\/\/cdn\.jsdelivr\.net 'wasm-unsafe-eval';/);
+    assert.match(csp, /object-src 'none'/);
+    assert.doesNotMatch(csp, /'unsafe-eval'/, 'no general eval');
+    await g.page.context().close();
+  },
+);

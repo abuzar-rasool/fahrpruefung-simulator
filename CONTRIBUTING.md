@@ -59,6 +59,9 @@ game and where to add a rule, a sign, a task or a setting.
 
 ## Coding conventions
 
+The full rules, with units, coordinates and the names used across the simulation, are in
+[docs/CONVENTIONS.md](docs/CONVENTIONS.md). The short version follows.
+
 ### No comments in code
 
 Code has **no comments**: not in JavaScript, Python, shell scripts, workflow files or the page. ESLint
@@ -87,7 +90,8 @@ itself, and the explanations that are worth keeping go where they are reviewed a
 
 ### Style
 
-- ES modules, `const` by default, `===` (ESLint enforces it). Two spaces, LF line endings (`.editorconfig`).
+- **Prettier formats everything**: run `npm run format` before you commit; `npm run lint` fails on unformatted code.
+- ES modules with named exports, `const` by default, one variable per declaration, `===` (ESLint enforces it).
 - Names are full words: `apDist` is fine because it is used everywhere, `x2` is not.
 - German traffic terms stay German where the test uses them (`Einordnen`, `Vorfahrt`, `Grundfahraufgabe`); everything
   else is English.
@@ -103,7 +107,8 @@ itself, and the explanations that are worth keeping go where they are reviewed a
 ## Tests
 
 ```bash
-npm run lint        # ESLint, including the no-comments rule
+npm run lint        # ESLint (with the no-comments rule) and the Prettier check
+npm run format      # format all code with Prettier
 npm test            # logic: rules, traffic, route, examiner, 3 full demo exams headless
 npm run test:e2e    # the real page in headless Chrome
 npm run test:bot    # the test bot drives 10 full exams with real car physics (about 15 minutes)

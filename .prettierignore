@@ -1,0 +1,10 @@
+js/vendor/
+js/data/
+node_modules/
+dist/
+coverage/
+logs/
+*.md
+*.html
+*.yml
+*.json

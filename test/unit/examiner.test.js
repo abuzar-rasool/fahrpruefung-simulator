@@ -19,13 +19,18 @@ test('a fault is recorded once, then the same fault is quiet for its cooldown', 
 });
 
 test('no faults are recorded once the exam is over', () => {
-  exam(); EX.phase = 'done';
+  exam();
+  EX.phase = 'done';
   assert.equal(exFault('red', 3, 'VB', 'de', 'en'), null);
   assert.equal(codes().length, 0);
 });
 
 test('the verdict follows the official scheme: one serious fault fails, minor faults only when they pile up', () => {
-  const verdict = (sevs) => { exam(); EX.faults = sevs.map((s) => ({ sev: s, cat: 'VB' })); return exSummary().verdict; };
+  const verdict = (sevs) => {
+    exam();
+    EX.faults = sevs.map((s) => ({ sev: s, cat: 'VB' }));
+    return exSummary().verdict;
+  };
   assert.equal(verdict([]), 'pass');
   assert.equal(verdict([0, 0, 1, 1, 1]), 'pass');
   assert.equal(verdict([1, 1, 1, 1, 1, 1, 1]), 'fail');
@@ -37,8 +42,12 @@ test('the verdict follows the official scheme: one serious fault fails, minor fa
 function speeding(limit, kmhDriven, seconds) {
   exam();
   Object.assign(EX.P, { e: { limit, hw: 3, zone: false }, loc: { dist: 1 }, jx: null, v: ms(kmhDriven), yawRate: 0 });
-  EX.curLim = limit; EX.limGrace = 0;
-  for (let i = 0; i < Math.round(seconds / DT); i++) { EX.t += DT; speedCheck(DT, null); }
+  EX.curLim = limit;
+  EX.limGrace = 0;
+  for (let i = 0; i < Math.round(seconds / DT); i++) {
+    EX.t += DT;
+    speedCheck(DT, null);
+  }
   return codes().filter((c) => /^speed/.test(c));
 }
 
@@ -57,29 +66,55 @@ test('speeding outside towns: more than 30 km/h over ends the test, 25 over is a
 
 test('a lower speed limit gives 3 s to slow down before it counts', () => {
   exam();
-  Object.assign(EX.P, { e: { limit: 30, hw: 3 }, loc: { dist: 1 }, jx: null, v: ms(45), yawRate: 0 }); EX.curLim = 50;
-  for (let i = 0; i < Math.round(2.9 / DT); i++) { EX.t += DT; speedCheck(DT, null); }
+  Object.assign(EX.P, { e: { limit: 30, hw: 3 }, loc: { dist: 1 }, jx: null, v: ms(45), yawRate: 0 });
+  EX.curLim = 50;
+  for (let i = 0; i < Math.round(2.9 / DT); i++) {
+    EX.t += DT;
+    speedCheck(DT, null);
+  }
   assert.deepEqual(codes(), [], 'still inside the grace time');
-  for (let i = 0; i < Math.round(1.5 / DT); i++) { EX.t += DT; speedCheck(DT, null); }
+  for (let i = 0; i < Math.round(1.5 / DT); i++) {
+    EX.t += DT;
+    speedCheck(DT, null);
+  }
   assert.deepEqual(codes(), ['speed2']);
 });
 
 test('a speed limit with a condition plate applies only while the condition holds ("bei Nässe", "22-6 h")', () => {
   const drive = (env, cond, kmhDriven) => {
-    exam(); SIM.env = env;
-    Object.assign(EX.P, { e: { limit: 100, cond, hw: 3, zone: false }, loc: { dist: 1 }, jx: null, v: ms(kmhDriven), yawRate: 0 });
-    EX.curLim = limitNow(EX.P.e, env); EX.limGrace = 0;
-    for (let i = 0; i < Math.round(3 / DT); i++) { EX.t += DT; speedCheck(DT, null); }
+    exam();
+    SIM.env = env;
+    Object.assign(EX.P, {
+      e: { limit: 100, cond, hw: 3, zone: false },
+      loc: { dist: 1 },
+      jx: null,
+      v: ms(kmhDriven),
+      yawRate: 0,
+    });
+    EX.curLim = limitNow(EX.P.e, env);
+    EX.limGrace = 0;
+    for (let i = 0; i < Math.round(3 / DT); i++) {
+      EX.t += DT;
+      speedCheck(DT, null);
+    }
     return EX.faults.filter((f) => /^speed/.test(f.code));
   };
   const wet = { v: 70, when: 'wet' };
   assert.deepEqual(drive({ wet: false, time: 'tag' }, wet, 95), [], 'dry road: 100 applies');
   const f = drive({ wet: true, time: 'tag' }, wet, 95);
-  assert.deepEqual(f.map((x) => x.code), ['speed2'], 'wet road: 70 applies');
+  assert.deepEqual(
+    f.map((x) => x.code),
+    ['speed2'],
+    'wet road: 70 applies',
+  );
   assert.match(f[0].de, /bei Nässe/);
   assert.equal(limitNow({ limit: 50, cond: { v: 30, when: 'night' } }, { time: 'nacht' }), 30);
   assert.equal(limitNow({ limit: 50, cond: { v: 30, when: 'night' } }, { time: 'abend' }), 50);
-  assert.equal(limitNow({ limit: 50, cond: { v: 30, when: 'night' } }, undefined), 50, 'no weather set (tests, before the first frame): the plain limit');
+  assert.equal(
+    limitNow({ limit: 50, cond: { v: 30, when: 'night' } }, undefined),
+    50,
+    'no weather set (tests, before the first frame): the plain limit',
+  );
   SIM.env = undefined;
 });
 
@@ -90,12 +125,19 @@ function judge({ own = [], other = [], indOn = 0, tAct = 20, side = 1 }) {
   return shJudge(side, tAct, 2.5);
 }
 
-test('shoulder check: a look just before turning, after indicating, is right', () => assert.equal(judge({ own: [[18.5, 19.2, 4, 3]], indOn: 15 }), null));
+test('shoulder check: a look just before turning, after indicating, is right', () =>
+  assert.equal(judge({ own: [[18.5, 19.2, 4, 3]], indOn: 15 }), null));
 test('shoulder check: none at all', () => assert.equal(judge({}), 'none'));
 test('shoulder check: only over the other shoulder', () => assert.equal(judge({ other: [[18.5, 19, 4, 3]] }), 'wrong'));
-test('shoulder check: before the indicator was switched on (wrong order)', () => assert.equal(judge({ own: [[14, 14.5, 4, 8]], indOn: 16 }), 'preInd'));
-test('shoulder check: too early while rolling towards the junction', () => assert.equal(judge({ own: [[15, 16, 3, 7.7]], indOn: 10 }), 'early'));
-test('shoulder check: only after the turn began', () => assert.equal(judge({ own: [[21, 21.6, 3, 0]], indOn: 10 }), 'late'));
-test('shoulder check: made while waiting at the line, then moving off within 4.5 s, counts', () => assert.equal(judge({ own: [[16, 16.6, 0, 1.5]], indOn: 10 }), null));
-test('shoulder check: made while standing 7.7 m back from the junction does not count as "just before"', () => assert.equal(judge({ own: [[16, 16.6, 0, 7.7]], indOn: 10 }), 'early'));
-test('shoulder check: made at the line but more than 4.5 s before moving off is too early', () => assert.equal(judge({ own: [[14, 14.6, 0, 1.5]], indOn: 10 }), 'early'));
+test('shoulder check: before the indicator was switched on (wrong order)', () =>
+  assert.equal(judge({ own: [[14, 14.5, 4, 8]], indOn: 16 }), 'preInd'));
+test('shoulder check: too early while rolling towards the junction', () =>
+  assert.equal(judge({ own: [[15, 16, 3, 7.7]], indOn: 10 }), 'early'));
+test('shoulder check: only after the turn began', () =>
+  assert.equal(judge({ own: [[21, 21.6, 3, 0]], indOn: 10 }), 'late'));
+test('shoulder check: made while waiting at the line, then moving off within 4.5 s, counts', () =>
+  assert.equal(judge({ own: [[16, 16.6, 0, 1.5]], indOn: 10 }), null));
+test('shoulder check: made while standing 7.7 m back from the junction does not count as "just before"', () =>
+  assert.equal(judge({ own: [[16, 16.6, 0, 7.7]], indOn: 10 }), 'early'));
+test('shoulder check: made at the line but more than 4.5 s before moving off is too early', () =>
+  assert.equal(judge({ own: [[14, 14.6, 0, 1.5]], indOn: 10 }), 'early'));
