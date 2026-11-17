@@ -19,6 +19,7 @@ import { showReport } from '../ui/report.js';
 import { newTownGate, seedUiInit } from '../ui/seedui.js';
 import { bindOptions, camApply, loadKeyLayout, loadOpt, renderKeys } from '../ui/settings.js';
 import { bindInput } from './keys.js';
+import { analyticsInit } from './analytics.js';
 
 export function startDrive(mode) {
   if (!newTownGate(mode)) return;
@@ -113,6 +114,7 @@ export function frame(now) {
 export function boot() {
   Object.assign(APP, { startDrive, recover });
   loadOpt();
+  analyticsInit();
   bindOptions();
   renderKeys();
   bindInput();

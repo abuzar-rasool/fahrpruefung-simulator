@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://cdn.jsdelivr.net https://storage.googleapis.com data: blob: http://localhost:8766; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://eu-assets.i.posthog.com 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://cdn.jsdelivr.net https://storage.googleapis.com https://eu.i.posthog.com https://eu-assets.i.posthog.com data: blob: http://localhost:8766; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fahrprüfung Simulator</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='29' fill='%23fff' stroke='%23d0202f' stroke-width='7'/%3E%3Ctext x='32' y='42' font-family='Arial' font-weight='bold' font-size='28' text-anchor='middle'%3E30%3C/text%3E%3C/svg%3E">
@@ -104,6 +104,8 @@
   .pill.s1 { background: var(--amber); color: #2b1b00; } .pill.s2 { background: #ff6a3d; color: #2b0c00; } .pill.s3 { background: var(--sign-red); } .pill.s0 { background: var(--ok); color: #082512; }
   #crash .card { border-top: 6px solid var(--sign-red); width: min(560px, 100%); }
   #hint { position: fixed; bottom: 96px; left: 50%; transform: translateX(-50%); padding: 8px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; font-size: 14px; color: var(--ink); }
+  #consent { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 60; width: min(640px, calc(100vw - 32px)); padding: 14px 18px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.4); font-size: 13.5px; line-height: 1.45; }
+  #consent .row { display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; } #consent button { flex: 1; min-width: 180px; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line); background: #1b1f24; }
   .disclaimer { margin: 16px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--dim); } .disclaimer .en { margin-top: 6px; }
   details.cover { margin-top: 22px; border: 1px solid var(--line); border-radius: 8px; padding: 10px 16px; }
   details.cover summary { cursor: pointer; font-weight: 600; }
@@ -272,6 +274,10 @@
 <video id="cam" playsinline muted hidden></video>
 <div id="lookGlow" hidden></div>
 
+<div id="consent" hidden role="dialog" aria-label="Nutzungsstatistik · Usage statistics">
+  <p class="bi blk" style="margin:0"><span class="de"><strong>Dürfen wir anonym mitzählen?</strong> Wie lange gefahren wird und welche Fehler am häufigsten sind, hilft uns, den Simulator besser zu machen. Keine Namen, kein Kamerabild, keine Cookies, Server in der EU; dafür wird eine zufällige Kennung im Browser gespeichert. Du kannst das jederzeit in den Einstellungen ändern. <a href="privacy.html" style="color:inherit">Datenschutz</a></span><span class="en"><strong>May we count anonymously?</strong> How long people drive and which faults are most common helps us improve the simulator. No names, no camera picture, no cookies, servers in the EU; a random ID is kept in your browser for this. You can change this any time in the settings.</span></p>
+  <div class="row"><button id="consentYes">Ja, anonym mitzählen · Yes, count anonymously</button><button id="consentNo">Nein danke · No thanks</button></div>
+</div>
 <div class="screen" id="menu">
   <div class="card">
     <h1>Fahrprüfung <em>Simulator</em></h1>
@@ -323,6 +329,7 @@
       <label for="oVoice">Prüfer spricht · Examiner voice <input type="checkbox" id="oVoice"></label>
       <label for="oHint">Tempolimit anzeigen · Show speed limit <input type="checkbox" id="oHint"></label>
       <label for="oSound">Ton · Sound <input type="checkbox" id="oSound"></label>
+      <label for="oStats" id="oStatsRow" hidden>Anonyme Nutzungsstatistik · Anonymous usage statistics <input type="checkbox" id="oStats"></label>
       <label for="oCam">Kopf-Tracking per Webcam (empfohlen) · Head tracking (recommended) <input type="checkbox" id="oCam"></label>
       <label for="oCamView">Kleines Kamerabild beim Fahren · Small camera picture while driving <input type="checkbox" id="oCamView"></label>
       <label for="oHtMode" title="Direkt: die Sicht folgt dem Kopf · Snap-Look: Kopf kurz andeuten, das Auto zeigt den ganzen Schulterblick">Kopf-Tracking-Art · Mode <select id="oHtMode"><option value="direct">Direkt (empfohlen) · Direct</option><option value="snap">Snap-Look</option></select></label>

@@ -1,7 +1,7 @@
 # Fahrprüfung Simulator — publish
 
 A browser simulator for the German practical driving test (Klasse B). Plain HTML and JavaScript: no build step, no
-server code, no accounts, no tracking. Everything runs in the visitor's browser; the camera picture for head tracking
+server code, no accounts, and anonymous usage statistics only with the visitor's consent (see ANALYTICS.md). Everything runs in the visitor's browser; the camera picture for head tracking
 never leaves the device.
 
 ## Host it

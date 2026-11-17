@@ -14,6 +14,9 @@ release, **v1.0.0**. Until then the version is 0.x.
   `docs/ARCHITECTURE.md`, tests and commit messages. CONTRIBUTING.md rewritten as a full contribution guide.
 
 ### Added
+- Anonymous usage statistics with consent (`js/app/analytics.js`, plan in `docs/ANALYTICS.md`): PostHog EU, loaded
+  only after the player agrees, switchable in the settings; drive, progress, fault, task and end events. Off until a
+  project key is set.
 - Privacy policy page (`privacy.html`, German with English summaries), linked from the menu and part of the public
   build: hosting, local storage, camera, and the consent-only usage statistics.
 - The drive starts in the parking bay of a test centre (Prüfstelle) on a street at the edge of town, in a small
