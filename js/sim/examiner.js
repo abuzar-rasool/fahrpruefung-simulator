@@ -5,7 +5,8 @@
 import { RNG, hyp, kmh, ms, pick, rand, wrapPi } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { busEmit } from '../core/events.js';
-import { AB, MAP, sigState, yieldsTo } from '../core/map.js';
+import { AB, MAP, guessConn, sigState, yieldsTo } from '../core/map.js';
+import { maybeStage } from './situations.js';
 import { TR, edgeS, endNode, laneClear, laneS, mkVeh, placeOnLane, railClosed, spawnBall, spawnChild, spawnPullOut, spawnRoadBike, spawnSiren, spawnZebraPed } from './traffic.js';
 
 export const OBST = []; // building footprints, filled by the world builder: {x, z, hl, hw, c, s}
@@ -19,7 +20,7 @@ export function exInit(mode, P) {
     ab: { zone: null, lcT: -99, moveT: -99, exitSaid: false }, task: null, lastExit: null, lead: null, leadGap: 1e9,
     childN: 0, childT: rand(45, 80), sbT: rand(40, 80), inBay: true, wasBay: true, pullOutT: -99, started: false,
     stopFlag: null, yellow: null, nwIn: false, missN: {}, calmT: -99, wrongTurns: 0, prevRs: null, seen: {}, crash: null, teleport: null, curLim: 30, limGrace: 0, limitNow: 30, prevFs: null, said: null,
-    wx: (SIM.wx) || {}, sir: null, pullEv: null, ballEv: null, puT: rand(35, 70), sirDone: false, sirT: rand(150, 260), doorT: rand(60, 150), doorEv: null, lookHist: { shL: [], shR: [] }, indOnAt: [null, null], steer: null, prevSide: 0, prevSince: 0, stallSeen: 0, bsEdge: null, wxT: 0,
+    wx: (SIM.wx) || {}, sir: null, pullEv: null, ballEv: null, puT: rand(35, 70), sirDone: false, sirT: rand(150, 260), doorT: rand(60, 150), doorEv: null, lookHist: { shL: [], shR: [] }, sit: null, sitBook: { count: 0, lastT: null, t: 0 }, indOnAt: [null, null], steer: null, prevSide: 0, prevSince: 0, stallSeen: 0, bsEdge: null, wxT: 0,
   });
 }
 export function exSay(de, en, icon) { EX.said = { de, en, icon: icon || '', t: EX.t }; if (EX.onSay) EX.onSay(de, en, icon || ''); }
@@ -176,7 +177,7 @@ export function onEnter(ev) {
   jx.aggr = TR.veh.some((w) => w.tookPrio && w.aggr && (w.jn === n || (w.apNode === n && w.apDist < 6)));
   jx.ring = new Set(TR.veh.filter((w) => w.jn === n).map((w) => w.id));
   jx.nF = EX.faults.filter((f) => f.sev > 0).length;
-  jx.tE = EX.t; jx.ind = P.ind; jx.indDur = P.ind ? EX.t - EX.indSince : 0; jx.h0 = Math.atan2(-arm.d.z, -arm.d.x); jx.turnT = null; jx.pre = { mirror: EX.look.mirror, shL: EX.look.shL, shR: EX.look.shR };
+  jx.tE = EX.t; EX.lastEnterT = EX.t; jx.ind = P.ind; jx.indDur = P.ind ? EX.t - EX.indSince : 0; jx.h0 = Math.atan2(-arm.d.z, -arm.d.x); jx.turnT = null; jx.pre = { mirror: EX.look.mirror, shL: EX.look.shL, shR: EX.look.shR };
   if (n.type === 'pass' || !arm.canIn) return;
   const v = kmh(P.v);
   if (n.type === 'light') {
@@ -206,6 +207,8 @@ export function onEnter(ev) {
 export function onExit(ev) {
   const n = ev.node, jx = ev.jx, c = connFor(n, ev.inEdge, ev.outEdge.id);
   EX.lastExit = { t: EX.t, node: n, conn: c, ring: jx.ring };
+  // practice and demonstration: the examiner explains who had priority in the situation just passed
+  if (EX.sit && EX.sit.node === n) { if (SIM.help) exSay(EX.sit.de, EX.sit.en, 'i'); EX.sit = null; }
   if (jx.rarr && (!c || c.turn !== 'right')) exFault('red', 3, 'VB', 'Nichtbeachten des Rotlichts: bei Rot gefahren (der grüne Pfeil galt nur für Rechtsabbieger)', 'Ran a red light (the green arrow was for turning right only)', 5);
   if (jx.rarr && c && c.turn === 'right') EX.seen.rarr = true;
   if (jx.gp) {
@@ -427,6 +430,23 @@ export function pedChecks() {
     const zd = P.dir === 0 ? zl - fs : fs - zl;
     if (zd > 0 && zd < 12 && P.v < 0.2 && TR.peds.some((p) => p.zebra && p.e === e && p.state === 'cross')) exPraise('zebraok', 'Fußgänger am Überweg vorgelassen', 'Let the pedestrian cross at the zebra crossing', 40);
   } else EX.prevFs = null;
+  // Turning: pedestrians crossing the street the player turns into have priority (§ 9 Abs. 3 StVO). Judged when the
+  // front bumper reaches their crossing line, a few metres into the new street (sim/situations.js crossingPeds)
+  if (e && !P.jx) {
+    const fs = P.es + (P.dir === 0 ? 2.15 : -2.15);
+    for (const p of TR.peds) if (p.turnCross && p.e === e && !p.judged) {
+      if (p.prevFs != null && (p.prevFs - p.cs) * (fs - p.cs) <= 0 && P.v > 0.5) {
+        p.judged = true;
+        const dy = -(p.x - P.x) * sh + (p.z - P.z) * ch;
+        if (p.onRoad && Math.abs(dy) < 2.6) exFault('pedturn', 3, 'VB', 'Nichtbeachten des Vorrangs von Fußgängern beim Abbiegen (Gefährdung, § 9 Abs. 3 StVO)', 'Did not let a pedestrian cross when turning – endangered them', 6);
+        // waiting at the kerb counts only when they were there before the driver entered the junction (then the driver
+        // could have waited at the line) and long enough to be seen (2.5 s); one who arrives later waits for the car
+        else if (p.onRoad || (p.state === 'kerb' && p.t - p.kerbT > 2.5 && EX.t - (p.t - p.kerbT) < (EX.lastEnterT ?? Infinity) - 0.3)) exFault('pedturn', 2, 'VB', 'Nichtbeachten des Vorrangs von Fußgängern beim Abbiegen (§ 9 Abs. 3 StVO)', 'Did not let pedestrians cross the street you turned into', 6);
+        else if (p.state === 'leave') exPraise('pedturnok', 'Beim Abbiegen die Fußgänger über die Straße gelassen', 'Let the pedestrians cross when turning', 40);
+      }
+      p.prevFs = fs;
+    }
+  }
   for (const p of TR.peds) if (p.onRoad && !p.ball) {
     const dx = (p.x - P.x) * ch + (p.z - P.z) * sh, dy = -(p.x - P.x) * sh + (p.z - P.z) * ch;
     if (Math.abs(dx) < P.len / 2 + 0.3 && Math.abs(dy) < P.wid / 2 + 0.3) exCrash('pedhit', p.child ? 'Kind angefahren' : 'Fußgänger angefahren', p.child ? 'Hit a child' : 'Hit a pedestrian');
@@ -710,6 +730,11 @@ export function scenarioEvents() {
   const n = P.apNode, st = EX.plan[0];
   if (n && EX.trigNode !== n && P.apDist > 34 && P.apDist < 48 && P.v > 4) {
     EX.trigNode = n; const arm = n.armOf[e.id];
+    // a right-of-way situation with several road users (sim/situations.js); otherwise one of the single ones below
+    const path = st && st.node === n.id ? connFor(n, e, st.out) : guessConn(n, e, P.ind), mode = SIM.mode === 'demo' ? 'train' : SIM.mode || EX.mode;
+    EX.sitBook.t = EX.t;
+    const sit = maybeStage(EX.sitBook, mode, n, arm, path, P.apDist / Math.max(P.v * 0.9, 3.5));
+    if (sit) { EX.sit = sit; EX.seen['sit_' + sit.id] = true; return; }
     // a car from the right reaches a rechts-vor-links junction just as the player does
     if (n.type === 'rvl' && RNG() < 0.55) for (const o of n.arms) if (o !== arm && o.canIn && o.d.x * arm.d.z - o.d.z * arm.d.x > 0.5 && !o.e.noAI) {
       const ln = o.e.lane[o.inIdx], eta = P.apDist / Math.max(P.v * 0.7, 4), s = ln.len - (eta * 6.5 + rand(2, 9));
@@ -775,7 +800,9 @@ export function exStep(dt) {
     if (n.gp === P.e.id && P.v < 0.25 && P.apDist < 4 && P.apDist > -1.2) EX.gpStop = n; else if (EX.gpStop && EX.gpStop !== n) EX.gpStop = null;
     const dt = EX.dtNow;
     // Green arrow for the left-turn lane: set off promptly
-    if (n.arrows && P.inTL && sigState(n, P.e.id, TR.time, 'left') === 'g' && EX.leadGap > 12) { if (tm('dawdle', P.apDist < 9 && P.v < 0.6, dt) > 3.5) exFault('dawdle', 1, 'GA', 'Bei grünem Pfeil nicht zügig angefahren (Zögern behindert den nachfolgenden Verkehr)', 'Green arrow: did not set off promptly', 20); } else tm('dawdle', false, dt);
+    // waiting for pedestrians crossing the street ahead is never dawdling
+    const pedsCrossing = TR.peds.some((p) => p.turnCross && (p.state === 'kerb' || p.state === 'cross') && hyp(p.x - P.x, p.z - P.z) < 40);
+    if (n.arrows && P.inTL && sigState(n, P.e.id, TR.time, 'left') === 'g' && EX.leadGap > 12 && !pedsCrossing) { if (tm('dawdle', P.apDist < 9 && P.v < 0.6, dt) > 3.5) exFault('dawdle', 1, 'GA', 'Bei grünem Pfeil nicht zügig angefahren (Zögern behindert den nachfolgenden Verkehr)', 'Green arrow: did not set off promptly', 20); } else tm('dawdle', false, dt);
     if (n.type === 'light' && P.v < 0.25 && P.apDist <= -1.3 && P.apDist > -3 && /^r/.test(sigState(n, P.e.id, TR.time, myTurn))) exFault('stopline', 1, 'FP', 'Haltlinie an der Ampel überfahren', 'Stopped beyond the stop line at the lights', 20);
     if (n.type === 'light' && sigState(n, P.e.id, TR.time, myTurn) === 'y') { if (!EX.yellow || EX.yellow.node !== n) EX.yellow = { node: n, could: P.apDist > P.v + P.v * P.v / 8 }; } else EX.yellow = null;
   }

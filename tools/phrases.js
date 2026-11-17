@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { MAP, buildMap } from '../js/core/map.js';
 import { describe } from '../js/sim/examiner.js';
+import { SITUATIONS } from '../js/sim/situations.js';
 
 const dir = path.join(import.meta.dirname, '..');
 const out = new Map(), add = (de, en) => out.set(de, en);
@@ -20,4 +21,6 @@ add('Hier bitte rechts auf die Autobahn.', 'Here, right onto the Autobahn.');
 add('Hier bitte links auf die Autobahn.', 'Here, left onto the Autobahn.');
 add('Wir beginnen mit der Prüfungsfahrt. Bitte fahren Sie los.', 'We are starting the test drive. Please pull out when you are ready.');
 add('Übungsfahrt auf der Prüfungsstrecke, mit Hilfen. Bitte fahren Sie los.', 'Practice drive on the test route, with help. Pull out when you are ready.');
+// the explanations after a right-of-way situation (practice drives)
+for (const sit of SITUATIONS) add(sit.de, sit.en);
 console.log(JSON.stringify([...out]));

@@ -73,6 +73,10 @@ Every town is different, but a town number always gives the same town and route 
   arrows, stop signs, roundabouts, zebra crossings, a level crossing, a 30 zone near a school, a traffic-calmed
   street, a narrow section, country roads and the Autobahn.
 - 🅿️ The basic tasks: reverse parallel parking and an emergency stop.
+- 🚦 **Tricky right-of-way situations**, like in the real test: several cars, cyclists and pedestrians reach the
+  junction with you at the same moment, and you work out who goes first. In practice drives the examiner explains
+  the order afterwards.
+- 🚶 Pedestrians crossing the street you turn into have priority (§ 9 StVO), with or without a zebra crossing.
 - ⚠️ Surprises like in real traffic: a car pulling out, a door that opens, a ball and a child on the road, a bus
   at its stop, an ambulance with blue lights.
 - 📝 A report sheet with your rating in the five official competence areas.

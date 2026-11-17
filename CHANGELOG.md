@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Right-of-way situations (`js/sim/situations.js`): several road users reach a junction together with the player –
+  right before left from both sides, turning left with oncoming car and cyclist, leaving a side road with traffic
+  from both sides, pedestrians crossing the street the player turns into. Up to 4 per exam, more in practice drives,
+  where the examiner explains the order afterwards.
+- Examiner rule: pedestrians crossing the street you turn into have priority (§ 9 (3) StVO). AI traffic, the
+  demonstration driver and the test bot give way to them too.
+
 ## 1.0.0 – 2026-11-17
 
 First version in this repository.
