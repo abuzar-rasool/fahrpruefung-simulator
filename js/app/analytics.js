@@ -6,7 +6,7 @@ import { P } from '../sim/player.js';
 import { HT } from '../input/headtrack.js';
 
 export const ANALYTICS = {
-  key: '',
+  key: 'phc_GOn3GvP0VW7fC1xzQzf8Owx8VRd5LUv4vH6z8jwpOOx',
   host: 'https://eu.i.posthog.com',
   assets: 'https://eu-assets.i.posthog.com',
 };

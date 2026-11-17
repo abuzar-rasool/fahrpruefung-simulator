@@ -270,7 +270,7 @@ The plan, kept up to date with every change. Ticked items are on `main`.
 - [x] Privacy-friendly analytics with consent: events, consent banner and tracking plan ([docs/ANALYTICS.md](docs/ANALYTICS.md))
 - [x] Privacy policy (Datenschutzerklärung), linked from the menu
 - [ ] Impressum: needs a postal address (§ 5 DDG)
-- [ ] PostHog EU project connected: project key set, dashboards created (needs the PostHog login)
+- [x] PostHog EU project connected: project key set, dashboards created
 - [ ] Decide on open source and pricing (research kept outside the repository)
 
 **Code**
