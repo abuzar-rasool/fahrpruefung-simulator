@@ -35,6 +35,11 @@ export const consentAsked = () => stored(CONSENT_KEY) === 'yes' || stored(CONSEN
 
 export function setConsent(yes) {
   store(CONSENT_KEY, yes ? 'yes' : 'no');
+  if (!yes) {
+    try {
+      localStorage.removeItem(DRIVES_KEY);
+    } catch (e) {}
+  }
   if (yes) loadPosthog();
   else if (window.posthog && window.posthog.opt_out_capturing) window.posthog.opt_out_capturing();
 }
@@ -103,7 +108,7 @@ export function analyticsInit() {
     endDrive('restarted');
     Object.assign(drive, { on: true, mode, nextProgress: 120 });
     const n = (+stored(DRIVES_KEY) || 0) + 1;
-    store(DRIVES_KEY, String(n));
+    if (consentGiven()) store(DRIVES_KEY, String(n));
     track('drive_started', {
       mode,
       town: MAP.seed,

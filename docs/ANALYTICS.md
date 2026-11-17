@@ -55,6 +55,16 @@ Every event also carries `app_lang` and `town_style_choice`.
 
 ## Setting it up
 
-1. Create a project in PostHog EU Cloud and turn on "Discard client IP data".
-2. Put the project API key (`phc_…`, it is public by design) into `ANALYTICS.key` in `js/app/analytics.js`.
-3. Create the insights and dashboards above (the PostHog MCP for Claude Code can do it).
+The PostHog MCP server is already added to Claude Code (`claude mcp add --transport http posthog
+https://mcp.posthog.com/mcp -s user`). Then:
+
+1. In a new Claude Code session run `/mcp`, choose `posthog` and log in with the PostHog **EU** account in the
+   browser.
+2. Ask Claude Code, in that session, to:
+   1. create (or pick) the project "Fahrprüfung Simulator" in PostHog EU Cloud;
+   2. turn on "Discard client IP data" and set data retention to 2 years (as the privacy policy says);
+   3. put the project API key (`phc_…`, public by design) into `ANALYTICS.key` in `js/app/analytics.js`, open a pull
+      request and merge it when CI is green;
+   4. create the insights and dashboards listed above, with the event and property names from the table above.
+3. Open the live site, accept the statistics, drive for a few minutes and check that `drive_started`,
+   `drive_progress` and `fault` arrive in PostHog's activity view.
