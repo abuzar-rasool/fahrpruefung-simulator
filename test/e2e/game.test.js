@@ -135,9 +135,9 @@ test('analytics: nothing without consent; with consent, anonymous drive and faul
   await g.page.context().close();
 });
 
-const FAKE_POSTHOG = `window.posthog = { events: [], errors: [], init(k, o) { this.options = o; }, props: {}, register(p) { Object.assign(this.props, p); },
-  opt_out_capturing() {}, isFeatureEnabled(f) { return f === 'practice-lane-hints' ? false : undefined; },
-  capture(e, p) { this.events.push([e, p]); }, captureException(e, p) { this.errors.push(e.message); this.errorProps = p; } };`;
+const FAKE_POSTHOG = `window.posthog = { events: [], errors: [], init(k, o) { this.options = o; }, onFeatureFlags(cb) { cb(); }, props: {}, register(p) { Object.assign(this.props, p); },
+  opt_out_capturing() { this.out = true; }, opt_in_capturing() { this.out = false; }, isFeatureEnabled(f) { return f === 'practice-lane-hints' ? false : undefined; },
+  capture(e, p) { if (!this.out) this.events.push([e, p]); }, captureException(e, p) { this.errors.push(e.message); this.errorProps = p; } };`;
 
 async function gameWithFakePosthog() {
   const g = await open(br, srv.url);
@@ -161,7 +161,7 @@ test('analytics: errors are sent as exceptions only after consent', ONE_TEST, as
   });
   await g.page.waitForTimeout(300);
   assert.equal(await g.page.evaluate(() => !!window.posthog), false, 'nothing is loaded before consent');
-  assert.equal(await g.page.evaluate(() => featureOn('practice-lane-hints', true)), true, 'flags fall back');
+  assert.deepEqual(await g.page.evaluate(() => SIM.flags), {}, 'no flags without consent');
   await g.page.evaluate(() => setConsent(true));
   await g.page.waitForFunction(() => window.posthog && window.posthog.captureException);
   await g.page.evaluate(() => {
@@ -174,7 +174,7 @@ test('analytics: errors are sent as exceptions only after consent', ONE_TEST, as
   const errors = await g.page.evaluate(() => window.posthog.errors);
   assert.ok(errors.includes('uncaught boom') && errors.includes('rejected boom'), 'errors: ' + errors);
   assert.ok(!errors.includes('before consent'));
-  assert.equal(await g.page.evaluate(() => featureOn('practice-lane-hints', true)), false, 'flag from PostHog');
+  assert.deepEqual(await g.page.evaluate(() => SIM.flags), { 'practice-lane-hints': false }, 'flag from PostHog');
   const opts = await g.page.evaluate(() => window.posthog.options);
   assert.equal(opts.disable_session_recording, true);
   assert.equal(opts.autocapture, false);
@@ -234,6 +234,27 @@ test('analytics: one performance sample per drive after 60 s, only after consent
   assert.deepEqual(Object.keys(s).sort(), ['fps', 'frame_ms', 'frames', 'gpu', 'mode', 'town_style']);
   assert.ok(s.frames > 0 && s.frame_ms > 0 && s.fps > 0, JSON.stringify(s));
   assert.equal(typeof s.gpu, 'string');
+  await g.page.context().close();
+});
+
+test('analytics: consent withdrawn and given again in one visit captures again', ONE_TEST, async () => {
+  const g = await gameWithFakePosthog();
+  await g.page.evaluate(() => {
+    analyticsInit();
+    setConsent(true);
+  });
+  await g.page.waitForFunction(() => window.posthog && window.posthog.capture);
+  const counts = await g.page.evaluate(() => {
+    setConsent(false);
+    startDrive('exam');
+    const off = window.posthog.events.filter((e) => e[0] === 'drive_started').length;
+    setConsent(true);
+    startDrive('exam');
+    const on = window.posthog.events.filter((e) => e[0] === 'drive_started').length;
+    return [off, on];
+  });
+  assert.deepEqual(counts, [0, 1]);
+  assert.equal(g.requests.filter((u) => /array\.js/.test(u)).length, 1, 'PostHog is loaded once');
   await g.page.context().close();
 });
 

@@ -27,7 +27,7 @@ release, **v1.0.0**. Until then the version is 0.x.
   consent. Dashboards as in `docs/ANALYTICS.md`.
 - More PostHog features, all only after consent: web analytics from the page views; JavaScript errors and unhandled
   promise rejections sent to error tracking (with an alert); a short optional survey after a finished exam or practice
-  drive (`drive_finished`); feature flags through `featureOn()` that fall back to the default without PostHog
+  drive (`drive_finished`); feature flags copied into `SIM.flags`, which stays empty (defaults apply) without PostHog
   (`practice-lane-hints` gates the lane hints); an alert when drive starts drop. Session replay, heatmaps and
   autocapture stay off. Described in `privacy.html` and `docs/ANALYTICS.md`.
 - Performance statistics after consent: web vitals and one `perf_sample` per drive (median frame time and rate, GPU

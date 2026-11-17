@@ -12,11 +12,12 @@ export const ANALYTICS = {
   assets: 'https://eu-assets.i.posthog.com',
 };
 export const APP_VERSION = '0.1.0';
+const FLAGS = ['practice-lane-hints', 'fault-replay-beta'];
 const CONSENT_KEY = 'fahrsimConsent';
 const DRIVES_KEY = 'fahrsimDrives';
 const TASK_CODE = /^(parkok|parkBad|parkMinor|revok|revBad|revMinor|umkehrok|turnBad|turnHint|gbok|gb)$/;
 
-const drive = { on: false, mode: null, t0: 0, nextProgress: 120 };
+const drive = { on: false, wired: false, mode: null, t0: 0, nextProgress: 120 };
 const perf = { id: 0, frames: [], last: 0, sent: true };
 
 function stored(key) {
@@ -43,8 +44,10 @@ export function setConsent(yes) {
       localStorage.removeItem(DRIVES_KEY);
     } catch (e) {}
   }
-  if (yes) loadPosthog();
+  if (yes && window.posthog && window.posthog.opt_in_capturing) window.posthog.opt_in_capturing();
+  else if (yes) loadPosthog();
   else if (window.posthog && window.posthog.opt_out_capturing) window.posthog.opt_out_capturing();
+  syncFlags();
 }
 
 function loadPosthog() {
@@ -67,6 +70,7 @@ function loadPosthog() {
       capture_dead_clicks: false,
       capture_performance: { web_vitals: true, network_timing: false },
     });
+    if (window.posthog.onFeatureFlags) window.posthog.onFeatureFlags(syncFlags);
     window.posthog.register({ app_lang: SIM.opt.lang, town_style_choice: SIM.opt.townStyle, app_version: APP_VERSION });
   };
   document.head.appendChild(s);
@@ -77,10 +81,13 @@ export function track(event, props) {
   window.posthog.capture(event, props);
 }
 
-export function featureOn(flag, fallback) {
-  if (!analyticsEnabled() || !consentGiven() || !window.posthog || !window.posthog.isFeatureEnabled) return fallback;
-  const on = window.posthog.isFeatureEnabled(flag);
-  return on === undefined ? fallback : !!on;
+function syncFlags() {
+  SIM.flags = {};
+  if (!consentGiven() || !window.posthog || !window.posthog.isFeatureEnabled) return;
+  for (const f of FLAGS) {
+    const on = window.posthog.isFeatureEnabled(f);
+    if (on !== undefined) SIM.flags[f] = !!on;
+  }
 }
 
 function captureError(err) {
@@ -158,6 +165,8 @@ export function analyticsInit() {
     box.checked = consentGiven();
     box.onchange = () => setConsent(box.checked);
   }
+  if (drive.wired) return;
+  drive.wired = true;
   busOn('driveStart', (mode) => {
     endDrive('restarted');
     Object.assign(drive, { on: true, mode, nextProgress: 120 });

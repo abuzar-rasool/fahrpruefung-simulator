@@ -46,7 +46,7 @@ All of them only after consent, on the EU cloud, configured in `loadPosthog()` i
 | Frame rate | `perf_sample` once per drive | [Fahrsim – Performance](https://eu.posthog.com/project/57361/dashboard/1126320) |
 | Error tracking | `window` `error` and `unhandledrejection` → `posthog.captureException()`, grouped by `$exception_fingerprint` = `name: message`, with `app_version` | Error tracking, ["Errors by message"](https://eu.posthog.com/project/57361/insights/DnpkaQgG); hourly e-mail alert on any error |
 | Surveys | `disable_surveys: false`; popover survey "Fahrt-Feedback", shown on `drive_finished`, at most once per person | Surveys |
-| Feature flags | `featureOn(flag, fallback)`: the fallback while PostHog is not loaded, declined or the flag is unknown; never blocks the game | Feature flags: `practice-lane-hints` (on) gates the lane hints in practice drives |
+| Feature flags | `js/app/analytics.js` copies the flags in `FLAGS` into `SIM.flags` when PostHog has loaded them; `SIM.flags` stays empty without consent or PostHog, so the code reads a default (`SIM.flags[key] !== false` for default-on); never blocks the game | Feature flags: `practice-lane-hints` (on) gates the lane hints in practice drives |
 | Alerts | E-mail alerts: daily drive starts drop by half; any JavaScript error (hourly) | [Alerts](https://eu.posthog.com/project/57361/alerts) |
 | Cohorts | Defined in PostHog, for filtering insights | [New learners](https://eu.posthog.com/project/57361/cohorts/335068) (`drives_total` = 1), [Regular learners](https://eu.posthog.com/project/57361/cohorts/335069) (`drives_total` ≥ 3), [Struggling with kerb](https://eu.posthog.com/project/57361/cohorts/335070) (2+ `fault` with `code` `kerb`/`kerbTouch` in 90 days), [Finished an exam](https://eu.posthog.com/project/57361/cohorts/335071) (`drive_ended`, `reason` `finished`, `mode` `exam`) |
 | Annotations | One per release-worthy merge that changes behaviour, at the time its Pages deploy finished | [Annotations](https://eu.posthog.com/project/57361/data-management/annotations); first: "Analytics live" |
@@ -54,7 +54,7 @@ All of them only after consent, on the EU cloud, configured in `loadPosthog()` i
 | Session replay, heatmaps, autocapture, console logs | **Off**, see "Later" | – |
 
 To add another early access item: create it in PostHog (Early access features → New, stage `draft`), which also
-creates its flag; read the flag in the code with `featureOn('<flag-key>', false)`; when the feature is built, move
+creates its flag; add its key to `FLAGS` in `js/app/analytics.js` and read `SIM.flags['<flag-key>'] === true` in the code; when the feature is built, move
 the stage to `beta` so opted-in players get it. To annotate a release: after the Pages deploy of a merge that changes
 behaviour, add a project annotation with the PR title at the deploy time.
 
