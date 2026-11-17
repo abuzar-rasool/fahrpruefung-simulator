@@ -81,6 +81,38 @@ test(
   },
 );
 
+test('analytics: nothing without consent; with consent, anonymous drive and fault events', ONE_TEST, async () => {
+  const g = await openGame(br, srv.url);
+  const fake = `window.posthog = { events: [], init() {}, register() {}, opt_out_capturing() { this.out = true; },
+    capture(e, p) { this.events.push([e, p]); } };`;
+  await g.page.route('https://eu-assets.i.posthog.com/**', (r) =>
+    r.fulfill({ contentType: 'text/javascript', body: fake }),
+  );
+  assert.equal(g.requests.filter((u) => /posthog/.test(u)).length, 0, 'no key: nothing is loaded');
+  const shown = await g.page.evaluate(() => {
+    localStorage.removeItem('fahrsimConsent');
+    ANALYTICS.key = 'phc_test';
+    analyticsInit();
+    return !document.getElementById('consent').hidden;
+  });
+  assert.equal(shown, true, 'the consent question is shown');
+  await g.page.click('#consentNo');
+  await g.page.evaluate(() => startDrive('demo'));
+  await g.page.waitForTimeout(300);
+  assert.equal(g.requests.filter((u) => /posthog/.test(u)).length, 0, 'declined: nothing is loaded');
+  await g.page.evaluate(() => setConsent(true));
+  await g.page.waitForFunction(() => window.posthog && window.posthog.capture);
+  const events = await g.page.evaluate(() => {
+    startDrive('demo');
+    for (let i = 0; i < 60 * 130; i++) step(DT);
+    return window.posthog.events.map((e) => e[0]);
+  });
+  assert.ok(events.includes('drive_started') && events.includes('drive_progress'), 'events: ' + events);
+  const props = await g.page.evaluate(() => JSON.stringify(window.posthog.events.map((e) => e[1])));
+  assert.doesNotMatch(props, /@|name|email/i, 'no personal data in the events');
+  await g.page.context().close();
+});
+
 test('the exam report opens with the faults of the drive', ONE_TEST, async () => {
   const g = await openGame(br, srv.url);
   const text = await g.page.evaluate(() => {
@@ -169,14 +201,17 @@ test('security: crafted saved settings cannot change object prototypes or break 
 });
 
 test(
-  'security: the page has a Content Security Policy that only allows its own scripts and the face-tracking CDN',
+  'security: the page has a Content Security Policy that only allows its own scripts, the face-tracking CDN and EU analytics',
   ONE_TEST,
   async () => {
     const g = await openGame(br, srv.url);
     const csp = await g.page.evaluate(
       () => document.querySelector('meta[http-equiv="Content-Security-Policy"]').content,
     );
-    assert.match(csp, /script-src 'self' https:\/\/cdn\.jsdelivr\.net 'wasm-unsafe-eval';/);
+    assert.match(
+      csp,
+      /script-src 'self' https:\/\/cdn\.jsdelivr\.net https:\/\/eu-assets\.i\.posthog\.com 'wasm-unsafe-eval';/,
+    );
     assert.match(csp, /object-src 'none'/);
     assert.doesNotMatch(csp, /'unsafe-eval'/, 'no general eval');
     await g.page.context().close();

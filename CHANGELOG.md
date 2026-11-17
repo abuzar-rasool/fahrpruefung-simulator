@@ -11,6 +11,9 @@
   `docs/ARCHITECTURE.md`, tests and commit messages. CONTRIBUTING.md rewritten as a full contribution guide.
 
 ### Added
+- Anonymous usage statistics with consent (`js/app/analytics.js`, plan in `docs/ANALYTICS.md`): PostHog EU, loaded
+  only after the player agrees, switchable in the settings; drive, progress, fault, task and end events. Off until a
+  project key is set.
 - Instruction card: disappears once the instruction has been followed (other messages after 12 s) instead of staying
   half-faded; the I key or a click on the card repeats the last instruction; in practice drives the sat-nav card
   pulses when the turn is less than 35 m away.

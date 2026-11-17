@@ -124,8 +124,9 @@ Every town is different, but a town number always gives the same town and route 
 - 🎮 Keyboard, gamepad or steering wheel with pedals.
 
 **Privacy**
-- 🔒 Everything runs in your browser. No account, no tracking, no data leaves your computer. The camera picture
-  for head tracking is analysed on your device and never stored or sent.
+- 🔒 Everything runs in your browser, with no account. The camera picture for head tracking is analysed on your
+  device and never stored or sent. Anonymous usage statistics (EU servers) only if you say yes, and you can switch
+  them off in the settings.
 
 ## 🚀 Getting started
 
@@ -170,6 +171,10 @@ right of way, so that your lessons and your test go better.
 tool, not an official assessment. In the real test the examiner decides on the overall impression.
 
 **Is my camera video recorded?** No. The face model runs in your browser. Nothing is recorded, stored or sent.
+
+**Do you track me?** Only if you agree. Then the simulator counts, anonymously, how long you drive and which faults
+happen, on PostHog's EU servers, to improve it. No names, no camera data, no IP addresses. Details:
+[docs/ANALYTICS.md](docs/ANALYTICS.md).
 
 **Does it work on a phone?** Not yet. You need a keyboard, a gamepad or a wheel.
 
@@ -255,7 +260,8 @@ The plan, kept up to date with every change. Ticked items are on `main`.
 **Publishing**
 - [x] Code conventions written down and enforced (no comments, Prettier, ESLint)
 - [ ] Hosted on GitHub Pages, ready to share
-- [ ] Privacy-friendly analytics (PostHog, EU) with consent: how far people drive, which faults are most common
+- [x] Privacy-friendly analytics with consent: events, consent banner and tracking plan ([docs/ANALYTICS.md](docs/ANALYTICS.md))
+- [ ] PostHog EU project connected: project key set, dashboards created (needs the PostHog login)
 - [ ] Decide on open source and pricing (research kept outside the repository)
 
 **Code**
