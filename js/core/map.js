@@ -229,15 +229,19 @@ export function generateMap(seed, attempt) {
   const gbE = byLen[0];
   gbE.res = 'gb';
   const emid = (e) => ({ x: (M.nodes[e.a].x + M.nodes[e.b].x) / 2, z: (M.nodes[e.a].z + M.nodes[e.b].z) / 2 });
-  const gm = emid(gbE);
+  const centreE = shuf(
+    [V(5, 1), V(1, 1), H(4, 1), H(1, 1)].map((id) => M.edges[id]).filter((e) => e && elen(e) > 95),
+  )[0];
+  const startE = centreE || shuf(plainZ().filter((e) => elen(e) > 95))[0];
+  startE.res = 'start';
+  startE.centre = !!centreE;
+  const sm = emid(startE);
   const parkE = plainZ()
     .filter((e) => elen(e) > 100)
-    .sort((a, b) => hyp(emid(a).x - gm.x, emid(a).z - gm.z) - hyp(emid(b).x - gm.x, emid(b).z - gm.z))[
+    .sort((a, b) => hyp(emid(a).x - sm.x, emid(a).z - sm.z) - hyp(emid(b).x - sm.x, emid(b).z - sm.z))[
     Math.floor(R() * 3)
   ];
   parkE.res = 'park';
-  const startE = shuf(plainZ().filter((e) => elen(e) > 95))[0];
-  startE.res = 'start';
 
   {
     let k = 3 + Math.floor(R() * 3);
@@ -1138,20 +1142,20 @@ export function genRoute(seed) {
     }
     return { steps, tags, t, len, rep, score: t + rep * 4, side: cur.i === 0 ? 1 : -1 };
   };
-  let best = null;
-  let bA = [];
-  let bC = [];
+  const orders = [];
   for (let m = 0; m < 1 << must.length; m++) {
     const A = must.filter((q, k) => (m >> k) & 1);
     const C = must.filter((q, k) => !((m >> k) & 1));
     const r = build(A, C);
-    if (r && (!best || r.score < best.score)) {
-      best = r;
-      bA = A;
-      bC = C;
-    }
+    if (r) orders.push({ r, A, C });
   }
-  if (!best) return false;
+  if (!orders.length) return false;
+  orders.sort((a, b) => a.r.score - b.r.score);
+  const good = orders.filter((o) => o.r.score <= orders[0].r.score * 1.12);
+  const chosen = good[Math.floor(R() * good.length)];
+  let best = chosen.r;
+  let bA = chosen.A;
+  let bC = chosen.C;
   for (const it of opt) {
     if (best.t > 11.5 * 60) break;
     const f = R() < 0.5;

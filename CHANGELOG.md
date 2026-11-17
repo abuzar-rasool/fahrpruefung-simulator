@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+No version has been released yet. Everything below is on `main` and in development towards the first
+release, **v1.0.0**. Until then the version is 0.x.
+
+## Unreleased (towards v1.0.0)
 
 ### Changed
 - Code conventions written down in `docs/CONVENTIONS.md` (units, coordinates, shared state, names, faults, texts,
@@ -14,6 +17,9 @@
 - Anonymous usage statistics with consent (`js/app/analytics.js`, plan in `docs/ANALYTICS.md`): PostHog EU, loaded
   only after the player agrees, switchable in the settings; drive, progress, fault, task and end events. Off until a
   project key is set.
+- The drive starts in the parking bay of a test centre (Prüfstelle) on a street at the edge of town, in a small
+  business area, and the final parallel parking is near it. Each town number takes the exam items in one of the good
+  orders instead of always the single shortest one (36 of 40 towns differ).
 - Instruction card: disappears once the instruction has been followed (other messages after 12 s) instead of staying
   half-faded; the I key or a click on the card repeats the last instruction; in practice drives the sat-nav card
   pulses when the turn is less than 35 m away.
@@ -61,9 +67,9 @@
   red) was not judged as running a red light: the examiner now checks the light of the way actually taken.
 - The demonstration driver now slows to walking pace in good time for a bus with hazard lights at its stop.
 
-## 1.0.0 – 2026-11-17
+## Foundation (2026-11-17)
 
-First version in this repository.
+The first code in this repository (not a release).
 
 ### Added
 - Exam, practice, free driving and demonstration modes in generated German towns with country roads and an Autobahn.
