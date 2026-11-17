@@ -2,15 +2,11 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<!-- Content Security Policy: scripts only from this site and the pinned face-tracking library (jsDelivr);
-     the face model from Google Storage; wasm for the face model; no plugins, no forms, no foreign <base>.
-     http://localhost:8766 is the developer live log (js/dev/, removed from the public build). -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://cdn.jsdelivr.net https://storage.googleapis.com data: blob: http://localhost:8766; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fahrprüfung Simulator</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='29' fill='%23fff' stroke='%23d0202f' stroke-width='7'/%3E%3Ctext x='32' y='42' font-family='Arial' font-weight='bold' font-size='28' text-anchor='middle'%3E30%3C/text%3E%3C/svg%3E">
 <style>
-  /* Layout: full-screen 3D view, examiner strip on top, instruments at the bottom, panels centred. */
   :root {
     --ink: #f3f1ea; --dim: #a9adb3; --panel: rgba(18, 21, 25, 0.86); --line: rgba(255, 255, 255, 0.12);
     --sign-yellow: #f7c600; --sign-blue: #1b5fb8; --sign-red: #d0202f; --ok: #3ecf73; --amber: #ffa200;
@@ -22,7 +18,6 @@
   [hidden] { display: none !important; }
   button { font: inherit; color: inherit; cursor: pointer; }
   button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--sign-yellow); outline-offset: 2px; }
-
   #instr { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 14px; align-items: center; max-width: min(760px, 92vw); padding: 12px 18px; background: var(--panel); border: 1px solid var(--line); border-left: 5px solid var(--sign-yellow); border-radius: 6px; transition: opacity .4s; }
   #instr.old { opacity: .45; }
   #instr .ic { font-size: 34px; line-height: 1; min-width: 40px; text-align: center; color: var(--sign-yellow); font-family: var(--num); }
@@ -30,11 +25,9 @@
   #instr .en { font-size: 14px; color: var(--dim); margin-top: 2px; }
   body.lang-de .en, body.lang-en .de:not(:only-child) { display: none; }
   body.lang-en .en { font-size: inherit !important; font-weight: 600; color: var(--ink) !important; }
-  /* .bi: German and English in one line or block, joined by a dot; each language alone shows only its own part */
   .bi .en { font: inherit !important; color: inherit !important; } .bi .en::before { content: " · "; } body.lang-en .bi .en::before, body.lang-de .bi .en::before { content: none; }
   body.lang-en .bi .en, body.lang-de .bi .en { font: inherit !important; color: inherit !important; }
   .bi.blk .en::before { content: none; } .bi.blk .en { display: block; }
-
   #hud { position: fixed; bottom: 8px; left: 50%; transform: translateX(-50%) scale(.82); transform-origin: bottom center; opacity: .92; display: flex; align-items: center; gap: 18px; padding: 10px 22px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; font-family: var(--num); }
   #hud .arrow { font-size: 30px; color: #3a3f45; width: 30px; text-align: center; }
   #hud .arrow.on { color: var(--ok); }
@@ -47,7 +40,6 @@
   #wheelbar { position: relative; width: 120px; height: 6px; background: #30353b; border-radius: 3px; }
   #wheelbar i { position: absolute; top: -4px; width: 4px; height: 14px; background: var(--ink); border-radius: 2px; left: 58px; }
   #wheelbar::after { content: ""; position: absolute; left: 59px; top: -2px; width: 2px; height: 10px; background: #666; }
-
   #drive::before { content: ""; position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 45%, transparent 58%, rgba(0, 0, 0, .3) 100%); }
   #chip { position: fixed; top: 20px; right: 18px; max-width: min(360px, 34vw); display: flex; gap: 10px; align-items: center; padding: 7px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; font-size: 13px; line-height: 1.3; animation: slide .2s ease-out; }
   #chip #chipIc { font-size: 15px; font-weight: 700; } #chip.s0 #chipIc { color: var(--ok); } #chip.s1 #chipIc { color: var(--amber); } #chip.s2 #chipIc { color: #ff6a3d; } #chip.s3 #chipIc { color: var(--sign-red); }
@@ -64,21 +56,19 @@
   #obEyeDot { position: fixed; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: #f7c600; box-shadow: 0 0 0 6px rgba(247,198,0,.25); z-index: 30; pointer-events: none; }
   #cam { position: fixed; right: 18px; bottom: 18px; width: 150px; border-radius: 8px; border: 1px solid var(--line); transform: scaleX(-1); opacity: .85; }
   #camstat { position: fixed; right: 18px; bottom: 136px; font-size: 12px; color: var(--dim); background: var(--panel); padding: 3px 8px; border-radius: 4px; }
-
   #toasts { position: fixed; top: 96px; right: 18px; width: min(380px, 44vw); display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
   .toast { padding: 10px 14px; background: var(--panel); border: 1px solid var(--line); border-left: 5px solid var(--amber); border-radius: 6px; animation: slide .25s ease-out; }
   .toast.s2 { border-left-color: #ff6a3d; } .toast.s3 { border-left-color: var(--sign-red); background: rgba(70, 12, 18, .92); } .toast.s0 { border-left-color: var(--ok); background: rgba(14, 52, 30, .9); }
   .toast b { display: block; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); margin-bottom: 2px; }
   .toast .de { font-size: 15px; font-weight: 600; } .toast .en { font-size: 12.5px; color: var(--dim); }
   @keyframes slide { from { transform: translateX(30px); opacity: 0; } }
-
   .screen { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(10, 12, 15, 0.72); backdrop-filter: blur(3px); overflow-y: auto; padding: 24px 16px; }
   .card { width: min(880px, 100%); background: #171a1f; border: 1px solid var(--line); border-radius: 12px; padding: 30px 34px; box-shadow: 0 30px 80px rgba(0, 0, 0, .5); }
   .card h1 { font-family: var(--num); font-size: 40px; margin: 0 0 4px; letter-spacing: .01em; }
   .card h1 em { font-style: normal; color: var(--sign-yellow); }
   .card h2 { font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: var(--dim); margin: 26px 0 10px; font-weight: 600; }
   .card p { color: var(--dim); margin: 6px 0; line-height: 1.5; max-width: 66ch; }
-  .modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 18px; }   /* 2 x 2: the real test and training first, free drive and demo below */
+  .modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 18px; }
   @media (max-width: 560px) { .modes { grid-template-columns: 1fr; } }
   .htcta strong .en { font-weight: 500; color: #c4d3e8; font-size: 15px; } body.lang-en .htcta strong .en { font-size: inherit; }
   .htcta strong .en::before { content: " · "; } body.lang-en .htcta strong .en::before { content: none; }
@@ -118,8 +108,6 @@
   details.cover li.n { color: var(--dim); } details.cover li.n::before { content: "–"; color: var(--dim); }
   kbd { font-family: var(--num); background: #2a2f36; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 6px; font-size: .92em; }
   @media (prefers-reduced-motion: reduce) { .toast { animation: none; } .mode { transition: none; } }
-
-  /* ---- game HUD: sat-nav, examiner card, score, mini-map, look indicators, instruments ---- */
   #instr { top: 14px; padding: 10px 18px 11px; border-radius: 10px; border-left-width: 1px; box-shadow: 0 8px 28px rgba(0,0,0,.35); backdrop-filter: blur(6px); }
   #instr.flash { animation: instrIn .45s ease-out; }
   @keyframes instrIn { from { transform: translateX(-50%) translateY(-14px); opacity: 0; } }
@@ -170,7 +158,6 @@
   #hint { bottom: 126px; border-radius: 8px; max-width: min(760px, 92vw); text-align: center; }
   #instr { width: max-content; } #instr > div:last-child { min-width: 0; }
   #cam { bottom: 14px; right: 16px; }
-  /* ---- report as a test record sheet ---- */
   .sheet { background: #f4f1e8; color: #1c1d1f; border-radius: 6px; padding: 22px 26px 20px; margin: 14px 0 6px; position: relative; font-size: 14px; box-shadow: inset 0 0 0 1px #d8d3c4; }
   .sheet h3 { font: 700 19px var(--num); margin: 0; letter-spacing: .01em; } .sheet .sub { font-size: 12px; color: #6a6659; margin: 2px 0 12px; padding-right: 210px; } .sheet h3 { padding-right: 210px; }
   .sheet .meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 6px 16px; border-top: 2px solid #1c1d1f; border-bottom: 1px solid #b9b4a4; padding: 8px 0; margin-bottom: 12px; }
@@ -189,7 +176,6 @@
   .sheet details { margin-top: 2px; } .sheet summary { cursor: pointer; font-size: 12px; color: #1b5fb8; } .sheet details p { margin: 3px 0 0; font-size: 12.5px; color: #3a3b3d; max-width: none; }
   @media (max-width: 900px) { #nav { min-width: 0; } #navTxt { display: none; } #score small { display: none; } }
   @media (prefers-reduced-motion: reduce) { #instr.flash, #looks span.need { animation: none; } }
-  /* Real test: nothing on screen that the real car and examiner would not give you */
   #drive.real #nav, #drive.real #mapbox, #drive.real #score, #drive.real #limit, #drive.real #looks, #drive.real #wheelbar, #drive.real #pedals { display: none !important; }
   #drive.real #hud { transform: translateX(-50%) scale(.8); transform-origin: bottom center; opacity: .85; }
   #drive.real #instr { max-width: min(620px, 92vw); }
@@ -198,7 +184,6 @@
   details.set { margin-top: 12px; border: 1px solid var(--line); border-radius: 8px; padding: 10px 16px; } details.set > summary { cursor: pointer; font-weight: 600; } details.set h2:first-of-type { margin-top: 14px; }
   #intro .pg h1 { font-size: 28px; } #intro .pg ul { margin: 10px 0; padding-left: 20px; line-height: 1.6; color: var(--ink); } #intro .pg li .en { color: var(--dim); font-size: 13px; display: block; }
   #intro .dots { color: var(--dim); font-family: var(--num); margin-left: auto; align-self: center; }
-  /* ---- head-tracking setup: menu card, wizard, cockpit stage, status during the drive ---- */
   .htcta { display: flex; align-items: center; gap: 16px; width: 100%; text-align: left; margin-top: 18px; padding: 14px 18px; background: linear-gradient(180deg, rgba(27,95,184,.34), rgba(27,95,184,.16)); border: 1px solid rgba(110,170,255,.5); border-radius: 8px; transition: border-color .15s, transform .15s; }
   .htcta:hover { border-color: var(--sign-yellow); transform: translateY(-2px); }
   .htcta svg { width: 44px; height: 44px; flex: none; } .htcta > span:nth-child(2) { flex: 1; min-width: 0; }
@@ -501,9 +486,7 @@
 
 <script src="js/vendor/three.min.js?v=1794439943"></script>
 <script src="js/vendor/GLTFLoader.js?v=1794439943"></script>
-<!-- The game: ES modules from one entry (js/app/main.js imports everything else, layer by layer) -->
 <script type="module" src="js/app/main.js"></script>
-<!-- Developer live log, active only with ?live (removed from the public build) -->
 <script type="module" src="js/dev/livelog.js"></script>
 </body>
 </html>

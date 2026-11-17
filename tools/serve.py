@@ -1,5 +1,3 @@
-"""Local server for the simulator that never lets the browser keep old files.
-Run:  python3 tools/serve.py   then open http://localhost:8765/"""
 import http.server, os, functools
 os.chdir(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 class H(http.server.SimpleHTTPRequestHandler):

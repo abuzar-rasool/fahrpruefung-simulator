@@ -1,7 +1,3 @@
-// The examiner: route instructions, fault detection modelled on the German Fahraufgabenkatalog,
-// and the end-of-drive summary. Pure logic, no rendering.
-// Severity: 1 = leichter Fehler, 2 = schwerer Fehler, 3 = schwerer Fehler mit sofortiger Beendigung, 0 = positive note.
-// Categories: VB Verkehrsbeobachtung, FP Fahrzeugpositionierung, GA Geschwindigkeitsanpassung, KO Kommunikation, FB Fahrzeugbedienung.
 import { RNG, hyp, kmh, ms, pick, rand, wrapPi } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { busEmit } from '../core/events.js';
@@ -10,7 +6,7 @@ import { maybeStage } from './situations.js';
 import { cornerStep, releaseRoads, startCornerTask } from './basictasks.js';
 import { TR, edgeS, endNode, laneClear, laneS, mkVeh, placeOnLane, railClosed, spawnBall, spawnChild, spawnPullOut, spawnRoadBike, spawnSiren, spawnZebraPed } from './traffic.js';
 
-export const OBST = []; // building footprints, filled by the world builder: {x, z, hl, hw, c, s}
+export const OBST = [];
 export const EX = { onSay: null, onFault: null, onFinish: null };
 
 export function exInit(mode, P) {
@@ -37,26 +33,18 @@ export function exCrash(code, de, en) { if (EX.crash) return; exFault(code, 3, '
 export function exLook(kind) {
   const L = EX.look, t = EX.t;
   if (kind === 'shL') L.shL = t; else if (kind === 'shR') L.shR = t; else L.mirror = t;
-  // History of shoulder checks (one entry per glance; a glance that goes on is extended), for the timing rule
   if (kind === 'shL' || kind === 'shR') { const H = EX.lookHist || (EX.lookHist = { shL: [], shR: [] }), h = H[kind]; const v = EX.P ? EX.P.v : 0, ap = !EX.P ? 1e9 : EX.P.jx ? 0 : EX.P.apDist != null ? EX.P.apDist : 1e9; if (h.length && t - h[h.length - 1][1] < 0.35) { const g = h[h.length - 1]; g[1] = t; g[2] = v; g[3] = ap; } else { h.push([t, t, v, ap]); if (h.length > 30) h.shift(); } }
-  // First look of each kind inside a junction is kept, so a second glance after the turn cannot erase it
   const jx = EX.P && EX.P.jx; if (jx) { const k = kind === 'shL' || kind === 'shR' ? kind : 'mirror'; if (jx['f_' + k] == null) jx['f_' + k] = t; }
 }
-// Has the indicator to this side been on for at least dur seconds (allowing for it having just self-cancelled)?
 export function indHeld(side, dur) {
   const k = side < 0 ? 0 : 1; if (EX.P.ind === side) return EX.t - EX.indSince >= dur;
   return EX.prevSide === side && EX.t - EX.indLast[k] < 0.6 && EX.indLast[k] - EX.prevSince >= dur;
 }
-// Schulterblick timing rule (docs/head-tracking-research.md): a check counts only on the correct side, after the
-// indicator to that side was switched on, and not more than 'early' seconds before the manoeuvre starts at tAct.
-// Returns null when it is fine, otherwise 'none' | 'wrong' (only the other side) | 'preInd' | 'early'.
 export function shJudge(side, tAct, early) {
   const H = EX.lookHist || { shL: [], shR: [] }, own = H[side < 0 ? 'shL' : 'shR'], oth = H[side < 0 ? 'shR' : 'shL'], indT = (EX.indOnAt || [])[side < 0 ? 0 : 1];
-  let last = null; for (const g of own) if (g[0] <= tAct + 0.6 && g[1] >= tAct - 15) last = g;   // the latest glance to this side up to the manoeuvre
+  let last = null; for (const g of own) if (g[0] <= tAct + 0.6 && g[1] >= tAct - 15) last = g;
   if (!last) { if (own.some((g) => g[0] > tAct + 0.6 && g[0] <= tAct + 3)) return 'late'; return oth.some((g) => g[0] <= tAct + 0.6 && g[1] >= tAct - early) ? 'wrong' : 'none'; }
   if (indT == null || last[1] < indT - 0.05) return 'preInd';
-  // a check made while waiting AT the line (car standing, front within 2.5 m of the junction) still counts if the car
-  // moves off and turns within 4.5 s; standing further back, a cyclist can still come up, so the 'early' limit applies
   if (last[1] < tAct - early && !(last[2] != null && last[2] < 0.5 && last[3] <= 2.5 && last[1] >= tAct - 4.5)) return 'early';
   return null;
 }
@@ -71,7 +59,6 @@ export function vulnerableNear(r) {
   return false;
 }
 
-// ---------- route ----------
 export const rbFirst = (n, c) => !!c && n.type === 'roundabout' && ((n.arms.indexOf(c.ai) - n.arms.indexOf(c.ao)) % n.arms.length + n.arms.length) % n.arms.length === 1;
 export function connFor(n, inE, outId) { return (n.connMap[inE.id] || []).find((c) => c.out.id === outId) || null; }
 export function describe(n, inE, outId) {
@@ -86,7 +73,6 @@ export function describe(n, inE, outId) {
   if (c.turn === 'straight') return null;
   const de = c.turn === 'left' ? 'links' : 'rechts', en = c.turn, ic = c.turn === 'left' ? '↰' : '↱';
   if (n.type === 'light') return ['Bitte biegen Sie an der Ampel nach ' + de + ' ab.', 'At the traffic lights, turn ' + en + '.', ic];
-  // T-junction with nothing straight ahead: "am Ende der Straße"
   if (!n.arms.some((o) => o !== c.ai && -(c.ai.d.x * o.d.x + c.ai.d.z * o.d.z) > 0.8)) return ['Bitte biegen Sie am Ende der Straße nach ' + de + ' ab.', 'At the end of the road, turn ' + en + '.', ic];
   const typ = n.arms.length >= 4 ? 'Kreuzung' : 'Einmündung';
   return ['Bitte biegen Sie an der nächsten ' + typ + ' nach ' + de + ' ab.', 'At the next junction, turn ' + en + '.', ic];
@@ -104,8 +90,6 @@ export function findPath(e0, idx0, goal) {
   }
   return null;
 }
-// After a wrong turn the examiner does not send the car round the block to the same junction again (that can loop
-// for ever): it takes the shortest way on to one of the next route steps. Steps with a task are never skipped.
 export function reroute(e, idx, avoid) {
   if (EX.mode !== 'exam') { EX.plan = []; return; }
   let best = null;
@@ -113,7 +97,6 @@ export function reroute(e, idx, avoid) {
     const st = EX.plan[k];
     if (!st.ab && !st.uturn) {
       const path = findPath(e, idx, (pe, n) => n.id === st.node && pe.id !== st.out && !!connFor(n, pe, st.out));
-      // after the second miss at a junction, the new way does not lead through that junction again if there is another way
       if (path) { const back = avoid && (st.node === avoid || path.some((q) => q.node === avoid)), cost = path.length + k * 1.5 + (back ? (EX.missN && EX.missN[avoid] >= 2 ? 1000 : 6) : 0); if (!best || cost < best.cost) best = { cost, plan: path.concat(EX.plan.slice(k)) }; }
     }
     if (st.task) break;
@@ -121,7 +104,7 @@ export function reroute(e, idx, avoid) {
   EX.plan = best ? best.plan : [];
 }
 export function routeOnExit(n, inE, outE) {
-  if (EX.task && EX.task.corner) return;   // turning round or reversing at a junction: the task judges the moves there
+  if (EX.task && EX.task.corner) return;
   const st = EX.plan[0]; if (!st) return;
   if (st.node === n.id && st.out === outE.id) {
     EX.plan.shift();
@@ -131,7 +114,6 @@ export function routeOnExit(n, inE, outE) {
     if (st.task === 'last') { EX.task = { type: 'park', prev: inE, moves: 0, lastDir: 0, revT: null, stillT: 0, t: EX.t }; EX.seen.park = true; exSay('Bitte parken Sie rückwärts in die Parklücke zwischen den beiden Fahrzeugen auf der rechten Seite ein.', 'Please reverse into the parking space between the two cars on the right.', 'P'); }
     return;
   }
-  // A wrong turn is not a fault in the exam as long as it is driven safely; it is noted and the route adapts
   const missed = st.node === n.id && EX.mode === 'exam' && !st.ab;
   if (missed) { EX.missN = EX.missN || {}; EX.missN[n.id] = (EX.missN[n.id] || 0) + 1; EX.wrongTurns = (EX.wrongTurns || 0) + 1; EX.calmT = EX.t; exFault('nav', 0, 'VB', 'Hinweis: anders gefahren als angesagt – kein Fehler, solange sicher gefahren wird', 'Note: not the announced direction – no fault as long as it is driven safely', 1); }
   reroute(outE, outE.na === n ? 0 : 1, st.node === n.id ? n.id : null);
@@ -159,7 +141,6 @@ export function routeStep(dt) {
   }
   if (!st.said && EX.dist > 3 && P.apDist < Math.max(st.out === 'r1' ? 260 : 75, P.v * 5.5)) {
     st.said = true; let d = describe(P.apNode, P.e, st.out);
-    // "Die zweite Straße rechts": announced before the first side street when the turn follows shortly after it
     const s2 = EX.plan[1], n2 = s2 && !s2.ab && MAP.nodes[s2.node], e1 = MAP.edges[st.out];
     if (!d && n2 && e1 && e1.len < 150 && P.apNode.type !== 'pass' && n2.type !== 'roundabout' && n2.type !== 'pass' && n2.type !== 'light') {
       const c1 = connFor(P.apNode, P.e, st.out), c2 = connFor(n2, e1, s2.out), sd = c2 && c2.turn === 'left' ? -1 : 1, f = c1 ? { x: -c1.ai.d.x, z: -c1.ai.d.z } : null;
@@ -172,9 +153,8 @@ export function routeStep(dt) {
   }
 }
 
-// ---------- junction entry and exit ----------
 export function hasRightArm(n, arm) {
-  for (const o of n.arms) if (o !== arm && o.canIn && o.d.x * arm.d.z - o.d.z * arm.d.x > 0.5) return true; // o lies to the right of the approach direction
+  for (const o of n.arms) if (o !== arm && o.canIn && o.d.x * arm.d.z - o.d.z * arm.d.x > 0.5) return true;
   return false;
 }
 export function onEnter(ev) {
@@ -188,11 +168,9 @@ export function onEnter(ev) {
   if (n.type === 'light') {
     const tl = EX.tlAt && EX.tlAt.node === n && EX.tlAt.v; jx.lane = e.tl[n === e.nb ? 0 : 1] ? (tl ? 'L' : 'T') : null;
     const st = sigState(n, e.id, TR.time, tl ? 'left' : 'straight'), other = jx.lane ? sigState(n, e.id, TR.time, tl ? 'straight' : 'left') : null;
-    // with separate lane signals the light that counts is the one for the way actually taken (judged on leaving)
     if (jx.lane) jx.sigOther = { turn: tl ? 'straight' : 'left', st: other };
-    // Grünpfeilschild: turning right on red is allowed after a full stop; judged when the car leaves the junction
     const stR = n.rarr && n.rarr.includes(e.id) ? sigState(n, e.id, TR.time, 'right') : null;
-    if ((st === 'r' || st === 'ry') && (stR === 'g' || stR === 'y')) jx.rarr = true;   // green right arrow: allowed only for turning right, judged on leaving
+    if ((st === 'r' || st === 'ry') && (stR === 'g' || stR === 'y')) jx.rarr = true;
     else if ((st === 'r' || st === 'ry') && n.gp === e.id) jx.gp = { stopped: EX.gpStop === n };
     else if (st === 'r' || st === 'ry') exFault('red', 3, 'VB', other === 'g' ? 'Nichtbeachten des Rotlichts: bei rotem Pfeil gefahren (Grün galt nur für den Nachbarfahrstreifen)' : 'Nichtbeachten des Rotlichts der Lichtzeichenanlage', other === 'g' ? 'Drove on a red arrow (the green was for the other lane)' : 'Ran a red light', 5);
     else if (st === 'y' && EX.yellow && EX.yellow.node === n && EX.yellow.could) exFault('yellow', 2, 'VB', 'Nichtbeachten des Gelblichts: Einfahren, obwohl gefahrloses Anhalten möglich war', 'Entered on amber although stopping was possible', 5);
@@ -214,8 +192,7 @@ export function onEnter(ev) {
 export function onExit(ev) {
   const n = ev.node, jx = ev.jx, c = connFor(n, ev.inEdge, ev.outEdge.id);
   EX.lastExit = { t: EX.t, node: n, conn: c, ring: jx.ring };
-  if (jx.skip) { routeOnExit(n, ev.inEdge, ev.outEdge); return; }   // entered during a junction task (see exStep)
-  // practice and demonstration: the examiner explains who had priority in the situation just passed
+  if (jx.skip) { routeOnExit(n, ev.inEdge, ev.outEdge); return; }
   if (EX.sit && EX.sit.node === n) { if (SIM.help) exSay(EX.sit.de, EX.sit.en, 'i'); EX.sit = null; }
   if (jx.rarr && (!c || c.turn !== 'right')) exFault('red', 3, 'VB', 'Nichtbeachten des Rotlichts: bei Rot gefahren (der grüne Pfeil galt nur für Rechtsabbieger)', 'Ran a red light (the green arrow was for turning right only)', 5);
   if (jx.rarr && c && c.turn === 'right') EX.seen.rarr = true;
@@ -227,7 +204,6 @@ export function onExit(ev) {
   if (c && jx.sigOther && (c.turn === 'left') === (jx.sigOther.turn === 'left') && /^r/.test(jx.sigOther.st) && !jx.rarr && !jx.gp && !(c.turn === 'right' && n.rarr && n.rarr.includes(ev.inEdge.id)))
     exFault('red', 3, 'VB', 'Nichtbeachten des Rotlichts: aus der falschen Spur ' + (c.turn === 'left' ? 'links abgebogen, der Pfeil nach links zeigte Rot' : 'geradeaus oder rechts gefahren, das Signal dafür zeigte Rot'), c.turn === 'left' ? 'Ran a red light: turned left from the wrong lane while the left arrow was red' : 'Ran a red light: went straight or right from the left-turn lane while that light was red', 5);
   if (c && jx.lane && n.type === 'light') {
-    // Einordnen: the left-turn lane is for turning left only, the other lane for straight on and right
     if (c.turn === 'left' && jx.lane !== 'L') exFault('einordnen', 2, 'FP', 'Falsch eingeordnet: nicht aus dem Linksabbiegestreifen nach links abgebogen', 'Wrong lane: turned left from outside the left-turn lane', 5);
     else if (c.turn !== 'left' && jx.lane === 'L') exFault('einordnen', 2, 'FP', 'Falsch eingeordnet: Richtungspfeile missachtet (aus dem Linksabbiegestreifen geradeaus oder nach rechts gefahren)', 'Wrong lane: ignored the lane arrows (went straight or right from the left-turn lane)', 5);
   }
@@ -245,7 +221,6 @@ export function onExit(ev) {
     } else if (jx.indDur < 1.2) exFault('ind', 1, 'KO', 'Zu späte Fahrtrichtungsanzeige nach ' + de, 'Indicated ' + en + ' too late', 2);
     const pre = jx.pre || EX.look, seenM = pre.mirror > jx.tE - 14 || (jx.f_mirror != null && jx.f_mirror < tEnd);
     if (!seenM) exFault('mir', 1, 'VB', 'Unzureichende Verkehrsbeobachtung: Spiegel vor dem Abbiegen nicht benutzt', 'No mirror check before turning', 2);
-    // the manoeuvre starts with the steering input towards the turn (or, failing that, when the car is clearly turning)
     const st0 = EX.steer && EX.steer.node === n ? EX.steer[side < 0 ? 'L' : 'R'] : null, tAct = st0 != null ? st0 : jx.turnT != null ? jx.turnT : EX.t;
     const shr = shJudge(side, tAct, 2.5);
     if (shr) {
@@ -260,7 +235,6 @@ export function onExit(ev) {
   routeOnExit(n, ev.inEdge, ev.outEdge);
 }
 
-// ---------- continuous checks ----------
 export function speedCheck(dt, abz) {
   const P = EX.P; let lim = EX.curLim;
   if (abz != null) lim = Infinity; else if (P.e && !P.jx && P.loc.dist < P.e.hw + 3) lim = limitNow(P.e, SIM.env);
@@ -269,13 +243,11 @@ export function speedCheck(dt, abz) {
   const vbE = P.e && P.e.vb && !P.jx && abz == null;
   if (vbE && tm('vb', kmh(P.v) > 13, dt) > 1.2) exFault('vbspeed', kmh(P.v) > 20 ? 2 : 1, 'GA', 'Schrittgeschwindigkeit im verkehrsberuhigten Bereich (Zeichen 325.1) überschritten (gefahren ' + Math.round(kmh(P.v)) + ' km/h)', 'Faster than walking pace in the traffic-calmed area (driven ' + Math.round(kmh(P.v)) + ' km/h)', 12);
   const k = kmh(P.v), over = EX.t < EX.limGrace || vbE ? 0 : k - lim, bs = P.e && P.e.bikeStreet && !P.jx, txt = (bs ? ' in der Fahrradstraße' : '') + ' (erlaubt ' + lim + ', gefahren ' + Math.round(k) + ' km/h)', txe = (bs ? ' in the cycle street' : '') + ' (limit ' + lim + ', driven ' + Math.round(k) + ' km/h)';
-  // a limit that applies only now (Zusatzzeichen "bei Nässe", "22-6 h"): say so, it is easy to miss
   const cnd = abz == null && P.e && !P.jx && P.e.cond && lim === P.e.cond.v ? (P.e.cond.when === 'wet' ? [' – Zusatzzeichen „bei Nässe“: die Fahrbahn ist nass', ' – plate "when wet": the road is wet'] : [' – Zusatzzeichen „22-6 h“: es ist Nacht', ' – plate "22-6 h": it is night']) : ['', ''];
   if (tm('ov3', (over > 21 && lim <= 50) || over > 30, dt) > 0.8) exFault('speed3', 3, 'GA', 'Erhebliches Überschreiten der zulässigen Höchstgeschwindigkeit' + txt + cnd[0], 'More than 20 km/h over the limit' + txe + cnd[1], 15);
   else if (tm('ov2', over > 10, dt) > 1) exFault('speed2', 2, 'GA', 'Deutliches Überschreiten der zulässigen Höchstgeschwindigkeit' + txt + cnd[0], 'Well over the speed limit' + txe + cnd[1], 12);
   else if (tm('ov1', over > 4, dt) > 2) exFault('speed1', 1, 'GA', 'Überschreiten der zulässigen Höchstgeschwindigkeit' + txt + cnd[0], 'Over the speed limit' + txe + cnd[1], 12);
   if (tm('lat', Math.abs(P.v * (P.yawRate || 0)) > 4.2, dt) > 0.7) exFault('lat', 1, 'GA', 'Nicht angepasste Geschwindigkeit in der Kurve oder beim Abbiegen', 'Took a bend or turn too fast', 8);
-  // Holding up traffic for no reason
   const free = !EX.lead || EX.leadGap > 55;
   const slowRoad = abz == null && P.e && !P.jx && isFinite(lim) && lim >= 50 && k < Math.min(lim, P.e.vcap ? kmh(P.e.vcap) * 1.2 : 999) * 0.55 && P.apDist > 70 && free && EX.started && !EX.task && (!EX.lastExit || EX.t - EX.lastExit.t > 9) && EX.t - (EX.calmT || -99) > 15 && !vulnerableNear(30) && !P.e.narrow && !(P.e.rail != null && railClosed() >= 0) && !(P.e.bus && TR.bus && (TR.bus.haz || TR.bus.st !== 'stop')) && !(EX.sir && !EX.sir.done) && !TR.veh.some((w) => (w.carLane || w.pull) && hyp(w.x - P.x, w.z - P.z) < 60);
   if (tm('slow', slowRoad, dt) > 10) exFault('slow', 1, 'GA', 'Zu langsames Fahren ohne triftigen Grund (Behinderung des Verkehrsflusses)', 'Driving much too slowly for no reason', 25);
@@ -293,7 +265,6 @@ export function roadChecks(dt) {
   for (const w of TR.veh) if (w.type === 'bike') { const dx = (w.x - P.x) * ch + (w.z - P.z) * sh, dy = -(w.x - P.x) * sh + (w.z - P.z) * ch; if (dx > -4 && dx < 22 && Math.abs(dy) < 4.5) bikeAhead = true; }
   const nw = e.narrow, inNw = nw && loc.s > nw.s0 - 16 && loc.s < nw.s1 + 16, c2 = e.cs / 2;
   if (e.cs) {
-    // Centre strip: Sperrfläche except where it opens into the left-turn lane; lane change into the turn lane
     const tl = e.tl[P.dir], T = tl ? tl.len + tl.taper : 0, zone = !!tl && P.apDist < T + 4;
     if (tm('sperr', P.lat < c2 - 0.55 && P.lat > -c2 - 0.3 && !zone && P.v > 1, dt) > 0.7) exFault('sperr', 2, 'FP', 'Überfahren einer Sperrfläche (schraffierte Fläche in der Fahrbahnmitte)', 'Drove over the hatched area in the middle of the road', 10);
     if (Math.abs(P.lat) < c2 + 0.5 && e.isl.some((q) => loc.s > q[0] - 1.5 && loc.s < q[1] + 1.5)) exCrash('island', 'Auf die Verkehrsinsel gefahren', 'Drove onto the traffic island');
@@ -309,10 +280,8 @@ export function roadChecks(dt) {
     EX.tlPrev = st;
   } else EX.tlPrev = null;
   if (tm('wrong', P.lat + c2 < (e.zone ? -1 : -0.45) && P.v > 1 && !bikeAhead && !bay && !inNw && !(EX.task && EX.task.corner), dt) > 2) exFault('wrong', 2, 'FP', 'Nichteinhalten des Rechtsfahrgebots (Fahrstreifen des Gegenverkehrs benutzt)', 'Used the oncoming lane for no reason', 10);
-  // Streets without a centre line: still keep well to the right (Rechtsfahrgebot)
   if (!e.center && !e.oneway) {
     const fs = P.dir === 0 ? loc.s - e.trimA : e.len - e.trimB - loc.s, busy = TR.veh.some((w) => (w.pull || w.carLane) && hyp(w.x - P.x, w.z - P.z) < 40) || TR.peds.some((p) => hyp(p.x - P.x, p.z - P.z) < 25)
-      // parked cars on the right just ahead or beside: staying out is right, nobody weaves in and out between them
       || TR.parked.some((w) => { const dx = (w.x - P.x) * ch + (w.z - P.z) * sh, dy = -(w.x - P.x) * sh + (w.z - P.z) * ch; return dx > -20 && dx < 50 && dy > 0 && dy < 6; });
     if (tm('keepright', P.lat < 0.45 && P.lat >= (e.zone ? -1 : -0.45) && P.v > 3 && !bikeAhead && !bay && !inNw && !busy && !EX.task && P.apDist > 12 && fs > 14, dt) > 3.5) exFault('keepright', 1, 'FP', 'Nichteinhalten des Rechtsfahrgebots: ohne Grund in der Fahrbahnmitte gefahren', 'Not keeping right: drove in the middle of the road for no reason', 20);
   }
@@ -321,13 +290,10 @@ export function roadChecks(dt) {
     if (tm('bikelane', P.lat + 0.9 > c2 + e.lw + 0.2 && P.apDist > 14 && fromStart > 10, dt) > 1.5) exFault('bikelane', vulnerableNear(15) ? 2 : 1, 'FP', 'Unzulässiges Befahren des Radfahrstreifens', 'Drove on the cycle lane', 10);
   }
 }
-// Narrow section with parked cars, bus with hazard lights, level crossing
 export function specialChecks(dt) {
   const P = EX.P, e = P.e; if (!e || P.jx) { EX.nwIn = false; EX.prevRs = null; return; }
   if (e.narrow) {
     const nw = e.narrow, bi = nw.side < 0 ? 1 : 0, a = nw.s0 - 8, b = nw.s1 + 8, inside = P.es > a && P.es < b;
-    // judged when the car really pulls out round the obstacle (leaves its lane, or reaches the obstacle), not when it
-    // enters the zone: slowly coming up in its own lane while the oncoming car passes is the correct way to give way
     const pulled = inside && P.dir === bi && (P.lat < e.lw / 2 - 0.8 || (P.dir === 0 ? P.es > nw.s0 - 3 : P.es < nw.s1 + 3));
     if (pulled && !EX.nwIn && P.v > 0.5) {
       EX.seen.narrow = true;
@@ -342,11 +308,10 @@ export function specialChecks(dt) {
     if (pulled && !EX.nwIn && P.v > 0.5 && !(EX.cool.narrow > EX.t) && !(EX.cool.narrowInd > EX.t) && !(EX.cool.narrowMir > EX.t)) exPraise('narrowok', 'Engstelle richtig durchfahren: Gegenverkehr beachtet und Ausscheren angezeigt', 'Narrow section handled correctly', 30);
     EX.nwIn = inside && (EX.nwIn || (pulled && P.v > 0.5));
   }
-  { // Bus indicating to leave its stop: traffic behind has to let it out
+  {
     const b = TR.bus;
     if (e.bus && b && P.dir === b.idx && (b.st === 'out' || (b.st === 'go' && b.lo > 0.6))) {
       const rel = (P.dir === 0 ? P.es - e.trimA : e.len - e.trimB - P.es) - b.s; EX.seen.busout = true;
-      // only a car still behind the bus (front clear of its rear) can let it out; one already beside it drives on
       if (rel < -(b.len + EX.P.len) / 2 - 2 && rel > -32) { EX.busBehind = EX.t; if (b.st === 'go' && P.v < 2.5) exPraise('busoutok', 'Dem Linienbus das Abfahren von der Haltestelle ermöglicht', 'Let the bus pull out of its stop', 40); }
       else if (EX.busBehind && EX.t - EX.busBehind < 5 && rel > 1 && P.v > 2) { EX.busBehind = 0; exFault('busout', 2, 'VB', 'Linienbus mit Blinker das Abfahren von der Haltestelle nicht ermöglicht (§ 20 Abs. 5 StVO)', 'Did not let the indicating bus pull out of its stop', 20); }
     } else if (!b || b.st !== 'out') EX.busBehind = 0;
@@ -370,8 +335,6 @@ export function followCheck(dt) {
     const dx = (w.x - P.x) * ch + (w.z - P.z) * sh; if (dx <= 0 || dx > 90) return;
     const dy = -(w.x - P.x) * sh + (w.z - P.z) * ch;
     if (w.type === 'bike') {
-      // Passing a cyclist: sideways clearance (1.5 m in the same lane; a cyclist in a marked bike lane is passed in
-      // the car's own lane, which is a fault only when the car comes close to the bike lane)
       if (dx < 4 && P.v > w.v + 1.5 && Math.abs(dy) - 1.2 < (w.carLane ? 1.15 : 0.7) && Math.cos(w.h - P.h) > 0.6) exFault('bikegap', 2, 'FP', 'Unterschreitung des Sicherheitsabstands zur Seite beim Überholen eines Radfahrers (innerorts mindestens 1,5 m)', 'Passed a cyclist too closely (at least 1.5 m needed)', 8);
       return;
     }
@@ -384,7 +347,6 @@ export function followCheck(dt) {
   if (tm('fq', on && bg < k / 4, dt) > 1.2) exFault('followQ', 2, 'FP', 'Erhebliche Unterschreitung des Sicherheitsabstands nach vorne (weniger als ¼ Tacho)', 'Following far too closely (less than ¼ of speed in metres)', 10);
   else if (tm('fh', on && bg < k / 2 && EX.t - EX.ab.lcT > 5, dt) > 2.5) exFault('followH', 1, 'FP', 'Unterschreitung des Sicherheitsabstands nach vorne (weniger als ½ Tacho)', 'Following too closely (less than half of speed in metres)', 12);
 }
-// Right of way: is the player about to cut across a vehicle it must give way to?
 export function rowCheck() {
   const P = EX.P, n = P.jx ? P.jx.node : P.apNode && P.apDist < 2 ? P.apNode : null;
   if (!n || P.v < 0.8) return;
@@ -418,7 +380,6 @@ export function forcedBrakes() {
     if (ev.type !== 'forcedBrake' || ev.veh.tookPrio) continue; const W = ev.veh;
     if (ev.ab) { if (EX.t - EX.ab.moveT < 3 || EX.t - EX.ab.lcT < 4) exFault('abcut', 2, 'VB', 'Vermeidbare Behinderung des nachfolgenden Verkehrs beim Einfädeln oder Fahrstreifenwechsel', 'Cut in front of traffic when merging or changing lanes', 8); continue; }
     if (EX.t - EX.pullOutT < 5) { exFault('pullcut', 2, 'VB', 'Vermeidbare Behinderung des fließenden Verkehrs beim Anfahren', 'Pulled out into the path of moving traffic', 8); continue; }
-    // braking behind the player because the player stops for a hazard (ball, child, pedestrian, opening door) is not a right-of-way fault
     const hazard = (EX.ballEv && !EX.ballEv.done) || (EX.doorEv && !EX.doorEv.done) || TR.peds.some((p) => p.onRoad && hyp(p.x - P.x, p.z - P.z) < 30);
     const recent = EX.lastExit && EX.t - EX.lastExit.t < 4, n = hazard ? null : P.jx ? P.jx.node : recent ? EX.lastExit.node : null; if (!n) continue;
     const pc = P.jx ? P.conn : EX.lastExit.conn, ringSet = P.jx ? P.jx.ring : EX.lastExit.ring;
@@ -429,7 +390,6 @@ export function forcedBrakes() {
 }
 export function pedChecks() {
   const P = EX.P, ch = Math.cos(P.h), sh = Math.sin(P.h), e = P.e;
-  // Zebra crossing: what is happening at the moment the front bumper reaches the stripes
   if (e && e.zebra != null && !P.jx) {
     const fs = P.es + (P.dir === 0 ? 2.15 : -2.15), zl = e.zebra + (P.dir === 0 ? -2.5 : 2.5);
     if (EX.prevFs != null && (EX.prevFs - zl) * (fs - zl) <= 0 && P.v > 0.5) {
@@ -442,8 +402,6 @@ export function pedChecks() {
     const zd = P.dir === 0 ? zl - fs : fs - zl;
     if (zd > 0 && zd < 12 && P.v < 0.2 && TR.peds.some((p) => p.zebra && p.e === e && p.state === 'cross')) exPraise('zebraok', 'Fußgänger am Überweg vorgelassen', 'Let the pedestrian cross at the zebra crossing', 40);
   } else EX.prevFs = null;
-  // Turning: pedestrians crossing the street the player turns into have priority (§ 9 Abs. 3 StVO). Judged when the
-  // front bumper reaches their crossing line, a few metres into the new street (sim/situations.js crossingPeds)
   if (e && !P.jx) {
     const fs = P.es + (P.dir === 0 ? 2.15 : -2.15);
     for (const p of TR.peds) if (p.turnCross && p.e === e && !p.judged) {
@@ -451,8 +409,6 @@ export function pedChecks() {
         p.judged = true;
         const dy = -(p.x - P.x) * sh + (p.z - P.z) * ch;
         if (p.onRoad && Math.abs(dy) < 2.6) exFault('pedturn', 3, 'VB', 'Nichtbeachten des Vorrangs von Fußgängern beim Abbiegen (Gefährdung, § 9 Abs. 3 StVO)', 'Did not let a pedestrian cross when turning – endangered them', 6);
-        // waiting at the kerb counts only when they were there before the driver entered the junction (then the driver
-        // could have waited at the line) and long enough to be seen (2.5 s); one who arrives later waits for the car
         else if (p.onRoad || (p.state === 'kerb' && p.t - p.kerbT > 2.5 && EX.t - (p.t - p.kerbT) < (EX.lastEnterT ?? Infinity) - 0.3)) exFault('pedturn', 2, 'VB', 'Nichtbeachten des Vorrangs von Fußgängern beim Abbiegen (§ 9 Abs. 3 StVO)', 'Did not let pedestrians cross the street you turned into', 6);
         else if (p.state === 'leave') exPraise('pedturnok', 'Beim Abbiegen die Fußgänger über die Straße gelassen', 'Let the pedestrians cross when turning', 40);
       }
@@ -487,7 +443,6 @@ export function collisionCheck() {
   }
 }
 
-// ---------- Autobahn ----------
 export function abCheck(dt) {
   const P = EX.P, A = EX.ab;
   const onRamp = P.loc && P.loc.e.oneway && P.loc.dist < P.loc.e.hw + 0.5 && (P.x < AB.accel[0] || P.x > AB.decel[1]);
@@ -539,13 +494,10 @@ export function abCheck(dt) {
   return zone;
 }
 
-// ---------- special tasks and random events ----------
 export function taskStep(dt) {
   const P = EX.P, T = EX.task;
   if (EX.inBay !== EX.wasBay && !EX.inBay && !EX.started) {
-    // Pulling out of the parking bay at the start
     EX.started = true; EX.pullOutT = EX.t;
-    // the left signal may have cancelled itself when the wheel came back straight while moving off
     const pullIndOk = (P.ind === -1 && EX.t - EX.indSince >= 1) || (EX.prevSide === -1 && EX.t - EX.indLast[0] < 4 && EX.indLast[0] - EX.prevSince >= 1);
     if (!pullIndOk) exFault('pullInd', 1, 'KO', 'Unterlassene oder zu späte Fahrtrichtungsanzeige beim Anfahren', 'Pulled out without a timely left indicator', 3);
     if (shJudge(-1, EX.t, 5)) exFault('pullSh', vulnerableNear() ? 2 : 1, 'VB', 'Fehlende Verkehrsbeobachtung beim Anfahren (Schulterblick nach links)', 'No shoulder check to the left when pulling out', 3);
@@ -560,7 +512,6 @@ export function taskStep(dt) {
       if (on && kmh(P.v) >= 20 && P.apDist > 26 && EX.t - T.t > 4) { T.st = 2; T.t0 = EX.t; T.v0 = P.v; T.d0 = EX.dist; T.react = null; exSay('Jetzt!', 'Now!', '!'); }
       else if (!on || P.apDist < 24) { EX.task = null; exSay('Die Gefahrbremsung lassen wir aus. Bitte fahren Sie weiter.', 'We will skip the emergency stop. Please continue.', ''); }
     } else if (T.st === 2) {
-      // judged on the driver, not on the input device: react in time, reach full brake force at once, hold it to the stop
       const bIn = P.brakeIn || 0;
       if (T.react == null && bIn > 0.6) T.react = EX.t - T.t0;
       if (T.react != null) { if (T.full == null && bIn >= 0.95) T.full = EX.t - T.t0 - T.react; if (bIn < 0.5 && P.v > 0.3) T.rel = true; }
@@ -574,12 +525,9 @@ export function taskStep(dt) {
   } else if (T.type === 'park') parkStep(dt, T);
   else if (T.corner) cornerStep(dt, T);
 }
-// ---------- Grundfahraufgabe: rückwärts in eine Parklücke (Längsaufstellung) ----------
-// Pose of the car relative to the parking gap: u along the direction of travel, lat to the right
-// (towards the kerb of the bay), dh heading relative to the road. Corners give kerb and gap clearance.
 export function parkPose() {
   const P = EX.P, e = MAP.edges[MAP.role.park], g = e.bay.gap, pr = e.poly.project(P.x, P.z), q = e.poly.at(pr.s);
-  const back = e.bay.side > 0 ? 1 : -1; // travel direction along the edge for which the bay is on the right
+  const back = e.bay.side > 0 ? 1 : -1;
   const tH = Math.atan2(q.dz * back, q.dx * back), dh = wrapPi(P.h - tH), lat = pr.d * back, u = pr.s * back;
   const kerb = e.hw + 2.5; let maxLat = -1e9, u0 = 1e9, u1 = -1e9;
   for (const fx of [P.len / 2, -P.len / 2]) for (const fy of [P.wid / 2, -P.wid / 2]) {
@@ -599,7 +547,6 @@ export function parkStep(dt, T) {
   const G = parkPose(), dirNow = P.sv > 0.12 ? 1 : P.sv < -0.12 ? -1 : 0;
   if (dirNow === -1 && T.revT == null) {
     T.revT = EX.t; T.moves = 1; T.lastDir = -1;
-    // Before reversing: look all round (over the shoulder) and signal the intention to park
     if (EX.t - Math.max(EX.look.shL, EX.look.shR) > 6) exFault('parkLook', 1, 'VB', 'Unzureichende Verkehrsbeobachtung vor dem Rückwärtsfahren (Rundumblick, Schulterblick)', 'No look round (shoulder check) before reversing', 30);
     if (EX.t - EX.indLast[1] > 10) exFault('parkInd', 1, 'KO', 'Unterlassene Fahrtrichtungsanzeige (rechts) vor dem Einparken', 'No right indicator before parking', 30);
   } else if (dirNow && T.revT != null && dirNow !== T.lastDir) { T.moves++; T.lastDir = dirNow; }
@@ -610,7 +557,6 @@ export function parkStep(dt, T) {
   }
   T.stillT = P.v < 0.05 ? T.stillT + dt : 0;
   const dhDeg = Math.abs(G.dh) * 180 / Math.PI, good = G.inGap && dhDeg < 6 && G.kerbGap < 0.5;
-  // Parked forwards and stopped in the bay instead of reversing
   if (T.revT == null && EX.inBay && T.stillT > 3) T.revT = EX.t - 0.01, T.fwd = true;
   if (T.revT == null) return;
   if (!((T.stillT > 1.5 && (P.hand || P.gear === 'N' || good)) || T.stillT > 7 || EX.t - T.revT > 150)) return;
@@ -630,8 +576,6 @@ export function parkStep(dt, T) {
   EX.task = null; exSay('Danke. Damit ist die Prüfungsfahrt beendet.', 'Thank you. That is the end of the test.', ''); exFinish();
 }
 
-// ---------- scenarios: emergency vehicle, car pulling out, ball, cyclist on a cycle street, weather, manual box ----------
-// Outer edge of the driver's door of a car parked on the right (door on its left side, towards the road)
 export function doorTip(c) {
   const fx = Math.cos(c.h), fz = Math.sin(c.h), lx = fz, lz = -fx, a = Math.min(1, c.door || 0) * 1.15;
   const hx = c.x + fx * (c.len / 2 - 1.05) + lx * c.wid / 2, hz = c.z + fz * (c.len / 2 - 1.05) + lz * c.wid / 2;
@@ -640,7 +584,6 @@ export function doorTip(c) {
 export function relPos(w) { const P = EX.P, ch = Math.cos(P.h), sh = Math.sin(P.h); return { dx: (w.x - P.x) * ch + (w.z - P.z) * sh, dy: -(w.x - P.x) * sh + (w.z - P.z) * ch }; }
 export function scenarioStep(dt) {
   const P = EX.P, e = P.e;
-  // Einsatzfahrzeug mit Blaulicht und Martinshorn von hinten: sofort freie Bahn schaffen (§ 38 StVO)
   const S = TR.siren;
   if (S && !S.dead) {
     const r = relPos(S);
@@ -656,19 +599,15 @@ export function scenarioStep(dt) {
       }
     }
   } else if (S && S.dead) { TR.siren = null; EX.sir = null; }
-  // Fahrzeug parkt vor Ihnen aus: Bremsbereitschaft
   const Q = EX.pullEv;
   if (Q && !Q.done) {
     const W = Q.v, r = relPos(W), gap = r.dx - (W.len + P.len) / 2, closing = P.v - W.v * Math.cos(W.h - P.h);
     if (!W.dead && gap > -1 && gap < 4 && closing > 1.5 && Math.abs(r.dy) < 2.6) { Q.bad = true; exFault('pullout', 2, 'VB', 'Fehlende Bremsbereitschaft: zu dicht auf ein ausparkendes Fahrzeug aufgefahren', 'Not ready to brake: got far too close to a car pulling out', 10); }
-    // the pull-out is over once the car has left its parking place and driven on for 4 s; after that it is ordinary
-    // traffic (a too short gap then counts as following too closely, not as 'not ready to brake for a car pulling out')
     if (!W.pull && Q.outT == null) Q.outT = EX.t;
     if (W.dead || r.dx < -2 || EX.t - Q.t0 > 25 || (!W.pull && W.v > 5 && gap > 12) || (Q.outT != null && EX.t - Q.outT > 4)) {
       Q.done = true; if (!Q.bad && !EX.crash) exPraise('pullok', 'Auf das ausparkende Fahrzeug vorausschauend reagiert', 'Reacted in good time to the car pulling out', 30);
     }
   }
-  // Ball auf der Fahrbahn: ein Kind kann folgen
   const B = EX.ballEv;
   if (B && !B.done) {
     if (P.v < B.v0 * 0.7 || P.v < ms(12)) B.react = true;
@@ -679,7 +618,6 @@ export function scenarioStep(dt) {
       else exPraise('ballok', 'Beim Ball auf der Fahrbahn sofort gebremst – ein Kind lief hinterher', 'Braked at once for the ball – a child ran after it', 20);
     }
   }
-  // Tür eines geparkten Autos geht auf: Seitenabstand halten oder anhalten
   const D = EX.doorEv;
   if (D) {
     const c = D.c, open = EX.t - D.t0 < D.hold;
@@ -696,17 +634,14 @@ export function scenarioStep(dt) {
     }
     if (!open && c.door <= 0) { if (!D.done) exPraise('doorok', 'Auf die sich öffnende Fahrzeugtür richtig reagiert (gewartet)', 'Waited correctly for the opening car door', 30); EX.doorEv = null; }
   }
-  // Radfahrer vor Ihnen in der Fahrradstraße: Abstand halten, nur mit 1,5 m überholen
   for (const w of TR.veh) if (w.type === 'bike' && w.carLane && Math.cos(w.h - P.h) > 0.7) {
     const r = relPos(w), gap = r.dx - (w.len + P.len) / 2;
     if (tm('bikeF', gap > -0.5 && gap < Math.max(3, P.v * 0.9) && Math.abs(r.dy) < 1.4 && P.v > 2.5 && P.v > w.v - 0.5, dt) > 1.5) exFault('bikefollow', 1, 'FP', 'Zu dichtes Auffahren auf einen Radfahrer', 'Following a cyclist too closely', 12);
   }
-  if (e && e.bikeStreet && !P.jx) EX.seen.bikeStreet = true;   // speeding there is judged once, by speedCheck (limit 30)
-  // Witterung und Dämmerung: Licht und Scheibenwischer
+  if (e && e.bikeStreet && !P.jx) EX.seen.bikeStreet = true;
   const env = SIM.env ? SIM.env : null, wx = env ? { dark: !!env.dark || !!env.fog, rain: env.rain != null ? !!env.rain : !!env.wet } : EX.wx || {};
   if (EX.started && (wx.dark || wx.rain) && !P.lights) { if (tm('lightsOff', true, dt) > 12) exFault('lights', 1, 'KO', 'Abblendlicht bei ' + (wx.dark ? 'Dämmerung' : 'Regen') + ' nicht eingeschaltet', 'Dipped headlights not switched on in ' + (wx.dark ? 'twilight' : 'the rain'), 90); } else tm('lightsOff', false, dt);
   if (EX.started && wx.rain && !P.wiper) { if (tm('wiperOff', true, dt) > 15) exFault('wiper', 1, 'FB', 'Scheibenwischer bei Regen nicht eingeschaltet', 'Wipers not switched on in the rain', 90); } else tm('wiperOff', false, dt);
-  // Schaltgetriebe: Abwürgen, Drehzahl
   if (P.manual) {
     if (P.stallN > EX.stallSeen) { EX.stallSeen = P.stallN; exFault('stall', 1, 'FB', 'Motor abgewürgt', 'Stalled the engine', 15); }
     if (tm('hirev', P.rpm > 4300 && P.clEng > 0.9, dt) > 5) exFault('hirev', 1, 'FB', 'Nicht rechtzeitig hochgeschaltet (hohe Drehzahl, nicht umweltbewusst)', 'Did not change up in time (high revs)', 30);
@@ -716,18 +651,14 @@ export function scenarioStep(dt) {
 }
 export function scenarioEvents() {
   const P = EX.P, e = P.e; if (!e || P.jx || EX.task || EX.inBay || !EX.started) return;
-  // Ambulance from behind on a country road (exam: on the way back from the Autobahn)
   if (!EX.sirDone && !TR.siren && e.kind === 'land' && P.v > 14 && P.apDist > 320 && !e.rail && (EX.mode === 'exam' ? e.id === MAP.role.siren && P.dir === MAP.role.sirenDir : EX.t > EX.sirT)) {
     if (spawnSiren(P)) EX.sirDone = true;
   }
-  // A parked car pulls out ahead in a residential street
   if (!EX.pullEv && EX.t > EX.puT && e.sw && !e.bike && !e.narrow && !e.bikeStreet && P.v > 4.5 && P.apDist > 65 && (!EX.lastExit || EX.t - EX.lastExit.t > 4)) {
     const v = spawnPullOut(P); if (v) { EX.pullEv = { v, t0: EX.t }; EX.seen.pullout = true; }
   }
-  // A pedestrian walks up to the zebra crossing just round the corner the route turns into
   { const s0 = EX.plan[0], ze = s0 && !s0.ab && P.apNode && s0.node === P.apNode.id ? MAP.edges[s0.out] : null;
     if (ze && ze.zebraNear && EX.zebraTurnE !== ze && P.apDist < 45 && P.apDist > 15 && !TR.peds.some((p) => p.zebra)) { EX.zebraTurnE = ze; if (EX.mode === 'exam' || RNG() < 0.7) { spawnZebraPed(ze); EX.seen.zebraTurn = true; } } }
-  // A driver opens the door of a car parked on the right just ahead
   if (!EX.doorEv && EX.t > (EX.doorT || 1e9) && e.sw && !e.narrow && !e.bikeStreet && !e.oneway && P.v > 4 && P.apDist > 45 && (!EX.pullEv || EX.pullEv.done) && (!EX.lastExit || EX.t - EX.lastExit.t > 4)) {
     const ch = Math.cos(P.h), sh = Math.sin(P.h); let best = null;
     for (const c of TR.parked) if (c.type === 'car' && !c.bay && !c.van && Math.cos(c.h - P.h) > 0.95) {
@@ -736,25 +667,20 @@ export function scenarioEvents() {
     }
     if (best) { EX.doorEv = { c: best.c, t0: EX.t, hold: rand(5, 7) }; EX.seen.door = true; EX.doorT = EX.t + rand(150, 260); }
   }
-  // Cyclist on the carriageway in the cycle street
   if (e.bikeStreet && EX.bsEdge !== e) { EX.bsEdge = e; if (!TR.veh.some((w) => w.carLane && hyp(w.x - P.x, w.z - P.z) < 80) && laneS(e, P.dir, P.es) < 40) spawnRoadBike(P, 32); }
   if (!e.bikeStreet) EX.bsEdge = null;
-  // Triggered by the player's own approach, with a dice roll, so every drive differs:
   const n = P.apNode, st = EX.plan[0];
   if (n && EX.trigNode !== n && P.apDist > 34 && P.apDist < 48 && P.v > 4) {
     EX.trigNode = n; const arm = n.armOf[e.id];
-    // a right-of-way situation with several road users (sim/situations.js); otherwise one of the single ones below
     const path = st && st.node === n.id ? connFor(n, e, st.out) : guessConn(n, e, P.ind), mode = SIM.mode === 'demo' ? 'train' : SIM.mode || EX.mode;
     EX.sitBook.t = EX.t;
     const sit = maybeStage(EX.sitBook, mode, n, arm, path, P.apDist / Math.max(P.v * 0.9, 3.5));
     if (sit) { EX.sit = sit; EX.seen['sit_' + sit.id] = true; return; }
-    // a car from the right reaches a rechts-vor-links junction just as the player does
     if (n.type === 'rvl' && RNG() < 0.55) for (const o of n.arms) if (o !== arm && o.canIn && o.d.x * arm.d.z - o.d.z * arm.d.x > 0.5 && !o.e.noAI) {
       const ln = o.e.lane[o.inIdx], eta = P.apDist / Math.max(P.v * 0.7, 4), s = ln.len - (eta * 6.5 + rand(2, 9));
       if (s > 6 && laneClear(o.e, o.inIdx, s, 'car', 16) && !TR.veh.some((w) => w.apNode === n && w.apDist < 45)) { const v = mkVeh('car'); v.aggr = false; placeOnLane(v, o.e, o.inIdx, s); v.v = 6.5; TR.veh.push(v); EX.seen.rvlcar = true; }
       break;
     }
-    // a cyclist comes up on the cycle lane on the inside just before a right turn (blind spot)
     const c = st && st.node === n.id ? connFor(n, e, st.out) : null;
     if (e.bike && c && c.turn === 'right' && n.type !== 'roundabout' && RNG() < 0.6) {
       const s = laneS(e, P.dir, P.es) - rand(6, 14);
@@ -773,8 +699,6 @@ export function randomEvents() {
   const L = EX.lead;
   if (EX.t > EX.sbT && L && !L.ab && !L.conn && L.type === 'car' && L.v > 6 && EX.leadGap > 8 && EX.leadGap < 45 && L.poly.len - L.s > 45) { L.sb = 1.8; EX.sbT = EX.t + rand(70, 130); }
 }
-// Practice drives: the examiner says once per junction when the car is in the wrong lane for the way ahead, while
-// there is still room to change lanes (the solid line starts 20 m before the stop line)
 export function laneAdvice() {
   const P = EX.P, n = P.apNode, e = P.e, st = EX.plan[0];
   if (!SIM.help || !n || !e || P.jx || !st || st.node !== n.id || EX.laneSaid === n.id + e.id) return;
@@ -799,24 +723,21 @@ export function exStep(dt) {
   const P = EX.P; EX.dtNow = dt; if (EX.phase !== 'drive') { P.navEv.length = 0; TR.events.length = 0; return; }
   EX.t += dt; EX.dist += P.v * dt;
   if (P.ind !== EX.lastInd) {
-    // An indicator that self-cancels as the wheel straightens and is switched straight back on keeps its start time
     const blip = P.ind && P.ind === EX.prevSide && EX.t - EX.indLast[P.ind < 0 ? 0 : 1] < 0.7;
     if (EX.lastInd) { EX.prevSide = EX.lastInd; EX.prevSince = EX.indSince; }
     EX.lastInd = P.ind; EX.indSince = blip ? EX.prevSince : EX.t;
     if (P.ind) (EX.indOnAt || (EX.indOnAt = [null, null]))[P.ind < 0 ? 0 : 1] = EX.indSince;
   }
   if (P.ind) EX.indLast[P.ind < 0 ? 0 : 1] = EX.t;
-  // while turning round or reversing at a junction the moves through it are judged by the task, not as turns
   for (const ev of P.navEv) { if (ev.type === 'enter') { if (EX.task && EX.task.corner) ev.jx.skip = true; else onEnter(ev); } else onExit(ev); }
   P.navEv.length = 0;
-  { // first steering input towards each side near the junction ahead (start of the turn, for the shoulder-check timing)
+  {
     const nd = P.jx ? P.jx.node : P.apNode && P.apDist < 8 ? P.apNode : null;
     if (!nd) EX.steer = null; else { if (!EX.steer || EX.steer.node !== nd) EX.steer = { node: nd, L: null, R: null }; if (P.wheel < -1.5 && EX.steer.L == null) EX.steer.L = EX.t; if (P.wheel > 1.5 && EX.steer.R == null) EX.steer.R = EX.t; }
   }
   if (P.jx) { const jx = P.jx; if (jx.turnT == null && Math.abs(wrapPi(P.h - jx.h0)) > 0.35) jx.turnT = EX.t; }
   else if (P.apNode) {
     const n = P.apNode;
-    // Stop sign: the car must stand still AT the stop line (front bumper not beyond it); creeping to the line of sight comes after
     if (n.stop.includes(P.e.id) && P.v < 0.25 && EX.stopFlag !== n) {
       if (P.apDist < 4 && P.apDist > -0.5) EX.stopFlag = n;
       else if (P.apDist <= -0.5 && P.apDist > -3) { EX.stopFlag = n; exFault('stopline', 2, 'FP', 'Haltlinie am Stoppschild überfahren: erst hinter der Haltlinie angehalten', 'Overran the stop line at the stop sign: stopped only beyond the line', 8); }
@@ -824,15 +745,12 @@ export function exStep(dt) {
     const myTurn = P.inTL ? 'left' : 'straight'; EX.tlAt = { node: n, v: P.inTL };
     if (n.gp === P.e.id && P.v < 0.25 && P.apDist < 4 && P.apDist > -1.2) EX.gpStop = n; else if (EX.gpStop && EX.gpStop !== n) EX.gpStop = null;
     const dt = EX.dtNow;
-    // Green arrow for the left-turn lane: set off promptly
-    // waiting for pedestrians crossing the street ahead is never dawdling
     const pedsCrossing = TR.peds.some((p) => p.turnCross && (p.state === 'kerb' || p.state === 'cross') && hyp(p.x - P.x, p.z - P.z) < 40);
     if (n.arrows && P.inTL && sigState(n, P.e.id, TR.time, 'left') === 'g' && EX.leadGap > 12 && !pedsCrossing) { if (tm('dawdle', P.apDist < 9 && P.v < 0.6, dt) > 3.5) exFault('dawdle', 1, 'GA', 'Bei grünem Pfeil nicht zügig angefahren (Zögern behindert den nachfolgenden Verkehr)', 'Green arrow: did not set off promptly', 20); } else tm('dawdle', false, dt);
     if (n.type === 'light' && P.v < 0.25 && P.apDist <= -1.3 && P.apDist > -3 && /^r/.test(sigState(n, P.e.id, TR.time, myTurn))) exFault('stopline', 1, 'FP', 'Haltlinie an der Ampel überfahren', 'Stopped beyond the stop line at the lights', 20);
     if (n.type === 'light' && sigState(n, P.e.id, TR.time, myTurn) === 'y') { if (!EX.yellow || EX.yellow.node !== n) EX.yellow = { node: n, could: P.apDist > P.v + P.v * P.v / 8 }; } else EX.yellow = null;
   }
   const abz = abCheck(dt);
-  // Indicator left on after a turn or lane change (counted in metres driven with no junction close ahead)
   if (P.ind && P.ind === EX.indDistSide) EX.indDist += P.v * dt; else { EX.indDist = 0; EX.indDistSide = P.ind; }
   if (P.jx || (P.e && P.e.narrow && abz == null) || EX.task || !EX.started || EX.t - EX.ab.lcT < 1) EX.indDist = 0;
   if (P.ind && P.v > 3 && EX.indDist > (abz != null ? 450 : 170) && !(P.apNode && P.apDist < 70)) { EX.indDist = 0; exFault('indon', 1, 'KO', 'Fahrtrichtungsanzeiger nicht zurückgestellt (Blinker nach dem Abbiegen oder Fahrstreifenwechsel weiter an)', 'Indicator left on after the turn or lane change', 30); }

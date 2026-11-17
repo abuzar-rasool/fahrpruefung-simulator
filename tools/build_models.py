@@ -1,8 +1,3 @@
-"""Builds the car interior and the traffic car body in Blender and writes js/data/models.js.
-Run:  blender -b --python tools/build_models.py
-
-Axes while modelling: X = forward, Y = left, Z = up, origin at the rear axle on the ground.
-The glTF exporter turns that into the simulator's frame (x forward, y up, z right)."""
 import bpy, bmesh, math, os, base64, random
 from mathutils import Vector, Matrix
 from mathutils.bvhtree import BVHTree
@@ -59,8 +54,6 @@ def join(objs, name):
     return o
 
 def bake_ao(o, rays=24, dist=0.55, floor=0.32):
-    """Soft contact shading stored as vertex colours: how much of the hemisphere above each
-    corner is blocked by nearby geometry."""
     me = o.data; bm = bmesh.new(); bm.from_mesh(me); bm.normal_update()
     tree = BVHTree.FromBMesh(bm)
     dirs = []
@@ -95,19 +88,15 @@ def export(path, objs):
             bpy.ops.export_scene.gltf(**kw, **extra); return
         except TypeError: continue
 
-# ------------------------------------------------------------------ interior
 def build_cockpit():
-    """The player's interior lives in tools/cockpit.py (modelled and texture-baked there)."""
     import sys
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import cockpit
     cockpit.build(ROOT)
 
-# ------------------------------------------------------------------ traffic car
 def build_car():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     paint = material('CarPaint', 0xffffff, 0.35, 0.3); glass = material('CarGlass', 0x10171c, 0.08)
-    # Top-of-body height along the length (0 = rear bumper, 1 = front bumper), for a hatchback
     prof = [(0.0, 0.9), (0.03, 1.0), (0.1, 1.2), (0.2, 1.4), (0.36, 1.45), (0.5, 1.44), (0.62, 1.33), (0.74, 0.98), (0.86, 0.9), (0.96, 0.84), (1.0, 0.76)]
     def top(u):
         for (a, za), (b, zb) in zip(prof, prof[1:]):
@@ -118,12 +107,12 @@ def build_car():
     bm = bmesh.new(); rings = []
     for i in range(N + 1):
         u = i / N; zt = top(u); end = min(u, 1 - u)
-        wh = 0.5 * (1 - 0.13 * max(0, 1 - end / 0.08) ** 2)          # body narrows into the bumpers
+        wh = 0.5 * (1 - 0.13 * max(0, 1 - end / 0.08) ** 2)
         ring = []
         for k in range(M):
             a = 2 * math.pi * k / M; c, s = math.cos(a), math.sin(a)
             y = wh * math.copysign(abs(c) ** 0.22, c); z = (z0 + zt) / 2 + (zt - z0) / 2 * math.copysign(abs(s) ** (0.5 if s > 0 else 0.28), s)
-            if z > 0.94: y *= 1 - 0.26 * min(1, (z - 0.94) / 0.5)        # cabin leans inwards above the waistline
+            if z > 0.94: y *= 1 - 0.26 * min(1, (z - 0.94) / 0.5)
             ring.append(bm.verts.new((u - 0.5, y, z)))
         rings.append(ring)
     gl = []
@@ -150,5 +139,5 @@ out = {}
 for n in ('cockpit', 'car'):
     with open(os.path.join(ROOT, 'models', n + '.glb'), 'rb') as f: out[n] = base64.b64encode(f.read()).decode()
 with open(os.path.join(ROOT, 'js', 'data', 'models.js'), 'w') as f:
-    f.write("// 3D models built by tools/build_models.py (Blender), embedded as base64 GLB (ES module)\nexport const MODELS = {\n" + ''.join("  %s: '%s',\n" % (k, v) for k, v in out.items()) + "};\n")
+    f.write("export const MODELS = {\n" + ''.join("  %s: '%s',\n" % (k, v) for k, v in out.items()) + "};\n")
 print('MODELS', {k: len(v) for k, v in out.items()})

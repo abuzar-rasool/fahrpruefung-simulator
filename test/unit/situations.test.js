@@ -1,4 +1,3 @@
-// Right-of-way situations (js/sim/situations.js) and the pedestrian rule when turning (§ 9 (3) StVO).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAP } from '../../js/core/map.js';
@@ -11,7 +10,6 @@ import { emptyTraffic, town } from '../helpers/game.js';
 const DT = 1 / 60, SEEDS = [1, 2, 3, 5, 7, 11, 23, 42];
 const car = (o) => Object.assign({ id: 9001, type: 'car', v: 4, waitT: 0, stopped: false, stopT: 0, aggr: false, tookPrio: false, len: 4.3 }, o);
 
-// A junction where situation `sit` fits: the player's arm and path through it
 function junctionFor(sit) {
   for (const seed of SEEDS) {
     emptyTraffic(seed);
@@ -35,7 +33,6 @@ for (const sit of SITUATIONS.filter((s) => s.id !== 'turnPeds')) {
   });
 }
 
-// A turn into a street with pavements, with two pedestrians about to cross it
 function turnWithPeds() {
   for (const seed of SEEDS) {
     emptyTraffic(seed);
@@ -47,7 +44,7 @@ const runPeds = (sec) => { for (let i = 0; i < Math.round(sec / DT); i++) traffi
 
 test('turning traffic waits for pedestrians at or on the crossing; traffic going straight does not', () => {
   const { n, c } = turnWithPeds(), peds = crossingPeds(c, 0);
-  runPeds(2);   // they walk to the kerb (no car near: they cross at once)
+  runPeds(2);
   assert.ok(peds.some((p) => p.state === 'kerb' || p.state === 'cross'), 'pedestrians not at the crossing: ' + peds.map((p) => p.state));
   assert.equal(mustWait(car({}), n, c, 10, DT), 2);
   const straight = (n.connMap[c.in.id] || []).find((x) => !x.bike && x.turn === 'straight');
@@ -57,18 +54,16 @@ test('turning traffic waits for pedestrians at or on the crossing; traffic going
 test('pedestrians never step in front of a moving car, and cross once it has stopped', () => {
   const { c } = turnWithPeds(), [p] = crossingPeds(c, 0, 1);
   const q = c.out.poly.at(p.cs);
-  // a car right on the crossing line, driving along the street
   const blocker = { x: q.x - q.dx * 3, z: q.z - q.dz * 3, h: Math.atan2(q.dz, q.dx), v: 4, len: 4.3, isPlayer: true };
   TR.player = blocker;
   runPeds(3);
   assert.equal(p.state, 'kerb', 'stepped out in front of a moving car');
-  blocker.v = 0; blocker.x -= q.dx * 6; blocker.z -= q.dz * 6;   // the car stops back from the crossing
+  blocker.v = 0; blocker.x -= q.dx * 6; blocker.z -= q.dz * 6;
   runPeds(1.5);
   assert.ok(p.state === 'cross' || p.state === 'leave', 'did not cross in front of a stopped car: ' + p.state);
   TR.player = null;
 });
 
-// The player's car on the street being turned into, `back` m before the pedestrians' crossing line
 function playerBefore(c, cs, back) {
   const e = c.out, dirSign = c.ao.end === 0 ? 1 : -1, s = cs - dirSign * (back + 2.15), ln = e.lane[c.outIdx];
   const q = ln.at(ln.project(e.poly.at(s).x, e.poly.at(s).z).s);
@@ -82,7 +77,7 @@ test('examiner: driving through the crossing while a pedestrian is on it in fron
   exInit('exam', P); EX.started = true;
   const [p] = crossingPeds(c, 0, 1); Object.assign(p, { state: 'cross', onRoad: true, t: 5, delay: 0 });
   playerBefore(c, p.cs, 1.5);
-  const ln = c.out.lane[c.outIdx], at = ln.project(P.x, P.z), q = ln.at(at.s + 3.5); p.x = q.x; p.z = q.z;   // right in the car's way
+  const ln = c.out.lane[c.outIdx], at = ln.project(P.x, P.z), q = ln.at(at.s + 3.5); p.x = q.x; p.z = q.z;
   drivePast(c);
   assert.deepEqual(faults(), [3]);
 });

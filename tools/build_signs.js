@@ -1,9 +1,3 @@
-// Builds js/data/signs.js: the real German traffic sign drawings from Wikimedia Commons (the official designs of the
-// Verkehrszeichenkatalog, public domain as official works, § 5 UrhG), rasterised to PNG and embedded as data URIs.
-//   node tools/build_signs.js            downloads (slowly: Wikimedia limits fast clients) to its own folder in the
-//                                         system temp folder, kept for re-runs; writes js/data/signs.js and docs/SIGNS.md
-// Every SVG is checked first: scripts, event handlers, foreignObject and links to other files are removed, and it is
-// only ever drawn as an image (an <img> runs no scripts), in a blank page, at 256 px on the longer side.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -12,7 +6,6 @@ import { browser } from '../test/helpers/browser.js';
 
 const ROOT = path.join(import.meta.dirname, '..');
 const UA = 'fahrsim-asset-fetch/1.0 (sign images for a driving simulator)';
-// game code -> Commons file. Plates (Zusatzzeichen, Zeichen 220) are drawn into a 2:1 band; the rest into a square.
 export const SIGN_FILES = {
   stop: 'Zeichen 206 - Halt! Vorfahrt gewähren! StVO 2017.svg',
   yield: 'Zeichen 205 - Vorfahrt gewähren! StVO 1970.svg',
@@ -78,7 +71,6 @@ export const SIGN_FILES = {
 const PLATE = (code) => /^(zz|ow_)/.test(code);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-// curl, not fetch(): Wikimedia's file server throttles Node's built-in client far more often
 async function get(url, kind = 'json') {
   for (let k = 0; k < 6; k++) {
     const r = spawnSync('curl', ['-s', '-w', '\n%{http_code}', '-A', UA, url.replace(/\?utm_.*$/, '')], { encoding: 'utf8', maxBuffer: 64 << 20 });
@@ -90,7 +82,6 @@ async function get(url, kind = 'json') {
   throw new Error('rate limited: ' + url);
 }
 
-// Removes anything in an SVG that is not a drawing; returns [clean svg, what was removed]
 export function cleanSvg(svg) {
   const out = []; let s = svg;
   const cut = (re, what) => { s = s.replace(re, () => { out.push(what); return ''; }); };
@@ -103,7 +94,7 @@ export function cleanSvg(svg) {
 }
 
 async function main() {
-  const dir = path.join(os.tmpdir(), 'fahrsim-signs-download'); fs.mkdirSync(dir, { recursive: true });   // downloads only
+  const dir = path.join(os.tmpdir(), 'fahrsim-signs-download'); fs.mkdirSync(dir, { recursive: true });
   const codes = Object.keys(SIGN_FILES), info = {};
   for (let i = 0; i < codes.length; i += 40) {
     const titles = codes.slice(i, i + 40).map((c) => 'File:' + SIGN_FILES[c]).join('|');
@@ -135,9 +126,7 @@ async function main() {
     out[code] = png; I.bytes = png.length;
   }
   await br.close();
-  const js = '// Real German traffic signs (Verkehrszeichenkatalog drawings from Wikimedia Commons, public domain as official\n' +
-    '// works, see docs/SIGNS.md), rasterised to PNG by tools/build_signs.js. Generated file: do not edit.\n' +
-    'export const SIGN_IMG = {\n' + codes.filter((c) => out[c]).map((c) => '  ' + JSON.stringify(c) + ': ' + JSON.stringify(out[c]) + ',').join('\n') + '\n};\n';
+  const js = 'export const SIGN_IMG = {\n' + codes.filter((c) => out[c]).map((c) => '  ' + JSON.stringify(c) + ': ' + JSON.stringify(out[c]) + ',').join('\n') + '\n};\n';
   fs.writeFileSync(path.join(ROOT, 'js', 'data', 'signs.js'), js);
   const md = ['# Traffic sign images', '', 'The traffic signs in the simulator are the official drawings of the German Verkehrszeichenkatalog, as SVG files',
     'from Wikimedia Commons. Official traffic signs are works of the authorities and in the public domain in Germany',

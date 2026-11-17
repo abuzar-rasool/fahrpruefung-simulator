@@ -1,20 +1,15 @@
-// Road network: a seeded town generator (nodes = junctions, edges = roads), lanes, junction paths,
-// right-of-way rules and the exam route. The same seed always gives the same town and route.
 import { Poly, TAU, bezC, bezQ, clamp, hyp, lineX, mulberry32 } from './util.js';
 
 export const KIND = {
   zone: { lw: 2.75, bike: 0, sw: 2.0, limit: 30, town: true, zone: true },
   town: { lw: 3.0, bike: 0, sw: 2.0, limit: 50, town: true, center: true },
-  // cs = centre strip: hatched area between the carriageways that becomes the left-turn lane before signals
   main: { lw: 3.25, bike: 1.85, sw: 2.2, limit: 50, town: true, center: true, cs: 3.25 },
   land: { lw: 3.5, bike: 0, sw: 0, limit: 100, town: false, center: true, edgeLine: true },
   ramp: { lw: 4.5, bike: 0, sw: 0, limit: 100, town: false, oneway: true, edgeLine: true, noAI: true },
 };
 export const RB = { island: 6, rc: 9.5, outer: 13, trim: 17, delta: 0.5 };
-// Mini roundabout (Zeichen 215 with a flat, paved centre island)
 if (typeof window !== 'undefined') window.RB_BIG = RB;
 export const RBM = { island: 3.0, rc: 6.7, outer: 9.8, trim: 13.5, delta: 0.55, mini: true };
-// Autobahn runs west-east. Eastbound carriageway is the southern one.
 export const AB = {
   x0: -700, x1: 3700, zMed: -700,
   laneE: [-692.375, -696.125], laneW: [-707.625, -703.875], zAux: -688.75,
@@ -24,16 +19,13 @@ export const AB = {
 export const SIG = { cycle: 40 };
 
 export const MAP = { nodes: {}, edges: {}, edgeList: [], nodeList: [], built: false, seed: 1, role: {}, parks: [], route: [], info: {} };
-export const START = { edge: null, s: 0 };   // where the car stands at the beginning (a parking bay)
+export const START = { edge: null, s: 0 };
 
-// The town number (seed) from the address (?seed=123); without one every page load gets a new town.
-// The app sets MAP.seed from it before the first buildMap(); tests set MAP.seed directly.
 export function seedFromSearch(search) {
   const s = +(((search || '').match(/[?&]seed=(\d+)/) || [])[1] || 0);
   return s > 0 ? s : 1 + Math.floor(Math.random() * 99998);
 }
 
-// ---------- generator ----------
 export function generateMap(seed, attempt) {
   const M = MAP; M.nodes = {}; M.edges = {}; M.edgeList = []; M.nodeList = []; M.built = false; M.parks = []; M.role = {}; M.route = []; M.info = {};
   const R = mulberry32((seed * 7919 + (attempt || 0) * 104729 + 13) | 0), rr = (a, b) => a + (b - a) * R(), ch = (p) => R() < p;
@@ -44,8 +36,6 @@ export function generateMap(seed, attempt) {
   const inc = (nid) => M.edgeList.filter((e) => e.a === nid || e.b === nid);
   const elen = (e) => hyp(M.nodes[e.a].x - M.nodes[e.b].x, M.nodes[e.a].z - M.nodes[e.b].z);
 
-  // Grid: six columns (logical index 3 is the collector road to the station and the Landstraße),
-  // mirrored east-west for half of the seeds; rows: north quarter, ring, Hauptstraße, Tempo-30 quarter.
   const mir = ch(0.5) ? -1 : 1, Xb = Math.round(rr(125, 185));
   const gaps = [0, 0, 0, 0, 0].map(() => rr(108, 148)); gaps[Math.floor(R() * 3)] = rr(140, 156);
   const lx = []; lx[3] = Xb; for (let l = 2; l >= 0; l--) lx[l] = lx[l + 1] - mir * gaps[l]; lx[4] = Xb + mir * gaps[3]; lx[5] = lx[4] + mir * gaps[4];
@@ -65,13 +55,11 @@ export function generateMap(seed, attempt) {
   for (let l = 0; l < 5; l++) addH(l, 2, 'main');
   for (let r = 2; r < NR - 1; r++) for (let l = 0; l < 6; l++) addV(l, r, l === 3 ? 'town' : 'zone');
   for (let r = 3; r < NR; r++) for (let l = 0; l < 5; l++) {
-    // Double street with a green strip in between: two one-way carriageways, the strip on the driver's left
     if (rt[r] === 'mN' || rt[r] === 'mS') { const rev = (rt[r] === 'mN') === (mir > 0); E(H(l, r), need(rev ? l + 1 : l, r), need(rev ? l : l + 1, r), 'zone', { oneway: true, lw: 4, dbl: true }); }
     else addH(l, r, 'zone');
   }
   N('PWm', lx[0] - mir * 250, 0); N('PEm', lx[5] + mir * 250, 0); N('PS', Xb, rz[NR - 1] + 200);
   E('mw', 'PWm', nid(0, 2), 'main'); E('me', nid(5, 2), 'PEm', 'main'); E('b0', 'PS', nid(3, NR - 1), 'town');
-  // Landstraße and Autobahn (fixed part of the map)
   N('PW', -640, -560); N('PE', 3000, -560);
   N('A0', Xb, -560, { type: 'prio', prio: ['l0', 'l1'] });
   N('A1', 420, -560, { type: 'prio', prio: ['l1', 'l2'] });
@@ -91,12 +79,10 @@ export function generateMap(seed, attempt) {
   for (let i = 1; i <= 12; i++) { const th = -Math.PI / 2 + (i / 12) * (Math.PI / 2); r2.push({ x: 2520 + 60 * Math.cos(th), z: -590 + 60 * Math.sin(th) }); }
   E('r2', 'RS2', 'A2', 'ramp', { shape: r2, limit: 60 });
 
-  // Fixed junction types on the main roads
   Object.assign(M.nodes[nid(3, 2)], { type: 'light', arrows: true, groups: [[H(2, 2), H(3, 2)], [V(3, 1), V(3, 2)]], sigOff: 0 });
   Object.assign(M.nodes[nid(1, 2)], { type: 'light', arrows: true, groups: [[H(0, 2), H(1, 2)], [V(1, 1), V(1, 2)]], sigOff: 13 });
   M.nodes[nid(3, 1)].type = 'roundabout';
 
-  // Edges with a job in the exam: emergency stop (longest plain street), reverse parking, the start
   const plainZ = () => M.edgeList.filter((e) => e.kind === 'zone' && !e.oneway && !e.res && /^[hv]\d\d$/.test(e.id) && +e.id[2] >= 3);
   const byLen = plainZ().filter((e) => e.id[0] === 'h').sort((a, b) => elen(b) - elen(a));
   const gbE = byLen[0]; gbE.res = 'gb';
@@ -104,10 +90,8 @@ export function generateMap(seed, attempt) {
   const parkE = plainZ().filter((e) => elen(e) > 100).sort((a, b) => hyp(emid(a).x - gm.x, emid(a).z - gm.z) - hyp(emid(b).x - gm.x, emid(b).z - gm.z))[Math.floor(R() * 3)]; parkE.res = 'park';
   const startE = shuf(plainZ().filter((e) => elen(e) > 95))[0]; startE.res = 'start';
 
-  // Take out a few streets: T-junctions and larger blocks
   { let k = 3 + Math.floor(R() * 3);
     for (const e of shuf(plainZ())) { if (k <= 0) break; if (inc(e.a).length > 3 && inc(e.b).length > 3 && e.a[1] !== '3' && e.b[1] !== '3') { del(e.id); if (mapConnected()) k--; else { M.edges[e.id] = e; M.edgeList.push(e); } } } }
-  // One-way streets (Gründerzeit grid): whole side streets south of the Hauptstraße, alternating directions
   { let dir = ch(0.5) ? 1 : -1, done = 0;
     for (const l of shuf([0, 1, 2, 4, 5])) {
       if (done >= 2) break; const ch2 = [];
@@ -116,7 +100,6 @@ export function generateMap(seed, attempt) {
       for (const e of ch2) { e.oneway = true; e.lw = 4; e.cf = cf; if (dir < 0) { const t = e.a; e.a = e.b; e.b = t; } }
       if (mapConnected()) { done++; dir = -dir; } else for (const e of ch2) { e.oneway = false; e.lw = 2.75; e.cf = false; if (dir < 0) { const t = e.a; e.a = e.b; e.b = t; } }
     } }
-  // Mid-block streets: a verkehrsberuhigter Bereich through a block, a Sackgasse, an ordinary lane (offset T-junctions)
   const used = {};
   const split = (id, x) => {
     const e = M.edges[id], A = M.nodes[e.a], B = M.nodes[e.b], t = (x - A.x) / (B.x - A.x), m = N('S' + id, Math.round(x), Math.round(A.z + (B.z - A.z) * t)); del(id);
@@ -136,16 +119,13 @@ export function generateMap(seed, attempt) {
       }
       used[l + ',' + r] = k; ki++;
     } }
-  // Parks and squares: whole blocks left free of buildings; the strip between the double street
   { const cells = [[0, 0], [1, 0], [2, 0]]; for (let r = 3; r < NR - 1; r++) for (let l = 0; l < 5; l++) if (!used[l + ',' + r]) cells.push([l, r]);
     const rect = (l, r, kind) => { const xs = [lx[l], lx[l + 1]], zs = [rz[r], rz[r + 1]]; M.parks.push({ x0: Math.min(xs[0], xs[1]), x1: Math.max(xs[0], xs[1]), z0: zs[0], z1: zs[1], kind }); };
     let k = 0; for (const [l, r] of shuf(cells)) { if (rt[r] === 'mN') continue; if (k >= 2) break; if (l === 2 && r === 0) continue; rect(l, r, k === 0 ? 'park' : ch(0.5) ? 'square' : 'park'); k++; }
     for (let r = 3; r < NR - 1; r++) if (rt[r] === 'mN') for (let l = 0; l < 5; l++) rect(l, r, 'median'); }
-  // Mini roundabout in the Tempo-30 quarter
   { const c = shuf(Object.values(M.nodes).filter((n) => /^K[^3][3-9]$/.test(n.id) && inc(n.id).length === 4 && inc(n.id).every((e) => e.kind === 'zone' && !e.oneway && !e.res && elen(e) > 75)));
     if (c.length) { c[0].type = 'roundabout'; c[0].rb = RBM; } }
 
-  // Street furniture and hazards on ordinary two-way streets
   const mid = (e) => elen(e) / 2;
   const plain = shuf(M.edgeList.filter((e) => e.kind === 'zone' && !e.oneway && !e.res && !e.vb && !e.dead && elen(e) > 96 && !/^(v\d1|h\d0|v\d0|h01)$/.test(e.id)));
   const take = () => plain.pop();
@@ -153,48 +133,37 @@ export function generateMap(seed, attempt) {
     e = take(); if (e) e.narrow = { s0: mid(e) - 3, s1: mid(e) + 3, side: ch(0.5) ? 1 : -1, van: true };
     const nSites = 1 + Math.floor(R() * 3), col = shuf([3, 4, 5].filter((r) => r < NR - 1 && M.edges[V(3, r)] && elen(M.edges[V(3, r)]) > 96)).map((r) => M.edges[V(3, r)]);
     for (let i = 0; i < nSites; i++) { e = i === 0 ? col[0] : take(); if (e) { e.narrow = { s0: mid(e) - 13, s1: mid(e) + 13, side: ch(0.5) ? 1 : -1, site: true }; if (e.kind === 'town') { e.limit = 30; e.temp = true; } } } }
-  // School beside the collector road: 30 km/h on school days, zebra crossing
   { const e = M.edges[V(3, 2)]; e.school = true; e.limit = 30; e.zebra = Math.round(mid(e) + 6); }
-  // A zebra crossing just round the corner (about 11 m after a junction): one must wait for pedestrians before turning in
   { const lights = [nid(1, 2), nid(3, 2)], c = shuf(M.edgeList.filter((e) => e.kind === 'town' && !e.oneway && !e.school && !e.narrow && !e.bus && !e.res && e.zebra == null && elen(e) > 95));
     for (const e of c) { const ends = ['a', 'b'].filter((k) => !lights.includes(e[k]) && inc(e[k]).length >= 3); if (ends.length) { e.zebraNear = ends[Math.floor(R() * ends.length)]; break; } } }
-  // Hauptstraße: zebra crossing and a bus bay
   { const ms2 = shuf([0, 1, 2, 3, 4].map((l) => M.edges[H(l, 2)]).filter((e) => elen(e) > 104)); if (ms2[0]) ms2[0].zebra = Math.round(mid(ms2[0]) + 4); if (ms2[1]) ms2[1].bus = { s: Math.round(mid(ms2[1])), side: 1 }; }
-  // Fahrradstraße from the north quarter down to the Hauptstraße (it ends at a STOP sign there)
   const fs = M.edges[V(ch(0.5) ? 2 : 4, 1)]; fs.bikeStreet = true;
   for (const e of M.edgeList) if (e.sw) e.pk = e.kind === 'zone' ? rr(0.12, 0.7) : rr(0.1, 0.4);
   { const m = mid(startE); startE.bay = { s0: m - 10, s1: m + 10, side: 1 }; START.edge = startE.id; START.s = m; }
   { const s0 = mid(parkE) - 10; parkE.bay = { s0, s1: s0 + 20, side: ch(0.5) ? 1 : -1, gap: { cars: [s0 + 4, s0 + 15.1], s0: s0 + 6.15, s1: s0 + 12.95 } }; }
   M.role = { start: startE.id, park: parkE.id, gb: gbE.id, siren: 'l2', sirenDir: 1 };
-  // Speed limits with a condition plate, valid only while the condition holds (limitNow): 70 "bei Nässe" on a country
-  // road, 30 "22-6 h" (noise protection, at night) on a stretch of the Hauptstraße. Own random source: the town stays the same.
   { const C = mulberry32((seed * 97 + 3) | 0), hs = [0, 1, 2, 3, 4].map((l) => M.edges[H(l, 2)]).filter((e) => e && !e.school && !e.bus && e.zebra == null && !e.narrow && elen(e) > 104);
     M.edges.l2.cond = { v: 70, when: 'wet' };
     if (hs.length) hs[Math.floor(C() * hs.length)].cond = { v: 30, when: 'night' }; }
 
-  // Right of way at every other junction follows from the rank of the roads that meet there
   const rank = (e) => (e.kind === 'main' ? 3 : e.kind === 'zone' ? (e.vb ? 0 : 1) : 2);
   for (const n of Object.values(M.nodes)) {
     if (n.type) continue; const es = inc(n.id); if (es.length < 3) continue;
     const top = Math.max(...es.map(rank)), T = es.filter((e) => rank(e) === top);
-    if (top === 1 && T.length === es.length) continue;          // rechts vor links
+    if (top === 1 && T.length === es.length) continue;
     if (T.length < 2) continue;
     const dir = (e) => { const o = M.nodes[e.a === n.id ? e.b : e.a], q = e.shape.length ? e.shape[e.a === n.id ? 0 : e.shape.length - 1] : o, L = hyp(q.x - n.x, q.z - n.z); return { x: (q.x - n.x) / L, z: (q.z - n.z) / L }; };
     let best = null, bd = 2;
     for (let i = 0; i < T.length; i++) for (let j = i + 1; j < T.length; j++) { const a = dir(T[i]), b = dir(T[j]), d = a.x * b.x + a.z * b.z; if (d < bd) { bd = d; best = [T[i].id, T[j].id]; } }
     n.type = 'prio'; n.prio = best; if (bd > -0.7) n.bend = true;
   }
-  // STOP signs: the Fahrradstraße at the Hauptstraße, sometimes one more side street
   { const stopAt = (e) => { for (const id of [e.a, e.b]) { const n = M.nodes[id]; if (n.type === 'prio' && !n.quiet && !n.prio.includes(e.id) && inc(id).some((o) => o.kind === 'main') && !(e.oneway && e.a === id)) n.stop = (n.stop || []).concat([e.id]); } };
     stopAt(fs); if (ch(0.5)) { const c = shuf(M.edgeList.filter((e) => e.kind === 'zone' && /^v[024]2$/.test(e.id))); if (c[0]) stopAt(c[0]); } }
-  // Grünpfeil (green arrow plate, Zeichen 720) on one approach to a signalised junction
   { const n = M.nodes[nid(ch(0.5) ? 3 : 1, 2)], c = inc(n.id).filter((e) => e.kind !== 'main' && !(e.oneway && e.a === n.id)); if (c.length) n.gp = shuf(c)[0].id; }
-  // Green right-turn arrow heads (Zeichen 721 signal) on the side-road approaches of the arrow junctions, but never together with a Grünpfeil plate
   for (const id of [nid(1, 2), nid(3, 2)]) { const n = M.nodes[id]; n.rarr = inc(id).filter((e) => e.kind !== 'main' && !(e.oneway && e.a === id) && e.id !== n.gp).map((e) => e.id); }
   M.info = { mir, cols: lx.map(Math.round), rows: rz.map(Math.round), rt };
   return mapConnected();
 }
-// Can every lane reach every other lane? (keeps one-way streets from creating traps)
 export function mapConnected() {
   const M = MAP, inc = {}, ok = (e) => e.kind !== 'ramp' && !e.dead;
   for (const e of M.edgeList) { (inc[e.a] = inc[e.a] || []).push(e); (inc[e.b] = inc[e.b] || []).push(e); }
@@ -211,8 +180,7 @@ export function mapConnected() {
 }
 
 export function buildMap() {
-  const M = MAP; if (M.built && M.builtSeed === M.seed) return M;   // built once per town; a new seed builds anew
-  // Generate; a seed whose first attempt fails a check gets a deterministic second try
+  const M = MAP; if (M.built && M.builtSeed === M.seed) return M;
   for (let at = 0; at < 30; at++) { if (generateMap(M.seed, at) && buildGraph() && genRoute(M.seed + at * 1000003)) { M.info.attempt = at; M.builtSeed = M.seed; break; } }
   return M;
 }
@@ -227,7 +195,6 @@ export function buildGraph() {
     let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
     for (const p of e.poly.p) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); }
     e.bb = [x0 - 14, x1 + 14, z0 - 14, z1 + 14];
-    // Comfortable speed through the tightest bend of this road
     let rmin = 1e9; const q = e.poly.p;
     for (let i = 1; i < q.length - 1; i++) {
       const a = hyp(q[i].x - q[i - 1].x, q[i].z - q[i - 1].z), b = hyp(q[i + 1].x - q[i].x, q[i + 1].z - q[i].z), c = hyp(q[i + 1].x - q[i - 1].x, q[i + 1].z - q[i - 1].z);
@@ -249,7 +216,6 @@ export function buildGraph() {
     n.prio = n.prio || []; n.stop = n.stop || [];
     n.armOf = {}; for (const a of n.arms) n.armOf[a.e.id] = a;
   }
-  // How far each road is cut back from the junction centre (where the stop line sits)
   for (const n of M.nodeList) {
     n.rad = 0;
     for (const a of n.arms) {
@@ -274,7 +240,6 @@ export function buildGraph() {
       if (e.bike) e.blane = [core.offset(e.cs / 2 + e.lw + e.bike / 2), core.reversed().offset(e.cs / 2 + e.lw + e.bike / 2)];
     }
     if (e.narrow) {
-      // Parked cars block one lane: that direction has to swing out onto the other half of the road
       const nw = e.narrow, bi = nw.side < 0 ? 1 : 0, d0 = nw.side * e.lw / 2, d1 = -nw.side * (nw.site && e.lw < 2.9 ? 1.3 : 1.0), pts = [];
       for (let q = e.trimA; q <= e.len - e.trimB + 0.01; q += 2) {
         let w = clamp((q - (nw.s0 - 10)) / 10, 0, 1) * clamp((nw.s1 + 10 - q) / 10, 0, 1); w = w * w * (3 - 2 * w);
@@ -283,7 +248,6 @@ export function buildGraph() {
       e.lane[bi] = new Poly(bi === 1 ? pts.reverse() : pts);
     }
   }
-  // Paths through each junction
   for (const n of M.nodeList) {
     n.conns = []; n.connMap = {}; n.bconnMap = {}; n.cr = {};
     if (n.type === 'portal' || n.type === 'rampend' || n.type === 'deadend') continue;
@@ -291,12 +255,10 @@ export function buildGraph() {
       const c = makeConn(n, ai, ao, false); n.conns.push(c); (n.connMap[ai.e.id] = n.connMap[ai.e.id] || []).push(c);
       if (ai.e.bike && ao.e.bike && c.turn === 'straight') { const b = makeConn(n, ai, ao, true); n.conns.push(b); n.bconnMap[ai.e.id] = b; }
     }
-    // Priority road: which way does the priority road go, seen from each priority arm? (abknickende Vorfahrt)
     if (n.type === 'prio') for (const c of n.conns) if (n.prio.includes(c.in.id)) {
       const f = { x: -c.ai.d.x, z: -c.ai.d.z }, th = (a) => Math.atan2(cross(f, a.d), dot(f, a.d)), other = n.armOf[n.prio.find((id) => id !== c.in.id)];
       c.pturn = c.ao === other ? 'follow' : th(c.ao) < th(other) ? 'left' : 'right';
     }
-    // For each pair of paths: the stretch of path b that lies close to path a
     for (const a of n.conns) for (const b of n.conns) {
       if (a === b) continue;
       if (a.in === b.in && a.bike === b.bike) continue;
@@ -307,7 +269,6 @@ export function buildGraph() {
       if (s0 >= 0) n.cr[a.id + '|' + b.id] = [s0, s1];
     }
   }
-  // Refuge islands on the centre strip beside a zebra crossing, where no left-turn lane needs the space
   for (const e of M.edgeList) {
     e.isl = []; if (!e.cs || e.zebra == null) continue;
     const T = (i) => (e.tl[i] ? e.tl[i].len + e.tl[i].taper + 3 : 0), lo = e.trimA + T(1), hi = e.len - e.trimB - T(0);
@@ -323,7 +284,6 @@ export function buildGraph() {
     const turn = dt > 0.8 ? 'straight' : cr > 0 ? 'right' : 'left';
     let pts, vmax = Infinity, appr = null;
     if (turn === 'left' && n.arrows && ai.e.cs && !bike) {
-      // Left-turn lane on the centre strip: the approach path leaves the through lane over a taper
       appr = ai.appr || (ai.appr = mkAppr(ai.e, ai.inIdx)); const q = appr.at(appr.len); p0.x = q.x; p0.z = q.z;
     }
     if (n.type === 'roundabout') { pts = rbPath(n, ai, ao, p0, p1); vmax = n.rb ? 4.6 : 6; }
@@ -342,7 +302,6 @@ export function buildGraph() {
     e.tl[idx] = { len: TL, taper: TP };
     return new Poly(pts);
   }
-  // Roundabout path: enter, circulate with the island on the left, exit.
   function rbPath(n, ai, ao, p0, p1) {
     const Q = n.rb || RB, th0 = ai.ang - Q.delta, th1 = ao.ang + Q.delta;
     let sweep = (th0 - th1) % TAU; if (sweep < 0) sweep += TAU;
@@ -358,10 +317,6 @@ export function buildGraph() {
   }
 }
 
-// ---------- sites for the Grundfahraufgaben at a junction ----------
-// "Umkehren" and "Rückwärtsfahren nach rechts um eine Ecke" need a quiet junction in the Tempo-30 quarter (rechts vor
-// links), approached on street A, with B straight on and a side street S on the right: the car passes S, stops on B and
-// reverses round the corner into S. Returns [{ node, A, ai, B, S }] (ai: A's lane index towards the junction).
 const quietStreet = (e) => e.kind === 'zone' && !e.oneway && !e.dbl && !e.narrow && !e.vb && !e.bikeStreet && !e.school && !e.bus && !e.bay && !e.res && !e.dead && !e.noAI && e.zebra == null && !e.zebraNear && e.rail == null && !!e.sw;
 export function cornerSites(M = MAP) {
   const out = [];
@@ -380,9 +335,6 @@ export function cornerSites(M = MAP) {
   return out;
 }
 
-// The Grundfahraufgaben of one exam, as in FeV Anlage 7 (class B): one of "reversing round a corner to the right" and
-// "reverse parallel parking", and two of "turning round", "emergency stop" (and "bay parking"). The first one ends the
-// drive; the other two come on the way. R: the route's random source; sites: from cornerSites().
 export function pickBasicTasks(R, sites) {
   const last = sites.length && R() < 0.5 ? 'rev' : 'park';
   const pool = ['gb'];
@@ -391,11 +343,6 @@ export function pickBasicTasks(R, sites) {
   return { mid: pool.slice(0, 2), last };
 }
 
-// ---------- exam route ----------
-// A list of steps {node, out, task} that visits the mandatory exam elements in an order that
-// depends on the seed: Tempo-30 quarter (rechts vor links, one-way street, verkehrsberuhigter
-// Bereich), Vorfahrtstraße with STOP sign, traffic lights, roundabout, level crossing, Landstraße,
-// Autobahn, back to town, emergency stop and reverse parking at the end.
 export function genRoute(seed) {
   const M = MAP, R = mulberry32((seed * 31337 + 7) | 0), noise = {}, uses = {}, eN = (e, i) => (i === 0 ? e.nb : e.na);
   for (const e of M.edgeList) noise[e.id] = R();
@@ -411,7 +358,7 @@ export function genRoute(seed) {
       if (n.id === 'RE1') { push(M.edges.r2, 0, { node: 'RE1', out: 'r2', ab: true }, 70); continue; }
       for (const c of n.connMap[s.e.id] || []) {
         const on = eN(c.out, c.outIdx); if (c.out.dead || on.type === 'portal' || on.type === 'deadend') continue;
-        if (c.turn !== 'straight' && n.type !== 'pass' && s.e.core.len < 36) continue;   // too short to signal a turn properly
+        if (c.turn !== 'straight' && n.type !== 'pass' && s.e.core.len < 36) continue;
         push(c.out, c.outIdx, { node: n.id, out: c.out.id }, c.out.len / (Math.min(c.out.limit, 100) / 4.5) * (0.85 + 0.3 * noise[c.out.id]) + (uses[c.out.id] || 0) * 60 + (c.turn === 'straight' ? 2 : 6));
       }
     }
@@ -419,21 +366,19 @@ export function genRoute(seed) {
   };
   const edgeGoal = (id, i) => (e, k) => e.id === id && (i == null || k === i);
   const pos = (e) => e.poly.at(e.len / 2), shuf = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; } return a; };
-  // Things worth driving past, each as one or two goals
   const must = [], opt = [], E = M.edgeList, one = (list) => (list.length ? list[Math.floor(R() * list.length)] : null);
   const add = (arr, tag, e, i, e2, i2) => { if (e) arr.push({ tag, goals: e2 ? [edgeGoal(e.id, i), edgeGoal(e2.id, i2)] : [edgeGoal(e.id, i)], at: pos(e) }); };
-  // the nearest one of its kind is taken, wherever the car happens to be at that point of the route
   must.push({ tag: 'stop', goals: [(e, i) => eN(e, i).stop.includes(e.id)] });
   must.push({ tag: 'oneway', goals: [(e) => !!e.oneway && e.kind === 'zone' && !e.dbl] });
   if (E.some((e) => e.vb)) must.push({ tag: 'vb', goals: [(e) => !!e.vb] });
-  { // left turn from the left-turn lane at arrow signals (Einordnen, lane change with shoulder check)
+  {
     const cs = []; for (const n of M.nodeList) if (n.arrows) for (const c of n.conns) if (c.appr && !c.out.oneway && c.in.core.len > 80) cs.push(c);
     const c = one(cs); if (c) must.push({ tag: 'turnlane', goals: [edgeGoal(c.in.id, c.inIdx), edgeGoal(c.out.id, c.outIdx)] }); }
   add(opt, 'median', one(E.filter((e) => e.dbl && e.core.len > 60)), 0);
   for (const e of E) if (e.narrow) add(opt, e.narrow.site ? 'site' : e.narrow.van ? 'van' : 'narrow', e, e.narrow.side < 0 ? 1 : 0);
   add(opt, 'bikeStreet', one(E.filter((e) => e.bikeStreet)));
   must.push({ tag: 'school', goals: [(e) => !!e.school] });
-  { // zebra crossing right after a turn
+  {
     const ze = E.find((e) => e.zebraNear); if (ze) { const n = ze.zebraNear === 'a' ? ze.na : ze.nb, idx = n === ze.na ? 0 : 1;
       const cs = n.conns.filter((c) => c.out === ze && c.outIdx === idx && !c.bike && (c.turn !== 'straight' || n.type === 'roundabout') && c.in.core.len >= 36 && !c.in.dead);
       const c = one(cs); if (c) must.push({ tag: 'zebraTurn', goals: [edgeGoal(c.in.id, c.inIdx), edgeGoal(ze.id, idx)] }); } }
@@ -444,15 +389,10 @@ export function genRoute(seed) {
   { const n = M.nodeList.find((m) => m.type === 'light' && m.sigOff); if (n) { const a = n.arms.find((q) => q.e.kind !== 'main' && q.canIn); if (a) add(opt, 'light2', a.e, a.inIdx); } }
   shuf(opt);
   const n1 = M.edges.n1, b2 = M.edges.v31, park = M.edges[M.role.park], gb = M.edges[M.role.gb];
-  // the Grundfahraufgaben, each junction task at its own junction
-  // (the junctions nearest the emergency-stop street, where the drive ends, keep the route short)
   const gp = pos(gb), sd = (q) => hyp(M.nodes[q.node].x - gp.x, M.nodes[q.node].z - gp.z) * (0.8 + 0.4 * R());
   const sites = cornerSites(M).map((q) => [sd(q), q]).sort((a, b) => a[0] - b[0]).map((x) => x[1]), tasks = pickBasicTasks(R, sites), siteFor = { turn: null, rev: null };
   for (const t of ['rev', 'turn']) if (t === tasks.last || tasks.mid.includes(t)) siteFor[t] = sites.find((q) => q !== siteFor.rev && q !== siteFor.turn && (!siteFor.rev || q.node !== siteFor.rev.node)) || null;
-  // turning round comes wherever it fits best on the way (like the other mandatory items); it is run by build()
   const turnSite = siteFor.turn; if (turnSite) must.push({ tag: 'turn', goals: [edgeGoal(turnSite.A, turnSite.ai)], run: (corner) => corner('turn', turnSite) });
-  // Try every way of putting the mandatory items before or after the Autobahn loop and keep the shortest;
-  // then add optional sights one at a time while the drive stays within about 13 minutes.
   const build = (A0, C0) => {
     for (const k in uses) delete uses[k];
     const A = A0.slice(), C = C0.slice(); let cur = { e: M.edges[START.edge], i: 0 }; const steps = [], tags = []; let fail = false;
@@ -462,7 +402,6 @@ export function genRoute(seed) {
       for (const st of p.steps) { uses[st.out] = (uses[st.out] || 0) + 1; steps.push(st); }
       if (task) steps[steps.length - 1].task = task; if (site) steps[steps.length - 1].site = site; cur = p.end;
     };
-    // a junction task starts on the way into street A; after turning round the car drives back along A
     const corner = (task, q) => {
       go(edgeGoal(q.A, q.ai), task, q); if (fail || task !== 'turn') return;
       steps.push({ node: q.node, out: q.A, back: true }); uses[q.A] = (uses[q.A] || 0) + 1; cur = { e: M.edges[q.A], i: 1 - q.ai };
@@ -481,20 +420,16 @@ export function genRoute(seed) {
   for (let m = 0; m < 1 << must.length; m++) { const A = must.filter((q, k) => m >> k & 1), C = must.filter((q, k) => !(m >> k & 1)), r = build(A, C); if (r && (!best || r.score < best.score)) { best = r; bA = A; bC = C; } }
   if (!best) return false;
   for (const it of opt) { if (best.t > 11.5 * 60) break; const f = R() < 0.5, r = build(f ? bA.concat([it]) : bA, f ? bC : bC.concat([it])); if (r && r.t < 13 * 60 && r.rep <= best.rep + 20) { best = r; if (f) bA = bA.concat([it]); else bC = bC.concat([it]); } }
-  if (tasks.last === 'park') park.bay.side = best.side;   // the parking gap is on the right of the direction the route arrives from
-  M.role.sites = [siteFor.turn, siteFor.rev].filter(Boolean);   // kept free of parked cars (sim/traffic.js)
+  if (tasks.last === 'park') park.bay.side = best.side;
+  M.role.sites = [siteFor.turn, siteFor.rev].filter(Boolean);
   M.route = best.steps; M.info.route = { min: +(best.t / 60).toFixed(1), km: +(best.len / 1000).toFixed(1), tags: best.tags.concat(['lights', 'roundabout', 'rail', 'landstrasse', 'autobahn'], tasks.mid.filter((t) => t === 'gb' || siteFor[t]), [tasks.last]) };
   return true;
 }
 
-// Signal state for traffic approaching node n on edge: 'g', 'y', 'r' or 'ry' (red+yellow).
-// With arrow signals (n.arrows) the left-turn lane of the main road has its own protected phase:
-// A main road straight/right, B main road left arrows, C side roads (left turners there give way to oncoming).
 export function sigState(n, edgeId, t, turn) {
   if (n.arrows) {
     const tt = (((t + (n.sigOff || 0)) % 48) + 48) % 48, ph = (a, g, y) => (tt >= a - 1 && tt < a ? 'ry' : tt >= a && tt < g ? 'g' : tt >= g && tt < y ? 'y' : 'r');
     if (!n.groups[0].includes(edgeId)) {
-      // side roads: right turners with their own green arrow head (n.rarr) may already go while the main road's left turners have their arrow
       if (turn === 'right' && n.rarr && n.rarr.includes(edgeId)) { const b = ph(21, 28, 31); if (b !== 'r') return b; }
       return ph(33, 44, 47);
     }
@@ -505,7 +440,6 @@ export function sigState(n, edgeId, t, turn) {
   return tt < 21.5 ? 'r' : tt < 22.5 ? 'ry' : tt < 35.5 ? 'g' : tt < 38.5 ? 'y' : 'r';
 }
 
-// Does a vehicle on junction path a have to give way to one on path b?
 export function yieldsTo(a, b) {
   const n = a.node;
   if (a.in === b.in) return !!b.bike && !a.bike && a.turn === 'right';
@@ -517,22 +451,18 @@ export function yieldsTo(a, b) {
   const leftRule = a.turn === 'left' && oncoming && b.turn !== 'left';
   if (n.type === 'light') {
     const g = n.groups[0].includes(a.in.id); if (g !== n.groups[0].includes(b.in.id)) return false;
-    // arrow signals: the main road's left turners have their own phase and meet no oncoming traffic
     if (n.arrows && g) return false;
-    return leftRule;   // full green: left turners give way to oncoming traffic (bedingt verträglich)
+    return leftRule;
   }
   if (n.type === 'prio') {
     const pa = n.prio.includes(a.in.id), pb = n.prio.includes(b.in.id);
     if (pb && !pa) return true; if (pa && !pb) return false;
-    // Both on the priority road: whoever leaves it across the other's path (to the "left" of its course) waits
     if (pa) return a.pturn === 'left' && b.pturn !== 'left';
-    // Both waiting on side roads: rechts vor links between them, and left turners give way to oncoming
     return fromRight || leftRule;
   }
   return fromRight || leftRule;
 }
 
-// Which road is the point on? Returns nearest edge with arc length s and signed offset d.
 export function locate(x, z) {
   let best = null;
   for (const e of MAP.edgeList) {
@@ -543,9 +473,6 @@ export function locate(x, z) {
   return best;
 }
 
-// May a post, lamp, tree or other prop stand at the kerb of edge e at arc length s on side sd
-// (1 = right of the edge's a→b direction, as e.bay.side and e.bus.side)? Not in a parking bay (the exam's
-// start and parking bays), not at a bus stop, not at a zebra crossing, with margin m metres either side.
 export function kerbFree(e, s, sd, m) {
   m = m == null ? 2 : m; const b = e.bay;
   if (b && sd === b.side && s > b.s0 - m && s < b.s1 + m) return false;
@@ -554,12 +481,9 @@ export function kerbFree(e, s, sd, m) {
   return true;
 }
 
-// The speed limit on edge e right now. A limit sign with a condition plate (e.cond = { v, when }) applies only while
-// the condition holds: 'wet' (Zusatzzeichen "bei Nässe") on a wet road, 'night' ("22-6 h") at night. env: SIM.env.
 export const condHolds = (when, env) => !!env && ((when === 'wet' && !!env.wet) || (when === 'night' && env.time === 'nacht'));
 export function limitNow(e, env) { return e.cond && condHolds(e.cond.when, env) ? Math.min(e.limit, e.cond.v) : e.limit; }
 
-// Most likely junction path for a vehicle entering node n from edge e with the given indicator.
 export function guessConn(n, e, ind) {
   const list = n.connMap[e.id]; if (!list || !list.length) return null;
   const want = ind < 0 ? 'left' : ind > 0 ? 'right' : 'straight';

@@ -1,15 +1,3 @@
-"""Builds the street props and trees in Blender and writes js/data/models_props.js.
-Run:  blender -b --python tools/build_props.py
-
-Every prop is low-poly game geometry with its colour and ambient occlusion baked into the
-vertex colours, so the simulator can draw thousands of them with one InstancedMesh per prop
-and plain Lambert materials (no textures in the files; leaf, bark and poster textures are
-painted at runtime in js/render/scenery.js).
-
-Axes while modelling: Z up, the prop's front (the side that faces the road) points to -Y,
-its width runs along X. The glTF exporter turns that into the simulator's frame (y up, front +z).
-Trees: wood and leaf cards are separate meshes (<name>_wood, <name>_leaf). Leaf cards carry
-UVs into a 4 x 2 leaf atlas (see LEAF_REGION) and are drawn alpha-tested."""
 import bpy, bmesh, math, os, base64, random
 from mathutils import Vector, Matrix, Quaternion
 from mathutils.bvhtree import BVHTree
@@ -23,9 +11,7 @@ def lin(h):
         return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
     return Vector((c((h >> 16) & 255), c((h >> 8) & 255), c(h & 255)))
 
-# ------------------------------------------------------------------ mesh kit
 class MB:
-    """Collects faces with a colour and optional UVs per corner, then becomes a Blender mesh."""
     def __init__(s): s.V = []; s.F = []
     def vert(s, p): s.V.append(Vector(p)); return len(s.V) - 1
     def face(s, idx, col, uv=None, smooth=False):
@@ -33,7 +19,6 @@ class MB:
     def quad(s, a, b, c, d, col, uv=None, smooth=False):
         s.face([s.vert(a), s.vert(b), s.vert(c), s.vert(d)], col, uv, smooth)
     def box(s, c, size, col, rz=0.0, top=None, uvs=None):
-        """Axis box centred at c (size = full extents), turned rz around Z."""
         hx, hy, hz = size[0] / 2, size[1] / 2, size[2] / 2; R = Matrix.Rotation(rz, 3, 'Z'); C = Vector(c)
         P = [C + R @ Vector((x, y, z)) for z in (-hz, hz) for y in (-hy, hy) for x in (-hx, hx)]
         I = [s.vert(p) for p in P]
@@ -41,13 +26,11 @@ class MB:
         for k, f in enumerate(faces):
             s.face([I[i] for i in f], top if (top is not None and k == 1) else col)
     def beam(s, a, b, t, col, t2=None):
-        """Square-section bar from a to b."""
         a, b = Vector(a), Vector(b); d = b - a; L = d.length; q = d.to_track_quat('Z', 'Y'); t2 = t2 or t
         P = [a + q @ Vector((x, y, z)) for z in (0, L) for y in (-t2 / 2, t2 / 2) for x in (-t / 2, t / 2)]
         I = [s.vert(p) for p in P]
         for f in [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]: s.face([I[i] for i in f], col)
     def tube(s, pts, radii, sides, col, smooth=True, cap0=False, cap1=False, uvlen=1.0, colfn=None):
-        """Generalised cylinder along a polyline, frames carried along by parallel transport."""
         pts = [Vector(p) for p in pts]; n = len(pts)
         T = [(pts[min(i + 1, n - 1)] - pts[max(i - 1, 0)]).normalized() for i in range(n)]
         N = T[0].orthogonal().normalized(); rings = []; acc = 0.0; vv = []
@@ -72,7 +55,6 @@ class MB:
         c = Vector(c); n = Vector(normal).normalized(); u = n.orthogonal().normalized(); v = n.cross(u)
         s.face([s.vert(c + (u * math.cos(2 * math.pi * k / sides) + v * math.sin(2 * math.pi * k / sides)) * r) for k in range(sides)], col)
     def card(s, c, u, v, col, uvr):
-        """Quad centred at c with half-axes u, v, mapped to the UV rectangle uvr = (u0, v0, u1, v1)."""
         c = Vector(c); u0, v0, u1, v1 = uvr
         s.quad(c - u - v, c + u - v, c + u + v, c - u + v, col, [(u0, v0), (u1, v0), (u1, v1), (u0, v1)])
     def build(s, name):
@@ -88,8 +70,6 @@ class MB:
         return o
 
 def bake_ao(o, rays=20, dist=1.2, floor=0.35, ground=True, power=1.2):
-    """Ambient occlusion into the vertex colours: how much of the hemisphere above each corner
-    is blocked by the prop itself and by the ground."""
     me = o.data; bm = bmesh.new(); bm.from_mesh(me); bm.normal_update()
     verts = [v.co.copy() for v in bm.verts]; polys = [[v.index for v in f.verts] for f in bm.faces]
     if ground:
@@ -127,14 +107,11 @@ def export(path, objs):
             bpy.ops.export_scene.gltf(**kw, **extra); return
         except TypeError: continue
 
-# ------------------------------------------------------------------ trees
-# Leaf atlas in js/render/scenery.js: 4 x 2 cells of 256 px; V runs up (Blender convention).
 def LEAF_REGION(i):
     cx, cy = i % 4, 1 - i // 4
     return (cx / 4 + 0.004, cy / 2 + 0.008, (cx + 1) / 4 - 0.004, (cy + 1) / 2 - 0.008)
 
 SPECIES = {
-    # height, trunk radius, crown base (fraction), crown radius, branch elevation, droop, primaries, card size, region, bark colour, leaf tint
     'linde':    dict(H=15.0, R=0.30, base=0.26, CR=4.8, elev=0.95, droop=0.10, n1=7, n2=3, card=3.0, reg=0, bark=0x6b5e52, tint=0xffffff, shape='ovate', shell=46, core=0.5),
     'birke':    dict(H=14.0, R=0.17, base=0.25, CR=3.0, elev=1.05, droop=0.55, n1=8, n2=3, card=2.0, reg=1, bark=0xe9e6df, tint=0xffffff, shape='narrow', shell=34),
     'kastanie': dict(H=12.5, R=0.40, base=0.24, CR=5.8, elev=0.62, droop=0.18, n1=7, n2=3, card=3.4, reg=2, bark=0x5a4c42, tint=0xffffff, shape='dome', shell=50, core=0.52),
@@ -142,24 +119,22 @@ SPECIES = {
 }
 
 def envelope(shape, h):
-    """Crown radius (0..1) at normalised crown height h."""
     h = max(0.0, min(1.0, h))
     if shape == 'ovate': return math.sin(math.pi * h ** 0.75) ** 0.8
     if shape == 'dome': return math.sqrt(max(0.0, 1 - ((h - 0.32) / 0.68) ** 2)) if h > 0.32 else 0.75 + 0.25 * h / 0.32
     if shape == 'narrow': return math.sin(math.pi * h ** 0.65) ** 0.9
-    return 0.55 + 0.45 * math.sin(math.pi * h)  # column
+    return 0.55 + 0.45 * math.sin(math.pi * h)
 
 def deciduous(name, sp, seed):
     rnd = random.Random(seed); P = SPECIES[sp]; H = P['H'] * rnd.uniform(0.92, 1.08)
     wood, wood1, leaf = MB(), MB(), MB()
     bark = lin(P['bark']); reg = LEAF_REGION(P['reg']); c0 = P['base'] * H; ch = H - c0
     centre = Vector((0, 0, c0 + ch * 0.5))
-    def bark_col(i, k, n):  # darker at the foot; birch gets black lenticel marks
+    def bark_col(i, k, n):
         k0 = 0.62 + 0.38 * min(1.0, i / max(1, n - 1) + 0.25)
         c = bark * k0
         if sp == 'birke' and rnd.random() < 0.22: c = Vector((0.03, 0.03, 0.03))
         return c
-    # Trunk: slight lean and wobble, runs into the crown
     lean = Vector((rnd.uniform(-0.04, 0.04), rnd.uniform(-0.04, 0.04), 1)).normalized()
     nt = 7; tp = []; tr = []
     top = H * (0.80 if sp != 'saeule' else 0.92)
@@ -174,7 +149,6 @@ def deciduous(name, sp, seed):
         for j in range(1, nseg + 1):
             dd = (dd + Vector((rnd.uniform(-0.25, 0.25), rnd.uniform(-0.25, 0.25), rnd.uniform(-0.12, 0.12))) - UP * P['droop'] * (0.6 if level == 1 else 1.0) / nseg).normalized()
             p = p + dd * (L / nseg)
-            # Keep the wood inside the crown: no bare twigs poking out of the leaves
             hh = (p.z - c0) / ch; lim = max(0.35, P['CR'] * envelope(P['shape'], hh) * 0.82); rr0 = math.hypot(p.x, p.y)
             if rr0 > lim: p.x *= lim / rr0; p.y *= lim / rr0
             if p.z > c0 + ch * 0.93: p.z = c0 + ch * 0.93
@@ -199,7 +173,6 @@ def deciduous(name, sp, seed):
             p2 = branch([wood], q, d2, L * rnd.uniform(0.35, 0.55), P['R'] * 0.2, 2, 2)
             tips.append(p2[-1])
     tips.append(tp[-1] + Vector((0, 0, ch * 0.25)))
-    # Fill the crown: clusters on the outer shell of the envelope so it reads as one mass, a few inside
     for i in range(P.get('shell', 40)):
         h = (i + rnd.uniform(0.2, 0.8)) / P.get('shell', 40) * 0.9 + 0.08; a = i * 2.39996 + rnd.uniform(-0.3, 0.3)
         rr = P['CR'] * envelope(P['shape'], h) * rnd.uniform(0.72, 0.98)
@@ -207,7 +180,6 @@ def deciduous(name, sp, seed):
     for i in range(10):
         h = rnd.uniform(0.25, 0.8); a = rnd.uniform(0, 6.28); rr = P['CR'] * envelope(P['shape'], h) * rnd.uniform(0.3, 0.6)
         tips.append(Vector((math.cos(a) * rr, math.sin(a) * rr, c0 + ch * h)))
-    # Dense species get a dark inner core so the crown does not look see-through in the middle
     if P.get('core'):
         core = lin(0x2b4523); rings = 6
         for m in (wood, wood1):
@@ -215,12 +187,10 @@ def deciduous(name, sp, seed):
             for j in range(rings + 1):
                 h = 0.12 + 0.8 * j / rings; pts.append((0, 0, c0 + ch * h)); rad.append(max(0.05, P['CR'] * envelope(P['shape'], h) * P['core']))
             m.tube(pts, rad, 7, core, cap0=True, cap1=True, uvlen=3.0)
-    # No lone clusters on sticks: pull every cluster back inside the crown envelope
     for i, q in enumerate(tips):
         h = (q.z - c0) / ch; lim = P['CR'] * envelope(P['shape'], h) * 1.02 + 0.3; r = math.hypot(q.x, q.y)
         if r > lim: tips[i] = Vector((q.x * lim / r, q.y * lim / r, q.z))
         if q.z > H * 1.02: tips[i].z = H * 1.02
-    # Leaf clusters: crossed cards facing mostly sideways, one flatter card for cover from below
     tint = lin(P['tint']); cs = P['card']
     for q in tips:
         out = (q - centre); out.z *= 0.6; od = out.length / max(P['CR'], ch / 2); out = out.normalized() if out.length > 1e-3 else UP
@@ -233,7 +203,6 @@ def deciduous(name, sp, seed):
             if v.z < 0: v = -v
             rot = Quaternion(n, rnd.uniform(-0.6, 0.6)); u = rot @ u; v = rot @ v
             c = q + out * s * 0.25 + Vector((rnd.uniform(-0.3, 0.3), rnd.uniform(-0.3, 0.3), rnd.uniform(-0.2, 0.3)))
-            # Inner and lower leaves are darker (self shadowing); a little colour variation per card
             ao = 0.5 + 0.5 * min(1.0, od) ** 0.8; ao *= 0.82 + 0.18 * min(1.0, max(0.0, (c.z - c0) / ch + 0.2))
             var = rnd.uniform(0.88, 1.1); col = Vector((tint.x * ao * var, tint.y * ao * var * rnd.uniform(0.97, 1.03), tint.z * ao * var))
             uvr = reg if rnd.random() < 0.5 else (reg[2], reg[1], reg[0], reg[3])
@@ -241,7 +210,6 @@ def deciduous(name, sp, seed):
     return [wood.build(name + '_wood'), wood1.build(name + '_wood1'), leaf.build(name + '_leaf')]
 
 def conifer(name, seed):
-    """Fichte: straight trunk, whorls of drooping branch cards that shrink towards the tip."""
     rnd = random.Random(seed); H = 17.0 * rnd.uniform(0.9, 1.1); wood, leaf = MB(), MB()
     bark = lin(0x5c4a3c); reg = LEAF_REGION(3); reg2 = LEAF_REGION(7)
     wood.tube([(0, 0, 0), (0, 0, H * 0.5), (0, 0, H * 0.97)], [0.32, 0.18, 0.03], 6, None, colfn=lambda i, k: bark * (0.7 + 0.3 * i), uvlen=1.2)
@@ -250,12 +218,11 @@ def conifer(name, seed):
         h = z / H; L = 3.3 * (1 - h) ** 0.95 + 0.35; nb = 6 if h < 0.75 else 5; a0 = rnd.uniform(0, 6.28)
         for b in range(nb):
             a = a0 + b * 6.283 / nb + rnd.uniform(-0.25, 0.25); d = Vector((math.cos(a), math.sin(a), 0))
-            dr = 0.28 + 0.25 * rnd.random()  # droop
+            dr = 0.28 + 0.25 * rnd.random()
             tip = Vector((0, 0, z)) + d * L + Vector((0, 0, -dr * L))
             mid = Vector((0, 0, z)) + d * (L * 0.5) + Vector((0, 0, -dr * L * 0.3))
             side = d.cross(UP).normalized() * (L * 0.55 + 0.35)
             ao = 0.48 + 0.52 * min(1.0, h * 1.25 + 0.15); var = rnd.uniform(0.9, 1.08); col = Vector((ao * var,) * 3)
-            # Two cards in a shallow V so the branch has body from the side
             r = reg if (wi + b) % 2 else reg2
             for sg in (1, -1):
                 up = Vector((0, 0, 0.18 * L)) * sg
@@ -263,42 +230,35 @@ def conifer(name, seed):
                 leaf.quad(o - side * 0.15 + up * 0.3, tip - side * 0.25 + up, tip + side * 0.25 + up, o + side * 0.15 + up * 0.3, col,
                           [(r[0], r[1]), (r[2], r[1]), (r[2], r[3]), (r[0], r[3])])
         z += 0.55 + rnd.uniform(-0.08, 0.1); wi += 1
-    # Dark core cone: the shaded inside of the tree, so it does not look like a skeleton
     pts = []; rad = []
     for j in range(7):
         z2 = 1.4 + (H - 1.8) * j / 6; h = z2 / H; pts.append((0, 0, z2)); rad.append(max(0.05, (3.3 * (1 - h) ** 0.95 + 0.35) * 0.42))
     wood.tube(pts, rad, 8, lin(0x2a3f24), cap0=True, uvlen=3.0)
-    # Leader at the top
     c = Vector((0, 0, H - 0.4)); leaf.card(c, Vector((0.35, 0, 0)), Vector((0, 0, 0.7)), Vector((1, 1, 1)), (reg[0], reg[1], reg[2], reg[3]))
     leaf.card(c, Vector((0, 0.35, 0)), Vector((0, 0, 0.7)), Vector((1, 1, 1)), (reg[0], reg[1], reg[2], reg[3]))
     w = wood.build(name + '_wood')
-    # The mid LOD reuses the same trunk
     w1 = MB(); w1.tube([(0, 0, 0), (0, 0, H * 0.97)], [0.32, 0.03], 5, bark * 0.8)
     w1.tube(pts, rad, 6, lin(0x2a3f24), cap0=True, uvlen=3.0)
     return [w, w1.build(name + '_wood1'), leaf.build(name + '_leaf')]
 
-# ------------------------------------------------------------------ street furniture
 ANTH = lin(0x3f444a); GALV = lin(0x9ea4a8); STEEL = lin(0xb9bec2); DARK = lin(0x1b1d20); WHITE = lin(0xf2f2ee)
 
 def lamp_led():
     m = MB(); H = 8.0
-    m.cyl((0, 0, 0), (0, 0, 0.06), 0.17, 0.16, 18, ANTH * 0.8)                 # foot flange
+    m.cyl((0, 0, 0), (0, 0, 0.06), 0.17, 0.16, 18, ANTH * 0.8)
     m.cyl((0, 0, 0.06), (0, 0, 0.5), 0.13, 0.12, 18, ANTH * 0.9)
-    m.box((0, -0.123, 0.3), (0.07, 0.012, 0.22), ANTH * 0.7)                  # maintenance door
-    m.cyl((0, 0, 0.5), (0, 0, 0.56), 0.125, 0.105, 18, ANTH * 0.85)            # collar
+    m.box((0, -0.123, 0.3), (0.07, 0.012, 0.22), ANTH * 0.7)
+    m.cyl((0, 0, 0.5), (0, 0, 0.56), 0.125, 0.105, 18, ANTH * 0.85)
     m.cyl((0, 0, 0.56), (0, 0, H), 0.1, 0.055, 18, ANTH)
-    # Short arm tilted up 8 degrees towards the road, slim flat LED head
     a0 = Vector((0, 0, H - 0.05)); a1 = a0 + Vector((0, -1.25, 0.17))
     m.tube([a0, a0 + Vector((0, -0.35, 0.03)), a1], [0.045, 0.04, 0.035], 12, ANTH)
     hc = a1 + Vector((0, -0.32, 0.02)); R = Matrix.Rotation(-0.14, 3, 'X')
-    # housing with a chamfered top (two stacked boxes), cooling fins, and the LED panel underneath
     for (dx, dy, dz, sx, sy, sz, col) in ((0, 0, -0.01, 0.34, 0.72, 0.07, ANTH), (0, -0.01, 0.04, 0.28, 0.64, 0.04, ANTH * 1.1), (0, 0.02, -0.05, 0.27, 0.56, 0.02, lin(0xd9dde0)),
                                           (0.09, -0.05, 0.065, 0.015, 0.4, 0.012, ANTH * 0.8), (0, -0.05, 0.065, 0.015, 0.4, 0.012, ANTH * 0.8), (-0.09, -0.05, 0.065, 0.015, 0.4, 0.012, ANTH * 0.8)):
         c = hc + R @ Vector((dx, dy, dz)); m.box(c, (sx, sy, sz), col)
     return m
 
 def lamp_peitsche():
-    """Peitschenmast: galvanised pole that bends over into a horizontal tip with the luminaire."""
     m = MB(); H = 9.0; pts = [(0, 0, 0), (0, 0, 3), (0, 0, H - 2.2)]; rad = [0.12, 0.1, 0.075]
     for i in range(1, 9):
         a = i / 8 * math.pi / 2; R = 1.9
@@ -307,40 +267,34 @@ def lamp_peitsche():
     m.tube(pts, rad, 14, GALV, cap1=True)
     m.cyl((0, 0, 0), (0, 0, 0.35), 0.15, 0.14, 16, GALV * 0.8)
     m.cyl((0, 0, 0.35), (0, 0, 0.4), 0.14, 0.12, 16, GALV * 0.85)
-    # Luminaire: flat elongated body with a light bowl underneath
     c = Vector((0, -2.75, H - 0.33))
     m.box(c, (0.36, 0.8, 0.13), lin(0x8d9296)); m.box(c + Vector((0, 0.02, -0.08)), (0.28, 0.62, 0.04), lin(0xe7ebee))
     return m
 
 def lamp_post():
-    """Residential post-top luminaire (Tempo-30 streets): slim pole, cylinder head with a cap."""
     m = MB(); H = 4.4
-    m.cyl((0, 0, 0), (0, 0, 0.3), 0.1, 0.085, 14, ANTH * 0.85)                 # base sleeve
+    m.cyl((0, 0, 0), (0, 0, 0.3), 0.1, 0.085, 14, ANTH * 0.85)
     m.cyl((0, 0, 0.3), (0, 0, H), 0.07, 0.045, 14, ANTH)
     m.cyl((0, 0, H), (0, 0, H + 0.08), 0.12, 0.12, 20, ANTH)
     m.cyl((0, 0, H + 0.08), (0, 0, H + 0.52), 0.19, 0.19, 20, lin(0xe9ecee))
-    for k in range(4):                                                         # slim struts in front of the diffuser
+    for k in range(4):
         a = k * math.pi / 2; m.box((0.195 * math.cos(a), 0.195 * math.sin(a), H + 0.3), (0.018, 0.018, 0.44), ANTH, rz=a)
     m.cyl((0, 0, H + 0.52), (0, 0, H + 0.62), 0.25, 0.2, 20, ANTH)
     m.cyl((0, 0, H + 0.62), (0, 0, H + 0.7), 0.1, 0.03, 12, ANTH)
     return m
 
 def shelter():
-    """Wartehäuschen: anthracite frame, glass back and sides, flat roof, bench, timetable, lit poster."""
     m = MB(); g = MB(); lit = MB(); W, D, H = 4.0, 1.5, 2.45; fr = lin(0x50565c)
     for x in (-W / 2, W / 2):
         for y in (-D / 2, D / 2): m.box((x, y, H / 2), (0.07, 0.07, H), fr)
     m.box((0, 0.05, H + 0.07), (W + 0.3, D + 0.4, 0.12), lin(0x5a6066), top=lin(0x7c8288))
-    m.box((0, -D / 2 - 0.12, H + 0.07), (W + 0.3, 0.04, 0.16), lin(0x2a6fb5))  # blue fascia band
+    m.box((0, -D / 2 - 0.12, H + 0.07), (W + 0.3, 0.04, 0.16), lin(0x2a6fb5))
     m.box((0, D / 2, H - 0.05), (W, 0.05, 0.08), fr); m.box((0, D / 2, 0.15), (W, 0.05, 0.06), fr)
-    # Glass: back wall and one side (the other side is the poster box)
     gc = lin(0xbcd4dc)
     g.quad((-W / 2, D / 2, 0.18), (W / 2, D / 2, 0.18), (W / 2, D / 2, H - 0.1), (-W / 2, D / 2, H - 0.1), gc)
     g.quad((W / 2, D / 2 - 0.03, 0.18), (W / 2, -D / 2 + 0.05, 0.18), (W / 2, -D / 2 + 0.05, H - 0.1), (W / 2, D / 2 - 0.03, H - 0.1), gc)
-    # Dotted safety band on the glass
     for x in range(-9, 10):
         m.box((x * 0.2, D / 2 - 0.004, 1.45), (0.07, 0.004, 0.07), WHITE)
-    # City-Light poster box at the left side, lit from inside
     m.box((-W / 2, 0, 1.2), (0.16, D - 0.05, 2.2), fr)
     for sx in (-1, 1):
         lit.quad((-W / 2 + sx * 0.085, D / 2 - 0.15, 0.25) if sx < 0 else (-W / 2 + 0.085, -D / 2 + 0.15, 0.25),
@@ -348,11 +302,9 @@ def shelter():
                  (-W / 2 + sx * 0.085, -D / 2 + 0.15, 2.15) if sx < 0 else (-W / 2 + 0.085, D / 2 - 0.15, 2.15),
                  (-W / 2 + sx * 0.085, D / 2 - 0.15, 2.15) if sx < 0 else (-W / 2 + 0.085, -D / 2 + 0.15, 2.15),
                  WHITE, [(0, 0), (1, 0), (1, 1), (0, 1)])
-    # Bench on two brackets, slats facing the road
     for x in (-1.2, 0.6):
         m.box((x, D / 2 - 0.25, 0.25), (0.05, 0.45, 0.5), fr)
     for k in range(3): m.box((-0.3, D / 2 - 0.42 + k * 0.13, 0.48), (2.4, 0.1, 0.035), lin(0xa06a3a))
-    # Timetable case on a post at the front right, and a small "H" board up on the roof edge
     m.box((W / 2 + 0.45, -D / 2, 1.0), (0.07, 0.07, 2.0), fr); m.box((W / 2 + 0.45, -D / 2 - 0.05, 1.45), (0.55, 0.05, 0.7), fr)
     m.box((W / 2 + 0.45, -D / 2 - 0.08, 1.45), (0.48, 0.01, 0.62), lin(0xf4f2ea))
     for k in range(8): m.box((W / 2 + 0.45, -D / 2 - 0.09, 1.7 - k * 0.07), (0.38, 0.004, 0.012), lin(0x3a3f45))
@@ -389,7 +341,6 @@ def bikerack():
     return m
 
 def bicycle():
-    """Parked bike, frame white so the instance colour paints it; tyres stay dark."""
     m = MB(); tyre = lin(0x1a1a1a); fr = WHITE; rw = 0.34
     for cx in (-0.52, 0.52):
         pts = [(cx + rw * math.cos(a), 0, rw + rw * math.sin(a)) for a in [i / 14 * 2 * math.pi for i in range(15)]]
@@ -400,11 +351,10 @@ def bicycle():
         m.beam(a, b, 0.035, fr)
     m.beam(seat, seat + Vector((0, 0, 0.1)), 0.02, STEEL); m.box(seat + Vector((-0.02, 0, 0.12)), (0.24, 0.1, 0.05), DARK)
     m.beam(head, head + Vector((-0.06, 0, 0.12)), 0.03, STEEL); m.beam(head + Vector((-0.06, -0.28, 0.12)), head + Vector((-0.06, 0.28, 0.12)), 0.025, DARK)
-    m.box((-0.52, 0, 0.62), (0.34, 0.14, 0.02), STEEL)  # rear rack
+    m.box((-0.52, 0, 0.62), (0.34, 0.14, 0.02), STEEL)
     return m
 
 def litfass():
-    """Litfaßsäule: dark green cast plinth and cornice, posters on the drum (separate textured mesh)."""
     m = MB(); p = MB(); gr = lin(0x2e4a3b); R = 0.62
     m.cyl((0, 0, 0), (0, 0, 0.35), R + 0.08, R + 0.06, 20, gr); m.cyl((0, 0, 0.35), (0, 0, 0.45), R + 0.04, R + 0.02, 20, gr * 1.1)
     m.cyl((0, 0, 2.95), (0, 0, 3.08), R + 0.03, R + 0.1, 20, gr); m.cyl((0, 0, 3.08), (0, 0, 3.2), R + 0.1, R + 0.1, 20, gr * 1.1)
@@ -415,19 +365,17 @@ def litfass():
     return m, p
 
 def glass_bin():
-    """One Glascontainer (Weiß/Braun/Grün by instance colour): body white, lid and holes dark."""
     m = MB(); W, D, H = 1.35, 1.3, 1.55
     m.box((0, 0, H / 2 + 0.06), (W, D, H), WHITE, top=WHITE * 0.95)
     m.box((0, 0, H + 0.09), (W * 0.9, D * 0.9, 0.08), lin(0x9a9a9a))
-    m.box((0, 0, H + 0.2), (0.3, 0.3, 0.2), lin(0x777777))  # lifting knob
+    m.box((0, 0, H + 0.2), (0.3, 0.3, 0.2), lin(0x777777))
     for x in (-0.35, 0.35): m.disc((x, -D / 2 - 0.003, H - 0.25), 0.12, (0, -1, 0), 10, DARK)
-    m.box((0, -D / 2 - 0.004, 0.8), (W * 0.8, 0.004, 0.28), lin(0xf4f4f0))  # label plate
+    m.box((0, -D / 2 - 0.004, 0.8), (W * 0.8, 0.004, 0.28), lin(0xf4f4f0))
     for x in (-0.5, 0.5):
         for y in (-0.45, 0.45): m.box((x, y, 0.03), (0.12, 0.12, 0.06), DARK)
     return m
 
 def fence_jaeger():
-    """Jägerzaun: crossed diagonal laths between two posts, 2.5 m bay."""
     m = MB(); w = lin(0x8a6743); L = 2.5; h = 0.95
     for x in (-L / 2, L / 2): m.box((x, 0, h / 2 + 0.05), (0.08, 0.08, h + 0.1), w * 0.85)
     for k in range(-4, 5):
@@ -439,7 +387,6 @@ def fence_jaeger():
     return m
 
 def fence_metal():
-    """Doppelstabmatte: anthracite welded mesh fence, posts every 2.5 m."""
     m = MB(); c = lin(0x33373c); L = 2.5; h = 1.03
     m.box((-L / 2, 0, h / 2 + 0.05), (0.06, 0.06, h + 0.1), c)
     for z in (0.1, 0.12, 0.55, 0.57, h, h + 0.02): m.box((0, 0, z), (L, 0.012, 0.008), c)
@@ -453,7 +400,6 @@ def wall_garden():
     return m
 
 def hedge():
-    """2.5 m of trimmed hedge with a lumpy surface (textured in the simulator with a leaf tile)."""
     m = MB(); rnd = random.Random(5); L, D, H = 2.5, 0.7, 1.25; nx, nz = 6, 3
     g = lin(0xffffff)
     def P(x, y, z):
@@ -461,7 +407,6 @@ def hedge():
         return Vector((x, y * n, z * (1 + 0.03 * math.sin(x * 6.3)) if z > 0.1 else z))
     def strip(fn):
         pass
-    # front, back, top: grids so the noise shows; UVs in metres
     for sy in (-1, 1):
         for i in range(nx):
             for j in range(nz):
@@ -480,7 +425,6 @@ def hedge():
 def wheelie_bin():
     m = MB(); W, D, H = 0.58, 0.72, 1.0
     q = [(-W / 2, -D / 2, 0.06), (W / 2, -D / 2, 0.06), (W / 2 + 0.03, -D / 2 - 0.03, H), (-W / 2 - 0.03, -D / 2 - 0.03, H)]
-    # tapered body as a box with a slightly wider top
     m.box((0, 0, (H + 0.06) / 2), (W, D, H - 0.06), WHITE)
     m.box((0, -0.02, H + 0.03), (W + 0.06, D + 0.1, 0.06), WHITE * 0.85)
     m.box((0, D / 2 + 0.04, H - 0.05), (W * 0.8, 0.06, 0.05), DARK)
@@ -488,7 +432,6 @@ def wheelie_bin():
     return m
 
 def garage():
-    """Fertiggarage, 3 x 6 m, flat roof with drip edge, up-and-over door facing the road."""
     m = MB(); W, D, H = 3.0, 6.0, 2.6; wall = WHITE * 0.95; door = lin(0xd8d8d2)
     m.box((0, 0, H / 2), (W, D, H), wall)
     m.box((0, 0, H + 0.05), (W + 0.1, D + 0.1, 0.1), lin(0x9a9a96), top=lin(0x6e6e6a))
@@ -513,7 +456,6 @@ def satdish():
     return m
 
 def balcony():
-    """Balcony slab with a coloured parapet panel (instance colour) on steel posts, 3 m wide."""
     m = MB(); W, D = 3.0, 1.35; c = WHITE
     m.box((0, -D / 2, 0.09), (W, D, 0.18), lin(0xd6d3cc), top=lin(0xbfbbb3))
     for x in (-W / 2 + 0.03, W / 2 - 0.03):
@@ -540,17 +482,12 @@ def postbox():
     return m
 
 def cabinet():
-    """Grey street cabinet (telecom / power distribution) on the pavement."""
     m = MB(); c = lin(0xc2c0b4)
     m.box((0, 0, 0.62), (0.95, 0.34, 1.24), c, top=c * 0.85); m.box((0, -0.175, 0.62), (0.01, 0.01, 1.1), lin(0x8a897f))
     m.box((0.2, -0.176, 0.8), (0.04, 0.01, 0.12), DARK); m.box((-0.2, -0.176, 0.8), (0.04, 0.01, 0.12), DARK)
     return m
 
-# ------------------------------------------------------------------ compact files
 def compact_glb(path, keep_uv):
-    """Rewrites the exported GLB small enough to embed: positions as int16 millimetres
-    (KHR_mesh_quantization, undone by a node scale of 0.001), UVs as uint16, colours as
-    uint8, no normals (the simulator recomputes them), uint16 indices."""
     import json, struct
     b = open(path, 'rb').read(); n = struct.unpack('<I', b[12:16])[0]; J = json.loads(b[20:20 + n])
     o = 20 + n; bn = struct.unpack('<I', b[o:o + 4])[0]; BIN = b[o + 8:o + 8 + bn]
@@ -584,7 +521,6 @@ def compact_glb(path, keep_uv):
         A = {'POSITION': put(pos, 5122, 'VEC3', len(P), 8, 34962, False, (mn, mx))}
         def lin2s(c):
             c = max(0.0, min(1.0, c)); return c * 12.92 if c <= 0.0031308 else 1.055 * c ** (1 / 2.4) - 0.055
-        # Colours stored sRGB-encoded in 8 bits (enough precision in the darks); the loader decodes them
         A['COLOR_0'] = put(b''.join(struct.pack('<BBBB', *[round(lin2s(c[k]) * 255) for k in range(3)], 255) for c in C), 5121, 'VEC4', len(P), 4, 34962, True)
         if keep_uv(name):
             T = read(at['TEXCOORD_0'])
@@ -600,7 +536,6 @@ def compact_glb(path, keep_uv):
     out = struct.pack('<III', 0x46546C67, 2, 12 + 8 + len(js) + 8 + len(nb)) + struct.pack('<II', len(js), 0x4E4F534A) + js + struct.pack('<II', len(nb), 0x004E4942) + bytes(nb)
     open(path, 'wb').write(out)
 
-# ------------------------------------------------------------------ build
 def run():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     os.makedirs(os.path.join(ROOT, 'models'), exist_ok=True)
@@ -631,7 +566,7 @@ def run():
     for n in ('trees', 'street'):
         with open(os.path.join(ROOT, 'models', 'props_' + n + '.glb'), 'rb') as f: out[n] = base64.b64encode(f.read()).decode()
     with open(os.path.join(ROOT, 'js', 'data', 'models_props.js'), 'w') as f:
-        f.write("// Street props and trees built by tools/build_props.py (Blender), embedded as GLB (ES module)\nexport const MODELS_PROPS = {\n" + ''.join("  %s: '%s',\n" % (k, v) for k, v in out.items()) + "};\n")
+        f.write("export const MODELS_PROPS = {\n" + ''.join("  %s: '%s',\n" % (k, v) for k, v in out.items()) + "};\n")
     print('MODELS_PROPS', {k: len(v) for k, v in out.items()})
 
 run()

@@ -1,6 +1,3 @@
-// Sound: engine note that follows engine speed and load, tyre and wind noise, passing traffic,
-// indicator relay, level-crossing bell, and the examiner's voice (recorded clips, with the
-// browser's speech as a fallback).
 import { clamp, hyp } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { TR, railClosed } from '../sim/traffic.js';
@@ -20,7 +17,6 @@ export function audioInit() {
     const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q || 0.7;
     const g = ctx.createGain(); g.gain.value = 0; src.connect(f); f.connect(g); g.connect(master); src.start(); return { f, g };
   };
-  // Engine: firing frequency plus half and double order, through a filter that opens with load
   const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 220; lp.Q.value = 1.2;
   const eg = ctx.createGain(); eg.gain.value = 0; lp.connect(eg); eg.connect(master);
   const osc = (type, vol) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; g.gain.value = vol; o.connect(g); g.connect(lp); o.start(); return o; };
@@ -29,7 +25,6 @@ export function audioInit() {
   for (const f of [415, 520]) { const h = ctx.createOscillator(); h.type = 'square'; h.frequency.value = f; h.connect(hg); h.start(); }
   audio = { ctx, master, o, lp, eg, hg, road: noise('bandpass', 480, 0.6), wind: noise('highpass', 1700, 0.5), pass: noise('bandpass', 800, 0.9), rumble: noise('lowpass', 110, 0.8), tickOn: false, bellT: 0 };
 }
-// Short one-off sounds
 export function sfx(kind) {
   if (!audio) return; const c = audio.ctx, t = c.currentTime;
   const blip = (freq, dur, vol, type, at) => { const o = c.createOscillator(), g = c.createGain(); o.type = type || 'sine'; o.frequency.value = freq; g.gain.setValueAtTime(vol, t + (at || 0)); g.gain.exponentialRampToValueAtTime(0.0001, t + (at || 0) + dur); o.connect(g); g.connect(audio.master); o.start(t + (at || 0)); o.stop(t + (at || 0) + dur + 0.02); };
@@ -76,7 +71,7 @@ export function speak(de, en) {
       const rank = (x) => (/premium|enhanced|neural|natural|siri/i.test(x.name) ? 0 : /google/i.test(x.name) ? 1 : x.localService ? 2 : 3);
       const v = speechSynthesis.getVoices().filter((x) => (eng ? /^en/i : /^de/i).test(x.lang)).sort((p, q) => rank(p) - rank(q))[0]; if (v) u.voice = v;
       speechSynthesis.speak(u);
-    } catch (e) { /* speech not available */ }
+    } catch (e) { }
   };
   const file = VOICE[eng ? 'en' : 'de'][txt];
   if (!file) { fallback(); return; }

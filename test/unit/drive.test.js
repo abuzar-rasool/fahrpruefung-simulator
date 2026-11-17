@@ -1,4 +1,3 @@
-// One drive (js/sim/drive.js): setting it up and putting the car back on the road after a crash.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAP, START, locate } from '../../js/core/map.js';
@@ -21,7 +20,7 @@ test('a new exam starts with the car standing in its parking bay, handbrake on, 
 
 test('after a crash the car is put back on the road, standing, and the drive goes on', () => {
   town(7); startSimDrive('demo');
-  for (let i = 0; i < 60 * 90; i++) driveStep(DT, {}, null);   // the demonstration driver takes it into town
+  for (let i = 0; i < 60 * 90; i++) driveStep(DT, {}, null);
   EX.crash = { de: 'Test', en: 'Test' }; P.v = 4;
   recoverCar();
   const at = locate(P.x, P.z);
