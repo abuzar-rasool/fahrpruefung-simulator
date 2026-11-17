@@ -5,7 +5,7 @@ import { clamp, hyp } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { TR, railClosed } from '../sim/traffic.js';
 import { P } from '../sim/player.js';
-import { VOICE } from './voice.js';
+import { VOICE } from '../data/voice.js';
 
 export let audio = null, voiceEl = null;
 

@@ -24,7 +24,7 @@ export default [
     rules: strict,
   },
   { // browser tests: the functions given to page.evaluate() run inside the game page (game names via dev/debug.js)
-    files: ['test/e2e/**/*.js', 'test/helpers/browser.js', 'tools/ht_e2e.js'],
+    files: ['test/e2e/**/*.js', 'test/helpers/browser.js', 'tools/ht_e2e.js', 'tools/botdrive.js'],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
     rules: { 'no-undef': 'off' },
   },

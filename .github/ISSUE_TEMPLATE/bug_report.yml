@@ -1,0 +1,25 @@
+name: Bug
+description: Something does not work or looks wrong
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, what happened instead?
+    validations:
+      required: true
+  - type: input
+    id: town
+    attributes:
+      label: Town number and mode
+      description: The town number from the menu or the report (for example 43051, exam).
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and computer
+      placeholder: Chrome 131 on macOS, webcam on
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshot or console output

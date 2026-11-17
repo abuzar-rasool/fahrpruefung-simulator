@@ -22,13 +22,14 @@ export function startSimDrive(mode) {
   updatePlayerNav(P); P.navEv.length = 0;
 }
 
-// One fixed simulation step. ctl: the controls snapshot (input/controls.js readControls); looks(dt): the looks the
-// driver makes this step (input/look.js), or null. The demonstration driver drives and looks by itself.
+// One fixed simulation step. ctl: the controls snapshot (input/controls.js readControls); looks(dt): turns the view and
+// returns the looks made this step (input/look.js), or null headless. The demonstration driver drives and looks by itself.
 export function driveStep(dt, ctl, looks) {
   if (AP.on) { apStep(dt, P); P.sv = AP.rev ? -P.v : P.v; if (AP.wheel != null) P.wheel += (AP.wheel - P.wheel) * 0.25; else P.wheel += (clamp(P.yawRate / Math.max(P.v, 2) * CAR.L * CAR.ratio, -WHEEL_MAX, WHEEL_MAX) - P.wheel) * 0.2; const t = EX.t; P.apLook = t - EX.look.shL < 0.05 ? 'shL' : t - EX.look.shR < 0.05 ? 'shR' : t - EX.look.mirror < 0.05 ? 'mirror' : null; }
   else { P.apLook = null; SIM.offroad = !!(P.loc && !P.jx && EX.ab.zone == null && P.loc.dist > P.loc.e.hw + 0.4 && !EX.inBay); playerStep(dt, { mouse: SIM.opt.steer === 'mouse', offroad: SIM.offroad, sens: SIM.opt.steerSens, isa: SIM.opt.isa && SIM.help ? (isFinite(EX.limitNow) ? EX.limitNow : 130) : 0, trans: SIM.opt.trans, wet: !!(SIM.env && SIM.env.wet), wheelDeg: SIM.opt.wheelDeg }, ctl); }
   P.waitT = P.v < 0.3 ? P.waitT + dt : 0;
-  if (looks && !AP.on) for (const k of looks(dt)) exLook(k);
+  // the view follows every look (also the demonstration driver's); the examiner gets the driver's own looks
+  if (looks) { const seen = looks(dt); if (!AP.on) for (const k of seen) exLook(k); }
   updatePlayerNav(P); trafficStep(dt); exStep(dt);
   // Comfort indicator: switches off by itself once an Autobahn lane change is complete
   if (EX.ab.zone != null && P.ind && !AP.on) { if (EX.t - EX.ab.lcT > 1.5 && EX.t - EX.ab.lcT < 1.7 && Math.abs(P.v * Math.sin(P.h)) < 0.3) P.ind = 0; }

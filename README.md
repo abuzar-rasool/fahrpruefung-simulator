@@ -1,0 +1,199 @@
+<div align="center">
+
+<img src="docs/images/drive.jpg" alt="Driving through a German town in the simulator, with the examiner's instruction and the sat-nav" width="100%">
+
+<h1>Fahrprüfung Simulator</h1>
+
+<p><strong>Practise the German driving test (Klasse B) in your browser, with an examiner who watches every mirror check and shoulder check.</strong></p>
+
+<p>
+  <img alt="Runs in the browser" src="https://img.shields.io/badge/runs_in-the_browser-2b6cb0">
+  <img alt="No install" src="https://img.shields.io/badge/install-none-2f855a">
+  <img alt="German and English" src="https://img.shields.io/badge/language-Deutsch_%C2%B7_English-c05621">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-115_passing-2f855a">
+  <img alt="Logic coverage" src="https://img.shields.io/badge/logic_coverage-92%25-2f855a">
+  <img alt="Licence" src="https://img.shields.io/badge/licence-all_rights_reserved-4a5568">
+</p>
+
+<p>
+  <a href="#-about">About</a> ·
+  <a href="#-screenshots">Screenshots</a> ·
+  <a href="#-features">Features</a> ·
+  <a href="#-getting-started">Getting started</a> ·
+  <a href="#-how-to-drive">How to drive</a> ·
+  <a href="#-faq">FAQ</a> ·
+  <a href="#-for-developers">For developers</a> ·
+  <a href="#-roadmap">Roadmap</a>
+</p>
+
+</div>
+
+---
+
+## 📖 About
+
+Most people who fail the practical driving test in Germany do not fail because they cannot steer. They fail because
+they **forget to look**: no shoulder check before turning, a late mirror check, a missed car from the right.
+
+Fahrprüfung Simulator lets you practise exactly that, as often as you like, before your next lesson:
+
+- You drive a real exam route through a German town, on country roads and on the Autobahn.
+- An **examiner** sits next to you and gives directions the way a real examiner does ("Bitte biegen Sie an der
+  nächsten Kreuzung rechts ab") and marks every mistake by the official task catalogue (*Fahraufgabenkatalog*).
+- With **head tracking**, you turn your head like in a real car. Your webcam sees it, and the view turns with you.
+  So you train the real movement, not a key press. The camera picture never leaves your computer.
+- At the end you get a **report sheet** like the real test form: passed, borderline or failed, every fault with
+  the time it happened, and a short tip on how to do it right.
+
+Every town is different, but a town number always gives the same town and route again, so you can repeat a drive.
+
+## 📸 Screenshots
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/shoulder-check.jpg" alt="Shoulder check to the left: the view turns to the blind spot"><br><sub><b>Shoulder check.</b> Turn your head and look into the blind spot, like in a real car.</sub></td>
+    <td width="50%"><img src="docs/images/autobahn.jpg" alt="Merging onto the Autobahn"><br><sub><b>Autobahn.</b> Merging, lane changes and taking the exit.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/night-rain.jpg" alt="Driving at night in the rain"><br><sub><b>Night and rain.</b> Lights and wipers count, too.</sub></td>
+    <td><img src="docs/images/report.jpg" alt="The report sheet after the drive"><br><sub><b>Report sheet.</b> Modelled on the official test form.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/menu.jpg" alt="The main menu"><br><sub><b>Four ways to drive.</b> Test, practice with help, free driving, or watch a demonstration.</sub></td>
+    <td><img src="docs/images/head-tracking-setup.jpg" alt="Setting up head tracking"><br><sub><b>Head tracking in one minute.</b> Any webcam. The video stays on your device.</sub></td>
+  </tr>
+</table>
+
+## ✨ Features
+
+**The exam**
+- 🧑‍✈️ An examiner who speaks (German, with English subtitles) and grades like the real test: minor faults,
+  serious faults, and faults that end the test.
+- 🗺️ Exam routes with everything the test asks for: right before left, priority roads, traffic lights with turn
+  arrows, stop signs, roundabouts, zebra crossings, a level crossing, a 30 zone near a school, a traffic-calmed
+  street, a narrow section, country roads and the Autobahn.
+- 🅿️ The basic tasks: reverse parallel parking and an emergency stop.
+- ⚠️ Surprises like in real traffic: a car pulling out, a door that opens, a ball and a child on the road, a bus
+  at its stop, an ambulance with blue lights.
+- 📝 A report sheet with your rating in the five official competence areas.
+
+**Practising**
+- 👀 Head tracking with any webcam, or keys (M = mirror, Y/Z = left shoulder, X = right shoulder).
+- 🎓 Practice mode with sat-nav, speed limit, look reminders and instant feedback.
+- ▶️ A demonstration drive that shows how a careful driver does the whole route.
+- 🌦️ Day, evening, night, rain and fog. Automatic or manual gearbox.
+- 🎮 Keyboard, gamepad or steering wheel with pedals.
+
+**Privacy**
+- 🔒 Everything runs in your browser. No account, no tracking, no data leaves your computer. The camera picture
+  for head tracking is analysed on your device and never stored or sent.
+
+## 🚀 Getting started
+
+You need a desktop browser (Chrome, Edge, Firefox or Safari) and, for head tracking, a webcam.
+
+```bash
+git clone https://github.com/abuzar-rasool/fahrpruefung-simulator.git
+cd fahrpruefung-simulator
+npm start
+```
+
+Then open **http://localhost:8765/** and choose a drive. (`npm start` runs a small local web server with Python 3.
+Any static web server works.)
+
+To put it online, see [docs/PUBLISH.md](docs/PUBLISH.md): build the public copy with `npm run build` and upload the
+`dist/` folder to any web host with HTTPS.
+
+## 🚗 How to drive
+
+| Action | Keys |
+|---|---|
+| Gas / brake | ↑ / ↓ or W / S (Shift = full) |
+| Steer | ← / → or A / D |
+| Indicator left / right | Q / E |
+| Mirror check | M |
+| Shoulder check left / right | Y (or Z) / X |
+| Handbrake | Space |
+| Gear D / N / R | R |
+| Lights / wipers | L / J |
+| Pause | Esc |
+
+All keys can be changed in the menu. Address options: `?seed=123` drives town 123, `?nointro` skips the
+introduction.
+
+## ❓ FAQ
+
+**Does it replace driving lessons?** No. It trains the habits the examiner checks: looking, signalling, speed and
+right of way, so that your lessons and your test go better.
+
+**Is the grading official?** It follows the official task catalogue for the practical test, but it is a practice
+tool, not an official assessment. In the real test the examiner decides on the overall impression.
+
+**Is my camera video recorded?** No. The face model runs in your browser. Nothing is recorded, stored or sent.
+
+**Does it work on a phone?** Not yet. You need a keyboard, a gamepad or a wheel.
+
+---
+
+## 🛠️ For developers
+
+### Run the checks
+
+```bash
+npm install          # test tools only: ESLint and Playwright (the game itself has no dependencies)
+npm run lint         # every file is checked as a module: missing imports, unused code
+npm test             # 107 logic tests: map, right of way, examiner, traffic, car physics, head tracking, 3 full demo exams
+npm run test:e2e     # 8 tests in the real page with headless Chrome
+npm run coverage     # coverage of the logic layers (core, sim, input): about 92 % of lines
+npm run test:bot     # the test bot drives 10 complete exams in the page (1–2 min per town)
+npm run build        # the public copy in dist/
+```
+
+### How the code is organised
+
+Plain JavaScript modules, no framework and no build step. The layers only import downwards:
+
+```
+core/    rules and data that need nothing else: the town generator, right of way, signals, shared state
+sim/     the simulation: the player's car, AI traffic, the examiner, the demonstration driver, one drive step
+input/   keyboard and gamepad, head tracking, where the driver is looking
+render/  three.js: the town, the street scenery, light and weather, the cockpit, the camera
+audio/   engine sound, effects and the examiner's voice
+ui/      screens: menu, settings, heads-up display, report, head-tracking setup
+app/     start-up, the game loop and the keyboard shortcuts that tie everything together
+dev/     developer tools: the live drive log (?live) and test access (?debug)
+```
+
+Details, the event bus and how to add a new examiner rule: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Working on the code: [CONTRIBUTING.md](CONTRIBUTING.md). Security: [SECURITY.md](SECURITY.md).
+
+### Developer tools
+
+- **Live drive log**: `npm run log` starts a small log server, then drive with `?live`. Every examiner fault is
+  saved with the 15 seconds before it, the right-of-way situation and a screenshot; `node tools/drivelog.js` prints
+  them as readable text. Made for checking whether a fault was fair.
+- **Head-tracking replay**: `node tools/htreplay.js <recording.json>` plays recorded head movements through the
+  same code (record them with `?debug` from the pause screen).
+
+## 🗺️ Roadmap
+
+- [x] Exam routes with all junction types, country roads and the Autobahn
+- [x] Head tracking with any webcam
+- [x] Report sheet modelled on the official form
+- [x] Live drive log for checking the examiner's decisions
+- [ ] More towns styles (old town with cobbles, industrial area)
+- [ ] Phone and tablet version with touch controls
+- [ ] Progress over several drives: which faults come back
+
+## 🙏 Acknowledgements
+
+- [three.js](https://threejs.org) for 3D, and [MediaPipe](https://ai.google.dev/edge/mediapipe) for the face model.
+- Textures and skies from [Poly Haven](https://polyhaven.com) (CC0). The 3D models are made for this project.
+- The examiner's voice was made with [Piper](https://github.com/rhasspy/piper).
+
+All third-party licences: [docs/CREDITS.md](docs/CREDITS.md).
+
+## 📄 Licence
+
+© 2026 Abuzar Rasool. All rights reserved. This repository is private; no licence is granted to use, copy or
+distribute the code.

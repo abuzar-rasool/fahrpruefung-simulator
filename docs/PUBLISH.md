@@ -10,6 +10,7 @@ Upload the contents of this folder to any static web host **with HTTPS** (GitHub
 your own web server). HTTPS is required: browsers allow the camera (head tracking) only on HTTPS pages.
 
 - Entry page: `index.html`. All paths are relative, so a sub-folder works too.
+- The game is made of ES modules, so it needs a web server; opening `index.html` as a file does not work.
 - Size: about 13 MB (most of it the embedded 3D models and textures in `js/models*.js`). Turn on gzip/brotli if your
   host does not do it by itself.
 - Head tracking loads MediaPipe from `cdn.jsdelivr.net` and the face model from `storage.googleapis.com` when the user

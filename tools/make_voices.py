@@ -1,4 +1,4 @@
-"""Renders the examiner's sentences with Piper and writes js/audio/voice.js.
+"""Renders the examiner's sentences with Piper and writes js/data/voice.js.
 Run with the Python that has piper-tts installed: python make_voices.py <folder holding the .onnx voices>"""
 import json, subprocess, sys, os, hashlib, wave
 import piper
@@ -18,5 +18,5 @@ for de, en in phrases:
         spoken = text.replace('„', '').replace('“', '').replace('"', '').replace('km/h', 'Kilometer pro Stunde' if lang == 'de' else 'kilometres per hour')
         with wave.open(wav, 'wb') as w: voices[lang].synthesize_wav(spoken, w)
         subprocess.run(['afconvert', '-f', 'm4af', '-d', 'aac', '-b', '56000', wav, out], check=True); os.remove(wav)
-open(os.path.join(root, 'js', 'audio', 'voice.js'), 'w').write("// Recorded examiner sentences (made by tools/make_voices.py)\nexport const VOICE = " + json.dumps(man, ensure_ascii=False, indent=1) + ";\n")
+open(os.path.join(root, 'js', 'data', 'voice.js'), 'w').write("// Recorded examiner sentences (made by tools/make_voices.py)\nexport const VOICE = " + json.dumps(man, ensure_ascii=False, indent=1) + ";\n")
 print(len(phrases), 'phrases')
