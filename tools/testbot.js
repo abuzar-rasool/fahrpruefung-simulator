@@ -1,0 +1,190 @@
+// Test driver: steers the real car physics with the same keys a person uses, following the
+// examiner's route the way a careful learner should. Loaded into the page by the test harness only.
+// BOT.run(cond, maxSeconds) drives until cond() is true; BOT.wrong = { code: true } makes it
+// deliberately get one thing wrong, to check that the examiner notices.
+window.BOT = { maxErr: 0, i: 0, log: [], wrong: {}, me: { v: 0, stopped: false, stopT: 0, waitT: 0, id: 0, isGhost: true, aggr: false, tookPrio: false }, pk: null, startT: 0,
+  path() { const st = EX.plan[0]; if (P.jx) { const c = connFor(P.jx.node, P.jx.inEdge, st && st.node === P.jx.node.id ? st.out : '') || P.conn; return c ? [c.poly, c.out.lane[c.outIdx]] : null; } if (!P.e || !P.e.lane[P.dir]) return null; let ln = P.e.lane[P.dir], nx = null; if (P.apNode && st && st.node === P.apNode.id) { const c = connFor(P.apNode, P.e, st.out); if (c) { nx = c.poly; if (c.appr && !this.wrong.lane) ln = c.appr; } } return [ln, nx]; },
+  // Points on the planned path ahead of the car, every 1.5 m
+  ahead(pl, nx, s0, range) { const out = []; for (let d = 0; d < range; d += 1.5) { const s = s0 + d; const q = s > pl.len && nx ? nx.at(Math.min(s - pl.len, nx.len)) : pl.at(Math.min(s, pl.len)); out.push([q.x, q.z, d]); } return out; },
+  // Nearest obstacle on the path: returns { gap, v }
+  lead(pts, offR) {
+    let best = { gap: 1e9, v: 0, w: null }; const ch = Math.cos(P.h), sh = Math.sin(P.h);
+    const chk = (W, rad) => {
+      if (W === P || hyp(W.x - P.x, W.z - P.z) > 90) return; const dx = (W.x - P.x) * ch + (W.z - P.z) * sh; if (dx < 1) return;
+      const hl = Math.max(0, (W.len || 1) / 2 - (W.wid || 1) / 2), cx = Math.cos(W.h), cz = Math.sin(W.h);
+      for (const [x, z, d] of pts) { if (d > best.gap) return; for (let o = -1; o <= 1; o++) if (hyp(W.x + cx * hl * o - x, W.z + cz * hl * o - z) < rad) { const g = d - P.len / 2 - (W.wid || 1) / 2; if (g < best.gap) best = { gap: g, v: (W.v || 0) * Math.max(0, Math.cos(W.h - P.h)), w: W }; return; } }
+    };
+    const X = this.wrong; for (const W of TR.veh) if (!(X.pullout && W.pull) && !(X.bikefollow && W.carLane)) chk(W, W.type === 'bike' ? 1.35 : 1.95 - offR); for (const W of TR.parked) if (!W.bay) chk(W, 1.6); for (const W of TR.peds) if (W.onRoad && !(X.ball && (W.ball || W.child))) chk(W, 1.6);
+    if (EX.doorEv && EX.doorEv.c.door > 0.02 && !X.door) { const q = doorTip(EX.doorEv.c); chk({ x: q.x, z: q.z, h: P.h, len: 0.3, wid: 0.3, v: 0, type: 'door' }, 1.85); }
+    return best;
+  },
+  run(cond, maxS) {
+    const H = INPUT.held, key = (k, on) => (on ? H.add(k) : H.delete(k)); let n = 0; const B = this;
+    while (SIM.state === 'drive' && n < maxS * 60 && !cond()) {
+      n++; this.i++; const pp = this.path(), T = EX.task, every = this.i % 20 === 0;
+      let brakeFull = false;
+      if (T && T.type === 'park' && P.e && P.e.id === MAP.role.park && !P.jx) { this.park(key); step(DT); continue; }
+      if (EX.ab.zone != null) { // Autobahn: hold the lane by z, merge and exit by simple rules
+        const A = EX.ab; let blk = null, bh = null;
+        const gapOK = (() => { let ok = true; for (const c of TR.ab) if (c.dir > 0 && Math.abs(c.z - AB.laneE[0]) < 2.6) { const dx = c.x - P.x; if (dx > -Math.max(6 + c.len / 2, c.v * 0.75 + 6 + c.len / 2 + Math.max(0, c.v - P.v) * 3 - Math.max(0, P.v - c.v) * 2.5) && dx < Math.max(5, kmh(P.v) * 0.36 + 6 - Math.max(0, c.v - P.v) * 3) + c.len / 2 + Math.max(0, P.v - c.v) * 3) { ok = false; if (dx > -12 && dx < 15 && (!blk || dx < blk.dx)) blk = { dx, v: c.v }; if (dx <= -12 && (!bh || dx > bh.dx)) bh = { dx, v: c.v }; } } return ok; })();
+        if (A.zone === 'aux' && P.x < AB.accel[1] && !B.merge) B.merge = (P.v > ms(84) || P.x > AB.accel[1] - 110) && P.x > AB.accel[0] + 40 && gapOK; if (A.zone !== 'aux' || (B.merge && !gapOK && Math.abs(P.z - AB.zAux) < 1.2)) B.merge = false;
+        const tz = A.zone === 'aux' && P.x < AB.accel[1] ? (B.merge ? AB.laneE[0] : AB.zAux) : P.x > AB.decel[0] + 10 ? AB.zAux : AB.laneE[0];
+        const want = clamp(((tz - P.z) * 0.06 - Math.sin(P.h)) * 6, -0.6, 0.6), err = want - P.wheel; key('KeyD', err > 0.03); key('KeyA', err < -0.03);
+        if (every) { exLook('mirror'); const side = tz < P.z - 0.4 ? -1 : tz > P.z + 0.4 ? 1 : (P.x > AB.decel[0] - 120 ? 1 : A.zone === 'aux' && P.x < AB.accel[1] ? -1 : 0); if (side && P.ind !== side) playerAction(side < 0 ? 'indL' : 'indR'); if (!side && P.ind && !B.wrong.indon && EX.t - A.lcT > 1.5) playerAction(P.ind < 0 ? 'indL' : 'indR'); if (side) exLook(side < 0 ? 'shL' : 'shR'); }
+        let lg = 1e9, lv = 0; for (const c of TR.ab) if (c.dir > 0 && (Math.abs(c.z - P.z) < 2.4 || Math.abs(c.z - tz) < 2.4)) { const g = c.x - P.x - (c.len + P.len) / 2; if (g > -1 && g < lg) { lg = g; lv = c.v; } }
+        let vt = A.zone === 'aux' && P.x > AB.decel[0] ? ms(60) : ms(112); if (lg < P.v * 2.6) vt = Math.min(vt, Math.max(A.zone === 'aux' && B.merge || EX.t - A.lcT < 4 ? Math.max(lv - 1.5, ms(72)) : 0, lv + (lg - (kmh(P.v) * 0.6 + 12)) * 0.25)); if (A.zone === 'aux' && P.x < AB.accel[1] && !B.merge) { vt = Math.min(vt, ms(110)); /* a car alongside or just behind that is as fast as we are: let it pass and merge behind it */ /* lorries and slow cars: get ahead of them; fast cars: let them go by */ if (bh && bh.v >= ms(85) && bh.v > P.v - 2.5 && bh.dx > -35 && P.x > AB.accel[0] + 70) vt = Math.min(vt, Math.max(ms(78), bh.v - 5));
+          /* a clearly faster car coming up behind: drop to about 80 early so it is past in time, then merge behind it */ if (bh && bh.v > P.v + 3 && bh.dx > -40 && P.x < AB.accel[1] - 110) vt = Math.min(vt, ms(80)); if (blk && !(blk.v < ms(97) && blk.dx < 18 && (P.x < AB.accel[1] - 130 || (P.v > blk.v + 3 && P.x < AB.accel[1] - 45)))) vt = Math.min(vt, Math.max(ms(76), blk.v - (blk.dx > -8 && P.x > AB.accel[1] - 130 ? 9 : 4))); vt = Math.min(vt, Math.sqrt(Math.max(0, 2 * 5 * (AB.accel[1] + 4 - P.x))));
+            /* a slower vehicle ahead in the right lane: match its speed at a safe distance and merge in behind it */ let ah = null; for (const c of TR.ab) if (c.dir > 0 && Math.abs(c.z - AB.laneE[0]) < 2.6 && c.x - P.x > 8 && c.x - P.x < 90 && (!ah || c.x < ah.x)) ah = c;
+            if (ah) { const g = ah.x - P.x - (ah.len + P.len) / 2, need = kmh(P.v) * 0.36 + 9; if (g < need + 10 || ah.v < P.v + 1) vt = Math.min(vt, Math.max(ah.v < P.v + 1 ? ms(74) : ms(80), ah.v + (g - need) * 0.3)); } } key('KeyW', P.v < vt - 0.5); key('KeyS', P.v > vt + 1.5); key('ShiftLeft', A.zone === 'aux' && P.x < AB.accel[1] && P.v < vt - 3 && P.v < ms(105));
+      } else if (pp) {
+        const [pl, nx] = pp, pr = pl.project(P.x, P.z);
+        // Lateral offset to the right: make room for an emergency vehicle
+        const sir = TR.siren && !TR.siren.dead && EX.sir && !EX.sir.done && !B.wrong.siren;
+        const offR = B.wrong.keepright && P.e && P.e.zone && !P.e.narrow && !P.jx && P.apDist > 15 && !TR.veh.some((w) => w.type === 'car' && hyp(w.x - P.x, w.z - P.z) < 45 && Math.cos(w.h - P.h) < -0.5) ? -1.15 : sir && P.e && !P.e.zone ? Math.min(0.45, P.e.lw / 2 - 1.1) : 0;
+        const inJ = P.jx || P.apDist < 6 || (EX.lastExit && EX.t - EX.lastExit.t < 1.5); let la = pr.s + (inJ ? 2.5 + P.v * 0.45 : 4 + P.v * 0.7), q; if (la > pl.len && nx) q = nx.at(Math.min(la - pl.len, nx.len)); else q = pl.at(Math.min(la, pl.len));
+        const qx = q.x - q.dz * offR, qz = q.z + q.dx * offR;
+        // pure pursuit about the rear axle (P is the car's centre): steering from the centre cuts tight corners
+        const rx = P.x - Math.cos(P.h) * CAR.cRear, rz = P.z - Math.sin(P.h) * CAR.cRear;
+        const dx = qx - rx, dz = qz - rz, ang = wrapPi(Math.atan2(dz, dx) - P.h), want = clamp(Math.atan(2 * CAR.L * Math.sin(ang) / Math.hypot(dx, dz)) * CAR.ratio, -WHEEL_MAX, WHEEL_MAX), err = want - P.wheel;
+        const db = clamp(0.12 - P.v * 0.004, 0.025, 0.12); key('KeyD', err > db); key('KeyA', err < -db);
+        if (EX.started && !P.jx && P.e && !EX.inBay && !P.e.narrow && !P.e.oneway && !offR) this.maxErr = Math.max(this.maxErr, Math.abs(P.lat - P.e.lw / 2));
+        // ----- speed planning: the lowest of all the speeds needed at points ahead -----
+        const dec = 1.8, need = (vc, d) => Math.sqrt(vc * vc + 2 * dec * Math.max(0, d));
+        let vt = Math.min(ms(Math.min(EX.limitNow, 100)) * 0.9, P.e && P.e.vcap && !P.jx ? (P.e.id === 'r1' && P.es > 135 ? ms(72) : P.e.vcap) : 99);
+        const st = EX.plan[0], n = P.apNode, d = P.apDist + (B.wrong.stopline && P.apNode && P.apNode.stop.includes(P.e.id) ? 1.7 : 0);
+        if (P.jx) { vt = Math.min(vt, P.conn && isFinite(P.conn.vmax) ? P.conn.vmax * (P.jx.node.type === 'roundabout' ? 1 : 0.85) : ms(25)); if (P.conn && P.conn.turn !== 'straight') vt = Math.min(vt, ms(16)); }
+        else if (n && d < 160) {
+          const c = st && st.node === n.id ? connFor(n, P.e, st.out) : guessConn(n, P.e, 0);
+          let vc = ms(Math.min(c ? c.out.limit : 50, 100)) * 0.85;
+          if (c && isFinite(c.vmax)) vc = Math.min(vc, c.vmax * 0.8);
+          if (c && c.turn !== 'straight' && n.type !== 'pass') vc = Math.min(vc, ms(15));
+          if (n.type === 'roundabout') vc = Math.min(vc, ms(20));
+          if (n.type === 'rvl' && hasRightArm(n, n.armOf[P.e.id])) vc = Math.min(vc, ms(17));
+          if (n.type === 'prio' && !n.prio.includes(P.e.id)) vc = Math.min(vc, ms(20));
+          if (c && n.type !== 'pass') {
+            // Right of way, lights and stop signs: the same rules the other drivers use
+            const me = B.me; me.v = P.v; me.waitT = 0; /* never forces its way through a stalemate */ if (B.meNode !== n) { B.meNode = n; me.stopped = false; me.stopT = 0; me.commit = false; }
+            if (!me.commit && d < 60 && n.type === 'roundabout') { const ep = P.e.lane[P.dir].at(P.e.lane[P.dir].len); if (TR.veh.some((W) => W.jn === n && W.v > 1.5 && hyp(W.x - ep.x, W.z - ep.z) < 32 && (ep.x - W.x) * Math.cos(W.h) + (ep.z - W.z) * Math.sin(W.h) > -3)) vc = 0; }
+            if (!me.commit && d < 60 && vc > 0) { const w = (n.stop.includes(P.e.id) && B.wrong.stop) || (B.wrong.redarrow && n.arrows && c.appr) || (B.wrong.gp && n.gp === P.e.id && c.turn === 'right') || B.wrong.row ? 0 : mustWait(me, n, c, d, DT); if (w) vc = 0; else if (d < 1.2) me.commit = true; }
+            if (!me.commit && d < 50 && c.out.zebra != null && zebraBusy(c.out) && (c.outIdx === 0 ? c.out.zebra - c.out.trimA : c.out.len - c.out.trimB - c.out.zebra) < 25 && !B.wrong.zebraTurn) vc = 0;   // pedestrian at the zebra just round the corner: wait before turning
+            if (vc === 0) vt = Math.min(vt, d > 0.6 ? Math.min(need(0, d - 0.8), Math.max(0.6, (d - 0.3) * 0.9)) : 0);
+          }
+          if (vc > 0) vt = Math.min(vt, need(vc, d - 3));
+        }
+        // Obstacles on the path (cars, cyclists, pedestrians, the ball)
+        const pts = this.ahead(pl, nx, pr.s, Math.max(24, P.v * 4.5)), L = this.lead(pts, offR);
+        if (L.w) { const bike = L.w.type === 'bike', ped = L.w.type === 'ped' || L.w.type === 'ball', safe = ped ? 6 : bike ? 7 + P.v * 0.6 : 4.5 + kmh(P.v) * 0.55; vt = Math.min(vt, Math.max(0, L.v + (L.gap - safe) * 0.45), L.gap < safe * 0.5 ? 0 : 99); }
+        for (const p of TR.peds) if (p.onRoad && hyp(p.x - P.x, p.z - P.z) < 30 && (p.x - P.x) * Math.cos(P.h) + (p.z - P.z) * Math.sin(P.h) > -1 && !B.wrong.ball) vt = Math.min(vt, p.ball || p.child ? 0 : vt);
+        // A parked car indicating to pull out ahead: be ready to brake
+        for (const w of TR.veh) if (w.pull && hyp(w.x - P.x, w.z - P.z) < 45 && !B.wrong.pullout) vt = Math.min(vt, ms(15));
+        // Zebra crossing
+        if (P.e && P.e.zebra != null && !P.jx) { const zd = (P.dir === 0 ? P.e.zebra - P.es : P.es - P.e.zebra) - 2.5 - P.len / 2; if (zd > -0.5 && zd < 45 && TR.peds.some((p) => p.zebra && p.e === P.e && (p.state === 'wait' || p.state === 'cross'))) vt = Math.min(vt, zd > 1.5 ? need(0, zd - 1.5) * 0.85 : 0); else if (zd > 0 && zd < 30) vt = Math.min(vt, ms(30)); }
+        // Level crossing
+        if (P.e && P.e.rail != null && !P.jx) {
+          // Closed for 22 s of every 95 s: go only if the crossing is clearly reached before the lights start
+          const rd = (P.dir === 0 ? P.e.rail - P.es : P.es - P.e.rail) - 9, ph = (TR.time + 30) % 95, closedFor = ph > 73 ? ph - 73 : ph - 73;
+          const make = closedFor < 0 && rd / Math.max(P.v, 0.5) < -closedFor - 1.0;
+          if (closedFor > -10 && !make && rd > -3.5 && rd < 90 && !B.wrong.rail) vt = Math.min(vt, rd > 1 ? need(0, rd - 1) * 0.9 : 0);
+        }
+        // Bus with hazard lights: walking pace
+        if (P.e && P.e.bus && TR.bus && (TR.bus.haz || ((TR.time + 12) % 64) > 58)) { const bd = Math.abs(P.es - P.e.bus.s); if (bd < 60) vt = Math.min(vt, need(ms(9), bd - 14)); }
+        // Bus indicating to pull out: wait behind it
+        if (P.e && P.e.bus && TR.bus && (TR.bus.st === 'out' || (TR.bus.st === 'go' && TR.bus.lo > 0.6)) && P.dir === TR.bus.idx && !P.jx && !B.wrong.busout) { const bd = TR.bus.s - laneS(P.e, P.dir, P.es) - 10; if (bd > -6 && bd < 50) vt = Math.min(vt, bd > 1 ? need(0, bd - 1) * 0.85 : 0); }
+        // Narrow section: give way to oncoming traffic when the obstacle is on our side
+        if (P.e && P.e.narrow && !P.jx) {
+          const nw = P.e.narrow, bi = nw.side < 0 ? 1 : 0;
+          if (P.dir === bi) {
+            const a = nw.s0 - 8, b = nw.s1 + 8, toE = P.dir === 0 ? a - P.es : P.es - b;
+            if (toE > -2 && toE < 70) {
+              let busy = false; for (const W of TR.veh) if (W.e === P.e && !W.conn && W.type === 'car' && W.idx !== bi) { const wes = edgeS(W), wd = W.idx === 0 ? a - wes : wes - b; if ((wes > a - 2 && wes < b + 2) || (wd >= -2 && wd < Math.max(26, W.v * 6))) busy = true; }
+              for (const W of TR.veh) if (W.type === 'car' && ((W.conn && W.conn.out === P.e) || (!W.conn && W.next && W.next.out === P.e && W.apDist < 35))) busy = true;
+              if (busy && toE > 0.5 && !B.wrong.narrow) vt = Math.min(vt, toE > 3 ? need(0, toE - 3) * 0.8 : 0);
+              if (every && toE < 35 && !B.wrong.narrowInd) { exLook('mirror'); if (P.ind !== -1) playerAction('indL'); }
+            } else if (every && P.ind === -1 && toE < -2 && !(st && P.apDist < 45)) playerAction('indL');
+          }
+        }
+        // Emergency vehicle behind: slow down and keep right
+        if (sir) vt = Math.min(vt, Math.max(ms(25), EX.sir.v0 * 0.6));
+        // Gefahrbremsung
+        if (T && T.type === 'gb') { if (T.st === 1) vt = Math.min(vt, ms(32)); if (T.st === 2) { vt = 0; brakeFull = true; if (B.wrong.gb && EX.t - T.t0 < 1.6) { vt = P.v + 0.5; brakeFull = false; } } }   // wrong: brakes 1.6 s too late
+        if (B.wrong.speed && P.e && P.e.zone) vt = ms(48); if (B.wrong.vb && P.e && P.e.vb && !P.jx) vt = ms(24);
+        if (B.wrong.rvl && n && n.type === 'rvl' && d < 40) vt = Math.max(vt, ms(36));
+        if (!EX.started && EX.t < 2.2 && !B.wrong.pull) vt = 0;
+        key('KeyW', P.v < vt - 0.4); key('KeyS', brakeFull || P.v > vt + 1.0 || vt < 0.3); key('ShiftLeft', brakeFull);
+        if (P.hand && (EX.started || EX.t > 1.6 || B.wrong.pull)) playerAction('hand');
+        if (every && typeof SIM !== 'undefined' && SIM.env && !B.wrong.lights) { if ((SIM.env.dark || SIM.env.rain || SIM.env.fog) && !P.lights) playerAction('lights'); if (SIM.env.rain && !P.wiper) playerAction('wiper'); }
+        // ----- signals and looks -----
+        if (every) {
+          const cA = n && st && st.node === n.id ? connFor(n, P.e, st.out) : null, far = cA && cA.appr ? 80 : 42, turnAhead = n && d < far && st && st.node === n.id && (() => { const c = connFor(n, P.e, st.out); return c && c.turn !== 'straight' && n.type !== 'pass' && n.type !== 'roundabout' ? c : null; })();
+          if (!EX.started) { if (!B.wrong.pullMir) exLook('mirror'); if (!B.wrong.pullInd && P.ind !== -1) playerAction('indL'); if (EX.t > 1.2 && !B.wrong.pullSh) exLook('shL'); }
+          else if (turnAhead) {
+            const w = turnAhead.turn === 'left' ? -1 : 1, sk = (B.wrong.shSide ? -w : w) < 0 ? 'shL' : 'shR', W2 = B.wrong;
+            if (!W2.mir) exLook('mirror');
+            if (W2.shPreInd && P.ind !== w && !B.shPre) { exLook(w < 0 ? 'shL' : 'shR'); B.shPre = true; }   // wrong order: look first ...
+            else if (P.ind !== w && !W2.ind) { playerAction(w < 0 ? 'indL' : 'indR'); B.shPre = false; }    // ... indicate a moment later
+            if (W2.shEarly) { if (d < 40 && d > 32) exLook(sk); }
+            else if ((d < 14 || (cA && cA.appr && d < 68 && d > 40)) && !W2.sh && !W2.shPreInd) exLook(sk);
+          }
+          else if (P.jx && P.conn && P.jx.node.type !== 'roundabout' && P.conn.turn !== 'straight' && P.jx.turnT == null && !B.wrong.sh && !B.wrong.shEarly && !B.wrong.shPreInd) exLook((B.wrong.shSide ? P.conn.turn !== 'left' : P.conn.turn === 'left') ? 'shL' : 'shR');
+          if (P.jx && P.jx.node.type === 'roundabout' && P.conn && P.conn.poly.len - P.s < 16 && P.ind !== 1) playerAction('indR');
+          if (n && n.type === 'roundabout' && d < 60 && P.ind !== 0 && !P.jx && !B.wrong.rbind) playerAction(P.ind < 0 ? 'indL' : 'indR');
+          if (T && T.type === 'park') { exLook('mirror'); if (P.ind !== 1) playerAction('indR'); }
+          // Cancel an indicator that is no longer needed
+          const narrowInd = P.e && P.e.narrow && P.dir === (P.e.narrow.side < 0 ? 1 : 0) && P.ind === -1;
+          if (EX.started && P.ind && !B.wrong.indon && !turnAhead && !P.jx && !narrowInd && !(T && T.type === 'park') && !(n && n.type === 'roundabout')) playerAction(P.ind < 0 ? 'indL' : 'indR');
+        }
+      }
+      step(DT);
+    }
+    for (const k of ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ShiftLeft']) H.delete(k); hudUpdate();
+    return [EX.t.toFixed(0) + 's', 'edge ' + (P.e && P.e.id), 'x ' + P.x.toFixed(0), 'v ' + kmh(P.v).toFixed(0), 'laneErr ' + this.maxErr.toFixed(2), 'faults ' + EX.faults.filter((f) => f.sev > 0).map((f) => f.code + f.sev + '@' + (f.road || 'AB') + '/' + f.t.toFixed(0)).join(','), SIM.state, EX.crash ? EX.crash.de : ''].join(' | ');
+  },
+  // Reverse parking into the gap on the right, by the textbook method: stop alongside the front
+  // car, reverse on full right lock to about 45°, straight back, then full left lock until parallel.
+  park(key) {
+    const G = parkPose(), K = this.pk || (this.pk = { ph: 'appr', t: 0 }), W = this.wrong; K.t += DT;
+    const R = CAR.L / Math.tan(CAR.maxSteer), latT = G.kerb - 1.22, uStop = (G.gu0 + G.gu1) / 2 + 5.9;
+    let wheelT = 0, vt = 0, rev = false;
+    const set = (ph) => { K.ph = ph; K.t = 0; };
+    if (K.ph === 'appr') {
+      // follow the lane, indicate right, stop with the car's centre level with uStop
+      const ln = P.e.lane[P.dir], pr = ln.project(P.x, P.z), q = ln.at(pr.s + 2.5 + P.v * 0.6), rx = P.x - Math.cos(P.h) * CAR.cRear, rz = P.z - Math.sin(P.h) * CAR.cRear, ang = wrapPi(Math.atan2(q.z - rz, q.x - rx) - P.h);
+      wheelT = clamp(Math.atan(2 * CAR.L * Math.sin(ang) / hyp(q.x - rx, q.z - rz)) * CAR.ratio, -WHEEL_MAX, WHEEL_MAX);
+      const dist = uStop - G.u; vt = dist > 0.3 ? Math.min(ms(11), Math.sqrt(2 * 0.9 * dist)) : 0;
+      if (this.i % 20 === 0) { exLook('mirror'); if (P.ind !== 1 && !W.parkInd) playerAction('indR'); }
+      if (dist < 0.4 && P.v < 0.05) set('gearR');
+    } else if (K.ph === 'gearR') {
+      if (K.t > 0.3 && P.gear !== 'R' && this.i % 10 === 0) playerAction('gear');
+      if (!W.parkLook && K.t > 0.6) { exLook('shR'); exLook('mirror'); } if (!W.parkLook && K.t > 1.0) exLook('shL');
+      wheelT = WHEEL_MAX; if (P.gear === 'R' && K.t > 1.3 && Math.abs(P.wheel - WHEEL_MAX) < 0.4) set('r1');
+    } else if (K.ph === 'r1' || K.ph === 'r2' || K.ph === 'r3') {
+      rev = true; vt = W.parkFast ? 2.6 : 0.75;
+      const dh = G.dh, predLat = G.lat - CAR.cRear * Math.sin(dh) + R * (1 - Math.cos(dh)) + 0.12; // where the rear axle ends up after the counter-arc
+      if (K.ph === 'r1') { wheelT = WHEEL_MAX; if (dh < -0.72 || predLat >= latT) set('r2'); }
+      if (K.ph === 'r2') { wheelT = 0; if (predLat >= latT) set('r3'); }
+      if (K.ph === 'r3') { wheelT = -WHEEL_MAX; if (dh > -0.012) set('stop'); }
+      if (Math.abs(P.wheel - wheelT) > 1.2) vt = 0; // turn the wheel before rolling on
+      if (G.rear < 0.4) set('stop');
+    } else if (K.ph === 'stop') {
+      vt = 0; wheelT = 0; rev = P.gear === 'R';
+      if (P.v < 0.03 && K.t > 0.4) {
+        // centre in the gap if it is far off: one short move forwards
+        const off = (G.front - G.rear) / 2;
+        if (off > 0.5 && !K.fixed) { K.fixed = true; set('fwd'); } else set('done');
+      }
+    } else if (K.ph === 'fwd') {
+      if (P.gear !== 'D' && this.i % 10 === 0) playerAction('gear');
+      const off = (G.front - G.rear) / 2; wheelT = clamp(-G.dh * 25, -3, 3); vt = P.gear === 'D' && off > 0.15 && G.front > 0.4 ? 0.6 : 0;
+      if (P.gear === 'D' && (off <= 0.15 || G.front <= 0.4) && P.v < 0.03 && K.t > 0.8) set('done');
+    } else if (K.ph === 'done') {
+      vt = 0; if (!P.hand && !W.parkHand && P.v < 0.02) playerAction('hand');
+      if (P.ind && this.i % 20 === 0) playerAction(P.ind < 0 ? 'indL' : 'indR');
+    }
+    const err = wheelT - P.wheel; key('KeyD', err > 0.15); key('KeyA', err < -0.15);
+    key('KeyW', !!(W.parkFast && rev && P.gear === 'R' && P.v < 3.2)); key('ShiftLeft', false);
+    // creep does the moving (automatic); the brake holds the speed down
+    const sp = P.v; key('KeyS', !(W.parkFast && rev && P.gear === 'R') && (sp > vt + 0.15 || vt === 0 || (rev && P.gear !== 'R')));
+    if (P.hand && K.ph !== 'done') playerAction('hand');
+  },
+  freeze() { if (SIM.state === 'drive') SIM.state = 'pause'; document.getElementById('pause').hidden = true; P.lookYaw = 0; P.lookPitch = 0; },
+};

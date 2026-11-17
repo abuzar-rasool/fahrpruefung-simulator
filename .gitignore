@@ -1,0 +1,18 @@
+# Dependencies and generated output
+node_modules/
+dist/
+coverage/
+__pycache__/
+*.pyc
+
+# Local data: live drive logs, screenshots of drives, personal notes
+logs/
+screenshots/
+docs/student-notes.md
+
+# Editor, OS and tool settings
+.DS_Store
+.claude/
+.vscode/
+.idea/
+*.swp

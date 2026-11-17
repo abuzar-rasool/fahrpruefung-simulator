@@ -1,0 +1,32 @@
+# Fahrprüfung Simulator — publish
+
+A browser simulator for the German practical driving test (Klasse B). Plain HTML and JavaScript: no build step, no
+server code, no accounts, no tracking. Everything runs in the visitor's browser; the camera picture for head tracking
+never leaves the device.
+
+## Host it
+
+Upload the contents of this folder to any static web host **with HTTPS** (GitHub Pages, Netlify, Cloudflare Pages,
+your own web server). HTTPS is required: browsers allow the camera (head tracking) only on HTTPS pages.
+
+- Entry page: `index.html`. All paths are relative, so a sub-folder works too.
+- Size: about 13 MB (most of it the embedded 3D models and textures in `js/models*.js`). Turn on gzip/brotli if your
+  host does not do it by itself.
+- Head tracking loads MediaPipe from `cdn.jsdelivr.net` and the face model from `storage.googleapis.com` when the user
+  switches the camera on.
+
+## Test it locally
+
+    python3 -m http.server 8771 -d dist      # then open http://localhost:8771/
+
+## Address options
+
+- `?seed=123` — a fixed town and route (the same number always gives the same town).
+- `?nointro` — skip the first-visit introduction.
+
+## Browsers
+
+Desktop Chrome, Edge, Firefox and Safari with WebGL. Keyboard, gamepad or steering wheel; head tracking with any
+webcam. Phones and tablets are not supported (no keyboard).
+
+See CREDITS.md for third-party licences.
