@@ -227,8 +227,7 @@ The plan, kept up to date with every change. Ticked items are on `main`.
 - [x] Right-of-way situations with several cars, cyclists and pedestrians
 - [x] All basic tasks (Grundfahraufgaben) of class B, picked per exam like the real test
 - [x] Lanes with arrows: lane guidance, wrong-lane and red-arrow faults, a new way when it is too late
-- [ ] Kerb: corners wide enough to turn without touching the kerb; a light touch is a minor fault, driving over it
-      a serious one
+- [x] Kerb: a light touch is a minor fault, driving over it a serious one; practice drives warn before it happens
 - [x] Clearer directions: the instruction card disappears once you have followed it, I (or a click) repeats it,
       and the sat-nav card pulses when the turn is close
 - [ ] The drive starts at a test centre (like a TÜV/DEKRA site) and ends back there
@@ -237,7 +236,7 @@ The plan, kept up to date with every change. Ticked items are on `main`.
 **Look and feel**
 - [x] Real German traffic signs and a realistic sign forest; no sign hides another
 - [x] Town styles: small town, old town, village, suburb
-- [ ] Demonstration drive: the head turns like a real learner's (rear-view mirror, both side mirrors, shoulder
+- [x] Demonstration drive: the head turns like a real learner's (rear-view mirror, both side mirrors, shoulder
       checks, with natural timing)
 - [ ] More realistic 3D models (cars, houses, props)
 

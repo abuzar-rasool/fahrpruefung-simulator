@@ -48,6 +48,9 @@
   demonstration driver and the test bot give way to them too.
 
 ### Fixed
+- Demonstration drive: the view now turns to the rear-view mirror and the side mirrors, not only for shoulder checks,
+  in a natural order (mirror, side mirror, then the shoulder) with realistic glance times, plus a mirror glance every
+  8–10 s on longer stretches.
 - Kerb: touching the kerb by a few centimetres (very common when moving over to turn right or when stopping) was a
   serious fault. Now a light touch is a minor fault ("Bordstein berührt"); only driving clearly over it stays serious.
   Practice drives warn "too close to the kerb" before it happens, and the tip explains how to turn right.

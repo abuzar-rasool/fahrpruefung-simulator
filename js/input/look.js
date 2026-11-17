@@ -40,6 +40,9 @@ export function lookStep(dt, ht) {
     ty = -1.9;
     tp = 0;
     fast = 10;
+  } else if (P.apLook && LOOK_AT[P.apLook]) {
+    [ty, tp] = LOOK_AT[P.apLook];
+    fast = 9;
   }
   P.lookYaw += (ty - P.lookYaw) * Math.min(1, dt * fast);
   P.lookPitch += (tp - P.lookPitch) * Math.min(1, dt * fast);
