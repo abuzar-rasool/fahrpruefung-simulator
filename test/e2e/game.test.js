@@ -135,9 +135,9 @@ test('analytics: nothing without consent; with consent, anonymous drive and faul
   await g.page.context().close();
 });
 
-const FAKE_POSTHOG = `window.posthog = { events: [], errors: [], init(k, o) { this.options = o; }, register() {},
+const FAKE_POSTHOG = `window.posthog = { events: [], errors: [], init(k, o) { this.options = o; }, props: {}, register(p) { Object.assign(this.props, p); },
   opt_out_capturing() {}, isFeatureEnabled(f) { return f === 'practice-lane-hints' ? false : undefined; },
-  capture(e, p) { this.events.push([e, p]); }, captureException(e) { this.errors.push(e.message); } };`;
+  capture(e, p) { this.events.push([e, p]); }, captureException(e, p) { this.errors.push(e.message); this.errorProps = p; } };`;
 
 async function gameWithFakePosthog() {
   const g = await open(br, srv.url);
@@ -178,6 +178,11 @@ test('analytics: errors are sent as exceptions only after consent', ONE_TEST, as
   const opts = await g.page.evaluate(() => window.posthog.options);
   assert.equal(opts.disable_session_recording, true);
   assert.equal(opts.autocapture, false);
+  assert.equal(opts.capture_heatmaps, false);
+  assert.deepEqual(opts.capture_performance, { web_vitals: true, network_timing: false });
+  const extra = await g.page.evaluate(() => [window.posthog.props.app_version, window.posthog.errorProps, APP_VERSION]);
+  assert.equal(extra[0], extra[2]);
+  assert.match(extra[1].$exception_fingerprint, /^Error: (uncaught|rejected) boom$/);
   await g.page.context().close();
 });
 
@@ -207,6 +212,28 @@ test('analytics: the survey trigger is sent only after consent and only for fini
     'events: ' + events,
   );
   assert.equal(await g.page.evaluate(() => window.posthog.options.disable_surveys), false);
+  await g.page.context().close();
+});
+
+test('analytics: one performance sample per drive after 60 s, only after consent', ONE_TEST, async () => {
+  const g = await gameWithFakePosthog();
+  await g.page.evaluate(() => {
+    analyticsInit();
+    setConsent(true);
+  });
+  await g.page.waitForFunction(() => window.posthog && window.posthog.capture);
+  await g.page.evaluate(() => startDrive('demo'));
+  await g.page.waitForTimeout(1000);
+  const samples = await g.page.evaluate(() => {
+    for (let i = 0; i < 60 * 70; i++) step(DT);
+    for (let i = 0; i < 60 * 70; i++) step(DT);
+    return window.posthog.events.filter((e) => e[0] === 'perf_sample').map((e) => e[1]);
+  });
+  assert.equal(samples.length, 1, 'one sample: ' + JSON.stringify(samples));
+  const s = samples[0];
+  assert.deepEqual(Object.keys(s).sort(), ['fps', 'frame_ms', 'frames', 'gpu', 'mode', 'town_style']);
+  assert.ok(s.frames > 0 && s.frame_ms > 0 && s.fps > 0, JSON.stringify(s));
+  assert.equal(typeof s.gpu, 'string');
   await g.page.context().close();
 });
 

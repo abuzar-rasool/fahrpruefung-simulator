@@ -26,10 +26,13 @@ the player says yes (`js/app/analytics.js`). Without a project key in `ANALYTICS
 | `task_result` | A basic task is judged | `code` (for example `parkok`, `revBad`, `umkehrok`, `gbok`), `severity`, `mode`, `minute` |
 | `drive_ended` | The drive ends | `reason` (finished, left, restarted, closed), `verdict`, `minor`, `serious`, `ending`, `minutes`, `km`, `route_progress_pct`, `mode`, `town`, `town_style` |
 | `drive_finished` | With `drive_ended` when `reason` is `finished` (exam or practice, not the demonstration); shows the feedback survey | `mode`, `verdict` |
+| `perf_sample` | Once per drive, 60 s after the start | `mode`, `town_style`, `frame_ms` (median), `fps`, `frames`, `gpu` (`WEBGL_debug_renderer_info` if the browser gives it, else `unknown`; nothing else about the device) |
+| `$web_vitals` | Page load (PostHog web vitals) | LCP, FCP, INP, CLS |
 | `$exception` | An uncaught JavaScript error or unhandled promise rejection | message, type and stack (PostHog error tracking) |
 | `survey shown`, `survey sent`, `survey dismissed` | The feedback survey (PostHog surveys) | the answers: realism 1–5, free text |
 
-Every event also carries `app_lang` and `town_style_choice`.
+Every event also carries `app_lang`, `town_style_choice` and `app_version` (`APP_VERSION` in `js/app/analytics.js`,
+kept equal to the `package.json` version by `test/unit/app-version.test.js`).
 
 ## PostHog features in use
 
@@ -39,10 +42,21 @@ All of them only after consent, on the EU cloud, configured in `loadPosthog()` i
 |---|---|---|
 | Product analytics | The events above | Dashboard "Fahrsim – Overview" |
 | Web analytics | `$pageview` and `$pageleave` (page, referrer, device, browser, country) | Web analytics |
-| Error tracking | `window` `error` and `unhandledrejection` → `posthog.captureException()` | Error tracking; alert on new issues |
+| Web vitals | `capture_performance: { web_vitals: true, network_timing: false }` | [Fahrsim – Performance](https://eu.posthog.com/project/57361/dashboard/1126320) |
+| Frame rate | `perf_sample` once per drive | [Fahrsim – Performance](https://eu.posthog.com/project/57361/dashboard/1126320) |
+| Error tracking | `window` `error` and `unhandledrejection` → `posthog.captureException()`, grouped by `$exception_fingerprint` = `name: message`, with `app_version` | Error tracking, ["Errors by message"](https://eu.posthog.com/project/57361/insights/DnpkaQgG); hourly e-mail alert on any error |
 | Surveys | `disable_surveys: false`; popover survey "Fahrt-Feedback", shown on `drive_finished`, at most once per person | Surveys |
 | Feature flags | `featureOn(flag, fallback)`: the fallback while PostHog is not loaded, declined or the flag is unknown; never blocks the game | Feature flags: `practice-lane-hints` (on) gates the lane hints in practice drives |
-| Alerts | Insight alert when daily drive starts drop sharply | Alerts on the "Drives started (daily)" insight |
+| Alerts | E-mail alerts: daily drive starts drop by half; any JavaScript error (hourly) | [Alerts](https://eu.posthog.com/project/57361/alerts) |
+| Cohorts | Defined in PostHog, for filtering insights | [New learners](https://eu.posthog.com/project/57361/cohorts/335068) (`drives_total` = 1), [Regular learners](https://eu.posthog.com/project/57361/cohorts/335069) (`drives_total` ≥ 3), [Struggling with kerb](https://eu.posthog.com/project/57361/cohorts/335070) (2+ `fault` with `code` `kerb`/`kerbTouch` in 90 days), [Finished an exam](https://eu.posthog.com/project/57361/cohorts/335071) (`drive_ended`, `reason` `finished`, `mode` `exam`) |
+| Annotations | One per release-worthy merge that changes behaviour, at the time its Pages deploy finished | [Annotations](https://eu.posthog.com/project/57361/data-management/annotations); first: "Analytics live" |
+| Early access | An early access feature with its own flag, stage `draft` (hidden) until it is built | [Fault replay (beta)](https://eu.posthog.com/project/57361/early_access_features/01a1eb62-1409-0000-cb40-7a316f61e6a6), flag `fault-replay-beta` |
+| Session replay, heatmaps, autocapture, console logs | **Off**, see "Later" | – |
+
+To add another early access item: create it in PostHog (Early access features → New, stage `draft`), which also
+creates its flag; read the flag in the code with `featureOn('<flag-key>', false)`; when the feature is built, move
+the stage to `beta` so opted-in players get it. To annotate a release: after the Pages deploy of a merge that changes
+behaviour, add a project annotation with the PR title at the deploy time.
 
 ## What we do not collect, on purpose
 
@@ -57,7 +71,7 @@ All of them only after consent, on the EU cloud, configured in `loadPosthog()` i
 - Tips opened and replays watched, once those features exist.
 - Performance (frame rate) on low-end machines.
 - Paywall and pricing events, if a paid version comes.
-- Session replay, heatmaps and autocapture stay **off** (in the code and in the project settings): they record far
+- Session replay, heatmaps, autocapture and console-log capture stay **off** (in the code and in the project settings): they record far
   more than these questions need, they would need a much broader privacy notice, and a WebGL canvas does not replay
   usefully anyway.
 
