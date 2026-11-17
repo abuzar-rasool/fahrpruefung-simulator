@@ -3,11 +3,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { serve, browser, openGame } from '../helpers/browser.js';
 
+// On a machine without a graphics card (CI) the page draws in software and a test can take a minute
+const ONE_TEST = { timeout: 180000 };
 let srv, br;
 test.before(async () => { srv = await serve(); br = await browser(); });
 test.after(async () => { await br.close(); srv.close(); });
 
-test('the menu loads with no errors and no missing files', async () => {
+test('the menu loads with no errors and no missing files', ONE_TEST, async () => {
   const g = await openGame(br, srv.url, '');
   await g.page.waitForTimeout(1000);
   assert.equal(await g.page.evaluate(() => !document.getElementById('menu').hidden), true, 'menu not shown');
@@ -15,7 +17,7 @@ test('the menu loads with no errors and no missing files', async () => {
   await g.page.context().close();
 });
 
-test('every mode starts and runs: exam, practice, free driving, demonstration', async () => {
+test('every mode starts and runs: exam, practice, free driving, demonstration', ONE_TEST, async () => {
   const g = await openGame(br, srv.url);
   for (const mode of ['exam', 'train', 'free', 'demo']) {
     const r = await g.page.evaluate((m) => { startDrive(m); for (let i = 0; i < 60 * 20 && SIM.state === 'drive'; i++) step(DT); return { state: SIM.state, t: EX.t }; }, mode);
@@ -27,7 +29,7 @@ test('every mode starts and runs: exam, practice, free driving, demonstration', 
   await g.page.context().close();
 });
 
-test('the exam report opens with the faults of the drive', async () => {
+test('the exam report opens with the faults of the drive', ONE_TEST, async () => {
   const g = await openGame(br, srv.url);
   const text = await g.page.evaluate(() => { startDrive('exam'); exFault('speed1', 1, 'GA', 'Überschreiten', 'Over the speed limit', 1); showReport(); return document.getElementById('repBody').textContent; });
   assert.match(text, /Over the speed limit/);
@@ -35,7 +37,7 @@ test('the exam report opens with the faults of the drive', async () => {
   await g.page.context().close();
 });
 
-test('the demonstration drive turns smoothly (no view jumps of more than 3 degrees per frame)', async () => {
+test('the demonstration drive turns smoothly (no view jumps of more than 3 degrees per frame)', ONE_TEST, async () => {
   const g = await openGame(br, srv.url, '?nointro&seed=43051');
   // one simulation step per frame at 60 fps: the heading change per step is what the player sees per frame
   const maxStep = await g.page.evaluate(() => {
@@ -47,7 +49,7 @@ test('the demonstration drive turns smoothly (no view jumps of more than 3 degre
   await g.page.context().close();
 });
 
-test('the demonstration shows its looks: the view turns for mirror and shoulder checks', async () => {
+test('the demonstration shows its looks: the view turns for mirror and shoulder checks', ONE_TEST, async () => {
   const g = await openGame(br, srv.url, '?nointro&seed=43051');
   const maxYaw = await g.page.evaluate(() => {
     startDrive('demo'); let max = 0;
@@ -58,7 +60,7 @@ test('the demonstration shows its looks: the view turns for mirror and shoulder 
   await g.page.context().close();
 });
 
-test('without ?live the page sends nothing to the developer log server', async () => {
+test('without ?live the page sends nothing to the developer log server', ONE_TEST, async () => {
   const g = await openGame(br, srv.url);
   await g.page.evaluate(() => { startDrive('exam'); exFault('speed1', 1, 'GA', 'x', 'x', 1); });
   await g.page.waitForTimeout(500);
@@ -67,7 +69,7 @@ test('without ?live the page sends nothing to the developer log server', async (
   await g.page.context().close();
 });
 
-test('security: crafted saved settings cannot change object prototypes or break the page', async () => {
+test('security: crafted saved settings cannot change object prototypes or break the page', ONE_TEST, async () => {
   const g = await openGame(br, srv.url);
   await g.page.evaluate(() => localStorage.setItem('fahrsim', '{"__proto__":{"polluted":1},"constructor":{"x":1},"keys":{"gas":[1,"<img src=x onerror=alert(1)>"],"brake":"KeyS"},"fov":70}'));
   await g.page.reload();
@@ -82,7 +84,7 @@ test('security: crafted saved settings cannot change object prototypes or break 
   await g.page.context().close();
 });
 
-test('security: the page has a Content Security Policy that only allows its own scripts and the face-tracking CDN', async () => {
+test('security: the page has a Content Security Policy that only allows its own scripts and the face-tracking CDN', ONE_TEST, async () => {
   const g = await openGame(br, srv.url);
   const csp = await g.page.evaluate(() => document.querySelector('meta[http-equiv="Content-Security-Policy"]').content);
   assert.match(csp, /script-src 'self' https:\/\/cdn\.jsdelivr\.net 'wasm-unsafe-eval';/);

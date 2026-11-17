@@ -10,7 +10,7 @@
     "lint": "eslint .",
     "test": "node --test test/unit/*.test.js test/integration/*.test.js",
     "test:unit": "node --test test/unit/*.test.js",
-    "test:e2e": "node --test --test-concurrency=1 --test-timeout=180000 test/e2e/*.test.js",
+    "test:e2e": "node --test --test-concurrency=1 --test-timeout=900000 test/e2e/*.test.js",
     "test:bot": "node tools/botdrive.js 1-10",
     "test:all": "npm test && npm run test:e2e",
     "coverage": "node --test --experimental-test-coverage --test-coverage-include='js/**' --test-coverage-exclude='js/data/**' --test-coverage-exclude='js/vendor/**' test/unit/*.test.js test/integration/*.test.js",
