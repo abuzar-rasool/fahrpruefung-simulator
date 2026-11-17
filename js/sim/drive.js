@@ -1,7 +1,7 @@
 import { AB, MAP, START, buildMap } from '../core/map.js';
 import { SIM } from '../core/state.js';
 import { clamp, hyp, ms } from '../core/util.js';
-import { AP, apStart, apStep } from './autopilot.js';
+import { AP, apGaze, apStart, apStep } from './autopilot.js';
 import { EX, exInit, exLook, exStep } from './examiner.js';
 import { CAR, P, WHEEL_MAX, playerReset, playerStep } from './player.js';
 import { TR, trafficInit, trafficStep, updatePlayerNav } from './traffic.js';
@@ -47,9 +47,7 @@ export function driveStep(dt, ctl, looks) {
     P.sv = AP.rev ? -P.v : P.v;
     if (AP.wheel != null) P.wheel += (AP.wheel - P.wheel) * 0.25;
     else P.wheel += (clamp((P.yawRate / Math.max(P.v, 2)) * CAR.L * CAR.ratio, -WHEEL_MAX, WHEEL_MAX) - P.wheel) * 0.2;
-    const t = EX.t;
-    P.apLook =
-      t - EX.look.shL < 0.05 ? 'shL' : t - EX.look.shR < 0.05 ? 'shR' : t - EX.look.mirror < 0.05 ? 'mirror' : null;
+    P.apLook = apGaze(dt);
   } else {
     P.apLook = null;
     SIM.offroad = !!(P.loc && !P.jx && EX.ab.zone == null && P.loc.dist > P.loc.e.hw + 0.4 && !EX.inBay);
