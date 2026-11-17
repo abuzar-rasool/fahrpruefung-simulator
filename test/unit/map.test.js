@@ -82,3 +82,12 @@ test('traffic lights: crossing paths never have green at the same time unless on
 test('roundabout: cars in the ring never give way to cars entering (yieldsTo is false inside)', () => {
   for (const seed of SEEDS) { town(seed); for (const [a, b] of crossingPairs('roundabout')) assert.equal(yieldsTo(a, b), false); }
 });
+
+test('every town has a speed limit that holds only when wet (country road) and one only at night (Hauptstraße)', () => {
+  for (const seed of [1, 7, 42]) {
+    town(seed);
+    const conds = MAP.edgeList.filter((e) => e.cond).map((e) => e.cond.when + ':' + e.kind).sort();
+    assert.deepEqual(conds, ['night:main', 'wet:land'], `seed ${seed}`);
+    assert.ok(MAP.route.some((st) => MAP.edges[st.out] && MAP.edges[st.out].cond && MAP.edges[st.out].cond.when === 'wet'), `seed ${seed}: the route does not use the wet-limit road`);
+  }
+});

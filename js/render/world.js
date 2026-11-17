@@ -9,6 +9,16 @@ import { TR, railClosed } from '../sim/traffic.js';
 import { buildScenery } from './scenery.js';
 import { P } from '../sim/player.js';
 import { MODELS_PROPS } from '../data/models_props.js';
+import { SIGN_IMG } from '../data/signs.js';
+
+// Signs that exist only as real drawings (no canvas version in signCanvas)
+const PIC_ONLY = /^(parkhaus|wild|bumps|slip|signals|danger|peds|bikewarn|walk|narrowR)$/;
+// The real sign drawings (js/data/signs.js), decoded once before the first town is built (loadModels)
+const SIGN_PICS = {};
+function loadSignImages(done) {
+  const codes = Object.keys(SIGN_IMG); let n = codes.length; if (!n) { done(); return; }
+  for (const k of codes) { const im = new Image(); im.onload = () => { SIGN_PICS[k] = im; if (--n === 0) done(); }; im.onerror = () => { if (--n === 0) done(); }; im.src = SIGN_IMG[k]; }
+}
 
 // The street props from Blender include the main-road lamps; then the street scenery (scenery.js) places them
 const LAMP_PROPS = !!MODELS_PROPS.street;
@@ -55,8 +65,11 @@ function rectXZ(b, x0, x1, z0, z1, y) { b.quad(b.v(x0, y, z0), b.v(x0, y, z1), b
 
 // ---------- sign artwork ----------
 function signCanvas(type) {
-  const big = /^(ort|exit|ab|z30|vb|fstr|dir)/.test(type), plate = /^(zz|ow_|uml)/.test(type), S = 256, c = document.createElement('canvas'); c.width = S; c.height = S;
+  const big = /^(ort|exit|ab|z30|vb|fstr|dir)/.test(type), plate = /^(zz|ow_|uml|sn:)/.test(type), S = 256, c = document.createElement('canvas'); c.width = S; c.height = S;
   const g = c.getContext('2d'), m = S / 2; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+  // the official drawing where there is one (plates fill the middle band of the square, see the sign atlas)
+  const pic = SIGN_PICS[type];
+  if (pic) { const k = Math.min(S / pic.width, (plate ? S * 0.48 : S) / pic.height), w = pic.width * k, h = pic.height * k; g.drawImage(pic, (S - w) / 2, (S - h) / 2, w, h); return { canvas: c, big, plate, real: true }; }
   const ring = (num) => {
     g.fillStyle = '#fff'; g.beginPath(); g.arc(m, m, 120, 0, TAU); g.fill();
     g.lineWidth = 30; g.strokeStyle = '#c8102e'; g.beginPath(); g.arc(m, m, 105, 0, TAU); g.stroke();
@@ -189,6 +202,10 @@ function signExtra(type, g, m, poly, ring) {
     g.fillStyle = '#111'; g.fillRect(36, 36, 184, 184); g.fillStyle = '#fff'; g.fillRect(42, 42, 172, 172); g.strokeStyle = '#111'; g.lineCap = 'butt';
     const code = type.slice(7), D = { B: [0, 1], L: [-1, 0], S: [0, -1], R: [1, 0] };
     for (let i = 0; i < code.length; i += 2) { const d = D[code[i]], thick = code[i + 1] === '1'; g.lineWidth = thick ? 30 : 10; g.beginPath(); g.moveTo(m - d[0] * (thick ? 15 : 0), m - d[1] * (thick ? 15 : 0)); g.lineTo(m + d[0] * 74, m + d[1] * 74); g.stroke(); }
+  } else if (/^sn:/.test(type)) {
+    // Straßennamensschild (Zeichen 437): black on white
+    const t = type.slice(3); g.fillStyle = '#fff'; g.fillRect(4, 70, 248, 116); g.strokeStyle = '#111'; g.lineWidth = 5; g.strokeRect(12, 78, 232, 100);
+    g.fillStyle = '#111'; g.font = 'bold ' + (t.length > 15 ? 26 : t.length > 11 ? 31 : 36) + 'px Arial'; g.fillText(t, m, 130);
   } else if (/^zz:/.test(type)) {
     plateBg(); const lines = type.slice(3).split('|'); g.fillStyle = '#111';
     lines.forEach((t, i) => {
@@ -196,10 +213,17 @@ function signExtra(type, g, m, poly, ring) {
       if (t === '@bike') { bikeIcon(84, y + 2, 0.36, '#111'); g.font = 'bold 40px Arial'; g.fillText('frei', 170, y); }
       else if (t === '@bike2') { bikeIcon(m, y, 0.34, '#111'); arrow(80, y, 28, y, 9, '#111'); arrow(176, y, 228, y, 9, '#111'); }
       else if (t === '@lkw') truck(m, y + 2, 0.62);
+      else if (t === '@wet') { g.font = 'bold 40px Arial'; g.fillText('bei Nässe', m, y); }
       else { g.font = 'bold ' + (t.length > 11 ? 30 : t.length > 8 ? 36 : 44) + 'px Arial'; g.fillText(t, m, y); }
     });
   }
 }
+
+// Street names (Zeichen 437): the Hauptstraße, the rest picked by the street's id, so a town keeps its names
+const STREETS = ['Lindenstraße', 'Bahnhofstraße', 'Schulstraße', 'Gartenstraße', 'Kirchweg', 'Bergstraße', 'Ahornweg', 'Mühlenweg', 'Rosenstraße', 'Feldstraße',
+  'Am Markt', 'Goethestraße', 'Schillerstraße', 'Birkenweg', 'Wiesenweg', 'Talstraße', 'Waldstraße', 'Ringstraße', 'Kastanienallee', 'Eichendorffstraße',
+  'Mozartstraße', 'Am Sportplatz', 'Lessingstraße', 'Uhlandstraße', 'Brunnenstraße', 'Sonnenweg', 'Blumenstraße', 'Friedhofstraße', 'Hirtenweg', 'Am Anger'];
+const streetName = (e, seed) => { if (e.kind === 'main') return 'Hauptstraße'; let h = seed | 0; for (const ch of e.id) h = (h * 31 + ch.charCodeAt(0)) | 0; return STREETS[Math.abs(h) % STREETS.length]; };
 
 // Fine-grained surface texture so roads, pavements and grass do not look like flat paint
 function grainTexture(base, spread, dots, big) {
@@ -251,6 +275,8 @@ export function buildWorld(scene) {
   const mark = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 };
   const B = { asph: new Batch(), zone: new Batch(), ab: new Batch(), white: new Batch(), walk: new Batch(), kerb: new Batch(), kerbV: new Batch(), red: new Batch(), green: new Batch(), bay: new Batch(), rail: new Batch() };
   const signs = {}, poles = []; W3.poles = poles;   // poles: kept for the placement validator
+  // Every sign plate placed so far, to keep each sign readable (signView); W3.signStats for the browser tests
+  const plates = []; W3.signLog = []; W3.signStats = { moved: 0, blocked: 0 };
   const B2 = { ballast: new Batch(), steel: new Batch() }; W3.booms = []; W3.railLamps = new THREE.MeshBasicMaterial({ color: 0x3a0806 });
   const seg0 = (core, end) => core.slice(end - 0.75, end - 0.25);
   const surf = (e) => (e.vb ? B.bay : e.zone ? B.zone : e.kind === 'ramp' ? B.ab : B.asph);
@@ -419,7 +445,7 @@ export function buildWorld(scene) {
         back.quad(back.v(q[3] + q[6], q[1], q[4] + q[7], u0, w0), back.v(q[0] + q[6], q[1], q[2] + q[7], u1, w0), back.v(q[0] + q[6], q[5], q[2] + q[7], u1, w1), back.v(q[3] + q[6], q[5], q[4] + q[7], u0, w1));
       }
     });
-    const tex = new THREE.CanvasTexture(ac); tex.anisotropy = 16; W3.signAtlas = ac;
+    const tex = new THREE.CanvasTexture(ac); tex.anisotropy = 16; W3.signAtlas = ac; W3.signStats.real = names.filter((t) => signs[t].art.real).length; W3.signStats.kinds = names.length;
     // The back of a sign is bare grey sheet metal with two mounting rails: same outline, nothing readable
     const bc = document.createElement('canvas'); bc.width = ac.width; bc.height = ac.height; const bg = bc.getContext('2d');
     bg.drawImage(ac, 0, 0); bg.globalCompositeOperation = 'source-in'; bg.fillStyle = '#8b9096'; bg.fillRect(0, 0, bc.width, bc.height);
@@ -464,24 +490,51 @@ export function buildWorld(scene) {
     for (const [a, b2] of e.isl) { const sl = core.slice(a - e.trimA, b2 - e.trimA); ribbon(B.kerb, sl, -c2 + 0.25, c2 - 0.25, 0.14); wallStrip(B.kerbV, sl, -c2 + 0.25, 0, 0.14); wallStrip(B.kerbV, sl, c2 - 0.25, 0, 0.14); ribbon(B.walk, sl.slice(0.3, sl.len - 0.3), -c2 + 0.45, c2 - 0.45, 0.145); }
   }
   function addSign(type, x, z, h, size, height, noPole) {
+    if (PIC_ONLY.test(type) && !SIGN_PICS[type]) return 0;   // no drawing of its own: left out without its image
     const s = signs[type] || (signs[type] = { art: signCanvas(type), q: [] });
     const w = size * (s.art.big ? 1.5 : 1), hh = s.art.plate ? w * 0.24 : w / 2, tx = Math.cos(h), tz = Math.sin(h), rx = -tz * w / 2, rz = tx * w / 2;
     // h is the travel direction of the drivers the sign faces
     s.q.push([x - rx, height - hh, z - rz, x + rx, z + rz, height + hh, tx * 0.03, tz * 0.03]);
     if (!noPole) poles.push({ x: x + tx * 0.05, z: z + tz * 0.05, h: height });
-    (W3.signLog || (W3.signLog = [])).push({ type, x, z, h, height, pole: !noPole });   // for the placement validator
+    W3.signLog.push({ type, x, z, h, height, pole: !noPole });   // for the placement validator
+    plates.push({ x, z, h, lo: height - hh, hi: height + hh, w });
     return hh * 2;
+  }
+  // Can a driver read plate A? B is in the way if it crosses the line from the driver's eye (1.25 m high, in the lane
+  // about 2.6 m to the side of the sign: left of it, or right of it for a sign on the left) to A, 12 to 30 m before A.
+  // Signs on the same post never count. Front or back does not matter: the back of a sign for oncoming traffic hides just as well.
+  function signView(A, B) {
+    if (Math.hypot(A.x - B.x, A.z - B.z) < 0.6) return true;
+    const dx = Math.cos(A.h), dz = Math.sin(A.h), sd = A.left ? 1 : -1, ay = (A.lo + A.hi) / 2, bx = -Math.sin(B.h) * B.w / 2, bz = Math.cos(B.h) * B.w / 2;
+    for (const d of [12, 20, 30]) {
+      const ex = A.x - dx * d - dz * 2.6 * sd, ez = A.z - dz * d + dx * 2.6 * sd, vx = A.x - ex, vz = A.z - ez;
+      const wx = 2 * bx, wz = 2 * bz, den = vx * wz - vz * wx; if (Math.abs(den) < 1e-9) continue;
+      const qx = B.x - bx - ex, qz = B.z - bz - ez, t = (qx * wz - qz * wx) / den, u = (qx * vz - qz * vx) / den;
+      if (t > 0.02 && t < 0.97 && u >= 0 && u <= 1) { const y = 1.25 + t * (ay - 1.25); if (y > B.lo - 0.05 && y < B.hi + 0.05) return false; }
+    }
+    return true;
   }
   // Sign beside edge e for traffic travelling in lane idx, dist metres after the start (or before the end when fromEnd).
   // type may be a list: the first sign on top, Zusatzzeichen below it. left = stand on the left-hand side.
+  // A post that would hide another sign (or be hidden by one) moves on, up to 4 x 2.6 m further from the junction.
   function edgeSign(e, idx, dist, fromEnd, type, size, height, extra, left) {
-    // never beyond the ends of the road's own stretch (short links would otherwise put the post inside the junction)
-    const L = e.core.len; dist = clamp(dist, Math.min(0.5, L / 2), Math.max(L / 2, L - 1.5)); const sl = fromEnd ? L - dist : dist, s = e.trimA + (idx === 0 ? sl : L - sl), p = e.poly.at(s), sg = idx === 0 ? 1 : -1;
-    const tx = p.dx * sg, tz = p.dz * sg, off = (e.hw + (e.sw ? 0.8 : 1.3) + (extra || 0)) * (left ? -1 : 1), x = p.x - tz * off, z = p.z + tx * off, h = Math.atan2(tz, tx);
-    if (!Array.isArray(type)) { addSign(type, x, z, h, size || 0.8, height || 2.3); return; }
-    // stack from the bottom up so that the lowest plate clears 2 m (1.5 m beside roads without a pavement)
-    const sz = size || 0.72; let y = height || (e.sw ? 2.0 : 1.5);
-    for (let k = type.length - 1; k >= 0; k--) { const zz = /^(zz|ow_|uml)/.test(type[k]), big = /^(z30|vb|fstr|ort)/.test(type[k]), hgt = zz ? sz * 0.48 : sz * (big ? 1.5 : 1); addSign(type[k], x, z, h, sz, y + hgt / 2, k > 0); y += hgt + 0.03; }
+    if ((Array.isArray(type) ? type : [type]).some((t) => PIC_ONLY.test(t) && !SIGN_PICS[t])) return;   // see addSign
+    const list = Array.isArray(type) ? type : [type], sz = Array.isArray(type) ? size || 0.72 : size || 0.8, y0 = Array.isArray(type) ? height || (e.sw ? 2.0 : 1.5) : height || 2.3;
+    // the plates of this post, bottom up (the lowest plate clears 2 m, 1.5 m beside roads without a pavement)
+    const parts = []; { let y = y0; for (let k = list.length - 1; k >= 0; k--) { const t = list[k], zz = /^(zz|ow_|uml|sn:)/.test(t), big = /^(z30|vb|fstr|ort|ab|exit|dir)/.test(t), w = sz * (big ? 1.5 : 1), hgt = zz ? w * 0.48 : w;
+      parts.unshift({ t, y: Array.isArray(type) ? y + hgt / 2 : y0, w, hgt }); y += hgt + 0.03; } }
+    let pos = null;
+    for (let k = 0; k < 5; k++) {
+      // never beyond the ends of the road's own stretch (short links would otherwise put the post inside the junction)
+      const L = e.core.len, dd = clamp(dist + k * 2.6, Math.min(0.5, L / 2), Math.max(L / 2, L - 1.5)), sl = fromEnd ? L - dd : dd, s = e.trimA + (idx === 0 ? sl : L - sl), p = e.poly.at(s), sg = idx === 0 ? 1 : -1;
+      const tx = p.dx * sg, tz = p.dz * sg, off = (e.hw + (e.sw ? 0.8 : 1.3) + (extra || 0)) * (left ? -1 : 1);
+      pos = { x: p.x - tz * off, z: p.z + tx * off, h: Math.atan2(tz, tx) };
+      const mine = parts.map((q) => ({ x: pos.x, z: pos.z, h: pos.h, lo: q.y - q.hgt / 2, hi: q.y + q.hgt / 2, w: q.w, left }));
+      if (!plates.some((B) => mine.some((A) => !signView(A, B) || !signView(B, A)))) { if (k) W3.signStats.moved++; break; }
+      if (k === 4) W3.signStats.blocked++;
+    }
+    if (!Array.isArray(type)) { addSign(type, pos.x, pos.z, pos.h, sz, y0); plates[plates.length - 1].left = left; return; }
+    parts.forEach((q, k) => { addSign(q.t, pos.x, pos.z, pos.h, sz, q.y, k > 0); plates[plates.length - 1].left = left; });
   }
   function placeSigns() {
     const NR = mulberry32(M.seed * 13 + 5), slots = {};
@@ -501,8 +554,17 @@ export function buildWorld(scene) {
             if (e.school) { E(['kinder', 'zz:Schule']); E(['l30', 'zz:Mo-Fr|7-17 h']); }
             else if (e.temp) { const d = slot(e, a.outIdx, false); E(['l30'], d); edgeSign(e, a.outIdx, d, false, ['l30'], 0, 0, 0, true); }   // roadworks: temporary 30 on both sides
             else if (e.town && e.limit === 50) { if (others.some((o) => !o.e.zone && !o.e.vb && o.e.town && o.e.limit < 50)) E(['l50']); }
-            else if (diff && !(e.limit === 100 && !others.some((o) => o.e.limit === 70))) E('l' + e.limit, 7);
+            else if (diff && !(e.limit === 100 && !others.some((o) => o.e.limit === 70))) { E('l' + e.limit, 7); if (e.cs) edgeSign(e, a.outIdx, 7, false, 'l' + e.limit, 0, 0, 0, true); }   // wide roads: on both sides
           }
+          // a limit with a condition plate (core/map.js limitNow), on both sides out of town; in town the plain limit
+          // is signed again on the roads leading on from that stretch
+          if (e.cond) { const t = ['l' + e.cond.v, e.cond.when === 'wet' ? 'zz:@wet' : 'zz:22-6 h'], d = slot(e, a.outIdx, false); E(t, d); if (!e.town) edgeSign(e, a.outIdx, d, false, t, 0, 0, 0, true); if (e.cond.when === 'wet') E(['slip', 'zz:@wet']); }
+          else if (e.town && !e.zone && !e.vb && others.some((o) => o.e.cond && o.e.cond.v < e.limit)) E(['l' + e.limit]);
+          // the sign forest: street names at every corner in town, and signs that are there but do not concern the driver
+          if ((e.town || e.zone) && n.type !== 'portal') edgeSign(e, a.outIdx, 0.8, false, 'sn:' + streetName(e, M.seed), 0.95, 2.7);
+          if (e.kind === 'main' && NR() < 0.35) E(['parkhaus', 'zz:→ 300 m']);
+          if (e.kind === 'zone' && !e.vb && NR() < 0.12) E(['kinder']);
+          if (e.kind === 'land' && !e.cond && NR() < 0.5) E(NR() < 0.5 ? ['wild'] : ['bumps', 'zz:Straßenschäden'], 40);
           if (e.bikeStreet) E(['fstr', 'zz:Kfz frei']);
           if (e.dead) E(['sack'], 3);
           if (n.type === 'prio' && n.prio.includes(e.id) && !e.town) E('prio', 12);
@@ -538,6 +600,7 @@ export function buildWorld(scene) {
           else if (n.type === 'light') A([n.groups[0].includes(e.id) ? 'prio' : 'yield'], 3.4);
           if (n.type === 'prio' && !n.quiet && n.prio.includes(e.id) && e.town) A(n.bend ? ['prio', zz()] : [e.kind === 'main' ? 'prio' : 'vorfahrt'], 16);
           if (n.gp === e.id) edgeSign(e, a.inIdx, 0.4, true, 'gp', 0.45, 2.2, 0.35);
+          if (n.type === 'light' && e.kind === 'land') A(['signals'], 140);   // traffic lights ahead (out of town)
           if (e.vb) A(['vbend'], 4); else if (zl(e) && oz) A(['z30end']);
           if (e.bikeStreet) A(['fstrend']);
           if (!e.town && e.kind !== 'ramp' && others.some((o) => o.e.town)) edgeSign(e, a.inIdx, 4, true, 'ortA', 0.95, 1.9, 0.4);
@@ -648,9 +711,10 @@ function buildAutobahn(B) {
 // Models loaded from js/models.js (see tools/build_models.py) and js/models_traffic.js (tools/build_traffic.py)
 export const MG = { cockpit: null, carPaint: null, carGlass: null, tr: null };
 export function loadModels(done) {
-  if (!THREE.GLTFLoader) { done(); return; }
+  if (!THREE.GLTFLoader) { loadSignImages(done); return; }
   const TK = Object.keys(MODELS_TRAFFIC);
-  const L = new THREE.GLTFLoader(); let n = 2 + TK.length; const fin = () => { if (--n === 0) done(); };
+  const L = new THREE.GLTFLoader(); let n = 3 + TK.length; const fin = () => { if (--n === 0) done(); };
+  loadSignImages(fin);
   const buf = (b64) => { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u.buffer; };
   // Vertex colours come as normalised 16-bit linear RGBA; keep plain float RGB
   const rgb = (g) => { const c = g.attributes.color; if (c) { const a = c.array, k = a instanceof Uint16Array ? 1 / 65535 : a instanceof Uint8Array ? 1 / 255 : 1, f = new Float32Array(c.count * 3); for (let i = 0; i < c.count; i++) for (let j = 0; j < 3; j++) f[i * 3 + j] = a[i * c.itemSize + j] * k; g.setAttribute('color', new THREE.BufferAttribute(f, 3)); } return g; };
