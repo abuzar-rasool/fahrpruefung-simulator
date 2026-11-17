@@ -6,6 +6,9 @@ release, **v1.0.0**. Until then the version is 0.x.
 ## Unreleased (towards v1.0.0)
 
 ### Changed
+- Code audit: removed the head-tracking research notes (now built in), a dead function (`envSet`), two unread
+  settings, unused styles and a global left over from the old script version; about 100 exports used only inside
+  their own module are no longer exported; the Blender scripts' intermediate `models/*.glb` are no longer tracked.
 - Code conventions written down in `docs/CONVENTIONS.md` (units, coordinates, shared state, names, faults, texts,
   tests). Prettier formats all code (`npm run format`, checked by `npm run lint`); ESLint also requires one variable
   per declaration.

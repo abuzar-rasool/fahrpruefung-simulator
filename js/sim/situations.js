@@ -12,7 +12,7 @@ const opposite = (arm, o) => dot(o, arm) < -0.7;
 const otherArms = (n, arm) => n.arms.filter((o) => o !== arm && o.canIn && !o.e.noAI && o.e.kind !== 'ramp');
 const connFrom = (n, o, turn) => (n.connMap[o.e.id] || []).find((c) => !c.bike && c.turn === turn) || null;
 
-export function arrive(n, o, c, eta, type = 'car', behind = null) {
+function arrive(n, o, c, eta, type = 'car', behind = null) {
   if (!c) return null;
   const bike = type === 'bike';
   const ln = o.e.lane[o.inIdx];

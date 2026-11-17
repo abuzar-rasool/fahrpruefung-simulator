@@ -3,7 +3,7 @@ import { INPUT, down } from './controls.js';
 import { P } from '../sim/player.js';
 import { HT_CFG, htSnapView } from './headtrack.js';
 
-export const LOOK_AT = { mirror: [-0.72, 0.2], mirL: [0.7, -0.2], mirR: [-1.07, -0.13] };
+const LOOK_AT = { mirror: [-0.72, 0.2], mirL: [0.7, -0.2], mirR: [-1.07, -0.13] };
 export function lookStep(dt, ht) {
   let ty = 0;
   let tp = 0;

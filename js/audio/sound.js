@@ -5,7 +5,7 @@ import { P } from '../sim/player.js';
 import { VOICE } from '../data/voice.js';
 
 export let audio = null;
-export let voiceEl = null;
+let voiceEl = null;
 
 export function audioInit() {
   if (audio) return;

@@ -57,7 +57,6 @@
   #lookGlow.i { left: 0; right: 0; width: auto; height: 70px; bottom: auto; background: linear-gradient(180deg, rgba(62,207,115,.3), rgba(62,207,115,0)); }
   #lookGlow.go { animation: lookGlow .7s ease-out; }
   @keyframes lookGlow { 0% { opacity: 0; } 20% { opacity: 1; } 100% { opacity: 0; } }
-  #obEyeDot { position: fixed; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: #f7c600; box-shadow: 0 0 0 6px rgba(247,198,0,.25); z-index: 30; pointer-events: none; }
   #cam { position: fixed; right: 18px; bottom: 18px; width: 150px; border-radius: 8px; border: 1px solid var(--line); transform: scaleX(-1); opacity: .85; }
   #camstat { position: fixed; right: 18px; bottom: 136px; font-size: 12px; color: var(--dim); background: var(--panel); padding: 3px 8px; border-radius: 4px; }
   #toasts { position: fixed; top: 96px; right: 18px; width: min(380px, 44vw); display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
@@ -94,8 +93,6 @@
   .btn.go { background: var(--sign-yellow); color: #17140a; border-color: var(--sign-yellow); }
   .verdict { display: inline-block; font-family: var(--num); font-size: 30px; font-weight: 700; padding: 4px 14px; border-radius: 6px; margin: 8px 0 4px; }
   .verdict.pass { background: var(--ok); color: #082512; } .verdict.border { background: var(--amber); color: #2b1b00; } .verdict.fail { background: var(--sign-red); }
-  .stats { display: flex; gap: 26px; flex-wrap: wrap; margin: 14px 0 4px; font-family: var(--num); }
-  .stats div b { display: block; font-size: 30px; font-variant-numeric: tabular-nums; } .stats div span { font-size: 12px; color: var(--dim); letter-spacing: .06em; text-transform: uppercase; }
   table.f { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 6px; }
   table.f td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
   table.f td:first-child { font-family: var(--num); color: var(--dim); white-space: nowrap; font-variant-numeric: tabular-nums; }

@@ -95,8 +95,8 @@ export function playerAction(act) {
   if (act === 'indL' || act === 'indR') P.indArm = false;
 }
 
-export const GEAR_TOP = [0, 13, 23, 34, 46, 58, 70, 84];
-export function gearboxStep(dt) {
+const GEAR_TOP = [0, 13, 23, 34, 46, 58, 70, 84];
+function gearboxStep(dt) {
   const sp = Math.abs(P.sv);
   let g = P.gearNo || 1;
   if (P.gear !== 'D') {
@@ -122,9 +122,9 @@ export function gearboxStep(dt) {
   P.rpm += (tgt - P.rpm) * Math.min(1, dt * (P.shiftT ? 5 : 12));
 }
 
-export const MAN_TOP = [0, 12.5, 22, 33, 44, 55, 66];
-export const MAN_REV = 11;
-export function manualStep(dt, thr) {
+const MAN_TOP = [0, 12.5, 22, 33, 44, 55, 66];
+const MAN_REV = 11;
+function manualStep(dt, thr) {
   const g = P.mg;
   const top = g < 0 ? MAN_REV : MAN_TOP[g] || 1;
   const eng = clamp((0.68 - P.clutch) / 0.4, 0, 1);

@@ -29,9 +29,9 @@ function store(key, value) {
   } catch (e) {}
 }
 
-export const analyticsEnabled = () => !!ANALYTICS.key;
-export const consentGiven = () => stored(CONSENT_KEY) === 'yes';
-export const consentAsked = () => stored(CONSENT_KEY) === 'yes' || stored(CONSENT_KEY) === 'no';
+const analyticsEnabled = () => !!ANALYTICS.key;
+const consentGiven = () => stored(CONSENT_KEY) === 'yes';
+const consentAsked = () => stored(CONSENT_KEY) === 'yes' || stored(CONSENT_KEY) === 'no';
 
 export function setConsent(yes) {
   store(CONSENT_KEY, yes ? 'yes' : 'no');
