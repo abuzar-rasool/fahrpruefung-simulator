@@ -11,6 +11,8 @@
   `docs/ARCHITECTURE.md`, tests and commit messages. CONTRIBUTING.md rewritten as a full contribution guide.
 
 ### Added
+- Hosted on GitHub Pages: https://abuzar-rasool.github.io/fahrpruefung-simulator/ (deployed from `main` by
+  `.github/workflows/pages.yml`).
 - Instruction card: disappears once the instruction has been followed (other messages after 12 s) instead of staying
   half-faded; the I key or a click on the card repeats the last instruction; in practice drives the sat-nav card
   pulses when the turn is less than 35 m away.
