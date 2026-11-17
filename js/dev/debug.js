@@ -26,6 +26,7 @@ import * as ui_report from '../ui/report.js';
 import * as ui_seedui from '../ui/seedui.js';
 import * as ui_settings from '../ui/settings.js';
 import * as ui_tips from '../ui/tips.js';
+import * as app_analytics from '../app/analytics.js';
 import * as app_keys from '../app/keys.js';
 import * as app_main from '../app/main.js';
 
@@ -58,6 +59,7 @@ const mods = {
   ui_seedui,
   ui_settings,
   ui_tips,
+  app_analytics,
   app_keys,
   app_main,
 };
