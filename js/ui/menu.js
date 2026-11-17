@@ -11,7 +11,16 @@ function introBind() {
   SIM.introOpen = open;
   if (!SIM.opt.introSeen && SIM.opt.htSetup && !/[?&]nointro/.test(location.search) && !navigator.webdriver) open();
 }
-function toMenu() { speakStop(); SIM.state = 'menu'; for (const id of ['pause', 'crash', 'report', 'drive', 'tip']) $(id).hidden = true; $('menu').hidden = false; renderKeys(); obMenu(); camApply(); }
+// The buttons of the menu, tip, pause, crash and report screens
+function bindMenu() {
+  for (const b of document.querySelectorAll('.mode')) b.onclick = () => startDrive(b.dataset.mode);
+  introBind();
+  $('bTip').onclick = tipClose; $('bTipOff').onclick = () => { SIM.opt.fb = 'subtle'; $('oFb').value = 'subtle'; saveOpt(); tipClose(); };
+  obBind();
+  $('bResume').onclick = togglePause; $('bEnd').onclick = showReport; $('bMenu').onclick = toMenu; $('bMenu2').onclick = toMenu;
+  $('bAgain').onclick = () => startDrive(SIM.mode); $('bRecover').onclick = recover; $('bCrashEnd').onclick = showReport;
+}
+function toMenu() { busEmit('menu'); speakStop(); SIM.state = 'menu'; for (const id of ['pause', 'crash', 'report', 'drive', 'tip']) $(id).hidden = true; $('menu').hidden = false; renderKeys(); obMenu(); camApply(); }
 function tipClose() { if (SIM.state !== 'tip') return; $('tip').hidden = true; SIM.state = 'drive'; SIM.acc = 0; INPUT.held.clear(); }
 function togglePause() {
   if (SIM.state === 'drive') { SIM.state = 'pause'; $('pause').hidden = false; speakStop(); }

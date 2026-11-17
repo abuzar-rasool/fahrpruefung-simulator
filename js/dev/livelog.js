@@ -99,50 +99,30 @@
     post({ type: 'end', reason, seed: MAP.seed, mode: SIM.mode, t: r2(EX.t), summary: sum && prim(sum), faults: (EX.faults || []).map((f) => ({ t: r2(f.t), code: f.code, sev: f.sev, cat: f.cat, en: f.en, de: f.de, road: f.road })) });
   }
 
-  // ---- hooks (global functions are looked up by name at call time, so replacing them on window works) ----
-  const origStep = window.step;
-  window.step = function (dt) {
-    const r = origStep.apply(this, arguments);
-    try {
-      if (SIM.state === 'drive' || SIM.state === 'crash') {
-        L.acc += dt; if (L.acc >= SAMPLE - 1e-6) { L.acc = 0; const s = sample(); if (s) { L.buf.push(s); if (L.buf.length > KEEP / SAMPLE) L.buf.shift(); } }
-        L.trackAcc += dt; if (L.trackAcc >= 1 - 1e-6 && L.driving) { L.trackAcc = 0; const s = L.buf[L.buf.length - 1]; if (s) post({ type: 'track', seed: MAP.seed, t: s.t, p: s.p, n: s.o.length, plan0: prim(EX.plan && EX.plan[0]), limit: EX.limitNow, ab: EX.ab ? EX.ab.zone : null }); }
-      }
-    } catch (e) { L.err = String(e && e.stack || e).slice(0, 300); }
-    return r;
-  };
-  const origFault = window.exFault;
-  window.exFault = function (code, sev) {
-    const f = origFault.apply(this, arguments);
-    try {
-      if (f && f.sev >= 0 && L.driving) {
-        const now = sample(); if (now) { L.buf.push(now); if (L.buf.length > KEEP / SAMPLE) L.buf.shift(); }
-        const P = EX.P, sh = f.sev >= 1 ? screenshot() : { shot: null, why: 'praise' };
-        const ev = {
-          type: 'fault', seed: MAP.seed, mode: SIM.mode, t: r2(EX.t), fault: { t: r2(f.t), code: f.code, sev: f.sev, cat: f.cat, de: f.de, en: f.en, road: f.road },
-          now, jc: junction(), trEvents: (TR.events || []).map((e) => ({ type: e.type, veh: e.veh && e.veh.id, acc: r1(e.acc), ab: !!e.ab })),
-          ex: { limit: EX.limitNow, plan0: prim(EX.plan && EX.plan[0]), task: EX.task ? EX.task.type : null, look: prim(EX.look), lastExit: EX.lastExit ? { t: r2(EX.lastExit.t), node: EX.lastExit.node.id, conn: cinfo(EX.lastExit.conn) } : null, pullOutT: r2(EX.pullOutT), lead: EX.lead ? EX.lead.id : null, leadGap: r1(EX.leadGap) },
-          looks: (P.lookLog || []).slice(-20).map((e) => ({ look: e.look, src: e.src, simT: r2(e.simT) })),
-          buf: L.buf.slice(), shot: sh.shot, shotBlank: sh.blank, shotLum: sh.lum, shotMs: sh.ms, shotWhy: sh.why,
-        };
-        L.lastShot = { blank: sh.blank, lum: sh.lum, ms: sh.ms, len: sh.shot ? sh.shot.length : 0 };
-        post(ev);
-      }
-    } catch (e) { L.err = String(e && e.stack || e).slice(0, 300); }
-    return f;
-  };
-  const origStart = window.startDrive;
-  window.startDrive = function (mode) {
-    if (L.driving) endSession('restart');
-    const r = origStart.apply(this, arguments);
-    try {
-      startSession(mode);
-      const fin = EX.onFinish; EX.onFinish = function () { try { endSession('finish'); } catch (e) { /* ignore */ } return fin && fin.apply(this, arguments); };
-    } catch (e) { /* ignore */ }
-    return r;
-  };
-  const origMenu = window.toMenu;
-  if (typeof origMenu === 'function') window.toMenu = function () { try { endSession('menu'); } catch (e) { /* ignore */ } return origMenu.apply(this, arguments); };
+  // ---- follow the drive through the event bus (core/events.js) ----
+  busOn('step', (dt) => {
+    if (SIM.state !== 'drive' && SIM.state !== 'crash') return;
+    L.acc += dt; if (L.acc >= SAMPLE - 1e-6) { L.acc = 0; const s = sample(); if (s) { L.buf.push(s); if (L.buf.length > KEEP / SAMPLE) L.buf.shift(); } }
+    L.trackAcc += dt; if (L.trackAcc >= 1 - 1e-6 && L.driving) { L.trackAcc = 0; const s = L.buf[L.buf.length - 1]; if (s) post({ type: 'track', seed: MAP.seed, t: s.t, p: s.p, n: s.o.length, plan0: prim(EX.plan && EX.plan[0]), limit: EX.limitNow, ab: EX.ab ? EX.ab.zone : null }); }
+  });
+  busOn('fault', (f) => {
+    if (!(f.sev >= 0 && L.driving)) return;
+    const now = sample(); if (now) { L.buf.push(now); if (L.buf.length > KEEP / SAMPLE) L.buf.shift(); }
+    const P = EX.P, sh = f.sev >= 1 ? screenshot() : { shot: null, why: 'praise' };
+    const ev = {
+      type: 'fault', seed: MAP.seed, mode: SIM.mode, t: r2(EX.t), fault: { t: r2(f.t), code: f.code, sev: f.sev, cat: f.cat, de: f.de, en: f.en, road: f.road },
+      now, jc: junction(), trEvents: (TR.events || []).map((e) => ({ type: e.type, veh: e.veh && e.veh.id, acc: r1(e.acc), ab: !!e.ab })),
+      ex: { limit: EX.limitNow, plan0: prim(EX.plan && EX.plan[0]), task: EX.task ? EX.task.type : null, look: prim(EX.look), lastExit: EX.lastExit ? { t: r2(EX.lastExit.t), node: EX.lastExit.node.id, conn: cinfo(EX.lastExit.conn) } : null, pullOutT: r2(EX.pullOutT), lead: EX.lead ? EX.lead.id : null, leadGap: r1(EX.leadGap) },
+      looks: (P.lookLog || []).slice(-20).map((e) => ({ look: e.look, src: e.src, simT: r2(e.simT) })),
+      buf: L.buf.slice(), shot: sh.shot, shotBlank: sh.blank, shotLum: sh.lum, shotMs: sh.ms, shotWhy: sh.why,
+    };
+    L.lastShot = { blank: sh.blank, lum: sh.lum, ms: sh.ms, len: sh.shot ? sh.shot.length : 0 };
+    post(ev);
+  });
+  busOn('beforeDrive', () => { if (L.driving) endSession('restart'); });
+  busOn('driveStart', (mode) => startSession(mode));
+  busOn('examEnd', () => endSession('finish'));
+  busOn('menu', () => endSession('menu'));
   window.addEventListener('pagehide', () => {
     if (!L.driving) return; L.driving = false;
     try { navigator.sendBeacon(URL_EV, new Blob([JSON.stringify({ type: 'end', reason: 'pagehide', sid: L.sid, wall: new Date().toISOString(), seed: MAP.seed, t: r2(EX.t), faults: (EX.faults || []).map((f) => ({ t: r2(f.t), code: f.code, sev: f.sev, en: f.en })) })], { type: 'text/plain' })); } catch (e) { /* ignore */ }

@@ -22,6 +22,7 @@ function mulberry32(a) {
 }
 // Simulation randomness goes through RNG so tests can seed it.
 let RNG = Math.random;
+const setRng = (fn) => { RNG = fn; };
 const rand = (a, b) => a + (b - a) * RNG();
 const pick = (arr) => arr[Math.floor(RNG() * arr.length)];
 

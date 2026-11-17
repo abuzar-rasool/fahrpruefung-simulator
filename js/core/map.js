@@ -26,13 +26,12 @@ const SIG = { cycle: 40 };
 const MAP = { nodes: {}, edges: {}, edgeList: [], nodeList: [], built: false, seed: 1, role: {}, parks: [], route: [], info: {} };
 const START = { edge: null, s: 0 };   // where the car stands at the beginning (a parking bay)
 
-// The seed comes from the address (?seed=123); without one every page load gets a new town.
-(function pickSeed() {
-  let s = 0;
-  if (typeof FAHR_SEED !== 'undefined') s = +FAHR_SEED;
-  else if (typeof location !== 'undefined') s = +((location.search.match(/[?&]seed=(\d+)/) || [])[1] || 0);
-  MAP.seed = s > 0 ? s : 1 + Math.floor(Math.random() * 99998);
-})();
+// The town number (seed) from the address (?seed=123); without one every page load gets a new town.
+// The app sets MAP.seed from it before the first buildMap(); tests set MAP.seed directly.
+function seedFromSearch(search) {
+  const s = +(((search || '').match(/[?&]seed=(\d+)/) || [])[1] || 0);
+  return s > 0 ? s : 1 + Math.floor(Math.random() * 99998);
+}
 
 // ---------- generator ----------
 function generateMap(seed, attempt) {

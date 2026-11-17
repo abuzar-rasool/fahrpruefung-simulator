@@ -231,6 +231,10 @@ function spawnAtPortal(type) {
   const P = TR.player; if (P && hyp(P.x - n.x, P.z - n.z) < 70) return false;
   const v = mkVeh(type); placeOnLane(v, e, idx, 2); v.v = type === 'bike' ? v.vb : ms(e.limit) * 0.8; TR.veh.push(v); return true;
 }
+// Where parked cars may not stand (props, signs, drives) is known only to the street scenery, which registers this
+// check when it is loaded (render/scenery.js). Without it (tests, Node) every kerb place is free.
+let kerbCheck = null;
+function setKerbCheck(fn) { kerbCheck = fn; }
 function trafficInit(player) {
   TR.veh = []; TR.ab = []; TR.peds = []; TR.events = []; TR.time = 0; TR.player = player; TR.spawnT = 0; TR.pedT = 6;
   const nCars = Math.round(26 * TR.density), nBikes = Math.round(5 * Math.min(1.4, TR.density));
@@ -274,7 +278,7 @@ function trafficInit(player) {
       if (e.rail != null && Math.abs(q - e.rail) < 14) continue;
       const p = e.poly.at(q), d = sd * (e.hw + 1.0 + rand(-0.05, 0.12));
       const c = { type: 'car', parked: true, x: p.x - p.dz * d, z: p.z + p.dx * d, h: Math.atan2(p.dz, p.dx) + (sd < 0 && !e.oneway ? Math.PI : 0) + rand(-0.04, 0.04), v: 0, len: 4.3, wid: 1.8, ind: 0, brake: false, color: pick(CAR_COLORS) };
-      if (typeof kerbBlocked !== 'function' || !kerbBlocked(c)) TR.parked.push(c);   // not onto a prop, sign, tree, drive or bus stop (scenery.js)
+      if (!kerbCheck || !kerbCheck(c)) TR.parked.push(c);   // not onto a prop, sign, tree, drive or bus stop (render/scenery.js)
     }
     if (e.bay && e.bay.gap) for (const q of e.bay.gap.cars) {
       const p = e.poly.at(q), d = e.bay.side * (e.hw + 1.2);

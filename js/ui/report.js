@@ -60,5 +60,5 @@ function showReport() {
   h += '<div class="sign"><span>Prüfer (Simulation) · Examiner</span><span>Bewerber · Candidate</span></div></div>';
   const cats = Object.keys(s.cats).sort((a, b) => s.cats[b] - s.cats[a]);
   if (cats.length) h += '<h2>Wo du üben solltest · Where to practise</h2><p>' + cats.map((c) => esc(catN[c][0] + ' · ' + catN[c][1]) + ': <b style="color:var(--ink)">' + s.cats[c] + '</b>').join(' &nbsp;·&nbsp; ') + '</p>';
-  $('repBody').innerHTML = h; $('report').hidden = false;
+  $('repBody').innerHTML = h; $('report').hidden = false; seedReportNote();
 }

@@ -1159,3 +1159,4 @@ function kerbBlocked(v) {
   for (const ds of [0, -0.8, 0.8, -1.6, 1.6]) { v.x = x + c * ds; v.z = z + s * ds; v._k = null; if (free()) return false; }   // the body style follows the position (world.js vehStyle)
   v.x = x; v.z = z; v._k = null; return true;
 }
+setKerbCheck(kerbBlocked);   // traffic asks the scenery where a parked car may stand
