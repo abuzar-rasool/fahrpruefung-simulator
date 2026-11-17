@@ -119,7 +119,7 @@ export function apAb(dt, P) {
 // Reverse parking by the textbook method, moved kinematically about the rear axle
 export function apPark(dt, P) {
   const K = AP.pk, G = parkPose(), R = CAR.L / Math.tan(CAR.maxSteer * 0.97); K.t += dt;
-  let v = 0, d = 0; P.ind = K.ph === 'done' ? 0 : 1; AP.rev = false;
+  let v = 0, d; P.ind = K.ph === 'done' ? 0 : 1; AP.rev = false;
   if (K.ph === 'look') { P.gear = 'R'; if (K.t > 0.4) exLook('mirror'); if (K.t > 0.9) exLook('shR'); if (K.t > 1.5) exLook('shL'); if (K.t > 2.2) { K.ph = 'r1'; K.t = 0; } AP.wheel = WHEEL_MAX * clamp(K.t / 0.8, 0, 1) * (K.t > 1.4 ? 1 : 0); }
   else if (K.ph === 'r1' || K.ph === 'r2' || K.ph === 'r3') {
     const predLat = G.lat - CAR.cRear * Math.sin(G.dh) + R * (1 - Math.cos(G.dh)) + 0.12, latT = G.kerb - 1.15;
