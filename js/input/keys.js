@@ -33,10 +33,5 @@ function bindInput() {
   window.addEventListener('keyup', (ev) => INPUT.held.delete(ev.code));
   window.addEventListener('blur', () => INPUT.held.clear());
   window.addEventListener('mousemove', (ev) => { INPUT.mouseX = clamp((ev.clientX / window.innerWidth - 0.5) * 2 / 0.7, -1, 1); });
-  for (const b of document.querySelectorAll('.mode')) b.onclick = () => startDrive(b.dataset.mode);
-  introBind();
-  $('bTip').onclick = tipClose; $('bTipOff').onclick = () => { SIM.opt.fb = 'subtle'; $('oFb').value = 'subtle'; saveOpt(); tipClose(); };
-  obBind();
-  $('bResume').onclick = togglePause; $('bEnd').onclick = showReport; $('bMenu').onclick = toMenu; $('bMenu2').onclick = toMenu;
-  $('bAgain').onclick = () => startDrive(SIM.mode); $('bRecover').onclick = recover; $('bCrashEnd').onclick = showReport;
+  bindMenu();
 }

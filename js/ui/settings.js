@@ -3,6 +3,11 @@
 
 // Stored settings are data from the browser's storage: only a plain object is taken, and never keys that would
 // change object prototypes (a crafted '__proto__' entry would otherwise reach Object.prototype through the setter).
+// The keyboard layout (for key labels like Z/Y on a German keyboard); null until the browser reports it
+let keyLayout = null;
+function loadKeyLayout() {
+  if (navigator.keyboard && navigator.keyboard.getLayoutMap) navigator.keyboard.getLayoutMap().then((m) => { keyLayout = m; renderKeys(); }).catch(() => {});
+}
 function loadOpt() {
   let saved = {}; try { const v = JSON.parse(localStorage.getItem('fahrsim') || '{}'); if (v && typeof v === 'object' && !Array.isArray(v)) saved = v; } catch (e) { /* storage unavailable or broken: defaults */ }
   for (const k of Object.keys(saved)) if (k !== '__proto__' && k !== 'constructor' && k !== 'prototype') SIM.opt[k] = saved[k]; SIM.opt.trans = SIM.opt.trans || 'auto'; inputLoadMap(SIM.opt.keys);

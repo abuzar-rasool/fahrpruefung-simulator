@@ -23,7 +23,7 @@ function exFault(code, sev, cat, de, en, cd) {
   if (EX.cool[code] > EX.t || EX.phase !== 'drive') return null;
   EX.cool[code] = EX.t + (cd == null ? 10 : cd);
   const f = { t: EX.t, code, sev, cat, de, en, road: EX.P.e ? EX.P.e.id : '' };
-  EX.faults.push(f); if (EX.onFault) EX.onFault(f); return f;
+  EX.faults.push(f); if (EX.onFault) EX.onFault(f); busEmit('fault', f); return f;
 }
 function exPraise(code, de, en, cd) { return exFault(code, 0, 'VB', de, en, cd == null ? 25 : cd); }
 function exCrash(code, de, en) { if (EX.crash) return; exFault(code, 3, 'VB', de, en, 3); EX.crash = { de, en }; }
@@ -721,7 +721,7 @@ function scenarioEvents() {
   }
   if (!n) EX.trigNode = null;
 }
-function exFinish() { if (EX.phase !== 'drive') return; EX.phase = 'done'; if (EX.onFinish) EX.onFinish(); }
+function exFinish() { if (EX.phase !== 'drive') return; EX.phase = 'done'; busEmit('examEnd'); if (EX.onFinish) EX.onFinish(); }
 function randomEvents() {
   const P = EX.P, e = P.e; if (!e || P.jx || EX.task) return;
   if (e.zone && EX.childN < 2 && EX.t > EX.childT && P.v > 4.5 && P.apDist > 48 && !EX.inBay && (P.dir === 0 ? P.es - e.trimA : e.len - e.trimB - P.es) > 20 && !TR.peds.some((p) => p.child)) {

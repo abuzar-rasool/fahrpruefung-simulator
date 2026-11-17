@@ -1,6 +1,8 @@
 'use strict';
 // The 3D view: renderer, scene, driver's camera and the per-frame draw (cockpit, mirrors, look direction).
+// The 3D handles are created once in init3D() and only this file assigns them; everyone else reads them.
 
+let renderer, scene, camera, carGroup, cockpit;
 function init3D() {
   renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
