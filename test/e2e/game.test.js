@@ -1,6 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { serve, browser, openGame } from '../helpers/browser.js';
+import { serve, browser, openGame as open } from '../helpers/browser.js';
+
+const pages = [];
+async function openGame(...args) {
+  const g = await open(...args);
+  pages.push(g);
+  return g;
+}
 
 const ONE_TEST = { timeout: 180000 };
 let srv;
@@ -8,6 +15,13 @@ let br;
 test.before(async () => {
   srv = await serve();
   br = await browser();
+});
+test.afterEach(async () => {
+  for (const g of pages.splice(0))
+    await g.page
+      .context()
+      .close()
+      .catch(() => {});
 });
 test.after(async () => {
   await br.close();
@@ -67,7 +81,15 @@ test(
       return { text: said && said.de, followed: !!said && !EX.plan.includes(said.until) };
     });
     assert.ok(r.followed, 'no route instruction was said and followed');
-    await g.page.waitForTimeout(400);
+    await g.page
+      .waitForFunction(
+        (text) =>
+          document.getElementById('instr').classList.contains('gone') ||
+          document.getElementById('instrDe').textContent !== text,
+        r.text,
+        { timeout: 15000 },
+      )
+      .catch(() => {});
     const card = await g.page.evaluate(() => ({
       gone: document.getElementById('instr').classList.contains('gone'),
       text: document.getElementById('instrDe').textContent,
@@ -155,6 +177,17 @@ test('the demonstration shows its looks: the view turns for mirror and shoulder 
     return max;
   });
   assert.ok(maxYaw > 1.2, `the view never turned to a shoulder check (max ${maxYaw.toFixed(2)} rad)`);
+  const glances = await g.page.evaluate(() => {
+    startDrive('demo');
+    const seen = new Set();
+    for (let i = 0; i < 60 * 30; i++) {
+      step(DT);
+      if (P.lookAt) seen.add(P.lookAt);
+    }
+    return [...seen].sort();
+  });
+  for (const k of ['mirror', 'mirrorL', 'shL'])
+    assert.ok(glances.includes(k), `pulling out, the demo never looked at ${k} (saw ${glances})`);
   await g.page.context().close();
 });
 
