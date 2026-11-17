@@ -9,6 +9,7 @@ import { camera, carGroup, scene } from './view.js';
 
 class GeoB {
   constructor() {
+    this.useSeed = false;
     this.pos = [];
     this.uv = [];
     this.col = [];
@@ -1900,10 +1901,10 @@ export function buildScenery(scene) {
       const q3 = onSide(e, e.bus.s - 7.5, sd, e.hw + 3.1 + e.sw - 0.5);
       put('bench', q3.x, q3.z, q3.ry);
     }
-  for (const [nid, ang] of [
-    ['M3', 2.4],
-    ['M1', -0.8],
-    ['S1', 0.8],
+  for (const { nid, ang } of [
+    { nid: 'M3', ang: 2.4 },
+    { nid: 'M1', ang: -0.8 },
+    { nid: 'S1', ang: 0.8 },
   ]) {
     const n = M.nodes[nid];
     if (!n) continue;
@@ -1930,12 +1931,12 @@ export function buildScenery(scene) {
   const FG = {};
   for (const k of FIELD_KINDS) FG[k] = new GeoB();
   const fw = [
-    ['wheat', 3],
-    ['rape', 1.2],
-    ['maize', 1.6],
-    ['meadow', 2.2],
-    ['plough', 1.4],
-    ['stubble', 1],
+    { kind: 'wheat', weight: 3 },
+    { kind: 'rape', weight: 1.2 },
+    { kind: 'maize', weight: 1.6 },
+    { kind: 'meadow', weight: 2.2 },
+    { kind: 'plough', weight: 1.4 },
+    { kind: 'stubble', weight: 1 },
   ];
   const field = (x0, x1, z0, z1) => {
     for (let x = x0; x < x1; x += 230)
@@ -1948,8 +1949,8 @@ export function buildScenery(scene) {
         let t = R2() * 9.4;
         let kind = 'wheat';
         for (const q of fw) {
-          if ((t -= q[1]) <= 0) {
-            kind = q[0];
+          if ((t -= q.weight) <= 0) {
+            kind = q.kind;
             break;
           }
         }
@@ -2168,10 +2169,10 @@ export function buildScenery(scene) {
 
   const mats = propMaterials();
   SCENERY.lamps = [];
-  for (const [name, hy, hd, kind] of [
-    ['lamp_led', 8.05, 1.57, 0],
-    ['lamp_peitsche', 8.5, 2.75, 1],
-    ['lamp_post', 4.7, 0, 2],
+  for (const { name, hy, hd, kind } of [
+    { name: 'lamp_led', hy: 8.05, hd: 1.57, kind: 0 },
+    { name: 'lamp_peitsche', hy: 8.5, hd: 2.75, kind: 1 },
+    { name: 'lamp_post', hy: 4.7, hd: 0, kind: 2 },
   ])
     for (const q of PL[name] || [])
       SCENERY.lamps.push({ x: q.x + Math.sin(q.ry) * hd, y: hy, z: q.z + Math.cos(q.ry) * hd, kind });
@@ -2735,9 +2736,9 @@ function buildDecals(scene, M, rows) {
     m.userData.envWet = wet;
     return m;
   };
-  for (const [b, wet, nm] of [
-    [gd, 1, 'decal_ground'],
-    [wl, 0.1, 'decal_wall'],
+  for (const { b, wet, nm } of [
+    { b: gd, wet: 1, nm: 'decal_ground' },
+    { b: wl, wet: 0.1, nm: 'decal_wall' },
   ]) {
     if (!b.n) continue;
     const m = b.mesh(mk(wet));

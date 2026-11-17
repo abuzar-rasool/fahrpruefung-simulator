@@ -9,6 +9,7 @@
     "log": "python3 tools/livelog_server.py",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
+    "typecheck": "tsc -p .",
     "test": "node --test test/unit/*.test.js test/integration/*.test.js",
     "test:unit": "node --test test/unit/*.test.js",
     "test:e2e": "node --test --test-concurrency=1 --test-timeout=900000 test/e2e/*.test.js",
@@ -22,7 +23,8 @@
     "eslint": "10.15.0",
     "globals": "17.14.0",
     "playwright": "1.65.1",
-    "prettier": "3.10.1"
+    "prettier": "3.10.1",
+    "typescript": "7.0.2"
   },
   "engines": {
     "node": ">=20"

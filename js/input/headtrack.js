@@ -531,7 +531,7 @@ function htRecPush(now, raw, res) {
   if (r.length > HT_REC.max) r.splice(0, r.length - HT_REC.max);
 }
 export function htRecSave() {
-  const o = SIM.opt || {};
+  const o = SIM.opt;
   const data = {
     v: 1,
     date: new Date().toISOString(),

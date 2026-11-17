@@ -7,6 +7,7 @@ for faults, texts and tests. Tools check most of it; the rest is checked in revi
 | Checked by | What |
 |---|---|
 | Prettier (`npm run format`, `npm run lint`) | Layout: 2 spaces, single quotes, semicolons, trailing commas, lines up to 120 characters |
+| TypeScript (`npm run typecheck`) | Types of all game code, inferred from the JavaScript; browser-only names are declared in `types/globals.d.ts`, helper types in `.d.ts` files next to their module |
 | ESLint (`npm run lint`) | No comments, no unused code, `const` unless reassigned, one variable per declaration, `===` |
 | `test/unit/conventions.test.js` | No comments in Python, shell, workflow files, the page or generated data |
 | Review | Everything else on this page |
