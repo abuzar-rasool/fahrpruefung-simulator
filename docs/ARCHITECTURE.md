@@ -1,7 +1,7 @@
 # Architecture
 
 Fahrprüfung Simulator is a static web page: plain ES modules with three.js from npm, built by Vite (`npm run build`)
-and served by the Vite dev server while developing (`npm start`); no framework. The code has no comments (see [CONTRIBUTING.md](../CONTRIBUTING.md#no-comments-in-code)):
+and served by the Vite dev server while developing (`npm start`); no framework. The code has no comments (see [CONVENTIONS.md](CONVENTIONS.md#no-comments-in-code)):
 this document, the tests and the commit history explain it. `index.html` loads `js/app/main.js`; every other file is reached through imports.
 
 ## Layers
