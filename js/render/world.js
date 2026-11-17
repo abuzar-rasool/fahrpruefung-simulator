@@ -2,7 +2,7 @@ import { MODELS } from '../data/models.js';
 import { MODELS_TRAFFIC, MODELS_TRAFFIC_META } from '../data/models_traffic.js';
 import { Poly, TAU, bezQ, clamp, lineX, mulberry32 } from '../core/util.js';
 import { SIM } from '../core/state.js';
-import { AB, RB, buildMap, sigState } from '../core/map.js';
+import { AB, RB, RB as STANDARD_RING, buildMap, sigState } from '../core/map.js';
 import { TR, railClosed } from '../sim/traffic.js';
 import { buildScenery } from './scenery.js';
 import { P } from '../sim/player.js';
@@ -1503,7 +1503,7 @@ export function buildWorld(scene) {
       continue;
     }
     if (n.type === 'roundabout') {
-      const RB = n.rb || window.RB_BIG;
+      const RB = n.rb || STANDARD_RING;
       const circ = [];
       for (let i = 0; i <= 64; i++)
         circ.push({ x: n.x + RB.outer * Math.cos((i * TAU) / 64), z: n.z + RB.outer * Math.sin((i * TAU) / 64) });

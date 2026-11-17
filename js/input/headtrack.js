@@ -2,8 +2,8 @@ import { clamp } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { P } from '../sim/player.js';
 
-export const HT_CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
-export const HT_MODEL =
+const HT_CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+const HT_MODEL =
   'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
 export const HT = {
   on: false,
@@ -73,7 +73,7 @@ export const HT_CFG = {
 };
 export const htMode = () => (SIM.opt && SIM.opt.htMode) || HT_CFG.mode;
 
-export function htEuro(minCut, beta, dCut) {
+function htEuro(minCut, beta, dCut) {
   let x = null;
   let dx = 0;
   let t = 0;
@@ -200,7 +200,7 @@ export function htCalibrate() {
   HT.med = null;
 }
 
-export function htPose(res) {
+function htPose(res) {
   const lm = res && res.faceLandmarks && res.faceLandmarks[0];
   if (!lm) return null;
   const mx = res.facialTransformationMatrixes && res.facialTransformationMatrixes[0];
@@ -235,7 +235,7 @@ export function htPose(res) {
   return { yaw, pitch: Math.asin(clamp((midY - nose.y) / halfH, -1, 1)), x: ex * 0.55, w: halfW * 4, src: 'landmarks' };
 }
 
-export const HT_FRAC = { mirror: 0.4, mirL: 0.45, mirR: 0.68, shL: 1, shR: 1 };
+const HT_FRAC = { mirror: 0.4, mirL: 0.45, mirR: 0.68, shL: 1, shR: 1 };
 export const HT_TGT = {
   mirror: [-0.72, 0.2],
   mirL: [0.7, -0.2],
@@ -243,9 +243,9 @@ export const HT_TGT = {
   shL: [1.85, 0],
   shR: [-1.85, 0],
 };
-export let htKc = null;
-export let htKcFor = null;
-export function htKnots(cal) {
+let htKc = null;
+let htKcFor = null;
+function htKnots(cal) {
   if (htKcFor === cal) return htKc;
   htKcFor = cal;
   htKc = null;
@@ -267,19 +267,19 @@ export function htKnots(cal) {
   htKc = { l: side(['mirL', 'shL'], cal.l || 0.42), r: side(['mirror', 'mirR', 'shR'], cal.r || 0.42) };
   return htKc;
 }
-export const HT_DIRL = [
+const HT_DIRL = [
   [12, 40],
   [16, 52],
   [20, 62],
   [26, 132],
 ];
-export const HT_DIRR = [
+const HT_DIRR = [
   [14, 58],
   [17, 64],
   [20, 68],
   [26, 132],
 ];
-export const HT_DIR = {
+const HT_DIR = {
   enter: 23,
   fast: 29,
   holdMs: 150,
@@ -299,7 +299,7 @@ export const HT_DIR = {
     [21, 62],
   ],
 };
-export function htDirCurve(aDeg, kn, dz) {
+function htDirCurve(aDeg, kn, dz) {
   if (aDeg <= dz) return 0;
   if (aDeg < kn[0][0]) return kn[0][1] * Math.pow((aDeg - dz) / (kn[0][0] - dz), 1.5);
   for (let i = 1; i < kn.length; i++)
@@ -311,7 +311,7 @@ export function htDirCurve(aDeg, kn, dz) {
     }
   return kn[kn.length - 1][1];
 }
-export function htDirect(ya, pa, dt, now) {
+function htDirect(ya, pa, dt, now) {
   const D = HT_DIR;
   const g = (SIM.opt.htGain || 4) / 4;
   const side = Math.sign(ya) || 1;
@@ -339,7 +339,7 @@ export function htDirect(ya, pa, dt, now) {
   if (!free) return { yaw: 0, pitch };
   return { yaw: (side * htDirCurve(aDeg, ya > 0 ? D.knL : D.knR, dz)) / 57.3, pitch };
 }
-export function htMap(ya, pa) {
+function htMap(ya, pa) {
   const cal = null;
   const g = HT.prov ? 1 : (SIM.opt.htGain || 4) / 4;
   const K = htKnots(cal);
@@ -379,13 +379,13 @@ export function htMap(ya, pa) {
   return { yaw, pitch };
 }
 
-export function htDead() {
+function htDead() {
   return Math.max(HT_CFG.dead, HT_CFG.jitK * HT.jit);
 }
-export function htTrig(side) {
+function htTrig(side) {
   return HT_CFG.trig;
 }
-export function htCurve(a, T) {
+function htCurve(a, T) {
   const C = HT_CFG;
   const dz = htDead();
   const am = Math.max(dz + 0.05, (C.mirA * T) / C.trig);
@@ -393,11 +393,11 @@ export function htCurve(a, T) {
   if (a <= am) return 1.07 * Math.pow((a - dz) / (am - dz), C.exp);
   return 1.07 + ((a - am) / Math.max(0.02, T - am)) * 0.18;
 }
-export function htFast(T) {
+function htFast(T) {
   const C = HT_CFG;
   return Math.max((C.fast * T) / C.trig, Math.max(htDead() + 0.05, (C.mirA * T) / C.trig) + C.fastGap);
 }
-export function htSnapFire(dir, now) {
+function htSnapFire(dir, now) {
   HT.snap = { dir, t0: now, start: now };
   HT.armed = false;
   HT.trigT = 0;
@@ -421,14 +421,14 @@ export function htSnapView(now) {
   }
   return { yaw: s.dir * (s.dir > 0 ? C.snapYaw : C.snapYawR) * u, pitch: 0, u, dir: s.dir };
 }
-export function htSnapKeep(ya, now) {
+function htSnapKeep(ya, now) {
   const s = HT.snap;
   const C = HT_CFG;
   if (!s) return;
   const held = C.inMs + C.holdViewMs - 20;
   if (s.dir * ya >= C.rearm * htTrig(s.dir) && now - s.t0 > held && now - s.start < 4000) s.t0 = now - held;
 }
-export function htSnapStep(ya, pa, vy, dt, now) {
+function htSnapStep(ya, pa, vy, dt, now) {
   const g = (SIM.opt.htGain || 4) / 4;
   const side = Math.sign(ya) || 1;
   const a = Math.abs(ya) * g;
@@ -453,7 +453,7 @@ export function htSnapStep(ya, pa, vy, dt, now) {
   const ar = HT.raw && HT.zero ? side * (HT.raw.yaw - HT.zero.yaw) * g : a;
   if (HT.trigT >= HT_CFG.holdMs || (Math.max(a, ar) >= htFast(T) && HT.vPk >= HT_CFG.fastV)) htSnapFire(side, now);
 }
-export function htSnapMap(ya, pa) {
+function htSnapMap(ya, pa) {
   const g = (SIM.opt.htGain || 4) / 4;
   const side = Math.sign(ya);
   const a = Math.abs(ya) * g;
@@ -461,7 +461,7 @@ export function htSnapMap(ya, pa) {
   return { yaw, pitch: clamp(Math.sign(pa) * Math.max(0, Math.abs(pa) - 0.05) * 1.4, -0.5, 0.6) };
 }
 
-export function htGaze(res) {
+function htGaze(res) {
   const b = res && res.faceBlendshapes && res.faceBlendshapes[0];
   if (!b || !b.categories) return null;
   const c = {};
@@ -473,7 +473,7 @@ export function htGaze(res) {
     blink: Math.max(c.eyeBlinkLeft || 0, c.eyeBlinkRight || 0),
   };
 }
-export function htEyeOk(E) {
+function htEyeOk(E) {
   if (!E || !E.c) return false;
   const S = HT_CFG.eye.sep;
   const d = (k) => (E[k] ? Math.hypot(E[k][0] - E.c[0], E[k][1] - E.c[1]) : 0);
@@ -484,7 +484,7 @@ export function htEyeOk(E) {
     Math.sign(E.mirrorL[0] - E.c[0]) !== Math.sign(E.mirrorR[0] - E.c[0])
   );
 }
-export function htEyeZone(ya) {
+function htEyeZone(ya) {
   const E = SIM.opt.htEye;
   const G = HT.gaze;
   const C = HT_CFG.eye;
@@ -505,8 +505,8 @@ export function htEyeZone(ya) {
   return best;
 }
 
-export const HT_REC = { f: [], max: 6000 };
-export function htRecPush(now, raw, res) {
+const HT_REC = { f: [], max: 6000 };
+function htRecPush(now, raw, res) {
   const r = HT_REC.f;
   const g = htGaze(res);
   const q = (v) => Math.round(v * 1e4) / 1e4;
@@ -550,7 +550,7 @@ export function htRecSave() {
   a.remove();
   return HT_REC.f.length;
 }
-export function htPlausible(raw, now) {
+function htPlausible(raw, now) {
   const A = HT.acc;
   const z = HT.zero ? HT.zero.yaw : 0;
   if (!A) {

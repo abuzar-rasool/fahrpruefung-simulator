@@ -7,7 +7,7 @@ import { CAR, WHEEL_MAX } from './player.js';
 import { reverseSteer } from './basictasks.js';
 
 export const AP = { on: false, mode: 'pull', t: 0, g: null, off: 0, prevOff: 0, ab: null };
-export const smooth = (t) => t * t * (3 - 2 * t);
+const smooth = (t) => t * t * (3 - 2 * t);
 
 export function apStart() {
   AP.on = true;
@@ -57,7 +57,7 @@ export function apGaze(dt) {
   }
   return GAZE.cur;
 }
-export function apRoute(g) {
+function apRoute(g) {
   const n = endNode(g.e, g.idx);
   const st = EX.plan.slice(0, 3).find((s) => s.node === n.id && !s.ab);
   if (st) {
@@ -214,7 +214,7 @@ export function apStep(dt, P) {
   P.v = g.v;
   P.ind = ind;
 }
-export function apAb(dt, P) {
+function apAb(dt, P) {
   const a = AP.ab;
   let ind = 0;
   let v0 = ms(118);
@@ -312,7 +312,7 @@ export function apAb(dt, P) {
   }
 }
 
-export function apPark(dt, P) {
+function apPark(dt, P) {
   const K = AP.pk;
   const G = parkPose();
   const R = CAR.L / Math.tan(CAR.maxSteer * 0.97);
@@ -383,7 +383,7 @@ export const siteClear = (I) =>
         (w.conn && w.conn.node === I.n) ||
         (w.v > 0.3 && hyp(w.x - I.n.x, w.z - I.n.z) < 32)),
   );
-export function apCorner(dt, P) {
+function apCorner(dt, P) {
   const K = AP.ck;
   const T = EX.task;
   K.t += dt;

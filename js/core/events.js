@@ -1,4 +1,4 @@
-export const BUS = {};
+const BUS = {};
 export function busOn(ev, fn) {
   (BUS[ev] || (BUS[ev] = [])).push(fn);
 }

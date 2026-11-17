@@ -16,3 +16,6 @@ docs/student-notes.md
 .vscode/
 .idea/
 *.swp
+
+# Intermediate output of the Blender scripts (the game uses js/data/)
+models/
