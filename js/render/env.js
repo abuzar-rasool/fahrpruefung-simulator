@@ -8,6 +8,7 @@ import { DECAL, SCENERY } from './scenery.js';
 import { P } from '../sim/player.js';
 import { saveOpt } from '../ui/settings.js';
 import { camera, carGroup, renderer, scene } from './view.js';
+import { $ } from '../ui/dom.js';
 
 const ENV = {
   NL: 20,
@@ -553,7 +554,7 @@ ENV_TEX.ready = Promise.all(
     (k) =>
       new Promise((ok) => {
         const im = new Image();
-        im.onload = im.onerror = () => ok();
+        im.onload = im.onerror = () => ok(im);
         im.src = MODELS_TEX[k];
         ENV_TEX.img[k] = im;
       }),
@@ -1034,7 +1035,7 @@ function envBindOptions() {
     ['oTime', 'time'],
     ['oWeather', 'weather'],
   ]) {
-    const el = document.getElementById(id);
+    const el = $(id);
     if (!el) continue;
     el.value = o[k];
     el.onchange = () => {

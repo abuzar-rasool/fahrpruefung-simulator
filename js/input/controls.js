@@ -3,35 +3,35 @@ import { SIM } from '../core/state.js';
 import { P, playerAction } from '../sim/player.js';
 
 export const ACTIONS = [
-  ['gas', 'Gas', 'Accelerate', ['ArrowUp', 'KeyW']],
-  ['brake', 'Bremse', 'Brake', ['ArrowDown', 'KeyS']],
-  ['left', 'Links lenken', 'Steer left', ['ArrowLeft', 'KeyA']],
-  ['right', 'Rechts lenken', 'Steer right', ['ArrowRight', 'KeyD']],
-  ['indL', 'Blinker links', 'Indicator left', ['KeyQ']],
-  ['indR', 'Blinker rechts', 'Indicator right', ['KeyE']],
-  ['shL', 'Schulterblick links', 'Shoulder check left', ['KeyZ']],
-  ['shR', 'Schulterblick rechts', 'Shoulder check right', ['KeyX']],
-  ['mirror', 'Spiegelblick', 'Mirror check', ['KeyM']],
-  ['gear', 'Gang D / N / R', 'Gear D / N / R', ['KeyR']],
-  ['clutch', 'Kupplung (Schaltgetriebe)', 'Clutch (manual)', ['KeyC']],
-  ['gearUp', 'Gang hoch', 'Shift up', ['KeyF']],
-  ['gearDn', 'Gang runter', 'Shift down', ['KeyV']],
-  ['hand', 'Handbremse', 'Handbrake', ['Space']],
-  ['lights', 'Abblendlicht', 'Headlights', ['KeyL']],
-  ['wiper', 'Scheibenwischer', 'Wipers', ['KeyJ']],
-  ['lim', 'Geschwindigkeitsbegrenzer', 'Speed limiter', ['KeyB']],
-  ['horn', 'Hupe', 'Horn', ['KeyH']],
-  ['recenter', 'Kopf-Tracking zentrieren', 'Re-centre head tracking', ['KeyK']],
-  ['repeat', 'Letzte Ansage wiederholen', 'Repeat the last instruction', ['KeyI']],
+  { id: 'gas', de: 'Gas', en: 'Accelerate', keys: ['ArrowUp', 'KeyW'] },
+  { id: 'brake', de: 'Bremse', en: 'Brake', keys: ['ArrowDown', 'KeyS'] },
+  { id: 'left', de: 'Links lenken', en: 'Steer left', keys: ['ArrowLeft', 'KeyA'] },
+  { id: 'right', de: 'Rechts lenken', en: 'Steer right', keys: ['ArrowRight', 'KeyD'] },
+  { id: 'indL', de: 'Blinker links', en: 'Indicator left', keys: ['KeyQ'] },
+  { id: 'indR', de: 'Blinker rechts', en: 'Indicator right', keys: ['KeyE'] },
+  { id: 'shL', de: 'Schulterblick links', en: 'Shoulder check left', keys: ['KeyZ'] },
+  { id: 'shR', de: 'Schulterblick rechts', en: 'Shoulder check right', keys: ['KeyX'] },
+  { id: 'mirror', de: 'Spiegelblick', en: 'Mirror check', keys: ['KeyM'] },
+  { id: 'gear', de: 'Gang D / N / R', en: 'Gear D / N / R', keys: ['KeyR'] },
+  { id: 'clutch', de: 'Kupplung (Schaltgetriebe)', en: 'Clutch (manual)', keys: ['KeyC'] },
+  { id: 'gearUp', de: 'Gang hoch', en: 'Shift up', keys: ['KeyF'] },
+  { id: 'gearDn', de: 'Gang runter', en: 'Shift down', keys: ['KeyV'] },
+  { id: 'hand', de: 'Handbremse', en: 'Handbrake', keys: ['Space'] },
+  { id: 'lights', de: 'Abblendlicht', en: 'Headlights', keys: ['KeyL'] },
+  { id: 'wiper', de: 'Scheibenwischer', en: 'Wipers', keys: ['KeyJ'] },
+  { id: 'lim', de: 'Geschwindigkeitsbegrenzer', en: 'Speed limiter', keys: ['KeyB'] },
+  { id: 'horn', de: 'Hupe', en: 'Horn', keys: ['KeyH'] },
+  { id: 'recenter', de: 'Kopf-Tracking zentrieren', en: 'Re-centre head tracking', keys: ['KeyK'] },
+  { id: 'repeat', de: 'Letzte Ansage wiederholen', en: 'Repeat the last instruction', keys: ['KeyI'] },
 ];
 export const INPUT = { held: new Set(), map: {}, mouseX: 0, pressed: [], pad: null };
 export function inputLoadMap(saved) {
   for (const a of ACTIONS) {
     const own =
-      saved && Array.isArray(saved[a[0]])
-        ? saved[a[0]].filter((c) => typeof c === 'string' && /^[A-Za-z0-9]{1,24}$/.test(c))
+      saved && Array.isArray(saved[a.id])
+        ? saved[a.id].filter((c) => typeof c === 'string' && /^[A-Za-z0-9]{1,24}$/.test(c))
         : null;
-    INPUT.map[a[0]] = (own && own.length ? own : a[3]).concat(['Pad:' + a[0]]);
+    INPUT.map[a.id] = (own && own.length ? own : a.keys).concat(['Pad:' + a.id]);
   }
 }
 export const down = (act) => INPUT.map[act].some((c) => INPUT.held.has(c));
@@ -80,18 +80,18 @@ function padRead() {
     out.brake = pedal(bi);
     out.clutch = pedal(ci);
     const pr = [
-      [4, P.manual ? 'gearUp' : 'indR'],
-      [5, P.manual ? 'gearDn' : 'indL'],
-      [0, 'hand'],
-      [1, 'mirror'],
-      [2, 'lights'],
-      [3, 'gear'],
-      [6, 'shR'],
-      [7, 'shL'],
-      [8, 'lim'],
-      [10, 'horn'],
+      { button: 4, act: P.manual ? 'gearUp' : 'indR' },
+      { button: 5, act: P.manual ? 'gearDn' : 'indL' },
+      { button: 0, act: 'hand' },
+      { button: 1, act: 'mirror' },
+      { button: 2, act: 'lights' },
+      { button: 3, act: 'gear' },
+      { button: 6, act: 'shR' },
+      { button: 7, act: 'shL' },
+      { button: 8, act: 'lim' },
+      { button: 10, act: 'horn' },
     ];
-    for (const [i, act] of pr) {
+    for (const { button: i, act } of pr) {
       const b = btn(i);
       if (['mirror', 'shL', 'shR', 'horn'].includes(act)) hold(act, b);
       else if (b && !st.was[i]) playerAction(act);

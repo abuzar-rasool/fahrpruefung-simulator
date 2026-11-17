@@ -409,10 +409,10 @@ export function dashDraw(dash, blink) {
       b.fillText(unit, cx, CY + 58);
     };
     face(CL, 7000, 1000, 250, (v) => v / 1000, 6000, '1/min x1000');
-    face(CR, 240, 20, 10, (v) => (v % 40 === 0 ? v : ''), 0, 'km/h');
-    for (const [cx, s1, s2] of [
-      [CL, 'C', 'H'],
-      [CR, 'E', 'F'],
+    face(CR, 240, 20, 10, (v) => (v % 40 === 0 ? String(v) : ''), 0, 'km/h');
+    for (const { cx, s1, s2 } of [
+      { cx: CL, s1: 'C', s2: 'H' },
+      { cx: CR, s1: 'E', s2: 'F' },
     ]) {
       b.lineWidth = 3;
       b.strokeStyle = '#3a434c';

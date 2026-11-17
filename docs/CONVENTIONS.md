@@ -7,6 +7,7 @@ for faults, texts and tests. Tools check most of it; the rest is checked in revi
 | Checked by | What |
 |---|---|
 | Prettier (`npm run format`, `npm run lint`) | Layout: 2 spaces, single quotes, semicolons, trailing commas, lines up to 120 characters |
+| TypeScript (`npm run typecheck`) | Types of all game code, inferred from the JavaScript; browser-only names are declared in `types/globals.d.ts`, helper types in `.d.ts` files next to their module |
 | ESLint (`npm run lint`) | No comments, no unused code, `const` unless reassigned, one variable per declaration, `===` |
 | `test/unit/conventions.test.js` | No comments in Python, shell, workflow files, the page or generated data |
 | Review | Everything else on this page |
@@ -18,8 +19,25 @@ for faults, texts and tests. Tools check most of it; the rest is checked in revi
 - `const` by default, `let` only when the value changes, never `var`. One variable per `const` or `let`.
 - Arrow functions for small helpers, `function` declarations for the named steps of a module.
 - Prefer early `return` over nested `if`. Keep functions short enough that their name says all they do.
-- No comments (see [CONTRIBUTING.md](../CONTRIBUTING.md#no-comments-in-code)). If you want to write one, rename,
-  split the function, or write a test whose name says it.
+- No comments (see [No comments in code](#no-comments-in-code)). If you want to write one, rename, split the
+  function, or write a test whose name says it.
+
+## No comments in code
+
+Code has **no comments**: not in JavaScript, Python, shell scripts, workflow files or the page. ESLint
+(`house/no-comments`) and `test/unit/conventions.test.js` fail on any comment.
+
+The reason: comments drift. Code changes, the comment stays, and soon it tells the next reader something that is no
+longer true. AI tools that read and write this code make the drift faster, not slower. So the code has to explain
+itself, and the explanations that are worth keeping go where they are reviewed and versioned:
+
+| What you want to explain | Where it goes |
+|---|---|
+| What a piece of code does | A clear name. Split the function until each part has a name that says it. |
+| Why the code is like this | The commit message and the pull request description. |
+| How the parts fit together | [ARCHITECTURE.md](ARCHITECTURE.md). |
+| Which traffic rule the examiner checks | The fault text the player sees (with the StVO paragraph), and its tip in `js/ui/tips.js`. |
+| A tricky case that must keep working | A test with a name that reads like a sentence. |
 
 ## Names
 

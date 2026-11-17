@@ -29,8 +29,8 @@ domain in Germany (§ 5 Abs. 1 UrhG). Every file and its source page: [SIGNS.md]
 All files below are CC0 1.0 (public domain), from Poly Haven (https://polyhaven.com/license).
 Textures were downloaded at 1K and levelled, desaturated, resized and re-compressed for the simulator
 (assets/textures/*.jpg). HDRIs were downloaded at 1K (.hdr), box-filtered to 512 x 256, the sun clamped,
-and stored as raw RGBE (assets/hdri/*.rgbe). js/models_tex.js holds the same data embedded, so the page
-also works when opened from a file.
+and stored as raw RGBE (assets/hdri/*.rgbe). `js/data/models_tex.js` holds the same data
+embedded in the page.
 
 | Asset | Author | Source | Licence | Used for |
 |---|---|---|---|---|
