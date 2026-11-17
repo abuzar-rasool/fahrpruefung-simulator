@@ -20,6 +20,10 @@
   button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--sign-yellow); outline-offset: 2px; }
   #instr { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 14px; align-items: center; max-width: min(760px, 92vw); padding: 12px 18px; background: var(--panel); border: 1px solid var(--line); border-left: 5px solid var(--sign-yellow); border-radius: 6px; transition: opacity .4s; }
   #instr.old { opacity: .45; }
+  #instr { cursor: pointer; transition: opacity .5s ease, transform .5s ease; }
+  #instr.gone { opacity: 0; transform: translateX(-50%) translateY(-14px); pointer-events: none; }
+  #nav.soon { animation: navSoon .9s ease-in-out infinite alternate; }
+  @keyframes navSoon { to { box-shadow: 0 0 0 3px rgba(247, 198, 0, .85), 0 8px 28px rgba(0, 0, 0, .35); } }
   #instr .ic { font-size: 34px; line-height: 1; min-width: 40px; text-align: center; color: var(--sign-yellow); font-family: var(--num); }
   #instr .de { font-size: 19px; font-weight: 600; text-wrap: balance; }
   #instr .en { font-size: 14px; color: var(--dim); margin-top: 2px; }

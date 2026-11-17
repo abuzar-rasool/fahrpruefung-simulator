@@ -22,6 +22,7 @@ export const ACTIONS = [
   ['lim', 'Geschwindigkeitsbegrenzer', 'Speed limiter', ['KeyB']],
   ['horn', 'Hupe', 'Horn', ['KeyH']],
   ['recenter', 'Kopf-Tracking zentrieren', 'Re-centre head tracking', ['KeyK']],
+  ['repeat', 'Letzte Ansage wiederholen', 'Repeat the last instruction', ['KeyI']],
 ];
 export const INPUT = { held: new Set(), map: {}, mouseX: 0, pressed: [], pad: null };
 export function inputLoadMap(saved) {

@@ -6,11 +6,12 @@ import { P, playerAction } from '../sim/player.js';
 import { htCalibrate } from '../input/headtrack.js';
 import { sfx } from '../audio/sound.js';
 import { renderKeys, saveOpt } from '../ui/settings.js';
-import { tipOpen } from '../ui/hud.js';
+import { repeatInstruction, tipOpen } from '../ui/hud.js';
 import { bindMenu, tipClose, togglePause } from '../ui/menu.js';
 import { recover } from './main.js';
 
 export function bindInput() {
+  document.getElementById('instr').addEventListener('click', repeatInstruction);
   window.addEventListener('keydown', (ev) => {
     const c = ev.code;
     if (SIM.remap) {
@@ -49,6 +50,10 @@ export function bindInput() {
       return;
     }
     if (SIM.state !== 'drive') return;
+    if (INPUT.map.repeat && INPUT.map.repeat.includes(c)) {
+      repeatInstruction();
+      return;
+    }
     if (c === 'KeyT' && SIM.lastFault && !AP.on && SIM.help) {
       tipOpen(SIM.lastFault);
       return;

@@ -383,6 +383,7 @@ export function routeStep(dt) {
   if (!st.said && EX.dist > 3 && P.apDist < Math.max(st.out === 'r1' ? 260 : 75, P.v * 5.5)) {
     st.said = true;
     let d = describe(P.apNode, P.e, st.out);
+    let until = st;
     const s2 = EX.plan[1];
     const n2 = s2 && !s2.ab && MAP.nodes[s2.node];
     const e1 = MAP.edges[st.out];
@@ -409,6 +410,7 @@ export function routeStep(dt) {
         P.apNode.arms.some((o) => o.canOut && (f.x * o.d.z - f.z * o.d.x) * sd > 0.5)
       ) {
         s2.said = true;
+        until = s2;
         d = [
           'Bitte biegen Sie die zweite Straße ' + (sd < 0 ? 'links' : 'rechts') + ' ab.',
           'Take the second road on the ' + (sd < 0 ? 'left' : 'right') + '.',
@@ -423,7 +425,10 @@ export function routeStep(dt) {
         d = ['Bitte fahren Sie an der nächsten ' + kr + ' geradeaus.', 'At the next junction, go straight on.', '↑'];
       }
     }
-    if (d) exSay(d[0], d[1], SIM.mode === 'exam' ? '' : d[2]);
+    if (d) {
+      exSay(d[0], d[1], SIM.mode === 'exam' ? '' : d[2]);
+      EX.said.until = until;
+    }
   }
 }
 
