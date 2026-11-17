@@ -12,7 +12,7 @@ const DT = 1 / 60;
 // The same simulation as a demonstration drive in the page (app/main.js startDrive + step), without drawing
 function demoExam(seed) {
   town(seed); startSimDrive('demo');
-  for (let i = 0; i < 60 * 1600 && EX.phase === 'drive' && !EX.crash && AP.on; i++) driveStep(DT, {}, null);
+  for (let i = 0; i < 60 * 2200 && EX.phase === 'drive' && !EX.crash && AP.on; i++) driveStep(DT, {}, null);
   return { phase: EX.phase, t: Math.round(EX.t), km: EX.dist / 1000, crash: EX.crash && EX.crash.en, left: EX.plan.length,
     faults: EX.faults.filter((f) => f.sev > 0).map((f) => f.code + f.sev + '@' + Math.round(f.t) + ' ' + f.en) };
 }

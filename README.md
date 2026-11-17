@@ -10,7 +10,7 @@
   <img alt="Runs in the browser" src="https://img.shields.io/badge/runs_in-the_browser-2b6cb0">
   <img alt="No install" src="https://img.shields.io/badge/install-none-2f855a">
   <img alt="German and English" src="https://img.shields.io/badge/language-Deutsch_%C2%B7_English-c05621">
-  <img alt="Tests" src="https://img.shields.io/badge/tests-115_passing-2f855a">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-126_passing-2f855a">
   <img alt="Logic coverage" src="https://img.shields.io/badge/logic_coverage-92%25-2f855a">
   <img alt="Licence" src="https://img.shields.io/badge/licence-all_rights_reserved-4a5568">
 </p>
@@ -29,6 +29,13 @@
 </div>
 
 ---
+
+> [!IMPORTANT]
+> **Disclaimer.** This project is based on the author's own learning and experience while preparing for the German
+> driving test. The traffic rules and the examiner's judgement are shown as the author understood them, to the best of
+> their knowledge, with **no guarantee that they are correct, complete or up to date**. The simulator is a practice aid
+> only: it does **not** replace lessons with a licensed driving instructor (Fahrschule) or the official test. Only the
+> rules in force (StVO, FeV), your driving instructor and your examiner are authoritative. Use at your own risk.
 
 ## 📖 About
 
@@ -72,7 +79,11 @@ Every town is different, but a town number always gives the same town and route 
 - 🗺️ Exam routes with everything the test asks for: right before left, priority roads, traffic lights with turn
   arrows, stop signs, roundabouts, zebra crossings, a level crossing, a 30 zone near a school, a traffic-calmed
   street, a narrow section, country roads and the Autobahn.
-- 🅿️ The basic tasks: reverse parallel parking and an emergency stop.
+- 🅿️ **Three basic tasks per exam, picked like in the real test** (FeV Anlage 7): reverse parallel parking *or*
+  reversing round a corner to the right, plus turning round and an emergency stop.
+- ↩️ **Turning round, judged by how you do it.** Best: drive past a side street on the right, stop, reverse into it,
+  then drive out to the left. Driving forwards into a side street and reversing out, or turning on the road itself,
+  is allowed, and the examiner tells you why another way is better.
 - 🚦 **Tricky right-of-way situations**, like in the real test: several cars, cyclists and pedestrians reach the
   junction with you at the same moment, and you work out who goes first. In practice drives the examiner explains
   the order afterwards.

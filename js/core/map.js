@@ -353,6 +353,39 @@ export function buildGraph() {
   }
 }
 
+// ---------- sites for the Grundfahraufgaben at a junction ----------
+// "Umkehren" and "Rückwärtsfahren nach rechts um eine Ecke" need a quiet junction in the Tempo-30 quarter (rechts vor
+// links), approached on street A, with B straight on and a side street S on the right: the car passes S, stops on B and
+// reverses round the corner into S. Returns [{ node, A, ai, B, S }] (ai: A's lane index towards the junction).
+const quietStreet = (e) => e.kind === 'zone' && !e.oneway && !e.dbl && !e.narrow && !e.vb && !e.bikeStreet && !e.school && !e.bus && !e.bay && !e.res && !e.dead && !e.noAI && e.zebra == null && !e.zebraNear && e.rail == null && !!e.sw;
+export function cornerSites(M = MAP) {
+  const out = [];
+  for (const n of M.nodeList) {
+    if (n.type !== 'rvl') continue;
+    for (const arm of n.arms) {
+      const A = arm.e; if (!arm.canIn || !quietStreet(A) || A.core.len < 70) continue;
+      const cs = (n.connMap[A.id] || []).filter((c) => !c.bike), go = cs.find((c) => c.turn === 'straight'), right = cs.find((c) => c.turn === 'right');
+      if (!go || !right) continue;
+      const B = go.out, S = right.out, fromS = (n.connMap[S.id] || []).filter((c) => !c.bike);
+      if (!quietStreet(B) || !quietStreet(S) || B.core.len < 40 || S.core.len < 40) continue;
+      if (!fromS.some((c) => c.out === B && c.turn === 'right') || !fromS.some((c) => c.out === A && c.turn === 'left')) continue;
+      out.push({ node: n.id, A: A.id, ai: A.nb === n ? 0 : 1, B: B.id, S: S.id });
+    }
+  }
+  return out;
+}
+
+// The Grundfahraufgaben of one exam, as in FeV Anlage 7 (class B): one of "reversing round a corner to the right" and
+// "reverse parallel parking", and two of "turning round", "emergency stop" (and "bay parking"). The first one ends the
+// drive; the other two come on the way. R: the route's random source; sites: from cornerSites().
+export function pickBasicTasks(R, sites) {
+  const last = sites.length && R() < 0.5 ? 'rev' : 'park';
+  const pool = ['gb'];
+  if (sites.length > (last === 'rev' ? 1 : 0)) pool.push('turn');
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); const t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
+  return { mid: pool.slice(0, 2), last };
+}
+
 // ---------- exam route ----------
 // A list of steps {node, out, task} that visits the mandatory exam elements in an order that
 // depends on the seed: Tempo-30 quarter (rechts vor links, one-way street, verkehrsberuhigter
@@ -406,22 +439,35 @@ export function genRoute(seed) {
   { const n = M.nodeList.find((m) => m.type === 'light' && m.sigOff); if (n) { const a = n.arms.find((q) => q.e.kind !== 'main' && q.canIn); if (a) add(opt, 'light2', a.e, a.inIdx); } }
   shuf(opt);
   const n1 = M.edges.n1, b2 = M.edges.v31, park = M.edges[M.role.park], gb = M.edges[M.role.gb];
+  // the Grundfahraufgaben, each junction task at its own junction
+  // (the junctions nearest the emergency-stop street, where the drive ends, keep the route short)
+  const gp = pos(gb), sd = (q) => hyp(M.nodes[q.node].x - gp.x, M.nodes[q.node].z - gp.z) * (0.8 + 0.4 * R());
+  const sites = cornerSites(M).map((q) => [sd(q), q]).sort((a, b) => a[0] - b[0]).map((x) => x[1]), tasks = pickBasicTasks(R, sites), siteFor = { turn: null, rev: null };
+  for (const t of ['rev', 'turn']) if (t === tasks.last || tasks.mid.includes(t)) siteFor[t] = sites.find((q) => q !== siteFor.rev && q !== siteFor.turn && (!siteFor.rev || q.node !== siteFor.rev.node)) || null;
+  // turning round comes wherever it fits best on the way (like the other mandatory items); it is run by build()
+  const turnSite = siteFor.turn; if (turnSite) must.push({ tag: 'turn', goals: [edgeGoal(turnSite.A, turnSite.ai)], run: (corner) => corner('turn', turnSite) });
   // Try every way of putting the mandatory items before or after the Autobahn loop and keep the shortest;
   // then add optional sights one at a time while the drive stays within about 13 minutes.
   const build = (A0, C0) => {
     for (const k in uses) delete uses[k];
     const A = A0.slice(), C = C0.slice(); let cur = { e: M.edges[START.edge], i: 0 }; const steps = [], tags = []; let fail = false;
-    const go = (goal, task) => {
+    const go = (goal, task, site) => {
       if (fail) return; if (goal(cur.e, cur.i) && !task) return;
       const p = path(cur, goal); if (!p) { fail = true; return; }
       for (const st of p.steps) { uses[st.out] = (uses[st.out] || 0) + 1; steps.push(st); }
-      if (task) steps[steps.length - 1].task = task; cur = p.end;
+      if (task) steps[steps.length - 1].task = task; if (site) steps[steps.length - 1].site = site; cur = p.end;
     };
-    const phase = (list) => { while (list.length && !fail) { let bi = 0, bc = 1e9; list.forEach((it, k) => { const p = it.goals[0](cur.e, cur.i) ? { cost: 0 } : path(cur, it.goals[0]); if (p && p.cost < bc) { bc = p.cost; bi = k; } }); const it = list.splice(bi, 1)[0]; for (const g of it.goals) go(g); tags.push(it.tag); } };
+    // a junction task starts on the way into street A; after turning round the car drives back along A
+    const corner = (task, q) => {
+      go(edgeGoal(q.A, q.ai), task, q); if (fail || task !== 'turn') return;
+      steps.push({ node: q.node, out: q.A, back: true }); uses[q.A] = (uses[q.A] || 0) + 1; cur = { e: M.edges[q.A], i: 1 - q.ai };
+    };
+    const phase = (list) => { while (list.length && !fail) { let bi = 0, bc = 1e9; list.forEach((it, k) => { const p = it.goals[0](cur.e, cur.i) ? { cost: 0 } : path(cur, it.goals[0]); if (p && p.cost < bc) { bc = p.cost; bi = k; } }); const it = list.splice(bi, 1)[0]; if (it.run) it.run(corner); else { for (const g of it.goals) go(g); tags.push(it.tag); } } };
     phase(A);
     go(edgeGoal(b2.id, 1)); go(edgeGoal(n1.id, 0)); go(edgeGoal('r1', 0)); go(edgeGoal(M.role.siren, M.role.sirenDir)); go(edgeGoal(n1.id, 1));
     phase(C);
-    go(edgeGoal(gb.id), 'gb'); go(edgeGoal(park.id), 'last');
+    if (tasks.mid.includes('gb')) go(edgeGoal(gb.id), 'gb');
+    if (tasks.last === 'rev') corner('rev', siteFor.rev); else go(edgeGoal(park.id), 'last');
     if (fail) return null;
     let t = 0, len = 0, rep = 0; const dr = {}; for (const st of steps) { const e = M.edges[st.out], L = e.len, dt = L / (Math.min(e.limit, 110) / 3.6 * (e.limit > 50 ? 0.9 : 0.72)); len += L + (st.ab ? 1800 : 0); t += dt + (st.ab ? 62 : 5); if (dr[st.out] && e.kind !== 'land' && !st.ab) rep += dt + 5; dr[st.out] = 1; }
     return { steps, tags, t, len, rep, score: t + rep * 4, side: cur.i === 0 ? 1 : -1 };
@@ -430,8 +476,9 @@ export function genRoute(seed) {
   for (let m = 0; m < 1 << must.length; m++) { const A = must.filter((q, k) => m >> k & 1), C = must.filter((q, k) => !(m >> k & 1)), r = build(A, C); if (r && (!best || r.score < best.score)) { best = r; bA = A; bC = C; } }
   if (!best) return false;
   for (const it of opt) { if (best.t > 11.5 * 60) break; const f = R() < 0.5, r = build(f ? bA.concat([it]) : bA, f ? bC : bC.concat([it])); if (r && r.t < 13 * 60 && r.rep <= best.rep + 20) { best = r; if (f) bA = bA.concat([it]); else bC = bC.concat([it]); } }
-  park.bay.side = best.side;   // the parking gap is on the right of the direction the route arrives from
-  M.route = best.steps; M.info.route = { min: +(best.t / 60).toFixed(1), km: +(best.len / 1000).toFixed(1), tags: best.tags.concat(['lights', 'roundabout', 'rail', 'landstrasse', 'autobahn', 'gb', 'park']) };
+  if (tasks.last === 'park') park.bay.side = best.side;   // the parking gap is on the right of the direction the route arrives from
+  M.role.sites = [siteFor.turn, siteFor.rev].filter(Boolean);   // kept free of parked cars (sim/traffic.js)
+  M.route = best.steps; M.info.route = { min: +(best.t / 60).toFixed(1), km: +(best.len / 1000).toFixed(1), tags: best.tags.concat(['lights', 'roundabout', 'rail', 'landstrasse', 'autobahn'], tasks.mid.filter((t) => t === 'gb' || siteFor[t]), [tasks.last]) };
   return true;
 }
 
