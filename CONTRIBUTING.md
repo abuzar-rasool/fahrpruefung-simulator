@@ -61,50 +61,9 @@ game and where to add a rule, a sign, a task or a setting.
 
 ## Coding conventions
 
-The full rules, with units, coordinates and the names used across the simulation, are in
-[docs/CONVENTIONS.md](docs/CONVENTIONS.md). The short version follows.
-
-### No comments in code
-
-Code has **no comments**: not in JavaScript, Python, shell scripts, workflow files or the page. ESLint
-(`house/no-comments`) and `test/unit/conventions.test.js` fail on any comment.
-
-The reason: comments drift. Code changes, the comment stays, and soon it tells the next reader something that is no
-longer true. AI tools that read and write this code make the drift faster, not slower. So the code has to explain
-itself, and the explanations that are worth keeping go where they are reviewed and versioned:
-
-| What you want to explain | Where it goes |
-|---|---|
-| What a piece of code does | A clear name. Split the function until each part has a name that says it. |
-| Why the code is like this | The commit message and the pull request description. |
-| How the parts fit together | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). |
-| Which traffic rule the examiner checks | The fault text the player sees (with the StVO paragraph), and its tip in `js/ui/tips.js`. |
-| A tricky case that must keep working | A test with a name that reads like a sentence. |
-
-### Structure
-
-- **Layers.** Import only from your own layer or from the layers above it in the
-  [layer table](docs/ARCHITECTURE.md#layers). The simulation (`core`, `sim`, `input`) must run without a browser.
-- **One job per file.** If a file does two things (for example physics and drawing), split it.
-- **No dead code.** ESLint fails on unused variables and imports. Delete what is not used; git remembers it.
-- **Generated files are not edited by hand.** `js/data/*.js` comes from the scripts in `tools/`; change the script
-  and run it again.
-
-### Style
-
-- **Prettier formats everything**: run `npm run format` before you commit; `npm run lint` fails on unformatted code.
-- ES modules with named exports, `const` by default, one variable per declaration, `===` (ESLint enforces it).
-- Names are full words: `apDist` is fine because it is used everywhere, `x2` is not.
-- German traffic terms stay German where the test uses them (`Einordnen`, `Vorfahrt`, `Grundfahraufgabe`); everything
-  else is English.
-- **Texts the player sees** are in German with an English translation, in simple words.
-- **Rules of the road** name their source in the player's fault text (StVO §, FeV, Fahraufgabenkatalog).
-
-### Safety and privacy
-
-- No inline scripts and no new script hosts: the page has a strict Content Security Policy.
-- Text from outside (settings, URL) goes through `escHtml` before it reaches HTML.
-- The camera picture never leaves the device. Nothing is sent anywhere without the player's explicit choice.
+All rules are in **[docs/CONVENTIONS.md](docs/CONVENTIONS.md)**: no comments in code, Prettier and ESLint, layers,
+names, units and coordinates, faults and texts, tests. The tools check most of them: `npm run format` before you
+commit, `npm run lint` must pass.
 
 ## Tests
 
