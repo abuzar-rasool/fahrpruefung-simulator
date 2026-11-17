@@ -131,6 +131,8 @@
   #navDist small { font-size: 16px; font-weight: 600; margin-left: 3px; opacity: .8; }
   #navTxt { font-family: var(--ui); font-size: 12.5px; line-height: 1.25; margin-top: 4px; color: #dbe7f7; max-width: 170px; }
   #navTxt .en { color: #a9c0df; font-size: 11.5px; display: block; }
+  #navLanes { display: flex; gap: 5px; margin-top: 7px; } #navLanes span { min-width: 34px; text-align: center; padding: 2px 6px; border: 1.5px solid rgba(255,255,255,.3); border-radius: 5px; font-size: 16px; line-height: 1.2; opacity: .45; }
+  #navLanes span.on { opacity: 1; border-color: #fff; background: rgba(255,255,255,.16); }
   #navBar { height: 4px; border-radius: 2px; background: rgba(255,255,255,.18); margin-top: 6px; overflow: hidden; } #navBar i { display: block; height: 100%; width: 0; background: #fff; border-radius: 2px; }
   #score { position: fixed; top: 14px; right: 16px; display: flex; gap: 12px; align-items: center; padding: 7px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; font-family: var(--num); font-size: 15px; font-variant-numeric: tabular-nums; }
   #score span { display: flex; align-items: center; gap: 5px; } #score i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
@@ -257,7 +259,7 @@
 <canvas id="view"></canvas>
 
 <div id="drive" hidden>
-  <div id="nav"><svg id="navIc" viewBox="0 0 64 64"></svg><div><div id="navDist">–</div><div id="navBar"><i id="navFill"></i></div><div id="navTxt"><span class="de" id="navDe"></span><span class="en" id="navEn"></span></div></div></div>
+  <div id="nav"><svg id="navIc" viewBox="0 0 64 64"></svg><div><div id="navDist">–</div><div id="navBar"><i id="navFill"></i></div><div id="navTxt"><span class="de" id="navDe"></span><span class="en" id="navEn"></span></div><div id="navLanes" hidden></div></div></div>
   <div id="instr" class="old"><div class="ic" id="instrIc"></div><div><div class="who"><span class="de">Prüfer</span><span class="en"> Examiner</span></div><div class="de" id="instrDe"></div><div class="en" id="instrEn"></div></div></div>
   <div id="score"><span class="g" title="Gut gemacht · Well done"><i></i><b id="scG">0</b></span><span class="l" title="Leichte Fehler · Minor faults"><i></i><b id="scL">0</b><small>leicht</small></span><span class="s" title="Schwere Fehler · Serious faults"><i></i><b id="scS">0</b><small>schwer</small></span><span class="t" id="scT">0:00</span></div>
   <div id="mapbox"><canvas id="minimap" width="368" height="368"></canvas></div>

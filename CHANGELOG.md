@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Added
+- Lane guidance at traffic lights with a left-turn lane: the sat-nav card shows the lanes with the one the route
+  needs lit, a practice hint and a spoken reminder (once, while there is still room to change lanes), and a tip for
+  the wrong-lane fault.
 - Real traffic signs: the official drawings of the German Verkehrszeichenkatalog (Wikimedia Commons, public domain),
   built into `js/data/signs.js` by `tools/build_signs.js`; sources in `docs/SIGNS.md`.
 - A realistic sign forest: street-name plates at every corner in town, parking garage, children and wildlife signs,
@@ -28,6 +31,8 @@
   demonstration driver and the test bot give way to them too.
 
 ### Fixed
+- Turning left from the straight-on lane while the left arrow was red (or going straight from the left-turn lane on
+  red) was not judged as running a red light: the examiner now checks the light of the way actually taken.
 - The demonstration driver now slows to walking pace in good time for a bus with hazard lights at its stop.
 
 ## 1.0.0 – 2026-11-17
