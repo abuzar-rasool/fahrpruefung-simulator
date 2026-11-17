@@ -20,6 +20,42 @@ export function apStart() {
   AP.pk = null;
   AP.rev = false;
   AP.wheel = null;
+  Object.assign(GAZE, { queue: [], cur: null, t: 0, gap: 0, last: {}, seen: {} });
+}
+
+const GLANCE_S = { mirror: 0.75, mirL: 0.6, mirR: 0.6, shL: 0.75, shR: 0.75 };
+const GAZE = { queue: [], cur: null, t: 0, gap: 0, last: {}, seen: {} };
+function wantGlance(kind) {
+  const ind = EX.P ? EX.P.ind : 0;
+  const glances = kind === 'mirror' ? ['mirror', ind < 0 ? 'mirL' : ind > 0 ? 'mirR' : null] : [kind];
+  for (const g of glances) {
+    if (!g || g === GAZE.cur || GAZE.queue.includes(g)) continue;
+    if (EX.t - (GAZE.last[g] ?? -99) < 3.5) continue;
+    GAZE.queue.push(g);
+  }
+}
+export function apGaze(dt) {
+  for (const kind of ['mirror', 'shL', 'shR']) {
+    const at = EX.look[kind];
+    if (at === GAZE.seen[kind]) continue;
+    GAZE.seen[kind] = at;
+    if (EX.t - at < 0.05) wantGlance(kind);
+  }
+  if (GAZE.cur) {
+    GAZE.t += dt;
+    if (GAZE.t >= GLANCE_S[GAZE.cur]) {
+      GAZE.last[GAZE.cur] = EX.t;
+      GAZE.cur = null;
+      GAZE.gap = 0.3;
+    }
+  } else if (GAZE.gap > 0) GAZE.gap -= dt;
+  else if (GAZE.queue.length) {
+    GAZE.cur = GAZE.queue.shift();
+    GAZE.t = 0;
+  } else if (EX.P && EX.P.v > 4 && EX.t - Math.max(-99, ...Object.values(GAZE.last)) > 9) {
+    GAZE.queue.push(GAZE.last.mirror > (GAZE.last.mirR ?? -99) + 20 ? 'mirR' : 'mirror');
+  }
+  return GAZE.cur;
 }
 export function apRoute(g) {
   const n = endNode(g.e, g.idx);
