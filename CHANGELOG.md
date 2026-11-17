@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+No version has been released yet. Everything below is on `main` and in development towards the first
+release, **v1.0.0**. Until then the version is 0.x.
+
+## Unreleased (towards v1.0.0)
 
 ### Changed
 - Code conventions written down in `docs/CONVENTIONS.md` (units, coordinates, shared state, names, faults, texts,
@@ -58,9 +61,9 @@
   red) was not judged as running a red light: the examiner now checks the light of the way actually taken.
 - The demonstration driver now slows to walking pace in good time for a bus with hazard lights at its stop.
 
-## 1.0.0 – 2026-11-17
+## Foundation (2026-11-17)
 
-First version in this repository.
+The first code in this repository (not a release).
 
 ### Added
 - Exam, practice, free driving and demonstration modes in generated German towns with country roads and an Autobahn.
