@@ -7,6 +7,7 @@
 <p><strong>Practise the German driving test (Klasse B) in your browser, with an examiner who watches every mirror check and shoulder check.</strong></p>
 
 <p>
+  <a href="https://abuzar-rasool.github.io/fahrpruefung-simulator/"><img alt="Play now" src="https://img.shields.io/badge/%E2%96%B6_play-now-c53030"></a>
   <img alt="Runs in the browser" src="https://img.shields.io/badge/runs_in-the_browser-2b6cb0">
   <img alt="No install" src="https://img.shields.io/badge/install-none-2f855a">
   <img alt="German and English" src="https://img.shields.io/badge/language-Deutsch_%C2%B7_English-c05621">
@@ -132,7 +133,10 @@ Every town is different, but a town number always gives the same town and route 
 
 ## 🚀 Getting started
 
-You need a desktop browser (Chrome, Edge, Firefox or Safari) and, for head tracking, a webcam.
+**Play in your browser: [abuzar-rasool.github.io/fahrpruefung-simulator](https://abuzar-rasool.github.io/fahrpruefung-simulator/)**
+— nothing to install. You need a desktop browser (Chrome, Edge, Firefox or Safari) and, for head tracking, a webcam.
+
+To run it from the code:
 
 ```bash
 git clone https://github.com/abuzar-rasool/fahrpruefung-simulator.git
@@ -143,8 +147,9 @@ npm start
 Then open **http://localhost:8765/** and choose a drive. (`npm start` runs a small local web server with Python 3.
 Any static web server works.)
 
-To put it online, see [docs/PUBLISH.md](docs/PUBLISH.md): build the public copy with `npm run build` and upload the
-`dist/` folder to any web host with HTTPS.
+Every change on `main` is published to GitHub Pages by `.github/workflows/pages.yml`. To host it somewhere else, see
+[docs/PUBLISH.md](docs/PUBLISH.md): build the public copy with `npm run build` and upload the `dist/` folder to any
+web host with HTTPS.
 
 ## 🚗 How to drive
 
@@ -261,9 +266,10 @@ The plan, kept up to date with every change. Ticked items are on `main`.
 
 **Publishing**
 - [x] Code conventions written down and enforced (no comments, Prettier, ESLint)
-- [ ] Hosted on GitHub Pages, ready to share
+- [x] Hosted on GitHub Pages, ready to share
 - [x] Privacy-friendly analytics with consent: events, consent banner and tracking plan ([docs/ANALYTICS.md](docs/ANALYTICS.md))
-- [ ] Privacy policy (Datenschutzerklärung) and Impressum pages: needed before analytics are switched on publicly
+- [x] Privacy policy (Datenschutzerklärung), linked from the menu
+- [ ] Impressum: needs a postal address (§ 5 DDG)
 - [ ] PostHog EU project connected: project key set, dashboards created (needs the PostHog login)
 - [ ] Decide on open source and pricing (research kept outside the repository)
 

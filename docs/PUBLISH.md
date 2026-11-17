@@ -4,7 +4,13 @@ A browser simulator for the German practical driving test (Klasse B). Plain HTML
 server code, no accounts, and anonymous usage statistics only with the visitor's consent (see ANALYTICS.md). Everything runs in the visitor's browser; the camera picture for head tracking
 never leaves the device.
 
-## Host it
+## Where it is hosted
+
+The game is published at https://abuzar-rasool.github.io/fahrpruefung-simulator/ by the workflow
+`.github/workflows/pages.yml`: every push to `main` builds this folder with `tools/make_dist.sh` and deploys it to
+GitHub Pages (HTTPS included).
+
+## Host it somewhere else
 
 Upload the contents of this folder to any static web host **with HTTPS** (GitHub Pages, Netlify, Cloudflare Pages,
 your own web server). HTTPS is required: browsers allow the camera (head tracking) only on HTTPS pages.
