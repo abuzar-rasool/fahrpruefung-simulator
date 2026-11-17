@@ -188,6 +188,8 @@ export function onEnter(ev) {
   if (n.type === 'light') {
     const tl = EX.tlAt && EX.tlAt.node === n && EX.tlAt.v; jx.lane = e.tl[n === e.nb ? 0 : 1] ? (tl ? 'L' : 'T') : null;
     const st = sigState(n, e.id, TR.time, tl ? 'left' : 'straight'), other = jx.lane ? sigState(n, e.id, TR.time, tl ? 'straight' : 'left') : null;
+    // with separate lane signals the light that counts is the one for the way actually taken (judged on leaving)
+    if (jx.lane) jx.sigOther = { turn: tl ? 'straight' : 'left', st: other };
     // Grünpfeilschild: turning right on red is allowed after a full stop; judged when the car leaves the junction
     const stR = n.rarr && n.rarr.includes(e.id) ? sigState(n, e.id, TR.time, 'right') : null;
     if ((st === 'r' || st === 'ry') && (stR === 'g' || stR === 'y')) jx.rarr = true;   // green right arrow: allowed only for turning right, judged on leaving
@@ -222,6 +224,8 @@ export function onExit(ev) {
     else if (!jx.gp.stopped) exFault('gpstop', 2, 'VB', 'Grünpfeilschild: bei Rot ohne vorheriges Anhalten an der Haltlinie rechts abgebogen', 'Green-arrow plate: turned right on red without stopping at the line first', 5);
     else exPraise('gpok', 'Grünpfeilschild richtig genutzt: angehalten, dann bei freier Bahn rechts abgebogen', 'Green-arrow plate used correctly: stopped, then turned right when clear', 30);
   }
+  if (c && jx.sigOther && (c.turn === 'left') === (jx.sigOther.turn === 'left') && /^r/.test(jx.sigOther.st) && !jx.rarr && !jx.gp && !(c.turn === 'right' && n.rarr && n.rarr.includes(ev.inEdge.id)))
+    exFault('red', 3, 'VB', 'Nichtbeachten des Rotlichts: aus der falschen Spur ' + (c.turn === 'left' ? 'links abgebogen, der Pfeil nach links zeigte Rot' : 'geradeaus oder rechts gefahren, das Signal dafür zeigte Rot'), c.turn === 'left' ? 'Ran a red light: turned left from the wrong lane while the left arrow was red' : 'Ran a red light: went straight or right from the left-turn lane while that light was red', 5);
   if (c && jx.lane && n.type === 'light') {
     // Einordnen: the left-turn lane is for turning left only, the other lane for straight on and right
     if (c.turn === 'left' && jx.lane !== 'L') exFault('einordnen', 2, 'FP', 'Falsch eingeordnet: nicht aus dem Linksabbiegestreifen nach links abgebogen', 'Wrong lane: turned left from outside the left-turn lane', 5);
@@ -769,6 +773,17 @@ export function randomEvents() {
   const L = EX.lead;
   if (EX.t > EX.sbT && L && !L.ab && !L.conn && L.type === 'car' && L.v > 6 && EX.leadGap > 8 && EX.leadGap < 45 && L.poly.len - L.s > 45) { L.sb = 1.8; EX.sbT = EX.t + rand(70, 130); }
 }
+// Practice drives: the examiner says once per junction when the car is in the wrong lane for the way ahead, while
+// there is still room to change lanes (the solid line starts 20 m before the stop line)
+export function laneAdvice() {
+  const P = EX.P, n = P.apNode, e = P.e, st = EX.plan[0];
+  if (!SIM.help || !n || !e || P.jx || !st || st.node !== n.id || EX.laneSaid === n.id + e.id) return;
+  const tl = e.tl[P.dir], c = tl && connFor(n, e, st.out); if (!c || P.apDist > tl.len + tl.taper || P.apDist < Math.min(20, tl.len) + 3) return;
+  const needL = c.turn === 'left'; if (needL === !!P.inTL) return;
+  EX.laneSaid = n.id + e.id;
+  if (needL) exSay('Bitte ordnen Sie sich links ein: Links abbiegen nur aus dem Linksabbiegestreifen.', 'Please move into the left-turn lane: you may turn left only from that lane.', '↰');
+  else exSay('Sie sind im Linksabbiegestreifen. Für Ihren Weg bitte zurück in die rechte Spur.', 'You are in the left-turn lane. For your way, please move back to the right lane.', '›');
+}
 export function mapEdgeCheck() {
   const P = EX.P, e = P.e; if (!e || P.jx || e.oneway) return;
   const n = endNode(e, P.dir);
@@ -824,7 +839,7 @@ export function exStep(dt) {
   if (abz == null) roadChecks(dt); else { EX.wasBay = EX.inBay = false; }
   if (abz == null) specialChecks(dt);
   followCheck(dt); speedCheck(dt, abz); rowCheck(); forcedBrakes(); pedChecks(); collisionCheck();
-  scenarioStep(dt); routeStep(dt); taskStep(dt); randomEvents(); if (abz == null) { scenarioEvents(); mapEdgeCheck(); }
+  scenarioStep(dt); routeStep(dt); laneAdvice(); taskStep(dt); randomEvents(); if (abz == null) { scenarioEvents(); mapEdgeCheck(); }
   TR.events.length = 0;
 }
 

@@ -50,6 +50,22 @@ export function toast(f) {
 export function showInstr(de, en, icon) {
   const el = $('instr'); $('instrDe').textContent = de; $('instrEn').textContent = en; $('instrIc').textContent = icon || '›'; el.classList.remove('old', 'flash'); void el.offsetWidth; el.classList.add('flash'); SIM.instrT = performance.now(); speak(de, en);
 }
+// A junction ahead with a left-turn lane on the route: which lane the route needs, and where the car is
+// (for the lane picture in the sat-nav card and the practice hints)
+function laneGuide() {
+  const n = P.apNode, e = P.e, st = EX.plan[0]; if (!n || !e || P.jx || !st || st.node !== n.id) return null;
+  const tl = e.tl[P.dir]; if (!tl || P.apDist > tl.len + tl.taper + 70) return null;
+  const c = connFor(n, e, st.out); if (!c) return null;
+  return { needL: c.turn === 'left', inTL: !!P.inTL, open: P.apDist <= tl.len + tl.taper, late: P.apDist < Math.min(20, tl.len), right: (n.connMap[e.id] || []).some((q) => q.turn === 'right' && !q.bike) };
+}
+function laneHint(g) {
+  if (g.needL === g.inTL) return '';
+  if (g.needL) return g.late ? 'Zu spät zum Einordnen: geradeaus weiter, der Prüfer sagt einen neuen Weg an · Too late to change lanes: go straight on, the examiner will find a new way'
+    : g.open ? 'Links abbiegen nur aus dem Linksabbiegestreifen: jetzt links einordnen · Turn left only from the left-turn lane: move over now'
+      : 'Gleich links abbiegen: in den Linksabbiegestreifen wechseln – Spiegel, links blinken, Schulterblick · Turning left soon: move into the left-turn lane – mirror, indicate left, shoulder check';
+  return g.late ? 'Zu spät: aus dem Linksabbiegestreifen geht es nur nach links – links abbiegen, der Prüfer sagt einen neuen Weg an · Too late: this lane is for turning left only – turn left, the examiner will find a new way'
+    : 'Falsche Spur: Ihr Weg führt geradeaus oder rechts – zurück in die rechte Spur · Wrong lane: your way goes straight on or right – move back to the right lane';
+}
 // What the sat-nav card shows: the next manoeuvre and how far away it is
 function navState() {
   const st = EX.plan[0], T = EX.task, straight = { k: 'straight', d: null, de: 'Dem Straßenverlauf folgen', en: 'Follow the road' };
@@ -147,6 +163,9 @@ export function hudUpdate() {
   const dtx = dd == null ? '–' : nv.d < 3 && nv.k !== 'park' ? '<small style="margin:0">jetzt · now</small>' : dd; if (SIM.navTxt !== dtx) { SIM.navTxt = dtx; $('navDist').innerHTML = dtx; }
   $('navFill').style.width = (nv.d == null || !SIM.navD0 ? 0 : clamp(1 - nv.d / Math.min(SIM.navD0, 300), 0, 1) * 100) + '%';
   if (SIM.navDe !== nv.de) { SIM.navDe = nv.de; $('navDe').textContent = nv.de; $('navEn').textContent = nv.en; }
+  // lane picture: the lane the route needs is lit (practice and demonstration)
+  const lg = SIM.help ? laneGuide() : null, lk = lg ? (lg.needL ? 'L' : 'S') + (lg.right ? 'r' : '') : '';
+  if (SIM.navLanes !== lk) { SIM.navLanes = lk; $('navLanes').hidden = !lg; $('navLanes').innerHTML = lg ? '<span class="' + (lg.needL ? 'on' : '') + '">↰</span><span class="' + (lg.needL ? '' : 'on') + '">' + (lg.right ? '↑↱' : '↑') + '</span>' : ''; }
   // Score and clock
   let cg = 0, cl = 0, cs = 0; for (const f of EX.faults) { if (f.sev === 0) cg++; else if (f.sev === 1) cl++; else cs++; }
   $('scG').textContent = cg; $('scL').textContent = cl; $('scS').textContent = cs; $('scT').textContent = Math.floor(EX.t / 60) + ':' + String(Math.floor(EX.t % 60)).padStart(2, '0');
@@ -163,6 +182,7 @@ export function hudUpdate() {
     else if (!SIM.help) hint = '';
     else if ((env.dark || env.rain || env.fog) && !P.lights && EX.t > 3 && SIM.opt.hint) hint = 'Abblendlicht einschalten: ' + kl('lights') + ' · Switch on the headlights';
     else if (env.rain && !P.wiper && EX.t > 5 && SIM.opt.hint) hint = 'Scheibenwischer einschalten: ' + kl('wiper') + ' · Switch on the wipers';
+    else if (SIM.opt.hint && laneGuide() && laneHint(laneGuide())) hint = laneHint(laneGuide());
     else if (EX.task && EX.task.corner && SIM.opt.hint) {
       const T = EX.task;
       hint = !T.passed ? (T.type === 'turn' ? 'Tipp: an der Einmündung rechts vorbei, dahinter rechts anhalten, dann rückwärts hinein · Tip: drive past the side street on the right, stop beyond it, then reverse in' : 'An der Einmündung rechts vorbei, etwa eine Wagenlänge dahinter rechts anhalten · Drive past the side street on the right, stop about a car length beyond it')
