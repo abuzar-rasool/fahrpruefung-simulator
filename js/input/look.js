@@ -5,40 +5,105 @@ import { HT_CFG, htSnapView } from './headtrack.js';
 
 export const LOOK_AT = { mirror: [-0.72, 0.2], mirL: [0.7, -0.2], mirR: [-1.07, -0.13] };
 export function lookStep(dt, ht) {
-  let ty = 0, tp = 0, fast = 12;
+  let ty = 0;
+  let tp = 0;
+  let fast = 12;
   const htOn = !!(ht && ht.on && ht.face);
   const sv = htOn ? htSnapView(performance.now()) : null;
-  const snapNow = htOn && ht.snapPending ? ht.snapPending : null; if (ht && ht.snapPending) ht.snapPending = null;
-  if (htOn) { ty = sv ? sv.yaw : ht.yaw; tp = sv ? sv.pitch : ht.pitch; fast = sv ? 30 : 18; }
-  if (ht && ht.on) { const u = sv ? sv.u * Math.sign(sv.yaw) : 0; ht.leanX = (ht.leanB || 0) + u * HT_CFG.lean; ht.leanF = (ht.leanFB || 0) + Math.abs(u) * HT_CFG.leanF; }
+  const snapNow = htOn && ht.snapPending ? ht.snapPending : null;
+  if (ht && ht.snapPending) ht.snapPending = null;
+  if (htOn) {
+    ty = sv ? sv.yaw : ht.yaw;
+    tp = sv ? sv.pitch : ht.pitch;
+    fast = sv ? 30 : 18;
+  }
+  if (ht && ht.on) {
+    const u = sv ? sv.u * Math.sign(sv.yaw) : 0;
+    ht.leanX = (ht.leanB || 0) + u * HT_CFG.lean;
+    ht.leanF = (ht.leanFB || 0) + Math.abs(u) * HT_CFG.leanF;
+  }
   if (P.padLook != null) ty = P.padLook;
-  const keyP = down('shL') ? 'shL' : down('shR') ? 'shR' : down('mirror') ? 'mirror' : INPUT.tap || null, pressed = keyP || snapNow; INPUT.tap = null;
-  if (keyP) { P.lookKey = keyP; P.lookKeyT = 0.55; } else if (P.lookKeyT > 0) P.lookKeyT -= dt; else P.lookKey = null;
+  const keyP = down('shL') ? 'shL' : down('shR') ? 'shR' : down('mirror') ? 'mirror' : INPUT.tap || null;
+  const pressed = keyP || snapNow;
+  INPUT.tap = null;
+  if (keyP) {
+    P.lookKey = keyP;
+    P.lookKeyT = 0.55;
+  } else if (P.lookKeyT > 0) P.lookKeyT -= dt;
+  else P.lookKey = null;
   const key = P.apLook || P.lookKey;
-  if (key === 'shL') { ty = 1.45; tp = 0; fast = 10; } else if (key === 'shR') { ty = -1.9; tp = 0; fast = 10; }
-  P.lookYaw += (ty - P.lookYaw) * Math.min(1, dt * fast); P.lookPitch += (tp - P.lookPitch) * Math.min(1, dt * fast);
-  const y = P.lookYaw, p = P.lookPitch;
-  const out = []; if (pressed) out.push(pressed);
+  if (key === 'shL') {
+    ty = 1.45;
+    tp = 0;
+    fast = 10;
+  } else if (key === 'shR') {
+    ty = -1.9;
+    tp = 0;
+    fast = 10;
+  }
+  P.lookYaw += (ty - P.lookYaw) * Math.min(1, dt * fast);
+  P.lookPitch += (tp - P.lookPitch) * Math.min(1, dt * fast);
+  const y = P.lookYaw;
+  const p = P.lookPitch;
+  const out = [];
+  if (pressed) out.push(pressed);
   const dist = (m, ry, rp) => Math.hypot((y - m[0]) / ry, (p - m[1]) / rp);
-  const D = P.lookD = { mirror: dist(LOOK_AT.mirror, 0.45, 0.6), mirrorL: dist(LOOK_AT.mirL, 0.45, 0.6), mirrorR: dist(LOOK_AT.mirR, 0.4, 0.6) };
-  let tgt = null, best = 1;
-  for (const k in D) { const lim = k === P.lookPrev ? 1.3 : 1; if (D[k] < lim && D[k] / lim < best) { best = D[k] / lim; tgt = k; } }
-  if (y > 1.25 || (P.lookPrev === 'shL' && y > 1.1)) tgt = 'shL'; else if (y < -1.25 || (P.lookPrev === 'shR' && y < -1.1)) tgt = 'shR';
+  const D = (P.lookD = {
+    mirror: dist(LOOK_AT.mirror, 0.45, 0.6),
+    mirrorL: dist(LOOK_AT.mirL, 0.45, 0.6),
+    mirrorR: dist(LOOK_AT.mirR, 0.4, 0.6),
+  });
+  let tgt = null;
+  let best = 1;
+  for (const k in D) {
+    const lim = k === P.lookPrev ? 1.3 : 1;
+    if (D[k] < lim && D[k] / lim < best) {
+      best = D[k] / lim;
+      tgt = k;
+    }
+  }
+  if (y > 1.25 || (P.lookPrev === 'shL' && y > 1.1)) tgt = 'shL';
+  else if (y < -1.25 || (P.lookPrev === 'shR' && y < -1.1)) tgt = 'shR';
   else if (!tgt && htOn && ht.eyeZone) tgt = ht.eyeZone;
   if (sv) tgt = sv.dir > 0 ? 'shL' : 'shR';
-  P.lookTgt = tgt; P.lookHold = tgt && tgt === P.lookPrev ? (P.lookHold || 0) + dt : 0; P.lookPrev = tgt;
+  P.lookTgt = tgt;
+  P.lookHold = tgt && tgt === P.lookPrev ? (P.lookHold || 0) + dt : 0;
+  P.lookPrev = tgt;
   P.lookAt = pressed || (tgt && (sv || P.lookHold >= (tgt[0] === 's' ? 0.15 : 0.2)) ? tgt : null);
   P.lookAtMirror = P.lookAt === 'mirror' ? 'I' : P.lookAt === 'mirrorR' ? 'R' : P.lookAt === 'mirrorL' ? 'L' : null;
   if (P.lookAt && P.lookAt !== pressed) out.push(P.lookAt[0] === 's' ? P.lookAt : 'mirror');
   const tNow = performance.now();
   if (P.lookAt && P.lookAt !== P.lookEvPrev && !(P.lookAt === P.lookEvLast && tNow - P.lookEvT < 1000)) {
-    const k = P.lookAt, src = keyP ? 'key' : snapNow ? 'snap' : P.apLook ? 'auto' : htOn && ht.eyeZone === k && !(D[k] < 1) ? 'eye' : htOn ? 'head' : 'pad';
-    const ev = { kind: k[0] === 's' ? 'shoulder' : 'mirror', side: k === 'shL' || k === 'mirrorL' ? 'L' : k === 'shR' || k === 'mirrorR' ? 'R' : 'I', look: k, src, t: tNow, simT: EX ? EX.t : null };
-    (P.lookLog || (P.lookLog = [])).push(ev); if (P.lookLog.length > 60) P.lookLog.shift();
-    try { window.dispatchEvent(new CustomEvent('fahrsim:look', { detail: ev })); } catch (e) { }
+    const k = P.lookAt;
+    const src = keyP
+      ? 'key'
+      : snapNow
+        ? 'snap'
+        : P.apLook
+          ? 'auto'
+          : htOn && ht.eyeZone === k && !(D[k] < 1)
+            ? 'eye'
+            : htOn
+              ? 'head'
+              : 'pad';
+    const ev = {
+      kind: k[0] === 's' ? 'shoulder' : 'mirror',
+      side: k === 'shL' || k === 'mirrorL' ? 'L' : k === 'shR' || k === 'mirrorR' ? 'R' : 'I',
+      look: k,
+      src,
+      t: tNow,
+      simT: EX ? EX.t : null,
+    };
+    (P.lookLog || (P.lookLog = [])).push(ev);
+    if (P.lookLog.length > 60) P.lookLog.shift();
+    try {
+      window.dispatchEvent(new CustomEvent('fahrsim:look', { detail: ev }));
+    } catch (e) {}
   }
-  if (P.lookAt) { P.lookEvLast = P.lookAt; P.lookEvT = tNow; }
+  if (P.lookAt) {
+    P.lookEvLast = P.lookAt;
+    P.lookEvT = tNow;
+  }
   P.lookEvPrev = P.lookAt;
   return out;
 }
-

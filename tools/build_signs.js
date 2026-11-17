@@ -65,7 +65,8 @@ export const SIGN_FILES = {
   'zz:Anlieger frei': 'Zusatzzeichen 1020-30 - Anlieger frei (600x330), StVO 1992.svg',
   'zz:@bike': 'Zusatzzeichen 1022-10 - Radfahrer frei, StVO 1992.svg',
   'zz:Lieferverkehr|frei': 'Zusatzzeichen 1026-35 - Lieferverkehr frei, StVO 1992.svg',
-  'zz:@lkw': 'Zusatzzeichen 1048-12 - nur Kraftfahrzeuge mit einem zulässigen Gesamtgewicht über 2,8 t, einschließlich ihrer Anhänger, und Zugmaschinen, ausgenommen Personenkraftwagen und Kraftomnibusse, StVO 1992.svg',
+  'zz:@lkw':
+    'Zusatzzeichen 1048-12 - nur Kraftfahrzeuge mit einem zulässigen Gesamtgewicht über 2,8 t, einschließlich ihrer Anhänger, und Zugmaschinen, ausgenommen Personenkraftwagen und Kraftomnibusse, StVO 1992.svg',
   'zz:@wet': 'Zusatzzeichen 1052-36 - bei Nässe, StVO 1992.svg',
 };
 const PLATE = (code) => /^(zz|ow_)/.test(code);
@@ -73,9 +74,17 @@ const PLATE = (code) => /^(zz|ow_)/.test(code);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function get(url, kind = 'json') {
   for (let k = 0; k < 6; k++) {
-    const r = spawnSync('curl', ['-s', '-w', '\n%{http_code}', '-A', UA, url.replace(/\?utm_.*$/, '')], { encoding: 'utf8', maxBuffer: 64 << 20 });
-    const i = r.stdout.lastIndexOf('\n'), code = +r.stdout.slice(i + 1), body = r.stdout.slice(0, i);
-    if (code === 429) { await sleep(15000 * (k + 1)); continue; }
+    const r = spawnSync('curl', ['-s', '-w', '\n%{http_code}', '-A', UA, url.replace(/\?utm_.*$/, '')], {
+      encoding: 'utf8',
+      maxBuffer: 64 << 20,
+    });
+    const i = r.stdout.lastIndexOf('\n');
+    const code = +r.stdout.slice(i + 1);
+    const body = r.stdout.slice(0, i);
+    if (code === 429) {
+      await sleep(15000 * (k + 1));
+      continue;
+    }
     if (code !== 200) throw new Error(code + ' ' + url);
     return kind === 'json' ? JSON.parse(body) : body;
   }
@@ -83,9 +92,16 @@ async function get(url, kind = 'json') {
 }
 
 export function cleanSvg(svg) {
-  const out = []; let s = svg;
-  const cut = (re, what) => { s = s.replace(re, () => { out.push(what); return ''; }); };
-  cut(/<script[\s\S]*?<\/script\s*>/gi, 'script'); cut(/<script[^>]*\/>/gi, 'script');
+  const out = [];
+  let s = svg;
+  const cut = (re, what) => {
+    s = s.replace(re, () => {
+      out.push(what);
+      return '';
+    });
+  };
+  cut(/<script[\s\S]*?<\/script\s*>/gi, 'script');
+  cut(/<script[^>]*\/>/gi, 'script');
   cut(/<foreignObject[\s\S]*?<\/foreignObject\s*>/gi, 'foreignObject');
   cut(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*')/gi, 'event handler');
   cut(/\s(?:xlink:)?href\s*=\s*("(?!#|data:image\/)[^"]*"|'(?!#|data:image\/)[^']*')/gi, 'external link');
@@ -94,48 +110,112 @@ export function cleanSvg(svg) {
 }
 
 async function main() {
-  const dir = path.join(os.tmpdir(), 'fahrsim-signs-download'); fs.mkdirSync(dir, { recursive: true });
-  const codes = Object.keys(SIGN_FILES), info = {};
+  const dir = path.join(os.tmpdir(), 'fahrsim-signs-download');
+  fs.mkdirSync(dir, { recursive: true });
+  const codes = Object.keys(SIGN_FILES);
+  const info = {};
   for (let i = 0; i < codes.length; i += 40) {
-    const titles = codes.slice(i, i + 40).map((c) => 'File:' + SIGN_FILES[c]).join('|');
-    const d = await get('https://commons.wikimedia.org/w/api.php?action=query&format=json&prop=imageinfo&iiprop=url|extmetadata&titles=' + encodeURIComponent(titles));
+    const titles = codes
+      .slice(i, i + 40)
+      .map((c) => 'File:' + SIGN_FILES[c])
+      .join('|');
+    const d = await get(
+      'https://commons.wikimedia.org/w/api.php?action=query&format=json&prop=imageinfo&iiprop=url|extmetadata&titles=' +
+        encodeURIComponent(titles),
+    );
     const norm = new Map((d.query.normalized || []).map((n) => [n.to, n.from]));
     for (const p of Object.values(d.query.pages)) {
-      const t = (norm.get(p.title) || p.title).replace(/^File:/, ''), code = codes.find((c) => SIGN_FILES[c] === t || 'File:' + SIGN_FILES[c] === norm.get(p.title));
-      if (!p.imageinfo) { console.log('MISSING', t); continue; }
-      const ii = p.imageinfo[0], m = ii.extmetadata || {};
-      info[code] = { url: ii.url, page: ii.descriptionurl, licence: (m.LicenseShortName && m.LicenseShortName.value) || '?' };
+      const t = (norm.get(p.title) || p.title).replace(/^File:/, '');
+      const code = codes.find((c) => SIGN_FILES[c] === t || 'File:' + SIGN_FILES[c] === norm.get(p.title));
+      if (!p.imageinfo) {
+        console.log('MISSING', t);
+        continue;
+      }
+      const ii = p.imageinfo[0];
+      const m = ii.extmetadata || {};
+      info[code] = {
+        url: ii.url,
+        page: ii.descriptionurl,
+        licence: (m.LicenseShortName && m.LicenseShortName.value) || '?',
+      };
     }
     await sleep(1500);
   }
-  const br = await browser(), page = await (await br.newContext()).newPage(), out = {};
+  const br = await browser();
+  const page = await (await br.newContext()).newPage();
+  const out = {};
   await page.setContent('<!doctype html><title>r</title>');
   for (const code of codes) {
-    const I = info[code]; if (!I) continue;
+    const I = info[code];
+    if (!I) continue;
     const file = path.join(dir, code.replace(/[^a-z0-9]/gi, '_') + '.svg');
-    if (!fs.existsSync(file)) { fs.writeFileSync(file, await get(I.url, 'text')); await sleep(4000); }
+    if (!fs.existsSync(file)) {
+      fs.writeFileSync(file, await get(I.url, 'text'));
+      await sleep(4000);
+    }
     const [svg, removed] = cleanSvg(fs.readFileSync(file, 'utf8'));
     if (removed.length) console.log(code, 'removed:', [...new Set(removed)].join(', '));
-    const png = await page.evaluate(async ([b64, plate]) => {
-      const img = new Image(); img.src = 'data:image/svg+xml;base64,' + b64; await img.decode();
-      let w = img.naturalWidth || 600, h = img.naturalHeight || 600;
-      const bw = 256, bh = plate ? 128 : 256, k = Math.min(bw / w, bh / h); w = Math.round(w * k); h = Math.round(h * k);
-      const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(img, 0, 0, w, h);
-      return c.toDataURL('image/png');
-    }, [Buffer.from(svg).toString('base64'), PLATE(code)]);
-    out[code] = png; I.bytes = png.length;
+    const png = await page.evaluate(
+      async ([b64, plate]) => {
+        const img = new Image();
+        img.src = 'data:image/svg+xml;base64,' + b64;
+        await img.decode();
+        let w = img.naturalWidth || 600;
+        let h = img.naturalHeight || 600;
+        const bw = 256;
+        const bh = plate ? 128 : 256;
+        const k = Math.min(bw / w, bh / h);
+        w = Math.round(w * k);
+        h = Math.round(h * k);
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        c.getContext('2d').drawImage(img, 0, 0, w, h);
+        return c.toDataURL('image/png');
+      },
+      [Buffer.from(svg).toString('base64'), PLATE(code)],
+    );
+    out[code] = png;
+    I.bytes = png.length;
   }
   await br.close();
-  const js = 'export const SIGN_IMG = {\n' + codes.filter((c) => out[c]).map((c) => '  ' + JSON.stringify(c) + ': ' + JSON.stringify(out[c]) + ',').join('\n') + '\n};\n';
+  const js =
+    'export const SIGN_IMG = {\n' +
+    codes
+      .filter((c) => out[c])
+      .map((c) => '  ' + JSON.stringify(c) + ': ' + JSON.stringify(out[c]) + ',')
+      .join('\n') +
+    '\n};\n';
   fs.writeFileSync(path.join(ROOT, 'js', 'data', 'signs.js'), js);
-  const md = ['# Traffic sign images', '', 'The traffic signs in the simulator are the official drawings of the German Verkehrszeichenkatalog, as SVG files',
+  const md = [
+    '# Traffic sign images',
+    '',
+    'The traffic signs in the simulator are the official drawings of the German Verkehrszeichenkatalog, as SVG files',
     'from Wikimedia Commons. Official traffic signs are works of the authorities and in the public domain in Germany',
     '(§ 5 Abs. 1 UrhG); Commons marks them with the licence shown below. `tools/build_signs.js` downloads them, removes',
     'anything that is not a drawing and rasterises them to `js/data/signs.js`. Signs with a free text (town names,',
-    'direction signs, most additional plates) are still drawn by the game (`js/render/world.js`).', '',
-    '| Game code | Sign | Licence | Source |', '|---|---|---|---|',
-    ...codes.filter((c) => info[c]).map((c) => `| \`${c}\` | ${SIGN_FILES[c].replace(/\.svg$/, '').replace(/\|/g, '/')} | ${info[c].licence} | ${info[c].page} |`), ''];
+    'direction signs, most additional plates) are still drawn by the game (`js/render/world.js`).',
+    '',
+    '| Game code | Sign | Licence | Source |',
+    '|---|---|---|---|',
+    ...codes
+      .filter((c) => info[c])
+      .map(
+        (c) =>
+          `| \`${c}\` | ${SIGN_FILES[c].replace(/\.svg$/, '').replace(/\|/g, '/')} | ${info[c].licence} | ${info[c].page} |`,
+      ),
+    '',
+  ];
   fs.writeFileSync(path.join(ROOT, 'docs', 'SIGNS.md'), md.join('\n'));
-  console.log('signs:', Object.keys(out).length, 'of', codes.length, '| js/data/signs.js', Math.round(js.length / 1024), 'KB | downloads in', dir);
+  console.log(
+    'signs:',
+    Object.keys(out).length,
+    'of',
+    codes.length,
+    '| js/data/signs.js',
+    Math.round(js.length / 1024),
+    'KB | downloads in',
+    dir,
+  );
 }
 if (process.argv[1] === import.meta.filename) await main();

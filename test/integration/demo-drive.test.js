@@ -7,10 +7,17 @@ import { town } from '../helpers/game.js';
 
 const DT = 1 / 60;
 function demoExam(seed) {
-  town(seed); startSimDrive('demo');
+  town(seed);
+  startSimDrive('demo');
   for (let i = 0; i < 60 * 2200 && EX.phase === 'drive' && !EX.crash && AP.on; i++) driveStep(DT, {}, null);
-  return { phase: EX.phase, t: Math.round(EX.t), km: EX.dist / 1000, crash: EX.crash && EX.crash.en, left: EX.plan.length,
-    faults: EX.faults.filter((f) => f.sev > 0).map((f) => f.code + f.sev + '@' + Math.round(f.t) + ' ' + f.en) };
+  return {
+    phase: EX.phase,
+    t: Math.round(EX.t),
+    km: EX.dist / 1000,
+    crash: EX.crash && EX.crash.en,
+    left: EX.plan.length,
+    faults: EX.faults.filter((f) => f.sev > 0).map((f) => f.code + f.sev + '@' + Math.round(f.t) + ' ' + f.en),
+  };
 }
 
 for (const seed of [7, 21, 43051]) {
@@ -19,7 +26,11 @@ for (const seed of [7, 21, 43051]) {
     assert.equal(r.crash, null, 'crash: ' + r.crash);
     assert.equal(r.phase, 'done', `route not finished after ${r.t} s (${r.left} steps left)`);
     assert.ok(r.km > 5, 'route too short: ' + r.km.toFixed(1) + ' km');
-    assert.deepEqual(r.faults.filter((f) => /^[a-zA-Z]+[23]@/.test(f)), [], 'serious faults: ' + r.faults.join(', '));
+    assert.deepEqual(
+      r.faults.filter((f) => /^[a-zA-Z]+[23]@/.test(f)),
+      [],
+      'serious faults: ' + r.faults.join(', '),
+    );
     assert.ok(r.faults.length <= 1, 'more than one minor fault: ' + r.faults.join(', '));
   });
 }

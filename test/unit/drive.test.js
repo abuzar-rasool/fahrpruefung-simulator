@@ -10,18 +10,24 @@ import { town } from '../helpers/game.js';
 const DT = 1 / 60;
 
 test('a new exam starts with the car standing in its parking bay, handbrake on, examiner ready', () => {
-  town(7); startSimDrive('exam');
-  const bay = MAP.edges[START.edge], at = locate(P.x, P.z);
+  town(7);
+  startSimDrive('exam');
+  const bay = MAP.edges[START.edge];
+  const at = locate(P.x, P.z);
   assert.equal(at.e, bay, 'the car is beside the start road');
-  assert.equal(P.v, 0); assert.equal(P.hand, true);
-  assert.equal(EX.phase, 'drive'); assert.ok(EX.plan.length > 10, 'the route is planned');
+  assert.equal(P.v, 0);
+  assert.equal(P.hand, true);
+  assert.equal(EX.phase, 'drive');
+  assert.ok(EX.plan.length > 10, 'the route is planned');
   assert.equal(AP.on, false);
 });
 
 test('after a crash the car is put back on the road, standing, and the drive goes on', () => {
-  town(7); startSimDrive('demo');
+  town(7);
+  startSimDrive('demo');
   for (let i = 0; i < 60 * 90; i++) driveStep(DT, {}, null);
-  EX.crash = { de: 'Test', en: 'Test' }; P.v = 4;
+  EX.crash = { de: 'Test', en: 'Test' };
+  P.v = 4;
   recoverCar();
   const at = locate(P.x, P.z);
   assert.equal(EX.crash, null);

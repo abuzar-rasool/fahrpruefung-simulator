@@ -3,6 +3,9 @@
 ## Unreleased
 
 ### Changed
+- Code conventions written down in `docs/CONVENTIONS.md` (units, coordinates, shared state, names, faults, texts,
+  tests). Prettier formats all code (`npm run format`, checked by `npm run lint`); ESLint also requires one variable
+  per declaration.
 - No comments in code: all comments were removed (JavaScript, Python, shell, workflow files, the page, generated
   data). ESLint (`house/no-comments`) and `test/unit/conventions.test.js` keep it that way; explanations live in
   `docs/ARCHITECTURE.md`, tests and commit messages. CONTRIBUTING.md rewritten as a full contribution guide.

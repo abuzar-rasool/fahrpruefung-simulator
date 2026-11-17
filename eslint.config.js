@@ -2,16 +2,32 @@ import js from '@eslint/js';
 import globals from 'globals';
 
 const noComments = {
-  meta: { type: 'suggestion', messages: { comment: 'No comments in code: say it with names and small functions; explanations belong in docs/, the commit message or the pull request.' } },
-  create: (context) => ({ Program() { for (const c of context.sourceCode.getAllComments()) if (c.type !== 'Shebang') context.report({ loc: c.loc, messageId: 'comment' }); } }),
+  meta: {
+    type: 'suggestion',
+    messages: {
+      comment:
+        'No comments in code: say it with names and small functions; explanations belong in docs/, the commit message or the pull request.',
+    },
+  },
+  create: (context) => ({
+    Program() {
+      for (const c of context.sourceCode.getAllComments())
+        if (c.type !== 'Shebang') context.report({ loc: c.loc, messageId: 'comment' });
+    },
+  }),
 };
 const house = { rules: { 'no-comments': noComments } };
 
 const strict = {
   'no-unused-vars': ['error', { vars: 'all', args: 'none', caughtErrors: 'none' }],
   'no-empty': ['error', { allowEmptyCatch: true }],
-  'no-cond-assign': 'off', 'no-fallthrough': 'off', 'no-case-declarations': 'off',
-  'prefer-const': 'error', 'no-var': 'error', eqeqeq: ['error', 'smart'],
+  'no-cond-assign': 'off',
+  'no-fallthrough': 'off',
+  'no-case-declarations': 'off',
+  'prefer-const': 'error',
+  'one-var': ['error', 'never'],
+  'no-var': 'error',
+  eqeqeq: ['error', 'smart'],
 };
 
 export default [
@@ -29,7 +45,13 @@ export default [
     rules: strict,
   },
   {
-    files: ['test/e2e/**/*.js', 'test/helpers/browser.js', 'tools/ht_e2e.js', 'tools/botdrive.js', 'tools/build_signs.js'],
+    files: [
+      'test/e2e/**/*.js',
+      'test/helpers/browser.js',
+      'tools/ht_e2e.js',
+      'tools/botdrive.js',
+      'tools/build_signs.js',
+    ],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
     rules: { 'no-undef': 'off' },
   },
