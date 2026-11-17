@@ -29,15 +29,57 @@ import * as ui_tips from '../ui/tips.js';
 import * as app_keys from '../app/keys.js';
 import * as app_main from '../app/main.js';
 
-const mods = { core_events, core_map, core_state, core_util, sim_autopilot, sim_basictasks, sim_examiner, sim_player, sim_situations, sim_traffic, input_controls, input_headtrack, input_look, render_cockpit, render_env, render_scenery, render_view, render_world, audio_sound, ui_actions, ui_dom, ui_hud, ui_menu, ui_onboard, ui_report, ui_seedui, ui_settings, ui_tips, app_keys, app_main };
+const mods = {
+  core_events,
+  core_map,
+  core_state,
+  core_util,
+  sim_autopilot,
+  sim_basictasks,
+  sim_examiner,
+  sim_player,
+  sim_situations,
+  sim_traffic,
+  input_controls,
+  input_headtrack,
+  input_look,
+  render_cockpit,
+  render_env,
+  render_scenery,
+  render_view,
+  render_world,
+  audio_sound,
+  ui_actions,
+  ui_dom,
+  ui_hud,
+  ui_menu,
+  ui_onboard,
+  ui_report,
+  ui_seedui,
+  ui_settings,
+  ui_tips,
+  app_keys,
+  app_main,
+};
 window.fahrsim = mods;
 for (const m of Object.values(mods)) {
-  for (const k of Object.keys(m)) if (!(k in window)) Object.defineProperty(window, k, { get: () => m[k], configurable: true });
+  for (const k of Object.keys(m))
+    if (!(k in window)) Object.defineProperty(window, k, { get: () => m[k], configurable: true });
 }
 window.SIMDBG = {
   ff(sec) {
-    const { step } = app_main, { DT, SIM } = core_state, { EX } = sim_examiner, { P } = sim_player;
+    const { step } = app_main;
+    const { DT, SIM } = core_state;
+    const { EX } = sim_examiner;
+    const { P } = sim_player;
     for (let i = 0, n = Math.round(sec / DT); i < n && SIM.state === 'drive'; i++) step(DT);
-    return { t: EX.t, state: SIM.state, x: P.x, z: P.z, v: P.v * 3.6, faults: EX.faults.map((f) => f.code + ':' + f.sev) };
+    return {
+      t: EX.t,
+      state: SIM.state,
+      x: P.x,
+      z: P.z,
+      v: P.v * 3.6,
+      faults: EX.faults.map((f) => f.code + ':' + f.sev),
+    };
   },
 };

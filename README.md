@@ -204,7 +204,7 @@ dev/     developer tools: the live drive log (?live) and test access (?debug)
 ```
 
 Details, the event bus and how to add a new examiner rule: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-Working on the code: [CONTRIBUTING.md](CONTRIBUTING.md) (how we work, coding conventions, tests). The code has no
+Working on the code: [CONTRIBUTING.md](CONTRIBUTING.md) (how we work, tests) and [docs/CONVENTIONS.md](docs/CONVENTIONS.md) (code conventions). The code has no
 comments: names, tests, [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and the commit history explain it, and ESLint
 keeps it that way. Security: [SECURITY.md](SECURITY.md).
 

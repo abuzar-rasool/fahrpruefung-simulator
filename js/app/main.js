@@ -23,47 +23,106 @@ import { bindInput } from './keys.js';
 export function startDrive(mode) {
   if (!newTownGate(mode)) return;
   busEmit('beforeDrive', mode);
-  SIM.mode = mode; SIM.help = mode !== 'exam'; $('drive').classList.toggle('real', !SIM.help); setRng(Math.random);
+  SIM.mode = mode;
+  SIM.help = mode !== 'exam';
+  $('drive').classList.toggle('real', !SIM.help);
+  setRng(Math.random);
   startSimDrive(mode);
-  EX.onSay = showInstr; EX.onFault = toast; EX.onFinish = () => { setTimeout(() => showReport(), 1800); };
-  $('toasts').innerHTML = ''; $('chip').hidden = true; SIM.exList = []; SIM.lastFault = null; SIM.praiseT = -1e9; for (const id of ['menu', 'pause', 'crash', 'report', 'tip']) $(id).hidden = true; $('drive').hidden = false;
-  SIM.state = 'drive'; SIM.acc = 0; obDriveStart(); audioInit(); if (audio && audio.ctx.state === 'suspended') audio.ctx.resume();
-  if (mode === 'demo') showInstr('Vorführfahrt: Achte auf Blinker, Spiegel und Schulterblick.', 'Demonstration: watch the indicators, mirror and shoulder checks.', '▶');
-  else if (mode === 'train') showInstr('Übungsfahrt auf der Prüfungsstrecke, mit Hilfen. Bitte fahren Sie los.', 'Practice drive on the test route, with help. Pull out when you are ready.', '›');
-  else showInstr(mode === 'free' ? 'Freies Fahren. Bitte fahren Sie los, ich sage die Richtung an.' : 'Wir beginnen mit der Prüfungsfahrt. Bitte fahren Sie los.', mode === 'free' ? 'Free practice. Pull out when ready, I will give directions.' : 'We are starting the test drive. Please pull out when you are ready.', '›');
+  EX.onSay = showInstr;
+  EX.onFault = toast;
+  EX.onFinish = () => {
+    setTimeout(() => showReport(), 1800);
+  };
+  $('toasts').innerHTML = '';
+  $('chip').hidden = true;
+  SIM.exList = [];
+  SIM.lastFault = null;
+  SIM.praiseT = -1e9;
+  for (const id of ['menu', 'pause', 'crash', 'report', 'tip']) $(id).hidden = true;
+  $('drive').hidden = false;
+  SIM.state = 'drive';
+  SIM.acc = 0;
+  obDriveStart();
+  audioInit();
+  if (audio && audio.ctx.state === 'suspended') audio.ctx.resume();
+  if (mode === 'demo')
+    showInstr(
+      'Vorführfahrt: Achte auf Blinker, Spiegel und Schulterblick.',
+      'Demonstration: watch the indicators, mirror and shoulder checks.',
+      '▶',
+    );
+  else if (mode === 'train')
+    showInstr(
+      'Übungsfahrt auf der Prüfungsstrecke, mit Hilfen. Bitte fahren Sie los.',
+      'Practice drive on the test route, with help. Pull out when you are ready.',
+      '›',
+    );
+  else
+    showInstr(
+      mode === 'free'
+        ? 'Freies Fahren. Bitte fahren Sie los, ich sage die Richtung an.'
+        : 'Wir beginnen mit der Prüfungsfahrt. Bitte fahren Sie los.',
+      mode === 'free'
+        ? 'Free practice. Pull out when ready, I will give directions.'
+        : 'We are starting the test drive. Please pull out when you are ready.',
+      '›',
+    );
   busEmit('driveStart', mode);
 }
 export function recover() {
-  recoverCar(); $('crash').hidden = true; SIM.state = 'drive';
+  recoverCar();
+  $('crash').hidden = true;
+  SIM.state = 'drive';
 }
 export function step(dt) {
   driveStep(dt, readControls(), (t) => lookStep(t, HT));
   if (EX.crash && SIM.state === 'drive') {
     if (AP.on) AP.on = false;
-    sfx('crash'); SIM.state = 'crash'; $('crashDe').textContent = EX.crash.de; $('crashEn').textContent = EX.crash.en; $('crash').hidden = false;
+    sfx('crash');
+    SIM.state = 'crash';
+    $('crashDe').textContent = EX.crash.de;
+    $('crashEn').textContent = EX.crash.en;
+    $('crash').hidden = false;
   }
   busEmit('step', dt);
 }
 export function frame(now) {
   requestAnimationFrame(frame);
-  const real = Math.min(0.1, (now - SIM.last) / 1000 || 0); SIM.last = now;
+  const real = Math.min(0.1, (now - SIM.last) / 1000 || 0);
+  SIM.last = now;
   htTick();
   if (SIM.state === 'onboard') obFrame(real);
   if (SIM.state === 'drive') {
-    SIM.acc += real * SIM.speed; let n = 0; const cap = 4 * SIM.speed;
-    while (SIM.acc >= DT && n < cap) { step(DT); SIM.acc -= DT; n++; if (SIM.state !== 'drive') break; }
+    SIM.acc += real * SIM.speed;
+    let n = 0;
+    const cap = 4 * SIM.speed;
+    while (SIM.acc >= DT && n < cap) {
+      step(DT);
+      SIM.acc -= DT;
+      n++;
+      if (SIM.state !== 'drive') break;
+    }
     if (n >= cap) SIM.acc = 0;
-    hudUpdate(); obHud();
+    hudUpdate();
+    obHud();
   }
-  audioUpdate(real); render();
+  audioUpdate(real);
+  render();
 }
 
 export function boot() {
   Object.assign(APP, { startDrive, recover });
-  loadOpt(); bindOptions(); renderKeys(); bindInput();
-  MAP.seed = seedFromSearch(location.search); startSimDrive('exam');
+  loadOpt();
+  bindOptions();
+  renderKeys();
+  bindInput();
+  MAP.seed = seedFromSearch(location.search);
+  startSimDrive('exam');
   loadModels(() => {
-    init3D(); camApply(); loadKeyLayout(); seedUiInit();
+    init3D();
+    camApply();
+    loadKeyLayout();
+    seedUiInit();
     requestAnimationFrame(frame);
   });
 }
