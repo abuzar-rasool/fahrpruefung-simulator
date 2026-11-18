@@ -3,6 +3,8 @@ import { lightUnits } from './light.js';
 import { MODELS_HDR, MODELS_TEX } from '../data/models_tex.js';
 import { clamp, hyp, mulberry32 } from '../core/util.js';
 import { SIM } from '../core/state.js';
+import { RANDOM, rollConditions } from '../core/conditions.js';
+import { busOn } from '../core/events.js';
 import { TR } from '../sim/traffic.js';
 import { AP } from '../sim/autopilot.js';
 import { W3 } from './world.js';
@@ -518,8 +520,8 @@ function envReflect() {
   ENV.eSky.material = def ? ENV.eSkyDef : ENV.eSkyN;
   ENV.eGround.material.color.setRGB(fr * 0.12 * k + 0.008, fg * 0.12 * k + 0.008, fb * 0.11 * k + 0.008);
   ENV.eBand.material.color.setRGB(fr * 0.42 * k, fg * 0.44 * k, fb * 0.44 * k);
-  const T = cur ? SIM.opt.time : 'tag';
-  const Wn = cur ? SIM.opt.weather : 'klar';
+  const T = cur ? SIM.cond.time : 'tag';
+  const Wn = cur ? SIM.cond.weather : 'klar';
   const hk =
     T === 'tag'
       ? Wn === 'klar'
@@ -1031,8 +1033,8 @@ function envScreenBuild() {
 
 function envBindOptions() {
   const o = SIM.opt;
-  if (!ENV_TIMES[o.time]) o.time = 'tag';
-  if (!ENV_WX[o.weather]) o.weather = 'klar';
+  if (!ENV_TIMES[o.time] && o.time !== RANDOM) o.time = RANDOM;
+  if (!ENV_WX[o.weather] && o.weather !== RANDOM) o.weather = RANDOM;
   for (const [id, k] of [
     ['oTime', 'time'],
     ['oWeather', 'weather'],
@@ -1043,6 +1045,7 @@ function envBindOptions() {
     el.onchange = () => {
       o[k] = el.value;
       saveOpt();
+      rollConditions([k]);
       envApply();
     };
   }
@@ -1101,12 +1104,14 @@ export function envInit() {
   const q = (k) => (location.search.match(new RegExp('[?&]' + k + '=(\\w+)')) || [])[1];
   if (ENV_TIMES[q('time')]) SIM.opt.time = q('time');
   if (ENV_WX[q('weather')]) SIM.opt.weather = q('weather');
+  rollConditions(['time', 'weather']);
+  busOn('driveStart', () => envApply());
   envApply();
 }
 function envApply() {
   if (!ENV.ready) return;
-  const time = SIM.opt.time;
-  const wxn = SIM.opt.weather;
+  const time = ENV_TIMES[SIM.cond.time] ? SIM.cond.time : 'tag';
+  const wxn = ENV_WX[SIM.cond.weather] ? SIM.cond.weather : 'klar';
   const T = ENV_TIMES[time];
   const W = ENV_WX[wxn];
   const B = ENV.base;
