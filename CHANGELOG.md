@@ -29,6 +29,14 @@ release, **v1.0.0**. Until then the version is 0.x.
 - Usage statistics switched on: the PostHog EU project "Fahrprüfung Simulator" is connected (`ANALYTICS.key`), with
   client IPs discarded and autocapture, heatmaps, web vitals and console logs off in the project; still only after
   consent. Dashboards as in `docs/ANALYTICS.md`.
+- More PostHog features, all only after consent: web analytics from the page views; JavaScript errors and unhandled
+  promise rejections sent to error tracking (with an alert); a short optional survey after a finished exam or practice
+  drive (`drive_finished`); feature flags copied into `SIM.flags`, which stays empty (defaults apply) without PostHog
+  (`practice-lane-hints` gates the lane hints); an alert when drive starts drop. Session replay, heatmaps and
+  autocapture stay off. Described in `privacy.html` and `docs/ANALYTICS.md`.
+- Performance statistics after consent: web vitals and one `perf_sample` per drive (median frame time and rate, GPU
+  name if the browser gives it). All events carry `app_version`; errors are grouped by message. PostHog cohorts,
+  annotations and an early access feature ("Fault replay", hidden) are set up.
 - Privacy policy page (`privacy.html`, German with English summaries), linked from the menu and part of the public
   build: hosting, local storage, camera, and the consent-only usage statistics.
 - The drive starts in the parking bay of a test centre (Prüfstelle) on a street at the edge of town, in a small
