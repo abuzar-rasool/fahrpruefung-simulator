@@ -6,6 +6,8 @@ release, **v1.0.0**. Until then the version is 0.x.
 ## Unreleased (towards v1.0.0)
 
 ### Changed
+- CI runs the browser tests in four parallel shards (`--test-shard`, one test file each), so the slowest check finishes
+  in a fraction of the time; every test still runs, and one "Browser tests" check passes only when all shards pass.
 - three.js 0.187 (from r128) with the same look: colour spaces instead of encodings, light intensities in the new
   physical units (`render/light.js`), the custom shaders use the new texture-coordinate names, buffer update ranges
   use the new API. Colour management stays in the old mode for now, so colours are unchanged.
