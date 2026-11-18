@@ -3,6 +3,7 @@ import { SIM } from '../core/state.js';
 import { saveOpt } from './settings.js';
 import { APP } from './actions.js';
 import { $ } from './dom.js';
+import { busEmit } from '../core/events.js';
 
 const seedQ = (k) => (location.search.match(new RegExp('[?&]' + k + '=(\\w+)')) || [])[1];
 const seedKeep = () => {
@@ -92,6 +93,7 @@ export function seedUiInit() {
   sel.onchange = () => {
     SIM.opt.townStyle = sel.value;
     saveOpt();
+    busEmit('townStyleChanged', sel.value);
     location.href = seedUrl(MAP.seed);
   };
   $('seedNew').onclick = () => {

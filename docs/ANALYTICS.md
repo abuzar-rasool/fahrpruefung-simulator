@@ -1,7 +1,14 @@
 # Analytics plan
 
-What the simulator measures, why, and what it does not measure. Analytics run on **PostHog EU Cloud** and only after
-the player says yes (`js/app/analytics.js`). Without a project key in `ANALYTICS.key` nothing is loaded at all.
+What the simulator measures, why, and what it does not measure. Analytics run on **PostHog EU Cloud**
+(`js/app/analytics.js`). Nothing is loaded before the player decides. After "yes" everything below is sent; after
+"no" PostHog runs in cookieless mode (`cookieless_mode: 'on_reject'`, project setting "cookieless server hash mode"
+stateful) and only `$pageview`, `$pageleave` and `consent_decided` are sent, with nothing stored on the device. Without
+a project key in `ANALYTICS.key` nothing is loaded at all.
+
+Layer rule: `ui`, `sim`, `input` and `render` never import `app`. They emit bus events (`busEmit` from
+`js/core/events.js`); `js/app/analytics.js` listens (`busOn`) and calls `track`. Per frame it only does cheap checks
+(car moved, junction entered) inside the existing `step` handler.
 
 ## The questions we want answered
 
@@ -19,20 +26,45 @@ the player says yes (`js/app/analytics.js`). Without a project key in `ANALYTICS
 
 | Event | When | Properties |
 |---|---|---|
-| `$pageview`, `$pageleave` | Page opened or left (PostHog) | – |
-| `drive_started` | A drive starts | `mode` (exam, train, free, demo), `town`, `town_style`, `drive_number`, `transmission`, `head_tracking`, `time_of_day`, `weather`, `traffic`; sets the person property `drives_total` |
+| `$pageview`, `$pageleave` | Page opened or left (PostHog); also after "no" (cookieless) | – |
+| `consent_decided` | The player answers the banner or changes the setting; also after "no" (cookieless) | `choice` (yes, no), `where` (banner, settings) |
+| `intro_viewed` | The intro pages are closed | `page` (last page seen), `pages`, `skipped` |
+| `mode_selected` | A mode button in the menu | `mode` |
+| `car_moved` | First time the car rolls (over 1 m/s) in a drive | `mode`, `seconds_to_first_move` |
+| `junction_reached` | The car enters a junction; only the first 3 per drive | `mode`, `index` (1–3) |
+| `drive_paused`, `drive_resumed` | Pause menu opened or closed | `mode`, `minutes` |
+| `instruction_repeated` | I key or click on the instruction card | `mode` |
+| `tip_opened` | A fault tip opens | `code`, `mode` |
+| `report_viewed` | The report sheet opens | `mode`, `verdict`, `minor_faults`, `serious_faults`, `ended_early` |
+| `setting_changed` | A select or checkbox in the settings changes (sliders are not sent) | `setting` (option key), `value` (option value or true/false; never free text) |
+| `town_style_changed` | The town style is changed (sent right away, the page reloads) | `value` |
+| `head_tracking_started` | The camera start finishes | `result` (granted, denied, error) |
+| `face_found` | First face after a successful start | `seconds` |
+| `head_tracking_setup_completed` | The guided set-up reaches its last page | `guided_looks_completed`, `head_tracking_mode` |
+| `head_tracking_lost` | The face comes back after 2 s or more without it, during a drive; at most once a minute | `mode`, `seconds` |
+| `webgl_context_lost` | The browser drops the WebGL context | `mode` |
+| `drive_started` | A drive starts | `mode` (exam, train, free, demo), `town`, `town_style`, `drive_number`, `transmission`, `head_tracking`, `time_of_day`, `weather`, `traffic`; `$set` `drives_total`, `head_tracking_used`; `$set_once` `first_seen_version`, `first_drive_at` |
 | `drive_progress` | Every 2 minutes of driving | `mode`, `town`, `town_style`, `minutes`, `km`, `route_progress_pct` |
 | `fault` | Every minor, serious or test-ending fault | `code`, `severity` (1–3), `category` (VB, FP, GA, KO, FB), `mode`, `road` (zone, town, main, land, ramp, autobahn), `speed_kmh`, `minute`, `town` |
 | `task_result` | A basic task is judged | `code` (for example `parkok`, `revBad`, `umkehrok`, `gbok`), `severity`, `mode`, `minute` |
-| `drive_ended` | The drive ends | `reason` (finished, left, restarted, closed), `verdict`, `minor`, `serious`, `ending`, `minutes`, `km`, `route_progress_pct`, `mode`, `town`, `town_style` |
+| `drive_ended` | The drive ends, exactly once per drive | `reason` (finished, left, restarted, closed), `verdict`, `minor`, `serious`, `ending`, `minutes`, `km`, `route_progress_pct`, `mode`, `town`, `town_style`, `last_fault_code`, `seconds_since_last_fault`, `instructions_repeated`; after a finished exam `$set` `exams_finished`, `exams_passed`, `best_verdict` |
+| `drive_summary` | With every `drive_ended` (same `reason`), numbers only, accumulated in the `step` handler | `mode`, `reason`, `drive_number`, `minutes`, `avg_speed_ratio` (speed ÷ limit while moving), `seconds_over_limit`, `max_over_limit_kmh`, `hard_brakes` (over 4 m/s²), `kerb_touches`, `lane_swerves` (sideways over 2 m/s), `steering_reversals_per_min`, `stops`, `stalls`, `crashes`, `mirror_checks_per_turn`, `shoulder_checks_per_turn`, `turns`, `seconds_stationary`, `input_device`, `head_tracking_on` |
 | `drive_finished` | With `drive_ended` when `reason` is `finished` (exam or practice, not the demonstration); shows the feedback survey | `mode`, `verdict` |
 | `perf_sample` | Once per drive, 60 s after the start | `mode`, `town_style`, `frame_ms` (median), `fps`, `frames`, `gpu` (`WEBGL_debug_renderer_info` if the browser gives it, else `unknown`; nothing else about the device) |
 | `$web_vitals` | Page load (PostHog web vitals) | LCP, FCP, INP, CLS |
 | `$exception` | An uncaught JavaScript error or unhandled promise rejection | message, type and stack (PostHog error tracking) |
 | `survey shown`, `survey sent`, `survey dismissed` | The feedback survey (PostHog surveys) | the answers: realism 1–5, free text |
 
-Every event also carries `app_lang`, `town_style_choice` and `app_version` (`APP_VERSION` in `js/app/analytics.js`,
-kept equal to the `package.json` version by `test/unit/app-version.test.js`).
+Every event also carries the super properties `app_lang`, `town_style_choice`, `app_version` (`APP_VERSION` in
+`js/app/analytics.js`, kept equal to the `package.json` version by `test/unit/app-version.test.js`), `input_device`
+(keyboard, mouse, gamepad) and `head_tracking_on`. The person counters live in `localStorage` (`fahrsimDrives`,
+`fahrsimStats`) only with consent and are deleted on "no".
+
+Every event above is fired in `test/e2e/analytics-consent.test.js`, `analytics-events.test.js` and
+`analytics-quality.test.js` (shared setup in `test/helpers/analytics.js`) with a fake PostHog script, which checks names, property
+shapes, that nothing is sent before a decision or game events after "no", that `drive_ended` fires once per drive,
+that `junction_reached` stops at 3 and `head_tracking_lost` is rate-limited, and that a blocked PostHog script changes
+nothing in the game.
 
 ## PostHog features in use
 
@@ -62,7 +94,9 @@ behaviour, add a project annotation with the PR title at the deploy time.
 
 - No names, e-mail addresses or accounts, and no camera pictures or head-tracking data.
 - No autocapture of clicks and no session recordings: they would record more than we need.
-- No tracking before the player agrees. "No" means nothing is loaded. The choice can be changed in the settings.
+- Nothing before the player decides. "No" means a cookieless count of the visit only (page view, page leave, the
+  choice); no game events. The choice can be changed in the settings.
+- No free text except the optional survey answer; settings are sent only as fixed option values.
 - Client IP addresses are discarded in the PostHog project settings ("Discard client IP data").
 
 ## Later, when needed
