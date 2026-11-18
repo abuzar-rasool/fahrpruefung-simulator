@@ -1498,6 +1498,11 @@ export function buildScenery(scene) {
       G.plain.box(P, da - 0.75, da + 0.75, hd, hd + 0.1, 0.3, 2.62);
       G.plain.color(doorC[Math.floor(wr(0, doorC.length))]);
       G.plain.box(P, da - 0.55, da + 0.55, hd, hd + 0.14, 0.3, 2.45);
+      G.plain.color(0x607782);
+      G.plain.box(P, da - 0.38, da + 0.12, hd + 0.14, hd + 0.155, 1.36, 2.27);
+      G.plain.color(0xb7b5ac);
+      G.plain.box(P, da + 0.31, da + 0.36, hd + 0.14, hd + 0.21, 1.24, 1.45);
+      G.plain.box(P, da + 0.18, da + 0.36, hd + 0.19, hd + 0.23, 1.37, 1.41);
       G.plain.color(0xa9a59c);
       G.plain.box(P, da - 0.9, da + 0.9, hd, hd + 0.7, 0, 0.3);
       G.plain.color(0x7d8288);
@@ -1572,6 +1577,35 @@ export function buildScenery(scene) {
       G.plain.color(wc, shade * 0.94);
       G.plain.tri(P(hw, hd, H), P(hw, -hd, H), P(hw, 0, H + rh * (hd / (hd + o))));
       G.plain.tri(P(-hw, -hd, H), P(-hw, hd, H), P(-hw, 0, H + rh * (hd / (hd + o))));
+      if (rh > 2.1) {
+        for (const end of [-1, 1]) {
+          const gableFace = (halfWidth, bottom, top, offset) => {
+            const along = end * (hw + offset);
+            G.trim.quad(
+              P(along, end * halfWidth, bottom),
+              P(along, -end * halfWidth, bottom),
+              P(along, -end * halfWidth, top),
+              P(along, end * halfWidth, top),
+            );
+          };
+          G.trim.color(0xbab4a8);
+          gableFace(0.54, H + 0.16, H + 1.38, 0.018);
+          G.trim.color(0x435965);
+          gableFace(0.45, H + 0.25, H + 1.29, 0.032);
+          G.trim.color(0xe2dfd7);
+          gableFace(0.026, H + 0.25, H + 1.29, 0.047);
+          gableFace(0.45, H + 0.99, H + 1.04, 0.05);
+          G.trim.box(
+            P,
+            Math.min(end * hw, end * (hw + 0.14)),
+            Math.max(end * hw, end * (hw + 0.14)),
+            -0.59,
+            0.59,
+            H + 0.12,
+            H + 0.19,
+          );
+        }
+      }
       G.plain.color(0xe8e4da);
       G.plain.box(P, -hw - o, hw + o, hd + o - 0.12, hd + o, H - 0.3, H - 0.1);
       G.plain.box(P, -hw - o, hw + o, -hd - o, -hd - o + 0.12, H - 0.3, H - 0.1);
@@ -1581,6 +1615,31 @@ export function buildScenery(scene) {
       const ca = wr(-hw * 0.6, hw * 0.6);
       G.plain.color(0x8e5445);
       G.plain.box(P, ca - 0.3, ca + 0.3, -hd * 0.45, -hd * 0.45 + 0.6, H + rh * 0.4, H + rh + 0.7);
+      const chimneyBack = -hd * 0.45;
+      G.plain.color(0x575754);
+      G.plain.box(P, ca - 0.38, ca + 0.38, chimneyBack - 0.08, chimneyBack + 0.68, H + rh + 0.7, H + rh + 0.79);
+      G.plain.color(0x302e2c);
+      G.plain.box(P, ca - 0.17, ca + 0.17, chimneyBack + 0.13, chimneyBack + 0.47, H + rh + 0.79, H + rh + 0.94);
+      if (!timber && hw >= 3 && hd >= 2.8 && Math.abs(Math.floor(b.x) + Math.floor(b.z)) % 4 === 0) {
+        const slope = (rh + 0.12) / (hd + o);
+        const panelPoint = (along, depth, lift) => P(along, -depth, H + rh - depth * slope + lift);
+        const panelFace = (left, right, near, far, lift) =>
+          G.plain.quad(
+            panelPoint(right, far, lift),
+            panelPoint(left, far, lift),
+            panelPoint(left, near, lift),
+            panelPoint(right, near, lift),
+          );
+        const panelDepth = 1.72 / Math.hypot(1, slope);
+        for (let col = 0; col < Math.min(8, Math.floor((b.w - 1) / 1.12)); col++) {
+          const left = -hw + 0.5 + col * 1.12;
+          if (left < ca + 0.5 && left + 1.08 > ca - 0.5) continue;
+          G.plain.color(0x91999b);
+          panelFace(left, left + 1.08, 0.55, 0.55 + panelDepth, 0.09);
+          G.plain.color(col % 3 === 0 ? 0x263946 : 0x293d49);
+          panelFace(left + 0.035, left + 1.045, 0.59, 0.55 + panelDepth - 0.04, 0.1);
+        }
+      }
       if (!b.urban && R2() < 0.35 && b.w > 9) {
         const xa = rr(-hw + 2, hw - 2);
         const f0 = hd * 0.25;
@@ -1659,6 +1718,18 @@ export function buildScenery(scene) {
     G.plain.box(P, hw - 0.25, hw + 0.05, -hd, hd, H - 0.1, H + 0.45);
     G.plain.color(0x8a8f94);
     G.plain.box(P, -hw - 0.07, hw + 0.07, hd + 0.03, hd + 0.08, H + 0.38, H + 0.47);
+    const unit = -hw * 0.42;
+    G.plain.color(0x45494a);
+    G.plain.box(P, unit - 0.8, unit + 0.8, -0.51, 0.51, H + 0.05, H + 0.19);
+    G.plain.color(0xb4b8b3);
+    G.plain.box(P, unit - 0.75, unit + 0.75, -0.45, 0.45, H + 0.19, H + 0.97);
+    for (let slat = 0; slat < 5; slat++) {
+      const height = H + 0.32 + slat * 0.11;
+      G.plain.color(0x505858);
+      G.plain.box(P, unit - 0.62, unit + 0.62, -0.46, 0.46, height, height + 0.045);
+    }
+    G.plain.color(0x838a8b);
+    G.plain.box(P, unit - 0.81, unit + 0.81, -0.5, 0.5, H + 0.97, H + 1.04);
   }
   function halfTimber(b, P, hw, hd, H, nu, shop) {
     const y0 = shop ? 3.3 : 0.3;
