@@ -54,7 +54,10 @@ export function audioInit() {
     o.start();
     return o;
   };
-  const o = [osc('sawtooth', 0.5), osc('square', 0.32), osc('sawtooth', 0.2), osc('triangle', 0.45)];
+  const firing = osc('sine', 0.85);
+  const harmonics = Float32Array.of(0, 1, 0.52, 0.24, 0.17, 0.1, 0.07, 0.035, 0.02);
+  firing.setPeriodicWave(ctx.createPeriodicWave(new Float32Array(harmonics.length), harmonics));
+  const crank = osc('triangle', 0.24);
   const hg = ctx.createGain();
   hg.gain.value = 0;
   hg.connect(master);
@@ -68,12 +71,14 @@ export function audioInit() {
   audio = {
     ctx,
     master,
-    o,
+    firing,
+    crank,
     lp,
     eg,
     hg,
     road: noise('bandpass', 480, 0.6),
     wind: noise('highpass', 1700, 0.5),
+    tires: noise('bandpass', 1450, 0.8),
     pass: noise('bandpass', 800, 0.9),
     rumble: noise('lowpass', 110, 0.8),
     tickOn: false,
@@ -97,11 +102,11 @@ export function sfx(kind) {
     o.stop(t + (at || 0) + dur + 0.02);
   };
   if (kind === 'tick') {
-    blip(2300, 0.012, 0.05, 'square');
-    blip(900, 0.03, 0.04, 'triangle');
+    blip(1620, 0.007, 0.047, 'triangle');
+    blip(510, 0.023, 0.052, 'sine', 0.003);
   } else if (kind === 'tock') {
-    blip(1700, 0.012, 0.05, 'square');
-    blip(700, 0.03, 0.04, 'triangle');
+    blip(1240, 0.008, 0.04, 'triangle');
+    blip(380, 0.026, 0.045, 'sine', 0.003);
   } else if (kind === 'hand') for (let i = 0; i < 5; i++) blip(1200 - i * 60, 0.02, 0.05, 'square', i * 0.05);
   else if (kind === 'click') blip(1500, 0.02, 0.05, 'square');
   else if (kind === 'bell') {
@@ -126,18 +131,22 @@ export function audioUpdate(dt) {
   const t = a.ctx.currentTime;
   const run = SIM.state === 'drive';
   const set = (p, v, k) => p.setTargetAtTime(v, t, k || 0.06);
-  const rpm = P.rpm || 850;
-  const f = rpm / 30;
+  const rpm = P.rpm ?? 850;
+  const speed = P.v || 0;
   const load = P.thrEff || 0;
-  a.o[0].frequency.setTargetAtTime(f, t, 0.03);
-  a.o[1].frequency.setTargetAtTime(f * 0.5, t, 0.03);
-  a.o[2].frequency.setTargetAtTime(f * 2.01, t, 0.03);
-  a.o[3].frequency.setTargetAtTime(f * 1.5, t, 0.03);
-  set(a.lp.frequency, 150 + rpm * 0.085 + load * 650);
-  set(a.eg.gain, run ? 0.03 + load * 0.075 + ((rpm - 850) / 6000) * 0.035 : 0);
-  set(a.road.f.frequency, 320 + P.v * 14);
-  set(a.road.g.gain, run ? Math.min(0.075, P.v * 0.0026) : 0);
-  set(a.wind.g.gain, run ? Math.min(0.08, P.v * P.v * 0.00007) : 0);
+  const firingHz = Math.max(1, rpm / 30);
+  set(a.firing.frequency, firingHz, 0.035);
+  set(a.crank.frequency, firingHz / 2, 0.035);
+  set(a.lp.frequency, 185 + rpm * 0.07 + load * 520);
+  set(a.eg.gain, run && !(P.manual && P.stalled) ? 0.042 + load * 0.082 + rpm * 0.000003 : 0);
+  set(a.road.f.frequency, 200 + Math.min(speed, 45) * 10);
+  set(a.road.g.gain, run ? Math.min(0.085, speed * 0.0032) : 0);
+  const wet = SIM.env?.wet;
+  const scrub = clamp(((P.tireLoad || 0) - 0.76) / 0.32, 0, 1);
+  const spray = wet ? Math.min(0.13, speed * 0.004) : 0;
+  set(a.tires.f.frequency, wet ? 2300 : 1080 + 420 * scrub);
+  set(a.tires.g.gain, run ? (spray + scrub * 0.09) * Math.min(1, speed / 4) : 0);
+  set(a.wind.g.gain, run ? Math.min(0.08, speed * speed * 0.00007) : 0);
   let pg = 0;
   let rg = SIM.offroad ? Math.min(1, P.v / 5) * 0.35 : 0;
   if (run) {
@@ -161,7 +170,8 @@ export function audioUpdate(dt) {
     }
   }
   set(a.pass.g.gain, pg * 0.16, 0.08);
-  set(a.rumble.g.gain, run ? rg : 0, 0.1);
+  const absRattle = P.abs ? 0.065 * (1 + Math.sin(TR.time * 75)) : 0;
+  set(a.rumble.g.gain, run ? Math.max(rg, absRattle) : 0, P.abs ? 0.012 : 0.08);
   set(a.hg.gain, run && P.horn ? 0.05 : 0, 0.01);
   const on = run && P.ind !== 0 && (TR.time * 1.5) % 1 < 0.5;
   if (on !== a.tickOn) {

@@ -91,3 +91,38 @@ test('manual gearbox: after a stall, the clutch fully down restarts the engine',
   driveManual(1, { clutch: true });
   assert.equal(P.stalled, false);
 });
+
+test('a light brake holds automatic creep, and a light accelerator adds to pull-away', () => {
+  for (const gear of ['D', 'R']) {
+    car({ gear });
+    drive(3, { pad: { brake: 0.2 } });
+    assert.equal(P.sv, 0);
+    drive(1);
+    const creep = P.v;
+    car({ gear });
+    drive(1, { pad: { gas: 0.2 } });
+    assert.ok(P.v > creep);
+  }
+});
+
+test('hard braking in a wet bend shares tire grip with steering', () => {
+  car({ v: 70 / 3.6, gearNo: 5 });
+  let absInTurn = false;
+  for (let i = 0; i < 90; i++) {
+    playerStep(DT, { ...OPT, wet: true }, { pad: { wheel: true, steer: 0.65, brake: 1 } });
+    const lateral = Math.abs(P.yawRate * P.v);
+    assert.ok(Math.hypot(P.brakeDec, lateral) <= 6.61);
+    if (P.abs && lateral > 2) absInTurn = true;
+  }
+  assert.equal(absInTurn, true);
+});
+
+test('wet emergency stops take more distance and stay stopped with the pedal held', () => {
+  const distances = [false, true].map((wet) => {
+    car({ v: 50 / 3.6, gearNo: 4 });
+    for (let i = 0; i < 240; i++) playerStep(DT, { ...OPT, wet }, { brake: true, kick: true });
+    assert.equal(P.sv, 0);
+    return P.x;
+  });
+  assert.ok(distances[1] > distances[0] * 1.25);
+});

@@ -1709,14 +1709,15 @@ function taskStep(dt) {
       }
     } else if (T.st === 2) {
       const bIn = P.brakeIn || 0;
-      if (T.react == null && bIn > 0.6) T.react = EX.t - T.t0;
+      if (T.react == null && bIn > 0.1) T.react = EX.t - T.t0;
       if (T.react != null) {
         if (T.full == null && bIn >= 0.95) T.full = EX.t - T.t0 - T.react;
-        if (bIn < 0.5 && P.v > 0.3) T.rel = true;
+        if (bIn >= 0.5) T.firm = true;
+        else if (P.v > 0.3 && (T.firm || bIn <= 0.1)) T.rel = true;
       }
       if (P.v < 0.3 || EX.t - T.t0 > 6) {
         const d = EX.dist - T.d0;
-        const ok = P.v < 0.3 && T.react != null && T.react < 1.3 && T.full != null && T.full < 0.8 && !T.rel;
+        const ok = P.v < 0.3 && T.react != null && T.react < 1.3 && T.full != null && T.full <= 1.1 && !T.rel;
         if (ok)
           exFault(
             'gbok',

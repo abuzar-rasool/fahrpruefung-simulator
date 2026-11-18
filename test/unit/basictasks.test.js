@@ -4,9 +4,9 @@ import { MAP, cornerSites, pickBasicTasks } from '../../js/core/map.js';
 import { Poly, wrapPi } from '../../js/core/util.js';
 import { TR, mustWait, updatePlayerNav } from '../../js/sim/traffic.js';
 import { EX, exInit, exLook, exStep } from '../../js/sim/examiner.js';
-import { CAR, P, playerReset } from '../../js/sim/player.js';
+import { CAR, P, playerReset, playerStep } from '../../js/sim/player.js';
 import { reverseSteer, siteInfo, startCornerTask } from '../../js/sim/basictasks.js';
-import { town } from '../helpers/game.js';
+import { exam, town } from '../helpers/game.js';
 
 const DT = 1 / 60;
 
@@ -210,4 +210,46 @@ test('while the car reverses at the junction, other traffic waits at the line; a
   P.hand = true;
   wait(2.5);
   assert.equal(TR.hold, null);
+});
+
+function emergencyStop(pedals) {
+  exam();
+  const lane = MAP.edges[MAP.role.gb].lane[0];
+  const start = lane.at(lane.len / 3);
+  playerReset(start.x, start.z, Math.atan2(start.dz, start.dx), 30 / 3.6);
+  updatePlayerNav(P);
+  EX.started = true;
+  const task = (EX.task = { type: 'gb', st: 2, t0: EX.t, d0: EX.dist, react: null });
+  for (let frame = 0; frame < 400 && EX.task === task; frame++) {
+    playerStep(DT, { trans: 'auto' }, pedals(frame * DT));
+    updatePlayerNav(P);
+    exStep(DT);
+  }
+  return EX.faults.find((fault) => fault.code === 'gbok' || fault.code === 'gb')?.code;
+}
+
+test('emergency stop accepts the ordinary brake key pressed 0.8 seconds after the command and held', () => {
+  assert.equal(
+    emergencyStop((t) => ({ brake: t >= 0.8 })),
+    'gbok',
+  );
+});
+
+test('emergency stop still faults late, weak or released braking', () => {
+  assert.equal(
+    emergencyStop((t) => ({ brake: t >= 1.4 })),
+    'gb',
+  );
+  assert.equal(
+    emergencyStop((t) => ({ pad: { brake: t >= 0.2 ? 0.68 : 0 } })),
+    'gb',
+  );
+  assert.equal(
+    emergencyStop((t) => ({ pad: { brake: t < 0.2 ? 0 : t < 1.5 ? 0.35 : 1 } })),
+    'gb',
+  );
+  assert.equal(
+    emergencyStop((t) => ({ brake: (t >= 0.2 && t < 0.48) || t >= 0.68, kick: true })),
+    'gb',
+  );
 });

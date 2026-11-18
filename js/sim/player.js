@@ -48,6 +48,8 @@ export function playerReset(x, z, h, v) {
     restartT: 0,
     abs: false,
     brakeDec: 0,
+    pitch: 0,
+    tireLoad: 0,
     lights: !!P.lights,
     wiper: !!P.wiper,
     grind: 0,
@@ -96,7 +98,7 @@ export function playerAction(act) {
 }
 
 const GEAR_TOP = [0, 13, 23, 34, 46, 58, 70, 84];
-function gearboxStep(dt) {
+export function gearboxStep(dt) {
   const sp = Math.abs(P.sv);
   let g = P.gearNo || 1;
   if (P.gear !== 'D') {
@@ -198,10 +200,9 @@ export function playerStep(dt, opt, ctl) {
   } else P.throttle = Math.max(0, P.throttle - 3.2 * dt);
   if (brkA != null) P.brakeIn += clamp(brkA - P.brakeIn, -8 * dt, 8 * dt);
   else if (brkKey) {
-    P.brakeT = (P.brakeT || 0) + dt;
-    P.brakeIn = Math.min(1, P.brakeIn + (P.brakeIn < 0.4 ? 1.6 : 1.5) * dt * (kick ? 4 : 1));
+    const rate = kick ? 7 : P.brakeIn < 0.32 ? 1.8 : 0.78;
+    P.brakeIn = Math.min(1, P.brakeIn + rate * dt);
   } else {
-    P.brakeT = 0;
     P.brakeIn = Math.max(0, P.brakeIn - 5 * dt);
   }
   const clA = pad && pad.clutch != null ? pad.clutch : null;
@@ -221,6 +222,7 @@ export function playerStep(dt, opt, ctl) {
     if (over > -1.2) thr *= clamp(-over / 1.2, 0, 1);
     overLim = P.manual ? 0 : clamp(over * 0.9, 0, 1.3);
   }
+  thr *= 1 - clamp(P.brakeIn / 0.35, 0, 1);
   P.thrEff = thr;
 
   const sp = Math.abs(P.sv);
@@ -264,7 +266,10 @@ export function playerStep(dt, opt, ctl) {
     }
   }
 
-  const grip = opt.wet ? 6.6 : 9.6;
+  const grip = opt.offroad ? (opt.wet ? 3.8 : 5.2) : opt.wet ? 6.6 : 9.6;
+  const roadWheel = P.wheel / CAR.ratio;
+  const curvature = Math.tan(roadWheel) / (CAR.L + 0.0028 * sp * sp);
+  const lateralDemand = clamp(sp * sp * curvature, -grip, grip);
   let a = 0;
   if (P.manual) a = manualStep(dt, thr);
   else {
@@ -272,33 +277,47 @@ export function playerStep(dt, opt, ctl) {
     if (fwd) {
       const eng =
         Math.min(3.4, 60 / Math.max(sp, 1)) * thr * (fwd < 0 ? (sp > 5 ? 0 : 0.55) : 1) * (P.shiftT > 0.2 ? 0.35 : 1);
-      const creep = thr < 0.02 && sp < 2.2 ? 1.3 * (1 - sp / 2.2) : 0;
+      const creep = 1.3 * Math.max(0, 1 - sp / 2.2) * (1 - thr) * Math.max(0, 1 - P.brakeIn / 0.16);
       a = fwd * (eng + creep);
     }
   }
   const want = (0.3 * P.brakeIn + 0.7 * P.brakeIn * P.brakeIn) * 10.2;
-  P.abs = want > grip * 0.97 && sp > 1.5;
-  P.brakeDec = P.abs ? grip * (0.93 + 0.05 * Math.sin(TR.time * 75)) : want;
+  const engineDrag =
+    !P.manual && P.gear === 'D'
+      ? (0.18 + 0.5 / P.gearNo + 0.006 * sp) * clamp((sp - 2) / 1.5, 0, 1) * Math.max(0, 1 - thr / 0.18)
+      : 0;
+  const direction = Math.sign(P.sv || a);
+  const serviceBrake = Math.min(want, grip);
+  const tireForce = a - direction * (serviceBrake + engineDrag + (P.hand ? 5 : 0));
+  const demand = Math.hypot(tireForce, lateralDemand);
+  const traction = Math.min(1, grip / Math.max(demand, 0.001));
+  P.abs = sp > 1.5 && want > 0.1 && Math.hypot(want, lateralDemand) > grip;
+  const absPulse = P.abs ? 0.96 + 0.035 * Math.sin(TR.time * 75) : 1;
+  P.brakeDec = serviceBrake * traction * absPulse;
+  P.tireLoad = sp > 1 ? demand / grip : 0;
   if (P.abs && ctl.rumble) ctl.rumble(0.25, 0.6, 90);
-  const engBrake = !P.manual && thr < 0.02 && P.gear === 'D' && sp > 2.5 ? 0.18 + 0.5 / P.gearNo + 0.006 * sp : 0;
-  const res =
-    (0.00029 * sp * sp + 0.11 + engBrake + (opt.offroad ? 2.5 : 0) + overLim + P.brakeDec + (P.hand ? 6 : 0)) * dt;
+  const resistance = 0.00029 * sp * sp + 0.11 + (opt.offroad ? 1.5 : 0) + overLim;
+  const res = (resistance + (engineDrag + (P.hand ? 5 : 0)) * traction + P.brakeDec) * dt;
   if (opt.offroad && sp > 2 && ctl.rumble) ctl.rumble(0.5, 0.3, 120);
-  let v = P.sv + a * dt;
+  let v = P.sv + a * traction * dt;
   v = Math.abs(v) <= res ? 0 : v - Math.sign(v) * res;
+  const travel = (P.sv + v) * 0.5 * dt;
   P.acc = (v - P.sv) / dt;
+  P.pitch += (clamp(P.acc * 0.0024, -0.022, 0.01) - P.pitch) * (1 - Math.exp(-dt / 0.22));
   P.sv = v;
   P.v = Math.abs(v);
   if (!P.manual) gearboxStep(dt);
 
-  let yaw = (v / CAR.L) * Math.tan(P.wheel / CAR.ratio);
-  const latMax = opt.wet ? 6.2 : 8.5;
-  const lat = Math.abs(v * yaw);
-  if (lat > latMax) yaw *= latMax / lat;
+  const yawTarget = (Math.sign(v) * lateralDemand * traction) / Math.max(sp, 0.001);
+  const response = 1 - Math.exp(-dt / (0.035 + Math.min(sp, 22) * 0.004));
+  P.yawRate = v ? P.yawRate + (yawTarget - P.yawRate) * response : 0;
+  const availableYaw = Math.sqrt(Math.max(0, grip * grip - (tireForce * traction) ** 2)) / Math.max(sp, 0.001);
+  P.yawRate = clamp(P.yawRate, -availableYaw, availableYaw);
+  const turn = P.yawRate * dt;
+  const middle = P.h + turn / 2;
   const rx = P.x - Math.cos(P.h) * CAR.cRear;
   const rz = P.z - Math.sin(P.h) * CAR.cRear;
-  P.h = wrapPi(P.h + yaw * dt);
-  P.yawRate = yaw;
-  P.x = rx + Math.cos(P.h) * (CAR.cRear + v * dt) - 0;
-  P.z = rz + Math.sin(P.h) * (CAR.cRear + v * dt);
+  P.h = wrapPi(P.h + turn);
+  P.x = rx + Math.cos(middle) * travel + Math.cos(P.h) * CAR.cRear;
+  P.z = rz + Math.sin(middle) * travel + Math.sin(P.h) * CAR.cRear;
 }
