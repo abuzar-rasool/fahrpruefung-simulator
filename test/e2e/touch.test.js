@@ -73,12 +73,33 @@ test('touch: wheel, pedals, handbrake, mirror and pause drive the car on a phone
   assert.deepEqual(errors, []);
 });
 
-test('touch: holding the phone upright asks to turn it sideways during a drive', ONE_TEST, async () => {
+const rotateShown = (page) =>
+  page.evaluate(() => {
+    const el = document.getElementById('tRotate');
+    const box = el.getBoundingClientRect();
+    return (
+      getComputedStyle(el).display === 'grid' &&
+      box.width > 100 &&
+      document.elementFromPoint(box.width / 2, box.height / 2)?.closest('#tRotate') === el
+    );
+  });
+
+test('touch: an upright phone asks to turn it sideways on every screen, a sideways one plays', ONE_TEST, async () => {
   const { page } = await phone(390, 844);
-  assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('tRotate')).display), 'none');
+  assert.equal(await rotateShown(page), true, 'menu on an upright phone');
   await page.evaluate(() => startDrive('exam'));
   await page.waitForFunction(() => SIM.state === 'drive', null, POLL);
-  assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('tRotate')).display), 'grid');
+  assert.equal(await rotateShown(page), true, 'drive on an upright phone');
+  await page.setViewportSize({ width: 844, height: 390 });
+  assert.equal(await rotateShown(page), false, 'drive on a sideways phone');
+});
+
+test('touch: an upright tablet keeps the menu and asks to turn only for the drive', ONE_TEST, async () => {
+  const { page } = await phone(820, 1180);
+  assert.equal(await rotateShown(page), false, 'menu on an upright tablet');
+  await page.evaluate(() => startDrive('exam'));
+  await page.waitForFunction(() => SIM.state === 'drive', null, POLL);
+  assert.equal(await rotateShown(page), true, 'drive on an upright tablet');
 });
 
 test('touch: a desktop with a mouse shows no touch controls', ONE_TEST, async () => {
