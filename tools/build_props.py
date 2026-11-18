@@ -458,11 +458,25 @@ def satdish():
 def balcony():
     m = MB(); W, D = 3.0, 1.35; c = WHITE
     m.box((0, -D / 2, 0.09), (W, D, 0.18), lin(0xd6d3cc), top=lin(0xbfbbb3))
-    for x in (-W / 2 + 0.03, W / 2 - 0.03):
-        m.box((x, -D + 0.03, 0.6), (0.04, 0.04, 0.85), ANTH)
-    m.box((0, -D + 0.02, 0.58), (W - 0.04, 0.03, 0.72), c)
-    for x in (-W / 2 + 0.02, W / 2 - 0.02): m.box((x, -D / 2, 0.58), (0.03, D - 0.06, 0.72), c)
-    m.box((0, -D + 0.02, 1.02), (W, 0.05, 0.04), ANTH)
+    edge = -D + 0.06
+    span = W - 0.12
+    for post in range(23):
+        x = span * (post / 22 - 0.5)
+        width = 0.042 if post % 11 == 0 else 0.018
+        m.box((x, edge, 0.70), (width, width, 1.04), ANTH)
+    for height in (0.28, 1.2):
+        m.box((0, edge, height), (span + 0.06, 0.05, 0.04), ANTH)
+    for side in (-1, 1):
+        x = side * span / 2
+        for post in range(1, 11):
+            y = edge * (1 - post / 10)
+            m.box((x, y, 0.70), (0.024, 0.024, 1.04), ANTH)
+        for height in (0.28, 1.2):
+            m.box((x, edge / 2, height), (0.045, -edge, 0.04), ANTH)
+    m.box((-0.63, edge + 0.02, 0.66), (1.25, 0.035, 0.62), c)
+    for height in (0.39, 0.93):
+        for x in (-1.18, -0.08):
+            m.box((x, edge - 0.006, height), (0.05, 0.024, 0.05), lin(0xb1afa9))
     return m
 
 def treeguard():

@@ -1083,12 +1083,37 @@ function grainTexture(base, spread, dots, big) {
     const v = Math.round(base + (r() - 0.5) * spread * 2);
     const k = big ? 1 + r() * big : 1;
     g.fillStyle = 'rgb(' + v + ',' + v + ',' + v + ')';
-    g.fillRect(r() * 256, r() * 256, k, k);
+    const x = r() * 256;
+    const y = r() * 256;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(x + 0.6 * k, y - k);
+    g.lineTo(x + 1.4, y + 1);
+    g.fill();
   }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = 8;
   return t;
+}
+function roadPaintTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  const random = mulberry32(113);
+  ctx.fillStyle = '#f8f7f1';
+  ctx.fillRect(0, 0, 256, 256);
+  for (let chip = 0; chip < 1800; chip++) {
+    const x = random() * 256;
+    const y = random() * 256;
+    ctx.fillStyle = random() < 0.16 ? '#777a79' : '#d1cfc6';
+    ctx.fillRect(x, y, 1 + random() * 2.2, 1 + random() * 3.4);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(3, 3);
+  texture.anisotropy = 8;
+  return texture;
 }
 function pavingTexture() {
   const S = 1024;
@@ -1236,6 +1261,7 @@ export function buildWorld(scene) {
     walk: new Batch(),
     kerb: new Batch(),
     kerbV: new Batch(),
+    iron: new Batch(),
     red: new Batch(),
     green: new Batch(),
     bay: new Batch(),
@@ -1308,6 +1334,17 @@ export function buildWorld(scene) {
         const lo = Math.min(o0, o1);
         const hi = Math.max(o0, o1);
         if (!bay) {
+          if (!e.bike && !e.edgeLine) {
+            const edge = side * (hw - 0.23);
+            for (let distance = side > 0 ? 12 : 26; distance < core.len - 5; distance += 41) {
+              const grate = core.slice(distance, distance + 0.6);
+              ribbon(B.iron, grate, edge - 0.19, edge + 0.19, 0.014);
+              for (let bar = 0; bar < 6; bar++) {
+                const start = distance + 0.035 + bar * 0.1;
+                ribbon(B.kerbV, core.slice(start, start + 0.036), edge - 0.16, edge + 0.16, 0.018);
+              }
+            }
+          }
           wallStrip(B.kerbV, core, side * hw, 0, 0.135);
           ribbon(B.walk, core, lo, hi, 0.13);
           ribbon(B.kerb, core, side > 0 ? hw : -hw - 0.18, side > 0 ? hw + 0.18 : -hw, 0.135);
@@ -1615,7 +1652,19 @@ export function buildWorld(scene) {
   const asphT = asphaltTexture();
   const grassT = grainTexture(205, 40, 5000, 4);
   grassT.repeat.set(1400, 560);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(9000, 3600), lam(0x6f9a58, { map: grassT }));
+  const terrain = new THREE.PlaneGeometry(9000, 3600, 240, 96);
+  const positions = terrain.getAttribute('position');
+  const meadow = [];
+  for (let vertex = 0; vertex < positions.count; vertex++) {
+    const east = positions.getX(vertex);
+    const north = positions.getY(vertex);
+    const moisture =
+      0.5 + 0.25 * Math.sin(east / 83 + Math.sin(north / 119)) + 0.25 * Math.cos(north / 51 - east / 137);
+    meadow.push(1.12 - moisture * 0.34, 0.98 - moisture * 0.12, 0.77 + moisture * 0.13);
+  }
+  terrain.setAttribute('color', new THREE.Float32BufferAttribute(meadow, 3));
+  const ground = new THREE.Mesh(terrain, lam(0x788d57, { map: grassT, vertexColors: true }));
+  ground.material.color.convertSRGBToLinear();
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(1300, -0.06, -200);
   ground.receiveShadow = true;
@@ -1625,10 +1674,11 @@ export function buildWorld(scene) {
   add(B.ab, lam(0x42454a, { map: asphT }));
   add(B.bay, lam(0x686b71, { map: asphT }));
   add(B.red, lam(0xa5503f, Object.assign({ map: asphT }, mark)));
-  add(B.white, lam(0xf0f0ee, mark));
+  add(B.white, lam(0xf0f0ee, { ...mark, map: roadPaintTexture() }));
   add(B.walk, lam(0xb4b0a8, { map: pavingTexture() }));
   add(B.kerb, lam(0xd4d0c7));
   add(B.kerbV, lam(0xa9a59c), false);
+  add(B.iron, lam(0x434746), false);
   add(B.green, lam(0x5d8a4a, { map: grassT }));
   add(B2.ballast, lam(0x6b6259, Object.assign({ map: asphT }, mark)));
   add(B2.steel, lam(0xb9bec4, mark));
