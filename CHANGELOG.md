@@ -1,11 +1,24 @@
 # Changelog
 
-No version has been released yet. Everything below is on `main` and in development towards the first
-release, **v1.0.0**. Until then the version is 0.x.
+Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the last release go under *Unreleased*.
 
-## Unreleased (towards v1.0.0)
+## Unreleased
+
+## 1.0.0 (2026-11-18)
+
+The first release.
 
 ### Changed
+- Driving feel: braking and steering share the same tyre grip (hard braking in a bend on a wet road now limits the
+  turn), steering responds progressively with speed, the brake key builds pressure gradually and Shift + brake brakes
+  at once, a light brake holds the automatic car still, and the view dips a little under braking. Engine sound follows
+  rpm and load, tyres hiss on wet roads and scrub at the grip limit, ABS pulses, and the indicator clicks like a relay.
+- Street-facing windows of shops and brick houses sit in real openings, and plaster houses have deeper surrounds and
+  sills.
+- Phones are played sideways on every screen: an upright phone shows "Please turn your phone sideways" on the menu,
+  setup, consent question and report too, not only in the drive. Tablets keep the upright menu.
+- Code: removed head-tracking code that could no longer run (the old calibration curve, the eye-glance mode and the
+  setup's measuring mode) and unused state fields.
 - Every drive has different conditions by default: time of day, weather and traffic are "Zufall · Random" (mostly
   day and clear, sometimes golden hour, dusk, night, overcast, rain or fog; light, normal or heavy traffic), and a new
   town each drive as before. A fixed choice in the settings still holds. Saved settings switch to Random once.
@@ -113,6 +126,9 @@ release, **v1.0.0**. Until then the version is 0.x.
   demonstration driver and the test bot give way to them too.
 
 ### Fixed
+- Emergency stop: the reaction time now starts at the first touch of the brake, so the slower build-up of the brake key
+  is not counted as a late reaction.
+- Half-timbered houses no longer show flickering brown patches over their windows.
 - Buildings no longer stand inside each other at street corners (seed 33105 had 32 such pairs), which made façades
   flicker and show the building behind. Placement now checks the real rectangles, not circles.
 - After a crash, "Weiter üben" no longer leaves the old examiner message on screen: the examiner asks you to drive on

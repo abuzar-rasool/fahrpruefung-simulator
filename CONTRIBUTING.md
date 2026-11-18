@@ -57,8 +57,8 @@ game and where to add a rule, a sign, a task or a setting.
 - Every pull request that changes what a player sees updates the [README](README.md) and the
   [CHANGELOG](CHANGELOG.md) (section *Unreleased*).
 - Pull requests are squash-merged when CI is green.
-- **No version is released yet.** `main` is the work towards v1.0.0; the version stays 0.x until that release is
-  tagged. New entries go under *Unreleased (towards v1.0.0)* in the CHANGELOG.
+- Releases are tagged `vX.Y.Z` (first release: v1.0.0). New entries go under *Unreleased* in the CHANGELOG; a release
+  renames that section to the version and date.
 
 ## Coding conventions
 
