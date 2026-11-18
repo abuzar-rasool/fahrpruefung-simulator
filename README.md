@@ -11,8 +11,9 @@
   <img alt="Runs in the browser" src="https://img.shields.io/badge/runs_in-the_browser-2b6cb0">
   <img alt="No install" src="https://img.shields.io/badge/install-none-2f855a">
   <img alt="German and English" src="https://img.shields.io/badge/language-Deutsch_%C2%B7_English-c05621">
-  <img alt="Tests" src="https://img.shields.io/badge/tests-138_logic_%C2%B7_26_browser-2f855a">
-  <img alt="Logic coverage" src="https://img.shields.io/badge/logic_coverage-87%25-2f855a">
+  <a href="https://github.com/abuzar-rasool/fahrpruefung-simulator/releases/tag/v1.0.0"><img alt="Release v1.0.0" src="https://img.shields.io/badge/release-v1.0.0-2b6cb0"></a>
+  <img alt="Tests" src="https://img.shields.io/badge/tests-138_logic_%C2%B7_34_browser-2f855a">
+  <img alt="Logic coverage" src="https://img.shields.io/badge/logic_coverage-88%25-2f855a">
   <img alt="Licence" src="https://img.shields.io/badge/licence-all_rights_reserved-4a5568">
 </p>
 
@@ -134,8 +135,12 @@ Every town is different, but a town number always gives the same town and route 
 - 👀 Head tracking with any webcam, or keys (M = mirror, Y/Z = left shoulder, X = right shoulder).
 - 🎓 Practice mode with sat-nav, speed limit, look reminders and instant feedback.
 - ▶️ A demonstration drive that shows how a careful driver does the whole route.
-- 🌦️ Day, evening, night, rain and fog. Automatic or manual gearbox.
+- 🌦️ A different time of day, weather and traffic on every drive (day, golden hour, dusk, night, rain, fog), or pick
+  one in the settings. Automatic or manual gearbox.
+- 🚗 Realistic driving feel: braking and steering share the tyre grip, ABS on a hard stop, engine and tyre sounds.
 - 🎮 Keyboard, gamepad or steering wheel with pedals.
+- 📱 Phones and tablets, held sideways: an on-screen steering wheel, gas and brake pedals, and buttons for the
+  indicators, mirror and shoulder checks.
 
 **Privacy**
 - 🔒 Everything runs in your browser, with no account. The camera picture for head tracking is analysed on your
@@ -145,7 +150,8 @@ Every town is different, but a town number always gives the same town and route 
 ## 🚀 Getting started
 
 **Play in your browser: [abuzar-rasool.github.io/fahrpruefung-simulator](https://abuzar-rasool.github.io/fahrpruefung-simulator/)**
-— nothing to install. You need a desktop browser (Chrome, Edge, Firefox or Safari) and, for head tracking, a webcam.
+— nothing to install. You need a desktop browser (Chrome, Edge, Firefox or Safari) or a phone or tablet held
+sideways, and, for head tracking, a webcam.
 
 To run it from the code:
 
@@ -177,6 +183,8 @@ web host with HTTPS.
 | Repeat the last instruction | I (or click the instruction) |
 | Pause | Esc |
 
+On a phone or tablet, hold it sideways: drag the wheel to steer, hold the pedals, and tap the buttons on the screen.
+
 All keys can be changed in the menu. Address options: `?seed=123` drives town 123, `?nointro` skips the
 introduction.
 
@@ -194,7 +202,8 @@ tool, not an official assessment. In the real test the examiner decides on the o
 happen, on PostHog's EU servers, to improve it. No names, no camera data, no IP addresses. Details:
 [docs/ANALYTICS.md](docs/ANALYTICS.md).
 
-**Does it work on a phone?** Not yet. You need a keyboard, a gamepad or a wheel.
+**Does it work on a phone?** Yes. Hold the phone sideways: you steer with an on-screen wheel and press the pedals and
+buttons on the screen. A keyboard, gamepad or wheel on a computer is still the most precise.
 
 ---
 
@@ -203,11 +212,11 @@ happen, on PostHog's EU servers, to improve it. No names, no camera data, no IP 
 ### Run the checks
 
 ```bash
-npm install          # test tools only: ESLint and Playwright (the game itself has no dependencies)
+npm install          # three.js for the game, plus Vite, TypeScript, ESLint, Prettier and Playwright
 npm run lint         # every file is checked as a module: missing imports, unused code
-npm test             # 107 logic tests: map, right of way, examiner, traffic, car physics, head tracking, 3 full demo exams
-npm run test:e2e     # 8 tests in the real page with headless Chrome
-npm run coverage     # coverage of the logic layers (core, sim, input): about 92 % of lines
+npm test             # 138 logic tests: map, right of way, examiner, traffic, car physics, head tracking, 3 full demo exams
+npm run test:e2e     # 34 tests in the real page with headless Chrome (desktop and phone)
+npm run coverage     # coverage of the logic layers (core, sim, input): about 88 % of lines
 npm run test:bot     # the test bot drives 10 complete exams in the page (1–2 min per town)
 npm run build        # the public copy in dist/
 ```
@@ -262,6 +271,8 @@ The plan, kept up to date with every change. Ticked items are on `main`.
 - [x] Town styles: small town, old town, village, suburb
 - [x] Demonstration drive: the head turns like a real learner's (rear-view mirror, both side mirrors, shoulder
       checks, with natural timing)
+- [x] A different time of day, weather and traffic on every drive
+- [x] Driving feel and sound: braking and steering share the tyre grip, engine and tyre sounds
 - [ ] More realistic 3D models (cars, houses, props)
 
 **Practising**
@@ -273,7 +284,7 @@ The plan, kept up to date with every change. Ticked items are on `main`.
 - [x] Hear the last instruction again
 - [ ] Progress over several drives: which faults come back
 - [ ] Difficulty setting (traffic, surprises, examiner strictness)
-- [ ] Phone and tablet version with touch controls
+- [x] Phone and tablet version with touch controls, played sideways
 
 **Publishing**
 - [x] Code conventions written down and enforced (no comments, Prettier, ESLint)
@@ -282,6 +293,7 @@ The plan, kept up to date with every change. Ticked items are on `main`.
 - [x] Privacy policy (Datenschutzerklärung), linked from the menu
 - [ ] Impressum: needs a postal address (§ 5 DDG)
 - [x] PostHog EU project connected: project key set, dashboards created
+- [x] First release: [v1.0.0](https://github.com/abuzar-rasool/fahrpruefung-simulator/releases/tag/v1.0.0)
 - [ ] Decide on open source and pricing (research kept outside the repository)
 
 **Code**
