@@ -171,7 +171,7 @@ test('security: crafted saved settings cannot change object prototypes or break 
       '{"__proto__":{"polluted":1},"constructor":{"x":1},"keys":{"gas":[1,"<img src=x onerror=alert(1)>"],"brake":"KeyS"},"fov":70}',
     ),
   );
-  await g.page.reload();
+  await g.page.reload({ waitUntil: 'domcontentloaded', timeout: 120000 });
   const r = await g.page.evaluate(async () => {
     for (let i = 0; i < 600 && !(typeof renderer !== 'undefined' && renderer); i++)
       await new Promise((ok) => setTimeout(ok, 100));

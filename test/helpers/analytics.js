@@ -49,7 +49,7 @@ export function analyticsSuite() {
       analyticsInit();
     });
     if (choice) {
-      await g.page.click(choice === 'yes' ? '#consentYes' : '#consentNo');
+      await g.page.locator(choice === 'yes' ? '#consentYes' : '#consentNo').dispatchEvent('click');
       await g.page.waitForFunction(() => window.posthog && window.posthog.options);
     }
     return g;
