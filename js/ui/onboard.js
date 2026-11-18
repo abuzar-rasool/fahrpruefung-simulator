@@ -85,7 +85,7 @@ const obKey = (a) =>
     .filter((c) => !/^Pad:/.test(c))
     .map(keyLabel)
     .join(' / ');
-const obKbd = (a) => '<kbd>' + obKey(a) + '</kbd>';
+const obKbd = (a) => '<kbd>' + escHtml(obKey(a)) + '</kbd>';
 
 function obShow(pg) {
   OB.pg = pg;
@@ -237,20 +237,8 @@ function obErr() {
   $('obErrH').innerHTML = '<span class="de">' + t[0] + '</span><span class="en"> ' + t[1] + '</span>';
   $('obErrB').innerHTML = '<div class="de">' + t[2] + '</div><div class="en">' + t[3] + '</div>';
   $('obErrK').innerHTML = obBi(
-    'Du kannst trotzdem sofort fahren: Spiegel ' +
-      escHtml(R) +
-      ', Schulterblick ' +
-      escHtml(Z) +
-      ' und ' +
-      escHtml(X) +
-      '.',
-    'You can still drive right away: mirrors ' +
-      escHtml(R) +
-      ', shoulder checks ' +
-      escHtml(Z) +
-      ' and ' +
-      escHtml(X) +
-      '.',
+    'Du kannst trotzdem sofort fahren: Spiegel ' + R + ', Schulterblick ' + Z + ' und ' + X + '.',
+    'You can still drive right away: mirrors ' + R + ', shoulder checks ' + Z + ' and ' + X + '.',
   );
   obShow('err');
 }
