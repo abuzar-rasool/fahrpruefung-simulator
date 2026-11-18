@@ -6,8 +6,8 @@ release, **v1.0.0**. Until then the version is 0.x.
 ## Unreleased (towards v1.0.0)
 
 ### Changed
-- CI runs the browser tests in two parallel shards (`--test-shard`), so the slowest check finishes in about half the
-  time; every test still runs, and one "Browser tests" check passes only when both shards pass.
+- CI runs the browser tests in four parallel shards (`--test-shard`, one test file each), so the slowest check finishes
+  in a fraction of the time; every test still runs, and one "Browser tests" check passes only when all shards pass.
 - Built with Vite: `npm start` runs the dev server (with reload), `npm run build` bundles the game into `dist/`,
   three.js comes from npm instead of a copied vendor file, the developer drive log loads only with `?live`, audio
   moved to `public/audio`. Tests and the bot run against the built game.

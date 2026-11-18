@@ -37,13 +37,13 @@ jobs:
         run: npm run build
 
   browser:
-    name: Browser tests (${{ matrix.shard }}/2)
+    name: Browser tests (${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -52,7 +52,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - run: node --test --test-concurrency=1 --test-timeout=900000 --test-shard=${{ matrix.shard }}/2 test/e2e/*.test.js
+      - run: node --test --test-concurrency=1 --test-timeout=900000 --test-shard=${{ matrix.shard }}/4 test/e2e/*.test.js
 
   browser-done:
     name: Browser tests
