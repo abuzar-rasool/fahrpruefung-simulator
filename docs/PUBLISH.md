@@ -1,6 +1,6 @@
 # Fahrprüfung Simulator — publish
 
-A browser simulator for the German practical driving test (Klasse B). Plain HTML and JavaScript: no build step, no
+A browser simulator for the German practical driving test (Klasse B). Static HTML and JavaScript, built with Vite: no
 server code, no accounts, and anonymous usage statistics only with the visitor's consent (see ANALYTICS.md). Everything runs in the visitor's browser; the camera picture for head tracking
 never leaves the device.
 
@@ -24,7 +24,7 @@ your own web server). HTTPS is required: browsers allow the camera (head trackin
 
 ## Test it locally
 
-    python3 -m http.server 8771 -d dist      # then open http://localhost:8771/
+    npm run preview      # builds, then serves dist/ on http://localhost:8765/
 
 ## Address options
 

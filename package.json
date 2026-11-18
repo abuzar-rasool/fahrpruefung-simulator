@@ -5,18 +5,19 @@
   "description": "Browser simulator for the German practical driving test (Klasse B), with head tracking for mirror and shoulder checks.",
   "license": "UNLICENSED",
   "scripts": {
-    "start": "python3 tools/serve.py",
+    "start": "vite",
     "log": "python3 tools/livelog_server.py",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "typecheck": "tsc -p .",
     "test": "node --test test/unit/*.test.js test/integration/*.test.js",
     "test:unit": "node --test test/unit/*.test.js",
-    "test:e2e": "node --test --test-concurrency=1 --test-timeout=900000 test/e2e/*.test.js",
-    "test:bot": "node tools/botdrive.js 1-10",
+    "test:e2e": "npm run build && node --test --test-concurrency=1 --test-timeout=900000 test/e2e/*.test.js",
+    "test:bot": "npm run build && node tools/botdrive.js 1-10",
     "test:all": "npm test && npm run test:e2e",
     "coverage": "node --test --experimental-test-coverage --test-coverage-include='js/**' --test-coverage-exclude='js/data/**' --test-coverage-exclude='js/vendor/**' test/unit/*.test.js test/integration/*.test.js",
-    "build": "sh tools/make_dist.sh"
+    "build": "sh tools/make_dist.sh",
+    "preview": "npm run build && vite preview"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
@@ -24,7 +25,8 @@
     "globals": "17.14.0",
     "playwright": "1.65.1",
     "prettier": "3.10.1",
-    "typescript": "7.0.2"
+    "typescript": "7.0.2",
+    "vite": "8.3.5"
   },
   "engines": {
     "node": ">=20"
@@ -33,5 +35,8 @@
   "repository": {
     "type": "git",
     "url": "https://github.com/abuzar-rasool/fahrpruefung-simulator.git"
+  },
+  "dependencies": {
+    "three": "0.128.0"
   }
 }
