@@ -28,7 +28,11 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
-      - run: npm audit --audit-level=moderate
+      - name: Audit the code that ships to players
+        run: npm audit --omit=dev --audit-level=moderate
+      - name: Audit the developer tools (shown, not blocking)
+        run: npm audit --audit-level=moderate
+        continue-on-error: true
       - name: Build the public copy
         run: npm run build
 
