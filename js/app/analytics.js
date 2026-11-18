@@ -425,9 +425,10 @@ function startDrive(mode) {
     drive_number: n,
     transmission: SIM.opt.trans,
     head_tracking: !!HT.on,
-    time_of_day: SIM.opt.time,
-    weather: SIM.opt.weather,
-    traffic: SIM.opt.dens,
+    time_of_day: SIM.cond.time,
+    weather: SIM.cond.weather,
+    traffic: SIM.cond.dens,
+    conditions_random: SIM.opt.time === 'zufall' || SIM.opt.weather === 'zufall' || SIM.opt.dens === 'zufall',
     $set: set,
     $set_once: { first_seen_version: APP_VERSION, first_drive_at: new Date().toISOString() },
   });

@@ -4,6 +4,7 @@ import { HT, htStart, htStop } from '../input/headtrack.js';
 import { audio } from '../audio/sound.js';
 import { $ } from './dom.js';
 import { busEmit } from '../core/events.js';
+import { conditionsDefaultOnce } from '../core/conditions.js';
 
 let keyLayout = null;
 export function loadKeyLayout() {
@@ -24,6 +25,7 @@ export function loadOpt() {
   } catch (e) {}
   for (const k of Object.keys(saved))
     if (k !== '__proto__' && k !== 'constructor' && k !== 'prototype') SIM.opt[k] = saved[k];
+  conditionsDefaultOnce(saved);
   SIM.opt.trans = SIM.opt.trans || 'auto';
   inputLoadMap(SIM.opt.keys);
   if (SIM.opt.fovUser == null) SIM.opt.fovUser = SIM.opt.fov !== 62;
