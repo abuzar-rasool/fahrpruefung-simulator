@@ -111,7 +111,7 @@ export function frame(now) {
   render();
 }
 
-export function boot() {
+function boot() {
   Object.assign(APP, { startDrive, recover });
   loadOpt();
   analyticsInit();
