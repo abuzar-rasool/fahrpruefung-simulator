@@ -31,7 +31,8 @@ function introBind() {
     $('intro').hidden = false;
     $('menu').hidden = true;
   };
-  const close = () => {
+  const close = (skipped) => {
+    busEmit('introClosed', { page: i + 1, pages: pages.length, skipped });
     $('intro').hidden = true;
     $('menu').hidden = false;
     SIM.opt.introSeen = true;
@@ -43,18 +44,22 @@ function introBind() {
     show();
   };
   $('bIntroNext').onclick = () => {
-    if (i === pages.length - 1) close();
+    if (i === pages.length - 1) close(false);
     else {
       i++;
       show();
     }
   };
-  $('bIntroSkip').onclick = close;
+  $('bIntroSkip').onclick = () => close(true);
   SIM.introOpen = open;
   if (!SIM.opt.introSeen && SIM.opt.htSetup && !/[?&]nointro/.test(location.search) && !navigator.webdriver) open();
 }
 export function bindMenu() {
-  for (const b of $$('.mode')) b.onclick = () => APP.startDrive(b.dataset.mode);
+  for (const b of $$('.mode'))
+    b.onclick = () => {
+      busEmit('modeSelected', b.dataset.mode);
+      APP.startDrive(b.dataset.mode);
+    };
   introBind();
   $('bTip').onclick = tipClose;
   $('bTipOff').onclick = () => {
@@ -94,9 +99,11 @@ export function togglePause() {
     SIM.state = 'pause';
     $('pause').hidden = false;
     speakStop();
+    busEmit('pause', true);
   } else if (SIM.state === 'pause') {
     SIM.state = 'drive';
     $('pause').hidden = true;
     SIM.acc = 0;
+    busEmit('pause', false);
   }
 }
