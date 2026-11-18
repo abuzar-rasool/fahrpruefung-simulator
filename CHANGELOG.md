@@ -4,6 +4,8 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+## 1.0.1 (2026-11-18)
+
 ### Changed
 - One examiner voice: every sentence is now recorded with the same male voice (German Thorsten, English Alan). Before,
   most sentences without a recording were read by the device's own voice, so the examiner changed between a man and a
