@@ -330,3 +330,31 @@ test('wet starts keep textured asphalt and junctions face the daylight', ONE_TES
   assert.deepEqual(g.errors, []);
   await g.page.context().close();
 });
+
+test('timber trim leaves windowed gable walls exposed', ONE_TEST, async () => {
+  const g = await openGame(br, srv.url, '?seed=1&nointro');
+  const result = await g.page.evaluate(() => {
+    const facades = new Set();
+    const solidFaces = new Set();
+    for (const mesh of scene.children) {
+      const geometry = mesh.geometry;
+      if (!geometry?.index || !geometry.attributes.color || mesh.isInstancedMesh) continue;
+      const windows = mesh.material.userData.envWin === 'win';
+      if (!windows && mesh.material.map) continue;
+      const position = geometry.attributes.position;
+      const indices = geometry.index.array;
+      for (let i = 0; i < indices.length; i += 3) {
+        const [a, b, c] = [indices[i], indices[i + 1], indices[i + 2]];
+        if (position.getY(b) !== position.getY(c) || position.getY(b) - position.getY(a) < 2.5) continue;
+        const end = (v) => [position.getX(v), position.getZ(v)].join(',');
+        if (end(a) !== end(b) && end(a) !== end(c)) continue;
+        if (Math.hypot(position.getX(b) - position.getX(c), position.getZ(b) - position.getZ(c)) < 3) continue;
+        const topEdge = [end(b), end(c)].sort().join('|') + '|' + position.getY(b);
+        (windows ? facades : solidFaces).add(topEdge);
+      }
+    }
+    return { walls: facades.size, covered: [...facades].filter((edge) => solidFaces.has(edge)).length };
+  });
+  assert.ok(result.walls > 0);
+  assert.equal(result.covered, 0, 'wall-sized solid panels share the window surface');
+});
