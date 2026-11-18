@@ -1093,6 +1093,25 @@ function grainTexture(base, spread, dots, big) {
   t.anisotropy = 8;
   return t;
 }
+function roadPaintTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  const random = mulberry32(113);
+  ctx.fillStyle = '#f8f7f1';
+  ctx.fillRect(0, 0, 256, 256);
+  for (let chip = 0; chip < 1800; chip++) {
+    const x = random() * 256;
+    const y = random() * 256;
+    ctx.fillStyle = random() < 0.16 ? '#777a79' : '#d1cfc6';
+    ctx.fillRect(x, y, 1 + random() * 2.2, 1 + random() * 3.4);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(3, 3);
+  texture.anisotropy = 8;
+  return texture;
+}
 function pavingTexture() {
   const S = 1024;
   const N = 16;
@@ -1642,6 +1661,7 @@ export function buildWorld(scene) {
   }
   terrain.setAttribute('color', new THREE.Float32BufferAttribute(meadow, 3));
   const ground = new THREE.Mesh(terrain, lam(0x788d57, { map: grassT, vertexColors: true }));
+  ground.material.color.convertSRGBToLinear();
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(1300, -0.06, -200);
   ground.receiveShadow = true;
@@ -1651,7 +1671,7 @@ export function buildWorld(scene) {
   add(B.ab, lam(0x42454a, { map: asphT }));
   add(B.bay, lam(0x686b71, { map: asphT }));
   add(B.red, lam(0xa5503f, Object.assign({ map: asphT }, mark)));
-  add(B.white, lam(0xf0f0ee, mark));
+  add(B.white, lam(0xf0f0ee, { ...mark, map: roadPaintTexture() }));
   add(B.walk, lam(0xb4b0a8, { map: pavingTexture() }));
   add(B.kerb, lam(0xd4d0c7));
   add(B.kerbV, lam(0xa9a59c), false);

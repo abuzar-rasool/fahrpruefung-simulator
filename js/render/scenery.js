@@ -222,16 +222,40 @@ function shopTile() {
     gr.addColorStop(1, '#232c34');
     g.fillStyle = gr;
     g.fillRect(16, 68, 224, 158);
+    g.fillStyle = '#454341';
+    g.fillRect(39, 86, 177, 111);
+    g.fillStyle = '#67615b';
+    g.beginPath();
+    g.moveTo(16, 68);
+    g.lineTo(240, 68);
+    g.lineTo(216, 86);
+    g.lineTo(39, 86);
+    g.fill();
+    g.fillStyle = '#c5bba7';
+    g.fillRect(50, 80, 44, 2);
+    g.fillRect(153, 80, 42, 2);
     const r = mulberry32(17);
-    for (let s = 0; s < 3; s++) {
-      g.fillStyle = 'rgba(210,200,180,0.35)';
-      g.fillRect(16, 130 + s * 30, 224, 3);
-      for (let i = 0; i < 12; i++) {
-        g.fillStyle = 'hsla(' + Math.floor(r() * 360) + ',45%,55%,0.45)';
-        g.fillRect(20 + r() * 210, 108 + s * 30, 8 + r() * 10, 20);
+    const packaging = ['#b29e83', '#756855', '#979083', '#6c766c', '#996d59'];
+    for (const shelf of [132, 166]) {
+      for (let x = 44; x < 204;) {
+        const width = 4 + Math.floor(r() * 8);
+        const height = 8 + Math.floor(r() * 11);
+        g.fillStyle = packaging[Math.floor(r() * packaging.length)];
+        g.fillRect(x, shelf - height, width, height);
+        g.fillStyle = 'rgba(246,236,212,.38)';
+        g.fillRect(x + 1, shelf - height * 0.6, width - 2, 3);
+        x += width + 1 + Math.floor(r() * 4);
       }
+      g.fillStyle = '#302f2b';
+      g.fillRect(40, shelf, 174, 4);
     }
-    g.fillStyle = 'rgba(255,255,255,0.14)';
+    const reflection = g.createLinearGradient(0, 68, 0, 205);
+    reflection.addColorStop(0, 'rgba(163,184,197,.47)');
+    reflection.addColorStop(0.55, 'rgba(97,120,130,.24)');
+    reflection.addColorStop(1, 'rgba(60,71,73,.12)');
+    g.fillStyle = reflection;
+    g.fillRect(16, 68, 224, 158);
+    g.fillStyle = 'rgba(255,255,255,0.045)';
     g.beginPath();
     g.moveTo(16, 190);
     g.lineTo(150, 68);
@@ -240,6 +264,11 @@ function shopTile() {
     g.fill();
     g.fillStyle = 'rgba(250,240,210,0.18)';
     g.fillRect(16, 150, 224, 76);
+    g.fillStyle = '#383f42';
+    g.fillRect(16, 97, 224, 4);
+    g.fillRect(125, 68, 5, 158);
+    g.fillStyle = '#818788';
+    g.fillRect(126, 68, 1, 158);
     {
       const sh = g.createLinearGradient(0, 68, 0, 104);
       sh.addColorStop(0, 'rgba(0,0,0,0.5)');
@@ -1468,10 +1497,28 @@ export function buildScenery(scene) {
       G.shop.color([0xffffff, 0xf2e3c0, 0xd9e6ee, 0xf3d9d0][Math.floor(wr(0, 4))]);
       G.shop.quad(P(-hw, hd, 0.3), P(hw, hd, 0.3), P(hw, hd, 3.3), P(-hw, hd, 3.3), nu, 1);
       const aw = [0x9c2f2a, 0x2d5c88, 0x2f6b46, 0xc28a1e, 0x444a52][Math.floor(wr(0, 5))];
-      G.plain.color(aw);
-      G.plain.box(P, -hw + 0.3, hw - 0.3, hd, hd + 0.75, 2.95, 3.12);
-      G.plain.color(aw, 0.8);
-      G.plain.box(P, -hw + 0.3, hw - 0.3, hd + 0.7, hd + 0.75, 2.75, 2.95);
+      const folds = Math.max(4, Math.round((b.w - 0.6) / 0.42));
+      const stripWidth = (b.w - 0.6) / folds;
+      const striped = wallSeed(b, 4, 1) > 0.45;
+      for (let strip = 0; strip < folds; strip++) {
+        const left = -hw + 0.3 + strip * stripWidth;
+        const right = left + stripWidth;
+        G.plain.color(striped && strip % 2 ? 0xe4d9bf : aw);
+        G.plain.quad(P(left, hd, 3.12), P(right, hd, 3.12), P(right, hd + 0.75, 2.95), P(left, hd + 0.75, 2.95));
+        G.plain.quad(
+          P(left, hd + 0.75, 2.95),
+          P(right, hd + 0.75, 2.95),
+          P(right, hd + 0.75, 2.79),
+          P(left, hd + 0.75, 2.79),
+        );
+      }
+      const entrance = -hw + b.w / (2 * nu);
+      G.plain.color(0x363b3c);
+      G.plain.box(P, entrance - 0.63, entrance + 0.63, hd, hd + 0.08, 0.13, 2.53);
+      G.plain.color(0x536771);
+      G.plain.box(P, entrance - 0.55, entrance + 0.55, hd + 0.08, hd + 0.095, 0.37, 2.44);
+      G.plain.color(0xc4c4b9);
+      G.plain.box(P, entrance + 0.38, entrance + 0.42, hd + 0.096, hd + 0.16, 1.02, 1.45);
       const si = (b.si = Math.floor(R2() * SHOPS.length));
       const sw = Math.min(b.w - 1.4, 5.5);
       const sa = rr(-hw + 0.7 + sw / 2, hw - 0.7 - sw / 2);
@@ -2104,10 +2151,6 @@ export function buildScenery(scene) {
       fm.castShadow = false;
       scene.add(fm);
     }
-  scene.traverse((o) => {
-    if (o.isMesh && o.geometry && o.geometry.type === 'PlaneGeometry' && o.geometry.parameters.width === 9000)
-      meadow(o);
-  });
 
   buildClutter(scene, M, rows, PL, put, parkTrees);
 
@@ -2320,33 +2363,6 @@ export function buildScenery(scene) {
         m.customProgramCacheKey = () => 'macro' + k;
       }
   });
-
-  function meadow(o) {
-    const g = new THREE.PlaneGeometry(9000, 3600, 180, 72);
-    const p = g.attributes.position;
-    const c = new Float32Array(p.count * 3);
-    const q = new THREE.Color();
-    const n = (x, y) =>
-      Math.sin(x * 0.011 + Math.sin(y * 0.007) * 2) * 0.5 +
-      Math.sin(y * 0.013 - x * 0.004) * 0.35 +
-      Math.sin((x + y) * 0.031) * 0.15;
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i);
-      const y = p.getY(i);
-      const a = n(x, y);
-      const b = n(y * 1.3 + 500, x * 0.8);
-      q.setRGB(1 + a * 0.1 + b * 0.05, 1 + a * 0.08, 1 - b * 0.1 + a * 0.02);
-      c[i * 3] = q.r;
-      c[i * 3 + 1] = q.g;
-      c[i * 3 + 2] = q.b;
-    }
-    g.setAttribute('color', new THREE.BufferAttribute(c, 3));
-    o.geometry.dispose();
-    o.geometry = g;
-    o.material.vertexColors = true;
-    o.material.color.convertSRGBToLinear();
-    o.material.needsUpdate = true;
-  }
 }
 export const DECAL = {
   manhole: [0, 0, 256, 256],
