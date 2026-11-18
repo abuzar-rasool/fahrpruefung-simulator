@@ -4,7 +4,7 @@ import { rollConditions } from '../core/conditions.js';
 import { clamp, hyp, ms } from '../core/util.js';
 import { AP, apGaze, apStart, apStep } from './autopilot.js';
 import { EX, exInit, exLook, exSay, exStep } from './examiner.js';
-import { CAR, P, WHEEL_MAX, playerReset, playerStep } from './player.js';
+import { CAR, P, WHEEL_MAX, gearboxStep, playerReset, playerStep } from './player.js';
 import { TR, trafficInit, trafficStep, updatePlayerNav } from './traffic.js';
 
 function playerPose(x, z, h, v) {
@@ -45,8 +45,12 @@ export function startSimDrive(mode) {
 
 export function driveStep(dt, ctl, looks) {
   if (AP.on) {
+    const previousSpeed = P.v;
     apStep(dt, P);
     P.sv = AP.rev ? -P.v : P.v;
+    P.acc = clamp((P.v - previousSpeed) / dt, -10, 4);
+    P.thrEff = P.throttle = P.v > 0 ? clamp((P.acc + 0.00029 * P.v * P.v + 0.11) / 3.4, 0, 1) : 0;
+    gearboxStep(dt);
     if (AP.wheel != null) P.wheel += (AP.wheel - P.wheel) * 0.25;
     else P.wheel += (clamp((P.yawRate / Math.max(P.v, 2)) * CAR.L * CAR.ratio, -WHEEL_MAX, WHEEL_MAX) - P.wheel) * 0.2;
     P.apLook = apGaze(dt);

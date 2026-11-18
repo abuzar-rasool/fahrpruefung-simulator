@@ -729,7 +729,12 @@ function envDetail() {
           n.fillRect(x - 24, y + h + 12, w + 48, 10);
           n.fillStyle = N(0, -0.6);
           n.fillRect(x - 24, y + h + 26, w + 48, 6);
-          r.fillStyle = 'rgb(46,46,46)';
+          const bayTone = (tx + 2 * ty) / 3;
+          const wallRoughness = Math.round((brick ? 206 : 220) + 16 * bayTone);
+          r.fillStyle = 'rgb(' + [wallRoughness, wallRoughness, wallRoughness].join(',') + ')';
+          r.fillRect(tx * 256, ty * 256, 256, 256);
+          const glass = Math.round(38 + 20 * bayTone);
+          r.fillStyle = 'rgb(' + [glass, glass, glass].join(',') + ')';
           r.fillRect(x / 2 + 3, y / 2 + 3, w / 2 - 6, h / 2 - 6);
         }
       const nt = canvasTex(nc);
