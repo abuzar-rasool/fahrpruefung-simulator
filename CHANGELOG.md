@@ -6,6 +6,8 @@ release, **v1.0.0**. Until then the version is 0.x.
 ## Unreleased (towards v1.0.0)
 
 ### Changed
+- README: a "How a test drive goes" strip (choose the test, drive with the examiner, get the record sheet) built as
+  product illustrations from a real capture of the game; source in `docs/illustrations/fahrsim/`.
 - Layout fixes on small screens: on phones the menu card fits the screen (the head-tracking button moves under its
   text), and the speed bar, look buttons and mini map fit without being cut off; below 1100 px the examiner's card no
   longer slides under the navigation box. The report now names practice drives ("Üben mit Hilfen") under Fahrart.

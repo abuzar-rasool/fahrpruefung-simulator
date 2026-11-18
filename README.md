@@ -18,6 +18,7 @@
 
 <p>
   <a href="#-about">About</a> ·
+  <a href="#-how-a-test-drive-goes">How a test drive goes</a> ·
   <a href="#-screenshots">Screenshots</a> ·
   <a href="#-features">Features</a> ·
   <a href="#-getting-started">Getting started</a> ·
@@ -54,6 +55,16 @@ Fahrprüfung Simulator lets you practise exactly that, as often as you like, bef
   the time it happened, and a short tip on how to do it right.
 
 Every town is different, but a town number always gives the same town and route again, so you can repeat a drive.
+
+## 🎬 How a test drive goes
+
+<table>
+  <tr>
+    <td width="33%"><img src="docs/images/story-1-menu.jpg" alt="The menu: choose Prüfungsfahrt"><br><sub><b>1. Choose the test.</b> Prüfungsfahrt, like the real one.</sub></td>
+    <td width="33%"><img src="docs/images/story-2-drive.jpg" alt="Driving: the examiner says Bitte fahren Sie los"><br><sub><b>2. Drive.</b> The examiner gives the directions and watches.</sub></td>
+    <td width="33%"><img src="docs/images/story-3-report.jpg" alt="The record sheet with the stamp Bestanden"><br><sub><b>3. Get your result.</b> A record sheet, as after the real test.</sub></td>
+  </tr>
+</table>
 
 ## 📸 Screenshots
 
