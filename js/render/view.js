@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { lightUnits } from './light.js';
 import { TAU, clamp, mulberry32, smooth01 } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { TR } from '../sim/traffic.js';
@@ -9,6 +10,7 @@ import { buildCockpit, dashDraw } from './cockpit.js';
 import { CAR, P } from '../sim/player.js';
 import { HT } from '../input/headtrack.js';
 import { $ } from '../ui/dom.js';
+import { busEmit } from '../core/events.js';
 
 export let renderer;
 export let scene;
@@ -17,10 +19,11 @@ export let carGroup;
 export let cockpit;
 export function init3D() {
   renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true });
+  renderer.domElement.addEventListener('webglcontextlost', () => busEmit('webglLost'));
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.outputEncoding = THREE.sRGBEncoding;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
   const look = (SIM.look = (location.search.match(/look=(\w+)/) || [])[1] || 'v2');
   const v2 = look !== 'v1';
@@ -32,8 +35,8 @@ export function init3D() {
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0xcfe2f0);
   scene.fog = new THREE.Fog(0xcfe2f0, 260, 1300);
-  scene.add(new THREE.HemisphereLight(0xcfe2ff, 0x8b8f72, v2 ? 1.05 : 0.95));
-  const sun = new THREE.DirectionalLight(v2 ? 0xffedd2 : 0xfff1dc, v2 ? 2.05 : 1.9);
+  scene.add(new THREE.HemisphereLight(0xcfe2ff, 0x8b8f72, lightUnits(v2 ? 1.05 : 0.95)));
+  const sun = new THREE.DirectionalLight(v2 ? 0xffedd2 : 0xfff1dc, lightUnits(v2 ? 2.05 : 1.9));
   sun.castShadow = true;
   sun.shadow.mapSize.set(4096, 4096);
   const sc = sun.shadow.camera;
@@ -140,7 +143,7 @@ export function init3D() {
         seen.add(m);
         if (m.color && !m.vertexColors) m.color.convertSRGBToLinear();
         if (m.map && !m.userData.rt) {
-          m.map.encoding = THREE.sRGBEncoding;
+          m.map.colorSpace = THREE.SRGBColorSpace;
           m.map.needsUpdate = true;
         }
       }
