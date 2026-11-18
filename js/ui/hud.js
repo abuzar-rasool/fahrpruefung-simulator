@@ -10,8 +10,10 @@ import { tipFor } from './tips.js';
 import { sfx, speak, speakStop } from '../audio/sound.js';
 import { $ } from './dom.js';
 import { keyLabel } from './settings.js';
+import { busEmit } from '../core/events.js';
 
 export function tipOpen(f) {
+  busEmit('tipOpened', f.code);
   const tip = tipFor(f.code);
   const lab = [
     'Gut gemacht · Well done',
@@ -112,6 +114,7 @@ export function repeatInstruction() {
   if (!EX.said) return;
   showInstr(EX.said.de, EX.said.en, EX.said.icon);
   SIM.instrRepeatT = performance.now();
+  busEmit('instructionRepeated');
 }
 function instructionDone() {
   const said = EX.said;

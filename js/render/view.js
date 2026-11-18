@@ -8,6 +8,7 @@ import { buildCockpit, dashDraw } from './cockpit.js';
 import { CAR, P } from '../sim/player.js';
 import { HT } from '../input/headtrack.js';
 import { $ } from '../ui/dom.js';
+import { busEmit } from '../core/events.js';
 
 export let renderer;
 export let scene;
@@ -16,6 +17,7 @@ export let carGroup;
 export let cockpit;
 export function init3D() {
   renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true });
+  renderer.domElement.addEventListener('webglcontextlost', () => busEmit('webglLost'));
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.shadowMap.enabled = true;

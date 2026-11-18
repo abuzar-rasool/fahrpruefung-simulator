@@ -1,6 +1,7 @@
 import { clamp } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { P } from '../sim/player.js';
+import { busEmit } from '../core/events.js';
 
 const HT_CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
 const HT_MODEL =
@@ -151,6 +152,7 @@ export async function htStart(video, onStatus) {
     HT.seen = performance.now();
     HT.starting = false;
     say('aktiv');
+    busEmit('htStart', 'granted');
   } catch (e) {
     const n = e && e.name;
     const err =
@@ -168,6 +170,7 @@ export async function htStart(video, onStatus) {
     htStop();
     HT.err = err;
     HT.starting = false;
+    busEmit('htStart', err === 'denied' ? 'denied' : 'error');
     say('Fehler: ' + (e && e.message ? e.message : e));
   }
 }
@@ -575,6 +578,11 @@ function htPlausible(raw, now) {
   return false;
 }
 export function htTick() {
+  const was = HT.face;
+  htTickRun();
+  if (HT.face !== was) busEmit('htFace', !!HT.face);
+}
+function htTickRun() {
   if (!HT.on || !HT.video || HT.video.readyState < 2) return;
   const now = performance.now();
   if (now - HT.last < 30) return;

@@ -3,6 +3,7 @@ import { ACTIONS, INPUT, inputLoadMap } from '../input/controls.js';
 import { HT, htStart, htStop } from '../input/headtrack.js';
 import { audio } from '../audio/sound.js';
 import { $ } from './dom.js';
+import { busEmit } from '../core/events.js';
 
 let keyLayout = null;
 export function loadKeyLayout() {
@@ -102,6 +103,7 @@ export function bindOptions() {
       o[k] = $(id).value;
       saveOpt();
       langCls();
+      busEmit('settingChanged', k, o[k]);
     };
   }
   for (const [id, k] of [
@@ -124,6 +126,7 @@ export function bindOptions() {
     $(id).onchange = () => {
       o[k] = $(id).checked;
       saveOpt();
+      busEmit('settingChanged', k, o[k]);
       if (k === 'cam' || k === 'selfView') camApply();
       if (k === 'sound' && audio) audio.master.gain.value = o.sound ? 1 : 0;
     };

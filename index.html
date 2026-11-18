@@ -102,7 +102,13 @@
   #crash .card { border-top: 6px solid var(--sign-red); width: min(560px, 100%); }
   #hint { position: fixed; bottom: 96px; left: 50%; transform: translateX(-50%); padding: 8px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; font-size: 14px; color: var(--ink); }
   #consent { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 60; width: min(640px, calc(100vw - 32px)); padding: 14px 18px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.4); font-size: 13.5px; line-height: 1.45; }
-  #consent .row { display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; } #consent button { flex: 1; min-width: 180px; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line); background: #1b1f24; }
+  #consent { background: #15191e; border-color: #2c3138; } #consent p { margin: 0; }
+  html.consent-open .screen { padding-bottom: calc(var(--consent-h, 240px) + 36px); } #consent .ct { font-weight: 700; font-size: 15px; margin-bottom: 4px; }
+  #consent .row { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; align-items: center; }
+  #consent button { flex: 1 1 140px; min-height: 40px; padding: 9px 14px; border-radius: 8px; border: 1px solid var(--line); background: #1b1f24; font-weight: 600; transition: background .15s, border-color .15s; }
+  #consent button:hover { background: #262b32; border-color: rgba(255,255,255,.3); }
+  #consent .more { color: var(--dim); font-size: 13px; padding: 8px 4px; } #consent .more:hover { color: var(--ink); }
+  @media (max-width: 480px) { #consent { bottom: 10px; padding: 12px 14px; } #consent .more { flex-basis: 100%; text-align: center; } }
   .disclaimer { margin: 16px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--dim); } .disclaimer .en { margin-top: 6px; }
   details.cover { margin-top: 22px; border: 1px solid var(--line); border-radius: 8px; padding: 10px 16px; }
   details.cover summary { cursor: pointer; font-weight: 600; }
@@ -271,9 +277,10 @@
 <video id="cam" playsinline muted hidden></video>
 <div id="lookGlow" hidden></div>
 
-<div id="consent" hidden role="dialog" aria-label="Nutzungsstatistik · Usage statistics">
-  <p class="bi blk" style="margin:0"><span class="de"><strong>Dürfen wir anonym mitzählen?</strong> Wie lange gefahren wird und welche Fehler am häufigsten sind, hilft uns, den Simulator besser zu machen. Keine Namen, kein Kamerabild, keine Cookies, Server in der EU; dafür wird eine zufällige Kennung im Browser gespeichert. Du kannst das jederzeit in den Einstellungen ändern. <a href="privacy.html" style="color:inherit">Datenschutz</a></span><span class="en"><strong>May we count anonymously?</strong> How long people drive and which faults are most common helps us improve the simulator. No names, no camera picture, no cookies, servers in the EU; a random ID is kept in your browser for this. You can change this any time in the settings.</span></p>
-  <div class="row"><button id="consentYes">Ja, anonym mitzählen · Yes, count anonymously</button><button id="consentNo">Nein danke · No thanks</button></div>
+<div id="consent" hidden role="dialog" aria-labelledby="consentT" aria-describedby="consentD">
+  <p id="consentT" class="ct bi blk"><span class="de">Dürfen wir anonym mitzählen?</span><span class="en">May we count anonymously?</span></p>
+  <p id="consentD" class="bi blk"><span class="de">Fahrzeit, Fehler und Ladezeit helfen uns, den Simulator besser zu machen. Keine Namen, kein Kamerabild, Server in der EU. Bei „Nein“ zählen wir nur den Besuch, ohne etwas auf deinem Gerät zu speichern. Jederzeit änderbar in den Einstellungen.</span><span class="en">Drive time, faults and load time help us improve the simulator. No names, no camera picture, servers in the EU. With “No” we only count the visit, storing nothing on your device. Change it any time in the settings.</span></p>
+  <div class="row"><button id="consentYes" type="button"><span class="bi"><span class="de">Ja, gern</span><span class="en">Yes, count</span></span></button><button id="consentNo" type="button"><span class="bi"><span class="de">Nein danke</span><span class="en">No thanks</span></span></button><a class="more" href="privacy.html#stats">Details</a></div>
 </div>
 <div class="screen" id="menu">
   <div class="card">
