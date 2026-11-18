@@ -130,3 +130,4 @@ export function boot() {
 }
 window.addEventListener('DOMContentLoaded', boot);
 if (navigator.webdriver || /[?&]debug\b/.test(location.search)) import('../dev/debug.js');
+if (/[?&]live\b/.test(location.search)) import('../dev/livelog.js');

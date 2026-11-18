@@ -1,5 +1,3 @@
-declare const THREE: any;
-
 interface Window {
   posthog?: any;
   webkitAudioContext?: typeof AudioContext;

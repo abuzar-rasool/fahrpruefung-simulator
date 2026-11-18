@@ -8,6 +8,9 @@ release, **v1.0.0**. Until then the version is 0.x.
 ### Changed
 - CI runs the browser tests in two parallel shards (`--test-shard`), so the slowest check finishes in about half the
   time; every test still runs, and one "Browser tests" check passes only when both shards pass.
+- Built with Vite: `npm start` runs the dev server (with reload), `npm run build` bundles the game into `dist/`,
+  three.js comes from npm instead of a copied vendor file, the developer drive log loads only with `?live`, audio
+  moved to `public/audio`. Tests and the bot run against the built game.
 - Docs trimmed: the duplicate `assets/CREDITS.md` is gone (its table is in `docs/CREDITS.md`), the coding rules live
   only in `docs/CONVENTIONS.md` (CONTRIBUTING links to them), and an outdated note in the credits is fixed.
 - Code audit: removed the head-tracking research notes (now built in), a dead function (`envSet`), two unread
