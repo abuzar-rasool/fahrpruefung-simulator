@@ -239,7 +239,12 @@ export function render() {
   }
   for (const m of cockpit.mirrors) m.cam.rotation.y = Math.PI / 2 + m.yaw + (lean ? HT.leanX * 0.9 : 0);
   camera.rotation.y = -Math.PI / 2 + P.lookYaw;
-  camera.rotation.x = P.lookPitch - 0.07 * Math.max(0, 1 - Math.abs(P.lookYaw)) - 0.2 * sR - 0.05 * sL;
+  camera.rotation.x =
+    P.lookPitch +
+    (P.pitch || 0) * Math.cos(P.lookYaw) -
+    0.07 * Math.max(0, 1 - Math.abs(P.lookYaw)) -
+    0.2 * sR -
+    0.05 * sL;
   cockpit.spin.rotation.z = -P.wheel;
   sceneryUpdate(P.x, P.z);
   SIM.sky.position.set(P.x, 0, P.z);

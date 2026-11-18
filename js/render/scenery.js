@@ -1584,6 +1584,56 @@ export function buildScenery(scene) {
     G.plain.box(P, -hw - 0.04, hw + 0.04, -hd - 0.04, hd + 0.04, 0, 0.32);
     let da = null;
     let shop = false;
+    const streetWall = (base) => {
+      if (!shop && g !== G.brick) {
+        wall(g, -hw, hd, hw, hd, base, H, nu, b.floors);
+        return;
+      }
+      const bay = b.w / nu;
+      const recess = wallSeed(b, 7, 3) * 0.06 + 0.1;
+      g.color(wc, shade);
+      g.seed = wallSeed(b, -hw, hd);
+      const panel = (left, right, bottom, top, depth = hd) =>
+        g.quadUV(
+          P(left, depth, bottom),
+          P(right, depth, bottom),
+          P(right, depth, top),
+          P(left, depth, top),
+          (left + hw) / (2 * bay),
+          (bottom - base) / 6,
+          (right + hw) / (2 * bay),
+          (top - base) / 6,
+        );
+      const reveal = G.trim;
+      reveal.color(wc, shade * 0.8);
+      for (let floor = base; floor < H - 0.1; floor += 3) {
+        const bottom = floor + 3 * (1 - 184 / 256);
+        const top = floor + 3 * (1 - 56 / 256);
+        panel(-hw, hw, floor, bottom);
+        panel(-hw, hw, top, floor + 3);
+        let pier = -hw;
+        for (let i = 0; i < nu; i++) {
+          const left = -hw + (i + 78 / 256) * bay;
+          const right = left + (100 / 256) * bay;
+          if (floor === base && da != null && da > left && da < right) continue;
+          panel(pier, left, bottom, top);
+          panel(left, right, bottom, top, hd - recess);
+          const opening = [
+            [left, bottom],
+            [right, bottom],
+            [right, top],
+            [left, top],
+          ];
+          for (let edge = 0; edge < 4; edge++) {
+            const [x, y] = opening[edge];
+            const [nx, ny] = opening[(edge + 1) % 4];
+            reveal.quad(P(x, hd, y), P(nx, hd, ny), P(nx, hd - recess, ny), P(x, hd - recess, y));
+          }
+          pier = right;
+        }
+        panel(pier, hw, bottom, top);
+      }
+    };
     if ((b.urban && W3.wrng() < b.lk.shops) || (b.mid && b.close && W3.wrng() < (b.lk.midShops || 0))) {
       shop = true;
       b.shop = true;
@@ -1632,10 +1682,10 @@ export function buildScenery(scene) {
       );
       G.plain.color(0x3a3f45);
       G.plain.box(P, sa - sw / 2 - 0.05, sa + sw / 2 + 0.05, hd, hd + 0.05, 3.15, 3.83);
-      wall(g, -hw, hd, hw, hd, 3.3, H, nu, b.floors - 1);
+      streetWall(3.3);
     } else {
-      wall(g, -hw, hd, hw, hd, 0.3, H, nu, b.floors);
       da = (Math.floor(wr(0, nu)) + 0.5) * (b.w / nu) - hw;
+      streetWall(0.3);
       G.plain.color(0xd9d5cb);
       G.plain.box(P, da - 0.75, da + 0.75, hd, hd + 0.1, 0.3, 2.62);
       G.plain.color(doorC[Math.floor(wr(0, doorC.length))]);
@@ -1679,11 +1729,11 @@ export function buildScenery(scene) {
           const L = ac - ww / 2;
           const R = ac + ww / 2;
           T.color(0xd3cec3);
-          part(L - s12, R + s12, hd - 0.01, hd + 0.075, yb + fy(199), bt, 'ftblr');
+          part(L - s12, R + s12, hd - 0.01, hd + 0.14, yb + fy(199), bt, 'ftblr');
           T.color(g === G.brick ? 0xd9d2c6 : 0xe4e0d6, shade);
-          part(L - s8, R + s8, hd - 0.01, hd + 0.03, t - px(7), t, 'fb');
-          part(L - s8, L - s8 * 0.35, hd - 0.01, hd + 0.03, bt, t - px(7), 'fr');
-          part(R + s8 * 0.35, R + s8, hd - 0.01, hd + 0.03, bt, t - px(7), 'fl');
+          part(L - s8, R + s8, hd - 0.01, hd + 0.07, t - px(7), t, 'fb');
+          part(L - s8, L - s8 * 0.35, hd - 0.01, hd + 0.07, bt, t - px(7), 'fr');
+          part(R + s8 * 0.35, R + s8, hd - 0.01, hd + 0.07, bt, t - px(7), 'fl');
         }
     }
     wall(g, hw, -hd, -hw, -hd, 0.3, H, nu, b.floors, 0.9);
@@ -2614,9 +2664,9 @@ function decalAtlas() {
   }
   {
     const gr = g.createLinearGradient(0, 640, 0, 384);
-    gr.addColorStop(0, 'rgba(10,12,18,0.72)');
-    gr.addColorStop(0.3, 'rgba(10,12,18,0.42)');
-    gr.addColorStop(0.7, 'rgba(10,12,18,0.13)');
+    gr.addColorStop(0, 'rgba(25,23,21,0.56)');
+    gr.addColorStop(0.22, 'rgba(25,23,21,0.31)');
+    gr.addColorStop(0.62, 'rgba(25,23,21,0.07)');
     gr.addColorStop(1, 'rgba(10,12,18,0)');
     g.fillStyle = gr;
     g.fillRect(512, 384, 256, 256);
@@ -2863,7 +2913,7 @@ function buildDecals(scene, M, rows) {
       const P = (a, f, y) => [b.x + b.ax * a + b.fx * f, y, b.z + b.az * a + b.fz * f];
       const yF = b.urban ? 0.152 : 0.058;
       const qa = uv(DECAL.ao);
-      const W = 1.1;
+      const W = 0.65 + 0.12 * b.floors;
       const ground = (a0, f0, a1, f1, oa, of, y) => {
         gd.color(0xffffff);
         gd.quadUV(
