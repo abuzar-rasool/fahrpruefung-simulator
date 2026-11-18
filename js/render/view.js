@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { lightUnits } from './light.js';
-import { TAU, clamp, mulberry32, smooth01 } from '../core/util.js';
+import { TAU, mulberry32, smooth01 } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { TR } from '../sim/traffic.js';
 import { buildWorld, updateSignals, vehInit, vehSync } from './world.js';
@@ -31,7 +31,7 @@ export function init3D() {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.12;
   }
-  if (v2) renderer.domElement.style.filter = 'contrast(1.07) saturate(1.12)';
+  if (v2) renderer.domElement.style.filter = 'contrast(1.025) saturate(1.02)';
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0xcfe2f0);
   scene.fog = new THREE.Fog(0xcfe2f0, 260, 1300);
@@ -76,28 +76,49 @@ export function init3D() {
   {
     const hp = [];
     const hi = [];
-    const rr = mulberry32(11);
-    const N = 120;
-    let h1 = 40;
-    for (let i = 0; i <= N; i++) {
-      const a = (i / N) * TAU;
-      h1 = clamp(h1 + (rr() - 0.5) * 22, 14, 85);
-      const hh = i === N ? hp[4] : h1;
-      hp.push(Math.cos(a) * 1380, -8, Math.sin(a) * 1380, Math.cos(a) * 1380, hh, Math.sin(a) * 1380);
-      if (i) {
-        const k = (i - 1) * 2;
-        hi.push(k, k + 1, k + 3, k, k + 3, k + 2);
+    const colors = [];
+    const segments = 360;
+    for (let layer = 0; layer < 3; layer++) {
+      const radius = 1380 - layer * 42;
+      const offset = hp.length / 3;
+      for (let sample = 0; sample <= segments; sample++) {
+        const angle = ((sample % segments) * TAU) / segments;
+        const ridge =
+          63 -
+          layer * 16 +
+          22 * Math.sin(angle * 3 + layer * 2.5) +
+          9 * Math.sin(angle * 7 - layer) +
+          4 * Math.cos(angle * 16 + layer);
+        const trees = layer === 2 ? 2.5 * Math.sin(angle * 79) + 1.4 * Math.cos(angle * 103) : 0;
+        const east = Math.cos(angle) * radius;
+        const north = Math.sin(angle) * radius;
+        hp.push(east, -8, north, east, ridge + trees, north);
+        const tone = 1.13 - layer * 0.16 + 0.035 * Math.sin(angle * 7 - layer);
+        colors.push(tone * 0.85, tone * 0.94, tone, tone * 0.94, tone, tone * 0.98);
+        if (sample) {
+          const index = offset + (sample - 1) * 2;
+          hi.push(index, index + 1, index + 3, index, index + 3, index + 2);
+        }
       }
     }
     const hg = new THREE.BufferGeometry();
     hg.setAttribute('position', new THREE.Float32BufferAttribute(hp, 3));
+    hg.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     hg.setIndex(hi);
-    const hm = new THREE.Mesh(hg, new THREE.MeshBasicMaterial({ color: 0x9fb7c6, side: THREE.DoubleSide, fog: false }));
+    const hm = new THREE.Mesh(
+      hg,
+      new THREE.MeshBasicMaterial({
+        color: new THREE.Color(0x9fb7c6).convertSRGBToLinear(),
+        vertexColors: true,
+        side: THREE.DoubleSide,
+        fog: false,
+      }),
+    );
     hm.userData.keep = true;
     SIM.sky.add(hm);
   }
   scene.add(SIM.sky);
-  {
+  if (!v2) {
     const cc = document.createElement('canvas');
     cc.width = cc.height = 256;
     const g = cc.getContext('2d');

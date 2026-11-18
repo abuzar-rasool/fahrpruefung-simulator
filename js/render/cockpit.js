@@ -178,7 +178,7 @@ export function buildCockpit(car, renderer) {
       vertexShader:
         'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader:
-        'uniform sampler2D map; uniform float blur; varying vec2 vUv; void main(){ vec3 c = texture2D(map, vUv, blur * 4.2).rgb; c = mix(c, vec3(dot(c, vec3(0.3, 0.5, 0.2))) * 0.8 + 0.03, blur * 0.55) * 0.87; gl_FragColor = vec4(pow(c, vec3(0.4545)), 1.0); }',
+        'uniform sampler2D map; uniform float blur; varying vec2 vUv; void main(){ vec3 c = texture2D(map, vUv, blur * 1.25).rgb; vec2 edge = smoothstep(vec2(0.0), vec2(0.08), min(vUv, 1.0 - vUv)); c *= vec3(0.89, 0.92, 0.93) * mix(0.92, 1.0, edge.x * edge.y); gl_FragColor = vec4(pow(c, vec3(0.4545)), 1.0); }',
     });
     mm.userData.rt = true;
     const pl = new THREE.Mesh(shapeGeo(outline(w, h, kind, outer), true), mm);
