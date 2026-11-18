@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
 
-const ROOT = path.join(import.meta.dirname, '..', '..');
+const ROOT = path.join(import.meta.dirname, '..', '..', 'dist');
 
 const TYPES = {
   '.html': 'text/html',
@@ -13,6 +13,7 @@ const TYPES = {
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.css': 'text/css',
+  '.svg': 'image/svg+xml',
 };
 
 export function serve(root = ROOT) {

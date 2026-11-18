@@ -1,3 +1,6 @@
+import * as THREE from 'three';
+import './light.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MODELS } from '../data/models.js';
 import { MODELS_TRAFFIC, MODELS_TRAFFIC_META } from '../data/models_traffic.js';
 import { Poly, TAU, bezQ, clamp, lineX, mulberry32 } from '../core/util.js';
@@ -2305,12 +2308,8 @@ function buildAutobahn(B) {
 
 export const MG = { cockpit: null, carPaint: null, carGlass: null, tr: null };
 export function loadModels(done) {
-  if (!THREE.GLTFLoader) {
-    loadSignImages(done);
-    return;
-  }
   const TK = Object.keys(MODELS_TRAFFIC);
-  const L = new THREE.GLTFLoader();
+  const L = new GLTFLoader();
   let n = 3 + TK.length;
   const fin = () => {
     if (--n === 0) done();

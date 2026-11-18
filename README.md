@@ -144,7 +144,7 @@ cd fahrpruefung-simulator
 npm start
 ```
 
-Then open **http://localhost:8765/** and choose a drive. (`npm start` runs a small local web server with Python 3.
+Then open **http://localhost:8765/** and choose a drive. (`npm start` runs the Vite dev server.
 Any static web server works.)
 
 Every change on `main` is published to GitHub Pages by `.github/workflows/pages.yml`. To host it somewhere else, see
@@ -203,7 +203,7 @@ npm run build        # the public copy in dist/
 
 ### How the code is organised
 
-Plain JavaScript modules, no framework and no build step. The layers only import downwards:
+Plain JavaScript modules, type-checked by TypeScript and built with Vite, no framework. The layers only import downwards:
 
 ```
 core/    rules and data that need nothing else: the town generator, right of way, signals, shared state
@@ -276,7 +276,9 @@ The plan, kept up to date with every change. Ticked items are on `main`.
 **Code**
 - [x] TypeScript step 1: the JavaScript is type-checked in CI (`npm run typecheck`)
 - [ ] TypeScript step 2: strict checks, then `.ts` files module by module
-- [ ] Vite and the current three.js version for better light and materials
+- [x] Vite: dev server and build
+- [x] The current three.js version (0.187), same look as before
+- [ ] Use the new three.js lighting (colour management, physical lights) for a more realistic look
 
 ## 🙏 Acknowledgements
 

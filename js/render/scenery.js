@@ -1,3 +1,5 @@
+import * as THREE from 'three';
+import { lightUnits } from './light.js';
 import { MODELS_PROPS } from '../data/models_props.js';
 import { TAU, hyp, mulberry32 } from '../core/util.js';
 import { AB, MAP, kerbFree } from '../core/map.js';
@@ -711,7 +713,7 @@ function leafAtlas() {
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.magFilter = THREE.LinearFilter;
   t.anisotropy = 4;
-  t.encoding = THREE.sRGBEncoding;
+  t.colorSpace = THREE.SRGBColorSpace;
   t.needsUpdate = true;
   return t;
 }
@@ -1007,7 +1009,7 @@ function treesBuild(scene, geo) {
       'attribute vec2 iCell;\n' +
       sh.vertexShader.replace(
         '#include <uv_vertex>',
-        '#include <uv_vertex>\nvUv = (uv * vec2(0.98, 0.98) + vec2(0.01, 0.0) + iCell) * 0.25;',
+        '#include <uv_vertex>\nvMapUv = (uv * vec2(0.98, 0.98) + vec2(0.01, 0.0) + iCell) * 0.25;',
       );
   };
   const imp = new THREE.InstancedMesh(ig, im, T.list.length);
@@ -1033,8 +1035,8 @@ export function sceneryBake(renderer) {
   rt.texture.generateMipmaps = true;
   const sc = new THREE.Scene();
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
-  sc.add(new THREE.HemisphereLight(0xdfeaff, 0x5b5f4a, 0.95));
-  const sun = new THREE.DirectionalLight(0xfff0dc, 1.6);
+  sc.add(new THREE.HemisphereLight(0xdfeaff, 0x5b5f4a, lightUnits(0.95)));
+  const sun = new THREE.DirectionalLight(0xfff0dc, lightUnits(1.6));
   sun.position.set(-40, 60, 50);
   sc.add(sun);
   for (const l of sc.children) l.color.convertSRGBToLinear();
@@ -2126,7 +2128,7 @@ export function buildScenery(scene) {
     sign: ['sign', null],
   };
   for (const k of ['win', 'winS', 'brick', 'shop', 'roof', 'sign']) {
-    tex[k].encoding = THREE.sRGBEncoding;
+    tex[k].colorSpace = THREE.SRGBColorSpace;
     if (G[k].n) {
       const wm = L({ map: tex[k] });
       if (glow[k]) {
@@ -2146,7 +2148,7 @@ export function buildScenery(scene) {
   for (const k of FIELD_KINDS)
     if (FG[k].n) {
       const t = fieldTexture(k);
-      t.encoding = THREE.sRGBEncoding;
+      t.colorSpace = THREE.SRGBColorSpace;
       const fm = FG[k].mesh(L({ map: t }));
       fm.castShadow = false;
       scene.add(fm);
@@ -2355,7 +2357,7 @@ export function buildScenery(scene) {
         m.onBeforeCompile = (sh) => {
           sh.fragmentShader = sh.fragmentShader.replace(
             '#include <map_fragment>',
-            '#include <map_fragment>\n{ vec2 mq = vUv * 1.7; float mm = sin(mq.x + 1.7 * sin(mq.y * 0.63)) * sin(mq.y * 1.13 + 1.3 * sin(mq.x * 0.41)) + 0.5 * sin(mq.x * 3.1 + mq.y * 2.3); diffuseColor.rgb *= 1.0 + ' +
+            '#include <map_fragment>\n{ vec2 mq = vMapUv * 1.7; float mm = sin(mq.x + 1.7 * sin(mq.y * 0.63)) * sin(mq.y * 1.13 + 1.3 * sin(mq.x * 0.41)) + 0.5 * sin(mq.x * 3.1 + mq.y * 2.3); diffuseColor.rgb *= 1.0 + ' +
               k.toFixed(3) +
               ' * mm; }',
           );
@@ -2616,7 +2618,7 @@ function decalAtlas() {
     g.restore();
   }
   const t = new THREE.CanvasTexture(c);
-  t.encoding = THREE.sRGBEncoding;
+  t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
   return t;
 }
@@ -3145,7 +3147,7 @@ function clutterAtlas(names) {
     }
   }
   const t = new THREE.CanvasTexture(c);
-  t.encoding = THREE.sRGBEncoding;
+  t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
   return t;
 }

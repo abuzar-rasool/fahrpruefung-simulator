@@ -11,5 +11,5 @@
     "skipLibCheck": true
   },
   "include": ["js/**/*.js", "types/**/*.d.ts"],
-  "exclude": ["js/vendor/**", "js/data/**"]
+  "exclude": ["js/data/**"]
 }

@@ -41,7 +41,8 @@ npm start
 ```
 
 `npm install` only brings the developer tools (ESLint, Playwright); the game itself has no dependencies.
-`npm start` serves the game on http://localhost:8765/. You need Node.js 20 or newer and Python 3. Browser tests use
+`npm start` runs the Vite dev server on http://localhost:8765/ (it reloads on every change). You need Node.js 20 or
+newer; Python 3 only for the developer drive log (`npm run log`). Browser tests use
 Google Chrome when it is installed, otherwise Playwright's Chromium (`npx playwright install chromium`).
 
 Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before your first change: it shows the layers, one frame of the

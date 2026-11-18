@@ -7,7 +7,7 @@ street props, trees) were made for this project with the Blender scripts in tool
 
 | Component | Licence | Where |
 |---|---|---|
-| three.js r128 (`js/vendor/three.min.js`) and GLTFLoader (`js/vendor/GLTFLoader.js`) | MIT, © 2010-2021 three.js authors | https://threejs.org |
+| three.js and its GLTFLoader (npm package `three`, bundled by Vite) | MIT, © 2010-present three.js authors | https://threejs.org |
 | MediaPipe Tasks Vision 0.10.14 and the Face Landmarker model (head tracking, loaded only when the camera is switched on) | Apache 2.0, © Google | https://ai.google.dev/edge/mediapipe |
 
 ## Examiner voice (`audio/*.m4a`)

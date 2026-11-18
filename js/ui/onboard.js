@@ -1,3 +1,5 @@
+import * as THREE from 'three';
+import '../render/light.js';
 import { clamp, escHtml } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { INPUT } from '../input/controls.js';
@@ -9,6 +11,7 @@ import { $, $$, $1 } from './dom.js';
 import { camApply, keyLabel, saveOpt } from './settings.js';
 import { camera, cockpit } from '../render/view.js';
 import { APP } from './actions.js';
+import { busEmit } from '../core/events.js';
 
 export const OB = {
   open: false,
@@ -102,6 +105,10 @@ function obShow(pg) {
     $('bObCal').disabled = true;
   }
   if (pg === 'done') {
+    busEmit('htSetupDone', {
+      guided_looks_completed: (OB.tOk || []).filter(Boolean).length,
+      head_tracking_mode: htMode(),
+    });
     const c = SIM.opt.htCal;
     const q = c && c.pts;
     const side =

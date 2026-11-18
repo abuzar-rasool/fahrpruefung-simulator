@@ -1,3 +1,5 @@
+import * as THREE from 'three';
+import { lightUnits } from './light.js';
 import { MODELS_HDR, MODELS_TEX } from '../data/models_tex.js';
 import { clamp, hyp, mulberry32 } from '../core/util.js';
 import { SIM } from '../core/state.js';
@@ -266,14 +268,14 @@ const ENV_GLSL = {
       '  if (eFlat > 0.0) { float fr = 0.02 + 0.98 * pow(1.0 - max(dot(eN, eV), 0.0), 5.0); eSp = eSp * (0.4 + 0.6 * envPud) + envSkyR * fr * (0.22 + 0.78 * envPud); }',
       '  outgoingLight += diffuseColor.rgb * eD + eSp * eFlat;',
       '#ifdef USE_COLOR',
-      '  if (envGlow > 0.0) outgoingLight += vec3(1.0, 0.9, 0.72) * (envLampEm * smoothstep(0.42, 0.55, dot(vColor, vec3(0.3, 0.6, 0.1))));',
+      '  if (envGlow > 0.0) outgoingLight += vec3(1.0, 0.9, 0.72) * (envLampEm * smoothstep(0.42, 0.55, dot(vColor.rgb, vec3(0.3, 0.6, 0.1))));',
       '#endif',
       '#ifdef ENV_WIN',
-      '  { vec3 wg = texture2D(envWinMap, vUv).rgb; wg *= wg;',
-      '    if (envWinK < 0.5) { vec2 bay = floor(vUv * 2.0); float ew1 = envH(bay + vEnvSeed * 91.7), ew2 = envH(bay * 1.7 + vEnvSeed * 33.3);',
+      '  { vec3 wg = texture2D(envWinMap, vMapUv).rgb; wg *= wg;',
+      '    if (envWinK < 0.5) { vec2 bay = floor(vMapUv * 2.0); float ew1 = envH(bay + vEnvSeed * 91.7), ew2 = envH(bay * 1.7 + vEnvSeed * 33.3);',
       '      vec3 tint = ew2 < 0.16 ? vec3(0.5, 0.66, 1.0) * 0.6 : mix(vec3(1.0, 0.66, 0.36), vec3(1.0, 0.9, 0.74), ew2);',
       '      outgoingLight += wg * tint * (step(ew1, envWinOn.x) * (0.45 + ew2 * 0.9)); }',
-      '    else if (envWinK < 1.5) outgoingLight += wg * (step(envH(vec2(floor(vUv.x), vEnvSeed * 57.0)), envWinOn.y) * 0.3) * vec3(1.0, 0.93, 0.8);',
+      '    else if (envWinK < 1.5) outgoingLight += wg * (step(envH(vec2(floor(vMapUv.x), vEnvSeed * 57.0)), envWinOn.y) * 0.3) * vec3(1.0, 0.93, 0.8);',
       '    else outgoingLight += diffuseColor.rgb * (envWinOn.z * 0.75); }',
       '#endif',
       '}',
@@ -569,7 +571,7 @@ function envSurfaces() {
       t.anisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy());
       const r = 1 / (0.22 * tile);
       t.repeat.set(r, r);
-      if (srgb) t.encoding = THREE.sRGBEncoding;
+      if (srgb) t.colorSpace = THREE.SRGBColorSpace;
       t.needsUpdate = true;
       return t;
     };
@@ -633,7 +635,7 @@ function envDetail() {
       const t = new THREE.Texture(I[k]);
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
       t.anisotropy = an;
-      if (srgb) t.encoding = THREE.sRGBEncoding;
+      if (srgb) t.colorSpace = THREE.SRGBColorSpace;
       t.needsUpdate = true;
       return t;
     };
@@ -852,8 +854,8 @@ function envDetail() {
           m.onBeforeCompile = (sh, r) => {
             if (old) old(sh, r);
             sh.fragmentShader = sh.fragmentShader.replace(
-              'texture2D( normalMap, vUv )',
-              'texture2D( normalMap, vUv * ' + q[0].toFixed(1) + ' )',
+              'texture2D( normalMap, vNormalMapUv )',
+              'texture2D( normalMap, vNormalMapUv * ' + q[0].toFixed(1) + ' )',
             );
           };
           m.customProgramCacheKey = () => 'grain' + q[0];
@@ -1162,10 +1164,10 @@ function envApply() {
     return col.setRGB(g[0], g[1], g[2]).clone();
   };
   sun.color.copy(gc(T.sunC, W.grey * 0.7));
-  sun.intensity = T.sunI * W.sunK;
+  sun.intensity = lightUnits(T.sunI * W.sunK);
   hemi.color.copy(gc(T.hS, W.grey * 0.8));
   hemi.groundColor.copy(gc(T.hG, W.grey * 0.5));
-  hemi.intensity = T.hI * W.hemiK * (T.dark && W.cloud ? 0.85 : 1);
+  hemi.intensity = lightUnits(T.hI * W.hemiK * (T.dark && W.cloud ? 0.85 : 1));
   SIM.sunOff = new THREE.Vector3(T.sun[0], T.sun[1], T.sun[2]);
   const day = T.dark ? 0 : 1;
   const fg = grey(T.fog, W.grey).map((v) => v * (W.grey ? (day ? 0.98 : 1.15) * W.dim : 1));
@@ -1380,14 +1382,13 @@ export function envFrame() {
     if (!ENV.gInit) {
       ENV.gInit = true;
       for (const k in A) {
-        A[k].updateRange.offset = 0;
-        A[k].updateRange.count = -1;
+        A[k].clearUpdateRanges();
         A[k].needsUpdate = true;
       }
     } else if (used > 0)
       for (const k in A) {
-        A[k].updateRange.offset = 0;
-        A[k].updateRange.count = used * A[k].itemSize;
+        A[k].clearUpdateRanges();
+        A[k].addUpdateRange(0, used * A[k].itemSize);
         A[k].needsUpdate = true;
       }
   }

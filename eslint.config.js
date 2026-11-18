@@ -31,16 +31,16 @@ const strict = {
 };
 
 export default [
-  { ignores: ['js/vendor/**', 'js/data/**', 'dist/**', 'node_modules/**', 'coverage/**', 'logs/**'] },
+  { ignores: ['js/data/**', 'dist/**', 'node_modules/**', 'coverage/**', 'logs/**'] },
   js.configs.recommended,
   { files: ['**/*.js'], plugins: { house }, rules: { 'house/no-comments': 'error' } },
   {
     files: ['js/**/*.js'],
-    languageOptions: { ecmaVersion: 2022, sourceType: 'module', globals: { ...globals.browser, THREE: 'readonly' } },
+    languageOptions: { ecmaVersion: 2022, sourceType: 'module', globals: { ...globals.browser } },
     rules: strict,
   },
   {
-    files: ['test/**/*.js', 'tools/**/*.js', 'eslint.config.js'],
+    files: ['test/**/*.js', 'tools/**/*.js', 'eslint.config.js', 'vite.config.js'],
     languageOptions: { ecmaVersion: 2022, sourceType: 'module', globals: { ...globals.node } },
     rules: strict,
   },
@@ -48,6 +48,7 @@ export default [
     files: [
       'test/e2e/**/*.js',
       'test/helpers/browser.js',
+      'test/helpers/analytics.js',
       'tools/ht_e2e.js',
       'tools/botdrive.js',
       'tools/build_signs.js',
