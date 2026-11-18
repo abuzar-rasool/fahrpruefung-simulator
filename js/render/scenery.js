@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { MODELS_PROPS } from '../data/models_props.js';
 import { TAU, hyp, mulberry32 } from '../core/util.js';
 import { AB, MAP, kerbFree } from '../core/map.js';
