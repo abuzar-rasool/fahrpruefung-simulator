@@ -95,6 +95,32 @@ test(
   },
 );
 
+test('camera blocked: the setup explains how to allow it and shows the keys as keys', ONE_TEST, async () => {
+  const g = await openGame(br, srv.url);
+  await g.page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('denied', 'NotAllowedError'));
+    document.getElementById('bHtCta').click();
+  });
+  await g.page.evaluate(() => {
+    const b = [...document.querySelectorAll('button')].find(
+      (x) => /Kamera erlauben/.test(x.textContent) && x.offsetParent,
+    );
+    b.click();
+  });
+  await g.page.waitForFunction(
+    () => document.getElementById('obErrK') && document.getElementById('obErrK').querySelector('kbd'),
+  );
+  const r = await g.page.evaluate(() => ({
+    keys: document.getElementById('obErrK').querySelectorAll('kbd').length,
+    text: document.getElementById('obErrK').textContent,
+    consentHidden: getComputedStyle(document.getElementById('consent')).display === 'none',
+  }));
+  assert.ok(r.keys >= 6, 'keys shown as <kbd>: ' + r.keys);
+  assert.doesNotMatch(r.text, /<kbd>/);
+  assert.ok(r.consentHidden, 'the consent banner does not cover the setup card');
+  assert.deepEqual(g.errors, []);
+});
+
 test('the exam report opens with the faults of the drive', ONE_TEST, async () => {
   const g = await openGame(br, srv.url);
   const text = await g.page.evaluate(() => {

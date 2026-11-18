@@ -15,7 +15,7 @@
     "test:e2e": "npm run build && node --test --test-concurrency=1 --test-timeout=900000 test/e2e/*.test.js",
     "test:bot": "npm run build && node tools/botdrive.js 1-10",
     "test:all": "npm test && npm run test:e2e",
-    "coverage": "node --test --experimental-test-coverage --test-coverage-include='js/**' --test-coverage-exclude='js/data/**' --test-coverage-exclude='js/vendor/**' test/unit/*.test.js test/integration/*.test.js",
+    "coverage": "node --test --experimental-test-coverage --test-coverage-include='js/**' --test-coverage-exclude='js/data/**' test/unit/*.test.js test/integration/*.test.js",
     "build": "sh tools/make_dist.sh",
     "preview": "npm run build && vite preview"
   },

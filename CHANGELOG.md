@@ -102,6 +102,8 @@ release, **v1.0.0**. Until then the version is 0.x.
   demonstration driver and the test bot give way to them too.
 
 ### Fixed
+- Camera blocked during head-tracking setup: the hint showed `<kbd>M</kbd>` as text instead of key symbols, and the
+  consent banner covered the setup card. The keys now render as keys and the banner waits until the setup is closed.
 - Demonstration drive: the view now turns to the rear-view mirror and the side mirrors, not only for shoulder checks,
   in a natural order (mirror, side mirror, then the shoulder) with realistic glance times, plus a mirror glance every
   8–10 s on longer stretches.
