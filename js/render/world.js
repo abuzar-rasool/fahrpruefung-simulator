@@ -1080,7 +1080,13 @@ function grainTexture(base, spread, dots, big) {
     const v = Math.round(base + (r() - 0.5) * spread * 2);
     const k = big ? 1 + r() * big : 1;
     g.fillStyle = 'rgb(' + v + ',' + v + ',' + v + ')';
-    g.fillRect(r() * 256, r() * 256, k, k);
+    const x = r() * 256;
+    const y = r() * 256;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(x + 0.6 * k, y - k);
+    g.lineTo(x + 1.4, y + 1);
+    g.fill();
   }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -1612,7 +1618,18 @@ export function buildWorld(scene) {
   const asphT = asphaltTexture();
   const grassT = grainTexture(205, 40, 5000, 4);
   grassT.repeat.set(1400, 560);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(9000, 3600), lam(0x6f9a58, { map: grassT }));
+  const terrain = new THREE.PlaneGeometry(9000, 3600, 240, 96);
+  const positions = terrain.getAttribute('position');
+  const meadow = [];
+  for (let vertex = 0; vertex < positions.count; vertex++) {
+    const east = positions.getX(vertex);
+    const north = positions.getY(vertex);
+    const moisture =
+      0.5 + 0.25 * Math.sin(east / 83 + Math.sin(north / 119)) + 0.25 * Math.cos(north / 51 - east / 137);
+    meadow.push(1.12 - moisture * 0.34, 0.98 - moisture * 0.12, 0.77 + moisture * 0.13);
+  }
+  terrain.setAttribute('color', new THREE.Float32BufferAttribute(meadow, 3));
+  const ground = new THREE.Mesh(terrain, lam(0x788d57, { map: grassT, vertexColors: true }));
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(1300, -0.06, -200);
   ground.receiveShadow = true;

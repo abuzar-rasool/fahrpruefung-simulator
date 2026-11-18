@@ -931,7 +931,8 @@ function treesBuild(scene, geo) {
   for (const t of T.list) {
     d.position.set(t.x, 0, t.z);
     d.rotation.set(0, t.ry, 0);
-    d.scale.setScalar(t.k);
+    t.crownWidth = 0.76 + 0.28 * wallSeed(t, 2, 4);
+    d.scale.set(t.k * t.crownWidth, t.k, t.k * t.crownWidth);
     d.updateMatrix();
     t.m = new Float32Array(16);
     d.matrix.toArray(t.m);
@@ -1088,11 +1089,11 @@ export function sceneryUpdate(px, pz, force) {
       const sn = Math.sin(t.ry + 0.4);
       const o = ni * 16;
       IA.fill(0, o, o + 16);
-      IA[o] = cs * s;
-      IA[o + 2] = -sn * s;
+      IA[o] = cs * s * t.crownWidth;
+      IA[o + 2] = -sn * s * t.crownWidth;
       IA[o + 5] = s;
-      IA[o + 8] = sn * s;
-      IA[o + 10] = cs * s;
+      IA[o + 8] = sn * s * t.crownWidth;
+      IA[o + 10] = cs * s * t.crownWidth;
       IA[o + 12] = m[12];
       IA[o + 14] = m[14];
       IA[o + 15] = 1;
