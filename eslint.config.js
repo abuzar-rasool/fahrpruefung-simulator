@@ -48,6 +48,7 @@ export default [
     files: [
       'test/e2e/**/*.js',
       'test/helpers/browser.js',
+      'test/helpers/analytics.js',
       'tools/ht_e2e.js',
       'tools/botdrive.js',
       'tools/build_signs.js',
