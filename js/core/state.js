@@ -32,6 +32,4 @@ export const SIM = {
   },
   flags: {},
   cond: { time: 'tag', weather: 'klar', dens: '1' },
-  lookFlash: { mirror: -9, shL: -9, shR: -9 },
-  abIndT: null,
 };

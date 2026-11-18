@@ -273,38 +273,6 @@ for (const side of [1, -1]) {
   });
 }
 {
-  SIM.opt.htMode = 'snapEye';
-  SIM.opt.htEye = { c: [0, 0], mirror: [-0.35, 0.3], mirrorL: [0.45, -0.05], mirrorR: [-0.5, -0.05] };
-  const tryEye = (name, h, v, yawDeg, want, blink) => {
-    reset();
-    run(0.4, (t) => {
-      head.eyeH = ease(0, h, 0.2)(t);
-      head.eyeV = ease(0, v, 0.2)(t);
-      head.yaw = ease(0, yawDeg * D, 0.3)(t);
-      head.blink = blink || 0;
-    });
-    run(0.5);
-    const seen = events.filter((e) => e.kind === 'mirror').map((e) => e.look + '/' + e.src);
-    run(0.6, (t) => {
-      head.eyeH = ease(h, 0, 0.2)(t);
-      head.eyeV = ease(v, 0, 0.2)(t);
-      head.yaw = ease(yawDeg * D, 0, 0.3)(t);
-      head.blink = 0;
-    });
-    check('eye glance: ' + name, want ? seen.length === 1 && seen[0].startsWith(want) : seen.length === 0, seen);
-  };
-  tryEye('to the left mirror zone + 7 deg head left -> left mirror', 0.45, -0.05, 7, 'mirrorL/eye');
-  tryEye('to the right mirror zone + 7 deg head right -> right mirror', -0.5, -0.05, -7, 'mirrorR/eye');
-  tryEye('to the interior mirror zone + 4 deg head right -> interior mirror', -0.35, 0.3, -4, 'mirror/eye');
-  tryEye('left mirror zone but head turned right -> nothing', 0.45, -0.05, -7, null);
-  tryEye('left mirror zone without head turn -> nothing', 0.45, -0.05, 0, null);
-  tryEye('eyes closed (blink 0.8) -> nothing', 0.45, -0.05, 7, null, 0.8);
-  SIM.opt.htEye = { c: [0, 0], mirror: [0.02, 0.03], mirrorL: [0.05, 0], mirrorR: [-0.04, 0] };
-  tryEye('weak calibration (zones too close) switches eye mode off', 0.05, 0, 5, null);
-  SIM.opt.htMode = 'snap';
-  SIM.opt.htEye = null;
-}
-{
   SIM.opt.htMode = 'direct';
   reset();
   run(0.8, (t) => {

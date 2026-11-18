@@ -67,7 +67,6 @@ export function lookStep(dt, ht) {
   }
   if (y > 1.25 || (P.lookPrev === 'shL' && y > 1.1)) tgt = 'shL';
   else if (y < -1.25 || (P.lookPrev === 'shR' && y < -1.1)) tgt = 'shR';
-  else if (!tgt && htOn && ht.eyeZone) tgt = ht.eyeZone;
   if (sv) tgt = sv.dir > 0 ? 'shL' : 'shR';
   P.lookTgt = tgt;
   P.lookHold = tgt && tgt === P.lookPrev ? (P.lookHold || 0) + dt : 0;
@@ -78,17 +77,7 @@ export function lookStep(dt, ht) {
   const tNow = performance.now();
   if (P.lookAt && P.lookAt !== P.lookEvPrev && !(P.lookAt === P.lookEvLast && tNow - P.lookEvT < 1000)) {
     const k = P.lookAt;
-    const src = keyP
-      ? 'key'
-      : snapNow
-        ? 'snap'
-        : P.apLook
-          ? 'auto'
-          : htOn && ht.eyeZone === k && !(D[k] < 1)
-            ? 'eye'
-            : htOn
-              ? 'head'
-              : 'pad';
+    const src = keyP ? 'key' : snapNow ? 'snap' : P.apLook ? 'auto' : htOn ? 'head' : 'pad';
     const ev = {
       kind: k[0] === 's' ? 'shoulder' : 'mirror',
       side: k === 'shL' || k === 'mirrorL' ? 'L' : k === 'shR' || k === 'mirrorR' ? 'R' : 'I',
