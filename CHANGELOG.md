@@ -4,6 +4,11 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### Changed
+- One examiner voice: every sentence is now recorded with the same male voice (German Thorsten, English Alan). Before,
+  most sentences without a recording were read by the device's own voice, so the examiner changed between a man and a
+  woman. There is no system-voice fallback any more. The test-drive card now says that faults show briefly.
+
 ### Fixed
 - Turning round or reversing round a corner could get stuck for good: while traffic on the main road was held for
   the reversing learner, a car leaving the side street waited for one of those held cars, so it never moved and the

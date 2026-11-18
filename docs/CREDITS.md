@@ -10,13 +10,19 @@ street props, trees) were made for this project with the Blender scripts in tool
 | three.js and its GLTFLoader (npm package `three`, bundled by Vite) | MIT, © 2010-present three.js authors | https://threejs.org |
 | MediaPipe Tasks Vision 0.10.14 and the Face Landmarker model (head tracking, loaded only when the camera is switched on) | Apache 2.0, © Google | https://ai.google.dev/edge/mediapipe |
 
-## Examiner voice (`audio/*.m4a`)
+## Examiner voice (`public/audio/*.m4a`)
 
-Rendered with Piper TTS (MIT, https://github.com/rhasspy/piper):
+One male examiner voice per language, rendered with Piper TTS (MIT, https://github.com/rhasspy/piper). Every sentence
+is recorded; there is no system-voice fallback, so a sentence without a recording is shown but not spoken (a unit test
+checks that none is missing).
 
 - German: `de_DE-thorsten-high` (Thorsten-Voice dataset, CC0).
-- English: `en_US-lessac-high` (Lessac dataset). **Check the licence of this voice before commercial use**; if it is not
-  allowed, re-render the English sentences with another voice: `python tools/make_voices.py <voices folder>`.
+- English: `en_GB-alan-medium` (Alan Pope's voice from the Mycroft mimic3 voices, fine-tuned from `en_US-lessac`).
+  **Check the licence of this voice before commercial use** (dataset:
+  https://github.com/MycroftAI/mimic3-voices/tree/master/voices/en_UK/apope_low).
+
+New sentences: add them to `tools/phrases.js` if they are built in code, then run
+`python tools/make_voices.py <folder with the two .onnx voices>`.
 
 
 ## Traffic signs (`js/data/signs.js`)

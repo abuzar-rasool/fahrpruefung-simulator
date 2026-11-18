@@ -66,7 +66,8 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   `genRoute` puts them on the route as steps with `task`; the examiner starts them in `routeOnExit` and runs them in
   `taskStep`. Tasks at a junction live in `js/sim/basictasks.js`; teach the demonstration driver
   (`js/sim/autopilot.js`) and the test bot (`tools/testbot.js`) to do them, so the full-route tests keep passing.
-- **A new spoken sentence:** use `exSay(german, english)`; then render the voice with `tools/make_voices.py`.
+- **A new spoken sentence:** use `exSay(german, english)` (a sentence built in code also goes into `tools/phrases.js`); then
+  render the voice with `tools/make_voices.py`. `test/unit/voice.test.js` fails until it is recorded.
 - **A new junction or road feature:** the generator is `js/core/map.js`; the drawing is in `js/render/world.js`.
 - **A new setting:** add the default to `SIM.opt` in `js/core/state.js` and the control in `js/ui/settings.js`.
 

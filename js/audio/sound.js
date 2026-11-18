@@ -184,37 +184,16 @@ export function speak(de, en) {
     voiceEl.pause();
     voiceEl = null;
   }
-  if (window.speechSynthesis) speechSynthesis.cancel();
   if (!SIM.opt.voice) return;
   const eng = SIM.opt.lang === 'en';
-  const txt = eng ? en : de;
-  const fallback = () => {
-    if (!window.speechSynthesis) return;
-    try {
-      const u = new SpeechSynthesisUtterance(txt);
-      u.lang = eng ? 'en-GB' : 'de-DE';
-      const rank = (x) =>
-        /premium|enhanced|neural|natural|siri/i.test(x.name) ? 0 : /google/i.test(x.name) ? 1 : x.localService ? 2 : 3;
-      const v = speechSynthesis
-        .getVoices()
-        .filter((x) => (eng ? /^en/i : /^de/i).test(x.lang))
-        .sort((p, q) => rank(p) - rank(q))[0];
-      if (v) u.voice = v;
-      speechSynthesis.speak(u);
-    } catch (e) {}
-  };
-  const file = VOICE[eng ? 'en' : 'de'][txt];
-  if (!file) {
-    fallback();
-    return;
-  }
+  const file = VOICE[eng ? 'en' : 'de'][eng ? en : de];
+  if (!file) return;
   voiceEl = new Audio('audio/' + file);
-  voiceEl.play().catch(fallback);
+  voiceEl.play().catch(() => {});
 }
 export function speakStop() {
   if (voiceEl) {
     voiceEl.pause();
     voiceEl = null;
   }
-  if (window.speechSynthesis) speechSynthesis.cancel();
 }
