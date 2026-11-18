@@ -1291,6 +1291,17 @@ export function buildScenery(scene) {
   const look = LOOKS[MAP.style] || LOOKS.klein;
   const M = MAP;
   const blds = [];
+  const footprints = [];
+  const footprint = (x, z, ax, az, w, dp) => ({ x, z, ax, az, hw: w / 2, hd: dp / 2 });
+  const reach = (f, lx, lz) => f.hw * Math.abs(f.ax * lx + f.az * lz) + f.hd * Math.abs(-f.az * lx + f.ax * lz);
+  const apart = (a, b) =>
+    [
+      [a.ax, a.az],
+      [-a.az, a.ax],
+      [b.ax, b.az],
+      [-b.az, b.ax],
+    ].some(([lx, lz]) => Math.abs((b.x - a.x) * lx + (b.z - a.z) * lz) > reach(a, lx, lz) + reach(b, lx, lz) + 0.25);
+  const footprintFree = (f) => footprints.every((o) => apart(o, f));
   const d = new THREE.Object3D();
   const col = new THREE.Color();
   const R2 = mulberry32(4242);
@@ -1377,6 +1388,13 @@ export function buildScenery(scene) {
         Math.abs((x - k.x) * k.fx + (z - k.z) * k.fz) < k.hd + r,
     );
 
+  const centreLot = M.edgeList.find((e) => e.centre && e.bay);
+  if (centreLot) {
+    const side = centreLot.bay.side;
+    const p = centreLot.poly.at((centreLot.bay.s0 + centreLot.bay.s1) / 2);
+    const set = centreLot.hw + centreLot.sw + 2.5 + 11 + 15 / 2;
+    footprints.push(footprint(p.x - p.dz * side * set, p.z + p.dx * side * set, p.dx, p.dz, 34, 15));
+  }
   for (const e of M.edgeList)
     if (e.town) {
       const lk = e.centre ? LOOKS.gewerbe : look;
@@ -1408,9 +1426,11 @@ export function buildScenery(scene) {
           if (
             !nearRoad(x, z, r - (urban || close ? 1 : 0), e) &&
             !inPark(x, z, r + 1.6) &&
-            !blds.some((o) => hyp(o.x - x, o.z - z) < o.r + r - (urban || close ? 2.2 : 0))
+            !blds.some((o) => hyp(o.x - x, o.z - z) < o.r + r - (urban || close ? 2.2 : 0)) &&
+            footprintFree(footprint(x, z, p.dx, p.dz, w, dp))
           ) {
             blds.push({ x, z, r });
+            footprints.push(footprint(x, z, p.dx, p.dz, w, dp));
             OBST.push({ x, z, hl: w / 2, hw: dp / 2, c: p.dx, s: p.dz });
             const b = {
               x,
