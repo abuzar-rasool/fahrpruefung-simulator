@@ -547,27 +547,19 @@ export function analyticsInit() {
   wire();
 }
 
-function consentSpace(open) {
-  const el = $('consent');
-  const root = document.documentElement;
-  root.classList.toggle('consent-open', open);
-  if (open && el) root.style.setProperty('--consent-h', el.offsetHeight + 'px');
+function consentOpen(open) {
+  document.documentElement.classList.toggle('consent-open', open);
 }
 
 function showConsent() {
   const el = $('consent');
   if (!el) return;
   el.hidden = false;
-  consentSpace(true);
-  const fit = () => {
-    if (!el.hidden) consentSpace(true);
-  };
-  window.addEventListener('resize', fit);
+  consentOpen(true);
   const close = (yes) => {
     setConsent(yes, 'banner');
     el.hidden = true;
-    consentSpace(false);
-    window.removeEventListener('resize', fit);
+    consentOpen(false);
   };
   $('consentYes').onclick = () => close(true);
   $('consentNo').onclick = () => close(false);

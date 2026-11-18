@@ -11,6 +11,8 @@ release, **v1.0.0**. Until then the version is 0.x.
   look buttons stay visible in the test drive). Pause and "repeat" buttons, a compact landscape layout, and a request
   to turn the phone sideways when it is held upright. Hints name the buttons instead of keys. Analytics reports
   `input_device: touch`.
+- The statistics question now comes first, as a centred dialog over the dimmed start screen (phones too), instead of a
+  bar at the bottom that covered the menu and left an empty strip. "Yes" and "No" look the same.
 - README: a "How a test drive goes" strip (choose the test, drive with the examiner, get the record sheet) built as
   product illustrations from a real capture of the game; source in `docs/illustrations/fahrsim/`.
 - Layout fixes on small screens: on phones the menu card fits the screen (the head-tracking button moves under its
@@ -107,6 +109,10 @@ release, **v1.0.0**. Until then the version is 0.x.
   demonstration driver and the test bot give way to them too.
 
 ### Fixed
+- Buildings no longer stand inside each other at street corners (seed 33105 had 32 such pairs), which made façades
+  flicker and show the building behind. Placement now checks the real rectangles, not circles.
+- After a crash, "Weiter üben" no longer leaves the old examiner message on screen: the examiner asks you to drive on
+  and announces the next turn again when you get there.
 - Camera blocked during head-tracking setup: the hint showed `<kbd>M</kbd>` as text instead of key symbols, and the
   consent banner covered the setup card. The keys now render as keys and the banner waits until the setup is closed.
 - Demonstration drive: the view now turns to the rear-view mirror and the side mirrors, not only for shoulder checks,
