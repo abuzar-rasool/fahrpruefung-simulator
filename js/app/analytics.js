@@ -6,6 +6,7 @@ import { P } from '../sim/player.js';
 import { HT } from '../input/headtrack.js';
 import { renderer } from '../render/view.js';
 import { $ } from '../ui/dom.js';
+import { touchOn } from './touch.js';
 
 export const ANALYTICS = {
   key: 'phc_GOn3GvP0VW7fC1xzQzf8Owx8VRd5LUv4vH6z8jwpOOx',
@@ -297,6 +298,7 @@ function inputDevice() {
     const pads = navigator.getGamepads ? Array.from(navigator.getGamepads()).filter(Boolean) : [];
     if (pads.length) return 'gamepad';
   } catch (e) {}
+  if (touchOn()) return 'touch';
   return SIM.opt.steer === 'mouse' ? 'mouse' : 'keyboard';
 }
 

@@ -213,8 +213,8 @@ test('security: crafted saved settings cannot change object prototypes or break 
   });
   assert.equal(r.polluted, undefined);
   assert.equal(r.optPolluted, undefined);
-  assert.deepEqual(r.gas, ['ArrowUp', 'KeyW', 'Pad:gas'], 'invalid key list falls back to the default');
-  assert.deepEqual(r.brake, ['ArrowDown', 'KeyS', 'Pad:brake']);
+  assert.deepEqual(r.gas, ['ArrowUp', 'KeyW', 'Pad:gas', 'Touch:gas'], 'invalid key list falls back to the default');
+  assert.deepEqual(r.brake, ['ArrowDown', 'KeyS', 'Pad:brake', 'Touch:brake']);
   assert.equal(r.fov, 70, 'valid settings are still loaded');
   assert.deepEqual(g.errors, []);
   await g.page.evaluate(() => localStorage.removeItem('fahrsim'));

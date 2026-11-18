@@ -82,7 +82,7 @@ const OB_TRY = [
 const obBi = (de, en) => '<span class="de">' + de + '</span><span class="en">' + en + '</span>';
 const obKey = (a) =>
   INPUT.map[a]
-    .filter((c) => !/^Pad:/.test(c))
+    .filter((c) => !/^(Pad|Touch):/.test(c))
     .map(keyLabel)
     .join(' / ');
 const obKbd = (a) => '<kbd>' + escHtml(obKey(a)) + '</kbd>';

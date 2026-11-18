@@ -9,6 +9,7 @@ import { renderKeys, saveOpt } from '../ui/settings.js';
 import { repeatInstruction, tipOpen } from '../ui/hud.js';
 import { bindMenu, tipClose, togglePause } from '../ui/menu.js';
 import { recover } from './main.js';
+import { bindTouch } from './touch.js';
 
 export function bindInput() {
   document.getElementById('instr').addEventListener('click', repeatInstruction);
@@ -18,11 +19,11 @@ export function bindInput() {
       ev.preventDefault();
       if (c !== 'Escape') {
         const a = SIM.remap;
-        const old = INPUT.map[a].filter((k) => !/^Pad:/.test(k));
+        const old = INPUT.map[a].filter((k) => !/^(Pad|Touch):/.test(k));
         for (const o in INPUT.map)
           if (o !== a && INPUT.map[o].includes(c))
             INPUT.map[o] = INPUT.map[o].filter((k) => k !== c).concat(old.length ? [old[0]] : []);
-        INPUT.map[a] = [c, 'Pad:' + a];
+        INPUT.map[a] = [c, 'Pad:' + a, 'Touch:' + a];
       }
       SIM.remap = null;
       saveOpt();
@@ -81,4 +82,5 @@ export function bindInput() {
     INPUT.mouseX = clamp(((ev.clientX / window.innerWidth - 0.5) * 2) / 0.7, -1, 1);
   });
   bindMenu();
+  bindTouch();
 }
