@@ -15,7 +15,7 @@ test(
       }),
     );
     await g.page.waitForTimeout(300);
-    await g.page.click('#consentYes');
+    await g.page.locator('#consentYes').dispatchEvent('click');
     await g.page.waitForFunction(() => window.posthog && window.posthog.options);
     await g.page.evaluate(() => {
       setTimeout(() => {
