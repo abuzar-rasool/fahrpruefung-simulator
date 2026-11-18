@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { lightUnits } from './light.js';
+import { upholsteryWeave } from './cabin-detail.js';
 import { MODELS_HDR, MODELS_TEX } from '../data/models_tex.js';
 import { clamp, hyp, mulberry32 } from '../core/util.js';
 import { SIM } from '../core/state.js';
@@ -458,6 +459,7 @@ function envReflect() {
     ENV.eSkyDef = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
+      uniforms: def.uniforms,
       vertexShader: def.vertexShader,
       fragmentShader: fs(def.fragmentShader),
     });
@@ -539,6 +541,11 @@ function envReflect() {
     const U = hm.uniforms;
     const so = SIM.sunOff || new THREE.Vector3(-100, 124, 70);
     U.uRot.value = Math.atan2(so.z, so.x) - (H.sunU - 0.5) * 2 * Math.PI;
+    if (def) {
+      const sky = ENV.base.sky.uniforms;
+      sky.skyPhoto.value = U.map.value;
+      sky.skyRotation.value = U.uRot.value;
+    }
     U.uK.value =
       ((0.2126 * fr + 0.7152 * fg + 0.0722 * fb) *
         (T === 'abend' ? 0.9 : 1) *
@@ -586,12 +593,13 @@ function envSurfaces() {
     scene.traverse((o) => {
       if (!o.isMesh || !o.material || Array.isArray(o.material)) return;
       const m = o.material;
-      if (!m.isMeshLambertMaterial || !m.map || !set[m.map.macro] || m.userData.envP) return;
+      if (!m.isMeshLambertMaterial || !m.map || !set[m.map.macro]) return;
       let n = swap.get(m);
       if (!n) {
         const S = set[m.map.macro];
         n = new THREE.MeshPhysicalMaterial({
           color: m.color,
+          vertexColors: m.vertexColors,
           map: S.d,
           normalMap: S.n,
           roughness: 1,
@@ -613,10 +621,7 @@ function envSurfaces() {
       }
       o.material = n;
     });
-    if (ENV.on) {
-      envPatchScene();
-      envApply();
-    }
+    if (ENV.on) envPatchScene();
   });
 }
 
@@ -740,6 +745,8 @@ function envDetail() {
       if (!n) {
         n = mk(m);
         if (!n) return;
+        n.onBeforeCompile = m.onBeforeCompile;
+        n.customProgramCacheKey = m.customProgramCacheKey;
         n.userData = Object.assign({}, m.userData);
         made.set(m, n);
       }
@@ -768,7 +775,7 @@ function envDetail() {
     const near = (a, b) => Math.abs(a.r - b.r) + Math.abs(a.g - b.g) + Math.abs(a.b - b.b) < 0.004;
     const kerbC = [0xd4d0c7, 0xa9a59c].map(lin);
     scene.traverse((o) => {
-      if (!o.isMesh || !o.material || Array.isArray(o.material) || o.material.userData.envP) return;
+      if (!o.isMesh || !o.material || Array.isArray(o.material)) return;
       const m = o.material;
       const fx = m.map && m.map.fx;
       if (m.isMeshLambertMaterial && (fx === 'plain' || fx === 'shutter' || fx === 'brick'))
@@ -790,6 +797,7 @@ function envDetail() {
           if (!barkT) {
             barkT = { d: imgTex('bark_d', true), n: imgTex('bark_n') };
             barkT.d.repeat.set(1, 2);
+            barkT.n.repeat.copy(barkT.d.repeat);
           }
           return phys(m, { map: barkT.d, normalMap: barkT.n, color: m.color.clone().multiplyScalar(1.6) });
         });
@@ -805,6 +813,7 @@ function envDetail() {
             granT = { d: imgTex('gran_d', true), n: imgTex('gran_n') };
             const r = 1 / (0.22 * 1.2);
             granT.d.repeat.set(r, r);
+            granT.n.repeat.copy(granT.d.repeat);
           }
           return phys(m, {
             map: granT.d,
@@ -836,38 +845,33 @@ function envDetail() {
       dt.needsUpdate = true;
     }
     const leat = imgTex('leat_n');
-    const GR = {
-      WheelLeather: [12, 0.7],
-      SoftTopW: [14, 0.45],
-      SoftTop: [70, 0.35],
-      Trim: [80, 0.3],
-      SeatSide: [45, 0.5],
+    const weave = upholsteryWeave();
+    weave.anisotropy = an;
+    const grain = {
+      Liner: [weave, 56, 0.48],
+      Pillar: [weave, 56, 0.48],
+      SeatFabric: [weave, 70, 0.85],
+      Sleeve: [weave, 12, 0.6],
+      WheelLeather: [leat, 12, 0.7],
+      SoftTopW: [leat, 14, 0.45],
+      SoftTop: [leat, 70, 0.35],
+      Trim: [leat, 80, 0.3],
+      SeatSide: [leat, 45, 0.5],
     };
-    if (I.leat_n && I.leat_n.width)
-      carGroup.traverse((o) => {
-        if (!o.isMesh) return;
-        for (const m of [].concat(o.material)) {
-          const q = GR[m.name];
-          if (!q || !m.isMeshStandardMaterial || m.userData.grain) continue;
-          m.userData.grain = 1;
-          m.normalMap = leat;
-          m.normalScale.set(q[1], q[1]);
-          const old = m.onBeforeCompile;
-          m.onBeforeCompile = (sh, r) => {
-            if (old) old(sh, r);
-            sh.fragmentShader = sh.fragmentShader.replace(
-              'texture2D( normalMap, vNormalMapUv )',
-              'texture2D( normalMap, vNormalMapUv * ' + q[0].toFixed(1) + ' )',
-            );
-          };
-          m.customProgramCacheKey = () => 'grain' + q[0];
-          m.needsUpdate = true;
-        }
-      });
-    if (ENV.on) {
-      envPatchScene();
-      envApply();
-    }
+    carGroup.traverse((o) => {
+      if (!o.isMesh) return;
+      for (const m of [].concat(o.material)) {
+        const surface = grain[m.name];
+        if (!surface || !m.isMeshStandardMaterial || m.normalMap) continue;
+        const [texture, repeat, strength] = surface;
+        if (!texture.image?.width) continue;
+        m.normalMap = texture.clone();
+        m.normalMap.repeat.setScalar(repeat);
+        m.normalScale.setScalar(strength);
+        m.needsUpdate = true;
+      }
+    });
+    if (ENV.on) envPatchScene();
   });
 }
 

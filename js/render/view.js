@@ -59,17 +59,22 @@ export function init3D() {
       fog: false,
       vertexShader:
         'varying vec3 d; void main(){ d = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      uniforms: { skyPhoto: { value: null }, skyRotation: { value: 0 } },
       fragmentShader: v2
-        ? 'varying vec3 d; float kH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }' +
-          ' float kN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(kH(i), kH(i + vec2(1.0, 0.0)), f.x), mix(kH(i + vec2(0.0, 1.0)), kH(i + vec2(1.0, 1.0)), f.x), f.y); }' +
-          ' float kF(vec2 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { v += a * kN(p); p = p * 2.03 + vec2(1.7, 9.2); a *= 0.5; } return v; }' +
-          ' void main(){ vec3 n = normalize(d); float h = clamp(n.y, 0.0, 1.0); vec3 sd = normalize(vec3(-0.5, 0.62, 0.35)); float s = max(dot(n, sd), 0.0);' +
-          ' vec3 c = mix(vec3(0.812, 0.886, 0.941), vec3(0.42, 0.62, 0.88), smoothstep(0.0, 0.35, h)); c = mix(c, vec3(0.2, 0.42, 0.8), smoothstep(0.3, 1.0, h));' +
-          ' c = mix(c, vec3(0.93, 0.91, 0.86), pow(s, 6.0) * 0.35 * (1.0 - h * 0.6)); c += vec3(1.0, 0.92, 0.75) * (pow(s, 900.0) * 3.0 + pow(s, 60.0) * 0.18 + pow(s, 12.0) * 0.06);' +
-          ' if (n.y > 0.0) { vec2 p = n.xz / (n.y + 0.18) * 0.75 + vec2(4.0, 2.0); float f = kF(p), cov = smoothstep(0.44, 0.64, f), lit = kF(p * 1.9 + sd.xz * 0.35);' +
-          ' vec3 cc = mix(vec3(0.68, 0.72, 0.79), vec3(1.0, 0.985, 0.96), clamp(0.6 + (f - lit) * 2.2 + s * 0.25, 0.0, 1.0));' +
-          ' c = mix(c, cc, cov * smoothstep(0.01, 0.14, n.y) * 0.9); }' +
-          ' gl_FragColor = vec4(c, 1.0); }'
+        ? `uniform sampler2D skyPhoto;
+           uniform float skyRotation;
+           varying vec3 d;
+           void main() {
+             vec3 n = normalize(d);
+             float h = max(n.y, 0.0);
+             float u = (atan(n.z, n.x) - skyRotation) / 6.2831853 + 0.5;
+             float v = mix(0.704, 0.998, asin(h) / 1.5707963);
+             vec3 radiance = texture2D(skyPhoto, vec2(fract(u), v)).rgb;
+             vec3 cloud = pow(radiance / (radiance + vec3(0.65)), vec3(0.4545));
+             vec3 c = mix(vec3(0.812, 0.886, 0.941), cloud, smoothstep(0.0, 0.19, h));
+             float sun = max(dot(n, normalize(vec3(-100.0, 124.0, 70.0))), 0.0);
+             c += vec3(1.0, 0.87, 0.66) * (pow(sun, 5800.0) * 1.3 + pow(sun, 90.0) * 0.17);
+             gl_FragColor = vec4(c, 1.0); }`
         : 'varying vec3 d; void main(){ vec3 n = normalize(d); float h = clamp(n.y, 0.0, 1.0); vec3 c = mix(vec3(0.812, 0.886, 0.941), vec3(0.27, 0.52, 0.86), pow(h, 0.5)); float s = max(dot(n, normalize(vec3(-0.5, 0.62, 0.35))), 0.0); c += vec3(1.0, 0.93, 0.78) * (pow(s, 700.0) * 2.0 + pow(s, 24.0) * 0.22); gl_FragColor = vec4(c, 1.0); }',
     }),
   );
@@ -117,6 +122,7 @@ export function init3D() {
     hm.userData.keep = true;
     SIM.sky.add(hm);
   }
+  SIM.sky.renderOrder = 1;
   scene.add(SIM.sky);
   if (!v2) {
     const cc = document.createElement('canvas');
@@ -197,6 +203,9 @@ export function init3D() {
   size();
   envInit();
 }
+const mirrorFrustum = new THREE.Frustum();
+const localViewProjection = new THREE.Matrix4();
+
 export function render() {
   carGroup.position.set(P.x - Math.cos(P.h) * CAR.cRear, 0, P.z - Math.sin(P.h) * CAR.cRear);
   carGroup.rotation.y = -P.h;
@@ -259,12 +268,17 @@ export function render() {
   vehSync(TR.time);
   envFrame();
   SIM.frame++;
-  const ms3 = cockpit.mirrors;
-  const list = [ms3[0], ms3[1 + (SIM.frame & 1)]];
+  camera.updateMatrix();
+  localViewProjection.copy(camera.matrix).invert().premultiply(camera.projectionMatrix);
+  mirrorFrustum.setFromProjectionMatrix(localViewProjection);
   envMirror(true);
-  for (const m of list) {
-    renderer.setRenderTarget(m.rt);
-    renderer.render(scene, m.cam);
+  for (const [i, m] of cockpit.mirrors.entries()) {
+    const visible = mirrorFrustum.intersectsSphere(m.bounds);
+    if (visible && (!m.inView || i === 0 || i === 1 + (SIM.frame & 1) || P.lookAt === m.key)) {
+      renderer.setRenderTarget(m.rt);
+      renderer.render(scene, m.cam);
+    }
+    m.inView = visible;
   }
   envMirror(false);
   renderer.shadowMap.needsUpdate = true;

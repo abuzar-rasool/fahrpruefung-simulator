@@ -303,3 +303,30 @@ test('after a crash, "continue" keeps the weather and the examiner announces the
   assert.equal(r.planSaid, false);
   await g.page.context().close();
 });
+
+test('wet starts keep textured asphalt and junctions face the daylight', ONE_TEST, async () => {
+  const g = await openGame(br, srv.url, '?seed=7&weather=regen&time=abend&nointro');
+  await g.page.waitForFunction(() =>
+    scene.children.some((o) => o.material?.map?.macro === 0.16 && o.material.normalMap && o.material.vertexColors),
+  );
+  const wrongSide = await g.page.evaluate(() => {
+    const roads = scene.children.filter((o) => o.material?.map?.macro === 0.16 && o.material.vertexColors);
+    let inverted = 0;
+    for (const road of roads) {
+      const p = road.geometry.attributes.position;
+      const index = road.geometry.index.array;
+      for (let i = 0; i < index.length; i += 3) {
+        const a = index[i];
+        const b = index[i + 1];
+        const c = index[i + 2];
+        const normalY =
+          (p.getZ(b) - p.getZ(a)) * (p.getX(c) - p.getX(a)) - (p.getX(b) - p.getX(a)) * (p.getZ(c) - p.getZ(a));
+        if (normalY < -0.001) inverted++;
+      }
+    }
+    return inverted;
+  });
+  assert.equal(wrongSide, 0);
+  assert.deepEqual(g.errors, []);
+  await g.page.context().close();
+});

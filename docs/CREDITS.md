@@ -43,6 +43,6 @@ embedded in the page.
 | Bark Brown 02 (`bark_brown_02`) | Rob Tuytel | https://polyhaven.com/a/bark_brown_02 | CC0 | tree trunks: albedo, normal map |
 | Granite Tile (`granite_tile`) | Charlotte Baglioni | https://polyhaven.com/a/granite_tile | CC0 | kerbstones: detail, normal map |
 | Fabric Leather 02 (`fabric_leather_02`) | Rob Tuytel | https://polyhaven.com/a/fabric_leather_02 | CC0 | cockpit: leather / soft-touch grain (normal map) |
-| German Town Street (HDRI) | Alexander Scholten | https://polyhaven.com/a/german_town_street | CC0 | reflections, clear day |
+| German Town Street (HDRI) | Alexander Scholten | https://polyhaven.com/a/german_town_street | CC0 | clear-day sky and reflections |
 | Dresden Square (HDRI) | Greg Zaal | https://polyhaven.com/a/dresden_square | CC0 | reflections, overcast / rain / fog by day |
 | Stuttgart Suburbs (HDRI) | Andreas Mischok | https://polyhaven.com/a/stuttgart_suburbs | CC0 | reflections, evening |

@@ -87,6 +87,62 @@ function tileTexture(draw, size) {
   t.anisotropy = 8;
   return t;
 }
+function delineatorMesh(count) {
+  const b = new GeoB();
+  const halfWidth = 0.065;
+  const halfDepth = 0.038;
+  const corners = [
+    [-halfDepth, -halfWidth],
+    [-halfDepth, halfWidth],
+    [halfDepth, halfWidth],
+    [halfDepth, -halfWidth],
+  ];
+  const ring = (height, lean) => corners.map(([x, z]) => [x, height + lean * z, z]);
+  const bottom = ring(0, 0);
+  const lowerBand = ring(0.63, 0.38);
+  const upperBand = ring(0.85, 0.38);
+  const cap = ring(1.04, 0.38);
+  for (const [low, high, color] of [
+    [bottom, lowerBand, 0xe2e2d9],
+    [lowerBand, upperBand, 0x242728],
+    [upperBand, cap, 0xf0f0e8],
+  ]) {
+    b.color(color);
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      b.quad(low[i], low[j], high[j], high[i]);
+    }
+  }
+  b.quad(cap[0], cap[1], cap[2], cap[3]);
+  b.color(0xf7f8ed);
+  const x = halfDepth + 0.001;
+  b.quad([-x, 0.67, -0.022], [-x, 0.67, 0.022], [-x, 0.81, 0.022], [-x, 0.81, -0.022]);
+  for (const y of [0.69, 0.79]) {
+    const rim = (i) => [x, y + 0.026 * Math.sin((i * TAU) / 12), 0.026 * Math.cos((i * TAU) / 12)];
+    for (let i = 0; i < 12; i++) b.tri([x, y, 0], rim(i + 1), rim(i));
+  }
+  const post = b.mesh(new THREE.MeshLambertMaterial({ vertexColors: true }));
+  const markers = new THREE.InstancedMesh(post.geometry, post.material, count);
+  markers.name = 'road_delineators';
+  markers.receiveShadow = true;
+  return markers;
+}
+
+function sceneryBlockKey({ x, z }) {
+  return Math.floor(x / 192) + ',' + Math.floor(z / 192);
+}
+
+function propBlocks(placements, triangles) {
+  if (placements.length * triangles < 12000 || placements.length < 12) return [placements];
+  const blocks = new Map();
+  for (const prop of placements) {
+    const key = sceneryBlockKey(prop);
+    if (!blocks.has(key)) blocks.set(key, []);
+    blocks.get(key).push(prop);
+  }
+  return blocks.values();
+}
+
 function windowTile(style) {
   const t = tileTexture((g) => {
     const r = mulberry32(style === 'shutter' ? 3 : style === 'brick' ? 8 : 4);
@@ -170,13 +226,38 @@ function windowTile(style) {
           g.arc(x + 22, y + h - 14, 14, 0, TAU);
           g.fill();
         }
-        g.fillStyle = 'rgba(255,255,255,0.16)';
+        g.save();
         g.beginPath();
-        g.moveTo(x, y + h * 0.55);
-        g.lineTo(x + w * 0.6, y);
-        g.lineTo(x + w * 0.85, y);
-        g.lineTo(x, y + h * 0.9);
+        g.rect(x, y, w, h);
+        g.clip();
+        const sill = y + h * (0.75 - k * 0.05);
+        g.fillStyle = 'rgba(34,49,55,0.38)';
+        g.beginPath();
+        g.moveTo(x - 2, sill + h);
+        g.lineTo(x - 2, sill - 9);
+        g.lineTo(x + 23, sill - 23);
+        g.lineTo(x + 49, sill - 11);
+        g.lineTo(x + 49, sill - 4);
+        g.lineTo(x + 71, sill - 4);
+        g.lineTo(x + 88, sill - 16);
+        g.lineTo(x + w + 2, sill - 10);
+        g.lineTo(x + w + 2, sill + h);
         g.fill();
+        for (let floor = 0; floor < 2; floor++) {
+          for (let bay = 0; bay < 6; bay++) {
+            g.fillStyle = 'rgba(135,151,155,0.24)';
+            g.fillRect(x + 4 + bay * 17, sill + 4 + floor * 15, 6, 8);
+          }
+        }
+        if (k === 1) {
+          for (const side of [x + 2, x + w - 20]) {
+            for (let fold = 0; fold < 4; fold++) {
+              g.fillStyle = fold % 2 ? 'rgba(107,100,94,0.22)' : 'rgba(254,249,229,0.25)';
+              g.fillRect(side + fold * 5, y, 3, h);
+            }
+          }
+        }
+        g.restore();
         const down = [0.1, 0.45, 0, 0.8][k] * (style === 'shutter' ? 0 : 1);
         if (down > 0) {
           g.fillStyle = '#d8d4cc';
@@ -610,13 +691,21 @@ function leafAtlas() {
         }
       };
       const cy = oy + 128;
-      for (let b = 0; b < 9; b++) {
-        const t = 0.1 + b * 0.09;
-        const x0 = ox + 10 + t * 236;
-        const sd = b % 2 ? 1 : -1;
-        const x1 = x0 + 40 + r() * 30;
-        const y1 = cy + sd * (40 + r() * 40) * (1 - t * 0.6);
-        twig(x0, cy + sd * 4 * t, Math.min(ox + 250, x1), y1, 14, 2);
+      for (const side of [-1, 1]) {
+        for (let b = 0; b < 22; b++) {
+          const t = b / 22;
+          const x = ox + 3 + t * 210;
+          const reach = (1 - t * 0.72) * (91 + r() * 25);
+          const tx = Math.min(ox + 250, x + 28 + reach * 0.4);
+          const ty = cy + side * reach;
+          g.fillStyle = hsl(cl.col[b % cl.col.length], 6 + r() * 7);
+          g.beginPath();
+          g.moveTo(x - 13, cy + side * 3);
+          g.quadraticCurveTo(x + 8, ty - side * 16, tx, ty);
+          g.quadraticCurveTo(tx - 7, ty - side * 27, x + 31, cy - side * 5);
+          g.fill();
+          twig(x, cy, tx, ty, 14, 2);
+        }
       }
       twig(ox + 6, cy, ox + 250, cy + 6, 17, 4);
     } else {
@@ -970,36 +1059,7 @@ function treesBuild(scene, geo) {
     col.setHSL(t.hue, t.sat, t.lum);
     t.c = new Float32Array([col.r, col.g, col.b]);
   }
-  const ig = new THREE.BufferGeometry();
-  const ip = [];
-  const iu = [];
-  const ii = [];
-  for (const [ax, az] of [
-    [1, 0],
-    [0, 1],
-  ]) {
-    const b = ip.length / 3;
-    for (const [u, v] of [
-      [0, 0],
-      [1, 0],
-      [1, 1],
-      [0, 1],
-    ]) {
-      ip.push((u - 0.5) * ax, v, (u - 0.5) * az);
-      iu.push(u, v);
-    }
-    ii.push(b, b + 1, b + 2, b, b + 2, b + 3);
-  }
-  ig.setAttribute('position', new THREE.Float32BufferAttribute(ip, 3));
-  ig.setAttribute('uv', new THREE.Float32BufferAttribute(iu, 2));
-  ig.setIndex(ii);
-  ig.setAttribute(
-    'normal',
-    new THREE.Float32BufferAttribute(
-      ip.map((_, i) => (i % 3 === 1 ? 1 : 0)),
-      3,
-    ),
-  );
+  const ig = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
   const cell = new THREE.InstancedBufferAttribute(new Float32Array(T.list.length * 2), 2);
   ig.setAttribute('iCell', cell);
   const im = new THREE.MeshBasicMaterial({ alphaTest: 0.45, side: THREE.DoubleSide });
@@ -1007,10 +1067,18 @@ function treesBuild(scene, geo) {
   im.onBeforeCompile = (sh) => {
     sh.vertexShader =
       'attribute vec2 iCell;\n' +
-      sh.vertexShader.replace(
-        '#include <uv_vertex>',
-        '#include <uv_vertex>\nvMapUv = (uv * vec2(0.98, 0.98) + vec2(0.01, 0.0) + iCell) * 0.25;',
-      );
+      sh.vertexShader
+        .replace(
+          '#include <uv_vertex>',
+          '#include <uv_vertex>\nvMapUv = (uv * vec2(0.98, 0.98) + vec2(0.01, 0.0) + iCell) * 0.25;',
+        )
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+       vec2 toEye = cameraPosition.xz - (modelMatrix * instanceMatrix[3]).xz;
+       vec2 right = vec2(toEye.y, -toEye.x) * inversesqrt(max(dot(toEye, toEye), 0.001));
+       transformed.xz = right * position.x;`,
+        );
   };
   const imp = new THREE.InstancedMesh(ig, im, T.list.length);
   imp.frustumCulled = false;
@@ -1116,15 +1184,11 @@ export function sceneryUpdate(px, pz, force) {
     } else {
       const s = v.S * t.k;
       const m = t.m;
-      const cs = Math.cos(t.ry + 0.4);
-      const sn = Math.sin(t.ry + 0.4);
       const o = ni * 16;
       IA.fill(0, o, o + 16);
-      IA[o] = cs * s * t.crownWidth;
-      IA[o + 2] = -sn * s * t.crownWidth;
+      IA[o] = s * t.crownWidth;
       IA[o + 5] = s;
-      IA[o + 8] = sn * s * t.crownWidth;
-      IA[o + 10] = cs * s * t.crownWidth;
+      IA[o + 10] = s * t.crownWidth;
       IA[o + 12] = m[12];
       IA[o + 14] = m[14];
       IA[o + 15] = 1;
@@ -1245,7 +1309,7 @@ export function buildScenery(scene) {
   const pick = (arr) => arr[Math.floor(R2() * arr.length)];
   const L = (o) =>
     new THREE.MeshLambertMaterial(Object.assign({ vertexColors: true, side: THREE.DoubleSide }, o || {}));
-  const G = {
+  const shared = {
     win: new GeoB(),
     winS: new GeoB(),
     brick: new GeoB(),
@@ -1255,6 +1319,12 @@ export function buildScenery(scene) {
     field: new GeoB(),
     sign: new GeoB(),
     trim: new GeoB(),
+  };
+  const detailBlocks = new Map();
+  const houseGeometry = (b) => {
+    const key = sceneryBlockKey(b);
+    if (!detailBlocks.has(key)) detailBlocks.set(key, { ...shared, plain: new GeoB(), trim: new GeoB() });
+    return detailBlocks.get(key);
   };
   const geo = propsLoad();
   const PL = {};
@@ -1431,19 +1501,20 @@ export function buildScenery(scene) {
     house(b);
     const P = (a, f, y) => [x + b.ax * a + b.fx * f, y, z + b.az * a + b.fz * f];
     const hd = depth / 2;
-    G.plain.color(0x5a5f64);
-    G.plain.quad(
+    shared.plain.color(0x5a5f64);
+    shared.plain.quad(
       P(-width / 2 - 4, hd, 0.04),
       P(width / 2 + 4, hd, 0.04),
       P(width / 2 + 4, hd + forecourt, 0.04),
       P(-width / 2 - 4, hd + forecourt, 0.04),
     );
-    G.plain.color(0xf2f2ee);
-    for (let a = -width / 2; a <= width / 2; a += 2.6) G.plain.box(P, a - 0.06, a + 0.06, hd + 1, hd + 6, 0.04, 0.06);
-    G.plain.color(0x2f6f78);
-    G.plain.box(P, -6, 6, hd, hd + 2.4, 3.05, 3.3);
-    G.plain.color(0xc9ced3);
-    for (const a of [-5.6, 5.6]) G.plain.box(P, a - 0.08, a + 0.08, hd + 2.2, hd + 2.36, 0.3, 3.05);
+    shared.plain.color(0xf2f2ee);
+    for (let a = -width / 2; a <= width / 2; a += 2.6)
+      shared.plain.box(P, a - 0.06, a + 0.06, hd + 1, hd + 6, 0.04, 0.06);
+    shared.plain.color(0x2f6f78);
+    shared.plain.box(P, -6, 6, hd, hd + 2.4, 3.05, 3.3);
+    shared.plain.color(0xc9ced3);
+    for (const a of [-5.6, 5.6]) shared.plain.box(P, a - 0.08, a + 0.08, hd + 2.2, hd + 2.36, 0.3, 3.05);
     const flags = [
       [0x1f3f8f, 0x1f3f8f, 0x1f3f8f],
       [0x111111, 0xd0202f, 0xf3c300],
@@ -1452,12 +1523,12 @@ export function buildScenery(scene) {
     flags.forEach((cols, i) => {
       const a = -width / 2 - 2.5 + i * 1.6;
       const f = hd + forecourt - 1.2;
-      G.plain.color(0xd8dcdf);
-      G.plain.box(P, a - 0.05, a + 0.05, f - 0.05, f + 0.05, 0, 8);
+      shared.plain.color(0xd8dcdf);
+      shared.plain.box(P, a - 0.05, a + 0.05, f - 0.05, f + 0.05, 0, 8);
       cols.forEach((c, k) => {
-        G.plain.color(c);
-        G.plain.box(P, a + 0.06, a + 0.1, f - 0.02, f + 0.02, 7.6 - (k + 1) * 0.6, 7.6 - k * 0.6);
-        G.plain.box(P, a + 0.06, a + 1.3, f - 0.015, f + 0.015, 7.6 - (k + 1) * 0.6, 7.6 - k * 0.6);
+        shared.plain.color(c);
+        shared.plain.box(P, a + 0.06, a + 0.1, f - 0.02, f + 0.02, 7.6 - (k + 1) * 0.6, 7.6 - k * 0.6);
+        shared.plain.box(P, a + 0.06, a + 1.3, f - 0.015, f + 0.015, 7.6 - (k + 1) * 0.6, 7.6 - k * 0.6);
       });
     });
     const c = document.createElement('canvas');
@@ -1481,6 +1552,7 @@ export function buildScenery(scene) {
     scene.add(sign);
   }
   function house(b) {
+    const G = houseGeometry(b);
     const P = (a, f, y) => [b.x + b.ax * a + b.fx * f, y, b.z + b.az * a + b.fz * f];
     const W = (a, f) => [b.x + b.ax * a + b.fx * f, b.z + b.az * a + b.fz * f];
     const ry = Math.atan2(b.fx, b.fz);
@@ -1617,8 +1689,8 @@ export function buildScenery(scene) {
     wall(g, hw, -hd, -hw, -hd, 0.3, H, nu, b.floors, 0.9);
     wall(g, hw, hd, hw, -hd, 0.3, H, nd, b.floors, 0.94);
     wall(g, -hw, -hd, -hw, hd, 0.3, H, nd, b.floors, 0.94);
-    if (timber) halfTimber(b, P, hw, hd, H, nu, shop);
-    if (flat) flatRoof(P, hw, hd, H, wc, shade);
+    if (timber) halfTimber(G, b, P, hw, hd, H, nu, shop);
+    if (flat) flatRoof(G, P, hw, hd, H, wc, shade);
     else {
       const o = 0.5;
       const rh = b.dp * (b.urban ? 0.24 : wr(0.3, 0.42)) * b.lk.roofK;
@@ -1764,7 +1836,7 @@ export function buildScenery(scene) {
       put('satdish', w3[0], w3[1], ry + rr(-0.6, 0.6), { y: 0.3 + 3 * Math.max(1, b.floors - 1) + 0.8 });
     }
     b.da = da;
-    if (b.hedge) frontGarden(b, P, W, ry, hw, hd, da);
+    if (b.hedge) frontGarden(G, b, P, W, ry, hw, hd, da);
     else if (!b.urban && !b.bay && da != null) {
       const fb = hd + b.front - b.sd - 0.3;
       G.plain.color(0xb3ada2);
@@ -1778,7 +1850,7 @@ export function buildScenery(scene) {
       }
     }
   }
-  function flatRoof(P, hw, hd, H, wc, shade) {
+  function flatRoof(G, P, hw, hd, H, wc, shade) {
     G.plain.color(0x6d7074);
     G.plain.box(P, -hw, hw, -hd, hd, H - 0.1, H + 0.05);
     G.plain.color(wc, shade * 0.96);
@@ -1801,7 +1873,7 @@ export function buildScenery(scene) {
     G.plain.color(0x838a8b);
     G.plain.box(P, unit - 0.81, unit + 0.81, -0.5, 0.5, H + 0.97, H + 1.04);
   }
-  function halfTimber(b, P, hw, hd, H, nu, shop) {
+  function halfTimber(G, b, P, hw, hd, H, nu, shop) {
     const y0 = shop ? 3.3 : 0.3;
     const bw = b.w / nu;
     const f = hd + 0.045;
@@ -1830,7 +1902,7 @@ export function buildScenery(scene) {
       G.plain.box(P, sd < 0 ? x : x - T, sd < 0 ? x + T : x, -hd, hd, y0, H);
     }
   }
-  function frontGarden(b, P, W, ry, hw, hd, da) {
+  function frontGarden(G, b, P, W, ry, hw, hd, da) {
     const f0 = hd + b.front - b.sd - 0.35;
     const kind = R2();
     const seg = 2.5;
@@ -1894,8 +1966,8 @@ export function buildScenery(scene) {
       put('garage', gx, gz, Math.atan2(b.fx, b.fz), { c: pick([0xffffff, 0xf1ece2, 0xe6e8ea, 0xeadfcf]) });
       OBST.push({ x: gx, z: gz, hl: 1.5, hw: 3, c: b.ax, s: b.az });
       const fb = b.dp / 2 + b.front - b.sd;
-      G.plain.color(0xa8a49c);
-      G.plain.quad(
+      shared.plain.color(0xa8a49c);
+      shared.plain.quad(
         P(a - 1.45, fb, 0.045),
         P(a + 1.45, fb, 0.045),
         P(a + 1.45, fFront, 0.045),
@@ -1980,7 +2052,7 @@ export function buildScenery(scene) {
           if (R2() < 0.25 || !kf(e, s + sd * 4, sd)) continue;
           const q = onSide(e, s + sd * 4, sd, e.hw + 1.1);
           if ((W3.lamps || []).some((l) => hyp(l.x - q.x, l.z - q.z) < 5)) continue;
-          put('treeguard', q.x, q.z, q.ry);
+          put('treeguard', q.x, q.z, q.ry, { y: 0.131 });
           streetTrees.push({ x: q.x, z: q.z, k: rr(0.75, 0.95), sp: 6 });
         }
       }
@@ -2149,21 +2221,25 @@ export function buildScenery(scene) {
   };
   for (const k of ['win', 'winS', 'brick', 'shop', 'roof', 'sign']) {
     tex[k].colorSpace = THREE.SRGBColorSpace;
-    if (G[k].n) {
+    if (shared[k].n) {
       const wm = L({ map: tex[k] });
       if (glow[k]) {
-        G[k].useSeed = true;
+        shared[k].useSeed = true;
         wm.userData.envWin = glow[k][0];
         wm.userData.envWinMap = glow[k][1] || tex[k];
       }
-      scene.add(G[k].mesh(wm));
+      scene.add(shared[k].mesh(wm));
     }
   }
-  scene.add(G.plain.mesh(L()));
-  if (G.trim.n) {
-    const tm = G.trim.mesh(L());
-    tm.castShadow = false;
-    scene.add(tm);
+  const masonry = L();
+  const mouldings = L();
+  for (const block of [shared, ...detailBlocks.values()]) {
+    if (block.plain.n) scene.add(block.plain.mesh(masonry));
+    if (block.trim.n) {
+      const mesh = block.trim.mesh(mouldings);
+      mesh.castShadow = false;
+      scene.add(mesh);
+    }
   }
   for (const k of FIELD_KINDS)
     if (FG[k].n) {
@@ -2317,24 +2393,24 @@ export function buildScenery(scene) {
     const g = geo[name];
     const list = PL[name];
     if (!g || !list.length) continue;
-    const im = new THREE.InstancedMesh(g, mats[name] || mats.base, list.length);
-    const tint = true;
-    list.forEach((q, i) => {
-      d.position.set(q.x, q.y || 0, q.z);
-      d.rotation.set(0, q.ry || 0, 0);
-      if (Array.isArray(q.s)) d.scale.set(q.s[0], q.s[1], q.s[2]);
-      else d.scale.setScalar(q.s || 1);
-      d.updateMatrix();
-      im.setMatrixAt(i, d.matrix);
-      if (tint) im.setColorAt(i, col.setHex(q.c == null ? 0xffffff : q.c).convertSRGBToLinear());
-    });
-    im.frustumCulled = false;
-    im.castShadow = !/glass|lit|poster|satdish/.test(name);
-    im.receiveShadow = true;
-    im.name = 'prop_' + name;
-    if (/^(bin|bollard|bikerack|bicycle|wheeliebin|satdish|postbox|cabinet|treeguard|fence_metal)$/.test(name))
-      im.layers.set(1);
-    scene.add(im);
+    for (const block of propBlocks(list, g.index.count / 3)) {
+      const im = new THREE.InstancedMesh(g, mats[name] || mats.base, block.length);
+      block.forEach((q, i) => {
+        d.position.set(q.x, q.y || 0, q.z);
+        d.rotation.set(0, q.ry || 0, 0);
+        if (Array.isArray(q.s)) d.scale.set(q.s[0], q.s[1], q.s[2]);
+        else d.scale.setScalar(q.s || 1);
+        d.updateMatrix();
+        im.setMatrixAt(i, d.matrix);
+        im.setColorAt(i, col.setHex(q.c == null ? 0xffffff : q.c).convertSRGBToLinear());
+      });
+      im.computeBoundingSphere();
+      im.castShadow = !/glass|lit|poster|satdish/.test(name);
+      im.receiveShadow = true;
+      im.name = 'prop_' + name;
+      if (/^(bikerack|satdish|postbox|cabinet|treeguard|fence_metal)$/.test(name)) im.layers.set(1);
+      scene.add(im);
+    }
   }
 
   const posts = [];
@@ -2344,30 +2420,22 @@ export function buildScenery(scene) {
         for (const sd of [1, -1]) {
           const p = e.poly.at(s);
           const o = e.hw + 0.7;
-          posts.push({ x: p.x - p.dz * sd * o, z: p.z + p.dx * sd * o, h: Math.atan2(p.dz, p.dx) });
+          posts.push({
+            x: p.x - p.dz * sd * o,
+            z: p.z + p.dx * sd * o,
+            h: Math.atan2(p.dz, p.dx) + (sd < 0 ? Math.PI : 0),
+          });
         }
-  const pm = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(0.05, 1, 0.12).translate(0, 0.5, 0),
-    new THREE.MeshLambertMaterial({ color: 0xf4f4f0 }),
-    posts.length,
-  );
-  const pb = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(0.06, 0.24, 0.13),
-    new THREE.MeshLambertMaterial({ color: 0x1a1a1a }),
-    posts.length,
-  );
+  const markers = delineatorMesh(posts.length);
   posts.forEach((q, i) => {
     d.rotation.set(0, -q.h, 0);
     d.scale.set(1, 1, 1);
     d.position.set(q.x, 0, q.z);
     d.updateMatrix();
-    pm.setMatrixAt(i, d.matrix);
-    d.position.y = 0.78;
-    d.updateMatrix();
-    pb.setMatrixAt(i, d.matrix);
+    markers.setMatrixAt(i, d.matrix);
   });
-  pm.frustumCulled = pb.frustumCulled = false;
-  scene.add(pm, pb);
+  markers.computeBoundingSphere();
+  scene.add(markers);
 
   buildDecals(scene, M, rows);
   scene.traverse((o) => {
@@ -2397,6 +2465,7 @@ export const DECAL = {
   ao: [512, 384, 256, 256],
   grime: [768, 384, 256, 256],
   cobble: [0, 640, 512, 256],
+  treeGrate: [0, 896, 128, 128],
   tag0: [512, 640, 256, 192],
   tag1: [768, 640, 256, 192],
   tag2: [512, 832, 256, 192],
@@ -2598,6 +2667,28 @@ function decalAtlas() {
     }
     g.restore();
   }
+  g.save();
+  g.translate(64, 960);
+  g.fillStyle = '#625f56';
+  g.fillRect(-61, -61, 122, 122);
+  g.fillStyle = '#413c31';
+  g.fillRect(-57, -57, 114, 114);
+  for (let z = -54; z <= 54; z += 6) {
+    for (let x = -54; x <= 54; x += 6) {
+      if (x * x + z * z < 19 * 19) continue;
+      g.fillStyle = '#282925';
+      g.fillRect(x, z, 4, 4);
+      g.fillStyle = '#696961';
+      g.fillRect(x, z + 4, 4, 1);
+    }
+  }
+  g.strokeStyle = '#262722';
+  g.lineWidth = 2;
+  g.strokeRect(-57, -57, 114, 114);
+  g.beginPath();
+  g.arc(0, 0, 20, 0, TAU);
+  g.stroke();
+  g.restore();
   const tagC = ['#1a1a1c', '#2a4fb0', '#b02a3a', '#1c7a55'];
   for (let k = 0; k < 4; k++) {
     const ox = 512 + (k % 2) * 256;
@@ -2682,6 +2773,9 @@ function buildDecals(scene, M, rows) {
       q[3],
     );
   };
+  for (const q of SCENERY.PL.treeguard || []) {
+    flat(DECAL.treeGrate, q.x, q.z, Math.cos(q.ry), -Math.sin(q.ry), 0.82, 0.82, q.y + 0.012, 1);
+  }
   const strip = (cell, poly, s0, s1, off, hw, y, tint, across) => {
     const n = Math.max(1, Math.ceil((s1 - s0) / 3));
     gd.color(0xffffff, tint == null ? 1 : tint);

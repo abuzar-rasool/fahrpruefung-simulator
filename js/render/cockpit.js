@@ -4,6 +4,7 @@ import { TAU, clamp, kmh } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { TR } from '../sim/traffic.js';
 import { EX } from '../sim/examiner.js';
+import { demisterVents, wheelControls, wheelLacing } from './cabin-detail.js';
 import { MG } from './world.js';
 import { CAR, P } from '../sim/player.js';
 
@@ -70,16 +71,19 @@ export function buildCockpit(car, renderer) {
   let body = null;
   if (model) {
     model.traverse((o) => {
-      if (o.isMesh)
+      if (o.isMesh) {
+        o.receiveShadow = !o.material.transparent;
+        o.castShadow = /^(Liner|Pillar)$/.test(o.material.name);
         for (const m of [].concat(o.material))
           if (!m.map && !m.vertexColors && !m.userData.lin) {
             m.color.convertLinearToSRGB();
             m.userData.lin = true;
           }
+      }
     });
-    g.add(model);
+    g.add(model, demisterVents());
     const w = part('Wheel');
-    if (w) spin.add(w);
+    if (w) spin.add(w, wheelLacing(), wheelControls());
     const col = part('Column');
     if (col) yawG.add(col);
     const hm = part('Hands');
@@ -247,7 +251,19 @@ export function buildCockpit(car, renderer) {
       ov.position.z = 0.0006;
       pl.add(ov);
     }
-    mirrors.push({ rt, cam, pl, hs, at, yaw, mm, key: ['mirror', 'mirrorL', 'mirrorR'][mirrors.length] });
+    const bounds = new THREE.Sphere(at, Math.hypot(w, h) / 2 + 0.01);
+    mirrors.push({
+      rt,
+      cam,
+      pl,
+      hs,
+      at,
+      yaw,
+      mm,
+      bounds,
+      inView: false,
+      key: ['mirror', 'mirrorL', 'mirrorR'][mirrors.length],
+    });
   };
   const anchor = (n, d) => {
     const o = part(n);
