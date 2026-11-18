@@ -125,7 +125,7 @@ function sendPerf() {
     mode: drive.mode,
     town_style: MAP.style,
     frame_ms: median === null ? null : Math.round(median * 10) / 10,
-    fps: median ? Math.round(1000 / median) : null,
+    fps: median ? Math.round(10000 / median) / 10 : null,
     frames: f.length,
     gpu: gpuName(),
   });
