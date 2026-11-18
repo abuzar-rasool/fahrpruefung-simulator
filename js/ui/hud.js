@@ -579,7 +579,8 @@ export function hudUpdate() {
       hint = 'Abblendlicht einschalten: ' + kl('lights') + ' · Switch on the headlights';
     else if (env.rain && !P.wiper && EX.t > 5 && SIM.opt.hint)
       hint = 'Scheibenwischer einschalten: ' + kl('wiper') + ' · Switch on the wipers';
-    else if (SIM.opt.hint && laneGuide() && laneHint(laneGuide())) hint = laneHint(laneGuide());
+    else if (SIM.opt.hint && SIM.flags['practice-lane-hints'] !== false && laneGuide() && laneHint(laneGuide()))
+      hint = laneHint(laneGuide());
     else if (SIM.opt.hint && EX.kerbGap != null && EX.kerbGap < 0.25 && P.v > 0.5 && !P.jx)
       hint = 'Zu dicht am Bordstein – etwas nach links · Too close to the kerb – move a little to the left';
     else if (EX.task && EX.task.corner && SIM.opt.hint) {
