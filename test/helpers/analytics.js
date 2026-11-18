@@ -10,6 +10,8 @@ export const FAKE = `window.posthog = {
   opt_out_capturing() { this.out = true; },
   set_config(c) { this.configs.push(c); },
   reloadFeatureFlags() { this.flagsReloaded++; },
+  startSessionRecording() { this.recording = true; this.recStarts = (this.recStarts || 0) + 1; },
+  stopSessionRecording() { this.recording = false; },
   onFeatureFlags(cb) { cb(); },
   isFeatureEnabled(f) { return f === 'practice-lane-hints' ? false : undefined; },
   capture(e, p, o) { this.calls.push({ e, p: p || {}, o, out: this.out }); },

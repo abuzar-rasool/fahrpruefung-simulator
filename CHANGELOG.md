@@ -51,6 +51,8 @@ release, **v1.0.0**. Until then the version is 0.x.
   same visit captures again; events are no longer doubled when analytics is initialised twice.
 - `drive_summary` once per drive with numbers on how people drive (speed against the limit, hard brakes, kerb
   touches, swerves, steering reversals, stops, stalls, crashes, mirror and shoulder checks per turn).
+- Session replay after consent, only during drives: 20 % of drives, at least 30 s, 3D view at 2 fps, camera and
+  head-tracking views blocked, inputs masked, kept 30 days.
 - Privacy policy page (`privacy.html`, German with English summaries), linked from the menu and part of the public
   build: hosting, local storage, camera, and the consent-only usage statistics.
 - The drive starts in the parking bay of a test centre (Prüfstelle) on a street at the edge of town, in a small
