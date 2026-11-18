@@ -89,7 +89,7 @@ test('analytics: a blocked PostHog script changes nothing in the game', ONE_TEST
     ANALYTICS.key = 'phc_test';
     analyticsInit();
   });
-  await g.page.click('#consentYes');
+  await g.page.locator('#consentYes').dispatchEvent('click');
   await g.page.waitForTimeout(500);
   const t = await g.page.evaluate(() => {
     startDrive('exam');
