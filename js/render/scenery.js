@@ -1895,11 +1895,8 @@ export function buildScenery(scene) {
     G.plain.box(P, -hw, hw, hd, f, H - T, H);
     for (let i = 0; i <= nu; i++) {
       const a = -hw + i * bw;
-      G.plain.box(P, Math.max(-hw, a - T / 2), Math.min(hw, a + T / 2), hd, f, y0, H);
-    }
-    for (const sd of [-1, 1]) {
-      const x = sd * hw;
-      G.plain.box(P, sd < 0 ? x : x - T, sd < 0 ? x + T : x, -hd, hd, y0, H);
+      const corner = i === 0 || i === nu;
+      G.plain.box(P, a - T / 2, a + T / 2, corner ? hd - T / 2 : hd, f, y0, H);
     }
   }
   function frontGarden(G, b, P, W, ry, hw, hd, da) {
