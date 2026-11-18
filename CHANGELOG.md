@@ -6,6 +6,9 @@ release, **v1.0.0**. Until then the version is 0.x.
 ## Unreleased (towards v1.0.0)
 
 ### Changed
+- Layout fixes on small screens: on phones the menu card fits the screen (the head-tracking button moves under its
+  text), and the speed bar, look buttons and mini map fit without being cut off; below 1100 px the examiner's card no
+  longer slides under the navigation box. The report now names practice drives ("Üben mit Hilfen") under Fahrart.
 - Docs trimmed: the duplicate `assets/CREDITS.md` is gone (its table is in `docs/CREDITS.md`), the coding rules live
   only in `docs/CONVENTIONS.md` (CONTRIBUTING links to them), and an outdated note in the credits is fixed.
 - Code audit: removed the head-tracking research notes (now built in), a dead function (`envSet`), two unread
