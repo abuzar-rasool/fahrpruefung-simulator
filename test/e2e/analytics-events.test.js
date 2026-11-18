@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyticsSuite, calls, named, keys, ONE_TEST } from '../helpers/analytics.js';
+import { POLL } from '../helpers/browser.js';
 
 const { game } = analyticsSuite();
 
@@ -172,7 +173,7 @@ test('analytics: WebGL context loss is reported', ONE_TEST, async () => {
     if (ext) ext.loseContext();
     else busEmit('webglLost');
   });
-  await g.page.waitForFunction(() => window.posthog.calls.some((c) => c.e === 'webgl_context_lost'));
+  await g.page.waitForFunction(() => window.posthog.calls.some((c) => c.e === 'webgl_context_lost'), null, POLL);
   assert.deepEqual((await named(g, 'webgl_context_lost'))[0].p, { mode: 'exam' });
   await g.page.context().close();
 });

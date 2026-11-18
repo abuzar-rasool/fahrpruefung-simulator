@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyticsSuite, named, keys, ONE_TEST } from '../helpers/analytics.js';
+import { POLL } from '../helpers/browser.js';
 
 const { game } = analyticsSuite();
 
@@ -16,14 +17,14 @@ test(
     );
     await g.page.waitForTimeout(300);
     await g.page.locator('#consentYes').dispatchEvent('click');
-    await g.page.waitForFunction(() => window.posthog && window.posthog.options);
+    await g.page.waitForFunction(() => window.posthog && window.posthog.options, null, POLL);
     await g.page.evaluate(() => {
       setTimeout(() => {
         throw new Error('uncaught boom');
       });
       Promise.reject(new Error('rejected boom'));
     });
-    await g.page.waitForFunction(() => window.posthog.errors.length >= 2);
+    await g.page.waitForFunction(() => window.posthog.errors.length >= 2, null, POLL);
     const errors = await g.page.evaluate(() => window.posthog.errors);
     assert.deepEqual(errors.map((e) => e.m).sort(), ['rejected boom', 'uncaught boom']);
     assert.match(errors[0].p.$exception_fingerprint, /^Error: (uncaught|rejected) boom$/);

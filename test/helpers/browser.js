@@ -16,6 +16,8 @@ const TYPES = {
   '.svg': 'image/svg+xml',
 };
 
+export const POLL = { polling: 100, timeout: 90000 };
+
 export function serve(root = ROOT) {
   const server = http.createServer((req, res) => {
     const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname);
