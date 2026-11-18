@@ -6,6 +6,11 @@ release, **v1.0.0**. Until then the version is 0.x.
 ## Unreleased (towards v1.0.0)
 
 ### Changed
+- Phones and tablets can drive: an on-screen steering wheel (drag, it centres itself), gas and brake pedals to hold,
+  and the indicator arrows, gear, handbrake, lights, wipers, mirror and shoulder checks in the HUD can be tapped (the
+  look buttons stay visible in the test drive). Pause and "repeat" buttons, a compact landscape layout, and a request
+  to turn the phone sideways when it is held upright. Hints name the buttons instead of keys. Analytics reports
+  `input_device: touch`.
 - README: a "How a test drive goes" strip (choose the test, drive with the examiner, get the record sheet) built as
   product illustrations from a real capture of the game; source in `docs/illustrations/fahrsim/`.
 - Layout fixes on small screens: on phones the menu card fits the screen (the head-tracking button moves under its

@@ -24,14 +24,14 @@ export const ACTIONS = [
   { id: 'recenter', de: 'Kopf-Tracking zentrieren', en: 'Re-centre head tracking', keys: ['KeyK'] },
   { id: 'repeat', de: 'Letzte Ansage wiederholen', en: 'Repeat the last instruction', keys: ['KeyI'] },
 ];
-export const INPUT = { held: new Set(), map: {}, mouseX: 0, pressed: [], pad: null };
+export const INPUT = { held: new Set(), map: {}, mouseX: 0, pressed: [], pad: null, touchSteer: null };
 export function inputLoadMap(saved) {
   for (const a of ACTIONS) {
     const own =
       saved && Array.isArray(saved[a.id])
         ? saved[a.id].filter((c) => typeof c === 'string' && /^[A-Za-z0-9]{1,24}$/.test(c))
         : null;
-    INPUT.map[a.id] = (own && own.length ? own : a.keys).concat(['Pad:' + a.id]);
+    INPUT.map[a.id] = (own && own.length ? own : a.keys).concat(['Pad:' + a.id, 'Touch:' + a.id]);
   }
 }
 export const down = (act) => INPUT.map[act].some((c) => INPUT.held.has(c));
@@ -138,6 +138,11 @@ function padRumble(strong, weak, ms) {
   } catch (e) {}
 }
 
+function touchPad() {
+  if (INPUT.touchSteer == null) return null;
+  return { steer: INPUT.touchSteer, gas: null, brake: null, clutch: null, wheel: false, look: null };
+}
+
 export function readControls() {
   return {
     gas: down('gas'),
@@ -147,7 +152,7 @@ export function readControls() {
     clutch: down('clutch'),
     horn: down('horn'),
     kick: INPUT.held.has('ShiftLeft') || INPUT.held.has('ShiftRight'),
-    pad: padRead(),
+    pad: padRead() || touchPad(),
     mouseX: INPUT.mouseX,
     rumble: padRumble,
   };

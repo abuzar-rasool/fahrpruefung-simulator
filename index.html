@@ -195,7 +195,48 @@
     #mapbox { width: 90px; height: 90px; left: 8px; bottom: 124px; }
     #pause .card button { width: 100%; }
   }
+  #touch, #tRotate { display: none; }
+  html.touch #touch { display: block; }
+  #touch button { font: inherit; color: var(--ink); touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  #tWheel { position: fixed; left: max(14px, env(safe-area-inset-left)); bottom: 14px; width: 148px; height: 148px; padding: 8px; border-radius: 50%; background: rgba(18, 21, 25, 0.55); border: 1px solid rgba(255, 255, 255, 0.14); color: #d9dde2; touch-action: none; backdrop-filter: blur(4px); }
+  #tWheel svg { width: 100%; height: 100%; display: block; transition: transform .06s linear; }
+  #tWheel.down { background: rgba(18, 21, 25, 0.75); border-color: var(--sign-yellow); }
+  #tPedals { position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: 14px; display: flex; gap: 10px; align-items: flex-end; }
+  .tPedal { width: 76px; height: 96px; border-radius: 14px; background: rgba(18, 21, 25, 0.62); border: 1px solid rgba(255, 255, 255, 0.16); font-weight: 700; font-size: 13px; display: grid; place-items: end center; padding-bottom: 10px; backdrop-filter: blur(4px); background-image: repeating-linear-gradient(180deg, transparent 0 9px, rgba(255,255,255,.07) 9px 12px); }
+  #tGas { height: 128px; width: 70px; } #tClutch { width: 66px; }
+  .tPedal.down { background-color: rgba(62, 207, 115, 0.45); border-color: var(--ok); } #tBrake.down { background-color: rgba(230, 60, 50, 0.5); border-color: var(--sign-red); } #tClutch.down { background-color: rgba(27, 95, 184, 0.55); border-color: #6aa6ff; }
+  .tPedal .en { display: none; } body.lang-en .tPedal .en { display: inline; } body.lang-en .tPedal .de:not(:only-child) { display: none; }
+  #tShift { display: flex; flex-direction: column; gap: 8px; } #tShift button { width: 52px; height: 46px; border-radius: 12px; background: rgba(18, 21, 25, 0.62); border: 1px solid rgba(255, 255, 255, 0.16); font-size: 18px; }
+  #tShift button:active { border-color: var(--sign-yellow); }
+  #tTop { position: fixed; top: 96px; left: max(16px, env(safe-area-inset-left)); display: flex; gap: 8px; }
+  #tTop button { width: 44px; height: 44px; border-radius: 50%; background: var(--panel); border: 1px solid var(--line); font-size: 17px; line-height: 1; }
+  html.touch #hud .arrow, html.touch #gearbox, html.touch #lpHand, html.touch #lpLight, html.touch #lpWip, html.touch #looks > span { cursor: pointer; touch-action: none; -webkit-user-select: none; user-select: none; }
+  html.touch #hud .arrow { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 10px; border: 1px solid #353a41; }
+  html.touch #lamps span { padding: 6px 8px; } html.touch #wheelbar, html.touch #pedals, html.touch #looks span b, html.touch #lpAbs { display: none; }
+  html.touch #looks > span { padding: 9px 14px; border-radius: 10px; }
+  html.touch #looks > span.down { border-color: var(--ok); }
+  html.touch #mapbox { left: max(16px, env(safe-area-inset-left)); bottom: auto; top: 152px; width: 110px; height: 110px; }
+  html.touch #chip { max-height: calc(100dvh - 230px); overflow-y: auto; }
+  #tRotate { position: fixed; inset: 0; z-index: 70; place-items: center; background: rgba(6, 8, 10, 0.86); text-align: center; padding: 24px; }
+  #tRotate svg { width: 72px; height: 72px; color: var(--ink); } #tRotate p { margin: 10px 0 0; font-size: 17px; font-weight: 600; } #tRotate .en { color: var(--dim); font-size: 14px; }
+  @media (orientation: portrait) { html.touch body:has(#drive:not([hidden])) #tRotate { display: grid; } }
+  @media (max-height: 500px) {
+    html.touch #nav { top: 8px; left: max(10px, env(safe-area-inset-left)); transform: scale(.72); transform-origin: top left; }
+    html.touch #score { top: 8px; right: max(10px, env(safe-area-inset-right)); transform: scale(.82); transform-origin: top right; }
+    #tTop { top: 66px; left: max(10px, env(safe-area-inset-left)); }
+    html.touch #instr { top: 8px; max-width: calc(100vw - 360px); padding: 6px 12px; gap: 10px; }
+    html.touch #instr .ic { display: none; } html.touch #instr .de { font-size: 14.5px; } html.touch #instr .en { font-size: 12px; } html.touch #instr .who { display: none; }
+    html.touch #mapbox { top: 118px; left: max(10px, env(safe-area-inset-left)); width: 104px; height: 104px; }
+    html.touch #chip { top: 52px; max-height: calc(100dvh - 190px); }
+    html.touch #toasts { top: 52px; }
+    .screen .card h1 { font-size: 28px; } .screen .card { padding: 18px 20px; }
+    html.touch #hud, html.touch #drive.real #hud { bottom: 6px; transform: translateX(-50%) scale(.7); gap: 12px; opacity: 1; }
+    html.touch #looks { bottom: 74px; font-size: 12px; } html.touch #looks > span span .en { display: none; } html.touch #looks > span { padding: 8px 12px; }
+    html.touch #hint { bottom: 122px; max-width: calc(100vw - 380px); font-size: 13px; }
+    #tWheel { width: 132px; height: 132px; bottom: 10px; } .tPedal { height: 84px; width: 70px; } #tGas { height: 114px; width: 64px; } #tPedals { bottom: 10px; gap: 8px; }
+  }
   #drive.real #nav, #drive.real #mapbox, #drive.real #score, #drive.real #limit, #drive.real #looks, #drive.real #wheelbar, #drive.real #pedals { display: none !important; }
+  html.touch #drive.real #looks { display: flex !important; }
   #drive.real #hud { transform: translateX(-50%) scale(.8); transform-origin: bottom center; opacity: .85; }
   #drive.real #instr { max-width: min(620px, 92vw); }
   .mode .tag { display: inline-block; font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; padding: 1px 7px; border-radius: 9px; background: rgba(0,0,0,.18); margin-bottom: 6px; }
@@ -292,6 +333,17 @@
     <div id="wheelbar" title="Lenkrad"><i id="wheelpos"></i></div>
   </div>
   <div id="camstat" hidden></div>
+  <div id="touch">
+    <div id="tWheel" role="slider" aria-label="Lenkrad · Steering wheel" aria-valuemin="-1" aria-valuemax="1" aria-valuenow="0"><svg id="tWheelRim" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="43" fill="none" stroke="currentColor" stroke-width="9"/><circle cx="50" cy="50" r="11" fill="currentColor"/><path d="M50 61v28M39 50H8M61 50h31" stroke="currentColor" stroke-width="8" stroke-linecap="round"/><path d="M50 4v10" stroke="#f7c600" stroke-width="7" stroke-linecap="round"/></svg></div>
+    <div id="tPedals">
+      <div id="tShift"><button id="tGearUp" type="button" hidden aria-label="Gang hoch · Shift up">▲</button><button id="tGearDn" type="button" hidden aria-label="Gang runter · Shift down">▼</button></div>
+      <button id="tClutch" class="tPedal" type="button" hidden><span class="bi"><span class="de">Kupplung</span><span class="en">Clutch</span></span></button>
+      <button id="tBrake" class="tPedal" type="button"><span class="bi"><span class="de">Bremse</span><span class="en">Brake</span></span></button>
+      <button id="tGas" class="tPedal" type="button"><span class="bi"><span class="de">Gas</span><span class="en">Gas</span></span></button>
+    </div>
+    <div id="tTop"><button id="tRepeat" type="button" aria-label="Ansage wiederholen · Repeat instruction">↻</button><button id="tPause" type="button" aria-label="Pause">❚❚</button></div>
+  </div>
+  <div id="tRotate"><div><svg viewBox="0 0 64 64" aria-hidden="true"><rect x="20" y="8" width="24" height="44" rx="4" fill="none" stroke="currentColor" stroke-width="3"/><path d="M50 40a18 18 0 0 1-14 14M36 50l0 5 5 0" fill="none" stroke="#f7c600" stroke-width="3" stroke-linecap="round"/></svg><p class="bi blk"><span class="de">Bitte das Handy quer halten</span><span class="en">Please turn your phone sideways</span></p></div></div>
 </div>
 <video id="cam" class="ph-no-capture" playsinline muted hidden></video>
 <div id="lookGlow" hidden></div>

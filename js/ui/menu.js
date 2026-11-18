@@ -13,7 +13,7 @@ function introBind() {
   let i = 0;
   const kl = (a) =>
     INPUT.map[a]
-      .filter((c) => !/^Pad:/.test(c))
+      .filter((c) => !/^(Pad|Touch):/.test(c))
       .map(keyLabel)
       .join(' / ');
   const show = () => {
