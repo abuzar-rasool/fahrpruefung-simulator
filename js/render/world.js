@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import './light.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MODELS } from '../data/models.js';
 import { MODELS_TRAFFIC, MODELS_TRAFFIC_META } from '../data/models_traffic.js';

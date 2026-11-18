@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import '../render/light.js';
 import { clamp, escHtml } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { INPUT } from '../input/controls.js';
