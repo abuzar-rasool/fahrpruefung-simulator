@@ -83,7 +83,8 @@ All of them only after consent, on the EU cloud, configured in `loadPosthog()` i
 | Cohorts | Defined in PostHog, for filtering insights | [New learners](https://eu.posthog.com/project/57361/cohorts/335068) (`drives_total` = 1), [Regular learners](https://eu.posthog.com/project/57361/cohorts/335069) (`drives_total` ≥ 3), [Struggling with kerb](https://eu.posthog.com/project/57361/cohorts/335070) (2+ `fault` with `code` `kerb`/`kerbTouch` in 90 days), [Finished an exam](https://eu.posthog.com/project/57361/cohorts/335071) (`drive_ended`, `reason` `finished`, `mode` `exam`) |
 | Annotations | One per release-worthy merge that changes behaviour, at the time its Pages deploy finished | [Annotations](https://eu.posthog.com/project/57361/data-management/annotations); first: "Analytics live" |
 | Early access | An early access feature with its own flag, stage `draft` (hidden) until it is built | [Fault replay (beta)](https://eu.posthog.com/project/57361/early_access_features/01a1eb62-1409-0000-cb40-7a316f61e6a6), flag `fault-replay-beta` |
-| Session replay, heatmaps, autocapture, console logs | **Off**, see "Later" | – |
+| Session replay | Only during drives of consenting players: `startSessionRecording()` on drive start, `stopSessionRecording()` at drive end; project sampling 20 %, minimum 30 s (the API's maximum), retention 30 days (free plan); canvas at 2 fps, quality 0.4; `maskAllInputs`; `#cam`, `#obCv`, `#ob` and every `video` blocked (`ph-no-capture` and `blockSelector`). Free plan: 5,000 recordings a month, hard cap | Session replay |
+| Heatmaps, autocapture, console logs | **Off**, see "Later" | – |
 
 To add another early access item: create it in PostHog (Early access features → New, stage `draft`), which also
 creates its flag; add its key to `FLAGS` in `js/app/analytics.js` and read `SIM.flags['<flag-key>'] === true` in the code; when the feature is built, move
@@ -93,7 +94,8 @@ behaviour, add a project annotation with the PR title at the deploy time.
 ## What we do not collect, on purpose
 
 - No names, e-mail addresses or accounts, and no camera pictures or head-tracking data.
-- No autocapture of clicks and no session recordings: they would record more than we need.
+- No autocapture of clicks and no heatmaps: they would record more than we need. Session replay only during drives,
+  sampled, never the camera.
 - Nothing before the player decides. "No" means a cookieless count of the visit only (page view, page leave, the
   choice); no game events. The choice can be changed in the settings.
 - No free text except the optional survey answer; settings are sent only as fixed option values.
@@ -101,13 +103,11 @@ behaviour, add a project annotation with the PR title at the deploy time.
 
 ## Later, when needed
 
-- Head-tracking set-up success and failures (camera permission, face found).
 - Tips opened and replays watched, once those features exist.
-- Performance (frame rate) on low-end machines.
 - Paywall and pricing events, if a paid version comes.
-- Session replay, heatmaps, autocapture and console-log capture stay **off** (in the code and in the project settings): they record far
-  more than these questions need, they would need a much broader privacy notice, and a WebGL canvas does not replay
-  usefully anyway.
+- Heatmaps, autocapture and console-log capture stay **off** (in the code and in the project settings): they record
+  far more than these questions need and would need a much broader privacy notice. Session replay is on only in the
+  narrow form above; note that a WebGL canvas without `preserveDrawingBuffer` may replay as blank frames.
 
 ## Dashboards in PostHog
 
