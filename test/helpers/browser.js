@@ -69,6 +69,7 @@ export async function waitFor(page, fn, ms = 30000) {
 
 export async function openGame(br, url, query = '?nointro') {
   const page = await (await br.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
+  page.setDefaultTimeout(POLL.timeout);
   const errors = [];
   const failed = [];
   const requests = [];
