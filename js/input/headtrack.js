@@ -31,8 +31,6 @@ export const HT = {
   starting: false,
   box: null,
   rel: null,
-  ext: 0,
-  prov: false,
   jit: 0,
   snap: null,
   armed: true,
@@ -42,7 +40,6 @@ export const HT = {
   leanB: 0,
   leanFB: 0,
   gaze: null,
-  eyeZone: null,
 };
 export const HT_CFG = {
   mode: 'direct',
@@ -52,8 +49,6 @@ export const HT_CFG = {
   mirA: 0.24,
   trig: 0.35,
   holdMs: 120,
-  trigMin: 0.12,
-  trigFrac: 0.7,
   fastV: 1.4,
   fast: 0.3,
   fastGap: 0.02,
@@ -69,7 +64,6 @@ export const HT_CFG = {
   lean: 0.06,
   leanF: 0.03,
   contMax: 1.08,
-  eye: { head: 0.1, headI: 0.05, blink: 0.5, sep: 0.12, k: 0.35, hyst: 1.3 },
   cueTrain: true,
 };
 export const htMode = () => (SIM.opt && SIM.opt.htMode) || HT_CFG.mode;
@@ -178,15 +172,12 @@ export function htStop() {
   HT.on = false;
   HT.face = false;
   HT.box = null;
-  HT.ext = 0;
   HT.dsh = null;
   HT.dLock = 0;
   HT.dHold = 0;
   HT.rel = null;
   HT.snap = null;
   HT.snapPending = null;
-  HT.gaze = null;
-  HT.eyeZone = null;
   if (HT.stream) {
     for (const t of HT.stream.getTracks()) t.stop();
     HT.stream = null;
@@ -238,7 +229,6 @@ function htPose(res) {
   return { yaw, pitch: Math.asin(clamp((midY - nose.y) / halfH, -1, 1)), x: ex * 0.55, w: halfW * 4, src: 'landmarks' };
 }
 
-const HT_FRAC = { mirror: 0.4, mirL: 0.45, mirR: 0.68, shL: 1, shR: 1 };
 export const HT_TGT = {
   mirror: [-0.72, 0.2],
   mirL: [0.7, -0.2],
@@ -246,42 +236,6 @@ export const HT_TGT = {
   shL: [1.85, 0],
   shR: [-1.85, 0],
 };
-let htKc = null;
-let htKcFor = null;
-function htKnots(cal) {
-  if (htKcFor === cal) return htKc;
-  htKcFor = cal;
-  htKc = null;
-  if (!cal || !cal.pts) return null;
-  const side = (keys, amax) => {
-    const out = [[0, 0, 0, 0]];
-    let prev = 0;
-    for (const k of keys) {
-      const t = HT_TGT[k];
-      const v = Math.abs(t[0]);
-      const p = cal.pts[k];
-      let a = p && isFinite(p.y) ? Math.abs(p.y) : amax * HT_FRAC[k];
-      a = Math.max(a, prev + 0.03, 0.07);
-      out.push([a, v, p && isFinite(p.p) ? p.p : 0, t[1]]);
-      prev = a;
-    }
-    return out;
-  };
-  htKc = { l: side(['mirL', 'shL'], cal.l || 0.42), r: side(['mirror', 'mirR', 'shR'], cal.r || 0.42) };
-  return htKc;
-}
-const HT_DIRL = [
-  [12, 40],
-  [16, 52],
-  [20, 62],
-  [26, 132],
-];
-const HT_DIRR = [
-  [14, 58],
-  [17, 64],
-  [20, 68],
-  [26, 132],
-];
 const HT_DIR = {
   enter: 23,
   fast: 29,
@@ -341,45 +295,6 @@ function htDirect(ya, pa, dt, now) {
   if (S) return { yaw: (S.side * D.view) / 57.3, pitch: 0 };
   if (!free) return { yaw: 0, pitch };
   return { yaw: (side * htDirCurve(aDeg, ya > 0 ? D.knL : D.knR, dz)) / 57.3, pitch };
-}
-function htMap(ya, pa) {
-  const cal = null;
-  const g = HT.prov ? 1 : (SIM.opt.htGain || 4) / 4;
-  const K = htKnots(cal);
-  if (K) {
-    const k = ya > 0 ? K.l : K.r;
-    const a = Math.abs(ya) * g;
-    const dz = Math.min(Math.max(HT.deadzone, HT_CFG.jitK * HT.jit), k[1][0] * 0.6);
-    let i = 1;
-    while (i < k.length - 1 && a > k[i][0]) i++;
-    const A = k[i - 1];
-    const B = k[i];
-    const u = i === 1 ? Math.max(0, (a - dz) / (B[0] - dz)) : (a - A[0]) / (B[0] - A[0]);
-    const uc = Math.min(1, u);
-    const uy = i === 1 ? Math.pow(u, 1.3) : Math.min(u, 2.5);
-    const yaw = Math.sign(ya) * Math.min(2.3, A[1] + (B[1] - A[1]) * uy);
-    const dp = pa - (A[2] + (B[2] - A[2]) * uc);
-    const pt = A[3] + (B[3] - A[3]) * uc;
-    return { yaw, pitch: clamp(pt + Math.sign(dp) * Math.max(0, Math.abs(dp) - 0.05) * 1.4, -0.5, 0.6) };
-  }
-  const kn = ya > 0 ? HT_DIRL : HT_DIRR;
-  const a = Math.abs(ya) * g * 57.3;
-  const dz = Math.max(HT.deadzone, HT_CFG.jitK * HT.jit) * 57.3;
-  let yawD = kn[kn.length - 1][1];
-  if (a <= dz) yawD = 0;
-  else if (a < kn[0][0]) yawD = kn[0][1] * Math.pow((a - dz) / (kn[0][0] - dz), 1.5);
-  else
-    for (let i = 1; i < kn.length; i++)
-      if (a < kn[i][0]) {
-        const A = kn[i - 1];
-        const B = kn[i];
-        const u = (a - A[0]) / (B[0] - A[0]);
-        yawD = A[1] + (B[1] - A[1]) * (i === kn.length - 1 ? u * u * (3 - 2 * u) : u);
-        break;
-      }
-  const yaw = clamp((Math.sign(ya) * yawD) / 57.3, -2.3, 2.3);
-  const pitch = clamp(Math.sign(pa) * Math.max(0, Math.abs(pa) - 0.05) * 1.4, -0.5, 0.6);
-  return { yaw, pitch };
 }
 
 function htDead() {
@@ -476,38 +391,6 @@ function htGaze(res) {
     blink: Math.max(c.eyeBlinkLeft || 0, c.eyeBlinkRight || 0),
   };
 }
-function htEyeOk(E) {
-  if (!E || !E.c) return false;
-  const S = HT_CFG.eye.sep;
-  const d = (k) => (E[k] ? Math.hypot(E[k][0] - E.c[0], E[k][1] - E.c[1]) : 0);
-  return (
-    d('mirror') >= S &&
-    d('mirrorL') >= S &&
-    d('mirrorR') >= S &&
-    Math.sign(E.mirrorL[0] - E.c[0]) !== Math.sign(E.mirrorR[0] - E.c[0])
-  );
-}
-function htEyeZone(ya) {
-  const E = SIM.opt.htEye;
-  const G = HT.gaze;
-  const C = HT_CFG.eye;
-  if (htMode() !== 'snapEye' || !htEyeOk(E) || !G || G.blink > C.blink) return null;
-  let best = null;
-  let bd = 1;
-  for (const k of ['mirror', 'mirrorL', 'mirrorR']) {
-    const zx = E[k][0] - E.c[0];
-    const zy = E[k][1] - E.c[1];
-    const r = Math.max(C.sep * 0.6, Math.hypot(zx, zy) * 0.55);
-    const d = Math.hypot(G.h - E.c[0] - zx, G.v - E.c[1] - zy) / r / (k === HT.eyeZone ? C.hyst : 1);
-    const head = k === 'mirrorL' ? ya >= C.head : k === 'mirrorR' ? ya <= -C.head : ya <= -C.headI;
-    if (head && d < bd) {
-      bd = d;
-      best = k;
-    }
-  }
-  return best;
-}
-
 const HT_REC = { f: [], max: 6000 };
 function htRecPush(now, raw, res) {
   const r = HT_REC.f;
@@ -600,7 +483,7 @@ function htTickRun() {
   if (!raw) {
     const r = HT.rel;
     const lost = now - HT.seen;
-    if (htMode() !== 'direct' && !HT.prov) {
+    if (htMode() !== 'direct') {
       if (HT.armed && HT.face && r && lost < 450) {
         const g = (SIM.opt.htGain || 4) / 4;
         const side = Math.sign(r.ya) || 1;
@@ -623,16 +506,6 @@ function htTickRun() {
         HT.yaw *= 0.7;
         HT.pitch *= 0.7;
         return;
-      }
-    } else if (HT.prov) {
-      if (!HT.ext && HT.face && r && lost < 450) {
-        const cal = HT.prov ? null : SIM.opt.htCal;
-        const K = htKnots(cal);
-        const k = K ? (r.ya > 0 ? K.l : K.r) : null;
-        const sh = k ? k[k.length - 1][0] : Math.max(0.12, cal ? (r.ya > 0 ? cal.l : cal.r) : 0.42);
-        const a = (Math.abs(r.ya) * (SIM.opt.htGain || 4)) / 4;
-        const out = Math.sign(r.ya) * r.vy;
-        if (a > 0.45 * sh && (out > 0.15 || a > 0.65 * sh)) HT.ext = Math.sign(r.ya);
       }
     } else {
       if (!HT.dsh && HT.face && r && lost < 450) {
@@ -657,21 +530,10 @@ function htTickRun() {
         HT.dsh = null;
       }
     }
-    if (HT.ext) {
-      if (lost < 4000) {
-        HT.yaw += (HT.ext * 1.85 - HT.yaw) * 0.4;
-        HT.pitch *= 0.6;
-        HT.face = true;
-        return;
-      }
-      HT.ext = 0;
-    }
     if (now - HT.seen > 450) {
       HT.face = false;
       HT.box = null;
       HT.rel = null;
-      HT.gaze = null;
-      HT.eyeZone = null;
       HT.trigT = 0;
       if (HT.f) for (const k in HT.f) HT.f[k].reset();
     }
@@ -684,7 +546,6 @@ function htTickRun() {
   }
   HT.seen = now;
   HT.raw = raw;
-  HT.ext = 0;
   {
     const lm = res.faceLandmarks[0];
     const a = lm[234];
@@ -706,12 +567,6 @@ function htTickRun() {
     x: f.x.step(raw.x, now),
     w: f.w.step(raw.w, now),
   };
-  {
-    const gz = htGaze(res);
-    const o = HT.gaze;
-    const k = HT_CFG.eye.k;
-    HT.gaze = gz ? (o ? { h: o.h + (gz.h - o.h) * k, v: o.v + (gz.v - o.v) * k, blink: gz.blink } : gz) : null;
-  }
   if (!HT.zero) {
     HT.zero = Object.assign({ src: raw.src }, s);
     HT.hist = [];
@@ -725,9 +580,7 @@ function htTickRun() {
     const v = o ? (ya - o.ya) / dt : 0;
     HT.rel = { ya, pa, vy: o ? o.vy + (v - o.vy) * 0.5 : 0, t: now };
   }
-  const K = htKnots(HT.prov ? null : SIM.opt.htCal);
-  const nz = K ? clamp(Math.min(K.l[1][0], K.r[1][0]) * 0.5, 0.035, 0.1) : 0.1;
-  const near = Math.abs(ya) < nz && Math.abs(pa) < 0.1;
+  const near = Math.abs(ya) < 0.1 && Math.abs(pa) < 0.1;
   const quiet = Math.abs(ya - (HT.pya || 0)) < 0.01 && Math.abs(pa - (HT.ppa || 0)) < 0.01;
   HT.still = near && quiet ? HT.still + dt : 0;
   HT.stillAny = quiet ? (HT.stillAny || 0) + dt : 0;
@@ -762,20 +615,14 @@ function htTickRun() {
       if (Math.abs(dp) > 0.05) z.pitch += dp * k;
     }
   }
-  const snapMode = htMode() !== 'direct' && !HT.prov;
+  const snapMode = htMode() !== 'direct';
   if (snapMode) {
     htSnapStep(ya, pa, HT.rel.vy, dt, now);
     htSnapKeep((Math.sign(ya) * Math.abs(ya) * (SIM.opt.htGain || 4)) / 4, now);
-    HT.eyeZone = htEyeZone(ya);
-  } else {
-    HT.snap = null;
-    HT.eyeZone = null;
-  }
-  if (snapMode || HT.prov) {
     HT.dsh = null;
     HT.dLock = 0;
-  }
-  const m = snapMode ? htSnapMap(ya, pa) : HT.prov ? htMap(ya, pa) : htDirect(ya, pa, dt, now);
+  } else HT.snap = null;
+  const m = snapMode ? htSnapMap(ya, pa) : htDirect(ya, pa, dt, now);
   HT.yaw += (m.yaw - HT.yaw) * 0.6;
   HT.pitch += (m.pitch - HT.pitch) * 0.6;
   HT.leanB += (clamp((s.x - z.x) * 0.9, -0.2, 0.2) - HT.leanB) * 0.5;

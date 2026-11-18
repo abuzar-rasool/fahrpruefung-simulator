@@ -33,7 +33,7 @@ function useTouch() {
   touchLayout();
 }
 
-export function touchLayout() {
+function touchLayout() {
   const manual = !!P.manual;
   $('tClutch').hidden = !manual;
   $('tGearUp').hidden = !manual;
