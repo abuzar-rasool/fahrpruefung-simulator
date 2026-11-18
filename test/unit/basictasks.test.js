@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MAP, cornerSites, pickBasicTasks } from '../../js/core/map.js';
+import { MAP, cornerSites, pickBasicTasks, yieldsTo } from '../../js/core/map.js';
 import { Poly, wrapPi } from '../../js/core/util.js';
 import { TR, mustWait, updatePlayerNav } from '../../js/sim/traffic.js';
 import { EX, exInit, exLook, exStep } from '../../js/sim/examiner.js';
@@ -252,4 +252,37 @@ test('emergency stop still faults late, weak or released braking', () => {
     emergencyStop((t) => ({ brake: (t >= 0.2 && t < 0.48) || t >= 0.68, kick: true })),
     'gb',
   );
+});
+
+test('while traffic is held for the reversing car, a car leaving the side street does not wait for a held car', () => {
+  for (const kind of ['rev', 'turn']) {
+    const { I } = atSite(kind);
+    reverseIn(I);
+    move(-0.5, 0);
+    assert.equal(TR.hold.on, true);
+    let pair = null;
+    for (const out of (I.n.connMap[I.S.id] || []).filter((x) => !x.bike))
+      for (const a of I.n.arms.filter((q) => q.e !== I.S && q.canIn))
+        for (const held of (I.n.connMap[a.e.id] || []).filter((x) => !x.bike))
+          if (!pair && yieldsTo(out, held)) pair = { out, held };
+    if (!pair) continue;
+    const leaving = { id: 1, type: 'car', v: 0, stopped: true, stopT: 0, waitT: 0, len: 4.3 };
+    const heldCar = {
+      id: 2,
+      type: 'car',
+      v: 2,
+      len: 4.3,
+      apNode: I.n,
+      apConn: pair.held,
+      apDist: 3,
+      waiting: true,
+      waitT: 5,
+    };
+    TR.veh.push(heldCar);
+    assert.equal(mustWait(heldCar, I.n, pair.held, 3, DT), 1, kind + ': the car on the main road is held');
+    assert.equal(mustWait(leaving, I.n, pair.out, 0.4, DT), 0, kind + ': the side-street car may go');
+    TR.veh.splice(TR.veh.indexOf(heldCar), 1);
+    return;
+  }
+  assert.fail('no site where the side street gives way to the main road');
 });

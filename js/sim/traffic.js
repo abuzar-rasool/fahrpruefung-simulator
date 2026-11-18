@@ -295,6 +295,8 @@ export function mustWait(v, n, c, front, dt) {
       return true;
     }
     let apC = W.apNode === n ? W.apConn : null;
+    if (apC && TR.hold && TR.hold.on && TR.hold.node === n && !W.isGhost && !W.isPlayer && apC.in !== TR.hold.free)
+      return false;
     let apD = W.apDist;
     if (!apC && W.conn && W.conn.node !== n && endNode(W.conn.out, W.conn.outIdx) === n) {
       apD = W.conn.poly.len - W.s + laneOf(W, W.conn.out, W.conn.outIdx).len - W.len / 2;

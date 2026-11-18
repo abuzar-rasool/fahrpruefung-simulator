@@ -4,6 +4,11 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### Fixed
+- Turning round or reversing round a corner could get stuck for good: while traffic on the main road was held for
+  the reversing learner, a car leaving the side street waited for one of those held cars, so it never moved and the
+  side street never became clear. Cars no longer wait for a car that is held at the line.
+
 ## 1.0.0 (2026-11-18)
 
 The first release.
