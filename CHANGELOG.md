@@ -6,6 +6,10 @@ release, **v1.0.0**. Until then the version is 0.x.
 ## Unreleased (towards v1.0.0)
 
 ### Changed
+- Every drive has different conditions by default: time of day, weather and traffic are "Zufall · Random" (mostly
+  day and clear, sometimes golden hour, dusk, night, overcast, rain or fog; light, normal or heavy traffic), and a new
+  town each drive as before. A fixed choice in the settings still holds. Saved settings switch to Random once.
+  Analytics reports the conditions of the drive.
 - Phones and tablets can drive: an on-screen steering wheel (drag, it centres itself), gas and brake pedals to hold,
   and the indicator arrows, gear, handbrake, lights, wipers, mirror and shoulder checks in the HUD can be tapped (the
   look buttons stay visible in the test drive). Pause and "repeat" buttons, a compact landscape layout, and a request

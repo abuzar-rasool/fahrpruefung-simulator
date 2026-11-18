@@ -1,5 +1,6 @@
 import { AB, MAP, START, buildMap } from '../core/map.js';
 import { SIM } from '../core/state.js';
+import { rollConditions } from '../core/conditions.js';
 import { clamp, hyp, ms } from '../core/util.js';
 import { AP, apGaze, apStart, apStep } from './autopilot.js';
 import { EX, exInit, exLook, exSay, exStep } from './examiner.js';
@@ -23,7 +24,8 @@ function clearAround(x, z, r) {
 
 export function startSimDrive(mode) {
   buildMap();
-  TR.density = +SIM.opt.dens;
+  rollConditions();
+  TR.density = +SIM.cond.dens;
   const e = MAP.edges[START.edge];
   const c = e.poly.at(START.s);
   const off = e.hw + 1.15;
