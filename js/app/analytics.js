@@ -13,7 +13,7 @@ export const ANALYTICS = {
   host: 'https://eu.i.posthog.com',
   assets: 'https://eu-assets.i.posthog.com',
 };
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION = '1.0.1';
 const FLAGS = ['practice-lane-hints', 'fault-replay-beta'];
 const CONSENT_KEY = 'fahrsimConsent';
 const DRIVES_KEY = 'fahrsimDrives';
