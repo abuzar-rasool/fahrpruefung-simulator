@@ -7,15 +7,57 @@ import { SITUATIONS } from '../js/sim/situations.js';
 const dir = path.join(import.meta.dirname, '..');
 const out = new Map();
 const add = (de, en) => out.set(de, en);
-buildMap();
-for (const n of MAP.nodeList)
-  for (const k in n.connMap)
-    for (const c of n.connMap[k]) {
-      const d = describe(n, c.in, c.out.id);
-      if (d) add(d[0], d[1]);
-    }
+for (let seed = 1; seed <= 40; seed++) {
+  MAP.seed = seed;
+  MAP.built = false;
+  buildMap();
+  for (const n of MAP.nodeList)
+    for (const k in n.connMap)
+      for (const c of n.connMap[k]) {
+        const d = describe(n, c.in, c.out.id);
+        if (d) add(d[0], d[1]);
+      }
+}
+const ORD = [
+  ['erste', 'first'],
+  ['zweite', 'second'],
+  ['dritte', 'third'],
+  ['vierte', 'fourth'],
+];
+for (const [de, en] of ORD)
+  add(
+    'Bitte verlassen Sie den Kreisverkehr an der ' + de + 'n Ausfahrt.',
+    'At the roundabout, take the ' + en + ' exit.',
+  );
+for (const [de, en] of [
+  ['links', 'left'],
+  ['rechts', 'right'],
+]) {
+  add('Bitte biegen Sie die zweite Straße ' + de + ' ab.', 'Take the second road on the ' + en + '.');
+  add('Bitte biegen Sie an der Ampel nach ' + de + ' ab.', 'At the traffic lights, turn ' + en + '.');
+  add('Bitte biegen Sie am Ende der Straße nach ' + de + ' ab.', 'At the end of the road, turn ' + en + '.');
+  for (const typ of ['Kreuzung', 'Einmündung'])
+    add('Bitte biegen Sie an der nächsten ' + typ + ' nach ' + de + ' ab.', 'At the next junction, turn ' + en + '.');
+}
+for (const [de, en] of [
+  ['biegen Sie links ab', 'turn left'],
+  ['biegen Sie rechts ab', 'turn right'],
+  ['fahren Sie geradeaus', 'go straight on'],
+])
+  add(
+    'Zu spät zum Einordnen. Bleiben Sie in Ihrer Spur und ' + de + ', ich sage Ihnen danach den neuen Weg an.',
+    'Too late to change lanes. Stay in your lane and ' + en + '; I will give you the new way after that.',
+  );
 const re = /(?:exSay|showInstr)\(\s*'((?:[^'\\]|\\.)*)',\s*'((?:[^'\\]|\\.)*)'/g;
-for (const f of ['sim/examiner.js', 'sim/basictasks.js', 'app/main.js', 'ui/hud.js', 'ui/menu.js', 'ui/report.js']) {
+for (const f of [
+  'sim/examiner.js',
+  'sim/basictasks.js',
+  'sim/drive.js',
+  'app/main.js',
+  'ui/hud.js',
+  'ui/menu.js',
+  'ui/report.js',
+]) {
   const src = fs.readFileSync(path.join(dir, 'js', f), 'utf8');
   let m;
   while ((m = re.exec(src))) add(m[1], m[2]);
