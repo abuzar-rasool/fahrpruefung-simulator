@@ -6,7 +6,6 @@ export const TR = {
   parked: [],
   bus: null,
   train: { x: -9999, z: 0, on: false, len: 70 },
-  railT: 0,
   veh: [],
   ab: [],
   peds: [],

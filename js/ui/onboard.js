@@ -16,16 +16,8 @@ import { busEmit } from '../core/events.js';
 export const OB = {
   open: false,
   pg: '',
-  i: 0,
   t: 0,
-  hold: 0,
-  sum: null,
   okT: 0,
-  peak: 0,
-  peakP: 0,
-  lastOut: null,
-  lastV: 0,
-  pts: {},
   ti: 0,
   tOk: [],
   faceT: 0,
@@ -109,29 +101,12 @@ function obShow(pg) {
       guided_looks_completed: (OB.tOk || []).filter(Boolean).length,
       head_tracking_mode: htMode(),
     });
-    const c = SIM.opt.htCal;
-    const q = c && c.pts;
-    const side =
-      q && q.shL && q.shL.lost && c.l < 0.3
-        ? ['links', 'left']
-        : q && q.shR && q.shR.lost && c.r < 0.3
-          ? ['rechts', 'right']
-          : null;
     const zy = HT.zero && isFinite(HT.zero.yaw) ? HT.zero.yaw : 0;
     const off = Math.abs(zy) > 0.15 ? (zy > 0 ? ['rechts', 'right'] : ['links', 'left']) : null;
     const deg = Math.round(Math.abs(zy) * 57.3);
     OB.camSide = off ? off[1] : '';
-    $('obDoneCam').hidden = !side && !off;
-    if (side)
-      $('obDoneCamT').innerHTML = obBi(
-        'Nach ' +
-          side[0] +
-          ' verliert die Kamera dein Gesicht früh. Es funktioniert, aber besser steht die Kamera mittig über dem Bildschirm.',
-        'To the ' +
-          side[1] +
-          ' the camera loses your face early. It works, but the camera is better centred above the screen.',
-      );
-    else if (off)
+    $('obDoneCam').hidden = !off;
+    if (off)
       $('obDoneCamT').innerHTML = obBi(
         'Deine Kamera steht etwa ' +
           deg +
@@ -160,7 +135,6 @@ function obClose(dest) {
   OB.open = false;
   OB.pg = '';
   HT.auto = OB.auto;
-  HT.prov = false;
   $('ob').hidden = true;
   P.lookYaw = 0;
   P.lookPitch = 0;
@@ -378,7 +352,6 @@ function obTryStart() {
     $('oCam').checked = true;
     saveOpt();
   }
-  HT.prov = false;
   HT.auto = OB.auto;
   htCalibrate();
   P.lookYaw = 0;
