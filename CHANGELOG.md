@@ -6,6 +6,8 @@ release, **v1.0.0**. Until then the version is 0.x.
 ## Unreleased (towards v1.0.0)
 
 ### Changed
+- README: a "How a test drive goes" strip (choose the test, drive with the examiner, get the record sheet) built as
+  product illustrations from a real capture of the game; source in `docs/illustrations/fahrsim/`.
 - Built with Vite: `npm start` runs the dev server (with reload), `npm run build` bundles the game into `dist/`,
   three.js comes from npm instead of a copied vendor file, the developer drive log loads only with `?live`, audio
   moved to `public/audio`. Tests and the bot run against the built game.
