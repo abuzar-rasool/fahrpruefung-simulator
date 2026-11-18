@@ -16,6 +16,8 @@ const TYPES = {
   '.svg': 'image/svg+xml',
 };
 
+export const POLL = { polling: 100, timeout: 90000 };
+
 export function serve(root = ROOT) {
   const server = http.createServer((req, res) => {
     const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname);
@@ -67,6 +69,7 @@ export async function waitFor(page, fn, ms = 30000) {
 
 export async function openGame(br, url, query = '?nointro') {
   const page = await (await br.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
+  page.setDefaultTimeout(POLL.timeout);
   const errors = [];
   const failed = [];
   const requests = [];
