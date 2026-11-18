@@ -40,7 +40,8 @@ export const W3 = { sig: null, wrng: mulberry32(20261110) };
 export const wr = (a, b) => a + (b - a) * W3.wrng();
 
 export class Batch {
-  constructor() {
+  constructor(wear = null) {
+    this.wear = wear;
     this.pos = [];
     this.uv = [];
     this.idx = [];
@@ -63,6 +64,20 @@ export class Batch {
       }
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+    if (flat) {
+      for (let i = 0; i < this.idx.length; i += 3) {
+        const [a, b, c] = [this.idx[i] * 3, this.idx[i + 1] * 3, this.idx[i + 2] * 3];
+        const abx = this.pos[b] - this.pos[a];
+        const abz = this.pos[b + 2] - this.pos[a + 2];
+        const acx = this.pos[c] - this.pos[a];
+        const acz = this.pos[c + 2] - this.pos[a + 2];
+        if (abx * acz > abz * acx) {
+          const second = this.idx[i + 1];
+          this.idx[i + 1] = this.idx[i + 2];
+          this.idx[i + 2] = second;
+        }
+      }
+    }
     g.setIndex(this.idx);
     if (flat) {
       const nn = new Float32Array(this.pos.length);
@@ -84,6 +99,48 @@ function ribbon(b, poly, oL, oR, y) {
     if (i) b.quad(pa, pb, c, a);
     pa = a;
     pb = c;
+  }
+}
+function roadWithWear(batch, edge) {
+  const core = edge.core;
+  const center = (edge.cs + edge.lw) / 2;
+  const left = core.offset(-edge.hw).p;
+  const right = core.offset(edge.hw).p;
+  if (left.length !== core.p.length || right.length !== core.p.length) {
+    ribbon(batch, core, -edge.hw, edge.hw, 0);
+    return;
+  }
+  const profile = [
+    [-edge.hw, 1],
+    [edge.hw, 1],
+  ];
+  for (const lane of [-center, center]) {
+    for (const track of [lane - 0.76, lane + 0.76]) {
+      profile.push([track - 0.56, 1], [track, 0.74], [track + 0.56, 1]);
+    }
+  }
+  profile.sort((a, b) => a[0] - b[0]);
+  const stations = new Set(core.cum);
+  for (let d = 2.5; d < core.len; d += 12) stations.add(d);
+  const width = profile.length;
+  let row = 0;
+  for (const d of [...stations].sort((a, b) => a - b)) {
+    const i = core.seg(d);
+    const t = (d - core.cum[i]) / (core.cum[i + 1] - core.cum[i]);
+    const lx = left[i].x + (left[i + 1].x - left[i].x) * t;
+    const lz = left[i].z + (left[i + 1].z - left[i].z) * t;
+    const rx = right[i].x + (right[i + 1].x - right[i].x) * t;
+    const rz = right[i].z + (right[i + 1].z - right[i].z) * t;
+    const fade = Math.min(1, d / 5, (core.len - d) / 5);
+    for (const [col, [offset, tint]] of profile.entries()) {
+      const w = (offset + edge.hw) / (2 * edge.hw);
+      const x = lx + (rx - lx) * w;
+      const z = lz + (rz - lz) * w;
+      const v = batch.v(x, 0, z);
+      batch.wear[v] = 1 - (1 - tint) * fade * (0.75 + 0.25 * Math.sin(x / 14 + z / 23));
+      if (row && col) batch.quad(v - width - 1, v - width, v, v - 1);
+    }
+    row++;
   }
 }
 function dashes(b, poly, off, w, y, on, gap, s0, s1) {
@@ -1096,6 +1153,46 @@ function grainTexture(base, spread, dots, big) {
   t.anisotropy = 8;
   return t;
 }
+function gravelTexture() {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const g = canvas.getContext('2d');
+  const image = g.createImageData(size, size);
+  const rng = mulberry32(364);
+  for (let y = 0; y < size; y++) {
+    const wave = Math.sin((y * TAU) / size) * 0.05 + Math.cos((y * TAU * 3) / size) * 0.035;
+    for (let x = 0; x < size; x++) {
+      const across = x / (size - 1);
+      const stone = (rng() - 0.5) * 52 + (rng() < 0.06 ? 42 : 0);
+      const luma = 115 + 19 * across + stone;
+      const i = (y * size + x) * 4;
+      image.data[i] = luma + 7;
+      image.data[i + 1] = luma + 4;
+      image.data[i + 2] = luma - 6;
+      image.data[i + 3] = 245 * (1 - THREE.MathUtils.smoothstep(across + wave + 0.13 * rng(), 0.42, 0.98));
+    }
+  }
+  g.putImageData(image, 0, 0);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.anisotropy = 8;
+  return texture;
+}
+
+function gravelVerge(batch, edge, side) {
+  const inside = edge.core.offset(side * (edge.hw - 0.03)).p;
+  const outside = edge.core.offset(side * (edge.hw + 0.98)).p;
+  const count = Math.min(inside.length, outside.length);
+  for (let i = 0; i < count; i++) {
+    const v = edge.core.cum[i] / 1.65;
+    const a = batch.v(inside[i].x, -0.019, inside[i].z, 0, v);
+    batch.v(outside[i].x, -0.028, outside[i].z, 1, v);
+    if (i && side > 0) batch.quad(a - 2, a - 1, a + 1, a);
+    if (i && side < 0) batch.quad(a - 1, a - 2, a, a + 1);
+  }
+}
+
 function roadPaintTexture() {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 256;
@@ -1254,9 +1351,10 @@ export function buildWorld(scene) {
   const lam = (color, o) => new THREE.MeshLambertMaterial(Object.assign({ color, side: THREE.DoubleSide }, o || {}));
   const mark = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 };
   const B = {
-    asph: new Batch(),
-    zone: new Batch(),
+    asph: new Batch([]),
+    zone: new Batch([]),
     ab: new Batch(),
+    gravel: new Batch(),
     white: new Batch(),
     walk: new Batch(),
     kerb: new Batch(),
@@ -1283,7 +1381,12 @@ export function buildWorld(scene) {
     const core = e.core;
     const hw = e.hw;
     const bat = surf(e);
-    ribbon(bat, core, -hw, hw, 0);
+    if (e.kind === 'land' && !e.sw) {
+      gravelVerge(B.gravel, e, -1);
+      gravelVerge(B.gravel, e, 1);
+    }
+    if (bat.wear && !e.oneway) roadWithWear(bat, e);
+    else ribbon(bat, core, -hw, hw, 0);
     for (const [n, sg] of [
       [e.na, -1],
       [e.nb, 1],
@@ -1644,6 +1747,14 @@ export function buildWorld(scene) {
   const add = (b, mat, flat) => {
     if (b.n) {
       const m = b.mesh(mat, flat !== false);
+      if (b.wear) {
+        const colors = new Uint8Array(b.n * 3).fill(255);
+        b.wear.forEach((value, vertex) => colors.fill(Math.round(value * 255), vertex * 3, vertex * 3 + 3));
+        m.geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3, true));
+        mat.vertexColors = true;
+        mat.color.convertSRGBToLinear();
+        mat.userData.envWet = 1;
+      }
       m.receiveShadow = true;
       scene.add(m);
       return m;
@@ -1669,6 +1780,7 @@ export function buildWorld(scene) {
   ground.position.set(1300, -0.06, -200);
   ground.receiveShadow = true;
   scene.add(ground);
+  add(B.gravel, lam(0xffffff, { map: gravelTexture(), transparent: true, depthWrite: false }), false);
   add(B.asph, lam(0x4a4d53, { map: asphT }));
   add(B.zone, lam(0x595c62, { map: asphT }));
   add(B.ab, lam(0x42454a, { map: asphT }));
