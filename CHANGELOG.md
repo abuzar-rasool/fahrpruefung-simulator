@@ -6,6 +6,9 @@ release, **v1.0.0**. Until then the version is 0.x.
 ## Unreleased (towards v1.0.0)
 
 ### Changed
+- Layout fixes on small screens: on phones the menu card fits the screen (the head-tracking button moves under its
+  text), and the speed bar, look buttons and mini map fit without being cut off; below 1100 px the examiner's card no
+  longer slides under the navigation box. The report now names practice drives ("Üben mit Hilfen") under Fahrart.
 - CI runs the browser tests in four parallel shards (`--test-shard`, one test file each), so the slowest check finishes
   in a fraction of the time; every test still runs, and one "Browser tests" check passes only when all shards pass.
 - three.js 0.187 (from r128) with the same look: colour spaces instead of encodings, light intensities in the new
