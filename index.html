@@ -222,6 +222,7 @@
   #tRotate { position: fixed; inset: 0; z-index: 70; place-items: center; background: rgba(6, 8, 10, 0.86); text-align: center; padding: 24px; }
   #tRotate svg { width: 72px; height: 72px; color: var(--ink); } #tRotate p { margin: 10px 0 0; font-size: 17px; font-weight: 600; } #tRotate .en { color: var(--dim); font-size: 14px; }
   @media (orientation: portrait) { html.touch body:has(#drive:not([hidden])) #tRotate { display: grid; } }
+  @media (orientation: portrait) and (max-width: 600px) { html.touch #tRotate { display: grid; } }
   @media (max-height: 500px) {
     html.touch #nav { top: 8px; left: max(10px, env(safe-area-inset-left)); transform: scale(.72); transform-origin: top left; }
     html.touch #score { top: 8px; right: max(10px, env(safe-area-inset-right)); transform: scale(.82); transform-origin: top right; }
@@ -345,8 +346,8 @@
     </div>
     <div id="tTop"><button id="tRepeat" type="button" aria-label="Ansage wiederholen · Repeat instruction">↻</button><button id="tPause" type="button" aria-label="Pause">❚❚</button></div>
   </div>
-  <div id="tRotate"><div><svg viewBox="0 0 64 64" aria-hidden="true"><rect x="20" y="8" width="24" height="44" rx="4" fill="none" stroke="currentColor" stroke-width="3"/><path d="M50 40a18 18 0 0 1-14 14M36 50l0 5 5 0" fill="none" stroke="#f7c600" stroke-width="3" stroke-linecap="round"/></svg><p class="bi blk"><span class="de">Bitte das Handy quer halten</span><span class="en">Please turn your phone sideways</span></p></div></div>
 </div>
+<div id="tRotate"><div><svg viewBox="0 0 64 64" aria-hidden="true"><rect x="20" y="8" width="24" height="44" rx="4" fill="none" stroke="currentColor" stroke-width="3"/><path d="M50 40a18 18 0 0 1-14 14M36 50l0 5 5 0" fill="none" stroke="#f7c600" stroke-width="3" stroke-linecap="round"/></svg><p class="bi blk"><span class="de">Bitte das Handy quer halten</span><span class="en">Please turn your phone sideways</span></p></div></div>
 <video id="cam" class="ph-no-capture" playsinline muted hidden></video>
 <div id="lookGlow" hidden></div>
 
