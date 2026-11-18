@@ -62,7 +62,7 @@ export function showReport() {
     (env.rain ? 'Regen' : env.wet ? 'nass' : 'trocken') +
     (env.dark ? ', dunkel' : '') +
     '</b></div><div><span>Fahrart · Mode</span><b>' +
-    ({ exam: 'Prüfungsfahrt', free: 'Freies Fahren', demo: 'Vorführfahrt' }[SIM.mode] || '') +
+    ({ exam: 'Prüfungsfahrt', train: 'Üben mit Hilfen', free: 'Freies Fahren', demo: 'Vorführfahrt' }[SIM.mode] || '') +
     '</b></div></div>';
   h +=
     '<div class="h">Fahrkompetenzbereiche · Competence areas</div><table><tr><th>Bereich · Area</th><th class="n">leicht</th><th class="n">schwer</th><th>Bewertung · Rating</th></tr>';
