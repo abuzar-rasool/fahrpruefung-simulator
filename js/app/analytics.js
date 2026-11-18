@@ -6,6 +6,7 @@ import { P } from '../sim/player.js';
 import { HT } from '../input/headtrack.js';
 import { renderer } from '../render/view.js';
 import { $ } from '../ui/dom.js';
+import { touchOn } from './touch.js';
 
 export const ANALYTICS = {
   key: 'phc_GOn3GvP0VW7fC1xzQzf8Owx8VRd5LUv4vH6z8jwpOOx',
@@ -297,6 +298,7 @@ function inputDevice() {
     const pads = navigator.getGamepads ? Array.from(navigator.getGamepads()).filter(Boolean) : [];
     if (pads.length) return 'gamepad';
   } catch (e) {}
+  if (touchOn()) return 'touch';
   return SIM.opt.steer === 'mouse' ? 'mouse' : 'keyboard';
 }
 
@@ -546,27 +548,19 @@ export function analyticsInit() {
   wire();
 }
 
-function consentSpace(open) {
-  const el = $('consent');
-  const root = document.documentElement;
-  root.classList.toggle('consent-open', open);
-  if (open && el) root.style.setProperty('--consent-h', el.offsetHeight + 'px');
+function consentOpen(open) {
+  document.documentElement.classList.toggle('consent-open', open);
 }
 
 function showConsent() {
   const el = $('consent');
   if (!el) return;
   el.hidden = false;
-  consentSpace(true);
-  const fit = () => {
-    if (!el.hidden) consentSpace(true);
-  };
-  window.addEventListener('resize', fit);
+  consentOpen(true);
   const close = (yes) => {
     setConsent(yes, 'banner');
     el.hidden = true;
-    consentSpace(false);
-    window.removeEventListener('resize', fit);
+    consentOpen(false);
   };
   $('consentYes').onclick = () => close(true);
   $('consentNo').onclick = () => close(false);
