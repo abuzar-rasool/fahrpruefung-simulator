@@ -1239,6 +1239,7 @@ export function buildWorld(scene) {
     walk: new Batch(),
     kerb: new Batch(),
     kerbV: new Batch(),
+    iron: new Batch(),
     red: new Batch(),
     green: new Batch(),
     bay: new Batch(),
@@ -1311,6 +1312,17 @@ export function buildWorld(scene) {
         const lo = Math.min(o0, o1);
         const hi = Math.max(o0, o1);
         if (!bay) {
+          if (!e.bike && !e.edgeLine) {
+            const edge = side * (hw - 0.23);
+            for (let distance = side > 0 ? 12 : 26; distance < core.len - 5; distance += 41) {
+              const grate = core.slice(distance, distance + 0.6);
+              ribbon(B.iron, grate, edge - 0.19, edge + 0.19, 0.014);
+              for (let bar = 0; bar < 6; bar++) {
+                const start = distance + 0.035 + bar * 0.1;
+                ribbon(B.kerbV, core.slice(start, start + 0.036), edge - 0.16, edge + 0.16, 0.018);
+              }
+            }
+          }
           wallStrip(B.kerbV, core, side * hw, 0, 0.135);
           ribbon(B.walk, core, lo, hi, 0.13);
           ribbon(B.kerb, core, side > 0 ? hw : -hw - 0.18, side > 0 ? hw + 0.18 : -hw, 0.135);
@@ -1643,6 +1655,7 @@ export function buildWorld(scene) {
   add(B.walk, lam(0xb4b0a8, { map: pavingTexture() }));
   add(B.kerb, lam(0xd4d0c7));
   add(B.kerbV, lam(0xa9a59c), false);
+  add(B.iron, lam(0x434746), false);
   add(B.green, lam(0x5d8a4a, { map: grassT }));
   add(B2.ballast, lam(0x6b6259, Object.assign({ map: asphT }, mark)));
   add(B2.steel, lam(0xb9bec4, mark));
