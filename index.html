@@ -101,6 +101,7 @@
   .pill.s1 { background: var(--amber); color: #2b1b00; } .pill.s2 { background: #ff6a3d; color: #2b0c00; } .pill.s3 { background: var(--sign-red); } .pill.s0 { background: var(--ok); color: #082512; }
   #crash .card { border-top: 6px solid var(--sign-red); width: min(560px, 100%); }
   #hint { position: fixed; bottom: 96px; left: 50%; transform: translateX(-50%); padding: 8px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; font-size: 14px; color: var(--ink); }
+  body:has(#ob:not([hidden])) #consent { display: none; }
   #consent { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 60; width: min(640px, calc(100vw - 32px)); padding: 14px 18px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.4); font-size: 13.5px; line-height: 1.45; }
   #consent { background: #15191e; border-color: #2c3138; } #consent p { margin: 0; }
   html.consent-open .screen { padding-bottom: calc(var(--consent-h, 240px) + 36px); } #consent .ct { font-weight: 700; font-size: 15px; margin-bottom: 4px; }
