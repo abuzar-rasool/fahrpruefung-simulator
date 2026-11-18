@@ -1,5 +1,5 @@
 import test from 'node:test';
-import { serve, browser, openGame as open } from './browser.js';
+import { serve, browser, openGame as open, POLL } from './browser.js';
 
 export const ONE_TEST = { timeout: 180000 };
 export const FAKE = `window.posthog = {
@@ -52,7 +52,7 @@ export function analyticsSuite() {
     });
     if (choice) {
       await g.page.locator(choice === 'yes' ? '#consentYes' : '#consentNo').dispatchEvent('click');
-      await g.page.waitForFunction(() => window.posthog && window.posthog.options);
+      await g.page.waitForFunction(() => window.posthog && window.posthog.options, null, POLL);
     }
     return g;
   }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { serve, browser, openGame as open } from '../helpers/browser.js';
+import { serve, browser, openGame as open, POLL } from '../helpers/browser.js';
 
 const pages = [];
 async function openGame(...args) {
@@ -109,6 +109,8 @@ test('camera blocked: the setup explains how to allow it and shows the keys as k
   });
   await g.page.waitForFunction(
     () => document.getElementById('obErrK') && document.getElementById('obErrK').querySelector('kbd'),
+    null,
+    POLL,
   );
   const r = await g.page.evaluate(() => ({
     keys: document.getElementById('obErrK').querySelectorAll('kbd').length,
