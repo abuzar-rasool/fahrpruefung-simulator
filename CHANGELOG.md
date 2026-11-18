@@ -9,6 +9,9 @@ release, **v1.0.0**. Until then the version is 0.x.
 - Layout fixes on small screens: on phones the menu card fits the screen (the head-tracking button moves under its
   text), and the speed bar, look buttons and mini map fit without being cut off; below 1100 px the examiner's card no
   longer slides under the navigation box. The report now names practice drives ("Üben mit Hilfen") under Fahrart.
+- three.js 0.187 (from r128) with the same look: colour spaces instead of encodings, light intensities in the new
+  physical units (`render/light.js`), the custom shaders use the new texture-coordinate names, buffer update ranges
+  use the new API. Colour management stays in the old mode for now, so colours are unchanged.
 - Built with Vite: `npm start` runs the dev server (with reload), `npm run build` bundles the game into `dist/`,
   three.js comes from npm instead of a copied vendor file, the developer drive log loads only with `?live`, audio
   moved to `public/audio`. Tests and the bot run against the built game.
@@ -43,6 +46,14 @@ release, **v1.0.0**. Until then the version is 0.x.
 - Performance statistics after consent: web vitals and one `perf_sample` per drive (median frame time and rate, GPU
   name if the browser gives it). All events carry `app_version`; errors are grouped by message. PostHog cohorts,
   annotations and an early access feature ("Fault replay", hidden) are set up.
+- Full event set for activation, engagement, head tracking and quality (see `docs/ANALYTICS.md`): intro, mode
+  choice, first move, first junctions, pause, repeated instructions, tips, report, settings, town style, head-tracking
+  start/face found/set-up/lost, WebGL context lost, `consent_decided`; super properties `input_device` and
+  `head_tracking_on`; person counters for exams. After "no", only a cookieless visit count is sent. UI modules only
+  emit bus events; `js/app/analytics.js` does the tracking. Fixed: giving consent again after withdrawing it in the
+  same visit captures again; events are no longer doubled when analytics is initialised twice.
+- `drive_summary` once per drive with numbers on how people drive (speed against the limit, hard brakes, kerb
+  touches, swerves, steering reversals, stops, stalls, crashes, mirror and shoulder checks per turn).
 - Privacy policy page (`privacy.html`, German with English summaries), linked from the menu and part of the public
   build: hosting, local storage, camera, and the consent-only usage statistics.
 - The drive starts in the parking bay of a test centre (Prüfstelle) on a street at the edge of town, in a small
