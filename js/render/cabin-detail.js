@@ -98,3 +98,79 @@ export function demisterVents() {
   vents.receiveShadow = true;
   return vents;
 }
+
+export function wheelControls() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 80;
+  const ctx = canvas.getContext('2d');
+  const finish = ctx.createLinearGradient(0, 0, 0, 80);
+  finish.addColorStop(0, '#5c6266');
+  finish.addColorStop(0.12, '#363a3e');
+  finish.addColorStop(0.8, '#24272a');
+  finish.addColorStop(1, '#161819');
+  ctx.fillStyle = finish;
+  ctx.fillRect(0, 0, 256, 80);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = 'bold 19px Arial';
+  for (const [i, text] of ['RES', '+', 'VOL', '+', 'SET', '−', '‹  ›', '−'].entries()) {
+    ctx.fillStyle = '#d2d7d9';
+    ctx.fillText(text, 32 + (i % 4) * 64, i < 4 ? 23 : 59);
+  }
+  for (const x of [0, 128]) {
+    ctx.fillStyle = '#141617';
+    ctx.fillRect(x + 5, 40, 118, 2);
+    ctx.fillRect(x + 67, 4, 2, 72);
+    ctx.fillStyle = '#515558';
+    ctx.fillRect(x + 5, 42, 118, 1);
+  }
+
+  const pos = [];
+  const uv = [];
+  const indices = [];
+  for (const side of [-1, 1]) {
+    const first = pos.length / 3;
+    const outline = new THREE.Shape();
+    outline.absellipse(0, 0, 1, 1, 0, TAU, false, 0);
+    const ring = outline.getPoints(12).slice(0, -1);
+    const vertex = (x, y, depth) => {
+      pos.push(side * 0.105 + x * 0.029, -0.001 + y * 0.018, depth);
+      uv.push((side < 0 ? 0.25 : 0.75) + x * 0.248, 0.5 + y * 0.49);
+    };
+    vertex(0, 0, 0.0075);
+    for (const [scale, depth] of [
+      [0.94, 0.0065],
+      [1, 0.004],
+      [1, -0.002],
+    ]) {
+      for (const p of ring)
+        vertex(Math.sign(p.x) * Math.abs(p.x) ** 0.38 * scale, Math.sign(p.y) * Math.abs(p.y) ** 0.38 * scale, depth);
+    }
+    for (let i = 0; i < ring.length; i++) {
+      const a = first + 1 + i;
+      const b = first + 1 + ((i + 1) % ring.length);
+      indices.push(first, a, b);
+      for (let j = 0; j < 2; j++) {
+        const offset = j * ring.length;
+        indices.push(
+          a + offset,
+          a + offset + ring.length,
+          b + offset,
+          b + offset,
+          a + offset + ring.length,
+          b + offset + ring.length,
+        );
+      }
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  const material = new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(canvas), roughness: 0.56 });
+  const controls = new THREE.Mesh(geometry, material);
+  controls.receiveShadow = true;
+  return controls;
+}

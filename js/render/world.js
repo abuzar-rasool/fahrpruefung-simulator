@@ -64,6 +64,20 @@ export class Batch {
       }
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+    if (flat) {
+      for (let i = 0; i < this.idx.length; i += 3) {
+        const [a, b, c] = [this.idx[i] * 3, this.idx[i + 1] * 3, this.idx[i + 2] * 3];
+        const abx = this.pos[b] - this.pos[a];
+        const abz = this.pos[b + 2] - this.pos[a + 2];
+        const acx = this.pos[c] - this.pos[a];
+        const acz = this.pos[c + 2] - this.pos[a + 2];
+        if (abx * acz > abz * acx) {
+          const second = this.idx[i + 1];
+          this.idx[i + 1] = this.idx[i + 2];
+          this.idx[i + 2] = second;
+        }
+      }
+    }
     g.setIndex(this.idx);
     if (flat) {
       const nn = new Float32Array(this.pos.length);

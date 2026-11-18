@@ -591,7 +591,7 @@ function envSurfaces() {
     scene.traverse((o) => {
       if (!o.isMesh || !o.material || Array.isArray(o.material)) return;
       const m = o.material;
-      if (!m.isMeshLambertMaterial || !m.map || !set[m.map.macro] || m.userData.envP) return;
+      if (!m.isMeshLambertMaterial || !m.map || !set[m.map.macro]) return;
       let n = swap.get(m);
       if (!n) {
         const S = set[m.map.macro];
@@ -619,10 +619,7 @@ function envSurfaces() {
       }
       o.material = n;
     });
-    if (ENV.on) {
-      envPatchScene();
-      envApply();
-    }
+    if (ENV.on) envPatchScene();
   });
 }
 
@@ -746,6 +743,8 @@ function envDetail() {
       if (!n) {
         n = mk(m);
         if (!n) return;
+        n.onBeforeCompile = m.onBeforeCompile;
+        n.customProgramCacheKey = m.customProgramCacheKey;
         n.userData = Object.assign({}, m.userData);
         made.set(m, n);
       }
@@ -774,7 +773,7 @@ function envDetail() {
     const near = (a, b) => Math.abs(a.r - b.r) + Math.abs(a.g - b.g) + Math.abs(a.b - b.b) < 0.004;
     const kerbC = [0xd4d0c7, 0xa9a59c].map(lin);
     scene.traverse((o) => {
-      if (!o.isMesh || !o.material || Array.isArray(o.material) || o.material.userData.envP) return;
+      if (!o.isMesh || !o.material || Array.isArray(o.material)) return;
       const m = o.material;
       const fx = m.map && m.map.fx;
       if (m.isMeshLambertMaterial && (fx === 'plain' || fx === 'shutter' || fx === 'brick'))
@@ -796,6 +795,7 @@ function envDetail() {
           if (!barkT) {
             barkT = { d: imgTex('bark_d', true), n: imgTex('bark_n') };
             barkT.d.repeat.set(1, 2);
+            barkT.n.repeat.copy(barkT.d.repeat);
           }
           return phys(m, { map: barkT.d, normalMap: barkT.n, color: m.color.clone().multiplyScalar(1.6) });
         });
@@ -811,6 +811,7 @@ function envDetail() {
             granT = { d: imgTex('gran_d', true), n: imgTex('gran_n') };
             const r = 1 / (0.22 * 1.2);
             granT.d.repeat.set(r, r);
+            granT.n.repeat.copy(granT.d.repeat);
           }
           return phys(m, {
             map: granT.d,
@@ -868,10 +869,7 @@ function envDetail() {
         m.needsUpdate = true;
       }
     });
-    if (ENV.on) {
-      envPatchScene();
-      envApply();
-    }
+    if (ENV.on) envPatchScene();
   });
 }
 
