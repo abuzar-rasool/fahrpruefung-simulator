@@ -25,8 +25,38 @@ the player says yes (`js/app/analytics.js`). Without a project key in `ANALYTICS
 | `fault` | Every minor, serious or test-ending fault | `code`, `severity` (1–3), `category` (VB, FP, GA, KO, FB), `mode`, `road` (zone, town, main, land, ramp, autobahn), `speed_kmh`, `minute`, `town` |
 | `task_result` | A basic task is judged | `code` (for example `parkok`, `revBad`, `umkehrok`, `gbok`), `severity`, `mode`, `minute` |
 | `drive_ended` | The drive ends | `reason` (finished, left, restarted, closed), `verdict`, `minor`, `serious`, `ending`, `minutes`, `km`, `route_progress_pct`, `mode`, `town`, `town_style` |
+| `drive_finished` | With `drive_ended` when `reason` is `finished` (exam or practice, not the demonstration); shows the feedback survey | `mode`, `verdict` |
+| `perf_sample` | Once per drive, 60 s after the start | `mode`, `town_style`, `frame_ms` (median), `fps`, `frames`, `gpu` (`WEBGL_debug_renderer_info` if the browser gives it, else `unknown`; nothing else about the device) |
+| `$web_vitals` | Page load (PostHog web vitals) | LCP, FCP, INP, CLS |
+| `$exception` | An uncaught JavaScript error or unhandled promise rejection | message, type and stack (PostHog error tracking) |
+| `survey shown`, `survey sent`, `survey dismissed` | The feedback survey (PostHog surveys) | the answers: realism 1–5, free text |
 
-Every event also carries `app_lang` and `town_style_choice`.
+Every event also carries `app_lang`, `town_style_choice` and `app_version` (`APP_VERSION` in `js/app/analytics.js`,
+kept equal to the `package.json` version by `test/unit/app-version.test.js`).
+
+## PostHog features in use
+
+All of them only after consent, on the EU cloud, configured in `loadPosthog()` in `js/app/analytics.js`.
+
+| Feature | How | Where to look |
+|---|---|---|
+| Product analytics | The events above | Dashboard "Fahrsim – Overview" |
+| Web analytics | `$pageview` and `$pageleave` (page, referrer, device, browser, country) | Web analytics |
+| Web vitals | `capture_performance: { web_vitals: true, network_timing: false }` | [Fahrsim – Performance](https://eu.posthog.com/project/57361/dashboard/1126320) |
+| Frame rate | `perf_sample` once per drive | [Fahrsim – Performance](https://eu.posthog.com/project/57361/dashboard/1126320) |
+| Error tracking | `window` `error` and `unhandledrejection` → `posthog.captureException()`, grouped by `$exception_fingerprint` = `name: message`, with `app_version` | Error tracking, ["Errors by message"](https://eu.posthog.com/project/57361/insights/DnpkaQgG); hourly e-mail alert on any error |
+| Surveys | `disable_surveys: false`; popover survey "Fahrt-Feedback", shown on `drive_finished`, at most once per person | Surveys |
+| Feature flags | `js/app/analytics.js` copies the flags in `FLAGS` into `SIM.flags` when PostHog has loaded them; `SIM.flags` stays empty without consent or PostHog, so the code reads a default (`SIM.flags[key] !== false` for default-on); never blocks the game | Feature flags: `practice-lane-hints` (on) gates the lane hints in practice drives |
+| Alerts | E-mail alerts: daily drive starts drop by half; any JavaScript error (hourly) | [Alerts](https://eu.posthog.com/project/57361/alerts) |
+| Cohorts | Defined in PostHog, for filtering insights | [New learners](https://eu.posthog.com/project/57361/cohorts/335068) (`drives_total` = 1), [Regular learners](https://eu.posthog.com/project/57361/cohorts/335069) (`drives_total` ≥ 3), [Struggling with kerb](https://eu.posthog.com/project/57361/cohorts/335070) (2+ `fault` with `code` `kerb`/`kerbTouch` in 90 days), [Finished an exam](https://eu.posthog.com/project/57361/cohorts/335071) (`drive_ended`, `reason` `finished`, `mode` `exam`) |
+| Annotations | One per release-worthy merge that changes behaviour, at the time its Pages deploy finished | [Annotations](https://eu.posthog.com/project/57361/data-management/annotations); first: "Analytics live" |
+| Early access | An early access feature with its own flag, stage `draft` (hidden) until it is built | [Fault replay (beta)](https://eu.posthog.com/project/57361/early_access_features/01a1eb62-1409-0000-cb40-7a316f61e6a6), flag `fault-replay-beta` |
+| Session replay, heatmaps, autocapture, console logs | **Off**, see "Later" | – |
+
+To add another early access item: create it in PostHog (Early access features → New, stage `draft`), which also
+creates its flag; add its key to `FLAGS` in `js/app/analytics.js` and read `SIM.flags['<flag-key>'] === true` in the code; when the feature is built, move
+the stage to `beta` so opted-in players get it. To annotate a release: after the Pages deploy of a merge that changes
+behaviour, add a project annotation with the PR title at the deploy time.
 
 ## What we do not collect, on purpose
 
@@ -41,30 +71,36 @@ Every event also carries `app_lang` and `town_style_choice`.
 - Tips opened and replays watched, once those features exist.
 - Performance (frame rate) on low-end machines.
 - Paywall and pricing events, if a paid version comes.
+- Session replay, heatmaps, autocapture and console-log capture stay **off** (in the code and in the project settings): they record far
+  more than these questions need, they would need a much broader privacy notice, and a WebGL canvas does not replay
+  usefully anyway.
 
 ## Dashboards in PostHog
 
-1. **Overview**: daily and weekly active players, drives started per mode, median minutes per drive.
-2. **Activation funnel**: `$pageview` → `drive_started` → `drive_progress` (2 min) → `drive_progress` (10 min) →
-   `drive_ended` with `reason = finished`.
-3. **Where drives stop**: `drive_ended` by `reason`, histogram of `route_progress_pct` for drives that were left.
-4. **Most common faults**: top 20 `fault.code` for severity ≥ 1, split by `severity`; trend per week.
-5. **Learning curve**: average faults per drive by `drive_number` (1, 2, 3–5, 6+).
-6. **Basic tasks**: share of good results per task.
-7. **Retention**: players who start a drive and come back within 1, 7 and 30 days.
+Project "Fahrprüfung Simulator" (EU, id 57361). All tiles are on one dashboard,
+[Fahrsim – Overview](https://eu.posthog.com/project/57361/dashboard/1126277):
 
-## Setting it up
+1. **Overview**: [active players (daily and weekly)](https://eu.posthog.com/project/57361/insights/wNDDzqWF),
+   [drives started per mode](https://eu.posthog.com/project/57361/insights/PA2esJxb), [median minutes per drive](https://eu.posthog.com/project/57361/insights/Cr3JAZoM).
+2. **Activation funnel** ([insight](https://eu.posthog.com/project/57361/insights/HLa79txc)): `$pageview` → `drive_started` → `drive_progress`
+   (2 min) → `drive_progress` (10 min) → `drive_ended` with `reason = finished`.
+3. **Where drives stop**: [`drive_ended` by `reason`](https://eu.posthog.com/project/57361/insights/CuT0fDUl),
+   [histogram of `route_progress_pct` for drives that were left](https://eu.posthog.com/project/57361/insights/6CdIkUNI).
+4. **Most common faults**: [top 20 `fault.code` for severity ≥ 1, split by `severity`](https://eu.posthog.com/project/57361/insights/g6e5HPbp);
+   [trend per week](https://eu.posthog.com/project/57361/insights/lWO4778D).
+5. **Learning curve** ([insight](https://eu.posthog.com/project/57361/insights/nYp5x0oO)): average faults per drive by drive number (1, 2, 3–5, 6+),
+   from the person property `drives_total` at the time of `drive_ended`.
+6. **Basic tasks** ([insight](https://eu.posthog.com/project/57361/insights/gEYzctMT)): share of good results per task.
+7. **Retention** ([insight](https://eu.posthog.com/project/57361/insights/AAZzVzNB)): players who start a drive and come back within 1, 7 and 30
+   days.
+8. **Health**: [drives started (daily)](https://eu.posthog.com/project/57361/insights/4XiTYiM6) with an e-mail alert when they drop by half from one
+   day to the next, and [JavaScript errors (daily)](https://eu.posthog.com/project/57361/insights/L6Kh1p23) with an hourly e-mail alert on any error.
 
-The PostHog MCP server is already added to Claude Code (`claude mcp add --transport http posthog
-https://mcp.posthog.com/mcp -s user`). Then:
+Surveys: [Fahrt-Feedback](https://eu.posthog.com/project/57361/surveys/01a1eb5c-afb9-0000-1341-47333a21247a). Feature flags:
+[`practice-lane-hints`](https://eu.posthog.com/project/57361/feature-flags/367554).
 
-1. In a new Claude Code session run `/mcp`, choose `posthog` and log in with the PostHog **EU** account in the
-   browser.
-2. Ask Claude Code, in that session, to:
-   1. create (or pick) the project "Fahrprüfung Simulator" in PostHog EU Cloud;
-   2. turn on "Discard client IP data" and set data retention to 2 years (as the privacy policy says);
-   3. put the project API key (`phc_…`, public by design) into `ANALYTICS.key` in `js/app/analytics.js`, open a pull
-      request and merge it when CI is green;
-   4. create the insights and dashboards listed above, with the event and property names from the table above.
-3. Open the live site, accept the statistics, drive for a few minutes and check that `drive_started`,
-   `drive_progress` and `fault` arrive in PostHog's activity view.
+## Project settings
+
+Discard client IP data: on. Autocapture, heatmaps, session replay, web vitals, console logs, performance and dead
+clicks: off (the client also switches them off in `posthog.init`, so a project setting cannot turn them on). Data
+retention: 12 months, the maximum of the free plan. Timezone Europe/Berlin, weeks start on Monday.

@@ -27,6 +27,7 @@ export const SIM = {
     cam: false,
     keys: null,
   },
+  flags: {},
   lookFlash: { mirror: -9, shL: -9, shR: -9 },
   abIndT: null,
 };
