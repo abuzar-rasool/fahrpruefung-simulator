@@ -40,7 +40,8 @@ export const W3 = { sig: null, wrng: mulberry32(20261110) };
 export const wr = (a, b) => a + (b - a) * W3.wrng();
 
 export class Batch {
-  constructor() {
+  constructor(wear = null) {
+    this.wear = wear;
     this.pos = [];
     this.uv = [];
     this.idx = [];
@@ -84,6 +85,48 @@ function ribbon(b, poly, oL, oR, y) {
     if (i) b.quad(pa, pb, c, a);
     pa = a;
     pb = c;
+  }
+}
+function roadWithWear(batch, edge) {
+  const core = edge.core;
+  const center = (edge.cs + edge.lw) / 2;
+  const left = core.offset(-edge.hw).p;
+  const right = core.offset(edge.hw).p;
+  if (left.length !== core.p.length || right.length !== core.p.length) {
+    ribbon(batch, core, -edge.hw, edge.hw, 0);
+    return;
+  }
+  const profile = [
+    [-edge.hw, 1],
+    [edge.hw, 1],
+  ];
+  for (const lane of [-center, center]) {
+    for (const track of [lane - 0.76, lane + 0.76]) {
+      profile.push([track - 0.56, 1], [track, 0.74], [track + 0.56, 1]);
+    }
+  }
+  profile.sort((a, b) => a[0] - b[0]);
+  const stations = new Set(core.cum);
+  for (let d = 2.5; d < core.len; d += 12) stations.add(d);
+  const width = profile.length;
+  let row = 0;
+  for (const d of [...stations].sort((a, b) => a - b)) {
+    const i = core.seg(d);
+    const t = (d - core.cum[i]) / (core.cum[i + 1] - core.cum[i]);
+    const lx = left[i].x + (left[i + 1].x - left[i].x) * t;
+    const lz = left[i].z + (left[i + 1].z - left[i].z) * t;
+    const rx = right[i].x + (right[i + 1].x - right[i].x) * t;
+    const rz = right[i].z + (right[i + 1].z - right[i].z) * t;
+    const fade = Math.min(1, d / 5, (core.len - d) / 5);
+    for (const [col, [offset, tint]] of profile.entries()) {
+      const w = (offset + edge.hw) / (2 * edge.hw);
+      const x = lx + (rx - lx) * w;
+      const z = lz + (rz - lz) * w;
+      const v = batch.v(x, 0, z);
+      batch.wear[v] = 1 - (1 - tint) * fade * (0.75 + 0.25 * Math.sin(x / 14 + z / 23));
+      if (row && col) batch.quad(v - width - 1, v - width, v, v - 1);
+    }
+    row++;
   }
 }
 function dashes(b, poly, off, w, y, on, gap, s0, s1) {
@@ -1254,8 +1297,8 @@ export function buildWorld(scene) {
   const lam = (color, o) => new THREE.MeshLambertMaterial(Object.assign({ color, side: THREE.DoubleSide }, o || {}));
   const mark = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 };
   const B = {
-    asph: new Batch(),
-    zone: new Batch(),
+    asph: new Batch([]),
+    zone: new Batch([]),
     ab: new Batch(),
     white: new Batch(),
     walk: new Batch(),
@@ -1283,7 +1326,8 @@ export function buildWorld(scene) {
     const core = e.core;
     const hw = e.hw;
     const bat = surf(e);
-    ribbon(bat, core, -hw, hw, 0);
+    if (bat.wear && !e.oneway) roadWithWear(bat, e);
+    else ribbon(bat, core, -hw, hw, 0);
     for (const [n, sg] of [
       [e.na, -1],
       [e.nb, 1],
@@ -1644,6 +1688,14 @@ export function buildWorld(scene) {
   const add = (b, mat, flat) => {
     if (b.n) {
       const m = b.mesh(mat, flat !== false);
+      if (b.wear) {
+        const colors = new Uint8Array(b.n * 3).fill(255);
+        b.wear.forEach((value, vertex) => colors.fill(Math.round(value * 255), vertex * 3, vertex * 3 + 3));
+        m.geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3, true));
+        mat.vertexColors = true;
+        mat.color.convertSRGBToLinear();
+        mat.userData.envWet = 1;
+      }
       m.receiveShadow = true;
       scene.add(m);
       return m;

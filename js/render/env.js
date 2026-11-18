@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { lightUnits } from './light.js';
+import { upholsteryWeave } from './cabin-detail.js';
 import { MODELS_HDR, MODELS_TEX } from '../data/models_tex.js';
 import { clamp, hyp, mulberry32 } from '../core/util.js';
 import { SIM } from '../core/state.js';
@@ -456,6 +457,7 @@ function envReflect() {
     ENV.eSkyDef = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
+      uniforms: def.uniforms,
       vertexShader: def.vertexShader,
       fragmentShader: fs(def.fragmentShader),
     });
@@ -537,6 +539,11 @@ function envReflect() {
     const U = hm.uniforms;
     const so = SIM.sunOff || new THREE.Vector3(-100, 124, 70);
     U.uRot.value = Math.atan2(so.z, so.x) - (H.sunU - 0.5) * 2 * Math.PI;
+    if (def) {
+      const sky = ENV.base.sky.uniforms;
+      sky.skyPhoto.value = U.map.value;
+      sky.skyRotation.value = U.uRot.value;
+    }
     U.uK.value =
       ((0.2126 * fr + 0.7152 * fg + 0.0722 * fb) *
         (T === 'abend' ? 0.9 : 1) *
@@ -590,6 +597,7 @@ function envSurfaces() {
         const S = set[m.map.macro];
         n = new THREE.MeshPhysicalMaterial({
           color: m.color,
+          vertexColors: m.vertexColors,
           map: S.d,
           normalMap: S.n,
           roughness: 1,
@@ -834,34 +842,32 @@ function envDetail() {
       dt.needsUpdate = true;
     }
     const leat = imgTex('leat_n');
-    const GR = {
-      WheelLeather: [12, 0.7],
-      SoftTopW: [14, 0.45],
-      SoftTop: [70, 0.35],
-      Trim: [80, 0.3],
-      SeatSide: [45, 0.5],
+    const weave = upholsteryWeave();
+    weave.anisotropy = an;
+    const grain = {
+      Liner: [weave, 56, 0.48],
+      Pillar: [weave, 56, 0.48],
+      SeatFabric: [weave, 70, 0.85],
+      Sleeve: [weave, 12, 0.6],
+      WheelLeather: [leat, 12, 0.7],
+      SoftTopW: [leat, 14, 0.45],
+      SoftTop: [leat, 70, 0.35],
+      Trim: [leat, 80, 0.3],
+      SeatSide: [leat, 45, 0.5],
     };
-    if (I.leat_n && I.leat_n.width)
-      carGroup.traverse((o) => {
-        if (!o.isMesh) return;
-        for (const m of [].concat(o.material)) {
-          const q = GR[m.name];
-          if (!q || !m.isMeshStandardMaterial || m.userData.grain) continue;
-          m.userData.grain = 1;
-          m.normalMap = leat;
-          m.normalScale.set(q[1], q[1]);
-          const old = m.onBeforeCompile;
-          m.onBeforeCompile = (sh, r) => {
-            if (old) old(sh, r);
-            sh.fragmentShader = sh.fragmentShader.replace(
-              'texture2D( normalMap, vNormalMapUv )',
-              'texture2D( normalMap, vNormalMapUv * ' + q[0].toFixed(1) + ' )',
-            );
-          };
-          m.customProgramCacheKey = () => 'grain' + q[0];
-          m.needsUpdate = true;
-        }
-      });
+    carGroup.traverse((o) => {
+      if (!o.isMesh) return;
+      for (const m of [].concat(o.material)) {
+        const surface = grain[m.name];
+        if (!surface || !m.isMeshStandardMaterial || m.normalMap) continue;
+        const [texture, repeat, strength] = surface;
+        if (!texture.image?.width) continue;
+        m.normalMap = texture.clone();
+        m.normalMap.repeat.setScalar(repeat);
+        m.normalScale.setScalar(strength);
+        m.needsUpdate = true;
+      }
+    });
     if (ENV.on) {
       envPatchScene();
       envApply();
