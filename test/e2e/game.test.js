@@ -238,3 +238,68 @@ test(
     await g.page.context().close();
   },
 );
+
+test('buildings never stand inside each other (seeds 33105 and 1 had 32 and 28 overlaps)', ONE_TEST, async () => {
+  for (const seed of [33105, 1]) {
+    const g = await openGame(br, srv.url, `?seed=${seed}&nointro`);
+    const overlaps = await g.page.evaluate(() => {
+      const R = window.fahrsim.sim_examiner.OBST.filter((o) => o.hl > 3).map((o) => ({
+        x: o.x,
+        z: o.z,
+        ax: o.c,
+        az: o.s,
+        hw: o.hl,
+        hd: o.hw,
+      }));
+      const reach = (f, lx, lz) => f.hw * Math.abs(f.ax * lx + f.az * lz) + f.hd * Math.abs(-f.az * lx + f.ax * lz);
+      const axes = (a, b) => [
+        [a.ax, a.az],
+        [-a.az, a.ax],
+        [b.ax, b.az],
+        [-b.az, b.ax],
+      ];
+      const hit = (a, b) =>
+        !axes(a, b).some(
+          ([lx, lz]) => Math.abs((b.x - a.x) * lx + (b.z - a.z) * lz) > reach(a, lx, lz) + reach(b, lx, lz),
+        );
+      let n = 0;
+      for (let i = 0; i < R.length; i++) for (let j = i + 1; j < R.length; j++) if (hit(R[i], R[j])) n++;
+      return n;
+    });
+    assert.equal(overlaps, 0, `seed ${seed}: ${overlaps} buildings overlap`);
+    await g.page.context().close();
+  }
+});
+
+test('after a crash, "continue" keeps the weather and the examiner announces the way again', ONE_TEST, async () => {
+  const g = await openGame(br, srv.url);
+  const r = await g.page.evaluate(() => {
+    SIM.opt.time = 'nacht';
+    SIM.opt.weather = 'regen';
+    startDrive('train');
+    for (let i = 0; i < 60; i++) step(DT);
+    const env = SIM.env.time + '/' + SIM.env.weather;
+    EX.plan[0].said = true;
+    exSay('Alte Ansage', 'Old instruction', '');
+    EX.crash = { de: 'Unfall', en: 'Crash' };
+    step(DT);
+    const crashed = SIM.state;
+    recover();
+    return {
+      crashed,
+      state: SIM.state,
+      env,
+      envAfter: SIM.env.time + '/' + SIM.env.weather,
+      said: EX.said.de,
+      shown: document.getElementById('instrDe').textContent,
+      planSaid: EX.plan[0].said,
+    };
+  });
+  assert.equal(r.crashed, 'crash');
+  assert.equal(r.state, 'drive');
+  assert.equal(r.envAfter, r.env);
+  assert.match(r.said, /^Bitte fahren Sie weiter/);
+  assert.match(r.shown, /^Bitte fahren Sie weiter/);
+  assert.equal(r.planSaid, false);
+  await g.page.context().close();
+});

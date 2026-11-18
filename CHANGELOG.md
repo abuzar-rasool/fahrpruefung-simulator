@@ -102,6 +102,10 @@ release, **v1.0.0**. Until then the version is 0.x.
   demonstration driver and the test bot give way to them too.
 
 ### Fixed
+- Buildings no longer stand inside each other at street corners (seed 33105 had 32 such pairs), which made façades
+  flicker and show the building behind. Placement now checks the real rectangles, not circles.
+- After a crash, "Weiter üben" no longer leaves the old examiner message on screen: the examiner asks you to drive on
+  and announces the next turn again when you get there.
 - Camera blocked during head-tracking setup: the hint showed `<kbd>M</kbd>` as text instead of key symbols, and the
   consent banner covered the setup card. The keys now render as keys and the banner waits until the setup is closed.
 - Demonstration drive: the view now turns to the rear-view mirror and the side mirrors, not only for shoulder checks,

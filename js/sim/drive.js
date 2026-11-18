@@ -2,7 +2,7 @@ import { AB, MAP, START, buildMap } from '../core/map.js';
 import { SIM } from '../core/state.js';
 import { clamp, hyp, ms } from '../core/util.js';
 import { AP, apGaze, apStart, apStep } from './autopilot.js';
-import { EX, exInit, exLook, exStep } from './examiner.js';
+import { EX, exInit, exLook, exSay, exStep } from './examiner.js';
 import { CAR, P, WHEEL_MAX, playerReset, playerStep } from './player.js';
 import { TR, trafficInit, trafficStep, updatePlayerNav } from './traffic.js';
 
@@ -115,6 +115,12 @@ export function recoverCar() {
   EX.crash = null;
   EX.ab.zone = null;
   EX.timers = {};
+  for (const st of EX.plan.slice(0, 2)) Object.assign(st, { said: false, said2: false });
   updatePlayerNav(P);
   P.navEv.length = 0;
+  exSay(
+    'Bitte fahren Sie weiter. Ich sage Ihnen den Weg an.',
+    'Please drive on. I will tell you the way.',
+    SIM.mode === 'exam' ? '' : '›',
+  );
 }
