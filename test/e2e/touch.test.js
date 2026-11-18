@@ -1,0 +1,95 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { serve, browser, POLL } from '../helpers/browser.js';
+
+const ONE_TEST = { timeout: 240000 };
+let srv;
+let br;
+const contexts = [];
+test.before(async () => {
+  srv = await serve();
+  br = await browser();
+});
+test.afterEach(async () => {
+  for (const c of contexts.splice(0)) await c.close().catch(() => {});
+});
+test.after(async () => {
+  await br.close();
+  srv.close();
+});
+
+async function phone(width, height) {
+  const ctx = await br.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true });
+  contexts.push(ctx);
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(POLL.timeout);
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.addInitScript(() => localStorage.setItem('fahrsimConsent', 'no'));
+  await page.goto(srv.url + '?nointro');
+  await page.waitForFunction(() => !!window.renderer, null, { ...POLL, timeout: 120000 });
+  return { page, errors };
+}
+
+const centre = async (page, sel) => {
+  const b = await page.locator(sel).boundingBox();
+  return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+};
+
+test('touch: wheel, pedals, handbrake, mirror and pause drive the car on a phone', ONE_TEST, async () => {
+  const { page, errors } = await phone(844, 390);
+  assert.equal(await page.evaluate(() => document.documentElement.classList.contains('touch')), true);
+  await page.evaluate(() => startDrive('train'));
+  await page.waitForFunction(() => SIM.state === 'drive', null, POLL);
+  assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('tWheel')).display), 'block');
+
+  const hand = await centre(page, '#lpHand');
+  await page.mouse.click(hand.x, hand.y);
+  assert.equal(await page.evaluate(() => P.hand), false);
+
+  const gas = await centre(page, '#tGas');
+  await page.mouse.move(gas.x, gas.y);
+  await page.mouse.down();
+  await page.waitForFunction(() => P.v * 3.6 > 5, null, POLL);
+  await page.mouse.up();
+  assert.equal(await page.evaluate(() => INPUT.held.has('Touch:gas')), false);
+
+  const wheel = await centre(page, '#tWheel');
+  await page.mouse.move(wheel.x, wheel.y);
+  await page.mouse.down();
+  await page.mouse.move(wheel.x + 45, wheel.y, { steps: 4 });
+  assert.ok((await page.evaluate(() => INPUT.touchSteer)) > 0.3);
+  await page.mouse.up();
+  assert.equal(await page.evaluate(() => INPUT.touchSteer), null);
+
+  const mirror = await centre(page, '#lkM');
+  await page.mouse.move(mirror.x, mirror.y);
+  await page.mouse.down();
+  assert.equal(await page.evaluate(() => INPUT.held.has('Touch:mirror')), true);
+  await page.mouse.up();
+
+  await page.locator('#tPause').dispatchEvent('click');
+  assert.equal(await page.evaluate(() => SIM.state), 'pause');
+  assert.deepEqual(errors, []);
+});
+
+test('touch: holding the phone upright asks to turn it sideways during a drive', ONE_TEST, async () => {
+  const { page } = await phone(390, 844);
+  assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('tRotate')).display), 'none');
+  await page.evaluate(() => startDrive('exam'));
+  await page.waitForFunction(() => SIM.state === 'drive', null, POLL);
+  assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('tRotate')).display), 'grid');
+});
+
+test('touch: a desktop with a mouse shows no touch controls', ONE_TEST, async () => {
+  const ctx = await br.newContext({ viewport: { width: 1280, height: 800 } });
+  contexts.push(ctx);
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(POLL.timeout);
+  await page.goto(srv.url + '?nointro');
+  await page.waitForFunction(() => !!window.renderer, null, { ...POLL, timeout: 120000 });
+  await page.evaluate(() => startDrive('train'));
+  await page.waitForFunction(() => SIM.state === 'drive', null, POLL);
+  assert.equal(await page.evaluate(() => document.documentElement.classList.contains('touch')), false);
+  assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('touch')).display), 'none');
+});

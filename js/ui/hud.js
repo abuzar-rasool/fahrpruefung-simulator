@@ -12,6 +12,8 @@ import { $ } from './dom.js';
 import { keyLabel } from './settings.js';
 import { busEmit } from '../core/events.js';
 
+const TOUCH_LABEL = { hand: '(P)', clutch: 'K', gearUp: '▲', gearDn: '▼', lights: 'LICHT', wiper: 'WISCH' };
+
 export function tipOpen(f) {
   busEmit('tipOpened', f.code);
   const tip = tipFor(f.code);
@@ -547,10 +549,12 @@ export function hudUpdate() {
   let hint = '';
   if (SIM.mode !== 'demo' && SIM.state === 'drive') {
     const kl = (a) =>
-      INPUT.map[a]
-        .filter((c) => !/^Pad:/.test(c))
-        .map(keyLabel)
-        .join('/');
+      document.documentElement.classList.contains('touch') && TOUCH_LABEL[a]
+        ? TOUCH_LABEL[a]
+        : INPUT.map[a]
+            .filter((c) => !/^(Pad|Touch):/.test(c))
+            .map(keyLabel)
+            .join('/');
     const env = SIM.env || {};
     if (P.stalled)
       hint =

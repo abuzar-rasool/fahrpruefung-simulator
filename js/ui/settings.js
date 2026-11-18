@@ -31,7 +31,7 @@ export function loadOpt() {
 }
 export function saveOpt() {
   SIM.opt.keys = {};
-  for (const k in INPUT.map) SIM.opt.keys[k] = INPUT.map[k].filter((c) => !/^Pad:/.test(c));
+  for (const k in INPUT.map) SIM.opt.keys[k] = INPUT.map[k].filter((c) => !/^(Pad|Touch):/.test(c));
   try {
     localStorage.setItem('fahrsim', JSON.stringify(SIM.opt));
   } catch (e) {}
@@ -58,7 +58,7 @@ export function renderKeys() {
     const b = document.createElement('button');
     row.innerHTML = '<span>' + a.de + ' <span style="color:var(--dim)">· ' + a.en + '</span></span>';
     b.textContent = INPUT.map[a.id]
-      .filter((c) => !/^Pad:/.test(c))
+      .filter((c) => !/^(Pad|Touch):/.test(c))
       .map(keyLabel)
       .join(' / ');
     b.title = 'Neue Taste drücken';
@@ -141,7 +141,7 @@ export function camApply() {
       (s === 'aktiv'
         ? '. Schau geradeaus und drück die Zentrieren-Taste (' +
           INPUT.map.recenter
-            .filter((c) => !/^Pad:/.test(c))
+            .filter((c) => !/^(Pad|Touch):/.test(c))
             .map(keyLabel)
             .join('/') +
           '), um die Mitte festzulegen.'
