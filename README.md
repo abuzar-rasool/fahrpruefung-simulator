@@ -277,7 +277,8 @@ The plan, kept up to date with every change. Ticked items are on `main`.
 - [x] TypeScript step 1: the JavaScript is type-checked in CI (`npm run typecheck`)
 - [ ] TypeScript step 2: strict checks, then `.ts` files module by module
 - [x] Vite: dev server and build
-- [ ] The current three.js version for better light and materials
+- [x] The current three.js version (0.187), same look as before
+- [ ] Use the new three.js lighting (colour management, physical lights) for a more realistic look
 
 ## 🙏 Acknowledgements
 

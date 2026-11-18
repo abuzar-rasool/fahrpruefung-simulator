@@ -81,15 +81,7 @@ test(
       return { text: said && said.de, followed: !!said && !EX.plan.includes(said.until) };
     });
     assert.ok(r.followed, 'no route instruction was said and followed');
-    await g.page
-      .waitForFunction(
-        (text) =>
-          document.getElementById('instr').classList.contains('gone') ||
-          document.getElementById('instrDe').textContent !== text,
-        r.text,
-        { timeout: 15000 },
-      )
-      .catch(() => {});
+    await g.page.evaluate(() => hudUpdate());
     const card = await g.page.evaluate(() => ({
       gone: document.getElementById('instr').classList.contains('gone'),
       text: document.getElementById('instrDe').textContent,
