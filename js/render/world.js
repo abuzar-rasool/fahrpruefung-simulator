@@ -1153,6 +1153,46 @@ function grainTexture(base, spread, dots, big) {
   t.anisotropy = 8;
   return t;
 }
+function gravelTexture() {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const g = canvas.getContext('2d');
+  const image = g.createImageData(size, size);
+  const rng = mulberry32(364);
+  for (let y = 0; y < size; y++) {
+    const wave = Math.sin((y * TAU) / size) * 0.05 + Math.cos((y * TAU * 3) / size) * 0.035;
+    for (let x = 0; x < size; x++) {
+      const across = x / (size - 1);
+      const stone = (rng() - 0.5) * 52 + (rng() < 0.06 ? 42 : 0);
+      const luma = 115 + 19 * across + stone;
+      const i = (y * size + x) * 4;
+      image.data[i] = luma + 7;
+      image.data[i + 1] = luma + 4;
+      image.data[i + 2] = luma - 6;
+      image.data[i + 3] = 245 * (1 - THREE.MathUtils.smoothstep(across + wave + 0.13 * rng(), 0.42, 0.98));
+    }
+  }
+  g.putImageData(image, 0, 0);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.anisotropy = 8;
+  return texture;
+}
+
+function gravelVerge(batch, edge, side) {
+  const inside = edge.core.offset(side * (edge.hw - 0.03)).p;
+  const outside = edge.core.offset(side * (edge.hw + 0.98)).p;
+  const count = Math.min(inside.length, outside.length);
+  for (let i = 0; i < count; i++) {
+    const v = edge.core.cum[i] / 1.65;
+    const a = batch.v(inside[i].x, -0.019, inside[i].z, 0, v);
+    batch.v(outside[i].x, -0.028, outside[i].z, 1, v);
+    if (i && side > 0) batch.quad(a - 2, a - 1, a + 1, a);
+    if (i && side < 0) batch.quad(a - 1, a - 2, a, a + 1);
+  }
+}
+
 function roadPaintTexture() {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 256;
@@ -1314,6 +1354,7 @@ export function buildWorld(scene) {
     asph: new Batch([]),
     zone: new Batch([]),
     ab: new Batch(),
+    gravel: new Batch(),
     white: new Batch(),
     walk: new Batch(),
     kerb: new Batch(),
@@ -1340,6 +1381,10 @@ export function buildWorld(scene) {
     const core = e.core;
     const hw = e.hw;
     const bat = surf(e);
+    if (e.kind === 'land' && !e.sw) {
+      gravelVerge(B.gravel, e, -1);
+      gravelVerge(B.gravel, e, 1);
+    }
     if (bat.wear && !e.oneway) roadWithWear(bat, e);
     else ribbon(bat, core, -hw, hw, 0);
     for (const [n, sg] of [
@@ -1735,6 +1780,7 @@ export function buildWorld(scene) {
   ground.position.set(1300, -0.06, -200);
   ground.receiveShadow = true;
   scene.add(ground);
+  add(B.gravel, lam(0xffffff, { map: gravelTexture(), transparent: true, depthWrite: false }), false);
   add(B.asph, lam(0x4a4d53, { map: asphT }));
   add(B.zone, lam(0x595c62, { map: asphT }));
   add(B.ab, lam(0x42454a, { map: asphT }));

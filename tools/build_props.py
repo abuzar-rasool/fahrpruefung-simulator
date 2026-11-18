@@ -213,32 +213,31 @@ def conifer(name, seed):
     rnd = random.Random(seed); H = 17.0 * rnd.uniform(0.9, 1.1); wood, leaf = MB(), MB()
     bark = lin(0x5c4a3c); reg = LEAF_REGION(3); reg2 = LEAF_REGION(7)
     wood.tube([(0, 0, 0), (0, 0, H * 0.5), (0, 0, H * 0.97)], [0.32, 0.18, 0.03], 6, None, colfn=lambda i, k: bark * (0.7 + 0.3 * i), uvlen=1.2)
-    z = 1.6 + rnd.uniform(0, 0.4); wi = 0
-    while z < H - 0.6:
-        h = z / H; L = 3.3 * (1 - h) ** 0.95 + 0.35; nb = 6 if h < 0.75 else 5; a0 = rnd.uniform(0, 6.28)
-        for b in range(nb):
-            a = a0 + b * 6.283 / nb + rnd.uniform(-0.25, 0.25); d = Vector((math.cos(a), math.sin(a), 0))
-            dr = 0.28 + 0.25 * rnd.random()
-            tip = Vector((0, 0, z)) + d * L + Vector((0, 0, -dr * L))
-            mid = Vector((0, 0, z)) + d * (L * 0.5) + Vector((0, 0, -dr * L * 0.3))
-            side = d.cross(UP).normalized() * (L * 0.55 + 0.35)
-            ao = 0.48 + 0.52 * min(1.0, h * 1.25 + 0.15); var = rnd.uniform(0.9, 1.08); col = Vector((ao * var,) * 3)
-            r = reg if (wi + b) % 2 else reg2
-            for sg in (1, -1):
-                up = Vector((0, 0, 0.18 * L)) * sg
-                o = Vector((0, 0, z)); p1 = mid; c = (o + tip) / 2
-                leaf.quad(o - side * 0.15 + up * 0.3, tip - side * 0.25 + up, tip + side * 0.25 + up, o + side * 0.15 + up * 0.3, col,
-                          [(r[0], r[1]), (r[2], r[1]), (r[2], r[3]), (r[0], r[3])])
-        z += 0.55 + rnd.uniform(-0.08, 0.1); wi += 1
-    pts = []; rad = []
-    for j in range(7):
-        z2 = 1.4 + (H - 1.8) * j / 6; h = z2 / H; pts.append((0, 0, z2)); rad.append(max(0.05, (3.3 * (1 - h) ** 0.95 + 0.35) * 0.42))
-    wood.tube(pts, rad, 8, lin(0x2a3f24), cap0=True, uvlen=3.0)
-    c = Vector((0, 0, H - 0.4)); leaf.card(c, Vector((0.35, 0, 0)), Vector((0, 0, 0.7)), Vector((1, 1, 1)), (reg[0], reg[1], reg[2], reg[3]))
-    leaf.card(c, Vector((0, 0.35, 0)), Vector((0, 0, 0.7)), Vector((1, 1, 1)), (reg[0], reg[1], reg[2], reg[3]))
+    z = 2.8
+    while z < H - 0.35:
+        h = z / H
+        radius = (1 - h) ** 0.85 * 4.1 + 0.08
+        count = 8 if h < 0.7 else 6
+        angle = rnd.uniform(0, math.tau)
+        for i in range(count):
+            a = angle + i * math.tau / count
+            direction = Vector((math.cos(a), math.sin(a), 0))
+            side = Vector((-direction.y, direction.x, 0))
+            length = radius * rnd.uniform(0.9, 1.1)
+            base = Vector((0, 0, z)) + direction * (length * 0.18)
+            width = length * math.tan(math.pi / count) * 1.25
+            outer = base + direction * (length * 0.69) - UP * (length * 0.32)
+            tip = outer + direction * (length * 0.16) - UP * (length * 0.22 + 0.12)
+            u0, v0, u1, v1 = reg if i % 2 else reg2
+            vm = (v0 + v1) / 2
+            shade = rnd.uniform(0.78, 1.0) * (0.82 + 0.18 * h)
+            col = Vector((shade,) * 3)
+            for sign, v in ((1, v0), (-1, v1)):
+                leaf.quad(base, base + side * (sign * width * 0.32), outer + side * (sign * width), tip,
+                          col, [(u0, vm), (u0, v), (u1, v), (u1, vm)])
+        z += rnd.uniform(0.63, 0.82) * (0.65 + 0.35 * (1 - h))
     w = wood.build(name + '_wood')
     w1 = MB(); w1.tube([(0, 0, 0), (0, 0, H * 0.97)], [0.32, 0.03], 5, bark * 0.8)
-    w1.tube(pts, rad, 6, lin(0x2a3f24), cap0=True, uvlen=3.0)
     return [w, w1.build(name + '_wood1'), leaf.build(name + '_leaf')]
 
 ANTH = lin(0x3f444a); GALV = lin(0x9ea4a8); STEEL = lin(0xb9bec2); DARK = lin(0x1b1d20); WHITE = lin(0xf2f2ee)

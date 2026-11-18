@@ -122,6 +122,7 @@ export function init3D() {
     hm.userData.keep = true;
     SIM.sky.add(hm);
   }
+  SIM.sky.renderOrder = 1;
   scene.add(SIM.sky);
   if (!v2) {
     const cc = document.createElement('canvas');
