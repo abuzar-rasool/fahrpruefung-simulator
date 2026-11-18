@@ -38,8 +38,8 @@ export function audioInit() {
   };
   const lp = ctx.createBiquadFilter();
   lp.type = 'lowpass';
-  lp.frequency.value = 220;
-  lp.Q.value = 1.2;
+  lp.frequency.value = 650;
+  lp.Q.value = 0.7;
   const eg = ctx.createGain();
   eg.gain.value = 0;
   lp.connect(eg);
@@ -55,9 +55,9 @@ export function audioInit() {
     return o;
   };
   const firing = osc('sine', 0.85);
-  const harmonics = Float32Array.of(0, 1, 0.52, 0.24, 0.17, 0.1, 0.07, 0.035, 0.02);
+  const harmonics = Float32Array.of(0, 0.55, 0.9, 0.66, 0.48, 0.34, 0.24, 0.17, 0.12, 0.08, 0.05);
   firing.setPeriodicWave(ctx.createPeriodicWave(new Float32Array(harmonics.length), harmonics));
-  const crank = osc('triangle', 0.24);
+  const crank = osc('triangle', 0.1);
   const hg = ctx.createGain();
   hg.gain.value = 0;
   hg.connect(master);
@@ -137,16 +137,16 @@ export function audioUpdate(dt) {
   const firingHz = Math.max(1, rpm / 30);
   set(a.firing.frequency, firingHz, 0.035);
   set(a.crank.frequency, firingHz / 2, 0.035);
-  set(a.lp.frequency, 185 + rpm * 0.07 + load * 520);
+  set(a.lp.frequency, 480 + rpm * 0.2 + load * 650);
   set(a.eg.gain, run && !(P.manual && P.stalled) ? 0.042 + load * 0.082 + rpm * 0.000003 : 0);
   set(a.road.f.frequency, 200 + Math.min(speed, 45) * 10);
-  set(a.road.g.gain, run ? Math.min(0.085, speed * 0.0032) : 0);
+  set(a.road.g.gain, run ? Math.min(0.045, speed * 0.0016) : 0);
   const wet = SIM.env?.wet;
   const scrub = clamp(((P.tireLoad || 0) - 0.76) / 0.32, 0, 1);
-  const spray = wet ? Math.min(0.13, speed * 0.004) : 0;
+  const spray = wet ? Math.min(0.08, speed * 0.0025) : 0;
   set(a.tires.f.frequency, wet ? 2300 : 1080 + 420 * scrub);
   set(a.tires.g.gain, run ? (spray + scrub * 0.09) * Math.min(1, speed / 4) : 0);
-  set(a.wind.g.gain, run ? Math.min(0.08, speed * speed * 0.00007) : 0);
+  set(a.wind.g.gain, run ? Math.min(0.035, speed * speed * 0.00003) : 0);
   let pg = 0;
   let rg = SIM.offroad ? Math.min(1, P.v / 5) * 0.35 : 0;
   if (run) {
@@ -180,11 +180,8 @@ export function audioUpdate(dt) {
   }
 }
 export function speak(de, en) {
-  if (voiceEl) {
-    voiceEl.pause();
-    voiceEl = null;
-  }
-  if (!SIM.opt.voice) return;
+  speakStop();
+  if (!SIM.opt.sound || !SIM.opt.voice) return;
   const eng = SIM.opt.lang === 'en';
   const file = VOICE[eng ? 'en' : 'de'][eng ? en : de];
   if (!file) return;

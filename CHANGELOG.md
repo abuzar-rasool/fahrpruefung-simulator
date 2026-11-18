@@ -4,6 +4,10 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### Changed
+- The engine has a brighter small-car idle and revs. Road noise, wind and wet-road spray are quieter.
+- Turning off Sound now silences the examiner along with the vehicle and effects.
+
 ## 1.0.1 (2026-11-18)
 
 ### Changed
