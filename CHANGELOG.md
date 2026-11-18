@@ -8,6 +8,9 @@ release, **v1.0.0**. Until then the version is 0.x.
 ### Changed
 - README: a "How a test drive goes" strip (choose the test, drive with the examiner, get the record sheet) built as
   product illustrations from a real capture of the game; source in `docs/illustrations/fahrsim/`.
+- Layout fixes on small screens: on phones the menu card fits the screen (the head-tracking button moves under its
+  text), and the speed bar, look buttons and mini map fit without being cut off; below 1100 px the examiner's card no
+  longer slides under the navigation box. The report now names practice drives ("Üben mit Hilfen") under Fahrart.
 - CI runs the browser tests in four parallel shards (`--test-shard`, one test file each), so the slowest check finishes
   in a fraction of the time; every test still runs, and one "Browser tests" check passes only when all shards pass.
 - three.js 0.187 (from r128) with the same look: colour spaces instead of encodings, light intensities in the new
@@ -55,6 +58,8 @@ release, **v1.0.0**. Until then the version is 0.x.
   same visit captures again; events are no longer doubled when analytics is initialised twice.
 - `drive_summary` once per drive with numbers on how people drive (speed against the limit, hard brakes, kerb
   touches, swerves, steering reversals, stops, stalls, crashes, mirror and shoulder checks per turn).
+- Session replay after consent, only during drives: 20 % of drives, at least 30 s, 3D view at 2 fps, camera and
+  head-tracking views blocked, inputs masked, kept 30 days.
 - Privacy policy page (`privacy.html`, German with English summaries), linked from the menu and part of the public
   build: hosting, local storage, camera, and the consent-only usage statistics.
 - The drive starts in the parking bay of a test centre (Prüfstelle) on a street at the edge of town, in a small

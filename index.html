@@ -137,9 +137,9 @@
   #score .t { color: var(--dim); border-left: 1px solid var(--line); padding-left: 12px; }
   #chip { top: 58px; right: 16px; border-radius: 10px; max-width: min(300px, 24vw); }
   #chip .cl { position: relative; padding-left: 11px; margin: 0 0 4px; } #chip .cl::before { content: "•"; position: absolute; left: 0; }
-  #instr { max-width: min(620px, calc(100vw - 660px)); } @media (max-width: 1100px) { #instr { max-width: 92vw; top: 96px; } }
+  #instr { max-width: min(620px, calc(100vw - 660px)); } @media (max-width: 1100px) { #instr { max-width: 92vw; top: 126px; } } @media (max-width: 900px) { #instr { top: 100px; } }
   #mapbox { position: fixed; left: 16px; bottom: 14px; width: 184px; height: 184px; border-radius: 50%; overflow: hidden; border: 3px solid rgba(255,255,255,.22); box-shadow: 0 8px 28px rgba(0,0,0,.45); background: #1c2228; }
-  #minimap { width: 184px; height: 184px; display: block; }
+  #minimap { width: 100%; height: 100%; display: block; }
   #mapbox::after { content: "N"; position: absolute; top: 4px; left: 50%; transform: translateX(-50%); font: 700 10px var(--ui); color: rgba(255,255,255,.0); }
   #looks { left: 50%; transform: translateX(-50%); bottom: 86px; flex-direction: row; gap: 6px; font-size: 12px; white-space: nowrap; }
   #looks > span { display: flex; align-items: center; gap: 7px; padding: 4px 10px 4px 6px; border-radius: 8px; }
@@ -185,6 +185,15 @@
   .sheet details { margin-top: 2px; } .sheet summary { cursor: pointer; font-size: 12px; color: #1b5fb8; } .sheet details p { margin: 3px 0 0; font-size: 12.5px; color: #3a3b3d; max-width: none; }
   @media (max-width: 900px) { #nav { min-width: 0; } #navTxt { display: none; } #score small { display: none; } }
   @media (prefers-reduced-motion: reduce) { #instr.flash, #looks span.need { animation: none; } }
+  @media (max-width: 600px) {
+    #hud { transform: translateX(-50%) scale(.6); gap: 10px; padding: 8px 14px; max-width: calc(166vw - 20px); }
+    #hud .arrow, #wheelbar { display: none; }
+    #looks { bottom: 66px; gap: 4px; font-size: 11px; max-width: calc(100vw - 16px); }
+    #looks > span { padding: 3px 7px 3px 4px; }
+    #looks > span span .en { display: none; }
+    #mapbox { width: 90px; height: 90px; left: 8px; bottom: 124px; }
+    #pause .card button { width: 100%; }
+  }
   #drive.real #nav, #drive.real #mapbox, #drive.real #score, #drive.real #limit, #drive.real #looks, #drive.real #wheelbar, #drive.real #pedals { display: none !important; }
   #drive.real #hud { transform: translateX(-50%) scale(.8); transform-origin: bottom center; opacity: .85; }
   #drive.real #instr { max-width: min(620px, 92vw); }
@@ -200,6 +209,15 @@
   .htcta .tag, #ob .tag { display: inline-block; font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; padding: 1px 8px; border-radius: 9px; background: var(--sign-yellow); color: #17140a; }
   .htcta .cta { flex: none; padding: 9px 16px; border-radius: 7px; background: var(--sign-yellow); color: #17140a; font-weight: 600; white-space: nowrap; }
   .htcta.ok { padding: 9px 14px; background: rgba(62,207,115,.08); border-color: rgba(62,207,115,.35); gap: 12px; } .htcta.ok svg { width: 30px; height: 30px; } .htcta.ok strong { font-size: 15px; margin: 0; display: inline; } .htcta.ok .tag { background: #2f353d; color: var(--dim); margin-left: 8px; vertical-align: 2px; }
+  .card { min-width: 0; overflow-wrap: anywhere; }
+  @media (max-width: 600px) {
+    .screen { padding: 12px 10px; }
+    .card { padding: 22px 18px; }
+    .card h1 { font-size: 30px; }
+    .htcta { flex-wrap: wrap; padding: 14px; }
+    .htcta > span:nth-child(2) { flex: 1 1 calc(100% - 64px); }
+    .htcta .cta { flex: 1 1 100%; text-align: center; white-space: normal; }
+  }
   .htcta.ok small { color: var(--dim); } .htcta.ok .cta { background: #262b32; color: var(--ink); border: 1px solid var(--line); padding: 6px 12px; font-size: 13.5px; } .htcta.ok .cta .a, .htcta:not(.ok) .cta .b { display: none; }
   #ob .card { width: min(720px, 100%); }
   .obsteps { list-style: none; display: flex; gap: 6px; padding: 0; margin: 0 0 20px; }
@@ -274,7 +292,7 @@
   </div>
   <div id="camstat" hidden></div>
 </div>
-<video id="cam" playsinline muted hidden></video>
+<video id="cam" class="ph-no-capture" playsinline muted hidden></video>
 <div id="lookGlow" hidden></div>
 
 <div id="consent" hidden role="dialog" aria-labelledby="consentT" aria-describedby="consentD">
@@ -443,7 +461,7 @@
       <div class="pg" data-pg="prev" hidden>
         <h1>Erkennt dich die <em>Kamera?</em></h1>
         <div class="obprev">
-          <div><canvas id="obCv" width="320" height="240"></canvas><label class="obcvt"><input type="checkbox" id="obShowCv" checked> Bild zeigen · Show picture</label></div>
+          <div><canvas id="obCv" class="ph-no-capture" width="320" height="240"></canvas><label class="obcvt"><input type="checkbox" id="obShowCv" checked> Bild zeigen · Show picture</label></div>
           <div>
             <span id="obFace" class="obface no"></span>
             <p id="obHint"></p>
