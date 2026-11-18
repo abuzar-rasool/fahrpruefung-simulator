@@ -140,7 +140,7 @@ const FAKE_POSTHOG = `window.posthog = { events: [], errors: [], init(k, o) { th
   capture(e, p) { if (!this.out) this.events.push([e, p]); }, captureException(e, p) { this.errors.push(e.message); this.errorProps = p; } };`;
 
 async function gameWithFakePosthog() {
-  const g = await open(br, srv.url);
+  const g = await openGame(br, srv.url);
   await g.page.route('https://eu-assets.i.posthog.com/**', (r) =>
     r.fulfill({ contentType: 'text/javascript', body: FAKE_POSTHOG }),
   );
@@ -223,7 +223,9 @@ test('analytics: one performance sample per drive after 60 s, only after consent
   });
   await g.page.waitForFunction(() => window.posthog && window.posthog.capture);
   await g.page.evaluate(() => startDrive('demo'));
-  await g.page.waitForTimeout(1000);
+  await g.page.evaluate(
+    () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))),
+  );
   const samples = await g.page.evaluate(() => {
     for (let i = 0; i < 60 * 70; i++) step(DT);
     for (let i = 0; i < 60 * 70; i++) step(DT);
