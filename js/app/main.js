@@ -21,7 +21,8 @@ import { showReport } from '../ui/report.js';
 import { newTownGate, seedUiInit } from '../ui/seedui.js';
 import { bindOptions, camApply, loadKeyLayout, loadOpt, renderKeys, saveOpt } from '../ui/settings.js';
 import { bindInput } from './keys.js';
-import { analyticsInit } from './analytics.js';
+import { analyticsInit, analyticsPhoneGate } from './analytics.js';
+import { phoneBlocked, showPhoneGate } from './device.js';
 
 export function startDrive(mode) {
   if (!newTownGate(mode)) return;
@@ -115,6 +116,11 @@ export function frame(now) {
 }
 
 function boot() {
+  if (phoneBlocked()) {
+    showPhoneGate();
+    analyticsPhoneGate();
+    return;
+  }
   Object.assign(APP, { startDrive, recover });
   loadOpt();
   analyticsInit();
