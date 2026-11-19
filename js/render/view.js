@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { illuminanceToScene } from './light.js';
+import { illuminanceToScene, skyOutput } from './light.js';
 import { TAU, mulberry32, smooth01 } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { TR } from '../sim/traffic.js';
@@ -69,12 +69,15 @@ export function init3D() {
              float u = (atan(n.z, n.x) - skyRotation) / 6.2831853 + 0.5;
              float v = mix(0.704, 0.998, asin(h) / 1.5707963);
              vec3 radiance = texture2D(skyPhoto, vec2(fract(u), v)).rgb;
-             vec3 cloud = pow(radiance / (radiance + vec3(0.65)), vec3(0.4545));
+             vec3 cloud = sRGBTransferOETF(vec4(radiance / (radiance + vec3(0.65)), 1.0)).rgb;
              vec3 c = mix(vec3(0.812, 0.886, 0.941), cloud, smoothstep(0.0, 0.19, h));
              float sun = max(dot(n, normalize(vec3(-100.0, 124.0, 70.0))), 0.0);
              c += vec3(1.0, 0.87, 0.66) * (pow(sun, 5800.0) * 1.3 + pow(sun, 90.0) * 0.17);
-             gl_FragColor = vec4(c, 1.0); }`
-        : 'varying vec3 d; void main(){ vec3 n = normalize(d); float h = clamp(n.y, 0.0, 1.0); vec3 c = mix(vec3(0.812, 0.886, 0.941), vec3(0.27, 0.52, 0.86), pow(h, 0.5)); float s = max(dot(n, normalize(vec3(-0.5, 0.62, 0.35))), 0.0); c += vec3(1.0, 0.93, 0.78) * (pow(s, 700.0) * 2.0 + pow(s, 24.0) * 0.22); gl_FragColor = vec4(c, 1.0); }',
+             ${skyOutput}
+           }`
+        : `varying vec3 d; void main(){ vec3 n = normalize(d); float h = clamp(n.y, 0.0, 1.0); vec3 c = mix(vec3(0.812, 0.886, 0.941), vec3(0.27, 0.52, 0.86), pow(h, 0.5)); float s = max(dot(n, normalize(vec3(-0.5, 0.62, 0.35))), 0.0); c += vec3(1.0, 0.93, 0.78) * (pow(s, 700.0) * 2.0 + pow(s, 24.0) * 0.22);
+           ${skyOutput}
+         }`,
     }),
   );
   {

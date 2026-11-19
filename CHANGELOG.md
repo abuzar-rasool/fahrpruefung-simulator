@@ -6,7 +6,9 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ### Changed
 - Lighting uses lux-based daylight presets and inverse-square street lights. Colours are converted to linear space
-  once, weather fog stays consistent in mirrors, and mirrors use the same tone mapping as the main view.
+  once, weather fog stays consistent in mirrors and at the horizon, and mirrors preserve HDR highlights before
+  applying the same tone mapping as the main view. Night and twilight adaptation applies consistently
+  to the sun, sky and street lamps.
 
 ## 1.0.1 (2026-11-18)
 

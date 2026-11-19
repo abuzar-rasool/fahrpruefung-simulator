@@ -13,3 +13,12 @@ test('daylight is pre-exposed consistently without the legacy pi multiplier', ()
   assert.equal(illuminanceToScene(33000), 3.3);
   assert.equal(illuminanceToScene(0), 0);
 });
+
+test('a lamp producing eleven lux and eleven lux of sky use the same night adaptation', () => {
+  const candela = 1100;
+  const metres = 10;
+  const adaptation = 10000;
+  assert.equal(illuminanceToScene(candela, adaptation) / metres ** 2, illuminanceToScene(11, adaptation));
+  assert.equal(illuminanceToScene(0.2, adaptation), 0.2);
+  assert.equal(illuminanceToScene(9.4, 1000), 0.94);
+});

@@ -162,6 +162,10 @@ export function buildCockpit(car, renderer) {
   const capMat = new THREE.MeshStandardMaterial({ color: 0x2c4d78, roughness: 0.32, metalness: 0.35 });
   const mirror = (w, h, at, yaw, fov, rw, rh, kind, outer) => {
     const rt = new THREE.WebGLRenderTarget(rw, rh, {
+      type:
+        renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float')
+          ? THREE.HalfFloatType
+          : THREE.UnsignedByteType,
       generateMipmaps: true,
       minFilter: THREE.LinearMipmapLinearFilter,
     });

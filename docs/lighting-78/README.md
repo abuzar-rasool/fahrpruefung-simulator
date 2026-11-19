@@ -5,42 +5,33 @@ with day/clear, night/clear, day/rain and day/fog. The consent overlay is dismis
 
 ## Lighting and colour
 
-Daylight presets are authored in lux and pre-exposed by 1/10000 before being passed to three.js. This keeps
-scene values within the range of the existing materials and procedural emissive effects. The default sun is
-65000 lux and the hemispherical sky approximation is 33000 lux. Weather multiplies these values. Dusk and night
-retain deliberately lifted illumination for learner-driver visibility; these are adapted daylight equivalents,
-not measurements of moonlight. This is a scene-referred lighting model, not a calibrated photographic simulation.
+Daylight presets are authored in lux. A common 1/10000 scene pre-exposure keeps values in the range of the
+existing materials. The default sun is 65000 lux and the hemispherical sky approximation is 33000 lux. Weather
+multiplies these values. Twilight uses 9.4/19.5 lux with an explicit adaptation factor of 1000; night uses
+0.2/0.27 lux with adaptation 10000. These are authored lighting presets, not measured photographic calibration.
 
-Street lamps use 1100 cd (road lamps) and 460 cd (small lamps). Their diffuse contribution uses inverse-square
-attenuation in metres and the Lambertian 1/pi factor. The existing 20-light shader pool, 30 m range fade,
-headlight beams, window emission and wet-road reflection treatment remain; no light objects, shadow passes or
-postprocessing passes were added. Those emission and reflection effects are artistic approximations.
+Street lamps use 1100 cd (road lamps) and 460 cd (small lamps), with the **same pre-exposure and adaptation** as
+the sun and sky. Diffuse lighting uses inverse-square attenuation in metres, Lambertian 1/pi and cosine incidence.
+The existing 20-light shader pool and 30 m range fade remain. No light objects, shadow passes or postprocessing
+passes were added. Headlight beams, window emission and wet-road highlights retain artistic approximations.
 
 Automatic three.js colour management is enabled. Hex colours enter Linear-sRGB once; vertex and instance colours
 are linear, and glTF colours stay linear. Colour maps and canvas colour textures are sRGB. Normal/roughness maps
 and window masks remain data textures; HDR reflection textures are Linear-sRGB. Fog is converted once from the
-sRGB weather palette and is identical during main and mirror renders. The procedural sky remains display-referred;
-its mirror/reflection conversion now uses the exact sRGB transfer function. Mirror surfaces apply the same tone
-mapping and output colour conversion as the main view, replacing the old gamma approximation. The CSS contrast
-and saturation boost has been removed.
+sRGB weather palette and stays linear in main views, mirrors and reflections. The procedural sky palette is
+converted into linear output and passes through standard tone-mapping/output-colour chunks in all views. Mirror
+surfaces apply the same tone mapping as the main view. Their targets use half-float storage on supported hardware
+to preserve bright highlights before tone mapping; unsupported hardware retains the byte-buffer fallback.
+The CSS contrast and saturation boost has been removed.
+
+The colour-space assignments follow the [three.js colour-management guide](https://threejs.org/manual/pages/color-management.html).
 
 ## Tone mapping
 
 The `after-*-aces.png`, `after-*-agx.png` and `after-*-neutral.png` files compare all three operators at the same
-exposure. In these captures AgX reduces saturation and flattens the dashboard/paint contrast, while Neutral
-produces stronger contrast on the sunlit surfaces. ACES keeps the existing dashboard and road-sign appearance,
-so it remains the default. The alternatives stay in this review rather than adding a player-facing setting.
-
-## Reproduce
-
-Run `npm run build`, then `node tools/lighting-review.js after`. To compare another built revision, pass its dist
-directory as the second argument: `node tools/lighting-review.js before /absolute/path/to/baseline/dist`.
-The script records five warmed batches of 100 full render calls per condition, including mirrors, and synchronizes
-the GPU at the end of each batch. JSON files contain milliseconds per rendered frame and browser errors. Add `--timings-only` after the dist
-directory to skip screenshot capture. This is a
-render-throughput check on the current machine, not a claim about a representative laptop's display frame rate.
-
-The colour-space assignments follow the [three.js colour-management guide](https://threejs.org/manual/pages/color-management.html).
+exposure. AgX reduces saturation and dashboard/paint contrast, while Neutral produces stronger contrast on sunlit
+surfaces. ACES remains the default, keeping familiar dashboard and road-sign colours. The alternatives stay in
+this review rather than adding a player-facing setting.
 
 ## Before and after (ACES)
 
@@ -51,25 +42,42 @@ The colour-space assignments follow the [three.js colour-management guide](https
 | Rain | ![Rain before](before-rain.png) | ![Rain after](after-rain-aces.png) |
 | Fog | ![Fog before](before-fog.png) | ![Fog after](after-fog-aces.png) |
 
-## Paired performance check
+Run `npm run build`, then `node tools/lighting-review.js after` to capture the candidate. To capture another built
+revision, pass its dist directory as the second argument:
+`node tools/lighting-review.js before /absolute/path/to/baseline/dist`. The script also saves diagnostic paused
+render-throughput samples in `before.json` / `after.json`; these are not the issue's FPS acceptance measurement.
 
-For a comparison less sensitive to shared-machine load, run
-`node tools/lighting-benchmark.js /absolute/path/to/baseline/dist`. This opens both builds in one Chrome/Metal
-browser at 1280 × 800 on the local ARM64 Mac, disables their automatic animation loops, warms each with 100
-renders, then alternates eight 100-render batches per build (reversing order each batch). Each batch includes the
-mirrors and synchronizes the GPU. `paired-benchmark.json` preserves all samples and reports the change in inverse
-median render time; negative numbers mean lower rendering throughput. It is a fixed-camera rendering comparison,
-not a measurement of simulation or display refresh rate. The independent `before.json` and `after.json` runs are
-also retained; their changing host-load conditions make them less suitable for a regression threshold.
+## Laptop FPS check
 
-The alternating check could not complete on this shared host: Chrome exited during rendering after macOS
-`CVDisplayLinkCreateWithCGDisplay` errors. There is no completed paired result. The sequential measurements below
-include changes greater than 10%; concurrent host load prevents attributing them to the implementation. The
-issue's performance acceptance criterion remains **unverified**, and requires a controlled laptop run.
+Run `node tools/lighting-benchmark.js /absolute/path/to/baseline/dist` after building the candidate. This opens
+visible hardware-accelerated Chrome/Metal on the local **MacBook Pro, Apple M1 Pro (MacBookPro18,3)**, at
+1280 × 800 CSS pixels and device scale 2 (2560 × 1600 render pixels). Each run uses the normal game animation loop and simulation in free driving,
+with town 7, seeded random input, fixed time/weather, normal traffic and a parked cockpit. Automatic rendering
+is never disabled. Software renderers, hidden pages, stopped drives, lost GPU contexts and shader errors reject
+a run.
 
-| Condition | Before median ms | After median ms | Inverse-time change |
+For each condition, the script runs baseline/candidate/candidate/baseline, warming for four seconds and sampling
+ten seconds of foreground animation-frame intervals each time. `paired-benchmark.json` stores the raw intervals,
+hardware renderer, simulated time and draw calls. The FPS comparison uses the mean of the two runs per variant.
+An optional condition argument, such as `night`, appends another balanced block without discarding previous
+samples. Night was repeated once to check sample variability, giving four runs per build; the other conditions
+have two runs per build. This measures the normal game loop at this camera position; it does not guarantee every route or camera pose,
+and the laptop display's refresh ceiling may cap both variants.
+
+Earlier paused throughput checks varied with shared-machine load and an earlier two-context benchmark lost
+Chrome after macOS display-link failures. They were insufficient to judge the frame-rate criterion. The normal
+foreground FPS procedure above replaces that acceptance method.
+
+Measured foreground FPS (10-second runs, normal 120 Hz laptop display, Retina scale 2):
+
+| Condition | Baseline runs (FPS) | Candidate runs (FPS) | Mean FPS change |
 | --- | ---: | ---: | ---: |
-| day | 4.202 | 5.244 | -19.9% |
-| night | 4.872 | 5.877 | -17.1% |
-| rain | 4.957 | 5.055 | -1.9% |
-| fog | 5.038 | 6.116 | -17.6% |
+| day | 90.76, 89.32 | 91.26, 93.50 | +2.60% |
+| night | 65.32, 60.30, 59.88, 55.76 | 57.35, 61.33, 54.28, 57.05 | -4.66% |
+| rain | 71.90, 77.54 | 78.60, 77.97 | +4.78% |
+| fog | 83.67, 64.50 | 85.57, 68.81 | +4.19% |
+
+All four conditions meet the no-greater-than-10% FPS-loss criterion. The largest measured reduction is
+4.66% (night). Every run used the Apple M1 Pro Metal renderer, advanced the driving simulation, and
+reported positive draw calls with no shader errors or context loss. This is evidence for the stated laptop and
+camera/traffic configuration, not a guarantee across all devices or scenes.
