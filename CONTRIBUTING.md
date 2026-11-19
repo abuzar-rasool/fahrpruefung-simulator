@@ -58,7 +58,13 @@ game and where to add a rule, a sign, a task or a setting.
   [CHANGELOG](CHANGELOG.md) (section *Unreleased*).
 - Pull requests are squash-merged when CI is green.
 - Releases are tagged `vX.Y.Z` (first release: v1.0.0). New entries go under *Unreleased* in the CHANGELOG; a release
-  renames that section to the version and date.
+  renames that section to the version and date. To release:
+  1. On a branch `release/vX.Y.Z` from `main`, bump the version (`npm version X.Y.Z --no-git-tag-version` and
+     `APP_VERSION` in `js/app/analytics.js`), rename *Unreleased* in the CHANGELOG, and update the README release
+     and test-count badges.
+  2. Open the pull request "Release vX.Y.Z". CI runs every browser test on it. Squash-merge it when it is green.
+  3. Tag the merge commit `vX.Y.Z`, push the tag, and publish a GitHub release for it with that CHANGELOG section.
+     Publishing the release deploys the game to GitHub Pages.
 
 ## Coding conventions
 
@@ -83,19 +89,32 @@ npm run test:bot    # the test bot drives 10 full exams with real car physics (a
 - **Every new rule gets a test, every fixed false fault gets the test that would have caught it.** Test what a driver
   would notice, not how the code is built inside.
 - No flaky tests: tests use simulation steps, never real time.
-- **What CI runs.** Lint, type check and logic tests run on every push. Browser tests are picked by
-  `tools/ci_plan.js` from the files a pull request changes:
+- **What CI runs.** CI minutes are limited, so the heavy browser tests run only when asked for:
+  - **Draft pull requests:** nothing. Mark the pull request ready for review when you want CI.
+  - **Every push to a ready pull request, and every push to `main`:** lint, type check, logic tests and the build
+    (about 3 minutes). A change to Markdown files or `docs/` only (except `docs/PUBLISH.md` and `docs/CREDITS.md`,
+    which ship with the game) starts no CI at all.
+  - **Release pull requests** (branch `release/vX.Y.Z`, see below): **all** browser tests, automatically. This is
+    the full check before a version goes out.
+  - **Other browser tests:** only on a pull request with the label **`browser-tests`**, or when the CI workflow is
+    started by hand (*Actions → CI → Run workflow*, which runs all of them). Adding the label starts them; while the label
+    stays on, every new push runs them again, so remove it while you keep pushing. Run `npm run test:e2e` on your
+    computer before you push instead, and add the label once before merging a change to game code, the page or
+    the build.
+
+  With the label, `tools/ci_plan.js` picks the browser tests from the changed files:
   - game code, the page, assets, packages, test helpers, the build and CI itself (and any file it does not know):
     **all** browser tests;
   - a file in `test/e2e/`: **only that file**;
-  - docs (except `docs/PUBLISH.md` and `docs/CREDITS.md`, which ship with the game), logic tests, lint settings and
-    developer tools (`tools/*.py`, the test bot): **no** browser tests.
+  - docs, logic tests, lint settings and developer tools (`tools/*.py`, the test bot): **no** browser tests.
 
-  A push to `main` always runs everything. The job summary of "Pick the browser tests" lists each changed file and
-  why it did or did not start browser tests.
-- The browser tests run in up to 10 parallel jobs, balanced by the time of each file in `test/e2e/durations.json`
-  (`node tools/e2e_shards.js 10` shows the plan). A new file in `test/e2e/` needs its time there; take it from the
+  The job summary of "Pick the browser tests" lists each changed file and why it did or did not start browser tests.
+- The browser tests run in up to 4 parallel jobs, balanced by the time of each file in `test/e2e/durations.json`
+  (`node tools/e2e_shards.js 4` shows the plan). Every job pays for its own setup and is rounded up to whole
+  minutes, so more jobs cost more minutes. A new file in `test/e2e/` needs its time there; take it from the
   `duration_ms` lines of its CI job. Keep each file under about 3 minutes in CI: split a file that grows past that.
+- **Deploys.** GitHub Pages is deployed when a GitHub release is published, or by hand with *Actions → Pages → Run
+  workflow*. A push to `main` does not deploy.
 
 ## Commits and pull requests
 
