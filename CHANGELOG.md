@@ -4,6 +4,8 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+## 1.1.1 (2026-11-19)
+
 ### Fixed
 - Cars on the priority road stopped before a junction for no reason when the learner edged past the give-way line
   to see, while still standing short of their lane. The learner took the gap and then got a priority fault. Cars
