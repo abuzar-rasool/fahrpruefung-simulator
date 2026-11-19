@@ -1,0 +1,14 @@
+{
+  "analytics-consent.test.js": 140,
+  "analytics-events.test.js": 128,
+  "analytics-quality.test.js": 101,
+  "analytics-recording.test.js": 108,
+  "analytics-ui.test.js": 157,
+  "city-sounds.test.js": 10,
+  "game-camera.test.js": 64,
+  "game-drive.test.js": 165,
+  "game-safety.test.js": 136,
+  "game-start.test.js": 159,
+  "game-world.test.js": 114,
+  "touch.test.js": 170
+}

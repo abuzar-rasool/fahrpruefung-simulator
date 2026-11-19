@@ -1,0 +1,86 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { gameSuite } from '../helpers/suite.js';
+
+const ONE_TEST = { timeout: 180000 };
+const game = gameSuite();
+
+test('the menu loads with no errors and no missing files', ONE_TEST, async () => {
+  const g = await game('');
+  await g.page.waitForTimeout(1000);
+  assert.equal(await g.page.evaluate(() => !document.getElementById('menu').hidden), true, 'menu not shown');
+  assert.deepEqual(g.errors, []);
+  assert.deepEqual(g.failed, []);
+  await g.page.context().close();
+});
+
+test('every mode starts and runs: exam, practice, free driving, demonstration', ONE_TEST, async () => {
+  const g = await game();
+  for (const mode of ['exam', 'train', 'free', 'demo']) {
+    const r = await g.page.evaluate((m) => {
+      startDrive(m);
+      for (let i = 0; i < 60 * 20 && SIM.state === 'drive'; i++) step(DT);
+      return { state: SIM.state, t: EX.t };
+    }, mode);
+    await g.page.waitForTimeout(300);
+    assert.equal(r.state, 'drive', mode);
+    assert.ok(r.t > 19, mode);
+    await g.page.evaluate(() => toMenu());
+  }
+  assert.deepEqual(g.errors, []);
+  await g.page.context().close();
+});
+
+test(
+  'signs: the official drawings are used, and almost no sign hides another one from the driver',
+  ONE_TEST,
+  async () => {
+    const g = await game();
+    const st = await g.page.evaluate(() => W3.signStats);
+    assert.ok(st.real >= 35, `only ${st.real} of ${st.kinds} kinds of sign use the official drawing`);
+    assert.ok(st.blocked <= 6, `${st.blocked} sign posts still hide another sign`);
+    assert.deepEqual(g.errors, []);
+    await g.page.context().close();
+  },
+);
+
+test(
+  'the instruction card disappears once the instruction has been followed, and comes back on request',
+  ONE_TEST,
+  async () => {
+    const g = await game();
+    const r = await g.page.evaluate(() => {
+      startDrive('demo');
+      for (let i = 0; i < 60 * 240 && !(EX.said && EX.said.until); i++) step(DT);
+      const said = EX.said;
+      for (let i = 0; i < 60 * 120 && said && said.until && EX.plan.includes(said.until); i++) step(DT);
+      for (let i = 0; i < 30 && EX.said === said; i++) step(DT);
+      return { text: said && said.de, followed: !!said && !EX.plan.includes(said.until) };
+    });
+    assert.ok(r.followed, 'no route instruction was said and followed');
+    await g.page.evaluate(() => hudUpdate());
+    const card = await g.page.evaluate(() => ({
+      gone: document.getElementById('instr').classList.contains('gone'),
+      text: document.getElementById('instrDe').textContent,
+    }));
+    assert.ok(card.gone || card.text !== r.text, 'the followed instruction is still on the card: ' + r.text);
+    await g.page.evaluate(() => repeatInstruction());
+    await g.page.waitForTimeout(50);
+    assert.equal(await g.page.evaluate(() => document.getElementById('instr').classList.contains('gone')), false);
+    assert.deepEqual(g.errors, []);
+    await g.page.context().close();
+  },
+);
+
+test('the exam report opens with the faults of the drive', ONE_TEST, async () => {
+  const g = await game();
+  const text = await g.page.evaluate(() => {
+    startDrive('exam');
+    exFault('speed1', 1, 'GA', 'Überschreiten', 'Over the speed limit', 1);
+    showReport();
+    return document.getElementById('repBody').textContent;
+  });
+  assert.match(text, /Over the speed limit/);
+  assert.deepEqual(g.errors, []);
+  await g.page.context().close();
+});

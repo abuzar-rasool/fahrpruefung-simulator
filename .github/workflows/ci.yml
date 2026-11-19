@@ -36,14 +36,39 @@ jobs:
       - name: Build the public copy
         run: npm run build
 
-  browser:
-    name: Browser tests (${{ matrix.shard }}/4)
+  plan:
+    name: Pick the browser tests
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 5
+    outputs:
+      browser: ${{ steps.plan.outputs.browser }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - id: plan
+        name: Decide from the changed files (pull requests) or run everything (main)
+        run: |
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            git diff --name-only --no-renames HEAD^1 HEAD > "$RUNNER_TEMP/changed.txt"
+            node tools/ci_plan.js changed "$RUNNER_TEMP/changed.txt"
+          else
+            node tools/ci_plan.js all
+          fi
+
+  browser:
+    name: Browser tests (${{ matrix.shard }})
+    needs: plan
+    if: needs.plan.outputs.browser == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
       fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4]
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -52,13 +77,20 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - run: node --test --test-concurrency=1 --test-timeout=900000 --test-shard=${{ matrix.shard }}/4 test/e2e/*.test.js
+      - name: Run the browser test files of this shard
+        env:
+          FILES: ${{ matrix.files }}
+        run: |
+          echo "$FILES"
+          node --test --test-concurrency=1 --test-timeout=900000 $FILES
 
   browser-done:
     name: Browser tests
     if: always()
-    needs: browser
+    needs: [plan, browser]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - run: test "${{ needs.browser.result }}" = success
+      - run: |
+          test "${{ needs.plan.result }}" = success
+          test "${{ needs.browser.result }}" = success -o "${{ needs.browser.result }}" = skipped
