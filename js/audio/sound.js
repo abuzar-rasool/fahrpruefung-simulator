@@ -10,7 +10,10 @@ export let audio = null;
 let voiceEl = null;
 
 export function audioInit(shopfronts = []) {
-  if (audio) return;
+  if (audio) {
+    audio.city.setSites(townSoundSites(MAP, shopfronts));
+    return;
+  }
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
   const ctx = new AC();

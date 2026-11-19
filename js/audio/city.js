@@ -103,7 +103,7 @@ export function cityAmbience(ctx, master, sites) {
     next.set(kind, t + (point ? interval + Math.random() * 1.8 : 0.4));
   }
 
-  return function update(active, player, traffic, daylight, now = Date.now()) {
+  function update(active, player, traffic, daylight, now = Date.now()) {
     if (!active) {
       for (const kind of playing.keys()) stop(kind);
       next.clear();
@@ -129,5 +129,11 @@ export function cityAmbience(ctx, master, sites) {
         play('church', point);
       }
     }
+  }
+  update.setSites = (fresh) => {
+    for (const kind of playing.keys()) stop(kind);
+    next.clear();
+    sites = fresh;
   };
+  return update;
 }
