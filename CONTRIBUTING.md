@@ -83,7 +83,17 @@ npm run test:bot    # the test bot drives 10 full exams with real car physics (a
 - **Every new rule gets a test, every fixed false fault gets the test that would have caught it.** Test what a driver
   would notice, not how the code is built inside.
 - No flaky tests: tests use simulation steps, never real time.
-- CI runs the browser tests in 10 parallel jobs, balanced by the time of each file in `test/e2e/durations.json`
+- **What CI runs.** Lint, type check and logic tests run on every push. Browser tests are picked by
+  `tools/ci_plan.js` from the files a pull request changes:
+  - game code, the page, assets, packages, test helpers, the build and CI itself (and any file it does not know):
+    **all** browser tests;
+  - a file in `test/e2e/`: **only that file**;
+  - docs (except `docs/PUBLISH.md` and `docs/CREDITS.md`, which ship with the game), logic tests, lint settings and
+    developer tools (`tools/*.py`, the test bot): **no** browser tests.
+
+  A push to `main` always runs everything. The job summary of "Pick the browser tests" lists each changed file and
+  why it did or did not start browser tests.
+- The browser tests run in up to 10 parallel jobs, balanced by the time of each file in `test/e2e/durations.json`
   (`node tools/e2e_shards.js 10` shows the plan). A new file in `test/e2e/` needs its time there; take it from the
   `duration_ms` lines of its CI job. Keep each file under about 3 minutes in CI: split a file that grows past that.
 

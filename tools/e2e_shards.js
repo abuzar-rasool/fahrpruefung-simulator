@@ -8,7 +8,7 @@ export const TIMES_FILE = path.join(E2E, 'durations.json');
 export function e2eFiles() {
   return fs
     .readdirSync(E2E)
-    .filter((f) => f.endsWith('.test.js'))
+    .filter((f) => /^[\w.-]+\.test\.js$/.test(f))
     .sort();
 }
 
