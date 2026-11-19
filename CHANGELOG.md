@@ -4,6 +4,8 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+## 1.2.0 (2026-11-19)
+
 ### Changed
 - Lighting uses lux-based daylight presets and inverse-square street lights. Colours are converted to linear space
   once, weather fog stays consistent in mirrors and at the horizon, and mirrors preserve HDR highlights before
