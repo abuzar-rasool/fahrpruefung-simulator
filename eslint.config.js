@@ -50,6 +50,8 @@ export default [
       'test/helpers/browser.js',
       'test/helpers/analytics.js',
       'tools/ht_e2e.js',
+      'tools/lighting-review.js',
+      'tools/lighting-benchmark.js',
       'tools/botdrive.js',
       'tools/build_signs.js',
     ],
