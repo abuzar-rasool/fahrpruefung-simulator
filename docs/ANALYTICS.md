@@ -69,8 +69,7 @@ the user agent on every event; ours follows the same check that blocks phones, s
 counts as a tablet. Desktop and mobile visitors: Web analytics or a trend of `$pageview` broken down by `device_type`. The person counters live in `localStorage` (`fahrsimDrives`,
 `fahrsimStats`) only with consent and are deleted on "no".
 
-Every event above is fired in `test/e2e/analytics-consent.test.js`, `analytics-events.test.js` and
-`analytics-quality.test.js` (shared setup in `test/helpers/analytics.js`) with a fake PostHog script, which checks names, property
+Every event above is fired in `test/e2e/analytics-*.test.js` (shared setup in `test/helpers/analytics.js`) with a fake PostHog script, which checks names, property
 shapes, that nothing is sent before a decision or game events after "no", that `drive_ended` fires once per drive,
 that `junction_reached` stops at 3 and `head_tracking_lost` is rate-limited, and that a blocked PostHog script changes
 nothing in the game.
