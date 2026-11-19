@@ -445,8 +445,8 @@ export function hudUpdate() {
   $('indL').classList.toggle('on', P.ind < 0 && bl);
   $('indR').classList.toggle('on', P.ind > 0 && bl);
   $('gear').textContent = P.gear;
-  $('limit').style.outline = P.limEff && !AP.on ? '3px solid var(--ok)' : 'none';
-  $('gear').style.borderColor = P.gearDenied > 0 ? 'var(--sign-red)' : '';
+  $('limit').style.outline = P.limEff && !AP.on ? '3px solid var(--good)' : 'none';
+  $('gear').style.borderColor = P.gearDenied > 0 ? 'var(--fault)' : '';
   $('gearSub').textContent = P.manual ? 'MANUELL' : P.gear === 'D' ? 'D' + (P.gearNo || 1) : 'AUTO';
   const lim = $('limit');
   lim.hidden = !SIM.opt.hint || !SIM.help;
@@ -586,6 +586,8 @@ export function hudUpdate() {
       hint = 'Abblendlicht einschalten: ' + kl('lights') + ' · Switch on the headlights';
     else if (env.rain && !P.wiper && EX.t > 5 && SIM.opt.hint)
       hint = 'Scheibenwischer einschalten: ' + kl('wiper') + ' · Switch on the wipers';
+    else if (SIM.opt.hint && EX.slowHintT != null && EX.t - EX.slowHintT < 6)
+      hint = 'Sie können schneller fahren · You can drive faster';
     else if (SIM.opt.hint && SIM.flags['practice-lane-hints'] !== false && laneGuide() && laneHint(laneGuide()))
       hint = laneHint(laneGuide());
     else if (SIM.opt.hint && EX.kerbGap != null && EX.kerbGap < 0.25 && P.v > 0.5 && !P.jx)

@@ -11,8 +11,8 @@
   <img alt="Runs in the browser" src="https://img.shields.io/badge/runs_in-the_browser-2b6cb0">
   <img alt="No install" src="https://img.shields.io/badge/install-none-2f855a">
   <img alt="German and English" src="https://img.shields.io/badge/language-Deutsch_%C2%B7_English-c05621">
-  <a href="https://github.com/abuzar-rasool/fahrpruefung-simulator/releases/tag/v1.0.1"><img alt="Release v1.0.1" src="https://img.shields.io/badge/release-v1.0.1-2b6cb0"></a>
-  <img alt="Tests" src="https://img.shields.io/badge/tests-140_logic_%C2%B7_34_browser-2f855a">
+  <a href="https://github.com/abuzar-rasool/fahrpruefung-simulator/releases/tag/v1.1.1"><img alt="Release v1.1.1" src="https://img.shields.io/badge/release-v1.1.1-2b6cb0"></a>
+  <img alt="Tests" src="https://img.shields.io/badge/tests-194_logic_%C2%B7_39_browser-2f855a">
   <img alt="Logic coverage" src="https://img.shields.io/badge/logic_coverage-88%25-2f855a">
   <img alt="Licence" src="https://img.shields.io/badge/licence-all_rights_reserved-4a5568">
 </p>
@@ -52,6 +52,8 @@ Fahrprüfung Simulator lets you practise exactly that, as often as you like, bef
   nächsten Kreuzung rechts ab") and marks every mistake by the official task catalogue (*Fahraufgabenkatalog*).
 - With **head tracking**, you turn your head like in a real car. Your webcam sees it, and the view turns with you.
   So you train the real movement, not a key press. The camera picture never leaves your computer.
+  For a demo or a video, turn on **Show webcam** in the settings: a small box shows your camera picture with the
+  face points and the head direction, and its button moves it to another corner.
 - At the end you get a **report sheet** like the real test form: passed, borderline or failed, every fault with
   the time it happened, and a short tip on how to do it right.
 
@@ -138,9 +140,14 @@ Every town is different, but a town number always gives the same town and route 
 - 🌦️ A different time of day, weather and traffic on every drive (day, golden hour, dusk, night, rain, fog), or pick
   one in the settings. Automatic or manual gearbox.
 - 🚗 Realistic driving feel: braking and steering share the tyre grip, ABS on a hard stop, engine and tyre sounds.
+- 🔊 From the driver’s seat you can hear shop conversations, children near schools, birds on quiet streets, the bus,
+  and a passing tram at the rail crossing. Church bells strike the hour shown on the dashboard. The cabin muffles
+  outside sounds. You can mute them with the Sound setting.
+- 🔊 During a drive, the small-car engine rises with the revs over soft road and wind noise. Turn off **Sound**
+  to mute everything, including the examiner, or turn off **Examiner voice** to keep just the driving sounds.
 - 🎮 Keyboard, gamepad or steering wheel with pedals.
-- 📱 Phones and tablets, held sideways: an on-screen steering wheel, gas and brake pedals, and buttons for the
-  indicators, mirror and shoulder checks.
+- 📱 Tablets, held sideways: an on-screen steering wheel, gas and brake pedals, and buttons for the indicators,
+  mirror and shoulder checks. Phones are not supported for now.
 
 **Privacy**
 - 🔒 Everything runs in your browser, with no account. The camera picture for head tracking is analysed on your
@@ -150,8 +157,7 @@ Every town is different, but a town number always gives the same town and route 
 ## 🚀 Getting started
 
 **Play in your browser: [abuzar-rasool.github.io/fahrpruefung-simulator](https://abuzar-rasool.github.io/fahrpruefung-simulator/)**
-— nothing to install. You need a desktop browser (Chrome, Edge, Firefox or Safari) or a phone or tablet held
-sideways, and, for head tracking, a webcam.
+— nothing to install. You need a desktop browser (Chrome, Edge, Firefox or Safari) or a tablet held sideways, and, for head tracking, a webcam.
 
 To run it from the code:
 
@@ -183,10 +189,10 @@ web host with HTTPS.
 | Repeat the last instruction | I (or click the instruction) |
 | Pause | Esc |
 
-On a phone or tablet, hold it sideways: drag the wheel to steer, hold the pedals, and tap the buttons on the screen.
+On a tablet, hold it sideways: drag the wheel to steer, hold the pedals, and tap the buttons on the screen.
 
 All keys can be changed in the menu. Address options: `?seed=123` drives town 123, `?nointro` skips the
-introduction.
+introduction, `?phone` opens the game on a phone anyway (touch controls, not supported).
 
 ## ❓ FAQ
 
@@ -202,8 +208,8 @@ tool, not an official assessment. In the real test the examiner decides on the o
 happen, on PostHog's EU servers, to improve it. No names, no camera data, no IP addresses. Details:
 [docs/ANALYTICS.md](docs/ANALYTICS.md).
 
-**Does it work on a phone?** Yes. Hold the phone sideways: you steer with an on-screen wheel and press the pedals and
-buttons on the screen. A keyboard, gamepad or wheel on a computer is still the most precise.
+**Does it work on a phone?** Not for now. On a phone the page asks you to open Fahrsim on a computer and offers to
+copy the link. Tablets work: hold them sideways and use the on-screen wheel, pedals and buttons.
 
 ---
 
@@ -214,8 +220,8 @@ buttons on the screen. A keyboard, gamepad or wheel on a computer is still the m
 ```bash
 npm install          # three.js for the game, plus Vite, TypeScript, ESLint, Prettier and Playwright
 npm run lint         # every file is checked as a module: missing imports, unused code
-npm test             # 140 logic tests: map, right of way, examiner, traffic, car physics, head tracking, 3 full demo exams
-npm run test:e2e     # 34 tests in the real page with headless Chrome (desktop and phone)
+npm test             # 194 logic tests: map, right of way, examiner, traffic, car physics, head tracking, 3 full demo exams
+npm run test:e2e     # 39 tests in the real page with headless Chrome (desktop and phone)
 npm run coverage     # coverage of the logic layers (core, sim, input): about 88 % of lines
 npm run test:bot     # the test bot drives 10 complete exams in the page (1–2 min per town)
 npm run build        # the public copy in dist/
@@ -230,7 +236,7 @@ core/    rules and data that need nothing else: the town generator, right of way
 sim/     the simulation: the player's car, AI traffic, the examiner, the demonstration driver, one drive step
 input/   keyboard and gamepad, head tracking, where the driver is looking
 render/  three.js: the town, the street scenery, light and weather, the cockpit, the camera
-audio/   engine sound, effects and the examiner's voice
+audio/   engine sound, town ambience, effects and the examiner's voice
 ui/      screens: menu, settings, heads-up display, report, head-tracking setup
 app/     start-up, the game loop and the keyboard shortcuts that tie everything together
 dev/     developer tools: the live drive log (?live) and test access (?debug)

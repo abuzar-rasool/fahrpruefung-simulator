@@ -9,6 +9,46 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - The examiner gives earlier turn directions, including the way home while still on the Autobahn exit ramp.
   Close turns share one spoken instruction, with a reminder near a turn if the driver has yet to signal.
 
+## 1.1.1 (2026-11-19)
+
+### Fixed
+- Cars on the priority road stopped before a junction for no reason when the learner edged past the give-way line
+  to see, while still standing short of their lane. The learner took the gap and then got a priority fault. Cars
+  now keep going unless the learner stands in their lane or drives into it. A car that stood still when the learner
+  moved off no longer counts for a priority fault when it starts later. The analytics `fault` event has a new
+  `sim_caused` property for priority faults right after the other car stood still.
+
+## 1.1.0 (2026-11-19)
+
+### Added
+- Fahrsim brand: a logo (icon and word mark, SVG and PNG in `public/brand/`) and one colour theme in `css/theme.css`
+  (brand yellow, accent blue, background, text, and good, warning and fault colours). The menu, HUD, report and
+  privacy page use it, and a unit test checks that every text colour pair meets WCAG AA contrast. Red fault text on
+  dark panels, the borderline stamp on the report and the pending onboarding steps were too faint and are now readable.
+
+- Show webcam: the setting "Show webcam while driving" (off by default) now shows the camera picture in a small box
+  with the face points and an arrow for the head direction, so a demo video shows the tracking at work. The button on
+  the box moves it to another corner. The picture is only drawn on the screen; it is never saved or sent.
+- Spatial town sounds from the cockpit. Hear conversations by shopfronts, children on school streets, birds in
+  quiet areas, the bus pulling away, tram sounds at the crossing and church bells on the dashboard clock’s full hour.
+
+### Changed
+- Fahrsim supports computers only for now. On a phone the page shows "Please open Fahrsim on a computer" in German
+  and English, with the logo and a "Copy link" button, and no drive can start. Tablets still play. The touch
+  controls stay in the code and can be opened with `?phone`. Analytics send `unsupported_device_shown` and a
+  `device_type` (desktop, mobile, tablet) with every event.
+- The engine has a brighter small-car idle and revs. Road noise, wind and wet-road spray are quieter.
+- Turning off Sound now silences the examiner along with the vehicle and effects.
+
+### Fixed
+- The fault "Zu langsames Fahren ohne triftigen Grund" almost never came: it needed 10 s in a row with no junction
+  within 70 m, and never checked 30 km/h roads. Now it counts slow, unexcused driving (below 55 % of the limit) in a
+  25 s window and gives the fault after 15 s, also at 30 km/h. A junction pauses the window instead of resetting it.
+  A car or cyclist ahead, pedestrians or children, a narrow road, a bend, a railway crossing, a bus, an emergency
+  vehicle, rain, fog, night, a basic task and the seconds after a stop still excuse slow driving. In practice the hint
+  "Sie können schneller fahren" comes first. Each hint and fault is sent to analytics (`slow_driving`) with the
+  excuses seen.
+
 ## 1.0.1 (2026-11-18)
 
 ### Changed
