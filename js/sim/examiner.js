@@ -247,6 +247,10 @@ export function describe(n, inE, outId) {
     ic,
   ];
 }
+export function followingDirection(direction) {
+  const [de, en] = direction;
+  return [de.replace(/^Bitte /, 'Danach '), 'Then ' + en[0].toLowerCase() + en.slice(1)];
+}
 function findPath(e0, idx0, goal) {
   const q = [{ e: e0, idx: idx0, path: [] }];
   const seen = new Set([e0.id + idx0]);
@@ -287,6 +291,7 @@ export function reroute(e, idx, avoid) {
     if (st.task) break;
   }
   EX.plan = best ? best.plan : [];
+  for (const step of EX.plan) Object.assign(step, { said: false, said2: false, calledAt: null });
 }
 function routeOnExit(n, inE, outE) {
   if (EX.task && EX.task.corner) return;
@@ -357,12 +362,12 @@ function routeStep(dt) {
     tm('mis', false, dt);
     return;
   }
-  const st = EX.plan[0];
-  if (st && st.ab && P.e && P.e.id === 'r2' && !EX.ab.zone) {
+  const onExitRamp = P.e?.id === 'r2' && EX.ab.zone == null;
+  if (EX.plan[0]?.ab && onExitRamp) {
     EX.plan.shift();
     EX.ab.exitSaid = false;
-    return;
   }
+  const st = EX.plan[0];
   if (!st || st.ab || P.jx || !P.apNode) {
     tm('mis', false, dt);
     return;
@@ -375,20 +380,28 @@ function routeStep(dt) {
     return;
   }
   tm('mis', false, dt);
-  if (st.out === 'r1' && st.said && !st.said2 && P.apDist < Math.max(55, P.v * 3.2)) {
-    st.said2 = true;
-    const c = connFor(P.apNode, P.e, 'r1');
-    const l = c && c.turn === 'left';
-    exSay(
-      'Hier bitte ' + (l ? 'links' : 'rechts') + ' auf die Autobahn.',
-      'Here, ' + (l ? 'left' : 'right') + ' onto the Autobahn.',
-      SIM.mode === 'exam' ? '' : l ? '↰' : '↱',
-    );
+  if (st.calledAt != null && !st.said2 && P.apDist <= Math.max(35, P.v * 3)) {
+    const c = connFor(P.apNode, P.e, st.out);
+    if (c && P.apNode.type !== 'roundabout' && c.turn !== 'straight') {
+      const side = c.turn === 'left' ? -1 : 1;
+      if (P.ind === side) st.said2 = true;
+      else if (EX.t - st.calledAt >= 5) {
+        st.said2 = true;
+        const reminder =
+          st.out === 'r1'
+            ? [
+                'Hier bitte ' + sideDe(side) + ' auf die Autobahn.',
+                'Here, ' + sideEn(side) + ' onto the Autobahn.',
+                side < 0 ? '↰' : '↱',
+              ]
+            : describe(P.apNode, P.e, st.out);
+        if (reminder) sayRouteDirection(st, reminder);
+      }
+    }
   }
-  if (!st.said && EX.dist > 3 && P.apDist < Math.max(st.out === 'r1' ? 260 : 75, P.v * 5.5)) {
+  if (!st.said && EX.dist > 3 && (onExitRamp || P.apDist <= Math.max(st.out === 'r1' ? 260 : 120, P.v * 9))) {
     st.said = true;
     let d = describe(P.apNode, P.e, st.out);
-    let until = st;
     const s2 = EX.plan[1];
     const n2 = s2 && !s2.ab && MAP.nodes[s2.node];
     const e1 = MAP.edges[st.out];
@@ -415,12 +428,15 @@ function routeStep(dt) {
         P.apNode.arms.some((o) => o.canOut && (f.x * o.d.z - f.z * o.d.x) * sd > 0.5)
       ) {
         s2.said = true;
-        until = s2;
-        d = [
+        s2.calledAt = EX.t;
+        const secondRoad = [
           'Bitte biegen Sie die zweite Straße ' + (sd < 0 ? 'links' : 'rechts') + ' ab.',
           'Take the second road on the ' + (sd < 0 ? 'left' : 'right') + '.',
           sd < 0 ? '↰' : '↱',
         ];
+        exSay(secondRoad[0], secondRoad[1], SIM.mode === 'exam' ? '' : secondRoad[2]);
+        EX.said.until = s2;
+        return;
       }
     }
     if (!d && EX.missN && EX.missN[P.apNode.id] && P.apNode.type !== 'pass') {
@@ -431,10 +447,27 @@ function routeStep(dt) {
       }
     }
     if (d) {
-      exSay(d[0], d[1], SIM.mode === 'exam' ? '' : d[2]);
-      EX.said.until = until;
+      st.calledAt = EX.t;
+      sayRouteDirection(st, d);
     }
   }
+}
+
+function sayRouteDirection(st, d) {
+  const next = EX.plan[1];
+  let until = st;
+  if (!st.task && next && !next.ab && !next.uturn && MAP.edges[st.out].core.len <= 120) {
+    const following = describe(MAP.nodes[next.node], MAP.edges[st.out], next.out);
+    if (following) {
+      const [de, en] = followingDirection(following);
+      d = [d[0] + ' ' + de, d[1] + ' ' + en, d[2]];
+      next.said = true;
+      next.calledAt = EX.t;
+      until = next;
+    }
+  }
+  exSay(d[0], d[1], SIM.mode === 'exam' ? '' : d[2]);
+  EX.said.until = until;
 }
 
 export function hasRightArm(n, arm) {

@@ -5,6 +5,7 @@
   "analytics-recording.test.js": 108,
   "analytics-ui.test.js": 157,
   "city-sounds.test.js": 10,
+  "exit-route.test.js": 20,
   "game-camera.test.js": 64,
   "game-drive.test.js": 165,
   "game-safety.test.js": 136,

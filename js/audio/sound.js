@@ -189,13 +189,22 @@ export function speak(de, en) {
   speakStop();
   if (!SIM.opt.sound || !SIM.opt.voice) return;
   const eng = SIM.opt.lang === 'en';
-  const file = VOICE[eng ? 'en' : 'de'][eng ? en : de];
-  if (!file) return;
-  voiceEl = new Audio('audio/' + file);
-  voiceEl.play().catch(() => {});
+  const recordings = VOICE[eng ? 'en' : 'de'];
+  const text = eng ? en : de;
+  const files = recordings[text]
+    ? [recordings[text]]
+    : text.split(eng ? / (?=Then )/ : / (?=Danach )/).map((sentence) => recordings[sentence]);
+  if (files.some((file) => !file)) return;
+  const play = (index) => {
+    voiceEl = new Audio('audio/' + files[index]);
+    if (index + 1 < files.length) voiceEl.onended = () => play(index + 1);
+    voiceEl.play().catch(() => {});
+  };
+  play(0);
 }
 export function speakStop() {
   if (voiceEl) {
+    voiceEl.onended = null;
     voiceEl.pause();
     voiceEl = null;
   }
