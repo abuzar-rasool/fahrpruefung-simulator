@@ -12,6 +12,10 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
   quiet areas, the bus pulling away, tram sounds at the crossing and church bells on the dashboard clock’s full hour.
 
 ### Changed
+- Fahrsim supports computers only for now. On a phone the page shows "Please open Fahrsim on a computer" in German
+  and English, with the logo and a "Copy link" button, and no drive can start. Tablets still play. The touch
+  controls stay in the code and can be opened with `?phone`. Analytics send `unsupported_device_shown` and a
+  `device_type` (desktop, mobile, tablet) with every event.
 - The engine has a brighter small-car idle and revs. Road noise, wind and wet-road spray are quieter.
 - Turning off Sound now silences the examiner along with the vehicle and effects.
 
