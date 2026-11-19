@@ -4,6 +4,12 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### Changed
+- Fahrsim supports computers only for now. On a phone the page shows "Please open Fahrsim on a computer" in German
+  and English, with the logo and a "Copy link" button, and no drive can start. Tablets still play. The touch
+  controls stay in the code and can be opened with `?phone`. Analytics send `unsupported_device_shown` and a
+  `device_type` (desktop, mobile, tablet) with every event.
+
 ## 1.0.1 (2026-11-18)
 
 ### Changed

@@ -219,6 +219,11 @@
   html.touch #looks > span.down { border-color: var(--ok); }
   html.touch #mapbox { left: max(16px, env(safe-area-inset-left)); bottom: auto; top: 152px; width: 110px; height: 110px; }
   html.touch #chip { max-height: calc(100dvh - 230px); overflow-y: auto; }
+  #phoneGate { z-index: 80; background: #0f1215; } #phoneGate .card { width: min(420px, 100%); text-align: center; }
+  #phoneGate svg { width: 72px; height: 72px; margin: 4px auto 14px; display: block; } #phoneGate h1 { font-size: 28px; }
+  #phoneGate .msg { color: var(--ink); font-size: 18px; font-weight: 600; margin: 14px auto 6px; } #phoneGate .msg .en { color: var(--dim) !important; font-size: 16px !important; margin-top: 4px; }
+  #phoneCopy { margin-top: 18px; width: 100%; min-height: 46px; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--sign-yellow); color: #111; font-weight: 700; }
+  #phoneCopied { color: var(--ok); margin-top: 10px; font-size: 14px; }
   #tRotate { position: fixed; inset: 0; z-index: 70; place-items: center; background: rgba(6, 8, 10, 0.86); text-align: center; padding: 24px; }
   #tRotate svg { width: 72px; height: 72px; color: var(--ink); } #tRotate p { margin: 10px 0 0; font-size: 17px; font-weight: 600; } #tRotate .en { color: var(--dim); font-size: 14px; }
   @media (orientation: portrait) { html.touch body:has(#drive:not([hidden])) #tRotate { display: grid; } }
@@ -348,6 +353,16 @@
   </div>
 </div>
 <div id="tRotate"><div><svg viewBox="0 0 64 64" aria-hidden="true"><rect x="20" y="8" width="24" height="44" rx="4" fill="none" stroke="currentColor" stroke-width="3"/><path d="M50 40a18 18 0 0 1-14 14M36 50l0 5 5 0" fill="none" stroke="#f7c600" stroke-width="3" stroke-linecap="round"/></svg><p class="bi blk"><span class="de">Bitte das Handy quer halten</span><span class="en">Please turn your phone sideways</span></p></div></div>
+<div class="screen" id="phoneGate" hidden role="dialog" aria-labelledby="phoneGateT">
+  <div class="card">
+    <svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29" fill="#fff" stroke="#d0202f" stroke-width="7"/><text x="32" y="42" font-family="Arial" font-weight="bold" font-size="28" text-anchor="middle" fill="#111">30</text></svg>
+    <h1>Fahrprüfung <em>Simulator</em></h1>
+    <p id="phoneGateT" class="msg bi blk"><span class="de">Bitte öffne Fahrsim auf einem Computer.</span><span class="en">Please open Fahrsim on a computer.</span></p>
+    <p class="bi blk"><span class="de">Auf dem Handy lässt sich der Simulator noch nicht gut bedienen. Kopiere den Link und öffne ihn am Laptop oder PC.</span><span class="en">The simulator is not easy to use on a phone yet. Copy the link and open it on a laptop or PC.</span></p>
+    <button id="phoneCopy" type="button"><span class="bi"><span class="de">Link kopieren</span><span class="en">Copy link</span></span></button>
+    <p id="phoneCopied" class="bi" hidden><span class="de">Link kopiert</span><span class="en">Link copied</span></p>
+  </div>
+</div>
 <video id="cam" class="ph-no-capture" playsinline muted hidden></video>
 <div id="lookGlow" hidden></div>
 

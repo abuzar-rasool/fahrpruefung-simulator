@@ -3,7 +3,10 @@
 What the simulator measures, why, and what it does not measure. Analytics run on **PostHog EU Cloud**
 (`js/app/analytics.js`). Nothing is loaded before the player decides. After "yes" everything below is sent; after
 "no" PostHog runs in cookieless mode (`cookieless_mode: 'on_reject'`, project setting "cookieless server hash mode"
-stateful) and only `$pageview`, `$pageleave` and `consent_decided` are sent, with nothing stored on the device. Without
+stateful) and only `$pageview`, `$pageleave` and `consent_decided` are sent, with nothing stored on the device. On a
+phone (see `js/app/device.js`) the game does not start: the page shows "Please open Fahrsim on a computer", no banner
+is shown, and PostHog is loaded in the same cookieless way (or with consent, if it was given before) to send
+`$pageview` and `unsupported_device_shown`. Without
 a project key in `ANALYTICS.key` nothing is loaded at all.
 
 Layer rule: `ui`, `sim`, `input` and `render` never import `app`. They emit bus events (`busEmit` from
@@ -27,6 +30,7 @@ Layer rule: `ui`, `sim`, `input` and `render` never import `app`. They emit bus 
 | Event | When | Properties |
 |---|---|---|
 | `$pageview`, `$pageleave` | Page opened or left (PostHog); also after "no" (cookieless) | – |
+| `unsupported_device_shown` | A phone opens the page and sees "Please open Fahrsim on a computer" instead of the game; also without consent (cookieless) | `device_type` (mobile) |
 | `consent_decided` | The player answers the banner or changes the setting; also after "no" (cookieless) | `choice` (yes, no), `where` (banner, settings) |
 | `intro_viewed` | The intro pages are closed | `page` (last page seen), `pages`, `skipped` |
 | `mode_selected` | A mode button in the menu | `mode` |
@@ -57,7 +61,11 @@ Layer rule: `ui`, `sim`, `input` and `render` never import `app`. They emit bus 
 
 Every event also carries the super properties `app_lang`, `town_style_choice`, `app_version` (`APP_VERSION` in
 `js/app/analytics.js`, kept equal to the `package.json` version by `test/unit/app-version.test.js`), `input_device`
-(keyboard, mouse, gamepad) and `head_tracking_on`. The person counters live in `localStorage` (`fahrsimDrives`,
+(keyboard, mouse, gamepad), `device_type` and `head_tracking_on`. `device_type` is `desktop`, `mobile` or `tablet`
+from `deviceType()` in `js/app/device.js` (primary pointer coarse and short screen side under 600 px is `mobile`, coarse
+and larger is `tablet`, else `desktop`). PostHog also sends its own `$device_type` (Desktop, Mobile, Tablet) from
+the user agent on every event; ours follows the same check that blocks phones, so an iPad that says it is a Mac still
+counts as a tablet. Desktop and mobile visitors: Web analytics or a trend of `$pageview` broken down by `device_type`. The person counters live in `localStorage` (`fahrsimDrives`,
 `fahrsimStats`) only with consent and are deleted on "no".
 
 Every event above is fired in `test/e2e/analytics-consent.test.js`, `analytics-events.test.js` and
