@@ -12,7 +12,7 @@
   <img alt="No install" src="https://img.shields.io/badge/install-none-2f855a">
   <img alt="German and English" src="https://img.shields.io/badge/language-Deutsch_%C2%B7_English-c05621">
   <a href="https://github.com/abuzar-rasool/fahrpruefung-simulator/releases/tag/v1.0.1"><img alt="Release v1.0.1" src="https://img.shields.io/badge/release-v1.0.1-2b6cb0"></a>
-  <img alt="Tests" src="https://img.shields.io/badge/tests-140_logic_%C2%B7_34_browser-2f855a">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-149_logic_%C2%B7_35_browser-2f855a">
   <img alt="Logic coverage" src="https://img.shields.io/badge/logic_coverage-88%25-2f855a">
   <img alt="Licence" src="https://img.shields.io/badge/licence-all_rights_reserved-4a5568">
 </p>
@@ -138,6 +138,8 @@ Every town is different, but a town number always gives the same town and route 
 - 🌦️ A different time of day, weather and traffic on every drive (day, golden hour, dusk, night, rain, fog), or pick
   one in the settings. Automatic or manual gearbox.
 - 🚗 Realistic driving feel: braking and steering share the tyre grip, ABS on a hard stop, engine and tyre sounds.
+- 🔊 During a drive, the small-car engine rises with the revs over soft road and wind noise. Turn off **Sound**
+  to mute everything, including the examiner, or turn off **Examiner voice** to keep just the driving sounds.
 - 🎮 Keyboard, gamepad or steering wheel with pedals.
 - 📱 Phones and tablets, held sideways: an on-screen steering wheel, gas and brake pedals, and buttons for the
   indicators, mirror and shoulder checks.
@@ -215,7 +217,7 @@ buttons on the screen. A keyboard, gamepad or wheel on a computer is still the m
 npm install          # three.js for the game, plus Vite, TypeScript, ESLint, Prettier and Playwright
 npm run lint         # every file is checked as a module: missing imports, unused code
 npm test             # 140 logic tests: map, right of way, examiner, traffic, car physics, head tracking, 3 full demo exams
-npm run test:e2e     # 34 tests in the real page with headless Chrome (desktop and phone)
+npm run test:e2e     # 35 tests in the real page with headless Chrome (desktop and phone)
 npm run coverage     # coverage of the logic layers (core, sim, input): about 88 % of lines
 npm run test:bot     # the test bot drives 10 complete exams in the page (1–2 min per town)
 npm run build        # the public copy in dist/

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { gameSuite } from '../helpers/suite.js';
+import { POLL } from '../helpers/browser.js';
 
 const ONE_TEST = { timeout: 180000 };
 const game = gameSuite();
@@ -80,3 +81,40 @@ test('after a crash, "continue" keeps the weather and the examiner announces the
   assert.equal(r.planSaid, false);
   await g.page.context().close();
 });
+
+test(
+  'Sound mutes driving effects and examiner instructions and the engine fades out in the menu',
+  ONE_TEST,
+  async () => {
+    const { page } = await game();
+    assert.equal(await page.evaluate(() => audio), null);
+    const playback = await page.evaluate(() => {
+      const calls = [];
+      HTMLMediaElement.prototype.play = async () => {
+        calls.push('play');
+      };
+      HTMLMediaElement.prototype.pause = () => calls.push('pause');
+      const sound = document.getElementById('oSound');
+      const voice = document.getElementById('oVoice');
+      const instruction = () => speak('Wir beginnen mit der Prüfungsfahrt. Bitte fahren Sie los.', '');
+      sound.click();
+      startDrive('exam');
+      const mutedAtStart = audio.master.gain.value;
+      sound.click();
+      instruction();
+      sound.click();
+      instruction();
+      const mutedInDrive = audio.master.gain.value;
+      sound.click();
+      voice.click();
+      instruction();
+      voice.click();
+      instruction();
+      return { calls, mutedAtStart, mutedInDrive, unmuted: audio.master.gain.value };
+    });
+    assert.deepEqual(playback, { calls: ['play', 'pause', 'play'], mutedAtStart: 0, mutedInDrive: 0, unmuted: 1 });
+    await page.waitForFunction(() => audio.eg.gain.value > 0.01, null, POLL);
+    await page.evaluate(() => toMenu());
+    await page.waitForFunction(() => audio.eg.gain.value < 0.00001, null, POLL);
+  },
+);

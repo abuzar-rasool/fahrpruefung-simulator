@@ -4,7 +4,7 @@
   "analytics-quality.test.js": 101,
   "analytics-recording.test.js": 108,
   "analytics-ui.test.js": 157,
-  "game-drive.test.js": 130,
+  "game-drive.test.js": 165,
   "game-safety.test.js": 165,
   "game-start.test.js": 159,
   "game-world.test.js": 114,
