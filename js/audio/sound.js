@@ -1,4 +1,6 @@
 import { clamp, hyp } from '../core/util.js';
+import { MAP } from '../core/map.js';
+import { cityAmbience, townSoundSites } from './city.js';
 import { SIM } from '../core/state.js';
 import { TR, railClosed } from '../sim/traffic.js';
 import { P } from '../sim/player.js';
@@ -7,8 +9,11 @@ import { VOICE } from '../data/voice.js';
 export let audio = null;
 let voiceEl = null;
 
-export function audioInit() {
-  if (audio) return;
+export function audioInit(shopfronts = []) {
+  if (audio) {
+    audio.city.setSites(townSoundSites(MAP, shopfronts));
+    return;
+  }
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
   const ctx = new AC();
@@ -71,6 +76,7 @@ export function audioInit() {
   audio = {
     ctx,
     master,
+    city: cityAmbience(ctx, master, townSoundSites(MAP, shopfronts)),
     firing,
     crank,
     lp,
@@ -130,6 +136,7 @@ export function audioUpdate(dt) {
   const a = audio;
   const t = a.ctx.currentTime;
   const run = SIM.state === 'drive';
+  a.city(run && SIM.opt.sound, P, TR, SIM.cond.time !== 'nacht');
   const set = (p, v, k) => p.setTargetAtTime(v, t, k || 0.06);
   const rpm = P.rpm ?? 850;
   const speed = P.v || 0;
@@ -148,7 +155,7 @@ export function audioUpdate(dt) {
   set(a.tires.g.gain, run ? (spray + scrub * 0.09) * Math.min(1, speed / 4) : 0);
   set(a.wind.g.gain, run ? Math.min(0.035, speed * speed * 0.00003) : 0);
   let pg = 0;
-  let rg = SIM.offroad ? Math.min(1, P.v / 5) * 0.35 : 0;
+  const rg = SIM.offroad ? Math.min(1, P.v / 5) * 0.35 : 0;
   if (run) {
     const pvx = Math.cos(P.h) * P.v;
     const pvz = Math.sin(P.h) * P.v;
@@ -162,7 +169,6 @@ export function audioUpdate(dt) {
     for (const w of TR.ab) hear(w);
     const T = TR.train;
     const dT = hyp(T.cx - P.x, T.z - P.z);
-    if (T.on && dT < 220) rg = Math.max(rg, 0.5 * (1 - dT / 220));
     a.bellT -= dt;
     if (railClosed() >= 0 && dT < 130 && a.bellT <= 0) {
       a.bellT = 0.55;

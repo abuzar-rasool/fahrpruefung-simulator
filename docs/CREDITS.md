@@ -10,6 +10,12 @@ street props, trees) were made for this project with the Blender scripts in tool
 | three.js and its GLTFLoader (npm package `three`, bundled by Vite) | MIT, © 2010-present three.js authors | https://threejs.org |
 | MediaPipe Tasks Vision 0.10.14 and the Face Landmarker model (head tracking, loaded only when the camera is switched on) | Apache 2.0, © Google | https://ai.google.dev/edge/mediapipe |
 
+## Town sounds
+
+The simulator synthesizes the church bells, tram, bus, shop conversations, schoolyard voices and birds locally
+with Web Audio. The waveforms in `js/audio/city-clips.js` are original project code and share its licensing status.
+These sounds use no third-party recordings, voice models or sample libraries.
+
 ## Examiner voice (`public/audio/*.m4a`)
 
 One male examiner voice per language, rendered with Piper TTS (MIT, https://github.com/rhasspy/piper). Every sentence

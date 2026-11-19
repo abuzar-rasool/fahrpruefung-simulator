@@ -138,6 +138,9 @@ Every town is different, but a town number always gives the same town and route 
 - 🌦️ A different time of day, weather and traffic on every drive (day, golden hour, dusk, night, rain, fog), or pick
   one in the settings. Automatic or manual gearbox.
 - 🚗 Realistic driving feel: braking and steering share the tyre grip, ABS on a hard stop, engine and tyre sounds.
+- 🔊 From the driver’s seat you can hear shop conversations, children near schools, birds on quiet streets, the bus,
+  and a passing tram at the rail crossing. Church bells strike the hour shown on the dashboard. The cabin muffles
+  outside sounds. You can mute them with the Sound setting.
 - 🔊 During a drive, the small-car engine rises with the revs over soft road and wind noise. Turn off **Sound**
   to mute everything, including the examiner, or turn off **Examiner voice** to keep just the driving sounds.
 - 🎮 Keyboard, gamepad or steering wheel with pedals.
@@ -232,7 +235,7 @@ core/    rules and data that need nothing else: the town generator, right of way
 sim/     the simulation: the player's car, AI traffic, the examiner, the demonstration driver, one drive step
 input/   keyboard and gamepad, head tracking, where the driver is looking
 render/  three.js: the town, the street scenery, light and weather, the cockpit, the camera
-audio/   engine sound, effects and the examiner's voice
+audio/   engine sound, town ambience, effects and the examiner's voice
 ui/      screens: menu, settings, heads-up display, report, head-tracking setup
 app/     start-up, the game loop and the keyboard shortcuts that tie everything together
 dev/     developer tools: the live drive log (?live) and test access (?debug)
