@@ -97,10 +97,10 @@ export function exSay(de, en, icon) {
   EX.said = { de, en, icon: icon || '', t: EX.t };
   if (EX.onSay) EX.onSay(de, en, icon || '');
 }
-export function exFault(code, sev, cat, de, en, cd) {
+export function exFault(code, sev, cat, de, en, cd, extra) {
   if (EX.cool[code] > EX.t || EX.phase !== 'drive') return null;
   EX.cool[code] = EX.t + (cd == null ? 10 : cd);
-  const f = { t: EX.t, code, sev, cat, de, en, road: EX.P.e ? EX.P.e.id : '' };
+  const f = { t: EX.t, code, sev, cat, de, en, road: EX.P.e ? EX.P.e.id : '', ...extra };
   EX.faults.push(f);
   if (EX.onFault) EX.onFault(f);
   busEmit('fault', f);
@@ -1313,17 +1313,29 @@ function followCheck(dt) {
       12,
     );
 }
-function rowCheck() {
+function standingStillAt(n) {
+  const ids = new Set();
+  for (const W of TR.veh)
+    if ((W.jn === n || (W.apNode === n && W.apDist < 35)) && (W.v < 1.5 || W.waiting)) ids.add(W.id);
+  return ids;
+}
+export const stoodLately = (W) => TR.time - Math.max(W.waitedAt ?? -99, W.stillAt ?? -99) < 6;
+export function rowCheck() {
   const P = EX.P;
   const n = P.jx ? P.jx.node : P.apNode && P.apDist < 2 ? P.apNode : null;
-  if (!n || P.v < 0.8) return;
+  if (!n) {
+    EX.rowStill = null;
+    return;
+  }
+  if (!EX.rowStill || EX.rowStill.n !== n || P.v < 0.8) EX.rowStill = { n, ids: standingStillAt(n) };
+  if (P.v < 0.8) return;
   const pc = P.jx ? P.conn : P.apConn;
   if (!pc || (P.jx && P.jx.row)) return;
   for (const W of TR.veh) {
     let wc = null;
     if (W.jn === n && W.conn) wc = W.conn;
     else if (W.apNode === n && W.apConn && W.apDist < 35) wc = W.apConn;
-    if (!wc || W.v < 1.5 || W.tookPrio || TR.time - (W.waitedAt || -9) < 2.5) continue;
+    if (!wc || W.v < 1.5 || W.tookPrio || TR.time - (W.waitedAt || -9) < 2.5 || EX.rowStill.ids.has(W.id)) continue;
     if (n.type === 'roundabout' && P.jx && P.jx.ring && !P.jx.ring.has(W.id)) continue;
     let must = yieldsTo(pc, wc);
     if (n.type === 'roundabout' && W.jn === n && n.cr[pc.id + '|' + wc.id] && (!P.jx || P.s < 9)) must = true;
@@ -1357,6 +1369,7 @@ function rowCheck() {
             ? 'Endangered a cyclist while turning (ignored their priority)'
             : 'Ignored right of way – endangered another vehicle',
           4,
+          { simCaused: stoodLately(W) },
         );
         return;
       }
@@ -1417,6 +1430,7 @@ function forcedBrakes() {
         'Vermeidbare Behinderung eines Vorfahrtberechtigten',
         'Forced a vehicle with right of way to brake hard',
         6,
+        { simCaused: stoodLately(W) },
       );
   }
 }

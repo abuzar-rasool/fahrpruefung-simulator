@@ -4,6 +4,13 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### Fixed
+- Cars on the priority road stopped before a junction for no reason when the learner edged past the give-way line
+  to see, while still standing short of their lane. The learner took the gap and then got a priority fault. Cars
+  now keep going unless the learner stands in their lane or drives into it. A car that stood still when the learner
+  moved off no longer counts for a priority fault when it starts later. The analytics `fault` event has a new
+  `sim_caused` property for priority faults right after the other car stood still.
+
 ## 1.1.0 (2026-11-19)
 
 ### Added
