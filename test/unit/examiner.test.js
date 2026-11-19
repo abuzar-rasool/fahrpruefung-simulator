@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ms } from '../../js/core/util.js';
-import { EX, exFault, exSummary, rowCheck, speedCheck, shJudge } from '../../js/sim/examiner.js';
-import { TR, mkVeh } from '../../js/sim/traffic.js';
+import { EX, exFault, exStep, exSummary, rowCheck, speedCheck, shJudge } from '../../js/sim/examiner.js';
+import { TR, mkVeh, updatePlayerNav } from '../../js/sim/traffic.js';
 import { exam } from '../helpers/game.js';
 import { MAP, limitNow, yieldsTo } from '../../js/core/map.js';
 import { SIM } from '../../js/core/state.js';
@@ -309,4 +309,76 @@ test('priority: a fault right after the other car stood still is marked as cause
     rowFaults().map((f) => [f.code, f.simCaused]),
     [['row', true]],
   );
+});
+
+function approach(node, edge, distance, speed, indicator = 0) {
+  const P = EX.P;
+  const e = MAP.edges[edge];
+  const dir = e.nb.id === node ? 0 : 1;
+  const q = e.lane[dir].at(e.lane[dir].len - distance - P.len / 2);
+  Object.assign(P, { x: q.x, z: q.z, h: Math.atan2(q.dz, q.dx), v: ms(speed), ind: indicator });
+  updatePlayerNav(P);
+  exStep(DT);
+}
+
+for (const [speed, distance] of [
+  [30, 120],
+  [50, 125],
+  [100, 250],
+]) {
+  test(`at ${speed} km/h the examiner calls the turn ${distance} metres before the junction`, () => {
+    exam();
+    EX.plan = [{ node: 'A0', out: 'n2' }];
+    EX.dist = 10;
+    approach('A0', 'l1', distance + 1, speed);
+    assert.equal(EX.said, null);
+    approach('A0', 'l1', distance - 0.1, speed);
+    assert.match(EX.said.en, /turn left/i);
+  });
+}
+
+test('the examiner repeats a turn once near the junction unless the correct indicator is on', () => {
+  for (const indicator of [0, 1, -1]) {
+    exam();
+    EX.plan = [{ node: 'A0', out: 'n2' }];
+    EX.dist = 10;
+    approach('A0', 'l1', 120, 50);
+    const first = EX.said;
+    EX.t += 7;
+    approach('A0', 'l1', 30, 50, indicator);
+    const reminder = EX.said;
+    assert.equal(reminder === first, indicator === -1);
+    assert.equal(reminder.en, first.en);
+    approach('A0', 'l1', 20, 50, indicator);
+    assert.equal(EX.said, reminder);
+  }
+});
+
+test('two close turns share a bilingual instruction that lasts until the second turn', () => {
+  exam();
+  const second = { node: 'K23', out: 'h23' };
+  EX.plan = [{ node: 'K22', out: 'v22' }, second];
+  EX.dist = 10;
+  approach('K22', 'h12', 90, 30);
+  const call = EX.said;
+  assert.match(call.en, /\. Then .*turn /);
+  assert.match(call.de, /\. Danach biegen Sie/);
+  assert.equal(call.until, second);
+  approach('K23', 'v22', 65, 30);
+  assert.equal(EX.plan[0], second);
+  assert.equal(EX.said, call);
+});
+
+test('leaving the Autobahn gives the homeward turn as soon as the exit ramp is reached', () => {
+  exam();
+  EX.plan = [
+    { node: 'RE1', out: 'r2', ab: true },
+    { node: 'A2', out: 'l4' },
+  ];
+  EX.dist = 1000;
+  approach('A2', 'r2', 210, 60);
+  assert.equal(EX.P.e.id, 'r2');
+  assert.ok(EX.P.apDist > 200);
+  assert.match(EX.said.en, /turn right/i);
+  assert.equal(EX.said.until, EX.plan[0]);
 });
