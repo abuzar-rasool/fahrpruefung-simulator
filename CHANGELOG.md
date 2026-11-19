@@ -4,6 +4,10 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### Changed
+- The engine has a brighter small-car idle and revs. Road noise, wind and wet-road spray are quieter.
+- Turning off Sound now silences the examiner along with the vehicle and effects.
+
 ### Fixed
 - The fault "Zu langsames Fahren ohne triftigen Grund" almost never came: it needed 10 s in a row with no junction
   within 70 m, and never checked 30 km/h roads. Now it counts slow, unexcused driving (below 55 % of the limit) in a
