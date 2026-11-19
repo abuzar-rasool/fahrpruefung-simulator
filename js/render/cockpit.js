@@ -74,11 +74,6 @@ export function buildCockpit(car, renderer) {
       if (o.isMesh) {
         o.receiveShadow = !o.material.transparent;
         o.castShadow = /^(Liner|Pillar)$/.test(o.material.name);
-        for (const m of [].concat(o.material))
-          if (!m.map && !m.vertexColors && !m.userData.lin) {
-            m.color.convertLinearToSRGB();
-            m.userData.lin = true;
-          }
       }
     });
     g.add(model, demisterVents());
@@ -167,6 +162,10 @@ export function buildCockpit(car, renderer) {
   const capMat = new THREE.MeshStandardMaterial({ color: 0x2c4d78, roughness: 0.32, metalness: 0.35 });
   const mirror = (w, h, at, yaw, fov, rw, rh, kind, outer) => {
     const rt = new THREE.WebGLRenderTarget(rw, rh, {
+      type:
+        renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float')
+          ? THREE.HalfFloatType
+          : THREE.UnsignedByteType,
       generateMipmaps: true,
       minFilter: THREE.LinearMipmapLinearFilter,
     });
@@ -182,7 +181,7 @@ export function buildCockpit(car, renderer) {
       vertexShader:
         'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader:
-        'uniform sampler2D map; uniform float blur; varying vec2 vUv; void main(){ vec3 c = texture2D(map, vUv, blur * 1.25).rgb; vec2 edge = smoothstep(vec2(0.0), vec2(0.08), min(vUv, 1.0 - vUv)); c *= vec3(0.89, 0.92, 0.93) * mix(0.92, 1.0, edge.x * edge.y); gl_FragColor = vec4(pow(c, vec3(0.4545)), 1.0); }',
+        'uniform sampler2D map; uniform float blur; varying vec2 vUv; void main(){ vec3 c = texture2D(map, vUv, blur * 1.25).rgb; vec2 edge = smoothstep(vec2(0.0), vec2(0.08), min(vUv, 1.0 - vUv)); c *= vec3(0.89, 0.92, 0.93) * mix(0.92, 1.0, edge.x * edge.y); gl_FragColor = vec4(c, 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
     });
     mm.userData.rt = true;
     const pl = new THREE.Mesh(shapeGeo(outline(w, h, kind, outer), true), mm);

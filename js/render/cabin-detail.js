@@ -60,8 +60,8 @@ export function demisterVents() {
   const pos = [];
   const colors = [];
   const indices = [];
-  const lip = new THREE.Color(0x47494a).convertSRGBToLinear();
-  const recess = new THREE.Color(0x17191a).convertSRGBToLinear();
+  const lip = new THREE.Color(0x47494a);
+  const recess = new THREE.Color(0x17191a);
   const blend = (a, b, x) => THREE.MathUtils.smoothstep(x, a, b);
   const point = (forward, across, lift, tint) => {
     const cluster = 1 - blend(0.17, 0.26, Math.abs(across - 0.37));

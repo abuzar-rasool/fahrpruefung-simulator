@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { lightUnits } from './light.js';
+import { illuminanceToScene } from './light.js';
 import { MODELS_PROPS } from '../data/models_props.js';
 import { TAU, hyp, mulberry32 } from '../core/util.js';
 import { AB, MAP, kerbFree } from '../core/map.js';
@@ -29,7 +29,7 @@ class GeoB {
     return this.n++;
   }
   color(hex, k) {
-    this.c.setHex(hex).convertSRGBToLinear();
+    this.c.setHex(hex);
     if (k) this.c.multiplyScalar(k);
     return this;
   }
@@ -1103,12 +1103,10 @@ export function sceneryBake(renderer) {
   rt.texture.generateMipmaps = true;
   const sc = new THREE.Scene();
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
-  sc.add(new THREE.HemisphereLight(0xdfeaff, 0x5b5f4a, lightUnits(0.95)));
-  const sun = new THREE.DirectionalLight(0xfff0dc, lightUnits(1.6));
+  sc.add(new THREE.HemisphereLight(0xdfeaff, 0x5b5f4a, illuminanceToScene(30000)));
+  const sun = new THREE.DirectionalLight(0xfff0dc, illuminanceToScene(50000));
   sun.position.set(-40, 60, 50);
   sc.add(sun);
-  for (const l of sc.children) l.color.convertSRGBToLinear();
-  if (sc.children[0].groundColor) sc.children[0].groundColor.convertSRGBToLinear();
   const old = {
     tm: renderer.toneMapping,
     cc: renderer.getClearColor(new THREE.Color()),
@@ -2451,7 +2449,7 @@ export function buildScenery(scene) {
         else d.scale.setScalar(q.s || 1);
         d.updateMatrix();
         im.setMatrixAt(i, d.matrix);
-        im.setColorAt(i, col.setHex(q.c == null ? 0xffffff : q.c).convertSRGBToLinear());
+        im.setColorAt(i, col.setHex(q.c == null ? 0xffffff : q.c));
       });
       im.computeBoundingSphere();
       im.castShadow = !/glass|lit|poster|satdish/.test(name);
@@ -4022,7 +4020,7 @@ function fallbackTrees(scene, trees) {
     d.scale.set(2.5 * t.k, 2.9 * t.k, 2.5 * t.k);
     d.updateMatrix();
     crown.setMatrixAt(i, d.matrix);
-    crown.setColorAt(i, col.setHex(0x4a7a3a).convertSRGBToLinear());
+    crown.setColorAt(i, col.setHex(0x4a7a3a));
   });
   trunk.frustumCulled = crown.frustumCulled = false;
   trunk.castShadow = crown.castShadow = true;

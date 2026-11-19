@@ -1752,7 +1752,6 @@ export function buildWorld(scene) {
         b.wear.forEach((value, vertex) => colors.fill(Math.round(value * 255), vertex * 3, vertex * 3 + 3));
         m.geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3, true));
         mat.vertexColors = true;
-        mat.color.convertSRGBToLinear();
         mat.userData.envWet = 1;
       }
       m.receiveShadow = true;
@@ -1775,7 +1774,6 @@ export function buildWorld(scene) {
   }
   terrain.setAttribute('color', new THREE.Float32BufferAttribute(meadow, 3));
   const ground = new THREE.Mesh(terrain, lam(0x788d57, { map: grassT, vertexColors: true }));
-  ground.material.color.convertSRGBToLinear();
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(1300, -0.06, -200);
   ground.receiveShadow = true;
@@ -2340,7 +2338,7 @@ export function updateSignals(t) {
   const rc = railClosed();
   const down = rc < 0 ? 0 : clamp((rc - 2.5) / 3, 0, 1);
   for (const b of W3.booms) b.rotation.x = (1 - down) * 1.35;
-  W3.railLamps.color.setHex(rc >= 0 && (t * 2) % 1 < 0.6 ? 0xff2a1f : 0x3a0806).convertSRGBToLinear();
+  W3.railLamps.color.setHex(rc >= 0 && (t * 2) % 1 < 0.6 ? 0xff2a1f : 0x3a0806);
   W3.train.visible = TR.train.on;
   W3.train.position.set(TR.train.x, 0, TR.train.z);
   for (const S of W3.sigs)
@@ -2356,9 +2354,9 @@ export function updateSignals(t) {
               ? sigState(n, S.right, t, 'right')
               : sigState(n, '-', t);
       const m = S[g];
-      m.r.color.setHex(st === 'r' || st === 'ry' ? 0xff2a1f : 0x3a0806).convertSRGBToLinear();
-      m.y.color.setHex(st === 'y' || st === 'ry' ? 0xffc21a : 0x3a2c05).convertSRGBToLinear();
-      m.g.color.setHex(st === 'g' ? 0x2cff6a : 0x063a14).convertSRGBToLinear();
+      m.r.color.setHex(st === 'r' || st === 'ry' ? 0xff2a1f : 0x3a0806);
+      m.y.color.setHex(st === 'y' || st === 'ry' ? 0xffc21a : 0x3a2c05);
+      m.g.color.setHex(st === 'g' ? 0x2cff6a : 0x063a14);
     }
 }
 
@@ -2583,7 +2581,7 @@ function vehSyncBox(time) {
     d.scale.set(sx, sy, sz);
     d.updateMatrix();
     mesh.setMatrixAt(i, d.matrix);
-    if (hex != null) mesh.setColorAt(i, col.setHex(hex).convertSRGBToLinear());
+    if (hex != null) mesh.setColorAt(i, col.setHex(hex));
   };
   const wheels = (v, xs, r, w) => {
     for (const x of xs)
@@ -2958,7 +2956,7 @@ export function vehSync(time) {
       const i = m.userData.n;
       if (i >= m.userData.cap) continue;
       m.setMatrixAt(i, mx);
-      if (p.paint) m.setColorAt(i, col.setHex(hex == null ? 0xffffff : hex).convertSRGBToLinear());
+      if (p.paint) m.setColorAt(i, col.setHex(hex == null ? 0xffffff : hex));
       m.userData.n++;
     }
   };
@@ -2998,7 +2996,7 @@ export function vehSync(time) {
         ),
       );
       const hex = lampHex(l[0], v, Math.sign(l[3]));
-      VR.lamp.setColorAt(nl++, col.setHex(hex).convertSRGBToLinear());
+      VR.lamp.setColorAt(nl++, col.setHex(hex));
       if (nf < 24) {
         const e = d.matrix.elements;
         const g = hex === 0x6aa2ff ? (l[4] > 0.1 ? 1 : 0.55) : 0;
