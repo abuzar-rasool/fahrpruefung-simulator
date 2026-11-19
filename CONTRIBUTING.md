@@ -83,6 +83,9 @@ npm run test:bot    # the test bot drives 10 full exams with real car physics (a
 - **Every new rule gets a test, every fixed false fault gets the test that would have caught it.** Test what a driver
   would notice, not how the code is built inside.
 - No flaky tests: tests use simulation steps, never real time.
+- CI runs the browser tests in 10 parallel jobs, balanced by the time of each file in `test/e2e/durations.json`
+  (`node tools/e2e_shards.js 10` shows the plan). A new file in `test/e2e/` needs its time there; take it from the
+  `duration_ms` lines of its CI job. Keep each file under about 3 minutes in CI: split a file that grows past that.
 
 ## Commits and pull requests
 
