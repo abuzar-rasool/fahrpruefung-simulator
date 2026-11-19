@@ -4,6 +4,10 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### Added
+- Spatial town sounds from the cockpit. Hear conversations by shopfronts, children on school streets, birds in
+  quiet areas, the bus pulling away, tram sounds at the crossing and church bells on the dashboard clock’s full hour.
+
 ### Changed
 - The engine has a brighter small-car idle and revs. Road noise, wind and wet-road spray are quieter.
 - Turning off Sound now silences the examiner along with the vehicle and effects.
