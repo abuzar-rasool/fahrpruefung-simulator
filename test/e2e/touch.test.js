@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { serve, browser, POLL } from '../helpers/browser.js';
+import { FAKE } from '../helpers/analytics.js';
 
 const ONE_TEST = { timeout: 240000 };
 let srv;
@@ -26,7 +27,7 @@ async function phone(width, height) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.addInitScript(() => localStorage.setItem('fahrsimConsent', 'no'));
-  await page.goto(srv.url + '?nointro');
+  await page.goto(srv.url + '?nointro&phone');
   await page.waitForFunction(() => !!window.renderer, null, { ...POLL, timeout: 120000 });
   return { page, errors };
 }
@@ -113,4 +114,47 @@ test('touch: a desktop with a mouse shows no touch controls', ONE_TEST, async ()
   await page.waitForFunction(() => SIM.state === 'drive', null, POLL);
   assert.equal(await page.evaluate(() => document.documentElement.classList.contains('touch')), false);
   assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('touch')).display), 'none');
+});
+
+test('phone gate: a phone sees "Please open Fahrsim on a computer" and cannot start a drive', ONE_TEST, async () => {
+  const ctx = await br.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  contexts.push(ctx);
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(POLL.timeout);
+  await page.route('https://eu-assets.i.posthog.com/**', (r) =>
+    r.fulfill({ contentType: 'text/javascript', body: FAKE }),
+  );
+  await page.goto(srv.url + '?nointro');
+  await page.waitForFunction(() => window.posthog && window.posthog.calls, null, POLL);
+  await page.waitForFunction(() => window.posthog.calls.some((c) => c.e === 'unsupported_device_shown'), null, POLL);
+  const shown = await page.evaluate(() => ({
+    gate: !document.getElementById('phoneGate').hidden,
+    menu: document.getElementById('menu').hidden,
+    consent: document.getElementById('consent').hidden,
+    text: document.getElementById('phoneGateT').textContent,
+    renderer: !!window.renderer,
+    event: window.posthog.calls.find((c) => c.e === 'unsupported_device_shown'),
+    deviceType: window.posthog.props.device_type,
+  }));
+  assert.equal(shown.gate, true);
+  assert.equal(shown.menu, true);
+  assert.equal(shown.consent, true);
+  assert.match(shown.text, /Please open Fahrsim on a computer\./);
+  assert.match(shown.text, /Bitte öffne Fahrsim auf einem Computer\./);
+  assert.equal(shown.renderer, false);
+  assert.deepEqual(shown.event.p, { device_type: 'mobile' });
+  assert.equal(shown.deviceType, 'mobile');
+  assert.equal(await page.locator('#phoneCopy').isVisible(), true);
+});
+
+test('phone gate: a desktop starts the game as before', ONE_TEST, async () => {
+  const ctx = await br.newContext({ viewport: { width: 1280, height: 800 } });
+  contexts.push(ctx);
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(POLL.timeout);
+  await page.goto(srv.url + '?nointro');
+  await page.waitForFunction(() => !!window.renderer, null, { ...POLL, timeout: 120000 });
+  assert.equal(await page.evaluate(() => document.getElementById('phoneGate').hidden), true);
+  await page.evaluate(() => startDrive('train'));
+  await page.waitForFunction(() => SIM.state === 'drive', null, POLL);
 });

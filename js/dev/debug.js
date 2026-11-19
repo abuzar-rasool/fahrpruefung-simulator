@@ -24,6 +24,7 @@ import * as ui_menu from '../ui/menu.js';
 import * as ui_onboard from '../ui/onboard.js';
 import * as ui_report from '../ui/report.js';
 import * as ui_seedui from '../ui/seedui.js';
+import * as ui_camview from '../ui/camview.js';
 import * as ui_settings from '../ui/settings.js';
 import * as ui_tips from '../ui/tips.js';
 import * as app_analytics from '../app/analytics.js';
@@ -57,6 +58,7 @@ const mods = {
   ui_onboard,
   ui_report,
   ui_seedui,
+  ui_camview,
   ui_settings,
   ui_tips,
   app_analytics,

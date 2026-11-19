@@ -5,6 +5,8 @@ import { EX, exFault, exSummary, speedCheck, shJudge } from '../../js/sim/examin
 import { exam } from '../helpers/game.js';
 import { limitNow } from '../../js/core/map.js';
 import { SIM } from '../../js/core/state.js';
+import { busOn } from '../../js/core/events.js';
+import { TR } from '../../js/sim/traffic.js';
 
 const DT = 1 / 60;
 const codes = () => EX.faults.map((f) => f.code);
@@ -160,4 +162,92 @@ test('kerb: a light touch is a minor fault, driving clearly over it a serious on
   assert.deepEqual(kerbFaults(-0.5), []);
   assert.deepEqual(kerbFaults(0.3), ['kerbTouch1']);
   assert.deepEqual(kerbFaults(0.8), ['kerb2']);
+});
+
+let slowEvents = [];
+busOn('slowJudged', (d) => slowEvents.push(d));
+
+function slowDrive({ limit = 50, kmhDriven, seconds, mode = 'exam', edge = {}, env, setup, tick }) {
+  exam();
+  EX.mode = mode;
+  SIM.env = env;
+  TR.peds.length = 0;
+  Object.assign(EX.P, {
+    e: Object.assign({ id: 'test', limit, hw: 3, zone: false }, edge),
+    loc: { dist: 1 },
+    jx: null,
+    apDist: 500,
+    v: ms(kmhDriven),
+    yawRate: 0,
+  });
+  Object.assign(EX, { started: true, curLim: limit, limGrace: 0, stopT: -99, calmT: -99, task: null });
+  if (setup) setup();
+  const events = (slowEvents = []);
+  for (let i = 0; i < Math.round(seconds / DT); i++) {
+    EX.t += DT;
+    if (tick) tick(EX.t);
+    speedCheck(DT, null);
+  }
+  SIM.env = undefined;
+  return { codes: codes().filter((c) => c === 'slow'), events };
+}
+
+test('too slow: 25 km/h for 30 s on a free 50 km/h road is a fault', () => {
+  const r = slowDrive({ kmhDriven: 25, seconds: 30 });
+  assert.deepEqual(r.codes, ['slow']);
+  assert.equal(r.events[0].outcome, 'fault');
+  assert.equal(r.events[0].limit_kmh, 50);
+});
+
+test('too slow: 15 km/h for 30 s on a free 30 km/h road is a fault', () =>
+  assert.deepEqual(slowDrive({ limit: 30, kmhDriven: 15, seconds: 30 }).codes, ['slow']));
+
+test('too slow: a short slow stretch (under 15 s) is not a fault', () =>
+  assert.deepEqual(slowDrive({ kmhDriven: 25, seconds: 14 }).codes, []));
+
+test('too slow: 35 km/h on a 50 km/h road is not too slow', () =>
+  assert.deepEqual(slowDrive({ kmhDriven: 35, seconds: 40 }).codes, []));
+
+test('too slow: driving slowly behind a cyclist is not a fault', () =>
+  assert.deepEqual(
+    slowDrive({
+      kmhDriven: 20,
+      seconds: 30,
+      setup: () => TR.veh.push({ type: 'bike', x: EX.P.x + 10, z: EX.P.z, v: ms(20) }),
+    }).codes,
+    [],
+  ));
+
+test('too slow: driving slowly in fog, in the rain or at night is not a fault', () => {
+  for (const env of [{ fog: true }, { rain: true }, { dark: true }])
+    assert.deepEqual(slowDrive({ kmhDriven: 20, seconds: 30, env }).codes, [], JSON.stringify(env));
+});
+
+test('too slow: driving slowly in a narrow road is not a fault', () =>
+  assert.deepEqual(slowDrive({ kmhDriven: 20, seconds: 30, edge: { narrow: true } }).codes, []));
+
+test('too slow: a junction pauses the window instead of starting it again', () =>
+  assert.deepEqual(
+    slowDrive({
+      kmhDriven: 25,
+      seconds: 40,
+      tick: (t) => (EX.P.apDist = Math.floor(t / 5) % 2 ? 20 : 500),
+    }).codes,
+    ['slow'],
+  ));
+
+test('too slow: in practice the examiner first says "you can drive faster", then gives the fault', () => {
+  const r = slowDrive({ kmhDriven: 25, seconds: 30, mode: 'train' });
+  assert.deepEqual(
+    r.events.map((e) => e.outcome),
+    ['hint', 'fault'],
+  );
+  assert.deepEqual(r.codes, ['slow']);
+  assert.deepEqual(slowDrive({ kmhDriven: 25, seconds: 15, mode: 'train' }).codes, [], 'hint only so far');
+});
+
+test('too slow: after a stop the car has time to speed up again', () => {
+  const r = slowDrive({ kmhDriven: 25, seconds: 18, tick: (t) => (EX.P.v = t < 10 ? 0 : ms(25)) });
+  assert.deepEqual(r.codes, []);
+  assert.ok(EX.slowWhy.stop > 7, 'the time after the stop is excused');
 });

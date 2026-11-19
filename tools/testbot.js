@@ -240,7 +240,7 @@ window.BOT = {
         const dec = 1.8;
         const need = (vc, d) => Math.sqrt(vc * vc + 2 * dec * Math.max(0, d));
         let vt = Math.min(
-          ms(Math.min(EX.limitNow, 100)) * 0.9,
+          ms(Math.min(EX.limitNow, 100)) * (B.speedK || 0.9),
           P.e && P.e.vcap && !P.jx ? (P.e.id === 'r1' && P.es > 135 ? ms(72) : P.e.vcap) : 99,
         );
         const st = this.step0();

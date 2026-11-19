@@ -86,6 +86,11 @@ export function exInit(mode, P) {
     stallSeen: 0,
     bsEdge: null,
     wxT: 0,
+    slowW: slowWindow(),
+    slowWhy: {},
+    slowLast: null,
+    slowHintT: null,
+    stopT: 0,
   });
 }
 export function exSay(de, en, icon) {
@@ -813,35 +818,106 @@ export function speedCheck(dt, abz) {
       'Took a bend or turn too fast',
       8,
     );
-  const free = !EX.lead || EX.leadGap > 55;
-  const slowRoad =
-    abz == null &&
-    P.e &&
-    !P.jx &&
-    isFinite(lim) &&
-    lim >= 50 &&
-    k < Math.min(lim, P.e.vcap ? kmh(P.e.vcap) * 1.2 : 999) * 0.55 &&
-    P.apDist > 70 &&
-    free &&
-    EX.started &&
-    !EX.task &&
-    (!EX.lastExit || EX.t - EX.lastExit.t > 9) &&
-    EX.t - (EX.calmT || -99) > 15 &&
-    !vulnerableNear(30) &&
-    !P.e.narrow &&
-    !(P.e.rail != null && railClosed() >= 0) &&
-    !(P.e.bus && TR.bus && (TR.bus.haz || TR.bus.st !== 'stop')) &&
-    !(EX.sir && !EX.sir.done) &&
-    !TR.veh.some((w) => (w.carLane || w.pull) && hyp(w.x - P.x, w.z - P.z) < 60);
-  if (tm('slow', slowRoad, dt) > 10)
-    exFault(
-      'slow',
-      1,
-      'GA',
-      'Zu langsames Fahren ohne triftigen Grund (Behinderung des Verkehrsflusses)',
-      'Driving much too slowly for no reason',
-      25,
-    );
+  slowCheck(dt, lim, k, abz);
+}
+export const SLOW = { window: 25, limit: 15, hintAt: 8, share: 0.55, junction: 35, afterExit: 5, afterStop: 8 };
+export function slowWindow() {
+  return { b: new Array(SLOW.window).fill(0), i: 0, f: 0, sum: 0 };
+}
+function slowAdd(W, dt, slow) {
+  const add = slow ? dt : 0;
+  W.b[W.i] += add;
+  W.sum += add;
+  W.f += dt;
+  while (W.f >= 1) {
+    W.f -= 1;
+    W.i = (W.i + 1) % W.b.length;
+    W.b[W.i] = 0;
+    W.sum = W.b.reduce((a, x) => a + x, 0);
+  }
+}
+function slowPaused(P, abz) {
+  return (
+    abz != null ||
+    !P.e ||
+    !!P.jx ||
+    !EX.started ||
+    (P.apDist != null && P.apDist < SLOW.junction) ||
+    (!!EX.lastExit && EX.t - EX.lastExit.t < SLOW.afterExit)
+  );
+}
+export function slowExcuse() {
+  const P = EX.P;
+  const e = P.e;
+  const env = SIM.env || EX.wx || {};
+  if (P.v < 0.5) EX.stopT = EX.t;
+  if (EX.lead && EX.leadGap < 55) return 'lead';
+  if (TR.veh.some((w) => (w.carLane || w.pull) && hyp(w.x - P.x, w.z - P.z) < 60)) return 'traffic';
+  if (vulnerableNear(30)) return 'vulnerable';
+  if ((EX.ballEv && !EX.ballEv.done) || e.school || TR.peds.some((p) => p.child)) return 'children';
+  if (e.narrow) return 'narrow';
+  if (e.rail != null && railClosed() >= 0) return 'rail';
+  if (e.bus && TR.bus && (TR.bus.haz || TR.bus.st !== 'stop')) return 'bus';
+  if (EX.sir && !EX.sir.done) return 'siren';
+  if (env.fog || env.rain || env.snow || env.dark) return 'weather';
+  if (EX.task || EX.t - (EX.calmT || -99) < 15) return 'task';
+  if (EX.t - (EX.stopT == null ? -99 : EX.stopT) < SLOW.afterStop) return 'stop';
+  return null;
+}
+function slowRef(e, lim) {
+  return Math.min(lim, e.vcap ? kmh(e.vcap) * 1.2 : Infinity);
+}
+function slowReport(outcome, lim, k) {
+  const W = EX.slowW;
+  busEmit('slowJudged', {
+    outcome,
+    limit_kmh: lim,
+    speed_kmh: Math.round(k),
+    slow_seconds: Math.round(W.sum * 10) / 10,
+    excused: Object.fromEntries(Object.entries(EX.slowWhy).map(([r, s]) => [r, Math.round(s)])),
+    last_excuse: EX.slowLast ? EX.slowLast.why : null,
+    seconds_since_excuse: EX.slowLast ? Math.round(EX.t - EX.slowLast.t) : null,
+  });
+}
+function slowCheck(dt, lim, k, abz) {
+  const P = EX.P;
+  if (!EX.slowW) EX.slowW = slowWindow();
+  if (!EX.slowWhy) EX.slowWhy = {};
+  const W = EX.slowW;
+  if (abz != null) {
+    EX.slowW = slowWindow();
+    return;
+  }
+  if (slowPaused(P, abz)) {
+    if (P.v < 0.5) EX.stopT = EX.t;
+    return;
+  }
+  const below = isFinite(lim) && lim >= 30 && !P.e.vb && k < slowRef(P.e, lim) * SLOW.share;
+  const why = slowExcuse();
+  if (below && why) {
+    EX.slowWhy[why] = (EX.slowWhy[why] || 0) + dt;
+    EX.slowLast = { why, t: EX.t };
+  }
+  slowAdd(W, dt, below && !why);
+  const practice = EX.mode !== 'exam';
+  if (practice && W.sum > SLOW.hintAt && (EX.slowHintT == null || EX.t - EX.slowHintT > 60)) {
+    EX.slowHintT = EX.t;
+    slowReport('hint', lim, k);
+  }
+  if (W.sum <= SLOW.limit) return;
+  if (practice && (EX.slowHintT == null || EX.t - EX.slowHintT < SLOW.hintAt)) return;
+  const f = exFault(
+    'slow',
+    1,
+    'GA',
+    'Zu langsames Fahren ohne triftigen Grund (Behinderung des Verkehrsflusses)',
+    'Driving much too slowly for no reason',
+    25,
+  );
+  if (!f) return;
+  slowReport('fault', lim, k);
+  EX.slowW = slowWindow();
+  EX.slowWhy = {};
 }
 export function roadChecks(dt) {
   const P = EX.P;

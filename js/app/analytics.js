@@ -7,6 +7,7 @@ import { HT } from '../input/headtrack.js';
 import { renderer } from '../render/view.js';
 import { $ } from '../ui/dom.js';
 import { touchOn } from './touch.js';
+import { deviceType } from './device.js';
 
 export const ANALYTICS = {
   key: 'phc_GOn3GvP0VW7fC1xzQzf8Owx8VRd5LUv4vH6z8jwpOOx',
@@ -24,7 +25,7 @@ const LOST_MIN_S = 2;
 const LOST_EVERY_MS = 60000;
 const REPLAY_BLOCK = '#cam, #obCv, #ob, video';
 
-const ph = { state: 'none', pending: null };
+const ph = { state: 'none', pending: null, phoneGate: false };
 const drive = {
   on: false,
   wired: false,
@@ -262,10 +263,12 @@ function loadPosthog() {
       app_version: APP_VERSION,
       head_tracking_on: !!HT.on,
       input_device: inputDevice(),
+      device_type: deviceType(),
     });
     ph.state = 'ready';
     applyConsent();
     p.capture('$pageview');
+    if (ph.phoneGate) p.capture('unsupported_device_shown', { device_type: deviceType() });
   };
   document.head.appendChild(s);
 }
@@ -456,6 +459,11 @@ function onFault(f) {
   });
 }
 
+function onSlowJudged(d) {
+  if (!drive.on) return;
+  track('slow_driving', Object.assign({ mode: drive.mode, road: P.e ? P.e.kind : null, town: MAP.seed }, d));
+}
+
 function onStep(dt) {
   if (!drive.on) return;
   summaryStep(dt || 1 / 60);
@@ -498,6 +506,7 @@ function onFace(on) {
 function wire() {
   busOn('driveStart', startDrive);
   busOn('fault', onFault);
+  busOn('slowJudged', onSlowJudged);
   busOn('step', onStep);
   busOn('examEnd', () => endDrive('finished'));
   busOn('menu', () => endDrive('left'));
@@ -546,6 +555,12 @@ export function analyticsInit() {
   if (drive.wired) return;
   drive.wired = true;
   wire();
+}
+
+export function analyticsPhoneGate() {
+  if (!analyticsEnabled()) return;
+  ph.phoneGate = true;
+  loadPosthog();
 }
 
 function consentOpen(open) {
