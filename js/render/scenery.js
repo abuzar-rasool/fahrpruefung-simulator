@@ -1012,7 +1012,7 @@ function windMaterial(mat, amp) {
   };
   return mat;
 }
-export const SCENERY = { wind: { value: 0 } };
+export const SCENERY = { wind: { value: 0 }, shopfronts: [] };
 
 function treesBuild(scene, geo) {
   const T = TREES;
@@ -1286,6 +1286,7 @@ const LOOKS = {
   },
 };
 export function buildScenery(scene) {
+  SCENERY.shopfronts.length = 0;
   const look = LOOKS[MAP.style] || LOOKS.klein;
   const M = MAP;
   const blds = [];
@@ -1635,6 +1636,7 @@ export function buildScenery(scene) {
     if ((b.urban && W3.wrng() < b.lk.shops) || (b.mid && b.close && W3.wrng() < (b.lk.midShops || 0))) {
       shop = true;
       b.shop = true;
+      SCENERY.shopfronts.push({ x: b.x + b.fx * (hd + 1), z: b.z + b.fz * (hd + 1) });
       G.shop.seed = wallSeed(b, 1, 2);
       G.shop.color([0xffffff, 0xf2e3c0, 0xd9e6ee, 0xf3d9d0][Math.floor(wr(0, 4))]);
       G.shop.quad(P(-hw, hd, 0.3), P(hw, hd, 0.3), P(hw, hd, 3.3), P(-hw, hd, 3.3), nu, 1);

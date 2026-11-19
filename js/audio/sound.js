@@ -1,4 +1,6 @@
 import { clamp, hyp } from '../core/util.js';
+import { MAP } from '../core/map.js';
+import { cityAmbience, townSoundSites } from './city.js';
 import { SIM } from '../core/state.js';
 import { TR, railClosed } from '../sim/traffic.js';
 import { P } from '../sim/player.js';
@@ -7,8 +9,11 @@ import { VOICE } from '../data/voice.js';
 export let audio = null;
 let voiceEl = null;
 
-export function audioInit() {
-  if (audio) return;
+export function audioInit(shopfronts = []) {
+  if (audio) {
+    audio.city.setSites(townSoundSites(MAP, shopfronts));
+    return;
+  }
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return;
   const ctx = new AC();
@@ -38,8 +43,8 @@ export function audioInit() {
   };
   const lp = ctx.createBiquadFilter();
   lp.type = 'lowpass';
-  lp.frequency.value = 220;
-  lp.Q.value = 1.2;
+  lp.frequency.value = 650;
+  lp.Q.value = 0.7;
   const eg = ctx.createGain();
   eg.gain.value = 0;
   lp.connect(eg);
@@ -55,9 +60,9 @@ export function audioInit() {
     return o;
   };
   const firing = osc('sine', 0.85);
-  const harmonics = Float32Array.of(0, 1, 0.52, 0.24, 0.17, 0.1, 0.07, 0.035, 0.02);
+  const harmonics = Float32Array.of(0, 0.55, 0.9, 0.66, 0.48, 0.34, 0.24, 0.17, 0.12, 0.08, 0.05);
   firing.setPeriodicWave(ctx.createPeriodicWave(new Float32Array(harmonics.length), harmonics));
-  const crank = osc('triangle', 0.24);
+  const crank = osc('triangle', 0.1);
   const hg = ctx.createGain();
   hg.gain.value = 0;
   hg.connect(master);
@@ -71,6 +76,7 @@ export function audioInit() {
   audio = {
     ctx,
     master,
+    city: cityAmbience(ctx, master, townSoundSites(MAP, shopfronts)),
     firing,
     crank,
     lp,
@@ -130,6 +136,7 @@ export function audioUpdate(dt) {
   const a = audio;
   const t = a.ctx.currentTime;
   const run = SIM.state === 'drive';
+  a.city(run && SIM.opt.sound, P, TR, SIM.cond.time !== 'nacht');
   const set = (p, v, k) => p.setTargetAtTime(v, t, k || 0.06);
   const rpm = P.rpm ?? 850;
   const speed = P.v || 0;
@@ -137,18 +144,18 @@ export function audioUpdate(dt) {
   const firingHz = Math.max(1, rpm / 30);
   set(a.firing.frequency, firingHz, 0.035);
   set(a.crank.frequency, firingHz / 2, 0.035);
-  set(a.lp.frequency, 185 + rpm * 0.07 + load * 520);
+  set(a.lp.frequency, 480 + rpm * 0.2 + load * 650);
   set(a.eg.gain, run && !(P.manual && P.stalled) ? 0.042 + load * 0.082 + rpm * 0.000003 : 0);
   set(a.road.f.frequency, 200 + Math.min(speed, 45) * 10);
-  set(a.road.g.gain, run ? Math.min(0.085, speed * 0.0032) : 0);
+  set(a.road.g.gain, run ? Math.min(0.045, speed * 0.0016) : 0);
   const wet = SIM.env?.wet;
   const scrub = clamp(((P.tireLoad || 0) - 0.76) / 0.32, 0, 1);
-  const spray = wet ? Math.min(0.13, speed * 0.004) : 0;
+  const spray = wet ? Math.min(0.08, speed * 0.0025) : 0;
   set(a.tires.f.frequency, wet ? 2300 : 1080 + 420 * scrub);
   set(a.tires.g.gain, run ? (spray + scrub * 0.09) * Math.min(1, speed / 4) : 0);
-  set(a.wind.g.gain, run ? Math.min(0.08, speed * speed * 0.00007) : 0);
+  set(a.wind.g.gain, run ? Math.min(0.035, speed * speed * 0.00003) : 0);
   let pg = 0;
-  let rg = SIM.offroad ? Math.min(1, P.v / 5) * 0.35 : 0;
+  const rg = SIM.offroad ? Math.min(1, P.v / 5) * 0.35 : 0;
   if (run) {
     const pvx = Math.cos(P.h) * P.v;
     const pvz = Math.sin(P.h) * P.v;
@@ -162,7 +169,6 @@ export function audioUpdate(dt) {
     for (const w of TR.ab) hear(w);
     const T = TR.train;
     const dT = hyp(T.cx - P.x, T.z - P.z);
-    if (T.on && dT < 220) rg = Math.max(rg, 0.5 * (1 - dT / 220));
     a.bellT -= dt;
     if (railClosed() >= 0 && dT < 130 && a.bellT <= 0) {
       a.bellT = 0.55;
@@ -180,19 +186,25 @@ export function audioUpdate(dt) {
   }
 }
 export function speak(de, en) {
-  if (voiceEl) {
-    voiceEl.pause();
-    voiceEl = null;
-  }
-  if (!SIM.opt.voice) return;
+  speakStop();
+  if (!SIM.opt.sound || !SIM.opt.voice) return;
   const eng = SIM.opt.lang === 'en';
-  const file = VOICE[eng ? 'en' : 'de'][eng ? en : de];
-  if (!file) return;
-  voiceEl = new Audio('audio/' + file);
-  voiceEl.play().catch(() => {});
+  const recordings = VOICE[eng ? 'en' : 'de'];
+  const text = eng ? en : de;
+  const files = recordings[text]
+    ? [recordings[text]]
+    : text.split(eng ? / (?=Then )/ : / (?=Danach )/).map((sentence) => recordings[sentence]);
+  if (files.some((file) => !file)) return;
+  const play = (index) => {
+    voiceEl = new Audio('audio/' + files[index]);
+    if (index + 1 < files.length) voiceEl.onended = () => play(index + 1);
+    voiceEl.play().catch(() => {});
+  };
+  play(0);
 }
 export function speakStop() {
   if (voiceEl) {
+    voiceEl.onended = null;
     voiceEl.pause();
     voiceEl = null;
   }

@@ -121,7 +121,7 @@ export function recoverCar() {
   EX.crash = null;
   EX.ab.zone = null;
   EX.timers = {};
-  for (const st of EX.plan.slice(0, 2)) Object.assign(st, { said: false, said2: false });
+  for (const st of EX.plan.slice(0, 2)) Object.assign(st, { said: false, said2: false, calledAt: null });
   updatePlayerNav(P);
   P.navEv.length = 0;
   exSay(

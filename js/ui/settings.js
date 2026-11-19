@@ -1,8 +1,9 @@
 import { SIM } from '../core/state.js';
 import { ACTIONS, INPUT, inputLoadMap } from '../input/controls.js';
 import { HT, htStart, htStop } from '../input/headtrack.js';
-import { audio } from '../audio/sound.js';
+import { audio, speakStop } from '../audio/sound.js';
 import { $ } from './dom.js';
+import { camViewShow } from './camview.js';
 import { busEmit } from '../core/events.js';
 import { conditionsDefaultOnce } from '../core/conditions.js';
 
@@ -131,6 +132,7 @@ export function bindOptions() {
       busEmit('settingChanged', k, o[k]);
       if (k === 'cam' || k === 'selfView') camApply();
       if (k === 'sound' && audio) audio.master.gain.value = o.sound ? 1 : 0;
+      if ((k === 'sound' || k === 'voice') && !o[k]) speakStop();
     };
   }
 }
@@ -154,6 +156,6 @@ export function camApply() {
     htStop();
     st('aus');
   }
-  $('cam').hidden = !(o.cam && o.selfView && SIM.state === 'drive');
+  camViewShow(!!(o.cam && o.selfView && SIM.state === 'drive'));
   $('camstat').hidden = !o.cam;
 }

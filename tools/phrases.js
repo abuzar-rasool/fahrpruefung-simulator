@@ -1,12 +1,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { MAP, buildMap } from '../js/core/map.js';
-import { describe } from '../js/sim/examiner.js';
+import { describe, followingDirection } from '../js/sim/examiner.js';
 import { SITUATIONS } from '../js/sim/situations.js';
 
 const dir = path.join(import.meta.dirname, '..');
 const out = new Map();
 const add = (de, en) => out.set(de, en);
+function addDirection(de, en) {
+  add(de, en);
+  const following = followingDirection([de, en]);
+  add(following[0], following[1]);
+}
 for (let seed = 1; seed <= 40; seed++) {
   MAP.seed = seed;
   MAP.built = false;
@@ -15,7 +20,7 @@ for (let seed = 1; seed <= 40; seed++) {
     for (const k in n.connMap)
       for (const c of n.connMap[k]) {
         const d = describe(n, c.in, c.out.id);
-        if (d) add(d[0], d[1]);
+        if (d) addDirection(d[0], d[1]);
       }
 }
 const ORD = [
@@ -25,7 +30,7 @@ const ORD = [
   ['vierte', 'fourth'],
 ];
 for (const [de, en] of ORD)
-  add(
+  addDirection(
     'Bitte verlassen Sie den Kreisverkehr an der ' + de + 'n Ausfahrt.',
     'At the roundabout, take the ' + en + ' exit.',
   );
@@ -34,10 +39,13 @@ for (const [de, en] of [
   ['rechts', 'right'],
 ]) {
   add('Bitte biegen Sie die zweite Straße ' + de + ' ab.', 'Take the second road on the ' + en + '.');
-  add('Bitte biegen Sie an der Ampel nach ' + de + ' ab.', 'At the traffic lights, turn ' + en + '.');
-  add('Bitte biegen Sie am Ende der Straße nach ' + de + ' ab.', 'At the end of the road, turn ' + en + '.');
+  addDirection('Bitte biegen Sie an der Ampel nach ' + de + ' ab.', 'At the traffic lights, turn ' + en + '.');
+  addDirection('Bitte biegen Sie am Ende der Straße nach ' + de + ' ab.', 'At the end of the road, turn ' + en + '.');
   for (const typ of ['Kreuzung', 'Einmündung'])
-    add('Bitte biegen Sie an der nächsten ' + typ + ' nach ' + de + ' ab.', 'At the next junction, turn ' + en + '.');
+    addDirection(
+      'Bitte biegen Sie an der nächsten ' + typ + ' nach ' + de + ' ab.',
+      'At the next junction, turn ' + en + '.',
+    );
 }
 for (const [de, en] of [
   ['biegen Sie links ab', 'turn left'],

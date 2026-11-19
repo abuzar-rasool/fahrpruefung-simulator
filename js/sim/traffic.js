@@ -266,6 +266,8 @@ const taskSite = (x, z) =>
     return hyp(x - n.x, z - n.z) < 38;
   });
 
+export const learnerStandsShortOfPath = (W, r) => W.v < 1 && W.s + W.len / 2 + W.v * 2 < r[0];
+
 export function mustWait(v, n, c, front, dt) {
   if (TR.hold && TR.hold.node === n && TR.hold.on && !v.isGhost && c.in !== TR.hold.free) return 1;
   if (n.type === 'light') {
@@ -290,6 +292,7 @@ export function mustWait(v, n, c, front, dt) {
       if (!W.conn) return false;
       const r = n.cr[c.id + '|' + W.conn.id];
       if (!r || W.s - W.len / 2 > r[1]) return false;
+      if (W.isPlayer && learnerStandsShortOfPath(W, r)) return false;
       if (n.type === 'roundabout' && (r[0] - W.s) / Math.max(W.v, 2) > (v.v < 2.5 ? 5.5 : 3.8) + (v.isGhost ? 2 : 0))
         return false;
       return true;
@@ -416,6 +419,7 @@ export function stepVeh(v, dt) {
   v.acc = acc;
   v.brake = acc < -0.7 || v.v < 0.1;
   v.v = Math.max(0, v.v + acc * dt);
+  if (v.v < 0.3) v.stillAt = TR.time;
   v.s += v.v * dt;
   v.stuckT = (v.conn || (e.narrow && stopGap > 1e8)) && v.v < 0.2 ? (v.stuckT || 0) + dt : 0;
   while (v.s >= v.poly.len) {

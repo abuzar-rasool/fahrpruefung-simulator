@@ -86,16 +86,21 @@ export function exInit(mode, P) {
     stallSeen: 0,
     bsEdge: null,
     wxT: 0,
+    slowW: slowWindow(),
+    slowWhy: {},
+    slowLast: null,
+    slowHintT: null,
+    stopT: 0,
   });
 }
 export function exSay(de, en, icon) {
   EX.said = { de, en, icon: icon || '', t: EX.t };
   if (EX.onSay) EX.onSay(de, en, icon || '');
 }
-export function exFault(code, sev, cat, de, en, cd) {
+export function exFault(code, sev, cat, de, en, cd, extra) {
   if (EX.cool[code] > EX.t || EX.phase !== 'drive') return null;
   EX.cool[code] = EX.t + (cd == null ? 10 : cd);
-  const f = { t: EX.t, code, sev, cat, de, en, road: EX.P.e ? EX.P.e.id : '' };
+  const f = { t: EX.t, code, sev, cat, de, en, road: EX.P.e ? EX.P.e.id : '', ...extra };
   EX.faults.push(f);
   if (EX.onFault) EX.onFault(f);
   busEmit('fault', f);
@@ -242,6 +247,10 @@ export function describe(n, inE, outId) {
     ic,
   ];
 }
+export function followingDirection(direction) {
+  const [de, en] = direction;
+  return [de.replace(/^Bitte /, 'Danach '), 'Then ' + en[0].toLowerCase() + en.slice(1)];
+}
 function findPath(e0, idx0, goal) {
   const q = [{ e: e0, idx: idx0, path: [] }];
   const seen = new Set([e0.id + idx0]);
@@ -282,6 +291,7 @@ export function reroute(e, idx, avoid) {
     if (st.task) break;
   }
   EX.plan = best ? best.plan : [];
+  for (const step of EX.plan) Object.assign(step, { said: false, said2: false, calledAt: null });
 }
 function routeOnExit(n, inE, outE) {
   if (EX.task && EX.task.corner) return;
@@ -352,12 +362,12 @@ function routeStep(dt) {
     tm('mis', false, dt);
     return;
   }
-  const st = EX.plan[0];
-  if (st && st.ab && P.e && P.e.id === 'r2' && !EX.ab.zone) {
+  const onExitRamp = P.e?.id === 'r2' && EX.ab.zone == null;
+  if (EX.plan[0]?.ab && onExitRamp) {
     EX.plan.shift();
     EX.ab.exitSaid = false;
-    return;
   }
+  const st = EX.plan[0];
   if (!st || st.ab || P.jx || !P.apNode) {
     tm('mis', false, dt);
     return;
@@ -370,20 +380,28 @@ function routeStep(dt) {
     return;
   }
   tm('mis', false, dt);
-  if (st.out === 'r1' && st.said && !st.said2 && P.apDist < Math.max(55, P.v * 3.2)) {
-    st.said2 = true;
-    const c = connFor(P.apNode, P.e, 'r1');
-    const l = c && c.turn === 'left';
-    exSay(
-      'Hier bitte ' + (l ? 'links' : 'rechts') + ' auf die Autobahn.',
-      'Here, ' + (l ? 'left' : 'right') + ' onto the Autobahn.',
-      SIM.mode === 'exam' ? '' : l ? '↰' : '↱',
-    );
+  if (st.calledAt != null && !st.said2 && P.apDist <= Math.max(35, P.v * 3)) {
+    const c = connFor(P.apNode, P.e, st.out);
+    if (c && P.apNode.type !== 'roundabout' && c.turn !== 'straight') {
+      const side = c.turn === 'left' ? -1 : 1;
+      if (P.ind === side) st.said2 = true;
+      else if (EX.t - st.calledAt >= 5) {
+        st.said2 = true;
+        const reminder =
+          st.out === 'r1'
+            ? [
+                'Hier bitte ' + sideDe(side) + ' auf die Autobahn.',
+                'Here, ' + sideEn(side) + ' onto the Autobahn.',
+                side < 0 ? '↰' : '↱',
+              ]
+            : describe(P.apNode, P.e, st.out);
+        if (reminder) sayRouteDirection(st, reminder);
+      }
+    }
   }
-  if (!st.said && EX.dist > 3 && P.apDist < Math.max(st.out === 'r1' ? 260 : 75, P.v * 5.5)) {
+  if (!st.said && EX.dist > 3 && (onExitRamp || P.apDist <= Math.max(st.out === 'r1' ? 260 : 120, P.v * 9))) {
     st.said = true;
     let d = describe(P.apNode, P.e, st.out);
-    let until = st;
     const s2 = EX.plan[1];
     const n2 = s2 && !s2.ab && MAP.nodes[s2.node];
     const e1 = MAP.edges[st.out];
@@ -410,12 +428,15 @@ function routeStep(dt) {
         P.apNode.arms.some((o) => o.canOut && (f.x * o.d.z - f.z * o.d.x) * sd > 0.5)
       ) {
         s2.said = true;
-        until = s2;
-        d = [
+        s2.calledAt = EX.t;
+        const secondRoad = [
           'Bitte biegen Sie die zweite Straße ' + (sd < 0 ? 'links' : 'rechts') + ' ab.',
           'Take the second road on the ' + (sd < 0 ? 'left' : 'right') + '.',
           sd < 0 ? '↰' : '↱',
         ];
+        exSay(secondRoad[0], secondRoad[1], SIM.mode === 'exam' ? '' : secondRoad[2]);
+        EX.said.until = s2;
+        return;
       }
     }
     if (!d && EX.missN && EX.missN[P.apNode.id] && P.apNode.type !== 'pass') {
@@ -426,10 +447,27 @@ function routeStep(dt) {
       }
     }
     if (d) {
-      exSay(d[0], d[1], SIM.mode === 'exam' ? '' : d[2]);
-      EX.said.until = until;
+      st.calledAt = EX.t;
+      sayRouteDirection(st, d);
     }
   }
+}
+
+function sayRouteDirection(st, d) {
+  const next = EX.plan[1];
+  let until = st;
+  if (!st.task && next && !next.ab && !next.uturn && MAP.edges[st.out].core.len <= 120) {
+    const following = describe(MAP.nodes[next.node], MAP.edges[st.out], next.out);
+    if (following) {
+      const [de, en] = followingDirection(following);
+      d = [d[0] + ' ' + de, d[1] + ' ' + en, d[2]];
+      next.said = true;
+      next.calledAt = EX.t;
+      until = next;
+    }
+  }
+  exSay(d[0], d[1], SIM.mode === 'exam' ? '' : d[2]);
+  EX.said.until = until;
 }
 
 export function hasRightArm(n, arm) {
@@ -813,35 +851,106 @@ export function speedCheck(dt, abz) {
       'Took a bend or turn too fast',
       8,
     );
-  const free = !EX.lead || EX.leadGap > 55;
-  const slowRoad =
-    abz == null &&
-    P.e &&
-    !P.jx &&
-    isFinite(lim) &&
-    lim >= 50 &&
-    k < Math.min(lim, P.e.vcap ? kmh(P.e.vcap) * 1.2 : 999) * 0.55 &&
-    P.apDist > 70 &&
-    free &&
-    EX.started &&
-    !EX.task &&
-    (!EX.lastExit || EX.t - EX.lastExit.t > 9) &&
-    EX.t - (EX.calmT || -99) > 15 &&
-    !vulnerableNear(30) &&
-    !P.e.narrow &&
-    !(P.e.rail != null && railClosed() >= 0) &&
-    !(P.e.bus && TR.bus && (TR.bus.haz || TR.bus.st !== 'stop')) &&
-    !(EX.sir && !EX.sir.done) &&
-    !TR.veh.some((w) => (w.carLane || w.pull) && hyp(w.x - P.x, w.z - P.z) < 60);
-  if (tm('slow', slowRoad, dt) > 10)
-    exFault(
-      'slow',
-      1,
-      'GA',
-      'Zu langsames Fahren ohne triftigen Grund (Behinderung des Verkehrsflusses)',
-      'Driving much too slowly for no reason',
-      25,
-    );
+  slowCheck(dt, lim, k, abz);
+}
+export const SLOW = { window: 25, limit: 15, hintAt: 8, share: 0.55, junction: 35, afterExit: 5, afterStop: 8 };
+export function slowWindow() {
+  return { b: new Array(SLOW.window).fill(0), i: 0, f: 0, sum: 0 };
+}
+function slowAdd(W, dt, slow) {
+  const add = slow ? dt : 0;
+  W.b[W.i] += add;
+  W.sum += add;
+  W.f += dt;
+  while (W.f >= 1) {
+    W.f -= 1;
+    W.i = (W.i + 1) % W.b.length;
+    W.b[W.i] = 0;
+    W.sum = W.b.reduce((a, x) => a + x, 0);
+  }
+}
+function slowPaused(P, abz) {
+  return (
+    abz != null ||
+    !P.e ||
+    !!P.jx ||
+    !EX.started ||
+    (P.apDist != null && P.apDist < SLOW.junction) ||
+    (!!EX.lastExit && EX.t - EX.lastExit.t < SLOW.afterExit)
+  );
+}
+export function slowExcuse() {
+  const P = EX.P;
+  const e = P.e;
+  const env = SIM.env || EX.wx || {};
+  if (P.v < 0.5) EX.stopT = EX.t;
+  if (EX.lead && EX.leadGap < 55) return 'lead';
+  if (TR.veh.some((w) => (w.carLane || w.pull) && hyp(w.x - P.x, w.z - P.z) < 60)) return 'traffic';
+  if (vulnerableNear(30)) return 'vulnerable';
+  if ((EX.ballEv && !EX.ballEv.done) || e.school || TR.peds.some((p) => p.child)) return 'children';
+  if (e.narrow) return 'narrow';
+  if (e.rail != null && railClosed() >= 0) return 'rail';
+  if (e.bus && TR.bus && (TR.bus.haz || TR.bus.st !== 'stop')) return 'bus';
+  if (EX.sir && !EX.sir.done) return 'siren';
+  if (env.fog || env.rain || env.snow || env.dark) return 'weather';
+  if (EX.task || EX.t - (EX.calmT || -99) < 15) return 'task';
+  if (EX.t - (EX.stopT == null ? -99 : EX.stopT) < SLOW.afterStop) return 'stop';
+  return null;
+}
+function slowRef(e, lim) {
+  return Math.min(lim, e.vcap ? kmh(e.vcap) * 1.2 : Infinity);
+}
+function slowReport(outcome, lim, k) {
+  const W = EX.slowW;
+  busEmit('slowJudged', {
+    outcome,
+    limit_kmh: lim,
+    speed_kmh: Math.round(k),
+    slow_seconds: Math.round(W.sum * 10) / 10,
+    excused: Object.fromEntries(Object.entries(EX.slowWhy).map(([r, s]) => [r, Math.round(s)])),
+    last_excuse: EX.slowLast ? EX.slowLast.why : null,
+    seconds_since_excuse: EX.slowLast ? Math.round(EX.t - EX.slowLast.t) : null,
+  });
+}
+function slowCheck(dt, lim, k, abz) {
+  const P = EX.P;
+  if (!EX.slowW) EX.slowW = slowWindow();
+  if (!EX.slowWhy) EX.slowWhy = {};
+  const W = EX.slowW;
+  if (abz != null) {
+    EX.slowW = slowWindow();
+    return;
+  }
+  if (slowPaused(P, abz)) {
+    if (P.v < 0.5) EX.stopT = EX.t;
+    return;
+  }
+  const below = isFinite(lim) && lim >= 30 && !P.e.vb && k < slowRef(P.e, lim) * SLOW.share;
+  const why = slowExcuse();
+  if (below && why) {
+    EX.slowWhy[why] = (EX.slowWhy[why] || 0) + dt;
+    EX.slowLast = { why, t: EX.t };
+  }
+  slowAdd(W, dt, below && !why);
+  const practice = EX.mode !== 'exam';
+  if (practice && W.sum > SLOW.hintAt && (EX.slowHintT == null || EX.t - EX.slowHintT > 60)) {
+    EX.slowHintT = EX.t;
+    slowReport('hint', lim, k);
+  }
+  if (W.sum <= SLOW.limit) return;
+  if (practice && (EX.slowHintT == null || EX.t - EX.slowHintT < SLOW.hintAt)) return;
+  const f = exFault(
+    'slow',
+    1,
+    'GA',
+    'Zu langsames Fahren ohne triftigen Grund (Behinderung des Verkehrsflusses)',
+    'Driving much too slowly for no reason',
+    25,
+  );
+  if (!f) return;
+  slowReport('fault', lim, k);
+  EX.slowW = slowWindow();
+  EX.slowWhy = {};
 }
 export function roadChecks(dt) {
   const P = EX.P;
@@ -1237,17 +1346,29 @@ function followCheck(dt) {
       12,
     );
 }
-function rowCheck() {
+function standingStillAt(n) {
+  const ids = new Set();
+  for (const W of TR.veh)
+    if ((W.jn === n || (W.apNode === n && W.apDist < 35)) && (W.v < 1.5 || W.waiting)) ids.add(W.id);
+  return ids;
+}
+export const stoodLately = (W) => TR.time - Math.max(W.waitedAt ?? -99, W.stillAt ?? -99) < 6;
+export function rowCheck() {
   const P = EX.P;
   const n = P.jx ? P.jx.node : P.apNode && P.apDist < 2 ? P.apNode : null;
-  if (!n || P.v < 0.8) return;
+  if (!n) {
+    EX.rowStill = null;
+    return;
+  }
+  if (!EX.rowStill || EX.rowStill.n !== n || P.v < 0.8) EX.rowStill = { n, ids: standingStillAt(n) };
+  if (P.v < 0.8) return;
   const pc = P.jx ? P.conn : P.apConn;
   if (!pc || (P.jx && P.jx.row)) return;
   for (const W of TR.veh) {
     let wc = null;
     if (W.jn === n && W.conn) wc = W.conn;
     else if (W.apNode === n && W.apConn && W.apDist < 35) wc = W.apConn;
-    if (!wc || W.v < 1.5 || W.tookPrio || TR.time - (W.waitedAt || -9) < 2.5) continue;
+    if (!wc || W.v < 1.5 || W.tookPrio || TR.time - (W.waitedAt || -9) < 2.5 || EX.rowStill.ids.has(W.id)) continue;
     if (n.type === 'roundabout' && P.jx && P.jx.ring && !P.jx.ring.has(W.id)) continue;
     let must = yieldsTo(pc, wc);
     if (n.type === 'roundabout' && W.jn === n && n.cr[pc.id + '|' + wc.id] && (!P.jx || P.s < 9)) must = true;
@@ -1281,6 +1402,7 @@ function rowCheck() {
             ? 'Endangered a cyclist while turning (ignored their priority)'
             : 'Ignored right of way – endangered another vehicle',
           4,
+          { simCaused: stoodLately(W) },
         );
         return;
       }
@@ -1341,6 +1463,7 @@ function forcedBrakes() {
         'Vermeidbare Behinderung eines Vorfahrtberechtigten',
         'Forced a vehicle with right of way to brake hard',
         6,
+        { simCaused: stoodLately(W) },
       );
   }
 }

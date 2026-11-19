@@ -30,6 +30,7 @@ export const HT = {
   err: '',
   starting: false,
   box: null,
+  lm: null,
   rel: null,
   jit: 0,
   snap: null,
@@ -172,6 +173,7 @@ export function htStop() {
   HT.on = false;
   HT.face = false;
   HT.box = null;
+  HT.lm = null;
   HT.dsh = null;
   HT.dLock = 0;
   HT.dHold = 0;
@@ -533,6 +535,7 @@ function htTickRun() {
     if (now - HT.seen > 450) {
       HT.face = false;
       HT.box = null;
+      HT.lm = null;
       HT.rel = null;
       HT.trigT = 0;
       if (HT.f) for (const k in HT.f) HT.f[k].reset();
@@ -548,6 +551,7 @@ function htTickRun() {
   HT.raw = raw;
   {
     const lm = res.faceLandmarks[0];
+    HT.lm = lm;
     const a = lm[234];
     const b = lm[454];
     const t = lm[10];
