@@ -261,7 +261,9 @@ The plan, kept up to date with every change. Ticked items are on `main`.
 - [x] Lanes with arrows: lane guidance, wrong-lane and red-arrow faults, a new way when it is too late
 - [x] Kerb: a light touch is a minor fault, driving over it a serious one; practice drives warn before it happens
 - [x] Clearer directions: the instruction card disappears once you have followed it, I (or a click) repeats it,
-      and the sat-nav card pulses when the turn is close
+      and the sat-nav card pulses when the turn is close. The examiner calls turns about nine seconds ahead
+      (at least 120 m where the approach allows), gives the return direction on the Autobahn exit ramp,
+      announces close turns together and repeats a turn if you have yet to signal.
 - [x] The drive starts at a test centre on the edge of town and ends with parking near it
 - [x] Each town number takes the exam items in its own order
 - [ ] Different street layouts per town number (the street grid is still the same skeleton)

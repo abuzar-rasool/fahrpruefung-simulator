@@ -4,6 +4,11 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### Fixed
+
+- The examiner gives earlier turn directions, including the way home while still on the Autobahn exit ramp.
+  Close turns share one spoken instruction, with a reminder near a turn if the driver has yet to signal.
+
 ## 1.0.1 (2026-11-18)
 
 ### Changed

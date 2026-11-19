@@ -158,7 +158,10 @@ window.BOT = {
               lv = c.v;
             }
           }
-        let vt = A.zone === 'aux' && P.x > AB.decel[0] ? ms(60) : ms(112);
+        const onExit = A.zone === 'aux' && P.x > AB.decel[0];
+        if (onExit) B.returningFromAutobahn = true;
+        const rampSpeed = MAP.edges.r2.vcap;
+        let vt = onExit ? Math.sqrt(rampSpeed ** 2 + 4 * Math.max(0, AB.decel[1] - P.x - 10)) : ms(112);
         if (lg < P.v * 2.6)
           vt = Math.min(
             vt,
@@ -196,9 +199,10 @@ window.BOT = {
           }
         }
         key('KeyW', P.v < vt - 0.5);
-        key('KeyS', P.v > vt + 1.5);
+        key('KeyS', P.v > vt + 1.5 && (!onExit || lg < P.v || P.brakeIn < 0.4));
         key('ShiftLeft', A.zone === 'aux' && P.x < AB.accel[1] && P.v < vt - 3 && P.v < ms(105));
       } else if (pp) {
+        if (!P.jx && P.e?.town) B.returningFromAutobahn = false;
         const [pl, nx] = pp;
         const pr = pl.project(P.x, P.z);
         const sir = TR.siren && !TR.siren.dead && EX.sir && !EX.sir.done && !B.wrong.siren;
@@ -252,7 +256,7 @@ window.BOT = {
             P.conn && isFinite(P.conn.vmax) ? P.conn.vmax * (P.jx.node.type === 'roundabout' ? 1 : 0.85) : ms(25),
           );
           if (P.conn && P.conn.turn !== 'straight') vt = Math.min(vt, ms(16));
-        } else if (n && d < 160) {
+        } else if (n && (d < 160 || (B.returningFromAutobahn && st?.calledAt != null))) {
           const c = st && st.node === n.id ? connFor(n, P.e, st.out) : guessConn(n, P.e, 0);
           let vc = ms(Math.min(c ? limitNow(c.out, SIM.env) : 50, 100)) * 0.85;
           if (c && isFinite(c.vmax)) vc = Math.min(vc, c.vmax * 0.8);
@@ -426,7 +430,11 @@ window.BOT = {
         if (B.wrong.rvl && n && n.type === 'rvl' && d < 40) vt = Math.max(vt, ms(36));
         if (!EX.started && EX.t < 2.2 && !B.wrong.pull) vt = 0;
         key('KeyW', P.v < vt - 0.4);
-        key('KeyS', brakeFull || P.v > vt + 1.0 || vt < 0.3);
+        const urgent = L.gap < 3 + Math.max(0, P.v - L.v) * 1.5;
+        key(
+          'KeyS',
+          brakeFull || ((P.v > vt + 1.0 || vt < 0.3) && (!B.returningFromAutobahn || urgent || P.brakeIn < 0.4)),
+        );
         key('ShiftLeft', brakeFull);
         if (P.hand && (EX.started || EX.t > 1.6 || B.wrong.pull)) playerAction('hand');
         if (every && typeof SIM !== 'undefined' && SIM.env && !B.wrong.lights) {
