@@ -7,7 +7,8 @@ never leaves the device.
 ## Where it is hosted
 
 The game is published at https://abuzar-rasool.github.io/fahrpruefung-simulator/ by the workflow
-`.github/workflows/pages.yml`: every push to `main` builds this folder with `tools/make_dist.sh` and deploys it to
+`.github/workflows/pages.yml`: publishing a GitHub release (or *Run workflow* on the Pages
+workflow) builds this folder with `tools/make_dist.sh` and deploys it to
 GitHub Pages (HTTPS included).
 
 ## Host it somewhere else

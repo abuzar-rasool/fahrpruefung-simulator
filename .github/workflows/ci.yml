@@ -3,19 +3,25 @@ name: CI
 on:
   push:
     branches: [main]
+    paths: ['**', '!**.md', '!docs/**', 'docs/PUBLISH.md', 'docs/CREDITS.md']
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
+    paths: ['**', '!**.md', '!docs/**', 'docs/PUBLISH.md', 'docs/CREDITS.md']
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}-${{ github.event.action == 'labeled' && 'label' || 'code' }}
   cancel-in-progress: true
 
 jobs:
   checks:
     name: Lint and logic tests
+    if: >-
+      github.event_name != 'pull_request' ||
+      (!github.event.pull_request.draft && github.event.action != 'labeled')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -38,6 +44,11 @@ jobs:
 
   plan:
     name: Pick the browser tests
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' && !github.event.pull_request.draft &&
+       (github.event.action != 'labeled' || github.event.label.name == 'browser-tests') &&
+       (startsWith(github.head_ref, 'release/') || contains(github.event.pull_request.labels.*.name, 'browser-tests')))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -51,9 +62,11 @@ jobs:
         with:
           node-version: 22
       - id: plan
-        name: Decide from the changed files (pull requests) or run everything (main)
+        name: Decide from the changed files, or run everything (release pull requests and runs by hand)
+        env:
+          HEAD_REF: ${{ github.head_ref }}
         run: |
-          if [ "${{ github.event_name }}" = pull_request ]; then
+          if [ "${{ github.event_name }}" = pull_request ] && [ "${HEAD_REF#release/}" = "$HEAD_REF" ]; then
             git diff --name-only --no-renames HEAD^1 HEAD > "$RUNNER_TEMP/changed.txt"
             node tools/ci_plan.js changed "$RUNNER_TEMP/changed.txt"
           else
@@ -92,5 +105,5 @@ jobs:
     timeout-minutes: 2
     steps:
       - run: |
-          test "${{ needs.plan.result }}" = success
+          test "${{ needs.plan.result }}" = success -o "${{ needs.plan.result }}" = skipped
           test "${{ needs.browser.result }}" = success -o "${{ needs.browser.result }}" = skipped

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { e2eFiles, readTimes, planShards } from './e2e_shards.js';
 
-export const MAX_SHARDS = 10;
+export const MAX_SHARDS = 4;
 
 const SHIPPED_DOCS = ['docs/PUBLISH.md', 'docs/CREDITS.md'];
 
@@ -85,7 +85,7 @@ function main() {
     why = `Pull request: picked from the ${changed.length} changed files.`;
   } else {
     plan = fullPlan();
-    why = 'Push to main or started by hand: everything runs.';
+    why = 'Release pull request or started by hand: everything runs.';
   }
   const out = {
     browser: String(plan.e2e.length > 0),
