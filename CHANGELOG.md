@@ -4,6 +4,12 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### Added
+- Fahrsim brand: a logo (icon and word mark, SVG and PNG in `public/brand/`) and one colour theme in `css/theme.css`
+  (brand yellow, accent blue, background, text, and good, warning and fault colours). The menu, HUD, report and
+  privacy page use it, and a unit test checks that every text colour pair meets WCAG AA contrast. Red fault text on
+  dark panels, the borderline stamp on the report and the pending onboarding steps were too faint and are now readable.
+
 ## 1.0.1 (2026-11-18)
 
 ### Changed

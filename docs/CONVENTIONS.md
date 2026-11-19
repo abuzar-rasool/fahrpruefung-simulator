@@ -120,6 +120,14 @@ itself, and the explanations that are worth keeping go where they are reviewed a
 - **Every text the player sees is German with English**, in simple words. Hints are one string, `'Deutsch · English'`.
 - Every fault code that can happen often has a tip in `ui/tips.js`.
 
+## Colours and logo
+
+- Every colour of the interface is a CSS variable in `css/theme.css`, the one place for the theme. Use the token,
+  never a hex value, in `index.html`, `privacy.html` and the UI modules. Real road-sign colours and the minimap are
+  the exception.
+- A new text colour pair goes into `PAIRS` in `test/unit/brand.test.js`, which fails below WCAG AA contrast.
+- The logo lives in `public/brand/`. Edit the SVGs, then run `npm run brand` to render the PNGs again.
+
 ## Layers
 
 `core` → `sim` → `input` → `render`, `audio`, `ui` → `app`, plus `data` (generated) and `dev` (developer tools). A
