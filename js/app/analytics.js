@@ -456,6 +456,7 @@ function onFault(f) {
     speed_kmh: Math.round(P.v * 3.6),
     minute: Math.round(f.t / 6) / 10,
     town: MAP.seed,
+    sim_caused: !!f.simCaused,
   });
 }
 
