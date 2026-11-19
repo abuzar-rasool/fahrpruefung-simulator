@@ -4,6 +4,11 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### Added
+- Show webcam: the setting "Show webcam while driving" (off by default) now shows the camera picture in a small box
+  with the face points and an arrow for the head direction, so a demo video shows the tracking at work. The button on
+  the box moves it to another corner. The picture is only drawn on the screen; it is never saved or sent.
+
 ## 1.0.1 (2026-11-18)
 
 ### Changed

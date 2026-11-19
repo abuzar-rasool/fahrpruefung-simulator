@@ -15,9 +15,10 @@ import { APP } from '../ui/actions.js';
 import { $ } from '../ui/dom.js';
 import { hudUpdate, showInstr, toast } from '../ui/hud.js';
 import { obDriveStart, obFrame, obHud } from '../ui/onboard.js';
+import { camViewBind, camViewDraw } from '../ui/camview.js';
 import { showReport } from '../ui/report.js';
 import { newTownGate, seedUiInit } from '../ui/seedui.js';
-import { bindOptions, camApply, loadKeyLayout, loadOpt, renderKeys } from '../ui/settings.js';
+import { bindOptions, camApply, loadKeyLayout, loadOpt, renderKeys, saveOpt } from '../ui/settings.js';
 import { bindInput } from './keys.js';
 import { analyticsInit } from './analytics.js';
 
@@ -106,6 +107,7 @@ export function frame(now) {
     if (n >= cap) SIM.acc = 0;
     hudUpdate();
     obHud();
+    camViewDraw();
   }
   audioUpdate(real);
   render();
@@ -116,6 +118,7 @@ function boot() {
   loadOpt();
   analyticsInit();
   bindOptions();
+  camViewBind(saveOpt);
   renderKeys();
   bindInput();
   MAP.seed = seedFromSearch(location.search);
