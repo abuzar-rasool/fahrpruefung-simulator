@@ -459,6 +459,11 @@ function onFault(f) {
   });
 }
 
+function onSlowJudged(d) {
+  if (!drive.on) return;
+  track('slow_driving', Object.assign({ mode: drive.mode, road: P.e ? P.e.kind : null, town: MAP.seed }, d));
+}
+
 function onStep(dt) {
   if (!drive.on) return;
   summaryStep(dt || 1 / 60);
@@ -501,6 +506,7 @@ function onFace(on) {
 function wire() {
   busOn('driveStart', startDrive);
   busOn('fault', onFault);
+  busOn('slowJudged', onSlowJudged);
   busOn('step', onStep);
   busOn('examEnd', () => endDrive('finished'));
   busOn('menu', () => endDrive('left'));
