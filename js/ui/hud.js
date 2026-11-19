@@ -445,8 +445,8 @@ export function hudUpdate() {
   $('indL').classList.toggle('on', P.ind < 0 && bl);
   $('indR').classList.toggle('on', P.ind > 0 && bl);
   $('gear').textContent = P.gear;
-  $('limit').style.outline = P.limEff && !AP.on ? '3px solid var(--ok)' : 'none';
-  $('gear').style.borderColor = P.gearDenied > 0 ? 'var(--sign-red)' : '';
+  $('limit').style.outline = P.limEff && !AP.on ? '3px solid var(--good)' : 'none';
+  $('gear').style.borderColor = P.gearDenied > 0 ? 'var(--fault)' : '';
   $('gearSub').textContent = P.manual ? 'MANUELL' : P.gear === 'D' ? 'D' + (P.gearNo || 1) : 'AUTO';
   const lim = $('limit');
   lim.hidden = !SIM.opt.hint || !SIM.help;
