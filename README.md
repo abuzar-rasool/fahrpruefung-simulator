@@ -52,6 +52,8 @@ Fahrprüfung Simulator lets you practise exactly that, as often as you like, bef
   nächsten Kreuzung rechts ab") and marks every mistake by the official task catalogue (*Fahraufgabenkatalog*).
 - With **head tracking**, you turn your head like in a real car. Your webcam sees it, and the view turns with you.
   So you train the real movement, not a key press. The camera picture never leaves your computer.
+  For a demo or a video, turn on **Show webcam** in the settings: a small box shows your camera picture with the
+  face points and the head direction, and its button moves it to another corner.
 - At the end you get a **report sheet** like the real test form: passed, borderline or failed, every fault with
   the time it happened, and a short tip on how to do it right.
 

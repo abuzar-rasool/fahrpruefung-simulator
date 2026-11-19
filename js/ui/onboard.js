@@ -9,6 +9,7 @@ import { lookStep } from '../input/look.js';
 import { audio } from '../audio/sound.js';
 import { $, $$, $1 } from './dom.js';
 import { camApply, keyLabel, saveOpt } from './settings.js';
+import { camViewShow } from './camview.js';
 import { camera, cockpit } from '../render/view.js';
 import { APP } from './actions.js';
 import { busEmit } from '../core/events.js';
@@ -90,7 +91,7 @@ function obShow(pg) {
   $$('#ob .obsteps li').forEach((li, k) => {
     li.className = k < at ? 'done' : k === at ? 'on' : '';
   });
-  $('cam').hidden = true;
+  camViewShow(false);
   for (const el of $$('#ob [data-key]')) el.textContent = obKey(el.dataset.key);
   if (pg === 'prev') {
     OB.faceT = 0;
@@ -470,8 +471,8 @@ export function obDriveStart() {
   const o = SIM.opt;
   OB.hudK = '';
   if (o.cam && !HT.on && !HT.starting) htStart($('cam'), () => {});
-  $('cam').hidden = !(o.cam && o.selfView && HT.on);
   $('camstat').hidden = !o.cam;
+  camViewShow(!!(o.cam && o.selfView && HT.on));
 }
 export function obHud() {
   const o = SIM.opt;
@@ -486,8 +487,7 @@ export function obHud() {
   const el = $('camstat');
   el.className = st;
   el.hidden = false;
-  $('cam').hidden = !(o.selfView && HT.on);
-  el.classList.toggle('up', !$('cam').hidden);
+  camViewShow(!!(o.selfView && HT.on));
   el.innerHTML =
     '<i></i>' +
     (st === 'ok'

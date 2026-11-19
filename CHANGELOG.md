@@ -5,6 +5,9 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ## Unreleased
 
 ### Added
+- Show webcam: the setting "Show webcam while driving" (off by default) now shows the camera picture in a small box
+  with the face points and an arrow for the head direction, so a demo video shows the tracking at work. The button on
+  the box moves it to another corner. The picture is only drawn on the screen; it is never saved or sent.
 - Spatial town sounds from the cockpit. Hear conversations by shopfronts, children on school streets, birds in
   quiet areas, the bus pulling away, tram sounds at the crossing and church bells on the dashboard clock’s full hour.
 
