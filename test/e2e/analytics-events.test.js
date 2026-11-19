@@ -16,12 +16,14 @@ test('analytics: "yes" sets super properties, person properties and drive events
   assert.deepEqual(keys(props[0]), [
     'app_lang',
     'app_version',
+    'device_type',
     'head_tracking_on',
     'input_device',
     'town_style_choice',
   ]);
   assert.equal(props[0].app_version, props[1]);
   assert.equal(props[0].input_device, 'keyboard');
+  assert.equal(props[0].device_type, 'desktop');
   assert.deepEqual((await named(g, 'consent_decided'))[0].p, { choice: 'yes', where: 'banner' });
   assert.deepEqual(await g.page.evaluate(() => SIM.flags), { 'practice-lane-hints': false });
   await g.page.evaluate(() => {
