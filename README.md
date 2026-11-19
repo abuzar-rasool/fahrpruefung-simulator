@@ -301,7 +301,7 @@ The plan, kept up to date with every change. Ticked items are on `main`.
 - [ ] TypeScript step 2: strict checks, then `.ts` files module by module
 - [x] Vite: dev server and build
 - [x] The current three.js version (0.187), same look as before
-- [ ] Use the new three.js lighting (colour management, physical lights) for a more realistic look
+- [x] Colour-managed lighting, lux-based daylight presets and inverse-square street lights ([visual review](docs/lighting-78/README.md))
 
 ## 🙏 Acknowledgements
 

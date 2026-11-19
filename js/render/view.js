@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { lightUnits } from './light.js';
+import { illuminanceToScene } from './light.js';
 import { TAU, mulberry32, smooth01 } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { TR } from '../sim/traffic.js';
@@ -31,12 +31,11 @@ export function init3D() {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.12;
   }
-  if (v2) renderer.domElement.style.filter = 'contrast(1.025) saturate(1.02)';
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0xcfe2f0);
   scene.fog = new THREE.Fog(0xcfe2f0, 260, 1300);
-  scene.add(new THREE.HemisphereLight(0xcfe2ff, 0x8b8f72, lightUnits(v2 ? 1.05 : 0.95)));
-  const sun = new THREE.DirectionalLight(v2 ? 0xffedd2 : 0xfff1dc, lightUnits(v2 ? 2.05 : 1.9));
+  scene.add(new THREE.HemisphereLight(0xcfe2ff, 0x8b8f72, illuminanceToScene(v2 ? 33000 : 30000)));
+  const sun = new THREE.DirectionalLight(v2 ? 0xffedd2 : 0xfff1dc, illuminanceToScene(v2 ? 65000 : 60000));
   sun.castShadow = true;
   sun.shadow.mapSize.set(4096, 4096);
   const sc = sun.shadow.camera;
@@ -113,7 +112,7 @@ export function init3D() {
     const hm = new THREE.Mesh(
       hg,
       new THREE.MeshBasicMaterial({
-        color: new THREE.Color(0x9fb7c6).convertSRGBToLinear(),
+        color: new THREE.Color(0x9fb7c6),
         vertexColors: true,
         side: THREE.DoubleSide,
         fog: false,
@@ -163,12 +162,10 @@ export function init3D() {
   cockpit = buildCockpit(carGroup, renderer);
   {
     const seen = new Set();
-    scene.fog.color.convertSRGBToLinear();
     scene.traverse((o) => {
       for (const m of [].concat(o.material || [])) {
         if (seen.has(m) || m.isShaderMaterial) continue;
         seen.add(m);
-        if (m.color && !m.vertexColors) m.color.convertSRGBToLinear();
         if (m.map && !m.userData.rt) {
           m.map.colorSpace = THREE.SRGBColorSpace;
           m.map.needsUpdate = true;

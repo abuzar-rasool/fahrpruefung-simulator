@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { lightUnits } from './light.js';
+import { illuminanceToScene } from './light.js';
 import { upholsteryWeave } from './cabin-detail.js';
 import { MODELS_HDR, MODELS_TEX } from '../data/models_tex.js';
 import { clamp, hyp, mulberry32 } from '../core/util.js';
@@ -35,10 +35,10 @@ const ENV_TIMES = {
   tag: {
     sun: [-100, 124, 70],
     sunC: 0xffedd2,
-    sunI: 2.05,
+    sunLux: 65000,
     hS: 0xcfe2ff,
     hG: 0x8b8f72,
-    hI: 1.05,
+    skyLux: 33000,
     fog: [0.62, 0.76, 0.87],
     fogN: 260,
     fogF: 1300,
@@ -58,10 +58,10 @@ const ENV_TIMES = {
   abend: {
     sun: [-142, 40, 92],
     sunC: 0xffae6e,
-    sunI: 2.1,
+    sunLux: 66000,
     hS: 0xb4bedc,
     hG: 0x7a6a55,
-    hI: 0.7,
+    skyLux: 22000,
     fog: [0.83, 0.68, 0.55],
     fogN: 220,
     fogF: 1250,
@@ -81,10 +81,10 @@ const ENV_TIMES = {
   daemmerung: {
     sun: [-150, 24, 85],
     sunC: 0xff9c78,
-    sunI: 0.3,
+    sunLux: 9400,
     hS: 0x7386bd,
     hG: 0x3a3a46,
-    hI: 0.62,
+    skyLux: 19500,
     fog: [0.3, 0.31, 0.43],
     fogN: 120,
     fogF: 950,
@@ -104,10 +104,10 @@ const ENV_TIMES = {
   nacht: {
     sun: [80, 132, -82],
     sunC: 0x9db4ff,
-    sunI: 0.2,
+    sunLux: 6300,
     hS: 0x3a4d7c,
     hG: 0x121419,
-    hI: 0.27,
+    skyLux: 8500,
     fog: [0.02, 0.026, 0.046],
     fogN: 60,
     fogF: 700,
@@ -165,9 +165,9 @@ const ENV_WX = {
   },
 };
 const ENV_LAMP = [
-  [1, 0.93, 0.82, 6.2],
-  [1, 0.66, 0.32, 6.2],
-  [1, 0.82, 0.58, 2.6],
+  [1, 0.93, 0.82, 1100],
+  [1, 0.66, 0.32, 1100],
+  [1, 0.82, 0.58, 460],
 ];
 
 function envUniforms() {
@@ -258,9 +258,9 @@ const ENV_GLSL = {
       '  vec3 eD = vec3(0.0), eSp = vec3(0.0);',
       '  for (int i = 0; i < ' + ENV.NL + '; i++) {',
       '    vec4 L = envL[i]; if (L.w <= 0.0) break;',
-      '    vec3 d = L.xyz - vEnvW; float r2 = dot(d, d), r = sqrt(r2); vec3 l = d / r;',
-      '    eD += envLC[i] * (L.w / (1.0 + r2 * 0.06) * smoothstep(30.0, 9.0, r) * smoothstep(0.02, 0.45, l.y) * (0.25 + 0.75 * max(dot(eN, l), 0.0)));',
-      '    if (eFlat > 0.0) eSp += envLC[i] * (L.w * 0.55 * pow(max(dot(eN, normalize(l + eV)), 0.0), eSh) / (1.0 + r2 * 0.003));',
+      '    vec3 d = L.xyz - vEnvW; float r2 = dot(d, d), r = sqrt(r2); vec3 l = d / max(r, 0.001);',
+      '    eD += envLC[i] * (L.w / max(r2, 1.0) * (1.0 - smoothstep(9.0, 30.0, r)) * smoothstep(0.02, 0.45, l.y) * (0.25 + 0.75 * max(dot(eN, l), 0.0)));',
+      '    if (eFlat > 0.0) eSp += envLC[i] * (L.w * 0.55 * pow(max(dot(eN, normalize(l + eV)), 0.0), eSh) / max(r2, 1.0));',
       '  }',
       '  for (int i = 0; i < ' + ENV.NS + '; i++) {',
       '    vec4 S = envS[i]; if (S.w <= 0.0) continue;',
@@ -290,7 +290,7 @@ const ENV_GLSL = {
       '  for (int i = 0; i < ' +
         ENV.NL +
         '; i++) { vec4 L = envL[i]; if (L.w <= 0.0) break; vec3 d = L.xyz - vEnvW; float r2 = dot(d, d);',
-      '    eD += envLC[i] * (L.w * 0.5 / (1.0 + r2 * 0.06) * smoothstep(30.0, 9.0, sqrt(r2))); }',
+      '    eD += envLC[i] * (L.w * 0.5 / max(r2, 1.0) * (1.0 - smoothstep(9.0, 30.0, sqrt(r2)))); }',
       '  for (int i = 0; i < ' +
         ENV.NS +
         '; i++) { vec4 S = envS[i]; if (S.w <= 0.0) continue; vec3 l; float r2; float e = envSpot(vEnvW + vec3(0.0, -1.2 * envRetro, 0.0), S, envSD[i], l, r2); if (e <= 0.0) continue;',
@@ -336,7 +336,7 @@ function envPatch(m, kind) {
   ENV.patched++;
 }
 function envPatchScene() {
-  const lin = (h) => new THREE.Color(h).convertSRGBToLinear();
+  const lin = (h) => new THREE.Color(h);
   const near = (a, b) => Math.abs(a.r - b.r) + Math.abs(a.g - b.g) + Math.abs(a.b - b.b) < 0.004;
   const road = [0x4a4d53, 0x595c62, 0x42454a, 0x686b71, 0xa5503f, 0xf0f0ee, 0x6b6259].map(lin);
   const walk = [0xb4b0a8, 0xd4d0c7, 0xa9a59c].map(lin);
@@ -398,7 +398,7 @@ function envSkyMaterial() {
       '  if (uCloud > 0.0) { vec2 p = n.xz / (max(n.y, 0.0) + 0.14) * 1.3 + uT * 0.004; float f = fbm(p), k = smoothstep(1.0 - uCloud * 1.25, 1.05 - uCloud * 0.55, f + 0.25);',
       '    c = mix(c, uCloudC * (0.78 + 0.42 * fbm(p * 2.3 + 3.0)), k * (0.55 + 0.45 * uCloud)); }',
       '  c = mix(c, uFogC, max(uFogK, smoothstep(0.1, 0.0, n.y) * 0.85));',
-      '  if (uLin > 0.5) c = pow(max(c, 0.0), vec3(2.2));',
+      '  if (uLin > 0.5) c = sRGBTransferEOTF(vec4(max(c, 0.0), 1.0)).rgb;',
       '  gl_FragColor = vec4(c, 1.0); }',
     ].join('\n'),
   });
@@ -431,6 +431,7 @@ function envHdrMat(k) {
     }
   const t = new THREE.DataTexture(f, w, h, THREE.RGBAFormat, THREE.FloatType);
   const lin = renderer.extensions.get('OES_texture_float_linear');
+  t.colorSpace = THREE.LinearSRGBColorSpace;
   t.magFilter = t.minFilter = lin ? THREE.LinearFilter : THREE.NearestFilter;
   t.wrapS = THREE.RepeatWrapping;
   t.generateMipmaps = false;
@@ -453,7 +454,7 @@ function envReflect() {
     const fs = (src) =>
       src.replace(
         /gl_FragColor = vec4\(c, 1\.0\);\s*}$/,
-        'gl_FragColor = linearToOutputTexel(vec4(pow(max(c, 0.0), vec3(2.2)), 1.0)); }',
+        'gl_FragColor = linearToOutputTexel(vec4(sRGBTransferEOTF(vec4(max(c, 0.0), 1.0)).rgb, 1.0)); }',
       );
     const def = ENV.base.sky;
     ENV.eSkyDef = new THREE.ShaderMaterial({
@@ -498,6 +499,7 @@ function envReflect() {
       g.fill();
     }
     const bt = new THREE.CanvasTexture(bc);
+    bt.colorSpace = THREE.SRGBColorSpace;
     bt.wrapS = THREE.RepeatWrapping;
     bt.repeat.set(3, 1);
     ENV.eBand = new THREE.Mesh(
@@ -776,7 +778,7 @@ function envDetail() {
     let roofT = null;
     let barkT = null;
     let granT = null;
-    const lin = (h) => new THREE.Color(h).convertSRGBToLinear();
+    const lin = (h) => new THREE.Color(h);
     const near = (a, b) => Math.abs(a.r - b.r) + Math.abs(a.g - b.g) + Math.abs(a.b - b.b) < 0.004;
     const kerbC = [0xd4d0c7, 0xa9a59c].map(lin);
     scene.traverse((o) => {
@@ -1178,15 +1180,15 @@ function envApply() {
     return col.setRGB(g[0], g[1], g[2]).clone();
   };
   sun.color.copy(gc(T.sunC, W.grey * 0.7));
-  sun.intensity = lightUnits(T.sunI * W.sunK);
+  sun.intensity = illuminanceToScene(T.sunLux * W.sunK);
   hemi.color.copy(gc(T.hS, W.grey * 0.8));
   hemi.groundColor.copy(gc(T.hG, W.grey * 0.5));
-  hemi.intensity = lightUnits(T.hI * W.hemiK * (T.dark && W.cloud ? 0.85 : 1));
+  hemi.intensity = illuminanceToScene(T.skyLux * W.hemiK * (T.dark && W.cloud ? 0.85 : 1));
   SIM.sunOff = new THREE.Vector3(T.sun[0], T.sun[1], T.sun[2]);
   const day = T.dark ? 0 : 1;
   const fg = grey(T.fog, W.grey).map((v) => v * (W.grey ? (day ? 0.98 : 1.15) * W.dim : 1));
-  scene.fog.color.setRGB(fg[0], fg[1], fg[2]);
-  scene.background.setRGB(fg[0], fg[1], fg[2]);
+  scene.fog.color.setRGB(fg[0], fg[1], fg[2], THREE.SRGBColorSpace);
+  scene.background.copy(scene.fog.color);
   scene.fog.near = Math.max(1, T.fogN * W.fogN);
   scene.fog.far = T.fogF * W.fogF * (W.skyFog >= 1 && T.dark ? 0.85 : 1);
   renderer.toneMappingExposure = T.exp;
@@ -1239,12 +1241,6 @@ function envApply() {
 
 export function envMirror(on) {
   if (!ENV.ready || !ENV.on) return;
-  const f = scene.fog.color;
-  if (on) {
-    ENV.fogKeep = ENV.fogKeep || new THREE.Color();
-    ENV.fogKeep.copy(f);
-    f.setRGB(Math.pow(f.r, 2.2), Math.pow(f.g, 2.2), Math.pow(f.b, 2.2));
-  } else f.copy(ENV.fogKeep);
   ENV.skyMat.uniforms.uLin.value = on ? 1 : 0;
   ENV.glow.material.uniforms.uI.value = on ? 0.5 : 1;
 }
@@ -1317,7 +1313,7 @@ export function envFrame() {
       const l = L[near[i][1]];
       const k = ENV_LAMP[l.kind];
       const fade = clamp((rmax - Math.sqrt(near[i][0])) / (rmax * 0.15), 0, 1);
-      v.set(l.x, l.y, l.z, Math.max(0.001, k[3] * fade));
+      v.set(l.x, l.y, l.z, Math.max(0.001, (k[3] * fade) / Math.PI));
       U.envLC.value[i].set(k[0], k[1], k[2]);
     }
   }

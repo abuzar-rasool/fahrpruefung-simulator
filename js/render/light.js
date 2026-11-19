@@ -1,5 +1,5 @@
 import * as THREE from 'three';
 
-THREE.ColorManagement.enabled = false;
+THREE.ColorManagement.enabled = true;
 
-export const lightUnits = (intensity) => intensity * Math.PI;
+export const illuminanceToScene = (lux) => lux / 10000;
