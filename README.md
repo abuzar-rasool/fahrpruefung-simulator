@@ -12,7 +12,7 @@
   <img alt="No install" src="https://img.shields.io/badge/install-none-2f855a">
   <img alt="German and English" src="https://img.shields.io/badge/language-Deutsch_%C2%B7_English-c05621">
   <a href="https://github.com/abuzar-rasool/fahrpruefung-simulator/releases/tag/v1.0.1"><img alt="Release v1.0.1" src="https://img.shields.io/badge/release-v1.0.1-2b6cb0"></a>
-  <img alt="Tests" src="https://img.shields.io/badge/tests-140_logic_%C2%B7_34_browser-2f855a">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-140_logic_%C2%B7_35_browser-2f855a">
   <img alt="Logic coverage" src="https://img.shields.io/badge/logic_coverage-88%25-2f855a">
   <img alt="Licence" src="https://img.shields.io/badge/licence-all_rights_reserved-4a5568">
 </p>
@@ -141,6 +141,8 @@ Every town is different, but a town number always gives the same town and route 
 - 🔊 From the driver’s seat you can hear shop conversations, children near schools, birds on quiet streets, the bus,
   and a passing tram at the rail crossing. Church bells strike the hour shown on the dashboard. The cabin muffles
   outside sounds. You can mute them with the Sound setting.
+- 🔊 During a drive, the small-car engine rises with the revs over soft road and wind noise. Turn off **Sound**
+  to mute everything, including the examiner, or turn off **Examiner voice** to keep just the driving sounds.
 - 🎮 Keyboard, gamepad or steering wheel with pedals.
 - 📱 Phones and tablets, held sideways: an on-screen steering wheel, gas and brake pedals, and buttons for the
   indicators, mirror and shoulder checks.
