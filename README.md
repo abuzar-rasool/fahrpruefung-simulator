@@ -11,8 +11,8 @@
   <img alt="Runs in the browser" src="https://img.shields.io/badge/runs_in-the_browser-2b6cb0">
   <img alt="No install" src="https://img.shields.io/badge/install-none-2f855a">
   <img alt="German and English" src="https://img.shields.io/badge/language-Deutsch_%C2%B7_English-c05621">
-  <a href="https://github.com/abuzar-rasool/fahrpruefung-simulator/releases/tag/v1.0.1"><img alt="Release v1.0.1" src="https://img.shields.io/badge/release-v1.0.1-2b6cb0"></a>
-  <img alt="Tests" src="https://img.shields.io/badge/tests-165_logic_%C2%B7_39_browser-2f855a">
+  <a href="https://github.com/abuzar-rasool/fahrpruefung-simulator/releases/tag/v1.1.0"><img alt="Release v1.1.0" src="https://img.shields.io/badge/release-v1.1.0-2b6cb0"></a>
+  <img alt="Tests" src="https://img.shields.io/badge/tests-169_logic_%C2%B7_39_browser-2f855a">
   <img alt="Logic coverage" src="https://img.shields.io/badge/logic_coverage-88%25-2f855a">
   <img alt="Licence" src="https://img.shields.io/badge/licence-all_rights_reserved-4a5568">
 </p>
@@ -220,7 +220,7 @@ copy the link. Tablets work: hold them sideways and use the on-screen wheel, ped
 ```bash
 npm install          # three.js for the game, plus Vite, TypeScript, ESLint, Prettier and Playwright
 npm run lint         # every file is checked as a module: missing imports, unused code
-npm test             # 165 logic tests: map, right of way, examiner, traffic, car physics, head tracking, 3 full demo exams
+npm test             # 169 logic tests: map, right of way, examiner, traffic, car physics, head tracking, 3 full demo exams
 npm run test:e2e     # 39 tests in the real page with headless Chrome (desktop and phone)
 npm run coverage     # coverage of the logic layers (core, sim, input): about 88 % of lines
 npm run test:bot     # the test bot drives 10 complete exams in the page (1–2 min per town)
