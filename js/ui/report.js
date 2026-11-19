@@ -171,7 +171,7 @@ export function showReport() {
   }
   h += '</table>';
   h += '<div class="h">Fehlerprotokoll · Fault log</div>';
-  if (!EX.faults.length) h += '<p style="color:#3a3b3d">Keine Fehler notiert. · No faults noted.</p>';
+  if (!EX.faults.length) h += '<p style="color:var(--paper-ink)">Keine Fehler notiert. · No faults noted.</p>';
   else {
     h += '<table>';
     for (const f of EX.faults) {
@@ -202,7 +202,7 @@ export function showReport() {
     h += '</table>';
   }
   h +=
-    '<div class="h">Ergebnis · Result</div><p style="color:#1c1d1f;margin:2px 0"><b>' +
+    '<div class="h">Ergebnis · Result</div><p style="color:var(--paper-ink);margin:2px 0"><b>' +
     vt[0] +
     ' · ' +
     vt[1] +
@@ -216,7 +216,7 @@ export function showReport() {
     s.good +
     '× gut gemacht.</p>';
   h +=
-    '<p style="color:#6a6659;font-size:12px;max-width:none">Maßstab: Ein schwerer Fehler (Gefährdung, Rotlicht, Stoppschild, Vorfahrt) führt zum Nichtbestehen; leichte Fehler nur, wenn sie sich häufen. In der echten Prüfung entscheidet der Prüfer nach dem Gesamteindruck. · One serious fault fails the test; minor faults only when they pile up. In the real test the examiner judges the overall drive.</p>';
+    '<p style="color:var(--paper-dim);font-size:12px;max-width:none">Maßstab: Ein schwerer Fehler (Gefährdung, Rotlicht, Stoppschild, Vorfahrt) führt zum Nichtbestehen; leichte Fehler nur, wenn sie sich häufen. In der echten Prüfung entscheidet der Prüfer nach dem Gesamteindruck. · One serious fault fails the test; minor faults only when they pile up. In the real test the examiner judges the overall drive.</p>';
   h += '<div class="sign"><span>Prüfer (Simulation) · Examiner</span><span>Bewerber · Candidate</span></div></div>';
   const cats = Object.keys(s.cats).sort((a, b) => s.cats[b] - s.cats[a]);
   if (cats.length)

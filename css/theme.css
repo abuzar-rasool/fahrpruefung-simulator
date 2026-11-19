@@ -1,0 +1,45 @@
+:root {
+  color-scheme: dark;
+
+  --brand: #f7c600;
+  --brand-ink: #17140a;
+  --brand-ink-dim: #4d4310;
+  --accent: #1b5fb8;
+  --accent-ink: #ffffff;
+  --accent-text: #8fb8ff;
+
+  --bg: #0f1215;
+  --surface: #171a1f;
+  --surface-2: #20242a;
+  --surface-3: #262b32;
+  --panel: rgba(18, 21, 25, 0.86);
+  --line: rgba(255, 255, 255, 0.12);
+
+  --ink: #f3f1ea;
+  --dim: #a9adb3;
+  --mute: #8b9096;
+
+  --good: #3ecf73;
+  --good-ink: #082512;
+  --warn: #ffa200;
+  --warn-ink: #2b1b00;
+  --serious: #ff6a3d;
+  --serious-ink: #2b0c00;
+  --fault: #d0202f;
+  --fault-ink: #ffffff;
+  --fault-text: #ff6b74;
+
+  --paper: #f4f1e8;
+  --paper-ink: #1c1d1f;
+  --paper-dim: #6a6659;
+  --paper-mute: #8f8a7b;
+  --paper-line: #d3cebf;
+  --paper-rule: #b9b4a4;
+  --paper-good: #1d7a3e;
+  --paper-warn: #8f5a00;
+  --paper-fault: #b3261e;
+  --paper-link: #1b5fb8;
+
+  --ui: 'Avenir Next', 'Segoe UI', system-ui, sans-serif;
+  --num: 'DIN Alternate', 'Bahnschrift', 'Avenir Next Condensed', system-ui, sans-serif;
+}
