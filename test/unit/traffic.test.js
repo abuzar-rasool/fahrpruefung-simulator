@@ -80,3 +80,35 @@ test('stop sign: a car must stand still at the line for a moment before it may g
   }
   throw new Error('no stop sign found');
 });
+
+function sideRoadCrossing() {
+  for (const seed of SEEDS) {
+    emptyTraffic(seed);
+    for (const n of MAP.nodeList) {
+      if (n.type !== 'prio') continue;
+      for (const pc of Object.values(n.connMap).flat()) {
+        if (pc.bike || n.prio.includes(pc.in.id) || n.stop.includes(pc.in.id)) continue;
+        const c = Object.values(n.connMap)
+          .flat()
+          .find((x) => !x.bike && n.prio.includes(x.in.id) && n.cr[x.id + '|' + pc.id] && yieldsTo(pc, x));
+        if (c && n.cr[c.id + '|' + pc.id][0] > 2) return { n, c, pc, r: n.cr[c.id + '|' + pc.id] };
+      }
+    }
+  }
+  throw new Error('no side road crossing a priority road found');
+}
+const learner = (n, pc, front, v) => ({ isPlayer: true, jn: n, conn: pc, s: front - 2.15, v, len: 4.3, wid: 1.8 });
+
+test('priority road: a learner who edged past the line but stands short of the lane does not stop the car', () => {
+  const { n, c, pc, r } = sideRoadCrossing();
+  TR.player = learner(n, pc, r[0] - 0.5, 0);
+  assert.equal(mustWait(car({}), n, c, 20, DT), 0, 'no reason to stop: the learner is not in the way');
+});
+
+test('priority road: the car still waits when the learner is in its lane or driving into it', () => {
+  const { n, c, pc, r } = sideRoadCrossing();
+  TR.player = learner(n, pc, r[0] + 0.5, 0);
+  assert.equal(mustWait(car({}), n, c, 20, DT), 2, 'learner stands in the lane');
+  TR.player = learner(n, pc, r[0] - 1, 3);
+  assert.equal(mustWait(car({}), n, c, 20, DT), 2, 'learner is driving into the lane');
+});

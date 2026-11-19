@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ms } from '../../js/core/util.js';
-import { EX, exFault, exSummary, speedCheck, shJudge } from '../../js/sim/examiner.js';
+import { EX, exFault, exSummary, rowCheck, speedCheck, shJudge } from '../../js/sim/examiner.js';
+import { TR, mkVeh } from '../../js/sim/traffic.js';
 import { exam } from '../helpers/game.js';
-import { limitNow } from '../../js/core/map.js';
+import { MAP, limitNow, yieldsTo } from '../../js/core/map.js';
 import { SIM } from '../../js/core/state.js';
 import { busOn } from '../../js/core/events.js';
-import { TR } from '../../js/sim/traffic.js';
 
 const DT = 1 / 60;
 const codes = () => EX.faults.map((f) => f.code);
@@ -250,4 +250,63 @@ test('too slow: after a stop the car has time to speed up again', () => {
   const r = slowDrive({ kmhDriven: 25, seconds: 18, tick: (t) => (EX.P.v = t < 10 ? 0 : ms(25)) });
   assert.deepEqual(r.codes, []);
   assert.ok(EX.slowWhy.stop > 7, 'the time after the stop is excused');
+});
+
+function rowScene() {
+  const ex = exam(7);
+  for (const n of MAP.nodeList) {
+    if (n.type !== 'prio') continue;
+    for (const pc of Object.values(n.connMap).flat()) {
+      if (pc.bike || n.prio.includes(pc.in.id)) continue;
+      const wc = Object.values(n.connMap)
+        .flat()
+        .find((x) => !x.bike && n.prio.includes(x.in.id) && n.cr[pc.id + '|' + x.id] && yieldsTo(pc, x));
+      if (!wc) continue;
+      const r = n.cr[pc.id + '|' + wc.id];
+      const sx = (r[0] + r[1]) / 2;
+      if (sx < 6) continue;
+      const q = wc.poly.at(sx);
+      const qp = pc.poly.at(pc.poly.project(q.x, q.z).s);
+      Object.assign(ex.P, { x: q.x, z: q.z, h: Math.atan2(qp.dz, qp.dx), v: 0, yawRate: 0 });
+      Object.assign(ex.P, { jx: { node: n, inEdge: pc.in }, conn: pc, apNode: null });
+      const W = mkVeh('car');
+      Object.assign(W, { jn: n, conn: wc, poly: wc.poly, s: sx - 4, v: 0, apNode: null });
+      TR.veh.push(W);
+      return { P: ex.P, W };
+    }
+  }
+  throw new Error('no priority junction found');
+}
+const rowFaults = () => EX.faults.filter((f) => /^row/.test(f.code));
+
+test('priority: driving in front of a moving car with right of way is a fault', () => {
+  const { P, W } = rowScene();
+  W.v = 6;
+  P.v = 1;
+  rowCheck();
+  assert.deepEqual(
+    rowFaults().map((f) => [f.code, f.sev, f.simCaused]),
+    [['row', 3, false]],
+  );
+});
+
+test('priority: a car that stood still when the learner moved off gives no fault when it starts later', () => {
+  const { P, W } = rowScene();
+  rowCheck();
+  W.v = 6;
+  P.v = 1;
+  rowCheck();
+  assert.deepEqual(rowFaults(), []);
+});
+
+test('priority: a fault right after the other car stood still is marked as caused by the simulator', () => {
+  const { P, W } = rowScene();
+  W.stillAt = TR.time - 3;
+  W.v = 6;
+  P.v = 1;
+  rowCheck();
+  assert.deepEqual(
+    rowFaults().map((f) => [f.code, f.simCaused]),
+    [['row', true]],
+  );
 });
