@@ -4,6 +4,8 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+## 1.1.0 (2026-11-19)
+
 ### Added
 - Fahrsim brand: a logo (icon and word mark, SVG and PNG in `public/brand/`) and one colour theme in `css/theme.css`
   (brand yellow, accent blue, background, text, and good, warning and fault colours). The menu, HUD, report and
