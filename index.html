@@ -365,8 +365,8 @@
     <p id="phoneCopied" class="bi" hidden><span class="de">Link kopiert</span><span class="en">Link copied</span></p>
   </div>
 </div>
-<video id="cam" class="ph-no-capture" playsinline muted hidden></video>
-<div id="camBox" class="ph-no-capture br" hidden><canvas id="camCv" width="400" height="300" aria-label="Webcam mit Trackingpunkten · Webcam with tracking points"></canvas><button id="bCamCorner" type="button" title="In eine andere Ecke · Move to another corner" aria-label="In eine andere Ecke · Move to another corner">⤢</button></div>
+<video id="cam" playsinline muted hidden></video>
+<div id="camBox" class="br" hidden><canvas id="camCv" width="400" height="300" aria-label="Webcam mit Trackingpunkten · Webcam with tracking points"></canvas><button id="bCamCorner" type="button" title="In eine andere Ecke · Move to another corner" aria-label="In eine andere Ecke · Move to another corner">⤢</button></div>
 <div id="lookGlow" hidden></div>
 
 <div id="consent" hidden role="dialog" aria-labelledby="consentT" aria-describedby="consentD">
@@ -535,7 +535,7 @@
       <div class="pg" data-pg="prev" hidden>
         <h1>Erkennt dich die <em>Kamera?</em></h1>
         <div class="obprev">
-          <div><canvas id="obCv" class="ph-no-capture" width="320" height="240"></canvas><label class="obcvt"><input type="checkbox" id="obShowCv" checked> Bild zeigen · Show picture</label></div>
+          <div><canvas id="obCv" width="320" height="240"></canvas><label class="obcvt"><input type="checkbox" id="obShowCv" checked> Bild zeigen · Show picture</label></div>
           <div>
             <span id="obFace" class="obface no"></span>
             <p id="obHint"></p>

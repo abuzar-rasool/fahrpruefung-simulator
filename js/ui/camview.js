@@ -15,7 +15,7 @@ export function camNextCorner(corner) {
 export function camViewShow(on) {
   const box = $('camBox');
   box.hidden = !on;
-  box.className = 'ph-no-capture ' + camCorner();
+  box.className = camCorner();
   $('camstat').classList.toggle('up', on && camCorner() === 'br');
   VIEW.drawn = -1;
 }
