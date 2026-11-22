@@ -1,6 +1,6 @@
 import { clamp, hyp } from '../core/util.js';
 import { MAP } from '../core/map.js';
-import { SHOP_SHOTS, cityAmbience, townSoundSites } from './city.js';
+import { cityAmbience, townSoundSites } from './city.js';
 import { SIM } from '../core/state.js';
 import { TR, railClosed } from '../sim/traffic.js';
 import { P } from '../sim/player.js';
@@ -18,18 +18,9 @@ export function stereoSide(x, z, player = P) {
   return clamp((dz * Math.cos(heading) - dx * Math.sin(heading)) / d, -1, 1) * 0.85;
 }
 
-function loadShots(ctx, urls, into) {
-  for (const url of urls)
-    fetch(url)
-      .then((response) => (response.ok ? response.arrayBuffer() : Promise.reject(response.status)))
-      .then((data) => ctx.decodeAudioData(data))
-      .then((buffer) => into.push(buffer))
-      .catch(() => {});
-}
-
-export function audioInit(shopfronts = []) {
+export function audioInit() {
   if (audio) {
-    audio.city.setSites(townSoundSites(MAP, shopfronts));
+    audio.city.setSites(townSoundSites(MAP));
     return;
   }
   const AC = window.AudioContext || window.webkitAudioContext;
@@ -91,8 +82,6 @@ export function audioInit(shopfronts = []) {
     pass.g.connect(pass.pan);
     pass.pan.connect(master);
   }
-  const shopShots = [];
-  loadShots(ctx, SHOP_SHOTS, shopShots);
   for (const f of [415, 520]) {
     const h = ctx.createOscillator();
     h.type = 'square';
@@ -103,7 +92,7 @@ export function audioInit(shopfronts = []) {
   audio = {
     ctx,
     master,
-    city: cityAmbience(ctx, master, townSoundSites(MAP, shopfronts), shopShots),
+    city: cityAmbience(ctx, master, townSoundSites(MAP)),
     firing,
     crank,
     lp,

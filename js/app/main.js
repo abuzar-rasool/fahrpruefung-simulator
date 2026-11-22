@@ -9,7 +9,6 @@ import { readControls } from '../input/controls.js';
 import { HT, htTick } from '../input/headtrack.js';
 import { lookStep } from '../input/look.js';
 import { init3D, render } from '../render/view.js';
-import { SCENERY } from '../render/scenery.js';
 import { loadModels } from '../render/world.js';
 import { audio, audioInit, audioUpdate, sfx } from '../audio/sound.js';
 import { APP } from '../ui/actions.js';
@@ -47,7 +46,7 @@ export function startDrive(mode) {
   SIM.state = 'drive';
   SIM.acc = 0;
   obDriveStart();
-  audioInit(SCENERY.shopfronts);
+  audioInit();
   if (audio && audio.ctx.state === 'suspended') audio.ctx.resume();
   if (mode === 'demo')
     showInstr(
