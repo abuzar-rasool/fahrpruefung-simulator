@@ -4,6 +4,12 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### Changed
+- People talking outside shops come from a real field recording (CC0), played as short random excerpts of five
+  clips instead of the synthesized voices that sounded metallic on main roads.
+- Town sounds are placed with head-related 3D panning, so front and back can be told apart on headphones. The
+  whoosh of passing traffic and the level-crossing bell now come from the side they are on.
+
 ### Removed
 - PostHog feature flags (`practice-lane-hints`, `fault-replay-beta`), the early access feature, cohorts and the
   drive-starts alert: with this few players they had nothing to compare. The lane hints in practice drives are

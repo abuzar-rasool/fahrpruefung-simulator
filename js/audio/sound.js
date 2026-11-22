@@ -1,6 +1,6 @@
 import { clamp, hyp } from '../core/util.js';
 import { MAP } from '../core/map.js';
-import { cityAmbience, townSoundSites } from './city.js';
+import { SHOP_SHOTS, cityAmbience, townSoundSites } from './city.js';
 import { SIM } from '../core/state.js';
 import { TR, railClosed } from '../sim/traffic.js';
 import { P } from '../sim/player.js';
@@ -8,6 +8,24 @@ import { VOICE } from '../data/voice.js';
 
 export let audio = null;
 let voiceEl = null;
+
+export function stereoSide(x, z, player = P) {
+  const dx = x - player.x;
+  const dz = z - player.z;
+  const d = Math.hypot(dx, dz);
+  if (d < 0.5) return 0;
+  const heading = player.h - (player.lookYaw || 0);
+  return clamp((dz * Math.cos(heading) - dx * Math.sin(heading)) / d, -1, 1) * 0.85;
+}
+
+function loadShots(ctx, urls, into) {
+  for (const url of urls)
+    fetch(url)
+      .then((response) => (response.ok ? response.arrayBuffer() : Promise.reject(response.status)))
+      .then((data) => ctx.decodeAudioData(data))
+      .then((buffer) => into.push(buffer))
+      .catch(() => {});
+}
 
 export function audioInit(shopfronts = []) {
   if (audio) {
@@ -66,6 +84,15 @@ export function audioInit(shopfronts = []) {
   const hg = ctx.createGain();
   hg.gain.value = 0;
   hg.connect(master);
+  const pass = noise('bandpass', 800, 0.9);
+  if (ctx.createStereoPanner) {
+    pass.pan = ctx.createStereoPanner();
+    pass.g.disconnect();
+    pass.g.connect(pass.pan);
+    pass.pan.connect(master);
+  }
+  const shopShots = [];
+  loadShots(ctx, SHOP_SHOTS, shopShots);
   for (const f of [415, 520]) {
     const h = ctx.createOscillator();
     h.type = 'square';
@@ -76,7 +103,7 @@ export function audioInit(shopfronts = []) {
   audio = {
     ctx,
     master,
-    city: cityAmbience(ctx, master, townSoundSites(MAP, shopfronts)),
+    city: cityAmbience(ctx, master, townSoundSites(MAP, shopfronts), shopShots),
     firing,
     crank,
     lp,
@@ -85,16 +112,23 @@ export function audioInit(shopfronts = []) {
     road: noise('bandpass', 480, 0.6),
     wind: noise('highpass', 1700, 0.5),
     tires: noise('bandpass', 1450, 0.8),
-    pass: noise('bandpass', 800, 0.9),
+    pass,
     rumble: noise('lowpass', 110, 0.8),
     tickOn: false,
     bellT: 0,
   };
 }
-export function sfx(kind) {
+export function sfx(kind, from) {
   if (!audio) return;
   const c = audio.ctx;
   const t = c.currentTime;
+  let out = audio.master;
+  if (from && c.createStereoPanner) {
+    out = c.createStereoPanner();
+    out.pan.value = stereoSide(from.x, from.z);
+    out.connect(audio.master);
+    setTimeout(() => out.disconnect(), 1000);
+  }
   const blip = (freq, dur, vol, type, at) => {
     const o = c.createOscillator();
     const g = c.createGain();
@@ -103,7 +137,7 @@ export function sfx(kind) {
     g.gain.setValueAtTime(vol, t + (at || 0));
     g.gain.exponentialRampToValueAtTime(0.0001, t + (at || 0) + dur);
     o.connect(g);
-    g.connect(audio.master);
+    g.connect(out);
     o.start(t + (at || 0));
     o.stop(t + (at || 0) + dur + 0.02);
   };
@@ -155,6 +189,7 @@ export function audioUpdate(dt) {
   set(a.tires.g.gain, run ? (spray + scrub * 0.09) * Math.min(1, speed / 4) : 0);
   set(a.wind.g.gain, run ? Math.min(0.035, speed * speed * 0.00003) : 0);
   let pg = 0;
+  let loudest = null;
   const rg = SIM.offroad ? Math.min(1, P.v / 5) * 0.35 : 0;
   if (run) {
     const pvx = Math.cos(P.h) * P.v;
@@ -163,7 +198,11 @@ export function audioUpdate(dt) {
       const d = hyp(w.x - P.x, w.z - P.z);
       if (d > 16) return;
       const rel = hyp(Math.cos(w.h) * w.v - pvx, Math.sin(w.h) * w.v - pvz);
-      pg = Math.max(pg, clamp(rel / 32, 0, 1) * (1 - d / 16) * (w.type === 'truck' ? 1.6 : 1));
+      const level = clamp(rel / 32, 0, 1) * (1 - d / 16) * (w.type === 'truck' ? 1.6 : 1);
+      if (level > pg) {
+        pg = level;
+        loudest = w;
+      }
     };
     for (const w of TR.veh) hear(w);
     for (const w of TR.ab) hear(w);
@@ -172,10 +211,11 @@ export function audioUpdate(dt) {
     a.bellT -= dt;
     if (railClosed() >= 0 && dT < 130 && a.bellT <= 0) {
       a.bellT = 0.55;
-      a.master.gain.value && sfx('bell');
+      a.master.gain.value && sfx('bell', { x: T.cx, z: T.z });
     }
   }
   set(a.pass.g.gain, pg * 0.16, 0.08);
+  if (a.pass.pan && loudest) set(a.pass.pan.pan, stereoSide(loudest.x, loudest.z), 0.05);
   const absRattle = P.abs ? 0.065 * (1 + Math.sin(TR.time * 75)) : 0;
   set(a.rumble.g.gain, run ? Math.max(rg, absRattle) : 0, P.abs ? 0.012 : 0.08);
   set(a.hg.gain, run && P.horn ? 0.05 : 0, 0.01);

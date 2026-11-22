@@ -39,7 +39,9 @@ export function hourStrike(now) {
   return Math.floor(now / 1000);
 }
 
-export function cityAmbience(ctx, master, sites) {
+export const SHOP_SHOTS = [1, 2, 3, 4, 5].map((n) => `ambience/shops-${n}.m4a`);
+
+export function cityAmbience(ctx, master, sites, shopShots = []) {
   const cabin = ctx.createBiquadFilter();
   cabin.type = 'lowpass';
   cabin.frequency.value = 1800;
@@ -50,39 +52,76 @@ export function cityAmbience(ctx, master, sites) {
   level.connect(master);
   const buffers = new Map();
   const playing = new Map();
+  const live = new Set();
   const next = new Map();
   let lastStrike = null;
 
+  function shop() {
+    const shot = shopShots[Math.floor(Math.random() * shopShots.length)];
+    const length = Math.min(shot.duration, 4 + Math.random() * 2);
+    return { buffer: shot, offset: Math.random() * (shot.duration - length), length };
+  }
+
   function play(kind, point, loop = false) {
-    if (!buffers.has(kind)) buffers.set(kind, cityClip(ctx, kind));
+    let clip;
+    if (kind === 'shops') {
+      if (!shopShots.length) return null;
+      clip = shop();
+    } else {
+      if (!buffers.has(kind)) buffers.set(kind, cityClip(ctx, kind));
+      clip = { buffer: buffers.get(kind), offset: 0 };
+    }
     const source = ctx.createBufferSource();
-    source.buffer = buffers.get(kind);
+    source.buffer = clip.buffer;
     source.loop = loop;
+    const fade = ctx.createGain();
     const pan = ctx.createPanner();
+    pan.panningModel = 'HRTF';
     pan.distanceModel = 'linear';
     pan.refDistance = kind === 'church' ? 45 : 4;
     pan.maxDistance = ranges[kind];
     pan.setPosition(point.x, kind === 'church' ? 18 : kind === 'birds' ? 4 : 1.5, point.z);
-    source.connect(pan);
+    source.connect(fade);
+    fade.connect(pan);
     pan.connect(cabin);
     const voice = { source, pan };
     playing.set(kind, voice);
+    live.add(voice);
     source.onended = () => {
+      live.delete(voice);
       source.disconnect();
+      fade.disconnect();
       pan.disconnect();
       if (playing.get(kind) === voice) playing.delete(kind);
     };
-    source.start();
+    if (clip.length) {
+      const t = ctx.currentTime;
+      fade.gain.setValueAtTime(0, t);
+      fade.gain.linearRampToValueAtTime(1, t + 0.4);
+      fade.gain.setValueAtTime(1, t + clip.length - 0.6);
+      fade.gain.linearRampToValueAtTime(0, t + clip.length);
+      source.start(t, clip.offset, clip.length);
+    } else source.start();
     return voice;
+  }
+
+  function silence(voice) {
+    live.delete(voice);
+    voice.source.stop();
+    voice.pan.disconnect();
   }
 
   function stop(kind) {
     const voice = playing.get(kind);
     if (voice) {
       playing.delete(kind);
-      voice.source.stop();
-      voice.pan.disconnect();
+      silence(voice);
     }
+  }
+
+  function stopAll() {
+    playing.clear();
+    for (const voice of [...live]) silence(voice);
   }
 
   function transit(kind, point, listener, rate) {
@@ -91,6 +130,7 @@ export function cityAmbience(ctx, master, sites) {
       return;
     }
     const voice = playing.get(kind) || play(kind, point, true);
+    if (!voice) return;
     voice.pan.setPosition(point.x, 1.5, point.z);
     voice.source.playbackRate.setTargetAtTime(rate, ctx.currentTime, 0.08);
   }
@@ -105,7 +145,7 @@ export function cityAmbience(ctx, master, sites) {
 
   function update(active, player, traffic, daylight, now = Date.now()) {
     if (!active) {
-      for (const kind of playing.keys()) stop(kind);
+      stopAll();
       next.clear();
       return;
     }
@@ -131,7 +171,7 @@ export function cityAmbience(ctx, master, sites) {
     }
   }
   update.setSites = (fresh) => {
-    for (const kind of playing.keys()) stop(kind);
+    stopAll();
     next.clear();
     sites = fresh;
   };

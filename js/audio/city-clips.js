@@ -33,7 +33,6 @@ const clips = {
       0.27 * Math.exp(-2 * t) * wave(622 * t) +
       0.2 * Math.exp(-3.4 * t) * wave(747 * t),
   ],
-  shops: [2.6, (t) => voices(t, 116, 3.8)],
   school: [1.9, (t) => voices(t, 285, 5.2)],
   birds: [1.15, birds],
   bus: [1, (t, noise) => 0.45 * wave(43 * t) + 0.22 * wave(86 * t) + (0.08 + 0.07 * wave(22 * t)) * noise],
