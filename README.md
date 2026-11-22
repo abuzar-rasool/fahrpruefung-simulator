@@ -11,7 +11,7 @@
   <img alt="Runs in the browser" src="https://img.shields.io/badge/runs_in-the_browser-2b6cb0">
   <img alt="No install" src="https://img.shields.io/badge/install-none-2f855a">
   <img alt="German and English" src="https://img.shields.io/badge/language-Deutsch_%C2%B7_English-c05621">
-  <a href="https://github.com/abuzar-rasool/fahrpruefung-simulator/releases/tag/v1.3.0"><img alt="Release v1.3.0" src="https://img.shields.io/badge/release-v1.3.0-2b6cb0"></a>
+  <a href="https://github.com/abuzar-rasool/fahrpruefung-simulator/releases/tag/v1.3.1"><img alt="Release v1.3.1" src="https://img.shields.io/badge/release-v1.3.1-2b6cb0"></a>
   <img alt="Tests" src="https://img.shields.io/badge/tests-205_logic_%C2%B7_41_browser-2f855a">
   <img alt="Logic coverage" src="https://img.shields.io/badge/logic_coverage-88%25-2f855a">
   <img alt="Licence" src="https://img.shields.io/badge/licence-all_rights_reserved-4a5568">

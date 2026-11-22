@@ -21,11 +21,9 @@ test('the cockpit plays nearby sounds in stereo and goes quiet when the drive or
       master.gain.value = muted ? 0 : 1;
       master.connect(ctx.destination);
       const point = { x: 0, z: distance, v: 0 };
-      const sites = { shops: [], birds: [], church: [], school: [] };
+      const sites = { birds: [], church: [] };
       if (kind in sites) sites[kind].push(point);
-      const shot = ctx.createBuffer(1, 16000 * 6, 16000);
-      shot.getChannelData(0).forEach((_, i, data) => (data[i] = Math.sin(i * 0.2)));
-      const update = cityAmbience(ctx, master, sites, [shot]);
+      const update = cityAmbience(ctx, master, sites);
       const player = { x: 0, z: 0, h: 0, lookYaw: yaw };
       const traffic = { bus: kind === 'bus' && point, train: { ...point, on: kind === 'tram' } };
       const now = new Date(2026, 0, 14, 9).getTime();
@@ -35,14 +33,14 @@ test('the cockpit plays nearby sounds in stereo and goes quiet when the drive or
       return [0, 1].map((channel) => buffer.getChannelData(channel).reduce((sum, value) => sum + value * value, 0));
     }
     const near = {};
-    for (const kind of ['church', 'tram', 'bus', 'shops', 'birds', 'school']) near[kind] = await listen(kind);
+    for (const kind of ['church', 'tram', 'bus', 'birds']) near[kind] = await listen(kind);
     return {
       near,
       turned: await listen('bus', 5, Math.PI),
       distant: await listen('bus', 55),
-      outOfRange: await listen('shops', 100),
+      outOfRange: await listen('birds', 100),
       stopped: await listen('tram', 5, 0, false),
-      muted: await listen('school', 5, 0, true, true),
+      muted: await listen('birds', 5, 0, true, true),
       night: await listen('birds', 5, 0, true, false, false),
     };
   });
