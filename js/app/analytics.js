@@ -15,7 +15,6 @@ export const ANALYTICS = {
   assets: 'https://eu-assets.i.posthog.com',
 };
 export const APP_VERSION = '1.2.0';
-const FLAGS = ['practice-lane-hints', 'fault-replay-beta'];
 const CONSENT_KEY = 'fahrsimConsent';
 const DRIVES_KEY = 'fahrsimDrives';
 const STATS_KEY = 'fahrsimStats';
@@ -23,7 +22,6 @@ const TASK_CODE = /^(parkok|parkBad|parkMinor|revok|revBad|revMinor|umkehrok|tur
 const VERDICT_RANK = { fail: 1, border: 2, pass: 3 };
 const LOST_MIN_S = 2;
 const LOST_EVERY_MS = 60000;
-const REPLAY_BLOCK = '#cam, #obCv, #ob, video';
 
 const ph = { state: 'none', pending: null, phoneGate: false };
 const drive = {
@@ -206,11 +204,9 @@ function applyConsent() {
   try {
     if (yes && p.opt_in_capturing) p.opt_in_capturing({ captureEventName: false });
     if (!yes && p.opt_out_capturing) p.opt_out_capturing();
-    if (!yes && p.stopSessionRecording) p.stopSessionRecording();
     if (yes && p.set_config) p.set_config({ advanced_disable_flags: false });
     if (yes && p.reloadFeatureFlags) p.reloadFeatureFlags();
   } catch (e) {}
-  syncFlags();
   if (ph.pending) {
     p.capture('consent_decided', ph.pending);
     ph.pending = null;
@@ -248,15 +244,8 @@ function loadPosthog() {
       capture_heatmaps: false,
       capture_dead_clicks: false,
       enable_recording_console_log: false,
-      session_recording: {
-        maskAllInputs: true,
-        blockClass: 'ph-no-capture',
-        blockSelector: REPLAY_BLOCK,
-        captureCanvas: { recordCanvas: true, canvasFps: 2, canvasQuality: '0.4' },
-      },
       capture_performance: yes ? { web_vitals: true, network_timing: false } : false,
     });
-    if (p.onFeatureFlags) p.onFeatureFlags(syncFlags);
     p.register({
       app_lang: SIM.opt.lang,
       town_style_choice: SIM.opt.townStyle,
@@ -279,15 +268,6 @@ export function track(event, props, opts) {
 }
 function register(props) {
   if (ready() && window.posthog.register) window.posthog.register(props);
-}
-
-function syncFlags() {
-  SIM.flags = {};
-  if (!consentGiven() || !ready() || !window.posthog.isFeatureEnabled) return;
-  for (const f of FLAGS) {
-    const on = window.posthog.isFeatureEnabled(f);
-    if (on !== undefined) SIM.flags[f] = !!on;
-  }
 }
 
 function captureError(err) {
@@ -353,19 +333,9 @@ function driveProps() {
     route_progress_pct: routeProgress(),
   };
 }
-function replay(on) {
-  const p = window.posthog;
-  if (!ready() || !p) return;
-  try {
-    if (on && consentGiven() && p.startSessionRecording) p.startSessionRecording();
-    if (!on && p.stopSessionRecording) p.stopSessionRecording();
-  } catch (e) {}
-}
-
 function endDrive(reason) {
   if (!drive.on) return;
   drive.on = false;
-  replay(false);
   const s = exSummary();
   const set = {};
   if (consentGiven() && reason === 'finished' && drive.mode === 'exam') {
@@ -409,7 +379,6 @@ function startDrive(mode) {
   });
   startPerf();
   resetSummary();
-  replay(true);
   const n = (+stored(DRIVES_KEY) || 0) + 1;
   drive.n = n;
   const set = { drives_total: n };

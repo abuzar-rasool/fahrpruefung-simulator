@@ -24,7 +24,8 @@ test('analytics: "yes" sets super properties, person properties and drive events
   assert.equal(props[0].input_device, 'keyboard');
   assert.equal(props[0].device_type, 'desktop');
   assert.deepEqual((await named(g, 'consent_decided'))[0].p, { choice: 'yes', where: 'banner' });
-  assert.deepEqual(await g.page.evaluate(() => SIM.flags), { 'practice-lane-hints': false });
+  assert.equal(o.disable_session_recording, true);
+  assert.equal(o.session_recording, undefined);
   await g.page.evaluate(() => {
     document.querySelector('.mode[data-mode="demo"]').click();
     for (let i = 0; i < 60 * 130; i++) step(DT);

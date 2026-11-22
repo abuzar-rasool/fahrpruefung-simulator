@@ -4,6 +4,12 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### Removed
+- PostHog feature flags (`practice-lane-hints`, `fault-replay-beta`), the early access feature, cohorts and the
+  drive-starts alert: with this few players they had nothing to compare. The lane hints in practice drives are
+  always on, as before. `SIM.flags` is gone.
+- Session replay during drives. The privacy notice no longer mentions screen recordings or feature switches.
+
 ## 1.2.0 (2026-11-19)
 
 ### Changed
