@@ -1,8 +1,8 @@
 {
   "analytics-consent.test.js": 140,
   "analytics-events.test.js": 128,
-  "analytics-quality.test.js": 101,
   "analytics-perf.test.js": 60,
+  "analytics-quality.test.js": 101,
   "analytics-ui.test.js": 157,
   "city-sounds.test.js": 10,
   "exit-route.test.js": 20,
@@ -11,6 +11,7 @@
   "game-safety.test.js": 136,
   "game-start.test.js": 159,
   "game-world.test.js": 114,
-  "lighting.test.js": 15,
+  "lighting-clear.test.js": 90,
+  "lighting-weather.test.js": 110,
   "touch.test.js": 170
 }
