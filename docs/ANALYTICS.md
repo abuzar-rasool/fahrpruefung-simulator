@@ -86,24 +86,20 @@ All of them only after consent, on the EU cloud, configured in `loadPosthog()` i
 | Frame rate | `perf_sample` once per drive | [Fahrsim – Performance](https://eu.posthog.com/project/57361/dashboard/1126320) |
 | Error tracking | `window` `error` and `unhandledrejection` → `posthog.captureException()`, grouped by `$exception_fingerprint` = `name: message`, with `app_version` | Error tracking, ["Errors by message"](https://eu.posthog.com/project/57361/insights/DnpkaQgG); hourly e-mail alert on any error |
 | Surveys | `disable_surveys: false`; popover survey "Fahrt-Feedback", shown on `drive_finished`, at most once per person | Surveys |
-| Feature flags | `js/app/analytics.js` copies the flags in `FLAGS` into `SIM.flags` when PostHog has loaded them; `SIM.flags` stays empty without consent or PostHog, so the code reads a default (`SIM.flags[key] !== false` for default-on); never blocks the game | Feature flags: `practice-lane-hints` (on) gates the lane hints in practice drives |
-| Alerts | E-mail alerts: daily drive starts drop by half; any JavaScript error (hourly) | [Alerts](https://eu.posthog.com/project/57361/alerts) |
-| Cohorts | Defined in PostHog, for filtering insights | [New learners](https://eu.posthog.com/project/57361/cohorts/335068) (`drives_total` = 1), [Regular learners](https://eu.posthog.com/project/57361/cohorts/335069) (`drives_total` ≥ 3), [Struggling with kerb](https://eu.posthog.com/project/57361/cohorts/335070) (2+ `fault` with `code` `kerb`/`kerbTouch` in 90 days), [Finished an exam](https://eu.posthog.com/project/57361/cohorts/335071) (`drive_ended`, `reason` `finished`, `mode` `exam`) |
+| Alerts | E-mail alert on any JavaScript error (hourly) | [Alerts](https://eu.posthog.com/project/57361/alerts) |
 | Annotations | One per release-worthy merge that changes behaviour, at the time its Pages deploy finished | [Annotations](https://eu.posthog.com/project/57361/data-management/annotations); first: "Analytics live" |
-| Early access | An early access feature with its own flag, stage `draft` (hidden) until it is built | [Fault replay (beta)](https://eu.posthog.com/project/57361/early_access_features/01a1eb62-1409-0000-cb40-7a316f61e6a6), flag `fault-replay-beta` |
-| Session replay | Only during drives of consenting players: `startSessionRecording()` on drive start, `stopSessionRecording()` at drive end; project sampling 20 %, minimum 30 s (the API's maximum), retention 30 days (free plan); canvas at 2 fps, quality 0.4; `maskAllInputs`; `#cam`, `#obCv`, `#ob` and every `video` blocked (`ph-no-capture` and `blockSelector`). Free plan: 5,000 recordings a month, hard cap | Session replay |
-| Heatmaps, autocapture, console logs | **Off**, see "Later" | – |
+| Heatmaps, autocapture, session replay, console logs | **Off**, see "Later" | – |
+| Feature flags, experiments, cohorts, early access | **None**. Flags still load after consent (`advanced_disable_flags: false`) because the survey's targeting uses a flag PostHog manages itself (`survey-targeting-…`) | – |
 
-To add another early access item: create it in PostHog (Early access features → New, stage `draft`), which also
-creates its flag; add its key to `FLAGS` in `js/app/analytics.js` and read `SIM.flags['<flag-key>'] === true` in the code; when the feature is built, move
-the stage to `beta` so opted-in players get it. To annotate a release: after the Pages deploy of a merge that changes
+Feature flags, experiments, cohorts and early access were removed in Unreleased: with a handful of players there is
+nothing to compare, and a release does the same as a remote switch. Add them back when traffic is large enough for an
+A/B test. To annotate a release: after the Pages deploy of a merge that changes
 behaviour, add a project annotation with the PR title at the deploy time.
 
 ## What we do not collect, on purpose
 
 - No names, e-mail addresses or accounts, and no camera pictures or head-tracking data.
-- No autocapture of clicks and no heatmaps: they would record more than we need. Session replay only during drives,
-  sampled, never the camera.
+- No autocapture of clicks, no heatmaps and no session replay: they would record more than we need.
 - Nothing before the player decides. "No" means a cookieless count of the visit only (page view, page leave, the
   choice); no game events. The choice can be changed in the settings.
 - No free text except the optional survey answer; settings are sent only as fixed option values.
@@ -111,11 +107,11 @@ behaviour, add a project annotation with the PR title at the deploy time.
 
 ## Later, when needed
 
-- Tips opened and replays watched, once those features exist.
+- Tips opened, once that feature exists.
 - Paywall and pricing events, if a paid version comes.
-- Heatmaps, autocapture and console-log capture stay **off** (in the code and in the project settings): they record
-  far more than these questions need and would need a much broader privacy notice. Session replay is on only in the
-  narrow form above; note that a WebGL canvas without `preserveDrawingBuffer` may replay as blank frames.
+- Heatmaps, autocapture, session replay and console-log capture stay **off** (in the code and in the project
+  settings): they record far more than these questions need and would need a much broader privacy notice. If session
+  replay comes back, note that a WebGL canvas without `preserveDrawingBuffer` may replay as blank frames.
 
 ## Dashboards in PostHog
 
@@ -135,11 +131,9 @@ Project "Fahrprüfung Simulator" (EU, id 57361). All tiles are on one dashboard,
 6. **Basic tasks** ([insight](https://eu.posthog.com/project/57361/insights/gEYzctMT)): share of good results per task.
 7. **Retention** ([insight](https://eu.posthog.com/project/57361/insights/AAZzVzNB)): players who start a drive and come back within 1, 7 and 30
    days.
-8. **Health**: [drives started (daily)](https://eu.posthog.com/project/57361/insights/4XiTYiM6) with an e-mail alert when they drop by half from one
-   day to the next, and [JavaScript errors (daily)](https://eu.posthog.com/project/57361/insights/L6Kh1p23) with an hourly e-mail alert on any error.
+8. **Health**: [drives started (daily)](https://eu.posthog.com/project/57361/insights/4XiTYiM6) and [JavaScript errors (daily)](https://eu.posthog.com/project/57361/insights/L6Kh1p23) with an hourly e-mail alert on any error.
 
-Surveys: [Fahrt-Feedback](https://eu.posthog.com/project/57361/surveys/01a1eb5c-afb9-0000-1341-47333a21247a). Feature flags:
-[`practice-lane-hints`](https://eu.posthog.com/project/57361/feature-flags/367554).
+Surveys: [Fahrt-Feedback](https://eu.posthog.com/project/57361/surveys/01a1eb5c-afb9-0000-1341-47333a21247a).
 
 ## Project settings
 

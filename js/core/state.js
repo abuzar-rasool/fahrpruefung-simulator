@@ -30,6 +30,5 @@ export const SIM = {
     cam: false,
     keys: null,
   },
-  flags: {},
   cond: { time: 'tag', weather: 'klar', dens: '1' },
 };

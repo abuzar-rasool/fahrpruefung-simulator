@@ -41,7 +41,6 @@ test('analytics: "no" counts anonymously (cookieless) and sends no game events',
   );
   assert.deepEqual(c[0].p, { choice: 'no', where: 'banner' });
   assert.equal(await g.page.evaluate(() => localStorage.getItem('fahrsimDrives')), null);
-  assert.deepEqual(await g.page.evaluate(() => SIM.flags), {});
   await g.page.context().close();
 });
 
