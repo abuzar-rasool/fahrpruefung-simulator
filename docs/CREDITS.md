@@ -12,9 +12,15 @@ street props, trees) were made for this project with the Blender scripts in tool
 
 ## Town sounds
 
-The simulator synthesizes the church bells, tram, bus, shop conversations, schoolyard voices and birds locally
-with Web Audio. The waveforms in `js/audio/city-clips.js` are original project code and share its licensing status.
-These sounds use no third-party recordings, voice models or sample libraries.
+The simulator synthesizes the church bells, tram, bus, schoolyard voices and birds locally with Web Audio. The
+waveforms in `js/audio/city-clips.js` are original project code and share its licensing status.
+
+The people talking outside shops (`public/ambience/shops-*.m4a`) are five 10-second excerpts of a field recording,
+cut to mono, high-passed at 110 Hz, loudness-normalized and re-encoded as AAC:
+
+| Recording | Author | Source | Licence |
+|---|---|---|---|
+| Party People Outdoor 01 (German) | Pfannkuchn | https://freesound.org/people/Pfannkuchn/sounds/457606/ | CC0 |
 
 ## Examiner voice (`public/audio/*.m4a`)
 

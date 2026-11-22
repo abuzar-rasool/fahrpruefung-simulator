@@ -23,7 +23,9 @@ test('the cockpit plays nearby sounds in stereo and goes quiet when the drive or
       const point = { x: 0, z: distance, v: 0 };
       const sites = { shops: [], birds: [], church: [], school: [] };
       if (kind in sites) sites[kind].push(point);
-      const update = cityAmbience(ctx, master, sites);
+      const shot = ctx.createBuffer(1, 16000 * 6, 16000);
+      shot.getChannelData(0).forEach((_, i, data) => (data[i] = Math.sin(i * 0.2)));
+      const update = cityAmbience(ctx, master, sites, [shot]);
       const player = { x: 0, z: 0, h: 0, lookYaw: yaw };
       const traffic = { bus: kind === 'bus' && point, train: { ...point, on: kind === 'tram' } };
       const now = new Date(2026, 0, 14, 9).getTime();

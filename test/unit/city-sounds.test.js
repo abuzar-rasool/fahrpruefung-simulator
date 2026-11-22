@@ -39,3 +39,12 @@ test('town sounds follow the generated school, quiet roads and shopfronts', () =
     assert.equal(sites.church.length, 1);
   }
 });
+
+test('one-shot sounds are panned to the side they come from, relative to where the driver looks', async () => {
+  const { stereoSide } = await import('../../js/audio/sound.js');
+  const driver = { x: 0, z: 0, h: 0, lookYaw: 0 };
+  assert.ok(stereoSide(0, 10, driver) > 0.8);
+  assert.ok(stereoSide(0, -10, driver) < -0.8);
+  assert.ok(Math.abs(stereoSide(10, 0, driver)) < 0.01);
+  assert.ok(stereoSide(0, 10, { ...driver, lookYaw: Math.PI }) < -0.8);
+});
