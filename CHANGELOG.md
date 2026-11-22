@@ -4,6 +4,12 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+## 1.3.1 (2026-11-22)
+
+### Removed
+- The people talking outside shops and the voices at the school. They sounded unnatural, so the town is quieter
+  instead: church bells, tram, bus and birds remain. The shop recordings are no longer shipped.
+
 ## 1.3.0 (2026-11-22)
 
 ### Changed

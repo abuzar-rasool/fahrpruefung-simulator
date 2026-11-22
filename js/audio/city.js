@@ -1,15 +1,15 @@
 import { CAR } from '../sim/player.js';
 import { cityClip } from './city-clips.js';
 
-const ranges = { church: 400, bus: 65, tram: 150, shops: 32, birds: 58, school: 55 };
+const ranges = { church: 400, bus: 65, tram: 150, birds: 58 };
 
-export function townSoundSites(map, shops) {
-  const sites = { shops, birds: [], school: [], church: [] };
+export function townSoundSites(map) {
+  const sites = { birds: [], church: [] };
   for (const edge of map.edgeList) {
-    if (!edge.school && edge.kind !== 'zone' && edge.kind !== 'land') continue;
-    const point = edge.poly.at(edge.school ? edge.zebra : edge.len / 2);
+    if (edge.school || (edge.kind !== 'zone' && edge.kind !== 'land')) continue;
+    const point = edge.poly.at(edge.len / 2);
     const offset = edge.hw + edge.sw + 2;
-    sites[edge.school ? 'school' : 'birds'].push({ x: point.x - point.dz * offset, z: point.z + point.dx * offset });
+    sites.birds.push({ x: point.x - point.dz * offset, z: point.z + point.dx * offset });
   }
   for (const park of map.parks) {
     if (park.kind === 'park') sites.birds.push({ x: park.x0 + 5, z: (park.z0 + park.z1) / 2 });
@@ -39,9 +39,7 @@ export function hourStrike(now) {
   return Math.floor(now / 1000);
 }
 
-export const SHOP_SHOTS = [1, 2, 3, 4, 5].map((n) => `ambience/shops-${n}.m4a`);
-
-export function cityAmbience(ctx, master, sites, shopShots = []) {
+export function cityAmbience(ctx, master, sites) {
   const cabin = ctx.createBiquadFilter();
   cabin.type = 'lowpass';
   cabin.frequency.value = 1800;
@@ -56,33 +54,18 @@ export function cityAmbience(ctx, master, sites, shopShots = []) {
   const next = new Map();
   let lastStrike = null;
 
-  function shop() {
-    const shot = shopShots[Math.floor(Math.random() * shopShots.length)];
-    const length = Math.min(shot.duration, 4 + Math.random() * 2);
-    return { buffer: shot, offset: Math.random() * (shot.duration - length), length };
-  }
-
   function play(kind, point, loop = false) {
-    let clip;
-    if (kind === 'shops') {
-      if (!shopShots.length) return null;
-      clip = shop();
-    } else {
-      if (!buffers.has(kind)) buffers.set(kind, cityClip(ctx, kind));
-      clip = { buffer: buffers.get(kind), offset: 0 };
-    }
+    if (!buffers.has(kind)) buffers.set(kind, cityClip(ctx, kind));
     const source = ctx.createBufferSource();
-    source.buffer = clip.buffer;
+    source.buffer = buffers.get(kind);
     source.loop = loop;
-    const fade = ctx.createGain();
     const pan = ctx.createPanner();
     pan.panningModel = 'HRTF';
     pan.distanceModel = 'linear';
     pan.refDistance = kind === 'church' ? 45 : 4;
     pan.maxDistance = ranges[kind];
     pan.setPosition(point.x, kind === 'church' ? 18 : kind === 'birds' ? 4 : 1.5, point.z);
-    source.connect(fade);
-    fade.connect(pan);
+    source.connect(pan);
     pan.connect(cabin);
     const voice = { source, pan };
     playing.set(kind, voice);
@@ -90,18 +73,10 @@ export function cityAmbience(ctx, master, sites, shopShots = []) {
     source.onended = () => {
       live.delete(voice);
       source.disconnect();
-      fade.disconnect();
       pan.disconnect();
       if (playing.get(kind) === voice) playing.delete(kind);
     };
-    if (clip.length) {
-      const t = ctx.currentTime;
-      fade.gain.setValueAtTime(0, t);
-      fade.gain.linearRampToValueAtTime(1, t + 0.4);
-      fade.gain.setValueAtTime(1, t + clip.length - 0.6);
-      fade.gain.linearRampToValueAtTime(0, t + clip.length);
-      source.start(t, clip.offset, clip.length);
-    } else source.start();
+    source.start();
     return voice;
   }
 
@@ -130,7 +105,6 @@ export function cityAmbience(ctx, master, sites, shopShots = []) {
       return;
     }
     const voice = playing.get(kind) || play(kind, point, true);
-    if (!voice) return;
     voice.pan.setPosition(point.x, 1.5, point.z);
     voice.source.playbackRate.setTargetAtTime(rate, ctx.currentTime, 0.08);
   }
@@ -155,11 +129,7 @@ export function cityAmbience(ctx, master, sites, shopShots = []) {
     const bus = traffic.bus;
     transit('bus', bus?.st !== 'away' && bus, player, 1 + (bus?.v || 0) * 0.08);
     transit('tram', traffic.train.on && traffic.train, player, 1);
-    phrase('shops', player, 3.1);
-    if (daylight) {
-      phrase('birds', player, 2.3);
-      phrase('school', player, 3.6);
-    }
+    if (daylight) phrase('birds', player, 2.3);
     const strike = hourStrike(now);
     if (strike !== null && strike !== lastStrike) {
       lastStrike = strike;
