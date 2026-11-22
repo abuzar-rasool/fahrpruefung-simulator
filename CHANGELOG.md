@@ -4,6 +4,8 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+## 1.3.0 (2026-11-22)
+
 ### Changed
 - People talking outside shops come from a real field recording (CC0), played as short random excerpts of five
   clips instead of the synthesized voices that sounded metallic on main roads.

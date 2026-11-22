@@ -49,6 +49,7 @@ export default [
       'test/e2e/**/*.js',
       'test/helpers/browser.js',
       'test/helpers/analytics.js',
+      'test/helpers/lighting.js',
       'tools/ht_e2e.js',
       'tools/lighting-review.js',
       'tools/lighting-benchmark.js',
