@@ -1,23 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { serve, browser, openGame } from '../helpers/browser.js';
+import { serve, browser, openGame } from './browser.js';
 
-test(
-  'physical lighting renders clear day, night, rain and fog without changing mirror fog',
-  { timeout: 180000 },
-  async () => {
+export function lightingTest(name, cases) {
+  test(name, { timeout: 300000 }, async () => {
     const srv = await serve();
     const br = await browser();
     try {
       const g = await openGame(br, srv.url, '?debug&nointro&seed=7&time=tag&weather=klar');
-      for (const [time, weather] of [
-        ['tag', 'klar'],
-        ['daemmerung', 'klar'],
-        ['nacht', 'klar'],
-        ['tag', 'regen'],
-        ['tag', 'nebel'],
-      ]) {
+      for (const [time, weather] of cases) {
         const result = await g.page.evaluate(
           ([time, weather]) => {
             SIM.opt.time = time;
@@ -95,5 +87,5 @@ test(
       await br.close();
       srv.close();
     }
-  },
-);
+  });
+}
