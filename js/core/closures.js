@@ -21,6 +21,7 @@ const TURN_SIGN = {
   left: 'mustL',
 };
 const MEMO = new WeakMap();
+const CORNER_SIGN = 0.85;
 
 const endOf = (e, idx) => (idx === 0 ? e.nb : e.na);
 const plainConns = (n, e) => (n.connMap[e.id] || []).filter((c) => !c.bike);
@@ -368,8 +369,8 @@ function cornerSigns(M, n, e, type, out) {
       x,
       z,
       h,
-      size: 0.75,
-      height: y0 + (plate ? 0.765 : 0.375),
+      size: CORNER_SIGN,
+      height: y0 + (plate ? CORNER_SIGN * 0.48 + 0.03 : 0) + CORNER_SIGN / 2,
       noPole: false,
       node: n.id,
       edge: e.id,
@@ -380,8 +381,8 @@ function cornerSigns(M, n, e, type, out) {
         x,
         z,
         h,
-        size: 0.75,
-        height: y0 + 0.18,
+        size: CORNER_SIGN,
+        height: y0 + CORNER_SIGN * 0.24,
         noPole: true,
         node: n.id,
         edge: e.id,
