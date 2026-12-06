@@ -576,11 +576,16 @@ function ringFill(P) {
   const want = ringTarget(P.x, P.z);
   for (let k = 0; k < want * 3 && ringCount(P.x, P.z) < want; k++) ringPlace(P, 45, false);
 }
+function staleSituation(v, P) {
+  v.sitT ??= TR.time;
+  return TR.time - v.sitT > 90 && hyp(v.x - P.x, v.z - P.z) > 60;
+}
 function ringStep(P, dt) {
   ringState.t -= dt;
   if (ringState.t > 0) return;
   ringState.t = RING.every;
   for (const v of TR.veh) if (ringCar(v) && !ringKeeps(v) && hyp(v.x - P.x, v.z - P.z) > RING.drop) v.dead = true;
+  for (const v of TR.veh) if (v.situation && staleSituation(v, P)) v.dead = true;
   const missing = Math.min(ringTarget(P.x, P.z) - ringCount(P.x, P.z), RING.cap + 4 - TR.veh.filter(ringCar).length);
   for (let k = 0; k < Math.min(2, missing); k++) ringPlace(P, RING.near, true);
 }

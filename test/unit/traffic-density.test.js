@@ -2,7 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAP } from '../../js/core/map.js';
 import { hyp } from '../../js/core/util.js';
-import { CARS_PER_KM, RING, TR, ringCount, ringTarget, trafficInit, trafficStep } from '../../js/sim/traffic.js';
+import {
+  CARS_PER_KM,
+  RING,
+  TR,
+  mkVeh,
+  placeOnLane,
+  ringCount,
+  ringTarget,
+  trafficInit,
+  trafficStep,
+} from '../../js/sim/traffic.js';
 import { P, playerReset } from '../../js/sim/player.js';
 import { carAtStart, town } from '../helpers/game.js';
 
@@ -136,4 +146,33 @@ test('a car never appears right in front of the driver', () => {
   }
   TR.density = 1;
   assert.ok(seen.size >= 10, 'cars came in: ' + seen.size);
+});
+
+function parkedSituationCar(from, to) {
+  for (const e of MAP.edgeList)
+    if (!e.noAI && e.lane[0] && e.lane[0].len > 40)
+      for (let q = 10; q < e.lane[0].len - 10; q += 5) {
+        const p = e.lane[0].at(q);
+        const d = hyp(p.x - P.x, p.z - P.z);
+        if (d > from && d < to) {
+          const v = mkVeh('car');
+          placeOnLane(v, e, 0, q);
+          Object.assign(v, { situation: true, v: 0, v0f: 0 });
+          TR.veh.push(v);
+          return v;
+        }
+      }
+  throw new Error('no lane found');
+}
+
+test('a road user left over from an old situation goes away once out of sight, never next to the driver', () => {
+  townAt(7, null);
+  TR.density = 1;
+  carAtStart();
+  trafficInit(P);
+  const near = parkedSituationCar(20, 40);
+  const far = parkedSituationCar(150, 300);
+  for (let i = 0; i < 60 * 100; i++) trafficStep(DT);
+  assert.ok(!TR.veh.includes(far), 'the old situation car far away is still there');
+  assert.ok(TR.veh.includes(near), 'removed in plain view');
 });
