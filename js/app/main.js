@@ -168,7 +168,8 @@ function boot() {
   renderKeys();
   bindInput();
   MAP.seed = seedFromSearch(location.search);
-  MAP.town = townFromSearch(location.search);
+  MAP.town = townFromSearch(location.search) || SIM.opt.town || 'auto';
+  MAP.styleChoice = SIM.opt.townStyle;
   startSimDrive('exam');
   preload(loadProgress).then((result) => {
     camApply();
