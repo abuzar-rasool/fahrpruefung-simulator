@@ -8,13 +8,9 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **More traffic in town, like a normal weekday.** The moving cars now stay around you: they come in 160–450 m
   away, out of sight, and leave when they are more than 540 m behind you, instead of being spread over the whole map.
   How many there are depends on the roads near you: most on main roads, fewer in 30 zones, a few oncoming cars on the
-  Landstraße. In town you now meet about twice as many moving cars as before in the generated towns and about three
-  times as many in Offenbach and Hanau. The Autobahn keeps its own traffic.
+  Landstraße. In town you now meet about one and a half times as many moving cars as before in the generated towns
+  and about three times as many in Offenbach and Hanau. The Autobahn keeps its own traffic.
 - **Random traffic is normal or busy**, never light. Light traffic can still be chosen in the settings.
-
-### Fixed
-- A parked car no longer pulls out into a car that is just driving past it (the two cars could get stuck in each
-  other and block the road).
 - New name and look: **Glowlane – Fahrprüfung-Simulator (Klasse B)**. "Fahrsim" was too close to an existing
   driving-school simulator (see `docs/research/naming.md`). New logo and icons, and a calmer palette: graphite and
   night-navy with an ice-blue accent instead of the yellow, which was almost the same colour as the minor-fault orange.
@@ -62,6 +58,11 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - The car body leans out of bends, and braking moves weight to the front wheels so the car turns in more sharply.
 
 ### Fixed
+- A parked car no longer pulls out into a car that is just driving past it (the two cars could get stuck in each
+  other and block the road).
+- Pedestrians at a side-road crossing no longer lock a junction: cars stop before their crossing instead of on it,
+  and when a standing car blocks the crossing, the pedestrians walk around it. Before, the learner could wait for
+  them for the rest of the exam.
 - In a real town, a turn at a junction reached on a curved street counted as started at the junction mouth, so a
   correct shoulder check just before steering could be judged "too early".
 - Real-town streets no longer have corners tighter than a car can drive (some were under 3 m radius) or houses
