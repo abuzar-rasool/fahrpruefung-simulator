@@ -68,6 +68,12 @@ export const SIGN_FILES = {
   'zz:@lkw':
     'Zusatzzeichen 1048-12 - nur Kraftfahrzeuge mit einem zulässigen Gesamtgewicht über 2,8 t, einschließlich ihrer Anhänger, und Zugmaschinen, ausgenommen Personenkraftwagen und Kraftomnibusse, StVO 1992.svg',
   'zz:@wet': 'Zusatzzeichen 1052-36 - bei Nässe, StVO 1992.svg',
+  nokfz: 'Zeichen 260 - Verbot für Krafträder und Mofas und sonstige mehrspurige Kraftfahrzeuge, StVO 1992.svg',
+  mustR: 'Zeichen 209 - Vorgeschriebene Fahrtrichtung, rechts, StVO 2017.svg',
+  mustL: 'Zeichen 209-10 - Vorgeschriebene Fahrtrichtung, links, StVO 2017.svg',
+  mustS: 'Zeichen 209-30 - Vorgeschriebene Fahrtrichtung, Geradeaus, StVO 2017.svg',
+  mustSR: 'Zeichen 214 - Vorgeschriebene Fahrtrichtung, Geradeaus oder rechts, StVO 2017.svg',
+  mustSL: 'Zeichen 214-10 - Vorgeschriebene Fahrtrichtung, Geradeaus oder links, StVO 2017.svg',
 };
 const PLATE = (code) => /^(zz|ow_)/.test(code);
 
@@ -109,10 +115,13 @@ export function cleanSvg(svg) {
   return [s, out];
 }
 
-async function main() {
+async function main(only) {
   const dir = path.join(os.tmpdir(), 'fahrsim-signs-download');
   fs.mkdirSync(dir, { recursive: true });
   const codes = Object.keys(SIGN_FILES);
+  const unknown = only.filter((c) => !SIGN_FILES[c]);
+  if (unknown.length) throw new Error('unknown sign codes: ' + unknown.join(', '));
+  const kept = only.length ? (await import('../js/data/signs.js')).SIGN_IMG : {};
   const info = {};
   for (let i = 0; i < codes.length; i += 40) {
     const titles = codes
@@ -128,6 +137,7 @@ async function main() {
       const t = (norm.get(p.title) || p.title).replace(/^File:/, '');
       const code = codes.find((c) => SIGN_FILES[c] === t || 'File:' + SIGN_FILES[c] === norm.get(p.title));
       if (!p.imageinfo) {
+        if (only.includes(code)) throw new Error('missing on Wikimedia Commons: ' + t);
         console.log('MISSING', t);
         continue;
       }
@@ -148,6 +158,11 @@ async function main() {
   for (const code of codes) {
     const I = info[code];
     if (!I) continue;
+    if (only.length && !only.includes(code) && kept[code]) {
+      out[code] = kept[code];
+      I.bytes = kept[code].length;
+      continue;
+    }
     const file = path.join(dir, code.replace(/[^a-z0-9]/gi, '_') + '.svg');
     if (!fs.existsSync(file)) {
       fs.writeFileSync(file, await get(I.url, 'text'));
@@ -218,4 +233,4 @@ async function main() {
     dir,
   );
 }
-if (process.argv[1] === import.meta.filename) await main();
+if (process.argv[1] === import.meta.filename) await main(process.argv.slice(2));

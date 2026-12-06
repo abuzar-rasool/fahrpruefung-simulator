@@ -6,6 +6,7 @@ import { MODELS_TRAFFIC, MODELS_TRAFFIC_META } from '../data/models_traffic.js';
 import { Poly, TAU, bezQ, clamp, lineX, mulberry32 } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { AB, RB, RB as STANDARD_RING, buildMap, sigState } from '../core/map.js';
+import { closureSigns } from '../core/closures.js';
 import { TR, railClosed } from '../sim/traffic.js';
 import { buildScenery } from './scenery.js';
 import { P } from '../sim/player.js';
@@ -854,6 +855,35 @@ function signExtra(type, g, m, poly, ring) {
   } else if (type === 'noveh') {
     disc(124, '#c8102e');
     disc(98, '#fff');
+  } else if (type === 'nokfz') {
+    disc(124, '#c8102e');
+    disc(98, '#fff');
+    g.fillStyle = '#111';
+    g.fillRect(60, 124, 136, 6);
+    g.fillRect(92, 150, 72, 26);
+    g.fillRect(104, 136, 48, 18);
+    g.beginPath();
+    g.arc(106, 98, 13, 0, TAU);
+    g.arc(150, 98, 13, 0, TAU);
+    g.fill();
+    g.fillRect(104, 78, 46, 14);
+    g.beginPath();
+    g.arc(104, 180, 8, 0, TAU);
+    g.arc(152, 180, 8, 0, TAU);
+    g.fill();
+  } else if (/^must(S|R|L|SR|SL)$/.test(type)) {
+    disc(124, '#fff');
+    disc(118, '#0a4ea3');
+    const w = 24;
+    if (type === 'mustS') arrow(m, 214, m, 42, w, '#fff');
+    else if (type === 'mustR') arrow(50, m, 210, m, w, '#fff');
+    else if (type === 'mustL') arrow(206, m, 46, m, w, '#fff');
+    else {
+      const r = type === 'mustSR';
+      const x = r ? 104 : 152;
+      arrow(x, 214, x, 42, w, '#fff');
+      arrow(x, 146, r ? 216 : 40, 146, w, '#fff');
+    }
   } else if (/^l\d+end$/.test(type)) {
     disc(124, '#222');
     disc(118, '#fff');
@@ -2075,6 +2105,7 @@ export function buildWorld(scene) {
     });
   }
   function placeSigns() {
+    for (const q of closureSigns(M)) addSign(q.type, q.x, q.z, q.h, q.size, q.height, q.noPole);
     const NR = mulberry32(M.seed * 13 + 5);
     const slots = {};
     const slot = (e, idx, fromEnd) => {
@@ -2150,8 +2181,9 @@ export function buildWorld(scene) {
               }
           if (e.kind === 'zone' && !e.vb && !e.dead && e.core.len > 60) {
             const r = NR();
-            if (oz && r < 0.5) E(['nolkw', 'zz:Anlieger frei']);
-            else if (r < 0.3) E(['park', 'zz:Bewohner frei']);
+            if (oz && r < 0.5) {
+              if (!e.closure) E(['nolkw', 'zz:Anlieger frei']);
+            } else if (r < 0.3) E(['park', 'zz:Bewohner frei']);
             else if (r < 0.55) E(['park', 'zz:2 Std.']);
             else if (r < 0.7) E(['nopark', 'zz:Mo-Fr|7-18 h']);
             else if (r < 0.8) E(['nostop']);
