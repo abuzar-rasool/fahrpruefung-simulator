@@ -5,6 +5,8 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ## Unreleased
 
 ### Changed
+- **Smoother cars.** Traffic cars have smooth body panels, round wheel arches with a fender lip, headlamp and
+  tail-lamp units, rounder wheels and glossier paint that mirrors the sky.
 - **A clear day looks like a clear day.** The sky is blue with a few white clouds and a real sun, the sun is
   stronger and the sky light weaker, so houses, trees and cars throw clear shadows. Clear evenings get the same
   treatment. The sky is drawn once into a picture when the weather is set, so it costs no frame time.
