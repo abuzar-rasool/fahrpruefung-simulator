@@ -255,6 +255,16 @@ function narrowBusyFrom(e, idx) {
   const P = TR.player;
   return !!(P && P.e === e && !P.jx && P.dir !== idx && inside(P.es));
 }
+function turnCrossGap(v, e) {
+  let gap = 1e9;
+  for (const p of TR.peds) {
+    if (!p.turnCross || p.e !== e || p.state === 'leave') continue;
+    const cs = v.idx === 0 ? p.cs - e.trimA : e.len - e.trimB - p.cs;
+    const g = cs - 3 - v.s - v.len / 2;
+    if (g > -1.5) gap = Math.min(gap, Math.max(g, 0));
+  }
+  return gap;
+}
 export function zebraBusy(e) {
   for (const p of TR.peds) if (p.zebra && p.e === e && (p.state === 'wait' || p.state === 'cross')) return true;
   return false;
@@ -391,6 +401,7 @@ export function stepVeh(v, dt) {
       const g = zs - 3.5 - v.s - v.len / 2;
       if (g > -1.5 && zebraBusy(e)) stopGap = Math.min(stopGap, Math.max(g, 0));
     }
+    if (v.type !== 'bike') stopGap = Math.min(stopGap, turnCrossGap(v, e));
   } else {
     if (isFinite(v.conn.vmax)) v0 = Math.min(v0, v.conn.vmax);
     if (v.conn.node.type === 'roundabout') v.ind = v.conn.poly.len - v.s < 14 ? 1 : 0;
@@ -1069,6 +1080,22 @@ function pedStep(dt) {
   }
   if (TR.peds.some((p) => p.dead)) TR.peds = TR.peds.filter((p) => !p.dead);
 }
+function walkAroundStandingCar(p, blocked, dt) {
+  p.blockT = blocked.every((W) => W.v < 0.3) ? (p.blockT || 0) + dt : 0;
+  p.cs0 ??= p.cs;
+  if (p.blockT < 2 || Math.abs(p.cs - p.cs0) > 9) return;
+  const e = p.e;
+  const away = p.cs0 < e.len / 2 ? 1 : -1;
+  const a = e.poly.at(p.cs);
+  const step = away * 1.2 * dt;
+  p.cs += step;
+  p.cx += a.dx * step;
+  p.cz += a.dz * step;
+  p.x += a.dx * step - p.dirX * 1.2 * dt;
+  p.z += a.dz * step - p.dirZ * 1.2 * dt;
+  p.v = 1.2;
+  p.h = Math.atan2(a.dz * away, a.dx * away);
+}
 function crossingPedStep(p, dt) {
   const e = p.e;
   const dC = (p.x - p.cx) * -p.dirX + (p.z - p.cz) * -p.dirZ;
@@ -1089,7 +1116,12 @@ function crossingPedStep(p, dt) {
       const along = (p.cx - W.x) * Math.cos(W.h) + (p.cz - W.z) * Math.sin(W.h);
       return (d < 6 && Math.abs(along) < (W.len || 4.5) / 2 + 1.5) || (W.v > 0.8 && along > 0 && d < W.v * 1.6 + 7);
     };
-    if (!TR.veh.some(coming) && !(TR.player && coming(TR.player))) p.state = 'cross';
+    const blocked = TR.veh.filter(coming);
+    if (TR.player && coming(TR.player)) blocked.push(TR.player);
+    if (!blocked.length) {
+      p.state = 'cross';
+      p.h = Math.atan2(p.dirZ, p.dirX);
+    } else walkAroundStandingCar(p, blocked, dt);
   } else if (p.state === 'cross') {
     p.v = 1.35;
     p.onRoad = dC > -e.hw - 0.3;
