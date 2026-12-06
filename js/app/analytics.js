@@ -434,6 +434,19 @@ function onSlowJudged(d) {
   track('slow_driving', Object.assign({ mode: drive.mode, road: P.e ? P.e.kind : null, town: MAP.seed }, d));
 }
 
+function onCarReset(d) {
+  if (!drive.on) return;
+  track('car_reset', {
+    reason: d.reason,
+    mode: drive.mode,
+    road: d.road,
+    town: MAP.seed,
+    speed_kmh: d.speedKmh,
+    seconds: round1(d.seconds),
+    minute: Math.round(EX.t / 6) / 10,
+  });
+}
+
 function onStep(dt) {
   if (!drive.on) return;
   summaryStep(dt || 1 / 60);
@@ -477,6 +490,7 @@ function wire() {
   busOn('driveStart', startDrive);
   busOn('fault', onFault);
   busOn('slowJudged', onSlowJudged);
+  busOn('carReset', onCarReset);
   busOn('step', onStep);
   busOn('examEnd', () => endDrive('finished'));
   busOn('menu', () => endDrive('left'));
