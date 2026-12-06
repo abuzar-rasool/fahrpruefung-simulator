@@ -496,6 +496,81 @@ function tightBend(e, q) {
   const b = e.poly.at(q + 7);
   return Math.abs(wrapPi(Math.atan2(b.dz, b.dx) - Math.atan2(a.dz, a.dx))) > 0.3;
 }
+export const RING = { near: 160, far: 450, drop: 540, hide: 320, step: 15, cap: 44, every: 0.5 };
+export const CARS_PER_KM = { main: 10, town: 7, zone: 2.5, land: 3 };
+const ringState = { edges: null, slots: [], t: 0 };
+function ringSlots() {
+  if (ringState.edges === MAP.edgeList) return ringState.slots;
+  const slots = [];
+  for (const e of MAP.edgeList) {
+    const perKm = CARS_PER_KM[e.kind];
+    if (!perKm || e.noAI || e.narrow) continue;
+    for (const idx of [0, 1]) {
+      const lane = e.lane[idx];
+      if (!lane || lane.len < 60) continue;
+      for (let s = 30; s < lane.len - 25; s += RING.step) {
+        const p = lane.at(s);
+        slots.push({ e, idx, s, x: p.x, z: p.z, perKm });
+      }
+    }
+  }
+  ringState.edges = MAP.edgeList;
+  ringState.slots = slots;
+  return slots;
+}
+const ringCar = (v) => v.type === 'car' && !v.isGhost;
+const ringKeeps = (v) => v.situation || v.siren || v.pull;
+export function ringTarget(x, z) {
+  let km = 0;
+  for (const q of ringSlots()) if (hyp(q.x - x, q.z - z) < RING.far) km += (q.perKm * RING.step) / 1000;
+  return Math.min(RING.cap, Math.round(km * TR.density));
+}
+export function ringCount(x, z) {
+  let n = 0;
+  for (const v of TR.veh) if (ringCar(v) && hyp(v.x - x, v.z - z) < RING.far) n++;
+  return n;
+}
+function ringPlace(P, near, hidden) {
+  const ch = Math.cos(P.h);
+  const sh = Math.sin(P.h);
+  const pool = [];
+  let tot = 0;
+  for (const q of ringSlots()) {
+    const dx = q.x - P.x;
+    const dz = q.z - P.z;
+    const d = hyp(dx, dz);
+    if (d < near || d > RING.far) continue;
+    if (hidden && d < RING.hide && Math.abs(dx * ch + dz * sh) / d > 0.8) continue;
+    pool.push(q);
+    tot += q.perKm;
+  }
+  for (let k = 0; k < 12 && pool.length; k++) {
+    let r = RNG() * tot;
+    let i = 0;
+    while (i < pool.length - 1 && r > pool[i].perKm) r -= pool[i++].perKm;
+    const q = pool[i];
+    if (TR.veh.some((w) => hyp(w.x - q.x, w.z - q.z) < 30)) continue;
+    const v = mkVeh('car');
+    placeOnLane(v, q.e, q.idx, q.s);
+    v.v = ms(q.e.limit) * 0.6;
+    TR.veh.push(v);
+    return true;
+  }
+  return false;
+}
+function ringFill(P) {
+  ringState.t = RING.every;
+  const want = ringTarget(P.x, P.z);
+  for (let k = 0; k < want * 3 && ringCount(P.x, P.z) < want; k++) ringPlace(P, 45, false);
+}
+function ringStep(P, dt) {
+  ringState.t -= dt;
+  if (ringState.t > 0) return;
+  ringState.t = RING.every;
+  for (const v of TR.veh) if (ringCar(v) && !ringKeeps(v) && hyp(v.x - P.x, v.z - P.z) > RING.drop) v.dead = true;
+  const missing = Math.min(ringTarget(P.x, P.z) - ringCount(P.x, P.z), RING.cap + 4 - TR.veh.filter(ringCar).length);
+  for (let k = 0; k < Math.min(2, missing); k++) ringPlace(P, RING.near, true);
+}
 export function trafficInit(player) {
   TR.veh = [];
   TR.ab = [];
@@ -505,7 +580,7 @@ export function trafficInit(player) {
   TR.player = player;
   TR.spawnT = 0;
   TR.pedT = 6;
-  const nCars = Math.round(26 * TR.density);
+  const nCars = player ? 0 : Math.round(26 * TR.density);
   const nBikes = Math.round(5 * Math.min(1.4, TR.density));
   const edges = MAP.edgeList.filter((e) => !e.noAI && !e.narrow);
   let guard = 0;
@@ -687,6 +762,7 @@ export function trafficInit(player) {
     }
   }
   abInit();
+  if (player) ringFill(player);
 }
 
 export function trafficStep(dt) {
@@ -699,13 +775,14 @@ export function trafficStep(dt) {
       if (v.stuckT > 25 || !P || hyp(P.x - v.x, P.z - v.z) > 45) v.dead = true;
     }
   }
+  if (TR.player) ringStep(TR.player, dt);
   if (TR.veh.some((v) => v.dead)) TR.veh = TR.veh.filter((v) => !v.dead);
   TR.spawnT -= dt;
   if (TR.spawnT <= 0) {
     TR.spawnT = 1.5;
     const cars = TR.veh.filter((v) => v.type === 'car').length;
     const bikes = TR.veh.length - cars;
-    if (cars < Math.round(26 * TR.density)) spawnAtPortal('car');
+    if (!TR.player && cars < Math.round(26 * TR.density)) spawnAtPortal('car');
     if (bikes < Math.round(5 * Math.min(1.4, TR.density))) spawnAtPortal('bike');
   }
   pedStep(dt);
