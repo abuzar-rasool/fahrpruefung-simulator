@@ -1,9 +1,9 @@
 import { SIM } from '../core/state.js';
 import { HT } from '../input/headtrack.js';
-import { $ } from './dom.js';
+import { $, tx } from './dom.js';
 
 export const CAM_CORNERS = ['br', 'bl', 'tl', 'tr'];
-const VIEW = { drawn: -1 };
+const VIEW = { drawn: -1, accent: '' };
 
 export const camCorner = () => (CAM_CORNERS.includes(SIM.opt.camCorner) ? SIM.opt.camCorner : 'br');
 
@@ -57,6 +57,12 @@ export function camViewDraw() {
   camLabel(g, w, h, !!lm);
 }
 
+function camAccent() {
+  if (!VIEW.accent)
+    VIEW.accent = getComputedStyle(document.documentElement).getPropertyValue('--brand').trim() || '#8ec5ff';
+  return VIEW.accent;
+}
+
 function camPoints(g, lm, w, h) {
   const r = Math.max(1, w / 220);
   g.fillStyle = 'rgba(62, 207, 115, 0.85)';
@@ -78,8 +84,8 @@ function camDirection(g, lm, w, h) {
   const k = 3.2;
   const x1 = x0 + (nose.x - cx) * k * w;
   const y1 = y0 + (nose.y - cy) * k * h;
-  g.strokeStyle = '#f7c600';
-  g.fillStyle = '#f7c600';
+  g.strokeStyle = camAccent();
+  g.fillStyle = camAccent();
   g.lineWidth = Math.max(2, size * w * 0.03);
   g.lineCap = 'round';
   g.beginPath();
@@ -101,13 +107,13 @@ function camDirection(g, lm, w, h) {
 
 function camLabel(g, w, h, face) {
   const deg = Math.round((HT.yaw || 0) * 57.3);
-  const text = !face ? 'kein Gesicht · no face' : deg > 2 ? '◀ ' + deg + '°' : deg < -2 ? -deg + '° ▶' : '▲ 0°';
+  const text = !face ? tx('kein Gesicht', 'no face') : deg > 2 ? '◀ ' + deg + '°' : deg < -2 ? -deg + '° ▶' : '▲ 0°';
   const fs = Math.round(h * 0.085);
   g.font = '600 ' + fs + 'px system-ui, sans-serif';
   const pad = fs * 0.4;
   const tw = g.measureText(text).width;
   g.fillStyle = 'rgba(16, 18, 22, 0.7)';
   g.fillRect(pad, h - fs - pad * 3, tw + pad * 2, fs + pad * 2);
-  g.fillStyle = face ? '#f7c600' : '#e8a33d';
+  g.fillStyle = face ? camAccent() : '#e8a33d';
   g.fillText(text, pad * 2, h - pad * 2.4);
 }

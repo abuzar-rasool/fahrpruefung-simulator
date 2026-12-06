@@ -1,10 +1,19 @@
-import { MAP, TOWN_STYLES, townStyle } from '../core/map.js';
+import { MAP, TOWN_STYLES } from '../core/map.js';
 import { SIM } from '../core/state.js';
-import { saveOpt } from './settings.js';
 import { APP } from './actions.js';
-import { $ } from './dom.js';
-import { busEmit } from '../core/events.js';
+import { $, $$, bi, tx } from './dom.js';
+import { saveOpt } from './settings.js';
 
+const TOWN_LINES = {
+  auto: ['Jede Fahrt eine neue Stadt', 'A new town for every drive'],
+  klein: ['Vorgärten, Läden an der Hauptstraße', 'Front gardens, shops on the main road'],
+  alt: ['Fachwerk, enge Straßen, viele Parker', 'Half-timbered, narrow streets, parked cars'],
+  dorf: ['Große Gärten, wenig Verkehr', 'Big gardens, little traffic'],
+  vorstadt: ['Moderne Häuser und Hecken', 'Modern houses and hedges'],
+};
+const SHUFFLE =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3.5c2 0 3.2 1 4.3 2.6l2.4 3.8c1.1 1.6 2.3 2.6 4.3 2.6H21M3 17h3.5c2 0 3.2-1 4.3-2.6M17.5 4 21 7l-3.5 3M17.5 14l3.5 3-3.5 3M13.2 9.6C14.3 8 15.5 7 17.5 7H21"/></svg>';
+const townPic = (key) => './brand/town-' + key + '.jpg';
 const seedQ = (k) => (location.search.match(new RegExp('[?&]' + k + '=(\\w+)')) || [])[1];
 const seedKeep = () => {
   try {
@@ -19,11 +28,36 @@ const seedUrl = (seed, go) =>
   seed +
   (go ? '&go=' + go : '') +
   (/[?&]nointro/.test(location.search) ? '&nointro' : '');
+const choice = () => (SIM.opt.townStyle in TOWN_STYLES ? SIM.opt.townStyle : 'auto');
 let seedDrives = 0;
+let townWanted = false;
+
+export function townPending() {
+  const c = choice();
+  return c === 'auto' ? townWanted : c !== MAP.style;
+}
+
+function driveLoading(kicker) {
+  const html = document.documentElement;
+  html.classList.add('boot-quick', 'booting');
+  html.classList.remove('boot-ready');
+  $('bootKick').textContent = kicker;
+  $('bootFill').style.transform = 'scaleX(0)';
+  $('bootPct').textContent = '';
+  const boot = $('boot');
+  boot.classList.remove('out');
+  boot.hidden = false;
+}
 
 export function newTownGate(mode) {
-  if (seedDrives > 0 && !seedKeep() && !navigator.webdriver) {
-    location.href = seedUrl(1 + Math.floor(Math.random() * 99998), mode);
+  const another = seedDrives > 0 && !seedKeep();
+  if (!navigator.webdriver && (another || townPending())) {
+    const c = choice();
+    const seed = seedKeep() && !another ? MAP.seed : 1 + Math.floor(Math.random() * 99998);
+    driveLoading(c === 'auto' ? tx('Neue Stadt', 'New town') : tx(TOWN_STYLES[c].de, TOWN_STYLES[c].en));
+    setTimeout(() => {
+      location.href = seedUrl(seed, mode);
+    }, 350);
     return false;
   }
   seedDrives++;
@@ -40,70 +74,66 @@ export function seedReportNote() {
     (r.querySelector('.card') || r.firstElementChild || r).appendChild(el);
   }
   const i = MAP.info.route || {};
-  el.textContent =
-    'Strecke Nr. ' +
-    MAP.seed +
-    ' (' +
-    (i.km || '?') +
-    ' km) – mit dieser Nummer im Menü wiederholbar · Route no. ' +
-    MAP.seed +
-    ' – enter this number in the menu to drive it again';
+  el.textContent = tx(
+    'Strecke Nr. ' + MAP.seed + ' (' + (i.km || '?') + ' km)',
+    'Route no. ' + MAP.seed + ' (' + (i.km || '?') + ' km)',
+  );
 }
+
+export function townRefresh() {
+  const c = choice();
+  const shown = c === 'auto' ? MAP.style : c;
+  const style = TOWN_STYLES[shown];
+  if (style) $('townThumb').src = townPic(shown);
+  const name = style ? [style.de, style.en] : ['Stadt', 'Town'];
+  $('townName').innerHTML =
+    c === 'auto' ? bi(name[0] + ', jede Fahrt neu', name[1] + ', new every drive') : bi(name[0], name[1]);
+  for (const card of $$('#townGrid .townCard')) card.setAttribute('aria-checked', String(card.dataset.town === c));
+}
+
+function townCards() {
+  const keys = ['auto', ...Object.keys(TOWN_STYLES)];
+  $('townGrid').innerHTML = keys
+    .map((k) => {
+      const name = k === 'auto' ? ['Überrasch mich', 'Surprise me'] : [TOWN_STYLES[k].de, TOWN_STYLES[k].en];
+      const pic =
+        k === 'auto'
+          ? '<span class="townPic shuffle">' + SHUFFLE + '</span>'
+          : '<img class="townPic" src="' + townPic(k) + '" alt="" loading="lazy" width="280" height="88">';
+      return (
+        '<button class="townCard" type="button" role="radio" aria-checked="false" data-town="' +
+        k +
+        '" data-sfx="select">' +
+        pic +
+        '<span class="townTxt"><b>' +
+        bi(name[0], name[1]) +
+        '</b><small>' +
+        bi(TOWN_LINES[k][0], TOWN_LINES[k][1]) +
+        '</small></span></button>'
+      );
+    })
+    .join('');
+  for (const card of $$('#townGrid .townCard'))
+    card.addEventListener('click', () => {
+      const k = card.dataset.town;
+      if (k === 'auto' && choice() !== 'auto') townWanted = true;
+      SIM.opt.townStyle = k;
+      saveOpt();
+      townRefresh();
+    });
+}
+
 export function seedUiInit() {
-  const menu = $('menu');
-  if (!menu) return;
-  const box = document.createElement('div');
-  box.id = 'seedBox';
-  box.style.cssText =
-    'margin:12px auto 0;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;font-size:14px;opacity:.92';
-  box.innerHTML =
-    '<label for="seedIn"><span class="bi"><span class="de">Stadt und Strecke Nr.</span><span class="en">Town and route no.</span></span></label><input id="seedIn" inputmode="numeric" size="6" style="width:84px;padding:5px 8px;border-radius:8px;border:1px solid #8884;background:#0002;color:inherit;font:inherit;text-align:center"><button id="seedGo" type="button" style="padding:5px 12px;border-radius:8px;border:1px solid #8884;background:#0002;color:inherit;font:inherit;cursor:pointer"><span class="bi"><span class="de">Laden</span><span class="en">Load</span></span></button><button id="seedNew" type="button" style="padding:5px 12px;border-radius:8px;border:1px solid #8884;background:#0002;color:inherit;font:inherit;cursor:pointer"><span class="bi"><span class="de">Neue Stadt</span><span class="en">New town</span></span></button><label style="display:flex;gap:6px;align-items:center"><input id="seedKeep" type="checkbox"><span class="bi"><span class="de">gleiche Strecke wiederholen</span><span class="en">repeat this route</span></span></label>';
-  const modes = menu.querySelector('.mode');
-  if (modes) modes.parentElement.insertAdjacentElement('afterend', box);
-  else menu.appendChild(box);
-  const inp = $('seedIn');
+  if (!$('townGrid')) return;
+  townCards();
   const kp = $('seedKeep');
-  inp.value = MAP.seed;
   kp.checked = seedKeep();
-  const load = () => {
-    const v = parseInt(inp.value, 10);
-    if (v > 0) location.href = seedUrl(v);
-  };
-  $('seedGo').onclick = load;
-  inp.addEventListener('keydown', (ev) => {
-    ev.stopPropagation();
-    if (ev.key === 'Enter') load();
-  });
-  const st = document.createElement('label');
-  st.htmlFor = 'townStyle';
-  st.innerHTML =
-    '<span class="bi"><span class="de">Stadtbild</span><span class="en">Town style</span></span> <select id="townStyle" style="padding:5px 8px;border-radius:8px;border:1px solid #8884;background:#1b1f24;color:inherit;font:inherit"><option value="auto">passend zur Nummer (' +
-    TOWN_STYLES[townStyle(MAP.seed)].de +
-    ') · by number (' +
-    TOWN_STYLES[townStyle(MAP.seed)].en +
-    ')</option>' +
-    Object.entries(TOWN_STYLES)
-      .map(([k, v]) => '<option value="' + k + '">' + v.de + ' · ' + v.en + '</option>')
-      .join('') +
-    '</select>';
-  box.appendChild(st);
-  const sel = $('townStyle');
-  sel.value = SIM.opt.townStyle in TOWN_STYLES ? SIM.opt.townStyle : 'auto';
-  sel.title = 'Jetzt: ' + TOWN_STYLES[MAP.style].de + ' · Now: ' + TOWN_STYLES[MAP.style].en;
-  sel.onchange = () => {
-    SIM.opt.townStyle = sel.value;
-    saveOpt();
-    busEmit('townStyleChanged', sel.value);
-    location.href = seedUrl(MAP.seed);
-  };
-  $('seedNew').onclick = () => {
-    location.href = seedUrl(1 + Math.floor(Math.random() * 99998));
-  };
   kp.onchange = () => {
     try {
       localStorage.setItem('fahrsimKeepSeed', kp.checked ? '1' : '0');
     } catch (e) {}
   };
+  townRefresh();
   const go = seedQ('go');
   if (go)
     setTimeout(() => {

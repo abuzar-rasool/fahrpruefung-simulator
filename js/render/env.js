@@ -552,6 +552,9 @@ ENV_TEX.ready = Promise.all(
       }),
   ),
 );
+export function envTexturesReady() {
+  return ENV_TEX.ready;
+}
 function envSurfaces() {
   if (!ENV_TEX.ready) return;
   ENV_TEX.ready.then(() => {

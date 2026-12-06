@@ -11,6 +11,9 @@ import { CAR, P } from '../sim/player.js';
 import { HT } from '../input/headtrack.js';
 import { $ } from '../ui/dom.js';
 import { busEmit } from '../core/events.js';
+import { ATTRACT, attractCamera, attractCar, attractStart, attractStop } from './attract.js';
+
+export { ATTRACT, attractJump } from './attract.js';
 
 export let renderer;
 export let scene;
@@ -203,12 +206,52 @@ export function init3D() {
   size();
   envInit();
 }
+function programsReady(materials, onReady) {
+  const total = materials.size;
+  return new Promise((ok) => {
+    const check = () => {
+      for (const material of materials) {
+        const program = renderer.properties.get(material).currentProgram;
+        if (!program || program.isReady()) materials.delete(material);
+      }
+      onReady(total - materials.size);
+      if (materials.size) setTimeout(check, 10);
+      else ok(total);
+    };
+    check();
+  });
+}
+export async function warmUp(onStep) {
+  const main = renderer.compile(scene, camera);
+  const count = main.size;
+  const total = count * 3;
+  await programsReady(main, (ready) => onStep(ready, total));
+  const [mirrorView] = cockpit.mirrors;
+  if (mirrorView) {
+    renderer.setRenderTarget(mirrorView.rt);
+    const mirror = renderer.compile(scene, mirrorView.cam);
+    renderer.setRenderTarget(null);
+    await programsReady(mirror, (ready) => onStep(count + ready, total));
+  }
+  render();
+  onStep(total, total);
+}
 const mirrorFrustum = new THREE.Frustum();
 const localViewProjection = new THREE.Matrix4();
 
-export function render() {
-  carGroup.position.set(P.x - Math.cos(P.h) * CAR.cRear, 0, P.z - Math.sin(P.h) * CAR.cRear);
-  carGroup.rotation.y = -P.h;
+function attractMode(now) {
+  const view = { scene, camera, carGroup };
+  const wanted = SIM.state === 'menu' || (SIM.state === 'onboard' && !!SIM.obStage);
+  if (wanted && !ATTRACT.on) attractStart(view);
+  if (!wanted && ATTRACT.on) {
+    attractStop(view);
+    for (const m of cockpit.mirrors) m.inView = false;
+    sceneryUpdate(P.x, P.z, true);
+  }
+  if (wanted) attractCamera(camera, now);
+  return wanted;
+}
+function driverCamera() {
   const lean = HT.on && HT.face;
   const o = SIM.opt;
   const ex = CAR.eye[0] + o.seatX;
@@ -246,8 +289,10 @@ export function render() {
     0.2 * sR -
     0.05 * sL;
   cockpit.spin.rotation.z = -P.wheel;
-  sceneryUpdate(P.x, P.z);
-  SIM.sky.position.set(P.x, 0, P.z);
+}
+function centreOn(fx, fz) {
+  sceneryUpdate(fx, fz);
+  SIM.sky.position.set(fx, 0, fz);
   {
     const so = SIM.sunOff || (SIM.sunOff = new THREE.Vector3(-100, 124, 70));
     if (!SIM.sunSnap || !SIM.sunSnap.o.equals(so))
@@ -259,20 +304,38 @@ export function render() {
       sn.v = D.clone().cross(sn.u).normalize();
     }
     const tex = 160 / 4096;
-    const a = Math.round((P.x * sn.u.x + P.z * sn.u.z) / tex) * tex;
-    const b = Math.round((P.x * sn.v.x + P.z * sn.v.z) / tex) * tex;
-    const c = P.x * D.x + P.z * D.z;
+    const a = Math.round((fx * sn.u.x + fz * sn.u.z) / tex) * tex;
+    const b = Math.round((fx * sn.v.x + fz * sn.v.z) / tex) * tex;
+    const c = fx * D.x + fz * D.z;
     const tx = sn.u.x * a + sn.v.x * b + D.x * c;
     const ty = sn.u.y * a + sn.v.y * b + D.y * c;
     const tz = sn.u.z * a + sn.v.z * b + D.z * c;
     SIM.sun.target.position.set(tx, ty, tz);
     SIM.sun.position.set(tx + so.x, ty + so.y, tz + so.z);
   }
-  if (SIM.frame % 3 === 0) dashDraw(cockpit.dash, (TR.time * 1.5) % 1 < 0.5);
+}
+export function render() {
+  carGroup.position.set(P.x - Math.cos(P.h) * CAR.cRear, 0, P.z - Math.sin(P.h) * CAR.cRear);
+  carGroup.rotation.y = -P.h;
+  const attract = attractMode(performance.now());
+  if (attract) centreOn(ATTRACT.focus.x, ATTRACT.focus.z);
+  else {
+    driverCamera();
+    centreOn(P.x, P.z);
+  }
+  if (!attract && SIM.frame % 3 === 0) dashDraw(cockpit.dash, (TR.time * 1.5) % 1 < 0.5);
   updateSignals(TR.time);
   vehSync(TR.time);
+  if (attract) attractCar();
   envFrame();
+  carGroup.visible = !attract;
   SIM.frame++;
+  if (attract) {
+    renderer.shadowMap.needsUpdate = true;
+    renderer.setRenderTarget(null);
+    renderer.render(scene, camera);
+    return;
+  }
   camera.updateMatrix();
   localViewProjection.copy(camera.matrix).invert().premultiply(camera.projectionMatrix);
   mirrorFrustum.setFromProjectionMatrix(localViewProjection);

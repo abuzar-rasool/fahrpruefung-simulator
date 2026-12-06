@@ -22,8 +22,16 @@ export function lookStep(dt, ht) {
     ht.leanX = (ht.leanB || 0) + u * HT_CFG.lean;
     ht.leanF = (ht.leanFB || 0) + Math.abs(u) * HT_CFG.leanF;
   }
-  if (P.padLook != null) ty = P.padLook;
-  const keyP = down('shL') ? 'shL' : down('shR') ? 'shR' : down('mirror') ? 'mirror' : INPUT.tap || null;
+  if (P.padLook != null && INPUT.lookKeys) ty = P.padLook;
+  const keyP = !INPUT.lookKeys
+    ? null
+    : down('shL')
+      ? 'shL'
+      : down('shR')
+        ? 'shR'
+        : down('mirror')
+          ? 'mirror'
+          : INPUT.tap || null;
   const pressed = keyP || snapNow;
   INPUT.tap = null;
   if (keyP) {

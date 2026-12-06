@@ -3,11 +3,51 @@ import { SIM } from '../core/state.js';
 import { EX, exSummary } from '../sim/examiner.js';
 import { tipFor } from './tips.js';
 import { speakStop } from '../audio/sound.js';
-import { $ } from './dom.js';
+import { $, tx } from './dom.js';
 import { seedReportNote } from './seedui.js';
 import { busEmit } from '../core/events.js';
+import { coachDriveEnd } from './coach.js';
+import { obOpen } from './onboard.js';
+
+const bi = (de, en) => '<span class="bi"><span class="de">' + de + '</span><span class="en">' + en + '</span></span>';
+
+function htOfferEl() {
+  const old = $('htOffer');
+  if (old) return old;
+  const el = document.createElement('div');
+  el.id = 'htOffer';
+  el.hidden = true;
+  el.innerHTML =
+    '<span class="hoIc" aria-hidden="true"><svg viewBox="0 0 48 48"><circle cx="24" cy="20" r="10"/><path d="M9 43c1-8 7-12 15-12s14 4 15 12"/><path class="ar" d="M4 14l5 6-5 6M44 14l-5 6 5 6"/></svg></span>' +
+    '<p class="hoTxt"><span class="kicker">' +
+    bi('Nächstes Level', 'Next level') +
+    '</span><span class="de">Echte Schulterblicke per Webcam üben</span><span class="en">Train real shoulder checks with your webcam</span></p>' +
+    '<div class="hoAct"><button class="btn" type="button" id="bHtOfferGo" data-sfx="confirm">' +
+    bi('Einrichten (1 Min.)', 'Set up (1 min)') +
+    '</button><button class="btn ghost" type="button" id="bHtOfferLater" data-sfx="back">' +
+    bi('Später', 'Later') +
+    '</button></div>';
+  $('repBody').before(el);
+  $('bHtOfferGo').onclick = () => {
+    busEmit('htOffer', 'setup');
+    el.hidden = true;
+    obOpen();
+  };
+  $('bHtOfferLater').onclick = () => {
+    busEmit('htOffer', 'later');
+    el.hidden = true;
+  };
+  return el;
+}
+
+function htOfferShow(first) {
+  const camOk = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+  const auto = !navigator.webdriver || /[?&]coach\b/.test(location.search);
+  htOfferEl().hidden = !(first && auto && camOk && SIM.mode !== 'demo' && SIM.opt.htSetup !== 'done');
+}
 
 export function showReport() {
+  const first = coachDriveEnd();
   speakStop();
   SIM.state = 'report';
   EX.phase = 'done';
@@ -44,45 +84,75 @@ export function showReport() {
   const dt = new Date();
   const date =
     String(dt.getDate()).padStart(2, '0') + '.' + String(dt.getMonth() + 1).padStart(2, '0') + '.' + dt.getFullYear();
-  let h = '<div class="sheet"><div class="stamp ' + s.verdict + '">' + vt[0] + '<small>' + vt[1] + '</small></div>';
+  const modeName = {
+    exam: ['Prüfungsfahrt', 'Test drive'],
+    train: ['Üben mit Hilfen', 'Practice with aids'],
+    free: ['Freies Fahren', 'Free driving'],
+    demo: ['Vorführfahrt', 'Demonstration drive'],
+  }[SIM.mode] || ['', ''];
+  const minor = tx('leicht', 'minor');
+  const serious = tx('schwer', 'serious');
+  let h = '<div class="sheet"><div class="stamp ' + s.verdict + '">' + tx(vt[0], vt[1]) + '</div>';
+  h += tx(
+    '<h3>Prüfprotokoll · Praktische Fahrerlaubnisprüfung Klasse B</h3><div class="sub">Übungsauswertung nach dem Fahraufgabenkatalog – kein amtliches Dokument</div>',
+    '<h3>Test record – practical driving test, category B</h3><div class="sub">Practice record modelled on the official test sheet – not an official document</div>',
+  );
   h +=
-    '<h3>Prüfprotokoll · Praktische Fahrerlaubnisprüfung Klasse B</h3><div class="sub">Übungsauswertung nach dem Fahraufgabenkatalog – kein amtliches Dokument · Practice record modelled on the official test sheet</div>';
-  h +=
-    '<div class="meta"><div><span>Datum · Date</span><b>' +
+    '<div class="meta"><div><span>' +
+    tx('Datum', 'Date') +
+    '</span><b>' +
     date +
-    '</b></div><div><span>Fahrzeit · Time</span><b>' +
+    '</b></div><div><span>' +
+    tx('Fahrzeit', 'Time') +
+    '</span><b>' +
     mm +
     ':' +
     String(ss).padStart(2, '0') +
-    ' min</b></div><div><span>Strecke · Distance</span><b>' +
+    ' min</b></div><div><span>' +
+    tx('Strecke', 'Distance') +
+    '</span><b>' +
     (s.dist / 1000).toFixed(1) +
-    ' km</b></div><div><span>Getriebe · Gearbox</span><b>' +
-    (SIM.opt.trans === 'manual' ? 'Schaltung' : 'Automatik') +
-    '</b></div><div><span>Bedingungen · Conditions</span><b>' +
-    (env.rain ? 'Regen' : env.wet ? 'nass' : 'trocken') +
-    (env.dark ? ', dunkel' : '') +
-    '</b></div><div><span>Fahrart · Mode</span><b>' +
-    ({ exam: 'Prüfungsfahrt', train: 'Üben mit Hilfen', free: 'Freies Fahren', demo: 'Vorführfahrt' }[SIM.mode] || '') +
+    ' km</b></div><div><span>' +
+    tx('Getriebe', 'Gearbox') +
+    '</span><b>' +
+    (SIM.opt.trans === 'manual' ? tx('Schaltung', 'Manual') : tx('Automatik', 'Automatic')) +
+    '</b></div><div><span>' +
+    tx('Bedingungen', 'Conditions') +
+    '</span><b>' +
+    (env.rain ? tx('Regen', 'rain') : env.wet ? tx('nass', 'wet') : tx('trocken', 'dry')) +
+    (env.dark ? tx(', dunkel', ', dark') : '') +
+    '</b></div><div><span>' +
+    tx('Fahrart', 'Mode') +
+    '</span><b>' +
+    tx(modeName[0], modeName[1]) +
     '</b></div></div>';
   h +=
-    '<div class="h">Fahrkompetenzbereiche · Competence areas</div><table><tr><th>Bereich · Area</th><th class="n">leicht</th><th class="n">schwer</th><th>Bewertung · Rating</th></tr>';
+    '<div class="h">' +
+    tx('Fahrkompetenzbereiche', 'Competence areas') +
+    '</div><table><tr><th>' +
+    tx('Bereich', 'Area') +
+    '</th><th class="n">' +
+    minor +
+    '</th><th class="n">' +
+    serious +
+    '</th><th>' +
+    tx('Bewertung', 'Rating') +
+    '</th></tr>';
   for (const c of ['VB', 'FP', 'GA', 'KO', 'FB']) {
     const l = bad.filter((f) => f.cat === c && f.sev === 1).length;
     const sv = bad.filter((f) => f.cat === c && f.sev >= 2).length;
     const gr = sv ? 1 : l > 2 ? 1 : l ? 2 : 3;
     h +=
       '<tr><td>' +
-      catN[c][0] +
-      '<div class="en">' +
-      catN[c][1] +
-      '</div></td><td class="n">' +
+      tx(catN[c][0], catN[c][1]) +
+      '</td><td class="n">' +
       (l || '–') +
       '</td><td class="n">' +
       (sv || '–') +
       '</td><td><span class="meter g' +
       gr +
       '"><i></i><i></i><i></i></span> &nbsp;' +
-      ['', 'üben · needs work', 'ordentlich · fair', 'gut · good'][gr] +
+      tx(['', 'üben', 'ordentlich', 'gut'][gr], ['', 'needs work', 'fair', 'good'][gr]) +
       '</td></tr>';
   }
   h += '</table>';
@@ -147,7 +217,15 @@ export function showReport() {
     ['Grundfahraufgabe: Umkehren', 'Basic task: turning round', /^(turnBad|turnMoves)$/, EX.seen.turn],
   ];
   h +=
-    '<div class="h">Fahraufgaben · Driving tasks</div><table><tr><th>Aufgabe · Task</th><th class="n">leicht</th><th class="n">schwer</th></tr>';
+    '<div class="h">' +
+    tx('Fahraufgaben', 'Driving tasks') +
+    '</div><table><tr><th>' +
+    tx('Aufgabe', 'Task') +
+    '</th><th class="n">' +
+    minor +
+    '</th><th class="n">' +
+    serious +
+    '</th></tr>';
   for (const [de, en, re, seen] of tasks) {
     const fs = bad.filter((f) => re.test(f.code));
     const l = fs.filter((f) => f.sev === 1).length;
@@ -159,24 +237,23 @@ export function showReport() {
       '"><td><span class="box">' +
       (fs.length ? '✗' : seen ? '✓' : '') +
       '</span>' +
-      de +
-      ' <span class="en">· ' +
-      en +
-      (cls === 'na' ? ' (nicht vorgekommen · not met)' : '') +
-      '</span></td><td class="n">' +
+      tx(de, en) +
+      (cls === 'na' ? tx(' (nicht vorgekommen)', ' (not met)') : '') +
+      '</td><td class="n">' +
       (l || '') +
       '</td><td class="n">' +
       (sv || '') +
       '</td></tr>';
   }
   h += '</table>';
-  h += '<div class="h">Fehlerprotokoll · Fault log</div>';
-  if (!EX.faults.length) h += '<p style="color:var(--paper-ink)">Keine Fehler notiert. · No faults noted.</p>';
+  h += '<div class="h">' + tx('Fehlerprotokoll', 'Fault log') + '</div>';
+  if (!EX.faults.length)
+    h += '<p style="color:var(--paper-ink)">' + tx('Keine Fehler notiert.', 'No faults noted.') + '</p>';
   else {
     h += '<table>';
     for (const f of EX.faults) {
       const t = Math.floor(f.t / 60) + ':' + String(Math.floor(f.t % 60)).padStart(2, '0');
-      const lab = ['gut', 'leicht', 'schwer', 'Abbruch'][f.sev];
+      const lab = tx(['gut', 'leicht', 'schwer', 'Abbruch'][f.sev], ['good', 'minor', 'serious', 'test ended'][f.sev]);
       const tip = f.sev > 0 ? tipFor(f.code) : null;
       h +=
         '<tr><td class="n" style="width:46px;font-size:13px">' +
@@ -186,15 +263,12 @@ export function showReport() {
         '">' +
         lab +
         '</span></td><td>' +
-        esc(f.de) +
-        '<div class="en">' +
-        esc(f.en) +
-        '</div>' +
+        esc(tx(f.de, f.en)) +
         (tip
-          ? '<details><summary>So geht es richtig · How to do it right</summary><p>' +
-            esc(tip[0]) +
-            '</p><p>' +
-            esc(tip[1]) +
+          ? '<details><summary>' +
+            tx('So geht es richtig', 'How to do it right') +
+            '</summary><p>' +
+            esc(tx(tip[0], tip[1])) +
             '</p></details>'
           : '') +
         '</td></tr>';
@@ -202,31 +276,56 @@ export function showReport() {
     h += '</table>';
   }
   h +=
-    '<div class="h">Ergebnis · Result</div><p style="color:var(--paper-ink);margin:2px 0"><b>' +
-    vt[0] +
-    ' · ' +
-    vt[1] +
+    '<div class="h">' +
+    tx('Ergebnis', 'Result') +
+    '</div><p style="color:var(--paper-ink);margin:2px 0"><b>' +
+    tx(vt[0], vt[1]) +
     '</b> — ' +
-    s.light +
-    ' leichte, ' +
-    s.severe +
-    ' schwere Fehler' +
-    (s.fatal ? ', ' + s.fatal + ' mit sofortiger Beendigung' : '') +
-    ', ' +
-    s.good +
-    '× gut gemacht.</p>';
+    tx(
+      s.light +
+        ' leichte, ' +
+        s.severe +
+        ' schwere Fehler' +
+        (s.fatal ? ', ' + s.fatal + ' mit sofortiger Beendigung' : '') +
+        ', ' +
+        s.good +
+        '× gut gemacht.',
+      s.light +
+        ' minor, ' +
+        s.severe +
+        ' serious ' +
+        (s.light + s.severe === 1 ? 'fault' : 'faults') +
+        (s.fatal ? ', ' + s.fatal + ' that would end the test' : '') +
+        ', ' +
+        s.good +
+        '× well done.',
+    ) +
+    '</p>';
   h +=
-    '<p style="color:var(--paper-dim);font-size:12px;max-width:none">Maßstab: Ein schwerer Fehler (Gefährdung, Rotlicht, Stoppschild, Vorfahrt) führt zum Nichtbestehen; leichte Fehler nur, wenn sie sich häufen. In der echten Prüfung entscheidet der Prüfer nach dem Gesamteindruck. · One serious fault fails the test; minor faults only when they pile up. In the real test the examiner judges the overall drive.</p>';
-  h += '<div class="sign"><span>Prüfer (Simulation) · Examiner</span><span>Bewerber · Candidate</span></div></div>';
+    '<p style="color:var(--paper-dim);font-size:12px;max-width:none">' +
+    tx(
+      'Maßstab: Ein schwerer Fehler (Gefährdung, Rotlicht, Stoppschild, Vorfahrt) führt zum Nichtbestehen; leichte Fehler nur, wenn sie sich häufen. In der echten Prüfung entscheidet der Prüfer nach dem Gesamteindruck.',
+      'Standard: one serious fault (danger, red light, stop sign, right of way) fails the test; minor faults only when they pile up. In the real test the examiner judges the overall drive.',
+    ) +
+    '</p>';
+  h +=
+    '<div class="sign"><span>' +
+    tx('Prüfer (Simulation)', 'Examiner (simulation)') +
+    '</span><span>' +
+    tx('Bewerber', 'Candidate') +
+    '</span></div></div>';
   const cats = Object.keys(s.cats).sort((a, b) => s.cats[b] - s.cats[a]);
   if (cats.length)
     h +=
-      '<h2>Wo du üben solltest · Where to practise</h2><p>' +
+      '<h2>' +
+      tx('Wo du üben solltest', 'Where to practise') +
+      '</h2><p>' +
       cats
-        .map((c) => esc(catN[c][0] + ' · ' + catN[c][1]) + ': <b style="color:var(--ink)">' + s.cats[c] + '</b>')
+        .map((c) => esc(tx(catN[c][0], catN[c][1])) + ': <b style="color:var(--ink)">' + s.cats[c] + '</b>')
         .join(' &nbsp;·&nbsp; ') +
       '</p>';
   $('repBody').innerHTML = h;
+  htOfferShow(first);
   $('report').hidden = false;
   seedReportNote();
 }

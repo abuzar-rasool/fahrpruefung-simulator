@@ -29,7 +29,6 @@ test('analytics: pause, instructions, tips, report, intro, settings and town sty
     sel.selectedIndex = (sel.selectedIndex + 1) % sel.options.length;
     sel.dispatchEvent(new Event('change'));
   });
-  await g.page.evaluate(() => busEmit('townStyleChanged', 'altstadt'));
   const c = await calls(g);
   const pick = (e) => c.filter((x) => x.e === e).map((x) => x.p);
   assert.deepEqual(pick('drive_paused').map(keys), [['minutes', 'mode']]);
@@ -50,9 +49,6 @@ test('analytics: pause, instructions, tips, report, intro, settings and town sty
   const set = pick('setting_changed')[0];
   assert.equal(set.setting, 'trans');
   assert.equal(typeof set.value, 'string');
-  assert.deepEqual(pick('town_style_changed'), [{ value: 'altstadt' }]);
-  assert.equal(c.find((x) => x.e === 'town_style_changed').o.send_instantly, true);
-  assert.equal(await g.page.evaluate(() => window.posthog.props.town_style_choice), 'altstadt');
   await g.page.context().close();
 });
 

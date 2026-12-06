@@ -60,6 +60,11 @@ export default [
     rules: { 'no-undef': 'off' },
   },
   {
+    files: ['public/boot.js'],
+    languageOptions: { ecmaVersion: 2022, sourceType: 'script', globals: { ...globals.browser } },
+    rules: strict,
+  },
+  {
     files: ['tools/testbot.js'],
     languageOptions: { sourceType: 'script', globals: { ...globals.browser } },
     rules: { 'no-undef': 'off', 'no-unused-vars': 'off', 'prefer-const': 'off' },

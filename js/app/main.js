@@ -1,20 +1,20 @@
-import { busEmit } from '../core/events.js';
+import { busEmit, busOn } from '../core/events.js';
 import { MAP, seedFromSearch } from '../core/map.js';
 import { DT, SIM } from '../core/state.js';
 import { setRng } from '../core/util.js';
-import { AP } from '../sim/autopilot.js';
+import { AP, apStart } from '../sim/autopilot.js';
 import { driveStep, recoverCar, startSimDrive } from '../sim/drive.js';
 import { EX } from '../sim/examiner.js';
-import { readControls } from '../input/controls.js';
+import { P } from '../sim/player.js';
+import { INPUT, readControls } from '../input/controls.js';
 import { HT, htTick } from '../input/headtrack.js';
 import { lookStep } from '../input/look.js';
-import { init3D, render } from '../render/view.js';
-import { loadModels } from '../render/world.js';
+import { render } from '../render/view.js';
 import { audio, audioInit, audioUpdate, sfx } from '../audio/sound.js';
 import { APP } from '../ui/actions.js';
 import { $ } from '../ui/dom.js';
 import { hudUpdate, showInstr, toast } from '../ui/hud.js';
-import { obDriveStart, obFrame, obHud } from '../ui/onboard.js';
+import { CAM_FREE, faceGuardStep, obDriveStart, obFrame, obGate, obHud } from '../ui/onboard.js';
 import { camViewBind, camViewDraw } from '../ui/camview.js';
 import { showReport } from '../ui/report.js';
 import { newTownGate, seedUiInit } from '../ui/seedui.js';
@@ -22,9 +22,12 @@ import { bindOptions, camApply, loadKeyLayout, loadOpt, renderKeys, saveOpt } fr
 import { bindInput } from './keys.js';
 import { analyticsInit, analyticsPhoneGate } from './analytics.js';
 import { phoneBlocked, showPhoneGate } from './device.js';
+import { preload } from './preload.js';
+import { loadDone, loadProgress } from './progress.js';
 
 export function startDrive(mode) {
   if (!newTownGate(mode)) return;
+  menuDemo = false;
   busEmit('beforeDrive', mode);
   SIM.mode = mode;
   SIM.help = mode !== 'exam';
@@ -89,12 +92,46 @@ export function step(dt) {
   }
   busEmit('step', dt);
 }
+const MENU_DEMO =
+  !navigator.webdriver &&
+  !/[?&]nointro/.test(location.search) &&
+  !(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+let menuDemo = false;
+function menuDemoStart(fresh) {
+  if (!MENU_DEMO) return;
+  EX.onSay = null;
+  EX.onFault = null;
+  EX.onFinish = null;
+  if (fresh) startSimDrive('demo', true);
+  else {
+    apStart();
+    P.hand = false;
+  }
+  menuDemo = true;
+  SIM.acc = 0;
+}
+function menuDemoStep(real) {
+  if (!menuDemo) return;
+  SIM.acc += real;
+  let n = 0;
+  while (SIM.acc >= DT && n < 4) {
+    driveStep(DT, readControls(), null);
+    SIM.acc -= DT;
+    n++;
+  }
+  if (n >= 4) SIM.acc = 0;
+  if (EX.phase !== 'drive' || EX.crash || !AP.on) menuDemoStart(true);
+}
+const menuDemoVisible = () => SIM.state === 'menu' || (SIM.state === 'onboard' && SIM.obStage);
+
 export function frame(now) {
   requestAnimationFrame(frame);
   const real = Math.min(0.1, (now - SIM.last) / 1000 || 0);
   SIM.last = now;
   htTick();
   if (SIM.state === 'onboard') obFrame(real);
+  if (menuDemoVisible()) menuDemoStep(real);
+  if (SIM.state === 'look' || SIM.state === 'drive') faceGuardStep();
   if (SIM.state === 'drive') {
     SIM.acc += real * SIM.speed;
     let n = 0;
@@ -118,9 +155,12 @@ function boot() {
   if (phoneBlocked()) {
     showPhoneGate();
     analyticsPhoneGate();
+    loadDone({ phoneGate: true });
     return;
   }
-  Object.assign(APP, { startDrive, recover });
+  Object.assign(APP, { startDrive: (mode) => obGate(mode, startDrive), recover });
+  INPUT.lookKeys = CAM_FREE;
+  document.documentElement.classList.toggle('camOnly', !CAM_FREE);
   loadOpt();
   analyticsInit();
   bindOptions();
@@ -129,14 +169,18 @@ function boot() {
   bindInput();
   MAP.seed = seedFromSearch(location.search);
   startSimDrive('exam');
-  loadModels(() => {
-    init3D();
+  preload(loadProgress).then((result) => {
     camApply();
     loadKeyLayout();
     seedUiInit();
+    loadDone(result);
+    if (result.failed.includes('world')) return;
+    if (!/[?&]go=/.test(location.search)) menuDemoStart(false);
+    busOn('menu', () => menuDemoStart(true));
     requestAnimationFrame(frame);
   });
 }
-window.addEventListener('DOMContentLoaded', boot);
+if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', boot);
+else boot();
 if (navigator.webdriver || /[?&]debug\b/.test(location.search)) import('../dev/debug.js');
 if (/[?&]live\b/.test(location.search)) import('../dev/livelog.js');

@@ -19,12 +19,19 @@ export const ACTIONS = [
   { id: 'hand', de: 'Handbremse', en: 'Handbrake', keys: ['Space'] },
   { id: 'lights', de: 'Abblendlicht', en: 'Headlights', keys: ['KeyL'] },
   { id: 'wiper', de: 'Scheibenwischer', en: 'Wipers', keys: ['KeyJ'] },
-  { id: 'lim', de: 'Geschwindigkeitsbegrenzer', en: 'Speed limiter', keys: ['KeyB'] },
   { id: 'horn', de: 'Hupe', en: 'Horn', keys: ['KeyH'] },
   { id: 'recenter', de: 'Kopf-Tracking zentrieren', en: 'Re-centre head tracking', keys: ['KeyK'] },
   { id: 'repeat', de: 'Letzte Ansage wiederholen', en: 'Repeat the last instruction', keys: ['KeyI'] },
 ];
-export const INPUT = { held: new Set(), map: {}, mouseX: 0, pressed: [], pad: null, touchSteer: null };
+export const INPUT = {
+  held: new Set(),
+  map: {},
+  mouseX: 0,
+  pressed: [],
+  pad: null,
+  touchSteer: null,
+  lookKeys: true,
+};
 export function inputLoadMap(saved) {
   for (const a of ACTIONS) {
     const own =
@@ -88,7 +95,6 @@ function padRead() {
       { button: 3, act: 'gear' },
       { button: 6, act: 'shR' },
       { button: 7, act: 'shL' },
-      { button: 8, act: 'lim' },
       { button: 10, act: 'horn' },
     ];
     for (const { button: i, act } of pr) {
@@ -110,7 +116,6 @@ function padRead() {
       [5, 'indR'],
       [0, 'hand'],
       [3, 'gear'],
-      [2, 'lim'],
       [12, 'gearUp'],
       [13, 'gearDn'],
       [9, 'lights'],

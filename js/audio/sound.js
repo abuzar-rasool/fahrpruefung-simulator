@@ -5,9 +5,11 @@ import { SIM } from '../core/state.js';
 import { TR, railClosed } from '../sim/traffic.js';
 import { P } from '../sim/player.js';
 import { VOICE } from '../data/voice.js';
+import { uiAudioContext } from './uisfx.js';
 
 export let audio = null;
 let voiceEl = null;
+const voiceCache = {};
 
 export function stereoSide(x, z, player = P) {
   const dx = x - player.x;
@@ -23,9 +25,8 @@ export function audioInit() {
     audio.city.setSites(townSoundSites(MAP));
     return;
   }
-  const AC = window.AudioContext || window.webkitAudioContext;
-  if (!AC) return;
-  const ctx = new AC();
+  const ctx = uiAudioContext();
+  if (!ctx) return;
   const master = ctx.createGain();
   const comp = ctx.createDynamicsCompressor();
   master.gain.value = SIM.opt.sound ? 1 : 0;
@@ -214,22 +215,41 @@ export function audioUpdate(dt) {
     if (P.ind !== 0 && run) sfx(on ? 'tick' : 'tock');
   }
 }
-export function speak(de, en) {
-  speakStop();
-  if (!SIM.opt.sound || !SIM.opt.voice) return;
+function voiceFiles(de, en) {
   const eng = SIM.opt.lang === 'en';
   const recordings = VOICE[eng ? 'en' : 'de'];
   const text = eng ? en : de;
   const files = recordings[text]
     ? [recordings[text]]
     : text.split(eng ? / (?=Then )/ : / (?=Danach )/).map((sentence) => recordings[sentence]);
-  if (files.some((file) => !file)) return;
+  return files.some((file) => !file) ? null : files;
+}
+export function speak(de, en) {
+  speakStop();
+  if (!SIM.opt.sound || !SIM.opt.voice) return;
+  const files = voiceFiles(de, en);
+  if (!files) return;
   const play = (index) => {
-    voiceEl = new Audio('audio/' + files[index]);
+    voiceEl = new Audio(voiceCache[files[index]] || 'audio/' + files[index]);
     if (index + 1 < files.length) voiceEl.onended = () => play(index + 1);
     voiceEl.play().catch(() => {});
   };
   play(0);
+}
+export function voicePrefetch(lines, onFile) {
+  if (!SIM.opt.sound || !SIM.opt.voice) return Promise.resolve();
+  const files = [...new Set(lines.flatMap(([de, en]) => voiceFiles(de, en) || []))].filter((f) => !voiceCache[f]);
+  let fetched = 0;
+  onFile(0, files.length);
+  const one = (file) =>
+    fetch('audio/' + file)
+      .then((response) => (response.ok ? response.arrayBuffer() : null))
+      .then((bytes) => {
+        if (bytes) voiceCache[file] = URL.createObjectURL(new Blob([bytes], { type: 'audio/mp4' }));
+      })
+      .catch(() => {})
+      .finally(() => onFile(++fetched, files.length));
+  return Promise.all(files.map(one));
 }
 export function speakStop() {
   if (voiceEl) {

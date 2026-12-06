@@ -88,16 +88,16 @@ test('both pages load the one theme file and no longer use the old colour names'
 
 test('the logo exists as SVG and PNG in every size the pages ask for', () => {
   const files = [
-    'fahrsim-icon.svg',
-    'fahrsim-logo-dark.svg',
-    'fahrsim-logo-light.svg',
-    'fahrsim-icon-16.png',
-    'fahrsim-icon-32.png',
-    'fahrsim-icon-180.png',
-    'fahrsim-icon-192.png',
-    'fahrsim-icon-512.png',
-    'fahrsim-logo-dark.png',
-    'fahrsim-logo-light.png',
+    'glowlane-icon.svg',
+    'glowlane-logo-dark.svg',
+    'glowlane-logo-light.svg',
+    'glowlane-icon-16.png',
+    'glowlane-icon-32.png',
+    'glowlane-icon-180.png',
+    'glowlane-icon-192.png',
+    'glowlane-icon-512.png',
+    'glowlane-logo-dark.png',
+    'glowlane-logo-light.png',
   ];
   for (const f of files) assert.ok(fs.existsSync(path.join(ROOT, 'public', 'brand', f)), f);
   for (const m of read('index.html').matchAll(/href="\.\/brand\/([^"]+)"/g))

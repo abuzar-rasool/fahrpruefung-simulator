@@ -2,11 +2,12 @@ import { SIM } from '../core/state.js';
 import { ACTIONS, INPUT, inputLoadMap } from '../input/controls.js';
 import { HT, htStart, htStop } from '../input/headtrack.js';
 import { audio, speakStop } from '../audio/sound.js';
-import { $ } from './dom.js';
+import { $, langFromBrowser, tx } from './dom.js';
 import { camViewShow } from './camview.js';
 import { busEmit } from '../core/events.js';
 import { conditionsDefaultOnce } from '../core/conditions.js';
 
+const LOOK_ACTIONS = ['shL', 'shR', 'mirror'];
 let keyLayout = null;
 export function loadKeyLayout() {
   if (navigator.keyboard && navigator.keyboard.getLayoutMap)
@@ -27,6 +28,7 @@ export function loadOpt() {
   for (const k of Object.keys(saved))
     if (k !== '__proto__' && k !== 'constructor' && k !== 'prototype') SIM.opt[k] = saved[k];
   conditionsDefaultOnce(saved);
+  if (SIM.opt.lang !== 'de' && SIM.opt.lang !== 'en') SIM.opt.lang = langFromBrowser();
   SIM.opt.trans = SIM.opt.trans || 'auto';
   inputLoadMap(SIM.opt.keys);
   if (SIM.opt.fovUser == null) SIM.opt.fovUser = SIM.opt.fov !== 62;
@@ -45,7 +47,7 @@ export function keyLabel(code) {
     ArrowDown: '↓',
     ArrowLeft: '←',
     ArrowRight: '→',
-    Space: 'Leertaste',
+    Space: tx('Leertaste', 'Space'),
     ShiftLeft: 'Shift',
     Enter: 'Enter',
   };
@@ -57,20 +59,23 @@ export function renderKeys() {
   const box = $('keys');
   box.innerHTML = '';
   for (const a of ACTIONS) {
+    if (!INPUT.lookKeys && LOOK_ACTIONS.includes(a.id)) continue;
     const row = document.createElement('div');
     const b = document.createElement('button');
-    row.innerHTML = '<span>' + a.de + ' <span style="color:var(--dim)">· ' + a.en + '</span></span>';
+    const name = document.createElement('span');
+    name.textContent = tx(a.de, a.en);
+    row.appendChild(name);
     b.textContent = INPUT.map[a.id]
       .filter((c) => !/^(Pad|Touch):/.test(c))
       .map(keyLabel)
       .join(' / ');
-    b.title = 'Neue Taste drücken';
+    b.title = tx('Neue Taste drücken', 'Press a new key');
     b.onclick = () => {
       SIM.remap = a.id;
       renderKeys();
     };
     if (SIM.remap === a.id) {
-      b.textContent = 'Taste drücken …';
+      b.textContent = tx('Taste drücken …', 'Press a key …');
       b.className = 'wait';
     }
     row.appendChild(b);
@@ -80,24 +85,20 @@ export function renderKeys() {
 export function bindOptions() {
   const o = SIM.opt;
   const sel = [
-    ['oFb', 'fb'],
     ['oLang', 'lang'],
     ['oSteer', 'steer'],
     ['oDens', 'dens'],
     ['oTrans', 'trans'],
-    ['oHtMode', 'htMode'],
   ];
   const chk = [
     ['oExFb', 'exFb'],
-    ['oIsa', 'isa'],
     ['oVoice', 'voice'],
-    ['oHint', 'hint'],
     ['oSound', 'sound'],
-    ['oCam', 'cam'],
     ['oCamView', 'selfView'],
   ];
   const langCls = () => {
     document.body.className = 'lang-' + o.lang;
+    document.documentElement.dataset.lang = o.lang;
   };
   langCls();
   for (const [id, k] of sel) {
@@ -139,17 +140,17 @@ export function bindOptions() {
 export function camApply() {
   const o = SIM.opt;
   const st = (s) => {
+    const key = INPUT.map.recenter
+      .filter((c) => !/^(Pad|Touch):/.test(c))
+      .map(keyLabel)
+      .join(' / ');
     $('camNote').textContent =
-      'Kopf-Tracking: ' +
-      s +
-      (s === 'aktiv'
-        ? '. Schau geradeaus und drück die Zentrieren-Taste (' +
-          INPUT.map.recenter
-            .filter((c) => !/^(Pad|Touch):/.test(c))
-            .map(keyLabel)
-            .join('/') +
-          '), um die Mitte festzulegen.'
-        : '');
+      s === 'aktiv'
+        ? tx(
+            'Sicht schief? Geradeaus schauen und ' + key + ' drücken.',
+            'View off-centre? Look straight ahead and press ' + key + '.',
+          )
+        : '';
   };
   if (o.cam && !HT.on && HT.status === 'off') htStart($('cam'), st);
   else if (!o.cam && (HT.on || HT.stream)) {

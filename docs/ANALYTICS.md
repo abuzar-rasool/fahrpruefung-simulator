@@ -4,7 +4,7 @@ What the simulator measures, why, and what it does not measure. Analytics run on
 (`js/app/analytics.js`). Nothing is loaded before the player decides. After "yes" everything below is sent; after
 "no" PostHog runs in cookieless mode (`cookieless_mode: 'on_reject'`, project setting "cookieless server hash mode"
 stateful) and only `$pageview`, `$pageleave` and `consent_decided` are sent, with nothing stored on the device. On a
-phone (see `js/app/device.js`) the game does not start: the page shows "Please open Fahrsim on a computer", no banner
+phone (see `js/app/device.js`) the game does not start: the page shows "Please open Glowlane on a computer", no banner
 is shown, and PostHog is loaded in the same cookieless way (or with consent, if it was given before) to send
 `$pageview` and `unsupported_device_shown`. Without
 a project key in `ANALYTICS.key` nothing is loaded at all.
@@ -30,8 +30,8 @@ Layer rule: `ui`, `sim`, `input` and `render` never import `app`. They emit bus 
 | Event | When | Properties |
 |---|---|---|
 | `$pageview`, `$pageleave` | Page opened or left (PostHog); also after "no" (cookieless) | – |
-| `unsupported_device_shown` | A phone opens the page and sees "Please open Fahrsim on a computer" instead of the game; also without consent (cookieless) | `device_type` (mobile) |
-| `consent_decided` | The player answers the banner or changes the setting; also after "no" (cookieless) | `choice` (yes, no), `where` (banner, settings) |
+| `unsupported_device_shown` | A phone opens the page and sees "Please open Glowlane on a computer" instead of the game; also without consent (cookieless) | `device_type` (mobile) |
+| `consent_decided` | The player answers the consent question (first step of the first-visit setup, `where` banner) or changes the setting; also after "no" (cookieless) | `choice` (yes, no), `where` (banner, settings) |
 | `intro_viewed` | The intro pages are closed | `page` (last page seen), `pages`, `skipped` |
 | `mode_selected` | A mode button in the menu | `mode` |
 | `car_moved` | First time the car rolls (over 1 m/s) in a drive | `mode`, `seconds_to_first_move` |
@@ -41,7 +41,6 @@ Layer rule: `ui`, `sim`, `input` and `render` never import `app`. They emit bus 
 | `tip_opened` | A fault tip opens | `code`, `mode` |
 | `report_viewed` | The report sheet opens | `mode`, `verdict`, `minor_faults`, `serious_faults`, `ended_early` |
 | `setting_changed` | A select or checkbox in the settings changes (sliders are not sent) | `setting` (option key), `value` (option value or true/false; never free text) |
-| `town_style_changed` | The town style is changed (sent right away, the page reloads) | `value` |
 | `head_tracking_started` | The camera start finishes | `result` (granted, denied, error) |
 | `face_found` | First face after a successful start | `seconds` |
 | `head_tracking_setup_completed` | The guided set-up reaches its last page | `guided_looks_completed`, `head_tracking_mode` |

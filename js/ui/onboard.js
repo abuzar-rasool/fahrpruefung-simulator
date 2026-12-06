@@ -4,19 +4,25 @@ import { clamp, escHtml } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { INPUT } from '../input/controls.js';
 import { P } from '../sim/player.js';
-import { HT, HT_CFG, HT_TGT, htCalibrate, htMode, htRecSave, htStart, htStop } from '../input/headtrack.js';
+import { startSimDrive } from '../sim/drive.js';
+import { HT, HT_CFG, HT_TGT, htCalibrate, htMode, htRecSave, htStart } from '../input/headtrack.js';
 import { lookStep } from '../input/look.js';
 import { audio } from '../audio/sound.js';
-import { $, $$, $1 } from './dom.js';
+import { uiMusic, uiSfx } from '../audio/uisfx.js';
+import { $, $$, $1, bi, tx } from './dom.js';
 import { camApply, keyLabel, saveOpt } from './settings.js';
 import { camViewShow } from './camview.js';
 import { camera, cockpit } from '../render/view.js';
 import { APP } from './actions.js';
-import { busEmit } from '../core/events.js';
+import { busEmit, busOn } from '../core/events.js';
+import { coachBind } from './coach.js';
 
 export const OB = {
   open: false,
   pg: '',
+  plan: [],
+  dest: null,
+  only: null,
   t: 0,
   okT: 0,
   ti: 0,
@@ -24,8 +30,16 @@ export const OB = {
   faceT: 0,
   auto: true,
   hudT: 0,
+  lostT: 0,
   v: null,
+  keys: {},
 };
+export const CAM_FREE =
+  typeof navigator !== 'undefined' &&
+  typeof location !== 'undefined' &&
+  (navigator.webdriver || /[?&](nointro|debug)/.test(location.search)) &&
+  !/[?&]onboard/.test(location.search);
+const DISC_VERSION = () => Number(($('boot') && $('boot').dataset.disc) || 1);
 const OB_TRY = [
   {
     want: 'mirror',
@@ -72,158 +86,195 @@ const OB_TRY = [
     ],
   },
 ];
-const obBi = (de, en) => '<span class="de">' + de + '</span><span class="en">' + en + '</span>';
+const obBi = bi;
 const obKey = (a) =>
   INPUT.map[a]
     .filter((c) => !/^(Pad|Touch):/.test(c))
     .map(keyLabel)
     .join(' / ');
-const obKbd = (a) => '<kbd>' + escHtml(obKey(a)) + '</kbd>';
+const KEY_STEPS = [
+  { id: 'gas', acts: ['gas'], de: 'Gas', en: 'Accelerate' },
+  { id: 'brake', acts: ['brake'], de: 'Bremse', en: 'Brake' },
+  { id: 'steer', acts: ['left', 'right'], de: 'Lenken', en: 'Steer' },
+  { id: 'ind', acts: ['indL', 'indR'], de: 'Blinker', en: 'Indicators' },
+  { id: 'hand', acts: ['hand'], de: 'Handbremse', en: 'Handbrake' },
+  { id: 'gear', acts: ['gear'], de: 'Gang D / N / R', en: 'Gear D / N / R' },
+];
+const STEP_OF = { hello: 'hello', why: 'cam', load: 'cam', err: 'cam', prev: 'cam', try: 'cam', keys: 'keys' };
+
+const consentPending = () => !$('consent').hidden;
+const camDone = () => !!(SIM.opt.cam && SIM.opt.htSetup === 'done');
+function obPlan() {
+  const plan = [];
+  if ((Number(SIM.opt.discV) || 0) < DISC_VERSION() || consentPending()) plan.push('hello');
+  if (!camDone()) plan.push('cam');
+  if (!SIM.opt.keysDone) plan.push('keys');
+  return plan;
+}
+export function obNeeded(mode) {
+  if (CAM_FREE) return false;
+  if (mode === undefined) return obPlan().length > 0;
+  return !camDone() || (!HT.on && !HT.starting && !!HT.err);
+}
+export function obGate(mode, start) {
+  if (obNeeded(mode)) obOpen(mode, 'cam');
+  else start(mode);
+}
 
 function obShow(pg) {
   OB.pg = pg;
   OB.t = 0;
-  const stage = pg === 'try';
-  $('obCard').hidden = stage;
-  $('obStage').hidden = !stage;
+  const trying = pg === 'try';
+  SIM.obStage = !trying;
+  $('ob').classList.toggle('try', trying);
+  $('obStage').hidden = !trying;
+  $('obTryBar').hidden = !trying;
   for (const el of $$('#obCard .pg')) el.hidden = el.dataset.pg !== pg;
-  const at = { why: 0, load: 0, err: 0, keys: 0, prev: 1, cal: 2, try: 2, done: 3 }[pg];
-  $$('#ob .obsteps li').forEach((li, k) => {
-    li.className = k < at ? 'done' : k === at ? 'on' : '';
-  });
+  const step = STEP_OF[pg];
+  const at = OB.plan.indexOf(step);
+  for (const li of $$('#ob .obSteps li')) {
+    const k = OB.plan.indexOf(li.dataset.s);
+    li.hidden = k < 0 || OB.plan.length < 2;
+    li.className = k < 0 ? '' : k < at ? 'done' : k === at ? 'on' : '';
+  }
   camViewShow(false);
-  for (const el of $$('#ob [data-key]')) el.textContent = obKey(el.dataset.key);
+  $('obFoot').innerHTML =
+    pg === 'keys'
+      ? obBi('<kbd>Esc</kbd> hält die Fahrt an.', '<kbd>Esc</kbd> pauses the drive.')
+      : pg === 'hello' || OB.plan.length < 2
+        ? ''
+        : obBi('<kbd>Esc</kbd> zum Menü', '<kbd>Esc</kbd> to the menu');
   if (pg === 'prev') {
     OB.faceT = 0;
+    OB.prevKey = '';
     $('bObCal').disabled = true;
   }
-  if (pg === 'done') {
-    busEmit('htSetupDone', {
-      guided_looks_completed: (OB.tOk || []).filter(Boolean).length,
-      head_tracking_mode: htMode(),
-    });
-    const zy = HT.zero && isFinite(HT.zero.yaw) ? HT.zero.yaw : 0;
-    const off = Math.abs(zy) > 0.15 ? (zy > 0 ? ['rechts', 'right'] : ['links', 'left']) : null;
-    const deg = Math.round(Math.abs(zy) * 57.3);
-    OB.camSide = off ? off[1] : '';
-    $('obDoneCam').hidden = !off;
-    if (off)
-      $('obDoneCamT').innerHTML = obBi(
-        'Deine Kamera steht etwa ' +
-          deg +
-          '° seitlich (' +
-          off[0] +
-          '). Das wird ausgeglichen – beide Seiten funktionieren gleich.',
-        'Your camera is about ' + deg + '° to the ' + off[1] + '. This is compensated – both sides work the same.',
-      );
-  }
-  const go = $1('#obCard .pg:not([hidden]) .btn.go');
-  if (go && !stage) go.focus();
+  if (pg === 'hello') $('obHelloGo').hidden = consentPending();
+  if (pg === 'keys') obKeysShow();
+  const go = $1('#obCard .pg:not([hidden]) .btn.go:not(:disabled)');
+  if (go && !trying) go.focus({ preventScroll: true });
 }
-function obOpen(start) {
+function obStepStart(step) {
+  if (step === 'hello') obShow('hello');
+  else if (step === 'cam') obShow(HT.on ? 'prev' : 'why');
+  else if (step === 'keys') obShow('keys');
+  else obFinish();
+}
+function obNext() {
+  const step = STEP_OF[OB.pg];
+  const i = OB.plan.indexOf(step);
+  const next = OB.plan[i + 1];
+  if (next) obStepStart(next);
+  else obFinish();
+}
+export function obOpen(dest = null, only = null) {
   OB.open = true;
+  OB.dest = dest;
+  OB.only = only;
+  OB.plan = only ? [only] : obPlan();
+  if (only === 'cam' && !SIM.opt.keysDone) OB.plan.push('keys');
+  if (!OB.plan.length) {
+    OB.open = false;
+    return;
+  }
   SIM.state = 'onboard';
   OB.auto = HT.auto;
-  for (const id of ['menu', 'intro']) $(id).hidden = true;
+  for (const id of ['menu', 'intro', 'report', 'pause', 'settings', 'help']) $(id).hidden = true;
   $('ob').hidden = false;
   $('obGain').value = SIM.opt.htGain;
   P.lookYaw = 0;
   P.lookPitch = 0;
-  if (HT.on) obShow('prev');
-  else obShow('why');
+  uiMusic(true);
+  obStepStart(OB.plan[0]);
 }
-function obClose(dest) {
+function obClose() {
   OB.open = false;
   OB.pg = '';
+  SIM.obStage = false;
   HT.auto = OB.auto;
   $('ob').hidden = true;
+  $('ob').classList.remove('try');
   P.lookYaw = 0;
   P.lookPitch = 0;
   P.lookAt = null;
   P.lookD = null;
   SIM.state = 'menu';
-  if (!SIM.opt.cam && (HT.on || HT.stream)) htStop();
   camApply();
-  obMenu();
-  if (dest && dest !== 'menu') {
+}
+function obFinish() {
+  const dest = OB.dest || (OB.only ? null : SIM.opt.lastMode ? null : 'exam');
+  obClose();
+  if (dest) {
     APP.startDrive(dest);
     return;
   }
+  busEmit('menu');
   $('menu').hidden = false;
-  if (!SIM.opt.introSeen && SIM.introOpen && !navigator.webdriver) SIM.introOpen();
+}
+function obCancel() {
+  obClose();
+  busEmit('menu');
+  $('menu').hidden = false;
+}
+function obHelloDone() {
+  SIM.opt.discV = DISC_VERSION();
+  saveOpt();
+  obNext();
 }
 async function obAllow() {
   obShow('load');
   const say = (s) => {
     $('obLoad').innerHTML = /Modell/.test(s)
-      ? obBi('Erkennung wird geladen …', 'Loading face recognition …')
+      ? obBi('Erkennung wird geladen …', 'Loading face detection …')
       : obBi('Bitte im Browser „Zulassen“ wählen.', 'Please choose “Allow” in your browser.');
   };
   say('');
   await htStart($('cam'), say);
-  if (!OB.open || OB.pg !== 'load') {
-    if (!SIM.opt.cam && !OB.open) htStop();
-    return;
-  }
+  if (!OB.open || OB.pg !== 'load') return;
   if (HT.on) {
     SIM.opt.cam = true;
-    $('oCam').checked = true;
     saveOpt();
     obShow('prev');
   } else obErr();
 }
 function obErr() {
-  const R = obKbd('mirror');
-  const Z = obKbd('shL');
-  const X = obKbd('shR');
   const T = {
     denied: [
-      'Die Kamera ist <em>blockiert</em>',
-      'The camera is blocked',
-      '<ol><li>Klick auf das Kamera- oder Schloss-Symbol links in der Adressleiste.</li><li>Bei „Kamera“ <b>Zulassen</b> wählen.</li><li>Dann „Nochmal versuchen“ (oder die Seite neu laden).</li></ol>',
-      '<ol><li>Click the camera or lock icon at the left of the address bar.</li><li>Set “Camera” to <b>Allow</b>.</li><li>Then “Try again” (or reload the page).</li></ol>',
+      'Kamera blockiert',
+      'Camera blocked',
+      '<ol><li>Klick auf das Schloss links in der Adressleiste.</li><li>Kamera auf <b>Zulassen</b> stellen.</li><li>Nochmal versuchen.</li></ol>',
+      '<ol><li>Click the lock at the left of the address bar.</li><li>Set Camera to <b>Allow</b>.</li><li>Try again.</li></ol>',
     ],
     nocam: [
-      'Keine Kamera <em>gefunden</em>',
+      'Keine Kamera gefunden',
       'No camera found',
-      '<p>Schließ eine Webcam an (oder klapp den Laptop auf) und versuch es nochmal.</p>',
-      '<p>Connect a webcam (or open the laptop lid) and try again.</p>',
+      '<p>Schließ eine Webcam an oder klapp den Laptop auf.</p>',
+      '<p>Connect a webcam or open the laptop lid.</p>',
     ],
     busy: [
-      'Die Kamera ist <em>belegt</em>',
-      'The camera is in use',
-      '<p>Ein anderes Programm benutzt sie gerade (z. B. Zoom oder Teams). Schließ es und versuch es nochmal.</p>',
-      '<p>Another program is using it (for example Zoom or Teams). Close it and try again.</p>',
+      'Kamera belegt',
+      'Camera in use',
+      '<p>Ein anderes Programm nutzt sie, zum Beispiel Zoom oder Teams. Schließ es.</p>',
+      '<p>Another app is using it, for example Zoom or Teams. Close it.</p>',
     ],
     model: [
-      'Erkennung <em>nicht geladen</em>',
-      'Face recognition did not load',
-      '<p>Die Gesichtserkennung wird einmalig aus dem Internet geladen. Prüf die Verbindung und versuch es nochmal.</p>',
-      '<p>Face recognition is downloaded once from the internet. Check your connection and try again.</p>',
+      'Erkennung nicht geladen',
+      'Face detection did not load',
+      '<p>Sie wird einmal aus dem Internet geladen. Prüf deine Verbindung.</p>',
+      '<p>It is downloaded once from the internet. Check your connection.</p>',
     ],
     unsupported: [
-      'Kamera hier <em>nicht nutzbar</em>',
+      'Kamera hier nicht nutzbar',
       'Camera not available here',
-      '<p>Öffne die Seite in Chrome, Edge, Firefox oder Safari über http://localhost oder https.</p>',
-      '<p>Open the page in Chrome, Edge, Firefox or Safari via http://localhost or https.</p>',
+      '<p>Öffne Glowlane in Chrome, Edge, Firefox oder Safari.</p>',
+      '<p>Open Glowlane in Chrome, Edge, Firefox or Safari.</p>',
     ],
   };
   const t = T[HT.err] || T.nocam;
-  $('obErrH').innerHTML = '<span class="de">' + t[0] + '</span><span class="en"> ' + t[1] + '</span>';
+  $('obErrH').innerHTML = obBi(t[0], t[1]);
   $('obErrB').innerHTML = '<div class="de">' + t[2] + '</div><div class="en">' + t[3] + '</div>';
-  $('obErrK').innerHTML = obBi(
-    'Du kannst trotzdem sofort fahren: Spiegel ' + R + ', Schulterblick ' + Z + ' und ' + X + '.',
-    'You can still drive right away: mirrors ' + R + ', shoulder checks ' + Z + ' and ' + X + '.',
-  );
+  uiSfx('error');
   obShow('err');
-}
-function obNoCam() {
-  SIM.opt.cam = false;
-  SIM.opt.htSetup = SIM.opt.htSetup === 'done' ? 'done' : 'skip';
-  $('oCam').checked = false;
-  saveOpt();
-  if (HT.on || HT.stream) htStop();
-  obShow('keys');
 }
 
 function obPrev(dt) {
@@ -290,7 +341,7 @@ function obPrev(dt) {
     OB.prevKey = key;
     $('obFace').className = 'obface ' + (ok ? 'ok' : 'no');
     $('obFace').innerHTML = ok
-      ? obBi('✓ Gesicht erkannt', '✓ Face detected')
+      ? obBi('✓ Gesicht erkannt', '✓ Face found')
       : obBi('Gesicht wird gesucht …', 'Looking for your face …');
     $('obHint').innerHTML = obBi(hint[0], hint[1]);
   }
@@ -344,15 +395,12 @@ function obTrySkip() {
   if (OB.pg === 'try' && OB.okT <= 0) OB.okT = 0.01;
 }
 function obTryStart() {
-  if (OB.pg !== 'try') {
-    SIM.opt.htCal = null;
-    SIM.opt.htEye = null;
-    if (SIM.opt.htMode === 'snapEye') SIM.opt.htMode = 'direct';
-    SIM.opt.cam = true;
-    SIM.opt.htSetup = 'done';
-    $('oCam').checked = true;
-    saveOpt();
-  }
+  if (OB.pg !== 'try') startSimDrive('exam', true);
+  SIM.opt.htCal = null;
+  SIM.opt.htEye = null;
+  if (SIM.opt.htMode === 'snapEye') SIM.opt.htMode = 'direct';
+  SIM.opt.cam = true;
+  saveOpt();
   HT.auto = OB.auto;
   htCalibrate();
   P.lookYaw = 0;
@@ -361,12 +409,21 @@ function obTryStart() {
   OB.tOk = OB_TRY.map(() => false);
   OB.okT = 0;
   obShow('try');
-  $('obTryBar').hidden = false;
   obRing(0);
   $('obChips').innerHTML = OB_TRY.map(
     (t, k) => '<span id="obChip' + k + '"><b></b>' + obBi(t.lab[0], t.lab[1]) + '</span>',
   ).join('');
   obTryShow();
+}
+function obTryDone() {
+  SIM.opt.htSetup = 'done';
+  saveOpt();
+  busEmit('htSetupDone', {
+    guided_looks_completed: (OB.tOk || []).filter(Boolean).length,
+    head_tracking_mode: htMode(),
+  });
+  uiSfx('confirm');
+  obNext();
 }
 function obTryShow() {
   const t = OB_TRY[OB.ti];
@@ -411,7 +468,7 @@ function obTry(dt) {
     OB.okT -= dt;
     if (OB.okT <= 0) {
       OB.ti++;
-      if (OB.ti >= OB_TRY.length) obShow('done');
+      if (OB.ti >= OB_TRY.length) obTryDone();
       else obTryShow();
     }
     return;
@@ -435,11 +492,56 @@ function obTry(dt) {
   else if (OB.t > 6)
     obSub(
       'tune',
-      'Klappt nicht? Empfindlichkeit erhöhen – oder überspringen.',
-      'Not working? Raise the sensitivity – or skip.',
+      'Klappt nicht? Empfindlichkeit erhöhen oder überspringen.',
+      'Not working? Raise the sensitivity or skip.',
     );
   else if (OB.hintK === 'noface')
     obSub('snap', t.snap && htMode() !== 'direct' ? t.snap[0] : '', t.snap ? t.snap[1] : '');
+}
+
+function obKeysShow() {
+  const steps = KEY_STEPS.filter((s) => s.id !== 'gear' || SIM.opt.trans !== 'manual');
+  OB.keys = {};
+  $('obKeys').innerHTML = steps
+    .map(
+      (s) =>
+        '<div class="obKey" id="obK_' +
+        s.id +
+        '"><span class="caps">' +
+        s.acts.map((a) => '<kbd data-act="' + a + '">' + escHtml(obKey(a).split(' / ')[0] || '-') + '</kbd>').join('') +
+        '</span><span>' +
+        obBi(s.de, s.en) +
+        '</span><i></i></div>',
+    )
+    .join('');
+  OB.keySteps = steps;
+  const label = OB.dest
+    ? ['Los geht’s', 'Let’s go']
+    : OB.only === 'keys' || SIM.opt.lastMode
+      ? ['Fertig', 'Done']
+      : ['Erste Fahrt starten', 'Start your first drive'];
+  $('bObGo').innerHTML = obBi(label[0], label[1]);
+}
+function obKeyPress(code, down) {
+  for (const el of $$('#obKeys kbd[data-act]')) {
+    if (!INPUT.map[el.dataset.act].includes(code)) continue;
+    el.classList.toggle('down', down);
+    if (!down) continue;
+    OB.keys[el.dataset.act] = true;
+  }
+  for (const s of OB.keySteps || []) {
+    const ok = s.acts.every((a) => OB.keys[a]);
+    const tile = $('obK_' + s.id);
+    if (ok && !tile.classList.contains('ok')) {
+      tile.classList.add('ok');
+      uiSfx('toggle');
+    }
+  }
+}
+function obKeysDone() {
+  SIM.opt.keysDone = true;
+  saveOpt();
+  obNext();
 }
 
 export function obFrame(dt) {
@@ -452,24 +554,10 @@ export function obFrame(dt) {
   }
 }
 
-export function obMenu() {
-  const done = SIM.opt.htSetup === 'done' && SIM.opt.cam;
-  const c = $('bHtCta');
-  if (!c) return;
-  c.className = 'htcta' + (done ? ' ok' : '');
-  $('htCtaT').innerHTML = done
-    ? obBi('✓ Kopf-Tracking ist eingerichtet', 'Head tracking is set up')
-    : obBi('Kopf-Tracking einrichten', 'Set up head tracking');
-  $('htCtaS').innerHTML = done
-    ? obBi('Startet mit jeder Fahrt. Hier nochmal üben.', 'Starts with every drive. Practise again here.')
-    : obBi(
-        'Dreh den Kopf wie im Auto – die Sicht dreht mit. 1 Minute, das Kamerabild bleibt auf deinem Gerät.',
-        ' Turn your head as in the car – the view turns with it. 1 minute, video stays on your device.',
-      );
-}
 export function obDriveStart() {
   const o = SIM.opt;
   OB.hudK = '';
+  OB.lostT = 0;
   if (o.cam && !HT.on && !HT.starting) htStart($('cam'), () => {});
   $('camstat').hidden = !o.cam;
   camViewShow(!!(o.cam && o.selfView && HT.on));
@@ -480,7 +568,6 @@ export function obHud() {
   const now = performance.now();
   if (now - OB.hudT < 250) return;
   OB.hudT = now;
-  const K = '<kbd>' + obKey('mirror') + '</kbd> <kbd>' + obKey('shL') + '</kbd> <kbd>' + obKey('shR') + '</kbd>';
   const st = HT.on ? (HT.face ? 'ok' : now - HT.seen > 1200 ? 'lost' : 'ok') : HT.starting ? 'wait' : 'off';
   if (OB.hudK === st) return;
   OB.hudK = st;
@@ -491,23 +578,67 @@ export function obHud() {
   el.innerHTML =
     '<i></i>' +
     (st === 'ok'
-      ? obBi('Kopf-Tracking aktiv', ' Head tracking on') +
-        '<button id="bRecenter" title="Geradeaus schauen, dann klicken · Look straight ahead, then click">' +
-        obBi('zentrieren', ' re-centre') +
+      ? obBi('Kamera aktiv', 'Camera on') +
+        '<button id="bRecenter" type="button" title="' +
+        tx('Geradeaus schauen, dann klicken', 'Look straight ahead, then click') +
+        '">' +
+        obBi('zentrieren', 're-centre') +
         ' <kbd>' +
         obKey('recenter') +
         '</kbd></button>'
       : st === 'lost'
-        ? obBi('Gesicht nicht erkannt – Tasten gelten:', ' Face lost – use keys:') + ' ' + K
+        ? obBi('Gesicht nicht erkannt', 'Face not found')
         : st === 'wait'
-          ? obBi('Kamera startet …', ' Camera starting …')
-          : obBi('Kamera aus – Tasten:', ' Camera off – keys:') + ' ' + K);
+          ? obBi('Kamera startet …', 'Camera starting …')
+          : obBi('Kamera aus', 'Camera off'));
   const b = $('bRecenter');
   if (b)
     b.onclick = () => {
       htCalibrate();
       b.blur();
     };
+}
+function faceState() {
+  if (HT.on && HT.face) return 'ok';
+  if (HT.on) return performance.now() - HT.seen > 1500 ? 'lost' : 'ok';
+  return HT.starting ? 'wait' : 'off';
+}
+export function faceGuardStep() {
+  if (CAM_FREE || SIM.mode === 'demo' || !SIM.opt.cam) return false;
+  const st = faceState();
+  if (SIM.state === 'drive' && st !== 'ok') {
+    SIM.state = 'look';
+    faceWaitShow(st);
+    return true;
+  }
+  if (SIM.state !== 'look') return false;
+  if (st === 'ok') {
+    $('faceWait').hidden = true;
+    SIM.state = 'drive';
+    SIM.acc = 0;
+    uiSfx('confirm');
+    return false;
+  }
+  faceWaitShow(st);
+  return true;
+}
+function faceWaitShow(st) {
+  if (OB.fwK === st && !$('faceWait').hidden) return;
+  OB.fwK = st;
+  const T = {
+    lost: [
+      'Wir sehen dich nicht',
+      'We can’t see you',
+      'Schau zum Bildschirm. Die Fahrt geht gleich weiter.',
+      'Look at the screen. The drive goes on right away.',
+    ],
+    wait: ['Kamera startet …', 'Camera starting …', 'Einen Moment bitte.', 'One moment please.'],
+    off: ['Kamera aus', 'Camera off', 'Ohne Kamera zählen keine Blicke.', 'Without the camera no checks count.'],
+  }[st];
+  $('fwT').innerHTML = obBi(T[0], T[1]);
+  $('fwS').innerHTML = obBi(T[2], T[3]);
+  $('bFwRetry').hidden = st !== 'off';
+  $('faceWait').hidden = false;
 }
 
 function obLookCue(ev) {
@@ -546,35 +677,67 @@ function obLookCue(ev) {
   } catch (err) {}
 }
 export function obBind() {
+  coachBind();
   window.addEventListener('fahrsim:look', obLookCue);
+  $('bObHello').onclick = obHelloDone;
   $('bObAllow').onclick = obAllow;
   $('bObRetry').onclick = obAllow;
-  for (const id of ['bObNoCam', 'bObNoCam2', 'bObNoCam3', 'bObNoCam4']) $(id).onclick = obNoCam;
-  $('bObKeysOk').onclick = () => obClose('menu');
   $('bObCal').onclick = obTryStart;
   $('bObSkipTry').onclick = obTrySkip;
-  $('obShowCv').onchange = () => {
-    $('obCv').style.visibility = $('obShowCv').checked ? 'visible' : 'hidden';
+  $('bObGo').onclick = obKeysDone;
+  $('bFwRetry').onclick = () => {
+    HT.err = '';
+    htStart($('cam'), () => {});
   };
-  $('bObRecal2').onclick = obTryStart;
-  $('bObTryDone').onclick = () => obShow('done');
-  $('bObExam').onclick = () => obClose('exam');
-  $('bObTrain').onclick = () => obClose('train');
-  $('bObMenu').onclick = () => obClose('menu');
+  $('bFwMenu').onclick = () => {
+    $('faceWait').hidden = true;
+    SIM.state = 'pause';
+    $('bMenu').click();
+  };
   $('obGain').oninput = () => {
     SIM.opt.htGain = +$('obGain').value;
     $('oGain').value = SIM.opt.htGain;
     saveOpt();
   };
-  $('bHtCta').onclick = () => obOpen();
-  $('bCal').onclick = () => obOpen('cal');
-  window.addEventListener('keydown', (ev) => {
-    if (!OB.open) return;
-    if (ev.code === 'Escape') {
-      obClose('menu');
-      return;
-    }
-    if (INPUT.map.recenter.includes(ev.code) && OB.pg === 'try') htCalibrate();
+  $('bCal').onclick = () => {
+    $('settings').hidden = true;
+    obOpen(null, 'cam');
+  };
+  busOn('consentDone', () => {
+    if (OB.open && OB.pg === 'hello') obHelloDone();
+  });
+  busOn('consentAsk', () => {
+    if (OB.open && OB.pg === 'hello') $('obHelloGo').hidden = true;
+    else if (!OB.open && SIM.state === 'menu' && !document.documentElement.classList.contains('booting'))
+      obOpen(null, 'hello');
+  });
+  busOn('bootDone', () => {
+    if (/[?&]onboard/.test(location.search) || (!CAM_FREE && obNeeded())) obOpen(null);
+  });
+  window.addEventListener(
+    'keydown',
+    (ev) => {
+      if (!OB.open) return;
+      if (OB.pg === 'keys' && !ev.repeat) {
+        const used = KEY_STEPS.some((s) => s.acts.some((a) => INPUT.map[a].includes(ev.code)));
+        if (used) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          obKeyPress(ev.code, true);
+          return;
+        }
+      }
+      if (ev.code === 'Escape' && OB.pg !== 'hello') {
+        ev.stopPropagation();
+        obCancel();
+        return;
+      }
+      if (INPUT.map.recenter.includes(ev.code) && OB.pg === 'try') htCalibrate();
+    },
+    true,
+  );
+  window.addEventListener('keyup', (ev) => {
+    if (OB.open && OB.pg === 'keys') obKeyPress(ev.code, false);
   });
   {
     const o = SIM.opt;
@@ -590,7 +753,6 @@ export function obBind() {
     if (o.htModeV !== 2) {
       o.htMode = 'direct';
       o.htModeV = 2;
-      if ($('oHtMode')) $('oHtMode').value = 'direct';
       saveOpt();
     }
   }
@@ -599,11 +761,7 @@ export function obBind() {
       $(id).hidden = false;
       $(id).onclick = () => {
         const n = htRecSave();
-        $(id).textContent = n + ' Bilder gespeichert · frames saved';
+        $(id).textContent = n + ' frames';
       };
     }
-  obMenu();
-  const q = location.search;
-  const first = !SIM.opt.htSetup && !/[?&]nointro/.test(q) && !navigator.webdriver;
-  if (first || /[?&]onboard/.test(q)) obOpen();
 }

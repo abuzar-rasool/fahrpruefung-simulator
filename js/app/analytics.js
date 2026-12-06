@@ -1,4 +1,4 @@
-import { busOn } from '../core/events.js';
+import { busEmit, busOn } from '../core/events.js';
 import { SIM } from '../core/state.js';
 import { MAP } from '../core/map.js';
 import { EX, exSummary } from '../sim/examiner.js';
@@ -496,10 +496,6 @@ function wire() {
     if (setting === 'lang') register({ app_lang: value });
     track('setting_changed', { setting, value });
   });
-  busOn('townStyleChanged', (value) => {
-    register({ town_style_choice: value });
-    track('town_style_changed', { value }, { send_instantly: true, transport: 'sendBeacon' });
-  });
   busOn('htStart', (result) => {
     if (result === 'granted') Object.assign(ht, { t0: performance.now(), found: false, lostAt: 0 });
     track('head_tracking_started', { result });
@@ -542,10 +538,12 @@ function showConsent() {
   if (!el) return;
   el.hidden = false;
   consentOpen(true);
+  busEmit('consentAsk');
   const close = (yes) => {
     setConsent(yes, 'banner');
     el.hidden = true;
     consentOpen(false);
+    busEmit('consentDone', yes);
   };
   $('consentYes').onclick = () => close(true);
   $('consentNo').onclick = () => close(false);

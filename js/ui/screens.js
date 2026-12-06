@@ -1,0 +1,292 @@
+import { SIM } from '../core/state.js';
+import { busEmit, busOn } from '../core/events.js';
+import { bindUiSounds, uiAudioUnlock, uiMusic, uiSfx } from '../audio/uisfx.js';
+import { $, $$, $1, bi, isEn, pick } from './dom.js';
+import { saveOpt } from './settings.js';
+import { obOpen } from './onboard.js';
+import { townRefresh } from './seedui.js';
+
+const MODE_NAME = {
+  exam: ['Prüfungsfahrt', 'Test drive'],
+  train: ['Üben', 'Practice'],
+  free: ['Freies Fahren', 'Free drive'],
+  demo: ['Zuschauen', 'Watch a drive'],
+};
+const VERDICT = {
+  pass: ['bestanden', 'passed'],
+  border: ['knapp', 'borderline'],
+  fail: ['nicht bestanden', 'not passed'],
+};
+const SUBS = ['settings', 'help', 'town'];
+const root = () => document.documentElement;
+
+export function continueLabel(opt) {
+  const last = opt.lastRun;
+  if (!opt.lastMode || !MODE_NAME[opt.lastMode])
+    return {
+      mode: 'exam',
+      kicker: ['Bereit?', 'Ready?'],
+      title: ['Prüfung starten', 'Start the test'],
+      sub: ['Beim ersten Mal zeigen wir dir jeden Schritt', 'The first time, we show you every step'],
+    };
+  const result = last && last.mode === 'exam' && VERDICT[last.verdict];
+  return {
+    mode: 'exam',
+    kicker: ['Willkommen zurück', 'Welcome back'],
+    title: ['Prüfung starten', 'Start the test'],
+    sub: result ? ['Zuletzt ' + result[0], 'Last time ' + result[1]] : ['Prüfungsfahrt', 'Test drive'],
+  };
+}
+
+let subFrom = 'menu';
+
+function menuOpen() {
+  return SIM.state === 'menu' && !$('menu').hidden;
+}
+function listScreen() {
+  if (menuOpen()) return 'menu';
+  if (SIM.state === 'pause' && !$('pause').hidden) return 'pause';
+  return '';
+}
+function subOpen() {
+  return SUBS.find((id) => !$(id).hidden);
+}
+function menuItems() {
+  const id = listScreen();
+  if (!id) return [];
+  return $$('#' + id + ' .mList button, #' + id + ' .mLinks button').filter(
+    (b) => !b.hidden && b.offsetParent !== null,
+  );
+}
+export function focusMenu() {
+  if (!listScreen() || root().classList.contains('booting') || !$('ob').hidden) return;
+  const first = menuItems()[0];
+  if (first) first.focus({ preventScroll: true });
+}
+export function refreshMenu() {
+  const c = continueLabel(SIM.opt);
+  $('bContinue').dataset.mode = c.mode;
+  $('contT').innerHTML = bi(c.title[0], c.title[1]);
+  $('contS').innerHTML = bi(c.sub[0], c.sub[1]);
+  $('mKicker').innerHTML = bi(c.kicker[0], c.kicker[1]);
+  for (const b of $$('#menu .mList .mode[data-mode]:not(.cont)')) b.hidden = b.dataset.mode === c.mode;
+}
+
+function openSub(id) {
+  subFrom = SIM.state === 'pause' ? 'pause' : 'menu';
+  $(subFrom).hidden = true;
+  for (const s of SUBS) $(s).hidden = s !== id;
+  $('bCal').hidden = subFrom === 'pause';
+  uiSfx('whoosh');
+  for (const id2 of ['bIntro', 'bHelpKeys', 'bHelpHt']) $(id2).hidden = subFrom === 'pause';
+  if (id === 'help') helpPanel('');
+  const first = $(id).querySelector('[aria-selected="true"], [aria-checked="true"], .mList .mode:not([hidden])');
+  if (first) first.focus({ preventScroll: true });
+  busEmit('screenOpened', id);
+}
+function helpPanel(which) {
+  for (const b of $$('#help [data-hpanel]')) b.setAttribute('aria-pressed', String(b.dataset.hpanel === which));
+  for (const sec of $$('#help [data-hp]')) sec.hidden = sec.dataset.hp !== which;
+  $1('#help .helpPanel').hidden = !which;
+}
+export function closeSub() {
+  if (!subOpen()) return;
+  for (const s of SUBS) $(s).hidden = true;
+  $(subFrom === 'pause' && SIM.state === 'pause' ? 'pause' : 'menu').hidden = false;
+  focusMenu();
+}
+function leaveSubFor(open) {
+  for (const s of SUBS) $(s).hidden = true;
+  open();
+}
+
+function bindTabs() {
+  const tabs = $$('#settings [role="tab"]');
+  const pick = (tab) => {
+    for (const t of tabs) t.setAttribute('aria-selected', String(t === tab));
+    for (const p of $$('#settings .panel')) p.hidden = p.dataset.panel !== tab.dataset.tab;
+  };
+  for (const t of tabs) t.addEventListener('click', () => pick(t));
+  $('settings')
+    .querySelector('.tabs')
+    .addEventListener('keydown', (ev) => {
+      const fwd = ev.key === 'ArrowDown' || ev.key === 'ArrowRight';
+      if (!fwd && ev.key !== 'ArrowUp' && ev.key !== 'ArrowLeft') return;
+      const i = tabs.indexOf(document.activeElement);
+      if (i < 0) return;
+      ev.preventDefault();
+      const next = tabs[(i + (fwd ? 1 : tabs.length - 1)) % tabs.length];
+      pick(next);
+      next.focus();
+      uiSfx('hover');
+    });
+}
+
+function bindKeys() {
+  window.addEventListener(
+    'keydown',
+    (ev) => {
+      if (SIM.remap || root().classList.contains('booting')) return;
+      if (ev.key === 'Escape' && subOpen()) {
+        ev.stopPropagation();
+        uiSfx('back');
+        closeSub();
+        return;
+      }
+      if (!listScreen() || (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp')) return;
+      const tag = document.activeElement && document.activeElement.tagName;
+      if (tag === 'INPUT' || tag === 'SELECT') return;
+      const items = menuItems();
+      if (!items.length) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      const i = items.indexOf(document.activeElement);
+      const step = ev.key === 'ArrowDown' ? 1 : -1;
+      items[i < 0 ? 0 : (i + step + items.length) % items.length].focus();
+    },
+    true,
+  );
+}
+
+export function applyLangText() {
+  const en = isEn();
+  for (const el of $$('[data-de]')) el.textContent = en ? el.dataset.en : el.dataset.de;
+  for (const el of $$('[title*=" · "], [data-bi-title]')) {
+    if (el.dataset.biTitle == null) el.dataset.biTitle = el.title;
+    el.title = pick(el.dataset.biTitle);
+  }
+  for (const el of $$('[aria-label*=" · "], [data-bi-aria]')) {
+    if (el.dataset.biAria == null) el.dataset.biAria = el.getAttribute('aria-label') || '';
+    el.setAttribute('aria-label', pick(el.dataset.biAria));
+  }
+  root().lang = en ? 'en' : 'de';
+  for (const b of $$('[data-lang-pick]')) b.setAttribute('aria-pressed', String(b.dataset.langPick === root().lang));
+}
+export function setLang(v) {
+  if (v !== 'de' && v !== 'en') return;
+  SIM.opt.lang = v;
+  document.body.className = 'lang-' + v;
+  root().dataset.lang = v;
+  if ($('oLang')) $('oLang').value = v;
+  applyLangText();
+  saveOpt();
+  busEmit('settingChanged', 'lang', v);
+}
+
+function bindBoot() {
+  const boot = $('boot');
+  if (!boot) return;
+  const html = root();
+  if (html.classList.contains('boot-skip')) {
+    boot.hidden = true;
+    html.classList.remove('booting');
+    setTimeout(() => busEmit('bootDone', { quick: true, skip: true }), 0);
+    return;
+  }
+  let done = false;
+  const go = () => {
+    if (done || !html.classList.contains('boot-ready')) return;
+    done = true;
+    uiAudioUnlock();
+    boot.classList.add('out');
+    html.classList.remove('booting');
+    setTimeout(() => {
+      boot.hidden = true;
+    }, 650);
+    uiSfx('reveal');
+    const quick = html.classList.contains('boot-quick');
+    busEmit('bootDone', { quick, skip: false });
+    if (menuOpen() && $('ob').hidden) uiMusic(true);
+    focusMenu();
+  };
+  const ready = () => {
+    if (done) return;
+    html.classList.add('boot-ready');
+    $('bootGo').disabled = false;
+    if (html.classList.contains('boot-quick')) go();
+    else $('bootGo').focus({ preventScroll: true });
+  };
+  window.addEventListener('glowlane:ready', ready);
+  if (html.dataset.boot === 'ready') ready();
+  $('bootGo').addEventListener('click', go);
+  boot.addEventListener('pointerdown', (ev) => {
+    if (ev.target instanceof Element && ev.target.closest('.seg')) return;
+    go();
+  });
+  window.addEventListener(
+    'keydown',
+    (ev) => {
+      if (done || boot.hidden) return;
+      if (['Tab', 'Shift', 'Control', 'Alt', 'Meta', 'Escape', 'CapsLock'].includes(ev.key)) return;
+      const t = ev.target;
+      if (t instanceof Element && t.closest('.seg') && (ev.key === 'Enter' || ev.key === ' ')) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      go();
+    },
+    true,
+  );
+  window.addEventListener('glowlane:lang', (ev) => setLang(ev instanceof CustomEvent ? ev.detail : ''));
+}
+
+function bindProgress() {
+  busOn('driveStart', (mode) => {
+    uiMusic(false);
+    SIM.opt.lastMode = mode;
+    saveOpt();
+  });
+  busOn('reportViewed', (r) => {
+    SIM.opt.lastRun = { mode: r.mode, verdict: r.verdict, at: Date.now() };
+    saveOpt();
+    uiSfx(r.verdict === 'pass' ? 'pass' : r.verdict === 'fail' ? 'fail' : 'select');
+  });
+  busOn('menu', () => {
+    for (const s of SUBS) $(s).hidden = true;
+    refreshMenu();
+    townRefresh();
+    if (!root().classList.contains('booting') && $('ob').hidden) uiMusic(true);
+    requestAnimationFrame(focusMenu);
+  });
+  busOn('pause', (on) => {
+    uiSfx(on ? 'whoosh' : 'back');
+    if (on) pauseFill();
+    else for (const s of SUBS) $(s).hidden = true;
+  });
+  busOn('settingChanged', (k) => {
+    if (k !== 'lang') return;
+    applyLangText();
+    townRefresh();
+  });
+}
+
+function pauseFill() {
+  const name = MODE_NAME[SIM.mode] || MODE_NAME.exam;
+  const time = $('scT') ? $('scT').textContent : '';
+  $('pMode').innerHTML = bi(name[0], name[1]) + (time ? ' · ' + time : '');
+  requestAnimationFrame(focusMenu);
+}
+
+export function bindScreens() {
+  bindUiSounds(document);
+  refreshMenu();
+  applyLangText();
+  $('bSettings').addEventListener('click', () => openSub('settings'));
+  $('bHelp').addEventListener('click', () => openSub('help'));
+  $('bPauseSet').addEventListener('click', () => openSub('settings'));
+  $('bSetBack').addEventListener('click', closeSub);
+  $('bHelpBack').addEventListener('click', closeSub);
+  $('bTown').addEventListener('click', () => openSub('town'));
+  $('bTownBack').addEventListener('click', closeSub);
+  for (const b of $$('#menu [data-lang-pick]')) b.addEventListener('click', () => setLang(b.dataset.langPick));
+  $('bIntro').addEventListener('click', () => {
+    $('help').hidden = true;
+  });
+  $('bHelpHt').addEventListener('click', () => leaveSubFor(() => obOpen(null, 'cam')));
+  $('bHelpKeys').addEventListener('click', () => leaveSubFor(() => obOpen(null, 'keys')));
+  for (const b of $$('#help [data-hpanel]'))
+    b.addEventListener('click', () => helpPanel(b.getAttribute('aria-pressed') === 'true' ? '' : b.dataset.hpanel));
+  bindTabs();
+  bindKeys();
+  bindProgress();
+  bindBoot();
+}

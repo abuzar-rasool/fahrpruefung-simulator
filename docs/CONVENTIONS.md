@@ -117,7 +117,11 @@ itself, and the explanations that are worth keeping go where they are reviewed a
     `GA` speed, `KO` communication, `FB` vehicle control and basic tasks.
   - Rules of the road name their source in the German text (StVO §, FeV, Fahraufgabenkatalog).
 - `exPraise(code, german, english)` for good driving; `exSay(german, english, icon)` for what the examiner says.
-- **Every text the player sees is German with English**, in simple words. Hints are one string, `'Deutsch · English'`.
+- **Every text the player sees is written in German and in English**, in simple words, and the player sees one of
+  them (`SIM.opt.lang`, `'de'` or `'en'`). In HTML, put both in `<span class="de">` and `<span class="en">`; the page
+  hides the other one. In code, use the helpers in `js/ui/dom.js`: `bi(de, en)` for HTML, `tx(de, en)` for text and
+  attributes, and `pick('Deutsch · English')` for hints that are kept as one string. Options in a `<select>` carry
+  `data-de` and `data-en`.
 - Every fault code that can happen often has a tip in `ui/tips.js`.
 
 ## Colours and logo

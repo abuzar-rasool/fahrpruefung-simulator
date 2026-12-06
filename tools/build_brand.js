@@ -6,9 +6,17 @@ const DIR = path.join(import.meta.dirname, '..', 'public', 'brand');
 
 const ICON_SIZES = [16, 32, 180, 192, 512];
 const LOGOS = [
-  { file: 'fahrsim-logo-dark', height: 144 },
-  { file: 'fahrsim-logo-light', height: 144 },
+  { file: 'glowlane-logo-dark', height: 144 },
+  { file: 'glowlane-logo-light', height: 144 },
 ];
+
+function viewBox(svgFile) {
+  const svg = fs.readFileSync(path.join(DIR, svgFile), 'utf8');
+  return svg
+    .match(/viewBox="([^"]+)"/)[1]
+    .split(/\s+/)
+    .map(Number);
+}
 
 async function render(page, svgFile, width, height, outFile) {
   const svg = fs.readFileSync(path.join(DIR, svgFile), 'utf8');
@@ -25,9 +33,10 @@ async function render(page, svgFile, width, height, outFile) {
 
 const browser = await launchBrowser();
 const page = await browser.newPage();
-for (const size of ICON_SIZES) await render(page, 'fahrsim-icon.svg', size, size, `fahrsim-icon-${size}.png`);
+for (const size of ICON_SIZES) await render(page, 'glowlane-icon.svg', size, size, `glowlane-icon-${size}.png`);
 for (const logo of LOGOS) {
-  const width = Math.round((logo.height * 272) / 72);
+  const [, , boxWidth, boxHeight] = viewBox(logo.file + '.svg');
+  const width = Math.round((logo.height * boxWidth) / boxHeight);
   await render(page, logo.file + '.svg', width, logo.height, logo.file + '.png');
 }
 await browser.close();

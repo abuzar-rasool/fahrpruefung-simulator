@@ -52,8 +52,8 @@ const TIPS = {
     'Only indicate when you really are turning, and cancel it afterwards.',
   ],
   speed: [
-    'Der Tacho darf die erlaubte Geschwindigkeit nicht überschreiten. Tipp: Begrenzer einschalten.',
-    'The speedometer must not go above the limit. Tip: switch on the speed limiter.',
+    'Der Tacho darf die erlaubte Geschwindigkeit nicht überschreiten. Tipp: öfter auf den Tacho schauen.',
+    'The speedometer must not go above the limit. Tip: check the speedometer more often.',
   ],
   lat: [
     'Vor der Kurve bremsen, nicht in der Kurve. Beim Abbiegen etwa 10 bis 20 km/h.',
