@@ -10,7 +10,7 @@ const fromRight = (arm, o) => cross(o, arm) > 0.5;
 const fromLeft = (arm, o) => cross(o, arm) < -0.5;
 const opposite = (arm, o) => dot(o, arm) < -0.7;
 const otherArms = (n, arm) => n.arms.filter((o) => o !== arm && o.canIn && !o.e.noAI && o.e.kind !== 'ramp');
-const connFrom = (n, o, turn) => (n.connMap[o.e.id] || []).find((c) => !c.bike && c.turn === turn) || null;
+const connFrom = (n, o, turn) => (n.connMap[o.e.id] || []).find((c) => !c.bike && !c.closed && c.turn === turn) || null;
 
 function arrive(n, o, c, eta, type = 'car', behind = null) {
   if (!c) return null;
@@ -128,7 +128,7 @@ export const SITUATIONS = [
       const L = main.find((o) => fromLeft(arm, o)) || main[0];
       const R = main.find((o) => o !== L);
       const straight = (o) =>
-        (n.connMap[o.e.id] || []).find((x) => !x.bike && x.out.id === (o === L ? R : L).e.id) || null;
+        (n.connMap[o.e.id] || []).find((x) => !x.bike && !x.closed && x.out.id === (o === L ? R : L).e.id) || null;
       const right = arrive(n, R, straight(R), eta + 1.6);
       return [arrive(n, L, straight(L), eta + 0.2), right, arrive(n, R, straight(R), eta + 4.0, 'bike', right)];
     },
