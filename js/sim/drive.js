@@ -43,6 +43,15 @@ export function startSimDrive(mode, keepConditions = false) {
   P.navEv.length = 0;
 }
 
+export function laneHeadingForKeySteering(ctl) {
+  if (!ctl.keySteer || SIM.opt.steer === 'mouse' || P.jx || EX.task || EX.inBay) return null;
+  if (EX.ab.zone != null) return typeof EX.ab.zone === 'number' ? 0 : null;
+  const loc = P.loc;
+  if (!loc || !P.e || loc.e !== P.e || SIM.offroad) return null;
+  const along = P.e.poly.at(loc.s);
+  return Math.atan2(along.dz, along.dx) + (P.dir ? Math.PI : 0);
+}
+
 export function driveStep(dt, ctl, looks) {
   if (AP.on) {
     const previousSpeed = P.v;
@@ -63,6 +72,8 @@ export function driveStep(dt, ctl, looks) {
         mouse: SIM.opt.steer === 'mouse',
         offroad: SIM.offroad,
         sens: SIM.opt.steerSens,
+        laneHeading: laneHeadingForKeySteering(ctl),
+        emergencyStop: !!EX.task && EX.task.type === 'gb' && EX.task.st === 2,
         isa: SIM.opt.isa && SIM.help ? (isFinite(EX.limitNow) ? EX.limitNow : 130) : 0,
         trans: SIM.opt.trans,
         wet: !!(SIM.env && SIM.env.wet),

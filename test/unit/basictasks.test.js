@@ -221,7 +221,7 @@ function emergencyStop(pedals) {
   EX.started = true;
   const task = (EX.task = { type: 'gb', st: 2, t0: EX.t, d0: EX.dist, react: null });
   for (let frame = 0; frame < 400 && EX.task === task; frame++) {
-    playerStep(DT, { trans: 'auto' }, pedals(frame * DT));
+    playerStep(DT, { trans: 'auto', emergencyStop: true }, pedals(frame * DT));
     updatePlayerNav(P);
     exStep(DT);
   }
