@@ -14,24 +14,14 @@ import { SIGN_IMG } from '../data/signs.js';
 
 const PIC_ONLY = /^(parkhaus|wild|bumps|slip|signals|danger|peds|bikewarn|walk|narrowR)$/;
 const SIGN_PICS = {};
-function loadSignImages(done) {
-  const codes = Object.keys(SIGN_IMG);
-  let n = codes.length;
-  if (!n) {
+function loadSignImage(code, done) {
+  const im = new Image();
+  im.onload = () => {
+    SIGN_PICS[code] = im;
     done();
-    return;
-  }
-  for (const k of codes) {
-    const im = new Image();
-    im.onload = () => {
-      SIGN_PICS[k] = im;
-      if (--n === 0) done();
-    };
-    im.onerror = () => {
-      if (--n === 0) done();
-    };
-    im.src = SIGN_IMG[k];
-  }
+  };
+  im.onerror = () => done();
+  im.src = SIGN_IMG[code];
 }
 
 const LAMP_PROPS = !!MODELS_PROPS.street;
@@ -2417,14 +2407,8 @@ function buildAutobahn(B) {
 }
 
 export const MG = { cockpit: null, carPaint: null, carGlass: null, tr: null };
-export function loadModels(done) {
-  const TK = Object.keys(MODELS_TRAFFIC);
+export function loadModels(done, onItem) {
   const L = new GLTFLoader();
-  let n = 3 + TK.length;
-  const fin = () => {
-    if (--n === 0) done();
-  };
-  loadSignImages(fin);
   const buf = (b64) => {
     const s = atob(b64);
     const u = new Uint8Array(s.length);
@@ -2442,20 +2426,27 @@ export function loadModels(done) {
     }
     return g;
   };
-  try {
+  const glb = (data, use) => (fin) =>
     L.parse(
-      buf(MODELS.cockpit),
+      buf(data),
       '',
       (g) => {
-        MG.cockpit = g.scene;
+        use(g);
         fin();
       },
       () => fin(),
     );
-    L.parse(
-      buf(MODELS.car),
-      '',
-      (g) => {
+  const jobs = [
+    ...Object.keys(SIGN_IMG).map((k) => ({ size: SIGN_IMG[k].length, run: (fin) => loadSignImage(k, fin) })),
+    {
+      size: MODELS.cockpit.length,
+      run: glb(MODELS.cockpit, (g) => {
+        MG.cockpit = g.scene;
+      }),
+    },
+    {
+      size: MODELS.car.length,
+      run: glb(MODELS.car, (g) => {
         g.scene.traverse((o) => {
           if (o.isMesh) {
             if (/Glass/.test(o.material.name)) MG.carGlass = o.geometry;
@@ -2463,27 +2454,46 @@ export function loadModels(done) {
           }
         });
         if (!MG.carGlass) MG.carPaint = null;
+      }),
+    },
+    ...Object.keys(MODELS_TRAFFIC).map((k) => ({
+      size: MODELS_TRAFFIC[k].length,
+      run: glb(MODELS_TRAFFIC[k], (g) => {
+        const m = {};
+        g.scene.traverse((o) => {
+          if (o.isMesh) m[o.name] = rgb(o.geometry);
+        });
+        (MG.tr = MG.tr || {})[k] = m;
+      }),
+    })),
+  ];
+  const total = jobs.reduce((sum, job) => sum + job.size, 0);
+  let left = jobs.length;
+  let loaded = 0;
+  const finisher = (job) => {
+    let called = false;
+    return () => {
+      if (called) return;
+      called = true;
+      loaded += job.size;
+      if (onItem) onItem(loaded, total);
+      if (--left === 0) done();
+    };
+  };
+  const start = (first) => {
+    const t0 = performance.now();
+    let i = first;
+    while (i < jobs.length && performance.now() - t0 < 12) {
+      const fin = finisher(jobs[i++]);
+      try {
+        jobs[i - 1].run(fin);
+      } catch (e) {
         fin();
-      },
-      () => fin(),
-    );
-    for (const k of TK)
-      L.parse(
-        buf(MODELS_TRAFFIC[k]),
-        '',
-        (g) => {
-          const m = {};
-          g.scene.traverse((o) => {
-            if (o.isMesh) m[o.name] = rgb(o.geometry);
-          });
-          (MG.tr = MG.tr || {})[k] = m;
-          fin();
-        },
-        () => fin(),
-      );
-  } catch (e) {
-    done();
-  }
+      }
+    }
+    if (i < jobs.length) setTimeout(() => start(i), 0);
+  };
+  start(0);
 }
 export const VR = { max: 340, d: null, col: null };
 function carShape(pts, depth) {

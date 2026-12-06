@@ -6,8 +6,9 @@ export const SIM = {
   last: 0,
   speed: 1,
   frame: 0,
+  obStage: false,
   opt: {
-    lang: 'both',
+    lang: '',
     fb: 'subtle',
     exFb: true,
     seatH: 0,

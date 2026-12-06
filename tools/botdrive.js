@@ -9,7 +9,9 @@ const bot = fs.readFileSync(path.join(ROOT, 'tools', 'testbot.js'), 'utf8');
 
 const srv = await serve();
 const br = await browser();
-const page = await (await br.newContext({ viewport: { width: 1280, height: 800 }, bypassCSP: true })).newPage();
+const page = await (
+  await br.newContext({ viewport: { width: 1280, height: 800 }, bypassCSP: true, locale: 'de-DE' })
+).newPage();
 let errs = [];
 page.on('pageerror', (e) => errs.push(String(e)));
 page.on('console', (m) => {

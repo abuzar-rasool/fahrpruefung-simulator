@@ -1,4 +1,4 @@
-import { clamp, kmh, ms, wrapPi } from '../core/util.js';
+import { clamp, ms, wrapPi } from '../core/util.js';
 import { TR } from './traffic.js';
 
 export const CAR = { L: 2.63, len: 4.3, wid: 1.8, cRear: 1.3, maxSteer: 0.61, ratio: 14.5, eye: [1.28, 1.24, -0.37] };
@@ -33,7 +33,6 @@ export function playerReset(x, z, h, v) {
     rpm: 850,
     gearNo: 1,
     shiftT: 0,
-    limiter: 0,
     acc: 0,
     thrEff: 0,
     steerT: 0,
@@ -93,7 +92,7 @@ export function playerAction(act) {
       }
       P.gear = to;
     }
-  } else if (act === 'lim') P.limiter = P.limiter ? 0 : Math.max(30, Math.round(kmh(Math.abs(P.sv)) / 10) * 10);
+  }
   if (act === 'indL' || act === 'indR') P.indArm = false;
 }
 
@@ -214,7 +213,7 @@ export function playerStep(dt, opt, ctl) {
   if (P.gearDenied > 0) P.gearDenied -= dt;
   if (P.grind > 0) P.grind -= dt;
   let thr = P.throttle;
-  const limK = P.limiter || opt.isa || 0;
+  const limK = opt.isa || 0;
   let overLim = 0;
   P.limEff = limK;
   if (limK && !kick) {

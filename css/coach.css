@@ -1,0 +1,311 @@
+#coach {
+  position: fixed;
+  left: 50%;
+  bottom: 126px;
+  z-index: 4;
+  width: max-content;
+  max-width: min(600px, calc(100vw - 32px));
+  padding: 10px 10px 10px 12px;
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  border: 1px solid var(--line);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.38);
+  color: var(--ink);
+  pointer-events: none;
+  transform: translateX(-50%);
+  animation: coachIn 420ms var(--ease);
+  transition:
+    opacity 400ms var(--ease),
+    transform 400ms var(--ease),
+    border-color var(--t-med) var(--ease),
+    box-shadow var(--t-med) var(--ease);
+}
+#coach[hidden] {
+  display: none;
+}
+#coach.out {
+  opacity: 0;
+  transform: translate(-50%, 8px);
+}
+@keyframes coachIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 12px);
+  }
+}
+
+#coach .cProg {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+  margin: 0 2px 9px;
+}
+#coach .cProg i {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--line);
+  transition:
+    background-color var(--t-med) var(--ease),
+    box-shadow var(--t-med) var(--ease);
+}
+#coach .cProg i.on {
+  background: var(--brand);
+  box-shadow: 0 0 8px var(--brand-glow);
+}
+
+#coach .cRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+#coach .cIc {
+  flex: none;
+  width: 26px;
+  height: 26px;
+}
+#coach .cIc svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+#coach .cIc circle {
+  fill: transparent;
+  stroke: var(--brand);
+  stroke-width: 1.6;
+  opacity: 0.7;
+  transform-origin: 12px 12px;
+  animation: coachWait 1.6s ease-in-out infinite;
+  transition:
+    fill var(--t-fast) var(--ease),
+    opacity var(--t-fast) var(--ease);
+}
+#coach .cIc path {
+  fill: none;
+  stroke: var(--brand-ink);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 16;
+  stroke-dashoffset: 16;
+  transition: stroke-dashoffset 260ms 80ms var(--ease);
+}
+@keyframes coachWait {
+  50% {
+    transform: scale(0.82);
+    opacity: 0.35;
+  }
+}
+#coach.ok .cIc {
+  animation: coachPop 380ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+#coach.ok .cIc circle {
+  fill: var(--brand);
+  opacity: 1;
+  animation: none;
+}
+#coach.ok .cIc path {
+  stroke-dashoffset: 0;
+}
+@keyframes coachPop {
+  from {
+    transform: scale(0.6);
+  }
+}
+
+#coach .cMain {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+#coach .cMain.in {
+  animation: coachStepIn 300ms var(--ease);
+}
+@keyframes coachStepIn {
+  from {
+    opacity: 0;
+    transform: translateX(6px);
+  }
+}
+#coach .cTxt {
+  margin: 0;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--ink);
+}
+body.lang-both #coach .cTxt > .en {
+  display: block;
+  margin-top: 2px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--dim);
+}
+#coach .cTxt small {
+  display: block;
+  margin-top: 3px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--dim);
+}
+body.lang-both #coach .cTxt small .en::before {
+  content: ' · ';
+}
+#coach .cKeys {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+#coach kbd {
+  font-size: 13px;
+  line-height: 1.75;
+  padding: 0 8px;
+  white-space: nowrap;
+  transition:
+    background-color var(--t-fast) var(--ease),
+    border-color var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease);
+}
+body.lang-both #coach kbd .en {
+  display: none;
+}
+#coach kbd.got {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: var(--brand-ink);
+}
+
+#coach .cSkip {
+  flex: none;
+  min-height: 32px;
+  margin-left: 2px;
+  padding: 0 6px 0 14px;
+  border: 0;
+  border-left: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+  color: var(--mute);
+  font: 600 12.5px var(--ui);
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: color var(--t-fast) var(--ease);
+}
+#coach .cSkip:hover,
+#coach .cSkip:focus-visible {
+  color: var(--ink);
+}
+body.lang-both #coach .cSkip .en::before {
+  content: ' · ';
+}
+
+#coach.end {
+  border-color: color-mix(in srgb, var(--brand) 45%, transparent);
+  box-shadow:
+    0 0 0 1px var(--brand-glow),
+    0 14px 40px -10px var(--brand-glow);
+}
+#coach.end .cSkip {
+  display: none;
+}
+#coach.end .cTxt {
+  font-size: 16px;
+}
+
+#drive.coaching #hint {
+  bottom: 204px;
+}
+
+@media (max-width: 600px) {
+  #coach {
+    bottom: 100px;
+  }
+  #drive.coaching #hint {
+    bottom: 178px;
+  }
+}
+html.touch #coach {
+  bottom: 176px;
+}
+html.touch #drive.coaching #hint {
+  bottom: 254px;
+}
+
+#htOffer {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 14px 0 0;
+  padding: 10px 10px 10px 14px;
+  border-radius: var(--r-md);
+  border: 1px solid color-mix(in srgb, var(--brand) 28%, transparent);
+  background: color-mix(in srgb, var(--brand) 7%, var(--surface));
+  animation: htOfferIn 480ms 450ms var(--ease) both;
+}
+#htOffer[hidden] {
+  display: none;
+}
+@keyframes htOfferIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+#htOffer .hoIc {
+  flex: none;
+  width: 34px;
+  height: 34px;
+}
+#htOffer .hoIc svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: var(--dim);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#htOffer .hoIc .ar {
+  stroke: var(--brand);
+}
+#htOffer .hoTxt {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ink);
+}
+#htOffer .kicker {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 11px;
+  letter-spacing: 0.18em;
+}
+body.lang-both #htOffer .hoTxt > .en {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--dim);
+}
+#htOffer .hoAct {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+@media (max-width: 600px) {
+  #htOffer {
+    flex-wrap: wrap;
+  }
+  #htOffer .hoAct {
+    width: 100%;
+  }
+  #htOffer .hoAct .btn {
+    flex: 1;
+  }
+}

@@ -2,7 +2,7 @@
 
 Fahrprüfung Simulator is a static web page: plain ES modules with three.js from npm, built by Vite (`npm run build`)
 and served by the Vite dev server while developing (`npm start`); no framework. The code has no comments (see [CONVENTIONS.md](CONVENTIONS.md#no-comments-in-code)):
-this document, the tests and the commit history explain it. `index.html` loads `js/app/main.js`; every other file is reached through imports.
+this document, the tests and the commit history explain it. `index.html` loads `js/app/entry.js`; every other file is reached through imports.
 
 ## Layers
 
@@ -16,13 +16,37 @@ from a layer below. ESLint checks every import; the layer rule is kept by review
 | input | `js/input/` | Keyboard and gamepad (`controls.js`), head tracking (`headtrack.js`), where the driver looks (`look.js`) | rendering, screens |
 | render | `js/render/` | three.js: the town (`world.js`), the scenery (`scenery.js`), light and weather (`env.js`), the cockpit, the camera (`view.js`) | screens |
 | audio | `js/audio/` | Engine and effects, the examiner's voice | screens |
-| ui | `js/ui/` | Screens: menu, settings, heads-up display, report, head-tracking setup, town number | the app layer |
+| ui | `js/ui/` | Screens: loading gate, menu, pause, settings and help (`screens.js`), first-visit setup and camera gate (`onboard.js`), heads-up display, report, route settings | the app layer |
 | app | `js/app/` | Start-up (`boot`), the game loop (`frame`, `step`), starting a drive, keyboard shortcuts | — |
 | data | `js/data/` | Generated data: 3D models, textures, the voice table (made by the scripts in `tools/`) | everything (no imports) |
 | dev | `js/dev/` | Developer tools: the live drive log (`?live`) and test access (`?debug`, automated tests) | — (never imported by the game) |
 
 The **simulation runs without a browser.** `core`, `sim` and `input` import nothing from `render`, `ui` or `app`, so the
 tests import them in Node directly, and a whole exam can run headless (`test/integration/demo-drive.test.js`).
+
+## Start-up
+
+```
+app/entry.js                                   small first chunk, runs at once
+  ├─ download stage    streams the chunks main.js needs (byte counts written in by vite.config.js), then import('./main.js')
+  └─ app/main.js  boot()                       phone gate, settings, analytics, input, the town and route
+       └─ app/preload.js  preload(onProgress)
+            ├─ models    render/world.js  loadModels(done, onItem)   GLB models and sign images, by data size
+            ├─ world     render/view.js   init3D(), then the env textures (render/env.js envTexturesReady)
+            ├─ shaders   render/view.js   warmUp()   compile every material for the screen and a mirror, then one render()
+            └─ audio     audio/sound.js   voicePrefetch()   the opening examiner lines in the chosen language (started at once)
+       then camApply, key layout, town number box, loadDone(), requestAnimationFrame(frame)
+```
+
+Each update goes through `loadProgress` (`app/progress.js`) as `{ stage, label: { de, en }, done, total, fraction }`:
+`fraction` runs from 0 to 1 over all stages and never goes back; the shares are `LOAD_WEIGHTS`. It is sent on the bus
+(`loadProgress`) and as the DOM event `glowlane:load`, because the loading screen in `index.html` (`public/boot.js`)
+starts before any game code. At the end `loadDone` sets `<html data-boot="ready">`, emits `loaded` with the measured
+times (`{ ms, sincePageStart, stages, failed }`, also as `performance.measure` entries named `preload:<stage>`) and
+dispatches `glowlane:ready`. The phone gate does the same with `{ phoneGate: true }`. Every wait has a time limit and a
+failing stage is only logged, so the game still starts; the frame loop is not started when building the world failed.
+The build puts each `js/data/` file and three.js in its own chunk, so each stays in the browser cache (also in private
+windows) and between releases. Under `npm start` the download stage has no byte count (`total` 0).
 
 ## One frame
 
@@ -51,7 +75,7 @@ Lower layers never import higher ones. When they need to reach up, they use one 
 - **Registered hooks.** Traffic needs to know where parked cars may stand, which only the 3D scenery knows; the
   scenery registers `setKerbCheck(kerbBlocked)` when it loads. Headless, there is no check.
 - **The event bus** (`core/events.js`): `busEmit` / `busOn` with the events `beforeDrive`, `driveStart`, `step`,
-  `fault`, `examEnd`, `menu`. Optional parts follow the drive this way (the live log); a failing listener never
+  `fault`, `examEnd`, `menu`, and while loading `loadProgress` and `loaded` (see [Start-up](#start-up)). Optional parts follow the drive this way (the live log); a failing listener never
   breaks the game.
 - **App actions for screens** (`ui/actions.js`): the menu calls `APP.startDrive(mode)`; `app/main.js` fills `APP`
   in at start-up.
@@ -89,3 +113,46 @@ with `?debug`, so tests and the browser console can reach the game.
 grep -rn "^import" js/core js/sim       # must show only core/ and sim/ (and input/ is not allowed here)
 grep -rn "^import" js/ui js/render js/audio | grep "/app/"   # must be empty
 ```
+
+## Loading screen, first visit and menus
+
+`index.html` shows `#boot` before any module runs. `public/boot.js` is a small classic script (no module, so it runs
+first): it picks the language (saved, or from the browser) and draws the progress bar from the `glowlane:load` and
+`glowlane:ready` window events. The picture behind it is a real render of the town, `public/brand/glowlane-boot.webp`,
+made by `npm run boot-still`.
+
+`js/ui/screens.js` owns the "continue" press (unlocks audio, fades the screen out, emits `bootDone`), the menu's
+Continue button (`SIM.opt.lastMode`, `SIM.opt.lastRun`), the pause, Settings and Help screens, keyboard navigation,
+the language switch (`setLang`, `applyLangText`) and the menu sounds (`js/audio/uisfx.js`). The loading screen, the
+first-visit setup, the menu, the pause, Settings and Help all use one layout, `.stage` in `css/stage.css`.
+
+`js/ui/onboard.js` runs the first-visit setup after `bootDone`. It starts at the first step that is not done yet:
+
+| Step | Pages | Done when |
+|---|---|---|
+| Start | `hello`: the practice-game note and, if analytics is on, the consent question (`#consent`, asked by `app/analytics.js` through `consentAsk`/`consentDone`) | `SIM.opt.discV` and a consent answer |
+| Camera | `why`, `load`, `err`, `prev` (face check), `try` (four looks in the cockpit) | `SIM.opt.cam` and `SIM.opt.htSetup === 'done'` |
+| Controls | `keys`: press each key once | `SIM.opt.keysDone` |
+
+**The camera is required.** `app/main.js` sets `APP.startDrive` to `obGate(mode, startDrive)`: without a set-up
+camera, every way into a drive (menu, Continue, Drive again, `?go=`) opens the camera step first and then the drive.
+During a drive, `faceGuardStep()` switches `SIM.state` to `'look'` when the camera does not see the face for 1.5 s
+(or is off) and shows `#faceWait`; the simulation does not step until the face is back. The look keys (M, Z, X) only
+work when `INPUT.lookKeys` is true, which `main.js` sets only under `navigator.webdriver`, `?nointro` or `?debug`
+(`CAM_FREE`), so the automated tests and the test bot still drive without a camera. Those also skip the loading
+screen and the setup; `?onboard` opens the setup anyway. With `?go=` the loading screen continues by itself.
+
+The town is chosen in the menu (`#town`, `js/ui/seedui.js`, `SIM.opt.townStyle`). A new town needs a fresh page,
+because the 3D town is built once at start-up: `newTownGate` shows `#boot` again in its quick form ("Getting your
+drive ready" with the town name) and loads `?seed=…&go=<mode>`; on that page `public/boot.js` keeps the same quick
+look and the drive starts by itself.
+
+Behind the menu and the setup pages a model drive runs by itself: `app/main.js` starts the demonstration driver on
+the current town (`menuDemoStart`, without the examiner's callbacks, so nothing is spoken, shown or counted) and
+restarts it at the end of the route. In the menu, `js/render/attract.js` replaces the cockpit view with slow camera shots of the car and the town that follow the moving car
+(`attractMode()` in `view.js`, also behind the setup pages except the cockpit practice). The first frame of a drive
+returns to the driver camera. The first test drive is coached step by step by `js/ui/coach.js` (the real
+pull-out routine first: handbrake, signal, mirror and shoulder check, then gas, steering and brakes).
+
+Styles: tokens in `css/theme.css`, shared components in `css/ui.css`, the full-screen screens in `css/stage.css`, the
+coach in `css/coach.css`.

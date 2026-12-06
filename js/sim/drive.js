@@ -22,9 +22,9 @@ function clearAround(x, z, r) {
   TR.peds = TR.peds.filter((w) => hyp(w.x - x, w.z - z) > r);
 }
 
-export function startSimDrive(mode) {
+export function startSimDrive(mode, keepConditions = false) {
   buildMap();
-  rollConditions();
+  if (!keepConditions) rollConditions();
   TR.density = +SIM.cond.dens;
   const e = MAP.edges[START.edge];
   const c = e.poly.at(START.s);

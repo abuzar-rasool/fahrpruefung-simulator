@@ -1,12 +1,13 @@
 import { SIM } from '../core/state.js';
 import { busEmit } from '../core/events.js';
 import { INPUT } from '../input/controls.js';
-import { obBind, obMenu } from './onboard.js';
+import { obBind } from './onboard.js';
 import { speakStop } from '../audio/sound.js';
-import { $, $$ } from './dom.js';
+import { $, $$, tx } from './dom.js';
 import { camApply, keyLabel, renderKeys, saveOpt } from './settings.js';
 import { showReport } from './report.js';
 import { APP } from './actions.js';
+import { bindScreens } from './screens.js';
 
 function introBind() {
   const pages = $$('#intro .pg');
@@ -22,7 +23,7 @@ function introBind() {
     });
     $('introN').textContent = i + 1 + ' / ' + pages.length;
     $('bIntroPrev').style.visibility = i ? 'visible' : 'hidden';
-    $('bIntroNext').textContent = i === pages.length - 1 ? 'Los geht’s · Start' : 'Weiter · Next';
+    $('bIntroNext').textContent = i === pages.length - 1 ? tx('Los geht’s', 'Start') : tx('Weiter', 'Next');
     for (const el of $$('#intro [data-key]')) el.textContent = kl(el.dataset.key);
   };
   const open = () => {
@@ -52,19 +53,18 @@ function introBind() {
   };
   $('bIntroSkip').onclick = () => close(true);
   SIM.introOpen = open;
-  if (!SIM.opt.introSeen && SIM.opt.htSetup && !/[?&]nointro/.test(location.search) && !navigator.webdriver) open();
 }
 export function bindMenu() {
-  for (const b of $$('.mode'))
+  for (const b of $$('.mode[data-mode]'))
     b.onclick = () => {
       busEmit('modeSelected', b.dataset.mode);
       APP.startDrive(b.dataset.mode);
     };
   introBind();
+  bindScreens();
   $('bTip').onclick = tipClose;
   $('bTipOff').onclick = () => {
     SIM.opt.fb = 'subtle';
-    $('oFb').value = 'subtle';
     saveOpt();
     tipClose();
   };
@@ -84,7 +84,6 @@ export function toMenu() {
   for (const id of ['pause', 'crash', 'report', 'drive', 'tip']) $(id).hidden = true;
   $('menu').hidden = false;
   renderKeys();
-  obMenu();
   camApply();
 }
 export function tipClose() {

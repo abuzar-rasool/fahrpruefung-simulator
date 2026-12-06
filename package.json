@@ -18,7 +18,8 @@
     "coverage": "node --test --experimental-test-coverage --test-coverage-include='js/**' --test-coverage-exclude='js/data/**' test/unit/*.test.js test/integration/*.test.js",
     "build": "sh tools/make_dist.sh",
     "preview": "npm run build && vite preview",
-    "brand": "node tools/build_brand.js"
+    "brand": "node tools/build_brand.js",
+    "boot-still": "node tools/build_boot_still.js"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

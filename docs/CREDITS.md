@@ -16,6 +16,44 @@ The simulator synthesizes the church bells, tram, bus and birds locally with Web
 `js/audio/city-clips.js` are original project code and share its licensing status. There are no voices outside shops
 or at the school.
 
+## Audio generated with ElevenLabs (`public/audio/ui/*.m4a`)
+
+The menu music bed and the menu sounds were generated with ElevenLabs on a paid (Creator) plan in December 2026,
+then trimmed, looped, faded, peak-normalised to -1.5 dBFS and encoded as AAC-LC 44.1 kHz (afconvert). The game sets
+each file's playback gain in `js/audio/uisfx.js` so it sits at the K-weighted level of the procedural sound it
+replaces (measured by rendering both in Chrome). Every kind keeps its procedural sound as fallback.
+
+Licence facts as checked on 6 December 2026 (terms "Last updated: 09 October 2026"):
+
+- Paid plans include a commercial licence; output of Beta Services may not be used commercially. None of the models
+  used here is labelled beta. https://elevenlabs.io/docs/help-center/legal/can-i-publish-the-content-i-generate-on-the-platform
+- Sound effects (ElevenCreative Terms, Exhibit 4): output may be used in games and applications where the plan
+  permits commercial use, only combined with other material; it may not be distributed on a standalone basis, as
+  isolated audio files or samples, or in a sound library. No attribution is required.
+  https://elevenlabs.io/creative-terms
+- Music (Eleven Music Terms, Creator plan): "For Individual Use Only"; all online and offline commercial use except
+  film, TV, radio and Studio Games; no attribution required. A Studio Game is a monetised game that is not an Indie
+  Game; an Indie Game has made under $500,000 since release, from a developer whose game revenue was under
+  $1,000,000 in its last financial year. If the game stops qualifying, there are 60 days to move to a plan that
+  allows Studio Games. https://elevenlabs.io/eleven-music-model-specific-terms
+- To check before release: whether serving these files from a public repository or as separately fetchable files
+  counts as "isolated audio files", and whether the Creator plan's individual-use rule fits how the game is
+  published.
+
+| File | Length | Model | Settings | Prompt | Processing |
+|---|---|---|---|---|---|
+| `menu-bed.m4a` | 46.0 s (loop 0.5 s to 45.5 s) | `music_v2_5` | 58 s, instrumental, mp3_44100_128 | Calm minimal ambient electronic bed for a late-night drive menu screen. Warm soft analog-style pads, gentle sustained chords in D major, a subtle slow pulse of muted low synth at 76 BPM, airy high shimmer, cool and clean. Constant steady energy from start to end, no intro, no build, no outro, no fade, no drums, no melody, no lead, no vocals, sparse and spacious, designed to loop seamlessly. | 57 beats (45.0 s) from 0.75 s, 2 s equal-power crossfade of the tail into the head, 0.5 s of wrap-around padding on both ends so the loop points sit inside periodic audio; 80 kbps stereo |
+| `reveal.m4a` | 1.6 s | `eleven_text_to_sound_v3` | 2.0 s, influence 0.55 | Gentle airy swell resolving into a soft clean two-note glassy chime, modern premium car welcome sound, calm night, refined and minimal, no music, no voice | from onset, 0.4 s fade-out; mono 80 kbps |
+| `pass.m4a` | 1.6 s | `eleven_text_to_sound_v3` | 2.0 s, influence 0.55 | Warm satisfying success chime, soft rising major chord of glassy bell tones with gentle shimmer, premium and calm, not cartoonish, no voice | 0.4 s fade-out; stereo 128 kbps |
+| `fail.m4a` | 1.5 s | `eleven_text_to_sound_v3` | 2.0 s, influence 0.55 | Gentle soft descending two-note muted tone over a warm low pad, calm and kind, not harsh, not mocking, premium interface, no voice | from onset, 0.35 s fade-out; mono 80 kbps |
+| `confirm.m4a` | 0.8 s | `eleven_text_to_sound_v3` | 1.2 s, influence 0.6 | Refined modern car start-up confirmation: a soft low damped thump followed by a gentle warm rising tonal swell, clean and premium, quiet night, no engine roar, no beep, no music | from onset, 0.25 s fade-out; stereo 128 kbps; the game layers the procedural shimmer on top |
+| `whoosh.m4a` | 0.4 s | `eleven_text_to_sound_v3` | 0.6 s, influence 0.6 | Soft airy swipe whoosh for a modern interface screen transition, smooth gentle air movement, clean, no tone, no music | 0.12 s fade-out; stereo 128 kbps |
+| `error.m4a` | 0.4 s | `eleven_text_to_sound_v3` | 0.5 s, influence 0.7 | Soft muted double low tap, gentle negative feedback of a premium car touchscreen, dry, not a harsh buzzer, no music | 0.12 s fade-out; mono 80 kbps |
+| `select.m4a` | 140 ms | `eleven_text_to_sound_v3` | 0.5 s, influence 0.75 | Premium car dashboard push button press, soft tactile click with a subtle low damped thump, dry, clean, modern luxury interior, no beep, no music | the main click only, 60 ms fade-out; mono 80 kbps |
+| `back.m4a` | 115 ms | derived from the `select` recording | | | pitched down 3 semitones, 3.5 kHz low-pass, 50 ms fade-out; mono 80 kbps |
+| `toggle.m4a` | 75 ms | `eleven_text_to_sound_v3` | 0.5 s, influence 0.8 | Small precise rocker switch click in a premium car interior, crisp dry tick with a tiny mechanical detent, no beep, no music | the click only, 35 ms fade-out; mono 80 kbps |
+| `hover.m4a` | 35 ms | derived from the `toggle` recording | | | 1.8 kHz high-pass, 20 ms fade-out; mono 80 kbps |
+
 ## Examiner voice (`public/audio/*.m4a`)
 
 One male examiner voice per language, rendered with Piper TTS (MIT, https://github.com/rhasspy/piper). Every sentence

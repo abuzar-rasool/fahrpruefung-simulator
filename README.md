@@ -1,8 +1,10 @@
 <div align="center">
 
-<img src="docs/images/drive.jpg" alt="Driving through a German town in the simulator, with the examiner's instruction and the sat-nav" width="100%">
+<img src="docs/images/drive.jpg" alt="A test drive through a German town: the examiner says to turn left at the next junction" width="100%">
 
-<h1>Fahrprüfung Simulator</h1>
+<h1>Glowlane</h1>
+
+<p><em>Fahrprüfung-Simulator · Klasse B</em></p>
 
 <p><strong>Practise the German driving test (Klasse B) in your browser, with an examiner who watches every mirror check and shoulder check.</strong></p>
 
@@ -12,7 +14,7 @@
   <img alt="No install" src="https://img.shields.io/badge/install-none-2f855a">
   <img alt="German and English" src="https://img.shields.io/badge/language-Deutsch_%C2%B7_English-c05621">
   <a href="https://github.com/abuzar-rasool/fahrpruefung-simulator/releases/tag/v1.3.1"><img alt="Release v1.3.1" src="https://img.shields.io/badge/release-v1.3.1-2b6cb0"></a>
-  <img alt="Tests" src="https://img.shields.io/badge/tests-205_logic_%C2%B7_41_browser-2f855a">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-224_logic_%C2%B7_41_browser-2f855a">
   <img alt="Logic coverage" src="https://img.shields.io/badge/logic_coverage-88%25-2f855a">
   <img alt="Licence" src="https://img.shields.io/badge/licence-all_rights_reserved-4a5568">
 </p>
@@ -64,7 +66,7 @@ Every town is different, but a town number always gives the same town and route 
 <table>
   <tr>
     <td width="33%"><img src="docs/images/story-1-menu.jpg" alt="The menu: choose Prüfungsfahrt"><br><sub><b>1. Choose the test.</b> Prüfungsfahrt, like the real one.</sub></td>
-    <td width="33%"><img src="docs/images/story-2-drive.jpg" alt="Driving: the examiner says Bitte fahren Sie los"><br><sub><b>2. Drive.</b> The examiner gives the directions and watches.</sub></td>
+    <td width="33%"><img src="docs/images/story-2-drive.jpg" alt="The test drive starts: the examiner says Bitte fahren Sie los"><br><sub><b>2. Drive.</b> The examiner gives the directions and watches.</sub></td>
     <td width="33%"><img src="docs/images/story-3-report.jpg" alt="The record sheet with the stamp Bestanden"><br><sub><b>3. Get your result.</b> A record sheet, as after the real test.</sub></td>
   </tr>
 </table>
@@ -73,16 +75,16 @@ Every town is different, but a town number always gives the same town and route 
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/shoulder-check.jpg" alt="Shoulder check to the left: the view turns to the blind spot"><br><sub><b>Shoulder check.</b> Turn your head and look into the blind spot, like in a real car.</sub></td>
-    <td width="50%"><img src="docs/images/autobahn.jpg" alt="Merging onto the Autobahn"><br><sub><b>Autobahn.</b> Merging, lane changes and taking the exit.</sub></td>
+    <td width="50%"><img src="docs/images/shoulder-check.jpg" alt="Shoulder check to the left before a left turn: the view turns to the blind spot"><br><sub><b>Shoulder check.</b> Turn your head and look into the blind spot, like in a real car.</sub></td>
+    <td width="50%"><img src="docs/images/autobahn.jpg" alt="Merging onto the Autobahn from the acceleration lane, indicator on"><br><sub><b>Autobahn.</b> Merging, lane changes and taking the exit.</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/images/night-rain.jpg" alt="Driving at night in the rain"><br><sub><b>Night and rain.</b> Lights and wipers count, too.</sub></td>
-    <td><img src="docs/images/report.jpg" alt="The report sheet after the drive"><br><sub><b>Report sheet.</b> Modelled on the official test form.</sub></td>
+    <td><img src="docs/images/night-rain.jpg" alt="Driving through town at night in the rain, lights and wipers on"><br><sub><b>Night and rain.</b> Lights and wipers count, too.</sub></td>
+    <td><img src="docs/images/report.jpg" alt="The report sheet after a test drive, with the stamp Bestanden"><br><sub><b>Report sheet.</b> Modelled on the official test form.</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/images/menu.jpg" alt="The main menu"><br><sub><b>Four ways to drive.</b> Test, practice with help, free driving, or watch a demonstration.</sub></td>
-    <td><img src="docs/images/head-tracking-setup.jpg" alt="Setting up head tracking"><br><sub><b>Head tracking in one minute.</b> Any webcam. The video stays on your device.</sub></td>
+    <td><img src="docs/images/menu.jpg" alt="The main menu: Start the test, with a model drive playing behind it"><br><sub><b>One click to drive.</b> Start the test; a model drive plays behind the menu. Pick your town and language here too.</sub></td>
+    <td><img src="docs/images/head-tracking-setup.jpg" alt="Camera setup: Siehst du dich? with the webcam picture and the face found"><br><sub><b>Your webcam is how you look around.</b> Set up in one minute with any webcam. The video stays on your device.</sub></td>
   </tr>
 </table>
 
@@ -134,8 +136,9 @@ Every town is different, but a town number always gives the same town and route 
 - 📝 A report sheet with your rating in the five official competence areas.
 
 **Practising**
-- 👀 Head tracking with any webcam, or keys (M = mirror, Y/Z = left shoulder, X = right shoulder).
-- 🎓 Practice mode with sat-nav, speed limit, look reminders and instant feedback.
+- 👀 Head tracking with any webcam: turn your head for mirror and shoulder checks, as in the real test.
+- 🎓 One mode, like the real test: no sat-nav, no map, no speed help. Only the look chips (mirror, left and right
+  shoulder) light up and remind you, and each mistake shows at once.
 - ▶️ A demonstration drive that shows how a careful driver does the whole route.
 - 🌦️ A different time of day, weather and traffic on every drive (day, golden hour, dusk, night, rain, fog), or pick
   one in the settings. Automatic or manual gearbox.
@@ -157,7 +160,9 @@ Every town is different, but a town number always gives the same town and route 
 ## 🚀 Getting started
 
 **Play in your browser: [abuzar-rasool.github.io/fahrpruefung-simulator](https://abuzar-rasool.github.io/fahrpruefung-simulator/)**
-— nothing to install. You need a desktop browser (Chrome, Edge, Firefox or Safari) or a tablet held sideways, and, for head tracking, a webcam.
+— nothing to install. You need a desktop browser (Chrome, Edge, Firefox or Safari) or a tablet held sideways, and a
+webcam: checks count only when you really turn your head. The first visit sets up the camera and the keys in about a
+minute.
 
 To run it from the code:
 
@@ -181,8 +186,7 @@ web host with HTTPS.
 | Gas / brake | ↑ / ↓ or W / S (Shift = full) |
 | Steer | ← / → or A / D |
 | Indicator left / right | Q / E |
-| Mirror check | M |
-| Shoulder check left / right | Y (or Z) / X |
+| Mirror and shoulder checks | Turn your head (camera) |
 | Handbrake | Space |
 | Gear D / N / R | R |
 | Lights / wipers | L / J |
@@ -191,8 +195,9 @@ web host with HTTPS.
 
 On a tablet, hold it sideways: drag the wheel to steer, hold the pedals, and tap the buttons on the screen.
 
-All keys can be changed in the menu. Address options: `?seed=123` drives town 123, `?nointro` skips the
-introduction, `?phone` opens the game on a phone anyway (touch controls, not supported).
+All keys can be changed in the settings. Address options: `?seed=123` drives town 123, `?phone` opens the game on a
+phone anyway (touch controls, not supported). For automated tests, `?nointro` skips the loading screen and the
+first-visit setup and brings back the look keys (M, Z, X).
 
 ## ❓ FAQ
 
@@ -202,13 +207,16 @@ right of way, so that your lessons and your test go better.
 **Is the grading official?** It follows the official task catalogue for the practical test, but it is a practice
 tool, not an official assessment. In the real test the examiner decides on the overall impression.
 
+**Do I need a camera?** Yes. The examiner checks where you look, so mirror and shoulder checks count only when you
+turn your head. Any laptop camera or webcam works.
+
 **Is my camera video recorded?** No. The face model runs in your browser. Nothing is recorded, stored or sent.
 
 **Do you track me?** Only if you agree. Then the simulator counts, anonymously, how long you drive and which faults
 happen, on PostHog's EU servers, to improve it. No names, no camera data, no IP addresses. Details:
 [docs/ANALYTICS.md](docs/ANALYTICS.md).
 
-**Does it work on a phone?** Not for now. On a phone the page asks you to open Fahrsim on a computer and offers to
+**Does it work on a phone?** Not for now. On a phone the page asks you to open Glowlane on a computer and offers to
 copy the link. Tablets work: hold them sideways and use the on-screen wheel, pedals and buttons.
 
 ---

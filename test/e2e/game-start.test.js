@@ -72,15 +72,25 @@ test(
   },
 );
 
-test('the exam report opens with the faults of the drive', ONE_TEST, async () => {
+test('the exam report opens with the faults of the drive, in the chosen language only', ONE_TEST, async () => {
   const g = await game();
-  const text = await g.page.evaluate(() => {
-    startDrive('exam');
-    exFault('speed1', 1, 'GA', 'Überschreiten', 'Over the speed limit', 1);
-    showReport();
-    return document.getElementById('repBody').textContent;
-  });
-  assert.match(text, /Over the speed limit/);
+  const report = (lang) =>
+    g.page.evaluate((l) => {
+      SIM.opt.lang = l;
+      document.body.className = 'lang-' + l;
+      startDrive('exam');
+      exFault('speed1', 1, 'GA', 'Geschwindigkeit überschritten', 'Over the speed limit', 1);
+      showReport();
+      return document.getElementById('repBody').innerText;
+    }, lang);
+  const en = await report('en');
+  assert.match(en, /Over the speed limit/);
+  assert.match(en, /Fault log/i);
+  assert.doesNotMatch(en, /Geschwindigkeit überschritten|Fehlerprotokoll|Prüfprotokoll| · /i);
+  const de = await report('de');
+  assert.match(de, /Geschwindigkeit überschritten/);
+  assert.match(de, /Fehlerprotokoll/i);
+  assert.doesNotMatch(de, /Over the speed limit|Fault log|Test record/i);
   assert.deepEqual(g.errors, []);
   await g.page.context().close();
 });

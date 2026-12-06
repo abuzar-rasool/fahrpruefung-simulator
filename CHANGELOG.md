@@ -4,6 +4,46 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### Changed
+- New name and look: **Glowlane – Fahrprüfung-Simulator (Klasse B)**. "Fahrsim" was too close to an existing
+  driving-school simulator (see `docs/research/naming.md`). New logo and icons, and a calmer palette: graphite and
+  night-navy with an ice-blue accent instead of the yellow, which was almost the same colour as the minor-fault orange.
+  Saved settings stay where they were.
+- **The camera is now required.** Mirror and shoulder checks count only when you really turn your head, as in the
+  test. The look keys (M, Z, X) are gone from normal play. A drive does not start until the camera is set up, and when
+  the camera loses your face during a drive, the drive waits until it sees you again.
+- **One language at a time.** The game picks German or English from your browser; you can switch on the first screen
+  and in the settings. The "DE + EN" mode is gone.
+- The main menu, the pause screen, the settings and the help share one full-screen look: a short list on the left,
+  the game behind it. The menu has one action, **Start the test**; behind it a model drive plays by itself, so
+  watching needs no button. Every screen fits without scrolling on a laptop.
+- **Practice and Test drive are one mode now**, like the real test: no sat-nav, no map, no speed help. The look
+  chips (mirror, left and right shoulder) stay and remind you, mistakes show at once, and the first drive has
+  step-by-step tips.
+- Fewer settings, in plain words, in five groups: Driving, Weather and traffic, Camera and seat, Controls, Sound and
+  language. The route-number field is gone.
+- **Choose your town from the menu:** a town line under the menu opens a picker with picture cards (Surprise me,
+  Small town, Old town, Village, Suburb) and a "drive the same route again" switch. The town is built when the next
+  drive starts, behind a short "Getting your drive ready" screen that names the town, so the start screen and the
+  "press any key" do not come back.
+- The language can be switched in the menu too (DE / EN, top right).
+- Menus answer the keyboard: arrow keys to choose, Enter to start, Esc to go back.
+
+### Added
+- A loading screen with a real picture of the town and real progress. One key or click continues and turns the
+  sound on.
+- First-visit setup in three short steps, in the same look as the loading screen: the note that this is a practice
+  game (and the question about anonymous statistics), the camera (permission, face check, four practice looks in the
+  car), and the controls (press each key once). Then the first drive starts with step-by-step tips.
+- Menu sounds (focus, select, back, transitions, pass and fail) and a quiet menu ambience. They follow the Sound
+  setting.
+- The first-drive shader warm-up happens behind the loading screen, so the first seconds of a drive no longer stutter.
+
+### Removed
+- Driving without a camera, the "How to drive" key panel in the menu and the head-tracking card.
+- The Practice entry in the menu, the speed-limit assist and the speed limiter (B and 1–5), and the settings that
+  only applied to practice (mistakes in practice, show the speed limit).
+
 ## 1.3.1 (2026-11-22)
 
 ### Removed

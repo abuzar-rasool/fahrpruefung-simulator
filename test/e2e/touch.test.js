@@ -20,7 +20,7 @@ test.after(async () => {
 });
 
 async function phone(width, height) {
-  const ctx = await br.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true });
+  const ctx = await br.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true, locale: 'de-DE' });
   contexts.push(ctx);
   const page = await ctx.newPage();
   page.setDefaultTimeout(POLL.timeout);
@@ -104,7 +104,7 @@ test('touch: an upright tablet keeps the menu and asks to turn only for the driv
 });
 
 test('touch: a desktop with a mouse shows no touch controls', ONE_TEST, async () => {
-  const ctx = await br.newContext({ viewport: { width: 1280, height: 800 } });
+  const ctx = await br.newContext({ viewport: { width: 1280, height: 800 }, locale: 'de-DE' });
   contexts.push(ctx);
   const page = await ctx.newPage();
   page.setDefaultTimeout(POLL.timeout);
@@ -116,8 +116,13 @@ test('touch: a desktop with a mouse shows no touch controls', ONE_TEST, async ()
   assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('touch')).display), 'none');
 });
 
-test('phone gate: a phone sees "Please open Fahrsim on a computer" and cannot start a drive', ONE_TEST, async () => {
-  const ctx = await br.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+test('phone gate: a phone sees "Please open Glowlane on a computer" and cannot start a drive', ONE_TEST, async () => {
+  const ctx = await br.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+    locale: 'de-DE',
+  });
   contexts.push(ctx);
   const page = await ctx.newPage();
   page.setDefaultTimeout(POLL.timeout);
@@ -139,8 +144,8 @@ test('phone gate: a phone sees "Please open Fahrsim on a computer" and cannot st
   assert.equal(shown.gate, true);
   assert.equal(shown.menu, true);
   assert.equal(shown.consent, true);
-  assert.match(shown.text, /Please open Fahrsim on a computer\./);
-  assert.match(shown.text, /Bitte öffne Fahrsim auf einem Computer\./);
+  assert.match(shown.text, /Please open Glowlane on a computer\./);
+  assert.match(shown.text, /Bitte öffne Glowlane auf einem Computer\./);
   assert.equal(shown.renderer, false);
   assert.deepEqual(shown.event.p, { device_type: 'mobile' });
   assert.equal(shown.deviceType, 'mobile');
@@ -148,7 +153,7 @@ test('phone gate: a phone sees "Please open Fahrsim on a computer" and cannot st
 });
 
 test('phone gate: a desktop starts the game as before', ONE_TEST, async () => {
-  const ctx = await br.newContext({ viewport: { width: 1280, height: 800 } });
+  const ctx = await br.newContext({ viewport: { width: 1280, height: 800 }, locale: 'de-DE' });
   contexts.push(ctx);
   const page = await ctx.newPage();
   page.setDefaultTimeout(POLL.timeout);

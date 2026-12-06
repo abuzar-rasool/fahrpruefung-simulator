@@ -2,7 +2,7 @@ import { clamp } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { AP } from '../sim/autopilot.js';
 import { INPUT } from '../input/controls.js';
-import { P, playerAction } from '../sim/player.js';
+import { playerAction } from '../sim/player.js';
 import { htCalibrate } from '../input/headtrack.js';
 import { sfx } from '../audio/sound.js';
 import { renderKeys, saveOpt } from '../ui/settings.js';
@@ -45,7 +45,7 @@ export function bindInput() {
       return;
     }
     const look = ['mirror', 'shL', 'shR'].find((a) => INPUT.map[a].includes(c));
-    if (look && (SIM.state === 'drive' || SIM.state === 'onboard') && !ev.repeat) INPUT.tap = look;
+    if (look && INPUT.lookKeys && (SIM.state === 'drive' || SIM.state === 'onboard') && !ev.repeat) INPUT.tap = look;
     if (SIM.state === 'onboard' && look) {
       INPUT.held.add(c);
       return;
@@ -63,13 +63,7 @@ export function bindInput() {
     if (INPUT.held.has(c)) return;
     INPUT.held.add(c);
     if (AP.on) return;
-    if (/^Digit[1-5]$/.test(c)) {
-      const v = [30, 50, 70, 100, 130][+c.slice(5) - 1];
-      P.limiter = P.limiter === v ? 0 : v;
-      sfx('click');
-      return;
-    }
-    for (const a of ['indL', 'indR', 'hand', 'gear', 'lim', 'gearUp', 'gearDn', 'lights', 'wiper'])
+    for (const a of ['indL', 'indR', 'hand', 'gear', 'gearUp', 'gearDn', 'lights', 'wiper'])
       if (INPUT.map[a].includes(c)) {
         playerAction(a);
         sfx(a === 'hand' ? 'hand' : 'click');

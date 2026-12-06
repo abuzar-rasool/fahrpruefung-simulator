@@ -8,9 +8,10 @@ import { INPUT } from '../input/controls.js';
 import { P, WHEEL_MAX } from '../sim/player.js';
 import { tipFor } from './tips.js';
 import { sfx, speak, speakStop } from '../audio/sound.js';
-import { $ } from './dom.js';
+import { $, pick, tx } from './dom.js';
 import { keyLabel } from './settings.js';
 import { busEmit } from '../core/events.js';
+import { coachShowing, coachUpdate } from './coach.js';
 
 const TOUCH_LABEL = { hand: '(P)', clutch: 'K', gearUp: '▲', gearDn: '▼', lights: 'LICHT', wiper: 'WISCH' };
 
@@ -23,7 +24,7 @@ export function tipOpen(f) {
     'Schwerer Fehler · Serious fault',
     'Schwerer Fehler mit sofortiger Beendigung · Test would end here',
   ][f.sev];
-  $('tipLab').textContent = lab;
+  $('tipLab').textContent = pick(lab);
   $('tipLab').className = 'pill s' + f.sev;
   $('tipDe').textContent = f.de;
   $('tipEn').textContent = f.en;
@@ -395,7 +396,7 @@ function miniMapDraw() {
   for (const w of TR.peds) dot(w, '#ff8a3c', 3);
   g.save();
   g.translate(c, c * 1.25);
-  g.fillStyle = '#f7c600';
+  g.fillStyle = '#8ec5ff';
   g.strokeStyle = '#111';
   g.lineWidth = 2;
   g.beginPath();
@@ -415,7 +416,7 @@ function miniMapDraw() {
   g.fillText('N', c + Math.cos(ang) * (c - 18), c + Math.sin(ang) * (c - 18));
 }
 function lookNeed() {
-  if (!SIM.opt.hint || !SIM.help || AP.on || EX.phase !== 'drive') return null;
+  if (AP.on || EX.phase !== 'drive') return null;
   const t = EX.t;
   if (!EX.started) return t - EX.look.mirror > 6 ? 'M' : t - EX.look.shL > 4 ? 'L' : null;
   const T = EX.task;
@@ -447,7 +448,7 @@ export function hudUpdate() {
   $('gear').textContent = P.gear;
   $('limit').style.outline = P.limEff && !AP.on ? '3px solid var(--good)' : 'none';
   $('gear').style.borderColor = P.gearDenied > 0 ? 'var(--fault)' : '';
-  $('gearSub').textContent = P.manual ? 'MANUELL' : P.gear === 'D' ? 'D' + (P.gearNo || 1) : 'AUTO';
+  $('gearSub').textContent = P.manual ? tx('MANUELL', 'MANUAL') : P.gear === 'D' ? 'D' + (P.gearNo || 1) : 'AUTO';
   const lim = $('limit');
   lim.hidden = !SIM.opt.hint || !SIM.help;
   if (isFinite(EX.limitNow)) {
@@ -505,7 +506,8 @@ export function hudUpdate() {
         ? (nv.d / 1000).toFixed(1) + '<small>km</small>'
         : (nv.d > 100 ? Math.round(nv.d / 10) * 10 : nv.d > 20 ? Math.round(nv.d / 5) * 5 : Math.round(nv.d)) +
           '<small>m</small>';
-  const dtx = dd == null ? '–' : nv.d < 3 && nv.k !== 'park' ? '<small style="margin:0">jetzt · now</small>' : dd;
+  const dtx =
+    dd == null ? '–' : nv.d < 3 && nv.k !== 'park' ? '<small style="margin:0">' + tx('jetzt', 'now') + '</small>' : dd;
   if (SIM.navTxt !== dtx) {
     SIM.navTxt = dtx;
     $('navDist').innerHTML = dtx;
@@ -560,18 +562,25 @@ export function hudUpdate() {
       hint =
         'Motor abgewürgt – Kupplung ganz durchtreten (' +
         kl('clutch') +
-        ') zum Starten · Engine stalled – press the clutch fully to restart';
+        ') zum Starten · Engine stalled – press the clutch fully (' +
+        kl('clutch') +
+        ') to restart';
     else if (
       P.hand &&
       P.v < 0.1 &&
+      coachShowing() !== 'hand' &&
       EX.t > 1.5 &&
       EX.phase === 'drive' &&
       !(EX.task && EX.task.type === 'park' && EX.task.revT != null)
     )
-      hint = 'Handbremse lösen: ' + kl('hand') + ' · Release the handbrake';
+      hint = 'Handbremse lösen: ' + kl('hand') + ' · Release the handbrake: ' + kl('hand');
     else if (P.gearDenied > 0)
       hint = P.manual
-        ? 'Erst Kupplung treten (' + kl('clutch') + '), dann schalten · Press the clutch before changing gear'
+        ? 'Erst Kupplung treten (' +
+          kl('clutch') +
+          '), dann schalten · Press the clutch (' +
+          kl('clutch') +
+          ') before changing gear'
         : 'Gang nur im Stand wechseln · Change gear only when stopped';
     else if (P.manual && P.mg === 0 && P.v < 0.3 && EX.t > 2)
       hint =
@@ -579,13 +588,17 @@ export function hudUpdate() {
         kl('clutch') +
         '), 1. Gang mit ' +
         kl('gearUp') +
-        ', dann Kupplung langsam kommen lassen und Gas geben · Hold the clutch, shift up to 1st, release slowly with some gas';
+        ', dann Kupplung langsam kommen lassen und Gas geben · Hold the clutch (' +
+        kl('clutch') +
+        '), 1st gear with ' +
+        kl('gearUp') +
+        ', then release slowly with some gas';
     else if (!P.manual && P.gear === 'N' && P.throttle > 0.3) hint = 'Gang N (Leerlauf) · Neutral selected';
     else if (!SIM.help) hint = '';
     else if ((env.dark || env.rain || env.fog) && !P.lights && EX.t > 3 && SIM.opt.hint)
-      hint = 'Abblendlicht einschalten: ' + kl('lights') + ' · Switch on the headlights';
+      hint = 'Abblendlicht einschalten: ' + kl('lights') + ' · Switch on the headlights: ' + kl('lights');
     else if (env.rain && !P.wiper && EX.t > 5 && SIM.opt.hint)
-      hint = 'Scheibenwischer einschalten: ' + kl('wiper') + ' · Switch on the wipers';
+      hint = 'Scheibenwischer einschalten: ' + kl('wiper') + ' · Switch on the wipers: ' + kl('wiper');
     else if (SIM.opt.hint && EX.slowHintT != null && EX.t - EX.slowHintT < 6)
       hint = 'Sie können schneller fahren · You can drive faster';
     else if (SIM.opt.hint && laneGuide() && laneHint(laneGuide())) hint = laneHint(laneGuide());
@@ -615,18 +628,34 @@ export function hudUpdate() {
               ? 'Anhalten · Stop here'
               : 'Rundumblick, Rückwärtsgang (' +
                 kl('gear') +
-                '), langsam zurück und ganz nach rechts lenken · Look round, select reverse, back slowly on full right lock'
+                '), langsam zurück und ganz nach rechts lenken · Look round, reverse gear (' +
+                kl('gear') +
+                '), back slowly on full right lock'
           : P.v < 0.05 && Math.abs(G.dh) < 0.1 && G.inGap
-            ? 'Handbremse anziehen (' + kl('hand') + ') · Apply the handbrake to finish'
+            ? 'Handbremse anziehen (' + kl('hand') + ') · Apply the handbrake (' + kl('hand') + ') to finish'
             : Math.abs(G.dh) > 0.6
               ? 'Jetzt gerade lenken, dann ganz nach links · Straighten, then full left lock'
               : '';
     }
-  } else if (SIM.mode === 'demo') hint = 'Vorführfahrt · Demonstration drive (Esc = Pause)';
-  if (hint && SIM.opt.lang !== 'both') {
-    const i = hint.indexOf(' · ');
-    if (i > 0) hint = SIM.opt.lang === 'en' ? hint.slice(i + 3) : hint.slice(0, i);
-  }
+  } else if (SIM.mode === 'demo') hint = 'Musterfahrt (Esc = Pause) · Model drive (Esc = pause)';
+  if (hint) hint = pick(hint);
   $('hint').hidden = !hint;
   $('hint').textContent = hint;
+  coachUpdate();
+  stackBottom();
+}
+
+const BOTTOM_STACK = ['looks', 'coach', 'hint'];
+const STACK_GAP = 8;
+export function stackBottom() {
+  const hud = $('hud');
+  if (!hud || !hud.getClientRects().length) return;
+  let edge = window.innerHeight - hud.getBoundingClientRect().top;
+  for (const id of BOTTOM_STACK) {
+    const el = $(id);
+    if (!el || el.hidden || !el.getClientRects().length) continue;
+    const bottom = Math.round(edge + STACK_GAP) + 'px';
+    if (el.style.bottom !== bottom) el.style.bottom = bottom;
+    edge += STACK_GAP + el.offsetHeight;
+  }
 }
