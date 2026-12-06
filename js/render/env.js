@@ -692,8 +692,8 @@ function envSurfaces() {
     };
     if (!ENV_TEX.img.asph_d || !ENV_TEX.img.asph_d.width) return;
     const set = {
-      0.16: { d: tex('asph_d', 1, 2.1), n: tex('asph_n', 0, 2.1), ns: 0.9 },
-      0.1: { d: tex('pave_d', 1, 1.8), n: tex('pave_n', 0, 1.8), ns: 1 },
+      0.16: { d: tex('asph_d', 1, 2.1), n: tex('asph_n', 0, 2.1), ns: 0.9, rough: 0.84, tone: [0.37, 2.4] },
+      0.1: { d: tex('pave_d', 1, 1.8), n: tex('pave_n', 0, 1.8), ns: 1, rough: 0.92, tone: [0.42, 1.3] },
     };
     const swap = new Map();
     scene.traverse((o) => {
@@ -708,7 +708,7 @@ function envSurfaces() {
           vertexColors: m.vertexColors,
           map: S.d,
           normalMap: S.n,
-          roughness: 1,
+          roughness: S.rough,
           metalness: 0,
           reflectivity: 0.2,
           normalScale: new THREE.Vector2(S.ns, S.ns),
@@ -722,6 +722,7 @@ function envSurfaces() {
         if (m.customProgramCacheKey) n.customProgramCacheKey = m.customProgramCacheKey;
         n.userData = Object.assign({}, m.userData);
         n.map.macro = m.map.macro;
+        envPatina(n, S.tone);
         swap.set(m, n);
         ENV_TEX.surf.push(n);
       }
@@ -732,6 +733,45 @@ function envSurfaces() {
 }
 
 const ENV_BAY = { x: 78, y: 56, w: 100, h: 128 };
+function envPatina(m, [mean, depth]) {
+  const old = m.onBeforeCompile;
+  const key = m.customProgramCacheKey ? m.customProgramCacheKey() : '';
+  m.onBeforeCompile = (sh, r) => {
+    if (old) old(sh, r);
+    sh.fragmentShader = sh.fragmentShader.replace(
+      '#include <map_fragment>',
+      '#include <map_fragment>\n diffuseColor.rgb *= 1.0 + ' +
+        depth.toFixed(2) +
+        ' * (texture2D(map, vMapUv * 0.041, 6.5).g * texture2D(map, vMapUv * 0.0127 + 0.31, 5.5).g - ' +
+        mean.toFixed(2) +
+        ');',
+    );
+  };
+  m.customProgramCacheKey = () => 'patina:' + mean + ':' + depth + ':' + key;
+}
+function envGround(m) {
+  if (m.userData.grounded) return;
+  m.userData.grounded = true;
+  const old = m.onBeforeCompile;
+  const key = m.customProgramCacheKey ? m.customProgramCacheKey() : '';
+  m.onBeforeCompile = (sh, r) => {
+    if (old) old(sh, r);
+    sh.vertexShader =
+      'varying float groundY;\n' +
+      sh.vertexShader.replace(
+        '#include <fog_vertex>',
+        '#include <fog_vertex>\n groundY = (modelMatrix * vec4(transformed, 1.0)).y;',
+      );
+    sh.fragmentShader =
+      'varying float groundY;\n' +
+      sh.fragmentShader.replace(
+        '#include <color_fragment>',
+        '#include <color_fragment>\n diffuseColor.rgb *= 0.66 + 0.34 * smoothstep(0.0, 2.2, groundY);',
+      );
+  };
+  m.customProgramCacheKey = () => 'ground:' + key;
+  m.needsUpdate = true;
+}
 function envDetail() {
   if (!ENV_TEX.ready) return;
   ENV_TEX.ready.then(() => {
@@ -889,14 +929,15 @@ function envDetail() {
       if (!o.isMesh || !o.material || Array.isArray(o.material)) return;
       const m = o.material;
       const fx = m.map && m.map.fx;
-      if (m.isMeshLambertMaterial && (fx === 'plain' || fx === 'shutter' || fx === 'brick'))
+      if (m.isMeshLambertMaterial && (fx === 'plain' || fx === 'shutter' || fx === 'brick')) {
         swap(o, () => {
           const F = facade(m.map, fx);
           const n = phys(m, { normalMap: F.nt, roughnessMap: F.rt, envMapIntensity: 0.22 });
           if (fx !== 'brick') n.color = m.color.clone().multiplyScalar(1.06);
           return n;
         });
-      else if (m.isMeshLambertMaterial && fx === 'roof')
+        envGround(o.material);
+      } else if (m.isMeshLambertMaterial && fx === 'roof')
         swap(o, () => {
           if (!roofT) {
             roofT = { d: imgTex('roof_d', true), n: imgTex('roof_n') };
