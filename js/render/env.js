@@ -22,6 +22,7 @@ const ENV = {
   on: false,
   patched: 0,
   lamps: [],
+  cabin: [],
   frame: 0,
   last: 0,
   wt: 0,
@@ -110,6 +111,7 @@ const ENV_TIMES = {
     cloud: [0.42, 0.33, 0.4],
     cloudS: [0.2, 0.2, 0.3],
     cumulus: 0.18,
+    cabin: 0.2,
     dark: true,
   },
   nacht: {
@@ -136,6 +138,7 @@ const ENV_TIMES = {
     cloud: [0.05, 0.06, 0.09],
     cloudS: [0.02, 0.025, 0.04],
     cumulus: 0.18,
+    cabin: 0.28,
     dark: true,
   },
 };
@@ -955,8 +958,8 @@ function envDetail() {
     const weave = upholsteryWeave();
     weave.anisotropy = an;
     const grain = {
-      Liner: [weave, 56, 0.48],
-      Pillar: [weave, 56, 0.48],
+      Liner: [weave, 150, 0.3],
+      Pillar: [weave, 150, 0.3],
       SeatFabric: [weave, 70, 0.85],
       Sleeve: [weave, 12, 0.6],
       WheelLeather: [leat, 12, 0.7],
@@ -1208,7 +1211,11 @@ export function envInit() {
       for (const m of [].concat(o.material))
         if (m.isMeshStandardMaterial && m.userData.envK == null) {
           m.userData.envK = 1;
-          m.envMapIntensity = /Glass|Piano|Lens/.test(m.name) ? 0.5 : 0.3;
+          m.envMapIntensity = /Paint/.test(m.name) ? 1 : /Glass|Piano|Lens/.test(m.name) ? 0.5 : 0.3;
+          if (m.map && !m.emissiveMap && !m.transparent && m.emissive.getHex() === 0 && !/Paint|Tyre/.test(m.name)) {
+            m.emissiveMap = m.map;
+            ENV.cabin.push(m);
+          }
         }
   });
   envSurfaces();
@@ -1235,6 +1242,7 @@ function envApply() {
   const def = time === 'tag' && wxn === 'klar';
   Object.assign(SIM.env, { time, weather: wxn, dark: T.dark, wet: W.wet >= 1, rain: W.rain > 0, fog: wxn === 'nebel' });
   ENV.cur = { T, W, def };
+  for (const m of ENV.cabin) m.emissive.setRGB(0.8, 0.9, 1).multiplyScalar(T.cabin || 0);
   ENV.on = !def;
   ENV.lx = 1e9;
   for (const c of ENV.clouds) c.visible = W.cloud === 0;
