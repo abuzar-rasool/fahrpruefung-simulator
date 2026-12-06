@@ -5,6 +5,8 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ## Unreleased
 
 ### Changed
+- House walls get darker towards the ground, and road and pavement have soft lighter and darker patches and a
+  slight sheen, so surfaces look less new.
 - **Smoother cars.** Traffic cars have smooth body panels, round wheel arches with a fender lip, headlamp and
   tail-lamp units, rounder wheels and glossier paint that mirrors the sky.
 - **Cockpit:** at dusk and at night the instruments give the cabin a faint light, so you see the wheel and your
