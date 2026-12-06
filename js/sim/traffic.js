@@ -519,6 +519,8 @@ function ringSlots() {
   return slots;
 }
 const ringCar = (v) => v.type === 'car' && !v.isGhost;
+const carBetween = (e, idx, s0, s1) =>
+  TR.veh.some((w) => w.e === e && w.idx === idx && !w.conn && w.s > s0 && w.s < s1);
 const ringKeeps = (v) => v.situation || v.siren || v.pull;
 export function ringTarget(x, z) {
   let km = 0;
@@ -941,6 +943,7 @@ export function spawnPullOut(P) {
   const ln = e.lane[P.dir];
   const pr = ln.project(c.x, c.z);
   if (pr.s < 5 || pr.s > ln.len - 30) return null;
+  if (carBetween(e, P.dir, laneS(e, P.dir, P.es), pr.s + 15)) return null;
   TR.parked.splice(TR.parked.indexOf(c), 1);
   const v = mkVeh('car');
   Object.assign(v, { color: c.color, aggr: false, v0f: 0.75, T: 1.0, pull: { t: 0, wait: 1.4 } });
