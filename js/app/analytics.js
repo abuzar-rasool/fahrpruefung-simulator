@@ -477,6 +477,9 @@ function wire() {
   busOn('driveStart', startDrive);
   busOn('fault', onFault);
   busOn('slowJudged', onSlowJudged);
+  busOn('signTrap', (d) => {
+    if (drive.on) track('sign_trap_shown', { sign: d.sign, result: d.result, mode: drive.mode, town: MAP.seed });
+  });
   busOn('step', onStep);
   busOn('examEnd', () => endDrive('finished'));
   busOn('menu', () => endDrive('left'));

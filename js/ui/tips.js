@@ -248,6 +248,18 @@ const TIPS = {
     'Einbahnstraßen und Auffahrten nur in der vorgeschriebenen Richtung befahren.',
     'Use one-way roads and slip roads only in the permitted direction.',
   ],
+  closed: [
+    'Verkehrszeichen gehen vor Anweisungen des Prüfers. Schau vor jedem Abbiegen auf die Schilder: Zeichen 260 mit „Anlieger frei“ (in der Prüfung bist du kein Anlieger), Einfahrt verboten (267), Einbahnstraße (220), vorgeschriebene Fahrtrichtung (209/214) und Absperrungen. Fahre dann geradeaus oder in die erlaubte Richtung weiter – der Prüfer sagt dir den neuen Weg an.',
+    "Traffic signs come before the examiner's directions. Check the signs before every turn: sign 260 with 'Anlieger frei' (residents only – in the test you are not a resident), no entry (267), one-way (220), compulsory direction (209/214) and barriers. Then go straight on or the allowed way – the examiner gives you the new route.",
+  ],
+  trapstop: [
+    'Lies die Schilder schon beim Heranfahren. Wenn die angesagte Richtung verboten ist, fahre ruhig geradeaus oder in die erlaubte Richtung weiter, statt in der Kreuzung stehen zu bleiben.',
+    'Read the signs as you approach. If the announced way is closed, calmly go straight on or the allowed way instead of stopping in the junction.',
+  ],
+  trapbrake: [
+    'Ein gesperrter Abzweig ist kein Grund für eine Vollbremsung. Schau früh auf die Schilder, dann kannst du ruhig weiterfahren.',
+    'A closed side road is no reason to brake hard. Look at the signs early, then you can drive on calmly.',
+  ],
 };
 export function tipFor(code) {
   const k = TIPS[code]
