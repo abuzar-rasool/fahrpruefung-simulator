@@ -23,11 +23,16 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - Fewer settings, in plain words, in five groups: Driving, Weather and traffic, Camera and seat, Controls, Sound and
   language. The route-number field is gone.
 - **Choose your town from the menu:** a town line under the menu opens a picker with picture cards (Surprise me,
-  Small town, Old town, Village, Suburb) and a "drive the same route again" switch. The town is built when the next
+  Small town, Old town, Village, Suburb, and the real towns Offenbach and Hanau) and a "drive the same route again" switch. The town is built when the next
   drive starts, behind a short "Getting your drive ready" screen that names the town, so the start screen and the
   "press any key" do not come back.
 - The language can be switched in the menu too (DE / EN, top right).
 - Menus answer the keyboard: arrow keys to choose, Enter to start, Esc to go back.
+- Cars brake before tight bends inside a street, and turn speeds at junctions follow the real curve of the path
+  (some sharp turns are up to 2.4 km/h slower). Parked cars keep clear of tight bends and of the side roads at a
+  junction (StVO §12).
+- The demonstration driver commits to a junction with lights only after the stop line, and repeats the shoulder
+  check while it waits to turn and while it rolls through a wide junction until it starts to steer.
 
 ### Added
 - A loading screen with a real picture of the town and real progress. One key or click continues and turns the
@@ -38,6 +43,21 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - Menu sounds (focus, select, back, transitions, pass and fail) and a quiet menu ambience. They follow the Sound
   setting.
 - The first-drive shader warm-up happens behind the loading screen, so the first seconds of a drive no longer stutter.
+- Real towns from OpenStreetMap: Offenbach am Main (start at TÜV Hessen, Rowentastraße) and Hanau (start at the TÜV
+  Service-Center). Pick them on the town screen in the menu or with `?town=offenbach` / `?town=hanau`. Streets keep
+  their real curves, names, one-way rules, speed limits and traffic lights; residential streets are Tempo-30 zones
+  with right before left, so every drive goes into and out of a 30 zone.
+- In a real town each route number picks a different part of town, school street and stop sign, so two drives share
+  about 40 % of their turns (issue #55). The same number still gives the same route.
+- The car body leans out of bends, and braking moves weight to the front wheels so the car turns in more sharply.
+
+### Fixed
+- In a real town, a turn at a junction reached on a curved street counted as started at the junction mouth, so a
+  correct shoulder check just before steering could be judged "too early".
+- Real-town streets no longer have corners tighter than a car can drive (some were under 3 m radius) or houses
+  standing on the road where a street bends back on itself. The parking task is always on a straight stretch.
+- At a real-town light where two side streets get green together and their turns cross, the car coming from the
+  right now has right of way, instead of both cars driving.
 
 ### Removed
 - Driving without a camera, the "How to drive" key panel in the menu and the head-tracking card.

@@ -25,6 +25,7 @@ export const SIM = {
     weather: 'zufall',
     condV: 1,
     townStyle: 'auto',
+    town: 'auto',
     voice: true,
     hint: true,
     sound: true,

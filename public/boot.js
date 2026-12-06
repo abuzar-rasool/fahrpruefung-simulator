@@ -20,8 +20,10 @@
   };
   const ids = Object.keys(STYLES);
   const seed = Number((q.match(/[?&]seed=(\d+)/) || [])[1] || 0);
+  const REAL = { offenbach: 'Offenbach am Main', hanau: 'Hanau' };
+  const real = (q.match(/[?&]town=([a-z]+)/) || [])[1] || (!seed && opt.town) || '';
   const style = STYLES[opt.townStyle] ? opt.townStyle : seed ? ids[(Math.imul(seed | 0, 2654435761) >>> 0) % 4] : '';
-  const townName = style ? STYLES[style][lang === 'en' ? 1 : 0] : '';
+  const townName = REAL[real] || (style ? STYLES[style][lang === 'en' ? 1 : 0] : '');
 
   const el = (id) => document.getElementById(id);
   let shown = 0;

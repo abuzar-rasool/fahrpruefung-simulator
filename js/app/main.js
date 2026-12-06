@@ -1,5 +1,5 @@
 import { busEmit, busOn } from '../core/events.js';
-import { MAP, seedFromSearch } from '../core/map.js';
+import { MAP, seedFromSearch, townFromSearch } from '../core/map.js';
 import { DT, SIM } from '../core/state.js';
 import { setRng } from '../core/util.js';
 import { AP, apStart } from '../sim/autopilot.js';
@@ -168,6 +168,7 @@ function boot() {
   renderKeys();
   bindInput();
   MAP.seed = seedFromSearch(location.search);
+  MAP.town = townFromSearch(location.search);
   startSimDrive('exam');
   preload(loadProgress).then((result) => {
     camApply();

@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import { EX } from '../../js/sim/examiner.js';
 import { AP } from '../../js/sim/autopilot.js';
 import { driveStep, startSimDrive } from '../../js/sim/drive.js';
+import { MAP } from '../../js/core/map.js';
 import { town } from '../helpers/game.js';
 
 const DT = 1 / 60;
-function demoExam(seed) {
+function demoExam(seed, real = null) {
+  MAP.town = real;
   town(seed);
   startSimDrive('demo');
   for (let i = 0; i < 60 * 2200 && EX.phase === 'drive' && !EX.crash && AP.on; i++) driveStep(DT, {}, null);
@@ -20,9 +22,15 @@ function demoExam(seed) {
   };
 }
 
-for (const seed of [7, 21, 43051]) {
-  test(`demonstration drive, town ${seed}: finishes the whole exam route without a serious fault or a crash`, () => {
-    const r = demoExam(seed);
+for (const [seed, real] of [
+  [7, null],
+  [21, null],
+  [43051, null],
+  [7, 'offenbach'],
+  [7, 'hanau'],
+]) {
+  test(`demonstration drive, ${real || 'town'} ${seed}: finishes the whole exam route without a serious fault or a crash`, () => {
+    const r = demoExam(seed, real);
     assert.equal(r.crash, null, 'crash: ' + r.crash);
     assert.equal(r.phase, 'done', `route not finished after ${r.t} s (${r.left} steps left)`);
     assert.ok(r.km > 5, 'route too short: ' + r.km.toFixed(1) + ' km');

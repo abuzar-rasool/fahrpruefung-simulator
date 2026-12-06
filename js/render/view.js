@@ -288,6 +288,7 @@ function driverCamera() {
     0.07 * Math.max(0, 1 - Math.abs(P.lookYaw)) -
     0.2 * sR -
     0.05 * sL;
+  camera.rotation.z = (P.roll || 0) * Math.cos(P.lookYaw);
   cockpit.spin.rotation.z = -P.wheel;
 }
 function centreOn(fx, fz) {
