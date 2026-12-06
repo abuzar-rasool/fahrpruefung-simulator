@@ -35,6 +35,13 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
   check while it waits to turn and while it rolls through a wide junction until it starts to steer.
 
 ### Added
+- **New situation: a queue beyond a junction or the lights** (§ 11 Abs. 1 StVO). In about half of the test drives
+  the traffic on one road after a junction stands still. Wait before the stop line or the junction until there is
+  room for your whole car beyond it, even on green or with right of way. Stopping inside the junction is a serious
+  fault, rolling over the stop line at the lights is a minor one, and holding up the cross traffic ends the test.
+  Each has a tip in the report, and the report lists the situation as a driving task. Other cars, the demonstration
+  driver and the test bot also wait before the junction now, and a car that has waited 25 s drives in anyway, so
+  traffic never gets stuck. Waiting on a zebra crossing just after a junction counts as no room too.
 - A loading screen with a real picture of the town and real progress. One key or click continues and turns the
   sound on.
 - First-visit setup in three short steps, in the same look as the loading screen: the note that this is a practice
