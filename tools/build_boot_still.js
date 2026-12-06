@@ -64,6 +64,7 @@ async function openTown(br, url, { seed, time, weather }) {
     const sky = globalThis.SIM.sky.material.uniforms;
     sky.uZen.value.fromArray(look.zenith);
     sky.uHor.value.fromArray(look.horizon);
+    globalThis.SIM.sky.userData.bake();
     globalThis.scene.fog.color.setRGB(...look.fog, 'srgb');
     globalThis.scene.background.copy(globalThis.scene.fog.color);
     const attract = globalThis.ATTRACT;
