@@ -5,6 +5,9 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ## Unreleased
 
 ### Changed
+- **A clear day looks like a clear day.** The sky is blue with a few white clouds and a real sun, the sun is
+  stronger and the sky light weaker, so houses, trees and cars throw clear shadows. Clear evenings get the same
+  treatment. The sky is drawn once into a picture when the weather is set, so it costs no frame time.
 - New name and look: **Glowlane – Fahrprüfung-Simulator (Klasse B)**. "Fahrsim" was too close to an existing
   driving-school simulator (see `docs/research/naming.md`). New logo and icons, and a calmer palette: graphite and
   night-navy with an ice-blue accent instead of the yellow, which was almost the same colour as the minor-fault orange.
