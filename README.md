@@ -191,7 +191,8 @@ web host with HTTPS.
 
 On a tablet, hold it sideways: drag the wheel to steer, hold the pedals, and tap the buttons on the screen.
 
-All keys can be changed in the menu. Address options: `?seed=123` drives town 123, `?nointro` skips the
+All keys can be changed in the menu. Address options: `?seed=123` drives town 123, `?town=offenbach` or
+`?town=hanau` drives a real town (map data © OpenStreetMap contributors, ODbL), `?nointro` skips the
 introduction, `?phone` opens the game on a phone anyway (touch controls, not supported).
 
 ## ❓ FAQ
@@ -273,6 +274,7 @@ The plan, kept up to date with every change. Ticked items are on `main`.
 - [x] The drive starts at a test centre on the edge of town and ends with parking near it
 - [x] Each town number takes the exam items in its own order
 - [ ] Different street layouts per town number (the street grid is still the same skeleton)
+- [x] Real towns from OpenStreetMap: Offenbach am Main and Hanau, starting at the TÜV
 
 **Look and feel**
 - [x] Real German traffic signs and a realistic sign forest; no sign hides another

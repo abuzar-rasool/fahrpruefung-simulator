@@ -10,6 +10,13 @@ street props, trees) were made for this project with the Blender scripts in tool
 | three.js and its GLTFLoader (npm package `three`, bundled by Vite) | MIT, © 2010-present three.js authors | https://threejs.org |
 | MediaPipe Tasks Vision 0.10.14 and the Face Landmarker model (head tracking, loaded only when the camera is switched on) | Apache 2.0, © Google | https://ai.google.dev/edge/mediapipe |
 
+## Real town maps (`js/data/towns.js`)
+
+The street layouts of Offenbach am Main and Hanau come from OpenStreetMap: map data © OpenStreetMap contributors,
+available under the Open Database Licence (ODbL 1.0, https://www.openstreetmap.org/copyright). `tools/build_towns.js`
+fetches them once from the Overpass API and simplifies them (merges dual carriageways, rounds bends, drops dead ends);
+the derived data stays under the ODbL. The menu shows the attribution when a real town is chosen.
+
 ## Town sounds
 
 The simulator synthesizes the church bells, tram, bus and birds locally with Web Audio. The waveforms in

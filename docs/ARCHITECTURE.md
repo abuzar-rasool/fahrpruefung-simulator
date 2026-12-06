@@ -68,6 +68,12 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   (`js/sim/autopilot.js`) and the test bot (`tools/testbot.js`) to do them, so the full-route tests keep passing.
 - **A new spoken sentence:** use `exSay(german, english)` (a sentence built in code also goes into `tools/phrases.js`); then
   render the voice with `tools/make_voices.py`. `test/unit/voice.test.js` fails until it is recorded.
+- **A new real town:** add it to `TOWNS` in `tools/build_towns.js` (test-centre position and a box around it in
+  metres) and run `node tools/build_towns.js <id>`. The tool fetches the streets from OpenStreetMap, simplifies the
+  graph until every lane can be driven in both directions of travel, and writes `js/data/towns.js`. In
+  `js/core/map.js`, `realLayout` turns it into nodes and edges (`easeBends` rounds corners that are tighter than a
+  car can follow), puts the start next to the test centre, links the northernmost exit to the same Landstraße and
+  Autobahn as the generated towns, and then reuses the priority rules and `genRoute`. `test/unit/realtown.test.js` checks every new town.
 - **A new junction or road feature:** the generator is `js/core/map.js`; the drawing is in `js/render/world.js`.
 - **A new setting:** add the default to `SIM.opt` in `js/core/state.js` and the control in `js/ui/settings.js`.
 
