@@ -66,6 +66,27 @@ app/main.js  frame(now)                        requestAnimationFrame
   └─ render/view.js  render()
 ```
 
+## The car and the input device
+
+`sim/player.js` holds one car (wheelbase, steering ratio, grip, understeer) and three ways to turn its steering wheel.
+The car is the same for all; only the path from the input to the steering-wheel angle `P.wheel` differs:
+
+| Input | Path to `P.wheel` |
+|---|---|
+| Steering wheel (`pad.wheel`) | The angle of the real wheel, 1:1 |
+| Stick, touch, mouse | A target angle: full deflection is 5.5 m/s² of lateral acceleration at the present speed |
+| Keys | A held key turns the wheel at a rate that falls with speed, up to the angle for 4.0 m/s² (under the 4.2 m/s² of the examiner's `lat` fault). On release the driver unwinds the wheel; at a standstill it stays |
+
+A real driver corrects the heading all the time with small wheel movements; keys cannot. So for key drivers only,
+`drive.js` passes the heading of the lane (`laneHeadingForKeySteering`), and a released wheel rests where the car runs
+parallel to the lane, with at most 0.6 m/s². It works on the heading alone and never on the position in the lane, and
+it is off when the car points more than 0.1 rad away, below 14 km/h, in a junction, a bay or a basic task, on the
+Autobahn slip road, beside the road, and for every other input device (`ctl.keySteer`, set in `input/controls.js` from
+the device that steered last).
+
+The brake key rises fast to a firm normal brake, then slowly to full, and eases off below 8 km/h so the stop has no
+jolt. Shift, and the plain key during the emergency stop task (`opt.emergencyStop`), press the pedal to the floor.
+
 ## How the layers talk upwards
 
 Lower layers never import higher ones. When they need to reach up, they use one of three small mechanisms:
