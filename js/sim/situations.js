@@ -12,6 +12,8 @@ const opposite = (arm, o) => dot(o, arm) < -0.7;
 const otherArms = (n, arm) => n.arms.filter((o) => o !== arm && o.canIn && !o.e.noAI && o.e.kind !== 'ramp');
 const connFrom = (n, o, turn) => (n.connMap[o.e.id] || []).find((c) => !c.bike && !c.closed && c.turn === turn) || null;
 
+const goes = (n, o, ...turns) => turns.some((t) => !!connFrom(n, o, t));
+
 function arrive(n, o, c, eta, type = 'car', behind = null) {
   if (!c) return null;
   const bike = type === 'bike';
@@ -69,11 +71,11 @@ export const SITUATIONS = [
     id: 'rvlBoth',
     fits: (n, arm) =>
       n.type === 'rvl' &&
-      otherArms(n, arm).some((o) => fromRight(arm, o)) &&
-      otherArms(n, arm).some((o) => fromLeft(arm, o)),
+      otherArms(n, arm).some((o) => fromRight(arm, o) && goes(n, o, 'straight', 'right')) &&
+      otherArms(n, arm).some((o) => fromLeft(arm, o) && goes(n, o, 'straight', 'left')),
     stage(n, arm, c, eta) {
-      const R = otherArms(n, arm).find((o) => fromRight(arm, o));
-      const L = otherArms(n, arm).find((o) => fromLeft(arm, o));
+      const R = otherArms(n, arm).find((o) => fromRight(arm, o) && goes(n, o, 'straight', 'right'));
+      const L = otherArms(n, arm).find((o) => fromLeft(arm, o) && goes(n, o, 'straight', 'left'));
       return [
         arrive(n, R, connFrom(n, R, 'straight') || connFrom(n, R, 'right'), eta - 0.6),
         arrive(n, L, connFrom(n, L, 'straight') || connFrom(n, L, 'left'), eta + 0.4),
@@ -87,11 +89,11 @@ export const SITUATIONS = [
     fits: (n, arm, c) =>
       n.type === 'rvl' &&
       c.turn === 'left' &&
-      otherArms(n, arm).some((o) => fromRight(arm, o)) &&
-      otherArms(n, arm).some((o) => opposite(arm, o)),
+      otherArms(n, arm).some((o) => fromRight(arm, o) && goes(n, o, 'straight', 'left')) &&
+      otherArms(n, arm).some((o) => opposite(arm, o) && goes(n, o, 'straight')),
     stage(n, arm, c, eta) {
-      const R = otherArms(n, arm).find((o) => fromRight(arm, o));
-      const O = otherArms(n, arm).find((o) => opposite(arm, o));
+      const R = otherArms(n, arm).find((o) => fromRight(arm, o) && goes(n, o, 'straight', 'left'));
+      const O = otherArms(n, arm).find((o) => opposite(arm, o) && goes(n, o, 'straight'));
       return [
         arrive(n, R, connFrom(n, R, 'straight') || connFrom(n, R, 'left'), eta - 0.4),
         arrive(n, O, connFrom(n, O, 'straight'), eta + 0.3),

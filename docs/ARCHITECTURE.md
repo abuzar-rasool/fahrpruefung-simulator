@@ -99,6 +99,15 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   car can follow), puts the start next to the test centre, links the northernmost exit to the same Landstraße and
   Autobahn as the generated towns, and then reuses the priority rules and `genRoute`. `test/unit/realtown.test.js` checks every new town.
 - **A new junction or road feature:** the generator is `js/core/map.js`; the drawing is in `js/render/world.js`.
+- **Closed roads and sign traps:** `js/core/closures.js` (`closuresOf(MAP)`) picks, from its own seeded source, the
+  streets closed by sign 260 "Anlieger frei" or road works, the banned turns, and the junctions of the exam route
+  where the examiner names the closed way (`traps`, keyed `node|inEdge`); the town and route stay unchanged, and
+  every route junction must stay reachable. A closure marks connections `c.closed` (and works roads `noAI`), so
+  traffic (`chooseNext`), staged situations, reroutes (`findPath`) and free driving never use them. `trafficInit`
+  computes the closures and adds the works barriers (`closureProps`); `placeSigns` draws `closureSigns`. The
+  examiner's side is in `js/sim/signtrap.js` (texts, the call, the options at a junction) and in `routeStep`
+  (`sayTrap`), `onExit` (`closed` fault, `trapExit`) and `trapWatch` (confirmation before a turn, stopping or hard
+  braking in the junction, turning round after a wrong-way entry). The frequencies are the `TRAPS` constants.
 - **A new setting:** add the default to `SIM.opt` in `js/core/state.js` and the control in `js/ui/settings.js`.
 
 ## Tests
