@@ -487,7 +487,9 @@ function onEnter(ev) {
   EX.lastEnterT = EX.t;
   jx.ind = P.ind;
   jx.indDur = P.ind ? EX.t - EX.indSince : 0;
-  jx.h0 = Math.atan2(-arm.d.z, -arm.d.x);
+  const inLane = e.lane[arm.inIdx];
+  const mouth = inLane ? inLane.at(inLane.len) : { dx: -arm.d.x, dz: -arm.d.z };
+  jx.h0 = Math.atan2(mouth.dz, mouth.dx);
   jx.turnT = null;
   jx.pre = { mirror: EX.look.mirror, shL: EX.look.shL, shR: EX.look.shR };
   if (n.type === 'pass' || !arm.canIn) return;
