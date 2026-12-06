@@ -52,6 +52,9 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - The car body leans out of bends, and braking moves weight to the front wheels so the car turns in more sharply.
 
 ### Fixed
+- The indicator turned off after a small steer: about 63° of wheel and back was enough, so a lane change or a
+  correction could cancel it. Now it turns off only after the wheel turns at least 90° to the indicated side and comes
+  back near the centre, as after a real turn.
 - In a real town, a turn at a junction reached on a curved street counted as started at the junction mouth, so a
   correct shoulder check just before steering could be judged "too early".
 - Real-town streets no longer have corners tighter than a car can drive (some were under 3 m radius) or houses
