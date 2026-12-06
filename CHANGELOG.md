@@ -59,6 +59,8 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - The car body leans out of bends, and braking moves weight to the front wheels so the car turns in more sharply.
 
 ### Fixed
+- Headlights no longer draw straight lines on the road at night and in rain; the light falls off softly to the
+  sides and towards the car (#57).
 - In a real town, a turn at a junction reached on a curved street counted as started at the junction mouth, so a
   correct shoulder check just before steering could be judged "too early".
 - Real-town streets no longer have corners tighter than a car can drive (some were under 3 m radius) or houses

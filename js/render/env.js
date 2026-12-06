@@ -125,8 +125,8 @@ const ENV_TIMES = {
     fog: [0.02, 0.026, 0.046],
     fogN: 60,
     fogF: 700,
-    zen: [0.004, 0.008, 0.024],
-    hor: [0.03, 0.04, 0.075],
+    zen: [0.006, 0.011, 0.03],
+    hor: [0.075, 0.075, 0.1],
     glow: [0, 0, 0],
     disk: 0,
     stars: 1,
@@ -231,7 +231,7 @@ const ENV_GLSL = {
   ].join('\n'),
   head: () =>
     [
-      'uniform float envOn; uniform float envWet; uniform float envMatWet; uniform float envGlow; uniform float envLampEm; uniform float envRetro;',
+      'uniform float envOn; uniform float envWet; uniform float envMatWet; uniform float envGlow; uniform float envLampEm; uniform float envRetro; uniform float envLampK;',
       'uniform vec4 envL[' +
         ENV.NL +
         ']; uniform vec3 envLC[' +
@@ -250,12 +250,12 @@ const ENV_GLSL = {
       'float envNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(envH(i), envH(i + vec2(1.0, 0.0)), f.x), mix(envH(i + vec2(0.0, 1.0)), envH(i + vec2(1.0, 1.0)), f.x), f.y); }',
       'float envSpot(vec3 P, vec4 S, vec2 f, out vec3 l, out float r2) {',
       '  vec3 d = P - S.xyz; r2 = dot(d, d); l = -d * inversesqrt(r2 + 0.0001);',
-      '  float fw = dot(d.xz, f); if (fw < 0.4) return 0.0;',
-      '  float lat = dot(d.xz, vec2(-f.y, f.x)) / fw, el = d.y / fw;',
+      '  float fw = dot(d.xz, f); if (fw < 0.2) return 0.0;',
+      '  float lat = dot(d.xz, vec2(-f.y, f.x)) / fw, el = d.y / fw, side = lat - 0.04;',
       '  float cut = -0.008 + 0.045 * smoothstep(0.02, 0.3, lat);',
-      '  float cone = smoothstep(0.85, 0.25, abs(lat - 0.04)) * smoothstep(cut + 0.02, cut - 0.005, el);',
-      '  float hot = 0.1 + 0.9 * smoothstep(-0.12, -0.02, el) * exp(-lat * lat * 5.0);',
-      '  return S.w * cone * hot;',
+      '  float beam = (0.3 * exp(-side * side * 2.4) + 0.7 * exp(-side * side * 9.0)) * smoothstep(cut + 0.07, cut - 0.03, el);',
+      '  float steep = 0.05 / max(-el, 0.05);',
+      '  return S.w * beam * steep * steep * smoothstep(0.2, 2.5, fw);',
       '}',
       'void main() {',
     ].join('\n'),
@@ -285,8 +285,8 @@ const ENV_GLSL = {
       '    float q = e * (0.035 + max(dot(eN, l), 0.0)) / (r2 + 1.0); eD += vec3(1.0, 0.94, 0.84) * (q / (1.0 + 0.6 * q));',
       '    if (eFlat > 0.0) eSp += vec3(1.0, 0.95, 0.86) * (e * 0.0009 * pow(max(dot(eN, normalize(l + eV)), 0.0), eSh));',
       '  }',
-      '  if (eFlat > 0.0) { float fr = 0.02 + 0.98 * pow(1.0 - max(dot(eN, eV), 0.0), 5.0); eSp = eSp * (0.4 + 0.6 * envPud) + envSkyR * fr * (0.22 + 0.78 * envPud); }',
-      '  outgoingLight += diffuseColor.rgb * eD + eSp * eFlat;',
+      '  if (eFlat > 0.0) { float fr = 0.02 + 0.98 * pow(1.0 - max(dot(eN, eV), 0.0), 5.0); eSp = eSp * (0.4 + 0.6 * envPud) + envSkyR * fr * (0.34 + 0.66 * envPud); }',
+      '  outgoingLight += diffuseColor.rgb * eD * envLampK + eSp * eFlat;',
       '#ifdef USE_COLOR',
       '  if (envGlow > 0.0) outgoingLight += vec3(1.0, 0.9, 0.72) * (envLampEm * smoothstep(0.42, 0.55, dot(vColor.rgb, vec3(0.3, 0.6, 0.1))));',
       '#endif',
@@ -326,6 +326,7 @@ function envPatch(m, kind) {
     envMatWet: { value: m.userData.envWet == null ? 0.2 : m.userData.envWet },
     envGlow: { value: m.userData.envGlow || 0 },
     envRetro: { value: m.userData.envRetro || 0 },
+    envLampK: { value: kind === 'lit' && m.alphaTest > 0 ? 0.3 : 1 },
   };
   if (win) {
     mu.envWinMap = { value: m.userData.envWinMap };
