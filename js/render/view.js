@@ -245,6 +245,7 @@ export function render() {
     0.07 * Math.max(0, 1 - Math.abs(P.lookYaw)) -
     0.2 * sR -
     0.05 * sL;
+  camera.rotation.z = (P.roll || 0) * Math.cos(P.lookYaw);
   cockpit.spin.rotation.z = -P.wheel;
   sceneryUpdate(P.x, P.z);
   SIM.sky.position.set(P.x, 0, P.z);

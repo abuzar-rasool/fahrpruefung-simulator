@@ -1,4 +1,4 @@
-import { MAP, TOWN_STYLES, townStyle } from '../core/map.js';
+import { MAP, REAL_TOWNS, TOWN_STYLES, realTown, townStyle } from '../core/map.js';
 import { SIM } from '../core/state.js';
 import { saveOpt } from './settings.js';
 import { APP } from './actions.js';
@@ -17,6 +17,7 @@ const seedUrl = (seed, go) =>
   location.pathname +
   '?seed=' +
   seed +
+  (realTown() ? '&town=' + realTown().id : '') +
   (go ? '&go=' + go : '') +
   (/[?&]nointro/.test(location.search) ? '&nointro' : '');
 let seedDrives = 0;
@@ -40,7 +41,9 @@ export function seedReportNote() {
     (r.querySelector('.card') || r.firstElementChild || r).appendChild(el);
   }
   const i = MAP.info.route || {};
+  const where = realTown() ? realTown().de + ', ' : '';
   el.textContent =
+    where +
     'Strecke Nr. ' +
     MAP.seed +
     ' (' +
@@ -74,18 +77,42 @@ export function seedUiInit() {
     ev.stopPropagation();
     if (ev.key === 'Enter') load();
   });
+  const autoStyle = realTown() ? realTown().style : townStyle(MAP.seed);
   const st = document.createElement('label');
   st.htmlFor = 'townStyle';
   st.innerHTML =
     '<span class="bi"><span class="de">Stadtbild</span><span class="en">Town style</span></span> <select id="townStyle" style="padding:5px 8px;border-radius:8px;border:1px solid #8884;background:#1b1f24;color:inherit;font:inherit"><option value="auto">passend zur Nummer (' +
-    TOWN_STYLES[townStyle(MAP.seed)].de +
+    TOWN_STYLES[autoStyle].de +
     ') · by number (' +
-    TOWN_STYLES[townStyle(MAP.seed)].en +
+    TOWN_STYLES[autoStyle].en +
     ')</option>' +
     Object.entries(TOWN_STYLES)
       .map(([k, v]) => '<option value="' + k + '">' + v.de + ' · ' + v.en + '</option>')
       .join('') +
     '</select>';
+  const tp = document.createElement('label');
+  tp.htmlFor = 'townPick';
+  tp.innerHTML =
+    '<span class="bi"><span class="de">Stadt</span><span class="en">Town</span></span> <select id="townPick" style="padding:5px 8px;border-radius:8px;border:1px solid #8884;background:#1b1f24;color:inherit;font:inherit"><option value="auto">Erfundene Stadt · Generated town</option>' +
+    REAL_TOWNS.map((t) => '<option value="' + t.id + '">' + t.de + ' (' + t.centre + ')</option>').join('') +
+    '</select>';
+  box.appendChild(tp);
+  if (realTown()) {
+    const osm = document.createElement('small');
+    osm.style.cssText = 'flex-basis:100%;text-align:center;opacity:.7';
+    osm.innerHTML =
+      'Kartendaten · Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" style="color:inherit">OpenStreetMap</a>-Mitwirkende, ODbL';
+    box.appendChild(osm);
+  }
+  const pick = $('townPick');
+  pick.value = realTown() ? realTown().id : 'auto';
+  pick.onchange = () => {
+    SIM.opt.town = pick.value;
+    MAP.town = null;
+    saveOpt();
+    busEmit('townChanged', pick.value);
+    location.href = seedUrl(MAP.seed);
+  };
   box.appendChild(st);
   const sel = $('townStyle');
   sel.value = SIM.opt.townStyle in TOWN_STYLES ? SIM.opt.townStyle : 'auto';

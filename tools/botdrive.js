@@ -21,7 +21,7 @@ let faults = 0;
 let clean = 0;
 for (let seed = a; seed <= b; seed++) {
   errs = [];
-  await page.goto(srv.url + '?nointro&seed=' + seed);
+  await page.goto(srv.url + '?nointro&seed=' + seed + (process.env.BOT_TOWN ? '&town=' + process.env.BOT_TOWN : ''));
   await waitFor(page, () => !!window.renderer, 60000);
   await page.waitForTimeout(1000);
   let r;

@@ -126,3 +126,29 @@ test('wet emergency stops take more distance and stay stopped with the pedal hel
   });
   assert.ok(distances[1] > distances[0] * 1.25);
 });
+
+test('the body leans out of a bend: a right-hand bend rolls the car to the left, a left-hand bend to the right', () => {
+  for (const [ctl, sign] of [
+    [{ right: true }, 1],
+    [{ left: true }, -1],
+  ]) {
+    car({ v: 40 / 3.6 });
+    drive(1.2, { gas: true, ...ctl });
+    assert.ok(P.roll * sign > 0.005, `roll ${P.roll.toFixed(4)} rad`);
+    assert.ok(Math.abs(P.roll) <= 0.035, 'roll stays within a few degrees');
+  }
+  car({ v: 40 / 3.6 });
+  drive(2, { gas: true });
+  assert.ok(Math.abs(P.roll) < 1e-3, 'no lean on a straight road');
+});
+
+test('weight moves to the front wheels when braking, so a braking car turns in more sharply than one on the gas', () => {
+  const heading = (pedal) => {
+    car({ v: 45 / 3.6 });
+    drive(0.3, { right: true });
+    const h0 = P.h;
+    drive(0.5, { right: true, ...pedal });
+    return P.h - h0;
+  };
+  assert.ok(heading({ brake: true }) > heading({ gas: true }));
+});

@@ -30,7 +30,7 @@ function wantGlance(kind) {
   const glances = kind === 'mirror' ? ['mirror', ind < 0 ? 'mirL' : ind > 0 ? 'mirR' : null] : [kind];
   for (const g of glances) {
     if (!g || g === GAZE.cur || GAZE.queue.includes(g)) continue;
-    if (EX.t - (GAZE.last[g] ?? -99) < 3.5) continue;
+    if (EX.t - (GAZE.last[g] ?? -99) < (g === 'shL' || g === 'shR' ? 1.8 : 3.5)) continue;
     GAZE.queue.push(g);
   }
 }
@@ -56,6 +56,11 @@ export function apGaze(dt) {
     GAZE.queue.push(GAZE.last.mirror > (GAZE.last.mirR ?? -99) + 20 ? 'mirR' : 'mirror');
   }
   return GAZE.cur;
+}
+function stillStraight(poly, s) {
+  const a = poly.at(0);
+  const b = poly.at(Math.min(poly.len, s + 6));
+  return Math.abs(wrapPi(Math.atan2(b.dz, b.dx) - Math.atan2(a.dz, a.dx))) < 0.35;
 }
 function apRoute(g) {
   const n = endNode(g.e, g.idx);
@@ -150,7 +155,10 @@ export function apStep(dt, P) {
     const c = g.conn;
     if (c.node.type === 'roundabout') {
       if (c.poly.len - g.s < 15) ind = 1;
-    } else if (c.node.type !== 'pass' && c.turn !== 'straight') ind = c.turn === 'left' ? -1 : 1;
+    } else if (c.node.type !== 'pass' && c.turn !== 'straight') {
+      ind = c.turn === 'left' ? -1 : 1;
+      if (stillStraight(c.poly, g.s)) exLook(ind < 0 ? 'shL' : 'shR');
+    }
   }
   if (g.e.narrow && !g.conn && g.idx === (g.e.narrow.side < 0 ? 1 : 0)) {
     const es = edgeS(g);

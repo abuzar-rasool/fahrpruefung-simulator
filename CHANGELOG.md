@@ -4,6 +4,30 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### Added
+- Real towns from OpenStreetMap: Offenbach am Main (start at TÜV Hessen, Rowentastraße) and Hanau (start at the TÜV
+  Service-Center). Pick them under *Stadt · Town* in the menu or with `?town=offenbach` / `?town=hanau`. Streets keep
+  their real curves, names, one-way rules, speed limits and traffic lights; residential streets are Tempo-30 zones
+  with right before left, so every drive goes into and out of a 30 zone.
+- In a real town each route number picks a different part of town, school street and stop sign, so two drives share
+  about 40 % of their turns (issue #55). The same number still gives the same route.
+- The car body leans out of bends, and braking moves weight to the front wheels so the car turns in more sharply.
+
+### Changed
+- Cars brake before tight bends inside a street, and turn speeds at junctions follow the real curve of the path
+  (some sharp turns are up to 2.4 km/h slower). Parked cars keep clear of tight bends and of the side roads at a
+  junction (StVO §12).
+- The demonstration driver commits to a junction with lights only after the stop line, and repeats the shoulder
+  check while it waits to turn and while it rolls through a wide junction until it starts to steer.
+
+### Fixed
+- In a real town, a turn at a junction reached on a curved street counted as started at the junction mouth, so a
+  correct shoulder check just before steering could be judged "too early".
+- Real-town streets no longer have corners tighter than a car can drive (some were under 3 m radius) or houses
+  standing on the road where a street bends back on itself. The parking task is always on a straight stretch.
+- At a real-town light where two side streets get green together and their turns cross, the car coming from the
+  right now has right of way, instead of both cars driving.
+
 ## 1.3.1 (2026-11-22)
 
 ### Removed
