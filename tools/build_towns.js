@@ -1,0 +1,767 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const ROOT = path.join(import.meta.dirname, '..');
+const OUT = path.join(ROOT, 'js/data/towns.js');
+const UA = 'fahrsim-map-build/1.0 (street maps for a driving simulator)';
+const SERVERS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
+const EXIT = { x: 150, z: -300 };
+
+export const TOWNS = [
+  {
+    id: 'offenbach',
+    de: 'Offenbach am Main',
+    en: 'Offenbach am Main',
+    centre: 'TÜV Hessen, Rowentastraße',
+    style: 'vorstadt',
+    lat: 50.0868,
+    lon: 8.7713,
+    start: { lat: 50.08685, lon: 8.77135 },
+    box: { n: 1050, s: 330, e: 700, w0: 720 },
+  },
+  {
+    id: 'hanau',
+    de: 'Hanau',
+    en: 'Hanau',
+    centre: 'TÜV Service-Center Hanau',
+    style: 'klein',
+    lat: 50.1492,
+    lon: 8.9082,
+    start: { lat: 50.1492, lon: 8.9082 },
+    box: { n: 350, s: 1250, e: 1250, w0: 250 },
+  },
+];
+
+const ROADS = '^(primary|secondary|tertiary|unclassified|residential|living_street)$';
+const KIND_OF = { primary: 'main', secondary: 'main', tertiary: 'town', unclassified: 'town', residential: 'zone' };
+const RANK = { zone: 1, town: 2, main: 3 };
+const HW = { zone: 2.75, town: 3.0, main: 6.725 };
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function overpass(query, cacheFile) {
+  if (fs.existsSync(cacheFile)) return JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const url = SERVERS[attempt % SERVERS.length];
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'User-Agent': UA, 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'data=' + encodeURIComponent(query),
+      });
+      const text = await res.text();
+      if (res.ok && text.includes('"elements"')) {
+        fs.writeFileSync(cacheFile, text);
+        return JSON.parse(text);
+      }
+      console.log(`  ${url}: ${res.status}, retrying`);
+    } catch (err) {
+      console.log(`  ${url}: ${err.message}, retrying`);
+    }
+    await sleep(15000 * (attempt + 1));
+  }
+  throw new Error('Overpass did not answer');
+}
+
+function projector(lat0, lon0) {
+  const kx = Math.cos((lat0 * Math.PI) / 180) * 111320;
+  const kz = 110540;
+  return (lat, lon) => ({ x: (lon - lon0) * kx, z: -(lat - lat0) * kz });
+}
+
+function limitOf(tags, kind) {
+  const m = String(tags.maxspeed || '');
+  if (/^\d+$/.test(m)) return +m;
+  if (m === 'DE:zone30' || m === 'DE:zone:30') return 30;
+  if (m === 'DE:urban') return 50;
+  if (m === 'walk' || m === 'DE:living_street') return 10;
+  return kind === 'zone' ? 30 : 50;
+}
+
+function attrsOf(tags) {
+  const hw = tags.highway;
+  const vb = hw === 'living_street';
+  let kind = vb ? 'zone' : KIND_OF[hw];
+  const limit = limitOf(tags, kind);
+  if (kind === 'zone' && limit >= 50) kind = 'town';
+  if (kind === 'town' && limit <= 30 && hw === 'unclassified') kind = 'zone';
+  const ow = tags.oneway === 'yes' || tags.oneway === '1' ? 1 : tags.oneway === '-1' ? -1 : 0;
+  return { kind, limit: vb ? 10 : limit, vb, name: tags.name || '', ow };
+}
+
+const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+
+function projectOnSeg(p, a, b) {
+  const dx = b.x - a.x;
+  const dz = b.z - a.z;
+  const L2 = dx * dx + dz * dz || 1e-9;
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / L2));
+  const q = { x: a.x + dx * t, z: a.z + dz * t };
+  return { t, q, d: dist(p, q) };
+}
+
+function polyLen(pts) {
+  let L = 0;
+  for (let i = 1; i < pts.length; i++) L += dist(pts[i - 1], pts[i]);
+  return L;
+}
+
+function simplify(pts, tol) {
+  if (pts.length < 3) return pts;
+  const keep = new Array(pts.length).fill(false);
+  keep[0] = keep[pts.length - 1] = true;
+  const stack = [[0, pts.length - 1]];
+  while (stack.length) {
+    const [i, j] = stack.pop();
+    let best = -1;
+    let bd = tol;
+    for (let k = i + 1; k < j; k++) {
+      const d = projectOnSeg(pts[k], pts[i], pts[j]).d;
+      if (d > bd) {
+        bd = d;
+        best = k;
+      }
+    }
+    if (best >= 0) {
+      keep[best] = true;
+      stack.push([i, best], [best, j]);
+    }
+  }
+  return pts.filter((p, k) => keep[k]);
+}
+
+function resample(pts, n) {
+  const L = polyLen(pts);
+  const out = [];
+  let i = 0;
+  let acc = 0;
+  for (let k = 0; k <= n; k++) {
+    const s = (L * k) / n;
+    while (i < pts.length - 2 && acc + dist(pts[i], pts[i + 1]) < s) {
+      acc += dist(pts[i], pts[i + 1]);
+      i++;
+    }
+    const seg = dist(pts[i], pts[i + 1]) || 1e-9;
+    const t = Math.max(0, Math.min(1, (s - acc) / seg));
+    out.push({ x: pts[i].x + (pts[i + 1].x - pts[i].x) * t, z: pts[i].z + (pts[i + 1].z - pts[i].z) * t });
+  }
+  return out;
+}
+
+export const ARC = { zone: 13, town: 22, main: 34 };
+
+function filletCorners(pts, radius) {
+  if (pts.length < 3) return pts;
+  const out = [pts[0]];
+  let prev = pts[0];
+  for (let i = 1; i < pts.length - 1; i++) {
+    const b = pts[i];
+    const c = pts[i + 1];
+    const la = dist(prev, b);
+    const lc = dist(b, c);
+    const ua = { x: (b.x - prev.x) / la, z: (b.z - prev.z) / la };
+    const uc = { x: (c.x - b.x) / lc, z: (c.z - b.z) / lc };
+    const th = Math.acos(Math.max(-1, Math.min(1, ua.x * uc.x + ua.z * uc.z)));
+    if (th < 0.12 || la < 1 || lc < 1) {
+      out.push(b);
+      prev = b;
+      continue;
+    }
+    const room = Math.min(la * (i === 1 ? 0.9 : 0.48), lc * (i === pts.length - 2 ? 0.9 : 0.48));
+    const tl = Math.min(radius * Math.tan(th / 2), room);
+    const p0 = { x: b.x - ua.x * tl, z: b.z - ua.z * tl };
+    const p1 = { x: b.x + uc.x * tl, z: b.z + uc.z * tl };
+    const n = Math.max(3, Math.ceil((th * 180) / Math.PI / 12));
+    for (let k = 0; k <= n; k++) {
+      const t = k / n;
+      const u = 1 - t;
+      out.push({
+        x: u * u * p0.x + 2 * u * t * b.x + t * t * p1.x,
+        z: u * u * p0.z + 2 * u * t * b.z + t * t * p1.z,
+      });
+    }
+    prev = p1;
+  }
+  out.push(pts[pts.length - 1]);
+  return out;
+}
+
+function readOsm(data, town) {
+  const proj = projector(town.lat, town.lon);
+  const pts = new Map();
+  const ways = [];
+  const schools = [];
+  for (const el of data.elements) {
+    if (el.type === 'node' && el.lat != null) {
+      const p = proj(el.lat, el.lon);
+      pts.set(el.id, {
+        id: 'o' + el.id,
+        x: p.x,
+        z: p.z,
+        sig: !!(el.tags && el.tags.highway === 'traffic_signals'),
+      });
+    }
+    if (el.tags && /^(school|kindergarten)$/.test(el.tags.amenity || '')) {
+      const c = el.center || (el.lat != null ? el : null);
+      if (c) schools.push(proj(c.lat, c.lon));
+    }
+  }
+  for (const el of data.elements)
+    if (el.type === 'way' && el.tags && el.tags.highway && new RegExp(ROADS).test(el.tags.highway)) {
+      if (el.tags.area === 'yes' || el.tags.access === 'private' || el.tags.access === 'no') continue;
+      ways.push({ nodes: el.nodes.map((id) => pts.get(id)).filter(Boolean), attr: attrsOf(el.tags) });
+    }
+  return { ways, schools };
+}
+
+export function segmentGraph(ways, box) {
+  const nodes = new Map();
+  const segs = [];
+  let cut = 0;
+  const inside = (p) => p.x >= -box.w0 && p.x <= box.e && p.z >= -box.n && p.z <= box.s;
+  const addNode = (p) => {
+    if (!nodes.has(p.id)) nodes.set(p.id, { ...p, segs: [] });
+    return nodes.get(p.id);
+  };
+  const clipPoint = (a, b) => {
+    let t = 1;
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    if (b.x > box.e) t = Math.min(t, (box.e - a.x) / dx);
+    if (b.x < -box.w0) t = Math.min(t, (-box.w0 - a.x) / dx);
+    if (b.z > box.s) t = Math.min(t, (box.s - a.z) / dz);
+    if (b.z < -box.n) t = Math.min(t, (-box.n - a.z) / dz);
+    return { id: 'c' + cut++, x: a.x + dx * t, z: a.z + dz * t, edge: true };
+  };
+  for (const w of ways)
+    for (let i = 1; i < w.nodes.length; i++) {
+      let a = w.nodes[i - 1];
+      let b = w.nodes[i];
+      const ia = inside(a);
+      const ib = inside(b);
+      if (!ia && !ib) continue;
+      if (!ib) b = clipPoint(a, b);
+      if (!ia) a = clipPoint(b, a);
+      const s = { a: addNode(a), b: addNode(b), attr: w.attr };
+      s.a.segs.push(s);
+      s.b.segs.push(s);
+      segs.push(s);
+    }
+  return { nodes, segs };
+}
+
+export function splitDualJunctions(g) {
+  const byName = new Map();
+  for (const s of g.segs)
+    if (s.attr.ow && s.attr.name) (byName.get(s.attr.name) || byName.set(s.attr.name, []).get(s.attr.name)).push(s);
+  const dirOf = (s) => {
+    const sg = s.attr.ow;
+    const L = dist(s.a, s.b) || 1;
+    return { x: ((s.b.x - s.a.x) / L) * sg, z: ((s.b.z - s.a.z) / L) * sg };
+  };
+  const links = [];
+  let made = 0;
+  for (const n of [...g.nodes.values()]) {
+    if (n.segs.length < 3) continue;
+    let best = null;
+    for (const own of n.segs) {
+      if (!own.attr.ow || !own.attr.name) continue;
+      const d0 = dirOf(own);
+      for (const s of byName.get(own.attr.name) || []) {
+        if (s.a === n || s.b === n) continue;
+        const d1 = dirOf(s);
+        if (d0.x * d1.x + d0.z * d1.z > -0.7) continue;
+        const pr = projectOnSeg(n, s.a, s.b);
+        if (pr.d < 38 && (!best || pr.d < best.pr.d)) best = { s, pr, name: own.attr.name };
+      }
+    }
+    if (!best) continue;
+    const { s, pr } = best;
+    let m;
+    if (dist(pr.q, s.a) < 6) m = s.a;
+    else if (dist(pr.q, s.b) < 6) m = s.b;
+    if (m) m.split = true;
+    else {
+      m = { id: 'd' + made++, x: pr.q.x, z: pr.q.z, segs: [], split: true };
+      g.nodes.set(m.id, m);
+      const s2 = { a: m, b: s.b, attr: s.attr };
+      s.b.segs.splice(s.b.segs.indexOf(s), 1, s2);
+      s.b = m;
+      m.segs.push(s, s2);
+      g.segs.push(s2);
+      byName.get(best.name).push(s2);
+    }
+    links.push([n.id, m.id]);
+  }
+  return links;
+}
+
+export function chains(g) {
+  const same = (s, t) => s.attr.kind === t.attr.kind && s.attr.limit === t.attr.limit && s.attr.vb === t.attr.vb;
+  const isKey = (n) => {
+    if (n.segs.length !== 2 || n.edge || n.sig || n.split) return true;
+    const [s, t] = n.segs;
+    if (!same(s, t)) return true;
+    if (!s.attr.ow && !t.attr.ow) return false;
+    if (!s.attr.ow || !t.attr.ow) return true;
+    const sOut = (s.a === n) === s.attr.ow > 0;
+    const tOut = (t.a === n) === t.attr.ow > 0;
+    return sOut === tOut;
+  };
+  const done = new Set();
+  const edges = [];
+  for (const n of g.nodes.values()) {
+    if (!isKey(n)) continue;
+    for (const s0 of n.segs) {
+      if (done.has(s0)) continue;
+      const pts = [n];
+      let cur = n;
+      let s = s0;
+      let fwd = 0;
+      for (;;) {
+        done.add(s);
+        const nx = s.a === cur ? s.b : s.a;
+        if (s.attr.ow) fwd = (s.a === cur) === s.attr.ow > 0 ? 1 : -1;
+        pts.push(nx);
+        cur = nx;
+        if (isKey(cur) || cur === n) break;
+        s = cur.segs.find((t) => t !== s);
+        if (!s || done.has(s)) break;
+      }
+      if (cur === n && pts.length < 4) continue;
+      edges.push({ a: n.id, b: cur.id, pts: pts.map((p) => ({ x: p.x, z: p.z })), ...s0.attr, ow: fwd });
+    }
+  }
+  return edges;
+}
+
+function makeUF() {
+  const parent = new Map();
+  const find = (x) => {
+    while (parent.has(x) && parent.get(x) !== x) {
+      const p = parent.get(x);
+      parent.set(x, parent.get(p) || p);
+      x = p;
+    }
+    return x;
+  };
+  const union = (a, b) => {
+    const ra = find(a);
+    const rb = find(b);
+    if (ra !== rb) parent.set(rb, ra);
+  };
+  return { find, union };
+}
+
+export class Net {
+  constructor(nodes, edges) {
+    this.nodes = nodes;
+    this.edges = edges;
+  }
+  deg(id) {
+    return this.edges.filter((e) => e.a === id || e.b === id).length;
+  }
+  incidence() {
+    const inc = new Map();
+    for (const id of this.nodes.keys()) inc.set(id, []);
+    for (const e of this.edges) {
+      inc.get(e.a).push(e);
+      inc.get(e.b).push(e);
+    }
+    return inc;
+  }
+  merge(pairs) {
+    const uf = makeUF();
+    for (const [a, b] of pairs) uf.union(a, b);
+    const groups = new Map();
+    for (const id of this.nodes.keys()) {
+      const r = uf.find(id);
+      (groups.get(r) || groups.set(r, []).get(r)).push(this.nodes.get(id));
+    }
+    const nodes = new Map();
+    for (const [r, list] of groups) {
+      const n = {
+        id: r,
+        x: list.reduce((s, p) => s + p.x, 0) / list.length,
+        z: list.reduce((s, p) => s + p.z, 0) / list.length,
+        sig: list.some((p) => p.sig),
+        edge: list.some((p) => p.edge),
+      };
+      nodes.set(r, n);
+    }
+    const edges = [];
+    for (const e of this.edges) {
+      const a = uf.find(e.a);
+      const b = uf.find(e.b);
+      if (a === b) continue;
+      const A = nodes.get(a);
+      const B = nodes.get(b);
+      const mid = e.pts.slice(1, -1).filter((p) => dist(p, A) > 5 && dist(p, B) > 5);
+      edges.push({ ...e, a, b, pts: [{ x: A.x, z: A.z }, ...mid, { x: B.x, z: B.z }] });
+    }
+    this.nodes = nodes;
+    this.edges = edges;
+  }
+  mergeParallel() {
+    const groups = new Map();
+    for (const e of this.edges) {
+      const k = e.a < e.b ? e.a + '|' + e.b : e.b + '|' + e.a;
+      (groups.get(k) || groups.set(k, []).get(k)).push(e);
+    }
+    const out = [];
+    for (const list of groups.values()) {
+      if (list.length === 1) {
+        out.push(list[0]);
+        continue;
+      }
+      const norm = list.map((e) => (e.a < e.b ? e : flip(e)));
+      norm.sort((p, q) => RANK[q.kind] - RANK[p.kind] || polyLen(p.pts) - polyLen(q.pts));
+      const base = norm[0];
+      const kept = [base];
+      for (const e of norm.slice(1)) {
+        const A = resample(base.pts, 12);
+        const B = resample(e.pts, 12);
+        const gap = A.reduce((s, p, i) => s + dist(p, B[i]), 0) / A.length;
+        if (gap > 45) {
+          kept.push(e);
+          continue;
+        }
+        const avg = A.map((p, i) => ({ x: (p.x + B[i].x) / 2, z: (p.z + B[i].z) / 2 }));
+        base.pts = simplify(avg, 0.6);
+        if (base.ow && e.ow !== base.ow) base.ow = 0;
+        if (!base.ow || !e.ow) base.ow = 0;
+        base.dual = base.dual || (!!e.ow && !!base.ow) || e.ow === -base.ow;
+      }
+      out.push(...kept);
+    }
+    this.edges = out;
+  }
+  pruneDeadEnds() {
+    for (let changed = true; changed;) {
+      changed = false;
+      const inc = this.incidence();
+      for (const [id, list] of inc) {
+        if (list.length === 0) {
+          this.nodes.delete(id);
+          continue;
+        }
+        if (list.length !== 1) continue;
+        const n = this.nodes.get(id);
+        const e = list[0];
+        if (n.edge && e.kind !== 'zone' && !e.ow && polyLen(e.pts) > 60) continue;
+        this.edges.splice(this.edges.indexOf(e), 1);
+        this.nodes.delete(id);
+        changed = true;
+        break;
+      }
+    }
+  }
+  joinPasses() {
+    for (let changed = true; changed;) {
+      changed = false;
+      const inc = this.incidence();
+      for (const [id, list] of inc) {
+        if (list.length !== 2 || this.nodes.get(id).edge) continue;
+        let [p, q] = list;
+        if (p === q) continue;
+        if (p.b !== id) p = flip(p);
+        if (q.a !== id) q = flip(q);
+        if (!!p.ow !== !!q.ow || (p.ow && p.ow !== q.ow)) continue;
+        const lp = polyLen(p.pts);
+        const lq = polyLen(q.pts);
+        const main = lp >= lq ? p : q;
+        const joined = { ...main, a: p.a, b: q.b, pts: simplify([...p.pts, ...q.pts.slice(1)], 0.6) };
+        joined.limit = Math.min(p.limit, q.limit);
+        if (p.vb !== q.vb) joined.vb = false;
+        if (joined.a === joined.b) continue;
+        this.edges = this.edges.filter((e) => e !== list[0] && e !== list[1]);
+        this.edges.push(joined);
+        this.nodes.delete(id);
+        changed = true;
+        break;
+      }
+    }
+  }
+  trims() {
+    const inc = this.incidence();
+    for (const [id, list] of inc) {
+      const n = this.nodes.get(id);
+      const arms = list.map((e) => {
+        const near = e.a === id ? e.pts[1] : e.pts[e.pts.length - 2];
+        const L = dist(near, n) || 1;
+        return { e, d: { x: (near.x - n.x) / L, z: (near.z - n.z) / L } };
+      });
+      for (const a of arms) {
+        let t = 0;
+        for (const o of arms)
+          if (o !== a) {
+            const sn = Math.abs(a.d.x * o.d.z - a.d.z * o.d.x);
+            const hw = o.e.ow ? 2 : HW[o.e.kind];
+            if (sn > 0.3) t = Math.max(t, hw / sn);
+          }
+        t = list.length < 3 ? 0.5 : t + (a.e.kind === 'zone' ? 3.5 : 5);
+        if (a.e.a === id) a.e.tA = t;
+        else a.e.tB = t;
+      }
+    }
+  }
+  contractShort(minCore) {
+    this.trims();
+    const pairs = [];
+    const drop = [];
+    for (const e of this.edges) {
+      const core = polyLen(e.pts) - (e.tA || 0) - (e.tB || 0);
+      if (core >= minCore) continue;
+      const A = this.nodes.get(e.a);
+      const B = this.nodes.get(e.b);
+      if (A.edge || B.edge) drop.push(e);
+      else pairs.push([e.a, e.b]);
+    }
+    if (!pairs.length && !drop.length) return false;
+    this.edges = this.edges.filter((e) => !drop.includes(e));
+    if (pairs.length) this.merge(pairs.slice(0, 1));
+    return true;
+  }
+  strongest() {
+    const inc = this.incidence();
+    const states = [];
+    for (const e of this.edges) {
+      if (e.ow >= 0) states.push({ e, fwd: true });
+      if (e.ow <= 0) states.push({ e, fwd: false });
+    }
+    const key = (e, fwd) => this.edges.indexOf(e) * 2 + (fwd ? 0 : 1);
+    const byKey = new Map(states.map((st) => [key(st.e, st.fwd), st]));
+    const next = (st) => {
+      const at = st.fwd ? st.e.b : st.e.a;
+      const list = inc.get(at);
+      const out = [];
+      if (list.length === 1) {
+        const back = byKey.get(key(st.e, !st.fwd));
+        if (back) out.push(back);
+        return out;
+      }
+      for (const o of list) {
+        if (o === st.e) continue;
+        const fwd = o.a === at;
+        const t = byKey.get(key(o, fwd));
+        if (t) out.push(t);
+        if (o.a === at && o.b === at) {
+          const t2 = byKey.get(key(o, false));
+          if (t2) out.push(t2);
+        }
+      }
+      return out;
+    };
+    let index = 0;
+    const idx = new Map();
+    const low = new Map();
+    const on = new Set();
+    const stack = [];
+    let best = [];
+    for (const s0 of states) {
+      if (idx.has(s0)) continue;
+      const work = [[s0, next(s0), 0]];
+      idx.set(s0, index);
+      low.set(s0, index++);
+      stack.push(s0);
+      on.add(s0);
+      while (work.length) {
+        const top = work[work.length - 1];
+        const [v, nb, i] = top;
+        if (i < nb.length) {
+          top[2]++;
+          const w = nb[i];
+          if (!idx.has(w)) {
+            idx.set(w, index);
+            low.set(w, index++);
+            stack.push(w);
+            on.add(w);
+            work.push([w, next(w), 0]);
+          } else if (on.has(w)) low.set(v, Math.min(low.get(v), idx.get(w)));
+          continue;
+        }
+        work.pop();
+        if (work.length) {
+          const u = work[work.length - 1][0];
+          low.set(u, Math.min(low.get(u), low.get(v)));
+        }
+        if (low.get(v) === idx.get(v)) {
+          const comp = [];
+          let w;
+          do {
+            w = stack.pop();
+            on.delete(w);
+            comp.push(w);
+          } while (w !== v);
+          if (comp.length > best.length) best = comp;
+        }
+      }
+    }
+    const keep = new Set(best);
+    const edges = [];
+    for (const e of this.edges) {
+      const f = keep.has(byKey.get(key(e, true)));
+      const r = keep.has(byKey.get(key(e, false)));
+      if (!f && !r) continue;
+      e.ow = f && r ? 0 : f ? 1 : -1;
+      edges.push(e);
+    }
+    this.edges = edges;
+    const used = new Set(edges.flatMap((e) => [e.a, e.b]));
+    for (const id of [...this.nodes.keys()]) if (!used.has(id)) this.nodes.delete(id);
+  }
+}
+
+function flip(e) {
+  return { ...e, a: e.b, b: e.a, pts: e.pts.slice().reverse(), ow: -e.ow, tA: e.tB, tB: e.tA };
+}
+
+export function clusterClose(net, r) {
+  const ids = [...net.nodes.keys()];
+  const pairs = [];
+  for (let i = 0; i < ids.length; i++)
+    for (let j = i + 1; j < ids.length; j++) {
+      const a = net.nodes.get(ids[i]);
+      const b = net.nodes.get(ids[j]);
+      if (!a.edge && !b.edge && dist(a, b) < r) pairs.push([a.id, b.id]);
+    }
+  if (pairs.length) net.merge(pairs);
+}
+
+export function tidy(net) {
+  for (let round = 0; round < 400; round++) {
+    net.mergeParallel();
+    net.pruneDeadEnds();
+    net.joinPasses();
+    net.strongest();
+    if (!net.contractShort(16)) break;
+  }
+  net.mergeParallel();
+  net.pruneDeadEnds();
+  net.joinPasses();
+  net.strongest();
+}
+
+export function build(town, data) {
+  const { ways, schools } = readOsm(data, town);
+  const g = segmentGraph(ways, town.box);
+  const links = splitDualJunctions(g);
+  const net = new Net(
+    new Map([...g.nodes.values()].map((n) => [n.id, { id: n.id, x: n.x, z: n.z, sig: n.sig, edge: !!n.edge }])),
+    chains(g),
+  );
+  const used = new Set(net.edges.flatMap((e) => [e.a, e.b]));
+  for (const id of [...net.nodes.keys()]) if (!used.has(id)) net.nodes.delete(id);
+  net.merge(links.filter(([a, b]) => net.nodes.has(a) && net.nodes.has(b)));
+  clusterClose(net, 18);
+  tidy(net);
+
+  const minZ = Math.min(...[...net.nodes.values()].map((n) => n.z), ...net.edges.flatMap((e) => e.pts.map((p) => p.z)));
+  const exits = [...net.nodes.values()]
+    .filter((n) => n.edge)
+    .map((n) => ({ n, e: net.edges.find((e) => e.a === n.id || e.b === n.id) }))
+    .filter((q) => q.e && !q.e.ow && q.e.kind !== 'zone')
+    .sort((p, q) => p.n.z - q.n.z);
+  if (!exits.length) throw new Error(town.id + ': no road leaves the town');
+  const ex = exits[0].n;
+  const ee = exits[0].e;
+  const inner = ee.a === ex.id ? ee.pts[1] : ee.pts[ee.pts.length - 2];
+  const ol = dist(ex, inner) || 1;
+  const out = { x: (ex.x - inner.x) / ol, z: (ex.z - inner.z) / ol };
+  const top = { x: ex.x + out.x * 110, z: Math.min(minZ, ex.z) - 150 };
+  const link = [];
+  for (let i = 1; i < 16; i++) {
+    const t = i / 16;
+    const c = { x: ex.x + out.x * 55, z: ex.z + out.z * 55 };
+    const u = 1 - t;
+    link.push({
+      x: u * u * ex.x + 2 * u * t * c.x + t * t * top.x,
+      z: u * u * ex.z + 2 * u * t * c.z + t * t * top.z,
+    });
+  }
+  const dx = EXIT.x - top.x;
+  const dz = EXIT.z - top.z;
+  const r1 = (v) => Math.round(v * 10) / 10;
+  const ids = new Map();
+  const nodes = [...net.nodes.values()].map((n, i) => {
+    ids.set(n.id, i);
+    return [r1(n.x + dx), r1(n.z + dz), (n.sig ? 1 : 0) | (n.edge ? 2 : 0)];
+  });
+  const names = [];
+  const nameIdx = (s) => {
+    let k = names.indexOf(s);
+    if (k < 0) k = names.push(s) - 1;
+    return k;
+  };
+  const edges = net.edges.map((e) => {
+    const f = e.ow < 0 ? flip(e) : e;
+    const shape = filletCorners(simplify(f.pts, 0.8), ARC[f.kind])
+      .slice(1, -1)
+      .flatMap((p) => [r1(p.x + dx), r1(p.z + dz)]);
+    return [
+      ids.get(f.a),
+      ids.get(f.b),
+      f.kind,
+      (f.ow ? 1 : 0) | (f.vb ? 2 : 0) | (f.dual ? 4 : 0),
+      f.limit,
+      nameIdx(f.name),
+      shape,
+    ];
+  });
+  const proj = projector(town.lat, town.lon);
+  const st = proj(town.start.lat, town.start.lon);
+  return {
+    id: town.id,
+    de: town.de,
+    en: town.en,
+    centre: town.centre,
+    style: town.style,
+    attribution: '© OpenStreetMap contributors, ODbL',
+    exit: ids.get(ex.id),
+    link: simplify([ex, ...link, top], 0.4)
+      .slice(1)
+      .flatMap((p) => [r1(p.x + dx), r1(p.z + dz)]),
+    start: [r1(st.x + dx), r1(st.z + dz)],
+    schools: schools.map((p) => [r1(p.x + dx), r1(p.z + dz)]),
+    names,
+    nodes,
+    edges,
+  };
+}
+
+function query(town) {
+  const m = 60;
+  const b = town.box;
+  const lat = (z) => town.lat - z / 110540;
+  const lon = (x) => town.lon + x / (Math.cos((town.lat * Math.PI) / 180) * 111320);
+  const bbox = [lat(b.s + m), lon(-b.w0 - m), lat(-b.n - m), lon(b.e + m)].map((v) => v.toFixed(5)).join(',');
+  return (
+    `[out:json][timeout:90][bbox:${bbox}];` +
+    `(way["highway"~"${ROADS}"];)->.r;(.r;>;)->.n;` +
+    `nwr["amenity"~"^(school|kindergarten)$"]->.s;(.r;.n;);out body;.s out center;`
+  );
+}
+
+async function main() {
+  const want = process.argv.slice(2).filter((a) => !a.startsWith('--'));
+  const cacheArg = process.argv.find((a) => a.startsWith('--cache='));
+  const cache = cacheArg ? cacheArg.slice(8) : path.join(os.tmpdir(), 'fahrsim-osm');
+  fs.mkdirSync(cache, { recursive: true });
+  const out = [];
+  for (const town of TOWNS) {
+    if (!town.start) continue;
+    console.log(town.id);
+    const file = path.join(cache, town.id + '.json');
+    if (want.includes(town.id)) fs.rmSync(file, { force: true });
+    const data = await overpass(query(town), file);
+    const t = build(town, data);
+    console.log(`  ${t.nodes.length} junctions, ${t.edges.length} streets`);
+    out.push(t);
+  }
+  const body = out.map((t) => '  ' + JSON.stringify(t)).join(',\n');
+  fs.writeFileSync(OUT, 'export const TOWNS = [\n' + body + '\n];\n');
+  console.log('wrote', path.relative(ROOT, OUT));
+}
+
+if (import.meta.url === 'file://' + process.argv[1]) await main();

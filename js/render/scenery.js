@@ -1300,6 +1300,15 @@ export function buildScenery(scene) {
       [-b.az, b.ax],
     ].some(([lx, lz]) => Math.abs((b.x - a.x) * lx + (b.z - a.z) * lz) > reach(a, lx, lz) + reach(b, lx, lz) + 0.25);
   const footprintFree = (f) => footprints.every((o) => apart(o, f));
+  const clearOfOwnRoad = (f, e) => {
+    for (const i of [-1, 0, 1])
+      for (const j of [-1, 0, 1]) {
+        const x = f.x + f.ax * f.hw * i - f.az * f.hd * j;
+        const z = f.z + f.az * f.hw * i + f.ax * f.hd * j;
+        if (e.poly.project(x, z).dist < e.hw + (e.sw || 0)) return false;
+      }
+    return true;
+  };
   const d = new THREE.Object3D();
   const col = new THREE.Color();
   const R2 = mulberry32(4242);
@@ -1425,7 +1434,8 @@ export function buildScenery(scene) {
             !nearRoad(x, z, r - (urban || close ? 1 : 0), e) &&
             !inPark(x, z, r + 1.6) &&
             !blds.some((o) => hyp(o.x - x, o.z - z) < o.r + r - (urban || close ? 2.2 : 0)) &&
-            footprintFree(footprint(x, z, p.dx, p.dz, w, dp))
+            footprintFree(footprint(x, z, p.dx, p.dz, w, dp)) &&
+            clearOfOwnRoad(footprint(x, z, p.dx, p.dz, w, dp), e)
           ) {
             blds.push({ x, z, r });
             footprints.push(footprint(x, z, p.dx, p.dz, w, dp));

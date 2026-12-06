@@ -48,6 +48,7 @@ export function playerReset(x, z, h, v) {
     abs: false,
     brakeDec: 0,
     pitch: 0,
+    roll: 0,
     tireLoad: 0,
     lights: !!P.lights,
     wiper: !!P.wiper,
@@ -267,7 +268,8 @@ export function playerStep(dt, opt, ctl) {
 
   const grip = opt.offroad ? (opt.wet ? 3.8 : 5.2) : opt.wet ? 6.6 : 9.6;
   const roadWheel = P.wheel / CAR.ratio;
-  const curvature = Math.tan(roadWheel) / (CAR.L + 0.0028 * sp * sp);
+  const load = clamp(1 + 0.3 * P.thrEff - 0.25 * Math.min(1, (P.brakeDec || 0) / 6), 0.7, 1.3);
+  const curvature = Math.tan(roadWheel) / (CAR.L + 0.0028 * load * sp * sp);
   const lateralDemand = clamp(sp * sp * curvature, -grip, grip);
   let a = 0;
   if (P.manual) a = manualStep(dt, thr);
@@ -313,6 +315,7 @@ export function playerStep(dt, opt, ctl) {
   const availableYaw = Math.sqrt(Math.max(0, grip * grip - (tireForce * traction) ** 2)) / Math.max(sp, 0.001);
   P.yawRate = clamp(P.yawRate, -availableYaw, availableYaw);
   const turn = P.yawRate * dt;
+  P.roll += (clamp(P.v * P.yawRate * 0.0035, -0.035, 0.035) - P.roll) * (1 - Math.exp(-dt / 0.3));
   const middle = P.h + turn / 2;
   const rx = P.x - Math.cos(P.h) * CAR.cRear;
   const rz = P.z - Math.sin(P.h) * CAR.cRear;

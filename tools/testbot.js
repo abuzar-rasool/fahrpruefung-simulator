@@ -37,6 +37,32 @@ window.BOT = {
     }
     return out;
   },
+  turnWithin(pl, nx, s0, range) {
+    const at = (s) => (s > pl.len && nx ? nx.at(Math.min(s - pl.len, nx.len)) : pl.at(Math.min(s, pl.len)));
+    let turn = 0;
+    let prev = at(s0);
+    for (let d = 2; d <= range; d += 2) {
+      const q = at(s0 + d);
+      turn += Math.abs(wrapPi(Math.atan2(q.dz, q.dx) - Math.atan2(prev.dz, prev.dx)));
+      prev = q;
+    }
+    return turn;
+  },
+  bendCap(pl, nx, s0) {
+    let cap = 99;
+    const range = Math.max(30, P.v * 5);
+    const at = (s) =>
+      s > pl.len && nx ? nx.at(Math.min(s - pl.len, nx.len)) : pl.at(Math.max(0, Math.min(s, pl.len)));
+    for (let d = 0; d <= range; d += 2) {
+      const a = at(s0 + d - 4);
+      const b = at(s0 + d + 4);
+      const turn = Math.abs(wrapPi(Math.atan2(b.dz, b.dx) - Math.atan2(a.dz, a.dx)));
+      if (turn < 0.06) continue;
+      const vc = Math.max(ms(12), Math.sqrt((2.6 * 8) / turn));
+      cap = Math.min(cap, Math.sqrt(vc * vc + 2 * 1.6 * Math.max(0, d - 4)));
+    }
+    return cap;
+  },
   lead(pts, offR) {
     let best = { gap: 1e9, v: 0, w: null };
     const ch = Math.cos(P.h);
@@ -219,26 +245,30 @@ window.BOT = {
               ? Math.min(0.45, P.e.lw / 2 - 1.1)
               : 0;
         const inJ = P.jx || P.apDist < 6 || (EX.lastExit && EX.t - EX.lastExit.t < 1.5);
-        let la = pr.s + (inJ ? 2.5 + P.v * 0.45 : 4 + P.v * 0.7);
+        const bendy = !inJ && this.turnWithin(pl, nx, pr.s, 12) > 0.2;
+        let la = pr.s + (inJ || bendy ? 2.5 + P.v * 0.45 : 4 + P.v * 0.7);
         let q;
         if (la > pl.len && nx) q = nx.at(Math.min(la - pl.len, nx.len));
         else q = pl.at(Math.min(la, pl.len));
-        const qx = q.x - q.dz * offR;
-        const qz = q.z + q.dx * offR;
         const rx = P.x - Math.cos(P.h) * CAR.cRear;
         const rz = P.z - Math.sin(P.h) * CAR.cRear;
+        const qx = q.x - q.dz * offR;
+        const qz = q.z + q.dx * offR;
         const dx = qx - rx;
         const dz = qz - rz;
         const ang = wrapPi(Math.atan2(dz, dx) - P.h);
+        const sideErr = pr.d - offR;
+        const drift = EX.started && !inJ && P.e && P.e.town && Math.abs(sideErr) < 0.9 ? sideErr * 2 : 0;
         const want = clamp(
-          Math.atan((2 * CAR.L * Math.sin(ang)) / Math.hypot(dx, dz)) * CAR.ratio,
+          Math.atan((2 * CAR.L * Math.sin(ang)) / Math.hypot(dx, dz)) * CAR.ratio - drift,
           -WHEEL_MAX,
           WHEEL_MAX,
         );
         const err = want - P.wheel;
         const db = clamp(0.12 - P.v * 0.004, 0.025, 0.12);
-        key('KeyD', err > db);
-        key('KeyA', err < -db);
+        const hold = Math.abs(want) > 0.6 && Math.sign(want) === Math.sign(err) ? 0.01 : db;
+        key('KeyD', err > hold);
+        key('KeyA', err < -hold);
         if (EX.started && !P.jx && P.e && !EX.inBay && !P.e.narrow && !P.e.oneway && !offR)
           this.maxErr = Math.max(this.maxErr, Math.abs(P.lat - P.e.lw / 2));
         const dec = 1.8;
@@ -247,6 +277,7 @@ window.BOT = {
           ms(Math.min(EX.limitNow, 100)) * (B.speedK || 0.9),
           P.e && P.e.vcap && !P.jx ? (P.e.id === 'r1' && P.es > 135 ? ms(72) : P.e.vcap) : 99,
         );
+        if (!P.jx) vt = Math.min(vt, this.bendCap(pl, nx, pr.s));
         const st = this.step0();
         const n = P.apNode;
         const d = P.apDist + (B.wrong.stopline && P.apNode && P.apNode.stop.includes(P.e.id) ? 1.7 : 0);

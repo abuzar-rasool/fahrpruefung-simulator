@@ -345,7 +345,7 @@ export function stepVeh(v, dt) {
     v.conn ? Math.min(limitNow(v.conn.in, SIM.env), limitNow(v.conn.out, SIM.env)) : limitNow(e, SIM.env),
   );
   let v0 = v.type === 'bike' ? v.vb : v.siren ? ms(e.limit > 60 ? 115 : 68) : limit * v.v0f;
-  if (!v.conn && e.vcap) v0 = Math.min(v0, e.vcap);
+  if (!v.conn) v0 = Math.min(v0, e.vcap || Infinity, curveAhead(v.poly, v.s));
   if (!v.conn) {
     const n = endNode(e, v.idx);
     const dEnd = v.poly.len - v.s;
@@ -381,7 +381,7 @@ export function stepVeh(v, dt) {
             if (why === 2 && v.v < 0.5) v.waitT += dt;
           } else {
             v.waiting = false;
-            if (front < 1 && !(v.tookPrio && v.v < 2.5)) v.commit = true;
+            if (front < (v.isGhost && n.type === 'light' ? -0.8 : 1) && !(v.tookPrio && v.v < 2.5)) v.commit = true;
           }
         }
       }
@@ -472,6 +472,29 @@ function spawnAtPortal(type) {
 let kerbCheck = null;
 export function setKerbCheck(fn) {
   kerbCheck = fn;
+}
+function curveAhead(poly, s) {
+  let cap = Infinity;
+  for (let d = 0; d <= 48 && s + d < poly.len; d += 4) {
+    const a = poly.at(s + d - 5);
+    const b = poly.at(s + d + 5);
+    const turn = Math.abs(wrapPi(Math.atan2(b.dz, b.dx) - Math.atan2(a.dz, a.dx)));
+    if (turn < 0.05) continue;
+    const vc = Math.sqrt((2.4 * 10) / turn);
+    cap = Math.min(cap, Math.sqrt(vc * vc + 2 * 2.2 * d));
+  }
+  return cap;
+}
+function onNeighbour(e, x, z) {
+  for (const n of [e.na, e.nb])
+    for (const a of n.arms)
+      if (a.e !== e && hyp(x - n.x, z - n.z) < 60 && a.e.poly.project(x, z).dist < a.e.hw + 1.6) return true;
+  return false;
+}
+function tightBend(e, q) {
+  const a = e.poly.at(q - 7);
+  const b = e.poly.at(q + 7);
+  return Math.abs(wrapPi(Math.atan2(b.dz, b.dx) - Math.atan2(a.dz, a.dx))) > 0.3;
 }
 export function trafficInit(player) {
   TR.veh = [];
@@ -587,6 +610,7 @@ export function trafficInit(player) {
       for (const sd of [1, -1])
         for (let q = e.trimA + 10; q < e.len - e.trimB - 10; q += 5.7) {
           if (RNG() > (e.pk == null ? 0.42 : e.pk)) continue;
+          if (tightBend(e, q)) continue;
           if (e.zebra != null && Math.abs(q - e.zebra) < 9) continue;
           if (e.narrow && q > e.narrow.s0 - 18 && q < e.narrow.s1 + 18) continue;
           if (e.bay && e.bay.side === sd && q > e.bay.s0 - 7 && q < e.bay.s1 + 7) continue;
@@ -594,6 +618,7 @@ export function trafficInit(player) {
           const p = e.poly.at(q);
           const d = sd * (e.hw + 1.0 + rand(-0.05, 0.12));
           if (taskSite(p.x, p.z)) continue;
+          if (onNeighbour(e, p.x - p.dz * d, p.z + p.dx * d)) continue;
           const c = {
             type: 'car',
             parked: true,
