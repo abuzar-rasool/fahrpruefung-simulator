@@ -170,7 +170,7 @@ npm start
 Then open **http://localhost:8765/** and choose a drive. (`npm start` runs the Vite dev server.
 Any static web server works.)
 
-Every release is published to GitHub Pages by `.github/workflows/pages.yml`. To host it somewhere else, see
+Every version tag (`v…`) is published to GitHub Pages by `.github/workflows/pages.yml`. To host it somewhere else, see
 [docs/PUBLISH.md](docs/PUBLISH.md): build the public copy with `npm run build` and upload the `dist/` folder to any
 web host with HTTPS.
 
