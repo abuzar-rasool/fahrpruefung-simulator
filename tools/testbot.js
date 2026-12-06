@@ -3,7 +3,18 @@ window.BOT = {
   i: 0,
   log: [],
   wrong: {},
-  me: { v: 0, stopped: false, stopT: 0, waitT: 0, id: 0, isGhost: true, aggr: false, tookPrio: false },
+  me: {
+    v: 0,
+    stopped: false,
+    stopT: 0,
+    waitT: 0,
+    id: 0,
+    isGhost: true,
+    aggr: false,
+    tookPrio: false,
+    type: 'car',
+    len: 4.3,
+  },
   pk: null,
   startT: 0,
   step0() {
@@ -325,7 +336,7 @@ window.BOT = {
                 (B.wrong.gp && n.gp === P.e.id && c.turn === 'right') ||
                 B.wrong.row
                   ? 0
-                  : mustWait(me, n, c, d, DT);
+                  : mustWait(me, n, c, d, DT, !B.wrong.jam);
               if (w) vc = 0;
               else if (d < 1.2) me.commit = true;
             }
