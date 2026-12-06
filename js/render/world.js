@@ -5,7 +5,7 @@ import { MODELS } from '../data/models.js';
 import { MODELS_TRAFFIC, MODELS_TRAFFIC_META } from '../data/models_traffic.js';
 import { Poly, TAU, bezQ, clamp, lineX, mulberry32 } from '../core/util.js';
 import { SIM } from '../core/state.js';
-import { AB, RB, RB as STANDARD_RING, buildMap, sigState } from '../core/map.js';
+import { AB, RB, RB as STANDARD_RING, buildMap, realTown, sigState } from '../core/map.js';
 import { TR, railClosed } from '../sim/traffic.js';
 import { buildScenery } from './scenery.js';
 import { P } from '../sim/player.js';
@@ -26,7 +26,11 @@ function loadSignImage(code, done) {
 
 const LAMP_PROPS = !!MODELS_PROPS.street;
 
-export const W3 = { sig: null, wrng: mulberry32(20261110) };
+export const W3 = { sig: null, wrng: mulberry32(20261110), lod2: null };
+const REAL_BUILDINGS = {
+  offenbach: () => import('../data/buildings_offenbach.js'),
+  hanau: () => import('../data/buildings_hanau.js'),
+};
 export const wr = (a, b) => a + (b - a) * W3.wrng();
 
 export class Batch {
@@ -1113,6 +1117,7 @@ const STREETS = [
   'Am Anger',
 ];
 const streetName = (e, seed) => {
+  if (e.street) return e.street;
   if (e.kind === 'main') return 'Hauptstraße';
   let h = seed | 0;
   for (const ch of e.id) h = (h * 31 + ch.charCodeAt(0)) | 0;
@@ -1368,6 +1373,7 @@ export function buildWorld(scene) {
   const surf = (e) => (e.vb ? B.bay : e.zone ? B.zone : e.kind === 'ramp' ? B.ab : B.asph);
 
   for (const e of M.edgeList) {
+    if (e.lot) continue;
     const core = e.core;
     const hw = e.hw;
     const bat = surf(e);
@@ -1613,6 +1619,7 @@ export function buildWorld(scene) {
     const bat = n.arms.every((a) => a.e.zone) ? B.zone : B.asph;
     if (n.type === 'deadend') {
       const a = n.arms[0];
+      if (a.e.lot) continue;
       const hw = a.e.hw + 2.2;
       const fx = -a.d.x;
       const fz = -a.d.z;
@@ -2092,6 +2099,10 @@ export function buildWorld(scene) {
         const oz = others.some((o) => !zl(o.e));
         const E = (t, d) => edgeSign(e, a.outIdx, d == null ? slot(e, a.outIdx, false) : d, false, t);
         const A = (t, d) => edgeSign(e, a.inIdx, d == null ? slot(e, a.inIdx, true) : d, true, t);
+        if (e.lot) {
+          if (e.oneway && a.end === 1) edgeSign(e, 1, 1.5, false, ['noentry']);
+          continue;
+        }
         if (a.canOut && n.type !== 'portal' && n.type !== 'deadend') {
           if (e.vb) E(['vb'], 3);
           else if (zl(e) && oz) {
@@ -2467,6 +2478,18 @@ export function loadModels(done, onItem) {
       }),
     })),
   ];
+  const town = realTown();
+  if (town && REAL_BUILDINGS[town.id])
+    jobs.push({
+      size: 400000,
+      run: (fin) =>
+        REAL_BUILDINGS[town.id]()
+          .then((m) => {
+            W3.lod2 = m.BUILDINGS;
+          })
+          .catch(() => {})
+          .finally(fin),
+    });
   const total = jobs.reduce((sum, job) => sum + job.size, 0);
   let left = jobs.length;
   let loaded = 0;
