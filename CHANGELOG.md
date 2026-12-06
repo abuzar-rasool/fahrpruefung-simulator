@@ -50,6 +50,8 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - In a real town each route number picks a different part of town, school street and stop sign, so two drives share
   about 40 % of their turns (issue #55). The same number still gives the same route.
 - The car body leans out of bends, and braking moves weight to the front wheels so the car turns in more sharply.
+- The emergency vehicle with blue lights now sounds a two-tone siren (Martinshorn, issue #59). It is louder when the
+  vehicle is near, comes from its side, stops when the vehicle is gone and follows the Sound setting.
 
 ### Fixed
 - In a real town, a turn at a junction reached on a curved street counted as started at the junction mouth, so a
