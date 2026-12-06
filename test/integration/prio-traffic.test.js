@@ -29,6 +29,7 @@ function reasonToStand(v, n) {
   if ((c.out.zebra != null && zebraBusy(c.out)) || (v.e.zebra != null && zebraBusy(v.e))) return 'zebra';
   if (c.out.narrow || v.e.narrow || v.e.rail != null || v.e.bus) return 'road';
   if (v.sb > 0) return 'brake test';
+  if (v.jamHold) return 'holds a queue';
   return null;
 }
 
