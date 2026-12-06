@@ -268,7 +268,67 @@ const taskSite = (x, z) =>
 
 export const learnerStandsShortOfPath = (W, r) => W.v < 1 && W.s + W.len / 2 + W.v * 2 < r[0];
 
-export function mustWait(v, n, c, front, dt) {
+const ROOM_SLOW = 2.5;
+const ROOM_PATIENCE = 25;
+
+function exitRoomFrom(c, W, ln) {
+  if (W.type === 'bike' && !W.carLane) return 1e9;
+  if (W.v >= ROOM_SLOW) return 1e9;
+  const half = (W.len || 4.3) / 2;
+  if (W.isPlayer) {
+    if (W.jx) {
+      const pc = W.conn;
+      if (!pc || pc.node !== c.node || pc.out !== c.out || pc.outIdx !== c.outIdx) return 1e9;
+      return W.s - pc.poly.len - half + W.v;
+    }
+    if (W.e !== c.out || W.dir !== c.outIdx || W.es == null) return 1e9;
+    return laneS(c.out, c.outIdx, W.es) - half + W.v;
+  }
+  if (W.conn) {
+    const wc = W.conn;
+    if (wc.node !== c.node || wc.out !== c.out || wc.outIdx !== c.outIdx) return 1e9;
+    return W.s - wc.poly.len - half + W.v;
+  }
+  if (W.e !== c.out || W.idx !== c.outIdx) return 1e9;
+  const s = W.poly === ln || W.poly === (W.next && W.next.appr) ? W.s : ln.project(W.x, W.z).s;
+  return s - half + W.v;
+}
+
+export function exitRoom(c, v) {
+  const ln = c.out.lane[c.outIdx];
+  let room = 1e9;
+  for (const W of TR.veh) if (W !== v) room = Math.min(room, exitRoomFrom(c, W, ln));
+  const P = TR.player;
+  if (P && P !== v && !v.isGhost) room = Math.min(room, exitRoomFrom(c, P, ln));
+  return room;
+}
+
+function standsOnZebra(c, room, len) {
+  const o = c.out;
+  if (o.zebra == null || room > 1e8) return false;
+  const zs = laneS(o, c.outIdx, o.zebra);
+  const front = room - 1;
+  return front > zs - 2.5 && front - len < zs + 2.5;
+}
+
+export function exitFull(v, c) {
+  if (!c || c.bike || !c.out || c.node.type === 'roundabout' || c.node.type === 'pass') return false;
+  const len = v.len || 4.3;
+  const room = exitRoom(c, v);
+  return room < len + 1.5 || standsOnZebra(c, room, len);
+}
+
+function waitForRoom(v, c, dt) {
+  if (v.type === 'bike' || !exitFull(v, c)) {
+    v.roomT = 0;
+    return false;
+  }
+  v.roomT = heldQueueOn(c) ? 0 : (v.roomT || 0) + dt;
+  return v.isGhost || v.roomT < ROOM_PATIENCE;
+}
+const heldQueueOn = (c) => TR.veh.some((W) => W.jamHold && W.e === c.out && W.idx === c.outIdx);
+
+export function mustWait(v, n, c, front, dt, room = true) {
   if (TR.hold && TR.hold.node === n && TR.hold.on && !v.isGhost && c.in !== TR.hold.free) return 1;
   if (n.type === 'light') {
     const st = sigState(n, c.in.id, TR.time, c.turn);
@@ -281,6 +341,7 @@ export function mustWait(v, n, c, front, dt) {
     }
     return 1;
   }
+  if (room && waitForRoom(v, c, dt)) return 1;
   if (
     c.turn !== 'straight' &&
     TR.peds.some((p) => p.turnCross && p.e === c.out && (p.state === 'kerb' || p.state === 'cross'))
@@ -329,6 +390,7 @@ export function mustWait(v, n, c, front, dt) {
 }
 
 export function stepVeh(v, dt) {
+  if (v.jamHold && holdQueueHead(v)) return;
   const e = v.e;
   let stopGap = 1e9;
   if (v.pull || v.siren) {
@@ -446,6 +508,18 @@ export function stepVeh(v, dt) {
     }
   }
   setPose(v);
+}
+
+function holdQueueHead(v) {
+  if (TR.time >= v.jamHold.until) {
+    v.jamHold = null;
+    v.ind = 0;
+    return false;
+  }
+  Object.assign(v, { ind: v.jamHold.ind, acc: 0, v: 0, brake: true, waiting: true });
+  v.stillAt = TR.time;
+  setPose(v);
+  return true;
 }
 
 export function laneClear(e, idx, s, type, gap) {
