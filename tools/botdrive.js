@@ -57,6 +57,7 @@ for (let seed = a; seed <= b; seed++) {
             .filter((f) => f.sev > 0)
             .map((f) => f.code + f.sev + '@' + f.road + '/' + f.t.toFixed(0) + ' ' + f.en),
           good: EX.faults.filter((f) => f.sev === 0).map((f) => f.code),
+          signTraps: EX.faults.filter((f) => f.code === 'trapok').length,
         };
       },
       [seed, bot, mode, pre, cond, maxS],
@@ -78,6 +79,8 @@ for (let seed = a; seed <= b; seed++) {
     r.left,
     'faults',
     r.faults.length,
+    'sign traps obeyed',
+    r.signTraps,
     r.info,
     errs.length ? 'PAGE ERRORS ' + JSON.stringify(errs.slice(0, 3)) : '',
   );

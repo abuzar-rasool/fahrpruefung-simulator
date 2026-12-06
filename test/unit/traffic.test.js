@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAP, yieldsTo, sigState } from '../../js/core/map.js';
-import { TR, mustWait } from '../../js/sim/traffic.js';
-import { emptyTraffic } from '../helpers/game.js';
+import { TR, mustWait, trafficInit, trafficStep } from '../../js/sim/traffic.js';
+import { closuresOf } from '../../js/core/closures.js';
+import { P, playerReset } from '../../js/sim/player.js';
+import { emptyTraffic, town } from '../helpers/game.js';
 
 const DT = 1 / 60;
 const SEEDS = [1, 2, 3, 7, 11, 23, 42, 99];
@@ -111,4 +113,28 @@ test('priority road: the car still waits when the learner is in its lane or driv
   assert.equal(mustWait(car({}), n, c, 20, DT), 2, 'learner stands in the lane');
   TR.player = learner(n, pc, r[0] - 1, 3);
   assert.equal(mustWait(car({}), n, c, 20, DT), 2, 'learner is driving into the lane');
+});
+
+test('traffic never drives into a closed road or makes a banned turn', () => {
+  for (const seed of [2, 8]) {
+    town(seed);
+    assert.ok(closuresOf(MAP).list.length > 3);
+    playerReset(-9999, -9999, 0, 0);
+    TR.density = 1.6;
+    trafficInit(P);
+    TR.player = null;
+    const banned = new Set();
+    let turns = 0;
+    for (let i = 0; i < 60 * 150; i++) {
+      trafficStep(DT);
+      for (const v of TR.veh)
+        if (v.conn && !v.isGhost) {
+          turns++;
+          if (v.conn.closed) banned.add(v.conn.id);
+        }
+    }
+    TR.density = 1;
+    assert.ok(turns > 1000, 'traffic moved through junctions');
+    assert.deepEqual([...banned], [], 'town ' + seed);
+  }
 });

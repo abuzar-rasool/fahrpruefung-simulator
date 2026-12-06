@@ -525,6 +525,7 @@ function trapExit(n, inE, outE) {
   if (!T || T.exitT != null || T.node !== n.id || T.inE !== inE.id) return null;
   T.exitT = EX.t;
   T.result = outE.id === T.edge ? 'entered' : 'obeyed';
+  T.plan = EX.plan.slice();
   EX.seen.signTrap = true;
   busEmit('signTrap', { sign: T.kind, result: T.result });
   return T;
@@ -556,6 +557,7 @@ function trapWatch(dt) {
     if (!T.recover) {
       if (EX.t - T.exitT > 2) EX.trap = null;
     } else if (!EX.plan.length && P.e && P.e.id === T.edge && !P.jx && P.fwd > 0.3) {
+      EX.plan = T.plan;
       reroute(P.e, 0);
       EX.trap = null;
     } else if (EX.t - T.exitT > 240) EX.trap = null;
@@ -900,7 +902,7 @@ function onExit(ev) {
       );
   }
   const trap = trapExit(n, ev.inEdge, ev.outEdge);
-  routeOnExit(n, ev.inEdge, ev.outEdge, !!trap && !trap.confirmed);
+  routeOnExit(n, ev.inEdge, ev.outEdge, !!trap && (!trap.confirmed || trap.result === 'entered'));
   if (trap) trapAfterExit(trap, ev.outEdge);
 }
 
