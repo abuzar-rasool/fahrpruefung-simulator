@@ -3,6 +3,8 @@ import { SIM } from '../core/state.js';
 import { busEmit } from '../core/events.js';
 import { AB, MAP, guessConn, limitNow, sigState, yieldsTo } from '../core/map.js';
 import { maybeStage } from './situations.js';
+import { TRAPS, closedConn, closuresOf } from '../core/closures.js';
+import { TRAP_BRAKE, TRAP_FAULT, TRAP_STOP, TRAP_TURN_ROUND, trapConfirm, trapOptions } from './signtrap.js';
 import { cornerStep, releaseRoads, startCornerTask } from './basictasks.js';
 import {
   TR,
@@ -91,6 +93,8 @@ export function exInit(mode, P) {
     slowLast: null,
     slowHintT: null,
     stopT: 0,
+    trap: null,
+    trapBook: { used: {}, lastT: null, quietT: 0 },
   });
 }
 export function exSay(de, en, icon) {
@@ -268,10 +272,14 @@ function findPath(e0, idx0, goal) {
     };
     if (n.type === 'portal' || n.type === 'deadend') push(s.e, 1 - s.idx, { node: n.id, out: s.e.id, uturn: true });
     else if (n.id === 'RE1') push(MAP.edges.r2, 0, { node: 'RE1', out: 'r2', ab: true });
-    else for (const c of n.connMap[s.e.id] || []) push(c.out, c.outIdx, { node: n.id, out: c.out.id });
+    else for (const c of n.connMap[s.e.id] || []) if (!c.closed) push(c.out, c.outIdx, { node: n.id, out: c.out.id });
   }
   return null;
 }
+const openConn = (n, inE, outId) => {
+  const c = connFor(n, inE, outId);
+  return !!c && !c.closed;
+};
 export function reroute(e, idx, avoid) {
   if (EX.mode !== 'exam') {
     EX.plan = [];
@@ -281,7 +289,7 @@ export function reroute(e, idx, avoid) {
   for (let k = 0; k < Math.min(EX.plan.length, 8); k++) {
     const st = EX.plan[k];
     if (!st.ab && !st.uturn) {
-      const path = findPath(e, idx, (pe, n) => n.id === st.node && pe.id !== st.out && !!connFor(n, pe, st.out));
+      const path = findPath(e, idx, (pe, n) => n.id === st.node && pe.id !== st.out && openConn(n, pe, st.out));
       if (path) {
         const back = avoid && (st.node === avoid || path.some((q) => q.node === avoid));
         const cost = path.length + k * 1.5 + (back ? (EX.missN && EX.missN[avoid] >= 2 ? 1000 : 6) : 0);
@@ -293,7 +301,7 @@ export function reroute(e, idx, avoid) {
   EX.plan = best ? best.plan : [];
   for (const step of EX.plan) Object.assign(step, { said: false, said2: false, calledAt: null });
 }
-function routeOnExit(n, inE, outE) {
+function routeOnExit(n, inE, outE, quiet) {
   if (EX.task && EX.task.corner) return;
   const st = EX.plan[0];
   if (!st) return;
@@ -313,7 +321,7 @@ function routeOnExit(n, inE, outE) {
     }
     return;
   }
-  const missed = st.node === n.id && EX.mode === 'exam' && !st.ab;
+  const missed = st.node === n.id && EX.mode === 'exam' && !st.ab && !quiet;
   if (missed) {
     EX.missN = EX.missN || {};
     EX.missN[n.id] = (EX.missN[n.id] || 0) + 1;
@@ -348,9 +356,9 @@ function routeStep(dt) {
   const P = EX.P;
   if (EX.mode === 'free' && !EX.plan.length && P.apNode && !P.jx) {
     let list = (P.apNode.connMap[P.e.id] || []).filter(
-      (c) => !/portal|deadend/.test(endNode(c.out, c.outIdx).type) && !c.out.vb,
+      (c) => !/portal|deadend/.test(endNode(c.out, c.outIdx).type) && !c.out.vb && !c.closed,
     );
-    if (!list.length) list = P.apNode.connMap[P.e.id] || [];
+    if (!list.length) list = (P.apNode.connMap[P.e.id] || []).filter((c) => !c.closed);
     if (list.length) {
       const turns = list.filter((c) => c.turn !== 'straight');
       const c = turns.length && RNG() < 0.6 ? pick(turns) : pick(list);
@@ -399,8 +407,14 @@ function routeStep(dt) {
       }
     }
   }
-  if (!st.said && EX.dist > 3 && (onExitRamp || P.apDist <= Math.max(st.out === 'r1' ? 260 : 120, P.v * 9))) {
+  if (
+    !st.said &&
+    EX.dist > 3 &&
+    EX.t >= EX.trapBook.quietT &&
+    (onExitRamp || P.apDist <= Math.max(st.out === 'r1' ? 260 : 120, P.v * 9))
+  ) {
     st.said = true;
+    if (sayTrap(st)) return;
     let d = describe(P.apNode, P.e, st.out);
     const s2 = EX.plan[1];
     const n2 = s2 && !s2.ab && MAP.nodes[s2.node];
@@ -413,7 +427,8 @@ function routeStep(dt) {
       P.apNode.type !== 'pass' &&
       n2.type !== 'roundabout' &&
       n2.type !== 'pass' &&
-      n2.type !== 'light'
+      n2.type !== 'light' &&
+      !trapWaits(s2, st.out)
     ) {
       const c1 = connFor(P.apNode, P.e, st.out);
       const c2 = connFor(n2, e1, s2.out);
@@ -456,7 +471,7 @@ function routeStep(dt) {
 function sayRouteDirection(st, d) {
   const next = EX.plan[1];
   let until = st;
-  if (!st.task && next && !next.ab && !next.uturn && MAP.edges[st.out].core.len <= 120) {
+  if (!st.task && next && !next.ab && !next.uturn && MAP.edges[st.out].core.len <= 120 && !trapWaits(next, st.out)) {
     const following = describe(MAP.nodes[next.node], MAP.edges[st.out], next.out);
     if (following) {
       const [de, en] = followingDirection(following);
@@ -468,6 +483,107 @@ function sayRouteDirection(st, d) {
   }
   exSay(d[0], d[1], SIM.mode === 'exam' ? '' : d[2]);
   EX.said.until = until;
+}
+
+function trapWaits(step, inId) {
+  if (EX.mode !== 'exam') return false;
+  const key = step.node + '|' + inId;
+  return !!closuresOf(MAP).traps[key] && !EX.trapBook.used[key];
+}
+function trapNow(n, inE, st) {
+  const book = EX.trapBook;
+  const options = trapOptions(n, inE, st.out);
+  if (!options.length) return null;
+  if (EX.mode === 'exam') {
+    const key = n.id + '|' + inE.id;
+    const closure = closuresOf(MAP).traps[key];
+    if (!closure || book.used[key]) return null;
+    book.used[key] = true;
+    return options.find((o) => o.edge === closure.edge) || null;
+  }
+  if (book.lastT != null && EX.t - book.lastT < TRAPS.freeGap) return null;
+  if (RNG() >= TRAPS.free) return null;
+  book.lastT = EX.t;
+  return pick(options);
+}
+function sayTrap(st) {
+  const P = EX.P;
+  const o = trapNow(P.apNode, P.e, st);
+  if (!o) return false;
+  st.said2 = true;
+  st.calledAt = EX.t;
+  EX.trap = { ...o, node: P.apNode.id, inE: P.e.id, out: st.out, t: EX.t, confirmed: false, exitT: null };
+  exSay(o.call[0], o.call[1], SIM.mode === 'exam' ? '' : o.call[2]);
+  EX.said.until = st;
+  return true;
+}
+export function trapHidesPlan() {
+  return !!EX.trap && EX.trap.exitT == null && !EX.trap.confirmed;
+}
+function trapExit(n, inE, outE) {
+  const T = EX.trap;
+  if (!T || T.exitT != null || T.node !== n.id || T.inE !== inE.id) return null;
+  T.exitT = EX.t;
+  T.result = outE.id === T.edge ? 'entered' : 'obeyed';
+  EX.seen.signTrap = true;
+  busEmit('signTrap', { sign: T.kind, result: T.result });
+  return T;
+}
+function trapAfterExit(T, outE) {
+  if (T.result === 'entered') {
+    if (T.kind === 'noentry' || T.kind === 'oneway') {
+      T.recover = true;
+      exSay(TRAP_TURN_ROUND[0], TRAP_TURN_ROUND[1], SIM.mode === 'exam' ? '' : '↶');
+    }
+    return;
+  }
+  exPraise(
+    'trapok',
+    'Verkehrszeichen vor der Anweisung des Prüfers beachtet',
+    "Followed the traffic sign rather than the examiner's direction",
+    5,
+  );
+  if (T.confirmed) return;
+  const say = trapConfirm(T, outE.id !== T.out ? 'new' : T.planTurn === 'straight' ? 'straight' : 'on');
+  exSay(say[0], say[1], SIM.mode === 'exam' ? '' : '›');
+  EX.trapBook.quietT = EX.t + 4.5;
+}
+function trapWatch(dt) {
+  const T = EX.trap;
+  const P = EX.P;
+  if (!T) return;
+  if (T.exitT != null) {
+    if (!T.recover) {
+      if (EX.t - T.exitT > 2) EX.trap = null;
+    } else if (!EX.plan.length && P.e && P.e.id === T.edge && !P.jx && P.fwd > 0.3) {
+      reroute(P.e, 0);
+      EX.trap = null;
+    } else if (EX.t - T.exitT > 240) EX.trap = null;
+    return;
+  }
+  const n = MAP.nodes[T.node];
+  const coming = P.jx ? P.jx.node === n : P.apNode === n && !!P.e && P.e.id === T.inE;
+  if (!coming) {
+    tm('trapstop', false, dt);
+    tm('trapbrake', false, dt);
+    if (EX.t - T.t > 90) EX.trap = null;
+    return;
+  }
+  if (!P.jx && !T.confirmed && T.planTurn !== 'straight') {
+    const side = T.planTurn === 'left' ? -1 : 1;
+    if (P.ind === side || P.apDist < 8 || (P.apDist < 20 && P.v < 2.5)) {
+      T.confirmed = true;
+      const say = trapConfirm(T, T.planTurn);
+      exSay(say[0], say[1], SIM.mode === 'exam' ? '' : side < 0 ? '↰' : '↱');
+      EX.trapBook.quietT = EX.t + 4.5;
+    }
+  }
+  const busy =
+    TR.veh.some((w) => hyp(w.x - P.x, w.z - P.z) < 30) || TR.peds.some((p) => hyp(p.x - P.x, p.z - P.z) < 20);
+  if (tm('trapstop', !!P.jx && P.v < 0.3 && !busy, dt) > 3)
+    exFault('trapstop', 1, 'GA', TRAP_STOP[0], TRAP_STOP[1], 30);
+  const hard = P.acc < -6.5 && P.v > 1 && EX.leadGap > 25 && !busy && (!!P.jx || P.apDist < 50);
+  if (tm('trapbrake', hard, dt) > 0.3) exFault('trapbrake', 1, 'VB', TRAP_BRAKE[0], TRAP_BRAKE[1], 30);
 }
 
 export function hasRightArm(n, arm) {
@@ -601,6 +717,8 @@ function onExit(ev) {
     if (SIM.help) exSay(EX.sit.de, EX.sit.en, 'i');
     EX.sit = null;
   }
+  const shut = closedConn(n, ev.inEdge, ev.outEdge);
+  if (shut) exFault('closed', 3, 'VB', TRAP_FAULT[shut.kind][0], TRAP_FAULT[shut.kind][1], 5, { sign: shut.kind });
   if (jx.rarr && (!c || c.turn !== 'right'))
     exFault(
       'red',
@@ -781,7 +899,9 @@ function onExit(ev) {
         75,
       );
   }
-  routeOnExit(n, ev.inEdge, ev.outEdge);
+  const trap = trapExit(n, ev.inEdge, ev.outEdge);
+  routeOnExit(n, ev.inEdge, ev.outEdge, !!trap && !trap.confirmed);
+  if (trap) trapAfterExit(trap, ev.outEdge);
 }
 
 export function speedCheck(dt, abz) {
@@ -2655,6 +2775,7 @@ export function exStep(dt) {
   collisionCheck();
   scenarioStep(dt);
   routeStep(dt);
+  trapWatch(dt);
   laneAdvice();
   taskStep(dt);
   randomEvents();

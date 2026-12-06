@@ -1,6 +1,7 @@
 import { RNG, clamp, hyp, kmh, ms, pick, rand, wrapPi } from '../core/util.js';
 import { AB, MAP, guessConn, limitNow, locate, sigState, yieldsTo } from '../core/map.js';
 import { SIM } from '../core/state.js';
+import { closureProps, closuresOf } from '../core/closures.js';
 
 export const TR = {
   parked: [],
@@ -68,7 +69,7 @@ function chooseNext(v) {
     v.next = n.bconnMap ? n.bconnMap[v.e.id] || null : null;
     return;
   }
-  const list = ((n.connMap && n.connMap[v.e.id]) || []).filter((c) => !c.out.noAI);
+  const list = ((n.connMap && n.connMap[v.e.id]) || []).filter((c) => !c.out.noAI && !c.closed);
   if (!list.length) {
     v.next = null;
     return;
@@ -497,6 +498,7 @@ function tightBend(e, q) {
   return Math.abs(wrapPi(Math.atan2(b.dz, b.dx) - Math.atan2(a.dz, a.dx))) > 0.3;
 }
 export function trafficInit(player) {
+  closuresOf(MAP);
   TR.veh = [];
   TR.ab = [];
   TR.peds = [];
@@ -686,6 +688,7 @@ export function trafficInit(player) {
       TR.train.cx = p.x;
     }
   }
+  TR.parked.push(...closureProps(MAP));
   abInit();
 }
 
