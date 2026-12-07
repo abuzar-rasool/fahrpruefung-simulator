@@ -16,6 +16,34 @@ test('analytics: before a decision nothing is loaded and the consent question is
   await g.page.context().close();
 });
 
+test(
+  'analytics: the consent answers look the same, neither has focus, and Enter gives no consent',
+  ONE_TEST,
+  async () => {
+    const g = await game(null);
+    const r = await g.page.evaluate(() => ({
+      open: !document.getElementById('ob').hidden && !document.getElementById('consent').hidden,
+      active: document.activeElement ? document.activeElement.id : '',
+      yes: document.getElementById('consentYes').className,
+      no: document.getElementById('consentNo').className,
+      text: document.getElementById('consentD').textContent,
+    }));
+    assert.equal(r.open, true);
+    assert.ok(!['consentYes', 'consentNo'].includes(r.active), 'focused: ' + r.active);
+    assert.equal(r.yes, r.no);
+    assert.match(r.text, /Einstellungen/);
+    assert.match(r.text, /Settings/);
+    assert.match(r.text, /„Ja“ senden wir Fahrzeit, Fehler und Ladezeit, gespeichert in der EU/);
+    assert.match(r.text, /“Yes” we send drive time, faults and load time, stored in the EU/);
+    await g.page.keyboard.press('Enter');
+    await g.page.keyboard.press('Enter');
+    await g.page.keyboard.press('Space');
+    assert.equal(await g.page.evaluate(() => localStorage.getItem('fahrsimConsent')), null);
+    assert.equal(g.requests.filter((u) => /posthog/.test(u)).length, 0);
+    await g.page.context().close();
+  },
+);
+
 test('analytics: "no" counts anonymously (cookieless) and sends no game events', ONE_TEST, async () => {
   const g = await game('no');
   const o = await g.page.evaluate(() => window.posthog.options);

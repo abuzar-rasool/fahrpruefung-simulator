@@ -100,3 +100,23 @@ test('practice drive, too late to change lanes: the examiner says to stay in the
   assert.deepEqual(r.faults, [], 'following the lane after the new instruction is no fault');
   assert.ok(!EX.faults.some((f) => f.code === 'nav'), 'not counted as a wrong turn either');
 });
+
+test('a lane line knows its heading and how far it turns between two points, across the ±180° seam', () => {
+  const bend = new Poly([
+    { x: 0, z: 0 },
+    { x: 10, z: 0 },
+    { x: 10, z: 10 },
+  ]);
+  assert.equal(bend.heading(5), 0);
+  assert.ok(Math.abs(bend.heading(15) - Math.PI / 2) < 1e-12);
+  assert.ok(Math.abs(bend.turn(0, 20) - Math.PI / 2) < 1e-12);
+  assert.ok(Math.abs(bend.turn(20, 0) + Math.PI / 2) < 1e-12);
+  assert.equal(bend.turn(2, 8), 0);
+  assert.equal(bend.turn(-50, 50), bend.turn(0, 20));
+  const seam = new Poly([
+    { x: 0, z: 0 },
+    { x: -10, z: 0.1 },
+    { x: -20, z: -0.1 },
+  ]);
+  assert.ok(Math.abs(seam.turn(5, 15)) < 0.05);
+});

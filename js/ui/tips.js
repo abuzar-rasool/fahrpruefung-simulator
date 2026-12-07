@@ -256,6 +256,18 @@ const TIPS = {
     'Einbahnstraßen und Auffahrten nur in der vorgeschriebenen Richtung befahren.',
     'Use one-way roads and slip roads only in the permitted direction.',
   ],
+  jam: [
+    'Stockt der Verkehr hinter der Kreuzung, fahre nicht hinein – auch nicht bei Grün oder mit Vorfahrt. Warte vor der Haltlinie bzw. vor der Kreuzung, bis dahinter Platz für dein ganzes Auto ist (§ 11 Abs. 1 StVO).',
+    'If traffic beyond the junction is queuing, do not drive in, not even on green or with right of way. Wait before the stop line or the junction until there is room for your whole car beyond it.',
+  ],
+  jamline: [
+    'Warte bei Stau mit der Fahrzeugfront vor der Haltlinie. Der Kreuzungsbereich und die Fußgängerfurt müssen frei bleiben.',
+    'When traffic is queuing, wait with the front of the car before the stop line. Keep the junction and the pedestrian crossing clear.',
+  ],
+  jamblock: [
+    'Wer in der Kreuzung steht, blockiert den Querverkehr – eine erhebliche Behinderung, die zum Nichtbestehen führt. Prüfe vor dem Einfahren, ob hinter der Kreuzung Platz ist.',
+    'Standing in the junction blocks cross traffic: a serious obstruction that fails the test. Before you drive in, check that there is room beyond the junction.',
+  ],
 };
 export function tipFor(code) {
   const k = TIPS[code]
