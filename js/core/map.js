@@ -66,6 +66,12 @@ export function realTown() {
   return TOWNS.find((t) => t.id === id) || null;
 }
 
+export function pinTown(search, opt) {
+  MAP.seed = seedFromSearch(search);
+  MAP.town = townFromSearch(search) || opt.town || 'auto';
+  MAP.styleChoice = opt.townStyle || 'auto';
+}
+
 export function seedFromSearch(search) {
   const s = +(((search || '').match(/[?&]seed=(\d+)/) || [])[1] || 0);
   return s > 0 ? s : 1 + Math.floor(Math.random() * 99998);
@@ -494,45 +500,21 @@ function hashText(t) {
   for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619);
   return h | 0;
 }
-function shapeLen(e) {
-  const pts = [MAP.nodes[e.a], ...e.shape, MAP.nodes[e.b]];
-  let L = 0;
-  for (let i = 1; i < pts.length; i++) L += hyp(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
-  return L;
-}
-function shapeHeading(e, s) {
-  const pts = [MAP.nodes[e.a], ...e.shape, MAP.nodes[e.b]];
-  for (let i = 1; i < pts.length; i++) {
-    const L = hyp(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
-    if (s <= L || i === pts.length - 1) return headingOf(pts[i - 1], pts[i]);
-    s -= L;
-  }
-  return 0;
-}
+const shapePoly = (e) => new Poly([MAP.nodes[e.a], ...e.shape, MAP.nodes[e.b]].map((p) => ({ x: p.x, z: p.z })));
+const shapeLen = (e) => shapePoly(e).len;
+const headingAt = (poly, s) => {
+  const p = poly.at(s);
+  return Math.atan2(p.dz, p.dx);
+};
 function straightAround(e, s, half) {
-  const h0 = shapeHeading(e, s - half);
-  for (let d = -half; d <= half; d += 2) if (Math.abs(wrapPi(shapeHeading(e, s + d) - h0)) > 0.1) return false;
+  const poly = shapePoly(e);
+  const h0 = headingAt(poly, s - half);
+  for (let d = -half; d <= half; d += 2) if (Math.abs(wrapPi(headingAt(poly, s + d) - h0)) > 0.1) return false;
   return true;
 }
 function nearestOnShape(e, p) {
-  const pts = [MAP.nodes[e.a], ...e.shape, MAP.nodes[e.b]];
-  let best = { d: 1e9, s: 0, side: 1 };
-  let acc = 0;
-  for (let i = 1; i < pts.length; i++) {
-    const a = pts[i - 1];
-    const b = pts[i];
-    const L = hyp(b.x - a.x, b.z - a.z) || 1e-6;
-    const t = clamp(((p.x - a.x) * (b.x - a.x) + (p.z - a.z) * (b.z - a.z)) / (L * L), 0, 1);
-    const qx = a.x + (b.x - a.x) * t;
-    const qz = a.z + (b.z - a.z) * t;
-    const d = hyp(p.x - qx, p.z - qz);
-    if (d < best.d) {
-      const right = (p.x - qx) * -((b.z - a.z) / L) + (p.z - qz) * ((b.x - a.x) / L);
-      best = { d, s: acc + L * t, side: right >= 0 ? 1 : -1 };
-    }
-    acc += L;
-  }
-  return best;
+  const at = shapePoly(e).project(p.x, p.z);
+  return { dist: at.dist, s: at.s, side: at.d >= 0 ? 1 : -1 };
 }
 function flipEdge(e) {
   const t = e.a;
@@ -567,9 +549,7 @@ function arcPoints(from, dir, turn, tl) {
   return out;
 }
 function sharpTurn(c) {
-  const a = c.poly.at(0);
-  const b = c.poly.at(c.poly.len);
-  return Math.abs(wrapPi(Math.atan2(b.dz, b.dx) - Math.atan2(a.dz, a.dx))) > 2;
+  return Math.abs(wrapPi(headingAt(c.poly, c.poly.len) - headingAt(c.poly, 0))) > 2;
 }
 function tightestRadius(turns, at) {
   let r = Infinity;
@@ -680,7 +660,7 @@ function realLayout(T, seed, h) {
     lot ||
     M.edgeList
       .filter((e) => /^q/.test(e.id) && e.kind !== 'main' && twoWay(e) && shapeLen(e) > 110)
-      .sort((a, b) => nearestOnShape(a, startP).d - nearestOnShape(b, startP).d)[0];
+      .sort((a, b) => nearestOnShape(a, startP).dist - nearestOnShape(b, startP).dist)[0];
   if (!lot && nearestOnShape(startE, startP).side < 0) flipEdge(startE);
   startE.res = 'start';
   startE.centre = true;
@@ -707,7 +687,7 @@ function realLayout(T, seed, h) {
   const schoolE = school
     ? M.edgeList
         .filter((e) => /^q/.test(e.id) && e.kind !== 'main' && twoWay(e) && !e.res && shapeLen(e) > 96)
-        .map((e) => [nearestOnShape(e, { x: school[0], z: school[1] }).d, e])
+        .map((e) => [nearestOnShape(e, { x: school[0], z: school[1] }).dist, e])
         .sort((a, b) => a[0] - b[0])
         .map((q) => q[1])[0]
     : null;
