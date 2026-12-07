@@ -48,6 +48,12 @@ window.BOT = {
     }
     return turn;
   },
+  kerbAway() {
+    if (!P.e || (!P.e.town && !P.jx)) return 0;
+    const { wheels } = kerbContact(P, P.jx ? P.jx.node : null);
+    const near = (w) => clamp((w.overlap + 0.25) / 0.25, 0, 1.5);
+    return (near(wheels[1]) - near(wheels[0])) * 1.5;
+  },
   bendCap(pl, nx, s0) {
     let cap = 99;
     const range = Math.max(30, P.v * 5);
@@ -260,7 +266,7 @@ window.BOT = {
         const sideErr = pr.d - offR;
         const drift = EX.started && !inJ && P.e && P.e.town && Math.abs(sideErr) < 0.9 ? sideErr * 2 : 0;
         const want = clamp(
-          Math.atan((2 * CAR.L * Math.sin(ang)) / Math.hypot(dx, dz)) * CAR.ratio - drift,
+          Math.atan((2 * CAR.L * Math.sin(ang)) / Math.hypot(dx, dz)) * CAR.ratio - drift + this.kerbAway(),
           -WHEEL_MAX,
           WHEEL_MAX,
         );
