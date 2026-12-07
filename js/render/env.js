@@ -202,6 +202,8 @@ function envUniforms() {
     envPool: { value: null },
     envPoolAt: { value: new THREE.Vector4(0, 0, 1, 1) },
     envPoolK: { value: 0 },
+    envRain: { value: 0 },
+    envT: { value: 0 },
   });
   for (let i = 0; i < ENV.NL; i++) {
     U.envL.value.push(new THREE.Vector4());
@@ -245,7 +247,7 @@ const ENV_GLSL = {
         ENV.NS +
         '];',
       'uniform vec3 envSkyR; uniform vec3 envBas; uniform vec3 envWinOn;',
-      'uniform sampler2D envPool; uniform vec4 envPoolAt; uniform float envPoolK;',
+      'uniform sampler2D envPool; uniform vec4 envPoolAt; uniform float envPoolK, envRain, envT;',
       'float envGround(vec3 p, vec3 n) { return smoothstep(0.4, 0.9, n.y) * (1.0 - smoothstep(0.8, 4.0, max(p.y, 0.0))); }',
       'varying vec3 vEnvW; varying vec3 vEnvN;',
       '#ifdef ENV_WIN',
@@ -268,8 +270,30 @@ const ENV_GLSL = {
     '#include <color_fragment>',
     'float envPud = 0.0;',
     'if (envWet > 0.0) {',
-    '  if (envMatWet > 0.9) envPud = smoothstep(0.5, 0.68, envNoise(vEnvW.xz * 0.19) * 0.65 + envNoise(vEnvW.xz * 0.83) * 0.35);',
+    '  if (envMatWet > 0.9) {',
+    '    envPud = smoothstep(0.5, 0.68, envNoise(vEnvW.xz * 0.19) * 0.65 + envNoise(vEnvW.xz * 0.83) * 0.35);',
+    '#ifdef USE_COLOR',
+    '    envPud = max(envPud, smoothstep(0.97, 0.8, vColor.r) * smoothstep(0.3, 0.55, envNoise(vEnvW.xz * 0.05)));',
+    '#endif',
+    '  }',
     '  diffuseColor.rgb *= 1.0 - envWet * envMatWet * (0.5 + 0.2 * envPud);',
+    '}',
+  ].join('\n'),
+  wetRough: [
+    '#include <roughnessmap_fragment>',
+    'roughnessFactor = mix(roughnessFactor, mix(0.3, 0.04, envPud), envWet * envMatWet);',
+  ].join('\n'),
+  wetNormal: [
+    '#include <normal_fragment_maps>',
+    'if (envWet > 0.0 && envMatWet > 0.9) {',
+    '  normal = normalize(mix(normal, nonPerturbedNormal, envPud));',
+    '  float near = envRain * envPud * smoothstep(45.0, 14.0, length(cameraPosition - vEnvW));',
+    '  if (near > 0.02) {',
+    '    vec2 grid = vEnvW.xz * 1.7, cell = floor(grid); float age = fract(envH(cell) + envT * (0.7 + 0.5 * envH(cell + 3.1)));',
+    '    vec2 out2 = grid - (cell + 0.25 + 0.5 * vec2(envH(cell + 7.3), envH(cell + 1.9))); float far = length(out2), edge = far - age * 0.45;',
+    '    float ring = sin(edge * 60.0) * smoothstep(0.06, 0.0, abs(edge)) * (1.0 - age);',
+    '    normal = normalize(normal + (viewMatrix * vec4(out2.x, 0.0, out2.y, 0.0)).xyz * (ring * near * 1.2 / max(far, 0.05)));',
+    '  }',
     '}',
   ].join('\n'),
   lit: () =>
@@ -291,7 +315,9 @@ const ENV_GLSL = {
       '    float q = e * (0.035 + max(dot(eN, l), 0.0)) / (r2 + 1.0); eD += vec3(1.0, 0.94, 0.84) * (q / (1.0 + 0.6 * q));',
       '    if (eFlat > 0.0) eSp += vec3(1.0, 0.95, 0.86) * (e * 0.0009 * pow(max(dot(eN, normalize(l + eV)), 0.0), eSh));',
       '  }',
-      '  if (eFlat > 0.0) { float fr = 0.02 + 0.98 * pow(1.0 - max(dot(eN, eV), 0.0), 5.0); eSp = eSp * (0.4 + 0.6 * envPud) + envSkyR * fr * (0.34 + 0.66 * envPud); }',
+      '  if (eFlat > 0.0) { float fr = 0.02 + 0.98 * pow(1.0 - max(dot(eN, eV), 0.0), 5.0); eSp *= 0.4 + 0.6 * envPud;',
+      '    eSp += envSkyR * fr * (0.34 + 0.66 * envPud);',
+      '  }',
       '  outgoingLight += diffuseColor.rgb * eD * envLampK + eSp * eFlat;',
       '#ifdef USE_COLOR',
       '  if (envGlow > 0.0) outgoingLight += vec3(1.0, 0.9, 0.72) * (envLampEm * smoothstep(0.42, 0.55, dot(vColor.rgb, vec3(0.3, 0.6, 0.1))));',
@@ -338,6 +364,7 @@ function envPatch(m, kind) {
   m.onBeforeCompile = (sh, r) => {
     if (old) old(sh, r);
     Object.assign(sh.uniforms, ENV.U, mu);
+    const std = kind === 'lit' && m.isMeshStandardMaterial;
     const def = (kind === 'lit' ? '#define ENV_NORMAL\n' : '') + (win ? '#define ENV_WIN\n' : '');
     sh.vertexShader =
       def +
@@ -346,13 +373,17 @@ function envPatch(m, kind) {
       sh.vertexShader.replace('#include <fog_vertex>', ENV_GLSL.vert);
     let f = def + sh.fragmentShader.replace('void main() {', ENV_GLSL.head());
     if (kind === 'lit') f = f.replace('#include <color_fragment>', ENV_GLSL.wet);
+    if (std)
+      f = f
+        .replace('#include <roughnessmap_fragment>', ENV_GLSL.wetRough)
+        .replace('#include <normal_fragment_maps>', ENV_GLSL.wetNormal);
     f = f.replace(
       /vec3 outgoingLight = [^;]+;/,
       (s) => s + '\n' + (kind === 'lit' ? ENV_GLSL.lit() : ENV_GLSL.basic()),
     );
     sh.fragmentShader = f;
   };
-  m.customProgramCacheKey = () => 'env:' + kind + win + ':' + key0;
+  m.customProgramCacheKey = () => 'env:' + kind + win + (m.isMeshStandardMaterial ? 's' : '') + ':' + key0;
   m.needsUpdate = true;
   ENV.patched++;
 }
@@ -736,6 +767,7 @@ function envSurfaces() {
         n.map.macro = m.map.macro;
         envPatina(n, S.tone);
         swap.set(m, n);
+        if (ENV.cur) n.envMapIntensity = 0.12 + 0.25 * ENV.cur.W.wet;
         ENV_TEX.surf.push(n);
       }
       o.material = n;
@@ -1402,6 +1434,8 @@ function envApply() {
     U.envWet.value = 0;
     U.envLampEm.value = 0;
     U.envPoolK.value = 0;
+    U.envRain.value = 0;
+    for (const m of ENV_TEX.surf) m.envMapIntensity = 0.12;
     U.envWinOn.value.set(0, 0, 0);
     U.envBas.value.set(1, 1, 1);
     for (const v of U.envL.value) v.w = 0;
@@ -1450,6 +1484,8 @@ function envApply() {
   U.envWet.value = W.wet;
   U.envLampEm.value = T.lamps * 2.6;
   U.envPoolK.value = (T.lamps * T.adaptation) / 1000;
+  U.envRain.value = W.rain;
+  for (const m of ENV_TEX.surf) m.envMapIntensity = 0.12 + 0.25 * W.wet;
   U.envWinOn.value.fromArray(T.win);
   U.envBas.value.set(T.bas[0] * amb, T.bas[1] * amb, T.bas[2] * amb);
   U.envSkyR.value
@@ -1508,6 +1544,7 @@ export function envFrame() {
     sm.uT.value = now / 1000;
   }
   if (!ENV.on) return;
+  U.envT.value = (now / 1000) % 600;
   const T = cur.T;
   const W = cur.W;
   const dark = T.dark;

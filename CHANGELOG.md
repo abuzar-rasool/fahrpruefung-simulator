@@ -14,6 +14,8 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
   keep their visibility.
 - At night every street lamp in town lights its street, as far as you can see, and no longer only the lamps
   near the car. Night frames are faster.
+- Wet roads: water stands in the wheel tracks, the wet surface is glossy and gives sharp highlights, and rain
+  makes rings in the puddles near the car.
 - **Smoother cars.** Traffic cars have smooth body panels, round wheel arches with a fender lip, headlamp and
   tail-lamp units, rounder wheels and glossier paint that mirrors the sky.
 - **Cockpit:** at dusk and at night the instruments give the cabin a faint light, so you see the wheel and your
