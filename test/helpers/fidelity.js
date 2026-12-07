@@ -4,7 +4,7 @@ import zlib from 'node:zlib';
 import { AB, MAP, buildMap } from '../../js/core/map.js';
 import { SIM } from '../../js/core/state.js';
 import { TOWNS as BUILT } from '../../js/data/towns.js';
-import { TOWNS as SETUP } from '../../tools/build_towns.js';
+import { TOWNS as SETUP, hasLeftLane } from '../../tools/build_towns.js';
 import { BUILDINGS } from '../../js/data/buildings_offenbach.js';
 
 export const FIDELITY_DIR = path.join(import.meta.dirname, '..', 'fidelity');
@@ -302,7 +302,7 @@ function controlMetrics(M, R, box) {
       [w.tf, w.p[w.p.length - 1]],
       [w.tb, w.p[0]],
     ])
-      if (lanes && /left/.test(lanes) && lanes.split('|').length > 1 && inBox(box, end)) tlRef.push(end);
+      if (hasLeftLane(lanes) && inBox(box, end)) tlRef.push(end);
   return {
     'signals.recall': signalRecall,
     'signals.precision': signalPrecision,

@@ -377,6 +377,7 @@ function readOsm(data, town) {
   const proj = projector(town.lat, town.lon);
   const pts = new Map();
   const ways = [];
+  const lefts = [];
   const schools = [];
   for (const el of data.elements) {
     if (el.type === 'node' && el.lat != null) {
@@ -397,9 +398,47 @@ function readOsm(data, town) {
     if (el.type === 'way' && el.tags && el.tags.highway && new RegExp(ROADS).test(el.tags.highway)) {
       if (el.tags.area === 'yes' || el.tags.access === 'private' || el.tags.access === 'no') continue;
       ways.push({ nodes: el.nodes.map((id) => pts.get(id)).filter(Boolean), attr: attrsOf(el.tags) });
+      lefts.push(...leftApproaches(el.tags, ways[ways.length - 1].nodes));
     }
   const signals = [...pts.values()].filter((p) => p.sig);
-  return { ways, schools, signals };
+  return { ways, schools, signals, lefts };
+}
+
+export const hasLeftLane = (turn) => {
+  const lanes = String(turn || '').split('|');
+  return lanes.length > 1 && lanes.some((l) => /^(slight_|sharp_)?left$/.test(l));
+};
+
+export function leftApproaches(tags, nodes) {
+  if (nodes.length < 2) return [];
+  const back = tags.oneway === '-1';
+  const fwd = tags['turn:lanes:forward'] || (!back && tags['turn:lanes']);
+  const bwd = tags['turn:lanes:backward'] || (back && tags['turn:lanes']);
+  const out = [];
+  const n = nodes.length;
+  if (hasLeftLane(fwd)) out.push({ at: nodes[n - 1], from: nodes[n - 2] });
+  if (hasLeftLane(bwd)) out.push({ at: nodes[0], from: nodes[1] });
+  return out;
+}
+
+export function markLefts(net, lefts, within) {
+  const arms = net.incidence();
+  for (const e of net.edges) {
+    if (e.dead) continue;
+    for (const [end, id, last, prev] of [
+      ['leftB', e.b, e.pts[e.pts.length - 1], e.pts[e.pts.length - 2]],
+      ['leftA', e.a, e.pts[0], e.pts[1]],
+    ]) {
+      if (arms.get(id).length < 3 || (e.ow && (end === 'leftB') !== e.ow > 0)) continue;
+      const L = dist(prev, last) || 1;
+      const d = { x: (last.x - prev.x) / L, z: (last.z - prev.z) / L };
+      e[end] = lefts.some((q) => {
+        const M = dist(q.from, q.at) || 1;
+        const cos = ((q.at.x - q.from.x) * d.x + (q.at.z - q.from.z) * d.z) / M;
+        return dist(q.at, last) < within && cos > 0.8;
+      });
+    }
+  }
 }
 
 export function segmentGraph(ways, box) {
@@ -810,7 +849,17 @@ export class Net {
 }
 
 function flip(e) {
-  return { ...e, a: e.b, b: e.a, pts: e.pts.slice().reverse(), ow: -e.ow, tA: e.tB, tB: e.tA };
+  return {
+    ...e,
+    a: e.b,
+    b: e.a,
+    pts: e.pts.slice().reverse(),
+    ow: -e.ow,
+    tA: e.tB,
+    tB: e.tA,
+    leftA: e.leftB,
+    leftB: e.leftA,
+  };
 }
 
 export function clusterClose(net, r) {
@@ -957,7 +1006,7 @@ function siteOut(site, at) {
 
 export function build(town, data) {
   const proj = projector(town.lat, town.lon);
-  const { ways, schools, signals } = readOsm(data, town);
+  const { ways, schools, signals, lefts } = readOsm(data, town);
   const g = segmentGraph(ways, town.box);
   const links = splitDualJunctions(g);
   const net = new Net(
@@ -974,6 +1023,7 @@ export function build(town, data) {
   for (const l of town.lights || []) nearestNode(net, proj(l.lat, l.lon), 20).sig = true;
   if (town.site && town.site.street) dropDeadAlong(net, wayPoints(data, town.site.street.ways, proj).pts, 8);
   const site = town.site ? attachSite(net, town, data) : null;
+  markLefts(net, lefts, 35);
 
   const minZ = Math.min(...[...net.nodes.values()].map((n) => n.z), ...net.edges.flatMap((e) => e.pts.map((p) => p.z)));
   const exits = [...net.nodes.values()]
@@ -1052,6 +1102,10 @@ export function build(town, data) {
     nodes,
     edges,
     conds: net.edges.flatMap((e, i) => (e.cond ? [[i, e.cond.v, e.cond.plate, e.cond.late ? 1 : 0]] : [])),
+    lefts: net.edges.flatMap((e, i) => {
+      const f = e.ow < 0 ? flip(e) : e;
+      return [f.leftB ? [i, 0] : null, f.leftA ? [i, 1] : null].filter(Boolean);
+    }),
   };
 }
 
