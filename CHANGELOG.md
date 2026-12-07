@@ -67,8 +67,9 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
   the speedometer in metres in front of you. The car in front never brakes hard just after it pulled in in front of
   you, and an emergency vehicle that cuts in is not counted as "following too closely" for the first seconds.
 - No new car comes down the side street that is kept empty for reversing round a corner or turning round.
-- A car waiting at a traffic light to turn left across busy oncoming traffic now clears the junction on amber, once the
-  oncoming cars stop, so you no longer wait behind it for several light cycles.
+- A car waiting at a traffic light to turn left across busy oncoming traffic now clears the junction early in the amber
+  phase, once the oncoming cars stop, so you no longer wait behind it for several light cycles. It never does this
+  while you come from the cross road.
 - New cars no longer appear on a zebra, on a level crossing, next to pedestrians or next to the bus.
 - Cars and cyclists left over from an old situation go away only when you cannot see them.
 - A parked car no longer pulls out into a car that is just driving past it (the two cars could get stuck in each
