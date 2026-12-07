@@ -707,7 +707,7 @@ html.boot-ready .bootGo {
   padding: 0 14px;
   font-size: 14px;
 }
-html.camOnly #looks b {
+html.camOnly #looks .kc {
   display: none;
 }
 body:has(#pause:not([hidden])) #coach,
