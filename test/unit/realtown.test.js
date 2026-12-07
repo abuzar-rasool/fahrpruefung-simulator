@@ -32,7 +32,8 @@ function turns() {
     const n = MAP.nodes[r[i].node];
     const from = MAP.edges[r[i - 1].out];
     const c = from && (n.connMap[from.id] || []).find((q) => q.out.id === r[i].out);
-    if (c && c.turn !== 'straight' && n.type !== 'pass') out.add(n.id + ':' + from.id + '>' + r[i].out);
+    const choice = /^Q/.test(n.id) && n.arms.filter((a) => !a.e.dead).length >= 3;
+    if (c && c.turn !== 'straight' && n.type !== 'pass' && choice) out.add(n.id + ':' + from.id + '>' + r[i].out);
   }
   return out;
 }
@@ -131,7 +132,7 @@ for (const T of TOWNS)
         pairs++;
       }
     const mean = sum / pairs;
-    assert.ok(mean < 0.4, `on average ${(mean * 100).toFixed(0)} % of the turns are the same`);
+    assert.ok(mean < 0.35, `on average ${(mean * 100).toFixed(0)} % of the turns in town are the same`);
   });
 
 const heading = (q) => Math.atan2(q.dz, q.dx);
@@ -176,11 +177,15 @@ for (const T of TOWNS)
 
 test('at a light, two side streets that get green together and cross paths do not both have right of way', () => {
   realTown('offenbach', 1);
-  const n = MAP.nodes.Q22;
-  const left = n.connMap.q52.find((c) => c.out.id === 'q72');
-  const right = n.connMap.q72.find((c) => c.out.id === 'q52');
+  const n = MAP.nodeList.find(
+    (q) => q.type === 'light' && ['Spessartring', 'Buchhügelallee'].every((s) => q.arms.some((a) => a.e.street === s)),
+  );
+  const a = n.arms.find((q) => q.e.street === 'Spessartring').e.id;
+  const b = n.arms.find((q) => q.e.street === 'Buchhügelallee').e.id;
+  const left = n.connMap[a].find((c) => c.out.id === b);
+  const right = n.connMap[b].find((c) => c.out.id === a);
   assert.ok(
-    n.groups.some((g) => g.includes('q52') && g.includes('q72')),
+    n.groups.some((g) => g.includes(a) && g.includes(b)),
     'both streets share a green phase',
   );
   assert.ok(n.cr[left.id + '|' + right.id], 'the two turns cross');
