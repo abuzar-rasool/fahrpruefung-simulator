@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { TOWNS } from '../../js/data/towns.js';
 import { BASELINE_FILE, METRICS, measureOffenbach, readRef, worse } from '../helpers/fidelity.js';
 
 test('the Offenbach map is nowhere further from the real world than the stored fidelity baseline', () => {
@@ -24,4 +25,22 @@ test('the reference holds the real A 3 junctions, streets, signals and LoD2 buil
   );
   assert.ok(ref.signals.length > 400, 'signals');
   assert.ok(ref.buildings.length > 3000, 'LoD2 buildings');
+});
+
+test('the Offenbach town data has the shape the fidelity check reads, so new real-world data cannot go unmeasured', () => {
+  const town = TOWNS.find((t) => t.id === 'offenbach');
+  const wire = 'new town data: wire it into the fidelity check (test/helpers/fidelity.js) and store a new baseline';
+  assert.deepEqual(
+    Object.keys(town).sort(),
+    ['attribution', 'centre', 'de', 'edges', 'en', 'exit', 'id', 'link', 'names', 'nodes', 'schools', 'start', 'style'],
+    wire,
+  );
+  assert.ok(
+    town.edges.every((e) => e.length === 7),
+    wire,
+  );
+  assert.ok(
+    town.nodes.every((n) => n.length === 3),
+    wire,
+  );
 });
