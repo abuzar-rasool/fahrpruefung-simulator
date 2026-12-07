@@ -155,7 +155,7 @@ function obShow(pg) {
   if (pg === 'hello') $('obHelloGo').hidden = consentPending();
   if (pg === 'keys') obKeysShow();
   const go = $1('#obCard .pg:not([hidden]) .btn.go:not(:disabled)');
-  if (go && !trying) go.focus({ preventScroll: true });
+  if (go && !trying && !(pg === 'hello' && consentPending())) go.focus({ preventScroll: true });
 }
 function obStepStart(step) {
   if (step === 'hello') obShow('hello');
