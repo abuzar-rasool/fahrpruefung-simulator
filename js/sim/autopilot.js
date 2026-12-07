@@ -58,9 +58,7 @@ export function apGaze(dt) {
   return GAZE.cur;
 }
 function stillStraight(poly, s) {
-  const a = poly.at(0);
-  const b = poly.at(Math.min(poly.len, s + 6));
-  return Math.abs(wrapPi(Math.atan2(b.dz, b.dx) - Math.atan2(a.dz, a.dx))) < 0.35;
+  return Math.abs(poly.turn(0, Math.min(poly.len, s + 6))) < 0.35;
 }
 function apRoute(g) {
   const n = endNode(g.e, g.idx);

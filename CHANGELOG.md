@@ -88,6 +88,14 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
   Offenbach); real-town routes now skip turns with a radius under 1.5 m.
 
 ### Fixed
+- A town picked in the menu, or a model-drive restart after the pick, no longer drives the new town's roads inside
+  the old town's houses: the drive always reloads into the town that was built.
+- After "Getting your drive ready", a setup step that is not done yet no longer opens on top of the running drive;
+  the drive starts when the setup ends.
+- The "We can't see you" screen no longer covers the report or stays into the next drive.
+- Switching the language now also switches the key list in Controls and the camera note.
+- The statistics question no longer pre-selects "Yes": both answers look the same, and it says what "No" means
+  and that you can change it in the settings.
 - The indicator turned off after a small steer: about 63° of wheel and back was enough, so a lane change or a
   correction could cancel it. Now it turns off only after the wheel turns at least 90° to the indicated side and comes
   back near the centre, as after a real turn.
@@ -106,6 +114,8 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
   hung in front of the plate. The plate is now taller, the lines are thicker, and the sign moves away from lamp posts.
 
 ### Removed
+- The "Next level: webcam" card on the report (the camera is required now) and the speed assist left over from
+  practice drives.
 - Driving without a camera, the "How to drive" key panel in the menu and the head-tracking card.
 - The Practice entry in the menu, the speed-limit assist and the speed limiter (B and 1–5), and the settings that
   only applied to practice (mistakes in practice, show the speed limit).

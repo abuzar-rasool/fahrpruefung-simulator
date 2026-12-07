@@ -84,7 +84,6 @@ export function driveStep(dt, ctl, looks) {
         sens: SIM.opt.steerSens,
         laneHeading: laneHeadingForKeySteering(ctl),
         emergencyStop: emergencyStopCommanded(),
-        isa: SIM.opt.isa && SIM.help ? (isFinite(EX.limitNow) ? EX.limitNow : 130) : 0,
         trans: SIM.opt.trans,
         wet: !!(SIM.env && SIM.env.wet),
         wheelDeg: SIM.opt.wheelDeg,
