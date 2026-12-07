@@ -698,6 +698,10 @@ function ringStep(P, dt) {
   for (let k = 0; k < Math.min(2, missing); k++) ringPlace(P, RING.near, true);
 }
 export function trafficInit(player) {
+  TR.nextId = 1;
+  TR.abGapE = 150;
+  TR.abGapW = 150;
+  TR.bus = null;
   TR.veh = [];
   TR.ab = [];
   TR.peds = [];
