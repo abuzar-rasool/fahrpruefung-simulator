@@ -95,7 +95,7 @@ function segIndex(lines, cell = 25) {
       const gz1 = Math.floor(Math.max(a.z, b.z) / cell);
       for (let gx = gx0; gx <= gx1; gx++) for (let gz = gz0; gz <= gz1; gz++) add(gx + ',' + gz, { line, a, b });
     }
-  return (x, z, radius) => {
+  return (x, z, radius, along) => {
     let best = null;
     let bestD = radius;
     const r = Math.ceil(radius / cell);
@@ -107,6 +107,7 @@ function segIndex(lines, cell = 25) {
           const ex = s.b.x - s.a.x;
           const ez = s.b.z - s.a.z;
           const L2 = ex * ex + ez * ez || 1e-9;
+          if (along && Math.abs(ex * along.dx + ez * along.dz) < 0.8 * Math.sqrt(L2)) continue;
           const t = Math.max(0, Math.min(1, ((x - s.a.x) * ex + (z - s.a.z) * ez) / L2));
           const d = Math.hypot(x - s.a.x - ex * t, z - s.a.z - ez * t);
           if (d < bestD) {
@@ -126,7 +127,13 @@ function samples(points, step = STEP) {
     const L = Math.hypot(b.x - a.x, b.z - a.z);
     const n = Math.max(1, Math.round(L / step));
     for (let k = 0; k < n; k++)
-      out.push({ x: a.x + ((b.x - a.x) * (k + 0.5)) / n, z: a.z + ((b.z - a.z) * (k + 0.5)) / n, len: L / n });
+      out.push({
+        x: a.x + ((b.x - a.x) * (k + 0.5)) / n,
+        z: a.z + ((b.z - a.z) * (k + 0.5)) / n,
+        len: L / n,
+        dx: (b.x - a.x) / (L || 1),
+        dz: (b.z - a.z) / (L || 1),
+      });
   }
   return out;
 }
@@ -199,9 +206,10 @@ function streetMetrics(M, R, box) {
   let lanesAll = 0;
   for (const e of realEdges)
     for (const s of samples(e.poly.p)) {
-      const hit = nearestRef(s.x, s.z, 40);
-      offsets.push(hit ? hit.d : 40);
-      if (!hit || hit.d > MATCH) continue;
+      const near = nearestRef(s.x, s.z, 40);
+      offsets.push(near ? near.d : 40);
+      const hit = nearestRef(s.x, s.z, MATCH, s);
+      if (!hit) continue;
       const limit = speedOf(hit.line.ms);
       if (limit != null) {
         speedAll += s.len;
