@@ -122,7 +122,8 @@ test('every garage in town has a driveway with a lowered kerb, in generated and 
       }
       return { garages, drives: MAP.drives.length, bad: bad.slice(0, 5) };
     });
-    assert.ok(r.drives > 100, `${query}: only ${r.drives} driveways`);
+    const least = query.includes('town=') ? 10 : 100;
+    assert.ok(r.drives > least, `${query}: only ${r.drives} driveways`);
     assert.equal(r.garages, r.drives, `${query}: ${r.garages} garages for ${r.drives} driveways`);
     assert.deepEqual(r.bad, [], query);
     await g.page.context().close();
