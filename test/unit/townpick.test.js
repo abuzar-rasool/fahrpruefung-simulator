@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { townNeedsBuild } from '../../js/ui/seedui.js';
+import { MAP, buildMap, pinTown, realTown } from '../../js/core/map.js';
+import { SIM } from '../../js/core/state.js';
+import { startSimDrive } from '../../js/sim/drive.js';
+import { townNeedsBuild, townPending } from '../../js/ui/seedui.js';
 
 const built = (builtTown, builtStyle) => ({ builtTown, builtStyle, wantNew: false });
 
@@ -23,4 +26,56 @@ test('a generated town only needs a new build when its style changes or a surpri
   assert.equal(townNeedsBuild({ pick: 'dorf', ...built(null, 'alt') }), true);
   assert.equal(townNeedsBuild({ pick: 'auto', ...built(null, 'alt') }), false);
   assert.equal(townNeedsBuild({ pick: 'auto', builtTown: null, builtStyle: 'alt', wantNew: true }), true);
+});
+
+function bootOn(search, town, townStyle) {
+  Object.assign(SIM.opt, { town, townStyle });
+  pinTown(search, SIM.opt);
+  MAP.built = false;
+  buildMap();
+  return MAP.builtKey;
+}
+
+test.after(() => {
+  Object.assign(SIM.opt, { town: 'auto', townStyle: 'auto' });
+  MAP.town = null;
+  MAP.styleChoice = undefined;
+});
+
+test('picking a real town on a plain address keeps the built town, so starting the test reloads the page', () => {
+  const key = bootOn('', 'auto', 'dorf');
+  SIM.opt.town = 'offenbach';
+  assert.equal(townPending(), true);
+  buildMap();
+  assert.equal(MAP.builtKey, key);
+  assert.equal(realTown(), null);
+  assert.equal(townPending(), true);
+});
+
+test('leaving a saved real town for a generated style on a plain address still reloads the page', () => {
+  const key = bootOn('', 'offenbach', 'vorstadt');
+  assert.equal(realTown().id, 'offenbach');
+  Object.assign(SIM.opt, { town: 'auto', townStyle: 'vorstadt' });
+  assert.equal(townPending(), true);
+  buildMap();
+  assert.equal(MAP.builtKey, key);
+  assert.equal(realTown().id, 'offenbach');
+});
+
+test('a menu-demo restart after picking a new town style keeps the built town, so starting the test reloads the page', () => {
+  bootOn('', 'auto', 'dorf');
+  const nodes = MAP.nodeList.length;
+  SIM.opt.townStyle = 'alt';
+  assert.equal(townPending(), true);
+  startSimDrive('demo', true);
+  assert.equal(MAP.style, 'dorf');
+  assert.equal(MAP.nodeList.length, nodes);
+  assert.equal(townPending(), true);
+});
+
+test('a shared route number keeps the town in its address, whatever the saved choice', () => {
+  bootOn('?seed=7', 'hanau', 'auto');
+  assert.equal(realTown(), null);
+  bootOn('?seed=7&town=hanau', 'auto', 'klein');
+  assert.equal(realTown().id, 'hanau');
 });
