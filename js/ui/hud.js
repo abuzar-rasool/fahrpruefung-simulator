@@ -10,11 +10,226 @@ import { tipFor } from './tips.js';
 import { sfx, speak, speakStop } from '../audio/sound.js';
 import { $, pick, tx } from './dom.js';
 import { keyLabel } from './settings.js';
-import { busEmit } from '../core/events.js';
+import { busEmit, busOn } from '../core/events.js';
 import { coachShowing, coachUpdate } from './coach.js';
-import { MODES } from './modes.js';
+import { shortInstruction, shownArrow } from './instrshort.js';
+import { toastShow, toastsClear } from './toasts.js';
+import { dirIcon, dirInner, icon, mountIcons } from './icons.js';
+import { COUNTER_ZERO, counterRise, counterState } from './counter.js';
+import { promptDone, promptFor } from './prompts.js';
+import { feedRoom, hudScale } from './hudscale.js';
 
-const TOUCH_LABEL = { hand: '(P)', clutch: 'K', gearUp: '▲', gearDn: '▼', lights: 'LICHT', wiper: 'WISCH' };
+const TOUCH_LABEL = { gearUp: '▲', gearDn: '▼' };
+const TOUCH_ICON = { hand: 'tt-park', lights: 'tt-lights', wiper: 'tt-wiper', indL: 'ind-l', indR: 'ind-r' };
+const LANE_LEFT = icon('dir-left');
+const LANE_AHEAD = icon('dir-straight');
+const LANE_AHEAD_RIGHT = icon('dir-straight') + icon('dir-right');
+const TASK_TILES = ['park', 'pull', 'gb', 'stop'];
+const NUDGE = { left: 'left', right: 'right', straight: 'up', rb: 'spin' };
+const PROMPT_OK_MS = 630;
+const PROMPT_OK = 'ok';
+const SLOTS = { minor: 'scL', serious: 'scS' };
+const MOOD_LABEL = {
+  happy: ['Alles gut', 'All good'],
+  ok: ['Noch bestanden', 'Still passing'],
+  worried: ['Knapp', 'Borderline'],
+  sad: ['Nicht bestanden', 'Failed'],
+};
+const LABELS = [
+  ['slotL', 'Leichte Fehler', 'Minor faults'],
+  ['slotS', 'Schwere Fehler', 'Serious faults'],
+  ['lpLight', 'Abblendlicht', 'Low beam'],
+  ['lpWip', 'Scheibenwischer', 'Wipers'],
+  ['lpAbs', 'ABS', 'ABS'],
+  ['lpHand', 'Handbremse', 'Handbrake'],
+  ['lpStall', 'Motor aus', 'Engine stalled'],
+  ['score', 'Fehlerzähler', 'Fault counter'],
+];
+
+const SNAP = {};
+const NO_ENV = {};
+const HUD = {
+  hintRaw: '',
+  hintText: null,
+  ready: false,
+  seen: new Map(),
+  counter: COUNTER_ZERO,
+  second: -1,
+  instrStage: '',
+  prompt: null,
+  promptKey: '',
+  promptOkUntil: 0,
+  coach: null,
+  turnKey: '',
+  turn: null,
+  watch: null,
+  scale: 0,
+  room: -1,
+};
+
+function put(id, prop, value) {
+  const key = id + '|' + prop;
+  if (HUD.seen.get(key) === value) return false;
+  HUD.seen.set(key, value);
+  const el = $(id);
+  if (!el) return false;
+  if (prop === 'text') el.textContent = value;
+  else if (prop === 'html') el.innerHTML = value;
+  else if (prop === 'hidden') el.hidden = value;
+  else if (prop === 'class') el.className = value;
+  else if (prop === 'title' || prop.startsWith('data-') || prop.startsWith('aria-')) el.setAttribute(prop, value);
+  else el.style.setProperty(prop, value);
+  return true;
+}
+
+function cls(id, name, on) {
+  const key = id + '.' + name;
+  const value = !!on;
+  if (HUD.seen.get(key) === value) return false;
+  HUD.seen.set(key, value);
+  const el = $(id);
+  if (el) el.classList.toggle(name, value);
+  return true;
+}
+
+function relabel() {
+  for (const [id, de, en] of LABELS) {
+    const el = $(id);
+    if (!el) continue;
+    el.title = tx(de, en);
+    el.setAttribute('aria-label', tx(de, en));
+  }
+  const mood = $('mood');
+  if (mood) {
+    const [de, en] = MOOD_LABEL[mood.dataset.mood] || MOOD_LABEL.happy;
+    mood.title = tx(de, en);
+    mood.setAttribute('aria-label', tx(de, en));
+  }
+  HUD.promptKey = '';
+}
+
+function moodShow(mood) {
+  const box = $('mood');
+  if (!box) return;
+  const changed = box.dataset.mood !== mood;
+  box.dataset.mood = mood;
+  $('moodUse').setAttribute('href', '#i-face-' + mood);
+  const [de, en] = MOOD_LABEL[mood];
+  box.title = tx(de, en);
+  box.setAttribute('aria-label', tx(de, en));
+  if (changed) {
+    box.classList.remove('bump');
+    void box.offsetWidth;
+    box.classList.add('bump');
+  }
+}
+
+function counterShow(next, rise) {
+  for (const [slot, id] of Object.entries(SLOTS)) {
+    put(id, 'text', String(next[slot]));
+    const box = $(id).parentElement;
+    box.dataset.n = String(next[slot]);
+    if (rise.includes(slot)) {
+      box.classList.remove('bump');
+      void box.offsetWidth;
+      box.classList.add('bump');
+    }
+  }
+  moodShow(next.mood);
+  const score = $('score');
+  const failedNow = next.failed && !score.classList.contains('failed');
+  score.classList.toggle('failed', next.failed);
+  score.classList.toggle('hit', next.serious > 0);
+  score.classList.toggle('failIn', failedNow && rise.length > 0);
+  $('failTag').hidden = !next.failed;
+}
+
+function counterUpdate() {
+  if (EX.faults.length === HUD.counter.n) return;
+  const next = counterState(EX.faults, HUD.counter);
+  const rise = counterRise(HUD.counter, next);
+  HUD.counter = next;
+  counterShow(next, rise);
+}
+
+function hudReset() {
+  hudSetup();
+  scaleApply();
+  HUD.seen.clear();
+  HUD.counter = COUNTER_ZERO;
+  HUD.second = -1;
+  HUD.instrStage = '';
+  HUD.prompt = null;
+  HUD.promptKey = '';
+  HUD.promptOkUntil = 0;
+  HUD.coach = null;
+  HUD.turnKey = '';
+  HUD.turn = null;
+  SIM.lkKeys = false;
+  SIM.navKey = null;
+  SIM.navTxt = null;
+  SIM.navDe = null;
+  SIM.navLanes = null;
+  if (!$('score')) return;
+  counterShow(COUNTER_ZERO, []);
+  for (const id of Object.values(SLOTS)) $(id).parentElement.classList.remove('bump');
+  $('hint').hidden = true;
+}
+
+function hudSetup() {
+  if (HUD.ready || typeof document === 'undefined' || !$('hud')) return;
+  HUD.ready = true;
+  mountIcons();
+  relabel();
+  $('score').addEventListener('animationend', (ev) => {
+    if (!(ev.target instanceof Element)) return;
+    if (ev.animationName === 'slotFlash') ev.target.classList.remove('bump');
+    if (ev.animationName === 'failRing') ev.target.classList.remove('failIn');
+  });
+  scaleApply();
+  if (typeof ResizeObserver === 'function') {
+    HUD.watch = new ResizeObserver(layoutApply);
+    for (const id of ['hud', 'instr', ...BOTTOM_STACK]) if ($(id)) HUD.watch.observe($(id));
+  }
+  window.addEventListener('resize', () => {
+    scaleApply();
+    layoutApply();
+  });
+}
+
+function scaleApply() {
+  const scale = hudScale(window.innerWidth, window.innerHeight, onTouch());
+  if (scale === HUD.scale) return;
+  HUD.scale = scale;
+  const root = document.documentElement.style;
+  root.setProperty('--hud-u', String(scale));
+  root.setProperty('--hud-dash', String(scale));
+}
+
+function feedFit() {
+  const card = $('instr');
+  const feed = $('toasts');
+  if (!card || !feed) return;
+  const feedBottom = $('topR').offsetTop + feed.offsetTop + Math.max(1, feed.offsetHeight);
+  const beside = card.offsetTop < feedBottom;
+  const room = feedRoom(window.innerWidth, card.offsetWidth, beside, HUD.scale);
+  if (room !== HUD.room) {
+    HUD.room = room;
+    feed.style.setProperty('--feed-room', room + 'px');
+  }
+}
+
+function layoutApply() {
+  feedFit();
+  stackBottom();
+}
+
+busOn('driveStart', hudReset);
+busOn('settingChanged', (k) => {
+  if (k !== 'lang') return;
+  relabel();
+  feedFit();
+});
 
 export function tipOpen(f) {
   busEmit('tipOpened', f.code);
@@ -34,7 +249,7 @@ export function tipOpen(f) {
   $('tipHow').hidden = !tip;
   SIM.state = 'tip';
   $('tip').hidden = false;
-  $('chip').hidden = true;
+  toastsClear();
   INPUT.held.clear();
   speakStop();
 }
@@ -44,35 +259,10 @@ export function toast(f) {
   if (AP.on || EX.crash) return;
   if (!SIM.help) {
     if (!SIM.opt.exFb || f.sev === 0) return;
-    const now = performance.now();
-    const L = (SIM.exList = (SIM.exList || []).filter((q) => now - q.t < 5000));
-    L.push({ f, t: now });
-    if (L.length > 3) L.shift();
-    const top = Math.max(...L.map((q) => q.f.sev));
-    const esc = escHtml;
-    const c = $('chip');
-    c.className = 's' + top;
-    c.hidden = false;
-    $('chipIc').textContent = '!';
-    $('chipKey').hidden = true;
-    const li = (t) => (L.length > 1 ? '<div class="cl">' + esc(t) + '</div>' : esc(t));
-    $('chipDe').innerHTML = L.map((q) => li(q.f.de)).join('');
-    $('chipEn').innerHTML = L.map((q) => li(q.f.en)).join('');
-    SIM.chipSev = top;
-    SIM.chipT = now;
+    toastShow(f);
     sfx(f.sev >= 2 ? 'fault' : 'note');
-    clearTimeout(SIM.chipTimer);
-    SIM.chipTimer = setTimeout(
-      () => {
-        c.hidden = true;
-        SIM.chipSev = -1;
-        SIM.exList = [];
-      },
-      top >= 2 ? 6500 : 5000,
-    );
     return;
   }
-  $('chipKey').hidden = false;
   if (mode === 'pause' && f.sev > 0 && SIM.state === 'drive') {
     sfx('fault');
     tipOpen(f);
@@ -83,36 +273,44 @@ export function toast(f) {
     if (performance.now() - (SIM.praiseT || -1e9) < 40000) return;
     SIM.praiseT = performance.now();
   }
-  if (SIM.chipSev > f.sev && performance.now() - SIM.chipT < 3500) return;
-  const c = $('chip');
-  c.className = 's' + f.sev;
-  c.hidden = false;
-  $('chipIc').textContent = f.sev ? '!' : '✓';
-  $('chipDe').textContent = f.de;
-  $('chipEn').textContent = f.en;
-  $('chipKey').textContent = keyLabel('KeyT');
-  SIM.chipSev = f.sev;
-  SIM.chipT = performance.now();
+  if (!toastShow(f, { key: keyLabel('KeyT') })) return;
   sfx(f.sev >= 2 ? 'fault' : f.sev === 1 ? 'note' : 'good');
-  clearTimeout(SIM.chipTimer);
-  SIM.chipTimer = setTimeout(
-    () => {
-      c.hidden = true;
-      SIM.chipSev = -1;
-    },
-    f.sev >= 2 ? 6500 : 4500,
-  );
 }
-export function showInstr(de, en, icon) {
+export function showInstr(de, en, said) {
+  hudSetup();
   const el = $('instr');
+  const s = shortInstruction(de, en, said);
+  const tile = instrTile(s, said);
   $('instrDe').textContent = de;
   $('instrEn').textContent = en;
-  $('instrIc').textContent = icon || '›';
+  $('instrShDe').textContent = s.de;
+  $('instrShEn').textContent = s.en;
+  $('instrSubDe').textContent = s.subDe;
+  $('instrSubEn').textContent = s.subEn;
+  $('instrIc').innerHTML = tile.html;
+  $('instrIc').className = 'tile' + (tile.neutral ? ' neutral' : '') + (tile.nudge ? ' n-' + tile.nudge : '');
+  $('instrSubIc').innerHTML = thenIcon(s, said);
+  for (const c of [...el.classList]) if (c.startsWith('k-')) el.classList.remove(c);
+  el.classList.add('k-' + (s.k || s.kind));
+  el.classList.toggle('urgent', s.urgent);
   el.classList.remove('old', 'flash', 'gone');
   void el.offsetWidth;
   el.classList.add('flash');
+  HUD.instrStage = '';
   SIM.instrT = performance.now();
   speak(de, en);
+}
+function instrTile(s, said) {
+  const arrow = shownArrow(s, said, !!SIM.help);
+  if (arrow) return { html: dirIcon(arrow, s.n, 'lg'), neutral: false, nudge: NUDGE[arrow] || '' };
+  if (TASK_TILES.includes(s.k)) return { html: dirIcon(s.k, 0, 'lg'), neutral: false, nudge: '' };
+  if (s.k === 'info') return { html: icon('info', 'lg'), neutral: false, nudge: '' };
+  return { html: icon('examiner', 'lg'), neutral: true, nudge: '' };
+}
+function thenIcon(s, said) {
+  if (!s.thenK) return '';
+  const arrow = shownArrow({ k: s.thenK }, said, !!SIM.help);
+  return arrow ? dirIcon(arrow, 0) : '';
 }
 export function repeatInstruction() {
   if (!EX.said) return;
@@ -225,35 +423,6 @@ function navState() {
       (n.type === 'light' ? ' (lights)' : n.stop.includes(inE.id) ? ' (stop sign)' : ''),
     sharp,
   };
-}
-function navIcon(k, n) {
-  const A = (d) =>
-    '<path d="' + d + '" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>';
-  const head = (x, y, r) =>
-    '<path d="M0 -11 L9 4 L-9 4 Z" fill="#fff" transform="translate(' + x + ' ' + y + ') rotate(' + r + ')"/>';
-  if (k === 'left') return A('M40 56 V30 Q40 22 32 22 H20') + head(14, 22, -90);
-  if (k === 'right') return A('M24 56 V30 Q24 22 32 22 H44') + head(50, 22, 90);
-  if (k === 'exit')
-    return (
-      A('M26 56 V34 Q26 26 34 20 L42 14') +
-      head(46, 11, 50) +
-      '<path d="M26 34 V10" stroke="rgba(255,255,255,.35)" stroke-width="5" stroke-linecap="round" stroke-dasharray="6 7"/>'
-    );
-  if (k === 'rb')
-    return (
-      '<circle cx="32" cy="30" r="13" fill="none" stroke="#fff" stroke-width="6"/><path d="M32 58 V44" stroke="#fff" stroke-width="7" stroke-linecap="round"/>' +
-      head(32, 13, 45) +
-      '<text x="32" y="36" text-anchor="middle" font-size="17" font-weight="700" fill="#fff" font-family="Arial">' +
-      (n || '') +
-      '</text>'
-    );
-  if (k === 'park')
-    return '<rect x="12" y="10" width="40" height="44" rx="8" fill="#fff"/><text x="32" y="46" text-anchor="middle" font-size="38" font-weight="700" fill="#16407f" font-family="Arial">P</text>';
-  if (k === 'gb')
-    return '<path d="M32 8 L58 54 H6 Z" fill="#f7c600" stroke="#fff" stroke-width="3" stroke-linejoin="round"/><text x="32" y="48" text-anchor="middle" font-size="30" font-weight="700" fill="#111" font-family="Arial">!</text>';
-  if (k === 'turn') return A('M40 56 V28 Q40 14 30 14 Q20 14 20 28 V40') + head(20, 44, 180);
-  if (k === 'pull') return A('M24 56 V40 Q24 30 34 26 L40 22') + head(44, 19, 50);
-  return A('M32 56 V20') + head(32, 14, 0);
 }
 function miniMapDraw() {
   const cv = $('minimap');
@@ -442,64 +611,177 @@ function lookNeed() {
   }
   return null;
 }
-export function hudUpdate() {
-  $('speed').textContent = Math.round(kmh(P.v));
-  const bl = (TR.time * 1.5) % 1 < 0.5;
-  $('indL').classList.toggle('on', P.ind < 0 && bl);
-  $('indR').classList.toggle('on', P.ind > 0 && bl);
-  $('gear').textContent = P.gear;
-  $('gear').style.borderColor = P.gearDenied > 0 ? 'var(--fault)' : '';
-  $('gearSub').textContent = P.manual ? tx('MANUELL', 'MANUAL') : P.gear === 'D' ? 'D' + (P.gearNo || 1) : 'AUTO';
-  const lim = $('limit');
-  lim.hidden = !SIM.opt.hint || !SIM.help;
-  if (isFinite(EX.limitNow)) {
-    lim.textContent = EX.limitNow;
-    lim.classList.remove('none');
-  } else {
-    lim.textContent = '130*';
-    lim.classList.add('none');
+function turnAhead() {
+  const n = P.apNode;
+  const st = planNow();
+  const e = P.e;
+  const key = n && st && e && st.node === n.id ? n.id + '|' + st.out + '|' + e.id : '';
+  if (key === HUD.turnKey) return HUD.turn;
+  HUD.turnKey = key;
+  HUD.turn = null;
+  if (!key || n.type === 'roundabout' || n.type === 'pass') return null;
+  const c = connFor(n, e, st.out);
+  HUD.turn = c && c.turn !== 'straight' ? c.turn : null;
+  return HUD.turn;
+}
+function keyText(a) {
+  return document.documentElement.classList.contains('touch') && TOUCH_LABEL[a]
+    ? TOUCH_LABEL[a]
+    : INPUT.map[a]
+        .filter((c) => !/^(Pad|Touch):/.test(c))
+        .map(keyLabel)
+        .join('/');
+}
+function taskHint(lane) {
+  const T = EX.task;
+  if (EX.slowHintT != null && EX.t - EX.slowHintT < 6) return 'Sie können schneller fahren · You can drive faster';
+  if (lane && laneHint(lane)) return laneHint(lane);
+  if (EX.kerbGap != null && EX.kerbGap < 0.25 && P.v > 0.5 && !P.jx)
+    return 'Zu dicht am Bordstein – etwas nach links · Too close to the kerb – move a little to the left';
+  if (T && T.corner)
+    return !T.passed
+      ? T.type === 'turn'
+        ? 'Tipp: an der Einmündung rechts vorbei, dahinter rechts anhalten, dann rückwärts hinein · Tip: drive past the side street on the right, stop beyond it, then reverse in'
+        : 'An der Einmündung rechts vorbei, etwa eine Wagenlänge dahinter rechts anhalten · Drive past the side street on the right, stop about a car length beyond it'
+      : T.revT == null
+        ? 'Rundumblick, Rückwärtsgang, langsam rückwärts rechts um die Ecke · Look all round, reverse gear, slowly back round the corner to the right'
+        : T.revIn && T.type === 'turn'
+          ? 'Links blinken und vorwärts heraus, zurück, woher Sie kamen · Indicate left and drive out forwards, back the way you came'
+          : T.revIn
+            ? 'Gerade ausrichten, anhalten, Handbremse · Straighten up, stop, handbrake'
+            : 'Langsam, dicht am Bordstein, nach hinten schauen · Slowly, close to the kerb, keep looking back';
+  if (!parkingNow()) return '';
+  const G = parkPose();
+  if (T.revT == null)
+    return G.u < (G.gu0 + G.gu1) / 2 + 4.5
+      ? 'Rechts blinken, an der Lücke vorbei bis neben das vordere Auto fahren · Indicate right, drive past the space and stop beside the front car'
+      : P.v > 0.3
+        ? 'Anhalten · Stop here'
+        : 'Rundumblick, Rückwärtsgang (' +
+          keyText('gear') +
+          '), langsam zurück und ganz nach rechts lenken · Look round, reverse gear (' +
+          keyText('gear') +
+          '), back slowly on full right lock';
+  return Math.abs(G.dh) > 0.6 ? 'Jetzt gerade lenken, dann ganz nach links · Straighten, then full left lock' : '';
+}
+function parkingNow() {
+  const T = EX.task;
+  return !!(T && T.type === 'park' && !T.corner && P.e && P.e.id === MAP.role.park);
+}
+function parkSetDue() {
+  if (!parkingNow() || EX.task.revT == null) return false;
+  const G = parkPose();
+  return P.v < 0.05 && Math.abs(G.dh) < 0.1 && G.inGap;
+}
+function hintText(hint) {
+  if (hint === HUD.hintRaw) return HUD.hintText;
+  const cut = hint.indexOf(' · ');
+  HUD.hintRaw = hint;
+  HUD.hintText = hint ? { de: hint.slice(0, cut), en: hint.slice(cut + 3) } : null;
+  return HUD.hintText;
+}
+function promptSnap(lane) {
+  const helping = !!SIM.help && !!SIM.opt.hint;
+  const turn = helping ? turnAhead() : null;
+  const s = SNAP;
+  s.demo = SIM.mode === 'demo';
+  s.paused = SIM.state !== 'drive';
+  s.help = !!SIM.help;
+  s.hints = !!SIM.opt.hint;
+  s.stalled = !!P.stalled;
+  s.hand = !!P.hand;
+  s.v = P.v;
+  s.manual = !!P.manual;
+  s.mg = P.mg;
+  s.gearDenied = P.gearDenied || 0;
+  s.neutralGas = !P.manual && P.gear === 'N' && P.throttle > 0.3;
+  s.lights = !!P.lights;
+  s.wiper = !!P.wiper;
+  s.ind = P.ind || 0;
+  s.t = EX.t;
+  s.phase = EX.phase;
+  s.parkReversing = !!(EX.task && EX.task.type === 'park' && EX.task.revT != null);
+  s.parkSet = helping && parkSetDue();
+  s.coach = coachShowing();
+  s.env = SIM.env || NO_ENV;
+  s.turn = turn;
+  s.turnNear = !!turn && P.apDist < 45;
+  s.inJunction = !!P.jx;
+  s.textHint = hintText(helping ? taskHint(lane) : '');
+  return s;
+}
+const onTouch = () => document.documentElement.classList.contains('touch');
+function touchCap(action) {
+  const inner = TOUCH_ICON[action] ? icon(TOUCH_ICON[action]) : TOUCH_LABEL[action] || '';
+  return inner ? '<kbd class="kc q">' + inner + '</kbd>' : '';
+}
+function capHtml(action) {
+  if (onTouch()) return touchCap(action);
+  const code = (INPUT.map[action] || []).find((c) => !/^(Pad|Touch):/.test(c));
+  const label = code ? keyLabel(code) : '';
+  if (!label) return '';
+  return '<kbd class="kc press' + (label.length > 2 ? ' w' : '') + '">' + escHtml(label) + '</kbd>';
+}
+function promptHtml(p) {
+  if (p.text) return '<span class="pt">' + escHtml(tx(p.text.de, p.text.en)) + '</span>';
+  const caps = p.keys.map(capHtml).filter(Boolean).join('<span class="plus">+</span>');
+  const shownInCap = onTouch() && p.keys.some((action) => TOUCH_ICON[action] === p.icon);
+  return caps + (shownInCap ? '' : icon(p.icon)) + '<span class="pt">' + escHtml(tx(p.de, p.en)) + '</span>';
+}
+function promptKey(p) {
+  if (!p) return '';
+  const lang = SIM.opt.lang;
+  if (p.text) return p.id + '|' + lang + '|' + p.text.de;
+  let key = p.id + '|' + lang + '|' + p.de + (onTouch() ? '|touch' : '');
+  for (const action of p.keys) key += '|' + ((INPUT.map[action] || [])[0] || '');
+  return key;
+}
+function promptShow(p, html) {
+  const el = $('hint');
+  if (!p) {
+    el.hidden = true;
+    return;
   }
-  $('wheelpos').style.left = 58 + (P.wheel / WHEEL_MAX) * 58 + 'px';
-  $('rpmFill').style.width = clamp((P.rpm || 0) / 6500, 0, 1) * 100 + '%';
-  $('rpmbar').classList.toggle('red', P.rpm > 4300);
-  $('pdG').firstChild.style.height = (P.throttle || 0) * 100 + '%';
-  $('pdB').firstChild.style.height = (P.brakeIn || 0) * 100 + '%';
-  $('pdC').firstChild.style.height = (P.clutch || 0) * 100 + '%';
-  $('pdC').style.display = P.manual ? '' : 'none';
-  $('lpHand').classList.toggle('on', !!P.hand);
-  $('lpAbs').classList.toggle('on', !!P.abs);
-  $('lpLight').classList.toggle('on', !!P.lights);
-  $('lpWip').classList.toggle('on', !!P.wiper);
-  $('lpStall').hidden = !P.stalled;
-  $('lpStall').classList.toggle('on', !!P.stalled);
-  const now = EX.t;
-  const need = lookNeed();
-  for (const [id, k, nk] of [
-    ['lkM', 'mirror', 'M'],
-    ['lkL', 'shL', 'L'],
-    ['lkR', 'shR', 'R'],
-  ]) {
-    const on = now - EX.look[k] < 1.2;
-    $(id).classList.toggle('on', on);
-    $(id).classList.toggle('need', !on && need === nk);
+  el.className = p.text ? 'pr txt' : 'pr';
+  el.dataset.id = p.id;
+  el.innerHTML = html;
+  el.hidden = false;
+  stackBottom();
+}
+function promptOk() {
+  const el = $('hint');
+  el.classList.add('ok');
+  for (const cap of el.querySelectorAll('.kc')) cap.classList.remove('press');
+  const use = el.querySelector(':scope > svg.ic use');
+  if (use) use.setAttribute('href', '#i-good');
+}
+function promptUpdate(snap) {
+  const now = performance.now();
+  if (now < HUD.promptOkUntil) return;
+  const next = promptFor(snap);
+  const key = promptKey(next);
+  if (key === HUD.promptKey) return;
+  if (HUD.prompt && promptDone(HUD.prompt, snap)) {
+    promptOk();
+    HUD.prompt = null;
+    HUD.promptKey = PROMPT_OK;
+    HUD.promptOkUntil = now + PROMPT_OK_MS;
+    return;
   }
-  if (SIM.frame % 120 === 0 || !SIM.lkKeys) {
-    SIM.lkKeys = true;
-    $('lkMk').textContent = keyLabel(INPUT.map.mirror[0]);
-    $('lkLk').textContent = keyLabel(INPUT.map.shL[0]);
-    $('lkRk').textContent = keyLabel(INPUT.map.shR[0]);
-  }
-  if (instructionDone()) $('instr').classList.add('gone');
-  else if (SIM.instrT && performance.now() - SIM.instrT > 9000) $('instr').classList.add('old');
+  HUD.prompt = next;
+  HUD.promptKey = key;
+  promptShow(next, next ? promptHtml(next) : '');
+}
+function navUpdate(lane) {
   const nv = navState();
   const key = nv.k + (nv.n || '');
   if (SIM.navKey !== key) {
     SIM.navKey = key;
-    $('navIc').innerHTML = navIcon(nv.k, nv.n);
+    put('navIc', 'html', dirInner(nv.k, nv.n));
     SIM.navD0 = nv.d || 0;
   }
   if (nv.d != null && nv.d > SIM.navD0) SIM.navD0 = nv.d;
-  $('nav').classList.toggle('soon', !!SIM.help && nv.d != null && nv.d < 35 && /^(left|right|rb)$/.test(nv.k));
+  cls('nav', 'soon', nv.d != null && nv.d < 35 && /^(left|right|rb)$/.test(nv.k));
   const dd =
     nv.d == null
       ? null
@@ -509,146 +791,110 @@ export function hudUpdate() {
           '<small>m</small>';
   const dtx =
     dd == null ? '–' : nv.d < 3 && nv.k !== 'park' ? '<small style="margin:0">' + tx('jetzt', 'now') + '</small>' : dd;
-  if (SIM.navTxt !== dtx) {
-    SIM.navTxt = dtx;
-    $('navDist').innerHTML = dtx;
-  }
-  $('navFill').style.width =
-    (nv.d == null || !SIM.navD0 ? 0 : clamp(1 - nv.d / Math.min(SIM.navD0, 300), 0, 1) * 100) + '%';
-  if (SIM.navDe !== nv.de) {
-    SIM.navDe = nv.de;
-    $('navDe').textContent = nv.de;
-    $('navEn').textContent = nv.en;
-  }
-  const lg = SIM.help ? laneGuide() : null;
-  const lk = lg ? (lg.needL ? 'L' : 'S') + (lg.right ? 'r' : '') : '';
+  put('navDist', 'html', dtx);
+  const done = nv.d == null || !SIM.navD0 ? 0 : clamp(1 - nv.d / Math.min(SIM.navD0, 300), 0, 1);
+  put('navFill', 'width', Math.round(done * 100) + '%');
+  put('navDe', 'text', nv.de);
+  put('navEn', 'text', nv.en);
+  const lk = lane ? (lane.needL ? 'L' : 'S') + (lane.right ? 'r' : '') : '';
   if (SIM.navLanes !== lk) {
     SIM.navLanes = lk;
-    $('navLanes').hidden = !lg;
-    $('navLanes').innerHTML = lg
+    $('navLanes').hidden = !lane;
+    $('navLanes').innerHTML = lane
       ? '<span class="' +
-        (lg.needL ? 'on' : '') +
-        '">↰</span><span class="' +
-        (lg.needL ? '' : 'on') +
+        (lane.needL ? 'on' : '') +
         '">' +
-        (lg.right ? '↑↱' : '↑') +
+        LANE_LEFT +
+        '</span><span class="' +
+        (lane.needL ? '' : 'on') +
+        '">' +
+        (lane.right ? LANE_AHEAD_RIGHT : LANE_AHEAD) +
         '</span>'
       : '';
   }
-  let cg = 0;
-  let cl = 0;
-  let cs = 0;
-  for (const f of EX.faults) {
-    if (f.sev === 0) cg++;
-    else if (f.sev === 1) cl++;
-    else cs++;
+}
+function dashUpdate() {
+  put('speed', 'text', String(Math.round(kmh(P.v))));
+  const blink = (TR.time * 1.5) % 1 < 0.5;
+  cls('indL', 'on', P.ind < 0 && blink);
+  cls('indR', 'on', P.ind > 0 && blink);
+  put('gear', 'text', String(P.gear));
+  put('gear', 'border-color', P.gearDenied > 0 ? 'var(--fault)' : '');
+  put('gearSub', 'text', P.manual ? tx('MANUELL', 'MANUAL') : P.gear === 'D' ? 'D' + (P.gearNo || 1) : 'AUTO');
+  put('limit', 'hidden', !SIM.opt.hint || !SIM.help);
+  const limited = isFinite(EX.limitNow);
+  put('limit', 'text', limited ? String(EX.limitNow) : '130*');
+  cls('limit', 'none', !limited);
+  put('wheelpos', 'left', Math.round((58 + (P.wheel / WHEEL_MAX) * 58) * 2) / 2 + 'px');
+  put('rpmFill', 'width', Math.round(clamp((P.rpm || 0) / 6500, 0, 1) * 100) + '%');
+  cls('rpmbar', 'red', P.rpm > 4300);
+  put('pdG', '--v', Math.round((P.throttle || 0) * 100) + '%');
+  put('pdB', '--v', Math.round((P.brakeIn || 0) * 100) + '%');
+  put('pdC', '--v', Math.round((P.clutch || 0) * 100) + '%');
+  put('pdC', 'display', P.manual ? '' : 'none');
+  cls('lpHand', 'on', P.hand);
+  cls('lpAbs', 'on', P.abs);
+  cls('lpLight', 'on', P.lights);
+  cls('lpWip', 'on', P.wiper);
+  put('lpStall', 'hidden', !P.stalled);
+  cls('lpStall', 'on', P.stalled);
+}
+function looksUpdate() {
+  const now = EX.t;
+  const need = lookNeed();
+  for (const [id, k, nk] of LOOK_CHIPS) {
+    const on = now - EX.look[k] < 1.2;
+    cls(id, 'on', on);
+    cls(id, 'need', !on && need === nk);
   }
-  $('scG').textContent = cg;
-  $('scL').textContent = cl;
-  $('scS').textContent = cs;
-  $('scT').textContent = Math.floor(EX.t / 60) + ':' + String(Math.floor(EX.t % 60)).padStart(2, '0');
-  $('score').style.display = SIM.opt.fb === 'off' ? 'none' : '';
-  if (SIM.frame % 2 === 0 || SIM.state !== 'drive') miniMapDraw();
-  let hint = '';
-  if (SIM.mode !== 'demo' && SIM.state === 'drive') {
-    const kl = (a) =>
-      document.documentElement.classList.contains('touch') && TOUCH_LABEL[a]
-        ? TOUCH_LABEL[a]
-        : INPUT.map[a]
-            .filter((c) => !/^(Pad|Touch):/.test(c))
-            .map(keyLabel)
-            .join('/');
-    const env = SIM.env || {};
-    if (P.stalled)
-      hint =
-        'Motor abgewürgt – Kupplung ganz durchtreten (' +
-        kl('clutch') +
-        ') zum Starten · Engine stalled – press the clutch fully (' +
-        kl('clutch') +
-        ') to restart';
-    else if (
-      P.hand &&
-      P.v < 0.1 &&
-      coachShowing() !== 'hand' &&
-      EX.t > 1.5 &&
-      EX.phase === 'drive' &&
-      !(EX.task && EX.task.type === 'park' && EX.task.revT != null)
-    )
-      hint = 'Handbremse lösen: ' + kl('hand') + ' · Release the handbrake: ' + kl('hand');
-    else if (P.gearDenied > 0)
-      hint = P.manual
-        ? 'Erst Kupplung treten (' +
-          kl('clutch') +
-          '), dann schalten · Press the clutch (' +
-          kl('clutch') +
-          ') before changing gear'
-        : 'Gang nur im Stand wechseln · Change gear only when stopped';
-    else if (P.manual && P.mg === 0 && P.v < 0.3 && EX.t > 2)
-      hint =
-        'Kupplung halten (' +
-        kl('clutch') +
-        '), 1. Gang mit ' +
-        kl('gearUp') +
-        ', dann Kupplung langsam kommen lassen und Gas geben · Hold the clutch (' +
-        kl('clutch') +
-        '), 1st gear with ' +
-        kl('gearUp') +
-        ', then release slowly with some gas';
-    else if (!P.manual && P.gear === 'N' && P.throttle > 0.3) hint = 'Gang N (Leerlauf) · Neutral selected';
-    else if (!SIM.help) hint = '';
-    else if ((env.dark || env.rain || env.fog) && !P.lights && EX.t > 3 && SIM.opt.hint)
-      hint = 'Abblendlicht einschalten: ' + kl('lights') + ' · Switch on the headlights: ' + kl('lights');
-    else if (env.rain && !P.wiper && EX.t > 5 && SIM.opt.hint)
-      hint = 'Scheibenwischer einschalten: ' + kl('wiper') + ' · Switch on the wipers: ' + kl('wiper');
-    else if (SIM.opt.hint && EX.slowHintT != null && EX.t - EX.slowHintT < 6)
-      hint = 'Sie können schneller fahren · You can drive faster';
-    else if (SIM.opt.hint && laneGuide() && laneHint(laneGuide())) hint = laneHint(laneGuide());
-    else if (SIM.opt.hint && EX.kerbGap != null && EX.kerbGap < 0.25 && P.v > 0.5 && !P.jx)
-      hint = 'Zu dicht am Bordstein – etwas nach links · Too close to the kerb – move a little to the left';
-    else if (EX.task && EX.task.corner && SIM.opt.hint) {
-      const T = EX.task;
-      hint = !T.passed
-        ? T.type === 'turn'
-          ? 'Tipp: an der Einmündung rechts vorbei, dahinter rechts anhalten, dann rückwärts hinein · Tip: drive past the side street on the right, stop beyond it, then reverse in'
-          : 'An der Einmündung rechts vorbei, etwa eine Wagenlänge dahinter rechts anhalten · Drive past the side street on the right, stop about a car length beyond it'
-        : T.revT == null
-          ? 'Rundumblick, Rückwärtsgang, langsam rückwärts rechts um die Ecke · Look all round, reverse gear, slowly back round the corner to the right'
-          : T.revIn && T.type === 'turn'
-            ? 'Links blinken und vorwärts heraus, zurück, woher Sie kamen · Indicate left and drive out forwards, back the way you came'
-            : T.revIn
-              ? 'Gerade ausrichten, anhalten, Handbremse · Straighten up, stop, handbrake'
-              : 'Langsam, dicht am Bordstein, nach hinten schauen · Slowly, close to the kerb, keep looking back';
-    } else if (EX.task && EX.task.type === 'park' && P.e && P.e.id === MAP.role.park && SIM.opt.hint) {
-      const G = parkPose();
-      const T = EX.task;
-      hint =
-        T.revT == null
-          ? G.u < (G.gu0 + G.gu1) / 2 + 4.5
-            ? 'Rechts blinken, an der Lücke vorbei bis neben das vordere Auto fahren · Indicate right, drive past the space and stop beside the front car'
-            : P.v > 0.3
-              ? 'Anhalten · Stop here'
-              : 'Rundumblick, Rückwärtsgang (' +
-                kl('gear') +
-                '), langsam zurück und ganz nach rechts lenken · Look round, reverse gear (' +
-                kl('gear') +
-                '), back slowly on full right lock'
-          : P.v < 0.05 && Math.abs(G.dh) < 0.1 && G.inGap
-            ? 'Handbremse anziehen (' + kl('hand') + ') · Apply the handbrake (' + kl('hand') + ') to finish'
-            : Math.abs(G.dh) > 0.6
-              ? 'Jetzt gerade lenken, dann ganz nach links · Straighten, then full left lock'
-              : '';
-    }
-  } else if (SIM.mode === 'demo')
-    hint = MODES.demo.name[0] + ' (Esc = Pause) · ' + MODES.demo.name[1] + ' (Esc = pause)';
-  if (hint) hint = pick(hint);
-  $('hint').hidden = !hint;
-  $('hint').textContent = hint;
-  coachUpdate();
+  if (SIM.frame % 120 !== 0 && SIM.lkKeys) return;
+  SIM.lkKeys = true;
+  put('lkMk', 'text', keyLabel(INPUT.map.mirror[0]));
+  put('lkLk', 'text', keyLabel(INPUT.map.shL[0]));
+  put('lkRk', 'text', keyLabel(INPUT.map.shR[0]));
+}
+function instrAge() {
+  const stage = instructionDone() ? 'gone' : SIM.instrT && performance.now() - SIM.instrT > 9000 ? 'old' : '';
+  if (!stage || stage === HUD.instrStage) return;
+  HUD.instrStage = stage;
+  $('instr').classList.add(stage);
+}
+function clockUpdate() {
+  const second = Math.floor(EX.t);
+  if (second === HUD.second) return;
+  HUD.second = second;
+  put('scT', 'text', Math.floor(second / 60) + ':' + String(second % 60).padStart(2, '0'));
+}
+function coachStack() {
+  const coach = coachShowing();
+  if (coach === HUD.coach) return;
+  HUD.coach = coach;
+  if (HUD.watch && $('coach')) HUD.watch.observe($('coach'));
   stackBottom();
 }
+export function hudUpdate() {
+  hudSetup();
+  dashUpdate();
+  looksUpdate();
+  instrAge();
+  const lane = SIM.help ? laneGuide() : null;
+  if (SIM.help) navUpdate(lane);
+  counterUpdate();
+  clockUpdate();
+  cls('topR', 'nofb', SIM.opt.fb === 'off');
+  if (SIM.help && (SIM.frame % 2 === 0 || SIM.state !== 'drive')) miniMapDraw();
+  promptUpdate(promptSnap(lane));
+  coachUpdate();
+  coachStack();
+}
 
+const LOOK_CHIPS = [
+  ['lkM', 'mirror', 'M'],
+  ['lkL', 'shL', 'L'],
+  ['lkR', 'shR', 'R'],
+];
 const BOTTOM_STACK = ['looks', 'coach', 'hint'];
-const STACK_GAP = 8;
+const STACK_GAP = 6;
 export function stackBottom() {
   const hud = $('hud');
   if (!hud || !hud.getClientRects().length) return;
