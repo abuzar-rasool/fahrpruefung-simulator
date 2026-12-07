@@ -3,7 +3,7 @@ import { SIM } from '../core/state.js';
 import { busEmit } from '../core/events.js';
 import { AB, MAP, guessConn, limitNow, sigState, yieldsTo } from '../core/map.js';
 import { maybeStage } from './situations.js';
-import { JAM, JAM_SAY, jamAt, jamInit, jamStep } from './jam.js';
+import { JAM, JAM_SAY, jamAt, jamInit, jamLate, jamStep } from './jam.js';
 import { cornerStep, releaseRoads, startCornerTask } from './basictasks.js';
 import {
   TR,
@@ -2710,7 +2710,7 @@ export function jamCheck(dt) {
   const inBox = !!P.jx && depth > jamMargin(c);
   const overLine = n.type === 'light' && depth > 1 && !inBox && !red;
   const entered = P.jx ? P.jx.jamFull : true;
-  if (tm('jam', full && still && entered && (inBox || overLine), dt) > 1.5) jamFault(n, inBox);
+  if (tm('jam', full && still && entered && (inBox || overLine) && !jamLate(n), dt) > 1.5) jamFault(n, inBox);
   jamBlockCheck(n, c, dt);
   if (tm('jamwait', full && still && !P.jx && depth <= 1, dt) > 2) JAM.waitedAt = n;
   jamPraise();

@@ -101,7 +101,8 @@ Lower layers never import higher ones. When they need to reach up, they use one 
 - **A new situation at a junction:** short right-of-way scenes go into `SITUATIONS` in `js/sim/situations.js`.
   The queue beyond a junction (`js/sim/jam.js`) is planned once per drive with its own seeded random source, placed
   out of the driver's sight (on the route at least 60 m away, in free driving one junction further on), and held by
-  `jamHold` on its first car (at most `JAM_HOLD` seconds).
+  `jamHold` on its first car (at most `JAM_HOLD` seconds). If the exit road first comes into the driver's view
+  closer than their stopping distance, `JAM.lateAt` marks the junction and the examiner gives no queue fault there.
   Every car obeys the room rule in `mustWait` (`exitFull` in `js/sim/traffic.js`): it waits before the junction
   until the road beyond has room for it. The examiner judges it in `jamCheck`.
 - **A new junction or road feature:** the generator is `js/core/map.js`; the drawing is in `js/render/world.js`.

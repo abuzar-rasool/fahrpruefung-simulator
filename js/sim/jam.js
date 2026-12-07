@@ -13,8 +13,10 @@ const STAGE_FAR = 260;
 const ROOM_OPENS = [8, 12];
 const IN_VIEW = 0.95;
 const VIEW_FAR = 200;
-const AT_LINE = 12;
-const SECOND_IN_LINE = 25;
+const AT_LINE = 25;
+const BEHIND_WAITING = 60;
+const SEEN_MARGIN = 15;
+const SEEN_DECEL = 3.5;
 
 export const JAM_SAY = {
   de: 'Stau hinter der Kreuzung: Fahren Sie nur ein, wenn dahinter Platz für Ihr ganzes Auto ist – auch bei Grün und mit Vorfahrt (§ 11 Abs. 1 StVO).',
@@ -33,6 +35,7 @@ export const JAM = {
   waitedAt: null,
   faultAt: null,
   sayAt: null,
+  lateAt: null,
 };
 
 const textHash = (t) => {
@@ -55,6 +58,7 @@ export function jamInit(mode, plan) {
     waitedAt: null,
     faultAt: null,
     sayAt: null,
+    lateAt: null,
   });
   if (mode === 'exam' && rng() < JAM_RATE) JAM.step = pickJamStep(plan, rng);
 }
@@ -205,6 +209,17 @@ function stageFree(P, plan) {
   return on;
 }
 
+export const seenTooLate = (d, v) => d < SEEN_MARGIN + v + (v * v) / (2 * SEEN_DECEL);
+
+function noteFirstSight(J, P) {
+  if (J.seen || !inView(P, J.conn)) return;
+  const q = J.conn.out.lane[J.conn.outIdx].at(3);
+  J.seen = true;
+  if (seenTooLate(hyp(P.x - q.x, P.z - q.z), P.v)) JAM.lateAt = J.node;
+}
+
+export const jamLate = (n) => !!n && JAM.lateAt === n;
+
 function release(J) {
   if (J.head.jamHold) J.head.jamHold.until = TR.time;
   JAM.on = null;
@@ -232,12 +247,13 @@ function releaseCheck(dt, P, plan) {
     JAM.lastT = TR.time;
     return;
   }
+  noteFirstSight(J, P);
   const inside = !!P.jx && P.jx.node === n;
   const before =
     !P.jx &&
     P.apNode === n &&
     P.apDist > -3 &&
-    (P.apDist < AT_LINE || (P.apDist < SECOND_IN_LINE && firstWaitsForRoom(J)));
+    (P.apDist < AT_LINE || (P.apDist < BEHIND_WAITING && firstWaitsForRoom(J)));
   J.standT = before && P.v < 0.5 ? J.standT + dt : before ? J.standT : 0;
   const greenSoon =
     n.type !== 'light' || (!!P.e && ROOM_OPENS.every((t) => sigState(n, P.e.id, TR.time + t, J.conn.turn) === 'g'));
@@ -251,11 +267,8 @@ export function jamStep(dt, P, plan, mode) {
     releaseCheck(dt, P, plan);
     return null;
   }
-  if (mode === 'free') {
-    JAM.on = stageFree(P, plan);
-    return JAM.on;
-  }
-  if (!JAM.step) return null;
-  JAM.on = stageOnRoute(P, plan);
+  if (mode === 'free') JAM.on = stageFree(P, plan);
+  else if (JAM.step) JAM.on = stageOnRoute(P, plan);
+  if (JAM.on) JAM.lateAt = null;
   return JAM.on;
 }
