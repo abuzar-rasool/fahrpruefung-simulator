@@ -6,6 +6,7 @@ import { AB, MAP, kerbFree, realTown } from '../core/map.js';
 import { TR, setKerbCheck } from '../sim/traffic.js';
 import { OBST } from '../sim/examiner.js';
 import { Batch, VR, W3, vehStyle, wr } from './world.js';
+import { clipLine, discGrid, parkLots, partBoxes, polygonSet, roadsClear, yardLamps } from './placement.js';
 import { P } from '../sim/player.js';
 import { camera, carGroup, scene } from './view.js';
 
@@ -898,6 +899,15 @@ function barkTexture() {
   t.fx = 'bark';
   return t;
 }
+function wireTexture() {
+  const t = tileTexture((g) => {
+    g.fillStyle = '#3a4239';
+    for (let x = 0; x < 64; x += 8) g.fillRect(x, 0, 2, 64);
+    for (let y = 0; y < 64; y += 16) g.fillRect(0, y, 64, 2);
+  }, 64);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
 function hedgeTexture() {
   return tileTexture((g) => {
     const r = mulberry32(21);
@@ -1351,7 +1361,7 @@ const LOOKS = {
 export function buildScenery(scene) {
   const look = LOOKS[MAP.style] || LOOKS.klein;
   const M = MAP;
-  const blds = [];
+  const blds = discGrid();
   const footprints = [];
   const footprint = (x, z, ax, az, w, dp) => ({ x, z, ax, az, hw: w / 2, hd: dp / 2 });
   const reach = (f, lx, lz) => f.hw * Math.abs(f.ax * lx + f.az * lz) + f.hd * Math.abs(-f.az * lx + f.ax * lz);
@@ -1451,7 +1461,8 @@ export function buildScenery(scene) {
   const gardenTrees = [];
   const streetTrees = [];
   const parkTrees = [];
-  SCENERY.parks = parkLots(M);
+  const lod2 = W3.lod2;
+  SCENERY.parks = parkLots(M, lod2);
   const inPark = (x, z, r) =>
     SCENERY.parks.some(
       (k) =>
@@ -1466,8 +1477,8 @@ export function buildScenery(scene) {
     const set = centreLot.hw + centreLot.sw + 2.5 + 11 + 15 / 2;
     footprints.push(footprint(p.x - p.dz * side * set, p.z + p.dx * side * set, p.dx, p.dz, 34, 15));
   }
-  const lod2 = W3.lod2;
   const lod2Chunks = new Map();
+  const realBoxes = partBoxes(lod2 ? lod2.parts : []);
   const realParts = [];
   const lod2Near = (x, z, r) =>
     !!lod2 &&
@@ -1507,7 +1518,7 @@ export function buildScenery(scene) {
             !nearRoad(x, z, r - (urban || close ? 1 : 0), e) &&
             !inPark(x, z, r + 1.6) &&
             !lod2Near(x, z, r) &&
-            !blds.some((o) => hyp(o.x - x, o.z - z) < o.r + r - (urban || close ? 2.2 : 0)) &&
+            !blds.some(x, z, r, (o) => hyp(o.x - x, o.z - z) < o.r + r - (urban || close ? 2.2 : 0)) &&
             footprintFree(footprint(x, z, p.dx, p.dz, w, dp)) &&
             clearOfOwnRoad(footprint(x, z, p.dx, p.dz, w, dp), e)
           ) {
@@ -1647,6 +1658,8 @@ export function buildScenery(scene) {
         roof: new GeoB(),
         plain: new GeoB(),
         clad: new GeoB(),
+        wire: new GeoB(),
+        hedge: new GeoB(),
       });
     return lod2Chunks.get(key);
   }
@@ -1854,7 +1867,11 @@ export function buildScenery(scene) {
         for (let z = Math.min(...zs) + 4; z < Math.max(...zs) && budget > 0; z += 9) {
           const jx = x + (wallSeed({ x, z }, 1, 2) - 0.5) * 6;
           const jz = z + (wallSeed({ x, z }, 2, 1) - 0.5) * 6;
-          if (!inPoly(jx, jz, poly) || nearRoad(jx, jz, 1.5) || blds.some((o) => hyp(o.x - jx, o.z - jz) < o.r * 0.7))
+          if (
+            !inPoly(jx, jz, poly) ||
+            nearRoad(jx, jz, 1.5) ||
+            blds.some(jx, jz, 0, (o) => hyp(o.x - jx, o.z - jz) < o.r * 0.7)
+          )
             continue;
           parkTrees.push({
             x: jx,
@@ -1868,47 +1885,99 @@ export function buildScenery(scene) {
     for (let i = 0; i + 1 < (ground.trees || []).length; i += 2) {
       const x = ground.trees[i];
       const z = ground.trees[i + 1];
-      if (!blds.some((o) => hyp(o.x - x, o.z - z) < o.r * 0.6)) parkTrees.push({ x, z, k: 0.85, sp: 1 });
+      if (!blds.some(x, z, 0, (o) => hyp(o.x - x, o.z - z) < o.r * 0.6)) parkTrees.push({ x, z, k: 0.85, sp: 1 });
     }
-    for (const { kind, colour, height, width } of [
-      { kind: 'fence', colour: 0x3a4239, height: 1.6, width: 0.05 },
-      { kind: 'wall', colour: 0xb8b1a4, height: 1.6, width: 0.25 },
-      { kind: 'hedge', colour: 0x3d6630, height: 1.3, width: 0.8 },
-    ])
-      for (const flat of ground[kind] || []) {
-        const line = pts(flat);
-        const g = lod2Chunk(line[0][0], line[0][1]).plain;
-        g.color(colour);
-        for (let i = 1; i < line.length; i++) {
-          const [ax, az] = line[i - 1];
-          const [bx, bz] = line[i];
-          const L = hyp(bx - ax, bz - az);
-          if (L < 0.3) continue;
-          const ux = (bx - ax) / L;
-          const uz = (bz - az) / L;
-          const H = (u, f, y) => [ax + ux * u - uz * f, y, az + uz * u + ux * f];
-          g.box(H, 0, L, -width / 2, width / 2, 0, height);
+    const run = (kind, width, draw) => {
+      const clear = roadsClear(M, width / 2 + 0.15);
+      for (const flat of ground[kind] || [])
+        for (const [a, b] of clipLine(pts(flat), clear)) {
+          const L = hyp(b[0] - a[0], b[1] - a[1]);
+          const ux = (b[0] - a[0]) / L;
+          const uz = (b[1] - a[1]) / L;
+          const H = (u, f, y) => [a[0] + ux * u - uz * f, y, a[1] + uz * u + ux * f];
+          draw(lod2Chunk(a[0], a[1]), L, H, a);
         }
+    };
+    run('wall', 0.25, (G, L, H) => {
+      G.plain.color(0xb8b1a4);
+      G.plain.box(H, 0, L, -0.125, 0.125, 0, 1.6);
+    });
+    run('fence', 0.05, (G, L, H) => {
+      G.plain.color(0x3a4239);
+      const posts = Math.max(1, Math.round(L / 2.5));
+      for (let k = 0; k <= posts; k++) {
+        const u = (L * k) / posts;
+        G.plain.box(H, u - 0.03, u + 0.03, -0.03, 0.03, 0, 1.65);
       }
+      G.plain.box(H, 0, L, -0.015, 0.015, 1.56, 1.6);
+      G.wire.color(0xffffff);
+      G.wire.quadUV(H(0, 0, 0.05), H(L, 0, 0.05), H(L, 0, 1.56), H(0, 0, 1.56), 0, 0.05, L, 1.56);
+    });
+    run('hedge', 0.8, (G, L, H, a) => {
+      const g = G.hedge;
+      const T = 1.25;
+      const top = 1.3;
+      const shoulder = 1.05;
+      const side = 0.4;
+      const crown = 0.26;
+      g.color(0xe6f2dc, 0.9 + wallSeed({ x: a[0], z: a[1] }, 5, 5) * 0.15);
+      for (const sd of [-1, 1]) {
+        g.quadUV(
+          H(0, sd * side, 0),
+          H(L, sd * side, 0),
+          H(L, sd * side, shoulder),
+          H(0, sd * side, shoulder),
+          0,
+          0,
+          L / T,
+          shoulder / T,
+        );
+        g.quadUV(
+          H(0, sd * side, shoulder),
+          H(L, sd * side, shoulder),
+          H(L, sd * crown, top),
+          H(0, sd * crown, top),
+          0,
+          shoulder / T,
+          L / T,
+          top / T,
+        );
+      }
+      g.quadUV(H(0, -crown, top), H(L, -crown, top), H(L, crown, top), H(0, crown, top), 0, 0, L / T, (2 * crown) / T);
+      for (const u of [0, L]) {
+        g.quadUV(
+          H(u, -side, 0),
+          H(u, side, 0),
+          H(u, side, shoulder),
+          H(u, -side, shoulder),
+          0,
+          0,
+          (2 * side) / T,
+          shoulder / T,
+        );
+        g.quadUV(
+          H(u, -side, shoulder),
+          H(u, side, shoulder),
+          H(u, crown, top),
+          H(u, -crown, top),
+          0,
+          shoulder / T,
+          (2 * side) / T,
+          top / T,
+        );
+      }
+    });
   }
   function realFronts(data) {
     const ground = data.ground || {};
     const shops = ground.shops || [];
-    const parks = (ground.parking || []).map((a) => {
-      const out = [];
-      for (let i = 0; i + 1 < a.length; i += 2) out.push([a[i], a[i + 1]]);
-      return out;
-    });
-    const inPoly = (x, z, poly) => {
-      let inside = false;
-      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-        const [ax, az] = poly[i];
-        const [bx, bz] = poly[j];
-        if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) inside = !inside;
-      }
-      return inside;
-    };
-    const paved = (x, z) => parks.some((poly) => inPoly(x, z, poly));
+    const paved = polygonSet(
+      (ground.parking || []).map((a) => {
+        const out = [];
+        for (let i = 0; i + 1 < a.length; i += 2) out.push([a[i], a[i + 1]]);
+        return out;
+      }),
+    );
     const streets = M.edgeList.filter((e) => e.town && !e.lot && e.sw);
     for (const part of realParts) {
       const fronts = [];
@@ -2316,6 +2385,8 @@ export function buildScenery(scene) {
         g.box(H, -L / 2, L / 2, -0.5, 0.5, 0, 1.4);
       });
     for (const [x, z] of S.trees || []) parkTrees.push({ x, z, k: 0.85, sp: 1 });
+    for (const q of yardLamps(M, lot, S, realBoxes))
+      if (footprintFree(footprint(q.x, q.z, 1, 0, 0.6, 0.6))) put('lamp_led', q.x, q.z, q.ry);
     const sg = new GeoB();
     sg.color(0xffffff);
     for (const q of S.signs || [])
@@ -2787,7 +2858,12 @@ export function buildScenery(scene) {
       const P = (aa, f, y) => [b.x + b.ax * aa + b.fx * f, y, b.z + b.az * aa + b.fz * f];
       const gx = b.x + b.ax * a + b.fx * fC;
       const gz = b.z + b.az * a + b.fz * fC;
-      if (inPark(gx, gz, 3) || nearRoad(gx, gz, 1.5) || blds.some((o) => hyp(o.x - gx, o.z - gz) < o.r * 0.6)) continue;
+      if (
+        inPark(gx, gz, 3) ||
+        nearRoad(gx, gz, 1.5) ||
+        blds.some(gx, gz, 0, (o) => hyp(o.x - gx, o.z - gz) < o.r * 0.6)
+      )
+        continue;
       put('garage', gx, gz, Math.atan2(b.fx, b.fz), { c: pick([0xffffff, 0xf1ece2, 0xe6e8ea, 0xeadfcf]) });
       OBST.push({ x: gx, z: gz, hl: 1.5, hw: 3, c: b.ax, s: b.az });
       const fb = b.dp / 2 + b.front - b.sd;
@@ -3065,6 +3141,7 @@ export function buildScenery(scene) {
   if (shared.clad.n) scene.add(shared.clad.mesh(matOf('clad')));
   const masonry = L();
   const mouldings = L();
+  const realMats = {};
   for (const chunk of lod2Chunks.values()) {
     for (const k of ['win', 'winS', 'brick', 'shop', 'roof', 'clad'])
       if (chunk[k].n) {
@@ -3072,6 +3149,12 @@ export function buildScenery(scene) {
         scene.add(chunk[k].mesh(matOf(k)));
       }
     if (chunk.plain.n) scene.add(chunk.plain.mesh(masonry));
+    if (chunk.wire.n) {
+      const mesh = chunk.wire.mesh(realMats.wire || (realMats.wire = L({ map: wireTexture(), alphaTest: 0.45 })));
+      mesh.castShadow = false;
+      scene.add(mesh);
+    }
+    if (chunk.hedge.n) scene.add(chunk.hedge.mesh(realMats.hedge || (realMats.hedge = L({ map: hedgeTexture() }))));
   }
   for (const block of [shared, ...detailBlocks.values()]) {
     if (block.plain.n) scene.add(block.plain.mesh(masonry));
@@ -3102,7 +3185,7 @@ export function buildScenery(scene) {
       (inPark(x, z, 1) ||
         Math.abs(z - railZ) < 7 ||
         nearRoad(x, z, 2.5) ||
-        blds.some((o) => hyp(o.x - x, o.z - z) < o.r + 2.5) ||
+        blds.some(x, z, 2.5, (o) => hyp(o.x - x, o.z - z) < o.r + 2.5) ||
         (z < AB.zOuterE + 3 && z > 2 * AB.zMed - AB.zOuterE - 3))
     )
       return;
@@ -4105,59 +4188,6 @@ function clutterAtlas(names) {
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
   return t;
-}
-function parkLots(M) {
-  const out = [];
-  for (const q of M.parks || []) {
-    const x = q.x != null ? q.x : (q.x0 + q.x1) / 2;
-    const z = q.z != null ? q.z : (q.z0 + q.z1) / 2;
-    const w = (q.w || Math.abs(q.x1 - q.x0)) - 17;
-    const d = (q.d || q.h || Math.abs(q.z1 - q.z0)) - 17;
-    if (!(w > 6 && d > 6)) continue;
-    let best = null;
-    let be = null;
-    for (const e of M.edgeList) {
-      const pr = e.poly.project(x, z);
-      if (!best || pr.dist < best.dist) {
-        best = pr;
-        be = e;
-      }
-    }
-    const bp = be ? be.poly.at(best.s) : { x, z: z + 1 };
-    const toX = bp.x - x;
-    const toZ = bp.z - z;
-    const alongX = Math.abs(toX) * d < Math.abs(toZ) * w;
-    out.push(
-      Object.assign(
-        alongX
-          ? { x, z, ax: 1, az: 0, fx: 0, fz: Math.sign(toZ) || 1, hl: w / 2, hd: d / 2 }
-          : { x, z, ax: 0, az: 1, fx: Math.sign(toX) || 1, fz: 0, hl: d / 2, hd: w / 2 },
-        { kind: q.kind || 'park' },
-      ),
-    );
-  }
-  if (out.length || (M.parks && M.parks.length)) return out;
-  let pick = null;
-  for (const e of M.edgeList)
-    if (
-      e.zone &&
-      e.kind === 'zone' &&
-      e.sw &&
-      !e.bay &&
-      !e.narrow &&
-      !e.school &&
-      !e.bus &&
-      e.core &&
-      e.core.len > 70 &&
-      (!pick || e.core.len > pick.core.len + 1)
-    )
-      pick = e;
-  if (pick) {
-    const p = pick.poly.at(pick.len / 2);
-    const o = pick.hw + pick.sw + 0.8 + 13;
-    out.push({ x: p.x - p.dz * o, z: p.z + p.dx * o, ax: p.dx, az: p.dz, fx: p.dz, fz: -p.dx, hl: 18, hd: 13 });
-  }
-  return out;
 }
 function buildClutter(scene, M, rows, PL, put, parkTrees) {
   const r = mulberry32(606);
