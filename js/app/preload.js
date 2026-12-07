@@ -2,26 +2,8 @@ import { envTexturesReady } from '../render/env.js';
 import { init3D, warmUp } from '../render/view.js';
 import { loadModels } from '../render/world.js';
 import { voicePrefetch } from '../audio/sound.js';
+import { OPENING_LINES } from '../ui/modes.js';
 import { LOAD_WEIGHTS, loadMeasure } from './progress.js';
-
-const FIRST_LINES = [
-  [
-    'Wir beginnen mit der Prüfungsfahrt. Bitte fahren Sie los.',
-    'We are starting the test drive. Please pull out when you are ready.',
-  ],
-  [
-    'Übungsfahrt auf der Prüfungsstrecke, mit Hilfen. Bitte fahren Sie los.',
-    'Practice drive on the test route, with help. Pull out when you are ready.',
-  ],
-  [
-    'Freies Fahren. Bitte fahren Sie los, ich sage die Richtung an.',
-    'Free practice. Pull out when ready, I will give directions.',
-  ],
-  [
-    'Vorführfahrt: Achte auf Blinker, Spiegel und Schulterblick.',
-    'Demonstration: watch the indicators, mirror and shoulder checks.',
-  ],
-];
 
 const paint = () =>
   new Promise((ok) => {
@@ -33,7 +15,7 @@ const within = (promise, ms) => Promise.race([promise, new Promise((ok) => setTi
 
 function voiceDownload() {
   const state = { done: 0, total: 0, listen: null, finished: null };
-  state.finished = voicePrefetch(FIRST_LINES, (done, total) => {
+  state.finished = voicePrefetch(OPENING_LINES, (done, total) => {
     Object.assign(state, { done, total });
     if (state.listen) state.listen(done, total);
   }).catch(() => {});

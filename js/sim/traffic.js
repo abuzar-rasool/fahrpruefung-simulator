@@ -476,9 +476,7 @@ export function setKerbCheck(fn) {
 function curveAhead(poly, s) {
   let cap = Infinity;
   for (let d = 0; d <= 48 && s + d < poly.len; d += 4) {
-    const a = poly.at(s + d - 5);
-    const b = poly.at(s + d + 5);
-    const turn = Math.abs(wrapPi(Math.atan2(b.dz, b.dx) - Math.atan2(a.dz, a.dx)));
+    const turn = Math.abs(poly.turn(s + d - 5, s + d + 5));
     if (turn < 0.05) continue;
     const vc = Math.sqrt((2.4 * 10) / turn);
     cap = Math.min(cap, Math.sqrt(vc * vc + 2 * 2.2 * d));
@@ -492,9 +490,7 @@ function onNeighbour(e, x, z) {
   return false;
 }
 function tightBend(e, q) {
-  const a = e.poly.at(q - 7);
-  const b = e.poly.at(q + 7);
-  return Math.abs(wrapPi(Math.atan2(b.dz, b.dx) - Math.atan2(a.dz, a.dx))) > 0.3;
+  return Math.abs(e.poly.turn(q - 7, q + 7)) > 0.3;
 }
 export function trafficInit(player) {
   TR.veh = [];
