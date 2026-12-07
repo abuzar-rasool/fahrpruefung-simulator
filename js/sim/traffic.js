@@ -497,6 +497,10 @@ function tightBend(e, q) {
   return Math.abs(wrapPi(Math.atan2(b.dz, b.dx) - Math.atan2(a.dz, a.dx))) > 0.3;
 }
 export function trafficInit(player) {
+  TR.nextId = 1;
+  TR.abGapE = 150;
+  TR.abGapW = 150;
+  TR.bus = null;
   TR.veh = [];
   TR.ab = [];
   TR.peds = [];
