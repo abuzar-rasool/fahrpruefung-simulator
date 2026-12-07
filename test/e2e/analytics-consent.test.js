@@ -33,6 +33,8 @@ test(
     assert.equal(r.yes, r.no);
     assert.match(r.text, /Einstellungen/);
     assert.match(r.text, /Settings/);
+    assert.match(r.text, /„Ja“ senden wir Fahrzeit, Fehler und Ladezeit, gespeichert in der EU/);
+    assert.match(r.text, /“Yes” we send drive time, faults and load time, stored in the EU/);
     await g.page.keyboard.press('Enter');
     await g.page.keyboard.press('Enter');
     await g.page.keyboard.press('Space');
