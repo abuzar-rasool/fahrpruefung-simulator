@@ -91,6 +91,19 @@ export function exInit(mode, P) {
     slowLast: null,
     slowHintT: null,
     stopT: 0,
+    busBehind: undefined,
+    dtNow: undefined,
+    gpStop: undefined,
+    indDist: undefined,
+    indDistSide: undefined,
+    kerbGap: undefined,
+    laneSaid: undefined,
+    lastEnterT: undefined,
+    rowStill: undefined,
+    tlAt: undefined,
+    tlPrev: undefined,
+    trigNode: undefined,
+    zebraTurnE: undefined,
   });
 }
 export function exSay(de, en, icon) {
