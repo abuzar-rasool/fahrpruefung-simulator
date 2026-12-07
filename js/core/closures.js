@@ -1,0 +1,471 @@
+import { lineX, mulberry32 } from './util.js';
+
+export const TRAPS = {
+  anliegerFirst: 0.5,
+  second: 0.5,
+  gapSteps: 3,
+  gapMetres: 400,
+  anlieger: 4,
+  anliegerReal: 3,
+  works: 0.5,
+  turnban: 0.6,
+  free: 0.4,
+  freeGap: 90,
+  weights: { noentry: 1, oneway: 1, turnban: 1, works: 1, anlieger: 1 },
+};
+export const CLOSURE_SIGN = { anlieger: 'nokfz', works: 'noveh' };
+const TURN_SIGN = {
+  'right,straight': 'mustSR',
+  'left,straight': 'mustSL',
+  straight: 'mustS',
+  right: 'mustR',
+  left: 'mustL',
+};
+const MEMO = new WeakMap();
+const CORNER_SIGN = 0.85;
+const CORNER_AT = 0.75;
+
+const endOf = (e, idx) => (idx === 0 ? e.nb : e.na);
+const plainConns = (n, e) => (n.connMap[e.id] || []).filter((c) => !c.bike);
+const junction = (n) => (n.type === 'rvl' || n.type === 'prio') && !n.bend && !n.arrows;
+
+export function armSide(ai, ao) {
+  const fx = -ai.d.x;
+  const fz = -ai.d.z;
+  if (fx * ao.d.x + fz * ao.d.z > 0.7) return 'straight';
+  const cr = fx * ao.d.z - fz * ao.d.x;
+  return cr > 0.5 ? 'right' : cr < -0.5 ? 'left' : null;
+}
+
+export function closuresOf(M) {
+  const known = MEMO.get(M.edges);
+  if (known) return known;
+  const out = buildClosures(M);
+  MEMO.set(M.edges, out);
+  return out;
+}
+
+function stateGraph(M) {
+  const states = [];
+  for (const e of M.edgeList)
+    for (const i of [0, 1]) if (e.lane && e.lane[i] && e.kind !== 'ramp' && !e.dead) states.push([e, i]);
+  const next = (e, i) => {
+    const n = endOf(e, i);
+    if (n.type === 'portal' || n.type === 'deadend') return [[e, 1 - i]];
+    return plainConns(n, e)
+      .filter((c) => !c.closed && c.out.kind !== 'ramp' && !c.out.dead)
+      .map((c) => [c.out, c.outIdx]);
+  };
+  const fwd = new Map();
+  const rev = new Map();
+  const key = (e, i) => e.id + '|' + i;
+  for (const [e, i] of states) {
+    const k = key(e, i);
+    if (!fwd.has(k)) fwd.set(k, []);
+    for (const [o, j] of next(e, i)) {
+      const t = key(o, j);
+      fwd.get(k).push(t);
+      if (!rev.has(t)) rev.set(t, []);
+      rev.get(t).push(k);
+    }
+  }
+  const reach = (g, from) => {
+    const seen = new Set([from]);
+    const q = [from];
+    while (q.length)
+      for (const t of g.get(q.pop()) || [])
+        if (!seen.has(t)) {
+          seen.add(t);
+          q.push(t);
+        }
+    return seen;
+  };
+  const start = M.role.start + '|0';
+  return { there: reach(fwd, start), back: reach(rev, start) };
+}
+
+function routeStates(M) {
+  const out = [];
+  for (const st of M.route) {
+    const e = M.edges[st.out];
+    if (!e || e.kind === 'ramp' || e.dead) continue;
+    out.push(e.id + '|' + (e.na.id === st.node ? 0 : 1));
+  }
+  return out;
+}
+
+function closeConn(c, cl) {
+  c.closed = true;
+  c.closure = cl;
+}
+function closeEdge(e, cl) {
+  const out = [];
+  for (const n of [e.na, e.nb])
+    for (const a of n.arms)
+      if (a.e !== e) for (const c of n.connMap[a.e.id] || []) if (c.out === e && !c.closed) out.push(c);
+  for (const c of out) closeConn(c, cl);
+  e.closure = cl;
+  if (cl.kind === 'works') e.noAI = true;
+  return out;
+}
+function undo(conns, e) {
+  for (const c of conns) {
+    c.closed = false;
+    c.closure = null;
+  }
+  if (e) {
+    e.closure = null;
+    e.noAI = false;
+  }
+}
+
+function usedByRoute(M) {
+  const edges = new Set(M.route.map((s) => s.out));
+  const nodes = new Set(M.route.map((s) => s.node));
+  const R = M.role;
+  for (const id of [R.start, R.park, R.gb, R.siren, R.oneway, R.exitIn && R.exitIn.id]) if (id) edges.add(id);
+  for (const q of R.sites || []) for (const id of [q.A, q.B, q.S]) edges.add(id);
+  const s = M.edges[R.start];
+  const startNodes = s ? [s.a, s.b] : [];
+  const turns = new Set();
+  for (let k = 1; k < M.route.length; k++) turns.add(M.route[k].node + '|' + M.route[k - 1].out + '|' + M.route[k].out);
+  return { edges, nodes, startNodes, turns };
+}
+
+function acuteFork(n, e) {
+  const a = n.armOf[e.id];
+  return n.arms.some((q) => q !== a && q.d.x * a.d.x + q.d.z * a.d.z > 0.75);
+}
+
+function closable(e, used) {
+  return (
+    (e.kind === 'town' || e.kind === 'zone') &&
+    !e.oneway &&
+    !e.noAI &&
+    !e.dead &&
+    !e.vb &&
+    !e.narrow &&
+    !e.school &&
+    !e.bus &&
+    !e.bikeStreet &&
+    !e.bay &&
+    !e.cond &&
+    !e.temp &&
+    !e.closure &&
+    e.zebra == null &&
+    !e.zebraNear &&
+    e.rail == null &&
+    e.core.len >= 45 &&
+    e.core.len <= 260 &&
+    !used.edges.has(e.id) &&
+    [e.na, e.nb].every((n) => junction(n) && !used.startNodes.includes(n.id) && !acuteFork(n, e))
+  );
+}
+
+function routeSlots(M, used) {
+  const R = M.route;
+  const slots = [];
+  let metres = 0;
+  const near = (k) => {
+    for (let j = Math.max(0, k - 2); j <= Math.min(R.length - 1, k + 2); j++) {
+      const s = R[j];
+      if (s.task || s.back || s.ab || s.uturn || s.out === 'r1' || s.out === 'r2') return true;
+    }
+    return false;
+  };
+  for (let k = 0; k < R.length; k++) {
+    if (k > 0) metres += M.edges[R[k - 1].out].len;
+    if (k < 2 || near(k)) continue;
+    const st = R[k];
+    const n = M.nodes[st.node];
+    if (!n || !junction(n)) continue;
+    const inE = M.edges[R[k - 1].out];
+    const outE = M.edges[st.out];
+    const ai = n.armOf[inE.id];
+    if (!ai || !ai.canIn || inE.tl[ai.inIdx] || inE.core.len < 60 || outE.core.len < 80) continue;
+    const pc = plainConns(n, inE).find((c) => c.out === outE);
+    if (!pc) continue;
+    for (const a of n.arms) {
+      if (a === ai || a.e === outE) continue;
+      const side = armSide(ai, a);
+      if (!side) continue;
+      const base = { k, metres, node: n.id, inEdge: inE.id, edge: a.e.id, side, out: outE.id, planTurn: pc.turn };
+      if (side === 'straight') {
+        if (pc.turn !== 'straight' && a.canOut && closable(a.e, used)) slots.push({ ...base, kind: 'works' });
+        continue;
+      }
+      if (!a.canOut) {
+        if (a.canIn && a.e.kind !== 'ramp' && !a.e.dead && !used.edges.has(a.e.id) && pc.turn !== side)
+          slots.push({ ...base, kind: pc.turn === 'straight' ? 'noentry' : 'oneway' });
+        continue;
+      }
+      if (pc.turn === 'straight' && closable(a.e, used)) slots.push({ ...base, kind: 'anlieger' });
+      const tc = plainConns(n, inE).find((c) => c.out === a.e);
+      if (tc && tc.turn !== 'straight' && pc.turn !== tc.turn && !used.turns.has(n.id + '|' + inE.id + '|' + a.e.id))
+        slots.push({ ...base, side: tc.turn, kind: 'turnban' });
+    }
+  }
+  return slots;
+}
+
+function shuffled(R, list) {
+  const a = list.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(R() * (i + 1));
+    const t = a[i];
+    a[i] = a[j];
+    a[j] = t;
+  }
+  return a;
+}
+
+function buildClosures(M) {
+  const R = mulberry32((M.seed * 4567 + 88) | 0);
+  const used = usedByRoute(M);
+  const list = [];
+  const traps = {};
+  const base = stateGraph(M);
+  const need = routeStates(M).filter((k) => base.there.has(k) && base.back.has(k));
+  const reachable = () => {
+    const g = stateGraph(M);
+    return need.every((k) => g.there.has(k) && g.back.has(k));
+  };
+  const apply = (spec) => {
+    const n = M.nodes[spec.node];
+    const cl = { id: 'cl' + list.length, ...spec };
+    let conns = [];
+    let edge = null;
+    if (spec.kind === 'anlieger' || spec.kind === 'works') {
+      edge = M.edges[spec.edge];
+      if (edge.closure) return null;
+      conns = closeEdge(edge, cl);
+    } else if (spec.kind === 'turnban') {
+      const c = plainConns(n, M.edges[spec.inEdge]).find((q) => q.out.id === spec.edge);
+      if (!c || c.closed) return null;
+      conns = [c];
+      closeConn(c, cl);
+      const allowed = plainConns(n, M.edges[spec.inEdge])
+        .filter((q) => !q.closed)
+        .map((q) => q.turn)
+        .sort();
+      cl.sign = TURN_SIGN[[...new Set(allowed)].join(',')] || null;
+      if (!cl.sign) {
+        undo(conns, null);
+        return null;
+      }
+    }
+    if (conns.length && !reachable()) {
+      undo(conns, edge);
+      return null;
+    }
+    if (!cl.sign) cl.sign = CLOSURE_SIGN[spec.kind] || 'noentry';
+    list.push(cl);
+    return cl;
+  };
+  const slots = routeSlots(M, used);
+  const byKind = (pool) => {
+    const kinds = [...new Set(pool.map((s) => s.kind))].sort();
+    const w = TRAPS.weights;
+    const order = kinds
+      .map((k) => [k, R() * (w[k] || 0.3)])
+      .sort((a, b) => b[1] - a[1])
+      .map((x) => x[0]);
+    return order.flatMap((k) =>
+      shuffled(
+        R,
+        pool.filter((s) => s.kind === k),
+      ),
+    );
+  };
+  const T = mulberry32((M.seed * 2711 + 188) | 0);
+  const setTrap = (order) => {
+    for (const s of order) {
+      const cl = apply({ ...s, trap: true });
+      if (cl) {
+        traps[s.node + '|' + s.inEdge] = cl;
+        return cl;
+      }
+    }
+    return null;
+  };
+  const anl = slots.filter((s) => s.kind === 'anlieger');
+  const rest = slots.filter((s) => s.kind !== 'anlieger');
+  const first = setTrap(
+    T() < TRAPS.anliegerFirst ? shuffled(R, anl).concat(byKind(rest)) : byKind(rest).concat(shuffled(R, anl)),
+  );
+  if (first && T() < TRAPS.second)
+    setTrap(
+      byKind(
+        slots.filter(
+          (s) =>
+            s.kind !== first.kind &&
+            Math.abs(s.k - first.k) >= TRAPS.gapSteps &&
+            Math.abs(s.metres - first.metres) >= TRAPS.gapMetres &&
+            s.edge !== first.edge &&
+            !traps[s.node + '|' + s.inEdge],
+        ),
+      ),
+    );
+  const free = M.edgeList.filter((e) => closable(e, used) && !used.nodes.has(e.a) && !used.nodes.has(e.b));
+  const loose = M.edgeList.filter((e) => closable(e, used));
+  let left = M.info && M.info.town ? TRAPS.anliegerReal : TRAPS.anlieger;
+  for (const e of shuffled(R, free.length >= left ? free : loose)) {
+    if (left <= 0) break;
+    if (apply({ kind: 'anlieger', edge: e.id, node: e.a, trap: false })) left--;
+  }
+  if (R() < TRAPS.works)
+    for (const e of shuffled(R, loose)) if (apply({ kind: 'works', edge: e.id, node: e.a, trap: false })) break;
+  if (R() < TRAPS.turnban) {
+    const opts = [];
+    for (const n of M.nodeList) {
+      if (!junction(n) || used.startNodes.includes(n.id)) continue;
+      for (const ai of n.arms) {
+        if (!ai.canIn || ai.e.tl[ai.inIdx] || ai.e.core.len < 60 || ai.e.kind === 'ramp') continue;
+        for (const c of plainConns(n, ai.e))
+          if (c.turn === 'left' && !c.closed && !used.turns.has(n.id + '|' + ai.e.id + '|' + c.out.id))
+            opts.push({ kind: 'turnban', node: n.id, inEdge: ai.e.id, edge: c.out.id, side: 'left', trap: false });
+      }
+    }
+    for (const s of shuffled(R, opts)) if (apply(s)) break;
+  }
+  return { list, traps };
+}
+
+export function closedConn(n, inE, outE) {
+  const c = (n.connMap[inE.id] || []).find((q) => !q.bike && q.out === outE);
+  return c && c.closed ? c.closure : null;
+}
+
+function spot(e, idx, fromMouth, left, extra) {
+  const L = e.core.len;
+  const sl = Math.max(0.5, L - fromMouth);
+  const s = e.trimA + (idx === 0 ? sl : L - sl);
+  const p = e.poly.at(s);
+  const sg = idx === 0 ? 1 : -1;
+  const tx = p.dx * sg;
+  const tz = p.dz * sg;
+  const off = (e.hw + (e.sw ? 0.8 : 1.3) + (extra || 0)) * (left ? -1 : 1);
+  return { x: p.x - tz * off, z: p.z + tx * off, h: Math.atan2(tz, tx) };
+}
+
+function kerbCorner(n, a, o, sd, off) {
+  const ra = { x: -a.d.z * sd, z: a.d.x * sd };
+  const flip = -o.d.z * a.d.x + o.d.x * a.d.z < 0 ? -1 : 1;
+  const ro = { x: -o.d.z * flip, z: o.d.x * flip };
+  const wo = o.e.hw + (o.e.sw ? 0.8 : 1.3);
+  const R = { x: n.x + a.d.x * a.trim + ra.x * off, z: n.z + a.d.z * a.trim + ra.z * off };
+  const L = { x: n.x + o.d.x * o.trim + ro.x * wo, z: n.z + o.d.z * o.trim + ro.z * wo };
+  const X = lineX({ x: n.x + ra.x * off, z: n.z + ra.z * off }, a.d, { x: n.x + ro.x * wo, z: n.z + ro.z * wo }, o.d);
+  const ok = X && Math.abs(a.d.x * o.d.z - a.d.z * o.d.x) > 0.2 && Math.abs(X.t) < 40 && Math.abs(X.u) < 40;
+  const M = ok ? X : { x: (R.x + L.x) / 2, z: (R.z + L.z) / 2 };
+  const t = CORNER_AT;
+  const k = [(1 - t) * (1 - t), 2 * t * (1 - t), t * t];
+  return { x: k[0] * R.x + k[1] * M.x + k[2] * L.x, z: k[0] * R.z + k[1] * M.z + k[2] * L.z };
+}
+
+function cornerSigns(M, n, e, type, out) {
+  const a = n.armOf[e.id];
+  const px = -a.d.z;
+  const pz = a.d.x;
+  const off = e.hw + (e.sw ? 0.8 : 1.3);
+  const y0 = e.sw ? 2.0 : 1.5;
+  for (const sd of [1, -1]) {
+    let best = null;
+    let bd = 0.3;
+    for (const o of n.arms) {
+      if (o === a) continue;
+      const d = (o.d.x * px + o.d.z * pz) * sd;
+      if (d > bd) {
+        bd = d;
+        best = o;
+      }
+    }
+    const fx = best ? -best.d.x : -px * sd;
+    const fz = best ? -best.d.z : -pz * sd;
+    const hx = fx + a.d.x;
+    const hz = fz + a.d.z;
+    const { x, z } = best
+      ? kerbCorner(n, a, best, sd, off)
+      : { x: n.x + a.d.x * a.trim + px * sd * off, z: n.z + a.d.z * a.trim + pz * sd * off };
+    const h = Math.atan2(hz, hx);
+    const plate = type === 'nokfz';
+    out.push({
+      type,
+      x,
+      z,
+      h,
+      size: CORNER_SIGN,
+      height: y0 + (plate ? CORNER_SIGN * 0.48 + 0.03 : 0) + CORNER_SIGN / 2,
+      noPole: false,
+      node: n.id,
+      edge: e.id,
+    });
+    if (plate)
+      out.push({
+        type: 'zz:Anlieger frei',
+        x,
+        z,
+        h,
+        size: CORNER_SIGN,
+        height: y0 + CORNER_SIGN * 0.24,
+        noPole: true,
+        node: n.id,
+        edge: e.id,
+      });
+  }
+}
+
+export function closureSigns(M) {
+  const out = [];
+  for (const cl of closuresOf(M).list) {
+    if (cl.kind === 'anlieger' || cl.kind === 'works') {
+      const e = M.edges[cl.edge];
+      for (const n of [e.na, e.nb]) {
+        cornerSigns(M, n, e, cl.sign, out);
+        if (cl.kind === 'works')
+          for (const o of n.arms)
+            if (o.e !== e && o.canIn && o.e.core.len >= 70 && o.e.kind !== 'ramp') {
+              const q = spot(o.e, o.inIdx, 40, false, 0);
+              out.push({ type: 'works', ...q, size: 0.8, height: 2.3, noPole: false, node: n.id, edge: o.e.id });
+            }
+      }
+    } else if (cl.kind === 'turnban' && cl.sign) {
+      const n = M.nodes[cl.node];
+      const e = M.edges[cl.inEdge];
+      const a = n.armOf[e.id];
+      for (const left of e.hw > 4 ? [false, true] : [false]) {
+        const q = spot(e, a.inIdx, 9, left, 0);
+        out.push({ type: cl.sign, ...q, size: 0.8, height: 2.3, noPole: false, node: n.id, edge: e.id });
+      }
+    }
+  }
+  return out;
+}
+
+export function closureProps(M) {
+  const out = [];
+  for (const cl of closuresOf(M).list) {
+    if (cl.kind !== 'works') continue;
+    const e = M.edges[cl.edge];
+    for (const s of [e.trimA + 4, e.len - e.trimB - 4]) {
+      const p = e.poly.at(s);
+      for (let d = -e.hw + 0.55; d <= e.hw - 0.5; d += 1.1)
+        out.push({
+          type: 'barrier',
+          cross: true,
+          parked: true,
+          closure: cl.id,
+          x: p.x - p.dz * d,
+          z: p.z + p.dx * d,
+          h: Math.atan2(p.dz, p.dx),
+          v: 0,
+          len: 0.3,
+          wid: 1.0,
+          ind: 0,
+          brake: false,
+          color: 0,
+        });
+    }
+  }
+  return out;
+}

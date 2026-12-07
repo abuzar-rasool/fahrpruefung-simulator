@@ -33,6 +33,10 @@ const RANDOM_ONLY = {
     ['tag', 0.75],
     ['abend', 0.25],
   ],
+  dens: [
+    ['1', 0.65],
+    ['1.5', 0.35],
+  ],
 };
 
 export function conditionFor(key) {

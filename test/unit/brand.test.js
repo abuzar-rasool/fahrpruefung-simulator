@@ -38,6 +38,7 @@ const PAIRS = [
   ['fault-text', 'surface', AA_TEXT],
   ['ink', 'fault', AA_TEXT],
   ['fault', 'surface', AA_UI],
+  ['key-ink', 'key-face', AA_TEXT],
   ['paper-ink', 'paper', AA_TEXT],
   ['paper-dim', 'paper', AA_TEXT],
   ['paper-good', 'paper', AA_TEXT],

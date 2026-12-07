@@ -1,6 +1,6 @@
 import { Poly, hyp, ms, wrapPi } from '../core/util.js';
 import { MAP } from '../core/map.js';
-import { TR } from './traffic.js';
+import { TR, chooseNext } from './traffic.js';
 import { EX, exFault, exFinish, exPraise, exSay, reroute, tm, vulnerableNear } from './examiner.js';
 
 const DEG = 180 / Math.PI;
@@ -49,6 +49,7 @@ export function startCornerTask(type, q) {
   }
   TR.veh = TR.veh.filter((w) => w.isGhost || !(w.e === I.S && !w.conn && hyp(w.x - EX.P.x, w.z - EX.P.z) > 50));
   for (const w of TR.veh) if (w.e === I.S && !w.conn && w.idx === I.iS && w.type !== 'bike' && I.outA) w.next = I.outA;
+  for (const w of TR.veh) if (!w.isGhost && !w.conn && w.e !== I.S && w.next && w.next.out === I.S) chooseNext(w);
   TR.hold = { node: I.n, on: false, free: I.S };
   EX.task = {
     type,
@@ -234,6 +235,10 @@ function revCheck(T, e) {
       minor.push('nicht parallel zum Fahrbahnrand (' + dh.toFixed(0) + '°)');
       minorE.push('not parallel to the kerb (' + dh.toFixed(0) + '°)');
     }
+  }
+  if (EX.faults.some((f) => f.t >= T.t && /^kerb/.test(f.code))) {
+    minor.push('Bordstein berührt');
+    minorE.push('touched the kerb');
   }
   if (T.wide) {
     minor.push('beim Zurücksetzen zu weit ausgeholt (Gegenfahrbahn)');
