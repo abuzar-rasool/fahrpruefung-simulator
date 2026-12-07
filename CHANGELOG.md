@@ -4,6 +4,8 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+## 1.5.0 (2026-12-07)
+
 ### Added
 - **Keyboard steering help** (Controls, on by default). A key is only on or off, so on keys the car now gets two
   small helps that a steering wheel does not need. When the car drifts toward the kerb by accident, the steering
