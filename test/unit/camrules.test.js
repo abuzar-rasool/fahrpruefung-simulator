@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { INPUT, inputLoadMap } from '../../js/input/controls.js';
 import { lookStep } from '../../js/input/look.js';
 import { P } from '../../js/sim/player.js';
+import { EX, exFinish } from '../../js/sim/examiner.js';
+import { startSimDrive } from '../../js/sim/drive.js';
 import { FACE_LOST_MS, camNeeded, driveGate, faceGuardNext, faceGuardOn, faceSeen } from '../../js/ui/camrules.js';
 
 const SET_UP = { cam: true, htSetup: 'done' };
@@ -83,4 +85,13 @@ test('with camera-only driving the mirror and shoulder keys, a tap and the pad l
     INPUT.tap = null;
     P.padLook = null;
   }
+});
+
+test('the face guard is on for the whole test the examiner runs and off once the test is finished', () => {
+  startSimDrive('exam');
+  const guard = () => faceGuardOn({ camFree: false, mode: 'exam', opt: { cam: true }, phase: EX.phase });
+  assert.equal(guard(), true);
+  EX.onFinish = null;
+  exFinish();
+  assert.equal(guard(), false);
 });
