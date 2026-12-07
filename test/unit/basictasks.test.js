@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAP, cornerSites, pickBasicTasks, yieldsTo } from '../../js/core/map.js';
+import { SIM } from '../../js/core/state.js';
 import { Poly, wrapPi } from '../../js/core/util.js';
 import { TR, endNode, mkVeh, mustWait, placeOnLane, updatePlayerNav } from '../../js/sim/traffic.js';
 import { EX, exInit, exLook, exStep } from '../../js/sim/examiner.js';
-import { CAR, P, playerReset, playerStep } from '../../js/sim/player.js';
+import { CAR, P, playerReset } from '../../js/sim/player.js';
 import { reverseSteer, siteInfo, startCornerTask } from '../../js/sim/basictasks.js';
+import { driveStep } from '../../js/sim/drive.js';
 import { exam, town } from '../helpers/game.js';
 
 const DT = 1 / 60;
@@ -230,17 +232,23 @@ test('a car that had chosen to drive into the side street before the reversing t
 
 function emergencyStop(pedals) {
   exam();
+  Object.assign(SIM.opt, { trans: 'auto', steer: 'keys' });
   const lane = MAP.edges[MAP.role.gb].lane[0];
-  const start = lane.at(lane.len / 3);
+  const start = lane.at(8);
   playerReset(start.x, start.z, Math.atan2(start.dz, start.dx), 30 / 3.6);
   updatePlayerNav(P);
   EX.started = true;
-  const task = (EX.task = { type: 'gb', st: 2, t0: EX.t, d0: EX.dist, react: null });
-  for (let frame = 0; frame < 400 && EX.task === task; frame++) {
-    playerStep(DT, { trans: 'auto' }, pedals(frame * DT));
-    updatePlayerNav(P);
-    exStep(DT);
+  let command = null;
+  EX.onSay = (de) => {
+    if (de === 'Jetzt!') command = EX.t;
+  };
+  const task = (EX.task = { type: 'gb', st: 0, t: EX.t });
+  for (let frame = 0; frame < 1200 && EX.task === task; frame++) {
+    if (command == null) P.sv = P.v = 30 / 3.6;
+    driveStep(DT, command == null ? {} : pedals(EX.t - command), null);
   }
+  EX.onSay = null;
+  assert.notEqual(command, null, 'the examiner gave the command');
   return EX.faults.find((fault) => fault.code === 'gbok' || fault.code === 'gb')?.code;
 }
 

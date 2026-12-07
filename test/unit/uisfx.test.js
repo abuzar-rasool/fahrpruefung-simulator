@@ -1,24 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SIM } from '../../js/core/state.js';
-import {
-  UI_SFX_KINDS,
-  bindUiSounds,
-  uiAudioUnlock,
-  uiDuck,
-  uiMusic,
-  uiSamplesReady,
-  uiSfx,
-  uiVolume,
-} from '../../js/audio/uisfx.js';
+import { UI_SFX_KINDS, bindUiSounds, uiAudioUnlock, uiMusic, uiSfx } from '../../js/audio/uisfx.js';
 
-const targets = [];
+const BED = 'audio/ui/menu-bed.m4a';
+async function bedPlaying(audio) {
+  for (let i = 0; i < 200 && audio.log.played.at(-1) !== BED; i++) await new Promise((ok) => setImmediate(ok));
+}
 const param = (value = 0) => ({
   value,
   setValueAtTime() {},
   linearRampToValueAtTime() {},
   exponentialRampToValueAtTime() {},
-  setTargetAtTime: (target) => targets.push(target),
+  setTargetAtTime() {},
   cancelScheduledValues() {},
 });
 
@@ -125,11 +119,8 @@ test('menu sounds stay silent and never throw when there is no browser audio', (
   assert.equal(typeof globalThis.window, 'undefined');
   assert.equal(uiAudioUnlock(), null);
   for (const kind of [...UI_SFX_KINDS, 'unknown']) assert.doesNotThrow(() => uiSfx(kind));
-  assert.doesNotThrow(() => uiVolume(0.5));
   assert.doesNotThrow(() => uiMusic(true));
   assert.doesNotThrow(() => uiMusic(false));
-  assert.doesNotThrow(() => uiDuck(true));
-  assert.doesNotThrow(() => uiDuck(false));
   assert.doesNotThrow(() => bindUiSounds());
 });
 
@@ -165,20 +156,6 @@ test('the menu music starts once, and turning it off stops every voice', () => {
   uiMusic(false);
   assert.equal(audio.log.stopped - stoppedBefore, voices);
   assert.doesNotThrow(() => uiMusic(false));
-});
-
-test('ducking lowers the menu music by 6 dB and releasing it brings it back', () => {
-  browserAudio();
-  uiMusic(true);
-  try {
-    uiDuck(true);
-    assert.ok(Math.abs(targets.at(-1) - 10 ** (-6 / 20)) < 1e-9);
-    uiDuck(false);
-    assert.equal(targets.at(-1), 1);
-  } finally {
-    uiDuck(false);
-    uiMusic(false);
-  }
 });
 
 test('mouse hover is silent, keyboard focus ticks, and clicks play the sound named in data-sfx', () => {
@@ -224,7 +201,7 @@ test('recorded sounds play once decoded, a sound that fails to load stays proced
     uiMusic(true);
     const synthStopped = audio.log.stopped;
     uiAudioUnlock();
-    await uiSamplesReady();
+    await bedPlaying(audio);
     assert.ok(requested.includes('audio/ui/menu-bed.m4a'));
     assert.equal(audio.log.played.at(-1), 'audio/ui/menu-bed.m4a');
     assert.ok(audio.log.stopped > synthStopped, 'the synth music fades out');

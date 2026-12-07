@@ -99,7 +99,8 @@ export const VOICE = {
   "Richtig, die Straße ist wegen einer Baustelle gesperrt. Biegen Sie bitte hier nach links ab.": "de_308ab4ea85.m4a",
   "Richtig, die Straße ist wegen einer Baustelle gesperrt. Biegen Sie bitte hier nach rechts ab.": "de_239f87b38c.m4a",
   "Richtig, die Straße ist wegen einer Baustelle gesperrt. Gut, so fahren wir weiter.": "de_143caa183f.m4a",
-  "Richtig, die Straße ist wegen einer Baustelle gesperrt. Ich sage Ihnen den Weg neu an.": "de_beabec418e.m4a"
+  "Richtig, die Straße ist wegen einer Baustelle gesperrt. Ich sage Ihnen den Weg neu an.": "de_beabec418e.m4a",
+  "Stau hinter der Kreuzung: Fahren Sie nur ein, wenn dahinter Platz für Ihr ganzes Auto ist – auch bei Grün und mit Vorfahrt (§ 11 Abs. 1 StVO).": "de_a7ffec71e0.m4a"
  },
  "en": {
   "At the next junction, turn right.": "en_f92441c32b.m4a",
@@ -196,6 +197,7 @@ export const VOICE = {
   "Correct, the road is closed for road works. Please turn left here.": "en_4da580111a.m4a",
   "Correct, the road is closed for road works. Please turn right here.": "en_994d9510a8.m4a",
   "Correct, the road is closed for road works. Good, we carry on this way.": "en_0496ed0049.m4a",
-  "Correct, the road is closed for road works. I will give you a new route.": "en_147f50ed0d.m4a"
+  "Correct, the road is closed for road works. I will give you a new route.": "en_147f50ed0d.m4a",
+  "Queue beyond the junction: only drive in when there is room for your whole car beyond it, even on green and with right of way.": "en_f5d82a10d4.m4a"
  }
 };
