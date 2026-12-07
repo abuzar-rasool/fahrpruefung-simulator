@@ -59,8 +59,9 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - The car body leans out of bends, and braking moves weight to the front wheels so the car turns in more sharply.
 
 ### Fixed
-- A car on a side road no longer takes your right of way while you wait, as you must, for pedestrians, a cyclist or a
-  zebra. When a car does go first because you stood still, it stops again if you start after all.
+- A car on a side road no longer takes your right of way while you wait, as you must, for pedestrians, a cyclist, a
+  zebra or an oncoming car, nor in the first seconds after they passed. When a car does go first because you stood
+  still, it stops again if you start after all.
 - An emergency vehicle that cannot finish passing before the next junction drops back behind you instead of driving
   next to you; it no longer slides sideways or turns on the spot when it stands, and it pulls back in only with half
   the speedometer in metres in front of you. The car in front never brakes hard just after it pulled in in front of

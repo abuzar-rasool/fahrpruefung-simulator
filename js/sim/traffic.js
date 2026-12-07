@@ -287,26 +287,28 @@ const zebraNearMouth = (c) =>
   c.out.zebra != null &&
   (c.outIdx === 0 ? c.out.zebra - c.out.trimA : c.out.len - c.out.trimB - c.out.zebra) < 25 &&
   zebraBusy(c.out);
-function bikeHasWay(n, pc) {
-  for (const b of TR.veh) {
-    if (b.type !== 'bike') continue;
-    if (b.jn === n && b.conn) {
-      const r = n.cr[pc.id + '|' + b.conn.id];
-      if (r && b.s - b.len / 2 < r[1]) return true;
-    } else if (b.apNode === n && b.apConn && b.apDist < 25 && yieldsTo(pc, b.apConn)) return true;
+const comesSoon = (W) => (W.type === 'bike' ? W.apDist < 25 : W.v > 1 && W.apDist < W.v * 5.5);
+function roadUserHasWay(n, pc, v) {
+  for (const W of TR.veh) {
+    if (W === v) continue;
+    if (W.jn === n && W.conn) {
+      const r = n.cr[pc.id + '|' + W.conn.id];
+      if (r && W.s - W.len / 2 < r[1]) return true;
+    } else if (W.apNode === n && W.apConn && comesSoon(W) && yieldsTo(pc, W.apConn)) return true;
   }
   return false;
 }
-export function learnerHeldLegally(W, n) {
+export function learnerHeldLegally(W, n, v) {
   const pc = learnerConnAt(W, n);
   if (!pc) return false;
   const held =
     (pc.turn !== 'straight' &&
       TR.peds.some((p) => p.turnCross && p.e === pc.out && (p.state === 'kerb' || p.state === 'cross'))) ||
     zebraNearMouth(pc) ||
-    bikeHasWay(n, pc);
+    roadUserHasWay(n, pc, v);
   if (held) W.heldAt = TR.time;
-  return TR.time - (W.heldAt ?? -99) < 2.5;
+  const since = TR.time - (W.heldAt ?? -99);
+  return since >= 0 && since < 2.5;
 }
 const learnerStarting = (W) => W.v > 0.3 || W.acc > 0.2;
 function yieldBackGap(v) {
@@ -327,11 +329,17 @@ function yieldBackGap(v) {
 }
 
 const leftTurnerClears = (v, n, c, front) =>
-  c.turn === 'left' && v.waiting && v.waitT > 0 && front < 2.5 && sigState(n, c.in.id, TR.time, c.turn) === 'y';
+  c.turn === 'left' &&
+  v.waiting &&
+  v.waitT > 0 &&
+  front < 2.5 &&
+  sigState(n, c.in.id, TR.time, c.turn) === 'y' &&
+  sigState(n, c.in.id, TR.time + 2, c.turn) === 'y';
 const stopsAtLight = (W, n, apC, apD) =>
   sigState(n, apC.in.id, TR.time, apC.turn) !== 'g' && (W.isPlayer ? W.v < 0.3 : apD > (W.v * W.v) / 6 + 1);
 export function mustWait(v, n, c, front, dt) {
   if (TR.hold && TR.hold.node === n && TR.hold.on && !v.isGhost && c.in !== TR.hold.free) return 1;
+  const learnerHeld = !!TR.player && !v.isGhost && learnerHeldLegally(TR.player, n, v);
   const clearing = n.type === 'light' && leftTurnerClears(v, n, c, front);
   if (n.type === 'light' && !clearing) {
     const st = sigState(n, c.in.id, TR.time, c.turn);
@@ -377,7 +385,7 @@ export function mustWait(v, n, c, front, dt) {
     )
       return false;
     if (apC.bike && apC.in === c.in && (apD - front) / Math.max(W.v, 1) > 5.5) return false;
-    const learnerKeepsWay = W.isPlayer && W.v < 0.3 && (learnerHeldLegally(W, n) || learnerStarting(W));
+    const learnerKeepsWay = W.isPlayer && W.v < 0.3 && (learnerHeld || learnerStarting(W));
     if (
       !learnerKeepsWay &&
       W.v < 0.3 &&
