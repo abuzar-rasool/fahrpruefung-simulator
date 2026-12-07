@@ -2681,7 +2681,7 @@ export function exSummary() {
 }
 
 const JAM_NODES = ['light', 'prio', 'rvl'];
-const jamMargin = (c) => (c.in.zone || c.in.vb ? 3.5 : 5) - 0.5;
+const jamMargin = (c) => (c.in.zone || c.in.vb ? 3.5 : 5) + 0.5;
 const boxWord = (n) => (n.arms.length > 3 ? 'Kreuzung' : 'Einmündung');
 
 export function jamCheck(dt) {

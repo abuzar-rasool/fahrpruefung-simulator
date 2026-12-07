@@ -369,3 +369,45 @@ test('when the player leaves the route, the queue drives off at once', () => {
   assert.equal(JAM.on, null);
   assert.ok(head.jamHold.until <= TR.time);
 });
+
+function freeApproach() {
+  for (const seed of SEEDS) {
+    exam(seed);
+    let hit = null;
+    allConns((m, mid, c) => {
+      if (hit || !jamFits(m, mid, c)) return;
+      const n = c.inIdx === 0 ? mid.na : mid.nb;
+      for (const c0 of n.conns || [])
+        if (!hit && !c0.bike && c0.out === mid && c0.outIdx === c.inIdx && c0.in.lane[c0.inIdx].len > 40) {
+          startBefore(c0);
+          if (P.apNode === n) {
+            EX.plan = [{ node: n.id, out: mid.id }];
+            JAM.triedNode = null;
+            JAM.lastT = -1e9;
+            JAM.rng = () => 0;
+            const on = jamStep(DT, P, EX.plan, 'free');
+            if (on) hit = { n, m, on };
+            else TR.veh.length = 0;
+          }
+        }
+    });
+    if (hit) return hit;
+  }
+  return null;
+}
+
+test('in free driving a queue is placed one junction further on, out of sight, and at most once in 150 s', () => {
+  const hit = freeApproach();
+  assert.ok(hit, 'no free-driving approach got a queue');
+  assert.equal(hit.on.node, hit.m);
+  assert.equal(EX.plan.length, 2, 'the examiner does not announce the way through the queue junction');
+  JAM.on = null;
+  JAM.lastT = TR.time;
+  TR.veh.length = 0;
+  EX.plan.length = 1;
+  JAM.triedNode = null;
+  assert.equal(jamStep(DT, P, EX.plan, 'free'), null, 'a second queue within 150 s');
+  TR.time += 151;
+  JAM.triedNode = null;
+  assert.ok(jamStep(DT, P, EX.plan, 'free'), 'no queue after 150 s');
+});
