@@ -222,7 +222,11 @@ The A 3 has no speed limit here and 3–4 lanes.
 
 ## Phase 1: progress
 
-- **Drives start clean.** `trafficInit` resets `TR.nextId`, `TR.abGapE`, `TR.abGapW` and `TR.bus`. Five full
+- **Drives start clean.** `trafficInit` resets `TR.nextId`, `TR.abGapE`, `TR.abGapW` and `TR.bus`; `exInit` also
+  resets 13 examiner fields that were set during a drive and never cleared (`rowStill`, `indDist`, `gpStop`,
+  `trigNode`, `tlAt`, `tlPrev`, `laneSaid`, `zebraTurnE`, `busBehind`, `kerbGap`, `lastEnterT`, `indDistSide`,
+  `dtNow`), back to `undefined`, as on a first drive. `rowStill` showed it: once vehicle numbers restart at 1, a
+  car in a new drive could inherit "stood still" from a car of the last drive with the same number. Five full
   demonstration drives one after another in one process now give exactly the hashes of fresh processes
   (`test/fingerprints/drives.json` unchanged); `test/unit/drive-reset.test.js` guards it, and
   `test/integration/demo-drive.test.js` passes (5 of 5).
