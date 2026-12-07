@@ -100,8 +100,6 @@ export function trapOptions(n, inE, outId) {
   return out;
 }
 
-let freeDrives = 0;
 export function freeTrapDice(seed) {
-  freeDrives++;
-  return mulberry32((seed * 7919 + freeDrives * 104729 + 88) | 0);
+  return mulberry32((seed * 7919 + 104729 + 88) | 0);
 }
