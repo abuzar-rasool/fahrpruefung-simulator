@@ -32,7 +32,22 @@ test('the Offenbach town data has the shape the fidelity check reads, so new rea
   const wire = 'new town data: wire it into the fidelity check (test/helpers/fidelity.js) and store a new baseline';
   assert.deepEqual(
     Object.keys(town).sort(),
-    ['attribution', 'centre', 'de', 'edges', 'en', 'exit', 'id', 'link', 'names', 'nodes', 'schools', 'start', 'style'],
+    [
+      'attribution',
+      'centre',
+      'de',
+      'edges',
+      'en',
+      'exit',
+      'geo',
+      'id',
+      'link',
+      'names',
+      'nodes',
+      'schools',
+      'start',
+      'style',
+    ],
     wire,
   );
   assert.ok(

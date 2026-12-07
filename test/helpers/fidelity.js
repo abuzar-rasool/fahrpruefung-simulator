@@ -29,7 +29,7 @@ export const METRICS = {
   'turnLanes.precision': { unit: '%', better: 'higher', target: 90, what: 'game left-turn lanes that are real' },
   'signals.recall': { unit: '%', better: 'higher', target: 95, what: 'OSM signal sites found' },
   'signals.precision': { unit: '%', better: 'higher', target: 95, what: 'game signal junctions that are real' },
-  'signals.offsetMedian': { unit: 'm', better: 'lower', target: 5, what: 'game signal junction to OSM signal site' },
+  'signals.offsetMedian': { unit: 'm', better: 'lower', target: 3, what: 'OSM signal to the game stop line' },
   'signs.recall': { unit: '%', better: 'higher', target: 90, what: 'OSM stop and give-way signs found' },
   'signs.precision': { unit: '%', better: 'higher', target: 90, what: 'game stop and give-way signs that are real' },
   'buildings.iouMedian': { unit: '', better: 'higher', target: 0.8, what: 'LoD2 footprint overlap (IoU)' },
@@ -55,8 +55,8 @@ export function offenbachShift() {
   const sx = (setup.start.lon - setup.lon) * kx;
   const sz = -(setup.start.lat - setup.lat) * 110540;
   const b = setup.box;
-  const dx = built.start[0] - sx;
-  const dz = built.start[1] - sz;
+  const dx = built.geo ? built.geo[2] : built.start[0] - sx;
+  const dz = built.geo ? built.geo[3] : built.start[1] - sz;
   return { dx, dz, box: { x0: -b.w0 + dx, x1: b.e + dx, z0: -b.n + dz, z1: b.s + dz } };
 }
 
@@ -271,7 +271,11 @@ function controlMetrics(M, R, box) {
   );
   const signalRecall = pct(sites.filter((s) => nearestPoint(lights, s.x, s.z, 40)).length, sites.length);
   const signalPrecision = pct(lights.filter((n) => nearestPoint(sites, n.x, n.z, 40)).length, lights.length);
-  const signalOffsets = lights.map((n) => nearestPoint(sites, n.x, n.z, 40)).filter(Boolean);
+  const stopLines = lights.flatMap((n) => n.arms.map((arm) => armMouth(n, arm)));
+  const signalOffsets = R.signals
+    .filter((p) => inBox(box, p) && nearestPoint(lights, p.x, p.z, 40))
+    .map((p) => nearestPoint(stopLines, p.x, p.z, 60))
+    .filter(Boolean);
   const yields = [];
   for (const n of real)
     for (const arm of n.arms)
