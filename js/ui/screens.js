@@ -2,7 +2,7 @@ import { SIM } from '../core/state.js';
 import { busEmit, busOn } from '../core/events.js';
 import { bindUiSounds, uiAudioUnlock, uiMusic, uiSfx } from '../audio/uisfx.js';
 import { $, $$, $1, bi, isEn, pick } from './dom.js';
-import { saveOpt } from './settings.js';
+import { camNoteRender, renderKeys, saveOpt } from './settings.js';
 import { obOpen } from './onboard.js';
 import { townRefresh } from './seedui.js';
 
@@ -256,6 +256,8 @@ function bindProgress() {
     if (k !== 'lang') return;
     applyLangText();
     townRefresh();
+    renderKeys();
+    camNoteRender();
   });
 }
 
