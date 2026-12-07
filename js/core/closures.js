@@ -1,4 +1,4 @@
-import { mulberry32 } from './util.js';
+import { lineX, mulberry32 } from './util.js';
 
 export const TRAPS = {
   anliegerFirst: 0.5,
@@ -23,6 +23,7 @@ const TURN_SIGN = {
 };
 const MEMO = new WeakMap();
 const CORNER_SIGN = 0.85;
+const CORNER_AT = 0.75;
 
 const endOf = (e, idx) => (idx === 0 ? e.nb : e.na);
 const plainConns = (n, e) => (n.connMap[e.id] || []).filter((c) => !c.bike);
@@ -342,6 +343,21 @@ function spot(e, idx, fromMouth, left, extra) {
   return { x: p.x - tz * off, z: p.z + tx * off, h: Math.atan2(tz, tx) };
 }
 
+function kerbCorner(n, a, o, sd, off) {
+  const ra = { x: -a.d.z * sd, z: a.d.x * sd };
+  const flip = -o.d.z * a.d.x + o.d.x * a.d.z < 0 ? -1 : 1;
+  const ro = { x: -o.d.z * flip, z: o.d.x * flip };
+  const wo = o.e.hw + (o.e.sw ? 0.8 : 1.3);
+  const R = { x: n.x + a.d.x * a.trim + ra.x * off, z: n.z + a.d.z * a.trim + ra.z * off };
+  const L = { x: n.x + o.d.x * o.trim + ro.x * wo, z: n.z + o.d.z * o.trim + ro.z * wo };
+  const X = lineX({ x: n.x + ra.x * off, z: n.z + ra.z * off }, a.d, { x: n.x + ro.x * wo, z: n.z + ro.z * wo }, o.d);
+  const ok = X && Math.abs(a.d.x * o.d.z - a.d.z * o.d.x) > 0.2 && Math.abs(X.t) < 40 && Math.abs(X.u) < 40;
+  const M = ok ? X : { x: (R.x + L.x) / 2, z: (R.z + L.z) / 2 };
+  const t = CORNER_AT;
+  const k = [(1 - t) * (1 - t), 2 * t * (1 - t), t * t];
+  return { x: k[0] * R.x + k[1] * M.x + k[2] * L.x, z: k[0] * R.z + k[1] * M.z + k[2] * L.z };
+}
+
 function cornerSigns(M, n, e, type, out) {
   const a = n.armOf[e.id];
   const px = -a.d.z;
@@ -363,8 +379,9 @@ function cornerSigns(M, n, e, type, out) {
     const fz = best ? -best.d.z : -pz * sd;
     const hx = fx + a.d.x;
     const hz = fz + a.d.z;
-    const x = n.x + a.d.x * (a.trim + 1.8) + px * sd * off;
-    const z = n.z + a.d.z * (a.trim + 1.8) + pz * sd * off;
+    const { x, z } = best
+      ? kerbCorner(n, a, best, sd, off)
+      : { x: n.x + a.d.x * a.trim + px * sd * off, z: n.z + a.d.z * a.trim + pz * sd * off };
     const h = Math.atan2(hz, hx);
     const plate = type === 'nokfz';
     out.push({
