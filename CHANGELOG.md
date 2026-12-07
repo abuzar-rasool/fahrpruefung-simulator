@@ -53,17 +53,22 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Sign traps (issue #88):** the examiner sometimes names a turn into a road that a sign closes, as can happen in the
   real test. Traffic signs come before the examiner: go straight on or another allowed way, and after the junction
   the examiner confirms it and gives a new route. He says nothing about the sign before the driver has chosen a way.
-  Driving in is a test-ending fault. The cases are no entry (267), a one-way street the wrong way, a banned turn
-  (209/214), a road closed for works (250 with barriers) and, less often, sign 260 with "Anlieger frei". A test or
-  practice route has at most one trap, in about 3 of 10 town numbers, and the same town number gives the same trap.
-  Every town also has three or four "Anlieger frei" streets, often a works closure and a banned turn away from the
-  route, which count after a detour and in free driving too; in free driving the examiner tries a trap in at most
-  about 3 of 10 drives, once in a drive. Stopping in the junction for no reason (not when waiting for traffic) or braking hard there is a minor
-  fault. The report has a tip and a checklist row for it.
+  Driving in is a test-ending fault. The cases are sign 260 with "Anlieger frei" (the most common one), no entry
+  (267), a one-way street the wrong way, a banned turn (209/214) and a road closed for works (250 with barriers).
+  Nearly every test and practice route has a trap, about half of them a second one of another kind, and "Anlieger
+  frei" comes first in about half of the town numbers; the same town number gives the same traps. Every town also has
+  three or four "Anlieger frei" streets, often a works closure and a banned turn away from the route, which count
+  after a detour and in free driving too; in free driving the examiner tries a trap at about 4 of 10 such junctions,
+  at most once in 90 s. At a trap junction the indicator for the allowed turn is not judged as too late, because the
+  driver decides there; turning without any indicator is still a fault. Stopping in the junction or braking hard
+  there is a minor fault only when nothing gives a reason to wait (traffic with right of way, oncoming traffic for a
+  left turn, pedestrians, a car ahead). The report has a tip and a checklist row for it.
 - The emergency vehicle with blue lights now sounds a two-tone siren (Martinshorn, issue #59). It is louder when the
   vehicle is near, comes from its side, stops when the vehicle is gone and follows the Sound setting.
 
 ### Fixed
+- A car that had already chosen the side street before the "reversing round a corner" task started could still
+  drive into it from the other end and stop behind the reversing car. It now takes another road.
 - The indicator turned off after a small steer: about 63° of wheel and back was enough, so a lane change or a
   correction could cancel it. Now it turns off only after the wheel turns at least 90° to the indicated side and comes
   back near the centre, as after a real turn.

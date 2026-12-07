@@ -21,6 +21,7 @@ import {
   laneClear,
   laneS,
   mkVeh,
+  mustWait,
   placeOnLane,
   railClosed,
   spawnBall,
@@ -513,11 +514,11 @@ function trapNow(n, inE, st) {
     book.used[key] = true;
     return options.find((o) => o.edge === closure.edge) || null;
   }
-  if (book.lastT != null) return null;
+  if (book.lastT != null && EX.t - book.lastT < TRAPS.freeGap) return null;
   if (!book.dice) book.dice = freeTrapDice(MAP.seed || 0);
-  if (!book.dice.on || book.dice.R() >= TRAPS.free) return null;
+  if (book.dice() >= TRAPS.free) return null;
   book.lastT = EX.t;
-  return options[Math.floor(book.dice.R() * options.length)];
+  return options[Math.floor(book.dice() * options.length)];
 }
 function sayTrap(st) {
   const P = EX.P;
@@ -533,9 +534,13 @@ function sayTrap(st) {
 export function trapHidesPlan() {
   return !!EX.trap && EX.trap.exitT == null;
 }
+function trapJunction(n, inE) {
+  const T = EX.trap;
+  return !!T && T.exitT == null && T.node === n.id && T.inE === inE.id;
+}
 function trapExit(n, inE, outE) {
   const T = EX.trap;
-  if (!T || T.exitT != null || T.node !== n.id || T.inE !== inE.id) return null;
+  if (!trapJunction(n, inE)) return null;
   T.exitT = EX.t;
   T.result = outE.id === T.edge ? 'entered' : 'obeyed';
   T.plan = EX.plan.slice();
@@ -561,15 +566,20 @@ function trapAfterExit(T, outE) {
   exSay(say[0], say[1], SIM.mode === 'exam' ? '' : '›');
   EX.trapBook.quietT = EX.t + 4.5;
 }
-function trapBusy(n) {
+function junctionWaitReason(n) {
   const P = EX.P;
-  return (
-    (!!EX.lead && EX.leadGap < 25) ||
-    TR.veh.some(
-      (w) => w.jn === n || (w.apNode === n && (w.apDist < 80 || w.apDist < w.v * 8)) || hyp(w.x - P.x, w.z - P.z) < 60,
-    ) ||
-    TR.peds.some((p) => hyp(p.x - P.x, p.z - P.z) < 25)
-  );
+  if (EX.lead && EX.leadGap < 25) return 'lead';
+  if (TR.peds.some((p) => (p.onRoad || p.state === 'cross') && hyp(p.x - P.x, p.z - P.z) < 25)) return 'pedestrian';
+  const inE = P.jx ? P.jx.inEdge : P.e;
+  if (!inE) return null;
+  const open = (n.connMap[inE.id] || []).filter((c) => !c.bike && !c.closed);
+  const conns = P.conn && open.includes(P.conn) ? [P.conn] : open;
+  const probe = { v: P.v, stopped: true, stopT: 0, waitT: 0, id: 0, isGhost: true, aggr: false, tookPrio: false };
+  for (const c of conns) {
+    const wait = mustWait(probe, n, c, P.jx ? 0 : Math.max(0, P.apDist), 0);
+    if (wait) return wait === 1 ? 'rule' : 'traffic';
+  }
+  return null;
 }
 function trapWatch(dt) {
   const T = EX.trap;
@@ -593,10 +603,11 @@ function trapWatch(dt) {
     if (EX.t - T.t > 90) EX.trap = null;
     return;
   }
-  const busy = trapBusy(n);
-  if (tm('trapstop', !!P.jx && P.v < 0.3 && !busy, dt) > 3)
-    exFault('trapstop', 1, 'GA', TRAP_STOP[0], TRAP_STOP[1], 30);
-  const hard = P.acc < -6.5 && P.v > 1 && EX.leadGap > 25 && !busy && (!!P.jx || P.apDist < 50);
+  const stopped = !!P.jx && P.v < 0.3;
+  const braking = P.acc < -6.5 && P.v > 1 && EX.leadGap > 25 && (!!P.jx || P.apDist < 50);
+  const reason = stopped || braking ? junctionWaitReason(n) : null;
+  if (tm('trapstop', stopped && !reason, dt) > 3) exFault('trapstop', 1, 'GA', TRAP_STOP[0], TRAP_STOP[1], 30);
+  const hard = braking && !reason;
   if (tm('trapbrake', hard, dt) > 0.3) exFault('trapbrake', 1, 'VB', TRAP_BRAKE[0], TRAP_BRAKE[1], 30);
 }
 
@@ -827,6 +838,7 @@ function onExit(ev) {
       );
   } else if (c && n.type !== 'pass' && c.turn !== 'straight') {
     const side = c.turn === 'left' ? -1 : 1;
+    const trapChoice = trapJunction(n, ev.inEdge) && ev.outEdge.id !== EX.trap.edge;
     const de = sideDe(side);
     const en = sideEn(side);
     const tEnd = (jx.turnT || EX.t) + 0.4;
@@ -841,9 +853,10 @@ function onExit(ev) {
           'No indicator when following the bending priority road',
           2,
         );
-      else if (late)
-        exFault('ind', 1, 'KO', 'Zu späte Fahrtrichtungsanzeige nach ' + de, 'Indicated ' + en + ' too late', 2);
-      else
+      else if (late) {
+        if (!trapChoice)
+          exFault('ind', 1, 'KO', 'Zu späte Fahrtrichtungsanzeige nach ' + de, 'Indicated ' + en + ' too late', 2);
+      } else
         exFault(
           'ind',
           2,
@@ -852,7 +865,7 @@ function onExit(ev) {
           'Turned ' + en + ' without indicating',
           2,
         );
-    } else if (jx.indDur < 1.2)
+    } else if (jx.indDur < 1.2 && !trapChoice)
       exFault('ind', 1, 'KO', 'Zu späte Fahrtrichtungsanzeige nach ' + de, 'Indicated ' + en + ' too late', 2);
     const pre = jx.pre || EX.look;
     const seenM = pre.mirror > jx.tE - 14 || (jx.f_mirror != null && jx.f_mirror < tEnd);
