@@ -152,3 +152,45 @@ test('weight moves to the front wheels when braking, so a braking car turns in m
   };
   assert.ok(heading({ brake: true }) > heading({ gas: true }));
 });
+
+const steerTo = (deg, seconds) => {
+  for (let i = 0; i < Math.round(seconds / DT); i++)
+    playerStep(DT, { ...OPT, wheelDeg: 900 }, { pad: { wheel: true, steer: deg / 450 } });
+};
+function indicating(side) {
+  car({ v: 30 / 3.6 });
+  P.ind = side;
+}
+
+test('a lane change keeps the indicator on: the wheel goes 75 degrees right, 75 degrees left, then back to centre', () => {
+  indicating(1);
+  steerTo(75, 0.6);
+  steerTo(-75, 0.6);
+  steerTo(0, 0.6);
+  assert.equal(P.ind, 1);
+});
+
+test('small steering corrections keep the indicator on, also a 70 degree steer that the old 63 degree limit cancelled', () => {
+  indicating(-1);
+  for (const deg of [-20, 10, -30, 0, -70, 0]) steerTo(deg, 0.4);
+  assert.equal(P.ind, -1);
+});
+
+test('a 90 degree turn turns the indicator off when the wheel comes back near the centre', () => {
+  indicating(1);
+  steerTo(90, 0.8);
+  assert.equal(P.ind, 1, 'the indicator stays on while the wheel is still turned');
+  steerTo(5, 0.6);
+  assert.equal(P.ind, 0);
+  indicating(-1);
+  steerTo(-120, 0.8);
+  steerTo(0, 0.6);
+  assert.equal(P.ind, 0);
+});
+
+test('steering away from the indicated side does not turn the indicator off', () => {
+  indicating(1);
+  steerTo(-180, 0.8);
+  steerTo(0, 0.6);
+  assert.equal(P.ind, 1);
+});
