@@ -20,7 +20,7 @@ test.after(() => {
 function multiLaneTurns() {
   realTown('offenbach', 1);
   const out = [];
-  for (const n of MAP.nodeList)
+  for (const n of MAP.nodeList.filter((q) => q.arms.length > 2))
     for (const a of n.arms) {
       const e = a.e;
       const lanes = e.lanes && a.canIn && e.lanes[a.inIdx];
@@ -111,4 +111,11 @@ test('changing lanes with indicator, mirror and shoulder check in time is no fau
     }
   });
   for (const code of ['lcInd', 'lcMir', 'lcSh']) assert.ok(!faults.includes(code), code + ' in ' + faults);
+});
+
+test('a bend in a street with two lanes is no junction: the car keeps its lane and needs no lane change', () => {
+  realTown('hanau', 2);
+  const bends = MAP.nodeList.filter((n) => n.type === 'pass' && n.arms.some((a) => a.e.lanes));
+  assert.ok(bends.length > 0);
+  for (const n of bends) for (const c of n.conns) assert.ok(!c.lead, n.id + ' ' + c.id);
 });

@@ -184,6 +184,10 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   junctions the corner kerbs count (`liveCorners`), except a corner that the traffic line itself cuts. A tyre on the
   carriageway of any street of the junction is on the road, also where real streets meet with a jog and a corner kerb
   runs beside the lane. `cornerCurve` builds each corner kerb from the true ends of the street kerbs, for the drawing and the car alike.
+  `cornerFits` widens a corner that leaves a Klasse B car (`DESIGN_CAR`) less room than the street itself (at most
+  20 cm) on its traffic lines: the corner starts up to 2 m further along a street and bulges up to 75 cm toward the
+  pavement. It is worked out lazily per junction, without the town's random source, so the town plan and the routes
+  stay the same. `mouthExt` says where the street kerb on that side then starts, for `edgeContact` and `kerbSide`.
   `drivesAhead` lists the driveways ahead of a lane as right or left turns.
 - **A new setting:** add the default to `SIM.opt` in `js/core/state.js` and the control in `js/ui/settings.js`.
 

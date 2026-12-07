@@ -787,8 +787,12 @@ export class Net {
       if (core >= minCore) continue;
       const A = this.nodes.get(e.a);
       const B = this.nodes.get(e.b);
+      const side = this.edges.filter((o) => o !== e && o.dead && [o.a, o.b].some((id) => id === e.a || id === e.b));
       if (A.edge || B.edge) drop.push(e);
-      else pairs.push([e.a, e.b]);
+      else if (this.deg(e.a) + this.deg(e.b) > 6 && side.length) {
+        drop.push(side.sort((p, q) => polyLen(p.pts) - polyLen(q.pts))[0]);
+        break;
+      } else pairs.push([e.a, e.b]);
     }
     if (!pairs.length && !drop.length) return false;
     this.edges = this.edges.filter((e) => !drop.includes(e));

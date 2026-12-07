@@ -137,6 +137,13 @@ Helpers: `test/helpers/fingerprint.js`, `test/helpers/fidelity.js`. Real towns a
 - Step H (lanes per direction, medians, lane choice, lane-change and Einordnen rules) is done as H1 and H2; see
   the plan's street-network table. Separate carriageways (H4) are not built: the medians are narrow and stay merged.
 - `main` v1.5.0 (af170b7) is merged in after step H.
+- `main` 74b9a33 (PR #118, corner fit) is merged in. Real towns needed three changes for the new corner fit:
+  `hasCorner` keeps the kerb list, the fit and the test on the same corners (no corner kerb at a gore or a hairpin);
+  at real-town junctions (`n.real`) the fit also counts wheels that stay on the road but come close to a street kerb;
+  when no fit reaches the goal, the smallest fit within 6 cm of it is taken (never happens in generated towns, so
+  their fits are unchanged). `build_towns.js` no longer merges two junctions into a 5-arm node when a short dead end
+  sits at one of them: it drops that dead end instead (Hanau: Im Venussee and a 37 m dead piece of Alter Rückinger
+  Weg; Offenbach is unchanged).
 
 ## Next steps (in order) and what "done" means
 

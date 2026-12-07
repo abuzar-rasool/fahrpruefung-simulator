@@ -6,7 +6,7 @@ import { MODELS_TRAFFIC, MODELS_TRAFFIC_META } from '../data/models_traffic.js';
 import { Poly, TAU, bezQ, clamp, mulberry32 } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { AB, RB, RB as STANDARD_RING, buildMap, realTown, sigState } from '../core/map.js';
-import { KERB, armKerb, cornerCurve } from '../core/kerbs.js';
+import { KERB, armKerb, cornerCurve, cornerFits, mouthExt } from '../core/kerbs.js';
 import { closureSigns } from '../core/closures.js';
 import { TR, railClosed } from '../sim/traffic.js';
 import { buildScenery } from './scenery.js';
@@ -245,6 +245,15 @@ function kerbPiece(B, sl, q, side, hw, lo, hi, bare) {
 }
 function kerbSide(B, e, core, side, hw, lo, hi) {
   const pieces = kerbPieces(e, side, core.len);
+  const from = mouthExt(e, 0, side);
+  const to = core.len - mouthExt(e, 1, side);
+  if (from || to < core.len) {
+    for (const p of pieces) {
+      const q = clipPiece(p, from, to);
+      if (q) kerbPiece(B, core.slice(q.s0, q.s1), q, side, hw, lo, hi, false);
+    }
+    return;
+  }
   if (pieces.length === 1) {
     wallStrip(B.kerbV, core, side * hw, 0, KERB_TOP);
     ribbon(B.walk, core, lo, hi, WALK_Y);
@@ -1844,16 +1853,17 @@ export function buildWorld(scene) {
     }
     const pts = [];
     const K = n.arms.length;
+    const fits = cornerFits(n);
     for (let i = 0; i < K; i++) {
       const a = n.arms[i];
       const b = n.arms[(i + 1) % K];
-      const corner = (wa, wb) => cornerCurve(a, b, wa, wb, 8);
+      const corner = (wa, wb, fit = fits[i]) => cornerCurve(a, b, wa, wb, 8, fit);
       const inner = corner(a.e.hw, b.e.hw);
       const left = armKerb(a, a.e.hw, -1);
       pts.push({ x: left.x, z: left.z }, ...inner);
       if (K === 2 && Math.abs(a.d.x * b.d.x + a.d.z * b.d.z) > 0.95) continue;
       if (a.e.sw || b.e.sw) {
-        const outer = corner(a.e.hw + (a.e.sw || 0), b.e.hw + (b.e.sw || 0));
+        const outer = corner(a.e.hw + (a.e.sw || 0), b.e.hw + (b.e.sw || 0), { ...fits[i], push: 0 });
         const outk = corner(a.e.hw + (a.e.sw ? 0.18 : 0), b.e.hw + (b.e.sw ? 0.18 : 0));
         for (let j = 0; j < inner.length - 1; j++) {
           B.walk.quad(
