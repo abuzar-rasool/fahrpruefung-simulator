@@ -5,6 +5,7 @@ import { clamp, hyp, ms } from '../core/util.js';
 import { AP, apGaze, apStart, apStep } from './autopilot.js';
 import { EX, exInit, exLook, exSay, exStep } from './examiner.js';
 import { CAR, P, WHEEL_MAX, gearboxStep, playerReset, playerStep } from './player.js';
+import { kerbResist, onPavement } from './kerb.js';
 import { TR, trafficInit, trafficStep, updatePlayerNav } from './traffic.js';
 
 function playerPose(x, z, h, v) {
@@ -56,12 +57,20 @@ export function driveStep(dt, ctl, looks) {
     P.apLook = apGaze(dt);
   } else {
     P.apLook = null;
-    SIM.offroad = !!(P.loc && !P.jx && EX.ab.zone == null && P.loc.dist > P.loc.e.hw + 0.4 && !EX.inBay);
+    SIM.offroad = !!(
+      P.loc &&
+      !P.jx &&
+      EX.ab.zone == null &&
+      P.loc.dist > P.loc.e.hw + 0.4 &&
+      !EX.inBay &&
+      !onPavement(P.loc)
+    );
     playerStep(
       dt,
       {
         mouse: SIM.opt.steer === 'mouse',
         offroad: SIM.offroad,
+        kerb: kerbResist(P, EX.task && EX.task.corner ? EX.task.I.n : null),
         sens: SIM.opt.steerSens,
         isa: SIM.opt.isa && SIM.help ? (isFinite(EX.limitNow) ? EX.limitNow : 130) : 0,
         trans: SIM.opt.trans,

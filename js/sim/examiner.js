@@ -20,6 +20,8 @@ import {
   spawnSiren,
   spawnZebraPed,
 } from './traffic.js';
+import { TYRE, kerbContact } from './kerb.js';
+import { driveDepth } from '../core/kerbs.js';
 
 export const OBST = [];
 export const EX = { onSay: null, onFault: null, onFinish: null };
@@ -954,6 +956,63 @@ function slowCheck(dt, lim, k, abz) {
   EX.slowW = slowWindow();
   EX.slowWhy = {};
 }
+const KERB_ENTRY = (20 * Math.PI) / 180;
+function kerbAngle(w) {
+  const P = EX.P;
+  if (w.s == null) return Math.PI / 2;
+  const q = w.e.poly.at(w.s);
+  const a = Math.abs(wrapPi(P.h - Math.atan2(q.dz, q.dx)));
+  return Math.min(a, Math.PI - a);
+}
+export function kerbChecks() {
+  const P = EX.P;
+  const w = kerbContact(P, EX.task && EX.task.corner ? EX.task.I.n : null).worst;
+  const entering = w.kind === 'drive' && kerbAngle(w) >= KERB_ENTRY;
+  EX.kerbGap = entering || w.kind === 'none' ? null : -(w.overlap + P.wid / 2 - TYRE.side);
+  if (P.v <= 0.5 || w.overlap <= TYRE.touch) return;
+  const paved = w.kind !== 'edge';
+  if (entering) {
+    if (P.v > ms(10))
+      exFault(
+        'kerbLow',
+        1,
+        'GA',
+        'Abgesenkten Bordstein an einer Grundstückseinfahrt zu schnell überfahren (§ 10 StVO: Schrittgeschwindigkeit)',
+        'Drove over the lowered kerb of a driveway too fast (walking pace only)',
+        10,
+      );
+    return;
+  }
+  if (w.overlap > TYRE.over && w.kind === 'high')
+    exFault(
+      'kerb',
+      3,
+      'FP',
+      'Überfahren des hohen Bordsteins – Gehweg befahren (§ 2 Abs. 1 StVO)',
+      'Drove over the high kerb onto the pavement',
+      8,
+    );
+  else if (w.overlap > TYRE.over && paved)
+    exFault(
+      'kerbRamp',
+      2,
+      'FP',
+      'Gehweg über eine Bordsteinabsenkung befahren (§ 2 Abs. 1 StVO)',
+      'Drove onto the pavement where the kerb is lowered',
+      8,
+    );
+  else if (w.overlap > TYRE.over)
+    exFault('kerb', 2, 'FP', 'Überfahren der Fahrbahnbegrenzung', 'Drove over the edge of the road', 8);
+  else
+    exFault(
+      'kerbTouch',
+      1,
+      'FP',
+      paved ? 'Bordstein berührt (zu dicht am rechten Fahrbahnrand)' : 'Fahrbahnbegrenzung berührt',
+      paved ? 'Touched the kerb (too close to the right-hand edge)' : 'Touched the edge of the road',
+      8,
+    );
+}
 export function roadChecks(dt) {
   const P = EX.P;
   const e = P.e;
@@ -964,30 +1023,12 @@ export function roadChecks(dt) {
   EX.wasBay = EX.inBay;
   EX.inBay = !!bay && far > -0.9;
   if (P.jx) return;
-  if (far > (bay ? 2.8 : e.sw ? e.sw + 0.8 : 2.6)) {
+  if (far > (bay ? 2.8 : e.sw ? e.sw + 0.8 + driveDepth(loc) : 2.6)) {
     exCrash('offroad', 'Abkommen von der Fahrbahn', 'Left the road');
     return;
   }
-  const kerbOverlap = far + P.wid / 2;
-  EX.kerbGap = bay ? null : -kerbOverlap;
-  if (!bay && kerbOverlap > 0.6 && P.v > 0.5)
-    exFault(
-      'kerb',
-      2,
-      'FP',
-      e.sw ? 'Überfahren des Bordsteins' : 'Überfahren der Fahrbahnbegrenzung',
-      e.sw ? 'Drove over the kerb' : 'Drove over the edge of the road',
-      8,
-    );
-  else if (!bay && kerbOverlap > 0.15 && P.v > 0.5)
-    exFault(
-      'kerbTouch',
-      1,
-      'FP',
-      e.sw ? 'Bordstein berührt (zu dicht am rechten Fahrbahnrand)' : 'Fahrbahnbegrenzung berührt',
-      e.sw ? 'Touched the kerb (too close to the right-hand edge)' : 'Touched the edge of the road',
-      8,
-    );
+  if (bay) EX.kerbGap = null;
+  else kerbChecks();
   if (e.oneway) {
     if (P.fwd < -0.3 && P.v > 2)
       exFault(

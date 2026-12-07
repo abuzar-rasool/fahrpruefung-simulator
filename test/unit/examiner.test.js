@@ -144,14 +144,23 @@ test('shoulder check: made while standing 7.7 m back from the junction does not 
 test('shoulder check: made at the line but more than 4.5 s before moving off is too early', () =>
   assert.equal(judge({ own: [[14, 14.6, 0, 1.5]], indOn: 10 }), 'early'));
 
-test('kerb: a light touch is a minor fault, driving clearly over it a serious one, half a metre away is fine', async () => {
+test('kerb: a light touch is a minor fault, driving over the high kerb fails the test, half a metre away is fine', async () => {
   const { MAP } = await import('../../js/core/map.js');
+  const { loweredFree } = await import('../../js/core/kerbs.js');
   const { P, playerReset } = await import('../../js/sim/player.js');
   const { updatePlayerNav } = await import('../../js/sim/traffic.js');
   const { roadChecks } = await import('../../js/sim/examiner.js');
   const kerbFaults = (overlap) => {
     exam();
-    const e = MAP.edgeList.find((x) => x.kind === 'zone' && x.sw && !x.bay && !x.narrow && x.core.len > 60);
+    const e = MAP.edgeList.find(
+      (x) =>
+        x.kind === 'zone' &&
+        x.sw &&
+        !x.bay &&
+        !x.narrow &&
+        x.core.len > 60 &&
+        loweredFree(x, x.trimA + x.lane[0].len / 2, 1, 4),
+    );
     const q = e.lane[0].at(e.lane[0].len / 2);
     const right = e.hw - P.wid / 2 + overlap - e.lw / 2;
     playerReset(q.x - q.dz * right, q.z + q.dx * right, Math.atan2(q.dz, q.dx), 3);
@@ -161,7 +170,7 @@ test('kerb: a light touch is a minor fault, driving clearly over it a serious on
   };
   assert.deepEqual(kerbFaults(-0.5), []);
   assert.deepEqual(kerbFaults(0.3), ['kerbTouch1']);
-  assert.deepEqual(kerbFaults(0.8), ['kerb2']);
+  assert.deepEqual(kerbFaults(0.8), ['kerb3']);
 });
 
 let slowEvents = [];
