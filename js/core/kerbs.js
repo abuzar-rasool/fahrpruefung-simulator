@@ -295,6 +295,25 @@ function cornerOverlap(n, i, fit, wheels, stop) {
   return most;
 }
 
+function outward(n, a, b) {
+  const R = armKerb(a, a.e.hw, 1);
+  const L = armKerb(b, b.e.hw, -1);
+  const cl = hyp(L.x - R.x, L.z - R.z) || 1;
+  const nx = -(L.z - R.z) / cl;
+  const nz = (L.x - R.x) / cl;
+  const poly = new Poly(cornerCurve(a, b, a.e.hw, b.e.hw, 16));
+  const out = -Math.sign(poly.project(n.x, n.z).d) || 1;
+  const q = poly.at(poly.len / 2);
+  const sg = Math.sign(poly.project(q.x + nx * 0.5, q.z + nz * 0.5).d * out) || 1;
+  const mx = (R.x + L.x) / 2 - n.x;
+  const mz = (R.z + L.z) / 2 - n.z;
+  const ml = hyp(mx, mz) || 1;
+  return [
+    { x: nx * sg, z: nz * sg },
+    { x: mx / ml, z: mz / ml },
+  ];
+}
+
 const FITS = new WeakMap();
 export function cornerFits(n) {
   let fits = FITS.get(n);
@@ -310,17 +329,14 @@ export function cornerFits(n) {
     if (!a.e.sw && !b.e.sw) continue;
     if (K === 2 && Math.abs(a.d.x * b.d.x + a.d.z * b.d.z) > 0.95) continue;
     wheels = wheels || sweptWheels(n);
-    const R = armKerb(a, a.e.hw, 1);
-    const L = armKerb(b, b.e.hw, -1);
-    const mx = (R.x + L.x) / 2 - n.x;
-    const mz = (R.z + L.z) / 2 - n.z;
-    const ml = hyp(mx, mz) || 1;
-    const away = { x: mx / ml, z: mz / ml };
     const need = -Math.min(CORNER_FIT.room, laneRoom(a.e), laneRoom(b.e)) + CORNER_FIT.ease;
     if (cornerOverlap(n, i, NO_FIT, wheels, need + CORNER_FIT.slack) <= need + CORNER_FIT.slack) continue;
+    const ways = outward(n, a, b);
     for (const step of FIT_STEPS) {
-      const fit = { ...step, away };
-      if (cornerOverlap(n, i, fit, wheels, need) <= need) {
+      const fit = ways
+        .map((away) => ({ ...step, away }))
+        .find((f, k) => (k === 0 || step.push) && cornerOverlap(n, i, f, wheels, need) <= need);
+      if (fit) {
         fits[i] = fit;
         break;
       }
