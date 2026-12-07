@@ -541,6 +541,15 @@ if (typeof THREE !== 'undefined' && THREE.ShaderChunk.lights_fragment_maps.index
     'iblIrradiance += getLightProbeIndirectIrradiance( geometry, maxMipLevel );',
     '/* ENV_NO_IBL_DIFFUSE */',
   );
+if (typeof THREE !== 'undefined' && THREE.ShaderChunk.fog_fragment.indexOf('airFog') < 0)
+  THREE.ShaderChunk.fog_fragment = THREE.ShaderChunk.fog_fragment.replace(
+    'gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );',
+    [
+      'vec3 airFog = 1.0 - exp( -max( vFogDepth - fogNear, 0.0 ) / ( fogFar - fogNear ) * vec3( 1.1, 1.45, 1.95 ) );',
+      'airFog = mix( vec3( fogFactor ), max( airFog, vec3( fogFactor ) ), smoothstep( 40.0, 110.0, fogNear ) );',
+      'gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, airFog );',
+    ].join('\n'),
+  );
 function envHdrMat(k) {
   ENV.hdr = ENV.hdr || {};
   if (k in ENV.hdr) return ENV.hdr[k];

@@ -9,6 +9,9 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
   slight sheen, so surfaces look less new.
 - Tree crowns are shaded as one round volume, with a sunny and a shady side, and lawns and verges show blades
   of grass.
+- Tree crowns have smooth edges, sunlight shines through leaves against a low sun, and shadow edges are softer.
+- Far streets, hills and tree lines fade into a light blue haze on clear and cloudy days. Rain, fog and night
+  keep their visibility.
 - **Smoother cars.** Traffic cars have smooth body panels, round wheel arches with a fender lip, headlamp and
   tail-lamp units, rounder wheels and glossier paint that mirrors the sky.
 - **Cockpit:** at dusk and at night the instruments give the cabin a faint light, so you see the wheel and your
