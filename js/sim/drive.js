@@ -4,8 +4,9 @@ import { SIM } from '../core/state.js';
 import { rollConditions } from '../core/conditions.js';
 import { clamp, hyp, ms } from '../core/util.js';
 import { AP, apGaze, apStart, apStep } from './autopilot.js';
-import { EX, exInit, exLeftRoad, exLook, exSay, exStep, offRoadMargin } from './examiner.js';
+import { EX, emergencyStopCommanded, exInit, exLeftRoad, exLook, exSay, exStep, offRoadMargin } from './examiner.js';
 import { CAR, P, WHEEL_MAX, gearboxStep, playerReset, playerStep } from './player.js';
+import { kerbResist, onPavement } from './kerb.js';
 import { TR, trafficInit, trafficStep, updatePlayerNav } from './traffic.js';
 
 export const OFF_ROAD_SECONDS = 3;
@@ -53,6 +54,15 @@ export function startSimDrive(mode, keepConditions = false) {
   P.navEv.length = 0;
 }
 
+export function laneHeadingForKeySteering(ctl) {
+  if (!ctl.keySteer || SIM.opt.steer === 'mouse' || P.jx || EX.task || EX.inBay) return null;
+  if (EX.ab.zone != null) return typeof EX.ab.zone === 'number' ? 0 : null;
+  const loc = P.loc;
+  if (!loc || !P.e || loc.e !== P.e || SIM.offroad) return null;
+  const along = P.e.poly.at(loc.s);
+  return Math.atan2(along.dz, along.dx) + (P.dir ? Math.PI : 0);
+}
+
 export function driveStep(dt, ctl, looks) {
   if (AP.on) {
     const previousSpeed = P.v;
@@ -66,14 +76,23 @@ export function driveStep(dt, ctl, looks) {
     P.apLook = apGaze(dt);
   } else {
     P.apLook = null;
-    SIM.offroad = !!(P.loc && !P.jx && EX.ab.zone == null && P.loc.dist > P.loc.e.hw + 0.4 && !EX.inBay);
+    SIM.offroad = !!(
+      P.loc &&
+      !P.jx &&
+      EX.ab.zone == null &&
+      P.loc.dist > P.loc.e.hw + 0.4 &&
+      !EX.inBay &&
+      !onPavement(P.loc)
+    );
     playerStep(
       dt,
       {
         mouse: SIM.opt.steer === 'mouse',
         offroad: SIM.offroad,
+        kerb: kerbResist(P, EX.task && EX.task.corner ? EX.task.I.n : null),
         sens: SIM.opt.steerSens,
-        isa: SIM.opt.isa && SIM.help ? (isFinite(EX.limitNow) ? EX.limitNow : 130) : 0,
+        laneHeading: laneHeadingForKeySteering(ctl),
+        emergencyStop: emergencyStopCommanded(),
         trans: SIM.opt.trans,
         wet: !!(SIM.env && SIM.env.wet),
         wheelDeg: SIM.opt.wheelDeg,
@@ -111,7 +130,7 @@ const nearAutobahn = () =>
 function offRoadGap() {
   const loc = P.loc;
   if (!loc) return Infinity;
-  const gap = loc.dist - loc.e.hw - (EX.inBay ? Math.max(2.8, offRoadMargin(loc.e)) : offRoadMargin(loc.e));
+  const gap = loc.dist - loc.e.hw - (EX.inBay ? Math.max(2.8, offRoadMargin(loc.e, loc)) : offRoadMargin(loc.e, loc));
   if (gap <= 0 || !P.jx) return gap;
   let nearest = Infinity;
   for (const c of P.jx.node.conns) nearest = Math.min(nearest, c.poly.project(P.x, P.z).dist);

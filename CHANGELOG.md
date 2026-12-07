@@ -5,6 +5,35 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ## Unreleased
 
 ### Changed
+- **Kerbs like in a real town.** The kerb is high (13 cm) everywhere, and lowered at every driveway (each garage
+  now has one), at both sides of zebra crossings and where people cross at junctions (flush on streets with a bike
+  lane). The car meets the kerb with its tyres: creeping against a high kerb stops the car, gas takes it over, and
+  the other gear or steering away always gets it off again, so it never hangs on the kerb edge. A paved pavement no
+  longer drags the car like grass, which held the car on the pavement in the reverse exercise.
+- Driving over a high kerb onto the pavement now fails the test, as in the real exam; a light touch stays a minor
+  fault. Crossing the lowered kerb of a driveway is fine at walking pace and a minor fault above 10 km/h; driving
+  onto the pavement at a crossing ramp is a serious fault. Touching the kerb during the reverse exercise is a flaw of
+  the task. The corners used for reversing round a corner keep a normal high kerb, and parked cars keep driveways
+  and ramps free.
+- Kerbs at junction corners now count too: driving over a corner onto the pavement fails the test, as on a straight
+  street. Turning into a driveway at walking pace is clean also while the car is still at a small angle. The corner
+  kerbs of real towns now meet the street kerbs where a street bends just before the junction (no more wedges or
+  steps), and the crossing ramps are drawn on the side of a parking bay too.
+- **More traffic in town, like a normal weekday.** The moving cars now stay around you: they come in 160–450 m
+  away, out of sight (never in the windscreen closer than 410 m), and leave when they are more than 540 m away
+  beside or behind you, or 900 m ahead, instead of being spread over the whole map.
+  How many there are depends on the roads near you: most on main roads, fewer in 30 zones, a few oncoming cars on the
+  Landstraße. In town you now meet about one and a half to two times as many moving cars as before in the generated
+  towns and about two and a half to three times as many in Offenbach and Hanau. The Autobahn keeps its own traffic.
+- **Random traffic is normal or busy**, never light. Light traffic can still be chosen in the settings.
+- **Easier car handling with the keyboard**, with the same car (turning circle, steering ratio, engine, grip). The
+  steering is quicker at junctions (full lock in 1.15 s instead of 1.6 s) and comes back faster after a turn. A held
+  steer key no longer corners hard enough to give the cornering-speed fault, also while braking (4.0 m/s² at every
+  speed). With no steer key held, the car settles parallel to its lane, so a straight road needs a tap now and then
+  instead of all the time; it never pulls the car to the lane centre. The brake key gives a firm normal brake first and
+  eases off before the car stands, so a stop no longer ends with a jolt; Shift is still the full brake, and so is the
+  plain brake key in the emergency stop. Stick, touch and mouse steer less wildly at full deflection: 5.5 m/s² up to 50
+  km/h, then less with speed (4.0 m/s² at 90 km/h, 2.8 m/s² at 130 km/h).
 - New name and look: **Glowlane – Fahrprüfung-Simulator (Klasse B)**. "Fahrsim" was too close to an existing
   driving-school simulator (see `docs/research/naming.md`). New logo and icons, and a calmer palette: graphite and
   night-navy with an ice-blue accent instead of the yellow, which was almost the same colour as the minor-fault orange.
@@ -55,6 +84,16 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - The live count of good entries is the same number as in the end report.
 
 ### Added
+- **New situation: a queue beyond a junction or the lights** (§ 11 Abs. 1 StVO). In about half of the test drives
+  the traffic on one road after a junction stands still. Wait before the stop line or the junction until there is
+  room for your whole car beyond it, even on green or with right of way. Stopping inside the junction is a serious
+  fault, rolling over the stop line at the lights is a minor one, and holding up the cross traffic ends the test.
+  Each has a tip in the report, and the report lists the situation as a driving task. Other cars, the demonstration
+  driver and the test bot also wait before the junction now, and a car that has waited 25 s drives in anyway, so
+  traffic never gets stuck. Waiting on a zebra crossing just after a junction counts as no room too. With help on,
+  the examiner explains the rule while you wait before the junction. The queue drives off a few seconds after you
+  stop up to 25 m before the junction (or further back behind a car that waits for room). There is no queue fault
+  when the queue first came into sight too close to stop, or when it clears while you are already in the junction.
 - A loading screen with a real picture of the town and real progress. One key or click continues and turns the
   sound on.
 - First-visit setup in three short steps, in the same look as the loading screen: the note that this is a practice
@@ -70,6 +109,19 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - In a real town each route number picks a different part of town, school street and stop sign, so two drives share
   about 40 % of their turns (issue #55). The same number still gives the same route.
 - The car body leans out of bends, and braking moves weight to the front wheels so the car turns in more sharply.
+- **Sign traps (issue #88):** the examiner sometimes names a turn into a road that a sign closes, as can happen in the
+  real test. Traffic signs come before the examiner: go straight on or another allowed way, and after the junction
+  the examiner confirms it and gives a new route. He says nothing about the sign before the driver has chosen a way.
+  Driving in is a test-ending fault. The cases are sign 260 with "Anlieger frei" (the most common one), no entry
+  (267), a one-way street the wrong way, a banned turn (209/214) and a road closed for works (250 with barriers).
+  Nearly every test and practice route has a trap, about half of them a second one of another kind, and "Anlieger
+  frei" comes first in about half of the town numbers; the same town number gives the same traps. Every town also has
+  three or four "Anlieger frei" streets, often a works closure and a banned turn away from the route, which count
+  after a detour and in free driving too; in free driving the examiner tries a trap at about 4 of 10 such junctions,
+  at most once in 90 s. At a trap junction the indicator for the allowed turn is not judged as too late, because the
+  driver decides there; turning without any indicator is still a fault. Stopping in the junction or braking hard
+  there is a minor fault only when nothing gives a reason to wait (traffic with right of way, oncoming traffic for a
+  left turn, pedestrians, a car ahead). The report has a tip and a checklist row for it.
 - The real towns start at the real test centres. In Offenbach the car waits in a bay in the yard of the test centre
   and leaves through its gate onto Rowentastraße, which now exists in the game and meets Waldstraße at the traffic
   lights; the lights at Waldstraße / Eberhard-von-Rochow-Straße are back too. In Hanau the car waits on the yard's
@@ -94,6 +146,34 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
   Offenbach); real-town routes now skip turns with a radius under 1.5 m.
 
 ### Fixed
+- A car that had already chosen the side street before the "reversing round a corner" task started could still
+  drive into it from the other end and stop behind the reversing car. It now takes another road.
+- A car on a side road no longer takes your right of way while you wait, as you must, for pedestrians, a cyclist, a
+  zebra or an oncoming car, nor in the first seconds after they passed. When a car does go first because you stood
+  still, it stops again if you start after all.
+- An emergency vehicle that cannot finish passing before the next junction drops back behind you instead of driving
+  next to you; it no longer slides sideways or turns on the spot when it stands, and it pulls back in only with half
+  the speedometer in metres in front of you. The car in front never brakes hard just after it pulled in in front of
+  you, and an emergency vehicle that cuts in is not counted as "following too closely" for the first seconds.
+- No new car comes down the side street that is kept empty for reversing round a corner or turning round.
+- A car waiting at a traffic light to turn left across busy oncoming traffic now clears the junction early in the amber
+  phase, once the oncoming cars stop, so you no longer wait behind it for several light cycles. It never does this
+  while you come from the cross road.
+- New cars no longer appear on a zebra, on a level crossing, next to pedestrians or next to the bus.
+- Cars and cyclists left over from an old situation go away only when you cannot see them.
+- A parked car no longer pulls out into a car that is just driving past it (the two cars could get stuck in each
+  other and block the road).
+- Pedestrians at a side-road crossing no longer lock a junction: cars stop before their crossing instead of on it,
+  and when a standing car blocks the crossing, the pedestrians walk around it. Before, the learner could wait for
+  them for the rest of the exam.
+- A town picked in the menu, or a model-drive restart after the pick, no longer drives the new town's roads inside
+  the old town's houses: the drive always reloads into the town that was built.
+- After "Getting your drive ready", a setup step that is not done yet no longer opens on top of the running drive;
+  the drive starts when the setup ends.
+- The "We can't see you" screen no longer covers the report or stays into the next drive.
+- Switching the language now also switches the key list in Controls and the camera note.
+- The statistics question no longer pre-selects "Yes": both answers look the same, and it says what "No" means
+  and that you can change it in the settings.
 - The indicator turned off after a small steer: about 63° of wheel and back was enough, so a lane change or a
   correction could cancel it. Now it turns off only after the wheel turns at least 90° to the indicated side and comes
   back near the centre, as after a real turn.
@@ -112,6 +192,8 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
   hung in front of the plate. The plate is now taller, the lines are thicker, and the sign moves away from lamp posts.
 
 ### Removed
+- The "Next level: webcam" card on the report (the camera is required now) and the speed assist left over from
+  practice drives.
 - Driving without a camera, the "How to drive" key panel in the menu and the head-tracking card.
 - The Practice entry in the menu, the speed-limit assist and the speed limiter (B and 1–5), and the settings that
   only applied to practice (mistakes in practice, show the speed limit).

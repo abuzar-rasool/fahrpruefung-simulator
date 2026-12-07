@@ -2,7 +2,7 @@ import { clamp, hyp, ms, wrapPi } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { AB, MAP, START } from '../core/map.js';
 import { TR, edgeS, endNode, idm, laneOf, mkVeh, navInfo, placeOnLane, stepVeh } from './traffic.js';
-import { EX, connFor, doorTip, exLook, parkPose } from './examiner.js';
+import { EX, connFor, doorTip, emergencyStopCommanded, exLook, parkPose } from './examiner.js';
 import { CAR, WHEEL_MAX } from './player.js';
 import { reverseSteer } from './basictasks.js';
 
@@ -58,9 +58,7 @@ export function apGaze(dt) {
   return GAZE.cur;
 }
 function stillStraight(poly, s) {
-  const a = poly.at(0);
-  const b = poly.at(Math.min(poly.len, s + 6));
-  return Math.abs(wrapPi(Math.atan2(b.dz, b.dx) - Math.atan2(a.dz, a.dx))) < 0.35;
+  return Math.abs(poly.turn(0, Math.min(poly.len, s + 6))) < 0.35;
 }
 function apRoute(g) {
   const n = endNode(g.e, g.idx);
@@ -197,7 +195,7 @@ export function apStep(dt, P) {
       AP.ck = { ph: 'look', t: 0 };
     }
   }
-  if (EX.task && EX.task.type === 'gb' && EX.task.st === 2) {
+  if (emergencyStopCommanded()) {
     g.v = Math.max(0, g.v - 9 * dt);
     P.brakeIn = 1;
   }

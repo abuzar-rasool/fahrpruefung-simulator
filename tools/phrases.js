@@ -3,6 +3,8 @@ import path from 'node:path';
 import { MAP, buildMap } from '../js/core/map.js';
 import { describe, followingDirection } from '../js/sim/examiner.js';
 import { SITUATIONS } from '../js/sim/situations.js';
+import { trapPhrases } from '../js/sim/signtrap.js';
+import { JAM_SAY } from '../js/sim/jam.js';
 
 const dir = path.join(import.meta.dirname, '..');
 const out = new Map();
@@ -95,4 +97,6 @@ add(
   'Practice drive on the test route, with help. Pull out when you are ready.',
 );
 for (const sit of SITUATIONS) add(sit.de, sit.en);
+for (const [de, en] of trapPhrases()) add(de, en);
+add(JAM_SAY.de, JAM_SAY.en);
 console.log(JSON.stringify([...out]));

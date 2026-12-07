@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAP, cornerSites, pickBasicTasks, yieldsTo } from '../../js/core/map.js';
+import { SIM } from '../../js/core/state.js';
 import { Poly, wrapPi } from '../../js/core/util.js';
-import { TR, mustWait, updatePlayerNav } from '../../js/sim/traffic.js';
+import { TR, endNode, mkVeh, mustWait, placeOnLane, updatePlayerNav } from '../../js/sim/traffic.js';
 import { EX, exInit, exLook, exStep } from '../../js/sim/examiner.js';
-import { CAR, P, playerReset, playerStep } from '../../js/sim/player.js';
+import { CAR, P, playerReset } from '../../js/sim/player.js';
 import { reverseSteer, siteInfo, startCornerTask } from '../../js/sim/basictasks.js';
+import { driveStep } from '../../js/sim/drive.js';
 import { exam, town } from '../helpers/game.js';
 
 const DT = 1 / 60;
@@ -39,7 +41,7 @@ test('the task choice follows the rules: without a suitable junction the drive e
   assert.deepEqual(pickBasicTasks(seq(0.2, 0.9), [{}]).mid, ['gb']);
 });
 
-function atSite(type, seed = 7) {
+function atSite(type, seed = 7, before = null) {
   town(seed);
   const q = cornerSites()[0];
   const I = siteInfo(q);
@@ -57,6 +59,7 @@ function atSite(type, seed = 7) {
   EX.plan = type === 'turn' ? [{ node: q.node, out: q.A, back: true }] : [];
   updatePlayerNav(P);
   P.navEv.length = 0;
+  if (before) before(I);
   startCornerTask(type, q);
   return { q, I };
 }
@@ -212,19 +215,40 @@ test('while the car reverses at the junction, other traffic waits at the line; a
   assert.equal(TR.hold, null);
 });
 
+test('a car that had chosen to drive into the side street before the reversing task starts takes another road', () => {
+  let car = null;
+  const { I } = atSite('rev', 7, (I) => {
+    const far = I.S.na === I.n ? I.S.nb : I.S.na;
+    const c = far.conns.find((x) => !x.bike && x.out === I.S && x.in !== I.S);
+    assert.ok(c, 'a road leads into the side street from its other end');
+    const idx = c.in.lane.findIndex((l, i) => l && endNode(c.in, i) === far);
+    car = mkVeh('car');
+    placeOnLane(car, c.in, idx, c.in.lane[idx].len - 60);
+    car.next = c;
+    TR.veh.push(car);
+  });
+  assert.notEqual(car.next && car.next.out, I.S);
+});
+
 function emergencyStop(pedals) {
   exam();
+  Object.assign(SIM.opt, { trans: 'auto', steer: 'keys' });
   const lane = MAP.edges[MAP.role.gb].lane[0];
-  const start = lane.at(lane.len / 3);
+  const start = lane.at(8);
   playerReset(start.x, start.z, Math.atan2(start.dz, start.dx), 30 / 3.6);
   updatePlayerNav(P);
   EX.started = true;
-  const task = (EX.task = { type: 'gb', st: 2, t0: EX.t, d0: EX.dist, react: null });
-  for (let frame = 0; frame < 400 && EX.task === task; frame++) {
-    playerStep(DT, { trans: 'auto' }, pedals(frame * DT));
-    updatePlayerNav(P);
-    exStep(DT);
+  let command = null;
+  EX.onSay = (de) => {
+    if (de === 'Jetzt!') command = EX.t;
+  };
+  const task = (EX.task = { type: 'gb', st: 0, t: EX.t });
+  for (let frame = 0; frame < 1200 && EX.task === task; frame++) {
+    if (command == null) P.sv = P.v = 30 / 3.6;
+    driveStep(DT, command == null ? {} : pedals(EX.t - command), null);
   }
+  EX.onSay = null;
+  assert.notEqual(command, null, 'the examiner gave the command');
   return EX.faults.find((fault) => fault.code === 'gbok' || fault.code === 'gb')?.code;
 }
 
