@@ -196,6 +196,33 @@ function referenceIn(ref, shift) {
 const inBox = (box, p) => p.x >= box.x0 && p.x <= box.x1 && p.z >= box.z0 && p.z <= box.z1;
 const STREET = /^(trunk|primary|secondary|tertiary|unclassified|residential|living_street)(_link)?$/;
 
+export function throughLanes(n, turn) {
+  if (!n) return null;
+  const lanes = String(turn || '').split('|');
+  if (!turn || lanes.length !== n) return n;
+  return Math.max(1, lanes.filter((l) => !/^(slight_|sharp_)?(left|right)$/.test(l)).length);
+}
+
+const gameLanes = (e, idx) => (e.nl ? e.nl[idx] : 1);
+
+function osmLanes(hit, s) {
+  const w = hit.line;
+  const fwd = hit.dir.x * s.dx + hit.dir.z * s.dz > 0;
+  if (w.ow) return [[fwd ? 0 : 1, throughLanes(w.ln, w.tf)]];
+  const half = w.ln ? Math.max(1, Math.round(w.ln / 2)) : null;
+  const ahead = throughLanes(w.lf || (w.ln && w.ln % 2 === 0) || w.ln === 1 ? w.lf || half : null, w.tf);
+  const back = throughLanes(w.lb || (w.ln && w.ln % 2 === 0) || w.ln === 1 ? w.lb || half : null, w.tb);
+  return fwd
+    ? [
+        [0, ahead],
+        [1, back],
+      ]
+    : [
+        [0, back],
+        [1, ahead],
+      ];
+}
+
 function streetMetrics(M, R, box) {
   const realEdges = M.edgeList.filter((e) => /^q/.test(e.id) && !e.lot);
   const refStreets = R.ways.filter((w) => STREET.test(w.c));
@@ -216,11 +243,10 @@ function streetMetrics(M, R, box) {
         speedAll += s.len;
         if (limit === e.limit) speedOk += s.len;
       }
-      const w = hit.line;
-      const perDirection = w.ow ? w.ln : w.lf || w.lb || (w.ln && w.ln / 2);
-      if (perDirection) {
+      for (const [idx, osm] of osmLanes(hit, s)) {
+        if (!osm || (idx === 1 && e.oneway)) continue;
         lanesAll += s.len;
-        if (perDirection === 1) lanesOk += s.len;
+        if (osm === gameLanes(e, idx)) lanesOk += s.len;
       }
     }
   const nearestGame = segIndex(realEdges.map((e) => ({ p: e.poly.p })));
