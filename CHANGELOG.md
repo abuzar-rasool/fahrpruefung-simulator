@@ -12,6 +12,14 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
   Landstraße. In town you now meet about one and a half to two times as many moving cars as before in the generated
   towns and about two and a half to three times as many in Offenbach and Hanau. The Autobahn keeps its own traffic.
 - **Random traffic is normal or busy**, never light. Light traffic can still be chosen in the settings.
+- **Easier car handling with the keyboard**, with the same car (turning circle, steering ratio, engine, grip). The
+  steering is quicker at junctions (full lock in 1.15 s instead of 1.6 s) and comes back faster after a turn. A held
+  steer key no longer corners hard enough to give the cornering-speed fault, also while braking (4.0 m/s² at every
+  speed). With no steer key held, the car settles parallel to its lane, so a straight road needs a tap now and then
+  instead of all the time; it never pulls the car to the lane centre. The brake key gives a firm normal brake first and
+  eases off before the car stands, so a stop no longer ends with a jolt; Shift is still the full brake, and so is the
+  plain brake key in the emergency stop. Stick, touch and mouse steer less wildly at full deflection: 5.5 m/s² up to 50
+  km/h, then less with speed (4.0 m/s² at 90 km/h, 2.8 m/s² at 130 km/h).
 - New name and look: **Glowlane – Fahrprüfung-Simulator (Klasse B)**. "Fahrsim" was too close to an existing
   driving-school simulator (see `docs/research/naming.md`). New logo and icons, and a calmer palette: graphite and
   night-navy with an ice-blue accent instead of the yellow, which was almost the same colour as the minor-fault orange.
@@ -40,6 +48,12 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
   junction (StVO §12).
 - The demonstration driver commits to a junction with lights only after the stop line, and repeats the shoulder
   check while it waits to turn and while it rolls through a wide junction until it starts to steer.
+- The examiner card shows a short form of each direction in big type ("Nächste Kreuzung rechts",
+  "Kreisverkehr: 2. Ausfahrt"), with the second turn of a pair on a small line under it; the voice still says the
+  full sentence. The test drive shows only the words, as a real examiner gives no arrow.
+- Mistakes show as short game-style cards under the examiner card: a coloured stripe and icon for how bad it is, a
+  title of two to five words ("Schulterblick vergessen"), and one small line with the kind of fault. At most two cards
+  show at once; serious mistakes stay longer, and the same mistake twice counts up (×2) instead of adding a card.
 
 ### Added
 - A loading screen with a real picture of the town and real progress. One key or click continues and turns the
@@ -57,6 +71,28 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - In a real town each route number picks a different part of town, school street and stop sign, so two drives share
   about 40 % of their turns (issue #55). The same number still gives the same route.
 - The car body leans out of bends, and braking moves weight to the front wheels so the car turns in more sharply.
+- The real towns start at the real test centres. In Offenbach the car waits in a bay in the yard of the test centre
+  and leaves through its gate onto Rowentastraße, which now exists in the game and meets Waldstraße at the traffic
+  lights; the lights at Waldstraße / Eberhard-von-Rochow-Straße are back too. In Hanau the car waits on the yard's
+  one-way loop and leaves through the exit gate onto the B 45, opposite Ostheimer Straße.
+- Real buildings in the real towns: in the whole game area of Offenbach and Hanau the generated houses are replaced
+  by the measured 3D building models of Hessen (LoD2, with their real flat, gable and hip roofs, about 4,600 and 5,200
+  building parts), with window rows on houses and offices and cladding on halls. The ground between them follows
+  OpenStreetMap: car parks, yards, service roads, parks, woods, trees, tree rows, fences and hedges. Draw calls and
+  frame time stay at today's level.
+- The test centres have their real shapes, a plain "PRÜFSTELLE" sign, flagpoles, a yard with parking bays, and in
+  Hanau the hall, roller doors, fence and gates.
+- Street name signs in the real towns show the real street names.
+- Real-town streets look lived-in: the street side of each real building gets a door with a house number, shop
+  fronts with awnings and generic signs where OpenStreetMap has a shop or café (and on commercial buildings along
+  main streets), balconies on some houses, chimneys, brick and plaster facades, front gardens with hedges, fences and
+  bins where there is room, and bus shelters at the real bus stops.
+
+- The emergency vehicle with blue lights now sounds a two-tone siren (Martinshorn, issue #59). It is louder when the
+  vehicle is near, comes from its side, stops when the vehicle is gone and follows the Sound setting.
+### Fixed (real towns)
+- A route could ask for a right turn that is sharper than a car can drive (Buchhügelallee into Spessartring in
+  Offenbach); real-town routes now skip turns with a radius under 1.5 m.
 
 ### Fixed
 - A car on a side road no longer takes your right of way while you wait, as you must, for pedestrians, a cyclist, a
@@ -77,14 +113,34 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - Pedestrians at a side-road crossing no longer lock a junction: cars stop before their crossing instead of on it,
   and when a standing car blocks the crossing, the pedestrians walk around it. Before, the learner could wait for
   them for the rest of the exam.
+- A town picked in the menu, or a model-drive restart after the pick, no longer drives the new town's roads inside
+  the old town's houses: the drive always reloads into the town that was built.
+- After "Getting your drive ready", a setup step that is not done yet no longer opens on top of the running drive;
+  the drive starts when the setup ends.
+- The "We can't see you" screen no longer covers the report or stays into the next drive.
+- Switching the language now also switches the key list in Controls and the camera note.
+- The statistics question no longer pre-selects "Yes": both answers look the same, and it says what "No" means
+  and that you can change it in the settings.
+- The indicator turned off after a small steer: about 63° of wheel and back was enough, so a lane change or a
+  correction could cancel it. Now it turns off only after the wheel turns at least 90° to the indicated side and comes
+  back near the centre, as after a real turn.
 - In a real town, a turn at a junction reached on a curved street counted as started at the junction mouth, so a
   correct shoulder check just before steering could be judged "too early".
 - Real-town streets no longer have corners tighter than a car can drive (some were under 3 m radius) or houses
   standing on the road where a street bends back on itself. The parking task is always on a straight stretch.
 - At a real-town light where two side streets get green together and their turns cross, the car coming from the
   right now has right of way, instead of both cars driving.
+- When the car leaves the road (onto grass or a field) for about 3 s, or stands on the verge for 5 s with the gas
+  pressed, it is put back on the nearest lane, standing and facing the right way, and the drive goes on. Before, the
+  drive stopped on a crash screen, and a car that left the road inside a junction was never caught. In the test the
+  "Left the road" fault stays. Each reset is sent to analytics (`car_reset`) with its reason.
+- The "priority road turns" plate under a priority, give-way or stop sign shows its whole symbol again. The square
+  drawing was cut to a flat strip, so the lines lost their ends and the frame, and on some streets a lamp-post poster
+  hung in front of the plate. The plate is now taller, the lines are thicker, and the sign moves away from lamp posts.
 
 ### Removed
+- The "Next level: webcam" card on the report (the camera is required now) and the speed assist left over from
+  practice drives.
 - Driving without a camera, the "How to drive" key panel in the menu and the head-tracking card.
 - The Practice entry in the menu, the speed-limit assist and the speed limiter (B and 1–5), and the settings that
   only applied to practice (mistakes in practice, show the speed limit).

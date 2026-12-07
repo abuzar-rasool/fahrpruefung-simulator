@@ -1,16 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { P, playerReset, playerStep } from '../../js/sim/player.js';
+import { CAR, P, WHEEL_MAX, playerReset, playerStep } from '../../js/sim/player.js';
 
 const DT = 1 / 60;
-const OPT = { trans: 'auto', isa: 0 };
+const OPT = { trans: 'auto' };
 function car(state = {}) {
   playerReset(0, 0, 0, 0);
   Object.assign(P, { hand: false, gear: 'D' }, state);
   P.sv = P.v;
 }
-const drive = (seconds, ctl = {}) => {
-  for (let i = 0; i < Math.round(seconds / DT); i++) playerStep(DT, OPT, ctl);
+const drive = (seconds, ctl = {}, opt = OPT) => {
+  for (let i = 0; i < Math.round(seconds / DT); i++) playerStep(DT, opt, ctl);
 };
 const kmh = () => P.v * 3.6;
 
@@ -60,7 +60,7 @@ test('reverse gear drives the car backwards', () => {
   assert.ok(P.x < -0.5, 'did not move backwards');
 });
 
-const MANUAL = { trans: 'manual', isa: 0 };
+const MANUAL = { trans: 'manual' };
 function manualCar(clutch) {
   car();
   Object.assign(P, { gear: '1', mg: 1, clutch, rpm: 880, stalled: false });
@@ -151,4 +151,249 @@ test('weight moves to the front wheels when braking, so a braking car turns in m
     return P.h - h0;
   };
   assert.ok(heading({ brake: true }) > heading({ gas: true }));
+});
+
+function cruise(seconds, speed, ctl = {}, opt = OPT, each = () => {}) {
+  for (let i = 0; i < Math.round(seconds / DT); i++) {
+    P.sv = P.v = speed;
+    playerStep(DT, opt, ctl);
+    each(i * DT);
+  }
+}
+const lateral = () => Math.abs(P.v * P.yawRate);
+const degrees = (rad) => (rad * 180) / Math.PI;
+
+test('a held steer key never corners harder than 4.1 m/s2 between 20 and 140 km/h, so steering alone cannot cause the cornering-speed fault', () => {
+  for (let speed = 20; speed <= 140; speed += 10) {
+    car({ v: speed / 3.6 });
+    let worst = 0;
+    cruise(4, speed / 3.6, { right: true }, OPT, () => (worst = Math.max(worst, lateral())));
+    assert.ok(worst <= 4.1, `${speed} km/h: ${worst.toFixed(2)} m/s2`);
+    assert.ok(worst >= 3.6, `${speed} km/h: only ${worst.toFixed(2)} m/s2`);
+  }
+});
+
+test('a held steer key with the brake key added never corners harder than 4.1 m/s2 up to 140 km/h', () => {
+  const brakings = [];
+  for (const from of [0.3, 1, 2]) for (const kick of [false, true]) brakings.push({ from, kick });
+  for (let speed = 20; speed <= 140; speed += 10)
+    for (const { from, kick } of brakings)
+      for (const held of [false, true]) {
+        car({ v: speed / 3.6 });
+        let worst = 0;
+        for (let i = 0; i < Math.round(4 / DT) && P.v > 0.5; i++) {
+          if (held) P.sv = P.v = speed / 3.6;
+          const braking = i * DT >= from;
+          playerStep(DT, OPT, { right: true, brake: braking, kick: kick && braking });
+          worst = Math.max(worst, lateral());
+        }
+        const how = `${speed} km/h, ${kick ? 'Shift-' : ''}brake from ${from} s${held ? ', speed held' : ''}`;
+        assert.ok(worst <= 4.1, `${how}: ${worst.toFixed(2)} m/s2`);
+      }
+});
+
+test('from straight ahead, a held steer key reaches full lock in under 1.2 s at 10 km/h', () => {
+  car({ v: 10 / 3.6 });
+  cruise(1.2, 10 / 3.6, { left: true });
+  assert.ok(P.wheel <= -WHEEL_MAX + 1e-6, `wheel at ${(P.wheel / -WHEEL_MAX).toFixed(2)} of full lock`);
+});
+
+test('at 10 km/h full lock turns the car inside an 11 m kerb-to-kerb circle', () => {
+  car({ v: 10 / 3.6 });
+  cruise(4, 10 / 3.6, { right: true });
+  const rearAxleRadius = P.v / P.yawRate;
+  const circle = 2 * Math.hypot(rearAxleRadius + 0.78, CAR.L);
+  assert.ok(circle < 11 && circle > 10, `${circle.toFixed(2)} m`);
+});
+
+test('a 0.1 s tap at 50 km/h changes the heading by less than 0.3 degrees and the wheel is centred again within 0.5 s', () => {
+  car({ v: 50 / 3.6 });
+  cruise(0.1, 50 / 3.6, { right: true });
+  cruise(0.5, 50 / 3.6);
+  assert.equal(P.wheel, 0);
+  cruise(2, 50 / 3.6);
+  assert.ok(P.h > 0.0005 && degrees(P.h) < 0.3, `${degrees(P.h).toFixed(2)} degrees`);
+});
+
+test('after a full-lock turn at 12 km/h, releasing the key adds less than 20 degrees of heading', () => {
+  car({ v: 12 / 3.6 });
+  cruise(1.6, 12 / 3.6, { right: true });
+  assert.ok(P.wheel > WHEEL_MAX - 0.01);
+  const atRelease = P.h;
+  cruise(4, 12 / 3.6);
+  assert.equal(P.wheel, 0);
+  assert.ok(degrees(P.h - atRelease) < 20, `${degrees(P.h - atRelease).toFixed(1)} degrees`);
+});
+
+test('at a standstill the steering wheel stays where the driver left it', () => {
+  car({ hand: true });
+  drive(1, { right: true });
+  const left = P.wheel;
+  assert.ok(left > 2);
+  drive(3);
+  assert.equal(P.wheel, left);
+});
+
+test('holding the brake key from 30 km/h stops the car without an emergency jolt (final deceleration under 4 m/s2) in under 10 m', () => {
+  car({ v: 30 / 3.6 });
+  let last = 0;
+  let n = 0;
+  while (P.v > 0 && n++ < 600) {
+    last = -P.acc;
+    drive(DT, { brake: true });
+  }
+  assert.equal(P.v, 0);
+  assert.ok(last < 4, `stopped with ${last.toFixed(1)} m/s2`);
+  assert.ok(P.x < 10, `stopped after ${P.x.toFixed(1)} m`);
+});
+
+test('brake key with Shift from 50 km/h still stops in 10 to 13 m', () => {
+  car({ v: 50 / 3.6 });
+  let n = 0;
+  while (P.v > 0 && n++ < 600) drive(DT, { brake: true, kick: true });
+  assert.ok(P.x >= 10 && P.x <= 13, `stopped after ${P.x.toFixed(1)} m`);
+});
+
+test('on the command for the emergency stop the plain brake key is a full stamp on the pedal', () => {
+  car({ v: 30 / 3.6 });
+  drive(0.3, { brake: true }, { ...OPT, emergencyStop: true });
+  assert.ok(P.brakeIn >= 0.95, `pedal at ${P.brakeIn.toFixed(2)}`);
+  let n = 0;
+  while (P.v > 0 && n++ < 600) drive(DT, { brake: true }, { ...OPT, emergencyStop: true });
+  assert.ok(P.x < 7, `stopped after ${P.x.toFixed(1)} m`);
+  assert.equal(P.brakeIn, 1);
+});
+
+test('at 100 km/h a held steer key can follow a 250 m bend', () => {
+  car({ v: 100 / 3.6 });
+  cruise(3, 100 / 3.6, { right: true });
+  assert.ok(P.v / P.yawRate < 250, `tightest radius ${(P.v / P.yawRate).toFixed(0)} m`);
+});
+
+test('a stick or touch pad at full deflection corners at 5 to 5.6 m/s2 in town, with room for a swerve but no spin', () => {
+  for (const speed of [30, 50]) {
+    car({ v: speed / 3.6 });
+    cruise(3, speed / 3.6, { pad: { steer: 1 } });
+    assert.ok(lateral() > 5 && lateral() < 5.6, `${speed} km/h: ${lateral().toFixed(2)} m/s2`);
+  }
+});
+
+test('from 90 km/h a stick, touch pad or mouse at full deflection stays under 4.1 m/s2, also while braking, and gets gentler with speed', () => {
+  const inputs = [
+    { name: 'stick', opt: OPT, ctl: (brake) => ({ pad: { steer: 1, brake } }) },
+    { name: 'mouse', opt: { ...OPT, mouse: true }, ctl: (brake) => ({ mouseX: 1, brake: brake > 0 }) },
+  ];
+  for (const { name, opt, ctl } of inputs) {
+    let before = Infinity;
+    for (const speed of [90, 100, 110, 120, 130, 140, 180]) {
+      car({ v: speed / 3.6 });
+      let worst = 0;
+      cruise(4, speed / 3.6, ctl(0), opt, () => (worst = Math.max(worst, lateral())));
+      const steady = lateral();
+      cruise(2, speed / 3.6, ctl(1), opt, () => (worst = Math.max(worst, lateral())));
+      assert.ok(worst <= 4.1, `${name} at ${speed} km/h: ${worst.toFixed(2)} m/s2`);
+      assert.ok(steady < before, `${name} at ${speed} km/h: ${steady.toFixed(2)} m/s2, not gentler than below`);
+      before = steady;
+    }
+  }
+});
+
+test('at Autobahn speed a stick at full deflection turns the wheel no further than the old stick target did', () => {
+  const oldTarget = (speed) => Math.min(WHEEL_MAX, CAR.ratio * Math.atan((CAR.L * 7) / (speed * speed)) * 1.3);
+  for (const speed of [100, 120, 130, 140, 160, 180]) {
+    car({ v: speed / 3.6 });
+    cruise(4, speed / 3.6, { pad: { steer: 1 } });
+    assert.ok(P.wheel <= oldTarget(speed / 3.6), `${speed} km/h: ${P.wheel.toFixed(3)} rad`);
+  }
+});
+
+const LANE = { ...OPT, laneHeading: 0 };
+
+test('with no key pressed at 50 km/h a 1 degree heading error fades and the car stays within 0.3 m of its line for 10 s', () => {
+  car({ v: 50 / 3.6, h: Math.PI / 180 });
+  let widest = 0;
+  cruise(10, 50 / 3.6, {}, LANE, () => (widest = Math.max(widest, Math.abs(P.z))));
+  assert.ok(Math.abs(degrees(P.h)) < 0.02, `still ${degrees(P.h).toFixed(3)} degrees off`);
+  assert.ok(widest < 0.3, `drifted ${widest.toFixed(2)} m`);
+  car({ v: 50 / 3.6, h: Math.PI / 180 });
+  cruise(10, 50 / 3.6);
+  assert.ok(Math.abs(P.z) > 2, 'without a lane to follow the car keeps its heading');
+});
+
+test('the stabiliser never moves the car towards the lane centre', () => {
+  car({ v: 50 / 3.6, z: 1.2 });
+  cruise(10, 50 / 3.6, {}, LANE);
+  assert.ok(Math.abs(P.z - 1.2) < 0.005, `moved to ${P.z.toFixed(3)} m`);
+  assert.equal(P.wheel, 0);
+});
+
+test('the stabiliser leaves a car alone that points more than 0.1 rad away from the lane, so drifting out of the lane stays a fault', () => {
+  car({ v: 50 / 3.6, h: 0.12 });
+  cruise(3, 50 / 3.6, {}, LANE);
+  assert.equal(P.wheel, 0);
+  assert.ok(Math.abs(P.h - 0.12) < 1e-9);
+});
+
+test('the stabiliser gives way to the driver: a held key steers as far with a lane to follow as without', () => {
+  const heading = (opt) => {
+    car({ v: 50 / 3.6 });
+    cruise(1, 50 / 3.6, { right: true }, opt);
+    return P.h;
+  };
+  assert.equal(heading(LANE), heading(OPT));
+});
+
+test('the stabiliser is weak: it never steers harder than 0.7 m/s2 and stays off below 14 km/h and in reverse', () => {
+  car({ v: 50 / 3.6, h: 0.09 });
+  let worst = 0;
+  cruise(3, 50 / 3.6, {}, LANE, () => (worst = Math.max(worst, lateral())));
+  assert.ok(worst > 0.3 && worst < 0.7, `${worst.toFixed(2)} m/s2`);
+  car({ v: 3.5, h: 0.05 });
+  cruise(3, 3.5, {}, LANE);
+  assert.ok(Math.abs(P.h - 0.05) < 1e-9);
+  car({ v: 5, h: 0.05, gear: 'R' });
+  cruise(2, -5, {}, LANE);
+  assert.equal(P.wheel, 0);
+});
+
+const steerTo = (deg, seconds) => {
+  for (let i = 0; i < Math.round(seconds / DT); i++)
+    playerStep(DT, { ...OPT, wheelDeg: 900 }, { pad: { wheel: true, steer: deg / 450 } });
+};
+function indicating(side) {
+  car({ v: 30 / 3.6 });
+  P.ind = side;
+}
+
+test('a lane change keeps the indicator on: the wheel goes 75 degrees right, 75 degrees left, then back to centre', () => {
+  indicating(1);
+  steerTo(75, 0.6);
+  steerTo(-75, 0.6);
+  steerTo(0, 0.6);
+  assert.equal(P.ind, 1);
+});
+
+test('small steering corrections keep the indicator on, also a 70 degree steer that the old 63 degree limit cancelled', () => {
+  indicating(-1);
+  for (const deg of [-20, 10, -30, 0, -70, 0]) steerTo(deg, 0.4);
+  assert.equal(P.ind, -1);
+});
+
+test('a 90 degree turn turns the indicator off when the wheel comes back near the centre', () => {
+  indicating(1);
+  steerTo(90, 0.8);
+  assert.equal(P.ind, 1, 'the indicator stays on while the wheel is still turned');
+  steerTo(5, 0.6);
+  assert.equal(P.ind, 0);
+  indicating(-1);
+  steerTo(-120, 0.8);
+  steerTo(0, 0.6);
+  assert.equal(P.ind, 0);
+});
+
+test('steering away from the indicated side does not turn the indicator off', () => {
+  indicating(1);
+  steerTo(-180, 0.8);
+  steerTo(0, 0.6);
+  assert.equal(P.ind, 1);
 });

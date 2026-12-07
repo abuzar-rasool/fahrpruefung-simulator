@@ -19,6 +19,80 @@ export const TOWNS = [
     lon: 8.7713,
     start: { lat: 50.08685, lon: 8.77135 },
     box: { n: 1050, s: 330, e: 700, w0: 720 },
+    keep: ['Eberhard-von-Rochow-Straße'],
+    lights: [{ lat: 50.085, lon: 8.77206 }],
+    site: {
+      origin: { lat: 50.086849, lon: 8.7713463 },
+      street: { ways: [26644326, 770458686], end: [153.5, -62.2] },
+      drive: [
+        [8, 10.5],
+        [29.2, 1.5],
+        [52.1, -10.1],
+        [64.9, -20.8],
+      ],
+      bay: 28,
+      area: [
+        [
+          [-24, -21],
+          [6, -21],
+          [26, -4],
+          [26, 16],
+          [-16, 18],
+          [-24, 4],
+        ],
+      ],
+      model: {
+        ground: 'asphalt',
+        apron: [
+          [
+            [-37, -8],
+            [-30, -22],
+            [-12, -30],
+            [20, -30],
+            [28, -24],
+            [50, -12],
+            [64, -24],
+            [70, -18],
+            [58, -4],
+            [40, 6],
+            [8, 20],
+            [-6, 26],
+            [-22, 27],
+            [-34, 18],
+          ],
+        ],
+        bays: [{ from: [20, -26], to: [20, -6], depth: 5 }],
+        signs: [
+          { from: [2.6, -7.1], to: [-1.3, -14.7], y: 4.5 },
+          { from: [-7, -16.5], to: [-17.7, -11], y: 4.5 },
+        ],
+        canopies: [
+          {
+            pts: [
+              [-0.72, -13.57],
+              [2.02, -8.23],
+              [4.24, -9.37],
+              [1.5, -14.71],
+            ],
+            h: 3,
+          },
+        ],
+        flags: [
+          [36, -24],
+          [37.6, -23.2],
+          [39.2, -22.4],
+        ],
+        trees: [
+          [-48, -14],
+          [-44, -6],
+          [-40.5, 2],
+          [-37, 10],
+          [-33.5, 18],
+          [-30, 26],
+        ],
+      },
+    },
+    buildings: { box: true },
   },
   {
     id: 'hanau',
@@ -30,6 +104,101 @@ export const TOWNS = [
     lon: 8.9082,
     start: { lat: 50.1492, lon: 8.9082 },
     box: { n: 350, s: 1250, e: 1250, w0: 250 },
+    site: {
+      origin: { lat: 50.1491659, lon: 8.9081655 },
+      oneway: true,
+      drive: [
+        [-36, 23],
+        [14.5, 23],
+        [21.7, 18.5],
+        [35.3, 16],
+        [45, 13.2],
+      ],
+      bay: 20,
+      area: [
+        [
+          [-36, -4],
+          [24, -4],
+          [24, 6],
+          [-36, 6],
+        ],
+      ],
+      drop: [
+        [
+          [-40, 6],
+          [10, 6],
+          [10, 27],
+          [-40, 27],
+        ],
+      ],
+      model: {
+        ground: 'concrete',
+        apron: [
+          [
+            [-48, -13],
+            [36, -13],
+            [36, 28],
+            [-48, 28],
+          ],
+        ],
+        blocks: [
+          {
+            pts: [
+              [-14.5, 3.5],
+              [6.5, 3.5],
+              [6.5, 20.5],
+              [-14.5, 20.5],
+            ],
+            h: 7,
+          },
+        ],
+        doors: [
+          { from: [6.5, 10], to: [6.5, 6], h: 4.2 },
+          { from: [6.5, 17], to: [6.5, 13], h: 4.2 },
+        ],
+        bays: [
+          { from: [-46, 18.5], to: [-37, 18.5], depth: -5 },
+          { from: [29, -7], to: [29, 10], depth: 5 },
+        ],
+        signs: [
+          { from: [22.9, 2.6], to: [22.9, -2.6], y: 6.6 },
+          { from: [8, 3.4], to: [20, 3.4], y: 6.6 },
+          { from: [-11, 20.5], to: [3, 20.5], y: 5.4 },
+        ],
+        fences: [
+          [
+            [36, -13],
+            [36, -11],
+          ],
+          [
+            [36, -5.5],
+            [36, 12.5],
+          ],
+          [
+            [36, 19.5],
+            [36, 28],
+          ],
+        ],
+        hedges: [
+          [
+            [-47, -13.6],
+            [34, -13.6],
+          ],
+        ],
+        flags: [
+          [31, -4],
+          [32.4, -4],
+          [33.8, -4],
+        ],
+        trees: [
+          [34.3, 2],
+          [34.3, 25],
+          [33, -25],
+          [33, -38],
+        ],
+      },
+    },
+    buildings: { box: true },
   },
 ];
 
@@ -40,7 +209,7 @@ const HW = { zone: 2.75, town: 3.0, main: 6.725 };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function overpass(query, cacheFile) {
+export async function overpass(query, cacheFile) {
   if (fs.existsSync(cacheFile)) return JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
   for (let attempt = 0; attempt < 8; attempt++) {
     const url = SERVERS[attempt % SERVERS.length];
@@ -355,9 +524,10 @@ function makeUF() {
 }
 
 export class Net {
-  constructor(nodes, edges) {
+  constructor(nodes, edges, keep = []) {
     this.nodes = nodes;
     this.edges = edges;
+    this.keep = new Set(keep);
   }
   deg(id) {
     return this.edges.filter((e) => e.a === id || e.b === id).length;
@@ -449,7 +619,7 @@ export class Net {
         if (list.length !== 1) continue;
         const n = this.nodes.get(id);
         const e = list[0];
-        if (n.edge && e.kind !== 'zone' && !e.ow && polyLen(e.pts) > 60) continue;
+        if (n.edge && e.kind !== 'zone' && !e.ow && (polyLen(e.pts) > 60 || this.keep.has(e.name))) continue;
         this.edges.splice(this.edges.indexOf(e), 1);
         this.nodes.delete(id);
         changed = true;
@@ -643,19 +813,122 @@ export function tidy(net) {
   net.strongest();
 }
 
+function wayPoints(data, ids, proj) {
+  const at = new Map();
+  for (const el of data.elements) if (el.type === 'node' && el.lat != null) at.set(el.id, el);
+  const pts = [];
+  let tags = null;
+  for (const id of ids) {
+    const way = data.elements.find((el) => el.type === 'way' && el.id === id);
+    if (!way) throw new Error('way ' + id + ' is not in the map data');
+    tags = tags || way.tags;
+    const list = way.nodes.map((k) => at.get(k)).map((n) => proj(n.lat, n.lon));
+    pts.push(...(pts.length ? list.slice(1) : list));
+  }
+  return { pts, tags };
+}
+
+function nearestNode(net, p, within) {
+  let best = null;
+  for (const n of net.nodes.values()) if (!best || dist(n, p) < dist(best, p)) best = n;
+  if (!best || dist(best, p) > within) throw new Error('no junction within ' + within + ' m of ' + JSON.stringify(p));
+  return best;
+}
+
+function pointAt(pts, s) {
+  for (let i = 1; i < pts.length; i++) {
+    const L = dist(pts[i - 1], pts[i]);
+    if (s <= L || i === pts.length - 1) {
+      const t = Math.min(1, s / (L || 1));
+      return { x: pts[i - 1].x + (pts[i].x - pts[i - 1].x) * t, z: pts[i - 1].z + (pts[i].z - pts[i - 1].z) * t };
+    }
+    s -= L;
+  }
+  return pts[0];
+}
+
+export function attachSite(net, town, data) {
+  const site = town.site;
+  const proj = projector(town.lat, town.lon);
+  const o = proj(site.origin.lat, site.origin.lon);
+  const local = ([x, z]) => ({ x: o.x + x, z: o.z + z });
+  const drive = site.drive.map(local);
+  const addNode = (id, p, extra) => net.nodes.set(id, { id, x: p.x, z: p.z, sig: false, edge: false, ...extra });
+  let gate;
+  if (site.street) {
+    const { pts, tags } = wayPoints(data, site.street.ways, proj);
+    const endAt = local(site.street.end);
+    const last = pts.reduce((k, p, i) => (dist(p, endAt) < dist(pts[k], endAt) ? i : k), 0);
+    const street = pts.slice(0, last + 1);
+    const from = nearestNode(net, street[0], 25);
+    let cut = { i: 1, d: 1e9, q: street[0] };
+    for (let i = 1; i < street.length; i++) {
+      const pr = projectOnSeg(drive[drive.length - 1], street[i - 1], street[i]);
+      if (pr.d < cut.d) cut = { i, d: pr.d, q: pr.q };
+    }
+    addNode('siteGate', cut.q);
+    addNode('siteEnd', street[street.length - 1], { dead: true });
+    gate = net.nodes.get('siteGate');
+    const attr = attrsOf(tags);
+    const before = [{ x: from.x, z: from.z }, ...street.slice(1, cut.i), cut.q];
+    const after = [cut.q, ...street.slice(cut.i)];
+    net.edges.push({ ...attr, a: from.id, b: gate.id, pts: before, dead: true, exit: true });
+    net.edges.push({ ...attr, a: gate.id, b: 'siteEnd', pts: after, dead: true });
+  } else gate = nearestNode(net, drive[drive.length - 1], 15);
+  addNode('siteLot', drive[0], { dead: true });
+  net.edges.push({
+    a: 'siteLot',
+    b: gate.id,
+    pts: [...drive.slice(0, -1), { x: gate.x, z: gate.z }],
+    kind: 'zone',
+    limit: 30,
+    vb: false,
+    name: '',
+    ow: site.oneway ? 1 : 0,
+    dead: true,
+    exit: true,
+    lot: true,
+  });
+  const toNet = (v) =>
+    Array.isArray(v) && v.length === 2 && v.every((q) => typeof q === 'number')
+      ? local(v)
+      : Array.isArray(v)
+        ? v.map(toNet)
+        : v && typeof v === 'object'
+          ? Object.fromEntries(Object.entries(v).map(([k, q]) => [k, toNet(q)]))
+          : v;
+  return { gate, start: pointAt(drive, site.bay), at: o, model: toNet(site.model || {}) };
+}
+
+function siteOut(site, at) {
+  const out = (v) =>
+    v && typeof v === 'object' && 'x' in v && 'z' in v
+      ? at(v)
+      : Array.isArray(v)
+        ? v.map(out)
+        : v && typeof v === 'object'
+          ? Object.fromEntries(Object.entries(v).map(([k, q]) => [k, out(q)]))
+          : v;
+  return { at: at(site.at), ...out(site.model) };
+}
+
 export function build(town, data) {
+  const proj = projector(town.lat, town.lon);
   const { ways, schools } = readOsm(data, town);
   const g = segmentGraph(ways, town.box);
   const links = splitDualJunctions(g);
   const net = new Net(
     new Map([...g.nodes.values()].map((n) => [n.id, { id: n.id, x: n.x, z: n.z, sig: n.sig, edge: !!n.edge }])),
     chains(g),
+    town.keep,
   );
   const used = new Set(net.edges.flatMap((e) => [e.a, e.b]));
   for (const id of [...net.nodes.keys()]) if (!used.has(id)) net.nodes.delete(id);
   net.merge(links.filter(([a, b]) => net.nodes.has(a) && net.nodes.has(b)));
   clusterClose(net, 18);
   tidy(net);
+  for (const l of town.lights || []) nearestNode(net, proj(l.lat, l.lon), 20).sig = true;
+  const site = town.site ? attachSite(net, town, data) : null;
 
   const minZ = Math.min(...[...net.nodes.values()].map((n) => n.z), ...net.edges.flatMap((e) => e.pts.map((p) => p.z)));
   const exits = [...net.nodes.values()]
@@ -686,7 +959,7 @@ export function build(town, data) {
   const ids = new Map();
   const nodes = [...net.nodes.values()].map((n, i) => {
     ids.set(n.id, i);
-    return [r1(n.x + dx), r1(n.z + dz), (n.sig ? 1 : 0) | (n.edge ? 2 : 0)];
+    return [r1(n.x + dx), r1(n.z + dz), (n.sig ? 1 : 0) | (n.edge ? 2 : 0) | (n.dead ? 4 : 0)];
   });
   const names = [];
   const nameIdx = (s) => {
@@ -703,14 +976,14 @@ export function build(town, data) {
       ids.get(f.a),
       ids.get(f.b),
       f.kind,
-      (f.ow ? 1 : 0) | (f.vb ? 2 : 0) | (f.dual ? 4 : 0),
+      (f.ow ? 1 : 0) | (f.vb ? 2 : 0) | (f.dual ? 4 : 0) | (f.dead ? 8 : 0) | (f.exit ? 16 : 0) | (f.lot ? 32 : 0),
       f.limit,
       nameIdx(f.name),
       shape,
     ];
   });
-  const proj = projector(town.lat, town.lon);
-  const st = proj(town.start.lat, town.start.lon);
+  const st = site ? site.start : proj(town.start.lat, town.start.lon);
+  const at = (p) => [r1(p.x + dx), r1(p.z + dz)];
   return {
     id: town.id,
     de: town.de,
@@ -722,7 +995,9 @@ export function build(town, data) {
     link: simplify([ex, ...link, top], 0.4)
       .slice(1)
       .flatMap((p) => [r1(p.x + dx), r1(p.z + dz)]),
-    start: [r1(st.x + dx), r1(st.z + dz)],
+    start: at(st),
+    ...(site ? { gate: at(site.gate), site: siteOut(site, at) } : {}),
+    geo: [town.lat, town.lon, Math.round(dx * 1000) / 1000, Math.round(dz * 1000) / 1000],
     schools: schools.map((p) => [r1(p.x + dx), r1(p.z + dz)]),
     names,
     nodes,

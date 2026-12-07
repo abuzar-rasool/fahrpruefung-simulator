@@ -5,7 +5,7 @@ import { APP } from './actions.js';
 import { $, $$, bi, tx } from './dom.js';
 import { saveOpt } from './settings.js';
 
-const TOWN_LINES = {
+export const TOWN_LINES = {
   auto: ['Jede Fahrt eine neue Stadt', 'A new town for every drive'],
   klein: ['Vorgärten, Läden an der Hauptstraße', 'Front gardens, shops on the main road'],
   alt: ['Fachwerk, enge Straßen, viele Parker', 'Half-timbered, narrow streets, parked cars'],
@@ -14,8 +14,11 @@ const TOWN_LINES = {
   offenbach: ['Nachbau, Start am TÜV Hessen', 'Recreation, start at TÜV Hessen'],
   hanau: ['Nachbau, Start am TÜV', 'Recreation, start at the TÜV'],
 };
-const OSM =
-  'Kartendaten © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende, ODbL';
+const OSM_LINK = '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
+const OSM = bi(
+  'Kartendaten © ' + OSM_LINK + '-Mitwirkende, ODbL · 3D-Gebäudemodelle LoD2: HVBG Hessen, dl-de/zero-2.0, bearbeitet',
+  'Map data © ' + OSM_LINK + ' contributors, ODbL · 3D building models LoD2: HVBG Hessen, dl-de/zero-2.0, modified',
+);
 const SHUFFLE =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3.5c2 0 3.2 1 4.3 2.6l2.4 3.8c1.1 1.6 2.3 2.6 4.3 2.6H21M3 17h3.5c2 0 3.2-1 4.3-2.6M17.5 4 21 7l-3.5 3M17.5 14l3.5 3-3.5 3M13.2 9.6C14.3 8 15.5 7 17.5 7H21"/></svg>';
 const townPic = (key) => './brand/town-' + key + '.jpg';
@@ -48,12 +51,19 @@ const townName = (key) => {
 let seedDrives = 0;
 let townWanted = false;
 
+export function townNeedsBuild({ pick, builtTown, builtStyle, wantNew }) {
+  if (isReal(pick)) return builtTown !== pick;
+  if (builtTown) return true;
+  return pick === 'auto' ? wantNew : pick !== builtStyle;
+}
 export function townPending() {
-  const c = choice();
   const here = realTown();
-  if (isReal(c)) return !here || here.id !== c;
-  if (here) return true;
-  return c === 'auto' ? townWanted : c !== MAP.style;
+  return townNeedsBuild({
+    pick: choice(),
+    builtTown: here ? here.id : null,
+    builtStyle: MAP.style,
+    wantNew: townWanted,
+  });
 }
 
 function driveLoading(kicker) {
@@ -118,6 +128,7 @@ export function townRefresh() {
 
 function townCard(key) {
   const name = townName(key);
+  const line = TOWN_LINES[key] || ['Nachbau einer echten Stadt', 'A real town, recreated'];
   const pic =
     key === 'auto'
       ? '<span class="townPic shuffle">' + SHUFFLE + '</span>'
@@ -132,7 +143,7 @@ function townCard(key) {
     '<span class="townTxt"><b>' +
     bi(name[0], name[1]) +
     '</b><small>' +
-    bi(TOWN_LINES[key][0], TOWN_LINES[key][1]) +
+    bi(line[0], line[1]) +
     '</small></span></button>'
   );
 }
@@ -152,7 +163,7 @@ function townPick(key) {
 
 function townCards() {
   const generated = ['auto', ...Object.keys(TOWN_STYLES)];
-  const real = REAL_TOWNS.map((t) => t.id).filter((id) => TOWN_LINES[id]);
+  const real = REAL_TOWNS.map((t) => t.id);
   $('townGrid').innerHTML =
     generated.map(townCard).join('') +
     '<p class="townGroup">' +
@@ -171,6 +182,11 @@ function townCards() {
 
 export function seedUiInit() {
   if (!$('townGrid')) return;
+  if (/[?&](town|seed)=/.test(location.search)) {
+    const here = realTown();
+    SIM.opt.town = here ? here.id : 'auto';
+    saveOpt();
+  }
   townCards();
   $('menuOsm').innerHTML = OSM;
   const kp = $('seedKeep');
@@ -185,6 +201,6 @@ export function seedUiInit() {
   if (go)
     setTimeout(() => {
       seedDrives = 0;
-      APP.startDrive(go);
+      APP.startDrive('exam');
     }, 300);
 }
