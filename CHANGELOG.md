@@ -40,9 +40,9 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
   indicator, speed, right of way, pedestrian and so on), a coloured stripe for how bad it is and a title of two to
   five words ("Schulterblick vergessen"). Up to three cards show at once, all the same size and stacked from the top,
   the newest first; serious mistakes stay longer, and the same mistake twice counts up (×2) instead of adding a card.
-- The fault counter shows in the test too: minor and serious faults with icons and words, and a face that shows how
-  the drive is going (happy with no faults, calm with minor ones, worried when borderline, sad when failed). A rising
-  count pops once, and it shows clearly when the test is failed.
+- The fault counter shows in the test too, kept simple: a face that shows how the drive is going (happy with no
+  faults, calm with minor ones, worried when borderline, sad when failed), and the minor and serious faults with an
+  icon and a word. A rising count pops once. No red panels or banners.
 - The examiner card shows a big direction icon.
 - The dashboard bar shows real warning-light icons (low beam, wipers, ABS, handbrake, indicators).
 - Big keycap prompts show which key to press (handbrake, lights, indicator, look keys).
