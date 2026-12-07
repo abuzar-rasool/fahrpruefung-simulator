@@ -1249,6 +1249,51 @@ export function pickBasicTasks(R, sites) {
   return { mid: pool.slice(0, 2), last };
 }
 
+export class OpenList {
+  constructor() {
+    this.heap = [];
+    this.count = 0;
+  }
+  get size() {
+    return this.heap.length;
+  }
+  before(a, b) {
+    return a.d < b.d || (a.d === b.d && a.seq < b.seq);
+  }
+  push(item) {
+    item.seq = this.count++;
+    const h = this.heap;
+    let k = h.length;
+    h.push(item);
+    while (k > 0) {
+      const up = (k - 1) >> 1;
+      if (!this.before(h[k], h[up])) break;
+      [h[k], h[up]] = [h[up], h[k]];
+      k = up;
+    }
+  }
+  pop() {
+    const h = this.heap;
+    const top = h[0];
+    const last = h.pop();
+    if (h.length) {
+      h[0] = last;
+      let k = 0;
+      for (;;) {
+        const l = 2 * k + 1;
+        const r = l + 1;
+        let m = k;
+        if (l < h.length && this.before(h[l], h[m])) m = l;
+        if (r < h.length && this.before(h[r], h[m])) m = r;
+        if (m === k) break;
+        [h[k], h[m]] = [h[m], h[k]];
+        k = m;
+      }
+    }
+    return top;
+  }
+}
+
 function genRoute(seed) {
   const M = MAP;
   const R = mulberry32((seed * 31337 + 7) | 0);
@@ -1266,55 +1311,51 @@ function genRoute(seed) {
       noise[e.id] = 0.15 * noise[e.id] + 0.85 * (hyp(p.x - f.x, p.z - f.z) / far);
     }
   }
-  const key = (e, i) => e.id + '|' + i;
+  const edges = M.edgeList;
+  const index = new Map(edges.map((e, k) => [e, k]));
+  const factor = (e) => (spread ? 0.45 + 1.6 * noise[e.id] : 0.85 + 0.3 * noise[e.id]);
+  const base = Float64Array.from(edges, (e) => (e.len / (Math.min(e.limit, 100) / 4.5)) * factor(e));
   const path = (from, goal) => {
-    const k0 = key(from.e, from.i);
-    const dist = new Map([[k0, 0]]);
-    const prev = new Map();
-    const open = [{ e: from.e, i: from.i, d: 0 }];
-    while (open.length) {
-      let bi = 0;
-      for (let k = 1; k < open.length; k++) if (open[k].d < open[bi].d) bi = k;
-      const s = open.splice(bi, 1)[0];
-      const sk = key(s.e, s.i);
-      if (s.d > dist.get(sk)) continue;
-      if (sk !== k0 && goal(s.e, s.i)) {
-        const steps = [];
-        let k = sk;
-        while (prev.has(k)) {
-          const p = prev.get(k);
-          steps.unshift(p.step);
-          k = p.from;
-        }
-        return { steps, end: { e: s.e, i: s.i }, cost: s.d };
+    const k0 = index.get(from.e) * 2 + from.i;
+    const dist = new Float64Array(edges.length * 2).fill(Infinity);
+    const prev = new Int32Array(edges.length * 2).fill(-1);
+    const via = new Array(edges.length * 2);
+    dist[k0] = 0;
+    const open = new OpenList();
+    open.push({ k: k0, d: 0 });
+    const relax = (s, k, node, cost) => {
+      const d = s.d + cost;
+      if (!(dist[k] <= d)) {
+        dist[k] = d;
+        prev[k] = s.k;
+        via[k] = node;
+        open.push({ k, d });
       }
-      const n = eN(s.e, s.i);
-      const push = (e, i, step, cost) => {
-        const k = key(e, i);
-        const d = s.d + cost;
-        if (!(dist.get(k) <= d)) {
-          dist.set(k, d);
-          prev.set(k, { from: sk, step });
-          open.push({ e, i, d });
-        }
-      };
+    };
+    while (open.size) {
+      const s = open.pop();
+      const se = edges[s.k >> 1];
+      const si = s.k & 1;
+      if (s.d > dist[s.k]) continue;
+      if (s.k !== k0 && goal(se, si)) {
+        const steps = [];
+        for (let k = s.k; prev[k] !== -1; k = prev[k])
+          steps.unshift(
+            via[k] === 'RE1' ? { node: 'RE1', out: 'r2', ab: true } : { node: via[k], out: edges[k >> 1].id },
+          );
+        return { steps, end: { e: se, i: si }, cost: s.d };
+      }
+      const n = eN(se, si);
       if (n.id === 'RE1') {
-        push(M.edges.r2, 0, { node: 'RE1', out: 'r2', ab: true }, 70);
+        relax(s, index.get(M.edges.r2) * 2, 'RE1', 70);
         continue;
       }
-      for (const c of n.connMap[s.e.id] || []) {
+      for (const c of n.connMap[se.id] || []) {
         const on = eN(c.out, c.outIdx);
         if (c.out.dead || on.type === 'portal' || on.type === 'deadend') continue;
-        if (c.turn !== 'straight' && n.type !== 'pass' && s.e.core.len < 36) continue;
-        push(
-          c.out,
-          c.outIdx,
-          { node: n.id, out: c.out.id },
-          (c.out.len / (Math.min(c.out.limit, 100) / 4.5)) *
-            (spread ? 0.45 + 1.6 * noise[c.out.id] : 0.85 + 0.3 * noise[c.out.id]) +
-            (uses[c.out.id] || 0) * 60 +
-            (c.turn === 'straight' ? 2 : 6),
-        );
+        if (c.turn !== 'straight' && n.type !== 'pass' && se.core.len < 36) continue;
+        const k = index.get(c.out) * 2 + c.outIdx;
+        relax(s, k, n.id, base[k >> 1] + (uses[c.out.id] || 0) * 60 + (c.turn === 'straight' ? 2 : 6));
       }
     }
     return null;

@@ -211,16 +211,28 @@ The A 3 has no speed limit here and 3–4 lanes.
   exactly from run to run; frame times move by about ±0.5 ms.
 - The screenshot tool fixes the wall clock in the page (the cockpit clock and date) and removes moving traffic;
   repeated runs differ by at most 0.4 % of the pixels.
-- Building one generated town takes 1.6–6 s, most of it in the `path` Dijkstra and its open-list `push` in
-  `genRoute` (`js/core/map.js`). That is the first target of Phase 1.
+- Building one generated town takes about 0.22–0.29 s of CPU (median, M1 Pro); the 1.6–6 s first measured were
+  wall time on a heavily loaded machine. Most of it is the `path` search in `genRoute` (`js/core/map.js`).
 - The town fingerprints cover generated towns only and must stay byte-identical on every branch. The drive traces
   change on purpose when the traffic or the demonstration driver changes: then rewrite them in the same commit.
 - Real-town screenshots and bench rows are informational: other branches change the real-town data and will
   rewrite them. `npm run screens` fails only for the generated town.
-- Each drive trace runs in its own worker thread: the simulation keeps state between drives in one process
-  (`TR.nextId`, `TR.abGapE`, `TR.abGapW` are not reset by `trafficInit`), so a second drive in the same process
-  differs from a first one. Fix this in Phase 1 (and the order dependence in `test/integration/demo-drive.test.js`
-  with it).
+- Each drive trace runs in its own worker thread. Phase 0 found that the simulation kept state between drives in one
+  process (`TR.nextId`, `TR.abGapE`, `TR.abGapW`, `TR.bus` were not reset by `trafficInit`); Phase 1 fixed it.
+
+## Phase 1: progress
+
+- **Drives start clean.** `trafficInit` resets `TR.nextId`, `TR.abGapE`, `TR.abGapW` and `TR.bus`. Five full
+  demonstration drives one after another in one process now give exactly the hashes of fresh processes
+  (`test/fingerprints/drives.json` unchanged); `test/unit/drive-reset.test.js` guards it, and
+  `test/integration/demo-drive.test.js` passes (5 of 5).
+- **Faster route search, same routes.** `path` in `genRoute` uses `OpenList`, a binary heap ordered by cost and then
+  by insertion order (exactly the order the old linear open list took), arrays indexed by edge and lane instead of
+  string-keyed maps, and the edge cost without the per-run part computed once per route. All 800 generated-town
+  fingerprints are unchanged (`npm run test:towns`), and the routes of Offenbach and Hanau (seeds 1, 2, 3, 7, 42)
+  are unchanged. CPU per town (40 towns, seeds 1–10 × 4 styles, two interleaved runs): mean 264–316 ms → 147–196 ms,
+  median 224–290 ms → 126–162 ms (about 1.7 × faster). The heap alone did not help on today's small graphs (a few
+  hundred lane states); the arrays and the cached costs did. The heap is what keeps the search fast on the city graph.
 
 ## Fidelity: how close Offenbach is to the real world
 
