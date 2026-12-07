@@ -702,11 +702,7 @@ function realLayout(T, seed, h) {
         .sort((a, b) => a[0] - b[0])
         .map((q) => q[1])[0]
     : null;
-  if (schoolE) {
-    schoolE.school = true;
-    schoolE.limit = 30;
-    schoolE.zebra = Math.round(mid(schoolE) + 6);
-  }
+  if (schoolE) schoolE.zebra = Math.round(mid(schoolE) + 6);
 
   const plain = shuf(plainZ().filter((e) => !e.school && shapeLen(e) > 96));
   const take = () => plain.pop();
@@ -723,10 +719,6 @@ function realLayout(T, seed, h) {
       e = i === 0 && towns.length ? towns[0] : take();
       if (!e) continue;
       e.narrow = { s0: mid(e) - 13, s1: mid(e) + 13, side: ch(0.5) ? 1 : -1, site: true };
-      if (e.kind === 'town') {
-        e.limit = 30;
-        e.temp = true;
-      }
     }
   }
   const lights = Object.values(M.nodes).filter((n) => n.type === 'light');
@@ -785,8 +777,7 @@ function realLayout(T, seed, h) {
     oneway: oneways.length ? oneways[Math.floor(R() * oneways.length)].id : null,
   };
   M.edges.l2.cond = { v: 70, when: 'wet' };
-  const night = mains.filter((e) => !e.zebra && !e.bus);
-  if (night.length) night[Math.floor(mulberry32((seed * 97 + 3) | 0)() * night.length)].cond = { v: 30, when: 'night' };
+  for (const [i, v, plate, late] of T.conds || []) M.edges['q' + i].cond = { v, when: 'day', plate, late: !!late };
   M.info = { mir: 1, cols: [], rows: [], rt: [], town: T.id, attribution: T.attribution };
   return true;
 }
@@ -1650,9 +1641,13 @@ export function kerbFree(e, s, sd, m) {
   return true;
 }
 
-const condHolds = (when, env) => !!env && ((when === 'wet' && !!env.wet) || (when === 'night' && env.time === 'nacht'));
+const condHolds = (cond, env) =>
+  !!env &&
+  ((cond.when === 'wet' && !!env.wet) ||
+    (cond.when === 'night' && env.time === 'nacht') ||
+    (cond.when === 'day' && (env.time === 'tag' || (cond.late && env.time === 'abend'))));
 export function limitNow(e, env) {
-  return e.cond && condHolds(e.cond.when, env) ? Math.min(e.limit, e.cond.v) : e.limit;
+  return e.cond && condHolds(e.cond, env) ? Math.min(e.limit, e.cond.v) : e.limit;
 }
 
 export function guessConn(n, e, ind) {
