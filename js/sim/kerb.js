@@ -49,7 +49,18 @@ function wheelAt(x, z, h, k) {
   return { x: x + c * lon - s * sd * TYRE.side, z: z + s * lon + c * sd * TYRE.side };
 }
 
-function wheelContact(edges, corners, w) {
+function streetUnder(streets, w) {
+  let street = null;
+  for (const e of streets) {
+    const c = edgeContact(e, w.x, w.z);
+    if (c && c.overlap <= 0 && (!street || c.overlap > street.overlap)) street = c;
+  }
+  return street;
+}
+
+function wheelContact(edges, streets, corners, w) {
+  const street = streetUnder(streets, w);
+  if (street) return street;
   let best = null;
   for (const e of edges) {
     const c = edgeContact(e, w.x, w.z);
@@ -93,10 +104,11 @@ function nearNode(P) {
 }
 
 function contactAt(P, node, x, z, h) {
+  const near = node || nearNode(P);
   const edges = node ? node.arms.map((a) => a.e) : P.e && !P.jx ? [P.e] : [];
-  const near = node ? null : nearNode(P);
+  const streets = near ? near.arms.map((a) => a.e) : edges;
   const corners = node ? cornerKerbs(node) : near ? liveCorners(near) : [];
-  const wheels = WHEELS.map((_, k) => wheelContact(edges, corners, wheelAt(x, z, h, k)));
+  const wheels = WHEELS.map((_, k) => wheelContact(edges, streets, corners, wheelAt(x, z, h, k)));
   let worst = wheels[0];
   for (const w of wheels) if (w.overlap > worst.overlap) worst = w;
   return { wheels, worst };
