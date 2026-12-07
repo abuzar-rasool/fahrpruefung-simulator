@@ -28,10 +28,17 @@ function pick(list) {
   return list[0][0];
 }
 
+const RANDOM_ONLY = {
+  time: [
+    ['tag', 0.75],
+    ['abend', 0.25],
+  ],
+};
+
 export function conditionFor(key) {
   const set = SIM.opt[key];
   const list = CHOICES[key];
-  return list.some(([v]) => v === set) ? set : pick(list);
+  return list.some(([v]) => v === set) ? set : pick(RANDOM_ONLY[key] || list);
 }
 
 export function rollConditions(keys = Object.keys(CHOICES)) {
