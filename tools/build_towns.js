@@ -212,7 +212,8 @@ function readOsm(data, town) {
       if (el.tags.area === 'yes' || el.tags.access === 'private' || el.tags.access === 'no') continue;
       ways.push({ nodes: el.nodes.map((id) => pts.get(id)).filter(Boolean), attr: attrsOf(el.tags) });
     }
-  return { ways, schools };
+  const signals = [...pts.values()].filter((p) => p.sig);
+  return { ways, schools, signals };
 }
 
 export function segmentGraph(ways, box) {
@@ -632,6 +633,16 @@ export function clusterClose(net, r) {
   if (pairs.length) net.merge(pairs);
 }
 
+export function markSignals(net, signals, within) {
+  const arms = net.incidence();
+  const junctions = [...net.nodes.values()].filter((n) => arms.get(n.id).length >= 3);
+  for (const p of signals) {
+    let best = null;
+    for (const n of junctions) if (dist(n, p) < within && (!best || dist(n, p) < dist(best, p))) best = n;
+    if (best) best.sig = true;
+  }
+}
+
 export function tidy(net) {
   for (let round = 0; round < 400; round++) {
     net.mergeParallel();
@@ -647,7 +658,7 @@ export function tidy(net) {
 }
 
 export function build(town, data) {
-  const { ways, schools } = readOsm(data, town);
+  const { ways, schools, signals } = readOsm(data, town);
   const g = segmentGraph(ways, town.box);
   const links = splitDualJunctions(g);
   const net = new Net(
@@ -659,6 +670,7 @@ export function build(town, data) {
   net.merge(links.filter(([a, b]) => net.nodes.has(a) && net.nodes.has(b)));
   clusterClose(net, 18);
   tidy(net);
+  markSignals(net, signals, 30);
 
   const minZ = Math.min(...[...net.nodes.values()].map((n) => n.z), ...net.edges.flatMap((e) => e.pts.map((p) => p.z)));
   const exits = [...net.nodes.values()]
