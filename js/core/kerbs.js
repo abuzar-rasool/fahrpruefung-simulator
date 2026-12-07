@@ -1,9 +1,20 @@
-import { Poly, bezQ, lineX } from './util.js';
+import { Poly, bezQ, clamp, hyp, lineX, wrapPi } from './util.js';
 
 export const KERB = { high: 0.13, drive: 0.04, ped: 0.03, zebra: 0.03, bike: 0, ramp: 0.5 };
 export const DRIVE = { w: 3.2, depth: 8 };
 const CROSS_HALF = { ped: 1.5, zebra: 2, bike: 2 };
 const EXERCISE_CLEAR = 15;
+export const DESIGN_CAR = { wheelbase: 2.63, track: 0.8, turn: 3.9 };
+export const CORNER_FIT = { pull: 2, bulge: 0.75, room: 0.2, slack: 0.03, ease: 0.02, run: 8, reach: 3 };
+const NO_FIT = { ea: 0, eb: 0, push: 0, away: null };
+const FIT_STEPS = (() => {
+  const out = [];
+  for (const ea of [0, 0.5, 1, 1.5, 2])
+    for (const eb of [0, 0.5, 1, 1.5, 2])
+      for (const push of [0, 0.1, 0.2, 0.3, 0.5, 0.75]) if (ea || eb || push) out.push({ ea, eb, push });
+  return out.sort((a, b) => a.ea + a.eb + 4 * a.push - (b.ea + b.eb + 4 * b.push));
+})();
+const SWEEP = { before: 5, after: 6, ds: 0.1, every: 0.25, look: 0.5, head: 2, side: 1, slice: 14 };
 
 function addLowered(e, s0, s1, side, kind) {
   e.lowered.push({ s0, s1, side, kind, h: KERB[kind] });
@@ -145,21 +156,189 @@ export function drivesAhead(e, idx, sFrom, dist) {
   return out.sort((a, b) => a.ahead - b.ahead);
 }
 
-export function armKerb(a, w, side) {
+export function armKerb(a, w, side, ext = 0) {
   const e = a.e;
-  const p = e.poly.at(a.end === 0 ? e.trimA : e.len - e.trimB);
+  const p = e.poly.at(a.end === 0 ? e.trimA + ext : e.len - e.trimB - ext);
   const sg = a.end === 0 ? 1 : -1;
   const d = { x: p.dx * sg, z: p.dz * sg };
   return { x: p.x - d.z * w * side, z: p.z + d.x * w * side, d };
 }
 
-export function cornerCurve(a, b, wa, wb, steps) {
-  const R = armKerb(a, wa, 1);
-  const L = armKerb(b, wb, -1);
+export function cornerCurve(a, b, wa, wb, steps, fit = NO_FIT) {
+  const R = armKerb(a, wa, 1, fit.ea);
+  const L = armKerb(b, wb, -1, fit.eb);
   const X = lineX(R, R.d, L, L.d);
   const ok =
-    X && Math.abs(R.d.x * L.d.z - R.d.z * L.d.x) > 0.2 && Math.abs(X.t + a.trim) < 40 && Math.abs(X.u + b.trim) < 40;
-  return bezQ(R, ok ? X : { x: (R.x + L.x) / 2, z: (R.z + L.z) / 2 }, L, steps);
+    X &&
+    Math.abs(R.d.x * L.d.z - R.d.z * L.d.x) > 0.2 &&
+    Math.abs(X.t + a.trim + fit.ea) < 40 &&
+    Math.abs(X.u + b.trim + fit.eb) < 40;
+  const C = ok ? X : { x: (R.x + L.x) / 2, z: (R.z + L.z) / 2 };
+  const P = fit.push ? { x: C.x + fit.away.x * fit.push * 2, z: C.z + fit.away.z * fit.push * 2 } : C;
+  return bezQ(R, P, L, steps);
+}
+
+function armSide(arm, plus) {
+  return (arm.end === 0) === plus ? 1 : -1;
+}
+
+function laneRoom(e) {
+  let room = Infinity;
+  for (const ln of e.lane || []) {
+    if (!ln) continue;
+    const q = ln.at(ln.len / 2);
+    room = Math.min(room, e.hw - e.poly.project(q.x, q.z).dist - DESIGN_CAR.track);
+  }
+  return room;
+}
+
+function wheelsAt(x, z, h, out) {
+  const c = Math.cos(h);
+  const s = Math.sin(h);
+  for (const lon of [0, DESIGN_CAR.wheelbase])
+    for (const sd of [1, -1])
+      out.push({ x: x + c * lon - s * sd * DESIGN_CAR.track, z: z + s * lon + c * sd * DESIGN_CAR.track });
+}
+
+function sweepLine(c, out) {
+  const li = c.appr || c.in.lane[c.inIdx];
+  const lo = c.out.lane[c.outIdx];
+  const pts = [];
+  for (let s = Math.max(0, li.len - SWEEP.before); s < li.len; s += 0.5) pts.push(li.at(s));
+  pts.push(...c.poly.p);
+  for (let s = 0.5; s <= Math.min(lo.len, SWEEP.after); s += 0.5) pts.push(lo.at(s));
+  const ref = new Poly(pts.map((q) => ({ x: q.x, z: q.z })));
+  for (let s = 0; s <= ref.len; s += SWEEP.every) {
+    const q = ref.at(s);
+    wheelsAt(q.x, q.z, Math.atan2(q.dz, q.dx), out);
+  }
+  const start = ref.at(0);
+  let x = start.x;
+  let z = start.z;
+  let h = Math.atan2(start.dz, start.dx);
+  let next = 0;
+  for (let t = 0; t <= ref.len; t += SWEEP.ds) {
+    const pr = ref.project(x, z);
+    const q = ref.at(pr.s);
+    const bend = ref.turn(pr.s - SWEEP.look, pr.s + SWEEP.look) / (2 * SWEEP.look);
+    const side = (x - q.x) * -q.dz + (z - q.z) * q.dx;
+    const k = clamp(
+      bend + SWEEP.head * wrapPi(Math.atan2(q.dz, q.dx) - h) - SWEEP.side * side,
+      -1 / DESIGN_CAR.turn,
+      1 / DESIGN_CAR.turn,
+    );
+    if (t >= next) {
+      wheelsAt(x, z, h, out);
+      next += SWEEP.every;
+    }
+    h += k * SWEEP.ds;
+    x += Math.cos(h) * SWEEP.ds;
+    z += Math.sin(h) * SWEEP.ds;
+  }
+}
+
+function armWindow(arm) {
+  const e = arm.e;
+  const at = arm.end === 0 ? e.trimA : e.len - e.trimB;
+  const s0 = arm.end === 0 ? at : Math.max(0, at - SWEEP.slice);
+  const s1 = arm.end === 0 ? Math.min(e.len, at + SWEEP.slice) : at;
+  return { e, arm, poly: e.poly.slice(s0, s1), flip: arm.end !== 0 };
+}
+
+function onArms(wins, w) {
+  return wins.map((win) => {
+    const pr = win.poly.project(w.x, w.z);
+    const into = win.flip ? win.poly.len - pr.s : pr.s;
+    const inside = pr.s > 1e-3 && pr.s < win.poly.len - 1e-3;
+    return { into: inside ? into : -1, side: pr.d >= 0 ? 1 : -1, dist: pr.dist };
+  });
+}
+
+function sweptWheels(n) {
+  const raw = [];
+  for (const c of n.conns || []) if (!c.bike) sweepLine(c, raw);
+  const wins = n.arms.map(armWindow);
+  return raw.map((w) => {
+    const arms = onArms(wins, w);
+    const road = arms.some((r, k) => r.into >= 0 && r.dist <= wins[k].e.hw);
+    return { x: w.x, z: w.z, arms, road };
+  });
+}
+
+function cornerOverlap(n, i, fit, wheels, stop) {
+  const K = n.arms.length;
+  const a = n.arms[i];
+  const j = (i + 1) % K;
+  const b = n.arms[j];
+  const poly = new Poly(cornerCurve(a, b, a.e.hw, b.e.hw, 16, fit));
+  const out = -Math.sign(poly.project(n.x, n.z).d) || 1;
+  const sides = [
+    [i, a, armSide(a, true), fit.ea],
+    [j, b, armSide(b, false), fit.eb],
+  ];
+  let most = -Infinity;
+  for (const w of wheels) {
+    if (w.road) continue;
+    let o = -Infinity;
+    const pr = poly.project(w.x, w.z);
+    if (pr.s >= 0.05 && pr.s <= poly.len - 0.05 && pr.dist <= CORNER_FIT.reach) o = pr.d * out;
+    for (const [k, arm, side, ext] of sides) {
+      const r = w.arms[k];
+      if (!arm.e.sw || r.into < ext || r.into > ext + CORNER_FIT.run || r.side !== side) continue;
+      if (r.dist <= arm.e.hw + arm.e.sw + CORNER_FIT.reach) o = Math.max(o, r.dist - arm.e.hw);
+    }
+    if (o > most) {
+      most = o;
+      if (most > stop) return most;
+    }
+  }
+  return most;
+}
+
+const FITS = new WeakMap();
+export function cornerFits(n) {
+  let fits = FITS.get(n);
+  if (fits) return fits;
+  fits = n.arms.map(() => NO_FIT);
+  FITS.set(n, fits);
+  const K = n.arms.length;
+  if (n.type === 'roundabout' || K < 2 || !n.conns) return fits;
+  let wheels = null;
+  for (let i = 0; i < K; i++) {
+    const a = n.arms[i];
+    const b = n.arms[(i + 1) % K];
+    if (!a.e.sw && !b.e.sw) continue;
+    if (K === 2 && Math.abs(a.d.x * b.d.x + a.d.z * b.d.z) > 0.95) continue;
+    wheels = wheels || sweptWheels(n);
+    const R = armKerb(a, a.e.hw, 1);
+    const L = armKerb(b, b.e.hw, -1);
+    const mx = (R.x + L.x) / 2 - n.x;
+    const mz = (R.z + L.z) / 2 - n.z;
+    const ml = hyp(mx, mz) || 1;
+    const away = { x: mx / ml, z: mz / ml };
+    const need = -Math.min(CORNER_FIT.room, laneRoom(a.e), laneRoom(b.e)) + CORNER_FIT.ease;
+    if (cornerOverlap(n, i, NO_FIT, wheels, need + CORNER_FIT.slack) <= need + CORNER_FIT.slack) continue;
+    for (const step of FIT_STEPS) {
+      const fit = { ...step, away };
+      if (cornerOverlap(n, i, fit, wheels, need) <= need) {
+        fits[i] = fit;
+        break;
+      }
+    }
+  }
+  return fits;
+}
+
+export function mouthExt(e, end, side) {
+  const n = end === 0 ? e.na : e.nb;
+  if (!n || !n.arms || !e.sw) return 0;
+  const K = n.arms.length;
+  const i = n.arms.findIndex((a) => a.e === e && a.end === end);
+  if (i < 0) return 0;
+  const fits = cornerFits(n);
+  const a = n.arms[i];
+  if (armSide(a, true) === side) return fits[i].ea;
+  return fits[(i + K - 1) % K].eb;
 }
 
 export function cornerKerbs(n) {
@@ -172,7 +351,7 @@ export function cornerKerbs(n) {
       const b = n.arms[(i + 1) % K];
       if (!a.e.sw && !b.e.sw) continue;
       if (K === 2 && Math.abs(a.d.x * b.d.x + a.d.z * b.d.z) > 0.95) continue;
-      const poly = new Poly(cornerCurve(a, b, a.e.hw, b.e.hw, 16));
+      const poly = new Poly(cornerCurve(a, b, a.e.hw, b.e.hw, 16, cornerFits(n)[i]));
       const out1 = -Math.sign(poly.project(n.x, n.z).d) || 1;
       out.push({ a: a.e, b: b.e, poly, out: out1 });
     }
