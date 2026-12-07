@@ -2687,7 +2687,7 @@ const boxWord = (n) => (n.arms.length > 3 ? 'Kreuzung' : 'Einmündung');
 export function jamCheck(dt) {
   const P = EX.P;
   jamExplain();
-  const on = jamStep(dt, P, EX.plan, EX.mode);
+  const on = EX.task && !JAM.on ? null : jamStep(dt, P, EX.plan, EX.mode);
   if (on) {
     EX.seen.sit_jam = true;
     JAM.sayAt = { node: on.node, t: EX.t };
