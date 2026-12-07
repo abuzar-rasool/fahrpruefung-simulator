@@ -5,6 +5,13 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ## Unreleased
 
 ### Changed
+- **More traffic in town, like a normal weekday.** The moving cars now stay around you: they come in 160–450 m
+  away, out of sight (never in the windscreen closer than 410 m), and leave when they are more than 540 m away
+  beside or behind you, or 900 m ahead, instead of being spread over the whole map.
+  How many there are depends on the roads near you: most on main roads, fewer in 30 zones, a few oncoming cars on the
+  Landstraße. In town you now meet about one and a half to two times as many moving cars as before in the generated
+  towns and about two and a half to three times as many in Offenbach and Hanau. The Autobahn keeps its own traffic.
+- **Random traffic is normal or busy**, never light. Light traffic can still be chosen in the settings.
 - **Easier car handling with the keyboard**, with the same car (turning circle, steering ratio, engine, grip). The
   steering is quicker at junctions (full lock in 1.15 s instead of 1.6 s) and comes back faster after a turn. A held
   steer key no longer corners hard enough to give the cornering-speed fault, also while braking (4.0 m/s² at every
@@ -88,6 +95,24 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
   Offenbach); real-town routes now skip turns with a radius under 1.5 m.
 
 ### Fixed
+- A car on a side road no longer takes your right of way while you wait, as you must, for pedestrians, a cyclist, a
+  zebra or an oncoming car, nor in the first seconds after they passed. When a car does go first because you stood
+  still, it stops again if you start after all.
+- An emergency vehicle that cannot finish passing before the next junction drops back behind you instead of driving
+  next to you; it no longer slides sideways or turns on the spot when it stands, and it pulls back in only with half
+  the speedometer in metres in front of you. The car in front never brakes hard just after it pulled in in front of
+  you, and an emergency vehicle that cuts in is not counted as "following too closely" for the first seconds.
+- No new car comes down the side street that is kept empty for reversing round a corner or turning round.
+- A car waiting at a traffic light to turn left across busy oncoming traffic now clears the junction early in the amber
+  phase, once the oncoming cars stop, so you no longer wait behind it for several light cycles. It never does this
+  while you come from the cross road.
+- New cars no longer appear on a zebra, on a level crossing, next to pedestrians or next to the bus.
+- Cars and cyclists left over from an old situation go away only when you cannot see them.
+- A parked car no longer pulls out into a car that is just driving past it (the two cars could get stuck in each
+  other and block the road).
+- Pedestrians at a side-road crossing no longer lock a junction: cars stop before their crossing instead of on it,
+  and when a standing car blocks the crossing, the pedestrians walk around it. Before, the learner could wait for
+  them for the rest of the exam.
 - A town picked in the menu, or a model-drive restart after the pick, no longer drives the new town's roads inside
   the old town's houses: the drive always reloads into the town that was built.
 - After "Getting your drive ready", a setup step that is not done yet no longer opens on top of the running drive;
