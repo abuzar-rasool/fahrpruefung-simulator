@@ -366,6 +366,7 @@ function leftTurnAtLight() {
         if (c.bike || c.turn !== 'left') continue;
         const o = all.find((x) => !x.bike && x.turn === 'straight' && yieldsTo(c, x));
         if (!o) continue;
+        const across = all.find((x) => !x.bike && n.groups[0].includes(x.in.id) !== n.groups[0].includes(c.in.id));
         let amber = null;
         let green = null;
         for (let t = 0; t < 120; t += 0.25) {
@@ -373,7 +374,9 @@ function leftTurnAtLight() {
           if (st === 'y' && amber == null) amber = t + 0.5;
           if (st === 'g' && green == null) green = t + 0.5;
         }
-        return { n, c, o, amber, green };
+        let amberEnd = amber;
+        while (sigState(n, c.in.id, amberEnd, 'left') === 'y') amberEnd += 0.05;
+        return { n, c, o, across, amber, amberEnd, green };
       }
     }
   }
@@ -398,5 +401,26 @@ test('traffic light: a car waiting to turn left clears the junction on amber onc
     1,
     'a car that only waited for red does not go on amber',
   );
+  TR.veh = [];
+});
+
+test('traffic light: a waiting left-turner does not start on amber when the light turns red before it is through', () => {
+  const { n, c, o, amberEnd } = leftTurnAtLight();
+  TR.player = null;
+  TR.peds = [];
+  TR.veh = [coming(n, o, 40, 12)];
+  TR.time = amberEnd - 1;
+  assert.equal(mustWait(car({ v: 0, waiting: true, waitT: 8 }), n, c, 0.5, DT), 1);
+  TR.veh = [];
+});
+
+test('traffic light: a waiting left-turner does not clear on amber while the learner comes from the cross road', () => {
+  const { n, c, o, across, amber } = leftTurnAtLight();
+  TR.peds = [];
+  TR.veh = [coming(n, o, 40, 12)];
+  TR.time = amber;
+  TR.player = Object.assign(standingLearner(n, across), { apDist: 60, v: 12 });
+  assert.equal(mustWait(car({ v: 0, waiting: true, waitT: 8 }), n, c, 0.5, DT), 1);
+  TR.player = null;
   TR.veh = [];
 });

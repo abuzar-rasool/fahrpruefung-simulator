@@ -328,13 +328,21 @@ function yieldBackGap(v) {
   return gap > (v.v * v.v) / 9 ? gap : 1e9;
 }
 
+function learnerComesAcross(n, c) {
+  const P = TR.player;
+  const pc = P && learnerConnAt(P, n);
+  if (!pc || pc.in === c.in) return false;
+  const across = n.groups[0].includes(pc.in.id) !== n.groups[0].includes(c.in.id);
+  return across && (P.jn === n || P.apDist < 120);
+}
 const leftTurnerClears = (v, n, c, front) =>
   c.turn === 'left' &&
   v.waiting &&
   v.waitT > 0 &&
   front < 2.5 &&
   sigState(n, c.in.id, TR.time, c.turn) === 'y' &&
-  sigState(n, c.in.id, TR.time + 2, c.turn) === 'y';
+  sigState(n, c.in.id, TR.time + 2, c.turn) === 'y' &&
+  !learnerComesAcross(n, c);
 const stopsAtLight = (W, n, apC, apD) =>
   sigState(n, apC.in.id, TR.time, apC.turn) !== 'g' && (W.isPlayer ? W.v < 0.3 : apD > (W.v * W.v) / 6 + 1);
 export function mustWait(v, n, c, front, dt) {
