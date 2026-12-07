@@ -1,6 +1,7 @@
 import { RNG, clamp, hyp, kmh, ms, pick, rand, wrapPi } from '../core/util.js';
 import { AB, MAP, guessConn, limitNow, locate, sigState, yieldsTo } from '../core/map.js';
 import { SIM } from '../core/state.js';
+import { closureProps, closuresOf } from '../core/closures.js';
 import { loweredFree } from '../core/kerbs.js';
 
 export const TR = {
@@ -64,13 +65,13 @@ export function mkVeh(type) {
 export const laneOf = (v, e, idx) => (v.type === 'bike' && !v.carLane ? e.blane[idx] : e.lane[idx]);
 export const endNode = (e, idx) => (idx === 0 ? e.nb : e.na);
 
-function chooseNext(v) {
+export function chooseNext(v) {
   const n = endNode(v.e, v.idx);
   if (v.type === 'bike' && !v.carLane) {
     v.next = n.bconnMap ? n.bconnMap[v.e.id] || null : null;
     return;
   }
-  const list = ((n.connMap && n.connMap[v.e.id]) || []).filter((c) => !c.out.noAI);
+  const list = ((n.connMap && n.connMap[v.e.id]) || []).filter((c) => !c.out.noAI && !c.closed);
   if (!list.length) {
     v.next = null;
     return;
@@ -260,12 +261,25 @@ function narrowBusyFrom(e, idx) {
   const P = TR.player;
   return !!(P && P.e === e && !P.jx && P.dir !== idx && inside(P.es));
 }
-function turnCrossGap(v, e) {
+function turnCrossGap(v, e, ready = false) {
   let gap = 1e9;
   for (const p of TR.peds) {
     if (!p.turnCross || p.e !== e || p.state === 'leave') continue;
+    if (ready && p.state !== 'kerb' && p.state !== 'cross') continue;
     const cs = v.idx === 0 ? p.cs - e.trimA : e.len - e.trimB - p.cs;
     const g = cs - 3 - v.s - v.len / 2;
+    if (g > -1.5) gap = Math.min(gap, Math.max(g, 0));
+  }
+  return gap;
+}
+function turnCrossGapAhead(v) {
+  const c = v.conn;
+  const e = c.out;
+  let gap = 1e9;
+  for (const p of TR.peds) {
+    if (!p.turnCross || p.e !== e || (p.state !== 'kerb' && p.state !== 'cross')) continue;
+    const cs = c.outIdx === 0 ? p.cs - e.trimA : e.len - e.trimB - p.cs;
+    const g = c.poly.len - v.s + cs - 3 - v.len / 2;
     if (g > -1.5) gap = Math.min(gap, Math.max(g, 0));
   }
   return gap;
@@ -543,7 +557,15 @@ export function stepVeh(v, dt) {
       if (g > -1.5 && zebraBusy(e)) stopGap = Math.min(stopGap, Math.max(g, 0));
     }
     if (v.type !== 'bike' && v.waiting) stopGap = Math.min(stopGap, turnCrossGap(v, e));
+    else if (v.isGhost) {
+      const g = turnCrossGap(v, e, true);
+      if (g >= (v.v * v.v) / 7 - 0.5) stopGap = Math.min(stopGap, g);
+    }
   } else {
+    if (v.isGhost && v.conn.turn !== 'straight' && v.conn.out) {
+      const g = turnCrossGapAhead(v);
+      if (g >= (v.v * v.v) / 7 - 0.5) stopGap = Math.min(stopGap, g);
+    }
     if (isFinite(v.conn.vmax)) v0 = Math.min(v0, v.conn.vmax);
     if (v.conn.node.type === 'roundabout') v.ind = v.conn.poly.len - v.s < 14 ? 1 : 0;
   }
@@ -774,6 +796,7 @@ function ringStep(P, dt) {
   for (let k = 0; k < Math.min(2, missing); k++) ringPlace(P, RING.near, true);
 }
 export function trafficInit(player) {
+  closuresOf(MAP);
   TR.nextId = 1;
   TR.abGapE = 150;
   TR.abGapW = 150;
@@ -967,6 +990,7 @@ export function trafficInit(player) {
       TR.train.cx = p.x;
     }
   }
+  TR.parked.push(...closureProps(MAP));
   abInit();
   if (player) ringFill(player);
 }
