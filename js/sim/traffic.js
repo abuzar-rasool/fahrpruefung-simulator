@@ -401,7 +401,7 @@ export function stepVeh(v, dt) {
       const g = zs - 3.5 - v.s - v.len / 2;
       if (g > -1.5 && zebraBusy(e)) stopGap = Math.min(stopGap, Math.max(g, 0));
     }
-    if (v.type !== 'bike') stopGap = Math.min(stopGap, turnCrossGap(v, e));
+    if (v.type !== 'bike' && v.waiting) stopGap = Math.min(stopGap, turnCrossGap(v, e));
   } else {
     if (isFinite(v.conn.vmax)) v0 = Math.min(v0, v.conn.vmax);
     if (v.conn.node.type === 'roundabout') v.ind = v.conn.poly.len - v.s < 14 ? 1 : 0;
