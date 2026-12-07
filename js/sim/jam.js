@@ -1,6 +1,6 @@
-import { hyp, mulberry32 } from '../core/util.js';
+import { hyp, mulberry32, wrapPi } from '../core/util.js';
 import { MAP, realTown, sigState } from '../core/map.js';
-import { TR, endNode, mkVeh, placeOnLane } from './traffic.js';
+import { TR, endNode, exitFull, mkVeh, placeOnLane } from './traffic.js';
 
 export const JAM_RATE = 0.5;
 export const JAM_FREE_CHANCE = 0.1;
@@ -10,7 +10,11 @@ const KINDS = ['town', 'main', 'zone'];
 const CAR_GAP = 6;
 const STAGE_NEAR = 60;
 const STAGE_FAR = 260;
-const GREEN_SOON = 7;
+const ROOM_OPENS = [8, 12];
+const IN_VIEW = 0.95;
+const VIEW_FAR = 200;
+const AT_LINE = 12;
+const SECOND_IN_LINE = 25;
 
 export const JAM = {
   drives: 0,
@@ -138,13 +142,18 @@ function retarget(plan) {
   JAM.step = pickJamStep(plan, JAM.rng, Math.max(2, j + 1));
 }
 
+function inView(P, c) {
+  const q = c.out.lane[c.outIdx].at(3);
+  return Math.abs(wrapPi(Math.atan2(q.z - P.z, q.x - P.x) - P.h)) < IN_VIEW;
+}
+
 function stageOnRoute(P, plan) {
   const j = plan.indexOf(JAM.step);
   if (j < 0) {
     JAM.step = pickJamStep(plan, JAM.rng);
     return null;
   }
-  if (j > 2) return null;
+  if (j > 3) return null;
   const st = JAM.step;
   const n = MAP.nodes[st.node];
   const inE = j === 0 ? P.lastEdge || P.e : MAP.edges[plan[j - 1].out];
@@ -161,6 +170,7 @@ function stageOnRoute(P, plan) {
     retarget(plan);
     return null;
   }
+  if (d < VIEW_FAR && inView(P, c)) return null;
   const on = stageJam(n, c, JAM.rng);
   if (on) {
     on.step = st;
@@ -172,13 +182,19 @@ function stageOnRoute(P, plan) {
 function stageFree(P, plan) {
   const n = P.apNode;
   const st = plan[0];
-  if (!n || P.jx || !st || st.node !== n.id || JAM.triedNode === n || P.apDist < STAGE_NEAR) return null;
+  if (!n || P.jx || plan.length !== 1 || st.node !== n.id || JAM.triedNode === n) return null;
   if (TR.time - JAM.lastT < 150) return null;
+  const c0 = connOf(n, P.e, st.out);
+  if (!c0) return null;
   JAM.triedNode = n;
-  const c = connOf(n, P.e, st.out);
-  if (!jamFits(n, P.e, c) || JAM.rng() >= JAM_FREE_CHANCE) return null;
-  const on = stageJam(n, c, JAM.rng);
-  if (on) on.step = st;
+  const m = endNode(c0.out, c0.outIdx);
+  const fit = (m.connMap[c0.out.id] || []).filter((c) => jamFits(m, c0.out, c) && !inView(P, c));
+  if (!fit.length || JAM.rng() >= JAM_FREE_CHANCE) return null;
+  const c = fit[Math.floor(JAM.rng() * fit.length)];
+  const on = stageJam(m, c, JAM.rng);
+  if (!on) return null;
+  on.step = { node: m.id, out: c.out.id };
+  plan.push(on.step);
   return on;
 }
 
@@ -187,6 +203,19 @@ function release(J) {
   JAM.on = null;
   JAM.lastT = TR.time;
 }
+
+const firstWaitsForRoom = (J) =>
+  TR.veh.some(
+    (W) =>
+      !W.jam &&
+      W.apNode === J.node &&
+      W.apConn &&
+      W.apConn.out === J.conn.out &&
+      W.apConn.outIdx === J.conn.outIdx &&
+      W.v < 0.5 &&
+      W.apDist < 3 &&
+      exitFull(W, W.apConn),
+  );
 
 function releaseCheck(dt, P, plan) {
   const J = JAM.on;
@@ -197,9 +226,14 @@ function releaseCheck(dt, P, plan) {
     return;
   }
   const inside = !!P.jx && P.jx.node === n;
-  const before = !P.jx && P.apNode === n && P.apDist > -3 && P.apDist < 60;
+  const before =
+    !P.jx &&
+    P.apNode === n &&
+    P.apDist > -3 &&
+    (P.apDist < AT_LINE || (P.apDist < SECOND_IN_LINE && firstWaitsForRoom(J)));
   J.standT = before && P.v < 0.5 ? J.standT + dt : before ? J.standT : 0;
-  const greenSoon = n.type !== 'light' || (P.e && sigState(n, P.e.id, TR.time + GREEN_SOON, J.conn.turn) === 'g');
+  const greenSoon =
+    n.type !== 'light' || (!!P.e && ROOM_OPENS.every((t) => sigState(n, P.e.id, TR.time + t, J.conn.turn) === 'g'));
   J.boxT = inside && P.v < 0.5 ? J.boxT + dt : 0;
   const atNode = inside || (!P.jx && P.apNode === n);
   if ((J.standT >= JAM.wait && greenSoon) || J.boxT > 2.5 || (!plan.includes(J.step) && !atNode)) release(J);

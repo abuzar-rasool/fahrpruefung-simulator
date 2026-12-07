@@ -40,6 +40,7 @@ function demoToQueue(seed, real) {
 for (const [seed, real] of [
   [7, null],
   [7, 'offenbach'],
+  [7, 'hanau'],
 ]) {
   test(`the demonstration driver waits before the junction for room beyond the queue and then drives through without a fault, ${real || 'town'} ${seed}`, () => {
     const r = demoToQueue(seed, real);
