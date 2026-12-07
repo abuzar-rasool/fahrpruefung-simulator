@@ -58,11 +58,17 @@ function survey(seed, real) {
     .map((s) => s.out + '|' + (MAP.edges[s.out].na.id === s.node ? 0 : 1))
     .filter((k) => !fromStart.has(k));
   const stuck = [];
+  const stateOf = (s) => s.out + '|' + (MAP.edges[s.out].na.id === s.node ? 0 : 1);
   for (const t of Object.values(C.traps)) {
     const n = MAP.nodes[t.node];
-    for (const c of n.connMap[t.inEdge] || [])
-      if (!c.bike && !c.closed && c.out.id !== t.edge && !reach({ e: c.out, i: c.outIdx }).has(START.edge + '|0'))
-        stuck.push(t.node + '>' + c.out.id);
+    const at = route.findIndex((s, k) => k > 0 && s.node === t.node && route[k - 1].out === t.inEdge);
+    assert.ok(at > 0, 'the trap is on the route: ' + t.node);
+    const ahead = route.slice(at + 1).filter((s) => !s.ab && MAP.edges[s.out].kind !== 'ramp');
+    for (const c of n.connMap[t.inEdge] || []) {
+      if (c.bike || c.closed || c.out.id === t.edge) continue;
+      const seen = reach({ e: c.out, i: c.outIdx });
+      if (!ahead.some((s) => seen.has(stateOf(s)))) stuck.push(t.node + '>' + c.out.id);
+    }
   }
   const signs = closureSigns(MAP);
   return {
