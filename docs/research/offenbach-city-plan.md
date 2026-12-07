@@ -238,6 +238,35 @@ The A 3 has no speed limit here and 3–4 lanes.
   median 224–290 ms → 126–162 ms (about 1.7 × faster). The heap alone did not help on today's small graphs (a few
   hundred lane states); the arrays and the cached costs did. The heap is what keeps the search fast on the city graph.
 
+## Street network towards the fidelity targets (in progress)
+
+Each step is its own commit with the report before and after (7 December 2026):
+
+| Step | Streets covered (box) | Junctions found | Speed limits | Lanes per direction | Signals found |
+|---|---|---|---|---|---|
+| Phase 0 baseline | 68.1 % | 47.3 % | 93.9 % | 39.8 % | 61.5 % |
+| Exact map shift, signals measured at stop lines | 68.1 % | 47.3 % | 93.9 % | 39.9 % | 61.5 % |
+| Dead-end streets kept | 90.8 % | 74.5 % | 96.5 % | 39.6 % | 61.5 % |
+| Signals on approaches light their junction | 90.8 % | 74.5 % | 96.5 % | 39.6 % | 84.6 % |
+| Speed and lanes matched along the street | 90.8 % | 74.5 % | 96.7 % | 39.9 % | 84.6 % |
+
+What is left, and why:
+
+- **Streets (90.8 %):** streets cut by the box edge that are one-way or shorter than 60 m are still removed
+  (Egerländer Straße, Karl-Ferdinand-Becker-Weg, Wilhelm-Weber-Weg, Am Wetterpark …); a cut street cannot end in a
+  dead end (wrong Sackgasse sign) and a portal needs room. The whole-city phase removes the box edge.
+- **Junctions (74.5 %, offset 95 % 7.5 m), lanes per direction (39.9 %), centreline offset 95 % (4.3 m):** the
+  game merges each dual carriageway into one two-way street with one lane per direction, and merges the junctions
+  of both carriageways into one. Reaching the targets needs dual carriageways (two one-way streets with a median)
+  and streets with two or more lanes per direction in town: lane changes, lane choice before junctions, the
+  examiner's lane rules, AI traffic and markings. **Owner decision needed** (scope and order).
+- **Speed limits (96.7 %):** most of the rest is limits the game invents on real streets: the school zone (30 on a
+  50 street), road works (30) and the night limit (30). **Owner decision needed:** keep these exam features on real
+  streets, or use only real ones (OSM `maxspeed:conditional`, school signs).
+- **Signals (84.6 %):** the two missing sites are pedestrian lights between junctions, which the game does not have.
+- **Left-turn lanes (0 %):** the game builds them only at signal junctions with arrow phases (`n.arrows`) on main
+  streets with a centre strip. Using OSM `turn:lanes` means giving those real junctions arrow phases.
+
 ## Fidelity: how close Offenbach is to the real world
 
 `npm run fidelity` (`node tools/fidelity.js report`) builds the Offenbach map in Node and compares it with
