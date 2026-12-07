@@ -42,6 +42,7 @@ export function playerReset(x, z, h, v) {
     ind: 0,
     yawRate: 0,
     waitT: 0,
+    heldAt: -99,
     jx: null,
     lastEdge: null,
     e: null,
