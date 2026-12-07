@@ -292,7 +292,9 @@ downloads the reference again (Overpass and the HVBG WFS, cached in the system t
 new baseline in the same commit. A third test fails when the shape of the Offenbach entry in `js/data/towns.js`
 changes (new keys or longer edge tuples): new real-world data must be wired into the check, not slip past it.
 
-How it measures (game coordinates; a game street "matches" an OSM way within 8 m):
+How it measures (game coordinates; a game street "matches" an OSM way within 8 m). The test-centre yard lane
+(`e.lot`) and its gate junction are left out of the street and junction offsets: they are a private driveway, which
+the OSM street reference (public drivable streets only) does not contain.
 
 - Street offset: the game centreline every 5 m, distance to the nearest OSM street (capped at 40 m).
 - Coverage: OSM street length every 5 m with a game street within 8 m, in the game box and in the whole city.
