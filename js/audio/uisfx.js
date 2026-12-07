@@ -18,7 +18,7 @@ const CLICK_KINDS = ['back', 'confirm', 'toggle', 'select'];
 const HOVER_GAP_MS = 40;
 const FLOOR = 0.0001;
 const MUSIC_LEVEL = 0.0065;
-const MUSIC_DUCK = 10 ** (-6 / 20);
+const UI_VOLUME = 0.8;
 const MUSIC_FADE_IN = 2;
 const MUSIC_FADE_OUT = 1.2;
 const CHORD_SECONDS = 12;
@@ -52,10 +52,8 @@ let loading = null;
 let unlocked = false;
 let bus = null;
 let noiseBuffer = null;
-let volume = 0.8;
 let music = null;
 let musicWanted = false;
-let ducked = false;
 let lastHoverAt = -1e9;
 const boundRoots = new WeakSet();
 
@@ -78,7 +76,7 @@ function uiBus() {
   if (bus && bus.ctx === context) return bus;
   const ctx = context;
   const gain = ctx.createGain();
-  gain.gain.value = volume;
+  gain.gain.value = UI_VOLUME;
   const limiter = ctx.createDynamicsCompressor();
   limiter.threshold.value = -16;
   limiter.knee.value = 10;
@@ -132,10 +130,6 @@ function loadSamples(ctx) {
     .catch(() => {});
 }
 
-export function uiSamplesReady() {
-  return loading || Promise.resolve();
-}
-
 export function uiAudioUnlock() {
   try {
     const ctx = uiAudioContext();
@@ -149,14 +143,6 @@ export function uiAudioUnlock() {
   } catch (err) {
     return null;
   }
-}
-
-export function uiVolume(v) {
-  volume = Math.min(1, Math.max(0, Number(v) || 0));
-  try {
-    if (!bus || bus.ctx !== context) return;
-    bus.gain.gain.setTargetAtTime(volume, context.currentTime, 0.05);
-  } catch (err) {}
 }
 
 function ready() {
@@ -426,7 +412,7 @@ export function uiSfx(kind) {
   } catch (err) {}
 }
 
-const musicLevel = () => (soundOn() ? 1 : 0) * (ducked ? MUSIC_DUCK : 1);
+const musicLevel = () => (soundOn() ? 1 : 0);
 
 function musicVoice(ctx, freq, index, into) {
   const pair = [
@@ -545,13 +531,6 @@ function startSynth() {
     state.ticks++;
     if (state.ticks % ticksPerChord === 0) nextChord(state);
   });
-}
-
-export function uiDuck(on) {
-  ducked = !!on;
-  try {
-    if (music) music.level.gain.setTargetAtTime(musicLevel(), music.ctx.currentTime, 0.15);
-  } catch (err) {}
 }
 
 function stopMusic(state, seconds = MUSIC_FADE_OUT) {

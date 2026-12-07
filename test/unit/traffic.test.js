@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAP, yieldsTo, sigState } from '../../js/core/map.js';
-import { TR, mustWait } from '../../js/sim/traffic.js';
+import { TR, mkVeh, mustWait, navInfo, placeOnLane, sirenAlongside, stepVeh } from '../../js/sim/traffic.js';
 import { emptyTraffic } from '../helpers/game.js';
 
 const DT = 1 / 60;
@@ -111,4 +111,316 @@ test('priority road: the car still waits when the learner is in its lane or driv
   assert.equal(mustWait(car({}), n, c, 20, DT), 2, 'learner stands in the lane');
   TR.player = learner(n, pc, r[0] - 1, 3);
   assert.equal(mustWait(car({}), n, c, 20, DT), 2, 'learner is driving into the lane');
+});
+
+function learnerTurnsAcrossSideRoad() {
+  for (const seed of SEEDS) {
+    emptyTraffic(seed);
+    for (const n of MAP.nodeList) {
+      if (n.type !== 'prio' || n.stop.length) continue;
+      const all = Object.values(n.connMap).flat();
+      for (const pc of all) {
+        if (pc.bike || pc.turn === 'straight' || !n.prio.includes(pc.in.id) || !pc.out.sw) continue;
+        const c = all.find(
+          (x) =>
+            !x.bike &&
+            x.out !== pc.out &&
+            !n.prio.includes(x.in.id) &&
+            yieldsTo(x, pc) &&
+            n.cr[pc.id + '|' + x.id] &&
+            x.in.lane[x.inIdx].len > 30,
+        );
+        if (c) return { n, c, pc };
+      }
+    }
+  }
+  throw new Error('no priority-road turn across a side road found');
+}
+const standingLearner = (n, pc) => ({
+  isPlayer: true,
+  apNode: n,
+  apConn: pc,
+  apDist: 0.5,
+  jn: null,
+  conn: null,
+  v: 0,
+  waitT: 3,
+  acc: 0,
+  len: 4.3,
+  wid: 1.8,
+  x: 1e5,
+  z: 1e5,
+  h: 0,
+});
+const pedCrossing = (e, state) => ({ turnCross: true, e, state, x: 1e5, z: 1e5 });
+
+test('priority road: a car on the side road does not go first while the learner waits for pedestrians', () => {
+  const { n, c, pc } = learnerTurnsAcrossSideRoad();
+  TR.player = standingLearner(n, pc);
+  TR.time = 100;
+  TR.peds = [pedCrossing(pc.out, 'cross')];
+  const v = car({ v: 0, waitT: 10 });
+  assert.equal(mustWait(v, n, c, 0.5, DT), 2, 'the learner waits for pedestrians as the law says: keep waiting');
+  assert.equal(v.tookPrio, false);
+  TR.peds = [];
+  TR.time = 101;
+  assert.equal(mustWait(v, n, c, 0.5, DT), 2, 'the pedestrians just left: the learner may start now');
+  TR.time = 104;
+  assert.equal(mustWait(v, n, c, 0.5, DT), 0, 'the learner still stands with nothing to wait for: the car goes');
+  assert.equal(v.tookPrio, true);
+});
+
+test('priority road: a pedestrian wait from an earlier drive does not hold the cars in the next one', () => {
+  const { n, c, pc } = learnerTurnsAcrossSideRoad();
+  TR.player = Object.assign(standingLearner(n, pc), { heldAt: 500 });
+  TR.peds = [];
+  TR.time = 10;
+  assert.equal(mustWait(car({ v: 0, waitT: 10 }), n, c, 0.5, DT), 0);
+});
+
+function learnerTurnsLeftAcrossOncoming() {
+  for (const seed of SEEDS) {
+    emptyTraffic(seed);
+    for (const n of MAP.nodeList) {
+      if (n.type !== 'prio' || n.stop.length) continue;
+      const all = Object.values(n.connMap).flat();
+      for (const pc of all) {
+        if (pc.bike || pc.turn !== 'left' || !n.prio.includes(pc.in.id)) continue;
+        const oc = all.find((x) => !x.bike && x.in !== pc.in && n.prio.includes(x.in.id) && yieldsTo(pc, x));
+        const c = all.find((x) => !x.bike && !n.prio.includes(x.in.id) && yieldsTo(x, pc) && n.cr[pc.id + '|' + x.id]);
+        if (oc && c) return { n, c, pc, oc };
+      }
+    }
+  }
+  throw new Error('no left turn off a priority road with oncoming traffic found');
+}
+
+test('priority road: a car on the side road does not go first while the learner waits for oncoming cars', () => {
+  const { n, c, pc, oc } = learnerTurnsLeftAcrossOncoming();
+  TR.peds = [];
+  TR.time = 400;
+  TR.player = standingLearner(n, pc);
+  TR.veh = [coming(n, oc, 30, 12)];
+  const v = car({ id: 5, v: 0, waitT: 10 });
+  assert.equal(mustWait(v, n, c, 0.5, DT), 2, 'the learner must let the oncoming car pass first: keep waiting');
+  assert.equal(v.tookPrio, false);
+  TR.veh = [];
+  TR.time = 401;
+  assert.equal(mustWait(v, n, c, 0.5, DT), 2, 'the oncoming car just passed: the learner may start now');
+  TR.time = 404;
+  assert.equal(mustWait(v, n, c, 0.5, DT), 0, 'the oncoming car is gone and the learner still stands: the car goes');
+  TR.player = null;
+});
+
+test('priority road: a car on the side road does not go first when the learner starts to move', () => {
+  const { n, c, pc } = learnerTurnsAcrossSideRoad();
+  TR.player = Object.assign(standingLearner(n, pc), { acc: 1 });
+  TR.peds = [];
+  TR.time = 200;
+  assert.equal(mustWait(car({ v: 0, waitT: 10 }), n, c, 0.5, DT), 2);
+});
+
+test('priority road: a car that went first stops again when the learner starts after all', () => {
+  const { n, c, pc } = learnerTurnsAcrossSideRoad();
+  TR.peds = [];
+  TR.time = 300;
+  const v = mkVeh('car');
+  const lane = c.in.lane[c.inIdx];
+  placeOnLane(v, c.in, c.inIdx, lane.len - 3);
+  Object.assign(v, { next: c, commit: true, tookPrio: true, wentFirst: true, v: 2.5, aggr: false, v0f: 1 });
+  TR.veh = [v];
+  TR.player = Object.assign(standingLearner(n, pc), { v: 1.5, acc: 1, waitT: 0 });
+  const r = n.cr[pc.id + '|' + c.id];
+  for (let i = 0; i < 60 * 4; i++) {
+    navInfo(v);
+    stepVeh(v, DT);
+  }
+  const reached = v.conn === c ? v.s + v.len / 2 : 0;
+  assert.ok(
+    reached < r[0],
+    `the car drove ${reached.toFixed(1)} m into the junction, the learner's path starts at ${r[0]}`,
+  );
+  assert.ok(v.v < 0.3, 'the car stands and lets the learner go');
+  TR.veh = [];
+  TR.player = null;
+});
+
+function landRoad() {
+  emptyTraffic(7);
+  const e = MAP.edgeList.find((x) => x.kind === 'land' && !x.oneway && !x.narrow && x.rail == null && x.len > 300);
+  if (!e) throw new Error('no Landstraße found');
+  return e;
+}
+function learnerOnLane(e, s, v) {
+  const lane = e.lane[0];
+  const p = lane.at(s);
+  return {
+    isPlayer: true,
+    e,
+    dir: 0,
+    es: e.trimA + s,
+    jx: null,
+    jn: null,
+    apNode: null,
+    apConn: null,
+    apDist: lane.len - s,
+    x: p.x,
+    z: p.z,
+    h: Math.atan2(p.dz, p.dx),
+    v,
+    len: 4.3,
+    wid: 1.8,
+    acc: 0,
+  };
+}
+function sirenOn(e, s, v) {
+  const w = mkVeh('car');
+  Object.assign(w, { siren: true, aggr: false, len: 4.7, wid: 1.85, v0f: 1, T: 0.9 });
+  placeOnLane(w, e, 0, s);
+  w.v = v;
+  w.lo = e.lw;
+  TR.veh = [w];
+  return w;
+}
+
+test('an emergency vehicle that cannot finish passing before the junction drops back and never steers into the learner', () => {
+  const e = landRoad();
+  const lane = e.lane[0];
+  let ps = lane.len - 60;
+  const w = sirenOn(e, ps, 10);
+  let touched = 0;
+  let pv;
+  for (let i = 0; i < 60 * 12 && ps < lane.len - 3; i++) {
+    pv = Math.max(w.v + 0.3, 6);
+    TR.player = learnerOnLane(e, ps, pv);
+    navInfo(w);
+    stepVeh(w, DT);
+    if (w.dead) break;
+    const P = TR.player;
+    const h = Math.atan2(Math.sin(w.h), Math.cos(w.h));
+    const along = (P.x - w.x) * Math.cos(h) + (P.z - w.z) * Math.sin(h);
+    const side = Math.abs(-(P.x - w.x) * Math.sin(h) + (P.z - w.z) * Math.cos(h));
+    if (Math.abs(along) < (w.len + P.len) / 2 && side < (w.wid + P.wid) / 2 + 0.2) touched++;
+    ps += pv * DT;
+  }
+  assert.equal(touched, 0, 'the emergency vehicle came within reach of the learner');
+  assert.ok(w.lo < 0.5, 'still in the oncoming lane at the junction: ' + w.lo.toFixed(2));
+  TR.veh = [];
+  TR.player = null;
+});
+
+test('an emergency vehicle standing next to the learner does not slide or turn on the spot', () => {
+  const e = landRoad();
+  const s = e.lane[0].len - 40;
+  const w = sirenOn(e, s, 0);
+  TR.player = learnerOnLane(e, s, 0);
+  navInfo(w);
+  stepVeh(w, DT);
+  const h0 = w.h;
+  const lo0 = w.lo;
+  assert.ok(sirenAlongside(w, TR.player));
+  for (let i = 0; i < 60 * 3; i++) {
+    TR.player = learnerOnLane(e, s, 0);
+    TR.player.jx = { node: e.nb };
+    navInfo(w);
+    stepVeh(w, DT);
+  }
+  assert.equal(w.lo, lo0, 'slid sideways while standing');
+  assert.ok(Math.abs(w.h - h0) < 0.01, 'turned on the spot');
+  TR.veh = [];
+  TR.player = null;
+});
+
+test('an emergency vehicle pulls back in only with half the speedometer in metres ahead of the learner', () => {
+  const e = landRoad();
+  const lane = e.lane[0];
+  let ps = 40;
+  const w = sirenOn(e, 10, 20);
+  w.lo = 0;
+  let wasOut = false;
+  let gapAtPullIn = null;
+  for (let i = 0; i < 60 * 25 && ps < lane.len - 10 && gapAtPullIn == null; i++) {
+    TR.player = learnerOnLane(e, ps, 14);
+    navInfo(w);
+    const lo = w.lo;
+    stepVeh(w, DT);
+    if (w.lo > e.lw - 0.05) wasOut = true;
+    if (wasOut && w.lo < lo) gapAtPullIn = w.s - ps - (w.len + 4.3) / 2;
+    ps += 14 * DT;
+  }
+  assert.ok(gapAtPullIn != null, 'the emergency vehicle never passed');
+  assert.ok(gapAtPullIn >= 1.8 * 14, 'pulled in ' + gapAtPullIn.toFixed(1) + ' m ahead of the learner');
+  TR.veh = [];
+  TR.player = null;
+});
+
+function leftTurnAtLight() {
+  for (const seed of [4, 1]) {
+    MAP.town = 'offenbach';
+    emptyTraffic(seed);
+    MAP.town = null;
+    for (const n of MAP.nodeList) {
+      if (n.type !== 'light' || n.arrows) continue;
+      const all = Object.values(n.connMap).flat();
+      for (const c of all) {
+        if (c.bike || c.turn !== 'left') continue;
+        const o = all.find((x) => !x.bike && x.turn === 'straight' && yieldsTo(c, x));
+        if (!o) continue;
+        const across = all.find((x) => !x.bike && n.groups[0].includes(x.in.id) !== n.groups[0].includes(c.in.id));
+        let amber = null;
+        let green = null;
+        for (let t = 0; t < 120; t += 0.25) {
+          const st = sigState(n, c.in.id, t, 'left');
+          if (st === 'y' && amber == null) amber = t + 0.5;
+          if (st === 'g' && green == null) green = t + 0.5;
+        }
+        let amberEnd = amber;
+        while (sigState(n, c.in.id, amberEnd, 'left') === 'y') amberEnd += 0.05;
+        return { n, c, o, across, amber, amberEnd, green };
+      }
+    }
+  }
+  throw new Error('no left turn at a light found');
+}
+
+test('traffic light: a car waiting to turn left clears the junction on amber once the oncoming cars stop', () => {
+  const { n, c, o, amber, green } = leftTurnAtLight();
+  TR.player = null;
+  TR.peds = [];
+  const waiting = () => car({ v: 0, waiting: true, waitT: 8 });
+  TR.veh = [coming(n, o, 40, 12)];
+  TR.time = green;
+  assert.equal(mustWait(waiting(), n, c, 0.5, DT), 2, 'green: wait for the oncoming car');
+  TR.time = amber;
+  assert.equal(mustWait(waiting(), n, c, 0.5, DT), 0, 'amber: the oncoming car stops, the turn is cleared');
+  TR.veh = [coming(n, o, 12, 12)];
+  assert.equal(mustWait(waiting(), n, c, 0.5, DT), 2, 'amber: an oncoming car too close to stop still goes first');
+  TR.veh = [coming(n, o, 40, 12)];
+  assert.equal(
+    mustWait(car({ v: 0, waiting: true, waitT: 0 }), n, c, 0.5, DT),
+    1,
+    'a car that only waited for red does not go on amber',
+  );
+  TR.veh = [];
+});
+
+test('traffic light: a waiting left-turner does not start on amber when the light turns red before it is through', () => {
+  const { n, c, o, amberEnd } = leftTurnAtLight();
+  TR.player = null;
+  TR.peds = [];
+  TR.veh = [coming(n, o, 40, 12)];
+  TR.time = amberEnd - 1;
+  assert.equal(mustWait(car({ v: 0, waiting: true, waitT: 8 }), n, c, 0.5, DT), 1);
+  TR.veh = [];
+});
+
+test('traffic light: a waiting left-turner does not clear on amber while the learner comes from the cross road', () => {
+  const { n, c, o, across, amber } = leftTurnAtLight();
+  TR.peds = [];
+  TR.veh = [coming(n, o, 40, 12)];
+  TR.time = amber;
+  TR.player = Object.assign(standingLearner(n, across), { apDist: 60, v: 12 });
+  assert.equal(mustWait(car({ v: 0, waiting: true, waitT: 8 }), n, c, 0.5, DT), 1);
+  TR.player = null;
+  TR.veh = [];
 });

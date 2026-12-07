@@ -7,54 +7,14 @@ import { $, tx } from './dom.js';
 import { seedReportNote } from './seedui.js';
 import { busEmit } from '../core/events.js';
 import { coachDriveEnd } from './coach.js';
-import { obOpen } from './onboard.js';
-
-const bi = (de, en) => '<span class="bi"><span class="de">' + de + '</span><span class="en">' + en + '</span></span>';
-
-function htOfferEl() {
-  const old = $('htOffer');
-  if (old) return old;
-  const el = document.createElement('div');
-  el.id = 'htOffer';
-  el.hidden = true;
-  el.innerHTML =
-    '<span class="hoIc" aria-hidden="true"><svg viewBox="0 0 48 48"><circle cx="24" cy="20" r="10"/><path d="M9 43c1-8 7-12 15-12s14 4 15 12"/><path class="ar" d="M4 14l5 6-5 6M44 14l-5 6 5 6"/></svg></span>' +
-    '<p class="hoTxt"><span class="kicker">' +
-    bi('Nächstes Level', 'Next level') +
-    '</span><span class="de">Echte Schulterblicke per Webcam üben</span><span class="en">Train real shoulder checks with your webcam</span></p>' +
-    '<div class="hoAct"><button class="btn" type="button" id="bHtOfferGo" data-sfx="confirm">' +
-    bi('Einrichten (1 Min.)', 'Set up (1 min)') +
-    '</button><button class="btn ghost" type="button" id="bHtOfferLater" data-sfx="back">' +
-    bi('Später', 'Later') +
-    '</button></div>';
-  $('repBody').before(el);
-  $('bHtOfferGo').onclick = () => {
-    busEmit('htOffer', 'setup');
-    el.hidden = true;
-    obOpen();
-  };
-  $('bHtOfferLater').onclick = () => {
-    busEmit('htOffer', 'later');
-    el.hidden = true;
-  };
-  return el;
-}
-
-function htOfferShow(first) {
-  const camOk = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
-  const auto = !navigator.webdriver || /[?&]coach\b/.test(location.search);
-  htOfferEl().hidden = !(first && auto && camOk && SIM.mode !== 'demo' && SIM.opt.htSetup !== 'done');
-}
+import { modeOf } from './modes.js';
 
 export function showReport() {
-  const first = coachDriveEnd();
+  coachDriveEnd();
   speakStop();
   SIM.state = 'report';
   EX.phase = 'done';
-  $('drive').hidden = true;
-  $('crash').hidden = true;
-  $('pause').hidden = true;
-  $('tip').hidden = true;
+  for (const id of ['drive', 'crash', 'pause', 'tip', 'faceWait']) $(id).hidden = true;
   const s = exSummary();
   busEmit('reportViewed', {
     mode: SIM.mode,
@@ -84,12 +44,7 @@ export function showReport() {
   const dt = new Date();
   const date =
     String(dt.getDate()).padStart(2, '0') + '.' + String(dt.getMonth() + 1).padStart(2, '0') + '.' + dt.getFullYear();
-  const modeName = {
-    exam: ['Prüfungsfahrt', 'Test drive'],
-    train: ['Üben mit Hilfen', 'Practice with aids'],
-    free: ['Freies Fahren', 'Free driving'],
-    demo: ['Vorführfahrt', 'Demonstration drive'],
-  }[SIM.mode] || ['', ''];
+  const modeName = modeOf(SIM.mode).name;
   const minor = tx('leicht', 'minor');
   const serious = tx('schwer', 'serious');
   let h = '<div class="sheet"><div class="stamp ' + s.verdict + '">' + tx(vt[0], vt[1]) + '</div>';
@@ -331,7 +286,6 @@ export function showReport() {
         .join(' &nbsp;·&nbsp; ') +
       '</p>';
   $('repBody').innerHTML = h;
-  htOfferShow(first);
   $('report').hidden = false;
   seedReportNote();
 }
