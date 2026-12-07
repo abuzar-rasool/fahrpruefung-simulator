@@ -1,5 +1,8 @@
 # Plan: the whole city of Offenbach and the real Autobahn
 
+**Parked on branch `claude/offenbach-city` (7 December 2026). To continue, start with
+[offenbach-city-HANDOFF.md](offenbach-city-HANDOFF.md).**
+
 Plan from 6 December 2026. It extends step 2 and step 4 of the plan in [real-towns.md](real-towns.md): from a
 1.96 km² box around the test centre to the whole city, with the real A 3 and a real Landstraße loop.
 
@@ -249,6 +252,7 @@ Each step is its own commit with the report before and after (7 December 2026):
 | Dead-end streets kept | 90.8 % | 74.5 % | 96.5 % | 39.6 % | 61.5 % |
 | Signals on approaches light their junction | 90.8 % | 74.5 % | 96.5 % | 39.6 % | 84.6 % |
 | Speed and lanes matched along the street | 90.8 % | 74.5 % | 96.7 % | 39.9 % | 84.6 % |
+| Only real OSM speed limits in real towns | 90.8 % | 74.5 % | 98.6 % | 39.9 % | 84.6 % |
 
 What is left, and why:
 
@@ -259,13 +263,15 @@ What is left, and why:
   game merges each dual carriageway into one two-way street with one lane per direction, and merges the junctions
   of both carriageways into one. Reaching the targets needs dual carriageways (two one-way streets with a median)
   and streets with two or more lanes per direction in town: lane changes, lane choice before junctions, the
-  examiner's lane rules, AI traffic and markings. **Owner decision needed** (scope and order).
-- **Speed limits (96.7 %):** most of the rest is limits the game invents on real streets: the school zone (30 on a
-  50 street), road works (30) and the night limit (30). **Owner decision needed:** keep these exam features on real
-  streets, or use only real ones (OSM `maxspeed:conditional`, school signs).
+  examiner's lane rules, AI traffic and markings. **Owner, 7 Dec 2026:** yes, as its own phase after the current
+  release batch (plan in the handoff, step H).
+- **Speed limits (98.6 %, done):** **Owner, 7 Dec 2026:** real towns use only real OSM limits (`maxspeed`,
+  `maxspeed:forward/backward`, `maxspeed:conditional` as a daytime plate); the invented school, road-works and night
+  30 zones stay in generated towns only.
 - **Signals (84.6 %):** the two missing sites are pedestrian lights between junctions, which the game does not have.
 - **Left-turn lanes (0 %):** the game builds them only at signal junctions with arrow phases (`n.arrows`) on main
-  streets with a centre strip. Using OSM `turn:lanes` means giving those real junctions arrow phases.
+  streets with a centre strip. **Owner, 7 Dec 2026:** yes, from OSM `turn:lanes` with arrow phases (next step, see
+  the handoff, step A).
 
 ## Fidelity: how close Offenbach is to the real world
 

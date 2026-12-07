@@ -1,0 +1,167 @@
+# Handoff: the whole city of Offenbach (branch `claude/offenbach-city`)
+
+Written 7 December 2026 for an agent that continues this work with no other context. The work is parked on this
+branch; it is **not** merged into `main`. Read this file first, then [offenbach-city-plan.md](offenbach-city-plan.md)
+(the full plan, numbers and fidelity method), then `docs/ARCHITECTURE.md` and `docs/CONVENTIONS.md`.
+
+## The goal (owner's words and meaning)
+
+"The Offenbach map should match the real world exactly." That means:
+
+- the real street map of the whole city (OSM relation 62695) plus the A 3 corridor;
+- real 3D buildings (Hessen LoD2) with the same building spacing as in reality, and "real buildings + add details
+  back" (street furniture, yards, fences, trees around them);
+- the A 3 eastbound from AS 52 "Offenbach" to AS 53 "Obertshausen" with the real acceleration and exit lanes, real
+  bridges and ramps (drawn on levels; the physics stays 2D);
+- both route types: a full exam with the Autobahn (about 25–30 min) and a shorter city-only route;
+- "next-level" quality: nothing that looks or behaves less real than today.
+
+## Owner decisions (fixed)
+
+| Date | Decision |
+|---|---|
+| 6 Dec 2026 | Autobahn = A 3 eastbound AS 52 → AS 53 (5.9 km), real acceleration and exit lanes; loop back on real Landstraßen (L 3001 Waldstraße / Sprendlinger Landstraße, or L 3313 → B 459 → AS 52; AS 53 → L 3117 → L 3405 through the Stadtwald → Waldstraße) |
+| 6 Dec 2026 | Both route types in Offenbach: full exam with Autobahn (~25–30 min) and city-only |
+| 6 Dec 2026 | Real bridges and ramps on levels; physics stays 2D |
+| 6 Dec 2026 | Scope: city boundary (OSM relation 62695) plus that corridor |
+| 7 Dec 2026 | Real LoD2 buildings with street detail (PR #102, see below) |
+| 7 Dec 2026 | "The Offenbach map should match the real world exactly": every phase is measured against OSM and LoD2, and the numbers may only get better |
+| 7 Dec 2026 ("Yes, all three") | 1. Dual carriageways and streets with 2+ lanes per direction: yes, as **its own phase after the current release batch** (plan only until the owner says the release is out). 2. Real towns (Offenbach, Hanau) use **only real OSM speed limits** (`maxspeed`, `maxspeed:conditional`, school signs where OSM has them); the invented school / road-works / night 30 zones stay only in generated towns. 3. **Left-turn lanes from OSM `turn:lanes`** at real junctions, with arrow phases at those signals (signal timing there changes; accepted) |
+| 7 Dec 2026 | The whole-Offenbach work is parked on this branch; the rest of the batch goes to `main` |
+
+Still open: missed Autobahn exit (teleport or real detour), detail radius on phones, download budget, town id
+(replace `offenbach` or a new id), `osmium` vs a PBF parser as a dev dependency, where the generated-country features
+(level crossing, siren on `l2`, wet plate on `l2`) go in the real city.
+
+## Commits on this branch (from `origin/main` 8acf83b)
+
+| Commit | What |
+|---|---|
+| `3d21c92` | Phase 0 safety net: plan doc, town fingerprints, drive traces, screenshot and bench tools |
+| `3afd6f2` | Fidelity report against OSM and LoD2 (`tools/fidelity.js`, `test/unit/fidelity.test.js`) |
+| `6ef1111` | Fidelity: lanes per direction, signal offset, a check that new town data gets wired in |
+| `24b823e` | Phase 1: `trafficInit` resets leaked state; route search with `OpenList` (binary heap, ties by insertion order), arrays, cached costs: same routes, ~1.7 × faster |
+| `715e2e0` | Phase 1: `exInit` resets 13 examiner fields that leaked between drives |
+| `c9144d9` | Fidelity: exact map shift (`geo` in the town data), signal position measured at stop lines |
+| `8369667` | Real towns keep their dead-end streets (marked dead, flags 8/4 as in PR #102) |
+| `d9aee98` | Real towns: OSM signals on approaches light their junction (`markSignals`) |
+| `af36db6` | Fidelity: speed and lanes matched only along the street's direction |
+| `2179f95` | Plan: street-network progress and the open owner decisions |
+| `e63e05d` | Real towns use only real OSM speed limits (invented 30 zones only in generated towns) |
+| (this commit) | This handoff, plan doc updated with the owner decisions |
+
+## The safety net and how to run it
+
+| Check | Command | Time (M1 Pro, idle) | Guards |
+|---|---|---|---|
+| Logic tests | `npm test` | 3–9 min | Everything, including a sample of 8 town fingerprints and the fidelity ratchet |
+| All generated-town fingerprints | `npm run test:towns` | ~2 min on 7 workers | Seeds 1–200 × 4 styles, every node/edge field, roles, route, start: `test/fingerprints/towns.json`. Rewrite only on purpose: `node tools/fingerprint.js write` |
+| Demonstration-drive traces | `npm run test:trace` | 40–80 s | 5 seeds, pose every 60 steps and every fault: `test/fingerprints/drives.json` (`node tools/fingerprint.js write-drives`). Changes when traffic or the demo driver changes |
+| Screenshots | `npm run screens` (`node tools/views.js shots-write`) | ~20 s + build | 6 fixed views in town 7, Offenbach, Hanau; baselines in `~/.cache/glowlane/screens`; real towns informational |
+| Graphics bench | `npm run bench` (`node tools/views.js bench-write`) | ~25 s + build | Draw calls, triangles, GPU-synced frame time: `test/fingerprints/perf.json` |
+| Fidelity | `npm run fidelity` (`node tools/fidelity.js write` to store) | ~1 s | Offenbach vs OSM/LoD2: `test/fidelity/offenbach-ref.json.gz`, `test/fidelity/offenbach-baseline.json`. `node tools/fidelity.js fetch` downloads the reference again |
+
+Helpers: `test/helpers/fingerprint.js`, `test/helpers/fidelity.js`. Real towns are built by
+`node tools/build_towns.js` (Overpass, cached in the system temp folder `fahrsim-osm/`); it writes
+`js/data/towns.js`. Never edit `js/data/*` by hand.
+
+## Fidelity today (after the real-speed-limit step) vs targets
+
+| Metric | Phase 0 | Today | Target |
+|---|---|---|---|
+| Street centreline offset, median / 95 % | 0.11 / 4.67 m | 0.06 / 4.32 m | ≤ 0.5 / ≤ 1.5 m |
+| OSM streets covered, game box / whole city | 68.1 / 5.1 % | 90.8 / 6.8 % | ≥ 98 / ≥ 98 % |
+| Junction offset, median / 95 % | 0.10 / 7.43 m | 0.02 / 7.50 m | ≤ 1 / ≤ 3 m |
+| OSM junctions found in the box | 47.3 % | 74.5 % | ≥ 98 % |
+| Speed limits equal to OSM | 93.9 % | 98.6 % | ≥ 98 % (met) |
+| Lanes per direction equal to OSM | 39.8 % | 39.9 % | ≥ 95 % |
+| Left-turn lanes, recall | 0 % | 0 % | ≥ 90 % |
+| Signal sites found / real | 61.5 / 100 % | 84.6 / 100 % | ≥ 95 / ≥ 95 % |
+| OSM signal to game stop line, median | (new metric) 10.4 m | 10.5 m | ≤ 3 m |
+| LoD2 IoU / buildings matched / height error | 0 / 0 % / – (placeholders) | same | ≥ 0.8 / ≥ 98 % / ≤ 1 m |
+| A 3 AS 52–53 covered, ramps, bridges | 0 % (placeholders for bridges) | same | ≥ 99 %, ≥ 98 %, 100 % |
+
+## Phase 1 changes (kept, verified)
+
+- `js/sim/traffic.js` `trafficInit`: resets `TR.nextId`, `TR.abGapE`, `TR.abGapW`, `TR.bus`.
+- `js/sim/examiner.js` `exInit`: resets `rowStill`, `indDist`, `indDistSide`, `gpStop`, `trigNode`, `tlAt`,
+  `tlPrev`, `laneSaid`, `zebraTurnE`, `busBehind`, `kerbGap`, `lastEnterT`, `dtNow` to `undefined`.
+- `js/core/map.js` `genRoute` `path`: `OpenList` heap ordered by (cost, insertion order), arrays by edge × lane,
+  base cost per edge cached. All 800 fingerprints and the real-town routes unchanged. CPU per town 264–316 ms →
+  147–196 ms (mean).
+
+## In flight elsewhere
+
+- **PR #102** (branch `claude/github-ux-onboarding-issue-845845`, "real LoD2 buildings with street detail") is
+  going into `main`. It changes `tools/build_towns.js` (test-centre `site`, `keep`, `lights`, `attachSite`, node
+  flag 4 / edge flags 8, 16, 32, `geo`), `js/core/map.js` (`HAIRPIN`, `rmin` on connections, `styleChoice`, dead
+  and lot edges in `realLayout` and `genRoute`), `test/unit/realtown.test.js`, adds `tools/build_buildings.js`,
+  `js/data/buildings_*.js`, `js/render/placement.js`.
+- **Graphics branch** `claude/glowlane-graphics` (steps G5, G9, B8 on real buildings) builds on PR #102.
+
+### Merge steps once PR #102 is in `main` (do in this order)
+
+1. `git merge origin/main` on `claude/offenbach-city`.
+2. Resolve conflicts:
+   - `tools/build_towns.js`: keep both. This branch adds dead-end marking in `pruneDeadEnds`, the `joinPasses`
+     guards (dead, limit, `cond`), `condOf`, `markSignals`, the `deadEnd` node flag, edge flag 8, `geo`,
+     `conds`. PR #102 adds `keep` names in `pruneDeadEnds`, `site`, `lights`, flags 16/32, its own `geo` (same
+     formula; keep one).
+   - `js/core/map.js`: `realLayout` (both decode flags 4 and 8 the same way; keep PR #102's lot / start logic and
+     this branch's `!e.dead` filters, real `conds`, no invented school/works/night limits); `genRoute` `path` was
+     rewritten here, so re-apply PR #102's two lines inside the new loop:
+     `if ((c.out.dead && !(c.out.exit && se.exit)) || on.type === 'portal' || on.type === 'deadend') continue;`
+     and `if (spread && n.type !== 'pass' && c.turn !== 'straight' && c.rmin < HAIRPIN) continue;`.
+   - `test/unit/realtown.test.js`: keep both sets of tests (the signal-phase test is identical by street names).
+3. `node tools/build_towns.js` to rebuild `js/data/towns.js` with both changes.
+4. PR #102 adds `rmin` to every connection, so all generated-town fingerprints change by that field. Before
+   rewriting: check that routes did not change (temporarily drop `rmin` in `townData()` in
+   `test/helpers/fingerprint.js`, run `npm run test:towns`, must match), then restore and run
+   `node tools/fingerprint.js write`; say so in the merge commit.
+5. Connect the buildings: `gameBuildings()` in `test/helpers/fidelity.js` must return
+   `[{ ring: [{x, z}, …], h }]` in game coordinates from PR #102's `js/data/buildings_offenbach.js`.
+   `offenbachShift()` already prefers `geo`. Update the key list in `test/unit/fidelity.test.js` (it fails on
+   purpose for new keys such as `site`, `gate`).
+6. `node tools/fidelity.js report`, then `write`; the building numbers stop being placeholders.
+7. `npm run lint`, `npm run typecheck`, `npm test`, `npm run test:towns`, `npm run test:trace` (rewrite
+   `drives.json` if traffic changed in `main`).
+
+## Next steps (in order) and what "done" means
+
+| Step | Done when (fidelity gates) |
+|---|---|
+| A. Left-turn lanes from OSM `turn:lanes` (owner: yes) | `turnLanes.recall` ≥ 90 %, precision ≥ 90 %; generated towns identical; demo drives pass. Design: `build_towns.js` finds OSM ways whose `turn:lanes` / `turn:lanes:forward` (arriving at the last node) or `:backward` (first node) contain `left`, matches each to an edge end at a junction (≤ 30 m, same direction), writes `lefts: [[edgeIndex, 0 = arriving at b / 1 = at a]]`; `realLayout` sets `n.leftIn` on signal junctions and `n.arrows = true`; in `buildGraph` the approach lane is built when `turn === 'left' && n.arrows && ai.e.cs && !bike && (!n.leftIn \|\| n.leftIn.includes(ai.e.id))`. Only `main` edges have a centre strip (`cs`), so non-main approaches need a decision |
+| B. Merge PR #102 (steps above) | Building metrics measured; baseline stored |
+| C. Phase 2: carriageway object `CW` replacing `AB` | `abCheck` bit-identical for generated towns (fingerprints, traces) |
+| D. Phase 3: city data pipeline (whole relation 62695, LoD2 bulk, binary tiles) | `streets.coverageCity` ≥ 98 %, junction recall ≥ 98 %, download budget met |
+| E. Phase 4: streaming renderer | Bench budgets in the plan (≤ 600 calls, ≤ 3.5 M tris, worst tile frame < 25 ms) |
+| F. Phase 5: simulation in the big city (grid, traffic bubble) | Demo drives and traces in the city; frame CPU ≤ 5 ms |
+| G. Phase 6: real A 3 and Landstraße loop | `a3.coverage` ≥ 99 %, ramps ≥ 98 %, bridges 100 %, A 3 offset p95 ≤ 1 m; both route types |
+| H. **After the release batch (owner):** dual carriageways and 2+ lanes per direction | `lanes.agreement` ≥ 95 %, junction offset p95 ≤ 3 m, centreline p95 ≤ 1.5 m. Plan: two one-way edges with a median per dual carriageway (`e.dbl` exists in generated towns); a lane index per direction on town edges; lane changes with indicator, mirror and shoulder check (reuse the Autobahn lane-change logic in `examiner.js` / `autopilot.js`); lane choice before junctions from `turn:lanes`; examiner rules (`einordnen`, wrong lane, Rechtsfahrgebot in town); AI traffic on several lanes (leader per lane, gap acceptance); markings and arrows in `world.js` |
+| I. Phase 7: phones and hardening | — |
+
+## Known risks and traps
+
+- **Machine load:** this machine often runs at load average 30–190; wall times are unreliable (the drive trace
+  once took 3834 s instead of 60 s). Measure CPU time (`process.cpuUsage`) and compare runs taken in turn.
+- **ODbL:** `test/fidelity/offenbach-ref.json.gz` is derived from OSM (share-alike). It lives in `test/` and is not
+  shipped in `dist`. LoD2 is dl-de/zero-2.0.
+- **`node_modules` symlink:** `.gitignore` has `node_modules/` (with a slash), which does not match a symlink. A
+  scratch worktree with a symlinked `node_modules` committed it once (removed again). Never `git add -A` in a
+  worktree with a symlinked `node_modules`.
+- **OSM changes** over time change `towns.js`, routes and fidelity numbers; rebuild and store a new baseline in a
+  commit of its own.
+- Real-town route variety: Hanau shares 29 % of town turns between two routes (test threshold 35 %); adding exam
+  items that exist only once (one living street, one one-way street) pushes it up.
+- The reference has only 19 stop / give-way signs in the whole city; the sign metric needs another source.
+
+## Rules
+
+- No comments in code (ESLint and `test/unit/conventions.test.js` fail). Explanations go in commit messages and docs.
+- No AI attribution in commits, PRs or issues.
+- Generated towns must stay byte-identical (`npm run test:towns`); rewrite fingerprints only on purpose, in the same
+  commit, saying why.
+- The fidelity baseline only moves towards the targets; each street-network step is its own commit with the report
+  before and after. A small loss caused by measuring more streets must be named in the commit message.
+- Tests: `node:test`, names are sentences; `js/data/*` only through `tools/`; Prettier; `npm run lint`,
+  `npm run typecheck`, `npm test` before every commit.
