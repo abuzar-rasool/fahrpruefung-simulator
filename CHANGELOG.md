@@ -95,6 +95,19 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - In a real town each route number picks a different part of town, school street and stop sign, so two drives share
   about 40 % of their turns (issue #55). The same number still gives the same route.
 - The car body leans out of bends, and braking moves weight to the front wheels so the car turns in more sharply.
+- **Sign traps (issue #88):** the examiner sometimes names a turn into a road that a sign closes, as can happen in the
+  real test. Traffic signs come before the examiner: go straight on or another allowed way, and after the junction
+  the examiner confirms it and gives a new route. He says nothing about the sign before the driver has chosen a way.
+  Driving in is a test-ending fault. The cases are sign 260 with "Anlieger frei" (the most common one), no entry
+  (267), a one-way street the wrong way, a banned turn (209/214) and a road closed for works (250 with barriers).
+  Nearly every test and practice route has a trap, about half of them a second one of another kind, and "Anlieger
+  frei" comes first in about half of the town numbers; the same town number gives the same traps. Every town also has
+  three or four "Anlieger frei" streets, often a works closure and a banned turn away from the route, which count
+  after a detour and in free driving too; in free driving the examiner tries a trap at about 4 of 10 such junctions,
+  at most once in 90 s. At a trap junction the indicator for the allowed turn is not judged as too late, because the
+  driver decides there; turning without any indicator is still a fault. Stopping in the junction or braking hard
+  there is a minor fault only when nothing gives a reason to wait (traffic with right of way, oncoming traffic for a
+  left turn, pedestrians, a car ahead). The report has a tip and a checklist row for it.
 - The real towns start at the real test centres. In Offenbach the car waits in a bay in the yard of the test centre
   and leaves through its gate onto Rowentastraße, which now exists in the game and meets Waldstraße at the traffic
   lights; the lights at Waldstraße / Eberhard-von-Rochow-Straße are back too. In Hanau the car waits on the yard's
@@ -119,6 +132,8 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
   Offenbach); real-town routes now skip turns with a radius under 1.5 m.
 
 ### Fixed
+- A car that had already chosen the side street before the "reversing round a corner" task started could still
+  drive into it from the other end and stop behind the reversing car. It now takes another road.
 - A car on a side road no longer takes your right of way while you wait, as you must, for pedestrians, a cyclist, a
   zebra or an oncoming car, nor in the first seconds after they passed. When a car does go first because you stood
   still, it stops again if you start after all.

@@ -143,6 +143,12 @@ export function showReport() {
       s.dist > 300,
     ],
     ['Radfahrer, Fahrradstraße', 'Cyclists, cycle street', /^bike/, EX.seen.bikeStreet],
+    [
+      'Verkehrszeichen vor Anweisung des Prüfers',
+      "Signs before the examiner's directions",
+      /^(closed|trapstop|trapbrake)$/,
+      EX.seen.signTrap,
+    ],
     ['Einsatzfahrzeug mit Blaulicht', 'Emergency vehicle', /^siren$/, EX.seen.siren],
     ['Ausparkendes Fahrzeug', 'Car pulling out', /^pullout$/, EX.seen.pullout],
     [
