@@ -91,3 +91,40 @@ test('timber trim leaves windowed gable walls exposed', ONE_TEST, async () => {
   assert.ok(result.walls > 0);
   assert.equal(result.covered, 0, 'wall-sized solid panels share the window surface');
 });
+
+test('every garage in town has a driveway with a lowered kerb, in generated and real towns', ONE_TEST, async () => {
+  for (const query of ['?seed=7&nointro', '?town=offenbach&seed=7&nointro']) {
+    const g = await game(query);
+    const r = await g.page.evaluate(() => {
+      const { MAP } = window.fahrsim.core_map;
+      const { SCENERY } = window.fahrsim.render_scenery;
+      const { kerbAt } = window.fahrsim.core_kerbs;
+      let garages = 0;
+      window.fahrsim.render_view.scene.traverse((o) => {
+        if (o.isInstancedMesh && o.name === 'prop_garage') garages += o.count;
+      });
+      const inside = (P, x, z) => {
+        let c = false;
+        for (let i = 0, j = P.length - 1; i < P.length; j = i++)
+          if (P[i][1] > z !== P[j][1] > z && x < ((P[j][0] - P[i][0]) * (z - P[i][1])) / (P[j][1] - P[i][1]) + P[i][0])
+            c = !c;
+        return c;
+      };
+      const bad = [];
+      for (const d of MAP.drives) {
+        const e = MAP.edges[d.e];
+        const x = d.x + Math.cos(d.h) * (e.sw + 0.5);
+        const z = d.z + Math.sin(d.h) * (e.sw + 0.5);
+        if (!SCENERY.drives.some((q) => inside(q.P, x, z))) bad.push(d.id + ' has no paved drive');
+        if (kerbAt(e, d.s, d.side).kind !== 'drive') bad.push(d.id + ' has a high kerb');
+        for (const [a, b] of MAP.kerbPlan.zones.get(e) || [])
+          if (d.s + d.w / 2 > a && d.s - d.w / 2 < b) bad.push(d.id + ' is at a reversing corner');
+      }
+      return { garages, drives: MAP.drives.length, bad: bad.slice(0, 5) };
+    });
+    assert.ok(r.drives > 100, `${query}: only ${r.drives} driveways`);
+    assert.equal(r.garages, r.drives, `${query}: ${r.garages} garages for ${r.drives} driveways`);
+    assert.deepEqual(r.bad, [], query);
+    await g.page.context().close();
+  }
+});

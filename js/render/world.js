@@ -6,6 +6,7 @@ import { MODELS_TRAFFIC, MODELS_TRAFFIC_META } from '../data/models_traffic.js';
 import { Poly, TAU, bezQ, clamp, lineX, mulberry32 } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { AB, RB, RB as STANDARD_RING, buildMap, sigState } from '../core/map.js';
+import { KERB } from '../core/kerbs.js';
 import { TR, railClosed } from '../sim/traffic.js';
 import { buildScenery } from './scenery.js';
 import { P } from '../sim/player.js';
@@ -147,6 +148,89 @@ function wallStrip(b, poly, off, y0, y1) {
     if (i) b.quad(pa, pb, c, a);
     pa = a;
     pb = c;
+  }
+}
+function slopeRibbon(b, poly, oL, oR, yL, yR) {
+  const A = poly.offset(oL).p;
+  const C = poly.offset(oR).p;
+  const n = Math.min(A.length, C.length, poly.p.length);
+  let pa = -1;
+  let pb = -1;
+  for (let i = 0; i < n; i++) {
+    const t = poly.len ? poly.cum[i] / poly.len : 0;
+    const a = b.v(A[i].x, yL(t), A[i].z);
+    const c = b.v(C[i].x, yR(t), C[i].z);
+    if (i) b.quad(pa, pb, c, a);
+    pa = a;
+    pb = c;
+  }
+}
+function slopeWall(b, poly, off, top) {
+  const A = poly.offset(off).p;
+  const n = Math.min(A.length, poly.p.length);
+  let pa = -1;
+  let pb = -1;
+  for (let i = 0; i < n; i++) {
+    const t = poly.len ? poly.cum[i] / poly.len : 0;
+    const a = b.v(A[i].x, 0, A[i].z);
+    const c = b.v(A[i].x, top(t), A[i].z);
+    if (i) b.quad(pa, pb, c, a);
+    pa = a;
+    pb = c;
+  }
+}
+const KERB_TOP = 0.135;
+const WALK_Y = 0.13;
+const KERB_W = 0.18;
+const SLOPE_W = 0.8;
+function kerbPieces(e, side, len) {
+  const out = [];
+  let at = 0;
+  for (const k of e.lowered || []) {
+    if (k.side !== side) continue;
+    const s0 = Math.max(at + KERB.ramp, k.s0 - e.trimA);
+    const s1 = Math.min(len - KERB.ramp, k.s1 - e.trimA);
+    if (s1 <= s0) continue;
+    if (s0 - KERB.ramp > at) out.push({ s0: at, s1: s0 - KERB.ramp, y0: KERB_TOP, y1: KERB_TOP });
+    out.push({ s0: s0 - KERB.ramp, s1: s0, y0: KERB_TOP, y1: k.h + 0.005, kind: k.kind });
+    out.push({ s0, s1, y0: k.h + 0.005, y1: k.h + 0.005, kind: k.kind });
+    out.push({ s0: s1, s1: s1 + KERB.ramp, y0: k.h + 0.005, y1: KERB_TOP, kind: k.kind });
+    at = s1 + KERB.ramp;
+  }
+  if (at < len) out.push({ s0: at, s1: len, y0: KERB_TOP, y1: KERB_TOP });
+  return out;
+}
+function kerbSide(B, e, core, side, hw, lo, hi) {
+  const pieces = kerbPieces(e, side, core.len);
+  if (pieces.length === 1) {
+    wallStrip(B.kerbV, core, side * hw, 0, KERB_TOP);
+    ribbon(B.walk, core, lo, hi, WALK_Y);
+    ribbon(B.kerb, core, side > 0 ? hw : -hw - KERB_W, side > 0 ? hw + KERB_W : -hw, KERB_TOP);
+    return;
+  }
+  const o = (d) => side * (hw + d);
+  for (const q of pieces) {
+    const sl = core.slice(q.s0, q.s1);
+    const y = (t) => q.y0 + (q.y1 - q.y0) * t;
+    if (!q.kind) {
+      wallStrip(B.kerbV, sl, side * hw, 0, KERB_TOP);
+      ribbon(B.walk, sl, lo, hi, WALK_Y);
+      ribbon(B.kerb, sl, side > 0 ? hw : -hw - KERB_W, side > 0 ? hw + KERB_W : -hw, KERB_TOP);
+      continue;
+    }
+    slopeWall(B.kerbV, sl, side * hw, y);
+    if (side > 0) slopeRibbon(B.kerb, sl, o(0), o(KERB_W), y, y);
+    else slopeRibbon(B.kerb, sl, o(KERB_W), o(0), y, y);
+    const band = q.kind === 'drive' ? B.bay : B.walk;
+    if (side > 0) slopeRibbon(band, sl, o(KERB_W), o(KERB_W + SLOPE_W), y, () => WALK_Y);
+    else slopeRibbon(band, sl, o(KERB_W + SLOPE_W), o(KERB_W), () => WALK_Y, y);
+    if (side > 0) ribbon(B.walk, sl, o(KERB_W + SLOPE_W), hi, WALK_Y);
+    else ribbon(B.walk, sl, lo, o(KERB_W + SLOPE_W), WALK_Y);
+    if (q.kind !== 'drive' && q.y0 === q.y1) {
+      const t0 = KERB_W + SLOPE_W + 0.05;
+      if (side > 0) ribbon(B.kerb, sl, o(t0), o(t0 + 0.6), WALK_Y + 0.004);
+      else ribbon(B.kerb, sl, o(t0 + 0.6), o(t0), WALK_Y + 0.004);
+    }
   }
 }
 function fan(b, c, pts, y) {
@@ -1366,6 +1450,8 @@ export function buildWorld(scene) {
   W3.railLamps = new THREE.MeshBasicMaterial({ color: 0x3a0806 });
   const seg0 = (core, end) => core.slice(end - 0.75, end - 0.25);
   const surf = (e) => (e.vb ? B.bay : e.zone ? B.zone : e.kind === 'ramp' ? B.ab : B.asph);
+  const kerbJobs = [];
+  const K = { walk: new Batch(), kerb: new Batch(), kerbV: new Batch(), bay: new Batch() };
 
   for (const e of M.edgeList) {
     const core = e.core;
@@ -1438,9 +1524,7 @@ export function buildWorld(scene) {
               }
             }
           }
-          wallStrip(B.kerbV, core, side * hw, 0, 0.135);
-          ribbon(B.walk, core, lo, hi, 0.13);
-          ribbon(B.kerb, core, side > 0 ? hw : -hw - 0.18, side > 0 ? hw + 0.18 : -hw, 0.135);
+          kerbJobs.push(() => kerbSide(K, e, core, side, hw, lo, hi));
           continue;
         }
         const a = bay.s0 - e.trimA;
@@ -1772,12 +1856,16 @@ export function buildWorld(scene) {
   add(B.asph, lam(0x4a4d53, { map: asphT }));
   add(B.zone, lam(0x595c62, { map: asphT }));
   add(B.ab, lam(0x42454a, { map: asphT }));
-  add(B.bay, lam(0x686b71, { map: asphT }));
+  const bayMat = lam(0x686b71, { map: asphT });
+  add(B.bay, bayMat);
   add(B.red, lam(0xa5503f, Object.assign({ map: asphT }, mark)));
   add(B.white, lam(0xf0f0ee, { ...mark, map: roadPaintTexture() }));
-  add(B.walk, lam(0xb4b0a8, { map: pavingTexture() }));
-  add(B.kerb, lam(0xd4d0c7));
-  add(B.kerbV, lam(0xa9a59c), false);
+  const walkMat = lam(0xb4b0a8, { map: pavingTexture() });
+  const kerbMat = lam(0xd4d0c7);
+  const kerbVMat = lam(0xa9a59c);
+  add(B.walk, walkMat);
+  add(B.kerb, kerbMat);
+  add(B.kerbV, kerbVMat, false);
   add(B.iron, lam(0x434746), false);
   add(B.green, lam(0x5d8a4a, { map: grassT }));
   add(B2.ballast, lam(0x6b6259, Object.assign({ map: asphT }, mark)));
@@ -1900,6 +1988,11 @@ export function buildWorld(scene) {
   });
   scene.add(poleM);
   buildScenery(scene);
+  for (const job of kerbJobs) job();
+  add(K.bay, bayMat);
+  add(K.walk, walkMat);
+  add(K.kerb, kerbMat);
+  add(K.kerbV, kerbVMat, false);
 
   function laneArrow(x, z, fx, fz, kind) {
     const b = B.white;
