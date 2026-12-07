@@ -63,7 +63,6 @@ export function driveStep(dt, ctl, looks) {
         mouse: SIM.opt.steer === 'mouse',
         offroad: SIM.offroad,
         sens: SIM.opt.steerSens,
-        isa: SIM.opt.isa && SIM.help ? (isFinite(EX.limitNow) ? EX.limitNow : 130) : 0,
         trans: SIM.opt.trans,
         wet: !!(SIM.env && SIM.env.wet),
         wheelDeg: SIM.opt.wheelDeg,

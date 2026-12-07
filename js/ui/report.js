@@ -7,6 +7,7 @@ import { $, tx } from './dom.js';
 import { seedReportNote } from './seedui.js';
 import { busEmit } from '../core/events.js';
 import { coachDriveEnd } from './coach.js';
+import { modeOf } from './modes.js';
 
 export function showReport() {
   coachDriveEnd();
@@ -43,12 +44,7 @@ export function showReport() {
   const dt = new Date();
   const date =
     String(dt.getDate()).padStart(2, '0') + '.' + String(dt.getMonth() + 1).padStart(2, '0') + '.' + dt.getFullYear();
-  const modeName = {
-    exam: ['Prüfungsfahrt', 'Test drive'],
-    train: ['Üben mit Hilfen', 'Practice with aids'],
-    free: ['Freies Fahren', 'Free driving'],
-    demo: ['Vorführfahrt', 'Demonstration drive'],
-  }[SIM.mode] || ['', ''];
+  const modeName = modeOf(SIM.mode).name;
   const minor = tx('leicht', 'minor');
   const serious = tx('schwer', 'serious');
   let h = '<div class="sheet"><div class="stamp ' + s.verdict + '">' + tx(vt[0], vt[1]) + '</div>';

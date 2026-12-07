@@ -5,38 +5,10 @@ import { $, $$, $1, bi, isEn, pick } from './dom.js';
 import { camNoteRender, renderKeys, saveOpt } from './settings.js';
 import { obOpen } from './onboard.js';
 import { townRefresh } from './seedui.js';
+import { continueLabel, modeOf } from './modes.js';
 
-const MODE_NAME = {
-  exam: ['Prüfungsfahrt', 'Test drive'],
-  train: ['Üben', 'Practice'],
-  free: ['Freies Fahren', 'Free drive'],
-  demo: ['Zuschauen', 'Watch a drive'],
-};
-const VERDICT = {
-  pass: ['bestanden', 'passed'],
-  border: ['knapp', 'borderline'],
-  fail: ['nicht bestanden', 'not passed'],
-};
 const SUBS = ['settings', 'help', 'town'];
 const root = () => document.documentElement;
-
-export function continueLabel(opt) {
-  const last = opt.lastRun;
-  if (!opt.lastMode || !MODE_NAME[opt.lastMode])
-    return {
-      mode: 'exam',
-      kicker: ['Bereit?', 'Ready?'],
-      title: ['Prüfung starten', 'Start the test'],
-      sub: ['Beim ersten Mal zeigen wir dir jeden Schritt', 'The first time, we show you every step'],
-    };
-  const result = last && last.mode === 'exam' && VERDICT[last.verdict];
-  return {
-    mode: 'exam',
-    kicker: ['Willkommen zurück', 'Welcome back'],
-    title: ['Prüfung starten', 'Start the test'],
-    sub: result ? ['Zuletzt ' + result[0], 'Last time ' + result[1]] : ['Prüfungsfahrt', 'Test drive'],
-  };
-}
 
 let subFrom = 'menu';
 
@@ -69,7 +41,6 @@ export function refreshMenu() {
   $('contT').innerHTML = bi(c.title[0], c.title[1]);
   $('contS').innerHTML = bi(c.sub[0], c.sub[1]);
   $('mKicker').innerHTML = bi(c.kicker[0], c.kicker[1]);
-  for (const b of $$('#menu .mList .mode[data-mode]:not(.cont)')) b.hidden = b.dataset.mode === c.mode;
 }
 
 function openSub(id) {
@@ -262,7 +233,7 @@ function bindProgress() {
 }
 
 function pauseFill() {
-  const name = MODE_NAME[SIM.mode] || MODE_NAME.exam;
+  const name = modeOf(SIM.mode).name;
   const time = $('scT') ? $('scT').textContent : '';
   $('pMode').innerHTML = bi(name[0], name[1]) + (time ? ' · ' + time : '');
   requestAnimationFrame(focusMenu);
