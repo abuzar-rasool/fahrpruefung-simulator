@@ -8,12 +8,16 @@ import {
   TR,
   mkVeh,
   placeOnLane,
+  outOfSight,
   ringCount,
   ringTarget,
+  sightRange,
   trafficInit,
   trafficStep,
 } from '../../js/sim/traffic.js';
 import { P, playerReset } from '../../js/sim/player.js';
+import { exInit } from '../../js/sim/examiner.js';
+import { releaseRoads, siteInfo, startCornerTask } from '../../js/sim/basictasks.js';
 import { carAtStart, town } from '../helpers/game.js';
 
 const DT = 1 / 60;
@@ -121,8 +125,13 @@ test('cars far from the driver go away, and new ones come in out of sight', () =
   const fresh = TR.veh.filter((v) => v.type === 'car' && !before.has(v.id));
   assert.ok(fresh.length >= 4, 'new cars near the new place: ' + fresh.length);
   assert.ok(
-    TR.veh.every((v) => v.type !== 'car' || hyp(v.x - P.x, v.z - P.z) < RING.drop + 60),
-    'the old cars far away are gone',
+    TR.veh.every(
+      (v) =>
+        v.type !== 'car' ||
+        hyp(v.x - P.x, v.z - P.z) < RING.drop + 60 ||
+        (sightRange(P, v.x, v.z) === RING.ahead && hyp(v.x - P.x, v.z - P.z) < RING.gone + 60),
+    ),
+    'the old cars far away are gone, except cars still in view ahead',
   );
 });
 
@@ -141,38 +150,104 @@ test('a car never appears right in front of the driver', () => {
       const d = hyp(v.x - P.x, v.z - P.z);
       const ahead = ((v.x - P.x) * Math.cos(P.h) + (v.z - P.z) * Math.sin(P.h)) / d;
       assert.ok(d >= RING.near - 1, 'appeared at ' + d.toFixed(0) + ' m');
-      assert.ok(d >= RING.hide || Math.abs(ahead) <= 0.8, 'appeared in plain view at ' + d.toFixed(0) + ' m');
+      assert.ok(ahead < 0.5 || d >= RING.ahead - 1, 'appeared in the windscreen at ' + d.toFixed(0) + ' m');
+      assert.ok(ahead > -0.8 || d >= RING.behind - 1, 'appeared in the mirror at ' + d.toFixed(0) + ' m');
     }
   }
   TR.density = 1;
   assert.ok(seen.size >= 10, 'cars came in: ' + seen.size);
 });
 
-function parkedSituationCar(from, to) {
+function parkedSituationCar(from, to, fits) {
   for (const e of MAP.edgeList)
-    if (!e.noAI && e.lane[0] && e.lane[0].len > 40)
-      for (let q = 10; q < e.lane[0].len - 10; q += 5) {
-        const p = e.lane[0].at(q);
-        const d = hyp(p.x - P.x, p.z - P.z);
-        if (d > from && d < to) {
-          const v = mkVeh('car');
-          placeOnLane(v, e, 0, q);
-          Object.assign(v, { situation: true, v: 0, v0f: 0 });
-          TR.veh.push(v);
-          return v;
-        }
-      }
+    if (!e.noAI)
+      for (const lane of e.lane)
+        if (lane && lane.len > 40)
+          for (let q = 10; q < lane.len - 10; q += 5) {
+            const p = lane.at(q);
+            const d = hyp(p.x - P.x, p.z - P.z);
+            if (d > from && d < to && fits(p)) {
+              const v = mkVeh('car');
+              placeOnLane(v, e, e.lane.indexOf(lane), q);
+              Object.assign(v, { situation: true, v: 0, v0f: 0 });
+              TR.veh.push(v);
+              return v;
+            }
+          }
   throw new Error('no lane found');
 }
 
-test('a road user left over from an old situation goes away once out of sight, never next to the driver', () => {
+test('a road user left over from an old situation goes away once out of sight, never in view', () => {
   townAt(7, null);
   TR.density = 1;
   carAtStart();
   trafficInit(P);
-  const near = parkedSituationCar(20, 40);
-  const far = parkedSituationCar(150, 300);
+  const near = parkedSituationCar(20, 40, () => true);
+  const hidden = parkedSituationCar(170, 300, (p) => outOfSight(P, p.x, p.z));
+  const ahead = parkedSituationCar(150, 300, (p) => sightRange(P, p.x, p.z) === RING.ahead);
   for (let i = 0; i < 60 * 100; i++) trafficStep(DT);
-  assert.ok(!TR.veh.includes(far), 'the old situation car far away is still there');
-  assert.ok(TR.veh.includes(near), 'removed in plain view');
+  assert.ok(!TR.veh.includes(hidden), 'the old situation car out of sight is still there');
+  assert.ok(TR.veh.includes(near), 'removed next to the driver');
+  assert.ok(TR.veh.includes(ahead), 'removed in plain view ahead');
+});
+
+function longSideStreetSite() {
+  for (const seed of [10, 14, 17]) {
+    townAt(seed, 'hanau');
+    for (const q of MAP.role.sites || []) {
+      const I = siteInfo(q);
+      const lane = I.S.lane[I.iS];
+      if (!lane || I.S.noAI || I.S.narrow) continue;
+      const far = lane.at(30);
+      if (hyp(far.x - I.n.x, far.z - I.n.z) > RING.near + 20) return { q, I };
+    }
+  }
+  throw new Error('no corner site with a long side street found');
+}
+
+test('while the learner reverses round the corner, no new car comes down the side street held empty', () => {
+  const { q, I } = longSideStreetSite();
+  TR.density = 1.5;
+  const b = I.B.lane[I.iB].at(12);
+  playerReset(b.x, b.z, Math.atan2(b.dz, b.dx), 0);
+  trafficInit(P);
+  exInit('exam', P);
+  startCornerTask('rev', q);
+  const first = TR.nextId;
+  let onS = 0;
+  for (let i = 0; i < 60 * 90; i++) {
+    if (i % 60 === 0) TR.veh = TR.veh.filter((v) => v.id < first);
+    trafficStep(DT);
+    onS = Math.max(onS, TR.veh.filter((v) => v.id >= first && v.e === I.S && !v.situation).length);
+  }
+  releaseRoads();
+  TR.density = 1;
+  assert.equal(onS, 0, 'new cars on the side street the task keeps empty');
+});
+
+test('a new car never appears on a zebra or a level crossing', () => {
+  let checked = 0;
+  for (const real of [null, 'offenbach']) {
+    townAt(7, real);
+    TR.density = 1.5;
+    carAtStart();
+    trafficInit(P);
+    const seen = new Set();
+    for (let i = 0; i < 60 * 30; i++) {
+      if (i % 300 === 0) TR.veh.length = 0;
+      trafficStep(DT);
+      for (const v of TR.veh) {
+        if (seen.has(v.id) || v.conn || v.type !== 'car') continue;
+        seen.add(v.id);
+        const es = v.idx === 0 ? v.e.trimA + v.s : v.e.len - v.e.trimB - v.s;
+        for (const mark of [v.e.zebra, v.e.rail])
+          if (mark != null) {
+            checked++;
+            assert.ok(Math.abs(es - mark) > 10, 'a car appeared on a crossing on ' + v.e.id);
+          }
+      }
+    }
+  }
+  TR.density = 1;
+  assert.ok(checked > 0, 'no car came in on a road with a crossing');
 });

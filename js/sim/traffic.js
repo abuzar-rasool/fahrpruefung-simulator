@@ -50,6 +50,7 @@ export function mkVeh(type) {
     stopT: 0,
     commit: false,
     tookPrio: false,
+    wentFirst: false,
     sb: 0,
     color: pick(CAR_COLORS),
     apNode: null,
@@ -132,6 +133,7 @@ const LS = {
   z: new Float32Array(64),
   d: new Float32Array(64),
   h: new Float32Array(64),
+  reach: 0,
 };
 function pathAhead(v) {
   let n = 0;
@@ -140,6 +142,7 @@ function pathAhead(v) {
   let s = v.s + v.len / 2;
   let stage = 0;
   const range = clamp(v.v * 3 + 12, 14, 80);
+  LS.reach = range + v.len / 2 + 1.5 + 2 * Math.abs(v.lo || 0);
   while (d < range && n < 64) {
     if (s > poly.len) {
       s -= poly.len;
@@ -176,8 +179,9 @@ const LEAD = { gap: 1e9, lv: 0, w: null };
 function leadCheck(v, W, n) {
   const dx = W.x - v.x;
   const dz = W.z - v.z;
-  if (dx * dx + dz * dz > 8100) return;
   const r = (v.wid + W.wid) / 2 + 0.25;
+  const reach = Math.min(90, LS.reach + (W.len || 0) / 2 + r);
+  if (dx * dx + dz * dz > reach * reach) return;
   const r2 = r * r;
   const hl = Math.max(0, W.len / 2 - W.wid / 2);
   const cx = Math.cos(W.h);
@@ -278,9 +282,58 @@ const taskSite = (x, z) =>
 
 export const learnerStandsShortOfPath = (W, r) => W.v < 1 && W.s + W.len / 2 + W.v * 2 < r[0];
 
+const learnerConnAt = (W, n) => (W.jn === n ? W.conn : W.apNode === n ? W.apConn : null);
+const zebraNearMouth = (c) =>
+  c.out.zebra != null &&
+  (c.outIdx === 0 ? c.out.zebra - c.out.trimA : c.out.len - c.out.trimB - c.out.zebra) < 25 &&
+  zebraBusy(c.out);
+function bikeHasWay(n, pc) {
+  for (const b of TR.veh) {
+    if (b.type !== 'bike') continue;
+    if (b.jn === n && b.conn) {
+      const r = n.cr[pc.id + '|' + b.conn.id];
+      if (r && b.s - b.len / 2 < r[1]) return true;
+    } else if (b.apNode === n && b.apConn && b.apDist < 25 && yieldsTo(pc, b.apConn)) return true;
+  }
+  return false;
+}
+export function learnerHeldLegally(W, n) {
+  const pc = learnerConnAt(W, n);
+  if (!pc) return false;
+  const held =
+    (pc.turn !== 'straight' &&
+      TR.peds.some((p) => p.turnCross && p.e === pc.out && (p.state === 'kerb' || p.state === 'cross'))) ||
+    zebraNearMouth(pc) ||
+    bikeHasWay(n, pc);
+  if (held) W.heldAt = TR.time;
+  return TR.time - (W.heldAt ?? -99) < 2.5;
+}
+const learnerStarting = (W) => W.v > 0.3 || W.acc > 0.2;
+function yieldBackGap(v) {
+  const P = TR.player;
+  if (!v.wentFirst || !P || v.isGhost || !learnerStarting(P)) return 1e9;
+  const c = v.conn || v.next;
+  if (!c) return 1e9;
+  const n = c.node;
+  const pc = learnerConnAt(P, n);
+  if (!pc || !yieldsTo(c, pc)) return 1e9;
+  const r = n.cr[pc.id + '|' + c.id];
+  if (!r) return 1e9;
+  const rp = n.cr[c.id + '|' + pc.id];
+  if (P.jn === n && rp && P.s - P.len / 2 > rp[1]) return 1e9;
+  const pos = v.conn ? v.s : v.s - v.poly.len;
+  const gap = r[0] - pos - v.len / 2 - 1;
+  return gap > (v.v * v.v) / 9 ? gap : 1e9;
+}
+
+const leftTurnerClears = (v, n, c, front) =>
+  c.turn === 'left' && v.waiting && v.waitT > 0 && front < 2.5 && sigState(n, c.in.id, TR.time, c.turn) === 'y';
+const stopsAtLight = (W, n, apC, apD) =>
+  sigState(n, apC.in.id, TR.time, apC.turn) !== 'g' && (W.isPlayer ? W.v < 0.3 : apD > (W.v * W.v) / 6 + 1);
 export function mustWait(v, n, c, front, dt) {
   if (TR.hold && TR.hold.node === n && TR.hold.on && !v.isGhost && c.in !== TR.hold.free) return 1;
-  if (n.type === 'light') {
+  const clearing = n.type === 'light' && leftTurnerClears(v, n, c, front);
+  if (n.type === 'light' && !clearing) {
     const st = sigState(n, c.in.id, TR.time, c.turn);
     if (st !== 'g' && !(st === 'y' && front < (v.v * v.v) / 6)) return 1;
   }
@@ -311,6 +364,7 @@ export function mustWait(v, n, c, front, dt) {
     if (apC && TR.hold && TR.hold.on && TR.hold.node === n && !W.isGhost && !W.isPlayer && apC.in !== TR.hold.free)
       return false;
     let apD = W.apDist;
+    if (clearing && apC && stopsAtLight(W, n, apC, apD)) return false;
     if (!apC && W.conn && W.conn.node !== n && endNode(W.conn.out, W.conn.outIdx) === n) {
       apD = W.conn.poly.len - W.s + laneOf(W, W.conn.out, W.conn.outIdx).len - W.len / 2;
       apC = (n.connMap[W.conn.out.id] || []).find((x) => yieldsTo(c, x)) || null;
@@ -323,8 +377,16 @@ export function mustWait(v, n, c, front, dt) {
     )
       return false;
     if (apC.bike && apC.in === c.in && (apD - front) / Math.max(W.v, 1) > 5.5) return false;
-    if (W.v < 0.3 && (W.waiting || W.isPlayer) && W.waitT > 1.5 && v.waitT > 2.5 + (v.id % 7) * 0.6) {
+    const learnerKeepsWay = W.isPlayer && W.v < 0.3 && (learnerHeldLegally(W, n) || learnerStarting(W));
+    if (
+      !learnerKeepsWay &&
+      W.v < 0.3 &&
+      (W.waiting || W.isPlayer) &&
+      W.waitT > 1.5 &&
+      v.waitT > 2.5 + (v.id % 7) * 0.6
+    ) {
       v.tookPrio = true;
+      if (W.isPlayer) v.wentFirst = true;
       return false;
     }
     if (v.aggr && W.isPlayer && tta > 2.2) {
@@ -354,7 +416,7 @@ export function stepVeh(v, dt) {
   const limit = ms(
     v.conn ? Math.min(limitNow(v.conn.in, SIM.env), limitNow(v.conn.out, SIM.env)) : limitNow(e, SIM.env),
   );
-  let v0 = v.type === 'bike' ? v.vb : v.siren ? ms(e.limit > 60 ? 115 : 68) : limit * v.v0f;
+  let v0 = v.type === 'bike' ? v.vb : v.siren ? Math.min(ms(e.limit > 60 ? 115 : 68), v.sirenCap) : limit * v.v0f;
   if (!v.conn) v0 = Math.min(v0, e.vcap || Infinity, curveAhead(v.poly, v.s));
   if (!v.conn) {
     const n = endNode(e, v.idx);
@@ -417,6 +479,7 @@ export function stepVeh(v, dt) {
       if (rc >= 0 && d > -1 && !(rc < 1 && d < (v.v * v.v) / 6)) stopGap = Math.min(stopGap, Math.max(d, 0));
     }
   }
+  if (v.wentFirst) stopGap = Math.min(stopGap, yieldBackGap(v));
   if (v.sb > 0) {
     v.sb -= dt;
     v0 = Math.min(v0, 1.2);
@@ -445,6 +508,7 @@ export function stepVeh(v, dt) {
       v.stopT = 0;
       v.waitT = 0;
       v.tookPrio = false;
+      v.wentFirst = false;
       v.waiting = false;
       placeOnLane(v, c.out, c.outIdx, v.s);
     } else if (v.next) {
@@ -507,9 +571,22 @@ function tightBend(e, q) {
   const b = e.poly.at(q + 7);
   return Math.abs(wrapPi(Math.atan2(b.dz, b.dx) - Math.atan2(a.dz, a.dx))) > 0.3;
 }
-export const RING = { near: 160, far: 450, drop: 540, hide: 320, step: 15, cap: 44, every: 0.5 };
+export const RING = {
+  near: 160,
+  far: 450,
+  drop: 540,
+  gone: 900,
+  ahead: 410,
+  behind: 320,
+  view: 0.5,
+  mirror: 0.8,
+  step: 15,
+  cap: 44,
+  every: 0.5,
+};
 export const CARS_PER_KM = { main: 10, town: 7, zone: 2.5, land: 3 };
 const ringState = { edges: null, slots: [], t: 0 };
+const nearMark = (e, idx, s, es) => es != null && Math.abs(laneS(e, idx, es) - s) < 15;
 function ringSlots() {
   if (ringState.edges === MAP.edgeList) return ringState.slots;
   const slots = [];
@@ -520,6 +597,7 @@ function ringSlots() {
       const lane = e.lane[idx];
       if (!lane || lane.len < 60) continue;
       for (let s = 30; s < lane.len - 25; s += RING.step) {
+        if (nearMark(e, idx, s, e.zebra) || nearMark(e, idx, s, e.rail)) continue;
         const p = lane.at(s);
         slots.push({ e, idx, s, x: p.x, z: p.z, perKm });
       }
@@ -533,9 +611,18 @@ const ringCar = (v) => v.type === 'car' && !v.isGhost;
 const carBetween = (e, idx, s0, s1) =>
   TR.veh.some((w) => w.e === e && w.idx === idx && !w.conn && w.s > s0 && w.s < s1);
 const ringKeeps = (v) => v.situation || v.siren || v.pull;
+const slotOpen = (q) => !q.e.noAI && !(TR.hold && q.e === TR.hold.free);
+export function sightRange(P, x, z) {
+  const dx = x - P.x;
+  const dz = z - P.z;
+  const d = Math.max(hyp(dx, dz), 1e-6);
+  const c = (dx * Math.cos(P.h) + dz * Math.sin(P.h)) / d;
+  return c > RING.view ? RING.ahead : c < -RING.mirror ? RING.behind : RING.near;
+}
+export const outOfSight = (P, x, z) => hyp(x - P.x, z - P.z) >= sightRange(P, x, z);
 export function ringTarget(x, z) {
   let km = 0;
-  for (const q of ringSlots()) if (hyp(q.x - x, q.z - z) < RING.far) km += (q.perKm * RING.step) / 1000;
+  for (const q of ringSlots()) if (slotOpen(q) && hyp(q.x - x, q.z - z) < RING.far) km += (q.perKm * RING.step) / 1000;
   return Math.min(RING.cap, Math.round(km * TR.density));
 }
 export function ringCount(x, z) {
@@ -543,17 +630,17 @@ export function ringCount(x, z) {
   for (const v of TR.veh) if (ringCar(v) && hyp(v.x - x, v.z - z) < RING.far) n++;
   return n;
 }
+const slotTaken = (q) =>
+  TR.veh.some((w) => hyp(w.x - q.x, w.z - q.z) < 30) ||
+  TR.peds.some((p) => hyp(p.x - q.x, p.z - q.z) < 15) ||
+  (!!TR.bus && hyp(TR.bus.x - q.x, TR.bus.z - q.z) < 30);
 function ringPlace(P, near, hidden) {
-  const ch = Math.cos(P.h);
-  const sh = Math.sin(P.h);
   const pool = [];
   let tot = 0;
   for (const q of ringSlots()) {
-    const dx = q.x - P.x;
-    const dz = q.z - P.z;
-    const d = hyp(dx, dz);
-    if (d < near || d > RING.far) continue;
-    if (hidden && d < RING.hide && Math.abs(dx * ch + dz * sh) / d > 0.8) continue;
+    const d = hyp(q.x - P.x, q.z - P.z);
+    if (d < near || d > RING.far || !slotOpen(q)) continue;
+    if (hidden && d < sightRange(P, q.x, q.z)) continue;
     pool.push(q);
     tot += q.perKm;
   }
@@ -562,7 +649,7 @@ function ringPlace(P, near, hidden) {
     let i = 0;
     while (i < pool.length - 1 && r > pool[i].perKm) r -= pool[i++].perKm;
     const q = pool[i];
-    if (TR.veh.some((w) => hyp(w.x - q.x, w.z - q.z) < 30)) continue;
+    if (slotTaken(q)) continue;
     const v = mkVeh('car');
     placeOnLane(v, q.e, q.idx, q.s);
     v.v = ms(q.e.limit) * 0.6;
@@ -578,15 +665,24 @@ function ringFill(P) {
 }
 function staleSituation(v, P) {
   v.sitT ??= TR.time;
-  return TR.time - v.sitT > 90 && hyp(v.x - P.x, v.z - P.z) > 60;
+  return TR.time - v.sitT > 90 && outOfSight(P, v.x, v.z);
+}
+function ringDrops(v, P) {
+  const d = hyp(v.x - P.x, v.z - P.z);
+  return d > RING.gone || (d > RING.drop && sightRange(P, v.x, v.z) !== RING.ahead);
 }
 function ringStep(P, dt) {
   ringState.t -= dt;
   if (ringState.t > 0) return;
   ringState.t = RING.every;
-  for (const v of TR.veh) if (ringCar(v) && !ringKeeps(v) && hyp(v.x - P.x, v.z - P.z) > RING.drop) v.dead = true;
-  for (const v of TR.veh) if (v.situation && staleSituation(v, P)) v.dead = true;
-  const missing = Math.min(ringTarget(P.x, P.z) - ringCount(P.x, P.z), RING.cap + 4 - TR.veh.filter(ringCar).length);
+  let ringCars = 0;
+  for (const v of TR.veh) {
+    if (v.situation && staleSituation(v, P)) v.dead = true;
+    if (!ringCar(v) || v.dead) continue;
+    if (!ringKeeps(v) && ringDrops(v, P)) v.dead = true;
+    else ringCars++;
+  }
+  const missing = Math.min(ringTarget(P.x, P.z) - ringCount(P.x, P.z), RING.cap + 4 - ringCars);
   for (let k = 0; k < Math.min(2, missing); k++) ringPlace(P, RING.near, true);
 }
 export function trafficInit(player) {
@@ -879,7 +975,6 @@ function busStep(dt) {
 
 export const laneS = (e, idx, es) => (idx === 0 ? es - e.trimA : e.len - e.trimB - es);
 function specialVeh(v, dt) {
-  const e = v.e;
   const P = TR.player;
   if (v.pull) {
     const S = v.pull;
@@ -900,33 +995,48 @@ function specialVeh(v, dt) {
     }
     return null;
   }
-  if (v.siren) {
-    let want = 0;
-    const ds0 = P && P.e === e ? laneS(e, v.idx, P.es) - v.s : 99;
-    if (
-      P &&
-      !v.conn &&
-      P.e === e &&
-      !P.jx &&
-      P.dir === v.idx &&
-      (v.apDist > 150 || (v.lo > 0.5 && (v.apDist > 25 || Math.abs(ds0) < 10)))
-    ) {
-      const ds = ds0;
-      let clear = true;
-      for (const W of TR.veh)
-        if (W !== v && W.e === e && W.idx !== v.idx && !W.conn) {
-          const ws = e.len - e.trimB - e.trimA - W.s;
-          if (ws > v.s - 10 && ws < v.s + 160) clear = false;
-        }
-      if (ds > -16 && ds < 45 && (clear || v.lo > 1)) want = e.lw;
-      v.sirenGap = ds;
-    } else v.sirenGap = null;
-    const d = clamp(want - (v.lo || 0), -1.7 * dt, 1.7 * dt);
-    v.lo = (v.lo || 0) + d;
-    v.loH = Math.atan2(-d, Math.max(v.v * dt, 1e-3)) * 0.6;
-    if (P && hyp(P.x - v.x, P.z - v.z) > 420) v.dead = true;
-  }
+  if (v.siren) sirenStep(v, P, dt);
   return null;
+}
+export function sirenAlongside(v, P) {
+  const h = v.h - (v.loH || 0);
+  const dx = P.x - v.x;
+  const dz = P.z - v.z;
+  const along = dx * Math.cos(h) + dz * Math.sin(h);
+  const side = Math.abs(-dx * Math.sin(h) + dz * Math.cos(h));
+  const half = (v.len + P.len) / 2;
+  return side < 5.5 && along > -half - 2 && along < half + 3;
+}
+function oncomingClear(v, e) {
+  for (const W of TR.veh)
+    if (W !== v && W.e === e && W.idx !== v.idx && !W.conn) {
+      const ws = e.len - e.trimB - e.trimA - W.s;
+      if (ws > v.s - 10 && ws < v.s + 160 + 6 * v.v) return false;
+    }
+  return true;
+}
+function sirenStep(v, P, dt) {
+  const e = v.e;
+  let want = 0;
+  v.sirenCap = Infinity;
+  if (P && !v.conn && P.e === e && !P.jx && P.dir === v.idx) {
+    const ds = laneS(e, v.idx, P.es) - v.s;
+    const pullIn = (v.len + P.len) / 2 + 1.8 * P.v + 8;
+    v.outT = v.lo > 0.5 ? (v.outT || 0) + dt : 0;
+    if (ds > -pullIn && ds < 45) {
+      const canFinish = v.apDist > ds + pullIn + 30 && v.outT < 12;
+      if (canFinish && (v.lo > 0.5 || v.apDist > 150) && oncomingClear(v, e)) want = e.lw;
+    }
+  }
+  if (want === 0 && v.lo > 0.5 && P && sirenAlongside(v, P)) {
+    want = v.lo;
+    v.sirenCap = Math.max(0, P.v - 3);
+  }
+  const rate = 1.7 * clamp(v.v / 4, 0, 1) * dt;
+  const d = clamp(want - (v.lo || 0), -rate, rate);
+  v.lo = (v.lo || 0) + d;
+  v.loH = Math.atan2(-d, Math.max(v.v * dt, 1e-3)) * 0.6;
+  if (P && hyp(P.x - v.x, P.z - v.z) > 420) v.dead = true;
 }
 export function spawnSiren(P) {
   const e = P.e;
@@ -1085,8 +1195,8 @@ function pedStep(dt) {
   }
   if (TR.peds.some((p) => p.dead)) TR.peds = TR.peds.filter((p) => !p.dead);
 }
-function walkAroundStandingCar(p, blocked, dt) {
-  p.blockT = blocked.every((W) => W.v < 0.3) ? (p.blockT || 0) + dt : 0;
+function walkAroundStandingCar(p, allStill, dt) {
+  p.blockT = allStill ? (p.blockT || 0) + dt : 0;
   p.cs0 ??= p.cs;
   if (p.blockT < 2 || Math.abs(p.cs - p.cs0) > 9) return;
   const e = p.e;
@@ -1121,12 +1231,19 @@ function crossingPedStep(p, dt) {
       const along = (p.cx - W.x) * Math.cos(W.h) + (p.cz - W.z) * Math.sin(W.h);
       return (d < 6 && Math.abs(along) < (W.len || 4.5) / 2 + 1.5) || (W.v > 0.8 && along > 0 && d < W.v * 1.6 + 7);
     };
-    const blocked = TR.veh.filter(coming);
-    if (TR.player && coming(TR.player)) blocked.push(TR.player);
-    if (!blocked.length) {
+    let blocked = 0;
+    let allStill = true;
+    const tally = (W) => {
+      if (!coming(W)) return;
+      blocked++;
+      if (W.v >= 0.3) allStill = false;
+    };
+    for (const W of TR.veh) tally(W);
+    if (TR.player) tally(TR.player);
+    if (!blocked) {
       p.state = 'cross';
       p.h = Math.atan2(p.dirZ, p.dirX);
-    } else walkAroundStandingCar(p, blocked, dt);
+    } else walkAroundStandingCar(p, allStill, dt);
   } else if (p.state === 'cross') {
     p.v = 1.35;
     p.onRoad = dC > -e.hw - 0.3;
