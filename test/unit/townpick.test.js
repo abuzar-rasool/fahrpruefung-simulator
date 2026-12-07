@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MAP, buildMap, pinTown, realTown } from '../../js/core/map.js';
+import { existsSync, readFileSync } from 'node:fs';
+import { MAP, REAL_TOWNS, TOWN_STYLES, buildMap, pinTown, realTown } from '../../js/core/map.js';
 import { SIM } from '../../js/core/state.js';
 import { startSimDrive } from '../../js/sim/drive.js';
-import { townNeedsBuild, townPending } from '../../js/ui/seedui.js';
+import { TOWN_LINES, townNeedsBuild, townPending } from '../../js/ui/seedui.js';
 
 const built = (builtTown, builtStyle) => ({ builtTown, builtStyle, wantNew: false });
 
@@ -78,4 +79,29 @@ test('a shared route number keeps the town in its address, whatever the saved ch
   assert.equal(realTown(), null);
   bootOn('?seed=7&town=hanau', 'auto', 'klein');
   assert.equal(realTown().id, 'hanau');
+});
+
+const BOOT = readFileSync(new URL('../../public/boot.js', import.meta.url), 'utf8');
+const bootList = (name) => {
+  const body = (BOOT.match(new RegExp('const ' + name + ' = \\{([^}]*)\\}')) || [])[1] || '';
+  return Object.fromEntries([...body.matchAll(/(\w+): (\[[^\]]*\]|'[^']*')/g)].map((m) => [m[1], m[2]]));
+};
+
+for (const town of REAL_TOWNS)
+  test(`${town.de} shows in the town picker with its picture and line, and on the loading screen with its name`, () => {
+    assert.ok(TOWN_LINES[town.id], 'add a line to TOWN_LINES in js/ui/seedui.js');
+    assert.equal(TOWN_LINES[town.id].length, 2, 'German and English');
+    assert.ok(
+      existsSync(new URL('../../public/brand/town-' + town.id + '.jpg', import.meta.url)),
+      'add public/brand/town-' + town.id + '.jpg',
+    );
+    assert.equal(bootList('REAL')[town.id], "'" + town.de + "'", 'add the name to REAL in public/boot.js');
+  });
+
+test('the loading screen names the same town styles as the game', () => {
+  const styles = bootList('STYLES');
+  assert.deepEqual(Object.keys(styles), Object.keys(TOWN_STYLES));
+  for (const [id, s] of Object.entries(TOWN_STYLES)) assert.equal(styles[id], `['${s.de}', '${s.en}']`, id);
+  for (const id of Object.keys(TOWN_STYLES))
+    assert.ok(existsSync(new URL('../../public/brand/town-' + id + '.jpg', import.meta.url)), id);
 });
