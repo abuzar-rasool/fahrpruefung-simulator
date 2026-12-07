@@ -14,6 +14,10 @@ Plan from 6 December 2026. It extends step 2 and step 4 of the plan in [real-tow
   and the drawn height.
 - **Scope:** the city boundary (OSM relation 62695) plus the Autobahn and Landstraße corridor above.
 
+- **Fidelity (7 December 2026):** "the Offenbach map should match the real world exactly". Every phase is measured
+  against OpenStreetMap and the Hessen LoD2 buildings, and no change may make a number worse (see
+  [Fidelity](#fidelity-how-close-offenbach-is-to-the-real-world)).
+
 ### Still open (decide later)
 
 - Missed exit: teleport back, or a real detour to the next junction.
@@ -217,3 +221,54 @@ The A 3 has no speed limit here and 3–4 lanes.
   (`TR.nextId`, `TR.abGapE`, `TR.abGapW` are not reset by `trafficInit`), so a second drive in the same process
   differs from a first one. Fix this in Phase 1 (and the order dependence in `test/integration/demo-drive.test.js`
   with it).
+
+## Fidelity: how close Offenbach is to the real world
+
+`npm run fidelity` (`node tools/fidelity.js report`) builds the Offenbach map in Node and compares it with
+`test/fidelity/offenbach-ref.json.gz`: OSM streets of the whole city (relation 62695) and the main roads of the A 3
+corridor, OSM signals and stop / give-way signs, the A 3 junctions 52 and 53, and the LoD2 buildings of today's game
+box (5678 footprints with heights). `test/unit/fidelity.test.js` (in `npm test`, about 1 s) fails when any number is
+worse than `test/fidelity/offenbach-baseline.json`, and also when one got better without the baseline being stored
+(`node tools/fidelity.js write`), so the baseline only moves towards the targets. `node tools/fidelity.js fetch`
+downloads the reference again (Overpass and the HVBG WFS, cached in the system temp folder); a new reference needs a
+new baseline in the same commit.
+
+How it measures (game coordinates; a game street "matches" an OSM way within 8 m):
+
+- Street offset: the game centreline every 5 m, distance to the nearest OSM street (capped at 40 m).
+- Coverage: OSM street length every 5 m with a game street within 8 m, in the game box and in the whole city.
+- Junctions: each game junction (3 or more arms) to the nearest OSM node shared by 3 or more way ends; recall = OSM
+  junctions in the box with a game junction within 15 m.
+- Speed and lanes: game street length matched to an OSM way with `maxspeed` / `lanes`, share that agrees
+  (`lanes` against 1 for one-way, 2 for two-way streets in the game today).
+- Turn lanes: OSM `turn:lanes` with `left` at the end of a way, against game left-turn lanes (`e.tl`) within 25 m.
+- Signals: OSM `traffic_signals` nodes clustered to sites (50 m), against game signal junctions within 40 m.
+- Signs: OSM `stop` / `give_way` nodes and `traffic_sign` DE:205 / DE:206, against the mouth of each game approach
+  that has to give way (20 m).
+- Buildings: each LoD2 footprint against the best game footprint within 30 m (IoU on a 0.5 m raster); coverage =
+  IoU above 0.5; height error of the matched ones. The game has no fixed footprints yet (procedural buildings), so
+  these are 0: wire the real-building data into `gameBuildings()` in `test/helpers/fidelity.js` when it lands.
+- A 3: OSM A 3 length between AS 52 and AS 53 (both carriageways) with a game Autobahn lane within 5 m; distance of
+  the game Autobahn to the A 3; `motorway_link` length near the two junctions with a game ramp within 5 m; share of
+  OSM bridges on that stretch that the game builds on a level.
+
+| Metric | Today (7 Dec 2026) | Target |
+|---|---|---|
+| Street centreline offset, median / 95 % | 0.11 m / 4.67 m | ≤ 0.5 m / ≤ 1.5 m |
+| OSM street length covered, game box / whole city | 68 % / 5 % | ≥ 98 % / ≥ 98 % |
+| Junction offset, median / 95 % | 0.1 m / 7.4 m | ≤ 1 m / ≤ 3 m |
+| OSM junctions found in the box | 47 % | ≥ 98 % |
+| Speed limit equal to OSM `maxspeed` | 94 % | ≥ 98 % |
+| Lane count equal to OSM `lanes` | 56 % | ≥ 95 % |
+| Left-turn lanes, recall / precision | 0 % / none in the game | ≥ 90 % / ≥ 90 % |
+| Signal sites, recall / precision | 62 % / 100 % | ≥ 95 % / ≥ 95 % |
+| Stop and give-way signs, recall / precision | no OSM sign in the box / 0 % | ≥ 90 % / ≥ 90 % |
+| LoD2 footprint IoU (median) / buildings matched | 0 / 0 % | ≥ 0.8 / ≥ 98 % |
+| Building height error (median) | not modelled | ≤ 1 m |
+| A 3 AS 52–53 covered / offset 95 % | 0 % / over 1 km | ≥ 99 % / ≤ 1 m |
+| Ramps at AS 52 and AS 53 covered | 0 % | ≥ 98 % |
+| OSM bridges on that stretch built on a level | 0 % | 100 % |
+
+Limits of the reference: OSM maps only 19 stop / give-way signs in the whole city, so the sign check needs another
+source (DOP20 aerial photos or a survey) before it means much; lane counts are tagged on part of the streets only;
+LoD2 is from 2020–2023. OSM data is ODbL (share-alike applies to the reference file); LoD2 is dl-de/zero-2.0.

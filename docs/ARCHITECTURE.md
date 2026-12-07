@@ -110,6 +110,7 @@ Lower layers never import higher ones. When they need to reach up, they use one 
 | `npm run test:bot` | The test bot drives 10 full exams in the page | `tools/botdrive.js`, `tools/testbot.js` |
 | `npm run test:towns` | Every generated town (seeds 1–200 × 4 styles) is byte-identical to its stored fingerprint (`npm test` checks a sample) | `tools/fingerprint.js`, `test/fingerprints/towns.json` |
 | `npm run test:trace` | Five demonstration exams drive exactly as stored (pose every second, every fault) | `tools/fingerprint.js`, `test/fingerprints/drives.json` |
+| `npm run fidelity` | How close the Offenbach map is to OSM and the LoD2 buildings; `npm test` fails when a number gets worse | `tools/fidelity.js`, `test/fidelity/` |
 | `npm run screens`, `npm run bench` | Six fixed views per town: pixel diff against local baselines; draw calls, triangles and frame time | `tools/views.js`, `test/fingerprints/perf.json` |
 | `node tools/ht_e2e.js full <video>` | Head-tracking setup with a camera video as fake webcam | `tools/ht-recordings/` |
 
