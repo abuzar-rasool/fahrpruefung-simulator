@@ -92,7 +92,22 @@ function geometry(C, signs) {
         const a = n.armOf[e.id];
         const sides = main.map((s) => Math.sign((s.x - n.x) * -a.d.z + (s.z - n.z) * a.d.x));
         const towardsRoad = main.every((s) => Math.cos(s.h) * a.d.x + Math.sin(s.h) * a.d.z > 0.3);
-        out.corners.push({ main: main.length, plates: plates.length, sides: sides.sort().join(','), towardsRoad });
+        const atCorner = main.every((s) => (s.x - n.x) * a.d.x + (s.z - n.z) * a.d.z <= a.trim + 0.01);
+        const offRoad = main.every((s) =>
+          n.arms.every((q) => {
+            const along = (s.x - n.x) * q.d.x + (s.z - n.z) * q.d.z;
+            const across = Math.abs((s.x - n.x) * q.d.z - (s.z - n.z) * q.d.x);
+            return along <= 0 || across >= q.e.hw + 0.3;
+          }),
+        );
+        out.corners.push({
+          main: main.length,
+          plates: plates.length,
+          sides: sides.sort().join(','),
+          towardsRoad,
+          atCorner,
+          offRoad,
+        });
       }
     }
     if (cl.trap && cl.kind !== 'noentry' && cl.kind !== 'oneway') {
@@ -201,6 +216,14 @@ test('sign 260 with the Anlieger frei plate stands on both corners of the closed
       assert.equal(c.plates, 2);
       assert.equal(c.sides, '-1,1');
       assert.ok(c.towardsRoad);
+    }
+});
+
+test('sign 260 stands on the kerb corner of the junction, not set back into the street behind the corner houses', () => {
+  for (const t of towns())
+    for (const c of t.geometry.corners) {
+      assert.ok(c.atCorner, (t.real || 'town') + ' ' + t.seed);
+      assert.ok(c.offRoad, (t.real || 'town') + ' ' + t.seed + ': on the pavement, not in the road');
     }
 });
 
