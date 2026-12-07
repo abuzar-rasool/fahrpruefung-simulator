@@ -16,6 +16,11 @@ const VIEW_FAR = 200;
 const AT_LINE = 12;
 const SECOND_IN_LINE = 25;
 
+export const JAM_SAY = {
+  de: 'Stau hinter der Kreuzung: Fahren Sie nur ein, wenn dahinter Platz für Ihr ganzes Auto ist – auch bei Grün und mit Vorfahrt (§ 11 Abs. 1 StVO).',
+  en: 'Queue beyond the junction: only drive in when there is room for your whole car beyond it, even on green and with right of way.',
+};
+
 export const JAM = {
   drives: 0,
   rng: mulberry32(1),
@@ -27,6 +32,7 @@ export const JAM = {
   triedNode: null,
   waitedAt: null,
   faultAt: null,
+  sayAt: null,
 };
 
 const textHash = (t) => {
@@ -48,6 +54,7 @@ export function jamInit(mode, plan) {
     triedNode: null,
     waitedAt: null,
     faultAt: null,
+    sayAt: null,
   });
   if (mode === 'exam' && rng() < JAM_RATE) JAM.step = pickJamStep(plan, rng);
 }
@@ -153,7 +160,7 @@ function stageOnRoute(P, plan) {
     JAM.step = pickJamStep(plan, JAM.rng);
     return null;
   }
-  if (j > 3) return null;
+  if (j > 3 || plan.slice(0, j).some((q) => q.task || q.uturn)) return null;
   const st = JAM.step;
   const n = MAP.nodes[st.node];
   const inE = j === 0 ? P.lastEdge || P.e : MAP.edges[plan[j - 1].out];
