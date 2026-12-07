@@ -78,6 +78,14 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
   Offenbach); real-town routes now skip turns with a radius under 1.5 m.
 
 ### Fixed
+- A town picked in the menu, or a model-drive restart after the pick, no longer drives the new town's roads inside
+  the old town's houses: the drive always reloads into the town that was built.
+- After "Getting your drive ready", a setup step that is not done yet no longer opens on top of the running drive;
+  the drive starts when the setup ends.
+- The "We can't see you" screen no longer covers the report or stays into the next drive.
+- Switching the language now also switches the key list in Controls and the camera note.
+- The statistics question no longer pre-selects "Yes": both answers look the same, and it says what "No" means
+  and that you can change it in the settings.
 - In a real town, a turn at a junction reached on a curved street counted as started at the junction mouth, so a
   correct shoulder check just before steering could be judged "too early".
 - Real-town streets no longer have corners tighter than a car can drive (some were under 3 m radius) or houses
@@ -86,6 +94,8 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
   right now has right of way, instead of both cars driving.
 
 ### Removed
+- The "Next level: webcam" card on the report (the camera is required now) and the speed assist left over from
+  practice drives.
 - Driving without a camera, the "How to drive" key panel in the menu and the head-tracking card.
 - The Practice entry in the menu, the speed-limit assist and the speed limiter (B and 1–5), and the settings that
   only applied to practice (mistakes in practice, show the speed limit).
