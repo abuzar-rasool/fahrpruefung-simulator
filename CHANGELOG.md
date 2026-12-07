@@ -60,14 +60,26 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
   route, which count after a detour and in free driving too; in free driving the examiner tries a trap in at most
   about 3 of 10 drives, once in a drive. Stopping in the junction for no reason (not when waiting for traffic) or braking hard there is a minor
   fault. The report has a tip and a checklist row for it.
+- The emergency vehicle with blue lights now sounds a two-tone siren (Martinshorn, issue #59). It is louder when the
+  vehicle is near, comes from its side, stops when the vehicle is gone and follows the Sound setting.
 
 ### Fixed
+- The indicator turned off after a small steer: about 63° of wheel and back was enough, so a lane change or a
+  correction could cancel it. Now it turns off only after the wheel turns at least 90° to the indicated side and comes
+  back near the centre, as after a real turn.
 - In a real town, a turn at a junction reached on a curved street counted as started at the junction mouth, so a
   correct shoulder check just before steering could be judged "too early".
 - Real-town streets no longer have corners tighter than a car can drive (some were under 3 m radius) or houses
   standing on the road where a street bends back on itself. The parking task is always on a straight stretch.
 - At a real-town light where two side streets get green together and their turns cross, the car coming from the
   right now has right of way, instead of both cars driving.
+- When the car leaves the road (onto grass or a field) for about 3 s, or stands on the verge for 5 s with the gas
+  pressed, it is put back on the nearest lane, standing and facing the right way, and the drive goes on. Before, the
+  drive stopped on a crash screen, and a car that left the road inside a junction was never caught. In the test the
+  "Left the road" fault stays. Each reset is sent to analytics (`car_reset`) with its reason.
+- The "priority road turns" plate under a priority, give-way or stop sign shows its whole symbol again. The square
+  drawing was cut to a flat strip, so the lines lost their ends and the frame, and on some streets a lamp-post poster
+  hung in front of the plate. The plate is now taller, the lines are thicker, and the sign moves away from lamp posts.
 
 ### Removed
 - Driving without a camera, the "How to drive" key panel in the menu and the head-tracking card.

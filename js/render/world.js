@@ -163,6 +163,10 @@ function rectXZ(b, x0, x1, z0, z1, y) {
   b.quad(b.v(x0, y, z0), b.v(x0, y, z1), b.v(x1, y, z1), b.v(x1, y, z0));
 }
 
+function plateRatio(type) {
+  return /^zz1002:/.test(type) ? 0.75 : 0.48;
+}
+
 function signCanvas(type) {
   const big = /^(ort|exit|ab|z30|vb|fstr|dir)/.test(type);
   const plate = /^(zz|ow_|uml|sn:)/.test(type);
@@ -181,7 +185,7 @@ function signCanvas(type) {
     const w = pic.width * k;
     const h = pic.height * k;
     g.drawImage(pic, (S - w) / 2, (S - h) / 2, w, h);
-    return { canvas: c, big, plate, real: true };
+    return { canvas: c, big, plate, ratio: plateRatio(type), real: true };
   }
   const ring = (num) => {
     g.fillStyle = '#fff';
@@ -594,7 +598,7 @@ function signCanvas(type) {
     g.font = 'bold 150px Arial';
     g.fillText('P', m, m + 10);
   } else signExtra(type, g, m, poly, ring);
-  return { canvas: c, big, plate };
+  return { canvas: c, big, plate, ratio: plateRatio(type) };
 }
 
 function signExtra(type, g, m, poly, ring) {
@@ -1057,21 +1061,24 @@ function signExtra(type, g, m, poly, ring) {
       walker(166, m + 6, 0.8);
     }
   } else if (/^zz1002:/.test(type)) {
+    const top = m * (1 - plateRatio(type));
     g.fillStyle = '#111';
-    g.fillRect(36, 36, 184, 184);
+    g.fillRect(2, top + 2, 2 * m - 4, 2 * (m - top) - 4);
     g.fillStyle = '#fff';
-    g.fillRect(42, 42, 172, 172);
+    g.fillRect(9, top + 9, 2 * m - 18, 2 * (m - top) - 18);
     g.strokeStyle = '#111';
     g.lineCap = 'butt';
     const code = type.slice(7);
     const D = { B: [0, 1], L: [-1, 0], S: [0, -1], R: [1, 0] };
-    for (let i = 0; i < code.length; i += 2) {
-      const d = D[code[i]];
-      const thick = code[i + 1] === '1';
-      g.lineWidth = thick ? 30 : 10;
+    const arms = [];
+    for (let i = 0; i < code.length; i += 2) arms.push({ d: D[code[i]], thick: code[i + 1] === '1' });
+    arms.sort((a, b) => a.thick - b.thick);
+    for (const { d, thick } of arms) {
+      const reach = d[0] ? 92 : m - top - 26;
+      g.lineWidth = thick ? 36 : 16;
       g.beginPath();
-      g.moveTo(m - d[0] * (thick ? 15 : 0), m - d[1] * (thick ? 15 : 0));
-      g.lineTo(m + d[0] * 74, m + d[1] * 74);
+      g.moveTo(m - d[0] * (thick ? 18 : 0), m - d[1] * (thick ? 18 : 0));
+      g.lineTo(m + d[0] * reach, m + d[1] * reach);
       g.stroke();
     }
   } else if (/^sn:/.test(type)) {
@@ -1871,7 +1878,7 @@ export function buildWorld(scene) {
       const v1 = 1 - (cy + 4) / ac.height;
       const v0 = 1 - (cy + 252) / ac.height;
       for (const q of sg.q) {
-        const va = sg.art.plate ? 0.26 : 0;
+        const va = sg.art.plate ? (1 - sg.art.ratio) / 2 : 0;
         const w0 = v0 + (v1 - v0) * va;
         const w1 = v1 - (v1 - v0) * va;
         front.quad(
@@ -2010,14 +2017,14 @@ export function buildWorld(scene) {
     if (PIC_ONLY.test(type) && !SIGN_PICS[type]) return 0;
     const s = signs[type] || (signs[type] = { art: signCanvas(type), q: [] });
     const w = size * (s.art.big ? 1.5 : 1);
-    const hh = s.art.plate ? w * 0.24 : w / 2;
+    const hh = s.art.plate ? (w * s.art.ratio) / 2 : w / 2;
     const tx = Math.cos(h);
     const tz = Math.sin(h);
     const rx = (-tz * w) / 2;
     const rz = (tx * w) / 2;
     s.q.push([x - rx, height - hh, z - rz, x + rx, z + rz, height + hh, tx * 0.03, tz * 0.03]);
     if (!noPole) poles.push({ x: x + tx * 0.05, z: z + tz * 0.05, h: height });
-    W3.signLog.push({ type, x, z, h, height, pole: !noPole });
+    W3.signLog.push({ type, x, z, h, height, w, pole: !noPole });
     plates.push({ x, z, h, lo: height - hh, hi: height + hh, w });
     return hh * 2;
   }
@@ -2049,6 +2056,18 @@ export function buildWorld(scene) {
     }
     return true;
   }
+  function lampPosters(e) {
+    const out = poles
+      .filter((p) => p.lamp != null)
+      .map((p) => ({ x: p.x, z: p.z, h: p.lamp - Math.PI / 2, lo: 1.7, hi: 2.7, w: 0.8 }));
+    if (e.town && e.kind !== 'main' && e.kind !== 'zone')
+      for (let s = e.trimA + 16, k = 0; s < e.len - e.trimB - 10; s += 34, k++) {
+        const p = e.poly.at(s);
+        const o = (e.hw + 0.7) * (k % 2 ? 1 : -1);
+        out.push({ x: p.x - p.dz * o, z: p.z + p.dx * o, h: Math.atan2(-p.dz, -p.dx), lo: 1.7, hi: 2.7, w: 0.8 });
+      }
+    return out;
+  }
   function edgeSign(e, idx, dist, fromEnd, type, size, height, extra, left) {
     if ((Array.isArray(type) ? type : [type]).some((t) => PIC_ONLY.test(t) && !SIGN_PICS[t])) return;
     const list = Array.isArray(type) ? type : [type];
@@ -2062,11 +2081,12 @@ export function buildWorld(scene) {
         const zz = /^(zz|ow_|uml|sn:)/.test(t);
         const big = /^(z30|vb|fstr|ort|ab|exit|dir)/.test(t);
         const w = sz * (big ? 1.5 : 1);
-        const hgt = zz ? w * 0.48 : w;
+        const hgt = zz ? w * plateRatio(t) : w;
         parts.unshift({ t, y: Array.isArray(type) ? y + hgt / 2 : y0, w, hgt });
         y += hgt + 0.03;
       }
     }
+    const posters = list.some((t) => /^zz1002:/.test(t)) ? lampPosters(e) : [];
     let pos = null;
     for (let k = 0; k < 5; k++) {
       const L = e.core.len;
@@ -2088,7 +2108,8 @@ export function buildWorld(scene) {
         w: q.w,
         left,
       }));
-      if (!plates.some((B) => mine.some((A) => !signView(A, B) || !signView(B, A)))) {
+      const hid = posters.some((B) => Math.hypot(B.x - pos.x, B.z - pos.z) < 1.5 || mine.some((A) => !signView(A, B)));
+      if (!hid && !plates.some((B) => mine.some((A) => !signView(A, B) || !signView(B, A)))) {
         if (k) W3.signStats.moved++;
         break;
       }
