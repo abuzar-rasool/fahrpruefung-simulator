@@ -798,6 +798,7 @@ svg.ic.lg {
 }
 
 #clock {
+  display: none !important;
   order: -2;
   display: flex;
   align-items: center;
@@ -825,10 +826,6 @@ svg.ic.lg {
   padding: 0 calc(4px * var(--hud-u));
   border-radius: var(--r-pill);
   font-family: var(--num);
-}
-
-#score.hit {
-  border-color: color-mix(in srgb, var(--serious) 55%, var(--line));
 }
 
 .slot {
@@ -883,8 +880,6 @@ svg.ic.lg {
   width: calc(32px * var(--hud-u));
   height: calc(32px * var(--hud-u));
   margin-right: calc(2px * var(--hud-u));
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--mood) 18%, transparent);
   color: var(--mood);
 }
 
@@ -924,24 +919,6 @@ svg.ic.lg {
   opacity: 0.6;
 }
 
-.slot.l:not([data-n='0']) {
-  background: color-mix(in srgb, var(--warn) 14%, transparent);
-}
-
-.slot.s:not([data-n='0']) {
-  background: var(--serious);
-  color: var(--serious-ink);
-}
-
-.slot.s:not([data-n='0']) .ic {
-  color: var(--serious-ink);
-}
-
-.slot.s:not([data-n='0'])::before,
-#score.failed .slot.l::before {
-  display: none;
-}
-
 .slot.bump b {
   animation: slotPop var(--t-pop) var(--ease-pop);
 }
@@ -972,60 +949,12 @@ svg.ic.lg {
   }
 }
 
-#score.failed {
-  background: var(--hud-fail-glass);
-  border-color: var(--fault);
-}
-
 #score.failed .slot.g {
   display: none;
 }
 
-.failTag {
-  order: -1;
-  display: flex;
-  align-items: center;
-  gap: calc(5px * var(--hud-u));
-  height: calc(28px * var(--hud-u));
-  margin-right: calc(2px * var(--hud-u));
-  padding: 0 calc(10px * var(--hud-u));
-  border-radius: var(--r-pill);
-  background: var(--fault);
-  color: var(--fault-ink);
-  font: 700 var(--type-xs) / 1 var(--ui);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
-.failTag .ic {
-  font-size: calc(14px * var(--hud-u));
-}
-
-#score.failIn {
-  animation: failPop var(--t-pop) var(--ease-pop);
-}
-
-#score.failIn::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  box-shadow: 0 0 0 calc(6px * var(--hud-u)) var(--fault);
-  opacity: 0;
-  animation: failRing 600ms ease-out;
-}
-
-@keyframes failPop {
-  from {
-    transform: scale(1.1);
-  }
-}
-
-@keyframes failRing {
-  from {
-    opacity: 0.6;
-  }
+#score .failTag {
+  display: none;
 }
 
 #toasts {
@@ -1078,11 +1007,6 @@ svg.ic.lg {
 
 .toast.s3 {
   --sev: var(--fault);
-  background: var(--hud-fail-glass);
-  border-color: var(--fault);
-  animation:
-    toastIn var(--t-in) var(--ease-pop),
-    toastShake 260ms linear var(--t-in);
 }
 
 .toast .ti {
@@ -1132,12 +1056,8 @@ svg.ic.lg {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font: 700 var(--type-lg) / 1.2 var(--display);
+  font: 700 calc(17px * var(--hud-u)) / 1.2 var(--display);
   color: var(--ink);
-}
-
-.toast.long .tt {
-  font-size: calc(17px * var(--hud-u));
 }
 
 .toast .tn {
@@ -1190,18 +1110,6 @@ svg.ic.lg {
   }
   40% {
     opacity: 1;
-  }
-}
-
-@keyframes toastShake {
-  25% {
-    transform: translateX(-4px);
-  }
-  50% {
-    transform: translateX(3px);
-  }
-  75% {
-    transform: translateX(-2px);
   }
 }
 
@@ -1651,8 +1559,6 @@ html.touch #looks > span.down {
   .toast .ti::after,
   .slot.bump b,
   .slot.bump::after,
-  #score.failIn,
-  #score.failIn::after,
   #instr.flash,
   #instr.flash #instrIc svg,
   #hint,
