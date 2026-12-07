@@ -63,6 +63,10 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
   standing on the road where a street bends back on itself. The parking task is always on a straight stretch.
 - At a real-town light where two side streets get green together and their turns cross, the car coming from the
   right now has right of way, instead of both cars driving.
+- When the car leaves the road (onto grass or a field) for about 3 s, or stands on the verge for 5 s with the gas
+  pressed, it is put back on the nearest lane, standing and facing the right way, and the drive goes on. Before, the
+  drive stopped on a crash screen, and a car that left the road inside a junction was never caught. In the test the
+  "Left the road" fault stays. Each reset is sent to analytics (`car_reset`) with its reason.
 - The "priority road turns" plate under a priority, give-way or stop sign shows its whole symbol again. The square
   drawing was cut to a flat strip, so the lines lost their ends and the frame, and on some streets a lamp-post poster
   hung in front of the plate. The plate is now taller, the lines are thicker, and the sign moves away from lamp posts.
