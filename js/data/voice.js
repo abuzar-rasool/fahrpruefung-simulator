@@ -68,7 +68,8 @@ export const VOICE = {
   "Erst das Auto von rechts (rechts vor links), dann der Gegenverkehr: Wer links abbiegt, lässt entgegenkommende Fahrzeuge vorbei.": "de_aaa676c4c0.m4a",
   "Linksabbiegen: Der Gegenverkehr hat Vorrang – auch der Radfahrer hinter dem Auto. Warten Sie, bis beide vorbei sind.": "de_fc8489a117.m4a",
   "Sie kommen aus der Nebenstraße: Alle auf der Vorfahrtstraße haben Vorfahrt – von links und von rechts, auch der Radfahrer.": "de_2e899cc042.m4a",
-  "Beim Abbiegen haben Fußgänger, die die Straße überqueren, in die Sie einbiegen, Vorrang (§ 9 Abs. 3 StVO). Warten Sie, bis sie drüben sind.": "de_8a914e4ff7.m4a"
+  "Beim Abbiegen haben Fußgänger, die die Straße überqueren, in die Sie einbiegen, Vorrang (§ 9 Abs. 3 StVO). Warten Sie, bis sie drüben sind.": "de_8a914e4ff7.m4a",
+  "Stau hinter der Kreuzung: Fahren Sie nur ein, wenn dahinter Platz für Ihr ganzes Auto ist – auch bei Grün und mit Vorfahrt (§ 11 Abs. 1 StVO).": "de_a7ffec71e0.m4a"
  },
  "en": {
   "At the next junction, turn right.": "en_f92441c32b.m4a",
@@ -134,6 +135,7 @@ export const VOICE = {
   "First the car from the right (right before left), then the oncoming car: when you turn left, oncoming traffic goes first.": "en_3f7577d036.m4a",
   "Turning left: oncoming traffic goes first, including the cyclist behind the car. Wait until both have passed.": "en_3f80df8a12.m4a",
   "You come from the side road: everyone on the priority road goes first, from the left and from the right, the cyclist too.": "en_d5a498e512.m4a",
-  "When you turn, pedestrians crossing the street you turn into have priority (§ 9 (3) StVO). Wait until they are across.": "en_a4802dc017.m4a"
+  "When you turn, pedestrians crossing the street you turn into have priority (§ 9 (3) StVO). Wait until they are across.": "en_a4802dc017.m4a",
+  "Queue beyond the junction: only drive in when there is room for your whole car beyond it, even on green and with right of way.": "en_f5d82a10d4.m4a"
  }
 };

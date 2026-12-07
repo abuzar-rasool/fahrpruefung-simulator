@@ -137,20 +137,25 @@ export function bindOptions() {
     };
   }
 }
+let camNoteState = '';
+export function camNoteRender() {
+  const key = INPUT.map.recenter
+    .filter((c) => !/^(Pad|Touch):/.test(c))
+    .map(keyLabel)
+    .join(' / ');
+  $('camNote').textContent =
+    camNoteState === 'aktiv'
+      ? tx(
+          'Sicht schief? Geradeaus schauen und ' + key + ' drücken.',
+          'View off-centre? Look straight ahead and press ' + key + '.',
+        )
+      : '';
+}
 export function camApply() {
   const o = SIM.opt;
   const st = (s) => {
-    const key = INPUT.map.recenter
-      .filter((c) => !/^(Pad|Touch):/.test(c))
-      .map(keyLabel)
-      .join(' / ');
-    $('camNote').textContent =
-      s === 'aktiv'
-        ? tx(
-            'Sicht schief? Geradeaus schauen und ' + key + ' drücken.',
-            'View off-centre? Look straight ahead and press ' + key + '.',
-          )
-        : '';
+    camNoteState = s;
+    camNoteRender();
   };
   if (o.cam && !HT.on && HT.status === 'off') htStart($('cam'), st);
   else if (!o.cam && (HT.on || HT.stream)) {

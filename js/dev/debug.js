@@ -6,6 +6,7 @@ import * as core_util from '../core/util.js';
 import * as sim_autopilot from '../sim/autopilot.js';
 import * as sim_basictasks from '../sim/basictasks.js';
 import * as sim_examiner from '../sim/examiner.js';
+import * as sim_jam from '../sim/jam.js';
 import * as sim_kerb from '../sim/kerb.js';
 import * as sim_player from '../sim/player.js';
 import * as sim_situations from '../sim/situations.js';
@@ -42,6 +43,7 @@ const mods = {
   sim_autopilot,
   sim_basictasks,
   sim_examiner,
+  sim_jam,
   sim_kerb,
   sim_player,
   sim_situations,

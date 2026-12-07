@@ -12,6 +12,7 @@ import { $, pick, tx } from './dom.js';
 import { keyLabel } from './settings.js';
 import { busEmit } from '../core/events.js';
 import { coachShowing, coachUpdate } from './coach.js';
+import { MODES } from './modes.js';
 
 const TOUCH_LABEL = { hand: '(P)', clutch: 'K', gearUp: '▲', gearDn: '▼', lights: 'LICHT', wiper: 'WISCH' };
 
@@ -446,7 +447,6 @@ export function hudUpdate() {
   $('indL').classList.toggle('on', P.ind < 0 && bl);
   $('indR').classList.toggle('on', P.ind > 0 && bl);
   $('gear').textContent = P.gear;
-  $('limit').style.outline = P.limEff && !AP.on ? '3px solid var(--good)' : 'none';
   $('gear').style.borderColor = P.gearDenied > 0 ? 'var(--fault)' : '';
   $('gearSub').textContent = P.manual ? tx('MANUELL', 'MANUAL') : P.gear === 'D' ? 'D' + (P.gearNo || 1) : 'AUTO';
   const lim = $('limit');
@@ -637,7 +637,8 @@ export function hudUpdate() {
               ? 'Jetzt gerade lenken, dann ganz nach links · Straighten, then full left lock'
               : '';
     }
-  } else if (SIM.mode === 'demo') hint = 'Musterfahrt (Esc = Pause) · Model drive (Esc = pause)';
+  } else if (SIM.mode === 'demo')
+    hint = MODES.demo.name[0] + ' (Esc = Pause) · ' + MODES.demo.name[1] + ' (Esc = pause)';
   if (hint) hint = pick(hint);
   $('hint').hidden = !hint;
   $('hint').textContent = hint;

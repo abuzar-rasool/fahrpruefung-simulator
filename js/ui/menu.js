@@ -81,7 +81,7 @@ export function toMenu() {
   busEmit('menu');
   speakStop();
   SIM.state = 'menu';
-  for (const id of ['pause', 'crash', 'report', 'drive', 'tip']) $(id).hidden = true;
+  for (const id of ['pause', 'crash', 'report', 'drive', 'tip', 'faceWait']) $(id).hidden = true;
   $('menu').hidden = false;
   renderKeys();
   camApply();

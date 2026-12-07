@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ms } from '../../js/core/util.js';
 import { EX, exFault, exStep, exSummary, rowCheck, speedCheck, shJudge } from '../../js/sim/examiner.js';
-import { TR, mkVeh, updatePlayerNav } from '../../js/sim/traffic.js';
+import { TR, mkVeh, placeOnLane, updatePlayerNav } from '../../js/sim/traffic.js';
 import { exam } from '../helpers/game.js';
 import { MAP, limitNow, yieldsTo } from '../../js/core/map.js';
 import { SIM } from '../../js/core/state.js';
@@ -390,4 +390,47 @@ test('leaving the Autobahn gives the homeward turn as soon as the exit ramp is r
   assert.ok(EX.P.apDist > 200);
   assert.match(EX.said.en, /turn right/i);
   assert.equal(EX.said.until, EX.plan[0]);
+});
+
+function leadAhead(gap, kind) {
+  exam();
+  const P = EX.P;
+  P.v = 12;
+  updatePlayerNav(P);
+  const L = mkVeh('car');
+  placeOnLane(L, P.e, P.dir, 5);
+  const d = gap + (L.len + P.len) / 2;
+  Object.assign(L, { x: P.x + d * Math.cos(P.h), z: P.z + d * Math.sin(P.h), h: P.h, v: 12 }, kind);
+  TR.veh.push(L);
+  EX.sbT = 0;
+  return L;
+}
+function driveBehind(seconds, L) {
+  const sb = [];
+  for (let i = 0; i < Math.round(seconds / DT); i++) {
+    exStep(DT);
+    sb.push(L.sb > 0);
+  }
+  return sb;
+}
+
+test('sudden braking ahead: never by an emergency vehicle or a car pulling out', () => {
+  for (const kind of [{ siren: true }, { pull: { t: 9, wait: 0 } }]) {
+    const L = leadAhead(20, kind);
+    assert.ok(!driveBehind(6, L).some(Boolean), JSON.stringify(Object.keys(kind)));
+  }
+});
+
+test('sudden braking ahead: only by a car the learner has followed for a while', () => {
+  const L = leadAhead(20, {});
+  const sb = driveBehind(6, L);
+  const first = sb.indexOf(true);
+  assert.ok(first * DT > 3, 'the car braked hard ' + (first * DT).toFixed(1) + ' s after it became the lead');
+});
+
+test('an emergency vehicle that pulls in just ahead is not "following too closely" while the learner drops back', () => {
+  leadAhead(8, { siren: true });
+  EX.faults.length = 0;
+  for (let i = 0; i < Math.round(3 / DT); i++) exStep(DT);
+  assert.ok(!codes().some((c) => c.startsWith('follow')), codes().join(','));
 });
