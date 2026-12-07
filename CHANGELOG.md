@@ -4,6 +4,8 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+## 1.4.0 (2026-12-07)
+
 ### Changed
 - **Kerbs like in a real town.** The kerb is high (13 cm) everywhere, and lowered at every driveway (each garage
   now has one), at both sides of zebra crossings and where people cross at junctions (flush on streets with a bike
