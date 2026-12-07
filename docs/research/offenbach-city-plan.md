@@ -255,6 +255,18 @@ Each step is its own commit with the report before and after (7 December 2026):
 | Only real OSM speed limits in real towns | 90.8 % | 74.5 % | 98.6 % | 39.9 % | 84.6 % |
 | Merge of main v1.4.0 (real buildings, yard start) | 91.1 % | 74.5 % | 98.6 % | 40.0 % | 84.6 % |
 | Left-turn lanes from OSM `turn:lanes` (arrow phases) | 91.1 % | 74.5 % | 98.6 % | 40.0 % | 84.6 % |
+| Fair yard handling, exact game frame, through-lane metric | 91.1 % | 74.5 % | 98.6 % | 56.5 % | 84.6 % |
+| H1: lanes per direction, real medians, junctions kept in place | 91.1 % | 77.3 % | 99.7 % | 99.3 % | 92.3 % |
+| H2: lane choice and lane-change rules | 91.1 % | 77.3 % | 99.7 % | 99.3 % | 92.3 % |
+
+Step H (8 December 2026): dual carriageways stay merged into one street with their measured median (the
+carriageway centres are 3.4–9.4 m apart in both towns, so the medians are 0–3 m wide); separate carriageways would
+need two junction nodes per crossing with coordinated signals and are not built. Because of that the junction
+offset p95 stays at 6.0 m (target 3 m): a merged junction lies between the OSM nodes of the two carriageways. Left
+turns from a multi-lane approach start in the left lane (lead path); the examiner checks lane changes (indicator,
+mirror, shoulder check, § 7 (5) StVO) and the lane before a turn (§ 9 (1)); there is no keep-right rule in town
+(§ 7 (3)). Lane arrows are drawn on through lanes at turn pockets only; per-lane arrows from `turn:lanes` are still
+missing.
 
 After the merge the buildings are measured for the first time: footprint IoU 0.98 (median), 93.5 % of the LoD2
 buildings matched, height error 0 m. Left-turn lanes: 41.4 % of the dedicated OSM left-turn lanes in the box are

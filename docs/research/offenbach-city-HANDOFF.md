@@ -134,6 +134,9 @@ Helpers: `test/helpers/fingerprint.js`, `test/helpers/fidelity.js`. Real towns a
   generated towns 1–10 give 11 `kerbTouch1` faults on `main` 930e425 and the same 11 on this branch; Offenbach 1–2
   gives 1 and Hanau 1–2 gives 2 `kerbTouch1` on this branch.
 - Step A is done for two-way main streets at signals (see the plan's street-network table).
+- Step H (lanes per direction, medians, lane choice, lane-change and Einordnen rules) is done as H1 and H2; see
+  the plan's street-network table. Separate carriageways (H4) are not built: the medians are narrow and stay merged.
+- `main` v1.5.0 (af170b7) is merged in after step H.
 
 ## Next steps (in order) and what "done" means
 
