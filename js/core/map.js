@@ -976,6 +976,8 @@ function buildGraph() {
     }
     e.vcap = rmin < 400 ? Math.sqrt(2.5 * rmin) : 0;
   }
+  const laneOff = (e) =>
+    e.oneway ? (e.nl ? (e.lw * (Math.max(...e.nl) - 1)) / 2 : 0) : e.cs / 2 + (e.band || e.lw) - e.lw / 2;
   M.nodeList = Object.values(M.nodes);
   for (const n of M.nodeList) {
     for (const a of n.arms) {
@@ -1026,9 +1028,17 @@ function buildGraph() {
       const wide = Math.max(...e.nl);
       const outer = e.oneway ? (e.lw * (wide - 1)) / 2 : e.cs / 2 + e.band - e.lw / 2;
       const along = (idx, d) => (idx === 0 ? core.offset(d) : core.reversed().offset(d));
-      e.lanes = (e.oneway ? [0] : [0, 1]).map((idx) =>
-        Array.from({ length: e.nl[idx] }, (_, k) => along(idx, outer - k * e.lw)),
-      );
+      const meet = (n) => {
+        const f = n.arms.length === 2 ? n.arms.find((a) => a.e !== e) : null;
+        if (!f) return 0;
+        const own = laneOff(e);
+        return (f.e.nl ? (own + laneOff(f.e)) / 2 : laneOff(f.e)) - own;
+      };
+      e.lanes = (e.oneway ? [0] : [0, 1]).map((idx) => {
+        const from = meet(idx === 0 ? e.na : e.nb);
+        const to = meet(idx === 0 ? e.nb : e.na);
+        return Array.from({ length: e.nl[idx] }, (_, k) => easeShift(along(idx, outer - k * e.lw), from, to));
+      });
       e.lane = [e.lanes[0][0], e.oneway ? null : e.lanes[1][0]];
       if (e.bike && !e.oneway) {
         const b = e.cs / 2 + e.band + e.bike / 2;
@@ -1188,6 +1198,28 @@ function buildGraph() {
       if (area > 1e-6) r = Math.min(r, (a * b * c) / (2 * area));
     }
     return r;
+  }
+  function easeShift(ln, from, to) {
+    if (Math.abs(from) < 0.05 && Math.abs(to) < 0.05) return ln;
+    const L = ln.len;
+    const T = Math.min(30, L / 3);
+    const pts = [];
+    for (let q = 0; ; q += 2) {
+      const s2 = Math.min(q, L);
+      const p = ln.at(s2);
+      let x = 0;
+      if (s2 < T) {
+        const w = 1 - s2 / T;
+        x += from * w * w * (3 - 2 * w);
+      }
+      if (s2 > L - T) {
+        const w = (s2 - (L - T)) / T;
+        x += to * w * w * (3 - 2 * w);
+      }
+      pts.push({ x: p.x - p.dz * x, z: p.z + p.dx * x });
+      if (q >= L) break;
+    }
+    return new Poly(pts);
   }
   function mkLead(e, idx) {
     const ln = e.lane[idx];
