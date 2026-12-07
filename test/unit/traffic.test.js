@@ -170,6 +170,48 @@ test('priority road: a car on the side road does not go first while the learner 
   assert.equal(v.tookPrio, true);
 });
 
+test('priority road: a pedestrian wait from an earlier drive does not hold the cars in the next one', () => {
+  const { n, c, pc } = learnerTurnsAcrossSideRoad();
+  TR.player = Object.assign(standingLearner(n, pc), { heldAt: 500 });
+  TR.peds = [];
+  TR.time = 10;
+  assert.equal(mustWait(car({ v: 0, waitT: 10 }), n, c, 0.5, DT), 0);
+});
+
+function learnerTurnsLeftAcrossOncoming() {
+  for (const seed of SEEDS) {
+    emptyTraffic(seed);
+    for (const n of MAP.nodeList) {
+      if (n.type !== 'prio' || n.stop.length) continue;
+      const all = Object.values(n.connMap).flat();
+      for (const pc of all) {
+        if (pc.bike || pc.turn !== 'left' || !n.prio.includes(pc.in.id)) continue;
+        const oc = all.find((x) => !x.bike && x.in !== pc.in && n.prio.includes(x.in.id) && yieldsTo(pc, x));
+        const c = all.find((x) => !x.bike && !n.prio.includes(x.in.id) && yieldsTo(x, pc) && n.cr[pc.id + '|' + x.id]);
+        if (oc && c) return { n, c, pc, oc };
+      }
+    }
+  }
+  throw new Error('no left turn off a priority road with oncoming traffic found');
+}
+
+test('priority road: a car on the side road does not go first while the learner waits for oncoming cars', () => {
+  const { n, c, pc, oc } = learnerTurnsLeftAcrossOncoming();
+  TR.peds = [];
+  TR.time = 400;
+  TR.player = standingLearner(n, pc);
+  TR.veh = [coming(n, oc, 30, 12)];
+  const v = car({ id: 5, v: 0, waitT: 10 });
+  assert.equal(mustWait(v, n, c, 0.5, DT), 2, 'the learner must let the oncoming car pass first: keep waiting');
+  assert.equal(v.tookPrio, false);
+  TR.veh = [];
+  TR.time = 401;
+  assert.equal(mustWait(v, n, c, 0.5, DT), 2, 'the oncoming car just passed: the learner may start now');
+  TR.time = 404;
+  assert.equal(mustWait(v, n, c, 0.5, DT), 0, 'the oncoming car is gone and the learner still stands: the car goes');
+  TR.player = null;
+});
+
 test('priority road: a car on the side road does not go first when the learner starts to move', () => {
   const { n, c, pc } = learnerTurnsAcrossSideRoad();
   TR.player = Object.assign(standingLearner(n, pc), { acc: 1 });
