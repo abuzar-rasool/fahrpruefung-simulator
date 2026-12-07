@@ -12,6 +12,8 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - Tree crowns have smooth edges, sunlight shines through leaves against a low sun, and shadow edges are softer.
 - Far streets, hills and tree lines fade into a light blue haze on clear and cloudy days. Rain, fog and night
   keep their visibility.
+- At night every street lamp in town lights its street, as far as you can see, and no longer only the lamps
+  near the car. Night frames are faster.
 - **Smoother cars.** Traffic cars have smooth body panels, round wheel arches with a fender lip, headlamp and
   tail-lamp units, rounder wheels and glossier paint that mirrors the sky.
 - **Cockpit:** at dusk and at night the instruments give the cabin a faint light, so you see the wheel and your

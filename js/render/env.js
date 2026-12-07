@@ -16,7 +16,7 @@ import { camera, carGroup, renderer, scene } from './view.js';
 import { $ } from '../ui/dom.js';
 
 const ENV = {
-  NL: 20,
+  NL: 6,
   NS: 6,
   ready: false,
   on: false,
@@ -199,6 +199,9 @@ function envUniforms() {
     envLC: { value: [] },
     envS: { value: [] },
     envSD: { value: [] },
+    envPool: { value: null },
+    envPoolAt: { value: new THREE.Vector4(0, 0, 1, 1) },
+    envPoolK: { value: 0 },
   });
   for (let i = 0; i < ENV.NL; i++) {
     U.envL.value.push(new THREE.Vector4());
@@ -242,6 +245,8 @@ const ENV_GLSL = {
         ENV.NS +
         '];',
       'uniform vec3 envSkyR; uniform vec3 envBas; uniform vec3 envWinOn;',
+      'uniform sampler2D envPool; uniform vec4 envPoolAt; uniform float envPoolK;',
+      'vec3 envPooled(vec3 p, vec3 n) { vec3 e = texture2D(envPool, (p.xz + n.xz * 1.6 - envPoolAt.xy) * envPoolAt.zw).rgb * envPoolK; float h = max(p.y, 0.0); return e * mix(0.42 * exp(-h * 0.22) * (1.0 - smoothstep(4.5, 8.5, h)), 1.0 - smoothstep(0.8, 4.0, h), smoothstep(0.4, 0.9, n.y)); }',
       'varying vec3 vEnvW; varying vec3 vEnvN;',
       '#ifdef ENV_WIN',
       'uniform sampler2D envWinMap; uniform float envWinK; varying float vEnvSeed;',
@@ -272,12 +277,11 @@ const ENV_GLSL = {
       'if (envOn > 0.5) {',
       '  vec3 eN = normalize(vEnvN), eV = normalize(cameraPosition - vEnvW); if (dot(eN, eV) < 0.0) eN = -eN;',
       '  float eFlat = step(0.9, eN.y) * step(0.9, envMatWet) * envWet, eSh = mix(70.0, 420.0, envPud);',
-      '  vec3 eD = vec3(0.0), eSp = vec3(0.0);',
-      '  for (int i = 0; i < ' + ENV.NL + '; i++) {',
+      '  vec3 eD = envPoolK > 0.0 ? envPooled(vEnvW, eN) : vec3(0.0), eSp = vec3(0.0);',
+      '  if (eFlat > 0.0) for (int i = 0; i < ' + ENV.NL + '; i++) {',
       '    vec4 L = envL[i]; if (L.w <= 0.0) break;',
       '    vec3 d = L.xyz - vEnvW; float r2 = dot(d, d), r = sqrt(r2); vec3 l = d / max(r, 0.001);',
-      '    eD += envLC[i] * (L.w / max(r2, 1.0) * (1.0 - smoothstep(9.0, 30.0, r)) * smoothstep(0.02, 0.45, l.y) * max(dot(eN, l), 0.0));',
-      '    if (eFlat > 0.0) eSp += envLC[i] * (L.w * 0.55 * pow(max(dot(eN, normalize(l + eV)), 0.0), eSh) / max(r2, 1.0));',
+      '    eSp += envLC[i] * (L.w * 0.55 * pow(max(dot(eN, normalize(l + eV)), 0.0), eSh) / max(r2, 1.0));',
       '  }',
       '  for (int i = 0; i < ' + ENV.NS + '; i++) {',
       '    vec4 S = envS[i]; if (S.w <= 0.0) continue;',
@@ -304,10 +308,7 @@ const ENV_GLSL = {
     [
       'if (envOn > 0.5) {',
       '  vec3 eD = envBas;',
-      '  for (int i = 0; i < ' +
-        ENV.NL +
-        '; i++) { vec4 L = envL[i]; if (L.w <= 0.0) break; vec3 d = L.xyz - vEnvW; float r2 = dot(d, d);',
-      '    eD += envLC[i] * (L.w * 0.5 / max(r2, 1.0) * (1.0 - smoothstep(9.0, 30.0, sqrt(r2)))); }',
+      '  if (envPoolK > 0.0) eD += texture2D(envPool, (vEnvW.xz - envPoolAt.xy) * envPoolAt.zw).rgb * (envPoolK * 0.6);',
       '  for (int i = 0; i < ' +
         ENV.NS +
         '; i++) { vec4 S = envS[i]; if (S.w <= 0.0) continue; vec3 l; float r2; float e = envSpot(vEnvW + vec3(0.0, -1.2 * envRetro, 0.0), S, envSD[i], l, r2); if (e <= 0.0) continue;',
@@ -1036,6 +1037,82 @@ function envDetail() {
   });
 }
 
+function envPoolBake() {
+  const lamps = ENV.lamps;
+  if (!lamps.length) return;
+  let x0 = Infinity;
+  let x1 = -Infinity;
+  let z0 = Infinity;
+  let z1 = -Infinity;
+  for (const l of lamps) {
+    x0 = Math.min(x0, l.x);
+    x1 = Math.max(x1, l.x);
+    z0 = Math.min(z0, l.z);
+    z1 = Math.max(z1, l.z);
+  }
+  const reach = 32;
+  const span = Math.max(x1 - x0, z1 - z0) + 2 * reach + 8;
+  const origin = [(x0 + x1 - span) / 2, (z0 + z1 - span) / 2];
+  const half =
+    renderer.extensions.has('EXT_color_buffer_half_float') || renderer.extensions.has('EXT_color_buffer_float');
+  const target = new THREE.WebGLRenderTarget(2048, 2048, {
+    type: half ? THREE.HalfFloatType : THREE.UnsignedByteType,
+    depthBuffer: false,
+    generateMipmaps: false,
+    minFilter: THREE.LinearFilter,
+    magFilter: THREE.LinearFilter,
+  });
+  const quad = new THREE.InstancedBufferGeometry();
+  quad.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
+  quad.setIndex([0, 1, 2, 0, 2, 3]);
+  const place = new Float32Array(lamps.length * 3);
+  const light = new Float32Array(lamps.length * 3);
+  lamps.forEach((l, i) => {
+    const k = ENV_LAMP[l.kind];
+    const candela = (illuminanceToScene(k[3]) / Math.PI) * 1000;
+    place.set([l.x, l.y, l.z], i * 3);
+    light.set([k[0] * candela, k[1] * candela, k[2] * candela], i * 3);
+  });
+  quad.setAttribute('lampAt', new THREE.InstancedBufferAttribute(place, 3));
+  quad.setAttribute('lampLight', new THREE.InstancedBufferAttribute(light, 3));
+  quad.instanceCount = lamps.length;
+  const mesh = new THREE.Mesh(
+    quad,
+    new THREE.ShaderMaterial({
+      uniforms: { mapAt: { value: new THREE.Vector4(origin[0], origin[1], 1 / span, 1 / span) } },
+      depthTest: false,
+      depthWrite: false,
+      transparent: true,
+      blending: THREE.CustomBlending,
+      blendSrc: THREE.OneFactor,
+      blendDst: THREE.OneFactor,
+      vertexShader: [
+        'attribute vec3 lampAt, lampLight; uniform vec4 mapAt; varying vec2 away; varying vec3 light; varying float height;',
+        'void main() { away = position.xy * ' + reach.toFixed(1) + '; light = lampLight; height = lampAt.y;',
+        '  gl_Position = vec4(((lampAt.xz + away) - mapAt.xy) * mapAt.zw * 2.0 - 1.0, 0.0, 1.0); }',
+      ].join('\n'),
+      fragmentShader: [
+        'varying vec2 away; varying vec3 light; varying float height;',
+        'void main() { float r2 = dot(away, away) + height * height, r = sqrt(r2), up = height / r;',
+        '  gl_FragColor = vec4(light * (up / max(r2, 1.0) * (1.0 - smoothstep(9.0, 30.0, r)) * smoothstep(0.02, 0.45, up)), 1.0); }',
+      ].join('\n'),
+    }),
+  );
+  mesh.frustumCulled = false;
+  const before = renderer.getRenderTarget();
+  const colour = renderer.getClearColor(new THREE.Color());
+  const alpha = renderer.getClearAlpha();
+  renderer.setRenderTarget(target);
+  renderer.setClearColor(0x000000, 1);
+  renderer.clear();
+  renderer.render(mesh, new THREE.Camera());
+  renderer.setRenderTarget(before);
+  renderer.setClearColor(colour, alpha);
+  quad.dispose();
+  mesh.material.dispose();
+  ENV.U.envPool.value = target.texture;
+  ENV.U.envPoolAt.value.set(origin[0], origin[1], 1 / span, 1 / span);
+}
 function envGlowBuild() {
   const max = ENV.lamps.length + 320;
   const g = new THREE.InstancedBufferGeometry();
@@ -1251,6 +1328,7 @@ export function envInit() {
       ? SCENERY.lamps
       : (W3.lamps || []).map((l) => ({ x: l.x + Math.cos(l.h) * 0.9, y: 7.4, z: l.z + Math.sin(l.h) * 0.9, kind: 0 }));
   ENV.skyU = envSkyUniforms();
+  envPoolBake();
   ENV.skyMat = envSkyMaterial(ENV.skyU, true);
   ENV.skyView = envSkyView(ENV.skyU);
   SIM.sky.userData.bake = envSkyBake;
@@ -1321,6 +1399,7 @@ function envApply() {
     U.envOn.value = 0;
     U.envWet.value = 0;
     U.envLampEm.value = 0;
+    U.envPoolK.value = 0;
     U.envWinOn.value.set(0, 0, 0);
     U.envBas.value.set(1, 1, 1);
     for (const v of U.envL.value) v.w = 0;
@@ -1368,6 +1447,7 @@ function envApply() {
   U.envOn.value = 1;
   U.envWet.value = W.wet;
   U.envLampEm.value = T.lamps * 2.6;
+  U.envPoolK.value = (T.lamps * T.adaptation) / 1000;
   U.envWinOn.value.fromArray(T.win);
   U.envBas.value.set(T.bas[0] * amb, T.bas[1] * amb, T.bas[2] * amb);
   U.envSkyR.value
