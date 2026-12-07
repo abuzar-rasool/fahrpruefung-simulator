@@ -1024,6 +1024,14 @@ function treesBuild(scene, geo) {
     0.006,
   );
   const woodMat = new THREE.MeshLambertMaterial({ map: barkTexture(), vertexColors: true });
+  const sway = leafMat.onBeforeCompile;
+  leafMat.onBeforeCompile = (sh) => {
+    sway(sh);
+    sh.fragmentShader = sh.fragmentShader.replace(
+      '#include <normal_fragment_begin>',
+      'float faceDirection = 1.0;\nvec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;',
+    );
+  };
   leafMat.userData.rt = true;
   T.mats = { leaf: leafMat, wood: woodMat };
   const counts = TREE_VARS.map(() => 0);

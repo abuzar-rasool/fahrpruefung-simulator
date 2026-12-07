@@ -326,7 +326,7 @@ function envPatch(m, kind) {
     envMatWet: { value: m.userData.envWet == null ? 0.2 : m.userData.envWet },
     envGlow: { value: m.userData.envGlow || 0 },
     envRetro: { value: m.userData.envRetro || 0 },
-    envLampK: { value: kind === 'lit' && m.alphaTest > 0 ? 0.3 : 1 },
+    envLampK: { value: kind === 'lit' && m.alphaTest > 0 ? 0.15 : 1 },
   };
   if (win) {
     mu.envWinMap = { value: m.userData.envWinMap };

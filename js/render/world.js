@@ -1119,24 +1119,43 @@ const streetName = (e, seed) => {
   return STREETS[Math.abs(h) % STREETS.length];
 };
 
-function grainTexture(base, spread, dots, big) {
+function grassTexture() {
+  const size = 512;
   const c = document.createElement('canvas');
-  c.width = c.height = 256;
+  c.width = c.height = size;
   const g = c.getContext('2d');
-  const r = mulberry32(dots + spread);
-  g.fillStyle = 'rgb(' + base + ',' + base + ',' + base + ')';
-  g.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < dots; i++) {
-    const v = Math.round(base + (r() - 0.5) * spread * 2);
-    const k = big ? 1 + r() * big : 1;
-    g.fillStyle = 'rgb(' + v + ',' + v + ',' + v + ')';
-    const x = r() * 256;
-    const y = r() * 256;
+  const r = mulberry32(4711);
+  g.fillStyle = 'rgb(204,205,201)';
+  g.fillRect(0, 0, size, size);
+  for (let i = 0; i < 46; i++) {
+    const x = r() * size;
+    const y = r() * size;
+    const radius = 24 + r() * 70;
+    const tone = r() < 0.5 ? '120,128,110' : '246,244,214';
+    for (const dx of [-size, 0, size])
+      for (const dy of [-size, 0, size]) {
+        const blot = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, radius);
+        blot.addColorStop(0, 'rgba(' + tone + ',0.2)');
+        blot.addColorStop(1, 'rgba(' + tone + ',0)');
+        g.fillStyle = blot;
+        g.fillRect(x + dx - radius, y + dy - radius, 2 * radius, 2 * radius);
+      }
+  }
+  g.lineCap = 'round';
+  for (let i = 0; i < 20000; i++) {
+    const v = 152 + r() * 103;
+    const k = r();
+    const tint = k < 0.2 ? [1, 0.98, 0.85] : k < 0.5 ? [0.91, 0.97, 0.89] : [0.97, 1, 0.94];
+    g.strokeStyle = 'rgb(' + tint.map((t) => Math.round(v * t)).join(',') + ')';
+    g.lineWidth = 0.8 + r() * 0.9;
+    const x = r() * size;
+    const y = r() * size;
+    const lean = (r() - 0.5) * 5;
+    const length = 3 + r() * 7;
     g.beginPath();
     g.moveTo(x, y);
-    g.lineTo(x + 0.6 * k, y - k);
-    g.lineTo(x + 1.4, y + 1);
-    g.fill();
+    g.quadraticCurveTo(x + lean * 0.3, y - length * 0.6, x + lean, y - length);
+    g.stroke();
   }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -1750,7 +1769,7 @@ export function buildWorld(scene) {
     }
   };
   const asphT = asphaltTexture();
-  const grassT = grainTexture(205, 40, 5000, 4);
+  const grassT = grassTexture();
   grassT.repeat.set(1400, 560);
   const terrain = new THREE.PlaneGeometry(9000, 3600, 240, 96);
   const positions = terrain.getAttribute('position');
