@@ -176,13 +176,138 @@ for (const T of TOWNS)
 
 test('at a light, two side streets that get green together and cross paths do not both have right of way', () => {
   realTown('offenbach', 1);
-  const n = MAP.nodes.Q22;
-  const left = n.connMap.q52.find((c) => c.out.id === 'q72');
-  const right = n.connMap.q72.find((c) => c.out.id === 'q52');
+  const n = MAP.nodeList.find(
+    (q) => q.type === 'light' && ['Spessartring', 'Buchhügelallee'].every((s) => q.arms.some((a) => a.e.street === s)),
+  );
+  const a = n.arms.find((q) => q.e.street === 'Spessartring').e.id;
+  const b = n.arms.find((q) => q.e.street === 'Buchhügelallee').e.id;
+  const left = n.connMap[a].find((c) => c.out.id === b);
+  const right = n.connMap[b].find((c) => c.out.id === a);
   assert.ok(
-    n.groups.some((g) => g.includes('q52') && g.includes('q72')),
+    n.groups.some((g) => g.includes(a) && g.includes(b)),
     'both streets share a green phase',
   );
   assert.ok(n.cr[left.id + '|' + right.id], 'the two turns cross');
   assert.notEqual(yieldsTo(left, right), yieldsTo(right, left));
 });
+
+const GATES = {
+  offenbach: { street: 'Rowentastraße' },
+  hanau: { street: 'Bruchköbeler Landstraße' },
+};
+
+const firstTurn = () => MAP.edges[MAP.route[0].out];
+
+for (const T of TOWNS)
+  test(`${T.de}: the exam starts in the test centre's own yard and leaves it through the real gate`, () => {
+    for (const seed of [1, 4, 9]) {
+      realTown(T.id, seed);
+      const e = MAP.edges[START.edge];
+      assert.ok(e.lot && e.bay && e.bay.side === 1, 'the car waits in a bay on the yard lane');
+      const p = e.poly.at(START.s);
+      assert.ok(Math.hypot(p.x - T.start[0], p.z - T.start[1]) < 2, 'the bay is where the town data puts it');
+      const gate = e.nb;
+      assert.ok(Math.hypot(gate.x - T.gate[0], gate.z - T.gate[1]) < 1, 'the yard lane ends at the gate');
+      assert.equal(e.na.type, 'deadend');
+      assert.ok(
+        gate.arms.some((a) => a.e.street === GATES[T.id].street),
+        `the gate opens onto ${GATES[T.id].street}`,
+      );
+      assert.equal(MAP.route[0].node, gate.id, 'the first junction is the gate');
+      assert.ok(e.len - START.s > 25, 'there is room to pull out before the gate');
+    }
+  });
+
+test('Offenbach: the test centre gate is on Rowentastraße within 15 m of the real yard entrance', () => {
+  realTown('offenbach', 1);
+  const T = TOWNS.find((t) => t.id === 'offenbach');
+  const [lat0, lon0, dx, dz] = T.geo;
+  const kx = Math.cos((lat0 * Math.PI) / 180) * 111320;
+  const real = { x: (8.7722552 - lon0) * kx + dx, z: -(50.0870372 - lat0) * 110540 + dz };
+  const gate = MAP.edges[START.edge].nb;
+  assert.ok(Math.hypot(gate.x - real.x, gate.z - real.z) < 15);
+  const out = firstTurn();
+  assert.equal(out.street, 'Rowentastraße');
+  assert.ok(out.dead && out.exit, 'Rowentastraße is a dead end that the drive only leaves through');
+  const at = out.na === gate ? out.nb : out.na;
+  assert.equal(at.type, 'light', 'Rowentastraße meets Waldstraße at the traffic lights');
+  assert.ok(at.arms.some((a) => a.e.street === 'Waldstraße'));
+});
+
+test('Hanau: the yard lane leaves the test centre onto the B 45 opposite Ostheimer Straße', () => {
+  realTown('hanau', 1);
+  const gate = MAP.edges[START.edge].nb;
+  const names = gate.arms.map((a) => a.e.street).filter(Boolean);
+  assert.deepEqual([...new Set(names)].sort(), ['Bruchköbeler Landstraße', 'Ostheimer Straße']);
+  assert.ok(
+    gate.prio.every((id) => MAP.edges[id].street === 'Bruchköbeler Landstraße'),
+    'the B 45 has right of way',
+  );
+});
+
+for (const T of TOWNS)
+  test(`${T.de}: no route turns back into the test centre yard or its dead-end street`, () => {
+    for (const seed of SEEDS) {
+      realTown(T.id, seed);
+      const dead = MAP.route.slice(1).filter((s) => MAP.edges[s.out].dead);
+      const lead = MAP.route.findIndex((s) => !MAP.edges[s.out].dead);
+      assert.ok(
+        dead.every((s) => MAP.route.indexOf(s) < lead),
+        `seed ${seed}: the route goes back into a dead end`,
+      );
+    }
+  });
+
+test('Offenbach: Eberhard-von-Rochow-Straße meets Waldstraße at traffic lights south of the test centre', () => {
+  realTown('offenbach', 1);
+  const n = MAP.nodeList.find(
+    (q) =>
+      q.arms.some((a) => a.e.street === 'Eberhard-von-Rochow-Straße') &&
+      q.arms.filter((a) => a.e.street === 'Waldstraße').length === 2,
+  );
+  assert.ok(n, 'the junction exists');
+  assert.equal(n.type, 'light');
+  const gate = MAP.edges[START.edge].nb;
+  const d = Math.hypot(n.x - gate.x, n.z - gate.z);
+  assert.ok(d > 150 && d < 300, `the lights are ${d.toFixed(0)} m from the gate`);
+});
+
+for (const T of TOWNS)
+  test(`${T.de}: no real building stands on a carriageway`, async () => {
+    const { BUILDINGS } = await import(`../../js/data/buildings_${T.id}.js`);
+    realTown(T.id, 1);
+    const bad = [];
+    const check = (px, pz) => {
+      for (const e of MAP.edgeList) {
+        const b = e.bb;
+        if (px < b[0] || px > b[1] || pz < b[2] || pz > b[3]) continue;
+        if (e.poly.project(px, pz).dist < e.hw) bad.push(`${e.id} ${px.toFixed(0)},${pz.toFixed(0)}`);
+      }
+    };
+    for (const [, [x, z], walls] of BUILDINGS.parts)
+      for (const w of walls) {
+        const foot = [];
+        for (let i = 0; i + 2 < w.length; i += 3) if (w[i + 1] < 0) foot.push([x + w[i] / 10, z + w[i + 2] / 10]);
+        if (foot.length !== 2) continue;
+        const [[ax, az], [bx, bz]] = foot;
+        const L = Math.hypot(bx - ax, bz - az);
+        for (let s = 0; s <= L; s += 1) check(ax + ((bx - ax) * s) / (L || 1), az + ((bz - az) * s) / (L || 1));
+      }
+    assert.deepEqual(bad.slice(0, 5), []);
+    assert.ok(BUILDINGS.parts.length > 1000, 'the whole town has real buildings');
+  });
+
+for (const T of TOWNS)
+  test(`${T.de}: no route asks for a turn tighter than a car can drive`, () => {
+    for (const seed of SEEDS) {
+      realTown(T.id, seed);
+      for (let i = 1; i < MAP.route.length; i++) {
+        const st = MAP.route[i];
+        const n = MAP.nodes[st.node];
+        const from = MAP.edges[MAP.route[i - 1].out];
+        const c = !st.ab && n.type !== 'pass' && (n.connMap[from.id] || []).find((q) => q.out.id === st.out);
+        if (c && c.turn !== 'straight')
+          assert.ok(c.rmin >= 1.5, `seed ${seed}: ${c.id} has a ${c.rmin.toFixed(1)} m radius`);
+      }
+    }
+  });

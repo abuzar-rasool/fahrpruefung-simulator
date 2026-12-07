@@ -4,7 +4,7 @@ import { SIM } from '../core/state.js';
 import { rollConditions } from '../core/conditions.js';
 import { clamp, hyp, ms } from '../core/util.js';
 import { AP, apGaze, apStart, apStep } from './autopilot.js';
-import { EX, exInit, exLeftRoad, exLook, exSay, exStep, offRoadMargin } from './examiner.js';
+import { EX, emergencyStopCommanded, exInit, exLeftRoad, exLook, exSay, exStep, offRoadMargin } from './examiner.js';
 import { CAR, P, WHEEL_MAX, gearboxStep, playerReset, playerStep } from './player.js';
 import { TR, trafficInit, trafficStep, updatePlayerNav } from './traffic.js';
 
@@ -53,6 +53,15 @@ export function startSimDrive(mode, keepConditions = false) {
   P.navEv.length = 0;
 }
 
+export function laneHeadingForKeySteering(ctl) {
+  if (!ctl.keySteer || SIM.opt.steer === 'mouse' || P.jx || EX.task || EX.inBay) return null;
+  if (EX.ab.zone != null) return typeof EX.ab.zone === 'number' ? 0 : null;
+  const loc = P.loc;
+  if (!loc || !P.e || loc.e !== P.e || SIM.offroad) return null;
+  const along = P.e.poly.at(loc.s);
+  return Math.atan2(along.dz, along.dx) + (P.dir ? Math.PI : 0);
+}
+
 export function driveStep(dt, ctl, looks) {
   if (AP.on) {
     const previousSpeed = P.v;
@@ -73,7 +82,8 @@ export function driveStep(dt, ctl, looks) {
         mouse: SIM.opt.steer === 'mouse',
         offroad: SIM.offroad,
         sens: SIM.opt.steerSens,
-        isa: SIM.opt.isa && SIM.help ? (isFinite(EX.limitNow) ? EX.limitNow : 130) : 0,
+        laneHeading: laneHeadingForKeySteering(ctl),
+        emergencyStop: emergencyStopCommanded(),
         trans: SIM.opt.trans,
         wet: !!(SIM.env && SIM.env.wet),
         wheelDeg: SIM.opt.wheelDeg,

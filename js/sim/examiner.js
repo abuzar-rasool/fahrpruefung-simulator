@@ -26,6 +26,8 @@ import {
 export const OBST = [];
 export const EX = { onSay: null, onFault: null, onFinish: null };
 
+export const emergencyStopCommanded = () => !!EX.task && EX.task.type === 'gb' && EX.task.st === 2;
+
 export function exInit(mode, P) {
   releaseRoads();
   Object.assign(EX, {
@@ -46,6 +48,7 @@ export function exInit(mode, P) {
     task: null,
     lastExit: null,
     lead: null,
+    leadSince: 0,
     leadGap: 1e9,
     childN: 0,
     childT: rand(45, 80),
@@ -93,6 +96,19 @@ export function exInit(mode, P) {
     slowLast: null,
     slowHintT: null,
     stopT: 0,
+    busBehind: undefined,
+    dtNow: undefined,
+    gpStop: undefined,
+    indDist: undefined,
+    indDistSide: undefined,
+    kerbGap: undefined,
+    laneSaid: undefined,
+    lastEnterT: undefined,
+    rowStill: undefined,
+    tlAt: undefined,
+    tlPrev: undefined,
+    trigNode: undefined,
+    zebraTurnE: undefined,
   });
   jamInit(mode, EX.plan);
 }
@@ -1332,10 +1348,12 @@ function followCheck(dt) {
   };
   for (const w of TR.veh) see(w);
   for (const w of TR.ab) see(w);
+  if (best !== EX.lead) EX.leadSince = EX.t;
   EX.lead = best;
   EX.leadGap = bg;
   const k = kmh(P.v);
-  const on = k > 25 && !!best;
+  const cutIn = !!best && (best.siren || best.pull) && EX.t - EX.leadSince < 4;
+  const on = k > 25 && !!best && !cutIn;
   if (tm('fq', on && bg < k / 4, dt) > 1.2)
     exFault(
       'followQ',
@@ -2444,6 +2462,10 @@ function randomEvents() {
     !L.ab &&
     !L.conn &&
     L.type === 'car' &&
+    !L.siren &&
+    !L.pull &&
+    !L.situation &&
+    EX.t - EX.leadSince > 3 &&
     L.v > 6 &&
     EX.leadGap > 8 &&
     EX.leadGap < 45 &&

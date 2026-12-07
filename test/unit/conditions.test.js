@@ -40,3 +40,24 @@ test('settings saved before random conditions existed switch to random once; lat
   conditionsDefaultOnce({ time: 'nacht', condV: 1 });
   assert.equal(SIM.opt.time, 'nacht');
 });
+
+test('random traffic is never light; light traffic only when chosen', () => {
+  const seen = new Set();
+  const realRandom = Math.random;
+  const realWindow = globalThis.window;
+  globalThis.window = {};
+  try {
+    SIM.opt.dens = 'zufall';
+    for (let i = 0; i < 400; i++) {
+      Math.random = () => i / 400;
+      seen.add(conditionFor('dens'));
+    }
+  } finally {
+    Math.random = realRandom;
+    globalThis.window = realWindow;
+  }
+  assert.deepEqual([...seen].sort(), ['1', '1.5']);
+  SIM.opt.dens = '0.6';
+  assert.equal(conditionFor('dens'), '0.6');
+  SIM.opt.dens = 'zufall';
+});
