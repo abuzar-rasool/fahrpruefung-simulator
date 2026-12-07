@@ -115,6 +115,7 @@ test('a car held on the verge that does not move with the gas pressed in gear is
   P.gear = 'D';
   TR.veh.length = 0;
   TR.peds.length = 0;
+  TR.parked.length = 0;
   resets.length = 0;
   let t = 0;
   for (; t < 10 && !resets.length; t += DT) {
