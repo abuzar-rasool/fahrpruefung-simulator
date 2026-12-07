@@ -502,14 +502,9 @@ function hashText(t) {
 }
 const shapePoly = (e) => new Poly([MAP.nodes[e.a], ...e.shape, MAP.nodes[e.b]].map((p) => ({ x: p.x, z: p.z })));
 const shapeLen = (e) => shapePoly(e).len;
-const headingAt = (poly, s) => {
-  const p = poly.at(s);
-  return Math.atan2(p.dz, p.dx);
-};
 function straightAround(e, s, half) {
   const poly = shapePoly(e);
-  const h0 = headingAt(poly, s - half);
-  for (let d = -half; d <= half; d += 2) if (Math.abs(wrapPi(headingAt(poly, s + d) - h0)) > 0.1) return false;
+  for (let d = -half; d <= half; d += 2) if (Math.abs(poly.turn(s - half, s + d)) > 0.1) return false;
   return true;
 }
 function nearestOnShape(e, p) {
@@ -549,7 +544,7 @@ function arcPoints(from, dir, turn, tl) {
   return out;
 }
 function sharpTurn(c) {
-  return Math.abs(wrapPi(headingAt(c.poly, c.poly.len) - headingAt(c.poly, 0))) > 2;
+  return Math.abs(c.poly.turn(0, c.poly.len)) > 2;
 }
 function tightestRadius(turns, at) {
   let r = Infinity;
