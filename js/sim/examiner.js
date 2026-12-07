@@ -3,7 +3,7 @@ import { SIM } from '../core/state.js';
 import { busEmit } from '../core/events.js';
 import { AB, MAP, guessConn, limitNow, sigState, yieldsTo } from '../core/map.js';
 import { maybeStage } from './situations.js';
-import { JAM, jamAt, jamInit, jamStep } from './jam.js';
+import { JAM, JAM_SAY, jamAt, jamInit, jamStep } from './jam.js';
 import { cornerStep, releaseRoads, startCornerTask } from './basictasks.js';
 import {
   TR,
@@ -2686,7 +2686,12 @@ const boxWord = (n) => (n.arms.length > 3 ? 'Kreuzung' : 'Einmündung');
 
 export function jamCheck(dt) {
   const P = EX.P;
-  if (jamStep(dt, P, EX.plan, EX.mode)) EX.seen.sit_jam = true;
+  jamExplain();
+  const on = jamStep(dt, P, EX.plan, EX.mode);
+  if (on) {
+    EX.seen.sit_jam = true;
+    JAM.sayAt = { node: on.node, t: EX.t };
+  }
   const n = P.jx ? P.jx.node : P.apNode;
   const c = P.jx ? P.conn : P.apConn;
   if (!EX.started || EX.task || !n || !c || !JAM_NODES.includes(n.type) || (!P.jx && P.apDist > 30)) {
@@ -2712,6 +2717,16 @@ function jamTimers(dt) {
   tm('jamwait', false, dt);
   tm('jamblock', false, dt);
   jamPraise();
+}
+
+function jamExplain() {
+  const L = EX.lastExit;
+  const at = JAM.sayAt;
+  if (!at) return;
+  const passed = !!L && L.node === at.node && L.t >= at.t;
+  if (!passed && JAM.waitedAt !== at.node) return;
+  JAM.sayAt = null;
+  if (SIM.help) exSay(JAM_SAY.de, JAM_SAY.en, 'i');
 }
 
 function jamFault(n, inBox) {

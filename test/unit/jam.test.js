@@ -5,7 +5,8 @@ import { mulberry32, setRng } from '../../js/core/util.js';
 import { TR, exitFull, mkVeh, mustWait, placeOnLane, trafficStep, updatePlayerNav } from '../../js/sim/traffic.js';
 import { EX, jamCheck } from '../../js/sim/examiner.js';
 import { P, playerReset } from '../../js/sim/player.js';
-import { JAM, JAM_HOLD, jamFits, jamInit, jamSteps, jamStep, stageJam } from '../../js/sim/jam.js';
+import { SIM } from '../../js/core/state.js';
+import { JAM, JAM_HOLD, JAM_SAY, jamFits, jamInit, jamSteps, jamStep, stageJam } from '../../js/sim/jam.js';
 import { emptyTraffic, exam, town } from '../helpers/game.js';
 
 const DT = 1 / 60;
@@ -213,6 +214,28 @@ test('waiting before the junction until there is room gives no fault and earns p
   judge(0.1);
   assert.deepEqual(jamCodes(), []);
   assert.ok(EX.faults.some((f) => f.code === 'jamok'));
+});
+
+test('with help on, the examiner explains the queue once while the driver waits before the junction; in the exam it stays silent', () => {
+  const said = [];
+  const help = SIM.help;
+  EX.onSay = (de) => said.push(de);
+  for (const on of [true, false]) {
+    SIM.help = on;
+    const { n, c } = junction('prio');
+    startBefore(c);
+    JAM.on = stageJam(n, c, mulberry32(4));
+    JAM.on.step = { node: n.id };
+    EX.plan.unshift(JAM.on.step);
+    JAM.sayAt = { node: n, t: EX.t };
+    placePlayer(c, -0.5, 0);
+    judge(JAM.wait + 1);
+    EX.lastExit = { t: EX.t, node: n, conn: c };
+    judge(0.5);
+  }
+  EX.onSay = null;
+  SIM.help = help;
+  assert.deepEqual(said, [JAM_SAY.de]);
 });
 
 test('at the lights, stopping with the front over the stop line behind a queue is a minor fault, waiting behind the line is not', () => {

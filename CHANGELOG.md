@@ -41,7 +41,8 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
   fault, rolling over the stop line at the lights is a minor one, and holding up the cross traffic ends the test.
   Each has a tip in the report, and the report lists the situation as a driving task. Other cars, the demonstration
   driver and the test bot also wait before the junction now, and a car that has waited 25 s drives in anyway, so
-  traffic never gets stuck. Waiting on a zebra crossing just after a junction counts as no room too.
+  traffic never gets stuck. Waiting on a zebra crossing just after a junction counts as no room too. With help on,
+  the examiner explains the rule after the junction.
 - A loading screen with a real picture of the town and real progress. One key or click continues and turns the
   sound on.
 - First-visit setup in three short steps, in the same look as the loading screen: the note that this is a practice
