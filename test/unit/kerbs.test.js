@@ -272,6 +272,7 @@ test('no car is parked in front of a driveway or on a kerb ramp', () => {
     trafficInit(P);
     assert.ok(TR.parked.length > 20);
     for (const c of TR.parked) {
+      if (c.type === 'barrier') continue;
       const at = locate(c.x, c.z);
       if (!at || at.e.kind === 'land') continue;
       const side = at.d >= 0 ? 1 : -1;

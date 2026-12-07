@@ -190,7 +190,7 @@ function routeSlots(M, used) {
         continue;
       }
       if (!a.canOut) {
-        if (a.canIn && a.e.kind !== 'ramp' && pc.turn !== side)
+        if (a.canIn && a.e.kind !== 'ramp' && !a.e.dead && !used.edges.has(a.e.id) && pc.turn !== side)
           slots.push({ ...base, kind: pc.turn === 'straight' ? 'noentry' : 'oneway' });
         continue;
       }
