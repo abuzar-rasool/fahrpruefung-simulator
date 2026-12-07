@@ -7,6 +7,8 @@ export const IND_ARM = Math.PI / 2;
 const UNDERSTEER = 0.0028;
 const KEY_STEER = { lateral: 4, rate: 9, rampTime: 0.35, unwind: 4 };
 const STICK = { lateral: 5.5, fastLateral: 4, fastSpeed: 25 };
+const GUARD = { lateral: 1.5, settleTime: 0.8 };
+const TURN_HELP = { rate: 16 };
 const STABILISER = { minSpeed: 4, maxError: 0.1, settleTime: 1, lateral: 0.6 };
 const wheelForCurvature = (curvature, sp, load = 1) =>
   CAR.ratio * Math.atan((CAR.L + UNDERSTEER * load * sp * sp) * curvature);
@@ -24,6 +26,12 @@ function wheelThatHoldsTheLaneHeading(laneHeading) {
   if (Math.abs(error) > STABILISER.maxError) return 0;
   const limit = wheelForLateral(STABILISER.lateral, P.sv);
   return clamp(wheelForCurvature(error / (P.sv * STABILISER.settleTime), P.sv), -limit, limit);
+}
+
+function wheelThatLeavesTheKerb(guard) {
+  const error = wrapPi(guard.heading - P.h);
+  const limit = wheelForLateral(GUARD.lateral, P.sv);
+  return clamp(wheelForCurvature(error / (P.sv * GUARD.settleTime), P.sv), -limit, limit);
 }
 
 export const P = { len: CAR.len, wid: CAR.wid, isPlayer: true, navEv: [] };
@@ -265,14 +273,25 @@ export function playerStep(dt, opt, ctl) {
       const ramp = 0.3 + 0.7 * Math.min(1, P.steerT / KEY_STEER.rampTime);
       const against = P.wheel * steerIn < -0.04;
       const rate = (0.6 + KEY_STEER.rate / (1 + (sp / 8) * (sp / 8))) * ramp * (opt.sens || 1);
-      P.wheel += steerIn * (against ? Math.max(rate, 2.4 + sp * 0.12) : rate) * dt;
-      if (Math.abs(P.wheel) > lim) P.wheel -= Math.sign(P.wheel) * Math.min(Math.abs(P.wheel) - lim, 9 * dt);
+      if (opt.turnCurvature != null) {
+        const follow = clamp(wheelForCurvature(opt.turnCurvature, sp, load), -WHEEL_MAX, WHEEL_MAX);
+        P.wheel += clamp(follow - P.wheel, -TURN_HELP.rate * dt, TURN_HELP.rate * dt);
+      } else {
+        P.wheel += steerIn * (against ? Math.max(rate, 2.4 + sp * 0.12) : rate) * dt;
+        if (Math.abs(P.wheel) > lim) P.wheel -= Math.sign(P.wheel) * Math.min(Math.abs(P.wheel) - lim, 9 * dt);
+      }
+      if (opt.kerbGuard && steerIn === opt.kerbGuard.side) {
+        const away = wheelThatLeavesTheKerb(opt.kerbGuard) * steerIn;
+        if (P.wheel * steerIn > away) P.wheel = away * steerIn;
+      }
     } else {
       P.steerT = 0;
       P.steerDir = 0;
       const k = clamp(sp * 0.5, 0, 5.5);
       const unwind = KEY_STEER.unwind * clamp((sp - 1.2) / 2.3, 0, 1);
-      const rest = wheelThatHoldsTheLaneHeading(opt.laneHeading);
+      const rest = opt.kerbGuard
+        ? wheelThatLeavesTheKerb(opt.kerbGuard)
+        : wheelThatHoldsTheLaneHeading(opt.laneHeading);
       const off = P.wheel - rest;
       const back = (Math.abs(off) * k + Math.min(sp, 3) * 0.25 + unwind) * dt;
       P.wheel = Math.abs(off) <= back ? rest : P.wheel - Math.sign(off) * back;
