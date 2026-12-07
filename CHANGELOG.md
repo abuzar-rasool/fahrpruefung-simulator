@@ -5,6 +5,14 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ## Unreleased
 
 ### Changed
+- **Easier car handling with the keyboard**, with the same car (turning circle, steering ratio, engine, grip). The
+  steering is quicker at junctions (full lock in 1.15 s instead of 1.6 s) and comes back faster after a turn. A held
+  steer key no longer corners hard enough to give the cornering-speed fault, also while braking (4.0 m/s² at every
+  speed). With no steer key held, the car settles parallel to its lane, so a straight road needs a tap now and then
+  instead of all the time; it never pulls the car to the lane centre. The brake key gives a firm normal brake first and
+  eases off before the car stands, so a stop no longer ends with a jolt; Shift is still the full brake, and so is the
+  plain brake key in the emergency stop. Stick, touch and mouse steer less wildly at full deflection: 5.5 m/s² up to 50
+  km/h, then less with speed (4.0 m/s² at 90 km/h, 2.8 m/s² at 130 km/h).
 - New name and look: **Glowlane – Fahrprüfung-Simulator (Klasse B)**. "Fahrsim" was too close to an existing
   driving-school simulator (see `docs/research/naming.md`). New logo and icons, and a calmer palette: graphite and
   night-navy with an ice-blue accent instead of the yellow, which was almost the same colour as the minor-fault orange.
