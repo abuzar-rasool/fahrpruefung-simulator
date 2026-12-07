@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { P, playerReset, playerStep } from '../../js/sim/player.js';
 
 const DT = 1 / 60;
-const OPT = { trans: 'auto', isa: 0 };
+const OPT = { trans: 'auto' };
 function car(state = {}) {
   playerReset(0, 0, 0, 0);
   Object.assign(P, { hand: false, gear: 'D' }, state);
@@ -60,7 +60,7 @@ test('reverse gear drives the car backwards', () => {
   assert.ok(P.x < -0.5, 'did not move backwards');
 });
 
-const MANUAL = { trans: 'manual', isa: 0 };
+const MANUAL = { trans: 'manual' };
 function manualCar(clutch) {
   car();
   Object.assign(P, { gear: '1', mg: 1, clutch, rpm: 880, stalled: false });

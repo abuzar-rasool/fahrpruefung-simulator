@@ -1,4 +1,4 @@
-import { clamp, ms, wrapPi } from '../core/util.js';
+import { clamp, wrapPi } from '../core/util.js';
 import { TR } from './traffic.js';
 
 export const CAR = { L: 2.63, len: 4.3, wid: 1.8, cRear: 1.3, maxSteer: 0.61, ratio: 14.5, eye: [1.28, 1.24, -0.37] };
@@ -213,16 +213,7 @@ export function playerStep(dt, opt, ctl) {
   P.horn = ctl.horn;
   if (P.gearDenied > 0) P.gearDenied -= dt;
   if (P.grind > 0) P.grind -= dt;
-  let thr = P.throttle;
-  const limK = opt.isa || 0;
-  let overLim = 0;
-  P.limEff = limK;
-  if (limK && !kick) {
-    const over = Math.abs(P.sv) - ms(limK - 1);
-    if (over > -1.2) thr *= clamp(-over / 1.2, 0, 1);
-    overLim = P.manual ? 0 : clamp(over * 0.9, 0, 1.3);
-  }
-  thr *= 1 - clamp(P.brakeIn / 0.35, 0, 1);
+  const thr = P.throttle * (1 - clamp(P.brakeIn / 0.35, 0, 1));
   P.thrEff = thr;
 
   const sp = Math.abs(P.sv);
@@ -297,7 +288,7 @@ export function playerStep(dt, opt, ctl) {
   P.brakeDec = serviceBrake * traction * absPulse;
   P.tireLoad = sp > 1 ? demand / grip : 0;
   if (P.abs && ctl.rumble) ctl.rumble(0.25, 0.6, 90);
-  const resistance = 0.00029 * sp * sp + 0.11 + (opt.offroad ? 1.5 : 0) + overLim;
+  const resistance = 0.00029 * sp * sp + 0.11 + (opt.offroad ? 1.5 : 0);
   const res = (resistance + (engineDrag + (P.hand ? 5 : 0)) * traction + P.brakeDec) * dt;
   if (opt.offroad && sp > 2 && ctl.rumble) ctl.rumble(0.5, 0.3, 120);
   let v = P.sv + a * traction * dt;

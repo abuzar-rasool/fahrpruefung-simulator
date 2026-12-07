@@ -197,6 +197,6 @@ export function seedUiInit() {
   if (go)
     setTimeout(() => {
       seedDrives = 0;
-      APP.startDrive(go);
+      APP.startDrive('exam');
     }, 300);
 }

@@ -16,6 +16,7 @@ import { $ } from '../ui/dom.js';
 import { hudUpdate, showInstr, toast } from '../ui/hud.js';
 import { CAM_FREE, faceGuardStep, obDriveStart, obFrame, obGate, obHud } from '../ui/onboard.js';
 import { camViewBind, camViewDraw } from '../ui/camview.js';
+import { modeOf } from '../ui/modes.js';
 import { showReport } from '../ui/report.js';
 import { newTownGate, seedUiInit } from '../ui/seedui.js';
 import { bindOptions, camApply, loadKeyLayout, loadOpt, renderKeys, saveOpt } from '../ui/settings.js';
@@ -51,28 +52,8 @@ export function startDrive(mode) {
   obDriveStart();
   audioInit();
   if (audio && audio.ctx.state === 'suspended') audio.ctx.resume();
-  if (mode === 'demo')
-    showInstr(
-      'Vorführfahrt: Achte auf Blinker, Spiegel und Schulterblick.',
-      'Demonstration: watch the indicators, mirror and shoulder checks.',
-      '▶',
-    );
-  else if (mode === 'train')
-    showInstr(
-      'Übungsfahrt auf der Prüfungsstrecke, mit Hilfen. Bitte fahren Sie los.',
-      'Practice drive on the test route, with help. Pull out when you are ready.',
-      '›',
-    );
-  else
-    showInstr(
-      mode === 'free'
-        ? 'Freies Fahren. Bitte fahren Sie los, ich sage die Richtung an.'
-        : 'Wir beginnen mit der Prüfungsfahrt. Bitte fahren Sie los.',
-      mode === 'free'
-        ? 'Free practice. Pull out when ready, I will give directions.'
-        : 'We are starting the test drive. Please pull out when you are ready.',
-      '›',
-    );
+  const opening = modeOf(mode);
+  showInstr(opening.first[0], opening.first[1], opening.icon);
   busEmit('driveStart', mode);
 }
 export function recover() {
