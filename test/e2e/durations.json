@@ -13,5 +13,6 @@
   "game-world.test.js": 114,
   "lighting-clear.test.js": 90,
   "lighting-weather.test.js": 110,
+  "sign-plates.test.js": 80,
   "touch.test.js": 170
 }

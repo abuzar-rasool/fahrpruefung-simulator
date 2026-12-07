@@ -24,6 +24,8 @@ import {
 export const OBST = [];
 export const EX = { onSay: null, onFault: null, onFinish: null };
 
+export const emergencyStopCommanded = () => !!EX.task && EX.task.type === 'gb' && EX.task.st === 2;
+
 export function exInit(mode, P) {
   releaseRoads();
   Object.assign(EX, {
@@ -108,6 +110,10 @@ export function exFault(code, sev, cat, de, en, cd, extra) {
 }
 export function exPraise(code, de, en, cd) {
   return exFault(code, 0, 'VB', de, en, cd == null ? 25 : cd);
+}
+export const offRoadMargin = (e) => (e.sw ? e.sw + 0.8 : 2.6);
+export function exLeftRoad() {
+  return exFault('offroad', 3, 'VB', 'Abkommen von der Fahrbahn', 'Left the road', 30);
 }
 function exCrash(code, de, en) {
   if (EX.crash) return;
@@ -964,8 +970,8 @@ export function roadChecks(dt) {
   EX.wasBay = EX.inBay;
   EX.inBay = !!bay && far > -0.9;
   if (P.jx) return;
-  if (far > (bay ? 2.8 : e.sw ? e.sw + 0.8 : 2.6)) {
-    exCrash('offroad', 'Abkommen von der Fahrbahn', 'Left the road');
+  if (far > (bay ? 2.8 : offRoadMargin(e))) {
+    exLeftRoad();
     return;
   }
   const kerbOverlap = far + P.wid / 2;

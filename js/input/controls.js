@@ -31,6 +31,7 @@ export const INPUT = {
   pad: null,
   touchSteer: null,
   lookKeys: true,
+  steeredByKeys: true,
 };
 export function inputLoadMap(saved) {
   for (const a of ACTIONS) {
@@ -148,7 +149,16 @@ function touchPad() {
   return { steer: INPUT.touchSteer, gas: null, brake: null, clutch: null, wheel: false, look: null };
 }
 
+const isKey = (code) => !code.startsWith('Pad:') && !code.startsWith('Touch:');
+function steeringDevice(pad) {
+  const held = INPUT.map.left.concat(INPUT.map.right).filter((c) => INPUT.held.has(c));
+  if ((pad && pad.steer != null) || held.some((c) => !isKey(c))) INPUT.steeredByKeys = false;
+  else if (held.length) INPUT.steeredByKeys = true;
+  return INPUT.steeredByKeys;
+}
+
 export function readControls() {
+  const pad = padRead() || touchPad();
   return {
     gas: down('gas'),
     brake: down('brake'),
@@ -157,7 +167,8 @@ export function readControls() {
     clutch: down('clutch'),
     horn: down('horn'),
     kick: INPUT.held.has('ShiftLeft') || INPUT.held.has('ShiftRight'),
-    pad: padRead() || touchPad(),
+    pad,
+    keySteer: steeringDevice(pad),
     mouseX: INPUT.mouseX,
     rumble: padRumble,
   };
