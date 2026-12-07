@@ -95,6 +95,7 @@ export function bindOptions() {
     ['oVoice', 'voice'],
     ['oSound', 'sound'],
     ['oCamView', 'selfView'],
+    ['oKeyAssist', 'keyAssist'],
   ];
   const langCls = () => {
     document.body.className = 'lang-' + o.lang;

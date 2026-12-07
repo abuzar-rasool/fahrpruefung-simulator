@@ -4,6 +4,16 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+## 1.5.0 (2026-12-07)
+
+### Added
+- **Keyboard steering help** (Controls, on by default). A key is only on or off, so on keys the car now gets two
+  small helps that a steering wheel does not need. When the car drifts toward the kerb by accident, the steering
+  gently takes it back. Hold the key toward the kerb for more than half a second, drive at walking pace, or set the
+  indicator to that side, and the help lets you go there. In a junction, a held steer key follows a clean curve
+  through the turn; let go and the car straightens. Stick, mouse and wheel drive as before, and the examiner judges
+  as before.
+
 ## 1.4.0 (2026-12-07)
 
 ### Changed

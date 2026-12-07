@@ -16,6 +16,7 @@ export const SIM = {
     fov: 62,
     htGain: 4,
     steerSens: 1,
+    keyAssist: true,
     htCal: null,
     htMode: 'direct',
     steer: 'keys',
