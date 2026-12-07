@@ -74,6 +74,8 @@ function drivePoint(e, s, side) {
 }
 
 export function addDrive(M, e, s, side) {
+  const had = e.drives.find((d) => d.side === side && Math.abs(d.s - s) < 0.01);
+  if (had) return had;
   if (!driveFree(M, e, s, side)) return null;
   addLowered(e, s - DRIVE.w / 2, s + DRIVE.w / 2, side, 'drive');
   e.lowered.sort((a, b) => a.s0 - b.s0);
