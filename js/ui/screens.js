@@ -266,8 +266,89 @@ function pauseFill() {
   requestAnimationFrame(focusMenu);
 }
 
+const PAD_LAYERS = [
+  'boot',
+  'faceWait',
+  'ob',
+  'tip',
+  'crash',
+  'report',
+  'intro',
+  'town',
+  'settings',
+  'help',
+  'pause',
+  'menu',
+];
+const PAD_BUTTONS = { up: 12, down: 13, left: 14, right: 15, ok: 0, back: 1 };
+const pad = { was: {}, repeatAt: 0 };
+
+function padLayer() {
+  return PAD_LAYERS.map((id) => $(id)).find((el) => el && !el.hidden && el.getClientRects().length);
+}
+function padTargets(layer) {
+  return [...layer.querySelectorAll('button, input, select, a[href], summary')].filter(
+    (el) => !el.disabled && !el.closest('[hidden]') && el.getClientRects().length,
+  );
+}
+function padMove(step) {
+  const layer = padLayer();
+  if (!layer) return;
+  const list = padTargets(layer);
+  if (!list.length) return;
+  const active = document.activeElement;
+  const i = list.findIndex((el) => el === active);
+  const next = list[i < 0 ? 0 : (i + step + list.length) % list.length];
+  next.focus({ preventScroll: true });
+  uiSfx('hover');
+}
+function padPress(name, pressed, now) {
+  const was = pad.was[name];
+  pad.was[name] = pressed;
+  if (!pressed) return false;
+  if (!was) {
+    pad.repeatAt = now + 420;
+    return true;
+  }
+  if ((name === 'up' || name === 'down') && now > pad.repeatAt) {
+    pad.repeatAt = now + 140;
+    return true;
+  }
+  return false;
+}
+function padPoll(now) {
+  requestAnimationFrame(padPoll);
+  if (SIM.state === 'drive' || !navigator.getGamepads) return;
+  const gp = [...navigator.getGamepads()].find((g) => g && g.connected && g.mapping === 'standard');
+  if (!gp) return;
+  const btn = (i) => !!(gp.buttons[i] && gp.buttons[i].pressed);
+  const stickY = gp.axes[1] || 0;
+  const stickX = gp.axes[0] || 0;
+  const held = {
+    up: btn(PAD_BUTTONS.up) || stickY < -0.6,
+    down: btn(PAD_BUTTONS.down) || stickY > 0.6,
+    left: btn(PAD_BUTTONS.left) || stickX < -0.6,
+    right: btn(PAD_BUTTONS.right) || stickX > 0.6,
+    ok: btn(PAD_BUTTONS.ok),
+    back: btn(PAD_BUTTONS.back),
+  };
+  const back = [padPress('up', held.up, now), padPress('left', held.left, now)];
+  const fwd = [padPress('down', held.down, now), padPress('right', held.right, now)];
+  if (back.includes(true)) padMove(-1);
+  if (fwd.includes(true)) padMove(1);
+  if (padPress('ok', held.ok, now)) {
+    const el = document.activeElement;
+    if (root().classList.contains('booting') && !$('boot').hidden) $('bootGo').click();
+    else if (el instanceof HTMLElement && el !== document.body) el.click();
+    else padMove(0);
+  }
+  if (padPress('back', held.back, now))
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
+}
+
 export function bindScreens() {
   bindUiSounds(document);
+  requestAnimationFrame(padPoll);
   refreshMenu();
   applyLangText();
   $('bSettings').addEventListener('click', () => openSub('settings'));

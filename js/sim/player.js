@@ -3,6 +3,7 @@ import { TR } from './traffic.js';
 
 export const CAR = { L: 2.63, len: 4.3, wid: 1.8, cRear: 1.3, maxSteer: 0.61, ratio: 14.5, eye: [1.28, 1.24, -0.37] };
 export const WHEEL_MAX = CAR.maxSteer * CAR.ratio;
+export const IND_ARM = Math.PI / 2;
 const UNDERSTEER = 0.0028;
 const KEY_STEER = { lateral: 4, rate: 9, rampTime: 0.35, unwind: 4 };
 const STICK = { lateral: 5.5, fastLateral: 4, fastSpeed: 25 };
@@ -287,7 +288,7 @@ export function playerStep(dt, opt, ctl) {
   }
   P.wheel = clamp(P.wheel, -WHEEL_MAX, WHEEL_MAX);
   if (P.ind) {
-    if (P.wheel * P.ind > 1.1) P.indArm = true;
+    if (P.wheel * P.ind >= IND_ARM) P.indArm = true;
     else if (P.indArm && P.wheel * P.ind < 0.25) {
       P.ind = 0;
       P.indArm = false;

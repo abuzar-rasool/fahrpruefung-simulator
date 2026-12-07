@@ -1,6 +1,7 @@
 import { clamp, hyp } from '../core/util.js';
 import { MAP } from '../core/map.js';
 import { cityAmbience, townSoundSites } from './city.js';
+import { sirenAudible, sirenHorn, sirenLevel } from './siren.js';
 import { SIM } from '../core/state.js';
 import { TR, railClosed } from '../sim/traffic.js';
 import { P } from '../sim/player.js';
@@ -18,6 +19,12 @@ export function stereoSide(x, z, player = P) {
   if (d < 0.5) return 0;
   const heading = player.h - (player.lookYaw || 0);
   return clamp((dz * Math.cos(heading) - dx * Math.sin(heading)) / d, -1, 1) * 0.85;
+}
+
+export function sirenMix(on, traffic, player = P) {
+  const S = traffic.siren;
+  if (!on || !sirenAudible(S, traffic)) return [0, 0];
+  return [sirenLevel(hyp(S.x - player.x, S.z - player.z)), stereoSide(S.x, S.z, player)];
 }
 
 export function audioInit() {
@@ -94,6 +101,7 @@ export function audioInit() {
     ctx,
     master,
     city: cityAmbience(ctx, master, townSoundSites(MAP)),
+    siren: sirenHorn(ctx, master),
     firing,
     crank,
     lp,
@@ -161,6 +169,7 @@ export function audioUpdate(dt) {
   const t = a.ctx.currentTime;
   const run = SIM.state === 'drive';
   a.city(run && SIM.opt.sound, P, TR, SIM.cond.time !== 'nacht');
+  a.siren(...sirenMix(run && SIM.opt.sound, TR, P));
   const set = (p, v, k) => p.setTargetAtTime(v, t, k || 0.06);
   const rpm = P.rpm ?? 850;
   const speed = P.v || 0;
