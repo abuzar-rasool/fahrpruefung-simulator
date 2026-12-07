@@ -4,6 +4,13 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### Fixed
+- **Room for the tyres at tight junction corners.** At small junctions a left turn into a narrow street, the far kerb
+  of a T-junction and the outer kerb of the bends at the corners of a generated town left the outer front tyre 0 to
+  8 cm from the kerb, so a driver without the keyboard turn help scraped it. These corners now have a wider kerb
+  radius or a slight bulge (at most 2 m along the street and 75 cm at the corner), and every traffic line keeps at
+  least the room of the street itself, up to 20 cm. All other corners, the towns and the routes stay the same.
+
 ## 1.5.0 (2026-12-07)
 
 ### Added
