@@ -231,7 +231,8 @@ box (5678 footprints with heights). `test/unit/fidelity.test.js` (in `npm test`,
 worse than `test/fidelity/offenbach-baseline.json`, and also when one got better without the baseline being stored
 (`node tools/fidelity.js write`), so the baseline only moves towards the targets. `node tools/fidelity.js fetch`
 downloads the reference again (Overpass and the HVBG WFS, cached in the system temp folder); a new reference needs a
-new baseline in the same commit.
+new baseline in the same commit. A third test fails when the shape of the Offenbach entry in `js/data/towns.js`
+changes (new keys or longer edge tuples): new real-world data must be wired into the check, not slip past it.
 
 How it measures (game coordinates; a game street "matches" an OSM way within 8 m):
 
@@ -239,10 +240,12 @@ How it measures (game coordinates; a game street "matches" an OSM way within 8 m
 - Coverage: OSM street length every 5 m with a game street within 8 m, in the game box and in the whole city.
 - Junctions: each game junction (3 or more arms) to the nearest OSM node shared by 3 or more way ends; recall = OSM
   junctions in the box with a game junction within 15 m.
-- Speed and lanes: game street length matched to an OSM way with `maxspeed` / `lanes`, share that agrees
-  (`lanes` against 1 for one-way, 2 for two-way streets in the game today).
+- Speed and lanes: game street length matched to an OSM way with `maxspeed` / lanes, share that agrees. Lanes are
+  compared per direction (`lanes` on one-way ways, else `lanes:forward` / `lanes:backward` or half of `lanes`), so a
+  dual carriageway merged into one game street does not count as right; the game has 1 lane per direction today.
 - Turn lanes: OSM `turn:lanes` with `left` at the end of a way, against game left-turn lanes (`e.tl`) within 25 m.
-- Signals: OSM `traffic_signals` nodes clustered to sites (50 m), against game signal junctions within 40 m.
+- Signals: OSM `traffic_signals` nodes clustered to sites (50 m), against game signal junctions within 40 m, and
+  the median distance of the matched ones.
 - Signs: OSM `stop` / `give_way` nodes and `traffic_sign` DE:205 / DE:206, against the mouth of each game approach
   that has to give way (20 m).
 - Buildings: each LoD2 footprint against the best game footprint within 30 m (IoU on a 0.5 m raster); coverage =
@@ -259,15 +262,16 @@ How it measures (game coordinates; a game street "matches" an OSM way within 8 m
 | Junction offset, median / 95 % | 0.1 m / 7.4 m | ≤ 1 m / ≤ 3 m |
 | OSM junctions found in the box | 47 % | ≥ 98 % |
 | Speed limit equal to OSM `maxspeed` | 94 % | ≥ 98 % |
-| Lane count equal to OSM `lanes` | 56 % | ≥ 95 % |
-| Left-turn lanes, recall / precision | 0 % / none in the game | ≥ 90 % / ≥ 90 % |
+| Lanes per direction equal to OSM | 40 % | ≥ 95 % |
+| Left-turn lanes, recall / precision | 0 % / not measurable (no turn lanes on real streets) | ≥ 90 % / ≥ 90 % |
 | Signal sites, recall / precision | 62 % / 100 % | ≥ 95 % / ≥ 95 % |
+| Signal junction to OSM signal site, median | 4.4 m | ≤ 5 m |
 | Stop and give-way signs, recall / precision | no OSM sign in the box / 0 % | ≥ 90 % / ≥ 90 % |
-| LoD2 footprint IoU (median) / buildings matched | 0 / 0 % | ≥ 0.8 / ≥ 98 % |
-| Building height error (median) | not modelled | ≤ 1 m |
+| LoD2 footprint IoU (median) / buildings matched | placeholder 0 / 0 % (no real footprints in the game) | ≥ 0.8 / ≥ 98 % |
+| Building height error (median) | not measurable yet | ≤ 1 m |
 | A 3 AS 52–53 covered / offset 95 % | 0 % / over 1 km | ≥ 99 % / ≤ 1 m |
 | Ramps at AS 52 and AS 53 covered | 0 % | ≥ 98 % |
-| OSM bridges on that stretch built on a level | 0 % | 100 % |
+| OSM bridges on that stretch built on a level | placeholder 0 % (the game has no levels; the check must be written with them) | 100 % |
 
 Limits of the reference: OSM maps only 19 stop / give-way signs in the whole city, so the sign check needs another
 source (DOP20 aerial photos or a survey) before it means much; lane counts are tagged on part of the streets only;

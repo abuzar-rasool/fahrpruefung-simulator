@@ -19,11 +19,17 @@ export const METRICS = {
   'junctions.offsetP95': { unit: 'm', better: 'lower', target: 3, what: 'game junction to OSM junction' },
   'junctions.recallBox': { unit: '%', better: 'higher', target: 98, what: 'OSM junctions in the box found' },
   'speed.agreement': { unit: '%', better: 'higher', target: 98, what: 'street length with the OSM maxspeed' },
-  'lanes.agreement': { unit: '%', better: 'higher', target: 95, what: 'street length with the OSM lane count' },
+  'lanes.agreement': {
+    unit: '%',
+    better: 'higher',
+    target: 95,
+    what: 'street length with the OSM lanes per direction',
+  },
   'turnLanes.recall': { unit: '%', better: 'higher', target: 90, what: 'OSM left-turn lanes found' },
   'turnLanes.precision': { unit: '%', better: 'higher', target: 90, what: 'game left-turn lanes that are real' },
   'signals.recall': { unit: '%', better: 'higher', target: 95, what: 'OSM signal sites found' },
   'signals.precision': { unit: '%', better: 'higher', target: 95, what: 'game signal junctions that are real' },
+  'signals.offsetMedian': { unit: 'm', better: 'lower', target: 5, what: 'game signal junction to OSM signal site' },
   'signs.recall': { unit: '%', better: 'higher', target: 90, what: 'OSM stop and give-way signs found' },
   'signs.precision': { unit: '%', better: 'higher', target: 90, what: 'game stop and give-way signs that are real' },
   'buildings.iouMedian': { unit: '', better: 'higher', target: 0.8, what: 'LoD2 footprint overlap (IoU)' },
@@ -201,9 +207,11 @@ function streetMetrics(M, R, box) {
         speedAll += s.len;
         if (limit === e.limit) speedOk += s.len;
       }
-      if (hit.line.ln) {
+      const w = hit.line;
+      const perDirection = w.ow ? w.ln : w.lf || w.lb || (w.ln && w.ln / 2);
+      if (perDirection) {
         lanesAll += s.len;
-        if (hit.line.ln === (e.oneway ? 1 : 2)) lanesOk += s.len;
+        if (perDirection === 1) lanesOk += s.len;
       }
     }
   const nearestGame = segIndex(realEdges.map((e) => ({ p: e.poly.p })));
@@ -263,6 +271,7 @@ function controlMetrics(M, R, box) {
   );
   const signalRecall = pct(sites.filter((s) => nearestPoint(lights, s.x, s.z, 40)).length, sites.length);
   const signalPrecision = pct(lights.filter((n) => nearestPoint(sites, n.x, n.z, 40)).length, lights.length);
+  const signalOffsets = lights.map((n) => nearestPoint(sites, n.x, n.z, 40)).filter(Boolean);
   const yields = [];
   for (const n of real)
     for (const arm of n.arms)
@@ -284,6 +293,10 @@ function controlMetrics(M, R, box) {
   return {
     'signals.recall': signalRecall,
     'signals.precision': signalPrecision,
+    'signals.offsetMedian': quantile(
+      signalOffsets.map((hit) => hit.d),
+      0.5,
+    ),
     'signs.recall': pct(signs.filter((s) => nearestPoint(yields, s.x, s.z, 20)).length, signs.length),
     'signs.precision': pct(yields.filter((y) => nearestPoint(signs, y.x, y.z, 20)).length, yields.length),
     'turnLanes.recall': pct(tlRef.filter((p) => nearestPoint(tlGame, p.x, p.z, 25)).length, tlRef.length),
