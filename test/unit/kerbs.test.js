@@ -210,6 +210,14 @@ test("a new build of the town starts without driveways, so a town never keeps an
   assert.ok(MAP.edgeList.every((e) => e.drives.length === 0 && e.lowered.every((k) => k.kind !== 'drive')));
 });
 
+test('asking twice for the same driveway gives the same driveway, so a second scenery build keeps every garage', () => {
+  town(3);
+  withDrives();
+  const before = MAP.drives.length;
+  for (const d of [...MAP.drives]) assert.equal(addDrive(MAP, MAP.edges[d.e], d.s, d.side), d);
+  assert.equal(MAP.drives.length, before);
+});
+
 test('driveways are listed in MAP.drives with a point on the kerb and a heading into the drive, ready to be used as earlier turns', () => {
   town(7);
   withDrives();
