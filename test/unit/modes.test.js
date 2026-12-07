@@ -24,11 +24,9 @@ test('an unknown mode is named and opened as the test', () => {
   assert.equal(modeOf('nonsense'), MODES.exam);
 });
 
-test('the voice download fetches exactly the opening sentence of every mode', () => {
-  assert.deepEqual(
-    OPENING_LINES,
-    Object.values(MODES).map((m) => m.first),
-  );
+test('the voice download fetches the opening sentence of the test, the only drive a player can start', () => {
+  assert.deepEqual(OPENING_LINES, [MODES.exam.first]);
   const preload = readFileSync(new URL('../../js/app/preload.js', import.meta.url), 'utf8');
-  for (const [de] of OPENING_LINES) assert.ok(!preload.includes(de), 'preload.js keeps no copy of: ' + de);
+  for (const m of Object.values(MODES))
+    assert.ok(!preload.includes(m.first[0]), 'preload.js keeps no copy of: ' + m.first[0]);
 });

@@ -33,7 +33,7 @@ export const MODES = {
   },
 };
 export const modeOf = (mode) => MODES[mode] || MODES.exam;
-export const OPENING_LINES = Object.values(MODES).map((m) => m.first);
+export const OPENING_LINES = [MODES.exam.first];
 
 const VERDICT = {
   pass: ['bestanden', 'passed'],
