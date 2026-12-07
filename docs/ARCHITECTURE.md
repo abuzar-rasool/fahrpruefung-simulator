@@ -69,13 +69,14 @@ app/main.js  frame(now)                        requestAnimationFrame
 ## The car and the input device
 
 `sim/player.js` holds one car (wheelbase, steering ratio, grip, understeer) and three ways to turn its steering wheel.
-The car is the same for all; only the path from the input to the steering-wheel angle `P.wheel` differs:
+The car is the same for all; only the path from the input to the steering-wheel angle `P.wheel` differs. The angles
+for stick and keys allow for understeer and for the load on the front wheels (gas or brake):
 
 | Input | Path to `P.wheel` |
 |---|---|
 | Steering wheel (`pad.wheel`) | The angle of the real wheel, 1:1 |
-| Stick, touch, mouse | A target angle: full deflection is 5.5 m/s² of lateral acceleration at the present speed |
-| Keys | A held key turns the wheel at a rate that falls with speed, up to the angle for 4.0 m/s² (under the 4.2 m/s² of the examiner's `lat` fault). On release the driver unwinds the wheel; at a standstill it stays |
+| Stick, touch, mouse | A target angle: full deflection is 5.5 m/s² of lateral acceleration up to 50 km/h, then less: 4.0 m/s² at 90 km/h, 2.8 m/s² at 130 km/h |
+| Keys | A held key turns the wheel at a rate that falls with speed, up to the angle for 4.0 m/s² (under the 4.2 m/s² of the examiner's `lat` fault), also while braking. On release the driver unwinds the wheel; at a standstill it stays |
 
 A real driver corrects the heading all the time with small wheel movements; keys cannot. So for key drivers only,
 `drive.js` passes the heading of the lane (`laneHeadingForKeySteering`), and a released wheel rests where the car runs
@@ -85,7 +86,8 @@ Autobahn slip road, beside the road, and for every other input device (`ctl.keyS
 the device that steered last).
 
 The brake key rises fast to a firm normal brake, then slowly to full, and eases off below 8 km/h so the stop has no
-jolt. Shift, and the plain key during the emergency stop task (`opt.emergencyStop`), press the pedal to the floor.
+jolt. Shift, and the plain key after the examiner's "Jetzt!" in the emergency stop (`emergencyStopCommanded()` in
+`examiner.js`, passed as `opt.emergencyStop`), press the pedal to the floor.
 
 ## How the layers talk upwards
 

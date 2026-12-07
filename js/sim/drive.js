@@ -3,7 +3,7 @@ import { SIM } from '../core/state.js';
 import { rollConditions } from '../core/conditions.js';
 import { clamp, hyp, ms } from '../core/util.js';
 import { AP, apGaze, apStart, apStep } from './autopilot.js';
-import { EX, exInit, exLook, exSay, exStep } from './examiner.js';
+import { EX, emergencyStopCommanded, exInit, exLook, exSay, exStep } from './examiner.js';
 import { CAR, P, WHEEL_MAX, gearboxStep, playerReset, playerStep } from './player.js';
 import { TR, trafficInit, trafficStep, updatePlayerNav } from './traffic.js';
 
@@ -73,7 +73,7 @@ export function driveStep(dt, ctl, looks) {
         offroad: SIM.offroad,
         sens: SIM.opt.steerSens,
         laneHeading: laneHeadingForKeySteering(ctl),
-        emergencyStop: !!EX.task && EX.task.type === 'gb' && EX.task.st === 2,
+        emergencyStop: emergencyStopCommanded(),
         isa: SIM.opt.isa && SIM.help ? (isFinite(EX.limitNow) ? EX.limitNow : 130) : 0,
         trans: SIM.opt.trans,
         wet: !!(SIM.env && SIM.env.wet),

@@ -5,10 +5,17 @@ export const CAR = { L: 2.63, len: 4.3, wid: 1.8, cRear: 1.3, maxSteer: 0.61, ra
 export const WHEEL_MAX = CAR.maxSteer * CAR.ratio;
 const UNDERSTEER = 0.0028;
 const KEY_STEER = { lateral: 4, rate: 9, rampTime: 0.35, unwind: 4 };
-const STICK_LATERAL = 5.5;
+const STICK = { lateral: 5.5, fastLateral: 4, fastSpeed: 25 };
 const STABILISER = { minSpeed: 4, maxError: 0.1, settleTime: 1, lateral: 0.6 };
-const wheelForCurvature = (curvature, sp) => CAR.ratio * Math.atan((CAR.L + UNDERSTEER * sp * sp) * curvature);
-const wheelForLateral = (lateral, sp) => Math.min(WHEEL_MAX, wheelForCurvature(lateral / Math.max(sp * sp, 1), sp));
+const wheelForCurvature = (curvature, sp, load = 1) =>
+  CAR.ratio * Math.atan((CAR.L + UNDERSTEER * load * sp * sp) * curvature);
+const wheelForLateral = (lateral, sp, load = 1) =>
+  Math.min(WHEEL_MAX, wheelForCurvature(lateral / Math.max(sp * sp, 1), sp, load));
+const stickLateral = (sp) =>
+  Math.min(
+    STICK.lateral,
+    (STICK.fastLateral * (CAR.L + UNDERSTEER * STICK.fastSpeed * STICK.fastSpeed)) / (CAR.L + UNDERSTEER * sp * sp),
+  );
 
 function wheelThatHoldsTheLaneHeading(laneHeading) {
   if (laneHeading == null || P.sv < STABILISER.minSpeed) return 0;
@@ -244,6 +251,7 @@ export function playerStep(dt, opt, ctl) {
   P.thrEff = thr;
 
   const sp = Math.abs(P.sv);
+  const load = clamp(1 + 0.3 * P.thrEff - 0.25 * Math.min(1, (P.brakeDec || 0) / 6), 0.7, 1.3);
   if (opt.mouse) {
     const mx = ctl.mouseX || 0;
     const dz = 0.03;
@@ -253,11 +261,11 @@ export function playerStep(dt, opt, ctl) {
     P.wheel = clamp(direct * (opt.sens || 1), -WHEEL_MAX, WHEEL_MAX);
     P.steerT = 0;
   } else if (analog != null) {
-    const tgt = clamp(analog * (opt.sens || 1), -1, 1) * wheelForLateral(STICK_LATERAL, sp);
+    const tgt = clamp(analog * (opt.sens || 1), -1, 1) * wheelForLateral(stickLateral(sp), sp, load);
     P.wheel += clamp(tgt - P.wheel, -11 * dt, 11 * dt);
     P.steerT = 0;
   } else {
-    const lim = wheelForLateral(KEY_STEER.lateral, sp);
+    const lim = wheelForLateral(KEY_STEER.lateral, sp, load);
     if (steerIn) {
       P.steerT = P.steerDir === steerIn ? (P.steerT || 0) + dt : 0;
       P.steerDir = steerIn;
@@ -288,7 +296,6 @@ export function playerStep(dt, opt, ctl) {
 
   const grip = opt.offroad ? (opt.wet ? 3.8 : 5.2) : opt.wet ? 6.6 : 9.6;
   const roadWheel = P.wheel / CAR.ratio;
-  const load = clamp(1 + 0.3 * P.thrEff - 0.25 * Math.min(1, (P.brakeDec || 0) / 6), 0.7, 1.3);
   const curvature = Math.tan(roadWheel) / (CAR.L + UNDERSTEER * load * sp * sp);
   const lateralDemand = clamp(sp * sp * curvature, -grip, grip);
   let a = 0;
