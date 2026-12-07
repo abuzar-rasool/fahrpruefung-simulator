@@ -714,6 +714,46 @@ test('outside the basic tasks a car creeping against a junction corner comes to 
   }
 });
 
+test('driving straight into any junction close to the right kerb is not a kerb touch, also where the streets meet with a jog', () => {
+  for (const [id, seed] of [
+    [undefined, 7],
+    ['offenbach', 1],
+    ['hanau', 3],
+  ]) {
+    if (id) realTown(id, seed);
+    else exam(seed);
+    TR.veh.length = 0;
+    TR.peds.length = 0;
+    TR.parked.length = 0;
+    const bad = [];
+    let mouths = 0;
+    for (const n of MAP.nodeList) {
+      if (n.type === 'roundabout' || n.arms.length < 3) continue;
+      for (const a of n.arms) {
+        const e = a.e;
+        const side = a.end === 0 ? -1 : 1;
+        if (!e.sw || (e.oneway && a.end === 0) || (e.bay && e.bay.side === side)) continue;
+        const mouth = a.end === 0 ? e.trimA : e.len - e.trimB;
+        const off = side * (e.hw - TYRE.side - 0.5);
+        mouths++;
+        let most = -Infinity;
+        for (let t = -8; t <= 1.5; t += 0.1) {
+          const s = mouth + side * t;
+          if (s < 0 || s > e.len) continue;
+          const q = e.poly.at(s);
+          const h = Math.atan2(q.dz * side, q.dx * side);
+          playerReset(q.x - q.dz * off, q.z + q.dx * off, h, 3);
+          updatePlayerNav(P);
+          most = Math.max(most, worst().overlap);
+        }
+        if (most > TYRE.touch) bad.push(`${n.id}/${e.id} ${most.toFixed(2)}`);
+      }
+    }
+    assert.ok(mouths > 30, `${id || 'generated'}: only ${mouths} junction mouths`);
+    assert.deepEqual(bad, [], id || 'generated');
+  }
+});
+
 test('the traffic lines through every junction keep the tyres off the corner kerbs, in generated and real towns', () => {
   for (const [id, seed] of [
     [undefined, 7],
