@@ -14,7 +14,7 @@ export const ANALYTICS = {
   host: 'https://eu.i.posthog.com',
   assets: 'https://eu-assets.i.posthog.com',
 };
-export const APP_VERSION = '1.3.1';
+export const APP_VERSION = '1.4.0';
 const CONSENT_KEY = 'fahrsimConsent';
 const DRIVES_KEY = 'fahrsimDrives';
 const STATS_KEY = 'fahrsimStats';
@@ -434,6 +434,19 @@ function onSlowJudged(d) {
   track('slow_driving', Object.assign({ mode: drive.mode, road: P.e ? P.e.kind : null, town: MAP.seed }, d));
 }
 
+function onCarReset(d) {
+  if (!drive.on) return;
+  track('car_reset', {
+    reason: d.reason,
+    mode: drive.mode,
+    road: d.road,
+    town: MAP.seed,
+    speed_kmh: d.speedKmh,
+    seconds: round1(d.seconds),
+    minute: Math.round(EX.t / 6) / 10,
+  });
+}
+
 function onStep(dt) {
   if (!drive.on) return;
   summaryStep(dt || 1 / 60);
@@ -477,6 +490,10 @@ function wire() {
   busOn('driveStart', startDrive);
   busOn('fault', onFault);
   busOn('slowJudged', onSlowJudged);
+  busOn('signTrap', (d) => {
+    if (drive.on) track('sign_trap_shown', { sign: d.sign, result: d.result, mode: drive.mode, town: MAP.seed });
+  });
+  busOn('carReset', onCarReset);
   busOn('step', onStep);
   busOn('examEnd', () => endDrive('finished'));
   busOn('menu', () => endDrive('left'));

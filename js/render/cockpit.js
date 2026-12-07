@@ -512,24 +512,6 @@ export function dashDraw(dash, blink) {
     82,
   );
   const aids = SIM.help !== false;
-  if (P.limEff && aids) {
-    const x = W / 2 - 66;
-    const y = 352;
-    g.strokeStyle = '#3ecf73';
-    g.lineWidth = 3;
-    g.beginPath();
-    g.arc(x, y + 4, 13, Math.PI, 0);
-    g.stroke();
-    g.beginPath();
-    g.moveTo(x, y + 4);
-    g.lineTo(x + 8, y - 6);
-    g.stroke();
-    g.fillStyle = '#3ecf73';
-    g.font = 'bold 22px Arial';
-    g.textAlign = 'left';
-    g.fillText('ISA ' + P.limEff, x + 22, y + 2);
-    g.textAlign = 'center';
-  }
   const lim = aids && isFinite(EX.limitNow) ? EX.limitNow : 0;
   if (lim) {
     const x = W / 2 + 112;

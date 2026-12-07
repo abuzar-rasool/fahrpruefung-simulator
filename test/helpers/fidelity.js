@@ -5,6 +5,7 @@ import { AB, MAP, buildMap } from '../../js/core/map.js';
 import { SIM } from '../../js/core/state.js';
 import { TOWNS as BUILT } from '../../js/data/towns.js';
 import { TOWNS as SETUP } from '../../tools/build_towns.js';
+import { BUILDINGS } from '../../js/data/buildings_offenbach.js';
 
 export const FIDELITY_DIR = path.join(import.meta.dirname, '..', 'fidelity');
 export const REF_FILE = path.join(FIDELITY_DIR, 'offenbach-ref.json.gz');
@@ -316,9 +317,34 @@ function controlMetrics(M, R, box) {
   };
 }
 
+export function partFootprint([, [cx, cz, hl, hw, ang], walls, roofs]) {
+  const key = (x, z) => Math.round(x) + ',' + Math.round(z);
+  const next = new Map();
+  let top = 0;
+  for (const w of [...walls, ...roofs]) for (let i = 1; i < w.length; i += 3) top = Math.max(top, w[i] / 10);
+  for (const w of walls) {
+    const foot = [];
+    for (let i = 0; i + 2 < w.length; i += 3) if (w[i + 1] < 0) foot.push([w[i], w[i + 2]]);
+    if (foot.length === 2) next.set(key(...foot[0]), foot[1]);
+  }
+  const ring = [];
+  let at = next.keys().next().value;
+  for (let guard = 0; at && guard <= next.size; guard++) {
+    const [x, z] = at.split(',').map(Number);
+    ring.push({ x: cx + x / 10, z: cz + z / 10 });
+    const to = next.get(at);
+    at = to && key(...to);
+    if (at === key((ring[0].x - cx) * 10, (ring[0].z - cz) * 10)) break;
+  }
+  if (ring.length >= 3) return { ring, h: top };
+  const c = Math.cos(ang);
+  const sn = Math.sin(ang);
+  const corner = (u, v) => ({ x: cx + u * c - v * sn, z: cz + u * sn + v * c });
+  return { ring: [corner(-hl, -hw), corner(hl, -hw), corner(hl, hw), corner(-hl, hw)], h: top };
+}
+
 export function gameBuildings() {
-  const built = BUILT.find((t) => t.id === 'offenbach');
-  return Array.isArray(built.footprints) ? built.footprints : [];
+  return BUILDINGS.parts.map(partFootprint);
 }
 
 function buildingMetrics(R, box) {
