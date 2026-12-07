@@ -1,4 +1,5 @@
-import { armSide } from '../core/closures.js';
+import { TRAPS, armSide } from '../core/closures.js';
+import { mulberry32 } from '../core/util.js';
 
 export const TRAP_REASON = {
   anlieger: ['Richtig, dort ist nur für Anlieger frei.', 'Correct, only residents may drive in there.'],
@@ -97,4 +98,11 @@ export function trapOptions(n, inE, outId) {
     out.push({ kind, edge: a.e.id, side: turn, planTurn: plan.turn, call: trapCall(n, ai, turn) });
   }
   return out;
+}
+
+let freeDrives = 0;
+export function freeTrapDice(seed) {
+  freeDrives++;
+  const R = mulberry32((seed * 7919 + freeDrives * 104729 + 88) | 0);
+  return { R, on: R() < TRAPS.chance };
 }

@@ -51,14 +51,15 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
   about 40 % of their turns (issue #55). The same number still gives the same route.
 - The car body leans out of bends, and braking moves weight to the front wheels so the car turns in more sharply.
 - **Sign traps (issue #88):** the examiner sometimes names a turn into a road that a sign closes, as can happen in the
-  real test. Traffic signs come before the examiner: go straight on or the allowed way, and the examiner confirms it
-  and gives a new route. Driving in is a test-ending fault. The cases are sign 260 with "Anlieger frei" (the most
-  common one), no entry (267), a one-way street the wrong way, a banned turn (209/214) and a road closed for works
-  (250 with barriers). In the test and practice route at least one trap comes in almost every town number (a second
-  one in about half), and the same town number gives the same traps. Every town also has three or four "Anlieger
-  frei" streets, often a works closure and a banned turn away from the route, which count after a detour and in free
-  driving too; in free driving the examiner tries a trap at about 40 % of such junctions, at most once in 90 s.
-  Stopping in the junction or braking hard there is a minor fault. The report has a tip and a checklist row for it.
+  real test. Traffic signs come before the examiner: go straight on or another allowed way, and after the junction
+  the examiner confirms it and gives a new route. He says nothing about the sign before the driver has chosen a way.
+  Driving in is a test-ending fault. The cases are no entry (267), a one-way street the wrong way, a banned turn
+  (209/214), a road closed for works (250 with barriers) and, less often, sign 260 with "Anlieger frei". A test or
+  practice route has at most one trap, in about 3 of 10 town numbers, and the same town number gives the same trap.
+  Every town also has three or four "Anlieger frei" streets, often a works closure and a banned turn away from the
+  route, which count after a detour and in free driving too; in free driving the examiner tries a trap in at most
+  about 3 of 10 drives, once in a drive. Stopping in the junction for no reason (not when waiting for traffic) or braking hard there is a minor
+  fault. The report has a tip and a checklist row for it.
 
 ### Fixed
 - In a real town, a turn at a junction reached on a curved street counted as started at the junction mouth, so a

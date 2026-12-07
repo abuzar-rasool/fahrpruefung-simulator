@@ -4,13 +4,13 @@ import { Poly, mulberry32, setRng } from '../../js/core/util.js';
 import { MAP } from '../../js/core/map.js';
 import { SIM } from '../../js/core/state.js';
 import { busOn } from '../../js/core/events.js';
-import { TRAPS, closuresOf } from '../../js/core/closures.js';
-import { EX, connFor, describe, exInit, exStep, exSummary } from '../../js/sim/examiner.js';
-import { TR, updatePlayerNav } from '../../js/sim/traffic.js';
+import { closuresOf } from '../../js/core/closures.js';
+import { EX, connFor, describe, exInit, exLook, exStep, exSummary } from '../../js/sim/examiner.js';
+import { TR, mkVeh, updatePlayerNav } from '../../js/sim/traffic.js';
 import { exam } from '../helpers/game.js';
 
 const DT = 1 / 60;
-const TOWN = { anlieger: 7, works: 8, turnban: 8, noentry: 21, oneway: 21 };
+const TOWN = { anlieger: 34, works: 10, turnban: 5, noentry: 44, oneway: 56 };
 const signs = [];
 busOn('signTrap', (d) => signs.push(d));
 
@@ -49,7 +49,11 @@ function pathThrough(trap, outId) {
   return Object.assign(path, { mouth: new Poly(pts).len, into: path.len - 24.4 });
 }
 
-function drive(path, speed, { ind = 0, from = 0, to = path.len, stopAt = null, brakeAt = null } = {}) {
+function drive(
+  path,
+  speed,
+  { ind = 0, from = 0, to = path.len, stopAt = null, brakeAt = null, speedAt = null, each = null } = {},
+) {
   const P = EX.P;
   let s = from;
   let v = speed;
@@ -59,6 +63,7 @@ function drive(path, speed, { ind = 0, from = 0, to = path.len, stopAt = null, b
       stood += DT;
       P.v = 0;
       P.acc = 0;
+      if (each) each(s, stood);
       updatePlayerNav(P);
       exStep(DT);
       continue;
@@ -66,6 +71,8 @@ function drive(path, speed, { ind = 0, from = 0, to = path.len, stopAt = null, b
     const q = path.at(s);
     const oldV = v;
     if (brakeAt != null && s >= brakeAt && v > 2) v = Math.max(2, v - 8 * DT);
+    if (speedAt) v = speedAt(s);
+    if (each) each(s, 0);
     Object.assign(P, { x: q.x, z: q.z, h: Math.atan2(q.dz, q.dx), v, ind: typeof ind === 'function' ? ind(s) : ind });
     P.acc = (v - oldV) / DT;
     updatePlayerNav(P);
@@ -178,7 +185,7 @@ test('braking hard at a sign trap with nothing ahead is a minor fault', () => {
 });
 
 test('taking another allowed road at a trap gives no navigation note and a new route', () => {
-  const trap = trapExam('anlieger', 1);
+  const trap = trapExam('anlieger');
   const n = MAP.nodes[trap.node];
   const other = (n.connMap[trap.inEdge] || []).find(
     (c) => !c.bike && !c.closed && c.out.id !== trap.out && c.out.id !== trap.edge,
@@ -211,21 +218,108 @@ test('after driving the wrong way into a one-way trap and turning round the exam
   assert.equal(EX.trap, null);
 });
 
-test('free driving: the examiner sometimes calls a turn into a closed road, at most once in 90 s', () => {
+test('free driving: the examiner calls a turn into a closed road in at most 1 of 3 drives, and only once in a drive', () => {
   const trap = trapExam('anlieger');
-  exInit('free', EX.P);
   setRng(mulberry32(5));
-  const calls = [];
-  for (let i = 0; i < 12; i++) {
-    EX.plan = [];
-    EX.dist = 10;
-    EX.t += 31;
-    const before = EX.trap;
-    drive(pathThrough(trap, trap.out), 8, { to: 70 });
-    if (EX.trap && EX.trap !== before && EX.trap.exitT == null) calls.push(EX.t);
-    EX.trap = null;
+  const drives = 30;
+  let withTrap = 0;
+  for (let d = 0; d < drives; d++) {
+    exInit('free', EX.P);
+    let calls = 0;
+    for (let i = 0; i < 8; i++) {
+      EX.plan = [];
+      EX.dist = 10;
+      EX.t += 31;
+      const before = EX.trap;
+      drive(pathThrough(trap, trap.out), 8, { to: 70 });
+      if (EX.trap && EX.trap !== before && EX.trap.exitT == null) calls++;
+      EX.trap = null;
+    }
+    assert.ok(calls <= 1, 'drive ' + d + ': ' + calls + ' calls');
+    withTrap += calls;
   }
-  assert.ok(calls.length >= 1, 'at least one call into the closed road');
-  assert.ok(calls.length < 12, 'not at every junction');
-  for (let i = 1; i < calls.length; i++) assert.ok(calls[i] - calls[i - 1] >= TRAPS.freeGap);
+  assert.ok(withTrap >= 1 && withTrap <= drives / 3 + 2, withTrap + ' of ' + drives + ' drives');
+});
+
+for (const kind of ['works', 'oneway']) {
+  test(`${kind}: the examiner says nothing about the sign before the driver has driven into the closed road`, () => {
+    const trap = trapExam(kind);
+    assert.notEqual(trap.planTurn, 'straight');
+    const said = [];
+    EX.onSay = (de) => said.push(de);
+    const path = pathThrough(trap, trap.edge);
+    const side = trap.side === 'left' ? -1 : trap.side === 'right' ? 1 : 0;
+    drive(path, 3, { ind: side, to: path.into });
+    EX.onSay = null;
+    assert.ok(!said.some((q) => /^Richtig/.test(q)), said.join(' | '));
+    assert.equal(serious().length, 1);
+  });
+  test(`${kind}: a driver who reads the sign, indicates the allowed way in time and turns slowly gets no fault`, () => {
+    const trap = trapExam(kind);
+    const side = trap.planTurn === 'left' ? -1 : 1;
+    const path = pathThrough(trap, trap.out);
+    const said = [];
+    let exitAt = 0;
+    EX.onSay = (de) => said.push(de);
+    let looked = 0;
+    drive(path, 8.3, {
+      ind: (s) => (s > path.mouth - 38 && s < path.mouth + 15 ? side : 0),
+      speedAt: (s) => (s < path.mouth - 40 ? 8.3 : s < path.mouth ? 8.3 - (4.1 * (s - path.mouth + 40)) / 40 : 4.2),
+      each: (s) => {
+        if (looked < 1 && s > path.mouth - 30) {
+          looked = 1;
+          exLook('mirror');
+        }
+        if (looked < 2 && s > path.mouth - 4) {
+          looked = 2;
+          exLook(side < 0 ? 'shL' : 'shR');
+        }
+        if (!signs.length) exitAt = said.length;
+      },
+    });
+    EX.onSay = null;
+    assert.deepEqual(
+      EX.faults.filter((f) => f.sev > 0).map((f) => f.code + ' ' + f.en),
+      [],
+    );
+    assert.deepEqual(signs, [{ sign: kind, result: 'obeyed' }]);
+    assert.ok(!said.slice(0, exitAt).some((q) => /^Richtig/.test(q)), said.join(' | '));
+    assert.ok(
+      said.slice(exitAt).some((q) => /^Richtig.*Gut, so fahren wir weiter\.$/.test(q)),
+      said.join(' | '),
+    );
+  });
+}
+
+test('waiting in the junction at a sign trap for a car that has the right of way is not a fault', () => {
+  for (const [metres, speed] of [
+    [70, 50 / 3.6],
+    [80, 50 / 3.6],
+    [60, 30 / 3.6],
+  ]) {
+    const trap = trapExam('works', 32);
+    const n = MAP.nodes[trap.node];
+    assert.equal(n.type, 'rvl');
+    const a = n.armOf[trap.inEdge];
+    const right = n.arms.find((o) => o !== a && o.canIn && -a.d.x * o.d.z + a.d.z * o.d.x > 0.5);
+    assert.ok(right, 'a road comes in from the right');
+    const lane = right.e.lane[right.inIdx];
+    const car = mkVeh('car');
+    Object.assign(car, { x: 1e5, z: 1e5, v: speed });
+    TR.veh.push(car);
+    let carS = null;
+    const path = pathThrough(trap, trap.out);
+    drive(path, 7, {
+      stopAt: path.mouth + 0.5,
+      each: (s, stood) => {
+        if (!stood) return;
+        if (carS == null) carS = lane.len - metres;
+        carS += speed * DT;
+        const p = lane.at(Math.max(0, Math.min(lane.len, carS)));
+        car.x = p.x;
+        car.z = p.z;
+      },
+    });
+    assert.ok(!codes().includes('trapstop'), metres + ' m, ' + Math.round(speed * 3.6) + ' km/h: ' + codes().join(','));
+  }
 });
