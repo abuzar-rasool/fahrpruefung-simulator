@@ -97,9 +97,24 @@ function ribbon(b, poly, oL, oR, y) {
     pb = c;
   }
 }
+const wideOf = (e) => (e.nl ? Math.max(...e.nl) : 1);
+function laneDividers(B, e, core) {
+  if (!e.nl) return;
+  const wide = wideOf(e);
+  const at = (o) => dashes(B.white, core, o, 0.12, 0.02, 3, 6, 1, core.len - 1);
+  if (e.oneway) {
+    for (let k = 1; k < e.nl[0]; k++) at((-wide * e.lw) / 2 + k * e.lw);
+    return;
+  }
+  for (const [idx, sg] of [
+    [0, 1],
+    [1, -1],
+  ])
+    for (let k = 1; k < e.nl[idx]; k++) at(sg * (e.cs / 2 + e.band - k * e.lw));
+}
 function roadWithWear(batch, edge) {
   const core = edge.core;
-  const center = (edge.cs + edge.lw) / 2;
+  const center = edge.band ? edge.cs / 2 + edge.band - edge.lw / 2 : (edge.cs + edge.lw) / 2;
   const left = core.offset(-edge.hw).p;
   const right = core.offset(edge.hw).p;
   if (left.length !== core.p.length || right.length !== core.p.length) {
@@ -1545,9 +1560,10 @@ export function buildWorld(scene) {
       continue;
     }
     const c2 = e.cs / 2;
-    const bl = c2 + e.lw;
+    const bl = e.hw - e.bike;
     if (e.cs) centreStrip(e);
-    else if (e.center) dashes(B.white, core, 0, 0.12, 0.02, e.town ? 3 : 4, e.town ? 6 : 8, 1, core.len - 1);
+    else if (e.center) dashes(B.white, core, e.mid || 0, 0.12, 0.02, e.town ? 3 : 4, e.town ? 6 : 8, 1, core.len - 1);
+    laneDividers(B, e, core);
     if (e.edgeLine) {
       ribbon(B.white, core, -hw + 0.2, -hw + 0.34, 0.02);
       ribbon(B.white, core, hw - 0.34, hw - 0.2, 0.02);
@@ -1624,7 +1640,7 @@ export function buildWorld(scene) {
         ribbon(B.white, seg, sg > 0 ? c2 + 0.15 : -bl + 0.1, sg > 0 ? bl - 0.1 : -c2 - 0.15, 0.02);
         if (e.tl[idx]) ribbon(B.white, seg, -c2 + 0.15, c2 - 0.15, 0.02);
       } else
-        for (let o = 0.2; o < e.lw - 0.4; o += 0.75)
+        for (let o = 0.2; o < e.lw * wideOf(e) - 0.4; o += 0.75)
           ribbon(B.white, seg, sg > 0 ? o : -o - 0.5, sg > 0 ? o + 0.5 : -o, 0.02);
     }
     if (e.zebra != null) {
@@ -1669,8 +1685,8 @@ export function buildWorld(scene) {
         ribbon(
           B.white,
           idx === 0 ? core.slice(sA - 5.2, sA - 4.7) : core.slice(core.len - sA + 4.7, core.len - sA + 5.2),
-          sg > 0 ? 0.15 : -e.lw + 0.1,
-          sg > 0 ? e.lw - 0.1 : -0.15,
+          sg > 0 ? 0.15 : -e.lw * wideOf(e) + 0.1,
+          sg > 0 ? e.lw * wideOf(e) - 0.1 : -0.15,
           0.02,
         );
         const bx = p.x - tx * 4.6 - tz * (hw + 0.9);
@@ -2086,8 +2102,11 @@ export function buildWorld(scene) {
         const fx = p.dx * sg;
         const fz = p.dz * sg;
         laneArrow(p.x, p.z, fx, fz, 'L');
-        const w = c2 + e.lw / 2;
-        laneArrow(p.x - fz * w, p.z + fx * w, fx, fz, right ? 'SR' : 'S');
+        const through = e.nl ? e.nl[idx] : 1;
+        for (let k = 0; k < through; k++) {
+          const w = c2 + e.lw / 2 + e.lw * (wideOf(e) - through + k);
+          laneArrow(p.x - fz * w, p.z + fx * w, fx, fz, right && k === through - 1 ? 'SR' : 'S');
+        }
       }
       const c = (n.connMap[e.id] || []).find((q) => q.appr);
       if (c) dashes(B.white, c.poly, -1.55, 0.12, y, 0.7, 0.9, 1, c.poly.len - 1);

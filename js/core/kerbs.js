@@ -172,6 +172,8 @@ export function cornerKerbs(n) {
       const b = n.arms[(i + 1) % K];
       if (!a.e.sw && !b.e.sw) continue;
       if (K === 2 && Math.abs(a.d.x * b.d.x + a.d.z * b.d.z) > 0.95) continue;
+      if (K > 2 && a.d.x * b.d.x + a.d.z * b.d.z > 0.9) continue;
+      if (K > 2 && (((b.ang - a.ang) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) > 1.2 * Math.PI) continue;
       const poly = new Poly(cornerCurve(a, b, a.e.hw, b.e.hw, 16));
       const out1 = -Math.sign(poly.project(n.x, n.z).d) || 1;
       out.push({ a: a.e, b: b.e, poly, out: out1 });

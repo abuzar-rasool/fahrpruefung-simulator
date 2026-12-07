@@ -1226,11 +1226,12 @@ export function roadChecks(dt) {
   const nw = e.narrow;
   const inNw = nw && loc.s > nw.s0 - 16 && loc.s < nw.s1 + 16;
   const c2 = e.cs / 2;
+  const lat = P.lat - (e.mid ? (P.dir === 0 ? e.mid : -e.mid) : 0);
   if (e.cs) {
     const tl = e.tl[P.dir];
     const T = tl ? tl.len + tl.taper : 0;
     const zone = !!tl && P.apDist < T + 4;
-    if (tm('sperr', P.lat < c2 - 0.55 && P.lat > -c2 - 0.3 && !zone && P.v > 1, dt) > 0.7)
+    if (tm('sperr', lat < c2 - 0.55 && lat > -c2 - 0.3 && !zone && P.v > 1, dt) > 0.7)
       exFault(
         'sperr',
         2,
@@ -1239,7 +1240,7 @@ export function roadChecks(dt) {
         'Drove over the hatched area in the middle of the road',
         10,
       );
-    if (Math.abs(P.lat) < c2 + 0.5 && e.isl.some((q) => loc.s > q[0] - 1.5 && loc.s < q[1] + 1.5))
+    if (Math.abs(lat) < c2 + 0.5 && e.isl.some((q) => loc.s > q[0] - 1.5 && loc.s < q[1] + 1.5))
       exCrash('island', 'Auf die Verkehrsinsel gefahren', 'Drove onto the traffic island');
     const st = zone ? { e, dir: P.dir, v: P.inTL } : null;
     const pv = EX.tlPrev;
@@ -1295,7 +1296,7 @@ export function roadChecks(dt) {
   if (
     tm(
       'wrong',
-      P.lat + c2 < (e.zone ? -1 : -0.45) && P.v > 1 && !bikeAhead && !bay && !inNw && !(EX.task && EX.task.corner),
+      lat + c2 < (e.zone ? -1 : -0.45) && P.v > 1 && !bikeAhead && !bay && !inNw && !(EX.task && EX.task.corner),
       dt,
     ) > 2
   )
@@ -1320,8 +1321,8 @@ export function roadChecks(dt) {
     if (
       tm(
         'keepright',
-        P.lat < 0.45 &&
-          P.lat >= (e.zone ? -1 : -0.45) &&
+        lat < 0.45 &&
+          lat >= (e.zone ? -1 : -0.45) &&
           P.v > 3 &&
           !bikeAhead &&
           !bay &&
@@ -1344,7 +1345,7 @@ export function roadChecks(dt) {
   }
   if (e.bike) {
     const fromStart = P.dir === 0 ? loc.s - e.trimA : e.len - e.trimB - loc.s;
-    if (tm('bikelane', P.lat + 0.9 > c2 + e.lw + 0.2 && P.apDist > 14 && fromStart > 10, dt) > 1.5)
+    if (tm('bikelane', P.lat + 0.9 > e.hw - e.bike + 0.2 && P.apDist > 14 && fromStart > 10, dt) > 1.5)
       exFault(
         'bikelane',
         vulnerableNear(15) ? 2 : 1,

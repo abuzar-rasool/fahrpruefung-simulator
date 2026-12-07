@@ -685,7 +685,9 @@ function realLayout(T, seed, h) {
     Math.floor(R() * 6)
   ];
   parkE.res = 'park';
-  const oneways = M.edgeList.filter((e) => /^q/.test(e.id) && e.oneway && e.kind === 'zone' && !e.dead);
+  const oneways = M.edgeList.filter(
+    (e) => /^q/.test(e.id) && e.oneway && e.kind === 'zone' && !e.dead && shapeLen(e) > 60,
+  );
 
   const school = T.schools.length ? T.schools[Math.floor(R() * T.schools.length)] : null;
   const schoolE = school
@@ -771,6 +773,22 @@ function realLayout(T, seed, h) {
   };
   M.edges.l2.cond = { v: 70, when: 'wet' };
   for (const [i, v, plate, late] of T.conds || []) M.edges['q' + i].cond = { v, when: 'day', plate, late: !!late };
+  const turnPockets = new Set((T.lefts || []).map(([i]) => 'q' + i));
+  for (const [i, fwd, back, bikeLane] of T.lanes || []) {
+    const e = M.edges['q' + i];
+    e.nl = [fwd, e.oneway ? 1 : back];
+    if (e.oneway && fwd > 1) e.lw = KIND[e.kind].lw;
+    if (e.oneway || Math.max(fwd, back) < 2) continue;
+    e.lw = Math.min(e.lw, 3);
+    e.bike = bikeLane ? KIND[e.kind].bike || 1.85 : 0;
+    if (!turnPockets.has(e.id)) e.cs = 0;
+  }
+  for (const [i, gap] of T.duals || []) {
+    const e = M.edges['q' + i];
+    const lanes = e.nl ? e.nl[0] + e.nl[1] : 2;
+    e.dual = true;
+    e.cs = clamp(gap - (lanes * e.lw) / 2, e.cs || 0, 12);
+  }
   M.info = { mir: 1, cols: [], rows: [], rt: [], town: T.id, attribution: T.attribution };
   return true;
 }
@@ -903,7 +921,7 @@ export function buildMap() {
   const styleKey = M.seed + '|' + (styleChoice() || 'auto') + '|' + (town ? town.id : '');
   if (M.built && M.builtKey === styleKey) return M;
   for (let at = 0; at < 30; at++) {
-    if (generateMap(M.seed, at) && buildGraph() && genRoute(M.seed + at * 1000003)) {
+    if (generateMap(M.seed, at) && buildGraph() && genRoute(M.seed + at * 1000003, at < 20)) {
       M.info.attempt = at;
       planKerbs(M, cornerSites(M), START);
       M.builtSeed = M.seed;
@@ -924,7 +942,12 @@ function buildGraph() {
     e.poly = new Poly([e.na, ...e.shape, e.nb].map((p) => ({ x: p.x, z: p.z })));
     e.len = e.poly.len;
     e.cs = e.cs || 0;
-    e.hw = e.oneway ? e.lw / 2 : e.lw + e.bike + e.cs / 2;
+    const wide = e.nl ? Math.max(...e.nl) : 1;
+    const asym = !!e.nl && !e.oneway && !e.cs && e.nl[0] !== e.nl[1];
+    e.band = asym ? (e.lw * (e.nl[0] + e.nl[1])) / 2 : e.lw * wide;
+    if (asym) e.mid = (e.lw * (e.nl[1] - e.nl[0])) / 2;
+    e.hw = e.oneway ? (e.lw * wide) / 2 : e.band + e.bike + e.cs / 2;
+    if (!e.nl) delete e.band;
     e.tl = [null, null];
     e.na.arms.push({ e, end: 0 });
     e.nb.arms.push({ e, end: 1 });
@@ -999,7 +1022,19 @@ function buildGraph() {
     if (e.len - e.trimA - e.trimB < 6) return false;
     const core = e.poly.slice(e.trimA, e.len - e.trimB);
     e.core = core;
-    if (e.oneway) e.lane = [core, null];
+    if (e.nl) {
+      const wide = Math.max(...e.nl);
+      const outer = e.oneway ? (e.lw * (wide - 1)) / 2 : e.cs / 2 + e.band - e.lw / 2;
+      const along = (idx, d) => (idx === 0 ? core.offset(d) : core.reversed().offset(d));
+      e.lanes = (e.oneway ? [0] : [0, 1]).map((idx) =>
+        Array.from({ length: e.nl[idx] }, (_, k) => along(idx, outer - k * e.lw)),
+      );
+      e.lane = [e.lanes[0][0], e.oneway ? null : e.lanes[1][0]];
+      if (e.bike && !e.oneway) {
+        const b = e.cs / 2 + e.band + e.bike / 2;
+        e.blane = [core.offset(b), core.reversed().offset(b)];
+      }
+    } else if (e.oneway) e.lane = [core, null];
     else {
       e.lane = [core.offset(e.cs / 2 + e.lw / 2), core.reversed().offset(e.cs / 2 + e.lw / 2)];
       if (e.bike)
@@ -1030,11 +1065,11 @@ function buildGraph() {
     for (const ai of n.arms)
       if (ai.canIn)
         for (const ao of n.arms)
-          if (ao !== ai && ao.canOut) {
+          if (ao !== ai && ao.canOut && dot(ai.d, ao.d) < 0.75) {
             const c = makeConn(n, ai, ao, false);
             n.conns.push(c);
             (n.connMap[ai.e.id] = n.connMap[ai.e.id] || []).push(c);
-            if (ai.e.bike && ao.e.bike && c.turn === 'straight') {
+            if (ai.e.blane && ao.e.blane && c.turn === 'straight') {
               const b = makeConn(n, ai, ao, true);
               n.conns.push(b);
               n.bconnMap[ai.e.id] = b;
@@ -1147,7 +1182,7 @@ function buildGraph() {
     return r;
   }
   function mkAppr(e, idx) {
-    const ln = e.lane[idx];
+    const ln = e.lanes ? e.lanes[idx][e.lanes[idx].length - 1] : e.lane[idx];
     const L = ln.len;
     const TL = Math.min(34, L * 0.3);
     const TP = 16;
@@ -1281,7 +1316,7 @@ export class OpenList {
   }
 }
 
-function genRoute(seed) {
+function genRoute(seed, retry) {
   const M = MAP;
   const R = mulberry32((seed * 31337 + 7) | 0);
   const noise = {};
@@ -1349,6 +1384,7 @@ function genRoute(seed) {
     return null;
   };
   const edgeGoal = (id, i) => (e, k) => e.id === id && (i == null || k === i);
+  const reaches = (e, i) => !!path({ e: M.edges[START.edge], i: 0 }, (x, k) => x === e && k === i);
   const pos = (e) => e.poly.at(e.len / 2);
   const shuf = (a) => {
     for (let i = a.length - 1; i > 0; i--) {
@@ -1381,10 +1417,21 @@ function genRoute(seed) {
     for (const n of M.nodeList)
       if (n.arrows)
         for (const c of n.conns)
-          if (c.appr && !c.out.oneway && c.in.core.len > 80 && !(M.role.exitIn && c.out.id === M.role.exitIn.id))
+          if (
+            c.appr &&
+            !c.out.oneway &&
+            !c.out.dead &&
+            c.in.core.len > 80 &&
+            !(M.role.exitIn && c.out.id === M.role.exitIn.id) &&
+            (!spread || reaches(c.in, c.inIdx))
+          )
             cs.push(c);
     const c = one(cs);
-    if (c) must.push({ tag: 'turnlane', goals: [edgeGoal(c.in.id, c.inIdx), edgeGoal(c.out.id, c.outIdx)] });
+    if (c)
+      (spread ? opt : must).push({
+        tag: 'turnlane',
+        goals: [edgeGoal(c.in.id, c.inIdx), edgeGoal(c.out.id, c.outIdx)],
+      });
   }
   add(opt, 'median', one(E.filter((e) => e.dbl && e.core.len > 60)), 0);
   for (const e of E)
@@ -1558,6 +1605,7 @@ function genRoute(seed) {
   }
   if (tasks.last === 'park') park.bay.side = best.side;
   M.role.sites = [siteFor.turn, siteFor.rev].filter(Boolean);
+  if (spread && retry && best.t > 30 * 60) return false;
   M.route = best.steps;
   M.info.route = {
     min: +(best.t / 60).toFixed(1),
