@@ -66,6 +66,45 @@ function startBefore(c) {
   EX.started = true;
   JAM.step = null;
   JAM.on = null;
+  JAM.lateAt = null;
+}
+
+function heldQueue(n, c, seed) {
+  startBefore(c);
+  JAM.on = stageJam(n, c, mulberry32(seed));
+  JAM.on.step = { node: n.id };
+  EX.plan.unshift(JAM.on.step);
+  return JAM.on;
+}
+
+function waitUntilReleased(n, c, depth) {
+  placePlayer(c, depth, 0);
+  for (let i = 0; i < 20 / DT && JAM.on; i++) {
+    EX.t += DT;
+    trafficStep(DT);
+    jamCheck(DT);
+  }
+}
+
+function followTail(c, tail, pauseInBox) {
+  let depth = -0.5;
+  let v = 0;
+  let paused = 0;
+  const exitAt = c.poly.len;
+  for (let i = 0; i < 60 / DT && depth < exitAt + 6; i++) {
+    const gap = exitAt + tail.s - tail.len / 2 - depth;
+    const inBox = depth > 6 && depth < exitAt;
+    const pause = pauseInBox && inBox && paused < 1;
+    const want = pause ? 0 : Math.max(0, Math.min(8, (gap - 2) * 0.8));
+    v = want > v ? Math.min(want, v + 2 * DT) : Math.max(want, v - 6 * DT);
+    if (pause && v === 0) paused += DT;
+    depth += v * DT;
+    EX.t += DT;
+    trafficStep(DT);
+    placePlayer(c, depth, v);
+    jamCheck(DT);
+  }
+  return depth > exitAt;
 }
 
 const judge = (sec) => {
@@ -236,6 +275,49 @@ test('with help on, the examiner explains the queue once while the driver waits 
   EX.onSay = null;
   SIM.help = help;
   assert.deepEqual(said, [JAM_SAY.de]);
+});
+
+test('a driver who follows the queue into the junction as soon as it starts to move gets no fault, even after a short stop inside', () => {
+  for (const pauseInBox of [false, true]) {
+    const { n, c } = junction('prio');
+    const q = heldQueue(n, c, 4);
+    waitUntilReleased(n, c, -0.5);
+    assert.ok(!JAM.on, 'the queue was not released');
+    const tail = q.cars[0];
+    for (let i = 0; i < 30 / DT && tail.v < 0.1; i++) {
+      EX.t += DT;
+      trafficStep(DT);
+      jamCheck(DT);
+    }
+    assert.ok(tail.v >= 0.1, 'the tail of the queue never moved');
+    assert.ok(followTail(c, tail, pauseInBox), 'the driver did not get through the junction');
+    assert.deepEqual(jamCodes(), [], pauseInBox ? 'with a short stop inside' : 'without a stop');
+  }
+});
+
+test('a driver who stops 20 m before the junction with nobody ahead also counts as waiting, so the queue drives off', () => {
+  const { n, c } = junction('prio');
+  heldQueue(n, c, 4);
+  waitUntilReleased(n, c, -20);
+  assert.ok(!JAM.on, 'the queue stayed for its whole hold');
+  assert.deepEqual(jamCodes(), []);
+});
+
+test('a queue that comes into sight only when the driver is too close to stop gives no fault; seen in time, it does', () => {
+  for (const [from, v, codes] of [
+    [-12, 12, []],
+    [-45, 8, ['jam2']],
+  ]) {
+    const { n, c } = junction('rvl');
+    heldQueue(n, c, 2);
+    placePlayer(c, from, v);
+    judge(DT);
+    placePlayer(c, -2, 2);
+    placePlayer(c, 9, 0);
+    assert.ok(P.jx, 'the player is not in the junction');
+    judge(2);
+    assert.deepEqual(jamCodes(), codes, 'first seen ' + -from + ' m before the line at ' + v + ' m/s');
+  }
 });
 
 test('at the lights, stopping with the front over the stop line behind a queue is a minor fault, waiting behind the line is not', () => {
