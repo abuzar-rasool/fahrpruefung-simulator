@@ -791,12 +791,10 @@ test('the traffic lines through every junction keep the tyres off the corner ker
 test('the reference line for reversing round a corner keeps every tyre off the kerb at every site, also at the odd corner Q6 in Hanau', () => {
   let sawQ6 = 0;
   for (const [id, seed] of [
-    ['hanau', 1],
-    ['hanau', 3],
-    ['hanau', 6],
-    ['offenbach', 1],
-    ['offenbach', 3],
-    ['offenbach', 6],
+    ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].flatMap((seed) => [
+      ['hanau', seed],
+      ['offenbach', seed],
+    ]),
     ...SEEDS.map((seed) => [undefined, seed]),
   ]) {
     if (id) realTown(id, seed);
