@@ -1133,6 +1133,13 @@ function buildGraph() {
       p0.x = q.x;
       p0.z = q.z;
     }
+    let lead = null;
+    if (!appr && turn === 'left' && !bike && ai.e.lanes && ai.e.lanes[ai.inIdx].length > 1) {
+      lead = ai.lead || (ai.lead = mkLead(ai.e, ai.inIdx));
+      const q = lead.at(lead.len);
+      p0.x = q.x;
+      p0.z = q.z;
+    }
     if (n.type === 'roundabout') {
       pts = rbPath(n, ai, ao, p0, p1);
       vmax = n.rb ? 4.6 : 6;
@@ -1164,6 +1171,7 @@ function buildGraph() {
       vmax,
       bike,
       appr,
+      ...(lead ? { lead } : {}),
       rmin: tightest(pts),
     };
   }
@@ -1180,6 +1188,23 @@ function buildGraph() {
       if (area > 1e-6) r = Math.min(r, (a * b * c) / (2 * area));
     }
     return r;
+  }
+  function mkLead(e, idx) {
+    const ln = e.lane[idx];
+    const L = ln.len;
+    const d = e.lw * (e.lanes[idx].length - 1);
+    const end = Math.max(L * 0.5, L - 25);
+    const start = Math.max(0, Math.min(end - 20, L - 60));
+    const pts = [];
+    for (let q = 0; ; q += 2) {
+      const s2 = Math.min(q, L);
+      const p = ln.at(s2);
+      let w = clamp((s2 - start) / Math.max(1, end - start), 0, 1);
+      w = w * w * (3 - 2 * w);
+      pts.push({ x: p.x + p.dz * d * w, z: p.z - p.dx * d * w });
+      if (q >= L) break;
+    }
+    return new Poly(pts);
   }
   function mkAppr(e, idx) {
     const ln = e.lanes ? e.lanes[idx][e.lanes[idx].length - 1] : e.lane[idx];

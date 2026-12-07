@@ -40,7 +40,7 @@ window.BOT = {
       const c = connFor(P.apNode, P.e, st.out);
       if (c) {
         nx = c.poly;
-        if (c.appr && !this.wrong.lane) ln = c.appr;
+        if ((c.appr || c.lead) && !this.wrong.lane) ln = c.appr || c.lead;
       }
     }
     return [ln, nx];
@@ -497,7 +497,7 @@ window.BOT = {
         }
         if (every) {
           const cA = n && st && st.node === n.id ? connFor(n, P.e, st.out) : null;
-          const far = cA && cA.appr ? 80 : 42;
+          const far = cA && (cA.appr || cA.lead) ? 80 : 42;
           const turnAhead =
             n &&
             d < far &&
@@ -525,7 +525,8 @@ window.BOT = {
             }
             if (W2.shEarly) {
               if (d < 40 && d > 32) exLook(sk);
-            } else if ((d < 14 || (cA && cA.appr && d < 68 && d > 40)) && !W2.sh && !W2.shPreInd) exLook(sk);
+            } else if ((d < 14 || (cA && (cA.appr || cA.lead) && d < 68 && d > 40)) && !W2.sh && !W2.shPreInd)
+              exLook(sk);
           } else if (
             P.jx &&
             P.conn &&

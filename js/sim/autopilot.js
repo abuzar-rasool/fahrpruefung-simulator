@@ -69,7 +69,7 @@ function apRoute(g) {
   }
   const T = EX.task;
   if (T && T.corner && !T.passed && g.e === T.I.A && g.idx === T.I.ai) g.next = T.I.approach;
-  if (!g.conn) g.poly = (g.next && g.next.appr) || laneOf(g, g.e, g.idx);
+  if (!g.conn) g.poly = (g.next && (g.next.appr || g.next.lead)) || laneOf(g, g.e, g.idx);
 }
 export function apStep(dt, P) {
   AP.t += dt;
@@ -145,9 +145,10 @@ export function apStep(dt, P) {
     const front = g.poly.len - g.s - g.len / 2;
     if (n.type !== 'pass' && n.type !== 'roundabout' && c.turn !== 'straight') {
       const side = c.turn === 'left' ? -1 : 1;
-      if (front < (c.appr ? 78 : 45)) ind = side;
-      if (front < (c.appr ? 74 : 28)) exLook('mirror');
-      if (front < 9 || (c.appr && front < 66 && front > 40)) exLook(side < 0 ? 'shL' : 'shR');
+      const early = c.appr || c.lead;
+      if (front < (early ? 78 : 45)) ind = side;
+      if (front < (early ? 74 : 28)) exLook('mirror');
+      if (front < 9 || (early && front < 66 && front > 40)) exLook(side < 0 ? 'shL' : 'shR');
     }
   } else if (g.conn) {
     const c = g.conn;

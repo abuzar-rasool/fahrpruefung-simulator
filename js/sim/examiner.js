@@ -121,6 +121,8 @@ export function exInit(mode, P) {
     laneSaid: undefined,
     lastEnterT: undefined,
     rowStill: undefined,
+    lnPrev: undefined,
+    lnAt: undefined,
     tlAt: undefined,
     tlPrev: undefined,
     trigNode: undefined,
@@ -132,6 +134,41 @@ export function exSay(de, en, icon) {
   EX.said = { de, en, icon: icon || '', t: EX.t };
   if (EX.onSay) EX.onSay(de, en, icon || '');
 }
+function laneChangeChecks(side, de, en) {
+  if (!indHeld(side, 1))
+    exFault(
+      'lcInd',
+      1,
+      'KO',
+      'Fahrstreifenwechsel: unterlassene oder zu späte Fahrtrichtungsanzeige nach ' + de,
+      'Lane change: no timely ' + en + ' indicator',
+      3,
+    );
+  if (EX.t - EX.look.mirror > 7)
+    exFault(
+      'lcMir',
+      1,
+      'VB',
+      'Fahrstreifenwechsel: unzureichende Verkehrsbeobachtung (Spiegel)',
+      'Lane change: no mirror check',
+      3,
+    );
+  {
+    const r = shJudge(side, EX.t, 5);
+    if (r) {
+      const tx = shText(r);
+      exFault(
+        'lcSh',
+        1,
+        'VB',
+        'Fahrstreifenwechsel: fehlende Verkehrsbeobachtung (Schulterblick nach ' + de + ')' + tx[0],
+        'Lane change: no shoulder check to the ' + en + tx[1],
+        3,
+      );
+    }
+  }
+}
+
 export function exFault(code, sev, cat, de, en, cd, extra) {
   if (EX.cool[code] > EX.t || EX.phase !== 'drive') return null;
   EX.cool[code] = EX.t + (cd == null ? 10 : cd);
@@ -655,6 +692,9 @@ function onEnter(ev) {
   jx.h0 = Math.atan2(mouth.dz, mouth.dx);
   jx.turnT = null;
   jx.pre = { mirror: EX.look.mirror, shL: EX.look.shL, shR: EX.look.shR };
+  const atLane = EX.lnAt && EX.lnAt.node === n ? EX.lnAt : null;
+  jx.ln = atLane ? atLane.ln : 0;
+  jx.lnN = atLane ? atLane.n : 1;
   if (n.type === 'pass' || !arm.canIn) return;
   const v = kmh(P.v);
   if (n.type === 'light') {
@@ -818,6 +858,26 @@ function onExit(ev) {
         : 'Ran a red light: went straight or right from the left-turn lane while that light was red',
       5,
     );
+  if (c && jx.lnN > 1 && !jx.lane && !c.bike) {
+    if (c.turn === 'left' && jx.ln !== jx.lnN - 1)
+      exFault(
+        'einordnen',
+        2,
+        'FP',
+        'Falsch eingeordnet: zum Linksabbiegen nicht auf dem linken Fahrstreifen (§ 9 Abs. 1 StVO)',
+        'Wrong lane: did not turn left from the left-hand lane',
+        5,
+      );
+    else if (c.turn === 'right' && jx.ln !== 0)
+      exFault(
+        'einordnen',
+        2,
+        'FP',
+        'Falsch eingeordnet: zum Rechtsabbiegen nicht auf dem rechten Fahrstreifen (§ 9 Abs. 1 StVO)',
+        'Wrong lane: did not turn right from the right-hand lane',
+        5,
+      );
+  }
   if (c && jx.lane && n.type === 'light') {
     if (c.turn === 'left' && jx.lane !== 'L')
       exFault(
@@ -1198,6 +1258,17 @@ export function roadChecks(dt) {
   }
   if (bay) EX.kerbGap = null;
   else kerbChecks();
+  const ownLanes = e.lanes && e.lanes[P.dir];
+  if (!ownLanes || ownLanes.length < 2 || P.inTL || (EX.task && EX.task.corner)) EX.lnPrev = null;
+  else if (P.fwd >= 0.97) {
+    const now = { e, dir: P.dir, v: P.ln };
+    const was = EX.lnPrev;
+    if (was && was.e === e && was.dir === P.dir && was.v !== now.v && P.v > 0.5) {
+      const side = now.v > was.v ? -1 : 1;
+      laneChangeChecks(side, sideDe(side), sideEn(side));
+    }
+    EX.lnPrev = now;
+  }
   if (e.oneway) {
     if (P.fwd < -0.3 && P.v > 2)
       exFault(
@@ -1257,38 +1328,7 @@ export function roadChecks(dt) {
           'Crossed the solid lane line before the stop line – chose the lane too late',
           8,
         );
-      if (!indHeld(side, 1))
-        exFault(
-          'lcInd',
-          1,
-          'KO',
-          'Fahrstreifenwechsel: unterlassene oder zu späte Fahrtrichtungsanzeige nach ' + de,
-          'Lane change: no timely ' + en + ' indicator',
-          3,
-        );
-      if (EX.t - EX.look.mirror > 7)
-        exFault(
-          'lcMir',
-          1,
-          'VB',
-          'Fahrstreifenwechsel: unzureichende Verkehrsbeobachtung (Spiegel)',
-          'Lane change: no mirror check',
-          3,
-        );
-      {
-        const r = shJudge(side, EX.t, 5);
-        if (r) {
-          const tx = shText(r);
-          exFault(
-            'lcSh',
-            1,
-            'VB',
-            'Fahrstreifenwechsel: fehlende Verkehrsbeobachtung (Schulterblick nach ' + de + ')' + tx[0],
-            'Lane change: no shoulder check to the ' + en + tx[1],
-            3,
-          );
-        }
-      }
+      laneChangeChecks(side, de, en);
       EX.seen.turnlane = true;
     }
     EX.tlPrev = st;
@@ -2805,6 +2845,7 @@ export function exStep(dt) {
     }
     const myTurn = P.inTL ? 'left' : 'straight';
     EX.tlAt = { node: n, v: P.inTL };
+    EX.lnAt = { node: n, ln: P.ln || 0, n: (P.e.lanes && P.e.lanes[P.dir] && P.e.lanes[P.dir].length) || 1 };
     if (n.gp === P.e.id && P.v < 0.25 && P.apDist < 4 && P.apDist > -1.2) EX.gpStop = n;
     else if (EX.gpStop && EX.gpStop !== n) EX.gpStop = null;
     const dt = EX.dtNow;

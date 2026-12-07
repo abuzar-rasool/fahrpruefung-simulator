@@ -97,7 +97,7 @@ export function placeOnLane(v, e, idx, s) {
   v.poly = laneOf(v, e, idx);
   v.s = s;
   chooseNext(v);
-  if (v.next && v.next.appr && v.type !== 'bike') v.poly = v.next.appr;
+  if (v.next && (v.next.appr || v.next.lead) && v.type !== 'bike') v.poly = v.next.appr || v.next.lead;
   setPose(v);
 }
 export function setPose(v) {
@@ -319,7 +319,7 @@ function exitRoomFrom(c, W, ln) {
     return W.s - wc.poly.len - half + W.v;
   }
   if (W.e !== c.out || W.idx !== c.outIdx) return 1e9;
-  const s = W.poly === ln || W.poly === (W.next && W.next.appr) ? W.s : ln.project(W.x, W.z).s;
+  const s = W.poly === ln || W.poly === (W.next && (W.next.appr || W.next.lead)) ? W.s : ln.project(W.x, W.z).s;
   return s - half + W.v;
 }
 
@@ -1554,6 +1554,17 @@ function abStep(dt) {
   }
 }
 
+export function laneIndex(e, idx, lat, prev) {
+  const lanes = e.lanes && e.lanes[idx];
+  if (!lanes || lanes.length < 2) return 0;
+  const wide = Math.max(...e.nl);
+  const outer = e.oneway ? (e.lw * (wide - 1)) / 2 : e.cs / 2 + e.band - e.lw / 2;
+  const k = (outer - lat) / e.lw;
+  const near = Math.round(k);
+  if (Math.abs(k - near) > 0.3 && prev != null) return prev;
+  return clamp(near, 0, lanes.length - 1);
+}
+
 export function updatePlayerNav(P) {
   const loc = locate(P.x, P.z);
   P.loc = loc;
@@ -1572,6 +1583,7 @@ export function updatePlayerNav(P) {
     P.e = e;
     P.dir = e.oneway ? 0 : fwd >= 0 ? 0 : 1;
     P.lat = P.dir === 0 ? loc.d : -loc.d;
+    P.ln = laneIndex(e, P.dir, P.lat, P.e === e ? P.ln : 0);
     P.es = loc.s;
     P.fwd = fwd;
     if (loc.dist < e.hw + 6) {
