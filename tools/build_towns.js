@@ -19,7 +19,7 @@ export const TOWNS = [
     lon: 8.7713,
     start: { lat: 50.08685, lon: 8.77135 },
     box: { n: 1050, s: 330, e: 700, w0: 720 },
-    shift: { dx: 972.678, dz: 886.357 },
+    shift: { dx: 972.7, dz: 886.4 },
     keep: ['Eberhard-von-Rochow-Straße'],
     lights: [{ lat: 50.085, lon: 8.77206 }],
     site: {
@@ -105,7 +105,7 @@ export const TOWNS = [
     lon: 8.9082,
     start: { lat: 50.1492, lon: 8.9082 },
     box: { n: 350, s: 1250, e: 1250, w0: 250 },
-    shift: { dx: -410.805, dz: 200 },
+    shift: { dx: -410.8, dz: 200 },
     site: {
       origin: { lat: 50.1491659, lon: 8.9081655 },
       oneway: true,

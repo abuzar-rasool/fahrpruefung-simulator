@@ -197,7 +197,7 @@ const inBox = (box, p) => p.x >= box.x0 && p.x <= box.x1 && p.z >= box.z0 && p.z
 const STREET = /^(trunk|primary|secondary|tertiary|unclassified|residential|living_street)(_link)?$/;
 
 function streetMetrics(M, R, box) {
-  const realEdges = M.edgeList.filter((e) => /^q/.test(e.id));
+  const realEdges = M.edgeList.filter((e) => /^q/.test(e.id) && !e.lot);
   const refStreets = R.ways.filter((w) => STREET.test(w.c));
   const nearestRef = segIndex(refStreets);
   const offsets = [];
@@ -249,7 +249,7 @@ function streetMetrics(M, R, box) {
 }
 
 function junctionMetrics(M, R, box) {
-  const game = M.nodeList.filter((n) => /^Q/.test(n.id) && n.arms.length >= 3);
+  const game = M.nodeList.filter((n) => /^Q/.test(n.id) && n.arms.length >= 3 && !n.arms.some((a) => a.e.lot));
   const ref = R.junctions.filter((j) => j.degree >= 3);
   const offsets = game.map((n) => {
     const hit = nearestPoint(ref, n.x, n.z, 60);
