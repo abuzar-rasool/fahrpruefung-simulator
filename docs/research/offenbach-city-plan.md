@@ -1,0 +1,219 @@
+# Plan: the whole city of Offenbach and the real Autobahn
+
+Plan from 6 December 2026. It extends step 2 and step 4 of the plan in [real-towns.md](real-towns.md): from a
+1.96 km² box around the test centre to the whole city, with the real A 3 and a real Landstraße loop.
+
+## Owner decisions (fixed)
+
+- **Autobahn:** A 3 eastbound from AS 52 "Offenbach" to AS 53 "Obertshausen" (5.9 km), with the real acceleration
+  and exit lanes.
+- **Loop back on real Landstraßen:** L 3001 Waldstraße / Sprendlinger Landstraße, or L 3313 → B 459 → AS 52;
+  from AS 53 → L 3117 → L 3405 through the Stadtwald → Waldstraße.
+- **Two route types in Offenbach:** a full exam with the Autobahn (about 25–30 min) and a shorter city-only route.
+- **Real bridges and ramps** on their own levels. The physics stays 2D; levels only change which road the car is on
+  and the drawn height.
+- **Scope:** the city boundary (OSM relation 62695) plus the Autobahn and Landstraße corridor above.
+
+### Still open (decide later)
+
+- Missed exit: teleport back, or a real detour to the next junction.
+- Radius of detail on phones.
+- Download budget.
+- Town id: replace `offenbach` or add a new id.
+- Dev dependency for OSM extracts: `osmium` or a PBF parser in Node.
+- Where the features of the generated country go in the real city: level crossing, siren (`siren: 'l2'`), wet plate.
+
+## Scope in numbers
+
+| What | Value |
+|---|---|
+| Area | OSM relation 62695 (admin_level 6), 44.5 km², about 23 × today's box (1.96 km²) |
+| Bounding box | lat 50.0468–50.1374, lon 8.7224–8.8428 |
+| In game coordinates (origin 50.0868 / 8.7713, dx 972.7, dz 886.4) | x −2520…6080, z −4707…5308 |
+| Drivable streets | 267 km in 2345 ways; one-way 71 km; `maxspeed` on 87 %; `turn:lanes` on 178 ways |
+| Graph | about 2000–2500 edges if dead ends and both carriageways are kept |
+| Signals | 453 `traffic_signals` nodes (132–162 sites) |
+| Crossings | 710 (333 with signals) |
+| Other | 306 bus stops, 9 level crossings, 29 roundabout ways |
+| Motorways in the city | A 3 11.7 km, A 661 11.3 km, links 13.9 km |
+| Buildings | OSM 34,506; LoD2 inside the boundary estimated 37k–51k |
+| Trees | 1158 nodes, plus tree rows and the Stadtwald |
+
+The city box overlaps the generated Landstraße and Autobahn (x −700…3700, z −560…−700), so `addCountry` and `AB`
+cannot be used in city mode.
+
+### Data size
+
+- Today: 458 B raw / 126 B gzip per building part. For the city in today's JSON: 18–26 MB raw, 5–7 MB gzip.
+- Quantized binary tiles of 512 m: about 2.5–3.5 MB gzip.
+- LoD2: the HVBG bulk CityGML download in 1 km tiles (about 60) instead of about 1900 WFS requests.
+
+## What assumes the small box today
+
+Fixed coordinates and shapes:
+
+- `js/core/map.js`: `AB` and `addCountry` (edges PW, PE, A0, A1, C1, C2, A2, RE1, RS2).
+- `tools/build_towns.js`: `EXIT {150, -300}`.
+- `js/render/world.js`: `buildAutobahn`, the ground `PlaneGeometry(9000, 3600)`.
+- `js/render/scenery.js`: the `field()` rectangles, `M.edges.n2.rail`, `AB.zOuterE`.
+
+Hard-coded edge ids (r1, r2, RE1, n1, l2, l4):
+
+- `js/sim/examiner.js` lines 209, 215, 270, 358, 365, 391, 402, 1636
+- `js/sim/autopilot.js` lines 138, 255–317
+- `js/sim/drive.js:98`
+- `js/render/world.js` lines 2140–2230
+- `js/render/scenery.js:3150`
+- `js/ui/hud.js` lines 219, 263
+- `tools/testbot.js` lines 278, 602–612
+- `js/core/map.js` `genRoute` (lines 1312, 1492), `M.edges.l2.cond`, `siren: 'l2'`
+
+Linear scans in every step:
+
+- `locate()` over all edges; `pedStep` over all edges; the examiner over all `TR.parked` and `OBST`.
+- `trafficInit` lines every edge with parked cars (about 37k in the city).
+- `spawnAtPortal` spreads 26 cars over the whole graph.
+
+Linear work in every frame: `sceneryUpdate` over all trees; `updateSignals` over all heads (4 meshes each);
+the filter in `hud.js:263`; the bird sites in `audio/city.js`. The roads are one global batch per material and are
+never culled.
+
+O(n²) at start-up:
+
+- `genRoute`: the `path` Dijkstra has a linear open list and runs for 2^|must| orders; `phase()` searches again for
+  each item. 38 ms per attempt today, about 2500 × at city scale.
+- Scenery: `obbClear` (buildings × edges), `footprintFree` with `every()`, tree placement with `blds.some`, the wood
+  budget of 1500 is global.
+
+Build tools (`tools/build_towns.js`):
+
+- `clusterClose` is O(N²); `Net.strongest` uses `edges.indexOf`.
+- `pruneDeadEnds` and `joinPasses` rebuild the incidence after each change; `contractShort` joins one pair per round.
+- `tidy` stops after 400 rounds: a correctness bug on big graphs.
+
+## Target design
+
+### Core
+
+- The whole graph stays in memory. New `core/grid.js`: a 32 m grid of edge segments, parked cars, `OBST` and zebras.
+- `locate` tries the current and the next edge first and ignores edges on other levels.
+- Incidence maps instead of scans. Keep the order of every loop so that generated towns stay identical.
+
+### Route
+
+- Dijkstra with a binary heap; one single-source tree per phase step.
+- Exam region about 3 km around the test centre plus the Autobahn corridor.
+- Try at most 8 orders of the must-have items. Under 150 ms on the main thread.
+
+### Traffic bubble
+
+- 26 × density moving cars, spawned 300–500 m away and out of view, removed beyond 600 m.
+- Parked cars made lazily per edge within 400 m, seeded by `hash(town, edge id)`, removed beyond 700 m.
+- Pedestrians and the bus the same way.
+- The old code path stays for small towns, behind `M.info.big`.
+
+### Streaming renderer
+
+- Near tiles of 256 m: full detail within 350 m, built when closer than 450 m, removed beyond 600 m.
+- Far super-tiles of 512 m from 350 to 1300 m: one merged vertex-coloured shell, no shadows, impostor trees.
+- Roads, kerbs and markings per tile. Instanced signal heads, hidden beyond 400 m. A tree grid per tile.
+- Forest trees only in a 60 m band along roads, with an impostor wall behind it.
+- A terrain tile that follows the player.
+- Meshes are built in a worker (the CSP already allows `worker-src blob:` and `connect-src self`), with transferable
+  arrays, at most 2 ms of upload per frame, and a seed per tile.
+- Mirrors: far tiles and decals go on a layer the mirrors skip; only near tiles cast shadows.
+
+### Budgets (M1 Pro, 3 mirrors)
+
+| What | Budget |
+|---|---|
+| Main view | ≤ 600 draw calls, ≤ 3.5 M triangles |
+| Each mirror | ≤ 120 draw calls |
+| CPU per frame | ≤ 5 ms |
+| Worst frame when crossing a tile at 60 km/h | < 25 ms |
+| GPU memory | ≤ 250 MB |
+| JS heap | ≤ 250 MB |
+| Download before the first drive | about 1–1.5 MB gzip |
+
+### Data
+
+`public/towns/offenbach/`: the graph as JSON plus tiles `t_<i>_<j>.bin`, versioned.
+
+## Real Autobahn
+
+Junctions in game coordinates:
+
+| Road | Junction | x, z |
+|---|---|---|
+| A 661 | 15 Kaiserlei | −1406, −1236 |
+| A 661 | 16 Taunusring | −1220, −64 |
+| A 661 | 17 Offenbacher Kreuz | −2191, 3407 |
+| A 3 | 52 Offenbach | −906, 3351 |
+| A 3 | 53 Obertshausen | 5023, 3075 |
+
+The A 3 has no speed limit here and 3–4 lanes.
+
+- **Import:** both A 3 carriageways from about 1 km before AS 52 to about 1 km after AS 53, with the
+  `motorway_link` ways (`lanes`, `maxspeed`, `destination`, `layer` / `bridge`), and the Landstraße corridor with
+  LoD2 buildings and ground within 150–200 m (parts of Heusenstamm and Obertshausen).
+- **Carriageway object** `CW` replaces `AB`: `{ frame(P) → { s, d }, lanes, aux: [{ d, accel | decel: [s0, s1], taper,
+  ramp }], edgeD, medD, outerD, limitAt(s), exits }`. Generated towns use an identity frame, so `abCheck` stays
+  bit-identical; the real one uses `Poly.project`.
+- **Port to `CW`:** `abCheck`, `abInit` / `abStep` / `mkAb` / `abLaneFree`, autopilot state `'ab'`, `drive.js:98`,
+  `buildAutobahn`, the minimap in `hud.js`, `tools/testbot.js`.
+- Ramps stay edges of kind `ramp`. The jump RE1 → r2 becomes `M.role.abEntry`, `M.role.abExit`, `M.role.exitRamp`.
+- **Levels:** a height profile per edge from `layer` / `bridge` (6.5 m per level, ramps 5–6 %). `locate` skips edges
+  more than 2.5 m above or below; `abCheck` returns null on bridges; leader and hit checks compare levels. The height
+  is only drawn (y), never simulated. Bridge decks are built in `world.js`.
+- **Examiner:**
+  - acceleration and exit lanes from changes of `lanes` (check with DOP20);
+  - `mergeslow` below 70 km/h; a new fault "lane ended without merging";
+  - `keepR` and `passR` for n lanes; `abfast` only where `maxspeed=none`; limits from `limitAt(s)`;
+  - the exit instruction at the 1000 m sign; a new fault for crossing the hatched area or solid line into the exit
+    lane; `exitslow`; the ramp curve.
+
+## Phases
+
+| Phase | What | Agent-days |
+|---|---|---|
+| 0 | Safety net: fingerprint test (hash of `MAP` nodes, edges, shapes, roles and route for seeds 1–200 × 4 styles); headless demo-drive trace hash (pose every 60 steps and faults, 5 seeds); screenshots at 6 fixed points with a pixel-diff tolerance; graphics bench baseline for generated towns and both real towns. Every later phase keeps the generated fingerprints byte-identical. | 2–3 |
+| 1 | A core that scales, proven on today's box | 4–6 |
+| 2 | Carriageway abstraction (`CW`) | 3–5 |
+| 3 | City data pipeline: Geofabrik Hessen PBF + `osmium` cut, or Overpass in 1 km tiles with a persistent cache; city mode in `build_towns.js`; LoD2 bulk download; binary tiles; a size-budget test | 6–9 |
+| 4 | Streaming renderer | 8–12 |
+| 5 | Simulation in the big city | 4–6 |
+| 6 | Real Autobahn and Landstraße corridor | 8–12 |
+| 7 | Phones and hardening | 3–5 |
+| | **Total** | **about 38–58** |
+
+## Risks
+
+- ODbL share-alike applies to the tile data made from OSM.
+- Rate limits of Overpass and the WFS.
+- Route numbers in Offenbach change when the data changes.
+- The loop with the Autobahn is long (25–30 min).
+
+## Phase 0: the safety net (done)
+
+| Check | Command | Time (M1 Pro) | What it guards |
+|---|---|---|---|
+| Town fingerprints | `npm test` checks a fixed sample of 8 towns; `npm run test:towns` checks all 800 | sample 20–30 s; all 3–4 min on 7 workers | Every generated town, seeds 1–200 in each of the 4 styles: all fields of every node and edge (shapes, lanes, connections, signals, conditions), `MAP.style`, `role`, `parks`, `route`, `info` and `START`, rounded to 1 µm and hashed, against `test/fingerprints/towns.json`. Rewrite on purpose with `node tools/fingerprint.js write` |
+| Demonstration-drive traces | `npm run test:trace` | about 2 min (one worker per drive) | The car's pose (x, z, heading, speed, edge) every 60 steps and every fault and praise of a demonstration exam, seeds 3, 7, 21, 150, 43051, against `test/fingerprints/drives.json`. Rewrite with `node tools/fingerprint.js write-drives`. Not in `npm test`: five full exams take minutes |
+| Screenshots | `npm run screens` (`node tools/views.js shots-write` for new baselines) | about 20 s plus the build | 6 fixed views per town (the start, then 5 route steps spread over the route, 30 m after the junction) in town 7 (generated), Offenbach and Hanau; a pixel counts as changed when a channel moves by more than 24, a view fails above 1 % changed pixels. Baselines live in `~/.cache/glowlane/screens` (or `GLOWLANE_SHOTS`); a failing view writes `<name>.new.png` and `<name>.diff.png` next to them |
+| Graphics bench | `npm run bench` (`node tools/views.js bench-write` to store) | about 25 s plus the build | Draw calls and triangles of one full frame (3 mirrors and the main view), median and p95 GPU-synced frame time (`render()` and a 1-pixel `readPixels`), at the same views, against `test/fingerprints/perf.json` |
+
+- Baseline of the bench (M1 Pro, Metal, 1280 × 800, day, clear): 374–863 draw calls and 1.8–3.9 M triangles per
+  full frame (main view and the mirrors drawn that frame), median 9.7–13.1 ms GPU-synced. Calls and triangles repeat
+  exactly from run to run; frame times move by about ±0.5 ms.
+- The screenshot tool fixes the wall clock in the page (the cockpit clock and date) and removes moving traffic;
+  repeated runs differ by at most 0.4 % of the pixels.
+- Building one generated town takes 1.6–6 s, most of it in the `path` Dijkstra and its open-list `push` in
+  `genRoute` (`js/core/map.js`). That is the first target of Phase 1.
+- The town fingerprints cover generated towns only and must stay byte-identical on every branch. The drive traces
+  change on purpose when the traffic or the demonstration driver changes: then rewrite them in the same commit.
+- Real-town screenshots and bench rows are informational: other branches change the real-town data and will
+  rewrite them. `npm run screens` fails only for the generated town.
+- Each drive trace runs in its own worker thread: the simulation keeps state between drives in one process
+  (`TR.nextId`, `TR.abGapE`, `TR.abGapW` are not reset by `trafficInit`), so a second drive in the same process
+  differs from a first one. Fix this in Phase 1 (and the order dependence in `test/integration/demo-drive.test.js`
+  with it).
