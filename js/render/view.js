@@ -56,6 +56,7 @@ export function init3D() {
   if (v2) {
     sun.shadow.bias = -0.0003;
     sun.shadow.normalBias = 0.03;
+    sun.shadow.radius = 2.5;
   }
   scene.add(sun, sun.target);
   SIM.sun = sun;
@@ -304,6 +305,10 @@ function centreOn(fx, fz) {
     SIM.sun.position.set(tx + so.x, ty + so.y, tz + so.z);
   }
 }
+function shadowDue() {
+  const every = SIM.shadowEvery ?? 1;
+  return every > 0 && SIM.frame % every === 0;
+}
 export function render() {
   carGroup.position.set(P.x - Math.cos(P.h) * CAR.cRear, 0, P.z - Math.sin(P.h) * CAR.cRear);
   carGroup.rotation.y = -P.h;
@@ -321,7 +326,7 @@ export function render() {
   carGroup.visible = !attract;
   SIM.frame++;
   if (attract) {
-    renderer.shadowMap.needsUpdate = true;
+    renderer.shadowMap.needsUpdate = shadowDue();
     renderer.setRenderTarget(null);
     renderer.render(scene, camera);
     return;
@@ -339,7 +344,7 @@ export function render() {
     m.inView = visible;
   }
   envMirror(false);
-  renderer.shadowMap.needsUpdate = true;
+  renderer.shadowMap.needsUpdate = shadowDue();
   renderer.setRenderTarget(null);
   renderer.render(scene, camera);
 }
