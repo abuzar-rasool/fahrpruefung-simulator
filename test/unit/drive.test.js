@@ -141,6 +141,7 @@ test('a car driven onto the grass is put back on its lane after about 3 s, stand
   P.gear = 'D';
   TR.veh.length = 0;
   TR.peds.length = 0;
+  TR.parked.length = 0;
   EX.faults.length = 0;
   resets.length = 0;
   let offAt = null;
@@ -181,6 +182,7 @@ test('a car held on the verge that does not move with the gas pressed in gear is
   P.gear = 'D';
   TR.veh.length = 0;
   TR.peds.length = 0;
+  TR.parked.length = 0;
   resets.length = 0;
   let t = 0;
   for (; t < 10 && !resets.length; t += DT) {
@@ -230,6 +232,7 @@ test('a car that leaves the road at the corner of a junction is caught, keeps th
   assert.ok(P.jx && P.jx.node === n, 'the car starts inside the junction');
   TR.veh.length = 0;
   TR.peds.length = 0;
+  TR.parked.length = 0;
   EX.faults.length = 0;
   resets.length = 0;
   for (let t = 0; t < 15 && !resets.length; t += DT) driveStep(DT, {}, null);

@@ -98,12 +98,23 @@ for (const [seed, real] of [
   });
 }
 
-test('a real town is as busy around the driver as a generated town', () => {
+function carOnBusiestStreet() {
+  let best = null;
+  for (const e of MAP.edgeList) {
+    if (!['main', 'town'].includes(e.kind) || e.noAI || e.narrow || !e.lane[0] || e.lane[0].len < 60) continue;
+    const mid = e.lane[0].at(e.lane[0].len / 2);
+    const km = laneKmAround(mid.x, mid.z, 150);
+    if (!best || km > best.km) best = { km, mid };
+  }
+  playerReset(best.mid.x, best.mid.z, Math.atan2(best.mid.dz, best.mid.dx), 0);
+}
+
+test('on its busiest street a real town is as busy around the driver as a generated town', () => {
   const near = {};
   for (const real of [null, 'offenbach']) {
     townAt(7, real);
     TR.density = 1;
-    carAtStart();
+    carOnBusiestStreet();
     trafficInit(P);
     near[real || 'gen'] = standAndWatch(60).near;
   }
@@ -192,8 +203,12 @@ test('a road user left over from an old situation goes away once out of sight, n
 });
 
 function longSideStreetSite() {
-  for (const seed of [10, 14, 17]) {
-    townAt(seed, 'hanau');
+  for (const [seed, real] of [10, 14, 17, 3, 5, 8, 11, 21].flatMap((n) => [
+    [n, 'hanau'],
+    [n, 'offenbach'],
+    [n, null],
+  ])) {
+    townAt(seed, real);
     for (const q of MAP.role.sites || []) {
       const I = siteInfo(q);
       const lane = I.S.lane[I.iS];
