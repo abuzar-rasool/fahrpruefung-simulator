@@ -44,7 +44,7 @@ export function startDrive(mode) {
   SIM.exList = [];
   SIM.lastFault = null;
   SIM.praiseT = -1e9;
-  for (const id of ['menu', 'pause', 'crash', 'report', 'tip']) $(id).hidden = true;
+  for (const id of ['menu', 'pause', 'crash', 'report', 'tip', 'faceWait']) $(id).hidden = true;
   $('drive').hidden = false;
   SIM.state = 'drive';
   SIM.acc = 0;
