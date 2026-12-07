@@ -64,8 +64,16 @@ const TIPS = {
     'Driving far too slowly for no reason holds others up. On a clear road drive briskly up to the limit.',
   ],
   kerb: [
-    'Halte etwa einen halben Meter Abstand zum Bordstein, auch beim Heranfahren zum Rechtsabbiegen und beim Anhalten. Beim Rechtsabbiegen nicht zu früh einlenken: erst wenn die Vorderräder auf Höhe der Ecke sind, dann zügig einschlagen.',
-    'Keep about half a metre from the kerb, also when moving over to turn right and when stopping. When turning right do not steer in too early: start when the front wheels reach the corner, then turn briskly.',
+    'Halte etwa einen halben Meter Abstand zum Bordstein, auch beim Heranfahren zum Rechtsabbiegen und beim Anhalten. Beim Rechtsabbiegen nicht zu früh einlenken: erst wenn die Vorderräder auf Höhe der Ecke sind, dann zügig einschlagen. Wer über den hohen Bordstein auf den Gehweg fährt, hat die Prüfung nicht bestanden.',
+    'Keep about half a metre from the kerb, also when moving over to turn right and when stopping. When turning right do not steer in too early: start when the front wheels reach the corner, then turn briskly. Driving up the high kerb onto the pavement fails the test.',
+  ],
+  kerbLow: [
+    'Über einen abgesenkten Bordstein an einer Einfahrt nur in Schrittgeschwindigkeit fahren, vorher blinken und auf Fußgänger und Radfahrer auf dem Gehweg achten.',
+    'Cross the lowered kerb of a driveway at walking pace only, indicate first, and watch for people walking or cycling on the pavement.',
+  ],
+  kerbRamp: [
+    'Die Absenkungen an Kreuzungen und Zebrastreifen sind für Fußgänger, Rollstühle und Räder. Nie mit dem Auto darüber fahren. Beim Rechtsabbiegen nicht zu früh einlenken.',
+    'The lowered kerbs at junctions and zebra crossings are for people on foot, wheelchairs and bikes. Never drive over them. When turning right do not steer in too early.',
   ],
   wrong: [
     'Es gilt das Rechtsfahrgebot: möglichst weit rechts auf deiner Fahrbahnhälfte bleiben.',

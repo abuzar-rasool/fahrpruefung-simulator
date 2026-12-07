@@ -22,6 +22,8 @@ import {
   spawnSiren,
   spawnZebraPed,
 } from './traffic.js';
+import { TYRE, driveEntry, kerbState } from './kerb.js';
+import { driveDepth } from '../core/kerbs.js';
 
 export const OBST = [];
 export const EX = { onSay: null, onFault: null, onFinish: null };
@@ -38,6 +40,7 @@ export function exInit(mode, P) {
     phase: 'drive',
     faults: [],
     cool: {},
+    kerbIn: null,
     timers: {},
     plan: mode === 'exam' ? MAP.route.map((s) => Object.assign({}, s)) : [],
     look: { mirror: -99, shL: -99, shR: -99 },
@@ -128,7 +131,7 @@ export function exFault(code, sev, cat, de, en, cd, extra) {
 export function exPraise(code, de, en, cd) {
   return exFault(code, 0, 'VB', de, en, cd == null ? 25 : cd);
 }
-export const offRoadMargin = (e) => (e.sw ? e.sw + 0.8 : 2.6);
+export const offRoadMargin = (e, loc) => (e.sw ? e.sw + 0.8 + driveDepth(loc) : 2.6);
 export function exLeftRoad() {
   return exFault('offroad', 3, 'VB', 'Abkommen von der Fahrbahn', 'Left the road', 30);
 }
@@ -977,6 +980,57 @@ function slowCheck(dt, lim, k, abz) {
   EX.slowW = slowWindow();
   EX.slowWhy = {};
 }
+export function kerbChecks() {
+  const P = EX.P;
+  const r = kerbState(P, EX.task && EX.task.corner ? EX.task.I.n : null);
+  const w = r.worst;
+  EX.kerbIn = driveEntry(P, r, EX.kerbIn);
+  const entering = w.kind === 'drive' && EX.kerbIn === w.k;
+  EX.kerbGap = entering || w.kind === 'none' ? null : -(w.overlap + P.wid / 2 - TYRE.side);
+  if (P.v <= 0.5 || w.overlap <= TYRE.touch) return;
+  const paved = w.kind !== 'edge';
+  if (entering) {
+    if (P.v > ms(10))
+      exFault(
+        'kerbLow',
+        1,
+        'GA',
+        'Abgesenkten Bordstein an einer Grundstückseinfahrt zu schnell überfahren (§ 10 StVO: Schrittgeschwindigkeit)',
+        'Drove over the lowered kerb of a driveway too fast (walking pace only)',
+        10,
+      );
+    return;
+  }
+  if (w.overlap > TYRE.over && w.kind === 'high')
+    exFault(
+      'kerb',
+      3,
+      'FP',
+      'Überfahren des hohen Bordsteins – Gehweg befahren (§ 2 Abs. 1 StVO)',
+      'Drove over the high kerb onto the pavement',
+      8,
+    );
+  else if (w.overlap > TYRE.over && paved)
+    exFault(
+      'kerbRamp',
+      2,
+      'FP',
+      'Gehweg über eine Bordsteinabsenkung befahren (§ 2 Abs. 1 StVO)',
+      'Drove onto the pavement where the kerb is lowered',
+      8,
+    );
+  else if (w.overlap > TYRE.over)
+    exFault('kerb', 2, 'FP', 'Überfahren der Fahrbahnbegrenzung', 'Drove over the edge of the road', 8);
+  else
+    exFault(
+      'kerbTouch',
+      1,
+      'FP',
+      paved ? 'Bordstein berührt (zu dicht am rechten Fahrbahnrand)' : 'Fahrbahnbegrenzung berührt',
+      paved ? 'Touched the kerb (too close to the right-hand edge)' : 'Touched the edge of the road',
+      8,
+    );
+}
 export function roadChecks(dt) {
   const P = EX.P;
   const e = P.e;
@@ -986,31 +1040,16 @@ export function roadChecks(dt) {
   const bay = e.bay && loc.s > e.bay.s0 - 1 && loc.s < e.bay.s1 + 1 && loc.d * e.bay.side > 0;
   EX.wasBay = EX.inBay;
   EX.inBay = !!bay && far > -0.9;
-  if (P.jx) return;
-  if (far > (bay ? 2.8 : offRoadMargin(e))) {
+  if (P.jx) {
+    kerbChecks();
+    return;
+  }
+  if (far > (bay ? 2.8 : offRoadMargin(e, loc))) {
     exLeftRoad();
     return;
   }
-  const kerbOverlap = far + P.wid / 2;
-  EX.kerbGap = bay ? null : -kerbOverlap;
-  if (!bay && kerbOverlap > 0.6 && P.v > 0.5)
-    exFault(
-      'kerb',
-      2,
-      'FP',
-      e.sw ? 'Überfahren des Bordsteins' : 'Überfahren der Fahrbahnbegrenzung',
-      e.sw ? 'Drove over the kerb' : 'Drove over the edge of the road',
-      8,
-    );
-  else if (!bay && kerbOverlap > 0.15 && P.v > 0.5)
-    exFault(
-      'kerbTouch',
-      1,
-      'FP',
-      e.sw ? 'Bordstein berührt (zu dicht am rechten Fahrbahnrand)' : 'Fahrbahnbegrenzung berührt',
-      e.sw ? 'Touched the kerb (too close to the right-hand edge)' : 'Touched the edge of the road',
-      8,
-    );
+  if (bay) EX.kerbGap = null;
+  else kerbChecks();
   if (e.oneway) {
     if (P.fwd < -0.3 && P.v > 2)
       exFault(
