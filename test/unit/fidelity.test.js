@@ -43,6 +43,7 @@ test('the Offenbach town data has the shape the fidelity check reads, so new rea
       'gate',
       'geo',
       'id',
+      'lefts',
       'link',
       'names',
       'nodes',

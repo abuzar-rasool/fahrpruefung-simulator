@@ -337,3 +337,27 @@ for (const T of TOWNS)
       }
     }
   });
+
+for (const T of TOWNS)
+  test(`${T.de}: a left-turn lane from OpenStreetMap gets its own lane and a green arrow at the lights`, () => {
+    realTown(T.id, 1);
+    let lanes = 0;
+    for (const [i, end] of T.lefts) {
+      const e = MAP.edges['q' + i];
+      const n = end === 0 ? e.nb : e.na;
+      if (n.type !== 'light' || e.oneway || !e.cs) continue;
+      assert.ok(e.tl[end], `${e.id} ${e.street}: no left-turn lane before ${n.id}`);
+      assert.ok(n.arrows, `${n.id}: no arrow phase`);
+      const left = n.connMap[e.id].find((c) => c.turn === 'left' && !c.bike);
+      if (left) assert.ok(left.appr, `${e.id}: the left turn does not start from the turn lane`);
+      lanes++;
+    }
+    assert.ok(lanes >= 3, `only ${lanes} real left-turn lanes`);
+    for (const e of MAP.edgeList.filter((q) => /^q/.test(q.id)))
+      for (const idx of [0, 1])
+        if (e.tl[idx])
+          assert.ok(
+            T.lefts.some(([i, end]) => 'q' + i === e.id && end === idx),
+            `${e.id} ${e.street}: a left-turn lane OpenStreetMap does not have`,
+          );
+  });

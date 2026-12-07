@@ -48,7 +48,9 @@ Still open: missed Autobahn exit (teleport or real detour), detail radius on pho
 | `af36db6` | Fidelity: speed and lanes matched only along the street's direction |
 | `2179f95` | Plan: street-network progress and the open owner decisions |
 | `e63e05d` | Real towns use only real OSM speed limits (invented 30 zones only in generated towns) |
-| (this commit) | This handoff, plan doc updated with the owner decisions |
+| `0657b0c` | This handoff, plan doc updated with the owner decisions |
+| `b6887fd` | Merge of main v1.4.0 (PR #102 buildings, kerbs, sign traps, jams, ring traffic); map shift pinned per town (`shift` in `TOWNS`); buildings rebuilt; fingerprints and traces rewritten after a field-by-field route check |
+| (next) | Step A: left-turn lanes from OSM `turn:lanes` with arrow phases |
 
 ## The safety net and how to run it
 
@@ -125,6 +127,13 @@ Helpers: `test/helpers/fingerprint.js`, `test/helpers/fidelity.js`. Real towns a
 6. `node tools/fidelity.js report`, then `write`; the building numbers stop being placeholders.
 7. `npm run lint`, `npm run typecheck`, `npm test`, `npm run test:towns`, `npm run test:trace` (rewrite
    `drives.json` if traffic changed in `main`).
+
+## Status 8 December 2026
+
+- PR #102 is merged in (steps 1–7 of the merge list below are done). The test bot is not clean on `main` itself:
+  generated towns 1–10 give 11 `kerbTouch1` faults on `main` 930e425 and the same 11 on this branch; Offenbach 1–2
+  gives 1 and Hanau 1–2 gives 2 `kerbTouch1` on this branch.
+- Step A is done for two-way main streets at signals (see the plan's street-network table).
 
 ## Next steps (in order) and what "done" means
 

@@ -253,6 +253,13 @@ Each step is its own commit with the report before and after (7 December 2026):
 | Signals on approaches light their junction | 90.8 % | 74.5 % | 96.5 % | 39.6 % | 84.6 % |
 | Speed and lanes matched along the street | 90.8 % | 74.5 % | 96.7 % | 39.9 % | 84.6 % |
 | Only real OSM speed limits in real towns | 90.8 % | 74.5 % | 98.6 % | 39.9 % | 84.6 % |
+| Merge of main v1.4.0 (real buildings, yard start) | 91.1 % | 74.5 % | 98.6 % | 40.0 % | 84.6 % |
+| Left-turn lanes from OSM `turn:lanes` (arrow phases) | 91.1 % | 74.5 % | 98.6 % | 40.0 % | 84.6 % |
+
+After the merge the buildings are measured for the first time: footprint IoU 0.98 (median), 93.5 % of the LoD2
+buildings matched, height error 0 m. Left-turn lanes: 41.4 % of the dedicated OSM left-turn lanes in the box are
+built (precision 100 %); the rest are on one-way carriageways or on streets without a centre strip, which need
+dual carriageways and multi-lane streets (handoff, step H).
 
 What is left, and why:
 

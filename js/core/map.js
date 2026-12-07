@@ -647,6 +647,13 @@ function realLayout(T, seed, h) {
       sigOff: Math.floor(F() * 40),
     });
   });
+  for (const [i, end] of T.lefts || []) {
+    const e = M.edges['q' + i];
+    const n = M.nodes[end === 0 ? e.b : e.a];
+    if (n.type !== 'light' || e.oneway || !e.cs) continue;
+    n.leftIn = (n.leftIn || []).concat(e.id);
+    n.arrows = true;
+  }
   markPriority(inc);
 
   const twoWay = (e) => !e.oneway && !e.vb && !e.dead;
@@ -1085,7 +1092,7 @@ function buildGraph() {
     let pts;
     let vmax = Infinity;
     let appr = null;
-    if (turn === 'left' && n.arrows && ai.e.cs && !bike) {
+    if (turn === 'left' && n.arrows && ai.e.cs && !bike && (!n.leftIn || n.leftIn.includes(ai.e.id))) {
       appr = ai.appr || (ai.appr = mkAppr(ai.e, ai.inIdx));
       const q = appr.at(appr.len);
       p0.x = q.x;
@@ -1372,7 +1379,10 @@ function genRoute(seed) {
   {
     const cs = [];
     for (const n of M.nodeList)
-      if (n.arrows) for (const c of n.conns) if (c.appr && !c.out.oneway && c.in.core.len > 80) cs.push(c);
+      if (n.arrows)
+        for (const c of n.conns)
+          if (c.appr && !c.out.oneway && c.in.core.len > 80 && !(M.role.exitIn && c.out.id === M.role.exitIn.id))
+            cs.push(c);
     const c = one(cs);
     if (c) must.push({ tag: 'turnlane', goals: [edgeGoal(c.in.id, c.inIdx), edgeGoal(c.out.id, c.outIdx)] });
   }
