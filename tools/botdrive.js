@@ -5,6 +5,7 @@ import { serve, browser, waitFor } from '../test/helpers/browser.js';
 const ROOT = path.join(import.meta.dirname, '..');
 const [range = '1-10', mode = 'exam', pre = '', cond = '', maxS = '2400'] = process.argv.slice(2);
 const [a, b = a] = range.split('-').map(Number);
+const followTrap = mode === 'trap';
 const bot = fs.readFileSync(path.join(ROOT, 'tools', 'testbot.js'), 'utf8');
 
 const srv = await serve();
@@ -29,14 +30,20 @@ for (let seed = a; seed <= b; seed++) {
   let r;
   try {
     r = await page.evaluate(
-      ([seed, bot, mode, pre, cond, maxS]) => {
+      ([seed, bot, mode, pre, cond, maxS, followTrap]) => {
         Math.random = mulberry32(seed * 7919);
-        startDrive(mode);
+        startDrive(followTrap ? 'exam' : mode);
         eval(bot);
         BOT.maxErr = 0;
+        BOT.wrong.trap = followTrap;
         if (pre) eval(pre);
         const out = [];
-        const until = cond ? eval('(' + cond + ')') : () => EX.phase !== 'drive';
+        const entered = () => EX.faults.some((f) => f.code === 'closed' || f.code === 'wrongway');
+        const until = cond
+          ? eval('(' + cond + ')')
+          : followTrap
+            ? () => EX.phase !== 'drive' || entered()
+            : () => EX.phase !== 'drive';
         for (let guard = 0; guard < 30; guard++) {
           out.push(BOT.run(until, +maxS));
           if (SIM.state === 'crash') {
@@ -58,12 +65,21 @@ for (let seed = a; seed <= b; seed++) {
             .map((f) => f.code + f.sev + '@' + f.road + '/' + f.t.toFixed(0) + ' ' + f.en),
           good: EX.faults.filter((f) => f.sev === 0).map((f) => f.code),
           signTraps: EX.faults.filter((f) => f.code === 'trapok').length,
+          followed: BOT.followed || null,
+          entered: entered(),
         };
       },
-      [seed, bot, mode, pre, cond, maxS],
+      [seed, bot, mode, pre, cond, maxS, followTrap],
     );
   } catch (e) {
     console.log('town', seed, 'ERROR', String(e).slice(0, 400));
+    continue;
+  }
+  if (followTrap) {
+    const ok = !errs.length && (r.followed ? r.entered : r.phase === 'done');
+    if (ok) clean++;
+    console.log('town', seed, 'trap followed', r.followed, 'closed-road fault', r.entered, ok ? 'ok' : 'FAILED');
+    for (const f of r.faults) console.log('   F', f);
     continue;
   }
   faults += r.faults.length;

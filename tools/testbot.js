@@ -8,7 +8,13 @@ window.BOT = {
   startT: 0,
   step0() {
     const T = EX.task;
-    return T && T.corner && !T.passed ? { node: T.I.n.id, out: T.I.B.id } : EX.plan[0];
+    if (T && T.corner && !T.passed) return { node: T.I.n.id, out: T.I.B.id };
+    const trap = this.wrong.trap && EX.trap && EX.trap.exitT == null ? EX.trap : null;
+    if (trap && connFor(MAP.nodes[trap.node], MAP.edges[trap.inE], trap.edge)) {
+      this.followed = trap.kind;
+      return { node: trap.node, out: trap.edge };
+    }
+    return EX.plan[0];
   },
   path() {
     const st = this.step0();

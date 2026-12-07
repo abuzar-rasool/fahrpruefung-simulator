@@ -63,7 +63,7 @@ export function mkVeh(type) {
 export const laneOf = (v, e, idx) => (v.type === 'bike' && !v.carLane ? e.blane[idx] : e.lane[idx]);
 export const endNode = (e, idx) => (idx === 0 ? e.nb : e.na);
 
-function chooseNext(v) {
+export function chooseNext(v) {
   const n = endNode(v.e, v.idx);
   if (v.type === 'bike' && !v.carLane) {
     v.next = n.bconnMap ? n.bconnMap[v.e.id] || null : null;

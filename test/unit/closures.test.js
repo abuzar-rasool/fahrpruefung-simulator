@@ -160,15 +160,26 @@ test('every other open road at a sign trap leads back to the route', () => {
   for (const t of towns()) assert.deepEqual(t.stuck, [], (t.real || 'town') + ' ' + t.seed);
 });
 
-test('a route has at most one sign trap, in about 3 of 10 town numbers, and sign 260 is not the most common one', () => {
+test('the exam route meets a sign trap in nearly every town number, and sign 260 Anlieger frei is the most common one', () => {
   const all = generated();
-  for (const t of towns()) assert.ok(t.traps.length <= 1, (t.real || 'town') + ' ' + t.seed);
   const withTrap = all.filter((t) => t.traps.length).length;
-  assert.ok(withTrap >= 0.15 * all.length && withTrap <= all.length / 3, withTrap + ' of ' + all.length);
+  assert.ok(withTrap >= 0.9 * all.length, withTrap + ' of ' + all.length);
   const count = {};
   for (const t of all) for (const q of t.traps) count[q.kind] = (count[q.kind] || 0) + 1;
-  assert.ok(Object.keys(count).length >= 2, 'several kinds of trap: ' + JSON.stringify(count));
-  assert.ok((count.anlieger || 0) <= Math.max(...Object.values(count)) / 2, JSON.stringify(count));
+  const top = Object.keys(count).sort((a, b) => count[b] - count[a])[0];
+  assert.equal(top, 'anlieger', JSON.stringify(count));
+});
+
+test('the kinds of sign trap vary: Anlieger frei is not the only trap in most towns and a second trap is always another kind', () => {
+  const all = generated();
+  const onlyAnlieger = all.filter((t) => t.traps.length && t.traps.every((q) => q.kind === 'anlieger')).length;
+  assert.ok(onlyAnlieger <= 0.35 * all.length, onlyAnlieger + ' of ' + all.length);
+  const kinds = new Set(all.flatMap((t) => t.traps.map((q) => q.kind)));
+  assert.deepEqual([...kinds].sort(), ['anlieger', 'noentry', 'oneway', 'turnban', 'works']);
+  for (const t of towns()) {
+    assert.ok(t.traps.length <= 2, (t.real || 'town') + ' ' + t.seed);
+    if (t.traps.length === 2) assert.notEqual(t.traps[0].kind, t.traps[1].kind, (t.real || 'town') + ' ' + t.seed);
+  }
 });
 
 test('every town also has closed streets away from the route, as in a real town', () => {
@@ -179,7 +190,7 @@ test('every town also has closed streets away from the route, as in a real town'
 });
 
 test('the real towns Offenbach and Hanau get sign traps too', () => {
-  for (const real of ['offenbach', 'hanau']) assert.equal(survey(3, real).traps.length, 1, real);
+  for (const real of ['offenbach', 'hanau']) assert.ok(survey(3, real).traps.length >= 1, real);
   MAP.town = null;
 });
 

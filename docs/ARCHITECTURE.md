@@ -106,9 +106,12 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   traffic (`chooseNext`), staged situations, reroutes (`findPath`) and free driving never use them. `trafficInit`
   computes the closures and adds the works barriers (`closureProps`); `placeSigns` draws `closureSigns`. The
   examiner's side is in `js/sim/signtrap.js` (texts, the call, the options at a junction) and in `routeStep`
-  (`sayTrap`), `onExit` (`closed` fault, `trapExit`, the confirmation after the junction) and `trapWatch` (stopping
-  or hard braking in the junction without traffic, turning round after a wrong-way entry). The frequencies are the
-  `TRAPS` constants: at most one trap per route, chosen by the town number.
+  (`sayTrap`), `onExit` (`closed` fault, `trapExit`, the confirmation after the junction, no "too late" indicator
+  fault at the trap junction) and `trapWatch` (stopping or hard braking in the junction when `junctionWaitReason`,
+  built on the traffic rule `mustWait`, finds no reason; turning round after a wrong-way entry). The frequencies are
+  the `TRAPS` constants: a trap on nearly every route, "Anlieger frei" first in about half of the towns, a second trap
+  of another kind in about half. `npm run test:bot:traps` lets the test bot follow the trap call (`BOT.wrong.trap`)
+  and expects the test-ending fault.
 - **A new setting:** add the default to `SIM.opt` in `js/core/state.js` and the control in `js/ui/settings.js`.
 
 ## Tests
@@ -118,6 +121,7 @@ Lower layers never import higher ones. When they need to reach up, they use one 
 | `npm test` | Logic: town generator and route, right of way and signals, examiner rules, traffic, car physics, head tracking (virtual head), 3 full demo exams | `test/unit/`, `test/integration/` |
 | `npm run test:e2e` | The real page in headless Chrome: modes, report, smooth demo, privacy, security | `test/e2e/` |
 | `npm run test:bot` | The test bot drives 10 full exams in the page | `tools/botdrive.js`, `tools/testbot.js` |
+| `npm run test:bot:traps` | The test bot follows the examiner into a closed road and must get the test-ending fault | `tools/botdrive.js`, `tools/testbot.js` |
 | `node tools/ht_e2e.js full <video>` | Head-tracking setup with a camera video as fake webcam | `tools/ht-recordings/` |
 
 `js/dev/debug.js` makes the module exports available as window names (`EX`, `step()` …) for automated tests and

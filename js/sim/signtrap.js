@@ -1,4 +1,4 @@
-import { TRAPS, armSide } from '../core/closures.js';
+import { armSide } from '../core/closures.js';
 import { mulberry32 } from '../core/util.js';
 
 export const TRAP_REASON = {
@@ -103,6 +103,5 @@ export function trapOptions(n, inE, outId) {
 let freeDrives = 0;
 export function freeTrapDice(seed) {
   freeDrives++;
-  const R = mulberry32((seed * 7919 + freeDrives * 104729 + 88) | 0);
-  return { R, on: R() < TRAPS.chance };
+  return mulberry32((seed * 7919 + freeDrives * 104729 + 88) | 0);
 }

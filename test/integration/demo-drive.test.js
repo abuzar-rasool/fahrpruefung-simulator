@@ -60,11 +60,11 @@ for (const [seed, real] of DRIVES) {
 
 test('the demonstration driver passes every sign trap without entering the closed road', () => {
   let met = 0;
-  for (const [seed, real] of [...DRIVES, [10, null]]) {
+  for (const [seed, real] of DRIVES) {
     const r = demoExam(seed, real);
     assert.equal(r.signTraps.length, r.traps, (real || 'town') + ' ' + seed + ': every trap on the route was met');
     for (const t of r.signTraps) assert.equal(t.result, 'obeyed', (real || 'town') + ' ' + seed + ' ' + t.sign);
     met += r.signTraps.length;
   }
-  assert.ok(met >= 1);
+  assert.ok(met >= DRIVES.length, met + ' traps met');
 });
