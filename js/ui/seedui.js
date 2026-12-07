@@ -15,7 +15,7 @@ const TOWN_LINES = {
   hanau: ['Nachbau, Start am TÜV', 'Recreation, start at the TÜV'],
 };
 const OSM =
-  'Kartendaten © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende, ODbL';
+  'Kartendaten © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende, ODbL · 3D-Gebäudemodelle LoD2: HVBG Hessen, dl-de/zero-2.0, bearbeitet';
 const SHUFFLE =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3.5c2 0 3.2 1 4.3 2.6l2.4 3.8c1.1 1.6 2.3 2.6 4.3 2.6H21M3 17h3.5c2 0 3.2-1 4.3-2.6M17.5 4 21 7l-3.5 3M17.5 14l3.5 3-3.5 3M13.2 9.6C14.3 8 15.5 7 17.5 7H21"/></svg>';
 const townPic = (key) => './brand/town-' + key + '.jpg';
@@ -48,12 +48,19 @@ const townName = (key) => {
 let seedDrives = 0;
 let townWanted = false;
 
+export function townNeedsBuild({ pick, builtTown, builtStyle, wantNew }) {
+  if (isReal(pick)) return builtTown !== pick;
+  if (builtTown) return true;
+  return pick === 'auto' ? wantNew : pick !== builtStyle;
+}
 export function townPending() {
-  const c = choice();
   const here = realTown();
-  if (isReal(c)) return !here || here.id !== c;
-  if (here) return true;
-  return c === 'auto' ? townWanted : c !== MAP.style;
+  return townNeedsBuild({
+    pick: choice(),
+    builtTown: here ? here.id : null,
+    builtStyle: MAP.style,
+    wantNew: townWanted,
+  });
 }
 
 function driveLoading(kicker) {
@@ -171,6 +178,11 @@ function townCards() {
 
 export function seedUiInit() {
   if (!$('townGrid')) return;
+  if (/[?&](town|seed)=/.test(location.search)) {
+    const here = realTown();
+    SIM.opt.town = here ? here.id : 'auto';
+    saveOpt();
+  }
   townCards();
   $('menuOsm').innerHTML = OSM;
   const kp = $('seedKeep');

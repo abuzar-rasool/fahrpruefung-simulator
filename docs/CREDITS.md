@@ -17,6 +17,19 @@ available under the Open Database Licence (ODbL 1.0, https://www.openstreetmap.o
 fetches them once from the Overpass API and simplifies them (merges dual carriageways, rounds bends, drops dead ends);
 the derived data stays under the ODbL. The menu shows the attribution when a real town is chosen.
 
+## Real buildings (`js/data/buildings_offenbach.js`, `js/data/buildings_hanau.js`)
+
+3D-Gebäudemodelle LoD2: HVBG Hessen, dl-de/zero-2.0, bearbeitet. The measured building shapes (walls, flat, gable
+and hip roofs) of the whole game area of each real town come from the LoD2 building models of the Hessische
+Verwaltung für Bodenmanagement und Geoinformation, published under the Data licence Germany – Zero – 2.0
+(https://www.govdata.de/dl-de/zero-2-0), which asks for no conditions. `tools/build_buildings.js` fetches them from
+the INSPIRE WFS of Hessen, moves them into game coordinates and drops buildings that would stand on a game road
+(edited). The test-centre buildings and yards are drawn by the game from these shapes and from the Hessen DOP20
+aerial photographs (also dl-de/zero-2.0); the outdated 2020 hall at the Hanau site is replaced by the hall seen on the
+2023 photograph. The ground under the buildings (car parks, yards, service roads, parks, woods, water, single trees,
+tree rows, fences, walls and hedges) comes from OpenStreetMap (© OpenStreetMap contributors, ODbL) and stays under the
+ODbL.
+
 ## Town sounds
 
 The simulator synthesizes the church bells, tram, bus and birds locally with Web Audio. The waveforms in

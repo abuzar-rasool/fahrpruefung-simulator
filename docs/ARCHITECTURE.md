@@ -98,6 +98,32 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   `js/core/map.js`, `realLayout` turns it into nodes and edges (`easeBends` rounds corners that are tighter than a
   car can follow), puts the start next to the test centre, links the northernmost exit to the same Landstraße and
   Autobahn as the generated towns, and then reuses the priority rules and `genRoute`. `test/unit/realtown.test.js` checks every new town.
+  The test-centre site of a town is set in its `site` entry: the yard lane (`drive`, in metres from the test centre,
+  ending at the gate), the street that reaches the gate (`street`, OSM way ids, kept even when it is a dead end), the
+  bay and the yard model (`model`: apron, bays, signs, fences, flags …). After simplifying, the tool adds these as
+  edges with flags: 8 dead end (no route goes in, no traffic), 16 exit (the drive may leave through it), 32 yard lane
+  (no kerbs, the start). `realLayout` starts the drive in the yard lane's bay; `genRoute` may follow exit edges only
+  outwards. `keep` and `lights` in a town entry keep a box-edge street that is shorter than 60 m and put lights on a
+  junction whose signal nodes OSM maps away from it.
+- **Real buildings:** `node tools/build_buildings.js` fetches the Hessen LoD2 buildings of a real town
+  (`buildings.box` for the whole town box, or `buildings.radius` around the test centre) from the INSPIRE WFS in
+  small tiles, and the ground (car parks, yards, service roads, green areas, woods, water, trees, fences) from
+  Overpass; both are cached in the system temp folder. It projects them with the town's `geo` from
+  `js/data/towns.js`, drops buildings closer than half the carriageway + 2.5 m to a game road and writes
+  `js/data/buildings_<town>.js` (walls and roofs as polygons in decimetres around each building's box). `loadModels`
+  loads that chunk only in a real town; `scenery.js` merges the polygons per 256 m block and material (so blocks are
+  culled and draw calls stay flat), skips generated houses inside the area, registers an obstacle box only where it
+  stays clear of the road, and draws the test centre from the town's `site` instead of the generic `testCentre`.
+  `realFronts` finds the walls that face a street (parallel to it, at most 22 m behind the pavement) and turns each
+  into a front: door or shop front (OSM shops and cafés from the ground data), balconies on window columns, a front
+  garden when the space up to the pavement is free of buildings, car parks and roads. Each front is added to the
+  street's house row, so the clutter pass (`buildClutter`) treats it like a generated house; decals and garages skip
+  these fronts (`b.real`). Bus stops from OSM get shelters on the pavement. The rules for where this scenery may
+  stand are in `js/render/placement.js`, so the tests run them against the town data: the fallback park skips a
+  street where its lawn would cover a real house, a road, a car park or water; map fences, walls and hedges are cut
+  back off roads and pavements; `yardLamps` puts lamp poles in the test centre yard clear of its lane, bays and
+  buildings; and `discGrid` keeps the building lookups fast with thousands of LoD2 parts. In real towns `genRoute`
+  skips turns whose path is tighter than 1.5 m (`HAIRPIN`).
 - **A new junction or road feature:** the generator is `js/core/map.js`; the drawing is in `js/render/world.js`.
 - **A new setting:** add the default to `SIM.opt` in `js/core/state.js` and the control in `js/ui/settings.js`.
 
