@@ -92,22 +92,22 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   (`js/sim/autopilot.js`) and the test bot (`tools/testbot.js`) to do them, so the full-route tests keep passing.
 - **A new spoken sentence:** use `exSay(german, english)` (a sentence built in code also goes into `tools/phrases.js`); then
   render the voice with `tools/make_voices.py`. `test/unit/voice.test.js` fails until it is recorded.
-- **A new real town:** add it to `TOWNS` in `tools/build_towns.js` (test-centre position and a box around it in
-  metres) and run `node tools/build_towns.js <id>`. For the menu and the loading screen, also add the town's
-  picture `public/brand/town-<id>.jpg` (560 × 175 px, shown at 280 × 88), its line under the name in `TOWN_LINES`
-  in `js/ui/seedui.js` (German and English), and its name in `REAL` in `public/boot.js` (the loading screen runs
-  before any module, so it keeps its own list). `test/unit/townpick.test.js` fails until all three are there. The tool fetches the streets from OpenStreetMap, simplifies the
-  graph until every lane can be driven in both directions of travel, and writes `js/data/towns.js`. In
-  `js/core/map.js`, `realLayout` turns it into nodes and edges (`easeBends` rounds corners that are tighter than a
-  car can follow), puts the start next to the test centre, links the northernmost exit to the same Landstraße and
-  Autobahn as the generated towns, and then reuses the priority rules and `genRoute`. `test/unit/realtown.test.js` checks every new town.
-  The test-centre site of a town is set in its `site` entry: the yard lane (`drive`, in metres from the test centre,
-  ending at the gate), the street that reaches the gate (`street`, OSM way ids, kept even when it is a dead end), the
-  bay and the yard model (`model`: apron, bays, signs, fences, flags …). After simplifying, the tool adds these as
-  edges with flags: 8 dead end (no route goes in, no traffic), 16 exit (the drive may leave through it), 32 yard lane
-  (no kerbs, the start). `realLayout` starts the drive in the yard lane's bay; `genRoute` may follow exit edges only
-  outwards. `keep` and `lights` in a town entry keep a box-edge street that is shorter than 60 m and put lights on a
-  junction whose signal nodes OSM maps away from it.
+- **A new real town:** add it to `TOWNS` in `tools/build_towns.js` (test-centre position and a box around it in metres)
+  and run `node tools/build_towns.js <id>`. For the menu and the loading screen, also add the town's picture
+  `public/brand/town-<id>.jpg` (560 × 175 px, shown at 280 × 88), its line under the name in `TOWN_LINES` in
+  `js/ui/seedui.js` (German and English), and its name in `REAL` in `public/boot.js` (the loading screen runs before any
+  module, so it keeps its own list). `test/unit/townpick.test.js` fails until all three are there. The tool fetches the
+  streets from OpenStreetMap, simplifies the graph until every lane can be driven in both directions of travel, and
+  writes `js/data/towns.js`. In `js/core/map.js`, `realLayout` turns it into nodes and edges (`easeBends` rounds corners
+  that are tighter than a car can follow), puts the start next to the test centre, links the northernmost exit to the
+  same Landstraße and Autobahn as the generated towns, and then reuses the priority rules and `genRoute`.
+  `test/unit/realtown.test.js` checks every new town. The test-centre site of a town is set in its `site` entry: the
+  yard lane (`drive`, in metres from the test centre, ending at the gate), the street that reaches the gate (`street`,
+  OSM way ids, kept even when it is a dead end), the bay and the yard model (`model`: apron, bays, signs, fences, flags
+  …). After simplifying, the tool adds these as edges with flags: 8 dead end (no route goes in, no traffic), 16 exit
+  (the drive may leave through it), 32 yard lane (no kerbs, the start). `realLayout` starts the drive in the yard lane's
+  bay; `genRoute` may follow exit edges only outwards. `keep` and `lights` in a town entry keep a box-edge street that
+  is shorter than 60 m and put lights on a junction whose signal nodes OSM maps away from it.
 - **Real buildings:** `node tools/build_buildings.js` fetches the Hessen LoD2 buildings of a real town
   (`buildings.box` for the whole town box, or `buildings.radius` around the test centre) from the INSPIRE WFS in
   small tiles, and the ground (car parks, yards, service roads, green areas, woods, water, trees, fences) from

@@ -711,7 +711,7 @@ export function obBind() {
       obOpen(null, 'hello');
   });
   busOn('bootDone', () => {
-    if (SIM.state === 'drive') return;
+    if (SIM.state === 'drive' || OB.open) return;
     if (/[?&]onboard/.test(location.search) || (!CAM_FREE && obNeeded())) obOpen(null);
   });
   window.addEventListener(
