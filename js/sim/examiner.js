@@ -828,7 +828,12 @@ export function speedCheck(dt, abz) {
     abz == null && P.e && !P.jx && P.e.cond && lim === P.e.cond.v
       ? P.e.cond.when === 'wet'
         ? [' – Zusatzzeichen „bei Nässe“: die Fahrbahn ist nass', ' – plate "when wet": the road is wet']
-        : [' – Zusatzzeichen „22-6 h“: es ist Nacht', ' – plate "22-6 h": it is night']
+        : P.e.cond.when === 'day'
+          ? [
+              ' – Zusatzzeichen „' + P.e.cond.plate.replace('|', ' ') + '“',
+              ' – plate "' + P.e.cond.plate.replace('|', ' ') + '"',
+            ]
+          : [' – Zusatzzeichen „22-6 h“: es ist Nacht', ' – plate "22-6 h": it is night']
       : ['', ''];
   if (tm('ov3', (over > 21 && lim <= 50) || over > 30, dt) > 0.8)
     exFault(

@@ -6,6 +6,7 @@ import {
   REAL_TOWNS,
   buildMap,
   realTown as chosenTown,
+  limitNow,
   townFromSearch,
   yieldsTo,
 } from '../../js/core/map.js';
@@ -190,4 +191,28 @@ test('at a light, two side streets that get green together and cross paths do no
   );
   assert.ok(n.cr[left.id + '|' + right.id], 'the two turns cross');
   assert.notEqual(yieldsTo(left, right), yieldsTo(right, left));
+});
+
+for (const T of TOWNS)
+  test(`${T.de}: every speed limit on a real street is the one OpenStreetMap gives, with no invented 30 zone`, () => {
+    for (const seed of [1, 2, 3, 7, 42]) {
+      realTown(T.id, seed);
+      const conds = new Map((T.conds || []).map(([i, v, plate]) => ['q' + i, { v, plate }]));
+      for (const e of MAP.edgeList.filter((q) => /^q/.test(q.id))) {
+        const [, , , f, limit] = T.edges[+e.id.slice(1)];
+        assert.equal(e.limit, f & 2 ? 10 : limit, `${e.id} ${e.street}`);
+        assert.ok(!e.school && !e.temp, `${e.id} ${e.street}: invented school or works zone`);
+        const c = conds.get(e.id);
+        assert.deepEqual(e.cond ? { v: e.cond.v, plate: e.cond.plate } : null, c || null, `${e.id} ${e.street}`);
+      }
+    }
+  });
+
+test('a real time-limited 30 holds on a weekday daytime drive and not at night', () => {
+  const hanau = TOWNS.find((t) => t.id === 'hanau');
+  assert.ok(hanau.conds.length, 'Hanau has a real Mo-Fr 30 limit');
+  realTown('hanau', 1);
+  const e = MAP.edges['q' + hanau.conds[0][0]];
+  assert.equal(limitNow(e, { time: 'tag' }), 30);
+  assert.equal(limitNow(e, { time: 'nacht' }), e.limit);
 });

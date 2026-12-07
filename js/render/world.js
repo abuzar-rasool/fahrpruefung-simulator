@@ -2115,7 +2115,7 @@ export function buildWorld(scene) {
             }
           }
           if (e.cond) {
-            const t = ['l' + e.cond.v, e.cond.when === 'wet' ? 'zz:@wet' : 'zz:22-6 h'];
+            const t = ['l' + e.cond.v, e.cond.when === 'wet' ? 'zz:@wet' : 'zz:' + (e.cond.plate || '22-6 h')];
             const d = slot(e, a.outIdx, false);
             E(t, d);
             if (!e.town) edgeSign(e, a.outIdx, d, false, t, 0, 0, 0, true);

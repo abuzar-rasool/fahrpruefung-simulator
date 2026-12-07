@@ -35,6 +35,7 @@ test('the Offenbach town data has the shape the fidelity check reads, so new rea
     [
       'attribution',
       'centre',
+      'conds',
       'de',
       'edges',
       'en',

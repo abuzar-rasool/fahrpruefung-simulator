@@ -73,6 +73,8 @@ function projector(lat0, lon0) {
 function limitOf(tags, kind) {
   const m = String(tags.maxspeed || '');
   if (/^\d+$/.test(m)) return +m;
+  const both = [tags['maxspeed:forward'], tags['maxspeed:backward']].filter((v) => /^\d+$/.test(String(v || '')));
+  if (!m && both.length) return Math.min(...both.map(Number));
   if (m === 'DE:zone30' || m === 'DE:zone:30') return 30;
   if (m === 'DE:urban') return 50;
   if (m === 'walk' || m === 'DE:living_street') return 10;
@@ -87,8 +89,21 @@ function attrsOf(tags) {
   if (kind === 'zone' && limit >= 50) kind = 'town';
   if (kind === 'town' && limit <= 30 && hw === 'unclassified') kind = 'zone';
   const ow = tags.oneway === 'yes' || tags.oneway === '1' ? 1 : tags.oneway === '-1' ? -1 : 0;
-  return { kind, limit: vb ? 10 : limit, vb, name: tags.name || '', ow };
+  return { kind, limit: vb ? 10 : limit, vb, name: tags.name || '', ow, cond: condOf(tags) };
 }
+
+export function condOf(tags) {
+  const raw =
+    tags['maxspeed:conditional'] || tags['maxspeed:forward:conditional'] || tags['maxspeed:backward:conditional'];
+  const m = String(raw || '').match(/^(\d+)\s*@\s*\(?\s*(Mo-Fr|Mo-Sa)?\s*\(?\s*(\d\d):\d\d-(\d\d):\d\d\s*\)?\s*\)?$/);
+  if (!m) return null;
+  const from = +m[3];
+  const to = +m[4];
+  if (from < 5 || to > 22) return null;
+  return { v: +m[1], plate: (m[2] ? m[2] + '|' : '') + from + '-' + to + ' h', late: to >= 20 };
+}
+
+const condKey = (c) => (c ? c.v + c.plate : '');
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -299,7 +314,11 @@ export function splitDualJunctions(g) {
 }
 
 export function chains(g) {
-  const same = (s, t) => s.attr.kind === t.attr.kind && s.attr.limit === t.attr.limit && s.attr.vb === t.attr.vb;
+  const same = (s, t) =>
+    s.attr.kind === t.attr.kind &&
+    s.attr.limit === t.attr.limit &&
+    s.attr.vb === t.attr.vb &&
+    condKey(s.attr.cond) === condKey(t.attr.cond);
   const isKey = (n) => {
     if (n.segs.length !== 2 || n.edge || n.sig || n.split) return true;
     const [s, t] = n.segs;
@@ -472,6 +491,7 @@ export class Net {
         if (p.b !== id) p = flip(p);
         if (q.a !== id) q = flip(q);
         if (!!p.ow !== !!q.ow || (p.ow && p.ow !== q.ow) || !!p.dead !== !!q.dead) continue;
+        if (p.kind === q.kind && (p.limit !== q.limit || condKey(p.cond) !== condKey(q.cond))) continue;
         const lp = polyLen(p.pts);
         const lq = polyLen(q.pts);
         const main = lp >= lq ? p : q;
@@ -745,6 +765,7 @@ export function build(town, data) {
     names,
     nodes,
     edges,
+    conds: net.edges.flatMap((e, i) => (e.cond ? [[i, e.cond.v, e.cond.plate, e.cond.late ? 1 : 0]] : [])),
   };
 }
 
