@@ -12,7 +12,7 @@ from a layer below. ESLint checks every import; the layer rule is kept by review
 | Layer | Folder | Job | Must not touch |
 |---|---|---|---|
 | core | `js/core/` | Shared state (`SIM`, `DT`), math helpers, the event bus, the town generator and the traffic rules (right of way, signals) | DOM, three.js |
-| sim | `js/sim/` | The simulation: the player's car (`P`), AI traffic (`TR`), the examiner (`EX`), the demonstration driver (`AP`), right-of-way situations (`situations.js`), the basic tasks at a junction (`basictasks.js`), one drive step (`drive.js`) | DOM, three.js, input devices |
+| sim | `js/sim/` | The simulation: the player's car (`P`), AI traffic (`TR`), the examiner (`EX`), the demonstration driver (`AP`), right-of-way situations (`situations.js`), the queue beyond a junction (`jam.js`), the basic tasks at a junction (`basictasks.js`), one drive step (`drive.js`) | DOM, three.js, input devices |
 | input | `js/input/` | Keyboard and gamepad (`controls.js`), head tracking (`headtrack.js`), where the driver looks (`look.js`) | rendering, screens |
 | render | `js/render/` | three.js: the town (`world.js`), the scenery (`scenery.js`), light and weather (`env.js`), the cockpit, the camera (`view.js`) | screens |
 | audio | `js/audio/` | Engine and effects, the examiner's voice | screens |
@@ -150,6 +150,13 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   back off roads and pavements; `yardLamps` puts lamp poles in the test centre yard clear of its lane, bays and
   buildings; and `discGrid` keeps the building lookups fast with thousands of LoD2 parts. In real towns `genRoute`
   skips turns whose path is tighter than 1.5 m (`HAIRPIN`).
+- **A new situation at a junction:** short right-of-way scenes go into `SITUATIONS` in `js/sim/situations.js`.
+  The queue beyond a junction (`js/sim/jam.js`) is planned once per drive with its own seeded random source, placed
+  out of the driver's sight (on the route at least 60 m away, in free driving one junction further on), and held by
+  `jamHold` on its first car (at most `JAM_HOLD` seconds). If the exit road first comes into the driver's view
+  closer than their stopping distance, `JAM.lateAt` marks the junction and the examiner gives no queue fault there.
+  Every car obeys the room rule in `mustWait` (`exitFull` in `js/sim/traffic.js`): it waits before the junction
+  until the road beyond has room for it. The examiner judges it in `jamCheck`.
 - **A new junction or road feature:** the generator is `js/core/map.js`; the drawing is in `js/render/world.js`.
 - **A new setting:** add the default to `SIM.opt` in `js/core/state.js` and the control in `js/ui/settings.js`.
 

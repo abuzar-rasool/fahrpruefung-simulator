@@ -3,11 +3,13 @@ import { SIM } from '../core/state.js';
 import { busEmit } from '../core/events.js';
 import { AB, MAP, guessConn, limitNow, sigState, yieldsTo } from '../core/map.js';
 import { maybeStage } from './situations.js';
+import { JAM, JAM_SAY, jamAt, jamInit, jamLate, jamStep } from './jam.js';
 import { cornerStep, releaseRoads, startCornerTask } from './basictasks.js';
 import {
   TR,
   edgeS,
   endNode,
+  exitFull,
   laneClear,
   laneS,
   mkVeh,
@@ -108,6 +110,7 @@ export function exInit(mode, P) {
     trigNode: undefined,
     zebraTurnE: undefined,
   });
+  jamInit(mode, EX.plan);
 }
 export function exSay(de, en, icon) {
   EX.said = { de, en, icon: icon || '', t: EX.t };
@@ -2381,7 +2384,7 @@ function scenarioEvents() {
   if (!e.bikeStreet) EX.bsEdge = null;
   const n = P.apNode;
   const st = EX.plan[0];
-  if (n && EX.trigNode !== n && P.apDist > 34 && P.apDist < 48 && P.v > 4) {
+  if (n && EX.trigNode !== n && P.apDist > 34 && P.apDist < 48 && P.v > 4 && !jamAt(n)) {
     EX.trigNode = n;
     const arm = n.armOf[e.id];
     const path = st && st.node === n.id ? connFor(n, e, st.out) : guessConn(n, e, P.ind);
@@ -2676,6 +2679,7 @@ export function exStep(dt) {
   followCheck(dt);
   speedCheck(dt, abz);
   rowCheck();
+  jamCheck(dt);
   forcedBrakes();
   pedChecks();
   collisionCheck();
@@ -2700,4 +2704,122 @@ export function exSummary() {
   const cats = {};
   for (const f of EX.faults) if (f.sev > 0) cats[f.cat] = (cats[f.cat] || 0) + 1;
   return { good: c[0], light: c[1], severe: c[2], fatal: c[3], verdict, cats, time: EX.t, dist: EX.dist };
+}
+
+const JAM_NODES = ['light', 'prio', 'rvl'];
+const jamMargin = (c) => (c.in.zone || c.in.vb ? 3.5 : 5) + 0.5;
+const boxWord = (n) => (n.arms.length > 3 ? 'Kreuzung' : 'Einmündung');
+
+export function jamCheck(dt) {
+  const P = EX.P;
+  jamExplain();
+  const on = EX.task && !JAM.on ? null : jamStep(dt, P, EX.plan, EX.mode);
+  if (on) {
+    EX.seen.sit_jam = true;
+    JAM.sayAt = { node: on.node, t: EX.t };
+  }
+  const n = P.jx ? P.jx.node : P.apNode;
+  const c = P.jx ? P.conn : P.apConn;
+  if (!EX.started || EX.task || !n || !c || !JAM_NODES.includes(n.type) || (!P.jx && P.apDist > 30)) {
+    jamTimers(dt);
+    return;
+  }
+  const full = exitFull(P, c);
+  if (P.jx && P.jx.jamFull == null) P.jx.jamFull = full;
+  const depth = P.jx ? (P.s || 0) + P.len / 2 : -P.apDist;
+  const still = P.v < 0.3;
+  const red = n.type === 'light' && P.e && !P.jx && /^r/.test(sigState(n, P.e.id, TR.time, c.turn));
+  const inBox = !!P.jx && depth > jamMargin(c);
+  const overLine = n.type === 'light' && depth > 1 && !inBox && !red;
+  const entered = P.jx ? P.jx.jamFull : true;
+  if (tm('jam', full && still && entered && (inBox || overLine) && !jamLate(n), dt) > 1.5) jamFault(n, inBox);
+  jamBlockCheck(n, c, dt);
+  if (tm('jamwait', full && still && !P.jx && depth <= 1, dt) > 2) JAM.waitedAt = n;
+  jamPraise();
+}
+
+function jamTimers(dt) {
+  tm('jam', false, dt);
+  tm('jamwait', false, dt);
+  tm('jamblock', false, dt);
+  jamPraise();
+}
+
+function jamExplain() {
+  const L = EX.lastExit;
+  const at = JAM.sayAt;
+  if (!at) return;
+  const passed = !!L && L.node === at.node && L.t >= at.t;
+  if (!passed && JAM.waitedAt !== at.node) return;
+  JAM.sayAt = null;
+  if (SIM.help) exSay(JAM_SAY.de, JAM_SAY.en, 'i');
+}
+
+function jamFault(n, inBox) {
+  const P = EX.P;
+  JAM.faultAt = n;
+  if (!inBox) {
+    exFault(
+      'jamline',
+      1,
+      'FP',
+      'Bei stockendem Verkehr mit der Fahrzeugfront in den Kreuzungsbereich gerollt und dort gewartet – vor der Haltlinie warten (§ 11 Abs. 1 StVO)',
+      'Rolled the front of the car into the junction area while the traffic beyond was queuing, and waited there; wait before the stop line',
+      20,
+    );
+    return;
+  }
+  if (P.jx.jamF) return;
+  P.jx.jamF = true;
+  exFault(
+    'jam',
+    2,
+    'VB',
+    'Bei stockendem Verkehr in die ' +
+      boxWord(n) +
+      ' eingefahren und darin stehen geblieben (§ 11 Abs. 1 StVO: auch bei Grün oder mit Vorfahrt nicht einfahren, wenn man darin warten müsste)',
+    'Drove into the junction although the traffic beyond it was queuing, and stopped inside it (even on green or with right of way, wait before the junction)',
+    30,
+  );
+}
+
+function jamBlockCheck(n, c, dt) {
+  const P = EX.P;
+  const jx = P.jx;
+  const blocking =
+    !!jx &&
+    jx.jamF &&
+    !jx.jamB &&
+    P.v < 0.3 &&
+    TR.veh.some((W) => {
+      const wc = W.apNode === n ? W.apConn : null;
+      if (!wc || !W.waiting || W.v > 0.5 || W.apDist > 3 || wc.in === c.in) return false;
+      const r = n.cr[wc.id + '|' + c.id];
+      if (!r || P.s + P.len / 2 < r[0] - 1 || P.s - P.len / 2 > r[1]) return false;
+      if (n.type === 'light' && sigState(n, wc.in.id, TR.time, wc.turn) !== 'g') return false;
+      return !exitFull(W, wc);
+    });
+  if (tm('jamblock', blocking, dt) <= 3) return;
+  jx.jamB = true;
+  exFault(
+    'jamblock',
+    3,
+    'VB',
+    'Kreuzung blockiert: Wegen Ihres in der Kreuzung stehenden Fahrzeugs musste der Querverkehr warten (§ 11 Abs. 1 StVO, erhebliche Behinderung)',
+    'Blocked the junction: cross traffic had to wait because your car stood in it',
+    30,
+  );
+}
+
+function jamPraise() {
+  const L = EX.lastExit;
+  if (!JAM.waitedAt || !L || L.node !== JAM.waitedAt) return;
+  if (JAM.faultAt !== L.node)
+    exPraise(
+      'jamok',
+      'Bei Stau hinter der Kreuzung richtig davor gewartet, bis Platz war',
+      'Waited correctly before the junction until there was room beyond it',
+      60,
+    );
+  JAM.waitedAt = null;
 }

@@ -120,6 +120,12 @@ export function showReport() {
       good.has('turnok') || s.dist > 300,
     ],
     ['Kreisverkehr', 'Roundabout', /^rb/, good.has('rbok')],
+    [
+      'Stau hinter Kreuzung oder Ampel',
+      'Queue beyond a junction or lights',
+      /^jam/,
+      EX.seen.sit_jam || good.has('jamok'),
+    ],
     ['Vorbeifahren an Hindernissen, Engstelle', 'Passing obstacles, narrow section', /^narrow/, EX.seen.narrow],
     ['Haltestelle (Bus mit Warnblinklicht)', 'Bus stop', /^bus$/, EX.seen.bus],
     ['Fußgängerüberweg', 'Zebra crossing', /^zebra$/, good.has('zebraok')],
