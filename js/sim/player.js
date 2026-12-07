@@ -297,7 +297,7 @@ export function playerStep(dt, opt, ctl) {
   P.brakeDec = serviceBrake * traction * absPulse;
   P.tireLoad = sp > 1 ? demand / grip : 0;
   if (P.abs && ctl.rumble) ctl.rumble(0.25, 0.6, 90);
-  const resistance = 0.00029 * sp * sp + 0.11 + (opt.offroad ? 1.5 : 0) + overLim;
+  const resistance = 0.00029 * sp * sp + 0.11 + (opt.offroad ? 1.5 : 0) + (opt.kerb || 0) + overLim;
   const res = (resistance + (engineDrag + (P.hand ? 5 : 0)) * traction + P.brakeDec) * dt;
   if (opt.offroad && sp > 2 && ctl.rumble) ctl.rumble(0.5, 0.3, 120);
   let v = P.sv + a * traction * dt;
