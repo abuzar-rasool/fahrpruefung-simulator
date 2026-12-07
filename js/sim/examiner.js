@@ -20,7 +20,7 @@ import {
   spawnSiren,
   spawnZebraPed,
 } from './traffic.js';
-import { TYRE, kerbContact } from './kerb.js';
+import { TYRE, driveEntry, kerbState } from './kerb.js';
 import { driveDepth } from '../core/kerbs.js';
 
 export const OBST = [];
@@ -36,6 +36,7 @@ export function exInit(mode, P) {
     phase: 'drive',
     faults: [],
     cool: {},
+    kerbIn: null,
     timers: {},
     plan: mode === 'exam' ? MAP.route.map((s) => Object.assign({}, s)) : [],
     look: { mirror: -99, shL: -99, shR: -99 },
@@ -956,18 +957,12 @@ function slowCheck(dt, lim, k, abz) {
   EX.slowW = slowWindow();
   EX.slowWhy = {};
 }
-const KERB_ENTRY = (20 * Math.PI) / 180;
-function kerbAngle(w) {
-  const P = EX.P;
-  if (w.s == null) return Math.PI / 2;
-  const q = w.e.poly.at(w.s);
-  const a = Math.abs(wrapPi(P.h - Math.atan2(q.dz, q.dx)));
-  return Math.min(a, Math.PI - a);
-}
 export function kerbChecks() {
   const P = EX.P;
-  const w = kerbContact(P, EX.task && EX.task.corner ? EX.task.I.n : null).worst;
-  const entering = w.kind === 'drive' && kerbAngle(w) >= KERB_ENTRY;
+  const r = kerbState(P, EX.task && EX.task.corner ? EX.task.I.n : null);
+  const w = r.worst;
+  EX.kerbIn = driveEntry(P, r, EX.kerbIn);
+  const entering = w.kind === 'drive' && EX.kerbIn === w.k;
   EX.kerbGap = entering || w.kind === 'none' ? null : -(w.overlap + P.wid / 2 - TYRE.side);
   if (P.v <= 0.5 || w.overlap <= TYRE.touch) return;
   const paved = w.kind !== 'edge';
@@ -1022,7 +1017,10 @@ export function roadChecks(dt) {
   const bay = e.bay && loc.s > e.bay.s0 - 1 && loc.s < e.bay.s1 + 1 && loc.d * e.bay.side > 0;
   EX.wasBay = EX.inBay;
   EX.inBay = !!bay && far > -0.9;
-  if (P.jx) return;
+  if (P.jx) {
+    kerbChecks();
+    return;
+  }
   if (far > (bay ? 2.8 : e.sw ? e.sw + 0.8 + driveDepth(loc) : 2.6)) {
     exCrash('offroad', 'Abkommen von der Fahrbahn', 'Left the road');
     return;

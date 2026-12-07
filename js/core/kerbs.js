@@ -111,6 +111,15 @@ export function kerbAt(e, s, side) {
   return { kind: 'high', h: KERB.high, s0: s, s1: s, side };
 }
 
+export function kerbFlare(e, s, side) {
+  for (const k of e.lowered || []) {
+    if (k.side !== side || s < k.s0 - KERB.ramp || s > k.s1 + KERB.ramp) continue;
+    const out = Math.max(k.s0 - s, s - k.s1, 0) / KERB.ramp;
+    return { kind: k.kind, h: k.h + (KERB.high - k.h) * out, piece: k };
+  }
+  return { kind: 'high', h: KERB.high, piece: null };
+}
+
 export function loweredFree(e, s, side, margin) {
   const m = margin == null ? 0 : margin;
   return !(e.lowered || []).some((k) => (side == null || k.side === side) && s > k.s0 - m && s < k.s1 + m);
@@ -136,16 +145,21 @@ export function drivesAhead(e, idx, sFrom, dist) {
   return out.sort((a, b) => a.ahead - b.ahead);
 }
 
-function cornerLine(n, a, b) {
-  const ra = { x: -a.d.z, z: a.d.x };
-  const lb = { x: b.d.z, z: -b.d.x };
-  const wa = a.e.hw;
-  const wb = b.e.hw;
-  const R = { x: n.x + a.d.x * a.trim + ra.x * wa, z: n.z + a.d.z * a.trim + ra.z * wa };
-  const L = { x: n.x + b.d.x * b.trim + lb.x * wb, z: n.z + b.d.z * b.trim + lb.z * wb };
-  const X = lineX({ x: n.x + ra.x * wa, z: n.z + ra.z * wa }, a.d, { x: n.x + lb.x * wb, z: n.z + lb.z * wb }, b.d);
-  const ok = X && Math.abs(a.d.x * b.d.z - a.d.z * b.d.x) > 0.2 && Math.abs(X.t) < 40 && Math.abs(X.u) < 40;
-  return new Poly(bezQ(R, ok ? X : { x: (R.x + L.x) / 2, z: (R.z + L.z) / 2 }, L, 16));
+export function armKerb(a, w, side) {
+  const e = a.e;
+  const p = e.poly.at(a.end === 0 ? e.trimA : e.len - e.trimB);
+  const sg = a.end === 0 ? 1 : -1;
+  const d = { x: p.dx * sg, z: p.dz * sg };
+  return { x: p.x - d.z * w * side, z: p.z + d.x * w * side, d };
+}
+
+export function cornerCurve(a, b, wa, wb, steps) {
+  const R = armKerb(a, wa, 1);
+  const L = armKerb(b, wb, -1);
+  const X = lineX(R, R.d, L, L.d);
+  const ok =
+    X && Math.abs(R.d.x * L.d.z - R.d.z * L.d.x) > 0.2 && Math.abs(X.t + a.trim) < 40 && Math.abs(X.u + b.trim) < 40;
+  return bezQ(R, ok ? X : { x: (R.x + L.x) / 2, z: (R.z + L.z) / 2 }, L, steps);
 }
 
 export function cornerKerbs(n) {
@@ -158,7 +172,7 @@ export function cornerKerbs(n) {
       const b = n.arms[(i + 1) % K];
       if (!a.e.sw && !b.e.sw) continue;
       if (K === 2 && Math.abs(a.d.x * b.d.x + a.d.z * b.d.z) > 0.95) continue;
-      const poly = cornerLine(n, a, b);
+      const poly = new Poly(cornerCurve(a, b, a.e.hw, b.e.hw, 16));
       const out1 = -Math.sign(poly.project(n.x, n.z).d) || 1;
       out.push({ a: a.e, b: b.e, poly, out: out1 });
     }

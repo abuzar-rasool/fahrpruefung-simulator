@@ -15,6 +15,10 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
   onto the pavement at a crossing ramp is a serious fault. Touching the kerb during the reverse exercise is a flaw of
   the task. The corners used for reversing round a corner keep a normal high kerb, and parked cars keep driveways
   and ramps free.
+- Kerbs at junction corners now count too: driving over a corner onto the pavement fails the test, as on a straight
+  street. Turning into a driveway at walking pace is clean also while the car is still at a small angle. The corner
+  kerbs of real towns now meet the street kerbs where a street bends just before the junction (no more wedges or
+  steps), and the crossing ramps are drawn on the side of a parking bay too.
 - New name and look: **Glowlane – Fahrprüfung-Simulator (Klasse B)**. "Fahrsim" was too close to an existing
   driving-school simulator (see `docs/research/naming.md`). New logo and icons, and a calmer palette: graphite and
   night-navy with an ice-blue accent instead of the yellow, which was almost the same colour as the minor-fault orange.

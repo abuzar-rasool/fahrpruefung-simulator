@@ -107,8 +107,11 @@ Lower layers never import higher ones. When they need to reach up, they use one 
 - **Kerbs:** `planKerbs` (`js/core/kerbs.js`) runs when the town is built and lowers the kerb at zebras and where
   people cross at junctions (`e.lowered`, flush for bikes on bike-lane streets); `kerbAt(e, s, side)` says what the
   kerb is at a point. The car meets the kerb at its four tyres (`js/sim/kerb.js`): `kerbResist` holds a creeping car
-  at a high kerb, `kerbChecks` in the examiner judges touches and drive-overs. `drivesAhead` lists the driveways ahead
-  of a lane as right or left turns.
+  at a high kerb, `kerbChecks` in the examiner judges touches and drive-overs. A tyre keeps the kind of kerb it went
+  over until it is back on the road, so a car that came up a driveway is not judged for the high kerb beside it. In
+  junctions the corner kerbs count (`liveCorners`), except a corner that the traffic line itself cuts.
+  `cornerCurve` builds each corner kerb from the true ends of the street kerbs, for the drawing and the car alike.
+  `drivesAhead` lists the driveways ahead of a lane as right or left turns.
 - **A new setting:** add the default to `SIM.opt` in `js/core/state.js` and the control in `js/ui/settings.js`.
 
 ## Tests
