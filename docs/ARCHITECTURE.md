@@ -118,8 +118,12 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   into a front: door or shop front (OSM shops and cafés from the ground data), balconies on window columns, a front
   garden when the space up to the pavement is free of buildings, car parks and roads. Each front is added to the
   street's house row, so the clutter pass (`buildClutter`) treats it like a generated house; decals and garages skip
-  these fronts (`b.real`). Bus stops from OSM get shelters on the pavement. In real towns `genRoute` skips turns whose
-  path is tighter than 1.5 m (`HAIRPIN`).
+  these fronts (`b.real`). Bus stops from OSM get shelters on the pavement. The rules for where this scenery may
+  stand are in `js/render/placement.js`, so the tests run them against the town data: the fallback park skips a
+  street where its lawn would cover a real house, a road, a car park or water; map fences, walls and hedges are cut
+  back off roads and pavements; `yardLamps` puts lamp poles in the test centre yard clear of its lane, bays and
+  buildings; and `discGrid` keeps the building lookups fast with thousands of LoD2 parts. In real towns `genRoute`
+  skips turns whose path is tighter than 1.5 m (`HAIRPIN`).
 - **A new junction or road feature:** the generator is `js/core/map.js`; the drawing is in `js/render/world.js`.
 - **A new setting:** add the default to `SIM.opt` in `js/core/state.js` and the control in `js/ui/settings.js`.
 
