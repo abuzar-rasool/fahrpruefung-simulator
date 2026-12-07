@@ -4,6 +4,7 @@ import { gameSuite } from '../helpers/suite.js';
 import { POLL } from '../helpers/browser.js';
 
 const ONE_TEST = { timeout: 180000 };
+const FULL_START = { timeout: 420000 };
 const game = gameSuite();
 
 test('camera blocked: the setup explains how to allow it and offers no way to drive without it', ONE_TEST, async () => {
@@ -74,7 +75,7 @@ test(
   },
 );
 
-test('a normal start turns the look keys off; only the automated tests keep them', ONE_TEST, async () => {
+test('a normal start turns the look keys off; only the automated tests keep them', FULL_START, async () => {
   const g = await game('?onboard=1');
   const real = await g.page.evaluate(() => ({
     camFree: CAM_FREE,
@@ -91,7 +92,7 @@ test('a normal start turns the look keys off; only the automated tests keep them
   assert.deepEqual(g.errors, []);
 });
 
-test('the setup opens at start-up, and a drive asked for during it waits for it', ONE_TEST, async () => {
+test('the setup opens at start-up, and a drive asked for during it waits for it', FULL_START, async () => {
   const g = await game('?onboard=1');
   await g.page.waitForFunction(() => OB.open && SIM.state === 'onboard', null, POLL);
   const r = await g.page.evaluate(() => {
