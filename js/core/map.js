@@ -600,7 +600,7 @@ function realLayout(T, seed, h) {
   const M = MAP;
   const { R, rr, ch, shuf, N, E, inc } = h;
   const F = mulberry32(hashText(T.id));
-  T.nodes.forEach(([x, z, f], i) => N('Q' + i, x, z, f & 4 ? { type: 'deadend' } : null));
+  T.nodes.forEach(([x, z, f], i) => N('Q' + i, x, z, f & 4 ? { type: 'deadend', real: true } : { real: true }));
   T.edges.forEach(([a, b, kind, f, limit, name, sh], i) => {
     const raw = [{ x: T.nodes[a][0], z: T.nodes[a][1] }];
     for (let k = 0; k + 1 < sh.length; k += 2) raw.push({ x: sh[k], z: sh[k + 1] });
@@ -1144,7 +1144,7 @@ function buildGraph() {
       p0.z = q.z;
     }
     let lead = null;
-    if (!appr && turn === 'left' && !bike && ai.e.lanes && ai.e.lanes[ai.inIdx].length > 1) {
+    if (!appr && turn === 'left' && !bike && n.arms.length > 2 && ai.e.lanes && ai.e.lanes[ai.inIdx].length > 1) {
       lead = ai.lead || (ai.lead = mkLead(ai.e, ai.inIdx));
       const q = lead.at(lead.len);
       p0.x = q.x;

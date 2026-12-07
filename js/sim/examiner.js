@@ -858,7 +858,7 @@ function onExit(ev) {
         : 'Ran a red light: went straight or right from the left-turn lane while that light was red',
       5,
     );
-  if (c && jx.lnN > 1 && !jx.lane && !c.bike) {
+  if (c && n.type !== 'pass' && jx.lnN > 1 && !jx.lane && !c.bike) {
     if (c.turn === 'left' && jx.ln !== jx.lnN - 1)
       exFault(
         'einordnen',
