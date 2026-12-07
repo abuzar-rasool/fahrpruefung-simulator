@@ -4,7 +4,15 @@ import { busEmit } from '../core/events.js';
 import { AB, MAP, guessConn, limitNow, sigState, yieldsTo } from '../core/map.js';
 import { maybeStage } from './situations.js';
 import { TRAPS, closedConn, closuresOf } from '../core/closures.js';
-import { TRAP_BRAKE, TRAP_FAULT, TRAP_STOP, TRAP_TURN_ROUND, trapConfirm, trapOptions } from './signtrap.js';
+import {
+  TRAP_BRAKE,
+  TRAP_FAULT,
+  TRAP_STOP,
+  TRAP_TURN_ROUND,
+  freeTrapDice,
+  trapConfirm,
+  trapOptions,
+} from './signtrap.js';
 import { cornerStep, releaseRoads, startCornerTask } from './basictasks.js';
 import {
   TR,
@@ -94,7 +102,7 @@ export function exInit(mode, P) {
     slowHintT: null,
     stopT: 0,
     trap: null,
-    trapBook: { used: {}, lastT: null, quietT: 0 },
+    trapBook: { used: {}, lastT: null, quietT: 0, dice: null },
   });
 }
 export function exSay(de, en, icon) {
@@ -410,7 +418,7 @@ function routeStep(dt) {
   if (
     !st.said &&
     EX.dist > 3 &&
-    EX.t >= EX.trapBook.quietT &&
+    (EX.t >= EX.trapBook.quietT || P.apDist < Math.max(45, P.v * 5)) &&
     (onExitRamp || P.apDist <= Math.max(st.out === 'r1' ? 260 : 120, P.v * 9))
   ) {
     st.said = true;
@@ -501,10 +509,11 @@ function trapNow(n, inE, st) {
     book.used[key] = true;
     return options.find((o) => o.edge === closure.edge) || null;
   }
-  if (book.lastT != null && EX.t - book.lastT < TRAPS.freeGap) return null;
-  if (RNG() >= TRAPS.free) return null;
+  if (book.lastT != null) return null;
+  if (!book.dice) book.dice = freeTrapDice(MAP.seed || 0);
+  if (!book.dice.on || book.dice.R() >= TRAPS.free) return null;
   book.lastT = EX.t;
-  return pick(options);
+  return options[Math.floor(book.dice.R() * options.length)];
 }
 function sayTrap(st) {
   const P = EX.P;
@@ -512,13 +521,13 @@ function sayTrap(st) {
   if (!o) return false;
   st.said2 = true;
   st.calledAt = EX.t;
-  EX.trap = { ...o, node: P.apNode.id, inE: P.e.id, out: st.out, t: EX.t, confirmed: false, exitT: null };
+  EX.trap = { ...o, node: P.apNode.id, inE: P.e.id, out: st.out, t: EX.t, exitT: null };
   exSay(o.call[0], o.call[1], SIM.mode === 'exam' ? '' : o.call[2]);
   EX.said.until = st;
   return true;
 }
 export function trapHidesPlan() {
-  return !!EX.trap && EX.trap.exitT == null && !EX.trap.confirmed;
+  return !!EX.trap && EX.trap.exitT == null;
 }
 function trapExit(n, inE, outE) {
   const T = EX.trap;
@@ -544,10 +553,19 @@ function trapAfterExit(T, outE) {
     "Followed the traffic sign rather than the examiner's direction",
     5,
   );
-  if (T.confirmed) return;
   const say = trapConfirm(T, outE.id !== T.out ? 'new' : T.planTurn === 'straight' ? 'straight' : 'on');
   exSay(say[0], say[1], SIM.mode === 'exam' ? '' : '›');
   EX.trapBook.quietT = EX.t + 4.5;
+}
+function trapBusy(n) {
+  const P = EX.P;
+  return (
+    (!!EX.lead && EX.leadGap < 25) ||
+    TR.veh.some(
+      (w) => w.jn === n || (w.apNode === n && (w.apDist < 80 || w.apDist < w.v * 8)) || hyp(w.x - P.x, w.z - P.z) < 60,
+    ) ||
+    TR.peds.some((p) => hyp(p.x - P.x, p.z - P.z) < 25)
+  );
 }
 function trapWatch(dt) {
   const T = EX.trap;
@@ -571,17 +589,7 @@ function trapWatch(dt) {
     if (EX.t - T.t > 90) EX.trap = null;
     return;
   }
-  if (!P.jx && !T.confirmed && T.planTurn !== 'straight') {
-    const side = T.planTurn === 'left' ? -1 : 1;
-    if (P.ind === side || P.apDist < 8 || (P.apDist < 20 && P.v < 2.5)) {
-      T.confirmed = true;
-      const say = trapConfirm(T, T.planTurn);
-      exSay(say[0], say[1], SIM.mode === 'exam' ? '' : side < 0 ? '↰' : '↱');
-      EX.trapBook.quietT = EX.t + 4.5;
-    }
-  }
-  const busy =
-    TR.veh.some((w) => hyp(w.x - P.x, w.z - P.z) < 30) || TR.peds.some((p) => hyp(p.x - P.x, p.z - P.z) < 20);
+  const busy = trapBusy(n);
   if (tm('trapstop', !!P.jx && P.v < 0.3 && !busy, dt) > 3)
     exFault('trapstop', 1, 'GA', TRAP_STOP[0], TRAP_STOP[1], 30);
   const hard = P.acc < -6.5 && P.v > 1 && EX.leadGap > 25 && !busy && (!!P.jx || P.apDist < 50);
@@ -902,7 +910,7 @@ function onExit(ev) {
       );
   }
   const trap = trapExit(n, ev.inEdge, ev.outEdge);
-  routeOnExit(n, ev.inEdge, ev.outEdge, !!trap && (!trap.confirmed || trap.result === 'entered'));
+  routeOnExit(n, ev.inEdge, ev.outEdge, !!trap);
   if (trap) trapAfterExit(trap, ev.outEdge);
 }
 

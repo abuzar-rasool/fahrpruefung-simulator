@@ -1,16 +1,14 @@
 import { mulberry32 } from './util.js';
 
 export const TRAPS = {
-  second: 0.5,
-  gapSteps: 3,
-  gapMetres: 400,
+  chance: 0.3,
+  spread: Math.SQRT2 - 1,
   anlieger: 4,
   anliegerReal: 3,
   works: 0.5,
   turnban: 0.6,
   free: 0.4,
-  freeGap: 90,
-  weights: { noentry: 0.35, oneway: 0.35, turnban: 0.35, works: 0.3 },
+  weights: { noentry: 1, oneway: 1, turnban: 1, works: 1, anlieger: 0.5 },
 };
 export const CLOSURE_SIGN = { anlieger: 'nokfz', works: 'noveh' };
 const TURN_SIGN = {
@@ -270,33 +268,14 @@ function buildClosures(M) {
       ),
     );
   };
-  const pickSlot = (pool) => {
-    const anl = pool.filter((s) => s.kind === 'anlieger');
-    return anl.length ? shuffled(R, anl).concat(byKind(pool.filter((s) => s.kind !== 'anlieger'))) : byKind(pool);
-  };
-  const setTrap = (order) => {
-    for (const s of order) {
+  if ((Math.abs(M.seed) * TRAPS.spread) % 1 < TRAPS.chance)
+    for (const s of byKind(slots)) {
       const cl = apply({ ...s, trap: true });
       if (cl) {
         traps[s.node + '|' + s.inEdge] = cl;
-        return cl;
+        break;
       }
     }
-    return null;
-  };
-  const first = setTrap(pickSlot(slots));
-  if (first && R() < TRAPS.second) {
-    const far = slots.filter(
-      (s) =>
-        Math.abs(s.k - first.k) >= TRAPS.gapSteps &&
-        Math.abs(s.metres - first.metres) >= TRAPS.gapMetres &&
-        s.edge !== first.edge &&
-        !traps[s.node + '|' + s.inEdge],
-    );
-    const other = far.filter((s) => s.kind !== first.kind);
-    const order = byKind(other).concat(byKind(far.filter((s) => s.kind === first.kind)));
-    setTrap(order);
-  }
   const free = M.edgeList.filter((e) => closable(e, used) && !used.nodes.has(e.a) && !used.nodes.has(e.b));
   const loose = M.edgeList.filter((e) => closable(e, used));
   let left = M.info && M.info.town ? TRAPS.anliegerReal : TRAPS.anlieger;

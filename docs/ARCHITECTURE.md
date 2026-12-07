@@ -106,8 +106,9 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   traffic (`chooseNext`), staged situations, reroutes (`findPath`) and free driving never use them. `trafficInit`
   computes the closures and adds the works barriers (`closureProps`); `placeSigns` draws `closureSigns`. The
   examiner's side is in `js/sim/signtrap.js` (texts, the call, the options at a junction) and in `routeStep`
-  (`sayTrap`), `onExit` (`closed` fault, `trapExit`) and `trapWatch` (confirmation before a turn, stopping or hard
-  braking in the junction, turning round after a wrong-way entry). The frequencies are the `TRAPS` constants.
+  (`sayTrap`), `onExit` (`closed` fault, `trapExit`, the confirmation after the junction) and `trapWatch` (stopping
+  or hard braking in the junction without traffic, turning round after a wrong-way entry). The frequencies are the
+  `TRAPS` constants: at most one trap per route, chosen by the town number.
 - **A new setting:** add the default to `SIM.opt` in `js/core/state.js` and the control in `js/ui/settings.js`.
 
 ## Tests
