@@ -1,0 +1,114 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { MAP, buildMap } from '../../js/core/map.js';
+import { Poly, bezQ, hyp } from '../../js/core/util.js';
+import { EX, exInit, exLook, exStep } from '../../js/sim/examiner.js';
+import { P, playerReset } from '../../js/sim/player.js';
+import { TR, trafficInit, updatePlayerNav } from '../../js/sim/traffic.js';
+
+function realTown(id, seed) {
+  MAP.town = id;
+  MAP.seed = seed;
+  MAP.built = false;
+  buildMap();
+}
+
+test.after(() => {
+  MAP.town = null;
+});
+
+function multiLaneTurns() {
+  realTown('offenbach', 1);
+  const out = [];
+  for (const n of MAP.nodeList)
+    for (const a of n.arms) {
+      const e = a.e;
+      const lanes = e.lanes && a.canIn && e.lanes[a.inIdx];
+      if (!lanes || lanes.length < 2 || e.tl[a.inIdx] || e.lane[a.inIdx].len < 70) continue;
+      for (const c of n.connMap[e.id] || []) if (!c.bike && c.turn !== 'straight') out.push({ n, e, a, c, lanes });
+    }
+  return out;
+}
+
+function start(e, idx) {
+  playerReset(-9999, -9999, 0, 0);
+  trafficInit(P);
+  TR.veh.length = 0;
+  TR.peds.length = 0;
+  TR.parked.length = 0;
+  exInit('exam', P);
+  EX.started = true;
+  EX.faults = [];
+}
+
+function driveAlong(path, n, out, onStep) {
+  EX.plan = [{ node: n.id, out: out.id, said: true }];
+  const q0 = path.at(0);
+  playerReset(q0.x, q0.z, Math.atan2(q0.dz, q0.dx), 6);
+  P.hand = false;
+  for (let s = 0; s < path.len; s += 6 / 60) {
+    const q = path.at(s);
+    Object.assign(P, { x: q.x, z: q.z, h: Math.atan2(q.dz, q.dx), v: 6, sv: 6 });
+    if (onStep) onStep(s);
+    updatePlayerNav(P);
+    exStep(1 / 60);
+  }
+  return EX.faults.filter((f) => f.sev > 0).map((f) => f.code);
+}
+
+function turnPath(lane, c, from) {
+  const pts = [];
+  for (let s = Math.max(0, lane.len - from); s <= lane.len; s += 1) pts.push(lane.at(s));
+  const out = c.out.lane[c.outIdx];
+  for (const q of bezQ(lane.at(lane.len), { x: c.node.x, z: c.node.z }, out.at(0), 20)) pts.push(q);
+  for (let s = 1; s < 25; s++) pts.push(out.at(s));
+  return new Poly(pts);
+}
+
+test('Offenbach has streets with two lanes per direction, and a left turn there starts from the left lane', () => {
+  const turns = multiLaneTurns();
+  const lefts = turns.filter((t) => t.c.turn === 'left' && !t.c.appr);
+  assert.ok(lefts.length > 3, 'too few left turns from a multi-lane approach: ' + lefts.length);
+  for (const { c, lanes } of lefts) {
+    assert.ok(c.lead, c.id + ': no path into the left lane');
+    const end = c.lead.at(c.lead.len);
+    const left = lanes[lanes.length - 1];
+    const q = left.at(left.len);
+    assert.ok(hyp(end.x - q.x, end.z - q.z) < 0.5, c.id + ': the approach does not end in the left lane');
+  }
+});
+
+test('on a street with two lanes, turning left from the right-hand lane is an Einordnen fault', () => {
+  const { n, e, a, c } = multiLaneTurns().find((t) => t.c.turn === 'left' && !t.c.appr);
+  start(e, a.inIdx);
+  assert.ok(driveAlong(turnPath(e.lane[a.inIdx], c, 50), n, c.out).includes('einordnen'));
+});
+
+test('on a street with two lanes, turning left from the left-hand lane is no Einordnen fault', () => {
+  const { n, e, a, c } = multiLaneTurns().find((t) => t.c.turn === 'left' && !t.c.appr);
+  start(e, a.inIdx);
+  const lanes = e.lanes[a.inIdx];
+  assert.ok(!driveAlong(turnPath(lanes[lanes.length - 1], c, 50), n, c.out).includes('einordnen'));
+});
+
+test('changing lanes on a multi-lane street without indicator, mirror and shoulder check is a fault each', () => {
+  const { n, e, a, c } = multiLaneTurns().find((t) => t.c.turn === 'left' && !t.c.appr);
+  start(e, a.inIdx);
+  const lead = c.lead;
+  const faults = driveAlong(new Poly(lead.p.slice(0, Math.max(3, lead.p.length - 2))), n, c.out);
+  for (const code of ['lcInd', 'lcMir', 'lcSh']) assert.ok(faults.includes(code), code + ' missing in ' + faults);
+});
+
+test('changing lanes with indicator, mirror and shoulder check in time is no fault', () => {
+  const { n, e, a, c } = multiLaneTurns().find((t) => t.c.turn === 'left' && !t.c.appr);
+  start(e, a.inIdx);
+  const lead = c.lead;
+  const faults = driveAlong(new Poly(lead.p.slice(0, Math.max(3, lead.p.length - 2))), n, c.out, (s) => {
+    P.ind = -1;
+    if (Math.round(s * 10) % 20 === 0) {
+      exLook('mirror');
+      exLook('shL');
+    }
+  });
+  for (const code of ['lcInd', 'lcMir', 'lcSh']) assert.ok(!faults.includes(code), code + ' in ' + faults);
+});
