@@ -513,7 +513,8 @@ function turnIntoDrive(lead, off, lock) {
   SIM.opt.wheelDeg = 900;
   SIM.opt.steerSens = 1;
   const e = quietStreet();
-  const d = addDrive(MAP, e, e.trimA + e.core.len / 2, 1);
+  let d = null;
+  for (let s = e.trimA + e.core.len / 2; !d; s += 2) d = addDrive(MAP, e, s, Math.sign(lock));
   const lane = e.lane[0];
   const at = lane.project(d.x, d.z).s;
   const q = lane.at(at - 12);
@@ -540,6 +541,8 @@ test('turning into a driveway from the lane at walking pace is clean, also while
     [4, -0.5, 0.85],
     [3, 0, 0.85],
     [2, 0.5, 0.7],
+    [3, 0, -1],
+    [5, 0, -0.8],
   ]) {
     assert.ok(
       turnIntoDrive(lead, off, lock),
@@ -548,6 +551,23 @@ test('turning into a driveway from the lane at walking pace is clean, also while
     assert.deepEqual(kerbFaults(), [], `lead ${lead} m, ${off} m, lock ${lock}`);
     assert.equal(EX.crash, null);
   }
+});
+
+test('backing out of a driveway into the street at walking pace is clean', () => {
+  assert.ok(turnIntoDrive(3, 0, 1), 'the car did not get into the driveway');
+  const e = P.e;
+  run(1, { brake: 1 });
+  P.gear = 'R';
+  let out = false;
+  for (let i = 0; i < 12 * 60 && !out; i++) {
+    driveStep(DT, { pad: { steer: 0, wheel: true } }, null);
+    const l = locate(P.x, P.z);
+    out = !!l && l.e === e && l.dist < e.hw - 2;
+  }
+  assert.ok(out, 'the car did not get back onto the street');
+  assert.ok(P.v < ms(10));
+  assert.deepEqual(kerbFaults(), []);
+  assert.equal(EX.crash, null);
 });
 
 test('turning in too late misses the driveway, and the front tyre going over the high kerb next to it fails the test', () => {
@@ -589,6 +609,111 @@ test('driving straight over a junction corner onto the pavement fails the test, 
   }
 });
 
+function cutCorner(c, cut) {
+  const pts = [];
+  for (let s = 0; s <= c.poly.len; s += 0.25) {
+    const p = c.poly.at(s);
+    const k = cut * Math.sin((Math.PI * s) / c.poly.len);
+    pts.push({ x: p.x - p.dz * k, z: p.z + p.dx * k });
+  }
+  return new Poly(pts);
+}
+
+function turnAlong(path) {
+  EX.faults = [];
+  EX.cool = {};
+  EX.crash = null;
+  EX.task = null;
+  let most = -Infinity;
+  for (let s = 0; s <= path.len; s += 0.05) {
+    const p = path.at(s);
+    const h = Math.atan2(p.dz, p.dx);
+    playerReset(p.x + Math.cos(h) * CAR.cRear, p.z + Math.sin(h) * CAR.cRear, h, 3);
+    P.hand = false;
+    updatePlayerNav(P);
+    P.navEv.length = 0;
+    most = Math.max(most, worst().overlap);
+    roadChecks(DT);
+  }
+  return most;
+}
+
+function lightCut(c) {
+  let lo = 0;
+  let hi = 3;
+  if (turnAlong(cutCorner(c, hi)) <= 0.1) return null;
+  for (let i = 0; i < 30; i++) {
+    const mid = (lo + hi) / 2;
+    const most = turnAlong(cutCorner(c, mid));
+    if (most <= 0.1) lo = mid;
+    else if (most >= 0.4) hi = mid;
+    else return mid;
+  }
+  return null;
+}
+
+test('cutting the corner kerb a little on an ordinary right turn is a kerb touch, and cutting it deep fails the test', () => {
+  for (const id of [undefined, 'offenbach', 'hanau']) {
+    if (id) realTown(id, 7);
+    else exam(7);
+    TR.veh.length = 0;
+    TR.peds.length = 0;
+    TR.parked.length = 0;
+    let tried = 0;
+    for (const n of MAP.nodeList) {
+      if (n.type === 'roundabout' || n.arms.length < 3 || tried >= 3) continue;
+      for (const from in n.connMap)
+        for (const c of n.connMap[from]) {
+          if (c.turn !== 'right' || c.bike || !MAP.edges[from].sw || !c.out.sw || tried >= 3) continue;
+          const cut = lightCut(c);
+          if (cut == null) continue;
+          const where = `${id || 'generated'} ${n.id} ${from}>${c.out.id}`;
+          turnAlong(cutCorner(c, cut));
+          assert.deepEqual(kerbFaults(), ['kerbTouch1'], where);
+          turnAlong(cutCorner(c, cut + 1));
+          assert.ok(kerbFaults().includes('kerb3'), `${where}: faults ${kerbFaults()}`);
+          tried++;
+        }
+    }
+    assert.equal(tried, 3, id || 'generated');
+  }
+});
+
+test('outside the basic tasks a car creeping against a junction corner comes to rest at the kerb and does not climb it', () => {
+  for (const id of [undefined, 'offenbach', 'hanau']) {
+    if (id) realTown(id, 7);
+    else exam(7);
+    let tried = 0;
+    for (const n of MAP.nodeList) {
+      if (n.type === 'roundabout' || n.arms.length < 3) continue;
+      const k = cornerAhead(n);
+      if (!k) continue;
+      const h = Math.atan2(k.uz, k.ux);
+      const back = CAR.L - CAR.cRear + 0.6;
+      EX.faults = [];
+      EX.cool = {};
+      EX.task = null;
+      playerReset(k.m.x - Math.cos(h) * back, k.m.z - Math.sin(h) * back, h, 0);
+      P.hand = false;
+      TR.veh.length = 0;
+      TR.peds.length = 0;
+      TR.parked.length = 0;
+      updatePlayerNav(P);
+      P.navEv.length = 0;
+      run(8);
+      const w = worst();
+      const where = `${id || 'generated'} ${n.id}`;
+      assert.ok(P.jx, where);
+      assert.ok(w.overlap > TYRE.touch && w.overlap < TYRE.over, `${where}: tyre ${w.overlap.toFixed(2)} m over`);
+      assert.equal(w.s, null, `${where}: not at the corner kerb`);
+      assert.ok(P.v < 0.05, `${where}: still moving`);
+      assert.ok(!kerbFaults().includes('kerb3'), where);
+      if (++tried >= 3) break;
+    }
+    assert.equal(tried, 3, id || 'generated');
+  }
+});
+
 test('the traffic lines through every junction keep the tyres off the corner kerbs, in generated and real towns', () => {
   for (const [id, seed] of [
     [undefined, 7],
@@ -623,21 +748,21 @@ test('the traffic lines through every junction keep the tyres off the corner ker
   }
 });
 
-test('the reference line for reversing round a corner keeps every tyre off the kerb, also at the odd corner Q6 in Hanau', () => {
+test('the reference line for reversing round a corner keeps every tyre off the kerb at every site, also at the odd corner Q6 in Hanau', () => {
+  let sawQ6 = 0;
   for (const [id, seed] of [
+    ['hanau', 1],
     ['hanau', 3],
     ['hanau', 6],
+    ['offenbach', 1],
     ['offenbach', 3],
-    [undefined, 7],
+    ['offenbach', 6],
+    ...SEEDS.map((seed) => [undefined, seed]),
   ]) {
     if (id) realTown(id, seed);
     else town(seed);
     const sites = cornerSites();
-    if (id === 'hanau')
-      assert.ok(
-        sites.some((q) => q.node === 'Q6'),
-        `hanau ${seed} has no site at Q6`,
-      );
+    if (id === 'hanau' && sites.some((q) => q.node === 'Q6')) sawQ6++;
     for (const q of sites) {
       const I = siteInfo(q);
       let most = -Infinity;
@@ -653,6 +778,7 @@ test('the reference line for reversing round a corner keeps every tyre off the k
       );
     }
   }
+  assert.ok(sawQ6 > 0, 'no Hanau town has a site at Q6');
 });
 
 test('the corner kerb meets the kerb of each street, also where a real street bends just before the junction', () => {
