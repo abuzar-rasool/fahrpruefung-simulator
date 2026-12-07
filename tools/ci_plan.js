@@ -12,9 +12,9 @@ const RULES = [
   { match: (f) => f === 'test/e2e/durations.json', e2e: 'none', why: 'shard times (checked by a logic test)' },
   { match: (f) => /^test\/(unit|integration)\//.test(f), e2e: 'none', why: 'logic test' },
   {
-    match: (f) => /^test\/fingerprints\//.test(f),
+    match: (f) => /^test\/(fingerprints|fidelity)\//.test(f),
     e2e: 'none',
-    why: 'stored fingerprints of towns, drives and graphics',
+    why: 'stored fingerprints and map fidelity data',
   },
   { match: (f) => /\.md$/.test(f) || f.startsWith('docs/'), e2e: 'none', why: 'documentation' },
   {
@@ -28,7 +28,7 @@ const RULES = [
   { match: (f) => f.startsWith('tools/ht-recordings/'), e2e: 'none', why: 'head-tracking recordings' },
   {
     match: (f) =>
-      /^tools\/(botdrive|testbot|drivelog|htreplay|ht_e2e|graphics-bench|build_signs|phrases|fingerprint|views)\.js$/.test(
+      /^tools\/(botdrive|testbot|drivelog|htreplay|ht_e2e|graphics-bench|build_signs|phrases|fingerprint|views|fidelity)\.js$/.test(
         f,
       ),
 

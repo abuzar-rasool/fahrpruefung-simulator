@@ -45,6 +45,8 @@ test('CI: docs, logic tests, lint settings and developer tools run no browser te
     'tools/fingerprint.js',
     'tools/views.js',
     'test/fingerprints/towns.json',
+    'tools/fidelity.js',
+    'test/fidelity/offenbach-baseline.json',
   ])
     assert.deepEqual(browserFiles([f]), [], f);
 });
