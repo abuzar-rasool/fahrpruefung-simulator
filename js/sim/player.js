@@ -274,7 +274,7 @@ export function playerStep(dt, opt, ctl) {
       const against = P.wheel * steerIn < -0.04;
       const rate = (0.6 + KEY_STEER.rate / (1 + (sp / 8) * (sp / 8))) * ramp * (opt.sens || 1);
       if (opt.turnCurvature != null) {
-        const follow = clamp(wheelForCurvature(opt.turnCurvature, sp, load), -WHEEL_MAX, WHEEL_MAX);
+        const follow = clamp(wheelForCurvature(opt.turnCurvature, sp, load), -lim, lim);
         P.wheel += clamp(follow - P.wheel, -TURN_HELP.rate * dt, TURN_HELP.rate * dt);
       } else {
         P.wheel += steerIn * (against ? Math.max(rate, 2.4 + sp * 0.12) : rate) * dt;

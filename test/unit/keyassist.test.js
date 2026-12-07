@@ -143,7 +143,7 @@ test('a right key held through a 90 degree junction follows the turn without tou
   const { n, c } = rightTurn();
   const inEdge = MAP.edgeList.find((e) => n.connMap[e.id] && n.connMap[e.id].includes(c));
   const start = c.poly.at(1.5);
-  playerReset(start.x, start.z, Math.atan2(start.dz, start.dx), 3.5);
+  playerReset(start.x, start.z, Math.atan2(start.dz, start.dx), 4.5);
   P.gear = 'D';
   P.hand = false;
   P.lastEdge = inEdge;
@@ -180,4 +180,24 @@ test('turn help is only for keys: a stick, wheel or mouse gets no curve to follo
   assert.equal(turnCurvatureFor({ ...KEYS, right: true }), null);
   SIM.opt.keyAssist = true;
   assert.equal(turnCurvatureFor(KEYS), null, 'no key held');
+});
+
+test('turn help never corners harder than 4.1 m/s2, so a fast held turn cannot cause the cornering-speed fault', () => {
+  freshDrive();
+  const { n, c } = rightTurn();
+  const inEdge = MAP.edgeList.find((e) => n.connMap[e.id] && n.connMap[e.id].includes(c));
+  const start = c.poly.at(1.5);
+  playerReset(start.x, start.z, Math.atan2(start.dz, start.dx), 30 / 3.6);
+  P.gear = 'D';
+  P.hand = false;
+  P.lastEdge = inEdge;
+  updatePlayerNav(P);
+  let worst = 0;
+  for (let i = 0; i < 1.5 / DT && P.jx; i++) {
+    P.throttle = 0.3;
+    const before = P.h;
+    driveStep(DT, { ...KEYS, right: true }, null);
+    worst = Math.max(worst, Math.abs(wrapPi(P.h - before) / DT) * Math.abs(P.sv));
+  }
+  assert.ok(worst <= 4.1, `${worst.toFixed(2)} m/s2`);
 });
