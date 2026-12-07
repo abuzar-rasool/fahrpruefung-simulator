@@ -8,8 +8,8 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **More traffic in town, like a normal weekday.** The moving cars now stay around you: they come in 160–450 m
   away, out of sight, and leave when they are more than 540 m behind you, instead of being spread over the whole map.
   How many there are depends on the roads near you: most on main roads, fewer in 30 zones, a few oncoming cars on the
-  Landstraße. In town you now meet about one and a half times as many moving cars as before in the generated towns
-  and about three times as many in Offenbach and Hanau. The Autobahn keeps its own traffic.
+  Landstraße. In town you now meet about one and a half to two times as many moving cars as before in the generated
+  towns and about two and a half to three times as many in Offenbach and Hanau. The Autobahn keeps its own traffic.
 - **Random traffic is normal or busy**, never light. Light traffic can still be chosen in the settings.
 - New name and look: **Glowlane – Fahrprüfung-Simulator (Klasse B)**. "Fahrsim" was too close to an existing
   driving-school simulator (see `docs/research/naming.md`). New logo and icons, and a calmer palette: graphite and
