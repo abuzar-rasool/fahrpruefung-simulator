@@ -3,7 +3,16 @@ import assert from 'node:assert/strict';
 import { MAP, START, cornerSites, locate } from '../../js/core/map.js';
 import { SIM } from '../../js/core/state.js';
 import { Poly, mulberry32, ms, setRng } from '../../js/core/util.js';
-import { KERB, addDrive, cornerKerbs, drivesAhead, kerbAt, loweredFree, planKerbs } from '../../js/core/kerbs.js';
+import {
+  KERB,
+  addDrive,
+  cornerKerbs,
+  drivesAhead,
+  kerbAt,
+  loweredFree,
+  mouthExt,
+  planKerbs,
+} from '../../js/core/kerbs.js';
 import { crossingPeds } from '../../js/sim/situations.js';
 import { TR, trafficInit, updatePlayerNav } from '../../js/sim/traffic.js';
 import { EX, exLook, roadChecks } from '../../js/sim/examiner.js';
@@ -835,7 +844,12 @@ test('the corner kerb meets the kerb of each street, also where a real street be
           [c.a, ends[0]],
           [c.b, ends[1]],
         ]) {
-          const kerbEnds = [e.core.offset(e.hw).p, e.core.offset(-e.hw).p].flatMap((q) => [q[0], q[q.length - 1]]);
+          const kerbEnds = [1, -1].flatMap((side) =>
+            [mouthExt(e, 0, side), e.core.len - mouthExt(e, 1, side)].map((s) => {
+              const q = e.core.at(s);
+              return { x: q.x - q.dz * side * e.hw, z: q.z + q.dx * side * e.hw };
+            }),
+          );
           const off = Math.min(...kerbEnds.map((q) => Math.hypot(q.x - p.x, q.z - p.z)));
           assert.ok(off < 0.02, `${id || 'generated'} ${n.id}/${e.id}: ${off.toFixed(2)} m off`);
         }
