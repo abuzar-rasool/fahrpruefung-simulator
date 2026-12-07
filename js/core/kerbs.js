@@ -7,6 +7,7 @@ const EXERCISE_CLEAR = 15;
 export const DESIGN_CAR = { wheelbase: 2.63, track: 0.8, turn: 3.9 };
 export const CORNER_FIT = { pull: 2, bulge: 0.75, room: 0.2, slack: 0.03, ease: 0.02, run: 8, reach: 3 };
 const NO_FIT = { ea: 0, eb: 0, push: 0, away: null };
+const ARM_FIT = new WeakMap();
 const FIT_STEPS = (() => {
   const out = [];
   for (const ea of [0, 0.5, 1, 1.5, 2])
@@ -164,7 +165,7 @@ export function armKerb(a, w, side, ext = 0) {
   return { x: p.x - d.z * w * side, z: p.z + d.x * w * side, d };
 }
 
-export function cornerCurve(a, b, wa, wb, steps, fit = NO_FIT) {
+export function cornerCurve(a, b, wa, wb, steps, fit = ARM_FIT.get(a) || NO_FIT) {
   const R = armKerb(a, wa, 1, fit.ea);
   const L = armKerb(b, wb, -1, fit.eb);
   const X = lineX(R, R.d, L, L.d);
@@ -338,6 +339,7 @@ export function cornerFits(n) {
         .find((f, k) => (k === 0 || step.push) && cornerOverlap(n, i, f, wheels, need) <= need);
       if (fit) {
         fits[i] = fit;
+        ARM_FIT.set(a, fit);
         break;
       }
     }
@@ -359,6 +361,7 @@ export function mouthExt(e, end, side) {
 
 export function cornerKerbs(n) {
   if (n.kerbs) return n.kerbs;
+  cornerFits(n);
   const out = [];
   const K = n.arms.length;
   if (n.type !== 'roundabout' && K >= 2)
@@ -367,7 +370,7 @@ export function cornerKerbs(n) {
       const b = n.arms[(i + 1) % K];
       if (!a.e.sw && !b.e.sw) continue;
       if (K === 2 && Math.abs(a.d.x * b.d.x + a.d.z * b.d.z) > 0.95) continue;
-      const poly = new Poly(cornerCurve(a, b, a.e.hw, b.e.hw, 16, cornerFits(n)[i]));
+      const poly = new Poly(cornerCurve(a, b, a.e.hw, b.e.hw, 16));
       const out1 = -Math.sign(poly.project(n.x, n.z).d) || 1;
       out.push({ a: a.e, b: b.e, poly, out: out1 });
     }

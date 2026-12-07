@@ -121,7 +121,7 @@ test('a corner that already leaves room keeps exactly its old kerb', () => {
         if (K === 2 && Math.abs(a.d.x * b.d.x + a.d.z * b.d.z) > 0.95) continue;
         const kerb = kerbs[k++];
         if (fitted(fits[i])) continue;
-        assert.deepEqual(kerb.poly.p, new Poly(cornerCurve(a, b, a.e.hw, b.e.hw, 16)).p);
+        assert.deepEqual(kerb.poly.p, new Poly(cornerCurve(a, b, a.e.hw, b.e.hw, 16, { ea: 0, eb: 0, push: 0 })).p);
         for (const [arm, end] of [
           [a, a.end],
           [b, b.end],
