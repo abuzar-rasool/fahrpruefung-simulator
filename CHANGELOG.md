@@ -41,6 +41,12 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
   junction (StVO §12).
 - The demonstration driver commits to a junction with lights only after the stop line, and repeats the shoulder
   check while it waits to turn and while it rolls through a wide junction until it starts to steer.
+- The examiner card shows a short form of each direction in big type ("Nächste Kreuzung rechts",
+  "Kreisverkehr: 2. Ausfahrt"), with the second turn of a pair on a small line under it; the voice still says the
+  full sentence. The test drive shows only the words, as a real examiner gives no arrow.
+- Mistakes show as short game-style cards under the examiner card: a coloured stripe and icon for how bad it is, a
+  title of two to five words ("Schulterblick vergessen"), and one small line with the kind of fault. At most two cards
+  show at once; serious mistakes stay longer, and the same mistake twice counts up (×2) instead of adding a card.
 
 ### Added
 - A loading screen with a real picture of the town and real progress. One key or click continues and turns the
@@ -58,8 +64,28 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - In a real town each route number picks a different part of town, school street and stop sign, so two drives share
   about 40 % of their turns (issue #55). The same number still gives the same route.
 - The car body leans out of bends, and braking moves weight to the front wheels so the car turns in more sharply.
+- The real towns start at the real test centres. In Offenbach the car waits in a bay in the yard of the test centre
+  and leaves through its gate onto Rowentastraße, which now exists in the game and meets Waldstraße at the traffic
+  lights; the lights at Waldstraße / Eberhard-von-Rochow-Straße are back too. In Hanau the car waits on the yard's
+  one-way loop and leaves through the exit gate onto the B 45, opposite Ostheimer Straße.
+- Real buildings in the real towns: in the whole game area of Offenbach and Hanau the generated houses are replaced
+  by the measured 3D building models of Hessen (LoD2, with their real flat, gable and hip roofs, about 4,600 and 5,200
+  building parts), with window rows on houses and offices and cladding on halls. The ground between them follows
+  OpenStreetMap: car parks, yards, service roads, parks, woods, trees, tree rows, fences and hedges. Draw calls and
+  frame time stay at today's level.
+- The test centres have their real shapes, a plain "PRÜFSTELLE" sign, flagpoles, a yard with parking bays, and in
+  Hanau the hall, roller doors, fence and gates.
+- Street name signs in the real towns show the real street names.
+- Real-town streets look lived-in: the street side of each real building gets a door with a house number, shop
+  fronts with awnings and generic signs where OpenStreetMap has a shop or café (and on commercial buildings along
+  main streets), balconies on some houses, chimneys, brick and plaster facades, front gardens with hedges, fences and
+  bins where there is room, and bus shelters at the real bus stops.
+
 - The emergency vehicle with blue lights now sounds a two-tone siren (Martinshorn, issue #59). It is louder when the
   vehicle is near, comes from its side, stops when the vehicle is gone and follows the Sound setting.
+### Fixed (real towns)
+- A route could ask for a right turn that is sharper than a car can drive (Buchhügelallee into Spessartring in
+  Offenbach); real-town routes now skip turns with a radius under 1.5 m.
 
 ### Fixed
 - The indicator turned off after a small steer: about 63° of wheel and back was enough, so a lane change or a
