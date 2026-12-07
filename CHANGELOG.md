@@ -5,6 +5,16 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ## Unreleased
 
 ### Changed
+- **Kerbs like in a real town.** The kerb is high (13 cm) everywhere, and lowered at every driveway (each garage
+  now has one), at both sides of zebra crossings and where people cross at junctions (flush on streets with a bike
+  lane). The car meets the kerb with its tyres: creeping against a high kerb stops the car, gas takes it over, and
+  the other gear or steering away always gets it off again, so it never hangs on the kerb edge. A paved pavement no
+  longer drags the car like grass, which held the car on the pavement in the reverse exercise.
+- Driving over a high kerb onto the pavement now fails the test, as in the real exam; a light touch stays a minor
+  fault. Crossing the lowered kerb of a driveway is fine at walking pace and a minor fault above 10 km/h; driving
+  onto the pavement at a crossing ramp is a serious fault. Touching the kerb during the reverse exercise is a flaw of
+  the task. The corners used for reversing round a corner keep a normal high kerb, and parked cars keep driveways
+  and ramps free.
 - New name and look: **Glowlane – Fahrprüfung-Simulator (Klasse B)**. "Fahrsim" was too close to an existing
   driving-school simulator (see `docs/research/naming.md`). New logo and icons, and a calmer palette: graphite and
   night-navy with an ice-blue accent instead of the yellow, which was almost the same colour as the minor-fault orange.
