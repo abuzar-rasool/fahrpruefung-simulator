@@ -3,6 +3,7 @@ import { illuminanceToScene } from './light.js';
 import { MODELS_PROPS } from '../data/models_props.js';
 import { TAU, hyp, mulberry32 } from '../core/util.js';
 import { AB, MAP, kerbFree, realTown } from '../core/map.js';
+import { addDrive } from '../core/kerbs.js';
 import { TR, setKerbCheck } from '../sim/traffic.js';
 import { OBST } from '../sim/examiner.js';
 import { Batch, VR, W3, vehStyle, wr } from './world.js';
@@ -1437,7 +1438,7 @@ export function buildScenery(scene) {
   };
   const isDrive = (o) => o.kind === 'drive';
   const onDrive = (name, q) => {
-    if (!SCENERY.drives.length || name === 'garage' || q.drive) return false;
+    if (!SCENERY.drives.length || name === 'garage' || q.drive || q.y > OVERHEAD) return false;
     const F = propFoot(name, q);
     return !!(F && occFind(F, 0.05, isDrive));
   };
@@ -2798,6 +2799,34 @@ export function buildScenery(scene) {
       G.plain.box(P, a - T / 2, a + T / 2, corner ? hd - T / 2 : hd, f, y0, H);
     }
   }
+  function pavementCrossing(e, d) {
+    const at = (s, off) => {
+      const q = e.poly.at(s);
+      return [q.x - q.dz * d.side * off, q.z + q.dx * d.side * off];
+    };
+    const half = d.w / 2;
+    const P2 = [
+      at(d.s - half, e.hw),
+      at(d.s + half, e.hw),
+      at(d.s + half, e.hw + e.sw + 1),
+      at(d.s - half, e.hw + e.sw + 1),
+    ];
+    occAdd(P2, 'drive', 'drive');
+    SCENERY.drives.push({ P: P2 });
+  }
+  function loweredKerbsClear() {
+    for (const e of M.edgeList)
+      for (const k of e.lowered || []) {
+        if (k.kind === 'drive') continue;
+        const at = (s, off) => {
+          const q = e.poly.at(s);
+          return [q.x - q.dz * k.side * off, q.z + q.dx * k.side * off];
+        };
+        const P2 = [at(k.s0, e.hw), at(k.s1, e.hw), at(k.s1, e.hw + e.sw), at(k.s0, e.hw + e.sw)];
+        occAdd(P2, 'drive', 'ramp');
+        SCENERY.drives.push({ P: P2 });
+      }
+  }
   function frontGarden(G, b, P, W, ry, hw, hd, da) {
     const f0 = hd + b.front - b.sd - 0.35;
     const kind = R2();
@@ -2845,6 +2874,8 @@ export function buildScenery(scene) {
     }
   }
 
+  const garageC = [0xffffff, 0xf1ece2, 0xe6e8ea, 0xeadfcf];
+  const bikeC = [0xd23a2a, 0x2a62c4, 0x222222, 0xe0e0e0, 0x2f7d4a];
   for (const row of rows) {
     if (row.e.kind === 'main') continue;
     for (let i = 0; i < row.list.length; i++) {
@@ -2864,9 +2895,14 @@ export function buildScenery(scene) {
         blds.some(gx, gz, 0, (o) => hyp(o.x - gx, o.z - gz) < o.r * 0.6)
       )
         continue;
-      put('garage', gx, gz, Math.atan2(b.fx, b.fz), { c: pick([0xffffff, 0xf1ece2, 0xe6e8ea, 0xeadfcf]) });
-      OBST.push({ x: gx, z: gz, hl: 1.5, hw: 3, c: b.ax, s: b.az });
+      const colour = pick(garageC);
+      const bike = R2() < 0.35 ? { da: rr(-0.6, 0.6), ry: rr(-0.2, 0.2), c: pick(bikeC) } : null;
       const fb = b.dp / 2 + b.front - b.sd;
+      const drive = addDrive(M, row.e, (b.s1 + nx.s0) / 2, row.side);
+      if (!drive) continue;
+      pavementCrossing(row.e, drive);
+      put('garage', gx, gz, Math.atan2(b.fx, b.fz), { c: colour });
+      OBST.push({ x: gx, z: gz, hl: 1.5, hw: 3, c: b.ax, s: b.az });
       shared.plain.color(0xa8a49c);
       shared.plain.quad(
         P(a - 1.45, fb, 0.045),
@@ -2883,15 +2919,13 @@ export function buildScenery(scene) {
         occAdd(D, 'drive', 'drive');
         SCENERY.drives.push({ P: D });
       }
-      if (R2() < 0.35) {
-        const q = P(a + rr(-0.6, 0.6), (fb + fFront) / 2, 0);
-        put('bicycle', q[0], q[2], Math.atan2(b.fx, b.fz) + Math.PI / 2 + rr(-0.2, 0.2), {
-          c: pick([0xd23a2a, 0x2a62c4, 0x222222, 0xe0e0e0, 0x2f7d4a]),
-          drive: true,
-        });
+      if (bike) {
+        const q = P(a + bike.da, (fb + fFront) / 2, 0);
+        put('bicycle', q[0], q[2], Math.atan2(b.fx, b.fz) + Math.PI / 2 + bike.ry, { c: bike.c, drive: true });
       }
     }
   }
+  loweredKerbsClear();
   if (SCENERY.drives.length)
     for (const name in PL) {
       if (name === 'garage') continue;
@@ -2899,7 +2933,7 @@ export function buildScenery(scene) {
       const g = geo[name];
       const gb = g && occLowBox(g);
       for (const q of PL[name]) {
-        const F = !q.drive && propFoot(name, q);
+        const F = !q.drive && !(q.y > OVERHEAD) && propFoot(name, q);
         const D = F && occFind(F, 0.05, isDrive);
         if (!D) {
           out.push(q);
@@ -4490,9 +4524,12 @@ function buildClutter(scene, M, rows, PL, put, parkTrees) {
             c: pick([0x2c5fa8, 0x3a3d40, 0xe8c516, 0x6b4a2e]),
           });
         }
-        if (r() < 0.6)
+        if (r() < 0.6) {
+          const at = Pt(b, a0 + 1.6, f - 0.2, 0);
+          const onWay = occFind(occRect(at[0], at[2], 0, -0.9, 0.9, -0.9, 0.9), 0, (o) => o.kind === 'drive');
+          const sack = onWay ? () => {} : prism;
           for (let k = 0, n2 = 2 + Math.floor(r() * 3); k < n2; k++)
-            prism(
+            sack(
               b,
               0xe9d23a,
               a0 + 1.4 + (k % 2) * 0.42 + rr(-0.05, 0.05),
@@ -4504,6 +4541,7 @@ function buildClutter(scene, M, rows, PL, put, parkTrees) {
               6,
               rr(0.85, 1),
             );
+        }
       }
       if (!b.urban && !b.hedge && b.floors >= 2 && scaf < 5 && r() < 0.16) {
         scaf++;
@@ -4966,6 +5004,7 @@ function occLowBox(g) {
   return b;
 }
 const OCC_EDGE = /hedge|fence|wall_garden/;
+const OVERHEAD = 2;
 function occFoot(g, mw, v3) {
   const b = occLowBox(g);
   if (!(b.x1 > b.x0)) return null;

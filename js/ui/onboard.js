@@ -16,6 +16,8 @@ import { camera, cockpit } from '../render/view.js';
 import { APP } from './actions.js';
 import { busEmit, busOn } from '../core/events.js';
 import { coachBind } from './coach.js';
+import { camNeeded, camReady, driveGate, faceGuardNext, faceGuardOn, faceSeen } from './camrules.js';
+import { EX } from '../sim/examiner.js';
 
 export const OB = {
   open: false,
@@ -103,21 +105,22 @@ const KEY_STEPS = [
 const STEP_OF = { hello: 'hello', why: 'cam', load: 'cam', err: 'cam', prev: 'cam', try: 'cam', keys: 'keys' };
 
 const consentPending = () => !$('consent').hidden;
-const camDone = () => !!(SIM.opt.cam && SIM.opt.htSetup === 'done');
 function obPlan() {
   const plan = [];
   if ((Number(SIM.opt.discV) || 0) < DISC_VERSION() || consentPending()) plan.push('hello');
-  if (!camDone()) plan.push('cam');
+  if (!camReady(SIM.opt)) plan.push('cam');
   if (!SIM.opt.keysDone) plan.push('keys');
   return plan;
 }
 export function obNeeded(mode) {
   if (CAM_FREE) return false;
   if (mode === undefined) return obPlan().length > 0;
-  return !camDone() || (!HT.on && !HT.starting && !!HT.err);
+  return camNeeded({ camFree: CAM_FREE, opt: SIM.opt, ht: HT });
 }
 export function obGate(mode, start) {
-  if (obNeeded(mode)) obOpen(mode, 'cam');
+  const gate = driveGate({ setupOpen: OB.open, needsCam: !OB.open && obNeeded(mode) });
+  if (gate === 'wait') OB.dest = mode;
+  else if (gate === 'setup') obOpen(mode, 'cam');
   else start(mode);
 }
 
@@ -152,7 +155,7 @@ function obShow(pg) {
   if (pg === 'hello') $('obHelloGo').hidden = consentPending();
   if (pg === 'keys') obKeysShow();
   const go = $1('#obCard .pg:not([hidden]) .btn.go:not(:disabled)');
-  if (go && !trying) go.focus({ preventScroll: true });
+  if (go && !trying && !(pg === 'hello' && consentPending())) go.focus({ preventScroll: true });
 }
 function obStepStart(step) {
   if (step === 'hello') obShow('hello');
@@ -598,29 +601,25 @@ export function obHud() {
       b.blur();
     };
 }
-function faceState() {
-  if (HT.on && HT.face) return 'ok';
-  if (HT.on) return performance.now() - HT.seen > 1500 ? 'lost' : 'ok';
-  return HT.starting ? 'wait' : 'off';
-}
 export function faceGuardStep() {
-  if (CAM_FREE || SIM.mode === 'demo' || !SIM.opt.cam) return false;
-  const st = faceState();
-  if (SIM.state === 'drive' && st !== 'ok') {
+  const on = faceGuardOn({ camFree: CAM_FREE, mode: SIM.mode, opt: SIM.opt, phase: EX.phase });
+  const face = on ? faceSeen(HT, performance.now()) : 'ok';
+  const next = faceGuardNext(SIM.state, face);
+  if (next === 'look') {
     SIM.state = 'look';
-    faceWaitShow(st);
+    faceWaitShow(face);
     return true;
   }
-  if (SIM.state !== 'look') return false;
-  if (st === 'ok') {
-    $('faceWait').hidden = true;
+  if (SIM.state === 'look') {
+    faceWaitHide();
     SIM.state = 'drive';
     SIM.acc = 0;
     uiSfx('confirm');
-    return false;
   }
-  faceWaitShow(st);
-  return true;
+  return false;
+}
+function faceWaitHide() {
+  $('faceWait').hidden = true;
 }
 function faceWaitShow(st) {
   if (OB.fwK === st && !$('faceWait').hidden) return;
@@ -690,7 +689,7 @@ export function obBind() {
     htStart($('cam'), () => {});
   };
   $('bFwMenu').onclick = () => {
-    $('faceWait').hidden = true;
+    faceWaitHide();
     SIM.state = 'pause';
     $('bMenu').click();
   };
@@ -712,6 +711,7 @@ export function obBind() {
       obOpen(null, 'hello');
   });
   busOn('bootDone', () => {
+    if (SIM.state === 'drive' || OB.open) return;
     if (/[?&]onboard/.test(location.search) || (!CAM_FREE && obNeeded())) obOpen(null);
   });
   window.addEventListener(

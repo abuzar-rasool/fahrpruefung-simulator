@@ -1,3 +1,5 @@
+import { MODES } from './modes.js';
+
 const key = (id, keys, icon, de, en, more = {}) => ({ id, keys, icon, de, en, ...more });
 const text = (id, de, en) => ({ id, text: { de, en } });
 
@@ -31,7 +33,7 @@ function helpPrompt(s) {
 }
 
 export function promptFor(s) {
-  if (s.demo) return text('demo', 'Musterfahrt (Esc = Pause)', 'Model drive (Esc = pause)');
+  if (s.demo) return text('demo', MODES.demo.name[0] + ' (Esc = Pause)', MODES.demo.name[1] + ' (Esc = pause)');
   if (s.paused) return null;
   const control = controlPrompt(s);
   if (control) return control;

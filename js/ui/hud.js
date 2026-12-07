@@ -2,7 +2,7 @@ import { TAU, clamp, escHtml, kmh } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { AB, MAP, RB, sigState } from '../core/map.js';
 import { TR } from '../sim/traffic.js';
-import { EX, connFor, describe, parkPose } from '../sim/examiner.js';
+import { EX, connFor, describe, parkPose, trapHidesPlan } from '../sim/examiner.js';
 import { AP } from '../sim/autopilot.js';
 import { INPUT } from '../input/controls.js';
 import { P, WHEEL_MAX } from '../sim/player.js';
@@ -324,10 +324,11 @@ function instructionDone() {
   if (said && said.until) return !EX.plan.includes(said.until);
   return !!SIM.instrT && performance.now() - SIM.instrT > 12000;
 }
+const planNow = () => (trapHidesPlan() ? null : EX.plan[0]);
 function laneGuide() {
   const n = P.apNode;
   const e = P.e;
-  const st = EX.plan[0];
+  const st = planNow();
   if (!n || !e || P.jx || !st || st.node !== n.id) return null;
   const tl = e.tl[P.dir];
   if (!tl || P.apDist > tl.len + tl.taper + 70) return null;
@@ -354,7 +355,7 @@ function laneHint(g) {
     : 'Falsche Spur: Ihr Weg führt geradeaus oder rechts – zurück in die rechte Spur · Wrong lane: your way goes straight on or right – move back to the right lane';
 }
 function navState() {
-  const st = EX.plan[0];
+  const st = planNow();
   const T = EX.task;
   const straight = { k: 'straight', d: null, de: 'Dem Straßenverlauf folgen', en: 'Follow the road' };
   if (EX.phase !== 'drive') return { k: 'park', d: null, de: 'Fahrt beendet', en: 'Drive finished' };
@@ -483,7 +484,7 @@ function miniMapDraw() {
     const pts = [];
     let cur = null;
     if (P.jx) {
-      const st = EX.plan[0];
+      const st = planNow();
       const cc = connFor(P.jx.node, P.jx.inEdge, st && st.node === P.jx.node.id ? st.out : '') || P.conn;
       if (cc) {
         pts.push(...cc.poly.p, ...cc.out.lane[cc.outIdx].p);
@@ -497,7 +498,7 @@ function miniMapDraw() {
       pts.push(ln.at(ln.len));
       cur = P.e;
     }
-    for (const st of EX.plan.slice(P.jx ? 1 : 0, P.jx ? 3 : 2)) {
+    for (const st of trapHidesPlan() ? [] : EX.plan.slice(P.jx ? 1 : 0, P.jx ? 3 : 2)) {
       if (!cur || st.ab) break;
       const n = MAP.nodes[st.node];
       const cc = n && n.connMap ? connFor(n, cur, st.out) : null;
@@ -594,7 +595,7 @@ function lookNeed() {
     return t - Math.max(EX.look.shL, EX.look.shR) > 5 ? 'R' : null;
   if (T && T.corner && T.passed && T.revT == null && P.v < 0.3)
     return t - Math.max(EX.look.shL, EX.look.shR) > 5 ? 'R' : null;
-  const st = EX.plan[0];
+  const st = planNow();
   const n = P.apNode;
   if (n && st && st.node === n.id && P.apDist < 45 && n.type !== 'roundabout' && n.type !== 'pass') {
     const c = connFor(n, P.e, st.out);
@@ -612,7 +613,7 @@ function lookNeed() {
 }
 function turnAhead() {
   const n = P.apNode;
-  const st = EX.plan[0];
+  const st = planNow();
   const e = P.e;
   const key = n && st && e && st.node === n.id ? n.id + '|' + st.out + '|' + e.id : '';
   if (key === HUD.turnKey) return HUD.turn;
@@ -818,7 +819,6 @@ function dashUpdate() {
   cls('indL', 'on', P.ind < 0 && blink);
   cls('indR', 'on', P.ind > 0 && blink);
   put('gear', 'text', String(P.gear));
-  put('limit', 'outline', P.limEff && !AP.on ? '3px solid var(--good)' : 'none');
   put('gear', 'border-color', P.gearDenied > 0 ? 'var(--fault)' : '');
   put('gearSub', 'text', P.manual ? tx('MANUELL', 'MANUAL') : P.gear === 'D' ? 'D' + (P.gearNo || 1) : 'AUTO');
   put('limit', 'hidden', !SIM.opt.hint || !SIM.help);

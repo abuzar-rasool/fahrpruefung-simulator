@@ -75,6 +75,8 @@ itself, and the explanations that are worth keeping go where they are reviewed a
 | connection `c` | A path through a node: `c.in`, `c.out`, `c.turn` (`left`, `right`, `straight`), `c.poly`; `c.appr` is the left-turn lane leading to it |
 | `n.connMap[e.id]` | All connections that start on edge `e` |
 | `e.tl[idx]` | Left-turn lane before the node at the end of lane `idx` (`len`, `taper`) |
+| `e.lowered` | Lowered kerbs of the edge: `{ s0, s1, side, kind, h }`, `kind` is `drive`, `ped`, `zebra` or `bike`; anywhere else the kerb is high (`KERB.high`, 13 cm) |
+| drive `d` | A driveway in `MAP.drives` and `e.drives`: `s`, `side`, `w`, the point `x`, `z` on the kerb and the heading `h` into it |
 | step `st` | One route step `{ node, out }`: leave `node` on edge `out`; `task` and `site` for basic tasks |
 
 ### The player's car `P`
