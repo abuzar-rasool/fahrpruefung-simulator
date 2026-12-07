@@ -61,7 +61,8 @@ function driveWithKeys(c) {
   const seen = [];
   let at = 0;
   let kerbOverlap = -Infinity;
-  while (at < points.length - 40) {
+  const frames = Math.round((2 * points.length * 0.1) / SPEED / DT);
+  for (let frame = 0; frame < frames && at < points.length - 40; frame++) {
     updatePlayerNav(P);
     at = nearestIndex(points, at);
     if (P.e && P.loc && !P.jx) kerbOverlap = Math.max(kerbOverlap, P.loc.dist - P.e.hw + P.wid / 2);
@@ -75,7 +76,7 @@ function driveWithKeys(c) {
   }
   updatePlayerNav(P);
   const end = points[at];
-  return { kerbOverlap, headingOff: Math.abs(wrapPi(P.h - Math.atan2(end.dz, end.dx))) };
+  return { lost: at < points.length - 40, kerbOverlap, headingOff: Math.abs(wrapPi(P.h - Math.atan2(end.dz, end.dx))) };
 }
 
 for (const turn of ['right', 'left'])
@@ -86,6 +87,7 @@ for (const turn of ['right', 'left'])
     for (const c of turns) {
       const run = driveWithKeys(c);
       const where = `${c.id} at ${c.node.id}`;
+      assert.ok(!run.lost, `${where}: lost the path`);
       assert.equal(P.e, c.out, `${where}: ended on another road`);
       assert.equal(P.dir, c.outIdx, `${where}: ended against the traffic`);
       assert.ok(P.lat - P.wid / 2 > c.out.cs / 2 - 0.1, `${where}: ${P.lat.toFixed(2)} m, over the centre line`);

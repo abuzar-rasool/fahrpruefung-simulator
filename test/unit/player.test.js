@@ -163,14 +163,33 @@ function cruise(seconds, speed, ctl = {}, opt = OPT, each = () => {}) {
 const lateral = () => Math.abs(P.v * P.yawRate);
 const degrees = (rad) => (rad * 180) / Math.PI;
 
-test('a held steer key never corners harder than 4.1 m/s2 between 20 and 130 km/h, so steering alone cannot cause the cornering-speed fault', () => {
-  for (let speed = 20; speed <= 130; speed += 10) {
+test('a held steer key never corners harder than 4.1 m/s2 between 20 and 140 km/h, so steering alone cannot cause the cornering-speed fault', () => {
+  for (let speed = 20; speed <= 140; speed += 10) {
     car({ v: speed / 3.6 });
     let worst = 0;
     cruise(4, speed / 3.6, { right: true }, OPT, () => (worst = Math.max(worst, lateral())));
     assert.ok(worst <= 4.1, `${speed} km/h: ${worst.toFixed(2)} m/s2`);
     assert.ok(worst >= 3.6, `${speed} km/h: only ${worst.toFixed(2)} m/s2`);
   }
+});
+
+test('a held steer key with the brake key added never corners harder than 4.1 m/s2 up to 140 km/h', () => {
+  const brakings = [];
+  for (const from of [0.3, 1, 2]) for (const kick of [false, true]) brakings.push({ from, kick });
+  for (let speed = 20; speed <= 140; speed += 10)
+    for (const { from, kick } of brakings)
+      for (const held of [false, true]) {
+        car({ v: speed / 3.6 });
+        let worst = 0;
+        for (let i = 0; i < Math.round(4 / DT) && P.v > 0.5; i++) {
+          if (held) P.sv = P.v = speed / 3.6;
+          const braking = i * DT >= from;
+          playerStep(DT, OPT, { right: true, brake: braking, kick: kick && braking });
+          worst = Math.max(worst, lateral());
+        }
+        const how = `${speed} km/h, ${kick ? 'Shift-' : ''}brake from ${from} s${held ? ', speed held' : ''}`;
+        assert.ok(worst <= 4.1, `${how}: ${worst.toFixed(2)} m/s2`);
+      }
 });
 
 test('from straight ahead, a held steer key reaches full lock in under 1.2 s at 10 km/h', () => {
@@ -251,11 +270,40 @@ test('at 100 km/h a held steer key can follow a 250 m bend', () => {
   assert.ok(P.v / P.yawRate < 250, `tightest radius ${(P.v / P.yawRate).toFixed(0)} m`);
 });
 
-test('a stick or touch pad at full deflection corners at 5 to 5.6 m/s2, with room for a swerve but no spin', () => {
-  for (const speed of [30, 50, 100]) {
+test('a stick or touch pad at full deflection corners at 5 to 5.6 m/s2 in town, with room for a swerve but no spin', () => {
+  for (const speed of [30, 50]) {
     car({ v: speed / 3.6 });
     cruise(3, speed / 3.6, { pad: { steer: 1 } });
     assert.ok(lateral() > 5 && lateral() < 5.6, `${speed} km/h: ${lateral().toFixed(2)} m/s2`);
+  }
+});
+
+test('from 90 km/h a stick, touch pad or mouse at full deflection stays under 4.1 m/s2, also while braking, and gets gentler with speed', () => {
+  const inputs = [
+    { name: 'stick', opt: OPT, ctl: (brake) => ({ pad: { steer: 1, brake } }) },
+    { name: 'mouse', opt: { ...OPT, mouse: true }, ctl: (brake) => ({ mouseX: 1, brake: brake > 0 }) },
+  ];
+  for (const { name, opt, ctl } of inputs) {
+    let before = Infinity;
+    for (const speed of [90, 100, 110, 120, 130, 140, 180]) {
+      car({ v: speed / 3.6 });
+      let worst = 0;
+      cruise(4, speed / 3.6, ctl(0), opt, () => (worst = Math.max(worst, lateral())));
+      const steady = lateral();
+      cruise(2, speed / 3.6, ctl(1), opt, () => (worst = Math.max(worst, lateral())));
+      assert.ok(worst <= 4.1, `${name} at ${speed} km/h: ${worst.toFixed(2)} m/s2`);
+      assert.ok(steady < before, `${name} at ${speed} km/h: ${steady.toFixed(2)} m/s2, not gentler than below`);
+      before = steady;
+    }
+  }
+});
+
+test('at Autobahn speed a stick at full deflection turns the wheel no further than the old stick target did', () => {
+  const oldTarget = (speed) => Math.min(WHEEL_MAX, CAR.ratio * Math.atan((CAR.L * 7) / (speed * speed)) * 1.3);
+  for (const speed of [100, 120, 130, 140, 160, 180]) {
+    car({ v: speed / 3.6 });
+    cruise(4, speed / 3.6, { pad: { steer: 1 } });
+    assert.ok(P.wheel <= oldTarget(speed / 3.6), `${speed} km/h: ${P.wheel.toFixed(3)} rad`);
   }
 });
 
