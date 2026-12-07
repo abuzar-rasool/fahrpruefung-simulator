@@ -18,7 +18,7 @@ from a layer below. ESLint checks every import; the layer rule is kept by review
 | audio | `js/audio/` | Engine and effects, the examiner's voice | screens |
 | ui | `js/ui/` | Screens: loading gate, menu, pause, settings and help (`screens.js`), first-visit setup and camera gate (`onboard.js`), heads-up display, report, route settings | the app layer |
 | app | `js/app/` | Start-up (`boot`), the game loop (`frame`, `step`), starting a drive, keyboard shortcuts | — |
-| data | `js/data/` | Generated data: 3D models, textures, the voice table (made by the scripts in `tools/`) | everything (no imports) |
+| data | `js/data/` | Generated data: 3D models, textures, the voice table, the real towns (made by the scripts in `tools/`); every layer may import it | everything (no imports) |
 | dev | `js/dev/` | Developer tools: the live drive log (`?live`) and test access (`?debug`, automated tests) | — (never imported by the game) |
 
 The **simulation runs without a browser.** `core`, `sim` and `input` import nothing from `render`, `ui` or `app`, so the
@@ -93,7 +93,10 @@ Lower layers never import higher ones. When they need to reach up, they use one 
 - **A new spoken sentence:** use `exSay(german, english)` (a sentence built in code also goes into `tools/phrases.js`); then
   render the voice with `tools/make_voices.py`. `test/unit/voice.test.js` fails until it is recorded.
 - **A new real town:** add it to `TOWNS` in `tools/build_towns.js` (test-centre position and a box around it in
-  metres) and run `node tools/build_towns.js <id>`. The tool fetches the streets from OpenStreetMap, simplifies the
+  metres) and run `node tools/build_towns.js <id>`. For the menu and the loading screen, also add the town's
+  picture `public/brand/town-<id>.jpg` (560 × 175 px, shown at 280 × 88), its line under the name in `TOWN_LINES`
+  in `js/ui/seedui.js` (German and English), and its name in `REAL` in `public/boot.js` (the loading screen runs
+  before any module, so it keeps its own list). `test/unit/townpick.test.js` fails until all three are there. The tool fetches the streets from OpenStreetMap, simplifies the
   graph until every lane can be driven in both directions of travel, and writes `js/data/towns.js`. In
   `js/core/map.js`, `realLayout` turns it into nodes and edges (`easeBends` rounds corners that are tighter than a
   car can follow), puts the start next to the test centre, links the northernmost exit to the same Landstraße and
@@ -137,9 +140,13 @@ with `?debug`, so tests and the browser console can reach the game.
 
 ## Layer check
 
+Each line must print nothing. They read every `from '…'` and `import '…'`, also in imports that span several lines.
+
 ```
-grep -rn "^import" js/core js/sim       # must show only core/ and sim/ (and input/ is not allowed here)
-grep -rn "^import" js/ui js/render js/audio | grep "/app/"   # must be empty
+grep -rhoE "(from|import) '[^']+'" js/core | grep -vE "'\./|'\.\./data/"
+grep -rhoE "(from|import) '[^']+'" js/sim | grep -vE "'\./|'\.\./(core|data)/"
+grep -rhoE "(from|import) '[^']+'" js/input | grep -vE "'\./|'\.\./(core|sim|data)/"
+grep -rnoE "(from|import) '[^']+'" js/ui js/render js/audio | grep "/app/"
 ```
 
 ## Loading screen, first visit and menus
@@ -168,10 +175,16 @@ During a drive, `faceGuardStep()` switches `SIM.state` to `'look'` when the came
 (or is off) and shows `#faceWait`; the simulation does not step until the face is back. The look keys (M, Z, X) only
 work when `INPUT.lookKeys` is true, which `main.js` sets only under `navigator.webdriver`, `?nointro` or `?debug`
 (`CAM_FREE`), so the automated tests and the test bot still drive without a camera. Those also skip the loading
-screen and the setup; `?onboard` opens the setup anyway. With `?go=` the loading screen continues by itself.
+screen and the setup; `?onboard` opens the setup anyway. With `?go=` the loading screen continues by itself. When a
+drive is asked for while the setup is open (for example `?go=` and a step that is not done yet), `obGate` keeps it
+as the setup's destination, so the drive starts when the setup ends, never under it. The pure rules (camera needed,
+face lost, guard on) are in `js/ui/camrules.js`, so the unit tests reach them.
 
-The town is chosen in the menu (`#town`, `js/ui/seedui.js`, `SIM.opt.townStyle`). A new town needs a fresh page,
-because the 3D town is built once at start-up: `newTownGate` shows `#boot` again in its quick form ("Getting your
+The town is chosen in the menu (`#town`, `js/ui/seedui.js`, `SIM.opt.town` and `SIM.opt.townStyle`). A new town
+needs a fresh page, because the 3D town is built once at start-up. So `boot()` pins the town with `pinTown` (`MAP.town`
+and `MAP.styleChoice`, from the address or the saved choice), and every later `buildMap` (a menu-demo restart, the
+cockpit practice, a drive) builds that same town, whatever the player picks. `townPending()` compares the pick with
+the pinned town, and when they differ `newTownGate` shows `#boot` again in its quick form ("Getting your
 drive ready" with the town name) and loads `?seed=…&go=<mode>`; on that page `public/boot.js` keeps the same quick
 look and the drive starts by itself.
 
