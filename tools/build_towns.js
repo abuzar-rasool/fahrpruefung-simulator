@@ -723,6 +723,7 @@ export function build(town, data) {
       .slice(1)
       .flatMap((p) => [r1(p.x + dx), r1(p.z + dz)]),
     start: [r1(st.x + dx), r1(st.z + dz)],
+    geo: [town.lat, town.lon, Math.round(dx * 1000) / 1000, Math.round(dz * 1000) / 1000],
     schools: schools.map((p) => [r1(p.x + dx), r1(p.z + dz)]),
     names,
     nodes,

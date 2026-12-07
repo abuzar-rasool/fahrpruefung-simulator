@@ -260,8 +260,9 @@ How it measures (game coordinates; a game street "matches" an OSM way within 8 m
   compared per direction (`lanes` on one-way ways, else `lanes:forward` / `lanes:backward` or half of `lanes`), so a
   dual carriageway merged into one game street does not count as right; the game has 1 lane per direction today.
 - Turn lanes: OSM `turn:lanes` with `left` at the end of a way, against game left-turn lanes (`e.tl`) within 25 m.
-- Signals: OSM `traffic_signals` nodes clustered to sites (50 m), against game signal junctions within 40 m, and
-  the median distance of the matched ones.
+- Signals: OSM `traffic_signals` nodes clustered to sites (50 m), against game signal junctions within 40 m. The
+  position check takes each OSM signal node near a game signal junction and measures the distance to the nearest
+  game stop line (the mouth of an approach), because OSM maps signals where they stand, not at the junction centre.
 - Signs: OSM `stop` / `give_way` nodes and `traffic_sign` DE:205 / DE:206, against the mouth of each game approach
   that has to give way (20 m).
 - Buildings: each LoD2 footprint against the best game footprint within 30 m (IoU on a 0.5 m raster); coverage =
@@ -281,13 +282,16 @@ How it measures (game coordinates; a game street "matches" an OSM way within 8 m
 | Lanes per direction equal to OSM | 40 % | ≥ 95 % |
 | Left-turn lanes, recall / precision | 0 % / not measurable (no turn lanes on real streets) | ≥ 90 % / ≥ 90 % |
 | Signal sites, recall / precision | 62 % / 100 % | ≥ 95 % / ≥ 95 % |
-| Signal junction to OSM signal site, median | 4.4 m | ≤ 5 m |
+| OSM signal to the game stop line, median | 10.4 m | ≤ 3 m |
 | Stop and give-way signs, recall / precision | no OSM sign in the box / 0 % | ≥ 90 % / ≥ 90 % |
 | LoD2 footprint IoU (median) / buildings matched | placeholder 0 / 0 % (no real footprints in the game) | ≥ 0.8 / ≥ 98 % |
 | Building height error (median) | not measurable yet | ≤ 1 m |
 | A 3 AS 52–53 covered / offset 95 % | 0 % / over 1 km | ≥ 99 % / ≤ 1 m |
 | Ramps at AS 52 and AS 53 covered | 0 % | ≥ 98 % |
 | OSM bridges on that stretch built on a level | placeholder 0 % (the game has no levels; the check must be written with them) | 100 % |
+
+The map shift between OSM and game coordinates is stored with the town data (`geo`: origin and `dx`, `dz`), so
+the check no longer estimates it from the rounded start point.
 
 Limits of the reference: OSM maps only 19 stop / give-way signs in the whole city, so the sign check needs another
 source (DOP20 aerial photos or a survey) before it means much; lane counts are tagged on part of the streets only;
