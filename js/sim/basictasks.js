@@ -236,6 +236,10 @@ function revCheck(T, e) {
       minorE.push('not parallel to the kerb (' + dh.toFixed(0) + '°)');
     }
   }
+  if (EX.faults.some((f) => f.t >= T.t && /^kerb/.test(f.code))) {
+    minor.push('Bordstein berührt');
+    minorE.push('touched the kerb');
+  }
   if (T.wide) {
     minor.push('beim Zurücksetzen zu weit ausgeholt (Gegenfahrbahn)');
     minorE.push('swung out too wide (into the other lane)');

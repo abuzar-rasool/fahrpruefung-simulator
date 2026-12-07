@@ -3,7 +3,18 @@ window.BOT = {
   i: 0,
   log: [],
   wrong: {},
-  me: { v: 0, stopped: false, stopT: 0, waitT: 0, id: 0, isGhost: true, aggr: false, tookPrio: false },
+  me: {
+    v: 0,
+    stopped: false,
+    stopT: 0,
+    waitT: 0,
+    id: 0,
+    isGhost: true,
+    aggr: false,
+    tookPrio: false,
+    type: 'car',
+    len: 4.3,
+  },
   pk: null,
   startT: 0,
   step0() {
@@ -53,6 +64,12 @@ window.BOT = {
       prev = q;
     }
     return turn;
+  },
+  kerbAway() {
+    if (!P.e || (!P.e.town && !P.jx)) return 0;
+    const { wheels } = kerbContact(P, EX.task && EX.task.corner ? EX.task.I.n : null);
+    const near = (w) => clamp((w.overlap + 0.4) / 0.3, 0, 1.5);
+    return (near(wheels[1]) + near(wheels[3]) - near(wheels[0]) - near(wheels[2])) * 1.5;
   },
   bendCap(pl, nx, s0) {
     let cap = 99;
@@ -266,7 +283,7 @@ window.BOT = {
         const sideErr = pr.d - offR;
         const drift = EX.started && !inJ && P.e && P.e.town && Math.abs(sideErr) < 0.9 ? sideErr * 2 : 0;
         const want = clamp(
-          Math.atan((2 * CAR.L * Math.sin(ang)) / Math.hypot(dx, dz)) * CAR.ratio - drift,
+          Math.atan((2 * CAR.L * Math.sin(ang)) / Math.hypot(dx, dz)) * CAR.ratio - drift + this.kerbAway(),
           -WHEEL_MAX,
           WHEEL_MAX,
         );
@@ -331,7 +348,7 @@ window.BOT = {
                 (B.wrong.gp && n.gp === P.e.id && c.turn === 'right') ||
                 B.wrong.row
                   ? 0
-                  : mustWait(me, n, c, d, DT);
+                  : mustWait(me, n, c, d, DT, !B.wrong.jam);
               if (w) vc = 0;
               else if (d < 1.2) me.commit = true;
             }
