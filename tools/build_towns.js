@@ -446,12 +446,15 @@ export class Net {
           this.nodes.delete(id);
           continue;
         }
-        if (list.length !== 1) continue;
+        const live = list.filter((e) => !e.dead);
+        if (live.length !== 1) continue;
         const n = this.nodes.get(id);
-        const e = list[0];
-        if (n.edge && e.kind !== 'zone' && !e.ow && polyLen(e.pts) > 60) continue;
-        this.edges.splice(this.edges.indexOf(e), 1);
-        this.nodes.delete(id);
+        const e = live[0];
+        if (n.edge && !e.ow && polyLen(e.pts) > 60) continue;
+        if (n.edge) {
+          this.edges.splice(this.edges.indexOf(e), 1);
+          this.nodes.delete(id);
+        } else e.dead = true;
         changed = true;
         break;
       }
@@ -467,7 +470,7 @@ export class Net {
         if (p === q) continue;
         if (p.b !== id) p = flip(p);
         if (q.a !== id) q = flip(q);
-        if (!!p.ow !== !!q.ow || (p.ow && p.ow !== q.ow)) continue;
+        if (!!p.ow !== !!q.ow || (p.ow && p.ow !== q.ow) || !!p.dead !== !!q.dead) continue;
         const lp = polyLen(p.pts);
         const lq = polyLen(q.pts);
         const main = lp >= lq ? p : q;
@@ -684,9 +687,11 @@ export function build(town, data) {
   const dz = EXIT.z - top.z;
   const r1 = (v) => Math.round(v * 10) / 10;
   const ids = new Map();
+  const arms = net.incidence();
+  const deadEnd = (n) => arms.get(n.id).length === 1 && arms.get(n.id)[0].dead;
   const nodes = [...net.nodes.values()].map((n, i) => {
     ids.set(n.id, i);
-    return [r1(n.x + dx), r1(n.z + dz), (n.sig ? 1 : 0) | (n.edge ? 2 : 0)];
+    return [r1(n.x + dx), r1(n.z + dz), (n.sig ? 1 : 0) | (n.edge ? 2 : 0) | (deadEnd(n) ? 4 : 0)];
   });
   const names = [];
   const nameIdx = (s) => {
@@ -703,7 +708,7 @@ export function build(town, data) {
       ids.get(f.a),
       ids.get(f.b),
       f.kind,
-      (f.ow ? 1 : 0) | (f.vb ? 2 : 0) | (f.dual ? 4 : 0),
+      (f.ow ? 1 : 0) | (f.vb ? 2 : 0) | (f.dual ? 4 : 0) | (f.dead ? 8 : 0),
       f.limit,
       nameIdx(f.name),
       shape,

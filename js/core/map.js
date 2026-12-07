@@ -621,7 +621,7 @@ function realLayout(T, seed, h) {
   const M = MAP;
   const { R, rr, ch, shuf, N, E, inc } = h;
   const F = mulberry32(hashText(T.id));
-  T.nodes.forEach(([x, z], i) => N('Q' + i, x, z));
+  T.nodes.forEach(([x, z, f], i) => N('Q' + i, x, z, f & 4 ? { type: 'deadend' } : null));
   T.edges.forEach(([a, b, kind, f, limit, name, sh], i) => {
     const raw = [{ x: T.nodes[a][0], z: T.nodes[a][1] }];
     for (let k = 0; k + 1 < sh.length; k += 2) raw.push({ x: sh[k], z: sh[k + 1] });
@@ -630,6 +630,7 @@ function realLayout(T, seed, h) {
     const o = { shape, limit, street: T.names[name] };
     if (f & 1) Object.assign(o, { oneway: true, lw: 4 });
     if (f & 2) Object.assign(o, { vb: true, zone: false, lw: 2.75, sw: 0, limit: 10, noAI: true });
+    if (f & 8) Object.assign(o, { dead: true, noAI: true });
     E('q' + i, 'Q' + a, 'Q' + b, kind, o);
   });
   const exit = 'Q' + T.exit;
@@ -691,7 +692,7 @@ function realLayout(T, seed, h) {
     Math.floor(R() * 6)
   ];
   parkE.res = 'park';
-  const oneways = M.edgeList.filter((e) => /^q/.test(e.id) && e.oneway && e.kind === 'zone');
+  const oneways = M.edgeList.filter((e) => /^q/.test(e.id) && e.oneway && e.kind === 'zone' && !e.dead);
 
   const school = T.schools.length ? T.schools[Math.floor(R() * T.schools.length)] : null;
   const schoolE = school
@@ -750,7 +751,7 @@ function realLayout(T, seed, h) {
     for (const n of Object.values(M.nodes)) {
       if (n.type !== 'prio' || !inc(n.id).some((o) => o.kind === 'main')) continue;
       for (const e of inc(n.id))
-        if (!n.prio.includes(e.id) && e.kind === 'zone' && !(e.oneway && e.a === n.id)) sides.push([n, e]);
+        if (!n.prio.includes(e.id) && e.kind === 'zone' && !e.dead && !(e.oneway && e.a === n.id)) sides.push([n, e]);
     }
     const picks = [];
     for (let i = 0; i < sides.length && picks.length < 2; i++) {
@@ -870,7 +871,7 @@ function armDir(n, e) {
 function mapConnected() {
   const M = MAP;
   const inc = {};
-  const ok = (e) => e.kind !== 'ramp' && !e.dead;
+  const ok = (e) => e.kind !== 'ramp';
   for (const e of M.edgeList) {
     (inc[e.a] = inc[e.a] || []).push(e);
     (inc[e.b] = inc[e.b] || []).push(e);
@@ -1380,12 +1381,14 @@ function genRoute(seed) {
   };
   if (M.nodeList.some((n) => n.stop.length))
     must.push({ tag: 'stop', goals: [(e, i) => eN(e, i).stop.includes(e.id)] });
-  if (M.edgeList.some((e) => e.oneway && e.kind === 'zone' && !e.dbl))
+  if (M.edgeList.some((e) => e.oneway && e.kind === 'zone' && !e.dbl && !e.dead))
     must.push({
       tag: 'oneway',
-      goals: [(e) => !!e.oneway && e.kind === 'zone' && !e.dbl && (!M.role.oneway || e.id === M.role.oneway)],
+      goals: [
+        (e) => !!e.oneway && e.kind === 'zone' && !e.dbl && !e.dead && (!M.role.oneway || e.id === M.role.oneway),
+      ],
     });
-  if (E.some((e) => e.vb)) must.push({ tag: 'vb', goals: [(e) => !!e.vb] });
+  if (E.some((e) => e.vb && !e.dead)) (spread ? opt : must).push({ tag: 'vb', goals: [(e) => !!e.vb && !e.dead] });
   {
     const cs = [];
     for (const n of M.nodeList)
