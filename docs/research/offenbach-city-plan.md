@@ -303,6 +303,9 @@ the OSM street reference (public drivable streets only) does not contain.
 - Speed and lanes: game street length matched to an OSM way with `maxspeed` / lanes, share that agrees. Lanes are
   compared per direction (`lanes` on one-way ways, else `lanes:forward` / `lanes:backward` or half of `lanes`), so a
   dual carriageway merged into one game street does not count as right; the game has 1 lane per direction today.
+  Since 8 December 2026 the check compares through lanes per direction: turn-only lanes in `turn:lanes` (only left
+  or only right) are not counted, because the game builds the left-turn lane separately (`e.tl`); a two-way street
+  with `lanes=1` counts as one lane each way; each direction of a two-way game street is compared on its own.
 - Turn lanes: OSM `turn:lanes` with `left` at the end of a way, against game left-turn lanes (`e.tl`) within 25 m.
 - Signals: OSM `traffic_signals` nodes clustered to sites (50 m), against game signal junctions within 40 m. The
   position check takes each OSM signal node near a game signal junction and measures the distance to the nearest
