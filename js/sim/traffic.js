@@ -62,7 +62,7 @@ export function mkVeh(type) {
     dead: false,
   };
 }
-export const laneOf = (v, e, idx) => (v.type === 'bike' && !v.carLane ? e.blane[idx] : e.lane[idx]);
+export const laneOf = (v, e, idx) => (v.type === 'bike' && !v.carLane && e.blane ? e.blane[idx] : e.lane[idx]);
 export const endNode = (e, idx) => (idx === 0 ? e.nb : e.na);
 
 export function chooseNext(v) {
@@ -643,7 +643,7 @@ export function laneClear(e, idx, s, type, gap) {
   return true;
 }
 function spawnAtPortal(type) {
-  const portals = MAP.nodeList.filter((n) => n.type === 'portal' && (type !== 'bike' || n.arms[0].e.bike));
+  const portals = MAP.nodeList.filter((n) => n.type === 'portal' && (type !== 'bike' || n.arms[0].e.blane));
   const n = pick(portals);
   const a = n.arms[0];
   const e = a.e;
@@ -828,7 +828,7 @@ export function trafficInit(player) {
     TR.veh.push(v);
   }
   guard = 0;
-  const be = edges.filter((e) => e.bike);
+  const be = edges.filter((e) => e.blane);
   while (TR.veh.filter((v) => v.type === 'bike').length < nBikes && guard++ < 500) {
     const e = pick(be);
     const idx = RNG() < 0.5 ? 0 : 1;
@@ -981,7 +981,7 @@ export function trafficInit(player) {
       };
       const b = TR.bus;
       b.s0 = b.s = laneS(e, b.idx, e.bus.s);
-      b.lo0 = b.lo = e.hw + 1.55 - (e.cs / 2 + e.lw / 2);
+      b.lo0 = b.lo = e.hw + 1.55 - (e.cs / 2 + e.lw / 2 + e.lw * ((e.nl ? Math.max(...e.nl) : 1) - 1));
       TR.parked.push(b);
     }
     if (e.rail != null) {
@@ -1612,7 +1612,10 @@ export function updatePlayerNav(P) {
         P.apDist = (P.dir === 0 ? onEdge.len - loc.s - onEdge.trimB : loc.s - onEdge.trimA) - P.len / 2;
         P.apConn = guessConn(n, onEdge, P.ind);
         const tl = onEdge.tl[P.dir];
-        P.inTL = !!tl && P.apDist < tl.len + 2 && P.lat < onEdge.cs / 2 + 0.2;
+        P.inTL =
+          !!tl &&
+          P.apDist < tl.len + 2 &&
+          P.lat < onEdge.cs / 2 + 0.2 + (onEdge.mid ? (P.dir === 0 ? onEdge.mid : -onEdge.mid) : 0);
         if (tl)
           P.apConn =
             (n.connMap[onEdge.id] || []).find(

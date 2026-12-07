@@ -176,21 +176,25 @@ for (const T of TOWNS)
     assert.equal(P.jx.turnT, null);
   });
 
-test('at a light, two side streets that get green together and cross paths do not both have right of way', () => {
-  realTown('offenbach', 1);
-  const n = MAP.nodeList.find(
-    (q) => q.type === 'light' && ['Spessartring', 'Buchhügelallee'].every((s) => q.arms.some((a) => a.e.street === s)),
-  );
-  const a = n.arms.find((q) => q.e.street === 'Spessartring').e.id;
-  const b = n.arms.find((q) => q.e.street === 'Buchhügelallee').e.id;
-  const left = n.connMap[a].find((c) => c.out.id === b);
-  const right = n.connMap[b].find((c) => c.out.id === a);
-  assert.ok(
-    n.groups.some((g) => g.includes(a) && g.includes(b)),
-    'both streets share a green phase',
-  );
-  assert.ok(n.cr[left.id + '|' + right.id], 'the two turns cross');
-  assert.notEqual(yieldsTo(left, right), yieldsTo(right, left));
+test('at a light, a left turn and a street that gets green with it never both have right of way where they cross', () => {
+  let pairs = 0;
+  for (const T of TOWNS) {
+    realTown(T.id, 1);
+    for (const n of MAP.nodeList.filter((q) => q.type === 'light' && /^Q/.test(q.id)))
+      n.groups.forEach((g, k) => {
+        if (n.arrows && k === 0) return;
+        const conns = g.flatMap((id) => (n.connMap[id] || []).filter((c) => !c.bike));
+        for (const a of conns)
+          for (const b of conns) {
+            if (a.in === b.in || !n.cr[a.id + '|' + b.id] || (a.turn !== 'left' && b.turn !== 'left')) continue;
+            const facing = a.ai.d.x * b.ai.d.x + a.ai.d.z * b.ai.d.z < -0.7;
+            if (a.turn === 'left' && b.turn === 'left' && facing) continue;
+            assert.ok(yieldsTo(a, b) || yieldsTo(b, a), `${T.id} ${n.id}: ${a.id} and ${b.id} both go`);
+            pairs++;
+          }
+      });
+  }
+  assert.ok(pairs > 20, `only ${pairs} crossing pairs at lights`);
 });
 
 for (const T of TOWNS)

@@ -4,7 +4,7 @@ import zlib from 'node:zlib';
 import { AB, MAP, buildMap } from '../../js/core/map.js';
 import { SIM } from '../../js/core/state.js';
 import { TOWNS as BUILT } from '../../js/data/towns.js';
-import { TOWNS as SETUP, hasLeftLane } from '../../tools/build_towns.js';
+import { TOWNS as SETUP, hasLeftLane, throughLanes } from '../../tools/build_towns.js';
 import { BUILDINGS } from '../../js/data/buildings_offenbach.js';
 
 export const FIDELITY_DIR = path.join(import.meta.dirname, '..', 'fidelity');
@@ -196,13 +196,6 @@ function referenceIn(ref, shift) {
 const inBox = (box, p) => p.x >= box.x0 && p.x <= box.x1 && p.z >= box.z0 && p.z <= box.z1;
 const STREET = /^(trunk|primary|secondary|tertiary|unclassified|residential|living_street)(_link)?$/;
 
-export function throughLanes(n, turn) {
-  if (!n) return null;
-  const lanes = String(turn || '').split('|');
-  if (!turn || lanes.length !== n) return n;
-  return Math.max(1, lanes.filter((l) => !/^(slight_|sharp_)?(left|right)$/.test(l)).length);
-}
-
 const gameLanes = (e, idx) => (e.nl ? e.nl[idx] : 1);
 
 function osmLanes(hit, s) {
@@ -223,6 +216,16 @@ function osmLanes(hit, s) {
       ];
 }
 
+export function carriageways(e) {
+  if (!e.dual) return [{ p: e.poly.p }];
+  const wide = Math.max(...(e.nl || [1, 1]));
+  return [0, 1].map((idx) => {
+    const n = e.nl ? e.nl[idx] : 1;
+    const d = e.cs / 2 + e.lw * wide - (e.lw * n) / 2;
+    return { p: (idx === 0 ? e.poly : e.poly.reversed()).offset(d).p };
+  });
+}
+
 function streetMetrics(M, R, box) {
   const realEdges = M.edgeList.filter((e) => /^q/.test(e.id) && !e.lot);
   const refStreets = R.ways.filter((w) => STREET.test(w.c));
@@ -233,9 +236,13 @@ function streetMetrics(M, R, box) {
   let lanesOk = 0;
   let lanesAll = 0;
   for (const e of realEdges)
+    for (const line of carriageways(e))
+      for (const s of samples(line.p)) {
+        const near = nearestRef(s.x, s.z, 40);
+        offsets.push(near ? near.d : 40);
+      }
+  for (const e of realEdges)
     for (const s of samples(e.poly.p)) {
-      const near = nearestRef(s.x, s.z, 40);
-      offsets.push(near ? near.d : 40);
       const hit = nearestRef(s.x, s.z, MATCH, s);
       if (!hit) continue;
       const limit = speedOf(hit.line.ms);
@@ -249,7 +256,7 @@ function streetMetrics(M, R, box) {
         if (osm === gameLanes(e, idx)) lanesOk += s.len;
       }
     }
-  const nearestGame = segIndex(realEdges.map((e) => ({ p: e.poly.p })));
+  const nearestGame = segIndex(realEdges.flatMap(carriageways));
   const cover = (ways, keep) => {
     let all = 0;
     let hit = 0;

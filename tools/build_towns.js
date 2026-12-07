@@ -260,8 +260,30 @@ function attrsOf(tags) {
   if (kind === 'zone' && limit >= 50) kind = 'town';
   if (kind === 'town' && limit <= 30 && hw === 'unclassified') kind = 'zone';
   const ow = tags.oneway === 'yes' || tags.oneway === '1' ? 1 : tags.oneway === '-1' ? -1 : 0;
-  return { kind, limit: vb ? 10 : limit, vb, name: tags.name || '', ow, cond: condOf(tags) };
+  const bl = ['cycleway', 'cycleway:both', 'cycleway:right', 'cycleway:left'].some((k) => /lane/.test(tags[k] || ''));
+  return { kind, limit: vb ? 10 : limit, vb, name: tags.name || '', ow, cond: condOf(tags), nl: lanesOf(tags, ow), bl };
 }
+
+const lanesNum = (v) => (/^\d+$/.test(String(v || '')) ? +v : null);
+
+export function throughLanes(n, turn) {
+  if (!n) return null;
+  const lanes = String(turn || '').split('|');
+  if (!turn || lanes.length !== n) return Math.min(3, n);
+  return Math.min(3, Math.max(1, lanes.filter((l) => !/^(slight_|sharp_)?(left|right)$/.test(l)).length));
+}
+
+export function lanesOf(tags, ow) {
+  const n = lanesNum(tags.lanes);
+  if (ow > 0) return [throughLanes(n, tags['turn:lanes'] || tags['turn:lanes:forward']) || 1, 0];
+  if (ow < 0) return [0, throughLanes(n, tags['turn:lanes'] || tags['turn:lanes:backward']) || 1];
+  const half = n && (n === 1 ? 1 : n % 2 === 0 ? n / 2 : null);
+  const f = throughLanes(lanesNum(tags['lanes:forward']) || half, tags['turn:lanes:forward']) || 1;
+  const b = throughLanes(lanesNum(tags['lanes:backward']) || half, tags['turn:lanes:backward']) || 1;
+  return [f, b];
+}
+
+const laneKey = (nl) => (nl ? nl.join('/') : '1/1');
 
 export function condOf(tags) {
   const raw =
@@ -529,10 +551,12 @@ export function chains(g) {
     s.attr.limit === t.attr.limit &&
     s.attr.vb === t.attr.vb &&
     condKey(s.attr.cond) === condKey(t.attr.cond);
+  const ori = (seg, from) => (seg.a === from ? seg.attr.nl : [seg.attr.nl[1], seg.attr.nl[0]]);
   const isKey = (n) => {
     if (n.segs.length !== 2 || n.edge || n.sig || n.split) return true;
     const [s, t] = n.segs;
     if (!same(s, t)) return true;
+    if (laneKey(ori(s, s.a === n ? s.b : s.a)) !== laneKey(ori(t, n))) return true;
     if (!s.attr.ow && !t.attr.ow) return false;
     if (!s.attr.ow || !t.attr.ow) return true;
     const sOut = (s.a === n) === s.attr.ow > 0;
@@ -560,7 +584,14 @@ export function chains(g) {
         if (!s || done.has(s)) break;
       }
       if (cur === n && pts.length < 4) continue;
-      edges.push({ a: n.id, b: cur.id, pts: pts.map((p) => ({ x: p.x, z: p.z })), ...s0.attr, ow: fwd });
+      edges.push({
+        a: n.id,
+        b: cur.id,
+        pts: pts.map((p) => ({ x: p.x, z: p.z })),
+        ...s0.attr,
+        ow: fwd,
+        nl: ori(s0, n),
+      });
     }
   }
   return edges;
@@ -611,11 +642,14 @@ export class Net {
       (groups.get(r) || groups.set(r, []).get(r)).push(this.nodes.get(id));
     }
     const nodes = new Map();
+    const arms = this.incidence();
     for (const [r, list] of groups) {
+      const most = Math.max(...list.map((p) => Math.min(3, arms.get(p.id).length)));
+      const at = list.filter((p) => Math.min(3, arms.get(p.id).length) === most);
       const n = {
         id: r,
-        x: list.reduce((s, p) => s + p.x, 0) / list.length,
-        z: list.reduce((s, p) => s + p.z, 0) / list.length,
+        x: at.reduce((s, p) => s + p.x, 0) / at.length,
+        z: at.reduce((s, p) => s + p.z, 0) / at.length,
         sig: list.some((p) => p.sig),
         edge: list.some((p) => p.edge),
       };
@@ -660,9 +694,11 @@ export class Net {
         }
         const avg = A.map((p, i) => ({ x: (p.x + B[i].x) / 2, z: (p.z + B[i].z) / 2 }));
         base.pts = simplify(avg, 0.6);
+        if (base.ow && e.ow && base.ow !== e.ow) base.gap = Math.max(base.gap || 0, gap);
         if (base.ow && e.ow !== base.ow) base.ow = 0;
         if (!base.ow || !e.ow) base.ow = 0;
         base.dual = base.dual || (!!e.ow && !!base.ow) || e.ow === -base.ow;
+        base.nl = [0, 1].map((k) => Math.max(base.nl ? base.nl[k] : 1, e.nl ? e.nl[k] : 1));
       }
       out.push(...kept);
     }
@@ -703,6 +739,7 @@ export class Net {
         if (q.a !== id) q = flip(q);
         if (!!p.ow !== !!q.ow || (p.ow && p.ow !== q.ow) || !!p.dead !== !!q.dead) continue;
         if (p.kind === q.kind && (p.limit !== q.limit || condKey(p.cond) !== condKey(q.cond))) continue;
+        if (laneKey(p.nl) !== laneKey(q.nl)) continue;
         const lp = polyLen(p.pts);
         const lq = polyLen(q.pts);
         const main = lp >= lq ? p : q;
@@ -859,6 +896,7 @@ function flip(e) {
     tB: e.tA,
     leftA: e.leftB,
     leftB: e.leftA,
+    nl: e.nl && [e.nl[1], e.nl[0]],
   };
 }
 
@@ -1102,6 +1140,14 @@ export function build(town, data) {
     nodes,
     edges,
     conds: net.edges.flatMap((e, i) => (e.cond ? [[i, e.cond.v, e.cond.plate, e.cond.late ? 1 : 0]] : [])),
+    duals: net.edges.flatMap((e, i) => (!e.ow && e.gap ? [[i, r1(e.gap)]] : [])),
+    lanes: net.edges.flatMap((e, i) => {
+      const f = e.ow < 0 ? flip(e) : e;
+      const nl = f.nl || [1, 1];
+      const fwd = Math.max(1, nl[0]);
+      const back = f.ow ? 1 : Math.max(1, nl[1]);
+      return fwd === 1 && back === 1 ? [] : [[i, fwd, back, f.bl ? 1 : 0]];
+    }),
     lefts: net.edges.flatMap((e, i) => {
       const f = e.ow < 0 ? flip(e) : e;
       return [f.leftB ? [i, 0] : null, f.leftA ? [i, 1] : null].filter(Boolean);

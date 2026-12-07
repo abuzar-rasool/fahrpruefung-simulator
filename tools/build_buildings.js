@@ -191,7 +191,7 @@ function roadGrid() {
   const cell = 20;
   const grid = new Map();
   for (const e of MAP.edgeList) {
-    const r = e.hw + ROAD_GAP;
+    const r = e.hw + Math.min(ROAD_GAP, (e.sw || 0) + 0.15);
     for (let s = 0; s <= e.len; s += 1.5) {
       const p = e.poly.at(Math.min(s, e.len));
       const k = Math.floor(p.x / cell) + ',' + Math.floor(p.z / cell);
