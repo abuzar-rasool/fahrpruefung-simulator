@@ -1,6 +1,7 @@
 import { Poly, TAU, bezC, bezQ, clamp, hyp, lineX, mulberry32, wrapPi } from './util.js';
 import { SIM } from './state.js';
 import { TOWNS } from '../data/towns.js';
+import { planKerbs } from './kerbs.js';
 
 export const TOWN_STYLES = {
   klein: { de: 'Kleinstadt', en: 'Small town', parked: 1 },
@@ -50,6 +51,7 @@ export const MAP = {
   parks: [],
   route: [],
   info: {},
+  drives: [],
 };
 export const START = { edge: null, s: 0 };
 export const REAL_TOWNS = TOWNS.map((t) => ({ id: t.id, de: t.de, en: t.en, centre: t.centre }));
@@ -920,6 +922,7 @@ export function buildMap() {
   for (let at = 0; at < 30; at++) {
     if (generateMap(M.seed, at) && buildGraph() && genRoute(M.seed + at * 1000003)) {
       M.info.attempt = at;
+      planKerbs(M, cornerSites(M), START);
       M.builtSeed = M.seed;
       M.builtKey = styleKey;
       break;
