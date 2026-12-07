@@ -65,9 +65,23 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - The examiner card shows a short form of each direction in big type ("Nächste Kreuzung rechts",
   "Kreisverkehr: 2. Ausfahrt"), with the second turn of a pair on a small line under it; the voice still says the
   full sentence. The test drive shows only the words, as a real examiner gives no arrow.
-- Mistakes show as short game-style cards under the examiner card: a coloured stripe and icon for how bad it is, a
-  title of two to five words ("Schulterblick vergessen"), and one small line with the kind of fault. At most two cards
-  show at once; serious mistakes stay longer, and the same mistake twice counts up (×2) instead of adding a card.
+- Fault cards now appear at the top right under the counter, with an icon per fault type (mirror, shoulder check,
+  indicator, speed, right of way, pedestrian and so on), a coloured stripe for how bad it is and a title of two to
+  five words ("Schulterblick vergessen"). Up to three cards show at once, all the same size and stacked from the top,
+  the newest first; serious mistakes stay longer, and the same mistake twice counts up (×2) instead of adding a card.
+- The fault counter shows in the test too, kept simple: a face that shows how the drive is going (happy with no
+  faults, calm with minor ones, worried when borderline, sad when failed), and the minor and serious faults with an
+  icon and a word. A rising count pops once. No red panels or banners.
+- The examiner card shows a big direction icon.
+- The dashboard bar shows real warning-light icons (low beam, wipers, ABS, handbrake, indicators).
+- Big keycap prompts show which key to press (handbrake, lights, indicator, look keys).
+- All drive panels share one set of own-drawn icons, one glass style and one motion style; the display is only
+  written when a value changes.
+- Direction icons follow right-hand traffic: the roundabout runs anticlockwise, the U-turn goes to the left, and
+  pulling out starts at the right kerb. The traffic-light and ABS icons are easier to read at small size.
+- The pause, tip and crash screens cover the whole drive display again, and a key prompt hides while one is open.
+- The webcam picture keeps clear of the sat-nav panel and the map, and it no longer shrinks in the top-left corner.
+- The live count of good entries is the same number as in the end report.
 
 ### Added
 - **New situation: a queue beyond a junction or the lights** (§ 11 Abs. 1 StVO). In about half of the test drives
