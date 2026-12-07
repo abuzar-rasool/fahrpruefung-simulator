@@ -261,12 +261,25 @@ function narrowBusyFrom(e, idx) {
   const P = TR.player;
   return !!(P && P.e === e && !P.jx && P.dir !== idx && inside(P.es));
 }
-function turnCrossGap(v, e) {
+function turnCrossGap(v, e, ready = false) {
   let gap = 1e9;
   for (const p of TR.peds) {
     if (!p.turnCross || p.e !== e || p.state === 'leave') continue;
+    if (ready && p.state !== 'kerb' && p.state !== 'cross') continue;
     const cs = v.idx === 0 ? p.cs - e.trimA : e.len - e.trimB - p.cs;
     const g = cs - 3 - v.s - v.len / 2;
+    if (g > -1.5) gap = Math.min(gap, Math.max(g, 0));
+  }
+  return gap;
+}
+function turnCrossGapAhead(v) {
+  const c = v.conn;
+  const e = c.out;
+  let gap = 1e9;
+  for (const p of TR.peds) {
+    if (!p.turnCross || p.e !== e || (p.state !== 'kerb' && p.state !== 'cross')) continue;
+    const cs = c.outIdx === 0 ? p.cs - e.trimA : e.len - e.trimB - p.cs;
+    const g = c.poly.len - v.s + cs - 3 - v.len / 2;
     if (g > -1.5) gap = Math.min(gap, Math.max(g, 0));
   }
   return gap;
@@ -544,7 +557,15 @@ export function stepVeh(v, dt) {
       if (g > -1.5 && zebraBusy(e)) stopGap = Math.min(stopGap, Math.max(g, 0));
     }
     if (v.type !== 'bike' && v.waiting) stopGap = Math.min(stopGap, turnCrossGap(v, e));
+    else if (v.isGhost) {
+      const g = turnCrossGap(v, e, true);
+      if (g >= (v.v * v.v) / 7 - 0.5) stopGap = Math.min(stopGap, g);
+    }
   } else {
+    if (v.isGhost && v.conn.turn !== 'straight' && v.conn.out) {
+      const g = turnCrossGapAhead(v);
+      if (g >= (v.v * v.v) / 7 - 0.5) stopGap = Math.min(stopGap, g);
+    }
     if (isFinite(v.conn.vmax)) v0 = Math.min(v0, v.conn.vmax);
     if (v.conn.node.type === 'roundabout') v.ind = v.conn.poly.len - v.s < 14 ? 1 : 0;
   }
