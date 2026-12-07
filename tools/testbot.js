@@ -50,9 +50,9 @@ window.BOT = {
   },
   kerbAway() {
     if (!P.e || (!P.e.town && !P.jx)) return 0;
-    const { wheels } = kerbContact(P, P.jx ? P.jx.node : null);
-    const near = (w) => clamp((w.overlap + 0.25) / 0.25, 0, 1.5);
-    return (near(wheels[1]) - near(wheels[0])) * 1.5;
+    const { wheels } = kerbContact(P, EX.task && EX.task.corner ? EX.task.I.n : null);
+    const near = (w) => clamp((w.overlap + 0.4) / 0.3, 0, 1.5);
+    return (near(wheels[1]) + near(wheels[3]) - near(wheels[0]) - near(wheels[2])) * 1.5;
   },
   bendCap(pl, nx, s0) {
     let cap = 99;
