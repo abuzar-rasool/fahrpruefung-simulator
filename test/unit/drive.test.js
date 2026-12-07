@@ -171,12 +171,12 @@ test('a car driven onto the grass is put back on its lane after about 3 s, stand
   assert.equal(resets.length, 1, 'a car standing on its lane is not put back again');
 });
 
-test('a car held on the verge that does not move with the gas pressed in gear is put back on the road after about 5 s', () => {
+test('a car held on the verge beyond the pavement that does not move with the gas pressed in gear is put back on the road after about 5 s', () => {
   town(7);
   startSimDrive('exam');
   const { e, q, side } = quietRoad();
   const c = e.poly.at(e.poly.project(q.x, q.z).s);
-  const out = e.hw + 1.2;
+  const out = e.hw + (e.sw ? e.sw + 0.55 : 1.2);
   playerReset(c.x - c.dz * out * side, c.z + c.dx * out * side, Math.atan2(q.dz, q.dx), 0);
   P.hand = false;
   P.gear = 'D';

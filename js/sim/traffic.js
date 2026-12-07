@@ -1,6 +1,7 @@
 import { RNG, clamp, hyp, kmh, ms, pick, rand, wrapPi } from '../core/util.js';
 import { AB, MAP, guessConn, limitNow, locate, sigState, yieldsTo } from '../core/map.js';
 import { SIM } from '../core/state.js';
+import { loweredFree } from '../core/kerbs.js';
 
 export const TR = {
   parked: [],
@@ -634,6 +635,7 @@ function spawnAtPortal(type) {
   TR.veh.push(v);
   return true;
 }
+const PARK_CLEAR = 2.8;
 let kerbCheck = null;
 export function setKerbCheck(fn) {
   kerbCheck = fn;
@@ -911,7 +913,7 @@ export function trafficInit(player) {
             brake: false,
             color: pick(CAR_COLORS),
           };
-          if (!kerbCheck || !kerbCheck(c)) TR.parked.push(c);
+          if ((!kerbCheck || !kerbCheck(c)) && loweredFree(e, q, sd, PARK_CLEAR)) TR.parked.push(c);
         }
     if (e.bay && e.bay.gap)
       for (const q of e.bay.gap.cars) {
