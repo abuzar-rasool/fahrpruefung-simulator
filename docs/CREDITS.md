@@ -103,3 +103,21 @@ embedded in the page.
 | German Town Street (HDRI) | Alexander Scholten | https://polyhaven.com/a/german_town_street | CC0 | clear-day sky and reflections |
 | Dresden Square (HDRI) | Greg Zaal | https://polyhaven.com/a/dresden_square | CC0 | reflections, overcast / rain / fog by day |
 | Stuttgart Suburbs (HDRI) | Andreas Mischok | https://polyhaven.com/a/stuttgart_suburbs | CC0 | reflections, evening |
+
+## README picture of the camera setup (`docs/images/head-tracking-setup.jpg`)
+
+The person in the camera box is a stock photo that stands in for the user's own webcam picture. It is not a
+testimonial, and the person has no connection to this project.
+
+| Photo | Author | Source | Licence | Processing |
+|---|---|---|---|---|
+| Smiling Man in Shirt on Sofa (Pexels 23224714, uploaded 2 May 2024) | Vitaly Gariev (https://www.pexels.com/@silverkblack/) | https://www.pexels.com/photo/smiling-man-in-shirt-on-sofa-23224714/ | Pexels License (https://www.pexels.com/license/) | 1600 x 900 download cropped to 960 x 720 and scaled to 640 x 480, played to the page as a fake webcam (Chrome `--use-file-for-fake-video-capture`); the real face tracker found the face, and the page was then captured at 1280 x 720 |
+
+Licence facts as checked on 7 December 2026 (Terms of Service "Last updated: October 20th, 2026"):
+
+- Free to use, no attribution required, modification allowed. Identifiable people may not appear in a bad light or
+  in a way that is offensive, and a use may not suggest that the person endorses or is affiliated with the product.
+- Contributors must hold model releases for the people in their uploads (Terms, section 7A); Pexels does not
+  warrant that they did (section 5).
+- The photo itself is not in the repository; only the composited screenshot is. Pexels content may not be
+  distributed on a standalone basis.
