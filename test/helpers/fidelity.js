@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { AB, MAP, buildMap } from '../../js/core/map.js';
+import { MAP, buildMap } from '../../js/core/map.js';
+import { CW } from '../../js/core/carriageway.js';
 import { SIM } from '../../js/core/state.js';
 import { TOWNS as BUILT } from '../../js/data/towns.js';
 import { TOWNS as SETUP, hasLeftLane, throughLanes } from '../../tools/build_towns.js';
@@ -444,11 +445,8 @@ function autobahnMetrics(M, R) {
   const links = R.ways.filter(
     (w) => w.c === 'motorway_link' && [a, b].some((x) => w.p.some((p) => Math.hypot(p.x - x.x, p.z - x.z) < 900)),
   );
-  const gameLines = [...AB.laneE, ...AB.laneW].map((z) => ({
-    p: [
-      { x: AB.x0, z },
-      { x: AB.x1, z },
-    ],
+  const gameLines = [...CW.laneE, ...CW.laneW].map((d) => ({
+    p: [CW.world(CW.s0, d), CW.world(CW.s1, d)],
   }));
   const nearestGame = segIndex(gameLines, 100);
   const nearestRamp = segIndex(

@@ -2,6 +2,7 @@ import { Poly, TAU, bezC, bezQ, clamp, hyp, lineX, mulberry32, wrapPi } from './
 import { SIM } from './state.js';
 import { TOWNS } from '../data/towns.js';
 import { planKerbs } from './kerbs.js';
+import { CW } from './carriageway.js';
 
 export const TOWN_STYLES = {
   klein: { de: 'Kleinstadt', en: 'Small town', parked: 1 },
@@ -23,21 +24,6 @@ const KIND = {
 };
 export const RB = { island: 6, rc: 9.5, outer: 13, trim: 17, delta: 0.5 };
 const RBM = { island: 3.0, rc: 6.7, outer: 9.8, trim: 13.5, delta: 0.55, mini: true };
-export const AB = {
-  x0: -700,
-  x1: 3700,
-  zMed: -700,
-  laneE: [-692.375, -696.125],
-  laneW: [-707.625, -703.875],
-  zAux: -688.75,
-  zEdgeE: -690.5,
-  zLaneSep: -694.25,
-  zMedE: -698,
-  zOuterE: -687.6,
-  accel: [630, 880],
-  decel: [2200, 2400],
-  taper: 40,
-};
 const SIG = { cycle: 40 };
 const HAIRPIN = 1.5;
 
@@ -804,8 +790,10 @@ function addCountry(N, E, Xb, k30) {
   N('C1', 1200, -560);
   N('C2', 1700, -560);
   N('A2', 2580, -560, { type: 'prio', prio: ['l4', 'l5'] });
-  N('RE1', AB.accel[0], AB.zAux, { type: 'rampend' });
-  N('RS2', AB.decel[1], AB.zAux, { type: 'rampend' });
+  const re1 = CW.world(CW.accel[0], CW.dAux);
+  const rs2 = CW.world(CW.decel[1], CW.dAux);
+  N('RE1', re1.x, re1.z, { type: 'rampend' });
+  N('RS2', rs2.x, rs2.z, { type: 'rampend' });
   E('n2', k30, 'A0', 'land', { rail: 120 });
   E('l0', 'PW', 'A0', 'land');
   E('l1', 'A0', 'A1', 'land');
@@ -825,13 +813,13 @@ function addCountry(N, E, Xb, k30) {
   }
   for (let i = 1; i < 12; i++) {
     const t = i / 12;
-    r1.push({ x: 480 + 150 * t, z: -660 + ((AB.zAux + 660) * (1 - Math.cos(Math.PI * t))) / 2 });
+    r1.push({ x: 480 + 150 * t, z: -660 + ((CW.dAux + 660) * (1 - Math.cos(Math.PI * t))) / 2 });
   }
   E('r1', 'A1', 'RE1', 'ramp', { shape: r1 });
   const r2 = [];
   for (let i = 1; i <= 12; i++) {
     const t = i / 12;
-    r2.push({ x: 2400 + 120 * t, z: AB.zAux + ((-650 - AB.zAux) * (1 - Math.cos(Math.PI * t))) / 2 });
+    r2.push({ x: 2400 + 120 * t, z: CW.dAux + ((-650 - CW.dAux) * (1 - Math.cos(Math.PI * t))) / 2 });
   }
   for (let i = 1; i <= 12; i++) {
     const th = -Math.PI / 2 + (i / 12) * (Math.PI / 2);

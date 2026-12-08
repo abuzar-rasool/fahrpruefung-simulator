@@ -1,7 +1,8 @@
 import { RNG, hyp, kmh, ms, pick, rand, wrapPi } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { busEmit } from '../core/events.js';
-import { AB, MAP, guessConn, limitNow, sigState, yieldsTo } from '../core/map.js';
+import { MAP, guessConn, limitNow, sigState, yieldsTo } from '../core/map.js';
+import { CW } from '../core/carriageway.js';
 import { maybeStage } from './situations.js';
 import { TRAPS, closedConn, closuresOf } from '../core/closures.js';
 import {
@@ -1874,17 +1875,18 @@ function collisionCheck() {
 function abCheck(dt) {
   const P = EX.P;
   const A = EX.ab;
-  const onRamp = P.loc && P.loc.e.oneway && P.loc.dist < P.loc.e.hw + 0.5 && (P.x < AB.accel[0] || P.x > AB.decel[1]);
-  if (onRamp || P.x < AB.x0 || P.x > AB.x1 || P.z > AB.zOuterE + 2.2 || P.z < AB.zMedE - 2.5) {
+  const F = CW.local(P.x, P.z);
+  const onRamp = P.loc && P.loc.e.oneway && P.loc.dist < P.loc.e.hw + 0.5 && (F.s < CW.accel[0] || F.s > CW.decel[1]);
+  if (onRamp || F.s < CW.s0 || F.s > CW.s1 || F.d > CW.dOuterE + 2.2 || F.d < CW.dMedE - 2.5) {
     A.zone = null;
     return null;
   }
-  const inAcc = P.x >= AB.accel[0] - 5 && P.x <= AB.accel[1] + AB.taper;
-  const inDec = P.x >= AB.decel[0] - AB.taper && P.x <= AB.decel[1] + 5;
-  const zone = P.z > AB.zEdgeE ? (inAcc || inDec ? 'aux' : 'shoulder') : P.z > AB.zLaneSep ? 0 : 1;
+  const inAcc = F.s >= CW.accel[0] - 5 && F.s <= CW.accel[1] + CW.taper;
+  const inDec = F.s >= CW.decel[0] - CW.taper && F.s <= CW.decel[1] + 5;
+  const zone = F.d > CW.dEdgeE ? (inAcc || inDec ? 'aux' : 'shoulder') : F.d > CW.dLaneSep ? 0 : 1;
   const prev = A.zone;
   A.zone = zone;
-  if (Math.abs(P.v * Math.sin(P.h)) > 0.3) A.moveT = EX.t;
+  if (Math.abs(P.v * Math.sin(CW.localHeading(F.s, P.h))) > 0.3) A.moveT = EX.t;
   const st = EX.plan[0];
   if (!st || !st.ab) EX.plan.unshift({ node: 'RE1', out: 'r2', ab: true });
   const rank = { aux: -1, shoulder: -1, 0: 0, 1: 1 };
@@ -1908,9 +1910,9 @@ function abCheck(dt) {
     const shr = shJudge(side, EX.t, 5);
     if (shr) {
       let near = false;
-      const lz = zone === 'aux' ? AB.zAux : AB.laneE[zone];
+      const lz = zone === 'aux' ? CW.dAux : CW.laneE[zone];
       for (const c of TR.ab)
-        if (c.dir > 0 && Math.abs(c.z - lz) < 2.6 && c.x - P.x > -45 && c.x - P.x < 12) near = true;
+        if (c.dir > 0 && Math.abs(c.d - lz) < 2.6 && c.s - F.s > -45 && c.s - F.s < 12) near = true;
       exFault(
         'lcSh',
         near ? 2 : 1,
@@ -1966,11 +1968,11 @@ function abCheck(dt) {
   let passing = false;
   for (const c of TR.ab)
     if (c.dir > 0) {
-      const dx = c.x - P.x;
-      if (Math.abs(c.z - AB.laneE[0]) < 2.6 && dx > -25 && dx < 160) rightFree = false;
-      if (zone === 0 && Math.abs(c.z - AB.laneE[1]) < 1 && Math.abs(dx) < 6 && P.v - c.v > 3) passing = true;
+      const dx = c.s - F.s;
+      if (Math.abs(c.d - CW.laneE[0]) < 2.6 && dx > -25 && dx < 160) rightFree = false;
+      if (zone === 0 && Math.abs(c.d - CW.laneE[1]) < 1 && Math.abs(dx) < 6 && P.v - c.v > 3) passing = true;
     }
-  if (tm('keepR', zone === 1 && rightFree && P.x < AB.decel[0] - 100, dt) > 12)
+  if (tm('keepR', zone === 1 && rightFree && F.s < CW.decel[0] - 100, dt) > 12)
     exFault(
       'keepR',
       1,
@@ -1981,7 +1983,7 @@ function abCheck(dt) {
     );
   if (passing && k > 60)
     exFault('passR', 2, 'VB', 'Unzulässiges Überholen auf der rechten Seite', 'Overtook on the right', 20);
-  if (tm('abslow', main && k < 80 && EX.leadGap > 80 && P.x > AB.accel[1] + 150 && P.x < AB.decel[0] - 80, dt) > 8)
+  if (tm('abslow', main && k < 80 && EX.leadGap > 80 && F.s > CW.accel[1] + 150 && F.s < CW.decel[0] - 80, dt) > 8)
     exFault(
       'abslow',
       1,
@@ -1999,18 +2001,19 @@ function abCheck(dt) {
       'Well above the recommended 130 km/h',
       30,
     );
-  const join = (P.x > 590 && P.x < 645) || (P.x > 2390 && P.x < 2450);
-  if (P.z - 0.9 < AB.zMedE - 0.4) exCrash('rail', 'Mittelleitplanke berührt', 'Hit the central barrier');
-  else if (!join && P.z + 0.9 > (zone === 'aux' ? -686.3 : AB.zOuterE) + 1.1)
+  const join = CW.joins.some(([s0, s1]) => F.s > s0 && F.s < s1);
+  if (F.d - 0.9 < CW.dMedE - 0.4) exCrash('rail', 'Mittelleitplanke berührt', 'Hit the central barrier');
+  else if (!join && F.d + 0.9 > (zone === 'aux' ? CW.dAuxOuter : CW.dOuterE) + 1.1)
     exCrash('rail', 'Leitplanke berührt', 'Hit the crash barrier');
-  if (!A.exitSaid && P.x > 1650 && P.x < AB.decel[0]) {
+  if (!A.exitSaid && F.s > CW.exitCall && F.s < CW.decel[0]) {
     A.exitSaid = true;
     exSay('Bitte verlassen Sie die Autobahn an der nächsten Ausfahrt.', 'Please take the next exit.', '↱');
   }
-  if (main && P.x > AB.decel[1] + 45) {
+  if (main && F.s > CW.decel[1] + 45) {
     A.exitSaid = false;
     A.zone = null;
-    EX.teleport = { x: 1700, z: AB.laneE[0], h: 0, v: ms(100), clear: 90 };
+    const back = CW.world(CW.backTo, CW.laneE[0]);
+    EX.teleport = { x: back.x, z: back.z, h: CW.worldHeading(CW.backTo, 0), v: ms(100), clear: 90 };
     exSay(
       'Ausfahrt verpasst. Ich setze Sie vor die Ausfahrt zurück.',
       'You missed the exit. I am putting you back before it.',

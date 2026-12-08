@@ -1,3 +1,4 @@
+import * as core_carriageway from '../core/carriageway.js';
 import * as core_events from '../core/events.js';
 import * as core_kerbs from '../core/kerbs.js';
 import * as core_map from '../core/map.js';
@@ -35,6 +36,7 @@ import * as app_keys from '../app/keys.js';
 import * as app_main from '../app/main.js';
 
 const mods = {
+  core_carriageway,
   core_events,
   core_kerbs,
   core_map,
