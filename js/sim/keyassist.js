@@ -3,7 +3,7 @@ import { AB, RB } from '../core/map.js';
 import { onYard } from '../core/kerbs.js';
 import { wrapPi } from '../core/util.js';
 import { EX } from './examiner.js';
-import { CAR, P } from './player.js';
+import { P } from './player.js';
 
 export const KEY_ASSIST = {
   minSpeed: 3,
@@ -70,16 +70,6 @@ function turnConnection(steer) {
   return best;
 }
 
-function pursueFromRear(poly, least) {
-  const rx = P.x - Math.cos(P.h) * CAR.cRear;
-  const rz = P.z - Math.sin(P.h) * CAR.cRear;
-  const at = poly.project(rx, rz).s + Math.max(least, P.sv * LANE_HELP.aheadTime);
-  const end = poly.at(poly.len);
-  const q = at <= poly.len ? poly.at(at) : { x: end.x + end.dx * (at - poly.len), z: end.z + end.dz * (at - poly.len) };
-  const angle = wrapPi(Math.atan2(q.z - rz, q.x - rx) - P.h);
-  return (2 * Math.sin(angle)) / Math.max(1, Math.hypot(q.x - rx, q.z - rz));
-}
-
 function pursue(poly, s, least = LANE_HELP.ahead) {
   const ahead = Math.max(least, P.sv * LANE_HELP.aheadTime);
   const at = s + ahead;
@@ -96,7 +86,7 @@ export function turnCurvatureFor(ctl) {
   if (!found) return null;
   const jx = P.jx;
   if (jx.h0 != null && steer * wrapPi(P.h - jx.h0) > KEY_ASSIST.commit) jx.helpConn = found.c;
-  return pursueFromRear(found.c.poly, KEY_ASSIST.turnAhead);
+  return pursue(found.c.poly, found.pr.s, KEY_ASSIST.turnAhead);
 }
 
 function bendConnection() {
@@ -110,7 +100,7 @@ function latchedTurnCurvature() {
   const c = P.jx.helpConn || bendConnection();
   if (!c) return null;
   const pr = c.poly.project(P.x, P.z);
-  return pr.dist < KEY_ASSIST.maxTurnGap ? pursueFromRear(c.poly, KEY_ASSIST.turnAhead) : null;
+  return pr.dist < KEY_ASSIST.maxTurnGap ? pursue(c.poly, pr.s, KEY_ASSIST.turnAhead) : null;
 }
 
 function lanePolys(e) {

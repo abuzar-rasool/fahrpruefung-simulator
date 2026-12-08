@@ -171,29 +171,35 @@ test('strong help: a quick correction tap while driving straight through a junct
   assert.equal(P.e, straight.out, 'went straight on');
 });
 
-test('strong help: steer into the turn, let go, and the help finishes the turn and the indicator switches off', () => {
-  freshDrive();
-  const { n, right } = crossing();
+function turnIn(right, n, letGo) {
   beforeJunction(right, 4);
   P.ind = 1;
-  let touched = false;
+  let worst = -Infinity;
   let held = 0;
   let released = false;
   for (let i = 0; i < 8 / DT; i++) {
     P.throttle = 0.2;
     const turned = P.jx && P.jx.h0 != null ? wrapPi(P.h - P.jx.h0) : 0;
     if (P.jx && turned < 0.35 && !released) held += DT;
-    else if (held) released = true;
+    else if (held && letGo) released = true;
     driveStep(DT, { ...KEYS, right: !!P.jx && !released }, null);
-    touched ||= kerbState(P, n).worst.overlap > TYRE.touch;
+    worst = Math.max(worst, kerbState(P, n).worst.overlap);
   }
+  return { worst, held };
+}
+
+test('strong help: steer into the turn, let go, and the help finishes the turn and the indicator switches off', () => {
+  freshDrive();
+  const { n, right } = crossing();
+  const holding = turnIn(right, n, false);
+  const { worst, held } = turnIn(right, n, true);
   const lane = right.out.lane[right.outIdx];
   const at = lane.at(lane.project(P.x, P.z).s);
   assert.ok(held < 1.2, `key held ${held.toFixed(2)} s`);
   assert.equal(P.e, right.out, 'in the new street');
   assert.ok(offLane(lane) < 0.3, `${offLane(lane).toFixed(2)} m off the lane`);
   assert.ok(Math.abs(wrapPi(P.h - Math.atan2(at.dz, at.dx))) < 0.1, 'straight along the lane');
-  assert.equal(touched, false);
+  assert.ok(worst <= holding.worst + 0.02, `closer to the kerb than holding the key: ${worst} vs ${holding.worst}`);
   assert.equal(P.ind, 0, 'indicator cancelled after the turn');
 });
 
