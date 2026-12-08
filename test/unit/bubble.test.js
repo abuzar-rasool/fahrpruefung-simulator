@@ -110,3 +110,58 @@ test('the kerb check of a parked car sees the cars parked just before it on the 
   assert.ok(kept.length > 100);
   for (let k = 1; k < kept.length; k++) assert.ok(seen.get(kept[k]) > seen.get(kept[k - 1]), `car ${k}`);
 });
+
+function bigGenerated(seed) {
+  town(seed);
+  MAP.info.big = true;
+  carAtStart();
+  setRng(mulberry32(seed));
+  trafficInit(P);
+}
+const middle = (e) => e.poly.at(e.len / 2);
+
+test('in a big town the bus, the bay cars and the road-works narrowing come with their street', () => {
+  let tried = 0;
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
+    bigGenerated(seed);
+    const busEdge = MAP.edgeList.find((e) => e.bus);
+    const narrow = MAP.edgeList.find((e) => e.narrow && e.narrow.site);
+    if (!busEdge || !narrow) continue;
+    tried++;
+    for (const e of [busEdge, narrow]) {
+      const q = middle(e);
+      playerReset(q.x, q.z, 0, 0);
+      TR.parkBubble.t = 0;
+      trafficStep(1 / 60);
+      assert.ok(TR.parkBubble.edges.has(e), `${seed} ${e.id} not lined`);
+      if (e === busEdge) assert.ok(TR.bus && TR.bus.e === e && TR.parked.includes(TR.bus));
+      else assert.ok(TR.parked.some((c) => c.type === 'digger'));
+    }
+    const far = MAP.edgeList
+      .map((e) => ({ e, q: middle(e) }))
+      .filter(({ q }) => Math.hypot(q.x - middle(busEdge).x, q.z - middle(busEdge).z) > 900)[0];
+    if (!far) continue;
+    playerReset(far.q.x, far.q.z, 0, 0);
+    TR.parkBubble.t = 0;
+    trafficStep(1 / 60);
+    assert.equal(TR.bus, null, 'the bus stayed although its street is far away');
+  }
+  assert.ok(tried > 0, 'no town with a bus stop and road works');
+});
+
+test('in a big town new bikes come from the streets 300 to 500 m away, out of sight, not from the box edge', () => {
+  bigGenerated(3);
+  TR.veh = [];
+  const seen = new Set();
+  for (let k = 0; k < 60 * 30; k++) {
+    trafficStep(1 / 60);
+    for (const v of TR.veh)
+      if (v.type === 'bike' && !seen.has(v)) {
+        seen.add(v);
+        const d = Math.hypot(v.x - P.x, v.z - P.z);
+        assert.ok(d >= BIG_RING.near && d <= BIG_RING.far, `new bike ${d.toFixed(0)} m away`);
+        assert.ok(d >= sightRange(P, v.x, v.z), 'new bike in sight');
+      }
+  }
+  assert.ok(seen.size > 0, 'no bike appeared');
+});
