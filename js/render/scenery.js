@@ -12,75 +12,7 @@ import { Batch, VR, W3, vehStyle, wr } from './world.js';
 import { clipLine, discGrid, parkLots, partBoxes, polygonSet, roadsClear, yardLamps } from './placement.js';
 import { P } from '../sim/player.js';
 import { camera, carGroup, scene } from './view.js';
-
-class GeoB {
-  constructor() {
-    this.useSeed = false;
-    this.pos = [];
-    this.uv = [];
-    this.col = [];
-    this.idx = [];
-    this.n = 0;
-    this.c = new THREE.Color();
-    this.sd = [];
-    this.seed = 0;
-  }
-  v(p, u, w) {
-    this.pos.push(p[0], p[1], p[2]);
-    this.uv.push(u, w);
-    this.col.push(this.c.r, this.c.g, this.c.b);
-    this.sd.push(this.seed);
-    return this.n++;
-  }
-  color(hex, k) {
-    this.c.setHex(hex);
-    if (k) this.c.multiplyScalar(k);
-    return this;
-  }
-  quad(a, b, c, d, u, w) {
-    u = u == null ? 1 : u;
-    w = w == null ? 1 : w;
-    const i = this.v(a, 0, 0);
-    this.v(b, u, 0);
-    this.v(c, u, w);
-    this.v(d, 0, w);
-    this.idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
-  }
-  quadUV(a, b, c, d, u0, v0, u1, v1) {
-    const i = this.v(a, u0, v0);
-    this.v(b, u1, v0);
-    this.v(c, u1, v1);
-    this.v(d, u0, v1);
-    this.idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
-  }
-  tri(a, b, c) {
-    const i = this.v(a, 0, 0);
-    this.v(b, 1, 0);
-    this.v(c, 0.5, 1);
-    this.idx.push(i, i + 1, i + 2);
-  }
-  box(P, la0, la1, lf0, lf1, y0, y1) {
-    const p = (a, f, y) => P(a, f, y);
-    this.quad(p(la0, lf1, y0), p(la1, lf1, y0), p(la1, lf1, y1), p(la0, lf1, y1));
-    this.quad(p(la1, lf0, y0), p(la0, lf0, y0), p(la0, lf0, y1), p(la1, lf0, y1));
-    this.quad(p(la0, lf0, y0), p(la0, lf1, y0), p(la0, lf1, y1), p(la0, lf0, y1));
-    this.quad(p(la1, lf1, y0), p(la1, lf0, y0), p(la1, lf0, y1), p(la1, lf1, y1));
-    this.quad(p(la0, lf1, y1), p(la1, lf1, y1), p(la1, lf0, y1), p(la0, lf0, y1));
-  }
-  mesh(mat) {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
-    g.setIndex(this.idx);
-    g.computeVertexNormals();
-    if (this.useSeed) g.setAttribute('envSeed', new THREE.Float32BufferAttribute(this.sd, 1));
-    const m = new THREE.Mesh(g, mat);
-    m.castShadow = true;
-    m.receiveShadow = true;
-    return m;
-  }
-}
+import { GeoB, fill, lod2Set, meshPart, sitePart, wallSeed } from './lod2mesh.js';
 
 function tileTexture(draw, size) {
   const c = document.createElement('canvas');
@@ -398,32 +330,6 @@ function roofTile() {
   t.fx = 'roof';
   return t;
 }
-function corners(a) {
-  const out = [];
-  for (let i = 0; i + 2 < a.length; i += 3) out.push([a[i], a[i + 1], a[i + 2]]);
-  return out;
-}
-function facing(p) {
-  const n = { x: 0, y: 0, z: 0 };
-  for (let i = 0; i < p.length; i++) {
-    const a = p[i];
-    const b = p[(i + 1) % p.length];
-    n.x += (a[1] - b[1]) * (a[2] + b[2]);
-    n.y += (a[2] - b[2]) * (a[0] + b[0]);
-    n.z += (a[0] - b[0]) * (a[1] + b[1]);
-  }
-  const L = Math.hypot(n.x, n.y, n.z) || 1;
-  return { x: n.x / L, y: Math.abs(n.y / L), z: n.z / L };
-}
-function fill(g, p, flat, uv) {
-  const faces = THREE.ShapeUtils.triangulateShape(
-    flat.map(([a, b]) => new THREE.Vector2(a, b)),
-    [],
-  );
-  const base = g.n;
-  p.forEach((q, i) => g.v(q, uv[i][0], uv[i][1]));
-  for (const f of faces) g.idx.push(base + f[0], base + f[1], base + f[2]);
-}
 function claddingTile() {
   const t = tileTexture((g) => {
     g.fillStyle = '#ffffff';
@@ -456,10 +362,6 @@ function signTexture(text) {
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
   return t;
-}
-function wallSeed(b, a, f) {
-  const s = Math.sin(b.x * 12.9898 + b.z * 78.233 + a * 3.17 + f * 7.71) * 43758.5453;
-  return s - Math.floor(s);
 }
 function windowGlowTile(style) {
   return tileTexture((g) => {
@@ -1686,18 +1588,7 @@ export function buildScenery(scene) {
   }
   function lod2Chunk(x, z) {
     const key = Math.floor(x / 256) + ',' + Math.floor(z / 256);
-    if (!lod2Chunks.has(key))
-      lod2Chunks.set(key, {
-        win: new GeoB(),
-        winS: new GeoB(),
-        brick: new GeoB(),
-        shop: new GeoB(),
-        roof: new GeoB(),
-        plain: new GeoB(),
-        clad: new GeoB(),
-        wire: new GeoB(),
-        hedge: new GeoB(),
-      });
+    if (!lod2Chunks.has(key)) lod2Chunks.set(key, lod2Set());
     return lod2Chunks.get(key);
   }
   function obbClear(x, z, hl, hw, c, s) {
@@ -1713,120 +1604,16 @@ export function buildScenery(scene) {
     return true;
   }
   function realBuildings(data) {
-    const flatTop = [0x77797b, 0x6d7074, 0x85878a, 0x7c7b76];
-    const hallWalls = [0x9aa3aa, 0xa9ada9, 0xa39f94, 0x87929b, 0xb4b6b2, 0x929a8f, 0xb9b4a6];
-    for (const [use, [x, z, hl, hw, ang], packedWalls, packedRoofs] of data.parts) {
+    for (const rec of data.parts) {
+      const [, [x, z, hl, hw, ang]] = rec;
       const c = Math.cos(ang);
       const s = Math.sin(ang);
-      const unpack = (a) => {
-        const out = [];
-        for (let i = 0; i + 2 < a.length; i += 3) out.push(x + a[i] / 10, a[i + 1] / 10, z + a[i + 2] / 10);
-        return out;
-      };
-      const walls = packedWalls.map(unpack);
-      const roofs = packedRoofs.map(unpack);
       const G = lod2Chunk(x, z);
       blds.push({ x, z, r: Math.hypot(hl, hw) });
       footprints.push(footprint(x, z, c, s, hl * 2, hw * 2));
       if (obbClear(x, z, hl, hw, c, s)) OBST.push({ x, z, hl, hw, c, s });
-      const hash = (k) => wallSeed({ x, z }, k, 1);
-      const pickOf = (list, k) => list[Math.floor(hash(k) * list.length)];
-      if (use === 's') {
-        sitePart(walls, roofs, G);
-        continue;
-      }
-      const hall = use !== 'r' && hl * hw > 110;
-      if (hall) {
-        hallPart(walls, roofs, G, pickOf(hallWalls, 1), use === 'i' ? 0 : 9, pickOf(flatTop, 6));
-        continue;
-      }
-      const shade = 0.92 + hash(3) * 0.12;
-      const style = hash(7) < (use === 'r' ? 0.24 : 0.14) ? 'brick' : use === 'r' && hash(5) < 0.35 ? 'winS' : 'win';
-      const g = G[style];
-      const wc = style === 'brick' ? pickOf([0xffffff, 0xf2e6e0, 0xe8dcd4, 0xfff4ea], 2) : pickOf(wallC, 2);
-      g.color(wc, shade);
-      g.seed = hash(0);
-      const part = { x, z, hl, hw, c, s, use, hash, wc, shade, fronts: [] };
-      for (const w of walls) {
-        const p = corners(w);
-        const n = facing(p);
-        const h = Math.hypot(n.x, n.z) || 1;
-        const ux = -n.z / h;
-        const uz = n.x / h;
-        const t = p.map((q) => q[0] * ux + q[2] * uz);
-        const t0 = Math.min(...t);
-        const L = Math.max(0.1, Math.max(...t) - t0);
-        const nu = Math.max(1, Math.round(L / 3));
-        const tops = p.filter((q) => q[1] > 0).map((q) => q[1]);
-        const top = tops.length ? Math.min(...tops) : 3;
-        const floors = Math.max(1, Math.round((top - 0.3) / 3));
-        const fh = Math.max(2.6, (top - 0.3) / floors);
-        fill(
-          g,
-          p,
-          p.map((q, i) => [t[i], q[1]]),
-          p.map((q, i) => [(((t[i] - t0) / L) * nu) / 2, (q[1] - 0.3) / fh / 2]),
-        );
-        const foot = p.filter((q) => q[1] < 0);
-        if (foot.length !== 2 || L < 2) continue;
-        const [A, B] =
-          foot[0][0] * ux + foot[0][2] * uz <= foot[1][0] * ux + foot[1][2] * uz ? foot : [foot[1], foot[0]];
-        const ox = (n.x / h) * 0.02;
-        const oz = (n.z / h) * 0.02;
-        G.plain.color(0x8d877c, shade);
-        G.plain.quad(
-          [A[0] + ox, -0.3, A[2] + oz],
-          [B[0] + ox, -0.3, B[2] + oz],
-          [B[0] + ox, 0.32, B[2] + oz],
-          [A[0] + ox, 0.32, A[2] + oz],
-        );
-        if (L >= 4 && top >= 2.5) part.fronts.push({ A, B, nx: n.x / h, nz: n.z / h, ux, uz, L, nu, floors, fh, top });
-      }
-      if (part.fronts.length) realParts.push(part);
-      const tile = pickOf(look.roofs || roofC, 4);
-      for (const r of roofs) {
-        const p = corners(r);
-        const n = facing(p);
-        const flat = p.map((q) => [q[0], q[2]]);
-        if (n.y > 0.97) {
-          G.plain.color(pickOf(flatTop, 6), shade);
-          fill(
-            G.plain,
-            p,
-            flat,
-            p.map(() => [0, 0]),
-          );
-          G.plain.color(pickOf(wallC, 2), shade * 0.97);
-          for (let i = 0; i < p.length; i++) {
-            const a = p[i];
-            const b = p[(i + 1) % p.length];
-            G.plain.quad(a, b, [b[0], b[1] + 0.4, b[2]], [a[0], a[1] + 0.4, a[2]]);
-          }
-          continue;
-        }
-        const h = Math.hypot(n.x, n.z) || 1;
-        const dx = n.x / h;
-        const dz = n.z / h;
-        if (use === 'r' && !part.chimney && hash(9) < 0.6) {
-          part.chimney = true;
-          const v = p.reduce((m, q) => (q[1] > m[1] ? q : m), p[0]);
-          const cx = p.reduce((m, q) => m + q[0], 0) / p.length;
-          const cz = p.reduce((m, q) => m + q[2], 0) / p.length;
-          const kx = v[0] + (cx - v[0]) * 0.3;
-          const kz = v[2] + (cz - v[2]) * 0.3;
-          G.plain.color(hash(10) < 0.5 ? 0x8a4a3a : 0x6f6b66);
-          G.plain.box((a, f, y) => [kx + a, y, kz + f], -0.28, 0.28, -0.28, 0.28, v[1] - 1.2, v[1] + 0.7);
-          G.plain.color(0x3a3a3a);
-          G.plain.box((a, f, y) => [kx + a, y, kz + f], -0.33, 0.33, -0.33, 0.33, v[1] + 0.7, v[1] + 0.82);
-        }
-        G.roof.color(tile, 0.8 + 0.2 * Math.abs(dx * 0.6 + dz * 0.8));
-        fill(
-          G.roof,
-          p,
-          flat,
-          p.map((q) => [(q[0] * -dz + q[2] * dx) / 2.2, (q[0] * dx + q[2] * dz) / n.y / 1.6]),
-        );
-      }
+      const part = meshPart(G, rec, wallC, roofC);
+      if (part && part.fronts.length) realParts.push(part);
     }
     if (data.ground) realGround(data.ground);
   }
@@ -2221,63 +2008,6 @@ export function buildScenery(scene) {
     }
     const row = rows.find((r) => r.e === e && r.side === f.side);
     if (row) row.list.push(b);
-  }
-  function sitePart(walls, roofs, G) {
-    hallPart(walls, roofs, G, 0xd2d6d9, 2, 0x55595d, 0xe4e4e2);
-  }
-  function hallPart(walls, roofs, G, wallColour, ribbons, roofColour, parapet) {
-    const g = G.plain;
-    const clad = !parapet && !ribbons;
-    for (const w of walls) {
-      const p = corners(w);
-      const n = facing(p);
-      const h = Math.hypot(n.x, n.z) || 1;
-      const flat = p.map((q) => [(q[0] * -n.z + q[2] * n.x) / h, q[1]]);
-      const wg = clad ? G.clad : g;
-      wg.color(wallColour);
-      fill(
-        wg,
-        p,
-        flat,
-        flat.map(([u, v]) => [u / 1.2, v / 3]),
-      );
-      const foot = p.filter((q) => q[1] < 0);
-      if (foot.length !== 2) continue;
-      const top = Math.min(...p.filter((q) => q[1] > 0).map((q) => q[1]));
-      const [A, B] = foot;
-      const L = Math.hypot(B[0] - A[0], B[2] - A[2]);
-      if (L < 3 || top < 3) continue;
-      const ox = (n.x / h) * 0.04;
-      const oz = (n.z / h) * 0.04;
-      const at = (t, y) => [A[0] + ((B[0] - A[0]) * t) / L + ox, y, A[2] + ((B[2] - A[2]) * t) / L + oz];
-      g.color(0x34404a);
-      for (let y = 0.95, k = 0; k < ribbons && y + 1.5 < top - 0.5; y += 3.3, k++)
-        g.quad(at(0.6, y), at(L - 0.6, y), at(L - 0.6, y + 1.5), at(0.6, y + 1.5));
-      g.color(wallColour, 0.8);
-      g.quad(at(0, -0.3), at(L, -0.3), at(L, 0.5), at(0, 0.5));
-      for (let t = 5; t < L - 1; t += 5)
-        g.quad(at(t - 0.04, 0.5), at(t + 0.04, 0.5), at(t + 0.04, top), at(t - 0.04, top));
-      g.color(wallColour, 0.88);
-      g.quad(at(0, top - 0.35), at(L, top - 0.35), at(L, top), at(0, top));
-    }
-    for (const r of roofs) {
-      const p = corners(r);
-      const pitched = facing(p).y < 0.97;
-      g.color(roofColour, pitched ? 1.15 : 1);
-      fill(
-        g,
-        p,
-        p.map((q) => [q[0], q[2]]),
-        p.map(() => [0, 0]),
-      );
-      if (pitched) continue;
-      g.color(parapet || wallColour, parapet ? 1 : 0.9);
-      for (let i = 0; i < p.length; i++) {
-        const a = p[i];
-        const b = p[(i + 1) % p.length];
-        g.quad(a, b, [b[0], b[1] + 0.45, b[2]], [a[0], a[1] + 0.45, a[2]]);
-      }
-    }
   }
   function siteModel(S, lot) {
     const g = shared.plain;
