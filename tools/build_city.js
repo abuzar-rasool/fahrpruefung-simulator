@@ -15,7 +15,6 @@ import {
   leftApproaches,
   limitOf,
   markLefts,
-  markSignals,
   nearestNode,
   polyLen,
   siteOut,
@@ -304,7 +303,7 @@ function groundQuery(i, j, proj) {
   );
 }
 
-export async function loadGround(cache, region, town, log = console.log, lane = null) {
+export async function loadGround(cache, region, town, log = console.log, lane = null, cachedOnly = false) {
   const back = projector(town.lat, town.lon);
   const all = tilesOf(region);
   const tiles = lane ? all.filter((t, k) => k % lane[1] === lane[0]) : all;
@@ -315,6 +314,7 @@ export async function loadGround(cache, region, town, log = console.log, lane = 
       const file = path.join(cache, `ground_${i}_${j}.json`);
       if (loaded.has(file)) continue;
       const fresh = !fs.existsSync(file);
+      if (fresh && cachedOnly) continue;
       try {
         loaded.set(file, await overpassCached(groundQuery(i, j, back), file, log, lane ? lane[0] : 0));
       } catch (err) {
@@ -324,7 +324,8 @@ export async function loadGround(cache, region, town, log = console.log, lane = 
       if (fresh)
         log(`  ground ${i},${j} (${loaded.size}/${tiles.length}): ${loaded.get(file).elements.length} elements`);
     }
-  if (loaded.size < tiles.length) throw new Error(`${tiles.length - loaded.size} ground tiles could not be loaded`);
+  if (loaded.size < tiles.length && !cachedOnly)
+    throw new Error(`${tiles.length - loaded.size} ground tiles could not be loaded`);
   for (const data of loaded.values())
     for (const el of data.elements) {
       const id = el.type + el.id;
@@ -565,6 +566,66 @@ export function splitRepeats(net) {
   return made;
 }
 
+const LANE = { zone: 2.75, town: 3.0, main: 3.25, land: 3.5 };
+
+export function mergeNodes(net) {
+  const out = new Set();
+  for (const [id, list] of net.incidence()) {
+    if (list.length !== 3 || !list[0].name || list.some((e) => e.name !== list[0].name)) continue;
+    if (list.filter((e) => e.ow).length === 2) out.add(id);
+  }
+  return out;
+}
+
+export function citySignals(net, signals, within) {
+  const merge = mergeNodes(net);
+  const inc = net.incidence();
+  const junctions = [...net.nodes.values()].filter((n) => inc.get(n.id).length >= 3 && !merge.has(n.id));
+  for (const id of merge) net.nodes.get(id).sig = false;
+  for (const p of signals) {
+    let best = null;
+    for (const n of junctions) if (dist(n, p) < within && (!best || dist(n, p) < dist(best, p))) best = n;
+    if (best) best.sig = true;
+  }
+  return junctions;
+}
+
+const away = (e, id) => (e.a === id ? e.pts : e.pts.slice().reverse());
+
+export function laneEnds(net) {
+  let moved = 0;
+  for (const [id, list] of net.incidence()) {
+    const n = net.nodes.get(id);
+    for (const m of list) {
+      if (m.ow || !m.name || !LANE[m.kind]) continue;
+      const mp = away(m, id);
+      const L = dist(mp[0], mp[1]) || 1;
+      const d = { x: (mp[1].x - mp[0].x) / L, z: (mp[1].z - mp[0].z) / L };
+      const right = { x: -d.z, z: d.x };
+      const lw = LANE[m.kind];
+      const nl = m.nl || [1, 1];
+      const cs = m.gap ? Math.min(12, Math.max(0, m.gap - ((nl[0] + nl[1]) * lw) / 2)) : 0;
+      for (const h of list) {
+        if (h === m || !h.ow || h.name !== m.name || polyLen(h.pts) < 30) continue;
+        const hp = away(h, id);
+        const H = dist(hp[0], hp[1]) || 1;
+        if (((hp[1].x - hp[0].x) * d.x + (hp[1].z - hp[0].z) * d.z) / H > -0.5) continue;
+        const outgoing = (h.a === id) === h.ow > 0;
+        const k = (m.a === id) === !outgoing ? 0 : 1;
+        const side = outgoing ? -1 : 1;
+        const off = cs / 2 + (lw * Math.max(1, nl[k])) / 2;
+        const at = (s) => ({ x: n.x - d.x * s + right.x * off * side, z: n.z - d.z * s + right.z * off * side });
+        const rest = hp.slice(1).filter((p) => dist(p, n) > 12);
+        if (!rest.length) continue;
+        const pts = [hp[0], at(6), at(11), ...rest];
+        h.pts = h.a === id ? pts : pts.reverse();
+        moved++;
+      }
+    }
+  }
+  return moved;
+}
+
 export function splitAtGate(net, p, within) {
   let best = null;
   for (const e of net.edges) {
@@ -628,9 +689,8 @@ export function buildCityNet(read, inside, town, data, log = () => {}) {
   tidy(net);
   log(`  tidy: ${net.nodes.size} nodes, ${net.edges.length} edges (${Date.now() - t0} ms)`);
   log(`  ${splitRepeats(net)} pass nodes split loops and repeated streets`);
-  markSignals(net, read.signals, 30);
-  const arms = net.incidence();
-  const junctions = [...net.nodes.values()].filter((n) => arms.get(n.id).length >= 3);
+  laneEnds(net);
+  const junctions = citySignals(net, read.signals, 30);
   const lone = read.signals.filter((p) => !junctions.some((n) => dist(n, p) < 30));
   for (const l of town.lights || []) nearestNode(net, proj(l.lat, l.lon), 40).sig = true;
   const site = town.site ? attachCitySite(net, town, data, proj) : null;
