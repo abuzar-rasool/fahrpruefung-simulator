@@ -1,4 +1,4 @@
-import { SIM } from '../core/state.js';
+import { HELP_LEVELS, SIM } from '../core/state.js';
 import { ACTIONS, INPUT, inputLoadMap } from '../input/controls.js';
 import { HT, htStart, htStop } from '../input/headtrack.js';
 import { audio, speakStop } from '../audio/sound.js';
@@ -30,6 +30,8 @@ export function loadOpt() {
   conditionsDefaultOnce(saved);
   if (SIM.opt.lang !== 'de' && SIM.opt.lang !== 'en') SIM.opt.lang = langFromBrowser();
   SIM.opt.trans = SIM.opt.trans || 'auto';
+  if (!HELP_LEVELS.includes(SIM.opt.keyAssist))
+    SIM.opt.keyAssist = String(SIM.opt.keyAssist) === 'false' ? 'off' : 'full';
   inputLoadMap(SIM.opt.keys);
   if (SIM.opt.fovUser == null) SIM.opt.fovUser = SIM.opt.fov !== 62;
   if (!SIM.opt.fovUser) SIM.opt.fov = window.innerWidth / Math.max(1, window.innerHeight) >= 1.77 ? 70 : 62;
@@ -89,6 +91,7 @@ export function bindOptions() {
     ['oSteer', 'steer'],
     ['oDens', 'dens'],
     ['oTrans', 'trans'],
+    ['oKeyAssist', 'keyAssist'],
   ];
   const chk = [
     ['oExFb', 'exFb'],
@@ -137,20 +140,25 @@ export function bindOptions() {
     };
   }
 }
+let camNoteState = '';
+export function camNoteRender() {
+  const key = INPUT.map.recenter
+    .filter((c) => !/^(Pad|Touch):/.test(c))
+    .map(keyLabel)
+    .join(' / ');
+  $('camNote').textContent =
+    camNoteState === 'aktiv'
+      ? tx(
+          'Sicht schief? Geradeaus schauen und ' + key + ' drücken.',
+          'View off-centre? Look straight ahead and press ' + key + '.',
+        )
+      : '';
+}
 export function camApply() {
   const o = SIM.opt;
   const st = (s) => {
-    const key = INPUT.map.recenter
-      .filter((c) => !/^(Pad|Touch):/.test(c))
-      .map(keyLabel)
-      .join(' / ');
-    $('camNote').textContent =
-      s === 'aktiv'
-        ? tx(
-            'Sicht schief? Geradeaus schauen und ' + key + ' drücken.',
-            'View off-centre? Look straight ahead and press ' + key + '.',
-          )
-        : '';
+    camNoteState = s;
+    camNoteRender();
   };
   if (o.cam && !HT.on && HT.status === 'off') htStart($('cam'), st);
   else if (!o.cam && (HT.on || HT.stream)) {

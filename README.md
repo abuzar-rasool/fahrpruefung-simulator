@@ -13,7 +13,7 @@
   <img alt="Runs in the browser" src="https://img.shields.io/badge/runs_in-the_browser-2b6cb0">
   <img alt="No install" src="https://img.shields.io/badge/install-none-2f855a">
   <img alt="German and English" src="https://img.shields.io/badge/language-Deutsch_%C2%B7_English-c05621">
-  <a href="https://github.com/abuzar-rasool/fahrpruefung-simulator/releases/tag/v1.3.1"><img alt="Release v1.3.1" src="https://img.shields.io/badge/release-v1.3.1-2b6cb0"></a>
+  <a href="https://github.com/abuzar-rasool/fahrpruefung-simulator/releases/tag/v1.6.0"><img alt="Release v1.6.0" src="https://img.shields.io/badge/release-v1.6.0-2b6cb0"></a>
   <img alt="Tests" src="https://img.shields.io/badge/tests-224_logic_%C2%B7_41_browser-2f855a">
   <img alt="Logic coverage" src="https://img.shields.io/badge/logic_coverage-88%25-2f855a">
   <img alt="Licence" src="https://img.shields.io/badge/licence-all_rights_reserved-4a5568">
@@ -115,8 +115,7 @@ Every town is different, but a town number always gives the same town and route 
   then drive out to the left. Driving forwards into a side street and reversing out, or turning on the road itself,
   is allowed, and the examiner tells you why another way is better.
 - 🚦 **Tricky right-of-way situations**, like in the real test: several cars, cyclists and pedestrians reach the
-  junction with you at the same moment, and you work out who goes first. In practice drives the examiner explains
-  the order afterwards.
+  junction with you at the same moment, and you work out who goes first.
 - 🚶 Pedestrians crossing the street you turn into have priority (§ 9 StVO), with or without a zebra crossing.
 - 🏢 **Start at the test centre**: the drive begins in front of the test centre on the edge of town, in a small
   business area, and ends with parking nearby, like the real test.
@@ -128,10 +127,8 @@ Every town is different, but a town number always gives the same town and route 
 - 🪧 **Real German traffic signs**: the official drawings, not look-alikes. And a real **sign forest**: street names
   on every corner, parking rules, signs for lorries or cyclists only, warning signs. You have to find the signs that
   matter to you, and no sign hides another one.
-- 🛣️ **Lanes with arrows**: at traffic lights the left-turn lane has its own light. The sat-nav shows which lane you
-  need, the examiner reminds you in practice drives, and in the test the wrong lane (or the red arrow of the way you
-  took) counts as it would in real life. Too late to change lanes? Stay in your lane: in practice the examiner tells
-  you so at once and gives you a new way, like an instructor.
+- 🛣️ **Lanes with arrows**: at traffic lights the left-turn lane has its own light. The arrows on the road show
+  which lane you need, and the wrong lane (or the red arrow of the way you took) counts as it would in real life.
 - 🌧️ **Speed limits with a condition**: "70 bei Nässe" counts only when the road is wet, "30, 22–6 h" only at night.
   The examiner checks exactly that.
 - ⚠️ Surprises like in real traffic: a car pulling out, a door that opens, a ball and a child on the road, a bus
@@ -142,7 +139,7 @@ Every town is different, but a town number always gives the same town and route 
 - 👀 Head tracking with any webcam: turn your head for mirror and shoulder checks, as in the real test.
 - 🎓 One mode, like the real test: no sat-nav, no map, no speed help. Only the look chips (mirror, left and right
   shoulder) light up and remind you, and each mistake shows at once.
-- ▶️ A demonstration drive that shows how a careful driver does the whole route.
+- ▶️ Behind the menu, a careful driver shows the whole route.
 - 🌦️ A different time of day, weather and traffic on every drive (day, golden hour, dusk, night, rain, fog), or pick
   one in the settings. Automatic or manual gearbox.
 - 🚗 Realistic driving feel: braking and steering share the tyre grip, ABS on a hard stop, engine and tyre sounds.
@@ -178,7 +175,7 @@ npm start
 Then open **http://localhost:8765/** and choose a drive. (`npm start` runs the Vite dev server.
 Any static web server works.)
 
-Every release is published to GitHub Pages by `.github/workflows/pages.yml`. To host it somewhere else, see
+Every version tag (`v…`) is published to GitHub Pages by `.github/workflows/pages.yml`. To host it somewhere else, see
 [docs/PUBLISH.md](docs/PUBLISH.md): build the public copy with `npm run build` and upload the `dist/` folder to any
 web host with HTTPS.
 
@@ -276,10 +273,10 @@ The plan, kept up to date with every change. Ticked items are on `main`.
 - [x] Report sheet modelled on the official form
 - [x] Right-of-way situations with several cars, cyclists and pedestrians
 - [x] All basic tasks (Grundfahraufgaben) of class B, picked per exam like the real test
-- [x] Lanes with arrows: lane guidance, wrong-lane and red-arrow faults, a new way when it is too late
-- [x] Kerb: a light touch is a minor fault, driving over it a serious one; practice drives warn before it happens
-- [x] Clearer directions: the instruction card disappears once you have followed it, I (or a click) repeats it,
-      and the sat-nav card pulses when the turn is close. The examiner calls turns about nine seconds ahead
+- [x] Lanes with arrows: wrong-lane and red-arrow faults
+- [x] Kerb: a light touch is a minor fault, driving over it a serious one
+- [x] Clearer directions: the instruction card disappears once you have followed it, I (or a click) repeats it.
+      The examiner calls turns about nine seconds ahead
       (at least 120 m where the approach allows), gives the return direction on the Autobahn exit ramp,
       announces close turns together and repeats a turn if you have yet to signal.
 - [x] The drive starts at a test centre on the edge of town and ends with parking near it
@@ -299,7 +296,6 @@ The plan, kept up to date with every change. Ticked items are on `main`.
 **Practising**
 - [x] Head tracking with any webcam
 - [x] Live drive log for checking the examiner's decisions
-- [ ] "Who goes first?" pause at tricky junctions in practice drives
 - [ ] Replay of a fault from the driver's seat
 - [ ] Practise one topic (for example only roundabouts or only right before left)
 - [x] Hear the last instruction again

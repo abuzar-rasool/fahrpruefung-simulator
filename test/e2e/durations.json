@@ -6,12 +6,13 @@
   "analytics-ui.test.js": 157,
   "city-sounds.test.js": 10,
   "exit-route.test.js": 20,
-  "game-camera.test.js": 64,
+  "game-camera.test.js": 420,
   "game-drive.test.js": 165,
   "game-safety.test.js": 136,
   "game-start.test.js": 159,
   "game-world.test.js": 114,
   "lighting-clear.test.js": 90,
   "lighting-weather.test.js": 110,
+  "sign-plates.test.js": 80,
   "touch.test.js": 170
 }

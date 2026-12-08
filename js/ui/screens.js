@@ -2,41 +2,13 @@ import { SIM } from '../core/state.js';
 import { busEmit, busOn } from '../core/events.js';
 import { bindUiSounds, uiAudioUnlock, uiMusic, uiSfx } from '../audio/uisfx.js';
 import { $, $$, $1, bi, isEn, pick } from './dom.js';
-import { saveOpt } from './settings.js';
+import { camNoteRender, renderKeys, saveOpt } from './settings.js';
 import { obOpen } from './onboard.js';
 import { townRefresh } from './seedui.js';
+import { continueLabel, modeOf } from './modes.js';
 
-const MODE_NAME = {
-  exam: ['Prüfungsfahrt', 'Test drive'],
-  train: ['Üben', 'Practice'],
-  free: ['Freies Fahren', 'Free drive'],
-  demo: ['Zuschauen', 'Watch a drive'],
-};
-const VERDICT = {
-  pass: ['bestanden', 'passed'],
-  border: ['knapp', 'borderline'],
-  fail: ['nicht bestanden', 'not passed'],
-};
 const SUBS = ['settings', 'help', 'town'];
 const root = () => document.documentElement;
-
-export function continueLabel(opt) {
-  const last = opt.lastRun;
-  if (!opt.lastMode || !MODE_NAME[opt.lastMode])
-    return {
-      mode: 'exam',
-      kicker: ['Bereit?', 'Ready?'],
-      title: ['Prüfung starten', 'Start the test'],
-      sub: ['Beim ersten Mal zeigen wir dir jeden Schritt', 'The first time, we show you every step'],
-    };
-  const result = last && last.mode === 'exam' && VERDICT[last.verdict];
-  return {
-    mode: 'exam',
-    kicker: ['Willkommen zurück', 'Welcome back'],
-    title: ['Prüfung starten', 'Start the test'],
-    sub: result ? ['Zuletzt ' + result[0], 'Last time ' + result[1]] : ['Prüfungsfahrt', 'Test drive'],
-  };
-}
 
 let subFrom = 'menu';
 
@@ -69,7 +41,6 @@ export function refreshMenu() {
   $('contT').innerHTML = bi(c.title[0], c.title[1]);
   $('contS').innerHTML = bi(c.sub[0], c.sub[1]);
   $('mKicker').innerHTML = bi(c.kicker[0], c.kicker[1]);
-  for (const b of $$('#menu .mList .mode[data-mode]:not(.cont)')) b.hidden = b.dataset.mode === c.mode;
 }
 
 function openSub(id) {
@@ -256,18 +227,101 @@ function bindProgress() {
     if (k !== 'lang') return;
     applyLangText();
     townRefresh();
+    renderKeys();
+    camNoteRender();
   });
 }
 
 function pauseFill() {
-  const name = MODE_NAME[SIM.mode] || MODE_NAME.exam;
+  const name = modeOf(SIM.mode).name;
   const time = $('scT') ? $('scT').textContent : '';
   $('pMode').innerHTML = bi(name[0], name[1]) + (time ? ' · ' + time : '');
   requestAnimationFrame(focusMenu);
 }
 
+const PAD_LAYERS = [
+  'boot',
+  'faceWait',
+  'ob',
+  'tip',
+  'crash',
+  'report',
+  'intro',
+  'town',
+  'settings',
+  'help',
+  'pause',
+  'menu',
+];
+const PAD_BUTTONS = { up: 12, down: 13, left: 14, right: 15, ok: 0, back: 1 };
+const pad = { was: {}, repeatAt: 0 };
+
+function padLayer() {
+  return PAD_LAYERS.map((id) => $(id)).find((el) => el && !el.hidden && el.getClientRects().length);
+}
+function padTargets(layer) {
+  return [...layer.querySelectorAll('button, input, select, a[href], summary')].filter(
+    (el) => !el.disabled && !el.closest('[hidden]') && el.getClientRects().length,
+  );
+}
+function padMove(step) {
+  const layer = padLayer();
+  if (!layer) return;
+  const list = padTargets(layer);
+  if (!list.length) return;
+  const active = document.activeElement;
+  const i = list.findIndex((el) => el === active);
+  const next = list[i < 0 ? 0 : (i + step + list.length) % list.length];
+  next.focus({ preventScroll: true });
+  uiSfx('hover');
+}
+function padPress(name, pressed, now) {
+  const was = pad.was[name];
+  pad.was[name] = pressed;
+  if (!pressed) return false;
+  if (!was) {
+    pad.repeatAt = now + 420;
+    return true;
+  }
+  if ((name === 'up' || name === 'down') && now > pad.repeatAt) {
+    pad.repeatAt = now + 140;
+    return true;
+  }
+  return false;
+}
+function padPoll(now) {
+  requestAnimationFrame(padPoll);
+  if (SIM.state === 'drive' || !navigator.getGamepads) return;
+  const gp = [...navigator.getGamepads()].find((g) => g && g.connected && g.mapping === 'standard');
+  if (!gp) return;
+  const btn = (i) => !!(gp.buttons[i] && gp.buttons[i].pressed);
+  const stickY = gp.axes[1] || 0;
+  const stickX = gp.axes[0] || 0;
+  const held = {
+    up: btn(PAD_BUTTONS.up) || stickY < -0.6,
+    down: btn(PAD_BUTTONS.down) || stickY > 0.6,
+    left: btn(PAD_BUTTONS.left) || stickX < -0.6,
+    right: btn(PAD_BUTTONS.right) || stickX > 0.6,
+    ok: btn(PAD_BUTTONS.ok),
+    back: btn(PAD_BUTTONS.back),
+  };
+  const back = [padPress('up', held.up, now), padPress('left', held.left, now)];
+  const fwd = [padPress('down', held.down, now), padPress('right', held.right, now)];
+  if (back.includes(true)) padMove(-1);
+  if (fwd.includes(true)) padMove(1);
+  if (padPress('ok', held.ok, now)) {
+    const el = document.activeElement;
+    if (root().classList.contains('booting') && !$('boot').hidden) $('bootGo').click();
+    else if (el instanceof HTMLElement && el !== document.body) el.click();
+    else padMove(0);
+  }
+  if (padPress('back', held.back, now))
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
+}
+
 export function bindScreens() {
   bindUiSounds(document);
+  requestAnimationFrame(padPoll);
   refreshMenu();
   applyLangText();
   $('bSettings').addEventListener('click', () => openSub('settings'));

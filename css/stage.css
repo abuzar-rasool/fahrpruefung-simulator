@@ -707,7 +707,7 @@ html.boot-ready .bootGo {
   padding: 0 14px;
   font-size: 14px;
 }
-html.camOnly #looks b {
+html.camOnly #looks .kc {
   display: none;
 }
 body:has(#pause:not([hidden])) #coach,
@@ -1144,4 +1144,50 @@ html:not(.boot-quick) #boot .quickOnly {
 }
 .stageFoot .menuOsm {
   align-self: center;
+}
+
+#tip,
+#crash,
+#report {
+  background: radial-gradient(ellipse at 50% 40%, rgba(5, 9, 15, 0.55), rgba(5, 9, 15, 0.9)), rgba(5, 9, 15, 0.3);
+  backdrop-filter: blur(4px);
+}
+#tip > .card,
+#crash > .card,
+#report > .card {
+  padding: 28px 30px 26px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: rgba(12, 18, 27, 0.94);
+  box-shadow: var(--shadow);
+}
+#tip h1,
+#crash h1,
+#report .card > h1 {
+  font-family: var(--display) !important;
+  font-weight: 800;
+  font-size: 32px !important;
+  line-height: 1.05;
+  letter-spacing: 0;
+}
+#tip .row,
+#crash .row,
+#report .row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 20px;
+}
+#tip .row .btn,
+#crash .row .btn,
+#report .row .btn {
+  min-height: 52px;
+  padding: 0 24px;
+  font-size: 16px;
+  border-radius: var(--r-md);
+}
+#tipHow h2 {
+  font-family: var(--display);
+  font-size: 18px;
+  color: var(--brand);
 }

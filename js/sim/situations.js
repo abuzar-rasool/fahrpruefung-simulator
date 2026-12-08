@@ -10,7 +10,9 @@ const fromRight = (arm, o) => cross(o, arm) > 0.5;
 const fromLeft = (arm, o) => cross(o, arm) < -0.5;
 const opposite = (arm, o) => dot(o, arm) < -0.7;
 const otherArms = (n, arm) => n.arms.filter((o) => o !== arm && o.canIn && !o.e.noAI && o.e.kind !== 'ramp');
-const connFrom = (n, o, turn) => (n.connMap[o.e.id] || []).find((c) => !c.bike && c.turn === turn) || null;
+const connFrom = (n, o, turn) => (n.connMap[o.e.id] || []).find((c) => !c.bike && !c.closed && c.turn === turn) || null;
+
+const goes = (n, o, ...turns) => turns.some((t) => !!connFrom(n, o, t));
 
 function arrive(n, o, c, eta, type = 'car', behind = null) {
   if (!c) return null;
@@ -26,7 +28,7 @@ function arrive(n, o, c, eta, type = 'car', behind = null) {
   if (bike) Object.assign(v, { carLane: true, vb: speed, lo: -0.55 });
   placeOnLane(v, o.e, o.inIdx, s);
   v.next = c;
-  v.poly = c.appr && !bike ? c.appr : laneOf(v, o.e, o.inIdx);
+  v.poly = (c.appr || c.lead) && !bike ? c.appr || c.lead : laneOf(v, o.e, o.inIdx);
   setPose(v);
   v.v = speed;
   v.situation = true;
@@ -69,11 +71,11 @@ export const SITUATIONS = [
     id: 'rvlBoth',
     fits: (n, arm) =>
       n.type === 'rvl' &&
-      otherArms(n, arm).some((o) => fromRight(arm, o)) &&
-      otherArms(n, arm).some((o) => fromLeft(arm, o)),
+      otherArms(n, arm).some((o) => fromRight(arm, o) && goes(n, o, 'straight', 'right')) &&
+      otherArms(n, arm).some((o) => fromLeft(arm, o) && goes(n, o, 'straight', 'left')),
     stage(n, arm, c, eta) {
-      const R = otherArms(n, arm).find((o) => fromRight(arm, o));
-      const L = otherArms(n, arm).find((o) => fromLeft(arm, o));
+      const R = otherArms(n, arm).find((o) => fromRight(arm, o) && goes(n, o, 'straight', 'right'));
+      const L = otherArms(n, arm).find((o) => fromLeft(arm, o) && goes(n, o, 'straight', 'left'));
       return [
         arrive(n, R, connFrom(n, R, 'straight') || connFrom(n, R, 'right'), eta - 0.6),
         arrive(n, L, connFrom(n, L, 'straight') || connFrom(n, L, 'left'), eta + 0.4),
@@ -87,11 +89,11 @@ export const SITUATIONS = [
     fits: (n, arm, c) =>
       n.type === 'rvl' &&
       c.turn === 'left' &&
-      otherArms(n, arm).some((o) => fromRight(arm, o)) &&
-      otherArms(n, arm).some((o) => opposite(arm, o)),
+      otherArms(n, arm).some((o) => fromRight(arm, o) && goes(n, o, 'straight', 'left')) &&
+      otherArms(n, arm).some((o) => opposite(arm, o) && goes(n, o, 'straight')),
     stage(n, arm, c, eta) {
-      const R = otherArms(n, arm).find((o) => fromRight(arm, o));
-      const O = otherArms(n, arm).find((o) => opposite(arm, o));
+      const R = otherArms(n, arm).find((o) => fromRight(arm, o) && goes(n, o, 'straight', 'left'));
+      const O = otherArms(n, arm).find((o) => opposite(arm, o) && goes(n, o, 'straight'));
       return [
         arrive(n, R, connFrom(n, R, 'straight') || connFrom(n, R, 'left'), eta - 0.4),
         arrive(n, O, connFrom(n, O, 'straight'), eta + 0.3),
@@ -128,7 +130,7 @@ export const SITUATIONS = [
       const L = main.find((o) => fromLeft(arm, o)) || main[0];
       const R = main.find((o) => o !== L);
       const straight = (o) =>
-        (n.connMap[o.e.id] || []).find((x) => !x.bike && x.out.id === (o === L ? R : L).e.id) || null;
+        (n.connMap[o.e.id] || []).find((x) => !x.bike && !x.closed && x.out.id === (o === L ? R : L).e.id) || null;
       const right = arrive(n, R, straight(R), eta + 1.6);
       return [arrive(n, L, straight(L), eta + 0.2), right, arrive(n, R, straight(R), eta + 4.0, 'bike', right)];
     },

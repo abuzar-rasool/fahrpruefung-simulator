@@ -4,6 +4,11 @@ interface Window {
   fahrsim?: Record<string, unknown>;
   SIMDBG?: any;
   LIVELOG?: any;
+  CITY?: any;
+}
+
+interface Performance {
+  memory?: { usedJSHeapSize: number; totalJSHeapSize: number };
 }
 
 interface Navigator {

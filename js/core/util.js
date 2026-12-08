@@ -99,6 +99,13 @@ export class Poly {
     const t = s - this.cum[i];
     return { x: a.x + dx * t, z: a.z + dz * t, dx, dz };
   }
+  heading(s) {
+    const p = this.at(s);
+    return Math.atan2(p.dz, p.dx);
+  }
+  turn(s0, s1) {
+    return wrapPi(this.heading(s1) - this.heading(s0));
+  }
   project(x, z) {
     let best = 1e18;
     let bs = 0;

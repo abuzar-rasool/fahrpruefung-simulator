@@ -1,10 +1,14 @@
+import * as core_carriageway from '../core/carriageway.js';
 import * as core_events from '../core/events.js';
+import * as core_kerbs from '../core/kerbs.js';
 import * as core_map from '../core/map.js';
 import * as core_state from '../core/state.js';
 import * as core_util from '../core/util.js';
 import * as sim_autopilot from '../sim/autopilot.js';
 import * as sim_basictasks from '../sim/basictasks.js';
 import * as sim_examiner from '../sim/examiner.js';
+import * as sim_jam from '../sim/jam.js';
+import * as sim_kerb from '../sim/kerb.js';
 import * as sim_player from '../sim/player.js';
 import * as sim_situations from '../sim/situations.js';
 import * as sim_traffic from '../sim/traffic.js';
@@ -14,6 +18,7 @@ import * as input_look from '../input/look.js';
 import * as render_cockpit from '../render/cockpit.js';
 import * as render_env from '../render/env.js';
 import * as render_scenery from '../render/scenery.js';
+import * as render_stream from '../render/stream.js';
 import * as render_view from '../render/view.js';
 import * as render_world from '../render/world.js';
 import * as audio_sound from '../audio/sound.js';
@@ -32,13 +37,17 @@ import * as app_keys from '../app/keys.js';
 import * as app_main from '../app/main.js';
 
 const mods = {
+  core_carriageway,
   core_events,
+  core_kerbs,
   core_map,
   core_state,
   core_util,
   sim_autopilot,
   sim_basictasks,
   sim_examiner,
+  sim_jam,
+  sim_kerb,
   sim_player,
   sim_situations,
   sim_traffic,
@@ -48,6 +57,7 @@ const mods = {
   render_cockpit,
   render_env,
   render_scenery,
+  render_stream,
   render_view,
   render_world,
   audio_sound,
