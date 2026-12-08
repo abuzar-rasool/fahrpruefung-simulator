@@ -79,7 +79,7 @@ export function pinTown(search, opt) {
   MAP.seed = seedFromSearch(search);
   MAP.town = townFromSearch(search) || opt.town || 'auto';
   MAP.city = cityFromSearch(search) && MAP.town !== 'auto';
-  MAP.cityOnly = MAP.city && /[?&]route=city\b/.test(search || '');
+  MAP.cityOnly = MAP.city && !/[?&]route=exam\b/.test(search || '');
   MAP.styleChoice = opt.townStyle || 'auto';
 }
 
