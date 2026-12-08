@@ -3,7 +3,7 @@ import { GLOW_KINDS } from './lod2mesh.js';
 import { ROAD_COLOURS, STREAM_TILE, graphRoads, signalHeads } from './stream-mesh.js';
 import { PROP_FIELDS, TREE_FIELDS } from './stream-detail.js';
 import { propMaterials, propsLoad } from './props.js';
-import { WIND, makeTrees, treesBake, treesBuild, treesUpdate } from './trees.js';
+import { WIND, makeTrees, treeMaterials, treesBake, treesBuild, treesUpdate } from './trees.js';
 import {
   asphaltTexture,
   claddingTile,
@@ -23,6 +23,9 @@ import {
 
 export const STREAM_LAYER = { detail: 2, mirror: 3, far: 4 };
 export const STREAM_RANGE = {
+  statics: 500,
+  staticsDrop: 700,
+  mirrorSignals: 120,
   detail: 350,
   build: 450,
   drop: 600,
@@ -61,6 +64,7 @@ export const STREAM = {
     bakeMs: 0,
   },
   opts: null,
+  statics: new Map(),
 };
 
 const keyOf = (i, j) => i + ',' + j;
@@ -201,14 +205,26 @@ export async function streamInit(scene, opts) {
   const { roads, nodes } = opts.roads || graphRoads(graph);
   STREAM.group = new THREE.Group();
   STREAM.group.name = 'stream';
+  STREAM.group.matrixAutoUpdate = false;
   scene.add(STREAM.group);
+  scene.matrixAutoUpdate = false;
+  scene.updateMatrix();
+  if (scene.matrixWorldAutoUpdate) {
+    scene.matrixWorldAutoUpdate = false;
+    const before = scene.onBeforeRender;
+    scene.onBeforeRender = function (...args) {
+      updateWorld(scene, false);
+      return before.apply(this, args);
+    };
+  }
   STREAM.mats = materials(opts);
   STREAM.props = { geo: propsLoad(), mats: propMaterials() };
   for (const m of Object.values(STREAM.props.mats)) if (opts.patch) opts.patch(m);
   STREAM.trees = { T: makeTrees(), dirty: false, at: -1e9, rt: null, count: 0 };
+  for (const m of Object.values(treeMaterials(STREAM.trees.T))) if (opts.patch) opts.patch(m);
   STREAM.terrain = terrain(opts);
   STREAM.group.add(STREAM.terrain);
-  STREAM.heads = signalHeads(roads, nodes);
+  STREAM.heads = opts.skipRoads ? [] : signalHeads(roads, nodes);
   STREAM.signals = signalMeshes(STREAM.heads);
   STREAM.group.add(STREAM.signals.pole, STREAM.signals.box);
   if (opts.camera) {
@@ -226,46 +242,265 @@ export async function streamInit(scene, opts) {
     nodes,
     look: opts.look || {},
     site: graph.site || null,
+    worldLamps: opts.worldLamps || null,
+    skipRoads: !!opts.skipRoads,
   });
-  if (opts.renderer && opts.camera) precompile(opts.renderer, scene, opts.camera);
+  if (opts.renderer && opts.camera) precompile(opts.renderer, scene, opts.camera, opts.shadows || []);
   STREAM.on = true;
   return { roads: roads.length, nodes: nodes.length, signals: STREAM.heads.length };
 }
 
-function precompile(renderer, scene, camera) {
+export function streamAdopt(meshes) {
+  let made = 0;
+  for (const m of meshes) {
+    const g = m.geometry;
+    if (!g.index || !g.attributes.position) continue;
+    const pos = g.attributes.position.array;
+    const idx = g.index.array;
+    const byTile = new Map();
+    for (let t = 0; t < idx.length; t += 3) {
+      const a = idx[t] * 3;
+      const b = idx[t + 1] * 3;
+      const c = idx[t + 2] * 3;
+      const x = (pos[a] + pos[b] + pos[c]) / 3;
+      const z = (pos[a + 2] + pos[b + 2] + pos[c + 2]) / 3;
+      const key = Math.floor(x / STREAM_TILE) + ',' + Math.floor(z / STREAM_TILE);
+      if (!byTile.has(key)) byTile.set(key, []);
+      byTile.get(key).push(t);
+    }
+    const remap = new Int32Array(g.attributes.position.count).fill(-1);
+    for (const [key, tris] of byTile) {
+      const used = [];
+      const index = new Uint32Array(tris.length * 3);
+      tris.forEach((t, k) => {
+        for (let q = 0; q < 3; q++) {
+          const v = idx[t + q];
+          if (remap[v] < 0) remap[v] = used.push(v) - 1;
+          index[k * 3 + q] = remap[v];
+        }
+      });
+      const part = new THREE.BufferGeometry();
+      for (const [name, attr] of Object.entries(g.attributes)) {
+        const n = attr.itemSize;
+        const packNormal = name === 'normal' && n === 3 && attr.array instanceof Float32Array;
+        const m4 = packNormal ? 4 : n;
+        const arr = packNormal ? new Int8Array(used.length * 4) : new attr.array.constructor(used.length * n);
+        used.forEach((v, k) => {
+          for (let q = 0; q < n; q++)
+            arr[k * m4 + q] = packNormal ? Math.round(attr.array[v * n + q] * 127) : attr.array[v * n + q];
+        });
+        part.setAttribute(name, new THREE.BufferAttribute(arr, m4, packNormal || attr.normalized));
+      }
+      for (const v of used) remap[v] = -1;
+      part.setIndex(new THREE.BufferAttribute(used.length > 65535 ? index : new Uint16Array(index), 1));
+      part.computeBoundingSphere();
+      part.userData.bytes = geometryBytes(part);
+      STREAM.stats.staticBytes = (STREAM.stats.staticBytes || 0) + part.userData.bytes;
+      const mesh = new THREE.Mesh(part, m.material);
+      mesh.castShadow = m.castShadow;
+      mesh.receiveShadow = m.receiveShadow;
+      mesh.layers.set(STREAM_LAYER.far);
+      mesh.renderOrder = m.renderOrder;
+      mesh.name = m.name;
+      mesh.userData = m.userData;
+      mesh.matrixAutoUpdate = false;
+      staticGroup(key, m.parent).add(mesh);
+      made++;
+    }
+    m.parent.remove(m);
+    g.dispose();
+  }
+  for (const st of STREAM.statics.values()) freeze(st.group);
+  return made;
+}
+
+function precompile(renderer, scene, camera, lights) {
   const tri = new THREE.BufferGeometry();
   tri.setAttribute('position', new THREE.Float32BufferAttribute([0, -50, 0, 0.01, -50, 0, 0, -50, 0.01], 3));
   tri.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
   tri.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1], 2));
   tri.setAttribute('color', new THREE.Float32BufferAttribute([1, 1, 1, 1, 1, 1, 1, 1, 1], 3));
   tri.setAttribute('envSeed', new THREE.Float32BufferAttribute([0, 0, 0], 1));
-  const instanced = Object.values(STREAM.props.mats).map((m) => {
+  const instance = (m, coloured) => {
     const mesh = new THREE.InstancedMesh(tri, m, 1);
-    mesh.setColorAt(0, new THREE.Color(1, 1, 1));
+    if (coloured) mesh.setColorAt(0, new THREE.Color(1, 1, 1));
     return mesh;
-  });
-  const temp = [...Object.values(STREAM.mats).map((m) => new THREE.Mesh(tri, m)), ...instanced].map((mesh) => {
+  };
+  const instanced = Object.values(STREAM.props.mats).map((m) => instance(m, true));
+  const { leaf, wood } = treeMaterials(STREAM.trees.T);
+  const trees = [instance(leaf, true), instance(wood, false)];
+  const tri4 = tri.clone();
+  tri4.setAttribute('color', new THREE.Float32BufferAttribute(new Array(12).fill(1), 4));
+  const tiles = Object.values(STREAM.mats).flatMap((m) => [new THREE.Mesh(tri, m), new THREE.Mesh(tri4, m)]);
+  const temp = [...tiles, ...instanced, ...trees].map((mesh) => {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
     mesh.position.copy(camera.position);
     mesh.layers.enableAll();
     scene.add(mesh);
     return mesh;
   });
   renderer.compile(scene, camera);
-  for (const m of temp) scene.remove(m);
+  shadowPass(renderer, scene, camera, lights, temp, tri);
+  for (const m of temp) {
+    scene.remove(m);
+    if (m.isInstancedMesh) m.dispose();
+  }
   tri.dispose();
+  tri4.dispose();
+}
+
+const WARM_LAYER = 31;
+
+function depthVariants(tri) {
+  const map = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+  map.needsUpdate = true;
+  const mats = [THREE.FrontSide, THREE.DoubleSide].flatMap((side) =>
+    [null, map].map((m) => new THREE.MeshLambertMaterial({ map: m, side })),
+  );
+  const meshes = [];
+  for (let round = 0; round < 2; round++)
+    for (const m of mats) {
+      const coloured = new THREE.InstancedMesh(tri, m, 1);
+      coloured.setColorAt(0, new THREE.Color(1, 1, 1));
+      meshes.push(new THREE.Mesh(tri, m), new THREE.InstancedMesh(tri, m, 1), coloured);
+    }
+  const dispose = () => {
+    for (const m of mats) m.dispose();
+    map.dispose();
+  };
+  return { meshes, dispose };
+}
+
+function shadowPass(renderer, scene, camera, lights, temp, tri) {
+  const casters = lights.filter((l) => l.castShadow && l.shadow);
+  if (!renderer.shadowMap.enabled || !casters.length || camera.layers.isEnabled(WARM_LAYER)) return;
+  const variants = depthVariants(tri);
+  const all = [...temp, ...variants.meshes];
+  for (const m of variants.meshes) {
+    m.castShadow = true;
+    m.frustumCulled = false;
+    m.position.copy(camera.position);
+    scene.add(m);
+  }
+  const keep = new Set(all);
+  scene.traverse((o) => {
+    if (o.isLight) for (let p = o; p; p = p.parent) keep.add(p);
+  });
+  const hidden = [];
+  scene.traverse((o) => {
+    if (o.visible && !keep.has(o) && (o.isMesh || o.isLine || o.isPoints || o.isSprite)) {
+      o.visible = false;
+      hidden.push(o);
+    }
+  });
+  const masks = casters.map((l) => l.shadow.camera.layers.mask);
+  for (const l of casters) l.shadow.camera.layers.enable(WARM_LAYER);
+  for (const m of all) m.layers.set(WARM_LAYER);
+  renderer.shadowMap.needsUpdate = true;
+  renderer.render(scene, camera);
+  casters.forEach((l, i) => (l.shadow.camera.layers.mask = masks[i]));
+  for (const m of temp) m.layers.enableAll();
+  for (const o of hidden) o.visible = true;
+  for (const m of variants.meshes) {
+    scene.remove(m);
+    if (m.isInstancedMesh) m.dispose();
+  }
+  variants.dispose();
+}
+
+function staticGroup(key, parent) {
+  if (!STREAM.statics.has(key)) {
+    const [i, j] = key.split(',').map(Number);
+    const group = new THREE.Group();
+    group.name = 'static_' + key;
+    parent.add(group);
+    STREAM.statics.set(key, { i, j, group });
+  }
+  return STREAM.statics.get(key).group;
+}
+
+const UPLOAD = { target: null, flat: null, cam: null };
+
+function upload(renderer, meshes) {
+  if (!renderer || !meshes.length) return;
+  if (!UPLOAD.target) {
+    UPLOAD.target = new THREE.WebGLRenderTarget(1, 1);
+    UPLOAD.flat = new THREE.MeshBasicMaterial();
+    UPLOAD.cam = new THREE.OrthographicCamera();
+  }
+  const temp = new THREE.Scene();
+  temp.overrideMaterial = UPLOAD.flat;
+  for (const o of meshes) {
+    const proxy = new THREE.Mesh(o.geometry, UPLOAD.flat);
+    proxy.frustumCulled = false;
+    temp.add(proxy);
+  }
+  const before = renderer.getRenderTarget();
+  renderer.setRenderTarget(UPLOAD.target);
+  renderer.render(temp, UPLOAD.cam);
+  renderer.setRenderTarget(before);
+}
+
+export function streamAdoptObjects(objects, parent) {
+  for (const o of objects) {
+    const key = Math.floor(o.position.x / STREAM_TILE) + ',' + Math.floor(o.position.z / STREAM_TILE);
+    staticGroup(key, parent).add(o);
+    const st = STREAM.statics.get(key);
+    st.small = st.small || [];
+    o.traverse((m) => m.isMesh && st.small.push(m));
+    st.mirror = true;
+  }
+  for (const st of STREAM.statics.values()) freeze(st.group);
+  return objects.length;
+}
+
+function dropArray() {
+  this.array = new this.array.constructor(0);
+}
+
+function release(g) {
+  for (const a of [g.index, ...Object.values(g.attributes)]) if (a) a.onUpload(dropArray);
+}
+
+function freeze(obj) {
+  obj.matrixAutoUpdate = false;
+  obj.updateMatrix();
+  obj.updateMatrixWorld(true);
+  obj.matrixWorldAutoUpdate = false;
+  obj.userData.frozen = true;
+}
+
+function updateWorld(o, force) {
+  if (o.userData.frozen && !force) return;
+  if (o.matrixAutoUpdate) o.updateMatrix();
+  if (o.matrixWorldNeedsUpdate || force) {
+    if (o.parent) o.matrixWorld.multiplyMatrices(o.parent.matrixWorld, o.matrix);
+    else o.matrixWorld.copy(o.matrix);
+    if (o.isCamera) o.matrixWorldInverse.copy(o.matrixWorld).invert();
+    o.matrixWorldNeedsUpdate = false;
+    force = true;
+  }
+  for (const c of o.children) updateWorld(c, force);
 }
 
 function geometryOf(m, ox, oz) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(m.pos, 3));
-  g.setAttribute('normal', new THREE.BufferAttribute(m.nrm, 3));
+  const packed = m.nrm instanceof Int8Array;
+  g.setAttribute('normal', new THREE.BufferAttribute(m.nrm, packed ? 4 : 3, packed));
   if (m.uv) g.setAttribute('uv', new THREE.BufferAttribute(m.uv, 2));
-  if (m.col) g.setAttribute('color', new THREE.BufferAttribute(m.col, 3));
+  if (m.col) {
+    const col = new THREE.BufferAttribute(m.col, m.col instanceof Uint16Array ? 4 : 3);
+    if (m.col instanceof Uint16Array) col.isFloat16BufferAttribute = true;
+    g.setAttribute('color', col);
+  }
   if (m.seed) g.setAttribute('envSeed', new THREE.BufferAttribute(m.seed, 1));
   g.setIndex(new THREE.BufferAttribute(m.idx, 1));
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(m.sphere[0], m.sphere[1], m.sphere[2]), m.sphere[3]);
+  g.userData.bytes = geometryBytes(g);
+  release(g);
   const mesh = new THREE.Mesh(g, STREAM.mats[m.mat]);
   mesh.position.set(ox, 0, oz);
   mesh.matrixAutoUpdate = false;
@@ -274,6 +509,7 @@ function geometryOf(m, ox, oz) {
 }
 
 function geometryBytes(g) {
+  if (g.userData.bytes !== undefined) return g.userData.bytes;
   let n = g.index ? g.index.array.byteLength : 0;
   for (const a of Object.values(g.attributes)) n += a.array.byteLength;
   return n;
@@ -301,8 +537,10 @@ function place(key, result) {
     tile.trees = result.trees && result.trees.length ? result.trees : null;
     if (tile.trees) STREAM.trees.dirty = true;
     tile.detail.visible = false;
+    upload(STREAM.opts.renderer, tile.detail.children);
     tile.tris += result.tris;
     STREAM.group.add(tile.detail);
+    freeze(tile.detail);
   }
   if (result.shell && !tile.shell) {
     tile.shell = geometryOf(result.shell, result.ox, result.oz);
@@ -311,6 +549,8 @@ function place(key, result) {
     tile.shell.layers.disableAll();
     tile.shellTris = result.shellTris;
     STREAM.group.add(tile.shell);
+    freeze(tile.shell);
+    upload(STREAM.opts.renderer, [tile.shell]);
     bytes += geometryBytes(tile.shell.geometry);
   }
   tile.bytes += bytes;
@@ -343,6 +583,12 @@ function request(tile, detail) {
 
 export function streamUpdate(camera, dt, budgetMs = 2, budgetBytes = 3e6) {
   if (!STREAM.on) return;
+  const t0 = performance.now();
+  streamStep(camera, budgetMs, budgetBytes);
+  STREAM.stats.updateMs = performance.now() - t0;
+}
+
+function streamStep(camera, budgetMs, budgetBytes) {
   const p = new THREE.Vector3();
   camera.getWorldPosition(p);
   STREAM.at = { x: p.x, z: p.z };
@@ -406,9 +652,43 @@ export function streamUpdate(camera, dt, budgetMs = 2, budgetBytes = 3e6) {
   }
   followTerrain(p);
   WIND.value = performance.now() / 1000;
-  if (STREAM.trees.dirty && performance.now() - STREAM.trees.at > 1500) rebuildTrees(p);
+  const settled = !STREAM.jobs.size && !STREAM.ready.length;
+  if (STREAM.trees.dirty && (settled || performance.now() - STREAM.trees.at > 1500)) {
+    STREAM.trees.dirty = false;
+    STREAM.trees.at = performance.now();
+    STREAM.trees.next = true;
+    const t0 = performance.now();
+    rebuildProps();
+    STREAM.stats.propRebuilds = (STREAM.stats.propRebuilds || 0) + 1;
+    STREAM.stats.propsMs = Math.max(STREAM.stats.propsMs || 0, performance.now() - t0);
+  } else if (STREAM.trees.next) {
+    STREAM.trees.next = false;
+    rebuildTrees(p);
+    STREAM.stats.treeRebuilds = (STREAM.stats.treeRebuilds || 0) + 1;
+  }
   treesUpdate(STREAM.trees.T, p.x, p.z, false);
   if (SIGNAL_EVERY.n++ % 10 === 0) placeSignals(p);
+  for (const st of STREAM.statics.values()) {
+    const d = rectDistance(st.i, st.j, p.x, p.z);
+    const show = d < STREAM_RANGE.statics;
+    if (show && !st.gpu) {
+      st.gpu = true;
+      STREAM.stats.staticUploads = (STREAM.stats.staticUploads || 0) + 1;
+      upload(
+        STREAM.opts.renderer,
+        st.group.children.filter((o) => o.isMesh),
+      );
+    } else if (st.gpu && d > STREAM_RANGE.staticsDrop) {
+      st.gpu = false;
+      for (const o of st.group.children) if (o.isMesh && o.geometry.userData.bytes !== undefined) o.geometry.dispose();
+    }
+    st.group.visible = show;
+    const mirror = d < STREAM_RANGE.mirrorSignals;
+    if (st.small && mirror !== st.mirror) {
+      st.mirror = mirror;
+      for (const m of st.small) m.layers.set(mirror ? 0 : STREAM_LAYER.far);
+    }
+  }
 }
 
 const SIGNAL_EVERY = { n: 0 };
@@ -462,6 +742,7 @@ function rebuildProps() {
     im.name = 'prop_' + name;
     im.layers.set(STREAM_LAYER.detail);
     STREAM.group.add(im);
+    freeze(im);
     STREAM.props.live.push(im);
     count += n;
   }
@@ -471,11 +752,7 @@ function rebuildProps() {
 function rebuildTrees(p) {
   const S = STREAM.trees;
   const T = S.T;
-  S.dirty = false;
-  S.at = performance.now();
   const t0 = performance.now();
-  rebuildProps();
-  STREAM.stats.propsMs = Math.max(STREAM.stats.propsMs || 0, performance.now() - t0);
   for (const v of T.vars)
     for (const m of [v.leaf, v.wood, v.wood1]) {
       STREAM.group.remove(m);
@@ -559,7 +836,8 @@ function placeSignals(p) {
 
 export function streamIdle() {
   if (!STREAM.on) return true;
-  if (STREAM.jobs.size || STREAM.ready.length) return false;
+  if (STREAM.jobs.size || STREAM.ready.length || (STREAM.trees && (STREAM.trees.dirty || STREAM.trees.next)))
+    return false;
   for (const tile of STREAM.tiles.values()) {
     if (tile.failed) continue;
     if (tile.d < STREAM_RANGE.build && !tile.hasDetail) return false;
@@ -603,6 +881,13 @@ export function streamDispose() {
     }
     STREAM.scene.remove(STREAM.group);
   }
+  for (const st of STREAM.statics.values()) {
+    st.group.traverse((o) => {
+      if (o.geometry && o.geometry.userData.bytes !== undefined) o.geometry.dispose();
+    });
+    if (st.group.parent) st.group.parent.remove(st.group);
+  }
+  STREAM.statics.clear();
   STREAM.tiles.clear();
   STREAM.group = null;
   STREAM.on = false;
