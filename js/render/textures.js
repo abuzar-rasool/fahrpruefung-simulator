@@ -905,3 +905,21 @@ export function posterTexture(n, w, h, seed) {
   t.wrapS = THREE.RepeatWrapping;
   return t;
 }
+
+export function signTexture(text) {
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 96;
+  const g = c.getContext('2d');
+  g.fillStyle = '#2f6f78';
+  g.fillRect(0, 0, 1024, 96);
+  g.fillStyle = '#ffffff';
+  g.font = 'bold 60px Arial';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(text, 512, 52);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
