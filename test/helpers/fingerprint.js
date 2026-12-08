@@ -30,10 +30,11 @@ export const CITY_GRAPH = path.join(
   'graph.json',
 );
 
-export function useCity(seed) {
+export function useCity(seed, route = 'city') {
   setCityGraph(JSON.parse(fs.readFileSync(CITY_GRAPH, 'utf8')));
   MAP.town = 'offenbach';
   MAP.city = true;
+  MAP.cityOnly = route === 'city';
   MAP.built = false;
   return town(seed);
 }

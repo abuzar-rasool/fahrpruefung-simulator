@@ -2,7 +2,9 @@ import { Poly, TAU, bezC, bezQ, clamp, hyp, lineX, mulberry32, wrapPi } from './
 import { SIM } from './state.js';
 import { TOWNS } from '../data/towns.js';
 import { cornerFits, planKerbs } from './kerbs.js';
-import { CW } from './carriageway.js';
+import { COUNTRY_AUTOBAHN, CW, noCarriageway, useCarriageway } from './carriageway.js';
+import { realAutobahn } from './autobahn.js';
+import { levelAt, levelProfiles } from './levels.js';
 import { gridAt, gridNear, mapGrids } from './grid.js';
 
 export const TOWN_STYLES = {
@@ -24,7 +26,15 @@ const KIND = {
   ramp: { lw: 4.5, bike: 0, sw: 0, limit: 100, town: false, oneway: true, edgeLine: true, noAI: true },
   motorway: { lw: 3.75, bike: 0, sw: 0, limit: 130, town: false, oneway: true, edgeLine: true, noAI: true },
 };
-export const CITY = { region: 3000, picks: 1500, orders: 8, graphs: {} };
+export const CITY = {
+  region: 3000,
+  picks: 1500,
+  orders: 8,
+  loop: { street: 'Waldstraße', kind: 'land' },
+  abCost: 70,
+  examMax: 60,
+  graphs: {},
+};
 export const cityGraphUrl = (id) => `towns/${id}/v1/graph.json`;
 export function setCityGraph(T) {
   CITY.graphs[T.id] = T;
@@ -69,6 +79,7 @@ export function pinTown(search, opt) {
   MAP.seed = seedFromSearch(search);
   MAP.town = townFromSearch(search) || opt.town || 'auto';
   MAP.city = cityFromSearch(search) && MAP.town !== 'auto';
+  MAP.cityOnly = MAP.city && /[?&]route=city\b/.test(search || '');
   MAP.styleChoice = opt.townStyle || 'auto';
 }
 
@@ -79,6 +90,7 @@ export function seedFromSearch(search) {
 
 function generateMap(seed, attempt) {
   const M = MAP;
+  useCarriageway(COUNTRY_AUTOBAHN);
   M.nodes = {};
   M.edges = {};
   M.edgeList = [];
@@ -1078,13 +1090,31 @@ function cityComponent(st, fwd, rev) {
   return comp.size >= st.length * 0.95;
 }
 
+function roadsAbove(M) {
+  if (!M.info.city) {
+    useCarriageway(COUNTRY_AUTOBAHN);
+    return true;
+  }
+  const T = realTown();
+  levelProfiles(M.edgeList, T.ways);
+  const roles = M.cityOnly ? null : realAutobahn(M, T);
+  if (roles) Object.assign(M.role, roles);
+  else noCarriageway();
+  return true;
+}
 export function buildMap() {
   const M = MAP;
   const town = realTown();
-  const styleKey = M.seed + '|' + (styleChoice() || 'auto') + '|' + (town ? town.id : '') + (M.city ? '|city' : '');
+  const styleKey =
+    M.seed +
+    '|' +
+    (styleChoice() || 'auto') +
+    '|' +
+    (town ? town.id : '') +
+    (M.city ? (M.cityOnly ? '|city' : '|cityab') : '');
   if (M.built && M.builtKey === styleKey) return M;
   for (let at = 0; at < 30; at++) {
-    if (generateMap(M.seed, at) && buildGraph() && genRoute(M.seed + at * 1000003, at < 20)) {
+    if (generateMap(M.seed, at) && buildGraph() && roadsAbove(M) && genRoute(M.seed + at * 1000003, at < 20)) {
       M.info.attempt = at;
       planKerbs(M, cornerSites(M), START);
       if (M.info.city) for (const st of M.route) if (M.nodes[st.node]) cornerFits(M.nodes[st.node]);
@@ -1582,13 +1612,20 @@ function genRoute(seed, retry) {
   const spread = !!M.info.town;
   const city = !!M.info.city;
   const startAt = city ? M.edges[START.edge].poly.at(START.s) : null;
+  const abCity = city && !M.cityOnly && !!M.role.abEntry;
+  const abNode = abCity ? M.role.abEntry : 'RE1';
+  const abChain = new Set(abCity ? CW.chain : []);
+  const abLen = abCity ? CW.decel[1] - CW.exits[Object.keys(CW.exits)[0]] : 1800;
+  const abExitAt = abCity ? M.nodes[M.role.abExit] : null;
+  const abEntryAt = abCity ? M.nodes[M.role.abEntry] : null;
   const usable = Uint8Array.from(M.edgeList, (e) => {
     if (!city) return 1;
-    if (e.kind === 'motorway' || e.kind === 'ramp' || e.private || e.cut) return 0;
+    if (e.private || e.cut || ((e.kind === 'ramp' || e.kind === 'motorway') && !abCity) || abChain.has(e.id)) return 0;
     const p = e.poly.at(e.len / 2);
-    return hyp(p.x - startAt.x, p.z - startAt.z) < CITY.region ? 1 : 0;
+    if (hyp(p.x - startAt.x, p.z - startAt.z) < CITY.region) return 1;
+    return abCity && [abExitAt, abEntryAt].some((n) => hyp(p.x - n.x, p.z - n.z) < CITY.region) ? 1 : 0;
   });
-  if (spread) {
+  if (spread && !abCity) {
     const town = M.edgeList.filter((e, k) => /^q/.test(e.id) && usable[k]);
     const f = town[Math.floor(R() * town.length)].poly.at(0);
     const far = Math.max(...town.map((e) => hyp(e.poly.at(0).x - f.x, e.poly.at(0).z - f.z)));
@@ -1627,7 +1664,9 @@ function genRoute(seed, retry) {
         const steps = [];
         for (let k = s.k; prev[k] !== -1; k = prev[k])
           steps.unshift(
-            via[k] === 'RE1' ? { node: 'RE1', out: 'r2', ab: true } : { node: via[k], out: edges[k >> 1].id },
+            via[k] === abNode
+              ? { node: abNode, out: edges[k >> 1].id, ab: true }
+              : { node: via[k], out: edges[k >> 1].id },
           );
         return { steps, end: { e: se, i: si }, cost: s.d };
       }
@@ -1636,11 +1675,22 @@ function genRoute(seed, retry) {
         relax(s, index.get(M.edges.r2) * 2, 'RE1', 70);
         continue;
       }
+      if (abCity && n.id === abNode && se.id === M.role.abEntryRamp) {
+        relax(s, index.get(M.edges[M.role.exitRamp]) * 2, abNode, CITY.abCost);
+        continue;
+      }
       for (const c of n.connMap[se.id] || []) {
         const on = eN(c.out, c.outIdx);
         if ((c.out.dead && !(c.out.exit && se.exit)) || on.type === 'portal' || on.type === 'deadend') continue;
         if (spread && n.type !== 'pass' && c.turn !== 'straight' && c.rmin < HAIRPIN) continue;
-        if (c.turn !== 'straight' && n.type !== 'pass' && se.core.len < 36 && !se.apart) continue;
+        if (
+          c.turn !== 'straight' &&
+          n.type !== 'pass' &&
+          se.core.len < 36 &&
+          !se.apart &&
+          !(city && se.kind === 'ramp')
+        )
+          continue;
         const k = index.get(c.out) * 2 + c.outIdx;
         if (!usable[k >> 1]) continue;
         relax(s, k, n.id, base[k >> 1] + (uses[c.out.id] || 0) * 60 + (c.turn === 'straight' ? 2 : 6));
@@ -1751,6 +1801,11 @@ function genRoute(seed, retry) {
   const exitIn = M.role.exitIn || { id: 'v31', i: 1 };
   const b2 = M.edges[exitIn.id];
   const autobahn = !!n1 && !!b2;
+  const loopE = abCity
+    ? M.edgeList
+        .filter((e, k) => usable[k] && e.street === CITY.loop.street && e.kind === CITY.loop.kind)
+        .sort((a, b) => Math.max(b.na.z, b.nb.z) - Math.max(a.na.z, a.nb.z))[0]
+    : null;
   const park = M.edges[M.role.park];
   const gb = M.edges[M.role.gb];
   const gp = pos(gb);
@@ -1828,6 +1883,11 @@ function genRoute(seed, retry) {
       go(edgeGoal(M.role.siren, M.role.sirenDir));
       go(edgeGoal(n1.id, 1));
     }
+    if (abCity) {
+      go(edgeGoal(M.role.abEntryRamp, 0));
+      go(edgeGoal(M.role.exitRamp, 0));
+      if (loopE) go(edgeGoal(loopE.id, loopE.na.z > loopE.nb.z ? 0 : 1));
+    }
     phase(C);
     if (tasks.mid.includes('gb')) go(edgeGoal(gb.id), 'gb');
     if (tasks.last === 'rev') corner('rev', siteFor.rev);
@@ -1841,8 +1901,8 @@ function genRoute(seed, retry) {
       const e = M.edges[st.out];
       const L = e.len;
       const dt = L / ((Math.min(e.limit, 110) / 3.6) * (e.limit > 50 ? 0.9 : 0.72));
-      len += L + (st.ab ? 1800 : 0);
-      t += dt + (st.ab ? 62 : 5);
+      len += L + (st.ab ? abLen : 0);
+      t += dt + (st.ab ? (abCity ? abLen / 29 : 62) : 5);
       if (dr[st.out] && e.kind !== 'land' && !st.ab) rep += dt + 5;
       dr[st.out] = 1;
     }
@@ -1879,7 +1939,7 @@ function genRoute(seed, retry) {
   }
   if (tasks.last === 'park') park.bay.side = best.side;
   M.role.sites = [siteFor.turn, siteFor.rev].filter(Boolean);
-  if (spread && retry && best.t > 30 * 60) return false;
+  if (spread && retry && best.t > (abCity ? CITY.examMax : 30) * 60) return false;
   M.route = best.steps;
   if (city) Object.assign(M.info, { routeMs: +(performance.now() - began).toFixed(1), routeOrders: masks.length });
   M.info.route = {
@@ -1944,20 +2004,20 @@ export function yieldsTo(a, b) {
   return fromRight || leftRule;
 }
 
-const LOCATE = { reach: 60, pad: 1, against: 3, beyond: 3, end: 0.01, near: [], seen: new Set() };
-function placeCost(e, pr, heading) {
-  const base = pr.dist - e.hw;
-  if (heading == null) return base;
-  const beyond = pr.s <= LOCATE.end || pr.s >= e.len - LOCATE.end ? LOCATE.beyond : 0;
-  if (!e.oneway) return base + beyond;
+const LOCATE = { reach: 60, pad: 1, against: 8, beyond: 3, stay: 4, end: 0.01, near: [], seen: new Set() };
+const nextTo = (e, hint) => !!hint && (e.na === hint.na || e.na === hint.nb || e.nb === hint.na || e.nb === hint.nb);
+function placeCost(e, pr, heading, hint) {
+  if (heading == null) return pr.dist - e.hw;
+  if (pr.s <= LOCATE.end || pr.s >= e.len - LOCATE.end) return pr.dist + LOCATE.beyond;
+  const base = pr.dist - e.hw - (e === hint ? LOCATE.stay : 0);
+  if (!e.oneway) return base;
   const q = e.poly.at(pr.s);
-  return base + beyond + (Math.cos(heading) * q.dx + Math.sin(heading) * q.dz < 0 ? LOCATE.against : 0);
+  return base + (Math.cos(heading) * q.dx + Math.sin(heading) * q.dz < 0 ? LOCATE.against : 0);
 }
 function nearEdges(G, x, z, hint, level, heading) {
   const b = hint && hint.bb;
-  if (!b || MAP.edges[hint.id] !== hint || (hint.level || 0) !== level || x < b[0] || x > b[1] || z < b[2] || z > b[3])
-    return null;
-  const r = placeCost(hint, hint.poly.project(x, z), heading) + G.hwMax + LOCATE.pad;
+  if (!b || MAP.edges[hint.id] !== hint || x < b[0] || x > b[1] || z < b[2] || z > b[3]) return null;
+  const r = placeCost(hint, hint.poly.project(x, z), heading, hint) + G.hwMax + LOCATE.pad;
   if (!(r <= LOCATE.reach)) return null;
   const seen = LOCATE.seen;
   seen.clear();
@@ -1971,11 +2031,12 @@ export function locate(x, z, level = 0, hint = null, heading = null) {
   const near = nearEdges(G, x, z, hint, level, heading);
   for (const i of gridAt(G.boxes, x, z)) {
     const e = G.boxes.items[i];
-    if ((e.level || 0) !== level || (near && !near.has(e))) continue;
+    if (near && !near.has(e)) continue;
     const b = e.bb;
     if (x < b[0] || x > b[1] || z < b[2] || z > b[3]) continue;
     const pr = e.poly.project(x, z);
-    const c = placeCost(e, pr, heading);
+    if (e !== hint && levelAt(e, pr.s) !== level && !nextTo(e, hint)) continue;
+    const c = placeCost(e, pr, heading, hint);
     if (!best || c < cost) {
       best = { e, s: pr.s, d: pr.d, dist: pr.dist };
       cost = c;

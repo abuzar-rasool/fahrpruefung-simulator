@@ -140,6 +140,14 @@ const TIPS = {
     'Brake on the exit lane, not while still on the main carriageway.',
   ],
   shoulder: ['Der Seitenstreifen ist nur für Notfälle da.', 'The hard shoulder is for emergencies only.'],
+  auxend: [
+    'Auf dem Beschleunigungsstreifen zügig beschleunigen und rechtzeitig in eine Lücke einfädeln, bevor er endet.',
+    'Speed up on the acceleration lane and merge into a gap before it ends.',
+  ],
+  gore: [
+    'In den Ausfädelungsstreifen erst wechseln, wo die Linie unterbrochen ist; Sperrfläche und durchgezogene Linie nie überfahren.',
+    'Change into the exit lane only where the line is broken; never cross the hatched area or the solid line.',
+  ],
   keepR: [
     'Auf der Autobahn rechts fahren. Links nur zum Überholen.',
     'Keep right on the Autobahn. The left lane is for overtaking only.',
