@@ -826,6 +826,7 @@ function ringStep(P, dt) {
   let ringCars = 0;
   for (const v of TR.veh) {
     if (v.situation && staleSituation(v, P)) v.dead = true;
+    if (MAP.info.big && v.type === 'bike' && !ringKeeps(v) && hyp(v.x - P.x, v.z - P.z) > ringOf().gone) v.dead = true;
     if (!ringCar(v) || v.dead) continue;
     if (!ringKeeps(v) && ringDrops(v, P)) v.dead = true;
     else ringCars++;
@@ -841,6 +842,7 @@ export function parkSeed(e) {
   return h >>> 0;
 }
 const parksAlong = (e) => e.sw && !e.bike && !e.dead;
+const hasFeatures = (e) => parksAlong(e) || !!e.narrow || !!(e.bay && e.bay.gap) || !!e.bus;
 function parkStep(P, dt) {
   const B = TR.parkBubble;
   B.t -= dt;
@@ -853,13 +855,39 @@ function parkStep(P, dt) {
       B.edges.delete(e);
     }
   if (gone.size) TR.parked = TR.parked.filter((c) => !gone.has(c));
+  if (TR.bus && gone.has(TR.bus)) TR.bus = null;
   const segs = mapGrids(MAP).segs;
   for (const i of gridNear(segs, P.x, P.z, PARK_BUBBLE.make)) {
     const e = segs.items[i].e;
-    if (B.edges.has(e) || !parksAlong(e) || e.poly.project(P.x, P.z).dist > PARK_BUBBLE.make) continue;
-    B.edges.set(e, parkAlong(e, mulberry32(parkSeed(e))));
+    if (B.edges.has(e) || !hasFeatures(e) || e.poly.project(P.x, P.z).dist > PARK_BUBBLE.make) continue;
+    B.edges.set(e, edgeFeatures(e, mulberry32(parkSeed(e))));
   }
 }
+const BUBBLE_NEAR = [];
+function spawnInBubble(type) {
+  const P = TR.player;
+  if (!P) return false;
+  const segs = mapGrids(MAP).segs;
+  const near = gridNear(segs, P.x, P.z, BIG_RING.far, BUBBLE_NEAR);
+  for (let k = 0; k < 12 && near.length; k++) {
+    const e = segs.items[near[Math.floor(RNG() * near.length)]].e;
+    const idx = RNG() < 0.5 ? 0 : 1;
+    const lane = type === 'bike' ? e.blane && e.blane[idx] : e.lane[idx];
+    if (!lane || e.noAI || e.narrow || lane.len < 20) continue;
+    const s = rand(5, lane.len - 10);
+    const p = lane.at(s);
+    const d = hyp(p.x - P.x, p.z - P.z);
+    if (d < BIG_RING.near || d > BIG_RING.far || d < sightRange(P, p.x, p.z)) continue;
+    if (!laneClear(e, idx, s, type, 30)) continue;
+    const v = mkVeh(type);
+    placeOnLane(v, e, idx, s);
+    v.v = type === 'bike' ? v.vb : ms(e.limit) * 0.8;
+    TR.veh.push(v);
+    return true;
+  }
+  return false;
+}
+const spawnFar = (type) => (MAP.info.big ? spawnInBubble(type) : spawnAtPortal(type));
 function parkAlong(e, R) {
   const out = [];
   const within = (a, b) => a + (b - a) * R();
@@ -894,6 +922,122 @@ function parkAlong(e, R) {
       }
     }
   return out;
+}
+function edgeFeatures(e, R) {
+  const from = TR.parked.length;
+  if (e.narrow && e.narrow.site) {
+    const nw = e.narrow;
+    const sd = nw.side;
+    const put = (q, d, o) => {
+      const p = e.poly.at(q);
+      TR.parked.push(
+        Object.assign(
+          {
+            parked: true,
+            x: p.x - p.dz * d,
+            z: p.z + p.dx * d,
+            h: Math.atan2(p.dz, p.dx),
+            v: 0,
+            ind: 0,
+            brake: false,
+            color: 0,
+          },
+          o,
+        ),
+      );
+    };
+    for (let q = nw.s0 + 1.2; q < nw.s1; q += 2.6) put(q, sd * (e.hw - 2.25), { type: 'barrier', len: 2.3, wid: 0.3 });
+    for (const q of [nw.s0, nw.s1])
+      for (const d of [0.6, 1.7]) put(q, sd * (e.hw - d), { type: 'barrier', len: 0.3, wid: 1.0, cross: true });
+    put((nw.s0 + nw.s1) / 2 + 4, sd * (e.hw - 1.2), { type: 'digger', len: 4.6, wid: 1.9 });
+    put(nw.s0 + 5, sd * (e.hw - 1.1), { type: 'heap', len: 3.4, wid: 1.8 });
+  } else if (e.narrow && e.narrow.van) {
+    const nw = e.narrow;
+    const q = (nw.s0 + nw.s1) / 2;
+    const p = e.poly.at(q);
+    const d = nw.side * (e.hw - 1.15);
+    TR.parked.push({
+      type: 'car',
+      van: true,
+      sty: 3,
+      parked: true,
+      x: p.x - p.dz * d,
+      z: p.z + p.dx * d,
+      h: Math.atan2(p.dz, p.dx) + (nw.side < 0 ? Math.PI : 0),
+      v: 0,
+      len: 5.9,
+      wid: 2.05,
+      ind: 0,
+      brake: false,
+      haz: true,
+      color: 0xf2f2ee,
+    });
+  } else if (e.narrow)
+    for (let q = e.narrow.s0 + 2.5; q < e.narrow.s1; q += 5.6) {
+      const p = e.poly.at(q);
+      const d = e.narrow.side * (e.hw - 1.0);
+      TR.parked.push({
+        type: 'car',
+        parked: true,
+        x: p.x - p.dz * d,
+        z: p.z + p.dx * d,
+        h: Math.atan2(p.dz, p.dx) + (e.narrow.side < 0 ? Math.PI : 0),
+        v: 0,
+        len: 4.3,
+        wid: 1.8,
+        ind: 0,
+        brake: false,
+        color: CAR_COLORS[Math.floor(R() * CAR_COLORS.length)],
+      });
+    }
+  if (parksAlong(e)) parkAlong(e, R);
+  if (e.bay && e.bay.gap)
+    for (const q of e.bay.gap.cars) {
+      const p = e.poly.at(q);
+      const d = e.bay.side * (e.hw + 1.2);
+      TR.parked.push({
+        type: 'car',
+        parked: true,
+        bay: true,
+        x: p.x - p.dz * d,
+        z: p.z + p.dx * d,
+        h: Math.atan2(p.dz, p.dx) + (e.bay.side < 0 ? Math.PI : 0),
+        v: 0,
+        len: 4.3,
+        wid: 1.8,
+        ind: 0,
+        brake: false,
+        color: CAR_COLORS[Math.floor(R() * CAR_COLORS.length)],
+      });
+    }
+  if (e.bus) {
+    const p = e.poly.at(e.bus.s);
+    const d = e.bus.side * (e.hw + 1.55);
+    TR.bus = {
+      type: 'bus',
+      parked: true,
+      x: p.x - p.dz * d,
+      z: p.z + p.dx * d,
+      h: Math.atan2(p.dz, p.dx),
+      v: 0,
+      len: 11.5,
+      wid: 2.5,
+      ind: 0,
+      brake: false,
+      haz: false,
+      hazT: 0,
+      color: 0xe8c832,
+      e,
+      idx: e.bus.side > 0 ? 0 : 1,
+      st: 'stop',
+      t: 0,
+    };
+    const b = TR.bus;
+    b.s0 = b.s = laneS(e, b.idx, e.bus.s);
+    b.lo0 = b.lo = e.hw + 1.55 - (e.cs / 2 + e.lw / 2 + e.lw * ((e.nl ? Math.max(...e.nl) : 1) - 1));
+    TR.parked.push(b);
+  }
+  return TR.parked.slice(from);
 }
 export function trafficInit(player) {
   closuresOf(MAP);
@@ -944,119 +1088,7 @@ export function trafficInit(player) {
   TR.parked = [];
   TR.train = { x: -9999, z: 0, on: false, len: 70 };
   for (const e of MAP.edgeList) {
-    if (e.narrow && e.narrow.site) {
-      const nw = e.narrow;
-      const sd = nw.side;
-      const put = (q, d, o) => {
-        const p = e.poly.at(q);
-        TR.parked.push(
-          Object.assign(
-            {
-              parked: true,
-              x: p.x - p.dz * d,
-              z: p.z + p.dx * d,
-              h: Math.atan2(p.dz, p.dx),
-              v: 0,
-              ind: 0,
-              brake: false,
-              color: 0,
-            },
-            o,
-          ),
-        );
-      };
-      for (let q = nw.s0 + 1.2; q < nw.s1; q += 2.6)
-        put(q, sd * (e.hw - 2.25), { type: 'barrier', len: 2.3, wid: 0.3 });
-      for (const q of [nw.s0, nw.s1])
-        for (const d of [0.6, 1.7]) put(q, sd * (e.hw - d), { type: 'barrier', len: 0.3, wid: 1.0, cross: true });
-      put((nw.s0 + nw.s1) / 2 + 4, sd * (e.hw - 1.2), { type: 'digger', len: 4.6, wid: 1.9 });
-      put(nw.s0 + 5, sd * (e.hw - 1.1), { type: 'heap', len: 3.4, wid: 1.8 });
-    } else if (e.narrow && e.narrow.van) {
-      const nw = e.narrow;
-      const q = (nw.s0 + nw.s1) / 2;
-      const p = e.poly.at(q);
-      const d = nw.side * (e.hw - 1.15);
-      TR.parked.push({
-        type: 'car',
-        van: true,
-        sty: 3,
-        parked: true,
-        x: p.x - p.dz * d,
-        z: p.z + p.dx * d,
-        h: Math.atan2(p.dz, p.dx) + (nw.side < 0 ? Math.PI : 0),
-        v: 0,
-        len: 5.9,
-        wid: 2.05,
-        ind: 0,
-        brake: false,
-        haz: true,
-        color: 0xf2f2ee,
-      });
-    } else if (e.narrow)
-      for (let q = e.narrow.s0 + 2.5; q < e.narrow.s1; q += 5.6) {
-        const p = e.poly.at(q);
-        const d = e.narrow.side * (e.hw - 1.0);
-        TR.parked.push({
-          type: 'car',
-          parked: true,
-          x: p.x - p.dz * d,
-          z: p.z + p.dx * d,
-          h: Math.atan2(p.dz, p.dx) + (e.narrow.side < 0 ? Math.PI : 0),
-          v: 0,
-          len: 4.3,
-          wid: 1.8,
-          ind: 0,
-          brake: false,
-          color: pick(CAR_COLORS),
-        });
-      }
-    if (parksAlong(e) && !MAP.info.big) parkAlong(e, RNG);
-    if (e.bay && e.bay.gap)
-      for (const q of e.bay.gap.cars) {
-        const p = e.poly.at(q);
-        const d = e.bay.side * (e.hw + 1.2);
-        TR.parked.push({
-          type: 'car',
-          parked: true,
-          bay: true,
-          x: p.x - p.dz * d,
-          z: p.z + p.dx * d,
-          h: Math.atan2(p.dz, p.dx) + (e.bay.side < 0 ? Math.PI : 0),
-          v: 0,
-          len: 4.3,
-          wid: 1.8,
-          ind: 0,
-          brake: false,
-          color: pick(CAR_COLORS),
-        });
-      }
-    if (e.bus) {
-      const p = e.poly.at(e.bus.s);
-      const d = e.bus.side * (e.hw + 1.55);
-      TR.bus = {
-        type: 'bus',
-        parked: true,
-        x: p.x - p.dz * d,
-        z: p.z + p.dx * d,
-        h: Math.atan2(p.dz, p.dx),
-        v: 0,
-        len: 11.5,
-        wid: 2.5,
-        ind: 0,
-        brake: false,
-        haz: false,
-        hazT: 0,
-        color: 0xe8c832,
-        e,
-        idx: e.bus.side > 0 ? 0 : 1,
-        st: 'stop',
-        t: 0,
-      };
-      const b = TR.bus;
-      b.s0 = b.s = laneS(e, b.idx, e.bus.s);
-      b.lo0 = b.lo = e.hw + 1.55 - (e.cs / 2 + e.lw / 2 + e.lw * ((e.nl ? Math.max(...e.nl) : 1) - 1));
-      TR.parked.push(b);
-    }
+    if (!MAP.info.big) edgeFeatures(e, RNG);
     if (e.rail != null) {
       const p = e.poly.at(e.rail);
       TR.train.z = p.z;
@@ -1088,8 +1120,8 @@ export function trafficStep(dt) {
     TR.spawnT = 1.5;
     const cars = TR.veh.filter((v) => v.type === 'car').length;
     const bikes = TR.veh.length - cars;
-    if (!TR.player && cars < Math.round(26 * TR.density)) spawnAtPortal('car');
-    if (bikes < Math.round(5 * Math.min(1.4, TR.density))) spawnAtPortal('bike');
+    if (!TR.player && cars < Math.round(26 * TR.density)) spawnFar('car');
+    if (bikes < Math.round(5 * Math.min(1.4, TR.density))) spawnFar('bike');
   }
   pedStep(dt);
   abStep(dt);
