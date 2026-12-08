@@ -6,7 +6,7 @@ import { illuminanceToScene } from '../render/light.js';
 const Q = new URLSearchParams(location.search);
 const BASE = new URL('../towns/offenbach/v1/', location.href).href;
 const SPEED = (Number(Q.get('kmh')) || 60) / 3.6;
-const EYE = 1.25;
+const EYE = [1.28 - 1.3, 1.24, -0.37];
 
 const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('view'), antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -125,7 +125,9 @@ function poseAt(path, s) {
 }
 
 function setPose(p) {
-  camera.position.set(p.x, EYE, p.z);
+  const c = Math.cos(p.h);
+  const sn = Math.sin(p.h);
+  camera.position.set(p.x + c * EYE[0] - sn * EYE[2], EYE[1], p.z + sn * EYE[0] + c * EYE[2]);
   camera.rotation.set(-0.02, -p.h - Math.PI / 2, 0);
   camera.updateMatrixWorld(true);
   const sx = Math.round(p.x / 8) * 8;
@@ -226,6 +228,11 @@ async function bench(path, from, frames) {
     textures: renderer.info.memory.textures,
     geometries: renderer.info.memory.geometries,
     maxUploadMs: +st.maxUploadMs.toFixed(2),
+    rebuildMs: [st.propsMs, st.treesMs, st.treeBuildMs, st.bakeMs].map((v) => +(v || 0).toFixed(1)),
+    worstRow: (() => {
+      const r = rows.reduce((b, q) => (q.ms > b.ms ? q : b), rows[0]);
+      return { ms: +r.ms.toFixed(1), update: +r.updateMs.toFixed(1), main: r.main, mirror: r.mirror };
+    })(),
     tiles: { near: st.detail, shells: st.shells },
   };
 }

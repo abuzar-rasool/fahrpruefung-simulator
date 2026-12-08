@@ -1356,6 +1356,7 @@ export function buildScenery(scene) {
   const railZ = M.edges.n2.poly.at(M.edges.n2.rail).z;
   const T = TREES;
   T.list = [];
+  T.mats = null;
   const sp2v = (sp) => (sp === 6 ? 6 : sp >= 7 ? 7 + Math.floor(R2() * 2) : sp * 2 + Math.floor(R2() * 2));
   const tree = (x, z, k, sp, force) => {
     if (

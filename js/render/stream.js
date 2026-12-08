@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { GLOW_KINDS } from './lod2mesh.js';
 import { ROAD_COLOURS, STREAM_TILE, graphRoads, signalHeads } from './stream-mesh.js';
+import { PROP_FIELDS, TREE_FIELDS } from './stream-detail.js';
+import { propMaterials, propsLoad } from './props.js';
+import { WIND, makeTrees, treesBake, treesBuild, treesUpdate } from './trees.js';
 import {
   asphaltTexture,
   claddingTile,
@@ -10,6 +13,7 @@ import {
   roadPaintTexture,
   roofTile,
   shopGlowTile,
+  shopSigns,
   shopTile,
   windowGlowTile,
   windowTile,
@@ -43,7 +47,18 @@ export const STREAM = {
   heads: [],
   terrain: null,
   at: { x: 0, z: 0 },
-  stats: { uploads: 0, uploadMs: 0, maxUploadMs: 0, bytes: 0, built: 0, workerMs: 0 },
+  stats: {
+    uploads: 0,
+    uploadMs: 0,
+    maxUploadMs: 0,
+    bytes: 0,
+    built: 0,
+    workerMs: 0,
+    propsMs: 0,
+    treesMs: 0,
+    treeBuildMs: 0,
+    bakeMs: 0,
+  },
   opts: null,
 };
 
@@ -85,6 +100,11 @@ function materials(opts) {
     }
   }
   mats.clad = lambert({ vertexColors: true, map: claddingTile() });
+  const signs = shopSigns();
+  signs.colorSpace = THREE.SRGBColorSpace;
+  mats.sign = lambert({ vertexColors: true, map: signs });
+  mats.sign.userData.envWin = 'sign';
+  mats.sign.userData.envWinMap = signs;
   mats.plain = lambert({ vertexColors: true });
   mats.wire = lambert({ vertexColors: true, map: wireTexture(), alphaTest: 0.45 });
   mats.hedge = lambert({ vertexColors: true, map: hedgeTexture() });
@@ -181,6 +201,9 @@ export async function streamInit(scene, opts) {
   STREAM.group.name = 'stream';
   scene.add(STREAM.group);
   STREAM.mats = materials(opts);
+  STREAM.props = { geo: propsLoad(), mats: propMaterials() };
+  for (const m of Object.values(STREAM.props.mats)) if (opts.patch) opts.patch(m);
+  STREAM.trees = { T: makeTrees(), dirty: false, at: -1e9, rt: null, count: 0 };
   STREAM.terrain = terrain(opts);
   STREAM.group.add(STREAM.terrain);
   STREAM.heads = signalHeads(roads, nodes);
@@ -213,8 +236,12 @@ function precompile(renderer, scene, camera) {
   tri.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1], 2));
   tri.setAttribute('color', new THREE.Float32BufferAttribute([1, 1, 1, 1, 1, 1, 1, 1, 1], 3));
   tri.setAttribute('envSeed', new THREE.Float32BufferAttribute([0, 0, 0], 1));
-  const temp = Object.values(STREAM.mats).map((m) => {
-    const mesh = new THREE.Mesh(tri, m);
+  const instanced = Object.values(STREAM.props.mats).map((m) => {
+    const mesh = new THREE.InstancedMesh(tri, m, 1);
+    mesh.setColorAt(0, new THREE.Color(1, 1, 1));
+    return mesh;
+  });
+  const temp = [...Object.values(STREAM.mats).map((m) => new THREE.Mesh(tri, m)), ...instanced].map((mesh) => {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.position.copy(camera.position);
@@ -266,6 +293,10 @@ function place(key, result) {
       tile.detail.add(mesh);
       bytes += geometryBytes(mesh.geometry);
     }
+    tile.props = result.props && Object.keys(result.props).length ? result.props : null;
+    if (tile.props) STREAM.trees.dirty = true;
+    tile.trees = result.trees && result.trees.length ? result.trees : null;
+    if (tile.trees) STREAM.trees.dirty = true;
     tile.detail.visible = false;
     tile.tris += result.tris;
     STREAM.group.add(tile.detail);
@@ -343,6 +374,9 @@ export function streamUpdate(camera, dt, budgetMs = 2, budgetBytes = 3e6) {
     if (tile.d > R.drop && tile.hasDetail) {
       dropPart(tile, 'detail');
       tile.hasDetail = false;
+      if (tile.trees || tile.props) STREAM.trees.dirty = true;
+      tile.trees = null;
+      tile.props = null;
     }
     if (tile.d > R.farDrop) {
       dropPart(tile, 'shell');
@@ -368,6 +402,9 @@ export function streamUpdate(camera, dt, budgetMs = 2, budgetBytes = 3e6) {
     }
   }
   followTerrain(p);
+  WIND.value = performance.now() / 1000;
+  if (STREAM.trees.dirty && performance.now() - STREAM.trees.at > 1500) rebuildTrees(p);
+  treesUpdate(STREAM.trees.T, p.x, p.z, false);
   if (SIGNAL_EVERY.n++ % 10 === 0) placeSignals(p);
 }
 
@@ -386,6 +423,103 @@ function uploadSome(budgetMs, budgetBytes) {
   STREAM.stats.uploadMs += ms;
   STREAM.stats.maxUploadMs = Math.max(STREAM.stats.maxUploadMs, ms);
   STREAM.stats.lastUploadBytes = bytes;
+}
+
+function rebuildProps() {
+  const { geo, mats } = STREAM.props;
+  for (const m of STREAM.props.live || []) {
+    STREAM.group.remove(m);
+    m.dispose();
+  }
+  STREAM.props.live = [];
+  const lists = {};
+  for (const tile of STREAM.tiles.values())
+    if (tile.props) for (const [name, arr] of Object.entries(tile.props)) (lists[name] = lists[name] || []).push(arr);
+  const d = new THREE.Object3D();
+  const col = new THREE.Color();
+  let count = 0;
+  for (const [name, arrs] of Object.entries(lists)) {
+    const g = geo[name];
+    const n = arrs.reduce((s, a) => s + a.length / PROP_FIELDS, 0);
+    if (!g || !n) continue;
+    const im = new THREE.InstancedMesh(g, mats[name] || mats.base, n);
+    let k = 0;
+    for (const arr of arrs)
+      for (let o = 0; o < arr.length; o += PROP_FIELDS, k++) {
+        d.position.set(arr[o], arr[o + 3], arr[o + 1]);
+        d.rotation.set(0, arr[o + 2], 0);
+        d.scale.set(arr[o + 4], arr[o + 5], arr[o + 6]);
+        d.updateMatrix();
+        im.setMatrixAt(k, d.matrix);
+        im.setColorAt(k, col.setHex(arr[o + 7]));
+      }
+    im.computeBoundingSphere();
+    im.castShadow = !/glass|lit|poster|satdish|balcony|wheeliebin|bollard|bicycle/.test(name);
+    im.receiveShadow = true;
+    im.name = 'prop_' + name;
+    im.layers.set(STREAM_LAYER.detail);
+    STREAM.group.add(im);
+    STREAM.props.live.push(im);
+    count += n;
+  }
+  STREAM.props.count = count;
+}
+
+function rebuildTrees(p) {
+  const S = STREAM.trees;
+  const T = S.T;
+  S.dirty = false;
+  S.at = performance.now();
+  const t0 = performance.now();
+  rebuildProps();
+  STREAM.stats.propsMs = Math.max(STREAM.stats.propsMs || 0, performance.now() - t0);
+  for (const v of T.vars)
+    for (const m of [v.leaf, v.wood, v.wood1]) {
+      STREAM.group.remove(m);
+      m.dispose();
+    }
+  if (T.imp) {
+    STREAM.group.remove(T.imp);
+    T.imp.geometry.dispose();
+    T.imp.dispose();
+  }
+  T.list = [];
+  for (const tile of STREAM.tiles.values()) {
+    const a = tile.trees;
+    if (!a) continue;
+    for (let k = 0; k < a.length; k += TREE_FIELDS)
+      T.list.push({
+        x: a[k],
+        z: a[k + 1],
+        k: a[k + 2],
+        v: a[k + 3],
+        ry: a[k + 4],
+        hue: a[k + 5],
+        sat: a[k + 6],
+        lum: a[k + 7],
+      });
+  }
+  T.vars = [];
+  T.imp = null;
+  T.impI.list = null;
+  S.count = T.list.length;
+  const tb = performance.now();
+  if (!T.list.length || !treesBuild(STREAM.group, STREAM.props.geo, T)) return;
+  STREAM.stats.treeBuildMs = Math.max(STREAM.stats.treeBuildMs || 0, performance.now() - tb);
+  if (STREAM.opts.patch) for (const m of Object.values(T.mats)) STREAM.opts.patch(m);
+  if (!S.rt && STREAM.opts.renderer) {
+    const tk = performance.now();
+    treesBake(STREAM.opts.renderer, T, STREAM.props.geo);
+    STREAM.stats.bakeMs = performance.now() - tk;
+    S.rt = T.rt;
+  } else if (S.rt) {
+    T.imp.material.map = S.rt.texture;
+    T.imp.material.needsUpdate = true;
+    T.rt = S.rt;
+  }
+  T.lastX = 1e9;
+  treesUpdate(T, p.x, p.z, true);
+  STREAM.stats.treesMs = Math.max(STREAM.stats.treesMs || 0, performance.now() - t0);
 }
 
 function followTerrain(p) {
@@ -445,6 +579,8 @@ export function streamStats() {
     detail,
     shells,
     tris,
+    trees: STREAM.trees ? STREAM.trees.count : 0,
+    props: STREAM.props ? STREAM.props.count || 0 : 0,
     ...STREAM.stats,
     pending: STREAM.jobs.size,
     queued: STREAM.ready.length,
@@ -467,5 +603,16 @@ export function streamDispose() {
   STREAM.tiles.clear();
   STREAM.group = null;
   STREAM.on = false;
-  STREAM.stats = { uploads: 0, uploadMs: 0, maxUploadMs: 0, bytes: 0, built: 0, workerMs: 0 };
+  STREAM.stats = {
+    uploads: 0,
+    uploadMs: 0,
+    maxUploadMs: 0,
+    bytes: 0,
+    built: 0,
+    workerMs: 0,
+    propsMs: 0,
+    treesMs: 0,
+    treeBuildMs: 0,
+    bakeMs: 0,
+  };
 }

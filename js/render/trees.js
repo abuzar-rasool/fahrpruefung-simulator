@@ -60,13 +60,16 @@ export function treesBuild(scene, geo, T) {
   const d = new THREE.Object3D();
   const col = new THREE.Color();
   if (!geo.linde0_leaf) return false;
-  const leafMat = windMaterial(
-    new THREE.MeshLambertMaterial({ map: leafAtlas(), alphaTest: 0.42, side: THREE.DoubleSide, vertexColors: true }),
-    0.006,
-  );
-  const woodMat = new THREE.MeshLambertMaterial({ map: barkTexture(), vertexColors: true });
-  leafMat.userData.rt = true;
-  T.mats = { leaf: leafMat, wood: woodMat };
+  if (!T.mats) {
+    const leaf = windMaterial(
+      new THREE.MeshLambertMaterial({ map: leafAtlas(), alphaTest: 0.42, side: THREE.DoubleSide, vertexColors: true }),
+      0.006,
+    );
+    leaf.userData.rt = true;
+    T.mats = { leaf, wood: new THREE.MeshLambertMaterial({ map: barkTexture(), vertexColors: true }) };
+  }
+  const leafMat = T.mats.leaf;
+  const woodMat = T.mats.wood;
   const counts = TREE_VARS.map(() => 0);
   for (const t of T.list) counts[t.v]++;
   T.vars = TREE_VARS.map((n, i) => {
