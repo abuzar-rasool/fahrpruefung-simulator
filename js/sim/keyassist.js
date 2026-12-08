@@ -1,5 +1,6 @@
 import { SIM } from '../core/state.js';
-import { AB, RB } from '../core/map.js';
+import { RB } from '../core/map.js';
+import { CW } from '../core/carriageway.js';
 import { onYard } from '../core/kerbs.js';
 import { wrapPi } from '../core/util.js';
 import { EX } from './examiner.js';
@@ -135,11 +136,13 @@ function streetLaneCurvature() {
 
 function autobahnLaneCurvature() {
   const zone = EX.ab.zone;
-  if (typeof zone !== 'number' || Math.abs(wrapPi(P.h)) > LANE_HELP.maxHeading) return null;
-  const z = AB.laneE.reduce((a, b) => (Math.abs(b - P.z) < Math.abs(a - P.z) ? b : a));
-  if (Math.abs(z - P.z) > LANE_HELP.capture) return null;
+  const f = CW.local(P.x, P.z);
+  const h = CW.localHeading(f.s, P.h);
+  if (typeof zone !== 'number' || Math.abs(wrapPi(h)) > LANE_HELP.maxHeading) return null;
+  const d = CW.laneE.reduce((a, b) => (Math.abs(b - f.d) < Math.abs(a - f.d) ? b : a));
+  if (Math.abs(d - f.d) > LANE_HELP.capture) return null;
   const ahead = Math.max(LANE_HELP.ahead, P.sv * LANE_HELP.aheadTime);
-  const angle = wrapPi(Math.atan2(z - P.z, ahead) - P.h);
+  const angle = wrapPi(Math.atan2(d - f.d, ahead) - h);
   return (2 * Math.sin(angle)) / ahead;
 }
 

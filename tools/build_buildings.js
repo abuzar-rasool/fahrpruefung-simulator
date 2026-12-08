@@ -191,7 +191,7 @@ function roadGrid() {
   const cell = 20;
   const grid = new Map();
   for (const e of MAP.edgeList) {
-    const r = e.hw + ROAD_GAP;
+    const r = e.hw + Math.min(ROAD_GAP, (e.sw || 0) + 0.15);
     for (let s = 0; s <= e.len; s += 1.5) {
       const p = e.poly.at(Math.min(s, e.len));
       const k = Math.floor(p.x / cell) + ',' + Math.floor(p.z / cell);
@@ -225,7 +225,7 @@ const GREEN = /^(grass|meadow|village_green|recreation_ground|cemetery|allotment
 const LEISURE = /^(park|garden|playground|pitch|sports_centre|golf_course|dog_park)$/;
 const PAVED = /^(commercial|retail|industrial|railway|construction|garages)$/;
 
-function groundKind(t) {
+export function groundKind(t) {
   if (t.amenity === 'parking' && !/underground|multi-storey|rooftop/.test(t.parking || '')) return 'parking';
   if (t.highway === 'service') return t.service === 'parking_aisle' || t.service === 'driveway' ? 'lane' : 'service';
   if (t.landuse === 'forest' || t.natural === 'wood' || t.natural === 'scrub') return 'wood';
@@ -259,7 +259,7 @@ const SHOP_SIGN = {
   restaurant: 15,
 };
 
-function shopKind(t) {
+export function shopKind(t) {
   if (!t.shop && !t.amenity) return null;
   if (
     t.amenity &&

@@ -42,6 +42,11 @@ test('CI: docs, logic tests, lint settings and developer tools run no browser te
     'tools/make_voices.py',
     'tools/botdrive.js',
     'tools/testbot.js',
+    'tools/fingerprint.js',
+    'tools/views.js',
+    'test/fingerprints/towns.json',
+    'tools/fidelity.js',
+    'test/fidelity/offenbach-baseline.json',
   ])
     assert.deepEqual(browserFiles([f]), [], f);
 });

@@ -6,7 +6,7 @@ export const DRIVE = { w: 3.2, depth: 8 };
 const CROSS_HALF = { ped: 1.5, zebra: 2, bike: 2 };
 const EXERCISE_CLEAR = 15;
 export const DESIGN_CAR = { wheelbase: 2.63, track: 0.8, turn: 3.9 };
-export const CORNER_FIT = { pull: 2, bulge: 0.75, room: 0.2, slack: 0.03, ease: 0.02, run: 8, reach: 3 };
+export const CORNER_FIT = { pull: 2, bulge: 0.75, room: 0.2, slack: 0.03, ease: 0.02, short: 0.06, run: 8, reach: 3 };
 const NO_FIT = { ea: 0, eb: 0, push: 0, away: null };
 const ARM_FIT = new WeakMap();
 const FIT_STEPS = (() => {
@@ -267,6 +267,7 @@ function sweptWheels(n) {
   });
 }
 
+const OVER = { wheel: null };
 function cornerOverlap(n, i, fit, wheels, stop) {
   const K = n.arms.length;
   const a = n.arms[i];
@@ -280,7 +281,7 @@ function cornerOverlap(n, i, fit, wheels, stop) {
   ];
   let most = -Infinity;
   for (const w of wheels) {
-    if (w.road) continue;
+    if (w.road && !n.real) continue;
     let o = -Infinity;
     const pr = poly.project(w.x, w.z);
     if (pr.s >= 0.05 && pr.s <= poly.len - 0.05 && pr.dist <= CORNER_FIT.reach) o = pr.d * out;
@@ -291,7 +292,10 @@ function cornerOverlap(n, i, fit, wheels, stop) {
     }
     if (o > most) {
       most = o;
-      if (most > stop) return most;
+      if (most > stop) {
+        OVER.wheel = w;
+        return most;
+      }
     }
   }
   return most;
@@ -316,6 +320,72 @@ function outward(n, a, b) {
   ];
 }
 
+export function hasCorner(n, i) {
+  const K = n.arms.length;
+  const a = n.arms[i];
+  const b = n.arms[(i + 1) % K];
+  const dot = a.d.x * b.d.x + a.d.z * b.d.z;
+  if (!a.e.sw && !b.e.sw) return false;
+  if (K === 2) return Math.abs(dot) <= 0.95;
+  if (dot > 0.9) return false;
+  return (((b.ang - a.ang) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) <= 1.2 * Math.PI;
+}
+
+function hullOf(pts) {
+  const p = pts.slice().sort((u, v) => u.x - v.x || u.z - v.z);
+  const cr = (o, u, v) => (u.x - o.x) * (v.z - o.z) - (u.z - o.z) * (v.x - o.x);
+  const lo = [];
+  for (const q of p) {
+    while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop();
+    lo.push(q);
+  }
+  const up = [];
+  for (const q of p.slice().reverse()) {
+    while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop();
+    up.push(q);
+  }
+  return lo.slice(0, -1).concat(up.slice(0, -1));
+}
+function hullDist(h, w) {
+  if (h.length < 3) return Math.min(...h.map((q) => hyp(q.x - w.x, q.z - w.z)));
+  let inside = true;
+  let d = Infinity;
+  for (let k = 0; k < h.length; k++) {
+    const a = h[k];
+    const b = h[(k + 1) % h.length];
+    const ex = b.x - a.x;
+    const ez = b.z - a.z;
+    if (ex * (w.z - a.z) - ez * (w.x - a.x) < 0) inside = false;
+    const t = clamp(((w.x - a.x) * ex + (w.z - a.z) * ez) / (ex * ex + ez * ez || 1), 0, 1);
+    d = Math.min(d, hyp(w.x - a.x - ex * t, w.z - a.z - ez * t));
+  }
+  return inside ? 0 : d;
+}
+function cornerWheels(n, i, tries, wheels) {
+  const K = n.arms.length;
+  const a = n.arms[i];
+  const b = n.arms[(i + 1) % K];
+  const pts = [];
+  for (const f of [NO_FIT, ...tries]) pts.push(...cornerCurve(a, b, a.e.hw, b.e.hw, 16, f));
+  const h = hullOf(pts);
+  const sides = [
+    [i, a, armSide(a, true)],
+    [(i + 1) % K, b, armSide(b, false)],
+  ];
+  const window = (w) =>
+    sides.some(([k, arm, side]) => {
+      const r = w.arms[k];
+      return (
+        !!arm.e.sw &&
+        r.into >= 0 &&
+        r.into <= CORNER_FIT.pull + CORNER_FIT.run &&
+        r.side === side &&
+        r.dist <= arm.e.hw + arm.e.sw + CORNER_FIT.reach
+      );
+    });
+  return wheels.filter((w) => window(w) || hullDist(h, w) <= CORNER_FIT.reach + 0.01);
+}
+
 const FITS = new WeakMap();
 export function cornerFits(n) {
   let fits = FITS.get(n);
@@ -332,17 +402,22 @@ export function cornerFits(n) {
     if (K === 2 && Math.abs(a.d.x * b.d.x + a.d.z * b.d.z) > 0.95) continue;
     wheels = wheels || sweptWheels(n);
     const need = -Math.min(CORNER_FIT.room, laneRoom(a.e), laneRoom(b.e)) + CORNER_FIT.ease;
-    if (cornerOverlap(n, i, NO_FIT, wheels, need + CORNER_FIT.slack) <= need + CORNER_FIT.slack) continue;
     const ways = outward(n, a, b);
-    for (const step of FIT_STEPS) {
-      const fit = ways
-        .map((away) => ({ ...step, away }))
-        .find((f, k) => (k === 0 || step.push) && cornerOverlap(n, i, f, wheels, need) <= need);
-      if (fit) {
-        fits[i] = fit;
-        ARM_FIT.set(a, fit);
-        break;
-      }
+    const tries = FIT_STEPS.filter((step) => (!step.ea || a.e.sw) && (!step.eb || b.e.sw)).flatMap((step) =>
+      ways.filter((_, k) => k === 0 || step.push).map((away) => ({ ...step, away })),
+    );
+    const near = cornerWheels(n, i, tries, wheels);
+    OVER.wheel = null;
+    const holds = (f, goal) => {
+      if (OVER.wheel && cornerOverlap(n, i, f, [OVER.wheel], goal) > goal) return false;
+      return cornerOverlap(n, i, f, near, goal) <= goal;
+    };
+    if (holds(NO_FIT, need + CORNER_FIT.slack)) continue;
+    const meets = (goal) => tries.find((f) => holds(f, goal));
+    const fit = meets(need) || meets(need + CORNER_FIT.short);
+    if (fit) {
+      fits[i] = fit;
+      ARM_FIT.set(a, fit);
     }
   }
   return fits;
@@ -369,8 +444,7 @@ export function cornerKerbs(n) {
     for (let i = 0; i < K; i++) {
       const a = n.arms[i];
       const b = n.arms[(i + 1) % K];
-      if (!a.e.sw && !b.e.sw) continue;
-      if (K === 2 && Math.abs(a.d.x * b.d.x + a.d.z * b.d.z) > 0.95) continue;
+      if (!hasCorner(n, i)) continue;
       const poly = new Poly(cornerCurve(a, b, a.e.hw, b.e.hw, 16));
       const out1 = -Math.sign(poly.project(n.x, n.z).d) || 1;
       out.push({ a: a.e, b: b.e, poly, out: out1 });

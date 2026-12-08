@@ -1,5 +1,6 @@
 import { busEmit } from '../core/events.js';
-import { AB, MAP, START, buildMap } from '../core/map.js';
+import { MAP, START, buildMap } from '../core/map.js';
+import { CW, entryS } from '../core/carriageway.js';
 import { SIM } from '../core/state.js';
 import { rollConditions } from '../core/conditions.js';
 import { clamp, hyp, ms } from '../core/util.js';
@@ -7,7 +8,7 @@ import { AP, apGaze, apStart, apStep } from './autopilot.js';
 import { EX, emergencyStopCommanded, exInit, exLeftRoad, exLook, exSay, exStep, offRoadMargin } from './examiner.js';
 import { CAR, P, WHEEL_MAX, gearboxStep, playerReset, playerStep } from './player.js';
 import { kerbGuardFor, laneCurvatureFor, speedHelpOn, turnCurvatureFor } from './keyassist.js';
-import { kerbResist, onPavement } from './kerb.js';
+import { kerbResist, liveCorners, onPavement } from './kerb.js';
 import { TR, trafficInit, trafficStep, updatePlayerNav } from './traffic.js';
 import { onYard } from '../core/kerbs.js';
 
@@ -36,6 +37,7 @@ function clearAround(x, z, r) {
 
 export function startSimDrive(mode, keepConditions = false) {
   buildMap();
+  if (MAP.info.city) for (const st of MAP.route) if (MAP.nodes[st.node]) liveCorners(MAP.nodes[st.node]);
   if (!keepConditions) rollConditions();
   TR.density = +SIM.cond.dens;
   const e = MAP.edges[START.edge];
@@ -132,8 +134,12 @@ export function driveStep(dt, ctl, looks) {
   }
 }
 
-const nearAutobahn = () =>
-  EX.ab.zone != null || (P.x > AB.accel[0] && P.x < AB.decel[1] && P.z < AB.zOuterE + 3 && P.z > AB.zMedE - 3);
+function nearAutobahn() {
+  if (EX.ab.zone != null) return true;
+  if (!CW.on) return false;
+  const F = CW.local(P.x, P.z);
+  return F.s > entryS() && F.s < CW.decel[1] && F.d < CW.dOuterE + 3 && F.d > CW.dMedE - 3;
+}
 
 function offRoadGap() {
   const loc = P.loc;
@@ -161,7 +167,9 @@ function watchOffRoad(dt) {
 function putBackOnRoad() {
   let done = false;
   if (nearAutobahn()) {
-    playerPose(P.x - 15, AB.laneE[0], 0, ms(90));
+    const s = CW.local(P.x, P.z).s - 15;
+    const q = CW.world(s, CW.laneE[0]);
+    playerPose(q.x, q.z, CW.worldHeading(s, 0), ms(90));
     clearAround(P.x, P.z, 110);
     done = true;
   } else {

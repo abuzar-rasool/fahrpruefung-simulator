@@ -132,6 +132,11 @@ function usedByRoute(M) {
   return { edges, nodes, startNodes, turns };
 }
 
+function acuteFork(n, e) {
+  const a = n.armOf[e.id];
+  return n.arms.some((q) => q !== a && q.d.x * a.d.x + q.d.z * a.d.z > 0.75);
+}
+
 function closable(e, used) {
   return (
     (e.kind === 'town' || e.kind === 'zone') &&
@@ -153,7 +158,7 @@ function closable(e, used) {
     e.core.len >= 45 &&
     e.core.len <= 260 &&
     !used.edges.has(e.id) &&
-    [e.na, e.nb].every((n) => junction(n) && !used.startNodes.includes(n.id))
+    [e.na, e.nb].every((n) => junction(n) && !used.startNodes.includes(n.id) && !acuteFork(n, e))
   );
 }
 

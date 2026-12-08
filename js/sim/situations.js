@@ -28,7 +28,7 @@ function arrive(n, o, c, eta, type = 'car', behind = null) {
   if (bike) Object.assign(v, { carLane: true, vb: speed, lo: -0.55 });
   placeOnLane(v, o.e, o.inIdx, s);
   v.next = c;
-  v.poly = c.appr && !bike ? c.appr : laneOf(v, o.e, o.inIdx);
+  v.poly = (c.appr || c.lead) && !bike ? c.appr || c.lead : laneOf(v, o.e, o.inIdx);
   setPose(v);
   v.v = speed;
   v.situation = true;

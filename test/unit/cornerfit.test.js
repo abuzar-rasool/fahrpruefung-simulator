@@ -1,7 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAP } from '../../js/core/map.js';
-import { CORNER_FIT, DESIGN_CAR, cornerCurve, cornerFits, cornerKerbs, mouthExt } from '../../js/core/kerbs.js';
+import {
+  CORNER_FIT,
+  DESIGN_CAR,
+  cornerCurve,
+  cornerFits,
+  cornerKerbs,
+  hasCorner,
+  mouthExt,
+} from '../../js/core/kerbs.js';
 import { Poly } from '../../js/core/util.js';
 import { TYRE, kerbContact } from '../../js/sim/kerb.js';
 import { CAR } from '../../js/sim/player.js';
@@ -117,8 +125,7 @@ test('a corner that already leaves room keeps exactly its old kerb', () => {
       for (let i = 0; i < K && K >= 2 && n.type !== 'roundabout'; i++) {
         const a = n.arms[i];
         const b = n.arms[(i + 1) % K];
-        if (!a.e.sw && !b.e.sw) continue;
-        if (K === 2 && Math.abs(a.d.x * b.d.x + a.d.z * b.d.z) > 0.95) continue;
+        if (!hasCorner(n, i)) continue;
         const kerb = kerbs[k++];
         if (fitted(fits[i])) continue;
         assert.deepEqual(kerb.poly.p, new Poly(cornerCurve(a, b, a.e.hw, b.e.hw, 16, { ea: 0, eb: 0, push: 0 })).p);

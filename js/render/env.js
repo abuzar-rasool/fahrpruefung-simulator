@@ -303,7 +303,7 @@ const ENV_GLSL = {
       '}',
     ].join('\n'),
 };
-function envPatch(m, kind) {
+export function envPatch(m, kind) {
   if (m.userData.envP) return;
   m.userData.envP = kind;
   const old = m.onBeforeCompile;
