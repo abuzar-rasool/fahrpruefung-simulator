@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAP } from '../../js/core/map.js';
 import { Poly, bezQ } from '../../js/core/util.js';
-import { EX, IND_TIME, TURN_PREP, exInit, exLook, exStep } from '../../js/sim/examiner.js';
+import { EX, IND_TIME, TURN_PREP, exInit, exLook, exStep, signalWait } from '../../js/sim/examiner.js';
 import { P, playerReset } from '../../js/sim/player.js';
 import { TR, trafficInit, updatePlayerNav } from '../../js/sim/traffic.js';
 import { town } from '../helpers/game.js';
@@ -210,4 +210,15 @@ test('moving left to pass a parked car before a right turn is no position fault'
   );
   TR.parked.length = 0;
   assert.ok(!f.includes('posR'), f.join());
+});
+
+test('the model drive and the test bot wait with the indicator until they pass a driveway on that side', () => {
+  const { e, lane, a } = site();
+  const at = (toMouth) => e.poly.project(lane.at(lane.len - toMouth).x, lane.at(lane.len - toMouth).z).s;
+  driveway(40, 1);
+  assert.equal(signalWait(e, a.inIdx, at(44), 44, 'right'), true);
+  assert.equal(signalWait(e, a.inIdx, at(44), 44, 'left'), false);
+  assert.equal(signalWait(e, a.inIdx, at(35), 35, 'right'), false);
+  site().e.drives = [];
+  assert.equal(signalWait(e, a.inIdx, at(44), 44, 'right'), false);
 });

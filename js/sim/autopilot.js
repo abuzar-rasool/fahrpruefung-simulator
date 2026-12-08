@@ -3,7 +3,7 @@ import { SIM } from '../core/state.js';
 import { MAP, START } from '../core/map.js';
 import { CW } from '../core/carriageway.js';
 import { TR, edgeS, endNode, idm, laneOf, mkVeh, navInfo, placeOnLane, stepVeh } from './traffic.js';
-import { EX, connFor, doorTip, emergencyStopCommanded, exLook, parkPose } from './examiner.js';
+import { EX, connFor, doorTip, emergencyStopCommanded, exLook, parkPose, signalWait } from './examiner.js';
 import { CAR, WHEEL_MAX } from './player.js';
 import { reverseSteer } from './basictasks.js';
 
@@ -149,7 +149,8 @@ export function apStep(dt, P) {
     if (n.type !== 'pass' && n.type !== 'roundabout' && c.turn !== 'straight') {
       const side = c.turn === 'left' ? -1 : 1;
       const early = c.appr || c.lead;
-      if (front < (early ? 78 : 45)) ind = side;
+      const wait = signalWait(g.e, g.idx, g.e.poly.project(g.x, g.z).s, front, c.turn);
+      if (front < (early ? 78 : 45) && !wait) ind = side;
       if (front < (early ? 74 : 28)) exLook('mirror');
       if (front < 9 || (early && front < 66 && front > 40)) exLook(side < 0 ? 'shL' : 'shR');
     }
