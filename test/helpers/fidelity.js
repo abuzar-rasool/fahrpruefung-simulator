@@ -496,14 +496,31 @@ export function measureOffenbach(ref = readRef(), seed = 7) {
   return Object.fromEntries(Object.keys(METRICS).map((k) => [k, r2(out[k])]));
 }
 
-export function worse(name, now, base) {
+export function worse(name, now, base, metrics = METRICS) {
   if (base == null) return false;
   if (now == null) return true;
-  return METRICS[name].better === 'lower' ? now > base + 1e-9 : now < base - 1e-9;
+  return metrics[name].better === 'lower' ? now > base + 1e-9 : now < base - 1e-9;
 }
 
 export const CITY_DIR = path.join(import.meta.dirname, '..', '..', 'public', 'towns', 'offenbach', 'v1');
 export const CITY_FILE = path.join(CITY_DIR, 'graph.json');
+export const CITY_BASELINE_FILE = path.join(FIDELITY_DIR, 'offenbach-city-baseline.json');
+
+export const CITY_METRICS = {
+  'streets.offsetMedian': METRICS['streets.offsetMedian'],
+  'streets.offsetP95': METRICS['streets.offsetP95'],
+  'streets.coverageCity': METRICS['streets.coverageCity'],
+  'junctions.offsetMedian': METRICS['junctions.offsetMedian'],
+  'junctions.offsetP95': METRICS['junctions.offsetP95'],
+  'junctions.recallCity': { unit: '%', better: 'higher', target: 98, what: 'OSM junctions in the city found' },
+  'speed.agreement': METRICS['speed.agreement'],
+  'lanes.agreement': METRICS['lanes.agreement'],
+  'signals.recall': METRICS['signals.recall'],
+  'signals.precision': METRICS['signals.precision'],
+  'a3.coverage': METRICS['a3.coverage'],
+  'a3.rampCoverage': METRICS['a3.rampCoverage'],
+  'a3.bridges': { unit: '%', better: 'higher', target: 100, what: 'OSM bridges on that stretch kept with their level' },
+};
 
 export function readCity(file = CITY_FILE) {
   return JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -539,4 +556,128 @@ export function cityEdges(C) {
       lines: g ? [offsetLine(p, g / 2), offsetLine(p, -g / 2)] : [p],
     };
   });
+}
+
+export function measureCity(C = readCity(), ref = readRef()) {
+  const R = referenceIn(ref, { dx: C.geo[2], dz: C.geo[3] });
+  const outline = C.outline.map((flat) => {
+    const ring = [];
+    for (let i = 0; i + 1 < flat.length; i += 2) ring.push({ x: flat[i], z: flat[i + 1] });
+    return ring;
+  });
+  const inCity = (p) => outline.some((ring) => pointIn(ring, p.x, p.z));
+  const edges = cityEdges(C).filter((e) => !e.lot);
+  const lines = edges.flatMap((e) => e.lines.map((p) => ({ p, e })));
+  const nearestGame = segIndex(lines);
+  const nearestRef = segIndex(R.ways);
+  const offsets = [];
+  for (const l of lines)
+    for (const s of samples(l.p))
+      if (inCity(s)) {
+        const near = nearestRef(s.x, s.z, 40);
+        offsets.push(near ? near.d : 40);
+      }
+  let all = 0;
+  let hit = 0;
+  for (const w of R.ways.filter((q) => q.city))
+    for (const s of samples(w.p)) {
+      all += s.len;
+      if (nearestGame(s.x, s.z, MATCH)) hit += s.len;
+    }
+  let speedOk = 0;
+  let speedAll = 0;
+  let lanesOk = 0;
+  let lanesAll = 0;
+  for (const e of edges)
+    for (const s of samples(e.p)) {
+      if (!inCity(s)) continue;
+      const near = nearestRef(s.x, s.z, MATCH, s);
+      if (!near) continue;
+      const limit = speedOf(near.line.ms);
+      if (limit != null) {
+        speedAll += s.len;
+        if (limit === e.limit) speedOk += s.len;
+      }
+      for (const [idx, osm] of osmLanes(near, s)) {
+        if (!osm || (idx === 1 && e.oneway)) continue;
+        lanesAll += s.len;
+        if (osm === Math.min(3, e.nl[idx])) lanesOk += s.len;
+      }
+    }
+  const degree = new Array(C.nodes.length).fill(0);
+  for (const e of edges) {
+    degree[e.a]++;
+    degree[e.b]++;
+  }
+  const game = C.nodes.map(([x, z, f], i) => ({ x, z, f, deg: degree[i] })).filter((n) => n.deg >= 3);
+  const refJunctions = R.junctions.filter((j) => j.degree >= 3);
+  const cityJunctions = refJunctions.filter((j) => j.city);
+  const jOffsets = game.filter(inCity).map((n) => {
+    const near = nearestPoint(refJunctions, n.x, n.z, 60);
+    return near ? near.d : 60;
+  });
+  const lights = game.filter((n) => n.f & 1);
+  const sites = cluster(R.signals.filter(inCity), 50);
+  return Object.fromEntries(
+    Object.entries({
+      'streets.offsetMedian': quantile(offsets, 0.5),
+      'streets.offsetP95': quantile(offsets, 0.95),
+      'streets.coverageCity': pct(hit, all),
+      'junctions.offsetMedian': quantile(jOffsets, 0.5),
+      'junctions.offsetP95': quantile(jOffsets, 0.95),
+      'junctions.recallCity': pct(
+        cityJunctions.filter((j) => nearestPoint(game, j.x, j.z, 15)).length,
+        cityJunctions.length,
+      ),
+      'speed.agreement': pct(speedOk, speedAll),
+      'lanes.agreement': pct(lanesOk, lanesAll),
+      'signals.recall': pct(sites.filter((s) => nearestPoint(lights, s.x, s.z, 40)).length, sites.length),
+      'signals.precision': pct(
+        lights.filter(inCity).filter((n) => nearestPoint(sites, n.x, n.z, 40)).length,
+        lights.filter(inCity).length,
+      ),
+      ...cityAutobahn(C, R, edges),
+    }).map(([k, v]) => [k, r2(v)]),
+  );
+}
+
+function cityAutobahn(C, R, edges) {
+  const a = R.exits['52'];
+  const b = R.exits['53'];
+  const between = (p) => p.x >= Math.min(a.x, b.x) - 50 && p.x <= Math.max(a.x, b.x) + 50;
+  const a3 = R.ways.filter((w) => w.c === 'motorway' && /(^|;)A 3($|;)/.test(w.ref || ''));
+  const links = R.ways.filter(
+    (w) => w.c === 'motorway_link' && [a, b].some((x) => w.p.some((p) => Math.hypot(p.x - x.x, p.z - x.z) < 900)),
+  );
+  const ofKind = (kind) => segIndex(edges.filter((e) => e.kind === kind).map((e) => ({ p: e.p })));
+  const cover = (ways, find) => {
+    let all = 0;
+    let hit = 0;
+    for (const w of ways)
+      for (const s of samples(w.p, 10))
+        if (between(s)) {
+          all += s.len;
+          if (find(s.x, s.z, 5)) hit += s.len;
+        }
+    return pct(hit, all);
+  };
+  const levelled = segIndex(
+    C.ways
+      .filter((w) => w.layer && w.bridge)
+      .map((w) => {
+        const p = [];
+        for (let i = 0; i + 1 < w.p.length; i += 2) p.push({ x: w.p[i], z: w.p[i + 1] });
+        return { p };
+      }),
+  );
+  const bridges = [...a3, ...links].filter((w) => w.br && w.p.some(between));
+  const kept = bridges.filter((w) => {
+    const mid = w.p[Math.floor(w.p.length / 2)];
+    return levelled(mid.x, mid.z, 2);
+  });
+  return {
+    'a3.coverage': cover(a3, ofKind('motorway')) ?? 0,
+    'a3.rampCoverage': cover(links, ofKind('ramp')) ?? 0,
+    'a3.bridges': pct(kept.length, bridges.length),
+  };
 }

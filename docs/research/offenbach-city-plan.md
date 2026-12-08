@@ -248,6 +248,39 @@ from the cache takes about 3 s of CPU.
 
 Result: 2014 junctions (141 portals), 2695 streets, 363.6 km; 386 kB, 130 kB gzip.
 
+Fidelity of the whole-city graph (`node tools/fidelity.js city`, ratchet in `test/unit/fidelity.test.js`, baseline
+`test/fidelity/offenbach-city-baseline.json`, measured against the same `offenbach-ref.json.gz`):
+
+The existing reference already holds every drivable OSM way of relation 62695 with its full line (`city` flag),
+all OSM junctions of the city, all signals, the A 3 with `layer` / `bridge` and the links near AS 52 and AS 53, so
+no second ODbL file is stored. It is from 7 December 2026, the graph from 8 December 2026. "Game" here means the
+city data itself: streets are its edge lines (dual carriageways offset by half the stored gap), junctions are its
+nodes with 3 or more streets, signal junctions have node flag 1. The A 3 stretch is the reference's: from the
+westmost OSM node tagged 52 (the Offenbacher Kreuz) to AS 53.
+
+| Metric | Before (box town, same check) | City graph | Target |
+|---|---|---|---|
+| OSM street length in the city covered | 6.8 % | 98.5 % | ≥ 98 % |
+| Street centreline offset, median / 95 % | 0.05 / 2.37 m | 0.07 / 2.69 m | ≤ 0.5 / ≤ 1.5 m |
+| OSM junctions in the city found (15 m) | 6.1 % | 87.0 % | ≥ 98 % |
+| Junction offset, median / 95 % | 0 / 6.0 m | 0 / 11.7 m | ≤ 1 / ≤ 3 m |
+| Speed limits equal to OSM | 99.7 % | 99.1 % | ≥ 98 % |
+| Lanes per direction equal to OSM | 99.3 % | 97.8 % | ≥ 95 % |
+| Signal sites in the city found / real | 8.7 / 100 % | 85.5 / 95.1 % | ≥ 95 / ≥ 95 % |
+| A 3 AS 52–53 covered, ramps, bridges with a level | 0 / 0 / 0 % | 100 / 100 / 100 % | ≥ 99 / ≥ 98 / 100 % |
+
+What is left, and why:
+
+- **Junctions (87 %):** 127 of the 180 missed OSM junctions have a game junction 15–40 m away. The box rules
+  merge junctions closer than 18 m, contract streets with less than 16 m between the junction mouths and merge the
+  two junctions of a dual carriageway. Without `clusterClose` and `contractShort` the recall is 93.9 %; the rest are
+  dual-carriageway crossings. 98 % needs separate carriageways and junctions closer than the game's corner
+  geometry allows today (handoff, step H4): **owner decision.**
+- **Signals (85.5 %):** 17 of the 20 missed sites are pedestrian lights between junctions (kept in `lights`);
+  the game has no lights there yet.
+- **Coverage (98.5 %):** 0.96 km of the reference lies outside the imported area (parts of ways that leave the
+  city far out), the rest is dual carriageways more than 8 m from the merged line and streets moved by merging.
+
 ## Risks
 
 - ODbL share-alike applies to the tile data made from OSM.
