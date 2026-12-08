@@ -315,6 +315,8 @@ function centreOn(fx, fz) {
     SIM.sun.position.set(tx + so.x, ty + so.y, tz + so.z);
   }
 }
+const SIGNAL_MARGIN = 200;
+const CAMERA_AT = new THREE.Vector3();
 export function render() {
   carGroup.position.set(P.x - Math.cos(P.h) * CAR.cRear, 0, P.z - Math.sin(P.h) * CAR.cRear);
   carGroup.rotation.y = -P.h;
@@ -325,7 +327,7 @@ export function render() {
     centreOn(P.x, P.z);
   }
   if (!attract && SIM.frame % 3 === 0) dashDraw(cockpit.dash, (TR.time * 1.5) % 1 < 0.5);
-  updateSignals(TR.time);
+  updateSignals(TR.time, camera.getWorldPosition(CAMERA_AT), camera.far + SIGNAL_MARGIN);
   vehSync(TR.time);
   if (attract) attractCar();
   envFrame();

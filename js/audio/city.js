@@ -1,5 +1,6 @@
 import { CAR } from '../sim/player.js';
 import { cityClip } from './city-clips.js';
+import { listGrid, listNear } from '../core/grid.js';
 
 const ranges = { church: 400, bus: 65, tram: 150, birds: 58 };
 
@@ -19,10 +20,12 @@ export function townSoundSites(map) {
   return sites;
 }
 
+const NEAR = [];
 function nearby(points, listener, range) {
   let closest;
   let best = range * range;
-  for (const point of points) {
+  for (const i of listNear(listGrid(points, 64), listener.x, listener.z, range, NEAR)) {
+    const point = points[i];
     const distance = (point.x - listener.x) ** 2 + (point.z - listener.z) ** 2;
     if (distance < best) {
       best = distance;

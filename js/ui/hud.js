@@ -2,6 +2,9 @@ import { TAU, clamp, escHtml, kmh } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { MAP, RB, sigState } from '../core/map.js';
 import { CW } from '../core/carriageway.js';
+import { gridNear, mapGrids } from '../core/grid.js';
+
+const MAP_NEAR = [];
 import { TR } from '../sim/traffic.js';
 import { EX, connFor, describe, parkPose, trapHidesPlan } from '../sim/examiner.js';
 import { AP } from '../sim/autopilot.js';
@@ -456,7 +459,10 @@ function miniMapDraw() {
     g.stroke();
   };
   const near = (e) => !(P.x < e.bb[0] - R || P.x > e.bb[1] + R || P.z < e.bb[2] - R || P.z > e.bb[3] + R);
-  const edges = MAP.edgeList.filter(near);
+  const boxes = mapGrids(MAP).boxes;
+  const edges = gridNear(boxes, P.x, P.z, R, MAP_NEAR)
+    .map((i) => boxes.items[i])
+    .filter(near);
   for (const e of edges) line(e.poly.p, Math.max(5, (e.hw * 2 + (e.sw || 0) * 2) * sc), '#59626b');
   for (const e of edges) line(e.poly.p, Math.max(3.5, e.hw * 2 * sc), e.zone ? '#8d949c' : '#a4abb3');
   const F = CW.local(P.x, P.z);

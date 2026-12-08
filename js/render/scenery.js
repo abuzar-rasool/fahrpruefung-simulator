@@ -4,6 +4,7 @@ import { MODELS_PROPS } from '../data/models_props.js';
 import { TAU, hyp, mulberry32 } from '../core/util.js';
 import { MAP, kerbFree, realTown } from '../core/map.js';
 import { CW } from '../core/carriageway.js';
+import { listGrid, listNear } from '../core/grid.js';
 import { addDrive } from '../core/kerbs.js';
 import { TR, setKerbCheck } from '../sim/traffic.js';
 import { OBST } from '../sim/examiner.js';
@@ -1230,6 +1231,32 @@ export function sceneryBake(renderer) {
   T.rt = rt;
   sceneryUpdate(P.x, P.z, true);
 }
+const TREE_IMP = { list: null, vars: null, n: -1, m: null, c: null, cell: null, near: [] };
+function treeImpostors(T) {
+  const I = TREE_IMP;
+  if (I.list === T.list && I.vars === T.vars && I.n === T.list.length) return I;
+  const n = T.list.length;
+  I.list = T.list;
+  I.vars = T.vars;
+  I.n = n;
+  I.m = new Float32Array(n * 16);
+  I.c = new Float32Array(n * 3);
+  I.cell = new Float32Array(n * 2);
+  T.list.forEach((t, k) => {
+    const s = T.vars[t.v].S * t.k;
+    const o = k * 16;
+    I.m[o] = s * t.crownWidth;
+    I.m[o + 5] = s;
+    I.m[o + 10] = s * t.crownWidth;
+    I.m[o + 12] = t.m[12];
+    I.m[o + 14] = t.m[14];
+    I.m[o + 15] = 1;
+    I.c.set(t.c, k * 3);
+    I.cell[k * 2] = t.v % 4;
+    I.cell[k * 2 + 1] = Math.floor(t.v / 4);
+  });
+  return I;
+}
 export function sceneryUpdate(px, pz, force) {
   const T = TREES;
   SCENERY.wind.value = performance.now() / 1000;
@@ -1246,34 +1273,38 @@ export function sceneryUpdate(px, pz, force) {
   const cell = T.cell.array;
   const ready = !!T.imp.material.map;
   let ni = 0;
-  for (const t of T.list) {
-    const dx = t.x - px;
-    const dz = t.z - pz;
-    const dd = dx * dx + dz * dz;
+  const meshTree = (t) => {
     const v = T.vars[t.v];
     const c = cnt[t.v];
-    if (dd < m2 || !ready) {
-      const k = c[0]++;
-      v.leaf.instanceMatrix.array.set(t.m, k * 16);
-      v.leaf.instanceColor.array.set(t.c, k * 3);
-      if (dd < n2) v.wood.instanceMatrix.array.set(t.m, c[1]++ * 16);
-      else v.wood1.instanceMatrix.array.set(t.m, c[2]++ * 16);
-    } else {
-      const s = v.S * t.k;
-      const m = t.m;
-      const o = ni * 16;
-      IA.fill(0, o, o + 16);
-      IA[o] = s * t.crownWidth;
-      IA[o + 5] = s;
-      IA[o + 10] = s * t.crownWidth;
-      IA[o + 12] = m[12];
-      IA[o + 14] = m[14];
-      IA[o + 15] = 1;
-      IC.set(t.c, ni * 3);
-      cell[ni * 2] = t.v % 4;
-      cell[ni * 2 + 1] = Math.floor(t.v / 4);
-      ni++;
+    const dx = t.x - px;
+    const dz = t.z - pz;
+    const k = c[0]++;
+    v.leaf.instanceMatrix.array.set(t.m, k * 16);
+    v.leaf.instanceColor.array.set(t.c, k * 3);
+    if (dx * dx + dz * dz < n2) v.wood.instanceMatrix.array.set(t.m, c[1]++ * 16);
+    else v.wood1.instanceMatrix.array.set(t.m, c[2]++ * 16);
+  };
+  if (!ready) for (const t of T.list) meshTree(t);
+  else {
+    const I = treeImpostors(T);
+    let prev = 0;
+    const flush = (end) => {
+      if (end <= prev) return;
+      IA.set(I.m.subarray(prev * 16, end * 16), ni * 16);
+      IC.set(I.c.subarray(prev * 3, end * 3), ni * 3);
+      cell.set(I.cell.subarray(prev * 2, end * 2), ni * 2);
+      ni += end - prev;
+    };
+    for (const k of listNear(listGrid(T.list, 64), px, pz, T.mid, I.near)) {
+      const t = T.list[k];
+      const dx = t.x - px;
+      const dz = t.z - pz;
+      if (dx * dx + dz * dz >= m2) continue;
+      flush(k);
+      prev = k + 1;
+      meshTree(t);
     }
+    flush(T.list.length);
   }
   T.vars.forEach((v, i) => {
     const c = cnt[i];
