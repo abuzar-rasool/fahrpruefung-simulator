@@ -6,6 +6,7 @@ import { SIM } from '../../js/core/state.js';
 import { Poly } from '../../js/core/util.js';
 import { EX } from '../../js/sim/examiner.js';
 import { AP } from '../../js/sim/autopilot.js';
+import { JAM } from '../../js/sim/jam.js';
 import { P } from '../../js/sim/player.js';
 import { driveStep, startSimDrive } from '../../js/sim/drive.js';
 import { town } from './game.js';
@@ -115,6 +116,7 @@ export function driveTrace(seed, city = false) {
   const keep = SIM.opt.townStyle;
   SIM.opt.townStyle = 'auto';
   try {
+    JAM.drives = 0;
     if (city) useCity(seed);
     else {
       MAP.town = null;
