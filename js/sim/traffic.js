@@ -458,7 +458,7 @@ export function mustWait(v, n, c, front, dt, room = true) {
   const clearing = n.type === 'light' && leftTurnerClears(v, n, c, front);
   if (n.type === 'light' && !clearing) {
     const st = sigState(n, c.in.id, TR.time, c.turn);
-    if (st !== 'g' && !(st === 'y' && v.v > 1 && front < (v.v * v.v) / 6)) return 1;
+    if (st !== 'g' && !(st === 'y' && (v.v > 1 || !MAP.info.city) && front < (v.v * v.v) / 6)) return 1;
   }
   if (n.stop.includes(c.in.id) && !v.stopped) {
     if (v.v < 0.2 && front < 2.5) {
