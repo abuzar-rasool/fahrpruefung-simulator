@@ -1,6 +1,7 @@
 import { RNG, clamp, hyp, kmh, ms, pick, rand, wrapPi } from '../core/util.js';
 import { MAP, guessConn, limitNow, locate, sigState, yieldsTo } from '../core/map.js';
 import { CW } from '../core/carriageway.js';
+import { gridAdd, gridNear, makeGrid, mapGrids } from '../core/grid.js';
 import { SIM } from '../core/state.js';
 import { closureProps, closuresOf } from '../core/closures.js';
 import { loweredFree } from '../core/kerbs.js';
@@ -206,12 +207,38 @@ function leadCheck(v, W, n) {
     }
   }
 }
+const VEH_GRID = { cell: 128, slack: 8, arr: null, t: -1, g: null, near: [] };
+function vehGridStale(G) {
+  const items = G.g.items;
+  const n = items.length;
+  return (
+    G.arr !== TR.veh ||
+    G.t !== TR.time ||
+    TR.veh.length < n ||
+    (n > 0 && (TR.veh[0] !== items[0] || TR.veh[n - 1] !== items[n - 1]))
+  );
+}
+function vehiclesNear(x, z, r) {
+  const G = VEH_GRID;
+  if (!G.g || vehGridStale(G)) {
+    G.arr = TR.veh;
+    G.t = TR.time;
+    G.g = makeGrid(G.cell);
+    for (const w of TR.veh) gridAdd(G.g, w, w.x, w.z);
+  }
+  gridNear(G.g, x, z, r + G.slack, G.near);
+  for (let i = G.g.items.length; i < TR.veh.length; i++) G.near.push(i);
+  return G.near;
+}
 function leader(v) {
   const n = pathAhead(v);
   LEAD.gap = 1e9;
   LEAD.lv = 0;
   LEAD.w = null;
-  for (const W of TR.veh) if (W !== v) leadCheck(v, W, n);
+  for (const i of vehiclesNear(v.x, v.z, 90)) {
+    const W = TR.veh[i];
+    if (W !== v) leadCheck(v, W, n);
+  }
   for (const W of TR.peds) if (W.onRoad) leadCheck(v, W, n);
   if (TR.player && !v.isGhost) leadCheck(v, TR.player, n);
   if (TR.bus && TR.bus.st === 'go') leadCheck(v, TR.bus, n);
@@ -1250,15 +1277,13 @@ function pedStep(dt) {
   let e = null;
   let bd = 260;
   if (P)
-    for (const q of MAP.edgeList)
-      if (q.zebra != null) {
-        const c = q.poly.at(q.zebra);
-        const d = hyp(c.x - P.x, c.z - P.z);
-        if (d < bd) {
-          bd = d;
-          e = q;
-        }
+    for (const c of mapGrids(MAP).zebras) {
+      const d = hyp(c.x - P.x, c.z - P.z);
+      if (d < bd) {
+        bd = d;
+        e = c.e;
       }
+    }
   if (e && TR.pedT <= 0 && !TR.peds.some((p) => p.zebra)) {
     TR.pedT = rand(16, 38) / Math.max(0.5, TR.density);
     spawnZebraPed(e);

@@ -3,6 +3,7 @@ import { SIM } from './state.js';
 import { TOWNS } from '../data/towns.js';
 import { planKerbs } from './kerbs.js';
 import { CW } from './carriageway.js';
+import { gridAt, mapGrids } from './grid.js';
 
 export const TOWN_STYLES = {
   klein: { de: 'Kleinstadt', en: 'Small town', parked: 1 },
@@ -1717,9 +1718,12 @@ export function yieldsTo(a, b) {
   return fromRight || leftRule;
 }
 
-export function locate(x, z) {
+export function locate(x, z, level = 0) {
   let best = null;
-  for (const e of MAP.edgeList) {
+  const boxes = mapGrids(MAP).boxes;
+  for (const i of gridAt(boxes, x, z)) {
+    const e = boxes.items[i];
+    if ((e.level || 0) !== level) continue;
     const b = e.bb;
     if (x < b[0] || x > b[1] || z < b[2] || z > b[3]) continue;
     const pr = e.poly.project(x, z);

@@ -3,6 +3,9 @@ import { SIM } from '../core/state.js';
 import { busEmit } from '../core/events.js';
 import { MAP, guessConn, limitNow, sigState, yieldsTo } from '../core/map.js';
 import { CW } from '../core/carriageway.js';
+import { CELL, listGrid, listNear } from '../core/grid.js';
+
+const NEAR = [];
 import { maybeStage } from './situations.js';
 import { TRAPS, closedConn, closuresOf } from '../core/closures.js';
 import {
@@ -1354,7 +1357,14 @@ export function roadChecks(dt) {
     const busy =
       TR.veh.some((w) => (w.pull || w.carLane) && hyp(w.x - P.x, w.z - P.z) < 40) ||
       TR.peds.some((p) => hyp(p.x - P.x, p.z - P.z) < 25) ||
-      TR.parked.some((w) => {
+      listNear(
+        listGrid(TR.parked, CELL, null, (w) => w === TR.bus),
+        P.x,
+        P.z,
+        51,
+        NEAR,
+      ).some((i) => {
+        const w = TR.parked[i];
         const dx = (w.x - P.x) * ch + (w.z - P.z) * sh;
         const dy = -(w.x - P.x) * sh + (w.z - P.z) * ch;
         return dx > -20 && dx < 50 && dy > 0 && dy < 6;
@@ -1853,12 +1863,17 @@ function collisionCheck() {
       exCrash('crash', 'Zusammenstoß auf der Autobahn', 'Collision on the Autobahn');
       return;
     }
-  for (const w of TR.parked)
+  const parked = listGrid(TR.parked, CELL, null, (w) => w === TR.bus);
+  for (const i of listNear(parked, P.x, P.z, 12, NEAR)) {
+    const w = TR.parked[i];
     if (hit(w)) {
       exCrash('crash', 'Haltendes Fahrzeug angefahren', 'Hit a parked vehicle');
       return;
     }
-  for (const o of OBST) {
+  }
+  const obstacles = listGrid(OBST, CELL, (o) => hyp(o.hl, o.hw) + 1);
+  for (const k of listNear(obstacles, P.x, P.z, 1.6, NEAR)) {
+    const o = OBST[k];
     for (let i = -1; i <= 1; i++) {
       const dx = P.x + ch * 1.6 * i - o.x;
       const dz = P.z + sh * 1.6 * i - o.z;
