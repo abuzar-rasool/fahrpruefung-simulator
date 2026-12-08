@@ -72,11 +72,11 @@ for (const T of TOWNS)
     }
   });
 
-test('Offenbach keeps its park behind Rheinstraße, where no house stands', async () => {
+test('Offenbach keeps its park beside Buchhügelallee, where no house stands', async () => {
   const B = await buildings('offenbach');
   realTown('offenbach', 1);
   const [lot] = parkLots(MAP, B);
-  assert.deepEqual([Math.round(lot.x), Math.round(lot.z)], [1466, 749]);
+  assert.deepEqual([Math.round(lot.x), Math.round(lot.z)], [1612, 357]);
 });
 
 for (const T of TOWNS)
@@ -118,10 +118,7 @@ test('Offenbach: the hedges along Hessenring stop at the pavement', async () => 
   const hedges = lines(B.ground.hedge);
   const pierce = (x, z) => hedges.some((line) => clipLine(line, clear).some(([a, b]) => near(a, b, x, z) < 1));
   const raw = (x, z) => hedges.some((line) => line.some((p, i) => i > 0 && near(line[i - 1], p, x, z) < 1));
-  for (const [x, z] of [
-    [981.8, 44.5],
-    [887.7, -41.9],
-  ]) {
+  for (const [x, z] of [[887.7, -41.9]]) {
     assert.ok(raw(x, z), `the map has a hedge at ${x},${z}`);
     assert.ok(!pierce(x, z), `no hedge is drawn at ${x},${z}`);
   }

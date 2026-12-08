@@ -40,7 +40,7 @@ window.BOT = {
       const c = connFor(P.apNode, P.e, st.out);
       if (c) {
         nx = c.poly;
-        if (c.appr && !this.wrong.lane) ln = c.appr;
+        if ((c.appr || c.lead) && !this.wrong.lane) ln = c.appr || c.lead;
       }
     }
     return [ln, nx];
@@ -143,13 +143,17 @@ window.BOT = {
       }
       if (EX.ab.zone != null) {
         const A = EX.ab;
+        const F = CW.local(P.x, P.z);
+        const accStart = CW.accel ? CW.accel[0] : -Infinity;
+        const accEnd = CW.accel ? CW.accel[1] : -Infinity;
+        const Fh = CW.localHeading(F.s, P.h);
         let blk = null;
         let bh = null;
         const gapOK = (() => {
           let ok = true;
           for (const c of TR.ab)
-            if (c.dir > 0 && Math.abs(c.z - AB.laneE[0]) < 2.6) {
-              const dx = c.x - P.x;
+            if (c.dir > 0 && Math.abs(c.d - CW.laneE[0]) < 2.6) {
+              const dx = c.s - F.s;
               if (
                 dx >
                   -Math.max(
@@ -166,31 +170,31 @@ window.BOT = {
             }
           return ok;
         })();
-        if (A.zone === 'aux' && P.x < AB.accel[1] && !B.merge)
-          B.merge = (P.v > ms(84) || P.x > AB.accel[1] - 110) && P.x > AB.accel[0] + 40 && gapOK;
-        if (A.zone !== 'aux' || (B.merge && !gapOK && Math.abs(P.z - AB.zAux) < 1.2)) B.merge = false;
+        if (A.zone === 'aux' && F.s < accEnd && !B.merge)
+          B.merge = (P.v > ms(84) || F.s > accEnd - 110) && F.s > accStart + 40 && gapOK;
+        if (A.zone !== 'aux' || (B.merge && !gapOK && Math.abs(F.d - CW.dAux) < 1.2)) B.merge = false;
         const tz =
-          A.zone === 'aux' && P.x < AB.accel[1]
+          A.zone === 'aux' && F.s < accEnd
             ? B.merge
-              ? AB.laneE[0]
-              : AB.zAux
-            : P.x > AB.decel[0] + 10
-              ? AB.zAux
-              : AB.laneE[0];
-        const want = clamp(((tz - P.z) * 0.06 - Math.sin(P.h)) * 6, -0.6, 0.6);
+              ? CW.laneE[0]
+              : CW.dAux
+            : F.s > CW.decel[0] + 10
+              ? CW.dAux
+              : CW.laneE[0];
+        const want = clamp(((tz - F.d) * 0.06 - Math.sin(Fh)) * 6, -0.6, 0.6);
         const err = want - P.wheel;
         key('KeyD', err > 0.03);
         key('KeyA', err < -0.03);
         if (every) {
           exLook('mirror');
           const side =
-            tz < P.z - 0.4
+            tz < F.d - 0.4
               ? -1
-              : tz > P.z + 0.4
+              : tz > F.d + 0.4
                 ? 1
-                : P.x > AB.decel[0] - 120
+                : F.s > CW.decel[0] - 120
                   ? 1
-                  : A.zone === 'aux' && P.x < AB.accel[1]
+                  : A.zone === 'aux' && F.s < accEnd
                     ? -1
                     : 0;
           if (side && P.ind !== side) playerAction(side < 0 ? 'indL' : 'indR');
@@ -200,17 +204,17 @@ window.BOT = {
         let lg = 1e9;
         let lv = 0;
         for (const c of TR.ab)
-          if (c.dir > 0 && (Math.abs(c.z - P.z) < 2.4 || Math.abs(c.z - tz) < 2.4)) {
-            const g = c.x - P.x - (c.len + P.len) / 2;
+          if (c.dir > 0 && (Math.abs(c.d - F.d) < 2.4 || Math.abs(c.d - tz) < 2.4)) {
+            const g = c.s - F.s - (c.len + P.len) / 2;
             if (g > -1 && g < lg) {
               lg = g;
               lv = c.v;
             }
           }
-        const onExit = A.zone === 'aux' && P.x > AB.decel[0];
+        const onExit = A.zone === 'aux' && F.s > CW.decel[0];
         if (onExit) B.returningFromAutobahn = true;
         const rampSpeed = MAP.edges.r2.vcap;
-        let vt = onExit ? Math.sqrt(rampSpeed ** 2 + 4 * Math.max(0, AB.decel[1] - P.x - 10)) : ms(112);
+        let vt = onExit ? Math.sqrt(rampSpeed ** 2 + 4 * Math.max(0, CW.decel[1] - F.s - 10)) : ms(112);
         if (lg < P.v * 2.6)
           vt = Math.min(
             vt,
@@ -219,29 +223,26 @@ window.BOT = {
               lv + (lg - (kmh(P.v) * 0.6 + 12)) * 0.25,
             ),
           );
-        if (A.zone === 'aux' && P.x < AB.accel[1] && !B.merge) {
+        if (A.zone === 'aux' && F.s < accEnd && !B.merge) {
           vt = Math.min(vt, ms(110));
-          if (bh && bh.v >= ms(85) && bh.v > P.v - 2.5 && bh.dx > -35 && P.x > AB.accel[0] + 70)
+          if (bh && bh.v >= ms(85) && bh.v > P.v - 2.5 && bh.dx > -35 && F.s > accStart + 70)
             vt = Math.min(vt, Math.max(ms(78), bh.v - 5));
-          if (bh && bh.v > P.v + 3 && bh.dx > -40 && P.x < AB.accel[1] - 110) vt = Math.min(vt, ms(80));
-          if (
-            blk &&
-            !(blk.v < ms(97) && blk.dx < 18 && (P.x < AB.accel[1] - 130 || (P.v > blk.v + 3 && P.x < AB.accel[1] - 45)))
-          )
-            vt = Math.min(vt, Math.max(ms(76), blk.v - (blk.dx > -8 && P.x > AB.accel[1] - 130 ? 9 : 4)));
-          vt = Math.min(vt, Math.sqrt(Math.max(0, 2 * 5 * (AB.accel[1] + 4 - P.x))));
+          if (bh && bh.v > P.v + 3 && bh.dx > -40 && F.s < accEnd - 110) vt = Math.min(vt, ms(80));
+          if (blk && !(blk.v < ms(97) && blk.dx < 18 && (F.s < accEnd - 130 || (P.v > blk.v + 3 && F.s < accEnd - 45))))
+            vt = Math.min(vt, Math.max(ms(76), blk.v - (blk.dx > -8 && F.s > accEnd - 130 ? 9 : 4)));
+          vt = Math.min(vt, Math.sqrt(Math.max(0, 2 * 5 * (accEnd + 4 - F.s))));
           let ah = null;
           for (const c of TR.ab)
             if (
               c.dir > 0 &&
-              Math.abs(c.z - AB.laneE[0]) < 2.6 &&
-              c.x - P.x > 8 &&
-              c.x - P.x < 90 &&
-              (!ah || c.x < ah.x)
+              Math.abs(c.d - CW.laneE[0]) < 2.6 &&
+              c.s - F.s > 8 &&
+              c.s - F.s < 90 &&
+              (!ah || c.s < ah.s)
             )
               ah = c;
           if (ah) {
-            const g = ah.x - P.x - (ah.len + P.len) / 2;
+            const g = ah.s - F.s - (ah.len + P.len) / 2;
             const need = kmh(P.v) * 0.36 + 9;
             if (g < need + 10 || ah.v < P.v + 1)
               vt = Math.min(vt, Math.max(ah.v < P.v + 1 ? ms(74) : ms(80), ah.v + (g - need) * 0.3));
@@ -249,7 +250,7 @@ window.BOT = {
         }
         key('KeyW', P.v < vt - 0.5);
         key('KeyS', P.v > vt + 1.5 && (!onExit || lg < P.v || P.brakeIn < 0.4));
-        key('ShiftLeft', A.zone === 'aux' && P.x < AB.accel[1] && P.v < vt - 3 && P.v < ms(105));
+        key('ShiftLeft', A.zone === 'aux' && F.s < accEnd && P.v < vt - 3 && P.v < ms(105));
       } else if (pp) {
         if (!P.jx && P.e?.town) B.returningFromAutobahn = false;
         const [pl, nx] = pp;
@@ -497,7 +498,7 @@ window.BOT = {
         }
         if (every) {
           const cA = n && st && st.node === n.id ? connFor(n, P.e, st.out) : null;
-          const far = cA && cA.appr ? 80 : 42;
+          const far = cA && (cA.appr || cA.lead) ? 80 : 42;
           const turnAhead =
             n &&
             d < far &&
@@ -525,7 +526,8 @@ window.BOT = {
             }
             if (W2.shEarly) {
               if (d < 40 && d > 32) exLook(sk);
-            } else if ((d < 14 || (cA && cA.appr && d < 68 && d > 40)) && !W2.sh && !W2.shPreInd) exLook(sk);
+            } else if ((d < 14 || (cA && (cA.appr || cA.lead) && d < 68 && d > 40)) && !W2.sh && !W2.shPreInd)
+              exLook(sk);
           } else if (
             P.jx &&
             P.conn &&

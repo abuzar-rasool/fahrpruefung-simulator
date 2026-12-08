@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AB, MAP, RB } from '../../js/core/map.js';
+import { MAP, RB } from '../../js/core/map.js';
+import { CW } from '../../js/core/carriageway.js';
 import { SIM } from '../../js/core/state.js';
 import { wrapPi } from '../../js/core/util.js';
 import { EX } from '../../js/sim/examiner.js';
@@ -257,10 +258,10 @@ test('strong help keeps the car on the ring of a roundabout without choosing an 
 
 test('strong help on the Autobahn keeps the car in the lane it is in', () => {
   freshDrive();
-  playerReset(1000, AB.laneE[0] + 0.5, 0, 30);
+  playerReset(1000, CW.laneE[0] + 0.5, 0, 30);
   EX.ab.zone = 0;
   assert.ok(laneCurvatureFor(KEYS) < 0, 'steers back toward the middle of the right lane');
-  P.z = AB.laneE[1] + 0.5;
+  P.z = CW.laneE[1] + 0.5;
   EX.ab.zone = 1;
   assert.ok(laneCurvatureFor(KEYS) < 0, 'and in the left lane toward its middle, not back to the right lane');
   EX.ab.zone = null;
