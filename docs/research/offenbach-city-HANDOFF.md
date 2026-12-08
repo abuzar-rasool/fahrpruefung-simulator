@@ -149,6 +149,13 @@ Helpers: `test/helpers/fingerprint.js`, `test/helpers/fidelity.js`. Real towns a
   route; 6 of Offenbach seeds 1–40 get another gb street, seeds 1 and 2 are unchanged). At a bend (2-arm node)
   there is no left-lane approach path and no Einordnen check.
 
+- Phase 3 (city data pipeline) is on branch `claude/offenbach-city-data`: `tools/build_city.js` (street graph of the
+  whole city and the A 3 corridor, `public/towns/offenbach/v1/graph.json`), `tools/build_city_buildings.js` and
+  `tools/lod2_bulk.js` (LoD2 from the HVBG bulk ZIPs into 512 m binary tiles, `js/core/tiles.js`), the city
+  fidelity check (`node tools/fidelity.js city`). Numbers, decisions and what is left: plan, section "Phase 3".
+  Open for the owner: junction recall 87 % (target 98 %) needs separate carriageways and junctions closer than
+  18 m.
+
 ## Next steps (in order) and what "done" means
 
 | Step | Done when (fidelity gates) |

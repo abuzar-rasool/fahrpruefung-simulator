@@ -203,7 +203,7 @@ The A 3 has no speed limit here and 3–4 lanes.
 | 7 | Phones and hardening | 3–5 |
 | | **Total** | **about 38–58** |
 
-## Phase 3: the city data pipeline (in progress)
+## Phase 3: the city data pipeline
 
 ### Street graph of the whole city (8 December 2026)
 
@@ -280,6 +280,48 @@ What is left, and why:
   the game has no lights there yet.
 - **Coverage (98.5 %):** 0.96 km of the reference lies outside the imported area (parts of ways that leave the
   city far out), the rest is dual carriageways more than 8 m from the merged line and streets moved by merging.
+
+### LoD2 buildings of the whole city (8 December 2026)
+
+`node tools/build_city_buildings.js` (after `build_city.js`) writes the building tiles
+`public/towns/offenbach/v1/t_<i>_<j>.bin` and the index `public/towns/offenbach/v1/index.json`.
+
+- **Source:** the HVBG download centre (`tools/lod2_bulk.js`): the list comes from its REST interface, the ZIPs
+  `Offenbach_am_Main-LoD2` (96 MB), `Heusenstamm-LoD2` (27 MB) and `Obertshausen-LoD2` (27 MB) are cached in
+  `~/.cache/glowlane/lod2-bulk`. Each ZIP holds one CityGML 1.0 file in ETRS89 / UTM 32N with DHHN2016 heights
+  (Offenbach: about 1 GB, 47,288 buildings, 56,612 parts). The ZIP is read as a stream (no unzip tool), each
+  `bldg:Building` and `bldg:BuildingPart` with its wall, roof, ground and closure rings becomes one part, UTM is
+  converted to WGS 84 in JavaScript (Krüger series) and the part goes through the same `partGeometry` as the box
+  town. Use from the ALKIS function code: 1xxx residential, 2000–2099 commerce, 2100–2199 industry,
+  2700–2799 farming, 3xxx public, everything else other (the same as the WFS `currentUse` for all codes found in the
+  box).
+- **Check against the box town:** rebuilt from the bulk files, the box parts match the WFS parts of
+  `buildings_offenbach.js`: 4622 of 4628 found (centre within 0.5 m), footprint IoU median 0.984 (p5 0.905),
+  height equal in 95 % (max 1.9 m), use equal for 4605.
+- **Kept:** every part in the city (plus 150 m) and in the corridor; 403 Offenbach parts are lower than 1.5 m or
+  have no roof surface (the box rule). Parts that touch a street of the city graph are kept and marked (flag 1,
+  3792 parts) instead of being dropped, because the street widths are only fixed later by `realLayout`; the box
+  town drops them. Buildings on the test-centre yard get use `s` as in the box town.
+- **Tiles:** 512 m, by the part centre. Format (`js/core/tiles.js`, version 1): a 44-byte header (magic, version,
+  tile index, part count, six stream lengths), then six streams of zig-zag varints: per part use, flag, centre
+  (dm from the tile corner), half length and width (dm), angle (mrad) and counts; the vertex x, y, z of each part
+  as differences (dm, each vertex once); ring lengths; vertex indices as differences. It decodes to exactly the
+  box-town part format (`[use, [cx, cz, hl, hw, ang], walls, roofs]`); a round trip of all box parts is equal.
+  57 B gzip per part (box JSON: 121 B).
+- **Size:** 62,262 parts in 174 tiles, 7.12 MB, 3.76 MB gzip; the graph 130 kB gzip. Before the first drive (graph,
+  index and the 18 tiles within 1 km of the start, 10,802 parts): 0.75 MB gzip (budget 1.5 MB); within 1.5 km it
+  would be 1.51 MB. Checked by `test/unit/citytiles.test.js`.
+- **Fidelity:** the city tiles inside today's box against the LoD2 reference: footprint IoU median 0.99, 96.9 % of
+  the LoD2 buildings matched, height error median 0 m (box town today: 1.0, 94.3 %, 0 m; it drops the parts on
+  roads). The reference covers only the box; the whole city is checked by the box comparison above.
+
+What is left in Phase 3:
+
+- Ground data (OSM land use, trees, parking, fences, shops, bus stops) for the whole city: today only the box town
+  has it (`groundOf` in `build_buildings.js`).
+- Buildings in the 150 m margin outside the city that belong to Frankfurt, Mühlheim or Neu-Isenburg (other ZIPs).
+- Feeding the graph to `realLayout` (portals instead of one exit, new kinds `motorway`, `ramp`, `land`, edge flags
+  128 and 256) belongs to Phases 5 and 6.
 
 ## Risks
 

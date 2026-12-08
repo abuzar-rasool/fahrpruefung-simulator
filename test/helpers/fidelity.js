@@ -6,6 +6,7 @@ import { SIM } from '../../js/core/state.js';
 import { TOWNS as BUILT } from '../../js/data/towns.js';
 import { TOWNS as SETUP, hasLeftLane, throughLanes } from '../../tools/build_towns.js';
 import { BUILDINGS } from '../../js/data/buildings_offenbach.js';
+import { decodeBuildingTile } from '../../js/core/tiles.js';
 
 export const FIDELITY_DIR = path.join(import.meta.dirname, '..', 'fidelity');
 export const REF_FILE = path.join(FIDELITY_DIR, 'offenbach-ref.json.gz');
@@ -380,9 +381,8 @@ export function gameBuildings() {
   return BUILDINGS.parts.map(partFootprint);
 }
 
-function buildingMetrics(R, box) {
+function buildingMetrics(R, box, game = gameBuildings()) {
   const ref = R.buildings.filter((b) => b.ring.some((p) => inBox(box, p)));
-  const game = gameBuildings();
   if (!game.length) return { 'buildings.iouMedian': 0, 'buildings.coverage': 0, 'buildings.heightErrMedian': null };
   const iouOf = (a, b) => {
     let inside = 0;
@@ -520,7 +520,17 @@ export const CITY_METRICS = {
   'a3.coverage': METRICS['a3.coverage'],
   'a3.rampCoverage': METRICS['a3.rampCoverage'],
   'a3.bridges': { unit: '%', better: 'higher', target: 100, what: 'OSM bridges on that stretch kept with their level' },
+  'buildings.iouMedian': METRICS['buildings.iouMedian'],
+  'buildings.coverage': METRICS['buildings.coverage'],
+  'buildings.heightErrMedian': METRICS['buildings.heightErrMedian'],
 };
+
+export function cityBuildingParts(dir = CITY_DIR) {
+  const index = JSON.parse(fs.readFileSync(path.join(dir, 'index.json'), 'utf8'));
+  return index.buildings.tiles.flatMap(
+    ([i, j]) => decodeBuildingTile(new Uint8Array(fs.readFileSync(path.join(dir, `t_${i}_${j}.bin`)))).parts,
+  );
+}
 
 export function readCity(file = CITY_FILE) {
   return JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -637,8 +647,16 @@ export function measureCity(C = readCity(), ref = readRef()) {
         lights.filter(inCity).length,
       ),
       ...cityAutobahn(C, R, edges),
+      ...cityBuildingMetrics(R),
     }).map(([k, v]) => [k, r2(v)]),
   );
+}
+
+function cityBuildingMetrics(R) {
+  const box = offenbachShift().box;
+  const near = { x0: box.x0 - 50, x1: box.x1 + 50, z0: box.z0 - 50, z1: box.z1 + 50 };
+  const parts = cityBuildingParts().filter((p) => inBox(near, { x: p[1][0], z: p[1][1] }));
+  return buildingMetrics(R, box, parts.map(partFootprint));
 }
 
 function cityAutobahn(C, R, edges) {
