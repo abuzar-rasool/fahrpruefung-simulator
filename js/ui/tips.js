@@ -51,6 +51,22 @@ const TIPS = {
     'Blinker nur setzen, wenn du wirklich abbiegst, und danach wieder ausschalten.',
     'Only indicate when you really are turning, and cancel it afterwards.',
   ],
+  indside: [
+    'Vor dem Abbiegen prüfen, ob der Blinker zur richtigen Seite zeigt. Ein Blinker zur falschen Seite täuscht die anderen und ist gefährlich.',
+    'Before you turn, check that the indicator shows the correct side. An indicator to the wrong side misleads others and is dangerous.',
+  ],
+  indearly: [
+    'Liegt vor deiner Abzweigung noch eine Einfahrt auf derselben Seite, erst nach dieser Einfahrt blinken. Sonst denken die anderen, du biegst schon dort ab.',
+    'If there is a driveway on the same side before your turn, indicate only after you pass it. If not, others think that you turn there.',
+  ],
+  posL: [
+    'Zum Linksabbiegen rechtzeitig zur Fahrbahnmitte einordnen (Spiegel, Blinker, Schulterblick), nicht am rechten Rand bleiben. So kann der Verkehr hinter dir rechts vorbeifahren.',
+    'To turn left, move over towards the centre of the road in good time (mirror, indicator, shoulder check). Do not stay at the right edge. Then the traffic behind you can pass on the right.',
+  ],
+  posR: [
+    'Zum Rechtsabbiegen rechts eingeordnet bleiben und nicht nach links ausholen. Sonst kann ein Radfahrer oder ein anderes Auto rechts neben dich kommen.',
+    'To turn right, stay to the right and do not swing out to the left. If you do, a cyclist or another car can come up on your right.',
+  ],
   speed: [
     'Der Tacho darf die erlaubte Geschwindigkeit nicht überschreiten. Tipp: öfter auf den Tacho schauen.',
     'The speedometer must not go above the limit. Tip: check the speedometer more often.',
