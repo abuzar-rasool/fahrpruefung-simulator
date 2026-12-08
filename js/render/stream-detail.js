@@ -1,0 +1,399 @@
+import { Poly, TAU, hyp, mulberry32 } from '../core/util.js';
+import { GROUND } from '../core/tiles.js';
+import { groundAreas, groundLines, wallSeed } from './lod2mesh.js';
+import { realFronts } from './fronts.js';
+import { siteModel } from './site.js';
+import { partBoxes } from './placement.js';
+
+export const DOOR_COLOURS = [0x5a3d2b, 0x2f4a3a, 0x7a2a22, 0x2d3b55, 0xe9e6df];
+export const BIN_COLOURS = [0x3a3d40, 0x3a3d40, 0x2c5fa8, 0x6b4a2e, 0xe8c516];
+export const BALCONY_COLOURS = [0xe9e5dc, 0xc9d6dc, 0xd7c3a0, 0xb8c7b0, 0xf0f0ec, 0xc96f4a, 0x8aa1b5];
+export const PROP_FIELDS = 8;
+export const TREE_FIELDS = 8;
+
+export function clipPolygon(pts, x0, z0, x1, z1) {
+  let poly = pts;
+  for (const [axis, v, above] of [
+    [0, x0, true],
+    [0, x1, false],
+    [1, z0, true],
+    [1, z1, false],
+  ]) {
+    const out = [];
+    const ok = (p) => (above ? p[axis] >= v : p[axis] <= v);
+    for (let k = 0; k < poly.length; k++) {
+      const a = poly[k];
+      const b = poly[(k + 1) % poly.length];
+      if (ok(a)) out.push(a);
+      if (ok(a) !== ok(b)) {
+        const t = (v - a[axis]) / (b[axis] - a[axis]);
+        out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+      }
+    }
+    poly = out;
+    if (poly.length < 3) return [];
+  }
+  return poly;
+}
+
+const pairs = (flat) => {
+  const out = [];
+  for (let k = 0; k + 1 < flat.length; k += 2) out.push([flat[k], flat[k + 1]]);
+  return out;
+};
+
+export function tileGround(decoded, x0, z0, x1, z1) {
+  const g = { shops: [] };
+  for (const k of [...GROUND.polys, ...GROUND.lines]) g[k] = [];
+  for (const k of GROUND.points) g[k] = [];
+  const inside = (x, z) => x >= x0 && x < x1 && z >= z0 && z < z1;
+  for (const tile of decoded) {
+    const src = tile.ground;
+    if (!src) continue;
+    for (const k of GROUND.polys)
+      for (const flat of src[k]) {
+        const piece = clipPolygon(pairs(flat), x0, z0, x1, z1);
+        if (piece.length >= 3) g[k].push(piece.flat());
+      }
+    for (const k of GROUND.lines)
+      for (const flat of src[k]) {
+        const p = pairs(flat);
+        if (p.some(([x, z]) => x >= x0 - 30 && x < x1 + 30 && z >= z0 - 30 && z < z1 + 30)) g[k].push(flat);
+      }
+    for (const k of GROUND.points)
+      for (let i = 0; i + 1 < src[k].length; i += 2)
+        if (inside(src[k][i], src[k][i + 1])) g[k].push(src[k][i], src[k][i + 1]);
+    for (let i = 0; i + 2 < src.shops.length; i += 3)
+      if (inside(src.shops[i], src.shops[i + 1])) g.shops.push(src.shops[i], src.shops[i + 1], src.shops[i + 2]);
+  }
+  return g;
+}
+
+const streetCache = new Map();
+
+export function streetOf(roads, ri) {
+  if (streetCache.has(ri)) return streetCache.get(ri);
+  const r = roads[ri];
+  const poly = new Poly(r.pts);
+  const xs = r.pts.map((p) => p.x);
+  const zs = r.pts.map((p) => p.z);
+  const e = {
+    ri,
+    poly,
+    bb: [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)],
+    hw: r.hw,
+    sw: r.sw,
+    len: poly.len,
+    trimA: r.trimA,
+    trimB: r.trimB,
+    kind: r.kind,
+    zone: r.kind === 'zone',
+    town: r.kind === 'zone' || r.kind === 'town' || r.kind === 'main',
+    lot: r.lot,
+    oneway: r.oneway,
+    bay: r.bay || null,
+  };
+  streetCache.set(ri, e);
+  return e;
+}
+
+export function resetStreets() {
+  streetCache.clear();
+}
+
+function nearRoadOf(streets) {
+  return (x, z, r) => {
+    for (const e of streets) {
+      const b = e.bb;
+      const m = e.hw + (e.sw || 0) + r;
+      if (x < b[0] - m || x > b[1] + m || z < b[2] - m || z > b[3] + m) continue;
+      if (e.poly.project(x, z).dist < m) return true;
+    }
+    return false;
+  };
+}
+
+const footprint = (x, z, ax, az, w, dp) => ({ x, z, ax, az, hw: w / 2, hd: dp / 2 });
+const reach = (f, lx, lz) => f.hw * Math.abs(f.ax * lx + f.az * lz) + f.hd * Math.abs(-f.az * lx + f.ax * lz);
+const apart = (a, b) =>
+  [
+    [a.ax, a.az],
+    [-a.az, a.ax],
+    [b.ax, b.az],
+    [-b.az, b.ax],
+  ].some(([lx, lz]) => Math.abs((b.x - a.x) * lx + (b.z - a.z) * lz) > reach(a, lx, lz) + reach(b, lx, lz) + 0.25);
+
+function clampS(v, a, b) {
+  if (a > b) return null;
+  return Math.max(a, Math.min(b, v));
+}
+
+export function driveways(streets, ground, x0, z0, x1, z1) {
+  const out = [];
+  for (const kind of ['service', 'lane'])
+    for (const flat of ground[kind]) {
+      const p = pairs(flat);
+      for (const [x, z] of [p[0], p[p.length - 1]]) {
+        if (!(x >= x0 - 20 && x < x1 + 20 && z >= z0 - 20 && z < z1 + 20)) continue;
+        let best = null;
+        for (const e of streets) {
+          if (!e.sw) continue;
+          const pr = e.poly.project(x, z);
+          const gap = pr.dist - e.hw;
+          if (gap > -1 && gap < e.sw + 4 && (!best || pr.dist < best.pr.dist)) best = { e, pr };
+        }
+        if (best) {
+          const w = kind === 'service' ? 4.6 : 3.2;
+          out.push({
+            ri: best.e.ri,
+            s0: best.pr.s - w / 2 - 0.6,
+            s1: best.pr.s + w / 2 + 0.6,
+            side: best.pr.d > 0 ? 1 : -1,
+          });
+        }
+      }
+    }
+  return out;
+}
+
+export function tileDetail(job) {
+  const { i, j, size, G, sign, parts, realParts, ground, roads, keys, look, site, worldLamps } = job;
+  const x0 = i * size;
+  const z0 = j * size;
+  const x1 = x0 + size;
+  const z1 = z0 + size;
+  const inTile = (x, z) => x >= x0 && x < x1 && z >= z0 && z < z1;
+  const near = keys ? [...keys.roads].map((ri) => streetOf(roads, ri)) : [];
+  const streets = near.filter((e) => e.town && !e.lot && e.sw);
+  const nearRoad = nearRoadOf(near);
+  const R2 = mulberry32(((i * 73856093) ^ (j * 19349663)) >>> 0);
+  const rr = (a, b) => a + (b - a) * R2();
+  const pick = (arr) => arr[Math.floor(R2() * arr.length)];
+  const props = {};
+  const put = (name, x, z, ry, o) => {
+    const q = o || {};
+    const s = Array.isArray(q.s) ? q.s : [q.s || 1, q.s || 1, q.s || 1];
+    (props[name] || (props[name] = [])).push(x, z, ry || 0, q.y || 0, s[0], s[1], s[2], q.c == null ? 0xffffff : q.c);
+  };
+  const footprints = parts.map(([, [x, z, hl, hw, ang]]) =>
+    footprint(x, z, Math.cos(ang), Math.sin(ang), hl * 2, hw * 2),
+  );
+  const footprintFree = (f) => footprints.every((o) => apart(o, f));
+  const Gof = () => G;
+  groundAreas(Gof, ground);
+  groundLines(Gof, ground, (width) => (x, z) => !nearRoad(x, z, width / 2 + 0.15));
+  const gardenTrees = [];
+  realFronts(
+    {
+      streets,
+      realParts,
+      Gof,
+      sign,
+      put,
+      footprint,
+      footprintFree,
+      footprints,
+      apart,
+      nearRoad,
+      rows: [],
+      look,
+      doorC: DOOR_COLOURS,
+      balC: BALCONY_COLOURS,
+      binC: BIN_COLOURS,
+      R2,
+      rr,
+      pick,
+      gardenTrees,
+      clampS,
+      shops: look.shopCount || 16,
+    },
+    { ground },
+  );
+  let yardSign = null;
+  if (site && site.at && inTile(site.at[0], site.at[1])) {
+    const lotRoad = near.find((e) => e.lot);
+    const lot = lotRoad ? { ...lotRoad, hw: roads[lotRoad.ri].hw } : null;
+    const parkTrees = [];
+    yardSign = siteModel(
+      {
+        g: G.plain,
+        shared: G,
+        blds: [],
+        footprints,
+        footprint,
+        obst: [],
+        parkTrees,
+        M: { edgeList: near },
+        realBoxes: partBoxes(parts),
+        footprintFree,
+        put,
+      },
+      site,
+      lot,
+    );
+    for (const t of parkTrees) gardenTrees.push(t);
+  }
+  const drives = driveways(near, ground, x0, z0, x1, z1);
+  const kerbFree = (e, s, sd) => !drives.some((d) => d.ri === e.ri && d.side === sd && s > d.s0 - 1 && s < d.s1 + 1);
+  const trees = [];
+  const lamps = [];
+  for (let k = 0; k + 1 < ground.lamps.length; k += 2) lamps.push({ x: ground.lamps[k], z: ground.lamps[k + 1] });
+  for (const l of worldLamps || [])
+    if (inTile(l.x, l.z)) {
+      lamps.push({ x: l.x, z: l.z });
+      put('lamp_led', l.x, l.z, Math.atan2(Math.cos(l.h), Math.sin(l.h)));
+    }
+  furniture(streets, inTile, put, kerbFree, lamps, footprintFree, R2, rr, pick, trees, !!worldLamps);
+  for (let k = 0; k + 1 < ground.lamps.length; k += 2) {
+    const x = ground.lamps[k];
+    const z = ground.lamps[k + 1];
+    let best = null;
+    for (const e of near) {
+      const pr = e.poly.project(x, z);
+      if (pr.dist < e.hw + (e.sw || 0) + 4 && (!best || pr.dist < best.pr.dist)) best = { e, pr };
+    }
+    const q = best ? best.e.poly.at(best.pr.s) : null;
+    const sd = best && best.pr.d > 0 ? 1 : -1;
+    put(best && best.e.kind === 'zone' ? 'lamp_post' : 'lamp_led', x, z, q ? Math.atan2(q.dz * sd, -q.dx * sd) : 0);
+  }
+  const blocked = (x, z, r) =>
+    nearRoad(x, z, r) || footprints.some((f) => hyp(f.x - x, f.z - z) < Math.hypot(f.hw, f.hd) * 0.8 + r);
+  const sp2v = (sp) => (sp === 6 ? 6 : sp >= 7 ? 7 + Math.floor(R2() * 2) : sp * 2 + Math.floor(R2() * 2));
+  const tree = (x, z, k, sp) => {
+    const v = sp2v(sp);
+    const conifer = v >= 7;
+    trees.push(
+      x,
+      z,
+      k || rr(0.8, 1.35),
+      v,
+      R2() * TAU,
+      (conifer ? 0.3 : 0.23) + rr(-0.03, 0.04),
+      rr(0.12, 0.32),
+      rr(0.78, 0.98),
+    );
+  };
+  const street = trees.splice(0);
+  for (let k = 0; k < street.length; k += 4) tree(street[k], street[k + 1], street[k + 2], street[k + 3]);
+  for (let k = 0; k + 1 < ground.trees.length; k += 2) {
+    const x = ground.trees[k];
+    const z = ground.trees[k + 1];
+    if (!blocked(x, z, 1)) tree(x, z, 0.85 + rr(-0.1, 0.25), Math.floor(R2() * 4));
+  }
+  for (const t of gardenTrees) if (inTile(t.x, t.z)) tree(t.x, t.z, t.k, t.sp);
+  for (const flat of ground.wood) {
+    const poly = pairs(flat);
+    const xs = poly.map((q) => q[0]);
+    const zs = poly.map((q) => q[1]);
+    for (let x = Math.floor(Math.min(...xs) / 9) * 9 + 4; x < Math.max(...xs); x += 9)
+      for (let z = Math.floor(Math.min(...zs) / 9) * 9 + 4; z < Math.max(...zs); z += 9) {
+        const jx = x + (wallSeed({ x, z }, 1, 2) - 0.5) * 6;
+        const jz = z + (wallSeed({ x, z }, 2, 1) - 0.5) * 6;
+        if (!inPolygon(jx, jz, poly) || !nearRoad(jx, jz, 60) || blocked(jx, jz, 1.5)) continue;
+        tree(jx, jz, 0.7 + wallSeed({ x, z }, 3, 3) * 0.4, [7, 7, 1, 0, 2][Math.floor(wallSeed({ x, z }, 4, 4) * 5)]);
+      }
+  }
+  for (const flat of ground.green) {
+    const poly = pairs(flat);
+    const xs = poly.map((q) => q[0]);
+    const zs = poly.map((q) => q[1]);
+    for (let x = Math.floor(Math.min(...xs) / 23) * 23 + 11; x < Math.max(...xs); x += 23)
+      for (let z = Math.floor(Math.min(...zs) / 23) * 23 + 11; z < Math.max(...zs); z += 23) {
+        const jx = x + (wallSeed({ x, z }, 5, 2) - 0.5) * 12;
+        const jz = z + (wallSeed({ x, z }, 6, 1) - 0.5) * 12;
+        if (wallSeed({ x, z }, 7, 7) < 0.45 || !inPolygon(jx, jz, poly) || blocked(jx, jz, 2.5)) continue;
+        tree(jx, jz, 0.8 + wallSeed({ x, z }, 8, 3) * 0.5, Math.floor(wallSeed({ x, z }, 9, 4) * 4));
+      }
+  }
+  const packed = {};
+  for (const [name, list] of Object.entries(props)) packed[name] = new Float32Array(list);
+  return { props: packed, trees: new Float32Array(trees), drives, yardSign };
+}
+
+function furniture(streets, inTile, put, kerbFree, lamps, footprintFree, R2, rr, pick, trees, mainLamps) {
+  const onSide = (e, s, sd, o) => {
+    const p = e.poly.at(s);
+    return { x: p.x - p.dz * sd * o, z: p.z + p.dx * sd * o, ry: Math.atan2(p.dz * sd, -p.dx * sd) };
+  };
+  const osmLamp = (q, r = 14) => lamps.some((l) => hyp(l.x - q.x, l.z - q.z) < r);
+  for (const e of streets) {
+    const s0 = e.trimA + 6;
+    const s1 = e.len - e.trimB - 6;
+    const here = (q) => inTile(q.x, q.z);
+    if (e.kind === 'main') {
+      for (let s = s0 + 9; s < s1 - 4; s += rr(17, 23))
+        for (const sd of [1, -1]) {
+          if (R2() < 0.25 || !kerbFree(e, s + sd * 4, sd)) continue;
+          const q = onSide(e, s + sd * 4, sd, e.hw + 1.1);
+          if (!here(q) || osmLamp(q, 5)) continue;
+          put('treeguard', q.x, q.z, q.ry, { y: 0.131 });
+          trees.push(q.x, q.z, rr(0.75, 0.95), 6);
+        }
+      for (let s = s0 + 4; s < s1; s += rr(26, 40)) {
+        const sd = R2() < 0.5 ? 1 : -1;
+        if (!kerbFree(e, s, sd) || !kerbFree(e, s + 2, sd) || !kerbFree(e, s - 1, sd)) continue;
+        const what = R2();
+        const q = onSide(e, s, sd, e.hw + 0.7);
+        if (!here(q)) continue;
+        if (what < 0.3) put('bin', q.x, q.z, q.ry + Math.PI);
+        else if (what < 0.5) {
+          const q2 = onSide(e, s, sd, e.hw + e.sw - 0.45);
+          put('bikerack', q2.x, q2.z, q2.ry);
+          for (let k = 0; k < 3; k++)
+            if (R2() < 0.55) {
+              const q3 = onSide(e, s - 1 + k, sd, e.hw + e.sw - 0.45);
+              put('bicycle', q3.x, q3.z, q3.ry + Math.PI / 2, {
+                c: pick([0xd23a2a, 0x2a62c4, 0x222222, 0xe0e0e0, 0x2f7d4a, 0x9a6a3a]),
+              });
+            }
+        } else if (what < 0.62) {
+          const q2 = onSide(e, s, sd, e.hw + e.sw - 0.35);
+          put('cabinet', q2.x, q2.z, q2.ry);
+        } else if (what < 0.7) put('postbox', q.x, q.z, q.ry + Math.PI);
+      }
+    }
+    if (mainLamps && e.kind === 'main') continue;
+    const spacing = e.kind === 'zone' ? 35 : 34;
+    const name = e.kind === 'zone' ? 'lamp_post' : e.kind === 'main' ? 'lamp_led' : 'lamp_peitsche';
+    const off = e.kind === 'zone' ? 0.85 : 0.7;
+    for (let s = s0 + (e.kind === 'zone' ? 8 : 10), k = 0; s < s1 - 4; s += spacing, k++) {
+      const sd = e.oneway ? 1 : k % 2 ? 1 : -1;
+      if (!kerbFree(e, s, sd)) continue;
+      const q = onSide(e, s, sd, e.hw + off);
+      if (!here(q) || osmLamp(q) || !footprintFree({ x: q.x, z: q.z, ax: 1, az: 0, hw: 0.3, hd: 0.3 })) continue;
+      put(name, q.x, q.z, q.ry);
+    }
+  }
+}
+
+function inPolygon(x, z, poly) {
+  let c = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [ax, az] = poly[i];
+    const [bx, bz] = poly[j];
+    if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) c = !c;
+  }
+  return c;
+}
+
+export function farTrees(ground, nearRoad) {
+  const out = [];
+  for (let k = 0; k + 1 < ground.trees.length; k += 2)
+    if (!nearRoad(ground.trees[k], ground.trees[k + 1], 1)) out.push(ground.trees[k], ground.trees[k + 1], 1);
+  for (const flat of ground.wood) {
+    const poly = pairs(flat);
+    const xs = poly.map((q) => q[0]);
+    const zs = poly.map((q) => q[1]);
+    for (let x = Math.floor(Math.min(...xs) / 9) * 9 + 4; x < Math.max(...xs); x += 9)
+      for (let z = Math.floor(Math.min(...zs) / 9) * 9 + 4; z < Math.max(...zs); z += 9) {
+        const jx = x + (wallSeed({ x, z }, 1, 2) - 0.5) * 6;
+        const jz = z + (wallSeed({ x, z }, 2, 1) - 0.5) * 6;
+        if (inPolygon(jx, jz, poly) && nearRoad(jx, jz, 60) && !nearRoad(jx, jz, 1.5)) out.push(jx, jz, 0.9);
+      }
+  }
+  return out;
+}
+
+export function nearRoadFor(roads, keys) {
+  return nearRoadOf(keys ? [...keys.roads].map((ri) => streetOf(roads, ri)) : []);
+}

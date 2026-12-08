@@ -155,6 +155,14 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   back off roads and pavements; `yardLamps` puts lamp poles in the test centre yard clear of its lane, bays and
   buildings; and `discGrid` keeps the building lookups fast with thousands of LoD2 parts. In real towns `genRoute`
   skips turns whose path is tighter than 1.5 m (`HAIRPIN`).
+- **The whole city (streaming):** `js/render/stream.js` draws a big town in tiles of 256 m around the camera:
+  `streamInit(scene, opts)` (renderer, camera, mirror cameras, data folder) and `streamUpdate(camera, dt)` once per
+  frame; `streamIdle()` says when every wanted tile is built. Workers (`stream-worker.js`) fetch the 512 m building
+  tiles (`js/core/tiles.js`) and mesh a tile with `stream-mesh.js`: the same LoD2 building style as the box towns
+  (`lod2mesh.js`, shared with `scenery.js`), roads, kerbs, pavements and markings from plain road records, and one
+  merged vertex-coloured shell. Near tiles (within 350 m) are drawn in full on layer 2 (main camera only), shells on
+  layer 4 beyond that and on layer 3 for the mirrors; only near buildings cast shadows. The dev page
+  `dev/city.html` (`vite.city.config.js`, `node tools/citybench.js`) checks it without the game.
 - **A new situation at a junction:** short right-of-way scenes go into `SITUATIONS` in `js/sim/situations.js`.
   The queue beyond a junction (`js/sim/jam.js`) is planned once per drive with its own seeded random source, placed
   out of the driver's sight (on the route at least 60 m away, in free driving one junction further on), and held by
@@ -201,8 +209,16 @@ Lower layers never import higher ones. When they need to reach up, they use one 
 | `npm test` | Logic: town generator and route, right of way and signals, examiner rules, traffic, car physics, head tracking (virtual head), 3 full demo exams | `test/unit/`, `test/integration/` |
 | `npm run test:e2e` | The real page in headless Chrome: modes, report, smooth demo, privacy, security | `test/e2e/` |
 | `npm run test:bot` | The test bot drives 10 full exams in the page | `tools/botdrive.js`, `tools/testbot.js` |
+| `npm run test:towns` | Every generated town (seeds 1–200 × 4 styles) is byte-identical to its stored fingerprint (`npm test` checks a sample) | `tools/fingerprint.js`, `test/fingerprints/towns.json` |
+| `npm run test:trace` | Five demonstration exams drive exactly as stored (pose every second, every fault) | `tools/fingerprint.js`, `test/fingerprints/drives.json` |
+| `npm run fidelity` | How close the Offenbach map is to OSM and the LoD2 buildings; `npm test` fails when a number gets worse | `tools/fidelity.js`, `test/fidelity/` |
+| `npm run screens`, `npm run bench` | Six fixed views per town: pixel diff against local baselines; draw calls, triangles and frame time | `tools/views.js`, `test/fingerprints/perf.json` |
 | `npm run test:bot:traps` | The test bot follows the examiner into a closed road and must get the test-ending fault | `tools/botdrive.js`, `tools/testbot.js` |
 | `node tools/ht_e2e.js full <video>` | Head-tracking setup with a camera video as fake webcam | `tools/ht-recordings/` |
+
+Changing a generated town or the way the demonstration drive goes is never a side effect: rewrite the stored
+fingerprints on purpose (`node tools/fingerprint.js write` or `write-drives`) in the same commit and say why. Details
+in [research/offenbach-city-plan.md](research/offenbach-city-plan.md#phase-0-the-safety-net-done).
 
 `js/dev/debug.js` makes the module exports available as window names (`EX`, `step()` …) for automated tests and
 with `?debug`, so tests and the browser console can reach the game.

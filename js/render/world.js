@@ -5,7 +5,8 @@ import { MODELS } from '../data/models.js';
 import { MODELS_TRAFFIC, MODELS_TRAFFIC_META } from '../data/models_traffic.js';
 import { Poly, TAU, bezQ, clamp, mulberry32 } from '../core/util.js';
 import { SIM } from '../core/state.js';
-import { AB, RB, RB as STANDARD_RING, buildMap, realTown, sigState } from '../core/map.js';
+import { RB, RB as STANDARD_RING, buildMap, realTown, sigState } from '../core/map.js';
+import { CW } from '../core/carriageway.js';
 import { KERB, armKerb, cornerCurve, cornerFits, mouthExt } from '../core/kerbs.js';
 import { closureSigns } from '../core/closures.js';
 import { TR, railClosed } from '../sim/traffic.js';
@@ -13,6 +14,7 @@ import { buildScenery } from './scenery.js';
 import { P } from '../sim/player.js';
 import { MODELS_PROPS } from '../data/models_props.js';
 import { SIGN_IMG } from '../data/signs.js';
+import { asphaltTexture, grainTexture, pavingTexture, roadPaintTexture } from './textures.js';
 
 const PIC_ONLY = /^(parkhaus|wild|bumps|slip|signals|danger|peds|bikewarn|walk|narrowR)$/;
 const SIGN_PICS = {};
@@ -34,6 +36,14 @@ const REAL_BUILDINGS = {
   hanau: () => import('../data/buildings_hanau.js'),
 };
 export const wr = (a, b) => a + (b - a) * W3.wrng();
+
+function signFinder(kinds) {
+  return (pick) => {
+    const hit = kinds.find(([t]) => pick(t));
+    const q = hit && hit[1];
+    return q && { type: hit[0], x: (q[0] + q[3]) / 2, z: (q[2] + q[4]) / 2, y: (q[1] + q[5]) / 2, nx: q[6], nz: q[7] };
+  };
+}
 
 export class Batch {
   constructor(wear = null) {
@@ -97,9 +107,24 @@ function ribbon(b, poly, oL, oR, y) {
     pb = c;
   }
 }
+const wideOf = (e) => (e.nl ? Math.max(...e.nl) : 1);
+function laneDividers(B, e, core) {
+  if (!e.nl) return;
+  const wide = wideOf(e);
+  const at = (o) => dashes(B.white, core, o, 0.12, 0.02, 3, 6, 1, core.len - 1);
+  if (e.oneway) {
+    for (let k = 1; k < e.nl[0]; k++) at((-wide * e.lw) / 2 + k * e.lw);
+    return;
+  }
+  for (const [idx, sg] of [
+    [0, 1],
+    [1, -1],
+  ])
+    for (let k = 1; k < e.nl[idx]; k++) at(sg * (e.cs / 2 + e.band - k * e.lw));
+}
 function roadWithWear(batch, edge) {
   const core = edge.core;
-  const center = (edge.cs + edge.lw) / 2;
+  const center = edge.band ? edge.cs / 2 + edge.band - edge.lw / 2 : (edge.cs + edge.lw) / 2;
   const left = core.offset(-edge.hw).p;
   const right = core.offset(edge.hw).p;
   if (left.length !== core.p.length || right.length !== core.p.length) {
@@ -1267,30 +1292,6 @@ const streetName = (e, seed) => {
   return STREETS[Math.abs(h) % STREETS.length];
 };
 
-function grainTexture(base, spread, dots, big) {
-  const c = document.createElement('canvas');
-  c.width = c.height = 256;
-  const g = c.getContext('2d');
-  const r = mulberry32(dots + spread);
-  g.fillStyle = 'rgb(' + base + ',' + base + ',' + base + ')';
-  g.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < dots; i++) {
-    const v = Math.round(base + (r() - 0.5) * spread * 2);
-    const k = big ? 1 + r() * big : 1;
-    g.fillStyle = 'rgb(' + v + ',' + v + ',' + v + ')';
-    const x = r() * 256;
-    const y = r() * 256;
-    g.beginPath();
-    g.moveTo(x, y);
-    g.lineTo(x + 0.6 * k, y - k);
-    g.lineTo(x + 1.4, y + 1);
-    g.fill();
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.anisotropy = 8;
-  return t;
-}
 function gravelTexture() {
   const size = 128;
   const canvas = document.createElement('canvas');
@@ -1329,159 +1330,6 @@ function gravelVerge(batch, edge, side) {
     if (i && side > 0) batch.quad(a - 2, a - 1, a + 1, a);
     if (i && side < 0) batch.quad(a - 1, a - 2, a, a + 1);
   }
-}
-
-function roadPaintTexture() {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 256;
-  const ctx = canvas.getContext('2d');
-  const random = mulberry32(113);
-  ctx.fillStyle = '#f8f7f1';
-  ctx.fillRect(0, 0, 256, 256);
-  for (let chip = 0; chip < 1800; chip++) {
-    const x = random() * 256;
-    const y = random() * 256;
-    ctx.fillStyle = random() < 0.16 ? '#777a79' : '#d1cfc6';
-    ctx.fillRect(x, y, 1 + random() * 2.2, 1 + random() * 3.4);
-  }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(3, 3);
-  texture.anisotropy = 8;
-  return texture;
-}
-function pavingTexture() {
-  const S = 1024;
-  const N = 16;
-  const q = S / N;
-  const c = document.createElement('canvas');
-  c.width = c.height = S;
-  const g = c.getContext('2d');
-  const r = mulberry32(9);
-  g.fillStyle = '#8f8c86';
-  g.fillRect(0, 0, S, S);
-  for (let y = 0; y < N; y++)
-    for (let x = -1; x < N; x++) {
-      const v = 208 + Math.round((r() - 0.5) * 26) - (r() < 0.07 ? 22 : 0);
-      const w = Math.round((r() - 0.5) * 6);
-      const ox = x * q + ((y % 2) * q) / 2;
-      g.fillStyle = 'rgb(' + (v + w) + ',' + v + ',' + (v - w - 2) + ')';
-      g.fillRect(ox + 1.5, y * q + 1.5, q - 3, q - 3);
-      g.fillStyle = 'rgba(255,255,255,0.10)';
-      g.fillRect(ox + 1.5, y * q + 1.5, q - 3, 2);
-      g.fillStyle = 'rgba(0,0,0,0.07)';
-      g.fillRect(ox + 1.5, y * q + q - 4, q - 3, 2.5);
-    }
-  for (let i = 0; i < 26000; i++) {
-    g.fillStyle = r() < 0.5 ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.05)';
-    g.fillRect(r() * S, r() * S, 2, 2);
-  }
-  for (let i = 0; i < 16; i++) {
-    const x = r() * S;
-    const y = r() * S;
-    const k = 30 + r() * 90;
-    const gr = g.createRadialGradient(x, y, 0, x, y, k);
-    gr.addColorStop(0, 'rgba(60,55,45,0.10)');
-    gr.addColorStop(1, 'rgba(60,55,45,0)');
-    g.fillStyle = gr;
-    for (const dx of [-S, 0, S])
-      for (const dy of [-S, 0, S]) {
-        g.setTransform(1, 0, 0, 1, dx, dy);
-        g.fillRect(x - k, y - k, 2 * k, 2 * k);
-      }
-    g.setTransform(1, 0, 0, 1, 0, 0);
-  }
-  for (let i = 0; i < 70; i++) {
-    g.fillStyle = r() < 0.6 ? 'rgba(40,40,40,0.28)' : 'rgba(235,235,230,0.35)';
-    g.beginPath();
-    g.arc(r() * S, r() * S, 1.5 + r() * 2, 0, 6.3);
-    g.fill();
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.anisotropy = 16;
-  t.repeat.set(0.75, 0.75);
-  t.macro = 0.1;
-  return t;
-}
-function asphaltTexture() {
-  const S = 1024;
-  const c = document.createElement('canvas');
-  c.width = c.height = S;
-  const g = c.getContext('2d');
-  const r = mulberry32(77);
-  const lat = (n) => {
-    const a = new Float32Array(n * n);
-    for (let i = 0; i < a.length; i++) a[i] = r();
-    return a;
-  };
-  const sm = (a, n, u, v) => {
-    const x = u * n;
-    const y = v * n;
-    const x0 = Math.floor(x);
-    const y0 = Math.floor(y);
-    let fx = x - x0;
-    let fy = y - y0;
-    fx = fx * fx * (3 - 2 * fx);
-    fy = fy * fy * (3 - 2 * fy);
-    const i0 = x0 % n;
-    const i1 = (x0 + 1) % n;
-    const j0 = (y0 % n) * n;
-    const j1 = ((y0 + 1) % n) * n;
-    return (a[j0 + i0] * (1 - fx) + a[j0 + i1] * fx) * (1 - fy) + (a[j1 + i0] * (1 - fx) + a[j1 + i1] * fx) * fy;
-  };
-  const n1 = lat(6);
-  const n2 = lat(24);
-  const n3 = lat(96);
-  const img = g.createImageData(S, S);
-  const d = img.data;
-  for (let y = 0, i = 0; y < S; y++)
-    for (let x = 0; x < S; x++, i += 4) {
-      const u = x / S;
-      const v = y / S;
-      const k = r();
-      let val =
-        198 +
-        (sm(n1, 6, u, v) - 0.5) * 20 +
-        (sm(n2, 24, u, v) - 0.5) * 20 +
-        (sm(n3, 96, u, v) - 0.5) * 16 +
-        (r() - 0.5) * 34;
-      if (k < 0.022) val += 26 + r() * 30;
-      else if (k > 0.982) val -= 34;
-      d[i] = val + 1;
-      d[i + 1] = val;
-      d[i + 2] = val - 2;
-      d[i + 3] = 255;
-    }
-  g.putImageData(img, 0, 0);
-  g.lineCap = 'round';
-  for (let k = 0; k < 7; k++) {
-    let x = r() * S;
-    let y = r() * S;
-    let a = r() * 6.3;
-    const pts = [[x, y]];
-    const n = 14 + Math.floor(r() * 26);
-    for (let i = 0; i < n; i++) {
-      a += (r() - 0.5) * 1.1;
-      x += Math.cos(a) * 14;
-      y += Math.sin(a) * 14;
-      pts.push([x, y]);
-    }
-    for (const dx of [-S, 0, S])
-      for (const dy of [-S, 0, S]) {
-        g.strokeStyle = 'rgba(30,30,34,0.42)';
-        g.lineWidth = 1.3;
-        g.beginPath();
-        pts.forEach((p, i) => (i ? g.lineTo(p[0] + dx, p[1] + dy) : g.moveTo(p[0] + dx, p[1] + dy)));
-        g.stroke();
-      }
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.anisotropy = 16;
-  t.repeat.set(0.5, 0.5);
-  t.macro = 0.16;
-  return t;
 }
 
 export function buildWorld(scene) {
@@ -1554,9 +1402,10 @@ export function buildWorld(scene) {
       continue;
     }
     const c2 = e.cs / 2;
-    const bl = c2 + e.lw;
+    const bl = e.hw - e.bike;
     if (e.cs) centreStrip(e);
-    else if (e.center) dashes(B.white, core, 0, 0.12, 0.02, e.town ? 3 : 4, e.town ? 6 : 8, 1, core.len - 1);
+    else if (e.center) dashes(B.white, core, e.mid || 0, 0.12, 0.02, e.town ? 3 : 4, e.town ? 6 : 8, 1, core.len - 1);
+    laneDividers(B, e, core);
     if (e.edgeLine) {
       ribbon(B.white, core, -hw + 0.2, -hw + 0.34, 0.02);
       ribbon(B.white, core, hw - 0.34, hw - 0.2, 0.02);
@@ -1633,7 +1482,7 @@ export function buildWorld(scene) {
         ribbon(B.white, seg, sg > 0 ? c2 + 0.15 : -bl + 0.1, sg > 0 ? bl - 0.1 : -c2 - 0.15, 0.02);
         if (e.tl[idx]) ribbon(B.white, seg, -c2 + 0.15, c2 - 0.15, 0.02);
       } else
-        for (let o = 0.2; o < e.lw - 0.4; o += 0.75)
+        for (let o = 0.2; o < e.lw * wideOf(e) - 0.4; o += 0.75)
           ribbon(B.white, seg, sg > 0 ? o : -o - 0.5, sg > 0 ? o + 0.5 : -o, 0.02);
     }
     if (e.zebra != null) {
@@ -1678,8 +1527,8 @@ export function buildWorld(scene) {
         ribbon(
           B.white,
           idx === 0 ? core.slice(sA - 5.2, sA - 4.7) : core.slice(core.len - sA + 4.7, core.len - sA + 5.2),
-          sg > 0 ? 0.15 : -e.lw + 0.1,
-          sg > 0 ? e.lw - 0.1 : -0.15,
+          sg > 0 ? 0.15 : -e.lw * wideOf(e) + 0.1,
+          sg > 0 ? e.lw * wideOf(e) - 0.1 : -0.15,
           0.02,
         );
         const bx = p.x - tx * 4.6 - tz * (hw + 0.9);
@@ -1869,7 +1718,7 @@ export function buildWorld(scene) {
     fan(bat, n, pts, 0.0005);
   }
 
-  buildAutobahn(B);
+  if (!M.info.city) buildAutobahn(B);
   placeSigns();
   buildSignals();
 
@@ -1906,7 +1755,7 @@ export function buildWorld(scene) {
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(1300, -0.06, -200);
   ground.receiveShadow = true;
-  scene.add(ground);
+  if (!M.info.city) scene.add(ground);
   add(B.gravel, lam(0xffffff, { map: gravelTexture(), transparent: true, depthWrite: false }), false);
   add(B.asph, lam(0x4a4d53, { map: asphT }));
   add(B.zone, lam(0x595c62, { map: asphT }));
@@ -1966,25 +1815,44 @@ export function buildWorld(scene) {
   add(B.rail, lam(0xaab0b6), false);
   {
     const names = Object.keys(signs);
-    const rows = Math.max(1, Math.ceil(names.length / 8));
-    const R2 = rows <= 4 ? 4 : rows <= 8 ? 8 : 16;
+    const packed = names.length > 128;
+    const small = (t) => packed && /^sn:/.test(t);
+    const cells = new Map();
+    let height;
+    let top;
+    if (packed) {
+      const big = names.filter((t) => !small(t));
+      const plates = names.filter(small);
+      top = Math.ceil(big.length / 8) * 256;
+      big.forEach((t, k) => cells.set(t, [(k % 8) * 256 + 4, Math.floor(k / 8) * 256 + 4, 248, 248]));
+      plates.forEach((t, k) => cells.set(t, [(k % 16) * 128 + 2, top + Math.floor(k / 16) * 64 + 2, 124, 60]));
+      height = top + Math.ceil(plates.length / 16) * 64;
+    } else {
+      const rows = Math.max(1, Math.ceil(names.length / 8));
+      height = (rows <= 4 ? 4 : rows <= 8 ? 8 : 16) * 256;
+      top = height;
+      names.forEach((t, k) => cells.set(t, [(k % 8) * 256 + 4, Math.floor(k / 8) * 256 + 4, 248, 248]));
+    }
     const ac = document.createElement('canvas');
     ac.width = 2048;
-    ac.height = R2 * 256;
+    ac.height = height;
     const ag = ac.getContext('2d');
     const front = new Batch();
     const back = new Batch();
-    names.forEach((t, k) => {
+    names.forEach((t) => {
       const sg = signs[t];
-      const cx = (k % 8) * 256;
-      const cy = Math.floor(k / 8) * 256;
-      ag.drawImage(sg.art.canvas, cx + 4, cy + 4, 248, 248);
-      const u0 = (cx + 4) / 2048;
-      const u1 = (cx + 252) / 2048;
-      const v1 = 1 - (cy + 4) / ac.height;
-      const v0 = 1 - (cy + 252) / ac.height;
+      const [cx, cy, cw, ch] = cells.get(t);
+      if (small(t)) {
+        const S = sg.art.canvas.width;
+        const sy = (S * (1 - sg.art.ratio)) / 2;
+        ag.drawImage(sg.art.canvas, 0, sy, S, S * sg.art.ratio, cx, cy, cw, ch);
+      } else ag.drawImage(sg.art.canvas, cx, cy, cw, ch);
+      const u0 = cx / 2048;
+      const u1 = (cx + cw) / 2048;
+      const v1 = 1 - cy / ac.height;
+      const v0 = 1 - (cy + ch) / ac.height;
       for (const q of sg.q) {
-        const va = sg.art.plate ? (1 - sg.art.ratio) / 2 : 0;
+        const va = sg.art.plate && !small(t) ? (1 - sg.art.ratio) / 2 : 0;
         const w0 = v0 + (v1 - v0) * va;
         const w1 = v1 - (v1 - v0) * va;
         front.quad(
@@ -2006,21 +1874,23 @@ export function buildWorld(scene) {
     W3.signAtlas = ac;
     W3.signStats.real = names.filter((t) => signs[t].art.real).length;
     W3.signStats.kinds = names.length;
+    W3.signAt = signFinder(names.map((t) => [t, signs[t].q[0]]));
     const bc = document.createElement('canvas');
-    bc.width = ac.width;
-    bc.height = ac.height;
+    const half = packed ? 2 : 1;
+    bc.width = ac.width / half;
+    bc.height = ac.height / half;
     const bg = bc.getContext('2d');
-    bg.drawImage(ac, 0, 0);
+    bg.drawImage(ac, 0, 0, bc.width, bc.height);
     bg.globalCompositeOperation = 'source-in';
     bg.fillStyle = '#8b9096';
     bg.fillRect(0, 0, bc.width, bc.height);
     bg.globalCompositeOperation = 'source-atop';
-    for (let cy = 0; cy < bc.height; cy += 256) {
+    for (let cy = 0; cy < top / half; cy += 256 / half) {
       bg.fillStyle = '#6f747a';
-      bg.fillRect(0, cy + 96, bc.width, 9);
-      bg.fillRect(0, cy + 150, bc.width, 9);
+      bg.fillRect(0, cy + 96 / half, bc.width, 9 / half);
+      bg.fillRect(0, cy + 150 / half, bc.width, 9 / half);
       bg.fillStyle = 'rgba(255,255,255,0.10)';
-      bg.fillRect(0, cy + 4, bc.width, 60);
+      bg.fillRect(0, cy + 4 / half, bc.width, 60 / half);
     }
     const btex = new THREE.CanvasTexture(bc);
     btex.anisotropy = 8;
@@ -2042,7 +1912,7 @@ export function buildWorld(scene) {
     poleM.setMatrixAt(i, d.matrix);
   });
   scene.add(poleM);
-  buildScenery(scene);
+  if (!M.info.city) buildScenery(scene);
   for (const job of kerbJobs) job();
   add(K.bay, bayMat);
   add(K.walk, walkMat);
@@ -2096,8 +1966,11 @@ export function buildWorld(scene) {
         const fx = p.dx * sg;
         const fz = p.dz * sg;
         laneArrow(p.x, p.z, fx, fz, 'L');
-        const w = c2 + e.lw / 2;
-        laneArrow(p.x - fz * w, p.z + fx * w, fx, fz, right ? 'SR' : 'S');
+        const through = e.nl ? e.nl[idx] : 1;
+        for (let k = 0; k < through; k++) {
+          const w = c2 + e.lw / 2 + e.lw * (wideOf(e) - through + k);
+          laneArrow(p.x - fz * w, p.z + fx * w, fx, fz, right && k === through - 1 ? 'SR' : 'S');
+        }
       }
       const c = (n.connMap[e.id] || []).find((q) => q.appr);
       if (c) dashes(B.white, c.poly, -1.55, 0.12, y, 0.7, 0.9, 1, c.poly.len - 1);
@@ -2282,7 +2155,7 @@ export function buildWorld(scene) {
             }
           }
           if (e.cond) {
-            const t = ['l' + e.cond.v, e.cond.when === 'wet' ? 'zz:@wet' : 'zz:22-6 h'];
+            const t = ['l' + e.cond.v, e.cond.when === 'wet' ? 'zz:@wet' : 'zz:' + (e.cond.plate || '22-6 h')];
             const d = slot(e, a.outIdx, false);
             E(t, d);
             if (!e.town) edgeSign(e, a.outIdx, d, false, t, 0, 0, 0, true);
@@ -2409,12 +2282,12 @@ export function buildWorld(scene) {
           if (d > 6) edgeSign(e, idx, d, false, [blocked ? 'gv208' : 'gv308'], 0.7, nw.site ? 1.5 : 0);
         }
     }
-    const zo = AB.zOuterE + 1.6;
-    addSign('exit500', AB.decel[0] - 500, zo + 0.6, 0, 1.5, 2.6);
-    addSign('bake3', AB.decel[0] - 300, zo, 0, 1.3, 1.5);
-    addSign('bake2', AB.decel[0] - 200, zo, 0, 1.3, 1.5);
-    addSign('bake1', AB.decel[0] - 100, zo, 0, 1.3, 1.5);
-    addSign('exit', AB.decel[1] + 22, AB.zEdgeE + 1.2, 0, 1.3, 2.2);
+    const zo = CW.dOuterE + 1.6;
+    addSign('exit500', CW.decel[0] - 500, zo + 0.6, 0, 1.5, 2.6);
+    addSign('bake3', CW.decel[0] - 300, zo, 0, 1.3, 1.5);
+    addSign('bake2', CW.decel[0] - 200, zo, 0, 1.3, 1.5);
+    addSign('bake1', CW.decel[0] - 100, zo, 0, 1.3, 1.5);
+    addSign('exit', CW.decel[1] + 22, CW.dEdgeE + 1.2, 0, 1.3, 2.2);
   }
   function buildSignals() {
     const grp = new THREE.Group();
@@ -2488,18 +2361,21 @@ export function buildWorld(scene) {
             } else head(-lc - e.hw - 0.9, 2.9, main ? S.A : S.C);
           }
       }
+    W3.sigGroup = grp;
     scene.add(grp);
   }
 }
 
-export function updateSignals(t) {
+export function updateSignals(t, at = null, reach = Infinity) {
+  const r2 = reach * reach;
   const rc = railClosed();
   const down = rc < 0 ? 0 : clamp((rc - 2.5) / 3, 0, 1);
   for (const b of W3.booms) b.rotation.x = (1 - down) * 1.35;
   W3.railLamps.color.setHex(rc >= 0 && (t * 2) % 1 < 0.6 ? 0xff2a1f : 0x3a0806);
   W3.train.visible = TR.train.on;
   W3.train.position.set(TR.train.x, 0, TR.train.z);
-  for (const S of W3.sigs)
+  for (const S of W3.sigs) {
+    if (at && (S.n.x - at.x) ** 2 + (S.n.z - at.z) ** 2 > r2) continue;
     for (const g of ['A', 'B', 'C', 'R']) {
       if (g === 'R' && !S.right) continue;
       const n = S.n;
@@ -2516,42 +2392,43 @@ export function updateSignals(t) {
       m.y.color.setHex(st === 'y' || st === 'ry' ? 0xffc21a : 0x3a2c05);
       m.g.color.setHex(st === 'g' ? 0x2cff6a : 0x063a14);
     }
+  }
 }
 
 function buildAutobahn(B) {
   const y = 0.001;
   const b = B.ab;
   const w = B.white;
-  const x0 = AB.x0;
-  const x1 = AB.x1;
-  rectXZ(b, x0, x1, AB.zMedE, AB.zOuterE, y);
-  rectXZ(b, x0, x1, 2 * AB.zMed - AB.zOuterE, 2 * AB.zMed - AB.zMedE, y);
-  rectXZ(B.green, x0, x1, 2 * AB.zMed - AB.zMedE, AB.zMedE, 0.03);
+  const x0 = CW.s0;
+  const x1 = CW.s1;
+  rectXZ(b, x0, x1, CW.dMedE, CW.dOuterE, y);
+  rectXZ(b, x0, x1, 2 * CW.dMed - CW.dOuterE, 2 * CW.dMed - CW.dMedE, y);
+  rectXZ(B.green, x0, x1, 2 * CW.dMed - CW.dMedE, CW.dMedE, 0.03);
   const zA = -686.3;
-  const [a0, a1] = AB.accel;
-  const [d0, d1] = AB.decel;
-  const T = AB.taper;
-  rectXZ(b, a0 - 60, a1, AB.zOuterE, zA, y);
-  b.idx.push(b.v(a1, y, AB.zOuterE), b.v(a1, y, zA), b.v(a1 + T, y, AB.zOuterE));
-  rectXZ(b, d0, d1 + 60, AB.zOuterE, zA, y);
-  b.idx.push(b.v(d0, y, AB.zOuterE), b.v(d0 - T, y, AB.zOuterE), b.v(d0, y, zA));
+  const [a0, a1] = CW.accel;
+  const [d0, d1] = CW.decel;
+  const T = CW.taper;
+  rectXZ(b, a0 - 60, a1, CW.dOuterE, zA, y);
+  b.idx.push(b.v(a1, y, CW.dOuterE), b.v(a1, y, zA), b.v(a1 + T, y, CW.dOuterE));
+  rectXZ(b, d0, d1 + 60, CW.dOuterE, zA, y);
+  b.idx.push(b.v(d0, y, CW.dOuterE), b.v(d0 - T, y, CW.dOuterE), b.v(d0, y, zA));
   const line = (xa, xb, z, wd) => rectXZ(w, xa, xb, z - wd / 2, z + wd / 2, 0.02);
   const dash = (xa, xb, z, wd, on, gap) => {
     for (let x = xa; x < xb; x += on + gap) line(x, Math.min(x + on, xb), z, wd);
   };
   for (const m of [1, -1]) {
-    const f = (z) => (m > 0 ? z : 2 * AB.zMed - z);
-    line(x0, x1, f(AB.zMedE + 0.3), 0.2);
-    dash(x0, x1, f(AB.zLaneSep), 0.15, 6, 12);
+    const f = (z) => (m > 0 ? z : 2 * CW.dMed - z);
+    line(x0, x1, f(CW.dMedE + 0.3), 0.2);
+    dash(x0, x1, f(CW.dLaneSep), 0.15, 6, 12);
     if (m > 0) {
-      line(x0, a0, AB.zEdgeE, 0.25);
-      dash(a0, a1 + T * 0.6, AB.zEdgeE, 0.3, 3, 3);
-      line(a1 + T * 0.6, d0 - T * 0.6, AB.zEdgeE, 0.25);
-      dash(d0 - T * 0.6, d1, AB.zEdgeE, 0.3, 3, 3);
-      line(d1, x1, AB.zEdgeE, 0.25);
+      line(x0, a0, CW.dEdgeE, 0.25);
+      dash(a0, a1 + T * 0.6, CW.dEdgeE, 0.3, 3, 3);
+      line(a1 + T * 0.6, d0 - T * 0.6, CW.dEdgeE, 0.25);
+      dash(d0 - T * 0.6, d1, CW.dEdgeE, 0.3, 3, 3);
+      line(d1, x1, CW.dEdgeE, 0.25);
       line(a0, a1, zA + 0.35, 0.15);
       line(d0, d1, zA + 0.35, 0.15);
-    } else line(x0, x1, f(AB.zEdgeE), 0.25);
+    } else line(x0, x1, f(CW.dEdgeE), 0.25);
   }
   const rail = (xa, xb, z) => {
     const r = B.rail;
@@ -2566,12 +2443,12 @@ function buildAutobahn(B) {
       r.quad(r.v(x + 0.1, 0, z + 0.05), r.v(x, 0, z + 0.05), r.v(x, h0, z + 0.05), r.v(x + 0.1, h0, z + 0.05));
     }
   };
-  rail(x0, x1, AB.zMed - 0.9);
-  rail(x0, x1, AB.zMed + 0.9);
-  rail(x0, x1, 2 * AB.zMed - AB.zOuterE - 0.6);
-  rail(x0, a0 - 70, AB.zOuterE + 0.6);
-  rail(a1 + T + 5, d0 - T - 5, AB.zOuterE + 0.6);
-  rail(d1 + 75, x1, AB.zOuterE + 0.6);
+  rail(x0, x1, CW.dMed - 0.9);
+  rail(x0, x1, CW.dMed + 0.9);
+  rail(x0, x1, 2 * CW.dMed - CW.dOuterE - 0.6);
+  rail(x0, a0 - 70, CW.dOuterE + 0.6);
+  rail(a1 + T + 5, d0 - T - 5, CW.dOuterE + 0.6);
+  rail(d1 + 75, x1, CW.dOuterE + 0.6);
 }
 
 export const MG = { cockpit: null, carPaint: null, carGlass: null, tr: null };

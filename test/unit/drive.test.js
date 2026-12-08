@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { busOn } from '../../js/core/events.js';
-import { AB, MAP, START, locate } from '../../js/core/map.js';
+import { MAP, START, locate } from '../../js/core/map.js';
+import { CW } from '../../js/core/carriageway.js';
 import { EX, offRoadMargin } from '../../js/sim/examiner.js';
 import { AP } from '../../js/sim/autopilot.js';
 import { P, playerReset } from '../../js/sim/player.js';
@@ -203,7 +204,8 @@ test('a car held on the verge beyond the pavement that does not move with the ga
 
 function openCorner() {
   for (const n of MAP.nodeList) {
-    if ((n.type !== 'prio' && n.type !== 'rvl') || !n.conns.length || Math.abs(n.z - AB.zMedE) < 200) continue;
+    if ((n.type !== 'prio' && n.type !== 'rvl') || !n.conns.length || Math.abs(CW.local(n.x, n.z).d - CW.dMedE) < 200)
+      continue;
     for (const a of n.arms)
       for (const b of n.arms) {
         if (a === b || a.d.x * b.d.x + a.d.z * b.d.z < -0.2) continue;

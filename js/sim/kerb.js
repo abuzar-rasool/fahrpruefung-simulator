@@ -1,4 +1,4 @@
-import { KERB, cornerKerbs, driveDepth, kerbFlare, mouthExt, onYard } from '../core/kerbs.js';
+import { CORNER_FIT, KERB, cornerKerbs, driveDepth, kerbFlare, mouthExt, onYard } from '../core/kerbs.js';
 import { wrapPi } from '../core/util.js';
 import { CAR } from './player.js';
 
@@ -25,7 +25,10 @@ function edgeContact(e, x, z) {
   const pr = e.poly.project(x, z);
   if (pr.s < e.trimA || pr.s > e.len - e.trimB || pr.dist > e.hw + (e.sw || 0) + REACH) return null;
   const side = pr.d >= 0 ? 1 : -1;
-  if (pr.s < e.trimA + mouthExt(e, 0, side) || pr.s > e.len - e.trimB - mouthExt(e, 1, side)) return null;
+  const nearA = pr.s < e.trimA + CORNER_FIT.pull;
+  const nearB = pr.s > e.len - e.trimB - CORNER_FIT.pull;
+  if ((nearA && pr.s < e.trimA + mouthExt(e, 0, side)) || (nearB && pr.s > e.len - e.trimB - mouthExt(e, 1, side)))
+    return null;
   if (inBay(e, pr.s, side)) return null;
   const k = e.sw ? kerbFlare(e, pr.s, side) : { kind: 'edge', h: 0, piece: null };
   return { overlap: pr.dist - e.hw, e, s: pr.s, side, kind: k.kind, h: k.h, k: k.piece };

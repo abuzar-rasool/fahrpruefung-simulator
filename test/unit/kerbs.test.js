@@ -798,8 +798,8 @@ test('the traffic lines through every junction keep the tyres off the corner ker
   }
 });
 
-test('the reference line for reversing round a corner keeps every tyre off the kerb at every site, also at the odd corner Q6 in Hanau', () => {
-  let sawQ6 = 0;
+test('the reference line for reversing round a corner keeps every tyre off the kerb at every site, also at the odd corner of Schwedenstraße and Josefstraße in Hanau', () => {
+  let sawOdd = 0;
   for (const [id, seed] of [
     ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].flatMap((seed) => [
       ['hanau', seed],
@@ -810,7 +810,8 @@ test('the reference line for reversing round a corner keeps every tyre off the k
     if (id) realTown(id, seed);
     else town(seed);
     const sites = cornerSites();
-    if (id === 'hanau' && sites.some((q) => q.node === 'Q6')) sawQ6++;
+    const odd = id === 'hanau' && MAP.nodeList.find((n) => Math.hypot(n.x + 416, n.z - 816) < 3);
+    if (odd && sites.some((q) => q.node === odd.id)) sawOdd++;
     for (const q of sites) {
       const I = siteInfo(q);
       let most = -Infinity;
@@ -826,7 +827,7 @@ test('the reference line for reversing round a corner keeps every tyre off the k
       );
     }
   }
-  assert.ok(sawQ6 > 0, 'no Hanau town has a site at Q6');
+  assert.ok(sawOdd > 0, 'no Hanau town has a site at Schwedenstraße / Josefstraße');
 });
 
 test('the corner kerb meets the kerb of each street, also where a real street bends just before the junction', () => {

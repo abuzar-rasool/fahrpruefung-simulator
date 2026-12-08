@@ -46,6 +46,7 @@ export default defineConfig({
   plugins: [contentSecurityPolicy(), mainChunkFiles()],
   server: { port: 8765, strictPort: true },
   preview: { port: 8765, strictPort: true },
+  worker: { format: 'es' },
   build: {
     outDir: 'dist',
     emptyOutDir: true,

@@ -1,7 +1,11 @@
-import { RNG, hyp, kmh, ms, pick, rand, wrapPi } from '../core/util.js';
+import { RNG, clamp, hyp, kmh, ms, pick, rand, wrapPi } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { busEmit } from '../core/events.js';
-import { AB, MAP, guessConn, limitNow, sigState, yieldsTo } from '../core/map.js';
+import { MAP, guessConn, limitNow, sigState, yieldsTo } from '../core/map.js';
+import { CW, entryS } from '../core/carriageway.js';
+import { CELL, listGrid, listNear } from '../core/grid.js';
+
+const NEAR = [];
 import { maybeStage } from './situations.js';
 import { TRAPS, closedConn, closuresOf } from '../core/closures.js';
 import {
@@ -123,6 +127,8 @@ export function exInit(mode, P) {
     laneSaid: undefined,
     lastEnterT: undefined,
     rowStill: undefined,
+    lnPrev: undefined,
+    lnAt: undefined,
     tlAt: undefined,
     tlPrev: undefined,
     trigNode: undefined,
@@ -134,6 +140,42 @@ export function exSay(de, en, icon) {
   EX.said = { de, en, icon: icon || '', t: EX.t };
   if (EX.onSay) EX.onSay(de, en, icon || '');
 }
+function laneChangeChecks(side, de, en) {
+  if (!indHeld(side, 1))
+    exFault(
+      'lcInd',
+      1,
+      'KO',
+      'Fahrstreifenwechsel: unterlassene oder zu späte Fahrtrichtungsanzeige nach ' + de,
+      'Lane change: no timely ' + en + ' indicator',
+      3,
+    );
+  const from = latStart(side);
+  if (!mirrorOk(side, from))
+    exFault(
+      'lcMir',
+      1,
+      'VB',
+      'Fahrstreifenwechsel: unzureichende Verkehrsbeobachtung (Spiegel)',
+      'Lane change: no mirror check',
+      3,
+    );
+  {
+    const r = shJudge(side, from, EX.t + LOOK_WIN.shAfter);
+    if (r) {
+      const tx = shText(r);
+      exFault(
+        'lcSh',
+        1,
+        'VB',
+        'Fahrstreifenwechsel: fehlende Verkehrsbeobachtung (Schulterblick nach ' + de + ')' + tx[0],
+        'Lane change: no shoulder check to the ' + en + tx[1],
+        3,
+      );
+    }
+  }
+}
+
 export function exFault(code, sev, cat, de, en, cd, extra) {
   if (EX.cool[code] > EX.t || EX.phase !== 'drive') return null;
   EX.cool[code] = EX.t + (cd == null ? 10 : cd);
@@ -284,7 +326,7 @@ export function connFor(n, inE, outId) {
 export function describe(n, inE, outId) {
   const c = connFor(n, inE, outId);
   if (!c || n.type === 'pass') return null;
-  if (outId === 'r1')
+  if (outId === 'r1' || (MAP.role.abEntry && c.out.kind === 'ramp' && c.in.kind !== 'ramp'))
     return [
       'Bitte folgen Sie der Beschilderung zur Autobahn und fahren Sie auf.',
       'Follow the signs to the Autobahn and join it.',
@@ -345,7 +387,8 @@ function findPath(e0, idx0, goal) {
       }
     };
     if (n.type === 'portal' || n.type === 'deadend') push(s.e, 1 - s.idx, { node: n.id, out: s.e.id, uturn: true });
-    else if (n.id === 'RE1') push(MAP.edges.r2, 0, { node: 'RE1', out: 'r2', ab: true });
+    else if (n.id === abStepOf().node && (!MAP.role.abEntry || s.e.id === MAP.role.abEntryRamp))
+      push(MAP.edges[abStepOf().out], 0, abStepOf());
     else for (const c of n.connMap[s.e.id] || []) if (!c.closed) push(c.out, c.outIdx, { node: n.id, out: c.out.id });
   }
   return null;
@@ -428,6 +471,7 @@ function routeOnExit(n, inE, outE, quiet) {
 }
 function routeStep(dt) {
   const P = EX.P;
+  if (MAP.info.city) P.wantOut = EX.plan[0] ? EX.plan[0].node + '>' + EX.plan[0].out : null;
   if (EX.mode === 'free' && !EX.plan.length && P.apNode && !P.jx) {
     let list = (P.apNode.connMap[P.e.id] || []).filter(
       (c) => !/portal|deadend/.test(endNode(c.out, c.outIdx).type) && !c.out.vb && !c.closed,
@@ -437,14 +481,14 @@ function routeStep(dt) {
       const turns = list.filter((c) => c.turn !== 'straight');
       const c = turns.length && RNG() < 0.6 ? pick(turns) : pick(list);
       EX.plan = [{ node: P.apNode.id, out: c.out.id }];
-      if (c.out.id === 'r1') EX.plan.push({ node: 'RE1', out: 'r2', ab: true });
+      if (c.out.id === entryRampId()) EX.plan.push(abStepOf());
     }
   }
   if (EX.task && EX.task.corner) {
     tm('mis', false, dt);
     return;
   }
-  const onExitRamp = P.e?.id === 'r2' && EX.ab.zone == null;
+  const onExitRamp = P.e?.id === abStepOf().out && EX.ab.zone == null;
   if (EX.plan[0]?.ab && onExitRamp) {
     EX.plan.shift();
     EX.ab.exitSaid = false;
@@ -694,6 +738,9 @@ function onEnter(ev) {
   jx.h0 = Math.atan2(mouth.dz, mouth.dx);
   jx.turnT = null;
   jx.pre = { mirror: EX.look.mirror, shL: EX.look.shL, shR: EX.look.shR };
+  const atLane = EX.lnAt && EX.lnAt.node === n ? EX.lnAt : null;
+  jx.ln = atLane ? atLane.ln : 0;
+  jx.lnN = atLane ? atLane.n : 1;
   if (n.type === 'pass' || !arm.canIn) return;
   const v = kmh(P.v);
   if (n.type === 'light') {
@@ -857,6 +904,26 @@ function onExit(ev) {
         : 'Ran a red light: went straight or right from the left-turn lane while that light was red',
       5,
     );
+  if (c && n.type !== 'pass' && jx.lnN > 1 && !jx.lane && !c.bike) {
+    if (c.turn === 'left' && jx.ln !== jx.lnN - 1)
+      exFault(
+        'einordnen',
+        2,
+        'FP',
+        'Falsch eingeordnet: zum Linksabbiegen nicht auf dem linken Fahrstreifen (§ 9 Abs. 1 StVO)',
+        'Wrong lane: did not turn left from the left-hand lane',
+        5,
+      );
+    else if (c.turn === 'right' && jx.ln !== 0)
+      exFault(
+        'einordnen',
+        2,
+        'FP',
+        'Falsch eingeordnet: zum Rechtsabbiegen nicht auf dem rechten Fahrstreifen (§ 9 Abs. 1 StVO)',
+        'Wrong lane: did not turn right from the right-hand lane',
+        5,
+      );
+  }
   if (c && jx.lane && n.type === 'light') {
     if (c.turn === 'left' && jx.lane !== 'L')
       exFault(
@@ -996,7 +1063,7 @@ function onExit(ev) {
 export function speedCheck(dt, abz) {
   const P = EX.P;
   let lim = EX.curLim;
-  if (abz != null) lim = Infinity;
+  if (abz != null) lim = CW.limitAt(CW.local(P.x, P.z).s);
   else if (P.e && !P.jx && P.loc.dist < P.e.hw + 3) lim = limitNow(P.e, SIM.env);
   if (lim !== EX.curLim) {
     if (lim < EX.curLim) EX.limGrace = EX.t + 3;
@@ -1024,7 +1091,12 @@ export function speedCheck(dt, abz) {
     abz == null && P.e && !P.jx && P.e.cond && lim === P.e.cond.v
       ? P.e.cond.when === 'wet'
         ? [' – Zusatzzeichen „bei Nässe“: die Fahrbahn ist nass', ' – plate "when wet": the road is wet']
-        : [' – Zusatzzeichen „22-6 h“: es ist Nacht', ' – plate "22-6 h": it is night']
+        : P.e.cond.when === 'day'
+          ? [
+              ' – Zusatzzeichen „' + P.e.cond.plate.replace('|', ' ') + '“',
+              ' – plate "' + P.e.cond.plate.replace('|', ' ') + '"',
+            ]
+          : [' – Zusatzzeichen „22-6 h“: es ist Nacht', ' – plate "22-6 h": it is night']
       : ['', ''];
   if (tm('ov3', (over > 21 && lim <= 50) || over > 30, dt) > 0.8)
     exFault(
@@ -1233,6 +1305,17 @@ export function roadChecks(dt) {
   }
   if (bay) EX.kerbGap = null;
   else kerbChecks();
+  const ownLanes = e.lanes && e.lanes[P.dir];
+  if (!ownLanes || ownLanes.length < 2 || P.inTL || (EX.task && EX.task.corner)) EX.lnPrev = null;
+  else if (P.fwd >= 0.97) {
+    const now = { e, dir: P.dir, v: P.ln };
+    const was = EX.lnPrev;
+    if (was && was.e === e && was.dir === P.dir && was.v !== now.v && P.v > 0.5) {
+      const side = now.v > was.v ? -1 : 1;
+      laneChangeChecks(side, sideDe(side), sideEn(side));
+    }
+    EX.lnPrev = now;
+  }
   if (e.oneway) {
     if (P.fwd < -0.3 && P.v > 2)
       exFault(
@@ -1261,11 +1344,12 @@ export function roadChecks(dt) {
   const nw = e.narrow;
   const inNw = nw && loc.s > nw.s0 - 16 && loc.s < nw.s1 + 16;
   const c2 = e.cs / 2;
+  const lat = P.lat - (e.mid ? (P.dir === 0 ? e.mid : -e.mid) : 0);
   if (e.cs) {
     const tl = e.tl[P.dir];
     const T = tl ? tl.len + tl.taper : 0;
     const zone = !!tl && P.apDist < T + 4;
-    if (tm('sperr', P.lat < c2 - 0.55 && P.lat > -c2 - 0.3 && !zone && P.v > 1, dt) > 0.7)
+    if (tm('sperr', lat < c2 - 0.55 && lat > -c2 - 0.3 && !zone && P.v > 1, dt) > 0.7)
       exFault(
         'sperr',
         2,
@@ -1274,7 +1358,7 @@ export function roadChecks(dt) {
         'Drove over the hatched area in the middle of the road',
         10,
       );
-    if (Math.abs(P.lat) < c2 + 0.5 && e.isl.some((q) => loc.s > q[0] - 1.5 && loc.s < q[1] + 1.5))
+    if (Math.abs(lat) < c2 + 0.5 && e.isl.some((q) => loc.s > q[0] - 1.5 && loc.s < q[1] + 1.5))
       exCrash('island', 'Auf die Verkehrsinsel gefahren', 'Drove onto the traffic island');
     const st = zone ? { e, dir: P.dir, v: P.inTL } : null;
     const pv = EX.tlPrev;
@@ -1291,39 +1375,7 @@ export function roadChecks(dt) {
           'Crossed the solid lane line before the stop line – chose the lane too late',
           8,
         );
-      if (!indHeld(side, 1))
-        exFault(
-          'lcInd',
-          1,
-          'KO',
-          'Fahrstreifenwechsel: unterlassene oder zu späte Fahrtrichtungsanzeige nach ' + de,
-          'Lane change: no timely ' + en + ' indicator',
-          3,
-        );
-      const from = latStart(side);
-      if (!mirrorOk(side, from))
-        exFault(
-          'lcMir',
-          1,
-          'VB',
-          'Fahrstreifenwechsel: unzureichende Verkehrsbeobachtung (Spiegel)',
-          'Lane change: no mirror check',
-          3,
-        );
-      {
-        const r = shJudge(side, from, EX.t + LOOK_WIN.shAfter);
-        if (r) {
-          const tx = shText(r);
-          exFault(
-            'lcSh',
-            1,
-            'VB',
-            'Fahrstreifenwechsel: fehlende Verkehrsbeobachtung (Schulterblick nach ' + de + ')' + tx[0],
-            'Lane change: no shoulder check to the ' + en + tx[1],
-            3,
-          );
-        }
-      }
+      laneChangeChecks(side, de, en);
       EX.seen.turnlane = true;
     }
     EX.tlPrev = st;
@@ -1332,7 +1384,7 @@ export function roadChecks(dt) {
   if (
     tm(
       'wrong',
-      P.lat + c2 < (e.zone ? -1 : -0.45) && P.v > 1 && !bikeAhead && !bay && !inNw && !(EX.task && EX.task.corner),
+      lat + c2 < (e.zone ? -1 : -0.45) && P.v > 1 && !bikeAhead && !bay && !inNw && !(EX.task && EX.task.corner),
       dt,
     ) > 2
   )
@@ -1349,7 +1401,14 @@ export function roadChecks(dt) {
     const busy =
       TR.veh.some((w) => (w.pull || w.carLane) && hyp(w.x - P.x, w.z - P.z) < 40) ||
       TR.peds.some((p) => hyp(p.x - P.x, p.z - P.z) < 25) ||
-      TR.parked.some((w) => {
+      listNear(
+        listGrid(TR.parked, CELL, null, (w) => w === TR.bus),
+        P.x,
+        P.z,
+        51,
+        NEAR,
+      ).some((i) => {
+        const w = TR.parked[i];
         const dx = (w.x - P.x) * ch + (w.z - P.z) * sh;
         const dy = -(w.x - P.x) * sh + (w.z - P.z) * ch;
         return dx > -20 && dx < 50 && dy > 0 && dy < 6;
@@ -1357,8 +1416,8 @@ export function roadChecks(dt) {
     if (
       tm(
         'keepright',
-        P.lat < 0.45 &&
-          P.lat >= (e.zone ? -1 : -0.45) &&
+        lat < 0.45 &&
+          lat >= (e.zone ? -1 : -0.45) &&
           P.v > 3 &&
           !bikeAhead &&
           !bay &&
@@ -1381,7 +1440,7 @@ export function roadChecks(dt) {
   }
   if (e.bike) {
     const fromStart = P.dir === 0 ? loc.s - e.trimA : e.len - e.trimB - loc.s;
-    if (tm('bikelane', P.lat + 0.9 > c2 + e.lw + 0.2 && P.apDist > 14 && fromStart > 10, dt) > 1.5)
+    if (tm('bikelane', P.lat + 0.9 > e.hw - e.bike + 0.2 && P.apDist > 14 && fromStart > 10, dt) > 1.5)
       exFault(
         'bikelane',
         vulnerableNear(15) ? 2 : 1,
@@ -1820,7 +1879,7 @@ function collisionCheck() {
   const sh = Math.sin(P.h);
   const hl = P.len / 2 - 0.9;
   const hit = (w) => {
-    if (Math.abs(w.x - P.x) > 12 || Math.abs(w.z - P.z) > 12) return false;
+    if (Math.abs(w.x - P.x) > 12 || Math.abs(w.z - P.z) > 12 || (w.lv || 0) !== (P.lv || 0)) return false;
     const wl = Math.max(0, w.len / 2 - w.wid / 2);
     const wc = Math.cos(w.h);
     const ws = Math.sin(w.h);
@@ -1848,12 +1907,17 @@ function collisionCheck() {
       exCrash('crash', 'Zusammenstoß auf der Autobahn', 'Collision on the Autobahn');
       return;
     }
-  for (const w of TR.parked)
+  const parked = listGrid(TR.parked, CELL, null, (w) => w === TR.bus);
+  for (const i of listNear(parked, P.x, P.z, 12, NEAR)) {
+    const w = TR.parked[i];
     if (hit(w)) {
       exCrash('crash', 'Haltendes Fahrzeug angefahren', 'Hit a parked vehicle');
       return;
     }
-  for (const o of OBST) {
+  }
+  const obstacles = listGrid(OBST, CELL, (o) => hyp(o.hl, o.hw) + 1);
+  for (const k of listNear(obstacles, P.x, P.z, 1.6, NEAR)) {
+    const o = OBST[k];
     for (let i = -1; i <= 1; i++) {
       const dx = P.x + ch * 1.6 * i - o.x;
       const dz = P.z + sh * 1.6 * i - o.z;
@@ -1867,25 +1931,44 @@ function collisionCheck() {
   }
 }
 
+const entryEnd = () => (CW.accel ? CW.accel[1] : CW.exits[Object.keys(CW.exits)[0]]);
+function laneZone(d) {
+  if (CW.laneE.length === 2) return d > CW.dLaneSep ? 0 : 1;
+  return clamp(Math.round((CW.laneE[0] - d) / CW.lw), 0, CW.laneE.length - 1);
+}
+export const entryRampId = () => MAP.role.abEntryRamp || 'r1';
+export function abStepOf() {
+  const r = MAP.role;
+  return r.abEntry ? { node: r.abEntry, out: r.exitRamp, ab: true } : { node: 'RE1', out: 'r2', ab: true };
+}
 function abCheck(dt) {
   const P = EX.P;
   const A = EX.ab;
-  const onRamp = P.loc && P.loc.e.oneway && P.loc.dist < P.loc.e.hw + 0.5 && (P.x < AB.accel[0] || P.x > AB.decel[1]);
-  if (onRamp || P.x < AB.x0 || P.x > AB.x1 || P.z > AB.zOuterE + 2.2 || P.z < AB.zMedE - 2.5) {
+  if (!CW.on) {
     A.zone = null;
     return null;
   }
-  const inAcc = P.x >= AB.accel[0] - 5 && P.x <= AB.accel[1] + AB.taper;
-  const inDec = P.x >= AB.decel[0] - AB.taper && P.x <= AB.decel[1] + 5;
-  const zone = P.z > AB.zEdgeE ? (inAcc || inDec ? 'aux' : 'shoulder') : P.z > AB.zLaneSep ? 0 : 1;
+  if (CW.chain && !(P.loc && CW.chain.includes(P.loc.e.id))) {
+    A.zone = null;
+    return null;
+  }
+  const F = CW.local(P.x, P.z);
+  const onRamp = P.loc && P.loc.e.oneway && P.loc.dist < P.loc.e.hw + 0.5 && (F.s < entryS() || F.s > CW.decel[1]);
+  if (onRamp || F.s < CW.s0 || F.s > CW.s1 || F.d > CW.dOuterE + 2.2 || F.d < CW.dMedE - 2.5) {
+    A.zone = null;
+    return null;
+  }
+  const inAcc = !!CW.accel && F.s >= CW.accel[0] - 5 && F.s <= CW.accel[1] + CW.taper;
+  const inDec = F.s >= CW.decel[0] - CW.taper && F.s <= CW.decel[1] + 5;
+  const zone = F.d > CW.dEdgeE ? (inAcc || inDec ? 'aux' : 'shoulder') : laneZone(F.d);
   const prev = A.zone;
   A.zone = zone;
-  if (Math.abs(P.v * Math.sin(P.h)) > 0.3) A.moveT = EX.t;
+  if (Math.abs(P.v * Math.sin(CW.localHeading(F.s, P.h))) > 0.3) A.moveT = EX.t;
   const st = EX.plan[0];
-  if (!st || !st.ab) EX.plan.unshift({ node: 'RE1', out: 'r2', ab: true });
-  const rank = { aux: -1, shoulder: -1, 0: 0, 1: 1 };
+  if (!st || !st.ab) EX.plan.unshift(abStepOf());
+  const rank = (z) => (typeof z === 'number' ? z : -1);
   if (prev != null && prev !== zone && prev !== 'shoulder' && zone !== 'shoulder') {
-    const side = rank[zone] > rank[prev] ? -1 : 1;
+    const side = rank(zone) > rank(prev) ? -1 : 1;
     const de = sideDe(side);
     const en = sideEn(side);
     const what = prev === 'aux' ? 'Einfädeln' : zone === 'aux' ? 'Ausfädeln' : 'Fahrstreifenwechsel';
@@ -1905,9 +1988,9 @@ function abCheck(dt) {
     const shr = shJudge(side, from, EX.t + LOOK_WIN.shAfter);
     if (shr) {
       let near = false;
-      const lz = zone === 'aux' ? AB.zAux : AB.laneE[zone];
+      const lz = zone === 'aux' ? CW.dAux : CW.laneE[zone];
       for (const c of TR.ab)
-        if (c.dir > 0 && Math.abs(c.z - lz) < 2.6 && c.x - P.x > -45 && c.x - P.x < 12) near = shSerious(shr);
+        if (c.dir > 0 && Math.abs(c.d - lz) < 2.6 && c.s - F.s > -45 && c.s - F.s < 12) near = shSerious(shr);
       exFault(
         'lcSh',
         near ? 2 : 1,
@@ -1958,16 +2041,18 @@ function abCheck(dt) {
   if (zone === 'shoulder' && P.v > 1)
     exFault('shoulder', 2, 'FP', 'Unzulässiges Befahren des Seitenstreifens', 'Drove on the hard shoulder', 10);
   const k = kmh(P.v);
-  const main = zone === 0 || zone === 1;
+  const main = typeof zone === 'number';
+  const right = main && zone > 0 ? CW.laneE[zone - 1] : CW.laneE[0];
   let rightFree = true;
   let passing = false;
   for (const c of TR.ab)
     if (c.dir > 0) {
-      const dx = c.x - P.x;
-      if (Math.abs(c.z - AB.laneE[0]) < 2.6 && dx > -25 && dx < 160) rightFree = false;
-      if (zone === 0 && Math.abs(c.z - AB.laneE[1]) < 1 && Math.abs(dx) < 6 && P.v - c.v > 3) passing = true;
+      const dx = c.s - F.s;
+      if (Math.abs(c.d - right) < 2.6 && dx > -25 && dx < 160) rightFree = false;
+      if (main && CW.laneE.some((d, k) => k > zone && Math.abs(c.d - d) < 1) && Math.abs(dx) < 6 && P.v - c.v > 3)
+        passing = true;
     }
-  if (tm('keepR', zone === 1 && rightFree && P.x < AB.decel[0] - 100, dt) > 12)
+  if (tm('keepR', main && zone > 0 && rightFree && F.s < CW.decel[0] - 100, dt) > 12)
     exFault(
       'keepR',
       1,
@@ -1978,7 +2063,7 @@ function abCheck(dt) {
     );
   if (passing && k > 60)
     exFault('passR', 2, 'VB', 'Unzulässiges Überholen auf der rechten Seite', 'Overtook on the right', 20);
-  if (tm('abslow', main && k < 80 && EX.leadGap > 80 && P.x > AB.accel[1] + 150 && P.x < AB.decel[0] - 80, dt) > 8)
+  if (tm('abslow', main && k < 80 && EX.leadGap > 80 && F.s > entryEnd() + 150 && F.s < CW.decel[0] - 80, dt) > 8)
     exFault(
       'abslow',
       1,
@@ -1987,7 +2072,7 @@ function abCheck(dt) {
       'Too slow on the Autobahn for no reason (below 80 km/h)',
       25,
     );
-  if (tm('abfast', k > 140, dt) > 4)
+  if (tm('abfast', k > 140 && CW.limitAt(F.s) === Infinity, dt) > 4)
     exFault(
       'abfast',
       1,
@@ -1996,18 +2081,37 @@ function abCheck(dt) {
       'Well above the recommended 130 km/h',
       30,
     );
-  const join = (P.x > 590 && P.x < 645) || (P.x > 2390 && P.x < 2450);
-  if (P.z - 0.9 < AB.zMedE - 0.4) exCrash('rail', 'Mittelleitplanke berührt', 'Hit the central barrier');
-  else if (!join && P.z + 0.9 > (zone === 'aux' ? -686.3 : AB.zOuterE) + 1.1)
+  if (prev === 'aux' && zone === 'shoulder' && CW.accel && F.s > CW.accel[1])
+    exFault(
+      'auxend',
+      2,
+      'GA',
+      'Einfädelungsstreifen bis zum Ende befahren, ohne einzufädeln',
+      'The acceleration lane ended without merging',
+      10,
+    );
+  if (CW.gore && zone === 'shoulder' && typeof prev === 'number' && F.s > CW.gore[0] && F.s < CW.gore[1])
+    exFault(
+      'gore',
+      2,
+      'FP',
+      'Sperrfläche oder durchgezogene Linie zur Ausfahrt überfahren',
+      'Crossed the hatched area or the solid line into the exit lane',
+      10,
+    );
+  const join = CW.joins.some(([s0, s1]) => F.s > s0 && F.s < s1);
+  if (F.d - 0.9 < CW.dMedE - 0.4) exCrash('rail', 'Mittelleitplanke berührt', 'Hit the central barrier');
+  else if (!join && F.d + 0.9 > (zone === 'aux' ? CW.dAuxOuter : CW.dOuterE) + 1.1)
     exCrash('rail', 'Leitplanke berührt', 'Hit the crash barrier');
-  if (!A.exitSaid && P.x > 1650 && P.x < AB.decel[0]) {
+  if (!A.exitSaid && F.s > CW.exitCall && F.s < CW.decel[0]) {
     A.exitSaid = true;
     exSay('Bitte verlassen Sie die Autobahn an der nächsten Ausfahrt.', 'Please take the next exit.', '↱');
   }
-  if (main && P.x > AB.decel[1] + 45) {
+  if (main && F.s > CW.decel[1] + 45) {
     A.exitSaid = false;
     A.zone = null;
-    EX.teleport = { x: 1700, z: AB.laneE[0], h: 0, v: ms(100), clear: 90 };
+    const back = CW.world(CW.backTo, CW.laneE[0]);
+    EX.teleport = { x: back.x, z: back.z, h: CW.worldHeading(CW.backTo, 0), v: ms(100), clear: 90 };
     exSay(
       'Ausfahrt verpasst. Ich setze Sie vor die Ausfahrt zurück.',
       'You missed the exit. I am putting you back before it.',
@@ -2846,6 +2950,7 @@ export function exStep(dt) {
     }
     const myTurn = P.inTL ? 'left' : 'straight';
     EX.tlAt = { node: n, v: P.inTL };
+    EX.lnAt = { node: n, ln: P.ln || 0, n: (P.e.lanes && P.e.lanes[P.dir] && P.e.lanes[P.dir].length) || 1 };
     if (n.gp === P.e.id && P.v < 0.25 && P.apDist < 4 && P.apDist > -1.2) EX.gpStop = n;
     else if (EX.gpStop && EX.gpStop !== n) EX.gpStop = null;
     const dt = EX.dtNow;
