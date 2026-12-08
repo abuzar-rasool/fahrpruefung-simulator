@@ -8,8 +8,8 @@ import { EX, emergencyStopCommanded, exInit, exLeftRoad, exLook, exSay, exStep, 
 import { CAR, P, WHEEL_MAX, gearboxStep, playerReset, playerStep } from './player.js';
 import { kerbGuardFor, turnCurvatureFor } from './keyassist.js';
 import { kerbResist, onPavement } from './kerb.js';
-import { onYard } from '../core/kerbs.js';
 import { TR, trafficInit, trafficStep, updatePlayerNav } from './traffic.js';
+import { onYard } from '../core/kerbs.js';
 
 export const OFF_ROAD_SECONDS = 3;
 export const STUCK_SECONDS = 5;
