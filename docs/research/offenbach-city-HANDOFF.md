@@ -149,6 +149,32 @@ Helpers: `test/helpers/fingerprint.js`, `test/helpers/fidelity.js`. Real towns a
   route; 6 of Offenbach seeds 1–40 get another gb street, seeds 1 and 2 are unchanged). At a bend (2-arm node)
   there is no left-lane approach path and no Einordnen check.
 
+## Status 8 December 2026, later: the Hanau test-bot faults traced
+
+On 8cc40c3 the test bot gives Hanau 1–2 five `kerbTouch` and one `followQ` fault; `main` 74b9a33 gives three
+`kerbTouch` (seed 2 on `main` does not finish: it is still driving at 2400 s). Each fault was traced with the car's
+pose, the bot's reference line and the corner fit of `js/core/kerbs.js` (design car sweep, overlap against the goal
+`need` = −0.18 m):
+
+| Fault | Where | Fit margin at the corner | Bot off its line | Class |
+|---|---|---|---|---|
+| `kerbTouch` q119, 584 s (seed 1) | after the bend Q115 at the end of the exit link n1 (same place as `main` Q42) | no corner; the lane line keeps 0.70 m | 0.40 m, about 10° off after the kinks of n1 | a: bot |
+| `followQ` q77, 750 s (seed 1) | after the pass node Q93 (lane count changes, new on this branch) | – | – | bot: the lead search (`BOT.ahead`) stops at the end of the lane when the next node is a pass node and not a plan step, so it does not see a car standing 8 m past Q93 |
+| `kerbTouch` q61, 1121 s (seed 1) and 1105 s (seed 2) | left turn q63 → q61 at Q41 (same junction as `main` Q19, which `main`'s routes do not drive) | −0.66 m: no fit within 2 m / 0.75 m; the line's tightest radius is 3.15 m, the design car needs 3.9 m | 0.23 m | b: line |
+| `kerbTouch` q67, 1212 s (seed 1) | Q45, corner q67/q69 | +0.06 m | 0.77 m, rear wheel cuts the corner | a: bot |
+| `kerbTouch` q65, 1227 s (seed 2) | Q44, corners next to q65 | +0.05 / +0.07 m | 0.78 m, rear wheel cuts the corner | a: bot |
+
+`main`'s three faults are the same rear-wheel pattern as q67 and q65 (bot 0.6–0.73 m off its line).
+
+Tried for the class-b fault and **not committed**: real-town turns whose quadratic Bézier is tighter than the design
+car take a straight piece and a circular arc (`filletPath` in `makeConn`, not on dead streets). Q41 then gets a fit
+(margin +0.003 m), the corners without a fit drop from 9 to 7 (Hanau) and 16 to 13 (Offenbach), Offenbach routes
+(seeds 1–40) and fidelity are unchanged, Hanau seeds 23, 24, 35 take another right turn at Q28. But the Hanau bot got
+worse: the touch at Q41 moved onto the pushed corner kerb (0.05 m, bot only 0.12 m off its line), and seed 1 got
+two new collisions (q62 1141 s, q67 1350 s). Open: a line that the car can drive at Q41 **and** a corner kerb with
+more than a few millimetres of margin; the 2 m / 0.75 m limit of the corner fit (crossings and signs stay on the
+pavement) cannot be raised without an owner decision.
+
 ## Next steps (in order) and what "done" means
 
 | Step | Done when (fidelity gates) |
