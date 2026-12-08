@@ -625,6 +625,9 @@ export function citySignals(net, signals, within) {
 
 const away = (e, id) => (e.a === id ? e.pts : e.pts.slice().reverse());
 
+const centreStrip = (m, nl) =>
+  m.kind === 'main' && (Math.max(nl[0], nl[1]) < 2 || m.leftA || m.leftB) ? LANE.main : 0;
+
 export function laneEnds(net) {
   let moved = 0;
   for (const [id, list] of net.incidence()) {
@@ -635,9 +638,11 @@ export function laneEnds(net) {
       const L = dist(mp[0], mp[1]) || 1;
       const d = { x: (mp[1].x - mp[0].x) / L, z: (mp[1].z - mp[0].z) / L };
       const right = { x: -d.z, z: d.x };
-      const lw = LANE[m.kind];
       const nl = m.nl || [1, 1];
-      const cs = m.gap ? Math.min(12, Math.max(0, m.gap - ((nl[0] + nl[1]) * lw) / 2)) : 0;
+      const lw = Math.max(nl[0], nl[1]) > 1 ? Math.min(LANE[m.kind], 3) : LANE[m.kind];
+      const cs = m.gap ? Math.min(12, Math.max(0, m.gap - ((nl[0] + nl[1]) * lw) / 2)) : centreStrip(m, nl);
+      const mid = nl[0] !== nl[1] && !cs ? (lw * (nl[1] - nl[0])) / 2 : 0;
+      const midR = m.a === id ? mid : -mid;
       for (const h of list) {
         if (h === m || !h.ow || h.name !== m.name || polyLen(h.pts) < 30) continue;
         const hp = away(h, id);
@@ -647,7 +652,8 @@ export function laneEnds(net) {
         const k = (m.a === id) === !outgoing ? 0 : 1;
         const side = outgoing ? -1 : 1;
         const off = cs / 2 + (lw * Math.max(1, nl[k])) / 2;
-        const at = (s) => ({ x: n.x - d.x * s + right.x * off * side, z: n.z - d.z * s + right.z * off * side });
+        const lat = off * side + midR;
+        const at = (s) => ({ x: n.x - d.x * s + right.x * lat, z: n.z - d.z * s + right.z * lat });
         const rest = hp.slice(1).filter((p) => dist(p, n) > 12);
         if (!rest.length) continue;
         const pts = [hp[0], at(6), at(11), ...rest];
@@ -849,13 +855,13 @@ export function buildCityNet(read, inside, town, data, log = () => {}) {
   log(`  tidy: ${net.nodes.size} nodes, ${net.edges.length} edges (${Date.now() - t0} ms)`);
   log(`  ${lightPairs(net, read.signals)} signal pairs across a median joined`);
   log(`  ${splitRepeats(net)} pass nodes split loops and repeated streets`);
+  markLefts(net, read.lefts, 35);
   laneEnds(net);
   log(`  ${laneStarts(net)} branches start on the lane they continue`);
   const junctions = citySignals(net, read.signals, 30);
   const lone = read.signals.filter((p) => !junctions.some((n) => dist(n, p) < 30));
   for (const l of town.lights || []) nearestNode(net, proj(l.lat, l.lon), 40).sig = true;
   const site = town.site ? attachCitySite(net, town, data, proj) : null;
-  markLefts(net, read.lefts, 35);
   return { net, site, lone };
 }
 

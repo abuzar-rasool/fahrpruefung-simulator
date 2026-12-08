@@ -376,7 +376,7 @@ export function exitFull(v, c) {
   if (!c || c.bike || !c.out || c.node.type === 'roundabout' || c.node.type === 'pass') return false;
   const len = v.len || 4.3;
   const room = exitRoom(c, v);
-  return room < len + 1.5 || standsOnZebra(c, room, len);
+  return room < len + (MAP.info.city ? 3.5 : 1.5) || standsOnZebra(c, room, len);
 }
 
 function waitForRoom(v, c, dt) {
@@ -497,7 +497,7 @@ export function mustWait(v, n, c, front, dt, room = true) {
       apD = W.conn.poly.len - W.s + laneOf(W, W.conn.out, W.conn.outIdx).len - W.len / 2;
       apC = (n.connMap[W.conn.out.id] || []).find((x) => yieldsTo(c, x)) || null;
     }
-    if (!apC && MAP.info.city && W.apNode && W.apNode.type === 'pass' && W.apConn && !W.conn) {
+    if (!apC && MAP.info.city && W.v > 1 && W.apNode && W.apNode !== n && W.apConn && !W.conn) {
       const o = W.apConn.out;
       if (endNode(o, W.apConn.outIdx) === n) {
         apD = W.apDist + (o.core ? o.core.len : o.len);
@@ -1613,6 +1613,7 @@ function abPlayer() {
   if (!P || !CW.on) return null;
   const F = CW.local(P.x, P.z);
   if (F.s < CW.s0 || F.s > CW.s1 || F.d < CW.dMedE - 1.5 || F.d > CW.dOuterE + 2) return null;
+  if (CW.chain && P.e && !P.jx && F.s > CW.decel[0] && !CW.chain.includes(P.e.id)) return null;
   return { P, s: F.s, d: F.d, v: P.v, len: P.len, isPlayer: true, h: CW.localHeading(F.s, P.h) };
 }
 function abLaneFree(c, L, P) {

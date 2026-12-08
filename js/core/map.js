@@ -1068,12 +1068,6 @@ export function buildMap() {
   }
   return M;
 }
-function splitHalf(n, e, leaving) {
-  if (e.oneway || n.arms.length !== 3) return null;
-  const others = n.arms.filter((a) => a.e !== e);
-  if (!others.every((a) => a.e.oneway && a.e.street === e.street)) return null;
-  return others.find((a) => a.end === (leaving ? 1 : 0)) || null;
-}
 const CORE_MIN = 6;
 function fitShortTrims(M) {
   for (const e of M.edgeList) {
@@ -1195,7 +1189,7 @@ function buildGraph() {
       const outer = e.oneway ? (e.lw * (wide - 1)) / 2 : e.cs / 2 + e.band - e.lw / 2;
       const along = (idx, d) => (idx === 0 ? core.offset(d) : core.reversed().offset(d));
       const meet = (n, leaving) => {
-        const f = n.arms.length === 2 ? n.arms.find((a) => a.e !== e) : M.info.city ? splitHalf(n, e, leaving) : null;
+        const f = n.arms.length === 2 ? n.arms.find((a) => a.e !== e) : null;
         if (!f) return 0;
         const own = laneOff(e);
         if (!f.e.nl) return laneOff(f.e) - own;

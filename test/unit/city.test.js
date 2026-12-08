@@ -149,16 +149,20 @@ test('lanes of a street that splits into two one-way halves stay on its carriage
     );
     assert.ok(streets.length >= 10, `${streets.length} streets`);
     for (const e of streets)
-      for (const ln of e.lanes.flat())
-        for (let s = 0; s <= ln.len; s += 2) {
-          const q = ln.at(s);
-          const at = e.poly.project(q.x, q.z);
-          const end = splitEnd(e, e.na) && e.na.arms.length === 3 ? at.s : e.len - at.s;
-          if (end > 30) continue;
-          const d = Math.abs(at.d);
-          assert.ok(d <= e.hw - e.lw / 2 + 0.05, `${e.id} lane at ${d.toFixed(2)} m, kerb at ${e.hw}`);
-          assert.ok(d >= e.cs / 2 + e.lw / 2 - 0.05, `${e.id} lane at ${d.toFixed(2)} m in the median`);
-        }
+      e.lanes.forEach((ls, idx) =>
+        ls.forEach((ln) => {
+          for (let s = 0; s <= ln.len; s += 2) {
+            const q = ln.at(s);
+            const at = e.poly.project(q.x, q.z);
+            const end = splitEnd(e, e.na) && e.na.arms.length === 3 ? at.s : e.len - at.s;
+            if (end > Math.min(30, e.len / 2)) continue;
+            const kerb = e.hw - e.lw / 2;
+            const fromDivider = (idx === 0 ? 1 : -1) * (at.d - (e.mid || 0)) - e.cs / 2 - e.lw / 2;
+            assert.ok(Math.abs(at.d) <= kerb + 0.01, `${e.id} lane at ${at.d.toFixed(2)} m, kerb at ${e.hw}`);
+            assert.ok(fromDivider >= -0.01, `${e.id} lane ${fromDivider.toFixed(2)} m into the centre strip`);
+          }
+        }),
+      );
   } finally {
     close();
   }
