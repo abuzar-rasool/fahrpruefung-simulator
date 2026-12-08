@@ -8,7 +8,7 @@ import { AP, apGaze, apStart, apStep } from './autopilot.js';
 import { EX, emergencyStopCommanded, exInit, exLeftRoad, exLook, exSay, exStep, offRoadMargin } from './examiner.js';
 import { CAR, P, WHEEL_MAX, gearboxStep, playerReset, playerStep } from './player.js';
 import { kerbGuardFor, turnCurvatureFor } from './keyassist.js';
-import { kerbResist, onPavement } from './kerb.js';
+import { kerbResist, liveCorners, onPavement } from './kerb.js';
 import { TR, trafficInit, trafficStep, updatePlayerNav } from './traffic.js';
 
 export const OFF_ROAD_SECONDS = 3;
@@ -36,6 +36,7 @@ function clearAround(x, z, r) {
 
 export function startSimDrive(mode, keepConditions = false) {
   buildMap();
+  if (MAP.info.city) for (const st of MAP.route) if (MAP.nodes[st.node]) liveCorners(MAP.nodes[st.node]);
   if (!keepConditions) rollConditions();
   TR.density = +SIM.cond.dens;
   const e = MAP.edges[START.edge];
@@ -130,6 +131,7 @@ export function driveStep(dt, ctl, looks) {
 
 function nearAutobahn() {
   if (EX.ab.zone != null) return true;
+  if (MAP.info.city) return false;
   const F = CW.local(P.x, P.z);
   return F.s > CW.accel[0] && F.s < CW.decel[1] && F.d < CW.dOuterE + 3 && F.d > CW.dMedE - 3;
 }

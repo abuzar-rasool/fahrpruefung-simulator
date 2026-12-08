@@ -1,7 +1,7 @@
 import { Poly, TAU, bezC, bezQ, clamp, hyp, lineX, mulberry32, wrapPi } from './util.js';
 import { SIM } from './state.js';
 import { TOWNS } from '../data/towns.js';
-import { planKerbs } from './kerbs.js';
+import { cornerFits, planKerbs } from './kerbs.js';
 import { CW } from './carriageway.js';
 import { gridAt, gridNear, mapGrids } from './grid.js';
 
@@ -22,7 +22,13 @@ const KIND = {
   main: { lw: 3.25, bike: 1.85, sw: 2.2, limit: 50, town: true, center: true, cs: 3.25 },
   land: { lw: 3.5, bike: 0, sw: 0, limit: 100, town: false, center: true, edgeLine: true },
   ramp: { lw: 4.5, bike: 0, sw: 0, limit: 100, town: false, oneway: true, edgeLine: true, noAI: true },
+  motorway: { lw: 3.75, bike: 0, sw: 0, limit: 130, town: false, oneway: true, edgeLine: true, noAI: true },
 };
+export const CITY = { region: 3000, picks: 1500, orders: 8, graphs: {} };
+export const cityGraphUrl = (id) => `towns/${id}/v1/graph.json`;
+export function setCityGraph(T) {
+  CITY.graphs[T.id] = T;
+}
 export const RB = { island: 6, rc: 9.5, outer: 13, trim: 17, delta: 0.5 };
 const RBM = { island: 3.0, rc: 6.7, outer: 9.8, trim: 13.5, delta: 0.55, mini: true };
 const SIG = { cycle: 40 };
@@ -52,12 +58,17 @@ export function townFromSearch(search) {
 }
 export function realTown() {
   const id = MAP.town || (SIM.opt && SIM.opt.town);
+  if (MAP.city && CITY.graphs[id]) return CITY.graphs[id];
   return TOWNS.find((t) => t.id === id) || null;
+}
+export function cityFromSearch(search) {
+  return /[?&]city=1\b/.test(search || '');
 }
 
 export function pinTown(search, opt) {
   MAP.seed = seedFromSearch(search);
   MAP.town = townFromSearch(search) || opt.town || 'auto';
+  MAP.city = cityFromSearch(search) && MAP.town !== 'auto';
   MAP.styleChoice = opt.townStyle || 'auto';
 }
 
@@ -583,12 +594,90 @@ function easeBends(pts, minR) {
   out.push(p[p.length - 1]);
   return out;
 }
+function incidenceOf(M) {
+  const map = new Map();
+  for (const e of M.edgeList)
+    for (const id of [e.a, e.b]) {
+      if (!map.has(id)) map.set(id, []);
+      map.get(id).push(e);
+    }
+  return (id) => map.get(id) || [];
+}
+function pointsOf(T, [a, b, , , , , sh]) {
+  const pts = [{ x: T.nodes[a][0], z: T.nodes[a][1] }];
+  for (let k = 0; k + 1 < sh.length; k += 2) pts.push({ x: sh[k], z: sh[k + 1] });
+  pts.push({ x: T.nodes[b][0], z: T.nodes[b][1] });
+  return pts;
+}
+function nearOn(p, pts) {
+  let best = { i: 1, d: Infinity };
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1];
+    const ex = pts[i].x - a.x;
+    const ez = pts[i].z - a.z;
+    const t = clamp(((p.x - a.x) * ex + (p.z - a.z) * ez) / (ex * ex + ez * ez || 1), 0, 1);
+    const d = hyp(p.x - a.x - ex * t, p.z - a.z - ez * t);
+    if (d < best.d) best = { i, d };
+  }
+  return best;
+}
+const SITE_JOIN = { gate: 3, along: 8, share: 0.75 };
+function alongShare(pts, line) {
+  let on = 0;
+  let all = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const L = hyp(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
+    for (let s = 0; s < L; s += 2) {
+      const p = {
+        x: pts[i - 1].x + ((pts[i].x - pts[i - 1].x) * s) / L,
+        z: pts[i - 1].z + ((pts[i].z - pts[i - 1].z) * s) / L,
+      };
+      all++;
+      if (nearOn(p, line).d < SITE_JOIN.along) on++;
+    }
+  }
+  return all ? on / all : 0;
+}
+function siteJoined(T) {
+  const list = T.edges.map((e, i) => ({ id: 'q' + i, i, e }));
+  if (!T.gate) return list;
+  const gp = { x: T.gate[0], z: T.gate[1] };
+  let g = 0;
+  T.nodes.forEach(([x, z], k) => {
+    if (hyp(x - gp.x, z - gp.z) < hyp(T.nodes[g][0] - gp.x, T.nodes[g][1] - gp.z)) g = k;
+  });
+  const touches = ({ e }) => e[0] === g || e[1] === g;
+  const copies = list.filter((q) => q.e[3] & 8 && !(q.e[3] & 32) && touches(q));
+  const street = list.find(
+    (q) =>
+      !(q.e[3] & 8) &&
+      !touches(q) &&
+      nearOn(gp, pointsOf(T, q.e)).d < SITE_JOIN.gate &&
+      copies.every((c) => alongShare(pointsOf(T, c.e), pointsOf(T, q.e)) >= SITE_JOIN.share),
+  );
+  if (!street || !copies.length) return list;
+  const pts = pointsOf(T, street.e);
+  const cut = nearOn(gp, pts).i;
+  const flat = (ps) => ps.flatMap((p) => [p.x, p.z]);
+  const [a, b, kind, f, limit, name] = street.e;
+  const first = { id: street.id, i: street.i, e: [a, g, kind, f, limit, name, flat(pts.slice(1, cut))] };
+  const second = { id: street.id + 'g', i: street.i, e: [g, b, kind, f, limit, name, flat(pts.slice(cut, -1))] };
+  return list.flatMap((q) => (q === street ? [first, second] : copies.includes(q) ? [] : [q]));
+}
 function realLayout(T, seed, h) {
   const M = MAP;
-  const { R, rr, ch, shuf, N, E, inc } = h;
+  const city = !T.link;
+  const { R, rr, ch, shuf, N, E } = h;
   const F = mulberry32(hashText(T.id));
-  T.nodes.forEach(([x, z, f], i) => N('Q' + i, x, z, f & 4 ? { type: 'deadend', real: true } : { real: true }));
-  T.edges.forEach(([a, b, kind, f, limit, name, sh], i) => {
+  const list = city ? siteJoined(T) : T.edges.map((e, i) => ({ id: 'q' + i, i, e }));
+  const used = new Set(list.flatMap(({ e }) => [e[0], e[1]]));
+  T.nodes.forEach(([x, z, f], i) => {
+    if (used.has(i)) N('Q' + i, x, z, f & 4 ? { type: 'deadend', real: true } : { real: true });
+  });
+  const parts = new Map();
+  for (const { id, i } of list) parts.set(i, (parts.get(i) || []).concat(id));
+  const partsOf = (i) => (parts.get(i) || []).map((id) => M.edges[id]);
+  list.forEach(({ id, e: [a, b, kind, f, limit, name, sh] }) => {
     const raw = [{ x: T.nodes[a][0], z: T.nodes[a][1] }];
     for (let k = 0; k + 1 < sh.length; k += 2) raw.push({ x: sh[k], z: sh[k + 1] });
     raw.push({ x: T.nodes[b][0], z: T.nodes[b][1] });
@@ -600,20 +689,35 @@ function realLayout(T, seed, h) {
     if (f & 16) o.exit = true;
     if (f & 32) Object.assign(o, { lot: true, sw: 0 });
     if (f & 64) o.apart = true;
-    E('q' + i, 'Q' + a, 'Q' + b, kind, o);
+    if (f & 128) Object.assign(o, { dead: true, noAI: true, private: true });
+    if (f & 256) o.slip = true;
+    if (city && !limit) Object.assign(o, { limit: KIND[kind].limit, noLimit: true });
+    E(id, 'Q' + a, 'Q' + b, kind, o);
   });
-  const exit = 'Q' + T.exit;
-  const link = [];
-  for (let k = 0; k + 3 < T.link.length; k += 2) link.push({ x: T.link[k], z: T.link[k + 1] });
-  const top = { x: T.link[T.link.length - 2], z: T.link[T.link.length - 1] };
-  N('K30', top.x, top.z);
-  const into = inc(exit)[0];
-  E('n1', exit, 'K30', 'town', { shape: link });
-  addCountry(N, E, top.x, 'K30');
+  let into = null;
+  if (!city) {
+    const exit = 'Q' + T.exit;
+    const link = [];
+    for (let k = 0; k + 3 < T.link.length; k += 2) link.push({ x: T.link[k], z: T.link[k + 1] });
+    const top = { x: T.link[T.link.length - 2], z: T.link[T.link.length - 1] };
+    N('K30', top.x, top.z);
+    into = h.inc(exit)[0];
+    E('n1', exit, 'K30', 'town', { shape: link });
+    addCountry(N, E, top.x, 'K30');
+  }
+  const inc = city ? incidenceOf(M) : h.inc;
+  const startP = { x: T.start[0], z: T.start[1] };
+  const centreOf = (e) => ({ x: (M.nodes[e.a].x + M.nodes[e.b].x) / 2, z: (M.nodes[e.a].z + M.nodes[e.b].z) / 2 });
+  const inRegion = (e) => {
+    if (!city) return true;
+    const c = centreOf(e);
+    return hyp(c.x - startP.x, c.z - startP.z) < CITY.picks;
+  };
 
   const rank = (e) => (e.kind === 'main' ? 3 : e.kind === 'zone' ? (e.vb ? 0 : 1) : 2);
   T.nodes.forEach(([, , f], i) => {
     const n = M.nodes['Q' + i];
+    if (!n) return;
     const es = inc(n.id);
     if (!(f & 1) || es.length < 3) return;
     let best = null;
@@ -636,7 +740,9 @@ function realLayout(T, seed, h) {
     });
   });
   for (const [i, end] of T.lefts || []) {
-    const e = M.edges['q' + i];
+    const ps = partsOf(i);
+    const e = end === 0 ? ps[ps.length - 1] : ps[0];
+    if (!e) continue;
     const n = M.nodes[end === 0 ? e.b : e.a];
     if (n.type !== 'light' || e.oneway || !e.cs) continue;
     n.leftIn = (n.leftIn || []).concat(e.id);
@@ -646,8 +752,8 @@ function realLayout(T, seed, h) {
 
   const twoWay = (e) => !e.oneway && !e.vb && !e.dead;
   const through = (e) => inc(e.a).length > 1 && inc(e.b).length > 1;
-  const plainZ = () => M.edgeList.filter((e) => e.kind === 'zone' && twoWay(e) && !e.res && /^q/.test(e.id));
-  const startP = { x: T.start[0], z: T.start[1] };
+  const plainZ = () =>
+    M.edgeList.filter((e) => e.kind === 'zone' && twoWay(e) && !e.res && /^q/.test(e.id) && inRegion(e));
   const lot = M.edgeList.find((e) => e.lot);
   const startE =
     lot ||
@@ -677,13 +783,14 @@ function realLayout(T, seed, h) {
   ];
   parkE.res = 'park';
   const oneways = M.edgeList.filter(
-    (e) => /^q/.test(e.id) && e.oneway && e.kind === 'zone' && !e.dead && shapeLen(e) > 60,
+    (e) => /^q/.test(e.id) && e.oneway && e.kind === 'zone' && !e.dead && shapeLen(e) > 60 && inRegion(e),
   );
 
-  const school = T.schools.length ? T.schools[Math.floor(R() * T.schools.length)] : null;
+  const schools = city ? T.schools.filter(([x, z]) => hyp(x - startP.x, z - startP.z) < CITY.picks) : T.schools;
+  const school = schools.length ? schools[Math.floor(R() * schools.length)] : null;
   const schoolE = school
     ? M.edgeList
-        .filter((e) => /^q/.test(e.id) && e.kind !== 'main' && twoWay(e) && !e.res && shapeLen(e) > 96)
+        .filter((e) => /^q/.test(e.id) && e.kind !== 'main' && twoWay(e) && !e.res && shapeLen(e) > 96 && inRegion(e))
         .map((e) => [nearestOnShape(e, { x: school[0], z: school[1] }).dist, e])
         .sort((a, b) => a[0] - b[0])
         .map((q) => q[1])[0]
@@ -698,7 +805,9 @@ function realLayout(T, seed, h) {
     e = take();
     if (e) e.narrow = { s0: mid(e) - 3, s1: mid(e) + 3, side: ch(0.5) ? 1 : -1, van: true };
     const towns = shuf(
-      M.edgeList.filter((e) => e.kind === 'town' && twoWay(e) && !e.res && !e.school && shapeLen(e) > 110),
+      M.edgeList.filter(
+        (e) => e.kind === 'town' && twoWay(e) && !e.res && !e.school && shapeLen(e) > 110 && inRegion(e),
+      ),
     );
     const nSites = 1 + Math.floor(R() * 3);
     for (let i = 0; i < nSites; i++) {
@@ -709,13 +818,23 @@ function realLayout(T, seed, h) {
   }
   const lights = Object.values(M.nodes).filter((n) => n.type === 'light');
   const mains = shuf(
-    M.edgeList.filter((e) => e.kind === 'main' && twoWay(e) && !e.school && !e.narrow && shapeLen(e) > 110),
+    M.edgeList.filter(
+      (e) => e.kind === 'main' && twoWay(e) && !e.school && !e.narrow && shapeLen(e) > 110 && inRegion(e),
+    ),
   );
   if (mains[0]) mains[0].zebra = Math.round(mid(mains[0]) + 4);
   if (mains[1]) mains[1].bus = { s: Math.round(mid(mains[1])), side: 1 };
   for (const e of shuf(
     M.edgeList.filter(
-      (e) => e.kind === 'town' && twoWay(e) && !e.school && !e.narrow && !e.res && e.zebra == null && shapeLen(e) > 95,
+      (e) =>
+        e.kind === 'town' &&
+        twoWay(e) &&
+        !e.school &&
+        !e.narrow &&
+        !e.res &&
+        e.zebra == null &&
+        shapeLen(e) > 95 &&
+        inRegion(e),
     ),
   )) {
     const ends = ['a', 'b'].filter((k) => !lights.includes(M.nodes[e[k]]) && inc(e[k]).length >= 3);
@@ -727,7 +846,7 @@ function realLayout(T, seed, h) {
   {
     const sides = [];
     for (const n of Object.values(M.nodes)) {
-      if (n.type !== 'prio' || !inc(n.id).some((o) => o.kind === 'main')) continue;
+      if (n.type !== 'prio' || !inc(n.id).some((o) => o.kind === 'main') || !inc(n.id).every(inRegion)) continue;
       for (const e of inc(n.id))
         if (!n.prio.includes(e.id) && e.kind === 'zone' && !e.dead && !(e.oneway && e.a === n.id)) sides.push([n, e]);
     }
@@ -757,30 +876,32 @@ function realLayout(T, seed, h) {
     start: startE.id,
     park: parkE.id,
     gb: (gbE || parkE).id,
-    siren: 'l2',
+    siren: city ? null : 'l2',
     sirenDir: 1,
-    exitIn: { id: into.id, i: into.b === exit ? 0 : 1 },
+    exitIn: into ? { id: into.id, i: into.b === 'Q' + T.exit ? 0 : 1 } : null,
     oneway: oneways.length ? oneways[Math.floor(R() * oneways.length)].id : null,
   };
-  M.edges.l2.cond = { v: 70, when: 'wet' };
-  for (const [i, v, plate, late] of T.conds || []) M.edges['q' + i].cond = { v, when: 'day', plate, late: !!late };
-  const turnPockets = new Set((T.lefts || []).map(([i]) => 'q' + i));
-  for (const [i, fwd, back, bikeLane] of T.lanes || []) {
-    const e = M.edges['q' + i];
-    e.nl = [fwd, e.oneway ? 1 : back];
-    if (e.oneway && fwd > 1) e.lw = KIND[e.kind].lw;
-    if (e.oneway || Math.max(fwd, back) < 2) continue;
-    e.lw = Math.min(e.lw, 3);
-    e.bike = bikeLane ? KIND[e.kind].bike || 1.85 : 0;
-    if (!turnPockets.has(e.id)) e.cs = 0;
-  }
-  for (const [i, gap] of T.duals || []) {
-    const e = M.edges['q' + i];
-    const lanes = e.nl ? e.nl[0] + e.nl[1] : 2;
-    e.dual = true;
-    e.cs = clamp(gap - (lanes * e.lw) / 2, e.cs || 0, 12);
-  }
+  if (M.edges.l2) M.edges.l2.cond = { v: 70, when: 'wet' };
+  for (const [i, v, plate, late] of T.conds || [])
+    for (const e of partsOf(i)) e.cond = { v, when: 'day', plate, late: !!late };
+  const turnPockets = new Set((T.lefts || []).flatMap(([i]) => partsOf(i).map((e) => e.id)));
+  for (const [i, fwd, back, bikeLane] of T.lanes || [])
+    for (const e of partsOf(i)) {
+      e.nl = [fwd, e.oneway ? 1 : back];
+      if (e.oneway && fwd > 1) e.lw = KIND[e.kind].lw;
+      if (e.oneway || Math.max(fwd, back) < 2) continue;
+      e.lw = Math.min(e.lw, 3);
+      e.bike = bikeLane ? KIND[e.kind].bike || 1.85 : 0;
+      if (!turnPockets.has(e.id)) e.cs = 0;
+    }
+  for (const [i, gap] of T.duals || [])
+    for (const e of partsOf(i)) {
+      const lanes = e.nl ? e.nl[0] + e.nl[1] : 2;
+      e.dual = true;
+      e.cs = clamp(gap - (lanes * e.lw) / 2, e.cs || 0, 12);
+    }
   M.info = { mir: 1, cols: [], rows: [], rt: [], town: T.id, attribution: T.attribution };
+  if (city) Object.assign(M.info, { city: true, big: true });
   return true;
 }
 function addCountry(N, E, Xb, k30) {
@@ -866,7 +987,8 @@ function armDir(n, e) {
 function mapConnected() {
   const M = MAP;
   const inc = {};
-  const ok = (e) => e.kind !== 'ramp' && !e.lot;
+  const city = !!M.info.city;
+  const ok = (e) => e.kind !== 'ramp' && !e.lot && !(city && (e.dead || e.kind === 'motorway'));
   for (const e of M.edgeList) {
     (inc[e.a] = inc[e.a] || []).push(e);
     (inc[e.b] = inc[e.b] || []).push(e);
@@ -874,6 +996,19 @@ function mapConnected() {
   const st = [];
   const fwd = {};
   const rev = {};
+  let outs = null;
+  const portalsOut = () => {
+    if (outs) return outs;
+    outs = [];
+    for (const n of M.nodeList.length ? M.nodeList : Object.values(M.nodes)) {
+      const es = inc[n.id] || [];
+      if (es.length !== 1 || n.type === 'deadend' || !ok(es[0])) continue;
+      const e = es[0];
+      if (e.a === n.id) outs.push(e.id + '>');
+      else if (!e.oneway) outs.push(e.id + '<');
+    }
+    return outs;
+  };
   for (const e of M.edgeList)
     if (ok(e)) {
       st.push(e.id + '>');
@@ -884,7 +1019,9 @@ function mapConnected() {
     const f = s.endsWith('>');
     const n = f ? e.b : e.a;
     const out = (fwd[s] = []);
-    if (inc[n].length === 1) {
+    if (city && M.nodes[n].type !== 'deadend' && inc[n].length === 1) {
+      for (const p of portalsOut()) if (p !== e.id + (f ? '<' : '>')) out.push(p);
+    } else if (inc[n].length === 1) {
       if (!e.oneway) out.push(e.id + (f ? '<' : '>'));
     } else
       for (const o of inc[n])
@@ -905,24 +1042,75 @@ function mapConnected() {
         }
     return seen.size;
   };
+  if (city) return cityComponent(st, fwd, rev);
   return reach(fwd) === st.length && reach(rev) === st.length;
+}
+function cityComponent(st, fwd, rev) {
+  const M = MAP;
+  const walk = (g, s0) => {
+    const seen = new Set([s0]);
+    const q = [s0];
+    while (q.length)
+      for (const t of g[q.pop()] || [])
+        if (!seen.has(t)) {
+          seen.add(t);
+          q.push(t);
+        }
+    return seen;
+  };
+  let comp = new Set();
+  const tried = new Set();
+  for (const s0 of st) {
+    if (comp.size * 2 > st.length) break;
+    if (tried.has(s0)) continue;
+    const a = walk(fwd, s0);
+    const b = walk(rev, s0);
+    const both = new Set([...a].filter((x) => b.has(x)));
+    for (const x of both) tried.add(x);
+    if (both.size > comp.size) comp = both;
+  }
+  for (const s0 of st)
+    if (!comp.has(s0)) {
+      const e = M.edges[s0.slice(0, -1)];
+      e.cut = true;
+      e.noAI = true;
+    }
+  return comp.size >= st.length * 0.95;
 }
 
 export function buildMap() {
   const M = MAP;
   const town = realTown();
-  const styleKey = M.seed + '|' + (styleChoice() || 'auto') + '|' + (town ? town.id : '');
+  const styleKey = M.seed + '|' + (styleChoice() || 'auto') + '|' + (town ? town.id : '') + (M.city ? '|city' : '');
   if (M.built && M.builtKey === styleKey) return M;
   for (let at = 0; at < 30; at++) {
     if (generateMap(M.seed, at) && buildGraph() && genRoute(M.seed + at * 1000003, at < 20)) {
       M.info.attempt = at;
       planKerbs(M, cornerSites(M), START);
+      if (M.info.city) for (const st of M.route) if (M.nodes[st.node]) cornerFits(M.nodes[st.node]);
       M.builtSeed = M.seed;
       M.builtKey = styleKey;
       break;
     }
   }
   return M;
+}
+const CORE_MIN = 6;
+function fitShortTrims(M) {
+  for (const e of M.edgeList) {
+    const sum = e.trimA + e.trimB;
+    if (e.len - sum >= CORE_MIN || sum <= 0) continue;
+    const k = Math.max(0, e.len - CORE_MIN) / sum || 0;
+    const room = e.len - CORE_MIN > 0 ? k : (e.len * 0.4) / sum;
+    for (const n of [e.na, e.nb])
+      for (const a of n.arms)
+        if (a.e === e) {
+          a.trim *= room;
+          if (a.end === 0) e.trimA = a.trim;
+          else e.trimB = a.trim;
+        }
+    e.short = true;
+  }
 }
 function buildGraph() {
   const M = MAP;
@@ -1011,10 +1199,11 @@ function buildGraph() {
       n.rad = Math.max(n.rad, t);
     }
   }
+  if (M.info.city) fitShortTrims(M);
   for (const e of M.edgeList)
     if (e.zebraNear) e.zebra = Math.round(e.zebraNear === 'a' ? e.trimA + 11 : e.len - e.trimB - 11);
   for (const e of M.edgeList) {
-    if (e.len - e.trimA - e.trimB < 6) return false;
+    if (e.len - e.trimA - e.trimB < (e.short ? 0 : 6)) return false;
     const core = e.poly.slice(e.trimA, e.len - e.trimB);
     e.core = core;
     if (e.nl) {
@@ -1368,14 +1557,23 @@ export class OpenList {
 
 function genRoute(seed, retry) {
   const M = MAP;
+  const began = performance.now();
   const R = mulberry32((seed * 31337 + 7) | 0);
   const noise = {};
   const uses = {};
   const eN = (e, i) => (i === 0 ? e.nb : e.na);
   for (const e of M.edgeList) noise[e.id] = R();
   const spread = !!M.info.town;
+  const city = !!M.info.city;
+  const startAt = city ? M.edges[START.edge].poly.at(START.s) : null;
+  const usable = Uint8Array.from(M.edgeList, (e) => {
+    if (!city) return 1;
+    if (e.kind === 'motorway' || e.kind === 'ramp' || e.private || e.cut) return 0;
+    const p = e.poly.at(e.len / 2);
+    return hyp(p.x - startAt.x, p.z - startAt.z) < CITY.region ? 1 : 0;
+  });
   if (spread) {
-    const town = M.edgeList.filter((e) => /^q/.test(e.id));
+    const town = M.edgeList.filter((e, k) => /^q/.test(e.id) && usable[k]);
     const f = town[Math.floor(R() * town.length)].poly.at(0);
     const far = Math.max(...town.map((e) => hyp(e.poly.at(0).x - f.x, e.poly.at(0).z - f.z)));
     for (const e of town) {
@@ -1428,6 +1626,7 @@ function genRoute(seed, retry) {
         if (spread && n.type !== 'pass' && c.turn !== 'straight' && c.rmin < HAIRPIN) continue;
         if (c.turn !== 'straight' && n.type !== 'pass' && se.core.len < 36 && !se.apart) continue;
         const k = index.get(c.out) * 2 + c.outIdx;
+        if (!usable[k >> 1]) continue;
         relax(s, k, n.id, base[k >> 1] + (uses[c.out.id] || 0) * 60 + (c.turn === 'straight' ? 2 : 6));
       }
     }
@@ -1535,11 +1734,13 @@ function genRoute(seed, retry) {
   const n1 = M.edges.n1;
   const exitIn = M.role.exitIn || { id: 'v31', i: 1 };
   const b2 = M.edges[exitIn.id];
+  const autobahn = !!n1 && !!b2;
   const park = M.edges[M.role.park];
   const gb = M.edges[M.role.gb];
   const gp = pos(gb);
   const sd = (q) => hyp(M.nodes[q.node].x - gp.x, M.nodes[q.node].z - gp.z) * (0.8 + 0.4 * R());
   const sites = cornerSites(M)
+    .filter((q) => [q.A, q.B, q.S].every((id) => usable[index.get(M.edges[id])]))
     .map((q) => [sd(q), q])
     .sort((a, b) => a[0] - b[0])
     .map((x) => x[1]);
@@ -1604,11 +1805,13 @@ function genRoute(seed, retry) {
       }
     };
     phase(A);
-    go(edgeGoal(b2.id, exitIn.i));
-    go(edgeGoal(n1.id, 0));
-    go(edgeGoal('r1', 0));
-    go(edgeGoal(M.role.siren, M.role.sirenDir));
-    go(edgeGoal(n1.id, 1));
+    if (autobahn) {
+      go(edgeGoal(b2.id, exitIn.i));
+      go(edgeGoal(n1.id, 0));
+      go(edgeGoal('r1', 0));
+      go(edgeGoal(M.role.siren, M.role.sirenDir));
+      go(edgeGoal(n1.id, 1));
+    }
     phase(C);
     if (tasks.mid.includes('gb')) go(edgeGoal(gb.id), 'gb');
     if (tasks.last === 'rev') corner('rev', siteFor.rev);
@@ -1630,7 +1833,12 @@ function genRoute(seed, retry) {
     return { steps, tags, t, len, rep, score: t + rep * 4, side: cur.i === 0 ? 1 : -1 };
   };
   const orders = [];
-  for (let m = 0; m < 1 << must.length; m++) {
+  const masks = Array.from({ length: 1 << must.length }, (_, m) => m);
+  if (city && masks.length > CITY.orders) {
+    shuf(masks);
+    masks.length = CITY.orders;
+  }
+  for (const m of masks) {
     const A = must.filter((q, k) => (m >> k) & 1);
     const C = must.filter((q, k) => !((m >> k) & 1));
     const r = build(A, C);
@@ -1657,12 +1865,14 @@ function genRoute(seed, retry) {
   M.role.sites = [siteFor.turn, siteFor.rev].filter(Boolean);
   if (spread && retry && best.t > 30 * 60) return false;
   M.route = best.steps;
+  if (city) Object.assign(M.info, { routeMs: +(performance.now() - began).toFixed(1), routeOrders: masks.length });
   M.info.route = {
     min: +(best.t / 60).toFixed(1),
     km: +(best.len / 1000).toFixed(1),
     tags: best.tags.concat(
       ['lights', 'roundabout', 'rail', 'landstrasse', 'autobahn'].filter(
         (t) =>
+          (autobahn || (t !== 'rail' && t !== 'landstrasse' && t !== 'autobahn')) &&
           (t !== 'lights' || M.nodeList.some((n) => n.type === 'light')) &&
           (t !== 'roundabout' || M.nodeList.some((n) => n.type === 'roundabout')),
       ),

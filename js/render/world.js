@@ -1886,7 +1886,7 @@ export function buildWorld(scene) {
     fan(bat, n, pts, 0.0005);
   }
 
-  buildAutobahn(B);
+  if (!M.info.city) buildAutobahn(B);
   placeSigns();
   buildSignals();
 
@@ -2059,7 +2059,7 @@ export function buildWorld(scene) {
     poleM.setMatrixAt(i, d.matrix);
   });
   scene.add(poleM);
-  buildScenery(scene);
+  if (!M.info.city) buildScenery(scene);
   for (const job of kerbJobs) job();
   add(K.bay, bayMat);
   add(K.walk, walkMat);

@@ -1,5 +1,5 @@
 import { busEmit, busOn } from '../core/events.js';
-import { pinTown } from '../core/map.js';
+import { MAP, cityGraphUrl, pinTown, setCityGraph } from '../core/map.js';
 import { DT, SIM } from '../core/state.js';
 import { setRng } from '../core/util.js';
 import { AP, apStart } from '../sim/autopilot.js';
@@ -149,17 +149,24 @@ function boot() {
   renderKeys();
   bindInput();
   pinTown(location.search, SIM.opt);
-  startSimDrive('exam');
-  preload(loadProgress).then((result) => {
-    camApply();
-    loadKeyLayout();
-    seedUiInit();
-    loadDone(result);
-    if (result.failed.includes('world')) return;
-    if (!/[?&]go=/.test(location.search)) menuDemoStart(false);
-    busOn('menu', () => menuDemoStart(true));
-    requestAnimationFrame(frame);
-  });
+  const city = MAP.city
+    ? fetch(cityGraphUrl(MAP.town))
+        .then((r) => r.json())
+        .then(setCityGraph)
+    : Promise.resolve();
+  city
+    .then(() => startSimDrive('exam'))
+    .then(() => preload(loadProgress))
+    .then((result) => {
+      camApply();
+      loadKeyLayout();
+      seedUiInit();
+      loadDone(result);
+      if (result.failed.includes('world')) return;
+      if (!/[?&]go=/.test(location.search)) menuDemoStart(false);
+      busOn('menu', () => menuDemoStart(true));
+      requestAnimationFrame(frame);
+    });
 }
 if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', boot);
 else boot();
