@@ -22,6 +22,15 @@ function addLowered(e, s0, s1, side, kind) {
   e.lowered.push({ s0, s1, side, kind, h: KERB[kind] });
 }
 
+function addCrossing(e, s0, s1, side, kind) {
+  const gap = 2 * KERB.ramp;
+  const near =
+    e.na.real && e.lowered.find((k) => k.side === side && k.kind === kind && s0 < k.s1 + gap && s1 > k.s0 - gap);
+  if (!near) return addLowered(e, s0, s1, side, kind);
+  near.s0 = Math.min(near.s0, s0);
+  near.s1 = Math.max(near.s1, s1);
+}
+
 function exerciseZones(M, sites) {
   const zones = new Map();
   const keep = (e, n) => {
@@ -54,7 +63,7 @@ function crossingRamps(M, zones) {
       const kind = e.bike || e.bikeStreet ? 'bike' : 'ped';
       const half = CROSS_HALF[kind];
       if (s - half < e.trimA || s + half > e.len - e.trimB || inZones(zones, e, s - half, s + half)) continue;
-      for (const side of [1, -1]) addLowered(e, s - half, s + half, side, kind);
+      for (const side of [1, -1]) addCrossing(e, s - half, s + half, side, kind);
     }
   }
 }
