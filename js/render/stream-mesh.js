@@ -409,7 +409,7 @@ export function meshTile(job) {
   const decoded = job.decoded || [];
   const ground = tileGround(decoded, ox, oz, ox + size, oz + size);
   const extra = detail
-    ? tileDetail({ i, j, size, G, sign, parts: keptParts, realParts, ground, roads, keys, look })
+    ? tileDetail({ i, j, size, G, sign, parts: keptParts, realParts, ground, roads, keys, look, site: job.site })
     : { props: {}, trees: new Float32Array(0), drives: [] };
   const meshes = [];
   const shell = new Buf();
@@ -427,6 +427,8 @@ export function meshTile(job) {
     for (const q of g.idx) shell.idx.push(base + q);
   }
   if (detail && sign.n) meshes.push({ mat: 'sign', shadow: false, ...pack(sign, ox, oz, { seed: true }) });
+  if (detail && extra.yardSign && extra.yardSign.n)
+    meshes.push({ mat: 'yardSign', shadow: false, ...pack(extra.yardSign, ox, oz) });
   const blobs = farTrees(ground, nearRoadFor(roads, keys));
   treeBlobs(shell, blobs);
   const surf = { asph: new Buf(), zone: new Buf(), ab: new Buf() };

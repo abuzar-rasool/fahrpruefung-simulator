@@ -158,3 +158,14 @@ test('a near tile on an Offenbach street gets house fronts, lamps, trees and pav
   assert.ok(out.trees.length > 0, 'trees');
   assert.ok(out.meshes.some((m) => m.mat === 'walk'));
 });
+
+test('the tile with the test centre draws the yard apron, bays and PRÜFSTELLE signs', () => {
+  const at = graph.site.at;
+  const i = Math.floor(at[0] / STREAM_TILE);
+  const j = Math.floor(at[1] / STREAM_TILE);
+  const out = meshTile({ ...job(i, j, true), site: graph.site });
+  assert.ok(out.meshes.some((m) => m.mat === 'yardSign'));
+  const without = meshTile(job(i, j, true));
+  const plain = (r) => r.meshes.find((m) => m.mat === 'plain').idx.length;
+  assert.ok(plain(out) > plain(without), 'the apron and yard details add geometry');
+});

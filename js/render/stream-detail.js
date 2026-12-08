@@ -2,6 +2,8 @@ import { Poly, TAU, hyp, mulberry32 } from '../core/util.js';
 import { GROUND } from '../core/tiles.js';
 import { groundAreas, groundLines, wallSeed } from './lod2mesh.js';
 import { realFronts } from './fronts.js';
+import { siteModel } from './site.js';
+import { partBoxes } from './placement.js';
 
 export const DOOR_COLOURS = [0x5a3d2b, 0x2f4a3a, 0x7a2a22, 0x2d3b55, 0xe9e6df];
 export const BIN_COLOURS = [0x3a3d40, 0x3a3d40, 0x2c5fa8, 0x6b4a2e, 0xe8c516];
@@ -154,7 +156,7 @@ export function driveways(streets, ground, x0, z0, x1, z1) {
 }
 
 export function tileDetail(job) {
-  const { i, j, size, G, sign, parts, realParts, ground, roads, keys, look } = job;
+  const { i, j, size, G, sign, parts, realParts, ground, roads, keys, look, site } = job;
   const x0 = i * size;
   const z0 = j * size;
   const x1 = x0 + size;
@@ -206,6 +208,30 @@ export function tileDetail(job) {
     },
     { ground },
   );
+  let yardSign = null;
+  if (site && site.at && inTile(site.at[0], site.at[1])) {
+    const lotRoad = near.find((e) => e.lot);
+    const lot = lotRoad ? { ...lotRoad, hw: roads[lotRoad.ri].hw } : null;
+    const parkTrees = [];
+    yardSign = siteModel(
+      {
+        g: G.plain,
+        shared: G,
+        blds: [],
+        footprints,
+        footprint,
+        obst: [],
+        parkTrees,
+        M: { edgeList: near },
+        realBoxes: partBoxes(parts),
+        footprintFree,
+        put,
+      },
+      site,
+      lot,
+    );
+    for (const t of parkTrees) gardenTrees.push(t);
+  }
   const drives = driveways(near, ground, x0, z0, x1, z1);
   const kerbFree = (e, s, sd) => !drives.some((d) => d.ri === e.ri && d.side === sd && s > d.s0 - 1 && s < d.s1 + 1);
   const trees = [];
@@ -275,7 +301,7 @@ export function tileDetail(job) {
   }
   const packed = {};
   for (const [name, list] of Object.entries(props)) packed[name] = new Float32Array(list);
-  return { props: packed, trees: new Float32Array(trees), drives };
+  return { props: packed, trees: new Float32Array(trees), drives, yardSign };
 }
 
 function furniture(streets, inTile, put, kerbFree, lamps, footprintFree, R2, rr, pick, trees) {

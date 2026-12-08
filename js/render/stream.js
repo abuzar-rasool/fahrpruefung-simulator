@@ -15,6 +15,7 @@ import {
   shopGlowTile,
   shopSigns,
   shopTile,
+  signTexture,
   windowGlowTile,
   windowTile,
   wireTexture,
@@ -100,6 +101,7 @@ function materials(opts) {
     }
   }
   mats.clad = lambert({ vertexColors: true, map: claddingTile() });
+  mats.yardSign = lambert({ vertexColors: true, map: signTexture('PRÜFSTELLE') });
   const signs = shopSigns();
   signs.colorSpace = THREE.SRGBColorSpace;
   mats.sign = lambert({ vertexColors: true, map: signs });
@@ -223,6 +225,7 @@ export async function streamInit(scene, opts) {
     roads,
     nodes,
     look: opts.look || {},
+    site: graph.site || null,
   });
   if (opts.renderer && opts.camera) precompile(opts.renderer, scene, opts.camera);
   STREAM.on = true;
