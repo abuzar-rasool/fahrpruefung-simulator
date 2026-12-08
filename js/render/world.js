@@ -1866,6 +1866,11 @@ export function buildWorld(scene) {
     W3.signAtlas = ac;
     W3.signStats.real = names.filter((t) => signs[t].art.real).length;
     W3.signStats.kinds = names.length;
+    W3.signAt = (pick) => {
+      const t = names.find(pick);
+      const q = t && signs[t].q[0];
+      return q && { type: t, x: (q[0] + q[3]) / 2, z: (q[2] + q[4]) / 2, y: (q[1] + q[5]) / 2, nx: q[6], nz: q[7] };
+    };
     const bc = document.createElement('canvas');
     const half = packed ? 2 : 1;
     bc.width = ac.width / half;
