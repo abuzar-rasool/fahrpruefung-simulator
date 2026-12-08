@@ -6,7 +6,7 @@ const KEEP = 24;
 
 function load([a, b]) {
   const key = a + ',' + b;
-  if (!S.have.has(key)) return Promise.resolve({ parts: [], flags: [] });
+  if (!S.have.has(key)) return Promise.resolve({ parts: [], flags: [], ground: null });
   if (!S.cache.has(key))
     S.cache.set(
       key,
@@ -28,6 +28,8 @@ function buffersOf(result) {
   const out = [];
   for (const m of [...result.meshes, result.shell].filter(Boolean))
     for (const k of ['pos', 'nrm', 'uv', 'col', 'seed', 'idx']) if (m[k]) out.push(m[k].buffer);
+  for (const a of Object.values(result.props || {})) out.push(a.buffer);
+  if (result.trees) out.push(result.trees.buffer);
   return out;
 }
 
@@ -54,6 +56,8 @@ self.onmessage = async ({ data }) => {
       nodes: S.nodes,
       keys: S.index.get(data.i + ',' + data.j),
       detail: data.detail,
+      decoded,
+      look: S.look.trees != null ? S.look : undefined,
       walls: S.look.walls,
       roofs: S.look.roofs,
     });

@@ -1,6 +1,7 @@
 import { Color } from 'three';
 import { BUILDING_TILE, ON_ROAD } from '../core/tiles.js';
-import { GLOW_KINDS, LOD2_KINDS, ROOF_COLOURS, WALL_COLOURS, lod2Set, meshPart } from './lod2mesh.js';
+import { GLOW_KINDS, GeoB, LOD2_KINDS, LOOKS, ROOF_COLOURS, WALL_COLOURS, lod2Set, meshPart } from './lod2mesh.js';
+import { farTrees, nearRoadFor, tileDetail, tileGround } from './stream-detail.js';
 
 export const STREAM_TILE = 256;
 export const ROAD = { walkY: 0.13, kerbTop: 0.135, kerbW: 0.18, markY: 0.02, uv: 0.22 };
@@ -392,19 +393,30 @@ export function meshTile(job) {
   const mine = keys ? [...keys.roads] : [];
   const onRoad = roadTester(roads, mine);
   const G = lod2Set();
+  const sign = new GeoB();
+  const look = job.look || LOOKS.vorstadt;
   let kept = 0;
+  const keptParts = [];
+  const realParts = [];
   for (const { rec, flag } of parts) {
     const [, [x, z, hl, hw]] = rec;
     if (flag & ON_ROAD && onRoad(x, z) && hl * hw < 400) continue;
-    meshPart(G, rec, wallC, roofC);
+    const part = meshPart(G, rec, wallC, roofC);
+    if (part && part.fronts.length) realParts.push(part);
+    keptParts.push(rec);
     kept++;
   }
+  const decoded = job.decoded || [];
+  const ground = tileGround(decoded, ox, oz, ox + size, oz + size);
+  const extra = detail
+    ? tileDetail({ i, j, size, G, sign, parts: keptParts, realParts, ground, roads, keys, look })
+    : { props: {}, trees: new Float32Array(0), drives: [] };
   const meshes = [];
   const shell = new Buf();
   for (const k of LOD2_KINDS) {
     const g = G[k];
     if (!g.n) continue;
-    if (detail) meshes.push({ mat: k, shadow: true, ...pack(g, ox, oz, { seed: !!GLOW_KINDS[k] }) });
+    if (detail) meshes.push({ mat: k, shadow: k !== 'wire', ...pack(g, ox, oz, { seed: !!GLOW_KINDS[k] }) });
     const base = shell.n;
     for (let v = 0; v < g.n; v++)
       shell.v(g.pos[v * 3], g.pos[v * 3 + 1], g.pos[v * 3 + 2], {
@@ -414,6 +426,9 @@ export function meshTile(job) {
       });
     for (const q of g.idx) shell.idx.push(base + q);
   }
+  if (detail && sign.n) meshes.push({ mat: 'sign', shadow: false, ...pack(sign, ox, oz, { seed: true }) });
+  const blobs = farTrees(ground, nearRoadFor(roads, keys));
+  treeBlobs(shell, blobs);
   const surf = { asph: new Buf(), zone: new Buf(), ab: new Buf() };
   const walk = new Buf();
   const kerb = new Buf();
@@ -438,9 +453,11 @@ export function meshTile(job) {
         const a = side * r.hw;
         const b = side * (r.hw + ROAD.kerbW);
         const c = side * (r.hw + r.sw);
-        strip(kerb, core, Math.min(a, b), Math.max(a, b), ROAD.kerbTop, inTile);
         strip(walk, core, Math.min(b, c), Math.max(b, c), ROAD.walkY, inTile);
-        wall(kerbV, core, a, -0.02, ROAD.kerbTop, inTile);
+        for (const [piece, top] of kerbPieces(core, r, ri, side, extra.drives)) {
+          strip(kerb, piece, Math.min(a, b), Math.max(a, b), top, inTile);
+          wall(kerbV, piece, a, -0.02, top, inTile);
+        }
       }
     marks(white, r, core, inTile);
   }
@@ -448,7 +465,10 @@ export function meshTile(job) {
     const n = nodes[ni];
     const wide = n.arms.map((a) => roads[a.r]).sort((p, q) => q.hw - p.hw)[0];
     junctionPatch(shellRoad, n, roads, 0.004, tint[wide.surface]);
-    if (detail) junctionPatch(surf[wide.surface], n, roads, 0.004);
+    if (detail) {
+      junctionPatch(surf[wide.surface], n, roads, 0.004);
+      corners(walk, kerb, kerbV, n, roads);
+    }
   }
   if (detail) {
     for (const [k, b] of Object.entries(surf))
@@ -484,6 +504,8 @@ export function meshTile(job) {
   return {
     i,
     j,
+    props: extra.props,
+    trees: extra.trees,
     detail: !!detail,
     ox,
     oz,
@@ -540,4 +562,123 @@ export function signalHeads(roads, nodes) {
     }
   }
   return out;
+}
+
+function kerbPieces(core, r, ri, side, drives) {
+  const cut = drives
+    .filter((d) => d.ri === ri && d.side === side)
+    .map((d) => [d.s0 - r.trimA, d.s1 - r.trimA])
+    .sort((p, q) => p[0] - q[0]);
+  const L = lengthOf(core);
+  const out = [];
+  let at = 0;
+  for (const [a, b] of cut) {
+    const s0 = Math.max(at, a);
+    const s1 = Math.min(L, b);
+    if (s1 <= s0) continue;
+    if (s0 > at) out.push([slicePts(core, at, s0), ROAD.kerbTop]);
+    out.push([slicePts(core, s0, s1), 0.03]);
+    at = s1;
+  }
+  if (at < L) out.push([at > 0 ? slicePts(core, at, L) : core, ROAD.kerbTop]);
+  return out.filter(([p]) => p.length > 1);
+}
+
+function corners(walk, kerb, kerbV, n, roads) {
+  const arms = n.arms
+    .map((arm) => {
+      const r = roads[arm.r];
+      const d = armDir(r, arm.end);
+      const t = arm.end === 0 ? r.trimA : r.len - r.trimB;
+      const seg = arm.end === 0 ? slicePts(r.pts, t, t + 1) : slicePts(r.pts, t - 1, t).reverse();
+      return { r, d, at: seg[0], ang: Math.atan2(d.z, d.x) };
+    })
+    .filter((a) => a.at)
+    .sort((p, q) => p.ang - q.ang);
+  for (let k = 0; k < arms.length; k++) {
+    const A = arms[k];
+    const B = arms[(k + 1) % arms.length];
+    let gap = B.ang - A.ang;
+    if (gap <= 0) gap += Math.PI * 2;
+    if (gap > 3.4 || !A.r.sw || !B.r.sw) continue;
+    const right = (q) => ({ x: -q.d.z, z: q.d.x });
+    const left = (q) => ({ x: q.d.z, z: -q.d.x });
+    const curve = (oA, oB) => {
+      const ra = right(A);
+      const lb = left(B);
+      const p0 = { x: A.at.x + ra.x * oA, z: A.at.z + ra.z * oA };
+      const p2 = { x: B.at.x + lb.x * oB, z: B.at.z + lb.z * oB };
+      const den = A.d.x * B.d.z - A.d.z * B.d.x;
+      let c = { x: (p0.x + p2.x) / 2, z: (p0.z + p2.z) / 2 };
+      if (Math.abs(den) > 0.2) {
+        const t = ((p2.x - p0.x) * B.d.z - (p2.z - p0.z) * B.d.x) / den;
+        const q = { x: p0.x + A.d.x * t, z: p0.z + A.d.z * t };
+        if (hyp(q.x - n.x, q.z - n.z) < 40) c = q;
+      }
+      const out = [];
+      for (let k2 = 0; k2 <= 8; k2++) {
+        const t = k2 / 8;
+        const u = 1 - t;
+        out.push({
+          x: u * u * p0.x + 2 * u * t * c.x + t * t * p2.x,
+          z: u * u * p0.z + 2 * u * t * c.z + t * t * p2.z,
+        });
+      }
+      return out;
+    };
+    const inner = curve(A.r.hw, B.r.hw);
+    const edge = curve(A.r.hw + ROAD.kerbW, B.r.hw + ROAD.kerbW);
+    const outer = curve(A.r.hw + A.r.sw, B.r.hw + B.r.sw);
+    band(kerb, inner, edge, ROAD.kerbTop);
+    band(walk, edge, outer, ROAD.walkY);
+    for (let k2 = 1; k2 < inner.length; k2++) {
+      const a = kerbV.v(inner[k2 - 1].x, -0.02, inner[k2 - 1].z);
+      const b = kerbV.v(inner[k2].x, -0.02, inner[k2].z);
+      const c = kerbV.v(inner[k2].x, ROAD.kerbTop, inner[k2].z);
+      const d = kerbV.v(inner[k2 - 1].x, ROAD.kerbTop, inner[k2 - 1].z);
+      kerbV.tri(a, b, c);
+      kerbV.tri(a, c, d);
+    }
+  }
+}
+
+function band(buf, A, B, y) {
+  for (let k = 1; k < A.length; k++) {
+    const a0 = buf.v(A[k - 1].x, y, A[k - 1].z);
+    const b0 = buf.v(B[k - 1].x, y, B[k - 1].z);
+    const b1 = buf.v(B[k].x, y, B[k].z);
+    const a1 = buf.v(A[k].x, y, A[k].z);
+    buf.tri(a0, b0, b1);
+    buf.tri(a0, b1, a1);
+  }
+}
+
+const LEAF = [new Color(0x4d6b38), new Color(0x5b7a40), new Color(0x46603a)];
+const TRUNK = new Color(0x5a4636);
+
+function treeBlobs(buf, list) {
+  for (let k = 0; k + 2 < list.length; k += 3) {
+    const x = list[k];
+    const z = list[k + 1];
+    const s = list[k + 2] * (0.85 + ((((x * 7.3 + z * 3.1) % 1) + 1) % 1) * 0.4);
+    const leaf = LEAF[Math.abs(Math.floor(x + z)) % LEAF.length];
+    const r = 2.4 * s;
+    const y0 = 2.2 * s;
+    const y1 = 9 * s;
+    const top = buf.v(x, y1, z, leaf);
+    const low = buf.v(x, y0, z, leaf);
+    const ring = [];
+    for (let a = 0; a < 5; a++) {
+      const t = (a / 5) * Math.PI * 2 + x;
+      ring.push(buf.v(x + Math.cos(t) * r, (y0 + y1) * 0.48, z + Math.sin(t) * r, leaf));
+    }
+    for (let a = 0; a < 5; a++) {
+      buf.tri(top, ring[a], ring[(a + 1) % 5]);
+      buf.tri(low, ring[(a + 1) % 5], ring[a]);
+    }
+    const t0 = buf.v(x - 0.15, 0, z, TRUNK);
+    const t1 = buf.v(x + 0.15, 0, z, TRUNK);
+    const t2 = buf.v(x, y0 + 0.2, z, TRUNK);
+    buf.tri(t0, t1, t2);
+  }
 }

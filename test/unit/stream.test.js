@@ -17,6 +17,8 @@ import {
   vertexNormals,
 } from '../../js/render/stream-mesh.js';
 import { STREAM_RANGE } from '../../js/render/stream.js';
+import { driveways } from '../../js/render/stream-detail.js';
+import { Poly } from '../../js/core/util.js';
 
 const DIR = path.join(import.meta.dirname, '..', '..', 'public', 'towns', 'offenbach', 'v1');
 const graph = JSON.parse(fs.readFileSync(path.join(DIR, 'graph.json'), 'utf8'));
@@ -45,6 +47,7 @@ const job = (i, j, detail) => ({
   nodes: records.nodes,
   keys: index.get(i + ',' + j),
   detail,
+  decoded: buildingTilesFor(i, j).map(([a, b]) => tile(a, b)),
 });
 const startTile = [Math.floor(graph.start[0] / STREAM_TILE), Math.floor(graph.start[1] / STREAM_TILE)];
 
@@ -130,4 +133,28 @@ test('every signal junction of the city gets signal heads on its approaches', ()
   const lit = records.nodes.filter((n) => n.sig && n.arms.length >= 3).length;
   assert.ok(lit > 100);
   assert.ok(heads.length >= lit * 2);
+});
+
+test('a driveway from a service lane lowers the kerb where it meets the street', () => {
+  const pts = [
+    { x: 0, z: 0 },
+    { x: 100, z: 0 },
+  ];
+  const street = { ri: 0, poly: new Poly(pts), bb: [0, 100, 0, 0], hw: 3, sw: 2, kind: 'zone', town: true };
+  const ground = { service: [[50, 4.5, 50, 30]], lane: [] };
+  const drives = driveways([street], ground, 0, -50, 128, 128);
+  assert.equal(drives.length, 1);
+  assert.equal(drives[0].side, 1);
+  assert.ok(drives[0].s0 < 50 && drives[0].s1 > 50);
+});
+
+test('a near tile on an Offenbach street gets house fronts, lamps, trees and pavement corners', () => {
+  const out = meshTile(job(1, -1, true));
+  assert.ok(out.props.balcony && out.props.balcony.length > 0, 'balconies');
+  assert.ok(
+    Object.keys(out.props).some((k) => /^lamp_/.test(k)),
+    'street lamps',
+  );
+  assert.ok(out.trees.length > 0, 'trees');
+  assert.ok(out.meshes.some((m) => m.mat === 'walk'));
 });
