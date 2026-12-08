@@ -14,6 +14,12 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
   stay with you. The help never picks a lane, a turn, a speed or an exit, never sets the indicator
   (it cancels after a turn as in a real car), and lets go when you steer out of the lane (for example around a cyclist) or hold a key toward the kerb,
   so the examiner judges everything you decide as before. Light is the help of 1.5.0; Off is no help.
+- **Offenbach – whole city (Beta)** in the town menu. You drive in all of Offenbach: every street from
+  OpenStreetMap, the real 3D buildings (LoD2), and the A 3 from exit 52 "Offenbach" to exit 53 "Obertshausen". An
+  exam there is the full exam with the Autobahn. The Offenbach and Hanau you know stay the same.
+  Still beta: the full exam is long (about 45 to 60 minutes, the goal is 25 to 30), some big junctions are not yet
+  exact (dual carriageways are joined into one road, about 1 in 10 real junctions is missing), and the first
+  load takes longer than in the other towns.
 
 ### Fixed
 - **Mirror and shoulder checks are judged fairly.** Real checks no longer count as missed:

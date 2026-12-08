@@ -477,9 +477,9 @@ streets for up to 150 s (the city run drove 2.5 km and crossed 14 tiles; the box
   `game-plates` shows the city plates as readable as the box plates at 8 m and the same at 15 m, also with a long
   name (`sn:Strahlenbergerstraße`), so the packing stays. Long names (from about 15 letters) run over the plate's
   border in both modes; that is the plate drawing (`signCanvas`), not the atlas.
-- **JS heap after GC is over budget:** 303–312 MB in city mode (box town 200–208 MB), against ≤ 250 MB. The commit
-  before the warm-up measures the same (302 / 306 MB in a 30 s run), so it came with the city data merged before it;
-  not yet analysed.
+- **JS heap after GC:** about 190 MB in city mode, the same as the box town (budget ≤ 250 MB). It was 303–312 MB
+  until 1c152a4: `W3.signAt` kept the whole scope of `buildWorld` (and so the road-building data) alive; the sign
+  finder now holds only the sign list.
 - The city run logs `PannerNode.setPosition` errors (a non-finite sound position, sim side).
 
 Screenshots of the real game: `node tools/citybench.js game-shots` writes `game-box-0.png` / `game-city-0.png` (the
