@@ -204,7 +204,7 @@ test('a road user left over from an old situation goes away once out of sight, n
 });
 
 function longSideStreetSite() {
-  for (const [seed, real] of [10, 14, 17, 3, 5, 8, 11, 21, 20, 30].flatMap((n) => [
+  for (const [seed, real] of [10, 14, 17, 3, 5, 8, 11, 21, 20, 30, 16].flatMap((n) => [
     [n, 'hanau'],
     [n, 'offenbach'],
     [n, null],

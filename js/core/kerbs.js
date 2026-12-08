@@ -344,7 +344,7 @@ export function cornerFits(n) {
     const need = -Math.min(CORNER_FIT.room, laneRoom(a.e), laneRoom(b.e)) + CORNER_FIT.ease;
     if (cornerOverlap(n, i, NO_FIT, wheels, need + CORNER_FIT.slack) <= need + CORNER_FIT.slack) continue;
     const ways = outward(n, a, b);
-    const tries = FIT_STEPS.flatMap((step) =>
+    const tries = FIT_STEPS.filter((step) => (!step.ea || a.e.sw) && (!step.eb || b.e.sw)).flatMap((step) =>
       ways.filter((_, k) => k === 0 || step.push).map((away) => ({ ...step, away })),
     );
     const meets = (goal) => tries.find((f) => cornerOverlap(n, i, f, wheels, goal) <= goal);

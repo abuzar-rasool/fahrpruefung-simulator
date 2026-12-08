@@ -612,6 +612,7 @@ function realLayout(T, seed, h) {
     if (f & 8) Object.assign(o, { dead: true, noAI: true });
     if (f & 16) o.exit = true;
     if (f & 32) Object.assign(o, { lot: true, sw: 0 });
+    if (f & 64) o.apart = true;
     E('q' + i, 'Q' + a, 'Q' + b, kind, o);
   });
   const exit = 'Q' + T.exit;
@@ -657,6 +658,7 @@ function realLayout(T, seed, h) {
   markPriority(inc);
 
   const twoWay = (e) => !e.oneway && !e.vb && !e.dead;
+  const through = (e) => inc(e.a).length > 1 && inc(e.b).length > 1;
   const plainZ = () => M.edgeList.filter((e) => e.kind === 'zone' && twoWay(e) && !e.res && /^q/.test(e.id));
   const startP = { x: T.start[0], z: T.start[1] };
   const lot = M.edgeList.find((e) => e.lot);
@@ -674,9 +676,11 @@ function realLayout(T, seed, h) {
   const mid = (e) => shapeLen(e) / 2;
   const emid = (e) => ({ x: (M.nodes[e.a].x + M.nodes[e.b].x) / 2, z: (M.nodes[e.a].z + M.nodes[e.b].z) / 2 });
   const straight = (e) => hyp(M.nodes[e.a].x - M.nodes[e.b].x, M.nodes[e.a].z - M.nodes[e.b].z) / shapeLen(e);
-  const gbE = plainZ()
+  const gbs = plainZ()
     .filter((e) => straight(e) > 0.97)
-    .sort((a, b) => shapeLen(b) - shapeLen(a))[Math.floor(R() * 4)];
+    .sort((a, b) => shapeLen(b) - shapeLen(a));
+  const gbPick = gbs[Math.floor(R() * 4)];
+  const gbE = !gbPick || through(gbPick) ? gbPick : gbs.find(through);
   if (gbE) gbE.res = 'gb';
   const sm = emid(startE);
   const parkE = plainZ()
@@ -1433,7 +1437,7 @@ function genRoute(seed, retry) {
         const on = eN(c.out, c.outIdx);
         if ((c.out.dead && !(c.out.exit && se.exit)) || on.type === 'portal' || on.type === 'deadend') continue;
         if (spread && n.type !== 'pass' && c.turn !== 'straight' && c.rmin < HAIRPIN) continue;
-        if (c.turn !== 'straight' && n.type !== 'pass' && se.core.len < 36) continue;
+        if (c.turn !== 'straight' && n.type !== 'pass' && se.core.len < 36 && !se.apart) continue;
         const k = index.get(c.out) * 2 + c.outIdx;
         relax(s, k, n.id, base[k >> 1] + (uses[c.out.id] || 0) * 60 + (c.turn === 'straight' ? 2 : 6));
       }
