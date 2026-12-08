@@ -1,6 +1,7 @@
 import { TAU, clamp, escHtml, kmh } from '../core/util.js';
 import { SIM } from '../core/state.js';
-import { AB, MAP, RB, sigState } from '../core/map.js';
+import { MAP, RB, sigState } from '../core/map.js';
+import { CW } from '../core/carriageway.js';
 import { TR } from '../sim/traffic.js';
 import { EX, connFor, describe, parkPose, trapHidesPlan } from '../sim/examiner.js';
 import { AP } from '../sim/autopilot.js';
@@ -360,7 +361,7 @@ function navState() {
   const straight = { k: 'straight', d: null, de: 'Dem Straßenverlauf folgen', en: 'Follow the road' };
   if (EX.phase !== 'drive') return { k: 'park', d: null, de: 'Fahrt beendet', en: 'Drive finished' };
   if (EX.ab.zone != null) {
-    const d = AB.decel[0] - P.x;
+    const d = CW.decel[0] - CW.local(P.x, P.z).s;
     return { k: 'exit', d: d > 0 ? d : 0, de: 'Ausfahrt nehmen', en: 'Take the exit' };
   }
   if (T && T.type === 'gb')
@@ -458,13 +459,11 @@ function miniMapDraw() {
   const edges = MAP.edgeList.filter(near);
   for (const e of edges) line(e.poly.p, Math.max(5, (e.hw * 2 + (e.sw || 0) * 2) * sc), '#59626b');
   for (const e of edges) line(e.poly.p, Math.max(3.5, e.hw * 2 * sc), e.zone ? '#8d949c' : '#a4abb3');
-  if (Math.abs(P.z - AB.zMed) < R + 30)
-    for (const z of [AB.laneE[0] - 1.9, AB.laneW[0] + 1.9])
+  const F = CW.local(P.x, P.z);
+  if (Math.abs(F.d - CW.dMed) < R + 30)
+    for (const d of [CW.laneE[0] - 1.9, CW.laneW[0] + 1.9])
       line(
-        [
-          { x: Math.max(AB.x0, P.x - R), z },
-          { x: Math.min(AB.x1, P.x + R), z },
-        ],
+        [CW.world(Math.max(CW.s0, F.s - R), d), CW.world(Math.min(CW.s1, F.s + R), d)],
         Math.max(4, 9 * sc),
         '#b9bfc6',
       );
@@ -514,11 +513,7 @@ function miniMapDraw() {
     }
   } else if (EX.ab.zone != null)
     line(
-      [
-        { x: P.x, z: P.z },
-        { x: Math.max(P.x, AB.decel[0]), z: AB.laneE[0] },
-        { x: AB.decel[1], z: AB.zAux },
-      ],
+      [{ x: P.x, z: P.z }, CW.world(Math.max(F.s, CW.decel[0]), CW.laneE[0]), CW.world(CW.decel[1], CW.dAux)],
       5.5,
       '#4aa3ff',
     );

@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { illuminanceToScene } from './light.js';
 import { MODELS_PROPS } from '../data/models_props.js';
 import { TAU, hyp, mulberry32 } from '../core/util.js';
-import { AB, MAP, kerbFree, realTown } from '../core/map.js';
+import { MAP, kerbFree, realTown } from '../core/map.js';
+import { CW } from '../core/carriageway.js';
 import { addDrive } from '../core/kerbs.js';
 import { TR, setKerbCheck } from '../sim/traffic.js';
 import { OBST } from '../sim/examiner.js';
@@ -133,6 +134,10 @@ function delineatorMesh(count) {
 function realSite() {
   const t = realTown();
   return t && t.site ? t.site : null;
+}
+function onCarriageway(x, z) {
+  const d = CW.local(x, z).d;
+  return d < CW.dOuterE + 3 && d > 2 * CW.dMed - CW.dOuterE - 3;
 }
 function sceneryBlockKey({ x, z }) {
   return Math.floor(x / 192) + ',' + Math.floor(z / 192);
@@ -3220,7 +3225,7 @@ export function buildScenery(scene) {
         Math.abs(z - railZ) < 7 ||
         nearRoad(x, z, 2.5) ||
         blds.some(x, z, 2.5, (o) => hyp(o.x - x, o.z - z) < o.r + 2.5) ||
-        (z < AB.zOuterE + 3 && z > 2 * AB.zMed - AB.zOuterE - 3))
+        onCarriageway(x, z))
     )
       return;
     const v = sp2v(sp);

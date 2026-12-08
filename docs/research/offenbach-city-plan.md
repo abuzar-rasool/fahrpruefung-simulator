@@ -223,6 +223,14 @@ The A 3 has no speed limit here and 3–4 lanes.
 - Each drive trace runs in its own worker thread. Phase 0 found that the simulation kept state between drives in one
   process (`TR.nextId`, `TR.abGapE`, `TR.abGapW`, `TR.bus` were not reset by `trafficInit`); Phase 1 fixed it.
 
+## Phase 2: the carriageway object (done, 8 December 2026)
+
+`CW` in `js/core/carriageway.js` replaces `AB`. Every Autobahn rule, the Autobahn traffic, the demonstration driver,
+the HUD and the test bot read positions in the carriageway frame (`s` along, `d` across). The generated country uses
+the identity frame, so all 800 generated-town fingerprints and the demonstration-drive traces are unchanged; a frame
+along a polyline (`polyFrame`) is ready for the real A 3. The Autobahn mesh and the two ramps are still built for a
+straight carriageway; they move to the frame with phase 6.
+
 ## Phase 1: progress
 
 - **Drives start clean.** `trafficInit` resets `TR.nextId`, `TR.abGapE`, `TR.abGapW` and `TR.bus`; `exInit` also

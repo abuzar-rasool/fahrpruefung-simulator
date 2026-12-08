@@ -1,6 +1,7 @@
 import { clamp, hyp, ms, wrapPi } from '../core/util.js';
 import { SIM } from '../core/state.js';
-import { AB, MAP, START } from '../core/map.js';
+import { MAP, START } from '../core/map.js';
+import { CW } from '../core/carriageway.js';
 import { TR, edgeS, endNode, idm, laneOf, mkVeh, navInfo, placeOnLane, stepVeh } from './traffic.js';
 import { EX, connFor, doorTip, emergencyStopCommanded, exLook, parkPose } from './examiner.js';
 import { CAR, WHEEL_MAX } from './player.js';
@@ -135,7 +136,8 @@ export function apStep(dt, P) {
   if (g.dead) {
     if (g.e.id === 'r1') {
       AP.mode = 'ab';
-      AP.ab = { x: g.x, z: g.z, v: g.v, ph: 'acc', tz: AB.zAux, hold: 0 };
+      const f = CW.local(g.x, g.z);
+      AP.ab = { s: f.s, d: f.d, v: g.v, ph: 'acc', td: CW.dAux, hold: 0 };
     } else AP.on = false;
     return;
   }
@@ -229,8 +231,8 @@ function apAb(dt, P) {
     let gap = 1e9;
     let lv = 0;
     for (const c of TR.ab)
-      if (c.dir > 0 && Math.abs(c.z - lz) < 2.5 && c.x > a.x) {
-        const g = c.x - a.x - (c.len + 4.3) / 2;
+      if (c.dir > 0 && Math.abs(c.d - lz) < 2.5 && c.s > a.s) {
+        const g = c.s - a.s - (c.len + 4.3) / 2;
         if (g < gap) {
           gap = g;
           lv = c.v;
@@ -240,8 +242,8 @@ function apAb(dt, P) {
   };
   const free = (lz) => {
     for (const c of TR.ab)
-      if (c.dir > 0 && Math.abs(c.z - lz) < 2.6) {
-        const dx = c.x - a.x;
+      if (c.dir > 0 && Math.abs(c.d - lz) < 2.6) {
+        const dx = c.s - a.s;
         const dv = Math.max(0, c.v - a.v);
         if (dx > -(8 + c.v * 0.8 + (dv * dv) / 2.2) && dx < Math.max(14, a.v * 1.3) + Math.max(0, a.v - c.v) * 3)
           return false;
@@ -251,30 +253,30 @@ function apAb(dt, P) {
   if (a.ph === 'acc') {
     ind = -1;
     v0 = ms(112);
-    if (a.x > AB.accel[0] + 30) {
+    if (a.s > CW.accel[0] + 30) {
       exLook('mirror');
       exLook('shL');
-      if ((a.v > ms(74) || a.x > AB.accel[1] - 20) && free(AB.laneE[0])) {
+      if ((a.v > ms(74) || a.s > CW.accel[1] - 20) && free(CW.laneE[0])) {
         a.ph = 'cruise';
-        a.tz = AB.laneE[0];
+        a.td = CW.laneE[0];
         a.hold = 3.5;
       }
       let al = null;
       for (const c of TR.ab)
         if (
           c.dir > 0 &&
-          Math.abs(c.z - AB.laneE[0]) < 2.6 &&
-          c.x - a.x > -20 &&
-          c.x - a.x < 30 &&
-          (!al || Math.abs(c.x - a.x) < Math.abs(al.x - a.x))
+          Math.abs(c.d - CW.laneE[0]) < 2.6 &&
+          c.s - a.s > -20 &&
+          c.s - a.s < 30 &&
+          (!al || Math.abs(c.s - a.s) < Math.abs(al.s - a.s))
         )
           al = c;
       if (al) {
-        const need = (al.x - a.x + al.len / 2 + 2.2 + 16) / Math.max(0.1, a.v + 1 - al.v);
-        const left = (AB.accel[1] - 30 - a.x) / Math.max(a.v, 1);
+        const need = (al.s - a.s + al.len / 2 + 2.2 + 16) / Math.max(0.1, a.v + 1 - al.v);
+        const left = (CW.accel[1] - 30 - a.s) / Math.max(a.v, 1);
         v0 = need < left ? ms(115) : Math.max(ms(62), al.v - ms(24));
-      } else if (a.x > AB.accel[1] - 120) v0 = ms(85);
-      a.v = Math.min(a.v, Math.sqrt(8 * Math.max(0, AB.accel[1] + 35 - a.x)));
+      } else if (a.s > CW.accel[1] - 120) v0 = ms(85);
+      a.v = Math.min(a.v, Math.sqrt(8 * Math.max(0, CW.accel[1] + 35 - a.s)));
     }
     if (a.v < Math.min(v0, ms(100))) a.v += 0.9 * dt;
   } else if (a.ph === 'cruise') {
@@ -282,38 +284,39 @@ function apAb(dt, P) {
       a.hold -= dt;
       ind = -1;
     }
-    if (a.x > 2110) {
+    if (a.s > CW.indicateExit) {
       ind = 1;
       exLook('mirror');
-      if (a.x > 2170) exLook('shR');
+      if (a.s > CW.shoulderCheckExit) exLook('shR');
     }
-    if (a.x >= AB.decel[0] + 8) {
+    if (a.s >= CW.decel[0] + 8) {
       a.ph = 'exit';
-      a.tz = AB.zAux;
+      a.td = CW.dAux;
     }
   } else {
     ind = 1;
-    if (Math.abs(a.z - AB.zAux) < 1.2) v0 = Math.sqrt(ms(50) ** 2 + 4.2 * Math.max(0, AB.decel[1] - a.x));
+    if (Math.abs(a.d - CW.dAux) < 1.2) v0 = Math.sqrt(ms(50) ** 2 + 4.2 * Math.max(0, CW.decel[1] - a.s));
   }
-  const L = lead(a.z);
-  const L2 = Math.abs(a.tz - a.z) > 0.3 ? lead(a.tz) : L;
+  const L = lead(a.d);
+  const L2 = Math.abs(a.td - a.d) > 0.3 ? lead(a.td) : L;
   const gap = Math.min(L.gap, L2.gap);
   const lv = gap === L.gap ? L.lv : L2.lv;
   a.v = Math.max(0, a.v + clamp(idm(a.v, v0, gap, lv, 2.5, 2.1), -6, 2.2) * dt);
-  a.x += a.v * dt;
-  const vz = clamp((a.tz - a.z) * 1.2, -1.1, 1.1);
-  a.z += vz * dt;
-  const h = Math.atan2(vz, Math.max(a.v, 1));
-  P.x = a.x;
-  P.z = a.z;
+  a.s += a.v * dt;
+  const vz = clamp((a.td - a.d) * 1.2, -1.1, 1.1);
+  a.d += vz * dt;
+  const h = CW.worldHeading(a.s, Math.atan2(vz, Math.max(a.v, 1)));
+  const q = CW.world(a.s, a.d);
+  P.x = q.x;
+  P.z = q.z;
   P.yawRate = wrapPi(h - P.h) / dt;
   P.h = h;
   P.v = a.v;
   P.ind = ind;
-  if (a.ph === 'exit' && a.x >= AB.decel[1]) {
+  if (a.ph === 'exit' && a.s >= CW.decel[1]) {
     const g = AP.g;
     g.dead = false;
-    placeOnLane(g, MAP.edges.r2, 0, a.x - AB.decel[1]);
+    placeOnLane(g, MAP.edges.r2, 0, a.s - CW.decel[1]);
     g.v = a.v;
     AP.mode = 'road';
   }

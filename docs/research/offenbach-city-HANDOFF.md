@@ -175,13 +175,31 @@ two new collisions (q62 1141 s, q67 1350 s). Open: a line that the car can drive
 more than a few millimetres of margin; the 2 m / 0.75 m limit of the corner fit (crossings and signs stay on the
 pavement) cannot be raised without an owner decision.
 
+## Status 8 December 2026, evening: step C done
+
+Step C is done: `js/core/carriageway.js` holds the carriageway object `CW` that replaced `AB`. Positions on the
+Autobahn are measured in the carriageway's own frame, `s` along it and `d` across it: `CW.local(x, z)`,
+`CW.world(s, d)`, `CW.worldHeading(s, h)` and `CW.localHeading(s, h)`. The generated country uses `straightFrame()`
+(the identity, bit for bit, so `s = x` and `d = z` and every old number is the same: `COUNTRY_AUTOBAHN`);
+`polyFrame(poly, dBase)` is the frame for a real, bent carriageway (step G). Ported: `abCheck` (examiner), the
+Autobahn traffic (`mkAb`, `abInit`, `abStep`, `abLaneFree`, `abPlayer`; the cars now keep `s`, `d` and get `x`, `z`,
+`h` from `abPlace`), the demonstration driver's `ab` state (`s`, `d`, `td`), `drive.js` (`nearAutobahn`, putting the
+car back), the HUD (exit distance, minimap), the scenery tree check, the test bot's Autobahn block (same steering,
+read in the frame), the fidelity helper and `drive.test.js`. The fixed numbers in the old code are now fields:
+`joins` (where the ramps meet the barrier), `dAuxOuter`, `exitCall`, `backTo`, `indicateExit`,
+`shoulderCheckExit`; `limitAt(s)` is `Infinity` (no limit, as before). All 800 generated-town fingerprints and the 5
+demonstration-drive traces are unchanged. Not ported yet, for step G: `buildAutobahn` in `world.js` and the ramps
+`r1`, `r2` in `map.js` still draw a straight carriageway from the `CW` numbers (right only for `straightFrame`); the
+lanes are still two per direction with one auxiliary lane (`aux: [...]` and `exits` from the plan come with the real
+A 3). Step D (city data pipeline) is built on `claude/offenbach-city-data` by another agent.
+
 ## Next steps (in order) and what "done" means
 
 | Step | Done when (fidelity gates) |
 |---|---|
 | A. Left-turn lanes from OSM `turn:lanes` (owner: yes) | `turnLanes.recall` ≥ 90 %, precision ≥ 90 %; generated towns identical; demo drives pass. Design: `build_towns.js` finds OSM ways whose `turn:lanes` / `turn:lanes:forward` (arriving at the last node) or `:backward` (first node) contain `left`, matches each to an edge end at a junction (≤ 30 m, same direction), writes `lefts: [[edgeIndex, 0 = arriving at b / 1 = at a]]`; `realLayout` sets `n.leftIn` on signal junctions and `n.arrows = true`; in `buildGraph` the approach lane is built when `turn === 'left' && n.arrows && ai.e.cs && !bike && (!n.leftIn \|\| n.leftIn.includes(ai.e.id))`. Only `main` edges have a centre strip (`cs`), so non-main approaches need a decision |
 | B. Merge PR #102 (steps above) | Building metrics measured; baseline stored |
-| C. Phase 2: carriageway object `CW` replacing `AB` | `abCheck` bit-identical for generated towns (fingerprints, traces) |
+| C. Phase 2: carriageway object `CW` replacing `AB` (**done 8 Dec 2026**, see the status above) | `abCheck` bit-identical for generated towns (fingerprints, traces) |
 | D. Phase 3: city data pipeline (whole relation 62695, LoD2 bulk, binary tiles) | `streets.coverageCity` ≥ 98 %, junction recall ≥ 98 %, download budget met |
 | E. Phase 4: streaming renderer | Bench budgets in the plan (≤ 600 calls, ≤ 3.5 M tris, worst tile frame < 25 ms) |
 | F. Phase 5: simulation in the big city (grid, traffic bubble) | Demo drives and traces in the city; frame CPU ≤ 5 ms |

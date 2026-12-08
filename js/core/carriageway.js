@@ -1,0 +1,56 @@
+export const COUNTRY_AUTOBAHN = {
+  s0: -700,
+  s1: 3700,
+  dMed: -700,
+  laneE: [-692.375, -696.125],
+  laneW: [-707.625, -703.875],
+  dAux: -688.75,
+  dAuxOuter: -686.3,
+  dEdgeE: -690.5,
+  dLaneSep: -694.25,
+  dMedE: -698,
+  dOuterE: -687.6,
+  accel: [630, 880],
+  decel: [2200, 2400],
+  taper: 40,
+  joins: [
+    [590, 645],
+    [2390, 2450],
+  ],
+  exitCall: 1650,
+  backTo: 1700,
+  indicateExit: 2110,
+  shoulderCheckExit: 2170,
+};
+
+export function straightFrame() {
+  return {
+    straight: true,
+    local: (x, z) => ({ s: x, d: z }),
+    world: (s, d) => ({ x: s, z: d }),
+    worldHeading: (s, h) => h,
+    localHeading: (s, h) => h,
+  };
+}
+
+export function polyFrame(poly, dBase) {
+  return {
+    straight: false,
+    local(x, z) {
+      const pr = poly.project(x, z);
+      return { s: pr.s, d: dBase + pr.d };
+    },
+    world(s, d) {
+      const q = poly.at(s);
+      return { x: q.x - q.dz * (d - dBase), z: q.z + q.dx * (d - dBase) };
+    },
+    worldHeading: (s, h) => h + poly.heading(s),
+    localHeading: (s, h) => h - poly.heading(s),
+  };
+}
+
+export function makeCarriageway(spec, frame = straightFrame()) {
+  return { ...spec, ...frame, limitAt: () => Infinity };
+}
+
+export const CW = makeCarriageway(COUNTRY_AUTOBAHN);

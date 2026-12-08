@@ -5,7 +5,8 @@ import { MODELS } from '../data/models.js';
 import { MODELS_TRAFFIC, MODELS_TRAFFIC_META } from '../data/models_traffic.js';
 import { Poly, TAU, bezQ, clamp, mulberry32 } from '../core/util.js';
 import { SIM } from '../core/state.js';
-import { AB, RB, RB as STANDARD_RING, buildMap, realTown, sigState } from '../core/map.js';
+import { RB, RB as STANDARD_RING, buildMap, realTown, sigState } from '../core/map.js';
+import { CW } from '../core/carriageway.js';
 import { KERB, armKerb, cornerCurve, cornerFits, mouthExt } from '../core/kerbs.js';
 import { closureSigns } from '../core/closures.js';
 import { TR, railClosed } from '../sim/traffic.js';
@@ -2428,12 +2429,12 @@ export function buildWorld(scene) {
           if (d > 6) edgeSign(e, idx, d, false, [blocked ? 'gv208' : 'gv308'], 0.7, nw.site ? 1.5 : 0);
         }
     }
-    const zo = AB.zOuterE + 1.6;
-    addSign('exit500', AB.decel[0] - 500, zo + 0.6, 0, 1.5, 2.6);
-    addSign('bake3', AB.decel[0] - 300, zo, 0, 1.3, 1.5);
-    addSign('bake2', AB.decel[0] - 200, zo, 0, 1.3, 1.5);
-    addSign('bake1', AB.decel[0] - 100, zo, 0, 1.3, 1.5);
-    addSign('exit', AB.decel[1] + 22, AB.zEdgeE + 1.2, 0, 1.3, 2.2);
+    const zo = CW.dOuterE + 1.6;
+    addSign('exit500', CW.decel[0] - 500, zo + 0.6, 0, 1.5, 2.6);
+    addSign('bake3', CW.decel[0] - 300, zo, 0, 1.3, 1.5);
+    addSign('bake2', CW.decel[0] - 200, zo, 0, 1.3, 1.5);
+    addSign('bake1', CW.decel[0] - 100, zo, 0, 1.3, 1.5);
+    addSign('exit', CW.decel[1] + 22, CW.dEdgeE + 1.2, 0, 1.3, 2.2);
   }
   function buildSignals() {
     const grp = new THREE.Group();
@@ -2541,36 +2542,36 @@ function buildAutobahn(B) {
   const y = 0.001;
   const b = B.ab;
   const w = B.white;
-  const x0 = AB.x0;
-  const x1 = AB.x1;
-  rectXZ(b, x0, x1, AB.zMedE, AB.zOuterE, y);
-  rectXZ(b, x0, x1, 2 * AB.zMed - AB.zOuterE, 2 * AB.zMed - AB.zMedE, y);
-  rectXZ(B.green, x0, x1, 2 * AB.zMed - AB.zMedE, AB.zMedE, 0.03);
+  const x0 = CW.s0;
+  const x1 = CW.s1;
+  rectXZ(b, x0, x1, CW.dMedE, CW.dOuterE, y);
+  rectXZ(b, x0, x1, 2 * CW.dMed - CW.dOuterE, 2 * CW.dMed - CW.dMedE, y);
+  rectXZ(B.green, x0, x1, 2 * CW.dMed - CW.dMedE, CW.dMedE, 0.03);
   const zA = -686.3;
-  const [a0, a1] = AB.accel;
-  const [d0, d1] = AB.decel;
-  const T = AB.taper;
-  rectXZ(b, a0 - 60, a1, AB.zOuterE, zA, y);
-  b.idx.push(b.v(a1, y, AB.zOuterE), b.v(a1, y, zA), b.v(a1 + T, y, AB.zOuterE));
-  rectXZ(b, d0, d1 + 60, AB.zOuterE, zA, y);
-  b.idx.push(b.v(d0, y, AB.zOuterE), b.v(d0 - T, y, AB.zOuterE), b.v(d0, y, zA));
+  const [a0, a1] = CW.accel;
+  const [d0, d1] = CW.decel;
+  const T = CW.taper;
+  rectXZ(b, a0 - 60, a1, CW.dOuterE, zA, y);
+  b.idx.push(b.v(a1, y, CW.dOuterE), b.v(a1, y, zA), b.v(a1 + T, y, CW.dOuterE));
+  rectXZ(b, d0, d1 + 60, CW.dOuterE, zA, y);
+  b.idx.push(b.v(d0, y, CW.dOuterE), b.v(d0 - T, y, CW.dOuterE), b.v(d0, y, zA));
   const line = (xa, xb, z, wd) => rectXZ(w, xa, xb, z - wd / 2, z + wd / 2, 0.02);
   const dash = (xa, xb, z, wd, on, gap) => {
     for (let x = xa; x < xb; x += on + gap) line(x, Math.min(x + on, xb), z, wd);
   };
   for (const m of [1, -1]) {
-    const f = (z) => (m > 0 ? z : 2 * AB.zMed - z);
-    line(x0, x1, f(AB.zMedE + 0.3), 0.2);
-    dash(x0, x1, f(AB.zLaneSep), 0.15, 6, 12);
+    const f = (z) => (m > 0 ? z : 2 * CW.dMed - z);
+    line(x0, x1, f(CW.dMedE + 0.3), 0.2);
+    dash(x0, x1, f(CW.dLaneSep), 0.15, 6, 12);
     if (m > 0) {
-      line(x0, a0, AB.zEdgeE, 0.25);
-      dash(a0, a1 + T * 0.6, AB.zEdgeE, 0.3, 3, 3);
-      line(a1 + T * 0.6, d0 - T * 0.6, AB.zEdgeE, 0.25);
-      dash(d0 - T * 0.6, d1, AB.zEdgeE, 0.3, 3, 3);
-      line(d1, x1, AB.zEdgeE, 0.25);
+      line(x0, a0, CW.dEdgeE, 0.25);
+      dash(a0, a1 + T * 0.6, CW.dEdgeE, 0.3, 3, 3);
+      line(a1 + T * 0.6, d0 - T * 0.6, CW.dEdgeE, 0.25);
+      dash(d0 - T * 0.6, d1, CW.dEdgeE, 0.3, 3, 3);
+      line(d1, x1, CW.dEdgeE, 0.25);
       line(a0, a1, zA + 0.35, 0.15);
       line(d0, d1, zA + 0.35, 0.15);
-    } else line(x0, x1, f(AB.zEdgeE), 0.25);
+    } else line(x0, x1, f(CW.dEdgeE), 0.25);
   }
   const rail = (xa, xb, z) => {
     const r = B.rail;
@@ -2585,12 +2586,12 @@ function buildAutobahn(B) {
       r.quad(r.v(x + 0.1, 0, z + 0.05), r.v(x, 0, z + 0.05), r.v(x, h0, z + 0.05), r.v(x + 0.1, h0, z + 0.05));
     }
   };
-  rail(x0, x1, AB.zMed - 0.9);
-  rail(x0, x1, AB.zMed + 0.9);
-  rail(x0, x1, 2 * AB.zMed - AB.zOuterE - 0.6);
-  rail(x0, a0 - 70, AB.zOuterE + 0.6);
-  rail(a1 + T + 5, d0 - T - 5, AB.zOuterE + 0.6);
-  rail(d1 + 75, x1, AB.zOuterE + 0.6);
+  rail(x0, x1, CW.dMed - 0.9);
+  rail(x0, x1, CW.dMed + 0.9);
+  rail(x0, x1, 2 * CW.dMed - CW.dOuterE - 0.6);
+  rail(x0, a0 - 70, CW.dOuterE + 0.6);
+  rail(a1 + T + 5, d0 - T - 5, CW.dOuterE + 0.6);
+  rail(d1 + 75, x1, CW.dOuterE + 0.6);
 }
 
 export const MG = { cockpit: null, carPaint: null, carGlass: null, tr: null };

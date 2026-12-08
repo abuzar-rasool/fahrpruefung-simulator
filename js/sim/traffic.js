@@ -1,5 +1,6 @@
 import { RNG, clamp, hyp, kmh, ms, pick, rand, wrapPi } from '../core/util.js';
-import { AB, MAP, guessConn, limitNow, locate, sigState, yieldsTo } from '../core/map.js';
+import { MAP, guessConn, limitNow, locate, sigState, yieldsTo } from '../core/map.js';
+import { CW } from '../core/carriageway.js';
 import { SIM } from '../core/state.js';
 import { closureProps, closuresOf } from '../core/closures.js';
 import { loweredFree } from '../core/kerbs.js';
@@ -1419,7 +1420,13 @@ export function spawnBall(P) {
   return b;
 }
 
-function mkAb(dir, x, lane) {
+function abPlace(c) {
+  const q = CW.world(c.s, c.d);
+  c.x = q.x;
+  c.z = q.z;
+  c.h = CW.worldHeading(c.s, c.dir > 0 ? 0 : Math.PI);
+}
+function mkAb(dir, s, lane) {
   const r = RNG();
   const truck = r < 0.22;
   const fast = !truck && r > 0.75;
@@ -1428,7 +1435,8 @@ function mkAb(dir, x, lane) {
     type: truck ? 'truck' : 'car',
     ab: true,
     dir,
-    x,
+    s,
+    x: s,
     ln: truck ? 0 : lane,
     v: 0,
     acc: 0,
@@ -1443,26 +1451,29 @@ function mkAb(dir, x, lane) {
     color: truck ? pick([0xe8e8e8, 0x2c4a7c, 0x8c2f2f, 0x3f6b3f]) : pick(CAR_COLORS),
   };
   if (fast && dir > 0) c.ln = 1;
-  c.z = (dir > 0 ? AB.laneE : AB.laneW)[c.ln];
+  c.d = (dir > 0 ? CW.laneE : CW.laneW)[c.ln];
+  abPlace(c);
   c.v = c.v0 * 0.95;
   return c;
 }
 function abInit() {
-  for (let x = AB.x0 + 60; x < AB.x1 - 100; x += rand(110, 260) / TR.density)
-    TR.ab.push(mkAb(1, x, RNG() < 0.3 ? 1 : 0));
-  for (let x = AB.x0 + 60; x < AB.x1 - 100; x += rand(120, 280) / TR.density)
-    TR.ab.push(mkAb(-1, x, RNG() < 0.3 ? 1 : 0));
+  for (let s = CW.s0 + 60; s < CW.s1 - 100; s += rand(110, 260) / TR.density)
+    TR.ab.push(mkAb(1, s, RNG() < 0.3 ? 1 : 0));
+  for (let s = CW.s0 + 60; s < CW.s1 - 100; s += rand(120, 280) / TR.density)
+    TR.ab.push(mkAb(-1, s, RNG() < 0.3 ? 1 : 0));
 }
 function abPlayer() {
   const P = TR.player;
-  if (!P || P.x < AB.x0 || P.x > AB.x1 || P.z < AB.zMedE - 1.5 || P.z > AB.zOuterE + 2) return null;
-  return P;
+  if (!P) return null;
+  const F = CW.local(P.x, P.z);
+  if (F.s < CW.s0 || F.s > CW.s1 || F.d < CW.dMedE - 1.5 || F.d > CW.dOuterE + 2) return null;
+  return { P, s: F.s, d: F.d, v: P.v, len: P.len, isPlayer: true, h: CW.localHeading(F.s, P.h) };
 }
 function abLaneFree(c, L, P) {
-  const lz = AB.laneE[L];
+  const lz = CW.laneE[L];
   const blocked = (o) => {
-    if (Math.abs(o.z - lz) > 2.6) return false;
-    const dx = o.x - c.x;
+    if (Math.abs(o.d - lz) > 2.6) return false;
+    const dx = o.s - c.s;
     const back = o.isPlayer
       ? kmh(o.v) * 0.5 + 18 + Math.max(0, o.v - c.v) * 3.5
       : 14 + o.v + Math.max(0, o.v - c.v) * 3.5;
@@ -1473,17 +1484,17 @@ function abLaneFree(c, L, P) {
 }
 function abStep(dt) {
   const P = abPlayer();
-  const pAux = P && P.z > AB.zEdgeE && P.x > AB.accel[0] - 20 && P.x < AB.accel[1] + AB.taper;
+  const pAux = P && P.d > CW.dEdgeE && P.s > CW.accel[0] - 20 && P.s < CW.accel[1] + CW.taper;
   let minE = 1e9;
   let maxW = -1e9;
   for (const c of TR.ab) {
-    const tz = (c.dir > 0 ? AB.laneE : AB.laneW)[c.ln];
+    const tz = (c.dir > 0 ? CW.laneE : CW.laneW)[c.ln];
     let gap = 1e9;
     let lv = 0;
     let lead = null;
     const see = (o) => {
-      if (Math.abs(o.z - c.z) > 2.5) return;
-      const dx = (o.x - c.x) * c.dir;
+      if (Math.abs(o.d - c.d) > 2.5) return;
+      const dx = (o.s - c.s) * c.dir;
       if (dx <= 0) return;
       const g = dx - (o.len + c.len) / 2;
       if (g < gap) {
@@ -1500,14 +1511,14 @@ function abStep(dt) {
     c.acc = acc;
     c.brake = acc < -0.8;
     c.v = Math.max(0, c.v + acc * dt);
-    c.x += c.v * c.dir * dt;
+    c.s += c.v * c.dir * dt;
     c.lcT -= dt;
     if (c.dir > 0 && c.lcT <= 0) {
       c.lcT = 0.5;
-      const settled = Math.abs(c.z - tz) < 0.2;
+      const settled = Math.abs(c.d - tz) < 0.2;
       if (c.ln === 0 && settled && c.type === 'car') {
         const slow = lead && gap < Math.max(35, c.v * 2.2) && lv < c.v0 - 2;
-        const letIn = pAux && c.polite && P.x - c.x > -8 && P.x - c.x < 70;
+        const letIn = pAux && c.polite && P.s - c.s > -8 && P.s - c.s < 70;
         if ((slow || letIn) && abLaneFree(c, 1, P)) {
           c.ln = 1;
           c.lcT = 5;
@@ -1516,40 +1527,41 @@ function abStep(dt) {
         let rg = 1e9;
         let rv = 99;
         for (const o of TR.ab)
-          if (o.dir > 0 && Math.abs(o.z - AB.laneE[0]) < 2.5 && o.x > c.x && o.x - c.x < rg) {
-            rg = o.x - c.x;
+          if (o.dir > 0 && Math.abs(o.d - CW.laneE[0]) < 2.5 && o.s > c.s && o.s - c.s < rg) {
+            rg = o.s - c.s;
             rv = o.v;
           }
-        if (P && Math.abs(P.z - AB.laneE[0]) < 2.6 && P.x > c.x && P.x - c.x < rg) {
-          rg = P.x - c.x;
+        if (P && Math.abs(P.d - CW.laneE[0]) < 2.6 && P.s > c.s && P.s - c.s < rg) {
+          rg = P.s - c.s;
           rv = P.v;
         }
-        const blockedAux = pAux && P.x - c.x > -20 && P.x - c.x < 90;
+        const blockedAux = pAux && P.s - c.s > -20 && P.s - c.s < 90;
         if ((rg > 110 || rv >= c.v0 - 2) && !blockedAux && abLaneFree(c, 0, P)) {
           c.ln = 0;
           c.lcT = 4;
         }
       }
     }
-    const dz = tz - c.z;
+    const dz = tz - c.d;
     const stp = 1.2 * dt;
     c.ind = Math.abs(dz) > 0.25 ? (dz * c.dir < 0 ? -1 : 1) : 0;
-    c.z += clamp(dz, -stp, stp);
+    c.d += clamp(dz, -stp, stp);
+    abPlace(c);
     if (c.dir > 0) {
-      if (c.x > AB.x1) c.dead = true;
-      minE = Math.min(minE, c.x);
+      if (c.s > CW.s1) c.dead = true;
+      minE = Math.min(minE, c.s);
     } else {
-      if (c.x < AB.x0) c.dead = true;
-      maxW = Math.max(maxW, c.x);
+      if (c.s < CW.s0) c.dead = true;
+      maxW = Math.max(maxW, c.s);
     }
   }
   if (TR.ab.some((c) => c.dead)) TR.ab = TR.ab.filter((c) => !c.dead);
-  if (minE > AB.x0 + TR.abGapE) {
-    TR.ab.push(mkAb(1, AB.x0, RNG() < 0.3 ? 1 : 0));
+  if (minE > CW.s0 + TR.abGapE) {
+    TR.ab.push(mkAb(1, CW.s0, RNG() < 0.3 ? 1 : 0));
     TR.abGapE = rand(110, 260) / TR.density;
   }
-  if (maxW < AB.x1 - TR.abGapW) {
-    TR.ab.push(mkAb(-1, AB.x1, RNG() < 0.3 ? 1 : 0));
+  if (maxW < CW.s1 - TR.abGapW) {
+    TR.ab.push(mkAb(-1, CW.s1, RNG() < 0.3 ? 1 : 0));
     TR.abGapW = rand(120, 280) / TR.density;
   }
 }

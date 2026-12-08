@@ -1,5 +1,6 @@
 import { busEmit } from '../core/events.js';
-import { AB, MAP, START, buildMap } from '../core/map.js';
+import { MAP, START, buildMap } from '../core/map.js';
+import { CW } from '../core/carriageway.js';
 import { SIM } from '../core/state.js';
 import { rollConditions } from '../core/conditions.js';
 import { clamp, hyp, ms } from '../core/util.js';
@@ -127,8 +128,11 @@ export function driveStep(dt, ctl, looks) {
   }
 }
 
-const nearAutobahn = () =>
-  EX.ab.zone != null || (P.x > AB.accel[0] && P.x < AB.decel[1] && P.z < AB.zOuterE + 3 && P.z > AB.zMedE - 3);
+function nearAutobahn() {
+  if (EX.ab.zone != null) return true;
+  const F = CW.local(P.x, P.z);
+  return F.s > CW.accel[0] && F.s < CW.decel[1] && F.d < CW.dOuterE + 3 && F.d > CW.dMedE - 3;
+}
 
 function offRoadGap() {
   const loc = P.loc;
@@ -155,7 +159,9 @@ function watchOffRoad(dt) {
 function putBackOnRoad() {
   let done = false;
   if (nearAutobahn()) {
-    playerPose(P.x - 15, AB.laneE[0], 0, ms(90));
+    const s = CW.local(P.x, P.z).s - 15;
+    const q = CW.world(s, CW.laneE[0]);
+    playerPose(q.x, q.z, CW.worldHeading(s, 0), ms(90));
     clearAround(P.x, P.z, 110);
     done = true;
   } else {
