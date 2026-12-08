@@ -171,9 +171,19 @@ car take a straight piece and a circular arc (`filletPath` in `makeConn`, not on
 (margin +0.003 m), the corners without a fit drop from 9 to 7 (Hanau) and 16 to 13 (Offenbach), Offenbach routes
 (seeds 1–40) and fidelity are unchanged, Hanau seeds 23, 24, 35 take another right turn at Q28. But the Hanau bot got
 worse: the touch at Q41 moved onto the pushed corner kerb (0.05 m, bot only 0.12 m off its line), and seed 1 got
-two new collisions (q62 1141 s, q67 1350 s). Open: a line that the car can drive at Q41 **and** a corner kerb with
-more than a few millimetres of margin; the 2 m / 0.75 m limit of the corner fit (crossings and signs stay on the
-pavement) cannot be raised without an owner decision.
+two new collisions (q62 1141 s, q67 1350 s).
+
+### Open item Q41 (Hanau, not urgent)
+
+The left turn q63 → q61 at Hanau Q41 is a line the car cannot drive (tightest radius 3.15 m, design car 3.9 m), so
+the car runs 0.48 m over the far kerb of q61 and no corner fit within the limits helps. **Owner, 8 Dec 2026:** do not
+widen real-town corners past the corner-fit limit (2 m along each street, 0.75 m at the middle), because that moves
+kerbs, crossings and signs away from their real places. The fix is a line for tight real-town turns that a car can
+drive **while the corner kerb keeps clear room** (more than the 3 mm the arc gave). The arc try above is the starting
+point: a straight piece up to the shorter leg, then a circular arc to the out lane; what it still needs is room at
+the far kerb, for example starting the arc later or ending it further into the out street, and checking that the
+fit then needs no push at Q41. Check with the Hanau bot (seeds 1–2) and the corner census (no-fit corners 9 Hanau,
+16 Offenbach today) before committing.
 
 ## Status 8 December 2026, evening: step C done
 
@@ -193,6 +203,35 @@ demonstration-drive traces are unchanged. Not ported yet, for step G: `buildAuto
 lanes are still two per direction with one auxiliary lane (`aux: [...]` and `exits` from the plan come with the real
 A 3). Step D (city data pipeline) is built on `claude/offenbach-city-data` by another agent.
 
+## Status 8 December 2026, night: Phase 5 pieces without the city data
+
+Proven on today's box (no city data needed); step D is built on `claude/offenbach-city-data` by another agent.
+
+- `js/core/grid.js`: a cell grid (32 m by default). `mapGrids(M)` holds, per edge list, the edges by their search box
+  (`e.bb`), the edge segments and the zebra crossings; `listGrid(list)` holds parked cars, `OBST` or ring slots (an
+  extent for boxes, loose items that move such as the bus) and is built again when the list changes. Queries return
+  indices in insertion order, so every loop keeps its old order and tie-breaking.
+- `locate(x, z, level = 0)` reads only the edges whose box holds the point (exact: the cell of the point holds all of
+  them) and leaves out edges on another level (no edge has `level` yet, so all are 0). Trying the current edge first
+  is not needed: the cell lookup is already exact and short, and a shortcut could not skip the other edges in the
+  cell without changing results.
+- Hot scans now read grids: the zebra search in `pedStep`, the other cars in `leader` (128 m car grid, rebuilt once per
+  traffic step, 8 m slack), the parked cars and obstacles in the examiner's collision and keep-right checks, the ring
+  slots in `ringTarget` and `ringPlace`. A run with the old car loop next to the new one (6 drives, 60000 steps) found
+  no difference.
+- Traffic bubble, only when `MAP.info.big` (no town sets it yet): moving cars come from the ring with `BIG_RING`
+  (spawn 300–500 m away and out of sight, removed beyond 600 m); parked cars are lined per street within 400 m of
+  the car (`parkStep`, every second) with their own random source `mulberry32(parkSeed(e))` (FNV hash of town and
+  edge id), so a street always gets the same cars, and removed beyond 700 m. Without `big`, every street is lined at
+  the start exactly as before (`parkAlong(e, RNG)`, same random calls in the same order).
+- Tests: `test/unit/grid.test.js` (grid queries, `locate` equal to a full scan in a generated town, Offenbach and
+  Hanau, levels, zebras, list rebuild), `test/unit/bubble.test.js` (`big` forced on in Offenbach).
+- CPU per step, Offenbach demonstration drive, 36000 steps, runs in turn with 879b991: seed 1 323 → 278 µs, seed 2
+  237 → 205 µs (about 14 % less). Generated fingerprints and traces identical.
+- Left for the city: per-frame scans in rendering (`sceneryUpdate` trees, `updateSignals`, `hud.js` filter, bird
+  sites), `trafficInit`'s narrow, bay and bus features (still all at the start), `spawnAtPortal` (portals only exist at
+  a box edge), the many `TR.veh.some` scans (small lists), and a town that sets `info.big`.
+
 ## Next steps (in order) and what "done" means
 
 | Step | Done when (fidelity gates) |
@@ -202,7 +241,7 @@ A 3). Step D (city data pipeline) is built on `claude/offenbach-city-data` by an
 | C. Phase 2: carriageway object `CW` replacing `AB` (**done 8 Dec 2026**, see the status above) | `abCheck` bit-identical for generated towns (fingerprints, traces) |
 | D. Phase 3: city data pipeline (whole relation 62695, LoD2 bulk, binary tiles) | `streets.coverageCity` ≥ 98 %, junction recall ≥ 98 %, download budget met |
 | E. Phase 4: streaming renderer | Bench budgets in the plan (≤ 600 calls, ≤ 3.5 M tris, worst tile frame < 25 ms) |
-| F. Phase 5: simulation in the big city (grid, traffic bubble) | Demo drives and traces in the city; frame CPU ≤ 5 ms |
+| F. Phase 5: simulation in the big city (grid, traffic bubble) (**grid, `locate`, hot scans and bubble done on today's box, 8 Dec 2026**; the city run waits for D) | Demo drives and traces in the city; frame CPU ≤ 5 ms |
 | G. Phase 6: real A 3 and Landstraße loop | `a3.coverage` ≥ 99 %, ramps ≥ 98 %, bridges 100 %, A 3 offset p95 ≤ 1 m; both route types |
 | H. **After the release batch (owner):** dual carriageways and 2+ lanes per direction | `lanes.agreement` ≥ 95 %, junction offset p95 ≤ 3 m, centreline p95 ≤ 1.5 m. Plan: two one-way edges with a median per dual carriageway (`e.dbl` exists in generated towns); a lane index per direction on town edges; lane changes with indicator, mirror and shoulder check (reuse the Autobahn lane-change logic in `examiner.js` / `autopilot.js`); lane choice before junctions from `turn:lanes`; examiner rules (`einordnen`, wrong lane, Rechtsfahrgebot in town); AI traffic on several lanes (leader per lane, gap acceptance); markings and arrows in `world.js` |
 | I. Phase 7: phones and hardening | — |
