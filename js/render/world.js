@@ -1747,7 +1747,7 @@ export function buildWorld(scene) {
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(1300, -0.06, -200);
   ground.receiveShadow = true;
-  scene.add(ground);
+  if (!M.info.city) scene.add(ground);
   add(B.gravel, lam(0xffffff, { map: gravelTexture(), transparent: true, depthWrite: false }), false);
   add(B.asph, lam(0x4a4d53, { map: asphT }));
   add(B.zone, lam(0x595c62, { map: asphT }));
@@ -2332,6 +2332,7 @@ export function buildWorld(scene) {
             } else head(-lc - e.hw - 0.9, 2.9, main ? S.A : S.C);
           }
       }
+    W3.sigGroup = grp;
     scene.add(grp);
   }
 }

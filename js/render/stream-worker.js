@@ -41,6 +41,8 @@ self.onmessage = async ({ data }) => {
     S.nodes = data.nodes;
     S.look = data.look || {};
     S.site = data.site || null;
+    S.worldLamps = data.worldLamps || null;
+    S.skipRoads = !!data.skipRoads;
     S.index = roadIndex(S.roads, S.nodes);
     self.postMessage({ type: 'ready' });
     return;
@@ -59,6 +61,8 @@ self.onmessage = async ({ data }) => {
       detail: data.detail,
       decoded,
       site: S.site,
+      worldLamps: S.worldLamps,
+      skipRoads: S.skipRoads,
       look: S.look.trees != null ? S.look : undefined,
       walls: S.look.walls,
       roofs: S.look.roofs,

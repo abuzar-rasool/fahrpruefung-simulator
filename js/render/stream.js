@@ -23,6 +23,7 @@ import {
 
 export const STREAM_LAYER = { detail: 2, mirror: 3, far: 4 };
 export const STREAM_RANGE = {
+  statics: 500,
   detail: 350,
   build: 450,
   drop: 600,
@@ -61,6 +62,7 @@ export const STREAM = {
     bakeMs: 0,
   },
   opts: null,
+  statics: new Map(),
 };
 
 const keyOf = (i, j) => i + ',' + j;
@@ -208,7 +210,7 @@ export async function streamInit(scene, opts) {
   STREAM.trees = { T: makeTrees(), dirty: false, at: -1e9, rt: null, count: 0 };
   STREAM.terrain = terrain(opts);
   STREAM.group.add(STREAM.terrain);
-  STREAM.heads = signalHeads(roads, nodes);
+  STREAM.heads = opts.skipRoads ? [] : signalHeads(roads, nodes);
   STREAM.signals = signalMeshes(STREAM.heads);
   STREAM.group.add(STREAM.signals.pole, STREAM.signals.box);
   if (opts.camera) {
@@ -226,10 +228,74 @@ export async function streamInit(scene, opts) {
     nodes,
     look: opts.look || {},
     site: graph.site || null,
+    worldLamps: opts.worldLamps || null,
+    skipRoads: !!opts.skipRoads,
   });
   if (opts.renderer && opts.camera) precompile(opts.renderer, scene, opts.camera);
   STREAM.on = true;
   return { roads: roads.length, nodes: nodes.length, signals: STREAM.heads.length };
+}
+
+export function streamAdopt(meshes) {
+  let made = 0;
+  for (const m of meshes) {
+    const g = m.geometry;
+    if (!g.index || !g.attributes.position) continue;
+    const pos = g.attributes.position.array;
+    const idx = g.index.array;
+    const byTile = new Map();
+    for (let t = 0; t < idx.length; t += 3) {
+      const a = idx[t] * 3;
+      const b = idx[t + 1] * 3;
+      const c = idx[t + 2] * 3;
+      const x = (pos[a] + pos[b] + pos[c]) / 3;
+      const z = (pos[a + 2] + pos[b + 2] + pos[c + 2]) / 3;
+      const key = Math.floor(x / STREAM_TILE) + ',' + Math.floor(z / STREAM_TILE);
+      if (!byTile.has(key)) byTile.set(key, []);
+      byTile.get(key).push(t);
+    }
+    const remap = new Int32Array(g.attributes.position.count).fill(-1);
+    for (const [key, tris] of byTile) {
+      const used = [];
+      const index = new Uint32Array(tris.length * 3);
+      tris.forEach((t, k) => {
+        for (let q = 0; q < 3; q++) {
+          const v = idx[t + q];
+          if (remap[v] < 0) remap[v] = used.push(v) - 1;
+          index[k * 3 + q] = remap[v];
+        }
+      });
+      const part = new THREE.BufferGeometry();
+      for (const [name, attr] of Object.entries(g.attributes)) {
+        const n = attr.itemSize;
+        const arr = new attr.array.constructor(used.length * n);
+        used.forEach((v, k) => {
+          for (let q = 0; q < n; q++) arr[k * n + q] = attr.array[v * n + q];
+        });
+        part.setAttribute(name, new THREE.BufferAttribute(arr, n, attr.normalized));
+      }
+      for (const v of used) remap[v] = -1;
+      part.setIndex(new THREE.BufferAttribute(used.length > 65535 ? index : new Uint16Array(index), 1));
+      part.computeBoundingSphere();
+      part.userData.bytes = geometryBytes(part);
+      STREAM.stats.staticBytes = (STREAM.stats.staticBytes || 0) + part.userData.bytes;
+      release(part);
+      const mesh = new THREE.Mesh(part, m.material);
+      mesh.castShadow = m.castShadow;
+      mesh.receiveShadow = m.receiveShadow;
+      mesh.layers.set(STREAM_LAYER.far);
+      mesh.renderOrder = m.renderOrder;
+      mesh.name = m.name;
+      mesh.userData = m.userData;
+      mesh.matrixAutoUpdate = false;
+      staticGroup(key, m.parent).add(mesh);
+      made++;
+    }
+    m.parent.remove(m);
+    g.dispose();
+  }
+  for (const st of STREAM.statics.values()) freeze(st.group);
+  return made;
 }
 
 function precompile(renderer, scene, camera) {
@@ -257,6 +323,73 @@ function precompile(renderer, scene, camera) {
   tri.dispose();
 }
 
+function staticGroup(key, parent) {
+  if (!STREAM.statics.has(key)) {
+    const [i, j] = key.split(',').map(Number);
+    const group = new THREE.Group();
+    group.name = 'static_' + key;
+    parent.add(group);
+    STREAM.statics.set(key, { i, j, group });
+  }
+  return STREAM.statics.get(key).group;
+}
+
+const UPLOAD = { target: null, flat: null, cam: null };
+
+function upload(renderer, meshes) {
+  if (!renderer || !meshes.length) return;
+  if (!UPLOAD.target) {
+    UPLOAD.target = new THREE.WebGLRenderTarget(1, 1);
+    UPLOAD.flat = new THREE.MeshBasicMaterial();
+    UPLOAD.cam = new THREE.OrthographicCamera();
+  }
+  const temp = new THREE.Scene();
+  temp.overrideMaterial = UPLOAD.flat;
+  for (const o of meshes) {
+    const proxy = new THREE.Mesh(o.geometry, UPLOAD.flat);
+    proxy.frustumCulled = false;
+    temp.add(proxy);
+  }
+  const before = renderer.getRenderTarget();
+  renderer.setRenderTarget(UPLOAD.target);
+  renderer.render(temp, UPLOAD.cam);
+  renderer.setRenderTarget(before);
+}
+
+export function streamPreload(renderer) {
+  const meshes = [];
+  for (const st of STREAM.statics.values())
+    st.group.traverse((o) => {
+      if (o.isMesh && o.geometry.index?.onUploadCallback === dropArray) meshes.push(o);
+    });
+  upload(renderer, meshes);
+  return meshes.length;
+}
+
+export function streamAdoptObjects(objects, parent) {
+  for (const o of objects) {
+    const key = Math.floor(o.position.x / STREAM_TILE) + ',' + Math.floor(o.position.z / STREAM_TILE);
+    staticGroup(key, parent).add(o);
+  }
+  for (const st of STREAM.statics.values()) freeze(st.group);
+  return objects.length;
+}
+
+function dropArray() {
+  this.array = new this.array.constructor(0);
+}
+
+function release(g) {
+  for (const a of [g.index, ...Object.values(g.attributes)]) if (a) a.onUpload(dropArray);
+}
+
+function freeze(obj) {
+  obj.matrixAutoUpdate = false;
+  obj.updateMatrix();
+  obj.updateMatrixWorld(true);
+  obj.matrixWorldAutoUpdate = false;
+}
+
 function geometryOf(m, ox, oz) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(m.pos, 3));
@@ -266,6 +399,8 @@ function geometryOf(m, ox, oz) {
   if (m.seed) g.setAttribute('envSeed', new THREE.BufferAttribute(m.seed, 1));
   g.setIndex(new THREE.BufferAttribute(m.idx, 1));
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(m.sphere[0], m.sphere[1], m.sphere[2]), m.sphere[3]);
+  g.userData.bytes = geometryBytes(g);
+  release(g);
   const mesh = new THREE.Mesh(g, STREAM.mats[m.mat]);
   mesh.position.set(ox, 0, oz);
   mesh.matrixAutoUpdate = false;
@@ -274,6 +409,7 @@ function geometryOf(m, ox, oz) {
 }
 
 function geometryBytes(g) {
+  if (g.userData.bytes !== undefined) return g.userData.bytes;
   let n = g.index ? g.index.array.byteLength : 0;
   for (const a of Object.values(g.attributes)) n += a.array.byteLength;
   return n;
@@ -301,8 +437,10 @@ function place(key, result) {
     tile.trees = result.trees && result.trees.length ? result.trees : null;
     if (tile.trees) STREAM.trees.dirty = true;
     tile.detail.visible = false;
+    upload(STREAM.opts.renderer, tile.detail.children);
     tile.tris += result.tris;
     STREAM.group.add(tile.detail);
+    freeze(tile.detail);
   }
   if (result.shell && !tile.shell) {
     tile.shell = geometryOf(result.shell, result.ox, result.oz);
@@ -311,6 +449,8 @@ function place(key, result) {
     tile.shell.layers.disableAll();
     tile.shellTris = result.shellTris;
     STREAM.group.add(tile.shell);
+    freeze(tile.shell);
+    upload(STREAM.opts.renderer, [tile.shell]);
     bytes += geometryBytes(tile.shell.geometry);
   }
   tile.bytes += bytes;
@@ -343,6 +483,12 @@ function request(tile, detail) {
 
 export function streamUpdate(camera, dt, budgetMs = 2, budgetBytes = 3e6) {
   if (!STREAM.on) return;
+  const t0 = performance.now();
+  streamStep(camera, budgetMs, budgetBytes);
+  STREAM.stats.updateMs = performance.now() - t0;
+}
+
+function streamStep(camera, budgetMs, budgetBytes) {
   const p = new THREE.Vector3();
   camera.getWorldPosition(p);
   STREAM.at = { x: p.x, z: p.z };
@@ -406,9 +552,23 @@ export function streamUpdate(camera, dt, budgetMs = 2, budgetBytes = 3e6) {
   }
   followTerrain(p);
   WIND.value = performance.now() / 1000;
-  if (STREAM.trees.dirty && performance.now() - STREAM.trees.at > 1500) rebuildTrees(p);
+  const settled = !STREAM.jobs.size && !STREAM.ready.length;
+  if (STREAM.trees.dirty && (settled || performance.now() - STREAM.trees.at > 1500)) {
+    STREAM.trees.dirty = false;
+    STREAM.trees.at = performance.now();
+    STREAM.trees.next = true;
+    const t0 = performance.now();
+    rebuildProps();
+    STREAM.stats.propsMs = Math.max(STREAM.stats.propsMs || 0, performance.now() - t0);
+  } else if (STREAM.trees.next) {
+    STREAM.trees.next = false;
+    rebuildTrees(p);
+  }
   treesUpdate(STREAM.trees.T, p.x, p.z, false);
   if (SIGNAL_EVERY.n++ % 10 === 0) placeSignals(p);
+  for (const st of STREAM.statics.values()) {
+    st.group.visible = rectDistance(st.i, st.j, p.x, p.z) < STREAM_RANGE.statics;
+  }
 }
 
 const SIGNAL_EVERY = { n: 0 };
@@ -462,6 +622,7 @@ function rebuildProps() {
     im.name = 'prop_' + name;
     im.layers.set(STREAM_LAYER.detail);
     STREAM.group.add(im);
+    freeze(im);
     STREAM.props.live.push(im);
     count += n;
   }
@@ -471,11 +632,7 @@ function rebuildProps() {
 function rebuildTrees(p) {
   const S = STREAM.trees;
   const T = S.T;
-  S.dirty = false;
-  S.at = performance.now();
   const t0 = performance.now();
-  rebuildProps();
-  STREAM.stats.propsMs = Math.max(STREAM.stats.propsMs || 0, performance.now() - t0);
   for (const v of T.vars)
     for (const m of [v.leaf, v.wood, v.wood1]) {
       STREAM.group.remove(m);
@@ -559,7 +716,8 @@ function placeSignals(p) {
 
 export function streamIdle() {
   if (!STREAM.on) return true;
-  if (STREAM.jobs.size || STREAM.ready.length) return false;
+  if (STREAM.jobs.size || STREAM.ready.length || (STREAM.trees && (STREAM.trees.dirty || STREAM.trees.next)))
+    return false;
   for (const tile of STREAM.tiles.values()) {
     if (tile.failed) continue;
     if (tile.d < STREAM_RANGE.build && !tile.hasDetail) return false;
@@ -603,6 +761,13 @@ export function streamDispose() {
     }
     STREAM.scene.remove(STREAM.group);
   }
+  for (const st of STREAM.statics.values()) {
+    st.group.traverse((o) => {
+      if (o.geometry && o.geometry.userData.bytes !== undefined) o.geometry.dispose();
+    });
+    if (st.group.parent) st.group.parent.remove(st.group);
+  }
+  STREAM.statics.clear();
   STREAM.tiles.clear();
   STREAM.group = null;
   STREAM.on = false;

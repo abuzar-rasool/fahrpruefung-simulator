@@ -80,6 +80,46 @@ function armDir(road, end) {
   return { x: (b.x - a.x) / L, z: (b.z - a.z) / L };
 }
 
+export function mapRoads(M) {
+  const edges = M.edgeList;
+  const nodeIds = M.nodeList.map((n) => n.id);
+  const nodeAt = new Map(nodeIds.map((id, i) => [id, i]));
+  const nodes = M.nodeList.map((n) => ({ x: n.x, z: n.z, sig: n.type === 'light', arms: [] }));
+  const roads = edges.map((e, i) => {
+    const pts = e.poly.p.map((q) => ({ x: q.x, z: q.z }));
+    const a = nodeAt.get(e.na.id);
+    const b = nodeAt.get(e.nb.id);
+    const kind = e.kind;
+    const vb = !!e.vb;
+    nodes[a].arms.push({ r: i, end: 0 });
+    nodes[b].arms.push({ r: i, end: 1 });
+    return {
+      i,
+      a,
+      b,
+      pts,
+      kind,
+      hw: e.hw,
+      sw: e.sw || 0,
+      cs: e.cs || 0,
+      lw: e.lw,
+      nl: e.nl || [1, 1],
+      oneway: !!e.oneway,
+      vb,
+      lot: !!e.lot,
+      dead: !!e.dead,
+      surface: vb ? 'zone' : SURFACE[kind] || 'asph',
+      center: !!e.center,
+      edgeLine: !!e.edgeLine,
+      len: e.poly.len,
+      trimA: e.trimA || 0,
+      trimB: e.trimB || 0,
+      bay: e.bay ? { s0: e.bay.s0, s1: e.bay.s1, side: e.bay.side } : null,
+    };
+  });
+  return { roads, nodes };
+}
+
 export function junctionTrims(roads, nodes) {
   for (const n of nodes) {
     if (n.arms.length < 3) continue;
@@ -385,6 +425,7 @@ export function buildingTilesFor(i, j, size = STREAM_TILE) {
 
 export function meshTile(job) {
   const { i, j, parts, roads, nodes, keys, detail, size = STREAM_TILE } = job;
+  const drawRoads = detail && !job.skipRoads;
   const wallC = job.walls || WALL_COLOURS;
   const roofC = job.roofs || ROOF_COLOURS;
   const ox = i * size;
@@ -409,7 +450,21 @@ export function meshTile(job) {
   const decoded = job.decoded || [];
   const ground = tileGround(decoded, ox, oz, ox + size, oz + size);
   const extra = detail
-    ? tileDetail({ i, j, size, G, sign, parts: keptParts, realParts, ground, roads, keys, look, site: job.site })
+    ? tileDetail({
+        i,
+        j,
+        size,
+        G,
+        sign,
+        parts: keptParts,
+        realParts,
+        ground,
+        roads,
+        keys,
+        look,
+        site: job.site,
+        worldLamps: job.worldLamps,
+      })
     : { props: {}, trees: new Float32Array(0), drives: [] };
   const meshes = [];
   const shell = new Buf();
@@ -448,7 +503,7 @@ export function meshTile(job) {
       strip(shellRoad, core, r.hw, r.hw + r.sw, ROAD.walkY, inTile, tint.walk);
       strip(shellRoad, core, -r.hw - r.sw, -r.hw, ROAD.walkY, inTile, tint.walk);
     }
-    if (!detail) continue;
+    if (!drawRoads) continue;
     strip(surf[r.surface], core, -r.hw, r.hw, 0, inTile);
     if (r.sw)
       for (const side of [1, -1]) {
@@ -467,7 +522,7 @@ export function meshTile(job) {
     const n = nodes[ni];
     const wide = n.arms.map((a) => roads[a.r]).sort((p, q) => q.hw - p.hw)[0];
     junctionPatch(shellRoad, n, roads, 0.004, tint[wide.surface]);
-    if (detail) {
+    if (drawRoads) {
       junctionPatch(surf[wide.surface], n, roads, 0.004);
       corners(walk, kerb, kerbV, n, roads);
     }
