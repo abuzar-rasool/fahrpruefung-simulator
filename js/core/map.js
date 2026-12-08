@@ -1095,6 +1095,12 @@ export function buildMap() {
   }
   return M;
 }
+function splitHalf(n, e, leaving) {
+  if (e.oneway || n.arms.length !== 3) return null;
+  const others = n.arms.filter((a) => a.e !== e);
+  if (!others.every((a) => a.e.oneway && a.e.street === e.street)) return null;
+  return others.find((a) => a.end === (leaving ? 1 : 0)) || null;
+}
 const CORE_MIN = 6;
 function fitShortTrims(M) {
   for (const e of M.edgeList) {
@@ -1210,16 +1216,26 @@ function buildGraph() {
       const wide = Math.max(...e.nl);
       const outer = e.oneway ? (e.lw * (wide - 1)) / 2 : e.cs / 2 + e.band - e.lw / 2;
       const along = (idx, d) => (idx === 0 ? core.offset(d) : core.reversed().offset(d));
-      const meet = (n) => {
-        const f = n.arms.length === 2 ? n.arms.find((a) => a.e !== e) : null;
+      const meet = (n, leaving) => {
+        const f = n.arms.length === 2 ? n.arms.find((a) => a.e !== e) : M.info.city ? splitHalf(n, e, leaving) : null;
         if (!f) return 0;
         const own = laneOff(e);
-        return (f.e.nl ? (own + laneOff(f.e)) / 2 : laneOff(f.e)) - own;
+        if (!f.e.nl) return laneOff(f.e) - own;
+        const mid = (own + laneOff(f.e)) / 2;
+        if (!M.info.city) return mid - own;
+        const inside = (q) => q.hw - q.lw / 2;
+        const shift = Math.min(mid, inside(e), inside(f.e)) - own;
+        return shift;
       };
       e.lanes = (e.oneway ? [0] : [0, 1]).map((idx) => {
-        const from = meet(idx === 0 ? e.na : e.nb);
-        const to = meet(idx === 0 ? e.nb : e.na);
-        return Array.from({ length: e.nl[idx] }, (_, k) => easeShift(along(idx, outer - k * e.lw), from, to));
+        const from = meet(idx === 0 ? e.na : e.nb, true);
+        const to = meet(idx === 0 ? e.nb : e.na, false);
+        return Array.from({ length: e.nl[idx] }, (_, k) => {
+          const off = outer - k * e.lw;
+          const low = (n) => (M.info.city && !e.oneway && n.arms.length === 2 ? e.cs / 2 + e.lw / 2 - off : -Infinity);
+          const [n0, n1] = idx === 0 ? [e.na, e.nb] : [e.nb, e.na];
+          return easeShift(along(idx, off), Math.max(from, low(n0)), Math.max(to, low(n1)));
+        });
       });
       e.lane = [e.lanes[0][0], e.oneway ? null : e.lanes[1][0]];
       if (e.bike && !e.oneway) {
@@ -1928,29 +1944,42 @@ export function yieldsTo(a, b) {
   return fromRight || leftRule;
 }
 
-const LOCATE = { reach: 60, pad: 1, near: [], seen: new Set() };
-function nearEdges(G, x, z, hint, level) {
+const LOCATE = { reach: 60, pad: 1, against: 3, beyond: 3, end: 0.01, near: [], seen: new Set() };
+function placeCost(e, pr, heading) {
+  const base = pr.dist - e.hw;
+  if (heading == null) return base;
+  const beyond = pr.s <= LOCATE.end || pr.s >= e.len - LOCATE.end ? LOCATE.beyond : 0;
+  if (!e.oneway) return base + beyond;
+  const q = e.poly.at(pr.s);
+  return base + beyond + (Math.cos(heading) * q.dx + Math.sin(heading) * q.dz < 0 ? LOCATE.against : 0);
+}
+function nearEdges(G, x, z, hint, level, heading) {
   const b = hint && hint.bb;
   if (!b || MAP.edges[hint.id] !== hint || (hint.level || 0) !== level || x < b[0] || x > b[1] || z < b[2] || z > b[3])
     return null;
-  const r = hint.poly.project(x, z).dist - hint.hw + G.hwMax + LOCATE.pad;
+  const r = placeCost(hint, hint.poly.project(x, z), heading) + G.hwMax + LOCATE.pad;
   if (!(r <= LOCATE.reach)) return null;
   const seen = LOCATE.seen;
   seen.clear();
   for (const i of gridNear(G.segs, x, z, r, LOCATE.near)) seen.add(G.segs.items[i].e);
   return seen;
 }
-export function locate(x, z, level = 0, hint = null) {
+export function locate(x, z, level = 0, hint = null, heading = null) {
   let best = null;
+  let cost = Infinity;
   const G = mapGrids(MAP);
-  const near = nearEdges(G, x, z, hint, level);
+  const near = nearEdges(G, x, z, hint, level, heading);
   for (const i of gridAt(G.boxes, x, z)) {
     const e = G.boxes.items[i];
     if ((e.level || 0) !== level || (near && !near.has(e))) continue;
     const b = e.bb;
     if (x < b[0] || x > b[1] || z < b[2] || z > b[3]) continue;
     const pr = e.poly.project(x, z);
-    if (!best || pr.dist - e.hw < best.dist - best.e.hw) best = { e, s: pr.s, d: pr.d, dist: pr.dist };
+    const c = placeCost(e, pr, heading);
+    if (!best || c < cost) {
+      best = { e, s: pr.s, d: pr.d, dist: pr.dist };
+      cost = c;
+    }
   }
   return best;
 }
