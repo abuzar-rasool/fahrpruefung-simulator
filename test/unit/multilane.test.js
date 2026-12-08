@@ -1,24 +1,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MAP, buildMap } from '../../js/core/map.js';
+import { MAP } from '../../js/core/map.js';
 import { Poly, bezQ, hyp } from '../../js/core/util.js';
 import { EX, exInit, exLook, exStep } from '../../js/sim/examiner.js';
 import { P, playerReset } from '../../js/sim/player.js';
 import { TR, trafficInit, updatePlayerNav } from '../../js/sim/traffic.js';
+import { useCity } from '../helpers/fingerprint.js';
 
-function realTown(id, seed) {
-  MAP.town = id;
-  MAP.seed = seed;
-  MAP.built = false;
-  buildMap();
+let cityBuilt = false;
+function wholeCity() {
+  if (cityBuilt && MAP.city) return;
+  useCity(1);
+  cityBuilt = true;
 }
 
 test.after(() => {
   MAP.town = null;
+  MAP.city = false;
+  MAP.cityOnly = false;
+  MAP.built = false;
 });
 
 function multiLaneTurns() {
-  realTown('offenbach', 1);
+  wholeCity();
   const out = [];
   for (const n of MAP.nodeList.filter((q) => q.arms.length > 2))
     for (const a of n.arms) {
@@ -65,7 +69,7 @@ function turnPath(lane, c, from) {
   return new Poly(pts);
 }
 
-test('Offenbach has streets with two lanes per direction, and a left turn there starts from the left lane', () => {
+test('the whole city of Offenbach has streets with two lanes per direction, and a left turn there starts from the left lane', () => {
   const turns = multiLaneTurns();
   const lefts = turns.filter((t) => t.c.turn === 'left' && !t.c.appr);
   assert.ok(lefts.length > 3, 'too few left turns from a multi-lane approach: ' + lefts.length);
@@ -92,7 +96,7 @@ test('on a street with two lanes, turning left from the left-hand lane is no Ein
 });
 
 test('changing lanes on a multi-lane street without indicator, mirror and shoulder check is a fault each', () => {
-  const { n, e, a, c } = multiLaneTurns().find((t) => t.c.turn === 'left' && !t.c.appr);
+  const { n, e, a, c } = multiLaneTurns().find((t) => t.c.turn === 'left' && !t.c.appr && t.lanes.length === 2);
   start(e, a.inIdx);
   const lead = c.lead;
   const faults = driveAlong(new Poly(lead.p.slice(0, Math.max(3, lead.p.length - 2))), n, c.out);
@@ -100,7 +104,7 @@ test('changing lanes on a multi-lane street without indicator, mirror and should
 });
 
 test('changing lanes with indicator, mirror and shoulder check in time is no fault', () => {
-  const { n, e, a, c } = multiLaneTurns().find((t) => t.c.turn === 'left' && !t.c.appr);
+  const { n, e, a, c } = multiLaneTurns().find((t) => t.c.turn === 'left' && !t.c.appr && t.lanes.length === 2);
   start(e, a.inIdx);
   const lead = c.lead;
   const faults = driveAlong(new Poly(lead.p.slice(0, Math.max(3, lead.p.length - 2))), n, c.out, (s) => {
@@ -114,7 +118,7 @@ test('changing lanes with indicator, mirror and shoulder check in time is no fau
 });
 
 test('a bend in a street with two lanes is no junction: the car keeps its lane and needs no lane change', () => {
-  realTown('hanau', 2);
+  wholeCity();
   const bends = MAP.nodeList.filter((n) => n.type === 'pass' && n.arms.some((a) => a.e.lanes));
   assert.ok(bends.length > 0);
   for (const n of bends) for (const c of n.conns) assert.ok(!c.lead, n.id + ' ' + c.id);
