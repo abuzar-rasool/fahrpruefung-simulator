@@ -615,73 +615,12 @@ function incidenceOf(M) {
     }
   return (id) => map.get(id) || [];
 }
-function pointsOf(T, [a, b, , , , , sh]) {
-  const pts = [{ x: T.nodes[a][0], z: T.nodes[a][1] }];
-  for (let k = 0; k + 1 < sh.length; k += 2) pts.push({ x: sh[k], z: sh[k + 1] });
-  pts.push({ x: T.nodes[b][0], z: T.nodes[b][1] });
-  return pts;
-}
-function nearOn(p, pts) {
-  let best = { i: 1, d: Infinity };
-  for (let i = 1; i < pts.length; i++) {
-    const a = pts[i - 1];
-    const ex = pts[i].x - a.x;
-    const ez = pts[i].z - a.z;
-    const t = clamp(((p.x - a.x) * ex + (p.z - a.z) * ez) / (ex * ex + ez * ez || 1), 0, 1);
-    const d = hyp(p.x - a.x - ex * t, p.z - a.z - ez * t);
-    if (d < best.d) best = { i, d };
-  }
-  return best;
-}
-const SITE_JOIN = { gate: 3, along: 8, share: 0.75 };
-function alongShare(pts, line) {
-  let on = 0;
-  let all = 0;
-  for (let i = 1; i < pts.length; i++) {
-    const L = hyp(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
-    for (let s = 0; s < L; s += 2) {
-      const p = {
-        x: pts[i - 1].x + ((pts[i].x - pts[i - 1].x) * s) / L,
-        z: pts[i - 1].z + ((pts[i].z - pts[i - 1].z) * s) / L,
-      };
-      all++;
-      if (nearOn(p, line).d < SITE_JOIN.along) on++;
-    }
-  }
-  return all ? on / all : 0;
-}
-function siteJoined(T) {
-  const list = T.edges.map((e, i) => ({ id: 'q' + i, i, e }));
-  if (!T.gate) return list;
-  const gp = { x: T.gate[0], z: T.gate[1] };
-  let g = 0;
-  T.nodes.forEach(([x, z], k) => {
-    if (hyp(x - gp.x, z - gp.z) < hyp(T.nodes[g][0] - gp.x, T.nodes[g][1] - gp.z)) g = k;
-  });
-  const touches = ({ e }) => e[0] === g || e[1] === g;
-  const copies = list.filter((q) => q.e[3] & 8 && !(q.e[3] & 32) && touches(q));
-  const street = list.find(
-    (q) =>
-      !(q.e[3] & 8) &&
-      !touches(q) &&
-      nearOn(gp, pointsOf(T, q.e)).d < SITE_JOIN.gate &&
-      copies.every((c) => alongShare(pointsOf(T, c.e), pointsOf(T, q.e)) >= SITE_JOIN.share),
-  );
-  if (!street || !copies.length) return list;
-  const pts = pointsOf(T, street.e);
-  const cut = nearOn(gp, pts).i;
-  const flat = (ps) => ps.flatMap((p) => [p.x, p.z]);
-  const [a, b, kind, f, limit, name] = street.e;
-  const first = { id: street.id, i: street.i, e: [a, g, kind, f, limit, name, flat(pts.slice(1, cut))] };
-  const second = { id: street.id + 'g', i: street.i, e: [g, b, kind, f, limit, name, flat(pts.slice(cut, -1))] };
-  return list.flatMap((q) => (q === street ? [first, second] : copies.includes(q) ? [] : [q]));
-}
 function realLayout(T, seed, h) {
   const M = MAP;
   const city = !T.link;
   const { R, rr, ch, shuf, N, E } = h;
   const F = mulberry32(hashText(T.id));
-  const list = city ? siteJoined(T) : T.edges.map((e, i) => ({ id: 'q' + i, i, e }));
+  const list = T.edges.map((e, i) => ({ id: 'q' + i, i, e }));
   const used = new Set(list.flatMap(({ e }) => [e[0], e[1]]));
   T.nodes.forEach(([x, z, f], i) => {
     if (used.has(i)) N('Q' + i, x, z, f & 4 ? { type: 'deadend', real: true } : { real: true });
