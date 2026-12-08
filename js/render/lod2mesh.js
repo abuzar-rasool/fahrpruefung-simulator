@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { hyp } from '../core/util.js';
+import { clipLine } from './placement.js';
 
 export class GeoB {
   constructor() {
@@ -280,4 +282,147 @@ export function hallPart(walls, roofs, G, wallColour, ribbons, roofColour, parap
       g.quad(a, b, [b[0], b[1] + 0.45, b[2]], [a[0], a[1] + 0.45, a[2]]);
     }
   }
+}
+
+export function groundAreas(Gof, ground) {
+  const LEVEL = {
+    yard: [0x5c5c5a, -0.05],
+    green: [0x6c9a4c, -0.048],
+    wood: [0x4d6b38, -0.047],
+    water: [0x5b7d8f, -0.046],
+    pitch: [0x5a9442, -0.045],
+    parking: [0x54575b, -0.04],
+  };
+  const edge = { yard: 0x7d7b76, parking: 0x8e8b84 };
+  const pts = (a) => {
+    const out = [];
+    for (let i = 0; i + 1 < a.length; i += 2) out.push([a[i], a[i + 1]]);
+    return out;
+  };
+  const strip = (g, a, b, w, y) => {
+    const L = hyp(b[0] - a[0], b[1] - a[1]) || 1;
+    const rx = (-(b[1] - a[1]) / L) * (w / 2);
+    const rz = ((b[0] - a[0]) / L) * (w / 2);
+    g.quad([a[0] - rx, y, a[1] - rz], [b[0] - rx, y, b[1] - rz], [b[0] + rx, y, b[1] + rz], [a[0] + rx, y, a[1] + rz]);
+  };
+  const woods = [];
+  for (const [kind, [colour, y]] of Object.entries(LEVEL))
+    for (const flat of ground[kind] || []) {
+      const poly = pts(flat);
+      if (poly.length < 3) continue;
+      const g = Gof(poly[0][0], poly[0][1]).plain;
+      g.color(colour);
+      fill(
+        g,
+        poly.map(([x, z]) => [x, y, z]),
+        poly,
+        poly.map(() => [0, 0]),
+      );
+      if (edge[kind]) {
+        g.color(edge[kind]);
+        for (let i = 0; i < poly.length; i++) strip(g, poly[i], poly[(i + 1) % poly.length], 0.3, y + 0.004);
+      }
+      if (kind === 'wood') woods.push(poly);
+    }
+  for (const { kind, width, y } of [
+    { kind: 'service', width: 4.6, y: -0.035 },
+    { kind: 'lane', width: 3.2, y: -0.034 },
+  ])
+    for (const flat of ground[kind] || []) {
+      const line = pts(flat);
+      const g = Gof(line[0][0], line[0][1]).plain;
+      g.color(0x55585c);
+      for (let i = 1; i < line.length; i++) {
+        strip(g, line[i - 1], line[i], width, y);
+      }
+    }
+  return woods;
+}
+
+export function groundLines(Gof, ground, clearOf) {
+  const pts = (a) => {
+    const out = [];
+    for (let i = 0; i + 1 < a.length; i += 2) out.push([a[i], a[i + 1]]);
+    return out;
+  };
+  const run = (kind, width, draw) => {
+    const clear = clearOf(width);
+    for (const flat of ground[kind] || [])
+      for (const [a, b] of clipLine(pts(flat), clear)) {
+        const L = hyp(b[0] - a[0], b[1] - a[1]);
+        const ux = (b[0] - a[0]) / L;
+        const uz = (b[1] - a[1]) / L;
+        const H = (u, f, y) => [a[0] + ux * u - uz * f, y, a[1] + uz * u + ux * f];
+        draw(Gof(a[0], a[1]), L, H, a);
+      }
+  };
+  run('wall', 0.25, (G, L, H) => {
+    G.plain.color(0xb8b1a4);
+    G.plain.box(H, 0, L, -0.125, 0.125, 0, 1.6);
+  });
+  run('fence', 0.05, (G, L, H) => {
+    G.plain.color(0x3a4239);
+    const posts = Math.max(1, Math.round(L / 2.5));
+    for (let k = 0; k <= posts; k++) {
+      const u = (L * k) / posts;
+      G.plain.box(H, u - 0.03, u + 0.03, -0.03, 0.03, 0, 1.65);
+    }
+    G.plain.box(H, 0, L, -0.015, 0.015, 1.56, 1.6);
+    G.wire.color(0xffffff);
+    G.wire.quadUV(H(0, 0, 0.05), H(L, 0, 0.05), H(L, 0, 1.56), H(0, 0, 1.56), 0, 0.05, L, 1.56);
+  });
+  run('hedge', 0.8, (G, L, H, a) => {
+    const g = G.hedge;
+    const T = 1.25;
+    const top = 1.3;
+    const shoulder = 1.05;
+    const side = 0.4;
+    const crown = 0.26;
+    g.color(0xe6f2dc, 0.9 + wallSeed({ x: a[0], z: a[1] }, 5, 5) * 0.15);
+    for (const sd of [-1, 1]) {
+      g.quadUV(
+        H(0, sd * side, 0),
+        H(L, sd * side, 0),
+        H(L, sd * side, shoulder),
+        H(0, sd * side, shoulder),
+        0,
+        0,
+        L / T,
+        shoulder / T,
+      );
+      g.quadUV(
+        H(0, sd * side, shoulder),
+        H(L, sd * side, shoulder),
+        H(L, sd * crown, top),
+        H(0, sd * crown, top),
+        0,
+        shoulder / T,
+        L / T,
+        top / T,
+      );
+    }
+    g.quadUV(H(0, -crown, top), H(L, -crown, top), H(L, crown, top), H(0, crown, top), 0, 0, L / T, (2 * crown) / T);
+    for (const u of [0, L]) {
+      g.quadUV(
+        H(u, -side, 0),
+        H(u, side, 0),
+        H(u, side, shoulder),
+        H(u, -side, shoulder),
+        0,
+        0,
+        (2 * side) / T,
+        shoulder / T,
+      );
+      g.quadUV(
+        H(u, -side, shoulder),
+        H(u, side, shoulder),
+        H(u, crown, top),
+        H(u, -crown, top),
+        0,
+        shoulder / T,
+        (2 * side) / T,
+        top / T,
+      );
+    }
+  });
 }
