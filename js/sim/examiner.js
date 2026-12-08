@@ -1287,16 +1287,11 @@ export function roadChecks(dt) {
     }
     EX.tlPrev = st;
   } else EX.tlPrev = null;
+  if (e.lot) EX.timers.wrong = -dt;
   if (
     tm(
       'wrong',
-      P.lat + c2 < (e.zone ? -1 : -0.45) &&
-        P.v > 1 &&
-        !e.lot &&
-        !bikeAhead &&
-        !bay &&
-        !inNw &&
-        !(EX.task && EX.task.corner),
+      P.lat + c2 < (e.zone ? -1 : -0.45) && P.v > 1 && !bikeAhead && !bay && !inNw && !(EX.task && EX.task.corner),
       dt,
     ) > 2
   )
