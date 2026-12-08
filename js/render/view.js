@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { CLEAR_DAY, illuminanceToScene, skyOutput } from './light.js';
-import { TAU, mulberry32, smooth01 } from '../core/util.js';
+import { CLEAR_DAY, illuminanceToScene, shadowOfMovingObjects, skyOutput } from './light.js';
+import { TAU, hyp, mulberry32, smooth01 } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { TR } from '../sim/traffic.js';
-import { buildWorld, updateSignals, vehInit, vehSync } from './world.js';
+import { W3, buildWorld, updateSignals, vehInit, vehSync } from './world.js';
 import { sceneryBake, sceneryUpdate } from './scenery.js';
 import { envFrame, envInit, envMirror } from './env.js';
 import { buildCockpit, dashDraw } from './cockpit.js';
@@ -60,6 +60,20 @@ export function init3D() {
   }
   scene.add(sun, sun.target);
   SIM.sun = sun;
+  if (v2 && shadowOfMovingObjects()) {
+    const moving = new THREE.DirectionalLight(0x000000, 0);
+    moving.castShadow = true;
+    moving.shadow.mapSize.copy(sun.shadow.mapSize);
+    Object.assign(moving.shadow.camera, { left: -80, bottom: -80, right: 80, top: 80, near: 1, far: 420 });
+    moving.shadow.bias = sun.shadow.bias;
+    moving.shadow.normalBias = sun.shadow.normalBias;
+    moving.shadow.radius = sun.shadow.radius;
+    moving.shadow.autoUpdate = sun.shadow.autoUpdate = false;
+    sc.left = sc.bottom = -SHADOW.reach;
+    sc.right = sc.top = SHADOW.reach;
+    scene.add(moving, moving.target);
+    SHADOW.moving = moving;
+  }
   SIM.sky = new THREE.Mesh(
     new THREE.SphereGeometry(1420, 24, 12),
     new THREE.ShaderMaterial({
@@ -281,33 +295,73 @@ function driverCamera() {
   camera.rotation.z = (P.roll || 0) * Math.cos(P.lookYaw);
   cockpit.spin.rotation.z = -P.wheel;
 }
+const SHADOW = { moving: null, reach: 88, step: 8, x: 1e9, z: 1e9, sun: null, due: true, split: false };
+
+function aimLight(light, snap, fx, fz, span) {
+  const D = snap.d;
+  const so = snap.o;
+  const tex = span / light.shadow.mapSize.x;
+  const a = Math.round((fx * snap.u.x + fz * snap.u.z) / tex) * tex;
+  const b = Math.round((fx * snap.v.x + fz * snap.v.z) / tex) * tex;
+  const c = fx * D.x + fz * D.z;
+  const tx = snap.u.x * a + snap.v.x * b + D.x * c;
+  const ty = snap.u.y * a + snap.v.y * b + D.y * c;
+  const tz = snap.u.z * a + snap.v.z * b + D.z * c;
+  light.target.position.set(tx, ty, tz);
+  light.position.set(tx + so.x, ty + so.y, tz + so.z);
+}
 function centreOn(fx, fz) {
   sceneryUpdate(fx, fz);
   SIM.sky.position.set(fx, 0, fz);
-  {
-    const so = SIM.sunOff || (SIM.sunOff = new THREE.Vector3(-100, 124, 70));
-    if (!SIM.sunSnap || !SIM.sunSnap.o.equals(so))
-      SIM.sunSnap = { o: so.clone(), d: so.clone().normalize(), u: null, v: null };
-    const sn = SIM.sunSnap;
-    const D = sn.d;
-    if (!sn.u) {
-      sn.u = new THREE.Vector3(0, 1, 0).cross(D).normalize();
-      sn.v = D.clone().cross(sn.u).normalize();
-    }
-    const tex = 160 / 4096;
-    const a = Math.round((fx * sn.u.x + fz * sn.u.z) / tex) * tex;
-    const b = Math.round((fx * sn.v.x + fz * sn.v.z) / tex) * tex;
-    const c = fx * D.x + fz * D.z;
-    const tx = sn.u.x * a + sn.v.x * b + D.x * c;
-    const ty = sn.u.y * a + sn.v.y * b + D.y * c;
-    const tz = sn.u.z * a + sn.v.z * b + D.z * c;
-    SIM.sun.target.position.set(tx, ty, tz);
-    SIM.sun.position.set(tx + so.x, ty + so.y, tz + so.z);
+  const so = SIM.sunOff || (SIM.sunOff = new THREE.Vector3(-100, 124, 70));
+  if (!SIM.sunSnap || !SIM.sunSnap.o.equals(so)) {
+    const d = so.clone().normalize();
+    const u = new THREE.Vector3(0, 1, 0).cross(d).normalize();
+    SIM.sunSnap = { o: so.clone(), d, u, v: d.clone().cross(u).normalize() };
   }
+  const snap = SIM.sunSnap;
+  if (!SHADOW.moving) {
+    aimLight(SIM.sun, snap, fx, fz, 160);
+    return;
+  }
+  SHADOW.due = SHADOW.sun !== snap || hyp(fx - SHADOW.x, fz - SHADOW.z) > SHADOW.step;
+  if (SHADOW.due) {
+    aimLight(SIM.sun, snap, fx, fz, 2 * SHADOW.reach);
+    SHADOW.x = fx;
+    SHADOW.z = fz;
+    SHADOW.sun = snap;
+  }
+  aimLight(SHADOW.moving, snap, fx, fz, 160);
 }
-function shadowDue() {
-  const every = SIM.shadowEvery ?? 1;
-  return every > 0 && SIM.frame % every === 0;
+function moves(object) {
+  for (let o = object; o; o = o.parent) if (o === carGroup || o === W3.train || W3.booms.includes(o)) return true;
+  return !!object.isInstancedMesh && object.instanceMatrix.usage === THREE.DynamicDrawUsage;
+}
+function castFrom(moving) {
+  scene.traverse((o) => {
+    if (!o.isMesh) return;
+    if (o.userData.casts === undefined) {
+      o.userData.casts = o.castShadow;
+      o.userData.moves = moves(o);
+    }
+    o.castShadow = o.userData.casts && o.userData.moves === moving;
+  });
+}
+function shadowsBegin() {
+  const on = (SIM.shadowEvery ?? 1) > 0;
+  renderer.shadowMap.needsUpdate = on;
+  const { moving } = SHADOW;
+  if (!moving) return;
+  moving.shadow.intensity = SIM.sun.shadow.intensity;
+  SHADOW.split = on && SHADOW.due;
+  if (SHADOW.split) castFrom(false);
+  SIM.sun.shadow.needsUpdate = SHADOW.split;
+  moving.shadow.needsUpdate = on && !SHADOW.split;
+}
+function shadowsEnd() {
+  if (!SHADOW.split) return;
+  castFrom(true);
+  SHADOW.split = false;
 }
 export function render() {
   carGroup.position.set(P.x - Math.cos(P.h) * CAR.cRear, 0, P.z - Math.sin(P.h) * CAR.cRear);
@@ -326,9 +380,10 @@ export function render() {
   carGroup.visible = !attract;
   SIM.frame++;
   if (attract) {
-    renderer.shadowMap.needsUpdate = shadowDue();
+    shadowsBegin();
     renderer.setRenderTarget(null);
     renderer.render(scene, camera);
+    shadowsEnd();
     return;
   }
   camera.updateMatrix();
@@ -344,7 +399,8 @@ export function render() {
     m.inView = visible;
   }
   envMirror(false);
-  renderer.shadowMap.needsUpdate = shadowDue();
+  shadowsBegin();
   renderer.setRenderTarget(null);
   renderer.render(scene, camera);
+  shadowsEnd();
 }
