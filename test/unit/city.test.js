@@ -5,6 +5,8 @@ import { hyp } from '../../js/core/util.js';
 import { EX } from '../../js/sim/examiner.js';
 import { AP } from '../../js/sim/autopilot.js';
 import { TR } from '../../js/sim/traffic.js';
+import { JAM } from '../../js/sim/jam.js';
+import { P } from '../../js/sim/player.js';
 import { driveStep, startSimDrive } from '../../js/sim/drive.js';
 import { useCity } from '../helpers/fingerprint.js';
 
@@ -108,6 +110,25 @@ test('lanes eased into a narrower or split street stay on its carriageway and ou
             assert.ok(d <= e.hw - e.lw / 2 + 0.01, `${id} lane at ${d.toFixed(2)} m, kerb at ${e.hw}`);
             assert.ok(d >= e.cs / 2 + e.lw / 2 - 0.01, `${id} lane at ${d.toFixed(2)} m in the median`);
           }
+  } finally {
+    close();
+  }
+});
+
+test('two city drives of one seed in one process run exactly alike once the queue counter starts again', () => {
+  const drive = () => {
+    JAM.drives = 0;
+    useCity(3);
+    startSimDrive('demo');
+    const poses = [];
+    for (let k = 0; k < 60 * 90; k++) {
+      driveStep(1 / 60, {}, null);
+      if (k % 30 === 0) poses.push([P.x, P.z, TR.veh.length, TR.parked.length]);
+    }
+    return poses;
+  };
+  try {
+    assert.deepEqual(drive(), drive());
   } finally {
     close();
   }
