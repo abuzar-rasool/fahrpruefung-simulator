@@ -447,24 +447,40 @@ loop calls `streamUpdate` before each frame and `warmUp` waits for `cityReady`.
   tile is placed (inside the 2 ms upload budget), not at the first frame that shows it. The props and the trees are
   rebuilt on two frames, not one.
 
-Full-game bench (`node tools/citybench.js game-bench 120`): the real game, seed 7, the demonstration driver on the
-exam route for 120 s with cockpit, car, traffic, three mirrors, the sky and the weather shader, GPU sync each frame
-(`readPixels`); M1 Pro, Metal, 1280 × 800, a busy machine (other agents running). The driver stops often: in 120 s
-the city run drove 0.48 km at up to 46 km/h, crossed 3 tiles and placed 32 tiles; the box run drove 0.8 km.
+Full-game bench (`node tools/citybench.js game-bench 120`): the real game, seed 7, with cockpit, car, traffic, three
+mirrors, the sky and the weather shader, GPU sync each frame (`readPixels`); M1 Pro, Metal, 1280 × 800. Two drives:
+the demonstration driver on the exam route for 120 s (it stops often: the city run drove 0.69 km at up to 46 km/h
+and crossed 4 tiles, the box run 0.8 km), and `cruise=60`: 60 km/h without stops along the longest chain of main
+streets for up to 150 s (the city run drove 2.5 km and crossed 14 tiles; the box town's longest chain is 1.3 km,
+79 s). Numbers after the shader warm-up, machine load 5–13 (other agents still running):
 
-| Mode | Main calls (median / max) | Main triangles (max) | Calls per mirror (max) | Frame median / p95 / p99 | Worst frame | Frames > 25 ms | JS heap after GC (start / end) | Geometry on the GPU |
+| Mode | Drive | Main calls (median / max) | Main triangles (max) | Calls per mirror (max) | Frame median / p95 / p99 | Worst frame | Frames > 25 ms | Programs compiled while driving |
 |---|---|---|---|---|---|---|---|---|
-| Box town (`town=offenbach`) | 617 / 891 | 2.92 M | 253 | 11.2 / 16.4 / 19.0 ms | 221 ms (one GPU stall), then 31 ms | 8 of 7,200 | 190 / 198 MB | about 51 MB |
-| City (`&city=1`) | 430 / 542 | 2.91 M | 124 | 18.1 / 23.9 / 26.9 ms | 47 ms | 189 of 7,200 | 144 / 151 MB | 68 MB roads + 99 MB tiles |
-| Budget | ≤ 600 | ≤ 3.5 M | ≤ 120 | – | < 25 ms | – | ≤ 250 MB | ≤ 250 MB with textures |
+| Box town (`town=offenbach`) | exam route | 627 / 872 | 2.84 M | 254 | 13.9 / 18.2 / 19.3 ms | 25.9 ms | 4 of 7,200 | 0 |
+| City (`&city=1`) | exam route | 432 / 536 | 3.36 M | 106 | 11.4 / 16.7 / 18.7 ms | 25.4 ms | 1 of 7,200 | 0 |
+| Box town | cruise 60 km/h | 674 / 984 | 2.82 M | 280 | 14.0 / 18.3 / 20.0 ms | 28.8 ms | 3 of 4,713 | 0 |
+| City | cruise 60 km/h | 244 / 353 | 2.97 M | 106 | 13.0 / 17.0 / 19.4 ms | 28.3 ms | 2 of 9,000 | 0 |
+| Budget | | ≤ 600 | ≤ 3.5 M | ≤ 120 | – | < 25 ms | – | 0 |
 
-Not yet within budget: the worst frame and frames over 25 ms (most of the slow frames are in one stretch of about
-80 frames around 100 s, with 9–13 ms CPU in the main view, 9–13 ms in the mirrors and 12–22 ms waiting for the GPU;
-not at tile uploads: the streamer took at most 0.3 ms in them), the mirrors in that stretch (124 calls), and GPU
-memory: geometry is 167 MB, the textures are not measured exactly (a rough upper bound is 160 MB, the box town's is
-higher), and the 4096² shadow map comes on top. The JS heap before GC peaks at 263 MB. In a 30 s run: median
-17.9 ms, worst 30.4 ms, 8 of 1,800 frames over 25 ms, 86 calls per mirror. The box town's own mirror passes are
-over 120 calls too. The city run logs `PannerNode.setPosition` errors (a non-finite sound position, sim side).
+- **Shader warm-up.** `renderer.compile` makes no shadow-depth programs, and three.js picks the program of its shared
+  depth material by the map and side of the first object drawn after an instancing change, so which depth programs
+  a drive needed depended on draw order (3 were compiled during the city drive, one frame took 130 ms). The
+  streamer's `precompile` now also renders one shadow pass with only temporary meshes on a spare layer: the tile,
+  prop and tree materials (the alpha-tested leaf, the `uv` variant) and every shared variant (plain, instanced,
+  instanced with colour; with and without map; front and double side). It costs 7 more programs while the city
+  loads (114 at the start of the drive instead of 107) and none while driving. The box town does not run it.
+  `game-bench` lists the object that made each new program (`compiledBy`).
+- **Over 25 ms:** 1–3 frames per drive in both modes, all GPU waits (19–23 ms in `readPixels`) with 2–3 ms CPU; the
+  worst city cruise frame (28.3 ms) is a tile placement with the props and trees rebuilt (3.1 ms in the streamer).
+- **GPU memory** (`game-bench 30 gpu=1`): city 372 MB (textures 283 MB, buffers 69 MB), box town 461 MB. The city
+  sign atlas is 2048 × 6144 (750 sign kinds; more than 128 kinds pack the street-name plates at half resolution).
+  `game-plates` shows the city plates as readable as the box plates at 8 m and the same at 15 m, also with a long
+  name (`sn:Strahlenbergerstraße`), so the packing stays. Long names (from about 15 letters) run over the plate's
+  border in both modes; that is the plate drawing (`signCanvas`), not the atlas.
+- **JS heap after GC is over budget:** 303–312 MB in city mode (box town 200–208 MB), against ≤ 250 MB. The commit
+  before the warm-up measures the same (302 / 306 MB in a 30 s run), so it came with the city data merged before it;
+  not yet analysed.
+- The city run logs `PannerNode.setPosition` errors (a non-finite sound position, sim side).
 
 Screenshots of the real game: `node tools/citybench.js game-shots` writes `game-box-0.png` / `game-city-0.png` (the
 start pose), `game-box-1.png` / `game-city-1.png` (a street), `game-*-2.png` (the start pose turned round) and
