@@ -1,4 +1,5 @@
 import { SIM } from '../core/state.js';
+import { onYard } from '../core/kerbs.js';
 import { wrapPi } from '../core/util.js';
 import { EX } from './examiner.js';
 import { P } from './player.js';
@@ -10,7 +11,7 @@ const steerOf = (ctl) => (ctl.right ? 1 : 0) - (ctl.left ? 1 : 0);
 
 export function kerbGuardFor(ctl) {
   if (!keyAssistOn(ctl) || EX.task || EX.inBay || EX.ab.zone != null || P.jx || SIM.offroad) return null;
-  if (P.sv < KEY_ASSIST.minSpeed || P.gear === 'R') return null;
+  if (P.sv < KEY_ASSIST.minSpeed || P.gear === 'R' || onYard(P.x, P.z)) return null;
   const loc = P.loc;
   if (!loc || !P.e || loc.e !== P.e) return null;
   const e = loc.e;
