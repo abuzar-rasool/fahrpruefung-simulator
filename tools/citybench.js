@@ -18,7 +18,11 @@ const USAGE = `node tools/citybench.js <command>
   build              build the city dev page into dist-dev/ (vite.city.config.js)
   bench [runs] [frames] [starts…]  drive the city route at 60 km/h (default: from 0, 2.5 and 5 km, 3600 frames)
   shots              compare the box town (npm run build first) with the streamed city at the same poses
-                     and take one view outside the box; PNGs in ${OUT}`;
+                     and take one view outside the box; PNGs in ${OUT}
+  game-shots         the real game (npm run build first): box mode and city mode at the same poses
+  game-bench [secs]  the real game in city mode and box mode: the demonstration driver drives the exam route
+                     with traffic, cockpit, mirrors and sky; calls and triangles of the main view and each mirror,
+                     frame times with GPU sync`;
 
 function launch() {
   return chromium.launch({
@@ -29,6 +33,7 @@ function launch() {
       '--enable-unsafe-swiftshader',
       '--ignore-gpu-blocklist',
       '--mute-audio',
+      '--js-flags=--expose-gc',
       '--enable-precise-memory-info',
     ],
   });
@@ -137,11 +142,194 @@ async function shots() {
   console.log('PNGs in', OUT);
 }
 
+const GAME = '?debug&nointro&mute&time=tag&weather=klar&seed=7&town=offenbach';
+
+async function gamePage(chrome, url, city) {
+  const game = await openGame(chrome, url, GAME + (city ? '&city=1' : ''));
+  const { page } = game;
+  await page.evaluate(() => document.getElementById('consentNo')?.click());
+  if (city)
+    await page.waitForFunction(() => globalThis.STREAM && globalThis.STREAM.on && globalThis.streamIdle(), null, {
+      timeout: 300000,
+      polling: 500,
+    });
+  return game;
+}
+
+async function placeAndShoot(page, pose, file) {
+  const out = await page.evaluate(async (p) => {
+    const { P, playerReset, render, startDrive, SIM, TR, cityReady } = globalThis;
+    if (!globalThis.STARTED) {
+      startDrive('free');
+      globalThis.STARTED = true;
+    }
+    SIM.state = 'pause';
+    TR.veh.length = 0;
+    TR.peds.length = 0;
+    if (p) playerReset(p.x, p.z, p.h, 0);
+    P.lookYaw = 0;
+    P.lookPitch = 0;
+    if (cityReady) await cityReady(120000);
+    for (let f = 0; f < 6; f++) render();
+    return { x: P.x, z: P.z, h: P.h };
+  }, pose);
+  await page.screenshot({ path: file });
+  return out;
+}
+
+async function gameShots() {
+  fs.mkdirSync(OUT, { recursive: true });
+  const dist = await serve();
+  const chrome = await launch();
+  try {
+    const box = await gamePage(chrome, dist.url, false);
+    const start = await placeAndShoot(box.page, null, path.join(OUT, 'game-box-0.png'));
+    const street = { x: 293.99, z: -13.4, h: 0 };
+    street.h = await box.page.evaluate(() => {
+      const { MAP } = globalThis;
+      const e = MAP.edges.q121;
+      return e ? Math.atan2(e.lane[1].at(30).dz, e.lane[1].at(30).dx) : 0;
+    });
+    const p1 = await placeAndShoot(box.page, street, path.join(OUT, 'game-box-1.png'));
+    await box.page.context().close();
+    const city = await gamePage(chrome, dist.url, true);
+    await placeAndShoot(city.page, start, path.join(OUT, 'game-city-0.png'));
+    await placeAndShoot(city.page, p1, path.join(OUT, 'game-city-1.png'));
+    console.log('errors', JSON.stringify(city.errors.slice(0, 5)));
+    await city.page.context().close();
+  } finally {
+    await chrome.close();
+    dist.close();
+  }
+  console.log('PNGs in', OUT, '(game-box-0/1, game-city-0/1)');
+}
+
+async function gameBench(secs, range = {}) {
+  const dist = await serve();
+  const chrome = await launch();
+  try {
+    for (const city of [true, false]) {
+      const game = await gamePage(chrome, dist.url, city);
+      const out = await game.page.evaluate(
+        async ([secs, range]) => {
+          const S = globalThis.STREAM;
+          const { off, ...ranges } = range;
+          if (globalThis.STREAM_RANGE) Object.assign(globalThis.STREAM_RANGE, ranges);
+          if (S && off === 1) S.on = false;
+          if (S && off === 2) S.group.visible = false;
+          if (S && off === 3) for (const st of S.statics.values()) st.group.parent.remove(st.group);
+          if (S && off === 3) S.statics.clear();
+          const { SIM, renderer, render, startDrive, apStart, step, camera, AP, P, cityReady } = globalThis;
+          startDrive('exam');
+          apStart();
+          P.hand = false;
+          SIM.state = 'drive';
+          if (cityReady) await cityReady(120000);
+          const gl = renderer.getContext();
+          const pixel = new Uint8Array(4);
+          const info = renderer.info;
+          info.autoReset = false;
+          const orig = renderer.render.bind(renderer);
+          let pass = null;
+          renderer.render = (s, c) => {
+            const c0 = info.render.calls;
+            const t0 = info.render.triangles;
+            const m0 = performance.now();
+            orig(s, c);
+            if (pass) {
+              const k = c === camera ? 'main' : 'mirror';
+              pass[k].push([info.render.calls - c0, info.render.triangles - t0, performance.now() - m0]);
+            }
+          };
+          const rows = [];
+          const heapNow = async () => {
+            if (!globalThis.gc) return null;
+            globalThis.gc();
+            await new Promise((r) => setTimeout(r, 200));
+            globalThis.gc();
+            return +(performance.memory.usedJSHeapSize / 1e6).toFixed(0);
+          };
+          const heapStartMB = await heapNow();
+          const frames = Math.round(secs * 60);
+          for (let f = 0; f < frames && AP.on; f++) {
+            pass = { main: [], mirror: [] };
+            const t0 = performance.now();
+            step(1 / 60);
+            const t1 = performance.now();
+            render();
+            gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+            rows.push({
+              f,
+              ms: performance.now() - t0,
+              stepMs: t1 - t0,
+              upd: globalThis.STREAM ? globalThis.STREAM.stats.updateMs : 0,
+              ...pass,
+            });
+            if (f % 120 === 0) await new Promise((r) => setTimeout(r, 0));
+          }
+          renderer.render = orig;
+          info.autoReset = true;
+          const ms = rows.map((r) => r.ms).sort((a, b) => a - b);
+          const q = (p) => +ms[Math.min(ms.length - 1, Math.floor(p * ms.length))].toFixed(2);
+          const mid = (v) => v.sort((x, y) => x - y)[v.length >> 1];
+          const main = rows.flatMap((r) => r.main);
+          const mirror = rows.flatMap((r) => r.mirror);
+          return {
+            frames: rows.length,
+            medianMs: q(0.5),
+            p95Ms: q(0.95),
+            p99Ms: q(0.99),
+            worstMs: +ms[ms.length - 1].toFixed(2),
+            stepMedianMs: +mid(rows.map((r) => r.stepMs)).toFixed(2),
+            mainCpuMs: +mid(main.map((m) => m[2])).toFixed(2),
+            mirrorCpuMs: +mid(mirror.map((m) => m[2])).toFixed(2),
+            streamMs: +mid(rows.map((r) => r.upd || 0)).toFixed(2),
+            mainCallsMedian: mid(main.map((m) => m[0])),
+            over25: rows.filter((r) => r.ms > 25).length,
+            mainCalls: Math.max(...main.map((m) => m[0])),
+            mainTris: Math.max(...main.map((m) => m[1])),
+            mirrorCalls: Math.max(...mirror.map((m) => m[0])),
+            worstFrames: [...rows]
+              .sort((a, b) => b.ms - a.ms)
+              .slice(0, 6)
+              .map((r) => ({
+                f: r.f,
+                ms: +r.ms.toFixed(1),
+                step: +r.stepMs.toFixed(1),
+                stream: +(r.upd || 0).toFixed(1),
+                main: +r.main.reduce((a, m) => a + m[2], 0).toFixed(1),
+                mirror: +r.mirror.reduce((a, m) => a + m[2], 0).toFixed(1),
+              })),
+            heapStartMB,
+            heapMB: performance.memory ? +(performance.memory.usedJSHeapSize / 1e6).toFixed(0) : null,
+            geometries: renderer.info.memory.geometries,
+            textures: renderer.info.memory.textures,
+            stream: globalThis.streamStats ? globalThis.streamStats() : null,
+            heapAfterGcMB: await heapNow(),
+          };
+        },
+        [secs, range],
+      );
+      console.log(JSON.stringify({ mode: city ? 'city' : 'box', ...out, errors: game.errors.slice(0, 3) }));
+      await game.page.context().close();
+    }
+  } finally {
+    await chrome.close();
+    dist.close();
+  }
+}
+
 const [command, arg, ...more] = process.argv.slice(2);
 if (command === 'build') build();
 else if (command === 'bench')
   await bench(Number(arg) || 1, Number(more[0]) || 3600, more.length > 1 ? more.slice(1).map(Number) : undefined);
 else if (command === 'shots') await shots();
+else if (command === 'game-shots') await gameShots();
+else if (command === 'game-bench')
+  await gameBench(
+    Number(arg) || 60,
+    Object.fromEntries(more.map((kv) => kv.split('=')).map(([k, v]) => [k, Number(v)])),
+  );
 else {
   console.log(USAGE);
   process.exitCode = 2;
