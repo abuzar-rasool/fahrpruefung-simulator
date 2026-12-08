@@ -5,8 +5,10 @@ import { mulberry32, setRng } from '../../js/core/util.js';
 import { BIG_RING, PARK_BUBBLE, TR, setKerbCheck, sightRange, trafficInit, trafficStep } from '../../js/sim/traffic.js';
 import { P, playerReset } from '../../js/sim/player.js';
 import { carAtStart, town } from '../helpers/game.js';
+import { useCity } from '../helpers/fingerprint.js';
 
 function bigTown(seed, rng = seed) {
+  MAP.city = false;
   MAP.town = 'offenbach';
   town(seed);
   MAP.town = undefined;
@@ -20,7 +22,10 @@ const lined = (e) => TR.parkBubble.edges.get(e) || [];
 const away = (e, x, z) => e.poly.project(x, z).dist;
 
 test('in a big town parked cars are lined only along streets within 400 m of the car', () => {
-  bigTown(1);
+  useCity(1);
+  carAtStart();
+  setRng(mulberry32(1));
+  trafficInit(P);
   assert.ok(TR.parkBubble.edges.size > 5);
   let cars = 0;
   for (const e of MAP.edgeList) {

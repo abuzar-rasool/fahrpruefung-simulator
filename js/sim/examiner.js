@@ -38,7 +38,7 @@ import {
   spawnZebraPed,
 } from './traffic.js';
 import { TYRE, driveEntry, kerbState } from './kerb.js';
-import { driveDepth } from '../core/kerbs.js';
+import { driveDepth, onYard } from '../core/kerbs.js';
 
 export const OBST = [];
 export const EX = { onSay: null, onFault: null, onFinish: null };
@@ -59,6 +59,9 @@ export function exInit(mode, P) {
     timers: {},
     plan: mode === 'exam' ? MAP.route.map((s) => Object.assign({}, s)) : [],
     look: { mirror: -99, shL: -99, shR: -99 },
+    odo: [],
+    latCalm: [0, 0],
+    stillT: 0,
     indSince: 0,
     lastInd: 0,
     indLast: [-99, -99],
@@ -103,7 +106,6 @@ export function exInit(mode, P) {
     sit: null,
     sitBook: { count: 0, lastT: null, t: 0 },
     indOnAt: [null, null],
-    steer: null,
     prevSide: 0,
     prevSince: 0,
     stallSeen: 0,
@@ -148,7 +150,8 @@ function laneChangeChecks(side, de, en) {
       'Lane change: no timely ' + en + ' indicator',
       3,
     );
-  if (EX.t - EX.look.mirror > 7)
+  const from = latStart(side);
+  if (!mirrorOk(side, from))
     exFault(
       'lcMir',
       1,
@@ -158,7 +161,7 @@ function laneChangeChecks(side, de, en) {
       3,
     );
   {
-    const r = shJudge(side, EX.t, 5);
+    const r = shJudge(side, from, EX.t + LOOK_WIN.shAfter);
     if (r) {
       const tx = shText(r);
       exFault(
@@ -194,6 +197,19 @@ function exCrash(code, de, en) {
   exFault(code, 3, 'VB', de, en, 3);
   EX.crash = { de, en };
 }
+export const LOOK_WIN = {
+  shBefore: 4,
+  shRollBefore: 7,
+  shRollDist: 12,
+  shAfter: 0.6,
+  turnStart: 0.15,
+  turnLate: 0.45,
+  mirBefore: 10,
+  mirBeforeInd: 4,
+  mirMax: 20,
+  latStart: 0.3,
+  reverse: 8,
+};
 export function exLook(kind) {
   const L = EX.look;
   const t = EX.t;
@@ -203,15 +219,12 @@ export function exLook(kind) {
   if (kind === 'shL' || kind === 'shR') {
     const H = EX.lookHist || (EX.lookHist = { shL: [], shR: [] });
     const h = H[kind];
-    const v = EX.P ? EX.P.v : 0;
-    const ap = !EX.P ? 1e9 : EX.P.jx ? 0 : EX.P.apDist != null ? EX.P.apDist : 1e9;
     if (h.length && t - h[h.length - 1][1] < 0.35) {
       const g = h[h.length - 1];
       g[1] = t;
-      g[2] = v;
-      g[3] = ap;
+      g[2] = EX.dist;
     } else {
-      h.push([t, t, v, ap]);
+      h.push([t, t, EX.dist]);
       if (h.length > 30) h.shift();
     }
   }
@@ -221,28 +234,60 @@ export function exLook(kind) {
     if (jx['f_' + k] == null) jx['f_' + k] = t;
   }
 }
+export function odoAt(t) {
+  const O = EX.odo || [];
+  if (!O.length || t >= EX.t) return EX.dist;
+  for (let i = O.length - 1; i >= 0; i--) if (O[i][0] <= t) return O[i][1];
+  return O[0][1];
+}
+function lateralSpeed(P) {
+  if (EX.ab.zone != null) return P.sv * Math.sin(P.h);
+  const loc = P.loc;
+  if (P.jx || !loc || !P.e || loc.e !== P.e) return 0;
+  const a = P.e.poly.at(loc.s);
+  return P.sv * Math.sin(wrapPi(P.h - Math.atan2(a.dz, a.dx) - (P.dir ? Math.PI : 0)));
+}
+function manoeuvreTrack(P) {
+  const O = EX.odo || (EX.odo = []);
+  if (!O.length || EX.t - O[O.length - 1][0] >= 0.1) {
+    O.push([EX.t, EX.dist]);
+    if (O.length > 400) O.shift();
+  }
+  const lv = lateralSpeed(P);
+  const C = EX.latCalm || (EX.latCalm = [EX.t, EX.t]);
+  if (!(lv < -LOOK_WIN.latStart)) C[0] = EX.t;
+  if (!(lv > LOOK_WIN.latStart)) C[1] = EX.t;
+  if (P.v < 0.3) EX.stillT = EX.t;
+}
+export const latStart = (side) => Math.min(EX.t, (EX.latCalm || [EX.t, EX.t])[side < 0 ? 0 : 1]);
+export function mirrorOk(side, from) {
+  const m = EX.look.mirror;
+  const indT = (EX.indOnAt || [])[side < 0 ? 0 : 1];
+  if (m >= from - LOOK_WIN.mirBefore) return true;
+  return indT != null && m >= indT - LOOK_WIN.mirBeforeInd && m >= EX.t - LOOK_WIN.mirMax;
+}
 function indHeld(side, dur) {
   const k = side < 0 ? 0 : 1;
   if (EX.P.ind === side) return EX.t - EX.indSince >= dur;
   return EX.prevSide === side && EX.t - EX.indLast[k] < 0.6 && EX.indLast[k] - EX.prevSince >= dur;
 }
-export function shJudge(side, tAct, early) {
+export function shJudge(side, from, until = from + LOOK_WIN.shAfter) {
   const H = EX.lookHist || { shL: [], shR: [] };
   const own = H[side < 0 ? 'shL' : 'shR'];
   const oth = H[side < 0 ? 'shR' : 'shL'];
-  const indT = (EX.indOnAt || [])[side < 0 ? 0 : 1];
+  const W = LOOK_WIN;
+  const fresh = (g) =>
+    g[1] >= from - W.shBefore || (g[1] >= from - W.shRollBefore && odoAt(from) - g[2] <= W.shRollDist);
   let last = null;
-  for (const g of own) if (g[0] <= tAct + 0.6 && g[1] >= tAct - 15) last = g;
+  for (const g of own) if (g[0] <= until && g[1] >= from - 30) last = g;
   if (!last) {
-    if (own.some((g) => g[0] > tAct + 0.6 && g[0] <= tAct + 3)) return 'late';
-    return oth.some((g) => g[0] <= tAct + 0.6 && g[1] >= tAct - early) ? 'wrong' : 'none';
+    if (own.some((g) => g[0] > until && g[0] <= until + 3)) return 'late';
+    return oth.some((g) => g[0] <= until && fresh(g)) ? 'wrong' : 'none';
   }
-  if (indT == null || last[1] < indT - 0.05) return 'preInd';
-  if (last[1] < tAct - early && !(last[2] != null && last[2] < 0.5 && last[3] <= 2.5 && last[1] >= tAct - 4.5))
-    return 'early';
-  return null;
+  return fresh(last) ? null : 'early';
 }
-const shText = (r, de, en) =>
+const shSerious = (r) => r === 'none' || r === 'wrong';
+const shText = (r) =>
   r === 'late'
     ? [
         ' (Schulterblick zu spät – erst nach Beginn des Fahrmanövers)',
@@ -250,17 +295,12 @@ const shText = (r, de, en) =>
       ]
     : r === 'wrong'
       ? [' (Schulterblick zur falschen Seite)', ' (looked over the wrong shoulder)']
-      : r === 'preInd'
+      : r === 'early'
         ? [
-            ' (Schulterblick vor dem Blinken – Reihenfolge: Spiegel, Blinker, Schulterblick)',
-            ' (shoulder check before indicating – order: mirror, indicator, shoulder check)',
+            ' (Schulterblick zu früh, nicht unmittelbar vor dem Fahrmanöver)',
+            ' (shoulder check too early, not just before the manoeuvre)',
           ]
-        : r === 'early'
-          ? [
-              ' (Schulterblick zu früh, nicht unmittelbar vor dem Fahrmanöver)',
-              ' (shoulder check too early, not just before the manoeuvre)',
-            ]
-          : ['', ''];
+        : ['', ''];
 export function tm(k, cond, dt) {
   const T = EX.timers;
   T[k] = cond ? (T[k] || 0) + dt : 0;
@@ -966,11 +1006,12 @@ function onExit(ev) {
         'No mirror check before turning',
         2,
       );
-    const st0 = EX.steer && EX.steer.node === n ? EX.steer[side < 0 ? 'L' : 'R'] : null;
-    const tAct = st0 != null ? st0 : jx.turnT != null ? jx.turnT : EX.t;
-    const shr = shJudge(side, tAct, 2.5);
+    const at = jx.turnAt || [[], []];
+    const k = side < 0 ? 0 : 1;
+    const from = at[0][k] != null ? at[0][k] : jx.turnT != null ? jx.turnT : EX.t;
+    const shr = shJudge(side, from, Math.max(at[1][k] != null ? at[1][k] : EX.t, from + LOOK_WIN.shAfter));
     if (shr) {
-      const vul = vulnerableNear();
+      const vul = shSerious(shr) && vulnerableNear();
       const tx = shText(shr);
       exFault(
         'sh',
@@ -1258,7 +1299,7 @@ export function roadChecks(dt) {
     kerbChecks();
     return;
   }
-  if (far > (bay ? 2.8 : offRoadMargin(e, loc))) {
+  if (far > (bay ? 2.8 : offRoadMargin(e, loc)) && !onYard(P.x, P.z)) {
     exLeftRoad();
     return;
   }
@@ -1339,6 +1380,7 @@ export function roadChecks(dt) {
     }
     EX.tlPrev = st;
   } else EX.tlPrev = null;
+  if (e.lot) EX.timers.wrong = -dt;
   if (
     tm(
       'wrong',
@@ -1459,7 +1501,7 @@ function specialChecks(dt) {
           'No left indicator before pulling out around the obstacle',
           6,
         );
-      if (EX.t - EX.look.mirror > 8)
+      if (!mirrorOk(-1, latStart(-1)))
         exFault(
           'narrowMir',
           1,
@@ -1940,14 +1982,15 @@ function abCheck(dt) {
         whatE + ': no timely ' + en + ' indicator',
         3,
       );
-    if (EX.t - EX.look.mirror > 7)
+    const from = latStart(side);
+    if (!mirrorOk(side, from))
       exFault('lcMir', 1, 'VB', what + ': unzureichende Verkehrsbeobachtung (Spiegel)', whatE + ': no mirror check', 3);
-    const shr = shJudge(side, EX.t, 5);
+    const shr = shJudge(side, from, EX.t + LOOK_WIN.shAfter);
     if (shr) {
       let near = false;
       const lz = zone === 'aux' ? CW.dAux : CW.laneE[zone];
       for (const c of TR.ab)
-        if (c.dir > 0 && Math.abs(c.d - lz) < 2.6 && c.s - F.s > -45 && c.s - F.s < 12) near = true;
+        if (c.dir > 0 && Math.abs(c.d - lz) < 2.6 && c.s - F.s > -45 && c.s - F.s < 12) near = shSerious(shr);
       exFault(
         'lcSh',
         near ? 2 : 1,
@@ -2103,16 +2146,18 @@ function taskStep(dt) {
         'Pulled out without a timely left indicator',
         3,
       );
-    if (shJudge(-1, EX.t, 5))
+    const moveOff = Math.min(EX.t, EX.stillT);
+    const pullSh = shJudge(-1, moveOff, EX.t + LOOK_WIN.shAfter);
+    if (pullSh)
       exFault(
         'pullSh',
-        vulnerableNear() ? 2 : 1,
+        shSerious(pullSh) && vulnerableNear() ? 2 : 1,
         'VB',
         'Fehlende Verkehrsbeobachtung beim Anfahren (Schulterblick nach links)',
         'No shoulder check to the left when pulling out',
         3,
       );
-    if (EX.t - EX.look.mirror > 8)
+    if (!mirrorOk(-1, moveOff))
       exFault(
         'pullMir',
         1,
@@ -2253,7 +2298,7 @@ function parkStep(dt, T) {
     T.revT = EX.t;
     T.moves = 1;
     T.lastDir = -1;
-    if (EX.t - Math.max(EX.look.shL, EX.look.shR) > 6)
+    if (EX.t - Math.max(EX.look.shL, EX.look.shR) > LOOK_WIN.reverse)
       exFault(
         'parkLook',
         1,
@@ -2862,6 +2907,7 @@ export function exStep(dt) {
   }
   EX.t += dt;
   EX.dist += P.v * dt;
+  manoeuvreTrack(P);
   if (P.ind !== EX.lastInd) {
     const blip = P.ind && P.ind === EX.prevSide && EX.t - EX.indLast[P.ind < 0 ? 0 : 1] < 0.7;
     if (EX.lastInd) {
@@ -2880,18 +2926,19 @@ export function exStep(dt) {
     } else onExit(ev);
   }
   P.navEv.length = 0;
-  {
-    const nd = P.jx ? P.jx.node : P.apNode && P.apDist < 8 ? P.apNode : null;
-    if (!nd) EX.steer = null;
-    else {
-      if (!EX.steer || EX.steer.node !== nd) EX.steer = { node: nd, L: null, R: null };
-      if (P.wheel < -1.5 && EX.steer.L == null) EX.steer.L = EX.t;
-      if (P.wheel > 1.5 && EX.steer.R == null) EX.steer.R = EX.t;
-    }
-  }
   if (P.jx) {
     const jx = P.jx;
-    if (jx.turnT == null && Math.abs(wrapPi(P.h - jx.h0)) > 0.35) jx.turnT = EX.t;
+    const dh = wrapPi(P.h - jx.h0);
+    if (jx.turnT == null && Math.abs(dh) > 0.35) jx.turnT = EX.t;
+    const at =
+      jx.turnAt ||
+      (jx.turnAt = [
+        [null, null],
+        [null, null],
+      ]);
+    const k = dh < 0 ? 0 : 1;
+    if (Math.abs(dh) > LOOK_WIN.turnStart && at[0][k] == null) at[0][k] = EX.t;
+    if (Math.abs(dh) > LOOK_WIN.turnLate && at[1][k] == null) at[1][k] = EX.t;
   } else if (P.apNode) {
     const n = P.apNode;
     if (n.stop.includes(P.e.id) && P.v < 0.25 && EX.stopFlag !== n) {

@@ -1,4 +1,5 @@
 export const DT = 1 / 60;
+export const HELP_LEVELS = ['full', 'light', 'off'];
 export const SIM = {
   state: 'menu',
   mode: 'exam',
@@ -16,7 +17,7 @@ export const SIM = {
     fov: 62,
     htGain: 4,
     steerSens: 1,
-    keyAssist: true,
+    keyAssist: 'full',
     htCal: null,
     htMode: 'direct',
     steer: 'keys',
@@ -26,6 +27,7 @@ export const SIM = {
     condV: 1,
     townStyle: 'auto',
     town: 'auto',
+    city: false,
     voice: true,
     hint: true,
     sound: true,

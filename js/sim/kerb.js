@@ -1,4 +1,4 @@
-import { CORNER_FIT, KERB, cornerKerbs, driveDepth, kerbFlare, mouthExt } from '../core/kerbs.js';
+import { CORNER_FIT, KERB, cornerKerbs, driveDepth, kerbFlare, mouthExt, onYard } from '../core/kerbs.js';
 import { wrapPi } from '../core/util.js';
 import { CAR } from './player.js';
 
@@ -63,6 +63,7 @@ function streetUnder(streets, w) {
 }
 
 function wheelContact(edges, streets, corners, w) {
+  if (onYard(w.x, w.z)) return NONE;
   const street = streetUnder(streets, w);
   if (street) return street;
   let best = null;

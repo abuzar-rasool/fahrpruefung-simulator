@@ -41,3 +41,10 @@ test('no comments in Python, shell scripts, workflow files, the page or generate
   }
   assert.deepEqual(bad, []);
 });
+
+test('every browser that a tool or test starts is muted, so scripted drives make no sound', () => {
+  const launchers = files.filter((f) => /\.(js|mjs)$/.test(f) && /chromium\.launch\(/.test(read(f)));
+  assert.ok(launchers.length > 0);
+  const loud = launchers.filter((f) => !read(f).includes("'--mute-audio'"));
+  assert.deepEqual(loud, []);
+});
