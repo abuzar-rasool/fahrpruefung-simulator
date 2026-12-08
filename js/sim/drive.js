@@ -8,6 +8,7 @@ import { EX, emergencyStopCommanded, exInit, exLeftRoad, exLook, exSay, exStep, 
 import { CAR, P, WHEEL_MAX, gearboxStep, playerReset, playerStep } from './player.js';
 import { kerbGuardFor, turnCurvatureFor } from './keyassist.js';
 import { kerbResist, onPavement } from './kerb.js';
+import { onYard } from '../core/kerbs.js';
 import { TR, trafficInit, trafficStep, updatePlayerNav } from './traffic.js';
 
 export const OFF_ROAD_SECONDS = 3;
@@ -83,7 +84,8 @@ export function driveStep(dt, ctl, looks) {
       EX.ab.zone == null &&
       P.loc.dist > P.loc.e.hw + 0.4 &&
       !EX.inBay &&
-      !onPavement(P.loc)
+      !onPavement(P.loc) &&
+      !onYard(P.x, P.z)
     );
     playerStep(
       dt,
@@ -133,6 +135,7 @@ const nearAutobahn = () =>
 function offRoadGap() {
   const loc = P.loc;
   if (!loc) return Infinity;
+  if (onYard(P.x, P.z)) return -1;
   const gap = loc.dist - loc.e.hw - (EX.inBay ? Math.max(2.8, offRoadMargin(loc.e, loc)) : offRoadMargin(loc.e, loc));
   if (gap <= 0 || !P.jx) return gap;
   let nearest = Infinity;
