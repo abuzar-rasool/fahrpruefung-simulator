@@ -685,9 +685,11 @@ function realLayout(T, seed, h) {
           best = [p.id, q.id];
         }
       }
+    const axis = armDir(n, M.edges[best[0]]);
+    const onAxis = (e) => best.includes(e.id) || (city && Math.abs(dotOf(armDir(n, e), axis)) > 0.82);
     Object.assign(n, {
       type: 'light',
-      groups: [best, es.filter((e) => !best.includes(e.id)).map((e) => e.id)],
+      groups: [city ? es.filter(onAxis).map((e) => e.id) : best, es.filter((e) => !onAxis(e)).map((e) => e.id)],
       sigOff: Math.floor(F() * 40),
     });
   });
@@ -930,6 +932,7 @@ function markPriority(inc) {
     if (bd > -0.7) n.bend = true;
   }
 }
+const dotOf = (a, b) => a.x * b.x + a.z * b.z;
 function armDir(n, e) {
   const o = MAP.nodes[e.a === n.id ? e.b : e.a];
   const q = e.shape.length ? e.shape[e.a === n.id ? 0 : e.shape.length - 1] : o;
@@ -1075,7 +1078,11 @@ const CORE_MIN = 6;
 function fitShortTrims(M) {
   for (const e of M.edgeList) {
     const sum = e.trimA + e.trimB;
-    if (e.len - sum >= CORE_MIN || sum <= 0) continue;
+    if (e.len - sum >= CORE_MIN) continue;
+    if (sum <= 0) {
+      e.short = true;
+      continue;
+    }
     const k = Math.max(0, e.len - CORE_MIN) / sum || 0;
     const room = e.len - CORE_MIN > 0 ? k : (e.len * 0.4) / sum;
     for (const n of [e.na, e.nb])
@@ -1166,6 +1173,7 @@ function buildGraph() {
           if (o !== a) {
             const sn = Math.abs(cross(a.d, o.d));
             if (sn > 0.3) t = Math.max(t, o.e.hw / sn);
+            else if (M.info.city && dot(a.d, o.d) > 0) t = Math.max(t, o.e.hw / 0.3);
           }
         t = t === 0 ? 0.5 : t + (a.e.zone || a.e.vb ? 3.5 : 5);
       }

@@ -2002,11 +2002,18 @@ function abCheck(dt) {
   const right = main && zone > 0 ? CW.laneE[zone - 1] : CW.laneE[0];
   let rightFree = true;
   let passing = false;
+  const joining = CW.gain != null && F.s < CW.gain + 250;
   for (const c of TR.ab)
     if (c.dir > 0) {
       const dx = c.s - F.s;
       if (Math.abs(c.d - right) < 2.6 && dx > -25 && dx < 160) rightFree = false;
-      if (main && CW.laneE.some((d, k) => k > zone && Math.abs(c.d - d) < 1) && Math.abs(dx) < 6 && P.v - c.v > 3)
+      if (
+        main &&
+        !joining &&
+        CW.laneE.some((d, k) => k > zone && Math.abs(c.d - d) < 1) &&
+        Math.abs(dx) < 6 &&
+        P.v - c.v > 3
+      )
         passing = true;
     }
   if (tm('keepR', main && zone > 0 && rightFree && F.s < CW.decel[0] - 100, dt) > 12)
