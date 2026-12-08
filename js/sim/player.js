@@ -10,6 +10,8 @@ const STICK = { lateral: 5.5, fastLateral: 4, fastSpeed: 25 };
 const GUARD = { lateral: 1.5, settleTime: 0.8 };
 const TURN_HELP = { rate: 16 };
 const STABILISER = { minSpeed: 4, maxError: 0.1, settleTime: 1, lateral: 0.6 };
+const SPEED_HELP = { holdTime: 0.5, minSpeed: 7 };
+const cruiseThrottle = (v) => Math.min(0.4, (0.00029 * v * v + 0.11) / Math.min(3.4, 60 / Math.max(v, 1)));
 const wheelForCurvature = (curvature, sp, load = 1) =>
   CAR.ratio * Math.atan((CAR.L + UNDERSTEER * load * sp * sp) * curvature);
 const wheelForLateral = (lateral, sp, load = 1) =>
@@ -44,6 +46,7 @@ export function playerReset(x, z, h, v) {
     sv: v || 0,
     wheel: 0,
     throttle: 0,
+    gasOffT: 99,
     brakeIn: 0,
     gear: 'D',
     hand: !v,
@@ -230,7 +233,12 @@ export function playerStep(dt, opt, ctl) {
     P.throttle += (P.throttle < 0.3 ? 1.5 : 0.55) * dt;
     if (kick) P.throttle += 2.5 * dt;
     P.throttle = Math.min(top, P.throttle);
+  } else if (opt.speedHelp && !brkKey && !P.manual && P.gear === 'D' && Math.abs(P.sv) > SPEED_HELP.minSpeed) {
+    P.gasOffT = (P.gasOffT || 0) + dt;
+    const hold = P.gasOffT < SPEED_HELP.holdTime ? Math.min(P.throttle, cruiseThrottle(Math.abs(P.sv))) : 0;
+    P.throttle = Math.max(hold, P.throttle - 3.2 * dt);
   } else P.throttle = Math.max(0, P.throttle - 3.2 * dt);
+  if (gasKey || gasA != null) P.gasOffT = 0;
   if (brkA != null) P.brakeIn += clamp(brkA - P.brakeIn, -8 * dt, 8 * dt);
   else if (brkKey) {
     const stamp = kick || opt.emergencyStop;
@@ -292,7 +300,9 @@ export function playerStep(dt, opt, ctl) {
       const unwind = KEY_STEER.unwind * clamp((sp - 1.2) / 2.3, 0, 1);
       const rest = opt.kerbGuard
         ? wheelThatLeavesTheKerb(opt.kerbGuard)
-        : wheelThatHoldsTheLaneHeading(opt.laneHeading);
+        : opt.laneCurvature != null
+          ? clamp(wheelForCurvature(opt.laneCurvature, sp, load), -lim, lim)
+          : wheelThatHoldsTheLaneHeading(opt.laneHeading);
       const off = P.wheel - rest;
       const back = (Math.abs(off) * k + Math.min(sp, 3) * 0.25 + unwind) * dt;
       P.wheel = Math.abs(off) <= back ? rest : P.wheel - Math.sign(off) * back;
@@ -300,7 +310,11 @@ export function playerStep(dt, opt, ctl) {
   }
   P.wheel = clamp(P.wheel, -WHEEL_MAX, WHEEL_MAX);
   if (P.ind) {
-    if (P.wheel * P.ind >= IND_ARM) P.indArm = true;
+    if (
+      P.wheel * P.ind >= IND_ARM &&
+      (steerIn || direct != null || analog != null || opt.laneCurvature == null || opt.helpTurn)
+    )
+      P.indArm = true;
     else if (P.indArm && P.wheel * P.ind < 0.25) {
       P.ind = 0;
       P.indArm = false;

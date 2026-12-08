@@ -233,3 +233,19 @@ for (const side of [1, -1]) {
     mirrors: mir().length,
   });
 }
+for (const side of [1, -1]) {
+  reset();
+  run(0.2, (t) => {
+    head.yaw = ease(0, side * 25 * D, 0.2)(t);
+  });
+  run(0.1);
+  run(0.25, (t) => {
+    head.yaw = ease(side * 25 * D, 0, 0.2)(t);
+  });
+  run(1);
+  check(
+    (side > 0 ? 'LEFT' : 'RIGHT') + ' quick shoulder glance, 25 deg held only 0.1 s -> counts as a shoulder check',
+    sh().length === 1 && sh()[0].look === (side > 0 ? 'shL' : 'shR'),
+    { ev: sh().map((e) => e.look) },
+  );
+}

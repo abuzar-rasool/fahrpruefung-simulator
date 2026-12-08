@@ -83,13 +83,15 @@ test('a normal start turns the look keys off; only the automated tests keep them
     camOnly: document.documentElement.classList.contains('camOnly'),
   }));
   assert.deepEqual(real, { camFree: false, lookKeys: false, camOnly: true });
+  assert.deepEqual(g.errors, []);
+  await g.page.context().close();
   const bot = await game();
   const free = await bot.page.evaluate(() => ({
     lookKeys: INPUT.lookKeys,
     camOnly: document.documentElement.classList.contains('camOnly'),
   }));
   assert.deepEqual(free, { lookKeys: true, camOnly: false });
-  assert.deepEqual(g.errors, []);
+  assert.deepEqual(bot.errors, []);
 });
 
 test('the setup opens at start-up, and a drive asked for during it waits for it', FULL_START, async () => {

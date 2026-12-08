@@ -463,6 +463,26 @@ Open: two city demo drives in **one** process are not identical (seed 3: 54416 v
 - Before / after shots (driver's seat raised to 14 m): `~/.cache/glowlane/city-h4-shots/`.
 - City-only seeds 1–10 and full-exam seeds 1–5: no serious fault.
 
+## Status after v1.6.0: main merged in (signal-pair task, step 1)
+
+- `origin/main` 9ca8fd7 (v1.6.0, PR #122) is merged into this branch. The release rule stays: every city change
+  works only in city mode (`MAP.info.city`, or `city` inside `realLayout`). Box Offenbach and Hanau use main's
+  `js/data/towns.js` and `buildings_*.js`.
+- One conflict: `mustWait` in `js/sim/traffic.js` keeps both main's `(v.v > 1 || !MAP.info.city)` and this branch's
+  city-only `late` yellow check.
+- Checked that the branch's own post-fec89e0 work is city-only: H4 halves, `medians` (`e.median` comes only from
+  the city graph), `laneEnds` (builder only), `fitShortTrims` (`if (M.info.city)`), the parallel-arm trim, the
+  yield look-ahead, room for the car + 2 m, zebra ghosts, `stepVeh` stop, Autobahn `gain` (only from
+  `realAutobahn`, which runs only in city mode), `abPlayer` `CW.chain` (city only), the axis signal groups. The
+  lowered-kerb merge 9724e47 is in main itself (via the release) and keys on `n.real`, which is city-only.
+- Equal to main 9ca8fd7: `npm run test:towns` (800 towns), `npm run test:trace`, a dump of every node, edge, role,
+  route and start of Offenbach and Hanau seeds 1–20, box demo drives Offenbach 1–2 and Hanau 1–2 (same trace
+  hash), 18 screenshots (`tools/views.js`, frozen clock, own folder) within the noise; `offenbach-7` view 4
+  (A1>l1) differs 1.4–1.65 % even between two runs of the same main build, so it proves nothing.
+- Box fidelity equals main's lowered baseline; city fidelity unchanged (junction p95 3.3 m).
+- City drives: city-only seeds 1–10 and full-exam seeds 1–5 finish without a serious fault; `city-drives.json`
+  rewritten and unchanged.
+
 ## Next steps (in order) and what "done" means
 
 | Step | Done when (fidelity gates) |

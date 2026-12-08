@@ -148,6 +148,9 @@ the page, so it runs in Node for the tests. Details: [ARCHITECTURE.md](ARCHITECT
 - Tests drive the simulation in steps (`exStep`, `driveStep`, `trafficStep` with `1 / 60` s), never with real time.
 - Use the helpers in `test/helpers/` (`town`, `exam`, `emptyTraffic`, `openGame`) instead of building state by hand.
 - Every new rule gets a test; every fixed false fault gets the test that would have caught it.
+- Scripted browsers make no sound: every `chromium.launch` passes `--mute-audio`, and a page opened by an agent or a
+  tool (for example in an in-app browser pane) adds `mute` to the query (`?town=offenbach&mute`). A person who plays
+  leaves it out.
 
 ## Safety and generated files
 

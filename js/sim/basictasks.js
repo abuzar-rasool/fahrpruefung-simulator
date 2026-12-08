@@ -1,7 +1,7 @@
 import { Poly, hyp, ms, wrapPi } from '../core/util.js';
 import { MAP } from '../core/map.js';
 import { TR, chooseNext } from './traffic.js';
-import { EX, exFault, exFinish, exPraise, exSay, reroute, tm, vulnerableNear } from './examiner.js';
+import { EX, LOOK_WIN, exFault, exFinish, exPraise, exSay, reroute, tm, vulnerableNear } from './examiner.js';
 
 const DEG = 180 / Math.PI;
 
@@ -97,7 +97,7 @@ export function cornerStep(dt, T) {
   if (!near || EX.t - T.t > 240) return giveUp(T, near ? 'time' : 'left');
   if (dirNow === -1 && T.lastDir !== -1) {
     if (T.revT == null) T.revT = EX.t;
-    if (EX.t - Math.max(EX.look.shL, EX.look.shR) > 6 && T.lookOk) {
+    if (EX.t - Math.max(EX.look.shL, EX.look.shR) > LOOK_WIN.reverse && T.lookOk) {
       T.lookOk = false;
       exFault(
         'revLook',

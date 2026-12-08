@@ -4,12 +4,49 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+## 1.6.0 (2026-12-09)
+
+### Added
+- **Driving help** (Controls: Strong, Light, Off; Strong by default). On keys, Strong keeps the car in the middle of
+  the lane it is in, through bends and on the ring of a roundabout, so a short or rough key press does not throw the
+  car out of the lane. In a junction, steer into the turn and let go: the car finishes the turn. Above 25 km/h,
+  jabbing the gas key gives a smoother speed. On the Autobahn it keeps the lane you are in, but merging and leaving
+  stay with you. The help never picks a lane, a turn, a speed or an exit, never sets the indicator
+  (it cancels after a turn as in a real car), and lets go when you steer out of the lane (for example around a cyclist) or hold a key toward the kerb,
+  so the examiner judges everything you decide as before. Light is the help of 1.5.0; Off is no help.
+- **Offenbach – whole city (Beta)** in the town menu. You drive in all of Offenbach: every street from
+  OpenStreetMap, the real 3D buildings (LoD2), and the A 3 from exit 52 "Offenbach" to exit 53 "Obertshausen". An
+  exam there is the full exam with the Autobahn. The Offenbach and Hanau you know stay the same.
+  Still beta: the full exam is long (about 45 to 60 minutes, the goal is 25 to 30), some big junctions are not yet
+  exact (dual carriageways are joined into one road, about 1 in 10 real junctions is missing), and the first
+  load takes longer than in the other towns.
+
 ### Fixed
+- **Mirror and shoulder checks are judged fairly.** Real checks no longer count as missed:
+  - A look counts when it is just before the manoeuvre starts: the car starts to move off, starts to move over to
+    the other lane, or starts to turn. Before, the game measured from the moment the car crossed the lane line or
+    left the parking bay, and a look made just before moving off was "missing".
+  - A shoulder check for a turn counts until the car has turned about 25 degrees. Before, it was "too late" 0.6 s
+    after the steering wheel moved, while the car had hardly turned.
+  - A look up to 4 s before the manoeuvre counts, and up to 7 s while the car moves at most 12 m (waiting at the
+    line or creeping up to a junction). Before, 2.5 s for turns.
+  - A mirror look counts up to 10 s before the manoeuvre starts, or a little before the indicator when you then
+    wait for a gap. Before, 7 or 8 s before the car crossed the line.
+  - A shoulder check before the indicator no longer counts as missing.
+  - A cyclist or pedestrian nearby makes the fault serious only when there was no look at all or over the wrong
+    shoulder, not when the look was a little early or late.
+  - With the camera, a quick shoulder glance (head turned for 0.1 s) now counts.
+  No look at all is still a fault, and so is a look long before or only after the turn.
 - **Room for the tyres at tight junction corners.** At small junctions a left turn into a narrow street, the far kerb
   of a T-junction and the outer kerb of the bends at the corners of a generated town left the outer front tyre 0 to
   8 cm from the kerb, so a driver without the keyboard turn help scraped it. These corners now have a wider kerb
   radius or a slight bulge (at most 2 m along the street and 75 cm at the corner), and every traffic line keeps at
   least the room of the street itself, up to 20 cm. All other corners, the towns and the routes stay the same.
+- **Leaving the test-centre yard in Offenbach and Hanau.** The whole paved yard now counts as road. Before, only the
+  narrow yard lane did, so driving across the yard towards the gate, for example towards the right-hand curve of
+  Rowentastraße and then left onto it, gave "drove over the edge of the road", "left the road", "touched the kerb" at
+  the gate corner, or "used the oncoming lane". Driving off the yard, or onto a kerb or pavement outside it, is still a
+  fault.
 
 ## 1.5.0 (2026-12-07)
 

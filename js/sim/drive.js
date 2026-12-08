@@ -7,9 +7,10 @@ import { clamp, hyp, ms } from '../core/util.js';
 import { AP, apGaze, apStart, apStep } from './autopilot.js';
 import { EX, emergencyStopCommanded, exInit, exLeftRoad, exLook, exSay, exStep, offRoadMargin } from './examiner.js';
 import { CAR, P, WHEEL_MAX, gearboxStep, playerReset, playerStep } from './player.js';
-import { kerbGuardFor, turnCurvatureFor } from './keyassist.js';
+import { kerbGuardFor, laneCurvatureFor, speedHelpOn, turnCurvatureFor } from './keyassist.js';
 import { kerbResist, liveCorners, onPavement } from './kerb.js';
 import { TR, trafficInit, trafficStep, updatePlayerNav } from './traffic.js';
+import { onYard } from '../core/kerbs.js';
 
 export const OFF_ROAD_SECONDS = 3;
 export const STUCK_SECONDS = 5;
@@ -85,7 +86,8 @@ export function driveStep(dt, ctl, looks) {
       EX.ab.zone == null &&
       P.loc.dist > P.loc.e.hw + 0.4 &&
       !EX.inBay &&
-      !onPavement(P.loc)
+      !onPavement(P.loc) &&
+      !onYard(P.x, P.z)
     );
     playerStep(
       dt,
@@ -97,6 +99,9 @@ export function driveStep(dt, ctl, looks) {
         laneHeading: laneHeadingForKeySteering(ctl),
         kerbGuard: kerbGuardFor(ctl),
         turnCurvature: turnCurvatureFor(ctl),
+        laneCurvature: laneCurvatureFor(ctl),
+        helpTurn: !!(P.jx && P.jx.helpConn),
+        speedHelp: speedHelpOn(),
         emergencyStop: emergencyStopCommanded(),
         trans: SIM.opt.trans,
         wet: !!(SIM.env && SIM.env.wet),
@@ -139,6 +144,7 @@ function nearAutobahn() {
 function offRoadGap() {
   const loc = P.loc;
   if (!loc) return Infinity;
+  if (onYard(P.x, P.z)) return -1;
   const gap = loc.dist - loc.e.hw - (EX.inBay ? Math.max(2.8, offRoadMargin(loc.e, loc)) : offRoadMargin(loc.e, loc));
   if (gap <= 0 || !P.jx) return gap;
   let nearest = Infinity;

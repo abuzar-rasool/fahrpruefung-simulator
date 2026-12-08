@@ -462,7 +462,7 @@ export function mustWait(v, n, c, front, dt, room = true) {
       MAP.info.city &&
       st === 'y' &&
       sigState(n, c.in.id, TR.time + Math.max(0, front) / Math.max(v.v, 1) + 0.6, c.turn) !== 'y';
-    if (st !== 'g' && !(st === 'y' && v.v > 1 && front < (v.v * v.v) / 6 && !late)) return 1;
+    if (st !== 'g' && !(st === 'y' && (v.v > 1 || !MAP.info.city) && front < (v.v * v.v) / 6 && !late)) return 1;
   }
   if (n.stop.includes(c.in.id) && !v.stopped) {
     if (v.v < 0.2 && front < 2.5) {
