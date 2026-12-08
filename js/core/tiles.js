@@ -1,9 +1,16 @@
-export const BUILDING_TILE = { magic: 0x31424c47, version: 1, size: 512, uses: ['r', 'c', 'i', 'a', 'p', 'o', 's'] };
+export const BUILDING_TILE = { magic: 0x31424c47, version: 2, size: 512, uses: ['r', 'c', 'i', 'a', 'p', 'o', 's'] };
+
+export const GROUND = {
+  polys: ['parking', 'yard', 'green', 'pitch', 'wood', 'water'],
+  lines: ['service', 'lane', 'fence', 'wall', 'hedge'],
+  points: ['trees', 'lamps', 'stops'],
+};
 
 export const ON_ROAD = 1;
 
 const STREAMS = 6;
-const HEAD = 20 + 4 * STREAMS;
+const GROUND_STREAMS = 3;
+const headSize = (n) => 20 + 4 * n;
 
 export function tileOf(x, z, size = BUILDING_TILE.size) {
   return [Math.floor(x / size), Math.floor(z / size)];
@@ -40,7 +47,7 @@ function reader(bytes, at) {
   };
 }
 
-export function encodeBuildingTile(i, j, parts, flags = []) {
+export function encodeBuildingTile(i, j, parts, flags = [], ground = null) {
   const size = BUILDING_TILE.size;
   const [head, vx, vy, vz, lens, ids] = Array.from({ length: STREAMS }, writer);
   parts.forEach(([use, [cx, cz, hl, hw, ang], walls, roofs], k) => {
@@ -85,12 +92,13 @@ export function encodeBuildingTile(i, j, parts, flags = []) {
       }
     }
   });
-  const streams = [head, vx, vy, vz, lens, ids].map((w) => w.out);
+  const streams = [head, vx, vy, vz, lens, ids, ...encodeGround(i, j, ground)].map((w) => w.out);
+  const HEAD = headSize(streams.length);
   const bytes = new Uint8Array(HEAD + streams.reduce((s, a) => s + a.length, 0));
   const view = new DataView(bytes.buffer);
   view.setUint32(0, BUILDING_TILE.magic, true);
   view.setUint16(4, BUILDING_TILE.version, true);
-  view.setUint16(6, STREAMS, true);
+  view.setUint16(6, streams.length, true);
   view.setInt32(8, i, true);
   view.setInt32(12, j, true);
   view.setUint32(16, parts.length, true);
@@ -103,17 +111,81 @@ export function encodeBuildingTile(i, j, parts, flags = []) {
   return bytes;
 }
 
+function encodeGround(i, j, ground) {
+  const [count, xy, shop] = Array.from({ length: GROUND_STREAMS }, writer);
+  const size = BUILDING_TILE.size;
+  const g = ground || {};
+  const dm = (v, o) => Math.round((v - o) * 10);
+  const line = (flat) => {
+    count.put(flat.length / 2);
+    let px = 0;
+    let pz = 0;
+    for (let k = 0; k + 1 < flat.length; k += 2) {
+      const x = dm(flat[k], i * size);
+      const z = dm(flat[k + 1], j * size);
+      xy.put(x - px);
+      xy.put(z - pz);
+      px = x;
+      pz = z;
+    }
+  };
+  for (const kind of [...GROUND.polys, ...GROUND.lines]) {
+    const list = g[kind] || [];
+    count.put(list.length);
+    for (const flat of list) line(flat);
+  }
+  for (const kind of GROUND.points) line(g[kind] || []);
+  const shops = g.shops || [];
+  const pts = [];
+  for (let k = 0; k + 2 < shops.length; k += 3) {
+    pts.push(shops[k], shops[k + 1]);
+    shop.put(shops[k + 2]);
+  }
+  line(pts);
+  return [count, xy, shop];
+}
+
+function decodeGround(i, j, count, xy, shop) {
+  const size = BUILDING_TILE.size;
+  const r1 = (v) => Math.round(v * 10) / 10;
+  const line = () => {
+    const n = count.get();
+    const out = [];
+    let x = 0;
+    let z = 0;
+    for (let k = 0; k < n; k++) {
+      x += xy.get();
+      z += xy.get();
+      out.push(r1(i * size + x / 10), r1(j * size + z / 10));
+    }
+    return out;
+  };
+  const ground = {};
+  for (const kind of [...GROUND.polys, ...GROUND.lines]) {
+    const n = count.get();
+    ground[kind] = [];
+    for (let k = 0; k < n; k++) ground[kind].push(line());
+  }
+  for (const kind of GROUND.points) ground[kind] = line();
+  const pts = line();
+  ground.shops = [];
+  for (let k = 0; k + 1 < pts.length; k += 2) ground.shops.push(pts[k], pts[k + 1], shop.get());
+  return ground;
+}
+
 export function decodeBuildingTile(bytes) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (bytes.byteLength < HEAD || view.getUint32(0, true) !== BUILDING_TILE.magic)
+  if (bytes.byteLength < headSize(STREAMS) || view.getUint32(0, true) !== BUILDING_TILE.magic)
     throw new Error('not a building tile');
   const version = view.getUint16(4, true);
-  if (version !== BUILDING_TILE.version) throw new Error('building tile version ' + version);
+  if (version < 1 || version > BUILDING_TILE.version) throw new Error('building tile version ' + version);
+  const nStreams = view.getUint16(6, true);
+  const HEAD = headSize(nStreams);
   const i = view.getInt32(8, true);
   const j = view.getInt32(12, true);
   const count = view.getUint32(16, true);
   let at = HEAD;
-  const [head, vx, vy, vz, lens, ids] = Array.from({ length: STREAMS }, (_, k) => {
+  const [head, vx, vy, vz, lens, ids, ...rest] = Array.from({ length: nStreams }, (_, k) => {
     const r = reader(bytes, at);
     at += view.getUint32(20 + 4 * k, true);
     return r;
@@ -152,5 +224,6 @@ export function decodeBuildingTile(bytes) {
     }
     parts.push([use, [cx, cz, hl, hw, ang], rings.slice(0, nWalls), rings.slice(nWalls)]);
   }
-  return { i, j, parts, flags };
+  const ground = rest.length >= GROUND_STREAMS ? decodeGround(i, j, ...rest) : null;
+  return { i, j, parts, flags, ground };
 }

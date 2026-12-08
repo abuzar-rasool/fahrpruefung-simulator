@@ -8,7 +8,7 @@ import { BUILDING_TILE, ON_ROAD, decodeBuildingTile, encodeBuildingTile, tileOf 
 import { readCity } from '../helpers/fidelity.js';
 
 const DIR = path.join(import.meta.dirname, '..', '..', 'public', 'towns', 'offenbach', 'v1');
-const BUDGET = { firstDrive: 1.5e6, nearStart: 1000, city: 4e6 };
+const BUDGET = { firstDrive: 1.5e6, nearStart: 1000, city: 4.5e6 };
 
 test('a building tile gives back every wall and roof of the real-building data unchanged', () => {
   const groups = new Map();
@@ -71,4 +71,27 @@ test('the city download before the first drive stays within the budget', () => {
   assert.ok(first <= BUDGET.firstDrive, `before the first drive: ${(first / 1e6).toFixed(2)} MB gzip`);
   const all = index.graph.gzip + index.buildings.tiles.reduce((s, t) => s + t[4], 0);
   assert.ok(all <= BUDGET.city, `whole city: ${(all / 1e6).toFixed(2)} MB gzip`);
+});
+
+test('the ground in a city tile comes back with every area, line, tree, lamp, stop and shop', () => {
+  const ground = {
+    parking: [[520.1, 530.2, 540.3, 530.2, 540.3, 545.5]],
+    yard: [],
+    green: [[600, 600, 610, 600, 610, 610, 600, 610]],
+    pitch: [],
+    wood: [],
+    water: [],
+    service: [[515, 515, 560.4, 520.9]],
+    lane: [],
+    fence: [[700.5, 700, 720, 705.5]],
+    wall: [],
+    hedge: [],
+    trees: [530, 540, 531.5, 541.5],
+    lamps: [550.2, 560.1],
+    stops: [],
+    shops: [600.5, 650.5, 3, 610, 660, -1],
+  };
+  const back = decodeBuildingTile(encodeBuildingTile(1, 1, [], [], ground));
+  assert.deepEqual(back.ground, ground);
+  assert.deepEqual(back.parts, []);
 });

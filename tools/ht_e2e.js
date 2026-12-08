@@ -23,7 +23,7 @@ const check = (n, ok, info) => {
   const b = await chromium.launch({
     headless: true,
     executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-    args,
+    args: [...args, '--mute-audio'],
   });
   const p = await (await b.newContext({ viewport: { width: 1280, height: 800 }, locale: 'de-DE' })).newPage();
   const errs = [];
