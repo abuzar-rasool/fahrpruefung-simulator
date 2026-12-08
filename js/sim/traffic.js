@@ -857,9 +857,7 @@ function parkStep(P, dt) {
   for (const i of gridNear(segs, P.x, P.z, PARK_BUBBLE.make)) {
     const e = segs.items[i].e;
     if (B.edges.has(e) || !parksAlong(e) || e.poly.project(P.x, P.z).dist > PARK_BUBBLE.make) continue;
-    const cars = parkAlong(e, mulberry32(parkSeed(e)));
-    B.edges.set(e, cars);
-    TR.parked.push(...cars);
+    B.edges.set(e, parkAlong(e, mulberry32(parkSeed(e))));
   }
 }
 function parkAlong(e, R) {
@@ -890,7 +888,10 @@ function parkAlong(e, R) {
         brake: false,
         color: CAR_COLORS[Math.floor(R() * CAR_COLORS.length)],
       };
-      if ((!kerbCheck || !kerbCheck(c)) && loweredFree(e, q, sd, PARK_CLEAR)) out.push(c);
+      if ((!kerbCheck || !kerbCheck(c)) && loweredFree(e, q, sd, PARK_CLEAR)) {
+        TR.parked.push(c);
+        out.push(c);
+      }
     }
   return out;
 }
@@ -1009,7 +1010,7 @@ export function trafficInit(player) {
           color: pick(CAR_COLORS),
         });
       }
-    if (parksAlong(e) && !MAP.info.big) TR.parked.push(...parkAlong(e, RNG));
+    if (parksAlong(e) && !MAP.info.big) parkAlong(e, RNG);
     if (e.bay && e.bay.gap)
       for (const q of e.bay.gap.cars) {
         const p = e.poly.at(q);
