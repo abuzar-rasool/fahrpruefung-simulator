@@ -1,7 +1,7 @@
 import { decodeBuildingTile } from '../core/tiles.js';
 import { buildingTilesFor, meshTile, roadIndex, tileParts } from './stream-mesh.js';
 
-const S = { base: '', have: new Set(), cache: new Map(), roads: [], nodes: [], index: new Map(), look: {} };
+const S = { base: '', have: new Set(), cache: new Map(), roads: [], nodes: [], index: new Map(), look: {}, site: null };
 const KEEP = 24;
 
 function load([a, b]) {
@@ -40,6 +40,7 @@ self.onmessage = async ({ data }) => {
     S.roads = data.roads;
     S.nodes = data.nodes;
     S.look = data.look || {};
+    S.site = data.site || null;
     S.index = roadIndex(S.roads, S.nodes);
     self.postMessage({ type: 'ready' });
     return;
@@ -57,6 +58,7 @@ self.onmessage = async ({ data }) => {
       keys: S.index.get(data.i + ',' + data.j),
       detail: data.detail,
       decoded,
+      site: S.site,
       look: S.look.trees != null ? S.look : undefined,
       walls: S.look.walls,
       roofs: S.look.roofs,

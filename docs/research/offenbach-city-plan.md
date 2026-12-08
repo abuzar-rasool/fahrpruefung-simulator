@@ -368,11 +368,48 @@ traffic and the sky and weather shader):
 The worker heaps are not in the page's heap (each keeps at most 24 decoded 512 m tiles). The 87 ms frame happened
 once in six runs, not at an upload; it was not reproduced.
 
-Not yet as good as the box town near the camera: house fronts (doors, shop fronts, balconies, front gardens), trees,
-lamps and street furniture, ground data (yards, parks, car parks: Phase 3 did not build them for the city), corner
-pavements at junctions, kerbs lowered at driveways, the test-centre yard model, signal light phases. The roads come
-from `graph.json`; when city mode builds `MAP` for the city, the road records must come from the `MAP` edges
-(`realLayout` widths, eased bends, trims), so the drawn road is the driven one.
+### Near the camera like the box town (9 December 2026)
+
+1. **Ground data for the whole city** (`build_city.js` `loadGround`, `build_city_buildings.js` `cityGround`): land use,
+   parks, woods (also multipolygon relations such as the Stadtwald), water, pitches, car parks, yards, service lanes,
+   fences, walls, hedges, trees and tree rows, street lamps, bus stops and shops from OSM, one Overpass query per 1 km
+   tile, cached next to the street tiles (`ground_<i>_<j>.json`). Areas and lines are clipped to the 512 m tiles and
+   stored in the same tiles (format version 2: three more varint streams; version 1 tiles still decode without
+   ground). Only tiles that touch the city or the corridor are kept.
+2. **Near-tile detail with the box-town rules**, all in the worker: the ground areas and lines through the shared
+   `groundAreas` / `groundLines`; house fronts (doors, shop fronts with awnings and signs, balconies, satellite
+   dishes, front gardens with hedges or fences, bins) through the shared `realFronts`; bus shelters; street lamps
+   (OSM lamps where mapped, else the box rule: post lamps every 35 m in 30 zones, mast lamps every 34 m elsewhere,
+   LED lamps on main streets), bins, bike racks, cabinets, post boxes and street trees with tree guards on main
+   streets (the box clutter rules); trees from OSM, tree rows, front gardens, parks and the forest band within 60 m
+   of a street (9 m grid as in the box); pavements and kerbs round every junction corner (a curve from one arm's kerb
+   to the next); lowered kerbs where a service lane or driveway from OSM meets the pavement. Props are drawn with the
+   box models and materials (`props.js`), one instanced mesh per kind for all near tiles; trees with the box tree
+   system (`trees.js`, near models, mid impostors with the same baked atlas); far shells carry low-poly trees.
+3. **The test-centre yard** through the shared `siteModel` (apron, bay lines, canopy, flags, yard lamps, the
+   PRÜFSTELLE signs) on the real Rowentastraße gate.
+
+Still missing next to the box town: signal light phases, parked cars and traffic (sim side), the generated
+fallback houses and parks the box adds where OSM has nothing. The roads come from `graph.json`; when city mode
+builds `MAP` for the city, the road records must come from the `MAP` edges (`realLayout` widths, eased bends,
+trims), so the drawn road is the driven one.
+
+Bench after each step (dev page, M1 Pro, Metal, 1280 × 800, 1 km at 60 km/h from 0, 2.5 and 5 km on the route,
+three mirror cameras; the city only, without cockpit, car, traffic and the sky and weather shader):
+
+| Step | Main calls (max) | Main triangles (max) | Mirror calls (max) | Frame median | Worst frame | Geometry | Page heap |
+|---|---|---|---|---|---|---|---|
+| First version (8 Dec) | 105 | 0.32 M | 42 | 1.8–3.4 ms | 4.8–7.8 ms | 20–58 MB | 55–99 MB |
+| 2: near detail | 157 | 2.72 M | 97 | 4.7–7.1 ms | 9.3–14.7 ms | 23–74 MB | 80–140 MB |
+| 3: test-centre yard | 157 | 2.73 M | 99 | 3.6–6.3 ms | 12.8–15.9 ms | 23–74 MB | 63–141 MB |
+| Budget | ≤ 600 | ≤ 3.5 M | ≤ 120 | – | < 25 ms | ≤ 250 MB (all) | ≤ 250 MB |
+
+Step 1 changes no rendering on its own (the data only). The first build of the near trees (with the impostor bake)
+takes about 60 ms; it happens while the city loads, before the drive.
+
+Box versus city at the same pose: `node tools/citybench.js shots` writes `box-0.png` / `city-0.png` (the start pose
+in the yard), `box-1.png` / `city-1.png` (a street in the box) and `city-outside.png` into `~/.cache/glowlane/city`.
+
 
 ## Risks
 
