@@ -61,12 +61,15 @@ const soundOn = () => !!SIM.opt.sound;
 const now = () => (typeof performance === 'undefined' ? Date.now() : performance.now());
 const jitter = (amount) => 1 + (Math.random() * 2 - 1) * amount;
 
+export const MUTED = typeof location !== 'undefined' && /[?&]mute\b/.test(location.search);
+
 export function uiAudioContext() {
   if (context && context.state !== 'closed') return context;
   if (typeof window === 'undefined') return null;
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return null;
   context = new AC();
+  if (MUTED && context.setSinkId) context.setSinkId({ type: 'none' }).catch(() => {});
   bus = null;
   noiseBuffer = null;
   return context;

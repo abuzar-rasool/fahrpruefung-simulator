@@ -54,6 +54,7 @@ export async function browser() {
       '--use-angle=' + (process.platform === 'darwin' ? 'metal' : 'swiftshader'),
       '--enable-unsafe-swiftshader',
       '--ignore-gpu-blocklist',
+      '--mute-audio',
     ],
   });
 }
