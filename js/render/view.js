@@ -3,9 +3,21 @@ import { illuminanceToScene, skyOutput } from './light.js';
 import { TAU, mulberry32, smooth01 } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { TR } from '../sim/traffic.js';
-import { buildWorld, updateSignals, vehInit, vehSync } from './world.js';
+import { W3, buildWorld, updateSignals, vehInit, vehSync } from './world.js';
 import { sceneryBake, sceneryUpdate } from './scenery.js';
-import { envFrame, envInit, envMirror } from './env.js';
+import { envFrame, envInit, envMirror, envPatch } from './env.js';
+import { MAP, cityGraphUrl, realTown } from '../core/map.js';
+import { LOOKS } from './lod2mesh.js';
+import {
+  STREAM,
+  streamAdopt,
+  streamAdoptObjects,
+  streamIdle,
+  streamPreload,
+  streamInit,
+  streamUpdate,
+} from './stream.js';
+import { mapRoads } from './stream-mesh.js';
 import { buildCockpit, dashDraw } from './cockpit.js';
 import { CAR, P } from '../sim/player.js';
 import { HT } from '../input/headtrack.js';
@@ -205,6 +217,54 @@ export function init3D() {
   window.addEventListener('resize', size);
   size();
   envInit();
+  if (MAP.info.big) SIM.cityStream = cityStream();
+}
+function cityStream() {
+  const big = scene.children.filter((o) => {
+    if (!o.isMesh || o.isInstancedMesh || o === SIM.sky || o.material.isShaderMaterial) return false;
+    if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+    return o.geometry.boundingSphere.radius > 600;
+  });
+  const ready = streamInit(scene, {
+    renderer,
+    camera,
+    mirrors: cockpit.mirrors.map((m) => m.cam),
+    shadows: [SIM.sun],
+    base: cityGraphUrl(MAP.town).replace(/graph\.json$/, ''),
+    graph: realTown(),
+    roads: mapRoads(MAP),
+    skipRoads: true,
+    worldLamps: W3.lamps || [],
+    look: LOOKS[MAP.style] || LOOKS.vorstadt,
+    patch: (m) => {
+      if (m.isMeshLambertMaterial || m.isMeshPhongMaterial || m.isMeshStandardMaterial) envPatch(m, 'lit');
+      else if (m.isMeshBasicMaterial && m.map && m.alphaTest > 0) envPatch(m, 'basic');
+    },
+  });
+  streamAdopt(big);
+  streamPreload(renderer);
+  if (W3.sigGroup) {
+    streamAdoptObjects([...W3.sigGroup.children], scene);
+    scene.remove(W3.sigGroup);
+  }
+  return ready;
+}
+export async function cityReady(limit = 90000) {
+  if (!SIM.cityStream) return true;
+  await SIM.cityStream;
+  const t0 = performance.now();
+  while (performance.now() - t0 < limit) {
+    streamUpdate(camera.parent ? cameraAt() : camera, 0, 8, 2e7);
+    if (streamIdle()) return true;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  return false;
+}
+function cameraAt() {
+  carGroup.position.set(P.x - Math.cos(P.h) * CAR.cRear, 0, P.z - Math.sin(P.h) * CAR.cRear);
+  carGroup.rotation.y = -P.h;
+  carGroup.updateMatrixWorld(true);
+  return camera;
 }
 function programsReady(materials, onReady) {
   const total = materials.size;
@@ -233,6 +293,7 @@ export async function warmUp(onStep) {
     renderer.setRenderTarget(null);
     await programsReady(mirror, (ready) => onStep(count + ready, total));
   }
+  await cityReady();
   render();
   onStep(total, total);
 }
@@ -326,6 +387,7 @@ export function render() {
     driverCamera();
     centreOn(P.x, P.z);
   }
+  if (STREAM.on) streamUpdate(camera, 0);
   if (!attract && SIM.frame % 3 === 0) dashDraw(cockpit.dash, (TR.time * 1.5) % 1 < 0.5);
   updateSignals(TR.time, camera.getWorldPosition(CAMERA_AT), camera.far + SIGNAL_MARGIN);
   vehSync(TR.time);
