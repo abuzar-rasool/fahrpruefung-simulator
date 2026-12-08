@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAP } from '../../js/core/map.js';
 import { mulberry32, setRng } from '../../js/core/util.js';
-import { BIG_RING, PARK_BUBBLE, TR, sightRange, trafficInit, trafficStep } from '../../js/sim/traffic.js';
+import { BIG_RING, PARK_BUBBLE, TR, setKerbCheck, sightRange, trafficInit, trafficStep } from '../../js/sim/traffic.js';
 import { P, playerReset } from '../../js/sim/player.js';
 import { carAtStart, town } from '../helpers/game.js';
 
@@ -87,4 +87,26 @@ test('a town that is not big lines every street at the start, as before', () => 
   trafficInit(P);
   assert.equal(TR.parkBubble.edges.size, 0);
   assert.ok(TR.parked.length > 500);
+});
+
+test('the kerb check of a parked car sees the cars parked just before it on the same street', () => {
+  MAP.town = 'offenbach';
+  town(1);
+  MAP.town = undefined;
+  carAtStart();
+  const made = [];
+  const seen = new Map();
+  setKerbCheck((c) => {
+    seen.set(c, TR.parked.length);
+    made.push(c);
+    return false;
+  });
+  try {
+    trafficInit(P);
+  } finally {
+    setKerbCheck(null);
+  }
+  const kept = made.filter((c) => TR.parked.includes(c));
+  assert.ok(kept.length > 100);
+  for (let k = 1; k < kept.length; k++) assert.ok(seen.get(kept[k]) > seen.get(kept[k - 1]), `car ${k}`);
 });

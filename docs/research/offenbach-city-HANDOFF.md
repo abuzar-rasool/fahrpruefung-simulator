@@ -222,7 +222,7 @@ Proven on today's box (no city data needed); step D is built on `claude/offenbac
 - Traffic bubble, only when `MAP.info.big` (no town sets it yet): moving cars come from the ring with `BIG_RING`
   (spawn 300–500 m away and out of sight, removed beyond 600 m); parked cars are lined per street within 400 m of
   the car (`parkStep`, every second) with their own random source `mulberry32(parkSeed(e))` (FNV hash of town and
-  edge id), so a street always gets the same cars, and removed beyond 700 m. Without `big`, every street is lined at
+  edge id), so a street always gets the same cars (in the browser the kerb check of `scenery.js` also looks at cars already parked nearby, so a neighbouring street lined first can still remove one), and removed beyond 700 m. Each car is added to `TR.parked` as soon as it is made, because the kerb check looks at the cars before it. Without `big`, every street is lined at
   the start exactly as before (`parkAlong(e, RNG)`, same random calls in the same order).
 - Tests: `test/unit/grid.test.js` (grid queries, `locate` equal to a full scan in a generated town, Offenbach and
   Hanau, levels, zebras, list rebuild), `test/unit/bubble.test.js` (`big` forced on in Offenbach).
