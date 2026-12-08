@@ -369,16 +369,46 @@ Open: two city demo drives in **one** process are not identical (seed 3: 54416 v
   the city-only exam (no Autobahn traffic, unchanged) until the full exam drives through. The full exam uses motorway links and the A 661 up to the A 3 chain, jumps
   from the end of the entry ramp to the exit ramp (`{ node: abEntry, out: exitRamp, ab: true }`), then comes back
   through the Stadtwald on Waldstraße (L 3405, southernmost land piece) before the city tasks.
-- **Not done: full-exam demo drives do not finish yet** (seeds 1–5). Causes, all in the data:
-  1. The A 3 eastbound has only two entries in the graph: the Kreuz connector q4 (reached only from the A 661
-     northbound, via L-roads south of the city: q662 → q699 → A 661 q700 …) and AS 53. The A 661 → A 3 connectors
-     from the north (Q665 starts two ramps with nothing in) and any city on-ramp near AS 52 are cut, so full exams
-     are 44–59 min instead of 25–30.
-  2. Q262 (Gravenbruchring / Sprendlinger Landstraße, 9 arms after clustering): the stop lines of some arms lie on
-     the turning paths of others; seeds 1 and 5 gridlock there.
-  3. Q53 (A 661 diverge to the Kreuz connector q80): the one-lane ramp starts on the motorway centre line, so its
-     lane is 5–6 m beside the motorway's right lane; the car leaves the road (`kerb2@q80`) and the plan is lost
-     (seeds 2–4). Same kind as Q74: ramps and split carriageways should start at the lane they continue.
+- The three data causes of the unfinished full exam are fixed (see the next status).
+
+## Status 9 December 2026, night: builder owned here, full exam drives through
+
+- **Keep real junctions apart (Q262):** city clustering is complete-linkage (`clusterClose(net, 18, canJoin,
+  true)`: a node joins a cluster only when it is within 18 m of every member, nearest pairs first), so chains of
+  way-split nodes 15–18 m apart no longer pull five junctions into one. City nets use `Net` option `apart`:
+  `contractShort` keeps a short street between two junctions (edge flag 64) unless the merged node keeps ≤ 4 arms
+  or the street core is < 8 m, never contracts a slip lane whose twin between the same nodes is a real street
+  (that turned the 35 m two-lane Waldstraße piece at Dag-Hammarskjöld-Platz into a dropped loop), and still
+  contracts a street whose only twins are slip lanes (as before). Q262 is now the real 6-arm dual-carriageway
+  junction (Gravenbruchring, both halves, three slips) with the slip junctions 25–40 m away kept apart. Generated
+  and box towns: default options, `js/data/towns.js` identical.
+- **Lanes the branches continue (Q53 / q80):** `laneStarts` in `build_city.js`: at a 3-arm node of one-way
+  motorway/ramp/land/main arms (a diverge or merge) the branch that is not the through road starts on the trunk's
+  outer lane(s) and eases back to its OSM line as the two branches separate (offset × (1 − separation / full
+  separation), sampled every 4 m); a one-way branch leaving a two-way multi-lane trunk (AS 53 exit ramp) starts on
+  the trunk's right lane. 91 branches move. Two-way motorway links read `lanes:forward` / `lanes:backward` (the AS
+  53 ramp was 3+1, OSM 2+1) and `maxspeed:forward` / `backward` when there is no plain `maxspeed` (it was "no
+  limit", OSM 70).
+- **A 661 from the north and AS 52:** the corridor now also loads the A 661 (cache `corridor-a661.json`) from
+  Offenbach-Kaiserlei to the Offenbacher Kreuz (60 m margin) and motorway links within 1.2 km of AS 15 / 16. In the
+  sim, two-way city ramps (no flag 1) stay two-way (`KIND.ramp.oneway` made every ramp one-way, which cut the AS 52
+  on-ramp from the city: Q1188 → two-way links → q4). Full exams now enter at AS 52 from the city.
+- **Sim fixes:** no parked cars on a bridge/tunnel span of their street (`levelAt`), and in big maps none on
+  another street's carriageway (`onOtherRoad`, segment grid; Friedrich-Baur-Straße next to Ringstraße in
+  Heusenstamm); `playerReset` refills the parked-car bubble at once in big maps (`parkAround`; the render bench
+  teleports with the sim paused, so pose 1 had no parked cars); the tram stays off with a finite position in a map
+  without a level crossing (`TR.train.x` was NaN in the city → `PannerNode.setPosition: non-finite value`). Within
+  400 m of the start the city has 102 parked cars, the box town 78 (the box's 925 are over the whole box).
+- **Fidelity reference fix:** `tools/fidelity.js` treated every motorway way as one-way, also `oneway=no` links
+  (13 ways), so it counted both directions' lanes in one. With the fixed reference the old city graph scores
+  `lanes.agreement` 97.25 % (stored 97.81 % was measured with the wrong reference); box numbers unchanged.
+- **Demo drives:** city-only seeds 1–10 finish without a serious fault; full exam see the commit message.
+- **Not done / owner decision:** the full exam is 42–60 min of driving, not 25–30. The way to the A 3 is no longer
+  the cause (entry at AS 52 from the city): the route is city tasks, A 3 AS 52 → AS 53 (5.6 km), back through
+  the Stadtwald on Waldstraße (L 3405, southernmost piece), then the rest of the city tasks. Shorter needs a choice
+  (e.g. no Stadtwald loop, fewer city tasks on a full exam, or exit earlier).
+- **Known:** a 10-arm node remains at the Berliner Straße / Goethering crossing (dual × dual, as before) and a new
+  one in Heusenstamm (Ringstraße one-way ring around a block, 45 m loop). Both drive through in the demo seeds.
 
 ## Next steps (in order) and what "done" means
 

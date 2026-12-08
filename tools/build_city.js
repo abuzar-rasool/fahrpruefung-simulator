@@ -49,6 +49,13 @@ export const CITY = {
     linkReach: 1200,
   },
   loop: /^(L 3001|L 3313|B 459|L 3117|L 3405)$/,
+  a661: {
+    ref: /(^|;)\s*A 661\s*($|;)/,
+    from: 'Offenbach-Kaiserlei',
+    to: 'Offenbacher Kreuz',
+    ramps: /^1[56]$/,
+    margin: 60,
+  },
 };
 
 export const cityTown = () => TOWNS.find((t) => t.id === CITY.id);
@@ -156,17 +163,17 @@ export function lineIndex(lines, cell = 100) {
   };
 }
 
-function corridorLines(corridor, proj) {
+function corridorLines(corridor, proj, a661 = { elements: [] }) {
   const exits = {};
-  for (const el of corridor.elements)
-    if (
-      el.type === 'node' &&
-      el.tags &&
-      el.tags.highway === 'motorway_junction' &&
-      el.tags.ref in CITY.a3.exits &&
-      CITY.a3.exits[el.tags.ref] === el.tags.name
-    )
+  const north = [];
+  const junctions = corridor.elements.filter(
+    (el) => el.type === 'node' && el.tags && el.tags.highway === 'motorway_junction',
+  );
+  for (const el of junctions)
+    if (el.tags.ref in CITY.a3.exits && CITY.a3.exits[el.tags.ref] === el.tags.name)
       (exits[el.tags.ref] = exits[el.tags.ref] || []).push(proj(el.lat, el.lon));
+  const named = (name) => junctions.filter((el) => el.tags.name === name).map((el) => proj(el.lat, el.lon));
+  for (const el of junctions) if (CITY.a661.ramps.test(el.tags.ref || '')) north.push(proj(el.lat, el.lon));
   const at = Object.fromEntries(
     Object.entries(exits).map(([k, list]) => [
       k,
@@ -181,12 +188,12 @@ function corridorLines(corridor, proj) {
   const ne = proj(b.n, b.e);
   const inBox = (p) => p.x >= sw.x && p.x <= ne.x && p.z >= ne.z && p.z <= sw.z;
   const lines = [];
-  const runs = (pts, keep, kind) => {
+  const runs = (pts, keep, kind, r = CITY.corridorMargin) => {
     let run = [];
     for (const p of [...pts, null]) {
       if (p && keep(p)) run.push(p);
       else {
-        if (run.length > 1) lines.push({ pts: run, r: CITY.corridorMargin, kind });
+        if (run.length > 1) lines.push({ pts: run, r, kind });
         run = [];
       }
     }
@@ -199,16 +206,29 @@ function corridorLines(corridor, proj) {
     else if (t.highway === 'motorway_link') {
       if (pts.some((p) => Object.values(at).some((q) => Math.hypot(p.x - q.x, p.z - q.z) < CITY.a3.linkReach)))
         runs(pts, () => true, 'ramp');
+      else if (pts.some((p) => north.some((q) => Math.hypot(p.x - q.x, p.z - q.z) < CITY.a3.linkReach)))
+        runs(pts, () => true, 'ramp', CITY.a661.margin);
     } else if (CITY.loop.test(t.ref || '')) runs(pts, inBox, 'loop');
+  }
+  const from = named(CITY.a661.from);
+  const to = named(CITY.a661.to);
+  if (from.length && to.length) {
+    const z0 = Math.min(...from.map((p) => p.z)) - CITY.corridorMargin;
+    const z1 = Math.max(...to.map((p) => p.z));
+    for (const el of a661.elements) {
+      if (el.type !== 'way' || !el.geometry || !CITY.a661.ref.test((el.tags || {}).ref || '')) continue;
+      const pts = el.geometry.map((g) => proj(g.lat, g.lon));
+      runs(pts, (p) => p.z >= z0 && p.z <= z1, 'a661', CITY.a661.margin);
+    }
   }
   return { lines, exits: at, a3x: [x0, x1] };
 }
 
-export function regionOf(boundary, corridor, proj) {
+export function regionOf(boundary, corridor, proj, a661) {
   const rel = boundary.elements.find((el) => el.type === 'relation');
   const outer = rings(rel, proj);
   const edgeLines = outer.map((ring) => ({ pts: ring, r: CITY.cityMargin }));
-  const { lines, exits, a3x } = corridorLines(corridor, proj);
+  const { lines, exits, a3x } = corridorLines(corridor, proj, a661);
   const nearBoundary = lineIndex(edgeLines);
   const nearCorridor = lineIndex(lines);
   const inCity = (x, z) => outer.some((ring) => pointInRing(ring, x, z));
@@ -267,7 +287,13 @@ export async function loadRegion(cache, log = console.log) {
     path.join(cache, 'corridor.json'),
     log,
   );
-  return { region: regionOf(boundary, corridor, proj), town, proj };
+  log('A 661 from Offenbach-Kaiserlei to the Offenbacher Kreuz');
+  const a661 = await overpassCached(
+    `[out:json][timeout:120][bbox:${b.s},${b.w},${b.n},${b.e}];way["highway"="motorway"]["ref"~"A 661"];out geom;`,
+    path.join(cache, 'corridor-a661.json'),
+    log,
+  );
+  return { region: regionOf(boundary, corridor, proj, a661), town, proj };
 }
 
 export function withCityWays(region, elements, proj) {
@@ -379,6 +405,8 @@ const NO = /^(private|no)$/;
 const num = (v) => (/^\d+$/.test(String(v || '')) ? +v : null);
 
 export function cityLimit(tags, kind) {
+  const ways = [tags['maxspeed:forward'], tags['maxspeed:backward']].map(num).filter(Boolean);
+  if (!tags.maxspeed && ways.length) return Math.min(...ways);
   const m = String(tags.maxspeed || '');
   if (m === 'none' || m === 'DE:motorway') return 0;
   if (m === 'DE:rural') return 100;
@@ -403,6 +431,16 @@ export function levelOf(tags) {
   return 0;
 }
 
+function bothWays(tags, lanes) {
+  const f = num(tags['lanes:forward']);
+  const b = num(tags['lanes:backward']);
+  if (f && b) return [f, b];
+  if (f && lanes > f) return [f, lanes - f];
+  if (b && lanes > b) return [lanes - b, b];
+  if (lanes && lanes % 2 === 0) return [lanes / 2, lanes / 2];
+  return [lanes || 1, 0];
+}
+
 export function cityAttrs(tags) {
   const hw = tags.highway;
   const vb = hw === 'living_street';
@@ -414,7 +452,11 @@ export function cityAttrs(tags) {
   const ow = onewayOf(tags);
   const big = kind === 'motorway' || kind === 'ramp';
   const lanes = num(tags.lanes);
-  const nl = big ? [ow < 0 ? 0 : lanes || 1, ow < 0 ? lanes || 1 : 0] : lanesOf(tags, ow);
+  const nl = big
+    ? ow
+      ? [ow < 0 ? 0 : lanes || 1, ow < 0 ? lanes || 1 : 0]
+      : bothWays(tags, lanes)
+    : lanesOf(tags, ow);
   const bl = ['cycleway', 'cycleway:both', 'cycleway:right', 'cycleway:left'].some((k) => /lane/.test(tags[k] || ''));
   const acc = [tags.access, tags.vehicle, tags.motor_vehicle, tags.motorcar].some((v) => NO.test(v || ''))
     ? 'no'
@@ -626,6 +668,127 @@ export function laneEnds(net) {
   return moved;
 }
 
+const SIDE_LW = { motorway: 3.75, ramp: 4.5, land: 3.5, main: 3.25 };
+const lanesOne = (e) => Math.max(1, (e.ow < 0 ? e.nl && e.nl[1] : e.nl && e.nl[0]) || 1);
+const laneWidth = (e) => (lanesOne(e) > 1 ? SIDE_LW[e.kind] : 4);
+
+function nearOn(pts, p) {
+  let best = Infinity;
+  for (let k = 1; k < pts.length; k++) {
+    const a = pts[k - 1];
+    const b = pts[k];
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1e-9)));
+    best = Math.min(best, Math.hypot(p.x - a.x - dx * t, p.z - a.z - dz * t));
+  }
+  return best;
+}
+
+function pointAt(pts, s) {
+  for (let k = 1; k < pts.length; k++) {
+    const L = dist(pts[k - 1], pts[k]);
+    if (s <= L) {
+      const t = L ? s / L : 0;
+      return {
+        x: pts[k - 1].x + (pts[k].x - pts[k - 1].x) * t,
+        z: pts[k - 1].z + (pts[k].z - pts[k - 1].z) * t,
+        d: { x: (pts[k].x - pts[k - 1].x) / (L || 1), z: (pts[k].z - pts[k - 1].z) / (L || 1) },
+      };
+    }
+    s -= L;
+  }
+  return null;
+}
+
+function easeBranch(e, id, other, off, side, apart) {
+  const pts = away(e, id);
+  const o = away(other, id);
+  const L = polyLen(pts);
+  const out = [pts[0]];
+  let s = 4;
+  for (; s < Math.min(L - 4, 400); s += 4) {
+    const p = pointAt(pts, s);
+    const w = Math.max(0, 1 - nearOn(o, p) / apart) * Math.min(1, (L - s) / 12);
+    if (!w) break;
+    out.push({ x: p.x - p.d.z * off * w * side, z: p.z + p.d.x * off * w * side });
+  }
+  if (out.length < 2) return false;
+  let rest = 0;
+  let k = 1;
+  for (; k < pts.length && rest + dist(pts[k - 1], pts[k]) <= s; k++) rest += dist(pts[k - 1], pts[k]);
+  const tail = pts.slice(k);
+  const next = pointAt(pts, s);
+  const all = [...out, ...(next && dist(next, tail[0] || next) > 0.5 ? [next] : []), ...tail];
+  e.pts = e.a === id ? all : all.reverse();
+  return true;
+}
+
+const twoWidth = (e) => (Math.max(...e.nl) > 1 ? Math.min(SIDE_LW[e.kind], 3) : SIDE_LW[e.kind]);
+const arriving = (e, id) => (e.b === id) === e.ow > 0;
+
+function sideOf(trunk, p, q, id) {
+  const s = Math.min(30, 0.8 * Math.min(polyLen(p.pts), polyLen(q.pts)));
+  const at = (e) => pointAt(away(e, id), s);
+  const pa = at(p);
+  const qa = at(q);
+  if (!pa || !qa) return 0;
+  const u = pointAt(away(trunk, id), 0).d;
+  const cross = -u.x * (pa.z - qa.z) + u.z * (pa.x - qa.x);
+  return Math.abs(cross) < 0.3 ? 0 : Math.sign(cross);
+}
+
+function oneWaySplit(list, id) {
+  const ins = list.filter((e) => arriving(e, id));
+  if (ins.length !== 1 && ins.length !== 2) return [];
+  const trunk = ins.length === 1 ? ins[0] : list.find((e) => !arriving(e, id));
+  const [p, q] = list.filter((e) => e !== trunk);
+  const nt = lanesOne(trunk);
+  const through = (e, f) =>
+    (e.kind === trunk.kind && f.kind !== trunk.kind) ||
+    (e.kind === f.kind && lanesOne(e) > lanesOne(f)) ||
+    (e.kind !== trunk.kind && f.kind !== trunk.kind && lanesOne(e) > lanesOne(f));
+  const apart = (lanesOne(p) * laneWidth(p) + lanesOne(q) * laneWidth(q)) / 2;
+  const side = sideOf(trunk, p, q, id);
+  if (!side) return [];
+  return [
+    [p, q, side],
+    [q, p, -side],
+  ]
+    .filter(([e, f]) => !through(e, f))
+    .map(([e, f, sd]) => [e, f, ((nt - lanesOne(e)) / 2) * (nt > 1 ? SIDE_LW[trunk.kind] : 4), sd, apart]);
+}
+
+function twoWaySplit(list, id) {
+  const ones = list.filter((e) => e.ow);
+  if (ones.length !== 1 || list.some((e) => !e.ow && e.gap)) return [];
+  const c = ones[0];
+  const cd = pointAt(away(c, id), 0).d;
+  const [trunk, sib] = list
+    .filter((e) => e !== c)
+    .map((e) => ({ e, dot: (({ d }) => d.x * cd.x + d.z * cd.z)(pointAt(away(e, id), 0)) }))
+    .sort((a, b) => a.dot - b.dot)
+    .map((t) => t.e);
+  if (Math.max(...trunk.nl) < 2 || trunk.leftA || trunk.leftB) return [];
+  const out = !arriving(c, id);
+  const nd = out === (trunk.b === id) ? trunk.nl[0] : trunk.nl[1];
+  const side = sideOf(trunk, c, sib, id);
+  if (side !== (out ? 1 : -1)) return [];
+  const off = (Math.max(1, nd) - lanesOne(c) / 2) * twoWidth(trunk);
+  const apart = (lanesOne(c) * laneWidth(c) + (sib.nl[0] + sib.nl[1]) * twoWidth(sib)) / 2;
+  return [[c, sib, off, side, apart]];
+}
+
+export function laneStarts(net) {
+  let moved = 0;
+  for (const [id, list] of net.incidence()) {
+    if (list.length !== 3 || list.some((e) => e.a === e.b || !SIDE_LW[e.kind])) continue;
+    const plan = list.every((e) => e.ow) ? oneWaySplit(list, id) : twoWaySplit(list, id);
+    for (const [e, f, off, side, apart] of plan) if (off > 0.2 && easeBranch(e, id, f, off, side, apart)) moved++;
+  }
+  return moved;
+}
+
 export function splitAtGate(net, p, within) {
   let best = null;
   for (const e of net.edges) {
@@ -673,7 +836,7 @@ export function buildCityNet(read, inside, town, data, log = () => {}) {
     new Map([...g.nodes.values()].map((n) => [n.id, { id: n.id, x: n.x, z: n.z, sig: n.sig, edge: !!n.edge }])),
     chains(g),
     town.keep,
-    { portals: true, fixed: BIG, loops: 40, duals: true, maxGap: 12, strictLimits: true },
+    { portals: true, fixed: BIG, loops: 40, duals: true, maxGap: 12, strictLimits: true, apart: true },
   );
   const used = new Set(net.edges.flatMap((e) => [e.a, e.b]));
   for (const id of [...net.nodes.keys()]) if (!used.has(id)) net.nodes.delete(id);
@@ -684,12 +847,13 @@ export function buildCityNet(read, inside, town, data, log = () => {}) {
     const q = info.get(b.id) || { lv: 0, big: false };
     return p.lv === q.lv && !p.big && !q.big;
   };
-  clusterClose(net, 18, canJoin);
+  clusterClose(net, 18, canJoin, true);
   log(`  clustered: ${net.nodes.size} nodes, ${net.edges.length} edges (${Date.now() - t0} ms)`);
   tidy(net);
   log(`  tidy: ${net.nodes.size} nodes, ${net.edges.length} edges (${Date.now() - t0} ms)`);
   log(`  ${splitRepeats(net)} pass nodes split loops and repeated streets`);
   laneEnds(net);
+  log(`  ${laneStarts(net)} branches start on the lane they continue`);
   const junctions = citySignals(net, read.signals, 30);
   const lone = read.signals.filter((p) => !junctions.some((n) => dist(n, p) < 30));
   for (const l of town.lights || []) nearestNode(net, proj(l.lat, l.lon), 40).sig = true;
