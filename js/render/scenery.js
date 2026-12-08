@@ -12,17 +12,19 @@ import { Batch, VR, W3, vehStyle, wr } from './world.js';
 import { clipLine, discGrid, parkLots, partBoxes, polygonSet, roadsClear, yardLamps } from './placement.js';
 import { P } from '../sim/player.js';
 import { camera, carGroup, scene } from './view.js';
-import { GeoB, fill, lod2Set, meshPart, sitePart, wallSeed } from './lod2mesh.js';
+import {
+  claddingTile,
+  hedgeTexture,
+  roofTile,
+  shopGlowTile,
+  shopTile,
+  tileTexture,
+  windowGlowTile,
+  windowTile,
+  wireTexture,
+} from './textures.js';
+import { GeoB, ROOF_COLOURS, WALL_COLOURS, fill, lod2Set, meshPart, sitePart, wallSeed } from './lod2mesh.js';
 
-function tileTexture(draw, size) {
-  const c = document.createElement('canvas');
-  c.width = c.height = size || 256;
-  draw(c.getContext('2d'));
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.anisotropy = 8;
-  return t;
-}
 function delineatorMesh(count) {
   const b = new GeoB();
   const halfWidth = 0.065;
@@ -87,265 +89,6 @@ function propBlocks(placements, triangles) {
   return blocks.values();
 }
 
-function windowTile(style) {
-  const t = tileTexture((g) => {
-    const r = mulberry32(style === 'shutter' ? 3 : style === 'brick' ? 8 : 4);
-    if (style === 'brick') {
-      g.fillStyle = '#b8b0a6';
-      g.fillRect(0, 0, 512, 512);
-      for (let y = 0; y < 512; y += 9)
-        for (let x = -((y / 9) % 2) * 11; x < 512; x += 22) {
-          const v = 0.75 + r() * 0.3;
-          const h = r() < 0.08 ? 0.75 : 1;
-          g.fillStyle = 'rgb(' + Math.round(168 * v * h) + ',' + Math.round(78 * v) + ',' + Math.round(58 * v) + ')';
-          g.fillRect(x + 1, y + 1, 20, 7);
-        }
-    } else {
-      g.fillStyle = '#f6f4ef';
-      g.fillRect(0, 0, 512, 512);
-      for (let i = 0; i < 3600; i++) {
-        g.fillStyle = 'rgba(0,0,0,' + r() * 0.035 + ')';
-        g.fillRect(r() * 512, r() * 512, 3, 3);
-      }
-      for (let i = 0; i < 40; i++) {
-        g.fillStyle = 'rgba(80,70,50,' + r() * 0.03 + ')';
-        g.fillRect(r() * 512, r() * 512, 4 + r() * 30, 30 + r() * 120);
-      }
-    }
-    for (let ty = 0; ty < 2; ty++)
-      for (let tx = 0; tx < 2; tx++) {
-        const ox = tx * 256;
-        const oy = ty * 256;
-        const k = ty * 2 + tx;
-        g.fillStyle = 'rgba(255,255,255,0.35)';
-        g.fillRect(ox, oy + 244, 256, 5);
-        g.fillStyle = 'rgba(0,0,0,0.10)';
-        g.fillRect(ox, oy + 249, 256, 3);
-        g.fillStyle = 'rgba(0,0,0,0.05)';
-        g.fillRect(ox, oy + 252, 256, 4);
-        const x = ox + 78;
-        const y = oy + 56;
-        const w = 100;
-        const h = 128;
-        if (style === 'shutter') {
-          g.fillStyle = '#5b7a5e';
-          g.fillRect(x - 44, y - 2, 40, h + 4);
-          g.fillRect(x + w + 4, y - 2, 40, h + 4);
-          g.fillStyle = 'rgba(0,0,0,0.18)';
-          for (let q = 0; q < 9; q++) {
-            g.fillRect(x - 44, y + 8 + q * 14, 40, 2);
-            g.fillRect(x + w + 4, y + 8 + q * 14, 40, 2);
-          }
-        }
-        g.fillStyle = style === 'brick' ? '#d9d2c6' : '#e4e0d6';
-        g.fillRect(x - 8, y - 8, w + 16, h + 16);
-        g.fillStyle = '#fbfaf7';
-        g.fillRect(x - 3, y - 3, w + 6, h + 6);
-        const gr = g.createLinearGradient(x, y, x + w, y + h);
-        gr.addColorStop(0, '#7d98ad');
-        gr.addColorStop(0.45, '#3b5062');
-        gr.addColorStop(1, '#27323d');
-        g.fillStyle = gr;
-        g.fillRect(x, y, w, h);
-        {
-          const sh = g.createLinearGradient(0, y, 0, y + 16);
-          sh.addColorStop(0, 'rgba(0,0,0,0.45)');
-          sh.addColorStop(1, 'rgba(0,0,0,0)');
-          g.fillStyle = sh;
-          g.fillRect(x, y, w, 16);
-          const sv = g.createLinearGradient(x, 0, x + 11, 0);
-          sv.addColorStop(0, 'rgba(0,0,0,0.35)');
-          sv.addColorStop(1, 'rgba(0,0,0,0)');
-          g.fillStyle = sv;
-          g.fillRect(x, y, 11, h);
-        }
-        if (k === 1) {
-          g.fillStyle = 'rgba(240,236,226,0.55)';
-          g.fillRect(x, y, 22, h);
-          g.fillRect(x + w - 22, y, 22, h);
-        }
-        if (k === 2) {
-          g.fillStyle = 'rgba(60,90,50,0.8)';
-          g.beginPath();
-          g.arc(x + 22, y + h - 14, 14, 0, TAU);
-          g.fill();
-        }
-        g.save();
-        g.beginPath();
-        g.rect(x, y, w, h);
-        g.clip();
-        const sill = y + h * (0.75 - k * 0.05);
-        g.fillStyle = 'rgba(34,49,55,0.38)';
-        g.beginPath();
-        g.moveTo(x - 2, sill + h);
-        g.lineTo(x - 2, sill - 9);
-        g.lineTo(x + 23, sill - 23);
-        g.lineTo(x + 49, sill - 11);
-        g.lineTo(x + 49, sill - 4);
-        g.lineTo(x + 71, sill - 4);
-        g.lineTo(x + 88, sill - 16);
-        g.lineTo(x + w + 2, sill - 10);
-        g.lineTo(x + w + 2, sill + h);
-        g.fill();
-        for (let floor = 0; floor < 2; floor++) {
-          for (let bay = 0; bay < 6; bay++) {
-            g.fillStyle = 'rgba(135,151,155,0.24)';
-            g.fillRect(x + 4 + bay * 17, sill + 4 + floor * 15, 6, 8);
-          }
-        }
-        if (k === 1) {
-          for (const side of [x + 2, x + w - 20]) {
-            for (let fold = 0; fold < 4; fold++) {
-              g.fillStyle = fold % 2 ? 'rgba(107,100,94,0.22)' : 'rgba(254,249,229,0.25)';
-              g.fillRect(side + fold * 5, y, 3, h);
-            }
-          }
-        }
-        g.restore();
-        const down = [0.1, 0.45, 0, 0.8][k] * (style === 'shutter' ? 0 : 1);
-        if (down > 0) {
-          g.fillStyle = '#d8d4cc';
-          g.fillRect(x, y, w, h * down);
-          g.fillStyle = 'rgba(0,0,0,0.12)';
-          for (let q = 4; q < h * down; q += 5) g.fillRect(x, y + q, w, 1);
-        }
-        g.fillStyle = 'rgba(235,228,210,0.5)';
-        g.fillRect(x, y, w, 6);
-        g.fillStyle = '#fbfaf7';
-        g.fillRect(x + w / 2 - 3, y, 6, h);
-        if (k !== 3) g.fillRect(x, y + 40, w, 5);
-        g.fillStyle = '#cfcabf';
-        g.fillRect(x - 12, y + h + 6, w + 24, 9);
-        g.fillStyle = 'rgba(0,0,0,0.16)';
-        g.fillRect(x - 10, y + h + 15, w + 20, 5);
-        if (k === 0 && style !== 'brick') {
-          g.fillStyle = '#b9483a';
-          for (let q = 0; q < 7; q++) {
-            g.beginPath();
-            g.arc(x + 8 + q * 14, y + h + 4, 5, 0, TAU);
-            g.fill();
-          }
-          g.fillStyle = '#6f5440';
-          g.fillRect(x - 4, y + h + 4, w + 8, 8);
-        }
-      }
-  }, 512);
-  t.fx = style;
-  return t;
-}
-function shopTile() {
-  return tileTexture((g) => {
-    g.fillStyle = '#efece5';
-    g.fillRect(0, 0, 256, 256);
-    g.fillStyle = '#ffffff';
-    g.fillRect(0, 0, 256, 52);
-    g.fillStyle = 'rgba(0,0,0,0.12)';
-    g.fillRect(0, 50, 256, 5);
-    g.fillStyle = '#2c3136';
-    g.fillRect(10, 62, 236, 170);
-    const gr = g.createLinearGradient(0, 62, 256, 232);
-    gr.addColorStop(0, '#7f9cb0');
-    gr.addColorStop(0.5, '#3f5466');
-    gr.addColorStop(1, '#232c34');
-    g.fillStyle = gr;
-    g.fillRect(16, 68, 224, 158);
-    g.fillStyle = '#454341';
-    g.fillRect(39, 86, 177, 111);
-    g.fillStyle = '#67615b';
-    g.beginPath();
-    g.moveTo(16, 68);
-    g.lineTo(240, 68);
-    g.lineTo(216, 86);
-    g.lineTo(39, 86);
-    g.fill();
-    g.fillStyle = '#c5bba7';
-    g.fillRect(50, 80, 44, 2);
-    g.fillRect(153, 80, 42, 2);
-    const r = mulberry32(17);
-    const packaging = ['#b29e83', '#756855', '#979083', '#6c766c', '#996d59'];
-    for (const shelf of [132, 166]) {
-      for (let x = 44; x < 204;) {
-        const width = 4 + Math.floor(r() * 8);
-        const height = 8 + Math.floor(r() * 11);
-        g.fillStyle = packaging[Math.floor(r() * packaging.length)];
-        g.fillRect(x, shelf - height, width, height);
-        g.fillStyle = 'rgba(246,236,212,.38)';
-        g.fillRect(x + 1, shelf - height * 0.6, width - 2, 3);
-        x += width + 1 + Math.floor(r() * 4);
-      }
-      g.fillStyle = '#302f2b';
-      g.fillRect(40, shelf, 174, 4);
-    }
-    const reflection = g.createLinearGradient(0, 68, 0, 205);
-    reflection.addColorStop(0, 'rgba(163,184,197,.47)');
-    reflection.addColorStop(0.55, 'rgba(97,120,130,.24)');
-    reflection.addColorStop(1, 'rgba(60,71,73,.12)');
-    g.fillStyle = reflection;
-    g.fillRect(16, 68, 224, 158);
-    g.fillStyle = 'rgba(255,255,255,0.045)';
-    g.beginPath();
-    g.moveTo(16, 190);
-    g.lineTo(150, 68);
-    g.lineTo(200, 68);
-    g.lineTo(16, 226);
-    g.fill();
-    g.fillStyle = 'rgba(250,240,210,0.18)';
-    g.fillRect(16, 150, 224, 76);
-    g.fillStyle = '#383f42';
-    g.fillRect(16, 97, 224, 4);
-    g.fillRect(125, 68, 5, 158);
-    g.fillStyle = '#818788';
-    g.fillRect(126, 68, 1, 158);
-    {
-      const sh = g.createLinearGradient(0, 68, 0, 104);
-      sh.addColorStop(0, 'rgba(0,0,0,0.5)');
-      sh.addColorStop(1, 'rgba(0,0,0,0)');
-      g.fillStyle = sh;
-      g.fillRect(16, 68, 224, 36);
-      g.fillStyle = 'rgba(0,0,0,0.3)';
-      g.fillRect(16, 68, 5, 158);
-    }
-    g.fillStyle = '#8f8a80';
-    g.fillRect(0, 234, 256, 22);
-  });
-}
-function roofTile() {
-  const t = tileTexture((g) => {
-    g.fillStyle = '#ffffff';
-    g.fillRect(0, 0, 256, 256);
-    const r = mulberry32(31);
-    for (let y = 0; y < 8; y++) {
-      g.fillStyle = 'rgba(0,0,0,0.22)';
-      g.fillRect(0, y * 32 + 27, 256, 5);
-      for (let x = 0; x < 8; x++) {
-        g.fillStyle = 'rgba(0,0,0,' + (0.04 + ((x * 7 + y * 3) % 5) * 0.025 + r() * 0.03) + ')';
-        g.fillRect(x * 32 + (y % 2) * 16, y * 32, 30, 27);
-      }
-    }
-    for (let i = 0; i < 30; i++) {
-      g.fillStyle = 'rgba(70,80,40,' + r() * 0.08 + ')';
-      g.fillRect(r() * 256, r() * 256, 10 + r() * 30, 6 + r() * 10);
-    }
-  });
-  t.fx = 'roof';
-  return t;
-}
-function claddingTile() {
-  const t = tileTexture((g) => {
-    g.fillStyle = '#ffffff';
-    g.fillRect(0, 0, 256, 256);
-    for (let x = 0; x < 256; x += 64) {
-      g.fillStyle = 'rgba(0,0,0,0.22)';
-      g.fillRect(x, 0, 10, 256);
-      g.fillStyle = 'rgba(255,255,255,0.6)';
-      g.fillRect(x + 10, 0, 4, 256);
-      g.fillStyle = 'rgba(0,0,0,0.08)';
-      g.fillRect(x + 34, 0, 18, 256);
-    }
-  });
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
 function signTexture(text) {
   const c = document.createElement('canvas');
   c.width = 1024;
@@ -362,74 +105,6 @@ function signTexture(text) {
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
   return t;
-}
-function windowGlowTile(style) {
-  return tileTexture((g) => {
-    g.fillStyle = '#000';
-    g.fillRect(0, 0, 512, 512);
-    for (let ty = 0; ty < 2; ty++)
-      for (let tx = 0; tx < 2; tx++) {
-        const ox = tx * 256;
-        const oy = ty * 256;
-        const k = ty * 2 + tx;
-        const x = ox + 78;
-        const y = oy + 56;
-        const w = 100;
-        const h = 128;
-        const gr = g.createLinearGradient(x, y, x, y + h);
-        gr.addColorStop(0, '#fff3d2');
-        gr.addColorStop(0.5, '#f1d9a6');
-        gr.addColorStop(1, '#b89868');
-        g.fillStyle = gr;
-        g.fillRect(x, y, w, h);
-        const rg = g.createRadialGradient(x + w * (k % 2 ? 0.3 : 0.65), y + 26, 2, x + w / 2, y + 30, 60);
-        rg.addColorStop(0, 'rgba(255,255,240,0.9)');
-        rg.addColorStop(1, 'rgba(255,255,240,0)');
-        g.fillStyle = rg;
-        g.fillRect(x, y, w, h);
-        g.fillStyle = 'rgba(40,28,18,0.55)';
-        g.fillRect(x + (k === 3 ? 10 : 56), y + h - 40, 34, 40);
-        if (k === 0) g.fillRect(x + 8, y + h - 62, 20, 62);
-        if (k === 1) {
-          g.fillStyle = 'rgba(255,236,200,0.75)';
-          g.fillRect(x, y, 22, h);
-          g.fillRect(x + w - 22, y, 22, h);
-        }
-        if (k === 2) {
-          g.fillStyle = 'rgba(10,25,8,0.85)';
-          g.beginPath();
-          g.arc(x + 22, y + h - 14, 14, 0, TAU);
-          g.fill();
-        }
-        const down = [0.1, 0.45, 0, 0.8][k] * (style === 'shutter' ? 0 : 1);
-        g.fillStyle = '#000';
-        if (down > 0) g.fillRect(x, y, w, h * down);
-        g.fillRect(x + w / 2 - 3, y, 6, h);
-        if (k !== 3) g.fillRect(x, y + 40, w, 5);
-      }
-  }, 512);
-}
-function shopGlowTile() {
-  return tileTexture((g) => {
-    g.fillStyle = '#000';
-    g.fillRect(0, 0, 256, 256);
-    const gr = g.createLinearGradient(0, 68, 0, 226);
-    gr.addColorStop(0, '#fff6dc');
-    gr.addColorStop(1, '#d9c7a0');
-    g.fillStyle = gr;
-    g.fillRect(16, 68, 224, 158);
-    const r = mulberry32(17);
-    for (let s = 0; s < 3; s++) {
-      g.fillStyle = 'rgba(60,45,30,0.5)';
-      g.fillRect(16, 130 + s * 30, 224, 3);
-      for (let i = 0; i < 12; i++) {
-        g.fillStyle = 'hsla(' + Math.floor(r() * 360) + ',55%,45%,0.7)';
-        g.fillRect(20 + r() * 210, 108 + s * 30, 8 + r() * 10, 20);
-      }
-    }
-    g.fillStyle = '#000';
-    g.fillRect(126, 68, 4, 158);
-  });
 }
 const SHOPS = [
   ['Bäckerei', '#f3e3b0', '#5a3315'],
@@ -807,39 +482,6 @@ function barkTexture() {
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.fx = 'bark';
   return t;
-}
-function wireTexture() {
-  const t = tileTexture((g) => {
-    g.fillStyle = '#3a4239';
-    for (let x = 0; x < 64; x += 8) g.fillRect(x, 0, 2, 64);
-    for (let y = 0; y < 64; y += 16) g.fillRect(0, y, 64, 2);
-  }, 64);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-function hedgeTexture() {
-  return tileTexture((g) => {
-    const r = mulberry32(21);
-    g.fillStyle = '#233b1c';
-    g.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 2400; i++) {
-      const x = r() * 256;
-      const y = r() * 256;
-      const s = 3 + r() * 5;
-      const l = 18 + r() * 22 + (r() < 0.1 ? 10 : 0);
-      g.fillStyle = 'hsl(' + (88 + r() * 24) + ',' + (35 + r() * 20) + '%,' + l + '%)';
-      for (const dx of [-256, 0, 256])
-        for (const dy of [-256, 0, 256]) {
-          g.save();
-          g.translate(x + dx, y + dy);
-          g.rotate(r() * TAU);
-          g.beginPath();
-          g.ellipse(0, 0, s, s * 0.55, 0, 0, TAU);
-          g.fill();
-          g.restore();
-        }
-    }
-  });
 }
 function posterTexture(n, w, h, seed) {
   const c = document.createElement('canvas');
@@ -1226,7 +868,7 @@ export function sceneryUpdate(px, pz, force) {
   T.imp.visible = ni > 0;
 }
 
-const LOOKS = {
+export const LOOKS = {
   klein: {
     floors: 0,
     width: 1,
@@ -1389,10 +1031,8 @@ export function buildScenery(scene) {
     }
     return false;
   };
-  const wallC = look.walls || [
-    0xf3ecdc, 0xead9b6, 0xe2c79a, 0xf6f2e9, 0xd8dfe2, 0xe9c4a4, 0xd9b39c, 0xf0dc9c, 0xcdd6c4, 0xe6e1d6, 0xc9b8a4,
-  ];
-  const roofC = look.roofs || [0x9a4636, 0x84392c, 0x55555c, 0x7a4c3c, 0xa4533a, 0x3f4247];
+  const wallC = look.walls || WALL_COLOURS;
+  const roofC = look.roofs || ROOF_COLOURS;
   const doorC = [0x5a3d2b, 0x2f4a3a, 0x7a2a22, 0x2d3b55, 0xe9e6df];
   const binC = [0x3a3d40, 0x3a3d40, 0x2c5fa8, 0x6b4a2e, 0xe8c516];
   const balC = [0xe9e5dc, 0xc9d6dc, 0xd7c3a0, 0xb8c7b0, 0xf0f0ec, 0xc96f4a, 0x8aa1b5];

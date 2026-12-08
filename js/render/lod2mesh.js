@@ -101,6 +101,11 @@ export function wallSeed(b, a, f) {
   return s - Math.floor(s);
 }
 
+export const WALL_COLOURS = [
+  0xf3ecdc, 0xead9b6, 0xe2c79a, 0xf6f2e9, 0xd8dfe2, 0xe9c4a4, 0xd9b39c, 0xf0dc9c, 0xcdd6c4, 0xe6e1d6, 0xc9b8a4,
+];
+export const ROOF_COLOURS = [0x9a4636, 0x84392c, 0x55555c, 0x7a4c3c, 0xa4533a, 0x3f4247];
+export const GLOW_KINDS = { win: 'win', winS: 'win', brick: 'win', shop: 'shop' };
 export const FLAT_TOP = [0x77797b, 0x6d7074, 0x85878a, 0x7c7b76];
 export const HALL_WALLS = [0x9aa3aa, 0xa9ada9, 0xa39f94, 0x87929b, 0xb4b6b2, 0x929a8f, 0xb9b4a6];
 export const LOD2_KINDS = ['win', 'winS', 'brick', 'shop', 'roof', 'plain', 'clad', 'wire', 'hedge'];
