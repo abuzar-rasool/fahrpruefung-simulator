@@ -409,6 +409,29 @@ Open: two city demo drives in **one** process are not identical (seed 3: 54416 v
 - **Known:** a 10-arm node remains at the Berliner Straße / Goethering crossing (dual × dual, as before) and a new
   one in Heusenstamm (Ringstraße one-way ring around a block, 45 m loop). Both drive through in the demo seeds.
 
+## Status 9 December 2026, late: step H4 (separate carriageways) in progress on `claude/offenbach-city-h4`
+
+- **Measured ceiling (fid.mjs variants on the city graph):** halves kept apart only: recall 94.4 %, junction
+  p95 10.3 m, street p95 2.3 m. Halves apart, no 18 m clustering, `contractShort` only where junction mouths
+  overlap by > 5 m: recall 99.6 %, junction p95 0.8 m, street p95 0.7 m. Junction p95 ≤ 3 m and recall ≥ 98 %
+  need the raw OSM topology; clustering and the 16 m contraction are what cost them.
+- **Fully separated, every signalled pair apart:** the sim cannot drive it yet. At the 62 pairs of lights joined by
+  a median link (often 12 m, 6 m core) cars stop past a stop line placed at the core end and creep across on
+  red-yellow, AI pushes into a full median after `ROOM_PATIENCE`, moving cars do not count as room, opposite left
+  turners block each other inside a 12 m median, and "free" median approaches that yield to all gridlock under
+  load (Q88/Q90 Odenwaldring / Waldstraße, Q522/Q464 Sprendlinger Landstraße). A real fix needs one coordinated
+  signal program per pair with median storage, not yield rules. The patch of that attempt is kept outside the repo.
+- **Hybrid on `claude/offenbach-city-h4` (958081d, not merged here):** halves apart everywhere; signalled pairs
+  across a median (link < 30 m, merged node ≤ 6 arms or link < 15 m) joined into one node (58 pairs). Fidelity:
+  street p95 1.03 m, coverage 99.68 %, junction p95 3.30 m, recall 98.92 %, speed 99.57 %, lanes 98.18 %, signals
+  86.96 / 97.24 %. City seeds 1–10: 9 clean (seed 6: `row3` / `rowH2` at q1610). Full exam seeds 1–5: 3 clean
+  (seed 1: `passR2` at the A 3 entry, `abcut2` at the AS 53 exit lane; seed 5 stalls near Waldstraße q2595). The
+  lanes test finds split ends where a two-way street's lanes run into its centre strip (`laneEnds` places the
+  halves without the sim's centre strip). `duals` is empty there: the render branch must draw dual carriageways as
+  one-way pairs, not from `duals`.
+- **10-arm nodes (item 1):** on the H4 branch the Berliner Straße / Goethering crossing is two 5-arm nodes and
+  Heusenstamm has no node above 6 arms. On this branch they are unchanged.
+
 ## Next steps (in order) and what "done" means
 
 | Step | Done when (fidelity gates) |
