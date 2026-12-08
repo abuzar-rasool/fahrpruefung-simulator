@@ -240,6 +240,25 @@ Proven on today's box (no city data needed); step D is built on `claude/offenbac
   sites), `trafficInit`'s narrow, bay and bus features (still all at the start), `spawnAtPortal` (portals only exist at
   a box edge), the many `TR.veh.some` scans (small lists), and a town that sets `info.big`.
 
+## Status 9 December 2026: last pieces before the city data
+
+- `locate(x, z, level, hint)`: with the current street as `hint` (`updatePlayerNav` passes `P.e`), only edges with a
+  segment within `dist(hint) − hw(hint) + widest hw + 1 m` are projected (segment grid); the result is the same as the
+  full cell scan (proof in the commit message; the 1 m pad covers rounding beside axis-aligned streets). Without a
+  hint, or when the bound is over 60 m, the cell scan runs.
+- Per-frame rendering: the tree update copies prepacked impostor runs between the near trees of a 64 m tree grid
+  (200–260 µs → 33–52 µs per update, every 8 m of driving); signal heads beyond the camera's far plane + 200 m are
+  not recoloured; the HUD minimap and the bird sites read grids. With the page clock frozen all 18 screenshot views
+  are byte-identical; `npm run bench`: same draw calls and triangles, same frame time (the bench stands still).
+  To compare screenshots without the leaf-wind noise, freeze `performance.now` in the page (a scratch copy of
+  `tools/views.js` did that).
+- Behind `MAP.info.big` only: `edgeFeatures(e, R)` lines a street with everything at once (road-works narrowing,
+  narrow-street cars, the van, parked cars, bay cars, the bus) and `parkStep` uses it for streets within 400 m (the
+  bus goes with its street beyond 700 m, `TR.bus` is then `null`); `spawnFar` puts new bikes (and, without a player,
+  cars) on a street 300–500 m away and out of sight instead of at a box-edge portal, and bikes are dropped beyond
+  600 m. Without `big`, `trafficInit` calls `edgeFeatures(e, RNG)` for every street in the old order.
+- Waiting for the city data (step D): the streaming renderer (step E) and the city run of Phase 5.
+
 ## Next steps (in order) and what "done" means
 
 | Step | Done when (fidelity gates) |
