@@ -151,9 +151,16 @@ Build tools (`tools/build_towns.js`):
 | Each mirror | ≤ 120 draw calls |
 | CPU per frame | ≤ 5 ms |
 | Worst frame when crossing a tile at 60 km/h | < 25 ms |
-| GPU memory | ≤ 250 MB |
+| GPU memory | no more than the box town (461 MB measured, see below) |
 | JS heap | ≤ 250 MB |
 | Download before the first drive | about 1–1.5 MB gzip |
+
+GPU memory (decision, 9 December 2026): the owner's rule is "the same performance as today". The first budget of
+250 MB was set before anything was measured. Measured with a WebGL meter (textures, buffers, renderbuffers; the
+canvas framebuffer and driver conversion buffers are not counted), today's box town uses 461 MB, most of it shared
+textures: the 4096² sun shadow map, the sign atlas, the tree impostor atlas and the material textures. 250 MB in city
+mode would need visible cuts (a smaller shadow map, 16-bit shadow depth, smaller atlases or material textures). So the
+budget is "city mode uses no more GPU memory than the box town", and none of those cuts is made.
 
 ### Data
 
@@ -410,6 +417,74 @@ takes about 60 ms; it happens while the city loads, before the drive.
 Box versus city at the same pose: `node tools/citybench.js shots` writes `box-0.png` / `city-0.png` (the start pose
 in the yard), `box-1.png` / `city-1.png` (a street in the box) and `city-outside.png` into `~/.cache/glowlane/city`.
 
+### The streamer in the real game (city mode, 9 December 2026)
+
+With `?town=offenbach&city=1` (`MAP.info.big`) `init3D` starts the streamer (`cityStream` in `view.js`); the game
+loop calls `streamUpdate` before each frame and `warmUp` waits for `cityReady`.
+
+- **The drawn road is the driven road.** `mapRoads(MAP)` (`stream-mesh.js`) gives the worker the road records from
+  the `MAP` edges: `realLayout` widths, eased centre lines, junction trims, bays. `world.js` still builds the road
+  surfaces, kerbs and markings of the whole city as big batches; the streamer cuts them into 256 m tile meshes
+  (`streamAdopt`), shown within 500 m, and the worker draws no road surfaces of its own near the camera
+  (`skipRoads`). The far shells keep their simple roads.
+- **Signals, lamps, cars from the sim.** The signal heads are the sim's (`world.js` `buildSignals`, phases from the
+  sim), moved into the same tile groups (`streamAdoptObjects`); the worker draws no signal heads in city mode. The
+  main-street lamps are the sim's `W3.lamps`; the worker puts a lamp model at each and keeps its own lamp rules
+  only for the other streets. Parked cars and traffic are the sim's (`TR`); the streamer adds none. The sim places
+  fewer parked cars in the city (169 at seed 7) than in the box (923), so streets like pose 1 have none yet.
+- **The yard** is drawn by the worker with the shared `siteModel` and the city graph's `site`. From the start pose
+  the canopy and the PRÜFSTELLE signs are behind the car and the flags about 57° to the side, in both modes; the
+  shoulder-look shot (`game-*-3.png`) shows the flags and the yard the same in box and city.
+- **Filler rules where OSM has nothing**, as in the box: lamps (post lamps every 35 m in 30 zones, masts every 34 m,
+  LED lamps on main streets), street trees with guards on main streets, house fronts with balconies, doors, shop
+  fronts and front gardens. The generated filler houses are not needed (LoD2 has every building); the generated
+  fallback park is not ported (the city has its real OSM parks).
+- **Costs found in the real game and fixed:** 6,200 tile meshes and 1,100 signal heads (4,400 meshes) as single scene
+  objects cost 6–12 ms of CPU per frame in matrix updates and culling. Now each 256 m tile is one group with frozen
+  matrices (`matrixAutoUpdate` and `matrixWorldAutoUpdate` off); the renderer walks 177 objects per frame (the box
+  town: 1,339). The adopted roads are on the main-view layer only: the mirrors draw the shells' roads, as before.
+  Geometry arrays are dropped from the JS heap after the GPU upload (`onUpload`), and the upload happens when a
+  tile is placed (inside the 2 ms upload budget), not at the first frame that shows it. The props and the trees are
+  rebuilt on two frames, not one.
+
+Full-game bench (`node tools/citybench.js game-bench 120`): the real game, seed 7, with cockpit, car, traffic, three
+mirrors, the sky and the weather shader, GPU sync each frame (`readPixels`); M1 Pro, Metal, 1280 × 800. Two drives:
+the demonstration driver on the exam route for 120 s (it stops often: the city run drove 0.69 km at up to 46 km/h
+and crossed 4 tiles, the box run 0.8 km), and `cruise=60`: 60 km/h without stops along the longest chain of main
+streets for up to 150 s (the city run drove 2.5 km and crossed 14 tiles; the box town's longest chain is 1.3 km,
+79 s). Numbers after the shader warm-up, machine load 5–13 (other agents still running):
+
+| Mode | Drive | Main calls (median / max) | Main triangles (max) | Calls per mirror (max) | Frame median / p95 / p99 | Worst frame | Frames > 25 ms | Programs compiled while driving |
+|---|---|---|---|---|---|---|---|---|
+| Box town (`town=offenbach`) | exam route | 627 / 872 | 2.84 M | 254 | 13.9 / 18.2 / 19.3 ms | 25.9 ms | 4 of 7,200 | 0 |
+| City (`&city=1`) | exam route | 432 / 536 | 3.36 M | 106 | 11.4 / 16.7 / 18.7 ms | 25.4 ms | 1 of 7,200 | 0 |
+| Box town | cruise 60 km/h | 674 / 984 | 2.82 M | 280 | 14.0 / 18.3 / 20.0 ms | 28.8 ms | 3 of 4,713 | 0 |
+| City | cruise 60 km/h | 244 / 353 | 2.97 M | 106 | 13.0 / 17.0 / 19.4 ms | 28.3 ms | 2 of 9,000 | 0 |
+| Budget | | ≤ 600 | ≤ 3.5 M | ≤ 120 | – | < 25 ms | – | 0 |
+
+- **Shader warm-up.** `renderer.compile` makes no shadow-depth programs, and three.js picks the program of its shared
+  depth material by the map and side of the first object drawn after an instancing change, so which depth programs
+  a drive needed depended on draw order (3 were compiled during the city drive, one frame took 130 ms). The
+  streamer's `precompile` now also renders one shadow pass with only temporary meshes on a spare layer: the tile,
+  prop and tree materials (the alpha-tested leaf, the `uv` variant) and every shared variant (plain, instanced,
+  instanced with colour; with and without map; front and double side). It costs 7 more programs while the city
+  loads (114 at the start of the drive instead of 107) and none while driving. The box town does not run it.
+  `game-bench` lists the object that made each new program (`compiledBy`).
+- **Over 25 ms:** 1–3 frames per drive in both modes, all GPU waits (19–23 ms in `readPixels`) with 2–3 ms CPU; the
+  worst city cruise frame (28.3 ms) is a tile placement with the props and trees rebuilt (3.1 ms in the streamer).
+- **GPU memory** (`game-bench 30 gpu=1`): city 372 MB (textures 283 MB, buffers 69 MB), box town 461 MB. The city
+  sign atlas is 2048 × 6144 (750 sign kinds; more than 128 kinds pack the street-name plates at half resolution).
+  `game-plates` shows the city plates as readable as the box plates at 8 m and the same at 15 m, also with a long
+  name (`sn:Strahlenbergerstraße`), so the packing stays. Long names (from about 15 letters) run over the plate's
+  border in both modes; that is the plate drawing (`signCanvas`), not the atlas.
+- **JS heap after GC is over budget:** 303–312 MB in city mode (box town 200–208 MB), against ≤ 250 MB. The commit
+  before the warm-up measures the same (302 / 306 MB in a 30 s run), so it came with the city data merged before it;
+  not yet analysed.
+- The city run logs `PannerNode.setPosition` errors (a non-finite sound position, sim side).
+
+Screenshots of the real game: `node tools/citybench.js game-shots` writes `game-box-0.png` / `game-city-0.png` (the
+start pose), `game-box-1.png` / `game-city-1.png` (a street), `game-*-2.png` (the start pose turned round) and
+`game-*-3.png` (the start pose looking at the flags) into `~/.cache/glowlane/city`.
 
 ## Risks
 

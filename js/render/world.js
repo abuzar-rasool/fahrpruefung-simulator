@@ -1747,7 +1747,7 @@ export function buildWorld(scene) {
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(1300, -0.06, -200);
   ground.receiveShadow = true;
-  scene.add(ground);
+  if (!M.info.city) scene.add(ground);
   add(B.gravel, lam(0xffffff, { map: gravelTexture(), transparent: true, depthWrite: false }), false);
   add(B.asph, lam(0x4a4d53, { map: asphT }));
   add(B.zone, lam(0x595c62, { map: asphT }));
@@ -1807,25 +1807,44 @@ export function buildWorld(scene) {
   add(B.rail, lam(0xaab0b6), false);
   {
     const names = Object.keys(signs);
-    const rows = Math.max(1, Math.ceil(names.length / 8));
-    const R2 = rows <= 4 ? 4 : rows <= 8 ? 8 : 16;
+    const packed = names.length > 128;
+    const small = (t) => packed && /^sn:/.test(t);
+    const cells = new Map();
+    let height;
+    let top;
+    if (packed) {
+      const big = names.filter((t) => !small(t));
+      const plates = names.filter(small);
+      top = Math.ceil(big.length / 8) * 256;
+      big.forEach((t, k) => cells.set(t, [(k % 8) * 256 + 4, Math.floor(k / 8) * 256 + 4, 248, 248]));
+      plates.forEach((t, k) => cells.set(t, [(k % 16) * 128 + 2, top + Math.floor(k / 16) * 64 + 2, 124, 60]));
+      height = top + Math.ceil(plates.length / 16) * 64;
+    } else {
+      const rows = Math.max(1, Math.ceil(names.length / 8));
+      height = (rows <= 4 ? 4 : rows <= 8 ? 8 : 16) * 256;
+      top = height;
+      names.forEach((t, k) => cells.set(t, [(k % 8) * 256 + 4, Math.floor(k / 8) * 256 + 4, 248, 248]));
+    }
     const ac = document.createElement('canvas');
     ac.width = 2048;
-    ac.height = R2 * 256;
+    ac.height = height;
     const ag = ac.getContext('2d');
     const front = new Batch();
     const back = new Batch();
-    names.forEach((t, k) => {
+    names.forEach((t) => {
       const sg = signs[t];
-      const cx = (k % 8) * 256;
-      const cy = Math.floor(k / 8) * 256;
-      ag.drawImage(sg.art.canvas, cx + 4, cy + 4, 248, 248);
-      const u0 = (cx + 4) / 2048;
-      const u1 = (cx + 252) / 2048;
-      const v1 = 1 - (cy + 4) / ac.height;
-      const v0 = 1 - (cy + 252) / ac.height;
+      const [cx, cy, cw, ch] = cells.get(t);
+      if (small(t)) {
+        const S = sg.art.canvas.width;
+        const sy = (S * (1 - sg.art.ratio)) / 2;
+        ag.drawImage(sg.art.canvas, 0, sy, S, S * sg.art.ratio, cx, cy, cw, ch);
+      } else ag.drawImage(sg.art.canvas, cx, cy, cw, ch);
+      const u0 = cx / 2048;
+      const u1 = (cx + cw) / 2048;
+      const v1 = 1 - cy / ac.height;
+      const v0 = 1 - (cy + ch) / ac.height;
       for (const q of sg.q) {
-        const va = sg.art.plate ? (1 - sg.art.ratio) / 2 : 0;
+        const va = sg.art.plate && !small(t) ? (1 - sg.art.ratio) / 2 : 0;
         const w0 = v0 + (v1 - v0) * va;
         const w1 = v1 - (v1 - v0) * va;
         front.quad(
@@ -1847,21 +1866,27 @@ export function buildWorld(scene) {
     W3.signAtlas = ac;
     W3.signStats.real = names.filter((t) => signs[t].art.real).length;
     W3.signStats.kinds = names.length;
+    W3.signAt = (pick) => {
+      const t = names.find(pick);
+      const q = t && signs[t].q[0];
+      return q && { type: t, x: (q[0] + q[3]) / 2, z: (q[2] + q[4]) / 2, y: (q[1] + q[5]) / 2, nx: q[6], nz: q[7] };
+    };
     const bc = document.createElement('canvas');
-    bc.width = ac.width;
-    bc.height = ac.height;
+    const half = packed ? 2 : 1;
+    bc.width = ac.width / half;
+    bc.height = ac.height / half;
     const bg = bc.getContext('2d');
-    bg.drawImage(ac, 0, 0);
+    bg.drawImage(ac, 0, 0, bc.width, bc.height);
     bg.globalCompositeOperation = 'source-in';
     bg.fillStyle = '#8b9096';
     bg.fillRect(0, 0, bc.width, bc.height);
     bg.globalCompositeOperation = 'source-atop';
-    for (let cy = 0; cy < bc.height; cy += 256) {
+    for (let cy = 0; cy < top / half; cy += 256 / half) {
       bg.fillStyle = '#6f747a';
-      bg.fillRect(0, cy + 96, bc.width, 9);
-      bg.fillRect(0, cy + 150, bc.width, 9);
+      bg.fillRect(0, cy + 96 / half, bc.width, 9 / half);
+      bg.fillRect(0, cy + 150 / half, bc.width, 9 / half);
       bg.fillStyle = 'rgba(255,255,255,0.10)';
-      bg.fillRect(0, cy + 4, bc.width, 60);
+      bg.fillRect(0, cy + 4 / half, bc.width, 60 / half);
     }
     const btex = new THREE.CanvasTexture(bc);
     btex.anisotropy = 8;
@@ -2332,6 +2357,7 @@ export function buildWorld(scene) {
             } else head(-lc - e.hw - 0.9, 2.9, main ? S.A : S.C);
           }
       }
+    W3.sigGroup = grp;
     scene.add(grp);
   }
 }

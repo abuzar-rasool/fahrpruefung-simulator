@@ -18,6 +18,7 @@ import * as input_look from '../input/look.js';
 import * as render_cockpit from '../render/cockpit.js';
 import * as render_env from '../render/env.js';
 import * as render_scenery from '../render/scenery.js';
+import * as render_stream from '../render/stream.js';
 import * as render_view from '../render/view.js';
 import * as render_world from '../render/world.js';
 import * as audio_sound from '../audio/sound.js';
@@ -56,6 +57,7 @@ const mods = {
   render_cockpit,
   render_env,
   render_scenery,
+  render_stream,
   render_view,
   render_world,
   audio_sound,
