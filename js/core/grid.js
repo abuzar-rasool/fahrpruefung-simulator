@@ -67,7 +67,9 @@ function buildMapGrids(edges) {
   const boxes = makeGrid();
   const segs = makeGrid();
   const zebras = [];
+  let hwMax = 0;
   edges.forEach((e, k) => {
+    hwMax = Math.max(hwMax, e.hw);
     const b = e.bb;
     gridAddBox(boxes, e, b[0], b[1], b[2], b[3]);
     const p = e.poly.p;
@@ -77,7 +79,7 @@ function buildMapGrids(edges) {
       zebras.push({ e, x: c.x, z: c.z });
     }
   });
-  return { boxes, segs, zebras };
+  return { boxes, segs, zebras, hwMax };
 }
 
 export function mapGrids(M) {

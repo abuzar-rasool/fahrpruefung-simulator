@@ -3,7 +3,7 @@ import { SIM } from './state.js';
 import { TOWNS } from '../data/towns.js';
 import { planKerbs } from './kerbs.js';
 import { CW } from './carriageway.js';
-import { gridAt, mapGrids } from './grid.js';
+import { gridAt, gridNear, mapGrids } from './grid.js';
 
 export const TOWN_STYLES = {
   klein: { de: 'Kleinstadt', en: 'Small town', parked: 1 },
@@ -1718,12 +1718,25 @@ export function yieldsTo(a, b) {
   return fromRight || leftRule;
 }
 
-export function locate(x, z, level = 0) {
+const LOCATE = { reach: 60, pad: 1, near: [], seen: new Set() };
+function nearEdges(G, x, z, hint, level) {
+  const b = hint && hint.bb;
+  if (!b || MAP.edges[hint.id] !== hint || (hint.level || 0) !== level || x < b[0] || x > b[1] || z < b[2] || z > b[3])
+    return null;
+  const r = hint.poly.project(x, z).dist - hint.hw + G.hwMax + LOCATE.pad;
+  if (!(r <= LOCATE.reach)) return null;
+  const seen = LOCATE.seen;
+  seen.clear();
+  for (const i of gridNear(G.segs, x, z, r, LOCATE.near)) seen.add(G.segs.items[i].e);
+  return seen;
+}
+export function locate(x, z, level = 0, hint = null) {
   let best = null;
-  const boxes = mapGrids(MAP).boxes;
-  for (const i of gridAt(boxes, x, z)) {
-    const e = boxes.items[i];
-    if ((e.level || 0) !== level) continue;
+  const G = mapGrids(MAP);
+  const near = nearEdges(G, x, z, hint, level);
+  for (const i of gridAt(G.boxes, x, z)) {
+    const e = G.boxes.items[i];
+    if ((e.level || 0) !== level || (near && !near.has(e))) continue;
     const b = e.bb;
     if (x < b[0] || x > b[1] || z < b[2] || z > b[3]) continue;
     const pr = e.poly.project(x, z);

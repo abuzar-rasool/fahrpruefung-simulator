@@ -55,7 +55,10 @@ test('locate through the grid finds exactly the street a full scan finds, in a g
     for (let k = 0; k < 3000; k++) {
       const x = x0 - 50 + rnd() * (x1 - x0 + 100);
       const z = z0 - 50 + rnd() * (z1 - z0 + 100);
-      assert.deepEqual(locate(x, z), scanLocate(x, z), `${id || 'generated'} at ${x}, ${z}`);
+      const want = scanLocate(x, z);
+      assert.deepEqual(locate(x, z), want, `${id || 'generated'} at ${x}, ${z}`);
+      const hint = k % 2 && want ? want.e : MAP.edgeList[Math.floor(rnd() * MAP.edgeList.length)];
+      assert.deepEqual(locate(x, z, 0, hint), want, `${id || 'generated'} at ${x}, ${z} from ${hint.id}`);
     }
   }
 });
@@ -113,4 +116,64 @@ test('a list grid is built again when the list is emptied and filled in place, a
     ),
     [0],
   );
+});
+
+test('around a long bent street the bound from the current street finds the same street as a full scan', () => {
+  for (const id of ['hanau', 'offenbach', undefined]) {
+    MAP.town = id;
+    town(1);
+    MAP.town = undefined;
+    const bent = [...MAP.edgeList]
+      .filter((e) => e.len > 150)
+      .sort((a, b) => Math.abs(b.poly.turn(0, b.len)) - Math.abs(a.poly.turn(0, a.len)))
+      .slice(0, 4);
+    assert.ok(Math.abs(bent[0].poly.turn(0, bent[0].len)) > 1, 'no bent street');
+    for (const e of bent)
+      for (let s = 0; s <= e.len; s += 3)
+        for (const off of [-12, -6, -2, 0, 2, 6, 12, 25]) {
+          const p = e.poly.at(s);
+          const x = p.x - p.dz * off;
+          const z = p.z + p.dx * off;
+          const want = scanLocate(x, z);
+          for (const hint of [e, want && want.e, MAP.edgeList[0]])
+            assert.deepEqual(locate(x, z, 0, hint), want, `${e.id} s ${s} off ${off}`);
+        }
+  }
+});
+
+test('a street of an earlier town is not used as the bound', () => {
+  town(2);
+  const old = MAP.edgeList[3];
+  town(4);
+  const e = MAP.edgeList[3];
+  const q = e.poly.at(e.len / 2);
+  assert.deepEqual(locate(q.x, q.z, 0, old), scanLocate(q.x, q.z));
+});
+
+test('a point exactly on the centre line of a straight street is found with that street as the bound', () => {
+  town(1);
+  let checked = 0;
+  for (const e of MAP.edgeList)
+    for (let s = 0; s <= e.len; s += 7) {
+      const p = e.poly.at(s);
+      assert.deepEqual(locate(p.x, p.z, 0, e), scanLocate(p.x, p.z), `${e.id} s ${s}`);
+      checked++;
+    }
+  assert.ok(checked > 500);
+});
+
+test('beside the widest straight street the bound still holds that street, whatever the rounding', () => {
+  town(7);
+  const widest = Math.max(...MAP.edgeList.map((e) => e.hw));
+  let checked = 0;
+  for (const e of MAP.edgeList.filter((q) => q.hw === widest))
+    for (let s = 1; s < e.len; s += 5)
+      for (const off of [0.3, 1.1, 2.7195439346101407, 4.9, -2.7195439346101407]) {
+        const p = e.poly.at(s);
+        const x = p.x - p.dz * off;
+        const z = p.z + p.dx * off;
+        assert.deepEqual(locate(x, z, 0, e), scanLocate(x, z), `${e.id} s ${s} off ${off}`);
+        checked++;
+      }
+  assert.ok(checked > 100, `only ${checked} points`);
 });

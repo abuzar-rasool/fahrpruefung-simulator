@@ -1651,7 +1651,7 @@ export function laneIndex(e, idx, lat, prev) {
 }
 
 export function updatePlayerNav(P) {
-  const loc = locate(P.x, P.z);
+  const loc = locate(P.x, P.z, 0, P.e);
   P.loc = loc;
   P.navEv = P.navEv || [];
   P.apNode = null;
