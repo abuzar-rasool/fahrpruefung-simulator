@@ -432,6 +432,24 @@ Open: two city demo drives in **one** process are not identical (seed 3: 54416 v
 - **10-arm nodes (item 1):** on the H4 branch the Berliner Straße / Goethering crossing is two 5-arm nodes and
   Heusenstamm has no node above 6 arms. On this branch they are unchanged.
 
+## Status 9 December 2026, night: H4 hybrid drives clean (on `claude/offenbach-city-h4` only)
+
+- Owner/coordinator decision: land the hybrid with junction p95 at 3.3 m; the coordinated signal-pair design
+  with median storage is its own later step. Not merged into `claude/offenbach-city` until the coordinator says.
+- **Split ends:** `laneEnds` places each one-way half with the sim's own numbers: lane width 3 m on multi-lane
+  two-way streets, centre strip 3.25 m on `main` unless multi-lane without a left pocket (left pockets are marked
+  before `laneEnds` now), and the divider of an asymmetric street (`lw · (nl[1] − nl[0]) / 2`). The sim no
+  longer eases a street's lanes towards a split half. The lanes test samples the half of each street at its split
+  end, measures from the divider and passes at 1 cm.
+- **Demo-drive fixes (city only):** yield look-ahead one junction back for moving cars (q1610), city junctions
+  need room for the car plus 2 m beyond (q3028), Autobahn traffic ignores a learner on the exit ramp (AS 53 exit
+  lane), earlier: gained-lane entry, amber, zebra, Y-junction trims, axis signal groups.
+- **Demo drives (2 processes at a time):** city-only seeds 1–10 and full-exam seeds 1–5 all finish without a
+  serious fault.
+- **Fidelity on the branch:** street p95 1.08 m (was 1.03 m on the first H4 commit: the 115 split halves now start
+  on their real lanes, up to 1.6 m further out than the OSM centreline they are measured against), coverage
+  99.68 %, junction p95 3.30 m, recall 98.92 %, speed 99.57 %, lanes 98.18 %, signals 86.96 / 97.24 %.
+
 ## Next steps (in order) and what "done" means
 
 | Step | Done when (fidelity gates) |

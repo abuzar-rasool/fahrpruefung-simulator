@@ -376,7 +376,7 @@ export function exitFull(v, c) {
   if (!c || c.bike || !c.out || c.node.type === 'roundabout' || c.node.type === 'pass') return false;
   const len = v.len || 4.3;
   const room = exitRoom(c, v);
-  return room < len + 1.5 || standsOnZebra(c, room, len);
+  return room < len + (MAP.info.city ? 3.5 : 1.5) || standsOnZebra(c, room, len);
 }
 
 function waitForRoom(v, c, dt) {
@@ -458,7 +458,11 @@ export function mustWait(v, n, c, front, dt, room = true) {
   const clearing = n.type === 'light' && leftTurnerClears(v, n, c, front);
   if (n.type === 'light' && !clearing) {
     const st = sigState(n, c.in.id, TR.time, c.turn);
-    if (st !== 'g' && !(st === 'y' && v.v > 1 && front < (v.v * v.v) / 6)) return 1;
+    const late =
+      MAP.info.city &&
+      st === 'y' &&
+      sigState(n, c.in.id, TR.time + Math.max(0, front) / Math.max(v.v, 1) + 0.6, c.turn) !== 'y';
+    if (st !== 'g' && !(st === 'y' && v.v > 1 && front < (v.v * v.v) / 6 && !late)) return 1;
   }
   if (n.stop.includes(c.in.id) && !v.stopped) {
     if (v.v < 0.2 && front < 2.5) {
@@ -492,6 +496,13 @@ export function mustWait(v, n, c, front, dt, room = true) {
     if (!apC && W.conn && W.conn.node !== n && endNode(W.conn.out, W.conn.outIdx) === n) {
       apD = W.conn.poly.len - W.s + laneOf(W, W.conn.out, W.conn.outIdx).len - W.len / 2;
       apC = (n.connMap[W.conn.out.id] || []).find((x) => yieldsTo(c, x)) || null;
+    }
+    if (!apC && MAP.info.city && W.v > 1 && W.apNode && W.apNode !== n && W.apConn && !W.conn) {
+      const o = W.apConn.out;
+      if (endNode(o, W.apConn.outIdx) === n) {
+        apD = W.apDist + (o.core ? o.core.len : o.len);
+        apC = (n.connMap[o.id] || []).find((x) => yieldsTo(c, x)) || null;
+      }
     }
     if (!apC || !yieldsTo(c, apC)) return false;
     const tta = apD / Math.max(W.v, 1);
@@ -585,7 +596,7 @@ export function stepVeh(v, dt) {
     }
     if (e.zebra != null && v.type !== 'bike') {
       const zs = v.idx === 0 ? e.zebra - e.trimA : e.len - e.trimB - e.zebra;
-      const g = zs - 3.5 - v.s - v.len / 2;
+      const g = zs - (MAP.info.city && v.isGhost ? 5 : 3.5) - v.s - v.len / 2;
       if (g > -1.5 && zebraBusy(e)) stopGap = Math.min(stopGap, Math.max(g, 0));
     }
     if (v.type !== 'bike' && v.waiting) stopGap = Math.min(stopGap, turnCrossGap(v, e));
@@ -626,6 +637,7 @@ export function stepVeh(v, dt) {
   v.acc = acc;
   v.brake = acc < -0.7 || v.v < 0.1;
   v.v = Math.max(0, v.v + acc * dt);
+  if (MAP.info.city && v.waiting && !v.conn && stopGap <= 0) v.v = 0;
   if (v.v < 0.3) v.stillAt = TR.time;
   v.s += v.v * dt;
   v.stuckT = (v.conn || (e.narrow && stopGap > 1e8)) && v.v < 0.2 ? (v.stuckT || 0) + dt : 0;
@@ -1601,6 +1613,7 @@ function abPlayer() {
   if (!P || !CW.on) return null;
   const F = CW.local(P.x, P.z);
   if (F.s < CW.s0 || F.s > CW.s1 || F.d < CW.dMedE - 1.5 || F.d > CW.dOuterE + 2) return null;
+  if (CW.chain && P.e && !P.jx && F.s > CW.decel[0] && !CW.chain.includes(P.e.id)) return null;
   return { P, s: F.s, d: F.d, v: P.v, len: P.len, isPlayer: true, h: CW.localHeading(F.s, P.h) };
 }
 function abLaneFree(c, L, P) {
@@ -1616,6 +1629,7 @@ function abLaneFree(c, L, P) {
   for (const o of TR.ab) if (o !== c && o.dir > 0 && blocked(o)) return false;
   return !(P && blocked(P));
 }
+const beforeGain = (s) => CW.gain != null && s < CW.gain + 60;
 function abStep(dt) {
   if (!CW.on) return;
   const P = abPlayer();
@@ -1623,6 +1637,7 @@ function abStep(dt) {
   let minE = 1e9;
   let maxW = -1e9;
   for (const c of TR.ab) {
+    if (c.dir > 0 && c.ln === 0 && beforeGain(c.s)) c.ln = 1;
     const tz = (c.dir > 0 ? CW.laneE : CW.laneW)[c.ln];
     let gap = 1e9;
     let lv = 0;
@@ -1671,7 +1686,7 @@ function abStep(dt) {
           rv = P.v;
         }
         const blockedAux = pAux && P.s - c.s > -20 && P.s - c.s < 90;
-        if ((rg > 110 || rv >= c.v0 - 2) && !blockedAux && abLaneFree(c, 0, P)) {
+        if ((rg > 110 || rv >= c.v0 - 2) && !blockedAux && !beforeGain(c.s) && abLaneFree(c, 0, P)) {
           c.ln = 0;
           c.lcT = 4;
         }
