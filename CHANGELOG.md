@@ -10,6 +10,11 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
   8 cm from the kerb, so a driver without the keyboard turn help scraped it. These corners now have a wider kerb
   radius or a slight bulge (at most 2 m along the street and 75 cm at the corner), and every traffic line keeps at
   least the room of the street itself, up to 20 cm. All other corners, the towns and the routes stay the same.
+- **Leaving the test-centre yard in Offenbach and Hanau.** The whole paved yard now counts as road. Before, only the
+  narrow yard lane did, so driving across the yard towards the gate, for example towards the right-hand curve of
+  Rowentastraße and then left onto it, gave "drove over the edge of the road", "left the road", "touched the kerb" at
+  the gate corner, or "used the oncoming lane". Driving off the yard, or onto a kerb or pavement outside it, is still a
+  fault.
 
 ## 1.5.0 (2026-12-07)
 
