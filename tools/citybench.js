@@ -725,6 +725,8 @@ async function gameBench(secs, range = {}) {
             gpuPeak,
             programsAtStart: programs0,
             programsCompiledDuringDrive: renderer.info.programs.length - programs0,
+            newPrograms: renderer.info.programs.slice(programs0).map((q) => q.name + ' ' + q.cacheKey.slice(0, 60)),
+            newProgramFrames: rows.filter((r) => r.why.includes('new programs')).map((r) => [r.f, +r.ms.toFixed(1)]),
             over25Causes: rows
               .filter((r) => r.ms > 25)
               .reduce((acc, r) => {
