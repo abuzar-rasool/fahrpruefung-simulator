@@ -91,6 +91,7 @@ export function streetOf(roads, ri) {
     town: r.kind === 'zone' || r.kind === 'town' || r.kind === 'main',
     lot: r.lot,
     oneway: r.oneway,
+    bay: r.bay || null,
   };
   streetCache.set(ri, e);
   return e;
@@ -156,7 +157,7 @@ export function driveways(streets, ground, x0, z0, x1, z1) {
 }
 
 export function tileDetail(job) {
-  const { i, j, size, G, sign, parts, realParts, ground, roads, keys, look, site } = job;
+  const { i, j, size, G, sign, parts, realParts, ground, roads, keys, look, site, worldLamps } = job;
   const x0 = i * size;
   const z0 = j * size;
   const x1 = x0 + size;
@@ -237,7 +238,12 @@ export function tileDetail(job) {
   const trees = [];
   const lamps = [];
   for (let k = 0; k + 1 < ground.lamps.length; k += 2) lamps.push({ x: ground.lamps[k], z: ground.lamps[k + 1] });
-  furniture(streets, inTile, put, kerbFree, lamps, footprintFree, R2, rr, pick, trees);
+  for (const l of worldLamps || [])
+    if (inTile(l.x, l.z)) {
+      lamps.push({ x: l.x, z: l.z });
+      put('lamp_led', l.x, l.z, Math.atan2(Math.cos(l.h), Math.sin(l.h)));
+    }
+  furniture(streets, inTile, put, kerbFree, lamps, footprintFree, R2, rr, pick, trees, !!worldLamps);
   for (let k = 0; k + 1 < ground.lamps.length; k += 2) {
     const x = ground.lamps[k];
     const z = ground.lamps[k + 1];
@@ -304,12 +310,12 @@ export function tileDetail(job) {
   return { props: packed, trees: new Float32Array(trees), drives, yardSign };
 }
 
-function furniture(streets, inTile, put, kerbFree, lamps, footprintFree, R2, rr, pick, trees) {
+function furniture(streets, inTile, put, kerbFree, lamps, footprintFree, R2, rr, pick, trees, mainLamps) {
   const onSide = (e, s, sd, o) => {
     const p = e.poly.at(s);
     return { x: p.x - p.dz * sd * o, z: p.z + p.dx * sd * o, ry: Math.atan2(p.dz * sd, -p.dx * sd) };
   };
-  const osmLamp = (q) => lamps.some((l) => hyp(l.x - q.x, l.z - q.z) < 14);
+  const osmLamp = (q, r = 14) => lamps.some((l) => hyp(l.x - q.x, l.z - q.z) < r);
   for (const e of streets) {
     const s0 = e.trimA + 6;
     const s1 = e.len - e.trimB - 6;
@@ -319,7 +325,7 @@ function furniture(streets, inTile, put, kerbFree, lamps, footprintFree, R2, rr,
         for (const sd of [1, -1]) {
           if (R2() < 0.25 || !kerbFree(e, s + sd * 4, sd)) continue;
           const q = onSide(e, s + sd * 4, sd, e.hw + 1.1);
-          if (!here(q) || osmLamp(q)) continue;
+          if (!here(q) || osmLamp(q, 5)) continue;
           put('treeguard', q.x, q.z, q.ry, { y: 0.131 });
           trees.push(q.x, q.z, rr(0.75, 0.95), 6);
         }
@@ -346,6 +352,7 @@ function furniture(streets, inTile, put, kerbFree, lamps, footprintFree, R2, rr,
         } else if (what < 0.7) put('postbox', q.x, q.z, q.ry + Math.PI);
       }
     }
+    if (mainLamps && e.kind === 'main') continue;
     const spacing = e.kind === 'zone' ? 35 : 34;
     const name = e.kind === 'zone' ? 'lamp_post' : e.kind === 'main' ? 'lamp_led' : 'lamp_peitsche';
     const off = e.kind === 'zone' ? 0.85 : 0.7;
