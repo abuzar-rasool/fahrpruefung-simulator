@@ -21,6 +21,7 @@ const USAGE = `node tools/citybench.js <command>
                      and take one view outside the box; PNGs in ${OUT}
   game-shots         the real game (npm run build first): box mode and city mode at the same poses (0: the start,
                      1: a street, 2: the start pose turned round, 3: the start pose looking towards the flags)
+  game-plates        close-ups of a street-name plate and a supplementary plate at 8 m and 15 m, box and city
   game-bench [secs]  the real game in city mode and box mode: the demonstration driver drives the exam route
                      with traffic, cockpit, mirrors and sky; calls and triangles of the main view and each mirror,
                      frame times with GPU sync`;
@@ -375,6 +376,55 @@ function selfTimes(profile) {
     .map(([k, v]) => k + ' ' + ((100 * v) / total).toFixed(1) + '%');
 }
 
+async function gamePlates() {
+  fs.mkdirSync(OUT, { recursive: true });
+  const dist = await serve();
+  const chrome = await launch();
+  const shots = [];
+  try {
+    for (const city of [false, true]) {
+      const game = await gamePage(chrome, dist.url, city);
+      for (const [kind, re] of [
+        ['sn', '^sn:'],
+        ['zz', '^zz'],
+      ])
+        for (const d of [8, 15]) {
+          const at = await game.page.evaluate(
+            async ([re, d]) => {
+              const { W3, P, playerReset, render, startDrive, SIM, TR, cityReady } = globalThis;
+              if (!globalThis.STARTED) {
+                startDrive('free');
+                globalThis.STARTED = true;
+              }
+              SIM.state = 'pause';
+              TR.veh.length = 0;
+              const s = W3.signAt((t) => new RegExp(re).test(t));
+              if (!s) return null;
+              const n = Math.hypot(s.nx, s.nz) || 1;
+              const [nx, nz] = [s.nx / n, s.nz / n];
+              playerReset(s.x - nx * d, s.z - nz * d, Math.atan2(nz, nx), 0);
+              P.lookYaw = 0;
+              P.lookPitch = 0.12;
+              if (cityReady) await cityReady(120000);
+              for (let f = 0; f < 6; f++) render();
+              return s.type;
+            },
+            [re, d],
+          );
+          if (!at) continue;
+          const file = path.join(OUT, `plate-${city ? 'city' : 'box'}-${kind}-${d}m.png`);
+          await game.page.screenshot({ path: file });
+          shots.push(file + ' ' + at);
+        }
+      await game.page.context().close();
+    }
+  } finally {
+    await chrome.close();
+    dist.close();
+  }
+  console.log(shots.join('\n'));
+}
+
 async function gameBench(secs, range = {}) {
   const dist = await serve();
   const chrome = await launch();
@@ -708,6 +758,7 @@ else if (command === 'bench')
   await bench(Number(arg) || 1, Number(more[0]) || 3600, more.length > 1 ? more.slice(1).map(Number) : undefined);
 else if (command === 'shots') await shots();
 else if (command === 'game-shots') await gameShots();
+else if (command === 'game-plates') await gamePlates();
 else if (command === 'game-bench')
   await gameBench(
     Number(arg) || 60,

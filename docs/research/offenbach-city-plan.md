@@ -151,9 +151,16 @@ Build tools (`tools/build_towns.js`):
 | Each mirror | ≤ 120 draw calls |
 | CPU per frame | ≤ 5 ms |
 | Worst frame when crossing a tile at 60 km/h | < 25 ms |
-| GPU memory | ≤ 250 MB |
+| GPU memory | no more than the box town (461 MB measured, see below) |
 | JS heap | ≤ 250 MB |
 | Download before the first drive | about 1–1.5 MB gzip |
+
+GPU memory (decision, 9 December 2026): the owner's rule is "the same performance as today". The first budget of
+250 MB was set before anything was measured. Measured with a WebGL meter (textures, buffers, renderbuffers; the
+canvas framebuffer and driver conversion buffers are not counted), today's box town uses 461 MB, most of it shared
+textures: the 4096² sun shadow map, the sign atlas, the tree impostor atlas and the material textures. 250 MB in city
+mode would need visible cuts (a smaller shadow map, 16-bit shadow depth, smaller atlases or material textures). So the
+budget is "city mode uses no more GPU memory than the box town", and none of those cuts is made.
 
 ### Data
 
