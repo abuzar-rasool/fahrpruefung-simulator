@@ -25,10 +25,20 @@ Plan from 6 December 2026. It extends step 2 and step 4 of the plan in [real-tow
 
 - Missed exit: teleport back, or a real detour to the next junction.
 - Radius of detail on phones.
-- Download budget.
-- Town id: replace `offenbach` or add a new id.
-- Dev dependency for OSM extracts: `osmium` or a PBF parser in Node.
 - Where the features of the generated country go in the real city: level crossing, siren (`siren: 'l2'`), wet plate.
+
+Decided by the coordinator on 8 December 2026 (Phase 3):
+
+- **Download budget:** at most 1.5 MB gzip before the first drive: the city graph, its index and the building tiles
+  within 1 km of the start; the whole city at most 4 MB gzip. Binary tiles of 512 m, versioned folder
+  (`public/towns/offenbach/v1/`). Checked by `test/unit/citytiles.test.js`.
+- **Town id:** `offenbach` stays the test-centre box town. The whole city is a separate data set in
+  `public/towns/offenbach/v1/`, loaded only when the city flag (`M.info.big`) is on, so today's game does not change.
+- **OSM source:** Overpass in 1 km tiles with a persistent cache (`~/.cache/glowlane/osm-city`), no native dev
+  dependency (no `osmium`, no PBF parser).
+- **LoD2 source:** the HVBG download centre (gds.hessen.de, free, no account). It is not tiled: there is one ZIP per
+  municipality with one CityGML 1.0 file in ETRS89 / UTM 32N (Offenbach 96 MB ZIP, about 1 GB of GML). The build
+  streams the ZIP and cuts the parts into 512 m tiles itself.
 
 ## Scope in numbers
 
@@ -192,6 +202,51 @@ The A 3 has no speed limit here and 3–4 lanes.
 | 6 | Real Autobahn and Landstraße corridor | 8–12 |
 | 7 | Phones and hardening | 3–5 |
 | | **Total** | **about 38–58** |
+
+## Phase 3: the city data pipeline (in progress)
+
+### Street graph of the whole city (8 December 2026)
+
+`node tools/build_city.js` writes `public/towns/offenbach/v1/graph.json` (the whole city in the box-town format, so a
+later step can give it to `realLayout`). Cache: `~/.cache/glowlane/osm-city` (`--cache=` to change). Rebuilding
+from the cache takes about 3 s of CPU.
+
+- **Download:** the outline of relation 62695, one corridor query (A 3, `motorway_link`, L 3001, L 3313, B 459,
+  L 3117, L 3405), then 85 Overpass tiles of 1 km (only the tiles that touch the area). One request at a time, at
+  least 2.5 s apart, exponential back-off, failed tiles retried in later passes; each answer is cached on disk.
+- **Area:** the city polygon plus 150 m, every drivable way that touches the city in full (plus 20 m), and 200 m
+  around the corridor: the A 3 both ways from 1 km before AS 52 "Offenbach" to 1 km after AS 53 "Obertshausen"
+  (junctions picked by number and name: OSM also tags the Offenbacher Kreuz as 52), the `motorway_link`s within
+  1.2 km of them, and the Landstraßen of the loop north of 50.05° N and west of 8.85° E. Streets are cut where they
+  leave the area; the cut end is a portal (node flag 2).
+- **Streets:** all `motorway` … `living_street` classes including `_link` (box towns: only `primary` …
+  `living_street`). Kinds: `motorway`, `ramp` (`motorway_link`), `main`, `town`, `zone`, and `land` for `main` /
+  `town` streets with a limit of 70 or more. `maxspeed=none` is limit 0. Roundabouts and motorways are one-way
+  without an `oneway` tag. Private streets are kept with edge flag 128; `trunk/primary/secondary/tertiary_link` have
+  flag 256.
+- **Cleaning:** the box rules (`splitDualJunctions`, `chains`, `clusterClose(18)`, `tidy` with
+  `contractShort(16)`, `markSignals(30)`, `markLefts(35)`, the test-centre yard) with these city-only options of
+  `Net`, chosen so that no real street is lost:
+  - portals are one way out: one-way streets that leave the area are kept, and the strongly connected check treats
+    all portals as one node outside;
+  - motorways and ramps are never merged, clustered or contracted, and nodes on a bridge or in a tunnel are never
+    clustered with nodes on the ground;
+  - only real dual carriageways are merged (two one-way streets in opposite directions, at most 12 m apart); two
+    parallel two-way streets stay two streets;
+  - a street that runs from a junction back to it (a loop, more than 40 m) is kept;
+  - streets with different limits are never joined (box towns join different kinds and take the lower limit);
+  - after cleaning, a loop or a second street between the same two junctions gets a pass node in the middle, so
+    the graph has no loops and no repeated streets.
+- **Side data in the graph:** `ways` (every motorway, ramp, `_link` and bridge / tunnel / layer way with `ref`,
+  `lanes`, `turn:lanes`, `maxspeed`, `destination`, `destination:ref`, layer, `bridge`, `tunnel` and its line),
+  `exits` (AS 52, AS 53), `junctions` (all `motorway_junction` nodes), `lights` (OSM signals more than 30 m from a
+  junction: pedestrian lights; the game has none yet), `outline` (the city boundary), `schools`.
+- **Shared fixes in `build_towns.js`, box towns byte-identical** (`node tools/build_towns.js` gives the same
+  `js/data/towns.js`): `Net.strongest` keys edges with a map instead of `indexOf`; `contractShort` counts arms once
+  per round; `clusterClose` uses a grid and keeps the old pair order; `tidy` runs until nothing changes (Offenbach
+  needs 4 rounds, Hanau 9; the cap of 400 is gone).
+
+Result: 2014 junctions (141 portals), 2695 streets, 363.6 km; 386 kB, 130 kB gzip.
 
 ## Risks
 
