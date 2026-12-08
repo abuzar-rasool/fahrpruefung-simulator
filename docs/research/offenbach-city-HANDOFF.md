@@ -28,6 +28,7 @@ branch; it is **not** merged into `main`. Read this file first, then [offenbach-
 | 7 Dec 2026 | "The Offenbach map should match the real world exactly": every phase is measured against OSM and LoD2, and the numbers may only get better |
 | 7 Dec 2026 ("Yes, all three") | 1. Dual carriageways and streets with 2+ lanes per direction: yes, as **its own phase after the current release batch** (plan only until the owner says the release is out). 2. Real towns (Offenbach, Hanau) use **only real OSM speed limits** (`maxspeed`, `maxspeed:conditional`, school signs where OSM has them); the invented school / road-works / night 30 zones stay only in generated towns. 3. **Left-turn lanes from OSM `turn:lanes`** at real junctions, with arrow phases at those signals (signal timing there changes; accepted) |
 | 7 Dec 2026 | The whole-Offenbach work is parked on this branch; the rest of the batch goes to `main` |
+| 9 Dec 2026 | The full exam length is fine as it is (43–63 min of driving in the demo seeds); do not shorten it to 25–30 min |
 | 9 Dec 2026 | The city data files (`public/towns/offenbach/v1/`: graph, index, building and ground tiles) stay in git; they are not built at deploy time. Rebuild them only when the data really changes, so the repository does not grow without need |
 
 Still open: missed Autobahn exit (teleport or real detour), detail radius on phones, download budget, town id
@@ -403,10 +404,8 @@ Open: two city demo drives in **one** process are not identical (seed 3: 54416 v
   (13 ways), so it counted both directions' lanes in one. With the fixed reference the old city graph scores
   `lanes.agreement` 97.25 % (stored 97.81 % was measured with the wrong reference); box numbers unchanged.
 - **Demo drives:** city-only seeds 1–10 finish without a serious fault; full exam see the commit message.
-- **Not done / owner decision:** the full exam is 42–60 min of driving, not 25–30. The way to the A 3 is no longer
-  the cause (entry at AS 52 from the city): the route is city tasks, A 3 AS 52 → AS 53 (5.6 km), back through
-  the Stadtwald on Waldstraße (L 3405, southernmost piece), then the rest of the city tasks. Shorter needs a choice
-  (e.g. no Stadtwald loop, fewer city tasks on a full exam, or exit earlier).
+- **Exam length (owner, 9 Dec 2026: fine as it is):** the full exam is 43–63 min of driving: city tasks, A 3
+  AS 52 → AS 53 (5.6 km), back through the Stadtwald on Waldstraße (L 3405), then the rest of the city tasks.
 - **Known:** a 10-arm node remains at the Berliner Straße / Goethering crossing (dual × dual, as before) and a new
   one in Heusenstamm (Ringstraße one-way ring around a block, 45 m loop). Both drive through in the demo seeds.
 

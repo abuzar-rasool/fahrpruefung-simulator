@@ -20,6 +20,9 @@ Plan from 6 December 2026. It extends step 2 and step 4 of the plan in [real-tow
 - **Fidelity (7 December 2026):** "the Offenbach map should match the real world exactly". Every phase is measured
   against OpenStreetMap and the Hessen LoD2 buildings, and no change may make a number worse (see
   [Fidelity](#fidelity-how-close-offenbach-is-to-the-real-world)).
+- **Full exam length (9 December 2026):** the full exam may take as long as the real route needs (43–63 min of
+  driving in the demo seeds: city tasks, A 3 AS 52 → AS 53, back through the Stadtwald, more city tasks). It is
+  not shortened to the 25–30 min first planned.
 - **City data in git (9 December 2026):** the city data files (`public/towns/offenbach/v1/`: graph, index, building
   and ground tiles) stay in git and are not built at deploy time. Rebuild them only when the data really changes, so
   the repository does not grow without need.
