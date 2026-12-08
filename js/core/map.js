@@ -643,6 +643,7 @@ function realLayout(T, seed, h) {
     if (f & 128) Object.assign(o, { dead: true, noAI: true, private: true });
     if (f & 256) o.slip = true;
     if (city && !limit) Object.assign(o, { limit: KIND[kind].limit, noLimit: true });
+    if (city && KIND[kind].oneway && !(f & 1)) o.oneway = false;
     E(id, 'Q' + a, 'Q' + b, kind, o);
   });
   let into = null;

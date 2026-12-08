@@ -1,5 +1,5 @@
 import { clamp, wrapPi } from '../core/util.js';
-import { TR } from './traffic.js';
+import { TR, parkAround } from './traffic.js';
 
 export const CAR = { L: 2.63, len: 4.3, wid: 1.8, cRear: 1.3, maxSteer: 0.61, ratio: 14.5, eye: [1.28, 1.24, -0.37] };
 export const WHEEL_MAX = CAR.maxSteer * CAR.ratio;
@@ -87,6 +87,7 @@ export function playerReset(x, z, h, v) {
     grind: 0,
   });
   P.navEv.length = 0;
+  parkAround(P);
 }
 
 export function playerAction(act) {
