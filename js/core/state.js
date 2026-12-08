@@ -27,6 +27,7 @@ export const SIM = {
     condV: 1,
     townStyle: 'auto',
     town: 'auto',
+    city: false,
     voice: true,
     hint: true,
     sound: true,

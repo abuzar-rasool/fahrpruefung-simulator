@@ -81,7 +81,7 @@ export function pinTown(search, opt) {
   const fromUrl = townFromSearch(search);
   MAP.town = fromUrl || opt.town || 'auto';
   MAP.city = (fromUrl ? cityFromSearch(search) : !!opt.city && MAP.town === CITY_TOWN) && MAP.town !== 'auto';
-  MAP.cityOnly = MAP.city && !/[?&]route=exam\b/.test(search || '');
+  MAP.cityOnly = MAP.city && !!fromUrl && !/[?&]route=exam\b/.test(search || '');
   MAP.styleChoice = opt.townStyle || 'auto';
 }
 

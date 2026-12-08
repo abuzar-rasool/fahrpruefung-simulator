@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { MAP, REAL_TOWNS, TOWN_STYLES, buildMap, pinTown, realTown } from '../../js/core/map.js';
 import { SIM } from '../../js/core/state.js';
 import { startSimDrive } from '../../js/sim/drive.js';
-import { TOWN_LINES, townNeedsBuild, townPending } from '../../js/ui/seedui.js';
+import { CITY_PICK, TOWN_LINES, townNeedsBuild, townPending } from '../../js/ui/seedui.js';
 
 const built = (builtTown, builtStyle) => ({ builtTown, builtStyle, wantNew: false });
 
@@ -27,6 +27,29 @@ test('a generated town only needs a new build when its style changes or a surpri
   assert.equal(townNeedsBuild({ pick: 'dorf', ...built(null, 'alt') }), true);
   assert.equal(townNeedsBuild({ pick: 'auto', ...built(null, 'alt') }), false);
   assert.equal(townNeedsBuild({ pick: 'auto', builtTown: null, builtStyle: 'alt', wantNew: true }), true);
+});
+
+test('the whole-city Beta pick needs a city build; the box town of Offenbach does not count as one', () => {
+  assert.equal(townNeedsBuild({ pick: CITY_PICK, ...built('offenbach', 'vorstadt') }), true);
+  assert.equal(townNeedsBuild({ pick: CITY_PICK, ...built(CITY_PICK, 'vorstadt') }), false);
+  assert.equal(townNeedsBuild({ pick: 'offenbach', ...built(CITY_PICK, 'vorstadt') }), true);
+});
+
+test('a saved whole-city pick turns on city mode, but an address with its own town wins', () => {
+  pinTown('', { town: 'offenbach', city: true });
+  assert.equal(MAP.city, true);
+  assert.equal(MAP.cityOnly, false, 'the menu pick plans the full exam with the A 3');
+  pinTown('?seed=3&town=offenbach&city=1&route=exam', { town: 'auto', city: false });
+  assert.equal(MAP.cityOnly, false);
+  pinTown('?seed=3&town=offenbach', { town: 'offenbach', city: true });
+  assert.equal(MAP.city, false);
+  pinTown('?seed=3&town=offenbach&city=1', { town: 'auto', city: false });
+  assert.equal(MAP.city, true);
+  assert.equal(MAP.cityOnly, true);
+  pinTown('', { town: 'hanau', city: true });
+  assert.equal(MAP.city, false);
+  pinTown('', { town: 'auto', city: false });
+  assert.equal(MAP.city, false);
 });
 
 function bootOn(search, town, townStyle) {
