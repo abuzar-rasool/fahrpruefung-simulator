@@ -259,6 +259,15 @@ Proven on today's box (no city data needed); step D is built on `claude/offenbac
   600 m. Without `big`, `trafficInit` calls `edgeFeatures(e, RNG)` for every street in the old order.
 - Waiting for the city data (step D): the streaming renderer (step E) and the city run of Phase 5.
 
+## Status 9 December 2026: city data merged in
+
+- Phase 3 (city data pipeline) is on branch `claude/offenbach-city-data`: `tools/build_city.js` (street graph of the
+  whole city and the A 3 corridor, `public/towns/offenbach/v1/graph.json`), `tools/build_city_buildings.js` and
+  `tools/lod2_bulk.js` (LoD2 from the HVBG bulk ZIPs into 512 m binary tiles, `js/core/tiles.js`), the city
+  fidelity check (`node tools/fidelity.js city`). Numbers, decisions and what is left: plan, section "Phase 3".
+  Open for the owner: junction recall 87 % (target 98 %) needs separate carriageways and junctions closer than
+  18 m.
+
 ## Next steps (in order) and what "done" means
 
 | Step | Done when (fidelity gates) |

@@ -3,7 +3,16 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { TOWNS } from './build_towns.js';
-import { BASELINE_FILE, METRICS, REF_FILE, measureOffenbach, worse } from '../test/helpers/fidelity.js';
+import {
+  BASELINE_FILE,
+  CITY_BASELINE_FILE,
+  CITY_METRICS,
+  METRICS,
+  REF_FILE,
+  measureCity,
+  measureOffenbach,
+  worse,
+} from '../test/helpers/fidelity.js';
 
 const UA = 'glowlane-fidelity/1.0 (map accuracy check for a driving simulator)';
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
@@ -18,6 +27,8 @@ const TILE = 300;
 const USAGE = `node tools/fidelity.js <command>
   report   measure the Offenbach map against test/fidelity/offenbach-ref.json.gz and the stored baseline
   write    measure and store the numbers as the new baseline (only when they got better, or on purpose)
+  city     measure the whole-city graph (public/towns/offenbach/v1/graph.json) against the same reference
+  city-write  store the whole-city numbers as the new city baseline
   fetch    download OSM (Overpass) and LoD2 (HVBG WFS) again and rewrite the reference (cache: ${CACHE})`;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -233,13 +244,13 @@ async function fetchReference() {
   );
 }
 
-function report(write) {
-  const now = measureOffenbach();
-  const base = fs.existsSync(BASELINE_FILE) ? JSON.parse(fs.readFileSync(BASELINE_FILE, 'utf8')) : {};
+function report(write, metrics = METRICS, measure = measureOffenbach, file = BASELINE_FILE) {
+  const now = measure();
+  const base = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
   const show = (v, unit) => (v == null ? 'n/a' : v + (unit ? ' ' + unit : ''));
   let bad = 0;
-  for (const [name, m] of Object.entries(METRICS)) {
-    const flag = worse(name, now[name], base[name]) ? 'WORSE' : '';
+  for (const [name, m] of Object.entries(metrics)) {
+    const flag = worse(name, now[name], base[name], metrics) ? 'WORSE' : '';
     if (flag) bad++;
     console.log(
       `${name.padEnd(26)} ${show(now[name], m.unit).padStart(10)}   baseline ${show(base[name], m.unit).padStart(10)}` +
@@ -247,14 +258,16 @@ function report(write) {
     );
   }
   if (write) {
-    fs.writeFileSync(BASELINE_FILE, JSON.stringify(now, null, 2) + '\n');
-    console.log('written', path.relative(process.cwd(), BASELINE_FILE));
+    fs.writeFileSync(file, JSON.stringify(now, null, 2) + '\n');
+    console.log('written', path.relative(process.cwd(), file));
   } else if (bad) process.exitCode = 1;
 }
 
 const command = process.argv[2];
 if (command === 'fetch') await fetchReference();
 else if (command === 'report' || command === 'write') report(command === 'write');
+else if (command === 'city' || command === 'city-write')
+  report(command === 'city-write', CITY_METRICS, () => measureCity(), CITY_BASELINE_FILE);
 else {
   console.log(USAGE);
   process.exitCode = 2;
