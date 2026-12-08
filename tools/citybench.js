@@ -19,7 +19,8 @@ const USAGE = `node tools/citybench.js <command>
   bench [runs] [frames] [starts…]  drive the city route at 60 km/h (default: from 0, 2.5 and 5 km, 3600 frames)
   shots              compare the box town (npm run build first) with the streamed city at the same poses
                      and take one view outside the box; PNGs in ${OUT}
-  game-shots         the real game (npm run build first): box mode and city mode at the same poses
+  game-shots         the real game (npm run build first): box mode and city mode at the same poses (0: the start,
+                     1: a street, 2: the start pose turned round, 3: the start pose looking towards the flags)
   game-bench [secs]  the real game in city mode and box mode: the demonstration driver drives the exam route
                      with traffic, cockpit, mirrors and sky; calls and triangles of the main view and each mirror,
                      frame times with GPU sync`;
@@ -167,7 +168,7 @@ async function placeAndShoot(page, pose, file) {
     TR.veh.length = 0;
     TR.peds.length = 0;
     if (p) playerReset(p.x, p.z, p.h, 0);
-    P.lookYaw = 0;
+    P.lookYaw = (p && p.look) || 0;
     P.lookPitch = 0;
     if (cityReady) await cityReady(120000);
     for (let f = 0; f < 6; f++) render();
@@ -191,17 +192,23 @@ async function gameShots() {
       return e ? Math.atan2(e.lane[1].at(30).dz, e.lane[1].at(30).dx) : 0;
     });
     const p1 = await placeAndShoot(box.page, street, path.join(OUT, 'game-box-1.png'));
+    const back = { ...start, h: start.h + Math.PI };
+    await placeAndShoot(box.page, back, path.join(OUT, 'game-box-2.png'));
+    const flags = { ...start, look: Number(process.env.LOOK || 1) };
+    await placeAndShoot(box.page, flags, path.join(OUT, 'game-box-3.png'));
     await box.page.context().close();
     const city = await gamePage(chrome, dist.url, true);
     await placeAndShoot(city.page, start, path.join(OUT, 'game-city-0.png'));
     await placeAndShoot(city.page, p1, path.join(OUT, 'game-city-1.png'));
+    await placeAndShoot(city.page, back, path.join(OUT, 'game-city-2.png'));
+    await placeAndShoot(city.page, flags, path.join(OUT, 'game-city-3.png'));
     console.log('errors', JSON.stringify(city.errors.slice(0, 5)));
     await city.page.context().close();
   } finally {
     await chrome.close();
     dist.close();
   }
-  console.log('PNGs in', OUT, '(game-box-0/1, game-city-0/1)');
+  console.log('PNGs in', OUT, '(game-box-0…3, game-city-0…3)');
 }
 
 async function gameBench(secs, range = {}) {
@@ -251,16 +258,30 @@ async function gameBench(secs, range = {}) {
           };
           const heapStartMB = await heapNow();
           const frames = Math.round(secs * 60);
+          const uploads0 = S ? S.stats.uploads : 0;
+          let metres = 0;
+          let vmax = 0;
+          let tile = '';
+          let crossings = -1;
           for (let f = 0; f < frames && AP.on; f++) {
             pass = { main: [], mirror: [] };
             const t0 = performance.now();
             step(1 / 60);
             const t1 = performance.now();
+            metres += Math.abs(P.v) / 60;
+            vmax = Math.max(vmax, Math.abs(P.v));
+            const here = Math.floor(P.x / 256) + ',' + Math.floor(P.z / 256);
+            if (here !== tile) {
+              tile = here;
+              crossings++;
+            }
             render();
+            const t2 = performance.now();
             gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
             rows.push({
               f,
               ms: performance.now() - t0,
+              syncMs: performance.now() - t2,
               stepMs: t1 - t0,
               upd: globalThis.STREAM ? globalThis.STREAM.stats.updateMs : 0,
               ...pass,
@@ -281,6 +302,11 @@ async function gameBench(secs, range = {}) {
             p99Ms: q(0.99),
             worstMs: +ms[ms.length - 1].toFixed(2),
             stepMedianMs: +mid(rows.map((r) => r.stepMs)).toFixed(2),
+            syncMedianMs: +mid(rows.map((r) => r.syncMs)).toFixed(2),
+            km: +(metres / 1000).toFixed(2),
+            maxKmh: Math.round(vmax * 3.6),
+            tileCrossings: crossings,
+            uploadsDuring: S ? S.stats.uploads - uploads0 : 0,
             mainCpuMs: +mid(main.map((m) => m[2])).toFixed(2),
             mirrorCpuMs: +mid(mirror.map((m) => m[2])).toFixed(2),
             streamMs: +mid(rows.map((r) => r.upd || 0)).toFixed(2),
@@ -296,6 +322,7 @@ async function gameBench(secs, range = {}) {
                 f: r.f,
                 ms: +r.ms.toFixed(1),
                 step: +r.stepMs.toFixed(1),
+                sync: +r.syncMs.toFixed(1),
                 stream: +(r.upd || 0).toFixed(1),
                 main: +r.main.reduce((a, m) => a + m[2], 0).toFixed(1),
                 mirror: +r.mirror.reduce((a, m) => a + m[2], 0).toFixed(1),

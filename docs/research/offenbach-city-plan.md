@@ -423,7 +423,11 @@ loop calls `streamUpdate` before each frame and `warmUp` waits for `cityReady`.
 - **Signals, lamps, cars from the sim.** The signal heads are the sim's (`world.js` `buildSignals`, phases from the
   sim), moved into the same tile groups (`streamAdoptObjects`); the worker draws no signal heads in city mode. The
   main-street lamps are the sim's `W3.lamps`; the worker puts a lamp model at each and keeps its own lamp rules
-  only for the other streets. Parked cars and traffic come from the sim (`TR`).
+  only for the other streets. Parked cars and traffic are the sim's (`TR`); the streamer adds none. The sim places
+  fewer parked cars in the city (169 at seed 7) than in the box (923), so streets like pose 1 have none yet.
+- **The yard** is drawn by the worker with the shared `siteModel` and the city graph's `site`. From the start pose
+  the canopy and the PRÜFSTELLE signs are behind the car and the flags about 57° to the side, in both modes; the
+  shoulder-look shot (`game-*-3.png`) shows the flags and the yard the same in box and city.
 - **Filler rules where OSM has nothing**, as in the box: lamps (post lamps every 35 m in 30 zones, masts every 34 m,
   LED lamps on main streets), street trees with guards on main streets, house fronts with balconies, doors, shop
   fronts and front gardens. The generated filler houses are not needed (LoD2 has every building); the generated
@@ -436,22 +440,28 @@ loop calls `streamUpdate` before each frame and `warmUp` waits for `cityReady`.
   tile is placed (inside the 2 ms upload budget), not at the first frame that shows it. The props and the trees are
   rebuilt on two frames, not one.
 
-Full-game bench (`node tools/citybench.js game-bench 30`): the real game, seed 7, the demonstration driver on the
-exam route for 30 s with cockpit, car, traffic, three mirrors, the sky and the weather shader, GPU sync each frame;
-M1 Pro, Metal, 1280 × 800, a busy machine (other agents running):
+Full-game bench (`node tools/citybench.js game-bench 120`): the real game, seed 7, the demonstration driver on the
+exam route for 120 s with cockpit, car, traffic, three mirrors, the sky and the weather shader, GPU sync each frame
+(`readPixels`); M1 Pro, Metal, 1280 × 800, a busy machine (other agents running). The driver stops often: in 120 s
+the city run drove 0.48 km at up to 46 km/h, crossed 3 tiles and placed 32 tiles; the box run drove 0.8 km.
 
-| Mode | Main calls (median / max) | Main triangles (max) | Calls per mirror (max) | Frame median / p95 / p99 | Worst frame | Frames > 25 ms | JS heap after GC (start / end) | Geometry |
+| Mode | Main calls (median / max) | Main triangles (max) | Calls per mirror (max) | Frame median / p95 / p99 | Worst frame | Frames > 25 ms | JS heap after GC (start / end) | Geometry on the GPU |
 |---|---|---|---|---|---|---|---|---|
-| Box town (`town=offenbach`) | 646 / 841 | 2.76 M | 172 | 13.9 / 18.1 / 19.2 ms | 23.5 ms (first frame 522 ms) | 1 of 1,800 | 191 / 193 MB | 51 MB |
-| City (`&city=1`) | 428 / 535 | 2.32 M | 86 | 17.9 / 22.4 / 23.9 ms | 30.4 ms | 8 of 1,800 | 144 / 147 MB | 68 MB roads + 82 MB tiles |
+| Box town (`town=offenbach`) | 617 / 891 | 2.92 M | 253 | 11.2 / 16.4 / 19.0 ms | 221 ms (one GPU stall), then 31 ms | 8 of 7,200 | 190 / 198 MB | about 51 MB |
+| City (`&city=1`) | 430 / 542 | 2.91 M | 124 | 18.1 / 23.9 / 26.9 ms | 47 ms | 189 of 7,200 | 144 / 151 MB | 68 MB roads + 99 MB tiles |
 | Budget | ≤ 600 | ≤ 3.5 M | ≤ 120 | – | < 25 ms | – | ≤ 250 MB | ≤ 250 MB with textures |
 
-The slow city frames are GPU-bound (CPU 8–11 ms in them); the one worst frame is the near-tree rebuild after a
-tile change (about 5 ms in the streamer plus the first draw of the new instanced meshes). The box town's own mirror
-passes are over 120 calls too (cockpit, car body and traffic). Screenshots of the real game:
-`node tools/citybench.js game-shots` writes `game-box-0.png` / `game-city-0.png` (the start pose) and
-`game-box-1.png` / `game-city-1.png` (a street) into `~/.cache/glowlane/city`.
+Not yet within budget: the worst frame and frames over 25 ms (most of the slow frames are in one stretch of about
+80 frames around 100 s, with 9–13 ms CPU in the main view, 9–13 ms in the mirrors and 12–22 ms waiting for the GPU;
+not at tile uploads: the streamer took at most 0.3 ms in them), the mirrors in that stretch (124 calls), and GPU
+memory: geometry is 167 MB, the textures are not measured exactly (a rough upper bound is 160 MB, the box town's is
+higher), and the 4096² shadow map comes on top. The JS heap before GC peaks at 263 MB. In a 30 s run: median
+17.9 ms, worst 30.4 ms, 8 of 1,800 frames over 25 ms, 86 calls per mirror. The box town's own mirror passes are
+over 120 calls too. The city run logs `PannerNode.setPosition` errors (a non-finite sound position, sim side).
 
+Screenshots of the real game: `node tools/citybench.js game-shots` writes `game-box-0.png` / `game-city-0.png` (the
+start pose), `game-box-1.png` / `game-city-1.png` (a street), `game-*-2.png` (the start pose turned round) and
+`game-*-3.png` (the start pose looking at the flags) into `~/.cache/glowlane/city`.
 
 ## Risks
 
