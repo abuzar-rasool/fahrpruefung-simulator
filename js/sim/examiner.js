@@ -34,7 +34,7 @@ import {
   spawnZebraPed,
 } from './traffic.js';
 import { TYRE, driveEntry, kerbState } from './kerb.js';
-import { driveDepth } from '../core/kerbs.js';
+import { driveDepth, onYard } from '../core/kerbs.js';
 
 export const OBST = [];
 export const EX = { onSay: null, onFault: null, onFinish: null };
@@ -1187,7 +1187,7 @@ export function roadChecks(dt) {
     kerbChecks();
     return;
   }
-  if (far > (bay ? 2.8 : offRoadMargin(e, loc))) {
+  if (far > (bay ? 2.8 : offRoadMargin(e, loc)) && !onYard(P.x, P.z)) {
     exLeftRoad();
     return;
   }
@@ -1287,6 +1287,7 @@ export function roadChecks(dt) {
     }
     EX.tlPrev = st;
   } else EX.tlPrev = null;
+  if (e.lot) EX.timers.wrong = -dt;
   if (
     tm(
       'wrong',

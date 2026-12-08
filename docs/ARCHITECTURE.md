@@ -188,6 +188,9 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   20 cm) on its traffic lines: the corner starts up to 2 m further along a street and bulges up to 75 cm toward the
   pavement. It is worked out lazily per junction, without the town's random source, so the town plan and the routes
   stay the same. `mouthExt` says where the street kerb on that side then starts, for `edgeContact` and `kerbSide`.
+  `onYard(x, z)` says whether a point is on the paved yard of a real town's test centre (the `apron` of its site). A
+  tyre there has no kerb or road edge, the car there is not off the road, the keyboard kerb guard stays out, and the
+  yard lane has no oncoming lane.
   `drivesAhead` lists the driveways ahead of a lane as right or left turns.
 - **A new setting:** add the default to `SIM.opt` in `js/core/state.js` and the control in `js/ui/settings.js`.
 

@@ -1,4 +1,5 @@
 import { Poly, bezQ, clamp, hyp, lineX, wrapPi } from './util.js';
+import { realTown } from './map.js';
 
 export const KERB = { high: 0.13, drive: 0.04, ped: 0.03, zebra: 0.03, bike: 0, ramp: 0.5 };
 export const DRIVE = { w: 3.2, depth: 8 };
@@ -376,4 +377,39 @@ export function cornerKerbs(n) {
     }
   n.kerbs = out;
   return out;
+}
+
+const YARDS = new WeakMap();
+function yardOf(site) {
+  let y = YARDS.get(site);
+  if (y) return y;
+  const pts = site.apron.flat();
+  y = {
+    polys: site.apron,
+    x0: Math.min(...pts.map((q) => q[0])),
+    x1: Math.max(...pts.map((q) => q[0])),
+    z0: Math.min(...pts.map((q) => q[1])),
+    z1: Math.max(...pts.map((q) => q[1])),
+  };
+  YARDS.set(site, y);
+  return y;
+}
+
+function inPolygon(pg, x, z) {
+  let inside = false;
+  for (let i = 0, j = pg.length - 1; i < pg.length; j = i++) {
+    const [xi, zi] = pg[i];
+    const [xj, zj] = pg[j];
+    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+export function onYard(x, z) {
+  const town = realTown();
+  const site = town && town.site;
+  if (!site || !site.apron || !site.apron.length) return false;
+  const y = yardOf(site);
+  if (x < y.x0 || x > y.x1 || z < y.z0 || z > y.z1) return false;
+  return y.polys.some((pg) => inPolygon(pg, x, z));
 }
