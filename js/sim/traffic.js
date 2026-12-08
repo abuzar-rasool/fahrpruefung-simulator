@@ -710,6 +710,17 @@ function onNeighbour(e, x, z) {
       if (a.e !== e && hyp(x - n.x, z - n.z) < 60 && a.e.poly.project(x, z).dist < a.e.hw + 1.6) return true;
   return false;
 }
+const ROAD_NEAR = [];
+function onOtherRoad(e, x, z) {
+  const segs = mapGrids(MAP).segs;
+  for (const i of gridNear(segs, x, z, 14, ROAD_NEAR)) {
+    const o = segs.items[i].e;
+    if (o === e) continue;
+    const q = o.poly.project(x, z);
+    if (q.dist < o.hw + 1.6 && !levelAt(o, q.s)) return true;
+  }
+  return false;
+}
 function tightBend(e, q) {
   return Math.abs(e.poly.turn(q - 7, q + 7)) > 0.3;
 }
@@ -866,6 +877,11 @@ function parkStep(P, dt) {
     B.edges.set(e, edgeFeatures(e, mulberry32(parkSeed(e))));
   }
 }
+export function parkAround(P) {
+  if (!MAP.info || !MAP.info.big || !TR.parkBubble || TR.player !== P) return;
+  TR.parkBubble.t = 0;
+  parkStep(P, 0);
+}
 const BUBBLE_NEAR = [];
 const BUBBLE_PICK = 40;
 function spawnInBubble(type) {
@@ -906,10 +922,12 @@ function parkAlong(e, R) {
       if (e.narrow && q > e.narrow.s0 - 18 && q < e.narrow.s1 + 18) continue;
       if (e.bay && e.bay.side === sd && q > e.bay.s0 - 7 && q < e.bay.s1 + 7) continue;
       if (e.rail != null && Math.abs(q - e.rail) < 14) continue;
+      if (e.levels && levelAt(e, q)) continue;
       const p = e.poly.at(q);
       const d = sd * (e.hw + 1.0 + within(-0.05, 0.12));
       if (taskSite(p.x, p.z)) continue;
       if (onNeighbour(e, p.x - p.dz * d, p.z + p.dx * d)) continue;
+      if (MAP.info.big && onOtherRoad(e, p.x - p.dz * d, p.z + p.dx * d)) continue;
       const c = {
         type: 'car',
         parked: true,
@@ -1135,6 +1153,7 @@ export function trafficStep(dt) {
   if (TR.bus) busStep(dt);
   const rc = railClosed();
   const T = TR.train;
+  if (T.cx == null) return;
   T.on = rc > 5 && rc < 19;
   T.x = T.cx - 420 + (rc - 5) * 60;
 }

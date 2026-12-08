@@ -6,9 +6,10 @@ import { EX } from '../../js/sim/examiner.js';
 import { AP } from '../../js/sim/autopilot.js';
 import { TR } from '../../js/sim/traffic.js';
 import { JAM } from '../../js/sim/jam.js';
-import { P } from '../../js/sim/player.js';
+import { P, playerReset } from '../../js/sim/player.js';
 import { driveStep, startSimDrive } from '../../js/sim/drive.js';
 import { useCity } from '../helpers/fingerprint.js';
+import { townSoundSites } from '../../js/audio/city.js';
 
 const close = () => {
   MAP.city = false;
@@ -79,6 +80,44 @@ test('a minute of a city demonstration drive runs on the city streets without a 
     );
     assert.equal(EX.ab.zone, null);
     assert.ok(TR.parkBubble.edges.size > 0);
+  } finally {
+    close();
+  }
+});
+
+test('a city with no level crossing never runs a tram, and every city sound sits at a real place', () => {
+  try {
+    useCity(2);
+    startSimDrive('demo');
+    assert.ok(!MAP.edgeList.some((e) => e.rail != null));
+    const finite = (p) => Number.isFinite(p.x) && Number.isFinite(p.z);
+    for (let k = 0; k < 120; k++) {
+      TR.time = 50 + k / 6;
+      driveStep(1 / 60, {}, null);
+      assert.ok(!TR.train.on && finite(TR.train), `tram at ${TR.train.x}, ${TR.train.z}`);
+    }
+    const sites = townSoundSites(MAP);
+    assert.ok(sites.birds.length > 0);
+    assert.ok(Object.values(sites).every((list) => list.every(finite)));
+  } finally {
+    close();
+  }
+});
+
+test('a city player put down far away finds the streets there lined with parked cars at once', () => {
+  try {
+    useCity(2);
+    startSimDrive('demo');
+    const home = { x: P.x, z: P.z };
+    const near = (c, r) => Math.hypot(c.x - P.x, c.z - P.z) < r;
+    const street = MAP.edgeList.find((e) => {
+      const p = e.poly.at(e.len / 2);
+      return e.kind === 'zone' && e.sw && !e.dead && e.len > 120 && Math.hypot(p.x - home.x, p.z - home.z) > 1500;
+    });
+    const p = street.poly.at(street.len / 2);
+    playerReset(p.x, p.z, Math.atan2(p.dz, p.dx), 0);
+    assert.ok(TR.parked.filter((c) => near(c, 400)).length > 20, `${TR.parked.length} parked cars`);
+    assert.ok(!TR.parked.some((c) => Math.hypot(c.x - home.x, c.z - home.z) < 100));
   } finally {
     close();
   }
