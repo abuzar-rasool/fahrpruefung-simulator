@@ -88,3 +88,15 @@ test('a one-way street that leaves the map is kept, not pruned, when the map edg
   assert.equal(run(false), 0);
   assert.ok(run(true) > 0);
 });
+
+test('the test-centre gate joins the real Rowentastraße, with no dead copy of the street', () => {
+  const rowenta = city.edges.filter((e) => city.names[e[5]] === 'Rowentastraße');
+  assert.ok(rowenta.length >= 2);
+  assert.ok(
+    rowenta.every((e) => !(e[3] & 8)),
+    'no dead-end copy',
+  );
+  const lot = city.edges.find((e) => e[3] & 32);
+  const gate = lot[1];
+  assert.equal(rowenta.filter((e) => e[0] === gate || e[1] === gate).length, 2, 'the street is split at the gate');
+});

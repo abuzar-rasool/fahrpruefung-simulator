@@ -225,7 +225,7 @@ const GREEN = /^(grass|meadow|village_green|recreation_ground|cemetery|allotment
 const LEISURE = /^(park|garden|playground|pitch|sports_centre|golf_course|dog_park)$/;
 const PAVED = /^(commercial|retail|industrial|railway|construction|garages)$/;
 
-function groundKind(t) {
+export function groundKind(t) {
   if (t.amenity === 'parking' && !/underground|multi-storey|rooftop/.test(t.parking || '')) return 'parking';
   if (t.highway === 'service') return t.service === 'parking_aisle' || t.service === 'driveway' ? 'lane' : 'service';
   if (t.landuse === 'forest' || t.natural === 'wood' || t.natural === 'scrub') return 'wood';
@@ -259,7 +259,7 @@ const SHOP_SIGN = {
   restaurant: 15,
 };
 
-function shopKind(t) {
+export function shopKind(t) {
   if (!t.shop && !t.amenity) return null;
   if (
     t.amenity &&

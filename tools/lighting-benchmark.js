@@ -17,7 +17,7 @@ const executablePath =
 const br = await chromium.launch({
   headless: false,
   executablePath,
-  args: process.platform === 'darwin' ? ['--use-angle=metal', '--mute-audio'] : ['--mute-audio'],
+  args: [...(process.platform === 'darwin' ? ['--use-angle=metal'] : []), '--mute-audio'],
 });
 const selected = process.argv[3];
 if (selected && !['day', 'night', 'rain', 'fog'].includes(selected)) throw new Error('Unknown condition: ' + selected);

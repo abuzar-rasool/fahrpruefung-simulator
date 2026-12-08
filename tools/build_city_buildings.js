@@ -2,10 +2,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { partGeometry } from './build_buildings.js';
-import { CITY, cityTown, defaultCache, loadRegion, projector } from './build_city.js';
+import { groundKind, partGeometry, shopKind } from './build_buildings.js';
+import { CITY, cityTown, defaultCache, loadGround, loadRegion, projector, rings } from './build_city.js';
 import { fetchBulk, gmlMembers, readMember, utmToLatLon, zipEntries } from './lod2_bulk.js';
-import { BUILDING_TILE, ON_ROAD, encodeBuildingTile, tileOf } from '../js/core/tiles.js';
+import { BUILDING_TILE, GROUND, ON_ROAD, encodeBuildingTile, tileOf } from '../js/core/tiles.js';
 
 const ROOT = path.join(import.meta.dirname, '..');
 export const CITY_DIR = path.join(ROOT, 'public/towns', CITY.id, 'v' + CITY.version);
@@ -139,6 +139,176 @@ export function tileParts(parts, flagOf) {
     });
 }
 
+export function cityGround(elements, toGame) {
+  const out = { polys: [], lines: [], trees: [], lamps: [], stops: [], shops: [] };
+  const polyKinds = new Set(GROUND.polys);
+  const pt = (q) => toGame(q.lat, q.lon);
+  const centre = (g) =>
+    pt({ lat: g.reduce((a, q) => a + q.lat, 0) / g.length, lon: g.reduce((a, q) => a + q.lon, 0) / g.length });
+  for (const el of elements) {
+    const t = el.tags || {};
+    const shop = shopKind(t);
+    if (shop != null) {
+      const g = el.type === 'node' ? [el] : el.center ? [el.center] : (el.geometry || []).filter(Boolean);
+      if (el.type === 'relation' || !g.length) continue;
+      const p = centre(g);
+      out.shops.push({ x: p.x, z: p.z, k: shop });
+      continue;
+    }
+    if (el.type === 'node') {
+      if (t.highway === 'bus_stop') out.stops.push(pt(el));
+      else if (t.highway === 'street_lamp') out.lamps.push(pt(el));
+      else if (t.natural === 'tree') out.trees.push(pt(el));
+      continue;
+    }
+    const kind = groundKind(t);
+    if (!kind) continue;
+    if (el.type === 'relation') {
+      if (!polyKinds.has(kind)) continue;
+      for (const ring of rings(el, (lat, lon) => toGame(lat, lon)))
+        if (ring.length > 3) out.polys.push({ kind, pts: ring.slice(0, -1) });
+      continue;
+    }
+    if (!el.geometry) continue;
+    const pts = el.geometry.filter(Boolean).map(pt);
+    if (kind === 'row') {
+      for (let i = 1; i < pts.length; i++) {
+        const L = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
+        for (let s = 0; s < L; s += 8)
+          out.trees.push({
+            x: pts[i - 1].x + ((pts[i].x - pts[i - 1].x) * s) / L,
+            z: pts[i - 1].z + ((pts[i].z - pts[i - 1].z) * s) / L,
+          });
+      }
+      continue;
+    }
+    if (/^(fence|wall|hedge)$/.test(kind)) {
+      out.lines.push({ kind, pts });
+      continue;
+    }
+    if ((kind === 'service' || kind === 'lane') && t.area !== 'yes') {
+      out.lines.push({ kind, pts });
+      continue;
+    }
+    const closed = pts.length > 3 && Math.hypot(pts[0].x - pts.at(-1).x, pts[0].z - pts.at(-1).z) < 0.5;
+    if (!closed) continue;
+    out.polys.push({ kind: kind === 'lane' || kind === 'service' ? 'parking' : kind, pts: pts.slice(0, -1) });
+  }
+  return out;
+}
+
+export function clipPolygon(pts, x0, z0, x1, z1) {
+  let poly = pts;
+  for (const [axis, v, keepAbove] of [
+    ['x', x0, true],
+    ['x', x1, false],
+    ['z', z0, true],
+    ['z', z1, false],
+  ]) {
+    const out = [];
+    const ok = (p) => (keepAbove ? p[axis] >= v : p[axis] <= v);
+    for (let k = 0; k < poly.length; k++) {
+      const a = poly[k];
+      const b = poly[(k + 1) % poly.length];
+      if (ok(a)) out.push(a);
+      if (ok(a) !== ok(b)) {
+        const t = (v - a[axis]) / (b[axis] - a[axis]);
+        out.push({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t });
+      }
+    }
+    poly = out;
+    if (poly.length < 3) return [];
+  }
+  return poly;
+}
+
+export function clipLine(pts, x0, z0, x1, z1) {
+  const runs = [];
+  let run = [];
+  for (let k = 1; k < pts.length; k++) {
+    const a = pts[k - 1];
+    const b = pts[k];
+    let t0 = 0;
+    let t1 = 1;
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    let inside = true;
+    for (const [p, q] of [
+      [-dx, a.x - x0],
+      [dx, x1 - a.x],
+      [-dz, a.z - z0],
+      [dz, z1 - a.z],
+    ]) {
+      if (p === 0) {
+        if (q < 0) inside = false;
+        continue;
+      }
+      const r = q / p;
+      if (p < 0) t0 = Math.max(t0, r);
+      else t1 = Math.min(t1, r);
+    }
+    if (!inside || t0 > t1) {
+      if (run.length > 1) runs.push(run);
+      run = [];
+      continue;
+    }
+    const A = { x: a.x + dx * t0, z: a.z + dz * t0 };
+    const B = { x: a.x + dx * t1, z: a.z + dz * t1 };
+    if (!run.length || t0 > 0) {
+      if (run.length > 1) runs.push(run);
+      run = [A];
+    }
+    run.push(B);
+    if (t1 < 1) {
+      runs.push(run);
+      run = [];
+    }
+  }
+  if (run.length > 1) runs.push(run);
+  return runs;
+}
+
+export function tileGround(ground, size = BUILDING_TILE.size) {
+  const tiles = new Map();
+  const at = (i, j) => {
+    const k = i + ',' + j;
+    if (!tiles.has(k))
+      tiles.set(k, {
+        i,
+        j,
+        g: {
+          shops: [],
+          ...Object.fromEntries([...GROUND.polys, ...GROUND.lines].map((n) => [n, []])),
+          trees: [],
+          lamps: [],
+          stops: [],
+        },
+      });
+    return tiles.get(k).g;
+  };
+  const flat = (pts) => pts.flatMap((p) => [r1(p.x), r1(p.z)]);
+  const span = (pts, fn) => {
+    const xs = pts.map((p) => p.x);
+    const zs = pts.map((p) => p.z);
+    for (let i = Math.floor(Math.min(...xs) / size); i <= Math.floor(Math.max(...xs) / size); i++)
+      for (let j = Math.floor(Math.min(...zs) / size); j <= Math.floor(Math.max(...zs) / size); j++)
+        fn(i, j, i * size, j * size, (i + 1) * size, (j + 1) * size);
+  };
+  for (const { kind, pts } of ground.polys)
+    span(pts, (i, j, x0, z0, x1, z1) => {
+      const piece = clipPolygon(pts, x0, z0, x1, z1);
+      if (piece.length >= 3) at(i, j)[kind].push(flat(piece));
+    });
+  for (const { kind, pts } of ground.lines)
+    span(pts, (i, j, x0, z0, x1, z1) => {
+      for (const run of clipLine(pts, x0, z0, x1, z1)) at(i, j)[kind].push(flat(run));
+    });
+  for (const kind of GROUND.points)
+    for (const p of ground[kind]) at(...tileOf(p.x, p.z, size))[kind].push(r1(p.x), r1(p.z));
+  for (const p of ground.shops) at(...tileOf(p.x, p.z, size)).shops.push(r1(p.x), r1(p.z), p.k);
+  return tiles;
+}
+
 async function main() {
   const cacheArg = process.argv.find((a) => a.startsWith('--cache='));
   const osmCache = cacheArg ? cacheArg.slice(8) : defaultCache();
@@ -163,6 +333,28 @@ async function main() {
   for (const g of kept) if (siteArea.some((poly) => inside(g.c, poly))) g.rec[0] = 's';
   const onRoad = roadTest(graph);
   const tiles = tileParts(kept, (g) => (onRoad(g.foot) ? ON_ROAD : 0));
+  console.log('ground from OSM');
+  const partial = process.argv.includes('--cached-ground');
+  const ground = cityGround(await loadGround(osmCache, region, town, console.log, null, partial), toGame);
+  const keepGround = (p) => region.inside(p.x - dx, p.z - dz);
+  for (const k of ['trees', 'lamps', 'stops', 'shops']) ground[k] = ground[k].filter(keepGround);
+  ground.polys = ground.polys.filter((q) => q.pts.some(keepGround));
+  ground.lines = ground.lines.filter((q) => q.pts.some(keepGround));
+  const groundTiles = tileGround(ground);
+  const size = BUILDING_TILE.size;
+  const touches = (i, j) => {
+    for (let x = i * size; x <= (i + 1) * size; x += 32)
+      for (let z = j * size; z <= (j + 1) * size; z += 32) if (keepGround({ x, z })) return true;
+    return false;
+  };
+  for (const [k, g] of groundTiles) if (!touches(g.i, g.j)) groundTiles.delete(k);
+  for (const g of groundTiles.values())
+    if (!tiles.some((t) => t.i === g.i && t.j === g.j)) tiles.push({ i: g.i, j: g.j, list: [] });
+  tiles.sort((p, q) => p.j - q.j || p.i - q.i);
+  console.log(
+    `  ${ground.polys.length} areas, ${ground.lines.length} lines, ${ground.trees.length} trees, ` +
+      `${ground.lamps.length} lamps, ${ground.stops.length} bus stops, ${ground.shops.length} shops`,
+  );
   for (const f of fs.readdirSync(CITY_DIR)) if (/^t_-?\d+_-?\d+\.bin$/.test(f)) fs.rmSync(path.join(CITY_DIR, f));
   const list = [];
   for (const t of tiles) {
@@ -171,6 +363,7 @@ async function main() {
       t.j,
       t.list.map((p) => p.rec),
       t.list.map((p) => p.flag),
+      (groundTiles.get(t.i + ',' + t.j) || {}).g || null,
     );
     fs.writeFileSync(path.join(CITY_DIR, `t_${t.i}_${t.j}.bin`), bytes);
     list.push([t.i, t.j, t.list.length, bytes.length, zlib.gzipSync(bytes, { level: 9 }).length]);
@@ -182,6 +375,7 @@ async function main() {
     attribution: [
       'Streets: © OpenStreetMap contributors, ODbL 1.0',
       '3D-Gebäudemodelle LoD2: HVBG Hessen, dl-de/zero-2.0, bearbeitet',
+      'Ground, trees, lamps, shops: © OpenStreetMap contributors, ODbL 1.0',
     ],
     graph: { file: 'graph.json', bytes: graphText.length, gzip: zlib.gzipSync(graphText, { level: 9 }).length },
     buildings: {

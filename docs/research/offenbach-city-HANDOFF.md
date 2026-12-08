@@ -28,6 +28,7 @@ branch; it is **not** merged into `main`. Read this file first, then [offenbach-
 | 7 Dec 2026 | "The Offenbach map should match the real world exactly": every phase is measured against OSM and LoD2, and the numbers may only get better |
 | 7 Dec 2026 ("Yes, all three") | 1. Dual carriageways and streets with 2+ lanes per direction: yes, as **its own phase after the current release batch** (plan only until the owner says the release is out). 2. Real towns (Offenbach, Hanau) use **only real OSM speed limits** (`maxspeed`, `maxspeed:conditional`, school signs where OSM has them); the invented school / road-works / night 30 zones stay only in generated towns. 3. **Left-turn lanes from OSM `turn:lanes`** at real junctions, with arrow phases at those signals (signal timing there changes; accepted) |
 | 7 Dec 2026 | The whole-Offenbach work is parked on this branch; the rest of the batch goes to `main` |
+| 9 Dec 2026 | The city data files (`public/towns/offenbach/v1/`: graph, index, building and ground tiles) stay in git; they are not built at deploy time. Rebuild them only when the data really changes, so the repository does not grow without need |
 
 Still open: missed Autobahn exit (teleport or real detour), detail radius on phones, download budget, town id
 (replace `offenbach` or a new id), `osmium` vs a PBF parser as a dev dependency, where the generated-country features

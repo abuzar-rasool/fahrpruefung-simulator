@@ -20,6 +20,9 @@ Plan from 6 December 2026. It extends step 2 and step 4 of the plan in [real-tow
 - **Fidelity (7 December 2026):** "the Offenbach map should match the real world exactly". Every phase is measured
   against OpenStreetMap and the Hessen LoD2 buildings, and no change may make a number worse (see
   [Fidelity](#fidelity-how-close-offenbach-is-to-the-real-world)).
+- **City data in git (9 December 2026):** the city data files (`public/towns/offenbach/v1/`: graph, index, building
+  and ground tiles) stay in git and are not built at deploy time. Rebuild them only when the data really changes, so
+  the repository does not grow without need.
 
 ### Still open (decide later)
 
@@ -30,7 +33,7 @@ Plan from 6 December 2026. It extends step 2 and step 4 of the plan in [real-tow
 Decided by the coordinator on 8 December 2026 (Phase 3):
 
 - **Download budget:** at most 1.5 MB gzip before the first drive: the city graph, its index and the building tiles
-  within 1 km of the start; the whole city at most 4 MB gzip. Binary tiles of 512 m, versioned folder
+  within 1 km of the start; the whole city at most 4.5 MB gzip (4 MB before the ground data was added). Binary tiles of 512 m, versioned folder
   (`public/towns/offenbach/v1/`). Checked by `test/unit/citytiles.test.js`.
 - **Town id:** `offenbach` stays the test-centre box town. The whole city is a separate data set in
   `public/towns/offenbach/v1/`, loaded only when the city flag (`M.info.big`) is on, so today's game does not change.
@@ -322,6 +325,91 @@ What is left in Phase 3:
 - Buildings in the 150 m margin outside the city that belong to Frankfurt, Mühlheim or Neu-Isenburg (other ZIPs).
 - Feeding the graph to `realLayout` (portals instead of one exit, new kinds `motorway`, `ramp`, `land`, edge flags
   128 and 256) belongs to Phases 5 and 6.
+
+## Phase 4: the streaming renderer (first version, 8 December 2026)
+
+Entry points for city mode (`js/render/stream.js`): `streamInit(scene, { renderer, camera, mirrors, shadows, base,
+graph, index, roads, look, patch })` and `streamUpdate(camera, dt)` every frame; `streamIdle()`, `streamStats()`,
+`streamDispose()`. City mode must pass the cockpit mirror cameras (`mirrors`), the sun (`shadows`), and
+`patch: (m) => envPatch(m, 'lit')` so the weather and night-window shader reach the streamed materials, and it must
+stop `buildWorld` / `buildScenery` from building roads, the ground plane and the real buildings for a big map
+(otherwise everything is drawn twice). That gate belongs to city mode on the sim side.
+
+- **Tiles:** 256 m. Near detail is built under 450 m, shown under 350 m, removed beyond 600 m. Every tile also has
+  one merged vertex-coloured shell (buildings and flat roads): shown in the main view from 350 m to 1300 m (layer 4),
+  in the mirrors up to 600 m (layer 3), removed beyond 1500 m. The far ring uses these 256 m shells instead of the
+  planned 512 m super-tiles: four calls instead of one per 512 m, still far under the budget.
+- **Workers:** two module workers fetch and decode the 512 m building tiles (24 kept), mesh the tile (LoD2 buildings
+  with the box-town style through `lod2mesh.js`, roads from plain records, the shell), compute normals and bounding
+  spheres, and transfer the arrays. The main thread only wraps them; uploads are paced to 2 ms and 3 MB per frame.
+- **Layers:** near detail on layer 2 (main camera only, near buildings cast shadows; the sun's shadow camera enables
+  layer 2), markings off the mirrors, shells on layers 3 and 4, no shadows from shells.
+- **Signals:** instanced poles and heads at every signal junction approach, shown within 400 m (no light phases yet).
+- **Terrain:** one grass tile of 3.6 km that follows the camera in 64 m steps.
+- **Check without the game:** `dev/city.html` (`npx vite --config vite.city.config.js`, port 8767) drives a 9 km route
+  through the city at 60 km/h with three mirror cameras like the cockpit's (two mirrors per frame).
+  `node tools/citybench.js bench [runs]` drives 1 km from three starts on the route (0, 2.5 and 5 km) at a fixed
+  1/60 s step with GPU sync; `node tools/citybench.js shots` compares the box town and the streamed city at the box
+  start pose and a box street pose, and takes one view outside the box (PNGs in `~/.cache/glowlane/city`).
+
+Bench (M1 Pro, Metal, headless Chrome, 1280 × 800, two runs, 3 × 1 km each; the city only, without cockpit, car,
+traffic and the sky and weather shader):
+
+| Metric | City stream | Budget | Box town today (game bench, whole frame) |
+|---|---|---|---|
+| Main view draw calls (max) | 105 | ≤ 600 | 662–1269 |
+| Main view triangles (max) | 0.32 M | ≤ 3.5 M | 2.7–4.5 M |
+| Calls per mirror (max, with the shadow pass) | 42 | ≤ 120 | – |
+| Frame time median / p99 | 1.8–3.4 / 3.4–4.6 ms | – | 9.0–11.3 ms median |
+| Worst frame while driving 1 km at 60 km/h | 4.8–7.8 ms (one earlier run: 87 ms once) | < 25 ms | – |
+| Geometry on the GPU | 20–58 MB | ≤ 250 MB (all) | – |
+| JS heap of the page | 55–99 MB | ≤ 250 MB | – |
+
+The worker heaps are not in the page's heap (each keeps at most 24 decoded 512 m tiles). The 87 ms frame happened
+once in six runs, not at an upload; it was not reproduced.
+
+### Near the camera like the box town (9 December 2026)
+
+1. **Ground data for the whole city** (`build_city.js` `loadGround`, `build_city_buildings.js` `cityGround`): land use,
+   parks, woods (also multipolygon relations such as the Stadtwald), water, pitches, car parks, yards, service lanes,
+   fences, walls, hedges, trees and tree rows, street lamps, bus stops and shops from OSM, one Overpass query per 1 km
+   tile, cached next to the street tiles (`ground_<i>_<j>.json`). Areas and lines are clipped to the 512 m tiles and
+   stored in the same tiles (format version 2: three more varint streams; version 1 tiles still decode without
+   ground). Only tiles that touch the city or the corridor are kept.
+2. **Near-tile detail with the box-town rules**, all in the worker: the ground areas and lines through the shared
+   `groundAreas` / `groundLines`; house fronts (doors, shop fronts with awnings and signs, balconies, satellite
+   dishes, front gardens with hedges or fences, bins) through the shared `realFronts`; bus shelters; street lamps
+   (OSM lamps where mapped, else the box rule: post lamps every 35 m in 30 zones, mast lamps every 34 m elsewhere,
+   LED lamps on main streets), bins, bike racks, cabinets, post boxes and street trees with tree guards on main
+   streets (the box clutter rules); trees from OSM, tree rows, front gardens, parks and the forest band within 60 m
+   of a street (9 m grid as in the box); pavements and kerbs round every junction corner (a curve from one arm's kerb
+   to the next); lowered kerbs where a service lane or driveway from OSM meets the pavement. Props are drawn with the
+   box models and materials (`props.js`), one instanced mesh per kind for all near tiles; trees with the box tree
+   system (`trees.js`, near models, mid impostors with the same baked atlas); far shells carry low-poly trees.
+3. **The test-centre yard** through the shared `siteModel` (apron, bay lines, canopy, flags, yard lamps, the
+   PRÜFSTELLE signs) on the real Rowentastraße gate.
+
+Still missing next to the box town: signal light phases, parked cars and traffic (sim side), the generated
+fallback houses and parks the box adds where OSM has nothing. The roads come from `graph.json`; when city mode
+builds `MAP` for the city, the road records must come from the `MAP` edges (`realLayout` widths, eased bends,
+trims), so the drawn road is the driven one.
+
+Bench after each step (dev page, M1 Pro, Metal, 1280 × 800, 1 km at 60 km/h from 0, 2.5 and 5 km on the route,
+three mirror cameras; the city only, without cockpit, car, traffic and the sky and weather shader):
+
+| Step | Main calls (max) | Main triangles (max) | Mirror calls (max) | Frame median | Worst frame | Geometry | Page heap |
+|---|---|---|---|---|---|---|---|
+| First version (8 Dec) | 105 | 0.32 M | 42 | 1.8–3.4 ms | 4.8–7.8 ms | 20–58 MB | 55–99 MB |
+| 2: near detail | 157 | 2.72 M | 97 | 4.7–7.1 ms | 9.3–14.7 ms | 23–74 MB | 80–140 MB |
+| 3: test-centre yard | 157 | 2.73 M | 99 | 3.6–6.3 ms | 12.8–15.9 ms | 23–74 MB | 63–141 MB |
+| Budget | ≤ 600 | ≤ 3.5 M | ≤ 120 | – | < 25 ms | ≤ 250 MB (all) | ≤ 250 MB |
+
+Step 1 changes no rendering on its own (the data only). The first build of the near trees (with the impostor bake)
+takes about 60 ms; it happens while the city loads, before the drive.
+
+Box versus city at the same pose: `node tools/citybench.js shots` writes `box-0.png` / `city-0.png` (the start pose
+in the yard), `box-1.png` / `city-1.png` (a street in the box) and `city-outside.png` into `~/.cache/glowlane/city`.
+
 
 ## Risks
 
