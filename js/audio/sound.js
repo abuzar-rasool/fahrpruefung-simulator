@@ -6,7 +6,7 @@ import { SIM } from '../core/state.js';
 import { TR, railClosed } from '../sim/traffic.js';
 import { P } from '../sim/player.js';
 import { VOICE } from '../data/voice.js';
-import { uiAudioContext } from './uisfx.js';
+import { MUTED, uiAudioContext } from './uisfx.js';
 
 export let audio = null;
 let voiceEl = null;
@@ -240,6 +240,7 @@ export function speak(de, en) {
   if (!files) return;
   const play = (index) => {
     voiceEl = new Audio(voiceCache[files[index]] || 'audio/' + files[index]);
+    voiceEl.muted = MUTED;
     if (index + 1 < files.length) voiceEl.onended = () => play(index + 1);
     voiceEl.play().catch(() => {});
   };

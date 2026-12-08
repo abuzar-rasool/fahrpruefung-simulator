@@ -13,7 +13,7 @@ const check = (n, ok, info) => {
   );
 };
 (async () => {
-  const args = ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'];
+  const args = ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'];
   if (VID)
     args.push(
       '--use-fake-ui-for-media-stream',
