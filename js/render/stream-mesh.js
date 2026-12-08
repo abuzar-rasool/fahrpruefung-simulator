@@ -1,4 +1,4 @@
-import { Color } from 'three';
+import { Color, DataUtils } from 'three';
 import { BUILDING_TILE, ON_ROAD } from '../core/tiles.js';
 import { GLOW_KINDS, GeoB, LOD2_KINDS, LOOKS, ROOF_COLOURS, WALL_COLOURS, lod2Set, meshPart } from './lod2mesh.js';
 import { farTrees, nearRoadFor, tileDetail, tileGround } from './stream-detail.js';
@@ -370,10 +370,12 @@ function pack(src, ox, oz, opts = {}) {
     idx,
     sphere: [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, hyp(x1 - x0, y1 - y0, z1 - z0) / 2],
   };
-  if (opts.flat) {
-    out.nrm = new Float32Array(src.pos.length);
-    for (let k = 1; k < out.nrm.length; k += 3) out.nrm[k] = 1;
-  } else out.nrm = vertexNormals(pos, idx);
+  out.nrm = new Int8Array(count * 4);
+  if (opts.flat) for (let v = 0; v < count; v++) out.nrm[v * 4 + 1] = 127;
+  else {
+    const n = vertexNormals(pos, idx);
+    for (let v = 0; v < count; v++) for (let q = 0; q < 3; q++) out.nrm[v * 4 + q] = Math.round(n[v * 3 + q] * 127);
+  }
   if (opts.uvFlat) {
     out.uv = new Float32Array((src.pos.length / 3) * 2);
     for (let v = 0; v < count; v++) {
@@ -381,7 +383,14 @@ function pack(src, ox, oz, opts = {}) {
       out.uv[v * 2 + 1] = src.pos[v * 3 + 2] * ROAD.uv;
     }
   } else if (src.uv) out.uv = new Float32Array(src.uv);
-  if (src.col && src.col.length) out.col = new Float32Array(src.col);
+  if (src.col && src.col.length) {
+    out.col = new Uint16Array(count * 4);
+    const one = DataUtils.toHalfFloat(1);
+    for (let v = 0; v < count; v++) {
+      for (let q = 0; q < 3; q++) out.col[v * 4 + q] = DataUtils.toHalfFloat(src.col[v * 3 + q]);
+      out.col[v * 4 + 3] = one;
+    }
+  }
   if (opts.seed) out.seed = new Float32Array(src.sd);
   return out;
 }

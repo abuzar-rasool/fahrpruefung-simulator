@@ -66,8 +66,8 @@ test('a near tile at the test centre has textured buildings, roads, kerbs, marki
   for (const k of ['win', 'plain', 'walk', 'kerb', 'kerbV', 'white']) assert.ok(kinds.has(k), k);
   assert.ok(out.shell && out.shellTris > out.tris * 0.5);
   for (const m of [...out.meshes, out.shell]) {
-    assert.equal(m.pos.length, m.nrm.length);
     const n = m.pos.length / 3;
+    assert.equal(m.nrm.length, n * 4);
     assert.ok(m.idx.every((q) => q < n));
     if (m.uv) assert.equal(m.uv.length, n * 2);
     for (let k = 0; k < m.pos.length; k += 3) {

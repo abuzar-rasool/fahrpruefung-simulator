@@ -8,15 +8,7 @@ import { sceneryBake, sceneryUpdate } from './scenery.js';
 import { envFrame, envInit, envMirror, envPatch } from './env.js';
 import { MAP, cityGraphUrl, realTown } from '../core/map.js';
 import { LOOKS } from './lod2mesh.js';
-import {
-  STREAM,
-  streamAdopt,
-  streamAdoptObjects,
-  streamIdle,
-  streamPreload,
-  streamInit,
-  streamUpdate,
-} from './stream.js';
+import { STREAM, streamAdopt, streamAdoptObjects, streamIdle, streamInit, streamUpdate } from './stream.js';
 import { mapRoads } from './stream-mesh.js';
 import { buildCockpit, dashDraw } from './cockpit.js';
 import { CAR, P } from '../sim/player.js';
@@ -219,7 +211,27 @@ export function init3D() {
   envInit();
   if (MAP.info.big) SIM.cityStream = cityStream();
 }
+function lightShadowTarget(light) {
+  const sh = light.shadow;
+  if (sh.map) {
+    if (sh.map.depthTexture) sh.map.depthTexture.dispose();
+    sh.map.dispose();
+  }
+  sh.map = new THREE.WebGLRenderTarget(sh.mapSize.x, sh.mapSize.y, { format: THREE.RedFormat });
+  const depth = new THREE.DepthTexture(sh.mapSize.x, sh.mapSize.y, THREE.UnsignedIntType);
+  depth.name = light.name + '.shadowMap';
+  depth.format = THREE.DepthFormat;
+  depth.compareFunction = renderer.state.buffers.depth.getReversed()
+    ? THREE.GreaterEqualCompare
+    : THREE.LessEqualCompare;
+  depth.minFilter = THREE.LinearFilter;
+  depth.magFilter = THREE.LinearFilter;
+  sh.map.depthTexture = depth;
+  sh.camera.updateProjectionMatrix();
+}
+
 function cityStream() {
+  lightShadowTarget(SIM.sun);
   const big = scene.children.filter((o) => {
     if (!o.isMesh || o.isInstancedMesh || o === SIM.sky || o.material.isShaderMaterial) return false;
     if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
@@ -242,7 +254,6 @@ function cityStream() {
     },
   });
   streamAdopt(big);
-  streamPreload(renderer);
   if (W3.sigGroup) {
     streamAdoptObjects([...W3.sigGroup.children], scene);
     scene.remove(W3.sigGroup);
