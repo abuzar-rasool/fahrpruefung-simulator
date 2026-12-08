@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { MAP, START, TOWN_STYLES } from '../../js/core/map.js';
+import { MAP, START, TOWN_STYLES, setCityGraph } from '../../js/core/map.js';
 import { SIM } from '../../js/core/state.js';
 import { Poly } from '../../js/core/util.js';
 import { EX } from '../../js/sim/examiner.js';
@@ -16,6 +16,26 @@ export const DRIVES_FILE = path.join(FINGERPRINT_DIR, 'drives.json');
 export const STYLES = Object.keys(TOWN_STYLES);
 export const ALL_SEEDS = Array.from({ length: 200 }, (_, i) => i + 1);
 export const DRIVE_SEEDS = [3, 7, 21, 150, 43051];
+export const CITY_DRIVES_FILE = path.join(FINGERPRINT_DIR, 'city-drives.json');
+export const CITY_SEEDS = [1, 2, 3];
+export const CITY_GRAPH = path.join(
+  import.meta.dirname,
+  '..',
+  '..',
+  'public',
+  'towns',
+  'offenbach',
+  'v1',
+  'graph.json',
+);
+
+export function useCity(seed) {
+  setCityGraph(JSON.parse(fs.readFileSync(CITY_GRAPH, 'utf8')));
+  MAP.town = 'offenbach';
+  MAP.city = true;
+  MAP.built = false;
+  return town(seed);
+}
 export const SAMPLE = [
   ['klein', 1],
   ['klein', 101],
@@ -91,13 +111,16 @@ export function townFingerprint(seed, style) {
   }
 }
 
-export function driveTrace(seed) {
+export function driveTrace(seed, city = false) {
   const keep = SIM.opt.townStyle;
   SIM.opt.townStyle = 'auto';
   try {
-    MAP.town = null;
-    MAP.built = false;
-    town(seed);
+    if (city) useCity(seed);
+    else {
+      MAP.town = null;
+      MAP.built = false;
+      town(seed);
+    }
     startSimDrive('demo');
     const poses = [];
     let steps = 0;
@@ -115,6 +138,7 @@ export function driveTrace(seed) {
     };
   } finally {
     SIM.opt.townStyle = keep;
+    MAP.city = false;
   }
 }
 
