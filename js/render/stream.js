@@ -1,0 +1,471 @@
+import * as THREE from 'three';
+import { GLOW_KINDS } from './lod2mesh.js';
+import { ROAD_COLOURS, STREAM_TILE, graphRoads, signalHeads } from './stream-mesh.js';
+import {
+  asphaltTexture,
+  claddingTile,
+  grainTexture,
+  hedgeTexture,
+  pavingTexture,
+  roadPaintTexture,
+  roofTile,
+  shopGlowTile,
+  shopTile,
+  windowGlowTile,
+  windowTile,
+  wireTexture,
+} from './textures.js';
+
+export const STREAM_LAYER = { detail: 2, mirror: 3, far: 4 };
+export const STREAM_RANGE = {
+  detail: 350,
+  build: 450,
+  drop: 600,
+  mirror: 600,
+  far: 1300,
+  farBuild: 1350,
+  farDrop: 1500,
+  signals: 400,
+};
+
+export const STREAM = {
+  on: false,
+  scene: null,
+  group: null,
+  tiles: new Map(),
+  ready: [],
+  jobs: new Map(),
+  workers: [],
+  busy: [],
+  nextId: 1,
+  mats: {},
+  signals: null,
+  heads: [],
+  terrain: null,
+  at: { x: 0, z: 0 },
+  stats: { uploads: 0, uploadMs: 0, maxUploadMs: 0, bytes: 0, built: 0, workerMs: 0 },
+  opts: null,
+};
+
+const keyOf = (i, j) => i + ',' + j;
+
+function rectDistance(i, j, x, z) {
+  const x0 = i * STREAM_TILE;
+  const z0 = j * STREAM_TILE;
+  const dx = Math.max(x0 - x, 0, x - x0 - STREAM_TILE);
+  const dz = Math.max(z0 - z, 0, z - z0 - STREAM_TILE);
+  return Math.hypot(dx, dz);
+}
+
+function lambert(o) {
+  return new THREE.MeshLambertMaterial(Object.assign({ side: THREE.DoubleSide }, o || {}));
+}
+
+function materials(opts) {
+  const tex = {
+    win: windowTile('plain'),
+    winS: windowTile('shutter'),
+    brick: windowTile('brick'),
+    shop: shopTile(),
+    roof: roofTile(),
+  };
+  const glow = {
+    win: windowGlowTile('plain'),
+    winS: windowGlowTile('shutter'),
+    brick: windowGlowTile('brick'),
+    shop: shopGlowTile(),
+  };
+  const mats = {};
+  for (const k of ['win', 'winS', 'brick', 'shop', 'roof']) {
+    tex[k].colorSpace = THREE.SRGBColorSpace;
+    mats[k] = lambert({ vertexColors: true, map: tex[k] });
+    if (GLOW_KINDS[k]) {
+      mats[k].userData.envWin = GLOW_KINDS[k];
+      mats[k].userData.envWinMap = glow[k];
+    }
+  }
+  mats.clad = lambert({ vertexColors: true, map: claddingTile() });
+  mats.plain = lambert({ vertexColors: true });
+  mats.wire = lambert({ vertexColors: true, map: wireTexture(), alphaTest: 0.45 });
+  mats.hedge = lambert({ vertexColors: true, map: hedgeTexture() });
+  const asphT = asphaltTexture();
+  const mark = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 };
+  mats.asph = lambert({ color: ROAD_COLOURS.asph, map: asphT });
+  mats.zone = lambert({ color: ROAD_COLOURS.zone, map: asphT });
+  mats.ab = lambert({ color: ROAD_COLOURS.ab, map: asphT });
+  mats.walk = lambert({ color: ROAD_COLOURS.walk, map: pavingTexture() });
+  mats.kerb = lambert({ color: ROAD_COLOURS.kerb });
+  mats.kerbV = lambert({ color: ROAD_COLOURS.kerbV });
+  mats.white = lambert({ color: ROAD_COLOURS.white, map: roadPaintTexture(), ...mark });
+  mats.shell = lambert({ vertexColors: true });
+  for (const k of ['asph', 'zone', 'ab']) mats[k].userData.envWet = 1;
+  mats.walk.userData.envWet = 0.75;
+  for (const m of Object.values(mats)) if (opts.patch) opts.patch(m);
+  return mats;
+}
+
+function terrain(opts) {
+  const grass = grainTexture(205, 40, 5000, 4);
+  const size = 3600;
+  grass.repeat.set(size / 6.43, size / 6.43);
+  const geo = new THREE.PlaneGeometry(size, size, 1, 1);
+  const mesh = new THREE.Mesh(geo, lambert({ color: 0x788d57, map: grass }));
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.y = -0.06;
+  mesh.receiveShadow = true;
+  mesh.userData.tileRepeat = 6.43;
+  if (opts.patch) opts.patch(mesh.material);
+  return mesh;
+}
+
+function signalMeshes(heads) {
+  const count = Math.max(1, heads.length);
+  const pole = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.06, 0.06, 3.4, 6).translate(0, 1.7, 0),
+    lambert({ color: 0x3c4043 }),
+    count,
+  );
+  const box = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.32, 0.95, 0.3).translate(0, 2.85, 0),
+    lambert({ color: 0x24272a }),
+    count,
+  );
+  for (const m of [pole, box]) {
+    m.count = 0;
+    m.castShadow = true;
+    m.frustumCulled = false;
+  }
+  return { pole, box };
+}
+
+function startWorkers(opts, init) {
+  const n = opts.workers || 2;
+  for (let k = 0; k < n; k++) {
+    const w = opts.makeWorker
+      ? opts.makeWorker()
+      : new Worker(new URL('./stream-worker.js', import.meta.url), { type: 'module' });
+    w.onmessage = ({ data }) => onWorker(k, data);
+    w.postMessage(init);
+    STREAM.workers.push(w);
+    STREAM.busy.push(0);
+  }
+}
+
+function onWorker(k, data) {
+  if (data.type === 'ready') return;
+  const job = STREAM.jobs.get(data.id);
+  STREAM.jobs.delete(data.id);
+  STREAM.busy[k]--;
+  if (!job) return;
+  const tile = STREAM.tiles.get(job.key);
+  if (data.type === 'error') {
+    if (tile) {
+      tile.pending = false;
+      tile.failed = data.message;
+    }
+    return;
+  }
+  STREAM.stats.workerMs += data.result.ms;
+  STREAM.ready.push({ key: job.key, result: data.result });
+}
+
+export async function streamInit(scene, opts) {
+  streamDispose();
+  STREAM.opts = opts;
+  STREAM.scene = scene;
+  const base = opts.base || 'towns/offenbach/v1/';
+  const graph = opts.graph || (await (await fetch(base + 'graph.json')).json());
+  const index = opts.index || (await (await fetch(base + 'index.json')).json());
+  const { roads, nodes } = opts.roads || graphRoads(graph);
+  STREAM.group = new THREE.Group();
+  STREAM.group.name = 'stream';
+  scene.add(STREAM.group);
+  STREAM.mats = materials(opts);
+  STREAM.terrain = terrain(opts);
+  STREAM.group.add(STREAM.terrain);
+  STREAM.heads = signalHeads(roads, nodes);
+  STREAM.signals = signalMeshes(STREAM.heads);
+  STREAM.group.add(STREAM.signals.pole, STREAM.signals.box);
+  if (opts.camera) {
+    opts.camera.layers.enable(STREAM_LAYER.detail);
+    opts.camera.layers.enable(STREAM_LAYER.far);
+  }
+  for (const m of opts.mirrors || []) m.layers.enable(STREAM_LAYER.mirror);
+  for (const light of opts.shadows || []) light.shadow.camera.layers.enable(STREAM_LAYER.detail);
+  const have = index.buildings.tiles.map(([i, j]) => keyOf(i, j));
+  startWorkers(opts, {
+    type: 'init',
+    base: new URL(base, location.href).href,
+    have,
+    roads,
+    nodes,
+    look: opts.look || {},
+  });
+  if (opts.renderer && opts.camera) precompile(opts.renderer, scene, opts.camera);
+  STREAM.on = true;
+  return { roads: roads.length, nodes: nodes.length, signals: STREAM.heads.length };
+}
+
+function precompile(renderer, scene, camera) {
+  const tri = new THREE.BufferGeometry();
+  tri.setAttribute('position', new THREE.Float32BufferAttribute([0, -50, 0, 0.01, -50, 0, 0, -50, 0.01], 3));
+  tri.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
+  tri.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1], 2));
+  tri.setAttribute('color', new THREE.Float32BufferAttribute([1, 1, 1, 1, 1, 1, 1, 1, 1], 3));
+  tri.setAttribute('envSeed', new THREE.Float32BufferAttribute([0, 0, 0], 1));
+  const temp = Object.values(STREAM.mats).map((m) => {
+    const mesh = new THREE.Mesh(tri, m);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.position.copy(camera.position);
+    mesh.layers.enableAll();
+    scene.add(mesh);
+    return mesh;
+  });
+  renderer.compile(scene, camera);
+  for (const m of temp) scene.remove(m);
+  tri.dispose();
+}
+
+function geometryOf(m, ox, oz) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(m.pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(m.nrm, 3));
+  if (m.uv) g.setAttribute('uv', new THREE.BufferAttribute(m.uv, 2));
+  if (m.col) g.setAttribute('color', new THREE.BufferAttribute(m.col, 3));
+  if (m.seed) g.setAttribute('envSeed', new THREE.BufferAttribute(m.seed, 1));
+  g.setIndex(new THREE.BufferAttribute(m.idx, 1));
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(m.sphere[0], m.sphere[1], m.sphere[2]), m.sphere[3]);
+  const mesh = new THREE.Mesh(g, STREAM.mats[m.mat]);
+  mesh.position.set(ox, 0, oz);
+  mesh.matrixAutoUpdate = false;
+  mesh.updateMatrix();
+  return mesh;
+}
+
+function geometryBytes(g) {
+  let n = g.index ? g.index.array.byteLength : 0;
+  for (const a of Object.values(g.attributes)) n += a.array.byteLength;
+  return n;
+}
+
+function place(key, result) {
+  const tile = STREAM.tiles.get(key);
+  if (!tile) return 0;
+  tile.pending = false;
+  tile.hasShell = true;
+  if (result.detail) tile.hasDetail = true;
+  let bytes = 0;
+  if (result.detail && !tile.detail) {
+    tile.detail = new THREE.Group();
+    for (const m of result.meshes) {
+      const mesh = geometryOf(m, result.ox, result.oz);
+      mesh.castShadow = m.shadow;
+      mesh.receiveShadow = true;
+      mesh.layers.set(STREAM_LAYER.detail);
+      tile.detail.add(mesh);
+      bytes += geometryBytes(mesh.geometry);
+    }
+    tile.detail.visible = false;
+    tile.tris += result.tris;
+    STREAM.group.add(tile.detail);
+  }
+  if (result.shell && !tile.shell) {
+    tile.shell = geometryOf(result.shell, result.ox, result.oz);
+    tile.shell.castShadow = false;
+    tile.shell.receiveShadow = false;
+    tile.shell.layers.disableAll();
+    tile.shellTris = result.shellTris;
+    STREAM.group.add(tile.shell);
+    bytes += geometryBytes(tile.shell.geometry);
+  }
+  tile.bytes += bytes;
+  STREAM.stats.bytes += bytes;
+  STREAM.stats.built++;
+  return bytes;
+}
+
+function dropPart(tile, part) {
+  const obj = tile[part];
+  if (!obj) return;
+  obj.traverse((o) => {
+    if (o.geometry) {
+      STREAM.stats.bytes -= geometryBytes(o.geometry);
+      o.geometry.dispose();
+    }
+  });
+  STREAM.group.remove(obj);
+  tile[part] = null;
+}
+
+function request(tile, detail) {
+  const k = STREAM.busy.indexOf(Math.min(...STREAM.busy));
+  const id = STREAM.nextId++;
+  STREAM.jobs.set(id, { key: tile.key });
+  STREAM.busy[k]++;
+  tile.pending = true;
+  STREAM.workers[k].postMessage({ type: 'tile', id, i: tile.i, j: tile.j, detail });
+}
+
+export function streamUpdate(camera, dt, budgetMs = 2, budgetBytes = 3e6) {
+  if (!STREAM.on) return;
+  const p = new THREE.Vector3();
+  camera.getWorldPosition(p);
+  STREAM.at = { x: p.x, z: p.z };
+  const R = STREAM_RANGE;
+  const reach = Math.ceil(R.farDrop / STREAM_TILE) + 1;
+  const ci = Math.floor(p.x / STREAM_TILE);
+  const cj = Math.floor(p.z / STREAM_TILE);
+  const want = [];
+  for (let i = ci - reach; i <= ci + reach; i++)
+    for (let j = cj - reach; j <= cj + reach; j++) {
+      const d = rectDistance(i, j, p.x, p.z);
+      if (d > R.farBuild) continue;
+      const key = keyOf(i, j);
+      if (!STREAM.tiles.has(key))
+        STREAM.tiles.set(key, {
+          key,
+          i,
+          j,
+          d,
+          detail: null,
+          shell: null,
+          hasDetail: false,
+          hasShell: false,
+          pending: false,
+          tris: 0,
+          shellTris: 0,
+          bytes: 0,
+        });
+    }
+  for (const tile of STREAM.tiles.values()) {
+    tile.d = rectDistance(tile.i, tile.j, p.x, p.z);
+    if (tile.d > R.drop && tile.hasDetail) {
+      dropPart(tile, 'detail');
+      tile.hasDetail = false;
+    }
+    if (tile.d > R.farDrop) {
+      dropPart(tile, 'shell');
+      if (!tile.pending) STREAM.tiles.delete(tile.key);
+      continue;
+    }
+    if (tile.pending || tile.failed) continue;
+    if (tile.d < R.build && !tile.hasDetail) want.push({ tile, detail: true, d: tile.d });
+    else if (!tile.hasShell && tile.d < R.farBuild) want.push({ tile, detail: false, d: tile.d + 200 });
+  }
+  want.sort((a, b) => a.d - b.d);
+  const slots = STREAM.workers.length * 2 - STREAM.jobs.size;
+  for (const w of want.slice(0, Math.max(0, slots))) request(w.tile, w.detail);
+  uploadSome(budgetMs, budgetBytes);
+  for (const tile of STREAM.tiles.values()) {
+    const near = !!tile.detail && tile.d < R.detail;
+    if (tile.detail) tile.detail.visible = near;
+    if (tile.shell) {
+      tile.shell.layers.disableAll();
+      if (!near && tile.d < R.far) tile.shell.layers.enable(STREAM_LAYER.far);
+      if (tile.d < R.mirror) tile.shell.layers.enable(STREAM_LAYER.mirror);
+      tile.shell.visible = tile.shell.layers.mask !== 0;
+    }
+  }
+  followTerrain(p);
+  if (SIGNAL_EVERY.n++ % 10 === 0) placeSignals(p);
+}
+
+const SIGNAL_EVERY = { n: 0 };
+
+function uploadSome(budgetMs, budgetBytes) {
+  const t0 = performance.now();
+  let bytes = 0;
+  STREAM.ready.sort((a, b) => (STREAM.tiles.get(a.key)?.d ?? 1e9) - (STREAM.tiles.get(b.key)?.d ?? 1e9));
+  while (STREAM.ready.length && performance.now() - t0 < budgetMs && bytes < budgetBytes) {
+    const { key, result } = STREAM.ready.shift();
+    bytes += place(key, result);
+    STREAM.stats.uploads++;
+  }
+  const ms = performance.now() - t0;
+  STREAM.stats.uploadMs += ms;
+  STREAM.stats.maxUploadMs = Math.max(STREAM.stats.maxUploadMs, ms);
+  STREAM.stats.lastUploadBytes = bytes;
+}
+
+function followTerrain(p) {
+  const t = STREAM.terrain;
+  const snap = 64;
+  const x = Math.round(p.x / snap) * snap;
+  const z = Math.round(p.z / snap) * snap;
+  if (t.position.x === x && t.position.z === z) return;
+  t.position.x = x;
+  t.position.z = z;
+  const rep = t.userData.tileRepeat;
+  const map = t.material.map;
+  map.offset.set((x / rep) % 1, (-z / rep) % 1);
+}
+
+function placeSignals(p) {
+  const { pole, box } = STREAM.signals;
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const up = new THREE.Vector3(0, 1, 0);
+  const one = new THREE.Vector3(1, 1, 1);
+  let n = 0;
+  for (const h of STREAM.heads) {
+    if (Math.hypot(h.x - p.x, h.z - p.z) > STREAM_RANGE.signals) continue;
+    q.setFromAxisAngle(up, -h.h);
+    m.compose(new THREE.Vector3(h.x, 0, h.z), q, one);
+    pole.setMatrixAt(n, m);
+    box.setMatrixAt(n, m);
+    n++;
+  }
+  pole.count = box.count = n;
+  pole.instanceMatrix.needsUpdate = box.instanceMatrix.needsUpdate = true;
+}
+
+export function streamIdle() {
+  if (!STREAM.on) return true;
+  if (STREAM.jobs.size || STREAM.ready.length) return false;
+  for (const tile of STREAM.tiles.values()) {
+    if (tile.failed) continue;
+    if (tile.d < STREAM_RANGE.build && !tile.hasDetail) return false;
+    if (tile.d < STREAM_RANGE.farBuild && !tile.hasShell) return false;
+  }
+  return true;
+}
+
+export function streamStats() {
+  let detail = 0;
+  let shells = 0;
+  let tris = 0;
+  for (const t of STREAM.tiles.values()) {
+    if (t.detail) detail++;
+    if (t.shell) shells++;
+    tris += t.tris + t.shellTris;
+  }
+  return {
+    tiles: STREAM.tiles.size,
+    detail,
+    shells,
+    tris,
+    ...STREAM.stats,
+    pending: STREAM.jobs.size,
+    queued: STREAM.ready.length,
+  };
+}
+
+export function streamDispose() {
+  for (const w of STREAM.workers) w.terminate();
+  STREAM.workers = [];
+  STREAM.busy = [];
+  STREAM.jobs.clear();
+  STREAM.ready = [];
+  if (STREAM.group) {
+    for (const tile of STREAM.tiles.values()) {
+      dropPart(tile, 'detail');
+      dropPart(tile, 'shell');
+    }
+    STREAM.scene.remove(STREAM.group);
+  }
+  STREAM.tiles.clear();
+  STREAM.group = null;
+  STREAM.on = false;
+  STREAM.stats = { uploads: 0, uploadMs: 0, maxUploadMs: 0, bytes: 0, built: 0, workerMs: 0 };
+}
