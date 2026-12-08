@@ -816,6 +816,12 @@ function envGround(m) {
   m.customProgramCacheKey = () => 'ground:' + key;
   m.needsUpdate = true;
 }
+export function envCityPatch(m) {
+  if (m.isMeshLambertMaterial || m.isMeshPhongMaterial || m.isMeshStandardMaterial) envPatch(m, 'lit');
+  else if (m.isMeshBasicMaterial && m.map && m.alphaTest > 0) envPatch(m, 'basic');
+  const fx = m.map && m.map.fx;
+  if (m.isMeshLambertMaterial && (fx === 'plain' || fx === 'shutter' || fx === 'brick')) envGround(m);
+}
 function envDetail() {
   if (!ENV_TEX.ready) return;
   ENV_TEX.ready.then(() => {
