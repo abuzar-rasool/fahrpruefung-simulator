@@ -410,6 +410,48 @@ takes about 60 ms; it happens while the city loads, before the drive.
 Box versus city at the same pose: `node tools/citybench.js shots` writes `box-0.png` / `city-0.png` (the start pose
 in the yard), `box-1.png` / `city-1.png` (a street in the box) and `city-outside.png` into `~/.cache/glowlane/city`.
 
+### The streamer in the real game (city mode, 9 December 2026)
+
+With `?town=offenbach&city=1` (`MAP.info.big`) `init3D` starts the streamer (`cityStream` in `view.js`); the game
+loop calls `streamUpdate` before each frame and `warmUp` waits for `cityReady`.
+
+- **The drawn road is the driven road.** `mapRoads(MAP)` (`stream-mesh.js`) gives the worker the road records from
+  the `MAP` edges: `realLayout` widths, eased centre lines, junction trims, bays. `world.js` still builds the road
+  surfaces, kerbs and markings of the whole city as big batches; the streamer cuts them into 256 m tile meshes
+  (`streamAdopt`), shown within 500 m, and the worker draws no road surfaces of its own near the camera
+  (`skipRoads`). The far shells keep their simple roads.
+- **Signals, lamps, cars from the sim.** The signal heads are the sim's (`world.js` `buildSignals`, phases from the
+  sim), moved into the same tile groups (`streamAdoptObjects`); the worker draws no signal heads in city mode. The
+  main-street lamps are the sim's `W3.lamps`; the worker puts a lamp model at each and keeps its own lamp rules
+  only for the other streets. Parked cars and traffic come from the sim (`TR`).
+- **Filler rules where OSM has nothing**, as in the box: lamps (post lamps every 35 m in 30 zones, masts every 34 m,
+  LED lamps on main streets), street trees with guards on main streets, house fronts with balconies, doors, shop
+  fronts and front gardens. The generated filler houses are not needed (LoD2 has every building); the generated
+  fallback park is not ported (the city has its real OSM parks).
+- **Costs found in the real game and fixed:** 6,200 tile meshes and 1,100 signal heads (4,400 meshes) as single scene
+  objects cost 6–12 ms of CPU per frame in matrix updates and culling. Now each 256 m tile is one group with frozen
+  matrices (`matrixAutoUpdate` and `matrixWorldAutoUpdate` off); the renderer walks 177 objects per frame (the box
+  town: 1,339). The adopted roads are on the main-view layer only: the mirrors draw the shells' roads, as before.
+  Geometry arrays are dropped from the JS heap after the GPU upload (`onUpload`), and the upload happens when a
+  tile is placed (inside the 2 ms upload budget), not at the first frame that shows it. The props and the trees are
+  rebuilt on two frames, not one.
+
+Full-game bench (`node tools/citybench.js game-bench 30`): the real game, seed 7, the demonstration driver on the
+exam route for 30 s with cockpit, car, traffic, three mirrors, the sky and the weather shader, GPU sync each frame;
+M1 Pro, Metal, 1280 × 800, a busy machine (other agents running):
+
+| Mode | Main calls (median / max) | Main triangles (max) | Calls per mirror (max) | Frame median / p95 / p99 | Worst frame | Frames > 25 ms | JS heap after GC (start / end) | Geometry |
+|---|---|---|---|---|---|---|---|---|
+| Box town (`town=offenbach`) | 646 / 841 | 2.76 M | 172 | 13.9 / 18.1 / 19.2 ms | 23.5 ms (first frame 522 ms) | 1 of 1,800 | 191 / 193 MB | 51 MB |
+| City (`&city=1`) | 428 / 535 | 2.32 M | 86 | 17.9 / 22.4 / 23.9 ms | 30.4 ms | 8 of 1,800 | 144 / 147 MB | 68 MB roads + 82 MB tiles |
+| Budget | ≤ 600 | ≤ 3.5 M | ≤ 120 | – | < 25 ms | – | ≤ 250 MB | ≤ 250 MB with textures |
+
+The slow city frames are GPU-bound (CPU 8–11 ms in them); the one worst frame is the near-tree rebuild after a
+tile change (about 5 ms in the streamer plus the first draw of the new instanced meshes). The box town's own mirror
+passes are over 120 calls too (cockpit, car body and traffic). Screenshots of the real game:
+`node tools/citybench.js game-shots` writes `game-box-0.png` / `game-city-0.png` (the start pose) and
+`game-box-1.png` / `game-city-1.png` (a street) into `~/.cache/glowlane/city`.
+
 
 ## Risks
 
