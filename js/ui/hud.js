@@ -466,7 +466,7 @@ function miniMapDraw() {
   for (const e of edges) line(e.poly.p, Math.max(5, (e.hw * 2 + (e.sw || 0) * 2) * sc), '#59626b');
   for (const e of edges) line(e.poly.p, Math.max(3.5, e.hw * 2 * sc), e.zone ? '#8d949c' : '#a4abb3');
   const F = CW.local(P.x, P.z);
-  if (!MAP.info.city && Math.abs(F.d - CW.dMed) < R + 30)
+  if (CW.on && CW.straight && Math.abs(F.d - CW.dMed) < R + 30)
     for (const d of [CW.laneE[0] - 1.9, CW.laneW[0] + 1.9])
       line(
         [CW.world(Math.max(CW.s0, F.s - R), d), CW.world(Math.min(CW.s1, F.s + R), d)],

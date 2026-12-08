@@ -144,6 +144,8 @@ window.BOT = {
       if (EX.ab.zone != null) {
         const A = EX.ab;
         const F = CW.local(P.x, P.z);
+        const accStart = CW.accel ? CW.accel[0] : -Infinity;
+        const accEnd = CW.accel ? CW.accel[1] : -Infinity;
         const Fh = CW.localHeading(F.s, P.h);
         let blk = null;
         let bh = null;
@@ -168,11 +170,11 @@ window.BOT = {
             }
           return ok;
         })();
-        if (A.zone === 'aux' && F.s < CW.accel[1] && !B.merge)
-          B.merge = (P.v > ms(84) || F.s > CW.accel[1] - 110) && F.s > CW.accel[0] + 40 && gapOK;
+        if (A.zone === 'aux' && F.s < accEnd && !B.merge)
+          B.merge = (P.v > ms(84) || F.s > accEnd - 110) && F.s > accStart + 40 && gapOK;
         if (A.zone !== 'aux' || (B.merge && !gapOK && Math.abs(F.d - CW.dAux) < 1.2)) B.merge = false;
         const tz =
-          A.zone === 'aux' && F.s < CW.accel[1]
+          A.zone === 'aux' && F.s < accEnd
             ? B.merge
               ? CW.laneE[0]
               : CW.dAux
@@ -192,7 +194,7 @@ window.BOT = {
                 ? 1
                 : F.s > CW.decel[0] - 120
                   ? 1
-                  : A.zone === 'aux' && F.s < CW.accel[1]
+                  : A.zone === 'aux' && F.s < accEnd
                     ? -1
                     : 0;
           if (side && P.ind !== side) playerAction(side < 0 ? 'indL' : 'indR');
@@ -221,17 +223,14 @@ window.BOT = {
               lv + (lg - (kmh(P.v) * 0.6 + 12)) * 0.25,
             ),
           );
-        if (A.zone === 'aux' && F.s < CW.accel[1] && !B.merge) {
+        if (A.zone === 'aux' && F.s < accEnd && !B.merge) {
           vt = Math.min(vt, ms(110));
-          if (bh && bh.v >= ms(85) && bh.v > P.v - 2.5 && bh.dx > -35 && F.s > CW.accel[0] + 70)
+          if (bh && bh.v >= ms(85) && bh.v > P.v - 2.5 && bh.dx > -35 && F.s > accStart + 70)
             vt = Math.min(vt, Math.max(ms(78), bh.v - 5));
-          if (bh && bh.v > P.v + 3 && bh.dx > -40 && F.s < CW.accel[1] - 110) vt = Math.min(vt, ms(80));
-          if (
-            blk &&
-            !(blk.v < ms(97) && blk.dx < 18 && (F.s < CW.accel[1] - 130 || (P.v > blk.v + 3 && F.s < CW.accel[1] - 45)))
-          )
-            vt = Math.min(vt, Math.max(ms(76), blk.v - (blk.dx > -8 && F.s > CW.accel[1] - 130 ? 9 : 4)));
-          vt = Math.min(vt, Math.sqrt(Math.max(0, 2 * 5 * (CW.accel[1] + 4 - F.s))));
+          if (bh && bh.v > P.v + 3 && bh.dx > -40 && F.s < accEnd - 110) vt = Math.min(vt, ms(80));
+          if (blk && !(blk.v < ms(97) && blk.dx < 18 && (F.s < accEnd - 130 || (P.v > blk.v + 3 && F.s < accEnd - 45))))
+            vt = Math.min(vt, Math.max(ms(76), blk.v - (blk.dx > -8 && F.s > accEnd - 130 ? 9 : 4)));
+          vt = Math.min(vt, Math.sqrt(Math.max(0, 2 * 5 * (accEnd + 4 - F.s))));
           let ah = null;
           for (const c of TR.ab)
             if (
@@ -251,7 +250,7 @@ window.BOT = {
         }
         key('KeyW', P.v < vt - 0.5);
         key('KeyS', P.v > vt + 1.5 && (!onExit || lg < P.v || P.brakeIn < 0.4));
-        key('ShiftLeft', A.zone === 'aux' && F.s < CW.accel[1] && P.v < vt - 3 && P.v < ms(105));
+        key('ShiftLeft', A.zone === 'aux' && F.s < accEnd && P.v < vt - 3 && P.v < ms(105));
       } else if (pp) {
         if (!P.jx && P.e?.town) B.returningFromAutobahn = false;
         const [pl, nx] = pp;

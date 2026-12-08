@@ -343,6 +343,42 @@ Step time: the remaining code spikes were corner fits of junctions at the far en
 Open: two city demo drives in **one** process are not identical (seed 3: 54416 vs 51870 steps); fresh processes are
 (the traces). Some state leaks between city drives; not found yet.
 
+## Status 9 December 2026, evening: step G sim side (in progress)
+
+- **Drive-to-drive leak:** the only state that differs between two city drives in one process is `JAM.drives`, a
+  session counter in `jamInit` that gives every further drive another queue plan on purpose. It stays in the game;
+  `driveTrace` resets it, and `city.test.js` drives seed 3 twice in one process.
+- **Levels** (`js/core/levels.js`): `levelProfiles` gives each edge `e.levels = [[s0, s1, level], …]` from the OSM
+  `layer` / `bridge` / `tunnel` ways of the graph (same road family only: motorway, motorway_link, other streets;
+  direction within 18°). `levelAt(e, s)` and `heightAt(e, s)` (6.5 m per level, 5.5 % ramps outside the run) are
+  for the render agent. `locate` leaves out streets on another level unless it is the current street or connected
+  to it; `leader` and the collision check compare `lv` (AI cars from their street, Autobahn cars from
+  `CW.levelAt`, the player from its street). 66 city streets have a level.
+- **Real A 3** (`js/core/autobahn.js`, `realAutobahn`): the eastbound motorway chain from 1 km before the graph's
+  exit 52 to past exit 53 becomes `CW` (`useCarriageway(spec, polyFrame(chain, 0))`, `CW.chain` the edge ids): 4
+  lanes, entry at the Offenbacher Kreuz connector (Q2, ramp q4; OSM adds a lane there, so `CW.accel` is `null`),
+  exit lane 145 m before AS 53 (decel from the 5-lane piece q346), exit ramp q192, `limitAt` (no limit), `levelAt`,
+  `exits`, `gore`, `exitCall` = 1000 m before the exit lane. `M.role.abEntry`, `abEntryRamp`, `abExit`,
+  `exitRamp`. Generated towns reset `CW` to the straight country Autobahn at every layout (identical).
+- **Examiner:** `abCheck` works for n lanes (zones by lane, `keepR` / `passR` against the lane to the right / left),
+  only on the A 3 chain itself, limits from `limitAt`, `abfast` (130 recommended) only where there is no limit,
+  new faults `auxend` (acceleration lane ended without merging) and `gore` (hatched area / solid line into the exit
+  lane), plan steps and the free-drive and exit-ramp checks by role ids instead of `RE1` / `r1` / `r2`.
+- **Route type:** city mode now plans the full exam (`?town=offenbach&city=1`); `&route=city` keeps the city-only
+  exam (no Autobahn traffic, unchanged). The full exam uses motorway links and the A 661 up to the A 3 chain, jumps
+  from the end of the entry ramp to the exit ramp (`{ node: abEntry, out: exitRamp, ab: true }`), then comes back
+  through the Stadtwald on Waldstraße (L 3405, southernmost land piece) before the city tasks.
+- **Not done: full-exam demo drives do not finish yet** (seeds 1–5). Causes, all in the data:
+  1. The A 3 eastbound has only two entries in the graph: the Kreuz connector q4 (reached only from the A 661
+     northbound, via L-roads south of the city: q662 → q699 → A 661 q700 …) and AS 53. The A 661 → A 3 connectors
+     from the north (Q665 starts two ramps with nothing in) and any city on-ramp near AS 52 are cut, so full exams
+     are 44–59 min instead of 25–30.
+  2. Q262 (Gravenbruchring / Sprendlinger Landstraße, 9 arms after clustering): the stop lines of some arms lie on
+     the turning paths of others; seeds 1 and 5 gridlock there.
+  3. Q53 (A 661 diverge to the Kreuz connector q80): the one-lane ramp starts on the motorway centre line, so its
+     lane is 5–6 m beside the motorway's right lane; the car leaves the road (`kerb2@q80`) and the plan is lost
+     (seeds 2–4). Same kind as Q74: ramps and split carriageways should start at the lane they continue.
+
 ## Next steps (in order) and what "done" means
 
 | Step | Done when (fidelity gates) |
