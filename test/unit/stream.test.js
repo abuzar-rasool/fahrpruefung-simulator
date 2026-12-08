@@ -9,6 +9,7 @@ import {
   STREAM_TILE,
   buildingTilesFor,
   graphRoads,
+  mapRoads,
   meshTile,
   roadIndex,
   signalHeads,
@@ -19,6 +20,7 @@ import {
 import { STREAM_RANGE } from '../../js/render/stream.js';
 import { driveways } from '../../js/render/stream-detail.js';
 import { Poly } from '../../js/core/util.js';
+import { buildOffenbach } from '../helpers/fidelity.js';
 
 const DIR = path.join(import.meta.dirname, '..', '..', 'public', 'towns', 'offenbach', 'v1');
 const graph = JSON.parse(fs.readFileSync(path.join(DIR, 'graph.json'), 'utf8'));
@@ -64,8 +66,8 @@ test('a near tile at the test centre has textured buildings, roads, kerbs, marki
   for (const k of ['win', 'plain', 'walk', 'kerb', 'kerbV', 'white']) assert.ok(kinds.has(k), k);
   assert.ok(out.shell && out.shellTris > out.tris * 0.5);
   for (const m of [...out.meshes, out.shell]) {
-    assert.equal(m.pos.length, m.nrm.length);
     const n = m.pos.length / 3;
+    assert.equal(m.nrm.length, n * 4);
     assert.ok(m.idx.every((q) => q < n));
     if (m.uv) assert.equal(m.uv.length, n * 2);
     for (let k = 0; k < m.pos.length; k += 3) {
@@ -168,4 +170,19 @@ test('the tile with the test centre draws the yard apron, bays and PRÜFSTELLE s
   const without = meshTile(job(i, j, true));
   const plain = (r) => r.meshes.find((m) => m.mat === 'plain').idx.length;
   assert.ok(plain(out) > plain(without), 'the apron and yard details add geometry');
+});
+
+test('in city mode the streamer reads the driven road: widths, eased lines and trims from the map', () => {
+  const M = buildOffenbach(7);
+  const recs = mapRoads(M);
+  assert.equal(recs.roads.length, M.edgeList.length);
+  M.edgeList.forEach((e, k) => {
+    const r = recs.roads[k];
+    assert.equal(r.hw, e.hw);
+    assert.equal(r.sw, e.sw || 0);
+    assert.equal(r.trimA, e.trimA || 0);
+    assert.equal(r.pts.length, e.poly.p.length);
+    assert.equal(recs.nodes[r.a].x, e.na.x);
+  });
+  assert.ok(recs.nodes.every((n) => n.arms.length > 0));
 });
