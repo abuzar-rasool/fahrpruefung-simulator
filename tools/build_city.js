@@ -9,7 +9,6 @@ import {
   clusterClose,
   condOf,
   dist,
-  dropDeadAlong,
   filletCorners,
   flip,
   lanesOf,
@@ -23,7 +22,6 @@ import {
   simplify,
   splitDualJunctions,
   tidy,
-  wayPoints,
   ARC,
 } from './build_towns.js';
 
@@ -67,13 +65,13 @@ export function projector(lat0, lon0) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let lastCall = 0;
 
-export async function overpassCached(query, file, log = console.log) {
+export async function overpassCached(query, file, log = console.log, offset = 0) {
   if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8'));
   for (let attempt = 0; attempt < 5; attempt++) {
     const wait = lastCall + 2500 - Date.now();
     if (wait > 0) await sleep(wait);
     lastCall = Date.now();
-    const url = SERVERS[attempt % SERVERS.length];
+    const url = SERVERS[(attempt + offset) % SERVERS.length];
     try {
       const res = await fetch(url, {
         method: 'POST',
@@ -286,6 +284,53 @@ export function withCityWays(region, elements, proj) {
   const near = lineIndex(lines);
   const base = region.inside;
   return { ...region, inside: (x, z) => base(x, z) || near(x, z) };
+}
+
+function groundQuery(i, j, proj) {
+  const size = CITY.tile;
+  const sw = proj.back(i * size, (j + 1) * size);
+  const ne = proj.back((i + 1) * size, j * size);
+  const bbox = [sw.lat, sw.lon, ne.lat, ne.lon].map((v) => v.toFixed(6)).join(',');
+  return (
+    `[out:json][timeout:180][bbox:${bbox}];(` +
+    'way["landuse"];way["natural"~"^(wood|scrub|grassland|heath|tree_row|water)$"];' +
+    'rel["landuse"~"^(forest|grass|meadow|cemetery|allotments|recreation_ground)$"];' +
+    'rel["natural"~"^(wood|scrub|water)$"];rel["leisure"~"^(park|garden)$"];' +
+    'way["leisure"~"^(park|garden|playground|pitch|sports_centre|golf_course|dog_park)$"];' +
+    'way["amenity"="parking"];way["highway"="service"];way["barrier"~"^(fence|wall|hedge)$"];' +
+    'node["natural"="tree"];node["highway"~"^(bus_stop|street_lamp)$"];nwr["shop"];' +
+    'nwr["amenity"~"^(cafe|restaurant|fast_food|bank|pharmacy|bar|pub|ice_cream|post_office|doctors|dentist)$"];' +
+    ');out geom;'
+  );
+}
+
+export async function loadGround(cache, region, town, log = console.log, lane = null) {
+  const back = projector(town.lat, town.lon);
+  const all = tilesOf(region);
+  const tiles = lane ? all.filter((t, k) => k % lane[1] === lane[0]) : all;
+  const byId = new Map();
+  const loaded = new Map();
+  for (let pass = 0; pass < 6 && loaded.size < tiles.length; pass++)
+    for (const [i, j] of tiles) {
+      const file = path.join(cache, `ground_${i}_${j}.json`);
+      if (loaded.has(file)) continue;
+      const fresh = !fs.existsSync(file);
+      try {
+        loaded.set(file, await overpassCached(groundQuery(i, j, back), file, log, lane ? lane[0] : 0));
+      } catch (err) {
+        log(`  ground ${i},${j}: ${err.message}, trying again later`);
+        continue;
+      }
+      if (fresh)
+        log(`  ground ${i},${j} (${loaded.size}/${tiles.length}): ${loaded.get(file).elements.length} elements`);
+    }
+  if (loaded.size < tiles.length) throw new Error(`${tiles.length - loaded.size} ground tiles could not be loaded`);
+  for (const data of loaded.values())
+    for (const el of data.elements) {
+      const id = el.type + el.id;
+      if (!byId.has(id)) byId.set(id, el);
+    }
+  return [...byId.values()].sort((p, q) => (p.type === q.type ? p.id - q.id : p.type < q.type ? -1 : 1));
 }
 
 export async function loadCity(cache, log = console.log) {
@@ -520,6 +565,43 @@ export function splitRepeats(net) {
   return made;
 }
 
+export function splitAtGate(net, p, within) {
+  let best = null;
+  for (const e of net.edges) {
+    if (e.lot) continue;
+    for (let k = 1; k < e.pts.length; k++) {
+      const a = e.pts[k - 1];
+      const b = e.pts[k];
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1e-9)));
+      const q = { x: a.x + dx * t, z: a.z + dz * t };
+      const d = dist(p, q);
+      if (d < within && (!best || d < best.d)) best = { e, k, q, d };
+    }
+  }
+  if (!best) throw new Error('no street within ' + within + ' m of the test-centre gate');
+  const { e, k, q } = best;
+  for (const id of [e.a, e.b]) {
+    const n = net.nodes.get(id);
+    if (dist(n, q) < 3) return n;
+  }
+  const gate = { id: 'siteGate', x: q.x, z: q.z, sig: false, edge: false };
+  net.nodes.set(gate.id, gate);
+  const head = { ...e, b: gate.id, pts: [...e.pts.slice(0, k), q], leftB: false };
+  const tail = { ...e, a: gate.id, pts: [q, ...e.pts.slice(k)], leftA: false };
+  net.edges.splice(net.edges.indexOf(e), 1, head, tail);
+  return gate;
+}
+
+export function attachCitySite(net, town, data, proj) {
+  const site = town.site;
+  const o = proj(site.origin.lat, site.origin.lon);
+  const [lx, lz] = site.drive[site.drive.length - 1];
+  splitAtGate(net, { x: o.x + lx, z: o.z + lz }, 25);
+  return attachSite(net, { ...town, site: { ...site, street: undefined } }, data);
+}
+
 export function buildCityNet(read, inside, town, data, log = () => {}) {
   const proj = projector(town.lat, town.lon).to;
   const t0 = Date.now();
@@ -551,8 +633,7 @@ export function buildCityNet(read, inside, town, data, log = () => {}) {
   const junctions = [...net.nodes.values()].filter((n) => arms.get(n.id).length >= 3);
   const lone = read.signals.filter((p) => !junctions.some((n) => dist(n, p) < 30));
   for (const l of town.lights || []) nearestNode(net, proj(l.lat, l.lon), 40).sig = true;
-  if (town.site && town.site.street) dropDeadAlong(net, wayPoints(data, town.site.street.ways, proj).pts, 8);
-  const site = town.site ? attachSite(net, town, data) : null;
+  const site = town.site ? attachCitySite(net, town, data, proj) : null;
   markLefts(net, read.lefts, 35);
   return { net, site, lone };
 }
