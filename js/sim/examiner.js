@@ -1890,6 +1890,10 @@ function collisionCheck() {
 function abCheck(dt) {
   const P = EX.P;
   const A = EX.ab;
+  if (MAP.info.city) {
+    A.zone = null;
+    return null;
+  }
   const F = CW.local(P.x, P.z);
   const onRamp = P.loc && P.loc.e.oneway && P.loc.dist < P.loc.e.hw + 0.5 && (F.s < CW.accel[0] || F.s > CW.decel[1]);
   if (onRamp || F.s < CW.s0 || F.s > CW.s1 || F.d > CW.dOuterE + 2.2 || F.d < CW.dMedE - 2.5) {

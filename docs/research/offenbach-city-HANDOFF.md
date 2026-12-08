@@ -269,6 +269,81 @@ Proven on today's box (no city data needed); step D is built on `claude/offenbac
   Open for the owner: junction recall 87 % (target 98 %) needs separate carriageways and junctions closer than
   18 m.
 
+## Status 9 December 2026: Phase 5 city run (sim side)
+
+`?town=offenbach&city=1` drives the whole city (the box town stays the default). `js/app/main.js` fetches
+`towns/offenbach/v1/graph.json` before the first drive (`setCityGraph`, `cityGraphUrl`), `pinTown` sets
+`MAP.city`, and `realTown()` returns the city graph. `realLayout` (city branch, `!T.link`):
+
+- kinds `motorway` (new `KIND.motorway`, one-way, no AI) and `ramp` stay in the map but out of the route and the AI;
+  limit 0 (`maxspeed=none`) becomes the kind's limit with `noLimit`; flag 128 = `private` (dead, no AI); flag 256 =
+  `slip`; no `exit` / `link`, so no generated country, no `l2` siren road, `M.role.exitIn` null;
+- **site street joined at load time** (`siteJoined`): the graph holds Rowentastraße twice, the real street
+  Q1147–Q1836 and a dead copy through the gate that `attachSite` adds (`dropDeadAlong` only removes dead streets;
+  in the box town the street was a dead end, in the city it is not). The real street is split at the gate (`q1794`,
+  `q1794g`) and the copies (`q2692`, `q2693`, its dead end) are not laid out; lanes, limits, duals and turn lanes go to
+  both halves. **Fix this in `tools/build_city.js`** (split the real street at the gate instead of adding the copy;
+  not in the shared `attachSite`, the box towns must stay identical); then `siteJoined` finds nothing to do. Four
+  more short pairs of streets lie within 1.5 m of each other for 32–42 m (q186/q188, q800/q2016, q1918/q2134,
+  q2257/q2258) and should be checked in the builder;
+- picks (gb, park, one-way, school, road works, zebra, bus, stop signs) within 1.5 km of the start
+  (`CITY.picks`); `M.info.city` and `M.info.big` are set (traffic bubble on);
+- `mapConnected` treats all portals as one node outside and keeps the biggest strongly connected part; the 30
+  streets outside it get `cut` and `noAI` (they stay in the map);
+- `buildGraph`: a street shorter than its two junction mouths + 6 m gets smaller mouths (`fitShortTrims`, 36 streets,
+  mostly ramps and slip roads next to the motorway) instead of failing the whole map.
+
+Route (`genRoute`, city only): only streets within 3 km of the start (`CITY.region`), no motorway, ramp, private or
+cut street; no Autobahn part; at most 8 orders of the must-have items (`CITY.orders`, seeded); `M.info.routeMs`.
+Seeds 1–10: 47–78 ms per route search, 0–1 retries, routes 13–29 min, 4.9–10.9 km; the whole `buildMap` 1.4–2.1 s
+CPU (layout, graph, corner fits along the route).
+
+Sim guards: the generated Autobahn (`CW`) lies inside the city, so `abInit`, `abStep`, `abPlayer`, `abCheck`,
+`nearAutobahn`, the HUD minimap lines and the scenery tree check are off when `MAP.info.city`.
+
+Corner fits are faster for every town with identical results (hash of all fits equal for generated seeds 1–3, the
+Offenbach and Hanau box and the city): each corner only checks the swept wheels near the hull of all candidate
+corner lines or in the street windows, and each try first checks the wheel that broke the last try. City total
+75 s → 23 s; worst junction 3.2 s → 0.28 s; box Offenbach worst 1.6 s → 0.2 s. In city mode the fits of the route's
+junctions are computed when the map is built and the live corners when the drive starts.
+
+Demonstration drives (Node, `npm run test:city`, `test/fingerprints/city-drives.json`, seeds 1–3): all finish
+(`done`) without a crash or a serious fault (1–3 minor faults each). Seed 4 also finishes; **seed 5 does not**
+(wrong way, red light, kerb at q116/q120/q2583; not traced yet). Step CPU in Node over a whole drive: median
+0.14–0.18 ms, p99 0.7–0.9 ms, p99.9 1.0–1.2 ms, 2–3 steps per drive over 5 ms (max 12–53 ms; not found yet, not
+the corner fits). Browser (roads only): step median 0.2 ms, max 4.2 ms over 10 s; one frame 6 ms, 352 draw calls,
+2.1 M triangles. `world.js` only skips `buildAutobahn` and `buildScenery` in city mode (lines 1889 and 2062); the
+road builder still computes the corner kerbs of every junction at load (about 23 s CPU), which the streaming
+renderer (step E) replaces.
+
+## Status 9 December 2026, later: city seeds 1–10 clean
+
+City demo drives, seeds 1–10 (Node, one process each): all finish (`done`), no crash, **no serious fault**, 0–9 minor
+faults (mostly lane-change indicator / shoulder check at multi-lane streets). Exam time 14.8–31 min (route
+estimate 13.3–29 min), 4.9–10.9 km. Seed 5 and the others had four causes, all at places where the city graph
+keeps separate carriageways next to merged ones:
+
+| Fault (seed) | Place | Cause | Fix (sim side, city only) |
+|---|---|---|---|
+| wrong way, lost route (5) | Q73, Odenwaldring | the two one-way halves (q116 in, q1977 out) meet in one node at a shallow angle; past the junction `locate` put the car on q116, against its direction, and the examiner dropped the plan | `locate(…, heading)`: a one-way street against the heading costs 3 m more; a point beyond a street's end gets no width credit (+3 m) |
+| red light, oncoming lane (5, 6, 7, 8, 10) | Q74, Spessartring | the one-way half q119 ends on the centre line of the merged dual q120 (median 3.4 m); the eastbound lane had to jump 3–4 m sideways in a 5 m connection, so the car hovered at the junction mouth and "entered" again from q120 (red for that group) | dual lanes ease from the split halves' lane position (`splitHalf`); no re-entry into the junction just exited from the same street within 1.5 m (`backAtExit`) |
+| kerb (5, 6, 7, 9, 10) | Q1835, Rhönstraße | 3 lanes (q2650) meet 2 lanes (q2583) at a pass node; the easing moved q2583's outer lane to the midpoint, on its kerb | eased lanes stay inside both carriageways, each lane stays out of the median and the other direction (two-arm nodes) |
+| red light, kerb (9) | Q374 | a wide junction (q2649 hw 10.85): the car on the connection was located on a neighbour arm, left the junction and re-entered from it | stay in the junction while still on the connection and more than 2 m from its end (`stillOnConn`) |
+
+**For the city-data agent** (`tools/build_city.js`, no builder change here): where a dual carriageway is merged on
+one side of a node and split into two one-way halves on the other (Q73 Odenwaldring, Q74 Spessartring), the halves
+end on the merged centre line instead of at their own lane positions; Q74 also carries a signal although it is only
+the carriageway merge (markSignals within 30 m). The sim now copes, but the geometry would be better with the halves
+ending at the carriageway they continue.
+
+Step time: the remaining code spikes were corner fits of junctions at the far end of a street next to the car
+(`edgeContact` asked `mouthExt` for both ends; now only for an end within 2 m, exact) and the bubble spawn query
+(now 12 small queries around random points of the 300–500 m ring). In isolation (load average 10–16) a drive has
+4–12 steps over 5 ms with almost no profiler samples inside (preemption); `--trace-gc` shows no GC pause over 5 ms.
+
+Open: two city demo drives in **one** process are not identical (seed 3: 54416 vs 51870 steps); fresh processes are
+(the traces). Some state leaks between city drives; not found yet.
+
 ## Next steps (in order) and what "done" means
 
 | Step | Done when (fidelity gates) |
@@ -278,7 +353,7 @@ Proven on today's box (no city data needed); step D is built on `claude/offenbac
 | C. Phase 2: carriageway object `CW` replacing `AB` (**done 8 Dec 2026**, see the status above) | `abCheck` bit-identical for generated towns (fingerprints, traces) |
 | D. Phase 3: city data pipeline (whole relation 62695, LoD2 bulk, binary tiles) | `streets.coverageCity` ≥ 98 %, junction recall ≥ 98 %, download budget met |
 | E. Phase 4: streaming renderer | Bench budgets in the plan (≤ 600 calls, ≤ 3.5 M tris, worst tile frame < 25 ms) |
-| F. Phase 5: simulation in the big city (grid, traffic bubble) (**grid, `locate`, hot scans and bubble done on today's box, 8 Dec 2026**; the city run waits for D) | Demo drives and traces in the city; frame CPU ≤ 5 ms |
+| F. Phase 5: simulation in the big city (grid, traffic bubble) (**grid, `locate`, hot scans and bubble done; city run on the sim side done 9 Dec 2026**: `?town=offenbach&city=1`, see the status above) | Demo drives and traces in the city; frame CPU ≤ 5 ms |
 | G. Phase 6: real A 3 and Landstraße loop | `a3.coverage` ≥ 99 %, ramps ≥ 98 %, bridges 100 %, A 3 offset p95 ≤ 1 m; both route types |
 | H. **After the release batch (owner):** dual carriageways and 2+ lanes per direction | `lanes.agreement` ≥ 95 %, junction offset p95 ≤ 3 m, centreline p95 ≤ 1.5 m. Plan: two one-way edges with a median per dual carriageway (`e.dbl` exists in generated towns); a lane index per direction on town edges; lane changes with indicator, mirror and shoulder check (reuse the Autobahn lane-change logic in `examiner.js` / `autopilot.js`); lane choice before junctions from `turn:lanes`; examiner rules (`einordnen`, wrong lane, Rechtsfahrgebot in town); AI traffic on several lanes (leader per lane, gap acceptance); markings and arrows in `world.js` |
 | I. Phase 7: phones and hardening | — |

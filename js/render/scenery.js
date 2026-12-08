@@ -85,6 +85,7 @@ function realSite() {
   return t && t.site ? t.site : null;
 }
 function onCarriageway(x, z) {
+  if (MAP.info.city) return false;
   const d = CW.local(x, z).d;
   return d < CW.dOuterE + 3 && d > 2 * CW.dMed - CW.dOuterE - 3;
 }

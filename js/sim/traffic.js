@@ -864,12 +864,16 @@ function parkStep(P, dt) {
   }
 }
 const BUBBLE_NEAR = [];
+const BUBBLE_PICK = 40;
 function spawnInBubble(type) {
   const P = TR.player;
   if (!P) return false;
   const segs = mapGrids(MAP).segs;
-  const near = gridNear(segs, P.x, P.z, BIG_RING.far, BUBBLE_NEAR);
-  for (let k = 0; k < 12 && near.length; k++) {
+  for (let k = 0; k < 12; k++) {
+    const a = RNG() * Math.PI * 2;
+    const r = BIG_RING.near + (BIG_RING.far - BIG_RING.near) * RNG();
+    const near = gridNear(segs, P.x + Math.cos(a) * r, P.z + Math.sin(a) * r, BUBBLE_PICK, BUBBLE_NEAR);
+    if (!near.length) continue;
     const e = segs.items[near[Math.floor(RNG() * near.length)]].e;
     const idx = RNG() < 0.5 ? 0 : 1;
     const lane = type === 'bike' ? e.blane && e.blane[idx] : e.lane[idx];
@@ -1562,6 +1566,7 @@ function mkAb(dir, s, lane) {
   return c;
 }
 function abInit() {
+  if (MAP.info.city) return;
   for (let s = CW.s0 + 60; s < CW.s1 - 100; s += rand(110, 260) / TR.density)
     TR.ab.push(mkAb(1, s, RNG() < 0.3 ? 1 : 0));
   for (let s = CW.s0 + 60; s < CW.s1 - 100; s += rand(120, 280) / TR.density)
@@ -1569,7 +1574,7 @@ function abInit() {
 }
 function abPlayer() {
   const P = TR.player;
-  if (!P) return null;
+  if (!P || MAP.info.city) return null;
   const F = CW.local(P.x, P.z);
   if (F.s < CW.s0 || F.s > CW.s1 || F.d < CW.dMedE - 1.5 || F.d > CW.dOuterE + 2) return null;
   return { P, s: F.s, d: F.d, v: P.v, len: P.len, isPlayer: true, h: CW.localHeading(F.s, P.h) };
@@ -1588,6 +1593,7 @@ function abLaneFree(c, L, P) {
   return !(P && blocked(P));
 }
 function abStep(dt) {
+  if (MAP.info.city) return;
   const P = abPlayer();
   const pAux = P && P.d > CW.dEdgeE && P.s > CW.accel[0] - 20 && P.s < CW.accel[1] + CW.taper;
   let minE = 1e9;
@@ -1682,8 +1688,22 @@ export function laneIndex(e, idx, lat, prev) {
   return clamp(near, 0, lanes.length - 1);
 }
 
+const REENTER = 1.5;
+const CONN_KEEP = { end: 2, near: 4 };
+function stillOnConn(P, e) {
+  const c = P.jx.conn;
+  if (!MAP.info.city || !c || e === c.out || P.jx.s >= c.poly.len - CONN_KEEP.end) return false;
+  return c.poly.project(P.x, P.z).dist < CONN_KEEP.near;
+}
+function backAtExit(P, n, loc) {
+  const L = P.leftJx;
+  if (!MAP.info.city || !L || L.node !== n || L.edge !== loc.e || P.jx) return false;
+  const e = loc.e;
+  const depth = n === e.na ? e.trimA - loc.s : loc.s - (e.len - e.trimB);
+  return depth < REENTER;
+}
 export function updatePlayerNav(P) {
-  const loc = locate(P.x, P.z, 0, P.e);
+  const loc = locate(P.x, P.z, 0, P.e, MAP.info.city ? P.h : null);
   P.loc = loc;
   P.navEv = P.navEv || [];
   P.apNode = null;
@@ -1710,8 +1730,10 @@ export function updatePlayerNav(P) {
     }
   } else P.e = null;
   if (P.jx) {
+    if (onEdge && stillOnConn(P, onEdge)) onEdge = null;
     if (onEdge) {
       P.navEv.push({ type: 'exit', node: P.jx.node, inEdge: P.jx.inEdge, outEdge: onEdge, jx: P.jx });
+      if (MAP.info.city) P.leftJx = { node: P.jx.node, edge: onEdge };
       P.jx = null;
       P.lastEdge = onEdge;
     } else if (zoneNode && zoneNode !== P.jx.node) {
@@ -1720,6 +1742,7 @@ export function updatePlayerNav(P) {
       P.lastEdge = loc.e;
     }
   }
+  if (zoneNode && backAtExit(P, zoneNode, loc)) zoneNode = null;
   if (!P.jx) {
     if (zoneNode) {
       const inEdge = P.lastEdge && zoneNode.armOf[P.lastEdge.id] ? P.lastEdge : loc.e;
@@ -1781,5 +1804,6 @@ export function updatePlayerNav(P) {
       P.s = k.s;
     }
     P.conn = best;
+    if (MAP.info.city) Object.assign(P.jx, { conn: best, s: P.s });
   }
 }

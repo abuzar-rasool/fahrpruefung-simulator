@@ -13,7 +13,7 @@ const check = (n, ok, info) => {
   );
 };
 (async () => {
-  const args = ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'];
+  const args = ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'];
   if (VID)
     args.push(
       '--use-fake-ui-for-media-stream',
@@ -23,7 +23,7 @@ const check = (n, ok, info) => {
   const b = await chromium.launch({
     headless: true,
     executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-    args: [...args, '--mute-audio'],
+    args,
   });
   const p = await (await b.newContext({ viewport: { width: 1280, height: 800 }, locale: 'de-DE' })).newPage();
   const errs = [];
