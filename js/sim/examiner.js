@@ -38,7 +38,7 @@ import {
   spawnZebraPed,
 } from './traffic.js';
 import { TYRE, driveEntry, kerbState } from './kerb.js';
-import { driveAt, driveDepth, onYard } from '../core/kerbs.js';
+import { driveAt, driveDepth, drivesAhead, onYard } from '../core/kerbs.js';
 
 export const OBST = [];
 export const EX = { onSay: null, onFault: null, onFinish: null };
@@ -1132,6 +1132,12 @@ function earlySignal(P, e) {
   if (!P.ind || EX.t - EX.indSince < IND_TIME.held || P.apDist <= IND_TIME.early || P.v < 1) return;
   if (driveAt(e, P.loc.s, P.ind * (P.dir === 0 ? 1 : -1), 0)) EX.indEarly = { t: EX.t, side: P.ind };
 }
+export function signalWait(e, idx, s, toMouth, turn) {
+  const back = 3;
+  return drivesAhead(e, idx, s - (idx === 0 ? back : -back), toMouth + back).some(
+    (o) => o.turn === turn && toMouth + back - o.ahead > IND_TIME.early - 5,
+  );
+}
 const nearBy = (w, P, r) => hyp(w.x - P.x, w.z - P.z) < r;
 export function turnPrep(dt) {
   const P = EX.P;
@@ -1144,6 +1150,7 @@ export function turnPrep(dt) {
     R = EX.prep = { node: n, e, dir: P.dir, runL: 0, runR: 0, hug: 0, over: 0 };
   const T = TURN_PREP;
   if (P.apDist > T.window || P.apDist < T.end || P.v < 0.5 || n.type === 'pass' || n.type === 'roundabout') return;
+  if (e.lot || e.bay || onYard(P.x, P.z)) return;
   if (e.tl[P.dir] || (e.lanes && e.lanes[P.dir].length > 1) || !e.lane[P.dir]) return;
   if (e.narrow && P.loc.s > e.narrow.s0 - T.window && P.loc.s < e.narrow.s1 + T.window) return;
   const lane = e.lane[P.dir];
