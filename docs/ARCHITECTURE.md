@@ -155,6 +155,14 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   back off roads and pavements; `yardLamps` puts lamp poles in the test centre yard clear of its lane, bays and
   buildings; and `discGrid` keeps the building lookups fast with thousands of LoD2 parts. In real towns `genRoute`
   skips turns whose path is tighter than 1.5 m (`HAIRPIN`).
+- **The whole city (streaming):** `js/render/stream.js` draws a big town in tiles of 256 m around the camera:
+  `streamInit(scene, opts)` (renderer, camera, mirror cameras, data folder) and `streamUpdate(camera, dt)` once per
+  frame; `streamIdle()` says when every wanted tile is built. Workers (`stream-worker.js`) fetch the 512 m building
+  tiles (`js/core/tiles.js`) and mesh a tile with `stream-mesh.js`: the same LoD2 building style as the box towns
+  (`lod2mesh.js`, shared with `scenery.js`), roads, kerbs, pavements and markings from plain road records, and one
+  merged vertex-coloured shell. Near tiles (within 350 m) are drawn in full on layer 2 (main camera only), shells on
+  layer 4 beyond that and on layer 3 for the mirrors; only near buildings cast shadows. The dev page
+  `dev/city.html` (`vite.city.config.js`, `node tools/citybench.js`) checks it without the game.
 - **A new situation at a junction:** short right-of-way scenes go into `SITUATIONS` in `js/sim/situations.js`.
   The queue beyond a junction (`js/sim/jam.js`) is planned once per drive with its own seeded random source, placed
   out of the driver's sight (on the route at least 60 m away, in free driving one junction further on), and held by

@@ -323,6 +323,54 @@ What is left in Phase 3:
 - Feeding the graph to `realLayout` (portals instead of one exit, new kinds `motorway`, `ramp`, `land`, edge flags
   128 and 256) belongs to Phases 5 and 6.
 
+## Phase 4: the streaming renderer (first version, 8 December 2026)
+
+Entry points for city mode (`js/render/stream.js`): `streamInit(scene, { renderer, camera, mirrors, shadows, base,
+graph, index, roads, look, patch })` and `streamUpdate(camera, dt)` every frame; `streamIdle()`, `streamStats()`,
+`streamDispose()`. City mode must pass the cockpit mirror cameras (`mirrors`), the sun (`shadows`), and
+`patch: (m) => envPatch(m, 'lit')` so the weather and night-window shader reach the streamed materials, and it must
+stop `buildWorld` / `buildScenery` from building roads, the ground plane and the real buildings for a big map
+(otherwise everything is drawn twice). That gate belongs to city mode on the sim side.
+
+- **Tiles:** 256 m. Near detail is built under 450 m, shown under 350 m, removed beyond 600 m. Every tile also has
+  one merged vertex-coloured shell (buildings and flat roads): shown in the main view from 350 m to 1300 m (layer 4),
+  in the mirrors up to 600 m (layer 3), removed beyond 1500 m. The far ring uses these 256 m shells instead of the
+  planned 512 m super-tiles: four calls instead of one per 512 m, still far under the budget.
+- **Workers:** two module workers fetch and decode the 512 m building tiles (24 kept), mesh the tile (LoD2 buildings
+  with the box-town style through `lod2mesh.js`, roads from plain records, the shell), compute normals and bounding
+  spheres, and transfer the arrays. The main thread only wraps them; uploads are paced to 2 ms and 3 MB per frame.
+- **Layers:** near detail on layer 2 (main camera only, near buildings cast shadows; the sun's shadow camera enables
+  layer 2), markings off the mirrors, shells on layers 3 and 4, no shadows from shells.
+- **Signals:** instanced poles and heads at every signal junction approach, shown within 400 m (no light phases yet).
+- **Terrain:** one grass tile of 3.6 km that follows the camera in 64 m steps.
+- **Check without the game:** `dev/city.html` (`npx vite --config vite.city.config.js`, port 8767) drives a 9 km route
+  through the city at 60 km/h with three mirror cameras like the cockpit's (two mirrors per frame).
+  `node tools/citybench.js bench [runs]` drives 1 km from three starts on the route (0, 2.5 and 5 km) at a fixed
+  1/60 s step with GPU sync; `node tools/citybench.js shots` compares the box town and the streamed city at the box
+  start pose and a box street pose, and takes one view outside the box (PNGs in `~/.cache/glowlane/city`).
+
+Bench (M1 Pro, Metal, headless Chrome, 1280 × 800, two runs, 3 × 1 km each; the city only, without cockpit, car,
+traffic and the sky and weather shader):
+
+| Metric | City stream | Budget | Box town today (game bench, whole frame) |
+|---|---|---|---|
+| Main view draw calls (max) | 105 | ≤ 600 | 662–1269 |
+| Main view triangles (max) | 0.32 M | ≤ 3.5 M | 2.7–4.5 M |
+| Calls per mirror (max, with the shadow pass) | 42 | ≤ 120 | – |
+| Frame time median / p99 | 1.8–3.4 / 3.4–4.6 ms | – | 9.0–11.3 ms median |
+| Worst frame while driving 1 km at 60 km/h | 4.8–7.8 ms (one earlier run: 87 ms once) | < 25 ms | – |
+| Geometry on the GPU | 20–58 MB | ≤ 250 MB (all) | – |
+| JS heap of the page | 55–99 MB | ≤ 250 MB | – |
+
+The worker heaps are not in the page's heap (each keeps at most 24 decoded 512 m tiles). The 87 ms frame happened
+once in six runs, not at an upload; it was not reproduced.
+
+Not yet as good as the box town near the camera: house fronts (doors, shop fronts, balconies, front gardens), trees,
+lamps and street furniture, ground data (yards, parks, car parks: Phase 3 did not build them for the city), corner
+pavements at junctions, kerbs lowered at driveways, the test-centre yard model, signal light phases. The roads come
+from `graph.json`; when city mode builds `MAP` for the city, the road records must come from the `MAP` edges
+(`realLayout` widths, eased bends, trims), so the drawn road is the driven one.
+
 ## Risks
 
 - ODbL share-alike applies to the tile data made from OSM.
