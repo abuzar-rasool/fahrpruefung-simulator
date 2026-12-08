@@ -134,21 +134,67 @@ function inTurn(speed) {
   return { n, c, h0: P.h };
 }
 
-test('strong help: a short tap of the turn key is enough, the car follows the turn after the key is let go', () => {
+function crossing() {
+  for (const n of MAP.nodeList) {
+    if (!['rvl', 'prio'].includes(n.type)) continue;
+    for (const [inId, cs] of Object.entries(n.connMap)) {
+      const right = cs.find((c) => c.turn === 'right' && !c.bike);
+      const straight = cs.find((c) => c.turn === 'straight' && !c.bike);
+      const e = MAP.edges[inId];
+      if (right && straight && e.kind === 'town' && !e.oneway && right.in.lane[right.inIdx].len > 30)
+        return { n, right, straight };
+    }
+  }
+  return null;
+}
+
+function beforeJunction(c, speed) {
+  const lane = c.in.lane[c.inIdx];
+  const q = lane.at(lane.len - 8);
+  playerReset(q.x, q.z, Math.atan2(q.dz, q.dx), speed);
+  Object.assign(P, { gear: 'D', hand: false, ind: 0, lastEdge: c.in });
+  updatePlayerNav(P);
+}
+
+test('strong help: a quick correction tap while driving straight through a junction does not turn the car', () => {
   freshDrive();
-  const { n, c } = inTurn(4);
-  let touched = false;
-  for (let i = 0; i < 4 / DT; i++) {
+  const { right, straight } = crossing();
+  beforeJunction(right, 4);
+  let tapped = 0;
+  for (let i = 0; i < 6 / DT; i++) {
     P.throttle = 0.2;
-    driveStep(DT, { ...KEYS, right: i * DT < 0.3 }, null);
+    const tap = P.jx && tapped < 0.15;
+    if (tap) tapped += DT;
+    driveStep(DT, { ...KEYS, right: tap }, null);
+  }
+  assert.ok(tapped > 0, 'tapped in the junction');
+  assert.equal(P.e, straight.out, 'went straight on');
+});
+
+test('strong help: steer into the turn, let go, and the help finishes the turn and the indicator switches off', () => {
+  freshDrive();
+  const { n, right } = crossing();
+  beforeJunction(right, 4);
+  P.ind = 1;
+  let touched = false;
+  let held = 0;
+  let released = false;
+  for (let i = 0; i < 8 / DT; i++) {
+    P.throttle = 0.2;
+    const turned = P.jx && P.jx.h0 != null ? wrapPi(P.h - P.jx.h0) : 0;
+    if (P.jx && turned < 0.35 && !released) held += DT;
+    else if (held) released = true;
+    driveStep(DT, { ...KEYS, right: !!P.jx && !released }, null);
     touched ||= kerbState(P, n).worst.overlap > TYRE.touch;
   }
-  const lane = c.out.lane[c.outIdx];
+  const lane = right.out.lane[right.outIdx];
   const at = lane.at(lane.project(P.x, P.z).s);
-  assert.equal(P.e, c.out, 'in the new street');
+  assert.ok(held < 1.2, `key held ${held.toFixed(2)} s`);
+  assert.equal(P.e, right.out, 'in the new street');
   assert.ok(offLane(lane) < 0.3, `${offLane(lane).toFixed(2)} m off the lane`);
   assert.ok(Math.abs(wrapPi(P.h - Math.atan2(at.dz, at.dx))) < 0.1, 'straight along the lane');
   assert.equal(touched, false);
+  assert.equal(P.ind, 0, 'indicator cancelled after the turn');
 });
 
 test('light help: let go of the turn key and the car straightens, as before', () => {
@@ -261,7 +307,7 @@ test('strong help takes the car through a bend at a corner of the town, where th
   updatePlayerNav(P);
   assert.ok(P.jx, 'in the bend');
   let touched = false;
-  for (let i = 0; i < 4 / DT; i++) {
+  for (let i = 0; i < 6 / DT; i++) {
     P.throttle = 0.2;
     driveStep(DT, KEYS, null);
     touched ||= kerbState(P, n).worst.overlap > TYRE.touch;
@@ -280,4 +326,25 @@ test('below 25 km/h the gas key works as without help, so creeping up to a stop 
     return P.x;
   };
   assert.equal(creep(true), creep(false));
+});
+
+test('strong help never moves the car into a left-turn lane: choosing the lane stays with the player', () => {
+  for (const sideways of [0, -0.15]) {
+    freshDrive();
+    const c = MAP.nodeList.flatMap((n) => (n.arrows ? n.conns : [])).find((x) => x.appr);
+    const lane = c.in.lane[c.inIdx];
+    const q = lane.at(Math.max(0, lane.len - 70));
+    const h = Math.atan2(q.dz, q.dx);
+    playerReset(q.x - Math.sin(h) * sideways, q.z + Math.cos(h) * sideways, h, 8);
+    Object.assign(P, { gear: 'D', hand: false, ind: 0, lastEdge: c.in });
+    updatePlayerNav(P);
+    let inTurnLane = false;
+    for (let i = 0; i < 12 / DT && !P.jx && !(P.apDist < 3); i++) {
+      P.throttle = 0.1;
+      driveStep(DT, KEYS, null);
+      inTurnLane ||= P.inTL;
+    }
+    assert.ok(P.apDist < 3 || P.jx, 'reached the junction');
+    assert.equal(inTurnLane, false, `started ${sideways} m off the middle`);
+  }
 });

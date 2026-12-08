@@ -309,7 +309,10 @@ export function playerStep(dt, opt, ctl) {
   }
   P.wheel = clamp(P.wheel, -WHEEL_MAX, WHEEL_MAX);
   if (P.ind) {
-    if (P.wheel * P.ind >= IND_ARM && (steerIn || direct != null || analog != null || opt.laneCurvature == null))
+    if (
+      P.wheel * P.ind >= IND_ARM &&
+      (steerIn || direct != null || analog != null || opt.laneCurvature == null || opt.helpTurn)
+    )
       P.indArm = true;
     else if (P.indArm && P.wheel * P.ind < 0.25) {
       P.ind = 0;

@@ -7,10 +7,10 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ### Added
 - **Driving help** (Controls: Strong, Light, Off; Strong by default). On keys, Strong keeps the car in the middle of
   the lane it is in, through bends and on the ring of a roundabout, so a short or rough key press does not throw the
-  car out of the lane. In a junction a short tap of the steer key is enough: the car follows that turn. Above 25 km/h,
+  car out of the lane. In a junction, steer into the turn and let go: the car finishes the turn on a clean line. Above 25 km/h,
   jabbing the gas key gives a smoother speed. On the Autobahn it keeps the lane you are in, but merging and leaving
-  stay with you. The help never picks a lane, a turn, a speed or an exit, never sets or cancels the
-  indicator, and lets go when you steer out of the lane (for example around a cyclist) or hold a key toward the kerb,
+  stay with you. The help never picks a lane, a turn, a speed or an exit, never sets the indicator
+  (it cancels after a turn as in a real car), and lets go when you steer out of the lane (for example around a cyclist) or hold a key toward the kerb,
   so the examiner judges everything you decide as before. Light is the help of 1.5.0; Off is no help.
 
 ### Fixed
