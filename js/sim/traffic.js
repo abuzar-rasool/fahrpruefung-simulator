@@ -1562,6 +1562,7 @@ function mkAb(dir, s, lane) {
   return c;
 }
 function abInit() {
+  if (MAP.info.city) return;
   for (let s = CW.s0 + 60; s < CW.s1 - 100; s += rand(110, 260) / TR.density)
     TR.ab.push(mkAb(1, s, RNG() < 0.3 ? 1 : 0));
   for (let s = CW.s0 + 60; s < CW.s1 - 100; s += rand(120, 280) / TR.density)
@@ -1569,7 +1570,7 @@ function abInit() {
 }
 function abPlayer() {
   const P = TR.player;
-  if (!P) return null;
+  if (!P || MAP.info.city) return null;
   const F = CW.local(P.x, P.z);
   if (F.s < CW.s0 || F.s > CW.s1 || F.d < CW.dMedE - 1.5 || F.d > CW.dOuterE + 2) return null;
   return { P, s: F.s, d: F.d, v: P.v, len: P.len, isPlayer: true, h: CW.localHeading(F.s, P.h) };
@@ -1588,6 +1589,7 @@ function abLaneFree(c, L, P) {
   return !(P && blocked(P));
 }
 function abStep(dt) {
+  if (MAP.info.city) return;
   const P = abPlayer();
   const pAux = P && P.d > CW.dEdgeE && P.s > CW.accel[0] - 20 && P.s < CW.accel[1] + CW.taper;
   let minE = 1e9;
