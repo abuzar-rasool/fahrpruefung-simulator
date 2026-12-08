@@ -50,7 +50,20 @@ export function polyFrame(poly, dBase) {
 }
 
 export function makeCarriageway(spec, frame = straightFrame()) {
-  return { ...spec, ...frame, limitAt: () => Infinity };
+  return { on: true, accel: null, exits: {}, limitAt: () => Infinity, levelAt: () => 0, ...spec, ...frame };
 }
 
 export const CW = makeCarriageway(COUNTRY_AUTOBAHN);
+
+export const entryS = () => (CW.accel ? CW.accel[0] : CW.exits[Object.keys(CW.exits)[0]]);
+
+export function useCarriageway(spec, frame) {
+  for (const k of Object.keys(CW)) delete CW[k];
+  Object.assign(CW, makeCarriageway(spec, frame));
+  return CW;
+}
+
+export function noCarriageway() {
+  useCarriageway(COUNTRY_AUTOBAHN);
+  CW.on = false;
+}

@@ -6,6 +6,7 @@ import { SIM } from '../../js/core/state.js';
 import { Poly } from '../../js/core/util.js';
 import { EX } from '../../js/sim/examiner.js';
 import { AP } from '../../js/sim/autopilot.js';
+import { JAM } from '../../js/sim/jam.js';
 import { P } from '../../js/sim/player.js';
 import { driveStep, startSimDrive } from '../../js/sim/drive.js';
 import { town } from './game.js';
@@ -29,10 +30,11 @@ export const CITY_GRAPH = path.join(
   'graph.json',
 );
 
-export function useCity(seed) {
+export function useCity(seed, route = 'city') {
   setCityGraph(JSON.parse(fs.readFileSync(CITY_GRAPH, 'utf8')));
   MAP.town = 'offenbach';
   MAP.city = true;
+  MAP.cityOnly = route === 'city';
   MAP.built = false;
   return town(seed);
 }
@@ -115,6 +117,7 @@ export function driveTrace(seed, city = false) {
   const keep = SIM.opt.townStyle;
   SIM.opt.townStyle = 'auto';
   try {
+    JAM.drives = 0;
     if (city) useCity(seed);
     else {
       MAP.town = null;

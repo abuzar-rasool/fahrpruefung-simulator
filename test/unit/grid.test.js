@@ -68,12 +68,12 @@ test('locate leaves out streets on another level, such as a bridge over the stre
   const e = MAP.edgeList[5];
   const q = e.poly.at(e.len / 2);
   assert.equal(locate(q.x, q.z).e, e);
-  e.level = 1;
+  e.levels = [[0, e.len, 1]];
   try {
     assert.notEqual(locate(q.x, q.z)?.e, e);
     assert.equal(locate(q.x, q.z, 1).e, e);
   } finally {
-    delete e.level;
+    delete e.levels;
   }
 });
 
