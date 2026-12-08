@@ -421,7 +421,7 @@ Open: two city demo drives in **one** process are not identical (seed 3: 54416 v
   turners block each other inside a 12 m median, and "free" median approaches that yield to all gridlock under
   load (Q88/Q90 Odenwaldring / Waldstraße, Q522/Q464 Sprendlinger Landstraße). A real fix needs one coordinated
   signal program per pair with median storage, not yield rules. The patch of that attempt is kept outside the repo.
-- **Hybrid on `claude/offenbach-city-h4` (958081d, not merged here):** halves apart everywhere; signalled pairs
+- **Hybrid on `claude/offenbach-city-h4` (19da6e5, not merged here):** halves apart everywhere; signalled pairs
   across a median (link < 30 m, merged node ≤ 6 arms or link < 15 m) joined into one node (58 pairs). Fidelity:
   street p95 1.03 m, coverage 99.68 %, junction p95 3.30 m, recall 98.92 %, speed 99.57 %, lanes 98.18 %, signals
   86.96 / 97.24 %. City seeds 1–10: 9 clean (seed 6: `row3` / `rowH2` at q1610). Full exam seeds 1–5: 3 clean
