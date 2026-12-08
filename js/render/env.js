@@ -1407,7 +1407,7 @@ function envApply() {
   ENV.cur = { T, W, def };
   const moon = time === 'nacht';
   sun.shadow.intensity = moon ? 0 : 1;
-  SIM.shadowEvery = moon ? 0 : 1;
+  SIM.shadowEvery = moon ? 0 : W.rain > 0 || W.skyFog >= 1 ? 3 : 1;
   for (const m of ENV.cabin) m.emissive.setRGB(0.8, 0.9, 1).multiplyScalar(T.cabin || 0);
   ENV.on = !def;
   ENV.lx = 1e9;
