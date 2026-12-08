@@ -315,6 +315,34 @@ the corner fits). Browser (roads only): step median 0.2 ms, max 4.2 ms over 10 s
 road builder still computes the corner kerbs of every junction at load (about 23 s CPU), which the streaming
 renderer (step E) replaces.
 
+## Status 9 December 2026, later: city seeds 1–10 clean
+
+City demo drives, seeds 1–10 (Node, one process each): all finish (`done`), no crash, **no serious fault**, 0–9 minor
+faults (mostly lane-change indicator / shoulder check at multi-lane streets). Exam time 14.8–31 min (route
+estimate 13.3–29 min), 4.9–10.9 km. Seed 5 and the others had four causes, all at places where the city graph
+keeps separate carriageways next to merged ones:
+
+| Fault (seed) | Place | Cause | Fix (sim side, city only) |
+|---|---|---|---|
+| wrong way, lost route (5) | Q73, Odenwaldring | the two one-way halves (q116 in, q1977 out) meet in one node at a shallow angle; past the junction `locate` put the car on q116, against its direction, and the examiner dropped the plan | `locate(…, heading)`: a one-way street against the heading costs 3 m more; a point beyond a street's end gets no width credit (+3 m) |
+| red light, oncoming lane (5, 6, 7, 8, 10) | Q74, Spessartring | the one-way half q119 ends on the centre line of the merged dual q120 (median 3.4 m); the eastbound lane had to jump 3–4 m sideways in a 5 m connection, so the car hovered at the junction mouth and "entered" again from q120 (red for that group) | dual lanes ease from the split halves' lane position (`splitHalf`); no re-entry into the junction just exited from the same street within 1.5 m (`backAtExit`) |
+| kerb (5, 6, 7, 9, 10) | Q1835, Rhönstraße | 3 lanes (q2650) meet 2 lanes (q2583) at a pass node; the easing moved q2583's outer lane to the midpoint, on its kerb | eased lanes stay inside both carriageways, each lane stays out of the median and the other direction (two-arm nodes) |
+| red light, kerb (9) | Q374 | a wide junction (q2649 hw 10.85): the car on the connection was located on a neighbour arm, left the junction and re-entered from it | stay in the junction while still on the connection and more than 2 m from its end (`stillOnConn`) |
+
+**For the city-data agent** (`tools/build_city.js`, no builder change here): where a dual carriageway is merged on
+one side of a node and split into two one-way halves on the other (Q73 Odenwaldring, Q74 Spessartring), the halves
+end on the merged centre line instead of at their own lane positions; Q74 also carries a signal although it is only
+the carriageway merge (markSignals within 30 m). The sim now copes, but the geometry would be better with the halves
+ending at the carriageway they continue.
+
+Step time: the remaining code spikes were corner fits of junctions at the far end of a street next to the car
+(`edgeContact` asked `mouthExt` for both ends; now only for an end within 2 m, exact) and the bubble spawn query
+(now 12 small queries around random points of the 300–500 m ring). In isolation (load average 10–16) a drive has
+4–12 steps over 5 ms with almost no profiler samples inside (preemption); `--trace-gc` shows no GC pause over 5 ms.
+
+Open: two city demo drives in **one** process are not identical (seed 3: 54416 vs 51870 steps); fresh processes are
+(the traces). Some state leaks between city drives; not found yet.
+
 ## Next steps (in order) and what "done" means
 
 | Step | Done when (fidelity gates) |

@@ -864,12 +864,16 @@ function parkStep(P, dt) {
   }
 }
 const BUBBLE_NEAR = [];
+const BUBBLE_PICK = 40;
 function spawnInBubble(type) {
   const P = TR.player;
   if (!P) return false;
   const segs = mapGrids(MAP).segs;
-  const near = gridNear(segs, P.x, P.z, BIG_RING.far, BUBBLE_NEAR);
-  for (let k = 0; k < 12 && near.length; k++) {
+  for (let k = 0; k < 12; k++) {
+    const a = RNG() * Math.PI * 2;
+    const r = BIG_RING.near + (BIG_RING.far - BIG_RING.near) * RNG();
+    const near = gridNear(segs, P.x + Math.cos(a) * r, P.z + Math.sin(a) * r, BUBBLE_PICK, BUBBLE_NEAR);
+    if (!near.length) continue;
     const e = segs.items[near[Math.floor(RNG() * near.length)]].e;
     const idx = RNG() < 0.5 ? 0 : 1;
     const lane = type === 'bike' ? e.blane && e.blane[idx] : e.lane[idx];
@@ -1684,8 +1688,22 @@ export function laneIndex(e, idx, lat, prev) {
   return clamp(near, 0, lanes.length - 1);
 }
 
+const REENTER = 1.5;
+const CONN_KEEP = { end: 2, near: 4 };
+function stillOnConn(P, e) {
+  const c = P.jx.conn;
+  if (!MAP.info.city || !c || e === c.out || P.jx.s >= c.poly.len - CONN_KEEP.end) return false;
+  return c.poly.project(P.x, P.z).dist < CONN_KEEP.near;
+}
+function backAtExit(P, n, loc) {
+  const L = P.leftJx;
+  if (!MAP.info.city || !L || L.node !== n || L.edge !== loc.e || P.jx) return false;
+  const e = loc.e;
+  const depth = n === e.na ? e.trimA - loc.s : loc.s - (e.len - e.trimB);
+  return depth < REENTER;
+}
 export function updatePlayerNav(P) {
-  const loc = locate(P.x, P.z, 0, P.e);
+  const loc = locate(P.x, P.z, 0, P.e, MAP.info.city ? P.h : null);
   P.loc = loc;
   P.navEv = P.navEv || [];
   P.apNode = null;
@@ -1712,8 +1730,10 @@ export function updatePlayerNav(P) {
     }
   } else P.e = null;
   if (P.jx) {
+    if (onEdge && stillOnConn(P, onEdge)) onEdge = null;
     if (onEdge) {
       P.navEv.push({ type: 'exit', node: P.jx.node, inEdge: P.jx.inEdge, outEdge: onEdge, jx: P.jx });
+      if (MAP.info.city) P.leftJx = { node: P.jx.node, edge: onEdge };
       P.jx = null;
       P.lastEdge = onEdge;
     } else if (zoneNode && zoneNode !== P.jx.node) {
@@ -1722,6 +1742,7 @@ export function updatePlayerNav(P) {
       P.lastEdge = loc.e;
     }
   }
+  if (zoneNode && backAtExit(P, zoneNode, loc)) zoneNode = null;
   if (!P.jx) {
     if (zoneNode) {
       const inEdge = P.lastEdge && zoneNode.armOf[P.lastEdge.id] ? P.lastEdge : loc.e;
@@ -1783,5 +1804,6 @@ export function updatePlayerNav(P) {
       P.s = k.s;
     }
     P.conn = best;
+    if (MAP.info.city) Object.assign(P.jx, { conn: best, s: P.s });
   }
 }

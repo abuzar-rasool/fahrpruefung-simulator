@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CITY, MAP, START, cityFromSearch, pinTown } from '../../js/core/map.js';
+import { CITY, MAP, START, cityFromSearch, locate, pinTown } from '../../js/core/map.js';
 import { hyp } from '../../js/core/util.js';
 import { EX } from '../../js/sim/examiner.js';
 import { AP } from '../../js/sim/autopilot.js';
@@ -77,6 +77,37 @@ test('a minute of a city demonstration drive runs on the city streets without a 
     );
     assert.equal(EX.ab.zone, null);
     assert.ok(TR.parkBubble.edges.size > 0);
+  } finally {
+    close();
+  }
+});
+
+test('in the city a car past a junction is placed on the one-way street it drives along, not on the one against it', () => {
+  try {
+    useCity(5);
+    const e = MAP.edges.q116;
+    const out = MAP.edges.q1977;
+    assert.ok(e.oneway && out.oneway && e.nb === out.na);
+    const q = out.poly.at(8);
+    const h = Math.atan2(q.dz, q.dx);
+    assert.equal(locate(q.x, q.z, 0, out, h).e, out);
+  } finally {
+    close();
+  }
+});
+
+test('lanes eased into a narrower or split street stay on its carriageway and out of its median', () => {
+  try {
+    useCity(5);
+    for (const id of ['q2583', 'q2586', 'q2650'])
+      for (const e of [MAP.edges[id]])
+        for (const ln of e.lanes.flat())
+          for (let s = 0; s <= ln.len; s += 2) {
+            const q = ln.at(s);
+            const d = Math.abs(e.poly.project(q.x, q.z).d);
+            assert.ok(d <= e.hw - e.lw / 2 + 0.01, `${id} lane at ${d.toFixed(2)} m, kerb at ${e.hw}`);
+            assert.ok(d >= e.cs / 2 + e.lw / 2 - 0.01, `${id} lane at ${d.toFixed(2)} m in the median`);
+          }
   } finally {
     close();
   }
