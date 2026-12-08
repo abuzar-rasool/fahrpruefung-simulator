@@ -1,96 +1,44 @@
 import * as THREE from 'three';
-import { illuminanceToScene } from './light.js';
-import { MODELS_PROPS } from '../data/models_props.js';
 import { TAU, hyp, mulberry32 } from '../core/util.js';
 import { MAP, kerbFree, realTown } from '../core/map.js';
 import { CW } from '../core/carriageway.js';
-import { listGrid, listNear } from '../core/grid.js';
 import { addDrive } from '../core/kerbs.js';
 import { TR, setKerbCheck } from '../sim/traffic.js';
 import { OBST } from '../sim/examiner.js';
 import { Batch, VR, W3, vehStyle, wr } from './world.js';
-import { clipLine, discGrid, parkLots, partBoxes, polygonSet, roadsClear, yardLamps } from './placement.js';
+import { discGrid, parkLots, partBoxes, roadsClear } from './placement.js';
 import { P } from '../sim/player.js';
 import { camera, carGroup, scene } from './view.js';
+import { frontGarden, realFronts } from './fronts.js';
+import { siteModel } from './site.js';
+import { PROPS, propMaterials, propsLoad } from './props.js';
+import { WIND, makeTrees, treesBake, treesBuild, treesUpdate } from './trees.js';
+import {
+  SHOPS,
+  claddingTile,
+  hedgeTexture,
+  roofTile,
+  shopGlowTile,
+  shopSigns,
+  signTexture,
+  shopTile,
+  tileTexture,
+  windowGlowTile,
+  windowTile,
+  wireTexture,
+} from './textures.js';
+import {
+  GeoB,
+  LOOKS,
+  ROOF_COLOURS,
+  WALL_COLOURS,
+  groundAreas,
+  groundLines,
+  lod2Set,
+  meshPart,
+  wallSeed,
+} from './lod2mesh.js';
 
-class GeoB {
-  constructor() {
-    this.useSeed = false;
-    this.pos = [];
-    this.uv = [];
-    this.col = [];
-    this.idx = [];
-    this.n = 0;
-    this.c = new THREE.Color();
-    this.sd = [];
-    this.seed = 0;
-  }
-  v(p, u, w) {
-    this.pos.push(p[0], p[1], p[2]);
-    this.uv.push(u, w);
-    this.col.push(this.c.r, this.c.g, this.c.b);
-    this.sd.push(this.seed);
-    return this.n++;
-  }
-  color(hex, k) {
-    this.c.setHex(hex);
-    if (k) this.c.multiplyScalar(k);
-    return this;
-  }
-  quad(a, b, c, d, u, w) {
-    u = u == null ? 1 : u;
-    w = w == null ? 1 : w;
-    const i = this.v(a, 0, 0);
-    this.v(b, u, 0);
-    this.v(c, u, w);
-    this.v(d, 0, w);
-    this.idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
-  }
-  quadUV(a, b, c, d, u0, v0, u1, v1) {
-    const i = this.v(a, u0, v0);
-    this.v(b, u1, v0);
-    this.v(c, u1, v1);
-    this.v(d, u0, v1);
-    this.idx.push(i, i + 1, i + 2, i, i + 2, i + 3);
-  }
-  tri(a, b, c) {
-    const i = this.v(a, 0, 0);
-    this.v(b, 1, 0);
-    this.v(c, 0.5, 1);
-    this.idx.push(i, i + 1, i + 2);
-  }
-  box(P, la0, la1, lf0, lf1, y0, y1) {
-    const p = (a, f, y) => P(a, f, y);
-    this.quad(p(la0, lf1, y0), p(la1, lf1, y0), p(la1, lf1, y1), p(la0, lf1, y1));
-    this.quad(p(la1, lf0, y0), p(la0, lf0, y0), p(la0, lf0, y1), p(la1, lf0, y1));
-    this.quad(p(la0, lf0, y0), p(la0, lf1, y0), p(la0, lf1, y1), p(la0, lf0, y1));
-    this.quad(p(la1, lf1, y0), p(la1, lf0, y0), p(la1, lf0, y1), p(la1, lf1, y1));
-    this.quad(p(la0, lf1, y1), p(la1, lf1, y1), p(la1, lf0, y1), p(la0, lf0, y1));
-  }
-  mesh(mat) {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
-    g.setIndex(this.idx);
-    g.computeVertexNormals();
-    if (this.useSeed) g.setAttribute('envSeed', new THREE.Float32BufferAttribute(this.sd, 1));
-    const m = new THREE.Mesh(g, mat);
-    m.castShadow = true;
-    m.receiveShadow = true;
-    return m;
-  }
-}
-
-function tileTexture(draw, size) {
-  const c = document.createElement('canvas');
-  c.width = c.height = size || 256;
-  draw(c.getContext('2d'));
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.anisotropy = 8;
-  return t;
-}
 function delineatorMesh(count) {
   const b = new GeoB();
   const halfWidth = 0.065;
@@ -156,846 +104,6 @@ function propBlocks(placements, triangles) {
   return blocks.values();
 }
 
-function windowTile(style) {
-  const t = tileTexture((g) => {
-    const r = mulberry32(style === 'shutter' ? 3 : style === 'brick' ? 8 : 4);
-    if (style === 'brick') {
-      g.fillStyle = '#b8b0a6';
-      g.fillRect(0, 0, 512, 512);
-      for (let y = 0; y < 512; y += 9)
-        for (let x = -((y / 9) % 2) * 11; x < 512; x += 22) {
-          const v = 0.75 + r() * 0.3;
-          const h = r() < 0.08 ? 0.75 : 1;
-          g.fillStyle = 'rgb(' + Math.round(168 * v * h) + ',' + Math.round(78 * v) + ',' + Math.round(58 * v) + ')';
-          g.fillRect(x + 1, y + 1, 20, 7);
-        }
-    } else {
-      g.fillStyle = '#f6f4ef';
-      g.fillRect(0, 0, 512, 512);
-      for (let i = 0; i < 3600; i++) {
-        g.fillStyle = 'rgba(0,0,0,' + r() * 0.035 + ')';
-        g.fillRect(r() * 512, r() * 512, 3, 3);
-      }
-      for (let i = 0; i < 40; i++) {
-        g.fillStyle = 'rgba(80,70,50,' + r() * 0.03 + ')';
-        g.fillRect(r() * 512, r() * 512, 4 + r() * 30, 30 + r() * 120);
-      }
-    }
-    for (let ty = 0; ty < 2; ty++)
-      for (let tx = 0; tx < 2; tx++) {
-        const ox = tx * 256;
-        const oy = ty * 256;
-        const k = ty * 2 + tx;
-        g.fillStyle = 'rgba(255,255,255,0.35)';
-        g.fillRect(ox, oy + 244, 256, 5);
-        g.fillStyle = 'rgba(0,0,0,0.10)';
-        g.fillRect(ox, oy + 249, 256, 3);
-        g.fillStyle = 'rgba(0,0,0,0.05)';
-        g.fillRect(ox, oy + 252, 256, 4);
-        const x = ox + 78;
-        const y = oy + 56;
-        const w = 100;
-        const h = 128;
-        if (style === 'shutter') {
-          g.fillStyle = '#5b7a5e';
-          g.fillRect(x - 44, y - 2, 40, h + 4);
-          g.fillRect(x + w + 4, y - 2, 40, h + 4);
-          g.fillStyle = 'rgba(0,0,0,0.18)';
-          for (let q = 0; q < 9; q++) {
-            g.fillRect(x - 44, y + 8 + q * 14, 40, 2);
-            g.fillRect(x + w + 4, y + 8 + q * 14, 40, 2);
-          }
-        }
-        g.fillStyle = style === 'brick' ? '#d9d2c6' : '#e4e0d6';
-        g.fillRect(x - 8, y - 8, w + 16, h + 16);
-        g.fillStyle = '#fbfaf7';
-        g.fillRect(x - 3, y - 3, w + 6, h + 6);
-        const gr = g.createLinearGradient(x, y, x + w, y + h);
-        gr.addColorStop(0, '#7d98ad');
-        gr.addColorStop(0.45, '#3b5062');
-        gr.addColorStop(1, '#27323d');
-        g.fillStyle = gr;
-        g.fillRect(x, y, w, h);
-        {
-          const sh = g.createLinearGradient(0, y, 0, y + 16);
-          sh.addColorStop(0, 'rgba(0,0,0,0.45)');
-          sh.addColorStop(1, 'rgba(0,0,0,0)');
-          g.fillStyle = sh;
-          g.fillRect(x, y, w, 16);
-          const sv = g.createLinearGradient(x, 0, x + 11, 0);
-          sv.addColorStop(0, 'rgba(0,0,0,0.35)');
-          sv.addColorStop(1, 'rgba(0,0,0,0)');
-          g.fillStyle = sv;
-          g.fillRect(x, y, 11, h);
-        }
-        if (k === 1) {
-          g.fillStyle = 'rgba(240,236,226,0.55)';
-          g.fillRect(x, y, 22, h);
-          g.fillRect(x + w - 22, y, 22, h);
-        }
-        if (k === 2) {
-          g.fillStyle = 'rgba(60,90,50,0.8)';
-          g.beginPath();
-          g.arc(x + 22, y + h - 14, 14, 0, TAU);
-          g.fill();
-        }
-        g.save();
-        g.beginPath();
-        g.rect(x, y, w, h);
-        g.clip();
-        const sill = y + h * (0.75 - k * 0.05);
-        g.fillStyle = 'rgba(34,49,55,0.38)';
-        g.beginPath();
-        g.moveTo(x - 2, sill + h);
-        g.lineTo(x - 2, sill - 9);
-        g.lineTo(x + 23, sill - 23);
-        g.lineTo(x + 49, sill - 11);
-        g.lineTo(x + 49, sill - 4);
-        g.lineTo(x + 71, sill - 4);
-        g.lineTo(x + 88, sill - 16);
-        g.lineTo(x + w + 2, sill - 10);
-        g.lineTo(x + w + 2, sill + h);
-        g.fill();
-        for (let floor = 0; floor < 2; floor++) {
-          for (let bay = 0; bay < 6; bay++) {
-            g.fillStyle = 'rgba(135,151,155,0.24)';
-            g.fillRect(x + 4 + bay * 17, sill + 4 + floor * 15, 6, 8);
-          }
-        }
-        if (k === 1) {
-          for (const side of [x + 2, x + w - 20]) {
-            for (let fold = 0; fold < 4; fold++) {
-              g.fillStyle = fold % 2 ? 'rgba(107,100,94,0.22)' : 'rgba(254,249,229,0.25)';
-              g.fillRect(side + fold * 5, y, 3, h);
-            }
-          }
-        }
-        g.restore();
-        const down = [0.1, 0.45, 0, 0.8][k] * (style === 'shutter' ? 0 : 1);
-        if (down > 0) {
-          g.fillStyle = '#d8d4cc';
-          g.fillRect(x, y, w, h * down);
-          g.fillStyle = 'rgba(0,0,0,0.12)';
-          for (let q = 4; q < h * down; q += 5) g.fillRect(x, y + q, w, 1);
-        }
-        g.fillStyle = 'rgba(235,228,210,0.5)';
-        g.fillRect(x, y, w, 6);
-        g.fillStyle = '#fbfaf7';
-        g.fillRect(x + w / 2 - 3, y, 6, h);
-        if (k !== 3) g.fillRect(x, y + 40, w, 5);
-        g.fillStyle = '#cfcabf';
-        g.fillRect(x - 12, y + h + 6, w + 24, 9);
-        g.fillStyle = 'rgba(0,0,0,0.16)';
-        g.fillRect(x - 10, y + h + 15, w + 20, 5);
-        if (k === 0 && style !== 'brick') {
-          g.fillStyle = '#b9483a';
-          for (let q = 0; q < 7; q++) {
-            g.beginPath();
-            g.arc(x + 8 + q * 14, y + h + 4, 5, 0, TAU);
-            g.fill();
-          }
-          g.fillStyle = '#6f5440';
-          g.fillRect(x - 4, y + h + 4, w + 8, 8);
-        }
-      }
-  }, 512);
-  t.fx = style;
-  return t;
-}
-function shopTile() {
-  return tileTexture((g) => {
-    g.fillStyle = '#efece5';
-    g.fillRect(0, 0, 256, 256);
-    g.fillStyle = '#ffffff';
-    g.fillRect(0, 0, 256, 52);
-    g.fillStyle = 'rgba(0,0,0,0.12)';
-    g.fillRect(0, 50, 256, 5);
-    g.fillStyle = '#2c3136';
-    g.fillRect(10, 62, 236, 170);
-    const gr = g.createLinearGradient(0, 62, 256, 232);
-    gr.addColorStop(0, '#7f9cb0');
-    gr.addColorStop(0.5, '#3f5466');
-    gr.addColorStop(1, '#232c34');
-    g.fillStyle = gr;
-    g.fillRect(16, 68, 224, 158);
-    g.fillStyle = '#454341';
-    g.fillRect(39, 86, 177, 111);
-    g.fillStyle = '#67615b';
-    g.beginPath();
-    g.moveTo(16, 68);
-    g.lineTo(240, 68);
-    g.lineTo(216, 86);
-    g.lineTo(39, 86);
-    g.fill();
-    g.fillStyle = '#c5bba7';
-    g.fillRect(50, 80, 44, 2);
-    g.fillRect(153, 80, 42, 2);
-    const r = mulberry32(17);
-    const packaging = ['#b29e83', '#756855', '#979083', '#6c766c', '#996d59'];
-    for (const shelf of [132, 166]) {
-      for (let x = 44; x < 204;) {
-        const width = 4 + Math.floor(r() * 8);
-        const height = 8 + Math.floor(r() * 11);
-        g.fillStyle = packaging[Math.floor(r() * packaging.length)];
-        g.fillRect(x, shelf - height, width, height);
-        g.fillStyle = 'rgba(246,236,212,.38)';
-        g.fillRect(x + 1, shelf - height * 0.6, width - 2, 3);
-        x += width + 1 + Math.floor(r() * 4);
-      }
-      g.fillStyle = '#302f2b';
-      g.fillRect(40, shelf, 174, 4);
-    }
-    const reflection = g.createLinearGradient(0, 68, 0, 205);
-    reflection.addColorStop(0, 'rgba(163,184,197,.47)');
-    reflection.addColorStop(0.55, 'rgba(97,120,130,.24)');
-    reflection.addColorStop(1, 'rgba(60,71,73,.12)');
-    g.fillStyle = reflection;
-    g.fillRect(16, 68, 224, 158);
-    g.fillStyle = 'rgba(255,255,255,0.045)';
-    g.beginPath();
-    g.moveTo(16, 190);
-    g.lineTo(150, 68);
-    g.lineTo(200, 68);
-    g.lineTo(16, 226);
-    g.fill();
-    g.fillStyle = 'rgba(250,240,210,0.18)';
-    g.fillRect(16, 150, 224, 76);
-    g.fillStyle = '#383f42';
-    g.fillRect(16, 97, 224, 4);
-    g.fillRect(125, 68, 5, 158);
-    g.fillStyle = '#818788';
-    g.fillRect(126, 68, 1, 158);
-    {
-      const sh = g.createLinearGradient(0, 68, 0, 104);
-      sh.addColorStop(0, 'rgba(0,0,0,0.5)');
-      sh.addColorStop(1, 'rgba(0,0,0,0)');
-      g.fillStyle = sh;
-      g.fillRect(16, 68, 224, 36);
-      g.fillStyle = 'rgba(0,0,0,0.3)';
-      g.fillRect(16, 68, 5, 158);
-    }
-    g.fillStyle = '#8f8a80';
-    g.fillRect(0, 234, 256, 22);
-  });
-}
-function roofTile() {
-  const t = tileTexture((g) => {
-    g.fillStyle = '#ffffff';
-    g.fillRect(0, 0, 256, 256);
-    const r = mulberry32(31);
-    for (let y = 0; y < 8; y++) {
-      g.fillStyle = 'rgba(0,0,0,0.22)';
-      g.fillRect(0, y * 32 + 27, 256, 5);
-      for (let x = 0; x < 8; x++) {
-        g.fillStyle = 'rgba(0,0,0,' + (0.04 + ((x * 7 + y * 3) % 5) * 0.025 + r() * 0.03) + ')';
-        g.fillRect(x * 32 + (y % 2) * 16, y * 32, 30, 27);
-      }
-    }
-    for (let i = 0; i < 30; i++) {
-      g.fillStyle = 'rgba(70,80,40,' + r() * 0.08 + ')';
-      g.fillRect(r() * 256, r() * 256, 10 + r() * 30, 6 + r() * 10);
-    }
-  });
-  t.fx = 'roof';
-  return t;
-}
-function corners(a) {
-  const out = [];
-  for (let i = 0; i + 2 < a.length; i += 3) out.push([a[i], a[i + 1], a[i + 2]]);
-  return out;
-}
-function facing(p) {
-  const n = { x: 0, y: 0, z: 0 };
-  for (let i = 0; i < p.length; i++) {
-    const a = p[i];
-    const b = p[(i + 1) % p.length];
-    n.x += (a[1] - b[1]) * (a[2] + b[2]);
-    n.y += (a[2] - b[2]) * (a[0] + b[0]);
-    n.z += (a[0] - b[0]) * (a[1] + b[1]);
-  }
-  const L = Math.hypot(n.x, n.y, n.z) || 1;
-  return { x: n.x / L, y: Math.abs(n.y / L), z: n.z / L };
-}
-function fill(g, p, flat, uv) {
-  const faces = THREE.ShapeUtils.triangulateShape(
-    flat.map(([a, b]) => new THREE.Vector2(a, b)),
-    [],
-  );
-  const base = g.n;
-  p.forEach((q, i) => g.v(q, uv[i][0], uv[i][1]));
-  for (const f of faces) g.idx.push(base + f[0], base + f[1], base + f[2]);
-}
-function claddingTile() {
-  const t = tileTexture((g) => {
-    g.fillStyle = '#ffffff';
-    g.fillRect(0, 0, 256, 256);
-    for (let x = 0; x < 256; x += 64) {
-      g.fillStyle = 'rgba(0,0,0,0.22)';
-      g.fillRect(x, 0, 10, 256);
-      g.fillStyle = 'rgba(255,255,255,0.6)';
-      g.fillRect(x + 10, 0, 4, 256);
-      g.fillStyle = 'rgba(0,0,0,0.08)';
-      g.fillRect(x + 34, 0, 18, 256);
-    }
-  });
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-function signTexture(text) {
-  const c = document.createElement('canvas');
-  c.width = 1024;
-  c.height = 96;
-  const g = c.getContext('2d');
-  g.fillStyle = '#2f6f78';
-  g.fillRect(0, 0, 1024, 96);
-  g.fillStyle = '#ffffff';
-  g.font = 'bold 60px Arial';
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.fillText(text, 512, 52);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  return t;
-}
-function wallSeed(b, a, f) {
-  const s = Math.sin(b.x * 12.9898 + b.z * 78.233 + a * 3.17 + f * 7.71) * 43758.5453;
-  return s - Math.floor(s);
-}
-function windowGlowTile(style) {
-  return tileTexture((g) => {
-    g.fillStyle = '#000';
-    g.fillRect(0, 0, 512, 512);
-    for (let ty = 0; ty < 2; ty++)
-      for (let tx = 0; tx < 2; tx++) {
-        const ox = tx * 256;
-        const oy = ty * 256;
-        const k = ty * 2 + tx;
-        const x = ox + 78;
-        const y = oy + 56;
-        const w = 100;
-        const h = 128;
-        const gr = g.createLinearGradient(x, y, x, y + h);
-        gr.addColorStop(0, '#fff3d2');
-        gr.addColorStop(0.5, '#f1d9a6');
-        gr.addColorStop(1, '#b89868');
-        g.fillStyle = gr;
-        g.fillRect(x, y, w, h);
-        const rg = g.createRadialGradient(x + w * (k % 2 ? 0.3 : 0.65), y + 26, 2, x + w / 2, y + 30, 60);
-        rg.addColorStop(0, 'rgba(255,255,240,0.9)');
-        rg.addColorStop(1, 'rgba(255,255,240,0)');
-        g.fillStyle = rg;
-        g.fillRect(x, y, w, h);
-        g.fillStyle = 'rgba(40,28,18,0.55)';
-        g.fillRect(x + (k === 3 ? 10 : 56), y + h - 40, 34, 40);
-        if (k === 0) g.fillRect(x + 8, y + h - 62, 20, 62);
-        if (k === 1) {
-          g.fillStyle = 'rgba(255,236,200,0.75)';
-          g.fillRect(x, y, 22, h);
-          g.fillRect(x + w - 22, y, 22, h);
-        }
-        if (k === 2) {
-          g.fillStyle = 'rgba(10,25,8,0.85)';
-          g.beginPath();
-          g.arc(x + 22, y + h - 14, 14, 0, TAU);
-          g.fill();
-        }
-        const down = [0.1, 0.45, 0, 0.8][k] * (style === 'shutter' ? 0 : 1);
-        g.fillStyle = '#000';
-        if (down > 0) g.fillRect(x, y, w, h * down);
-        g.fillRect(x + w / 2 - 3, y, 6, h);
-        if (k !== 3) g.fillRect(x, y + 40, w, 5);
-      }
-  }, 512);
-}
-function shopGlowTile() {
-  return tileTexture((g) => {
-    g.fillStyle = '#000';
-    g.fillRect(0, 0, 256, 256);
-    const gr = g.createLinearGradient(0, 68, 0, 226);
-    gr.addColorStop(0, '#fff6dc');
-    gr.addColorStop(1, '#d9c7a0');
-    g.fillStyle = gr;
-    g.fillRect(16, 68, 224, 158);
-    const r = mulberry32(17);
-    for (let s = 0; s < 3; s++) {
-      g.fillStyle = 'rgba(60,45,30,0.5)';
-      g.fillRect(16, 130 + s * 30, 224, 3);
-      for (let i = 0; i < 12; i++) {
-        g.fillStyle = 'hsla(' + Math.floor(r() * 360) + ',55%,45%,0.7)';
-        g.fillRect(20 + r() * 210, 108 + s * 30, 8 + r() * 10, 20);
-      }
-    }
-    g.fillStyle = '#000';
-    g.fillRect(126, 68, 4, 158);
-  });
-}
-const SHOPS = [
-  ['Bäckerei', '#f3e3b0', '#5a3315'],
-  ['Friseur', '#1f2a36', '#f2f2f2'],
-  ['Blumen', '#2f6b46', '#ffffff'],
-  ['Döner', '#c0392b', '#fff4d6'],
-  ['Optik', '#ffffff', '#20456e'],
-  ['Café', '#3b2a22', '#f0d9b5'],
-  ['Kiosk', '#f2c200', '#1a1a1a'],
-  ['Metzgerei', '#8e1f1f', '#ffffff'],
-  ['Eiscafé', '#e9f4f7', '#d05a8a'],
-  ['Bücher', '#20304a', '#f0e6c8'],
-  ['Reisebüro', '#0b6aa8', '#ffffff'],
-  ['Apotheke', '#ffffff', '#c41e2a'],
-  ['Handy-Shop', '#111111', '#4fd1ff'],
-  ['Getränke', '#2d5c88', '#ffffff'],
-  ['Schuhe', '#efe7da', '#333333'],
-  ['Pizzeria', '#2f7a3d', '#ffffff'],
-];
-function shopSigns() {
-  const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 1024;
-  const g = c.getContext('2d');
-  SHOPS.forEach((s, i) => {
-    const y = i * 64;
-    g.fillStyle = s[1];
-    g.fillRect(0, y, 512, 64);
-    g.fillStyle = 'rgba(0,0,0,0.25)';
-    g.fillRect(0, y + 60, 512, 4);
-    g.fillStyle = s[2];
-    g.font = (i % 3 === 0 ? 'italic ' : '') + 'bold 44px ' + (i % 2 ? 'Arial' : 'Georgia');
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText(s[0], 256, y + 33);
-  });
-  const t = new THREE.CanvasTexture(c);
-  t.anisotropy = 8;
-  return t;
-}
-
-const PROPS = { geo: {}, ready: false };
-function propsLoad() {
-  if (PROPS.ready) return PROPS.geo;
-  PROPS.ready = true;
-
-  const lin = (c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
-  const LUT = new Float32Array(256);
-  for (let i = 0; i < 256; i++) LUT[i] = lin(i / 255);
-  for (const key in MODELS_PROPS) {
-    try {
-      const s = atob(MODELS_PROPS[key]);
-      const u = new Uint8Array(s.length);
-      for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
-      const dv = new DataView(u.buffer);
-      const jl = dv.getUint32(12, true);
-      const J = JSON.parse(new TextDecoder().decode(u.subarray(20, 20 + jl)));
-      const bo = 20 + jl + 8;
-      const read = (ai) => {
-        const a = J.accessors[ai];
-        const v = J.bufferViews[a.bufferView];
-        const n = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }[a.type];
-        const T = { 5126: Float32Array, 5125: Uint32Array, 5123: Uint16Array, 5122: Int16Array, 5121: Uint8Array }[
-          a.componentType
-        ];
-        const es = T.BYTES_PER_ELEMENT;
-        const st = (v.byteStride || es * n) / es;
-        const src = new T(u.buffer, bo + (v.byteOffset || 0) + (a.byteOffset || 0), (a.count - 1) * st + n);
-        return { src, st, n, count: a.count, norm: !!a.normalized, ct: a.componentType };
-      };
-      for (const nd of J.nodes) {
-        if (nd.mesh == null) continue;
-        const me = J.meshes[nd.mesh];
-        const pr = me.primitives[0];
-        const at = pr.attributes;
-        const sc = nd.scale ? nd.scale[0] : 1;
-        const g = new THREE.BufferGeometry();
-        const P = read(at.POSITION);
-        const pos = new Float32Array(P.count * 3);
-        for (let i = 0; i < P.count; i++) for (let k = 0; k < 3; k++) pos[i * 3 + k] = P.src[i * P.st + k] * sc;
-        g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-        if (at.COLOR_0 != null) {
-          const C = read(at.COLOR_0);
-          const col = new Float32Array(C.count * 3);
-          for (let i = 0; i < C.count; i++)
-            for (let k = 0; k < 3; k++)
-              col[i * 3 + k] =
-                C.ct === 5121 ? LUT[C.src[i * C.st + k]] : C.src[i * C.st + k] / (C.ct === 5123 ? 65535 : 1);
-          g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-        }
-        if (at.TEXCOORD_0 != null) {
-          const U = read(at.TEXCOORD_0);
-          const uv = new Float32Array(U.count * 2);
-          const d = U.norm ? 65535 : 1;
-          for (let i = 0; i < U.count; i++) {
-            uv[i * 2] = U.src[i * U.st] / d;
-            uv[i * 2 + 1] = 1 - U.src[i * U.st + 1] / d;
-          }
-          g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-        }
-        const I = read(pr.indices);
-        g.setIndex(new THREE.BufferAttribute(I.ct === 5125 ? new Uint32Array(I.src) : new Uint16Array(I.src), 1));
-        if (/_leaf$/.test(me.name)) {
-          g.computeBoundingBox();
-          const bb = g.boundingBox;
-          const c = new THREE.Vector3();
-          const q = new THREE.Vector3();
-          const nn = new Float32Array(P.count * 3);
-          bb.getCenter(c);
-          c.y = bb.min.y + (bb.max.y - bb.min.y) * 0.45;
-          for (let i = 0; i < P.count; i++) {
-            q.set(pos[i * 3] - c.x, (pos[i * 3 + 1] - c.y) * 0.8, pos[i * 3 + 2] - c.z).normalize();
-            q.y += 0.35;
-            q.normalize();
-            nn[i * 3] = q.x;
-            nn[i * 3 + 1] = q.y;
-            nn[i * 3 + 2] = q.z;
-          }
-          g.setAttribute('normal', new THREE.BufferAttribute(nn, 3));
-        } else g.computeVertexNormals();
-        g.computeBoundingBox();
-        g.computeBoundingSphere();
-        PROPS.geo[me.name] = g;
-      }
-    } catch (e) {
-      console.warn('props: could not read ' + key, e);
-    }
-  }
-  return PROPS.geo;
-}
-
-function leafAtlas() {
-  const W = 1024;
-  const H = 512;
-  const c = document.createElement('canvas');
-  c.width = W;
-  c.height = H;
-  const g = c.getContext('2d');
-  const r = mulberry32(99);
-  const cells = [
-    {
-      k: 'heart',
-      col: [
-        [92, 42, 30],
-        [98, 48, 36],
-        [84, 40, 25],
-        [104, 38, 42],
-      ],
-      sz: 13,
-      n: 400,
-    },
-    {
-      k: 'birch',
-      col: [
-        [82, 50, 40],
-        [76, 52, 46],
-        [88, 45, 34],
-        [70, 55, 52],
-      ],
-      sz: 8,
-      n: 420,
-    },
-    {
-      k: 'palm',
-      col: [
-        [100, 40, 24],
-        [106, 42, 29],
-        [94, 38, 20],
-        [110, 36, 34],
-      ],
-      sz: 21,
-      n: 75,
-    },
-    {
-      k: 'fir',
-      col: [
-        [120, 28, 20],
-        [128, 30, 25],
-        [112, 26, 17],
-      ],
-      sz: 0,
-      n: 0,
-    },
-    null,
-    null,
-    null,
-    {
-      k: 'fir',
-      col: [
-        [132, 24, 23],
-        [118, 28, 19],
-        [126, 22, 27],
-      ],
-      sz: 0,
-      n: 0,
-    },
-  ];
-  const hsl = (a, dl) => 'hsl(' + a[0] + ',' + a[1] + '%,' + Math.max(5, a[2] + (dl || 0)) + '%)';
-  cells.forEach((cl, i) => {
-    if (!cl) return;
-    const ox = (i % 4) * 256;
-    const oy = Math.floor(i / 4) * 256;
-    g.save();
-    g.beginPath();
-    g.rect(ox + 2, oy + 2, 252, 252);
-    g.clip();
-    if (cl.k === 'fir') {
-      g.lineCap = 'round';
-      const twig = (x0, y0, x1, y1, L, w) => {
-        g.strokeStyle = '#4a3a2c';
-        g.lineWidth = w;
-        g.beginPath();
-        g.moveTo(x0, y0);
-        g.lineTo(x1, y1);
-        g.stroke();
-        const n = Math.floor(Math.hypot(x1 - x0, y1 - y0) / 2.2);
-        for (let k = 0; k < n; k++) {
-          const t = k / n;
-          const x = x0 + (x1 - x0) * t;
-          const y = y0 + (y1 - y0) * t;
-          const a = Math.atan2(y1 - y0, x1 - x0);
-          for (const sd of [1, -1]) {
-            const aa = a + sd * (0.9 + r() * 0.4);
-            const l = L * (0.6 + 0.4 * Math.sin(Math.PI * Math.min(1, t * 1.3))) * (0.7 + r() * 0.5);
-            g.strokeStyle = hsl(cl.col[Math.floor(r() * cl.col.length)], (r() - 0.5) * 12 + (sd > 0 ? 4 : -3));
-            g.lineWidth = 1.6;
-            g.beginPath();
-            g.moveTo(x, y);
-            g.lineTo(x + Math.cos(aa) * l, y + Math.sin(aa) * l);
-            g.stroke();
-          }
-        }
-      };
-      const cy = oy + 128;
-      for (const side of [-1, 1]) {
-        for (let b = 0; b < 22; b++) {
-          const t = b / 22;
-          const x = ox + 3 + t * 210;
-          const reach = (1 - t * 0.72) * (91 + r() * 25);
-          const tx = Math.min(ox + 250, x + 28 + reach * 0.4);
-          const ty = cy + side * reach;
-          g.fillStyle = hsl(cl.col[b % cl.col.length], 6 + r() * 7);
-          g.beginPath();
-          g.moveTo(x - 13, cy + side * 3);
-          g.quadraticCurveTo(x + 8, ty - side * 16, tx, ty);
-          g.quadraticCurveTo(tx - 7, ty - side * 27, x + 31, cy - side * 5);
-          g.fill();
-          twig(x, cy, tx, ty, 14, 2);
-        }
-      }
-      twig(ox + 6, cy, ox + 250, cy + 6, 17, 4);
-    } else {
-      g.strokeStyle = '#5a4a3a';
-      g.lineCap = 'round';
-      for (let t = 0; t < 7; t++) {
-        const a = r() * TAU;
-        g.lineWidth = 1.5 + r() * 2;
-        g.beginPath();
-        g.moveTo(ox + 128, oy + 250);
-        g.quadraticCurveTo(
-          ox + 128 + Math.cos(a) * 40,
-          oy + 160,
-          ox + 128 + Math.cos(a) * 100,
-          oy + 128 + Math.sin(a) * 90,
-        );
-        g.stroke();
-      }
-      for (let k = 0; k < cl.n; k++) {
-        const a = r() * TAU;
-        const d = Math.sqrt(r()) * 110;
-        const x = ox + 128 + Math.cos(a) * d;
-        const y = oy + 124 + Math.sin(a) * d * 0.95;
-        const hc = cl.col[Math.floor(r() * cl.col.length)];
-        const dl = (y - oy - 128) * -0.06 + (r() - 0.5) * 10;
-        const s = cl.sz * (0.75 + r() * 0.5);
-        g.save();
-        g.translate(x, y);
-        g.rotate(r() * TAU);
-        if (cl.k === 'palm') {
-          for (let f = -3; f <= 3; f++) {
-            g.save();
-            g.rotate(f * 0.38);
-            g.fillStyle = hsl(hc, dl - Math.abs(f) * 2);
-            g.beginPath();
-            g.ellipse(0, -s * (1 - Math.abs(f) * 0.12), s * 0.26, s * (1 - Math.abs(f) * 0.12), 0, 0, TAU);
-            g.fill();
-            g.strokeStyle = hsl(hc, dl + 10);
-            g.lineWidth = 0.8;
-            g.beginPath();
-            g.moveTo(0, 0);
-            g.lineTo(0, -s * 1.8);
-            g.stroke();
-            g.restore();
-          }
-        } else {
-          g.fillStyle = hsl(hc, dl);
-          g.beginPath();
-          if (cl.k === 'heart') {
-            g.moveTo(0, s * 0.9);
-            g.bezierCurveTo(s * 1.1, s * 0.2, s * 0.8, -s * 0.9, 0, -s * 0.5);
-            g.bezierCurveTo(-s * 0.8, -s * 0.9, -s * 1.1, s * 0.2, 0, s * 0.9);
-          } else {
-            g.moveTo(0, -s);
-            g.lineTo(s * 0.6, s * 0.1);
-            g.lineTo(0, s * 0.8);
-            g.lineTo(-s * 0.6, s * 0.1);
-            g.closePath();
-          }
-          g.fill();
-          g.strokeStyle = hsl(hc, dl + 12);
-          g.lineWidth = 0.9;
-          g.beginPath();
-          g.moveTo(0, s * 0.8);
-          g.lineTo(0, -s * 0.5);
-          g.stroke();
-        }
-        g.restore();
-      }
-    }
-    g.restore();
-  });
-  const im = g.getImageData(0, 0, W, H).data;
-  const out = new Uint8Array(W * H * 4);
-  for (let y = 0; y < H; y++)
-    for (let x = 0; x < W; x++) {
-      const s = ((H - 1 - y) * W + x) * 4;
-      const d = (y * W + x) * 4;
-      const a = im[s + 3];
-      if (a > 8) {
-        out[d] = im[s];
-        out[d + 1] = im[s + 1];
-        out[d + 2] = im[s + 2];
-        out[d + 3] = a;
-      } else {
-        out[d] = 62;
-        out[d + 1] = 86;
-        out[d + 2] = 40;
-        out[d + 3] = 0;
-      }
-    }
-  const t = new THREE.DataTexture(out, W, H, THREE.RGBAFormat);
-  t.generateMipmaps = true;
-  t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.magFilter = THREE.LinearFilter;
-  t.anisotropy = 4;
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.needsUpdate = true;
-  return t;
-}
-function barkTexture() {
-  const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 256;
-  const g = c.getContext('2d');
-  const r = mulberry32(5);
-  g.fillStyle = '#c8c8c8';
-  g.fillRect(0, 0, 128, 256);
-  for (let i = 0; i < 70; i++) {
-    const x = r() * 128;
-    const w = 2 + r() * 5;
-    const v = Math.round(90 + r() * 70);
-    g.fillStyle = 'rgb(' + v + ',' + v + ',' + v + ')';
-    let y = r() * 256;
-    for (let k = 0; k < 8; k++) {
-      g.fillRect(x + Math.sin(y * 0.05) * 3, y, w, 10 + r() * 20);
-      y = (y + 12 + r() * 20) % 256;
-    }
-  }
-  for (let i = 0; i < 400; i++) {
-    const v = Math.round(160 + r() * 90);
-    g.fillStyle = 'rgb(' + v + ',' + v + ',' + v + ')';
-    g.fillRect(r() * 128, r() * 256, 2, 2);
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.fx = 'bark';
-  return t;
-}
-function wireTexture() {
-  const t = tileTexture((g) => {
-    g.fillStyle = '#3a4239';
-    for (let x = 0; x < 64; x += 8) g.fillRect(x, 0, 2, 64);
-    for (let y = 0; y < 64; y += 16) g.fillRect(0, y, 64, 2);
-  }, 64);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-function hedgeTexture() {
-  return tileTexture((g) => {
-    const r = mulberry32(21);
-    g.fillStyle = '#233b1c';
-    g.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 2400; i++) {
-      const x = r() * 256;
-      const y = r() * 256;
-      const s = 3 + r() * 5;
-      const l = 18 + r() * 22 + (r() < 0.1 ? 10 : 0);
-      g.fillStyle = 'hsl(' + (88 + r() * 24) + ',' + (35 + r() * 20) + '%,' + l + '%)';
-      for (const dx of [-256, 0, 256])
-        for (const dy of [-256, 0, 256]) {
-          g.save();
-          g.translate(x + dx, y + dy);
-          g.rotate(r() * TAU);
-          g.beginPath();
-          g.ellipse(0, 0, s, s * 0.55, 0, 0, TAU);
-          g.fill();
-          g.restore();
-        }
-    }
-  });
-}
-function posterTexture(n, w, h, seed) {
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  const g = c.getContext('2d');
-  const r = mulberry32(seed);
-  const words = [
-    ['KONZERT', 'Stadthalle · Sa 20 Uhr'],
-    ['FLOHMARKT', 'Sonntag am Mainufer'],
-    ['ZIRKUS', 'Nur 3 Tage!'],
-    ['SOMMERFEST', 'Eintritt frei'],
-    ['THEATER', 'Die Räuber · Schiller'],
-    ['KINO', 'Open Air im Park'],
-    ['WAHL', 'Ihre Stimme zählt'],
-    ['JAZZ', 'Hafen 2 · Fr 21 Uhr'],
-  ];
-  const pal = [
-    '#d7263d',
-    '#1b998b',
-    '#f46036',
-    '#2e294e',
-    '#e2c044',
-    '#3a86ff',
-    '#8338ec',
-    '#ff006e',
-    '#06d6a0',
-    '#118ab2',
-  ];
-  g.fillStyle = '#e8e2d4';
-  g.fillRect(0, 0, w, h);
-  const pw = w / n;
-  for (let i = 0; i < n; i++) {
-    const x = i * pw + 3;
-    const b = pal[Math.floor(r() * pal.length)];
-    const f = pal[Math.floor(r() * pal.length)];
-    const wd = words[Math.floor(r() * words.length)];
-    g.fillStyle = b;
-    g.fillRect(x, 4, pw - 6, h - 8);
-    g.fillStyle = f;
-    if (r() < 0.6) {
-      g.beginPath();
-      g.arc(x + pw / 2, h * 0.42, pw * 0.3, 0, TAU);
-      g.fill();
-    } else g.fillRect(x + 8, h * 0.2, pw - 22, h * 0.36);
-    g.fillStyle = '#fff';
-    g.textAlign = 'center';
-    g.font = 'bold ' + Math.round(pw * 0.17) + 'px Arial';
-    g.fillText(wd[0], x + pw / 2, h * 0.74);
-    g.font = Math.round(pw * 0.085) + 'px Arial';
-    g.fillText(wd[1], x + pw / 2, h * 0.84);
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.anisotropy = 4;
-  t.wrapS = THREE.RepeatWrapping;
-  return t;
-}
 const FIELD_KINDS = ['wheat', 'rape', 'maize', 'meadow', 'plough', 'stubble'];
 function fieldTexture(kind) {
   return tileTexture((g) => {
@@ -1069,333 +177,9 @@ function fieldTexture(kind) {
   }, 512);
 }
 
-const TREES = { list: [], vars: [], imp: null, near: 55, mid: 170, lastX: 1e9, lastZ: 1e9, t: 0, mats: null };
-const TREE_VARS = ['linde0', 'linde1', 'birke0', 'birke1', 'kastanie0', 'kastanie1', 'saeule0', 'fichte0', 'fichte1'];
-function windMaterial(mat, amp) {
-  mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uWind = SCENERY.wind;
-    sh.vertexShader =
-      'uniform float uWind;\n' +
-      sh.vertexShader.replace(
-        '#include <begin_vertex>',
-        [
-          '#include <begin_vertex>',
-          '#ifdef USE_INSTANCING',
-          'float ph = instanceMatrix[3].x * 0.37 + instanceMatrix[3].z * 0.23;',
-          '#else',
-          'float ph = 0.0;',
-          '#endif',
-          'float hw = max(0.0, position.y - 2.0) * ' + amp.toFixed(4) + ';',
-          'transformed.x += sin(uWind * 1.3 + ph + position.y * 0.35) * hw + sin(uWind * 3.7 + ph * 2.0 + position.x) * hw * 0.35;',
-          'transformed.z += cos(uWind * 1.1 + ph * 1.3 + position.y * 0.3) * hw * 0.7;',
-        ].join('\n'),
-      );
-  };
-  return mat;
-}
-export const SCENERY = { wind: { value: 0 } };
+export const SCENERY = { wind: WIND };
+const TREES = makeTrees();
 
-function treesBuild(scene, geo) {
-  const T = TREES;
-  const d = new THREE.Object3D();
-  const col = new THREE.Color();
-  if (!geo.linde0_leaf) return false;
-  const leafMat = windMaterial(
-    new THREE.MeshLambertMaterial({ map: leafAtlas(), alphaTest: 0.42, side: THREE.DoubleSide, vertexColors: true }),
-    0.006,
-  );
-  const woodMat = new THREE.MeshLambertMaterial({ map: barkTexture(), vertexColors: true });
-  leafMat.userData.rt = true;
-  T.mats = { leaf: leafMat, wood: woodMat };
-  const counts = TREE_VARS.map(() => 0);
-  for (const t of T.list) counts[t.v]++;
-  T.vars = TREE_VARS.map((n, i) => {
-    const N = Math.max(1, counts[i]);
-    const mk = (g, m, cast) => {
-      const im = new THREE.InstancedMesh(g, m, N);
-      im.frustumCulled = false;
-      im.castShadow = cast;
-      im.receiveShadow = true;
-      im.count = 0;
-      scene.add(im);
-      return im;
-    };
-    const leaf = mk(geo[n + '_leaf'], leafMat, true);
-    const wood = mk(geo[n + '_wood'], woodMat, true);
-    const wood1 = mk(geo[n + '_wood1'], woodMat, true);
-    leaf.count = N;
-    for (let k = 0; k < N; k++) leaf.setColorAt(k, col.setRGB(1, 1, 1));
-    leaf.count = 0;
-    const bb = geo[n + '_leaf'].boundingBox.clone().union(geo[n + '_wood'].boundingBox);
-    return { name: n, leaf, wood, wood1, bb, S: Math.max(bb.max.y, bb.max.x - bb.min.x, bb.max.z - bb.min.z) * 1.04 };
-  });
-  for (const t of T.list) {
-    d.position.set(t.x, 0, t.z);
-    d.rotation.set(0, t.ry, 0);
-    t.crownWidth = 0.76 + 0.28 * wallSeed(t, 2, 4);
-    d.scale.set(t.k * t.crownWidth, t.k, t.k * t.crownWidth);
-    d.updateMatrix();
-    t.m = new Float32Array(16);
-    d.matrix.toArray(t.m);
-    col.setHSL(t.hue, t.sat, t.lum);
-    t.c = new Float32Array([col.r, col.g, col.b]);
-  }
-  const ig = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
-  const cell = new THREE.InstancedBufferAttribute(new Float32Array(T.list.length * 2), 2);
-  ig.setAttribute('iCell', cell);
-  const im = new THREE.MeshBasicMaterial({ alphaTest: 0.45, side: THREE.DoubleSide });
-  im.userData.rt = true;
-  im.onBeforeCompile = (sh) => {
-    sh.vertexShader =
-      'attribute vec2 iCell;\n' +
-      sh.vertexShader
-        .replace(
-          '#include <uv_vertex>',
-          '#include <uv_vertex>\nvMapUv = (uv * vec2(0.98, 0.98) + vec2(0.01, 0.0) + iCell) * 0.25;',
-        )
-        .replace(
-          '#include <begin_vertex>',
-          `#include <begin_vertex>
-       vec2 toEye = cameraPosition.xz - (modelMatrix * instanceMatrix[3]).xz;
-       vec2 right = vec2(toEye.y, -toEye.x) * inversesqrt(max(dot(toEye, toEye), 0.001));
-       transformed.xz = right * position.x;`,
-        );
-  };
-  const imp = new THREE.InstancedMesh(ig, im, T.list.length);
-  imp.frustumCulled = false;
-  imp.castShadow = false;
-  imp.receiveShadow = false;
-  scene.add(imp);
-  for (let k = 0; k < T.list.length; k++) imp.setColorAt(k, col.setRGB(1, 1, 1));
-  imp.count = 0;
-  T.imp = imp;
-  T.cell = cell;
-  return true;
-}
-export function sceneryBake(renderer) {
-  const T = TREES;
-  if (!T.imp) return;
-  const geo = PROPS.geo;
-  const rt = new THREE.WebGLRenderTarget(2048, 2048, {
-    minFilter: THREE.LinearMipmapLinearFilter,
-    magFilter: THREE.LinearFilter,
-    generateMipmaps: true,
-  });
-  rt.texture.generateMipmaps = true;
-  const sc = new THREE.Scene();
-  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
-  sc.add(new THREE.HemisphereLight(0xdfeaff, 0x5b5f4a, illuminanceToScene(30000)));
-  const sun = new THREE.DirectionalLight(0xfff0dc, illuminanceToScene(50000));
-  sun.position.set(-40, 60, 50);
-  sc.add(sun);
-  const old = {
-    tm: renderer.toneMapping,
-    cc: renderer.getClearColor(new THREE.Color()),
-    ca: renderer.getClearAlpha(),
-    ac: renderer.autoClear,
-  };
-  renderer.toneMapping = THREE.NoToneMapping;
-  renderer.setRenderTarget(rt);
-  renderer.setClearColor(0x3e5628, 0);
-  renderer.clear();
-  renderer.autoClear = false;
-  T.vars.forEach((v, i) => {
-    const grp = new THREE.Group();
-    grp.add(new THREE.Mesh(geo[v.name + '_wood'], T.mats.wood), new THREE.Mesh(geo[v.name + '_leaf'], T.mats.leaf));
-    sc.add(grp);
-    const S = v.S;
-    const cx = (i % 4) * 512;
-    const cy = Math.floor(i / 4) * 512;
-    cam.left = -S / 2;
-    cam.right = S / 2;
-    cam.bottom = 0;
-    cam.top = S;
-    cam.position.set(0, 0, 80);
-    cam.lookAt(0, 0, 0);
-    cam.position.y = 0;
-    cam.updateProjectionMatrix();
-    rt.viewport.set(cx, cy, 512, 512);
-    rt.scissor.set(cx, cy, 512, 512);
-    rt.scissorTest = true;
-    renderer.setRenderTarget(rt);
-    renderer.render(sc, cam);
-    sc.remove(grp);
-  });
-  rt.scissorTest = false;
-  renderer.setRenderTarget(null);
-  renderer.toneMapping = old.tm;
-  renderer.setClearColor(old.cc, old.ca);
-  renderer.autoClear = old.ac;
-  T.imp.material.map = rt.texture;
-  T.imp.material.needsUpdate = true;
-  T.imp.material.userData.rt = true;
-  T.rt = rt;
-  sceneryUpdate(P.x, P.z, true);
-}
-const TREE_IMP = { list: null, vars: null, n: -1, m: null, c: null, cell: null, near: [] };
-function treeImpostors(T) {
-  const I = TREE_IMP;
-  if (I.list === T.list && I.vars === T.vars && I.n === T.list.length) return I;
-  const n = T.list.length;
-  I.list = T.list;
-  I.vars = T.vars;
-  I.n = n;
-  I.m = new Float32Array(n * 16);
-  I.c = new Float32Array(n * 3);
-  I.cell = new Float32Array(n * 2);
-  T.list.forEach((t, k) => {
-    const s = T.vars[t.v].S * t.k;
-    const o = k * 16;
-    I.m[o] = s * t.crownWidth;
-    I.m[o + 5] = s;
-    I.m[o + 10] = s * t.crownWidth;
-    I.m[o + 12] = t.m[12];
-    I.m[o + 14] = t.m[14];
-    I.m[o + 15] = 1;
-    I.c.set(t.c, k * 3);
-    I.cell[k * 2] = t.v % 4;
-    I.cell[k * 2 + 1] = Math.floor(t.v / 4);
-  });
-  return I;
-}
-export function sceneryUpdate(px, pz, force) {
-  const T = TREES;
-  SCENERY.wind.value = performance.now() / 1000;
-  blobUpdate(px, pz);
-  if (!T.imp || !T.vars.length) return;
-  if (!force && hyp(px - T.lastX, pz - T.lastZ) < 8) return;
-  T.lastX = px;
-  T.lastZ = pz;
-  const n2 = T.near * T.near;
-  const m2 = T.mid * T.mid;
-  const cnt = T.vars.map(() => [0, 0, 0]);
-  const IA = T.imp.instanceMatrix.array;
-  const IC = T.imp.instanceColor.array;
-  const cell = T.cell.array;
-  const ready = !!T.imp.material.map;
-  let ni = 0;
-  const meshTree = (t) => {
-    const v = T.vars[t.v];
-    const c = cnt[t.v];
-    const dx = t.x - px;
-    const dz = t.z - pz;
-    const k = c[0]++;
-    v.leaf.instanceMatrix.array.set(t.m, k * 16);
-    v.leaf.instanceColor.array.set(t.c, k * 3);
-    if (dx * dx + dz * dz < n2) v.wood.instanceMatrix.array.set(t.m, c[1]++ * 16);
-    else v.wood1.instanceMatrix.array.set(t.m, c[2]++ * 16);
-  };
-  if (!ready) for (const t of T.list) meshTree(t);
-  else {
-    const I = treeImpostors(T);
-    let prev = 0;
-    const flush = (end) => {
-      if (end <= prev) return;
-      IA.set(I.m.subarray(prev * 16, end * 16), ni * 16);
-      IC.set(I.c.subarray(prev * 3, end * 3), ni * 3);
-      cell.set(I.cell.subarray(prev * 2, end * 2), ni * 2);
-      ni += end - prev;
-    };
-    for (const k of listNear(listGrid(T.list, 64), px, pz, T.mid, I.near)) {
-      const t = T.list[k];
-      const dx = t.x - px;
-      const dz = t.z - pz;
-      if (dx * dx + dz * dz >= m2) continue;
-      flush(k);
-      prev = k + 1;
-      meshTree(t);
-    }
-    flush(T.list.length);
-  }
-  T.vars.forEach((v, i) => {
-    const c = cnt[i];
-    v.leaf.count = c[0];
-    v.wood.count = c[1];
-    v.wood1.count = c[2];
-    for (const m of [v.leaf, v.wood, v.wood1]) {
-      m.instanceMatrix.needsUpdate = true;
-      m.visible = m.count > 0;
-    }
-    v.leaf.instanceColor.needsUpdate = true;
-  });
-  T.imp.count = ni;
-  T.imp.instanceMatrix.needsUpdate = true;
-  T.imp.instanceColor.needsUpdate = true;
-  T.cell.needsUpdate = true;
-  T.imp.visible = ni > 0;
-}
-
-const LOOKS = {
-  klein: {
-    floors: 0,
-    width: 1,
-    gap: 1,
-    front: 1,
-    shops: 0.7,
-    timber: 0,
-    flat: 0,
-    roofK: 1,
-    trees: 1,
-    walls: null,
-    roofs: null,
-  },
-  alt: {
-    floors: 1,
-    width: 0.72,
-    gap: 0.12,
-    front: 0.15,
-    shops: 0.85,
-    midShops: 0.35,
-    timber: 0.55,
-    flat: 0,
-    roofK: 1.45,
-    trees: 0.35,
-    walls: [0xf3e7cf, 0xead2a8, 0xe6c49a, 0xf4eee2, 0xd9b39c, 0xe9c4a4, 0xf0dc9c, 0xcfa98a, 0xe8d8bc],
-    roofs: [0x9a4636, 0x84392c, 0xa4533a, 0x8c3f30, 0x7a3a2c],
-  },
-  dorf: {
-    floors: -1,
-    width: 1.12,
-    gap: 2.4,
-    front: 1.9,
-    shops: 0.2,
-    timber: 0.22,
-    flat: 0,
-    roofK: 1.25,
-    trees: 2.2,
-    walls: [0xf6f2e9, 0xf3ecdc, 0xe6e1d6, 0xd8c8b0, 0xead9b6],
-    roofs: [0x84392c, 0x55555c, 0x3f4247, 0x7a4c3c],
-    brick: 0.45,
-  },
-  gewerbe: {
-    floors: -1,
-    maxFloors: 2,
-    width: 2.1,
-    gap: 1.3,
-    front: 1.7,
-    shops: 0,
-    timber: 0,
-    flat: 1,
-    roofK: 1,
-    trees: 0.3,
-    walls: [0xc9ced3, 0xb7c0c8, 0xd8dcdf, 0x9fb0bd, 0xe1e3e4, 0xa9b4bb],
-    roofs: [0x55555c],
-  },
-  vorstadt: {
-    floors: 0,
-    maxFloors: 2,
-    width: 1.05,
-    gap: 1.7,
-    front: 1.45,
-    shops: 0.35,
-    timber: 0,
-    flat: 0.65,
-    roofK: 0.8,
-    trees: 1.3,
-    walls: [0xf7f7f4, 0xeceeee, 0xe1e4e6, 0xd6d9d6, 0xf2efe8, 0xc9ccc8],
-    roofs: [0x3f4247, 0x55555c, 0x2e3134],
-  },
-};
 export function buildScenery(scene) {
   const look = LOOKS[MAP.style] || LOOKS.klein;
   const M = MAP;
@@ -1488,10 +272,8 @@ export function buildScenery(scene) {
     }
     return false;
   };
-  const wallC = look.walls || [
-    0xf3ecdc, 0xead9b6, 0xe2c79a, 0xf6f2e9, 0xd8dfe2, 0xe9c4a4, 0xd9b39c, 0xf0dc9c, 0xcdd6c4, 0xe6e1d6, 0xc9b8a4,
-  ];
-  const roofC = look.roofs || [0x9a4636, 0x84392c, 0x55555c, 0x7a4c3c, 0xa4533a, 0x3f4247];
+  const wallC = look.walls || WALL_COLOURS;
+  const roofC = look.roofs || ROOF_COLOURS;
   const doorC = [0x5a3d2b, 0x2f4a3a, 0x7a2a22, 0x2d3b55, 0xe9e6df];
   const binC = [0x3a3d40, 0x3a3d40, 0x2c5fa8, 0x6b4a2e, 0xe8c516];
   const balC = [0xe9e5dc, 0xc9d6dc, 0xd7c3a0, 0xb8c7b0, 0xf0f0ec, 0xc96f4a, 0x8aa1b5];
@@ -1594,9 +376,57 @@ export function buildScenery(scene) {
     }
   const centreEdge = M.edgeList.find((e) => e.centre && e.bay);
   const site = realSite();
-  if (site) siteModel(site, centreEdge);
-  else if (centreEdge) testCentre(centreEdge);
-  if (lod2) realFronts(lod2);
+  if (site) {
+    const sg = siteModel(
+      {
+        g: shared.plain,
+        shared,
+        blds,
+        footprints,
+        footprint,
+        obst: OBST,
+        parkTrees,
+        M,
+        realBoxes,
+        footprintFree,
+        put,
+      },
+      site,
+      centreEdge,
+    );
+    if (sg.n) {
+      const m = sg.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, map: signTexture('PRÜFSTELLE') }));
+      m.castShadow = false;
+      scene.add(m);
+    }
+  } else if (centreEdge) testCentre(centreEdge);
+  if (lod2)
+    realFronts(
+      {
+        streets: M.edgeList.filter((e) => e.town && !e.lot && e.sw),
+        realParts,
+        Gof: lod2Chunk,
+        sign: shared.sign,
+        put,
+        footprint,
+        footprintFree,
+        footprints,
+        apart,
+        nearRoad,
+        rows,
+        look,
+        doorC,
+        balC,
+        binC,
+        R2,
+        rr,
+        pick,
+        gardenTrees,
+        clampS,
+        shops: SHOPS.length,
+      },
+      lod2,
+    );
   function testCentre(e) {
     const side = e.bay.side;
     const sm = (e.bay.s0 + e.bay.s1) / 2;
@@ -1687,18 +517,7 @@ export function buildScenery(scene) {
   }
   function lod2Chunk(x, z) {
     const key = Math.floor(x / 256) + ',' + Math.floor(z / 256);
-    if (!lod2Chunks.has(key))
-      lod2Chunks.set(key, {
-        win: new GeoB(),
-        winS: new GeoB(),
-        brick: new GeoB(),
-        shop: new GeoB(),
-        roof: new GeoB(),
-        plain: new GeoB(),
-        clad: new GeoB(),
-        wire: new GeoB(),
-        hedge: new GeoB(),
-      });
+    if (!lod2Chunks.has(key)) lod2Chunks.set(key, lod2Set());
     return lod2Chunks.get(key);
   }
   function obbClear(x, z, hl, hw, c, s) {
@@ -1714,180 +533,21 @@ export function buildScenery(scene) {
     return true;
   }
   function realBuildings(data) {
-    const flatTop = [0x77797b, 0x6d7074, 0x85878a, 0x7c7b76];
-    const hallWalls = [0x9aa3aa, 0xa9ada9, 0xa39f94, 0x87929b, 0xb4b6b2, 0x929a8f, 0xb9b4a6];
-    for (const [use, [x, z, hl, hw, ang], packedWalls, packedRoofs] of data.parts) {
+    for (const rec of data.parts) {
+      const [, [x, z, hl, hw, ang]] = rec;
       const c = Math.cos(ang);
       const s = Math.sin(ang);
-      const unpack = (a) => {
-        const out = [];
-        for (let i = 0; i + 2 < a.length; i += 3) out.push(x + a[i] / 10, a[i + 1] / 10, z + a[i + 2] / 10);
-        return out;
-      };
-      const walls = packedWalls.map(unpack);
-      const roofs = packedRoofs.map(unpack);
       const G = lod2Chunk(x, z);
       blds.push({ x, z, r: Math.hypot(hl, hw) });
       footprints.push(footprint(x, z, c, s, hl * 2, hw * 2));
       if (obbClear(x, z, hl, hw, c, s)) OBST.push({ x, z, hl, hw, c, s });
-      const hash = (k) => wallSeed({ x, z }, k, 1);
-      const pickOf = (list, k) => list[Math.floor(hash(k) * list.length)];
-      if (use === 's') {
-        sitePart(walls, roofs, G);
-        continue;
-      }
-      const hall = use !== 'r' && hl * hw > 110;
-      if (hall) {
-        hallPart(walls, roofs, G, pickOf(hallWalls, 1), use === 'i' ? 0 : 9, pickOf(flatTop, 6));
-        continue;
-      }
-      const shade = 0.92 + hash(3) * 0.12;
-      const style = hash(7) < (use === 'r' ? 0.24 : 0.14) ? 'brick' : use === 'r' && hash(5) < 0.35 ? 'winS' : 'win';
-      const g = G[style];
-      const wc = style === 'brick' ? pickOf([0xffffff, 0xf2e6e0, 0xe8dcd4, 0xfff4ea], 2) : pickOf(wallC, 2);
-      g.color(wc, shade);
-      g.seed = hash(0);
-      const part = { x, z, hl, hw, c, s, use, hash, wc, shade, fronts: [] };
-      for (const w of walls) {
-        const p = corners(w);
-        const n = facing(p);
-        const h = Math.hypot(n.x, n.z) || 1;
-        const ux = -n.z / h;
-        const uz = n.x / h;
-        const t = p.map((q) => q[0] * ux + q[2] * uz);
-        const t0 = Math.min(...t);
-        const L = Math.max(0.1, Math.max(...t) - t0);
-        const nu = Math.max(1, Math.round(L / 3));
-        const tops = p.filter((q) => q[1] > 0).map((q) => q[1]);
-        const top = tops.length ? Math.min(...tops) : 3;
-        const floors = Math.max(1, Math.round((top - 0.3) / 3));
-        const fh = Math.max(2.6, (top - 0.3) / floors);
-        fill(
-          g,
-          p,
-          p.map((q, i) => [t[i], q[1]]),
-          p.map((q, i) => [(((t[i] - t0) / L) * nu) / 2, (q[1] - 0.3) / fh / 2]),
-        );
-        const foot = p.filter((q) => q[1] < 0);
-        if (foot.length !== 2 || L < 2) continue;
-        const [A, B] =
-          foot[0][0] * ux + foot[0][2] * uz <= foot[1][0] * ux + foot[1][2] * uz ? foot : [foot[1], foot[0]];
-        const ox = (n.x / h) * 0.02;
-        const oz = (n.z / h) * 0.02;
-        G.plain.color(0x8d877c, shade);
-        G.plain.quad(
-          [A[0] + ox, -0.3, A[2] + oz],
-          [B[0] + ox, -0.3, B[2] + oz],
-          [B[0] + ox, 0.32, B[2] + oz],
-          [A[0] + ox, 0.32, A[2] + oz],
-        );
-        if (L >= 4 && top >= 2.5) part.fronts.push({ A, B, nx: n.x / h, nz: n.z / h, ux, uz, L, nu, floors, fh, top });
-      }
-      if (part.fronts.length) realParts.push(part);
-      const tile = pickOf(look.roofs || roofC, 4);
-      for (const r of roofs) {
-        const p = corners(r);
-        const n = facing(p);
-        const flat = p.map((q) => [q[0], q[2]]);
-        if (n.y > 0.97) {
-          G.plain.color(pickOf(flatTop, 6), shade);
-          fill(
-            G.plain,
-            p,
-            flat,
-            p.map(() => [0, 0]),
-          );
-          G.plain.color(pickOf(wallC, 2), shade * 0.97);
-          for (let i = 0; i < p.length; i++) {
-            const a = p[i];
-            const b = p[(i + 1) % p.length];
-            G.plain.quad(a, b, [b[0], b[1] + 0.4, b[2]], [a[0], a[1] + 0.4, a[2]]);
-          }
-          continue;
-        }
-        const h = Math.hypot(n.x, n.z) || 1;
-        const dx = n.x / h;
-        const dz = n.z / h;
-        if (use === 'r' && !part.chimney && hash(9) < 0.6) {
-          part.chimney = true;
-          const v = p.reduce((m, q) => (q[1] > m[1] ? q : m), p[0]);
-          const cx = p.reduce((m, q) => m + q[0], 0) / p.length;
-          const cz = p.reduce((m, q) => m + q[2], 0) / p.length;
-          const kx = v[0] + (cx - v[0]) * 0.3;
-          const kz = v[2] + (cz - v[2]) * 0.3;
-          G.plain.color(hash(10) < 0.5 ? 0x8a4a3a : 0x6f6b66);
-          G.plain.box((a, f, y) => [kx + a, y, kz + f], -0.28, 0.28, -0.28, 0.28, v[1] - 1.2, v[1] + 0.7);
-          G.plain.color(0x3a3a3a);
-          G.plain.box((a, f, y) => [kx + a, y, kz + f], -0.33, 0.33, -0.33, 0.33, v[1] + 0.7, v[1] + 0.82);
-        }
-        G.roof.color(tile, 0.8 + 0.2 * Math.abs(dx * 0.6 + dz * 0.8));
-        fill(
-          G.roof,
-          p,
-          flat,
-          p.map((q) => [(q[0] * -dz + q[2] * dx) / 2.2, (q[0] * dx + q[2] * dz) / n.y / 1.6]),
-        );
-      }
+      const part = meshPart(G, rec, wallC, roofC);
+      if (part && part.fronts.length) realParts.push(part);
     }
     if (data.ground) realGround(data.ground);
   }
   function realGround(ground) {
-    const LEVEL = {
-      yard: [0x5c5c5a, -0.05],
-      green: [0x6c9a4c, -0.048],
-      wood: [0x4d6b38, -0.047],
-      water: [0x5b7d8f, -0.046],
-      pitch: [0x5a9442, -0.045],
-      parking: [0x54575b, -0.04],
-    };
-    const edge = { yard: 0x7d7b76, parking: 0x8e8b84 };
-    const pts = (a) => {
-      const out = [];
-      for (let i = 0; i + 1 < a.length; i += 2) out.push([a[i], a[i + 1]]);
-      return out;
-    };
-    const strip = (g, a, b, w, y) => {
-      const L = hyp(b[0] - a[0], b[1] - a[1]) || 1;
-      const rx = (-(b[1] - a[1]) / L) * (w / 2);
-      const rz = ((b[0] - a[0]) / L) * (w / 2);
-      g.quad(
-        [a[0] - rx, y, a[1] - rz],
-        [b[0] - rx, y, b[1] - rz],
-        [b[0] + rx, y, b[1] + rz],
-        [a[0] + rx, y, a[1] + rz],
-      );
-    };
-    const woods = [];
-    for (const [kind, [colour, y]] of Object.entries(LEVEL))
-      for (const flat of ground[kind] || []) {
-        const poly = pts(flat);
-        if (poly.length < 3) continue;
-        const g = lod2Chunk(poly[0][0], poly[0][1]).plain;
-        g.color(colour);
-        fill(
-          g,
-          poly.map(([x, z]) => [x, y, z]),
-          poly,
-          poly.map(() => [0, 0]),
-        );
-        if (edge[kind]) {
-          g.color(edge[kind]);
-          for (let i = 0; i < poly.length; i++) strip(g, poly[i], poly[(i + 1) % poly.length], 0.3, y + 0.004);
-        }
-        if (kind === 'wood') woods.push(poly);
-      }
-    for (const { kind, width, y } of [
-      { kind: 'service', width: 4.6, y: -0.035 },
-      { kind: 'lane', width: 3.2, y: -0.034 },
-    ])
-      for (const flat of ground[kind] || []) {
-        const line = pts(flat);
-        const g = lod2Chunk(line[0][0], line[0][1]).plain;
-        g.color(0x55585c);
-        for (let i = 1; i < line.length; i++) {
-          strip(g, line[i - 1], line[i], width, y);
-        }
-      }
+    const woods = groundAreas(lod2Chunk, ground);
     const inPoly = (x, z, poly) => {
       let c = false;
       for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -1925,519 +585,13 @@ export function buildScenery(scene) {
       const z = ground.trees[i + 1];
       if (!blds.some(x, z, 0, (o) => hyp(o.x - x, o.z - z) < o.r * 0.6)) parkTrees.push({ x, z, k: 0.85, sp: 1 });
     }
-    const run = (kind, width, draw) => {
-      const clear = roadsClear(M, width / 2 + 0.15);
-      for (const flat of ground[kind] || [])
-        for (const [a, b] of clipLine(pts(flat), clear)) {
-          const L = hyp(b[0] - a[0], b[1] - a[1]);
-          const ux = (b[0] - a[0]) / L;
-          const uz = (b[1] - a[1]) / L;
-          const H = (u, f, y) => [a[0] + ux * u - uz * f, y, a[1] + uz * u + ux * f];
-          draw(lod2Chunk(a[0], a[1]), L, H, a);
-        }
-    };
-    run('wall', 0.25, (G, L, H) => {
-      G.plain.color(0xb8b1a4);
-      G.plain.box(H, 0, L, -0.125, 0.125, 0, 1.6);
-    });
-    run('fence', 0.05, (G, L, H) => {
-      G.plain.color(0x3a4239);
-      const posts = Math.max(1, Math.round(L / 2.5));
-      for (let k = 0; k <= posts; k++) {
-        const u = (L * k) / posts;
-        G.plain.box(H, u - 0.03, u + 0.03, -0.03, 0.03, 0, 1.65);
-      }
-      G.plain.box(H, 0, L, -0.015, 0.015, 1.56, 1.6);
-      G.wire.color(0xffffff);
-      G.wire.quadUV(H(0, 0, 0.05), H(L, 0, 0.05), H(L, 0, 1.56), H(0, 0, 1.56), 0, 0.05, L, 1.56);
-    });
-    run('hedge', 0.8, (G, L, H, a) => {
-      const g = G.hedge;
-      const T = 1.25;
-      const top = 1.3;
-      const shoulder = 1.05;
-      const side = 0.4;
-      const crown = 0.26;
-      g.color(0xe6f2dc, 0.9 + wallSeed({ x: a[0], z: a[1] }, 5, 5) * 0.15);
-      for (const sd of [-1, 1]) {
-        g.quadUV(
-          H(0, sd * side, 0),
-          H(L, sd * side, 0),
-          H(L, sd * side, shoulder),
-          H(0, sd * side, shoulder),
-          0,
-          0,
-          L / T,
-          shoulder / T,
-        );
-        g.quadUV(
-          H(0, sd * side, shoulder),
-          H(L, sd * side, shoulder),
-          H(L, sd * crown, top),
-          H(0, sd * crown, top),
-          0,
-          shoulder / T,
-          L / T,
-          top / T,
-        );
-      }
-      g.quadUV(H(0, -crown, top), H(L, -crown, top), H(L, crown, top), H(0, crown, top), 0, 0, L / T, (2 * crown) / T);
-      for (const u of [0, L]) {
-        g.quadUV(
-          H(u, -side, 0),
-          H(u, side, 0),
-          H(u, side, shoulder),
-          H(u, -side, shoulder),
-          0,
-          0,
-          (2 * side) / T,
-          shoulder / T,
-        );
-        g.quadUV(
-          H(u, -side, shoulder),
-          H(u, side, shoulder),
-          H(u, crown, top),
-          H(u, -crown, top),
-          0,
-          shoulder / T,
-          (2 * side) / T,
-          top / T,
-        );
-      }
-    });
+    groundLines(lod2Chunk, ground, (width) => roadsClear(M, width / 2 + 0.15));
   }
-  function realFronts(data) {
-    const ground = data.ground || {};
-    const shops = ground.shops || [];
-    const paved = polygonSet(
-      (ground.parking || []).map((a) => {
-        const out = [];
-        for (let i = 0; i + 1 < a.length; i += 2) out.push([a[i], a[i + 1]]);
-        return out;
-      }),
-    );
-    const streets = M.edgeList.filter((e) => e.town && !e.lot && e.sw);
-    for (const part of realParts) {
-      const fronts = [];
-      for (const f of part.fronts) {
-        const mx = (f.A[0] + f.B[0]) / 2;
-        const mz = (f.A[2] + f.B[2]) / 2;
-        let best = null;
-        for (const e of streets) {
-          const bb = e.bb;
-          if (mx < bb[0] - 30 || mx > bb[1] + 30 || mz < bb[2] - 30 || mz > bb[3] + 30) continue;
-          const pr = e.poly.project(mx, mz);
-          const q = e.poly.at(pr.s);
-          const L = hyp(q.x - mx, q.z - mz) || 1;
-          const look = (f.nx * (q.x - mx) + f.nz * (q.z - mz)) / L;
-          const along = Math.abs(f.ux * q.dx + f.uz * q.dz);
-          const back = pr.dist - e.hw - e.sw;
-          if (look < 0.8 || along < 0.8 || back < -0.6 || back > 22) continue;
-          const square = along > 0.96;
-          if (pr.s < e.trimA + 2 || pr.s > e.len - e.trimB - 2) continue;
-          if (!best || pr.dist < best.d) best = { e, d: pr.dist, s: pr.s, side: pr.d > 0 ? 1 : -1, back, square };
-        }
-        if (best) fronts.push({ ...f, ...best, mx, mz });
-      }
-      if (!fronts.length) continue;
-      fronts.sort((a, b) => b.L - a.L);
-      let poi = -2;
-      for (let i = 0; i + 2 < shops.length; i += 3)
-        if (
-          Math.abs((shops[i] - part.x) * part.c + (shops[i + 1] - part.z) * part.s) < part.hl + 4 &&
-          Math.abs(-(shops[i] - part.x) * part.s + (shops[i + 1] - part.z) * part.c) < part.hw + 4
-        )
-          poi = shops[i + 2];
-      fronts.forEach((f, k) => realFront(part, f, k === 0 ? poi : -2, paved));
-    }
-    for (const r of rows) r.list.sort((a, b) => a.s0 - b.s0);
-    for (let i = 0; i + 1 < (ground.stops || []).length; i += 2) {
-      const x = ground.stops[i];
-      const z = ground.stops[i + 1];
-      let best = null;
-      for (const e of streets) {
-        const pr = e.poly.project(x, z);
-        if (pr.dist < 22 && (!best || pr.dist < best.pr.dist)) best = { e, pr };
-      }
-      if (!best || best.e.bus) continue;
-      const { e, pr } = best;
-      const sd = pr.d > 0 ? 1 : -1;
-      const s = clampS(pr.s, e.trimA + 9, e.len - e.trimB - 9);
-      if (s == null) continue;
-      const q = e.poly.at(s);
-      const o = e.hw + e.sw - 0.8;
-      const sx = q.x - q.dz * sd * o;
-      const sz = q.z + q.dx * sd * o;
-      if (!footprintFree(footprint(sx, sz, q.dx, q.dz, 4, 1.6))) continue;
-      const ry = Math.atan2(q.dz * sd, -q.dx * sd);
-      put('shelter', sx, sz, ry);
-      put('shelter_glass', sx, sz, ry);
-      put('shelter_lit', sx, sz, ry);
-      footprints.push(footprint(sx, sz, q.dx, q.dz, 4, 1.6));
-    }
-  }
+
   function clampS(v, a, b) {
     return a > b ? null : v < a ? a : v > b ? b : v;
   }
-  function realFront(part, f, poi, paved) {
-    const e = f.e;
-    const hw = f.L / 2;
-    const dp = 8;
-    const hd = dp / 2;
-    const b = {
-      x: f.mx - f.nx * hd,
-      z: f.mz - f.nz * hd,
-      ax: f.ux,
-      az: f.uz,
-      fx: f.nx,
-      fz: f.nz,
-      w: f.L,
-      dp,
-      floors: f.floors,
-      urban: e.kind === 'main',
-      mid: e.kind === 'town',
-      zone: !!e.zone,
-      front: f.d,
-      sd: e.hw + e.sw,
-      hedge: false,
-      s0: f.s - hw,
-      s1: f.s + hw,
-      bay: false,
-      close: f.back < 1.5,
-      lk: look,
-      real: true,
-      shop: false,
-    };
-    const G = lod2Chunk(b.x, b.z);
-    const P = (a, fo, y) => [b.x + b.ax * a + b.fx * fo, y, b.z + b.az * a + b.fz * fo];
-    const W = (a, fo) => [b.x + b.ax * a + b.fx * fo, b.z + b.az * a + b.fz * fo];
-    const ry = Math.atan2(b.fx, b.fz);
-    const hash = (k) => wallSeed({ x: f.mx, z: f.mz }, k, 3);
-    const col = (i) => (i + 0.5) * (f.L / f.nu) - hw;
-    const residential = part.use === 'r';
-    const shop =
-      poi > -2 ||
-      (!residential && part.use !== 'i' && e.kind !== 'zone' && f.back < 4 && hash(1) < 0.55) ||
-      (residential && e.kind === 'main' && f.back < 2 && f.floors >= 3 && hash(1) < 0.35);
-    let da = null;
-    if (shop && f.L >= 5) {
-      b.shop = true;
-      b.si = poi >= 0 ? poi : Math.floor(hash(2) * SHOPS.length);
-      G.shop.seed = hash(4);
-      G.shop.color([0xffffff, 0xf2e3c0, 0xd9e6ee, 0xf3d9d0][Math.floor(hash(3) * 4)]);
-      G.shop.quad(
-        P(-hw, hd + 0.03, 0.3),
-        P(hw, hd + 0.03, 0.3),
-        P(hw, hd + 0.03, 3.3),
-        P(-hw, hd + 0.03, 3.3),
-        f.nu,
-        1,
-      );
-      if (hash(5) < 0.6) {
-        const aw = [0x9c2f2a, 0x2d5c88, 0x2f6b46, 0xc28a1e, 0x444a52][Math.floor(hash(6) * 5)];
-        const span = Math.min(f.L - 0.6, 12);
-        const folds = Math.max(4, Math.round(span / 0.42));
-        const step = span / folds;
-        const striped = hash(7) > 0.45;
-        for (let k = 0; k < folds; k++) {
-          const l = -span / 2 + k * step;
-          const r = l + step;
-          G.plain.color(striped && k % 2 ? 0xe4d9bf : aw);
-          G.plain.quad(P(l, hd, 3.12), P(r, hd, 3.12), P(r, hd + 0.75, 2.95), P(l, hd + 0.75, 2.95));
-          G.plain.quad(P(l, hd + 0.75, 2.95), P(r, hd + 0.75, 2.95), P(r, hd + 0.75, 2.79), P(l, hd + 0.75, 2.79));
-        }
-      }
-      const entrance = col(Math.floor(hash(8) * f.nu));
-      G.plain.color(0x363b3c);
-      G.plain.box(P, entrance - 0.63, entrance + 0.63, hd, hd + 0.08, 0.13, 2.53);
-      G.plain.color(0x536771);
-      G.plain.box(P, entrance - 0.55, entrance + 0.55, hd + 0.08, hd + 0.095, 0.37, 2.44);
-      const sw = Math.min(f.L - 1.4, 5.5);
-      const sa = (hash(9) - 0.5) * Math.max(0, f.L - 1.4 - sw);
-      const fl = b.ax * b.fz - b.az * b.fx < 0;
-      shared.sign.color(0xffffff);
-      shared.sign.quadUV(
-        P(sa - sw / 2, hd + 0.09, 3.2),
-        P(sa + sw / 2, hd + 0.09, 3.2),
-        P(sa + sw / 2, hd + 0.09, 3.78),
-        P(sa - sw / 2, hd + 0.09, 3.78),
-        fl ? 0.98 : 0.02,
-        1 - (b.si + 1) / 16 + 0.004,
-        fl ? 0.02 : 0.98,
-        1 - b.si / 16 - 0.004,
-      );
-      G.plain.color(0x3a3f45);
-      G.plain.box(P, sa - sw / 2 - 0.05, sa + sw / 2 + 0.05, hd, hd + 0.08, 3.15, 3.83);
-    } else if (residential || part.use === 'c' || part.use === 'p') {
-      da = col(Math.floor(hash(8) * f.nu));
-      G.plain.color(0xd9d5cb);
-      G.plain.box(P, da - 0.75, da + 0.75, hd, hd + 0.1, 0.3, 2.62);
-      G.plain.color(doorC[Math.floor(hash(10) * doorC.length)]);
-      G.plain.box(P, da - 0.55, da + 0.55, hd, hd + 0.14, 0.3, 2.45);
-      G.plain.color(0x607782);
-      G.plain.box(P, da - 0.38, da + 0.12, hd + 0.14, hd + 0.155, 1.36, 2.27);
-      b.da = da;
-    }
-    if (residential && f.floors >= 2 && f.nu >= 2 && hash(11) < (b.urban ? 0.55 : 0.42)) {
-      const bc = balC[Math.floor(hash(12) * balC.length)];
-      const doorCol = da == null ? -1 : Math.floor((da + hw) / (f.L / f.nu));
-      for (let fl = 1; fl < f.floors; fl++)
-        for (let i = 0; i < f.nu; i++) {
-          if ((i + (f.nu > 3 ? 1 : 0)) % 2 || i === doorCol) continue;
-          const w = W(col(i), hd + 0.02);
-          put('balcony', w[0], w[1], ry, { y: 0.3 + fl * f.fh - 0.18, c: bc });
-          if (wallSeed({ x: w[0], z: w[1] }, fl, i) < 0.18) {
-            const w3 = W(col(i) + 0.8, hd + 1.25);
-            put('satdish', w3[0], w3[1], ry - 0.3, { y: 0.3 + fl * f.fh + 0.5, s: 0.9 });
-          }
-        }
-    }
-    const f0 = hd + f.back - 0.35;
-    if (residential && !b.shop && e.kind !== 'main' && f.back >= 2.2 && f.square && f.L >= 6 && da != null) {
-      const fp = footprint(...W(0, (hd + 0.4 + f0) / 2), b.ax, b.az, f.L + 2.2, Math.max(0.5, f0 - hd - 0.6));
-      let free = footprints.every((o) => apart(o, fp));
-      for (let a = -hw; a <= hw && free; a += 1.5)
-        for (let fo = hd + 0.6; fo < f0 && free; fo += 1.2) {
-          const w = W(a, fo);
-          if (paved(w[0], w[1]) || nearRoad(w[0], w[1], -0.3)) free = false;
-        }
-      if (free) {
-        b.hedge = true;
-        footprints.push(fp);
-        frontGarden(G, b, P, W, ry, hw - 1.4, hd, da);
-      }
-    }
-    if (residential && !b.hedge && !b.shop && da != null && f.back >= 1.2 && f.back < 8) {
-      const fb = f0 + 0.05;
-      G.plain.color(0xb3ada2);
-      G.plain.quad(P(da - 1.6, fb, 0.03), P(da + 1.6, fb, 0.03), P(da + 1.6, hd, 0.03), P(da - 1.6, hd, 0.03));
-      const ba = da > 0 ? da - 2.2 : da + 2.2;
-      for (let k = 0; k < 2 + (hash(13) < 0.5 ? 1 : 0); k++) {
-        const w3 = W(ba + (da > 0 ? -k : k) * 0.68, hd + 0.8);
-        if (!paved(w3[0], w3[1]))
-          put('wheeliebin', w3[0], w3[1], ry + (hash(14 + k) - 0.5) * 0.3, {
-            c: binC[Math.floor(hash(17 + k) * binC.length)],
-          });
-      }
-    }
-    const row = rows.find((r) => r.e === e && r.side === f.side);
-    if (row) row.list.push(b);
-  }
-  function sitePart(walls, roofs, G) {
-    hallPart(walls, roofs, G, 0xd2d6d9, 2, 0x55595d, 0xe4e4e2);
-  }
-  function hallPart(walls, roofs, G, wallColour, ribbons, roofColour, parapet) {
-    const g = G.plain;
-    const clad = !parapet && !ribbons;
-    for (const w of walls) {
-      const p = corners(w);
-      const n = facing(p);
-      const h = Math.hypot(n.x, n.z) || 1;
-      const flat = p.map((q) => [(q[0] * -n.z + q[2] * n.x) / h, q[1]]);
-      const wg = clad ? G.clad : g;
-      wg.color(wallColour);
-      fill(
-        wg,
-        p,
-        flat,
-        flat.map(([u, v]) => [u / 1.2, v / 3]),
-      );
-      const foot = p.filter((q) => q[1] < 0);
-      if (foot.length !== 2) continue;
-      const top = Math.min(...p.filter((q) => q[1] > 0).map((q) => q[1]));
-      const [A, B] = foot;
-      const L = Math.hypot(B[0] - A[0], B[2] - A[2]);
-      if (L < 3 || top < 3) continue;
-      const ox = (n.x / h) * 0.04;
-      const oz = (n.z / h) * 0.04;
-      const at = (t, y) => [A[0] + ((B[0] - A[0]) * t) / L + ox, y, A[2] + ((B[2] - A[2]) * t) / L + oz];
-      g.color(0x34404a);
-      for (let y = 0.95, k = 0; k < ribbons && y + 1.5 < top - 0.5; y += 3.3, k++)
-        g.quad(at(0.6, y), at(L - 0.6, y), at(L - 0.6, y + 1.5), at(0.6, y + 1.5));
-      g.color(wallColour, 0.8);
-      g.quad(at(0, -0.3), at(L, -0.3), at(L, 0.5), at(0, 0.5));
-      for (let t = 5; t < L - 1; t += 5)
-        g.quad(at(t - 0.04, 0.5), at(t + 0.04, 0.5), at(t + 0.04, top), at(t - 0.04, top));
-      g.color(wallColour, 0.88);
-      g.quad(at(0, top - 0.35), at(L, top - 0.35), at(L, top), at(0, top));
-    }
-    for (const r of roofs) {
-      const p = corners(r);
-      const pitched = facing(p).y < 0.97;
-      g.color(roofColour, pitched ? 1.15 : 1);
-      fill(
-        g,
-        p,
-        p.map((q) => [q[0], q[2]]),
-        p.map(() => [0, 0]),
-      );
-      if (pitched) continue;
-      g.color(parapet || wallColour, parapet ? 1 : 0.9);
-      for (let i = 0; i < p.length; i++) {
-        const a = p[i];
-        const b = p[(i + 1) % p.length];
-        g.quad(a, b, [b[0], b[1] + 0.45, b[2]], [a[0], a[1] + 0.45, a[2]]);
-      }
-    }
-  }
-  function siteModel(S, lot) {
-    const g = shared.plain;
-    const W = (x, z, y) => [x, y, z];
-    const strip = (a, b, w, y) => {
-      const L = hyp(b[0] - a[0], b[1] - a[1]) || 1;
-      const rx = (-(b[1] - a[1]) / L) * (w / 2);
-      const rz = ((b[0] - a[0]) / L) * (w / 2);
-      g.quad(
-        [a[0] - rx, y, a[1] - rz],
-        [b[0] - rx, y, b[1] - rz],
-        [b[0] + rx, y, b[1] + rz],
-        [a[0] + rx, y, a[1] + rz],
-      );
-    };
-    const along = (q, fn) => {
-      const L = hyp(q.to[0] - q.from[0], q.to[1] - q.from[1]) || 1;
-      const ux = (q.to[0] - q.from[0]) / L;
-      const uz = (q.to[1] - q.from[1]) / L;
-      fn(L, ux, uz, -uz, ux);
-    };
-    const solid = (pts, h) => {
-      const xs = pts.map((q) => q[0]);
-      const zs = pts.map((q) => q[1]);
-      const x = (Math.min(...xs) + Math.max(...xs)) / 2;
-      const z = (Math.min(...zs) + Math.max(...zs)) / 2;
-      const hl = (Math.max(...xs) - Math.min(...xs)) / 2;
-      const hw = (Math.max(...zs) - Math.min(...zs)) / 2;
-      blds.push({ x, z, r: hyp(hl, hw) });
-      footprints.push(footprint(x, z, 1, 0, hl * 2, hw * 2));
-      OBST.push({ x, z, hl, hw, c: 1, s: 0 });
-      const walls = [];
-      for (let i = 0; i < pts.length; i++) {
-        const a = pts[i];
-        const b = pts[(i + 1) % pts.length];
-        walls.push([a[0], -0.3, a[1], b[0], -0.3, b[1], b[0], h, b[1], a[0], h, a[1]]);
-      }
-      sitePart(walls, [pts.flatMap((q) => [q[0], h, q[1]])], shared);
-    };
-    for (const poly of S.apron || []) {
-      g.color(S.ground === 'concrete' ? 0x72716c : 0x4d5054);
-      fill(
-        g,
-        poly.map(([x, z]) => W(x, z, -0.025)),
-        poly,
-        poly.map(() => [0, 0]),
-      );
-      g.color(0xa8a59d);
-      for (let i = 0; i < poly.length; i++) strip(poly[i], poly[(i + 1) % poly.length], 0.3, -0.02);
-    }
-    g.color(0xe9e9e3);
-    for (const b of S.bays || [])
-      along(b, (L, ux, uz, rx, rz) => {
-        for (let s = 0; s <= L + 0.01; s += 2.5) {
-          const p = [b.from[0] + ux * s, b.from[1] + uz * s];
-          strip(p, [p[0] + rx * b.depth, p[1] + rz * b.depth], 0.12, -0.012);
-        }
-        strip(b.from, b.to, 0.12, -0.012);
-      });
-    if (lot && S.ground === 'concrete')
-      for (const d of [-lot.hw, lot.hw])
-        for (let s = 0; s < lot.len - lot.trimB; s += 1) {
-          const a = lot.poly.at(s);
-          const b = lot.poly.at(Math.min(s + 1, lot.len - lot.trimB));
-          strip([a.x - a.dz * d, a.z + a.dx * d], [b.x - b.dz * d, b.z + b.dx * d], 0.12, -0.012);
-        }
-    if (lot && lot.bay) {
-      const side = lot.bay.side;
-      const off = (s, d) => {
-        const q = lot.poly.at(s);
-        return [q.x - q.dz * side * d, q.z + q.dx * side * d];
-      };
-      for (const s of [lot.bay.s0, lot.bay.s1]) strip(off(s, lot.hw + 0.1), off(s, lot.hw + 2.5), 0.12, -0.012);
-      for (let s = lot.bay.s0; s < lot.bay.s1; s += 1)
-        strip(off(s, lot.hw + 2.5), off(s + 1, lot.hw + 2.5), 0.12, -0.012);
-    }
-    for (const b of S.blocks || []) solid(b.pts, b.h);
-    for (const d of S.doors || [])
-      along(d, (L, ux, uz, rx, rz) => {
-        const at = (t, y) => [d.from[0] + ux * t + rx * 0.05, y, d.from[1] + uz * t + rz * 0.05];
-        g.color(0x9ba1a7);
-        g.quad(at(0, 0), at(L, 0), at(L, d.h), at(0, d.h));
-        g.color(0x7d838a);
-        for (let y = 0.6; y < d.h; y += 0.6) {
-          const lift = (t, k) => [at(t, k)[0] + rx * 0.02, k, at(t, k)[2] + rz * 0.02];
-          g.quad(lift(0, y - 0.04), lift(L, y - 0.04), lift(L, y + 0.04), lift(0, y + 0.04));
-        }
-        g.color(0x5a6068);
-        g.quad(at(-0.15, d.h), at(L + 0.15, d.h), at(L + 0.15, d.h + 0.25), at(-0.15, d.h + 0.25));
-      });
-    for (const c of S.canopies || []) {
-      g.color(0xdfe2e4);
-      for (const y of [c.h, c.h + 0.3])
-        fill(
-          g,
-          c.pts.map(([x, z]) => W(x, z, y)),
-          c.pts,
-          c.pts.map(() => [0, 0]),
-        );
-      for (let i = 0; i < c.pts.length; i++) {
-        const a = c.pts[i];
-        const b = c.pts[(i + 1) % c.pts.length];
-        g.quad(W(a[0], a[1], c.h), W(b[0], b[1], c.h), W(b[0], b[1], c.h + 0.3), W(a[0], a[1], c.h + 0.3));
-      }
-      g.color(0xaab0b5);
-      for (const [x, z] of c.pts.slice(2)) g.box(W, x - 0.08, x + 0.08, z - 0.08, z + 0.08, 0, c.h);
-    }
-    for (const [x, z] of S.flags || []) {
-      g.color(0xd8dcdf);
-      g.box(W, x - 0.05, x + 0.05, z - 0.05, z + 0.05, 0, 8);
-      g.color(0xf4f4f1);
-      g.quad(W(x + 0.06, z, 7.6), W(x + 1.3, z, 7.6), W(x + 1.3, z, 6.8), W(x + 0.06, z, 6.8));
-    }
-    for (const line of S.fences || [])
-      along({ from: line[0], to: line[1] }, (L, ux, uz) => {
-        const P = (t) => [line[0][0] + ux * t, line[0][1] + uz * t];
-        g.color(0x2d3a32);
-        for (let t = 0; t <= L + 0.01; t += 2.5) {
-          const [x, z] = P(Math.min(t, L));
-          g.box(W, x - 0.04, x + 0.04, z - 0.04, z + 0.04, 0, 1.9);
-        }
-        for (const y of [0.1, 1.85]) {
-          const a = P(0);
-          const b = P(L);
-          g.quad(W(a[0], a[1], y), W(b[0], b[1], y), W(b[0], b[1], y + 0.05), W(a[0], a[1], y + 0.05));
-        }
-        for (let t = 0.1; t < L; t += 0.2) {
-          const [x, z] = P(t);
-          g.quad(
-            W(x, z, 0.1),
-            W(x + ux * 0.03, z + uz * 0.03, 0.1),
-            W(x + ux * 0.03, z + uz * 0.03, 1.85),
-            W(x, z, 1.85),
-          );
-        }
-      });
-    for (const line of S.hedges || [])
-      along({ from: line[0], to: line[1] }, (L, ux, uz, rx, rz) => {
-        g.color(0x3d6630);
-        const c = [(line[0][0] + line[1][0]) / 2, (line[0][1] + line[1][1]) / 2];
-        const H = (a, f, y) => [c[0] + ux * a + rx * f, y, c[1] + uz * a + rz * f];
-        g.box(H, -L / 2, L / 2, -0.5, 0.5, 0, 1.4);
-      });
-    for (const [x, z] of S.trees || []) parkTrees.push({ x, z, k: 0.85, sp: 1 });
-    for (const q of yardLamps(M, lot, S, realBoxes))
-      if (footprintFree(footprint(q.x, q.z, 1, 0, 0.6, 0.6))) put('lamp_led', q.x, q.z, q.ry);
-    const sg = new GeoB();
-    sg.color(0xffffff);
-    for (const q of S.signs || [])
-      along(q, (L, ux, uz, rx, rz) => {
-        const at = (t, y) => [q.from[0] + ux * t + rx * 0.08, y, q.from[1] + uz * t + rz * 0.08];
-        sg.quadUV(at(0, q.y - 0.5), at(L, q.y - 0.5), at(L, q.y + 0.5), at(0, q.y + 0.5), 0, 0, 1, 1);
-      });
-    if (sg.n) {
-      const m = sg.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, map: signTexture('PRÜFSTELLE') }));
-      m.castShadow = false;
-      scene.add(m);
-    }
-  }
+
   function house(b) {
     const G = houseGeometry(b);
     const P = (a, f, y) => [b.x + b.ax * a + b.fx * f, y, b.z + b.az * a + b.fz * f];
@@ -2773,7 +927,7 @@ export function buildScenery(scene) {
       put('satdish', w3[0], w3[1], ry + rr(-0.6, 0.6), { y: 0.3 + 3 * Math.max(1, b.floors - 1) + 0.8 });
     }
     b.da = da;
-    if (b.hedge) frontGarden(G, b, P, W, ry, hw, hd, da);
+    if (b.hedge) frontGarden({ put, R2, rr, pick, binC, gardenTrees }, G, b, P, W, ry, hw, hd, da);
     else if (!b.urban && !b.bay && da != null) {
       const fb = hd + b.front - b.sd - 0.3;
       G.plain.color(0xb3ada2);
@@ -2863,52 +1017,6 @@ export function buildScenery(scene) {
         occAdd(P2, 'drive', 'ramp');
         SCENERY.drives.push({ P: P2 });
       }
-  }
-  function frontGarden(G, b, P, W, ry, hw, hd, da) {
-    const f0 = hd + b.front - b.sd - 0.35;
-    const kind = R2();
-    const seg = 2.5;
-    const gap0 = (da == null ? hw - 3.2 : da) - 0.8;
-    const gap1 = gap0 + 1.6;
-    G.plain.color(pick([0x5b8a45, 0x67944c, 0x557f40, 0x6f9a50]), rr(0.92, 1.05));
-    G.plain.quad(P(-hw - 1.5, f0, 0.035), P(hw + 1.2, f0, 0.035), P(hw + 1.2, hd, 0.035), P(-hw - 1.5, hd, 0.035));
-    G.plain.color(0xb9b3a6);
-    G.plain.quad(P(gap0, f0 + 0.35, 0.05), P(gap1, f0 + 0.35, 0.05), P(gap1, hd, 0.05), P(gap0, hd, 0.05));
-    const type = kind < 0.34 ? 'hedge' : kind < 0.6 ? 'fence_jaeger' : kind < 0.82 ? 'fence_metal' : 'wall_garden';
-    const tint =
-      type === 'wall_garden'
-        ? pick([0xffffff, 0xf3e6cf, 0xe3e6e8, 0xe8d4c0])
-        : type === 'hedge'
-          ? pick([0xffffff, 0xe6f2dc, 0xf2f6e2])
-          : null;
-    const run = (a0, a1) => {
-      const L = a1 - a0;
-      if (L < 0.6) return;
-      const n = Math.max(1, Math.round(L / seg));
-      const sc = L / n / seg;
-      for (let i = 0; i < n; i++) {
-        const a = a0 + ((i + 0.5) * L) / n;
-        const w = W(a, type === 'hedge' ? f0 - 0.15 : f0);
-        put(type, w[0], w[1], ry, { s: [sc, type === 'hedge' ? rr(0.85, 1.1) : 1, 1], c: tint });
-      }
-    };
-    run(-hw - 1.5, gap0);
-    run(gap1, hw + 1.2);
-    if (type !== 'hedge' && type !== 'wall_garden') {
-      for (const a of [gap0, gap1]) {
-        const w = W(a, f0);
-        put('bollard', w[0], w[1], ry, { s: [1.6, 1.25, 1.6], c: 0x6b5236 });
-      }
-    }
-    const ba = gap1 + 0.6;
-    for (let k = 0; k < 2 + (R2() < 0.5 ? 1 : 0); k++) {
-      const w = W(ba + k * 0.68, f0 - 0.9);
-      put('wheeliebin', w[0], w[1], ry + rr(-0.1, 0.1), { c: binC[(k * 2 + Math.floor(R2() * 3)) % binC.length] });
-    }
-    if (R2() < 0.45 * b.lk.trees) {
-      const w = W(rr(-hw + 1, gap0 - 1), (hd + f0) / 2);
-      gardenTrees.push({ x: w[0], z: w[1], k: rr(0.32, 0.5), sp: pick([0, 1, 2, 3, 6, 7]) });
-    }
   }
 
   const garageC = [0xffffff, 0xf1ece2, 0xe6e8ea, 0xeadfcf];
@@ -3249,6 +1357,7 @@ export function buildScenery(scene) {
   const railZ = M.edges.n2.poly.at(M.edges.n2.rail).z;
   const T = TREES;
   T.list = [];
+  T.mats = null;
   const sp2v = (sp) => (sp === 6 ? 6 : sp >= 7 ? 7 + Math.floor(R2() * 2) : sp * 2 + Math.floor(R2() * 2));
   const tree = (x, z, k, sp, force) => {
     if (
@@ -3354,7 +1463,7 @@ export function buildScenery(scene) {
       };
       if (!treeOnDrive(t.x, t.z, t.k)) T.list.push(o);
     }
-  if (!treesBuild(scene, geo)) fallbackTrees(scene, T.list);
+  if (!treesBuild(scene, geo, TREES)) fallbackTrees(scene, T.list);
 
   for (const e of M.edgeList) {
     const zone = (sa, sb, sd, o0, o1) => {
@@ -4873,29 +2982,6 @@ function blobUpdate(px, pz) {
   B.visible = n > 0;
   B.instanceMatrix.needsUpdate = true;
 }
-function propMaterials() {
-  const base = new THREE.MeshLambertMaterial({ vertexColors: true });
-  const lampM = new THREE.MeshLambertMaterial({ vertexColors: true });
-  lampM.userData.envGlow = 1;
-  return {
-    base,
-    lamp_led: lampM,
-    lamp_peitsche: lampM,
-    lamp_post: lampM,
-    hedge: new THREE.MeshLambertMaterial({ vertexColors: true, map: hedgeTexture() }),
-    shelter_glass: new THREE.MeshLambertMaterial({
-      color: 0xb6d0da,
-      transparent: true,
-      opacity: 0.28,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    }),
-    shelter_lit: new THREE.MeshBasicMaterial({ map: posterTexture(1, 256, 512, 7), side: THREE.DoubleSide }),
-    litfass_poster: new THREE.MeshLambertMaterial({ vertexColors: true, map: posterTexture(6, 1024, 256, 3) }),
-    fence_metal: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }),
-    satdish: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }),
-  };
-}
 function fallbackTrees(scene, trees) {
   const d = new THREE.Object3D();
   const col = new THREE.Color();
@@ -5172,3 +3258,15 @@ function kerbBlocked(v) {
   return true;
 }
 setKerbCheck(kerbBlocked);
+
+export function sceneryBake(renderer) {
+  if (!TREES.imp) return;
+  treesBake(renderer, TREES, PROPS.geo);
+  sceneryUpdate(P.x, P.z, true);
+}
+
+export function sceneryUpdate(px, pz, force) {
+  SCENERY.wind.value = performance.now() / 1000;
+  blobUpdate(px, pz);
+  treesUpdate(TREES, px, pz, force);
+}
