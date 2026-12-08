@@ -124,10 +124,8 @@ function streetLaneCurvature() {
 
 function autobahnLaneCurvature() {
   const zone = EX.ab.zone;
-  if (typeof zone !== 'number' && zone !== 'aux') return null;
-  if (Math.abs(wrapPi(P.h)) > LANE_HELP.maxHeading) return null;
-  const lanes = zone === 'aux' ? [...AB.laneE, AB.zAux] : AB.laneE;
-  const z = lanes.reduce((a, b) => (Math.abs(b - P.z) < Math.abs(a - P.z) ? b : a));
+  if (typeof zone !== 'number' || Math.abs(wrapPi(P.h)) > LANE_HELP.maxHeading) return null;
+  const z = AB.laneE.reduce((a, b) => (Math.abs(b - P.z) < Math.abs(a - P.z) ? b : a));
   if (Math.abs(z - P.z) > LANE_HELP.capture) return null;
   const ahead = Math.max(LANE_HELP.ahead, P.sv * LANE_HELP.aheadTime);
   const angle = wrapPi(Math.atan2(z - P.z, ahead) - P.h);

@@ -215,13 +215,13 @@ test('strong help on the Autobahn keeps the car in the lane it is in', () => {
 });
 
 function speedSwing(speedHelp) {
-  playerReset(0, 0, 0, 8);
+  playerReset(0, 0, 0, 12);
   Object.assign(P, { gear: 'D', hand: false });
   let lo = Infinity;
   let hi = -Infinity;
   for (let i = 0; i < 12 / DT; i++) {
     const t = i * DT;
-    playerStep(DT, { trans: 'auto', speedHelp }, { gas: t % 0.8 < 0.3 });
+    playerStep(DT, { trans: 'auto', speedHelp }, { gas: t % 0.8 < 0.25 });
     if (t > 6) {
       lo = Math.min(lo, P.v);
       hi = Math.max(hi, P.v);
@@ -230,7 +230,7 @@ function speedSwing(speedHelp) {
   return hi - lo;
 }
 
-test('strong help smooths a jabbed gas key: the speed swings less', () => {
+test('strong help smooths a jabbed gas key above 25 km/h: the speed swings less', () => {
   const rough = speedSwing(false);
   const smooth = speedSwing(true);
   assert.ok(smooth < rough * 0.7, `swing ${smooth.toFixed(2)} vs ${rough.toFixed(2)} m/s`);
@@ -270,4 +270,14 @@ test('strong help takes the car through a bend at a corner of the town, where th
   assert.equal(P.e, c.out, 'in the next street');
   assert.ok(offLane(lane) < 0.3, `${offLane(lane).toFixed(2)} m off the lane`);
   assert.equal(touched, false);
+});
+
+test('below 25 km/h the gas key works as without help, so creeping up to a stop line is unchanged', () => {
+  const creep = (speedHelp) => {
+    playerReset(0, 0, 0, 4);
+    Object.assign(P, { gear: 'D', hand: false });
+    for (let i = 0; i < 3 / DT; i++) playerStep(DT, { trans: 'auto', speedHelp }, { gas: (i * DT) % 1 < 0.3 });
+    return P.x;
+  };
+  assert.equal(creep(true), creep(false));
 });
