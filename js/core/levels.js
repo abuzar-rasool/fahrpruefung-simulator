@@ -1,0 +1,78 @@
+import { gridAddSegment, gridNear, makeGrid } from './grid.js';
+import { clamp, hyp } from './util.js';
+
+export const LEVEL = { height: 6.5, grade: 0.055, match: 4, along: 0.95, step: 2, shortest: 6 };
+
+const familyOf = (c) => (c === 'motorway' ? 'motorway' : c === 'motorway_link' ? 'ramp' : 'street');
+const edgeFamily = (e) => (e.kind === 'motorway' || e.kind === 'ramp' ? e.kind : 'street');
+
+function wayLevel(w) {
+  if (w.layer) return w.layer;
+  if (w.bridge) return 1;
+  if (w.tunnel) return -1;
+  return 0;
+}
+
+function levelSegments(ways) {
+  const g = makeGrid();
+  for (const w of ways || []) {
+    const level = wayLevel(w);
+    if (!level) continue;
+    for (let k = 0; k + 3 < w.p.length; k += 2) {
+      const a = { x: w.p[k], z: w.p[k + 1] };
+      const b = { x: w.p[k + 2], z: w.p[k + 3] };
+      gridAddSegment(g, { a, b, level, family: familyOf(w.c) }, a, b, LEVEL.match);
+    }
+  }
+  return g;
+}
+
+function levelHere(g, q, near, family) {
+  let best = null;
+  for (const i of gridNear(g, q.x, q.z, LEVEL.match, near)) {
+    const { a, b, level } = g.items[i];
+    if (g.items[i].family !== family) continue;
+    const ex = b.x - a.x;
+    const ez = b.z - a.z;
+    const L = hyp(ex, ez) || 1;
+    if (Math.abs((ex * q.dx + ez * q.dz) / L) < LEVEL.along) continue;
+    const t = clamp(((q.x - a.x) * ex + (q.z - a.z) * ez) / (L * L), 0, 1);
+    const d = hyp(q.x - a.x - ex * t, q.z - a.z - ez * t);
+    if (d <= LEVEL.match && (!best || d < best.d)) best = { d, level };
+  }
+  return best ? best.level : 0;
+}
+
+export function levelProfiles(edges, ways) {
+  const g = levelSegments(ways);
+  if (!g.items.length) return;
+  const near = [];
+  for (const e of edges) {
+    const runs = [];
+    for (let s = 0; s <= e.poly.len; s += LEVEL.step) {
+      const level = levelHere(g, e.poly.at(s), near, edgeFamily(e));
+      const last = runs[runs.length - 1];
+      if (last && last[2] === level) last[1] = s;
+      else runs.push([s, s, level]);
+    }
+    const kept = runs.filter(([a, b, level]) => level && b - a >= LEVEL.shortest);
+    if (kept.length) e.levels = kept.map(([a, b, level]) => [a, Math.min(e.poly.len, b), level]);
+  }
+}
+
+export function levelAt(e, s) {
+  for (const [a, b, level] of (e && e.levels) || []) if (s >= a && s <= b) return level;
+  return 0;
+}
+
+export function heightAt(e, s) {
+  let h = 0;
+  const ramp = LEVEL.height / LEVEL.grade;
+  for (const [a, b, level] of (e && e.levels) || []) {
+    const out = s < a ? a - s : s > b ? s - b : 0;
+    const w = clamp(1 - out / ramp, 0, 1);
+    const k = w * w * (3 - 2 * w) * level * LEVEL.height;
+    if (Math.abs(k) > Math.abs(h)) h = k;
+  }
+  return h;
+}

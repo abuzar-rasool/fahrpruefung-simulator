@@ -1,0 +1,454 @@
+# Handoff: the whole city of Offenbach (branch `claude/offenbach-city`)
+
+Written 7 December 2026 for an agent that continues this work with no other context. The work is parked on this
+branch; it is **not** merged into `main`. Read this file first, then [offenbach-city-plan.md](offenbach-city-plan.md)
+(the full plan, numbers and fidelity method), then `docs/ARCHITECTURE.md` and `docs/CONVENTIONS.md`.
+
+## The goal (owner's words and meaning)
+
+"The Offenbach map should match the real world exactly." That means:
+
+- the real street map of the whole city (OSM relation 62695) plus the A 3 corridor;
+- real 3D buildings (Hessen LoD2) with the same building spacing as in reality, and "real buildings + add details
+  back" (street furniture, yards, fences, trees around them);
+- the A 3 eastbound from AS 52 "Offenbach" to AS 53 "Obertshausen" with the real acceleration and exit lanes, real
+  bridges and ramps (drawn on levels; the physics stays 2D);
+- both route types: a full exam with the Autobahn (about 25–30 min) and a shorter city-only route;
+- "next-level" quality: nothing that looks or behaves less real than today.
+
+## Owner decisions (fixed)
+
+| Date | Decision |
+|---|---|
+| 6 Dec 2026 | Autobahn = A 3 eastbound AS 52 → AS 53 (5.9 km), real acceleration and exit lanes; loop back on real Landstraßen (L 3001 Waldstraße / Sprendlinger Landstraße, or L 3313 → B 459 → AS 52; AS 53 → L 3117 → L 3405 through the Stadtwald → Waldstraße) |
+| 6 Dec 2026 | Both route types in Offenbach: full exam with Autobahn (~25–30 min) and city-only |
+| 6 Dec 2026 | Real bridges and ramps on levels; physics stays 2D |
+| 6 Dec 2026 | Scope: city boundary (OSM relation 62695) plus that corridor |
+| 7 Dec 2026 | Real LoD2 buildings with street detail (PR #102, see below) |
+| 7 Dec 2026 | "The Offenbach map should match the real world exactly": every phase is measured against OSM and LoD2, and the numbers may only get better |
+| 7 Dec 2026 ("Yes, all three") | 1. Dual carriageways and streets with 2+ lanes per direction: yes, as **its own phase after the current release batch** (plan only until the owner says the release is out). 2. Real towns (Offenbach, Hanau) use **only real OSM speed limits** (`maxspeed`, `maxspeed:conditional`, school signs where OSM has them); the invented school / road-works / night 30 zones stay only in generated towns. 3. **Left-turn lanes from OSM `turn:lanes`** at real junctions, with arrow phases at those signals (signal timing there changes; accepted) |
+| 7 Dec 2026 | The whole-Offenbach work is parked on this branch; the rest of the batch goes to `main` |
+| 9 Dec 2026 | The city data files (`public/towns/offenbach/v1/`: graph, index, building and ground tiles) stay in git; they are not built at deploy time. Rebuild them only when the data really changes, so the repository does not grow without need |
+
+Still open: missed Autobahn exit (teleport or real detour), detail radius on phones, download budget, town id
+(replace `offenbach` or a new id), `osmium` vs a PBF parser as a dev dependency, where the generated-country features
+(level crossing, siren on `l2`, wet plate on `l2`) go in the real city.
+
+## Commits on this branch (from `origin/main` 8acf83b)
+
+| Commit | What |
+|---|---|
+| `3d21c92` | Phase 0 safety net: plan doc, town fingerprints, drive traces, screenshot and bench tools |
+| `3afd6f2` | Fidelity report against OSM and LoD2 (`tools/fidelity.js`, `test/unit/fidelity.test.js`) |
+| `6ef1111` | Fidelity: lanes per direction, signal offset, a check that new town data gets wired in |
+| `24b823e` | Phase 1: `trafficInit` resets leaked state; route search with `OpenList` (binary heap, ties by insertion order), arrays, cached costs: same routes, ~1.7 × faster |
+| `715e2e0` | Phase 1: `exInit` resets 13 examiner fields that leaked between drives |
+| `c9144d9` | Fidelity: exact map shift (`geo` in the town data), signal position measured at stop lines |
+| `8369667` | Real towns keep their dead-end streets (marked dead, flags 8/4 as in PR #102) |
+| `d9aee98` | Real towns: OSM signals on approaches light their junction (`markSignals`) |
+| `af36db6` | Fidelity: speed and lanes matched only along the street's direction |
+| `2179f95` | Plan: street-network progress and the open owner decisions |
+| `e63e05d` | Real towns use only real OSM speed limits (invented 30 zones only in generated towns) |
+| `0657b0c` | This handoff, plan doc updated with the owner decisions |
+| `b6887fd` | Merge of main v1.4.0 (PR #102 buildings, kerbs, sign traps, jams, ring traffic); map shift pinned per town (`shift` in `TOWNS`); buildings rebuilt; fingerprints and traces rewritten after a field-by-field route check |
+| (next) | Step A: left-turn lanes from OSM `turn:lanes` with arrow phases |
+
+## The safety net and how to run it
+
+| Check | Command | Time (M1 Pro, idle) | Guards |
+|---|---|---|---|
+| Logic tests | `npm test` | 3–9 min | Everything, including a sample of 8 town fingerprints and the fidelity ratchet |
+| All generated-town fingerprints | `npm run test:towns` | ~2 min on 7 workers | Seeds 1–200 × 4 styles, every node/edge field, roles, route, start: `test/fingerprints/towns.json`. Rewrite only on purpose: `node tools/fingerprint.js write` |
+| Demonstration-drive traces | `npm run test:trace` | 40–80 s | 5 seeds, pose every 60 steps and every fault: `test/fingerprints/drives.json` (`node tools/fingerprint.js write-drives`). Changes when traffic or the demo driver changes |
+| Screenshots | `npm run screens` (`node tools/views.js shots-write`) | ~20 s + build | 6 fixed views in town 7, Offenbach, Hanau; baselines in `~/.cache/glowlane/screens`; real towns informational |
+| Graphics bench | `npm run bench` (`node tools/views.js bench-write`) | ~25 s + build | Draw calls, triangles, GPU-synced frame time: `test/fingerprints/perf.json` |
+| Fidelity | `npm run fidelity` (`node tools/fidelity.js write` to store) | ~1 s | Offenbach vs OSM/LoD2: `test/fidelity/offenbach-ref.json.gz`, `test/fidelity/offenbach-baseline.json`. `node tools/fidelity.js fetch` downloads the reference again |
+
+Helpers: `test/helpers/fingerprint.js`, `test/helpers/fidelity.js`. Real towns are built by
+`node tools/build_towns.js` (Overpass, cached in the system temp folder `fahrsim-osm/`); it writes
+`js/data/towns.js`. Never edit `js/data/*` by hand.
+
+## Fidelity today (after the real-speed-limit step) vs targets
+
+| Metric | Phase 0 | Today | Target |
+|---|---|---|---|
+| Street centreline offset, median / 95 % | 0.11 / 4.67 m | 0.06 / 4.32 m | ≤ 0.5 / ≤ 1.5 m |
+| OSM streets covered, game box / whole city | 68.1 / 5.1 % | 90.8 / 6.8 % | ≥ 98 / ≥ 98 % |
+| Junction offset, median / 95 % | 0.10 / 7.43 m | 0.02 / 7.50 m | ≤ 1 / ≤ 3 m |
+| OSM junctions found in the box | 47.3 % | 74.5 % | ≥ 98 % |
+| Speed limits equal to OSM | 93.9 % | 98.6 % | ≥ 98 % (met) |
+| Lanes per direction equal to OSM | 39.8 % | 39.9 % | ≥ 95 % |
+| Left-turn lanes, recall | 0 % | 0 % | ≥ 90 % |
+| Signal sites found / real | 61.5 / 100 % | 84.6 / 100 % | ≥ 95 / ≥ 95 % |
+| OSM signal to game stop line, median | (new metric) 10.4 m | 10.5 m | ≤ 3 m |
+| LoD2 IoU / buildings matched / height error | 0 / 0 % / – (placeholders) | same | ≥ 0.8 / ≥ 98 % / ≤ 1 m |
+| A 3 AS 52–53 covered, ramps, bridges | 0 % (placeholders for bridges) | same | ≥ 99 %, ≥ 98 %, 100 % |
+
+## Phase 1 changes (kept, verified)
+
+- `js/sim/traffic.js` `trafficInit`: resets `TR.nextId`, `TR.abGapE`, `TR.abGapW`, `TR.bus`.
+- `js/sim/examiner.js` `exInit`: resets `rowStill`, `indDist`, `indDistSide`, `gpStop`, `trigNode`, `tlAt`,
+  `tlPrev`, `laneSaid`, `zebraTurnE`, `busBehind`, `kerbGap`, `lastEnterT`, `dtNow` to `undefined`.
+- `js/core/map.js` `genRoute` `path`: `OpenList` heap ordered by (cost, insertion order), arrays by edge × lane,
+  base cost per edge cached. All 800 fingerprints and the real-town routes unchanged. CPU per town 264–316 ms →
+  147–196 ms (mean).
+
+## In flight elsewhere
+
+- **PR #102** (branch `claude/github-ux-onboarding-issue-845845`, "real LoD2 buildings with street detail") is
+  going into `main`. It changes `tools/build_towns.js` (test-centre `site`, `keep`, `lights`, `attachSite`, node
+  flag 4 / edge flags 8, 16, 32, `geo`), `js/core/map.js` (`HAIRPIN`, `rmin` on connections, `styleChoice`, dead
+  and lot edges in `realLayout` and `genRoute`), `test/unit/realtown.test.js`, adds `tools/build_buildings.js`,
+  `js/data/buildings_*.js`, `js/render/placement.js`.
+- **Graphics branch** `claude/glowlane-graphics` (steps G5, G9, B8 on real buildings) builds on PR #102.
+
+### Merge steps once PR #102 is in `main` (do in this order)
+
+1. `git merge origin/main` on `claude/offenbach-city`.
+2. Resolve conflicts:
+   - `tools/build_towns.js`: keep both. This branch adds dead-end marking in `pruneDeadEnds`, the `joinPasses`
+     guards (dead, limit, `cond`), `condOf`, `markSignals`, the `deadEnd` node flag, edge flag 8, `geo`,
+     `conds`. PR #102 adds `keep` names in `pruneDeadEnds`, `site`, `lights`, flags 16/32, its own `geo` (same
+     formula; keep one).
+   - `js/core/map.js`: `realLayout` (both decode flags 4 and 8 the same way; keep PR #102's lot / start logic and
+     this branch's `!e.dead` filters, real `conds`, no invented school/works/night limits); `genRoute` `path` was
+     rewritten here, so re-apply PR #102's two lines inside the new loop:
+     `if ((c.out.dead && !(c.out.exit && se.exit)) || on.type === 'portal' || on.type === 'deadend') continue;`
+     and `if (spread && n.type !== 'pass' && c.turn !== 'straight' && c.rmin < HAIRPIN) continue;`.
+   - `test/unit/realtown.test.js`: keep both sets of tests (the signal-phase test is identical by street names).
+3. `node tools/build_towns.js` to rebuild `js/data/towns.js` with both changes.
+4. PR #102 adds `rmin` to every connection, so all generated-town fingerprints change by that field. Before
+   rewriting: check that routes did not change (temporarily drop `rmin` in `townData()` in
+   `test/helpers/fingerprint.js`, run `npm run test:towns`, must match), then restore and run
+   `node tools/fingerprint.js write`; say so in the merge commit.
+5. Connect the buildings: `gameBuildings()` in `test/helpers/fidelity.js` must return
+   `[{ ring: [{x, z}, …], h }]` in game coordinates from PR #102's `js/data/buildings_offenbach.js`.
+   `offenbachShift()` already prefers `geo`. Update the key list in `test/unit/fidelity.test.js` (it fails on
+   purpose for new keys such as `site`, `gate`).
+6. `node tools/fidelity.js report`, then `write`; the building numbers stop being placeholders.
+7. `npm run lint`, `npm run typecheck`, `npm test`, `npm run test:towns`, `npm run test:trace` (rewrite
+   `drives.json` if traffic changed in `main`).
+
+## Status 8 December 2026
+
+- PR #102 is merged in (steps 1–7 of the merge list below are done). The test bot is not clean on `main` itself:
+  generated towns 1–10 give 11 `kerbTouch1` faults on `main` 930e425 and the same 11 on this branch; Offenbach 1–2
+  gives 1 and Hanau 1–2 gives 2 `kerbTouch1` on this branch.
+- Step A is done for two-way main streets at signals (see the plan's street-network table).
+- Step H (lanes per direction, medians, lane choice, lane-change and Einordnen rules) is done as H1 and H2; see
+  the plan's street-network table. Separate carriageways (H4) are not built: the medians are narrow and stay merged.
+- `main` v1.5.0 (af170b7) is merged in after step H.
+- `main` 74b9a33 (PR #118, corner fit) is merged in. Real towns needed three changes for the new corner fit:
+  `hasCorner` keeps the kerb list, the fit and the test on the same corners (no corner kerb at a gore or a hairpin);
+  at real-town junctions (`n.real`) the fit also counts wheels that stay on the road but come close to a street kerb;
+  when no fit reaches the goal, the smallest fit within 6 cm of it is taken (never happens in generated towns, so
+  their fits are unchanged). `build_towns.js` no longer contracts a short street into a 5-arm node when a dead end
+  sits at one of its junctions and the street keeps at least 8 m between the junction trims: the real junctions stay
+  apart (Hanau: Alter Rückinger Weg at Im Venussee and at Reichenberger Straße; no street is dropped; Offenbach is
+  unchanged). Such a kept street has edge flag 64 (`e.apart`), and the route search lets a turn follow it. The
+  Gefahrbremsung street is never a stub that ends at the box edge or a dead end (Hanau seeds 36, 76 and 93 had no
+  route; 6 of Offenbach seeds 1–40 get another gb street, seeds 1 and 2 are unchanged). At a bend (2-arm node)
+  there is no left-lane approach path and no Einordnen check.
+
+## Status 8 December 2026, later: the Hanau test-bot faults traced
+
+On 8cc40c3 the test bot gives Hanau 1–2 five `kerbTouch` and one `followQ` fault; `main` 74b9a33 gives three
+`kerbTouch` (seed 2 on `main` does not finish: it is still driving at 2400 s). Each fault was traced with the car's
+pose, the bot's reference line and the corner fit of `js/core/kerbs.js` (design car sweep, overlap against the goal
+`need` = −0.18 m):
+
+| Fault | Where | Fit margin at the corner | Bot off its line | Class |
+|---|---|---|---|---|
+| `kerbTouch` q119, 584 s (seed 1) | after the bend Q115 at the end of the exit link n1 (same place as `main` Q42) | no corner; the lane line keeps 0.70 m | 0.40 m, about 10° off after the kinks of n1 | a: bot |
+| `followQ` q77, 750 s (seed 1) | after the pass node Q93 (lane count changes, new on this branch) | – | – | bot: the lead search (`BOT.ahead`) stops at the end of the lane when the next node is a pass node and not a plan step, so it does not see a car standing 8 m past Q93 |
+| `kerbTouch` q61, 1121 s (seed 1) and 1105 s (seed 2) | left turn q63 → q61 at Q41 (same junction as `main` Q19, which `main`'s routes do not drive) | −0.66 m: no fit within 2 m / 0.75 m; the line's tightest radius is 3.15 m, the design car needs 3.9 m | 0.23 m | b: line |
+| `kerbTouch` q67, 1212 s (seed 1) | Q45, corner q67/q69 | +0.06 m | 0.77 m, rear wheel cuts the corner | a: bot |
+| `kerbTouch` q65, 1227 s (seed 2) | Q44, corners next to q65 | +0.05 / +0.07 m | 0.78 m, rear wheel cuts the corner | a: bot |
+
+`main`'s three faults are the same rear-wheel pattern as q67 and q65 (bot 0.6–0.73 m off its line).
+
+Tried for the class-b fault and **not committed**: real-town turns whose quadratic Bézier is tighter than the design
+car take a straight piece and a circular arc (`filletPath` in `makeConn`, not on dead streets). Q41 then gets a fit
+(margin +0.003 m), the corners without a fit drop from 9 to 7 (Hanau) and 16 to 13 (Offenbach), Offenbach routes
+(seeds 1–40) and fidelity are unchanged, Hanau seeds 23, 24, 35 take another right turn at Q28. But the Hanau bot got
+worse: the touch at Q41 moved onto the pushed corner kerb (0.05 m, bot only 0.12 m off its line), and seed 1 got
+two new collisions (q62 1141 s, q67 1350 s).
+
+### Open item Q41 (Hanau, not urgent)
+
+The left turn q63 → q61 at Hanau Q41 is a line the car cannot drive (tightest radius 3.15 m, design car 3.9 m), so
+the car runs 0.48 m over the far kerb of q61 and no corner fit within the limits helps. **Owner, 8 Dec 2026:** do not
+widen real-town corners past the corner-fit limit (2 m along each street, 0.75 m at the middle), because that moves
+kerbs, crossings and signs away from their real places. The fix is a line for tight real-town turns that a car can
+drive **while the corner kerb keeps clear room** (more than the 3 mm the arc gave). The arc try above is the starting
+point: a straight piece up to the shorter leg, then a circular arc to the out lane; what it still needs is room at
+the far kerb, for example starting the arc later or ending it further into the out street, and checking that the
+fit then needs no push at Q41. Check with the Hanau bot (seeds 1–2) and the corner census (no-fit corners 9 Hanau,
+16 Offenbach today) before committing.
+
+## Status 8 December 2026, evening: step C done
+
+Step C is done: `js/core/carriageway.js` holds the carriageway object `CW` that replaced `AB`. Positions on the
+Autobahn are measured in the carriageway's own frame, `s` along it and `d` across it: `CW.local(x, z)`,
+`CW.world(s, d)`, `CW.worldHeading(s, h)` and `CW.localHeading(s, h)`. The generated country uses `straightFrame()`
+(the identity, bit for bit, so `s = x` and `d = z` and every old number is the same: `COUNTRY_AUTOBAHN`);
+`polyFrame(poly, dBase)` is the frame for a real, bent carriageway (step G). Ported: `abCheck` (examiner), the
+Autobahn traffic (`mkAb`, `abInit`, `abStep`, `abLaneFree`, `abPlayer`; the cars now keep `s`, `d` and get `x`, `z`,
+`h` from `abPlace`), the demonstration driver's `ab` state (`s`, `d`, `td`), `drive.js` (`nearAutobahn`, putting the
+car back), the HUD (exit distance, minimap), the scenery tree check, the test bot's Autobahn block (same steering,
+read in the frame), the fidelity helper and `drive.test.js`. The fixed numbers in the old code are now fields:
+`joins` (where the ramps meet the barrier), `dAuxOuter`, `exitCall`, `backTo`, `indicateExit`,
+`shoulderCheckExit`; `limitAt(s)` is `Infinity` (no limit, as before). All 800 generated-town fingerprints and the 5
+demonstration-drive traces are unchanged. Not ported yet, for step G: `buildAutobahn` in `world.js` and the ramps
+`r1`, `r2` in `map.js` still draw a straight carriageway from the `CW` numbers (right only for `straightFrame`); the
+lanes are still two per direction with one auxiliary lane (`aux: [...]` and `exits` from the plan come with the real
+A 3). Step D (city data pipeline) is built on `claude/offenbach-city-data` by another agent.
+
+## Status 8 December 2026, night: Phase 5 pieces without the city data
+
+Proven on today's box (no city data needed); step D is built on `claude/offenbach-city-data` by another agent.
+
+- `js/core/grid.js`: a cell grid (32 m by default). `mapGrids(M)` holds, per edge list, the edges by their search box
+  (`e.bb`), the edge segments and the zebra crossings; `listGrid(list)` holds parked cars, `OBST` or ring slots (an
+  extent for boxes, loose items that move such as the bus) and is built again when the list changes. Queries return
+  indices in insertion order, so every loop keeps its old order and tie-breaking.
+- `locate(x, z, level = 0)` reads only the edges whose box holds the point (exact: the cell of the point holds all of
+  them) and leaves out edges on another level (no edge has `level` yet, so all are 0). Trying the current edge first
+  is not needed: the cell lookup is already exact and short, and a shortcut could not skip the other edges in the
+  cell without changing results.
+- Hot scans now read grids: the zebra search in `pedStep`, the other cars in `leader` (128 m car grid, rebuilt once per
+  traffic step, 8 m slack), the parked cars and obstacles in the examiner's collision and keep-right checks, the ring
+  slots in `ringTarget` and `ringPlace`. A run with the old car loop next to the new one (6 drives, 60000 steps) found
+  no difference.
+- Traffic bubble, only when `MAP.info.big` (no town sets it yet): moving cars come from the ring with `BIG_RING`
+  (spawn 300–500 m away and out of sight, removed beyond 600 m); parked cars are lined per street within 400 m of
+  the car (`parkStep`, every second) with their own random source `mulberry32(parkSeed(e))` (FNV hash of town and
+  edge id), so a street always gets the same cars (in the browser the kerb check of `scenery.js` also looks at cars already parked nearby, so a neighbouring street lined first can still remove one), and removed beyond 700 m. Each car is added to `TR.parked` as soon as it is made, because the kerb check looks at the cars before it. Without `big`, every street is lined at
+  the start exactly as before (`parkAlong(e, RNG)`, same random calls in the same order).
+- Tests: `test/unit/grid.test.js` (grid queries, `locate` equal to a full scan in a generated town, Offenbach and
+  Hanau, levels, zebras, list rebuild), `test/unit/bubble.test.js` (`big` forced on in Offenbach).
+- CPU per step, Offenbach demonstration drive, 36000 steps, runs in turn with 879b991: seed 1 323 → 278 µs, seed 2
+  237 → 205 µs (about 14 % less). Generated fingerprints and traces identical.
+- The car grid in `leader` assumes that no car already in `TR.veh` moves more than 8 m outside `trafficStep` within
+  one `TR.time`; today all cars that situations, jams and the examiner place are new cars (`mkVeh`, then pushed),
+  which the grid always includes.
+- In big mode `BIG_RING.near` (300 m) is also the side range of `sightRange`, which `outOfSight` and the jam placement
+  use; `ringFill` still places the first cars from 45 m at the start of a drive.
+- `locate` follow-up for the city: long, bent streets have big `bb` boxes, so one cell can hold many edges, each with
+  a full `poly.project`. Then use the current edge as a bound and prune with the segment grid (`mapGrids(M).segs`),
+  keeping the results identical.
+- Left for the city: per-frame scans in rendering (`sceneryUpdate` trees, `updateSignals`, `hud.js` filter, bird
+  sites), `trafficInit`'s narrow, bay and bus features (still all at the start), `spawnAtPortal` (portals only exist at
+  a box edge), the many `TR.veh.some` scans (small lists), and a town that sets `info.big`.
+
+## Status 9 December 2026: last pieces before the city data
+
+- `locate(x, z, level, hint)`: with the current street as `hint` (`updatePlayerNav` passes `P.e`), only edges with a
+  segment within `dist(hint) − hw(hint) + widest hw + 1 m` are projected (segment grid); the result is the same as the
+  full cell scan (proof in the commit message; the 1 m pad covers rounding beside axis-aligned streets). Without a
+  hint, or when the bound is over 60 m, the cell scan runs.
+- Per-frame rendering: the tree update copies prepacked impostor runs between the near trees of a 64 m tree grid
+  (200–260 µs → 33–52 µs per update, every 8 m of driving); signal heads beyond the camera's far plane + 200 m are
+  not recoloured; the HUD minimap and the bird sites read grids. With the page clock frozen all 18 screenshot views
+  are byte-identical; `npm run bench`: same draw calls and triangles, same frame time (the bench stands still).
+  To compare screenshots without the leaf-wind noise, freeze `performance.now` in the page (a scratch copy of
+  `tools/views.js` did that).
+- Behind `MAP.info.big` only: `edgeFeatures(e, R)` lines a street with everything at once (road-works narrowing,
+  narrow-street cars, the van, parked cars, bay cars, the bus) and `parkStep` uses it for streets within 400 m (the
+  bus goes with its street beyond 700 m, `TR.bus` is then `null`); `spawnFar` puts new bikes (and, without a player,
+  cars) on a street 300–500 m away and out of sight instead of at a box-edge portal, and bikes are dropped beyond
+  600 m. Without `big`, `trafficInit` calls `edgeFeatures(e, RNG)` for every street in the old order.
+- Waiting for the city data (step D): the streaming renderer (step E) and the city run of Phase 5.
+
+## Status 9 December 2026: city data merged in
+
+- Phase 3 (city data pipeline) is on branch `claude/offenbach-city-data`: `tools/build_city.js` (street graph of the
+  whole city and the A 3 corridor, `public/towns/offenbach/v1/graph.json`), `tools/build_city_buildings.js` and
+  `tools/lod2_bulk.js` (LoD2 from the HVBG bulk ZIPs into 512 m binary tiles, `js/core/tiles.js`), the city
+  fidelity check (`node tools/fidelity.js city`). Numbers, decisions and what is left: plan, section "Phase 3".
+  Open for the owner: junction recall 87 % (target 98 %) needs separate carriageways and junctions closer than
+  18 m.
+
+## Status 9 December 2026: Phase 5 city run (sim side)
+
+`?town=offenbach&city=1` drives the whole city (the box town stays the default). `js/app/main.js` fetches
+`towns/offenbach/v1/graph.json` before the first drive (`setCityGraph`, `cityGraphUrl`), `pinTown` sets
+`MAP.city`, and `realTown()` returns the city graph. `realLayout` (city branch, `!T.link`):
+
+- kinds `motorway` (new `KIND.motorway`, one-way, no AI) and `ramp` stay in the map but out of the route and the AI;
+  limit 0 (`maxspeed=none`) becomes the kind's limit with `noLimit`; flag 128 = `private` (dead, no AI); flag 256 =
+  `slip`; no `exit` / `link`, so no generated country, no `l2` siren road, `M.role.exitIn` null;
+- **site street joined at load time** (`siteJoined`): the graph holds Rowentastraße twice, the real street
+  Q1147–Q1836 and a dead copy through the gate that `attachSite` adds (`dropDeadAlong` only removes dead streets;
+  in the box town the street was a dead end, in the city it is not). The real street is split at the gate (`q1794`,
+  `q1794g`) and the copies (`q2692`, `q2693`, its dead end) are not laid out; lanes, limits, duals and turn lanes go to
+  both halves. **Fix this in `tools/build_city.js`** (split the real street at the gate instead of adding the copy;
+  not in the shared `attachSite`, the box towns must stay identical); then `siteJoined` finds nothing to do. Four
+  more short pairs of streets lie within 1.5 m of each other for 32–42 m (q186/q188, q800/q2016, q1918/q2134,
+  q2257/q2258) and should be checked in the builder;
+- picks (gb, park, one-way, school, road works, zebra, bus, stop signs) within 1.5 km of the start
+  (`CITY.picks`); `M.info.city` and `M.info.big` are set (traffic bubble on);
+- `mapConnected` treats all portals as one node outside and keeps the biggest strongly connected part; the 30
+  streets outside it get `cut` and `noAI` (they stay in the map);
+- `buildGraph`: a street shorter than its two junction mouths + 6 m gets smaller mouths (`fitShortTrims`, 36 streets,
+  mostly ramps and slip roads next to the motorway) instead of failing the whole map.
+
+Route (`genRoute`, city only): only streets within 3 km of the start (`CITY.region`), no motorway, ramp, private or
+cut street; no Autobahn part; at most 8 orders of the must-have items (`CITY.orders`, seeded); `M.info.routeMs`.
+Seeds 1–10: 47–78 ms per route search, 0–1 retries, routes 13–29 min, 4.9–10.9 km; the whole `buildMap` 1.4–2.1 s
+CPU (layout, graph, corner fits along the route).
+
+Sim guards: the generated Autobahn (`CW`) lies inside the city, so `abInit`, `abStep`, `abPlayer`, `abCheck`,
+`nearAutobahn`, the HUD minimap lines and the scenery tree check are off when `MAP.info.city`.
+
+Corner fits are faster for every town with identical results (hash of all fits equal for generated seeds 1–3, the
+Offenbach and Hanau box and the city): each corner only checks the swept wheels near the hull of all candidate
+corner lines or in the street windows, and each try first checks the wheel that broke the last try. City total
+75 s → 23 s; worst junction 3.2 s → 0.28 s; box Offenbach worst 1.6 s → 0.2 s. In city mode the fits of the route's
+junctions are computed when the map is built and the live corners when the drive starts.
+
+Demonstration drives (Node, `npm run test:city`, `test/fingerprints/city-drives.json`, seeds 1–3): all finish
+(`done`) without a crash or a serious fault (1–3 minor faults each). Seed 4 also finishes; **seed 5 does not**
+(wrong way, red light, kerb at q116/q120/q2583; not traced yet). Step CPU in Node over a whole drive: median
+0.14–0.18 ms, p99 0.7–0.9 ms, p99.9 1.0–1.2 ms, 2–3 steps per drive over 5 ms (max 12–53 ms; not found yet, not
+the corner fits). Browser (roads only): step median 0.2 ms, max 4.2 ms over 10 s; one frame 6 ms, 352 draw calls,
+2.1 M triangles. `world.js` only skips `buildAutobahn` and `buildScenery` in city mode (lines 1889 and 2062); the
+road builder still computes the corner kerbs of every junction at load (about 23 s CPU), which the streaming
+renderer (step E) replaces.
+
+## Status 9 December 2026, later: city seeds 1–10 clean
+
+City demo drives, seeds 1–10 (Node, one process each): all finish (`done`), no crash, **no serious fault**, 0–9 minor
+faults (mostly lane-change indicator / shoulder check at multi-lane streets). Exam time 14.8–31 min (route
+estimate 13.3–29 min), 4.9–10.9 km. Seed 5 and the others had four causes, all at places where the city graph
+keeps separate carriageways next to merged ones:
+
+| Fault (seed) | Place | Cause | Fix (sim side, city only) |
+|---|---|---|---|
+| wrong way, lost route (5) | Q73, Odenwaldring | the two one-way halves (q116 in, q1977 out) meet in one node at a shallow angle; past the junction `locate` put the car on q116, against its direction, and the examiner dropped the plan | `locate(…, heading)`: a one-way street against the heading costs 3 m more; a point beyond a street's end gets no width credit (+3 m) |
+| red light, oncoming lane (5, 6, 7, 8, 10) | Q74, Spessartring | the one-way half q119 ends on the centre line of the merged dual q120 (median 3.4 m); the eastbound lane had to jump 3–4 m sideways in a 5 m connection, so the car hovered at the junction mouth and "entered" again from q120 (red for that group) | dual lanes ease from the split halves' lane position (`splitHalf`); no re-entry into the junction just exited from the same street within 1.5 m (`backAtExit`) |
+| kerb (5, 6, 7, 9, 10) | Q1835, Rhönstraße | 3 lanes (q2650) meet 2 lanes (q2583) at a pass node; the easing moved q2583's outer lane to the midpoint, on its kerb | eased lanes stay inside both carriageways, each lane stays out of the median and the other direction (two-arm nodes) |
+| red light, kerb (9) | Q374 | a wide junction (q2649 hw 10.85): the car on the connection was located on a neighbour arm, left the junction and re-entered from it | stay in the junction while still on the connection and more than 2 m from its end (`stillOnConn`) |
+
+**For the city-data agent** (`tools/build_city.js`, no builder change here): where a dual carriageway is merged on
+one side of a node and split into two one-way halves on the other (Q73 Odenwaldring, Q74 Spessartring), the halves
+end on the merged centre line instead of at their own lane positions; Q74 also carries a signal although it is only
+the carriageway merge (markSignals within 30 m). The sim now copes, but the geometry would be better with the halves
+ending at the carriageway they continue.
+
+Step time: the remaining code spikes were corner fits of junctions at the far end of a street next to the car
+(`edgeContact` asked `mouthExt` for both ends; now only for an end within 2 m, exact) and the bubble spawn query
+(now 12 small queries around random points of the 300–500 m ring). In isolation (load average 10–16) a drive has
+4–12 steps over 5 ms with almost no profiler samples inside (preemption); `--trace-gc` shows no GC pause over 5 ms.
+
+Open: two city demo drives in **one** process are not identical (seed 3: 54416 vs 51870 steps); fresh processes are
+(the traces). Some state leaks between city drives; not found yet.
+
+## Status 9 December 2026, evening: step G sim side (in progress)
+
+- **Drive-to-drive leak:** the only state that differs between two city drives in one process is `JAM.drives`, a
+  session counter in `jamInit` that gives every further drive another queue plan on purpose. It stays in the game;
+  `driveTrace` resets it, and `city.test.js` drives seed 3 twice in one process.
+- **Levels** (`js/core/levels.js`): `levelProfiles` gives each edge `e.levels = [[s0, s1, level], …]` from the OSM
+  `layer` / `bridge` / `tunnel` ways of the graph (same road family only: motorway, motorway_link, other streets;
+  direction within 18°). `levelAt(e, s)` and `heightAt(e, s)` (6.5 m per level, 5.5 % ramps outside the run) are
+  for the render agent. `locate` leaves out streets on another level unless it is the current street or connected
+  to it; `leader` and the collision check compare `lv` (AI cars from their street, Autobahn cars from
+  `CW.levelAt`, the player from its street). 66 city streets have a level.
+- **Real A 3** (`js/core/autobahn.js`, `realAutobahn`): the eastbound motorway chain from 1 km before the graph's
+  exit 52 to past exit 53 becomes `CW` (`useCarriageway(spec, polyFrame(chain, 0))`, `CW.chain` the edge ids): 4
+  lanes, entry at the Offenbacher Kreuz connector (Q2, ramp q4; OSM adds a lane there, so `CW.accel` is `null`),
+  exit lane 145 m before AS 53 (decel from the 5-lane piece q346), exit ramp q192, `limitAt` (no limit), `levelAt`,
+  `exits`, `gore`, `exitCall` = 1000 m before the exit lane. `M.role.abEntry`, `abEntryRamp`, `abExit`,
+  `exitRamp`. Generated towns reset `CW` to the straight country Autobahn at every layout (identical).
+- **Examiner:** `abCheck` works for n lanes (zones by lane, `keepR` / `passR` against the lane to the right / left),
+  only on the A 3 chain itself, limits from `limitAt`, `abfast` (130 recommended) only where there is no limit,
+  new faults `auxend` (acceleration lane ended without merging) and `gore` (hatched area / solid line into the exit
+  lane), plan steps and the free-drive and exit-ramp checks by role ids instead of `RE1` / `r1` / `r2`.
+- **Route type:** `?town=offenbach&city=1&route=exam` plans the full exam; without `route=exam` city mode keeps
+  the city-only exam (no Autobahn traffic, unchanged) until the full exam drives through. The full exam uses motorway links and the A 661 up to the A 3 chain, jumps
+  from the end of the entry ramp to the exit ramp (`{ node: abEntry, out: exitRamp, ab: true }`), then comes back
+  through the Stadtwald on Waldstraße (L 3405, southernmost land piece) before the city tasks.
+- The three data causes of the unfinished full exam are fixed (see the next status).
+
+## Status 9 December 2026, night: builder owned here, full exam drives through
+
+- **Keep real junctions apart (Q262):** city clustering is complete-linkage (`clusterClose(net, 18, canJoin,
+  true)`: a node joins a cluster only when it is within 18 m of every member, nearest pairs first), so chains of
+  way-split nodes 15–18 m apart no longer pull five junctions into one. City nets use `Net` option `apart`:
+  `contractShort` keeps a short street between two junctions (edge flag 64) unless the merged node keeps ≤ 4 arms
+  or the street core is < 8 m, never contracts a slip lane whose twin between the same nodes is a real street
+  (that turned the 35 m two-lane Waldstraße piece at Dag-Hammarskjöld-Platz into a dropped loop), and still
+  contracts a street whose only twins are slip lanes (as before). Q262 is now the real 6-arm dual-carriageway
+  junction (Gravenbruchring, both halves, three slips) with the slip junctions 25–40 m away kept apart. Generated
+  and box towns: default options, `js/data/towns.js` identical.
+- **Lanes the branches continue (Q53 / q80):** `laneStarts` in `build_city.js`: at a 3-arm node of one-way
+  motorway/ramp/land/main arms (a diverge or merge) the branch that is not the through road starts on the trunk's
+  outer lane(s) and eases back to its OSM line as the two branches separate (offset × (1 − separation / full
+  separation), sampled every 4 m); a one-way branch leaving a two-way multi-lane trunk (AS 53 exit ramp) starts on
+  the trunk's right lane. 91 branches move. Two-way motorway links read `lanes:forward` / `lanes:backward` (the AS
+  53 ramp was 3+1, OSM 2+1) and `maxspeed:forward` / `backward` when there is no plain `maxspeed` (it was "no
+  limit", OSM 70).
+- **A 661 from the north and AS 52:** the corridor now also loads the A 661 (cache `corridor-a661.json`) from
+  Offenbach-Kaiserlei to the Offenbacher Kreuz (60 m margin) and motorway links within 1.2 km of AS 15 / 16. In the
+  sim, two-way city ramps (no flag 1) stay two-way (`KIND.ramp.oneway` made every ramp one-way, which cut the AS 52
+  on-ramp from the city: Q1188 → two-way links → q4). Full exams now enter at AS 52 from the city.
+- **Sim fixes:** no parked cars on a bridge/tunnel span of their street (`levelAt`), and in big maps none on
+  another street's carriageway (`onOtherRoad`, segment grid; Friedrich-Baur-Straße next to Ringstraße in
+  Heusenstamm); `playerReset` refills the parked-car bubble at once in big maps (`parkAround`; the render bench
+  teleports with the sim paused, so pose 1 had no parked cars); the tram stays off with a finite position in a map
+  without a level crossing (`TR.train.x` was NaN in the city → `PannerNode.setPosition: non-finite value`). Within
+  400 m of the start the city has 102 parked cars, the box town 78 (the box's 925 are over the whole box).
+- **Fidelity reference fix:** `tools/fidelity.js` treated every motorway way as one-way, also `oneway=no` links
+  (13 ways), so it counted both directions' lanes in one. With the fixed reference the old city graph scores
+  `lanes.agreement` 97.25 % (stored 97.81 % was measured with the wrong reference); box numbers unchanged.
+- **Demo drives:** city-only seeds 1–10 finish without a serious fault; full exam see the commit message.
+- **Not done / owner decision:** the full exam is 42–60 min of driving, not 25–30. The way to the A 3 is no longer
+  the cause (entry at AS 52 from the city): the route is city tasks, A 3 AS 52 → AS 53 (5.6 km), back through
+  the Stadtwald on Waldstraße (L 3405, southernmost piece), then the rest of the city tasks. Shorter needs a choice
+  (e.g. no Stadtwald loop, fewer city tasks on a full exam, or exit earlier).
+- **Known:** a 10-arm node remains at the Berliner Straße / Goethering crossing (dual × dual, as before) and a new
+  one in Heusenstamm (Ringstraße one-way ring around a block, 45 m loop). Both drive through in the demo seeds.
+
+## Next steps (in order) and what "done" means
+
+| Step | Done when (fidelity gates) |
+|---|---|
+| A. Left-turn lanes from OSM `turn:lanes` (owner: yes) | `turnLanes.recall` ≥ 90 %, precision ≥ 90 %; generated towns identical; demo drives pass. Design: `build_towns.js` finds OSM ways whose `turn:lanes` / `turn:lanes:forward` (arriving at the last node) or `:backward` (first node) contain `left`, matches each to an edge end at a junction (≤ 30 m, same direction), writes `lefts: [[edgeIndex, 0 = arriving at b / 1 = at a]]`; `realLayout` sets `n.leftIn` on signal junctions and `n.arrows = true`; in `buildGraph` the approach lane is built when `turn === 'left' && n.arrows && ai.e.cs && !bike && (!n.leftIn \|\| n.leftIn.includes(ai.e.id))`. Only `main` edges have a centre strip (`cs`), so non-main approaches need a decision |
+| B. Merge PR #102 (steps above) | Building metrics measured; baseline stored |
+| C. Phase 2: carriageway object `CW` replacing `AB` (**done 8 Dec 2026**, see the status above) | `abCheck` bit-identical for generated towns (fingerprints, traces) |
+| D. Phase 3: city data pipeline (whole relation 62695, LoD2 bulk, binary tiles) | `streets.coverageCity` ≥ 98 %, junction recall ≥ 98 %, download budget met |
+| E. Phase 4: streaming renderer | Bench budgets in the plan (≤ 600 calls, ≤ 3.5 M tris, worst tile frame < 25 ms) |
+| F. Phase 5: simulation in the big city (grid, traffic bubble) (**grid, `locate`, hot scans and bubble done; city run on the sim side done 9 Dec 2026**: `?town=offenbach&city=1`, see the status above) | Demo drives and traces in the city; frame CPU ≤ 5 ms |
+| G. Phase 6: real A 3 and Landstraße loop | `a3.coverage` ≥ 99 %, ramps ≥ 98 %, bridges 100 %, A 3 offset p95 ≤ 1 m; both route types |
+| H. **After the release batch (owner):** dual carriageways and 2+ lanes per direction | `lanes.agreement` ≥ 95 %, junction offset p95 ≤ 3 m, centreline p95 ≤ 1.5 m. Plan: two one-way edges with a median per dual carriageway (`e.dbl` exists in generated towns); a lane index per direction on town edges; lane changes with indicator, mirror and shoulder check (reuse the Autobahn lane-change logic in `examiner.js` / `autopilot.js`); lane choice before junctions from `turn:lanes`; examiner rules (`einordnen`, wrong lane, Rechtsfahrgebot in town); AI traffic on several lanes (leader per lane, gap acceptance); markings and arrows in `world.js` |
+| I. Phase 7: phones and hardening | — |
+
+## Known risks and traps
+
+- **Machine load:** this machine often runs at load average 30–190; wall times are unreliable (the drive trace
+  once took 3834 s instead of 60 s). Measure CPU time (`process.cpuUsage`) and compare runs taken in turn.
+- **ODbL:** `test/fidelity/offenbach-ref.json.gz` is derived from OSM (share-alike). It lives in `test/` and is not
+  shipped in `dist`. LoD2 is dl-de/zero-2.0.
+- **Browser-only hooks:** anything that touches `TR.parked` or a render-side hook (the kerb check of `scenery.js`
+  through `setKerbCheck`, `OBST`) needs the browser test bot, not only `test:trace`: Node has neither, so the Node
+  fingerprints and traces cannot see a change there (1f5d28c fixed such a change of 789ad51).
+- **`node_modules` symlink:** `.gitignore` has `node_modules/` (with a slash), which does not match a symlink. A
+  scratch worktree with a symlinked `node_modules` committed it once (removed again). Never `git add -A` in a
+  worktree with a symlinked `node_modules`.
+- **OSM changes** over time change `towns.js`, routes and fidelity numbers; rebuild and store a new baseline in a
+  commit of its own.
+- Real-town route variety: Hanau shares 29 % of town turns between two routes (test threshold 35 %); adding exam
+  items that exist only once (one living street, one one-way street) pushes it up.
+- The reference has only 19 stop / give-way signs in the whole city; the sign metric needs another source.
+
+## Rules
+
+- No comments in code (ESLint and `test/unit/conventions.test.js` fail). Explanations go in commit messages and docs.
+- No AI attribution in commits, PRs or issues.
+- Generated towns must stay byte-identical (`npm run test:towns`); rewrite fingerprints only on purpose, in the same
+  commit, saying why.
+- The fidelity baseline only moves towards the targets; each street-network step is its own commit with the report
+  before and after. A small loss caused by measuring more streets must be named in the commit message.
+- Tests: `node:test`, names are sentences; `js/data/*` only through `tools/`; Prettier; `npm run lint`,
+  `npm run typecheck`, `npm test` before every commit.

@@ -1,3 +1,4 @@
+import * as core_carriageway from '../core/carriageway.js';
 import * as core_events from '../core/events.js';
 import * as core_kerbs from '../core/kerbs.js';
 import * as core_map from '../core/map.js';
@@ -17,6 +18,7 @@ import * as input_look from '../input/look.js';
 import * as render_cockpit from '../render/cockpit.js';
 import * as render_env from '../render/env.js';
 import * as render_scenery from '../render/scenery.js';
+import * as render_stream from '../render/stream.js';
 import * as render_view from '../render/view.js';
 import * as render_world from '../render/world.js';
 import * as audio_sound from '../audio/sound.js';
@@ -35,6 +37,7 @@ import * as app_keys from '../app/keys.js';
 import * as app_main from '../app/main.js';
 
 const mods = {
+  core_carriageway,
   core_events,
   core_kerbs,
   core_map,
@@ -54,6 +57,7 @@ const mods = {
   render_cockpit,
   render_env,
   render_scenery,
+  render_stream,
   render_view,
   render_world,
   audio_sound,

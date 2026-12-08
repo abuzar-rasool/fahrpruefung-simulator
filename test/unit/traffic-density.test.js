@@ -28,12 +28,13 @@ function townAt(seed, real) {
   MAP.town = null;
 }
 
-function laneKmAround(x, z, r) {
+function laneKmAround(x, z, r, weigh = () => 1) {
   let km = 0;
   for (const e of MAP.edgeList)
     if (CARS_PER_KM[e.kind] && !e.noAI && !e.narrow)
       for (const lane of e.lane)
-        if (lane) for (let s = 0; s < lane.len; s += 10) if (hyp(lane.at(s).x - x, lane.at(s).z - z) < r) km += 0.01;
+        if (lane)
+          for (let s = 0; s < lane.len; s += 10) if (hyp(lane.at(s).x - x, lane.at(s).z - z) < r) km += 0.01 * weigh(e);
   return km;
 }
 
@@ -103,7 +104,7 @@ function carOnBusiestStreet() {
   for (const e of MAP.edgeList) {
     if (!['main', 'town'].includes(e.kind) || e.noAI || e.narrow || !e.lane[0] || e.lane[0].len < 60) continue;
     const mid = e.lane[0].at(e.lane[0].len / 2);
-    const km = laneKmAround(mid.x, mid.z, 150);
+    const km = laneKmAround(mid.x, mid.z, 150, (q) => CARS_PER_KM[q.kind]);
     if (!best || km > best.km) best = { km, mid };
   }
   playerReset(best.mid.x, best.mid.z, Math.atan2(best.mid.dz, best.mid.dx), 0);
@@ -203,7 +204,7 @@ test('a road user left over from an old situation goes away once out of sight, n
 });
 
 function longSideStreetSite() {
-  for (const [seed, real] of [10, 14, 17, 3, 5, 8, 11, 21].flatMap((n) => [
+  for (const [seed, real] of [10, 14, 17, 3, 5, 8, 11, 21, 20, 30, 16].flatMap((n) => [
     [n, 'hanau'],
     [n, 'offenbach'],
     [n, null],
