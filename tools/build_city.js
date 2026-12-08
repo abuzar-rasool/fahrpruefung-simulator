@@ -6,7 +6,6 @@ import {
   TOWNS,
   attachSite,
   chains,
-  clusterClose,
   condOf,
   dist,
   filletCorners,
@@ -19,7 +18,6 @@ import {
   polyLen,
   siteOut,
   simplify,
-  splitDualJunctions,
   tidy,
   ARC,
 } from './build_towns.js';
@@ -49,6 +47,8 @@ export const CITY = {
     linkReach: 1200,
   },
   loop: /^(L 3001|L 3313|B 459|L 3117|L 3405)$/,
+  minCore: -5,
+  lightLink: 30,
   a661: {
     ref: /(^|;)\s*A 661\s*($|;)/,
     from: 'Offenbach-Kaiserlei',
@@ -553,15 +553,6 @@ export function regionGraph(ways, inside) {
 
 const BIG = (e) => e.kind === 'motorway' || e.kind === 'ramp';
 
-function nodeInfo(g) {
-  const info = new Map();
-  for (const n of g.nodes.values()) {
-    const lv = n.segs.some((s) => !s.attr.lv) ? 0 : Math.min(...n.segs.map((s) => s.attr.lv));
-    info.set(n.id, { lv, big: n.segs.some((s) => BIG(s.attr)) });
-  }
-  return info;
-}
-
 function cutAt(pts, s) {
   const out = [pts[0]];
   let left = s;
@@ -661,6 +652,7 @@ export function laneEnds(net) {
         if (!rest.length) continue;
         const pts = [hp[0], at(6), at(11), ...rest];
         h.pts = h.a === id ? pts : pts.reverse();
+        h[h.a === id ? 'fixA' : 'fixB'] = 3;
         moved++;
       }
     }
@@ -721,6 +713,7 @@ function easeBranch(e, id, other, off, side, apart) {
   const next = pointAt(pts, s);
   const all = [...out, ...(next && dist(next, tail[0] || next) > 0.5 ? [next] : []), ...tail];
   e.pts = e.a === id ? all : all.reverse();
+  e[e.a === id ? 'fixA' : 'fixB'] = out.length;
   return true;
 }
 
@@ -826,31 +819,35 @@ export function attachCitySite(net, town, data, proj) {
   return attachSite(net, { ...town, site: { ...site, street: undefined } }, data);
 }
 
+export function lightPairs(net, signals) {
+  citySignals(net, signals, 30);
+  const inc = net.incidence();
+  const arms = (e) => inc.get(e.a).length + inc.get(e.b).length - 2;
+  const pairs = net.edges
+    .filter((e) => e.a !== e.b && !BIG(e) && polyLen(e.pts) < CITY.lightLink)
+    .filter((e) => net.nodes.get(e.a).sig && net.nodes.get(e.b).sig)
+    .filter((e) => arms(e) <= 6 || polyLen(e.pts) < CITY.lightLink / 2)
+    .map((e) => [e.a, e.b]);
+  if (pairs.length) net.merge(pairs);
+  return pairs.length;
+}
+
 export function buildCityNet(read, inside, town, data, log = () => {}) {
   const proj = projector(town.lat, town.lon).to;
   const t0 = Date.now();
   const g = regionGraph(read.ways, inside);
-  const info = nodeInfo(g);
-  const links = splitDualJunctions(g);
   const net = new Net(
     new Map([...g.nodes.values()].map((n) => [n.id, { id: n.id, x: n.x, z: n.z, sig: n.sig, edge: !!n.edge }])),
     chains(g),
     town.keep,
-    { portals: true, fixed: BIG, loops: 40, duals: true, maxGap: 12, strictLimits: true, apart: true },
+    { portals: true, fixed: BIG, loops: 40, duals: true, maxGap: 12, strictLimits: true, apart: true, halves: true },
   );
   const used = new Set(net.edges.flatMap((e) => [e.a, e.b]));
   for (const id of [...net.nodes.keys()]) if (!used.has(id)) net.nodes.delete(id);
-  log(`  ${g.segs.length} segments, ${net.edges.length} chains, ${links.length} dual links (${Date.now() - t0} ms)`);
-  net.merge(links.filter(([a, b]) => net.nodes.has(a) && net.nodes.has(b)));
-  const canJoin = (a, b) => {
-    const p = info.get(a.id) || { lv: 0, big: false };
-    const q = info.get(b.id) || { lv: 0, big: false };
-    return p.lv === q.lv && !p.big && !q.big;
-  };
-  clusterClose(net, 18, canJoin, true);
-  log(`  clustered: ${net.nodes.size} nodes, ${net.edges.length} edges (${Date.now() - t0} ms)`);
-  tidy(net);
+  log(`  ${g.segs.length} segments, ${net.edges.length} chains (${Date.now() - t0} ms)`);
+  tidy(net, CITY.minCore);
   log(`  tidy: ${net.nodes.size} nodes, ${net.edges.length} edges (${Date.now() - t0} ms)`);
+  log(`  ${lightPairs(net, read.signals)} signal pairs across a median joined`);
   log(`  ${splitRepeats(net)} pass nodes split loops and repeated streets`);
   laneEnds(net);
   log(`  ${laneStarts(net)} branches start on the lane they continue`);
@@ -863,6 +860,16 @@ export function buildCityNet(read, inside, town, data, log = () => {}) {
 }
 
 const r1 = (v) => Math.round(v * 10) / 10;
+
+function keepEnds(f, e) {
+  const flipped = f !== e;
+  const head = (flipped ? e.fixB : e.fixA) || 1;
+  const tail = (flipped ? e.fixA : e.fixB) || 1;
+  const pts = f.pts;
+  if (head + tail >= pts.length) return pts;
+  const mid = simplify(pts.slice(head - 1, pts.length - tail + 1), 0.8);
+  return [...pts.slice(0, head - 1), ...mid, ...pts.slice(pts.length - tail + 1)];
+}
 
 export function cityOut(town, read, region, net, site, lone = []) {
   const dx = town.shift.dx;
@@ -883,7 +890,7 @@ export function cityOut(town, read, region, net, site, lone = []) {
     return nameAt.get(s);
   };
   const oriented = net.edges.map((e) => (e.ow < 0 ? flip(e) : e));
-  const edges = oriented.map((f) => [
+  const edges = oriented.map((f, i) => [
     ids.get(f.a),
     ids.get(f.b),
     f.kind,
@@ -898,7 +905,7 @@ export function cityOut(town, read, region, net, site, lone = []) {
       (f.link ? 256 : 0),
     f.limit,
     nameIdx(f.name),
-    filletCorners(simplify(f.pts, 0.8), ARC[f.kind]).slice(1, -1).flatMap(at),
+    filletCorners(keepEnds(f, net.edges[i]), ARC[f.kind]).slice(1, -1).flatMap(at),
   ]);
   const tag = (t, k) => t[k] || undefined;
   return {

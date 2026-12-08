@@ -115,11 +115,14 @@ export function realAutobahn(M, T) {
   const before = chain[chain.indexOf(entryEdge) - 1];
   let n = lanes(entryEdge);
   let accel = null;
+  let gain = null;
   if (before && lanes(entryEdge) === lanes(before) + 1) {
+    gain = sIn;
     const drop = chain.slice(chain.indexOf(entryEdge)).find((e) => lanes(e) <= lanes(before));
     if (drop && startOf.get(drop) - sIn < 800) {
       n = lanes(before);
       accel = [sIn, startOf.get(drop)];
+      gain = null;
     }
   }
   const lw = A3.lw;
@@ -145,6 +148,7 @@ export function realAutobahn(M, T) {
     dOuterE: dEdgeE + A3.aux,
     lw,
     accel,
+    gain,
     decel,
     taper: A3.taper,
     joins: [
