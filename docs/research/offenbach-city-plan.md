@@ -20,6 +20,9 @@ Plan from 6 December 2026. It extends step 2 and step 4 of the plan in [real-tow
 - **Fidelity (7 December 2026):** "the Offenbach map should match the real world exactly". Every phase is measured
   against OpenStreetMap and the Hessen LoD2 buildings, and no change may make a number worse (see
   [Fidelity](#fidelity-how-close-offenbach-is-to-the-real-world)).
+- **City data in git (9 December 2026):** the city data files (`public/towns/offenbach/v1/`: graph, index, building
+  and ground tiles) stay in git and are not built at deploy time. Rebuild them only when the data really changes, so
+  the repository does not grow without need.
 
 ### Still open (decide later)
 
@@ -30,7 +33,7 @@ Plan from 6 December 2026. It extends step 2 and step 4 of the plan in [real-tow
 Decided by the coordinator on 8 December 2026 (Phase 3):
 
 - **Download budget:** at most 1.5 MB gzip before the first drive: the city graph, its index and the building tiles
-  within 1 km of the start; the whole city at most 4 MB gzip. Binary tiles of 512 m, versioned folder
+  within 1 km of the start; the whole city at most 4.5 MB gzip (4 MB before the ground data was added). Binary tiles of 512 m, versioned folder
   (`public/towns/offenbach/v1/`). Checked by `test/unit/citytiles.test.js`.
 - **Town id:** `offenbach` stays the test-centre box town. The whole city is a separate data set in
   `public/towns/offenbach/v1/`, loaded only when the city flag (`M.info.big`) is on, so today's game does not change.

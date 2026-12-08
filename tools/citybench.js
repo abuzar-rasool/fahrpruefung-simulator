@@ -16,7 +16,7 @@ const CHROME = [
 
 const USAGE = `node tools/citybench.js <command>
   build              build the city dev page into dist-dev/ (vite.city.config.js)
-  bench [runs]       drive the city route at 60 km/h from three starts, 60 s each, and print the numbers
+  bench [runs] [frames] [starts…]  drive the city route at 60 km/h (default: from 0, 2.5 and 5 km, 3600 frames)
   shots              compare the box town (npm run build first) with the streamed city at the same poses
                      and take one view outside the box; PNGs in ${OUT}`;
 
@@ -28,6 +28,7 @@ function launch() {
       '--use-angle=' + (process.platform === 'darwin' ? 'metal' : 'swiftshader'),
       '--enable-unsafe-swiftshader',
       '--ignore-gpu-blocklist',
+      '--mute-audio',
       '--enable-precise-memory-info',
     ],
   });
@@ -55,14 +56,14 @@ function build() {
   });
 }
 
-async function bench(runs) {
+async function bench(runs, frames = 3600, starts = [0, 2500, 5000]) {
   if (!fs.existsSync(DEV)) build();
   const server = await serve(DEV);
   const chrome = await launch();
   try {
     for (let r = 0; r < runs; r++)
-      for (const s of [0, 2500, 5000]) {
-        const page = await cityPage(chrome, server.url, `bench&s=${s}&frames=3600`);
+      for (const s of starts) {
+        const page = await cityPage(chrome, server.url, `bench&s=${s}&frames=${frames}`);
         const out = await page.evaluate(() => window.CITY.bench);
         console.log(JSON.stringify({ run: r + 1, start: s, ...out }));
         await page.context().close();
@@ -136,9 +137,10 @@ async function shots() {
   console.log('PNGs in', OUT);
 }
 
-const [command, arg] = process.argv.slice(2);
+const [command, arg, ...more] = process.argv.slice(2);
 if (command === 'build') build();
-else if (command === 'bench') await bench(Number(arg) || 1);
+else if (command === 'bench')
+  await bench(Number(arg) || 1, Number(more[0]) || 3600, more.length > 1 ? more.slice(1).map(Number) : undefined);
 else if (command === 'shots') await shots();
 else {
   console.log(USAGE);
