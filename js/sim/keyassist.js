@@ -3,7 +3,7 @@ import { AB, RB } from '../core/map.js';
 import { onYard } from '../core/kerbs.js';
 import { wrapPi } from '../core/util.js';
 import { EX } from './examiner.js';
-import { P } from './player.js';
+import { CAR, P } from './player.js';
 
 export const KEY_ASSIST = {
   minSpeed: 3,
@@ -13,8 +13,17 @@ export const KEY_ASSIST = {
   pull: 0.05,
   maxTurnGap: 3,
   turnAhead: 4,
+  commit: 0.25,
 };
-export const LANE_HELP = { minSpeed: 2.5, capture: 0.9, maxHeading: 0.5, ahead: 5, aheadTime: 0.9, ring: 1.6 };
+export const LANE_HELP = {
+  minSpeed: 2.5,
+  capture: 0.9,
+  maxHeading: 0.5,
+  ahead: 5,
+  aheadTime: 0.9,
+  ring: 1.6,
+  switchLane: 0.8,
+};
 
 export function helpLevel() {
   const v = String(SIM.opt.keyAssist);
@@ -61,6 +70,16 @@ function turnConnection(steer) {
   return best;
 }
 
+function pursueFromRear(poly, least) {
+  const rx = P.x - Math.cos(P.h) * CAR.cRear;
+  const rz = P.z - Math.sin(P.h) * CAR.cRear;
+  const at = poly.project(rx, rz).s + Math.max(least, P.sv * LANE_HELP.aheadTime);
+  const end = poly.at(poly.len);
+  const q = at <= poly.len ? poly.at(at) : { x: end.x + end.dx * (at - poly.len), z: end.z + end.dz * (at - poly.len) };
+  const angle = wrapPi(Math.atan2(q.z - rz, q.x - rx) - P.h);
+  return (2 * Math.sin(angle)) / Math.max(1, Math.hypot(q.x - rx, q.z - rz));
+}
+
 function pursue(poly, s, least = LANE_HELP.ahead) {
   const ahead = Math.max(least, P.sv * LANE_HELP.aheadTime);
   const at = s + ahead;
@@ -75,8 +94,9 @@ export function turnCurvatureFor(ctl) {
   if (!steer || !keyAssistOn(ctl) || !P.jx || EX.task || EX.inBay || P.sv < 1 || P.gear === 'R') return null;
   const found = turnConnection(steer);
   if (!found) return null;
-  P.jx.helpConn = found.c;
-  return pursue(found.c.poly, found.pr.s, KEY_ASSIST.turnAhead);
+  const jx = P.jx;
+  if (jx.h0 != null && steer * wrapPi(P.h - jx.h0) > KEY_ASSIST.commit) jx.helpConn = found.c;
+  return pursueFromRear(found.c.poly, KEY_ASSIST.turnAhead);
 }
 
 function bendConnection() {
@@ -90,7 +110,7 @@ function latchedTurnCurvature() {
   const c = P.jx.helpConn || bendConnection();
   if (!c) return null;
   const pr = c.poly.project(P.x, P.z);
-  return pr.dist < KEY_ASSIST.maxTurnGap ? pursue(c.poly, pr.s, KEY_ASSIST.turnAhead) : null;
+  return pr.dist < KEY_ASSIST.maxTurnGap ? pursueFromRear(c.poly, KEY_ASSIST.turnAhead) : null;
 }
 
 function lanePolys(e) {
@@ -111,15 +131,16 @@ function streetLaneCurvature() {
   if (!loc || !P.e || loc.e !== P.e || SIM.offroad || onYard(P.x, P.z)) return null;
   const e = loc.e;
   if (e.bay || e.lot || inNarrow(e, loc.s)) return null;
-  let best = null;
-  for (const poly of lanePolys(e)) {
-    const pr = poly.project(P.x, P.z);
-    if (pr.dist > LANE_HELP.capture || (best && pr.dist >= best.pr.dist)) continue;
-    const q = poly.at(pr.s);
-    if (Math.abs(wrapPi(P.h - Math.atan2(q.dz, q.dx))) > LANE_HELP.maxHeading) continue;
-    best = { poly, pr };
-  }
-  return best ? pursue(best.poly, best.pr.s) : null;
+  const [main, turnLane] = lanePolys(e);
+  const onMain = main ? main.project(P.x, P.z) : null;
+  const onTurn = turnLane ? turnLane.project(P.x, P.z) : null;
+  const intoTurn = onTurn && (!onMain || onMain.dist - onTurn.dist > LANE_HELP.switchLane);
+  const poly = intoTurn ? turnLane : main;
+  const pr = intoTurn ? onTurn : onMain;
+  if (!pr || pr.dist > LANE_HELP.capture) return null;
+  const q = poly.at(pr.s);
+  if (Math.abs(wrapPi(P.h - Math.atan2(q.dz, q.dx))) > LANE_HELP.maxHeading) return null;
+  return pursue(poly, pr.s);
 }
 
 function autobahnLaneCurvature() {

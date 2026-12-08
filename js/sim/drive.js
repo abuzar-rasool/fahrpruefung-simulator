@@ -98,6 +98,7 @@ export function driveStep(dt, ctl, looks) {
         kerbGuard: kerbGuardFor(ctl),
         turnCurvature: turnCurvatureFor(ctl),
         laneCurvature: laneCurvatureFor(ctl),
+        helpTurn: !!(P.jx && P.jx.helpConn),
         speedHelp: speedHelpOn(),
         emergencyStop: emergencyStopCommanded(),
         trans: SIM.opt.trans,
