@@ -141,9 +141,13 @@ Helpers: `test/helpers/fingerprint.js`, `test/helpers/fidelity.js`. Real towns a
   `hasCorner` keeps the kerb list, the fit and the test on the same corners (no corner kerb at a gore or a hairpin);
   at real-town junctions (`n.real`) the fit also counts wheels that stay on the road but come close to a street kerb;
   when no fit reaches the goal, the smallest fit within 6 cm of it is taken (never happens in generated towns, so
-  their fits are unchanged). `build_towns.js` no longer merges two junctions into a 5-arm node when a short dead end
-  sits at one of them: it drops that dead end instead (Hanau: Im Venussee and a 37 m dead piece of Alter Rückinger
-  Weg; Offenbach is unchanged).
+  their fits are unchanged). `build_towns.js` no longer contracts a short street into a 5-arm node when a dead end
+  sits at one of its junctions and the street keeps at least 8 m between the junction trims: the real junctions stay
+  apart (Hanau: Alter Rückinger Weg at Im Venussee and at Reichenberger Straße; no street is dropped; Offenbach is
+  unchanged). Such a kept street has edge flag 64 (`e.apart`), and the route search lets a turn follow it. The
+  Gefahrbremsung street is never a stub that ends at the box edge or a dead end (Hanau seeds 36, 76 and 93 had no
+  route; 6 of Offenbach seeds 1–40 get another gb street, seeds 1 and 2 are unchanged). At a bend (2-arm node)
+  there is no left-lane approach path and no Einordnen check.
 
 ## Next steps (in order) and what "done" means
 

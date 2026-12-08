@@ -787,12 +787,10 @@ export class Net {
       if (core >= minCore) continue;
       const A = this.nodes.get(e.a);
       const B = this.nodes.get(e.b);
-      const side = this.edges.filter((o) => o !== e && o.dead && [o.a, o.b].some((id) => id === e.a || id === e.b));
+      const deadEnd = this.edges.some((o) => o !== e && o.dead && [o.a, o.b].some((id) => id === e.a || id === e.b));
       if (A.edge || B.edge) drop.push(e);
-      else if (this.deg(e.a) + this.deg(e.b) > 6 && side.length) {
-        drop.push(side.sort((p, q) => polyLen(p.pts) - polyLen(q.pts))[0]);
-        break;
-      } else pairs.push([e.a, e.b]);
+      else if (this.deg(e.a) + this.deg(e.b) <= 6 || !deadEnd || core < minCore / 2) pairs.push([e.a, e.b]);
+      else e.apart = true;
     }
     if (!pairs.length && !drop.length) return false;
     this.edges = this.edges.filter((e) => !drop.includes(e));
@@ -1117,7 +1115,13 @@ export function build(town, data) {
       ids.get(f.a),
       ids.get(f.b),
       f.kind,
-      (f.ow ? 1 : 0) | (f.vb ? 2 : 0) | (f.dual ? 4 : 0) | (f.dead ? 8 : 0) | (f.exit ? 16 : 0) | (f.lot ? 32 : 0),
+      (f.ow ? 1 : 0) |
+        (f.vb ? 2 : 0) |
+        (f.dual ? 4 : 0) |
+        (f.dead ? 8 : 0) |
+        (f.exit ? 16 : 0) |
+        (f.lot ? 32 : 0) |
+        (f.apart ? 64 : 0),
       f.limit,
       nameIdx(f.name),
       shape,
