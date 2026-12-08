@@ -9,9 +9,10 @@ import { addDrive } from '../core/kerbs.js';
 import { TR, setKerbCheck } from '../sim/traffic.js';
 import { OBST } from '../sim/examiner.js';
 import { Batch, VR, W3, vehStyle, wr } from './world.js';
-import { clipLine, discGrid, parkLots, partBoxes, polygonSet, roadsClear, yardLamps } from './placement.js';
+import { discGrid, parkLots, partBoxes, roadsClear, yardLamps } from './placement.js';
 import { P } from '../sim/player.js';
 import { camera, carGroup, scene } from './view.js';
+import { frontGarden, realFronts } from './fronts.js';
 import {
   claddingTile,
   hedgeTexture,
@@ -23,7 +24,18 @@ import {
   windowTile,
   wireTexture,
 } from './textures.js';
-import { GeoB, ROOF_COLOURS, WALL_COLOURS, fill, lod2Set, meshPart, sitePart, wallSeed } from './lod2mesh.js';
+import {
+  GeoB,
+  ROOF_COLOURS,
+  WALL_COLOURS,
+  fill,
+  groundAreas,
+  groundLines,
+  lod2Set,
+  meshPart,
+  sitePart,
+  wallSeed,
+} from './lod2mesh.js';
 
 function delineatorMesh(count) {
   const b = new GeoB();
@@ -1137,7 +1149,33 @@ export function buildScenery(scene) {
   const site = realSite();
   if (site) siteModel(site, centreEdge);
   else if (centreEdge) testCentre(centreEdge);
-  if (lod2) realFronts(lod2);
+  if (lod2)
+    realFronts(
+      {
+        streets: M.edgeList.filter((e) => e.town && !e.lot && e.sw),
+        realParts,
+        Gof: lod2Chunk,
+        sign: shared.sign,
+        put,
+        footprint,
+        footprintFree,
+        footprints,
+        apart,
+        nearRoad,
+        rows,
+        look,
+        doorC,
+        balC,
+        binC,
+        R2,
+        rr,
+        pick,
+        gardenTrees,
+        clampS,
+        shops: SHOPS.length,
+      },
+      lod2,
+    );
   function testCentre(e) {
     const side = e.bay.side;
     const sm = (e.bay.s0 + e.bay.s1) / 2;
@@ -1258,62 +1296,7 @@ export function buildScenery(scene) {
     if (data.ground) realGround(data.ground);
   }
   function realGround(ground) {
-    const LEVEL = {
-      yard: [0x5c5c5a, -0.05],
-      green: [0x6c9a4c, -0.048],
-      wood: [0x4d6b38, -0.047],
-      water: [0x5b7d8f, -0.046],
-      pitch: [0x5a9442, -0.045],
-      parking: [0x54575b, -0.04],
-    };
-    const edge = { yard: 0x7d7b76, parking: 0x8e8b84 };
-    const pts = (a) => {
-      const out = [];
-      for (let i = 0; i + 1 < a.length; i += 2) out.push([a[i], a[i + 1]]);
-      return out;
-    };
-    const strip = (g, a, b, w, y) => {
-      const L = hyp(b[0] - a[0], b[1] - a[1]) || 1;
-      const rx = (-(b[1] - a[1]) / L) * (w / 2);
-      const rz = ((b[0] - a[0]) / L) * (w / 2);
-      g.quad(
-        [a[0] - rx, y, a[1] - rz],
-        [b[0] - rx, y, b[1] - rz],
-        [b[0] + rx, y, b[1] + rz],
-        [a[0] + rx, y, a[1] + rz],
-      );
-    };
-    const woods = [];
-    for (const [kind, [colour, y]] of Object.entries(LEVEL))
-      for (const flat of ground[kind] || []) {
-        const poly = pts(flat);
-        if (poly.length < 3) continue;
-        const g = lod2Chunk(poly[0][0], poly[0][1]).plain;
-        g.color(colour);
-        fill(
-          g,
-          poly.map(([x, z]) => [x, y, z]),
-          poly,
-          poly.map(() => [0, 0]),
-        );
-        if (edge[kind]) {
-          g.color(edge[kind]);
-          for (let i = 0; i < poly.length; i++) strip(g, poly[i], poly[(i + 1) % poly.length], 0.3, y + 0.004);
-        }
-        if (kind === 'wood') woods.push(poly);
-      }
-    for (const { kind, width, y } of [
-      { kind: 'service', width: 4.6, y: -0.035 },
-      { kind: 'lane', width: 3.2, y: -0.034 },
-    ])
-      for (const flat of ground[kind] || []) {
-        const line = pts(flat);
-        const g = lod2Chunk(line[0][0], line[0][1]).plain;
-        g.color(0x55585c);
-        for (let i = 1; i < line.length; i++) {
-          strip(g, line[i - 1], line[i], width, y);
-        }
-      }
+    const woods = groundAreas(lod2Chunk, ground);
     const inPoly = (x, z, poly) => {
       let c = false;
       for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -1351,304 +1334,13 @@ export function buildScenery(scene) {
       const z = ground.trees[i + 1];
       if (!blds.some(x, z, 0, (o) => hyp(o.x - x, o.z - z) < o.r * 0.6)) parkTrees.push({ x, z, k: 0.85, sp: 1 });
     }
-    const run = (kind, width, draw) => {
-      const clear = roadsClear(M, width / 2 + 0.15);
-      for (const flat of ground[kind] || [])
-        for (const [a, b] of clipLine(pts(flat), clear)) {
-          const L = hyp(b[0] - a[0], b[1] - a[1]);
-          const ux = (b[0] - a[0]) / L;
-          const uz = (b[1] - a[1]) / L;
-          const H = (u, f, y) => [a[0] + ux * u - uz * f, y, a[1] + uz * u + ux * f];
-          draw(lod2Chunk(a[0], a[1]), L, H, a);
-        }
-    };
-    run('wall', 0.25, (G, L, H) => {
-      G.plain.color(0xb8b1a4);
-      G.plain.box(H, 0, L, -0.125, 0.125, 0, 1.6);
-    });
-    run('fence', 0.05, (G, L, H) => {
-      G.plain.color(0x3a4239);
-      const posts = Math.max(1, Math.round(L / 2.5));
-      for (let k = 0; k <= posts; k++) {
-        const u = (L * k) / posts;
-        G.plain.box(H, u - 0.03, u + 0.03, -0.03, 0.03, 0, 1.65);
-      }
-      G.plain.box(H, 0, L, -0.015, 0.015, 1.56, 1.6);
-      G.wire.color(0xffffff);
-      G.wire.quadUV(H(0, 0, 0.05), H(L, 0, 0.05), H(L, 0, 1.56), H(0, 0, 1.56), 0, 0.05, L, 1.56);
-    });
-    run('hedge', 0.8, (G, L, H, a) => {
-      const g = G.hedge;
-      const T = 1.25;
-      const top = 1.3;
-      const shoulder = 1.05;
-      const side = 0.4;
-      const crown = 0.26;
-      g.color(0xe6f2dc, 0.9 + wallSeed({ x: a[0], z: a[1] }, 5, 5) * 0.15);
-      for (const sd of [-1, 1]) {
-        g.quadUV(
-          H(0, sd * side, 0),
-          H(L, sd * side, 0),
-          H(L, sd * side, shoulder),
-          H(0, sd * side, shoulder),
-          0,
-          0,
-          L / T,
-          shoulder / T,
-        );
-        g.quadUV(
-          H(0, sd * side, shoulder),
-          H(L, sd * side, shoulder),
-          H(L, sd * crown, top),
-          H(0, sd * crown, top),
-          0,
-          shoulder / T,
-          L / T,
-          top / T,
-        );
-      }
-      g.quadUV(H(0, -crown, top), H(L, -crown, top), H(L, crown, top), H(0, crown, top), 0, 0, L / T, (2 * crown) / T);
-      for (const u of [0, L]) {
-        g.quadUV(
-          H(u, -side, 0),
-          H(u, side, 0),
-          H(u, side, shoulder),
-          H(u, -side, shoulder),
-          0,
-          0,
-          (2 * side) / T,
-          shoulder / T,
-        );
-        g.quadUV(
-          H(u, -side, shoulder),
-          H(u, side, shoulder),
-          H(u, crown, top),
-          H(u, -crown, top),
-          0,
-          shoulder / T,
-          (2 * side) / T,
-          top / T,
-        );
-      }
-    });
+    groundLines(lod2Chunk, ground, (width) => roadsClear(M, width / 2 + 0.15));
   }
-  function realFronts(data) {
-    const ground = data.ground || {};
-    const shops = ground.shops || [];
-    const paved = polygonSet(
-      (ground.parking || []).map((a) => {
-        const out = [];
-        for (let i = 0; i + 1 < a.length; i += 2) out.push([a[i], a[i + 1]]);
-        return out;
-      }),
-    );
-    const streets = M.edgeList.filter((e) => e.town && !e.lot && e.sw);
-    for (const part of realParts) {
-      const fronts = [];
-      for (const f of part.fronts) {
-        const mx = (f.A[0] + f.B[0]) / 2;
-        const mz = (f.A[2] + f.B[2]) / 2;
-        let best = null;
-        for (const e of streets) {
-          const bb = e.bb;
-          if (mx < bb[0] - 30 || mx > bb[1] + 30 || mz < bb[2] - 30 || mz > bb[3] + 30) continue;
-          const pr = e.poly.project(mx, mz);
-          const q = e.poly.at(pr.s);
-          const L = hyp(q.x - mx, q.z - mz) || 1;
-          const look = (f.nx * (q.x - mx) + f.nz * (q.z - mz)) / L;
-          const along = Math.abs(f.ux * q.dx + f.uz * q.dz);
-          const back = pr.dist - e.hw - e.sw;
-          if (look < 0.8 || along < 0.8 || back < -0.6 || back > 22) continue;
-          const square = along > 0.96;
-          if (pr.s < e.trimA + 2 || pr.s > e.len - e.trimB - 2) continue;
-          if (!best || pr.dist < best.d) best = { e, d: pr.dist, s: pr.s, side: pr.d > 0 ? 1 : -1, back, square };
-        }
-        if (best) fronts.push({ ...f, ...best, mx, mz });
-      }
-      if (!fronts.length) continue;
-      fronts.sort((a, b) => b.L - a.L);
-      let poi = -2;
-      for (let i = 0; i + 2 < shops.length; i += 3)
-        if (
-          Math.abs((shops[i] - part.x) * part.c + (shops[i + 1] - part.z) * part.s) < part.hl + 4 &&
-          Math.abs(-(shops[i] - part.x) * part.s + (shops[i + 1] - part.z) * part.c) < part.hw + 4
-        )
-          poi = shops[i + 2];
-      fronts.forEach((f, k) => realFront(part, f, k === 0 ? poi : -2, paved));
-    }
-    for (const r of rows) r.list.sort((a, b) => a.s0 - b.s0);
-    for (let i = 0; i + 1 < (ground.stops || []).length; i += 2) {
-      const x = ground.stops[i];
-      const z = ground.stops[i + 1];
-      let best = null;
-      for (const e of streets) {
-        const pr = e.poly.project(x, z);
-        if (pr.dist < 22 && (!best || pr.dist < best.pr.dist)) best = { e, pr };
-      }
-      if (!best || best.e.bus) continue;
-      const { e, pr } = best;
-      const sd = pr.d > 0 ? 1 : -1;
-      const s = clampS(pr.s, e.trimA + 9, e.len - e.trimB - 9);
-      if (s == null) continue;
-      const q = e.poly.at(s);
-      const o = e.hw + e.sw - 0.8;
-      const sx = q.x - q.dz * sd * o;
-      const sz = q.z + q.dx * sd * o;
-      if (!footprintFree(footprint(sx, sz, q.dx, q.dz, 4, 1.6))) continue;
-      const ry = Math.atan2(q.dz * sd, -q.dx * sd);
-      put('shelter', sx, sz, ry);
-      put('shelter_glass', sx, sz, ry);
-      put('shelter_lit', sx, sz, ry);
-      footprints.push(footprint(sx, sz, q.dx, q.dz, 4, 1.6));
-    }
-  }
+
   function clampS(v, a, b) {
     return a > b ? null : v < a ? a : v > b ? b : v;
   }
-  function realFront(part, f, poi, paved) {
-    const e = f.e;
-    const hw = f.L / 2;
-    const dp = 8;
-    const hd = dp / 2;
-    const b = {
-      x: f.mx - f.nx * hd,
-      z: f.mz - f.nz * hd,
-      ax: f.ux,
-      az: f.uz,
-      fx: f.nx,
-      fz: f.nz,
-      w: f.L,
-      dp,
-      floors: f.floors,
-      urban: e.kind === 'main',
-      mid: e.kind === 'town',
-      zone: !!e.zone,
-      front: f.d,
-      sd: e.hw + e.sw,
-      hedge: false,
-      s0: f.s - hw,
-      s1: f.s + hw,
-      bay: false,
-      close: f.back < 1.5,
-      lk: look,
-      real: true,
-      shop: false,
-    };
-    const G = lod2Chunk(b.x, b.z);
-    const P = (a, fo, y) => [b.x + b.ax * a + b.fx * fo, y, b.z + b.az * a + b.fz * fo];
-    const W = (a, fo) => [b.x + b.ax * a + b.fx * fo, b.z + b.az * a + b.fz * fo];
-    const ry = Math.atan2(b.fx, b.fz);
-    const hash = (k) => wallSeed({ x: f.mx, z: f.mz }, k, 3);
-    const col = (i) => (i + 0.5) * (f.L / f.nu) - hw;
-    const residential = part.use === 'r';
-    const shop =
-      poi > -2 ||
-      (!residential && part.use !== 'i' && e.kind !== 'zone' && f.back < 4 && hash(1) < 0.55) ||
-      (residential && e.kind === 'main' && f.back < 2 && f.floors >= 3 && hash(1) < 0.35);
-    let da = null;
-    if (shop && f.L >= 5) {
-      b.shop = true;
-      b.si = poi >= 0 ? poi : Math.floor(hash(2) * SHOPS.length);
-      G.shop.seed = hash(4);
-      G.shop.color([0xffffff, 0xf2e3c0, 0xd9e6ee, 0xf3d9d0][Math.floor(hash(3) * 4)]);
-      G.shop.quad(
-        P(-hw, hd + 0.03, 0.3),
-        P(hw, hd + 0.03, 0.3),
-        P(hw, hd + 0.03, 3.3),
-        P(-hw, hd + 0.03, 3.3),
-        f.nu,
-        1,
-      );
-      if (hash(5) < 0.6) {
-        const aw = [0x9c2f2a, 0x2d5c88, 0x2f6b46, 0xc28a1e, 0x444a52][Math.floor(hash(6) * 5)];
-        const span = Math.min(f.L - 0.6, 12);
-        const folds = Math.max(4, Math.round(span / 0.42));
-        const step = span / folds;
-        const striped = hash(7) > 0.45;
-        for (let k = 0; k < folds; k++) {
-          const l = -span / 2 + k * step;
-          const r = l + step;
-          G.plain.color(striped && k % 2 ? 0xe4d9bf : aw);
-          G.plain.quad(P(l, hd, 3.12), P(r, hd, 3.12), P(r, hd + 0.75, 2.95), P(l, hd + 0.75, 2.95));
-          G.plain.quad(P(l, hd + 0.75, 2.95), P(r, hd + 0.75, 2.95), P(r, hd + 0.75, 2.79), P(l, hd + 0.75, 2.79));
-        }
-      }
-      const entrance = col(Math.floor(hash(8) * f.nu));
-      G.plain.color(0x363b3c);
-      G.plain.box(P, entrance - 0.63, entrance + 0.63, hd, hd + 0.08, 0.13, 2.53);
-      G.plain.color(0x536771);
-      G.plain.box(P, entrance - 0.55, entrance + 0.55, hd + 0.08, hd + 0.095, 0.37, 2.44);
-      const sw = Math.min(f.L - 1.4, 5.5);
-      const sa = (hash(9) - 0.5) * Math.max(0, f.L - 1.4 - sw);
-      const fl = b.ax * b.fz - b.az * b.fx < 0;
-      shared.sign.color(0xffffff);
-      shared.sign.quadUV(
-        P(sa - sw / 2, hd + 0.09, 3.2),
-        P(sa + sw / 2, hd + 0.09, 3.2),
-        P(sa + sw / 2, hd + 0.09, 3.78),
-        P(sa - sw / 2, hd + 0.09, 3.78),
-        fl ? 0.98 : 0.02,
-        1 - (b.si + 1) / 16 + 0.004,
-        fl ? 0.02 : 0.98,
-        1 - b.si / 16 - 0.004,
-      );
-      G.plain.color(0x3a3f45);
-      G.plain.box(P, sa - sw / 2 - 0.05, sa + sw / 2 + 0.05, hd, hd + 0.08, 3.15, 3.83);
-    } else if (residential || part.use === 'c' || part.use === 'p') {
-      da = col(Math.floor(hash(8) * f.nu));
-      G.plain.color(0xd9d5cb);
-      G.plain.box(P, da - 0.75, da + 0.75, hd, hd + 0.1, 0.3, 2.62);
-      G.plain.color(doorC[Math.floor(hash(10) * doorC.length)]);
-      G.plain.box(P, da - 0.55, da + 0.55, hd, hd + 0.14, 0.3, 2.45);
-      G.plain.color(0x607782);
-      G.plain.box(P, da - 0.38, da + 0.12, hd + 0.14, hd + 0.155, 1.36, 2.27);
-      b.da = da;
-    }
-    if (residential && f.floors >= 2 && f.nu >= 2 && hash(11) < (b.urban ? 0.55 : 0.42)) {
-      const bc = balC[Math.floor(hash(12) * balC.length)];
-      const doorCol = da == null ? -1 : Math.floor((da + hw) / (f.L / f.nu));
-      for (let fl = 1; fl < f.floors; fl++)
-        for (let i = 0; i < f.nu; i++) {
-          if ((i + (f.nu > 3 ? 1 : 0)) % 2 || i === doorCol) continue;
-          const w = W(col(i), hd + 0.02);
-          put('balcony', w[0], w[1], ry, { y: 0.3 + fl * f.fh - 0.18, c: bc });
-          if (wallSeed({ x: w[0], z: w[1] }, fl, i) < 0.18) {
-            const w3 = W(col(i) + 0.8, hd + 1.25);
-            put('satdish', w3[0], w3[1], ry - 0.3, { y: 0.3 + fl * f.fh + 0.5, s: 0.9 });
-          }
-        }
-    }
-    const f0 = hd + f.back - 0.35;
-    if (residential && !b.shop && e.kind !== 'main' && f.back >= 2.2 && f.square && f.L >= 6 && da != null) {
-      const fp = footprint(...W(0, (hd + 0.4 + f0) / 2), b.ax, b.az, f.L + 2.2, Math.max(0.5, f0 - hd - 0.6));
-      let free = footprints.every((o) => apart(o, fp));
-      for (let a = -hw; a <= hw && free; a += 1.5)
-        for (let fo = hd + 0.6; fo < f0 && free; fo += 1.2) {
-          const w = W(a, fo);
-          if (paved(w[0], w[1]) || nearRoad(w[0], w[1], -0.3)) free = false;
-        }
-      if (free) {
-        b.hedge = true;
-        footprints.push(fp);
-        frontGarden(G, b, P, W, ry, hw - 1.4, hd, da);
-      }
-    }
-    if (residential && !b.hedge && !b.shop && da != null && f.back >= 1.2 && f.back < 8) {
-      const fb = f0 + 0.05;
-      G.plain.color(0xb3ada2);
-      G.plain.quad(P(da - 1.6, fb, 0.03), P(da + 1.6, fb, 0.03), P(da + 1.6, hd, 0.03), P(da - 1.6, hd, 0.03));
-      const ba = da > 0 ? da - 2.2 : da + 2.2;
-      for (let k = 0; k < 2 + (hash(13) < 0.5 ? 1 : 0); k++) {
-        const w3 = W(ba + (da > 0 ? -k : k) * 0.68, hd + 0.8);
-        if (!paved(w3[0], w3[1]))
-          put('wheeliebin', w3[0], w3[1], ry + (hash(14 + k) - 0.5) * 0.3, {
-            c: binC[Math.floor(hash(17 + k) * binC.length)],
-          });
-      }
-    }
-    const row = rows.find((r) => r.e === e && r.side === f.side);
-    if (row) row.list.push(b);
-  }
+
   function siteModel(S, lot) {
     const g = shared.plain;
     const W = (x, z, y) => [x, y, z];
@@ -2142,7 +1834,7 @@ export function buildScenery(scene) {
       put('satdish', w3[0], w3[1], ry + rr(-0.6, 0.6), { y: 0.3 + 3 * Math.max(1, b.floors - 1) + 0.8 });
     }
     b.da = da;
-    if (b.hedge) frontGarden(G, b, P, W, ry, hw, hd, da);
+    if (b.hedge) frontGarden({ put, R2, rr, pick, binC, gardenTrees }, G, b, P, W, ry, hw, hd, da);
     else if (!b.urban && !b.bay && da != null) {
       const fb = hd + b.front - b.sd - 0.3;
       G.plain.color(0xb3ada2);
@@ -2232,52 +1924,6 @@ export function buildScenery(scene) {
         occAdd(P2, 'drive', 'ramp');
         SCENERY.drives.push({ P: P2 });
       }
-  }
-  function frontGarden(G, b, P, W, ry, hw, hd, da) {
-    const f0 = hd + b.front - b.sd - 0.35;
-    const kind = R2();
-    const seg = 2.5;
-    const gap0 = (da == null ? hw - 3.2 : da) - 0.8;
-    const gap1 = gap0 + 1.6;
-    G.plain.color(pick([0x5b8a45, 0x67944c, 0x557f40, 0x6f9a50]), rr(0.92, 1.05));
-    G.plain.quad(P(-hw - 1.5, f0, 0.035), P(hw + 1.2, f0, 0.035), P(hw + 1.2, hd, 0.035), P(-hw - 1.5, hd, 0.035));
-    G.plain.color(0xb9b3a6);
-    G.plain.quad(P(gap0, f0 + 0.35, 0.05), P(gap1, f0 + 0.35, 0.05), P(gap1, hd, 0.05), P(gap0, hd, 0.05));
-    const type = kind < 0.34 ? 'hedge' : kind < 0.6 ? 'fence_jaeger' : kind < 0.82 ? 'fence_metal' : 'wall_garden';
-    const tint =
-      type === 'wall_garden'
-        ? pick([0xffffff, 0xf3e6cf, 0xe3e6e8, 0xe8d4c0])
-        : type === 'hedge'
-          ? pick([0xffffff, 0xe6f2dc, 0xf2f6e2])
-          : null;
-    const run = (a0, a1) => {
-      const L = a1 - a0;
-      if (L < 0.6) return;
-      const n = Math.max(1, Math.round(L / seg));
-      const sc = L / n / seg;
-      for (let i = 0; i < n; i++) {
-        const a = a0 + ((i + 0.5) * L) / n;
-        const w = W(a, type === 'hedge' ? f0 - 0.15 : f0);
-        put(type, w[0], w[1], ry, { s: [sc, type === 'hedge' ? rr(0.85, 1.1) : 1, 1], c: tint });
-      }
-    };
-    run(-hw - 1.5, gap0);
-    run(gap1, hw + 1.2);
-    if (type !== 'hedge' && type !== 'wall_garden') {
-      for (const a of [gap0, gap1]) {
-        const w = W(a, f0);
-        put('bollard', w[0], w[1], ry, { s: [1.6, 1.25, 1.6], c: 0x6b5236 });
-      }
-    }
-    const ba = gap1 + 0.6;
-    for (let k = 0; k < 2 + (R2() < 0.5 ? 1 : 0); k++) {
-      const w = W(ba + k * 0.68, f0 - 0.9);
-      put('wheeliebin', w[0], w[1], ry + rr(-0.1, 0.1), { c: binC[(k * 2 + Math.floor(R2() * 3)) % binC.length] });
-    }
-    if (R2() < 0.45 * b.lk.trees) {
-      const w = W(rr(-hw + 1, gap0 - 1), (hd + f0) / 2);
-      gardenTrees.push({ x: w[0], z: w[1], k: rr(0.32, 0.5), sp: pick([0, 1, 2, 3, 6, 7]) });
-    }
   }
 
   const garageC = [0xffffff, 0xf1ece2, 0xe6e8ea, 0xeadfcf];
