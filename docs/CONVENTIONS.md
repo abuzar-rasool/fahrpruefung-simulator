@@ -151,6 +151,9 @@ the page, so it runs in Node for the tests. Details: [ARCHITECTURE.md](ARCHITECT
 - Scripted browsers make no sound: every `chromium.launch` passes `--mute-audio`, and a page opened by an agent or a
   tool (for example in an in-app browser pane) adds `mute` to the query (`?town=offenbach&mute`). A person who plays
   leaves it out.
+- `tools/views.js shots` pins the traffic density (`SIM.opt.dens = '1'`) and freezes `performance.now`, so two runs of
+  the same build give the same pictures. Keep both pins when you change the tool, and take new baselines with
+  `shots-write` after a change that moves pixels on purpose.
 
 ## Safety and generated files
 
