@@ -206,8 +206,8 @@ export const TOWNS = [
 
 const ROADS = '^(primary|secondary|tertiary|unclassified|residential|living_street)$';
 const KIND_OF = { primary: 'main', secondary: 'main', tertiary: 'town', unclassified: 'town', residential: 'zone' };
-const RANK = { zone: 1, town: 2, main: 3 };
-const HW = { zone: 2.75, town: 3.0, main: 6.725 };
+const RANK = { zone: 1, town: 2, main: 3, land: 3, ramp: 4, motorway: 5 };
+const HW = { zone: 2.75, town: 3.0, main: 6.725, land: 3.5, ramp: 3.5, motorway: 7.5 };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -241,7 +241,7 @@ function projector(lat0, lon0) {
   return (lat, lon) => ({ x: (lon - lon0) * kx, z: -(lat - lat0) * kz });
 }
 
-function limitOf(tags, kind) {
+export function limitOf(tags, kind) {
   const m = String(tags.maxspeed || '');
   if (/^\d+$/.test(m)) return +m;
   const both = [tags['maxspeed:forward'], tags['maxspeed:backward']].filter((v) => /^\d+$/.test(String(v || '')));
@@ -298,7 +298,7 @@ export function condOf(tags) {
 
 const condKey = (c) => (c ? c.v + c.plate : '');
 
-const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+export const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 function projectOnSeg(p, a, b) {
   const dx = b.x - a.x;
@@ -309,13 +309,13 @@ function projectOnSeg(p, a, b) {
   return { t, q, d: dist(p, q) };
 }
 
-function polyLen(pts) {
+export function polyLen(pts) {
   let L = 0;
   for (let i = 1; i < pts.length; i++) L += dist(pts[i - 1], pts[i]);
   return L;
 }
 
-function simplify(pts, tol) {
+export function simplify(pts, tol) {
   if (pts.length < 3) return pts;
   const keep = new Array(pts.length).fill(false);
   keep[0] = keep[pts.length - 1] = true;
@@ -357,9 +357,9 @@ function resample(pts, n) {
   return out;
 }
 
-export const ARC = { zone: 13, town: 22, main: 34 };
+export const ARC = { zone: 13, town: 22, main: 34, land: 60, ramp: 40, motorway: 400 };
 
-function filletCorners(pts, radius) {
+export function filletCorners(pts, radius) {
   if (pts.length < 3) return pts;
   const out = [pts[0]];
   let prev = pts[0];
@@ -550,6 +550,8 @@ export function chains(g) {
     s.attr.kind === t.attr.kind &&
     s.attr.limit === t.attr.limit &&
     s.attr.vb === t.attr.vb &&
+    s.attr.acc === t.attr.acc &&
+    s.attr.link === t.attr.link &&
     condKey(s.attr.cond) === condKey(t.attr.cond);
   const ori = (seg, from) => (seg.a === from ? seg.attr.nl : [seg.attr.nl[1], seg.attr.nl[0]]);
   const isKey = (n) => {
@@ -616,13 +618,16 @@ function makeUF() {
 }
 
 export class Net {
-  constructor(nodes, edges, keep = []) {
+  constructor(nodes, edges, keep = [], opts = {}) {
     this.nodes = nodes;
     this.edges = edges;
     this.keep = new Set(keep);
-  }
-  deg(id) {
-    return this.edges.filter((e) => e.a === id || e.b === id).length;
+    this.portals = !!opts.portals;
+    this.fixed = opts.fixed || (() => false);
+    this.loops = opts.loops || 0;
+    this.duals = !!opts.duals;
+    this.maxGap = opts.maxGap || 45;
+    this.strictLimits = !!opts.strictLimits;
   }
   incidence() {
     const inc = new Map();
@@ -659,7 +664,7 @@ export class Net {
     for (const e of this.edges) {
       const a = uf.find(e.a);
       const b = uf.find(e.b);
-      if (a === b) continue;
+      if (a === b && !(this.loops && polyLen(e.pts) > this.loops)) continue;
       const A = nodes.get(a);
       const B = nodes.get(b);
       const mid = e.pts.slice(1, -1).filter((p) => dist(p, A) > 5 && dist(p, B) > 5);
@@ -688,7 +693,8 @@ export class Net {
         const A = resample(base.pts, 12);
         const B = resample(e.pts, 12);
         const gap = A.reduce((s, p, i) => s + dist(p, B[i]), 0) / A.length;
-        if (gap > 45) {
+        const twin = !this.duals || (base.ow && e.ow && base.ow !== e.ow);
+        if (gap > this.maxGap || this.fixed(e) || this.fixed(base) || !twin) {
           kept.push(e);
           continue;
         }
@@ -717,7 +723,7 @@ export class Net {
         if (live.length !== 1) continue;
         const n = this.nodes.get(id);
         const e = live[0];
-        if (n.edge && !e.ow && (polyLen(e.pts) > 60 || this.keep.has(e.name))) continue;
+        if (n.edge && (this.portals || (!e.ow && (polyLen(e.pts) > 60 || this.keep.has(e.name))))) continue;
         if (n.edge) {
           this.edges.splice(this.edges.indexOf(e), 1);
           this.nodes.delete(id);
@@ -738,7 +744,9 @@ export class Net {
         if (p.b !== id) p = flip(p);
         if (q.a !== id) q = flip(q);
         if (!!p.ow !== !!q.ow || (p.ow && p.ow !== q.ow) || !!p.dead !== !!q.dead) continue;
-        if (p.kind === q.kind && (p.limit !== q.limit || condKey(p.cond) !== condKey(q.cond))) continue;
+        const sameRule = p.kind === q.kind || this.strictLimits;
+        if (sameRule && (p.limit !== q.limit || condKey(p.cond) !== condKey(q.cond))) continue;
+        if (p.acc !== q.acc || p.link !== q.link) continue;
         if (laneKey(p.nl) !== laneKey(q.nl)) continue;
         const lp = polyLen(p.pts);
         const lq = polyLen(q.pts);
@@ -782,14 +790,21 @@ export class Net {
     this.trims();
     const pairs = [];
     const drop = [];
+    const degree = new Map();
+    const deadAt = new Map();
+    for (const e of this.edges) {
+      degree.set(e.a, (degree.get(e.a) || 0) + 1);
+      if (e.b !== e.a) degree.set(e.b, (degree.get(e.b) || 0) + 1);
+      if (e.dead) for (const id of new Set([e.a, e.b])) (deadAt.get(id) || deadAt.set(id, []).get(id)).push(e);
+    }
     for (const e of this.edges) {
       const core = polyLen(e.pts) - (e.tA || 0) - (e.tB || 0);
-      if (core >= minCore) continue;
+      if (core >= minCore || this.fixed(e) || (this.loops && e.a === e.b)) continue;
       const A = this.nodes.get(e.a);
       const B = this.nodes.get(e.b);
-      const deadEnd = this.edges.some((o) => o !== e && o.dead && [o.a, o.b].some((id) => id === e.a || id === e.b));
+      const deadEnd = [...new Set([e.a, e.b])].some((id) => (deadAt.get(id) || []).some((o) => o !== e));
       if (A.edge || B.edge) drop.push(e);
-      else if (this.deg(e.a) + this.deg(e.b) <= 6 || !deadEnd || core < minCore / 2) pairs.push([e.a, e.b]);
+      else if (degree.get(e.a) + degree.get(e.b) <= 6 || !deadEnd || core < minCore / 2) pairs.push([e.a, e.b]);
       else e.apart = true;
     }
     if (!pairs.length && !drop.length) return false;
@@ -804,12 +819,22 @@ export class Net {
       if (e.ow >= 0) states.push({ e, fwd: true });
       if (e.ow <= 0) states.push({ e, fwd: false });
     }
-    const key = (e, fwd) => this.edges.indexOf(e) * 2 + (fwd ? 0 : 1);
+    const order = new Map(this.edges.map((e, i) => [e, i]));
+    const key = (e, fwd) => order.get(e) * 2 + (fwd ? 0 : 1);
     const byKey = new Map(states.map((st) => [key(st.e, st.fwd), st]));
+    const outside = { outside: true };
+    const leaving = [];
+    if (this.portals)
+      for (const st of states) {
+        const from = st.fwd ? st.e.a : st.e.b;
+        if (this.nodes.get(from).edge) leaving.push(st);
+      }
     const next = (st) => {
+      if (st === outside) return leaving;
       const at = st.fwd ? st.e.b : st.e.a;
       const list = inc.get(at);
       const out = [];
+      if (this.portals && this.nodes.get(at).edge) out.push(outside);
       if (list.length === 1) {
         const back = byKey.get(key(st.e, !st.fwd));
         if (back) out.push(back);
@@ -887,7 +912,7 @@ export class Net {
   }
 }
 
-function flip(e) {
+export function flip(e) {
   return {
     ...e,
     a: e.b,
@@ -902,15 +927,25 @@ function flip(e) {
   };
 }
 
-export function clusterClose(net, r) {
-  const ids = [...net.nodes.keys()];
-  const pairs = [];
-  for (let i = 0; i < ids.length; i++)
-    for (let j = i + 1; j < ids.length; j++) {
-      const a = net.nodes.get(ids[i]);
-      const b = net.nodes.get(ids[j]);
-      if (!a.edge && !b.edge && dist(a, b) < r) pairs.push([a.id, b.id]);
-    }
+export function clusterClose(net, r, canJoin = () => true) {
+  const list = [...net.nodes.values()];
+  const grid = new Map();
+  const cell = (v) => Math.floor(v / r);
+  list.forEach((n, i) => {
+    const k = cell(n.x) + ',' + cell(n.z);
+    (grid.get(k) || grid.set(k, []).get(k)).push(i);
+  });
+  const found = [];
+  list.forEach((a, i) => {
+    for (let gx = cell(a.x) - 1; gx <= cell(a.x) + 1; gx++)
+      for (let gz = cell(a.z) - 1; gz <= cell(a.z) + 1; gz++)
+        for (const j of grid.get(gx + ',' + gz) || []) {
+          const b = list[j];
+          if (j > i && !a.edge && !b.edge && dist(a, b) < r && canJoin(a, b)) found.push([i, j]);
+        }
+  });
+  found.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+  const pairs = found.map(([i, j]) => [list[i].id, list[j].id]);
   if (pairs.length) net.merge(pairs);
 }
 
@@ -925,7 +960,7 @@ export function markSignals(net, signals, within) {
 }
 
 export function tidy(net) {
-  for (let round = 0; round < 400; round++) {
+  for (;;) {
     net.mergeParallel();
     net.pruneDeadEnds();
     net.joinPasses();
@@ -938,7 +973,7 @@ export function tidy(net) {
   net.strongest();
 }
 
-function wayPoints(data, ids, proj) {
+export function wayPoints(data, ids, proj) {
   const at = new Map();
   for (const el of data.elements) if (el.type === 'node' && el.lat != null) at.set(el.id, el);
   const pts = [];
@@ -953,7 +988,7 @@ function wayPoints(data, ids, proj) {
   return { pts, tags };
 }
 
-function nearestNode(net, p, within) {
+export function nearestNode(net, p, within) {
   let best = null;
   for (const n of net.nodes.values()) if (!best || dist(n, p) < dist(best, p)) best = n;
   if (!best || dist(best, p) > within) throw new Error('no junction within ' + within + ' m of ' + JSON.stringify(p));
@@ -1032,7 +1067,7 @@ export function attachSite(net, town, data) {
   return { gate, start: pointAt(drive, site.bay), at: o, model: toNet(site.model || {}) };
 }
 
-function siteOut(site, at) {
+export function siteOut(site, at) {
   const out = (v) =>
     v && typeof v === 'object' && 'x' in v && 'z' in v
       ? at(v)

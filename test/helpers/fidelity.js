@@ -501,3 +501,42 @@ export function worse(name, now, base) {
   if (now == null) return true;
   return METRICS[name].better === 'lower' ? now > base + 1e-9 : now < base - 1e-9;
 }
+
+export const CITY_DIR = path.join(import.meta.dirname, '..', '..', 'public', 'towns', 'offenbach', 'v1');
+export const CITY_FILE = path.join(CITY_DIR, 'graph.json');
+
+export function readCity(file = CITY_FILE) {
+  return JSON.parse(fs.readFileSync(file, 'utf8'));
+}
+
+function offsetLine(p, d) {
+  return p.map((q, i) => {
+    const a = p[Math.max(0, i - 1)];
+    const b = p[Math.min(p.length - 1, i + 1)];
+    const L = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+    return { x: q.x - ((b.z - a.z) / L) * d, z: q.z + ((b.x - a.x) / L) * d };
+  });
+}
+
+export function cityEdges(C) {
+  const gap = new Map(C.duals.map(([i, g]) => [i, g]));
+  const lanes = new Map(C.lanes.map(([i, f, b]) => [i, [f, b]]));
+  return C.edges.map(([a, b, kind, f, limit, , sh], i) => {
+    const p = [{ x: C.nodes[a][0], z: C.nodes[a][1] }];
+    for (let k = 0; k + 1 < sh.length; k += 2) p.push({ x: sh[k], z: sh[k + 1] });
+    p.push({ x: C.nodes[b][0], z: C.nodes[b][1] });
+    const g = gap.get(i);
+    return {
+      i,
+      a,
+      b,
+      kind,
+      limit,
+      oneway: !!(f & 1),
+      lot: !!(f & 32),
+      nl: lanes.get(i) || [1, 1],
+      p,
+      lines: g ? [offsetLine(p, g / 2), offsetLine(p, -g / 2)] : [p],
+    };
+  });
+}

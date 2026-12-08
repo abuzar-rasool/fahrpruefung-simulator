@@ -1,0 +1,90 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { TOWNS } from '../../js/data/towns.js';
+import { Net, clusterClose, tidy } from '../../tools/build_towns.js';
+import { cityAttrs, clipPoint, regionGraph } from '../../tools/build_city.js';
+import { cityEdges, readCity } from '../helpers/fidelity.js';
+
+const city = readCity();
+
+test('the whole-city graph uses the same map frame as the Offenbach test-centre town', () => {
+  const box = TOWNS.find((t) => t.id === 'offenbach');
+  assert.deepEqual(city.geo, box.geo);
+  assert.equal(city.attribution, '© OpenStreetMap contributors, ODbL');
+});
+
+test('the whole-city graph has the street tuples the real-town layout reads', () => {
+  assert.ok(city.nodes.length > 2000, `${city.nodes.length} junctions`);
+  assert.ok(city.edges.length > 2500, `${city.edges.length} streets`);
+  for (const [x, z, f] of city.nodes) assert.ok(Number.isFinite(x) && Number.isFinite(z) && f >= 0 && f < 8);
+  for (const e of city.edges) {
+    assert.equal(e.length, 7);
+    const [a, b, kind, , limit, name, shape] = e;
+    assert.ok(city.nodes[a] && city.nodes[b], 'both ends exist');
+    assert.match(kind, /^(zone|town|main|land|ramp|motorway)$/);
+    assert.ok(limit >= 0 && limit <= 130);
+    assert.equal(typeof city.names[name], 'string');
+    assert.equal(shape.length % 2, 0);
+  }
+});
+
+test('the whole city keeps the test-centre yard and its start bay', () => {
+  const box = TOWNS.find((t) => t.id === 'offenbach');
+  assert.deepEqual(city.start, box.start);
+  assert.deepEqual(city.gate, box.gate);
+  assert.equal(city.edges.filter((e) => e[3] & 32).length, 1);
+});
+
+test('both A 3 carriageways between AS 52 and AS 53 are one-way Autobahn streets', () => {
+  const a3 = cityEdges(city).filter((e) => e.kind === 'motorway' && e.p.some((p) => p.x > 0 && p.x < 4000));
+  assert.ok(a3.length >= 2);
+  assert.ok(a3.every((e) => e.oneway));
+  const east = a3.filter((e) => e.p.at(-1).x > e.p[0].x);
+  const west = a3.filter((e) => e.p.at(-1).x < e.p[0].x);
+  assert.ok(east.length && west.length, 'one carriageway each way');
+  assert.deepEqual(Object.keys(city.exits).sort(), ['52', '53']);
+});
+
+test('ramps and bridges keep their lanes, destinations and levels', () => {
+  const ramps = city.ways.filter((w) => w.c === 'motorway_link');
+  assert.ok(ramps.length > 20);
+  assert.ok(ramps.some((w) => w.dest));
+  assert.ok(city.ways.some((w) => w.bridge && w.layer > 0));
+  assert.ok(city.ways.filter((w) => w.c === 'motorway').every((w) => w.ow === 1));
+});
+
+test('a roundabout and a motorway are one-way even without an oneway tag', () => {
+  assert.equal(cityAttrs({ highway: 'residential', junction: 'roundabout' }).ow, 1);
+  assert.equal(cityAttrs({ highway: 'motorway' }).ow, 1);
+  assert.equal(cityAttrs({ highway: 'motorway_link', oneway: 'no' }).ow, 0);
+  assert.equal(cityAttrs({ highway: 'motorway', maxspeed: 'none' }).limit, 0);
+  assert.equal(cityAttrs({ highway: 'secondary', maxspeed: 'DE:rural' }).kind, 'land');
+  assert.equal(cityAttrs({ highway: 'residential', access: 'private' }).acc, 'no');
+});
+
+test('a street cut by the city edge ends exactly on the edge', () => {
+  const inside = (x) => x < 100;
+  const p = clipPoint(inside, { x: 0, z: 0 }, { x: 300, z: 0 }, 'c0');
+  assert.ok(Math.abs(p.x - 100) < 1e-6 && p.edge);
+});
+
+test('a one-way street that leaves the map is kept, not pruned, when the map edge is a way out', () => {
+  const ow = { kind: 'zone', limit: 30, vb: false, name: 'A', ow: 1, nl: [1, 0] };
+  const tw = { ...ow, name: 'B', ow: 0, nl: [1, 1] };
+  const pt = (id, x, z) => ({ id, x, z, sig: false });
+  const ways = [
+    { nodes: [pt('b', 0, 0), pt('c', 200, 0)], attr: ow },
+    { nodes: [pt('d', 0, -200), pt('b', 0, 0), pt('e', 0, 200)], attr: tw },
+  ];
+  const run = (portals) => {
+    const g = regionGraph(ways, (x, z) => x < 150 && z > -150);
+    const nodes = new Map([...g.nodes.values()].map((n) => [n.id, { id: n.id, x: n.x, z: n.z, edge: !!n.edge }]));
+    const segs = g.segs.map((s) => ({ a: s.a.id, b: s.b.id, pts: [s.a, s.b], ...s.attr }));
+    const net = new Net(nodes, segs, [], { portals });
+    clusterClose(net, 18);
+    tidy(net);
+    return net.edges.filter((e) => e.name === 'A').length;
+  };
+  assert.equal(run(false), 0);
+  assert.ok(run(true) > 0);
+});
