@@ -1,7 +1,7 @@
-import { RNG, clamp, hyp, kmh, ms, pick, rand, wrapPi } from '../core/util.js';
+import { RNG, clamp, hyp, kmh, ms, mulberry32, pick, rand, wrapPi } from '../core/util.js';
 import { MAP, guessConn, limitNow, locate, sigState, yieldsTo } from '../core/map.js';
 import { CW } from '../core/carriageway.js';
-import { gridAdd, gridNear, makeGrid, mapGrids } from '../core/grid.js';
+import { gridAdd, gridNear, listGrid, listNear, makeGrid, mapGrids } from '../core/grid.js';
 import { SIM } from '../core/state.js';
 import { closureProps, closuresOf } from '../core/closures.js';
 import { loweredFree } from '../core/kerbs.js';
@@ -22,6 +22,7 @@ export const TR = {
   pedT: 8,
   abGapE: 150,
   abGapW: 150,
+  parkBubble: { t: 0, edges: new Map() },
 };
 const CAR_COLORS = [0xd9d9d9, 0x2b2b2e, 0x8a8f96, 0xf2f2f2, 0x1f3a5f, 0x7a1f1f, 0x3d5a40, 0xb8b0a0, 0x4a4d52, 0x9aa7b5];
 
@@ -722,6 +723,9 @@ export const RING = {
   cap: 44,
   every: 0.5,
 };
+export const BIG_RING = { ...RING, near: 300, far: 500, drop: 600, gone: 600 };
+const SLOT_NEAR = [];
+const ringOf = () => (MAP.info.big ? BIG_RING : RING);
 export const CARS_PER_KM = { main: 10, town: 7, zone: 2.5, land: 3 };
 const ringState = { edges: null, slots: [], t: 0 };
 const nearMark = (e, idx, s, es) => es != null && Math.abs(laneS(e, idx, es) - s) < 15;
@@ -734,7 +738,7 @@ function ringSlots() {
     for (const idx of [0, 1]) {
       const lane = e.lane[idx];
       if (!lane || lane.len < 60) continue;
-      for (let s = 30; s < lane.len - 25; s += RING.step) {
+      for (let s = 30; s < lane.len - 25; s += ringOf().step) {
         if (nearMark(e, idx, s, e.zebra) || nearMark(e, idx, s, e.rail)) continue;
         const p = lane.at(s);
         slots.push({ e, idx, s, x: p.x, z: p.z, perKm });
@@ -755,17 +759,21 @@ export function sightRange(P, x, z) {
   const dz = z - P.z;
   const d = Math.max(hyp(dx, dz), 1e-6);
   const c = (dx * Math.cos(P.h) + dz * Math.sin(P.h)) / d;
-  return c > RING.view ? RING.ahead : c < -RING.mirror ? RING.behind : RING.near;
+  return c > ringOf().view ? ringOf().ahead : c < -ringOf().mirror ? ringOf().behind : ringOf().near;
 }
 export const outOfSight = (P, x, z) => hyp(x - P.x, z - P.z) >= sightRange(P, x, z);
 export function ringTarget(x, z) {
   let km = 0;
-  for (const q of ringSlots()) if (slotOpen(q) && hyp(q.x - x, q.z - z) < RING.far) km += (q.perKm * RING.step) / 1000;
-  return Math.min(RING.cap, Math.round(km * TR.density));
+  const slots = ringSlots();
+  for (const i of listNear(listGrid(slots, 64), x, z, ringOf().far, SLOT_NEAR)) {
+    const q = slots[i];
+    if (slotOpen(q) && hyp(q.x - x, q.z - z) < ringOf().far) km += (q.perKm * ringOf().step) / 1000;
+  }
+  return Math.min(ringOf().cap, Math.round(km * TR.density));
 }
 export function ringCount(x, z) {
   let n = 0;
-  for (const v of TR.veh) if (ringCar(v) && hyp(v.x - x, v.z - z) < RING.far) n++;
+  for (const v of TR.veh) if (ringCar(v) && hyp(v.x - x, v.z - z) < ringOf().far) n++;
   return n;
 }
 const slotTaken = (q) =>
@@ -775,9 +783,11 @@ const slotTaken = (q) =>
 function ringPlace(P, near, hidden) {
   const pool = [];
   let tot = 0;
-  for (const q of ringSlots()) {
+  const slots = ringSlots();
+  for (const i of listNear(listGrid(slots, 64), P.x, P.z, ringOf().far, SLOT_NEAR)) {
+    const q = slots[i];
     const d = hyp(q.x - P.x, q.z - P.z);
-    if (d < near || d > RING.far || !slotOpen(q)) continue;
+    if (d < near || d > ringOf().far || !slotOpen(q)) continue;
     if (hidden && d < sightRange(P, q.x, q.z)) continue;
     pool.push(q);
     tot += q.perKm;
@@ -797,7 +807,7 @@ function ringPlace(P, near, hidden) {
   return false;
 }
 function ringFill(P) {
-  ringState.t = RING.every;
+  ringState.t = ringOf().every;
   const want = ringTarget(P.x, P.z);
   for (let k = 0; k < want * 3 && ringCount(P.x, P.z) < want; k++) ringPlace(P, 45, false);
 }
@@ -807,12 +817,12 @@ function staleSituation(v, P) {
 }
 function ringDrops(v, P) {
   const d = hyp(v.x - P.x, v.z - P.z);
-  return d > RING.gone || (d > RING.drop && sightRange(P, v.x, v.z) !== RING.ahead);
+  return d > ringOf().gone || (d > ringOf().drop && sightRange(P, v.x, v.z) !== ringOf().ahead);
 }
 function ringStep(P, dt) {
   ringState.t -= dt;
   if (ringState.t > 0) return;
-  ringState.t = RING.every;
+  ringState.t = ringOf().every;
   let ringCars = 0;
   for (const v of TR.veh) {
     if (v.situation && staleSituation(v, P)) v.dead = true;
@@ -820,8 +830,69 @@ function ringStep(P, dt) {
     if (!ringKeeps(v) && ringDrops(v, P)) v.dead = true;
     else ringCars++;
   }
-  const missing = Math.min(ringTarget(P.x, P.z) - ringCount(P.x, P.z), RING.cap + 4 - ringCars);
-  for (let k = 0; k < Math.min(2, missing); k++) ringPlace(P, RING.near, true);
+  const missing = Math.min(ringTarget(P.x, P.z) - ringCount(P.x, P.z), ringOf().cap + 4 - ringCars);
+  for (let k = 0; k < Math.min(2, missing); k++) ringPlace(P, ringOf().near, true);
+}
+export const PARK_BUBBLE = { make: 400, drop: 700, every: 1 };
+export function parkSeed(e) {
+  const key = (MAP.town || 'generated-' + MAP.seed) + ':' + e.id;
+  let h = 2166136261;
+  for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+const parksAlong = (e) => e.sw && !e.bike && !e.dead;
+function parkStep(P, dt) {
+  const B = TR.parkBubble;
+  B.t -= dt;
+  if (B.t > 0) return;
+  B.t = PARK_BUBBLE.every;
+  const gone = new Set();
+  for (const [e, cars] of B.edges)
+    if (e.poly.project(P.x, P.z).dist > PARK_BUBBLE.drop) {
+      for (const c of cars) gone.add(c);
+      B.edges.delete(e);
+    }
+  if (gone.size) TR.parked = TR.parked.filter((c) => !gone.has(c));
+  const segs = mapGrids(MAP).segs;
+  for (const i of gridNear(segs, P.x, P.z, PARK_BUBBLE.make)) {
+    const e = segs.items[i].e;
+    if (B.edges.has(e) || !parksAlong(e) || e.poly.project(P.x, P.z).dist > PARK_BUBBLE.make) continue;
+    const cars = parkAlong(e, mulberry32(parkSeed(e)));
+    B.edges.set(e, cars);
+    TR.parked.push(...cars);
+  }
+}
+function parkAlong(e, R) {
+  const out = [];
+  const within = (a, b) => a + (b - a) * R();
+  for (const sd of [1, -1])
+    for (let q = e.trimA + 10; q < e.len - e.trimB - 10; q += 5.7) {
+      if (R() > (e.pk == null ? 0.42 : e.pk)) continue;
+      if (tightBend(e, q)) continue;
+      if (e.zebra != null && Math.abs(q - e.zebra) < 9) continue;
+      if (e.narrow && q > e.narrow.s0 - 18 && q < e.narrow.s1 + 18) continue;
+      if (e.bay && e.bay.side === sd && q > e.bay.s0 - 7 && q < e.bay.s1 + 7) continue;
+      if (e.rail != null && Math.abs(q - e.rail) < 14) continue;
+      const p = e.poly.at(q);
+      const d = sd * (e.hw + 1.0 + within(-0.05, 0.12));
+      if (taskSite(p.x, p.z)) continue;
+      if (onNeighbour(e, p.x - p.dz * d, p.z + p.dx * d)) continue;
+      const c = {
+        type: 'car',
+        parked: true,
+        x: p.x - p.dz * d,
+        z: p.z + p.dx * d,
+        h: Math.atan2(p.dz, p.dx) + (sd < 0 && !e.oneway ? Math.PI : 0) + within(-0.04, 0.04),
+        v: 0,
+        len: 4.3,
+        wid: 1.8,
+        ind: 0,
+        brake: false,
+        color: CAR_COLORS[Math.floor(R() * CAR_COLORS.length)],
+      };
+      if ((!kerbCheck || !kerbCheck(c)) && loweredFree(e, q, sd, PARK_CLEAR)) out.push(c);
+    }
+  return out;
 }
 export function trafficInit(player) {
   closuresOf(MAP);
@@ -938,34 +1009,7 @@ export function trafficInit(player) {
           color: pick(CAR_COLORS),
         });
       }
-    if (e.sw && !e.bike && !e.dead)
-      for (const sd of [1, -1])
-        for (let q = e.trimA + 10; q < e.len - e.trimB - 10; q += 5.7) {
-          if (RNG() > (e.pk == null ? 0.42 : e.pk)) continue;
-          if (tightBend(e, q)) continue;
-          if (e.zebra != null && Math.abs(q - e.zebra) < 9) continue;
-          if (e.narrow && q > e.narrow.s0 - 18 && q < e.narrow.s1 + 18) continue;
-          if (e.bay && e.bay.side === sd && q > e.bay.s0 - 7 && q < e.bay.s1 + 7) continue;
-          if (e.rail != null && Math.abs(q - e.rail) < 14) continue;
-          const p = e.poly.at(q);
-          const d = sd * (e.hw + 1.0 + rand(-0.05, 0.12));
-          if (taskSite(p.x, p.z)) continue;
-          if (onNeighbour(e, p.x - p.dz * d, p.z + p.dx * d)) continue;
-          const c = {
-            type: 'car',
-            parked: true,
-            x: p.x - p.dz * d,
-            z: p.z + p.dx * d,
-            h: Math.atan2(p.dz, p.dx) + (sd < 0 && !e.oneway ? Math.PI : 0) + rand(-0.04, 0.04),
-            v: 0,
-            len: 4.3,
-            wid: 1.8,
-            ind: 0,
-            brake: false,
-            color: pick(CAR_COLORS),
-          };
-          if ((!kerbCheck || !kerbCheck(c)) && loweredFree(e, q, sd, PARK_CLEAR)) TR.parked.push(c);
-        }
+    if (parksAlong(e) && !MAP.info.big) TR.parked.push(...parkAlong(e, RNG));
     if (e.bay && e.bay.gap)
       for (const q of e.bay.gap.cars) {
         const p = e.poly.at(q);
@@ -1019,6 +1063,8 @@ export function trafficInit(player) {
     }
   }
   TR.parked.push(...closureProps(MAP));
+  TR.parkBubble = { t: 0, edges: new Map() };
+  if (MAP.info.big && player) parkStep(player, 0);
   abInit();
   if (player) ringFill(player);
 }
@@ -1034,6 +1080,7 @@ export function trafficStep(dt) {
     }
   }
   if (TR.player) ringStep(TR.player, dt);
+  if (TR.player && MAP.info.big) parkStep(TR.player, dt);
   if (TR.veh.some((v) => v.dead)) TR.veh = TR.veh.filter((v) => !v.dead);
   TR.spawnT -= dt;
   if (TR.spawnT <= 0) {
