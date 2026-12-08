@@ -2512,14 +2512,16 @@ export function buildWorld(scene) {
   }
 }
 
-export function updateSignals(t) {
+export function updateSignals(t, at = null, reach = Infinity) {
+  const r2 = reach * reach;
   const rc = railClosed();
   const down = rc < 0 ? 0 : clamp((rc - 2.5) / 3, 0, 1);
   for (const b of W3.booms) b.rotation.x = (1 - down) * 1.35;
   W3.railLamps.color.setHex(rc >= 0 && (t * 2) % 1 < 0.6 ? 0xff2a1f : 0x3a0806);
   W3.train.visible = TR.train.on;
   W3.train.position.set(TR.train.x, 0, TR.train.z);
-  for (const S of W3.sigs)
+  for (const S of W3.sigs) {
+    if (at && (S.n.x - at.x) ** 2 + (S.n.z - at.z) ** 2 > r2) continue;
     for (const g of ['A', 'B', 'C', 'R']) {
       if (g === 'R' && !S.right) continue;
       const n = S.n;
@@ -2536,6 +2538,7 @@ export function updateSignals(t) {
       m.y.color.setHex(st === 'y' || st === 'ry' ? 0xffc21a : 0x3a2c05);
       m.g.color.setHex(st === 'g' ? 0x2cff6a : 0x063a14);
     }
+  }
 }
 
 function buildAutobahn(B) {
