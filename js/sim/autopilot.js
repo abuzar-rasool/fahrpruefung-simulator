@@ -131,14 +131,15 @@ export function apStep(dt, P) {
     if (SIM.env.dark || SIM.env.rain || SIM.env.fog) P.lights = true;
     if (SIM.env.rain) P.wiper = true;
   }
+  if (MAP.role.abEntry && g.e.id === MAP.role.abEntryRamp && !g.conn && g.s >= g.poly.len - 0.5) {
+    joinAutobahn(g);
+    return;
+  }
   navInfo(g);
   stepVeh(g, dt);
   if (g.dead) {
-    if (g.e.id === 'r1') {
-      AP.mode = 'ab';
-      const f = CW.local(g.x, g.z);
-      AP.ab = { s: f.s, d: f.d, v: g.v, ph: 'acc', td: CW.dAux, hold: 0 };
-    } else AP.on = false;
+    if (g.e.id === 'r1') joinAutobahn(g);
+    else AP.on = false;
     return;
   }
   if (!g.conn && g.next) {
@@ -222,6 +223,13 @@ export function apStep(dt, P) {
   P.h = h;
   P.v = g.v;
   P.ind = ind;
+}
+function joinAutobahn(g) {
+  AP.mode = 'ab';
+  const f = CW.local(g.x, g.z);
+  AP.ab = CW.accel
+    ? { s: f.s, d: f.d, v: g.v, ph: 'acc', td: CW.dAux, hold: 0 }
+    : { s: f.s, d: f.d, v: g.v, ph: 'cruise', td: CW.laneE[0], hold: 0 };
 }
 function apAb(dt, P) {
   const a = AP.ab;
@@ -316,7 +324,7 @@ function apAb(dt, P) {
   if (a.ph === 'exit' && a.s >= CW.decel[1]) {
     const g = AP.g;
     g.dead = false;
-    placeOnLane(g, MAP.edges.r2, 0, a.s - CW.decel[1]);
+    placeOnLane(g, MAP.edges[MAP.role.exitRamp || 'r2'], 0, a.s - CW.decel[1]);
     g.v = a.v;
     AP.mode = 'road';
   }

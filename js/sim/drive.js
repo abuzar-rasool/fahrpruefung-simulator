@@ -1,6 +1,6 @@
 import { busEmit } from '../core/events.js';
 import { MAP, START, buildMap } from '../core/map.js';
-import { CW } from '../core/carriageway.js';
+import { CW, entryS } from '../core/carriageway.js';
 import { SIM } from '../core/state.js';
 import { rollConditions } from '../core/conditions.js';
 import { clamp, hyp, ms } from '../core/util.js';
@@ -131,9 +131,9 @@ export function driveStep(dt, ctl, looks) {
 
 function nearAutobahn() {
   if (EX.ab.zone != null) return true;
-  if (MAP.info.city) return false;
+  if (!CW.on) return false;
   const F = CW.local(P.x, P.z);
-  return F.s > CW.accel[0] && F.s < CW.decel[1] && F.d < CW.dOuterE + 3 && F.d > CW.dMedE - 3;
+  return F.s > entryS() && F.s < CW.decel[1] && F.d < CW.dOuterE + 3 && F.d > CW.dMedE - 3;
 }
 
 function offRoadGap() {

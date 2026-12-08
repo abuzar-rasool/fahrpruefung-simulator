@@ -5,6 +5,8 @@ import { hyp } from '../../js/core/util.js';
 import { EX } from '../../js/sim/examiner.js';
 import { AP } from '../../js/sim/autopilot.js';
 import { TR } from '../../js/sim/traffic.js';
+import { JAM } from '../../js/sim/jam.js';
+import { P } from '../../js/sim/player.js';
 import { driveStep, startSimDrive } from '../../js/sim/drive.js';
 import { useCity } from '../helpers/fingerprint.js';
 
@@ -82,32 +84,58 @@ test('a minute of a city demonstration drive runs on the city streets without a 
   }
 });
 
-test('in the city a car past a junction is placed on the one-way street it drives along, not on the one against it', () => {
+const nearPoint = (x, z, r) => MAP.edgeList.filter((e) => [e.na, e.nb].some((n) => Math.hypot(n.x - x, n.z - z) < r));
+
+test('in the city a car on one half of a split carriageway is placed on that half, not on the half against it', () => {
   try {
     useCity(5);
-    const e = MAP.edges.q116;
-    const out = MAP.edges.q1977;
-    assert.ok(e.oneway && out.oneway && e.nb === out.na);
-    const q = out.poly.at(8);
+    const halves = nearPoint(690, 548, 60).filter((e) => e.oneway && e.street === 'Odenwaldring');
+    const east = halves.find((e) => e.nb.x - e.na.x > 0);
+    const west = halves.find((e) => e.nb.x - e.na.x < 0);
+    assert.ok(east && west, 'the two one-way halves of the Odenwaldring');
+    const q = east.poly.at(Math.min(8, east.len / 2));
     const h = Math.atan2(q.dz, q.dx);
-    assert.equal(locate(q.x, q.z, 0, out, h).e, out);
+    assert.equal(locate(q.x, q.z, 0, west, h).e, east);
   } finally {
     close();
   }
 });
 
-test('lanes eased into a narrower or split street stay on its carriageway and out of its median', () => {
+test('lanes eased into a narrower street stay on its carriageway and out of its median', () => {
   try {
     useCity(5);
-    for (const id of ['q2583', 'q2586', 'q2650'])
-      for (const e of [MAP.edges[id]])
-        for (const ln of e.lanes.flat())
-          for (let s = 0; s <= ln.len; s += 2) {
-            const q = ln.at(s);
-            const d = Math.abs(e.poly.project(q.x, q.z).d);
-            assert.ok(d <= e.hw - e.lw / 2 + 0.01, `${id} lane at ${d.toFixed(2)} m, kerb at ${e.hw}`);
-            assert.ok(d >= e.cs / 2 + e.lw / 2 - 0.01, `${id} lane at ${d.toFixed(2)} m in the median`);
-          }
+    const streets = [
+      ...nearPoint(1603, 249, 30).filter((e) => e.street === 'Rhönstraße'),
+      ...nearPoint(-436, 290, 30).filter((e) => e.street === 'Sprendlinger Landstraße'),
+    ].filter((e) => !e.oneway && e.lanes && [e.na, e.nb].some((n) => n.arms.length === 2));
+    assert.ok(streets.length >= 2, `${streets.length} streets`);
+    for (const e of streets)
+      for (const ln of e.lanes.flat())
+        for (let s = 0; s <= ln.len; s += 2) {
+          const q = ln.at(s);
+          const d = Math.abs(e.poly.project(q.x, q.z).d);
+          assert.ok(d <= e.hw - e.lw / 2 + 0.01, `${e.id} lane at ${d.toFixed(2)} m, kerb at ${e.hw}`);
+          assert.ok(d >= e.cs / 2 + e.lw / 2 - 0.01, `${e.id} lane at ${d.toFixed(2)} m in the median`);
+        }
+  } finally {
+    close();
+  }
+});
+
+test('two city drives of one seed in one process run exactly alike once the queue counter starts again', () => {
+  const drive = () => {
+    JAM.drives = 0;
+    useCity(3);
+    startSimDrive('demo');
+    const poses = [];
+    for (let k = 0; k < 60 * 90; k++) {
+      driveStep(1 / 60, {}, null);
+      if (k % 30 === 0) poses.push([P.x, P.z, TR.veh.length, TR.parked.length]);
+    }
+    return poses;
+  };
+  try {
+    assert.deepEqual(drive(), drive());
   } finally {
     close();
   }

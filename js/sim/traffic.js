@@ -1,6 +1,7 @@
 import { RNG, clamp, hyp, kmh, ms, mulberry32, pick, rand, wrapPi } from '../core/util.js';
 import { MAP, guessConn, limitNow, locate, sigState, yieldsTo } from '../core/map.js';
 import { CW } from '../core/carriageway.js';
+import { levelAt } from '../core/levels.js';
 import { gridAdd, gridNear, listGrid, listNear, makeGrid, mapGrids } from '../core/grid.js';
 import { SIM } from '../core/state.js';
 import { closureProps, closuresOf } from '../core/closures.js';
@@ -104,6 +105,7 @@ export function placeOnLane(v, e, idx, s) {
   setPose(v);
 }
 export function setPose(v) {
+  v.lv = v.conn || !v.e || !v.e.levels ? 0 : levelAt(v.e, edgeS(v));
   const p = v.poly.at(v.s);
   const lo = v.lo || 0;
   v.x = p.x + p.dz * lo;
@@ -182,6 +184,7 @@ function pathAhead(v) {
 }
 const LEAD = { gap: 1e9, lv: 0, w: null };
 function leadCheck(v, W, n) {
+  if ((W.lv || 0) !== (v.lv || 0)) return;
   const dx = W.x - v.x;
   const dz = W.z - v.z;
   const r = (v.wid + W.wid) / 2 + 0.25;
@@ -1530,6 +1533,7 @@ export function spawnBall(P) {
 }
 
 function abPlace(c) {
+  c.lv = CW.levelAt(c.s);
   const q = CW.world(c.s, c.d);
   c.x = q.x;
   c.z = q.z;
@@ -1566,15 +1570,16 @@ function mkAb(dir, s, lane) {
   return c;
 }
 function abInit() {
-  if (MAP.info.city) return;
+  if (!CW.on) return;
   for (let s = CW.s0 + 60; s < CW.s1 - 100; s += rand(110, 260) / TR.density)
     TR.ab.push(mkAb(1, s, RNG() < 0.3 ? 1 : 0));
-  for (let s = CW.s0 + 60; s < CW.s1 - 100; s += rand(120, 280) / TR.density)
-    TR.ab.push(mkAb(-1, s, RNG() < 0.3 ? 1 : 0));
+  if (CW.laneW.length)
+    for (let s = CW.s0 + 60; s < CW.s1 - 100; s += rand(120, 280) / TR.density)
+      TR.ab.push(mkAb(-1, s, RNG() < 0.3 ? 1 : 0));
 }
 function abPlayer() {
   const P = TR.player;
-  if (!P || MAP.info.city) return null;
+  if (!P || !CW.on) return null;
   const F = CW.local(P.x, P.z);
   if (F.s < CW.s0 || F.s > CW.s1 || F.d < CW.dMedE - 1.5 || F.d > CW.dOuterE + 2) return null;
   return { P, s: F.s, d: F.d, v: P.v, len: P.len, isPlayer: true, h: CW.localHeading(F.s, P.h) };
@@ -1593,9 +1598,9 @@ function abLaneFree(c, L, P) {
   return !(P && blocked(P));
 }
 function abStep(dt) {
-  if (MAP.info.city) return;
+  if (!CW.on) return;
   const P = abPlayer();
-  const pAux = P && P.d > CW.dEdgeE && P.s > CW.accel[0] - 20 && P.s < CW.accel[1] + CW.taper;
+  const pAux = P && !!CW.accel && P.d > CW.dEdgeE && P.s > CW.accel[0] - 20 && P.s < CW.accel[1] + CW.taper;
   let minE = 1e9;
   let maxW = -1e9;
   for (const c of TR.ab) {
@@ -1671,7 +1676,7 @@ function abStep(dt) {
     TR.ab.push(mkAb(1, CW.s0, RNG() < 0.3 ? 1 : 0));
     TR.abGapE = rand(110, 260) / TR.density;
   }
-  if (maxW < CW.s1 - TR.abGapW) {
+  if (CW.laneW.length && maxW < CW.s1 - TR.abGapW) {
     TR.ab.push(mkAb(-1, CW.s1, RNG() < 0.3 ? 1 : 0));
     TR.abGapW = rand(120, 280) / TR.density;
   }
@@ -1689,7 +1694,13 @@ export function laneIndex(e, idx, lat, prev) {
 }
 
 const REENTER = 1.5;
-const CONN_KEEP = { end: 2, near: 4 };
+function followConn(P, loc) {
+  const c = MAP.info.city && P.jx && P.jx.conn;
+  if (!c || !loc || loc.e === c.out) return loc;
+  const pr = c.out.poly.project(P.x, P.z);
+  return pr.dist <= c.out.hw + CONN_KEEP.out ? { e: c.out, s: pr.s, d: pr.d, dist: pr.dist } : loc;
+}
+const CONN_KEEP = { end: 2, near: 4, out: 1.5, planned: 2 };
 function stillOnConn(P, e) {
   const c = P.jx.conn;
   if (!MAP.info.city || !c || e === c.out || P.jx.s >= c.poly.len - CONN_KEEP.end) return false;
@@ -1703,8 +1714,10 @@ function backAtExit(P, n, loc) {
   return depth < REENTER;
 }
 export function updatePlayerNav(P) {
-  const loc = locate(P.x, P.z, 0, P.e, MAP.info.city ? P.h : null);
+  const loc = followConn(P, locate(P.x, P.z, P.level || 0, P.e, MAP.info.city ? P.h : null));
   P.loc = loc;
+  P.level = loc ? levelAt(loc.e, loc.s) : 0;
+  P.lv = P.level;
   P.navEv = P.navEv || [];
   P.apNode = null;
   P.apConn = null;
@@ -1788,7 +1801,8 @@ export function updatePlayerNav(P) {
         const q = c.poly.at(pr.s);
         const dh = Math.abs(wrapPi(P.h - Math.atan2(q.dz, q.dx)));
         const want = P.ind < 0 ? 'left' : P.ind > 0 ? 'right' : 'straight';
-        const sc = pr.dist + 3 * dh + (c.turn === want ? 0 : 1.5);
+        const planned = MAP.info.city && P.wantOut === P.jx.node.id + '>' + c.out.id ? CONN_KEEP.planned : 0;
+        const sc = pr.dist + 3 * dh + (c.turn === want ? 0 : 1.5) - planned;
         if (P.jx.node.type === 'roundabout') {
           if (pr.dist < 3) alt.push({ c, rem: c.poly.len - pr.s, s: pr.s });
         } else if (sc < bs) {
