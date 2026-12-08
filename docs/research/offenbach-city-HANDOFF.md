@@ -450,6 +450,19 @@ Open: two city demo drives in **one** process are not identical (seed 3: 54416 v
   on their real lanes, up to 1.6 m further out than the OSM centreline they are measured against), coverage
   99.68 %, junction p95 3.30 m, recall 98.92 %, speed 99.57 %, lanes 98.18 %, signals 86.96 / 97.24 %.
 
+## Status 9 December 2026, late night: H4 merged, render branch merged, medians drawn
+
+- `claude/offenbach-city-h4` is merged into `claude/offenbach-city` (c8d9d09), then `claude/offenbach-city-render`
+  9724e47 (ba297b8).
+- **Medians:** the city graph has `medians: [[edge, side, twin, centre distance]]` (291 one-way halves; side is
+  +1 right / −1 left of travel, the side of the twin half of the same street, found within 30 m). The sim sets
+  `e.median = { sd, d }`. City-only rendering: no sidewalk on the median side (only the 0.18 m kerb; the ground,
+  usually grass, shows between the halves), no kerbside furniture there (`kerbFree`), `main` lamps on the outer
+  side, no parked cars on the median side. City one-way edges have no centre strip (`cs` 0): `main` one-ways got
+  `KIND.main.cs` 3.25 m and the render drew a hatched strip across both lanes. `duals` stays empty.
+- Before / after shots (driver's seat raised to 14 m): `~/.cache/glowlane/city-h4-shots/`.
+- City-only seeds 1–10 and full-exam seeds 1–5: no serious fault.
+
 ## Next steps (in order) and what "done" means
 
 | Step | Done when (fidelity gates) |
