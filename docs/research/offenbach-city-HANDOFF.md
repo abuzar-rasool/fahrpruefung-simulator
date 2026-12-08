@@ -364,8 +364,8 @@ Open: two city demo drives in **one** process are not identical (seed 3: 54416 v
   only on the A 3 chain itself, limits from `limitAt`, `abfast` (130 recommended) only where there is no limit,
   new faults `auxend` (acceleration lane ended without merging) and `gore` (hatched area / solid line into the exit
   lane), plan steps and the free-drive and exit-ramp checks by role ids instead of `RE1` / `r1` / `r2`.
-- **Route type:** city mode now plans the full exam (`?town=offenbach&city=1`); `&route=city` keeps the city-only
-  exam (no Autobahn traffic, unchanged). The full exam uses motorway links and the A 661 up to the A 3 chain, jumps
+- **Route type:** `?town=offenbach&city=1&route=exam` plans the full exam; without `route=exam` city mode keeps
+  the city-only exam (no Autobahn traffic, unchanged) until the full exam drives through. The full exam uses motorway links and the A 661 up to the A 3 chain, jumps
   from the end of the entry ramp to the exit ramp (`{ node: abEntry, out: exitRamp, ab: true }`), then comes back
   through the Stadtwald on Waldstraße (L 3405, southernmost land piece) before the city tasks.
 - **Not done: full-exam demo drives do not finish yet** (seeds 1–5). Causes, all in the data:
