@@ -2,7 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { TOWNS } from '../../js/data/towns.js';
-import { BASELINE_FILE, METRICS, measureOffenbach, readRef, worse } from '../helpers/fidelity.js';
+import {
+  BASELINE_FILE,
+  CITY_BASELINE_FILE,
+  CITY_METRICS,
+  METRICS,
+  measureCity,
+  measureOffenbach,
+  readCity,
+  readRef,
+  worse,
+} from '../helpers/fidelity.js';
 
 test('the Offenbach map is nowhere further from the real world than the stored fidelity baseline', () => {
   const base = JSON.parse(fs.readFileSync(BASELINE_FILE, 'utf8'));
@@ -62,6 +72,53 @@ test('the Offenbach town data has the shape the fidelity check reads, so new rea
   );
   assert.ok(
     town.nodes.every((n) => n.length === 3),
+    wire,
+  );
+});
+
+test('the whole-city graph is nowhere further from the real world than the stored city baseline', () => {
+  const base = JSON.parse(fs.readFileSync(CITY_BASELINE_FILE, 'utf8'));
+  const now = measureCity();
+  const lost = Object.keys(CITY_METRICS)
+    .filter((name) => worse(name, now[name], base[name], CITY_METRICS))
+    .map((name) => `${name}: ${base[name]} → ${now[name]} ${CITY_METRICS[name].unit}`);
+  assert.deepEqual(lost, [], 'city fidelity got worse (see node tools/fidelity.js city)');
+  const better = Object.keys(CITY_METRICS).filter((name) => worse(name, base[name], now[name], CITY_METRICS));
+  assert.deepEqual(better, [], 'city fidelity got better: store it with node tools/fidelity.js city-write');
+});
+
+test('the whole-city graph has the shape the city fidelity check reads, so new real-world data cannot go unmeasured', () => {
+  const city = readCity();
+  const wire = 'new city data: wire it into measureCity (test/helpers/fidelity.js) and store a new city baseline';
+  assert.deepEqual(
+    Object.keys(city).sort(),
+    [
+      'attribution',
+      'centre',
+      'conds',
+      'de',
+      'duals',
+      'edges',
+      'en',
+      'exits',
+      'gate',
+      'geo',
+      'id',
+      'junctions',
+      'lanes',
+      'lefts',
+      'lights',
+      'names',
+      'nodes',
+      'outline',
+      'relation',
+      'schools',
+      'site',
+      'start',
+      'style',
+      'version',
+      'ways',
+    ],
     wire,
   );
 });
