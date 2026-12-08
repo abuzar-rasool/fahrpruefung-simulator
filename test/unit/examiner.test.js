@@ -1,7 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ms } from '../../js/core/util.js';
-import { EX, exFault, exStep, exSummary, rowCheck, speedCheck, shJudge } from '../../js/sim/examiner.js';
+import {
+  EX,
+  LOOK_WIN,
+  exFault,
+  exStep,
+  exSummary,
+  mirrorOk,
+  rowCheck,
+  speedCheck,
+  shJudge,
+} from '../../js/sim/examiner.js';
 import { TR, mkVeh, placeOnLane, updatePlayerNav } from '../../js/sim/traffic.js';
 import { exam } from '../helpers/game.js';
 import { MAP, limitNow, yieldsTo } from '../../js/core/map.js';
@@ -120,29 +130,70 @@ test('a speed limit with a condition plate applies only while the condition hold
   SIM.env = undefined;
 });
 
-function judge({ own = [], other = [], indOn = 0, tAct = 20, side = 1 }) {
+function judge({ own = [], other = [], from = 20, until = from + LOOK_WIN.shAfter, side = 1, speed = () => 3 }) {
   exam();
-  EX.lookHist = side < 0 ? { shL: own, shR: other } : { shR: own, shL: other };
-  EX.indOnAt = side < 0 ? [indOn, null] : [null, indOn];
-  return shJudge(side, tAct, 2.5);
+  const odo = [];
+  let d = 0;
+  for (let t = 0; t <= until + 5; t += 0.1) {
+    odo.push([+t.toFixed(1), d]);
+    d += speed(t) * 0.1;
+  }
+  const distAt = (t) => odo[Math.min(odo.length - 1, Math.round(t / 0.1))][1];
+  EX.odo = odo;
+  EX.t = until + 5;
+  EX.dist = d;
+  const glances = (list) => list.map(([a, b]) => [a, b, distAt(b)]);
+  EX.lookHist = side < 0 ? { shL: glances(own), shR: glances(other) } : { shR: glances(own), shL: glances(other) };
+  return shJudge(side, from, until);
 }
+const crawl = (t) => (t < 16 ? 0 : 1.2);
 
-test('shoulder check: a look just before turning, after indicating, is right', () =>
-  assert.equal(judge({ own: [[18.5, 19.2, 4, 3]], indOn: 15 }), null));
+test('shoulder check: a look just before turning is right', () => assert.equal(judge({ own: [[18.5, 19.2]] }), null));
 test('shoulder check: none at all', () => assert.equal(judge({}), 'none'));
-test('shoulder check: only over the other shoulder', () => assert.equal(judge({ other: [[18.5, 19, 4, 3]] }), 'wrong'));
-test('shoulder check: before the indicator was switched on (wrong order)', () =>
-  assert.equal(judge({ own: [[14, 14.5, 4, 8]], indOn: 16 }), 'preInd'));
-test('shoulder check: too early while rolling towards the junction', () =>
-  assert.equal(judge({ own: [[15, 16, 3, 7.7]], indOn: 10 }), 'early'));
-test('shoulder check: only after the turn began', () =>
-  assert.equal(judge({ own: [[21, 21.6, 3, 0]], indOn: 10 }), 'late'));
-test('shoulder check: made while waiting at the line, then moving off within 4.5 s, counts', () =>
-  assert.equal(judge({ own: [[16, 16.6, 0, 1.5]], indOn: 10 }), null));
-test('shoulder check: made while standing 7.7 m back from the junction does not count as "just before"', () =>
-  assert.equal(judge({ own: [[16, 16.6, 0, 7.7]], indOn: 10 }), 'early'));
-test('shoulder check: made at the line but more than 4.5 s before moving off is too early', () =>
-  assert.equal(judge({ own: [[14, 14.6, 0, 1.5]], indOn: 10 }), 'early'));
+test('shoulder check: only over the other shoulder', () => assert.equal(judge({ other: [[18.5, 19]] }), 'wrong'));
+test('shoulder check: a look made before the indicator went on still counts when it is just before the turn', () =>
+  assert.equal(judge({ own: [[18, 18.5]] }), null));
+test('shoulder check: a look 35 m back while rolling at 30 km/h is too early', () =>
+  assert.equal(judge({ own: [[15, 15.6]], speed: () => 8.3 }), 'early'));
+test('shoulder check: a look only after the car has turned well into the junction is too late', () =>
+  assert.equal(judge({ own: [[21.2, 21.6]], until: 21 }), 'late'));
+test('shoulder check (owner, seed 17657 t=35.7): looking 0.6 s after the car began to turn, before 26 degrees, counts', () =>
+  assert.equal(judge({ own: [[20.6, 21.4]], until: 21 }), null));
+test('shoulder check (owner, seed 17657 t=106.8): a look while creeping 7 m before the turn counts', () =>
+  assert.equal(judge({ own: [[15.4, 16.4]], speed: crawl }), null));
+test('shoulder check (owner, seed 50675 t=325.9): a look 5 s before the turn at 6 km/h, 8 m back, counts', () =>
+  assert.equal(judge({ own: [[14.4, 14.8]], speed: () => 1.7 }), null));
+test('shoulder check: a look while waiting at the line, then moving off 5.4 s later, counts', () =>
+  assert.equal(judge({ own: [[14, 14.6]], speed: (t) => (t < 19.5 ? 0 : 2) }), null));
+test('shoulder check: a look while waiting at the line more than 7 s before moving off is too early', () =>
+  assert.equal(judge({ own: [[12, 12.6]], speed: (t) => (t < 19.5 ? 0 : 2) }), 'early'));
+test('shoulder check (owner, seed 50675 t=62.8): pulling out, a look while standing just before moving off counts', () =>
+  assert.equal(
+    judge({
+      side: -1,
+      own: [[57.8, 58.4]],
+      from: 58.6,
+      until: 62.8 + LOOK_WIN.shAfter,
+      speed: (t) => (t < 58.6 ? 0 : 2),
+    }),
+    null,
+  ));
+
+function mirrorJudge({ mirror, from, now, indOn = null, side = -1 }) {
+  exam();
+  EX.t = now;
+  EX.look.mirror = mirror;
+  EX.indOnAt = side < 0 ? [indOn, null] : [null, indOn];
+  return mirrorOk(side, from);
+}
+test('mirror check: a mirror look 9 s before the car began to move over counts, though it is 12 s before the line', () =>
+  assert.equal(mirrorJudge({ mirror: 11, from: 20, now: 23 }), true));
+test('mirror check: mirror, indicator, then a long wait for a gap still counts', () =>
+  assert.equal(mirrorJudge({ mirror: 8, indOn: 10, from: 22, now: 25 }), true));
+test('mirror check: a look 25 s before the lane change does not count', () =>
+  assert.equal(mirrorJudge({ mirror: 0, indOn: 10, from: 22, now: 25 }), false));
+test('mirror check: no mirror look at all is a fault', () =>
+  assert.equal(mirrorJudge({ mirror: -99, indOn: 10, from: 22, now: 25 }), false));
 
 test('kerb: a light touch is a minor fault, driving over the high kerb fails the test, half a metre away is fine', async () => {
   const { MAP } = await import('../../js/core/map.js');
