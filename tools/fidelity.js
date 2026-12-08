@@ -102,7 +102,10 @@ function readWays(data, proj, city) {
         id: w.id,
         c: t.highway,
         city,
-        ow: t.oneway === 'yes' || t.junction === 'roundabout' || /^motorway/.test(t.highway) ? 1 : 0,
+        ow:
+          t.oneway === 'yes' || t.junction === 'roundabout' || (/^motorway/.test(t.highway) && t.oneway !== 'no')
+            ? 1
+            : 0,
         ms: t.maxspeed || null,
         ln: lanesOf(t.lanes),
         lf: lanesOf(t['lanes:forward']),
