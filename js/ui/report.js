@@ -116,7 +116,7 @@ export function showReport() {
     [
       'Kreuzungen und Einmündungen: Abbiegen, Vorfahrt, Ampel, Stoppschild',
       'Junctions: turning, right of way, lights, stop sign',
-      /^(ind|mir|sh|row|rowH|pedturn|rvlfast|yieldfast|stop|stopline|indwrong|red|yellow)$/,
+      /^(ind|indside|indearly|posL|posR|mir|sh|row|rowH|pedturn|rvlfast|yieldfast|stop|stopline|indwrong|red|yellow)$/,
       good.has('turnok') || s.dist > 300,
     ],
     ['Kreisverkehr', 'Roundabout', /^rb/, good.has('rbok')],
