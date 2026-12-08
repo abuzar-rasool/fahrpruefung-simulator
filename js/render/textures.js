@@ -558,3 +558,350 @@ export function asphaltTexture() {
   t.macro = 0.16;
   return t;
 }
+
+export const SHOPS = [
+  ['Bäckerei', '#f3e3b0', '#5a3315'],
+  ['Friseur', '#1f2a36', '#f2f2f2'],
+  ['Blumen', '#2f6b46', '#ffffff'],
+  ['Döner', '#c0392b', '#fff4d6'],
+  ['Optik', '#ffffff', '#20456e'],
+  ['Café', '#3b2a22', '#f0d9b5'],
+  ['Kiosk', '#f2c200', '#1a1a1a'],
+  ['Metzgerei', '#8e1f1f', '#ffffff'],
+  ['Eiscafé', '#e9f4f7', '#d05a8a'],
+  ['Bücher', '#20304a', '#f0e6c8'],
+  ['Reisebüro', '#0b6aa8', '#ffffff'],
+  ['Apotheke', '#ffffff', '#c41e2a'],
+  ['Handy-Shop', '#111111', '#4fd1ff'],
+  ['Getränke', '#2d5c88', '#ffffff'],
+  ['Schuhe', '#efe7da', '#333333'],
+  ['Pizzeria', '#2f7a3d', '#ffffff'],
+];
+
+export function shopSigns() {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 1024;
+  const g = c.getContext('2d');
+  SHOPS.forEach((s, i) => {
+    const y = i * 64;
+    g.fillStyle = s[1];
+    g.fillRect(0, y, 512, 64);
+    g.fillStyle = 'rgba(0,0,0,0.25)';
+    g.fillRect(0, y + 60, 512, 4);
+    g.fillStyle = s[2];
+    g.font = (i % 3 === 0 ? 'italic ' : '') + 'bold 44px ' + (i % 2 ? 'Arial' : 'Georgia');
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(s[0], 256, y + 33);
+  });
+  const t = new THREE.CanvasTexture(c);
+  t.anisotropy = 8;
+  return t;
+}
+
+export function leafAtlas() {
+  const W = 1024;
+  const H = 512;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const g = c.getContext('2d');
+  const r = mulberry32(99);
+  const cells = [
+    {
+      k: 'heart',
+      col: [
+        [92, 42, 30],
+        [98, 48, 36],
+        [84, 40, 25],
+        [104, 38, 42],
+      ],
+      sz: 13,
+      n: 400,
+    },
+    {
+      k: 'birch',
+      col: [
+        [82, 50, 40],
+        [76, 52, 46],
+        [88, 45, 34],
+        [70, 55, 52],
+      ],
+      sz: 8,
+      n: 420,
+    },
+    {
+      k: 'palm',
+      col: [
+        [100, 40, 24],
+        [106, 42, 29],
+        [94, 38, 20],
+        [110, 36, 34],
+      ],
+      sz: 21,
+      n: 75,
+    },
+    {
+      k: 'fir',
+      col: [
+        [120, 28, 20],
+        [128, 30, 25],
+        [112, 26, 17],
+      ],
+      sz: 0,
+      n: 0,
+    },
+    null,
+    null,
+    null,
+    {
+      k: 'fir',
+      col: [
+        [132, 24, 23],
+        [118, 28, 19],
+        [126, 22, 27],
+      ],
+      sz: 0,
+      n: 0,
+    },
+  ];
+  const hsl = (a, dl) => 'hsl(' + a[0] + ',' + a[1] + '%,' + Math.max(5, a[2] + (dl || 0)) + '%)';
+  cells.forEach((cl, i) => {
+    if (!cl) return;
+    const ox = (i % 4) * 256;
+    const oy = Math.floor(i / 4) * 256;
+    g.save();
+    g.beginPath();
+    g.rect(ox + 2, oy + 2, 252, 252);
+    g.clip();
+    if (cl.k === 'fir') {
+      g.lineCap = 'round';
+      const twig = (x0, y0, x1, y1, L, w) => {
+        g.strokeStyle = '#4a3a2c';
+        g.lineWidth = w;
+        g.beginPath();
+        g.moveTo(x0, y0);
+        g.lineTo(x1, y1);
+        g.stroke();
+        const n = Math.floor(Math.hypot(x1 - x0, y1 - y0) / 2.2);
+        for (let k = 0; k < n; k++) {
+          const t = k / n;
+          const x = x0 + (x1 - x0) * t;
+          const y = y0 + (y1 - y0) * t;
+          const a = Math.atan2(y1 - y0, x1 - x0);
+          for (const sd of [1, -1]) {
+            const aa = a + sd * (0.9 + r() * 0.4);
+            const l = L * (0.6 + 0.4 * Math.sin(Math.PI * Math.min(1, t * 1.3))) * (0.7 + r() * 0.5);
+            g.strokeStyle = hsl(cl.col[Math.floor(r() * cl.col.length)], (r() - 0.5) * 12 + (sd > 0 ? 4 : -3));
+            g.lineWidth = 1.6;
+            g.beginPath();
+            g.moveTo(x, y);
+            g.lineTo(x + Math.cos(aa) * l, y + Math.sin(aa) * l);
+            g.stroke();
+          }
+        }
+      };
+      const cy = oy + 128;
+      for (const side of [-1, 1]) {
+        for (let b = 0; b < 22; b++) {
+          const t = b / 22;
+          const x = ox + 3 + t * 210;
+          const reach = (1 - t * 0.72) * (91 + r() * 25);
+          const tx = Math.min(ox + 250, x + 28 + reach * 0.4);
+          const ty = cy + side * reach;
+          g.fillStyle = hsl(cl.col[b % cl.col.length], 6 + r() * 7);
+          g.beginPath();
+          g.moveTo(x - 13, cy + side * 3);
+          g.quadraticCurveTo(x + 8, ty - side * 16, tx, ty);
+          g.quadraticCurveTo(tx - 7, ty - side * 27, x + 31, cy - side * 5);
+          g.fill();
+          twig(x, cy, tx, ty, 14, 2);
+        }
+      }
+      twig(ox + 6, cy, ox + 250, cy + 6, 17, 4);
+    } else {
+      g.strokeStyle = '#5a4a3a';
+      g.lineCap = 'round';
+      for (let t = 0; t < 7; t++) {
+        const a = r() * TAU;
+        g.lineWidth = 1.5 + r() * 2;
+        g.beginPath();
+        g.moveTo(ox + 128, oy + 250);
+        g.quadraticCurveTo(
+          ox + 128 + Math.cos(a) * 40,
+          oy + 160,
+          ox + 128 + Math.cos(a) * 100,
+          oy + 128 + Math.sin(a) * 90,
+        );
+        g.stroke();
+      }
+      for (let k = 0; k < cl.n; k++) {
+        const a = r() * TAU;
+        const d = Math.sqrt(r()) * 110;
+        const x = ox + 128 + Math.cos(a) * d;
+        const y = oy + 124 + Math.sin(a) * d * 0.95;
+        const hc = cl.col[Math.floor(r() * cl.col.length)];
+        const dl = (y - oy - 128) * -0.06 + (r() - 0.5) * 10;
+        const s = cl.sz * (0.75 + r() * 0.5);
+        g.save();
+        g.translate(x, y);
+        g.rotate(r() * TAU);
+        if (cl.k === 'palm') {
+          for (let f = -3; f <= 3; f++) {
+            g.save();
+            g.rotate(f * 0.38);
+            g.fillStyle = hsl(hc, dl - Math.abs(f) * 2);
+            g.beginPath();
+            g.ellipse(0, -s * (1 - Math.abs(f) * 0.12), s * 0.26, s * (1 - Math.abs(f) * 0.12), 0, 0, TAU);
+            g.fill();
+            g.strokeStyle = hsl(hc, dl + 10);
+            g.lineWidth = 0.8;
+            g.beginPath();
+            g.moveTo(0, 0);
+            g.lineTo(0, -s * 1.8);
+            g.stroke();
+            g.restore();
+          }
+        } else {
+          g.fillStyle = hsl(hc, dl);
+          g.beginPath();
+          if (cl.k === 'heart') {
+            g.moveTo(0, s * 0.9);
+            g.bezierCurveTo(s * 1.1, s * 0.2, s * 0.8, -s * 0.9, 0, -s * 0.5);
+            g.bezierCurveTo(-s * 0.8, -s * 0.9, -s * 1.1, s * 0.2, 0, s * 0.9);
+          } else {
+            g.moveTo(0, -s);
+            g.lineTo(s * 0.6, s * 0.1);
+            g.lineTo(0, s * 0.8);
+            g.lineTo(-s * 0.6, s * 0.1);
+            g.closePath();
+          }
+          g.fill();
+          g.strokeStyle = hsl(hc, dl + 12);
+          g.lineWidth = 0.9;
+          g.beginPath();
+          g.moveTo(0, s * 0.8);
+          g.lineTo(0, -s * 0.5);
+          g.stroke();
+        }
+        g.restore();
+      }
+    }
+    g.restore();
+  });
+  const im = g.getImageData(0, 0, W, H).data;
+  const out = new Uint8Array(W * H * 4);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const s = ((H - 1 - y) * W + x) * 4;
+      const d = (y * W + x) * 4;
+      const a = im[s + 3];
+      if (a > 8) {
+        out[d] = im[s];
+        out[d + 1] = im[s + 1];
+        out[d + 2] = im[s + 2];
+        out[d + 3] = a;
+      } else {
+        out[d] = 62;
+        out[d + 1] = 86;
+        out[d + 2] = 40;
+        out[d + 3] = 0;
+      }
+    }
+  const t = new THREE.DataTexture(out, W, H, THREE.RGBAFormat);
+  t.generateMipmaps = true;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.anisotropy = 4;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.needsUpdate = true;
+  return t;
+}
+
+export function barkTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 256;
+  const g = c.getContext('2d');
+  const r = mulberry32(5);
+  g.fillStyle = '#c8c8c8';
+  g.fillRect(0, 0, 128, 256);
+  for (let i = 0; i < 70; i++) {
+    const x = r() * 128;
+    const w = 2 + r() * 5;
+    const v = Math.round(90 + r() * 70);
+    g.fillStyle = 'rgb(' + v + ',' + v + ',' + v + ')';
+    let y = r() * 256;
+    for (let k = 0; k < 8; k++) {
+      g.fillRect(x + Math.sin(y * 0.05) * 3, y, w, 10 + r() * 20);
+      y = (y + 12 + r() * 20) % 256;
+    }
+  }
+  for (let i = 0; i < 400; i++) {
+    const v = Math.round(160 + r() * 90);
+    g.fillStyle = 'rgb(' + v + ',' + v + ',' + v + ')';
+    g.fillRect(r() * 128, r() * 256, 2, 2);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.fx = 'bark';
+  return t;
+}
+
+export function posterTexture(n, w, h, seed) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const g = c.getContext('2d');
+  const r = mulberry32(seed);
+  const words = [
+    ['KONZERT', 'Stadthalle · Sa 20 Uhr'],
+    ['FLOHMARKT', 'Sonntag am Mainufer'],
+    ['ZIRKUS', 'Nur 3 Tage!'],
+    ['SOMMERFEST', 'Eintritt frei'],
+    ['THEATER', 'Die Räuber · Schiller'],
+    ['KINO', 'Open Air im Park'],
+    ['WAHL', 'Ihre Stimme zählt'],
+    ['JAZZ', 'Hafen 2 · Fr 21 Uhr'],
+  ];
+  const pal = [
+    '#d7263d',
+    '#1b998b',
+    '#f46036',
+    '#2e294e',
+    '#e2c044',
+    '#3a86ff',
+    '#8338ec',
+    '#ff006e',
+    '#06d6a0',
+    '#118ab2',
+  ];
+  g.fillStyle = '#e8e2d4';
+  g.fillRect(0, 0, w, h);
+  const pw = w / n;
+  for (let i = 0; i < n; i++) {
+    const x = i * pw + 3;
+    const b = pal[Math.floor(r() * pal.length)];
+    const f = pal[Math.floor(r() * pal.length)];
+    const wd = words[Math.floor(r() * words.length)];
+    g.fillStyle = b;
+    g.fillRect(x, 4, pw - 6, h - 8);
+    g.fillStyle = f;
+    if (r() < 0.6) {
+      g.beginPath();
+      g.arc(x + pw / 2, h * 0.42, pw * 0.3, 0, TAU);
+      g.fill();
+    } else g.fillRect(x + 8, h * 0.2, pw - 22, h * 0.36);
+    g.fillStyle = '#fff';
+    g.textAlign = 'center';
+    g.font = 'bold ' + Math.round(pw * 0.17) + 'px Arial';
+    g.fillText(wd[0], x + pw / 2, h * 0.74);
+    g.font = Math.round(pw * 0.085) + 'px Arial';
+    g.fillText(wd[1], x + pw / 2, h * 0.84);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.anisotropy = 4;
+  t.wrapS = THREE.RepeatWrapping;
+  return t;
+}
