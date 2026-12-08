@@ -546,17 +546,32 @@ async function gameBench(secs, range = {}) {
             );
           };
           const direct = renderer.renderBufferDirect;
-          if (probe)
-            renderer.renderBufferDirect = function (cam, scene, geometry, material, object, group) {
-              if (f === probe) {
-                const k = (cam === camera ? 'main' : mirrorCams.has(cam) ? 'mirror' : 'other') + ' ' + sortOf(object);
-                const b = (breakdown[k] = breakdown[k] || [0, 0]);
-                b[0]++;
-                const n = geometry.index ? geometry.index.count : geometry.attributes.position.count;
-                b[1] += (Math.min(n, geometry.drawRange.count) / 3) * (object.isInstancedMesh ? object.count : 1);
-              }
-              return direct.call(this, cam, scene, geometry, material, object, group);
-            };
+          const compiledBy = [];
+          renderer.renderBufferDirect = function (cam, scene, geometry, material, object, group) {
+            if (probe && f === probe) {
+              const k = (cam === camera ? 'main' : mirrorCams.has(cam) ? 'mirror' : 'other') + ' ' + sortOf(object);
+              const b = (breakdown[k] = breakdown[k] || [0, 0]);
+              b[0]++;
+              const n = geometry.index ? geometry.index.count : geometry.attributes.position.count;
+              b[1] += (Math.min(n, geometry.drawRange.count) / 3) * (object.isInstancedMesh ? object.count : 1);
+            }
+            const n0 = renderer.info.programs.length;
+            const out = direct.call(this, cam, scene, geometry, material, object, group);
+            if (renderer.info.programs.length > n0) {
+              const m = object.material;
+              compiledBy.push(
+                [
+                  f,
+                  cam === camera ? 'main' : mirrorCams.has(cam) ? 'mirror' : 'shadow',
+                  material.type,
+                  sortOf(object),
+                  object.isInstancedMesh ? 'instanced' + (object.instanceColor ? '+colour' : '') : object.type,
+                  m.type + (m.map ? ' map' : '') + (m.alphaTest ? ' alphaTest' : '') + ' side ' + m.side,
+                ].join(' '),
+              );
+            }
+            return out;
+          };
           const labels = () => {
             const map = new Map();
             const name = (t, where) => {
@@ -726,6 +741,7 @@ async function gameBench(secs, range = {}) {
             programsAtStart: programs0,
             programsCompiledDuringDrive: renderer.info.programs.length - programs0,
             newPrograms: renderer.info.programs.slice(programs0).map((q) => q.name + ' ' + q.cacheKey.slice(0, 60)),
+            compiledBy,
             newProgramFrames: rows.filter((r) => r.why.includes('new programs')).map((r) => [r.f, +r.ms.toFixed(1)]),
             over25Causes: rows
               .filter((r) => r.ms > 25)

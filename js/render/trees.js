@@ -56,10 +56,7 @@ export function windMaterial(mat, amp) {
   return mat;
 }
 
-export function treesBuild(scene, geo, T) {
-  const d = new THREE.Object3D();
-  const col = new THREE.Color();
-  if (!geo.linde0_leaf) return false;
+export function treeMaterials(T) {
   if (!T.mats) {
     const leaf = windMaterial(
       new THREE.MeshLambertMaterial({ map: leafAtlas(), alphaTest: 0.42, side: THREE.DoubleSide, vertexColors: true }),
@@ -68,8 +65,14 @@ export function treesBuild(scene, geo, T) {
     leaf.userData.rt = true;
     T.mats = { leaf, wood: new THREE.MeshLambertMaterial({ map: barkTexture(), vertexColors: true }) };
   }
-  const leafMat = T.mats.leaf;
-  const woodMat = T.mats.wood;
+  return T.mats;
+}
+
+export function treesBuild(scene, geo, T) {
+  const d = new THREE.Object3D();
+  const col = new THREE.Color();
+  if (!geo.linde0_leaf) return false;
+  const { leaf: leafMat, wood: woodMat } = treeMaterials(T);
   const counts = TREE_VARS.map(() => 0);
   for (const t of T.list) counts[t.v]++;
   T.vars = TREE_VARS.map((n, i) => {
