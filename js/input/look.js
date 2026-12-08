@@ -79,7 +79,7 @@ export function lookStep(dt, ht) {
   P.lookTgt = tgt;
   P.lookHold = tgt && tgt === P.lookPrev ? (P.lookHold || 0) + dt : 0;
   P.lookPrev = tgt;
-  P.lookAt = pressed || (tgt && (sv || P.lookHold >= (tgt[0] === 's' ? 0.15 : 0.2)) ? tgt : null);
+  P.lookAt = pressed || (tgt && (sv || P.lookHold >= (tgt[0] === 's' ? 0.05 : 0.2)) ? tgt : null);
   P.lookAtMirror = P.lookAt === 'mirror' ? 'I' : P.lookAt === 'mirrorR' ? 'R' : P.lookAt === 'mirrorL' ? 'L' : null;
   if (P.lookAt && P.lookAt !== pressed) out.push(P.lookAt[0] === 's' ? P.lookAt : 'mirror');
   const tNow = performance.now();
