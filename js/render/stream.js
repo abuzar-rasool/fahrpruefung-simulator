@@ -3,7 +3,7 @@ import { GLOW_KINDS } from './lod2mesh.js';
 import { ROAD_COLOURS, STREAM_TILE, graphRoads, signalHeads } from './stream-mesh.js';
 import { PROP_FIELDS, TREE_FIELDS } from './stream-detail.js';
 import { propMaterials, propsLoad } from './props.js';
-import { WIND, makeTrees, treesBake, treesBuild, treesUpdate } from './trees.js';
+import { WIND, makeTrees, treeMaterials, treesBake, treesBuild, treesUpdate } from './trees.js';
 import {
   asphaltTexture,
   claddingTile,
@@ -221,6 +221,7 @@ export async function streamInit(scene, opts) {
   STREAM.props = { geo: propsLoad(), mats: propMaterials() };
   for (const m of Object.values(STREAM.props.mats)) if (opts.patch) opts.patch(m);
   STREAM.trees = { T: makeTrees(), dirty: false, at: -1e9, rt: null, count: 0 };
+  for (const m of Object.values(treeMaterials(STREAM.trees.T))) if (opts.patch) opts.patch(m);
   STREAM.terrain = terrain(opts);
   STREAM.group.add(STREAM.terrain);
   STREAM.heads = opts.skipRoads ? [] : signalHeads(roads, nodes);
@@ -244,7 +245,7 @@ export async function streamInit(scene, opts) {
     worldLamps: opts.worldLamps || null,
     skipRoads: !!opts.skipRoads,
   });
-  if (opts.renderer && opts.camera) precompile(opts.renderer, scene, opts.camera);
+  if (opts.renderer && opts.camera) precompile(opts.renderer, scene, opts.camera, opts.shadows || []);
   STREAM.on = true;
   return { roads: roads.length, nodes: nodes.length, signals: STREAM.heads.length };
 }
@@ -313,33 +314,100 @@ export function streamAdopt(meshes) {
   return made;
 }
 
-function precompile(renderer, scene, camera) {
+function precompile(renderer, scene, camera, lights) {
   const tri = new THREE.BufferGeometry();
   tri.setAttribute('position', new THREE.Float32BufferAttribute([0, -50, 0, 0.01, -50, 0, 0, -50, 0.01], 3));
   tri.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
   tri.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1], 2));
   tri.setAttribute('color', new THREE.Float32BufferAttribute([1, 1, 1, 1, 1, 1, 1, 1, 1], 3));
   tri.setAttribute('envSeed', new THREE.Float32BufferAttribute([0, 0, 0], 1));
-  const instanced = Object.values(STREAM.props.mats).map((m) => {
+  const instance = (m, coloured) => {
     const mesh = new THREE.InstancedMesh(tri, m, 1);
-    mesh.setColorAt(0, new THREE.Color(1, 1, 1));
+    if (coloured) mesh.setColorAt(0, new THREE.Color(1, 1, 1));
     return mesh;
-  });
+  };
+  const instanced = Object.values(STREAM.props.mats).map((m) => instance(m, true));
+  const { leaf, wood } = treeMaterials(STREAM.trees.T);
+  const trees = [instance(leaf, true), instance(wood, false)];
   const tri4 = tri.clone();
   tri4.setAttribute('color', new THREE.Float32BufferAttribute(new Array(12).fill(1), 4));
   const tiles = Object.values(STREAM.mats).flatMap((m) => [new THREE.Mesh(tri, m), new THREE.Mesh(tri4, m)]);
-  const temp = [...tiles, ...instanced].map((mesh) => {
+  const temp = [...tiles, ...instanced, ...trees].map((mesh) => {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
     mesh.position.copy(camera.position);
     mesh.layers.enableAll();
     scene.add(mesh);
     return mesh;
   });
   renderer.compile(scene, camera);
-  for (const m of temp) scene.remove(m);
+  shadowPass(renderer, scene, camera, lights, temp, tri);
+  for (const m of temp) {
+    scene.remove(m);
+    if (m.isInstancedMesh) m.dispose();
+  }
   tri.dispose();
   tri4.dispose();
+}
+
+const WARM_LAYER = 31;
+
+function depthVariants(tri) {
+  const map = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+  map.needsUpdate = true;
+  const mats = [THREE.FrontSide, THREE.DoubleSide].flatMap((side) =>
+    [null, map].map((m) => new THREE.MeshLambertMaterial({ map: m, side })),
+  );
+  const meshes = [];
+  for (let round = 0; round < 2; round++)
+    for (const m of mats) {
+      const coloured = new THREE.InstancedMesh(tri, m, 1);
+      coloured.setColorAt(0, new THREE.Color(1, 1, 1));
+      meshes.push(new THREE.Mesh(tri, m), new THREE.InstancedMesh(tri, m, 1), coloured);
+    }
+  const dispose = () => {
+    for (const m of mats) m.dispose();
+    map.dispose();
+  };
+  return { meshes, dispose };
+}
+
+function shadowPass(renderer, scene, camera, lights, temp, tri) {
+  const casters = lights.filter((l) => l.castShadow && l.shadow);
+  if (!renderer.shadowMap.enabled || !casters.length || camera.layers.isEnabled(WARM_LAYER)) return;
+  const variants = depthVariants(tri);
+  const all = [...temp, ...variants.meshes];
+  for (const m of variants.meshes) {
+    m.castShadow = true;
+    m.frustumCulled = false;
+    m.position.copy(camera.position);
+    scene.add(m);
+  }
+  const keep = new Set(all);
+  scene.traverse((o) => {
+    if (o.isLight) for (let p = o; p; p = p.parent) keep.add(p);
+  });
+  const hidden = [];
+  scene.traverse((o) => {
+    if (o.visible && !keep.has(o) && (o.isMesh || o.isLine || o.isPoints || o.isSprite)) {
+      o.visible = false;
+      hidden.push(o);
+    }
+  });
+  const masks = casters.map((l) => l.shadow.camera.layers.mask);
+  for (const l of casters) l.shadow.camera.layers.enable(WARM_LAYER);
+  for (const m of all) m.layers.set(WARM_LAYER);
+  renderer.shadowMap.needsUpdate = true;
+  renderer.render(scene, camera);
+  casters.forEach((l, i) => (l.shadow.camera.layers.mask = masks[i]));
+  for (const m of temp) m.layers.enableAll();
+  for (const o of hidden) o.visible = true;
+  for (const m of variants.meshes) {
+    scene.remove(m);
+    if (m.isInstancedMesh) m.dispose();
+  }
+  variants.dispose();
 }
 
 function staticGroup(key, parent) {
