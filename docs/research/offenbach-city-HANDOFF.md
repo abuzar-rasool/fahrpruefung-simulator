@@ -228,6 +228,14 @@ Proven on today's box (no city data needed); step D is built on `claude/offenbac
   Hanau, levels, zebras, list rebuild), `test/unit/bubble.test.js` (`big` forced on in Offenbach).
 - CPU per step, Offenbach demonstration drive, 36000 steps, runs in turn with 879b991: seed 1 323 → 278 µs, seed 2
   237 → 205 µs (about 14 % less). Generated fingerprints and traces identical.
+- The car grid in `leader` assumes that no car already in `TR.veh` moves more than 8 m outside `trafficStep` within
+  one `TR.time`; today all cars that situations, jams and the examiner place are new cars (`mkVeh`, then pushed),
+  which the grid always includes.
+- In big mode `BIG_RING.near` (300 m) is also the side range of `sightRange`, which `outOfSight` and the jam placement
+  use; `ringFill` still places the first cars from 45 m at the start of a drive.
+- `locate` follow-up for the city: long, bent streets have big `bb` boxes, so one cell can hold many edges, each with
+  a full `poly.project`. Then use the current edge as a bound and prune with the segment grid (`mapGrids(M).segs`),
+  keeping the results identical.
 - Left for the city: per-frame scans in rendering (`sceneryUpdate` trees, `updateSignals`, `hud.js` filter, bird
   sites), `trafficInit`'s narrow, bay and bus features (still all at the start), `spawnAtPortal` (portals only exist at
   a box edge), the many `TR.veh.some` scans (small lists), and a town that sets `info.big`.
@@ -252,6 +260,9 @@ Proven on today's box (no city data needed); step D is built on `claude/offenbac
   once took 3834 s instead of 60 s). Measure CPU time (`process.cpuUsage`) and compare runs taken in turn.
 - **ODbL:** `test/fidelity/offenbach-ref.json.gz` is derived from OSM (share-alike). It lives in `test/` and is not
   shipped in `dist`. LoD2 is dl-de/zero-2.0.
+- **Browser-only hooks:** anything that touches `TR.parked` or a render-side hook (the kerb check of `scenery.js`
+  through `setKerbCheck`, `OBST`) needs the browser test bot, not only `test:trace`: Node has neither, so the Node
+  fingerprints and traces cannot see a change there (1f5d28c fixed such a change of 789ad51).
 - **`node_modules` symlink:** `.gitignore` has `node_modules/` (with a slash), which does not match a symlink. A
   scratch worktree with a symlinked `node_modules` committed it once (removed again). Never `git add -A` in a
   worktree with a symlinked `node_modules`.
