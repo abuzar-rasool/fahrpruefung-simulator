@@ -1423,7 +1423,7 @@ export function buildWorld(scene) {
       for (const side of [1, -1]) {
         const bay = e.bay && e.bay.side === side ? e.bay : null;
         const o0 = side * hw;
-        const o1 = side * (hw + e.sw);
+        const o1 = side * (hw + (e.median && e.median.sd === side ? KERB_W : e.sw));
         const lo = Math.min(o0, o1);
         const hi = Math.max(o0, o1);
         if (!bay) {
@@ -1594,7 +1594,7 @@ export function buildWorld(scene) {
     if (e.kind === 'main')
       for (let q = 14, k = 0; q < core.len - 10; q += 32, k++) {
         const p = core.at(q);
-        const sd = k % 2 ? 1 : -1;
+        const sd = e.median ? -e.median.sd : k % 2 ? 1 : -1;
         const o = hw + (LAMP_PROPS ? 0.5 : e.sw - 0.3);
         poles.push({
           x: p.x - p.dz * sd * o,

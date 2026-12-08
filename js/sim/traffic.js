@@ -928,6 +928,7 @@ function parkAlong(e, R) {
   const within = (a, b) => a + (b - a) * R();
   for (const sd of [1, -1])
     for (let q = e.trimA + 10; q < e.len - e.trimB - 10; q += 5.7) {
+      if (e.median && e.median.sd === sd) break;
       if (R() > (e.pk == null ? 0.42 : e.pk)) continue;
       if (tightBend(e, q)) continue;
       if (e.zebra != null && Math.abs(q - e.zebra) < 9) continue;

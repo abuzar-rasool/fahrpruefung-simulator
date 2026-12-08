@@ -83,6 +83,7 @@ export function streetOf(roads, ri) {
     bb: [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)],
     hw: r.hw,
     sw: r.sw,
+    med: r.med || 0,
     len: poly.len,
     trimA: r.trimA,
     trimB: r.trimB,
@@ -234,7 +235,8 @@ export function tileDetail(job) {
     for (const t of parkTrees) gardenTrees.push(t);
   }
   const drives = driveways(near, ground, x0, z0, x1, z1);
-  const kerbFree = (e, s, sd) => !drives.some((d) => d.ri === e.ri && d.side === sd && s > d.s0 - 1 && s < d.s1 + 1);
+  const kerbFree = (e, s, sd) =>
+    sd !== e.med && !drives.some((d) => d.ri === e.ri && d.side === sd && s > d.s0 - 1 && s < d.s1 + 1);
   const trees = [];
   const lamps = [];
   for (let k = 0; k + 1 < ground.lamps.length; k += 2) lamps.push({ x: ground.lamps[k], z: ground.lamps[k + 1] });

@@ -49,6 +49,7 @@ export const CITY = {
   loop: /^(L 3001|L 3313|B 459|L 3117|L 3405)$/,
   minCore: -5,
   lightLink: 30,
+  medianMax: 30,
   a661: {
     ref: /(^|;)\s*A 661\s*($|;)/,
     from: 'Offenbach-Kaiserlei',
@@ -867,6 +868,57 @@ export function buildCityNet(read, inside, town, data, log = () => {}) {
 
 const r1 = (v) => Math.round(v * 10) / 10;
 
+function nearOnDir(pts, p) {
+  let best = null;
+  for (let k = 1; k < pts.length; k++) {
+    const a = pts[k - 1];
+    const b = pts[k];
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const L2 = dx * dx + dz * dz || 1e-9;
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / L2));
+    const q = { x: a.x + dx * t, z: a.z + dz * t };
+    const d = dist(p, q);
+    if (!best || d < best.d) best = { q, d, dir: { x: dx / Math.sqrt(L2), z: dz / Math.sqrt(L2) } };
+  }
+  return best;
+}
+
+export function medianSides(oriented) {
+  const byName = new Map();
+  oriented.forEach((f, i) => {
+    if (f.ow && f.name && !BIG(f) && polyLen(f.pts) > 20)
+      (byName.get(f.name) || byName.set(f.name, []).get(f.name)).push(i);
+  });
+  const out = [];
+  for (const list of byName.values())
+    for (const i of list) {
+      const f = oriented[i];
+      const L = polyLen(f.pts);
+      const votes = new Map();
+      for (const t of [0.25, 0.5, 0.75]) {
+        const p = pointAt(f.pts, L * t);
+        let best = null;
+        for (const j of list) {
+          if (j === i) continue;
+          const h = nearOnDir(oriented[j].pts, p);
+          if (!h || h.d > CITY.medianMax || h.dir.x * p.d.x + h.dir.z * p.d.z > -0.7) continue;
+          if (!best || h.d < best.h.d) best = { j, h };
+        }
+        if (!best) continue;
+        const side = Math.sign(-p.d.z * (best.h.q.x - p.x) + p.d.x * (best.h.q.z - p.z));
+        const key = best.j + '|' + side;
+        const v = votes.get(key) || { j: best.j, side, n: 0, d: 0 };
+        v.n++;
+        v.d += best.h.d;
+        votes.set(key, v);
+      }
+      const v = [...votes.values()].sort((a, b) => b.n - a.n)[0];
+      if (v && v.n >= 2) out.push([i, v.side, v.j, r1(v.d / v.n)]);
+    }
+  return out;
+}
+
 function keepEnds(f, e) {
   const flipped = f !== e;
   const head = (flipped ? e.fixB : e.fixA) || 1;
@@ -936,6 +988,7 @@ export function cityOut(town, read, region, net, site, lone = []) {
     edges,
     conds: net.edges.flatMap((e, i) => (e.cond ? [[i, e.cond.v, e.cond.plate, e.cond.late ? 1 : 0]] : [])),
     duals: net.edges.flatMap((e, i) => (!e.ow && e.gap ? [[i, r1(e.gap)]] : [])),
+    medians: medianSides(oriented),
     lanes: oriented.flatMap((f, i) => {
       const nl = f.nl || [1, 1];
       const fwd = Math.max(1, nl[0]);

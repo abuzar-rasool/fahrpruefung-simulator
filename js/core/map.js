@@ -634,7 +634,7 @@ function realLayout(T, seed, h) {
     raw.push({ x: T.nodes[b][0], z: T.nodes[b][1] });
     const shape = easeBends(raw, BEND_R[kind] || BEND_R.town).slice(1, -1);
     const o = { shape, limit, street: T.names[name] };
-    if (f & 1) Object.assign(o, { oneway: true, lw: 4 });
+    if (f & 1) Object.assign(o, { oneway: true, lw: 4 }, city ? { cs: 0 } : {});
     if (f & 2) Object.assign(o, { vb: true, zone: false, lw: 2.75, sw: 0, limit: 10, noAI: true });
     if (f & 8) Object.assign(o, { dead: true, noAI: true });
     if (f & 16) o.exit = true;
@@ -848,6 +848,7 @@ function realLayout(T, seed, h) {
       e.bike = bikeLane ? KIND[e.kind].bike || 1.85 : 0;
       if (!turnPockets.has(e.id)) e.cs = 0;
     }
+  for (const [i, sd, , d] of T.medians || []) for (const e of partsOf(i)) e.median = { sd, d };
   for (const [i, gap] of T.duals || [])
     for (const e of partsOf(i)) {
       const lanes = e.nl ? e.nl[0] + e.nl[1] : 2;
@@ -1989,6 +1990,7 @@ export function locate(x, z, level = 0, hint = null, heading = null) {
 
 export function kerbFree(e, s, sd, m) {
   m = m == null ? 2 : m;
+  if (e.median && e.median.sd === sd) return false;
   const b = e.bay;
   if (b && sd === b.side && s > b.s0 - m && s < b.s1 + m) return false;
   if (e.bus && sd === e.bus.side && Math.abs(s - e.bus.s) < 18 + m) return false;

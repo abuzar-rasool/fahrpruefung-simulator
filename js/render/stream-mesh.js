@@ -23,6 +23,7 @@ const hyp = Math.hypot;
 export function graphRoads(graph) {
   const lanes = new Map(graph.lanes.map(([i, f, b]) => [i, [f, b]]));
   const gaps = new Map(graph.duals.map(([i, g]) => [i, g]));
+  const medians = new Map((graph.medians || []).map(([i, side]) => [i, side]));
   const nodes = graph.nodes.map(([x, z, f]) => ({ x, z, sig: !!(f & 1), arms: [] }));
   const roads = graph.edges.map(([a, b, kind, f, , , sh], i) => {
     const pts = [{ x: graph.nodes[a][0], z: graph.nodes[a][1] }];
@@ -45,6 +46,7 @@ export function graphRoads(graph) {
       kind,
       hw,
       sw,
+      med: medians.get(i) || 0,
       cs,
       lw,
       nl,
@@ -101,6 +103,7 @@ export function mapRoads(M) {
       kind,
       hw: e.hw,
       sw: e.sw || 0,
+      med: e.median ? e.median.sd : 0,
       cs: e.cs || 0,
       lw: e.lw,
       nl: e.nl || [1, 1],
@@ -509,8 +512,8 @@ export function meshTile(job) {
     if (core.length < 2) continue;
     strip(shellRoad, core, -r.hw, r.hw, 0, inTile, tint[r.surface]);
     if (r.sw) {
-      strip(shellRoad, core, r.hw, r.hw + r.sw, ROAD.walkY, inTile, tint.walk);
-      strip(shellRoad, core, -r.hw - r.sw, -r.hw, ROAD.walkY, inTile, tint.walk);
+      if (r.med !== 1) strip(shellRoad, core, r.hw, r.hw + r.sw, ROAD.walkY, inTile, tint.walk);
+      if (r.med !== -1) strip(shellRoad, core, -r.hw - r.sw, -r.hw, ROAD.walkY, inTile, tint.walk);
     }
     if (!drawRoads) continue;
     strip(surf[r.surface], core, -r.hw, r.hw, 0, inTile);
@@ -519,7 +522,7 @@ export function meshTile(job) {
         const a = side * r.hw;
         const b = side * (r.hw + ROAD.kerbW);
         const c = side * (r.hw + r.sw);
-        strip(walk, core, Math.min(b, c), Math.max(b, c), ROAD.walkY, inTile);
+        if (side !== r.med) strip(walk, core, Math.min(b, c), Math.max(b, c), ROAD.walkY, inTile);
         for (const [piece, top] of kerbPieces(core, r, ri, side, extra.drives)) {
           strip(kerb, piece, Math.min(a, b), Math.max(a, b), top, inTile);
           wall(kerbV, piece, a, -0.02, top, inTile);
