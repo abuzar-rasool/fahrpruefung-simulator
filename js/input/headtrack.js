@@ -241,7 +241,7 @@ export const HT_TGT = {
 const HT_DIR = {
   enter: 23,
   fast: 29,
-  holdMs: 150,
+  holdMs: 100,
   exit: 17,
   arm: 10,
   view: 132,

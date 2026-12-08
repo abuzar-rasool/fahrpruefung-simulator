@@ -1,5 +1,5 @@
 import { busEmit, busOn } from '../core/events.js';
-import { MAP, seedFromSearch, townFromSearch } from '../core/map.js';
+import { MAP, cityGraphUrl, pinTown, setCityGraph } from '../core/map.js';
 import { DT, SIM } from '../core/state.js';
 import { setRng } from '../core/util.js';
 import { AP, apStart } from '../sim/autopilot.js';
@@ -16,6 +16,7 @@ import { $ } from '../ui/dom.js';
 import { hudUpdate, showInstr, toast } from '../ui/hud.js';
 import { CAM_FREE, faceGuardStep, obDriveStart, obFrame, obGate, obHud } from '../ui/onboard.js';
 import { camViewBind, camViewDraw } from '../ui/camview.js';
+import { modeOf } from '../ui/modes.js';
 import { showReport } from '../ui/report.js';
 import { newTownGate, seedUiInit } from '../ui/seedui.js';
 import { bindOptions, camApply, loadKeyLayout, loadOpt, renderKeys, saveOpt } from '../ui/settings.js';
@@ -44,35 +45,15 @@ export function startDrive(mode) {
   SIM.exList = [];
   SIM.lastFault = null;
   SIM.praiseT = -1e9;
-  for (const id of ['menu', 'pause', 'crash', 'report', 'tip']) $(id).hidden = true;
+  for (const id of ['menu', 'pause', 'crash', 'report', 'tip', 'faceWait']) $(id).hidden = true;
   $('drive').hidden = false;
   SIM.state = 'drive';
   SIM.acc = 0;
   obDriveStart();
   audioInit();
   if (audio && audio.ctx.state === 'suspended') audio.ctx.resume();
-  if (mode === 'demo')
-    showInstr(
-      'Vorführfahrt: Achte auf Blinker, Spiegel und Schulterblick.',
-      'Demonstration: watch the indicators, mirror and shoulder checks.',
-      '▶',
-    );
-  else if (mode === 'train')
-    showInstr(
-      'Übungsfahrt auf der Prüfungsstrecke, mit Hilfen. Bitte fahren Sie los.',
-      'Practice drive on the test route, with help. Pull out when you are ready.',
-      '›',
-    );
-  else
-    showInstr(
-      mode === 'free'
-        ? 'Freies Fahren. Bitte fahren Sie los, ich sage die Richtung an.'
-        : 'Wir beginnen mit der Prüfungsfahrt. Bitte fahren Sie los.',
-      mode === 'free'
-        ? 'Free practice. Pull out when ready, I will give directions.'
-        : 'We are starting the test drive. Please pull out when you are ready.',
-      '›',
-    );
+  const opening = modeOf(mode);
+  showInstr(opening.first[0], opening.first[1], opening.icon);
   busEmit('driveStart', mode);
 }
 export function recover() {
@@ -167,19 +148,25 @@ function boot() {
   camViewBind(saveOpt);
   renderKeys();
   bindInput();
-  MAP.seed = seedFromSearch(location.search);
-  MAP.town = townFromSearch(location.search);
-  startSimDrive('exam');
-  preload(loadProgress).then((result) => {
-    camApply();
-    loadKeyLayout();
-    seedUiInit();
-    loadDone(result);
-    if (result.failed.includes('world')) return;
-    if (!/[?&]go=/.test(location.search)) menuDemoStart(false);
-    busOn('menu', () => menuDemoStart(true));
-    requestAnimationFrame(frame);
-  });
+  pinTown(location.search, SIM.opt);
+  const city = MAP.city
+    ? fetch(cityGraphUrl(MAP.town))
+        .then((r) => r.json())
+        .then(setCityGraph)
+    : Promise.resolve();
+  city
+    .then(() => startSimDrive('exam'))
+    .then(() => preload(loadProgress))
+    .then((result) => {
+      camApply();
+      loadKeyLayout();
+      seedUiInit();
+      loadDone(result);
+      if (result.failed.includes('world')) return;
+      if (!/[?&]go=/.test(location.search)) menuDemoStart(false);
+      busOn('menu', () => menuDemoStart(true));
+      requestAnimationFrame(frame);
+    });
 }
 if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', boot);
 else boot();

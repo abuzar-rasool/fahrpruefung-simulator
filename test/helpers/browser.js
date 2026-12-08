@@ -54,6 +54,7 @@ export async function browser() {
       '--use-angle=' + (process.platform === 'darwin' ? 'metal' : 'swiftshader'),
       '--enable-unsafe-swiftshader',
       '--ignore-gpu-blocklist',
+      '--mute-audio',
     ],
   });
 }
@@ -67,8 +68,9 @@ export async function waitFor(page, fn, ms = 30000) {
   throw new Error('timed out waiting for ' + fn);
 }
 
-export async function openGame(br, url, query = '?nointro') {
+export async function openGame(br, url, query = '?nointro', init = null) {
   const page = await (await br.newContext({ viewport: { width: 1280, height: 800 }, locale: 'de-DE' })).newPage();
+  if (init) await page.addInitScript(init);
   page.setDefaultTimeout(POLL.timeout);
   const errors = [];
   const failed = [];

@@ -1,8 +1,9 @@
 import { clamp, hyp, ms, wrapPi } from '../core/util.js';
 import { SIM } from '../core/state.js';
-import { AB, MAP, START } from '../core/map.js';
+import { MAP, START } from '../core/map.js';
+import { CW } from '../core/carriageway.js';
 import { TR, edgeS, endNode, idm, laneOf, mkVeh, navInfo, placeOnLane, stepVeh } from './traffic.js';
-import { EX, connFor, doorTip, exLook, parkPose } from './examiner.js';
+import { EX, connFor, doorTip, emergencyStopCommanded, exLook, parkPose } from './examiner.js';
 import { CAR, WHEEL_MAX } from './player.js';
 import { reverseSteer } from './basictasks.js';
 
@@ -58,9 +59,7 @@ export function apGaze(dt) {
   return GAZE.cur;
 }
 function stillStraight(poly, s) {
-  const a = poly.at(0);
-  const b = poly.at(Math.min(poly.len, s + 6));
-  return Math.abs(wrapPi(Math.atan2(b.dz, b.dx) - Math.atan2(a.dz, a.dx))) < 0.35;
+  return Math.abs(poly.turn(0, Math.min(poly.len, s + 6))) < 0.35;
 }
 function apRoute(g) {
   const n = endNode(g.e, g.idx);
@@ -71,7 +70,7 @@ function apRoute(g) {
   }
   const T = EX.task;
   if (T && T.corner && !T.passed && g.e === T.I.A && g.idx === T.I.ai) g.next = T.I.approach;
-  if (!g.conn) g.poly = (g.next && g.next.appr) || laneOf(g, g.e, g.idx);
+  if (!g.conn) g.poly = (g.next && (g.next.appr || g.next.lead)) || laneOf(g, g.e, g.idx);
 }
 export function apStep(dt, P) {
   AP.t += dt;
@@ -132,13 +131,15 @@ export function apStep(dt, P) {
     if (SIM.env.dark || SIM.env.rain || SIM.env.fog) P.lights = true;
     if (SIM.env.rain) P.wiper = true;
   }
+  if (MAP.role.abEntry && g.e.id === MAP.role.abEntryRamp && !g.conn && g.s >= g.poly.len - 0.5) {
+    joinAutobahn(g);
+    return;
+  }
   navInfo(g);
   stepVeh(g, dt);
   if (g.dead) {
-    if (g.e.id === 'r1') {
-      AP.mode = 'ab';
-      AP.ab = { x: g.x, z: g.z, v: g.v, ph: 'acc', tz: AB.zAux, hold: 0 };
-    } else AP.on = false;
+    if (g.e.id === 'r1') joinAutobahn(g);
+    else AP.on = false;
     return;
   }
   if (!g.conn && g.next) {
@@ -147,9 +148,10 @@ export function apStep(dt, P) {
     const front = g.poly.len - g.s - g.len / 2;
     if (n.type !== 'pass' && n.type !== 'roundabout' && c.turn !== 'straight') {
       const side = c.turn === 'left' ? -1 : 1;
-      if (front < (c.appr ? 78 : 45)) ind = side;
-      if (front < (c.appr ? 74 : 28)) exLook('mirror');
-      if (front < 9 || (c.appr && front < 66 && front > 40)) exLook(side < 0 ? 'shL' : 'shR');
+      const early = c.appr || c.lead;
+      if (front < (early ? 78 : 45)) ind = side;
+      if (front < (early ? 74 : 28)) exLook('mirror');
+      if (front < 9 || (early && front < 66 && front > 40)) exLook(side < 0 ? 'shL' : 'shR');
     }
   } else if (g.conn) {
     const c = g.conn;
@@ -197,7 +199,7 @@ export function apStep(dt, P) {
       AP.ck = { ph: 'look', t: 0 };
     }
   }
-  if (EX.task && EX.task.type === 'gb' && EX.task.st === 2) {
+  if (emergencyStopCommanded()) {
     g.v = Math.max(0, g.v - 9 * dt);
     P.brakeIn = 1;
   }
@@ -222,6 +224,13 @@ export function apStep(dt, P) {
   P.v = g.v;
   P.ind = ind;
 }
+function joinAutobahn(g) {
+  AP.mode = 'ab';
+  const f = CW.local(g.x, g.z);
+  AP.ab = CW.accel
+    ? { s: f.s, d: f.d, v: g.v, ph: 'acc', td: CW.dAux, hold: 0 }
+    : { s: f.s, d: f.d, v: g.v, ph: 'cruise', td: CW.laneE[0], hold: 0 };
+}
 function apAb(dt, P) {
   const a = AP.ab;
   let ind = 0;
@@ -230,8 +239,8 @@ function apAb(dt, P) {
     let gap = 1e9;
     let lv = 0;
     for (const c of TR.ab)
-      if (c.dir > 0 && Math.abs(c.z - lz) < 2.5 && c.x > a.x) {
-        const g = c.x - a.x - (c.len + 4.3) / 2;
+      if (c.dir > 0 && Math.abs(c.d - lz) < 2.5 && c.s > a.s) {
+        const g = c.s - a.s - (c.len + 4.3) / 2;
         if (g < gap) {
           gap = g;
           lv = c.v;
@@ -241,8 +250,8 @@ function apAb(dt, P) {
   };
   const free = (lz) => {
     for (const c of TR.ab)
-      if (c.dir > 0 && Math.abs(c.z - lz) < 2.6) {
-        const dx = c.x - a.x;
+      if (c.dir > 0 && Math.abs(c.d - lz) < 2.6) {
+        const dx = c.s - a.s;
         const dv = Math.max(0, c.v - a.v);
         if (dx > -(8 + c.v * 0.8 + (dv * dv) / 2.2) && dx < Math.max(14, a.v * 1.3) + Math.max(0, a.v - c.v) * 3)
           return false;
@@ -252,30 +261,30 @@ function apAb(dt, P) {
   if (a.ph === 'acc') {
     ind = -1;
     v0 = ms(112);
-    if (a.x > AB.accel[0] + 30) {
+    if (a.s > CW.accel[0] + 30) {
       exLook('mirror');
       exLook('shL');
-      if ((a.v > ms(74) || a.x > AB.accel[1] - 20) && free(AB.laneE[0])) {
+      if ((a.v > ms(74) || a.s > CW.accel[1] - 20) && free(CW.laneE[0])) {
         a.ph = 'cruise';
-        a.tz = AB.laneE[0];
+        a.td = CW.laneE[0];
         a.hold = 3.5;
       }
       let al = null;
       for (const c of TR.ab)
         if (
           c.dir > 0 &&
-          Math.abs(c.z - AB.laneE[0]) < 2.6 &&
-          c.x - a.x > -20 &&
-          c.x - a.x < 30 &&
-          (!al || Math.abs(c.x - a.x) < Math.abs(al.x - a.x))
+          Math.abs(c.d - CW.laneE[0]) < 2.6 &&
+          c.s - a.s > -20 &&
+          c.s - a.s < 30 &&
+          (!al || Math.abs(c.s - a.s) < Math.abs(al.s - a.s))
         )
           al = c;
       if (al) {
-        const need = (al.x - a.x + al.len / 2 + 2.2 + 16) / Math.max(0.1, a.v + 1 - al.v);
-        const left = (AB.accel[1] - 30 - a.x) / Math.max(a.v, 1);
+        const need = (al.s - a.s + al.len / 2 + 2.2 + 16) / Math.max(0.1, a.v + 1 - al.v);
+        const left = (CW.accel[1] - 30 - a.s) / Math.max(a.v, 1);
         v0 = need < left ? ms(115) : Math.max(ms(62), al.v - ms(24));
-      } else if (a.x > AB.accel[1] - 120) v0 = ms(85);
-      a.v = Math.min(a.v, Math.sqrt(8 * Math.max(0, AB.accel[1] + 35 - a.x)));
+      } else if (a.s > CW.accel[1] - 120) v0 = ms(85);
+      a.v = Math.min(a.v, Math.sqrt(8 * Math.max(0, CW.accel[1] + 35 - a.s)));
     }
     if (a.v < Math.min(v0, ms(100))) a.v += 0.9 * dt;
   } else if (a.ph === 'cruise') {
@@ -283,38 +292,39 @@ function apAb(dt, P) {
       a.hold -= dt;
       ind = -1;
     }
-    if (a.x > 2110) {
+    if (a.s > CW.indicateExit) {
       ind = 1;
       exLook('mirror');
-      if (a.x > 2170) exLook('shR');
+      if (a.s > CW.shoulderCheckExit) exLook('shR');
     }
-    if (a.x >= AB.decel[0] + 8) {
+    if (a.s >= CW.decel[0] + 8) {
       a.ph = 'exit';
-      a.tz = AB.zAux;
+      a.td = CW.dAux;
     }
   } else {
     ind = 1;
-    if (Math.abs(a.z - AB.zAux) < 1.2) v0 = Math.sqrt(ms(50) ** 2 + 4.2 * Math.max(0, AB.decel[1] - a.x));
+    if (Math.abs(a.d - CW.dAux) < 1.2) v0 = Math.sqrt(ms(50) ** 2 + 4.2 * Math.max(0, CW.decel[1] - a.s));
   }
-  const L = lead(a.z);
-  const L2 = Math.abs(a.tz - a.z) > 0.3 ? lead(a.tz) : L;
+  const L = lead(a.d);
+  const L2 = Math.abs(a.td - a.d) > 0.3 ? lead(a.td) : L;
   const gap = Math.min(L.gap, L2.gap);
   const lv = gap === L.gap ? L.lv : L2.lv;
   a.v = Math.max(0, a.v + clamp(idm(a.v, v0, gap, lv, 2.5, 2.1), -6, 2.2) * dt);
-  a.x += a.v * dt;
-  const vz = clamp((a.tz - a.z) * 1.2, -1.1, 1.1);
-  a.z += vz * dt;
-  const h = Math.atan2(vz, Math.max(a.v, 1));
-  P.x = a.x;
-  P.z = a.z;
+  a.s += a.v * dt;
+  const vz = clamp((a.td - a.d) * 1.2, -1.1, 1.1);
+  a.d += vz * dt;
+  const h = CW.worldHeading(a.s, Math.atan2(vz, Math.max(a.v, 1)));
+  const q = CW.world(a.s, a.d);
+  P.x = q.x;
+  P.z = q.z;
   P.yawRate = wrapPi(h - P.h) / dt;
   P.h = h;
   P.v = a.v;
   P.ind = ind;
-  if (a.ph === 'exit' && a.x >= AB.decel[1]) {
+  if (a.ph === 'exit' && a.s >= CW.decel[1]) {
     const g = AP.g;
     g.dead = false;
-    placeOnLane(g, MAP.edges.r2, 0, a.x - AB.decel[1]);
+    placeOnLane(g, MAP.edges[MAP.role.exitRamp || 'r2'], 0, a.s - CW.decel[1]);
     g.v = a.v;
     AP.mode = 'road';
   }

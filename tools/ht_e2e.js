@@ -13,7 +13,7 @@ const check = (n, ok, info) => {
   );
 };
 (async () => {
-  const args = ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'];
+  const args = ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'];
   if (VID)
     args.push(
       '--use-fake-ui-for-media-stream',
@@ -132,8 +132,8 @@ const check = (n, ok, info) => {
     await shot('keys');
     await p.click('#bObGo');
     check(
-      'the first drive starts in practice mode with head tracking on',
-      await waitFor(() => SIM.state === 'drive' && SIM.mode === 'train' && HT.on, 5000),
+      'the first drive starts the test with head tracking on',
+      await waitFor(() => SIM.state === 'drive' && SIM.mode === 'exam' && HT.on, 5000),
     );
     await p.waitForTimeout(6000);
     const d = await p.evaluate(() => ({

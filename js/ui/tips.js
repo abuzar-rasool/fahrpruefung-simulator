@@ -64,8 +64,16 @@ const TIPS = {
     'Driving far too slowly for no reason holds others up. On a clear road drive briskly up to the limit.',
   ],
   kerb: [
-    'Halte etwa einen halben Meter Abstand zum Bordstein, auch beim Heranfahren zum Rechtsabbiegen und beim Anhalten. Beim Rechtsabbiegen nicht zu früh einlenken: erst wenn die Vorderräder auf Höhe der Ecke sind, dann zügig einschlagen.',
-    'Keep about half a metre from the kerb, also when moving over to turn right and when stopping. When turning right do not steer in too early: start when the front wheels reach the corner, then turn briskly.',
+    'Halte etwa einen halben Meter Abstand zum Bordstein, auch beim Heranfahren zum Rechtsabbiegen und beim Anhalten. Beim Rechtsabbiegen nicht zu früh einlenken: erst wenn die Vorderräder auf Höhe der Ecke sind, dann zügig einschlagen. Wer über den hohen Bordstein auf den Gehweg fährt, hat die Prüfung nicht bestanden.',
+    'Keep about half a metre from the kerb, also when moving over to turn right and when stopping. When turning right do not steer in too early: start when the front wheels reach the corner, then turn briskly. Driving up the high kerb onto the pavement fails the test.',
+  ],
+  kerbLow: [
+    'Über einen abgesenkten Bordstein an einer Einfahrt nur in Schrittgeschwindigkeit fahren, vorher blinken und auf Fußgänger und Radfahrer auf dem Gehweg achten.',
+    'Cross the lowered kerb of a driveway at walking pace only, indicate first, and watch for people walking or cycling on the pavement.',
+  ],
+  kerbRamp: [
+    'Die Absenkungen an Kreuzungen und Zebrastreifen sind für Fußgänger, Rollstühle und Räder. Nie mit dem Auto darüber fahren. Beim Rechtsabbiegen nicht zu früh einlenken.',
+    'The lowered kerbs at junctions and zebra crossings are for people on foot, wheelchairs and bikes. Never drive over them. When turning right do not steer in too early.',
   ],
   wrong: [
     'Es gilt das Rechtsfahrgebot: möglichst weit rechts auf deiner Fahrbahnhälfte bleiben.',
@@ -132,6 +140,14 @@ const TIPS = {
     'Brake on the exit lane, not while still on the main carriageway.',
   ],
   shoulder: ['Der Seitenstreifen ist nur für Notfälle da.', 'The hard shoulder is for emergencies only.'],
+  auxend: [
+    'Auf dem Beschleunigungsstreifen zügig beschleunigen und rechtzeitig in eine Lücke einfädeln, bevor er endet.',
+    'Speed up on the acceleration lane and merge into a gap before it ends.',
+  ],
+  gore: [
+    'In den Ausfädelungsstreifen erst wechseln, wo die Linie unterbrochen ist; Sperrfläche und durchgezogene Linie nie überfahren.',
+    'Change into the exit lane only where the line is broken; never cross the hatched area or the solid line.',
+  ],
   keepR: [
     'Auf der Autobahn rechts fahren. Links nur zum Überholen.',
     'Keep right on the Autobahn. The left lane is for overtaking only.',
@@ -247,6 +263,30 @@ const TIPS = {
   wrongway: [
     'Einbahnstraßen und Auffahrten nur in der vorgeschriebenen Richtung befahren.',
     'Use one-way roads and slip roads only in the permitted direction.',
+  ],
+  closed: [
+    'Verkehrszeichen gehen vor Anweisungen des Prüfers. Schau vor jedem Abbiegen auf die Schilder: Zeichen 260 mit „Anlieger frei“ (in der Prüfung bist du kein Anlieger), Einfahrt verboten (267), Einbahnstraße (220), vorgeschriebene Fahrtrichtung (209/214) und Absperrungen. Fahre dann geradeaus oder in die erlaubte Richtung weiter – der Prüfer sagt dir den neuen Weg an.',
+    "Traffic signs come before the examiner's directions. Check the signs before every turn: sign 260 with 'Anlieger frei' (residents only – in the test you are not a resident), no entry (267), one-way (220), compulsory direction (209/214) and barriers. Then go straight on or the allowed way – the examiner gives you the new route.",
+  ],
+  trapstop: [
+    'Lies die Schilder schon beim Heranfahren. Wenn die angesagte Richtung verboten ist, fahre ruhig geradeaus oder in die erlaubte Richtung weiter, statt in der Kreuzung stehen zu bleiben.',
+    'Read the signs as you approach. If the announced way is closed, calmly go straight on or the allowed way instead of stopping in the junction.',
+  ],
+  trapbrake: [
+    'Ein gesperrter Abzweig ist kein Grund für eine Vollbremsung. Schau früh auf die Schilder, dann kannst du ruhig weiterfahren.',
+    'A closed side road is no reason to brake hard. Look at the signs early, then you can drive on calmly.',
+  ],
+  jam: [
+    'Stockt der Verkehr hinter der Kreuzung, fahre nicht hinein – auch nicht bei Grün oder mit Vorfahrt. Warte vor der Haltlinie bzw. vor der Kreuzung, bis dahinter Platz für dein ganzes Auto ist (§ 11 Abs. 1 StVO).',
+    'If traffic beyond the junction is queuing, do not drive in, not even on green or with right of way. Wait before the stop line or the junction until there is room for your whole car beyond it.',
+  ],
+  jamline: [
+    'Warte bei Stau mit der Fahrzeugfront vor der Haltlinie. Der Kreuzungsbereich und die Fußgängerfurt müssen frei bleiben.',
+    'When traffic is queuing, wait with the front of the car before the stop line. Keep the junction and the pedestrian crossing clear.',
+  ],
+  jamblock: [
+    'Wer in der Kreuzung steht, blockiert den Querverkehr – eine erhebliche Behinderung, die zum Nichtbestehen führt. Prüfe vor dem Einfahren, ob hinter der Kreuzung Platz ist.',
+    'Standing in the junction blocks cross traffic: a serious obstruction that fails the test. Before you drive in, check that there is room beyond the junction.',
   ],
 };
 export function tipFor(code) {

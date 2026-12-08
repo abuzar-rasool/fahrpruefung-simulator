@@ -31,7 +31,7 @@ const strict = {
 };
 
 export default [
-  { ignores: ['js/data/**', 'dist/**', 'node_modules/**', 'coverage/**', 'logs/**'] },
+  { ignores: ['js/data/**', 'dist/**', 'dist-dev/**', 'node_modules/**', 'coverage/**', 'logs/**'] },
   js.configs.recommended,
   { files: ['**/*.js'], plugins: { house }, rules: { 'house/no-comments': 'error' } },
   {
@@ -53,6 +53,8 @@ export default [
       'tools/ht_e2e.js',
       'tools/lighting-review.js',
       'tools/lighting-benchmark.js',
+      'tools/views.js',
+      'tools/citybench.js',
       'tools/botdrive.js',
       'tools/build_signs.js',
     ],

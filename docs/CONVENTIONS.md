@@ -75,6 +75,8 @@ itself, and the explanations that are worth keeping go where they are reviewed a
 | connection `c` | A path through a node: `c.in`, `c.out`, `c.turn` (`left`, `right`, `straight`), `c.poly`; `c.appr` is the left-turn lane leading to it |
 | `n.connMap[e.id]` | All connections that start on edge `e` |
 | `e.tl[idx]` | Left-turn lane before the node at the end of lane `idx` (`len`, `taper`) |
+| `e.lowered` | Lowered kerbs of the edge: `{ s0, s1, side, kind, h }`, `kind` is `drive`, `ped`, `zebra` or `bike`; anywhere else the kerb is high (`KERB.high`, 13 cm) |
+| drive `d` | A driveway in `MAP.drives` and `e.drives`: `s`, `side`, `w`, the point `x`, `z` on the kerb and the heading `h` into it |
 | step `st` | One route step `{ node, out }`: leave `node` on edge `out`; `task` and `site` for basic tasks |
 
 ### The player's car `P`
@@ -146,6 +148,9 @@ the page, so it runs in Node for the tests. Details: [ARCHITECTURE.md](ARCHITECT
 - Tests drive the simulation in steps (`exStep`, `driveStep`, `trafficStep` with `1 / 60` s), never with real time.
 - Use the helpers in `test/helpers/` (`town`, `exam`, `emptyTraffic`, `openGame`) instead of building state by hand.
 - Every new rule gets a test; every fixed false fault gets the test that would have caught it.
+- Scripted browsers make no sound: every `chromium.launch` passes `--mute-audio`, and a page opened by an agent or a
+  tool (for example in an in-app browser pane) adds `mute` to the query (`?town=offenbach&mute`). A person who plays
+  leaves it out.
 
 ## Safety and generated files
 

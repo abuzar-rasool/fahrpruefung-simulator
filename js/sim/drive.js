@@ -1,12 +1,25 @@
-import { AB, MAP, START, buildMap } from '../core/map.js';
+import { busEmit } from '../core/events.js';
+import { MAP, START, buildMap } from '../core/map.js';
+import { CW, entryS } from '../core/carriageway.js';
 import { SIM } from '../core/state.js';
 import { rollConditions } from '../core/conditions.js';
 import { clamp, hyp, ms } from '../core/util.js';
 import { AP, apGaze, apStart, apStep } from './autopilot.js';
-import { EX, exInit, exLook, exSay, exStep } from './examiner.js';
+import { EX, emergencyStopCommanded, exInit, exLeftRoad, exLook, exSay, exStep, offRoadMargin } from './examiner.js';
 import { CAR, P, WHEEL_MAX, gearboxStep, playerReset, playerStep } from './player.js';
+import { kerbGuardFor, laneCurvatureFor, speedHelpOn, turnCurvatureFor } from './keyassist.js';
+import { kerbResist, liveCorners, onPavement } from './kerb.js';
 import { TR, trafficInit, trafficStep, updatePlayerNav } from './traffic.js';
+import { onYard } from '../core/kerbs.js';
 
+export const OFF_ROAD_SECONDS = 3;
+export const STUCK_SECONDS = 5;
+export const RESET = { offT: 0, stuckT: 0 };
+
+function resetWatch() {
+  RESET.offT = 0;
+  RESET.stuckT = 0;
+}
 function playerPose(x, z, h, v) {
   const keep = { ind: P.ind, gear: P.gear };
   playerReset(x, z, h, v);
@@ -24,6 +37,7 @@ function clearAround(x, z, r) {
 
 export function startSimDrive(mode, keepConditions = false) {
   buildMap();
+  if (MAP.info.city) for (const st of MAP.route) if (MAP.nodes[st.node]) liveCorners(MAP.nodes[st.node]);
   if (!keepConditions) rollConditions();
   TR.density = +SIM.cond.dens;
   const e = MAP.edges[START.edge];
@@ -31,6 +45,7 @@ export function startSimDrive(mode, keepConditions = false) {
   const off = e.hw + 1.15;
   P.lookYaw = 0;
   P.lookPitch = 0;
+  resetWatch();
   playerReset(c.x - c.dz * off, c.z + c.dx * off, Math.atan2(c.dz, c.dx), 0);
   trafficInit(P);
   exInit(mode === 'free' ? 'free' : 'exam', P);
@@ -41,6 +56,15 @@ export function startSimDrive(mode, keepConditions = false) {
   }
   updatePlayerNav(P);
   P.navEv.length = 0;
+}
+
+export function laneHeadingForKeySteering(ctl) {
+  if (!ctl.keySteer || SIM.opt.steer === 'mouse' || P.jx || EX.task || EX.inBay) return null;
+  if (EX.ab.zone != null) return typeof EX.ab.zone === 'number' ? 0 : null;
+  const loc = P.loc;
+  if (!loc || !P.e || loc.e !== P.e || SIM.offroad) return null;
+  const along = P.e.poly.at(loc.s);
+  return Math.atan2(along.dz, along.dx) + (P.dir ? Math.PI : 0);
 }
 
 export function driveStep(dt, ctl, looks) {
@@ -56,14 +80,29 @@ export function driveStep(dt, ctl, looks) {
     P.apLook = apGaze(dt);
   } else {
     P.apLook = null;
-    SIM.offroad = !!(P.loc && !P.jx && EX.ab.zone == null && P.loc.dist > P.loc.e.hw + 0.4 && !EX.inBay);
+    SIM.offroad = !!(
+      P.loc &&
+      !P.jx &&
+      EX.ab.zone == null &&
+      P.loc.dist > P.loc.e.hw + 0.4 &&
+      !EX.inBay &&
+      !onPavement(P.loc) &&
+      !onYard(P.x, P.z)
+    );
     playerStep(
       dt,
       {
         mouse: SIM.opt.steer === 'mouse',
         offroad: SIM.offroad,
+        kerb: kerbResist(P, EX.task && EX.task.corner ? EX.task.I.n : null),
         sens: SIM.opt.steerSens,
-        isa: SIM.opt.isa && SIM.help ? (isFinite(EX.limitNow) ? EX.limitNow : 130) : 0,
+        laneHeading: laneHeadingForKeySteering(ctl),
+        kerbGuard: kerbGuardFor(ctl),
+        turnCurvature: turnCurvatureFor(ctl),
+        laneCurvature: laneCurvatureFor(ctl),
+        helpTurn: !!(P.jx && P.jx.helpConn),
+        speedHelp: speedHelpOn(),
+        emergencyStop: emergencyStopCommanded(),
         trans: SIM.opt.trans,
         wet: !!(SIM.env && SIM.env.wet),
         wheelDeg: SIM.opt.wheelDeg,
@@ -79,6 +118,7 @@ export function driveStep(dt, ctl, looks) {
   updatePlayerNav(P);
   trafficStep(dt);
   exStep(dt);
+  watchOffRoad(dt);
   if (EX.ab.zone != null && P.ind && !AP.on) {
     if (EX.t - EX.ab.lcT > 1.5 && EX.t - EX.ab.lcT < 1.7 && Math.abs(P.v * Math.sin(P.h)) < 0.3) P.ind = 0;
   }
@@ -90,17 +130,50 @@ export function driveStep(dt, ctl, looks) {
     updatePlayerNav(P);
     P.navEv.length = 0;
     EX.timers = {};
+    resetWatch();
   }
 }
 
-export function recoverCar() {
+function nearAutobahn() {
+  if (EX.ab.zone != null) return true;
+  if (!CW.on) return false;
+  const F = CW.local(P.x, P.z);
+  return F.s > entryS() && F.s < CW.decel[1] && F.d < CW.dOuterE + 3 && F.d > CW.dMedE - 3;
+}
+
+function offRoadGap() {
+  const loc = P.loc;
+  if (!loc) return Infinity;
+  if (onYard(P.x, P.z)) return -1;
+  const gap = loc.dist - loc.e.hw - (EX.inBay ? Math.max(2.8, offRoadMargin(loc.e, loc)) : offRoadMargin(loc.e, loc));
+  if (gap <= 0 || !P.jx) return gap;
+  let nearest = Infinity;
+  for (const c of P.jx.node.conns) nearest = Math.min(nearest, c.poly.project(P.x, P.z).dist);
+  return Math.min(gap, nearest - 6);
+}
+function watchOffRoad(dt) {
+  const watched = !AP.on && !EX.crash && EX.phase === 'drive' && !nearAutobahn();
+  const off = watched && offRoadGap() > 0;
+  if (off && RESET.offT === 0) exLeftRoad();
+  RESET.offT = off ? RESET.offT + dt : 0;
+  const inGear = P.gear === 'R' || P.gear === 'D' || (/^[1-6]$/.test(P.gear) && P.clEng > 0.5);
+  const pulling = P.throttle > 0.3 && !P.hand && !P.stalled && inGear;
+  const stuck = watched && !EX.task && !!SIM.offroad && pulling && P.v < 0.3;
+  RESET.stuckT = stuck ? RESET.stuckT + dt : 0;
+  if (RESET.offT > OFF_ROAD_SECONDS) resetCar('offroad');
+  else if (RESET.stuckT > STUCK_SECONDS) resetCar('stuck');
+}
+
+function putBackOnRoad() {
   let done = false;
-  if (EX.ab.zone != null || (P.x > AB.accel[0] && P.x < AB.decel[1] && P.z < AB.zOuterE + 3 && P.z > AB.zMedE - 3)) {
-    playerPose(P.x - 15, AB.laneE[0], 0, ms(90));
+  if (nearAutobahn()) {
+    const s = CW.local(P.x, P.z).s - 15;
+    const q = CW.world(s, CW.laneE[0]);
+    playerPose(q.x, q.z, CW.worldHeading(s, 0), ms(90));
     clearAround(P.x, P.z, 110);
     done = true;
   } else {
-    const e = (P.loc && P.loc.dist < 25 ? P.loc.e : null) || P.lastEdge;
+    const e = (P.loc && P.loc.dist < 60 ? P.loc.e : null) || P.lastEdge;
     if (e) {
       const ln = e.lane[e.oneway ? 0 : P.dir || 0] || e.lane[0];
       const s = clamp(ln.project(P.x, P.z).s - 10, 2, ln.len - 2);
@@ -124,9 +197,21 @@ export function recoverCar() {
   for (const st of EX.plan.slice(0, 2)) Object.assign(st, { said: false, said2: false, calledAt: null });
   updatePlayerNav(P);
   P.navEv.length = 0;
+  resetWatch();
+}
+
+export function recoverCar() {
+  putBackOnRoad();
   exSay(
     'Bitte fahren Sie weiter. Ich sage Ihnen den Weg an.',
     'Please drive on. I will tell you the way.',
     SIM.mode === 'exam' ? '' : '›',
   );
+}
+
+export function resetCar(reason) {
+  const before = { speedKmh: Math.round(P.v * 3.6), seconds: Math.max(RESET.offT, RESET.stuckT) };
+  putBackOnRoad();
+  exSay('Bitte fahren Sie weiter. Ich sage Ihnen den Weg an.', 'Please drive on. I will tell you the way.', '↺');
+  busEmit('carReset', { reason, road: P.e ? P.e.kind : null, ...before });
 }

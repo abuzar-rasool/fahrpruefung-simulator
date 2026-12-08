@@ -3,14 +3,18 @@ import './light.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MODELS } from '../data/models.js';
 import { MODELS_TRAFFIC, MODELS_TRAFFIC_META } from '../data/models_traffic.js';
-import { Poly, TAU, bezQ, clamp, lineX, mulberry32 } from '../core/util.js';
+import { Poly, TAU, bezQ, clamp, mulberry32 } from '../core/util.js';
 import { SIM } from '../core/state.js';
-import { AB, RB, RB as STANDARD_RING, buildMap, sigState } from '../core/map.js';
+import { RB, RB as STANDARD_RING, buildMap, realTown, sigState } from '../core/map.js';
+import { CW } from '../core/carriageway.js';
+import { KERB, armKerb, cornerCurve, cornerFits, mouthExt } from '../core/kerbs.js';
+import { closureSigns } from '../core/closures.js';
 import { TR, railClosed } from '../sim/traffic.js';
 import { buildScenery } from './scenery.js';
 import { P } from '../sim/player.js';
 import { MODELS_PROPS } from '../data/models_props.js';
 import { SIGN_IMG } from '../data/signs.js';
+import { asphaltTexture, grassTexture, pavingTexture, roadPaintTexture } from './textures.js';
 
 const PIC_ONLY = /^(parkhaus|wild|bumps|slip|signals|danger|peds|bikewarn|walk|narrowR)$/;
 const SIGN_PICS = {};
@@ -26,8 +30,20 @@ function loadSignImage(code, done) {
 
 const LAMP_PROPS = !!MODELS_PROPS.street;
 
-export const W3 = { sig: null, wrng: mulberry32(20261110) };
+export const W3 = { sig: null, wrng: mulberry32(20261110), lod2: null };
+const REAL_BUILDINGS = {
+  offenbach: () => import('../data/buildings_offenbach.js'),
+  hanau: () => import('../data/buildings_hanau.js'),
+};
 export const wr = (a, b) => a + (b - a) * W3.wrng();
+
+function signFinder(kinds) {
+  return (pick) => {
+    const hit = kinds.find(([t]) => pick(t));
+    const q = hit && hit[1];
+    return q && { type: hit[0], x: (q[0] + q[3]) / 2, z: (q[2] + q[4]) / 2, y: (q[1] + q[5]) / 2, nx: q[6], nz: q[7] };
+  };
+}
 
 export class Batch {
   constructor(wear = null) {
@@ -91,9 +107,24 @@ function ribbon(b, poly, oL, oR, y) {
     pb = c;
   }
 }
+const wideOf = (e) => (e.nl ? Math.max(...e.nl) : 1);
+function laneDividers(B, e, core) {
+  if (!e.nl) return;
+  const wide = wideOf(e);
+  const at = (o) => dashes(B.white, core, o, 0.12, 0.02, 3, 6, 1, core.len - 1);
+  if (e.oneway) {
+    for (let k = 1; k < e.nl[0]; k++) at((-wide * e.lw) / 2 + k * e.lw);
+    return;
+  }
+  for (const [idx, sg] of [
+    [0, 1],
+    [1, -1],
+  ])
+    for (let k = 1; k < e.nl[idx]; k++) at(sg * (e.cs / 2 + e.band - k * e.lw));
+}
 function roadWithWear(batch, edge) {
   const core = edge.core;
-  const center = (edge.cs + edge.lw) / 2;
+  const center = edge.band ? edge.cs / 2 + edge.band - edge.lw / 2 : (edge.cs + edge.lw) / 2;
   const left = core.offset(-edge.hw).p;
   const right = core.offset(edge.hw).p;
   if (left.length !== core.p.length || right.length !== core.p.length) {
@@ -149,6 +180,111 @@ function wallStrip(b, poly, off, y0, y1) {
     pb = c;
   }
 }
+function slopeRibbon(b, poly, oL, oR, yL, yR) {
+  const A = poly.offset(oL).p;
+  const C = poly.offset(oR).p;
+  const n = Math.min(A.length, C.length, poly.p.length);
+  let pa = -1;
+  let pb = -1;
+  for (let i = 0; i < n; i++) {
+    const t = poly.len ? poly.cum[i] / poly.len : 0;
+    const a = b.v(A[i].x, yL(t), A[i].z);
+    const c = b.v(C[i].x, yR(t), C[i].z);
+    if (i) b.quad(pa, pb, c, a);
+    pa = a;
+    pb = c;
+  }
+}
+function slopeWall(b, poly, off, top) {
+  const A = poly.offset(off).p;
+  const n = Math.min(A.length, poly.p.length);
+  let pa = -1;
+  let pb = -1;
+  for (let i = 0; i < n; i++) {
+    const t = poly.len ? poly.cum[i] / poly.len : 0;
+    const a = b.v(A[i].x, 0, A[i].z);
+    const c = b.v(A[i].x, top(t), A[i].z);
+    if (i) b.quad(pa, pb, c, a);
+    pa = a;
+    pb = c;
+  }
+}
+const KERB_TOP = 0.135;
+const WALK_Y = 0.13;
+const KERB_W = 0.18;
+const SLOPE_W = 0.8;
+function kerbPieces(e, side, len) {
+  const out = [];
+  let at = 0;
+  for (const k of e.lowered || []) {
+    if (k.side !== side) continue;
+    const s0 = Math.max(at + KERB.ramp, k.s0 - e.trimA);
+    const s1 = Math.min(len - KERB.ramp, k.s1 - e.trimA);
+    if (s1 <= s0) continue;
+    if (s0 - KERB.ramp > at) out.push({ s0: at, s1: s0 - KERB.ramp, y0: KERB_TOP, y1: KERB_TOP });
+    out.push({ s0: s0 - KERB.ramp, s1: s0, y0: KERB_TOP, y1: k.h + 0.005, kind: k.kind });
+    out.push({ s0, s1, y0: k.h + 0.005, y1: k.h + 0.005, kind: k.kind });
+    out.push({ s0: s1, s1: s1 + KERB.ramp, y0: k.h + 0.005, y1: KERB_TOP, kind: k.kind });
+    at = s1 + KERB.ramp;
+  }
+  if (at < len) out.push({ s0: at, s1: len, y0: KERB_TOP, y1: KERB_TOP });
+  return out;
+}
+function kerbPiece(B, sl, q, side, hw, lo, hi, bare) {
+  const o = (d) => side * (hw + d);
+  if (!q.kind) {
+    if (!bare) wallStrip(B.kerbV, sl, side * hw, 0, KERB_TOP);
+    ribbon(B.walk, sl, lo, hi, WALK_Y);
+    if (!bare) ribbon(B.kerb, sl, side > 0 ? hw : -hw - KERB_W, side > 0 ? hw + KERB_W : -hw, KERB_TOP);
+    return;
+  }
+  const y = (t) => q.y0 + (q.y1 - q.y0) * t;
+  slopeWall(B.kerbV, sl, side * hw, y);
+  if (side > 0) slopeRibbon(B.kerb, sl, o(0), o(KERB_W), y, y);
+  else slopeRibbon(B.kerb, sl, o(KERB_W), o(0), y, y);
+  const band = q.kind === 'drive' ? B.bay : B.walk;
+  if (side > 0) slopeRibbon(band, sl, o(KERB_W), o(KERB_W + SLOPE_W), y, () => WALK_Y);
+  else slopeRibbon(band, sl, o(KERB_W + SLOPE_W), o(KERB_W), () => WALK_Y, y);
+  if (side > 0) ribbon(B.walk, sl, o(KERB_W + SLOPE_W), hi, WALK_Y);
+  else ribbon(B.walk, sl, lo, o(KERB_W + SLOPE_W), WALK_Y);
+  if (q.kind !== 'drive' && q.y0 === q.y1) {
+    const t0 = KERB_W + SLOPE_W + 0.05;
+    if (side > 0) ribbon(B.kerb, sl, o(t0), o(t0 + 0.6), WALK_Y + 0.004);
+    else ribbon(B.kerb, sl, o(t0 + 0.6), o(t0), WALK_Y + 0.004);
+  }
+}
+function kerbSide(B, e, core, side, hw, lo, hi) {
+  const pieces = kerbPieces(e, side, core.len);
+  const from = mouthExt(e, 0, side);
+  const to = core.len - mouthExt(e, 1, side);
+  if (from || to < core.len) {
+    for (const p of pieces) {
+      const q = clipPiece(p, from, to);
+      if (q) kerbPiece(B, core.slice(q.s0, q.s1), q, side, hw, lo, hi, false);
+    }
+    return;
+  }
+  if (pieces.length === 1) {
+    wallStrip(B.kerbV, core, side * hw, 0, KERB_TOP);
+    ribbon(B.walk, core, lo, hi, WALK_Y);
+    ribbon(B.kerb, core, side > 0 ? hw : -hw - KERB_W, side > 0 ? hw + KERB_W : -hw, KERB_TOP);
+    return;
+  }
+  for (const q of pieces) kerbPiece(B, core.slice(q.s0, q.s1), q, side, hw, lo, hi, false);
+}
+function clipPiece(q, from, to) {
+  const s0 = Math.max(q.s0, from);
+  const s1 = Math.min(q.s1, to);
+  if (s1 <= s0) return null;
+  const y = (t) => q.y0 + ((q.y1 - q.y0) * (t - q.s0)) / (q.s1 - q.s0 || 1);
+  return { ...q, s0, s1, y0: y(s0), y1: y(s1) };
+}
+function baySideKerbs(B, e, core, side, hw, lo, hi, from, to) {
+  for (const p of kerbPieces(e, side, core.len)) {
+    const q = clipPiece(p, from, to);
+    if (q) kerbPiece(B, core.slice(q.s0, q.s1), q, side, hw, lo, hi, true);
+  }
+}
 function fan(b, c, pts, y) {
   const o = b.v(c.x, y, c.z);
   let prev = b.v(pts[0].x, y, pts[0].z);
@@ -160,6 +296,10 @@ function fan(b, c, pts, y) {
 }
 function rectXZ(b, x0, x1, z0, z1, y) {
   b.quad(b.v(x0, y, z0), b.v(x0, y, z1), b.v(x1, y, z1), b.v(x1, y, z0));
+}
+
+function plateRatio(type) {
+  return /^zz1002:/.test(type) ? 0.75 : 0.48;
 }
 
 function signCanvas(type) {
@@ -180,7 +320,7 @@ function signCanvas(type) {
     const w = pic.width * k;
     const h = pic.height * k;
     g.drawImage(pic, (S - w) / 2, (S - h) / 2, w, h);
-    return { canvas: c, big, plate, real: true };
+    return { canvas: c, big, plate, ratio: plateRatio(type), real: true };
   }
   const ring = (num) => {
     g.fillStyle = '#fff';
@@ -593,7 +733,7 @@ function signCanvas(type) {
     g.font = 'bold 150px Arial';
     g.fillText('P', m, m + 10);
   } else signExtra(type, g, m, poly, ring);
-  return { canvas: c, big, plate };
+  return { canvas: c, big, plate, ratio: plateRatio(type) };
 }
 
 function signExtra(type, g, m, poly, ring) {
@@ -854,6 +994,35 @@ function signExtra(type, g, m, poly, ring) {
   } else if (type === 'noveh') {
     disc(124, '#c8102e');
     disc(98, '#fff');
+  } else if (type === 'nokfz') {
+    disc(124, '#c8102e');
+    disc(98, '#fff');
+    g.fillStyle = '#111';
+    g.fillRect(60, 124, 136, 6);
+    g.fillRect(92, 150, 72, 26);
+    g.fillRect(104, 136, 48, 18);
+    g.beginPath();
+    g.arc(106, 98, 13, 0, TAU);
+    g.arc(150, 98, 13, 0, TAU);
+    g.fill();
+    g.fillRect(104, 78, 46, 14);
+    g.beginPath();
+    g.arc(104, 180, 8, 0, TAU);
+    g.arc(152, 180, 8, 0, TAU);
+    g.fill();
+  } else if (/^must(S|R|L|SR|SL)$/.test(type)) {
+    disc(124, '#fff');
+    disc(118, '#0a4ea3');
+    const w = 24;
+    if (type === 'mustS') arrow(m, 214, m, 42, w, '#fff');
+    else if (type === 'mustR') arrow(50, m, 210, m, w, '#fff');
+    else if (type === 'mustL') arrow(206, m, 46, m, w, '#fff');
+    else {
+      const r = type === 'mustSR';
+      const x = r ? 104 : 152;
+      arrow(x, 214, x, 42, w, '#fff');
+      arrow(x, 146, r ? 216 : 40, 146, w, '#fff');
+    }
   } else if (/^l\d+end$/.test(type)) {
     disc(124, '#222');
     disc(118, '#fff');
@@ -1027,21 +1196,24 @@ function signExtra(type, g, m, poly, ring) {
       walker(166, m + 6, 0.8);
     }
   } else if (/^zz1002:/.test(type)) {
+    const top = m * (1 - plateRatio(type));
     g.fillStyle = '#111';
-    g.fillRect(36, 36, 184, 184);
+    g.fillRect(2, top + 2, 2 * m - 4, 2 * (m - top) - 4);
     g.fillStyle = '#fff';
-    g.fillRect(42, 42, 172, 172);
+    g.fillRect(9, top + 9, 2 * m - 18, 2 * (m - top) - 18);
     g.strokeStyle = '#111';
     g.lineCap = 'butt';
     const code = type.slice(7);
     const D = { B: [0, 1], L: [-1, 0], S: [0, -1], R: [1, 0] };
-    for (let i = 0; i < code.length; i += 2) {
-      const d = D[code[i]];
-      const thick = code[i + 1] === '1';
-      g.lineWidth = thick ? 30 : 10;
+    const arms = [];
+    for (let i = 0; i < code.length; i += 2) arms.push({ d: D[code[i]], thick: code[i + 1] === '1' });
+    arms.sort((a, b) => a.thick - b.thick);
+    for (const { d, thick } of arms) {
+      const reach = d[0] ? 92 : m - top - 26;
+      g.lineWidth = thick ? 36 : 16;
       g.beginPath();
-      g.moveTo(m - d[0] * (thick ? 15 : 0), m - d[1] * (thick ? 15 : 0));
-      g.lineTo(m + d[0] * 74, m + d[1] * 74);
+      g.moveTo(m - d[0] * (thick ? 18 : 0), m - d[1] * (thick ? 18 : 0));
+      g.lineTo(m + d[0] * reach, m + d[1] * reach);
       g.stroke();
     }
   } else if (/^sn:/.test(type)) {
@@ -1113,55 +1285,13 @@ const STREETS = [
   'Am Anger',
 ];
 const streetName = (e, seed) => {
+  if (e.street) return e.street;
   if (e.kind === 'main') return 'Hauptstraße';
   let h = seed | 0;
   for (const ch of e.id) h = (h * 31 + ch.charCodeAt(0)) | 0;
   return STREETS[Math.abs(h) % STREETS.length];
 };
 
-function grassTexture() {
-  const size = 512;
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
-  const g = c.getContext('2d');
-  const r = mulberry32(4711);
-  g.fillStyle = 'rgb(204,205,201)';
-  g.fillRect(0, 0, size, size);
-  for (let i = 0; i < 46; i++) {
-    const x = r() * size;
-    const y = r() * size;
-    const radius = 24 + r() * 70;
-    const tone = r() < 0.5 ? '120,128,110' : '246,244,214';
-    for (const dx of [-size, 0, size])
-      for (const dy of [-size, 0, size]) {
-        const blot = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, radius);
-        blot.addColorStop(0, 'rgba(' + tone + ',0.2)');
-        blot.addColorStop(1, 'rgba(' + tone + ',0)');
-        g.fillStyle = blot;
-        g.fillRect(x + dx - radius, y + dy - radius, 2 * radius, 2 * radius);
-      }
-  }
-  g.lineCap = 'round';
-  for (let i = 0; i < 20000; i++) {
-    const v = 152 + r() * 103;
-    const k = r();
-    const tint = k < 0.2 ? [1, 0.98, 0.85] : k < 0.5 ? [0.91, 0.97, 0.89] : [0.97, 1, 0.94];
-    g.strokeStyle = 'rgb(' + tint.map((t) => Math.round(v * t)).join(',') + ')';
-    g.lineWidth = 0.8 + r() * 0.9;
-    const x = r() * size;
-    const y = r() * size;
-    const lean = (r() - 0.5) * 5;
-    const length = 3 + r() * 7;
-    g.beginPath();
-    g.moveTo(x, y);
-    g.quadraticCurveTo(x + lean * 0.3, y - length * 0.6, x + lean, y - length);
-    g.stroke();
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.anisotropy = 8;
-  return t;
-}
 function gravelTexture() {
   const size = 128;
   const canvas = document.createElement('canvas');
@@ -1202,159 +1332,6 @@ function gravelVerge(batch, edge, side) {
   }
 }
 
-function roadPaintTexture() {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 256;
-  const ctx = canvas.getContext('2d');
-  const random = mulberry32(113);
-  ctx.fillStyle = '#f8f7f1';
-  ctx.fillRect(0, 0, 256, 256);
-  for (let chip = 0; chip < 1800; chip++) {
-    const x = random() * 256;
-    const y = random() * 256;
-    ctx.fillStyle = random() < 0.16 ? '#777a79' : '#d1cfc6';
-    ctx.fillRect(x, y, 1 + random() * 2.2, 1 + random() * 3.4);
-  }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(3, 3);
-  texture.anisotropy = 8;
-  return texture;
-}
-function pavingTexture() {
-  const S = 1024;
-  const N = 16;
-  const q = S / N;
-  const c = document.createElement('canvas');
-  c.width = c.height = S;
-  const g = c.getContext('2d');
-  const r = mulberry32(9);
-  g.fillStyle = '#8f8c86';
-  g.fillRect(0, 0, S, S);
-  for (let y = 0; y < N; y++)
-    for (let x = -1; x < N; x++) {
-      const v = 208 + Math.round((r() - 0.5) * 26) - (r() < 0.07 ? 22 : 0);
-      const w = Math.round((r() - 0.5) * 6);
-      const ox = x * q + ((y % 2) * q) / 2;
-      g.fillStyle = 'rgb(' + (v + w) + ',' + v + ',' + (v - w - 2) + ')';
-      g.fillRect(ox + 1.5, y * q + 1.5, q - 3, q - 3);
-      g.fillStyle = 'rgba(255,255,255,0.10)';
-      g.fillRect(ox + 1.5, y * q + 1.5, q - 3, 2);
-      g.fillStyle = 'rgba(0,0,0,0.07)';
-      g.fillRect(ox + 1.5, y * q + q - 4, q - 3, 2.5);
-    }
-  for (let i = 0; i < 26000; i++) {
-    g.fillStyle = r() < 0.5 ? 'rgba(0,0,0,0.05)' : 'rgba(255,255,255,0.05)';
-    g.fillRect(r() * S, r() * S, 2, 2);
-  }
-  for (let i = 0; i < 16; i++) {
-    const x = r() * S;
-    const y = r() * S;
-    const k = 30 + r() * 90;
-    const gr = g.createRadialGradient(x, y, 0, x, y, k);
-    gr.addColorStop(0, 'rgba(60,55,45,0.10)');
-    gr.addColorStop(1, 'rgba(60,55,45,0)');
-    g.fillStyle = gr;
-    for (const dx of [-S, 0, S])
-      for (const dy of [-S, 0, S]) {
-        g.setTransform(1, 0, 0, 1, dx, dy);
-        g.fillRect(x - k, y - k, 2 * k, 2 * k);
-      }
-    g.setTransform(1, 0, 0, 1, 0, 0);
-  }
-  for (let i = 0; i < 70; i++) {
-    g.fillStyle = r() < 0.6 ? 'rgba(40,40,40,0.28)' : 'rgba(235,235,230,0.35)';
-    g.beginPath();
-    g.arc(r() * S, r() * S, 1.5 + r() * 2, 0, 6.3);
-    g.fill();
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.anisotropy = 16;
-  t.repeat.set(0.75, 0.75);
-  t.macro = 0.1;
-  return t;
-}
-function asphaltTexture() {
-  const S = 1024;
-  const c = document.createElement('canvas');
-  c.width = c.height = S;
-  const g = c.getContext('2d');
-  const r = mulberry32(77);
-  const lat = (n) => {
-    const a = new Float32Array(n * n);
-    for (let i = 0; i < a.length; i++) a[i] = r();
-    return a;
-  };
-  const sm = (a, n, u, v) => {
-    const x = u * n;
-    const y = v * n;
-    const x0 = Math.floor(x);
-    const y0 = Math.floor(y);
-    let fx = x - x0;
-    let fy = y - y0;
-    fx = fx * fx * (3 - 2 * fx);
-    fy = fy * fy * (3 - 2 * fy);
-    const i0 = x0 % n;
-    const i1 = (x0 + 1) % n;
-    const j0 = (y0 % n) * n;
-    const j1 = ((y0 + 1) % n) * n;
-    return (a[j0 + i0] * (1 - fx) + a[j0 + i1] * fx) * (1 - fy) + (a[j1 + i0] * (1 - fx) + a[j1 + i1] * fx) * fy;
-  };
-  const n1 = lat(6);
-  const n2 = lat(24);
-  const n3 = lat(96);
-  const img = g.createImageData(S, S);
-  const d = img.data;
-  for (let y = 0, i = 0; y < S; y++)
-    for (let x = 0; x < S; x++, i += 4) {
-      const u = x / S;
-      const v = y / S;
-      const k = r();
-      let val =
-        198 +
-        (sm(n1, 6, u, v) - 0.5) * 20 +
-        (sm(n2, 24, u, v) - 0.5) * 20 +
-        (sm(n3, 96, u, v) - 0.5) * 16 +
-        (r() - 0.5) * 34;
-      if (k < 0.022) val += 26 + r() * 30;
-      else if (k > 0.982) val -= 34;
-      d[i] = val + 1;
-      d[i + 1] = val;
-      d[i + 2] = val - 2;
-      d[i + 3] = 255;
-    }
-  g.putImageData(img, 0, 0);
-  g.lineCap = 'round';
-  for (let k = 0; k < 7; k++) {
-    let x = r() * S;
-    let y = r() * S;
-    let a = r() * 6.3;
-    const pts = [[x, y]];
-    const n = 14 + Math.floor(r() * 26);
-    for (let i = 0; i < n; i++) {
-      a += (r() - 0.5) * 1.1;
-      x += Math.cos(a) * 14;
-      y += Math.sin(a) * 14;
-      pts.push([x, y]);
-    }
-    for (const dx of [-S, 0, S])
-      for (const dy of [-S, 0, S]) {
-        g.strokeStyle = 'rgba(30,30,34,0.42)';
-        g.lineWidth = 1.3;
-        g.beginPath();
-        pts.forEach((p, i) => (i ? g.lineTo(p[0] + dx, p[1] + dy) : g.moveTo(p[0] + dx, p[1] + dy)));
-        g.stroke();
-      }
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.anisotropy = 16;
-  t.repeat.set(0.5, 0.5);
-  t.macro = 0.16;
-  return t;
-}
-
 export function buildWorld(scene) {
   const M = buildMap();
   const lam = (color, o) => new THREE.MeshLambertMaterial(Object.assign({ color, side: THREE.DoubleSide }, o || {}));
@@ -1385,8 +1362,11 @@ export function buildWorld(scene) {
   W3.railLamps = new THREE.MeshBasicMaterial({ color: 0x3a0806 });
   const seg0 = (core, end) => core.slice(end - 0.75, end - 0.25);
   const surf = (e) => (e.vb ? B.bay : e.zone ? B.zone : e.kind === 'ramp' ? B.ab : B.asph);
+  const kerbJobs = [];
+  const K = { walk: new Batch(), kerb: new Batch(), kerbV: new Batch(), bay: new Batch() };
 
   for (const e of M.edgeList) {
+    if (e.lot) continue;
     const core = e.core;
     const hw = e.hw;
     const bat = surf(e);
@@ -1422,9 +1402,10 @@ export function buildWorld(scene) {
       continue;
     }
     const c2 = e.cs / 2;
-    const bl = c2 + e.lw;
+    const bl = e.hw - e.bike;
     if (e.cs) centreStrip(e);
-    else if (e.center) dashes(B.white, core, 0, 0.12, 0.02, e.town ? 3 : 4, e.town ? 6 : 8, 1, core.len - 1);
+    else if (e.center) dashes(B.white, core, e.mid || 0, 0.12, 0.02, e.town ? 3 : 4, e.town ? 6 : 8, 1, core.len - 1);
+    laneDividers(B, e, core);
     if (e.edgeLine) {
       ribbon(B.white, core, -hw + 0.2, -hw + 0.34, 0.02);
       ribbon(B.white, core, hw - 0.34, hw - 0.2, 0.02);
@@ -1457,16 +1438,14 @@ export function buildWorld(scene) {
               }
             }
           }
-          wallStrip(B.kerbV, core, side * hw, 0, 0.135);
-          ribbon(B.walk, core, lo, hi, 0.13);
-          ribbon(B.kerb, core, side > 0 ? hw : -hw - 0.18, side > 0 ? hw + 0.18 : -hw, 0.135);
+          kerbJobs.push(() => kerbSide(K, e, core, side, hw, lo, hi));
           continue;
         }
         const a = bay.s0 - e.trimA;
         const b = bay.s1 - e.trimA;
         const bw = 2.5 * side;
-        ribbon(B.walk, core.slice(0, a), lo, hi, 0.13);
-        ribbon(B.walk, core.slice(b, core.len), lo, hi, 0.13);
+        kerbJobs.push(() => baySideKerbs(K, e, core, side, hw, lo, hi, 0, a));
+        kerbJobs.push(() => baySideKerbs(K, e, core, side, hw, lo, hi, b, core.len));
         const mid = core.slice(a, b);
         ribbon(B.bay, mid, Math.min(o0, o0 + bw), Math.max(o0, o0 + bw), 0.004);
         ribbon(B.walk, mid, Math.min(o0 + bw, o1 + bw), Math.max(o0 + bw, o1 + bw), 0.13);
@@ -1503,7 +1482,7 @@ export function buildWorld(scene) {
         ribbon(B.white, seg, sg > 0 ? c2 + 0.15 : -bl + 0.1, sg > 0 ? bl - 0.1 : -c2 - 0.15, 0.02);
         if (e.tl[idx]) ribbon(B.white, seg, -c2 + 0.15, c2 - 0.15, 0.02);
       } else
-        for (let o = 0.2; o < e.lw - 0.4; o += 0.75)
+        for (let o = 0.2; o < e.lw * wideOf(e) - 0.4; o += 0.75)
           ribbon(B.white, seg, sg > 0 ? o : -o - 0.5, sg > 0 ? o + 0.5 : -o, 0.02);
     }
     if (e.zebra != null) {
@@ -1548,8 +1527,8 @@ export function buildWorld(scene) {
         ribbon(
           B.white,
           idx === 0 ? core.slice(sA - 5.2, sA - 4.7) : core.slice(core.len - sA + 4.7, core.len - sA + 5.2),
-          sg > 0 ? 0.15 : -e.lw + 0.1,
-          sg > 0 ? e.lw - 0.1 : -0.15,
+          sg > 0 ? 0.15 : -e.lw * wideOf(e) + 0.1,
+          sg > 0 ? e.lw * wideOf(e) - 0.1 : -0.15,
           0.02,
         );
         const bx = p.x - tx * 4.6 - tz * (hw + 0.9);
@@ -1632,6 +1611,7 @@ export function buildWorld(scene) {
     const bat = n.arms.every((a) => a.e.zone) ? B.zone : B.asph;
     if (n.type === 'deadend') {
       const a = n.arms[0];
+      if (a.e.lot) continue;
       const hw = a.e.hw + 2.2;
       const fx = -a.d.x;
       const fz = -a.d.z;
@@ -1706,28 +1686,17 @@ export function buildWorld(scene) {
     }
     const pts = [];
     const K = n.arms.length;
+    const fits = cornerFits(n);
     for (let i = 0; i < K; i++) {
       const a = n.arms[i];
       const b = n.arms[(i + 1) % K];
-      const ra = { x: -a.d.z, z: a.d.x };
-      const lb = { x: b.d.z, z: -b.d.x };
-      const corner = (wa, wb) => {
-        const R = { x: n.x + a.d.x * a.trim + ra.x * wa, z: n.z + a.d.z * a.trim + ra.z * wa };
-        const L = { x: n.x + b.d.x * b.trim + lb.x * wb, z: n.z + b.d.z * b.trim + lb.z * wb };
-        const X = lineX(
-          { x: n.x + ra.x * wa, z: n.z + ra.z * wa },
-          a.d,
-          { x: n.x + lb.x * wb, z: n.z + lb.z * wb },
-          b.d,
-        );
-        const ok = X && Math.abs(a.d.x * b.d.z - a.d.z * b.d.x) > 0.2 && Math.abs(X.t) < 40 && Math.abs(X.u) < 40;
-        return bezQ(R, ok ? X : { x: (R.x + L.x) / 2, z: (R.z + L.z) / 2 }, L, 8);
-      };
+      const corner = (wa, wb, fit = fits[i]) => cornerCurve(a, b, wa, wb, 8, fit);
       const inner = corner(a.e.hw, b.e.hw);
-      pts.push({ x: n.x + a.d.x * a.trim - ra.x * a.e.hw, z: n.z + a.d.z * a.trim - ra.z * a.e.hw }, ...inner);
+      const left = armKerb(a, a.e.hw, -1);
+      pts.push({ x: left.x, z: left.z }, ...inner);
       if (K === 2 && Math.abs(a.d.x * b.d.x + a.d.z * b.d.z) > 0.95) continue;
       if (a.e.sw || b.e.sw) {
-        const outer = corner(a.e.hw + (a.e.sw || 0), b.e.hw + (b.e.sw || 0));
+        const outer = corner(a.e.hw + (a.e.sw || 0), b.e.hw + (b.e.sw || 0), { ...fits[i], push: 0 });
         const outk = corner(a.e.hw + (a.e.sw ? 0.18 : 0), b.e.hw + (b.e.sw ? 0.18 : 0));
         for (let j = 0; j < inner.length - 1; j++) {
           B.walk.quad(
@@ -1749,7 +1718,7 @@ export function buildWorld(scene) {
     fan(bat, n, pts, 0.0005);
   }
 
-  buildAutobahn(B);
+  if (!M.info.city) buildAutobahn(B);
   placeSigns();
   buildSignals();
 
@@ -1786,17 +1755,21 @@ export function buildWorld(scene) {
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(1300, -0.06, -200);
   ground.receiveShadow = true;
-  scene.add(ground);
+  if (!M.info.city) scene.add(ground);
   add(B.gravel, lam(0xffffff, { map: gravelTexture(), transparent: true, depthWrite: false }), false);
   add(B.asph, lam(0x4a4d53, { map: asphT }));
   add(B.zone, lam(0x595c62, { map: asphT }));
   add(B.ab, lam(0x42454a, { map: asphT }));
-  add(B.bay, lam(0x686b71, { map: asphT }));
+  const bayMat = lam(0x686b71, { map: asphT });
+  add(B.bay, bayMat);
   add(B.red, lam(0xa5503f, Object.assign({ map: asphT }, mark)));
   add(B.white, lam(0xf0f0ee, { ...mark, map: roadPaintTexture() }));
-  add(B.walk, lam(0xb4b0a8, { map: pavingTexture() }));
-  add(B.kerb, lam(0xd4d0c7));
-  add(B.kerbV, lam(0xa9a59c), false);
+  const walkMat = lam(0xb4b0a8, { map: pavingTexture() });
+  const kerbMat = lam(0xd4d0c7);
+  const kerbVMat = lam(0xa9a59c);
+  add(B.walk, walkMat);
+  add(B.kerb, kerbMat);
+  add(B.kerbV, kerbVMat, false);
   add(B.iron, lam(0x434746), false);
   add(B.green, lam(0x5d8a4a, { map: grassT }));
   add(B2.ballast, lam(0x6b6259, Object.assign({ map: asphT }, mark)));
@@ -1842,25 +1815,44 @@ export function buildWorld(scene) {
   add(B.rail, lam(0xaab0b6), false);
   {
     const names = Object.keys(signs);
-    const rows = Math.max(1, Math.ceil(names.length / 8));
-    const R2 = rows <= 4 ? 4 : rows <= 8 ? 8 : 16;
+    const packed = names.length > 128;
+    const small = (t) => packed && /^sn:/.test(t);
+    const cells = new Map();
+    let height;
+    let top;
+    if (packed) {
+      const big = names.filter((t) => !small(t));
+      const plates = names.filter(small);
+      top = Math.ceil(big.length / 8) * 256;
+      big.forEach((t, k) => cells.set(t, [(k % 8) * 256 + 4, Math.floor(k / 8) * 256 + 4, 248, 248]));
+      plates.forEach((t, k) => cells.set(t, [(k % 16) * 128 + 2, top + Math.floor(k / 16) * 64 + 2, 124, 60]));
+      height = top + Math.ceil(plates.length / 16) * 64;
+    } else {
+      const rows = Math.max(1, Math.ceil(names.length / 8));
+      height = (rows <= 4 ? 4 : rows <= 8 ? 8 : 16) * 256;
+      top = height;
+      names.forEach((t, k) => cells.set(t, [(k % 8) * 256 + 4, Math.floor(k / 8) * 256 + 4, 248, 248]));
+    }
     const ac = document.createElement('canvas');
     ac.width = 2048;
-    ac.height = R2 * 256;
+    ac.height = height;
     const ag = ac.getContext('2d');
     const front = new Batch();
     const back = new Batch();
-    names.forEach((t, k) => {
+    names.forEach((t) => {
       const sg = signs[t];
-      const cx = (k % 8) * 256;
-      const cy = Math.floor(k / 8) * 256;
-      ag.drawImage(sg.art.canvas, cx + 4, cy + 4, 248, 248);
-      const u0 = (cx + 4) / 2048;
-      const u1 = (cx + 252) / 2048;
-      const v1 = 1 - (cy + 4) / ac.height;
-      const v0 = 1 - (cy + 252) / ac.height;
+      const [cx, cy, cw, ch] = cells.get(t);
+      if (small(t)) {
+        const S = sg.art.canvas.width;
+        const sy = (S * (1 - sg.art.ratio)) / 2;
+        ag.drawImage(sg.art.canvas, 0, sy, S, S * sg.art.ratio, cx, cy, cw, ch);
+      } else ag.drawImage(sg.art.canvas, cx, cy, cw, ch);
+      const u0 = cx / 2048;
+      const u1 = (cx + cw) / 2048;
+      const v1 = 1 - cy / ac.height;
+      const v0 = 1 - (cy + ch) / ac.height;
       for (const q of sg.q) {
-        const va = sg.art.plate ? 0.26 : 0;
+        const va = sg.art.plate && !small(t) ? (1 - sg.art.ratio) / 2 : 0;
         const w0 = v0 + (v1 - v0) * va;
         const w1 = v1 - (v1 - v0) * va;
         front.quad(
@@ -1882,21 +1874,23 @@ export function buildWorld(scene) {
     W3.signAtlas = ac;
     W3.signStats.real = names.filter((t) => signs[t].art.real).length;
     W3.signStats.kinds = names.length;
+    W3.signAt = signFinder(names.map((t) => [t, signs[t].q[0]]));
     const bc = document.createElement('canvas');
-    bc.width = ac.width;
-    bc.height = ac.height;
+    const half = packed ? 2 : 1;
+    bc.width = ac.width / half;
+    bc.height = ac.height / half;
     const bg = bc.getContext('2d');
-    bg.drawImage(ac, 0, 0);
+    bg.drawImage(ac, 0, 0, bc.width, bc.height);
     bg.globalCompositeOperation = 'source-in';
     bg.fillStyle = '#8b9096';
     bg.fillRect(0, 0, bc.width, bc.height);
     bg.globalCompositeOperation = 'source-atop';
-    for (let cy = 0; cy < bc.height; cy += 256) {
+    for (let cy = 0; cy < top / half; cy += 256 / half) {
       bg.fillStyle = '#6f747a';
-      bg.fillRect(0, cy + 96, bc.width, 9);
-      bg.fillRect(0, cy + 150, bc.width, 9);
+      bg.fillRect(0, cy + 96 / half, bc.width, 9 / half);
+      bg.fillRect(0, cy + 150 / half, bc.width, 9 / half);
       bg.fillStyle = 'rgba(255,255,255,0.10)';
-      bg.fillRect(0, cy + 4, bc.width, 60);
+      bg.fillRect(0, cy + 4 / half, bc.width, 60 / half);
     }
     const btex = new THREE.CanvasTexture(bc);
     btex.anisotropy = 8;
@@ -1918,7 +1912,12 @@ export function buildWorld(scene) {
     poleM.setMatrixAt(i, d.matrix);
   });
   scene.add(poleM);
-  buildScenery(scene);
+  if (!M.info.city) buildScenery(scene);
+  for (const job of kerbJobs) job();
+  add(K.bay, bayMat);
+  add(K.walk, walkMat);
+  add(K.kerb, kerbMat);
+  add(K.kerbV, kerbVMat, false);
 
   function laneArrow(x, z, fx, fz, kind) {
     const b = B.white;
@@ -1967,8 +1966,11 @@ export function buildWorld(scene) {
         const fx = p.dx * sg;
         const fz = p.dz * sg;
         laneArrow(p.x, p.z, fx, fz, 'L');
-        const w = c2 + e.lw / 2;
-        laneArrow(p.x - fz * w, p.z + fx * w, fx, fz, right ? 'SR' : 'S');
+        const through = e.nl ? e.nl[idx] : 1;
+        for (let k = 0; k < through; k++) {
+          const w = c2 + e.lw / 2 + e.lw * (wideOf(e) - through + k);
+          laneArrow(p.x - fz * w, p.z + fx * w, fx, fz, right && k === through - 1 ? 'SR' : 'S');
+        }
       }
       const c = (n.connMap[e.id] || []).find((q) => q.appr);
       if (c) dashes(B.white, c.poly, -1.55, 0.12, y, 0.7, 0.9, 1, c.poly.len - 1);
@@ -1999,14 +2001,14 @@ export function buildWorld(scene) {
     if (PIC_ONLY.test(type) && !SIGN_PICS[type]) return 0;
     const s = signs[type] || (signs[type] = { art: signCanvas(type), q: [] });
     const w = size * (s.art.big ? 1.5 : 1);
-    const hh = s.art.plate ? w * 0.24 : w / 2;
+    const hh = s.art.plate ? (w * s.art.ratio) / 2 : w / 2;
     const tx = Math.cos(h);
     const tz = Math.sin(h);
     const rx = (-tz * w) / 2;
     const rz = (tx * w) / 2;
     s.q.push([x - rx, height - hh, z - rz, x + rx, z + rz, height + hh, tx * 0.03, tz * 0.03]);
     if (!noPole) poles.push({ x: x + tx * 0.05, z: z + tz * 0.05, h: height });
-    W3.signLog.push({ type, x, z, h, height, pole: !noPole });
+    W3.signLog.push({ type, x, z, h, height, w, pole: !noPole });
     plates.push({ x, z, h, lo: height - hh, hi: height + hh, w });
     return hh * 2;
   }
@@ -2038,6 +2040,18 @@ export function buildWorld(scene) {
     }
     return true;
   }
+  function lampPosters(e) {
+    const out = poles
+      .filter((p) => p.lamp != null)
+      .map((p) => ({ x: p.x, z: p.z, h: p.lamp - Math.PI / 2, lo: 1.7, hi: 2.7, w: 0.8 }));
+    if (e.town && e.kind !== 'main' && e.kind !== 'zone')
+      for (let s = e.trimA + 16, k = 0; s < e.len - e.trimB - 10; s += 34, k++) {
+        const p = e.poly.at(s);
+        const o = (e.hw + 0.7) * (k % 2 ? 1 : -1);
+        out.push({ x: p.x - p.dz * o, z: p.z + p.dx * o, h: Math.atan2(-p.dz, -p.dx), lo: 1.7, hi: 2.7, w: 0.8 });
+      }
+    return out;
+  }
   function edgeSign(e, idx, dist, fromEnd, type, size, height, extra, left) {
     if ((Array.isArray(type) ? type : [type]).some((t) => PIC_ONLY.test(t) && !SIGN_PICS[t])) return;
     const list = Array.isArray(type) ? type : [type];
@@ -2051,11 +2065,12 @@ export function buildWorld(scene) {
         const zz = /^(zz|ow_|uml|sn:)/.test(t);
         const big = /^(z30|vb|fstr|ort|ab|exit|dir)/.test(t);
         const w = sz * (big ? 1.5 : 1);
-        const hgt = zz ? w * 0.48 : w;
+        const hgt = zz ? w * plateRatio(t) : w;
         parts.unshift({ t, y: Array.isArray(type) ? y + hgt / 2 : y0, w, hgt });
         y += hgt + 0.03;
       }
     }
+    const posters = list.some((t) => /^zz1002:/.test(t)) ? lampPosters(e) : [];
     let pos = null;
     for (let k = 0; k < 5; k++) {
       const L = e.core.len;
@@ -2077,7 +2092,8 @@ export function buildWorld(scene) {
         w: q.w,
         left,
       }));
-      if (!plates.some((B) => mine.some((A) => !signView(A, B) || !signView(B, A)))) {
+      const hid = posters.some((B) => Math.hypot(B.x - pos.x, B.z - pos.z) < 1.5 || mine.some((A) => !signView(A, B)));
+      if (!hid && !plates.some((B) => mine.some((A) => !signView(A, B) || !signView(B, A)))) {
         if (k) W3.signStats.moved++;
         break;
       }
@@ -2094,6 +2110,7 @@ export function buildWorld(scene) {
     });
   }
   function placeSigns() {
+    for (const q of closureSigns(M)) addSign(q.type, q.x, q.z, q.h, q.size, q.height, q.noPole);
     const NR = mulberry32(M.seed * 13 + 5);
     const slots = {};
     const slot = (e, idx, fromEnd) => {
@@ -2111,6 +2128,10 @@ export function buildWorld(scene) {
         const oz = others.some((o) => !zl(o.e));
         const E = (t, d) => edgeSign(e, a.outIdx, d == null ? slot(e, a.outIdx, false) : d, false, t);
         const A = (t, d) => edgeSign(e, a.inIdx, d == null ? slot(e, a.inIdx, true) : d, true, t);
+        if (e.lot) {
+          if (e.oneway && a.end === 1) edgeSign(e, 1, 1.5, false, ['noentry']);
+          continue;
+        }
         if (a.canOut && n.type !== 'portal' && n.type !== 'deadend') {
           if (e.vb) E(['vb'], 3);
           else if (zl(e) && oz) {
@@ -2134,7 +2155,7 @@ export function buildWorld(scene) {
             }
           }
           if (e.cond) {
-            const t = ['l' + e.cond.v, e.cond.when === 'wet' ? 'zz:@wet' : 'zz:22-6 h'];
+            const t = ['l' + e.cond.v, e.cond.when === 'wet' ? 'zz:@wet' : 'zz:' + (e.cond.plate || '22-6 h')];
             const d = slot(e, a.outIdx, false);
             E(t, d);
             if (!e.town) edgeSign(e, a.outIdx, d, false, t, 0, 0, 0, true);
@@ -2169,8 +2190,9 @@ export function buildWorld(scene) {
               }
           if (e.kind === 'zone' && !e.vb && !e.dead && e.core.len > 60) {
             const r = NR();
-            if (oz && r < 0.5) E(['nolkw', 'zz:Anlieger frei']);
-            else if (r < 0.3) E(['park', 'zz:Bewohner frei']);
+            if (oz && r < 0.5) {
+              if (!e.closure) E(['nolkw', 'zz:Anlieger frei']);
+            } else if (r < 0.3) E(['park', 'zz:Bewohner frei']);
             else if (r < 0.55) E(['park', 'zz:2 Std.']);
             else if (r < 0.7) E(['nopark', 'zz:Mo-Fr|7-18 h']);
             else if (r < 0.8) E(['nostop']);
@@ -2260,12 +2282,12 @@ export function buildWorld(scene) {
           if (d > 6) edgeSign(e, idx, d, false, [blocked ? 'gv208' : 'gv308'], 0.7, nw.site ? 1.5 : 0);
         }
     }
-    const zo = AB.zOuterE + 1.6;
-    addSign('exit500', AB.decel[0] - 500, zo + 0.6, 0, 1.5, 2.6);
-    addSign('bake3', AB.decel[0] - 300, zo, 0, 1.3, 1.5);
-    addSign('bake2', AB.decel[0] - 200, zo, 0, 1.3, 1.5);
-    addSign('bake1', AB.decel[0] - 100, zo, 0, 1.3, 1.5);
-    addSign('exit', AB.decel[1] + 22, AB.zEdgeE + 1.2, 0, 1.3, 2.2);
+    const zo = CW.dOuterE + 1.6;
+    addSign('exit500', CW.decel[0] - 500, zo + 0.6, 0, 1.5, 2.6);
+    addSign('bake3', CW.decel[0] - 300, zo, 0, 1.3, 1.5);
+    addSign('bake2', CW.decel[0] - 200, zo, 0, 1.3, 1.5);
+    addSign('bake1', CW.decel[0] - 100, zo, 0, 1.3, 1.5);
+    addSign('exit', CW.decel[1] + 22, CW.dEdgeE + 1.2, 0, 1.3, 2.2);
   }
   function buildSignals() {
     const grp = new THREE.Group();
@@ -2339,18 +2361,21 @@ export function buildWorld(scene) {
             } else head(-lc - e.hw - 0.9, 2.9, main ? S.A : S.C);
           }
       }
+    W3.sigGroup = grp;
     scene.add(grp);
   }
 }
 
-export function updateSignals(t) {
+export function updateSignals(t, at = null, reach = Infinity) {
+  const r2 = reach * reach;
   const rc = railClosed();
   const down = rc < 0 ? 0 : clamp((rc - 2.5) / 3, 0, 1);
   for (const b of W3.booms) b.rotation.x = (1 - down) * 1.35;
   W3.railLamps.color.setHex(rc >= 0 && (t * 2) % 1 < 0.6 ? 0xff2a1f : 0x3a0806);
   W3.train.visible = TR.train.on;
   W3.train.position.set(TR.train.x, 0, TR.train.z);
-  for (const S of W3.sigs)
+  for (const S of W3.sigs) {
+    if (at && (S.n.x - at.x) ** 2 + (S.n.z - at.z) ** 2 > r2) continue;
     for (const g of ['A', 'B', 'C', 'R']) {
       if (g === 'R' && !S.right) continue;
       const n = S.n;
@@ -2367,42 +2392,43 @@ export function updateSignals(t) {
       m.y.color.setHex(st === 'y' || st === 'ry' ? 0xffc21a : 0x3a2c05);
       m.g.color.setHex(st === 'g' ? 0x2cff6a : 0x063a14);
     }
+  }
 }
 
 function buildAutobahn(B) {
   const y = 0.001;
   const b = B.ab;
   const w = B.white;
-  const x0 = AB.x0;
-  const x1 = AB.x1;
-  rectXZ(b, x0, x1, AB.zMedE, AB.zOuterE, y);
-  rectXZ(b, x0, x1, 2 * AB.zMed - AB.zOuterE, 2 * AB.zMed - AB.zMedE, y);
-  rectXZ(B.green, x0, x1, 2 * AB.zMed - AB.zMedE, AB.zMedE, 0.03);
+  const x0 = CW.s0;
+  const x1 = CW.s1;
+  rectXZ(b, x0, x1, CW.dMedE, CW.dOuterE, y);
+  rectXZ(b, x0, x1, 2 * CW.dMed - CW.dOuterE, 2 * CW.dMed - CW.dMedE, y);
+  rectXZ(B.green, x0, x1, 2 * CW.dMed - CW.dMedE, CW.dMedE, 0.03);
   const zA = -686.3;
-  const [a0, a1] = AB.accel;
-  const [d0, d1] = AB.decel;
-  const T = AB.taper;
-  rectXZ(b, a0 - 60, a1, AB.zOuterE, zA, y);
-  b.idx.push(b.v(a1, y, AB.zOuterE), b.v(a1, y, zA), b.v(a1 + T, y, AB.zOuterE));
-  rectXZ(b, d0, d1 + 60, AB.zOuterE, zA, y);
-  b.idx.push(b.v(d0, y, AB.zOuterE), b.v(d0 - T, y, AB.zOuterE), b.v(d0, y, zA));
+  const [a0, a1] = CW.accel;
+  const [d0, d1] = CW.decel;
+  const T = CW.taper;
+  rectXZ(b, a0 - 60, a1, CW.dOuterE, zA, y);
+  b.idx.push(b.v(a1, y, CW.dOuterE), b.v(a1, y, zA), b.v(a1 + T, y, CW.dOuterE));
+  rectXZ(b, d0, d1 + 60, CW.dOuterE, zA, y);
+  b.idx.push(b.v(d0, y, CW.dOuterE), b.v(d0 - T, y, CW.dOuterE), b.v(d0, y, zA));
   const line = (xa, xb, z, wd) => rectXZ(w, xa, xb, z - wd / 2, z + wd / 2, 0.02);
   const dash = (xa, xb, z, wd, on, gap) => {
     for (let x = xa; x < xb; x += on + gap) line(x, Math.min(x + on, xb), z, wd);
   };
   for (const m of [1, -1]) {
-    const f = (z) => (m > 0 ? z : 2 * AB.zMed - z);
-    line(x0, x1, f(AB.zMedE + 0.3), 0.2);
-    dash(x0, x1, f(AB.zLaneSep), 0.15, 6, 12);
+    const f = (z) => (m > 0 ? z : 2 * CW.dMed - z);
+    line(x0, x1, f(CW.dMedE + 0.3), 0.2);
+    dash(x0, x1, f(CW.dLaneSep), 0.15, 6, 12);
     if (m > 0) {
-      line(x0, a0, AB.zEdgeE, 0.25);
-      dash(a0, a1 + T * 0.6, AB.zEdgeE, 0.3, 3, 3);
-      line(a1 + T * 0.6, d0 - T * 0.6, AB.zEdgeE, 0.25);
-      dash(d0 - T * 0.6, d1, AB.zEdgeE, 0.3, 3, 3);
-      line(d1, x1, AB.zEdgeE, 0.25);
+      line(x0, a0, CW.dEdgeE, 0.25);
+      dash(a0, a1 + T * 0.6, CW.dEdgeE, 0.3, 3, 3);
+      line(a1 + T * 0.6, d0 - T * 0.6, CW.dEdgeE, 0.25);
+      dash(d0 - T * 0.6, d1, CW.dEdgeE, 0.3, 3, 3);
+      line(d1, x1, CW.dEdgeE, 0.25);
       line(a0, a1, zA + 0.35, 0.15);
       line(d0, d1, zA + 0.35, 0.15);
-    } else line(x0, x1, f(AB.zEdgeE), 0.25);
+    } else line(x0, x1, f(CW.dEdgeE), 0.25);
   }
   const rail = (xa, xb, z) => {
     const r = B.rail;
@@ -2417,12 +2443,12 @@ function buildAutobahn(B) {
       r.quad(r.v(x + 0.1, 0, z + 0.05), r.v(x, 0, z + 0.05), r.v(x, h0, z + 0.05), r.v(x + 0.1, h0, z + 0.05));
     }
   };
-  rail(x0, x1, AB.zMed - 0.9);
-  rail(x0, x1, AB.zMed + 0.9);
-  rail(x0, x1, 2 * AB.zMed - AB.zOuterE - 0.6);
-  rail(x0, a0 - 70, AB.zOuterE + 0.6);
-  rail(a1 + T + 5, d0 - T - 5, AB.zOuterE + 0.6);
-  rail(d1 + 75, x1, AB.zOuterE + 0.6);
+  rail(x0, x1, CW.dMed - 0.9);
+  rail(x0, x1, CW.dMed + 0.9);
+  rail(x0, x1, 2 * CW.dMed - CW.dOuterE - 0.6);
+  rail(x0, a0 - 70, CW.dOuterE + 0.6);
+  rail(a1 + T + 5, d0 - T - 5, CW.dOuterE + 0.6);
+  rail(d1 + 75, x1, CW.dOuterE + 0.6);
 }
 
 export const MG = { cockpit: null, carPaint: null, carGlass: null, tr: null };
@@ -2486,6 +2512,18 @@ export function loadModels(done, onItem) {
       }),
     })),
   ];
+  const town = realTown();
+  if (town && REAL_BUILDINGS[town.id])
+    jobs.push({
+      size: 400000,
+      run: (fin) =>
+        REAL_BUILDINGS[town.id]()
+          .then((m) => {
+            W3.lod2 = m.BUILDINGS;
+          })
+          .catch(() => {})
+          .finally(fin),
+    });
   const total = jobs.reduce((sum, job) => sum + job.size, 0);
   let left = jobs.length;
   let loaded = 0;
