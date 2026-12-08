@@ -4,6 +4,8 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+## 1.6.0 (2026-12-09)
+
 ### Added
 - **Driving help** (Controls: Strong, Light, Off; Strong by default). On keys, Strong keeps the car in the middle of
   the lane it is in, through bends and on the ring of a roundabout, so a short or rough key press does not throw the
