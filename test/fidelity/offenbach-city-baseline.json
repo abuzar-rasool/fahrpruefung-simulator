@@ -11,5 +11,8 @@
   "signals.precision": 95.08,
   "a3.coverage": 100,
   "a3.rampCoverage": 100,
-  "a3.bridges": 100
+  "a3.bridges": 100,
+  "buildings.iouMedian": 0.99,
+  "buildings.coverage": 96.92,
+  "buildings.heightErrMedian": 0
 }
