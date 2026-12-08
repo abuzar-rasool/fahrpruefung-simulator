@@ -5,7 +5,7 @@ import { SIM } from '../core/state.js';
 import { TR } from '../sim/traffic.js';
 import { W3, buildWorld, updateSignals, vehInit, vehSync } from './world.js';
 import { sceneryBake, sceneryUpdate } from './scenery.js';
-import { envFrame, envInit, envMirror, envPatch } from './env.js';
+import { envCityPatch, envFrame, envInit, envMirror } from './env.js';
 import { MAP, cityGraphUrl, realTown } from '../core/map.js';
 import { LOOKS } from './lod2mesh.js';
 import { STREAM, streamAdopt, streamAdoptObjects, streamIdle, streamInit, streamUpdate } from './stream.js';
@@ -238,10 +238,7 @@ function cityStream() {
     skipRoads: true,
     worldLamps: W3.lamps || [],
     look: LOOKS[MAP.style] || LOOKS.vorstadt,
-    patch: (m) => {
-      if (m.isMeshLambertMaterial || m.isMeshPhongMaterial || m.isMeshStandardMaterial) envPatch(m, 'lit');
-      else if (m.isMeshBasicMaterial && m.map && m.alphaTest > 0) envPatch(m, 'basic');
-    },
+    patch: envCityPatch,
   });
   streamAdopt(big);
   if (W3.sigGroup) {
