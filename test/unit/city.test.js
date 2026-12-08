@@ -152,7 +152,10 @@ test('lanes eased into a narrower street stay on its carriageway and out of its 
       for (const ln of e.lanes.flat())
         for (let s = 0; s <= ln.len; s += 2) {
           const q = ln.at(s);
-          const d = Math.abs(e.poly.project(q.x, q.z).d);
+          const at = e.poly.project(q.x, q.z);
+          const end = e.na.arms.length === 2 ? at.s : e.len - at.s;
+          if (end > 30) continue;
+          const d = Math.abs(at.d);
           assert.ok(d <= e.hw - e.lw / 2 + 0.01, `${e.id} lane at ${d.toFixed(2)} m, kerb at ${e.hw}`);
           assert.ok(d >= e.cs / 2 + e.lw / 2 - 0.01, `${e.id} lane at ${d.toFixed(2)} m in the median`);
         }

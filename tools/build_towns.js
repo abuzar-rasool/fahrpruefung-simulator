@@ -628,6 +628,7 @@ export class Net {
     this.duals = !!opts.duals;
     this.maxGap = opts.maxGap || 45;
     this.strictLimits = !!opts.strictLimits;
+    this.apart = !!opts.apart;
   }
   incidence() {
     const inc = new Map();
@@ -797,6 +798,11 @@ export class Net {
       if (e.b !== e.a) degree.set(e.b, (degree.get(e.b) || 0) + 1);
       if (e.dead) for (const id of new Set([e.a, e.b])) (deadAt.get(id) || deadAt.set(id, []).get(id)).push(e);
     }
+    const between = new Map();
+    const pairKey = (e) => (e.a < e.b ? e.a + '|' + e.b : e.b + '|' + e.a);
+    if (this.apart)
+      for (const e of this.edges) (between.get(pairKey(e)) || between.set(pairKey(e), []).get(pairKey(e))).push(e);
+    const twins = (e) => (between.get(pairKey(e)) || []).filter((o) => o !== e);
     for (const e of this.edges) {
       const core = polyLen(e.pts) - (e.tA || 0) - (e.tB || 0);
       if (core >= minCore || this.fixed(e) || (this.loops && e.a === e.b)) continue;
@@ -804,7 +810,10 @@ export class Net {
       const B = this.nodes.get(e.b);
       const deadEnd = [...new Set([e.a, e.b])].some((id) => (deadAt.get(id) || []).some((o) => o !== e));
       if (A.edge || B.edge) drop.push(e);
-      else if (degree.get(e.a) + degree.get(e.b) <= 6 || !deadEnd || core < minCore / 2) pairs.push([e.a, e.b]);
+      else if (e.link && twins(e).some((o) => !o.link)) e.apart = true;
+      else if (twins(e).length && twins(e).every((o) => o.link)) pairs.push([e.a, e.b]);
+      else if (degree.get(e.a) + degree.get(e.b) <= 6 || (!deadEnd && !this.apart) || core < minCore / 2)
+        pairs.push([e.a, e.b]);
       else e.apart = true;
     }
     if (!pairs.length && !drop.length) return false;
@@ -927,7 +936,7 @@ export function flip(e) {
   };
 }
 
-export function clusterClose(net, r, canJoin = () => true) {
+export function clusterClose(net, r, canJoin = () => true, tight = false) {
   const list = [...net.nodes.values()];
   const grid = new Map();
   const cell = (v) => Math.floor(v / r);
@@ -945,8 +954,25 @@ export function clusterClose(net, r, canJoin = () => true) {
         }
   });
   found.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
-  const pairs = found.map(([i, j]) => [list[i].id, list[j].id]);
+  const pairs = (tight ? closeOnly(list, found, r) : found).map(([i, j]) => [list[i].id, list[j].id]);
   if (pairs.length) net.merge(pairs);
+}
+
+function closeOnly(list, found, r) {
+  const group = list.map((n, i) => [i]);
+  const keep = [];
+  const near = found
+    .map(([i, j]) => ({ i, j, d: dist(list[i], list[j]) }))
+    .sort((p, q) => p.d - q.d || p.i - q.i || p.j - q.j);
+  for (const { i, j } of near) {
+    const a = group[i];
+    const b = group[j];
+    if (a === b || !a.every((k) => b.every((l) => dist(list[k], list[l]) < r))) continue;
+    const both = [...a, ...b];
+    for (const k of both) group[k] = both;
+    keep.push([i, j]);
+  }
+  return keep;
 }
 
 export function markSignals(net, signals, within) {
