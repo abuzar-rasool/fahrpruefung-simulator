@@ -521,6 +521,12 @@ export const CITY_METRICS = {
   'buildings.iouMedian': METRICS['buildings.iouMedian'],
   'buildings.coverage': METRICS['buildings.coverage'],
   'buildings.heightErrMedian': METRICS['buildings.heightErrMedian'],
+  'medians.free': {
+    unit: '%',
+    better: 'higher',
+    target: 98,
+    what: 'dual-carriageway medians with no OSM road inside them',
+  },
 };
 
 export function cityBuildingParts(dir = CITY_DIR) {
@@ -644,10 +650,39 @@ export function measureCity(C = readCity(), ref = readRef()) {
         lights.filter(inCity).filter((n) => nearestPoint(sites, n.x, n.z, 40)).length,
         lights.filter(inCity).length,
       ),
+      'medians.free': medianFree(C, edges, nearestRef, inCity),
       ...cityAutobahn(C, R, edges),
       ...cityBuildingMetrics(R),
     }).map(([k, v]) => [k, r2(v)]),
   );
+}
+
+function medianFree(C, edges, nearestRef, inCity) {
+  let all = 0;
+  let free = 0;
+  for (const [i, side, , d] of C.medians || []) {
+    const p = edges[i].p;
+    let half = 0;
+    for (let k = 1; k < p.length; k++) half += Math.hypot(p[k].x - p[k - 1].x, p[k].z - p[k - 1].z);
+    half /= 2;
+    for (let k = 1; k < p.length; k++) {
+      const L = Math.hypot(p[k].x - p[k - 1].x, p[k].z - p[k - 1].z);
+      if (half > L) {
+        half -= L;
+        continue;
+      }
+      const dx = (p[k].x - p[k - 1].x) / (L || 1);
+      const dz = (p[k].z - p[k - 1].z) / (L || 1);
+      const m = { x: p[k - 1].x + dx * half - dz * side * (d / 2), z: p[k - 1].z + dz * half + dx * side * (d / 2) };
+      if (inCity(m)) {
+        all++;
+        const near = nearestRef(m.x, m.z, d / 2);
+        if (!near || near.d >= d / 2 - 1.5) free++;
+      }
+      break;
+    }
+  }
+  return pct(free, all);
 }
 
 function cityBuildingMetrics(R) {
