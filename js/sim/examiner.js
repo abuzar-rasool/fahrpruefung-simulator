@@ -856,7 +856,7 @@ function onEnter(ev) {
         'Too fast approaching a priority-to-the-right junction',
         4,
       );
-  } else if (n.type === 'prio' && !n.prio.includes(e.id) && !n.stop.includes(e.id) && v > 28)
+  } else if (n.type === 'prio' && !n.prio.includes(e.id) && !n.stop.includes(e.id) && v > 28 && !fastMerge(n, e))
     exFault(
       'yieldfast',
       1,
@@ -888,6 +888,13 @@ function onEnter(ev) {
         4,
       );
   }
+}
+export function fastMerge(n, e) {
+  if (e.kind !== 'ramp') return false;
+  return n.prio.some((id) => {
+    const a = MAP.edges[id];
+    return !!a && (a.kind === 'motorway' || (a.kind !== 'ramp' && a.limit >= 100));
+  });
 }
 function onExit(ev) {
   const n = ev.node;
