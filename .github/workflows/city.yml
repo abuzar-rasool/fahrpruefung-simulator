@@ -60,3 +60,39 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run test:city
+
+  exams:
+    name: City exams ${{ matrix.kind }} ${{ matrix.seeds }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { kind: city, seeds: '1-5' }
+          - { kind: city, seeds: '6-10' }
+          - { kind: exam, seeds: '1-2' }
+          - { kind: exam, seeds: '3-4' }
+          - { kind: exam, seeds: '5' }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node tools/city_drives.js ${{ matrix.kind }} ${{ matrix.seeds }}
+
+  routes:
+    name: City route variety
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node tools/city_routes.js city 1-40
+      - run: node tools/city_routes.js exam 1-10

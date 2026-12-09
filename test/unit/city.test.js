@@ -28,7 +28,7 @@ test('city mode is asked for with city=1 next to a real town, never for a genera
   close();
 });
 
-test('the whole city is laid out as a big town with a city-only exam route near the test centre', () => {
+test('the whole city is laid out as a big town with a city-only exam route around the test centre and the planned district', () => {
   try {
     useCity(1);
     assert.ok(MAP.info.city && MAP.info.big);
@@ -41,9 +41,17 @@ test('the whole city is laid out as a big town with a city-only exam route near 
       const e = MAP.edges[st.out];
       assert.ok(!['motorway', 'ramp'].includes(e.kind) && !e.private && !e.cut, `${st.out} ${e.kind}`);
       const p = e.poly.at(e.len / 2);
-      assert.ok(hyp(p.x - start.x, p.z - start.z) < CITY.region, `${st.out} outside the exam region`);
+      const area = MAP.role.plan.area;
+      const near =
+        hyp(p.x - start.x, p.z - start.z) < CITY.region ||
+        hyp(p.x - area.x, p.z - area.z) < CITY.picks + CITY.areaRoom ||
+        (e.kind !== 'zone' && hyp(p.x - start.x, p.z - start.z) < CITY.countryReach.city);
+      assert.ok(near, `${st.out} outside the exam region`);
     }
     assert.ok(!MAP.info.route.tags.includes('autobahn'));
+    const plan = MAP.role.plan;
+    const at = MAP.route.find((st) => st.node === plan.light);
+    assert.equal(at && at.out, plan.out[plan.turn].id, `first signal: planned ${plan.turn}`);
   } finally {
     close();
   }

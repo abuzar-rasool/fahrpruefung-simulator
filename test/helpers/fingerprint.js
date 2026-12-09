@@ -127,7 +127,7 @@ export function driveTrace(seed, city = false) {
     startSimDrive('demo');
     const poses = [];
     let steps = 0;
-    for (; steps < 60 * 2200 && EX.phase === 'drive' && !EX.crash && AP.on; steps++) {
+    for (; steps < 60 * (city ? 3600 : 2200) && EX.phase === 'drive' && !EX.crash && AP.on; steps++) {
       if (steps % 60 === 0) poses.push([steps, round(P.x), round(P.z), round(P.h), round(P.v), P.e ? P.e.id : '']);
       driveStep(1 / 60, {}, null);
     }
