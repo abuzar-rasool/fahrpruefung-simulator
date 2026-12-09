@@ -61,6 +61,9 @@ test('every signal approach in the city keeps a signal head and every stop and g
     for (const m of e.msigns || []) if (m.draw && /^(stop|yield)$/.test(m.code)) want.push(m);
   const real = SP.poles.filter((p) => /^(stop|yield)$/.test(p.real || ''));
   assert.equal(real.length, want.length);
+  const lost = Object.keys(SP.stats.lost).filter((t) => /^(stop|yield|noentry|z30|z30end|vb|vbend)$/.test(t));
+  assert.deepEqual(lost, [], 'no stop, give-way, no-entry or zone sign is left out for want of room');
+  assert.equal(SP.stats.stuck, 0);
 });
 
 test('the carriageway shapes cover the lanes and turn paths that cars drive on', () => {

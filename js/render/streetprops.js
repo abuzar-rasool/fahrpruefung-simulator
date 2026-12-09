@@ -7,6 +7,9 @@ import { profileLine, roadProfiles } from './road-height.js';
 import { roadIndex } from './carriageways.js';
 
 export const CLEAR = 0.6;
+export const INFO =
+  /^(sn:|parkhaus|kinder|wild|bumps|slip|park$|rw24|halt|works|railwarn|signals|danger|peds|bikewarn|walk|narrowR|dir|abd|exit|bake|zebra)/;
+export const MUST = /^(stop|yield|noentry|l\d+|z30|z30end|vb|vbend)$/;
 export const PIC_ONLY = /^(parkhaus|wild|bumps|slip|signals|danger|peds|bikewarn|walk|narrowR)$/;
 
 export const signBig = (type) => /^(ort|exit|ab|z30|vb|fstr|dir)/.test(type);
@@ -61,12 +64,13 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
   const poles = [];
   const lights = [];
   const plates = [];
-  const stats = { moved: 0, blocked: 0, slid: 0, dropped: 0, forced: 0, lampsOff: 0 };
+  const stats = { moved: 0, blocked: 0, slid: 0, dropped: 0, forced: 0, stuck: 0, lampsOff: 0, lost: {} };
   const roads = roadIndex(M);
   const clear = (at) => roads.gap(at.x, at.z, at.y || 0).gap >= CLEAR;
   const real = { drawn: 0, hidden: 0 };
   const plateGrid = new Map();
   let tag = {};
+  const placed = new Set();
   const PLATE_CELL = 40;
   const plateCell = (x, z) => Math.floor(x / PLATE_CELL) + ',' + Math.floor(z / PLATE_CELL);
   const platesNear = (x, z) => {
@@ -198,7 +202,8 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
       stats.blocked++;
       pos = open;
     }
-    const keep = list.some((t) => /^(stop|yield)$/.test(t));
+    const key = e.id + '|' + idx + '|' + list[0];
+    const keep = !INFO.test(list[0]) && !placed.has(key);
     if (!pos) {
       const tries = [];
       for (let k = 1; k <= 12; k++) tries.push([dist + (k + 4) * 2.6, 0], [dist - k * 1.3, 0]);
@@ -219,13 +224,23 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
       }
       if (pos) stats.slid++;
       else if (keep) {
-        pos = nearestClear(spot(dist, 0)) || best.at;
-        stats.forced++;
+        pos = nearestClear(spot(dist, 0), e, (left ? -1 : 1) * (idx === 0 ? 1 : -1));
+        if (pos) stats.forced++;
+        else if (MUST.test(list[0]) && (pos = nearestClear(spot(dist, 0), e, 0, 12))) stats.forced++;
+        else if (/^(stop|yield)$/.test(list[0])) {
+          pos = best.at;
+          stats.stuck++;
+        } else {
+          stats.dropped++;
+          stats.lost[list[0]] = (stats.lost[list[0]] || 0) + 1;
+          return;
+        }
       } else {
         stats.dropped++;
         return;
       }
     }
+    placed.add(key);
     const baseY = pos.y;
     const was = tag;
     tag = { ...tag, edge: e.id };
@@ -243,10 +258,14 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
       plates[plates.length - 1].left = left;
     });
   }
-  function nearestClear(at) {
-    for (let r = 0.5; r <= 12; r += 0.5)
+  function nearestClear(at, e, side, reach = 6) {
+    const profile = profiles?.get(e);
+    for (let r = 0.5; r <= reach; r += 0.5)
       for (let k = 0; k < 24; k++) {
         const q = { ...at, x: at.x + r * Math.cos((k * Math.PI) / 12), z: at.z + r * Math.sin((k * Math.PI) / 12) };
+        const pr = e.poly.project(q.x, q.z);
+        if ((side && pr.d * side <= e.hw) || pr.s < e.trimA || pr.s > e.len - e.trimB) continue;
+        q.y = profile ? heightAt(profile, pr.s) : 0;
         if (clear(q)) return q;
       }
     return null;
@@ -254,6 +273,7 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
   function owSpot(e, a, f) {
     const profile = profiles?.get(e);
     const sg = a.end === 0 ? 1 : -1;
+    let first = null;
     for (let k = 0; k < 9; k++) {
       const s = a.end === 0 ? e.trimA + 1.2 + k * 1.5 : e.len - e.trimB - 1.2 - k * 1.5;
       if (s < e.trimA || s > e.len - e.trimB) break;
@@ -263,13 +283,16 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
       const side = rx * f.x + rz * f.z > 0 ? 1 : -1;
       const q = { x: p.x + rx * side * (e.hw + 0.9), z: p.z + rz * side * (e.hw + 0.9) };
       q.y = profile ? heightAt(profile, s) : 0;
+      first = first || { q, side: sg * side };
       if (clear(q)) {
         if (k) stats.slid++;
         return q;
       }
     }
-    stats.dropped++;
-    return null;
+    const q = first && nearestClear(first.q, e, first.side);
+    if (q) stats.forced++;
+    else stats.dropped++;
+    return q;
   }
   function placeSigns() {
     for (const q of closureSigns(M)) addSign(q.type, q.x, q.z, q.h, q.size, q.height, q.noPole);
@@ -607,6 +630,7 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
                 const q = at(lat, fwd);
                 if (clear(q)) {
                   if (fwd < 0.6) stats.slid++;
+                  q.fwd = fwd;
                   return q;
                 }
               }
@@ -617,8 +641,25 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
               L.heads.push({ e, x: q.x, y: q.y, z: q.z, h: q.h, hgt, m, arrow });
               poles.push({ x: q.x, z: q.z, y: q.y, h: hgt - 0.4, r: 1.6, kind: 'signal', node: n.id, edge: e.id });
             };
-            const Lq = spot(-e.hw - 0.9);
-            const R = spot(e.hw + 0.9) || (Lq ? null : nearestClear(at(e.hw + 0.9, -0.5)));
+            const fwdOf = (q) => (e.poly.project(q.x, q.z).s - end) * sg;
+            const ahead = (q) => !!q && q.fwd >= -1.5;
+            let Lq = spot(-e.hw - 0.9);
+            let R = spot(e.hw + 0.9);
+            if (!ahead(R) && !ahead(Lq))
+              for (const [lat, side] of [
+                [e.hw + 0.9, sg],
+                [-e.hw - 0.9, -sg],
+              ]) {
+                const q = nearestClear(at(lat, 0), e, side, 3);
+                if (!q) continue;
+                q.fwd = fwdOf(q);
+                if (!ahead(q)) continue;
+                if (side === sg) R = q;
+                else Lq = q;
+                break;
+              }
+            if (!R && !Lq)
+              R = nearestClear(at(e.hw + 0.9, -0.5), e, sg) || nearestClear(at(e.hw + 0.9, -0.5), e, 0, 12);
             const turn = !main && n.rarr && n.rarr.includes(e.id);
             if (R) {
               head(R, 2.9, own);

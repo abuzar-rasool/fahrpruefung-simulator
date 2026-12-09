@@ -261,6 +261,7 @@ export function tileDetail(job) {
       const pr = e.poly.project(x, z);
       if (pr.dist < e.hw + (e.sw || 0) + 4 && (!best || pr.dist < best.pr.dist)) best = { e, pr };
     }
+    if (best && Math.abs(best.pr.d) < best.e.hw + KERB_OFF && best.pr.s > 0 && best.pr.s < best.e.len) continue;
     const q = best ? best.e.poly.at(best.pr.s) : null;
     const sd = best && best.pr.d > 0 ? 1 : -1;
     put(best && best.e.kind === 'zone' ? 'lamp_post' : 'lamp_led', x, z, q ? Math.atan2(q.dz * sd, -q.dx * sd) : 0, {
