@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAP, sigState } from '../../js/core/map.js';
 import { SIM } from '../../js/core/state.js';
-import { TR, exitFull, mkVeh, mustWait, navInfo, placeOnLane, stepVeh } from '../../js/sim/traffic.js';
+import { STOP_ROOM, TR, exitFull, mkVeh, mustWait, navInfo, placeOnLane, stepVeh } from '../../js/sim/traffic.js';
 import { useCity } from '../helpers/fingerprint.js';
 import { EX, fastMerge } from '../../js/sim/examiner.js';
 import { AP } from '../../js/sim/autopilot.js';
@@ -151,4 +151,149 @@ test('at a light the demo car gives way to an oncoming left turner whose path cr
     TR.veh = [];
     TR.time = 0;
   }
+});
+
+function atLine(c, n) {
+  const q = c.poly.at(0);
+  const len = 4.3;
+  return {
+    isPlayer: true,
+    type: 'car',
+    len,
+    wid: 1.8,
+    x: q.x - q.dx * (len / 2),
+    z: q.z - q.dz * (len / 2),
+    h: Math.atan2(q.dz, q.dx),
+    v: 0,
+    acc: 0,
+    apNode: n,
+    apConn: c,
+    apDist: 0,
+    jn: null,
+    conn: null,
+    e: c.in,
+    waitT: 0,
+  };
+}
+function gapToCar(W, x, z) {
+  const rx = x - W.x;
+  const rz = z - W.z;
+  const a = Math.abs(rx * Math.cos(W.h) + rz * Math.sin(W.h)) - W.len / 2;
+  const b = Math.abs(rz * Math.cos(W.h) - rx * Math.sin(W.h)) - W.wid / 2;
+  return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0);
+}
+function sweepsOver(o, W) {
+  for (let s = 0; s <= o.poly.len; s += 0.5) {
+    const p = o.poly.at(s);
+    if (gapToCar(W, p.x, p.z) < STOP_ROOM) return true;
+  }
+  return false;
+}
+function stopLineConflicts() {
+  const out = [];
+  for (const n of Object.values(MAP.nodes)) {
+    if (!n.conns || n.type === 'pass' || n.type === 'roundabout') continue;
+    for (const c of n.conns) {
+      if (c.bike) continue;
+      const W = atLine(c, n);
+      for (const o of n.conns) if (!o.bike && o.in !== c.in && sweepsOver(o, W)) out.push({ n, c, o, W });
+    }
+  }
+  return out;
+}
+
+test('a car turning from another arm waits while the learner stands at a stop line that lies on its path', () => {
+  city();
+  const pairs = stopLineConflicts();
+  assert.ok(pairs.length > 40, 'only ' + pairs.length + ' paths sweep over a stop position');
+  assert.ok(
+    pairs.some((p) => p.n.id === 'Q1527' && p.c.in.id === 'q2665'),
+    'the Rembrücker Straße arm at Q1527 is in the list',
+  );
+  const ai = () => ({ id: 2, type: 'car', v: 3, len: 4.5, wid: 1.8, waitT: 0, stopped: true, stopT: 1 });
+  const drove = [];
+  const passed = [];
+  try {
+    TR.veh = [];
+    for (const { n, c, o, W } of pairs) {
+      TR.player = null;
+      let free = null;
+      for (let t = 0; t < 240 && free == null; t += 1) {
+        TR.time = t;
+        if (mustWait(ai(), n, o, 2, DT, false) === 0) free = t;
+      }
+      if (free == null) continue;
+      TR.player = W;
+      TR.time = free;
+      if (mustWait(ai(), n, o, 2, DT, false) !== 1) drove.push(o.id + ' over ' + c.id);
+      else passed.push(o.id);
+    }
+  } finally {
+    TR.player = null;
+    TR.time = 0;
+  }
+  assert.ok(passed.length > 40, 'only ' + passed.length + ' pairs could be checked');
+  assert.deepEqual(drove, []);
+});
+
+test('at Q93 a car turning left into q156 waits before its line while a learner stands at the q3302 stop line', () => {
+  city();
+  const n = MAP.nodes.Q93;
+  const pair = stopLineConflicts().find((p) => p.n === n && p.c.id === 'q3302>q3312' && p.o.id === 'q3233>q156');
+  assert.ok(pair, 'a path sweeps over the stop position');
+  const { o, W } = pair;
+  const ai = mkVeh('car');
+  Object.assign(ai, { aggr: false, len: 4.5, wid: 1.8, v0f: 1, T: 1.3 });
+  let green = null;
+  for (let t = 0; t < 240 && green == null; t += 0.5) {
+    TR.time = t;
+    TR.player = null;
+    TR.veh = [];
+    if (mustWait({ id: 3, type: 'car', v: 3, len: 4.5, waitT: 0, stopped: true, stopT: 1 }, n, o, 2, DT, false) === 0)
+      green = t;
+  }
+  assert.ok(green != null, 'the turn gets green');
+  placeOnLane(ai, o.in, o.inIdx, Math.max(0, o.in.lane[o.inIdx].len - 40));
+  TR.veh = [ai];
+  TR.player = W;
+  let closest = Infinity;
+  let entered = false;
+  let through = false;
+  try {
+    for (let i = 0; i < 60 * 40 && !through; i++) {
+      TR.time = green;
+      if (i === 60 * 20) TR.player = null;
+      if (!ai.conn && ai.e === o.in) ai.next = o;
+      navInfo(ai);
+      stepVeh(ai, DT);
+      if (TR.player) closest = Math.min(closest, gapToCar(W, ai.x, ai.z) - ai.wid / 2);
+      if (TR.player && ai.conn) entered = true;
+      if (ai.e === o.out) through = true;
+    }
+  } finally {
+    TR.veh = [];
+    TR.player = null;
+    TR.time = 0;
+  }
+  assert.ok(closest > 0.3, 'came within ' + closest.toFixed(2) + ' m of the learner');
+  assert.equal(entered, false, 'waited before its own line instead of standing in front of the learner');
+  assert.ok(through, 'drove on once the learner had left');
+});
+
+test('AI cars keep off a piece that runs through the middle of another junction, and off the piece that only leads there', () => {
+  city();
+  const inside = MAP.edgeList.filter((e) => e.inJx).map((e) => e.id);
+  assert.deepEqual(inside.sort(), ['q3066', 'q3067'], 'the loop of Aschaffenburger Straße across Q119');
+  assert.ok(MAP.edges.q3067.noAI && MAP.edges.q3066.noAI);
+  assert.ok(!MAP.edges.q3068.noAI && !MAP.edges.q1513.noAI, 'the arms that end at Q119 stay open');
+  assert.ok(connOf('Q119', 'q1513', 'q3066'), 'the turn into the loop exists');
+  const w = mkVeh('car');
+  const picked = new Set();
+  for (let k = 0; k < 200; k++) {
+    w.after = null;
+    placeOnLane(w, MAP.edges.q1513, 0, 0);
+    picked.add(w.next.out.id);
+  }
+  assert.ok(picked.size >= 2, 'cars still turn at Q119');
+  assert.ok(!picked.has('q3066'), 'no car turns into the loop');
 });
