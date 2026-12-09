@@ -283,7 +283,52 @@ export function lanesOf(tags, ow) {
   return [f, b];
 }
 
-const laneKey = (nl) => (nl ? nl.join('/') : '1/1');
+const turnOf = (lane) => {
+  const set = new Set();
+  for (const p of String(lane).split(';'))
+    set.add(/merge/.test(p) ? 'S' : /left|reverse/.test(p) ? 'L' : /right/.test(p) ? 'R' : 'S');
+  return ['L', 'S', 'R'].filter((k) => set.has(k)).join('');
+};
+const MAX_LANES = 5;
+
+function turnList(turn, bus) {
+  if (!turn) return null;
+  const all = String(turn).split('|');
+  const ride = bus && bus.split('|').length === all.length ? bus.split('|') : null;
+  const kept = all.filter((_, k) => !ride || !/designated/.test(ride[k]));
+  return kept.length && kept.length <= MAX_LANES ? kept.map(turnOf) : null;
+}
+
+export function laneSpec(tags, ow) {
+  const n = lanesNum(tags.lanes);
+  const bus = (dir) => tags['bus:lanes' + dir] || tags['psv:lanes' + dir];
+  if (ow) {
+    const dir = ow > 0 ? ':forward' : ':backward';
+    const t = turnList(tags['turn:lanes'] || tags['turn:lanes' + dir], bus('') || bus(dir));
+    const k = Math.min(MAX_LANES, t ? t.length : n || 1);
+    return { nl: ow > 0 ? [k, 0] : [0, k], tu: ow > 0 ? [t, null] : [null, t] };
+  }
+  const tf = turnList(tags['turn:lanes:forward'], bus(':forward'));
+  const tb = turnList(tags['turn:lanes:backward'], bus(':backward'));
+  let f = lanesNum(tags['lanes:forward']) || (tf && tf.length) || null;
+  let b = lanesNum(tags['lanes:backward']) || (tb && tb.length) || null;
+  if (!f && b && n > b) f = n - b;
+  if (!b && f && n > f) b = n - f;
+  if (!f && !b) [f, b] = n === 3 ? [2, 1] : n && n % 2 === 0 ? [n / 2, n / 2] : [1, 1];
+  f = Math.min(MAX_LANES, f || 1);
+  b = Math.min(MAX_LANES, b || 1);
+  return { nl: [f, b], tu: [tf && tf.length === f ? tf : null, tb && tb.length === b ? tb : null] };
+}
+
+function joinLanes(p, q) {
+  const nl = [0, 1].map((k) => Math.max(p.nl ? p.nl[k] : 1, q.nl ? q.nl[k] : 1));
+  const pick = (e, k) => (e.tu && e.tu[k] && e.tu[k].length === nl[k] ? e.tu[k] : null);
+  const tu = [pick(q, 0) || pick(p, 0), pick(p, 1) || pick(q, 1)];
+  return { nl, tu: tu[0] || tu[1] ? tu : undefined };
+}
+
+const turnKey = (tu) => (tu ? tu.map((t) => (t ? t.join(',') : '')).join('/') : '');
+const laneKey = (nl, tu) => (nl ? nl.join('/') : '1/1') + ':' + turnKey(tu);
 
 export function condOf(tags) {
   const raw =
@@ -554,11 +599,14 @@ export function chains(g) {
     s.attr.link === t.attr.link &&
     condKey(s.attr.cond) === condKey(t.attr.cond);
   const ori = (seg, from) => (seg.a === from ? seg.attr.nl : [seg.attr.nl[1], seg.attr.nl[0]]);
+  const oriT = (seg, from) =>
+    !seg.attr.tu ? undefined : seg.a === from ? seg.attr.tu : [seg.attr.tu[1], seg.attr.tu[0]];
   const isKey = (n) => {
     if (n.segs.length !== 2 || n.edge || n.sig || n.split) return true;
     const [s, t] = n.segs;
     if (!same(s, t)) return true;
-    if (laneKey(ori(s, s.a === n ? s.b : s.a)) !== laneKey(ori(t, n))) return true;
+    const far = s.a === n ? s.b : s.a;
+    if (laneKey(ori(s, far), oriT(s, far)) !== laneKey(ori(t, n), oriT(t, n))) return true;
     if (!s.attr.ow && !t.attr.ow) return false;
     if (!s.attr.ow || !t.attr.ow) return true;
     const sOut = (s.a === n) === s.attr.ow > 0;
@@ -593,6 +641,7 @@ export function chains(g) {
         ...s0.attr,
         ow: fwd,
         nl: ori(s0, n),
+        tu: oriT(s0, n),
       });
     }
   }
@@ -630,6 +679,7 @@ export class Net {
     this.strictLimits = !!opts.strictLimits;
     this.apart = !!opts.apart;
     this.halves = !!opts.halves;
+    this.laneJoin = opts.laneJoin || 0;
   }
   incidence() {
     const inc = new Map();
@@ -707,6 +757,7 @@ export class Net {
         if (!base.ow || !e.ow) base.ow = 0;
         base.dual = base.dual || (!!e.ow && !!base.ow) || e.ow === -base.ow;
         base.nl = [0, 1].map((k) => Math.max(base.nl ? base.nl[k] : 1, e.nl ? e.nl[k] : 1));
+        base.tu = undefined;
       }
       out.push(...kept);
     }
@@ -749,11 +800,13 @@ export class Net {
         const sameRule = p.kind === q.kind || this.strictLimits;
         if (sameRule && (p.limit !== q.limit || condKey(p.cond) !== condKey(q.cond))) continue;
         if (p.acc !== q.acc || p.link !== q.link) continue;
-        if (laneKey(p.nl) !== laneKey(q.nl)) continue;
         const lp = polyLen(p.pts);
         const lq = polyLen(q.pts);
+        const sameLanes = laneKey(p.nl, p.tu) === laneKey(q.nl, q.tu);
+        if (!sameLanes && !(this.laneJoin && Math.min(lp, lq) < this.laneJoin)) continue;
         const main = lp >= lq ? p : q;
         const joined = { ...main, a: p.a, b: q.b, pts: simplify([...p.pts, ...q.pts.slice(1)], 0.6) };
+        if (!sameLanes) Object.assign(joined, joinLanes(p, q));
         joined.limit = Math.min(p.limit, q.limit);
         if (p.vb !== q.vb) joined.vb = false;
         if (joined.a === joined.b) continue;
@@ -935,6 +988,7 @@ export function flip(e) {
     leftA: e.leftB,
     leftB: e.leftA,
     nl: e.nl && [e.nl[1], e.nl[0]],
+    tu: e.tu && [e.tu[1], e.tu[0]],
   };
 }
 

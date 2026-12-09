@@ -702,7 +702,7 @@ function realLayout(T, seed, h) {
     const e = end === 0 ? ps[ps.length - 1] : ps[0];
     if (!e) continue;
     const n = M.nodes[end === 0 ? e.b : e.a];
-    if (n.type !== 'light' || e.oneway || !e.cs) continue;
+    if (n.type !== 'light' || (!city && (e.oneway || !e.cs))) continue;
     n.leftIn = (n.leftIn || []).concat(e.id);
     n.arrows = true;
   }
@@ -851,6 +851,10 @@ function realLayout(T, seed, h) {
   for (const [i, v, plate, late] of T.conds || [])
     for (const e of partsOf(i)) e.cond = { v, when: 'day', plate, late: !!late };
   const turnPockets = new Set((T.lefts || []).flatMap(([i]) => partsOf(i).map((e) => e.id)));
+  const lanesOfTurns = (t) => (t ? t.split('|').reverse() : null);
+  for (const [i, f, b] of T.turns || [])
+    for (const e of partsOf(i))
+      if (e.kind !== 'motorway' && e.kind !== 'ramp') e.turns = [lanesOfTurns(f), lanesOfTurns(b)];
   for (const [i, fwd, back, bikeLane] of T.lanes || [])
     for (const e of partsOf(i)) {
       e.nl = [fwd, e.oneway ? 1 : back];
@@ -867,7 +871,14 @@ function realLayout(T, seed, h) {
       e.dual = true;
       e.cs = clamp(gap - (lanes * e.lw) / 2, e.cs || 0, 12);
     }
-  for (const e of M.edgeList) if (e.pairLink) e.cs = 0;
+  if (city) {
+    const bikes = new Set((T.bikes || []).flatMap((i) => partsOf(i).map((e) => e.id)));
+    for (const e of M.edgeList) {
+      if (!e.dual && !e.oneway) e.cs = 0;
+      if (T.bikes) e.bike = bikes.has(e.id) ? KIND[e.kind].bike || 1.85 : 0;
+      if (e.pairLink) Object.assign(e, { nl: undefined, turns: undefined, lw: KIND[e.kind].lw, bike: 0 });
+    }
+  }
   M.info = { mir: 1, cols: [], rows: [], rt: [], town: T.id, attribution: T.attribution };
   if (city) Object.assign(M.info, { city: true, big: true });
   return true;
@@ -956,6 +967,7 @@ function pairLights(M) {
       continue;
     }
     nb.sigOff = na.sigOff;
+    e.sw = 0;
     na.paired = nb.paired = true;
     nb.pairIn = e.id;
     if (!e.oneway) na.pairIn = e.id;
@@ -1277,6 +1289,14 @@ function buildGraph() {
             const c = makeConn(n, ai, ao, false);
             n.conns.push(c);
             (n.connMap[ai.e.id] = n.connMap[ai.e.id] || []).push(c);
+            const spec = ai.e.turns && ai.e.turns[ai.inIdx];
+            const wantsLeft = (n.leftIn || []).includes(ai.e.id) || (!!spec && spec.some((t) => t === 'L'));
+            const room = ai.e.cs > 0 || laneFor(ai, 'L', n) > 0;
+            if (n.paired && ao.e.pairLink && c.turn === 'straight' && wantsLeft && room) {
+              const f = makeConn(n, ai, ao, false, 'left');
+              n.conns.push(f);
+              n.connMap[ai.e.id].push(f);
+            }
             if (ai.e.blane && ao.e.blane && c.turn === 'straight') {
               const b = makeConn(n, ai, ao, true);
               n.conns.push(b);
@@ -1322,7 +1342,7 @@ function buildGraph() {
   }
   return true;
 
-  function makeConn(n, ai, ao, bike) {
+  function makeConn(n, ai, ao, bike, far = null) {
     const li = bike ? ai.e.blane[ai.inIdx] : ai.e.lane[ai.inIdx];
     const lo = bike ? ao.e.blane[ao.outIdx] : ao.e.lane[ao.outIdx];
     const p0 = li.at(li.len);
@@ -1335,15 +1355,18 @@ function buildGraph() {
     let pts;
     let vmax = Infinity;
     let appr = null;
-    if (turn === 'left' && n.arrows && ai.e.cs && !bike && (!n.leftIn || n.leftIn.includes(ai.e.id))) {
+    const left = turn === 'left' || far === 'left';
+    if (left && n.arrows && ai.e.cs && !bike && (!n.leftIn || n.leftIn.includes(ai.e.id))) {
       appr = ai.appr || (ai.appr = mkAppr(ai.e, ai.inIdx));
       const q = appr.at(appr.len);
       p0.x = q.x;
       p0.z = q.z;
     }
     let lead = null;
-    if (!appr && turn === 'left' && !bike && n.arms.length > 2 && ai.e.lanes && ai.e.lanes[ai.inIdx].length > 1) {
-      lead = ai.lead || (ai.lead = mkLead(ai.e, ai.inIdx));
+    const k = appr || bike ? 0 : laneFor(ai, left ? 'L' : turn === 'right' ? 'R' : 'S', n, cr > 0 ? 'R' : 'L');
+    if (k > 0) {
+      ai.leads = ai.leads || [];
+      lead = ai.leads[k] || (ai.leads[k] = mkLead(ai.e, ai.inIdx, k));
       const q = lead.at(lead.len);
       p0.x = q.x;
       p0.z = q.z;
@@ -1366,7 +1389,8 @@ function buildGraph() {
       }
     }
     return {
-      id: (bike ? 'b:' : '') + ai.e.id + '>' + ao.e.id,
+      id: (bike ? 'b:' : '') + ai.e.id + '>' + ao.e.id + (far ? '+' + far : ''),
+      ...(far ? { far } : {}),
       node: n,
       in: ai.e,
       out: ao.e,
@@ -1419,10 +1443,19 @@ function buildGraph() {
     }
     return new Poly(pts);
   }
-  function mkLead(e, idx) {
+  function laneFor(ai, want, n, lean = 'R') {
+    const lanes = ai.e.lanes && ai.e.lanes[ai.inIdx];
+    if (!lanes || lanes.length < 2) return 0;
+    const spec = ai.e.turns && ai.e.turns[ai.inIdx];
+    if (!spec || spec.length !== lanes.length) return want === 'L' && n.arms.length > 2 ? lanes.length - 1 : 0;
+    const fit = spec.map((t, k) => (t.includes(want) ? k : -1)).filter((k) => k >= 0);
+    if (!fit.length) return want === 'L' || (want === 'S' && lean === 'L') ? lanes.length - 1 : 0;
+    return want === 'L' ? fit[fit.length - 1] : fit[0];
+  }
+  function mkLead(e, idx, k) {
     const ln = e.lane[idx];
     const L = ln.len;
-    const d = e.lw * (e.lanes[idx].length - 1);
+    const d = e.lw * k;
     const end = Math.max(L * 0.5, L - 25);
     const start = Math.max(0, Math.min(end - 20, L - 60));
     const pts = [];
@@ -1939,6 +1972,11 @@ function pairState(n, edgeId, t) {
   return k >= c - 1 ? 'ry' : k < green ? 'g' : k < green + 3 ? 'y' : 'r';
 }
 
+const leftArrow = (n, edgeId) =>
+  !!((n.armOf[edgeId] && n.armOf[edgeId].appr) || (MAP.info.city && n.leftIn && n.leftIn.includes(edgeId)));
+
+export const leftish = (c) => !!c && (c.turn === 'left' || c.far === 'left');
+
 export function sigState(n, edgeId, t, turn) {
   if (n.paired) return pairState(n, edgeId, t);
   if (n.arrows) {
@@ -1951,7 +1989,7 @@ export function sigState(n, edgeId, t, turn) {
       }
       return ph(33, 44, 47);
     }
-    return turn === 'left' && n.armOf[edgeId] && n.armOf[edgeId].appr ? ph(21, 28, 31) : ph(1, 16, 19);
+    return turn === 'left' && leftArrow(n, edgeId) ? ph(21, 28, 31) : ph(1, 16, 19);
   }
   const tt = (((t + (n.sigOff || 0)) % SIG.cycle) + SIG.cycle) % SIG.cycle;
   if (n.groups[0].includes(edgeId)) return tt < 18 ? 'g' : tt < 21 ? 'y' : tt < 39 ? 'r' : 'ry';
@@ -1960,7 +1998,7 @@ export function sigState(n, edgeId, t, turn) {
 
 export function yieldsTo(a, b) {
   const n = a.node;
-  if (a.in === b.in) return !!b.bike && !a.bike && a.turn === 'right';
+  if (a.in === b.in) return (!!b.bike && !a.bike && a.turn === 'right') || (!!a.far && !b.far && a.out === b.out);
   if (!n.cr[a.id + '|' + b.id]) return false;
   if (n.type === 'roundabout' || n.type === 'pass') return false;
   const fa = { x: -a.ai.d.x, z: -a.ai.d.z };
@@ -1971,7 +2009,7 @@ export function yieldsTo(a, b) {
   if (n.type === 'light') {
     const g = n.groups[0].includes(a.in.id);
     if (g !== n.groups[0].includes(b.in.id)) return false;
-    if (n.arrows && g) return false;
+    if (n.arrows && g && !(a.turn === 'left' && !leftArrow(n, a.in.id))) return false;
     return leftRule || (!oncoming && fromRight);
   }
   if (n.type === 'prio') {
