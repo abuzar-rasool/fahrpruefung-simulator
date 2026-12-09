@@ -33,16 +33,23 @@ export function straightFrame() {
   };
 }
 
-export function polyFrame(poly, dBase) {
+export const closing = (drop, s) => {
+  if (!drop) return 0;
+  const t = Math.min(1, Math.max(0, (s - drop[1]) / 40));
+  return t * t * (3 - 2 * t);
+};
+
+export function polyFrame(poly, dBase, shiftAt = (_s) => 0) {
   return {
     straight: false,
     local(x, z) {
       const pr = poly.project(x, z);
-      return { s: pr.s, d: dBase + pr.d };
+      return { s: pr.s, d: dBase + pr.d - shiftAt(pr.s) };
     },
     world(s, d) {
       const q = poly.at(s);
-      return { x: q.x - q.dz * (d - dBase), z: q.z + q.dx * (d - dBase) };
+      const o = d - dBase + shiftAt(s);
+      return { x: q.x - q.dz * o, z: q.z + q.dx * o };
     },
     worldHeading: (s, h) => h + poly.heading(s),
     localHeading: (s, h) => h - poly.heading(s),
@@ -67,3 +74,7 @@ export function noCarriageway() {
   useCarriageway(COUNTRY_AUTOBAHN);
   CW.on = false;
 }
+
+export const rightEdge = (s) => CW.dEdgeE - (CW.drop ? CW.dropN * CW.lw * closing(CW.drop, s) : 0);
+export const laneClosed = (s) => !!CW.drop && s >= CW.drop[1];
+export const laneEnding = (s) => !!CW.drop && s >= CW.drop[0];

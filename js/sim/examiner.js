@@ -2,7 +2,7 @@ import { RNG, clamp, hyp, kmh, ms, pick, rand, wrapPi } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { busEmit } from '../core/events.js';
 import { MAP, guessConn, leftish, limitNow, sigState, yieldsTo } from '../core/map.js';
-import { CW, entryS } from '../core/carriageway.js';
+import { CW, entryS, rightEdge, laneClosed } from '../core/carriageway.js';
 import { useAutobahn } from '../core/autobahn.js';
 import { CELL, listGrid, listNear } from '../core/grid.js';
 
@@ -525,7 +525,7 @@ function routeStep(dt) {
     tm('mis', false, dt);
     return;
   }
-  const onExitRamp = P.e?.id === abStepOf().out && EX.ab.zone == null;
+  const onExitRamp = P.e?.id === abStepOf().out && EX.ab.zone == null && !P.jx;
   if (EX.plan[0]?.ab && onExitRamp) {
     EX.plan.shift();
     EX.ab.exitSaid = false;
@@ -2130,15 +2130,21 @@ function abCheck(dt) {
   const F = CW.local(P.x, P.z);
   const near = P.loc && P.loc.e.oneway && P.loc.dist < P.loc.e.hw + 0.5;
   const onRamp = CW.chain
-    ? (near && F.s < entryS()) || (F.s > CW.decel[1] && F.d > CW.dEdgeE)
+    ? (near && F.s < entryS()) || (F.s > CW.decel[1] && F.d > rightEdge(F.s))
     : near && (F.s < entryS() || F.s > CW.decel[1]);
-  if (onRamp || F.s < CW.s0 || F.s > CW.s1 || F.d > CW.dOuterE + 2.2 || F.d < CW.dMedE - 2.5) {
+  if (
+    onRamp ||
+    F.s < CW.s0 ||
+    F.s > CW.s1 ||
+    F.d > CW.dOuterE - (CW.dEdgeE - rightEdge(F.s)) + 2.2 ||
+    F.d < CW.dMedE - 2.5
+  ) {
     A.zone = null;
     return null;
   }
   const inAcc = !!CW.accel && F.s >= CW.accel[0] - (CW.chain ? 20 : 5) && F.s <= CW.accel[1] + CW.taper;
   const inDec = F.s >= CW.decel[0] - CW.taper && F.s <= CW.decel[1] + 5;
-  const zone = F.d > CW.dEdgeE ? (inAcc || inDec ? 'aux' : 'shoulder') : laneZone(F.d);
+  const zone = F.d > rightEdge(F.s) ? (inAcc || inDec ? 'aux' : 'shoulder') : laneZone(F.d);
   const prev = A.zone;
   A.zone = zone;
   if (Math.abs(P.v * Math.sin(CW.localHeading(F.s, P.h))) > 0.3) A.moveT = EX.t;
@@ -2221,6 +2227,7 @@ function abCheck(dt) {
   const k = kmh(P.v);
   const main = typeof zone === 'number';
   const right = main && zone > 0 ? CW.laneE[zone - 1] : CW.laneE[0];
+  const rightGone = main && zone === CW.dropN && laneClosed(F.s);
   let rightFree = true;
   let passing = false;
   const joining = CW.gain != null && F.s < CW.gain + 250;
@@ -2237,7 +2244,7 @@ function abCheck(dt) {
       )
         passing = true;
     }
-  if (tm('keepR', main && zone > 0 && rightFree && F.s < CW.decel[0] - 100, dt) > 12)
+  if (tm('keepR', main && zone > 0 && !rightGone && rightFree && F.s < CW.decel[0] - 100, dt) > 12)
     exFault(
       'keepR',
       1,
@@ -2286,7 +2293,7 @@ function abCheck(dt) {
     );
   const join = CW.joins.some(([s0, s1]) => F.s > s0 && F.s < s1);
   if (F.d - 0.9 < CW.dMedE - 0.4) exCrash('rail', 'Mittelleitplanke berührt', 'Hit the central barrier');
-  else if (!join && F.d + 0.9 > (zone === 'aux' ? CW.dAuxOuter : CW.dOuterE) + 1.1)
+  else if (!join && F.d + 0.9 > (zone === 'aux' ? CW.dAuxOuter : CW.dOuterE - (CW.dEdgeE - rightEdge(F.s))) + 1.1)
     exCrash('rail', 'Leitplanke berührt', 'Hit the crash barrier');
   if (!A.exitSaid && F.s > CW.exitCall && F.s < CW.decel[0]) {
     A.exitSaid = true;

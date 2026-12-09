@@ -126,9 +126,31 @@ export function mapRoads(M) {
       trimA: e.trimA || 0,
       trimB: e.trimB || 0,
       bay: e.bay ? { s0: e.bay.s0, s1: e.bay.s1, side: e.bay.side } : null,
+      laneEnd: e.laneEnd || null,
     };
   });
+  taperRoads(roads, nodes);
   return { roads, nodes };
+}
+
+const TAPER = 40;
+
+export function taperRoads(roads, nodes) {
+  for (const n of nodes) {
+    if (n.arms.length !== 2) continue;
+    const [p, q] = n.arms;
+    const a = roads[p.r];
+    const b = roads[q.r];
+    if (a === b || a.kind !== 'motorway' || b.kind !== 'motorway' || a.oneway !== b.oneway) continue;
+    for (const [r, end, o] of [
+      [a, p.end, b],
+      [b, q.end, a],
+    ])
+      if (r.hw > o.hw + 0.5) {
+        r.taper = r.taper || [null, null];
+        r.taper[end] = { hw: o.hw, nl: o.nl[0] };
+      }
+  }
 }
 
 export function junctionTrims(roads, nodes) {
@@ -528,7 +550,8 @@ export function meshTile(job) {
       if (r.med !== -1) strip(shellRoad, core, -r.hw - r.sw, -r.hw, ROAD.walkY, inTile, tint.walk);
     }
     if (!drawRoads) continue;
-    strip(surf[r.surface], core, -r.hw, r.hw, 0, inTile);
+    if (r.taper) taperSurface(surf[r.surface], core, r, inTile);
+    else strip(surf[r.surface], core, -r.hw, r.hw, 0, inTile);
     if (r.sw)
       for (const side of [1, -1]) {
         const a = side * r.hw;
@@ -540,7 +563,8 @@ export function meshTile(job) {
           wall(kerbV, piece, a, -0.02, top, inTile);
         }
       }
-    marks(white, r, core, inTile);
+    if (r.taper) taperMarks(white, core, r, inTile);
+    else marks(white, r, core, inTile);
   }
   for (const ni of keys ? keys.nodes : []) {
     const n = nodes[ni];
@@ -599,12 +623,112 @@ export function meshTile(job) {
   };
 }
 
+function densify(pts, step) {
+  const out = [pts[0]];
+  for (let k = 1; k < pts.length; k++) {
+    const a = pts[k - 1];
+    const b = pts[k];
+    const L = hyp(b.x - a.x, b.z - a.z);
+    const m = Math.max(1, Math.ceil(L / step));
+    for (let j = 1; j <= m; j++) {
+      const t = j / m;
+      out.push({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, y: (a.y || 0) + ((b.y || 0) - (a.y || 0)) * t });
+    }
+  }
+  return out;
+}
+
+function varStrip(buf, line, off, y, keep, c) {
+  if (line.length < 2) return;
+  const O = offsetPts(line, 1);
+  let s = 0;
+  const at = (k, d) => ({ x: line[k].x + (O[k].x - line[k].x) * d, z: line[k].z + (O[k].z - line[k].z) * d });
+  for (let k = 1; k < line.length; k++) {
+    const s0 = s;
+    s += hyp(line[k].x - line[k - 1].x, line[k].z - line[k - 1].z);
+    const mx = (line[k].x + line[k - 1].x) / 2;
+    const mz = (line[k].z + line[k - 1].z) / 2;
+    if (!keep(mx, mz)) continue;
+    const [l0, r0] = off(s0);
+    const [l1, r1] = off(s);
+    const a0 = at(k - 1, l0);
+    const b0 = at(k - 1, r0);
+    const b1 = at(k, r1);
+    const a1 = at(k, l1);
+    const y0 = y + (line[k - 1].y || 0);
+    const y1 = y + (line[k].y || 0);
+    const i0 = buf.v(a0.x, y0, a0.z, c);
+    const i1 = buf.v(b0.x, y0, b0.z, c);
+    const i2 = buf.v(b1.x, y1, b1.z, c);
+    const i3 = buf.v(a1.x, y1, a1.z, c);
+    buf.tri(i0, i1, i2);
+    buf.tri(i0, i2, i3);
+  }
+}
+
+function taperParts(core, r) {
+  const L = lengthOf(core);
+  const ta = r.taper[0] ? Math.min(TAPER, L / 2) : 0;
+  const tb = r.taper[1] ? Math.min(TAPER, L / 2) : 0;
+  const hwAt = (s) => {
+    let w = r.hw;
+    if (ta && s < ta) w = r.taper[0].hw + (r.hw - r.taper[0].hw) * (s / ta);
+    if (tb && s > L - tb) w = Math.min(w, r.taper[1].hw + (r.hw - r.taper[1].hw) * ((L - s) / tb));
+    return w;
+  };
+  return { L, ta, tb, hwAt };
+}
+
+function taperSurface(buf, core, r, keep) {
+  const { L, ta, tb, hwAt } = taperParts(core, r);
+  strip(buf, slicePts(core, ta, L - tb), -r.hw, r.hw, 0, keep);
+  const fill = (s0, s1) => {
+    if (s1 - s0 < 0.1) return;
+    const line = densify(slicePts(core, s0, s1), 4);
+    varStrip(buf, line, (s) => [-hwAt(s0 + s), hwAt(s0 + s)], 0, keep);
+  };
+  fill(0, ta);
+  fill(L - tb, L);
+}
+
+function taperMarks(white, core, r, keep) {
+  const { L, ta, tb, hwAt } = taperParts(core, r);
+  const mid = slicePts(core, ta, L - tb);
+  marks(white, { ...r, taper: null, trimA: r.trimA + ta }, mid, keep);
+  const side = (s0, s1, tp) => {
+    if (s1 - s0 < 0.1) return;
+    const line = densify(slicePts(core, s0, s1), 4);
+    const w = (s) => hwAt(s0 + s);
+    varStrip(white, line, (s) => [-w(s) + 0.2, -w(s) + 0.38], ROAD.markY, keep);
+    varStrip(white, line, (s) => [w(s) - 0.38, w(s) - 0.2], ROAD.markY, keep);
+    for (let k = 1; k < tp.nl; k++) {
+      const o = (s) => -w(s) + 0.75 + k * r.lw;
+      for (let a = 1; a < s1 - s0 - 1.5; a += 18) {
+        const part = densify(slicePts(line, a, Math.min(a + 6, s1 - s0 - 1)), 3);
+        varStrip(white, part, (s) => [o(a + s) - 0.075, o(a + s) + 0.075], ROAD.markY, keep);
+      }
+    }
+  };
+  if (ta) side(0, ta, r.taper[0]);
+  if (tb) side(L - tb, L, r.taper[1]);
+}
+
 function marks(white, r, core, keep) {
   if (r.kind === 'ramp' || r.kind === 'motorway') {
     strip(white, core, -r.hw + 0.2, -r.hw + 0.38, ROAD.markY, keep);
     strip(white, core, r.hw - 0.38, r.hw - 0.2, ROAD.markY, keep);
     if (r.kind === 'motorway')
-      for (let k = 1; k < r.nl[0]; k++) dashed(white, core, -r.hw + 0.75 + k * r.lw, 0.15, 6, 12, keep);
+      for (let k = 1; k < r.nl[0]; k++) {
+        const off = -r.hw + 0.75 + k * r.lw;
+        const le = r.laneEnd;
+        if (le && le.k === k) {
+          const a = Math.max(0, le.s0 - r.trimA);
+          const b = Math.max(a, le.s1 - r.trimA);
+          dashed(white, slicePts(core, 0, a), off, 0.15, 6, 12, keep);
+          strip(white, slicePts(core, a, b), off - 0.15, off + 0.15, ROAD.markY, keep);
+          dashed(white, slicePts(core, b, lengthOf(core)), off, 0.15, 6, 12, keep);
+        } else dashed(white, core, off, 0.15, 6, 12, keep);
+      }
     return;
   }
   if (r.cs) {
