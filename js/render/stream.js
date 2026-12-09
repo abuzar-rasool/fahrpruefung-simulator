@@ -1,6 +1,8 @@
 import * as THREE from 'three';
+import { cityGround, tunnelCuts } from './tunnel-ground.js';
+import { bridgeInstances } from './bridges.js';
 import { GLOW_KINDS } from './lod2mesh.js';
-import { ROAD_COLOURS, STREAM_TILE, graphRoads, signalHeads } from './stream-mesh.js';
+import { ROAD_COLOURS, STREAM_TILE, graphRoads, roadIndex, signalHeads } from './stream-mesh.js';
 import { PROP_FIELDS, TREE_FIELDS } from './stream-detail.js';
 import { propMaterials, propsLoad } from './props.js';
 import { WIND, makeTrees, treeMaterials, treesBake, treesBuild, treesUpdate } from './trees.js';
@@ -50,6 +52,7 @@ export const STREAM = {
   signals: null,
   heads: [],
   terrain: null,
+  supports: [],
   at: { x: 0, z: 0 },
   stats: {
     uploads: 0,
@@ -130,16 +133,28 @@ function materials(opts) {
   return mats;
 }
 
-function terrain(opts) {
+function terrain(opts, roads) {
   const grass = grassTexture();
   const size = 3600;
   grass.repeat.set(size / 6.43, size / 6.43);
-  const geo = new THREE.PlaneGeometry(size, size, 1, 1);
+  const cuts = tunnelCuts(roads);
+  let geo;
+  if (cuts.length) {
+    const { pos, uv, idx } = cityGround(roads, cuts);
+    grass.repeat.set(1, 1);
+    geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+  } else geo = new THREE.PlaneGeometry(size, size, 1, 1);
   const mesh = new THREE.Mesh(geo, lambert({ color: 0x788d57, map: grass }));
-  mesh.rotation.x = -Math.PI / 2;
-  mesh.position.y = -0.06;
+  if (!cuts.length) {
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.y = -0.06;
+  }
   mesh.receiveShadow = true;
-  mesh.userData.tileRepeat = 6.43;
+  mesh.userData.tileRepeat = cuts.length ? 0 : 6.43;
   if (opts.patch) opts.patch(mesh.material);
   return mesh;
 }
@@ -195,6 +210,30 @@ function onWorker(k, data) {
   STREAM.ready.push({ key: job.key, result: data.result });
 }
 
+function bridgeSupports(roads) {
+  if (!roads.some((r) => r.spans)) return;
+  const groups = bridgeInstances(roads, roadIndex(roads, [], STREAM_TILE), STREAM_TILE);
+  const geometry = new THREE.BoxGeometry();
+  const transform = new THREE.Object3D();
+  for (const boxes of groups.values()) {
+    const mesh = new THREE.InstancedMesh(geometry, STREAM.mats.kerbV, boxes.length);
+    boxes.forEach(([x, y, z, angle, length, height, width], i) => {
+      transform.position.set(x, y, z);
+      transform.rotation.y = angle;
+      transform.scale.set(length, height, width);
+      transform.updateMatrix();
+      mesh.setMatrixAt(i, transform.matrix);
+    });
+    mesh.name = 'bridgeSupports';
+    mesh.receiveShadow = true;
+    mesh.castShadow = true;
+    mesh.computeBoundingSphere();
+    STREAM.group.add(mesh);
+    freeze(mesh);
+    STREAM.supports.push(mesh);
+  }
+}
+
 export async function streamInit(scene, opts) {
   streamDispose();
   STREAM.opts = opts;
@@ -218,11 +257,12 @@ export async function streamInit(scene, opts) {
     };
   }
   STREAM.mats = materials(opts);
+  bridgeSupports(roads);
   STREAM.props = { geo: propsLoad(), mats: propMaterials() };
   for (const m of Object.values(STREAM.props.mats)) if (opts.patch) opts.patch(m);
   STREAM.trees = { T: makeTrees(), dirty: false, at: -1e9, rt: null, count: 0 };
   for (const m of Object.values(treeMaterials(STREAM.trees.T))) if (opts.patch) opts.patch(m);
-  STREAM.terrain = terrain(opts);
+  STREAM.terrain = terrain(opts, roads);
   STREAM.group.add(STREAM.terrain);
   STREAM.heads = opts.skipRoads ? [] : signalHeads(roads, nodes);
   STREAM.signals = signalMeshes(STREAM.heads);
@@ -327,6 +367,7 @@ function precompile(renderer, scene, camera, lights) {
     return mesh;
   };
   const instanced = Object.values(STREAM.props.mats).map((m) => instance(m, true));
+  if (STREAM.supports.length) instanced.push(instance(STREAM.mats.kerbV, false));
   const { leaf, wood } = treeMaterials(STREAM.trees.T);
   const trees = [instance(leaf, true), instance(wood, false)];
   const tri4 = tri.clone();
@@ -804,6 +845,7 @@ function rebuildTrees(p) {
 
 function followTerrain(p) {
   const t = STREAM.terrain;
+  if (!t.userData.tileRepeat) return;
   const snap = 64;
   const x = Math.round(p.x / snap) * snap;
   const z = Math.round(p.z / snap) * snap;
@@ -834,14 +876,14 @@ function placeSignals(p) {
   pole.instanceMatrix.needsUpdate = box.instanceMatrix.needsUpdate = true;
 }
 
-export function streamIdle() {
+export function streamIdle(shells = STREAM_RANGE.farBuild) {
   if (!STREAM.on) return true;
   if (STREAM.jobs.size || STREAM.ready.length || (STREAM.trees && (STREAM.trees.dirty || STREAM.trees.next)))
     return false;
   for (const tile of STREAM.tiles.values()) {
     if (tile.failed) continue;
     if (tile.d < STREAM_RANGE.build && !tile.hasDetail) return false;
-    if (tile.d < STREAM_RANGE.farBuild && !tile.hasShell) return false;
+    if (tile.d < Math.min(shells, STREAM_RANGE.farBuild) && !tile.hasShell) return false;
   }
   return true;
 }
@@ -875,6 +917,10 @@ export function streamDispose() {
   STREAM.jobs.clear();
   STREAM.ready = [];
   if (STREAM.group) {
+    STREAM.supports[0]?.geometry.dispose();
+    for (const mesh of STREAM.supports) mesh.dispose();
+    STREAM.supports.length = 0;
+    STREAM.terrain?.geometry.dispose();
     for (const tile of STREAM.tiles.values()) {
       dropPart(tile, 'detail');
       dropPart(tile, 'shell');

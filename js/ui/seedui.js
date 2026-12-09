@@ -18,9 +18,18 @@ export const TOWN_LINES = {
 export const CITY_PICK = CITY_TOWN + '-city';
 export const MENU_TOWNS = [CITY_PICK];
 const OSM_LINK = '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
+const MLY_LINK = '<a href="https://www.mapillary.com" target="_blank" rel="noopener">Mapillary</a>';
 const OSM = bi(
-  'Kartendaten © ' + OSM_LINK + '-Mitwirkende, ODbL · 3D-Gebäudemodelle LoD2: HVBG Hessen, dl-de/zero-2.0, bearbeitet',
-  'Map data © ' + OSM_LINK + ' contributors, ODbL · 3D building models LoD2: HVBG Hessen, dl-de/zero-2.0, modified',
+  'Kartendaten © ' +
+    OSM_LINK +
+    '-Mitwirkende, ODbL · 3D-Gebäudemodelle LoD2: HVBG Hessen, dl-de/zero-2.0, bearbeitet · Verkehrszeichen: ' +
+    MLY_LINK +
+    ', CC BY-SA 4.0',
+  'Map data © ' +
+    OSM_LINK +
+    ' contributors, ODbL · 3D building models LoD2: HVBG Hessen, dl-de/zero-2.0, modified · Traffic signs: ' +
+    MLY_LINK +
+    ', CC BY-SA 4.0',
 );
 const SHUFFLE =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3.5c2 0 3.2 1 4.3 2.6l2.4 3.8c1.1 1.6 2.3 2.6 4.3 2.6H21M3 17h3.5c2 0 3.2-1 4.3-2.6M17.5 4 21 7l-3.5 3M17.5 14l3.5 3-3.5 3M13.2 9.6C14.3 8 15.5 7 17.5 7H21"/></svg>';

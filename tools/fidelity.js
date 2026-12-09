@@ -3,20 +3,22 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { TOWNS } from './build_towns.js';
-import { CITY_BASELINE_FILE, CITY_METRICS, REF_FILE, measureCity, worse } from '../test/helpers/fidelity.js';
+import { CITY_BASELINE_FILE, CITY_FILE, CITY_METRICS, REF_FILE, measureCity, worse } from '../test/helpers/fidelity.js';
+import { measureZones, osmTruth } from '../test/helpers/zones.js';
 
 const UA = 'glowlane-fidelity/1.0 (map accuracy check for a driving simulator)';
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
 const LOD2 = 'https://inspire-hessen.de/ows/services/org.2.ef07833e-78a6-4c2c-a895-e31de788aac3_wfs';
 const CACHE = path.join(os.tmpdir(), 'glowlane-fidelity');
 const CITY = 62695;
-const CORRIDOR = { s: 50.035, w: 8.735, n: 50.105, e: 8.87 };
+const CORRIDOR = { s: 50.035, w: 8.71, n: 50.105, e: 8.87 };
 const DRIVABLE =
   '^(motorway|motorway_link|trunk|trunk_link|primary|primary_link|secondary|secondary_link|tertiary|tertiary_link|unclassified|residential|living_street)$';
 const TILE = 300;
 
 const USAGE = `node tools/fidelity.js <command>
   city     measure the whole-city graph (public/towns/offenbach/v1/graph.json) against test/fidelity/offenbach-ref.json.gz
+  zones    street length of the Tempo 30 zones and single 30 signs whose type matches OSM (needs the OSM cache)
   city-write  store the whole-city numbers as the new city baseline
   fetch    download OSM (Overpass) and LoD2 (HVBG WFS) again and rewrite the reference (cache: ${CACHE})`;
 
@@ -96,6 +98,7 @@ function readWays(data, proj, city) {
             ? 1
             : 0,
         ms: t.maxspeed || null,
+        zt: osmTruth(t) || undefined,
         ln: lanesOf(t.lanes),
         lf: lanesOf(t['lanes:forward']),
         lb: lanesOf(t['lanes:backward']),
@@ -169,7 +172,7 @@ async function fetchReference() {
   );
   console.log('OSM main roads in the Autobahn corridor');
   const corridor = await overpass(
-    'corridor-ways.json',
+    `corridor-ways-${CORRIDOR.w}.json`,
     `[out:json][timeout:180];way(${bb})["highway"~"^(motorway|motorway_link|trunk|trunk_link|primary|primary_link|secondary|secondary_link)$"];out body geom;`,
   );
   console.log('OSM signals, signs and motorway junctions');
@@ -259,7 +262,10 @@ const command = process.argv[2];
 if (command === 'fetch') await fetchReference();
 else if (command === 'city' || command === 'city-write')
   report(command === 'city-write', CITY_METRICS, () => measureCity(), CITY_BASELINE_FILE);
-else {
+else if (command === 'zones') {
+  const m = measureZones(JSON.parse(fs.readFileSync(CITY_FILE, 'utf8')));
+  for (const [k, v] of Object.entries(m)) console.log(k.padEnd(26), String(v).padStart(8));
+} else {
   console.log(USAGE);
   process.exitCode = 2;
 }

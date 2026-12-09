@@ -54,6 +54,7 @@ export default [
       'tools/lighting-review.js',
       'tools/lighting-benchmark.js',
       'tools/citybench.js',
+      'tools/cityload.js',
       'tools/botdrive.js',
       'tools/build_signs.js',
     ],

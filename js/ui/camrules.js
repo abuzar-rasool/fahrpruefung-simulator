@@ -1,9 +1,11 @@
 export const FACE_LOST_MS = 1500;
 
-export const camReady = (opt) => !!(opt.cam && opt.htSetup === 'done');
+export const camSkipped = (opt) => !opt.cam && opt.htSetup === 'skip';
+
+export const camReady = (opt) => camSkipped(opt) || !!(opt.cam && opt.htSetup === 'done');
 
 export function camNeeded({ camFree, opt, ht }) {
-  if (camFree) return false;
+  if (camFree || camSkipped(opt)) return false;
   return !camReady(opt) || (!ht.on && !ht.starting && !!ht.err);
 }
 

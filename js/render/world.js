@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import './light.js';
+import { heightAt } from '../core/levels.js';
+import { junctionHeight, profileLine, roadProfiles } from './road-height.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MODELS } from '../data/models.js';
 import { MODELS_TRAFFIC, MODELS_TRAFFIC_META } from '../data/models_traffic.js';
 import { Poly, TAU, bezQ, clamp, mulberry32 } from '../core/util.js';
 import { SIM } from '../core/state.js';
-import { RB, RB as STANDARD_RING, buildMap, realTown, sigState } from '../core/map.js';
+import { MAP, RB, RB as STANDARD_RING, buildMap, realTown, sigState } from '../core/map.js';
 import { CW } from '../core/carriageway.js';
 import { KERB, armKerb, cornerCurve, cornerFits, mouthExt } from '../core/kerbs.js';
 import { closureSigns } from '../core/closures.js';
@@ -48,13 +50,14 @@ function signFinder(kinds) {
 export class Batch {
   constructor(wear = null) {
     this.wear = wear;
+    this.height = null;
     this.pos = [];
     this.uv = [];
     this.idx = [];
     this.n = 0;
   }
   v(x, y, z, u, w) {
-    this.pos.push(x, y, z);
+    this.pos.push(x, this.height ? y + this.height(x, z) : y, z);
     this.uv.push(u || 0, w || 0);
     return this.n++;
   }
@@ -1366,6 +1369,20 @@ export function buildWorld(scene) {
   const poles = [];
   W3.poles = poles;
   const plates = [];
+  const plateGrid = new Map();
+  const PLATE_CELL = 40;
+  const plateCell = (x, z) => Math.floor(x / PLATE_CELL) + ',' + Math.floor(z / PLATE_CELL);
+  const platesNear = (x, z) => {
+    const out = [];
+    const i = Math.floor(x / PLATE_CELL);
+    const j = Math.floor(z / PLATE_CELL);
+    for (let di = -1; di <= 1; di++)
+      for (let dj = -1; dj <= 1; dj++) {
+        const cell = plateGrid.get(i + di + ',' + (j + dj));
+        if (cell) for (const q of cell) out.push(q);
+      }
+    return out;
+  };
   W3.signLog = [];
   W3.signStats = { moved: 0, blocked: 0 };
   const B2 = { ballast: new Batch(), steel: new Batch() };
@@ -1376,8 +1393,16 @@ export function buildWorld(scene) {
   const kerbJobs = [];
   const K = { walk: new Batch(), kerb: new Batch(), kerbV: new Batch(), bay: new Batch() };
 
-  for (const e of M.edgeList) {
-    if (e.lot) continue;
+  const profiles = roadProfiles(M);
+  const batches = Object.values(B);
+  const kerbs = Object.values(K);
+  for (const edge of M.edgeList) {
+    if (edge.lot) continue;
+    const profile = profiles?.get(edge);
+    const e = profile ? { ...edge, core: profileLine(edge, profile).slice(edge.trimA, edge.len - edge.trimB) } : edge;
+    const edgeHeight = profile ? (x, z) => heightAt(profile, edge.poly.project(x, z).s) : null;
+    if (profiles) for (const batch of batches) batch.height = edgeHeight;
+    const kerbJob = (job) => kerbJobs.push([edgeHeight, job]);
     const core = e.core;
     const hw = e.hw;
     const bat = surf(e);
@@ -1417,6 +1442,7 @@ export function buildWorld(scene) {
     if (e.cs) centreStrip(e);
     else if (e.center) dashes(B.white, core, e.mid || 0, 0.12, 0.02, e.town ? 3 : 4, e.town ? 6 : 8, 1, core.len - 1);
     laneDividers(B, e, core);
+    if (e.turns && e.lanes) turnArrows(e);
     if (e.edgeLine) {
       ribbon(B.white, core, -hw + 0.2, -hw + 0.34, 0.02);
       ribbon(B.white, core, hw - 0.34, hw - 0.2, 0.02);
@@ -1434,7 +1460,7 @@ export function buildWorld(scene) {
       for (const side of [1, -1]) {
         const bay = e.bay && e.bay.side === side ? e.bay : null;
         const o0 = side * hw;
-        const o1 = side * (hw + e.sw);
+        const o1 = side * (hw + (e.median && e.median.sd === side ? KERB_W : e.sw));
         const lo = Math.min(o0, o1);
         const hi = Math.max(o0, o1);
         if (!bay) {
@@ -1449,14 +1475,14 @@ export function buildWorld(scene) {
               }
             }
           }
-          kerbJobs.push(() => kerbSide(K, e, core, side, hw, lo, hi));
+          kerbJob(() => kerbSide(K, e, core, side, hw, lo, hi));
           continue;
         }
         const a = bay.s0 - e.trimA;
         const b = bay.s1 - e.trimA;
         const bw = 2.5 * side;
-        kerbJobs.push(() => baySideKerbs(K, e, core, side, hw, lo, hi, 0, a));
-        kerbJobs.push(() => baySideKerbs(K, e, core, side, hw, lo, hi, b, core.len));
+        kerbJob(() => baySideKerbs(K, e, core, side, hw, lo, hi, 0, a));
+        kerbJob(() => baySideKerbs(K, e, core, side, hw, lo, hi, b, core.len));
         const mid = core.slice(a, b);
         ribbon(B.bay, mid, Math.min(o0, o0 + bw), Math.max(o0, o0 + bw), 0.004);
         ribbon(B.walk, mid, Math.min(o0 + bw, o1 + bw), Math.max(o0 + bw, o1 + bw), 0.13);
@@ -1605,11 +1631,12 @@ export function buildWorld(scene) {
     if (e.kind === 'main')
       for (let q = 14, k = 0; q < core.len - 10; q += 32, k++) {
         const p = core.at(q);
-        const sd = k % 2 ? 1 : -1;
+        const sd = e.median ? -e.median.sd : k % 2 ? 1 : -1;
         const o = hw + (LAMP_PROPS ? 0.5 : e.sw - 0.3);
         poles.push({
           x: p.x - p.dz * sd * o,
           z: p.z + p.dx * sd * o,
+          y: profile ? heightAt(profile, e.trimA + q) : 0,
           h: 7.5,
           r: 2.2,
           lamp: Math.atan2(-p.dx * sd, p.dz * sd),
@@ -1619,6 +1646,10 @@ export function buildWorld(scene) {
 
   for (const n of M.nodeList) {
     if (n.type === 'portal' || n.type === 'rampend') continue;
+    if (profiles) {
+      const h = n.arms.some(({ e }) => profiles.has(e)) ? (x, z) => junctionHeight(n.arms, profiles, x, z) : null;
+      for (const batch of batches) batch.height = h;
+    }
     const bat = n.arms.every((a) => a.e.zone) ? B.zone : B.asph;
     if (n.type === 'deadend') {
       const a = n.arms[0];
@@ -1729,6 +1760,7 @@ export function buildWorld(scene) {
     fan(bat, n, pts, 0.0005);
   }
 
+  if (profiles) for (const batch of batches) batch.height = null;
   if (!M.info.city) buildAutobahn(B);
   placeSigns();
   buildSignals();
@@ -1804,7 +1836,7 @@ export function buildWorld(scene) {
   }
   W3.train.visible = false;
   scene.add(W3.train);
-  W3.lamps = poles.filter((p) => p.lamp != null).map((p) => ({ x: p.x, z: p.z, h: p.lamp }));
+  W3.lamps = poles.filter((p) => p.lamp != null).map((p) => ({ x: p.x, z: p.z, y: p.y, h: p.lamp }));
   if (LAMP_PROPS) poles.splice(0, poles.length, ...poles.filter((p) => p.lamp == null));
   {
     const heads = new Batch();
@@ -1917,14 +1949,17 @@ export function buildWorld(scene) {
   );
   const d = new THREE.Object3D();
   poles.forEach((p, i) => {
-    d.position.set(p.x, 0, p.z);
+    d.position.set(p.x, p.y || 0, p.z);
     d.scale.set(p.r || 1, p.h, p.r || 1);
     d.updateMatrix();
     poleM.setMatrixAt(i, d.matrix);
   });
   scene.add(poleM);
   if (!M.info.city) buildScenery(scene);
-  for (const job of kerbJobs) job();
+  for (const [height, job] of kerbJobs) {
+    if (profiles) for (const batch of kerbs) batch.height = height;
+    job();
+  }
   add(K.bay, bayMat);
   add(K.walk, walkMat);
   add(K.kerb, kerbMat);
@@ -1946,6 +1981,19 @@ export function buildWorld(scene) {
     } else quad([0, -0.09, 0, 0.09, 2.3, 0.09, 2.3, -0.09]);
     if (/L/.test(kind)) side(-1, kind === 'L' ? 2.1 : 1.3);
     if (/R/.test(kind)) side(1, kind === 'R' ? 2.1 : 1.3);
+  }
+  function turnArrows(e) {
+    e.lanes.forEach((list, idx) => {
+      const spec = e.turns[idx];
+      if (!spec || spec.length !== list.length || spec.every((t) => t === 'S')) return;
+      list.forEach((ln, k) => {
+        for (const d of [6, 24, 48]) {
+          if (d > ln.len - 8 || (d === 48 && ln.len < 90)) continue;
+          const p = ln.at(ln.len - d);
+          laneArrow(p.x, p.z, p.dx, p.dz, spec[k]);
+        }
+      });
+    });
   }
   function centreStrip(e) {
     const core = e.core;
@@ -2008,7 +2056,7 @@ export function buildWorld(scene) {
       ribbon(B.walk, sl.slice(0.3, sl.len - 0.3), -c2 + 0.45, c2 - 0.45, 0.145);
     }
   }
-  function addSign(type, x, z, h, size, height, noPole) {
+  function addSign(type, x, z, h, size, height, noPole, baseY = 0) {
     if (PIC_ONLY.test(type) && !SIGN_PICS[type]) return 0;
     const s = signs[type] || (signs[type] = { art: signCanvas(type), q: [] });
     const w = size * (s.art.big ? 1.5 : 1);
@@ -2017,10 +2065,15 @@ export function buildWorld(scene) {
     const tz = Math.sin(h);
     const rx = (-tz * w) / 2;
     const rz = (tx * w) / 2;
-    s.q.push([x - rx, height - hh, z - rz, x + rx, z + rz, height + hh, tx * 0.03, tz * 0.03]);
-    if (!noPole) poles.push({ x: x + tx * 0.05, z: z + tz * 0.05, h: height });
+    s.q.push([x - rx, height + baseY - hh, z - rz, x + rx, z + rz, height + baseY + hh, tx * 0.03, tz * 0.03]);
+    if (!noPole) poles.push({ x: x + tx * 0.05, z: z + tz * 0.05, y: baseY, h: height });
     W3.signLog.push({ type, x, z, h, height, w, pole: !noPole });
-    plates.push({ x, z, h, lo: height - hh, hi: height + hh, w });
+    const plate = { x, z, h, lo: height - hh, hi: height + hh, w };
+    plates.push(plate);
+    const key = plateCell(x, z);
+    const cell = plateGrid.get(key);
+    if (cell) cell.push(plate);
+    else plateGrid.set(key, [plate]);
     return hh * 2;
   }
   function signView(A, B) {
@@ -2104,19 +2157,21 @@ export function buildWorld(scene) {
         left,
       }));
       const hid = posters.some((B) => Math.hypot(B.x - pos.x, B.z - pos.z) < 1.5 || mine.some((A) => !signView(A, B)));
-      if (!hid && !plates.some((B) => mine.some((A) => !signView(A, B) || !signView(B, A)))) {
+      if (!hid && !platesNear(pos.x, pos.z).some((B) => mine.some((A) => !signView(A, B) || !signView(B, A)))) {
         if (k) W3.signStats.moved++;
         break;
       }
       if (k === 4) W3.signStats.blocked++;
     }
+    const profile = profiles?.get(M.edges[e.id]);
+    const baseY = profile ? heightAt(profile, e.poly.project(pos.x, pos.z).s) : 0;
     if (!Array.isArray(type)) {
-      addSign(type, pos.x, pos.z, pos.h, sz, y0);
+      addSign(type, pos.x, pos.z, pos.h, sz, y0, false, baseY);
       plates[plates.length - 1].left = left;
       return;
     }
     parts.forEach((q, k) => {
-      addSign(q.t, pos.x, pos.z, pos.h, sz, q.y, k > 0);
+      addSign(q.t, pos.x, pos.z, pos.h, sz, q.y, k > 0, baseY);
       plates[plates.length - 1].left = left;
     });
   }
@@ -2130,13 +2185,39 @@ export function buildWorld(scene) {
       slots[k] = v + 7;
       return Math.min(v, e.core.len * 0.45);
     };
-    const zl = (e) => e.zone || e.vb;
+    const city = M.info.city;
+    const zl = (e) => (e.zone30 !== undefined ? e.zone30 : e.zone) || e.vb;
+    const live = (o) => !o.e.lot && !o.e.dead;
+    const realOn = (e) =>
+      (e.msigns || []).map((m) => {
+        const flip = m.fa !== e.a;
+        return { ...m, s: (flip ? 1 - m.at : m.at) * e.len, dir: flip ? -m.dir : m.dir, src: m };
+      });
+    const realOw = new Set();
+    for (const e of M.edgeList)
+      for (const m of realOn(e)) {
+        if (!m.draw || !/^ow_/.test(m.code)) continue;
+        const n = m.node && M.nodes[m.node];
+        const o = n && n.armOf && n.armOf[m.arm];
+        const ok =
+          o &&
+          o.canIn &&
+          n.arms.some((a) => {
+            if (a === o || !a.e.oneway || !a.canOut) return false;
+            const cr = -o.d.x * a.d.z + o.d.z * a.d.x;
+            return Math.abs(cr) >= 0.5 && cr > 0 === (m.code === 'ow_r');
+          });
+        m.src.draw = !!ok;
+        if (ok) realOw.add(n.id + '|' + o.e.id);
+      }
     for (const n of M.nodeList) {
       if (n.type === 'rampend') continue;
       for (const a of n.arms) {
         const e = a.e;
         const others = n.arms.filter((o) => o !== a);
-        const oz = others.some((o) => !zl(o.e));
+        const oz = city ? others.some((o) => !zl(o.e) && live(o) && o.canIn) : others.some((o) => !zl(o.e));
+        const zx = city ? others.some((o) => !zl(o.e) && live(o) && o.canOut) : oz;
+        const bs = e.fstr ? others.some((o) => !o.e.fstr && live(o)) : false;
         const E = (t, d) => edgeSign(e, a.outIdx, d == null ? slot(e, a.outIdx, false) : d, false, t);
         const A = (t, d) => edgeSign(e, a.inIdx, d == null ? slot(e, a.inIdx, true) : d, true, t);
         if (e.lot) {
@@ -2149,8 +2230,8 @@ export function buildWorld(scene) {
             E(['z30']);
             if (e.oneway) edgeSign(e, a.outIdx, 5, false, ['z30'], 0, 0, 0, true);
           }
-          if (!e.zone && !e.vb) {
-            const diff = others.some((o) => o.e.limit !== e.limit || o.e.zone);
+          if (!zl(e) && !e.fstr) {
+            const diff = others.some((o) => o.e.limit !== e.limit || zl(o.e));
             if (e.school) {
               E(['kinder', 'zz:Schule']);
               E(['l30', 'zz:Mo-Fr|7-17 h']);
@@ -2159,7 +2240,7 @@ export function buildWorld(scene) {
               E(['l30'], d);
               edgeSign(e, a.outIdx, d, false, ['l30'], 0, 0, 0, true);
             } else if (e.town && e.limit === 50) {
-              if (others.some((o) => !o.e.zone && !o.e.vb && o.e.town && o.e.limit < 50)) E(['l50']);
+              if (others.some((o) => !zl(o.e) && o.e.town && o.e.limit < 50)) E(['l50']);
             } else if (diff && !(e.limit === 100 && !others.some((o) => o.e.limit === 70))) {
               E('l' + e.limit, 7);
               if (e.cs) edgeSign(e, a.outIdx, 7, false, 'l' + e.limit, 0, 0, 0, true);
@@ -2171,14 +2252,13 @@ export function buildWorld(scene) {
             E(t, d);
             if (!e.town) edgeSign(e, a.outIdx, d, false, t, 0, 0, 0, true);
             if (e.cond.when === 'wet') E(['slip', 'zz:@wet']);
-          } else if (e.town && !e.zone && !e.vb && others.some((o) => o.e.cond && o.e.cond.v < e.limit))
-            E(['l' + e.limit]);
+          } else if (e.town && !zl(e) && others.some((o) => o.e.cond && o.e.cond.v < e.limit)) E(['l' + e.limit]);
           if ((e.town || e.zone) && n.type !== 'portal')
             edgeSign(e, a.outIdx, 0.8, false, 'sn:' + streetName(e, M.seed), 0.95, 2.7);
           if (e.kind === 'main' && NR() < 0.35) E(['parkhaus', 'zz:→ 300 m']);
           if (e.kind === 'zone' && !e.vb && NR() < 0.12) E(['kinder']);
           if (e.kind === 'land' && !e.cond && NR() < 0.5) E(NR() < 0.5 ? ['wild'] : ['bumps', 'zz:Straßenschäden'], 40);
-          if (e.bikeStreet) E(['fstr', 'zz:Kfz frei']);
+          if (e.bikeStreet || bs) E(['fstr', 'zz:Kfz frei']);
           if (e.dead) E(['sack'], 3);
           if (n.type === 'prio' && n.prio.includes(e.id) && !e.town) E('prio', 12);
           if (e.bike) E('bike', 18);
@@ -2187,7 +2267,7 @@ export function buildWorld(scene) {
           if (e.id === 'r1') edgeSign(e, 0, 14, false, 'ab', 0.8, 2.4);
           if (e.oneway && e.kind !== 'ramp')
             for (const o of others)
-              if (o.canIn) {
+              if (o.canIn && !realOw.has(n.id + '|' + o.e.id)) {
                 const f = { x: -o.d.x, z: -o.d.z };
                 const cr = f.x * a.d.z - f.z * a.d.x;
                 if (Math.abs(cr) < 0.5) continue;
@@ -2227,29 +2307,57 @@ export function buildWorld(scene) {
             }
             return 'zz1002:' + code;
           };
-          const side = n.type === 'prio' && !n.quiet && !n.prio.includes(e.id);
-          if (n.stop.includes(e.id)) A(n.bend ? ['stop', zz()] : ['stop'], 1.2);
+          const real = !!(n.signed && e.realAt && e.realAt.includes(n.id));
+          const side = n.type === 'prio' && !n.quiet && !n.prio.includes(e.id) && !real;
+          if (n.stop.includes(e.id) && !real) A(n.bend ? ['stop', zz()] : ['stop'], 1.2);
           else if (side) A(n.bend ? ['yield', zz()] : ['yield'], 1.2);
           else if (n.type === 'roundabout') A(['yield', 'round'], 1.2);
           else if (n.type === 'light') A([n.groups[0].includes(e.id) ? 'prio' : 'yield'], 3.4);
-          if (n.type === 'prio' && !n.quiet && n.prio.includes(e.id) && e.town)
+          if (n.type === 'prio' && !n.quiet && n.prio.includes(e.id) && e.town && !real)
             A(n.bend ? ['prio', zz()] : [e.kind === 'main' ? 'prio' : 'vorfahrt'], 16);
           if (n.gp === e.id) edgeSign(e, a.inIdx, 0.4, true, 'gp', 0.45, 2.2, 0.35);
           if (n.type === 'light' && e.kind === 'land') A(['signals'], 140);
           if (e.vb) A(['vbend'], 4);
-          else if (zl(e) && oz) A(['z30end']);
-          if (e.bikeStreet) A(['fstrend']);
+          else if (zl(e) && zx) A(['z30end']);
+          if (e.bikeStreet || bs) A(['fstrend']);
           if (!e.town && e.kind !== 'ramp' && others.some((o) => o.e.town))
             edgeSign(e, a.inIdx, 4, true, 'ortA', 0.95, 1.9, 0.4);
           if (e.id === 'r2') edgeSign(e, 0, 30, true, 'abend', 0.8, 2.4);
         }
-        if (e.oneway && e.kind !== 'ramp' && a.end === 1 && n.type !== 'portal') {
+        if (
+          e.oneway &&
+          e.kind !== 'ramp' &&
+          a.end === 1 &&
+          n.type !== 'portal' &&
+          !realOn(e).some((m) => m.draw && m.code === 'noentry' && m.s > e.len - 40)
+        ) {
           const t = e.cf ? ['noentry', 'zz:@bike'] : ['noentry'];
           edgeSign(e, 1, 1.5, false, t);
           edgeSign(e, 1, 1.5, false, t, 0, 0, 0, true);
         }
       }
     }
+    W3.realSigns = { drawn: 0, hidden: 0 };
+    for (const e of M.edgeList)
+      for (const m of realOn(e)) {
+        if (!m.draw) {
+          W3.realSigns.hidden++;
+          continue;
+        }
+        const idx = m.dir > 0 ? 0 : 1;
+        edgeSign(
+          e,
+          idx,
+          idx === 0 ? m.s - e.trimA : e.trimA + e.core.len - m.s,
+          false,
+          [m.code],
+          0,
+          0,
+          0,
+          m.side < 0 && !!e.oneway,
+        );
+        W3.realSigns.drawn++;
+      }
     for (const e of M.edgeList) {
       if (e.id === 'n1') edgeSign(e, 0, 30, true, 'dirS:Altdorf', 1.0, 2.3);
       {
@@ -2335,7 +2443,16 @@ export function buildWorld(scene) {
     });
     for (const n of M.nodeList)
       if (n.type === 'light') {
-        const S = { n, A: mats(), B: mats(), C: mats(), R: mats(), left: null, right: (n.rarr || [])[0] || null };
+        const S = {
+          n,
+          A: mats(),
+          B: mats(),
+          C: mats(),
+          R: mats(),
+          I: n.pairIn ? mats() : null,
+          left: null,
+          right: (n.rarr || [])[0] || null,
+        };
         W3.sigs.push(S);
         for (const a of n.arms)
           if (a.canIn) {
@@ -2343,6 +2460,7 @@ export function buildWorld(scene) {
             const ln = e.lane[a.inIdx];
             const p = ln.at(ln.len);
             const main = n.groups[0].includes(e.id);
+            const own = e.id === n.pairIn ? S.I : main ? S.A : S.C;
             const h = Math.atan2(p.dz, p.dx);
             const lc = e.oneway ? 0 : e.cs / 2 + e.lw / 2;
             if (a.appr) S.left = e.id;
@@ -2350,7 +2468,9 @@ export function buildWorld(scene) {
               const x = p.x - p.dz * lat + p.dx * (fwd || 0.6);
               const z = p.z + p.dx * lat + p.dz * (fwd || 0.6);
               const o = new THREE.Group();
-              o.position.set(x, 0, z);
+              const profile = profiles?.get(e);
+              const y = profile ? heightAt(profile, e.poly.project(x, z).s) : 0;
+              o.position.set(x, y, z);
               o.rotation.y = -h;
               const bx = new THREE.Mesh(box, dark);
               bx.position.y = hgt;
@@ -2362,14 +2482,14 @@ export function buildWorld(scene) {
                 o.add(l);
               });
               grp.add(o);
-              poles.push({ x, z, h: hgt - 0.4, r: 1.6 });
+              poles.push({ x, z, y, h: hgt - 0.4, r: 1.6 });
             };
-            head(e.hw + 0.9 - lc, 2.9, main ? S.A : S.C);
+            head(e.hw + 0.9 - lc, 2.9, own);
             if (!main && n.rarr && n.rarr.includes(e.id)) head(e.hw + 0.9 - lc, 4.1, S.R, 'right');
             if (a.appr) {
               head(-lc - e.hw - 0.9, 2.9, S.B, true);
               head(-lc - e.hw - 0.9, 4.1, S.B, true);
-            } else head(-lc - e.hw - 0.9, 2.9, main ? S.A : S.C);
+            } else head(-lc - e.hw - 0.9, 2.9, own);
           }
       }
     W3.sigGroup = grp;
@@ -2387,17 +2507,24 @@ export function updateSignals(t, at = null, reach = Infinity) {
   W3.train.position.set(TR.train.x, 0, TR.train.z);
   for (const S of W3.sigs) {
     if (at && (S.n.x - at.x) ** 2 + (S.n.z - at.z) ** 2 > r2) continue;
-    for (const g of ['A', 'B', 'C', 'R']) {
-      if (g === 'R' && !S.right) continue;
+    for (const g of ['A', 'B', 'C', 'R', 'I']) {
+      if ((g === 'R' && !S.right) || (g === 'I' && !S.n.pairIn)) continue;
       const n = S.n;
       const st =
         g === 'A'
-          ? sigState(n, n.groups[0][0], t, 'straight')
+          ? sigState(
+              n,
+              n.groups[0].find((id) => id !== n.pairIn),
+              t,
+              'straight',
+            )
           : g === 'B'
             ? sigState(n, S.left || n.groups[0][0], t, 'left')
             : g === 'R'
               ? sigState(n, S.right, t, 'right')
-              : sigState(n, '-', t);
+              : g === 'I'
+                ? sigState(n, n.pairIn, t, 'straight')
+                : sigState(n, '-', t);
       const m = S[g];
       m.r.color.setHex(st === 'r' || st === 'ry' ? 0xff2a1f : 0x3a0806);
       m.y.color.setHex(st === 'y' || st === 'ry' ? 0xffc21a : 0x3a2c05);
@@ -2524,7 +2651,7 @@ export function loadModels(done, onItem) {
     })),
   ];
   const town = realTown();
-  if (town && REAL_BUILDINGS[town.id])
+  if (town && REAL_BUILDINGS[town.id] && !MAP.city)
     jobs.push({
       size: 400000,
       run: (fin) =>
@@ -2646,7 +2773,17 @@ function vehInitBox(scene) {
     if (m !== VR.glass && m !== VR.wheel) for (let i = 0; i < m.count; i++) m.setColorAt(i, VR.col);
   }
 }
+function vehicleHeight(v, profiles) {
+  if (!profiles) return 0;
+  if (v.conn?.node) return junctionHeight(v.conn.node.arms, profiles, v.x, v.z);
+  const e = v.ab ? CW.edgeAt?.(v.s) : v.e || v.heightEdge;
+  const profile = profiles.get(e);
+  return profile ? heightAt(profile, e.poly.project(v.x, v.z).s) : 0;
+}
+
 function vehSyncBox(time) {
+  const profiles = roadProfiles(MAP);
+  let baseY = 0;
   const d = VR.d;
   const col = VR.col;
   const n = { body: 0, box: 0, lamp: 0, wheel: 0 };
@@ -2654,7 +2791,7 @@ function vehSyncBox(time) {
   const part = (mesh, i, v, ox, oy, oz, sx, sy, sz, hex) => {
     const c = Math.cos(v.h);
     const s = Math.sin(v.h);
-    d.position.set(v.x + c * ox - s * oz, oy, v.z + s * ox + c * oz);
+    d.position.set(v.x + c * ox - s * oz, oy + baseY, v.z + s * ox + c * oz);
     d.rotation.y = -v.h;
     d.scale.set(sx, sy, sz);
     d.updateMatrix();
@@ -2667,6 +2804,7 @@ function vehSyncBox(time) {
         part(VR.wheel, n.wheel++, v, x, r, sd * (v.wid / 2 - w / 2 - (v.type === 'car' ? 0.015 : 0)), r * 2, r * 2, w);
   };
   const one = (v) => {
+    baseY = vehicleHeight(v, profiles);
     if (n.body >= VR.max || n.box >= VR.max * 3 - 8 || n.lamp >= VR.max * 8 - 10 || n.wheel >= VR.max * 6 - 8) return;
     const L = v.len;
     const Wd = v.wid;
@@ -3001,6 +3139,8 @@ export function vehSync(time) {
     vehSyncBox(time);
     return;
   }
+  const profiles = roadProfiles(MAP);
+  let baseY = 0;
   const d = VR.d;
   const col = VR.col;
   const M = VR.meta;
@@ -3019,7 +3159,7 @@ export function vehSync(time) {
   const place = (v, ox, oy, oz, sx, sy, sz, ry, rz) => {
     const c = Math.cos(v.h);
     const s = Math.sin(v.h);
-    d.position.set(v.x + c * ox - s * oz, oy, v.z + s * ox + c * oz);
+    d.position.set(v.x + c * ox - s * oz, oy + baseY, v.z + s * ox + c * oz);
     d.rotation.set(0, -v.h + (ry || 0), rz || 0);
     d.scale.set(sx, sy, sz);
     d.updateMatrix();
@@ -3098,6 +3238,7 @@ export function vehSync(time) {
     }
   };
   const one = (v) => {
+    baseY = vehicleHeight(v, profiles);
     const far = (v.x - px) * (v.x - px) + (v.z - pz) * (v.z - pz) > VEH_LOD2;
     if (v.type === 'car' || v.type === 'truck' || v.type === 'bus')
       v._wr = ((v._wr || 0) + (v.v * dt) / (v.type === 'car' ? 0.32 : 0.5)) % (Math.PI * 2);

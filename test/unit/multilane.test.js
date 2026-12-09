@@ -74,6 +74,8 @@ test('the whole city of Offenbach has streets with two lanes per direction, and 
   const lefts = turns.filter((t) => t.c.turn === 'left' && !t.c.appr);
   assert.ok(lefts.length > 3, 'too few left turns from a multi-lane approach: ' + lefts.length);
   for (const { c, lanes } of lefts) {
+    const spec = c.in.turns && c.in.turns[c.inIdx];
+    if (spec && spec.length === lanes.length && !spec[lanes.length - 1].includes('L')) continue;
     assert.ok(c.lead, c.id + ': no path into the left lane');
     const end = c.lead.at(c.lead.len);
     const left = lanes[lanes.length - 1];

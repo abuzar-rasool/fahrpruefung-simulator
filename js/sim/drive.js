@@ -1,6 +1,7 @@
 import { busEmit } from '../core/events.js';
 import { MAP, START, buildMap } from '../core/map.js';
 import { CW, entryS } from '../core/carriageway.js';
+import { useAutobahn } from '../core/autobahn.js';
 import { SIM } from '../core/state.js';
 import { rollConditions } from '../core/conditions.js';
 import { clamp, hyp, ms } from '../core/util.js';
@@ -37,6 +38,7 @@ function clearAround(x, z, r) {
 
 export function startSimDrive(mode, keepConditions = false) {
   buildMap();
+  if (MAP.ab) useAutobahn(MAP, 'main');
   if (MAP.info.city) for (const st of MAP.route) if (MAP.nodes[st.node]) liveCorners(MAP.nodes[st.node]);
   if (!keepConditions) rollConditions();
   TR.density = +SIM.cond.dens;

@@ -5,18 +5,18 @@ import { SIM } from '../core/state.js';
 import { INPUT } from '../input/controls.js';
 import { P } from '../sim/player.js';
 import { startSimDrive } from '../sim/drive.js';
-import { HT, HT_CFG, HT_TGT, htCalibrate, htMode, htRecSave, htStart } from '../input/headtrack.js';
+import { HT, HT_CFG, HT_TGT, htCalibrate, htMode, htRecSave, htStart, htStop } from '../input/headtrack.js';
 import { lookStep } from '../input/look.js';
 import { audio } from '../audio/sound.js';
 import { uiMusic, uiSfx } from '../audio/uisfx.js';
 import { $, $$, $1, bi, tx } from './dom.js';
-import { camApply, keyLabel, saveOpt } from './settings.js';
+import { camApply, keyLabel, renderKeys, saveOpt } from './settings.js';
 import { camViewShow } from './camview.js';
 import { camera, cockpit } from '../render/view.js';
 import { APP } from './actions.js';
 import { busEmit, busOn } from '../core/events.js';
 import { coachBind } from './coach.js';
-import { camNeeded, camReady, driveGate, faceGuardNext, faceGuardOn, faceSeen } from './camrules.js';
+import { camNeeded, camReady, camSkipped, driveGate, faceGuardNext, faceGuardOn, faceSeen } from './camrules.js';
 import { EX } from '../sim/examiner.js';
 
 export const OB = {
@@ -104,6 +104,22 @@ const KEY_STEPS = [
 ];
 const STEP_OF = { hello: 'hello', why: 'cam', load: 'cam', err: 'cam', prev: 'cam', try: 'cam', keys: 'keys' };
 
+export function lookKeysApply() {
+  const keys = CAM_FREE || camSkipped(SIM.opt);
+  document.documentElement.classList.toggle('camOnly', !keys);
+  if (INPUT.lookKeys === keys) return;
+  INPUT.lookKeys = keys;
+  renderKeys();
+}
+function obNoCam() {
+  SIM.opt.cam = false;
+  SIM.opt.htSetup = 'skip';
+  saveOpt();
+  htStop();
+  lookKeysApply();
+  uiSfx('confirm');
+  obNext();
+}
 const consentPending = () => !$('consent').hidden;
 function obPlan() {
   const plan = [];
@@ -421,6 +437,7 @@ function obTryStart() {
 function obTryDone() {
   SIM.opt.htSetup = 'done';
   saveOpt();
+  lookKeysApply();
   busEmit('htSetupDone', {
     guided_looks_completed: (OB.tOk || []).filter(Boolean).length,
     head_tracking_mode: htMode(),
@@ -681,6 +698,8 @@ export function obBind() {
   $('bObHello').onclick = obHelloDone;
   $('bObAllow').onclick = obAllow;
   $('bObRetry').onclick = obAllow;
+  $('bObNoCam').onclick = obNoCam;
+  $('bObNoCam2').onclick = obNoCam;
   $('bObCal').onclick = obTryStart;
   $('bObSkipTry').onclick = obTrySkip;
   $('bObGo').onclick = obKeysDone;
