@@ -391,7 +391,9 @@ test('an emergency vehicle pulls back in only with half the speedometer in metre
   TR.player = null;
 });
 
+let leftTurn = null;
 function leftTurnAtLight() {
+  if (leftTurn) return leftTurn;
   for (const seed of [4, 1]) {
     useCity(seed);
     TR.veh.length = 0;
@@ -413,7 +415,8 @@ function leftTurnAtLight() {
         }
         let amberEnd = amber;
         while (sigState(n, c.in.id, amberEnd, 'left') === 'y') amberEnd += 0.05;
-        return { n, c, o, across, amber, amberEnd, green };
+        leftTurn = { n, c, o, across, amber, amberEnd, green };
+        return leftTurn;
       }
     }
   }
