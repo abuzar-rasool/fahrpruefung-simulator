@@ -17,6 +17,8 @@ import {
   tileParts,
   vertexNormals,
 } from '../../js/render/stream-mesh.js';
+import { bridgeInstances } from '../../js/render/bridges.js';
+import { cutGround, tunnelCuts } from '../../js/render/tunnel-ground.js';
 import { STREAM_RANGE } from '../../js/render/stream.js';
 import { driveways } from '../../js/render/stream-detail.js';
 import { Poly } from '../../js/core/util.js';
@@ -185,4 +187,83 @@ test('in city mode the streamer reads the driven road: widths, eased lines and t
     assert.equal(recs.nodes[r.a].x, e.na.x);
   });
   assert.ok(recs.nodes.every((n) => n.arms.length > 0));
+});
+
+test('city ramps continue across an edge boundary and leave a crossing road at ground level', () => {
+  const node = (id, x, z) => ({ id, x, z, arms: [] });
+  const a = node('a', 0, 100);
+  const b = node('b', 140, 100);
+  const c = node('c', 350, 100);
+  const d = node('d', 90, 0);
+  const f = node('f', 90, 220);
+  const edge = (na, nb, levels = undefined) => {
+    const poly = new Poly([na, nb]);
+    const e = { na, nb, poly, len: poly.len, levels, kind: 'land', hw: 4, sw: 1.5, lw: 3, edgeLine: true };
+    na.arms.push({ e, end: 0 });
+    nb.arms.push({ e, end: 1 });
+    return e;
+  };
+  const top = edge(a, b, [[10, 130, 1]]);
+  const next = edge(b, c);
+  const lower = edge(d, f);
+  const map = { info: { city: true }, edgeList: [top, next, lower], nodeList: [a, b, c, d, f] };
+  const { roads, nodes } = mapRoads(map);
+  const boundary = roads[0].pts.at(-1).y;
+  assert.ok(boundary > 6 && boundary < 6.5);
+  assert.equal(roads[1].pts[0].y, boundary);
+  assert.equal(roads[1].pts.at(-1).y, 0);
+  assert.equal(roads[2].pts[0].y, undefined);
+  const keys = roadIndex(roads, nodes).get('0,0');
+  const tile = meshTile({ i: 0, j: 0, keys, roads, nodes, parts: [], detail: true });
+  const ys = (mesh) => [...mesh.pos].filter((_, i) => i % 3 === 1);
+  const near = (mat) => ys(tile.meshes.find((m) => m.mat === mat));
+  for (const [mat, topY] of [
+    ['asph', 6.5],
+    ['walk', 6.63],
+    ['white', 6.52],
+    ['kerb', 6.635],
+  ]) {
+    assert.ok(
+      near(mat).some((y) => Math.abs(y - topY) < 0.001),
+      mat,
+    );
+  }
+  assert.ok(near('asph').includes(0));
+  assert.ok(near('plain').includes(5.5));
+  assert.ok(ys(tile.shell).includes(6.5));
+  assert.ok(ys(tile.shell).includes(5.5));
+  const instances = [...bridgeInstances(roads, roadIndex(roads, nodes), 256).values()].flat();
+  assert.ok(instances.some((box) => box[5] === 0.9));
+  const piers = instances.filter((box) => box[5] > 1);
+  assert.ok(piers.length >= 2);
+  assert.ok(piers.every(([x]) => Math.abs(x - 90) > 4));
+  map.info.city = false;
+  assert.ok(mapRoads(map).roads.every((r) => !r.sections && r.pts.every((p) => p.y === undefined)));
+});
+
+test('open tunnel approaches cut the ground and the covered stretch keeps its roof', () => {
+  const square = (x0, x1) => [
+    [x0, 0],
+    [x1, 0],
+    [x1, 8],
+    [x0, 8],
+  ];
+  const section = (start, end, level) => ({ level, ring: square(start, end).map(([x, z]) => [x, -6.5, z]) });
+  const cuts = tunnelCuts([{ sections: [section(0, 10, 0), section(10, 30, -1), section(30, 40, 0)] }]);
+  assert.equal(cuts.length, 2);
+  assert.deepEqual(cutGround(square(1, 9), cuts), []);
+  const roof = square(11, 29);
+  assert.deepEqual(cutGround(roof, cuts), [roof]);
+  const area = (p) =>
+    Math.abs(
+      p.reduce((a, [x, z], i) => {
+        const q = p[(i + 1) % p.length];
+        return a + x * q[1] - z * q[0];
+      }, 0),
+    ) / 2;
+  const left = cutGround(square(-5, 45), cuts);
+  assert.equal(
+    left.reduce((n, p) => n + area(p), 0),
+    (50 - 20) * 8,
+  );
 });
