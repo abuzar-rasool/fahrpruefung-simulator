@@ -622,7 +622,7 @@ function realLayout(T, seed, h) {
   const city = !T.link;
   const { R, rr, ch, shuf, N, E } = h;
   const F = mulberry32(hashText(T.id));
-  const list = T.edges.map((e, i) => ({ id: 'q' + i, i, e }));
+  const list = T.edges.map((e, i) => ({ id: 'q' + i, i, e })).filter(({ e }) => e);
   const used = new Set(list.flatMap(({ e }) => [e[0], e[1]]));
   T.nodes.forEach(([x, z, f], i) => {
     const tag = city ? { real: true } : null;
@@ -740,7 +740,7 @@ function realLayout(T, seed, h) {
     .sort((a, b) => hyp(emid(a).x - sm.x, emid(a).z - sm.z) - hyp(emid(b).x - sm.x, emid(b).z - sm.z))[
     Math.floor(R() * 6)
   ];
-  parkE.res = 'park';
+  if (parkE) parkE.res = 'park';
   const oneways = M.edgeList.filter(
     (e) => /^q/.test(e.id) && e.oneway && e.kind === 'zone' && !e.dead && (!city || (shapeLen(e) > 60 && inRegion(e))),
   );
@@ -824,7 +824,7 @@ function realLayout(T, seed, h) {
   startE.bay = { s0: startS - 10, s1: startS + 10, side: 1 };
   START.edge = startE.id;
   START.s = startS;
-  {
+  if (parkE) {
     const s0 = mid(parkE) - 10;
     parkE.bay = {
       s0,
@@ -835,8 +835,8 @@ function realLayout(T, seed, h) {
   }
   M.role = {
     start: startE.id,
-    park: parkE.id,
-    gb: (gbE || parkE).id,
+    park: parkE && parkE.id,
+    gb: (gbE || parkE || {}).id,
     siren: city ? null : 'l2',
     sirenDir: 1,
     exitIn: into ? { id: into.id, i: into.b === 'Q' + T.exit ? 0 : 1 } : null,
@@ -1106,6 +1106,17 @@ export function buildMap() {
       break;
     }
   }
+  return M;
+}
+export function buildPieceMap(seed) {
+  const M = MAP;
+  const town = realTown();
+  M.seed = seed;
+  M.built = false;
+  if (!(generateMap(seed, 0) && buildGraph() && roadsAbove(M))) return null;
+  planKerbs(M, cornerSites(M), START);
+  M.builtSeed = M.seed;
+  M.builtKey = M.seed + '|' + (styleChoice() || 'auto') + '|' + town.id + (M.cityOnly ? '|city' : '|cityab');
   return M;
 }
 const CORE_MIN = 6;

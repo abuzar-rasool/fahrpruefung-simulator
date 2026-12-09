@@ -396,9 +396,102 @@ function cornerWheels(n, i, tries, wheels) {
 }
 
 const FITS = new WeakMap();
+const PRE = { table: null, hits: 0, misses: 0 };
+export const FIT_TABLE = PRE;
+export function useFitTable(table) {
+  PRE.table = table && table.v === FIT_VERSION ? table : null;
+  PRE.hits = 0;
+  PRE.misses = 0;
+}
+const FIT_VERSION = (() => {
+  const s = JSON.stringify([CORNER_FIT, DESIGN_CAR, SWEEP, FIT_STEPS.length]);
+  return hashMix(2166136261, s).toString(36);
+})();
+function hashMix(h, s) {
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+function polyKey(h, poly) {
+  if (!poly) return hashMix(h, '-');
+  let out = h;
+  for (const q of poly.p) out = hashMix(out, q.x.toFixed(4) + ',' + q.z.toFixed(4) + ';');
+  return out;
+}
+const KEY_REACH = 25;
+const keyOf = (list) => list.map((v) => (typeof v === 'number' ? v.toFixed(4) : String(v))).join('|');
+export function fitKey(n) {
+  let h = hashMix(2166136261, keyOf([n.type, !!n.real, n.x, n.z, n.arms.length, (n.conns || []).length]));
+  for (const a of n.arms) {
+    const e = a.e;
+    const at = a.end === 0 ? e.trimA : e.len - e.trimB;
+    h = hashMix(h, keyOf([e.id, a.end, e.hw, e.sw, a.end === 0 ? e.trimA : e.trimB, a.d.x, a.d.z, a.ang, laneRoom(e)]));
+    h = polyKey(h, e.poly.slice(Math.max(0, at - KEY_REACH), Math.min(e.len, at + KEY_REACH)));
+    for (const ln of e.lane || []) {
+      if (!ln) continue;
+      const head =
+        hyp(ln.p[0].x - n.x, ln.p[0].z - n.z) < hyp(ln.p[ln.p.length - 1].x - n.x, ln.p[ln.p.length - 1].z - n.z);
+      h = polyKey(
+        h,
+        head ? ln.slice(0, Math.min(ln.len, KEY_REACH)) : ln.slice(Math.max(0, ln.len - KEY_REACH), ln.len),
+      );
+    }
+  }
+  for (const c of n.conns || []) {
+    h = hashMix(h, keyOf([c.bike ? 1 : 0, c.inIdx, c.outIdx, c.in && c.in.id, c.out && c.out.id]));
+    h = polyKey(h, c.poly);
+    if (c.appr) h = polyKey(h, c.appr);
+  }
+  return h.toString(36);
+}
+export function fitCode(n) {
+  const fits = cornerFits(n);
+  const out = [];
+  fits.forEach((f, i) => {
+    if (f === NO_FIT) return;
+    const step = FIT_STEPS.findIndex((q) => q.ea === f.ea && q.eb === f.eb && q.push === f.push);
+    const a = n.arms[i];
+    ARM_FIT.delete(a);
+    const ways = outward(n, a, n.arms[(i + 1) % n.arms.length]);
+    ARM_FIT.set(a, f);
+    const way = ways.findIndex((w) => w.x === f.away.x && w.z === f.away.z);
+    out.push(i, step, way);
+  });
+  return out;
+}
+export function fitTable(nodes) {
+  const fits = {};
+  for (const n of nodes) {
+    if (!n.real || !n.arms || n.arms.length < 2) continue;
+    fits[n.id] = [fitKey(n), ...fitCode(n)];
+  }
+  return { v: FIT_VERSION, fits };
+}
+function fitsFromTable(n) {
+  const row = PRE.table && n.real ? PRE.table.fits[n.id] : null;
+  if (!row || row[0] !== fitKey(n)) {
+    if (PRE.table && n.real && n.arms.length >= 2) PRE.misses++;
+    return null;
+  }
+  PRE.hits++;
+  const K = n.arms.length;
+  const fits = n.arms.map(() => NO_FIT);
+  for (let k = 1; k + 2 < row.length; k += 3) {
+    const i = row[k];
+    const a = n.arms[i];
+    const fit = { ...FIT_STEPS[row[k + 1]], away: outward(n, a, n.arms[(i + 1) % K])[row[k + 2]] };
+    fits[i] = fit;
+    ARM_FIT.set(a, fit);
+  }
+  return fits;
+}
 export function cornerFits(n) {
   let fits = FITS.get(n);
   if (fits) return fits;
+  fits = fitsFromTable(n);
+  if (fits) {
+    FITS.set(n, fits);
+    return fits;
+  }
   fits = n.arms.map(() => NO_FIT);
   FITS.set(n, fits);
   const K = n.arms.length;
