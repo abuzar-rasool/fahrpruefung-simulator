@@ -157,18 +157,19 @@ export function slicePts(pts, s0, s1) {
     const a = pts[k - 1];
     const b = pts[k];
     const L = hyp(b.x - a.x, b.z - a.z);
-    const at = (s) => {
-      const t = L ? (s - acc) / L : 0;
-      return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, y: (a.y || 0) + ((b.y || 0) - (a.y || 0)) * t };
-    };
-    if (acc + L >= s0 && acc <= s1) {
-      if (!out.length) out.push(at(Math.max(s0, acc)));
-      if (acc + L <= s1) out.push(b);
-      else {
-        out.push(at(s1));
-        break;
-      }
+    const from = Math.max(s0, acc);
+    const to = Math.min(s1, acc + L);
+    if (to > from) {
+      const at = (s) => {
+        if (s === acc) return a;
+        if (s === acc + L) return b;
+        const t = (s - acc) / L;
+        return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, y: (a.y || 0) + ((b.y || 0) - (a.y || 0)) * t };
+      };
+      if (!out.length) out.push(at(from));
+      out.push(at(to));
     }
+    if (acc + L >= s1) break;
     acc += L;
   }
   return out.length > 1 ? out : [];
