@@ -17,7 +17,7 @@ import {
   tileParts,
   vertexNormals,
 } from '../../js/render/stream-mesh.js';
-import { bridgeInstances } from '../../js/render/bridges.js';
+import { BRIDGE, bridgeInstances } from '../../js/render/bridges.js';
 import { cutGround, tunnelCuts } from '../../js/render/tunnel-ground.js';
 import { STREAM_RANGE } from '../../js/render/stream.js';
 import { driveways } from '../../js/render/stream-detail.js';
@@ -229,11 +229,11 @@ test('city ramps continue across an edge boundary and leave a crossing road at g
     );
   }
   assert.ok(near('asph').includes(0));
-  assert.ok(near('plain').includes(5.5));
+  assert.ok(near('plain').some((y) => Math.abs(y - (6.5 - BRIDGE.deck)) < 1e-6));
   assert.ok(ys(tile.shell).includes(6.5));
-  assert.ok(ys(tile.shell).includes(5.5));
+  assert.ok(ys(tile.shell).some((y) => Math.abs(y - (6.5 - BRIDGE.deck)) < 1e-6));
   const instances = [...bridgeInstances(roads, roadIndex(roads, nodes), 256).values()].flat();
-  assert.ok(instances.some((box) => box[5] === 0.9));
+  assert.ok(instances.some((box) => box[5] === BRIDGE.cap));
   const piers = instances.filter((box) => box[5] > 1);
   assert.ok(piers.length >= 2);
   assert.ok(piers.every(([x]) => Math.abs(x - 90) > 4));

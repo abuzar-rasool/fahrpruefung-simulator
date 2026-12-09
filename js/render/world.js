@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import './light.js';
 import { heightAt } from '../core/levels.js';
-import { junctionHeight, profileLine, roadProfiles } from './road-height.js';
+import { groundHeight, junctionHeight, profileLine, roadProfiles } from './road-height.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MODELS } from '../data/models.js';
 import { MODELS_TRAFFIC, MODELS_TRAFFIC_META } from '../data/models_traffic.js';
@@ -2056,8 +2056,9 @@ export function buildWorld(scene) {
       ribbon(B.walk, sl.slice(0.3, sl.len - 0.3), -c2 + 0.45, c2 - 0.45, 0.145);
     }
   }
-  function addSign(type, x, z, h, size, height, noPole, baseY = 0) {
+  function addSign(type, x, z, h, size, height, noPole, base) {
     if (PIC_ONLY.test(type) && !SIGN_PICS[type]) return 0;
+    const baseY = base ?? groundHeight(M, profiles, x, z);
     const s = signs[type] || (signs[type] = { art: signCanvas(type), q: [] });
     const w = size * (s.art.big ? 1.5 : 1);
     const hh = s.art.plate ? (w * s.art.ratio) / 2 : w / 2;
@@ -2067,7 +2068,7 @@ export function buildWorld(scene) {
     const rz = (tx * w) / 2;
     s.q.push([x - rx, height + baseY - hh, z - rz, x + rx, z + rz, height + baseY + hh, tx * 0.03, tz * 0.03]);
     if (!noPole) poles.push({ x: x + tx * 0.05, z: z + tz * 0.05, y: baseY, h: height });
-    W3.signLog.push({ type, x, z, h, height, w, pole: !noPole });
+    W3.signLog.push({ type, x, z, h, height, w, pole: !noPole, y: baseY });
     const plate = { x, z, h, lo: height - hh, hi: height + hh, w };
     plates.push(plate);
     const key = plateCell(x, z);
@@ -2773,17 +2774,24 @@ function vehInitBox(scene) {
     if (m !== VR.glass && m !== VR.wheel) for (let i = 0; i < m.count; i++) m.setColorAt(i, VR.col);
   }
 }
-function vehicleHeight(v, profiles) {
+function vehicleHeight(v, profiles, x = v.x, z = v.z) {
   if (!profiles) return 0;
-  if (v.conn?.node) return junctionHeight(v.conn.node.arms, profiles, v.x, v.z);
+  if (v.conn?.node) return junctionHeight(v.conn.node.arms, profiles, x, z);
   const e = v.ab ? CW.edgeAt?.(v.s) : v.e || v.heightEdge;
   const profile = profiles.get(e);
-  return profile ? heightAt(profile, e.poly.project(v.x, v.z).s) : 0;
+  return profile ? heightAt(profile, e.poly.project(x, z).s) : 0;
+}
+function vehiclePitch(v, profiles, y) {
+  if (!y) return 0;
+  const c = Math.cos(v.h) * 1.5;
+  const s = Math.sin(v.h) * 1.5;
+  return Math.atan2(vehicleHeight(v, profiles, v.x + c, v.z + s) - vehicleHeight(v, profiles, v.x - c, v.z - s), 3);
 }
 
 function vehSyncBox(time) {
   const profiles = roadProfiles(MAP);
   let baseY = 0;
+  let pitch = 0;
   const d = VR.d;
   const col = VR.col;
   const n = { body: 0, box: 0, lamp: 0, wheel: 0 };
@@ -2791,8 +2799,10 @@ function vehSyncBox(time) {
   const part = (mesh, i, v, ox, oy, oz, sx, sy, sz, hex) => {
     const c = Math.cos(v.h);
     const s = Math.sin(v.h);
-    d.position.set(v.x + c * ox - s * oz, oy + baseY, v.z + s * ox + c * oz);
-    d.rotation.y = -v.h;
+    const lx = ox * Math.cos(pitch) - oy * Math.sin(pitch);
+    const ly = ox * Math.sin(pitch) + oy * Math.cos(pitch);
+    d.position.set(v.x + c * lx - s * oz, ly + baseY, v.z + s * lx + c * oz);
+    d.rotation.set(0, -v.h, pitch);
     d.scale.set(sx, sy, sz);
     d.updateMatrix();
     mesh.setMatrixAt(i, d.matrix);
@@ -2805,6 +2815,7 @@ function vehSyncBox(time) {
   };
   const one = (v) => {
     baseY = vehicleHeight(v, profiles);
+    pitch = vehiclePitch(v, profiles, baseY);
     if (n.body >= VR.max || n.box >= VR.max * 3 - 8 || n.lamp >= VR.max * 8 - 10 || n.wheel >= VR.max * 6 - 8) return;
     const L = v.len;
     const Wd = v.wid;
@@ -3141,6 +3152,7 @@ export function vehSync(time) {
   }
   const profiles = roadProfiles(MAP);
   let baseY = 0;
+  let pitch = 0;
   const d = VR.d;
   const col = VR.col;
   const M = VR.meta;
@@ -3159,8 +3171,10 @@ export function vehSync(time) {
   const place = (v, ox, oy, oz, sx, sy, sz, ry, rz) => {
     const c = Math.cos(v.h);
     const s = Math.sin(v.h);
-    d.position.set(v.x + c * ox - s * oz, oy + baseY, v.z + s * ox + c * oz);
-    d.rotation.set(0, -v.h + (ry || 0), rz || 0);
+    const lx = ox * Math.cos(pitch) - oy * Math.sin(pitch);
+    const ly = ox * Math.sin(pitch) + oy * Math.cos(pitch);
+    d.position.set(v.x + c * lx - s * oz, ly + baseY, v.z + s * lx + c * oz);
+    d.rotation.set(0, -v.h + (ry || 0), (rz || 0) + Math.cos(ry || 0) * pitch);
     d.scale.set(sx, sy, sz);
     d.updateMatrix();
     return d.matrix;
@@ -3239,6 +3253,7 @@ export function vehSync(time) {
   };
   const one = (v) => {
     baseY = vehicleHeight(v, profiles);
+    pitch = vehiclePitch(v, profiles, baseY);
     const far = (v.x - px) * (v.x - px) + (v.z - pz) * (v.z - pz) > VEH_LOD2;
     if (v.type === 'car' || v.type === 'truck' || v.type === 'bus')
       v._wr = ((v._wr || 0) + (v.v * dt) / (v.type === 'car' ? 0.32 : 0.5)) % (Math.PI * 2);
