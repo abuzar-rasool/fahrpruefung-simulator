@@ -18,16 +18,19 @@ node tools/views.js shots [town…]         compare 6 views per town with the ba
 node tools/views.js shots-write [town…]   take new baselines (set GLOWLANE_SHOTS to keep them somewhere else)
 node tools/views.js bench [town…]         draw calls, triangles and GPU-synced frame time at the same views
 node tools/views.js bench-write [town…]   write the bench numbers to test/fingerprints/perf.json
+shots fix the traffic density (SIM.opt.dens '1') and freeze performance.now, so wind and leaves stand still:
+two runs of the same build give the same pictures. bench keeps the real clock.
 towns: ${VIEW_TOWNS.map((t) => t.name).join(', ')}`;
 
-async function openTown(chrome, url, town) {
+async function openTown(chrome, url, town, still) {
   const game = await openGame(chrome, url, `?debug&nointro&time=tag&weather=klar&${town.query}`);
-  const count = await game.page.evaluate(() => {
+  const count = await game.page.evaluate((still) => {
     document.getElementById('consentNo')?.click();
     const { SIM, MAP, TR, startDrive, mulberry32, setRng } = globalThis;
     SIM.opt.voice = SIM.opt.sound = false;
     SIM.opt.time = 'tag';
     SIM.opt.weather = 'klar';
+    SIM.opt.dens = '1';
     Math.random = mulberry32(77);
     const WallDate = Date;
     const fixed = new WallDate('2026-06-01T10:00:00').getTime();
@@ -53,8 +56,9 @@ async function openTown(chrome, url, town) {
     }
     globalThis.VIEWS = views;
     globalThis.START_POSE = { x: globalThis.P.x, z: globalThis.P.z, h: globalThis.P.h };
+    if (still) performance.now = () => 1e6;
     return views.length;
-  });
+  }, still);
   return { ...game, count };
 }
 
@@ -166,12 +170,12 @@ async function pixelDiff(chrome, before, after) {
   }
 }
 
-async function eachView(towns, visit) {
+async function eachView(towns, visit, still) {
   const server = await serve(process.env.GLOWLANE_DIST);
   const chrome = await browser();
   try {
     for (const town of towns) {
-      const game = await openTown(chrome, server.url, town);
+      const game = await openTown(chrome, server.url, town, still);
       try {
         for (let i = 0; i < game.count; i++) await visit(town, i, await showView(game.page, i), game.page, chrome);
         if (game.errors.length || game.failed.length) throw new Error([...game.errors, ...game.failed].join('\n'));
@@ -187,28 +191,32 @@ async function eachView(towns, visit) {
 
 async function shots(towns, write) {
   const bad = [];
-  await eachView(towns, async (town, i, where, page, chrome) => {
-    const file = path.join(SHOTS_DIR, `${town.name}-${i}.png`);
-    const image = await page.screenshot({ animations: 'disabled', timeout: 60000 });
-    const line = `${town.name} ${i} ${where.view} (${where.x}, ${where.z})`;
-    if (write || !fs.existsSync(file)) {
-      fs.mkdirSync(SHOTS_DIR, { recursive: true });
-      fs.writeFileSync(file, image);
-      console.log(line, write ? 'written' : 'new baseline');
-      return;
-    }
-    const result = await pixelDiff(chrome, fs.readFileSync(file), image);
-    const share = (result.changed * 100).toFixed(2) + ' % changed';
-    if (result.changed <= MAX_CHANGED) {
-      console.log(line, 'ok', share);
-      return;
-    }
-    const stem = path.join(SHOTS_DIR, `${town.name}-${i}`);
-    fs.writeFileSync(stem + '.new.png', image);
-    if (result.diff) fs.writeFileSync(stem + '.diff.png', Buffer.from(result.diff, 'base64'));
-    console.log(line, 'DIFFERS', share, '→', stem + '.diff.png');
-    bad.push({ town, line });
-  });
+  await eachView(
+    towns,
+    async (town, i, where, page, chrome) => {
+      const file = path.join(SHOTS_DIR, `${town.name}-${i}.png`);
+      const image = await page.screenshot({ animations: 'disabled', timeout: 60000 });
+      const line = `${town.name} ${i} ${where.view} (${where.x}, ${where.z})`;
+      if (write || !fs.existsSync(file)) {
+        fs.mkdirSync(SHOTS_DIR, { recursive: true });
+        fs.writeFileSync(file, image);
+        console.log(line, write ? 'written' : 'new baseline');
+        return;
+      }
+      const result = await pixelDiff(chrome, fs.readFileSync(file), image);
+      const share = (result.changed * 100).toFixed(2) + ' % changed';
+      if (result.changed <= MAX_CHANGED) {
+        console.log(line, 'ok', share);
+        return;
+      }
+      const stem = path.join(SHOTS_DIR, `${town.name}-${i}`);
+      fs.writeFileSync(stem + '.new.png', image);
+      if (result.diff) fs.writeFileSync(stem + '.diff.png', Buffer.from(result.diff, 'base64'));
+      console.log(line, 'DIFFERS', share, '→', stem + '.diff.png');
+      bad.push({ town, line });
+    },
+    true,
+  );
   const real = bad.filter((b) => b.town.real).length;
   if (bad.length > real) process.exitCode = 1;
   if (real) console.log(`${real} real-town view(s) differ: informational, real-town data changes on other branches`);
