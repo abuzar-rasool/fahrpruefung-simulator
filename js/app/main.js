@@ -1,5 +1,6 @@
 import { busEmit, busOn } from '../core/events.js';
 import { MAP, cityGraphUrl, pinTown, setCityGraph } from '../core/map.js';
+import { useFitTable } from '../core/kerbs.js';
 import { DT, SIM } from '../core/state.js';
 import { setRng } from '../core/util.js';
 import { AP, apStart } from '../sim/autopilot.js';
@@ -150,9 +151,15 @@ function boot() {
   bindInput();
   pinTown(location.search, SIM.opt);
   const city = MAP.city
-    ? fetch(cityGraphUrl(MAP.town))
-        .then((r) => r.json())
-        .then(setCityGraph)
+    ? Promise.all([
+        fetch(cityGraphUrl(MAP.town)).then((r) => r.json()),
+        fetch(cityGraphUrl(MAP.town).replace(/graph\.json$/, 'fits.json'))
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null),
+      ]).then(([graph, fits]) => {
+        useFitTable(fits);
+        setCityGraph(graph);
+      })
     : Promise.resolve();
   city
     .then(() => startSimDrive('exam'))
