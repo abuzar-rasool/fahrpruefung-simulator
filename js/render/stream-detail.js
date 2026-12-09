@@ -115,6 +115,10 @@ function nearRoadOf(streets) {
   };
 }
 
+const KERB_OFF = 0.9;
+const TREE_OFF = 1.5;
+const TREE_SW = 2;
+const TREE_GAP = 2;
 const footprint = (x, z, ax, az, w, dp) => ({ x, z, ax, az, hw: w / 2, hd: dp / 2 });
 const reach = (f, lx, lz) => f.hw * Math.abs(f.ax * lx + f.az * lz) + f.hd * Math.abs(-f.az * lx + f.ax * lz);
 const apart = (a, b) =>
@@ -285,7 +289,7 @@ export function tileDetail(job) {
   for (let k = 0; k + 1 < ground.trees.length; k += 2) {
     const x = ground.trees[k];
     const z = ground.trees[k + 1];
-    if (!blocked(x, z, 1)) tree(x, z, 0.85 + rr(-0.1, 0.25), Math.floor(R2() * 4));
+    if (!blocked(x, z, TREE_GAP)) tree(x, z, 0.85 + rr(-0.1, 0.25), Math.floor(R2() * 4));
   }
   for (const t of gardenTrees) if (inTile(t.x, t.z)) tree(t.x, t.z, t.k, t.sp);
   for (const flat of ground.wood) {
@@ -331,6 +335,7 @@ function furniture(streets, inTile, put, kerbFree, lamps, footprintFree, R2, rr,
     return { x: p.x - p.dz * sd * o, z: p.z + p.dx * sd * o, ry: Math.atan2(p.dz * sd, -p.dx * sd) };
   };
   const osmLamp = (q, r = 14) => lamps.some((l) => hyp(l.x - q.x, l.z - q.z) < r);
+  const free = (q, r) => footprintFree({ x: q.x, z: q.z, ax: 1, az: 0, hw: r, hd: r });
   for (const e of streets) {
     const s0 = e.trimA + 6;
     const s1 = e.len - e.trimB - 6;
@@ -338,9 +343,9 @@ function furniture(streets, inTile, put, kerbFree, lamps, footprintFree, R2, rr,
     if (e.kind === 'main') {
       for (let s = s0 + 9; s < s1 - 4; s += rr(17, 23))
         for (const sd of [1, -1]) {
-          if (R2() < 0.25 || !kerbFree(e, s + sd * 4, sd)) continue;
-          const q = onSide(e, s + sd * 4, sd, e.hw + 1.1);
-          if (!here(q) || osmLamp(q, 5) || Math.abs(streetHeight(e, s + sd * 4)) > 0.15) continue;
+          if (R2() < 0.25 || !kerbFree(e, s + sd * 4, sd) || (e.sw || 0) < TREE_SW) continue;
+          const q = onSide(e, s + sd * 4, sd, e.hw + TREE_OFF);
+          if (!here(q) || osmLamp(q, 5) || Math.abs(streetHeight(e, s + sd * 4)) > 0.15 || !free(q, 0.6)) continue;
           put('treeguard', q.x, q.z, q.ry, { y: 0.131 });
           trees.push(q.x, q.z, rr(0.75, 0.95), 6);
         }
@@ -348,29 +353,30 @@ function furniture(streets, inTile, put, kerbFree, lamps, footprintFree, R2, rr,
         const sd = R2() < 0.5 ? 1 : -1;
         if (!kerbFree(e, s, sd) || !kerbFree(e, s + 2, sd) || !kerbFree(e, s - 1, sd)) continue;
         const what = R2();
-        const q = onSide(e, s, sd, e.hw + 0.7);
-        if (!here(q) || Math.abs(streetHeight(e, s)) > 0.15) continue;
+        const q = onSide(e, s, sd, e.hw + KERB_OFF);
+        if (!here(q) || Math.abs(streetHeight(e, s)) > 0.15 || !free(q, 0.5)) continue;
         if (what < 0.3) put('bin', q.x, q.z, q.ry + Math.PI);
         else if (what < 0.5) {
-          const q2 = onSide(e, s, sd, e.hw + e.sw - 0.45);
+          const q2 = onSide(e, s, sd, e.hw + Math.max(KERB_OFF, e.sw - 0.45));
+          if (!free(q2, 0.9)) continue;
           put('bikerack', q2.x, q2.z, q2.ry);
           for (let k = 0; k < 3; k++)
             if (R2() < 0.55) {
-              const q3 = onSide(e, s - 1 + k, sd, e.hw + e.sw - 0.45);
+              const q3 = onSide(e, s - 1 + k, sd, e.hw + Math.max(KERB_OFF, e.sw - 0.45));
               put('bicycle', q3.x, q3.z, q3.ry + Math.PI / 2, {
                 c: pick([0xd23a2a, 0x2a62c4, 0x222222, 0xe0e0e0, 0x2f7d4a, 0x9a6a3a]),
               });
             }
         } else if (what < 0.62) {
-          const q2 = onSide(e, s, sd, e.hw + e.sw - 0.35);
-          put('cabinet', q2.x, q2.z, q2.ry);
+          const q2 = onSide(e, s, sd, e.hw + Math.max(KERB_OFF, e.sw - 0.35));
+          if (free(q2, 0.5)) put('cabinet', q2.x, q2.z, q2.ry);
         } else if (what < 0.7) put('postbox', q.x, q.z, q.ry + Math.PI);
       }
     }
     if (mainLamps && e.kind === 'main') continue;
     const spacing = e.kind === 'zone' ? 35 : 34;
     const name = e.kind === 'zone' ? 'lamp_post' : e.kind === 'main' ? 'lamp_led' : 'lamp_peitsche';
-    const off = e.kind === 'zone' ? 0.85 : 0.7;
+    const off = KERB_OFF;
     for (let s = s0 + (e.kind === 'zone' ? 8 : 10), k = 0; s < s1 - 4; s += spacing, k++) {
       const sd = e.oneway ? 1 : k % 2 ? 1 : -1;
       if (!kerbFree(e, s, sd)) continue;

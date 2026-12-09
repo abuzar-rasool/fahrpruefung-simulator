@@ -726,6 +726,28 @@ that order, and `claude/offenbach-city` was fast-forwarded to it.
 - **CI:** `city.yml` now drives exams 1-11 and city 1-14. Remaining minor faults in the demo: `lat1` on q3108
   (Q94) and q3272.
 
+## Status 9 December 2026: street props off the carriageway (`claude/offenbach-city-props`)
+
+- **Checker:** `js/render/carriageways.js` builds the carriageway shapes the renderer draws (edge ribbons `core ± hw`
+  with centre islands cut out, bus bays, portal stubs, junction kerb polygons from `cornerFits`, roundabout rings,
+  dead-end heads) and measures the clearance of any point (`roadIndex(M).gap`). It covers 99.9 % of all lane and conn
+  sample points. `test/unit/streetprops.test.js` asserts that no sign, signal or lamp pole of the city (and of two
+  generated towns) stands on a carriageway or within 0.5 m of it.
+- **Placement:** sign, signal and main-road lamp placement moved out of `buildWorld` into the pure
+  `js/render/streetprops.js` (`streetProps(M, { has, lampProps })`), same output as before the move. Every pole must
+  be `CLEAR` (0.6 m) from all carriageways: edge signs try the old slots, then slide along the edge, then (one-way
+  roads) the other side; guessed signs with no safe spot are dropped; stop and give-way signs are never dropped (they
+  go to the nearest clear spot). One-way arrows stand on the kerb of their own edge (was: offset from the node
+  along the crossing arm). Signal heads are measured from the edge kerb (`hw`), not from a lane centre, and slide
+  back from 0.6 m past the stop line until clear; a left head with no island is dropped (the left-arrow heads then
+  hang on the right pole). Main-road lamps stand 0.9-1.2 m behind the kerb.
+- **Counts (city, seed 1, before -> after, on / within 0.5 m):** lamps 14/552 -> 0/0, signals 409/40 -> 0/0,
+  one-way signs 433/179 -> 0/0, zone/limit 145/15 -> 0/0, priority 59/18 -> 0/0, street names 115/49 -> 0/0, other
+  guessed 75/17 -> 0/0, real Mapillary signs 54/23 -> 0/0.
+- **Stream furniture:** street lamps, bins and post boxes 0.9 m behind the kerb with a building check, street trees
+  1.5 m behind the kerb, OSM trees 2 m clear of the road, wheelie bins not inside another footprint, no yard lamp
+  within 15 m of the start pose. The yellow "blank card" on Odenwaldring is the Deutsche Post post box model.
+
 ## Next steps (in order) and what "done" means
 
 | Step | Done when (fidelity gates) |
