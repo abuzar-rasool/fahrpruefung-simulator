@@ -8,6 +8,7 @@ import { TOWNS as SETUP, throughLanes } from '../../tools/build_towns.js';
 import { CITY as CITY_BUILD } from '../../tools/build_city.js';
 import { BUILDINGS } from '../../js/data/buildings_offenbach.js';
 import { decodeBuildingTile } from '../../js/core/tiles.js';
+import { refZones } from './zones.js';
 
 export const FIDELITY_DIR = path.join(import.meta.dirname, '..', 'fidelity');
 export const REF_FILE = path.join(FIDELITY_DIR, 'offenbach-ref.json.gz');
@@ -362,6 +363,18 @@ export const CITY_METRICS = {
   'buildings.iouMedian': METRICS['buildings.iouMedian'],
   'buildings.coverage': METRICS['buildings.coverage'],
   'buildings.heightErrMedian': METRICS['buildings.heightErrMedian'],
+  'zones.agreement': {
+    unit: '%',
+    better: 'higher',
+    target: 98,
+    what: 'length of OSM Tempo 30 zones and single 30 signs whose type the game graph has',
+  },
+  'zones.signAgreement': {
+    unit: '%',
+    better: 'higher',
+    target: 95,
+    what: 'length of OSM single 30 signs that the game graph does not treat as a zone',
+  },
   'medians.free': {
     unit: '%',
     better: 'higher',
@@ -459,6 +472,7 @@ export function measureCity(C = readCity(), ref = readRef()) {
       if (nearestGame(s.x, s.z, MATCH)) hit += s.len;
     }
   const { speedOk, speedAll, lanesOk, lanesAll, visOk, visAll } = agreement(edges, nearestRef, inCity);
+  const zones = refZones(C, R.ways);
   const degree = new Array(C.nodes.length).fill(0);
   for (const e of edges) {
     degree[e.a]++;
@@ -491,6 +505,8 @@ export function measureCity(C = readCity(), ref = readRef()) {
         lights.filter(inCity).filter((n) => nearestPoint(sites, n.x, n.z, 40)).length,
         lights.filter(inCity).length,
       ),
+      'zones.agreement': zones['zones.agreement'],
+      'zones.signAgreement': zones['zones.signAgreement'],
       'medians.free': medianFree(C, edges, nearestRef, inCity),
       'lanes.structure': pct(visOk, visAll),
       ...cityAutobahn(C, R, edges),

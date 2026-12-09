@@ -738,7 +738,8 @@ function realLayout(T, seed, h) {
   const parts = new Map();
   for (const { id, i } of list) parts.set(i, (parts.get(i) || []).concat(id));
   const partsOf = (i) => (parts.get(i) || []).map((id) => M.edges[id]);
-  list.forEach(({ id, e: [a, b, kind, f, limit, name, sh] }) => {
+  const zoneOf = T.zones ? new Map(T.zones) : null;
+  list.forEach(({ id, i, e: [a, b, kind, f, limit, name, sh] }) => {
     const raw = [{ x: T.nodes[a][0], z: T.nodes[a][1] }];
     for (let k = 0; k + 1 < sh.length; k += 2) raw.push({ x: sh[k], z: sh[k + 1] });
     raw.push({ x: T.nodes[b][0], z: T.nodes[b][1] });
@@ -754,6 +755,14 @@ function realLayout(T, seed, h) {
     if (f & 256) o.slip = true;
     if (city && f & 512) o.pairLink = true;
     if (city && !limit) Object.assign(o, { limit: KIND[kind].limit, noLimit: true });
+    if (city && zoneOf) {
+      const z = zoneOf.get(i);
+      Object.assign(o, {
+        zone30: z === 1 || z === 4,
+        ...(z === 2 ? { sign30: true } : {}),
+        ...(z === 3 ? { fstr: true } : {}),
+      });
+    }
     if (city && KIND[kind].oneway && !(f & 1)) o.oneway = false;
     E(id, 'Q' + a, 'Q' + b, kind, o);
   });
@@ -815,7 +824,7 @@ function realLayout(T, seed, h) {
     n.arrows = true;
   }
   if (city) pairLights(M);
-  markPriority(inc);
+  markPriority(inc, city);
   const plan = city ? cityPlan(M, inc, startP, seed, h.attempt) : null;
   if (plan) pickP = plan.area;
 
@@ -1043,13 +1052,14 @@ function addCountry(N, E, Xb, k30) {
   }
   E('r2', 'RS2', 'A2', 'ramp', { shape: r2, limit: 60 });
 }
-function markPriority(inc) {
+function markPriority(inc, city = false) {
   const M = MAP;
   const rank = (e) => (e.lot ? -1 : e.kind === 'main' ? 3 : e.kind === 'zone' ? (e.vb ? 0 : 1) : 2);
   for (const n of Object.values(M.nodes)) {
     if (n.type) continue;
     const es = inc(n.id);
     if (es.length < 3) continue;
+    if (city && es.every((e) => e.zone30 || e.vb || e.lot)) continue;
     const top = Math.max(...es.map(rank));
     const T = es.filter((e) => rank(e) === top);
     if (top === 1 && T.length === es.length) continue;

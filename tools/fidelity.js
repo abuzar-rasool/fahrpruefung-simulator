@@ -3,7 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { TOWNS } from './build_towns.js';
-import { CITY_BASELINE_FILE, CITY_METRICS, REF_FILE, measureCity, worse } from '../test/helpers/fidelity.js';
+import { CITY_BASELINE_FILE, CITY_FILE, CITY_METRICS, REF_FILE, measureCity, worse } from '../test/helpers/fidelity.js';
+import { measureZones, osmTruth } from '../test/helpers/zones.js';
 
 const UA = 'glowlane-fidelity/1.0 (map accuracy check for a driving simulator)';
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
@@ -17,6 +18,7 @@ const TILE = 300;
 
 const USAGE = `node tools/fidelity.js <command>
   city     measure the whole-city graph (public/towns/offenbach/v1/graph.json) against test/fidelity/offenbach-ref.json.gz
+  zones    street length of the Tempo 30 zones and single 30 signs whose type matches OSM (needs the OSM cache)
   city-write  store the whole-city numbers as the new city baseline
   fetch    download OSM (Overpass) and LoD2 (HVBG WFS) again and rewrite the reference (cache: ${CACHE})`;
 
@@ -96,6 +98,7 @@ function readWays(data, proj, city) {
             ? 1
             : 0,
         ms: t.maxspeed || null,
+        zt: osmTruth(t) || undefined,
         ln: lanesOf(t.lanes),
         lf: lanesOf(t['lanes:forward']),
         lb: lanesOf(t['lanes:backward']),
@@ -259,7 +262,10 @@ const command = process.argv[2];
 if (command === 'fetch') await fetchReference();
 else if (command === 'city' || command === 'city-write')
   report(command === 'city-write', CITY_METRICS, () => measureCity(), CITY_BASELINE_FILE);
-else {
+else if (command === 'zones') {
+  const m = measureZones(JSON.parse(fs.readFileSync(CITY_FILE, 'utf8')));
+  for (const [k, v] of Object.entries(m)) console.log(k.padEnd(26), String(v).padStart(8));
+} else {
   console.log(USAGE);
   process.exitCode = 2;
 }
