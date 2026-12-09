@@ -59,9 +59,35 @@ export function windMaterial(mat, amp) {
 export function treeMaterials(T) {
   if (!T.mats) {
     const leaf = windMaterial(
-      new THREE.MeshLambertMaterial({ map: leafAtlas(), alphaTest: 0.42, side: THREE.DoubleSide, vertexColors: true }),
+      new THREE.MeshLambertMaterial({
+        map: leafAtlas(),
+        alphaTest: 0.42,
+        alphaToCoverage: true,
+        side: THREE.DoubleSide,
+        vertexColors: true,
+      }),
       0.006,
     );
+    const sway = leaf.onBeforeCompile;
+    leaf.onBeforeCompile = (sh) => {
+      sway(sh);
+      sh.fragmentShader = sh.fragmentShader
+        .replace(
+          '#include <normal_fragment_begin>',
+          'float faceDirection = 1.0;\nvec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;',
+        )
+        .replace(
+          '#include <lights_lambert_pars_fragment>',
+          THREE.ShaderChunk.lights_lambert_pars_fragment.replace(
+            'float dotNL = saturate( dot( geometryNormal, directLight.direction ) );\n\tvec3 irradiance = dotNL * directLight.color;',
+            [
+              'float dotNL = saturate( ( dot( geometryNormal, directLight.direction ) + 0.3 ) / 1.3 );',
+              'float through = pow( saturate( dot( -geometryViewDir, directLight.direction ) ), 3.0 );',
+              'vec3 irradiance = ( dotNL + through * 0.5 * vec3( 1.0, 1.0, 0.5 ) ) * directLight.color;',
+            ].join('\n'),
+          ),
+        );
+    };
     leaf.userData.rt = true;
     T.mats = { leaf, wood: new THREE.MeshLambertMaterial({ map: barkTexture(), vertexColors: true }) };
   }
@@ -87,6 +113,7 @@ export function treesBuild(scene, geo, T) {
       return im;
     };
     const leaf = mk(geo[n + '_leaf'], leafMat, true);
+    leaf.renderOrder = 2;
     const wood = mk(geo[n + '_wood'], woodMat, true);
     const wood1 = mk(geo[n + '_wood1'], woodMat, true);
     leaf.count = N;
@@ -109,7 +136,7 @@ export function treesBuild(scene, geo, T) {
   const ig = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
   const cell = new THREE.InstancedBufferAttribute(new Float32Array(T.list.length * 2), 2);
   ig.setAttribute('iCell', cell);
-  const im = new THREE.MeshBasicMaterial({ alphaTest: 0.45, side: THREE.DoubleSide });
+  const im = new THREE.MeshBasicMaterial({ alphaTest: 0.45, alphaToCoverage: true, side: THREE.DoubleSide });
   im.userData.rt = true;
   im.onBeforeCompile = (sh) => {
     sh.vertexShader =
@@ -131,6 +158,7 @@ export function treesBuild(scene, geo, T) {
   imp.frustumCulled = false;
   imp.castShadow = false;
   imp.receiveShadow = false;
+  imp.renderOrder = 2;
   scene.add(imp);
   for (let k = 0; k < T.list.length; k++) imp.setColorAt(k, col.setRGB(1, 1, 1));
   imp.count = 0;
