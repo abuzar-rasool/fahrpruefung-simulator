@@ -699,6 +699,33 @@ that order, and `claude/offenbach-city` was fast-forwarded to it.
   is not held back); Q1527 still has the Rembrücker Straße arm q2665 on two paths. Minor faults on q3011
   (lane change without indicator at the start) remain in several drives.
 
+## Status 9 December 2026: release-QA fixes for 1.7.0 (`claude/offenbach-city-lanes`)
+
+- **Rear-end crash, exam seed 7 (Kesselbruchschneise q212):** not a turn problem. The leader search skipped any car
+  on another level, comparing the levels of both cars as a whole; an AI car still on the bridge part of q212 did not
+  see the learner standing just past the bridge end. Each sample of `pathAhead` now carries its own level (`LS.l`).
+- **yieldfast:** no fault where a ramp merges into a motorway or a 100 km/h road (`fastMerge`, A 3 entry q4 -> Q2).
+  Q2107 (A 3 exit q2773) has a real give-way sign, so the rule stays: cars and the demo now slow down for a give-way
+  or slow conn at the end of a short piece behind the next junction (`junctionAfterNext`, demo `g.yc`).
+- **jam2, exam seed 11 (q2165, Q1441 -> light Q1440, 6 m lane):** on an exit of at most 30 m that ends at a light
+  that is not green in 3 s, rolling cars count as standing for AI cars and the demo (`redBeyond`); the examiner
+  still judges the learner on standing cars only.
+- **Demo lane changes:** the demo indicates, checks the mirror and the shoulder where its lane path crosses a lane
+  line without a poly switch (lane ends, approach lanes right after a pass node): `laneDrift` in `autopilot.js`.
+- **Signs:** one give-way/stop sign per junction approach (stop wins), junction priority signs on the right
+  (`tools/city_signs.js`); graph rebuilt from the cache, 5295 -> 5241 signs; `signs.priorityAtJunction`
+  75.95 -> 75.05 % (arithmetic: 54 junction duplicates dropped, unsnapped signs unchanged).
+- **Standstills and crashes found by the wider sweep (city 5, exam 10):** the demo waits for an oncoming left turner
+  whose path crosses its own at a light (Q93); the demo coming out of a side street waits for a car turning in
+  from the priority road that sweeps over the mouth, and an AI car waits for a learner leaving that street
+  (`tightPair`, `mouthYield`, Q923); an AI car does not drive onto a piece of at most 15 m whose waiting room the
+  learner's path through the next junction crosses (`learnerCrossesShortExit`); before it commits, the demo looks
+  across the whole junction and waits while a standing car off its exit blocks its path (`crossBlocked`, Q119).
+  Q119/Q2654 is a dense cluster where an AI car waiting at the end of q3067 stands on the conn q3254 > q1513; city
+  5 now takes 53 min because the demo waits there.
+- **CI:** `city.yml` now drives exams 1-11 and city 1-14. Remaining minor faults in the demo: `lat1` on q3108
+  (Q94) and q3272.
+
 ## Next steps (in order) and what "done" means
 
 | Step | Done when (fidelity gates) |
