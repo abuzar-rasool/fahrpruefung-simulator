@@ -1102,7 +1102,9 @@ function edgeFeatures(e, R) {
     b.lo0 = b.lo = e.hw + 1.55 - (e.cs / 2 + e.lw / 2 + e.lw * ((e.nl ? Math.max(...e.nl) : 1) - 1));
     TR.parked.push(b);
   }
-  return TR.parked.slice(from);
+  const parked = TR.parked.slice(from);
+  if (MAP.info.city) for (const v of parked) v.heightEdge = e;
+  return parked;
 }
 export function trafficInit(player) {
   closuresOf(MAP);

@@ -169,6 +169,7 @@ export function realAutobahn(M, T) {
       const e = edgeAt(q);
       return levelAt(e, q - startOf.get(e));
     },
+    edgeAt,
     chain: chain.map((e) => e.id),
   };
   useCarriageway(spec, polyFrame(poly, 0));
