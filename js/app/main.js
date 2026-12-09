@@ -1,5 +1,5 @@
 import { busEmit, busOn } from '../core/events.js';
-import { MAP, cityGraphUrl, pinTown, setCityGraph } from '../core/map.js';
+import { MAP, cityGraphUrl, defaultToCity, pinTown, setCityGraph } from '../core/map.js';
 import { DT, SIM } from '../core/state.js';
 import { setRng } from '../core/util.js';
 import { AP, apStart } from '../sim/autopilot.js';
@@ -148,6 +148,7 @@ function boot() {
   camViewBind(saveOpt);
   renderKeys();
   bindInput();
+  defaultToCity(location.search, SIM.opt);
   pinTown(location.search, SIM.opt);
   const city = MAP.city
     ? fetch(cityGraphUrl(MAP.town))

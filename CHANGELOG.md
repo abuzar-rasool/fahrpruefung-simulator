@@ -4,6 +4,9 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### Changed
+- The town menu shows one town: the whole city of Offenbach (Beta). The game starts there by default, and a saved choice of another town moves to the city. The other towns still open with `?town=hanau`, `?town=offenbach` and `?seed=…`.
+
 ## 1.6.0 (2026-12-09)
 
 ### Added
