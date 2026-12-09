@@ -30,6 +30,17 @@ aerial photographs (also dl-de/zero-2.0); the outdated 2020 hall at the Hanau si
 tree rows, fences, walls and hedges) comes from OpenStreetMap (© OpenStreetMap contributors, ODbL) and stays under the
 ODbL.
 
+## Real traffic signs of Offenbach (`public/towns/offenbach/v1/graph.json`, key `msigns`)
+
+Verkehrszeichen: Mapillary, CC BY-SA 4.0. The places, types and facing directions of the real traffic signs in the
+whole-city mode come from the Mapillary map features (traffic signs detected in street-level photos), published under
+the Creative Commons Attribution-ShareAlike 4.0 licence (https://creativecommons.org/licenses/by-sa/4.0/).
+`tools/mapillary_signs.js` fetches them once from the Mapillary API v4 into a local cache outside the repository, and
+`tools/city_signs.js` (run by `tools/build_city.js`) keeps the signs that matter for driving, snaps each one to the
+nearest street and its direction of travel, and drops duplicates (edited). The derived sign list stays under
+CC BY-SA 4.0. The signs are drawn with the sign images listed in [SIGNS.md](SIGNS.md); the menu shows the credit next
+to the OpenStreetMap and LoD2 credits.
+
 ## Town sounds
 
 The simulator synthesizes the church bells, tram, bus and birds locally with Web Audio. The waveforms in

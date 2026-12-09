@@ -21,6 +21,14 @@ import {
   tidy,
   ARC,
 } from './build_towns.js';
+import {
+  MAPILLARY_ATTRIBUTION,
+  defaultSignCache,
+  fetchSigns,
+  loadSigns,
+  signCacheComplete,
+} from './mapillary_signs.js';
+import { packSigns, snapCitySigns } from './city_signs.js';
 
 const ROOT = path.join(import.meta.dirname, '..');
 const UA = 'glowlane-city-build/1.0 (street maps for a driving simulator)';
@@ -1151,6 +1159,20 @@ export function cityStats(out) {
   return { nodes: out.nodes.length, edges: out.edges.length, km: Math.round(km * 10) / 10 };
 }
 
+export async function citySignStep(net, proj, log = console.log, cache = defaultSignCache()) {
+  if (!signCacheComplete(cache) && !(await fetchSigns(cache, log))) {
+    log('  Mapillary sign cache incomplete: the graph is written without real signs');
+    return null;
+  }
+  const { signs, stats } = snapCitySigns(loadSigns(cache), proj, net);
+  const packed = packSigns(signs);
+  log(
+    `  Mapillary: ${stats.features} features, ${stats.kept} signs on the graph (${stats.far} far from roads, ` +
+      `${stats.dupes} duplicates, ${stats.old} old), ${packed.list.length} kept for the game`,
+  );
+  return { attribution: MAPILLARY_ATTRIBUTION, ...packed };
+}
+
 export const defaultCache = () => path.join(os.homedir(), '.cache', 'glowlane', 'osm-city');
 
 async function main() {
@@ -1163,6 +1185,8 @@ async function main() {
   console.log(`${read.ways.length} drivable ways, ${read.signals.length} signal nodes`);
   const { net, site, lone } = buildCityNet(read, region.inside, town, data, console.log);
   const out = cityOut(town, read, region, net, site, lone);
+  const msigns = await citySignStep(net, proj);
+  if (msigns) out.msigns = msigns;
   const outArg = process.argv.find((a) => a.startsWith('--out='));
   const dir = path.join(ROOT, 'public/towns', CITY.id, 'v' + CITY.version);
   fs.mkdirSync(dir, { recursive: true });

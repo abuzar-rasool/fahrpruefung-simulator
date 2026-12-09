@@ -2188,6 +2188,28 @@ export function buildWorld(scene) {
     const city = M.info.city;
     const zl = (e) => (e.zone30 !== undefined ? e.zone30 : e.zone) || e.vb;
     const live = (o) => !o.e.lot && !o.e.dead;
+    const realOn = (e) =>
+      (e.msigns || []).map((m) => {
+        const flip = m.fa !== e.a;
+        return { ...m, s: (flip ? 1 - m.at : m.at) * e.len, dir: flip ? -m.dir : m.dir, src: m };
+      });
+    const realOw = new Set();
+    for (const e of M.edgeList)
+      for (const m of realOn(e)) {
+        if (!m.draw || !/^ow_/.test(m.code)) continue;
+        const n = m.node && M.nodes[m.node];
+        const o = n && n.armOf && n.armOf[m.arm];
+        const ok =
+          o &&
+          o.canIn &&
+          n.arms.some((a) => {
+            if (a === o || !a.e.oneway || !a.canOut) return false;
+            const cr = -o.d.x * a.d.z + o.d.z * a.d.x;
+            return Math.abs(cr) >= 0.5 && cr > 0 === (m.code === 'ow_r');
+          });
+        m.src.draw = !!ok;
+        if (ok) realOw.add(n.id + '|' + o.e.id);
+      }
     for (const n of M.nodeList) {
       if (n.type === 'rampend') continue;
       for (const a of n.arms) {
@@ -2245,7 +2267,7 @@ export function buildWorld(scene) {
           if (e.id === 'r1') edgeSign(e, 0, 14, false, 'ab', 0.8, 2.4);
           if (e.oneway && e.kind !== 'ramp')
             for (const o of others)
-              if (o.canIn) {
+              if (o.canIn && !realOw.has(n.id + '|' + o.e.id)) {
                 const f = { x: -o.d.x, z: -o.d.z };
                 const cr = f.x * a.d.z - f.z * a.d.x;
                 if (Math.abs(cr) < 0.5) continue;
@@ -2285,12 +2307,13 @@ export function buildWorld(scene) {
             }
             return 'zz1002:' + code;
           };
-          const side = n.type === 'prio' && !n.quiet && !n.prio.includes(e.id);
-          if (n.stop.includes(e.id)) A(n.bend ? ['stop', zz()] : ['stop'], 1.2);
+          const real = !!(n.signed && e.realAt && e.realAt.includes(n.id));
+          const side = n.type === 'prio' && !n.quiet && !n.prio.includes(e.id) && !real;
+          if (n.stop.includes(e.id) && !real) A(n.bend ? ['stop', zz()] : ['stop'], 1.2);
           else if (side) A(n.bend ? ['yield', zz()] : ['yield'], 1.2);
           else if (n.type === 'roundabout') A(['yield', 'round'], 1.2);
           else if (n.type === 'light') A([n.groups[0].includes(e.id) ? 'prio' : 'yield'], 3.4);
-          if (n.type === 'prio' && !n.quiet && n.prio.includes(e.id) && e.town)
+          if (n.type === 'prio' && !n.quiet && n.prio.includes(e.id) && e.town && !real)
             A(n.bend ? ['prio', zz()] : [e.kind === 'main' ? 'prio' : 'vorfahrt'], 16);
           if (n.gp === e.id) edgeSign(e, a.inIdx, 0.4, true, 'gp', 0.45, 2.2, 0.35);
           if (n.type === 'light' && e.kind === 'land') A(['signals'], 140);
@@ -2301,13 +2324,40 @@ export function buildWorld(scene) {
             edgeSign(e, a.inIdx, 4, true, 'ortA', 0.95, 1.9, 0.4);
           if (e.id === 'r2') edgeSign(e, 0, 30, true, 'abend', 0.8, 2.4);
         }
-        if (e.oneway && e.kind !== 'ramp' && a.end === 1 && n.type !== 'portal') {
+        if (
+          e.oneway &&
+          e.kind !== 'ramp' &&
+          a.end === 1 &&
+          n.type !== 'portal' &&
+          !realOn(e).some((m) => m.draw && m.code === 'noentry' && m.s > e.len - 40)
+        ) {
           const t = e.cf ? ['noentry', 'zz:@bike'] : ['noentry'];
           edgeSign(e, 1, 1.5, false, t);
           edgeSign(e, 1, 1.5, false, t, 0, 0, 0, true);
         }
       }
     }
+    W3.realSigns = { drawn: 0, hidden: 0 };
+    for (const e of M.edgeList)
+      for (const m of realOn(e)) {
+        if (!m.draw) {
+          W3.realSigns.hidden++;
+          continue;
+        }
+        const idx = m.dir > 0 ? 0 : 1;
+        edgeSign(
+          e,
+          idx,
+          idx === 0 ? m.s - e.trimA : e.trimA + e.core.len - m.s,
+          false,
+          [m.code],
+          0,
+          0,
+          0,
+          m.side < 0 && !!e.oneway,
+        );
+        W3.realSigns.drawn++;
+      }
     for (const e of M.edgeList) {
       if (e.id === 'n1') edgeSign(e, 0, 30, true, 'dirS:Altdorf', 1.0, 2.3);
       {

@@ -390,6 +390,12 @@ export const CITY_METRICS = {
   'west.coverage': { unit: '%', better: 'higher', target: 98, what: 'OSM B 3 towards Frankfurt in the west corridor' },
   'west.speed': { unit: '%', better: 'higher', target: 98, what: 'west corridor length with the OSM maxspeed' },
   'west.lanes': { unit: '%', better: 'higher', target: 95, what: 'west corridor length with the OSM lanes' },
+  'signs.priorityAtJunction': {
+    unit: '%',
+    better: 'higher',
+    target: 80,
+    what: 'Mapillary give-way, stop and priority signs that face traffic arriving at a city junction',
+  },
 };
 
 export function cityBuildingParts(dir = CITY_DIR) {
@@ -509,6 +515,7 @@ export function measureCity(C = readCity(), ref = readRef()) {
       'zones.signAgreement': zones['zones.signAgreement'],
       'medians.free': medianFree(C, edges, nearestRef, inCity),
       'lanes.structure': pct(visOk, visAll),
+      'signs.priorityAtJunction': signsAtJunction(C),
       ...cityAutobahn(C, R, edges),
       ...westCorridor(C, R, edges, nearestRef, inCity),
       ...cityBuildingMetrics(R),
@@ -566,6 +573,13 @@ function westCorridor(C, R, edges, nearestRef, inCity) {
     'west.speed': pct(a.speedOk, a.speedAll) ?? 0,
     'west.lanes': pct(a.lanesOk, a.lanesAll) ?? 0,
   };
+}
+
+function signsAtJunction(C) {
+  if (!C.msigns) return 0;
+  const prio = C.msigns.types.map((t) => /^(yield|stop|prio|vorfahrt)$/.test(t));
+  const rows = C.msigns.list.filter((r) => prio[r[0]]);
+  return pct(rows.filter((r) => r[5] >= 0).length, rows.length);
 }
 
 function medianFree(C, edges, nearestRef, inCity) {
