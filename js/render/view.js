@@ -269,15 +269,24 @@ export async function cityReady(limit = 90000, near = false) {
   return false;
 }
 function placePlayer() {
+  const ox = P.x - Math.cos(P.h) * CAR.cRear;
+  const oz = P.z - Math.sin(P.h) * CAR.cRear;
   let y = 0;
+  let pitch = 0;
   const profiles = roadProfiles(MAP);
   if (profiles) {
     const loc = P.loc || locate(P.x, P.z, P.level || 0, P.e, P.h);
-    if (P.jx?.node) y = junctionHeight(P.jx.node.arms, profiles, P.x, P.z);
-    else if (loc && loc.dist <= loc.e.hw + loc.e.sw + 3) y = heightAt(profiles.get(loc.e), loc.s);
+    let ground = null;
+    if (P.jx?.node) ground = (x, z) => junctionHeight(P.jx.node.arms, profiles, x, z);
+    else if (loc && loc.dist <= loc.e.hw + loc.e.sw + 3 && profiles.has(loc.e))
+      ground = (x, z) => heightAt(profiles.get(loc.e), loc.e.poly.project(x, z).s);
+    if (ground) {
+      y = ground(ox, oz);
+      if (y) pitch = Math.atan2(ground(ox + Math.cos(P.h) * 2.6, oz + Math.sin(P.h) * 2.6) - y, 2.6);
+    }
   }
-  carGroup.position.set(P.x - Math.cos(P.h) * CAR.cRear, y, P.z - Math.sin(P.h) * CAR.cRear);
-  carGroup.rotation.y = -P.h;
+  carGroup.position.set(ox, y, oz);
+  carGroup.rotation.set(0, -P.h, pitch);
 }
 function cameraAt() {
   placePlayer();

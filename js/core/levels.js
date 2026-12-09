@@ -1,12 +1,13 @@
 import { gridAddSegment, gridNear, makeGrid } from './grid.js';
 import { clamp, hyp } from './util.js';
 
-export const LEVEL = { height: 6.5, grade: 0.055, match: 4, along: 0.95, step: 2, shortest: 6 };
+export const LEVEL = { height: 6.5, grade: 0.05, round: 0.25, match: 4, along: 0.95, step: 2, shortest: 6 };
 
 const familyOf = (c) => (c === 'motorway' ? 'motorway' : c === 'motorway_link' ? 'ramp' : 'street');
 const edgeFamily = (e) => (e.kind === 'motorway' || e.kind === 'ramp' ? e.kind : 'street');
 
 function wayLevel(w) {
+  if (w.tunnel === 'building_passage') return 0;
   if (w.layer) return w.layer;
   if (w.bridge) return 1;
   if (w.tunnel) return -1;
@@ -65,13 +66,21 @@ export function levelAt(e, s) {
   return 0;
 }
 
+export function rampShape(w) {
+  const t = LEVEL.round;
+  if (w <= 0) return 0;
+  if (w >= 1) return 1;
+  if (w < t) return (w * w) / (2 * t * (1 - t));
+  if (w > 1 - t) return 1 - ((1 - w) * (1 - w)) / (2 * t * (1 - t));
+  return (w - t / 2) / (1 - t);
+}
+
 export function heightAt(e, s) {
   let h = 0;
   const ramp = LEVEL.height / LEVEL.grade;
   for (const [a, b, level] of (e && e.levels) || []) {
     const out = s < a ? a - s : s > b ? s - b : 0;
-    const w = clamp(1 - out / ramp, 0, 1);
-    const k = w * w * (3 - 2 * w) * level * LEVEL.height;
+    const k = rampShape(1 - out / ramp) * level * LEVEL.height;
     if (Math.abs(k) > Math.abs(h)) h = k;
   }
   return h;
