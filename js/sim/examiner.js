@@ -2823,7 +2823,7 @@ function laneAdvice() {
       EX.laneSaid = n.id + e.id;
       sayChangeLane(needL);
     }
-  } else if (P.apDist > 1 && P.apDist < tl.len + 2) followLaneInstead(n, e);
+  } else if (P.apDist > 1 && !(MAP.info.city && P.apDist >= tl.len + 2)) followLaneInstead(n, e);
 }
 function sayChangeLane(needL) {
   if (needL)
