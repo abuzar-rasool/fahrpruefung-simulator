@@ -232,7 +232,7 @@ npm run lint         # every file is checked as a module: missing imports, unuse
 npm test             # 205 logic tests: map, right of way, examiner, traffic, car physics, head tracking, 3 full demo exams
 npm run test:e2e     # 41 tests in the real page with headless Chrome (desktop and phone)
 npm run coverage     # coverage of the logic layers (core, sim, input): about 88 % of lines
-npm run test:bot     # the test bot drives 10 complete exams in the page (1–2 min per town)
+npm run test:bot     # the test bot drives 10 exams in the city of Offenbach in the page (about 1 min each)
 npm run build        # the public copy in dist/
 ```
 
