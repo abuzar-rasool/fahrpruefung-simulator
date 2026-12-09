@@ -489,6 +489,101 @@ Screenshots of the real game: `node tools/citybench.js game-shots` writes `game-
 start pose), `game-box-1.png` / `game-city-1.png` (a street), `game-*-2.png` (the start pose turned round) and
 `game-*-3.png` (the start pose looking at the flags) into `~/.cache/glowlane/city`.
 
+### Fast start of the city (9 December 2026, branch `claude/offenbach-city-fastload`)
+
+QA measured about 40 s from Start to the first drive. In city mode `boot` fetches the graph, lays out the whole city
+(`startSimDrive` → `buildMap`), and `preload` builds the world and waits for the streamer before the menu is ready, so
+the whole wait is before the menu. `node tools/cityload.js [runs] [seed]` measures it on the built game (muted
+headless Chrome, Metal, 1280 × 800, `?town=offenbach&city=1&route=exam&seed=7`): page load → ready → `startDrive` →
+first drive frame → 30 s of driving, each with a cold cache (new profile) and a warm cache (reload). It counts the
+bytes its own server sends (worker requests included) and the main-thread CPU per named function (CDP profiler;
+`TOP=40` lists the top functions; an unminified build, `npx vite build --minify false --outDir <dir>` and
+`GLOWLANE_DIST=<dir>`, gives the function names).
+
+**Timeline before and after** (wall time depends on the machine load, which was 46–350 during this work because
+other agents ran; CPU is the main-thread CPU in the same window):
+
+| Phase | Before (1e0d908) | After |
+|---|---|---|
+| Page load → graph and fits fetched | 0.1 s, 446 KB graph | 0.1 s, 446 KB graph + 41 KB fits |
+| Layout of the whole city (`buildMap`: `realLayout`, `buildGraph`, `genRoute`, route fits) | 3.9 s CPU (2.4 s of it corner fits of the route) | 2.2 s CPU (`buildGraph` 1.2, `genRoute` 0.5, fits not in the file 0.3) |
+| Models, signs, textures (`loadModels`) | 0.1 s, 14.6 MB JS (incl. 2.1 MB box-town buildings) | 0.1 s, 12.5 MB JS (box-town buildings not loaded in city mode) |
+| World (`buildWorld`) | 45.5 s CPU: sign placement 30.9 s, corner fits of every junction 11.7 s, roads, kerbs, markings ~2 s | 1.0 s CPU: sign placement 0.18 s, fits from the file, roads, kerbs, markings ~0.6 s |
+| Streamer start, adopt, shader warm-up, near tiles | 2.2 s wall (0.8 s CPU), waits for all tiles to 1.35 km, 2.0 MB tiles | 1.7 s wall (0.8 s CPU), waits only for near detail and shells to 600 m; 2.0 MB tiles (far shells share the 512 m tile files and in practice still finish before Start) |
+| Start → first drive frame | 0.3–0.8 s (audio context 0.5 s) | same |
+| **Page load → first drive frame, runs taken in turn (load 175–256), cold / warm** | **139.2 / 137.6 s** | **16.2, 15.7 / 15.1, 14.9 s** (11 %) |
+| Single runs at lower load | 56.5 / 53.9 s (load 46) | 6.9 s cold (load 275) |
+| Main-thread CPU page → ready, same A/B | 133.9 / 132.9 s | 12.6, 12.3 / 12.1, 12.1 s |
+
+The machine was never idle; in the runs taken in turn the new build needs 9 % of the old build's main-thread CPU and
+11 % of its wall time, so on an idle M1 Pro the start should be about 3–5 s. That is an estimate from the ratio, not a measurement: the
+machine never went below load 46 while this was done, so the 8 s target is not yet measured as met. The first 30 s of driving
+showed the same worst frames before and after (33–100 ms under this load, GPU waits).
+
+What made it slow and what changed:
+
+1. **Sign placement was O(n²)** (`placeSigns` → `edgeSign` → `signView` against every plate of the city: 17,199
+   signs). A plate can only hide a sign within about 31 m (eye 30 m behind, 2.6 m to the side), so the plates sit
+   in a 40 m grid and each sign checks the 3 × 3 cells around it. The sign log is byte-identical (hash of
+   `W3.signLog` for box Offenbach 7, Hanau 3, generated 5 and 42, and the city 7).
+2. **Corner fits are stored with the city data.** `node tools/build_city_fits.js write` lays out the city (seed 1)
+   and writes `public/towns/offenbach/v1/fits.json` (2,021 junctions, 41 KB; each fit as step and direction index).
+   Each row has a key of what the fit reads: the junction, each arm's width, pavement, trim, direction, lane room,
+   the street and lane geometry within 25 m, and the connection lines. The game loads the file with the graph
+   (`useFitTable`); `cornerFits` takes a row only when the key matches and fits live otherwise. Seed 3 full exam:
+   2,003 of 2,021 junctions from the file, 18 fitted live (seed picks), all 2,021 equal to live fitting. Node and
+   Chrome differ in the last bit of some angles, so the key rounds to 0.1 mm / 0.1 mrad. `test/unit/cityfits.test.js`
+   checks a sample against live fits and fails when fewer than 97 % of the keys match (then run `write` again).
+3. **The start waits only for what is near**: `cityReady(…, near)` waits for the detail tiles within 450 m and the
+   shells within the mirror range (600 m); the start no longer waits for the far shells (to 1.35 km). In the measured
+   runs they still finish before Start (near and far shells read the same 512 m tile files), so the bytes before
+   the menu are unchanged. The box-town building data (2.1 MB) is no longer loaded in city mode.
+4. **Progress**: a city stage moves the loading bar after the graph fetch and after the layout (the bar stood still
+   for 2–7 s before).
+
+Not done (open for the owner/coordinator): **roads, kerbs and markings per tile in the worker.** After steps 1–2 the
+whole-city road build costs about 0.6 s and `streamAdopt` about 0.3 s of main-thread CPU, about 15 % of the start.
+Moving it into the worker means taking the road code out of `buildWorld` (where it is mixed with signs and lamp
+posts) and giving the worker the laid-out MAP; that touches `stream-mesh.js` / `stream*.js`, which the city branch
+(markings) and the bridge branch (heights) are changing now. The next larger costs are the city layout
+(`buildGraph` 1.2 s, `genRoute` 0.5 s), which could also move to a worker or be stored per data version.
+
+Checks: routes of city seeds 1–10 and full-exam seeds 1–5 identical (hash of `MAP.route`, roles and route info,
+before vs after); `npm run test:towns` all 800 match; `game-shots` before/after differ only in tree sway, the clock
+and traffic (0–1.1 % of pixels); `game-bench 150 cruise=60` taken in turn at load about 200 (both far over the
+12 ms of an idle machine): city median 21.9 → 21.7 ms, p99 32.1 → 30.2 ms, worst 116 → 48 ms, 609 calls and 3.6 M
+triangles at most in both, streamer 0.2 ms per frame in both; box town unchanged.
+
+### Pieces of the city (for tests, 9 December 2026)
+
+`js/core/piece.js` cuts an area out of the city graph and builds a working MAP for it:
+
+- `cityPiece(graph, x, z, r)` keeps every street with at least one end within `r` of (x, z); the other end stays where
+  it is and becomes a portal (one arm; `mapConnected` treats all portals as one outside node, as for the city
+  border) or stays a real dead end. Node and street ids are the city's (`Q<i>`, `q<i>`), so a test can name real
+  streets and junctions, and the stored corner fits match (all but the junctions next to the border).
+- `usePiece(piece, seed)` builds MAP (`buildPieceMap` in `map.js`: layout, graph, levels, kerbs; no route search, no
+  picks outside the piece) in about 50–80 ms CPU for a 500 m piece (75 streets). Signal offsets differ from the whole
+  city (they are drawn in node order).
+- `pieceRoute(MAP, goals)` sets a short route from the start through goals (street ids or tests, in order).
+- Named pieces (`PIECES`): `tuv` (the yard, Rowentastraße, Waldstraße; the drive starts in the yard), `pair` (the
+  signal pair of Waldstraße across the median, link `q140`), `ring` (Friedrichsring with its signal pair).
+
+How a test uses a piece (`test/unit/citypieces.test.js`):
+
+```js
+const CITY = JSON.parse(fs.readFileSync(CITY_GRAPH, 'utf8'));
+usePiece(namedPiece(CITY, 'pair'));
+pieceRoute(MAP, [MAP.edgeList.find((e) => e.pairLink).id]);
+startSimDrive('demo');
+while (EX.plan.length || …) driveStep(1 / 60, {}, null);
+assert.deepEqual(EX.faults.filter((f) => f.sev >= 2), []);
+```
+
+An exam-rule test can instead place the player (`playerReset`) on a named street of the piece and drive with its
+own controls. The game itself keeps the whole-city sim MAP, so the routes of a seed stay the same; what grows around
+the car is the per-area work (tiles, shells, props, trees).
+
 ## Risks
 
 - ODbL share-alike applies to the tile data made from OSM.
