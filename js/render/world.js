@@ -1224,8 +1224,19 @@ function signExtra(type, g, m, poly, ring) {
     g.lineWidth = 5;
     g.strokeRect(12, 78, 232, 100);
     g.fillStyle = '#111';
-    g.font = 'bold ' + (t.length > 15 ? 26 : t.length > 11 ? 31 : 36) + 'px Arial';
-    g.fillText(t, m, 130);
+    const size = t.length > 15 ? 26 : t.length > 11 ? 31 : 36;
+    g.font = 'bold ' + size + 'px Arial';
+    const wide = g.measureText(t).width;
+    if (wide <= 220) g.fillText(t, m, 130);
+    else {
+      g.font = 'bold ' + Math.max(20, Math.floor((size * 220) / wide)) + 'px Arial';
+      const squeeze = Math.min(1, 220 / g.measureText(t).width);
+      g.save();
+      g.translate(m, 130);
+      g.scale(squeeze, 1);
+      g.fillText(t, 0, 0);
+      g.restore();
+    }
   } else if (/^zz:/.test(type)) {
     plateBg();
     const lines = type.slice(3).split('|');
