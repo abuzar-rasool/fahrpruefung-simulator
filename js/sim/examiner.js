@@ -1973,9 +1973,10 @@ function abCheck(dt) {
     return null;
   }
   const F = CW.local(P.x, P.z);
+  const near = P.loc && P.loc.e.oneway && P.loc.dist < P.loc.e.hw + 0.5;
   const onRamp = CW.chain
-    ? F.s > CW.decel[1] && F.d > CW.dEdgeE
-    : P.loc && P.loc.e.oneway && P.loc.dist < P.loc.e.hw + 0.5 && (F.s < entryS() || F.s > CW.decel[1]);
+    ? (near && F.s < entryS()) || (F.s > CW.decel[1] && F.d > CW.dEdgeE)
+    : near && (F.s < entryS() || F.s > CW.decel[1]);
   if (onRamp || F.s < CW.s0 || F.s > CW.s1 || F.d > CW.dOuterE + 2.2 || F.d < CW.dMedE - 2.5) {
     A.zone = null;
     return null;
