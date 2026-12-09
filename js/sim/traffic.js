@@ -1,6 +1,7 @@
 import { RNG, clamp, hyp, kmh, ms, mulberry32, pick, rand, wrapPi } from '../core/util.js';
-import { MAP, guessConn, limitNow, locate, sigState, yieldsTo } from '../core/map.js';
+import { MAP, guessConn, leftish, limitNow, locate, sigState, yieldsTo } from '../core/map.js';
 import { CW } from '../core/carriageway.js';
+import { useAutobahn } from '../core/autobahn.js';
 import { levelAt } from '../core/levels.js';
 import { gridAdd, gridNear, listGrid, listNear, makeGrid, mapGrids } from '../core/grid.js';
 import { SIM } from '../core/state.js';
@@ -70,19 +71,43 @@ export const laneOf = (v, e, idx) => (v.type === 'bike' && !v.carLane && e.blane
 export const endNode = (e, idx) => (idx === 0 ? e.nb : e.na);
 
 export function chooseNext(v) {
-  const n = endNode(v.e, v.idx);
-  if (v.type === 'bike' && !v.carLane) {
-    v.next = n.bconnMap ? n.bconnMap[v.e.id] || null : null;
+  const pre = v.after;
+  v.after = null;
+  if (pre && pre.e === v.e && pre.idx === v.idx && !(pre.c && (pre.c.out.noAI || pre.c.closed))) {
+    v.next = pre.c;
     return;
   }
-  const list = ((n.connMap && n.connMap[v.e.id]) || []).filter((c) => !c.out.noAI && !c.closed);
-  if (!list.length) {
-    v.next = null;
-    return;
-  }
+  v.next = pickNext(v, v.e, v.idx, v.lastConn);
+}
+function preChoose(v, c) {
+  if (v.isGhost) return;
+  v.after = null;
+  if (!MAP.info.city || v.type === 'bike') return;
+  const next = pickNext(v, c.out, c.outIdx, c);
+  v.after = { e: c.out, idx: c.outIdx, c: next };
+  v.ahead = (next && (next.appr || next.lead)) || null;
+  v.aheadFor = c;
+}
+function pickNext(v, e, idx, last) {
+  const n = endNode(e, idx);
+  if (v.type === 'bike' && !v.carLane) return n.bconnMap ? n.bconnMap[e.id] || null : null;
+  const all = ((n.connMap && n.connMap[e.id]) || []).filter((c) => !c.out.noAI && !c.closed);
+  const via = e.pairLink ? last : null;
+  const pocket = via && !via.far && (via.node.connMap[via.in.id] || []).some((q) => q.far && q.out === e);
+  const ahead = !via
+    ? all
+    : via.far
+      ? all.filter((c) => c.turn === via.far)
+      : via.turn !== 'straight'
+        ? all.filter((c) => c.turn !== via.turn)
+        : pocket
+          ? all.filter((c) => c.turn !== 'left')
+          : all;
+  const list = ahead.length ? ahead : all;
+  if (!list.length) return null;
   let tot = 0;
   const w = list.map((c) => {
-    const k = (c.turn === 'straight' ? 3 : 1.5) * (c.out.zone && !c.in.zone ? 0.6 : 1);
+    const k = (c.turn === 'straight' && !c.far ? 3 : 1.5) * (c.out.zone && !c.in.zone ? 0.6 : 1);
     tot += k;
     return k;
   });
@@ -92,7 +117,7 @@ export function chooseNext(v) {
     r -= w[i];
     i++;
   }
-  v.next = list[i];
+  return list[i];
 }
 export function placeOnLane(v, e, idx, s) {
   v.e = e;
@@ -101,6 +126,7 @@ export function placeOnLane(v, e, idx, s) {
   v.poly = laneOf(v, e, idx);
   v.s = s;
   chooseNext(v);
+  if (v.next) preChoose(v, v.next);
   if (v.next && (v.next.appr || v.next.lead) && v.type !== 'bike') v.poly = v.next.appr || v.next.lead;
   setPose(v);
 }
@@ -140,15 +166,22 @@ const LS = {
   z: new Float32Array(64),
   d: new Float32Array(64),
   h: new Float32Array(64),
+  l: new Int8Array(64),
   reach: 0,
 };
-function pathAhead(v) {
+function laneLevel(e, idx, s) {
+  if (!e || !e.levels) return 0;
+  return levelAt(e, idx === 0 ? e.trimA + s : e.len - e.trimB - s);
+}
+function pathAhead(v, least = 0) {
   let n = 0;
   let d = 0;
   let poly = v.poly;
   let s = v.s + v.len / 2;
   let stage = 0;
-  const range = clamp(v.v * 3 + 12, 14, 80);
+  let le = v.conn ? null : v.e;
+  let li = v.idx;
+  const range = Math.max(clamp(v.v * 3 + 12, 14, 80), Math.min(least, 80));
   LS.reach = range + v.len / 2 + 1.5 + 2 * Math.abs(v.lo || 0);
   while (d < range && n < 64) {
     if (s > poly.len) {
@@ -156,14 +189,19 @@ function pathAhead(v) {
       let np = null;
       if (stage === 0) {
         if (v.conn) {
-          np = laneOf(v, v.conn.out, v.conn.outIdx);
+          np = (v.aheadFor === v.conn && v.ahead) || laneOf(v, v.conn.out, v.conn.outIdx);
+          le = v.conn.out;
+          li = v.conn.outIdx;
           stage = 2;
         } else if (v.next) {
           np = v.next.poly;
+          le = null;
           stage = 1;
         }
       } else if (stage === 1) {
-        np = laneOf(v, v.next.out, v.next.outIdx);
+        np = (v.aheadFor === v.next && v.ahead) || laneOf(v, v.next.out, v.next.outIdx);
+        le = v.next.out;
+        li = v.next.outIdx;
         stage = 2;
       }
       if (!np) break;
@@ -176,6 +214,7 @@ function pathAhead(v) {
     LS.z[n] = p.z - p.dx * lo;
     LS.d[n] = d;
     LS.h[n] = Math.atan2(p.dz, p.dx);
+    LS.l[n] = laneLevel(le, li, s);
     n++;
     s += 1.5;
     d += 1.5;
@@ -183,11 +222,12 @@ function pathAhead(v) {
   return n;
 }
 const LEAD = { gap: 1e9, lv: 0, w: null };
+const heldByMe = (v, W) => MAP.info.city && v.isGhost && !!v.conn && W.v < 0.3 && W.lead === TR.player;
 function leadCheck(v, W, n) {
-  if ((W.lv || 0) !== (v.lv || 0)) return;
+  const wl = W.lv || 0;
   const dx = W.x - v.x;
   const dz = W.z - v.z;
-  const r = (v.wid + W.wid) / 2 + 0.25;
+  const r = (v.wid + W.wid) / 2 + (heldByMe(v, W) ? 0.05 : 0.25);
   const reach = Math.min(90, LS.reach + (W.len || 0) / 2 + r);
   if (dx * dx + dz * dz > reach * reach) return;
   const r2 = r * r;
@@ -200,6 +240,7 @@ function leadCheck(v, W, n) {
       const px = W.x + cx * hl * o - LS.x[k];
       const pz = W.z + cz * hl * o - LS.z[k];
       if (px * px + pz * pz < r2) {
+        if (wl !== LS.l[k] && wl !== LS.l[Math.max(0, k - 1)] && wl !== LS.l[Math.min(n - 1, k + 1)]) break;
         const g = Math.max(0, LS.d[k] - W.wid / 2 - 0.3);
         if (g < LEAD.gap) {
           LEAD.gap = g;
@@ -234,8 +275,23 @@ function vehiclesNear(x, z, r) {
   for (let i = G.g.items.length; i < TR.veh.length; i++) G.near.push(i);
   return G.near;
 }
-function leader(v) {
-  const n = pathAhead(v);
+function sameMouth(v, W) {
+  const c = v.conn;
+  const wc = W.conn;
+  if (W === v || !wc || wc === c || wc.node !== c.node || wc.in !== c.in || wc.inIdx !== c.inIdx) return;
+  if ((W.lv || 0) !== (v.lv || 0) || !(W.s > v.s)) return;
+  const a = c.poly.at(0);
+  const b = wc.poly.at(0);
+  if (hyp(a.x - b.x, a.z - b.z) > 1) return;
+  const g = Math.max(0, W.s - v.s - ((W.len || 4.3) + v.len) / 2);
+  if (g < LEAD.gap) {
+    LEAD.gap = g;
+    LEAD.lv = W.v || 0;
+    LEAD.w = W;
+  }
+}
+function leader(v, least = 0) {
+  const n = pathAhead(v, least);
   LEAD.gap = 1e9;
   LEAD.lv = 0;
   LEAD.w = null;
@@ -246,6 +302,10 @@ function leader(v) {
   for (const W of TR.peds) if (W.onRoad) leadCheck(v, W, n);
   if (TR.player && !v.isGhost) leadCheck(v, TR.player, n);
   if (TR.bus && TR.bus.st === 'go') leadCheck(v, TR.bus, n);
+  if (MAP.info.city && v.conn) {
+    for (const i of vehiclesNear(v.x, v.z, 40)) sameMouth(v, TR.veh[i]);
+    if (TR.player && !v.isGhost && TR.player.jx) sameMouth(v, TR.player);
+  }
   return LEAD;
 }
 
@@ -274,7 +334,8 @@ function narrowGap(v, e) {
     }
     if (v.idx !== bi) return;
     const wd = widx === 0 ? a - wes : wes - b;
-    if (wd >= 0 && wd < Math.max(22, W.v * 5) && (W.v > 0.5 || wd < 8)) wait = true;
+    const reach = Math.max(22, W.v * 5) + (MAP.info.city && v.isGhost ? v.v * 3 : 0);
+    if (wd >= 0 && wd < reach && (W.v > 0.5 || wd < 8)) wait = true;
   };
   for (const W of TR.veh) if (W !== v && W.e === e && !W.conn && W.type === 'car') chk(W, W.idx, edgeS(W));
   const P = TR.player;
@@ -332,9 +393,9 @@ export const learnerStandsShortOfPath = (W, r) => W.v < 1 && W.s + W.len / 2 + W
 const ROOM_SLOW = 2.5;
 const ROOM_PATIENCE = 25;
 
-function exitRoomFrom(c, W, ln) {
+function exitRoomFrom(c, W, ln, held) {
   if (W.type === 'bike' && !W.carLane) return 1e9;
-  if (W.v >= ROOM_SLOW) return 1e9;
+  if (W.v >= ROOM_SLOW && !held) return 1e9;
   const half = (W.len || 4.3) / 2;
   if (W.isPlayer) {
     if (W.jx) {
@@ -355,12 +416,23 @@ function exitRoomFrom(c, W, ln) {
   return s - half + W.v;
 }
 
+const PAIR_CLEAR = 3;
+const pairHeld = (c) =>
+  !!c.out.pairLink && sigState(endNode(c.out, c.outIdx), c.out.id, TR.time + PAIR_CLEAR, 'straight') !== 'g';
+
+const SHORT_EXIT = 30;
+function redBeyond(c) {
+  const n = endNode(c.out, c.outIdx);
+  if (n.type !== 'light' || c.out.lane[c.outIdx].len > SHORT_EXIT) return false;
+  return sigState(n, c.out.id, TR.time + PAIR_CLEAR, 'straight') !== 'g';
+}
 export function exitRoom(c, v) {
   const ln = c.out.lane[c.outIdx];
+  const held = pairHeld(c) || (MAP.info.city && !(v && v.isPlayer) && redBeyond(c));
   let room = 1e9;
-  for (const W of TR.veh) if (W !== v) room = Math.min(room, exitRoomFrom(c, W, ln));
+  for (const W of TR.veh) if (W !== v) room = Math.min(room, exitRoomFrom(c, W, ln, held));
   const P = TR.player;
-  if (P && P !== v && !v.isGhost) room = Math.min(room, exitRoomFrom(c, P, ln));
+  if (P && P !== v && !v.isGhost) room = Math.min(room, exitRoomFrom(c, P, ln, held));
   return room;
 }
 
@@ -376,16 +448,22 @@ export function exitFull(v, c) {
   if (!c || c.bike || !c.out || c.node.type === 'roundabout' || c.node.type === 'pass') return false;
   const len = v.len || 4.3;
   const room = exitRoom(c, v);
-  return room < len + 1.5 || standsOnZebra(c, room, len);
+  return room < len + (MAP.info.city ? 3.5 : 1.5) || standsOnZebra(c, room, len);
 }
 
+const pairLeftAhead = (c) =>
+  !!c.out.pairLink &&
+  TR.veh.some(
+    (U) => U.e === c.out && !U.conn && U.idx !== c.outIdx && U.next && U.next.turn === 'left' && U.next.node === c.node,
+  );
 function waitForRoom(v, c, dt) {
+  if (v.type !== 'bike' && pairLeftAhead(c)) return true;
   if (v.type === 'bike' || !exitFull(v, c)) {
     v.roomT = 0;
     return false;
   }
   v.roomT = heldQueueOn(c) ? 0 : (v.roomT || 0) + dt;
-  return v.isGhost || v.roomT < ROOM_PATIENCE;
+  return v.isGhost || !!c.out.pairLink || v.roomT < ROOM_PATIENCE;
 }
 const heldQueueOn = (c) => TR.veh.some((W) => W.jamHold && W.e === c.out && W.idx === c.outIdx);
 
@@ -447,18 +525,76 @@ const leftTurnerClears = (v, n, c, front) =>
   v.waiting &&
   v.waitT > 0 &&
   front < 2.5 &&
-  sigState(n, c.in.id, TR.time, c.turn) === 'y' &&
-  sigState(n, c.in.id, TR.time + 2, c.turn) === 'y' &&
+  sigState(n, c.in.id, TR.time, c.sigTurn || c.turn) === 'y' &&
+  sigState(n, c.in.id, TR.time + 2, c.sigTurn || c.turn) === 'y' &&
   !learnerComesAcross(n, c);
 const stopsAtLight = (W, n, apC, apD) =>
-  sigState(n, apC.in.id, TR.time, apC.turn) !== 'g' && (W.isPlayer ? W.v < 0.3 : apD > (W.v * W.v) / 6 + 1);
+  sigState(n, apC.in.id, TR.time, apC.sigTurn || apC.turn) !== 'g' &&
+  (W.isPlayer ? W.v < 0.3 : apD > (W.v * W.v) / 6 + 1);
+const heldAtPair = (W, n, apC, apD) =>
+  /^r/.test(sigState(n, apC.in.id, TR.time, apC.sigTurn || apC.turn)) && (W.v < 0.3 || apD > (W.v * W.v) / 6 + 1);
+const TIGHT = 2.2;
+function tightPair(a, b) {
+  if (!MAP.info.city) return false;
+  const memo = a.tight || (a.tight = new Map());
+  if (memo.has(b)) return memo.get(b);
+  let near = false;
+  for (let i = 0; i <= a.poly.len && !near; i += 1) {
+    const p = a.poly.at(i);
+    near = b.poly.project(p.x, p.z).dist < TIGHT;
+  }
+  memo.set(b, near);
+  return near;
+}
+const mouthYield = (c, o) =>
+  MAP.info.city &&
+  c.node.type === 'prio' &&
+  o.out === c.in &&
+  !c.node.prio.includes(c.in.id) &&
+  c.node.prio.includes(o.in.id) &&
+  tightPair(c, o);
+const SHORT_WAIT = 15;
+function laneNear(c, pc) {
+  const memo = pc.laneNear || (pc.laneNear = new Map());
+  if (memo.has(c)) return memo.get(c);
+  const ln = c.out.lane[c.outIdx];
+  let near = false;
+  for (let i = 0; i <= ln.len && !near; i += 1) {
+    const p = ln.at(i);
+    near = pc.poly.project(p.x, p.z).dist < TIGHT;
+  }
+  memo.set(c, near);
+  return near;
+}
+function learnerCrossesShortExit(c) {
+  const P = TR.player;
+  if (!P || c.bike || c.out.lane[c.outIdx].len > SHORT_WAIT) return false;
+  const n = endNode(c.out, c.outIdx);
+  const inside = P.jn === n && !!P.conn;
+  const pc = inside ? P.conn : P.apNode === n && P.apDist < 30 ? P.apConn : null;
+  if (!pc || pc.in === c.out) return false;
+  if (inside && P.s - P.len / 2 > pc.poly.len * 0.7) return false;
+  return laneNear(c, pc);
+}
+const leftsCross = (c, o, v) =>
+  MAP.info.city &&
+  v.isGhost &&
+  c.node.type === 'light' &&
+  c.turn === 'left' &&
+  o.turn === 'left' &&
+  c.in !== o.in &&
+  !!c.node.cr[c.id + '|' + o.id];
 export function mustWait(v, n, c, front, dt, room = true) {
   if (TR.hold && TR.hold.node === n && TR.hold.on && !v.isGhost && c.in !== TR.hold.free) return 1;
   const learnerHeld = !!TR.player && !v.isGhost && learnerHeldLegally(TR.player, n, v);
   const clearing = n.type === 'light' && leftTurnerClears(v, n, c, front);
   if (n.type === 'light' && !clearing) {
-    const st = sigState(n, c.in.id, TR.time, c.turn);
-    if (st !== 'g' && !(st === 'y' && (v.v > 1 || !MAP.info.city) && front < (v.v * v.v) / 6)) return 1;
+    const st = sigState(n, c.in.id, TR.time, c.sigTurn || c.turn);
+    const late =
+      MAP.info.city &&
+      st === 'y' &&
+      sigState(n, c.in.id, TR.time + Math.max(0, front) / Math.max(v.v, 1) + 0.6, c.sigTurn || c.turn) !== 'y';
+    if (st !== 'g' && !(st === 'y' && (v.v > 1 || !MAP.info.city) && front < (v.v * v.v) / 6 && !late)) return 1;
   }
   if (n.stop.includes(c.in.id) && !v.stopped) {
     if (v.v < 0.2 && front < 2.5) {
@@ -477,6 +613,10 @@ export function mustWait(v, n, c, front, dt, room = true) {
     if (W === v) return false;
     if (W.jn === n) {
       if (!W.conn) return false;
+      const stood = W.isPlayer ? TR.time - W.movedAt : W.stuckT || 0;
+      if (MAP.info.city && stood > 4 && W.v < 0.2 && v.v < 0.3) return false;
+      if (W.isPlayer && !n.cr[c.id + '|' + W.conn.id] && W.conn.in === c.out && tightPair(c, W.conn))
+        return W.s - W.len / 2 < W.conn.poly.len * 0.6;
       const r = n.cr[c.id + '|' + W.conn.id];
       if (!r || W.s - W.len / 2 > r[1]) return false;
       if (W.isPlayer && learnerStandsShortOfPath(W, r)) return false;
@@ -484,16 +624,27 @@ export function mustWait(v, n, c, front, dt, room = true) {
         return false;
       return true;
     }
+    if (MAP.info.city && W.held === n && W.v < 0.3 && !W.isPlayer) return false;
     let apC = W.apNode === n ? W.apConn : null;
     if (apC && TR.hold && TR.hold.on && TR.hold.node === n && !W.isGhost && !W.isPlayer && apC.in !== TR.hold.free)
       return false;
     let apD = W.apDist;
     if (clearing && apC && stopsAtLight(W, n, apC, apD)) return false;
+    if (n.paired && apC && heldAtPair(W, n, apC, apD)) return false;
+    if (n.paired && apC && c.in.pairLink && c.turn === 'left' && apC.out === c.in && !W.commit && !W.isPlayer)
+      return false;
     if (!apC && W.conn && W.conn.node !== n && endNode(W.conn.out, W.conn.outIdx) === n) {
       apD = W.conn.poly.len - W.s + laneOf(W, W.conn.out, W.conn.outIdx).len - W.len / 2;
       apC = (n.connMap[W.conn.out.id] || []).find((x) => yieldsTo(c, x)) || null;
     }
-    if (!apC || !yieldsTo(c, apC)) return false;
+    if (!apC && MAP.info.city && W.v > 1 && W.apNode && W.apNode !== n && W.apConn && !W.conn) {
+      const o = W.apConn.out;
+      if (endNode(o, W.apConn.outIdx) === n) {
+        apD = W.apDist + (o.core ? o.core.len : o.len);
+        apC = (n.connMap[o.id] || []).find((x) => yieldsTo(c, x)) || null;
+      }
+    }
+    if (!apC || !(yieldsTo(c, apC) || leftsCross(c, apC, v) || mouthYield(c, apC))) return false;
     const tta = apD / Math.max(W.v, 1);
     if (
       apD > 7 &&
@@ -524,6 +675,28 @@ export function mustWait(v, n, c, front, dt, room = true) {
   return 0;
 }
 
+function crossBlocked(v, front, c) {
+  const L = leader(v, front + c.poly.len + 4);
+  const W = L.w;
+  if (!W || W.isPlayer || W.v > 0.5 || L.gap < front - 1 || L.gap > front + c.poly.len + 2) return false;
+  return W.conn ? W.conn !== c && W.conn.out !== c.out : W.e !== c.out;
+}
+const JUNCTION_LOOK = 120;
+function junctionAfterNext(v) {
+  const c1 = v.conn || v.next;
+  const c2 = v.isGhost ? v.yc : v.after && v.after.c;
+  if (!c1 || !c2 || c2.in !== c1.out || c2.node !== endNode(c1.out, c1.outIdx)) return Infinity;
+  const e2 = c1.out;
+  const lane = laneOf(v, e2, c1.outIdx);
+  const d = v.poly.len - v.s + (v.conn ? 0 : c1.poly.len) + lane.len - v.len / 2;
+  if (d > JUNCTION_LOOK) return Infinity;
+  const n2 = c2.node;
+  let cap = Infinity;
+  if (isFinite(c2.vmax)) cap = Math.sqrt(c2.vmax * c2.vmax + 3 * Math.max(0, d));
+  const yields = n2.type === 'rvl' || n2.type === 'roundabout' || (n2.type === 'prio' && !n2.prio.includes(e2.id));
+  if (yields) cap = Math.min(cap, Math.sqrt(30 + 3 * Math.max(0, d)));
+  return cap;
+}
 export function stepVeh(v, dt) {
   if (v.jamHold && holdQueueHead(v)) return;
   const e = v.e;
@@ -542,7 +715,8 @@ export function stepVeh(v, dt) {
     v.conn ? Math.min(limitNow(v.conn.in, SIM.env), limitNow(v.conn.out, SIM.env)) : limitNow(e, SIM.env),
   );
   let v0 = v.type === 'bike' ? v.vb : v.siren ? Math.min(ms(e.limit > 60 ? 115 : 68), v.sirenCap) : limit * v.v0f;
-  if (!v.conn) v0 = Math.min(v0, e.vcap || Infinity, curveAhead(v.poly, v.s));
+  if (!v.conn) v0 = Math.min(v0, e.vcap || Infinity, curveAhead(v.poly, v.s, MAP.info.city && v.isGhost ? 1.8 : 2.4));
+  if (MAP.info.city && v.type !== 'bike') v0 = Math.min(v0, junctionAfterNext(v));
   if (!v.conn) {
     const n = endNode(e, v.idx);
     const dEnd = v.poly.len - v.s;
@@ -569,10 +743,13 @@ export function stepVeh(v, dt) {
       if (front < 50 && n.type !== 'pass') {
         const mayYield = n.type === 'rvl' || n.type === 'roundabout' || (n.type === 'prio' && !n.prio.includes(e.id));
         if (mayYield) v0 = Math.min(v0, Math.sqrt(30 + 3 * Math.max(0, front)));
-        if (!v.commit) {
-          const why = mustWait(v, n, c, front, dt);
+        if (!v.commit || (MAP.info.city && v.isGhost && v.v < 1 && (n.type !== 'light' || front > -3))) {
+          const why = mustWait(v, n, c, front, dt) || (MAP.info.city && v.isGhost && crossBlocked(v, front, c) ? 2 : 0);
+          v.held = why === 1 ? n : null;
           if (why) {
-            stopGap = front - 0.4;
+            stopGap =
+              front -
+              (MAP.info.city && !v.isGhost && (n.type === 'light' || v.type !== 'bike') ? 1.8 + (c.back || 0) : 0.4);
             v.waiting = true;
             v.waitedAt = TR.time;
             if (why === 2 && v.v < 0.5) v.waitT += dt;
@@ -583,10 +760,15 @@ export function stepVeh(v, dt) {
         }
       }
     }
+    if (MAP.info.city && !v.isGhost && v.type !== 'bike' && v.next && !v.commit && front < 30) {
+      if (learnerCrossesShortExit(v.next)) stopGap = Math.min(stopGap, Math.max(front - 0.4, 0));
+    }
     if (e.zebra != null && v.type !== 'bike') {
       const zs = v.idx === 0 ? e.zebra - e.trimA : e.len - e.trimB - e.zebra;
-      const g = zs - 3.5 - v.s - v.len / 2;
-      if (g > -1.5 && zebraBusy(e)) stopGap = Math.min(stopGap, Math.max(g, 0));
+      const city = MAP.info.city && v.isGhost;
+      const g = zs - (city ? 5 : 3.5) - v.s - v.len / 2;
+      const ahead = city ? zs - 2.5 - v.s - v.len / 2 > -0.5 : g > -1.5;
+      if (ahead && zebraBusy(e)) stopGap = Math.min(stopGap, Math.max(g, 0));
     }
     if (v.type !== 'bike' && v.waiting) stopGap = Math.min(stopGap, turnCrossGap(v, e));
     else if (v.isGhost) {
@@ -594,6 +776,12 @@ export function stepVeh(v, dt) {
       if (g >= (v.v * v.v) / 7 - 0.5) stopGap = Math.min(stopGap, g);
     }
   } else {
+    const o = v.conn.out;
+    if (MAP.info.city && v.isGhost && o && o.zebra != null && zebraBusy(o)) {
+      const zs = v.conn.outIdx === 0 ? o.zebra - o.trimA : o.len - o.trimB - o.zebra;
+      const g = v.conn.poly.len - v.s + zs - 5 - v.len / 2;
+      if (g > -1.5) stopGap = Math.min(stopGap, Math.max(g, 0));
+    }
     if (v.isGhost && v.conn.turn !== 'straight' && v.conn.out) {
       const g = turnCrossGapAhead(v);
       if (g >= (v.v * v.v) / 7 - 0.5) stopGap = Math.min(stopGap, g);
@@ -619,6 +807,7 @@ export function stepVeh(v, dt) {
   }
   const L = leader(v);
   v.lead = L.w;
+  v.leadGap = L.gap;
   let acc = idm(v.v, v0, L.gap, L.lv, 2, v.T);
   if (stopGap < 1e8) acc = Math.min(acc, idm(v.v, v0, Math.max(stopGap, 0.01) + 0.5, 0, 0.5));
   if (L.w && L.w.isPlayer && acc < -4 && v.v > 3 && !v.siren && !v.pull)
@@ -627,6 +816,7 @@ export function stepVeh(v, dt) {
   v.acc = acc;
   v.brake = acc < -0.7 || v.v < 0.1;
   v.v = Math.max(0, v.v + acc * dt);
+  if (MAP.info.city && v.waiting && !v.conn && stopGap <= 0) v.v = 0;
   if (v.v < 0.3) v.stillAt = TR.time;
   v.s += v.v * dt;
   v.stuckT = (v.conn || (e.narrow && stopGap > 1e8)) && v.v < 0.2 ? (v.stuckT || 0) + dt : 0;
@@ -695,12 +885,12 @@ let kerbCheck = null;
 export function setKerbCheck(fn) {
   kerbCheck = fn;
 }
-function curveAhead(poly, s) {
+function curveAhead(poly, s, lat = 2.4) {
   let cap = Infinity;
   for (let d = 0; d <= 48 && s + d < poly.len; d += 4) {
     const turn = Math.abs(poly.turn(s + d - 5, s + d + 5));
     if (turn < 0.05) continue;
-    const vc = Math.sqrt((2.4 * 10) / turn);
+    const vc = Math.sqrt((lat * 10) / turn);
     cap = Math.min(cap, Math.sqrt(vc * vc + 2 * 2.2 * d));
   }
   return cap;
@@ -917,6 +1107,7 @@ function parkAlong(e, R) {
   const within = (a, b) => a + (b - a) * R();
   for (const sd of [1, -1])
     for (let q = e.trimA + 10; q < e.len - e.trimB - 10; q += 5.7) {
+      if (e.median && e.median.sd === sd) break;
       if (R() > (e.pk == null ? 0.42 : e.pk)) continue;
       if (tightBend(e, q)) continue;
       if (e.zebra != null && Math.abs(q - e.zebra) < 9) continue;
@@ -1063,7 +1254,9 @@ function edgeFeatures(e, R) {
     b.lo0 = b.lo = e.hw + 1.55 - (e.cs / 2 + e.lw / 2 + e.lw * ((e.nl ? Math.max(...e.nl) : 1) - 1));
     TR.parked.push(b);
   }
-  return TR.parked.slice(from);
+  const parked = TR.parked.slice(from);
+  if (MAP.info.city) for (const v of parked) v.heightEdge = e;
+  return parked;
 }
 export function trafficInit(player) {
   closuresOf(MAP);
@@ -1099,7 +1292,7 @@ export function trafficInit(player) {
   }
   guard = 0;
   const be = edges.filter((e) => e.blane);
-  while (TR.veh.filter((v) => v.type === 'bike').length < nBikes && guard++ < 500) {
+  while (be.length && TR.veh.filter((v) => v.type === 'bike').length < nBikes && guard++ < 500) {
     const e = pick(be);
     const idx = RNG() < 0.5 ? 0 : 1;
     const lane = e.blane[idx];
@@ -1133,9 +1326,10 @@ export function trafficStep(dt) {
   for (const v of TR.veh) navInfo(v);
   for (const v of TR.veh) {
     stepVeh(v, dt);
-    if (v.waitT > 60 || v.stuckT > 12) {
+    const lim = MAP.info.city && v.conn && v.lead && v.leadGap < 10 && v.lead.v < 1 ? 60 : 12;
+    if (v.waitT > 60 || v.stuckT > lim) {
       const P = TR.player;
-      if (v.stuckT > 25 || !P || hyp(P.x - v.x, P.z - v.z) > 45) v.dead = true;
+      if (v.stuckT > lim + 13 || !P || hyp(P.x - v.x, P.z - v.z) > 45) v.dead = true;
     }
   }
   if (TR.player) ringStep(TR.player, dt);
@@ -1514,6 +1708,7 @@ export function spawnChild(P) {
   const rx = -c.dz * sg;
   const rz = c.dx * sg;
   const p = mkPed(c.x + rx * (e.hw + 1.2), c.z + rz * (e.hw + 1.2));
+  if (MAP.info.city) p.heightEdge = e;
   p.child = true;
   p.len = p.wid = 0.4;
   p.dirX = -rx;
@@ -1543,6 +1738,7 @@ export function spawnBall(P) {
     life: (2 * e.hw + 2) / 2.2,
     onRoad: true,
   });
+  if (MAP.info.city) b.heightEdge = e;
   TR.peds.push(b);
   const k = spawnChild(P);
   k.x = c.x + rx * (e.hw + 1.4);
@@ -1553,11 +1749,13 @@ export function spawnBall(P) {
 }
 
 function abPlace(c) {
-  c.lv = CW.levelAt(c.s);
-  const q = CW.world(c.s, c.d);
+  const W = c.old ? c.old.cw : CW;
+  const dir = c.old ? c.old.dir : c.dir;
+  c.lv = W.levelAt(c.s);
+  const q = W.world(c.s, c.d);
   c.x = q.x;
   c.z = q.z;
-  c.h = CW.worldHeading(c.s, c.dir > 0 ? 0 : Math.PI);
+  c.h = W.worldHeading(c.s, dir > 0 ? 0 : Math.PI);
 }
 function mkAb(dir, s, lane) {
   const r = RNG();
@@ -1589,10 +1787,28 @@ function mkAb(dir, s, lane) {
   c.v = c.v0 * 0.95;
   return c;
 }
-function abInit() {
+export function abSwitch(name) {
+  const cw = { ...CW };
+  if (!useAutobahn(MAP, name)) return false;
+  for (const c of TR.ab)
+    if (!c.old) {
+      c.old = { cw, dir: c.dir };
+      c.dir = 0;
+    }
+  abInit(TR.player);
+  return true;
+}
+function abInit(P = null) {
   if (!CW.on) return;
-  for (let s = CW.s0 + 60; s < CW.s1 - 100; s += rand(110, 260) / TR.density)
-    TR.ab.push(mkAb(1, s, RNG() < 0.3 ? 1 : 0));
+  const seen = (s) => {
+    if (!P) return false;
+    const q = CW.world(s, CW.laneE[0]);
+    return !outOfSight(P, q.x, q.z);
+  };
+  for (let s = CW.s0 + 60; s < CW.s1 - 100; s += rand(110, 260) / TR.density) {
+    const lane = RNG() < 0.3 ? 1 : 0;
+    if (!seen(s)) TR.ab.push(mkAb(1, s, lane));
+  }
   if (CW.laneW.length)
     for (let s = CW.s0 + 60; s < CW.s1 - 100; s += rand(120, 280) / TR.density)
       TR.ab.push(mkAb(-1, s, RNG() < 0.3 ? 1 : 0));
@@ -1602,6 +1818,7 @@ function abPlayer() {
   if (!P || !CW.on) return null;
   const F = CW.local(P.x, P.z);
   if (F.s < CW.s0 || F.s > CW.s1 || F.d < CW.dMedE - 1.5 || F.d > CW.dOuterE + 2) return null;
+  if (CW.chain && P.e && !P.jx && F.s > CW.decel[0] && !CW.chain.includes(P.e.id)) return null;
   return { P, s: F.s, d: F.d, v: P.v, len: P.len, isPlayer: true, h: CW.localHeading(F.s, P.h) };
 }
 function abLaneFree(c, L, P) {
@@ -1617,6 +1834,7 @@ function abLaneFree(c, L, P) {
   for (const o of TR.ab) if (o !== c && o.dir > 0 && blocked(o)) return false;
   return !(P && blocked(P));
 }
+const beforeGain = (s) => CW.gain != null && s < CW.gain + 60;
 function abStep(dt) {
   if (!CW.on) return;
   const P = abPlayer();
@@ -1624,6 +1842,13 @@ function abStep(dt) {
   let minE = 1e9;
   let maxW = -1e9;
   for (const c of TR.ab) {
+    if (c.old) {
+      c.s += c.v * c.old.dir * dt;
+      abPlace(c);
+      if (c.s > c.old.cw.s1 || c.s < c.old.cw.s0) c.dead = true;
+      continue;
+    }
+    if (c.dir > 0 && c.ln === 0 && beforeGain(c.s)) c.ln = 1;
     const tz = (c.dir > 0 ? CW.laneE : CW.laneW)[c.ln];
     let gap = 1e9;
     let lv = 0;
@@ -1672,7 +1897,7 @@ function abStep(dt) {
           rv = P.v;
         }
         const blockedAux = pAux && P.s - c.s > -20 && P.s - c.s < 90;
-        if ((rg > 110 || rv >= c.v0 - 2) && !blockedAux && abLaneFree(c, 0, P)) {
+        if ((rg > 110 || rv >= c.v0 - 2) && !blockedAux && !beforeGain(c.s) && abLaneFree(c, 0, P)) {
           c.ln = 0;
           c.lcT = 4;
         }
@@ -1736,6 +1961,7 @@ function backAtExit(P, n, loc) {
 export function updatePlayerNav(P) {
   const loc = followConn(P, locate(P.x, P.z, P.level || 0, P.e, MAP.info.city ? P.h : null));
   P.loc = loc;
+  if (P.v > 0.2 || P.movedAt == null) P.movedAt = TR.time;
   P.level = loc ? levelAt(loc.e, loc.s) : 0;
   P.lv = P.level;
   P.navEv = P.navEv || [];
@@ -1804,7 +2030,7 @@ export function updatePlayerNav(P) {
         if (tl)
           P.apConn =
             (n.connMap[onEdge.id] || []).find(
-              (c) => (c.turn === 'left') === P.inTL && (P.inTL || c.turn === (P.ind > 0 ? 'right' : 'straight')),
+              (c) => leftish(c) === P.inTL && (P.inTL || c.turn === (P.ind > 0 ? 'right' : 'straight')),
             ) || P.apConn;
       }
     }

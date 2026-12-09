@@ -43,7 +43,32 @@ test('both A 3 carriageways between AS 52 and AS 53 are one-way Autobahn streets
   const east = a3.filter((e) => e.p.at(-1).x > e.p[0].x);
   const west = a3.filter((e) => e.p.at(-1).x < e.p[0].x);
   assert.ok(east.length && west.length, 'one carriageway each way');
-  assert.deepEqual(Object.keys(city.exits).sort(), ['52', '53']);
+  assert.deepEqual(Object.keys(city.exits).sort(), ['52', '53', '54']);
+});
+
+test('the A 3 goes on to AS 54 Hanau and its B 45 turning loop, so a missed AS 53 has a real way back', () => {
+  const [x54, z54] = city.exits['54'];
+  const near = (e, r) => e.p.some((p) => Math.hypot(p.x - x54, p.z - z54) < r);
+  const a3 = cityEdges(city).filter((e) => e.kind === 'motorway' && near(e, 800));
+  assert.ok(a3.some((e) => e.p.at(-1).x > e.p[0].x) && a3.some((e) => e.p.at(-1).x < e.p[0].x), 'both ways');
+  const ramps = cityEdges(city).filter((e) => e.kind === 'ramp' && near(e, 700));
+  assert.ok(ramps.length >= 6, `${ramps.length} ramps at AS 54`);
+  const b45 = cityEdges(city).filter((e) => e.kind === 'land' && near(e, 700));
+  assert.ok(b45.length >= 10, `${b45.length} pieces of the B 45 and its links`);
+});
+
+test('a Kraftfahrstraße without a town speed limit is a country road: 100 on its links, no limit where the sign says so', () => {
+  assert.deepEqual(
+    [
+      cityAttrs({ highway: 'trunk_link', motorroad: 'yes' }).kind,
+      cityAttrs({ highway: 'trunk_link', motorroad: 'yes' }).limit,
+    ],
+    ['land', 100],
+  );
+  assert.equal(cityAttrs({ highway: 'trunk', motorroad: 'yes', maxspeed: 'none' }).kind, 'land');
+  assert.equal(cityAttrs({ highway: 'trunk', motorroad: 'yes', maxspeed: 'none' }).limit, 0);
+  assert.equal(cityAttrs({ highway: 'trunk_link', motorroad: 'yes', maxspeed: '50' }).kind, 'main');
+  assert.equal(cityAttrs({ highway: 'trunk_link', maxspeed: '50' }).kind, 'main');
 });
 
 test('ramps and bridges keep their lanes, destinations and levels', () => {

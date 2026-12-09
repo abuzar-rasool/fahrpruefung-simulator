@@ -6,9 +6,19 @@ import { TR } from '../sim/traffic.js';
 import { W3, buildWorld, updateSignals, vehInit, vehSync } from './world.js';
 import { sceneryBake, sceneryUpdate } from './scenery.js';
 import { envCityPatch, envFrame, envInit, envMirror } from './env.js';
-import { MAP, cityGraphUrl, realTown } from '../core/map.js';
+import { heightAt } from '../core/levels.js';
+import { roadProfiles, junctionHeight } from './road-height.js';
+import { MAP, cityGraphUrl, locate, realTown } from '../core/map.js';
 import { LOOKS } from './lod2mesh.js';
-import { STREAM, streamAdopt, streamAdoptObjects, streamIdle, streamInit, streamUpdate } from './stream.js';
+import {
+  STREAM,
+  STREAM_RANGE,
+  streamAdopt,
+  streamAdoptObjects,
+  streamIdle,
+  streamInit,
+  streamUpdate,
+} from './stream.js';
 import { mapRoads } from './stream-mesh.js';
 import { buildCockpit, dashDraw } from './cockpit.js';
 import { CAR, P } from '../sim/player.js';
@@ -247,20 +257,30 @@ function cityStream() {
   }
   return ready;
 }
-export async function cityReady(limit = 90000) {
+export async function cityReady(limit = 90000, near = false) {
   if (!SIM.cityStream) return true;
   await SIM.cityStream;
   const t0 = performance.now();
   while (performance.now() - t0 < limit) {
     streamUpdate(camera.parent ? cameraAt() : camera, 0, 8, 2e7);
-    if (streamIdle()) return true;
+    if (streamIdle(near ? STREAM_RANGE.mirror : undefined)) return true;
     await new Promise((r) => setTimeout(r, 25));
   }
   return false;
 }
-function cameraAt() {
-  carGroup.position.set(P.x - Math.cos(P.h) * CAR.cRear, 0, P.z - Math.sin(P.h) * CAR.cRear);
+function placePlayer() {
+  let y = 0;
+  const profiles = roadProfiles(MAP);
+  if (profiles) {
+    const loc = P.loc || locate(P.x, P.z, P.level || 0, P.e, P.h);
+    if (P.jx?.node) y = junctionHeight(P.jx.node.arms, profiles, P.x, P.z);
+    else if (loc && loc.dist <= loc.e.hw + loc.e.sw + 3) y = heightAt(profiles.get(loc.e), loc.s);
+  }
+  carGroup.position.set(P.x - Math.cos(P.h) * CAR.cRear, y, P.z - Math.sin(P.h) * CAR.cRear);
   carGroup.rotation.y = -P.h;
+}
+function cameraAt() {
+  placePlayer();
   carGroup.updateMatrixWorld(true);
   return camera;
 }
@@ -291,7 +311,7 @@ export async function warmUp(onStep) {
     renderer.setRenderTarget(null);
     await programsReady(mirror, (ready) => onStep(count + ready, total));
   }
-  await cityReady();
+  await cityReady(90000, true);
   render();
   onStep(total, total);
 }
@@ -381,8 +401,7 @@ function shadowDue() {
 const SIGNAL_MARGIN = 200;
 const CAMERA_AT = new THREE.Vector3();
 export function render() {
-  carGroup.position.set(P.x - Math.cos(P.h) * CAR.cRear, 0, P.z - Math.sin(P.h) * CAR.cRear);
-  carGroup.rotation.y = -P.h;
+  placePlayer();
   const attract = attractMode(performance.now());
   if (attract) centreOn(ATTRACT.focus.x, ATTRACT.focus.z);
   else {

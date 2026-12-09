@@ -22,6 +22,12 @@ test('a set-up camera that failed to start sends the player back to the camera s
   assert.equal(camNeeded({ camFree: false, opt: SET_UP, ht: { on: false, starting: true, err: 'denied' } }), false);
 });
 
+test('a player who chose to drive without a camera is never sent back to the camera step', () => {
+  const skip = { cam: false, htSetup: 'skip' };
+  assert.equal(camNeeded({ camFree: false, opt: skip, ht: { on: false, starting: false, err: 'nocam' } }), false);
+  assert.equal(faceGuardOn({ camFree: false, mode: 'exam', opt: skip, phase: 'drive' }), false);
+});
+
 test('the automated tests and the test bot drive without a camera', () => {
   assert.equal(camNeeded({ camFree: true, opt: {}, ht: { on: false, err: 'nocam' } }), false);
 });

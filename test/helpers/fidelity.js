@@ -5,8 +5,10 @@ import { MAP, buildMap } from '../../js/core/map.js';
 import { SIM } from '../../js/core/state.js';
 import { TOWNS as BUILT } from '../../js/data/towns.js';
 import { TOWNS as SETUP, throughLanes } from '../../tools/build_towns.js';
+import { CITY as CITY_BUILD } from '../../tools/build_city.js';
 import { BUILDINGS } from '../../js/data/buildings_offenbach.js';
 import { decodeBuildingTile } from '../../js/core/tiles.js';
+import { refZones } from './zones.js';
 
 export const FIDELITY_DIR = path.join(import.meta.dirname, '..', 'fidelity');
 export const REF_FILE = path.join(FIDELITY_DIR, 'offenbach-ref.json.gz');
@@ -194,6 +196,10 @@ function referenceIn(ref, shift) {
 }
 
 const inBox = (box, p) => p.x >= box.x0 && p.x <= box.x1 && p.z >= box.z0 && p.z <= box.z1;
+const throughOf = (e, idx) => {
+  const t = e.turns && e.turns[idx];
+  return t ? Math.max(1, t.split('|').filter((q) => q.includes('S')).length) : e.nl[idx];
+};
 
 function osmLanes(hit, s) {
   const w = hit.line;
@@ -210,6 +216,28 @@ function osmLanes(hit, s) {
     : [
         [0, back],
         [1, ahead],
+      ];
+}
+
+const turnCount = (t) => (t ? String(t).split('|').length : null);
+function osmVisible(hit, s) {
+  const w = hit.line;
+  const fwd = hit.dir.x * s.dx + hit.dir.z * s.dz > 0;
+  if (w.ow) return [[fwd ? 0 : 1, turnCount(w.tf) || w.ln]];
+  let f = w.lf || null;
+  let b = w.lb || turnCount(w.tb);
+  if (!f && b && w.ln > b) f = w.ln - b;
+  if (!b && f && w.ln > f) b = w.ln - f;
+  if (!f && !b && w.ln && w.ln % 2 === 0) f = b = w.ln / 2;
+  if (!f && !b && w.ln === 1) f = b = 1;
+  return fwd
+    ? [
+        [0, f],
+        [1, b],
+      ]
+    : [
+        [0, b],
+        [1, f],
       ];
 }
 
@@ -335,6 +363,39 @@ export const CITY_METRICS = {
   'buildings.iouMedian': METRICS['buildings.iouMedian'],
   'buildings.coverage': METRICS['buildings.coverage'],
   'buildings.heightErrMedian': METRICS['buildings.heightErrMedian'],
+  'zones.agreement': {
+    unit: '%',
+    better: 'higher',
+    target: 98,
+    what: 'length of OSM Tempo 30 zones and single 30 signs whose type the game graph has',
+  },
+  'zones.signAgreement': {
+    unit: '%',
+    better: 'higher',
+    target: 95,
+    what: 'length of OSM single 30 signs that the game graph does not treat as a zone',
+  },
+  'medians.free': {
+    unit: '%',
+    better: 'higher',
+    target: 98,
+    what: 'dual-carriageway medians with no OSM road inside them',
+  },
+  'lanes.structure': {
+    unit: '%',
+    better: 'higher',
+    target: 95,
+    what: 'street length with all OSM lanes per direction, turn lanes included',
+  },
+  'west.coverage': { unit: '%', better: 'higher', target: 98, what: 'OSM B 3 towards Frankfurt in the west corridor' },
+  'west.speed': { unit: '%', better: 'higher', target: 98, what: 'west corridor length with the OSM maxspeed' },
+  'west.lanes': { unit: '%', better: 'higher', target: 95, what: 'west corridor length with the OSM lanes' },
+  'signs.priorityAtJunction': {
+    unit: '%',
+    better: 'higher',
+    target: 80,
+    what: 'Mapillary give-way, stop and priority signs that face traffic arriving at a city junction',
+  },
 };
 
 export function cityBuildingParts(dir = CITY_DIR) {
@@ -360,6 +421,14 @@ function offsetLine(p, d) {
 export function cityEdges(C) {
   const gap = new Map(C.duals.map(([i, g]) => [i, g]));
   const lanes = new Map(C.lanes.map(([i, f, b]) => [i, [f, b]]));
+  const turns = new Map((C.turns || []).map(([i, f, b]) => [i, [f || null, b || null]]));
+  const pockets = new Map();
+  if (!C.turns)
+    for (const [i, end] of C.lefts || [])
+      pockets.set(
+        i,
+        [...(pockets.get(i) || [0, 0])].map((v, k) => (k === end ? 1 : v)),
+      );
   return C.edges.map(([a, b, kind, f, limit, , sh], i) => {
     const p = [{ x: C.nodes[a][0], z: C.nodes[a][1] }];
     for (let k = 0; k + 1 < sh.length; k += 2) p.push({ x: sh[k], z: sh[k + 1] });
@@ -374,6 +443,8 @@ export function cityEdges(C) {
       oneway: !!(f & 1),
       lot: !!(f & 32),
       nl: lanes.get(i) || [1, 1],
+      turns: turns.get(i) || [null, null],
+      pocket: pockets.get(i) || [0, 0],
       p,
       lines: g ? [offsetLine(p, g / 2), offsetLine(p, -g / 2)] : [p],
     };
@@ -406,26 +477,8 @@ export function measureCity(C = readCity(), ref = readRef()) {
       all += s.len;
       if (nearestGame(s.x, s.z, MATCH)) hit += s.len;
     }
-  let speedOk = 0;
-  let speedAll = 0;
-  let lanesOk = 0;
-  let lanesAll = 0;
-  for (const e of edges)
-    for (const s of samples(e.p)) {
-      if (!inCity(s)) continue;
-      const near = nearestRef(s.x, s.z, MATCH, s);
-      if (!near) continue;
-      const limit = speedOf(near.line.ms);
-      if (limit != null) {
-        speedAll += s.len;
-        if (limit === e.limit) speedOk += s.len;
-      }
-      for (const [idx, osm] of osmLanes(near, s)) {
-        if (!osm || (idx === 1 && e.oneway)) continue;
-        lanesAll += s.len;
-        if (osm === Math.min(3, e.nl[idx])) lanesOk += s.len;
-      }
-    }
+  const { speedOk, speedAll, lanesOk, lanesAll, visOk, visAll } = agreement(edges, nearestRef, inCity);
+  const zones = refZones(C, R.ways);
   const degree = new Array(C.nodes.length).fill(0);
   for (const e of edges) {
     degree[e.a]++;
@@ -458,10 +511,103 @@ export function measureCity(C = readCity(), ref = readRef()) {
         lights.filter(inCity).filter((n) => nearestPoint(sites, n.x, n.z, 40)).length,
         lights.filter(inCity).length,
       ),
+      'zones.agreement': zones['zones.agreement'],
+      'zones.signAgreement': zones['zones.signAgreement'],
+      'medians.free': medianFree(C, edges, nearestRef, inCity),
+      'lanes.structure': pct(visOk, visAll),
+      'signs.priorityAtJunction': signsAtJunction(C),
       ...cityAutobahn(C, R, edges),
+      ...westCorridor(C, R, edges, nearestRef, inCity),
       ...cityBuildingMetrics(R),
     }).map(([k, v]) => [k, r2(v)]),
   );
+}
+
+function agreement(edges, nearestRef, keep) {
+  const out = { speedOk: 0, speedAll: 0, lanesOk: 0, lanesAll: 0, visOk: 0, visAll: 0 };
+  for (const e of edges)
+    for (const s of samples(e.p)) {
+      if (!keep(s)) continue;
+      const near = nearestRef(s.x, s.z, MATCH, s);
+      if (!near) continue;
+      const limit = speedOf(near.line.ms);
+      if (limit != null) {
+        out.speedAll += s.len;
+        if (limit === e.limit) out.speedOk += s.len;
+      }
+      for (const [idx, osm] of osmLanes(near, s)) {
+        if (!osm || (idx === 1 && e.oneway)) continue;
+        out.lanesAll += s.len;
+        if (osm === Math.min(3, throughOf(e, idx))) out.lanesOk += s.len;
+      }
+      for (const [idx, osm] of osmVisible(near, s)) {
+        if (!osm || (idx === 1 && e.oneway)) continue;
+        out.visAll += s.len;
+        if (osm === e.nl[idx] + e.pocket[idx]) out.visOk += s.len;
+      }
+    }
+  return out;
+}
+
+function westCorridor(C, R, edges, nearestRef, inCity) {
+  const [lat0, lon0, dx, dz] = C.geo;
+  const kx = Math.cos((lat0 * Math.PI) / 180) * 111320;
+  const b = CITY_BUILD.west.box;
+  const x0 = (b.w - lon0) * kx + dx;
+  const x1 = (b.e - lon0) * kx + dx;
+  const z0 = -(b.n - lat0) * 110540 + dz;
+  const z1 = -(b.s - lat0) * 110540 + dz;
+  const inWest = (p) => p.x >= x0 && p.x <= x1 && p.z >= z0 && p.z <= z1 && !inCity(p);
+  const near = segIndex(edges.map((e) => ({ p: e.p })));
+  let all = 0;
+  let hit = 0;
+  for (const w of R.ways.filter((q) => /^(trunk|trunk_link)$/.test(q.c)))
+    for (const s of samples(w.p, 10))
+      if (inWest(s)) {
+        all += s.len;
+        if (near(s.x, s.z, 5)) hit += s.len;
+      }
+  const a = agreement(edges, nearestRef, inWest);
+  return {
+    'west.coverage': pct(hit, all) ?? 0,
+    'west.speed': pct(a.speedOk, a.speedAll) ?? 0,
+    'west.lanes': pct(a.lanesOk, a.lanesAll) ?? 0,
+  };
+}
+
+function signsAtJunction(C) {
+  if (!C.msigns) return 0;
+  const prio = C.msigns.types.map((t) => /^(yield|stop|prio|vorfahrt)$/.test(t));
+  const rows = C.msigns.list.filter((r) => prio[r[0]]);
+  return pct(rows.filter((r) => r[5] >= 0).length, rows.length);
+}
+
+function medianFree(C, edges, nearestRef, inCity) {
+  let all = 0;
+  let free = 0;
+  for (const [i, side, , d] of C.medians || []) {
+    const p = edges[i].p;
+    let half = 0;
+    for (let k = 1; k < p.length; k++) half += Math.hypot(p[k].x - p[k - 1].x, p[k].z - p[k - 1].z);
+    half /= 2;
+    for (let k = 1; k < p.length; k++) {
+      const L = Math.hypot(p[k].x - p[k - 1].x, p[k].z - p[k - 1].z);
+      if (half > L) {
+        half -= L;
+        continue;
+      }
+      const dx = (p[k].x - p[k - 1].x) / (L || 1);
+      const dz = (p[k].z - p[k - 1].z) / (L || 1);
+      const m = { x: p[k - 1].x + dx * half - dz * side * (d / 2), z: p[k - 1].z + dz * half + dx * side * (d / 2) };
+      if (inCity(m)) {
+        all++;
+        const near = nearestRef(m.x, m.z, d / 2);
+        if (!near || near.d >= d / 2 - 1.5) free++;
+      }
+      break;
+    }
+  }
+  return pct(free, all);
 }
 
 function cityBuildingMetrics(R) {

@@ -6,12 +6,11 @@ import {
   TOWNS,
   attachSite,
   chains,
-  clusterClose,
   condOf,
   dist,
   filletCorners,
   flip,
-  lanesOf,
+  laneSpec,
   leftApproaches,
   limitOf,
   markLefts,
@@ -19,10 +18,17 @@ import {
   polyLen,
   siteOut,
   simplify,
-  splitDualJunctions,
   tidy,
   ARC,
 } from './build_towns.js';
+import {
+  MAPILLARY_ATTRIBUTION,
+  defaultSignCache,
+  fetchSigns,
+  loadSigns,
+  signCacheComplete,
+} from './mapillary_signs.js';
+import { packSigns, snapCitySigns } from './city_signs.js';
 
 const ROOT = path.join(import.meta.dirname, '..');
 const UA = 'glowlane-city-build/1.0 (street maps for a driving simulator)';
@@ -49,12 +55,29 @@ export const CITY = {
     linkReach: 1200,
   },
   loop: /^(L 3001|L 3313|B 459|L 3117|L 3405)$/,
+  minCore: -5,
+  lightLink: 30,
+  medianMax: 30,
   a661: {
     ref: /(^|;)\s*A 661\s*($|;)/,
     from: 'Offenbach-Kaiserlei',
     to: 'Offenbacher Kreuz',
     ramps: /^1[56]$/,
     margin: 60,
+  },
+  west: {
+    box: { s: 50.069, w: 8.7155, n: 50.0785, e: 8.728 },
+    roads: /^(trunk|trunk_link)$/,
+    street: /^Kesselbruchschneise$/,
+    margin: 40,
+  },
+  a3east: {
+    box: { s: 50.025, w: 8.8, n: 50.07, e: 8.945 },
+    exits: { 54: 'Hanau' },
+    end: { ref: '55', name: 'Seligenstadt', after: 300 },
+    margin: 30,
+    hub: { ref: '54', r: 650 },
+    hubRoads: /^(trunk|trunk_link|motorway_link)$/,
   },
 };
 
@@ -163,7 +186,56 @@ export function lineIndex(lines, cell = 100) {
   };
 }
 
-function corridorLines(corridor, proj, a661 = { elements: [] }) {
+function westLines(west, proj, runs) {
+  const b = CITY.west.box;
+  const sw = proj(b.s, b.w);
+  const ne = proj(b.n, b.e);
+  const inBox = (p) => p.x >= sw.x && p.x <= ne.x && p.z >= ne.z && p.z <= sw.z;
+  for (const el of west.elements) {
+    if (el.type !== 'way' || !el.geometry) continue;
+    const t = el.tags || {};
+    const road = CITY.west.roads.test(t.highway || '');
+    const open = (!t.access || /^(yes|permissive)$/.test(t.access)) && new RegExp(DRIVABLE).test(t.highway || '');
+    if (!road && !(CITY.west.street.test(t.name || '') && open)) continue;
+    runs(
+      el.geometry.map((g) => proj(g.lat, g.lon)),
+      inBox,
+      'west',
+      CITY.west.margin,
+    );
+  }
+}
+
+function eastLines(east, proj, runs, at, x1) {
+  const C = CITY.a3east;
+  const nodes = east.elements.filter((el) => el.type === 'node' && el.tags && el.tags.highway === 'motorway_junction');
+  const mean = (list) =>
+    list.length
+      ? { x: list.reduce((s, p) => s + p.x, 0) / list.length, z: list.reduce((s, p) => s + p.z, 0) / list.length }
+      : null;
+  for (const [ref, name] of Object.entries(C.exits))
+    at[ref] = mean(
+      nodes.filter((el) => el.tags.ref === ref && el.tags.name === name).map((el) => proj(el.lat, el.lon)),
+    );
+  const end = mean(
+    nodes.filter((el) => el.tags.ref === C.end.ref && el.tags.name === C.end.name).map((el) => proj(el.lat, el.lon)),
+  );
+  const hub = at[C.hub.ref];
+  if (!hub || !end) throw new Error('the A 3 junctions 54 and 55 are not in the eastern corridor data');
+  const x2 = end.x + C.end.after;
+  for (const el of east.elements) {
+    if (el.type !== 'way' || !el.geometry) continue;
+    const t = el.tags || {};
+    const pts = el.geometry.map((g) => proj(g.lat, g.lon));
+    if (t.highway === 'motorway' && CITY.a3.ref.test(t.ref || ''))
+      runs(pts, (p) => p.x >= x1 - CITY.corridorMargin && p.x <= x2, 'a3east', C.margin);
+    else if (t.highway === 'motorway_link')
+      runs(pts, (p) => Math.hypot(p.x - hub.x, p.z - hub.z) < C.hub.r, 'ramp', C.margin);
+  }
+  return { hub, r: C.hub.r };
+}
+
+function corridorLines(corridor, proj, a661 = { elements: [] }, west = { elements: [] }, east = { elements: [] }) {
   const exits = {};
   const north = [];
   const junctions = corridor.elements.filter(
@@ -221,17 +293,20 @@ function corridorLines(corridor, proj, a661 = { elements: [] }) {
       runs(pts, (p) => p.z >= z0 && p.z <= z1, 'a661', CITY.a661.margin);
     }
   }
-  return { lines, exits: at, a3x: [x0, x1] };
+  westLines(west, proj, runs);
+  const hub = east.elements.length ? eastLines(east, proj, runs, at, x1) : null;
+  return { lines, exits: at, a3x: [x0, x1], hub };
 }
 
-export function regionOf(boundary, corridor, proj, a661) {
+export function regionOf(boundary, corridor, proj, a661, west, east) {
   const rel = boundary.elements.find((el) => el.type === 'relation');
   const outer = rings(rel, proj);
   const edgeLines = outer.map((ring) => ({ pts: ring, r: CITY.cityMargin }));
-  const { lines, exits, a3x } = corridorLines(corridor, proj, a661);
+  const { lines, exits, a3x, hub } = corridorLines(corridor, proj, a661, west, east);
   const nearBoundary = lineIndex(edgeLines);
   const nearCorridor = lineIndex(lines);
   const inCity = (x, z) => outer.some((ring) => pointInRing(ring, x, z));
+  const inHub = (x, z) => !!hub && Math.hypot(x - hub.hub.x, z - hub.hub.z) < hub.r;
   const inside = (x, z) => inCity(x, z) || nearBoundary(x, z) || nearCorridor(x, z);
   const all = [...outer.flat(), ...lines.flatMap((l) => l.pts)];
   const pad = Math.max(CITY.cityMargin, CITY.corridorMargin);
@@ -241,7 +316,17 @@ export function regionOf(boundary, corridor, proj, a661) {
     z0: Math.min(...all.map((p) => p.z)) - pad,
     z1: Math.max(...all.map((p) => p.z)) + pad,
   };
-  return { outer, inCity, inside, bounds, exits, a3x, corridor: lines };
+  return {
+    outer,
+    inCity,
+    inside,
+    wide: (x, z) => inside(x, z) || inHub(x, z),
+    hub,
+    bounds,
+    exits,
+    a3x,
+    corridor: lines,
+  };
 }
 
 export function tilesOf(region, size = CITY.tile) {
@@ -250,7 +335,7 @@ export function tilesOf(region, size = CITY.tile) {
     for (let j = Math.floor(region.bounds.z0 / size); j * size < region.bounds.z1; j++) {
       let hit = false;
       for (let x = i * size; x <= (i + 1) * size && !hit; x += 50)
-        for (let z = j * size; z <= (j + 1) * size && !hit; z += 50) hit = region.inside(x, z);
+        for (let z = j * size; z <= (j + 1) * size && !hit; z += 50) hit = (region.wide || region.inside)(x, z);
       if (hit) out.push([i, j]);
     }
   return out;
@@ -293,7 +378,23 @@ export async function loadRegion(cache, log = console.log) {
     path.join(cache, 'corridor-a661.json'),
     log,
   );
-  return { region: regionOf(boundary, corridor, proj, a661), town, proj };
+  log('B 3 towards Frankfurt-Sachsenhausen up to the Kesselbruchschneise junction');
+  const w = CITY.west.box;
+  const west = await overpassCached(
+    `[out:json][timeout:120][bbox:${w.s},${w.w},${w.n},${w.e}];(way["highway"~"^(trunk|trunk_link)$"];` +
+      `way["highway"]["name"="Kesselbruchschneise"];);out geom;`,
+    path.join(cache, 'corridor-west.json'),
+    log,
+  );
+  log('A 3 east to AS 54 Hanau (the detour exit) and on to AS 55 Seligenstadt');
+  const e = CITY.a3east.box;
+  const east = await overpassCached(
+    `[out:json][timeout:120][bbox:${e.s},${e.w},${e.n},${e.e}];(way["highway"="motorway"]["ref"~"A 3"];` +
+      `way["highway"="motorway_link"];node["highway"="motorway_junction"];);out geom;`,
+    path.join(cache, 'corridor-a3east.json'),
+    log,
+  );
+  return { region: regionOf(boundary, corridor, proj, a661, west, east), town, proj };
 }
 
 export function withCityWays(region, elements, proj) {
@@ -305,6 +406,11 @@ export function withCityWays(region, elements, proj) {
     if (el.type !== 'way' || !el.tags || !drivable.test(el.tags.highway || '')) continue;
     const pts = el.nodes.map((id) => at.get(id)).filter(Boolean);
     if (pts.some((p) => region.inCity(p.x, p.z))) lines.push({ pts, r: CITY.wayMargin });
+    else if (region.hub && CITY.a3east.hubRoads.test(el.tags.highway)) {
+      const { hub, r } = region.hub;
+      const keep = pts.filter((p) => Math.hypot(p.x - hub.x, p.z - hub.z) < r);
+      if (keep.length > 1) lines.push({ pts: keep, r: CITY.a3east.margin });
+    }
   }
   const near = lineIndex(lines);
   const base = region.inside;
@@ -404,7 +510,26 @@ const CLASS_KIND = {
 const NO = /^(private|no)$/;
 const num = (v) => (/^\d+$/.test(String(v || '')) ? +v : null);
 
+const ZONE_TAG = /^DE:zone:?30$/;
+const SIGN_TAG = /^(sign|DE:30)$/;
+
+export function zoneTagged(tags) {
+  return (
+    /^(DE:)?(zone:?)?30$/.test(tags['zone:maxspeed'] || '') ||
+    [tags['source:maxspeed'], tags['maxspeed:type'], tags.maxspeed].some((v) => ZONE_TAG.test(v || ''))
+  );
+}
+
+export function z30Of(tags, limit) {
+  if (limit !== 30) return undefined;
+  if (zoneTagged(tags)) return 'z';
+  const src = [tags['source:maxspeed'], tags['maxspeed:type']].map((v) => v || '');
+  if (tags.bicycle_road === 'yes' || src.includes('DE:bicycle_road')) return 'b';
+  return src.some((v) => SIGN_TAG.test(v)) ? 's' : 'u';
+}
+
 export function cityLimit(tags, kind) {
+  if (zoneTagged(tags) && [null, 30].includes(num(tags.maxspeed))) return 30;
   const ways = [tags['maxspeed:forward'], tags['maxspeed:backward']].map(num).filter(Boolean);
   if (!tags.maxspeed && ways.length) return Math.min(...ways);
   const m = String(tags.maxspeed || '');
@@ -445,22 +570,26 @@ export function cityAttrs(tags) {
   const hw = tags.highway;
   const vb = hw === 'living_street';
   let kind = CLASS_KIND[hw.replace(/_link$/, hw === 'motorway_link' ? '_link' : '')];
-  const limit = cityLimit(tags, kind);
+  let limit = cityLimit(tags, kind);
   if (kind === 'zone' && !vb && limit >= 50) kind = 'town';
   if (kind === 'town' && limit && limit <= 30 && hw === 'unclassified') kind = 'zone';
-  if ((kind === 'main' || kind === 'town') && limit >= 70) kind = 'land';
+  const motorroad = tags.motorroad === 'yes' && (!limit || !tags.maxspeed);
+  if ((kind === 'main' || kind === 'town') && motorroad) limit = num(tags.maxspeed) || (limit ? 100 : 0);
+  if ((kind === 'main' || kind === 'town') && (limit >= 70 || motorroad)) kind = 'land';
   const ow = onewayOf(tags);
   const big = kind === 'motorway' || kind === 'ramp';
   const lanes = num(tags.lanes);
-  const nl = big
-    ? ow
-      ? [ow < 0 ? 0 : lanes || 1, ow < 0 ? lanes || 1 : 0]
-      : bothWays(tags, lanes)
-    : lanesOf(tags, ow);
+  const spec = laneSpec(tags, ow);
+  const nl = big ? (ow ? [ow < 0 ? 0 : lanes || 1, ow < 0 ? lanes || 1 : 0] : bothWays(tags, lanes)) : spec.nl;
+  const fits = (k) => !!spec.tu[k] && spec.tu[k].length === nl[k];
+  const tu = fits(0) || fits(1) ? [fits(0) ? spec.tu[0] : null, fits(1) ? spec.tu[1] : null] : undefined;
   const bl = ['cycleway', 'cycleway:both', 'cycleway:right', 'cycleway:left'].some((k) => /lane/.test(tags[k] || ''));
-  const acc = [tags.access, tags.vehicle, tags.motor_vehicle, tags.motorcar].some((v) => NO.test(v || ''))
-    ? 'no'
-    : undefined;
+  const cars = [tags.motor_vehicle, tags.motorcar].some((v) => /^(yes|designated|permissive)$/.test(v || ''));
+  const acc =
+    [tags.vehicle, tags.motor_vehicle, tags.motorcar].some((v) => NO.test(v || '')) ||
+    (NO.test(tags.access || '') && !cars)
+      ? 'no'
+      : undefined;
   const link = /^(trunk|primary|secondary|tertiary)_link$/.test(hw) ? true : undefined;
   return {
     kind,
@@ -470,10 +599,12 @@ export function cityAttrs(tags) {
     ow,
     cond: condOf(tags),
     nl,
+    tu,
     bl,
     acc,
     link,
     lv: levelOf(tags),
+    z30: vb ? undefined : z30Of(tags, limit),
   };
 }
 
@@ -553,15 +684,6 @@ export function regionGraph(ways, inside) {
 
 const BIG = (e) => e.kind === 'motorway' || e.kind === 'ramp';
 
-function nodeInfo(g) {
-  const info = new Map();
-  for (const n of g.nodes.values()) {
-    const lv = n.segs.some((s) => !s.attr.lv) ? 0 : Math.min(...n.segs.map((s) => s.attr.lv));
-    info.set(n.id, { lv, big: n.segs.some((s) => BIG(s.attr)) });
-  }
-  return info;
-}
-
 function cutAt(pts, s) {
   const out = [pts[0]];
   let left = s;
@@ -634,6 +756,9 @@ export function citySignals(net, signals, within) {
 
 const away = (e, id) => (e.a === id ? e.pts : e.pts.slice().reverse());
 
+const centreStrip = (m, nl) =>
+  m.kind === 'main' && (Math.max(nl[0], nl[1]) < 2 || m.leftA || m.leftB) ? LANE.main : 0;
+
 export function laneEnds(net) {
   let moved = 0;
   for (const [id, list] of net.incidence()) {
@@ -644,9 +769,11 @@ export function laneEnds(net) {
       const L = dist(mp[0], mp[1]) || 1;
       const d = { x: (mp[1].x - mp[0].x) / L, z: (mp[1].z - mp[0].z) / L };
       const right = { x: -d.z, z: d.x };
-      const lw = LANE[m.kind];
       const nl = m.nl || [1, 1];
-      const cs = m.gap ? Math.min(12, Math.max(0, m.gap - ((nl[0] + nl[1]) * lw) / 2)) : 0;
+      const lw = Math.max(nl[0], nl[1]) > 1 ? Math.min(LANE[m.kind], 3) : LANE[m.kind];
+      const cs = m.gap ? Math.min(12, Math.max(0, m.gap - ((nl[0] + nl[1]) * lw) / 2)) : centreStrip(m, nl);
+      const mid = nl[0] !== nl[1] && !cs ? (lw * (nl[1] - nl[0])) / 2 : 0;
+      const midR = m.a === id ? mid : -mid;
       for (const h of list) {
         if (h === m || !h.ow || h.name !== m.name || polyLen(h.pts) < 30) continue;
         const hp = away(h, id);
@@ -656,11 +783,13 @@ export function laneEnds(net) {
         const k = (m.a === id) === !outgoing ? 0 : 1;
         const side = outgoing ? -1 : 1;
         const off = cs / 2 + (lw * Math.max(1, nl[k])) / 2;
-        const at = (s) => ({ x: n.x - d.x * s + right.x * off * side, z: n.z - d.z * s + right.z * off * side });
+        const lat = off * side + midR;
+        const at = (s) => ({ x: n.x - d.x * s + right.x * lat, z: n.z - d.z * s + right.z * lat });
         const rest = hp.slice(1).filter((p) => dist(p, n) > 12);
         if (!rest.length) continue;
         const pts = [hp[0], at(6), at(11), ...rest];
         h.pts = h.a === id ? pts : pts.reverse();
+        h[h.a === id ? 'fixA' : 'fixB'] = 3;
         moved++;
       }
     }
@@ -721,6 +850,7 @@ function easeBranch(e, id, other, off, side, apart) {
   const next = pointAt(pts, s);
   const all = [...out, ...(next && dist(next, tail[0] || next) > 0.5 ? [next] : []), ...tail];
   e.pts = e.a === id ? all : all.reverse();
+  e[e.a === id ? 'fixA' : 'fixB'] = out.length;
   return true;
 }
 
@@ -826,43 +956,194 @@ export function attachCitySite(net, town, data, proj) {
   return attachSite(net, { ...town, site: { ...site, street: undefined } }, data);
 }
 
+export function lightPairs(net, signals) {
+  citySignals(net, signals, 30);
+  const inc = net.incidence();
+  const arms = (e) => inc.get(e.a).length + inc.get(e.b).length - 2;
+  const links = net.edges
+    .filter((e) => e.a !== e.b && !BIG(e) && polyLen(e.pts) < CITY.lightLink)
+    .filter((e) => net.nodes.get(e.a).sig && net.nodes.get(e.b).sig)
+    .filter((e) => arms(e) <= 6 || polyLen(e.pts) < CITY.lightLink / 2);
+  const uses = new Map();
+  for (const e of links) for (const id of [e.a, e.b]) uses.set(id, (uses.get(id) || 0) + 1);
+  const joined = links.filter((e) => uses.get(e.a) > 1 || uses.get(e.b) > 1);
+  for (const e of links) if (!joined.includes(e)) e.pair = true;
+  if (joined.length) net.merge(joined.map((e) => [e.a, e.b]));
+  return { apart: links.length - joined.length, joined: joined.length };
+}
+
+export function inferZones(net) {
+  const at = new Map();
+  for (const e of net.edges)
+    for (const id of [e.a, e.b]) {
+      if (!at.has(id)) at.set(id, []);
+      at.get(id).push(e);
+    }
+  const open = (e) => e.z30 === 'u' && e.kind === 'zone' && !e.vb && !e.lot;
+  const seen = new Set();
+  let n = 0;
+  for (const first of net.edges) {
+    if (!open(first) || seen.has(first)) continue;
+    const part = [first];
+    const edge = new Set();
+    seen.add(first);
+    for (let i = 0; i < part.length; i++)
+      for (const id of [part[i].a, part[i].b])
+        for (const o of at.get(id)) {
+          if (open(o)) {
+            if (!seen.has(o)) {
+              seen.add(o);
+              part.push(o);
+            }
+          } else edge.add(o);
+        }
+    const around = [...edge];
+    if (around.some((o) => o.z30 === 'z') && !around.some((o) => o.z30 === 's')) {
+      for (const e of part) e.z30 = 'i';
+      n += part.length;
+    }
+  }
+  return n;
+}
+
 export function buildCityNet(read, inside, town, data, log = () => {}) {
   const proj = projector(town.lat, town.lon).to;
   const t0 = Date.now();
   const g = regionGraph(read.ways, inside);
-  const info = nodeInfo(g);
-  const links = splitDualJunctions(g);
   const net = new Net(
     new Map([...g.nodes.values()].map((n) => [n.id, { id: n.id, x: n.x, z: n.z, sig: n.sig, edge: !!n.edge }])),
     chains(g),
     town.keep,
-    { portals: true, fixed: BIG, loops: 40, duals: true, maxGap: 12, strictLimits: true, apart: true },
+    {
+      portals: true,
+      fixed: BIG,
+      loops: 40,
+      duals: true,
+      maxGap: 12,
+      strictLimits: true,
+      apart: true,
+      halves: true,
+      laneJoin: 25,
+    },
   );
   const used = new Set(net.edges.flatMap((e) => [e.a, e.b]));
   for (const id of [...net.nodes.keys()]) if (!used.has(id)) net.nodes.delete(id);
-  log(`  ${g.segs.length} segments, ${net.edges.length} chains, ${links.length} dual links (${Date.now() - t0} ms)`);
-  net.merge(links.filter(([a, b]) => net.nodes.has(a) && net.nodes.has(b)));
-  const canJoin = (a, b) => {
-    const p = info.get(a.id) || { lv: 0, big: false };
-    const q = info.get(b.id) || { lv: 0, big: false };
-    return p.lv === q.lv && !p.big && !q.big;
-  };
-  clusterClose(net, 18, canJoin, true);
-  log(`  clustered: ${net.nodes.size} nodes, ${net.edges.length} edges (${Date.now() - t0} ms)`);
-  tidy(net);
+  log(`  ${g.segs.length} segments, ${net.edges.length} chains (${Date.now() - t0} ms)`);
+  tidy(net, CITY.minCore);
   log(`  tidy: ${net.nodes.size} nodes, ${net.edges.length} edges (${Date.now() - t0} ms)`);
+  const pairs = lightPairs(net, read.signals);
+  log(`  ${pairs.apart} signal pairs kept apart, ${pairs.joined} links of longer chains joined`);
   log(`  ${splitRepeats(net)} pass nodes split loops and repeated streets`);
+  markLefts(net, read.lefts, 35);
   laneEnds(net);
   log(`  ${laneStarts(net)} branches start on the lane they continue`);
+  log(`  ${inferZones(net)} unmarked streets inside a Tempo 30 zone`);
   const junctions = citySignals(net, read.signals, 30);
   const lone = read.signals.filter((p) => !junctions.some((n) => dist(n, p) < 30));
   for (const l of town.lights || []) nearestNode(net, proj(l.lat, l.lon), 40).sig = true;
   const site = town.site ? attachCitySite(net, town, data, proj) : null;
-  markLefts(net, read.lefts, 35);
   return { net, site, lone };
 }
 
 const r1 = (v) => Math.round(v * 10) / 10;
+
+function nearOnDir(pts, p) {
+  let best = null;
+  for (let k = 1; k < pts.length; k++) {
+    const a = pts[k - 1];
+    const b = pts[k];
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const L2 = dx * dx + dz * dz || 1e-9;
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / L2));
+    const q = { x: a.x + dx * t, z: a.z + dz * t };
+    const d = dist(p, q);
+    if (!best || d < best.d) best = { q, d, dir: { x: dx / Math.sqrt(L2), z: dz / Math.sqrt(L2) } };
+  }
+  return best;
+}
+
+export function fitHalves(oriented) {
+  const byName = new Map();
+  oriented.forEach((f) => {
+    if (f.ow && f.name && !BIG(f)) (byName.get(f.name) || byName.set(f.name, []).get(f.name)).push(f);
+  });
+  let cut = 0;
+  for (const list of byName.values())
+    for (const f of list) {
+      let n = lanesOne(f);
+      if (n < 2) continue;
+      const L = polyLen(f.pts);
+      let room = 0;
+      let seen = false;
+      for (const t of [0.25, 0.5, 0.75]) {
+        const p = pointAt(f.pts, L * t);
+        let near = Infinity;
+        for (const g of list) {
+          if (g === f) continue;
+          const h = nearOnDir(g.pts, p);
+          if (!h || h.dir.x * p.d.x + h.dir.z * p.d.z > -0.7) continue;
+          near = Math.min(near, h.d);
+        }
+        if (near < Infinity) seen = true;
+        room = Math.max(room, near);
+      }
+      if (!seen || room === Infinity) continue;
+      const other = 4;
+      while (n > 1 && (n * (SIDE_LW[f.kind] || 3.25) + other) / 2 + 0.5 > room) n--;
+      if (n === lanesOne(f)) continue;
+      f.nl = f.ow < 0 ? [f.nl[0], n] : [n, f.nl[1]];
+      cut++;
+    }
+  return cut;
+}
+
+export function medianSides(oriented) {
+  const byName = new Map();
+  oriented.forEach((f, i) => {
+    if (f.ow && f.name && !BIG(f) && polyLen(f.pts) > 20)
+      (byName.get(f.name) || byName.set(f.name, []).get(f.name)).push(i);
+  });
+  const out = [];
+  for (const list of byName.values())
+    for (const i of list) {
+      const f = oriented[i];
+      const L = polyLen(f.pts);
+      const votes = new Map();
+      for (const t of [0.25, 0.5, 0.75]) {
+        const p = pointAt(f.pts, L * t);
+        let best = null;
+        for (const j of list) {
+          if (j === i) continue;
+          const h = nearOnDir(oriented[j].pts, p);
+          if (!h || h.d > CITY.medianMax || h.dir.x * p.d.x + h.dir.z * p.d.z > -0.7) continue;
+          if (!best || h.d < best.h.d) best = { j, h };
+        }
+        if (!best) continue;
+        const side = Math.sign(-p.d.z * (best.h.q.x - p.x) + p.d.x * (best.h.q.z - p.z));
+        const key = best.j + '|' + side;
+        const v = votes.get(key) || { j: best.j, side, n: 0, d: 0 };
+        v.n++;
+        v.d += best.h.d;
+        votes.set(key, v);
+      }
+      const v = [...votes.values()].sort((a, b) => b.n - a.n)[0];
+      if (v && v.n >= 2) out.push([i, v.side, v.j, r1(v.d / v.n)]);
+    }
+  return out;
+}
+
+function keepEnds(f, e) {
+  const flipped = f !== e;
+  const head = (flipped ? e.fixB : e.fixA) || 1;
+  const tail = (flipped ? e.fixA : e.fixB) || 1;
+  const pts = f.pts;
+  if (head + tail >= pts.length) return pts;
+  const mid = simplify(pts.slice(head - 1, pts.length - tail + 1), 0.8);
+  return [...pts.slice(0, head - 1), ...mid, ...pts.slice(pts.length - tail + 1)];
+}
+
+const Z30 = { z: 1, s: 2, b: 3, i: 4 };
 
 export function cityOut(town, read, region, net, site, lone = []) {
   const dx = town.shift.dx;
@@ -883,7 +1164,8 @@ export function cityOut(town, read, region, net, site, lone = []) {
     return nameAt.get(s);
   };
   const oriented = net.edges.map((e) => (e.ow < 0 ? flip(e) : e));
-  const edges = oriented.map((f) => [
+  fitHalves(oriented);
+  const edges = oriented.map((f, i) => [
     ids.get(f.a),
     ids.get(f.b),
     f.kind,
@@ -895,10 +1177,11 @@ export function cityOut(town, read, region, net, site, lone = []) {
       (f.lot ? 32 : 0) |
       (f.apart ? 64 : 0) |
       (f.acc ? 128 : 0) |
-      (f.link ? 256 : 0),
+      (f.link ? 256 : 0) |
+      (f.pair ? 512 : 0),
     f.limit,
     nameIdx(f.name),
-    filletCorners(simplify(f.pts, 0.8), ARC[f.kind]).slice(1, -1).flatMap(at),
+    filletCorners(keepEnds(f, net.edges[i]), ARC[f.kind]).slice(1, -1).flatMap(at),
   ]);
   const tag = (t, k) => t[k] || undefined;
   return {
@@ -921,15 +1204,27 @@ export function cityOut(town, read, region, net, site, lone = []) {
     names,
     nodes,
     edges,
+    zones: net.edges.flatMap((e, i) => (Z30[e.z30] ? [[i, Z30[e.z30]]] : [])),
     conds: net.edges.flatMap((e, i) => (e.cond ? [[i, e.cond.v, e.cond.plate, e.cond.late ? 1 : 0]] : [])),
     duals: net.edges.flatMap((e, i) => (!e.ow && e.gap ? [[i, r1(e.gap)]] : [])),
+    medians: medianSides(oriented),
     lanes: oriented.flatMap((f, i) => {
       const nl = f.nl || [1, 1];
       const fwd = Math.max(1, nl[0]);
       const back = f.ow ? 1 : Math.max(1, nl[1]);
       return fwd === 1 && back === 1 ? [] : [[i, fwd, back, f.bl ? 1 : 0]];
     }),
-    lefts: oriented.flatMap((f, i) => [f.leftB ? [i, 0] : null, f.leftA ? [i, 1] : null].filter(Boolean)),
+    lefts: oriented.flatMap((f, i) => {
+      const own = (k) => !!(f.tu && f.tu[k] && f.tu[k].includes('L'));
+      return [own(0) ? [i, 0] : null, !f.ow && own(1) ? [i, 1] : null].filter(Boolean);
+    }),
+    bikes: oriented.flatMap((f, i) => (f.bl && !f.ow ? [i] : [])),
+    turns: oriented.flatMap((f, i) => {
+      const nl = f.nl || [1, 1];
+      const t = f.tu || [];
+      const ok = (k) => t[k] && t[k].length === Math.max(1, nl[k]);
+      return ok(0) || ok(1) ? [[i, ok(0) ? t[0].join('|') : '', f.ow || !ok(1) ? '' : t[1].join('|')]] : [];
+    }),
     ways: read.levels
       .filter((w) => w.nodes.some((p) => region.inside(p.x, p.z)))
       .map((w) => ({
@@ -964,6 +1259,20 @@ export function cityStats(out) {
   return { nodes: out.nodes.length, edges: out.edges.length, km: Math.round(km * 10) / 10 };
 }
 
+export async function citySignStep(net, proj, log = console.log, cache = defaultSignCache()) {
+  if (!signCacheComplete(cache) && !(await fetchSigns(cache, log))) {
+    log('  Mapillary sign cache incomplete: the graph is written without real signs');
+    return null;
+  }
+  const { signs, stats } = snapCitySigns(loadSigns(cache), proj, net);
+  const packed = packSigns(signs);
+  log(
+    `  Mapillary: ${stats.features} features, ${stats.kept} signs on the graph (${stats.far} far from roads, ` +
+      `${stats.dupes} duplicates, ${stats.old} old), ${packed.list.length} kept for the game`,
+  );
+  return { attribution: MAPILLARY_ATTRIBUTION, ...packed };
+}
+
 export const defaultCache = () => path.join(os.homedir(), '.cache', 'glowlane', 'osm-city');
 
 async function main() {
@@ -976,9 +1285,12 @@ async function main() {
   console.log(`${read.ways.length} drivable ways, ${read.signals.length} signal nodes`);
   const { net, site, lone } = buildCityNet(read, region.inside, town, data, console.log);
   const out = cityOut(town, read, region, net, site, lone);
+  const msigns = await citySignStep(net, proj);
+  if (msigns) out.msigns = msigns;
+  const outArg = process.argv.find((a) => a.startsWith('--out='));
   const dir = path.join(ROOT, 'public/towns', CITY.id, 'v' + CITY.version);
   fs.mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, 'graph.json');
+  const file = outArg ? path.resolve(outArg.slice(6)) : path.join(dir, 'graph.json');
   fs.writeFileSync(file, JSON.stringify(out) + '\n');
   const st = cityStats(out);
   console.log(`${st.nodes} nodes, ${st.edges} edges, ${st.km} km → ${path.relative(ROOT, file)}`);

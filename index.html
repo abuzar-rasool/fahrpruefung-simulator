@@ -42,6 +42,7 @@
   #lookGlow.i { left: 0; right: 0; width: auto; height: 70px; bottom: auto; background: linear-gradient(180deg, color-mix(in srgb, var(--good) 30%, transparent), color-mix(in srgb, var(--good) 0%, transparent)); }
   #lookGlow.go { animation: lookGlow .7s ease-out; }
   @keyframes lookGlow { 0% { opacity: 0; } 20% { opacity: 1; } 100% { opacity: 0; } }
+  #fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; }
   #camstat { position: fixed; right: 18px; bottom: 136px; font-size: 12px; color: var(--dim); background: var(--panel); padding: 3px 8px; border-radius: 4px; }
   @keyframes slide { from { transform: translateX(30px); opacity: 0; } }
   .screen { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(10, 12, 15, 0.72); backdrop-filter: blur(3px); overflow-y: auto; padding: 24px 16px; }
@@ -243,6 +244,7 @@
 </div>
 <canvas id="view"></canvas>
 <div id="drive" hidden>
+  <div id="fade" aria-hidden="true"></div>
   <div id="nav"><svg id="navIc" class="ic" viewBox="0 0 24 24" aria-hidden="true"></svg><div><div id="navDist">–</div><div id="navBar"><i id="navFill"></i></div><div id="navTxt"><span class="de" id="navDe"></span><span class="en" id="navEn"></span></div><div id="navLanes" hidden></div></div></div>
   <div id="instr" class="old"><div class="tile neutral" id="instrIc"><svg class="ic" aria-hidden="true"><use href="#i-examiner"/></svg></div><div><div class="who"><span class="de">Prüfer</span><span class="en">Examiner</span></div><div class="sh"><span class="de" id="instrShDe"></span><span class="en" id="instrShEn"></span></div><div class="sub"><span class="subIc" id="instrSubIc"></span><span class="de" id="instrSubDe"></span><span class="en" id="instrSubEn"></span></div><div class="full"><span class="de" id="instrDe"></span><span class="en" id="instrEn"></span></div></div></div>
   <div id="topR">
@@ -480,7 +482,7 @@
       <h1 class="stageTitle"><span class="de">Schau wie im Auto.</span><span class="en">Look like in a car.</span></h1>
       <p class="lede"><span class="de">Die Kamera sieht, wohin du schaust. So zählen Spiegel und Schulterblick.</span><span class="en">The camera sees where you look. That is how mirror and shoulder checks count.</span></p>
       <p class="safe"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span class="de">Das Bild bleibt auf deinem Gerät.</span><span class="en">The picture stays on your device.</span></p>
-      <div class="row"><button class="btn go" id="bObAllow" type="button" data-sfx="confirm"><span class="de">Kamera einschalten</span><span class="en">Turn on camera</span></button></div>
+      <div class="row"><button class="btn go" id="bObAllow" type="button" data-sfx="confirm"><span class="de">Kamera einschalten</span><span class="en">Turn on camera</span></button><button class="btn ghost" id="bObNoCam" type="button"><span class="de">Ohne Kamera fahren</span><span class="en">Drive without camera</span></button></div>
     </section>
     <section class="pg" data-pg="load" hidden>
       <p class="kicker"><span class="de">Kamera</span><span class="en">Camera</span></p>
@@ -491,7 +493,7 @@
       <p class="kicker"><span class="de">Kamera</span><span class="en">Camera</span></p>
       <h1 class="stageTitle" id="obErrH"></h1>
       <div class="lede" id="obErrB"></div>
-      <div class="row"><button class="btn go" id="bObRetry" type="button"><span class="de">Nochmal versuchen</span><span class="en">Try again</span></button></div>
+      <div class="row"><button class="btn go" id="bObRetry" type="button"><span class="de">Nochmal versuchen</span><span class="en">Try again</span></button><button class="btn ghost" id="bObNoCam2" type="button"><span class="de">Ohne Kamera fahren</span><span class="en">Drive without camera</span></button></div>
     </section>
     <section class="pg" data-pg="prev" hidden>
       <p class="kicker"><span class="de">Kamera</span><span class="en">Camera</span></p>

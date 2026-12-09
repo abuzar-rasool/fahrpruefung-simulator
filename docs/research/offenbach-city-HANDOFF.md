@@ -28,9 +28,14 @@ branch; it is **not** merged into `main`. Read this file first, then [offenbach-
 | 7 Dec 2026 | "The Offenbach map should match the real world exactly": every phase is measured against OSM and LoD2, and the numbers may only get better |
 | 7 Dec 2026 ("Yes, all three") | 1. Dual carriageways and streets with 2+ lanes per direction: yes, as **its own phase after the current release batch** (plan only until the owner says the release is out). 2. Real towns (Offenbach, Hanau) use **only real OSM speed limits** (`maxspeed`, `maxspeed:conditional`, school signs where OSM has them); the invented school / road-works / night 30 zones stay only in generated towns. 3. **Left-turn lanes from OSM `turn:lanes`** at real junctions, with arrow phases at those signals (signal timing there changes; accepted) |
 | 7 Dec 2026 | The whole-Offenbach work is parked on this branch; the rest of the batch goes to `main` |
+| 9 Dec 2026 | The full exam length is fine as it is (43–63 min of driving in the demo seeds); do not shorten it to 25–30 min |
 | 9 Dec 2026 | The city data files (`public/towns/offenbach/v1/`: graph, index, building and ground tiles) stay in git; they are not built at deploy time. Rebuild them only when the data really changes, so the repository does not grow without need |
+| 9 Dec 2026 | One fixed city, the whole of Offenbach; the other towns are hidden from the menu and need no checks (`test:towns`, `test:trace`, box screenshots skipped; only the city checks and `npm test` count). Variety comes from the exam routes: first turn, district, task order, A 3 in full exams (issue #55) |
+| 9 Dec 2026 | From the TÜV: about half the routes leave left at the first signal (country roads to the left, and the B 3 towards Frankfurt in some full exams) |
+| 9 Dec 2026 | Missed Autobahn exit: a real detour (next exit, back on the other carriageway, the planned exit from that side, or a new route); no teleport. A 3 corridor extended past AS 53 to the next exit |
+| 9 Dec 2026 | Edge of the playable area: a soft limit inside each portal (about 300 m in town, on the Autobahn the exit after the detour exit); the examiner steers back with no fault of its own; past it a short fade and the car is put back on the route at a safe place (right carriageway on the Autobahn); optional closures (sign 250) on small border side streets with no route |
 
-Still open: missed Autobahn exit (teleport or real detour), detail radius on phones, download budget, town id
+Still open: detail radius on phones, download budget, town id
 (replace `offenbach` or a new id), `osmium` vs a PBF parser as a dev dependency, where the generated-country features
 (level crossing, siren on `l2`, wet plate on `l2`) go in the real city.
 
@@ -62,6 +67,8 @@ Still open: missed Autobahn exit (teleport or real detour), detail radius on pho
 | Demonstration-drive traces | `npm run test:trace` | 40–80 s | 5 seeds, pose every 60 steps and every fault: `test/fingerprints/drives.json` (`node tools/fingerprint.js write-drives`). Changes when traffic or the demo driver changes |
 | Screenshots | `npm run screens` (`node tools/views.js shots-write`) | ~20 s + build | 6 fixed views in town 7, Offenbach, Hanau; baselines in `~/.cache/glowlane/screens`; real towns informational |
 | Graphics bench | `npm run bench` (`node tools/views.js bench-write`) | ~25 s + build | Draw calls, triangles, GPU-synced frame time: `test/fingerprints/perf.json` |
+| City corner fits | `node tools/build_city_fits.js write` (`check` to compare) | ~30–70 s | `public/towns/offenbach/v1/fits.json`: the stored corner fit of every city junction, keyed by the geometry within 25 m of it. **Run `write` after every change of `graph.json`, `realLayout`/`buildGraph` or `js/core/kerbs.js`**; `test/unit/cityfits.test.js` fails when fewer than 97 % of the junctions match. A stale file is never wrong (unmatched junctions are fitted live), only slower |
+| City load timeline | `node tools/cityload.js [runs] [seed]` (after `npm run build`) | ~1 min per run | Page load to the first drive frame, cold and warm cache: wall time, main-thread CPU, bytes per phase, CPU per named function (`TOP=40` lists the top functions; `GLOWLANE_DIST=<folder>` for another build) |
 | Fidelity | `npm run fidelity` (`node tools/fidelity.js write` to store) | ~1 s | Offenbach vs OSM/LoD2: `test/fidelity/offenbach-ref.json.gz`, `test/fidelity/offenbach-baseline.json`. `node tools/fidelity.js fetch` downloads the reference again |
 
 Helpers: `test/helpers/fingerprint.js`, `test/helpers/fidelity.js`. Real towns are built by
@@ -403,12 +410,321 @@ Open: two city demo drives in **one** process are not identical (seed 3: 54416 v
   (13 ways), so it counted both directions' lanes in one. With the fixed reference the old city graph scores
   `lanes.agreement` 97.25 % (stored 97.81 % was measured with the wrong reference); box numbers unchanged.
 - **Demo drives:** city-only seeds 1–10 finish without a serious fault; full exam see the commit message.
-- **Not done / owner decision:** the full exam is 42–60 min of driving, not 25–30. The way to the A 3 is no longer
-  the cause (entry at AS 52 from the city): the route is city tasks, A 3 AS 52 → AS 53 (5.6 km), back through
-  the Stadtwald on Waldstraße (L 3405, southernmost piece), then the rest of the city tasks. Shorter needs a choice
-  (e.g. no Stadtwald loop, fewer city tasks on a full exam, or exit earlier).
+- **Exam length (owner, 9 Dec 2026: fine as it is):** the full exam is 43–63 min of driving: city tasks, A 3
+  AS 52 → AS 53 (5.6 km), back through the Stadtwald on Waldstraße (L 3405), then the rest of the city tasks.
 - **Known:** a 10-arm node remains at the Berliner Straße / Goethering crossing (dual × dual, as before) and a new
   one in Heusenstamm (Ringstraße one-way ring around a block, 45 m loop). Both drive through in the demo seeds.
+
+## Status 9 December 2026, late: step H4 (separate carriageways) in progress on `claude/offenbach-city-h4`
+
+- **Measured ceiling (fid.mjs variants on the city graph):** halves kept apart only: recall 94.4 %, junction
+  p95 10.3 m, street p95 2.3 m. Halves apart, no 18 m clustering, `contractShort` only where junction mouths
+  overlap by > 5 m: recall 99.6 %, junction p95 0.8 m, street p95 0.7 m. Junction p95 ≤ 3 m and recall ≥ 98 %
+  need the raw OSM topology; clustering and the 16 m contraction are what cost them.
+- **Fully separated, every signalled pair apart:** the sim cannot drive it yet. At the 62 pairs of lights joined by
+  a median link (often 12 m, 6 m core) cars stop past a stop line placed at the core end and creep across on
+  red-yellow, AI pushes into a full median after `ROOM_PATIENCE`, moving cars do not count as room, opposite left
+  turners block each other inside a 12 m median, and "free" median approaches that yield to all gridlock under
+  load (Q88/Q90 Odenwaldring / Waldstraße, Q522/Q464 Sprendlinger Landstraße). A real fix needs one coordinated
+  signal program per pair with median storage, not yield rules. The patch of that attempt is kept outside the repo.
+- **Hybrid on `claude/offenbach-city-h4` (19da6e5, not merged here):** halves apart everywhere; signalled pairs
+  across a median (link < 30 m, merged node ≤ 6 arms or link < 15 m) joined into one node (58 pairs). Fidelity:
+  street p95 1.03 m, coverage 99.68 %, junction p95 3.30 m, recall 98.92 %, speed 99.57 %, lanes 98.18 %, signals
+  86.96 / 97.24 %. City seeds 1–10: 9 clean (seed 6: `row3` / `rowH2` at q1610). Full exam seeds 1–5: 3 clean
+  (seed 1: `passR2` at the A 3 entry, `abcut2` at the AS 53 exit lane; seed 5 stalls near Waldstraße q2595). The
+  lanes test finds split ends where a two-way street's lanes run into its centre strip (`laneEnds` places the
+  halves without the sim's centre strip). `duals` is empty there: the render branch must draw dual carriageways as
+  one-way pairs, not from `duals`.
+- **10-arm nodes (item 1):** on the H4 branch the Berliner Straße / Goethering crossing is two 5-arm nodes and
+  Heusenstamm has no node above 6 arms. On this branch they are unchanged.
+
+## Status 9 December 2026, night: H4 hybrid drives clean (on `claude/offenbach-city-h4` only)
+
+- Owner/coordinator decision: land the hybrid with junction p95 at 3.3 m; the coordinated signal-pair design
+  with median storage is its own later step. Not merged into `claude/offenbach-city` until the coordinator says.
+- **Split ends:** `laneEnds` places each one-way half with the sim's own numbers: lane width 3 m on multi-lane
+  two-way streets, centre strip 3.25 m on `main` unless multi-lane without a left pocket (left pockets are marked
+  before `laneEnds` now), and the divider of an asymmetric street (`lw · (nl[1] − nl[0]) / 2`). The sim no
+  longer eases a street's lanes towards a split half. The lanes test samples the half of each street at its split
+  end, measures from the divider and passes at 1 cm.
+- **Demo-drive fixes (city only):** yield look-ahead one junction back for moving cars (q1610), city junctions
+  need room for the car plus 2 m beyond (q3028), Autobahn traffic ignores a learner on the exit ramp (AS 53 exit
+  lane), earlier: gained-lane entry, amber, zebra, Y-junction trims, axis signal groups.
+- **Demo drives (2 processes at a time):** city-only seeds 1–10 and full-exam seeds 1–5 all finish without a
+  serious fault.
+- **Fidelity on the branch:** street p95 1.08 m (was 1.03 m on the first H4 commit: the 115 split halves now start
+  on their real lanes, up to 1.6 m further out than the OSM centreline they are measured against), coverage
+  99.68 %, junction p95 3.30 m, recall 98.92 %, speed 99.57 %, lanes 98.18 %, signals 86.96 / 97.24 %.
+
+## Status 9 December 2026, late night: H4 merged, render branch merged, medians drawn
+
+- `claude/offenbach-city-h4` is merged into `claude/offenbach-city` (c8d9d09), then `claude/offenbach-city-render`
+  9724e47 (ba297b8).
+- **Medians:** the city graph has `medians: [[edge, side, twin, centre distance]]` (291 one-way halves; side is
+  +1 right / −1 left of travel, the side of the twin half of the same street, found within 30 m). The sim sets
+  `e.median = { sd, d }`. City-only rendering: no sidewalk on the median side (only the 0.18 m kerb; the ground,
+  usually grass, shows between the halves), no kerbside furniture there (`kerbFree`), `main` lamps on the outer
+  side, no parked cars on the median side. City one-way edges have no centre strip (`cs` 0): `main` one-ways got
+  `KIND.main.cs` 3.25 m and the render drew a hatched strip across both lanes. `duals` stays empty.
+- Before / after shots (driver's seat raised to 14 m): `~/.cache/glowlane/city-h4-shots/`.
+- City-only seeds 1–10 and full-exam seeds 1–5: no serious fault.
+
+## Status after v1.6.0: main merged in (signal-pair task, step 1)
+
+- `origin/main` 9ca8fd7 (v1.6.0, PR #122) is merged into this branch. The release rule stays: every city change
+  works only in city mode (`MAP.info.city`, or `city` inside `realLayout`). Box Offenbach and Hanau use main's
+  `js/data/towns.js` and `buildings_*.js`.
+- One conflict: `mustWait` in `js/sim/traffic.js` keeps both main's `(v.v > 1 || !MAP.info.city)` and this branch's
+  city-only `late` yellow check.
+- Checked that the branch's own post-fec89e0 work is city-only: H4 halves, `medians` (`e.median` comes only from
+  the city graph), `laneEnds` (builder only), `fitShortTrims` (`if (M.info.city)`), the parallel-arm trim, the
+  yield look-ahead, room for the car + 2 m, zebra ghosts, `stepVeh` stop, Autobahn `gain` (only from
+  `realAutobahn`, which runs only in city mode), `abPlayer` `CW.chain` (city only), the axis signal groups. The
+  lowered-kerb merge 9724e47 is in main itself (via the release) and keys on `n.real`, which is city-only.
+- Equal to main 9ca8fd7: `npm run test:towns` (800 towns), `npm run test:trace`, a dump of every node, edge, role,
+  route and start of Offenbach and Hanau seeds 1–20, box demo drives Offenbach 1–2 and Hanau 1–2 (same trace
+  hash), 18 screenshots (`tools/views.js`, frozen clock, own folder) within the noise; `offenbach-7` view 4
+  (A1>l1) differs 1.4–1.65 % even between two runs of the same main build, so it proves nothing.
+- Box fidelity equals main's lowered baseline; city fidelity unchanged (junction p95 3.3 m).
+- City drives: city-only seeds 1–10 and full-exam seeds 1–5 finish without a serious fault; `city-drives.json`
+  rewritten and unchanged.
+
+## Status after v1.6.0: signal pairs across a median kept apart (signal-pair task, step 2)
+
+- **Builder:** `lightPairs` in `tools/build_city.js` no longer joins a signalled pair whose two lights are linked
+  by one short link (< 30 m) and touch no other such link: 38 pairs stay two nodes, the link gets edge flag 512
+  (`pair`). Links of longer chains (a node on two links: one-way triangles, Q72/Q86/Q115/Q129-type nodes; 20
+  links) are still joined, because a "never push into the median" rule on a cycle can deadlock.
+- **Sim (city only):** `e.pairLink`, `n.paired`, `n.pairIn` (the link's inbound edge at that node), one offset
+  for both lights. `pairState` in `js/core/map.js`, cycle 52 s: halves green 0–16 (yellow to 19), cross street
+  26–40 (yellow to 43); the median (inner) approach of the cross-street group 21–45 (opens 5 s before the cross
+  street, so left-turners waiting in the median clear first, and closes 5 s after it, so the median empties
+  before the halves get green); an inner approach in the halves' group 47–21 (back-to-back lights on one street:
+  the downstream light opens earlier and closes later). Pair links have no centre strip (`cs` 0), so the left
+  turns from both directions start on their own inner lanes. Room in the median: moving cars count when the far
+  light is not green within 3 s, no `ROOM_PATIENCE` push into a link, no entry while an opposing car on the link
+  waits to turn left at this node (and that car does not yield to the cars it holds back), no yield to a car held
+  at a red at a paired node, no U-turn through a link (`chooseNext`).
+- **Render:** inner approaches have their own head state (`S.I` in `buildSignals` / `updateSignals`).
+- **City-only demo fixes found on the new routes:** locate kept the hint edge out of reach on a single long
+  segment (`nearEdges`, Dietzenbacher Straße offroad); the ghost sees a zebra just past a junction while in the
+  junction and does not give up the zebra stop after a small overshoot; the ghost's narrow-section look ahead
+  adds its own closing distance; a committed ghost standing at a non-signal junction checks right of way again.
+- **Fidelity:** junction p95 3.30 → 1.04 m, street p95 1.08 → 0.76 m, coverage 99.68 → 99.80 %, recall 98.92 →
+  99.13 %, lanes 98.18 → 98.31 %, speed 99.57 → 99.61 %, signals precision 97.24 → 97.69 %, medians.free 86.3 →
+  87.04 % (baseline stored).
+- **Drives:** city-only seeds 1–10 and full-exam seeds 1–5 without a serious fault (two processes at a time).
+  `test/unit/signalpairs.test.js`: one program per pair, no U-turn, a 10-minute flood of Waldstraße and
+  Sprendlinger Landstraße (throughput every cycle at all 8 nodes, longest stand inside a median 30 s; up to 2
+  cars stuck on their way out of a median into a street that spills back from the next light are tolerated).
+- **Box towns:** unchanged (`test:towns`, `test:trace`, Offenbach/Hanau seeds 1–20 dump, box drives).
+- **Known visual change, open:** the cross-street approaches at the kept-apart pairs lost their left-turn pocket
+  and arrows (the left turn is now made at the far light, and the pocket is built only for a left turn at the
+  node itself), so they show two lanes and a hatched centre strip where the shot before had left / straight /
+  straight-right arrows. Shots: `~/.cache/glowlane/city-pairs-shots/` (`before-k`, `after-k`, `-high` raised
+  14 m). Next: a pocket and arrows for "left at the far light of the pair" on the outer approach.
+- The live v1.6.0 dead-end stall (q1903, `mapEdgeCheck`) is fixed on main by `claude/city-deadend-fix`; merge
+  main again when it lands.
+
+## Status: lane structure from OSM (WIP on `claude/offenbach-city-lanes`, not on `claude/offenbach-city`)
+
+Owner decisions: the town menu shows only the whole city; box towns, Hanau and generated towns no longer need
+byte-identical checks (`npm test` must stay green). Coordinator tasks: (1) left lane at the far light of a signal
+pair, (2) full lane structure from the lane audit (`~/.cache/glowlane/lane-audit/`), (3) draw lanes and turn arrows
+from the sim's numbers, plus the aerial findings (`~/.cache/glowlane/aerial-audit/`).
+
+Done in the WIP commit:
+- **Builder** (`tools/build_towns.js` `laneSpec`, `tools/build_city.js`): every lane per direction from `lanes`,
+  `lanes:forward/backward` and `turn:lanes*` (turn-only and mixed lanes included, bus lanes from `bus:lanes` /
+  `psv:lanes` left out, up to 5), `lanes=3` without direction data is 2+1. New graph keys: `turns`
+  (`[edge, 'L|S|SR', backward]`, OSM order left to right) and `bikes` (edges with an OSM cycle lane). `lefts` now
+  come from the edge's own turn lanes. Chains split where the turn lanes change; `joinPasses` joins a piece
+  shorter than 25 m into its neighbour (`laneJoin`), keeping the downstream turn lanes. `--out=` writes the graph
+  elsewhere (use it while drives run: drives read `graph.json` per seed).
+- **Sim** (`js/core/map.js`): `e.turns` (sim order, lane 0 rightmost; not on motorway/ramp); a conn starts in the
+  lane whose arrows allow its turn (`laneFor`, via a `lead` lane change), with a fallback when no lane fits; no
+  centre strip in the city except duals; bike lanes only from `bikes`; protected left arrow phase for lane-based
+  left lanes (`leftArrow`); pair links one lane each way, no pavement; a far-left conn (`far: 'left'`, id `+left`)
+  at paired lights from the left lane into the median, which yields to the plain straight conn into the same link.
+- **AI / learner / examiner**: `chooseNext` keeps far-left cars turning left at the far light; `connFor(n, in,
+  out, nextOut)` picks the far-left conn for the demo when the next step turns left; `jx.letters` /
+  `jx.spec`: "Falsch eingeordnet" when the lane's arrows do not allow the direction (only if another lane does);
+  the demo indicates and looks before a lane change to a through lane; a standing demo car checks the light
+  again near the stop line.
+- **Render** (`js/render/world.js`): an arrow for every lane with OSM turn lanes (not on through-only roads).
+  The game draws roads from `world.js` with the sim's numbers (`stream-mesh.js` `marks()`/`graphRoads()` only
+  draw roads on the dev stream page, `skipRoads` in the game), so they were not changed.
+- **Fidelity:** new `lanes.structure` (visible lanes per direction incl. turn lanes vs OSM): 88.32 → 97.05 %.
+  lanes.agreement 98.31 → 98.07 %, junction p95 1.04 → 1.04 m, street p95 0.76 → 0.79 m, coverage 99.80 %,
+  medians.free 87.04 → 88.45 %. City baseline NOT rewritten yet (fidelity test fails on the new key until then).
+- Aerial before/after side-by-sides (places 02, 04, 09, 16, 24): `~/.cache/glowlane/city-lanes-aerial/`.
+
+Open (why this is not on `claude/offenbach-city`), after the second WIP commit:
+- **Demo drives, best round:** 14 of 15 without a serious fault (city 1–10 and full exam 1–5); city seed 7
+  crashes at q3014 (Q1461 Friedrichsring): the demo changes from the right-turn lane to the through lane
+  (`lead`, 60–25 m before the line) into a car that stands in that lane. Fixed since the first WIP commit: the
+  red light at q2094 (a straight conn from a lane whose arrows only allow left now uses the left signal,
+  `c.sigTurn`), the stalls at Q1404/Q1490 (AI cars wait 1.8 m further back at city lights), the A 3 entry
+  (`laneJoin` never joins Autobahn pieces), merging into the same median lane (far-left yields).
+- **Tried and reverted** (each fixed one place and broke the full exam elsewhere): lane changes 100–70 m
+  before the line; per-lane stop setbacks computed from the other paths at every junction; passing standing
+  cars with a smaller margin inside a junction.
+- Single carriageways mapped as two close one-ways (`placement`, Rhönstraße 1686/84) are still two halves.
+- Parking lanes from `parking:*`, park paths tagged `living_street`, short hatching before pockets: not done.
+- The audit's "missing roads / wrong one-way / unpaired duals" items were already fixed by H4 on this branch
+  (checked: Eberhard-von-Rochow-Straße, L 3001 link, Untere Grenzstraße, Dag-Hammarskjöld-Platz, the listed
+  Odenwaldring/Waldstraße/Rhönstraße/Taunusring/Erich-Ollenhauer-Straße halves); the audit ran on v1.6.0 (pre-H4).
+
+## Status 9 December 2026: left out of the yard, B 3 towards Frankfurt, varied routes (`claude/offenbach-city-west`)
+
+- **Roads to the left (OSM):** from the yard, left, the first signal is Waldstraße × Rowentastraße × Schreberstraße.
+  Left is Waldstraße south (L 3001) to the signal pair at Eberhard-von-Rochow-Straße; from there L 3405 Waldstraße
+  through the Stadtwald to Heusenstamm (70 / 100 km/h) and L 3001 Eberhard-von-Rochow-Straße → Dietzenbacher Straße
+  (60 / 70) south across the A 3, with L 3117 west to Neu-Isenburg. All of them were already in the graph (`loop`
+  corridor). The road signed "Frankfurt-Sachsenhausen" (OSM `destination` on way 4968137) is the B 3 Babenhäuser
+  Landstraße west of the Geisfeldkreisel; the graph cut it at the city border and its westbound half was `private`
+  (access=no + motor_vehicle=yes).
+- **Builder (additive step `CITY.west`):** own Overpass query (`corridor-west.json`), 40 m corridor lines for the B 3
+  and its links up to the Kesselbruchschneise junction (a full turning point: exit ramps, the bridge, entry ramps) and
+  the public pieces of Kesselbruchschneise. access=no is overridden by motor_vehicle/motorcar=yes (only the four B 3
+  ways change; `vehicle=no` Fahrradstraßen stay private, which is an open point). Graph +13 nodes, +16 edges.
+- **Tiles:** only t_-5_4 (rewritten) and t_-6_3, t_-6_4 (new, ground) were committed. A full rebuild of the building
+  tiles also changes the on-road flags of 66 other tiles because of the H4 graph; those are left as they were (open).
+  One LoD2 structure lies in the corridor, so the Frankfurt bulk ZIP is not used.
+- **Fidelity:** reference corridor box to 8.71 E; city numbers unchanged; new `west.coverage` 97.48 %, `west.speed`
+  100 %, `west.lanes` 100 %.
+- **Planner (`M.role.plan`, city only):** first signal found from the yard, arms classed left / right / ahead; the
+  turn per seed from a golden-ratio sequence (left 50 %, right 35 %, ahead 15 %); a district (17 Stadtteile, OSM
+  admin_level 10 centres, within 3.6 km, on that side) around which the tasks are picked; half the left routes drive a
+  country road first (the shortest with a way back, city-only up to 42 min); half the full exams drive the B 3 to the
+  Kesselbruchschneise before AS 52 (full exams with extras up to 65 min). Extras are dropped before a retry, a retry
+  keeps the turn. Routes could not turn left before: the two signals 40 m apart on Waldstraße (6.5 m core) blocked
+  every turn after the short piece; in the city a turn at a signal after a piece of at least 5 m is allowed.
+- **Sim fixes found by the new routes:** `locate` search radius (a car on the right lane of Dietzenbacher Straße was
+  put on Eifelweg, "left the road"); demo car at a busy zebra waits until it reaches the stripes; at the 304 city nodes
+  where a two-way street splits into halves the two flows no longer conflict (Q200, L 3117: both waited for ever).
+- **Tools:** `node tools/city_routes.js city|exam 1-40` (first turns, districts, task orders, shared length,
+  near-identical pairs); `node tools/city_drives.js city|exam <seeds>` (fails on an unfinished drive or a serious
+  fault). CI (`city.yml`) runs city 1–10 and full exams 1–5 in five jobs and the route check.
+- **Numbers (CI, seeds 1–40 city / 1–10 full):** first turn left 20, right 13, ahead 7 (full: 5 / 3 / 2); 16 of 17
+  districts driven through (full: 14); 21 of 40 task orders differ (full: 9 of 10); shared length between two
+  routes median 16 %, 90th percentile 51 %, max 92 % (seeds 11/24 and 39/40 over 90 %); full exams share 61 % median
+  (the A 3 and the way back are common), 4 of 10 on the B 3; city-only 19–42 min, full 51–61 min. Six city routes
+  fall back to the test centre (the drawn district had too few parking streets). Demo drives: city 1–10 and full
+  1–5 all finish with no serious fault; `city-drives.json` rewritten (new routes).
+- **Not started (owner decisions of 9 Dec 2026):** the missed-exit detour (next exit eastbound is AS 54 Hanau, about
+  4.5 km past AS 53; `CW` covers only the eastbound carriageway, so the way back needs a second carriageway or the
+  graph's motorway edges) and the soft edge of the playable area. Cached: `corridor-a3east.json`.
+
+## Status 9 December 2026: missed exit and soft edge (`claude/offenbach-city-edge`, on west)
+
+- **Base:** `claude/offenbach-city-west` only. `apTurned` and the `turned` teleport of the dead-end turn (main,
+  PR #126) are ported (a few lines); `main` and `claude/offenbach-city` are **not** merged, because both merges
+  make the demo drives red without any of this work:
+  - west + city (`claude/offenbach-city-edge-merged-backup`, local): `signalpairs.test.js` flood fails ("Q87: no
+    car through in cycle 3"); city drives 6 and 8 fail with `red3` / `einordnen2` (a 2 m left pocket on a 27 m
+    Eberhard-von-Rochow-Straße piece) and `wrongway3` (a left turn from the right lane of a 10 m, 3-lane
+    Waldstraße piece into Dag-Hammarskjöld-Platz); both short pieces exist only with the pairs kept apart.
+    Ruled out as the flood cause: the zebra version, locate `stay`, `splitFlows`, the graph data.
+  - west + main (`claude/offenbach-city-edge-main-backup`, local): city drive 3 fails with `red3` / `einordnen2`
+    at the Eberhard-von-Rochow-Straße pocket; on the feature branch on top of it also city 8, and city 4 runs the
+    red arrow from a full 34 m pocket on Sprendlinger Landstraße (Q220). Candidate fixes on the backup branches:
+    left pockets need 30 m of lane in the city; a planned turn at a light after a short piece only when it needs
+    no lane change. The red arrow from a full pocket is not explained yet (main's demo lane change, PR #126, is
+    the first suspect).
+  - After the integration run `node tools/build_city_fits.js write` (no fits file on this base).
+- **Data (`CITY.a3east`, cache `corridor-a3east.json`):** both A 3 carriageways to 300 m past the AS 55 diverge,
+  AS 54 Hanau (ref 54 in `graph.exits`) with its motorway links and the B 45 trunk and trunk links within 650 m;
+  a Kraftfahrstraße without a town limit is `land` (100 on links, `none` = no limit). 23 new tiles + 4 touched.
+- **Carriageways:** `realAutobahn` builds `MAP.ab.list`: `main` (52 → 53), `detour` (same eastbound chain, exit
+  54), `back` (westbound from the AS 54 entry the exit ramp reaches, exit 53), `back2` (exit 52).
+  `useAutobahn(M, name)` swaps `CW` and the four role ids; `startSimDrive` resets to `main`. One active carriageway
+  at a time; switching to the westbound marks the eastbound cars `old` (they finish in their own frame) and places
+  new cars out of sight (`abSwitch`).
+- **Missed exit:** "Fahren Sie bitte bis zur nächsten Ausfahrt und dort ab." → `detour`; 40 m down the AS 54 exit
+  ramp → `back` and a new route (B 45, Froschhausen loop, A 3 westbound, AS 53); missing AS 53 westbound goes on
+  to AS 52. No teleport, no fault of its own.
+- **Soft edge (`softEdge`, city exams):** `portalAhead` follows the street straight on unless the route turns
+  off; town warning at 650 m ("Bitte wenden Sie, sobald es möglich ist."), Autobahn after the planned exit ("An
+  der nächsten Ausfahrt bitte raus."); at 300 m a 0.6 s fade, the car is put back (town: `EX.back`, the street
+  after the last matched route step, with that route; Autobahn: the active exit ramp), 0.8 s fade in, "Wir fahren
+  hier weiter." `tools/city_drives.js` fails a drive that meets the soft edge.
+- **Demo driver on the real A 3:** accelerates at 2 m/s² on an acceleration lane (from the Froschhausen loop it
+  reached the 224 m AS 54 lane at 40 km/h: `auxend`), and in the cruise phase never passes a slower car on a lane
+  to its left above 60 km/h (`passR2` at the Offenbacher Kreuz gain lane, exam 4).
+- **Drives (CI on the final commit, see the commit / PR for the table):** the soft edge never fired on a planned
+  route (`city_drives.js` fails a drive that meets it). Three drives fail on the new routes and traffic that any
+  graph change re-rolls; the data-only commit (new graph, west's sim code) reproduces each exactly, so they are
+  demo weaknesses of the base, not of this work: city 3 `rowH2` on Isenburger Straße (6 m core between two
+  give-way nodes, q2523), city 4 stalls in the 6-arm light on Kaiserstraße (Q232), exam 1 `row3` at a
+  right-before-left junction on Waldenburger Weg (q1306). `city-drives.json` seed 3 records the `rowH2`.
+- **Not done:** closures (sign 250) on border side streets; past AS 54 `CW` keeps the 4 lanes of AS 52 – 54 where
+  the road has 3 (only seen when AS 54 is missed too, until the fade); the fidelity reference ends at 8.85 E, so
+  the new pieces are not measured.
+
+## Status 9 December 2026: lanes branch clean, all city branches merged (`claude/offenbach-city`)
+
+`claude/offenbach-city-lanes` was made clean, then `claude/offenbach-city` (a80e3d6), `origin/main` (8f6dc94),
+west (6cde73d), zones (813398f), bridges (1c3e0bf), signs (449d096, local) and edge (98fb1a3) were merged into it, in
+that order, and `claude/offenbach-city` was fast-forwarded to it.
+
+- **City seed 7 (q3014, Q1461 Friedrichsring):** q3014 is 24 m long, so its lane change to the through lane starts at
+  the edge start. Cars coming over the junction looked ahead along the plain right lane and did not see cars standing
+  on the lane-change path: two AI cars ran into each other and stood forever, the demo car hit them. Fix (city only):
+  AI cars pick their next turn one edge early, so `pathAhead` follows the lead poly they will take (`v.after`,
+  `v.ahead`); the demo car takes it from the exam plan (`apAhead`) and indicates on the junction already when the next
+  piece is short. A pre-chosen turn into a road closed for a task is picked again.
+- **Stalls and crashes that showed up once traffic changed, fixed (city only):** AI cars wait 1.8 m before the line
+  at every junction (was: lights only), plus a per-conn setback `c.back` (0.5 m steps, at most 8 m) where the stop
+  spot lies on another arm's path (53 conns); a car does not yield to a car held by its own red light or a full exit
+  (`v.held`); a car stuck 4 s in the junction (learner: `P.movedAt`) no longer holds back the others; a car queued on a
+  conn behind a standing car gets 60 s instead of 12 s before it is taken off (flood test); two cars from the same
+  lane on different conns keep their order (`sameMouth`, Q2036 crash).
+- **Builder `fitHalves`:** a one-way half whose opposite half runs closer than its lanes need keeps only the lanes
+  that fit (21 pieces; Ringstraße q3177 at Q1527 had 3 lanes on top of the outbound half). No lane-change path at a
+  pass node. Planner: a turn at a light right after a short multi-lane piece only without a lane change (edge backup
+  97c8672). Examiner: the left lane into a median for a left at the far light is no Einordnen fault.
+- **Merges:** `graph.json` was never hand-merged: rebuilt with `tools/build_city.js` after each merge that touched it
+  (cached Overpass and Mapillary data, no new fetch); the fidelity reference was rebuilt from the cache with
+  `node tools/fidelity.js fetch` (west corridor + zone tags); `fits.json` rebuilt; city traces rewritten. The `towns`
+  CI job was already gone with main.
+- **Fidelity (city baseline rewritten):** lanes.agreement 98.08 -> 97.94 %, lanes.structure 97.19 -> 96.93 %
+  (fitHalves), west.lanes 100 -> 99.3 %, signs.priorityAtJunction 76.25 -> 75.95 %, zones.signAgreement 97.08 ->
+  97.12 %; all other metrics unchanged. Graph: 2668 nodes, 3460 edges, 407 km, 5295 Mapillary signs.
+- **Drives:** CI (`city.yml`) runs all 15 (city 1-10, full exam 1-5) with `tools/city_drives.js`: all finish without a
+  serious fault. Tests changed: the zone test skips junctions with real priority signs; the left-lane test accepts OSM
+  arrows that put the left turn elsewhere (Senefelderstraße `turn:lanes:backward=through|left`); the corner-site test
+  looks at more seeds.
+- **Open:** 48 conns still pass within 1.9 m of another arm's waiting car (`c.back` keeps AI cars clear, the learner
+  is not held back); Q1527 still has the Rembrücker Straße arm q2665 on two paths. Minor faults on q3011
+  (lane change without indicator at the start) remain in several drives.
+
+## Status 9 December 2026: release-QA fixes for 1.7.0 (`claude/offenbach-city-lanes`)
+
+- **Rear-end crash, exam seed 7 (Kesselbruchschneise q212):** not a turn problem. The leader search skipped any car
+  on another level, comparing the levels of both cars as a whole; an AI car still on the bridge part of q212 did not
+  see the learner standing just past the bridge end. Each sample of `pathAhead` now carries its own level (`LS.l`).
+- **yieldfast:** no fault where a ramp merges into a motorway or a 100 km/h road (`fastMerge`, A 3 entry q4 -> Q2).
+  Q2107 (A 3 exit q2773) has a real give-way sign, so the rule stays: cars and the demo now slow down for a give-way
+  or slow conn at the end of a short piece behind the next junction (`junctionAfterNext`, demo `g.yc`).
+- **jam2, exam seed 11 (q2165, Q1441 -> light Q1440, 6 m lane):** on an exit of at most 30 m that ends at a light
+  that is not green in 3 s, rolling cars count as standing for AI cars and the demo (`redBeyond`); the examiner
+  still judges the learner on standing cars only.
+- **Demo lane changes:** the demo indicates, checks the mirror and the shoulder where its lane path crosses a lane
+  line without a poly switch (lane ends, approach lanes right after a pass node): `laneDrift` in `autopilot.js`.
+- **Signs:** one give-way/stop sign per junction approach (stop wins), junction priority signs on the right
+  (`tools/city_signs.js`); graph rebuilt from the cache, 5295 -> 5241 signs; `signs.priorityAtJunction`
+  75.95 -> 75.05 % (arithmetic: 54 junction duplicates dropped, unsnapped signs unchanged).
+- **Standstills and crashes found by the wider sweep (city 5, exam 10):** the demo waits for an oncoming left turner
+  whose path crosses its own at a light (Q93); the demo coming out of a side street waits for a car turning in
+  from the priority road that sweeps over the mouth, and an AI car waits for a learner leaving that street
+  (`tightPair`, `mouthYield`, Q923); an AI car does not drive onto a piece of at most 15 m whose waiting room the
+  learner's path through the next junction crosses (`learnerCrossesShortExit`); before it commits, the demo looks
+  across the whole junction and waits while a standing car off its exit blocks its path (`crossBlocked`, Q119).
+  Q119/Q2654 is a dense cluster where an AI car waiting at the end of q3067 stands on the conn q3254 > q1513; city
+  5 now takes 53 min because the demo waits there.
+- **CI:** `city.yml` now drives exams 1-11 and city 1-14. Remaining minor faults in the demo: `lat1` on q3108
+  (Q94) and q3272.
 
 ## Next steps (in order) and what "done" means
 

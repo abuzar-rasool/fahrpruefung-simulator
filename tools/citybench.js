@@ -20,7 +20,7 @@ const USAGE = `node tools/citybench.js <command>
   shots              compare the box town (npm run build first) with the streamed city at the same poses
                      and take one view outside the box; PNGs in ${OUT}
   game-shots         the real game (npm run build first): box mode and city mode at the same poses (0: the start,
-                     1: a street, 2: the start pose turned round, 3: the start pose looking towards the flags)
+                     1: a street, 2: the start pose turned round, 3: the start pose looking towards the flags), plus three A 3 bridge views in city exam mode
   game-plates        close-ups of a street-name plate and a supplementary plate at 8 m and 15 m, box and city
   game-bench [secs]  the real game in city mode and box mode: the demonstration driver drives the exam route
                      with traffic, cockpit, mirrors and sky; calls and triangles of the main view and each mirror,
@@ -293,8 +293,8 @@ function gpuMeter() {
   };
 }
 
-async function gamePage(chrome, url, city, meter = false) {
-  const game = await openGame(chrome, url, GAME + (city ? '&city=1' : ''), meter ? gpuMeter : null);
+async function gamePage(chrome, url, city, meter = false, route = '') {
+  const game = await openGame(chrome, url, GAME + (city ? '&city=1' : '') + route, meter ? gpuMeter : null);
   const { page } = game;
   await page.evaluate(() => document.getElementById('consentNo')?.click());
   if (city)
@@ -315,9 +315,16 @@ async function placeAndShoot(page, pose, file) {
     SIM.state = 'pause';
     TR.veh.length = 0;
     TR.peds.length = 0;
-    if (p) playerReset(p.x, p.z, p.h, 0);
+    if (p) {
+      playerReset(p.x, p.z, p.h, 0);
+      if (p.edge) {
+        const e = globalThis.MAP.edges[p.edge];
+        P.loc = { e, ...e.poly.project(p.x, p.z) };
+      }
+    }
     P.lookYaw = (p && p.look) || 0;
     P.lookPitch = 0;
+    if (globalThis.MAP.info.city) render();
     if (cityReady) await cityReady(120000);
     for (let f = 0; f < 6; f++) render();
     return { x: P.x, z: P.z, h: P.h };
@@ -345,18 +352,52 @@ async function gameShots() {
     const flags = { ...start, look: Number(process.env.LOOK || 1) };
     await placeAndShoot(box.page, flags, path.join(OUT, 'game-box-3.png'));
     await box.page.context().close();
-    const city = await gamePage(chrome, dist.url, true);
+    const city = await gamePage(chrome, dist.url, true, false, '&route=exam');
     await placeAndShoot(city.page, start, path.join(OUT, 'game-city-0.png'));
     await placeAndShoot(city.page, p1, path.join(OUT, 'game-city-1.png'));
     await placeAndShoot(city.page, back, path.join(OUT, 'game-city-2.png'));
     await placeAndShoot(city.page, flags, path.join(OUT, 'game-city-3.png'));
+    const bridges = await city.page.evaluate(() => {
+      const { MAP, CW } = globalThis;
+      const poses = [];
+      for (const e of MAP.edgeList)
+        for (const [a, b, level] of e.levels || []) {
+          if (level <= 0) continue;
+          const s = (a + b) / 2;
+          const q = e.poly.at(s);
+          const f = CW.local(q.x, q.z);
+          if (f.s < CW.exits['52'] || f.s > CW.exits['53'] || Math.abs(f.d) > 25) continue;
+          if (CW.chain.includes(e.id) || e.street === 'Waldstraße') {
+            const d = e.oneway ? 0 : e.lw / 2;
+            poses.push({
+              name: 'deck-' + e.id,
+              edge: e.id,
+              x: q.x - q.dz * d,
+              z: q.z + q.dx * d,
+              h: Math.atan2(q.dz, q.dx),
+            });
+          }
+          if (e.street === 'Dietzenbacher Straße') {
+            const at = f.s - 40;
+            poses.push({
+              name: 'under-' + e.id,
+              edge: CW.edgeAt(at).id,
+              ...CW.world(at, CW.laneE[0]),
+              h: CW.worldHeading(at, 0),
+            });
+          }
+        }
+      return poses;
+    });
+    if (bridges.length < 3) throw new Error('Missing A 3 bridge viewpoints');
+    for (const pose of bridges) await placeAndShoot(city.page, pose, path.join(OUT, 'a3-' + pose.name + '.png'));
     console.log('errors', JSON.stringify(city.errors.slice(0, 5)));
     await city.page.context().close();
   } finally {
     await chrome.close();
     dist.close();
   }
-  console.log('PNGs in', OUT, '(game-box-0…3, game-city-0…3)');
+  console.log('PNGs in', OUT, '(game-box-0…3, game-city-0…3, a3-*)');
 }
 
 function selfTimes(profile) {

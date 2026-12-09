@@ -28,7 +28,7 @@ test('city mode is asked for with city=1 next to a real town, never for a genera
   close();
 });
 
-test('the whole city is laid out as a big town with a city-only exam route near the test centre', () => {
+test('the whole city is laid out as a big town with a city-only exam route around the test centre and the planned district', () => {
   try {
     useCity(1);
     assert.ok(MAP.info.city && MAP.info.big);
@@ -41,9 +41,17 @@ test('the whole city is laid out as a big town with a city-only exam route near 
       const e = MAP.edges[st.out];
       assert.ok(!['motorway', 'ramp'].includes(e.kind) && !e.private && !e.cut, `${st.out} ${e.kind}`);
       const p = e.poly.at(e.len / 2);
-      assert.ok(hyp(p.x - start.x, p.z - start.z) < CITY.region, `${st.out} outside the exam region`);
+      const area = MAP.role.plan.area;
+      const near =
+        hyp(p.x - start.x, p.z - start.z) < CITY.region ||
+        hyp(p.x - area.x, p.z - area.z) < CITY.picks + CITY.areaRoom ||
+        (e.kind !== 'zone' && hyp(p.x - start.x, p.z - start.z) < CITY.countryReach.city);
+      assert.ok(near, `${st.out} outside the exam region`);
     }
     assert.ok(!MAP.info.route.tags.includes('autobahn'));
+    const plan = MAP.role.plan;
+    const at = MAP.route.find((st) => st.node === plan.light);
+    assert.equal(at && at.out, plan.out[plan.turn].id, `first signal: planned ${plan.turn}`);
   } finally {
     close();
   }
@@ -140,25 +148,29 @@ test('in the city a car on one half of a split carriageway is placed on that hal
   }
 });
 
-test('lanes eased into a narrower street stay on its carriageway and out of its median', () => {
+test('lanes of a street that splits into two one-way halves stay on its carriageway and out of its median', () => {
   try {
     useCity(5);
-    const streets = [
-      ...nearPoint(1603, 249, 30).filter((e) => e.street === 'Rhönstraße'),
-      ...nearPoint(-436, 290, 30).filter((e) => e.street === 'Sprendlinger Landstraße'),
-    ].filter((e) => !e.oneway && e.lanes && [e.na, e.nb].some((n) => n.arms.length === 2));
-    assert.ok(streets.length >= 2, `${streets.length} streets`);
+    const splitEnd = (e, n) => n.arms.filter((a) => a.e.oneway && a.e.street === e.street).length === 2;
+    const streets = MAP.edgeList.filter(
+      (e) => !e.oneway && e.lanes && e.street && [e.na, e.nb].some((n) => n.arms.length === 3 && splitEnd(e, n)),
+    );
+    assert.ok(streets.length >= 10, `${streets.length} streets`);
     for (const e of streets)
-      for (const ln of e.lanes.flat())
-        for (let s = 0; s <= ln.len; s += 2) {
-          const q = ln.at(s);
-          const at = e.poly.project(q.x, q.z);
-          const end = e.na.arms.length === 2 ? at.s : e.len - at.s;
-          if (end > 30) continue;
-          const d = Math.abs(at.d);
-          assert.ok(d <= e.hw - e.lw / 2 + 0.01, `${e.id} lane at ${d.toFixed(2)} m, kerb at ${e.hw}`);
-          assert.ok(d >= e.cs / 2 + e.lw / 2 - 0.01, `${e.id} lane at ${d.toFixed(2)} m in the median`);
-        }
+      e.lanes.forEach((ls, idx) =>
+        ls.forEach((ln) => {
+          for (let s = 0; s <= ln.len; s += 2) {
+            const q = ln.at(s);
+            const at = e.poly.project(q.x, q.z);
+            const end = splitEnd(e, e.na) && e.na.arms.length === 3 ? at.s : e.len - at.s;
+            if (end > Math.min(30, e.len / 2)) continue;
+            const kerb = e.hw - e.lw / 2;
+            const fromDivider = (idx === 0 ? 1 : -1) * (at.d - (e.mid || 0)) - e.cs / 2 - e.lw / 2;
+            assert.ok(Math.abs(at.d) <= kerb + 0.01, `${e.id} lane at ${at.d.toFixed(2)} m, kerb at ${e.hw}`);
+            assert.ok(fromDivider >= -0.01, `${e.id} lane ${fromDivider.toFixed(2)} m into the centre strip`);
+          }
+        }),
+      );
   } finally {
     close();
   }
