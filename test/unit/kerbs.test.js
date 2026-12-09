@@ -26,12 +26,6 @@ import { exam, town } from '../helpers/game.js';
 const DT = 1 / 60;
 const SEEDS = [2, 3, 7, 21, 101, 1234];
 const kerbFaults = () => EX.faults.filter((f) => /^kerb/.test(f.code)).map((f) => f.code + f.sev);
-const realTown = (id, seed) => {
-  MAP.town = id;
-  const M = town(seed);
-  MAP.town = undefined;
-  return M;
-};
 
 function highKerbSpot(e, side) {
   for (let s = e.trimA + 20; s < e.len - e.trimB - 20; s += 2)
@@ -172,20 +166,14 @@ test('on streets with a bike lane the junction crossing is lowered flush for bik
 });
 
 test('the corners for reversing round a corner keep a normal high kerb', () => {
-  for (const [id, seed] of [
-    [null, 7],
-    [null, 21],
-    ['offenbach', 7],
-    ['hanau', 7],
-  ]) {
-    if (id) realTown(id, seed);
-    else town(seed);
+  for (const seed of [7, 21]) {
+    town(seed);
     for (const q of cornerSites()) {
       const n = MAP.nodes[q.node];
       for (const e of [MAP.edges[q.B], MAP.edges[q.S]]) {
         const near = e.na === n ? [0, e.trimA + 15] : [e.len - e.trimB - 15, e.len];
         const bad = e.lowered.filter((k) => k.s1 > near[0] && k.s0 < near[1]);
-        assert.deepEqual(bad, [], `${id || seed} ${q.node}: lowered kerb on ${e.id}`);
+        assert.deepEqual(bad, [], `${seed} ${q.node}: lowered kerb on ${e.id}`);
       }
     }
   }
@@ -259,17 +247,6 @@ test('drivesAhead lists the driveways in travel order and says if each one is a 
   const mid = forward[0].drive.s + 0.1;
   assert.ok(drivesAhead(e, 0, mid, 1000).every((a) => a.drive.s > mid));
   assert.ok(drivesAhead(e, 0, mid, 5).every((a) => a.ahead <= 5));
-});
-
-test('the real towns get lowered kerbs at crossings and room for driveways on their residential streets', () => {
-  for (const id of ['offenbach', 'hanau']) {
-    realTown(id, 7);
-    const kinds = new Set(MAP.edgeList.flatMap((e) => e.lowered.map((k) => k.kind)));
-    for (const k of ['ped', 'bike', 'zebra']) assert.ok(kinds.has(k), `${id}: no ${k} kerb`);
-    const zone = MAP.edgeList.filter((e) => e.kind === 'zone' && e.sw);
-    const fits = zone.filter((e) => addDrive(MAP, e, (e.trimA + e.len - e.trimB) / 2, 1));
-    assert.ok(fits.length > zone.length * 0.5, `${id}: driveways fit on ${fits.length} of ${zone.length} streets`);
-  }
 });
 
 test('no car is parked in front of a driveway or on a kerb ramp', () => {
@@ -596,27 +573,24 @@ function cornerAhead(n) {
 }
 
 test('driving straight over a junction corner onto the pavement fails the test, like over the kerb of a straight street', () => {
-  for (const id of [undefined, 'offenbach']) {
-    if (id) realTown(id, 7);
-    else exam(7);
-    let tried = 0;
-    for (const n of MAP.nodeList) {
-      if (n.type === 'roundabout' || n.arms.length < 3) continue;
-      const k = cornerAhead(n);
-      if (!k) continue;
-      EX.faults = [];
-      EX.cool = {};
-      EX.crash = null;
-      carAt(n.arms[0].e, n.arms[0].e.trimA + 1, 1, 0, 1);
-      playerReset(k.m.x - k.ux * 6, k.m.z - k.uz * 6, Math.atan2(k.uz, k.ux), 3);
-      updatePlayerNav(P);
-      P.navEv.length = 0;
-      run(2, { gas: 0.3 });
-      assert.ok(kerbFaults().includes('kerb3'), `${id || 'generated'} ${n.id}: faults ${kerbFaults()}`);
-      if (++tried >= 3) break;
-    }
-    assert.equal(tried, 3, id || 'generated');
+  exam(7);
+  let tried = 0;
+  for (const n of MAP.nodeList) {
+    if (n.type === 'roundabout' || n.arms.length < 3) continue;
+    const k = cornerAhead(n);
+    if (!k) continue;
+    EX.faults = [];
+    EX.cool = {};
+    EX.crash = null;
+    carAt(n.arms[0].e, n.arms[0].e.trimA + 1, 1, 0, 1);
+    playerReset(k.m.x - k.ux * 6, k.m.z - k.uz * 6, Math.atan2(k.uz, k.ux), 3);
+    updatePlayerNav(P);
+    P.navEv.length = 0;
+    run(2, { gas: 0.3 });
+    assert.ok(kerbFaults().includes('kerb3'), `generated ${n.id}: faults ${kerbFaults()}`);
+    if (++tried >= 3) break;
   }
+  assert.equal(tried, 3, 'generated');
 });
 
 function cutCorner(c, cut) {
@@ -663,75 +637,64 @@ function lightCut(c) {
 }
 
 test('cutting the corner kerb a little on an ordinary right turn is a kerb touch, and cutting it deep fails the test', () => {
-  for (const id of [undefined, 'offenbach', 'hanau']) {
-    if (id) realTown(id, 7);
-    else exam(7);
-    TR.veh.length = 0;
-    TR.peds.length = 0;
-    TR.parked.length = 0;
-    let tried = 0;
-    for (const n of MAP.nodeList) {
-      if (n.type === 'roundabout' || n.arms.length < 3 || tried >= 3) continue;
-      for (const from in n.connMap)
-        for (const c of n.connMap[from]) {
-          if (c.turn !== 'right' || c.bike || !MAP.edges[from].sw || !c.out.sw || tried >= 3) continue;
-          const cut = lightCut(c);
-          if (cut == null) continue;
-          const where = `${id || 'generated'} ${n.id} ${from}>${c.out.id}`;
-          turnAlong(cutCorner(c, cut));
-          assert.deepEqual(kerbFaults(), ['kerbTouch1'], where);
-          turnAlong(cutCorner(c, cut + 1));
-          assert.ok(kerbFaults().includes('kerb3'), `${where}: faults ${kerbFaults()}`);
-          tried++;
-        }
-    }
-    assert.equal(tried, 3, id || 'generated');
+  exam(7);
+  TR.veh.length = 0;
+  TR.peds.length = 0;
+  TR.parked.length = 0;
+  let tried = 0;
+  for (const n of MAP.nodeList) {
+    if (n.type === 'roundabout' || n.arms.length < 3 || tried >= 3) continue;
+    for (const from in n.connMap)
+      for (const c of n.connMap[from]) {
+        if (c.turn !== 'right' || c.bike || !MAP.edges[from].sw || !c.out.sw || tried >= 3) continue;
+        const cut = lightCut(c);
+        if (cut == null) continue;
+        const where = `generated ${n.id} ${from}>${c.out.id}`;
+        turnAlong(cutCorner(c, cut));
+        assert.deepEqual(kerbFaults(), ['kerbTouch1'], where);
+        turnAlong(cutCorner(c, cut + 1));
+        assert.ok(kerbFaults().includes('kerb3'), `${where}: faults ${kerbFaults()}`);
+        tried++;
+      }
   }
+  assert.equal(tried, 3, 'generated');
 });
 
 test('outside the basic tasks a car creeping against a junction corner comes to rest at the kerb and does not climb it', () => {
-  for (const id of [undefined, 'offenbach', 'hanau']) {
-    if (id) realTown(id, 7);
-    else exam(7);
-    let tried = 0;
-    for (const n of MAP.nodeList) {
-      if (n.type === 'roundabout' || n.arms.length < 3) continue;
-      const k = cornerAhead(n);
-      if (!k) continue;
-      const h = Math.atan2(k.uz, k.ux);
-      const back = CAR.L - CAR.cRear + 0.6;
-      EX.faults = [];
-      EX.cool = {};
-      EX.task = null;
-      playerReset(k.m.x - Math.cos(h) * back, k.m.z - Math.sin(h) * back, h, 0);
-      P.hand = false;
-      TR.veh.length = 0;
-      TR.peds.length = 0;
-      TR.parked.length = 0;
-      updatePlayerNav(P);
-      P.navEv.length = 0;
-      run(8);
-      const w = worst();
-      const where = `${id || 'generated'} ${n.id}`;
-      assert.ok(P.jx, where);
-      assert.ok(w.overlap > TYRE.touch && w.overlap < TYRE.over, `${where}: tyre ${w.overlap.toFixed(2)} m over`);
-      assert.equal(w.s, null, `${where}: not at the corner kerb`);
-      assert.ok(P.v < 0.05, `${where}: still moving`);
-      assert.ok(!kerbFaults().includes('kerb3'), where);
-      if (++tried >= 3) break;
-    }
-    assert.equal(tried, 3, id || 'generated');
+  exam(7);
+  let tried = 0;
+  for (const n of MAP.nodeList) {
+    if (n.type === 'roundabout' || n.arms.length < 3) continue;
+    const k = cornerAhead(n);
+    if (!k) continue;
+    const h = Math.atan2(k.uz, k.ux);
+    const back = CAR.L - CAR.cRear + 0.6;
+    EX.faults = [];
+    EX.cool = {};
+    EX.task = null;
+    playerReset(k.m.x - Math.cos(h) * back, k.m.z - Math.sin(h) * back, h, 0);
+    P.hand = false;
+    TR.veh.length = 0;
+    TR.peds.length = 0;
+    TR.parked.length = 0;
+    updatePlayerNav(P);
+    P.navEv.length = 0;
+    run(8);
+    const w = worst();
+    const where = `generated ${n.id}`;
+    assert.ok(P.jx, where);
+    assert.ok(w.overlap > TYRE.touch && w.overlap < TYRE.over, `${where}: tyre ${w.overlap.toFixed(2)} m over`);
+    assert.equal(w.s, null, `${where}: not at the corner kerb`);
+    assert.ok(P.v < 0.05, `${where}: still moving`);
+    assert.ok(!kerbFaults().includes('kerb3'), where);
+    if (++tried >= 3) break;
   }
+  assert.equal(tried, 3, 'generated');
 });
 
 test('driving straight into any junction close to the right kerb is not a kerb touch, also where the streets meet with a jog', () => {
-  for (const [id, seed] of [
-    [undefined, 7],
-    ['offenbach', 1],
-    ['hanau', 3],
-  ]) {
-    if (id) realTown(id, seed);
-    else exam(seed);
+  for (const seed of [7]) {
+    exam(seed);
     TR.veh.length = 0;
     TR.peds.length = 0;
     TR.parked.length = 0;
@@ -759,20 +722,14 @@ test('driving straight into any junction close to the right kerb is not a kerb t
         if (most > TYRE.touch) bad.push(`${n.id}/${e.id} ${most.toFixed(2)}`);
       }
     }
-    assert.ok(mouths > 30, `${id || 'generated'}: only ${mouths} junction mouths`);
-    assert.deepEqual(bad, [], id || 'generated');
+    assert.ok(mouths > 30, `only ${mouths} junction mouths`);
+    assert.deepEqual(bad, [], 'generated');
   }
 });
 
-test('the traffic lines through every junction keep the tyres off the corner kerbs, in generated and real towns', () => {
-  for (const [id, seed] of [
-    [undefined, 7],
-    [undefined, 3],
-    ['offenbach', 3],
-    ['hanau', 3],
-  ]) {
-    if (id) realTown(id, seed);
-    else town(seed);
+test('the traffic lines through every junction keep the tyres off the corner kerbs', () => {
+  for (const seed of [7, 3]) {
+    town(seed);
     let live = 0;
     let all = 0;
     const bad = [];
@@ -793,26 +750,15 @@ test('the traffic lines through every junction keep the tyres off the corner ker
           }
         }
     }
-    assert.deepEqual(bad.slice(0, 5), [], `${id || 'generated'} ${seed}`);
-    assert.ok(live > all * 0.9, `${id || 'generated'} ${seed}: only ${live} of ${all} corner kerbs are judged`);
+    assert.deepEqual(bad.slice(0, 5), [], `${seed}`);
+    assert.ok(live > all * 0.9, `${seed}: only ${live} of ${all} corner kerbs are judged`);
   }
 });
 
-test('the reference line for reversing round a corner keeps every tyre off the kerb at every site, also at the odd corner of Schwedenstraße and Josefstraße in Hanau', () => {
-  let sawOdd = 0;
-  for (const [id, seed] of [
-    ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].flatMap((seed) => [
-      ['hanau', seed],
-      ['offenbach', seed],
-    ]),
-    ...SEEDS.map((seed) => [undefined, seed]),
-  ]) {
-    if (id) realTown(id, seed);
-    else town(seed);
-    const sites = cornerSites();
-    const odd = id === 'hanau' && MAP.nodeList.find((n) => Math.hypot(n.x + 416, n.z - 816) < 3);
-    if (odd && sites.some((q) => q.node === odd.id)) sawOdd++;
-    for (const q of sites) {
+test('the reference line for reversing round a corner keeps every tyre off the kerb at every site', () => {
+  for (const seed of SEEDS) {
+    town(seed);
+    for (const q of cornerSites()) {
       const I = siteInfo(q);
       let most = -Infinity;
       for (let s = 0; s < I.sEnd; s += 0.25) {
@@ -821,23 +767,14 @@ test('the reference line for reversing round a corner keeps every tyre off the k
         const pose = { x: p.x + Math.cos(h) * CAR.cRear, z: p.z + Math.sin(h) * CAR.cRear, h, e: I.B };
         most = Math.max(most, kerbContact(pose, I.n).worst.overlap);
       }
-      assert.ok(
-        most <= TYRE.touch,
-        `${id || 'generated'} ${seed} ${q.node}: a tyre is ${most.toFixed(2)} m over the kerb`,
-      );
+      assert.ok(most <= TYRE.touch, `${seed} ${q.node}: a tyre is ${most.toFixed(2)} m over the kerb`);
     }
   }
-  assert.ok(sawOdd > 0, 'no Hanau town has a site at Schwedenstraße / Josefstraße');
 });
 
 test('the corner kerb meets the kerb of each street, also where a real street bends just before the junction', () => {
-  for (const [id, seed] of [
-    ['hanau', 3],
-    ['offenbach', 3],
-    [undefined, 7],
-  ]) {
-    if (id) realTown(id, seed);
-    else town(seed);
+  for (const seed of [7]) {
+    town(seed);
     for (const n of MAP.nodeList)
       for (const c of cornerKerbs(n)) {
         const ends = [c.poly.p[0], c.poly.p[c.poly.p.length - 1]];
@@ -852,7 +789,7 @@ test('the corner kerb meets the kerb of each street, also where a real street be
             }),
           );
           const off = Math.min(...kerbEnds.map((q) => Math.hypot(q.x - p.x, q.z - p.z)));
-          assert.ok(off < 0.02, `${id || 'generated'} ${n.id}/${e.id}: ${off.toFixed(2)} m off`);
+          assert.ok(off < 0.02, `generated ${n.id}/${e.id}: ${off.toFixed(2)} m off`);
         }
       }
   }

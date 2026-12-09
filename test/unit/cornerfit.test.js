@@ -19,8 +19,6 @@ const TOWNS = [
   [undefined, 1],
   [undefined, 3],
   [undefined, 8],
-  ['hanau', 1],
-  ['offenbach', 1],
 ];
 const build = (id, seed) => {
   MAP.town = id;

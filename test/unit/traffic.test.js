@@ -15,6 +15,7 @@ import {
 import { closuresOf } from '../../js/core/closures.js';
 import { P, playerReset } from '../../js/sim/player.js';
 import { emptyTraffic, town } from '../helpers/game.js';
+import { useCity } from '../helpers/fingerprint.js';
 
 const DT = 1 / 60;
 const SEEDS = [1, 2, 3, 7, 11, 23, 42, 99];
@@ -392,9 +393,9 @@ test('an emergency vehicle pulls back in only with half the speedometer in metre
 
 function leftTurnAtLight() {
   for (const seed of [4, 1]) {
-    MAP.town = 'offenbach';
-    emptyTraffic(seed);
-    MAP.town = null;
+    useCity(seed);
+    TR.veh.length = 0;
+    TR.player = null;
     for (const n of MAP.nodeList) {
       if (n.type !== 'light' || n.arrows) continue;
       const all = Object.values(n.connMap).flat();

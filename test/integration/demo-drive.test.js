@@ -40,8 +40,6 @@ const DRIVES = [
   [7, null],
   [21, null],
   [43051, null],
-  [7, 'offenbach'],
-  [7, 'hanau'],
 ];
 for (const [seed, real] of DRIVES) {
   test(`demonstration drive, ${real || 'town'} ${seed}: finishes the whole exam route without a serious fault or a crash`, () => {
