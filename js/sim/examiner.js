@@ -3069,7 +3069,16 @@ function followLaneInstead(n, e) {
     way[2],
   );
 }
-export const EDGE = { town: 300, warnTown: 650, warnFast: 2500, look: 3000, gap: 4, close: 40, fadeOut: 0.6, fadeIn: 0.8 };
+export const EDGE = {
+  town: 300,
+  warnTown: 650,
+  warnFast: 2500,
+  look: 3000,
+  gap: 4,
+  close: 40,
+  fadeOut: 0.6,
+  fadeIn: 0.8,
+};
 function keepBack(n, e) {
   if (!MAP.info.city || EX.mode !== 'exam' || n.type === 'roundabout') return;
   if (/motorway|ramp/.test(e.kind) || e.limit > 60 || e.core.len < 40) return;
