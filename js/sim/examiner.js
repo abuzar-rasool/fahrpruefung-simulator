@@ -2106,6 +2106,7 @@ function abCheck(dt) {
   if (!A.exitSaid && F.s > CW.exitCall && F.s < CW.decel[0]) {
     A.exitSaid = true;
     exSay('Bitte verlassen Sie die Autobahn an der nächsten Ausfahrt.', 'Please take the next exit.', '↱');
+    if (MAP.info.city) EX.said.until = EX.plan.find((st) => st.ab) || null;
   }
   if (main && F.s > CW.decel[1] + 45) {
     A.exitSaid = false;
@@ -2822,7 +2823,7 @@ function laneAdvice() {
       EX.laneSaid = n.id + e.id;
       sayChangeLane(needL);
     }
-  } else if (P.apDist > 1) followLaneInstead(n, e);
+  } else if (P.apDist > 1 && P.apDist < tl.len + 2) followLaneInstead(n, e);
 }
 function sayChangeLane(needL) {
   if (needL)
@@ -2871,7 +2872,7 @@ function mapEdgeCheck() {
   ) {
     const ln = e.lane[1 - P.dir];
     const q = ln.at(ln.project(P.x, P.z).s + 6);
-    EX.teleport = { x: q.x, z: q.z, h: Math.atan2(q.dz, q.dx), v: 0, clear: 35 };
+    EX.teleport = { x: q.x, z: q.z, h: Math.atan2(q.dz, q.dx), v: 0, clear: 35, turned: true };
     EX.calmT = EX.t;
     if (n.type === 'deadend')
       exSay(
@@ -2885,7 +2886,7 @@ function mapEdgeCheck() {
         'The map ends here. I have turned the car around for you.',
         '',
       );
-    if (EX.plan[0] && EX.plan[0].uturn) EX.plan.shift();
+    if (EX.plan[0] && EX.plan[0].uturn && EX.plan[0].node === n.id) EX.plan.shift();
     else reroute(e, 1 - P.dir);
   }
 }
