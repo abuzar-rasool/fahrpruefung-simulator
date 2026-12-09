@@ -381,6 +381,20 @@ function apAb(dt, P) {
     ind = 1;
     if (Math.abs(a.d - CW.dAux) < 1.2) v0 = Math.sqrt(ms(50) ** 2 + 4.2 * Math.max(0, CW.decel[1] - a.s));
   }
+  if (MAP.info.city && a.ph !== 'exit') {
+    let k0 = 0;
+    CW.laneE.forEach((d, k) => {
+      if (Math.abs(d - a.d) < Math.abs(CW.laneE[k0] - a.d)) k0 = k;
+    });
+    for (const c of TR.ab)
+      if (
+        c.dir > 0 &&
+        CW.laneE.some((d, k) => k > k0 && Math.abs(c.d - d) < 1.2) &&
+        c.s - a.s > -8 &&
+        c.s - a.s < 30 + Math.max(0, a.v - c.v) * 4
+      )
+        v0 = Math.min(v0, c.v + 1.5);
+  }
   const L = lead(a.d);
   const L2 = Math.abs(a.td - a.d) > 0.3 ? lead(a.td) : L;
   const gap = Math.min(L.gap, L2.gap);

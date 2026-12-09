@@ -827,6 +827,7 @@ function realLayout(T, seed, h) {
   markPriority(inc, city);
   const plan = city ? cityPlan(M, inc, startP, seed, h.attempt) : null;
   if (plan) pickP = plan.area;
+  if (city && T.msigns) realSigns(T.msigns, inc);
 
   const twoWay = (e) => !e.oneway && !e.vb && !e.dead;
   const through = (e) => inc(e.a).length > 1 && inc(e.b).length > 1;
@@ -930,16 +931,17 @@ function realLayout(T, seed, h) {
   {
     const sides = [];
     for (const n of Object.values(M.nodes)) {
-      if (n.type !== 'prio' || !inc(n.id).some((o) => o.kind === 'main') || !inc(n.id).every(inRegion)) continue;
+      const was = n.guess || n;
+      if (was.type !== 'prio' || !inc(n.id).some((o) => o.kind === 'main') || !inc(n.id).every(inRegion)) continue;
       for (const e of inc(n.id))
-        if (!n.prio.includes(e.id) && e.kind === 'zone' && !e.dead && !(e.oneway && e.a === n.id)) sides.push([n, e]);
+        if (!was.prio.includes(e.id) && e.kind === 'zone' && !e.dead && !(e.oneway && e.a === n.id)) sides.push([n, e]);
     }
     const picks = [];
     for (let i = 0; i < sides.length && picks.length < 2; i++) {
       const q = sides[Math.floor(R() * sides.length)];
       if (!picks.includes(q)) picks.push(q);
     }
-    for (const [n, e] of picks) n.stop = (n.stop || []).concat([e.id]);
+    for (const [n, e] of picks) if (!n.signed) n.stop = (n.stop || []).concat([e.id]);
   }
   for (const e of M.edgeList) if (e.sw) e.pk = e.kind === 'zone' ? rr(0.12, 0.7) : rr(0.1, 0.4);
   M.style = styleChoice() in TOWN_STYLES ? styleChoice() : T.style;
@@ -1083,6 +1085,109 @@ function markPriority(inc, city = false) {
   }
 }
 const dotOf = (a, b) => a.x * b.x + a.z * b.z;
+const SIGN_RANK = (e) => (e.kind === 'main' || e.kind === 'land' ? 3 : e.kind === 'town' ? 2 : e.vb ? 0 : 1);
+const SIGN_ROLE = { yield: 'minor', stop: 'stop', prio: 'major', vorfahrt: 'major' };
+function realSigns(S, inc) {
+  const M = MAP;
+  const byNode = new Map();
+  const stats = { signs: 0, nodes: 0, changed: 0, conflicts: 0, merges: 0 };
+  for (const [t, ei, at, side, dir, node, arm] of S.list) {
+    const e = M.edges['q' + ei];
+    if (!e) continue;
+    const code = S.types[t];
+    const m = {
+      code,
+      at: at / 1000,
+      side,
+      dir,
+      fa: e.a,
+      node: node < 0 ? null : 'Q' + node,
+      arm: arm < 0 ? null : 'q' + arm,
+    };
+    (e.msigns = e.msigns || []).push(m);
+    stats.signs++;
+    const role = SIGN_ROLE[code];
+    const n = m.node && M.nodes[m.node];
+    const a = m.arm && M.edges[m.arm];
+    if (!role || !n || !a) continue;
+    if (!byNode.has(n)) byNode.set(n, { minor: new Set(), stop: new Set(), major: new Set(), signs: [] });
+    const g = byNode.get(n);
+    g[role].add(a.id);
+    if (role === 'stop') g.minor.add(a.id);
+    g.signs.push([m, a]);
+  }
+  for (const [n, g] of byNode) {
+    const es = inc(n.id);
+    if ((n.type && n.type !== 'prio') || es.length < 3) continue;
+    if (es.some((e) => e.kind === 'motorway' || e.kind === 'ramp') || es.every((e) => e.oneway)) {
+      stats.merges++;
+      continue;
+    }
+    const ids = es.map((e) => e.id);
+    const minor = [...g.minor].filter((id) => ids.includes(id));
+    const major = [...g.major].filter((id) => ids.includes(id));
+    const rest = es.filter((e) => !minor.includes(e.id));
+    let pair = null;
+    if (major.some((id) => minor.includes(id)) || major.length > 2 || rest.length < 2) pair = null;
+    else if (major.length === 2) pair = major;
+    else if (
+      major.length === 1 &&
+      n.type === 'prio' &&
+      n.prio.includes(major[0]) &&
+      n.prio.every((id) => rest.some((e) => e.id === id))
+    )
+      pair = n.prio.slice();
+    else if (major.length === 1) {
+      const d = armDir(n, M.edges[major[0]]);
+      const other = rest
+        .filter((e) => e.id !== major[0])
+        .sort((p, q) => dotOf(armDir(n, p), d) - dotOf(armDir(n, q), d))[0];
+      pair = other ? [major[0], other.id] : null;
+    } else if (rest.length === 2) pair = rest.map((e) => e.id);
+    else if (n.type === 'prio' && n.prio.every((id) => rest.some((e) => e.id === id))) pair = n.prio.slice();
+    else {
+      let bd = 2;
+      for (const p of rest)
+        for (const q of rest) {
+          if (p.id >= q.id) continue;
+          const d = dotOf(armDir(n, p), armDir(n, q));
+          if (d < bd) {
+            bd = d;
+            pair = [p.id, q.id];
+          }
+        }
+    }
+    const top = pair ? Math.max(...pair.map((id) => SIGN_RANK(M.edges[id]))) : 0;
+    if (pair && minor.some((id) => SIGN_RANK(M.edges[id]) > top)) pair = null;
+    const name = (id) => M.edges[id].street || '';
+    if (pair && minor.some((id) => name(id) && rest.some((e) => name(e.id) === name(id)))) pair = null;
+    if (!pair) {
+      stats.conflicts++;
+      continue;
+    }
+    const guess = { type: n.type || 'rvl', prio: (n.prio || []).slice().sort(), stop: [] };
+    n.type = 'prio';
+    n.prio = pair;
+    if (dotOf(armDir(n, M.edges[pair[0]]), armDir(n, M.edges[pair[1]])) > -0.7) n.bend = true;
+    else delete n.bend;
+    n.stop = [...g.stop].filter((id) => ids.includes(id));
+    n.signed = true;
+    n.guess = guess;
+    stats.nodes++;
+    if (guess.type !== 'prio' || guess.prio.join() !== pair.slice().sort().join() || n.stop.length) stats.changed++;
+    for (const [m, a] of g.signs) {
+      m.ok = true;
+      a.realAt = (a.realAt || []).concat(n.id);
+    }
+  }
+  for (const e of M.edgeList)
+    for (const m of e.msigns || []) {
+      if (SIGN_ROLE[m.code]) m.draw = !!m.ok || (m.code === 'prio' && !m.node);
+      else if (m.code === 'noentry') m.draw = !!e.oneway && m.dir < 0;
+      else m.draw = true;
+    }
+  M.signStats = stats;
+}
 function pairLights(M) {
   for (const e of M.edgeList) {
     const na = M.nodes[e.a];
