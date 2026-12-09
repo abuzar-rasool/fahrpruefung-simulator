@@ -3,9 +3,12 @@ import path from 'node:path';
 import { serve, browser, waitFor } from '../test/helpers/browser.js';
 
 const ROOT = path.join(import.meta.dirname, '..');
-const [range = '1-10', mode = 'exam', pre = '', cond = '', maxS = '2400'] = process.argv.slice(2);
+const [range = '1-10', mode = 'exam', pre = '', cond = '', maxS = '3600'] = process.argv.slice(2);
 const [a, b = a] = range.split('-').map(Number);
 const followTrap = mode === 'trap';
+const town = process.env.BOT_TOWN
+  ? '&town=' + process.env.BOT_TOWN
+  : '&town=offenbach&city=1' + (process.env.BOT_ROUTE === 'exam' ? '&route=exam' : '');
 const bot = fs.readFileSync(path.join(ROOT, 'tools', 'testbot.js'), 'utf8');
 
 const srv = await serve();
@@ -24,7 +27,7 @@ let faults = 0;
 let clean = 0;
 for (let seed = a; seed <= b; seed++) {
   errs = [];
-  await page.goto(srv.url + '?nointro&seed=' + seed + (process.env.BOT_TOWN ? '&town=' + process.env.BOT_TOWN : ''));
+  await page.goto(srv.url + '?nointro&mute&seed=' + seed + town);
   await waitFor(page, () => !!window.renderer, 60000);
   await page.waitForTimeout(1000);
   let r;
