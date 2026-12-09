@@ -1,6 +1,6 @@
 import { Color, DataUtils } from 'three';
 import { heightAt } from '../core/levels.js';
-import { bridgeFaces, bridgeSections } from './bridges.js';
+import { bridgeFaces, bridgeSections, embankments } from './bridges.js';
 import { profileLine, roadProfiles } from './road-height.js';
 import { BUILDING_TILE, ON_ROAD } from '../core/tiles.js';
 import { GLOW_KINDS, GeoB, LOD2_KINDS, LOOKS, ROOF_COLOURS, WALL_COLOURS, lod2Set, meshPart } from './lod2mesh.js';
@@ -107,8 +107,8 @@ export function mapRoads(M) {
       b,
       pts,
       kind,
-      spans: profile && e.levels,
-      sections: profile ? bridgeSections(e, line, pts) : null,
+      spans: profile && profile.spans.length ? profile.spans : null,
+      sections: profile ? bridgeSections(e, line, pts, profile.spans, profile.over) : null,
       hw: e.hw,
       sw: e.sw || 0,
       med: e.median ? e.median.sd : 0,
@@ -128,6 +128,7 @@ export function mapRoads(M) {
       bay: e.bay ? { s0: e.bay.s0, s1: e.bay.s1, side: e.bay.side } : null,
     };
   });
+  if (profiles) embankments(roads, nodes, roadIndex(roads, nodes), STREAM_TILE);
   return { roads, nodes };
 }
 
