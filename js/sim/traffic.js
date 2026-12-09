@@ -1,6 +1,7 @@
 import { RNG, clamp, hyp, kmh, ms, mulberry32, pick, rand, wrapPi } from '../core/util.js';
 import { MAP, guessConn, leftish, limitNow, locate, sigState, yieldsTo } from '../core/map.js';
 import { CW } from '../core/carriageway.js';
+import { useAutobahn } from '../core/autobahn.js';
 import { levelAt } from '../core/levels.js';
 import { gridAdd, gridNear, listGrid, listNear, makeGrid, mapGrids } from '../core/grid.js';
 import { SIM } from '../core/state.js';
@@ -1628,11 +1629,13 @@ export function spawnBall(P) {
 }
 
 function abPlace(c) {
-  c.lv = CW.levelAt(c.s);
-  const q = CW.world(c.s, c.d);
+  const W = c.old ? c.old.cw : CW;
+  const dir = c.old ? c.old.dir : c.dir;
+  c.lv = W.levelAt(c.s);
+  const q = W.world(c.s, c.d);
   c.x = q.x;
   c.z = q.z;
-  c.h = CW.worldHeading(c.s, c.dir > 0 ? 0 : Math.PI);
+  c.h = W.worldHeading(c.s, dir > 0 ? 0 : Math.PI);
 }
 function mkAb(dir, s, lane) {
   const r = RNG();
@@ -1664,10 +1667,28 @@ function mkAb(dir, s, lane) {
   c.v = c.v0 * 0.95;
   return c;
 }
-function abInit() {
+export function abSwitch(name) {
+  const cw = { ...CW };
+  if (!useAutobahn(MAP, name)) return false;
+  for (const c of TR.ab)
+    if (!c.old) {
+      c.old = { cw, dir: c.dir };
+      c.dir = 0;
+    }
+  abInit(TR.player);
+  return true;
+}
+function abInit(P = null) {
   if (!CW.on) return;
-  for (let s = CW.s0 + 60; s < CW.s1 - 100; s += rand(110, 260) / TR.density)
-    TR.ab.push(mkAb(1, s, RNG() < 0.3 ? 1 : 0));
+  const seen = (s) => {
+    if (!P) return false;
+    const q = CW.world(s, CW.laneE[0]);
+    return !outOfSight(P, q.x, q.z);
+  };
+  for (let s = CW.s0 + 60; s < CW.s1 - 100; s += rand(110, 260) / TR.density) {
+    const lane = RNG() < 0.3 ? 1 : 0;
+    if (!seen(s)) TR.ab.push(mkAb(1, s, lane));
+  }
   if (CW.laneW.length)
     for (let s = CW.s0 + 60; s < CW.s1 - 100; s += rand(120, 280) / TR.density)
       TR.ab.push(mkAb(-1, s, RNG() < 0.3 ? 1 : 0));
@@ -1701,6 +1722,12 @@ function abStep(dt) {
   let minE = 1e9;
   let maxW = -1e9;
   for (const c of TR.ab) {
+    if (c.old) {
+      c.s += c.v * c.old.dir * dt;
+      abPlace(c);
+      if (c.s > c.old.cw.s1 || c.s < c.old.cw.s0) c.dead = true;
+      continue;
+    }
     if (c.dir > 0 && c.ln === 0 && beforeGain(c.s)) c.ln = 1;
     const tz = (c.dir > 0 ? CW.laneE : CW.laneW)[c.ln];
     let gap = 1e9;

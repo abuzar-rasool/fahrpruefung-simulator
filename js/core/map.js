@@ -590,6 +590,17 @@ function arcPoints(from, dir, turn, tl) {
   }
   return out;
 }
+function slipBend(n, ai, ao) {
+  const ow = (a) => a.e.slip && a.e.oneway;
+  return (
+    !!MAP.info.city &&
+    n.type === 'prio' &&
+    ow(ai) &&
+    ow(ao) &&
+    dotOf(ai.d, ao.d) < 0.99 &&
+    !n.arms.some((a) => a.e.slip && !a.e.oneway)
+  );
+}
 function sharpTurn(c) {
   return Math.abs(c.poly.turn(0, c.poly.len)) > 2;
 }
@@ -1304,6 +1315,7 @@ function cityComponent(st, fwd, rev) {
 }
 
 function roadsAbove(M) {
+  M.ab = null;
   if (!M.info.city) {
     useCarriageway(COUNTRY_AUTOBAHN);
     return true;
@@ -1526,7 +1538,7 @@ function buildGraph() {
     for (const ai of n.arms)
       if (ai.canIn)
         for (const ao of n.arms)
-          if (ao !== ai && ao.canOut && (!n.real || dot(ai.d, ao.d) < 0.75)) {
+          if (ao !== ai && ao.canOut && (!n.real || dot(ai.d, ao.d) < 0.75 || slipBend(n, ai, ao))) {
             const c = makeConn(n, ai, ao, false);
             n.conns.push(c);
             (n.connMap[ai.e.id] = n.connMap[ai.e.id] || []).push(c);

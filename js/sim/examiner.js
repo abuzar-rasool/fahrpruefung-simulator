@@ -3,6 +3,7 @@ import { SIM } from '../core/state.js';
 import { busEmit } from '../core/events.js';
 import { MAP, guessConn, leftish, limitNow, sigState, yieldsTo } from '../core/map.js';
 import { CW, entryS } from '../core/carriageway.js';
+import { useAutobahn } from '../core/autobahn.js';
 import { CELL, listGrid, listNear } from '../core/grid.js';
 
 const NEAR = [];
@@ -21,6 +22,7 @@ import { JAM, JAM_SAY, jamAt, jamInit, jamLate, jamStep } from './jam.js';
 import { cornerStep, releaseRoads, startCornerTask } from './basictasks.js';
 import {
   TR,
+  abSwitch,
   edgeS,
   endNode,
   exitFull,
@@ -65,7 +67,10 @@ export function exInit(mode, P) {
     indSince: 0,
     lastInd: 0,
     indLast: [-99, -99],
-    ab: { zone: null, lcT: -99, moveT: -99, exitSaid: false },
+    ab: { zone: null, lcT: -99, moveT: -99, exitSaid: false, last: false, turn: false },
+    fade: null,
+    edgeSaid: false,
+    back: null,
     task: null,
     lastExit: null,
     lead: null,
@@ -403,7 +408,7 @@ function findPath(e0, idx0, goal) {
     const s = q.shift();
     const n = endNode(s.e, s.idx);
     if (goal(s.e, n)) return s.path;
-    if (s.path.length >= 16) continue;
+    if (s.path.length >= (MAP.info.city ? 40 : 16)) continue;
     const push = (e, idx, step) => {
       const k = e.id + idx;
       if (!seen.has(k)) {
@@ -411,6 +416,7 @@ function findPath(e0, idx0, goal) {
         q.push({ e, idx, path: s.path.concat([step]) });
       }
     };
+    if (n.type === 'portal' && MAP.info.city) continue;
     if (n.type === 'portal' || n.type === 'deadend') push(s.e, 1 - s.idx, { node: n.id, out: s.e.id, uturn: true });
     else if (n.id === abStepOf().node && (!MAP.role.abEntry || s.e.id === MAP.role.abEntryRamp))
       push(MAP.edges[abStepOf().out], 0, abStepOf());
@@ -427,6 +433,7 @@ export function reroute(e, idx, avoid) {
     EX.plan = [];
     return;
   }
+  if (!EX.plan.length && !EX.task && MAP.info.city && EX.back) EX.plan = EX.back.plan.map((st) => ({ ...st }));
   let best = null;
   for (let k = 0; k < Math.min(EX.plan.length, 8); k++) {
     const st = EX.plan[k];
@@ -440,7 +447,7 @@ export function reroute(e, idx, avoid) {
     }
     if (st.task) break;
   }
-  EX.plan = best ? best.plan : [];
+  EX.plan = best ? best.plan : MAP.info.city ? EX.plan : [];
   for (const step of EX.plan) Object.assign(step, { said: false, said2: false, calledAt: null });
 }
 function routeOnExit(n, inE, outE, quiet) {
@@ -449,6 +456,7 @@ function routeOnExit(n, inE, outE, quiet) {
   if (!st) return;
   if (st.node === n.id && st.out === outE.id) {
     EX.plan.shift();
+    keepBack(n, outE);
     if (st.task === 'gb') EX.task = { type: 'gb', st: 0, t: EX.t };
     if (st.task === 'turn' || st.task === 'rev') startCornerTask(st.task, st.site);
     if (st.second) st.second = false;
@@ -463,6 +471,7 @@ function routeOnExit(n, inE, outE, quiet) {
     }
     return;
   }
+  if (st.ab && MAP.info.city) return;
   const missed = st.node === n.id && EX.mode === 'exam' && !st.ab && !quiet;
   if (missed) {
     EX.missN = EX.missN || {};
@@ -517,6 +526,17 @@ function routeStep(dt) {
   if (EX.plan[0]?.ab && onExitRamp) {
     EX.plan.shift();
     EX.ab.exitSaid = false;
+    if (MAP.info.city) EX.ab.turn = true;
+  }
+  if (EX.ab.turn && P.e && !P.jx && !(P.e.id === MAP.role.exitRamp && P.es < 40)) {
+    EX.ab.turn = false;
+    turnBack();
+  }
+  if (MAP.info.city && EX.mode === 'exam' && !EX.plan.length && !EX.task && EX.back && P.e && !P.jx) {
+    if (tm('replan', P.v > 1, dt) > 3) {
+      tm('replan', false, dt);
+      reroute(P.e, P.dir);
+    }
   }
   const st = EX.plan[0];
   if (!st || st.ab || P.jx || !P.apNode) {
@@ -2096,12 +2116,15 @@ function abCheck(dt) {
     return null;
   }
   const F = CW.local(P.x, P.z);
-  const onRamp = P.loc && P.loc.e.oneway && P.loc.dist < P.loc.e.hw + 0.5 && (F.s < entryS() || F.s > CW.decel[1]);
+  const near = P.loc && P.loc.e.oneway && P.loc.dist < P.loc.e.hw + 0.5;
+  const onRamp = CW.chain
+    ? (near && F.s < entryS()) || (F.s > CW.decel[1] && F.d > CW.dEdgeE)
+    : near && (F.s < entryS() || F.s > CW.decel[1]);
   if (onRamp || F.s < CW.s0 || F.s > CW.s1 || F.d > CW.dOuterE + 2.2 || F.d < CW.dMedE - 2.5) {
     A.zone = null;
     return null;
   }
-  const inAcc = !!CW.accel && F.s >= CW.accel[0] - 5 && F.s <= CW.accel[1] + CW.taper;
+  const inAcc = !!CW.accel && F.s >= CW.accel[0] - (CW.chain ? 20 : 5) && F.s <= CW.accel[1] + CW.taper;
   const inDec = F.s >= CW.decel[0] - CW.taper && F.s <= CW.decel[1] + 5;
   const zone = F.d > CW.dEdgeE ? (inAcc || inDec ? 'aux' : 'shoulder') : laneZone(F.d);
   const prev = A.zone;
@@ -2258,7 +2281,8 @@ function abCheck(dt) {
     exSay('Bitte verlassen Sie die Autobahn an der nächsten Ausfahrt.', 'Please take the next exit.', '↱');
     if (MAP.info.city) EX.said.until = EX.plan.find((st) => st.ab) || null;
   }
-  if (main && F.s > CW.decel[1] + 45) {
+  if (main && F.s > CW.decel[1] + 45 && MAP.info.city) missedExit();
+  else if (main && F.s > CW.decel[1] + 45) {
     A.exitSaid = false;
     A.zone = null;
     const back = CW.world(CW.backTo, CW.laneE[0]);
@@ -2270,6 +2294,35 @@ function abCheck(dt) {
     );
   }
   return zone;
+}
+
+function missedExit() {
+  const A = EX.ab;
+  const C = MAP.ab && MAP.ab.list[CW.name];
+  if (C && C.next && useAutobahn(MAP, C.next)) {
+    const st = abStepOf();
+    const k = EX.plan.findIndex((q) => q.ab);
+    if (k >= 0) EX.plan[k] = st;
+    else EX.plan.unshift(st);
+    A.exitSaid = true;
+    A.last = false;
+    EX.calmT = EX.t;
+    exSay(
+      'Fahren Sie bitte bis zur nächsten Ausfahrt und dort ab.',
+      'Please drive on to the next exit and leave there.',
+      '↱',
+    );
+    EX.said.until = st;
+  } else if (!A.last) {
+    A.last = true;
+    exSay('An der nächsten Ausfahrt bitte raus.', 'Please leave at the next exit.', '↱');
+  }
+}
+function turnBack() {
+  const C = MAP.ab && MAP.ab.list[CW.name];
+  if (!C || !C.after || !abSwitch(C.after)) return;
+  EX.ab.last = false;
+  reroute(EX.P.e, EX.P.dir);
 }
 
 function taskStep(dt) {
@@ -3011,6 +3064,96 @@ function followLaneInstead(n, e) {
     way[2],
   );
 }
+export const EDGE = { town: 300, warnTown: 650, warnFast: 2500, look: 3000, fadeOut: 0.6, fadeIn: 0.8 };
+function keepBack(n, e) {
+  if (!MAP.info.city || EX.mode !== 'exam' || n.type === 'roundabout') return;
+  if (/motorway|ramp/.test(e.kind) || e.limit > 60 || e.core.len < 40) return;
+  EX.back = { e: e.id, idx: e.na === n ? 0 : 1, plan: EX.plan.map((st) => ({ ...st })) };
+}
+export function straightOn(n, e) {
+  const list = (n.connMap[e.id] || []).filter((c) => !c.bike && !c.closed);
+  const ahead = list.filter((c) => c.turn === 'straight');
+  if (ahead.length) return ahead.find((c) => c.out.kind === e.kind) || ahead[0];
+  return list.length === 1 && list[0].out !== e ? list[0] : null;
+}
+export function portalAhead(P) {
+  if (!P.e || P.jx) return null;
+  const wants = new Map();
+  for (const st of EX.plan) if (!st.ab && !wants.has(st.node)) wants.set(st.node, st.out);
+  let e = P.e;
+  let idx = P.dir;
+  let d = idx === 0 ? e.len - P.es : P.es;
+  for (let k = 0; k < 40 && d < EDGE.look; k++) {
+    const n = endNode(e, idx);
+    if (n.type === 'portal') return { d, fast: /motorway|ramp/.test(P.e.kind) };
+    if (n.type === 'deadend') return null;
+    const c = straightOn(n, e);
+    const want = wants.get(n.id);
+    if (!c || (want && c.out.id !== want)) return null;
+    e = c.out;
+    idx = c.outIdx;
+    d += e.len;
+  }
+  return null;
+}
+function edgePose() {
+  const P = EX.P;
+  if (CW.chain && P.e && CW.chain.includes(P.e.id) && MAP.role.exitRamp) {
+    const r = MAP.edges[MAP.role.exitRamp];
+    const q = r.lane[0].at(Math.min(20, r.lane[0].len / 3));
+    return { x: q.x, z: q.z, h: Math.atan2(q.dz, q.dx), v: 0, clear: 60, turned: true, plan: null };
+  }
+  if (!EX.back) return null;
+  const e = MAP.edges[EX.back.e];
+  const ln = e.lane[EX.back.idx];
+  const q = ln.at(Math.min(20, ln.len / 2));
+  return { x: q.x, z: q.z, h: Math.atan2(q.dz, q.dx), v: 0, clear: 40, turned: true, plan: EX.back.plan };
+}
+function softEdge() {
+  const P = EX.P;
+  const F = EX.fade;
+  if (F) {
+    if (F.at == null && EX.t - F.t0 >= EDGE.fadeOut) {
+      F.at = EX.t;
+      const { plan, ...pose } = F.pose;
+      EX.teleport = pose;
+      if (plan) {
+        EX.plan = plan.map((st) => ({ ...st, said: false, said2: false, calledAt: null }));
+        EX.back.plan = plan;
+      }
+      EX.ab.zone = null;
+      EX.edgeSaid = false;
+      EX.calmT = EX.t;
+      exSay('Wir fahren hier weiter.', 'We carry on from here.', '');
+    }
+    if (F.at != null && EX.t - F.at > EDGE.fadeIn) EX.fade = null;
+    return;
+  }
+  if (!MAP.info.city || EX.mode !== 'exam') return;
+  const onChain = CW.chain && P.e && CW.chain.includes(P.e.id);
+  if (onChain && CW.local(P.x, P.z).s < CW.decel[1] + 45) return;
+  const a = portalAhead(P);
+  if (!a) {
+    if (EX.edgeSaid && !P.jx && P.e) EX.edgeSaid = false;
+    return;
+  }
+  if (!EX.edgeSaid && a.d < (a.fast ? EDGE.warnFast : EDGE.warnTown)) {
+    EX.edgeSaid = EX.t;
+    EX.calmT = EX.t;
+    if (a.fast && !EX.ab.last) exSay('An der nächsten Ausfahrt bitte raus.', 'Please leave at the next exit.', '↱');
+    else if (!a.fast) exSay('Bitte wenden Sie, sobald es möglich ist.', 'Please turn round as soon as you can.', '↶');
+  }
+  if (a.d < EDGE.town && (EX.t - (EX.edgeSaid || EX.t) > 3 || a.d < EDGE.town / 2)) {
+    const pose = edgePose();
+    if (pose) EX.fade = { t0: EX.t, at: null, pose };
+  }
+}
+export function fadeLevel() {
+  const F = EX.fade;
+  if (!F) return 0;
+  if (F.at == null) return clamp((EX.t - F.t0) / EDGE.fadeOut, 0, 1);
+  return clamp(1 - (EX.t - F.at) / EDGE.fadeIn, 0, 1);
+}
 function mapEdgeCheck() {
   const P = EX.P;
   const e = P.e;
@@ -3175,6 +3318,7 @@ export function exStep(dt) {
   laneAdvice();
   taskStep(dt);
   randomEvents();
+  softEdge();
   if (abz == null) {
     scenarioEvents();
     mapEdgeCheck();

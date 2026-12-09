@@ -8,7 +8,7 @@ import { useCity } from '../test/helpers/fingerprint.js';
 
 const USAGE = `node tools/city_drives.js <city|exam> <seeds, e.g. 1-10 or 2,5>
   drives the demonstration exams in the whole city of Offenbach and fails when one does not finish
-  or gets a serious fault`;
+  or gets a serious fault; a drive that meets the soft edge of the city fails too`;
 
 const kind = process.argv[2];
 const list = (process.argv[3] || '').split(',').flatMap((part) => {
@@ -28,16 +28,24 @@ for (const seed of list) {
   useCity(seed, kind);
   const plan = MAP.info.plan || {};
   startSimDrive('demo');
+  const edge = [];
+  EX.onSay = (de) => {
+    if (
+      /^(Bitte wenden Sie, sobald es möglich ist|An der nächsten Ausfahrt bitte raus|Wir fahren hier weiter)\./.test(de)
+    )
+      edge.push(`${de.split(',')[0].split('.')[0]}@${Math.round(EX.t)}`);
+  };
   let steps = 0;
   for (; steps < 60 * 90 * 60 && EX.phase === 'drive' && !EX.crash && AP.on; steps++) driveStep(1 / 60, {}, null);
   const serious = EX.faults.filter((f) => f.sev >= 2).map((f) => `${f.code}${f.sev}@${Math.round(f.t)} ${f.road}`);
   const minor = EX.faults.filter((f) => f.sev === 1).map((f) => f.code);
-  const ok = EX.phase === 'done' && !EX.crash && !serious.length;
+  const ok = EX.phase === 'done' && !EX.crash && !serious.length && !edge.length;
   if (!ok) bad++;
   console.log(
     `${ok ? 'ok  ' : 'FAIL'} ${kind} ${seed}: ${plan.turn}/${plan.area}${plan.country ? ' land' : ''}` +
       `${plan.frankfurt ? ' B3' : ''} phase ${EX.phase}${EX.crash ? ' crash' : ''}, ${(EX.t / 60).toFixed(1)} min, ` +
       `serious [${serious.join(', ')}], minor ${minor.length} [${minor.join(' ')}], ` +
+      (edge.length ? `soft edge [${edge.join(', ')}], ` : '') +
       `${Math.round(process.cpuUsage(t0).user / 1e6)} s CPU`,
   );
 }

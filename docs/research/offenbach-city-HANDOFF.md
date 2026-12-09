@@ -616,6 +616,52 @@ Open (why this is not on `claude/offenbach-city`), after the second WIP commit:
   4.5 km past AS 53; `CW` covers only the eastbound carriageway, so the way back needs a second carriageway or the
   graph's motorway edges) and the soft edge of the playable area. Cached: `corridor-a3east.json`.
 
+## Status 9 December 2026: missed exit and soft edge (`claude/offenbach-city-edge`, on west)
+
+- **Base:** `claude/offenbach-city-west` only. `apTurned` and the `turned` teleport of the dead-end turn (main,
+  PR #126) are ported (a few lines); `main` and `claude/offenbach-city` are **not** merged, because both merges
+  make the demo drives red without any of this work:
+  - west + city (`claude/offenbach-city-edge-merged-backup`, local): `signalpairs.test.js` flood fails ("Q87: no
+    car through in cycle 3"); city drives 6 and 8 fail with `red3` / `einordnen2` (a 2 m left pocket on a 27 m
+    Eberhard-von-Rochow-Straße piece) and `wrongway3` (a left turn from the right lane of a 10 m, 3-lane
+    Waldstraße piece into Dag-Hammarskjöld-Platz); both short pieces exist only with the pairs kept apart.
+    Ruled out as the flood cause: the zebra version, locate `stay`, `splitFlows`, the graph data.
+  - west + main (`claude/offenbach-city-edge-main-backup`, local): city drive 3 fails with `red3` / `einordnen2`
+    at the Eberhard-von-Rochow-Straße pocket; on the feature branch on top of it also city 8, and city 4 runs the
+    red arrow from a full 34 m pocket on Sprendlinger Landstraße (Q220). Candidate fixes on the backup branches:
+    left pockets need 30 m of lane in the city; a planned turn at a light after a short piece only when it needs
+    no lane change. The red arrow from a full pocket is not explained yet (main's demo lane change, PR #126, is
+    the first suspect).
+  - After the integration run `node tools/build_city_fits.js write` (no fits file on this base).
+- **Data (`CITY.a3east`, cache `corridor-a3east.json`):** both A 3 carriageways to 300 m past the AS 55 diverge,
+  AS 54 Hanau (ref 54 in `graph.exits`) with its motorway links and the B 45 trunk and trunk links within 650 m;
+  a Kraftfahrstraße without a town limit is `land` (100 on links, `none` = no limit). 23 new tiles + 4 touched.
+- **Carriageways:** `realAutobahn` builds `MAP.ab.list`: `main` (52 → 53), `detour` (same eastbound chain, exit
+  54), `back` (westbound from the AS 54 entry the exit ramp reaches, exit 53), `back2` (exit 52).
+  `useAutobahn(M, name)` swaps `CW` and the four role ids; `startSimDrive` resets to `main`. One active carriageway
+  at a time; switching to the westbound marks the eastbound cars `old` (they finish in their own frame) and places
+  new cars out of sight (`abSwitch`).
+- **Missed exit:** "Fahren Sie bitte bis zur nächsten Ausfahrt und dort ab." → `detour`; 40 m down the AS 54 exit
+  ramp → `back` and a new route (B 45, Froschhausen loop, A 3 westbound, AS 53); missing AS 53 westbound goes on
+  to AS 52. No teleport, no fault of its own.
+- **Soft edge (`softEdge`, city exams):** `portalAhead` follows the street straight on unless the route turns
+  off; town warning at 650 m ("Bitte wenden Sie, sobald es möglich ist."), Autobahn after the planned exit ("An
+  der nächsten Ausfahrt bitte raus."); at 300 m a 0.6 s fade, the car is put back (town: `EX.back`, the street
+  after the last matched route step, with that route; Autobahn: the active exit ramp), 0.8 s fade in, "Wir fahren
+  hier weiter." `tools/city_drives.js` fails a drive that meets the soft edge.
+- **Demo driver on the real A 3:** accelerates at 2 m/s² on an acceleration lane (from the Froschhausen loop it
+  reached the 224 m AS 54 lane at 40 km/h: `auxend`), and in the cruise phase never passes a slower car on a lane
+  to its left above 60 km/h (`passR2` at the Offenbacher Kreuz gain lane, exam 4).
+- **Drives (CI on the final commit, see the commit / PR for the table):** the soft edge never fired on a planned
+  route (`city_drives.js` fails a drive that meets it). Three drives fail on the new routes and traffic that any
+  graph change re-rolls; the data-only commit (new graph, west's sim code) reproduces each exactly, so they are
+  demo weaknesses of the base, not of this work: city 3 `rowH2` on Isenburger Straße (6 m core between two
+  give-way nodes, q2523), city 4 stalls in the 6-arm light on Kaiserstraße (Q232), exam 1 `row3` at a
+  right-before-left junction on Waldenburger Weg (q1306). `city-drives.json` seed 3 records the `rowH2`.
+- **Not done:** closures (sign 250) on border side streets; past AS 54 `CW` keeps the 4 lanes of AS 52 – 54 where
+  the road has 3 (only seen when AS 54 is missed too, until the fade); the fidelity reference ends at 8.85 E, so
+  the new pieces are not measured.
+
 ## Next steps (in order) and what "done" means
 
 | Step | Done when (fidelity gates) |
