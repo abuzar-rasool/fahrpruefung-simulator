@@ -118,6 +118,10 @@ def face_dir(vf, d):
         out.append(q if (b - a).cross(c - a).dot(d) >= 0 else tuple(reversed(q)))
     return v, out
 
+def face_to(v, f, d):
+    a, b, c = Vector(v[f[0]]), Vector(v[f[1]]), Vector(v[f[2]])
+    return f if (b - a).cross(c - a).dot(Vector(d)) >= 0 else tuple(reversed(f))
+
 def flip(vf):
     return vf[0], [tuple(reversed(f)) for f in vf[1]]
 
@@ -203,13 +207,13 @@ def body_object(spec, lo, livery=None):
         if livery: return extra['low'] if band == 'side' else extra['up']
         return 0
     v, f, fm = loft(st, lo, fmat)
-    body = mk('body', v, f, mats, fm, ang=34)
+    body = mk('body', v, f, mats, fm, ang=34 if lo else 64)
     if lo: return body, st
     cut = Acc(); dark = mat('T', 0x111213)
     for xa in spec['axles']:
         for sy in (1, -1):
             yc = sy * (spec['w'] + 0.06)
-            cut.add(cyl((xa, yc, spec['r']), spec['ra'], 0.62, 'Y', 6 if lo else 16), dark)
+            cut.add(cyl((xa, yc, spec['r']), spec['ra'], 0.62, 'Y', 6 if lo else 28), dark)
     co = cut.obj('cut', export=False); co.hide_render = True; co.display_type = 'WIRE'
     md = body.modifiers.new('arch', 'BOOLEAN'); md.operation = 'DIFFERENCE'; md.object = co
     for sv in ('EXACT', 'MANIFOLD', 'FLOAT', 'FAST'):
@@ -433,16 +437,16 @@ def build_car(name, spec, lo=False, livery=None, mirrors_paint=True):
         if not spec.get('clad'):
             for xa in spec['axles']:
                 for s in (1, -1):
-                    vv, ff = [], []; n = 10; r0 = spec['ra'] + 0.004; r1 = spec['ra'] + 0.05
+                    vv, ff = [], []; n = 20; r0 = spec['ra'] - 0.014; r1 = spec['ra'] + 0.045
                     for i in range(n + 1):
                         a = 0.12 + (PI - 0.24) * i / n; ca, sa = math.cos(a), math.sin(a)
                         xo, zo = xa + r1 * ca, spec['r'] + r1 * sa; xi, zi = xa + r0 * ca, spec['r'] + r0 * sa
                         yo = abs(surf_y(bvh, xo, zo, s))
-                        vv += [(xo, s * (yo - 0.002), zo), (xi, s * (yo + 0.016), zi), (xi - 0.012 * ca, s * (yo - 0.045), zi - 0.012 * sa)]
+                        vv += [(xo, s * (yo - 0.002), zo), (xi, s * (yo + 0.014), zi), (xi - 0.006 * ca, s * (yo - 0.06), zi - 0.006 * sa)]
                     for i in range(n):
                         a, b = 3 * i, 3 * i + 3; am = 0.12 + (PI - 0.24) * (i + 0.5) / n
-                        A.add(face_dir((vv, [(a, b, b + 1, a + 1)]), (0, s, 0)), paint)
-                        A.add(face_dir((vv, [(a + 1, b + 1, b + 2, a + 2)]), (-math.cos(am), 0, -math.sin(am))), paint)
+                        ff += [face_to(vv, (a, b, b + 1, a + 1), (0, s, 0)), face_to(vv, (a + 1, b + 1, b + 2, a + 2), (-math.cos(am), 0, -math.sin(am)))]
+                    A.add((vv, ff), paint)
         ax = spec['rw'][1] + 0.3; az = ztop(ax) - 0.01
         A.add(prism([(ax - 0.07, az), (ax + 0.12, az), (ax - 0.05, az + 0.07)], -0.025, 0.025), blk)
         sp = spec.get('spoiler')
@@ -998,7 +1002,7 @@ _, META['police'] = build_car('police', POL, livery={'low': 0x1d4a9a, 'up': 0xd3
 _, META['dvan'] = build_car('dvan', BIGVAN)
 RTW = dict(BIGVAN); RTW['extra'] = rtw_extra
 _, META['rtw'] = build_car('rtw', RTW)
-build_wheel('wheel', 0.316, 0.205, 22, True)
+build_wheel('wheel', 0.316, 0.205, 28, True, 0x8f949b)
 build_wheel('wheelT', 0.5, 0.3, 20, True, 0xc4c7cb, steel=True)
 _, META['bus'] = build_bus(); _, META['cab'] = build_cab(); _, META['box'] = build_boxbody()
 _, META['digger'] = build_digger(); _, META['barrier'] = build_barrier('barrier', 2.3); _, META['barrierS'] = build_barrier('barrierS', 1.0)

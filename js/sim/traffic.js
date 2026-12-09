@@ -560,11 +560,11 @@ export function mustWait(v, n, c, front, dt, room = true) {
       return false;
     if (apC.bike && apC.in === c.in && (apD - front) / Math.max(W.v, 1) > 5.5) return false;
     const learnerKeepsWay = W.isPlayer && W.v < 0.3 && (learnerHeld || learnerStarting(W));
+    const heldByLearner = MAP.info.city && v.isGhost && W.lead === TR.player;
     if (
       !learnerKeepsWay &&
       W.v < 0.3 &&
-      (W.waiting || W.isPlayer) &&
-      W.waitT > 1.5 &&
+      (heldByLearner || ((W.waiting || W.isPlayer) && W.waitT > 1.5)) &&
       v.waitT > 2.5 + (v.id % 7) * 0.6
     ) {
       v.tookPrio = true;
@@ -684,7 +684,7 @@ export function stepVeh(v, dt) {
     v0 = Math.min(v0, 1.2);
   }
   const L = leader(v);
-  v.leadW = L.w;
+  v.lead = L.w;
   v.leadGap = L.gap;
   let acc = idm(v.v, v0, L.gap, L.lv, 2, v.T);
   if (stopGap < 1e8) acc = Math.min(acc, idm(v.v, v0, Math.max(stopGap, 0.01) + 0.5, 0, 0.5));
@@ -1202,7 +1202,7 @@ export function trafficStep(dt) {
   for (const v of TR.veh) navInfo(v);
   for (const v of TR.veh) {
     stepVeh(v, dt);
-    const lim = MAP.info.city && v.conn && v.leadW && v.leadGap < 10 && v.leadW.v < 1 ? 60 : 12;
+    const lim = MAP.info.city && v.conn && v.lead && v.leadGap < 10 && v.lead.v < 1 ? 60 : 12;
     if (v.waitT > 60 || v.stuckT > lim) {
       const P = TR.player;
       if (v.stuckT > lim + 13 || !P || hyp(P.x - v.x, P.z - v.z) > 45) v.dead = true;

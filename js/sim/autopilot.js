@@ -3,7 +3,7 @@ import { SIM } from '../core/state.js';
 import { MAP, START } from '../core/map.js';
 import { CW } from '../core/carriageway.js';
 import { TR, edgeS, endNode, idm, laneOf, mkVeh, navInfo, placeOnLane, stepVeh } from './traffic.js';
-import { EX, connFor, doorTip, emergencyStopCommanded, exLook, parkPose } from './examiner.js';
+import { EX, connFor, doorTip, emergencyStopCommanded, exLook, parkPose, signalWait } from './examiner.js';
 import { CAR, WHEEL_MAX } from './player.js';
 import { reverseSteer } from './basictasks.js';
 
@@ -21,7 +21,22 @@ export function apStart() {
   AP.pk = null;
   AP.rev = false;
   AP.wheel = null;
+  AP.lc = null;
+  AP.lastPoly = null;
   Object.assign(GAZE, { queue: [], cur: null, t: 0, gap: 0, last: {}, seen: {} });
+}
+
+export function apTurned(P) {
+  const g = AP.g;
+  if (!g || !P.e || AP.mode !== 'road') return;
+  const idx = P.e.oneway ? 0 : P.dir;
+  Object.assign(g, { dead: false, lo: 0, loH: 0, v: 0 });
+  placeOnLane(g, P.e, idx, laneOf(g, P.e, idx).project(P.x, P.z).s);
+  AP.off = 0;
+  AP.prevOff = 0;
+  AP.wheel = null;
+  AP.lc = null;
+  AP.lastPoly = null;
 }
 
 const GLANCE_S = { mirror: 0.75, mirL: 0.6, mirR: 0.6, shL: 0.75, shR: 0.75 };
@@ -91,6 +106,7 @@ export function apStep(dt, P) {
   AP.t += dt;
   P.brakeIn = 0;
   P.throttle = 0;
+  if (AP.mode !== 'road') AP.lastPoly = null;
   if (AP.mode === 'ab') return apAb(dt, P);
   if (AP.mode === 'park') return apPark(dt, P);
   if (AP.mode === 'corner') return apCorner(dt, P);
@@ -167,7 +183,8 @@ export function apStep(dt, P) {
     if (n.type !== 'pass' && n.type !== 'roundabout' && c.turn !== 'straight') {
       const side = c.turn === 'left' ? -1 : 1;
       const early = c.appr || c.lead;
-      if (front < (early ? 78 : 45)) ind = side;
+      const wait = signalWait(g.e, g.idx, g.e.poly.project(g.x, g.z).s, front, c.turn);
+      if (front < (early ? 78 : 45) && !wait) ind = side;
       if (front < (early ? 74 : 28)) exLook('mirror');
       if (front < 9 || (early && front < 66 && front > 40)) exLook(side < 0 ? 'shL' : 'shR');
     } else if (n.type !== 'pass' && n.type !== 'roundabout' && c.lead) {
@@ -233,6 +250,11 @@ export function apStep(dt, P) {
     AP.sirOff = Math.min(0.45, (AP.sirOff || 0) + 0.4 * dt);
   } else AP.sirOff = Math.max(0, (AP.sirOff || 0) - 0.4 * dt);
   off += AP.sirOff;
+  if (MAP.info.city) {
+    const lc = laneShift(g, P);
+    off += lc;
+    if (Math.abs(lc) > 0.3) ind = lc > 0 ? -1 : 1;
+  }
   const p = g.poly.at(g.s);
   const ca = g.poly.at(g.s - 1.2);
   const cb = g.poly.at(g.s + 1.2);
@@ -249,6 +271,34 @@ export function apStep(dt, P) {
   P.h = h;
   P.v = g.v;
   P.ind = ind;
+}
+function laneShift(g, P) {
+  const was = AP.lastPoly;
+  AP.lastPoly = g.poly;
+  if (g.conn) {
+    AP.lc = null;
+    return 0;
+  }
+  if (was && was !== g.poly) {
+    const jump = g.poly.project(P.x, P.z).d - AP.prevOff;
+    if (Math.abs(jump) > 1) {
+      const tl = g.e.tl && g.e.tl[g.idx];
+      const rem = Math.max(12, g.poly.len - g.s - (tl ? tl.len + tl.taper : 0) - 4);
+      const hold = Math.min(Math.max(g.v * 1.6, 6), rem * 0.35);
+      AP.lc = { d: (AP.lc ? AP.lc.now : 0) + jump, s0: g.s, hold, move: Math.min(Math.max(g.v * 2.6, 12), rem - hold) };
+      AP.prevOff += jump;
+    }
+  }
+  const L = AP.lc;
+  if (!L) return 0;
+  const k = g.s - L.s0;
+  L.now = L.d * (1 - smooth(clamp((k - L.hold) / L.move, 0, 1)));
+  if (k > L.hold + L.move) AP.lc = null;
+  else {
+    exLook('mirror');
+    if (k > L.hold * 0.5) exLook(L.d > 0 ? 'shL' : 'shR');
+  }
+  return L.now;
 }
 function joinAutobahn(g) {
   AP.mode = 'ab';

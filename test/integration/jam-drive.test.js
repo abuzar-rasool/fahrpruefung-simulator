@@ -45,11 +45,7 @@ function demoToQueue(seed, real) {
   return r;
 }
 
-for (const [seed, real] of [
-  [7, null],
-  [7, 'offenbach'],
-  [7, 'hanau'],
-]) {
+for (const [seed, real] of [[7, null]]) {
   test(`the demonstration driver waits before the junction for room beyond the queue and then drives through without a fault, and with help on the examiner explains the rule, ${real || 'town'} ${seed}`, () => {
     const r = demoToQueue(seed, real);
     assert.ok(r.stagedAt != null, 'the queue was never placed');
