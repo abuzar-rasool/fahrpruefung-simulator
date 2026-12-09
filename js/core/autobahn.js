@@ -5,6 +5,7 @@ import { levelAt } from './levels.js';
 export const A3 = {
   from: '52',
   to: '53',
+  detour: '54',
   lw: 3.75,
   margin: 1000,
   taper: 40,
@@ -58,7 +59,7 @@ function prevMotorway(e) {
   return best;
 }
 
-function chainOf(M, p52, p53) {
+function chainOf(M, p52, p53, toEnd = false) {
   const way = { x: p53[0] - p52[0], z: p53[1] - p52[1] };
   const L = hyp(way.x, way.z);
   const unit = { x: way.x / L, z: way.z / L };
@@ -73,17 +74,12 @@ function chainOf(M, p52, p53) {
     chain.unshift(e);
   for (let e = nextMotorway(first[1]); e && !chain.includes(e); e = nextMotorway(e)) {
     chain.push(e);
-    if (along(e.na) > L + A3.margin) break;
+    if (!toEnd && along(e.na) > L + A3.margin) break;
   }
   return along(chain[chain.length - 1].nb) > L ? chain : null;
 }
 
-export function realAutobahn(M, T) {
-  const p52 = T.exits && T.exits[A3.from];
-  const p53 = T.exits && T.exits[A3.to];
-  if (!p52 || !p53) return null;
-  const chain = chainOf(M, p52, p53);
-  if (!chain) return null;
+function specOf(chain, pIn, pOut, names, canEnter = (e) => !!e) {
   const pts = [];
   const at = new Map();
   const startOf = new Map();
@@ -98,13 +94,13 @@ export function realAutobahn(M, T) {
     at.set(e.nb, s);
   }
   const poly = new Poly(pts);
-  const s52 = poly.project(p52[0], p52[1]).s;
-  const s53 = poly.project(p53[0], p53[1]).s;
-  const rampIn = (n) => n.arms.find((a) => a.e.kind === 'ramp' && a.e.nb === n);
+  const s52 = poly.project(pIn[0], pIn[1]).s;
+  const s53 = poly.project(pOut[0], pOut[1]).s;
+  const rampIn = (n) => n.arms.find((a) => a.e.kind === 'ramp' && a.e.nb === n && canEnter(a.e));
   const rampOut = (n) => n.arms.find((a) => a.e.kind === 'ramp' && a.e.na === n);
   const entryEdge = chain.find((e) => at.get(e.na) >= s52 - A3.entryBack && rampIn(e.na));
   const exitEdge = chain
-    .filter((e) => at.get(e.nb) < s53 + A3.exitAhead && rampOut(e.nb))
+    .filter((e) => at.get(e.nb) > s52 && at.get(e.nb) < s53 + A3.exitAhead && rampOut(e.nb))
     .sort((a, b) => Math.abs(at.get(a.nb) - s53) - Math.abs(at.get(b.nb) - s53))[0];
   if (!entryEdge || !exitEdge) return null;
   const entry = entryEdge.na;
@@ -116,7 +112,7 @@ export function realAutobahn(M, T) {
   let n = lanes(entryEdge);
   let accel = null;
   let gain = null;
-  if (before && lanes(entryEdge) === lanes(before) + 1) {
+  if (before && lanes(entryEdge) > lanes(before)) {
     gain = sIn;
     const drop = chain.slice(chain.indexOf(entryEdge)).find((e) => lanes(e) <= lanes(before));
     if (drop && startOf.get(drop) - sIn < 800) {
@@ -160,7 +156,7 @@ export function realAutobahn(M, T) {
     backTo: Math.max(sIn + 100, decel[0] - A3.back),
     indicateExit: decel[0] - A3.indicate,
     shoulderCheckExit: decel[0] - A3.shoulder,
-    exits: { [A3.from]: sIn, [A3.to]: sOut },
+    exits: { [names[0]]: sIn, [names[1]]: sOut },
     limitAt: (q) => {
       const e = edgeAt(q);
       return e.noLimit ? Infinity : e.limit;
@@ -172,11 +168,66 @@ export function realAutobahn(M, T) {
     edgeAt,
     chain: chain.map((e) => e.id),
   };
-  useCarriageway(spec, polyFrame(poly, 0));
-  return {
+  const roles = {
     abEntry: entry.id,
     abEntryRamp: rampIn(entry).e.id,
     abExit: exit.id,
     exitRamp: rampOut(exit).e.id,
   };
+  return { spec, frame: polyFrame(poly, 0), roles };
+}
+
+function reachable(M, ramp) {
+  const seen = new Set([ramp]);
+  const done = new Set([ramp.id + 0]);
+  const q = [[ramp, 0]];
+  while (q.length) {
+    const [e, idx] = q.pop();
+    const n = idx === 0 ? e.nb : e.na;
+    for (const c of n.connMap[e.id] || [])
+      if (c.out.kind !== 'motorway' && !done.has(c.out.id + c.outIdx)) {
+        done.add(c.out.id + c.outIdx);
+        seen.add(c.out);
+        q.push([c.out, c.outIdx]);
+      }
+  }
+  return seen;
+}
+
+function carriageway(M, chain, from, to, next, after, canEnter) {
+  const T = M.ab.T;
+  const made = chain && T.exits[from] && T.exits[to] && specOf(chain, T.exits[from], T.exits[to], [from, to], canEnter);
+  if (!made) return null;
+  return Object.assign(made, { next, after });
+}
+
+export function useAutobahn(M, name) {
+  const C = M.ab && M.ab.list[name];
+  if (!C) return false;
+  useCarriageway({ ...C.spec, name }, C.frame);
+  Object.assign(M.role, C.roles);
+  return true;
+}
+
+export function realAutobahn(M, T) {
+  const ex = T.exits || {};
+  if (!ex[A3.from] || !ex[A3.to]) return null;
+  M.ab = { T, list: {} };
+  const east = chainOf(M, ex[A3.from], ex[A3.to]);
+  const main = carriageway(M, east, A3.from, A3.to, ex[A3.detour] ? 'detour' : null, null);
+  if (!main) return null;
+  M.ab.list.main = main;
+  if (ex[A3.detour]) {
+    const far = chainOf(M, ex[A3.from], ex[A3.detour], true);
+    const detour = carriageway(M, far, A3.from, A3.detour, null, 'back');
+    const west = chainOf(M, ex[A3.detour], ex[A3.to], true);
+    const out = detour ? reachable(M, M.edges[detour.roles.exitRamp]) : new Set();
+    const enter = (e) => out.has(e);
+    const back = carriageway(M, west, A3.detour, A3.to, 'back2', null, enter);
+    const back2 = carriageway(M, west, A3.detour, A3.from, null, null, enter);
+    if (detour && back && back2 && far[0] === east[0]) Object.assign(M.ab.list, { detour, back, back2 });
+    else main.next = null;
+  }
+  useAutobahn(M, 'main');
+  return main.roles;
 }

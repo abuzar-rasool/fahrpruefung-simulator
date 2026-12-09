@@ -3,11 +3,21 @@ import { SIM } from '../core/state.js';
 import { MAP, START } from '../core/map.js';
 import { CW } from '../core/carriageway.js';
 import { TR, edgeS, endNode, idm, laneOf, mkVeh, navInfo, placeOnLane, stepVeh } from './traffic.js';
-import { EX, connFor, doorTip, emergencyStopCommanded, exLook, parkPose, signalWait } from './examiner.js';
+import { EX, connFor, doorTip, emergencyStopCommanded, exLook, parkPose, signalWait, straightOn } from './examiner.js';
 import { CAR, WHEEL_MAX } from './player.js';
 import { reverseSteer } from './basictasks.js';
 
-export const AP = { on: false, mode: 'pull', t: 0, g: null, off: 0, prevOff: 0, ab: null };
+export const AP = {
+  on: false,
+  mode: 'pull',
+  t: 0,
+  g: null,
+  off: 0,
+  prevOff: 0,
+  ab: null,
+  miss: new Set(),
+  astray: false,
+};
 const smooth = (t) => t * t * (3 - 2 * t);
 
 export function apStart() {
@@ -23,11 +33,14 @@ export function apStart() {
   AP.wheel = null;
   AP.lc = null;
   AP.lastPoly = null;
+  AP.miss = new Set();
+  AP.astray = false;
   Object.assign(GAZE, { queue: [], cur: null, t: 0, gap: 0, last: {}, seen: {} });
 }
 
 export function apTurned(P) {
   const g = AP.g;
+  if (AP.mode === 'ab' && g && P.e) AP.mode = 'road';
   if (!g || !P.e || AP.mode !== 'road') return;
   const idx = P.e.oneway ? 0 : P.dir;
   Object.assign(g, { dead: false, lo: 0, loH: 0, v: 0 });
@@ -79,7 +92,9 @@ function stillStraight(poly, s) {
 function apRoute(g) {
   const n = endNode(g.e, g.idx);
   const st = EX.plan.slice(0, 3).find((s) => s.node === n.id && !s.ab);
-  if (st) {
+  const astray = AP.astray && straightOn(n, g.e);
+  if (astray) g.next = astray;
+  else if (st) {
     const after = EX.plan[EX.plan.indexOf(st) + 1];
     const c = connFor(n, g.e, st.out, after ? after.out : null);
     if (c) g.next = c;
@@ -362,18 +377,19 @@ function apAb(dt, P) {
       } else if (a.s > CW.accel[1] - 120) v0 = ms(85);
       a.v = Math.min(a.v, Math.sqrt(8 * Math.max(0, CW.accel[1] + 35 - a.s)));
     }
-    if (a.v < Math.min(v0, ms(100))) a.v += 0.9 * dt;
+    if (a.v < Math.min(v0, ms(100))) a.v += (CW.chain ? 2 : 0.9) * dt;
   } else if (a.ph === 'cruise') {
     if (a.hold > 0) {
       a.hold -= dt;
       ind = -1;
     }
-    if (a.s > CW.indicateExit) {
+    const skip = AP.miss.has(CW.name);
+    if (a.s > CW.indicateExit && !skip) {
       ind = 1;
       exLook('mirror');
       if (a.s > CW.shoulderCheckExit) exLook('shR');
     }
-    if (a.s >= CW.decel[0] + 8) {
+    if (a.s >= CW.decel[0] + 8 && !skip) {
       a.ph = 'exit';
       a.td = CW.dAux;
     }
@@ -396,6 +412,10 @@ function apAb(dt, P) {
         v0 = Math.min(v0, c.v + 1.5);
   }
   const L = lead(a.d);
+  if (CW.chain && a.ph === 'cruise')
+    for (const c of TR.ab)
+      if (c.dir > 0 && c.d < a.d - 2 && c.s - a.s > -6 && c.s - a.s < 80 && c.v < a.v)
+        v0 = Math.min(v0, Math.max(c.v + 1, ms(60)));
   const L2 = Math.abs(a.td - a.d) > 0.3 ? lead(a.td) : L;
   const gap = Math.min(L.gap, L2.gap);
   const lv = gap === L.gap ? L.lv : L2.lv;
