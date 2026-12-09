@@ -57,6 +57,12 @@ export const CITY = {
     ramps: /^1[56]$/,
     margin: 60,
   },
+  west: {
+    box: { s: 50.069, w: 8.7155, n: 50.0785, e: 8.728 },
+    roads: /^(trunk|trunk_link)$/,
+    street: /^Kesselbruchschneise$/,
+    margin: 40,
+  },
 };
 
 export const cityTown = () => TOWNS.find((t) => t.id === CITY.id);
@@ -164,7 +170,27 @@ export function lineIndex(lines, cell = 100) {
   };
 }
 
-function corridorLines(corridor, proj, a661 = { elements: [] }) {
+function westLines(west, proj, runs) {
+  const b = CITY.west.box;
+  const sw = proj(b.s, b.w);
+  const ne = proj(b.n, b.e);
+  const inBox = (p) => p.x >= sw.x && p.x <= ne.x && p.z >= ne.z && p.z <= sw.z;
+  for (const el of west.elements) {
+    if (el.type !== 'way' || !el.geometry) continue;
+    const t = el.tags || {};
+    const road = CITY.west.roads.test(t.highway || '');
+    const open = (!t.access || /^(yes|permissive)$/.test(t.access)) && new RegExp(DRIVABLE).test(t.highway || '');
+    if (!road && !(CITY.west.street.test(t.name || '') && open)) continue;
+    runs(
+      el.geometry.map((g) => proj(g.lat, g.lon)),
+      inBox,
+      'west',
+      CITY.west.margin,
+    );
+  }
+}
+
+function corridorLines(corridor, proj, a661 = { elements: [] }, west = { elements: [] }) {
   const exits = {};
   const north = [];
   const junctions = corridor.elements.filter(
@@ -222,14 +248,15 @@ function corridorLines(corridor, proj, a661 = { elements: [] }) {
       runs(pts, (p) => p.z >= z0 && p.z <= z1, 'a661', CITY.a661.margin);
     }
   }
+  westLines(west, proj, runs);
   return { lines, exits: at, a3x: [x0, x1] };
 }
 
-export function regionOf(boundary, corridor, proj, a661) {
+export function regionOf(boundary, corridor, proj, a661, west) {
   const rel = boundary.elements.find((el) => el.type === 'relation');
   const outer = rings(rel, proj);
   const edgeLines = outer.map((ring) => ({ pts: ring, r: CITY.cityMargin }));
-  const { lines, exits, a3x } = corridorLines(corridor, proj, a661);
+  const { lines, exits, a3x } = corridorLines(corridor, proj, a661, west);
   const nearBoundary = lineIndex(edgeLines);
   const nearCorridor = lineIndex(lines);
   const inCity = (x, z) => outer.some((ring) => pointInRing(ring, x, z));
@@ -294,7 +321,15 @@ export async function loadRegion(cache, log = console.log) {
     path.join(cache, 'corridor-a661.json'),
     log,
   );
-  return { region: regionOf(boundary, corridor, proj, a661), town, proj };
+  log('B 3 towards Frankfurt-Sachsenhausen up to the Kesselbruchschneise junction');
+  const w = CITY.west.box;
+  const west = await overpassCached(
+    `[out:json][timeout:120][bbox:${w.s},${w.w},${w.n},${w.e}];(way["highway"~"^(trunk|trunk_link)$"];` +
+      `way["highway"]["name"="Kesselbruchschneise"];);out geom;`,
+    path.join(cache, 'corridor-west.json'),
+    log,
+  );
+  return { region: regionOf(boundary, corridor, proj, a661, west), town, proj };
 }
 
 export function withCityWays(region, elements, proj) {
@@ -459,9 +494,12 @@ export function cityAttrs(tags) {
       : bothWays(tags, lanes)
     : lanesOf(tags, ow);
   const bl = ['cycleway', 'cycleway:both', 'cycleway:right', 'cycleway:left'].some((k) => /lane/.test(tags[k] || ''));
-  const acc = [tags.access, tags.vehicle, tags.motor_vehicle, tags.motorcar].some((v) => NO.test(v || ''))
-    ? 'no'
-    : undefined;
+  const cars = [tags.motor_vehicle, tags.motorcar].some((v) => /^(yes|designated|permissive)$/.test(v || ''));
+  const acc =
+    [tags.vehicle, tags.motor_vehicle, tags.motorcar].some((v) => NO.test(v || '')) ||
+    (NO.test(tags.access || '') && !cars)
+      ? 'no'
+      : undefined;
   const link = /^(trunk|primary|secondary|tertiary)_link$/.test(hw) ? true : undefined;
   return {
     kind,

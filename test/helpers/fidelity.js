@@ -6,6 +6,7 @@ import { CW } from '../../js/core/carriageway.js';
 import { SIM } from '../../js/core/state.js';
 import { TOWNS as BUILT } from '../../js/data/towns.js';
 import { TOWNS as SETUP, hasLeftLane, throughLanes } from '../../tools/build_towns.js';
+import { CITY as CITY_BUILD } from '../../tools/build_city.js';
 import { BUILDINGS } from '../../js/data/buildings_offenbach.js';
 import { decodeBuildingTile } from '../../js/core/tiles.js';
 
@@ -527,6 +528,9 @@ export const CITY_METRICS = {
     target: 98,
     what: 'dual-carriageway medians with no OSM road inside them',
   },
+  'west.coverage': { unit: '%', better: 'higher', target: 98, what: 'OSM B 3 towards Frankfurt in the west corridor' },
+  'west.speed': { unit: '%', better: 'higher', target: 98, what: 'west corridor length with the OSM maxspeed' },
+  'west.lanes': { unit: '%', better: 'higher', target: 95, what: 'west corridor length with the OSM lanes' },
 };
 
 export function cityBuildingParts(dir = CITY_DIR) {
@@ -598,26 +602,7 @@ export function measureCity(C = readCity(), ref = readRef()) {
       all += s.len;
       if (nearestGame(s.x, s.z, MATCH)) hit += s.len;
     }
-  let speedOk = 0;
-  let speedAll = 0;
-  let lanesOk = 0;
-  let lanesAll = 0;
-  for (const e of edges)
-    for (const s of samples(e.p)) {
-      if (!inCity(s)) continue;
-      const near = nearestRef(s.x, s.z, MATCH, s);
-      if (!near) continue;
-      const limit = speedOf(near.line.ms);
-      if (limit != null) {
-        speedAll += s.len;
-        if (limit === e.limit) speedOk += s.len;
-      }
-      for (const [idx, osm] of osmLanes(near, s)) {
-        if (!osm || (idx === 1 && e.oneway)) continue;
-        lanesAll += s.len;
-        if (osm === Math.min(3, e.nl[idx])) lanesOk += s.len;
-      }
-    }
+  const { speedOk, speedAll, lanesOk, lanesAll } = agreement(edges, nearestRef, inCity);
   const degree = new Array(C.nodes.length).fill(0);
   for (const e of edges) {
     degree[e.a]++;
@@ -652,9 +637,57 @@ export function measureCity(C = readCity(), ref = readRef()) {
       ),
       'medians.free': medianFree(C, edges, nearestRef, inCity),
       ...cityAutobahn(C, R, edges),
+      ...westCorridor(C, R, edges, nearestRef, inCity),
       ...cityBuildingMetrics(R),
     }).map(([k, v]) => [k, r2(v)]),
   );
+}
+
+function agreement(edges, nearestRef, keep) {
+  const out = { speedOk: 0, speedAll: 0, lanesOk: 0, lanesAll: 0 };
+  for (const e of edges)
+    for (const s of samples(e.p)) {
+      if (!keep(s)) continue;
+      const near = nearestRef(s.x, s.z, MATCH, s);
+      if (!near) continue;
+      const limit = speedOf(near.line.ms);
+      if (limit != null) {
+        out.speedAll += s.len;
+        if (limit === e.limit) out.speedOk += s.len;
+      }
+      for (const [idx, osm] of osmLanes(near, s)) {
+        if (!osm || (idx === 1 && e.oneway)) continue;
+        out.lanesAll += s.len;
+        if (osm === Math.min(3, e.nl[idx])) out.lanesOk += s.len;
+      }
+    }
+  return out;
+}
+
+function westCorridor(C, R, edges, nearestRef, inCity) {
+  const [lat0, lon0, dx, dz] = C.geo;
+  const kx = Math.cos((lat0 * Math.PI) / 180) * 111320;
+  const b = CITY_BUILD.west.box;
+  const x0 = (b.w - lon0) * kx + dx;
+  const x1 = (b.e - lon0) * kx + dx;
+  const z0 = -(b.n - lat0) * 110540 + dz;
+  const z1 = -(b.s - lat0) * 110540 + dz;
+  const inWest = (p) => p.x >= x0 && p.x <= x1 && p.z >= z0 && p.z <= z1 && !inCity(p);
+  const near = segIndex(edges.map((e) => ({ p: e.p })));
+  let all = 0;
+  let hit = 0;
+  for (const w of R.ways.filter((q) => /^(trunk|trunk_link)$/.test(q.c)))
+    for (const s of samples(w.p, 10))
+      if (inWest(s)) {
+        all += s.len;
+        if (near(s.x, s.z, 5)) hit += s.len;
+      }
+  const a = agreement(edges, nearestRef, inWest);
+  return {
+    'west.coverage': pct(hit, all) ?? 0,
+    'west.speed': pct(a.speedOk, a.speedAll) ?? 0,
+    'west.lanes': pct(a.lanesOk, a.lanesAll) ?? 0,
+  };
 }
 
 function medianFree(C, edges, nearestRef, inCity) {
