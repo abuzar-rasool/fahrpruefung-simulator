@@ -97,7 +97,7 @@ function measure(page) {
     const gl = webgpu ? backend.gl : renderer.getContext();
     let gpu = 'unknown';
     if (backend && backend.isWebGPUBackend) {
-      const info = backend.adapter && backend.adapter.info;
+      const info = backend.device.adapterInfo;
       gpu = 'WebGPU ' + (info ? [info.vendor, info.architecture, info.description].filter(Boolean).join(' ') : '');
     } else if (gl) {
       const ext = gl.getExtension('WEBGL_debug_renderer_info');

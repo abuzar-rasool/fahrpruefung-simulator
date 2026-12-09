@@ -73,7 +73,7 @@ Setup: `GLOWLANE_GPU=webgpu node tools/views.js bench town-7` (and `webgl2`, and
 | 5 Sh36>h36a | 606 / 607 / 607 | 4.0 / 10.0 | 8.1 / 12.1 | 6.9 / 13.2 |
 | **mean** | | **4.2 / 10.2** | **8.1 / 12.5** | **7.0 / 13.5** |
 
-p95 frame time, mean of the six views: WebGL 12.9 ms, WebGPU 15.9 ms, WebGL 2 backend 17.2 ms. GPU: Apple M1 Pro (ANGLE on Metal for WebGL).
+p95 frame time, mean of the six views: WebGL 12.9 ms, WebGPU 15.9 ms, WebGL 2 backend 17.2 ms. GPU: Apple M1 Pro. WebGL runs on ANGLE over Metal; WebGPU got the hardware adapter (`vendor: apple`, `architecture: metal-3`, `isFallbackAdapter: false`), not a software one.
 
 How to read it:
 
@@ -86,11 +86,11 @@ Draw calls and triangles are the same in all three modes, so the work is the sam
 
 ## 3. The trial in this branch
 
-`?gpu=webgpu` (or `?gpu=webgl2` for the fallback backend). Off by default. With the switch off, the game runs the same code as before: `node tools/views.js shots` against a main build gives 0.00 % on all 18 views.
+`?gpu=webgpu` (or `?gpu=webgl2` for the fallback backend). Off by default. With the switch off, the game draws the same: `node tools/views.js shots` against a main build gives 0.00 % on all 18 views. The default download grows by about 6.5 KB uncompressed: the `three` chunk keeps about 4 KB of core code that the WebGPU chunk shares, and `view` has about 2.4 KB for the switch.
 
 What it does (`js/render/gpu.js`):
 
-- `three/webgpu` and `three/tsl` load only when the switch is on (own chunk `three-gpu`, 750 KB, never downloaded by default). The renderer is created and `await init()`-ed in `preload.js` before `init3D()`.
+- `three/webgpu` and `three/tsl` load only when the switch is on (own chunk `three-gpu`, 750 KB, loaded only through a dynamic import, not preloaded and not in the loading-bar list). The renderer is created and `await init()`-ed in `preload.js` before `init3D()`.
 - Small shims so the rest of the code runs: `extensions`, `capabilities.getMaxAnisotropy`, and `shadowMap.needsUpdate` forwarded to the sun's own shadow (`autoUpdate` off, as in the WebGL path).
 - **TSL port of the sky and its horizon haze** (`envSkyMaterial`): zenith-to-horizon gradient, sun glow and disk, and the haze that fades the sky into the fog colour near the horizon and in fog weather. The same uniform names, so `env.js` drives it unchanged. Stars, moon and clouds are left out.
 - Mirrors drawn with a small `MeshBasicNodeMaterial` (texture × tint, with the WebGPU UV flip).
