@@ -178,7 +178,7 @@ test('a road user left over from an old situation goes away once out of sight, n
 });
 
 function longSideStreetSite() {
-  for (const seed of [1, 2, 3]) {
+  for (const seed of [1, 2, 3, 14, 23, 24]) {
     useCity(seed);
     for (const q of MAP.role.sites || []) {
       const I = siteInfo(q);

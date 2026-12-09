@@ -1619,7 +1619,10 @@ function buildGraph() {
       p0.z = q.z;
     }
     let lead = null;
-    const k = appr || bike ? 0 : laneFor(ai, left ? 'L' : turn === 'right' ? 'R' : 'S', n, cr > 0 ? 'R' : 'L');
+    const k =
+      appr || bike || n.type === 'pass'
+        ? 0
+        : laneFor(ai, left ? 'L' : turn === 'right' ? 'R' : 'S', n, cr > 0 ? 'R' : 'L');
     if (k > 0) {
       ai.leads = ai.leads || [];
       lead = ai.leads[k] || (ai.leads[k] = mkLead(ai.e, ai.inIdx, k));
@@ -2007,7 +2010,7 @@ function genRoute(seed, retry) {
           n.type !== 'pass' &&
           se.core.len < 36 &&
           !se.apart &&
-          !(city && n.type === 'light' && se.core.len >= 5) &&
+          !(city && n.type === 'light' && se.core.len >= 5 && (c.turn === 'right' || !se.nl || se.nl[si] <= 1)) &&
           !(city && se.kind === 'ramp')
         )
           continue;

@@ -56,7 +56,7 @@ test('inside a zone, junctions with no signs give way to the right; a single 30 
   let zoned = 0;
   for (const n of MAP.nodeList) {
     const es = MAP.edgeList.filter((e) => e.a === n.id || e.b === n.id);
-    if (es.length < 3 || n.type === 'light') continue;
+    if (es.length < 3 || n.type === 'light' || n.signed) continue;
     if (es.every((e) => e.zone30 || e.vb || e.lot)) {
       zoned++;
       assert.equal(n.type, 'rvl', `junction ${n.id} in a zone`);
