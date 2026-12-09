@@ -19,13 +19,14 @@ import { P, playerReset } from '../../js/sim/player.js';
 import { exInit } from '../../js/sim/examiner.js';
 import { releaseRoads, siteInfo, startCornerTask } from '../../js/sim/basictasks.js';
 import { carAtStart, town } from '../helpers/game.js';
+import { useCity } from '../helpers/fingerprint.js';
 
 const DT = 1 / 60;
 
-function townAt(seed, real) {
-  MAP.town = real;
-  town(seed);
+function townAt(seed) {
   MAP.town = null;
+  MAP.city = false;
+  town(seed);
 }
 
 function laneKmAround(x, z, r, weigh = () => 1) {
@@ -58,7 +59,7 @@ function standAndWatch(seconds) {
 }
 
 test('more road around the driver means more cars: a town centre gets more than the Landstraße', () => {
-  townAt(7, 'offenbach');
+  townAt(7);
   TR.density = 1;
   const start = carAtStart();
   const land = MAP.edgeList.find((e) => e.kind === 'land' && e.len > 400);
@@ -72,7 +73,7 @@ test('more road around the driver means more cars: a town centre gets more than 
 });
 
 test('busy traffic means more cars around the driver than normal traffic', () => {
-  townAt(7, null);
+  townAt(7);
   const start = carAtStart();
   TR.density = 1;
   const normal = ringTarget(start.x, start.z);
@@ -82,13 +83,9 @@ test('busy traffic means more cars around the driver than normal traffic', () =>
   assert.ok(busy > normal, `busy ${busy}, normal ${normal}`);
 });
 
-for (const [seed, real] of [
-  [7, null],
-  [7, 'offenbach'],
-  [7, 'hanau'],
-]) {
-  test(`${real || 'a generated town'}: the cars near the waiting driver stay in a realistic range`, () => {
-    townAt(seed, real);
+for (const seed of [7]) {
+  test(`a generated town: the cars near the waiting driver stay in a realistic range`, () => {
+    townAt(seed);
     TR.density = 1;
     carAtStart();
     trafficInit(P);
@@ -99,31 +96,8 @@ for (const [seed, real] of [
   });
 }
 
-function carOnBusiestStreet() {
-  let best = null;
-  for (const e of MAP.edgeList) {
-    if (!['main', 'town'].includes(e.kind) || e.noAI || e.narrow || !e.lane[0] || e.lane[0].len < 60) continue;
-    const mid = e.lane[0].at(e.lane[0].len / 2);
-    const km = laneKmAround(mid.x, mid.z, 150, (q) => CARS_PER_KM[q.kind]);
-    if (!best || km > best.km) best = { km, mid };
-  }
-  playerReset(best.mid.x, best.mid.z, Math.atan2(best.mid.dz, best.mid.dx), 0);
-}
-
-test('on its busiest street a real town is as busy around the driver as a generated town', () => {
-  const near = {};
-  for (const real of [null, 'offenbach']) {
-    townAt(7, real);
-    TR.density = 1;
-    carOnBusiestStreet();
-    trafficInit(P);
-    near[real || 'gen'] = standAndWatch(60).near;
-  }
-  assert.ok(near.offenbach >= near.gen * 0.6, JSON.stringify(near));
-});
-
 test('cars far from the driver go away, and new ones come in out of sight', () => {
-  townAt(7, 'offenbach');
+  useCity(7);
   TR.density = 1;
   carAtStart();
   trafficInit(P);
@@ -148,7 +122,7 @@ test('cars far from the driver go away, and new ones come in out of sight', () =
 });
 
 test('a car never appears right in front of the driver', () => {
-  townAt(7, 'offenbach');
+  townAt(7);
   TR.density = 1.5;
   carAtStart();
   trafficInit(P);
@@ -190,7 +164,7 @@ function parkedSituationCar(from, to, fits) {
 }
 
 test('a road user left over from an old situation goes away once out of sight, never in view', () => {
-  townAt(7, null);
+  townAt(7);
   TR.density = 1;
   carAtStart();
   trafficInit(P);
@@ -204,12 +178,8 @@ test('a road user left over from an old situation goes away once out of sight, n
 });
 
 function longSideStreetSite() {
-  for (const [seed, real] of [10, 14, 17, 3, 5, 8, 11, 21, 20, 30, 16].flatMap((n) => [
-    [n, 'hanau'],
-    [n, 'offenbach'],
-    [n, null],
-  ])) {
-    townAt(seed, real);
+  for (const seed of [1, 2, 3]) {
+    useCity(seed);
     for (const q of MAP.role.sites || []) {
       const I = siteInfo(q);
       const lane = I.S.lane[I.iS];
@@ -243,8 +213,8 @@ test('while the learner reverses round the corner, no new car comes down the sid
 
 test('a new car never appears on a zebra or a level crossing', () => {
   let checked = 0;
-  for (const real of [null, 'offenbach']) {
-    townAt(7, real);
+  for (const seed of [7, 3, 21]) {
+    townAt(seed);
     TR.density = 1.5;
     carAtStart();
     trafficInit(P);

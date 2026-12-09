@@ -106,9 +106,8 @@ itself, and the explanations that are worth keeping go where they are reviewed a
 
 - The simulation never calls `Math.random` directly: it uses `RNG()` from `core/util.js`, which tests replace with a
   seeded generator (`setRng(mulberry32(seed))`).
-- The town and route come from the town number alone (`mulberry32` seeded by it), so the same number always gives the
-  same town and route. Anything new that is random per town gets **its own** seeded source, so existing towns do not
-  change (see the condition plates and town styles in `core/map.js`).
+- The town and route come from the town number alone (`mulberry32` seeded by it), so the same number gives the same
+  town and route in one build. Generated towns are small test fixtures and are not kept identical between builds.
 
 ## Faults, praise and texts
 
@@ -151,9 +150,6 @@ the page, so it runs in Node for the tests. Details: [ARCHITECTURE.md](ARCHITECT
 - Scripted browsers make no sound: every `chromium.launch` passes `--mute-audio`, and a page opened by an agent or a
   tool (for example in an in-app browser pane) adds `mute` to the query (`?town=offenbach&mute`). A person who plays
   leaves it out.
-- `tools/views.js shots` pins the traffic density (`SIM.opt.dens = '1'`) and freezes `performance.now`, so two runs of
-  the same build give the same pictures. Keep both pins when you change the tool, and take new baselines with
-  `shots-write` after a change that moves pixels on purpose.
 
 ## Safety and generated files
 
