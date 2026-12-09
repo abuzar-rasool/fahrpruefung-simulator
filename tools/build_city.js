@@ -63,6 +63,14 @@ export const CITY = {
     street: /^Kesselbruchschneise$/,
     margin: 40,
   },
+  a3east: {
+    box: { s: 50.025, w: 8.8, n: 50.07, e: 8.945 },
+    exits: { 54: 'Hanau' },
+    end: { ref: '55', name: 'Seligenstadt', after: 300 },
+    margin: 30,
+    hub: { ref: '54', r: 650 },
+    hubRoads: /^(trunk|trunk_link|motorway_link)$/,
+  },
 };
 
 export const cityTown = () => TOWNS.find((t) => t.id === CITY.id);
@@ -190,7 +198,36 @@ function westLines(west, proj, runs) {
   }
 }
 
-function corridorLines(corridor, proj, a661 = { elements: [] }, west = { elements: [] }) {
+function eastLines(east, proj, runs, at, x1) {
+  const C = CITY.a3east;
+  const nodes = east.elements.filter((el) => el.type === 'node' && el.tags && el.tags.highway === 'motorway_junction');
+  const mean = (list) =>
+    list.length
+      ? { x: list.reduce((s, p) => s + p.x, 0) / list.length, z: list.reduce((s, p) => s + p.z, 0) / list.length }
+      : null;
+  for (const [ref, name] of Object.entries(C.exits))
+    at[ref] = mean(
+      nodes.filter((el) => el.tags.ref === ref && el.tags.name === name).map((el) => proj(el.lat, el.lon)),
+    );
+  const end = mean(
+    nodes.filter((el) => el.tags.ref === C.end.ref && el.tags.name === C.end.name).map((el) => proj(el.lat, el.lon)),
+  );
+  const hub = at[C.hub.ref];
+  if (!hub || !end) throw new Error('the A 3 junctions 54 and 55 are not in the eastern corridor data');
+  const x2 = end.x + C.end.after;
+  for (const el of east.elements) {
+    if (el.type !== 'way' || !el.geometry) continue;
+    const t = el.tags || {};
+    const pts = el.geometry.map((g) => proj(g.lat, g.lon));
+    if (t.highway === 'motorway' && CITY.a3.ref.test(t.ref || ''))
+      runs(pts, (p) => p.x >= x1 - CITY.corridorMargin && p.x <= x2, 'a3east', C.margin);
+    else if (t.highway === 'motorway_link')
+      runs(pts, (p) => Math.hypot(p.x - hub.x, p.z - hub.z) < C.hub.r, 'ramp', C.margin);
+  }
+  return { hub, r: C.hub.r };
+}
+
+function corridorLines(corridor, proj, a661 = { elements: [] }, west = { elements: [] }, east = { elements: [] }) {
   const exits = {};
   const north = [];
   const junctions = corridor.elements.filter(
@@ -249,17 +286,19 @@ function corridorLines(corridor, proj, a661 = { elements: [] }, west = { element
     }
   }
   westLines(west, proj, runs);
-  return { lines, exits: at, a3x: [x0, x1] };
+  const hub = east.elements.length ? eastLines(east, proj, runs, at, x1) : null;
+  return { lines, exits: at, a3x: [x0, x1], hub };
 }
 
-export function regionOf(boundary, corridor, proj, a661, west) {
+export function regionOf(boundary, corridor, proj, a661, west, east) {
   const rel = boundary.elements.find((el) => el.type === 'relation');
   const outer = rings(rel, proj);
   const edgeLines = outer.map((ring) => ({ pts: ring, r: CITY.cityMargin }));
-  const { lines, exits, a3x } = corridorLines(corridor, proj, a661, west);
+  const { lines, exits, a3x, hub } = corridorLines(corridor, proj, a661, west, east);
   const nearBoundary = lineIndex(edgeLines);
   const nearCorridor = lineIndex(lines);
   const inCity = (x, z) => outer.some((ring) => pointInRing(ring, x, z));
+  const inHub = (x, z) => !!hub && Math.hypot(x - hub.hub.x, z - hub.hub.z) < hub.r;
   const inside = (x, z) => inCity(x, z) || nearBoundary(x, z) || nearCorridor(x, z);
   const all = [...outer.flat(), ...lines.flatMap((l) => l.pts)];
   const pad = Math.max(CITY.cityMargin, CITY.corridorMargin);
@@ -269,7 +308,17 @@ export function regionOf(boundary, corridor, proj, a661, west) {
     z0: Math.min(...all.map((p) => p.z)) - pad,
     z1: Math.max(...all.map((p) => p.z)) + pad,
   };
-  return { outer, inCity, inside, bounds, exits, a3x, corridor: lines };
+  return {
+    outer,
+    inCity,
+    inside,
+    wide: (x, z) => inside(x, z) || inHub(x, z),
+    hub,
+    bounds,
+    exits,
+    a3x,
+    corridor: lines,
+  };
 }
 
 export function tilesOf(region, size = CITY.tile) {
@@ -278,7 +327,7 @@ export function tilesOf(region, size = CITY.tile) {
     for (let j = Math.floor(region.bounds.z0 / size); j * size < region.bounds.z1; j++) {
       let hit = false;
       for (let x = i * size; x <= (i + 1) * size && !hit; x += 50)
-        for (let z = j * size; z <= (j + 1) * size && !hit; z += 50) hit = region.inside(x, z);
+        for (let z = j * size; z <= (j + 1) * size && !hit; z += 50) hit = (region.wide || region.inside)(x, z);
       if (hit) out.push([i, j]);
     }
   return out;
@@ -329,7 +378,15 @@ export async function loadRegion(cache, log = console.log) {
     path.join(cache, 'corridor-west.json'),
     log,
   );
-  return { region: regionOf(boundary, corridor, proj, a661, west), town, proj };
+  log('A 3 east to AS 54 Hanau (the detour exit) and on to AS 55 Seligenstadt');
+  const e = CITY.a3east.box;
+  const east = await overpassCached(
+    `[out:json][timeout:120][bbox:${e.s},${e.w},${e.n},${e.e}];(way["highway"="motorway"]["ref"~"A 3"];` +
+      `way["highway"="motorway_link"];node["highway"="motorway_junction"];);out geom;`,
+    path.join(cache, 'corridor-a3east.json'),
+    log,
+  );
+  return { region: regionOf(boundary, corridor, proj, a661, west, east), town, proj };
 }
 
 export function withCityWays(region, elements, proj) {
@@ -341,6 +398,11 @@ export function withCityWays(region, elements, proj) {
     if (el.type !== 'way' || !el.tags || !drivable.test(el.tags.highway || '')) continue;
     const pts = el.nodes.map((id) => at.get(id)).filter(Boolean);
     if (pts.some((p) => region.inCity(p.x, p.z))) lines.push({ pts, r: CITY.wayMargin });
+    else if (region.hub && CITY.a3east.hubRoads.test(el.tags.highway)) {
+      const { hub, r } = region.hub;
+      const keep = pts.filter((p) => Math.hypot(p.x - hub.x, p.z - hub.z) < r);
+      if (keep.length > 1) lines.push({ pts: keep, r: CITY.a3east.margin });
+    }
   }
   const near = lineIndex(lines);
   const base = region.inside;
@@ -481,10 +543,12 @@ export function cityAttrs(tags) {
   const hw = tags.highway;
   const vb = hw === 'living_street';
   let kind = CLASS_KIND[hw.replace(/_link$/, hw === 'motorway_link' ? '_link' : '')];
-  const limit = cityLimit(tags, kind);
+  let limit = cityLimit(tags, kind);
   if (kind === 'zone' && !vb && limit >= 50) kind = 'town';
   if (kind === 'town' && limit && limit <= 30 && hw === 'unclassified') kind = 'zone';
-  if ((kind === 'main' || kind === 'town') && limit >= 70) kind = 'land';
+  const motorroad = tags.motorroad === 'yes' && (!limit || !tags.maxspeed);
+  if ((kind === 'main' || kind === 'town') && motorroad) limit = num(tags.maxspeed) || (limit ? 100 : 0);
+  if ((kind === 'main' || kind === 'town') && (limit >= 70 || motorroad)) kind = 'land';
   const ow = onewayOf(tags);
   const big = kind === 'motorway' || kind === 'ramp';
   const lanes = num(tags.lanes);
