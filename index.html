@@ -42,6 +42,7 @@
   #lookGlow.i { left: 0; right: 0; width: auto; height: 70px; bottom: auto; background: linear-gradient(180deg, color-mix(in srgb, var(--good) 30%, transparent), color-mix(in srgb, var(--good) 0%, transparent)); }
   #lookGlow.go { animation: lookGlow .7s ease-out; }
   @keyframes lookGlow { 0% { opacity: 0; } 20% { opacity: 1; } 100% { opacity: 0; } }
+  #fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; }
   #camstat { position: fixed; right: 18px; bottom: 136px; font-size: 12px; color: var(--dim); background: var(--panel); padding: 3px 8px; border-radius: 4px; }
   @keyframes slide { from { transform: translateX(30px); opacity: 0; } }
   .screen { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(10, 12, 15, 0.72); backdrop-filter: blur(3px); overflow-y: auto; padding: 24px 16px; }
@@ -243,6 +244,7 @@
 </div>
 <canvas id="view"></canvas>
 <div id="drive" hidden>
+  <div id="fade" aria-hidden="true"></div>
   <div id="nav"><svg id="navIc" class="ic" viewBox="0 0 24 24" aria-hidden="true"></svg><div><div id="navDist">–</div><div id="navBar"><i id="navFill"></i></div><div id="navTxt"><span class="de" id="navDe"></span><span class="en" id="navEn"></span></div><div id="navLanes" hidden></div></div></div>
   <div id="instr" class="old"><div class="tile neutral" id="instrIc"><svg class="ic" aria-hidden="true"><use href="#i-examiner"/></svg></div><div><div class="who"><span class="de">Prüfer</span><span class="en">Examiner</span></div><div class="sh"><span class="de" id="instrShDe"></span><span class="en" id="instrShEn"></span></div><div class="sub"><span class="subIc" id="instrSubIc"></span><span class="de" id="instrSubDe"></span><span class="en" id="instrSubEn"></span></div><div class="full"><span class="de" id="instrDe"></span><span class="en" id="instrEn"></span></div></div></div>
   <div id="topR">

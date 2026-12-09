@@ -34,6 +34,35 @@ test('the real A 3 eastbound becomes the carriageway, from the Offenbacher Kreuz
   }
 });
 
+test('the A 3 has a carriageway for every way through: exit AS 53, on to AS 54, and back westbound to AS 53 or AS 52', () => {
+  try {
+    useCity(1, 'exam');
+    const L = MAP.ab.list;
+    assert.deepEqual(Object.keys(L).sort(), ['back', 'back2', 'detour', 'main']);
+    assert.equal(CW.name, 'main');
+    assert.equal(L.main.next, 'detour');
+    assert.equal(L.detour.after, 'back');
+    assert.equal(L.back.next, 'back2');
+    const gap = L.detour.spec.exits['54'] - L.main.spec.exits['53'];
+    assert.ok(gap > 4000 && gap < 5000, `${gap} m from AS 53 to AS 54`);
+    for (const s of [100, 3000, L.main.spec.decel[1]]) {
+      const a = L.main.frame.world(s, 2);
+      const b = L.detour.frame.world(s, 2);
+      assert.ok(Math.hypot(a.x - b.x, a.z - b.z) < 1e-6, 'the detour keeps the frame, so traffic keeps its place');
+    }
+    assert.equal(L.detour.roles.abEntry, L.main.roles.abEntry);
+    const east = MAP.edges[L.main.spec.chain[0]];
+    const west = MAP.edges[L.back.spec.chain[0]];
+    assert.ok((east.nb.x - east.na.x) * (west.nb.x - west.na.x) < 0, 'opposite directions');
+    assert.ok(L.back.spec.chain.every((id) => !L.detour.spec.chain.includes(id)));
+    assert.equal(MAP.edges[L.back.roles.abEntryRamp].kind, 'ramp');
+    assert.ok(L.back.spec.accel, 'the AS 54 entry has its acceleration lane');
+    assert.ok(L.back2.spec.exits['52'] > L.back.spec.exits['53']);
+  } finally {
+    close();
+  }
+});
+
 test('the full exam in the city drives onto the A 3 and leaves it at AS 53, then comes back through the Stadtwald', () => {
   try {
     useCity(2, 'exam');

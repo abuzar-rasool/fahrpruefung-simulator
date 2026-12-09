@@ -6,7 +6,7 @@ import { gridNear, mapGrids } from '../core/grid.js';
 
 const MAP_NEAR = [];
 import { TR } from '../sim/traffic.js';
-import { EX, connFor, describe, parkPose, trapHidesPlan } from '../sim/examiner.js';
+import { EX, connFor, describe, fadeLevel, parkPose, trapHidesPlan } from '../sim/examiner.js';
 import { AP } from '../sim/autopilot.js';
 import { INPUT } from '../input/controls.js';
 import { P, WHEEL_MAX } from '../sim/player.js';
@@ -875,6 +875,8 @@ function coachStack() {
 }
 export function hudUpdate() {
   hudSetup();
+  const fade = fadeLevel();
+  if (fade || $('fade').style.opacity !== '0') $('fade').style.opacity = String(fade);
   dashUpdate();
   looksUpdate();
   instrAge();
