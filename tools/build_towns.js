@@ -803,7 +803,8 @@ export class Net {
         const lp = polyLen(p.pts);
         const lq = polyLen(q.pts);
         const sameLanes = laneKey(p.nl, p.tu) === laneKey(q.nl, q.tu);
-        if (!sameLanes && !(this.laneJoin && Math.min(lp, lq) < this.laneJoin)) continue;
+        const joinable = this.laneJoin && Math.min(lp, lq) < this.laneJoin && !this.fixed(p) && !this.fixed(q);
+        if (!sameLanes && !joinable) continue;
         const main = lp >= lq ? p : q;
         const joined = { ...main, a: p.a, b: q.b, pts: simplify([...p.pts, ...q.pts.slice(1)], 0.6) };
         if (!sameLanes) Object.assign(joined, joinLanes(p, q));

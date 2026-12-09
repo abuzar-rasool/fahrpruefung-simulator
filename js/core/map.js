@@ -1388,7 +1388,11 @@ function buildGraph() {
         vmax = clamp(Math.min(Math.sqrt(2.2 * R), vr), Math.min(4, vr), 14);
       }
     }
+    const letters = k >= 0 && ai.e.turns && ai.e.turns[ai.inIdx] && ai.e.turns[ai.inIdx][k];
+    const want = left ? 'L' : turn === 'right' ? 'R' : 'S';
+    const sigTurn = letters && !letters.includes(want) ? (letters.includes('L') ? 'left' : 'right') : null;
     return {
+      ...(sigTurn ? { sigTurn } : {}),
       id: (bike ? 'b:' : '') + ai.e.id + '>' + ao.e.id + (far ? '+' + far : ''),
       ...(far ? { far } : {}),
       node: n,

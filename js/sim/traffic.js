@@ -471,23 +471,24 @@ const leftTurnerClears = (v, n, c, front) =>
   v.waiting &&
   v.waitT > 0 &&
   front < 2.5 &&
-  sigState(n, c.in.id, TR.time, c.turn) === 'y' &&
-  sigState(n, c.in.id, TR.time + 2, c.turn) === 'y' &&
+  sigState(n, c.in.id, TR.time, c.sigTurn || c.turn) === 'y' &&
+  sigState(n, c.in.id, TR.time + 2, c.sigTurn || c.turn) === 'y' &&
   !learnerComesAcross(n, c);
 const stopsAtLight = (W, n, apC, apD) =>
-  sigState(n, apC.in.id, TR.time, apC.turn) !== 'g' && (W.isPlayer ? W.v < 0.3 : apD > (W.v * W.v) / 6 + 1);
+  sigState(n, apC.in.id, TR.time, apC.sigTurn || apC.turn) !== 'g' &&
+  (W.isPlayer ? W.v < 0.3 : apD > (W.v * W.v) / 6 + 1);
 const heldAtPair = (W, n, apC, apD) =>
-  /^r/.test(sigState(n, apC.in.id, TR.time, apC.turn)) && (W.v < 0.3 || apD > (W.v * W.v) / 6 + 1);
+  /^r/.test(sigState(n, apC.in.id, TR.time, apC.sigTurn || apC.turn)) && (W.v < 0.3 || apD > (W.v * W.v) / 6 + 1);
 export function mustWait(v, n, c, front, dt, room = true) {
   if (TR.hold && TR.hold.node === n && TR.hold.on && !v.isGhost && c.in !== TR.hold.free) return 1;
   const learnerHeld = !!TR.player && !v.isGhost && learnerHeldLegally(TR.player, n, v);
   const clearing = n.type === 'light' && leftTurnerClears(v, n, c, front);
   if (n.type === 'light' && !clearing) {
-    const st = sigState(n, c.in.id, TR.time, c.turn);
+    const st = sigState(n, c.in.id, TR.time, c.sigTurn || c.turn);
     const late =
       MAP.info.city &&
       st === 'y' &&
-      sigState(n, c.in.id, TR.time + Math.max(0, front) / Math.max(v.v, 1) + 0.6, c.turn) !== 'y';
+      sigState(n, c.in.id, TR.time + Math.max(0, front) / Math.max(v.v, 1) + 0.6, c.sigTurn || c.turn) !== 'y';
     if (st !== 'g' && !(st === 'y' && (v.v > 1 || !MAP.info.city) && front < (v.v * v.v) / 6 && !late)) return 1;
   }
   if (n.stop.includes(c.in.id) && !v.stopped) {
@@ -612,7 +613,7 @@ export function stepVeh(v, dt) {
         if (!v.commit || (MAP.info.city && v.isGhost && v.v < 1 && (n.type !== 'light' || front > -3))) {
           const why = mustWait(v, n, c, front, dt);
           if (why) {
-            stopGap = front - 0.4;
+            stopGap = front - (MAP.info.city && n.type === 'light' && !v.isGhost ? 1.8 : 0.4);
             v.waiting = true;
             v.waitedAt = TR.time;
             if (why === 2 && v.v < 0.5) v.waitT += dt;
