@@ -35,7 +35,7 @@ test(
   'signs: the official drawings are used, and almost no sign hides another one from the driver',
   ONE_TEST,
   async () => {
-    const g = await game();
+    const g = await game('?nointro&seed=7');
     const st = await g.page.evaluate(() => W3.signStats);
     assert.ok(st.real >= 35, `only ${st.real} of ${st.kinds} kinds of sign use the official drawing`);
     assert.ok(st.blocked <= 6, `${st.blocked} sign posts still hide another sign`);
