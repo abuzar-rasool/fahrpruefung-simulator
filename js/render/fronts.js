@@ -188,7 +188,7 @@ function realFront(ctx, part, f, poi, paved) {
         if (paved(w[0], w[1]) || ctx.nearRoad(w[0], w[1], -0.3)) free = false;
       }
     if (free) {
-      b.hedge = true;
+      b.hedge = fp;
       ctx.footprints.push(fp);
       frontGarden(ctx, G, b, P, W, ry, hw - 1.4, hd, da);
     }
@@ -200,7 +200,7 @@ function realFront(ctx, part, f, poi, paved) {
     const ba = da > 0 ? da - 2.2 : da + 2.2;
     for (let k = 0; k < 2 + (hash(13) < 0.5 ? 1 : 0); k++) {
       const w3 = W(ba + (da > 0 ? -k : k) * 0.68, hd + 0.8);
-      if (!paved(w3[0], w3[1]))
+      if (!paved(w3[0], w3[1]) && ctx.footprintFree(ctx.footprint(w3[0], w3[1], b.ax, b.az, 0.6, 0.6)))
         ctx.put('wheeliebin', w3[0], w3[1], ry + (hash(14 + k) - 0.5) * 0.3, {
           c: ctx.binC[Math.floor(hash(17 + k) * ctx.binC.length)],
         });
@@ -248,6 +248,8 @@ export function frontGarden(ctx, G, b, P, W, ry, hw, hd, da) {
   const ba = gap1 + 0.6;
   for (let k = 0; k < 2 + (ctx.R2() < 0.5 ? 1 : 0); k++) {
     const w = W(ba + k * 0.68, f0 - 0.9);
+    const bin = ctx.footprints && ctx.footprint(w[0], w[1], b.ax, b.az, 0.6, 0.6);
+    if (bin && !ctx.footprints.every((o) => o === b.hedge || ctx.apart(o, bin))) continue;
     ctx.put('wheeliebin', w[0], w[1], ry + ctx.rr(-0.1, 0.1), {
       c: ctx.binC[(k * 2 + Math.floor(ctx.R2() * 3)) % ctx.binC.length],
     });

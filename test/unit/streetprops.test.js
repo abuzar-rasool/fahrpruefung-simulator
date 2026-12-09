@@ -1,0 +1,95 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { MAP } from '../../js/core/map.js';
+import { useFitTable } from '../../js/core/kerbs.js';
+import { SIGN_IMG } from '../../js/data/signs.js';
+import { clearances, roadIndex } from '../../js/render/carriageways.js';
+import { PIC_ONLY, streetProps } from '../../js/render/streetprops.js';
+import { CITY_GRAPH, useCity } from '../helpers/fingerprint.js';
+import { town } from '../helpers/game.js';
+
+const FITS = path.join(path.dirname(CITY_GRAPH), 'fits.json');
+const MARGIN = 0.5;
+const drawn = (t) => !PIC_ONLY.test(t) || t in SIGN_IMG;
+
+function city() {
+  useFitTable(JSON.parse(fs.readFileSync(FITS, 'utf8')));
+  useCity(7, 'exam');
+  return streetProps(MAP, { has: drawn, lampProps: true });
+}
+
+test.after(() => {
+  useFitTable(null);
+  MAP.city = false;
+  MAP.town = undefined;
+  MAP.built = false;
+});
+
+const group = (p) => (p.kind === 'sign' ? (p.real ? 'real sign' : 'sign') : p.kind);
+const where = (p) =>
+  `${group(p)} ${p.type || ''} ${p.edge || ''} ${p.node || ''} at ${p.x.toFixed(1)},${p.z.toFixed(1)} ` +
+  `${p.gap.toFixed(2)} m from ${p.road}`;
+
+function onRoad(SP) {
+  return clearances(MAP, SP.poles)
+    .filter((p) => p.gap < MARGIN)
+    .sort((a, b) => a.gap - b.gap);
+}
+
+test('no pole of a city sign, signal or street lamp stands on a carriageway or within half a metre of it', () => {
+  const SP = city();
+  const bad = onRoad(SP);
+  const kinds = {};
+  for (const p of bad) kinds[group(p)] = (kinds[group(p)] || 0) + 1;
+  assert.equal(bad.length, 0, JSON.stringify(kinds) + '\n' + bad.slice(0, 15).map(where).join('\n'));
+  assert.ok(SP.poles.length > 15000, 'the city has its signs and lamps: ' + SP.poles.length);
+});
+
+test('every signal approach in the city keeps a signal head and every stop and give-way sign is drawn', () => {
+  const SP = city();
+  for (const L of SP.lights)
+    for (const a of L.n.arms)
+      if (a.canIn)
+        assert.ok(
+          L.heads.some((h) => h.e === a.e),
+          `light ${L.n.id} has a head for ${a.e.id}`,
+        );
+  const want = [];
+  for (const e of MAP.edgeList)
+    for (const m of e.msigns || []) if (m.draw && /^(stop|yield)$/.test(m.code)) want.push(m);
+  const real = SP.poles.filter((p) => /^(stop|yield)$/.test(p.real || ''));
+  assert.equal(real.length, want.length);
+});
+
+test('the carriageway shapes cover the lanes and turn paths that cars drive on', () => {
+  useFitTable(JSON.parse(fs.readFileSync(FITS, 'utf8')));
+  useCity(7, 'exam');
+  const roads = roadIndex(MAP);
+  let all = 0;
+  let out = 0;
+  const probe = (poly) => {
+    for (let s = 0.5; s < poly.len - 0.5; s += 4) {
+      const p = poly.at(s);
+      all++;
+      if (roads.gap(p.x, p.z, NaN).gap > 0.05) out++;
+    }
+  };
+  for (const e of MAP.edgeList) if (!e.lot) for (const l of e.lane || []) if (l) probe(l);
+  for (const n of MAP.nodeList)
+    for (const list of Object.values(n.connMap || {})) for (const c of list) if (c.poly && !c.bike) probe(c.poly);
+  assert.ok(out / all < 0.003, `${out} of ${all} lane points lie off the carriageway shapes`);
+});
+
+test('generated towns keep signs, signals and lamps off the carriageway too', () => {
+  for (const seed of [3, 7]) {
+    MAP.city = false;
+    MAP.town = undefined;
+    MAP.built = false;
+    town(seed);
+    const SP = streetProps(MAP, { has: drawn, lampProps: true });
+    const bad = onRoad(SP);
+    assert.equal(bad.length, 0, `seed ${seed}\n` + bad.slice(0, 10).map(where).join('\n'));
+  }
+});

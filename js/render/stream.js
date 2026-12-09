@@ -281,7 +281,7 @@ export async function streamInit(scene, opts) {
     roads,
     nodes,
     look: opts.look || {},
-    site: graph.site || null,
+    site: graph.site ? { ...graph.site, start: graph.start || null } : null,
     worldLamps: opts.worldLamps || null,
     skipRoads: !!opts.skipRoads,
   });
