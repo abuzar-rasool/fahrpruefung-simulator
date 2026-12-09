@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import './light.js';
+import { heightAt } from '../core/levels.js';
+import { junctionHeight, profileLine, roadProfiles } from './road-height.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MODELS } from '../data/models.js';
 import { MODELS_TRAFFIC, MODELS_TRAFFIC_META } from '../data/models_traffic.js';
@@ -48,13 +50,14 @@ function signFinder(kinds) {
 export class Batch {
   constructor(wear = null) {
     this.wear = wear;
+    this.height = null;
     this.pos = [];
     this.uv = [];
     this.idx = [];
     this.n = 0;
   }
   v(x, y, z, u, w) {
-    this.pos.push(x, y, z);
+    this.pos.push(x, this.height ? y + this.height(x, z) : y, z);
     this.uv.push(u || 0, w || 0);
     return this.n++;
   }
@@ -1390,8 +1393,16 @@ export function buildWorld(scene) {
   const kerbJobs = [];
   const K = { walk: new Batch(), kerb: new Batch(), kerbV: new Batch(), bay: new Batch() };
 
-  for (const e of M.edgeList) {
-    if (e.lot) continue;
+  const profiles = roadProfiles(M);
+  const batches = Object.values(B);
+  const kerbs = Object.values(K);
+  for (const edge of M.edgeList) {
+    if (edge.lot) continue;
+    const profile = profiles?.get(edge);
+    const e = profile ? { ...edge, core: profileLine(edge, profile).slice(edge.trimA, edge.len - edge.trimB) } : edge;
+    const edgeHeight = profile ? (x, z) => heightAt(profile, edge.poly.project(x, z).s) : null;
+    if (profiles) for (const batch of batches) batch.height = edgeHeight;
+    const kerbJob = (job) => kerbJobs.push([edgeHeight, job]);
     const core = e.core;
     const hw = e.hw;
     const bat = surf(e);
@@ -1464,14 +1475,14 @@ export function buildWorld(scene) {
               }
             }
           }
-          kerbJobs.push(() => kerbSide(K, e, core, side, hw, lo, hi));
+          kerbJob(() => kerbSide(K, e, core, side, hw, lo, hi));
           continue;
         }
         const a = bay.s0 - e.trimA;
         const b = bay.s1 - e.trimA;
         const bw = 2.5 * side;
-        kerbJobs.push(() => baySideKerbs(K, e, core, side, hw, lo, hi, 0, a));
-        kerbJobs.push(() => baySideKerbs(K, e, core, side, hw, lo, hi, b, core.len));
+        kerbJob(() => baySideKerbs(K, e, core, side, hw, lo, hi, 0, a));
+        kerbJob(() => baySideKerbs(K, e, core, side, hw, lo, hi, b, core.len));
         const mid = core.slice(a, b);
         ribbon(B.bay, mid, Math.min(o0, o0 + bw), Math.max(o0, o0 + bw), 0.004);
         ribbon(B.walk, mid, Math.min(o0 + bw, o1 + bw), Math.max(o0 + bw, o1 + bw), 0.13);
@@ -1625,6 +1636,7 @@ export function buildWorld(scene) {
         poles.push({
           x: p.x - p.dz * sd * o,
           z: p.z + p.dx * sd * o,
+          y: profile ? heightAt(profile, e.trimA + q) : 0,
           h: 7.5,
           r: 2.2,
           lamp: Math.atan2(-p.dx * sd, p.dz * sd),
@@ -1634,6 +1646,10 @@ export function buildWorld(scene) {
 
   for (const n of M.nodeList) {
     if (n.type === 'portal' || n.type === 'rampend') continue;
+    if (profiles) {
+      const h = n.arms.some(({ e }) => profiles.has(e)) ? (x, z) => junctionHeight(n.arms, profiles, x, z) : null;
+      for (const batch of batches) batch.height = h;
+    }
     const bat = n.arms.every((a) => a.e.zone) ? B.zone : B.asph;
     if (n.type === 'deadend') {
       const a = n.arms[0];
@@ -1744,6 +1760,7 @@ export function buildWorld(scene) {
     fan(bat, n, pts, 0.0005);
   }
 
+  if (profiles) for (const batch of batches) batch.height = null;
   if (!M.info.city) buildAutobahn(B);
   placeSigns();
   buildSignals();
@@ -1819,7 +1836,7 @@ export function buildWorld(scene) {
   }
   W3.train.visible = false;
   scene.add(W3.train);
-  W3.lamps = poles.filter((p) => p.lamp != null).map((p) => ({ x: p.x, z: p.z, h: p.lamp }));
+  W3.lamps = poles.filter((p) => p.lamp != null).map((p) => ({ x: p.x, z: p.z, y: p.y, h: p.lamp }));
   if (LAMP_PROPS) poles.splice(0, poles.length, ...poles.filter((p) => p.lamp == null));
   {
     const heads = new Batch();
@@ -1932,14 +1949,17 @@ export function buildWorld(scene) {
   );
   const d = new THREE.Object3D();
   poles.forEach((p, i) => {
-    d.position.set(p.x, 0, p.z);
+    d.position.set(p.x, p.y || 0, p.z);
     d.scale.set(p.r || 1, p.h, p.r || 1);
     d.updateMatrix();
     poleM.setMatrixAt(i, d.matrix);
   });
   scene.add(poleM);
   if (!M.info.city) buildScenery(scene);
-  for (const job of kerbJobs) job();
+  for (const [height, job] of kerbJobs) {
+    if (profiles) for (const batch of kerbs) batch.height = height;
+    job();
+  }
   add(K.bay, bayMat);
   add(K.walk, walkMat);
   add(K.kerb, kerbMat);
@@ -2036,7 +2056,7 @@ export function buildWorld(scene) {
       ribbon(B.walk, sl.slice(0.3, sl.len - 0.3), -c2 + 0.45, c2 - 0.45, 0.145);
     }
   }
-  function addSign(type, x, z, h, size, height, noPole) {
+  function addSign(type, x, z, h, size, height, noPole, baseY = 0) {
     if (PIC_ONLY.test(type) && !SIGN_PICS[type]) return 0;
     const s = signs[type] || (signs[type] = { art: signCanvas(type), q: [] });
     const w = size * (s.art.big ? 1.5 : 1);
@@ -2045,8 +2065,8 @@ export function buildWorld(scene) {
     const tz = Math.sin(h);
     const rx = (-tz * w) / 2;
     const rz = (tx * w) / 2;
-    s.q.push([x - rx, height - hh, z - rz, x + rx, z + rz, height + hh, tx * 0.03, tz * 0.03]);
-    if (!noPole) poles.push({ x: x + tx * 0.05, z: z + tz * 0.05, h: height });
+    s.q.push([x - rx, height + baseY - hh, z - rz, x + rx, z + rz, height + baseY + hh, tx * 0.03, tz * 0.03]);
+    if (!noPole) poles.push({ x: x + tx * 0.05, z: z + tz * 0.05, y: baseY, h: height });
     W3.signLog.push({ type, x, z, h, height, w, pole: !noPole });
     const plate = { x, z, h, lo: height - hh, hi: height + hh, w };
     plates.push(plate);
@@ -2143,13 +2163,15 @@ export function buildWorld(scene) {
       }
       if (k === 4) W3.signStats.blocked++;
     }
+    const profile = profiles?.get(M.edges[e.id]);
+    const baseY = profile ? heightAt(profile, e.poly.project(pos.x, pos.z).s) : 0;
     if (!Array.isArray(type)) {
-      addSign(type, pos.x, pos.z, pos.h, sz, y0);
+      addSign(type, pos.x, pos.z, pos.h, sz, y0, false, baseY);
       plates[plates.length - 1].left = left;
       return;
     }
     parts.forEach((q, k) => {
-      addSign(q.t, pos.x, pos.z, pos.h, sz, q.y, k > 0);
+      addSign(q.t, pos.x, pos.z, pos.h, sz, q.y, k > 0, baseY);
       plates[plates.length - 1].left = left;
     });
   }
@@ -2396,7 +2418,9 @@ export function buildWorld(scene) {
               const x = p.x - p.dz * lat + p.dx * (fwd || 0.6);
               const z = p.z + p.dx * lat + p.dz * (fwd || 0.6);
               const o = new THREE.Group();
-              o.position.set(x, 0, z);
+              const profile = profiles?.get(e);
+              const y = profile ? heightAt(profile, e.poly.project(x, z).s) : 0;
+              o.position.set(x, y, z);
               o.rotation.y = -h;
               const bx = new THREE.Mesh(box, dark);
               bx.position.y = hgt;
@@ -2408,7 +2432,7 @@ export function buildWorld(scene) {
                 o.add(l);
               });
               grp.add(o);
-              poles.push({ x, z, h: hgt - 0.4, r: 1.6 });
+              poles.push({ x, z, y, h: hgt - 0.4, r: 1.6 });
             };
             head(e.hw + 0.9 - lc, 2.9, own);
             if (!main && n.rarr && n.rarr.includes(e.id)) head(e.hw + 0.9 - lc, 4.1, S.R, 'right');
@@ -2699,7 +2723,17 @@ function vehInitBox(scene) {
     if (m !== VR.glass && m !== VR.wheel) for (let i = 0; i < m.count; i++) m.setColorAt(i, VR.col);
   }
 }
+function vehicleHeight(v, profiles) {
+  if (!profiles) return 0;
+  if (v.conn?.node) return junctionHeight(v.conn.node.arms, profiles, v.x, v.z);
+  const e = v.ab ? CW.edgeAt?.(v.s) : v.e || v.heightEdge;
+  const profile = profiles.get(e);
+  return profile ? heightAt(profile, e.poly.project(v.x, v.z).s) : 0;
+}
+
 function vehSyncBox(time) {
+  const profiles = roadProfiles(MAP);
+  let baseY = 0;
   const d = VR.d;
   const col = VR.col;
   const n = { body: 0, box: 0, lamp: 0, wheel: 0 };
@@ -2707,7 +2741,7 @@ function vehSyncBox(time) {
   const part = (mesh, i, v, ox, oy, oz, sx, sy, sz, hex) => {
     const c = Math.cos(v.h);
     const s = Math.sin(v.h);
-    d.position.set(v.x + c * ox - s * oz, oy, v.z + s * ox + c * oz);
+    d.position.set(v.x + c * ox - s * oz, oy + baseY, v.z + s * ox + c * oz);
     d.rotation.y = -v.h;
     d.scale.set(sx, sy, sz);
     d.updateMatrix();
@@ -2720,6 +2754,7 @@ function vehSyncBox(time) {
         part(VR.wheel, n.wheel++, v, x, r, sd * (v.wid / 2 - w / 2 - (v.type === 'car' ? 0.015 : 0)), r * 2, r * 2, w);
   };
   const one = (v) => {
+    baseY = vehicleHeight(v, profiles);
     if (n.body >= VR.max || n.box >= VR.max * 3 - 8 || n.lamp >= VR.max * 8 - 10 || n.wheel >= VR.max * 6 - 8) return;
     const L = v.len;
     const Wd = v.wid;
@@ -3054,6 +3089,8 @@ export function vehSync(time) {
     vehSyncBox(time);
     return;
   }
+  const profiles = roadProfiles(MAP);
+  let baseY = 0;
   const d = VR.d;
   const col = VR.col;
   const M = VR.meta;
@@ -3072,7 +3109,7 @@ export function vehSync(time) {
   const place = (v, ox, oy, oz, sx, sy, sz, ry, rz) => {
     const c = Math.cos(v.h);
     const s = Math.sin(v.h);
-    d.position.set(v.x + c * ox - s * oz, oy, v.z + s * ox + c * oz);
+    d.position.set(v.x + c * ox - s * oz, oy + baseY, v.z + s * ox + c * oz);
     d.rotation.set(0, -v.h + (ry || 0), rz || 0);
     d.scale.set(sx, sy, sz);
     d.updateMatrix();
@@ -3151,6 +3188,7 @@ export function vehSync(time) {
     }
   };
   const one = (v) => {
+    baseY = vehicleHeight(v, profiles);
     const far = (v.x - px) * (v.x - px) + (v.z - pz) * (v.z - pz) > VEH_LOD2;
     if (v.type === 'car' || v.type === 'truck' || v.type === 'bus')
       v._wr = ((v._wr || 0) + (v.v * dt) / (v.type === 'car' ? 0.32 : 0.5)) % (Math.PI * 2);
