@@ -2,6 +2,21 @@
 
 Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the last release go under *Unreleased*.
 
+## 1.7.1 (2026-12-09)
+
+### Fixed
+- Traffic lights, signs and lamps no longer stand on the road.
+- Footpaths and kerbs no longer lie on the road, junction surfaces no longer fold, and grass no longer flickers over
+  yards.
+- Bridges and ramps look right: piers beside the lanes below, guard rails, smooth ramps, no humps on the A 3, a median
+  guard rail on the A 3 and A 661, and cars tilt on ramps.
+- Turning cars no longer sweep over a learner who waits at the stop line.
+- The A 3 past the Hanau exit has 3 lanes, as in reality.
+- The keyboard turn help no longer takes a wrong turn when the straight path bends.
+
+### Changed
+- Developers: the test bot now drives the city.
+
 ## 1.7.0 (2026-12-09)
 
 **Offenbach – whole city (Beta)** is now the only town in the menu and starts by default. It is still Beta.
