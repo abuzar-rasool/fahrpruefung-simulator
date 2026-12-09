@@ -527,6 +527,12 @@ export const CITY_METRICS = {
     target: 98,
     what: 'dual-carriageway medians with no OSM road inside them',
   },
+  'signs.priorityAtJunction': {
+    unit: '%',
+    better: 'higher',
+    target: 80,
+    what: 'Mapillary give-way, stop and priority signs that face traffic arriving at a city junction',
+  },
 };
 
 export function cityBuildingParts(dir = CITY_DIR) {
@@ -651,10 +657,18 @@ export function measureCity(C = readCity(), ref = readRef()) {
         lights.filter(inCity).length,
       ),
       'medians.free': medianFree(C, edges, nearestRef, inCity),
+      'signs.priorityAtJunction': signsAtJunction(C),
       ...cityAutobahn(C, R, edges),
       ...cityBuildingMetrics(R),
     }).map(([k, v]) => [k, r2(v)]),
   );
+}
+
+function signsAtJunction(C) {
+  if (!C.msigns) return 0;
+  const prio = C.msigns.types.map((t) => /^(yield|stop|prio|vorfahrt)$/.test(t));
+  const rows = C.msigns.list.filter((r) => prio[r[0]]);
+  return pct(rows.filter((r) => r[5] >= 0).length, rows.length);
 }
 
 function medianFree(C, edges, nearestRef, inCity) {
