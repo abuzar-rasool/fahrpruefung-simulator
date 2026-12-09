@@ -502,7 +502,7 @@ export function mustWait(v, n, c, front, dt, room = true) {
       return false;
     if (apC.bike && apC.in === c.in && (apD - front) / Math.max(W.v, 1) > 5.5) return false;
     const learnerKeepsWay = W.isPlayer && W.v < 0.3 && (learnerHeld || learnerStarting(W));
-    const heldByLearner = v.isGhost && W.lead === TR.player;
+    const heldByLearner = MAP.info.city && v.isGhost && W.lead === TR.player;
     if (
       !learnerKeepsWay &&
       W.v < 0.3 &&
