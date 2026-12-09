@@ -405,7 +405,26 @@ const CLASS_KIND = {
 const NO = /^(private|no)$/;
 const num = (v) => (/^\d+$/.test(String(v || '')) ? +v : null);
 
+const ZONE_TAG = /^DE:zone:?30$/;
+const SIGN_TAG = /^(sign|DE:30)$/;
+
+export function zoneTagged(tags) {
+  return (
+    /^(DE:)?(zone:?)?30$/.test(tags['zone:maxspeed'] || '') ||
+    [tags['source:maxspeed'], tags['maxspeed:type'], tags.maxspeed].some((v) => ZONE_TAG.test(v || ''))
+  );
+}
+
+export function z30Of(tags, limit) {
+  if (limit !== 30) return undefined;
+  if (zoneTagged(tags)) return 'z';
+  const src = [tags['source:maxspeed'], tags['maxspeed:type']].map((v) => v || '');
+  if (tags.bicycle_road === 'yes' || src.includes('DE:bicycle_road')) return 'b';
+  return src.some((v) => SIGN_TAG.test(v)) ? 's' : 'u';
+}
+
 export function cityLimit(tags, kind) {
+  if (zoneTagged(tags) && [null, 30].includes(num(tags.maxspeed))) return 30;
   const ways = [tags['maxspeed:forward'], tags['maxspeed:backward']].map(num).filter(Boolean);
   if (!tags.maxspeed && ways.length) return Math.min(...ways);
   const m = String(tags.maxspeed || '');
@@ -475,6 +494,7 @@ export function cityAttrs(tags) {
     acc,
     link,
     lv: levelOf(tags),
+    z30: vb ? undefined : z30Of(tags, limit),
   };
 }
 
@@ -842,6 +862,40 @@ export function lightPairs(net, signals) {
   return { apart: links.length - joined.length, joined: joined.length };
 }
 
+export function inferZones(net) {
+  const at = new Map();
+  for (const e of net.edges)
+    for (const id of [e.a, e.b]) {
+      if (!at.has(id)) at.set(id, []);
+      at.get(id).push(e);
+    }
+  const open = (e) => e.z30 === 'u' && e.kind === 'zone' && !e.vb && !e.lot;
+  const seen = new Set();
+  let n = 0;
+  for (const first of net.edges) {
+    if (!open(first) || seen.has(first)) continue;
+    const part = [first];
+    const edge = new Set();
+    seen.add(first);
+    for (let i = 0; i < part.length; i++)
+      for (const id of [part[i].a, part[i].b])
+        for (const o of at.get(id)) {
+          if (open(o)) {
+            if (!seen.has(o)) {
+              seen.add(o);
+              part.push(o);
+            }
+          } else edge.add(o);
+        }
+    const around = [...edge];
+    if (around.some((o) => o.z30 === 'z') && !around.some((o) => o.z30 === 's')) {
+      for (const e of part) e.z30 = 'i';
+      n += part.length;
+    }
+  }
+  return n;
+}
+
 export function buildCityNet(read, inside, town, data, log = () => {}) {
   const proj = projector(town.lat, town.lon).to;
   const t0 = Date.now();
@@ -863,6 +917,7 @@ export function buildCityNet(read, inside, town, data, log = () => {}) {
   markLefts(net, read.lefts, 35);
   laneEnds(net);
   log(`  ${laneStarts(net)} branches start on the lane they continue`);
+  log(`  ${inferZones(net)} unmarked streets inside a Tempo 30 zone`);
   const junctions = citySignals(net, read.signals, 30);
   const lone = read.signals.filter((p) => !junctions.some((n) => dist(n, p) < 30));
   for (const l of town.lights || []) nearestNode(net, proj(l.lat, l.lon), 40).sig = true;
@@ -933,6 +988,8 @@ function keepEnds(f, e) {
   return [...pts.slice(0, head - 1), ...mid, ...pts.slice(pts.length - tail + 1)];
 }
 
+const Z30 = { z: 1, s: 2, b: 3, i: 4 };
+
 export function cityOut(town, read, region, net, site, lone = []) {
   const dx = town.shift.dx;
   const dz = town.shift.dz;
@@ -991,6 +1048,7 @@ export function cityOut(town, read, region, net, site, lone = []) {
     names,
     nodes,
     edges,
+    zones: net.edges.flatMap((e, i) => (Z30[e.z30] ? [[i, Z30[e.z30]]] : [])),
     conds: net.edges.flatMap((e, i) => (e.cond ? [[i, e.cond.v, e.cond.plate, e.cond.late ? 1 : 0]] : [])),
     duals: net.edges.flatMap((e, i) => (!e.ow && e.gap ? [[i, r1(e.gap)]] : [])),
     medians: medianSides(oriented),
