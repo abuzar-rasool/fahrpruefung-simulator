@@ -417,14 +417,24 @@ function polyKey(h, poly) {
   for (const q of poly.p) out = hashMix(out, q.x.toFixed(4) + ',' + q.z.toFixed(4) + ';');
   return out;
 }
+const KEY_REACH = 25;
 const keyOf = (list) => list.map((v) => (typeof v === 'number' ? v.toFixed(4) : String(v))).join('|');
 export function fitKey(n) {
   let h = hashMix(2166136261, keyOf([n.type, !!n.real, n.x, n.z, n.arms.length, (n.conns || []).length]));
   for (const a of n.arms) {
     const e = a.e;
-    h = hashMix(h, keyOf([e.id, a.end, e.hw, e.sw, e.trimA, e.trimB, a.d.x, a.d.z, a.ang]));
-    h = polyKey(h, e.poly);
-    for (const ln of e.lane || []) h = polyKey(h, ln);
+    const at = a.end === 0 ? e.trimA : e.len - e.trimB;
+    h = hashMix(h, keyOf([e.id, a.end, e.hw, e.sw, a.end === 0 ? e.trimA : e.trimB, a.d.x, a.d.z, a.ang, laneRoom(e)]));
+    h = polyKey(h, e.poly.slice(Math.max(0, at - KEY_REACH), Math.min(e.len, at + KEY_REACH)));
+    for (const ln of e.lane || []) {
+      if (!ln) continue;
+      const head =
+        hyp(ln.p[0].x - n.x, ln.p[0].z - n.z) < hyp(ln.p[ln.p.length - 1].x - n.x, ln.p[ln.p.length - 1].z - n.z);
+      h = polyKey(
+        h,
+        head ? ln.slice(0, Math.min(ln.len, KEY_REACH)) : ln.slice(Math.max(0, ln.len - KEY_REACH), ln.len),
+      );
+    }
   }
   for (const c of n.conns || []) {
     h = hashMix(h, keyOf([c.bike ? 1 : 0, c.inIdx, c.outIdx, c.in && c.in.id, c.out && c.out.id]));

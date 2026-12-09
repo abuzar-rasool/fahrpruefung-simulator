@@ -5,7 +5,7 @@ import { MODELS } from '../data/models.js';
 import { MODELS_TRAFFIC, MODELS_TRAFFIC_META } from '../data/models_traffic.js';
 import { Poly, TAU, bezQ, clamp, mulberry32 } from '../core/util.js';
 import { SIM } from '../core/state.js';
-import { RB, RB as STANDARD_RING, buildMap, realTown, sigState } from '../core/map.js';
+import { MAP, RB, RB as STANDARD_RING, buildMap, realTown, sigState } from '../core/map.js';
 import { CW } from '../core/carriageway.js';
 import { KERB, armKerb, cornerCurve, cornerFits, mouthExt } from '../core/kerbs.js';
 import { closureSigns } from '../core/closures.js';
@@ -2549,7 +2549,7 @@ export function loadModels(done, onItem) {
     })),
   ];
   const town = realTown();
-  if (town && REAL_BUILDINGS[town.id])
+  if (town && REAL_BUILDINGS[town.id] && !MAP.city)
     jobs.push({
       size: 400000,
       run: (fin) =>

@@ -834,14 +834,14 @@ function placeSignals(p) {
   pole.instanceMatrix.needsUpdate = box.instanceMatrix.needsUpdate = true;
 }
 
-export function streamIdle() {
+export function streamIdle(shells = STREAM_RANGE.farBuild) {
   if (!STREAM.on) return true;
   if (STREAM.jobs.size || STREAM.ready.length || (STREAM.trees && (STREAM.trees.dirty || STREAM.trees.next)))
     return false;
   for (const tile of STREAM.tiles.values()) {
     if (tile.failed) continue;
     if (tile.d < STREAM_RANGE.build && !tile.hasDetail) return false;
-    if (tile.d < STREAM_RANGE.farBuild && !tile.hasShell) return false;
+    if (tile.d < Math.min(shells, STREAM_RANGE.farBuild) && !tile.hasShell) return false;
   }
   return true;
 }
