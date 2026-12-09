@@ -75,7 +75,10 @@ export function chooseNext(v) {
     v.next = n.bconnMap ? n.bconnMap[v.e.id] || null : null;
     return;
   }
-  const list = ((n.connMap && n.connMap[v.e.id]) || []).filter((c) => !c.out.noAI && !c.closed);
+  const all = ((n.connMap && n.connMap[v.e.id]) || []).filter((c) => !c.out.noAI && !c.closed);
+  const back = v.e.pairLink && v.lastConn && v.lastConn.turn !== 'straight' ? v.lastConn.turn : null;
+  const ahead = back ? all.filter((c) => c.turn !== back) : all;
+  const list = ahead.length ? ahead : all;
   if (!list.length) {
     v.next = null;
     return;
@@ -274,7 +277,8 @@ function narrowGap(v, e) {
     }
     if (v.idx !== bi) return;
     const wd = widx === 0 ? a - wes : wes - b;
-    if (wd >= 0 && wd < Math.max(22, W.v * 5) && (W.v > 0.5 || wd < 8)) wait = true;
+    const reach = Math.max(22, W.v * 5) + (MAP.info.city && v.isGhost ? v.v * 3 : 0);
+    if (wd >= 0 && wd < reach && (W.v > 0.5 || wd < 8)) wait = true;
   };
   for (const W of TR.veh) if (W !== v && W.e === e && !W.conn && W.type === 'car') chk(W, W.idx, edgeS(W));
   const P = TR.player;
@@ -332,9 +336,9 @@ export const learnerStandsShortOfPath = (W, r) => W.v < 1 && W.s + W.len / 2 + W
 const ROOM_SLOW = 2.5;
 const ROOM_PATIENCE = 25;
 
-function exitRoomFrom(c, W, ln) {
+function exitRoomFrom(c, W, ln, held) {
   if (W.type === 'bike' && !W.carLane) return 1e9;
-  if (W.v >= ROOM_SLOW) return 1e9;
+  if (W.v >= ROOM_SLOW && !held) return 1e9;
   const half = (W.len || 4.3) / 2;
   if (W.isPlayer) {
     if (W.jx) {
@@ -355,12 +359,17 @@ function exitRoomFrom(c, W, ln) {
   return s - half + W.v;
 }
 
+const PAIR_CLEAR = 3;
+const pairHeld = (c) =>
+  !!c.out.pairLink && sigState(endNode(c.out, c.outIdx), c.out.id, TR.time + PAIR_CLEAR, 'straight') !== 'g';
+
 export function exitRoom(c, v) {
   const ln = c.out.lane[c.outIdx];
+  const held = pairHeld(c);
   let room = 1e9;
-  for (const W of TR.veh) if (W !== v) room = Math.min(room, exitRoomFrom(c, W, ln));
+  for (const W of TR.veh) if (W !== v) room = Math.min(room, exitRoomFrom(c, W, ln, held));
   const P = TR.player;
-  if (P && P !== v && !v.isGhost) room = Math.min(room, exitRoomFrom(c, P, ln));
+  if (P && P !== v && !v.isGhost) room = Math.min(room, exitRoomFrom(c, P, ln, held));
   return room;
 }
 
@@ -379,13 +388,19 @@ export function exitFull(v, c) {
   return room < len + (MAP.info.city ? 3.5 : 1.5) || standsOnZebra(c, room, len);
 }
 
+const pairLeftAhead = (c) =>
+  !!c.out.pairLink &&
+  TR.veh.some(
+    (U) => U.e === c.out && !U.conn && U.idx !== c.outIdx && U.next && U.next.turn === 'left' && U.next.node === c.node,
+  );
 function waitForRoom(v, c, dt) {
+  if (v.type !== 'bike' && pairLeftAhead(c)) return true;
   if (v.type === 'bike' || !exitFull(v, c)) {
     v.roomT = 0;
     return false;
   }
   v.roomT = heldQueueOn(c) ? 0 : (v.roomT || 0) + dt;
-  return v.isGhost || v.roomT < ROOM_PATIENCE;
+  return v.isGhost || !!c.out.pairLink || v.roomT < ROOM_PATIENCE;
 }
 const heldQueueOn = (c) => TR.veh.some((W) => W.jamHold && W.e === c.out && W.idx === c.outIdx);
 
@@ -452,6 +467,8 @@ const leftTurnerClears = (v, n, c, front) =>
   !learnerComesAcross(n, c);
 const stopsAtLight = (W, n, apC, apD) =>
   sigState(n, apC.in.id, TR.time, apC.turn) !== 'g' && (W.isPlayer ? W.v < 0.3 : apD > (W.v * W.v) / 6 + 1);
+const heldAtPair = (W, n, apC, apD) =>
+  /^r/.test(sigState(n, apC.in.id, TR.time, apC.turn)) && (W.v < 0.3 || apD > (W.v * W.v) / 6 + 1);
 export function mustWait(v, n, c, front, dt, room = true) {
   if (TR.hold && TR.hold.node === n && TR.hold.on && !v.isGhost && c.in !== TR.hold.free) return 1;
   const learnerHeld = !!TR.player && !v.isGhost && learnerHeldLegally(TR.player, n, v);
@@ -493,6 +510,9 @@ export function mustWait(v, n, c, front, dt, room = true) {
       return false;
     let apD = W.apDist;
     if (clearing && apC && stopsAtLight(W, n, apC, apD)) return false;
+    if (n.paired && apC && heldAtPair(W, n, apC, apD)) return false;
+    if (n.paired && apC && c.in.pairLink && c.turn === 'left' && apC.out === c.in && !W.commit && !W.isPlayer)
+      return false;
     if (!apC && W.conn && W.conn.node !== n && endNode(W.conn.out, W.conn.outIdx) === n) {
       apD = W.conn.poly.len - W.s + laneOf(W, W.conn.out, W.conn.outIdx).len - W.len / 2;
       apC = (n.connMap[W.conn.out.id] || []).find((x) => yieldsTo(c, x)) || null;
@@ -580,7 +600,7 @@ export function stepVeh(v, dt) {
       if (front < 50 && n.type !== 'pass') {
         const mayYield = n.type === 'rvl' || n.type === 'roundabout' || (n.type === 'prio' && !n.prio.includes(e.id));
         if (mayYield) v0 = Math.min(v0, Math.sqrt(30 + 3 * Math.max(0, front)));
-        if (!v.commit) {
+        if (!v.commit || (MAP.info.city && v.isGhost && v.v < 1 && n.type !== 'light')) {
           const why = mustWait(v, n, c, front, dt);
           if (why) {
             stopGap = front - 0.4;
@@ -596,8 +616,9 @@ export function stepVeh(v, dt) {
     }
     if (e.zebra != null && v.type !== 'bike') {
       const zs = v.idx === 0 ? e.zebra - e.trimA : e.len - e.trimB - e.zebra;
-      const g = zs - (MAP.info.city && v.isGhost ? 5 : 3.5) - v.s - v.len / 2;
-      if (g > -1.5 && zebraBusy(e)) stopGap = Math.min(stopGap, Math.max(g, 0));
+      const cityGhost = MAP.info.city && v.isGhost;
+      const g = zs - (cityGhost ? 5 : 3.5) - v.s - v.len / 2;
+      if (g > (cityGhost ? -4.5 : -1.5) && zebraBusy(e)) stopGap = Math.min(stopGap, Math.max(g, 0));
     }
     if (v.type !== 'bike' && v.waiting) stopGap = Math.min(stopGap, turnCrossGap(v, e));
     else if (v.isGhost) {
@@ -605,6 +626,12 @@ export function stepVeh(v, dt) {
       if (g >= (v.v * v.v) / 7 - 0.5) stopGap = Math.min(stopGap, g);
     }
   } else {
+    const o = v.conn.out;
+    if (MAP.info.city && v.isGhost && o && o.zebra != null && zebraBusy(o)) {
+      const zs = v.conn.outIdx === 0 ? o.zebra - o.trimA : o.len - o.trimB - o.zebra;
+      const g = v.conn.poly.len - v.s + zs - 5 - v.len / 2;
+      if (g > -1.5) stopGap = Math.min(stopGap, Math.max(g, 0));
+    }
     if (v.isGhost && v.conn.turn !== 'straight' && v.conn.out) {
       const g = turnCrossGapAhead(v);
       if (g >= (v.v * v.v) / 7 - 0.5) stopGap = Math.min(stopGap, g);

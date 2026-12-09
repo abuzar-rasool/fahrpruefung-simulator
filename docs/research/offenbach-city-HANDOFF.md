@@ -483,6 +483,43 @@ Open: two city demo drives in **one** process are not identical (seed 3: 54416 v
 - City drives: city-only seeds 1–10 and full-exam seeds 1–5 finish without a serious fault; `city-drives.json`
   rewritten and unchanged.
 
+## Status after v1.6.0: signal pairs across a median kept apart (signal-pair task, step 2)
+
+- **Builder:** `lightPairs` in `tools/build_city.js` no longer joins a signalled pair whose two lights are linked
+  by one short link (< 30 m) and touch no other such link: 38 pairs stay two nodes, the link gets edge flag 512
+  (`pair`). Links of longer chains (a node on two links: one-way triangles, Q72/Q86/Q115/Q129-type nodes; 20
+  links) are still joined, because a "never push into the median" rule on a cycle can deadlock.
+- **Sim (city only):** `e.pairLink`, `n.paired`, `n.pairIn` (the link's inbound edge at that node), one offset
+  for both lights. `pairState` in `js/core/map.js`, cycle 52 s: halves green 0–16 (yellow to 19), cross street
+  26–40 (yellow to 43); the median (inner) approach of the cross-street group 21–45 (opens 5 s before the cross
+  street, so left-turners waiting in the median clear first, and closes 5 s after it, so the median empties
+  before the halves get green); an inner approach in the halves' group 47–21 (back-to-back lights on one street:
+  the downstream light opens earlier and closes later). Pair links have no centre strip (`cs` 0), so the left
+  turns from both directions start on their own inner lanes. Room in the median: moving cars count when the far
+  light is not green within 3 s, no `ROOM_PATIENCE` push into a link, no entry while an opposing car on the link
+  waits to turn left at this node (and that car does not yield to the cars it holds back), no yield to a car held
+  at a red at a paired node, no U-turn through a link (`chooseNext`).
+- **Render:** inner approaches have their own head state (`S.I` in `buildSignals` / `updateSignals`).
+- **City-only demo fixes found on the new routes:** locate kept the hint edge out of reach on a single long
+  segment (`nearEdges`, Dietzenbacher Straße offroad); the ghost sees a zebra just past a junction while in the
+  junction and does not give up the zebra stop after a small overshoot; the ghost's narrow-section look ahead
+  adds its own closing distance; a committed ghost standing at a non-signal junction checks right of way again.
+- **Fidelity:** junction p95 3.30 → 1.04 m, street p95 1.08 → 0.76 m, coverage 99.68 → 99.80 %, recall 98.92 →
+  99.13 %, lanes 98.18 → 98.31 %, speed 99.57 → 99.61 %, signals precision 97.24 → 97.69 %, medians.free 86.3 →
+  87.04 % (baseline stored).
+- **Drives:** city-only seeds 1–10 and full-exam seeds 1–5 without a serious fault (two processes at a time).
+  `test/unit/signalpairs.test.js`: one program per pair, no U-turn, a 10-minute flood of Waldstraße and
+  Sprendlinger Landstraße (throughput every cycle at all 8 nodes, longest stand inside a median 30 s; up to 2
+  cars stuck on their way out of a median into a street that spills back from the next light are tolerated).
+- **Box towns:** unchanged (`test:towns`, `test:trace`, Offenbach/Hanau seeds 1–20 dump, box drives).
+- **Known visual change, open:** the cross-street approaches at the kept-apart pairs lost their left-turn pocket
+  and arrows (the left turn is now made at the far light, and the pocket is built only for a left turn at the
+  node itself), so they show two lanes and a hatched centre strip where the shot before had left / straight /
+  straight-right arrows. Shots: `~/.cache/glowlane/city-pairs-shots/` (`before-k`, `after-k`, `-high` raised
+  14 m). Next: a pocket and arrows for "left at the far light of the pair" on the outer approach.
+- The live v1.6.0 dead-end stall (q1903, `mapEdgeCheck`) is fixed on main by `claude/city-deadend-fix`; merge
+  main again when it lands.
+
 ## Next steps (in order) and what "done" means
 
 | Step | Done when (fidelity gates) |

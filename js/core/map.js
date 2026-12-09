@@ -41,7 +41,7 @@ export function setCityGraph(T) {
 }
 export const RB = { island: 6, rc: 9.5, outer: 13, trim: 17, delta: 0.5 };
 const RBM = { island: 3.0, rc: 6.7, outer: 9.8, trim: 13.5, delta: 0.55, mini: true };
-const SIG = { cycle: 40 };
+const SIG = { cycle: 40, pair: 52 };
 const HAIRPIN = 1.5;
 
 export const MAP = {
@@ -645,6 +645,7 @@ function realLayout(T, seed, h) {
     if (f & 64) o.apart = true;
     if (f & 128) Object.assign(o, { dead: true, noAI: true, private: true });
     if (f & 256) o.slip = true;
+    if (city && f & 512) o.pairLink = true;
     if (city && !limit) Object.assign(o, { limit: KIND[kind].limit, noLimit: true });
     if (city && KIND[kind].oneway && !(f & 1)) o.oneway = false;
     E(id, 'Q' + a, 'Q' + b, kind, o);
@@ -705,6 +706,7 @@ function realLayout(T, seed, h) {
     n.leftIn = (n.leftIn || []).concat(e.id);
     n.arrows = true;
   }
+  if (city) pairLights(M);
   markPriority(inc);
 
   const twoWay = (e) => !e.oneway && !e.vb && !e.dead;
@@ -865,6 +867,7 @@ function realLayout(T, seed, h) {
       e.dual = true;
       e.cs = clamp(gap - (lanes * e.lw) / 2, e.cs || 0, 12);
     }
+  for (const e of M.edgeList) if (e.pairLink) e.cs = 0;
   M.info = { mir: 1, cols: [], rows: [], rt: [], town: T.id, attribution: T.attribution };
   if (city) Object.assign(M.info, { city: true, big: true });
   return true;
@@ -944,6 +947,20 @@ function markPriority(inc) {
   }
 }
 const dotOf = (a, b) => a.x * b.x + a.z * b.z;
+function pairLights(M) {
+  for (const e of M.edgeList) {
+    const na = M.nodes[e.a];
+    const nb = M.nodes[e.b];
+    if (!e.pairLink || na.type !== 'light' || nb.type !== 'light') {
+      e.pairLink = false;
+      continue;
+    }
+    nb.sigOff = na.sigOff;
+    na.paired = nb.paired = true;
+    nb.pairIn = e.id;
+    if (!e.oneway) na.pairIn = e.id;
+  }
+}
 function armDir(n, e) {
   const o = MAP.nodes[e.a === n.id ? e.b : e.a];
   const q = e.shape.length ? e.shape[e.a === n.id ? 0 : e.shape.length - 1] : o;
@@ -1911,7 +1928,19 @@ function genRoute(seed, retry) {
   return true;
 }
 
+const wrap = (v, c) => ((v % c) + c) % c;
+function pairState(n, edgeId, t) {
+  const c = SIG.pair;
+  const g0 = n.groups[0].includes(edgeId);
+  const inner = edgeId === n.pairIn;
+  const [a, y] = g0 ? (inner ? [47, 21] : [0, 16]) : inner ? [21, 45] : [26, 40];
+  const k = wrap(t + (n.sigOff || 0) - a, c);
+  const green = wrap(y - a, c);
+  return k >= c - 1 ? 'ry' : k < green ? 'g' : k < green + 3 ? 'y' : 'r';
+}
+
 export function sigState(n, edgeId, t, turn) {
+  if (n.paired) return pairState(n, edgeId, t);
   if (n.arrows) {
     const tt = (((t + (n.sigOff || 0)) % 48) + 48) % 48;
     const ph = (a, g, y) => (tt >= a - 1 && tt < a ? 'ry' : tt >= a && tt < g ? 'g' : tt >= g && tt < y ? 'y' : 'r');
@@ -1969,7 +1998,9 @@ function placeCost(e, pr, heading, hint) {
 function nearEdges(G, x, z, hint, level, heading) {
   const b = hint && hint.bb;
   if (!b || MAP.edges[hint.id] !== hint || x < b[0] || x > b[1] || z < b[2] || z > b[3]) return null;
-  const r = placeCost(hint, hint.poly.project(x, z), heading, hint) + G.hwMax + LOCATE.pad;
+  const pr = hint.poly.project(x, z);
+  const cost = placeCost(hint, pr, heading, hint) + G.hwMax + LOCATE.pad;
+  const r = MAP.info.city ? Math.max(cost, pr.dist + LOCATE.pad) : cost;
   if (!(r <= LOCATE.reach)) return null;
   const seen = LOCATE.seen;
   seen.clear();
