@@ -576,6 +576,28 @@ function learnerCrossesShortExit(c) {
   if (inside && P.s - P.len / 2 > pc.poly.len * 0.7) return false;
   return laneNear(c, pc);
 }
+export const STOP_ROOM = 1.3;
+export function boxGap(W, x, z, ext = 0) {
+  const ch = Math.cos(W.h);
+  const sh = Math.sin(W.h);
+  const rx = x - W.x;
+  const rz = z - W.z;
+  const along = rx * ch + rz * sh;
+  const a = Math.max(along - W.len / 2 - ext, -W.len / 2 - along);
+  const b = Math.abs(rz * ch - rx * sh) - (W.wid || 1.8) / 2;
+  return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0);
+}
+export function learnerAtLineOnPath(v, n, c) {
+  const W = TR.player;
+  if (!MAP.info.city || v.isGhost || !W || W.jn || W.apNode !== n || !W.apConn || W.apConn.in === c.in) return false;
+  if (W.apDist > 8 || W.x == null) return false;
+  const ext = Math.max(0, W.apDist);
+  for (let s = 0; s <= c.poly.len; s += 0.5) {
+    const p = c.poly.at(s);
+    if (boxGap(W, p.x, p.z, ext) < STOP_ROOM) return true;
+  }
+  return false;
+}
 const leftsCross = (c, o, v) =>
   MAP.info.city &&
   v.isGhost &&
@@ -603,6 +625,7 @@ export function mustWait(v, n, c, front, dt, room = true) {
     }
     return 1;
   }
+  if (learnerAtLineOnPath(v, n, c)) return 1;
   if (room && waitForRoom(v, c, dt)) return 1;
   if (
     c.turn !== 'straight' &&

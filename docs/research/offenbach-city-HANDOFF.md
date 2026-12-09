@@ -726,6 +726,23 @@ that order, and `claude/offenbach-city` was fast-forwarded to it.
 - **CI:** `city.yml` now drives exams 1-11 and city 1-14. Remaining minor faults in the demo: `lat1` on q3108
   (Q94) and q3272.
 
+## Status 9 December 2026: junction waiting (`claude/offenbach-city-wait`)
+
+- **Learner at the stop line:** 153 pairs of (stop position, other arm's path) where the turning path passes within
+  0.4 m of a car standing with its front at the line (Q1527 Rembrücker Straße q2665 included; many sit on 6 m
+  median links where a stop line cannot move back). Moving the lines was weighed and not done: 19 legs need more
+  setback than the piece has, and the rest would change the drawn markings. Rule instead (city only,
+  `learnerAtLineOnPath` in `traffic.js`): an AI car does not start a turn whose path sweeps within 1.3 m of the
+  learner's box (stretched to the line while the learner rolls up, at most 8 m away); it waits before its own line as
+  `held`, so the learner and the demo do not yield to it. Tests in `cityjunctions.test.js` list the pairs and fail
+  if an AI car would go; a scenario at Q93 checks the car waits before its line and goes once the learner has left.
+- **Q119/Q2654 (city 5):** q3067 is a piece of the Aschaffenburger Straße loop (q3066 > q3067 > q3068) that runs
+  straight through Q119, 1 m beside the conn q3254 > q1513. Cars queued there stood on the demo's path. A city-wide
+  check (`insideJunctions` in `map.js`) marks a piece `noAI`/`inJx` when at least half of a lane runs within 1.5 m of
+  another junction's paths on the same level, and a piece whose only way on through a pass node is such a piece;
+  today it marks q3066 and q3067 only. City 5 (left/Carl-Ulrich-Siedlung land): 53.4 -> 42.5 min (40.6 before the
+  release-QA fixes; the 23 min of early runs were a different route, right/Musikerviertel).
+
 ## Next steps (in order) and what "done" means
 
 | Step | Done when (fidelity gates) |

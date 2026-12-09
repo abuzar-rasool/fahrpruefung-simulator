@@ -1325,7 +1325,62 @@ function roadsAbove(M) {
   const roles = M.cityOnly ? null : realAutobahn(M, T);
   if (roles) Object.assign(M.role, roles);
   else noCarriageway();
+  insideJunctions(M);
   return true;
+}
+function insideJunctions(M) {
+  const nodes = [];
+  for (const n of M.nodeList) {
+    if (!n.conns.length || n.type === 'pass') continue;
+    let r = 0;
+    for (const c of n.conns)
+      for (const s of [0, c.poly.len / 2, c.poly.len]) {
+        const p = c.poly.at(s);
+        r = Math.max(r, hyp(p.x - n.x, p.z - n.z));
+      }
+    const lv = Math.max(...n.arms.map((a) => Math.abs(levelAt(a.e, a.e.na === n ? 0 : a.e.len))));
+    nodes.push({ n, r: r + 2, lv, paths: n.conns.filter((c) => !c.bike) });
+  }
+  const inside = (e, ln) => {
+    let x0 = Infinity;
+    let x1 = -Infinity;
+    let z0 = Infinity;
+    let z1 = -Infinity;
+    for (const p of ln.p) {
+      x0 = Math.min(x0, p.x);
+      x1 = Math.max(x1, p.x);
+      z0 = Math.min(z0, p.z);
+      z1 = Math.max(z1, p.z);
+    }
+    let hit = 0;
+    for (const J of nodes) {
+      const { n, r } = J;
+      if (n === e.na || n === e.nb || n.x + r < x0 || n.x - r > x1 || n.z + r < z0 || n.z - r > z1) continue;
+      for (let s = 0; s <= ln.len; s += 1) {
+        const p = ln.at(s);
+        if (hyp(p.x - n.x, p.z - n.z) > r || levelAt(e, e.poly.project(p.x, p.z).s) !== J.lv) continue;
+        if (J.paths.some((c) => c.poly.project(p.x, p.z).dist < 1.5)) hit++;
+      }
+    }
+    return hit >= 3 && hit * 2 >= ln.len;
+  };
+  for (const e of M.edgeList)
+    if (!e.noAI && e.lane.some((ln) => ln && inside(e, ln))) Object.assign(e, { noAI: true, inJx: true });
+  for (let more = true; more;) {
+    more = false;
+    for (const e of M.edgeList) {
+      if (e.noAI) continue;
+      const dead = (e.oneway ? [0] : [0, 1]).every((idx) => {
+        const m = idx === 0 ? e.nb : e.na;
+        const go = (m.connMap[e.id] || []).filter((c) => !c.bike);
+        return m.type === 'pass' && go.length > 0 && go.every((c) => c.out.inJx);
+      });
+      if (dead) {
+        Object.assign(e, { noAI: true, inJx: true });
+        more = true;
+      }
+    }
+  }
 }
 export function buildMap() {
   const M = MAP;
