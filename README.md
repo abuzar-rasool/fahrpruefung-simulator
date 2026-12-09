@@ -121,7 +121,7 @@ Every town is different, but a town number always gives the same town and route 
   business area, and ends with parking nearby, like the real test.
 - 🏘️ **Four kinds of town**: a small town, an old town with half-timbered houses in narrow rows, a village with big
   gardens, and a suburb with modern flat-roofed houses. Each town number has its own; pick one in the menu.
-- 🗺️ **Two real towns, recreated**: Offenbach am Main and Hanau, starting at the TÜV. Streets, curves, one-way
+- 🗺️ **The whole city of Offenbach am Main, recreated** (Beta): the game starts there. Streets, curves, one-way
   streets, traffic lights and speed limits come from OpenStreetMap; the houses and shops are made up, so the streets
   drive like the real ones but do not look exactly like them.
 - 🪧 **Real German traffic signs**: the official drawings, not look-alikes. And a real **sign forest**: street names
@@ -195,8 +195,8 @@ web host with HTTPS.
 
 On a tablet, hold it sideways: drag the wheel to steer, hold the pedals, and tap the buttons on the screen.
 
-All keys can be changed in the settings. Address options: `?seed=123` drives town 123, `?town=offenbach` or
-`?town=hanau` drives a real town (map data © OpenStreetMap contributors, ODbL), `?phone` opens the game on a phone
+All keys can be changed in the settings. The menu shows only Offenbach. For tests, address options still work: `?seed=123` drives town 123,
+`?town=offenbach` (a small area) or `?town=hanau` drives a real town (map data © OpenStreetMap contributors, ODbL), `?phone` opens the game on a phone
 anyway (touch controls, not supported). For automated tests, `?nointro` skips the loading screen and the first-visit
 setup and brings back the look keys (M, Z, X).
 
@@ -282,7 +282,7 @@ The plan, kept up to date with every change. Ticked items are on `main`.
 - [x] The drive starts at a test centre on the edge of town and ends with parking near it
 - [x] Each town number takes the exam items in its own order
 - [ ] Different street layouts per town number (the street grid is still the same skeleton)
-- [x] Real towns from OpenStreetMap: Offenbach am Main and Hanau, starting at the TÜV
+- [x] The whole city of Offenbach am Main from OpenStreetMap (Beta); Hanau and the small Offenbach by address only
 
 **Look and feel**
 - [x] Real German traffic signs and a realistic sign forest; no sign hides another
