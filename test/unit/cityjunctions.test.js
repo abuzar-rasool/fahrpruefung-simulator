@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAP, sigState } from '../../js/core/map.js';
 import { SIM } from '../../js/core/state.js';
-import { TR, exitFull, mkVeh, navInfo, placeOnLane, stepVeh } from '../../js/sim/traffic.js';
+import { TR, exitFull, mkVeh, mustWait, navInfo, placeOnLane, stepVeh } from '../../js/sim/traffic.js';
 import { useCity } from '../helpers/fingerprint.js';
 import { EX, fastMerge } from '../../js/sim/examiner.js';
 import { AP } from '../../js/sim/autopilot.js';
@@ -115,4 +115,40 @@ test('the demo car indicates, checks the mirror and looks over the shoulder wher
     lane.map((f) => f.code),
     [],
   );
+});
+
+test('at a light the demo car gives way to an oncoming left turner whose path crosses its own left turn', () => {
+  city();
+  const n = MAP.nodes.Q93;
+  const mine = connOf('Q93', 'q3233', 'q3103');
+  const theirs = connOf('Q93', 'q3312', 'q156');
+  assert.ok(n.cr[mine.id + '|' + theirs.id], 'the two left turns cross');
+  let green = null;
+  for (let t = 0; t < 200 && green == null; t += 0.5)
+    if (sigState(n, 'q3233', t, 'left') === 'g' && sigState(n, 'q3312', t, 'left') === 'g') green = t;
+  assert.ok(green != null, 'both arms get green together');
+  TR.time = green;
+  TR.player = null;
+  const W = {
+    id: 9,
+    type: 'car',
+    v: 4,
+    len: 4.5,
+    apNode: n,
+    apConn: theirs,
+    apDist: 3,
+    jn: null,
+    conn: null,
+    waitT: 0,
+  };
+  TR.veh = [W];
+  const ghost = { id: 1, isGhost: true, type: 'car', v: 3, len: 4.5, waitT: 0, stopped: false, stopT: 0 };
+  const ai = { id: 2, type: 'car', v: 3, len: 4.5, waitT: 0, stopped: false, stopT: 0 };
+  try {
+    assert.equal(mustWait(ghost, n, mine, 2, DT, false), 2, 'the demo waits');
+    assert.equal(mustWait(ai, n, mine, 2, DT, false), 0, 'AI traffic keeps its old behaviour');
+  } finally {
+    TR.veh = [];
+    TR.time = 0;
+  }
 });
