@@ -509,14 +509,15 @@ other agents ran; CPU is the main-thread CPU in the same window):
 | Layout of the whole city (`buildMap`: `realLayout`, `buildGraph`, `genRoute`, route fits) | 3.9 s CPU (2.4 s of it corner fits of the route) | 2.2 s CPU (`buildGraph` 1.2, `genRoute` 0.5, fits not in the file 0.3) |
 | Models, signs, textures (`loadModels`) | 0.1 s, 14.6 MB JS (incl. 2.1 MB box-town buildings) | 0.1 s, 12.5 MB JS (box-town buildings not loaded in city mode) |
 | World (`buildWorld`) | 45.5 s CPU: sign placement 30.9 s, corner fits of every junction 11.7 s, roads, kerbs, markings ~2 s | 1.0 s CPU: sign placement 0.18 s, fits from the file, roads, kerbs, markings ~0.6 s |
-| Streamer start, adopt, shader warm-up, near tiles | 2.2 s wall (0.8 s CPU), waits for all tiles to 1.35 km, 2.0 MB tiles | 1.7 s wall (0.8 s CPU), waits for near detail and shells to 600 m; far shells load while driving |
+| Streamer start, adopt, shader warm-up, near tiles | 2.2 s wall (0.8 s CPU), waits for all tiles to 1.35 km, 2.0 MB tiles | 1.7 s wall (0.8 s CPU), waits only for near detail and shells to 600 m; 2.0 MB tiles (far shells share the 512 m tile files and in practice still finish before Start) |
 | Start → first drive frame | 0.3–0.8 s (audio context 0.5 s) | same |
-| **Page load → first drive frame, cold / warm** | **56.5 / 53.9 s** at load 46 | **6.9 / 5.3 s** at load 190–275 |
-| Same, runs taken in turn (final A/B, load 175–256) | 139.2 / 137.6 s | 16.2, 15.7 / 15.1, 14.9 s |
+| **Page load → first drive frame, runs taken in turn (load 175–256), cold / warm** | **139.2 / 137.6 s** | **16.2, 15.7 / 15.1, 14.9 s** (11 %) |
+| Single runs at lower load | 56.5 / 53.9 s (load 46) | 6.9 s cold (load 275) |
 | Main-thread CPU page → ready, same A/B | 133.9 / 132.9 s | 12.6, 12.3 / 12.1, 12.1 s |
 
 The machine was never idle; in the runs taken in turn the new build needs 9 % of the old build's main-thread CPU and
-11 % of its wall time, so on an idle M1 Pro the start is about 3–5 s (the 8 s target). The first 30 s of driving
+11 % of its wall time, so on an idle M1 Pro the start should be about 3–5 s. That is an estimate from the ratio, not a measurement: the
+machine never went below load 46 while this was done, so the 8 s target is not yet measured as met. The first 30 s of driving
 showed the same worst frames before and after (33–100 ms under this load, GPU waits).
 
 What made it slow and what changed:
@@ -534,8 +535,9 @@ What made it slow and what changed:
    Chrome differ in the last bit of some angles, so the key rounds to 0.1 mm / 0.1 mrad. `test/unit/cityfits.test.js`
    checks a sample against live fits and fails when fewer than 97 % of the keys match (then run `write` again).
 3. **The start waits only for what is near**: `cityReady(…, near)` waits for the detail tiles within 450 m and the
-   shells within the mirror range (600 m); the far shells (to 1.35 km) arrive in the first seconds of driving, behind
-   the near ones. The box-town building data (2.1 MB) is no longer loaded in city mode.
+   shells within the mirror range (600 m); the start no longer waits for the far shells (to 1.35 km). In the measured
+   runs they still finish before Start (near and far shells read the same 512 m tile files), so the bytes before
+   the menu are unchanged. The box-town building data (2.1 MB) is no longer loaded in city mode.
 4. **Progress**: a city stage moves the loading bar after the graph fetch and after the layout (the bar stood still
    for 2–7 s before).
 
