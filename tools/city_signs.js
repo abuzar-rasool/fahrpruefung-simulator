@@ -219,8 +219,27 @@ export function snapCitySigns(features, proj, net, since = '2015-01-01', turn = 
     k.len = polyLen(oriented[k.ei].pts);
     if (j) Object.assign(k, { node: nodeIdx.get(j.node), arm: j.arm, nodeDist: j.dist });
   }
-  stats.kept = kept.length;
-  return { signs: kept, stats, oriented };
+  const signs = onePerApproach(kept, stats);
+  stats.kept = signs.length;
+  return { signs, stats, oriented };
+}
+
+const GIVE_WAY = { stop: 2, yield: 1 };
+function onePerApproach(kept, stats) {
+  const best = new Map();
+  for (const k of kept) {
+    if (!GIVE_WAY[k.kind] || k.node == null) continue;
+    const key = k.node + '|' + k.arm;
+    const b = best.get(key);
+    if (!b || GIVE_WAY[k.kind] > GIVE_WAY[b.kind] || (k.kind === b.kind && k.nodeDist < b.nodeDist)) best.set(key, k);
+  }
+  stats.approachDupes = 0;
+  for (const k of kept) if (PRIORITY_KINDS.includes(k.kind) && k.node != null) k.side = 1;
+  return kept.filter((k) => {
+    if (!GIVE_WAY[k.kind] || k.node == null || best.get(k.node + '|' + k.arm) === k) return true;
+    stats.approachDupes++;
+    return false;
+  });
 }
 
 const r3 = (v) => Math.round(v * 1000);
