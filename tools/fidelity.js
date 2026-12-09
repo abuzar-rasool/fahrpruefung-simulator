@@ -3,16 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { TOWNS } from './build_towns.js';
-import {
-  BASELINE_FILE,
-  CITY_BASELINE_FILE,
-  CITY_METRICS,
-  METRICS,
-  REF_FILE,
-  measureCity,
-  measureOffenbach,
-  worse,
-} from '../test/helpers/fidelity.js';
+import { CITY_BASELINE_FILE, CITY_METRICS, REF_FILE, measureCity, worse } from '../test/helpers/fidelity.js';
 
 const UA = 'glowlane-fidelity/1.0 (map accuracy check for a driving simulator)';
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
@@ -25,9 +16,7 @@ const DRIVABLE =
 const TILE = 300;
 
 const USAGE = `node tools/fidelity.js <command>
-  report   measure the Offenbach map against test/fidelity/offenbach-ref.json.gz and the stored baseline
-  write    measure and store the numbers as the new baseline (only when they got better, or on purpose)
-  city     measure the whole-city graph (public/towns/offenbach/v1/graph.json) against the same reference
+  city     measure the whole-city graph (public/towns/offenbach/v1/graph.json) against test/fidelity/offenbach-ref.json.gz
   city-write  store the whole-city numbers as the new city baseline
   fetch    download OSM (Overpass) and LoD2 (HVBG WFS) again and rewrite the reference (cache: ${CACHE})`;
 
@@ -247,7 +236,7 @@ async function fetchReference() {
   );
 }
 
-function report(write, metrics = METRICS, measure = measureOffenbach, file = BASELINE_FILE) {
+function report(write, metrics, measure, file) {
   const now = measure();
   const base = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
   const show = (v, unit) => (v == null ? 'n/a' : v + (unit ? ' ' + unit : ''));
@@ -268,7 +257,6 @@ function report(write, metrics = METRICS, measure = measureOffenbach, file = BAS
 
 const command = process.argv[2];
 if (command === 'fetch') await fetchReference();
-else if (command === 'report' || command === 'write') report(command === 'write');
 else if (command === 'city' || command === 'city-write')
   report(command === 'city-write', CITY_METRICS, () => measureCity(), CITY_BASELINE_FILE);
 else {

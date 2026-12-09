@@ -43,8 +43,8 @@ test('a road segment is found from every cell it crosses', () => {
   assert.deepEqual(gridNear(g, 200, 200, 5), []);
 });
 
-test('locate through the grid finds exactly the street a full scan finds, in a generated town and in Offenbach', () => {
-  for (const id of [undefined, 'offenbach', 'hanau']) {
+test('locate through the grid finds exactly the street a full scan finds, in a generated town', () => {
+  for (const id of [undefined]) {
     MAP.town = id;
     town(3);
     MAP.town = undefined;
@@ -119,7 +119,7 @@ test('a list grid is built again when the list is emptied and filled in place, a
 });
 
 test('around a long bent street the bound from the current street finds the same street as a full scan', () => {
-  for (const id of ['hanau', 'offenbach', undefined]) {
+  for (const id of [undefined]) {
     MAP.town = id;
     town(1);
     MAP.town = undefined;
