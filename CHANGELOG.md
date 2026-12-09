@@ -4,6 +4,31 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### Changed
+- House walls get darker towards the ground, and road and pavement have soft lighter and darker patches and a
+  slight sheen, so surfaces look less new.
+- Tree crowns are shaded as one round volume, with a sunny and a shady side, and lawns and verges show blades
+  of grass.
+- Tree crowns have smooth edges, sunlight shines through leaves against a low sun, and shadow edges are softer.
+- Far streets, hills and tree lines fade into a light blue haze on clear and cloudy days. Rain, fog and night
+  keep their visibility.
+- At night every street lamp in town lights its street, as far as you can see, and no longer only the lamps
+  near the car. Night frames are faster.
+- Wet roads: water stands in the wheel tracks, the wet surface is glossy and gives sharp highlights, and rain
+  makes rings in the puddles near the car.
+- **Smoother cars.** Traffic cars have smooth body panels, round wheel arches with a fender lip, headlamp and
+  tail-lamp units, rounder wheels and glossier paint that mirrors the sky.
+- **Cockpit:** at dusk and at night the instruments give the cabin a faint light, so you see the wheel and your
+  hands; the bonnet mirrors the sky; the fabric on the pillars is finer.
+- **A clear day looks like a clear day.** The sky is blue with a few white clouds and a real sun, the sun is
+  stronger and the sky light weaker, so houses, trees and cars throw clear shadows. Clear evenings get the same
+  treatment. The sky is drawn once into a picture when the weather is set, so it costs no frame time.
+
+### Fixed
+- Headlights no longer draw straight lines on the road at night and in rain; the light falls off softly to the
+  sides and towards the car (#57).
+- The town menu shows one town: the whole city of Offenbach (Beta). The game starts there by default, and a saved choice of another town moves to the city. The other towns still open with `?town=hanau`, `?town=offenbach` and `?seed=…`.
+
 ## 1.6.0 (2026-12-09)
 
 ### Added

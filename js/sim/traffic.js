@@ -502,11 +502,11 @@ export function mustWait(v, n, c, front, dt, room = true) {
       return false;
     if (apC.bike && apC.in === c.in && (apD - front) / Math.max(W.v, 1) > 5.5) return false;
     const learnerKeepsWay = W.isPlayer && W.v < 0.3 && (learnerHeld || learnerStarting(W));
+    const heldByLearner = MAP.info.city && v.isGhost && W.lead === TR.player;
     if (
       !learnerKeepsWay &&
       W.v < 0.3 &&
-      (W.waiting || W.isPlayer) &&
-      W.waitT > 1.5 &&
+      (heldByLearner || ((W.waiting || W.isPlayer) && W.waitT > 1.5)) &&
       v.waitT > 2.5 + (v.id % 7) * 0.6
     ) {
       v.tookPrio = true;
@@ -618,6 +618,7 @@ export function stepVeh(v, dt) {
     v0 = Math.min(v0, 1.2);
   }
   const L = leader(v);
+  v.lead = L.w;
   let acc = idm(v.v, v0, L.gap, L.lv, 2, v.T);
   if (stopGap < 1e8) acc = Math.min(acc, idm(v.v, v0, Math.max(stopGap, 0.01) + 0.5, 0, 0.5));
   if (L.w && L.w.isPlayer && acc < -4 && v.v > 3 && !v.siren && !v.pull)
