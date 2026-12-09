@@ -260,6 +260,18 @@ function vehiclesNear(x, z, r) {
   for (let i = G.g.items.length; i < TR.veh.length; i++) G.near.push(i);
   return G.near;
 }
+function sameMouth(v, W) {
+  const c = v.conn;
+  const wc = W.conn;
+  if (W === v || !wc || wc === c || wc.node !== c.node || wc.in !== c.in || wc.inIdx !== c.inIdx) return;
+  if ((W.lv || 0) !== (v.lv || 0) || !(W.s > v.s)) return;
+  const g = Math.max(0, W.s - v.s - ((W.len || 4.3) + v.len) / 2);
+  if (g < LEAD.gap) {
+    LEAD.gap = g;
+    LEAD.lv = W.v || 0;
+    LEAD.w = W;
+  }
+}
 function leader(v) {
   const n = pathAhead(v);
   LEAD.gap = 1e9;
@@ -272,6 +284,10 @@ function leader(v) {
   for (const W of TR.peds) if (W.onRoad) leadCheck(v, W, n);
   if (TR.player && !v.isGhost) leadCheck(v, TR.player, n);
   if (TR.bus && TR.bus.st === 'go') leadCheck(v, TR.bus, n);
+  if (MAP.info.city && v.conn) {
+    for (const i of vehiclesNear(v.x, v.z, 40)) sameMouth(v, TR.veh[i]);
+    if (TR.player && !v.isGhost && TR.player.jx) sameMouth(v, TR.player);
+  }
   return LEAD;
 }
 

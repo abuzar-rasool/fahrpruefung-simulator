@@ -963,7 +963,9 @@ function onExit(ev) {
     );
   const letter = leftish(c) ? 'L' : c && c.turn === 'right' ? 'R' : 'S';
   if (c && n.type !== 'pass' && jx.letters && !jx.lane && !c.bike) {
-    if (!jx.letters.includes(letter) && jx.spec.some((q) => q.includes(letter)))
+    const farLeft =
+      jx.letters.includes('L') && (n.connMap[c.in.id] || []).some((q) => q.far === 'left' && q.out === c.out);
+    if (!jx.letters.includes(letter) && !farLeft && jx.spec.some((q) => q.includes(letter)))
       exFault(
         'einordnen',
         2,
