@@ -27,9 +27,23 @@ Plan from 6 December 2026. It extends step 2 and step 4 of the plan in [real-tow
   and ground tiles) stay in git and are not built at deploy time. Rebuild them only when the data really changes, so
   the repository does not grow without need.
 
+- **One city, varied routes (9 December 2026):** the game has one fixed city, the whole of Offenbach; the other
+  towns are hidden from the menu and need no checks (`test:towns`, `test:trace`, box screenshots are skipped). Variety
+  comes from the exam routes: different first turns out of the yard (about half leave left at the first signal,
+  towards the country roads), different districts, a different task order, the A 3 in full exams, some full exams on
+  the B 3 towards Frankfurt. Checked with `node tools/city_routes.js` over seeds 1–40 (issue #55).
+- **Missed Autobahn exit (9 December 2026):** handled as in reality, with a real detour: on to the next exit, off,
+  back on the other carriageway, and the planned exit from that side (or the examiner's new route). No teleport. The
+  A 3 corridor is extended past AS 53 to the next exit eastbound with both carriageways and ramps; the examiner gives
+  the real instruction and counts a fault only where the real exam does.
+- **Edge of the playable area (9 December 2026):** a soft limit a little inside each portal (about 300 m in town; on
+  the Autobahn the exit after the detour exit). Before it the examiner steers back as in a real exam ("Bitte wenden
+  Sie, sobald es möglich ist", "An der nächsten Ausfahrt bitte raus"), with no fault of its own; past it a short
+  fade to black and the car is put back on the route at a safe place, on the Autobahn on the right carriageway.
+  Optional real-looking closures (sign 250, barrier) on small side streets at the city border where no route goes.
+
 ### Still open (decide later)
 
-- Missed exit: teleport back, or a real detour to the next junction.
 - Radius of detail on phones.
 - Where the features of the generated country go in the real city: level crossing, siren (`siren: 'l2'`), wet plate.
 

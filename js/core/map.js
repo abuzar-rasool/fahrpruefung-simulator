@@ -59,6 +59,7 @@ export const CITY = {
   loop: { street: 'Waldstraße', kind: 'land' },
   abCost: 70,
   examMax: 60,
+  examLonger: 65,
   graphs: {},
 };
 export const cityGraphUrl = (id) => `towns/${id}/v1/graph.json`;
@@ -1671,7 +1672,10 @@ function frankfurtEnd(M) {
       !e.cut &&
       !e.private &&
       e.nb.type !== 'portal' &&
-      e.na.type !== 'portal',
+      e.na.type !== 'portal' &&
+      (e.nb.connMap[e.id] || []).some(
+        (c) => c.out.street !== e.street && (c.outIdx === 0 ? c.out.nb : c.out.na).type !== 'portal',
+      ),
   );
   return list.sort((a, b) => a.nb.x - b.nb.x)[0] || null;
 }
@@ -2048,7 +2052,10 @@ function genRoute(seed, retry) {
     }
     return found;
   };
-  const limit = () => (abCity ? CITY.examMax : extras.country ? CITY.countryMax : 30) * 60;
+  const limit = () => {
+    if (abCity) return (extras.country || extras.frankfurt ? CITY.examLonger : CITY.examMax) * 60;
+    return (extras.country ? CITY.countryMax : 30) * 60;
+  };
   let orders = search();
   for (const k of ['frankfurt', 'country'])
     if (extras[k] && (!orders.length || Math.min(...orders.map((o) => o.r.t)) > limit())) {
@@ -2159,7 +2166,7 @@ function placeCost(e, pr, heading, hint) {
 function nearEdges(G, x, z, hint, level, heading) {
   const b = hint && hint.bb;
   if (!b || MAP.edges[hint.id] !== hint || x < b[0] || x > b[1] || z < b[2] || z > b[3]) return null;
-  const r = placeCost(hint, hint.poly.project(x, z), heading, hint) + G.hwMax + LOCATE.pad;
+  const r = placeCost(hint, hint.poly.project(x, z), heading, hint) + G.hwMax + LOCATE.pad + LOCATE.stay;
   if (!(r <= LOCATE.reach)) return null;
   const seen = LOCATE.seen;
   seen.clear();
