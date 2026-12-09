@@ -324,6 +324,7 @@ async function placeAndShoot(page, pose, file) {
     }
     P.lookYaw = (p && p.look) || 0;
     P.lookPitch = 0;
+    if (globalThis.MAP.info.city) render();
     if (cityReady) await cityReady(120000);
     for (let f = 0; f < 6; f++) render();
     return { x: P.x, z: P.z, h: P.h };
