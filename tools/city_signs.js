@@ -66,6 +66,7 @@ const REACH = { yield: 50, stop: 50, prio: 60, next: 150 };
 const NEAR = 20;
 const NEAR_BIG = 30;
 const MERGE = 12;
+const PAST = 2;
 
 export function classify(value) {
   for (const [re, code, kind, vz] of RULES) {
@@ -87,7 +88,7 @@ function segIndex(oriented, cell) {
       const a = f.pts[k - 1];
       const b = f.pts[k];
       const len = Math.hypot(b.x - a.x, b.z - a.z);
-      const seg = { ei, a, b, cum, len };
+      const seg = { ei, a, b, cum, len, first: k === 1, last: k === f.pts.length - 1 };
       cum += len;
       if (len < 1e-6) continue;
       const i0 = Math.floor(Math.min(a.x, b.x) / cell);
@@ -122,7 +123,9 @@ function snapOne(f, p, cls, oriented, near, turn) {
   for (const s of near(p, NEAR_BIG)) {
     const e = oriented[s.ei];
     const u = { x: (s.b.x - s.a.x) / s.len, z: (s.b.z - s.a.z) / s.len };
-    const t = Math.max(0, Math.min(s.len, (p.x - s.a.x) * u.x + (p.z - s.a.z) * u.z));
+    const raw = (p.x - s.a.x) * u.x + (p.z - s.a.z) * u.z;
+    if ((s.first && raw < -PAST) || (s.last && raw > s.len + PAST)) continue;
+    const t = Math.max(0, Math.min(s.len, raw));
     const q = { x: s.a.x + u.x * t, z: s.a.z + u.z * t };
     const d = Math.hypot(p.x - q.x, p.z - q.z);
     if (d > (BIG(e) ? NEAR_BIG : NEAR)) continue;
