@@ -620,11 +620,13 @@ export function chains(g) {
     for (const s0 of n.segs) {
       if (done.has(s0)) continue;
       const pts = [n];
+      const spans = new Map();
       let cur = n;
       let s = s0;
       let fwd = 0;
       for (;;) {
         done.add(s);
+        if (s.attr.z30) spans.set(s.attr.z30, (spans.get(s.attr.z30) || 0) + Math.hypot(s.a.x - s.b.x, s.a.z - s.b.z));
         const nx = s.a === cur ? s.b : s.a;
         if (s.attr.ow) fwd = (s.a === cur) === s.attr.ow > 0 ? 1 : -1;
         pts.push(nx);
@@ -639,6 +641,7 @@ export function chains(g) {
         b: cur.id,
         pts: pts.map((p) => ({ x: p.x, z: p.z })),
         ...s0.attr,
+        ...(spans.size ? { z30: [...spans].sort((p, q) => q[1] - p[1])[0][0] } : {}),
         ow: fwd,
         nl: ori(s0, n),
         tu: oriT(s0, n),
