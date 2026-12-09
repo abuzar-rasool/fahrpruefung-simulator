@@ -635,6 +635,7 @@ function easeBends(pts, minR) {
   out.push(p[p.length - 1]);
   return out;
 }
+const splitFlows = (a, b) => a.in === b.out && !a.in.oneway && a.out.oneway && b.in.oneway && a.out !== b.in;
 function firstLight(M, inc, startP) {
   const lot = M.edgeList.find((e) => e.lot);
   const from = lot ? (M.nodes[lot.a].type === 'deadend' ? lot.b : lot.a) : null;
@@ -1387,6 +1388,7 @@ function buildGraph() {
       for (const b of n.conns) {
         if (a === b) continue;
         if (a.in === b.in && a.bike === b.bike) continue;
+        if (n.real && (splitFlows(a, b) || splitFlows(b, a))) continue;
         const lim = a.bike || b.bike ? 1.7 : sharpTurn(a) || sharpTurn(b) ? 3.2 : 2.3;
         let s0 = -1;
         let s1 = -1;
