@@ -1,5 +1,6 @@
 import { Poly, TAU, hyp, mulberry32 } from '../core/util.js';
 import { GROUND } from '../core/tiles.js';
+import { cutGroundAreas, tunnelCuts } from './tunnel-ground.js';
 import { groundAreas, groundLines, wallSeed } from './lod2mesh.js';
 import { realFronts } from './fronts.js';
 import { siteModel } from './site.js';
@@ -183,6 +184,7 @@ export function tileDetail(job) {
   const Gof = () => G;
   groundAreas(Gof, ground);
   groundLines(Gof, ground, (width) => (x, z) => !nearRoad(x, z, width / 2 + 0.15));
+  if (keys) cutGroundAreas(G.plain, tunnelCuts([...keys.roads].map((ri) => roads[ri])));
   const gardenTrees = [];
   realFronts(
     {
@@ -243,7 +245,7 @@ export function tileDetail(job) {
   for (const l of worldLamps || [])
     if (inTile(l.x, l.z)) {
       lamps.push({ x: l.x, z: l.z });
-      put('lamp_led', l.x, l.z, Math.atan2(Math.cos(l.h), Math.sin(l.h)));
+      put('lamp_led', l.x, l.z, Math.atan2(Math.cos(l.h), Math.sin(l.h)), { y: l.y });
     }
   furniture(streets, inTile, put, kerbFree, lamps, footprintFree, R2, rr, pick, trees, !!worldLamps);
   for (let k = 0; k + 1 < ground.lamps.length; k += 2) {
@@ -256,7 +258,9 @@ export function tileDetail(job) {
     }
     const q = best ? best.e.poly.at(best.pr.s) : null;
     const sd = best && best.pr.d > 0 ? 1 : -1;
-    put(best && best.e.kind === 'zone' ? 'lamp_post' : 'lamp_led', x, z, q ? Math.atan2(q.dz * sd, -q.dx * sd) : 0);
+    put(best && best.e.kind === 'zone' ? 'lamp_post' : 'lamp_led', x, z, q ? Math.atan2(q.dz * sd, -q.dx * sd) : 0, {
+      y: best ? streetHeight(best.e, best.pr.s) : 0,
+    });
   }
   const blocked = (x, z, r) =>
     nearRoad(x, z, r) || footprints.some((f) => hyp(f.x - x, f.z - z) < Math.hypot(f.hw, f.hd) * 0.8 + r);
@@ -312,6 +316,14 @@ export function tileDetail(job) {
   return { props: packed, trees: new Float32Array(trees), drives, yardSign };
 }
 
+function streetHeight(e, s) {
+  const i = e.poly.seg(s);
+  const a = e.poly.p[i].y || 0;
+  const b = e.poly.p[i + 1].y || 0;
+  const t = (s - e.poly.cum[i]) / (e.poly.cum[i + 1] - e.poly.cum[i]);
+  return a + (b - a) * t;
+}
+
 function furniture(streets, inTile, put, kerbFree, lamps, footprintFree, R2, rr, pick, trees, mainLamps) {
   const onSide = (e, s, sd, o) => {
     const p = e.poly.at(s);
@@ -327,7 +339,7 @@ function furniture(streets, inTile, put, kerbFree, lamps, footprintFree, R2, rr,
         for (const sd of [1, -1]) {
           if (R2() < 0.25 || !kerbFree(e, s + sd * 4, sd)) continue;
           const q = onSide(e, s + sd * 4, sd, e.hw + 1.1);
-          if (!here(q) || osmLamp(q, 5)) continue;
+          if (!here(q) || osmLamp(q, 5) || Math.abs(streetHeight(e, s + sd * 4)) > 0.15) continue;
           put('treeguard', q.x, q.z, q.ry, { y: 0.131 });
           trees.push(q.x, q.z, rr(0.75, 0.95), 6);
         }
@@ -336,7 +348,7 @@ function furniture(streets, inTile, put, kerbFree, lamps, footprintFree, R2, rr,
         if (!kerbFree(e, s, sd) || !kerbFree(e, s + 2, sd) || !kerbFree(e, s - 1, sd)) continue;
         const what = R2();
         const q = onSide(e, s, sd, e.hw + 0.7);
-        if (!here(q)) continue;
+        if (!here(q) || Math.abs(streetHeight(e, s)) > 0.15) continue;
         if (what < 0.3) put('bin', q.x, q.z, q.ry + Math.PI);
         else if (what < 0.5) {
           const q2 = onSide(e, s, sd, e.hw + e.sw - 0.45);
@@ -363,7 +375,7 @@ function furniture(streets, inTile, put, kerbFree, lamps, footprintFree, R2, rr,
       if (!kerbFree(e, s, sd)) continue;
       const q = onSide(e, s, sd, e.hw + off);
       if (!here(q) || osmLamp(q) || !footprintFree({ x: q.x, z: q.z, ax: 1, az: 0, hw: 0.3, hd: 0.3 })) continue;
-      put(name, q.x, q.z, q.ry);
+      put(name, q.x, q.z, q.ry, { y: streetHeight(e, s) });
     }
   }
 }

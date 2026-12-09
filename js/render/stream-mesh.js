@@ -1,5 +1,6 @@
 import { Color, DataUtils } from 'three';
 import { heightAt } from '../core/levels.js';
+import { bridgeFaces, bridgeSections } from './bridges.js';
 import { profileLine, roadProfiles } from './road-height.js';
 import { BUILDING_TILE, ON_ROAD } from '../core/tiles.js';
 import { GLOW_KINDS, GeoB, LOD2_KINDS, LOOKS, ROOF_COLOURS, WALL_COLOURS, lod2Set, meshPart } from './lod2mesh.js';
@@ -93,7 +94,7 @@ export function mapRoads(M) {
   const roads = edges.map((e, i) => {
     const profile = profiles?.get(e);
     const line = profile ? profileLine(e, profile) : e.poly;
-    const pts = line.p.map(({ x, z }, k) => profile ? { x, z, y: heightAt(profile, line.cum[k]) } : { x, z });
+    const pts = line.p.map(({ x, z }, k) => (profile ? { x, z, y: heightAt(profile, line.cum[k]) } : { x, z }));
     const a = nodeAt.get(e.na.id);
     const b = nodeAt.get(e.nb.id);
     const kind = e.kind;
@@ -107,6 +108,7 @@ export function mapRoads(M) {
       pts,
       kind,
       spans: profile && e.levels,
+      sections: profile ? bridgeSections(e, line, pts) : null,
       hw: e.hw,
       sw: e.sw || 0,
       med: e.median ? e.median.sd : 0,
@@ -268,7 +270,9 @@ function hull(points) {
 }
 
 function junctionPatch(buf, node, roads, y, c) {
-  const pts = [{ x: node.x, z: node.z }];
+  const arm = node.arms[0];
+  const line = roads[arm.r].pts;
+  const pts = [{ x: node.x, z: node.z, y: line[arm.end ? line.length - 1 : 0].y || 0 }];
   for (const arm of node.arms) {
     const r = roads[arm.r];
     const t = arm.end === 0 ? r.trimA : r.len - r.trimB;
@@ -484,6 +488,7 @@ export function meshTile(job) {
         worldLamps: job.worldLamps,
       })
     : { props: {}, trees: new Float32Array(0), drives: [] };
+  for (const ri of mine) if (roads[ri].sections) bridgeFaces(G.plain, roads[ri].sections, inTile);
   const meshes = [];
   const shell = new Buf();
   for (const k of LOD2_KINDS) {
@@ -696,6 +701,7 @@ function corners(walk, kerb, kerbV, n, roads) {
         const u = 1 - t;
         out.push({
           x: u * u * p0.x + 2 * u * t * c.x + t * t * p2.x,
+          y: (A.at.y || 0) * u + (B.at.y || 0) * t,
           z: u * u * p0.z + 2 * u * t * c.z + t * t * p2.z,
         });
       }
@@ -707,10 +713,10 @@ function corners(walk, kerb, kerbV, n, roads) {
     band(kerb, inner, edge, ROAD.kerbTop);
     band(walk, edge, outer, ROAD.walkY);
     for (let k2 = 1; k2 < inner.length; k2++) {
-      const a = kerbV.v(inner[k2 - 1].x, -0.02, inner[k2 - 1].z);
-      const b = kerbV.v(inner[k2].x, -0.02, inner[k2].z);
-      const c = kerbV.v(inner[k2].x, ROAD.kerbTop, inner[k2].z);
-      const d = kerbV.v(inner[k2 - 1].x, ROAD.kerbTop, inner[k2 - 1].z);
+      const a = kerbV.v(inner[k2 - 1].x, -0.02 + inner[k2 - 1].y, inner[k2 - 1].z);
+      const b = kerbV.v(inner[k2].x, -0.02 + inner[k2].y, inner[k2].z);
+      const c = kerbV.v(inner[k2].x, ROAD.kerbTop + inner[k2].y, inner[k2].z);
+      const d = kerbV.v(inner[k2 - 1].x, ROAD.kerbTop + inner[k2 - 1].y, inner[k2 - 1].z);
       kerbV.tri(a, b, c);
       kerbV.tri(a, c, d);
     }
@@ -719,10 +725,10 @@ function corners(walk, kerb, kerbV, n, roads) {
 
 function band(buf, A, B, y) {
   for (let k = 1; k < A.length; k++) {
-    const a0 = buf.v(A[k - 1].x, y, A[k - 1].z);
-    const b0 = buf.v(B[k - 1].x, y, B[k - 1].z);
-    const b1 = buf.v(B[k].x, y, B[k].z);
-    const a1 = buf.v(A[k].x, y, A[k].z);
+    const a0 = buf.v(A[k - 1].x, y + (A[k - 1].y || 0), A[k - 1].z);
+    const b0 = buf.v(B[k - 1].x, y + (B[k - 1].y || 0), B[k - 1].z);
+    const b1 = buf.v(B[k].x, y + (B[k].y || 0), B[k].z);
+    const a1 = buf.v(A[k].x, y + (A[k].y || 0), A[k].z);
     buf.tri(a0, b0, b1);
     buf.tri(a0, b1, a1);
   }
