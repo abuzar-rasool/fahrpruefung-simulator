@@ -573,7 +573,7 @@ export function stepVeh(v, dt) {
     v.conn ? Math.min(limitNow(v.conn.in, SIM.env), limitNow(v.conn.out, SIM.env)) : limitNow(e, SIM.env),
   );
   let v0 = v.type === 'bike' ? v.vb : v.siren ? Math.min(ms(e.limit > 60 ? 115 : 68), v.sirenCap) : limit * v.v0f;
-  if (!v.conn) v0 = Math.min(v0, e.vcap || Infinity, curveAhead(v.poly, v.s));
+  if (!v.conn) v0 = Math.min(v0, e.vcap || Infinity, curveAhead(v.poly, v.s, MAP.info.city && v.isGhost ? 1.8 : 2.4));
   if (!v.conn) {
     const n = endNode(e, v.idx);
     const dEnd = v.poly.len - v.s;
@@ -733,12 +733,12 @@ let kerbCheck = null;
 export function setKerbCheck(fn) {
   kerbCheck = fn;
 }
-function curveAhead(poly, s) {
+function curveAhead(poly, s, lat = 2.4) {
   let cap = Infinity;
   for (let d = 0; d <= 48 && s + d < poly.len; d += 4) {
     const turn = Math.abs(poly.turn(s + d - 5, s + d + 5));
     if (turn < 0.05) continue;
-    const vc = Math.sqrt((2.4 * 10) / turn);
+    const vc = Math.sqrt((lat * 10) / turn);
     cap = Math.min(cap, Math.sqrt(vc * vc + 2 * 2.2 * d));
   }
   return cap;
