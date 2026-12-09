@@ -1063,6 +1063,41 @@ function nearOnDir(pts, p) {
   return best;
 }
 
+export function fitHalves(oriented) {
+  const byName = new Map();
+  oriented.forEach((f) => {
+    if (f.ow && f.name && !BIG(f)) (byName.get(f.name) || byName.set(f.name, []).get(f.name)).push(f);
+  });
+  let cut = 0;
+  for (const list of byName.values())
+    for (const f of list) {
+      let n = lanesOne(f);
+      if (n < 2) continue;
+      const L = polyLen(f.pts);
+      let room = 0;
+      let seen = false;
+      for (const t of [0.25, 0.5, 0.75]) {
+        const p = pointAt(f.pts, L * t);
+        let near = Infinity;
+        for (const g of list) {
+          if (g === f) continue;
+          const h = nearOnDir(g.pts, p);
+          if (!h || h.dir.x * p.d.x + h.dir.z * p.d.z > -0.7) continue;
+          near = Math.min(near, h.d);
+        }
+        if (near < Infinity) seen = true;
+        room = Math.max(room, near);
+      }
+      if (!seen || room === Infinity) continue;
+      const other = 4;
+      while (n > 1 && (n * (SIDE_LW[f.kind] || 3.25) + other) / 2 + 0.5 > room) n--;
+      if (n === lanesOne(f)) continue;
+      f.nl = f.ow < 0 ? [f.nl[0], n] : [n, f.nl[1]];
+      cut++;
+    }
+  return cut;
+}
+
 export function medianSides(oriented) {
   const byName = new Map();
   oriented.forEach((f, i) => {
@@ -1129,6 +1164,7 @@ export function cityOut(town, read, region, net, site, lone = []) {
     return nameAt.get(s);
   };
   const oriented = net.edges.map((e) => (e.ow < 0 ? flip(e) : e));
+  fitHalves(oriented);
   const edges = oriented.map((f, i) => [
     ids.get(f.a),
     ids.get(f.b),
