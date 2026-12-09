@@ -1555,6 +1555,7 @@ export function spawnChild(P) {
   const rx = -c.dz * sg;
   const rz = c.dx * sg;
   const p = mkPed(c.x + rx * (e.hw + 1.2), c.z + rz * (e.hw + 1.2));
+  if (MAP.info.city) p.heightEdge = e;
   p.child = true;
   p.len = p.wid = 0.4;
   p.dirX = -rx;
@@ -1584,6 +1585,7 @@ export function spawnBall(P) {
     life: (2 * e.hw + 2) / 2.2,
     onRoad: true,
   });
+  if (MAP.info.city) b.heightEdge = e;
   TR.peds.push(b);
   const k = spawnChild(P);
   k.x = c.x + rx * (e.hw + 1.4);

@@ -1371,12 +1371,11 @@ export function buildWorld(scene) {
   const profiles = roadProfiles(M);
   const batches = Object.values(B);
   const kerbs = Object.values(K);
-  let edgeHeight = null;
   for (const edge of M.edgeList) {
     if (edge.lot) continue;
     const profile = profiles?.get(edge);
     const e = profile ? { ...edge, core: profileLine(edge, profile).slice(edge.trimA, edge.len - edge.trimB) } : edge;
-    edgeHeight = profile ? (x, z) => heightAt(profile, edge.poly.project(x, z).s) : null;
+    const edgeHeight = profile ? (x, z) => heightAt(profile, edge.poly.project(x, z).s) : null;
     if (profiles) for (const batch of batches) batch.height = edgeHeight;
     const kerbJob = (job) => kerbJobs.push([edgeHeight, job]);
     const core = e.core;
@@ -1611,6 +1610,7 @@ export function buildWorld(scene) {
         poles.push({
           x: p.x - p.dz * sd * o,
           z: p.z + p.dx * sd * o,
+          y: profile ? heightAt(profile, e.trimA + q) : 0,
           h: 7.5,
           r: 2.2,
           lamp: Math.atan2(-p.dx * sd, p.dz * sd),
@@ -1810,7 +1810,7 @@ export function buildWorld(scene) {
   }
   W3.train.visible = false;
   scene.add(W3.train);
-  W3.lamps = poles.filter((p) => p.lamp != null).map((p) => ({ x: p.x, z: p.z, h: p.lamp }));
+  W3.lamps = poles.filter((p) => p.lamp != null).map((p) => ({ x: p.x, z: p.z, y: p.y, h: p.lamp }));
   if (LAMP_PROPS) poles.splice(0, poles.length, ...poles.filter((p) => p.lamp == null));
   {
     const heads = new Batch();
@@ -1923,7 +1923,7 @@ export function buildWorld(scene) {
   );
   const d = new THREE.Object3D();
   poles.forEach((p, i) => {
-    d.position.set(p.x, 0, p.z);
+    d.position.set(p.x, p.y || 0, p.z);
     d.scale.set(p.r || 1, p.h, p.r || 1);
     d.updateMatrix();
     poleM.setMatrixAt(i, d.matrix);
@@ -2017,7 +2017,7 @@ export function buildWorld(scene) {
       ribbon(B.walk, sl.slice(0.3, sl.len - 0.3), -c2 + 0.45, c2 - 0.45, 0.145);
     }
   }
-  function addSign(type, x, z, h, size, height, noPole) {
+  function addSign(type, x, z, h, size, height, noPole, baseY = 0) {
     if (PIC_ONLY.test(type) && !SIGN_PICS[type]) return 0;
     const s = signs[type] || (signs[type] = { art: signCanvas(type), q: [] });
     const w = size * (s.art.big ? 1.5 : 1);
@@ -2026,8 +2026,8 @@ export function buildWorld(scene) {
     const tz = Math.sin(h);
     const rx = (-tz * w) / 2;
     const rz = (tx * w) / 2;
-    s.q.push([x - rx, height - hh, z - rz, x + rx, z + rz, height + hh, tx * 0.03, tz * 0.03]);
-    if (!noPole) poles.push({ x: x + tx * 0.05, z: z + tz * 0.05, h: height });
+    s.q.push([x - rx, height + baseY - hh, z - rz, x + rx, z + rz, height + baseY + hh, tx * 0.03, tz * 0.03]);
+    if (!noPole) poles.push({ x: x + tx * 0.05, z: z + tz * 0.05, y: baseY, h: height });
     W3.signLog.push({ type, x, z, h, height, w, pole: !noPole });
     plates.push({ x, z, h, lo: height - hh, hi: height + hh, w });
     return hh * 2;
@@ -2119,13 +2119,15 @@ export function buildWorld(scene) {
       }
       if (k === 4) W3.signStats.blocked++;
     }
+    const profile = profiles?.get(M.edges[e.id]);
+    const baseY = profile ? heightAt(profile, e.poly.project(pos.x, pos.z).s) : 0;
     if (!Array.isArray(type)) {
-      addSign(type, pos.x, pos.z, pos.h, sz, y0);
+      addSign(type, pos.x, pos.z, pos.h, sz, y0, false, baseY);
       plates[plates.length - 1].left = left;
       return;
     }
     parts.forEach((q, k) => {
-      addSign(q.t, pos.x, pos.z, pos.h, sz, q.y, k > 0);
+      addSign(q.t, pos.x, pos.z, pos.h, sz, q.y, k > 0, baseY);
       plates[plates.length - 1].left = left;
     });
   }
@@ -2369,7 +2371,9 @@ export function buildWorld(scene) {
               const x = p.x - p.dz * lat + p.dx * (fwd || 0.6);
               const z = p.z + p.dx * lat + p.dz * (fwd || 0.6);
               const o = new THREE.Group();
-              o.position.set(x, 0, z);
+              const profile = profiles?.get(e);
+              const y = profile ? heightAt(profile, e.poly.project(x, z).s) : 0;
+              o.position.set(x, y, z);
               o.rotation.y = -h;
               const bx = new THREE.Mesh(box, dark);
               bx.position.y = hgt;
@@ -2381,7 +2385,7 @@ export function buildWorld(scene) {
                 o.add(l);
               });
               grp.add(o);
-              poles.push({ x, z, h: hgt - 0.4, r: 1.6 });
+              poles.push({ x, z, y, h: hgt - 0.4, r: 1.6 });
             };
             head(e.hw + 0.9 - lc, 2.9, own);
             if (!main && n.rarr && n.rarr.includes(e.id)) head(e.hw + 0.9 - lc, 4.1, S.R, 'right');
