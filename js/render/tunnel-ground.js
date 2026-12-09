@@ -57,10 +57,9 @@ export function cutGround(polygon, cuts) {
   return parts;
 }
 
-export function cutGroundAreas(g, cuts) {
+export function cutGroundAreas(g, start, cuts) {
   if (!cuts.length) return;
-  const indices = g.idx;
-  g.idx = [];
+  const indices = g.idx.splice(start);
   for (let i = 0; i < indices.length; i += 3) {
     const [a, b, c] = indices.slice(i, i + 3);
     const y = g.pos[3 * a + 1];

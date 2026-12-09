@@ -182,9 +182,10 @@ export function tileDetail(job) {
   );
   const footprintFree = (f) => footprints.every((o) => apart(o, f));
   const Gof = () => G;
+  const groundStart = G.plain.idx.length;
   groundAreas(Gof, ground);
+  if (keys) cutGroundAreas(G.plain, groundStart, tunnelCuts([...keys.roads].map((ri) => roads[ri])));
   groundLines(Gof, ground, (width) => (x, z) => !nearRoad(x, z, width / 2 + 0.15));
-  if (keys) cutGroundAreas(G.plain, tunnelCuts([...keys.roads].map((ri) => roads[ri])));
   const gardenTrees = [];
   realFronts(
     {
