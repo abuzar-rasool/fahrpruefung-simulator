@@ -15,7 +15,7 @@ import { audio, audioInit, audioUpdate, sfx } from '../audio/sound.js';
 import { APP } from '../ui/actions.js';
 import { $ } from '../ui/dom.js';
 import { hudUpdate, showInstr, toast } from '../ui/hud.js';
-import { CAM_FREE, faceGuardStep, obDriveStart, obFrame, obGate, obHud } from '../ui/onboard.js';
+import { faceGuardStep, lookKeysApply, obDriveStart, obFrame, obGate, obHud } from '../ui/onboard.js';
 import { camViewBind, camViewDraw } from '../ui/camview.js';
 import { modeOf } from '../ui/modes.js';
 import { showReport } from '../ui/report.js';
@@ -146,9 +146,9 @@ function boot() {
     return;
   }
   Object.assign(APP, { startDrive: (mode) => obGate(mode, startDrive), recover });
-  INPUT.lookKeys = CAM_FREE;
-  document.documentElement.classList.toggle('camOnly', !CAM_FREE);
   loadOpt();
+  INPUT.lookKeys = false;
+  lookKeysApply();
   analyticsInit();
   bindOptions();
   camViewBind(saveOpt);
