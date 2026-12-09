@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { MAP, REAL_TOWNS, TOWN_STYLES, buildMap, pinTown, realTown } from '../../js/core/map.js';
+import { MAP, REAL_TOWNS, TOWN_STYLES, buildMap, defaultToCity, pinTown, realTown } from '../../js/core/map.js';
 import { SIM } from '../../js/core/state.js';
 import { startSimDrive } from '../../js/sim/drive.js';
-import { CITY_PICK, TOWN_LINES, townNeedsBuild, townPending } from '../../js/ui/seedui.js';
+import { CITY_PICK, MENU_TOWNS, TOWN_LINES, townNeedsBuild, townPending } from '../../js/ui/seedui.js';
 
 const built = (builtTown, builtStyle) => ({ builtTown, builtStyle, wantNew: false });
 
@@ -127,4 +127,38 @@ test('the loading screen names the same town styles as the game', () => {
   for (const [id, s] of Object.entries(TOWN_STYLES)) assert.equal(styles[id], `['${s.de}', '${s.en}']`, id);
   for (const id of Object.keys(TOWN_STYLES))
     assert.ok(existsSync(new URL('../../public/brand/town-' + id + '.jpg', import.meta.url)), id);
+});
+
+test('the town menu shows only the whole city of Offenbach', () => {
+  assert.deepEqual(MENU_TOWNS, [CITY_PICK]);
+});
+
+test('a plain address and a saved older choice both start in the whole city', () => {
+  for (const saved of [
+    { town: 'auto', city: false },
+    { town: 'hanau', city: false },
+    { town: 'offenbach', city: false },
+  ]) {
+    const opt = { ...saved, townStyle: 'dorf' };
+    defaultToCity('', opt);
+    pinTown('', opt);
+    assert.equal(MAP.town, 'offenbach');
+    assert.equal(MAP.city, true);
+    assert.equal(MAP.cityOnly, false, 'the full exam with the A 3');
+  }
+});
+
+test('old addresses keep their town for testing', () => {
+  for (const [search, town, city] of [
+    ['?town=hanau', 'hanau', false],
+    ['?town=offenbach', 'offenbach', false],
+    ['?seed=5', 'auto', false],
+  ]) {
+    const opt = { town: 'offenbach', city: true, townStyle: 'auto' };
+    defaultToCity(search, opt);
+    assert.equal(opt.town, 'offenbach', search + ' leaves the saved choice alone');
+    pinTown(search, opt);
+    assert.equal(MAP.town, town, search);
+    assert.equal(MAP.city, city, search);
+  }
 });

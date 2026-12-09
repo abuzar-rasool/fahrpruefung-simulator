@@ -16,6 +16,7 @@ export const TOWN_LINES = {
   [CITY_TOWN + '-city']: ['Alle Straßen, echte Gebäude', 'Every street, real buildings'],
 };
 export const CITY_PICK = CITY_TOWN + '-city';
+export const MENU_TOWNS = [CITY_PICK];
 const OSM_LINK = '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
 const OSM = bi(
   'Kartendaten © ' + OSM_LINK + '-Mitwirkende, ODbL · 3D-Gebäudemodelle LoD2: HVBG Hessen, dl-de/zero-2.0, bearbeitet',
@@ -169,14 +170,8 @@ function townPick(key) {
 }
 
 function townCards() {
-  const generated = ['auto', ...Object.keys(TOWN_STYLES)];
-  const real = REAL_TOWNS.map((t) => t.id).concat(CITY_PICK);
   $('townGrid').innerHTML =
-    generated.map(townCard).join('') +
-    '<p class="townGroup">' +
-    bi('Echte Städte, nachgebaut', 'Real towns, recreated') +
-    '</p>' +
-    real.map(townCard).join('') +
+    MENU_TOWNS.map(townCard).join('') +
     '<p class="townOsm">' +
     bi(
       'Straßen, Ampeln und Tempolimits wie in echt. Häuser und Läden sind erfunden. ',

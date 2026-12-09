@@ -14,28 +14,33 @@ test('the menu loads with no errors and no missing files', ONE_TEST, async () =>
   await g.page.context().close();
 });
 
-test('every mode starts and runs: exam, practice, free driving, demonstration', ONE_TEST, async () => {
-  const g = await game();
-  for (const mode of ['exam', 'train', 'free', 'demo']) {
-    const r = await g.page.evaluate((m) => {
-      startDrive(m);
-      for (let i = 0; i < 60 * 20 && SIM.state === 'drive'; i++) step(DT);
-      return { state: SIM.state, t: EX.t };
-    }, mode);
-    await g.page.waitForTimeout(300);
-    assert.equal(r.state, 'drive', mode);
-    assert.ok(r.t > 19, mode);
-    await g.page.evaluate(() => toMenu());
-  }
-  assert.deepEqual(g.errors, []);
-  await g.page.context().close();
-});
+test(
+  'every mode starts and runs in the whole city: exam, practice, free driving, demonstration',
+  ONE_TEST,
+  async () => {
+    const g = await game('?nointro');
+    for (const mode of ['exam', 'train', 'free', 'demo']) {
+      const r = await g.page.evaluate((m) => {
+        startDrive(m);
+        for (let i = 0; i < 60 * 20 && SIM.state === 'drive'; i++) step(DT);
+        return { state: SIM.state, t: EX.t, city: MAP.city };
+      }, mode);
+      await g.page.waitForTimeout(300);
+      assert.equal(r.state, 'drive', mode);
+      assert.equal(r.city, true, mode);
+      assert.ok(r.t > 19, mode);
+      await g.page.evaluate(() => toMenu());
+    }
+    assert.deepEqual(g.errors, []);
+    await g.page.context().close();
+  },
+);
 
 test(
   'signs: the official drawings are used, and almost no sign hides another one from the driver',
   ONE_TEST,
   async () => {
-    const g = await game();
+    const g = await game('?nointro&seed=7');
     const st = await g.page.evaluate(() => W3.signStats);
     assert.ok(st.real >= 35, `only ${st.real} of ${st.kinds} kinds of sign use the official drawing`);
     assert.ok(st.blocked <= 6, `${st.blocked} sign posts still hide another sign`);
