@@ -1355,6 +1355,20 @@ export function buildWorld(scene) {
   const poles = [];
   W3.poles = poles;
   const plates = [];
+  const plateGrid = new Map();
+  const PLATE_CELL = 40;
+  const plateCell = (x, z) => Math.floor(x / PLATE_CELL) + ',' + Math.floor(z / PLATE_CELL);
+  const platesNear = (x, z) => {
+    const out = [];
+    const i = Math.floor(x / PLATE_CELL);
+    const j = Math.floor(z / PLATE_CELL);
+    for (let di = -1; di <= 1; di++)
+      for (let dj = -1; dj <= 1; dj++) {
+        const cell = plateGrid.get(i + di + ',' + (j + dj));
+        if (cell) for (const q of cell) out.push(q);
+      }
+    return out;
+  };
   W3.signLog = [];
   W3.signStats = { moved: 0, blocked: 0 };
   const B2 = { ballast: new Batch(), steel: new Batch() };
@@ -2009,7 +2023,12 @@ export function buildWorld(scene) {
     s.q.push([x - rx, height - hh, z - rz, x + rx, z + rz, height + hh, tx * 0.03, tz * 0.03]);
     if (!noPole) poles.push({ x: x + tx * 0.05, z: z + tz * 0.05, h: height });
     W3.signLog.push({ type, x, z, h, height, w, pole: !noPole });
-    plates.push({ x, z, h, lo: height - hh, hi: height + hh, w });
+    const plate = { x, z, h, lo: height - hh, hi: height + hh, w };
+    plates.push(plate);
+    const key = plateCell(x, z);
+    const cell = plateGrid.get(key);
+    if (cell) cell.push(plate);
+    else plateGrid.set(key, [plate]);
     return hh * 2;
   }
   function signView(A, B) {
@@ -2093,7 +2112,7 @@ export function buildWorld(scene) {
         left,
       }));
       const hid = posters.some((B) => Math.hypot(B.x - pos.x, B.z - pos.z) < 1.5 || mine.some((A) => !signView(A, B)));
-      if (!hid && !plates.some((B) => mine.some((A) => !signView(A, B) || !signView(B, A)))) {
+      if (!hid && !platesNear(pos.x, pos.z).some((B) => mine.some((A) => !signView(A, B) || !signView(B, A)))) {
         if (k) W3.signStats.moved++;
         break;
       }
