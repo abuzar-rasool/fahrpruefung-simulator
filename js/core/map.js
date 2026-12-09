@@ -808,17 +808,17 @@ function realLayout(T, seed, h) {
   {
     const sides = [];
     for (const n of Object.values(M.nodes)) {
-      if (n.type !== 'prio' || n.signed || !inc(n.id).some((o) => o.kind === 'main') || !inc(n.id).every(inRegion))
-        continue;
+      const was = n.guess || n;
+      if (was.type !== 'prio' || !inc(n.id).some((o) => o.kind === 'main') || !inc(n.id).every(inRegion)) continue;
       for (const e of inc(n.id))
-        if (!n.prio.includes(e.id) && e.kind === 'zone' && !e.dead && !(e.oneway && e.a === n.id)) sides.push([n, e]);
+        if (!was.prio.includes(e.id) && e.kind === 'zone' && !e.dead && !(e.oneway && e.a === n.id)) sides.push([n, e]);
     }
     const picks = [];
     for (let i = 0; i < sides.length && picks.length < 2; i++) {
       const q = sides[Math.floor(R() * sides.length)];
       if (!picks.includes(q)) picks.push(q);
     }
-    for (const [n, e] of picks) n.stop = (n.stop || []).concat([e.id]);
+    for (const [n, e] of picks) if (!n.signed) n.stop = (n.stop || []).concat([e.id]);
   }
   for (const e of M.edgeList) if (e.sw) e.pk = e.kind === 'zone' ? rr(0.12, 0.7) : rr(0.1, 0.4);
   M.style = styleChoice() in TOWN_STYLES ? styleChoice() : T.style;
@@ -994,6 +994,13 @@ function realSigns(S, inc) {
     let pair = null;
     if (major.some((id) => minor.includes(id)) || major.length > 2 || rest.length < 2) pair = null;
     else if (major.length === 2) pair = major;
+    else if (
+      major.length === 1 &&
+      n.type === 'prio' &&
+      n.prio.includes(major[0]) &&
+      n.prio.every((id) => rest.some((e) => e.id === id))
+    )
+      pair = n.prio.slice();
     else if (major.length === 1) {
       const d = armDir(n, M.edges[major[0]]);
       const other = rest
