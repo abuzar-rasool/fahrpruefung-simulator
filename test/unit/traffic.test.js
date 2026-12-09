@@ -464,3 +464,33 @@ test('traffic light: a waiting left-turner does not clear on amber while the lea
   TR.player = null;
   TR.veh = [];
 });
+
+test('a car coming down from a bridge brakes for a learner standing just past the bridge end', () => {
+  emptyTraffic(7);
+  const e = MAP.edgeList.find(
+    (x) => !x.narrow && x.rail == null && !x.bus && x.zebra == null && x.lane[0].len > 160 && !x.levels,
+  );
+  if (!e) throw new Error('no long street found');
+  const ls = 120;
+  e.levels = [[0, e.trimA + ls - 6, 1]];
+  try {
+    const w = mkVeh('car');
+    Object.assign(w, { aggr: false, len: 4.5, wid: 1.8, v0f: 1, T: 1.3 });
+    placeOnLane(w, e, 0, ls - 45);
+    w.v = 12.5;
+    assert.equal(w.lv, 1, 'the car starts on the bridge');
+    TR.veh = [w];
+    TR.player = Object.assign(learnerOnLane(e, ls, 0), { lv: 0 });
+    let least = 1e9;
+    for (let i = 0; i < 60 * 8; i++) {
+      navInfo(w);
+      stepVeh(w, DT);
+      least = Math.min(least, ls - w.s - (w.len + 4.3) / 2);
+    }
+    assert.ok(least > 1, 'the car came within ' + least.toFixed(1) + ' m of the learner');
+  } finally {
+    delete e.levels;
+    TR.veh = [];
+    TR.player = null;
+  }
+});

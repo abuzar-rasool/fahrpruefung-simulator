@@ -166,14 +166,21 @@ const LS = {
   z: new Float32Array(64),
   d: new Float32Array(64),
   h: new Float32Array(64),
+  l: new Int8Array(64),
   reach: 0,
 };
+function laneLevel(e, idx, s) {
+  if (!e || !e.levels) return 0;
+  return levelAt(e, idx === 0 ? e.trimA + s : e.len - e.trimB - s);
+}
 function pathAhead(v) {
   let n = 0;
   let d = 0;
   let poly = v.poly;
   let s = v.s + v.len / 2;
   let stage = 0;
+  let le = v.conn ? null : v.e;
+  let li = v.idx;
   const range = clamp(v.v * 3 + 12, 14, 80);
   LS.reach = range + v.len / 2 + 1.5 + 2 * Math.abs(v.lo || 0);
   while (d < range && n < 64) {
@@ -183,13 +190,18 @@ function pathAhead(v) {
       if (stage === 0) {
         if (v.conn) {
           np = (v.aheadFor === v.conn && v.ahead) || laneOf(v, v.conn.out, v.conn.outIdx);
+          le = v.conn.out;
+          li = v.conn.outIdx;
           stage = 2;
         } else if (v.next) {
           np = v.next.poly;
+          le = null;
           stage = 1;
         }
       } else if (stage === 1) {
         np = (v.aheadFor === v.next && v.ahead) || laneOf(v, v.next.out, v.next.outIdx);
+        le = v.next.out;
+        li = v.next.outIdx;
         stage = 2;
       }
       if (!np) break;
@@ -202,6 +214,7 @@ function pathAhead(v) {
     LS.z[n] = p.z - p.dx * lo;
     LS.d[n] = d;
     LS.h[n] = Math.atan2(p.dz, p.dx);
+    LS.l[n] = laneLevel(le, li, s);
     n++;
     s += 1.5;
     d += 1.5;
@@ -210,7 +223,7 @@ function pathAhead(v) {
 }
 const LEAD = { gap: 1e9, lv: 0, w: null };
 function leadCheck(v, W, n) {
-  if ((W.lv || 0) !== (v.lv || 0)) return;
+  const wl = W.lv || 0;
   const dx = W.x - v.x;
   const dz = W.z - v.z;
   const r = (v.wid + W.wid) / 2 + 0.25;
@@ -226,6 +239,7 @@ function leadCheck(v, W, n) {
       const px = W.x + cx * hl * o - LS.x[k];
       const pz = W.z + cz * hl * o - LS.z[k];
       if (px * px + pz * pz < r2) {
+        if (wl !== LS.l[k] && wl !== LS.l[Math.max(0, k - 1)] && wl !== LS.l[Math.min(n - 1, k + 1)]) break;
         const g = Math.max(0, LS.d[k] - W.wid / 2 - 0.3);
         if (g < LEAD.gap) {
           LEAD.gap = g;
@@ -405,9 +419,15 @@ const PAIR_CLEAR = 3;
 const pairHeld = (c) =>
   !!c.out.pairLink && sigState(endNode(c.out, c.outIdx), c.out.id, TR.time + PAIR_CLEAR, 'straight') !== 'g';
 
+const SHORT_EXIT = 30;
+function redBeyond(c) {
+  const n = endNode(c.out, c.outIdx);
+  if (n.type !== 'light' || c.out.lane[c.outIdx].len > SHORT_EXIT) return false;
+  return sigState(n, c.out.id, TR.time + PAIR_CLEAR, 'straight') !== 'g';
+}
 export function exitRoom(c, v) {
   const ln = c.out.lane[c.outIdx];
-  const held = pairHeld(c);
+  const held = pairHeld(c) || (MAP.info.city && redBeyond(c));
   let room = 1e9;
   for (const W of TR.veh) if (W !== v) room = Math.min(room, exitRoomFrom(c, W, ln, held));
   const P = TR.player;
@@ -601,6 +621,22 @@ export function mustWait(v, n, c, front, dt, room = true) {
   return 0;
 }
 
+const JUNCTION_LOOK = 120;
+function junctionAfterNext(v) {
+  const c1 = v.conn || v.next;
+  const c2 = v.isGhost ? v.yc : v.after && v.after.c;
+  if (!c1 || !c2 || c2.in !== c1.out || c2.node !== endNode(c1.out, c1.outIdx)) return Infinity;
+  const e2 = c1.out;
+  const lane = laneOf(v, e2, c1.outIdx);
+  const d = v.poly.len - v.s + (v.conn ? 0 : c1.poly.len) + lane.len - v.len / 2;
+  if (d > JUNCTION_LOOK) return Infinity;
+  const n2 = c2.node;
+  let cap = Infinity;
+  if (isFinite(c2.vmax)) cap = Math.sqrt(c2.vmax * c2.vmax + 3 * Math.max(0, d));
+  const yields = n2.type === 'rvl' || n2.type === 'roundabout' || (n2.type === 'prio' && !n2.prio.includes(e2.id));
+  if (yields) cap = Math.min(cap, Math.sqrt(30 + 3 * Math.max(0, d)));
+  return cap;
+}
 export function stepVeh(v, dt) {
   if (v.jamHold && holdQueueHead(v)) return;
   const e = v.e;
@@ -620,6 +656,7 @@ export function stepVeh(v, dt) {
   );
   let v0 = v.type === 'bike' ? v.vb : v.siren ? Math.min(ms(e.limit > 60 ? 115 : 68), v.sirenCap) : limit * v.v0f;
   if (!v.conn) v0 = Math.min(v0, e.vcap || Infinity, curveAhead(v.poly, v.s, MAP.info.city && v.isGhost ? 1.8 : 2.4));
+  if (MAP.info.city && v.type !== 'bike') v0 = Math.min(v0, junctionAfterNext(v));
   if (!v.conn) {
     const n = endNode(e, v.idx);
     const dEnd = v.poly.len - v.s;

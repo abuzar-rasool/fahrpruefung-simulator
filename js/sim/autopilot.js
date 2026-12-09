@@ -2,7 +2,7 @@ import { clamp, hyp, ms, wrapPi } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { MAP, START } from '../core/map.js';
 import { CW } from '../core/carriageway.js';
-import { TR, edgeS, endNode, idm, laneOf, mkVeh, navInfo, placeOnLane, stepVeh } from './traffic.js';
+import { TR, edgeS, endNode, idm, laneIndex, laneOf, mkVeh, navInfo, placeOnLane, stepVeh } from './traffic.js';
 import { EX, connFor, doorTip, emergencyStopCommanded, exLook, parkPose, signalWait, straightOn } from './examiner.js';
 import { CAR, WHEEL_MAX } from './player.js';
 import { reverseSteer } from './basictasks.js';
@@ -89,6 +89,13 @@ export function apGaze(dt) {
 function stillStraight(poly, s) {
   return Math.abs(poly.turn(0, Math.min(poly.len, s + 6))) < 0.35;
 }
+function planConn(c) {
+  const n = endNode(c.out, c.outIdx);
+  const st = EX.plan.slice(0, 4).find((s) => s.node === n.id && !s.ab);
+  if (!st) return null;
+  const after = EX.plan[EX.plan.indexOf(st) + 1];
+  return connFor(n, c.out, st.out, after ? after.out : null) || null;
+}
 function apRoute(g) {
   const n = endNode(g.e, g.idx);
   const st = EX.plan.slice(0, 3).find((s) => s.node === n.id && !s.ab);
@@ -102,6 +109,7 @@ function apRoute(g) {
   const T = EX.task;
   if (T && T.corner && !T.passed && g.e === T.I.A && g.idx === T.I.ai) g.next = T.I.approach;
   if (!g.conn) g.poly = (g.next && (g.next.appr || g.next.lead)) || laneOf(g, g.e, g.idx);
+  g.yc = MAP.info.city && g.next ? planConn(g.next) : null;
 }
 function apAhead(g) {
   g.ahead = null;
@@ -109,11 +117,9 @@ function apAhead(g) {
   if (!MAP.info.city) return;
   const c = g.conn;
   g.aheadFor = c;
-  const n = endNode(c.out, c.outIdx);
-  const st = EX.plan.slice(0, 4).find((s) => s.node === n.id && !s.ab);
-  if (!st) return;
-  const after = EX.plan[EX.plan.indexOf(st) + 1];
-  const nc = connFor(n, c.out, st.out, after ? after.out : null);
+  const nc = planConn(c);
+  g.yc = nc;
+  if (!nc) return;
   g.ahead = (nc && (nc.appr || nc.lead)) || null;
   g.aheadLead = !!(nc && !nc.appr && nc.lead && nc.lead.len < 80);
 }
@@ -269,6 +275,7 @@ export function apStep(dt, P) {
     const lc = laneShift(g, P);
     off += lc;
     if (Math.abs(lc) > 0.3) ind = lc > 0 ? -1 : 1;
+    else if (!AP.lc) ind = laneDrift(g, P, ind);
   }
   const p = g.poly.at(g.s);
   const ca = g.poly.at(g.s - 1.2);
@@ -286,6 +293,45 @@ export function apStep(dt, P) {
   P.h = h;
   P.v = g.v;
   P.ind = ind;
+}
+const DRIFT = { step: 2, look: 3.5, sh: 1.6 };
+const multiLane = (e, idx) => !!(e.lanes && e.lanes[idx] && e.lanes[idx].length > 1);
+function laneAt(e, idx, x, z, prev) {
+  const pr = e.poly.project(x, z);
+  return laneIndex(e, idx, idx === 0 ? pr.d : -pr.d, prev);
+}
+function driftOn(e, idx, poly, s, d, ln, reach, fresh = false) {
+  if (!multiLane(e, idx)) return null;
+  for (; d <= reach && s <= poly.len; s += DRIFT.step, d += DRIFT.step) {
+    const p = poly.at(s);
+    const k = laneAt(e, idx, p.x, p.z, ln);
+    if (ln == null || fresh) ln = k;
+    else if (k !== ln) return { side: k > ln ? -1 : 1, d };
+    fresh = false;
+  }
+  return null;
+}
+function driftAhead(g, P) {
+  const reach = g.v * DRIFT.look + 10;
+  if (g.conn) {
+    const c = g.conn;
+    const poly = (g.aheadFor === c && g.ahead) || laneOf(g, c.out, c.outIdx);
+    return driftOn(c.out, c.outIdx, poly, 0, g.poly.len - g.s, P.ln, reach, P.e !== c.out);
+  }
+  const ln = P.e === g.e && P.dir === g.idx ? P.ln : null;
+  const here = driftOn(g.e, g.idx, g.poly, g.s, 0, ln, reach);
+  const c = g.next;
+  if (here || !c || c.node.type !== 'pass') return here;
+  const poly = (g.yc && g.yc.in === c.out && (g.yc.appr || g.yc.lead)) || laneOf(g, c.out, c.outIdx);
+  return driftOn(c.out, c.outIdx, poly, 0, g.poly.len - g.s + c.poly.len, P.ln, reach, true);
+}
+function laneDrift(g, P, ind) {
+  const q = driftAhead(g, P);
+  if (!q) return ind;
+  if (ind && ind !== q.side && q.d > g.v * 2 + 6) return ind;
+  exLook('mirror');
+  if (q.d < g.v * DRIFT.sh + 4) exLook(q.side < 0 ? 'shL' : 'shR');
+  return q.side;
 }
 function laneShift(g, P) {
   const was = AP.lastPoly;
