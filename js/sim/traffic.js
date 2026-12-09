@@ -644,9 +644,10 @@ export function stepVeh(v, dt) {
     }
     if (e.zebra != null && v.type !== 'bike') {
       const zs = v.idx === 0 ? e.zebra - e.trimA : e.len - e.trimB - e.zebra;
-      const cityGhost = MAP.info.city && v.isGhost;
-      const g = zs - (cityGhost ? 5 : 3.5) - v.s - v.len / 2;
-      if (g > (cityGhost ? -4.5 : -1.5) && zebraBusy(e)) stopGap = Math.min(stopGap, Math.max(g, 0));
+      const city = MAP.info.city && v.isGhost;
+      const g = zs - (city ? 5 : 3.5) - v.s - v.len / 2;
+      const ahead = city ? zs - 2.5 - v.s - v.len / 2 > -0.5 : g > -1.5;
+      if (ahead && zebraBusy(e)) stopGap = Math.min(stopGap, Math.max(g, 0));
     }
     if (v.type !== 'bike' && v.waiting) stopGap = Math.min(stopGap, turnCrossGap(v, e));
     else if (v.isGhost) {
