@@ -96,6 +96,44 @@ window.BOT = {
     }
     return turn;
   },
+  laneHold(pl, pr) {
+    const was = this.lastE === P.e && this.lastDir === P.dir ? this.lastPl : null;
+    this.lastPl = pl;
+    this.lastE = P.e;
+    this.lastDir = P.dir;
+    if (!MAP.info.city || P.jx || !P.e) {
+      this.lc = null;
+      return 0;
+    }
+    if (was && was !== pl && Math.abs(pr.d) > 1) {
+      const tl = P.e.tl && P.e.tl[P.dir];
+      const rem = Math.max(12, pl.len - pr.s - (tl ? tl.len + tl.taper : 0) - 4);
+      const hold = Math.min(Math.max(P.v * 1.8, 7), rem * 0.35);
+      this.lc = { d: pr.d, s0: pr.s, hold, move: Math.min(Math.max(P.v * 2.6, 12), rem - hold) };
+    }
+    if (this.lc && pr.s - this.lc.s0 > this.lc.hold + this.lc.move) this.lc = null;
+    return this.laneHoldAt(pr.s);
+  },
+  laneHoldAt(s) {
+    const L = this.lc;
+    if (!L) return 0;
+    const t = clamp((s - L.s0 - L.hold) / L.move, 0, 1);
+    return L.d * (1 - t * t * (3 - 2 * t));
+  },
+  laneAhead(pl, pr, off) {
+    const e = P.e;
+    if (!MAP.info.city || P.jx || !e || !e.lanes || !e.lanes[P.dir] || e.lanes[P.dir].length < 2) return null;
+    const reach = P.v * 3.5 + 12;
+    let ln = P.ln;
+    for (let d = 0; d <= reach && pr.s + d <= pl.len; d += 2) {
+      const q = pl.at(pr.s + d);
+      const g = e.poly.project(q.x, q.z);
+      const k = laneIndex(e, P.dir, (P.dir === 0 ? g.d : -g.d) + (d ? this.laneHoldAt(pr.s + d) : off), ln);
+      if (k !== ln) return { side: k > ln ? -1 : 1, d };
+      ln = k;
+    }
+    return null;
+  },
   kerbAway() {
     if (!P.e || (!P.e.town && !P.jx)) return 0;
     const { wheels } = kerbContact(P, EX.task && EX.task.corner ? EX.task.I.n : null);
@@ -112,7 +150,9 @@ window.BOT = {
       const b = at(s0 + d + 4);
       const turn = Math.abs(wrapPi(Math.atan2(b.dz, b.dx) - Math.atan2(a.dz, a.dx)));
       if (turn < 0.06) continue;
-      const vc = Math.max(ms(12), Math.sqrt((2.6 * 8) / turn));
+      const vc = MAP.info.city
+        ? Math.max(ms(8), Math.sqrt((1.6 * 8) / turn))
+        : Math.max(ms(12), Math.sqrt((2.6 * 8) / turn));
       cap = Math.min(cap, Math.sqrt(vc * vc + 2 * 1.6 * Math.max(0, d - 4)));
     }
     return cap;
@@ -286,6 +326,8 @@ window.BOT = {
         if (!P.jx && P.e?.town) B.returningFromAutobahn = false;
         const [pl, nx] = pp;
         const pr = pl.project(P.x, P.z);
+        const lcOff = this.laneHold(pl, pr);
+        const lcQ = this.laneAhead(pl, pr, lcOff);
         const sir = TR.siren && !TR.siren.dead && EX.sir && !EX.sir.done && !B.wrong.siren;
         const offR =
           B.wrong.keepright &&
@@ -299,20 +341,24 @@ window.BOT = {
             : sir && P.e && !P.e.zone
               ? Math.min(0.45, P.e.lw / 2 - 1.1)
               : 0;
-        const inJ = P.jx || P.apDist < 6 || (EX.lastExit && EX.t - EX.lastExit.t < 1.5);
+        const inJ =
+          P.jx ||
+          (P.apDist < 6 && !(MAP.info.city && P.apNode && P.apNode.type === 'pass')) ||
+          (EX.lastExit && EX.t - EX.lastExit.t < 1.5);
         const bendy = !inJ && this.turnWithin(pl, nx, pr.s, 12) > 0.2;
-        let la = pr.s + (inJ || bendy ? 2.5 + P.v * 0.45 : 4 + P.v * 0.7);
+        let la = pr.s + (inJ ? 2.5 + P.v * 0.45 : bendy ? 1.5 + P.v * 0.3 : 4 + P.v * 0.7);
         let q;
         if (la > pl.len && nx) q = nx.at(Math.min(la - pl.len, nx.len));
         else q = pl.at(Math.min(la, pl.len));
         const rx = P.x - Math.cos(P.h) * CAR.cRear;
         const rz = P.z - Math.sin(P.h) * CAR.cRear;
-        const qx = q.x - q.dz * offR;
-        const qz = q.z + q.dx * offR;
+        const qOff = offR + this.laneHoldAt(la);
+        const qx = q.x - q.dz * qOff;
+        const qz = q.z + q.dx * qOff;
         const dx = qx - rx;
         const dz = qz - rz;
         const ang = wrapPi(Math.atan2(dz, dx) - P.h);
-        const sideErr = pr.d - offR;
+        const sideErr = pr.d - offR - lcOff;
         const drift = EX.started && !inJ && P.e && P.e.town && Math.abs(sideErr) < 0.9 ? sideErr * 2 : 0;
         const want = clamp(
           Math.atan((2 * CAR.L * Math.sin(ang)) / Math.hypot(dx, dz)) * CAR.ratio - drift + this.kerbAway(),
@@ -332,7 +378,8 @@ window.BOT = {
           ms(Math.min(EX.limitNow, 100)) * (B.speedK || 0.9),
           P.e && P.e.vcap && !P.jx ? (P.e.id === 'r1' && P.es > 135 ? ms(72) : P.e.vcap) : 99,
         );
-        if (!P.jx) vt = Math.min(vt, this.bendCap(pl, nx, pr.s));
+        if (!P.jx || MAP.info.city) vt = Math.min(vt, this.bendCap(pl, nx, pr.s));
+        if (lcQ) vt = Math.min(vt, ms(30));
         const st = this.step0();
         const n = P.apNode;
         const d = P.apDist + (B.wrong.stopline && P.apNode && P.apNode.stop.includes(P.e.id) ? 1.7 : 0);
@@ -551,7 +598,12 @@ window.BOT = {
             if (W2.shPreInd && P.ind !== w && !B.shPre) {
               exLook(w < 0 ? 'shL' : 'shR');
               B.shPre = true;
-            } else if (P.ind !== w && !W2.ind && !signalWait(P.e, P.dir, P.loc.s, d, turnAhead.turn)) {
+            } else if (
+              P.ind !== w &&
+              !W2.ind &&
+              !(lcQ && lcQ.side !== w) &&
+              !signalWait(P.e, P.dir, P.loc.s, d, turnAhead.turn)
+            ) {
               playerAction(w < 0 ? 'indL' : 'indR');
               B.shPre = false;
             }
@@ -578,6 +630,11 @@ window.BOT = {
             exLook('mirror');
             if (P.ind !== 1) playerAction('indR');
           }
+          if (lcQ && EX.started && !B.wrong.lc) {
+            exLook('mirror');
+            if (P.ind !== lcQ.side) playerAction(lcQ.side < 0 ? 'indL' : 'indR');
+            if (lcQ.d < P.v * 1.6 + 4) exLook(lcQ.side < 0 ? 'shL' : 'shR');
+          }
           const cornerInd = T && T.corner && P.e === T.I.B && P.dir === T.I.iB && !this.ck;
           const narrowInd = P.e && P.e.narrow && P.dir === (P.e.narrow.side < 0 ? 1 : 0) && P.ind === -1;
           if (
@@ -585,6 +642,7 @@ window.BOT = {
             P.ind &&
             !B.wrong.indon &&
             !turnAhead &&
+            !lcQ &&
             !P.jx &&
             !narrowInd &&
             !(T && T.type === 'park') &&

@@ -208,7 +208,7 @@ Lower layers never import higher ones. When they need to reach up, they use one 
 |---|---|---|
 | `npm test` | Logic: town generator and route, right of way and signals, examiner rules, traffic, car physics, head tracking (virtual head), 3 full demo exams | `test/unit/`, `test/integration/` |
 | `npm run test:e2e` | The real page in headless Chrome: modes, report, smooth demo, privacy, security | `test/e2e/` |
-| `npm run test:bot` | The test bot drives 10 full exams in the page | `tools/botdrive.js`, `tools/testbot.js` |
+| `npm run test:bot` | The test bot drives 10 exams in the whole city of Offenbach in the page (`BOT_ROUTE=exam` for the full exam route, `BOT_TOWN=auto` for a generated town) | `tools/botdrive.js`, `tools/testbot.js` |
 | `npm run fidelity` | How close the whole city of Offenbach is to OSM and the LoD2 buildings; `npm test` fails when a number gets worse | `tools/fidelity.js`, `test/fidelity/` |
 | `npm run test:city` | Three demonstration exams in the whole city drive exactly as stored (pose every second, every fault) | `tools/fingerprint.js`, `test/fingerprints/city-drives.json` |
 | `npm run test:bot:traps` | The test bot follows the examiner into a closed road and must get the test-ending fault | `tools/botdrive.js`, `tools/testbot.js` |
