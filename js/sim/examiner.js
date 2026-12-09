@@ -38,7 +38,7 @@ import {
   spawnZebraPed,
 } from './traffic.js';
 import { TYRE, driveEntry, kerbState } from './kerb.js';
-import { driveDepth, onYard } from '../core/kerbs.js';
+import { driveAt, driveDepth, drivesAhead, onYard } from '../core/kerbs.js';
 
 export const OBST = [];
 export const EX = { onSay: null, onFault: null, onFinish: null };
@@ -133,6 +133,9 @@ export function exInit(mode, P) {
     tlPrev: undefined,
     trigNode: undefined,
     zebraTurnE: undefined,
+    prep: null,
+    indEarly: null,
+    turnExitT: 0,
   });
   jamInit(mode, EX.plan);
 }
@@ -197,6 +200,18 @@ function exCrash(code, de, en) {
   exFault(code, 3, 'VB', de, en, 3);
   EX.crash = { de, en };
 }
+export const IND_TIME = { late: 3, lateRun: 25, fairT: 4, fairRun: 30, early: 30, held: 1.5, wrongSide: 1 };
+export const TURN_PREP = {
+  window: 30,
+  end: 3,
+  minRun: 12,
+  share: 0.5,
+  hugR: 0.25,
+  minR: 0.25,
+  overL: 0.1,
+  minL: 0.35,
+  near: 25,
+};
 export const LOOK_WIN = {
   shBefore: 4,
   shRollBefore: 7,
@@ -741,6 +756,10 @@ function onEnter(ev) {
   const atLane = EX.lnAt && EX.lnAt.node === n ? EX.lnAt : null;
   jx.ln = atLane ? atLane.ln : 0;
   jx.lnN = atLane ? atLane.n : 1;
+  jx.indRun = P.ind ? EX.dist - odoAt(EX.indSince) : 0;
+  jx.fair = { t: EX.t - EX.turnExitT, run: EX.dist - odoAt(EX.turnExitT) };
+  jx.prep = EX.prep && EX.prep.node === n && EX.prep.e === e ? EX.prep : null;
+  EX.prep = null;
   if (n.type === 'pass' || !arm.canIn) return;
   const v = kmh(P.v);
   if (n.type === 'light') {
@@ -972,7 +991,16 @@ function onExit(ev) {
     const tEnd = (jx.turnT || EX.t) + 0.4;
     if (jx.ind !== side) {
       const late = EX.indLast[side < 0 ? 0 : 1] > jx.tE - 0.1;
-      if (!late && n.bend && c.pturn === 'follow')
+      if (jx.ind === -side && jx.indDur >= IND_TIME.wrongSide && !trapChoice)
+        exFault(
+          'indside',
+          2,
+          'KO',
+          'Irreführende Fahrtrichtungsanzeige: nach ' + sideDe(-side) + ' geblinkt, aber nach ' + de + ' abgebogen',
+          'Indicated ' + sideEn(-side) + ' but turned ' + en,
+          2,
+        );
+      else if (!late && n.bend && c.pturn === 'follow')
         exFault(
           'ind',
           2,
@@ -993,8 +1021,18 @@ function onExit(ev) {
           'Turned ' + en + ' without indicating',
           2,
         );
-    } else if (jx.indDur < 1.2 && !trapChoice)
+    } else if (indLate(jx) && !trapChoice)
       exFault('ind', 1, 'KO', 'Zu späte Fahrtrichtungsanzeige nach ' + de, 'Indicated ' + en + ' too late', 2);
+    else if (EX.indEarly && EX.indEarly.side === side && jx.indDur >= jx.tE - EX.indEarly.t && !trapChoice)
+      exFault(
+        'indearly',
+        1,
+        'KO',
+        'Zu frühe Fahrtrichtungsanzeige: schon vor einer früheren Einfahrt nach ' + de + ' geblinkt (irreführend)',
+        'Indicated ' + en + ' too early: already on before an earlier driveway on that side',
+        3,
+      );
+    if (!c.bike && !c.appr && !c.lead && !jx.lane && jx.lnN === 1 && !trapChoice) prepJudge(jx.prep, side);
     const pre = jx.pre || EX.look;
     const seenM = pre.mirror > jx.tE - 14 || (jx.f_mirror != null && jx.f_mirror < tEnd);
     if (!seenM)
@@ -1055,9 +1093,85 @@ function onExit(ev) {
         75,
       );
   }
+  if (n.type !== 'pass') {
+    EX.turnExitT = EX.t;
+    EX.indEarly = null;
+  }
   const trap = trapExit(n, ev.inEdge, ev.outEdge);
   routeOnExit(n, ev.inEdge, ev.outEdge, !!trap);
   if (trap) trapAfterExit(trap, ev.outEdge);
+}
+
+function indLate(jx) {
+  if (jx.indDur < 1.2) return true;
+  const T = IND_TIME;
+  return jx.indDur < T.late && jx.indRun < T.lateRun && jx.fair.t > T.fairT && jx.fair.run > T.fairRun;
+}
+function prepJudge(R, side) {
+  const T = TURN_PREP;
+  if (side < 0 && R && R.runL >= T.minRun && R.hug >= T.share * R.runL)
+    exFault(
+      'posL',
+      1,
+      'FP',
+      'Falsch eingeordnet: vor dem Linksabbiegen am rechten Fahrbahnrand geblieben, nicht zur Mitte eingeordnet (§ 9 Abs. 1 StVO)',
+      'Before turning left: stayed at the right edge instead of moving towards the centre of the road',
+      3,
+    );
+  else if (side > 0 && R && R.runR >= T.minRun && R.over >= T.share * R.runR)
+    exFault(
+      'posR',
+      1,
+      'FP',
+      'Falsch eingeordnet: vor dem Rechtsabbiegen nicht rechts eingeordnet, zur Mitte hin ausgeholt (§ 9 Abs. 1 StVO)',
+      'Before turning right: did not keep right, swung out towards the centre of the road',
+      3,
+    );
+}
+function earlySignal(P, e) {
+  if (!P.ind || EX.t - EX.indSince < IND_TIME.held || P.apDist <= IND_TIME.early || P.v < 1) return;
+  if (driveAt(e, P.loc.s, P.ind * (P.dir === 0 ? 1 : -1), 0)) EX.indEarly = { t: EX.t, side: P.ind };
+}
+export function signalWait(e, idx, s, toMouth, turn) {
+  const back = 3;
+  return drivesAhead(e, idx, s - (idx === 0 ? back : -back), toMouth + back).some(
+    (o) => o.turn === turn && toMouth + back - o.ahead > IND_TIME.early - 5,
+  );
+}
+const nearBy = (w, P, r) => hyp(w.x - P.x, w.z - P.z) < r;
+export function turnPrep(dt) {
+  const P = EX.P;
+  const n = P.apNode;
+  const e = P.e;
+  if (!n || !e || P.jx || EX.task || !EX.started || !P.loc || P.loc.e !== e) return;
+  earlySignal(P, e);
+  let R = EX.prep;
+  if (!R || R.node !== n || R.e !== e || R.dir !== P.dir)
+    R = EX.prep = { node: n, e, dir: P.dir, runL: 0, runR: 0, hug: 0, over: 0 };
+  const T = TURN_PREP;
+  if (P.apDist > T.window || P.apDist < T.end || P.v < 0.5 || n.type === 'pass' || n.type === 'roundabout') return;
+  if (e.lot || e.bay || onYard(P.x, P.z)) return;
+  if (e.tl[P.dir] || (e.lanes && e.lanes[P.dir].length > 1) || !e.lane[P.dir]) return;
+  if (e.narrow && P.loc.s > e.narrow.s0 - T.window && P.loc.s < e.narrow.s1 + T.window) return;
+  const lane = e.lane[P.dir];
+  const pr = lane.project(P.x, P.z);
+  const q = lane.at(pr.s);
+  if (Math.abs(wrapPi(P.h - Math.atan2(q.dz, q.dx))) > 0.35) return;
+  const ds = P.v * dt;
+  const f = (e.lw - P.wid) / 2;
+  const oncoming = TR.veh.some((w) => w.e === e && w.idx !== P.dir && nearBy(w, P, T.near));
+  const blocked =
+    TR.parked.some((w) => nearBy(w, P, T.near)) ||
+    TR.veh.some((w) => w.e === e && w.type === 'bike' && nearBy(w, P, T.near)) ||
+    TR.peds.some((p) => p.onRoad && nearBy(p, P, T.near));
+  if (!oncoming) {
+    R.runL += ds;
+    if (pr.d > Math.max(T.minR, f - T.hugR)) R.hug += ds;
+  }
+  if (!blocked) {
+    R.runR += ds;
+    if (pr.d < -Math.max(T.minL, f - T.overL)) R.over += ds;
+  }
 }
 
 export function speedCheck(dt, abz) {
@@ -2988,6 +3102,7 @@ export function exStep(dt) {
     } else EX.yellow = null;
   }
   const abz = abCheck(dt);
+  if (abz == null) turnPrep(dt);
   if (P.ind && P.ind === EX.indDistSide) EX.indDist += P.v * dt;
   else {
     EX.indDist = 0;
