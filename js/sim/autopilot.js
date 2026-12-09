@@ -467,6 +467,15 @@ function apAb(dt, P) {
   const lv = gap === L.gap ? L.lv : L2.lv;
   a.v = Math.max(0, a.v + clamp(idm(a.v, v0, gap, lv, 2.5, 2.1), -6, 2.2) * dt);
   a.s += a.v * dt;
+  if (a.ph === 'cruise' && CW.drop && a.s > CW.drop[0] - 400 && AP.miss.has(CW.name) && a.td > CW.laneE[CW.dropN] + 1) {
+    exLook('mirror');
+    exLook('shL');
+    a.lk = (a.lk || 0) + dt;
+    if (a.lk > 1.5 && free(CW.laneE[CW.dropN])) {
+      a.td = CW.laneE[CW.dropN];
+      a.hold = 3.5;
+    } else if (a.lk > 1.5) a.v = Math.max(ms(55), a.v - 3 * dt);
+  }
   const vz = clamp((a.td - a.d) * 1.2, -1.1, 1.1);
   a.d += vz * dt;
   const h = CW.worldHeading(a.s, Math.atan2(vz, Math.max(a.v, 1)));

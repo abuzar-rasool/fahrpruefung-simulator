@@ -14,7 +14,7 @@ export const ANALYTICS = {
   host: 'https://eu.i.posthog.com',
   assets: 'https://eu-assets.i.posthog.com',
 };
-export const APP_VERSION = '1.7.0';
+export const APP_VERSION = '1.7.1';
 const CONSENT_KEY = 'fahrsimConsent';
 const DRIVES_KEY = 'fahrsimDrives';
 const STATS_KEY = 'fahrsimStats';

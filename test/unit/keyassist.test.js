@@ -164,6 +164,21 @@ test('a right key held through a 90 degree junction follows the turn without tou
   assert.equal(touched, false);
 });
 
+test('a right key on the straight-ahead path does not pull the car into the right turn', () => {
+  freshDrive();
+  const { n, c } = rightTurn();
+  const inEdge = MAP.edgeList.find((e) => n.connMap[e.id] && n.connMap[e.id].includes(c));
+  const ahead = n.connMap[inEdge.id].find((k) => k.turn === 'straight' && !k.bike);
+  assert.ok(ahead, 'junction with a way straight on');
+  const start = ahead.poly.at(3);
+  playerReset(start.x, start.z, Math.atan2(start.dz, start.dx), 4.5);
+  P.lastEdge = inEdge;
+  updatePlayerNav(P);
+  assert.ok(P.jx, 'in the junction');
+  assert.ok(c.poly.project(P.x, P.z).dist < 3, 'the right turn is within reach');
+  assert.equal(turnCurvatureFor({ ...KEYS, right: true }), null);
+});
+
 test('turn help is only for keys: a stick, wheel or mouse gets no curve to follow', () => {
   freshDrive();
   const { n, c } = rightTurn();

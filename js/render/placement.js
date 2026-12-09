@@ -202,6 +202,8 @@ function parkBlocked(M, real) {
   };
 }
 
+const START_CLEAR = 15;
+
 export function yardLamps(M, lot, site, parts) {
   if (!lot) return [];
   const side = lot.bay ? lot.bay.side : 1;
@@ -241,6 +243,7 @@ export function yardLamps(M, lot, site, parts) {
       const p = lot.poly.at(s);
       const x = p.x - p.dz * sd * o;
       const z = p.z + p.dx * sd * o;
+      if (S.start && hyp(S.start[0] - x, S.start[1] - z) < START_CLEAR) continue;
       if (spots.some((q) => hyp(q.x - x, q.z - z) < 18) || !free(x, z)) continue;
       spots.push({ x, z, ry: Math.atan2(p.dz * sd, -p.dx * sd) });
     }

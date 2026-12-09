@@ -63,12 +63,14 @@ function turnConnection(steer) {
   if (node.type === 'roundabout') return null;
   const want = steer > 0 ? 'right' : 'left';
   let best = null;
+  let other = Infinity;
   for (const c of node.connMap[P.jx.inEdge.id] || []) {
-    if (c.turn !== want) continue;
+    if (c.bike) continue;
     const pr = c.poly.project(P.x, P.z);
-    if (pr.dist < KEY_ASSIST.maxTurnGap && (!best || pr.dist < best.pr.dist)) best = { c, pr };
+    if (c.turn !== want) other = Math.min(other, pr.dist);
+    else if (pr.dist < KEY_ASSIST.maxTurnGap && (!best || pr.dist < best.pr.dist)) best = { c, pr };
   }
-  return best;
+  return best && best.pr.dist < other ? best : null;
 }
 
 function pursue(poly, s, least = LANE_HELP.ahead) {

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAP, locate } from '../../js/core/map.js';
-import { CW } from '../../js/core/carriageway.js';
+import { CW, laneClosed, laneEnding, rightEdge } from '../../js/core/carriageway.js';
+import { useAutobahn } from '../../js/core/autobahn.js';
 import { LEVEL, heightAt, levelAt } from '../../js/core/levels.js';
 import { town } from '../helpers/game.js';
 import { useCity } from '../helpers/fingerprint.js';
@@ -58,6 +59,38 @@ test('the A 3 has a carriageway for every way through: exit AS 53, on to AS 54, 
     assert.equal(MAP.edges[L.back.roles.abEntryRamp].kind, 'ramp');
     assert.ok(L.back.spec.accel, 'the AS 54 entry has its acceleration lane');
     assert.ok(L.back2.spec.exits['52'] > L.back.spec.exits['53']);
+  } finally {
+    close();
+  }
+});
+
+test('past AS 54 the right lane ends where the OSM data has 3 lanes, the other carriageways keep their lanes', () => {
+  try {
+    useCity(1, 'exam');
+    const L = MAP.ab.list;
+    assert.equal(L.main.spec.laneE.length, 4);
+    assert.equal(L.main.spec.drop, null);
+    assert.equal(L.back.spec.laneE.length, 3);
+    assert.equal(L.back.spec.drop, null);
+    assert.equal(L.back2.spec.drop, null);
+    const { drop, dropN, chain } = L.detour.spec;
+    assert.equal(dropN, 1);
+    assert.equal(MAP.edges[chain[chain.indexOf('q1412')]].nl[0], 3);
+    assert.ok(drop[0] < drop[1] && drop[1] - drop[0] >= 200);
+    assert.ok(drop[0] > L.detour.spec.exits['54'] - 400 && drop[1] >= L.detour.spec.exits['54'] - 1);
+    assert.ok(MAP.edges.q2866.laneEnd && MAP.edges.q1413.laneEnd);
+    useAutobahn(MAP, 'detour');
+    assert.equal(CW.dropN, 1);
+    const before = CW.world(drop[0] - 100, CW.laneE[1]);
+    const clear = CW.local(before.x, before.z);
+    assert.ok(Math.abs(clear.d - CW.laneE[1]) < 1e-6);
+    const e = MAP.edges.q1412;
+    const q = CW.world(drop[1] + 100, CW.laneE[1]);
+    const pr = e.poly.project(q.x, q.z);
+    assert.ok(Math.abs(Math.abs(pr.d) - 3.75) < 0.2, 'the left lane sits on the 3-lane road, one lane from the centre');
+    assert.ok(Math.abs(rightEdge(drop[0] - 10) - CW.dEdgeE) < 1e-6);
+    assert.ok(Math.abs(rightEdge(drop[1] + 100) - (CW.dEdgeE - CW.lw)) < 1e-6);
+    assert.ok(laneEnding(drop[0] + 1) && !laneClosed(drop[0] + 1) && laneClosed(drop[1] + 1));
   } finally {
     close();
   }
