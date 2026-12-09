@@ -333,6 +333,10 @@ function apAb(dt, P) {
     if (Math.abs(a.d - CW.dAux) < 1.2) v0 = Math.sqrt(ms(50) ** 2 + 4.2 * Math.max(0, CW.decel[1] - a.s));
   }
   const L = lead(a.d);
+  if (CW.chain && a.ph === 'cruise')
+    for (const c of TR.ab)
+      if (c.dir > 0 && c.d < a.d - 2 && c.s - a.s > -6 && c.s - a.s < 80 && c.v < a.v)
+        v0 = Math.min(v0, Math.max(c.v + 1, ms(60)));
   const L2 = Math.abs(a.td - a.d) > 0.3 ? lead(a.td) : L;
   const gap = Math.min(L.gap, L2.gap);
   const lv = gap === L.gap ? L.lv : L2.lv;
