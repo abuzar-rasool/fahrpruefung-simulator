@@ -2119,13 +2119,17 @@ export function buildWorld(scene) {
       slots[k] = v + 7;
       return Math.min(v, e.core.len * 0.45);
     };
-    const zl = (e) => e.zone || e.vb;
+    const city = M.info.city;
+    const zl = (e) => (e.zone30 !== undefined ? e.zone30 : e.zone) || e.vb;
+    const live = (o) => !o.e.lot && !o.e.dead;
     for (const n of M.nodeList) {
       if (n.type === 'rampend') continue;
       for (const a of n.arms) {
         const e = a.e;
         const others = n.arms.filter((o) => o !== a);
-        const oz = others.some((o) => !zl(o.e));
+        const oz = city ? others.some((o) => !zl(o.e) && live(o) && o.canIn) : others.some((o) => !zl(o.e));
+        const zx = city ? others.some((o) => !zl(o.e) && live(o) && o.canOut) : oz;
+        const bs = e.fstr ? others.some((o) => !o.e.fstr && live(o)) : false;
         const E = (t, d) => edgeSign(e, a.outIdx, d == null ? slot(e, a.outIdx, false) : d, false, t);
         const A = (t, d) => edgeSign(e, a.inIdx, d == null ? slot(e, a.inIdx, true) : d, true, t);
         if (e.lot) {
@@ -2138,8 +2142,8 @@ export function buildWorld(scene) {
             E(['z30']);
             if (e.oneway) edgeSign(e, a.outIdx, 5, false, ['z30'], 0, 0, 0, true);
           }
-          if (!e.zone && !e.vb) {
-            const diff = others.some((o) => o.e.limit !== e.limit || o.e.zone);
+          if (!zl(e) && !e.fstr) {
+            const diff = others.some((o) => o.e.limit !== e.limit || zl(o.e));
             if (e.school) {
               E(['kinder', 'zz:Schule']);
               E(['l30', 'zz:Mo-Fr|7-17 h']);
@@ -2148,7 +2152,7 @@ export function buildWorld(scene) {
               E(['l30'], d);
               edgeSign(e, a.outIdx, d, false, ['l30'], 0, 0, 0, true);
             } else if (e.town && e.limit === 50) {
-              if (others.some((o) => !o.e.zone && !o.e.vb && o.e.town && o.e.limit < 50)) E(['l50']);
+              if (others.some((o) => !zl(o.e) && o.e.town && o.e.limit < 50)) E(['l50']);
             } else if (diff && !(e.limit === 100 && !others.some((o) => o.e.limit === 70))) {
               E('l' + e.limit, 7);
               if (e.cs) edgeSign(e, a.outIdx, 7, false, 'l' + e.limit, 0, 0, 0, true);
@@ -2160,14 +2164,13 @@ export function buildWorld(scene) {
             E(t, d);
             if (!e.town) edgeSign(e, a.outIdx, d, false, t, 0, 0, 0, true);
             if (e.cond.when === 'wet') E(['slip', 'zz:@wet']);
-          } else if (e.town && !e.zone && !e.vb && others.some((o) => o.e.cond && o.e.cond.v < e.limit))
-            E(['l' + e.limit]);
+          } else if (e.town && !zl(e) && others.some((o) => o.e.cond && o.e.cond.v < e.limit)) E(['l' + e.limit]);
           if ((e.town || e.zone) && n.type !== 'portal')
             edgeSign(e, a.outIdx, 0.8, false, 'sn:' + streetName(e, M.seed), 0.95, 2.7);
           if (e.kind === 'main' && NR() < 0.35) E(['parkhaus', 'zz:→ 300 m']);
           if (e.kind === 'zone' && !e.vb && NR() < 0.12) E(['kinder']);
           if (e.kind === 'land' && !e.cond && NR() < 0.5) E(NR() < 0.5 ? ['wild'] : ['bumps', 'zz:Straßenschäden'], 40);
-          if (e.bikeStreet) E(['fstr', 'zz:Kfz frei']);
+          if (e.bikeStreet || bs) E(['fstr', 'zz:Kfz frei']);
           if (e.dead) E(['sack'], 3);
           if (n.type === 'prio' && n.prio.includes(e.id) && !e.town) E('prio', 12);
           if (e.bike) E('bike', 18);
@@ -2226,8 +2229,8 @@ export function buildWorld(scene) {
           if (n.gp === e.id) edgeSign(e, a.inIdx, 0.4, true, 'gp', 0.45, 2.2, 0.35);
           if (n.type === 'light' && e.kind === 'land') A(['signals'], 140);
           if (e.vb) A(['vbend'], 4);
-          else if (zl(e) && oz) A(['z30end']);
-          if (e.bikeStreet) A(['fstrend']);
+          else if (zl(e) && zx) A(['z30end']);
+          if (e.bikeStreet || bs) A(['fstrend']);
           if (!e.town && e.kind !== 'ramp' && others.some((o) => o.e.town))
             edgeSign(e, a.inIdx, 4, true, 'ortA', 0.95, 1.9, 0.4);
           if (e.id === 'r2') edgeSign(e, 0, 30, true, 'abend', 0.8, 2.4);

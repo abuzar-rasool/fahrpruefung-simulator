@@ -9,6 +9,8 @@
   "lanes.agreement": 98.31,
   "signals.recall": 86.96,
   "signals.precision": 97.69,
+  "zones.agreement": 99.49,
+  "zones.signAgreement": 97.08,
   "medians.free": 87.04,
   "a3.coverage": 100,
   "a3.rampCoverage": 100,
