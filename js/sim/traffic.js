@@ -1138,7 +1138,7 @@ export function trafficInit(player) {
   }
   guard = 0;
   const be = edges.filter((e) => e.blane);
-  while (TR.veh.filter((v) => v.type === 'bike').length < nBikes && guard++ < 500) {
+  while (be.length && TR.veh.filter((v) => v.type === 'bike').length < nBikes && guard++ < 500) {
     const e = pick(be);
     const idx = RNG() < 0.5 ? 0 : 1;
     const lane = e.blane[idx];
