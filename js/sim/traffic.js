@@ -265,6 +265,9 @@ function sameMouth(v, W) {
   const wc = W.conn;
   if (W === v || !wc || wc === c || wc.node !== c.node || wc.in !== c.in || wc.inIdx !== c.inIdx) return;
   if ((W.lv || 0) !== (v.lv || 0) || !(W.s > v.s)) return;
+  const a = c.poly.at(0);
+  const b = wc.poly.at(0);
+  if (hyp(a.x - b.x, a.z - b.z) > 1) return;
   const g = Math.max(0, W.s - v.s - ((W.len || 4.3) + v.len) / 2);
   if (g < LEAD.gap) {
     LEAD.gap = g;
