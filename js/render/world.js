@@ -14,7 +14,7 @@ import { buildScenery } from './scenery.js';
 import { P } from '../sim/player.js';
 import { MODELS_PROPS } from '../data/models_props.js';
 import { SIGN_IMG } from '../data/signs.js';
-import { asphaltTexture, grainTexture, pavingTexture, roadPaintTexture } from './textures.js';
+import { asphaltTexture, grassTexture, pavingTexture, roadPaintTexture } from './textures.js';
 
 const PIC_ONLY = /^(parkhaus|wild|bumps|slip|signals|danger|peds|bikewarn|walk|narrowR)$/;
 const SIGN_PICS = {};
@@ -1749,7 +1749,7 @@ export function buildWorld(scene) {
     }
   };
   const asphT = asphaltTexture();
-  const grassT = grainTexture(205, 40, 5000, 4);
+  const grassT = grassTexture();
   grassT.repeat.set(1400, 560);
   const terrain = new THREE.PlaneGeometry(9000, 3600, 240, 96);
   const positions = terrain.getAttribute('position');
@@ -2765,17 +2765,17 @@ export function vehInit(scene) {
     paint: new THREE.MeshPhysicalMaterial({
       vertexColors: true,
       color: new THREE.Color(0.86, 0.86, 0.86),
-      roughness: 0.5,
+      roughness: 0.4,
       metalness: 0,
-      clearcoat: 0.55,
-      clearcoatRoughness: 0.06,
-      envMapIntensity: 0.75,
+      clearcoat: 1,
+      clearcoatRoughness: 0.05,
+      envMapIntensity: 1.3,
     }),
     glass: new THREE.MeshStandardMaterial({
       vertexColors: true,
       roughness: 0.04,
-      metalness: 0.2,
-      envMapIntensity: 1.2,
+      metalness: 0.5,
+      envMapIntensity: 1.8,
     }),
     trim: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0, envMapIntensity: 0.7 }),
   };
