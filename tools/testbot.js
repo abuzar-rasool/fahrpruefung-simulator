@@ -45,11 +45,42 @@ window.BOT = {
     }
     return [ln, nx];
   },
+  passChain(pl, nx, range) {
+    const segs = [pl];
+    if (P.jx || !P.e || !P.apNode || P.apNode.type !== 'pass') return segs;
+    let n = P.apNode;
+    let e = P.e;
+    let total = pl.len;
+    for (let k = 0; k < 6 && n.type === 'pass' && total < range; k++) {
+      const list = n.connMap[e.id] || [];
+      const c = (k === 0 && nx && list.find((q) => q.poly === nx)) || list.find((q) => !q.closed && !q.bike) || list[0];
+      if (!c) break;
+      const ln = c.out.lane[c.outIdx];
+      if (!ln) break;
+      segs.push(c.poly, ln);
+      total += c.poly.len + ln.len;
+      e = c.out;
+      n = c.outIdx === 0 ? e.nb : e.na;
+      if (!n || !n.connMap || !n.connMap[e.id]) break;
+    }
+    return segs;
+  },
   ahead(pl, nx, s0, range) {
     const out = [];
+    const segs = this.passChain(pl, nx, s0 + range);
     for (let d = 0; d < range; d += 1.5) {
       const s = s0 + d;
-      const q = s > pl.len && nx ? nx.at(Math.min(s - pl.len, nx.len)) : pl.at(Math.min(s, pl.len));
+      let q;
+      if (segs.length > 1) {
+        let r = s;
+        let g = segs[0];
+        for (let i = 0; i < segs.length; i++) {
+          g = segs[i];
+          if (r <= g.len || i === segs.length - 1) break;
+          r -= g.len;
+        }
+        q = g.at(Math.min(r, g.len));
+      } else q = s > pl.len && nx ? nx.at(Math.min(s - pl.len, nx.len)) : pl.at(Math.min(s, pl.len));
       out.push([q.x, q.z, d]);
     }
     return out;
