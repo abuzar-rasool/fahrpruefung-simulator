@@ -84,6 +84,11 @@ test('a car does not drive into a junction when the short piece beyond it ends a
   try {
     TR.time = phase(false);
     assert.equal(exitFull(me, c), true, 'the car rolling towards the red light leaves no room');
+    assert.equal(
+      exitFull({ isPlayer: true, len: 4.5 }, c),
+      false,
+      'the examiner does not count a car that is still rolling: a learner who enters is not judged on a guess',
+    );
     TR.time = phase(true);
     assert.equal(exitFull(me, c), false, 'on green the rolling car drives on');
   } finally {
