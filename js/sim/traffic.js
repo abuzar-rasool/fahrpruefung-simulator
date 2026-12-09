@@ -1202,9 +1202,10 @@ export function trafficStep(dt) {
   for (const v of TR.veh) navInfo(v);
   for (const v of TR.veh) {
     stepVeh(v, dt);
-    if (v.waitT > 60 || v.stuckT > 12) {
+    const lim = MAP.info.city && v.conn && v.leadW && v.leadGap < 10 && v.leadW.v < 1 ? 60 : 12;
+    if (v.waitT > 60 || v.stuckT > lim) {
       const P = TR.player;
-      if (v.stuckT > 25 || !P || hyp(P.x - v.x, P.z - v.z) > 45) v.dead = true;
+      if (v.stuckT > lim + 13 || !P || hyp(P.x - v.x, P.z - v.z) > 45) v.dead = true;
     }
   }
   if (TR.player) ringStep(TR.player, dt);
