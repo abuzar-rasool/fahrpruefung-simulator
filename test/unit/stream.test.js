@@ -241,6 +241,14 @@ test('city ramps continue across an edge boundary and leave a crossing road at g
   assert.ok(mapRoads(map).roads.every((r) => !r.sections && r.pts.every((p) => p.y === undefined)));
 });
 
+test('a trim at a ramp station has a single endpoint for the offset kerb', () => {
+  const points = [0, 4, 8, 12].map((x) => ({ x, y: x / 10, z: 0 }));
+  assert.deepEqual(slicePts(points, 4, 8), points.slice(1, 3));
+  const partial = slicePts(points, 4, 6);
+  assert.equal(partial.length, 2);
+  assert.ok(Math.abs(partial[1].y - 0.6) < 1e-9);
+});
+
 test('open tunnel approaches cut the ground and the covered stretch keeps its roof', () => {
   const square = (x0, x1) => [
     [x0, 0],
