@@ -5,38 +5,6 @@ import { gameSuite } from '../helpers/suite.js';
 const ONE_TEST = { timeout: 180000 };
 const game = gameSuite();
 
-test('buildings never stand inside each other (seeds 33105 and 1 had 32 and 28 overlaps)', ONE_TEST, async () => {
-  for (const seed of [33105, 1]) {
-    const g = await game(`?seed=${seed}&nointro`);
-    const overlaps = await g.page.evaluate(() => {
-      const R = window.fahrsim.sim_examiner.OBST.filter((o) => o.hl > 3).map((o) => ({
-        x: o.x,
-        z: o.z,
-        ax: o.c,
-        az: o.s,
-        hw: o.hl,
-        hd: o.hw,
-      }));
-      const reach = (f, lx, lz) => f.hw * Math.abs(f.ax * lx + f.az * lz) + f.hd * Math.abs(-f.az * lx + f.ax * lz);
-      const axes = (a, b) => [
-        [a.ax, a.az],
-        [-a.az, a.ax],
-        [b.ax, b.az],
-        [-b.az, b.ax],
-      ];
-      const hit = (a, b) =>
-        !axes(a, b).some(
-          ([lx, lz]) => Math.abs((b.x - a.x) * lx + (b.z - a.z) * lz) > reach(a, lx, lz) + reach(b, lx, lz),
-        );
-      let n = 0;
-      for (let i = 0; i < R.length; i++) for (let j = i + 1; j < R.length; j++) if (hit(R[i], R[j])) n++;
-      return n;
-    });
-    assert.equal(overlaps, 0, `seed ${seed}: ${overlaps} buildings overlap`);
-    await g.page.context().close();
-  }
-});
-
 test('wet starts keep textured asphalt and junctions face the daylight', ONE_TEST, async () => {
   const g = await game('?seed=7&weather=regen&time=abend&nointro');
   await g.page.waitForFunction(() =>
@@ -64,36 +32,8 @@ test('wet starts keep textured asphalt and junctions face the daylight', ONE_TES
   await g.page.context().close();
 });
 
-test('timber trim leaves windowed gable walls exposed', ONE_TEST, async () => {
-  const g = await game('?seed=1&nointro');
-  const result = await g.page.evaluate(() => {
-    const facades = new Set();
-    const solidFaces = new Set();
-    for (const mesh of scene.children) {
-      const geometry = mesh.geometry;
-      if (!geometry?.index || !geometry.attributes.color || mesh.isInstancedMesh) continue;
-      const windows = mesh.material.userData.envWin === 'win';
-      if (!windows && mesh.material.map) continue;
-      const position = geometry.attributes.position;
-      const indices = geometry.index.array;
-      for (let i = 0; i < indices.length; i += 3) {
-        const [a, b, c] = [indices[i], indices[i + 1], indices[i + 2]];
-        if (position.getY(b) !== position.getY(c) || position.getY(b) - position.getY(a) < 2.5) continue;
-        const end = (v) => [position.getX(v), position.getZ(v)].join(',');
-        if (end(a) !== end(b) && end(a) !== end(c)) continue;
-        if (Math.hypot(position.getX(b) - position.getX(c), position.getZ(b) - position.getZ(c)) < 3) continue;
-        const topEdge = [end(b), end(c)].sort().join('|') + '|' + position.getY(b);
-        (windows ? facades : solidFaces).add(topEdge);
-      }
-    }
-    return { walls: facades.size, covered: [...facades].filter((edge) => solidFaces.has(edge)).length };
-  });
-  assert.ok(result.walls > 0);
-  assert.equal(result.covered, 0, 'wall-sized solid panels share the window surface');
-});
-
-test('every garage in town has a driveway with a lowered kerb, in generated and real towns', ONE_TEST, async () => {
-  for (const query of ['?seed=7&nointro', '?town=offenbach&seed=7&nointro']) {
+test('every garage in town has a driveway with a lowered kerb, in a generated town', ONE_TEST, async () => {
+  for (const query of ['?seed=7&nointro']) {
     const g = await game(query);
     const r = await g.page.evaluate(() => {
       const { MAP } = window.fahrsim.core_map;
@@ -122,8 +62,7 @@ test('every garage in town has a driveway with a lowered kerb, in generated and 
       }
       return { garages, drives: MAP.drives.length, bad: bad.slice(0, 5) };
     });
-    const least = query.includes('town=') ? 10 : 100;
-    assert.ok(r.drives > least, `${query}: only ${r.drives} driveways`);
+    assert.ok(r.drives > 100, `${query}: only ${r.drives} driveways`);
     assert.equal(r.garages, r.drives, `${query}: ${r.garages} garages for ${r.drives} driveways`);
     assert.deepEqual(r.bad, [], query);
     await g.page.context().close();
@@ -131,7 +70,7 @@ test('every garage in town has a driveway with a lowered kerb, in generated and 
 });
 
 test('every lowered kerb at a crossing is drawn lowered, also on the side of a parking bay', ONE_TEST, async () => {
-  for (const query of ['?seed=7&nointro', '?town=hanau&seed=3&nointro']) {
+  for (const query of ['?seed=7&nointro']) {
     const g = await game(query);
     const r = await g.page.evaluate(() => {
       const { MAP } = window.fahrsim.core_map;

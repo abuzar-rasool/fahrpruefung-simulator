@@ -76,6 +76,12 @@ export function cityFromSearch(search) {
   return /[?&]city=1\b/.test(search || '');
 }
 
+export function defaultToCity(search, opt) {
+  if (townFromSearch(search)) return;
+  opt.town = CITY_TOWN;
+  opt.city = true;
+}
+
 export function pinTown(search, opt) {
   MAP.seed = seedFromSearch(search);
   const fromUrl = townFromSearch(search);

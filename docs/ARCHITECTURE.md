@@ -209,16 +209,14 @@ Lower layers never import higher ones. When they need to reach up, they use one 
 | `npm test` | Logic: town generator and route, right of way and signals, examiner rules, traffic, car physics, head tracking (virtual head), 3 full demo exams | `test/unit/`, `test/integration/` |
 | `npm run test:e2e` | The real page in headless Chrome: modes, report, smooth demo, privacy, security | `test/e2e/` |
 | `npm run test:bot` | The test bot drives 10 full exams in the page | `tools/botdrive.js`, `tools/testbot.js` |
-| `npm run test:towns` | Every generated town (seeds 1–200 × 4 styles) is byte-identical to its stored fingerprint (`npm test` checks a sample) | `tools/fingerprint.js`, `test/fingerprints/towns.json` |
-| `npm run test:trace` | Five demonstration exams drive exactly as stored (pose every second, every fault) | `tools/fingerprint.js`, `test/fingerprints/drives.json` |
-| `npm run fidelity` | How close the Offenbach map is to OSM and the LoD2 buildings; `npm test` fails when a number gets worse | `tools/fidelity.js`, `test/fidelity/` |
-| `npm run screens`, `npm run bench` | Six fixed views per town: pixel diff against local baselines; draw calls, triangles and frame time | `tools/views.js`, `test/fingerprints/perf.json` |
+| `npm run fidelity` | How close the whole city of Offenbach is to OSM and the LoD2 buildings; `npm test` fails when a number gets worse | `tools/fidelity.js`, `test/fidelity/` |
+| `npm run test:city` | Three demonstration exams in the whole city drive exactly as stored (pose every second, every fault) | `tools/fingerprint.js`, `test/fingerprints/city-drives.json` |
 | `npm run test:bot:traps` | The test bot follows the examiner into a closed road and must get the test-ending fault | `tools/botdrive.js`, `tools/testbot.js` |
 | `node tools/ht_e2e.js full <video>` | Head-tracking setup with a camera video as fake webcam | `tools/ht-recordings/` |
 
-Changing a generated town or the way the demonstration drive goes is never a side effect: rewrite the stored
-fingerprints on purpose (`node tools/fingerprint.js write` or `write-drives`) in the same commit and say why. Details
-in [research/offenbach-city-plan.md](research/offenbach-city-plan.md#phase-0-the-safety-net-done).
+Changing the way the demonstration drive goes in the city is never a side effect: rewrite the stored city traces on
+purpose (`node tools/fingerprint.js write-city`) in the same commit and say why. Generated towns and the box towns
+Offenbach and Hanau are hidden and have no stored checks. Frame cost of the city: `node tools/citybench.js game-bench`.
 
 `js/dev/debug.js` makes the module exports available as window names (`EX`, `step()` …) for automated tests and
 with `?debug`, so tests and the browser console can reach the game.

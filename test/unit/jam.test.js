@@ -432,8 +432,8 @@ test('a queue is never placed at a roundabout, on a stop-sign arm, at a basic-ta
   assert.ok(fits > 50, 'only ' + fits + ' places for a queue');
 });
 
-test('half of the drives on the test route plan one queue after a junction, in generated towns and in Offenbach and Hanau', () => {
-  for (const real of [null, 'offenbach', 'hanau']) {
+test('half of the drives on the test route plan one queue after a junction, in generated towns', () => {
+  for (const real of [null]) {
     let planned = 0;
     const drives = 40;
     for (let seed = 1; seed <= drives; seed++) {

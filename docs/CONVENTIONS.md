@@ -106,9 +106,8 @@ itself, and the explanations that are worth keeping go where they are reviewed a
 
 - The simulation never calls `Math.random` directly: it uses `RNG()` from `core/util.js`, which tests replace with a
   seeded generator (`setRng(mulberry32(seed))`).
-- The town and route come from the town number alone (`mulberry32` seeded by it), so the same number always gives the
-  same town and route. Anything new that is random per town gets **its own** seeded source, so existing towns do not
-  change (see the condition plates and town styles in `core/map.js`).
+- The town and route come from the town number alone (`mulberry32` seeded by it), so the same number gives the same
+  town and route in one build. Generated towns are small test fixtures and are not kept identical between builds.
 
 ## Faults, praise and texts
 

@@ -53,7 +53,6 @@ export default [
       'tools/ht_e2e.js',
       'tools/lighting-review.js',
       'tools/lighting-benchmark.js',
-      'tools/views.js',
       'tools/citybench.js',
       'tools/cityload.js',
       'tools/botdrive.js',

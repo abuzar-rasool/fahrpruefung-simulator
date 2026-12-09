@@ -7,7 +7,7 @@ import { WIND, makeTrees, treeMaterials, treesBake, treesBuild, treesUpdate } fr
 import {
   asphaltTexture,
   claddingTile,
-  grainTexture,
+  grassTexture,
   hedgeTexture,
   pavingTexture,
   roadPaintTexture,
@@ -131,7 +131,7 @@ function materials(opts) {
 }
 
 function terrain(opts) {
-  const grass = grainTexture(205, 40, 5000, 4);
+  const grass = grassTexture();
   const size = 3600;
   grass.repeat.set(size / 6.43, size / 6.43);
   const geo = new THREE.PlaneGeometry(size, size, 1, 1);

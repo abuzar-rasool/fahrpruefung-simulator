@@ -2,16 +2,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { MAP, buildMap } from '../../js/core/map.js';
-import { CW } from '../../js/core/carriageway.js';
 import { SIM } from '../../js/core/state.js';
 import { TOWNS as BUILT } from '../../js/data/towns.js';
-import { TOWNS as SETUP, hasLeftLane, throughLanes } from '../../tools/build_towns.js';
+import { TOWNS as SETUP, throughLanes } from '../../tools/build_towns.js';
 import { BUILDINGS } from '../../js/data/buildings_offenbach.js';
 import { decodeBuildingTile } from '../../js/core/tiles.js';
 
 export const FIDELITY_DIR = path.join(import.meta.dirname, '..', 'fidelity');
 export const REF_FILE = path.join(FIDELITY_DIR, 'offenbach-ref.json.gz');
-export const BASELINE_FILE = path.join(FIDELITY_DIR, 'offenbach-baseline.json');
 
 export const METRICS = {
   'streets.offsetMedian': { unit: 'm', better: 'lower', target: 0.5, what: 'game street centreline to OSM way' },
@@ -196,9 +194,6 @@ function referenceIn(ref, shift) {
 }
 
 const inBox = (box, p) => p.x >= box.x0 && p.x <= box.x1 && p.z >= box.z0 && p.z <= box.z1;
-const STREET = /^(trunk|primary|secondary|tertiary|unclassified|residential|living_street)(_link)?$/;
-
-const gameLanes = (e, idx) => (e.nl ? e.nl[idx] : 1);
 const throughOf = (e, idx) => {
   const t = e.turns && e.turns[idx];
   return t ? Math.max(1, t.split('|').filter((q) => q.includes('S')).length) : e.nl[idx];
@@ -252,130 +247,6 @@ export function carriageways(e) {
     const d = e.cs / 2 + e.lw * wide - (e.lw * n) / 2;
     return { p: (idx === 0 ? e.poly : e.poly.reversed()).offset(d).p };
   });
-}
-
-function streetMetrics(M, R, box) {
-  const realEdges = M.edgeList.filter((e) => /^q/.test(e.id) && !e.lot);
-  const refStreets = R.ways.filter((w) => STREET.test(w.c));
-  const nearestRef = segIndex(refStreets);
-  const offsets = [];
-  let speedOk = 0;
-  let speedAll = 0;
-  let lanesOk = 0;
-  let lanesAll = 0;
-  for (const e of realEdges)
-    for (const line of carriageways(e))
-      for (const s of samples(line.p)) {
-        const near = nearestRef(s.x, s.z, 40);
-        offsets.push(near ? near.d : 40);
-      }
-  for (const e of realEdges)
-    for (const s of samples(e.poly.p)) {
-      const hit = nearestRef(s.x, s.z, MATCH, s);
-      if (!hit) continue;
-      const limit = speedOf(hit.line.ms);
-      if (limit != null) {
-        speedAll += s.len;
-        if (limit === e.limit) speedOk += s.len;
-      }
-      for (const [idx, osm] of osmLanes(hit, s)) {
-        if (!osm || (idx === 1 && e.oneway)) continue;
-        lanesAll += s.len;
-        if (osm === gameLanes(e, idx)) lanesOk += s.len;
-      }
-    }
-  const nearestGame = segIndex(realEdges.flatMap(carriageways));
-  const cover = (ways, keep) => {
-    let all = 0;
-    let hit = 0;
-    for (const w of ways)
-      for (const s of samples(w.p))
-        if (keep(s)) {
-          all += s.len;
-          if (nearestGame(s.x, s.z, MATCH)) hit += s.len;
-        }
-    return pct(hit, all);
-  };
-  return {
-    'streets.offsetMedian': quantile(offsets, 0.5),
-    'streets.offsetP95': quantile(offsets, 0.95),
-    'streets.coverageBox': cover(refStreets, (s) => inBox(box, s)),
-    'streets.coverageCity': cover(
-      R.ways.filter((w) => w.city),
-      () => true,
-    ),
-    'speed.agreement': pct(speedOk, speedAll),
-    'lanes.agreement': pct(lanesOk, lanesAll),
-  };
-}
-
-function junctionMetrics(M, R, box) {
-  const game = M.nodeList.filter((n) => /^Q/.test(n.id) && n.arms.length >= 3 && !n.arms.some((a) => a.e.lot));
-  const ref = R.junctions.filter((j) => j.degree >= 3);
-  const offsets = game.map((n) => {
-    const hit = nearestPoint(ref, n.x, n.z, 60);
-    return hit ? hit.d : 60;
-  });
-  const inside = ref.filter((j) => inBox(box, j));
-  const found = inside.filter((j) => nearestPoint(game, j.x, j.z, 15)).length;
-  return {
-    'junctions.offsetMedian': quantile(offsets, 0.5),
-    'junctions.offsetP95': quantile(offsets, 0.95),
-    'junctions.recallBox': pct(found, inside.length),
-  };
-}
-
-function armMouth(n, arm) {
-  const e = arm.e;
-  const trim = (arm.end === 0 ? e.trimA : e.trimB) || 8;
-  const at = e.poly.at(arm.end === 0 ? trim : e.poly.len - trim);
-  return { x: at.x, z: at.z };
-}
-
-function controlMetrics(M, R, box) {
-  const real = M.nodeList.filter((n) => /^Q/.test(n.id));
-  const lights = real.filter((n) => n.type === 'light');
-  const sites = cluster(
-    R.signals.filter((p) => inBox(box, p)),
-    50,
-  );
-  const signalRecall = pct(sites.filter((s) => nearestPoint(lights, s.x, s.z, 40)).length, sites.length);
-  const signalPrecision = pct(lights.filter((n) => nearestPoint(sites, n.x, n.z, 40)).length, lights.length);
-  const stopLines = lights.flatMap((n) => n.arms.map((arm) => armMouth(n, arm)));
-  const signalOffsets = R.signals
-    .filter((p) => inBox(box, p) && nearestPoint(lights, p.x, p.z, 40))
-    .map((p) => nearestPoint(stopLines, p.x, p.z, 60))
-    .filter(Boolean);
-  const yields = [];
-  for (const n of real)
-    for (const arm of n.arms)
-      if ((n.prio && !n.prio.includes(arm.e.id)) || (n.stop || []).includes(arm.e.id)) yields.push(armMouth(n, arm));
-  const signs = cluster(
-    R.signs.filter((p) => inBox(box, p)),
-    6,
-  );
-  const tlGame = [];
-  for (const e of M.edgeList.filter((q) => /^q/.test(q.id)))
-    for (const idx of [0, 1]) if (e.tl[idx]) tlGame.push(idx === 0 ? e.nb : e.na);
-  const tlRef = [];
-  for (const w of R.ways.filter((q) => STREET.test(q.c)))
-    for (const [lanes, end] of [
-      [w.tf, w.p[w.p.length - 1]],
-      [w.tb, w.p[0]],
-    ])
-      if (hasLeftLane(lanes) && inBox(box, end)) tlRef.push(end);
-  return {
-    'signals.recall': signalRecall,
-    'signals.precision': signalPrecision,
-    'signals.offsetMedian': quantile(
-      signalOffsets.map((hit) => hit.d),
-      0.5,
-    ),
-    'signs.recall': pct(signs.filter((s) => nearestPoint(yields, s.x, s.z, 20)).length, signs.length),
-    'signs.precision': pct(yields.filter((y) => nearestPoint(signs, y.x, y.z, 20)).length, yields.length),
-    'turnLanes.recall': pct(tlRef.filter((p) => nearestPoint(tlGame, p.x, p.z, 25)).length, tlRef.length),
-    'turnLanes.precision': pct(tlGame.filter((p) => nearestPoint(tlRef, p.x, p.z, 25)).length, tlGame.length),
-  };
 }
 
 export function partFootprint([, [cx, cz, hl, hw, ang], walls, roofs]) {
@@ -461,63 +332,6 @@ function centroid(ring) {
     x: ring.reduce((s, p) => s + p.x, 0) / ring.length,
     z: ring.reduce((s, p) => s + p.z, 0) / ring.length,
   };
-}
-
-function autobahnMetrics(M, R) {
-  const a = R.exits['52'];
-  const b = R.exits['53'];
-  const between = (p) => p.x >= Math.min(a.x, b.x) - 50 && p.x <= Math.max(a.x, b.x) + 50;
-  const a3 = R.ways.filter((w) => w.c === 'motorway' && /(^|;)A 3($|;)/.test(w.ref || ''));
-  const links = R.ways.filter(
-    (w) => w.c === 'motorway_link' && [a, b].some((x) => w.p.some((p) => Math.hypot(p.x - x.x, p.z - x.z) < 900)),
-  );
-  const gameLines = [...CW.laneE, ...CW.laneW].map((d) => ({
-    p: [CW.world(CW.s0, d), CW.world(CW.s1, d)],
-  }));
-  const nearestGame = segIndex(gameLines, 100);
-  const nearestRamp = segIndex(
-    M.edgeList.filter((e) => e.kind === 'ramp').map((e) => ({ p: e.poly.p })),
-    100,
-  );
-  const cover = (ways, find) => {
-    let all = 0;
-    let hit = 0;
-    for (const w of ways)
-      for (const s of samples(w.p, 10))
-        if (between(s)) {
-          all += s.len;
-          if (find(s.x, s.z, 5)) hit += s.len;
-        }
-    return pct(hit, all);
-  };
-  const nearestA3 = segIndex(a3, 100);
-  const offsets = gameLines.flatMap((g) =>
-    samples(g.p, 20).map((s) => {
-      const hit = nearestA3(s.x, s.z, 1000);
-      return hit ? hit.d : 1000;
-    }),
-  );
-  const bridges = [...a3, ...links].filter((w) => w.br && w.p.some(between));
-  return {
-    'a3.coverage': cover(a3, nearestGame) ?? 0,
-    'a3.offsetP95': quantile(offsets, 0.95),
-    'a3.rampCoverage': cover(links, nearestRamp) ?? 0,
-    'a3.bridges': bridges.length ? 0 : null,
-  };
-}
-
-export function measureOffenbach(ref = readRef(), seed = 7) {
-  const M = buildOffenbach(seed);
-  const shift = offenbachShift();
-  const R = referenceIn(ref, shift);
-  const out = {
-    ...streetMetrics(M, R, shift.box),
-    ...junctionMetrics(M, R, shift.box),
-    ...controlMetrics(M, R, shift.box),
-    ...buildingMetrics(R, shift.box),
-    ...autobahnMetrics(M, R),
-  };
-  return Object.fromEntries(Object.keys(METRICS).map((k) => [k, r2(out[k])]));
 }
 
 export function worse(name, now, base, metrics = METRICS) {
