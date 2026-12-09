@@ -662,6 +662,43 @@ Open (why this is not on `claude/offenbach-city`), after the second WIP commit:
   the road has 3 (only seen when AS 54 is missed too, until the fade); the fidelity reference ends at 8.85 E, so
   the new pieces are not measured.
 
+## Status 9 December 2026: lanes branch clean, all city branches merged (`claude/offenbach-city`)
+
+`claude/offenbach-city-lanes` was made clean, then `claude/offenbach-city` (a80e3d6), `origin/main` (8f6dc94),
+west (6cde73d), zones (813398f), bridges (1c3e0bf), signs (449d096, local) and edge (98fb1a3) were merged into it, in
+that order, and `claude/offenbach-city` was fast-forwarded to it.
+
+- **City seed 7 (q3014, Q1461 Friedrichsring):** q3014 is 24 m long, so its lane change to the through lane starts at
+  the edge start. Cars coming over the junction looked ahead along the plain right lane and did not see cars standing
+  on the lane-change path: two AI cars ran into each other and stood forever, the demo car hit them. Fix (city only):
+  AI cars pick their next turn one edge early, so `pathAhead` follows the lead poly they will take (`v.after`,
+  `v.ahead`); the demo car takes it from the exam plan (`apAhead`) and indicates on the junction already when the next
+  piece is short. A pre-chosen turn into a road closed for a task is picked again.
+- **Stalls and crashes that showed up once traffic changed, fixed (city only):** AI cars wait 1.8 m before the line
+  at every junction (was: lights only), plus a per-conn setback `c.back` (0.5 m steps, at most 8 m) where the stop
+  spot lies on another arm's path (53 conns); a car does not yield to a car held by its own red light or a full exit
+  (`v.held`); a car stuck 4 s in the junction (learner: `P.movedAt`) no longer holds back the others; a car queued on a
+  conn behind a standing car gets 60 s instead of 12 s before it is taken off (flood test); two cars from the same
+  lane on different conns keep their order (`sameMouth`, Q2036 crash).
+- **Builder `fitHalves`:** a one-way half whose opposite half runs closer than its lanes need keeps only the lanes
+  that fit (21 pieces; Ringstraße q3177 at Q1527 had 3 lanes on top of the outbound half). No lane-change path at a
+  pass node. Planner: a turn at a light right after a short multi-lane piece only without a lane change (edge backup
+  97c8672). Examiner: the left lane into a median for a left at the far light is no Einordnen fault.
+- **Merges:** `graph.json` was never hand-merged: rebuilt with `tools/build_city.js` after each merge that touched it
+  (cached Overpass and Mapillary data, no new fetch); the fidelity reference was rebuilt from the cache with
+  `node tools/fidelity.js fetch` (west corridor + zone tags); `fits.json` rebuilt; city traces rewritten. The `towns`
+  CI job was already gone with main.
+- **Fidelity (city baseline rewritten):** lanes.agreement 98.08 -> 97.94 %, lanes.structure 97.19 -> 96.93 %
+  (fitHalves), west.lanes 100 -> 99.3 %, signs.priorityAtJunction 76.25 -> 75.95 %, zones.signAgreement 97.08 ->
+  97.12 %; all other metrics unchanged. Graph: 2668 nodes, 3460 edges, 407 km, 5295 Mapillary signs.
+- **Drives:** CI (`city.yml`) runs all 15 (city 1-10, full exam 1-5) with `tools/city_drives.js`: all finish without a
+  serious fault. Tests changed: the zone test skips junctions with real priority signs; the left-lane test accepts OSM
+  arrows that put the left turn elsewhere (Senefelderstraße `turn:lanes:backward=through|left`); the corner-site test
+  looks at more seeds.
+- **Open:** 48 conns still pass within 1.9 m of another arm's waiting car (`c.back` keeps AI cars clear, the learner
+  is not held back); Q1527 still has the Rembrücker Straße arm q2665 on two paths. Minor faults on q3011
+  (lane change without indicator at the start) remain in several drives.
+
 ## Next steps (in order) and what "done" means
 
 | Step | Done when (fidelity gates) |
