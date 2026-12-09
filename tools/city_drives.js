@@ -1,0 +1,44 @@
+import { MAP } from '../js/core/map.js';
+import { SIM } from '../js/core/state.js';
+import { EX } from '../js/sim/examiner.js';
+import { AP } from '../js/sim/autopilot.js';
+import { JAM } from '../js/sim/jam.js';
+import { driveStep, startSimDrive } from '../js/sim/drive.js';
+import { useCity } from '../test/helpers/fingerprint.js';
+
+const USAGE = `node tools/city_drives.js <city|exam> <seeds, e.g. 1-10 or 2,5>
+  drives the demonstration exams in the whole city of Offenbach and fails when one does not finish
+  or gets a serious fault`;
+
+const kind = process.argv[2];
+const list = (process.argv[3] || '').split(',').flatMap((part) => {
+  const [a, b] = part.split('-').map(Number);
+  return Array.from({ length: (b || a) - a + 1 }, (_, i) => a + i);
+});
+if (!/^(city|exam)$/.test(kind || '') || !list.length || list.some((s) => !(s > 0))) {
+  console.log(USAGE);
+  process.exit(2);
+}
+
+let bad = 0;
+for (const seed of list) {
+  SIM.opt.townStyle = 'auto';
+  JAM.drives = 0;
+  const t0 = process.cpuUsage();
+  useCity(seed, kind);
+  const plan = MAP.info.plan || {};
+  startSimDrive('demo');
+  let steps = 0;
+  for (; steps < 60 * 90 * 60 && EX.phase === 'drive' && !EX.crash && AP.on; steps++) driveStep(1 / 60, {}, null);
+  const serious = EX.faults.filter((f) => f.sev >= 2).map((f) => `${f.code}${f.sev}@${Math.round(f.t)} ${f.road}`);
+  const minor = EX.faults.filter((f) => f.sev === 1).map((f) => f.code);
+  const ok = EX.phase === 'done' && !EX.crash && !serious.length;
+  if (!ok) bad++;
+  console.log(
+    `${ok ? 'ok  ' : 'FAIL'} ${kind} ${seed}: ${plan.turn}/${plan.area}${plan.country ? ' land' : ''}` +
+      `${plan.frankfurt ? ' B3' : ''} phase ${EX.phase}${EX.crash ? ' crash' : ''}, ${(EX.t / 60).toFixed(1)} min, ` +
+      `serious [${serious.join(', ')}], minor ${minor.length} [${minor.join(' ')}], ` +
+      `${Math.round(process.cpuUsage(t0).user / 1e6)} s CPU`,
+  );
+}
+process.exitCode = bad ? 1 : 0;

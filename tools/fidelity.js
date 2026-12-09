@@ -10,7 +10,7 @@ const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.
 const LOD2 = 'https://inspire-hessen.de/ows/services/org.2.ef07833e-78a6-4c2c-a895-e31de788aac3_wfs';
 const CACHE = path.join(os.tmpdir(), 'glowlane-fidelity');
 const CITY = 62695;
-const CORRIDOR = { s: 50.035, w: 8.735, n: 50.105, e: 8.87 };
+const CORRIDOR = { s: 50.035, w: 8.71, n: 50.105, e: 8.87 };
 const DRIVABLE =
   '^(motorway|motorway_link|trunk|trunk_link|primary|primary_link|secondary|secondary_link|tertiary|tertiary_link|unclassified|residential|living_street)$';
 const TILE = 300;
@@ -169,7 +169,7 @@ async function fetchReference() {
   );
   console.log('OSM main roads in the Autobahn corridor');
   const corridor = await overpass(
-    'corridor-ways.json',
+    `corridor-ways-${CORRIDOR.w}.json`,
     `[out:json][timeout:180];way(${bb})["highway"~"^(motorway|motorway_link|trunk|trunk_link|primary|primary_link|secondary|secondary_link)$"];out body geom;`,
   );
   console.log('OSM signals, signs and motorway junctions');
