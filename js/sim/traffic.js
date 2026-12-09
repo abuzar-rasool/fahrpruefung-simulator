@@ -70,14 +70,29 @@ export const laneOf = (v, e, idx) => (v.type === 'bike' && !v.carLane && e.blane
 export const endNode = (e, idx) => (idx === 0 ? e.nb : e.na);
 
 export function chooseNext(v) {
-  const n = endNode(v.e, v.idx);
-  if (v.type === 'bike' && !v.carLane) {
-    v.next = n.bconnMap ? n.bconnMap[v.e.id] || null : null;
+  const pre = v.after;
+  v.after = null;
+  if (pre && pre.e === v.e && pre.idx === v.idx && !(pre.c && (pre.c.out.noAI || pre.c.closed))) {
+    v.next = pre.c;
     return;
   }
-  const all = ((n.connMap && n.connMap[v.e.id]) || []).filter((c) => !c.out.noAI && !c.closed);
-  const via = v.e.pairLink ? v.lastConn : null;
-  const pocket = via && !via.far && (via.node.connMap[via.in.id] || []).some((q) => q.far && q.out === v.e);
+  v.next = pickNext(v, v.e, v.idx, v.lastConn);
+}
+function preChoose(v, c) {
+  if (v.isGhost) return;
+  v.after = null;
+  if (!MAP.info.city || v.type === 'bike') return;
+  const next = pickNext(v, c.out, c.outIdx, c);
+  v.after = { e: c.out, idx: c.outIdx, c: next };
+  v.ahead = (next && (next.appr || next.lead)) || null;
+  v.aheadFor = c;
+}
+function pickNext(v, e, idx, last) {
+  const n = endNode(e, idx);
+  if (v.type === 'bike' && !v.carLane) return n.bconnMap ? n.bconnMap[e.id] || null : null;
+  const all = ((n.connMap && n.connMap[e.id]) || []).filter((c) => !c.out.noAI && !c.closed);
+  const via = e.pairLink ? last : null;
+  const pocket = via && !via.far && (via.node.connMap[via.in.id] || []).some((q) => q.far && q.out === e);
   const ahead = !via
     ? all
     : via.far
@@ -88,10 +103,7 @@ export function chooseNext(v) {
           ? all.filter((c) => c.turn !== 'left')
           : all;
   const list = ahead.length ? ahead : all;
-  if (!list.length) {
-    v.next = null;
-    return;
-  }
+  if (!list.length) return null;
   let tot = 0;
   const w = list.map((c) => {
     const k = (c.turn === 'straight' && !c.far ? 3 : 1.5) * (c.out.zone && !c.in.zone ? 0.6 : 1);
@@ -104,7 +116,7 @@ export function chooseNext(v) {
     r -= w[i];
     i++;
   }
-  v.next = list[i];
+  return list[i];
 }
 export function placeOnLane(v, e, idx, s) {
   v.e = e;
@@ -113,6 +125,7 @@ export function placeOnLane(v, e, idx, s) {
   v.poly = laneOf(v, e, idx);
   v.s = s;
   chooseNext(v);
+  if (v.next) preChoose(v, v.next);
   if (v.next && (v.next.appr || v.next.lead) && v.type !== 'bike') v.poly = v.next.appr || v.next.lead;
   setPose(v);
 }
@@ -168,14 +181,14 @@ function pathAhead(v) {
       let np = null;
       if (stage === 0) {
         if (v.conn) {
-          np = laneOf(v, v.conn.out, v.conn.outIdx);
+          np = (v.aheadFor === v.conn && v.ahead) || laneOf(v, v.conn.out, v.conn.outIdx);
           stage = 2;
         } else if (v.next) {
           np = v.next.poly;
           stage = 1;
         }
       } else if (stage === 1) {
-        np = laneOf(v, v.next.out, v.next.outIdx);
+        np = (v.aheadFor === v.next && v.ahead) || laneOf(v, v.next.out, v.next.outIdx);
         stage = 2;
       }
       if (!np) break;
@@ -199,7 +212,8 @@ function leadCheck(v, W, n) {
   if ((W.lv || 0) !== (v.lv || 0)) return;
   const dx = W.x - v.x;
   const dz = W.z - v.z;
-  const r = (v.wid + W.wid) / 2 + 0.25;
+  const aside = MAP.info.city && v.conn && !W.conn && W.e && W.e !== v.conn.out && W.waiting && W.v < 0.3;
+  const r = (v.wid + W.wid) / 2 + (aside ? -0.05 : 0.25);
   const reach = Math.min(90, LS.reach + (W.len || 0) / 2 + r);
   if (dx * dx + dz * dz > reach * reach) return;
   const r2 = r * r;
@@ -508,6 +522,8 @@ export function mustWait(v, n, c, front, dt, room = true) {
     if (W === v) return false;
     if (W.jn === n) {
       if (!W.conn) return false;
+      const stood = W.isPlayer ? TR.time - W.movedAt : W.stuckT || 0;
+      if (MAP.info.city && stood > 4 && W.v < 0.2 && v.v < 0.3) return false;
       const r = n.cr[c.id + '|' + W.conn.id];
       if (!r || W.s - W.len / 2 > r[1]) return false;
       if (W.isPlayer && learnerStandsShortOfPath(W, r)) return false;
@@ -515,6 +531,7 @@ export function mustWait(v, n, c, front, dt, room = true) {
         return false;
       return true;
     }
+    if (MAP.info.city && W.held === n && W.v < 0.3 && !W.isPlayer) return false;
     let apC = W.apNode === n ? W.apConn : null;
     if (apC && TR.hold && TR.hold.on && TR.hold.node === n && !W.isGhost && !W.isPlayer && apC.in !== TR.hold.free)
       return false;
@@ -612,8 +629,9 @@ export function stepVeh(v, dt) {
         if (mayYield) v0 = Math.min(v0, Math.sqrt(30 + 3 * Math.max(0, front)));
         if (!v.commit || (MAP.info.city && v.isGhost && v.v < 1 && (n.type !== 'light' || front > -3))) {
           const why = mustWait(v, n, c, front, dt);
+          v.held = why === 1 ? n : null;
           if (why) {
-            stopGap = front - (MAP.info.city && n.type === 'light' && !v.isGhost ? 1.8 : 0.4);
+            stopGap = front - (MAP.info.city && !v.isGhost && (n.type === 'light' || v.type !== 'bike') ? 1.8 : 0.4);
             v.waiting = true;
             v.waitedAt = TR.time;
             if (why === 2 && v.v < 0.5) v.waitT += dt;
@@ -666,6 +684,8 @@ export function stepVeh(v, dt) {
     v0 = Math.min(v0, 1.2);
   }
   const L = leader(v);
+  v.leadW = L.w;
+  v.leadGap = L.gap;
   let acc = idm(v.v, v0, L.gap, L.lv, 2, v.T);
   if (stopGap < 1e8) acc = Math.min(acc, idm(v.v, v0, Math.max(stopGap, 0.01) + 0.5, 0, 0.5));
   if (L.w && L.w.isPlayer && acc < -4 && v.v > 3 && !v.siren && !v.pull)
@@ -1788,6 +1808,7 @@ function backAtExit(P, n, loc) {
 export function updatePlayerNav(P) {
   const loc = followConn(P, locate(P.x, P.z, P.level || 0, P.e, MAP.info.city ? P.h : null));
   P.loc = loc;
+  if (P.v > 0.2 || P.movedAt == null) P.movedAt = TR.time;
   P.level = loc ? levelAt(loc.e, loc.s) : 0;
   P.lv = P.level;
   P.navEv = P.navEv || [];
