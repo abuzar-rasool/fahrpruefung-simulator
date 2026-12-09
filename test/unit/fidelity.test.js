@@ -105,6 +105,7 @@ test('the whole-city graph has the shape the city fidelity check reads, so new r
       'lefts',
       'lights',
       'medians',
+      'msigns',
       'names',
       'nodes',
       'outline',
