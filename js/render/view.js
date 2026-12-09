@@ -8,7 +8,15 @@ import { sceneryBake, sceneryUpdate } from './scenery.js';
 import { envFrame, envInit, envMirror, envPatch } from './env.js';
 import { MAP, cityGraphUrl, realTown } from '../core/map.js';
 import { LOOKS } from './lod2mesh.js';
-import { STREAM, streamAdopt, streamAdoptObjects, streamIdle, streamInit, streamUpdate } from './stream.js';
+import {
+  STREAM,
+  STREAM_RANGE,
+  streamAdopt,
+  streamAdoptObjects,
+  streamIdle,
+  streamInit,
+  streamUpdate,
+} from './stream.js';
 import { mapRoads } from './stream-mesh.js';
 import { buildCockpit, dashDraw } from './cockpit.js';
 import { CAR, P } from '../sim/player.js';
@@ -260,13 +268,13 @@ function cityStream() {
   }
   return ready;
 }
-export async function cityReady(limit = 90000) {
+export async function cityReady(limit = 90000, near = false) {
   if (!SIM.cityStream) return true;
   await SIM.cityStream;
   const t0 = performance.now();
   while (performance.now() - t0 < limit) {
     streamUpdate(camera.parent ? cameraAt() : camera, 0, 8, 2e7);
-    if (streamIdle()) return true;
+    if (streamIdle(near ? STREAM_RANGE.mirror : undefined)) return true;
     await new Promise((r) => setTimeout(r, 25));
   }
   return false;
@@ -304,7 +312,7 @@ export async function warmUp(onStep) {
     renderer.setRenderTarget(null);
     await programsReady(mirror, (ready) => onStep(count + ready, total));
   }
-  await cityReady();
+  await cityReady(90000, true);
   render();
   onStep(total, total);
 }

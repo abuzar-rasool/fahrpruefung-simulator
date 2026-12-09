@@ -1,5 +1,6 @@
 import { busEmit, busOn } from '../core/events.js';
 import { MAP, cityGraphUrl, pinTown, setCityGraph } from '../core/map.js';
+import { useFitTable } from '../core/kerbs.js';
 import { DT, SIM } from '../core/state.js';
 import { setRng } from '../core/util.js';
 import { AP, apStart } from '../sim/autopilot.js';
@@ -24,7 +25,7 @@ import { bindInput } from './keys.js';
 import { analyticsInit, analyticsPhoneGate } from './analytics.js';
 import { phoneBlocked, showPhoneGate } from './device.js';
 import { preload } from './preload.js';
-import { loadDone, loadProgress } from './progress.js';
+import { LOAD_WEIGHTS, loadDone, loadProgress } from './progress.js';
 
 export function startDrive(mode) {
   if (!newTownGate(mode)) return;
@@ -132,6 +133,11 @@ export function frame(now) {
   render();
 }
 
+const CITY_LABEL = { de: 'Der Stadtplan wird geladen', en: 'Loading the city map' };
+function cityProgress(done) {
+  const share = LOAD_WEIGHTS.download / Object.values(LOAD_WEIGHTS).reduce((a, b) => a + b, 0);
+  loadProgress({ stage: 'city', label: CITY_LABEL, done, total: 2, fraction: share + 0.03 * done });
+}
 function boot() {
   if (phoneBlocked()) {
     showPhoneGate();
@@ -150,12 +156,25 @@ function boot() {
   bindInput();
   pinTown(location.search, SIM.opt);
   const city = MAP.city
-    ? fetch(cityGraphUrl(MAP.town))
-        .then((r) => r.json())
-        .then(setCityGraph)
+    ? Promise.all([
+        fetch(cityGraphUrl(MAP.town)).then((r) => r.json()),
+        fetch(cityGraphUrl(MAP.town).replace(/graph\.json$/, 'fits.json'))
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null),
+      ]).then(([graph, fits]) => {
+        useFitTable(fits);
+        setCityGraph(graph);
+        cityProgress(1);
+        return new Promise((ok) => {
+          requestAnimationFrame(() => setTimeout(ok, 0));
+          setTimeout(ok, 100);
+        });
+      })
     : Promise.resolve();
+  if (MAP.city) cityProgress(0);
   city
     .then(() => startSimDrive('exam'))
+    .then(() => MAP.city && cityProgress(2))
     .then(() => preload(loadProgress))
     .then((result) => {
       camApply();
