@@ -43,10 +43,13 @@ export function roadProfiles(map) {
 }
 
 export function profileLine(e, profile) {
-  const stations = new Set(e.poly.cum);
+  const stations = new Set([...e.poly.cum, e.trimA || 0, e.len - (e.trimB || 0)]);
   for (const [a, b] of profile.levels) {
     for (let s = Math.max(0, a); s < Math.min(e.len, b); s += 24) stations.add(s);
-    for (const [start, end] of [[a - ramp, a], [b, b + ramp]]) {
+    for (const [start, end] of [
+      [a - ramp, a],
+      [b, b + ramp],
+    ]) {
       const lo = Math.max(0, start);
       const hi = Math.min(e.len, end);
       if (lo > hi) continue;
@@ -58,6 +61,7 @@ export function profileLine(e, profile) {
 }
 
 export function junctionHeight(arms, profiles, x, z) {
+  if (!arms.some(({ e }) => profiles.has(e))) return 0;
   let nearest = Infinity;
   let height = 0;
   for (const { e } of arms) {
