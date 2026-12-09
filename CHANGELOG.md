@@ -2,7 +2,21 @@
 
 Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the last release go under *Unreleased*.
 
-## Unreleased
+## 1.7.0 (2026-12-09)
+
+**Offenbach – whole city (Beta)** is now the only town in the menu and starts by default. It is still Beta.
+
+### Added
+- Real lanes from OpenStreetMap with turn arrows, and left-turn lanes into the median at paired lights.
+- Real traffic signs (give way, stop, priority road, no entry, one-way) from Mapillary at their real places. 203
+  junctions follow them.
+- 30-zones with their signs.
+- Bridges and overpasses in 3D on the A 3 and A 661.
+- New exam routes to the west (left after the TÜV).
+- Missing the A 3 exit now means a real detour: on to the next exit (Hanau) and back.
+- At the edge of the map the examiner tells you to turn, then the drive continues on the route.
+- The city loads faster and in parts, only when needed.
+- You can drive without a webcam: mirror and shoulder checks work on keys.
 
 ### Changed
 - House walls get darker towards the ground, and road and pavement have soft lighter and darker patches and a
@@ -25,6 +39,10 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
   treatment. The sky is drawn once into a picture when the weather is set, so it costs no frame time.
 
 ### Fixed
+- No fault for speeding up on an Autobahn on-ramp.
+- Traffic no longer runs into a learner who stands just after a bridge.
+- Fixes for exam faults #61 and #62, a stall at a dead end, and other fixes from our own testing.
+- Graphics fixes (#57).
 - Headlights no longer draw straight lines on the road at night and in rain; the light falls off softly to the
   sides and towards the car (#57).
 - The town menu shows one town: the whole city of Offenbach (Beta). The game starts there by default, and a saved choice of another town moves to the city. The other towns still open with `?town=hanau`, `?town=offenbach` and `?seed=…`.

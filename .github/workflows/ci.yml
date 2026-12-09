@@ -18,12 +18,16 @@ concurrency:
 
 jobs:
   checks:
-    name: Lint and logic tests
+    name: Lint and logic tests (${{ matrix.shard }}/4)
     if: >-
       github.event_name != 'pull_request' ||
       (!github.event.pull_request.draft && github.event.action != 'labeled')
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -31,15 +35,20 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm test
-      - name: Audit the code that ships to players
+      - if: matrix.shard == 1
+        run: npm run lint
+      - if: matrix.shard == 1
+        run: npm run typecheck
+      - run: node --test --test-shard=${{ matrix.shard }}/4 test/unit/*.test.js test/integration/*.test.js
+      - if: matrix.shard == 1
+        name: Audit the code that ships to players
         run: npm audit --omit=dev --audit-level=moderate
-      - name: Audit the developer tools (shown, not blocking)
+      - if: matrix.shard == 1
+        name: Audit the developer tools (shown, not blocking)
         run: npm audit --audit-level=moderate
         continue-on-error: true
-      - name: Build the public copy
+      - if: matrix.shard == 1
+        name: Build the public copy
         run: npm run build
 
   plan:
