@@ -1,7 +1,7 @@
 import { GeomBatch, RoadMask, edgeSurface, junctionSurface, portalReach } from '../../js/render/road-geom.js';
 import { armKerb, hasCorner } from '../../js/core/kerbs.js';
 
-const CELL = 2;
+const CELL = 4;
 const ROAD = ['asph', 'zone', 'ab', 'bay'];
 const WALK = ['walk', 'kerb', 'kwalk', 'kkerb', 'kbay'];
 
@@ -69,7 +69,9 @@ export function surfaceOf(M) {
     job();
   }
   tagAll(null);
-  return { B, K, all, mask };
+  mask.cells.clear();
+  for (const b of all) b.uv = [];
+  return { B, K, all };
 }
 
 function triangles(batches, names) {
