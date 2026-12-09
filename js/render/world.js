@@ -1145,17 +1145,7 @@ export function buildWorld(scene) {
       gravelVerge(B.gravel, e, -1);
       gravelVerge(B.gravel, e, 1);
     }
-    edgeSurface(
-      B,
-      K,
-      e,
-      core,
-      bat,
-      kerbJob,
-      () => {},
-      reach,
-      mask,
-    );
+    edgeSurface(B, K, e, core, bat, kerbJob, () => {}, reach, mask);
     if (e.kind === 'ramp') {
       ribbon(B.white, core, -hw + 0.2, -hw + 0.38, 0.02);
       ribbon(B.white, core, hw - 0.38, hw - 0.2, 0.02);
