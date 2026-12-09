@@ -73,6 +73,20 @@ function apRoute(g) {
   if (T && T.corner && !T.passed && g.e === T.I.A && g.idx === T.I.ai) g.next = T.I.approach;
   if (!g.conn) g.poly = (g.next && (g.next.appr || g.next.lead)) || laneOf(g, g.e, g.idx);
 }
+function apAhead(g) {
+  g.ahead = null;
+  g.aheadLead = false;
+  if (!MAP.info.city) return;
+  const c = g.conn;
+  g.aheadFor = c;
+  const n = endNode(c.out, c.outIdx);
+  const st = EX.plan.slice(0, 4).find((s) => s.node === n.id && !s.ab);
+  if (!st) return;
+  const after = EX.plan[EX.plan.indexOf(st) + 1];
+  const nc = connFor(n, c.out, st.out, after ? after.out : null);
+  g.ahead = (nc && (nc.appr || nc.lead)) || null;
+  g.aheadLead = !!(nc && !nc.appr && nc.lead && nc.lead.len < 80);
+}
 export function apStep(dt, P) {
   AP.t += dt;
   P.brakeIn = 0;
@@ -100,7 +114,10 @@ export function apStep(dt, P) {
     if (AP.t < 2.4) return;
     AP.mode = 'road';
   }
-  if (!g.conn) apRoute(g);
+  if (!g.conn) {
+    g.aheadLead = false;
+    apRoute(g);
+  } else apAhead(g);
   const sir = TR.siren && !TR.siren.dead && EX.sir && !EX.sir.done;
   if (sir) {
     exLook('mirror');
@@ -154,7 +171,7 @@ export function apStep(dt, P) {
       if (front < (early ? 74 : 28)) exLook('mirror');
       if (front < 9 || (early && front < 66 && front > 40)) exLook(side < 0 ? 'shL' : 'shR');
     } else if (n.type !== 'pass' && n.type !== 'roundabout' && c.lead) {
-      if (front < 80 && front > 24) ind = -1;
+      if (front < 80 && front > (MAP.info.city ? Math.min(24, g.poly.len / 2 - g.len / 2) : 24)) ind = -1;
       if (front < 78 && front > 30) exLook('mirror');
       if (front < 70 && front > 50) exLook('shL');
     }
@@ -165,6 +182,10 @@ export function apStep(dt, P) {
     } else if (c.node.type !== 'pass' && c.turn !== 'straight') {
       ind = c.turn === 'left' ? -1 : 1;
       if (stillStraight(c.poly, g.s)) exLook(ind < 0 ? 'shL' : 'shR');
+    } else if (g.aheadLead && g.poly.len - g.s < 30) {
+      ind = -1;
+      exLook('mirror');
+      if (g.poly.len - g.s < 12) exLook('shL');
     }
   }
   if (g.e.narrow && !g.conn && g.idx === (g.e.narrow.side < 0 ? 1 : 0)) {
