@@ -68,6 +68,23 @@ test('a corner give-way sign snaps to the side street it faces, not to the main 
   assert.equal(packed.list.length, 2);
 });
 
+test('one give-way sign per approach: a stop sign beats a give-way sign seen on the same side street', () => {
+  const net = tJunction();
+  const proj = (lat, lon) => ({ x: lon, z: lat });
+  const feats = [
+    sign('1', 'regulatory--yield--g1', 5, 30, 180),
+    sign('2', 'regulatory--stop--g1', 5, 12, 180),
+    sign('3', 'regulatory--stop--g1', -5, 25, 180),
+  ];
+  const { signs, stats } = snapCitySigns(feats, proj, net);
+  const onArm = signs.filter((k) => k.arm === 2 && (k.code === 'yield' || k.code === 'stop'));
+  assert.equal(onArm.length, 1);
+  assert.equal(onArm[0].code, 'stop');
+  assert.equal(onArm[0].nodeDist, 12);
+  assert.equal(onArm[0].side, 1, 'placed on the right of the approach');
+  assert.equal(stats.approachDupes, 2);
+});
+
 const city = JSON.parse(fs.readFileSync(CITY_GRAPH, 'utf8'));
 
 test('the city graph carries the Mapillary signs with their credit', () => {
@@ -107,11 +124,23 @@ test('real give-way, stop and priority signs set the junction rules the examiner
       if (m.code === 'stop') assert.ok(n.stop.includes(m.arm));
       if (m.code === 'prio' || m.code === 'vorfahrt') assert.ok(n.prio.includes(m.arm));
     }
-  assert.ok(yields > 100, `${yields} give-way and stop signs`);
+  assert.ok(yields > 90, `${yields} give-way and stop signs`);
   const realStops = new Map();
   for (const e of MAP.edgeList)
     for (const m of e.msigns || [])
       if (m.ok && m.code === 'stop') realStops.set(m.node, [...(realStops.get(m.node) || []), m.arm]);
   for (const n of signed)
     assert.deepEqual(n.stop.slice().sort(), [...new Set(realStops.get(n.id) || [])].sort(), 'no made-up stop signs');
+});
+
+test('every junction approach in the city has at most one real give-way or stop sign, on the right', () => {
+  const seen = new Map();
+  for (const [t, , , side, , node, arm] of city.msigns.list) {
+    const code = city.msigns.types[t];
+    if ((code !== 'yield' && code !== 'stop') || node < 0) continue;
+    const key = node + '|' + arm;
+    assert.ok(!seen.has(key), `${seen.get(key)} and ${code} for arm q${arm} at Q${node}`);
+    seen.set(key, code);
+    assert.equal(side, 1, `${code} for arm q${arm} at Q${node} stands on the left`);
+  }
 });
