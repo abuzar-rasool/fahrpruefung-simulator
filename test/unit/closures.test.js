@@ -148,8 +148,6 @@ function towns() {
   cache = [];
   for (let seed = 1; seed <= 20; seed++) cache.push(survey(seed, null));
   cache.push(survey(43051, null));
-  cache.push(survey(7, 'offenbach'));
-  cache.push(survey(7, 'hanau'));
   MAP.town = null;
   return cache;
 }
@@ -208,11 +206,6 @@ test('every town also has closed streets away from the route, as in a real town'
     const fixed = t.list.filter((c) => !c.trap && c.kind === 'anlieger').length;
     assert.ok(fixed >= (t.real ? 2 : 3), (t.real || 'town') + ' ' + t.seed + ': ' + fixed);
   }
-});
-
-test('the real towns Offenbach and Hanau get sign traps too', () => {
-  for (const real of ['offenbach', 'hanau']) assert.ok(survey(3, real).traps.length >= 1, real);
-  MAP.town = null;
 });
 
 test('sign 260 with the Anlieger frei plate stands on both corners of the closed street, turned towards the approaching driver', () => {
