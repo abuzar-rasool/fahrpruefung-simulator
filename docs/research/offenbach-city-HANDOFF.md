@@ -30,8 +30,12 @@ branch; it is **not** merged into `main`. Read this file first, then [offenbach-
 | 7 Dec 2026 | The whole-Offenbach work is parked on this branch; the rest of the batch goes to `main` |
 | 9 Dec 2026 | The full exam length is fine as it is (43–63 min of driving in the demo seeds); do not shorten it to 25–30 min |
 | 9 Dec 2026 | The city data files (`public/towns/offenbach/v1/`: graph, index, building and ground tiles) stay in git; they are not built at deploy time. Rebuild them only when the data really changes, so the repository does not grow without need |
+| 9 Dec 2026 | One fixed city, the whole of Offenbach; the other towns are hidden from the menu and need no checks (`test:towns`, `test:trace`, box screenshots skipped; only the city checks and `npm test` count). Variety comes from the exam routes: first turn, district, task order, A 3 in full exams (issue #55) |
+| 9 Dec 2026 | From the TÜV: about half the routes leave left at the first signal (country roads to the left, and the B 3 towards Frankfurt in some full exams) |
+| 9 Dec 2026 | Missed Autobahn exit: a real detour (next exit, back on the other carriageway, the planned exit from that side, or a new route); no teleport. A 3 corridor extended past AS 53 to the next exit |
+| 9 Dec 2026 | Edge of the playable area: a soft limit inside each portal (about 300 m in town, on the Autobahn the exit after the detour exit); the examiner steers back with no fault of its own; past it a short fade and the car is put back on the route at a safe place (right carriageway on the Autobahn); optional closures (sign 250) on small border side streets with no route |
 
-Still open: missed Autobahn exit (teleport or real detour), detail radius on phones, download budget, town id
+Still open: detail radius on phones, download budget, town id
 (replace `offenbach` or a new id), `osmium` vs a PBF parser as a dev dependency, where the generated-country features
 (level crossing, siren on `l2`, wet plate on `l2`) go in the real city.
 
@@ -482,6 +486,47 @@ Open: two city demo drives in **one** process are not identical (seed 3: 54416 v
 - Box fidelity equals main's lowered baseline; city fidelity unchanged (junction p95 3.3 m).
 - City drives: city-only seeds 1–10 and full-exam seeds 1–5 finish without a serious fault; `city-drives.json`
   rewritten and unchanged.
+
+## Status 9 December 2026: left out of the yard, B 3 towards Frankfurt, varied routes (`claude/offenbach-city-west`)
+
+- **Roads to the left (OSM):** from the yard, left, the first signal is Waldstraße × Rowentastraße × Schreberstraße.
+  Left is Waldstraße south (L 3001) to the signal pair at Eberhard-von-Rochow-Straße; from there L 3405 Waldstraße
+  through the Stadtwald to Heusenstamm (70 / 100 km/h) and L 3001 Eberhard-von-Rochow-Straße → Dietzenbacher Straße
+  (60 / 70) south across the A 3, with L 3117 west to Neu-Isenburg. All of them were already in the graph (`loop`
+  corridor). The road signed "Frankfurt-Sachsenhausen" (OSM `destination` on way 4968137) is the B 3 Babenhäuser
+  Landstraße west of the Geisfeldkreisel; the graph cut it at the city border and its westbound half was `private`
+  (access=no + motor_vehicle=yes).
+- **Builder (additive step `CITY.west`):** own Overpass query (`corridor-west.json`), 40 m corridor lines for the B 3
+  and its links up to the Kesselbruchschneise junction (a full turning point: exit ramps, the bridge, entry ramps) and
+  the public pieces of Kesselbruchschneise. access=no is overridden by motor_vehicle/motorcar=yes (only the four B 3
+  ways change; `vehicle=no` Fahrradstraßen stay private, which is an open point). Graph +13 nodes, +16 edges.
+- **Tiles:** only t_-5_4 (rewritten) and t_-6_3, t_-6_4 (new, ground) were committed. A full rebuild of the building
+  tiles also changes the on-road flags of 66 other tiles because of the H4 graph; those are left as they were (open).
+  One LoD2 structure lies in the corridor, so the Frankfurt bulk ZIP is not used.
+- **Fidelity:** reference corridor box to 8.71 E; city numbers unchanged; new `west.coverage` 97.48 %, `west.speed`
+  100 %, `west.lanes` 100 %.
+- **Planner (`M.role.plan`, city only):** first signal found from the yard, arms classed left / right / ahead; the
+  turn per seed from a golden-ratio sequence (left 50 %, right 35 %, ahead 15 %); a district (17 Stadtteile, OSM
+  admin_level 10 centres, within 3.6 km, on that side) around which the tasks are picked; half the left routes drive a
+  country road first (the shortest with a way back, city-only up to 42 min); half the full exams drive the B 3 to the
+  Kesselbruchschneise before AS 52 (full exams with extras up to 65 min). Extras are dropped before a retry, a retry
+  keeps the turn. Routes could not turn left before: the two signals 40 m apart on Waldstraße (6.5 m core) blocked
+  every turn after the short piece; in the city a turn at a signal after a piece of at least 5 m is allowed.
+- **Sim fixes found by the new routes:** `locate` search radius (a car on the right lane of Dietzenbacher Straße was
+  put on Eifelweg, "left the road"); demo car at a busy zebra waits until it reaches the stripes; at the 304 city nodes
+  where a two-way street splits into halves the two flows no longer conflict (Q200, L 3117: both waited for ever).
+- **Tools:** `node tools/city_routes.js city|exam 1-40` (first turns, districts, task orders, shared length,
+  near-identical pairs); `node tools/city_drives.js city|exam <seeds>` (fails on an unfinished drive or a serious
+  fault). CI (`city.yml`) runs city 1–10 and full exams 1–5 in five jobs and the route check.
+- **Numbers (CI, seeds 1–40 city / 1–10 full):** first turn left 20, right 13, ahead 7 (full: 5 / 3 / 2); 16 of 17
+  districts driven through (full: 14); 21 of 40 task orders differ (full: 9 of 10); shared length between two
+  routes median 16 %, 90th percentile 51 %, max 92 % (seeds 11/24 and 39/40 over 90 %); full exams share 61 % median
+  (the A 3 and the way back are common), 4 of 10 on the B 3; city-only 19–42 min, full 51–61 min. Six city routes
+  fall back to the test centre (the drawn district had too few parking streets). Demo drives: city 1–10 and full
+  1–5 all finish with no serious fault; `city-drives.json` rewritten (new routes).
+- **Not started (owner decisions of 9 Dec 2026):** the missed-exit detour (next exit eastbound is AS 54 Hanau, about
+  4.5 km past AS 53; `CW` covers only the eastbound carriageway, so the way back needs a second carriageway or the
+  graph's motorway edges) and the soft edge of the playable area. Cached: `corridor-a3east.json`.
 
 ## Next steps (in order) and what "done" means
 
