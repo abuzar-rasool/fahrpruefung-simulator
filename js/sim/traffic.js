@@ -1133,7 +1133,9 @@ function edgeFeatures(e, R) {
     b.lo0 = b.lo = e.hw + 1.55 - (e.cs / 2 + e.lw / 2 + e.lw * ((e.nl ? Math.max(...e.nl) : 1) - 1));
     TR.parked.push(b);
   }
-  return TR.parked.slice(from);
+  const parked = TR.parked.slice(from);
+  if (MAP.info.city) for (const v of parked) v.heightEdge = e;
+  return parked;
 }
 export function trafficInit(player) {
   closuresOf(MAP);
@@ -1585,6 +1587,7 @@ export function spawnChild(P) {
   const rx = -c.dz * sg;
   const rz = c.dx * sg;
   const p = mkPed(c.x + rx * (e.hw + 1.2), c.z + rz * (e.hw + 1.2));
+  if (MAP.info.city) p.heightEdge = e;
   p.child = true;
   p.len = p.wid = 0.4;
   p.dirX = -rx;
@@ -1614,6 +1617,7 @@ export function spawnBall(P) {
     life: (2 * e.hw + 2) / 2.2,
     onRoad: true,
   });
+  if (MAP.info.city) b.heightEdge = e;
   TR.peds.push(b);
   const k = spawnChild(P);
   k.x = c.x + rx * (e.hw + 1.4);

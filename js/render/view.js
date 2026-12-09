@@ -6,7 +6,9 @@ import { TR } from '../sim/traffic.js';
 import { W3, buildWorld, updateSignals, vehInit, vehSync } from './world.js';
 import { sceneryBake, sceneryUpdate } from './scenery.js';
 import { envCityPatch, envFrame, envInit, envMirror } from './env.js';
-import { MAP, cityGraphUrl, realTown } from '../core/map.js';
+import { heightAt } from '../core/levels.js';
+import { roadProfiles, junctionHeight } from './road-height.js';
+import { MAP, cityGraphUrl, locate, realTown } from '../core/map.js';
 import { LOOKS } from './lod2mesh.js';
 import {
   STREAM,
@@ -266,9 +268,19 @@ export async function cityReady(limit = 90000, near = false) {
   }
   return false;
 }
-function cameraAt() {
-  carGroup.position.set(P.x - Math.cos(P.h) * CAR.cRear, 0, P.z - Math.sin(P.h) * CAR.cRear);
+function placePlayer() {
+  let y = 0;
+  const profiles = roadProfiles(MAP);
+  if (profiles) {
+    const loc = P.loc || locate(P.x, P.z, P.level || 0, P.e, P.h);
+    if (P.jx?.node) y = junctionHeight(P.jx.node.arms, profiles, P.x, P.z);
+    else if (loc && loc.dist <= loc.e.hw + loc.e.sw + 3) y = heightAt(profiles.get(loc.e), loc.s);
+  }
+  carGroup.position.set(P.x - Math.cos(P.h) * CAR.cRear, y, P.z - Math.sin(P.h) * CAR.cRear);
   carGroup.rotation.y = -P.h;
+}
+function cameraAt() {
+  placePlayer();
   carGroup.updateMatrixWorld(true);
   return camera;
 }
@@ -389,8 +401,7 @@ function shadowDue() {
 const SIGNAL_MARGIN = 200;
 const CAMERA_AT = new THREE.Vector3();
 export function render() {
-  carGroup.position.set(P.x - Math.cos(P.h) * CAR.cRear, 0, P.z - Math.sin(P.h) * CAR.cRear);
-  carGroup.rotation.y = -P.h;
+  placePlayer();
   const attract = attractMode(performance.now());
   if (attract) centreOn(ATTRACT.focus.x, ATTRACT.focus.z);
   else {

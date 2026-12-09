@@ -1,4 +1,7 @@
 import { Color, DataUtils } from 'three';
+import { heightAt } from '../core/levels.js';
+import { bridgeFaces, bridgeSections } from './bridges.js';
+import { profileLine, roadProfiles } from './road-height.js';
 import { BUILDING_TILE, ON_ROAD } from '../core/tiles.js';
 import { GLOW_KINDS, GeoB, LOD2_KINDS, LOOKS, ROOF_COLOURS, WALL_COLOURS, lod2Set, meshPart } from './lod2mesh.js';
 import { farTrees, nearRoadFor, tileDetail, tileGround } from './stream-detail.js';
@@ -83,12 +86,15 @@ function armDir(road, end) {
 }
 
 export function mapRoads(M) {
+  const profiles = roadProfiles(M);
   const edges = M.edgeList;
   const nodeIds = M.nodeList.map((n) => n.id);
   const nodeAt = new Map(nodeIds.map((id, i) => [id, i]));
   const nodes = M.nodeList.map((n) => ({ x: n.x, z: n.z, sig: n.type === 'light', arms: [] }));
   const roads = edges.map((e, i) => {
-    const pts = e.poly.p.map((q) => ({ x: q.x, z: q.z }));
+    const profile = profiles?.get(e);
+    const line = profile ? profileLine(e, profile) : e.poly;
+    const pts = line.p.map(({ x, z }, k) => (profile ? { x, z, y: heightAt(profile, line.cum[k]) } : { x, z }));
     const a = nodeAt.get(e.na.id);
     const b = nodeAt.get(e.nb.id);
     const kind = e.kind;
@@ -101,6 +107,8 @@ export function mapRoads(M) {
       b,
       pts,
       kind,
+      spans: profile && e.levels,
+      sections: profile ? bridgeSections(e, line, pts) : null,
       hw: e.hw,
       sw: e.sw || 0,
       med: e.median ? e.median.sd : 0,
@@ -149,18 +157,19 @@ export function slicePts(pts, s0, s1) {
     const a = pts[k - 1];
     const b = pts[k];
     const L = hyp(b.x - a.x, b.z - a.z);
-    const at = (s) => {
-      const t = L ? (s - acc) / L : 0;
-      return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
-    };
-    if (acc + L >= s0 && acc <= s1) {
-      if (!out.length) out.push(at(Math.max(s0, acc)));
-      if (acc + L <= s1) out.push(b);
-      else {
-        out.push(at(s1));
-        break;
-      }
+    const from = Math.max(s0, acc);
+    const to = Math.min(s1, acc + L);
+    if (to > from) {
+      const at = (s) => {
+        if (s === acc) return a;
+        if (s === acc + L) return b;
+        const t = (s - acc) / L;
+        return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, y: (a.y || 0) + ((b.y || 0) - (a.y || 0)) * t };
+      };
+      if (!out.length) out.push(at(from));
+      out.push(at(to));
     }
+    if (acc + L >= s1) break;
     acc += L;
   }
   return out.length > 1 ? out : [];
@@ -179,7 +188,7 @@ export function offsetPts(pts, d) {
     nz /= L;
     const cos = Math.max(0.5, nx * n1.x + nz * n1.z);
     if (a === b) return { x: p.x + nx * d, z: p.z + nz * d };
-    return { x: p.x + (nx * d) / cos, z: p.z + (nz * d) / cos };
+    return { x: p.x + (nx * d) / cos, z: p.z + (nz * d) / cos, y: p.y };
   });
 }
 
@@ -213,10 +222,10 @@ function strip(buf, line, oL, oR, y, keep, c) {
     const mx = (line[k].x + line[k - 1].x) / 2;
     const mz = (line[k].z + line[k - 1].z) / 2;
     if (!keep(mx, mz)) continue;
-    const a0 = buf.v(A[k - 1].x, y, A[k - 1].z, c);
-    const b0 = buf.v(B[k - 1].x, y, B[k - 1].z, c);
-    const b1 = buf.v(B[k].x, y, B[k].z, c);
-    const a1 = buf.v(A[k].x, y, A[k].z, c);
+    const a0 = buf.v(A[k - 1].x, y + (line[k - 1].y || 0), A[k - 1].z, c);
+    const b0 = buf.v(B[k - 1].x, y + (line[k - 1].y || 0), B[k - 1].z, c);
+    const b1 = buf.v(B[k].x, y + (line[k].y || 0), B[k].z, c);
+    const a1 = buf.v(A[k].x, y + (line[k].y || 0), A[k].z, c);
     buf.tri(a0, b0, b1);
     buf.tri(a0, b1, a1);
   }
@@ -229,10 +238,10 @@ function wall(buf, line, off, y0, y1, keep) {
     const mx = (line[k].x + line[k - 1].x) / 2;
     const mz = (line[k].z + line[k - 1].z) / 2;
     if (!keep(mx, mz)) continue;
-    const a = buf.v(A[k - 1].x, y0, A[k - 1].z);
-    const b = buf.v(A[k].x, y0, A[k].z);
-    const c = buf.v(A[k].x, y1, A[k].z);
-    const d = buf.v(A[k - 1].x, y1, A[k - 1].z);
+    const a = buf.v(A[k - 1].x, y0 + (line[k - 1].y || 0), A[k - 1].z);
+    const b = buf.v(A[k].x, y0 + (line[k].y || 0), A[k].z);
+    const c = buf.v(A[k].x, y1 + (line[k].y || 0), A[k].z);
+    const d = buf.v(A[k - 1].x, y1 + (line[k - 1].y || 0), A[k - 1].z);
     buf.tri(a, b, c);
     buf.tri(a, c, d);
   }
@@ -262,7 +271,9 @@ function hull(points) {
 }
 
 function junctionPatch(buf, node, roads, y, c) {
-  const pts = [{ x: node.x, z: node.z }];
+  const arm = node.arms[0];
+  const line = roads[arm.r].pts;
+  const pts = [{ x: node.x, z: node.z, y: line[arm.end ? line.length - 1 : 0].y || 0 }];
   for (const arm of node.arms) {
     const r = roads[arm.r];
     const t = arm.end === 0 ? r.trimA : r.len - r.trimB;
@@ -274,9 +285,9 @@ function junctionPatch(buf, node, roads, y, c) {
   if (ring.length < 3) return;
   const cx = ring.reduce((s, q) => s + q.x, 0) / ring.length;
   const cz = ring.reduce((s, q) => s + q.z, 0) / ring.length;
-  const o = buf.v(cx, y, cz, c);
+  const o = buf.v(cx, y + ring.reduce((sum, q) => sum + (q.y || 0), 0) / ring.length, cz, c);
   const first = buf.n;
-  for (const q of ring) buf.v(q.x, y, q.z, c);
+  for (const q of ring) buf.v(q.x, y + (q.y || 0), q.z, c);
   for (let k = 0; k < ring.length; k++) buf.tri(o, first + k, first + ((k + 1) % ring.length));
 }
 
@@ -478,6 +489,7 @@ export function meshTile(job) {
         worldLamps: job.worldLamps,
       })
     : { props: {}, trees: new Float32Array(0), drives: [] };
+  for (const ri of mine) if (roads[ri].sections) bridgeFaces(G.plain, roads[ri].sections, inTile);
   const meshes = [];
   const shell = new Buf();
   for (const k of LOD2_KINDS) {
@@ -690,6 +702,7 @@ function corners(walk, kerb, kerbV, n, roads) {
         const u = 1 - t;
         out.push({
           x: u * u * p0.x + 2 * u * t * c.x + t * t * p2.x,
+          y: (A.at.y || 0) * u + (B.at.y || 0) * t,
           z: u * u * p0.z + 2 * u * t * c.z + t * t * p2.z,
         });
       }
@@ -701,10 +714,10 @@ function corners(walk, kerb, kerbV, n, roads) {
     band(kerb, inner, edge, ROAD.kerbTop);
     band(walk, edge, outer, ROAD.walkY);
     for (let k2 = 1; k2 < inner.length; k2++) {
-      const a = kerbV.v(inner[k2 - 1].x, -0.02, inner[k2 - 1].z);
-      const b = kerbV.v(inner[k2].x, -0.02, inner[k2].z);
-      const c = kerbV.v(inner[k2].x, ROAD.kerbTop, inner[k2].z);
-      const d = kerbV.v(inner[k2 - 1].x, ROAD.kerbTop, inner[k2 - 1].z);
+      const a = kerbV.v(inner[k2 - 1].x, -0.02 + inner[k2 - 1].y, inner[k2 - 1].z);
+      const b = kerbV.v(inner[k2].x, -0.02 + inner[k2].y, inner[k2].z);
+      const c = kerbV.v(inner[k2].x, ROAD.kerbTop + inner[k2].y, inner[k2].z);
+      const d = kerbV.v(inner[k2 - 1].x, ROAD.kerbTop + inner[k2 - 1].y, inner[k2 - 1].z);
       kerbV.tri(a, b, c);
       kerbV.tri(a, c, d);
     }
@@ -713,10 +726,10 @@ function corners(walk, kerb, kerbV, n, roads) {
 
 function band(buf, A, B, y) {
   for (let k = 1; k < A.length; k++) {
-    const a0 = buf.v(A[k - 1].x, y, A[k - 1].z);
-    const b0 = buf.v(B[k - 1].x, y, B[k - 1].z);
-    const b1 = buf.v(B[k].x, y, B[k].z);
-    const a1 = buf.v(A[k].x, y, A[k].z);
+    const a0 = buf.v(A[k - 1].x, y + (A[k - 1].y || 0), A[k - 1].z);
+    const b0 = buf.v(B[k - 1].x, y + (B[k - 1].y || 0), B[k - 1].z);
+    const b1 = buf.v(B[k].x, y + (B[k].y || 0), B[k].z);
+    const a1 = buf.v(A[k].x, y + (A[k].y || 0), A[k].z);
     buf.tri(a0, b0, b1);
     buf.tri(a0, b1, a1);
   }
