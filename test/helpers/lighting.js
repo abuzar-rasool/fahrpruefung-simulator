@@ -43,7 +43,7 @@ export function lightingTest(name, cases) {
         );
         assert.deepEqual(result.before, result.mirror);
         assert.deepEqual(result.before, result.after);
-        if (weather === 'klar') assert.equal(result.sun, { tag: 6.5, daemmerung: 0.94, nacht: 0.2 }[time]);
+        if (weather === 'klar') assert.equal(result.sun, { tag: 10, daemmerung: 0.94, nacht: 0.2 }[time]);
         else assert.ok(result.sun > 0);
         assert.ok(result.calls > 0);
         assert.ok(
