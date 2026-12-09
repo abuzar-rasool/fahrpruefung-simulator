@@ -213,8 +213,7 @@ function leadCheck(v, W, n) {
   if ((W.lv || 0) !== (v.lv || 0)) return;
   const dx = W.x - v.x;
   const dz = W.z - v.z;
-  const aside = MAP.info.city && v.conn && !W.conn && W.e && W.e !== v.conn.out && W.waiting && W.v < 0.3;
-  const r = (v.wid + W.wid) / 2 + (aside ? -0.05 : 0.25);
+  const r = (v.wid + W.wid) / 2 + 0.25;
   const reach = Math.min(90, LS.reach + (W.len || 0) / 2 + r);
   if (dx * dx + dz * dz > reach * reach) return;
   const r2 = r * r;
@@ -632,7 +631,9 @@ export function stepVeh(v, dt) {
           const why = mustWait(v, n, c, front, dt);
           v.held = why === 1 ? n : null;
           if (why) {
-            stopGap = front - (MAP.info.city && !v.isGhost && (n.type === 'light' || v.type !== 'bike') ? 1.8 : 0.4);
+            stopGap =
+              front -
+              (MAP.info.city && !v.isGhost && (n.type === 'light' || v.type !== 'bike') ? 1.8 + (c.back || 0) : 0.4);
             v.waiting = true;
             v.waitedAt = TR.time;
             if (why === 2 && v.v < 0.5) v.waitT += dt;
