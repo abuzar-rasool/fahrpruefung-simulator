@@ -78,6 +78,8 @@ for (let i = 0; i < routes.length; i++)
     for (const [id, l] of a) if (b.has(id)) common += l;
     const sum = (m) => [...m.values()].reduce((s, v) => s + v, 0);
     shared.push(common / Math.min(sum(a), sum(b)));
+    if (common / Math.min(sum(a), sum(b)) > 0.9)
+      console.log(`seeds ${routes[i].seed} and ${routes[j].seed} share over 90 %`);
   }
 shared.sort((a, b) => a - b);
 const q = (f) => Math.round(shared[Math.min(shared.length - 1, Math.floor(f * shared.length))] * 100);

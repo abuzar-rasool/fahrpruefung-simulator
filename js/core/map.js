@@ -682,12 +682,11 @@ function firstLight(M, inc, startP) {
 function cityPlan(M, inc, startP, seed, attempt) {
   const light = firstLight(M, inc, startP);
   if (!light) return null;
-  const T = mulberry32((seed * 48271 + 977) | 0);
   const V = mulberry32((seed * 69621 + (attempt || 0) * 7883 + 311) | 0);
   const n = M.nodes[light.node];
   const turns = Object.keys(CITY.turns).filter((t) => light.out[t]);
   const total = turns.reduce((s, t) => s + CITY.turns[t], 0);
-  let r = T() * total;
+  let r = ((((seed * 0.6180339887 + 0.31) % 1) + 1) % 1) * total;
   const turn = turns.find((t) => (r -= CITY.turns[t]) < 0) || turns[turns.length - 1];
   const sideOf = (x, z) => {
     const L = hyp(x - n.x, z - n.z) || 1;
