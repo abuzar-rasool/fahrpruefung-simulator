@@ -1,5 +1,5 @@
 import { Poly, hyp } from './util.js';
-import { polyFrame, useCarriageway } from './carriageway.js';
+import { polyFrame, useCarriageway, closing } from './carriageway.js';
 import { levelAt } from './levels.js';
 
 export const A3 = {
@@ -21,6 +21,9 @@ export const A3 = {
   median: 2,
   entryBack: 200,
   exitAhead: 300,
+  dropMin: 300,
+  dropAhead: 300,
+  dropMark: 300,
 };
 
 const dirOf = (e) => ({ x: e.nb.x - e.na.x, z: e.nb.z - e.na.z });
@@ -130,7 +133,12 @@ function specOf(chain, pIn, pOut, names, canEnter = (e) => !!e) {
     for (const e of chain) if (q <= startOf.get(e) + e.len) return e;
     return chain[chain.length - 1];
   };
+  const after = chain.find((e) => startOf.get(e) >= sOut - 1 && lanes(e) < n && e.len >= A3.dropMin);
+  const dropN = after ? n - lanes(after) : 0;
+  const drop = after ? [startOf.get(after) - A3.dropAhead, startOf.get(after)] : null;
   const spec = {
+    drop,
+    dropN,
     s0: 0,
     s1: poly.len,
     dMed: -dEdgeE - A3.median,
@@ -174,7 +182,8 @@ function specOf(chain, pIn, pOut, names, canEnter = (e) => !!e) {
     abExit: exit.id,
     exitRamp: rampOut(exit).e.id,
   };
-  return { spec, frame: polyFrame(poly, 0), roles };
+  const frame = polyFrame(poly, 0, (q) => (drop ? (dropN * lw * closing(drop, q)) / 2 : 0));
+  return { spec, frame, roles };
 }
 
 function reachable(M, ramp) {
@@ -199,6 +208,19 @@ function carriageway(M, chain, from, to, next, after, canEnter) {
   const made = chain && T.exits[from] && T.exits[to] && specOf(chain, T.exits[from], T.exits[to], [from, to], canEnter);
   if (!made) return null;
   return Object.assign(made, { next, after });
+}
+
+function markLaneEnd(M, C) {
+  const { drop, dropN, chain } = C.spec;
+  if (!drop) return;
+  const from = drop[1] - A3.dropMark;
+  let s = 0;
+  for (const id of chain) {
+    const e = M.edges[id];
+    if (s + e.len > from && s < drop[1] && e.nl)
+      e.laneEnd = { k: C.spec.laneE.length - dropN, s0: Math.max(0, from - s), s1: Math.min(e.len, drop[1] - s) };
+    s += e.len;
+  }
 }
 
 export function useAutobahn(M, name) {
@@ -228,6 +250,7 @@ export function realAutobahn(M, T) {
     if (detour && back && back2 && far[0] === east[0]) Object.assign(M.ab.list, { detour, back, back2 });
     else main.next = null;
   }
+  for (const C of Object.values(M.ab.list)) markLaneEnd(M, C);
   useAutobahn(M, 'main');
   return main.roles;
 }

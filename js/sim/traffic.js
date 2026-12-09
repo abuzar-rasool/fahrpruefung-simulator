@@ -1,6 +1,6 @@
 import { RNG, clamp, hyp, kmh, ms, mulberry32, pick, rand, wrapPi } from '../core/util.js';
 import { MAP, guessConn, leftish, limitNow, locate, sigState, yieldsTo } from '../core/map.js';
-import { CW } from '../core/carriageway.js';
+import { CW, laneEnding } from '../core/carriageway.js';
 import { useAutobahn } from '../core/autobahn.js';
 import { levelAt } from '../core/levels.js';
 import { gridAdd, gridNear, listGrid, listNear, makeGrid, mapGrids } from '../core/grid.js';
@@ -1781,7 +1781,7 @@ function mkAb(dir, s, lane) {
     lcT: rand(0, 2),
     color: truck ? pick([0xe8e8e8, 0x2c4a7c, 0x8c2f2f, 0x3f6b3f]) : pick(CAR_COLORS),
   };
-  if (fast && dir > 0) c.ln = 1;
+  if ((fast || laneEnding(s)) && dir > 0) c.ln = Math.max(c.ln, 1, CW.dropN || 0);
   c.d = (dir > 0 ? CW.laneE : CW.laneW)[c.ln];
   abPlace(c);
   c.v = c.v0 * 0.95;
@@ -1848,6 +1848,13 @@ function abStep(dt) {
       if (c.s > c.old.cw.s1 || c.s < c.old.cw.s0) c.dead = true;
       continue;
     }
+    if (
+      c.dir > 0 &&
+      c.ln < (CW.dropN || 0) &&
+      laneEnding(c.s) &&
+      (c.s > CW.drop[1] - 120 || abLaneFree(c, CW.dropN, P))
+    )
+      c.ln = CW.dropN;
     if (c.dir > 0 && c.ln === 0 && beforeGain(c.s)) c.ln = 1;
     const tz = (c.dir > 0 ? CW.laneE : CW.laneW)[c.ln];
     let gap = 1e9;
@@ -1897,7 +1904,13 @@ function abStep(dt) {
           rv = P.v;
         }
         const blockedAux = pAux && P.s - c.s > -20 && P.s - c.s < 90;
-        if ((rg > 110 || rv >= c.v0 - 2) && !blockedAux && !beforeGain(c.s) && abLaneFree(c, 0, P)) {
+        if (
+          (rg > 110 || rv >= c.v0 - 2) &&
+          !blockedAux &&
+          !laneEnding(c.s) &&
+          !beforeGain(c.s) &&
+          abLaneFree(c, 0, P)
+        ) {
           c.ln = 0;
           c.lcT = 4;
         }
