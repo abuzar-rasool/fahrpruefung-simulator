@@ -1,0 +1,686 @@
+import { clamp, mulberry32 } from '../core/util.js';
+import { heightAt } from '../core/levels.js';
+import { RB } from '../core/map.js';
+import { CW } from '../core/carriageway.js';
+import { closureSigns } from '../core/closures.js';
+import { groundHeight, profileLine, roadProfiles } from './road-height.js';
+import { roadIndex } from './carriageways.js';
+
+export const CLEAR = 0.6;
+export const INFO =
+  /^(sn:|parkhaus|kinder|wild|bumps|slip|park$|rw24|halt|works|railwarn|signals|danger|peds|bikewarn|walk|narrowR|dir|abd|exit|bake|zebra)/;
+export const MUST = /^(stop|yield|noentry|l\d+|z30|z30end|vb|vbend)$/;
+export const PIC_ONLY = /^(parkhaus|wild|bumps|slip|signals|danger|peds|bikewarn|walk|narrowR)$/;
+
+export const signBig = (type) => /^(ort|exit|ab|z30|vb|fstr|dir)/.test(type);
+export const signPlate = (type) => /^(zz|ow_|uml|sn:)/.test(type);
+export function plateRatio(type) {
+  return /^zz1002:/.test(type) ? 0.75 : 0.48;
+}
+
+const STREETS = [
+  'Lindenstraße',
+  'Bahnhofstraße',
+  'Schulstraße',
+  'Gartenstraße',
+  'Kirchweg',
+  'Bergstraße',
+  'Ahornweg',
+  'Mühlenweg',
+  'Rosenstraße',
+  'Feldstraße',
+  'Am Markt',
+  'Goethestraße',
+  'Schillerstraße',
+  'Birkenweg',
+  'Wiesenweg',
+  'Talstraße',
+  'Waldstraße',
+  'Ringstraße',
+  'Kastanienallee',
+  'Eichendorffstraße',
+  'Mozartstraße',
+  'Am Sportplatz',
+  'Lessingstraße',
+  'Uhlandstraße',
+  'Brunnenstraße',
+  'Sonnenweg',
+  'Blumenstraße',
+  'Friedhofstraße',
+  'Hirtenweg',
+  'Am Anger',
+];
+export const streetName = (e, seed) => {
+  if (e.street) return e.street;
+  if (e.kind === 'main') return 'Hauptstraße';
+  let h = seed | 0;
+  for (const ch of e.id) h = (h * 31 + ch.charCodeAt(0)) | 0;
+  return STREETS[Math.abs(h) % STREETS.length];
+};
+
+export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps = false } = {}) {
+  const profiles = roadProfiles(M);
+  const signs = [];
+  const poles = [];
+  const lights = [];
+  const plates = [];
+  const stats = { moved: 0, blocked: 0, slid: 0, dropped: 0, forced: 0, stuck: 0, lampsOff: 0, lost: {} };
+  const roads = roadIndex(M);
+  const clear = (at) => roads.gap(at.x, at.z, at.y || 0).gap >= CLEAR;
+  const real = { drawn: 0, hidden: 0 };
+  const plateGrid = new Map();
+  let tag = {};
+  const placed = new Set();
+  const PLATE_CELL = 40;
+  const plateCell = (x, z) => Math.floor(x / PLATE_CELL) + ',' + Math.floor(z / PLATE_CELL);
+  const platesNear = (x, z) => {
+    const out = [];
+    const i = Math.floor(x / PLATE_CELL);
+    const j = Math.floor(z / PLATE_CELL);
+    for (let di = -1; di <= 1; di++)
+      for (let dj = -1; dj <= 1; dj++) {
+        const cell = plateGrid.get(i + di + ',' + (j + dj));
+        if (cell) for (const q of cell) out.push(q);
+      }
+    return out;
+  };
+  function addSign(type, x, z, h, size, height, noPole, base) {
+    if (!has(type)) return 0;
+    const baseY = base ?? groundHeight(M, profiles, x, z);
+    const w = size * (signBig(type) ? 1.5 : 1);
+    const hh = signPlate(type) ? (w * plateRatio(type)) / 2 : w / 2;
+    const tx = Math.cos(h);
+    const tz = Math.sin(h);
+    signs.push({ type, x, z, h, w, hh, height, baseY, pole: !noPole });
+    if (!noPole) poles.push({ x: x + tx * 0.05, z: z + tz * 0.05, y: baseY, h: height, kind: 'sign', type, ...tag });
+    const plate = { x, z, h, lo: height - hh, hi: height + hh, w };
+    plates.push(plate);
+    const key = plateCell(x, z);
+    const cell = plateGrid.get(key);
+    if (cell) cell.push(plate);
+    else plateGrid.set(key, [plate]);
+    return hh * 2;
+  }
+  function signView(A, B) {
+    if (Math.hypot(A.x - B.x, A.z - B.z) < 0.6) return true;
+    const dx = Math.cos(A.h);
+    const dz = Math.sin(A.h);
+    const sd = A.left ? 1 : -1;
+    const ay = (A.lo + A.hi) / 2;
+    const bx = (-Math.sin(B.h) * B.w) / 2;
+    const bz = (Math.cos(B.h) * B.w) / 2;
+    for (const d of [12, 20, 30]) {
+      const ex = A.x - dx * d - dz * 2.6 * sd;
+      const ez = A.z - dz * d + dx * 2.6 * sd;
+      const vx = A.x - ex;
+      const vz = A.z - ez;
+      const wx = 2 * bx;
+      const wz = 2 * bz;
+      const den = vx * wz - vz * wx;
+      if (Math.abs(den) < 1e-9) continue;
+      const qx = B.x - bx - ex;
+      const qz = B.z - bz - ez;
+      const t = (qx * wz - qz * wx) / den;
+      const u = (qx * vz - qz * vx) / den;
+      if (t > 0.02 && t < 0.97 && u >= 0 && u <= 1) {
+        const y = 1.25 + t * (ay - 1.25);
+        if (y > B.lo - 0.05 && y < B.hi + 0.05) return false;
+      }
+    }
+    return true;
+  }
+  function lampPosters(e) {
+    const out = poles
+      .filter((p) => p.lamp != null)
+      .map((p) => ({ x: p.x, z: p.z, h: p.lamp - Math.PI / 2, lo: 1.7, hi: 2.7, w: 0.8 }));
+    if (e.town && e.kind !== 'main' && e.kind !== 'zone')
+      for (let s = e.trimA + 16, k = 0; s < e.len - e.trimB - 10; s += 34, k++) {
+        const p = e.poly.at(s);
+        const o = (e.hw + 0.7) * (k % 2 ? 1 : -1);
+        out.push({ x: p.x - p.dz * o, z: p.z + p.dx * o, h: Math.atan2(-p.dz, -p.dx), lo: 1.7, hi: 2.7, w: 0.8 });
+      }
+    return out;
+  }
+  function edgeSign(e, idx, dist, fromEnd, type, size, height, extra, left) {
+    if (!(Array.isArray(type) ? type : [type]).every(has)) return;
+    const list = Array.isArray(type) ? type : [type];
+    const sz = Array.isArray(type) ? size || 0.72 : size || 0.8;
+    const y0 = Array.isArray(type) ? height || (e.sw ? 2.0 : 1.5) : height || 2.3;
+    const parts = [];
+    {
+      let y = y0;
+      for (let k = list.length - 1; k >= 0; k--) {
+        const t = list[k];
+        const zz = signPlate(t);
+        const w = sz * (signBig(t) ? 1.5 : 1);
+        const hgt = zz ? w * plateRatio(t) : w;
+        parts.unshift({ t, y: Array.isArray(type) ? y + hgt / 2 : y0, w, hgt });
+        y += hgt + 0.03;
+      }
+    }
+    const posters = list.some((t) => /^zz1002:/.test(t)) ? lampPosters(e) : [];
+    const profile = profiles?.get(M.edges[e.id]);
+    const L = e.core.len;
+    const spot = (d, more, flip) => {
+      const dd = clamp(d, Math.min(0.5, L / 2), Math.max(L / 2, L - 1.5));
+      const sl = fromEnd ? L - dd : dd;
+      const s = e.trimA + (idx === 0 ? sl : L - sl);
+      const p = e.poly.at(s);
+      const sg = idx === 0 ? 1 : -1;
+      const tx = p.dx * sg;
+      const tz = p.dz * sg;
+      const off = (e.hw + (e.sw ? 0.8 : 1.3) + (extra || 0) + more) * (left !== !!flip ? -1 : 1);
+      const at = { x: p.x - tz * off, z: p.z + tx * off, h: Math.atan2(tz, tx) };
+      at.y = profile ? heightAt(profile, e.poly.project(at.x, at.z).s) : 0;
+      return at;
+    };
+    const seen = (at) => {
+      const mine = parts.map((q) => ({
+        x: at.x,
+        z: at.z,
+        h: at.h,
+        lo: q.y - q.hgt / 2,
+        hi: q.y + q.hgt / 2,
+        w: q.w,
+        left,
+      }));
+      const hid = posters.some((B) => Math.hypot(B.x - at.x, B.z - at.z) < 1.5 || mine.some((A) => !signView(A, B)));
+      return !hid && !platesNear(at.x, at.z).some((B) => mine.some((A) => !signView(A, B) || !signView(B, A)));
+    };
+    let pos = null;
+    let open = null;
+    for (let k = 0; k < 5; k++) {
+      const at = spot(dist + k * 2.6, 0);
+      if (!clear(at)) continue;
+      open = open || at;
+      if (seen(at)) {
+        if (k) stats.moved++;
+        pos = at;
+        break;
+      }
+    }
+    if (!pos && open) {
+      stats.blocked++;
+      pos = open;
+    }
+    const key = e.id + '|' + idx + '|' + list[0];
+    const keep = !INFO.test(list[0]) && !placed.has(key);
+    if (!pos) {
+      const tries = [];
+      for (let k = 1; k <= 12; k++) tries.push([dist + (k + 4) * 2.6, 0], [dist - k * 1.3, 0]);
+      if (e.sw > 1.6) for (const d of [0, 2.6, -1.3, 5.2]) tries.push([dist + d, Math.min(1, e.sw - 1.4)]);
+      if (e.oneway) for (let k = 0; k <= 8; k++) tries.push([dist + k * 2.6, 0, true]);
+      if (keep)
+        for (const more of [0.5, 1, 1.5, 2, 2.5])
+          for (let k = 0; k <= 8; k++) tries.push([dist + k * 2.6, more], [dist - k * 1.3, more]);
+      let best = null;
+      for (const [d, more, flip] of tries) {
+        const at = spot(d, more, flip);
+        if (clear(at)) {
+          pos = at;
+          break;
+        }
+        const g = roads.gap(at.x, at.z, at.y).gap;
+        if (!best || g > best.g) best = { at, g };
+      }
+      if (pos) stats.slid++;
+      else if (keep) {
+        pos = nearestClear(spot(dist, 0), e, (left ? -1 : 1) * (idx === 0 ? 1 : -1));
+        if (pos) stats.forced++;
+        else if (MUST.test(list[0]) && (pos = nearestClear(spot(dist, 0), e, 0, 12))) stats.forced++;
+        else if (/^(stop|yield)$/.test(list[0])) {
+          pos = best.at;
+          stats.stuck++;
+        } else {
+          stats.dropped++;
+          stats.lost[list[0]] = (stats.lost[list[0]] || 0) + 1;
+          return;
+        }
+      } else {
+        stats.dropped++;
+        return;
+      }
+    }
+    placed.add(key);
+    const baseY = pos.y;
+    const was = tag;
+    tag = { ...tag, edge: e.id };
+    place(type, pos, sz, y0, baseY, parts, left);
+    tag = was;
+  }
+  function place(type, pos, sz, y0, baseY, parts, left) {
+    if (!Array.isArray(type)) {
+      addSign(type, pos.x, pos.z, pos.h, sz, y0, false, baseY);
+      plates[plates.length - 1].left = left;
+      return;
+    }
+    parts.forEach((q, k) => {
+      addSign(q.t, pos.x, pos.z, pos.h, sz, q.y, k > 0, baseY);
+      plates[plates.length - 1].left = left;
+    });
+  }
+  function nearestClear(at, e, side, reach = 6) {
+    const profile = profiles?.get(e);
+    for (let r = 0.5; r <= reach; r += 0.5)
+      for (let k = 0; k < 24; k++) {
+        const q = { ...at, x: at.x + r * Math.cos((k * Math.PI) / 12), z: at.z + r * Math.sin((k * Math.PI) / 12) };
+        const pr = e.poly.project(q.x, q.z);
+        if ((side && pr.d * side <= e.hw) || pr.s < e.trimA || pr.s > e.len - e.trimB) continue;
+        q.y = profile ? heightAt(profile, pr.s) : 0;
+        if (clear(q)) return q;
+      }
+    return null;
+  }
+  function owSpot(e, a, f) {
+    const profile = profiles?.get(e);
+    const sg = a.end === 0 ? 1 : -1;
+    let first = null;
+    for (let k = 0; k < 9; k++) {
+      const s = a.end === 0 ? e.trimA + 1.2 + k * 1.5 : e.len - e.trimB - 1.2 - k * 1.5;
+      if (s < e.trimA || s > e.len - e.trimB) break;
+      const p = e.poly.at(s);
+      const rx = -p.dz * sg;
+      const rz = p.dx * sg;
+      const side = rx * f.x + rz * f.z > 0 ? 1 : -1;
+      const q = { x: p.x + rx * side * (e.hw + 0.9), z: p.z + rz * side * (e.hw + 0.9) };
+      q.y = profile ? heightAt(profile, s) : 0;
+      first = first || { q, side: sg * side };
+      if (clear(q)) {
+        if (k) stats.slid++;
+        return q;
+      }
+    }
+    const q = first && nearestClear(first.q, e, first.side);
+    if (q) stats.forced++;
+    else stats.dropped++;
+    return q;
+  }
+  function placeSigns() {
+    for (const q of closureSigns(M)) addSign(q.type, q.x, q.z, q.h, q.size, q.height, q.noPole);
+    const NR = mulberry32(M.seed * 13 + 5);
+    const slots = {};
+    const slot = (e, idx, fromEnd) => {
+      const k = e.id + idx + fromEnd;
+      const v = slots[k] == null ? (fromEnd ? 10 : 5) : slots[k];
+      slots[k] = v + 7;
+      return Math.min(v, e.core.len * 0.45);
+    };
+    const city = M.info.city;
+    const zl = (e) => (e.zone30 !== undefined ? e.zone30 : e.zone) || e.vb;
+    const live = (o) => !o.e.lot && !o.e.dead;
+    const realOn = (e) =>
+      (e.msigns || []).map((m) => {
+        const flip = m.fa !== e.a;
+        return { ...m, s: (flip ? 1 - m.at : m.at) * e.len, dir: flip ? -m.dir : m.dir, src: m };
+      });
+    const realOw = new Set();
+    for (const e of M.edgeList)
+      for (const m of realOn(e)) {
+        if (!m.draw || !/^ow_/.test(m.code)) continue;
+        const n = m.node && M.nodes[m.node];
+        const o = n && n.armOf && n.armOf[m.arm];
+        const ok =
+          o &&
+          o.canIn &&
+          n.arms.some((a) => {
+            if (a === o || !a.e.oneway || !a.canOut) return false;
+            const cr = -o.d.x * a.d.z + o.d.z * a.d.x;
+            return Math.abs(cr) >= 0.5 && cr > 0 === (m.code === 'ow_r');
+          });
+        m.src.draw = !!ok;
+        if (ok) realOw.add(n.id + '|' + o.e.id);
+      }
+    for (const n of M.nodeList) {
+      if (n.type === 'rampend') continue;
+      for (const a of n.arms) {
+        const e = a.e;
+        tag = { node: n.id, edge: e.id };
+        const others = n.arms.filter((o) => o !== a);
+        const oz = city ? others.some((o) => !zl(o.e) && live(o) && o.canIn) : others.some((o) => !zl(o.e));
+        const zx = city ? others.some((o) => !zl(o.e) && live(o) && o.canOut) : oz;
+        const bs = e.fstr ? others.some((o) => !o.e.fstr && live(o)) : false;
+        const E = (t, d) => edgeSign(e, a.outIdx, d == null ? slot(e, a.outIdx, false) : d, false, t);
+        const A = (t, d) => edgeSign(e, a.inIdx, d == null ? slot(e, a.inIdx, true) : d, true, t);
+        if (e.lot) {
+          if (e.oneway && a.end === 1) edgeSign(e, 1, 1.5, false, ['noentry']);
+          continue;
+        }
+        if (a.canOut && n.type !== 'portal' && n.type !== 'deadend') {
+          if (e.vb) E(['vb'], 3);
+          else if (zl(e) && oz) {
+            E(['z30']);
+            if (e.oneway) edgeSign(e, a.outIdx, 5, false, ['z30'], 0, 0, 0, true);
+          }
+          if (!zl(e) && !e.fstr) {
+            const diff = others.some((o) => o.e.limit !== e.limit || zl(o.e));
+            if (e.school) {
+              E(['kinder', 'zz:Schule']);
+              E(['l30', 'zz:Mo-Fr|7-17 h']);
+            } else if (e.temp) {
+              const d = slot(e, a.outIdx, false);
+              E(['l30'], d);
+              edgeSign(e, a.outIdx, d, false, ['l30'], 0, 0, 0, true);
+            } else if (e.town && e.limit === 50) {
+              if (others.some((o) => !zl(o.e) && o.e.town && o.e.limit < 50)) E(['l50']);
+            } else if (diff && !(e.limit === 100 && !others.some((o) => o.e.limit === 70))) {
+              E('l' + e.limit, 7);
+              if (e.cs) edgeSign(e, a.outIdx, 7, false, 'l' + e.limit, 0, 0, 0, true);
+            }
+          }
+          if (e.cond) {
+            const t = ['l' + e.cond.v, e.cond.when === 'wet' ? 'zz:@wet' : 'zz:' + (e.cond.plate || '22-6 h')];
+            const d = slot(e, a.outIdx, false);
+            E(t, d);
+            if (!e.town) edgeSign(e, a.outIdx, d, false, t, 0, 0, 0, true);
+            if (e.cond.when === 'wet') E(['slip', 'zz:@wet']);
+          } else if (e.town && !zl(e) && others.some((o) => o.e.cond && o.e.cond.v < e.limit)) E(['l' + e.limit]);
+          if ((e.town || e.zone) && n.type !== 'portal')
+            edgeSign(e, a.outIdx, 0.8, false, 'sn:' + streetName(e, M.seed), 0.95, 2.7);
+          if (e.kind === 'main' && NR() < 0.35) E(['parkhaus', 'zz:→ 300 m']);
+          if (e.kind === 'zone' && !e.vb && NR() < 0.12) E(['kinder']);
+          if (e.kind === 'land' && !e.cond && NR() < 0.5) E(NR() < 0.5 ? ['wild'] : ['bumps', 'zz:Straßenschäden'], 40);
+          if (e.bikeStreet || bs) E(['fstr', 'zz:Kfz frei']);
+          if (e.dead) E(['sack'], 3);
+          if (n.type === 'prio' && n.prio.includes(e.id) && !e.town) E('prio', 12);
+          if (e.bike) E('bike', 18);
+          if (!e.town && e.kind !== 'ramp' && others.some((o) => o.e.town))
+            edgeSign(e, a.outIdx, 4, false, 'ortE', 0.95, 1.9, 0.4);
+          if (e.id === 'r1') edgeSign(e, 0, 14, false, 'ab', 0.8, 2.4);
+          if (e.oneway && e.kind !== 'ramp')
+            for (const o of others)
+              if (o.canIn && !realOw.has(n.id + '|' + o.e.id)) {
+                const f = { x: -o.d.x, z: -o.d.z };
+                const cr = f.x * a.d.z - f.z * a.d.x;
+                if (Math.abs(cr) < 0.5) continue;
+                const q = owSpot(e, a, f);
+                if (!q) continue;
+                const hh = Math.atan2(f.z, f.x);
+                addSign(cr > 0 ? 'ow_r' : 'ow_l', q.x, q.z, hh, 0.95, 2.45, false, q.y);
+                if (e.cf) addSign('zz:@bike2', q.x, q.z, hh, 0.7, 2.14, true, q.y);
+              }
+          if (e.kind === 'zone' && !e.vb && !e.dead && e.core.len > 60) {
+            const r = NR();
+            if (oz && r < 0.5) {
+              if (!e.closure) E(['nolkw', 'zz:Anlieger frei']);
+            } else if (r < 0.3) E(['park', 'zz:Bewohner frei']);
+            else if (r < 0.55) E(['park', 'zz:2 Std.']);
+            else if (r < 0.7) E(['nopark', 'zz:Mo-Fr|7-18 h']);
+            else if (r < 0.8) E(['nostop']);
+          }
+          if (e.kind === 'main' && NR() < 0.6) E(['nostop'], 26);
+          if (e.kind === 'town' && e.sw && !e.school && !e.temp && e.core.len > 60) {
+            const r = NR();
+            if (r < 0.3) E(['rw240']);
+            else if (r < 0.5) E(['rw241']);
+            else if (r < 0.6) E(['nopark', 'zz:Lieferverkehr|frei']);
+          }
+          if (e.id === 'l4' && a.outIdx === 1) E(['l60', 'zz:@lkw'], 60);
+        }
+        if (a.canIn && n.type !== 'portal') {
+          const zz = () => {
+            const f = { x: -a.d.x, z: -a.d.z };
+            let code = 'B' + (n.prio.includes(e.id) ? 1 : 0);
+            for (const o of others) {
+              const th = Math.atan2(f.x * o.d.z - f.z * o.d.x, f.x * o.d.x + f.z * o.d.z);
+              code += (th < -0.6 ? 'L' : th > 0.6 ? 'R' : 'S') + (n.prio.includes(o.e.id) ? 1 : 0);
+            }
+            return 'zz1002:' + code;
+          };
+          const real = !!(n.signed && e.realAt && e.realAt.includes(n.id));
+          const side = n.type === 'prio' && !n.quiet && !n.prio.includes(e.id) && !real;
+          if (n.stop.includes(e.id) && !real) A(n.bend ? ['stop', zz()] : ['stop'], 1.2);
+          else if (side) A(n.bend ? ['yield', zz()] : ['yield'], 1.2);
+          else if (n.type === 'roundabout') A(['yield', 'round'], 1.2);
+          else if (n.type === 'light') A([n.groups[0].includes(e.id) ? 'prio' : 'yield'], 3.4);
+          if (n.type === 'prio' && !n.quiet && n.prio.includes(e.id) && e.town && !real)
+            A(n.bend ? ['prio', zz()] : [e.kind === 'main' ? 'prio' : 'vorfahrt'], 16);
+          if (n.gp === e.id) edgeSign(e, a.inIdx, 0.4, true, 'gp', 0.45, 2.2, 0.35);
+          if (n.type === 'light' && e.kind === 'land') A(['signals'], 140);
+          if (e.vb) A(['vbend'], 4);
+          else if (zl(e) && zx) A(['z30end']);
+          if (e.bikeStreet || bs) A(['fstrend']);
+          if (!e.town && e.kind !== 'ramp' && others.some((o) => o.e.town))
+            edgeSign(e, a.inIdx, 4, true, 'ortA', 0.95, 1.9, 0.4);
+          if (e.id === 'r2') edgeSign(e, 0, 30, true, 'abend', 0.8, 2.4);
+        }
+        if (
+          e.oneway &&
+          e.kind !== 'ramp' &&
+          a.end === 1 &&
+          n.type !== 'portal' &&
+          !realOn(e).some((m) => m.draw && m.code === 'noentry' && m.s > e.len - 40)
+        ) {
+          const t = e.cf ? ['noentry', 'zz:@bike'] : ['noentry'];
+          edgeSign(e, 1, 1.5, false, t);
+          edgeSign(e, 1, 1.5, false, t, 0, 0, 0, true);
+        }
+      }
+    }
+    tag = {};
+    for (const e of M.edgeList)
+      for (const m of realOn(e)) {
+        if (!m.draw) {
+          real.hidden++;
+          continue;
+        }
+        const idx = m.dir > 0 ? 0 : 1;
+        tag = { real: m.code };
+        edgeSign(
+          e,
+          idx,
+          idx === 0 ? m.s - e.trimA : e.trimA + e.core.len - m.s,
+          false,
+          [m.code],
+          0,
+          0,
+          0,
+          m.side < 0 && !!e.oneway,
+        );
+        tag = {};
+        real.drawn++;
+      }
+    for (const e of M.edgeList) {
+      if (e.id === 'n1') edgeSign(e, 0, 30, true, 'dirS:Altdorf', 1.0, 2.3);
+      {
+        const n = M.edges.r1 && M.edges.r1.na;
+        const a = n && n.armOf[e.id];
+        const c = a && a.canIn && e.id !== 'r1' ? (n.connMap[e.id] || []).find((q) => q.out.id === 'r1') : null;
+        if (c) {
+          const t = 'abd' + (c.turn === 'left' ? 'L' : c.turn === 'right' ? 'R' : 'S');
+          edgeSign(e, a.inIdx, 160, true, t, 1.1, 2.4);
+          edgeSign(e, a.inIdx, 30, true, t, 1.1, 2.4);
+        }
+      }
+      if (e.id === 'r2') {
+        edgeSign(e, 1, 2, false, ['noentry']);
+        edgeSign(e, 1, 2, false, ['noentry'], 0, 0, 0, true);
+      }
+      if (e.id === 'n1' && e.na.type === 'roundabout') {
+        const n = e.na;
+        const Q = n.rb || RB;
+        const th = n.armOf.n1.ang + 0.6;
+        const r = Q.outer + 1.3;
+        addSign(
+          'dirR:Altdorf',
+          n.x + r * Math.cos(th),
+          n.z + r * Math.sin(th),
+          Math.atan2(-Math.cos(th), Math.sin(th)),
+          1.0,
+          2.3,
+        );
+      }
+      if (e.zebra != null) {
+        const zs = e.zebra - e.trimA;
+        edgeSign(e, 0, zs - 2.6, false, 'zebra', 0.75, 2.4);
+        edgeSign(e, 1, e.core.len - zs - 2.6, false, 'zebra', 0.75, 2.4);
+      }
+      if (e.narrow && !e.narrow.van)
+        for (const idx of [0, 1]) {
+          const nw = e.narrow;
+          const blocked = idx === (nw.side < 0 ? 1 : 0);
+          const d = (idx === 0 ? nw.s0 - e.trimA : e.core.len - (nw.s1 - e.trimA)) - 16;
+          if (d > 6) edgeSign(e, idx, d, false, [blocked ? 'gv208' : 'gv308'], 0.7, nw.site ? 1.5 : 0);
+        }
+    }
+    const zo = CW.dOuterE + 1.6;
+    addSign('exit500', CW.decel[0] - 500, zo + 0.6, 0, 1.5, 2.6);
+    addSign('bake3', CW.decel[0] - 300, zo, 0, 1.3, 1.5);
+    addSign('bake2', CW.decel[0] - 200, zo, 0, 1.3, 1.5);
+    addSign('bake1', CW.decel[0] - 100, zo, 0, 1.3, 1.5);
+    addSign('exit', CW.decel[1] + 22, CW.dEdgeE + 1.2, 0, 1.3, 2.2);
+  }
+  function edgeProps(e, profile) {
+    if (e.kind === 'ramp') return;
+    tag = { edge: e.id };
+    const core = e.core;
+    const hw = e.hw;
+    if (e.sw)
+      for (const side of [1, -1]) {
+        const bay = e.bay && e.bay.side === side ? e.bay : null;
+        if (!bay) continue;
+        const mid = core.slice(bay.s0 - e.trimA, bay.s1 - e.trimA);
+        const q = mid.at(mid.len / 2);
+        addSign(
+          'park',
+          q.x - q.dz * side * (hw + 2.5 + 0.7),
+          q.z + q.dx * side * (hw + 2.5 + 0.7),
+          Math.atan2(q.dz * side, q.dx * side),
+          0.6,
+          2.1,
+        );
+      }
+    if (e.bus) {
+      const sd = e.bus.side;
+      edgeSign(
+        e,
+        sd > 0 ? 0 : 1,
+        sd > 0 ? e.bus.s - e.trimA + 9 : core.len - (e.bus.s - e.trimA) + 9,
+        false,
+        'halt',
+        0.6,
+        2.4,
+        3.6,
+      );
+    }
+    if (e.rail != null)
+      for (const idx of [0, 1]) {
+        const sA = idx === 0 ? e.rail - e.trimA : core.len - (e.rail - e.trimA);
+        edgeSign(e, idx, sA - 5.5, false, 'andreas', 1.0, 2.5);
+        edgeSign(e, idx, sA - 90, false, 'railwarn', 0.9, 2.3);
+      }
+    if (e.narrow && e.narrow.site)
+      for (const idx of [0, 1])
+        edgeSign(
+          e,
+          idx,
+          (idx === 0 ? e.narrow.s0 - e.trimA : core.len - (e.narrow.s1 - e.trimA)) - 32,
+          false,
+          'works',
+          0.9,
+          2.3,
+        );
+    if (e.kind === 'main')
+      for (let q = 14, k = 0; q < core.len - 10; q += 32, k++) {
+        const p = core.at(q);
+        const sd = e.median ? -e.median.sd : k % 2 ? 1 : -1;
+        const o = hw + (lampProps ? Math.max(0.9, Math.min(1.2, (e.sw || 0) - 0.6)) : e.sw - 0.3);
+        const at = { x: p.x - p.dz * sd * o, z: p.z + p.dx * sd * o, y: profile ? heightAt(profile, e.trimA + q) : 0 };
+        if (!clear(at)) {
+          stats.lampsOff++;
+          continue;
+        }
+        poles.push({
+          x: at.x,
+          z: at.z,
+          y: at.y,
+          h: 7.5,
+          r: 2.2,
+          lamp: Math.atan2(-p.dx * sd, p.dz * sd),
+          kind: 'lamp',
+          edge: e.id,
+        });
+      }
+  }
+  function signals() {
+    for (const n of M.nodeList)
+      if (n.type === 'light') {
+        const L = { n, left: null, heads: [] };
+        lights.push(L);
+        for (const a of n.arms)
+          if (a.canIn) {
+            const e = a.e;
+            const main = n.groups[0].includes(e.id);
+            const own = e.id === n.pairIn ? 'I' : main ? 'A' : 'C';
+            const profile = profiles?.get(e);
+            const sg = a.inIdx === 0 ? 1 : -1;
+            const end = a.inIdx === 0 ? e.len - e.trimB : e.trimA;
+            if (a.appr) L.left = e.id;
+            const at = (lat, fwd) => {
+              const s = clamp(end + sg * fwd, e.trimA, e.len - e.trimB);
+              const p = e.poly.at(s);
+              const tx = p.dx * sg;
+              const tz = p.dz * sg;
+              const over = (end + sg * fwd - s) * sg;
+              const q = { x: p.x - tz * lat + tx * over, z: p.z + tx * lat + tz * over };
+              q.y = profile ? heightAt(profile, s) : 0;
+              q.h = Math.atan2(tz, tx);
+              return q;
+            };
+            const spot = (lat) => {
+              for (let fwd = 0.6; fwd >= -8; fwd -= 0.5) {
+                const q = at(lat, fwd);
+                if (clear(q)) {
+                  if (fwd < 0.6) stats.slid++;
+                  q.fwd = fwd;
+                  return q;
+                }
+              }
+              stats.dropped++;
+              return null;
+            };
+            const head = (q, hgt, m, arrow) => {
+              L.heads.push({ e, x: q.x, y: q.y, z: q.z, h: q.h, hgt, m, arrow });
+              poles.push({ x: q.x, z: q.z, y: q.y, h: hgt - 0.4, r: 1.6, kind: 'signal', node: n.id, edge: e.id });
+            };
+            const fwdOf = (q) => (e.poly.project(q.x, q.z).s - end) * sg;
+            const ahead = (q) => !!q && q.fwd >= -1.5;
+            let Lq = spot(-e.hw - 0.9);
+            let R = spot(e.hw + 0.9);
+            if (!ahead(R) && !ahead(Lq))
+              for (const [lat, side] of [
+                [e.hw + 0.9, sg],
+                [-e.hw - 0.9, -sg],
+              ]) {
+                const q = nearestClear(at(lat, 0), e, side, 3);
+                if (!q) continue;
+                q.fwd = fwdOf(q);
+                if (!ahead(q)) continue;
+                if (side === sg) R = q;
+                else Lq = q;
+                break;
+              }
+            if (!R && !Lq)
+              R = nearestClear(at(e.hw + 0.9, -0.5), e, sg) || nearestClear(at(e.hw + 0.9, -0.5), e, 0, 12);
+            const turn = !main && n.rarr && n.rarr.includes(e.id);
+            if (R) {
+              head(R, 2.9, own);
+              if (turn) head(R, 4.1, 'R', 'right');
+            }
+            if (a.appr && Lq) {
+              head(Lq, 2.9, 'B', true);
+              head(Lq, 4.1, 'B', true);
+            } else if (a.appr && R) head(R, turn ? 5.3 : 4.1, 'B', true);
+            else if (Lq) head(Lq, 2.9, own);
+          }
+      }
+  }
+  for (const edge of M.edgeList) {
+    if (edge.lot) continue;
+    const profile = profiles?.get(edge);
+    const e = profile ? { ...edge, core: profileLine(edge, profile).slice(edge.trimA, edge.len - edge.trimB) } : edge;
+    edgeProps(e, profile);
+  }
+  placeSigns();
+  signals();
+  return { signs, poles, lights, plates, stats, real };
+}

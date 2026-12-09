@@ -1,6 +1,6 @@
 import { Color, DataUtils } from 'three';
 import { heightAt } from '../core/levels.js';
-import { bridgeFaces, bridgeSections } from './bridges.js';
+import { bridgeFaces, bridgeSections, embankments } from './bridges.js';
 import { profileLine, roadProfiles } from './road-height.js';
 import { BUILDING_TILE, ON_ROAD } from '../core/tiles.js';
 import { GLOW_KINDS, GeoB, LOD2_KINDS, LOOKS, ROOF_COLOURS, WALL_COLOURS, lod2Set, meshPart } from './lod2mesh.js';
@@ -107,8 +107,8 @@ export function mapRoads(M) {
       b,
       pts,
       kind,
-      spans: profile && e.levels,
-      sections: profile ? bridgeSections(e, line, pts) : null,
+      spans: profile && profile.spans.length ? profile.spans : null,
+      sections: profile ? bridgeSections(e, line, pts, profile.spans, profile.over) : null,
       hw: e.hw,
       sw: e.sw || 0,
       med: e.median ? e.median.sd : 0,
@@ -126,8 +126,10 @@ export function mapRoads(M) {
       trimA: e.trimA || 0,
       trimB: e.trimB || 0,
       bay: e.bay ? { s0: e.bay.s0, s1: e.bay.s1, side: e.bay.side } : null,
+      laneEnd: e.laneEnd || null,
     };
   });
+  if (profiles) embankments(roads, nodes, roadIndex(roads, nodes), STREAM_TILE);
   return { roads, nodes };
 }
 
@@ -604,7 +606,17 @@ function marks(white, r, core, keep) {
     strip(white, core, -r.hw + 0.2, -r.hw + 0.38, ROAD.markY, keep);
     strip(white, core, r.hw - 0.38, r.hw - 0.2, ROAD.markY, keep);
     if (r.kind === 'motorway')
-      for (let k = 1; k < r.nl[0]; k++) dashed(white, core, -r.hw + 0.75 + k * r.lw, 0.15, 6, 12, keep);
+      for (let k = 1; k < r.nl[0]; k++) {
+        const off = -r.hw + 0.75 + k * r.lw;
+        const le = r.laneEnd;
+        if (le && le.k === k) {
+          const a = Math.max(0, le.s0 - r.trimA);
+          const b = Math.max(a, le.s1 - r.trimA);
+          dashed(white, slicePts(core, 0, a), off, 0.15, 6, 12, keep);
+          strip(white, slicePts(core, a, b), off - 0.15, off + 0.15, ROAD.markY, keep);
+          dashed(white, slicePts(core, b, lengthOf(core)), off, 0.15, 6, 12, keep);
+        } else dashed(white, core, off, 0.15, 6, 12, keep);
+      }
     return;
   }
   if (r.cs) {

@@ -13,7 +13,7 @@
   <img alt="Runs in the browser" src="https://img.shields.io/badge/runs_in-the_browser-2b6cb0">
   <img alt="No install" src="https://img.shields.io/badge/install-none-2f855a">
   <img alt="German and English" src="https://img.shields.io/badge/language-Deutsch_%C2%B7_English-c05621">
-  <a href="https://github.com/abuzar-rasool/fahrpruefung-simulator/releases/tag/v1.7.0"><img alt="Release v1.7.0" src="https://img.shields.io/badge/release-v1.7.0-2b6cb0"></a>
+  <a href="https://github.com/abuzar-rasool/fahrpruefung-simulator/releases/tag/v1.7.1"><img alt="Release v1.7.1" src="https://img.shields.io/badge/release-v1.7.1-2b6cb0"></a>
   <img alt="Tests" src="https://img.shields.io/badge/tests-224_logic_%C2%B7_41_browser-2f855a">
   <img alt="Logic coverage" src="https://img.shields.io/badge/logic_coverage-88%25-2f855a">
   <img alt="Licence" src="https://img.shields.io/badge/licence-all_rights_reserved-4a5568">
@@ -232,7 +232,7 @@ npm run lint         # every file is checked as a module: missing imports, unuse
 npm test             # 205 logic tests: map, right of way, examiner, traffic, car physics, head tracking, 3 full demo exams
 npm run test:e2e     # 41 tests in the real page with headless Chrome (desktop and phone)
 npm run coverage     # coverage of the logic layers (core, sim, input): about 88 % of lines
-npm run test:bot     # the test bot drives 10 complete exams in the page (1–2 min per town)
+npm run test:bot     # the test bot drives 10 exams in the city of Offenbach in the page (about 1 min each)
 npm run build        # the public copy in dist/
 ```
 

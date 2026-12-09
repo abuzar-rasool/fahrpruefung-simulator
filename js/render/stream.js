@@ -125,6 +125,7 @@ function materials(opts) {
   mats.walk = lambert({ color: ROAD_COLOURS.walk, map: pavingTexture() });
   mats.kerb = lambert({ color: ROAD_COLOURS.kerb });
   mats.kerbV = lambert({ color: ROAD_COLOURS.kerbV });
+  mats.support = lambert({ color: 0xffffff });
   mats.white = lambert({ color: ROAD_COLOURS.white, map: roadPaintTexture(), ...mark });
   mats.shell = lambert({ vertexColors: true });
   for (const k of ['asph', 'zone', 'ab']) mats[k].userData.envWet = 1;
@@ -148,7 +149,10 @@ function terrain(opts, roads) {
     geo.setIndex(idx);
     geo.computeVertexNormals();
   } else geo = new THREE.PlaneGeometry(size, size, 1, 1);
-  const mesh = new THREE.Mesh(geo, lambert({ color: 0x788d57, map: grass }));
+  const mesh = new THREE.Mesh(
+    geo,
+    lambert({ color: 0x788d57, map: grass, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8 }),
+  );
   if (!cuts.length) {
     mesh.rotation.x = -Math.PI / 2;
     mesh.position.y = -0.06;
@@ -211,18 +215,20 @@ function onWorker(k, data) {
 }
 
 function bridgeSupports(roads) {
-  if (!roads.some((r) => r.spans)) return;
+  if (!roads.some((r) => r.sections)) return;
   const groups = bridgeInstances(roads, roadIndex(roads, [], STREAM_TILE), STREAM_TILE);
   const geometry = new THREE.BoxGeometry();
   const transform = new THREE.Object3D();
   for (const boxes of groups.values()) {
-    const mesh = new THREE.InstancedMesh(geometry, STREAM.mats.kerbV, boxes.length);
-    boxes.forEach(([x, y, z, angle, length, height, width], i) => {
+    const mesh = new THREE.InstancedMesh(geometry, STREAM.mats.support, boxes.length);
+    const colour = new THREE.Color();
+    boxes.forEach(([x, y, z, angle, length, height, width, hex], i) => {
       transform.position.set(x, y, z);
       transform.rotation.y = angle;
       transform.scale.set(length, height, width);
       transform.updateMatrix();
       mesh.setMatrixAt(i, transform.matrix);
+      mesh.setColorAt(i, colour.setHex(hex));
     });
     mesh.name = 'bridgeSupports';
     mesh.receiveShadow = true;
@@ -281,7 +287,7 @@ export async function streamInit(scene, opts) {
     roads,
     nodes,
     look: opts.look || {},
-    site: graph.site || null,
+    site: graph.site ? { ...graph.site, start: graph.start || null } : null,
     worldLamps: opts.worldLamps || null,
     skipRoads: !!opts.skipRoads,
   });
@@ -367,7 +373,7 @@ function precompile(renderer, scene, camera, lights) {
     return mesh;
   };
   const instanced = Object.values(STREAM.props.mats).map((m) => instance(m, true));
-  if (STREAM.supports.length) instanced.push(instance(STREAM.mats.kerbV, false));
+  if (STREAM.supports.length) instanced.push(instance(STREAM.mats.support, true));
   const { leaf, wood } = treeMaterials(STREAM.trees.T);
   const trees = [instance(leaf, true), instance(wood, false)];
   const tri4 = tri.clone();
