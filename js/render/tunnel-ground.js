@@ -93,7 +93,7 @@ export function cityGround(roads, cuts) {
   const idx = [];
   function cell(x, z, width, nearby) {
     const hits = nearby.filter((cut) => overlaps([x, z, x + width, z + width], cut.bounds));
-    if (hits.length && width > 64) {
+    if (width > 256 || (hits.length && width > 64)) {
       const half = width / 2;
       for (const dx of [0, half]) for (const dz of [0, half]) cell(x + dx, z + dz, half, hits);
       return;
