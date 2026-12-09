@@ -511,8 +511,13 @@ other agents ran; CPU is the main-thread CPU in the same window):
 | World (`buildWorld`) | 45.5 s CPU: sign placement 30.9 s, corner fits of every junction 11.7 s, roads, kerbs, markings ~2 s | 1.0 s CPU: sign placement 0.18 s, fits from the file, roads, kerbs, markings ~0.6 s |
 | Streamer start, adopt, shader warm-up, near tiles | 2.2 s wall (0.8 s CPU), waits for all tiles to 1.35 km, 2.0 MB tiles | 1.7 s wall (0.8 s CPU), waits for near detail and shells to 600 m; far shells load while driving |
 | Start → first drive frame | 0.3–0.8 s (audio context 0.5 s) | same |
-| **Page load → first drive frame, cold / warm** | **56.5 / 53.9 s** (load 46); 140–210 s at load 160–350 | **6.9 / 5.3 s** at load 190–275; 14–17 s at load 106–265 (the before build took 140–210 s in the same runs) |
-| Main-thread CPU page → ready | 53.1 s | 5.0 s |
+| **Page load → first drive frame, cold / warm** | **56.5 / 53.9 s** at load 46 | **6.9 / 5.3 s** at load 190–275 |
+| Same, runs taken in turn (final A/B, load 175–256) | 139.2 / 137.6 s | 16.2, 15.7 / 15.1, 14.9 s |
+| Main-thread CPU page → ready, same A/B | 133.9 / 132.9 s | 12.6, 12.3 / 12.1, 12.1 s |
+
+The machine was never idle; in the runs taken in turn the new build needs 9 % of the old build's main-thread CPU and
+11 % of its wall time, so on an idle M1 Pro the start is about 3–5 s (the 8 s target). The first 30 s of driving
+showed the same worst frames before and after (33–100 ms under this load, GPU waits).
 
 What made it slow and what changed:
 
@@ -543,7 +548,9 @@ posts) and giving the worker the laid-out MAP; that touches `stream-mesh.js` / `
 
 Checks: routes of city seeds 1–10 and full-exam seeds 1–5 identical (hash of `MAP.route`, roles and route info,
 before vs after); `npm run test:towns` all 800 match; `game-shots` before/after differ only in tree sway, the clock
-and traffic (0–1.1 % of pixels).
+and traffic (0–1.1 % of pixels); `game-bench 150 cruise=60` taken in turn at load about 200 (both far over the
+12 ms of an idle machine): city median 21.9 → 21.7 ms, p99 32.1 → 30.2 ms, worst 116 → 48 ms, 609 calls and 3.6 M
+triangles at most in both, streamer 0.2 ms per frame in both; box town unchanged.
 
 ### Pieces of the city (for tests, 9 December 2026)
 
