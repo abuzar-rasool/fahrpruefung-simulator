@@ -4,6 +4,7 @@ import { upholsteryWeave } from './cabin-detail.js';
 import { MODELS_HDR, MODELS_TEX } from '../data/models_tex.js';
 import { clamp, hyp, mulberry32 } from '../core/util.js';
 import { SIM } from '../core/state.js';
+import { GPU, gpuEnv } from './gpu.js';
 import { RANDOM, rollConditions } from '../core/conditions.js';
 import { busOn } from '../core/events.js';
 import { TR } from '../sim/traffic.js';
@@ -451,6 +452,7 @@ function envHdrMat(k) {
   }));
 }
 function envReflect() {
+  if (GPU.mode) return;
   if (!ENV.pm) {
     ENV.pm = new THREE.PMREMGenerator(renderer);
     const s = (ENV.eScene = new THREE.Scene());
@@ -1093,6 +1095,7 @@ export function envInit() {
   envSurfaces();
   envDetail();
   ENV.ready = true;
+  if (GPU.mode) gpuEnv(ENV);
   envBindOptions();
   const q = (k) => (location.search.match(new RegExp('[?&]' + k + '=(\\w+)')) || [])[1];
   if (ENV_TIMES[q('time')]) SIM.opt.time = q('time');

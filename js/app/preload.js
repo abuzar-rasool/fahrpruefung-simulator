@@ -1,5 +1,6 @@
 import { envTexturesReady } from '../render/env.js';
 import { init3D, warmUp } from '../render/view.js';
+import { GPU, gpuStart } from '../render/gpu.js';
 import { loadModels } from '../render/world.js';
 import { voicePrefetch } from '../audio/sound.js';
 import { OPENING_LINES } from '../ui/modes.js';
@@ -28,6 +29,7 @@ async function models(report) {
 
 async function world(report) {
   await paint();
+  if (GPU.mode) await gpuStart(document.getElementById('view'));
   init3D();
   await within(envTexturesReady(), 15000);
   report(1, 1);

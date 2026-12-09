@@ -15,6 +15,7 @@ import { CAR, P } from '../sim/player.js';
 import { HT } from '../input/headtrack.js';
 import { $ } from '../ui/dom.js';
 import { busEmit } from '../core/events.js';
+import { GPU, gpuHideShaders, gpuScene } from './gpu.js';
 import { ATTRACT, attractCamera, attractCar, attractStart, attractStop } from './attract.js';
 
 export { ATTRACT, attractJump } from './attract.js';
@@ -25,7 +26,7 @@ export let camera;
 export let carGroup;
 export let cockpit;
 export function init3D() {
-  renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true });
+  renderer = GPU.renderer || new THREE.WebGLRenderer({ canvas: $('view'), antialias: true });
   renderer.domElement.addEventListener('webglcontextlost', () => busEmit('webglLost'));
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -170,6 +171,7 @@ export function init3D() {
   carGroup = new THREE.Group();
   scene.add(carGroup);
   cockpit = buildCockpit(carGroup, renderer);
+  if (GPU.mode) gpuScene(scene, cockpit);
   {
     const seen = new Set();
     scene.traverse((o) => {
@@ -209,6 +211,7 @@ export function init3D() {
   window.addEventListener('resize', size);
   size();
   envInit();
+  if (GPU.mode) gpuHideShaders(scene);
   if (MAP.info.big) SIM.cityStream = cityStream();
 }
 function lightShadowTarget(light) {
@@ -293,6 +296,13 @@ function programsReady(materials, onReady) {
   });
 }
 export async function warmUp(onStep) {
+  if (GPU.mode) {
+    await renderer.compileAsync(scene, camera);
+    await cityReady();
+    render();
+    onStep(1, 1);
+    return;
+  }
   const main = renderer.compile(scene, camera);
   const count = main.size;
   const total = count * 3;

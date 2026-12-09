@@ -46,7 +46,7 @@ const CHROME = [
   '/usr/bin/google-chrome-stable',
 ].find((p) => fs.existsSync(p));
 
-export async function browser() {
+export async function browser(extra = []) {
   return chromium.launch({
     headless: true,
     executablePath: process.env.CHROME_PATH || CHROME,
@@ -55,6 +55,7 @@ export async function browser() {
       '--enable-unsafe-swiftshader',
       '--ignore-gpu-blocklist',
       '--mute-audio',
+      ...extra,
     ],
   });
 }

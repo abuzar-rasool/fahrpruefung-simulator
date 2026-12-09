@@ -10,6 +10,7 @@ export const VIEW_TOWNS = [
 ];
 export const PERF_FILE = path.join(import.meta.dirname, '..', 'test', 'fingerprints', 'perf.json');
 const SHOTS_DIR = process.env.GLOWLANE_SHOTS || path.join(os.homedir(), '.cache', 'glowlane', 'screens');
+const GPU_MODE = ['webgpu', 'webgl2'].includes(process.env.GLOWLANE_GPU) ? process.env.GLOWLANE_GPU : null;
 const PIXEL_STEP = 24;
 const MAX_CHANGED = 0.01;
 
@@ -18,12 +19,17 @@ node tools/views.js shots [town…]         compare 6 views per town with the ba
 node tools/views.js shots-write [town…]   take new baselines (set GLOWLANE_SHOTS to keep them somewhere else)
 node tools/views.js bench [town…]         draw calls, triangles and GPU-synced frame time at the same views
 node tools/views.js bench-write [town…]   write the bench numbers to test/fingerprints/perf.json
+GLOWLANE_GPU=webgpu (or webgl2) runs the views with the trial WebGPURenderer (?gpu=…); bench then compares, never writes.
 shots fix the traffic density (SIM.opt.dens '1') and freeze performance.now, so wind and leaves stand still:
 two runs of the same build give the same pictures. bench keeps the real clock.
 towns: ${VIEW_TOWNS.map((t) => t.name).join(', ')}`;
 
 async function openTown(chrome, url, town, still) {
-  const game = await openGame(chrome, url, `?debug&nointro&time=tag&weather=klar&${town.query}`);
+  const game = await openGame(
+    chrome,
+    url,
+    `?debug&nointro&time=tag&weather=klar&${town.query}${GPU_MODE ? '&gpu=' + GPU_MODE : ''}`,
+  );
   const count = await game.page.evaluate((still) => {
     document.getElementById('consentNo')?.click();
     const { SIM, MAP, TR, startDrive, mulberry32, setRng } = globalThis;
@@ -84,37 +90,59 @@ async function showView(page, i) {
 }
 
 function measure(page) {
-  return page.evaluate(() => {
+  return page.evaluate(async () => {
     const { renderer, render } = globalThis;
-    const gl = renderer.getContext();
-    const ext = gl.getExtension('WEBGL_debug_renderer_info');
-    const gpu = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+    const webgpu = !!renderer.isWebGPURenderer;
+    const backend = webgpu ? renderer.backend : null;
+    const gl = webgpu ? backend.gl : renderer.getContext();
+    let gpu = 'unknown';
+    if (backend && backend.isWebGPUBackend) {
+      const info = backend.adapter && backend.adapter.info;
+      gpu = 'WebGPU ' + (info ? [info.vendor, info.architecture, info.description].filter(Boolean).join(' ') : '');
+    } else if (gl) {
+      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      gpu =
+        (webgpu ? 'WebGL2 backend ' : '') +
+        (ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+    }
     const pixel = new Uint8Array(4);
     const times = [];
+    const cpu = [];
+    const frame = globalThis.requestAnimationFrame;
+    const held = [];
+    globalThis.requestAnimationFrame = (f) => held.push(f);
     renderer.info.autoReset = false;
     let calls = 0;
     let triangles = 0;
     try {
       for (let f = 0; f < 70; f++) {
         renderer.info.reset();
+        if (webgpu) renderer._nodes.nodeFrame.update();
         const t0 = performance.now();
         render();
-        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+        const t1 = performance.now();
+        if (backend && backend.isWebGPUBackend) await backend.device.queue.onSubmittedWorkDone();
+        else gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
         if (f < 10) continue;
         times.push(performance.now() - t0);
-        calls = Math.max(calls, renderer.info.render.calls);
+        cpu.push(t1 - t0);
+        calls = Math.max(calls, webgpu ? renderer.info.render.drawCalls : renderer.info.render.calls);
         triangles = Math.max(triangles, renderer.info.render.triangles);
       }
     } finally {
       renderer.info.autoReset = true;
+      globalThis.requestAnimationFrame = frame;
+      for (const f of held) frame(f);
     }
     times.sort((a, b) => a - b);
+    cpu.sort((a, b) => a - b);
     return {
       gpu,
       calls,
       triangles,
       medianMs: +times[times.length >> 1].toFixed(2),
       p95Ms: +times[Math.ceil(times.length * 0.95) - 1].toFixed(2),
+      cpuMs: +cpu[cpu.length >> 1].toFixed(2),
       textures: renderer.info.memory.textures,
       geometries: renderer.info.memory.geometries,
     };
@@ -172,7 +200,7 @@ async function pixelDiff(chrome, before, after) {
 
 async function eachView(towns, visit, still) {
   const server = await serve(process.env.GLOWLANE_DIST);
-  const chrome = await browser();
+  const chrome = await browser(GPU_MODE ? ['--enable-unsafe-webgpu'] : []);
   try {
     for (const town of towns) {
       const game = await openTown(chrome, server.url, town, still);
@@ -223,6 +251,7 @@ async function shots(towns, write) {
 }
 
 async function bench(towns, write) {
+  if (write && GPU_MODE) throw new Error('bench-write keeps WebGLRenderer numbers only; unset GLOWLANE_GPU');
   const rows = [];
   await eachView(towns, async (town, i, where, page) => {
     const row = { town: town.name, view: i, at: where.view, ...(await measure(page)) };

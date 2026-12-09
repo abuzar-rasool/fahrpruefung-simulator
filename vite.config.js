@@ -56,7 +56,13 @@ export default defineConfig({
       input: { main: 'index.html', privacy: 'privacy.html' },
       output: {
         manualChunks: (id) =>
-          id.includes('/js/data/') ? path.basename(id, '.js') : id.includes('node_modules/three') ? 'three' : undefined,
+          id.includes('/js/data/')
+            ? path.basename(id, '.js')
+            : /node_modules\/three\/build\/three\.(webgpu|tsl)\.js$/.test(id)
+              ? 'three-gpu'
+              : id.includes('node_modules/three')
+                ? 'three'
+                : undefined,
       },
     },
   },
