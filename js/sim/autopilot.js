@@ -65,7 +65,8 @@ function apRoute(g) {
   const n = endNode(g.e, g.idx);
   const st = EX.plan.slice(0, 3).find((s) => s.node === n.id && !s.ab);
   if (st) {
-    const c = connFor(n, g.e, st.out);
+    const after = EX.plan[EX.plan.indexOf(st) + 1];
+    const c = connFor(n, g.e, st.out, after ? after.out : null);
     if (c) g.next = c;
   }
   const T = EX.task;
@@ -152,6 +153,10 @@ export function apStep(dt, P) {
       if (front < (early ? 78 : 45)) ind = side;
       if (front < (early ? 74 : 28)) exLook('mirror');
       if (front < 9 || (early && front < 66 && front > 40)) exLook(side < 0 ? 'shL' : 'shR');
+    } else if (n.type !== 'pass' && n.type !== 'roundabout' && c.lead) {
+      if (front < 80 && front > 24) ind = -1;
+      if (front < 78 && front > 30) exLook('mirror');
+      if (front < 70 && front > 50) exLook('shL');
     }
   } else if (g.conn) {
     const c = g.conn;

@@ -520,6 +520,52 @@ Open: two city demo drives in **one** process are not identical (seed 3: 54416 v
 - The live v1.6.0 dead-end stall (q1903, `mapEdgeCheck`) is fixed on main by `claude/city-deadend-fix`; merge
   main again when it lands.
 
+## Status: lane structure from OSM (WIP on `claude/offenbach-city-lanes`, not on `claude/offenbach-city`)
+
+Owner decisions: the town menu shows only the whole city; box towns, Hanau and generated towns no longer need
+byte-identical checks (`npm test` must stay green). Coordinator tasks: (1) left lane at the far light of a signal
+pair, (2) full lane structure from the lane audit (`~/.cache/glowlane/lane-audit/`), (3) draw lanes and turn arrows
+from the sim's numbers, plus the aerial findings (`~/.cache/glowlane/aerial-audit/`).
+
+Done in the WIP commit:
+- **Builder** (`tools/build_towns.js` `laneSpec`, `tools/build_city.js`): every lane per direction from `lanes`,
+  `lanes:forward/backward` and `turn:lanes*` (turn-only and mixed lanes included, bus lanes from `bus:lanes` /
+  `psv:lanes` left out, up to 5), `lanes=3` without direction data is 2+1. New graph keys: `turns`
+  (`[edge, 'L|S|SR', backward]`, OSM order left to right) and `bikes` (edges with an OSM cycle lane). `lefts` now
+  come from the edge's own turn lanes. Chains split where the turn lanes change; `joinPasses` joins a piece
+  shorter than 25 m into its neighbour (`laneJoin`), keeping the downstream turn lanes. `--out=` writes the graph
+  elsewhere (use it while drives run: drives read `graph.json` per seed).
+- **Sim** (`js/core/map.js`): `e.turns` (sim order, lane 0 rightmost; not on motorway/ramp); a conn starts in the
+  lane whose arrows allow its turn (`laneFor`, via a `lead` lane change), with a fallback when no lane fits; no
+  centre strip in the city except duals; bike lanes only from `bikes`; protected left arrow phase for lane-based
+  left lanes (`leftArrow`); pair links one lane each way, no pavement; a far-left conn (`far: 'left'`, id `+left`)
+  at paired lights from the left lane into the median, which yields to the plain straight conn into the same link.
+- **AI / learner / examiner**: `chooseNext` keeps far-left cars turning left at the far light; `connFor(n, in,
+  out, nextOut)` picks the far-left conn for the demo when the next step turns left; `jx.letters` /
+  `jx.spec`: "Falsch eingeordnet" when the lane's arrows do not allow the direction (only if another lane does);
+  the demo indicates and looks before a lane change to a through lane; a standing demo car checks the light
+  again near the stop line.
+- **Render** (`js/render/world.js`): an arrow for every lane with OSM turn lanes (not on through-only roads).
+  The game draws roads from `world.js` with the sim's numbers (`stream-mesh.js` `marks()`/`graphRoads()` only
+  draw roads on the dev stream page, `skipRoads` in the game), so they were not changed.
+- **Fidelity:** new `lanes.structure` (visible lanes per direction incl. turn lanes vs OSM): 88.32 → 97.05 %.
+  lanes.agreement 98.31 → 98.07 %, junction p95 1.04 → 1.04 m, street p95 0.76 → 0.79 m, coverage 99.80 %,
+  medians.free 87.04 → 88.45 %. City baseline NOT rewritten yet (fidelity test fails on the new key until then).
+- Aerial before/after side-by-sides (places 02, 04, 09, 16, 24): `~/.cache/glowlane/city-lanes-aerial/`.
+
+Open (why this is not on `claude/offenbach-city`):
+- **Demo drives are not clean.** Last round: city 1 `red3` at q2094; city 2 and full exam 1 stall: the learner
+  stands in a junction box (Q1404 Spessartring, Q1490 Ringstraße) because the exit is jammed further on, i.e. a
+  gridlock somewhere downstream that the new lane logic causes (find it with `stall.mjs`-style dumps of the
+  jammed street). Earlier rounds also showed kerb hits on left turns from the far-left lane of 4-lane one-way
+  halves into a pair link (Q529 Odenwaldring / Sprendlinger Landstraße), fixed by one-lane pair links but not
+  re-verified.
+- Single carriageways mapped as two close one-ways (`placement`, Rhönstraße 1686/84) are still two halves.
+- Parking lanes from `parking:*`, park paths tagged `living_street`, short hatching before pockets: not done.
+- The audit's "missing roads / wrong one-way / unpaired duals" items were already fixed by H4 on this branch
+  (checked: Eberhard-von-Rochow-Straße, L 3001 link, Untere Grenzstraße, Dag-Hammarskjöld-Platz, the listed
+  Odenwaldring/Waldstraße/Rhönstraße/Taunusring/Erich-Ollenhauer-Straße halves); the audit ran on v1.6.0 (pre-H4).
+
 ## Next steps (in order) and what "done" means
 
 | Step | Done when (fidelity gates) |

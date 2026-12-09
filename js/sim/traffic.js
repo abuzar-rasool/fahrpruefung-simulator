@@ -1,5 +1,5 @@
 import { RNG, clamp, hyp, kmh, ms, mulberry32, pick, rand, wrapPi } from '../core/util.js';
-import { MAP, guessConn, limitNow, locate, sigState, yieldsTo } from '../core/map.js';
+import { MAP, guessConn, leftish, limitNow, locate, sigState, yieldsTo } from '../core/map.js';
 import { CW } from '../core/carriageway.js';
 import { levelAt } from '../core/levels.js';
 import { gridAdd, gridNear, listGrid, listNear, makeGrid, mapGrids } from '../core/grid.js';
@@ -76,8 +76,17 @@ export function chooseNext(v) {
     return;
   }
   const all = ((n.connMap && n.connMap[v.e.id]) || []).filter((c) => !c.out.noAI && !c.closed);
-  const back = v.e.pairLink && v.lastConn && v.lastConn.turn !== 'straight' ? v.lastConn.turn : null;
-  const ahead = back ? all.filter((c) => c.turn !== back) : all;
+  const via = v.e.pairLink ? v.lastConn : null;
+  const pocket = via && !via.far && (via.node.connMap[via.in.id] || []).some((q) => q.far && q.out === v.e);
+  const ahead = !via
+    ? all
+    : via.far
+      ? all.filter((c) => c.turn === via.far)
+      : via.turn !== 'straight'
+        ? all.filter((c) => c.turn !== via.turn)
+        : pocket
+          ? all.filter((c) => c.turn !== 'left')
+          : all;
   const list = ahead.length ? ahead : all;
   if (!list.length) {
     v.next = null;
@@ -85,7 +94,7 @@ export function chooseNext(v) {
   }
   let tot = 0;
   const w = list.map((c) => {
-    const k = (c.turn === 'straight' ? 3 : 1.5) * (c.out.zone && !c.in.zone ? 0.6 : 1);
+    const k = (c.turn === 'straight' && !c.far ? 3 : 1.5) * (c.out.zone && !c.in.zone ? 0.6 : 1);
     tot += k;
     return k;
   });
@@ -600,7 +609,7 @@ export function stepVeh(v, dt) {
       if (front < 50 && n.type !== 'pass') {
         const mayYield = n.type === 'rvl' || n.type === 'roundabout' || (n.type === 'prio' && !n.prio.includes(e.id));
         if (mayYield) v0 = Math.min(v0, Math.sqrt(30 + 3 * Math.max(0, front)));
-        if (!v.commit || (MAP.info.city && v.isGhost && v.v < 1 && n.type !== 'light')) {
+        if (!v.commit || (MAP.info.city && v.isGhost && v.v < 1 && (n.type !== 'light' || front > -3))) {
           const why = mustWait(v, n, c, front, dt);
           if (why) {
             stopGap = front - 0.4;
@@ -1846,7 +1855,7 @@ export function updatePlayerNav(P) {
         if (tl)
           P.apConn =
             (n.connMap[onEdge.id] || []).find(
-              (c) => (c.turn === 'left') === P.inTL && (P.inTL || c.turn === (P.ind > 0 ? 'right' : 'straight')),
+              (c) => leftish(c) === P.inTL && (P.inTL || c.turn === (P.ind > 0 ? 'right' : 'straight')),
             ) || P.apConn;
       }
     }

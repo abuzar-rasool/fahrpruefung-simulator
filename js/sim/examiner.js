@@ -1,7 +1,7 @@
 import { RNG, clamp, hyp, kmh, ms, pick, rand, wrapPi } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { busEmit } from '../core/events.js';
-import { MAP, guessConn, limitNow, sigState, yieldsTo } from '../core/map.js';
+import { MAP, guessConn, leftish, limitNow, sigState, yieldsTo } from '../core/map.js';
 import { CW, entryS } from '../core/carriageway.js';
 import { CELL, listGrid, listNear } from '../core/grid.js';
 
@@ -320,9 +320,19 @@ const rbFirst = (n, c) =>
   !!c &&
   n.type === 'roundabout' &&
   (((n.arms.indexOf(c.ai) - n.arms.indexOf(c.ao)) % n.arms.length) + n.arms.length) % n.arms.length === 1;
-export function connFor(n, inE, outId) {
-  return (n.connMap[inE.id] || []).find((c) => c.out.id === outId) || null;
+export function connFor(n, inE, outId, nextOut = null) {
+  const list = n.connMap[inE.id] || [];
+  const c = list.find((q) => q.out.id === outId && !q.far) || null;
+  const f = nextOut && list.find((q) => q.far && q.out.id === outId);
+  if (!f) return c;
+  const far = f.out.na === n ? f.out.nb : f.out.na;
+  const then = (far.connMap[f.out.id] || []).find((q) => q.out.id === nextOut);
+  return then && then.turn === f.far ? f : c;
 }
+const afterStep = (st) => {
+  const k = EX.plan.indexOf(st);
+  return k >= 0 && EX.plan[k + 1] ? EX.plan[k + 1].out : null;
+};
 export function describe(n, inE, outId) {
   const c = connFor(n, inE, outId);
   if (!c || n.type === 'pass') return null;
@@ -741,10 +751,13 @@ function onEnter(ev) {
   const atLane = EX.lnAt && EX.lnAt.node === n ? EX.lnAt : null;
   jx.ln = atLane ? atLane.ln : 0;
   jx.lnN = atLane ? atLane.n : 1;
+  const spec = e.turns && e.turns[arm.inIdx];
+  jx.spec = spec && spec.length === jx.lnN ? spec : null;
+  jx.letters = jx.spec ? spec[jx.ln] : null;
   if (n.type === 'pass' || !arm.canIn) return;
   const v = kmh(P.v);
   if (n.type === 'light') {
-    const tl = EX.tlAt && EX.tlAt.node === n && EX.tlAt.v;
+    const tl = (EX.tlAt && EX.tlAt.node === n && EX.tlAt.v) || jx.letters === 'L';
     jx.lane = e.tl[n === e.nb ? 0 : 1] ? (tl ? 'L' : 'T') : null;
     const st = sigState(n, e.id, TR.time, tl ? 'left' : 'straight');
     const other = jx.lane ? sigState(n, e.id, TR.time, tl ? 'straight' : 'left') : null;
@@ -840,7 +853,12 @@ function onEnter(ev) {
 function onExit(ev) {
   const n = ev.node;
   const jx = ev.jx;
-  const c = connFor(n, ev.inEdge, ev.outEdge.id);
+  const plain = connFor(n, ev.inEdge, ev.outEdge.id);
+  const c =
+    (jx.lane === 'L' &&
+      !leftish(plain) &&
+      (n.connMap[ev.inEdge.id] || []).find((q) => q.far && q.out === ev.outEdge)) ||
+    plain;
   EX.lastExit = { t: EX.t, node: n, conn: c, ring: jx.ring };
   if (jx.skip) {
     routeOnExit(n, ev.inEdge, ev.outEdge);
@@ -904,7 +922,18 @@ function onExit(ev) {
         : 'Ran a red light: went straight or right from the left-turn lane while that light was red',
       5,
     );
-  if (c && n.type !== 'pass' && jx.lnN > 1 && !jx.lane && !c.bike) {
+  const letter = leftish(c) ? 'L' : c && c.turn === 'right' ? 'R' : 'S';
+  if (c && n.type !== 'pass' && jx.letters && !jx.lane && !c.bike) {
+    if (!jx.letters.includes(letter) && jx.spec.some((q) => q.includes(letter)))
+      exFault(
+        'einordnen',
+        2,
+        'FP',
+        'Falsch eingeordnet: Richtungspfeile des Fahrstreifens missachtet (§ 9 Abs. 1, § 41 StVO)',
+        'Wrong lane: the arrows of the lane did not allow this direction',
+        5,
+      );
+  } else if (c && n.type !== 'pass' && jx.lnN > 1 && !jx.lane && !c.bike) {
     if (c.turn === 'left' && jx.ln !== jx.lnN - 1)
       exFault(
         'einordnen',
@@ -934,7 +963,7 @@ function onExit(ev) {
         'Wrong lane: turned left from outside the left-turn lane',
         5,
       );
-    else if (c.turn !== 'left' && jx.lane === 'L')
+    else if (!leftish(c) && jx.lane === 'L')
       exFault(
         'einordnen',
         2,
@@ -2820,9 +2849,9 @@ function laneAdvice() {
   const st = EX.plan[0];
   if (!SIM.help || !n || !e || P.jx || !st || st.node !== n.id) return;
   const tl = e.tl[P.dir];
-  const c = tl && connFor(n, e, st.out);
+  const c = tl && connFor(n, e, st.out, afterStep(st));
   if (!c || P.apDist > tl.len + tl.taper) return;
-  const needL = c.turn === 'left';
+  const needL = leftish(c);
   if (needL === !!P.inTL) return;
   if (P.apDist >= Math.min(20, tl.len) + 3) {
     if (EX.laneSaid !== n.id + e.id) {
@@ -2849,7 +2878,7 @@ function followLaneInstead(n, e) {
   const P = EX.P;
   const list = (n.connMap[e.id] || []).filter((q) => !q.bike);
   const lane = P.inTL
-    ? list.find((q) => q.turn === 'left')
+    ? list.find((q) => q.turn === 'left') || list.find(leftish)
     : list.find((q) => q.turn === 'straight') || list.find((q) => q.turn === 'right');
   if (!lane) return;
   EX.plan = EX.plan.slice(1);

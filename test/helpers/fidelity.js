@@ -199,6 +199,10 @@ const inBox = (box, p) => p.x >= box.x0 && p.x <= box.x1 && p.z >= box.z0 && p.z
 const STREET = /^(trunk|primary|secondary|tertiary|unclassified|residential|living_street)(_link)?$/;
 
 const gameLanes = (e, idx) => (e.nl ? e.nl[idx] : 1);
+const throughOf = (e, idx) => {
+  const t = e.turns && e.turns[idx];
+  return t ? Math.max(1, t.split('|').filter((q) => q.includes('S')).length) : e.nl[idx];
+};
 
 function osmLanes(hit, s) {
   const w = hit.line;
@@ -215,6 +219,28 @@ function osmLanes(hit, s) {
     : [
         [0, back],
         [1, ahead],
+      ];
+}
+
+const turnCount = (t) => (t ? String(t).split('|').length : null);
+function osmVisible(hit, s) {
+  const w = hit.line;
+  const fwd = hit.dir.x * s.dx + hit.dir.z * s.dz > 0;
+  if (w.ow) return [[fwd ? 0 : 1, turnCount(w.tf) || w.ln]];
+  let f = w.lf || null;
+  let b = w.lb || turnCount(w.tb);
+  if (!f && b && w.ln > b) f = w.ln - b;
+  if (!b && f && w.ln > f) b = w.ln - f;
+  if (!f && !b && w.ln && w.ln % 2 === 0) f = b = w.ln / 2;
+  if (!f && !b && w.ln === 1) f = b = 1;
+  return fwd
+    ? [
+        [0, f],
+        [1, b],
+      ]
+    : [
+        [0, b],
+        [1, f],
       ];
 }
 
@@ -527,6 +553,12 @@ export const CITY_METRICS = {
     target: 98,
     what: 'dual-carriageway medians with no OSM road inside them',
   },
+  'lanes.structure': {
+    unit: '%',
+    better: 'higher',
+    target: 95,
+    what: 'street length with all OSM lanes per direction, turn lanes included',
+  },
 };
 
 export function cityBuildingParts(dir = CITY_DIR) {
@@ -552,6 +584,14 @@ function offsetLine(p, d) {
 export function cityEdges(C) {
   const gap = new Map(C.duals.map(([i, g]) => [i, g]));
   const lanes = new Map(C.lanes.map(([i, f, b]) => [i, [f, b]]));
+  const turns = new Map((C.turns || []).map(([i, f, b]) => [i, [f || null, b || null]]));
+  const pockets = new Map();
+  if (!C.turns)
+    for (const [i, end] of C.lefts || [])
+      pockets.set(
+        i,
+        [...(pockets.get(i) || [0, 0])].map((v, k) => (k === end ? 1 : v)),
+      );
   return C.edges.map(([a, b, kind, f, limit, , sh], i) => {
     const p = [{ x: C.nodes[a][0], z: C.nodes[a][1] }];
     for (let k = 0; k + 1 < sh.length; k += 2) p.push({ x: sh[k], z: sh[k + 1] });
@@ -566,6 +606,8 @@ export function cityEdges(C) {
       oneway: !!(f & 1),
       lot: !!(f & 32),
       nl: lanes.get(i) || [1, 1],
+      turns: turns.get(i) || [null, null],
+      pocket: pockets.get(i) || [0, 0],
       p,
       lines: g ? [offsetLine(p, g / 2), offsetLine(p, -g / 2)] : [p],
     };
@@ -602,6 +644,8 @@ export function measureCity(C = readCity(), ref = readRef()) {
   let speedAll = 0;
   let lanesOk = 0;
   let lanesAll = 0;
+  let visOk = 0;
+  let visAll = 0;
   for (const e of edges)
     for (const s of samples(e.p)) {
       if (!inCity(s)) continue;
@@ -615,7 +659,12 @@ export function measureCity(C = readCity(), ref = readRef()) {
       for (const [idx, osm] of osmLanes(near, s)) {
         if (!osm || (idx === 1 && e.oneway)) continue;
         lanesAll += s.len;
-        if (osm === Math.min(3, e.nl[idx])) lanesOk += s.len;
+        if (osm === Math.min(3, throughOf(e, idx))) lanesOk += s.len;
+      }
+      for (const [idx, osm] of osmVisible(near, s)) {
+        if (!osm || (idx === 1 && e.oneway)) continue;
+        visAll += s.len;
+        if (osm === e.nl[idx] + e.pocket[idx]) visOk += s.len;
       }
     }
   const degree = new Array(C.nodes.length).fill(0);
@@ -651,6 +700,7 @@ export function measureCity(C = readCity(), ref = readRef()) {
         lights.filter(inCity).length,
       ),
       'medians.free': medianFree(C, edges, nearestRef, inCity),
+      'lanes.structure': pct(visOk, visAll),
       ...cityAutobahn(C, R, edges),
       ...cityBuildingMetrics(R),
     }).map(([k, v]) => [k, r2(v)]),

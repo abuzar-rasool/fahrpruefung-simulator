@@ -1406,6 +1406,7 @@ export function buildWorld(scene) {
     if (e.cs) centreStrip(e);
     else if (e.center) dashes(B.white, core, e.mid || 0, 0.12, 0.02, e.town ? 3 : 4, e.town ? 6 : 8, 1, core.len - 1);
     laneDividers(B, e, core);
+    if (e.turns && e.lanes) turnArrows(e);
     if (e.edgeLine) {
       ribbon(B.white, core, -hw + 0.2, -hw + 0.34, 0.02);
       ribbon(B.white, core, hw - 0.34, hw - 0.2, 0.02);
@@ -1935,6 +1936,19 @@ export function buildWorld(scene) {
     } else quad([0, -0.09, 0, 0.09, 2.3, 0.09, 2.3, -0.09]);
     if (/L/.test(kind)) side(-1, kind === 'L' ? 2.1 : 1.3);
     if (/R/.test(kind)) side(1, kind === 'R' ? 2.1 : 1.3);
+  }
+  function turnArrows(e) {
+    e.lanes.forEach((list, idx) => {
+      const spec = e.turns[idx];
+      if (!spec || spec.length !== list.length || spec.every((t) => t === 'S')) return;
+      list.forEach((ln, k) => {
+        for (const d of [6, 24, 48]) {
+          if (d > ln.len - 8 || (d === 48 && ln.len < 90)) continue;
+          const p = ln.at(ln.len - d);
+          laneArrow(p.x, p.z, p.dx, p.dz, spec[k]);
+        }
+      });
+    });
   }
   function centreStrip(e) {
     const core = e.core;

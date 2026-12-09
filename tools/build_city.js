@@ -10,7 +10,7 @@ import {
   dist,
   filletCorners,
   flip,
-  lanesOf,
+  laneSpec,
   leftApproaches,
   limitOf,
   markLefts,
@@ -453,11 +453,10 @@ export function cityAttrs(tags) {
   const ow = onewayOf(tags);
   const big = kind === 'motorway' || kind === 'ramp';
   const lanes = num(tags.lanes);
-  const nl = big
-    ? ow
-      ? [ow < 0 ? 0 : lanes || 1, ow < 0 ? lanes || 1 : 0]
-      : bothWays(tags, lanes)
-    : lanesOf(tags, ow);
+  const spec = laneSpec(tags, ow);
+  const nl = big ? (ow ? [ow < 0 ? 0 : lanes || 1, ow < 0 ? lanes || 1 : 0] : bothWays(tags, lanes)) : spec.nl;
+  const fits = (k) => !!spec.tu[k] && spec.tu[k].length === nl[k];
+  const tu = fits(0) || fits(1) ? [fits(0) ? spec.tu[0] : null, fits(1) ? spec.tu[1] : null] : undefined;
   const bl = ['cycleway', 'cycleway:both', 'cycleway:right', 'cycleway:left'].some((k) => /lane/.test(tags[k] || ''));
   const acc = [tags.access, tags.vehicle, tags.motor_vehicle, tags.motorcar].some((v) => NO.test(v || ''))
     ? 'no'
@@ -471,6 +470,7 @@ export function cityAttrs(tags) {
     ow,
     cond: condOf(tags),
     nl,
+    tu,
     bl,
     acc,
     link,
@@ -850,7 +850,17 @@ export function buildCityNet(read, inside, town, data, log = () => {}) {
     new Map([...g.nodes.values()].map((n) => [n.id, { id: n.id, x: n.x, z: n.z, sig: n.sig, edge: !!n.edge }])),
     chains(g),
     town.keep,
-    { portals: true, fixed: BIG, loops: 40, duals: true, maxGap: 12, strictLimits: true, apart: true, halves: true },
+    {
+      portals: true,
+      fixed: BIG,
+      loops: 40,
+      duals: true,
+      maxGap: 12,
+      strictLimits: true,
+      apart: true,
+      halves: true,
+      laneJoin: 25,
+    },
   );
   const used = new Set(net.edges.flatMap((e) => [e.a, e.b]));
   for (const id of [...net.nodes.keys()]) if (!used.has(id)) net.nodes.delete(id);
@@ -1000,7 +1010,17 @@ export function cityOut(town, read, region, net, site, lone = []) {
       const back = f.ow ? 1 : Math.max(1, nl[1]);
       return fwd === 1 && back === 1 ? [] : [[i, fwd, back, f.bl ? 1 : 0]];
     }),
-    lefts: oriented.flatMap((f, i) => [f.leftB ? [i, 0] : null, f.leftA ? [i, 1] : null].filter(Boolean)),
+    lefts: oriented.flatMap((f, i) => {
+      const own = (k) => !!(f.tu && f.tu[k] && f.tu[k].includes('L'));
+      return [own(0) ? [i, 0] : null, !f.ow && own(1) ? [i, 1] : null].filter(Boolean);
+    }),
+    bikes: oriented.flatMap((f, i) => (f.bl && !f.ow ? [i] : [])),
+    turns: oriented.flatMap((f, i) => {
+      const nl = f.nl || [1, 1];
+      const t = f.tu || [];
+      const ok = (k) => t[k] && t[k].length === Math.max(1, nl[k]);
+      return ok(0) || ok(1) ? [[i, ok(0) ? t[0].join('|') : '', f.ow || !ok(1) ? '' : t[1].join('|')]] : [];
+    }),
     ways: read.levels
       .filter((w) => w.nodes.some((p) => region.inside(p.x, p.z)))
       .map((w) => ({
@@ -1047,9 +1067,10 @@ async function main() {
   console.log(`${read.ways.length} drivable ways, ${read.signals.length} signal nodes`);
   const { net, site, lone } = buildCityNet(read, region.inside, town, data, console.log);
   const out = cityOut(town, read, region, net, site, lone);
+  const outArg = process.argv.find((a) => a.startsWith('--out='));
   const dir = path.join(ROOT, 'public/towns', CITY.id, 'v' + CITY.version);
   fs.mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, 'graph.json');
+  const file = outArg ? path.resolve(outArg.slice(6)) : path.join(dir, 'graph.json');
   fs.writeFileSync(file, JSON.stringify(out) + '\n');
   const st = cityStats(out);
   console.log(`${st.nodes} nodes, ${st.edges} edges, ${st.km} km → ${path.relative(ROOT, file)}`);
