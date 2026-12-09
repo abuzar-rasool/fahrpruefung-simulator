@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import './light.js';
+import { heightAt } from '../core/levels.js';
+import { junctionHeight, profileLine, roadProfiles } from './road-height.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MODELS } from '../data/models.js';
 import { MODELS_TRAFFIC, MODELS_TRAFFIC_META } from '../data/models_traffic.js';
 import { Poly, TAU, bezQ, clamp, mulberry32 } from '../core/util.js';
 import { SIM } from '../core/state.js';
-import { RB, RB as STANDARD_RING, buildMap, realTown, sigState } from '../core/map.js';
+import { RB, RB as STANDARD_RING, MAP, buildMap, realTown, sigState } from '../core/map.js';
 import { CW } from '../core/carriageway.js';
 import { KERB, armKerb, cornerCurve, cornerFits, mouthExt } from '../core/kerbs.js';
 import { closureSigns } from '../core/closures.js';
@@ -48,13 +50,14 @@ function signFinder(kinds) {
 export class Batch {
   constructor(wear = null) {
     this.wear = wear;
+    this.height = null;
     this.pos = [];
     this.uv = [];
     this.idx = [];
     this.n = 0;
   }
   v(x, y, z, u, w) {
-    this.pos.push(x, y, z);
+    this.pos.push(x, this.height ? y + this.height(x, z) : y, z);
     this.uv.push(u || 0, w || 0);
     return this.n++;
   }
@@ -1365,8 +1368,17 @@ export function buildWorld(scene) {
   const kerbJobs = [];
   const K = { walk: new Batch(), kerb: new Batch(), kerbV: new Batch(), bay: new Batch() };
 
-  for (const e of M.edgeList) {
-    if (e.lot) continue;
+  const profiles = roadProfiles(M);
+  const batches = Object.values(B);
+  const kerbs = Object.values(K);
+  let edgeHeight = null;
+  for (const edge of M.edgeList) {
+    if (edge.lot) continue;
+    const profile = profiles?.get(edge);
+    const e = profile ? { ...edge, core: profileLine(edge, profile).slice(edge.trimA, edge.len - edge.trimB) } : edge;
+    edgeHeight = profile ? (x, z) => heightAt(profile, edge.poly.project(x, z).s) : null;
+    if (profiles) for (const batch of batches) batch.height = edgeHeight;
+    const kerbJob = (job) => kerbJobs.push([edgeHeight, job]);
     const core = e.core;
     const hw = e.hw;
     const bat = surf(e);
@@ -1438,14 +1450,14 @@ export function buildWorld(scene) {
               }
             }
           }
-          kerbJobs.push(() => kerbSide(K, e, core, side, hw, lo, hi));
+          kerbJob(() => kerbSide(K, e, core, side, hw, lo, hi));
           continue;
         }
         const a = bay.s0 - e.trimA;
         const b = bay.s1 - e.trimA;
         const bw = 2.5 * side;
-        kerbJobs.push(() => baySideKerbs(K, e, core, side, hw, lo, hi, 0, a));
-        kerbJobs.push(() => baySideKerbs(K, e, core, side, hw, lo, hi, b, core.len));
+        kerbJob(() => baySideKerbs(K, e, core, side, hw, lo, hi, 0, a));
+        kerbJob(() => baySideKerbs(K, e, core, side, hw, lo, hi, b, core.len));
         const mid = core.slice(a, b);
         ribbon(B.bay, mid, Math.min(o0, o0 + bw), Math.max(o0, o0 + bw), 0.004);
         ribbon(B.walk, mid, Math.min(o0 + bw, o1 + bw), Math.max(o0 + bw, o1 + bw), 0.13);
@@ -1608,6 +1620,10 @@ export function buildWorld(scene) {
 
   for (const n of M.nodeList) {
     if (n.type === 'portal' || n.type === 'rampend') continue;
+    if (profiles) {
+      const h = n.arms.some(({ e }) => profiles.has(e)) ? (x, z) => junctionHeight(n.arms, profiles, x, z) : null;
+      for (const batch of batches) batch.height = h;
+    }
     const bat = n.arms.every((a) => a.e.zone) ? B.zone : B.asph;
     if (n.type === 'deadend') {
       const a = n.arms[0];
@@ -1718,6 +1734,7 @@ export function buildWorld(scene) {
     fan(bat, n, pts, 0.0005);
   }
 
+  if (profiles) for (const batch of batches) batch.height = null;
   if (!M.info.city) buildAutobahn(B);
   placeSigns();
   buildSignals();
@@ -1913,7 +1930,10 @@ export function buildWorld(scene) {
   });
   scene.add(poleM);
   if (!M.info.city) buildScenery(scene);
-  for (const job of kerbJobs) job();
+  for (const [height, job] of kerbJobs) {
+    if (profiles) for (const batch of kerbs) batch.height = height;
+    job();
+  }
   add(K.bay, bayMat);
   add(K.walk, walkMat);
   add(K.kerb, kerbMat);
@@ -2652,7 +2672,17 @@ function vehInitBox(scene) {
     if (m !== VR.glass && m !== VR.wheel) for (let i = 0; i < m.count; i++) m.setColorAt(i, VR.col);
   }
 }
+function vehicleHeight(v, profiles) {
+  if (!profiles) return 0;
+  if (v.conn?.node) return junctionHeight(v.conn.node.arms, profiles, v.x, v.z);
+  const e = v.ab ? CW.edgeAt?.(v.s) : v.e || v.heightEdge;
+  const profile = profiles.get(e);
+  return profile ? heightAt(profile, e.poly.project(v.x, v.z).s) : 0;
+}
+
 function vehSyncBox(time) {
+  const profiles = roadProfiles(MAP);
+  let baseY = 0;
   const d = VR.d;
   const col = VR.col;
   const n = { body: 0, box: 0, lamp: 0, wheel: 0 };
@@ -2660,7 +2690,7 @@ function vehSyncBox(time) {
   const part = (mesh, i, v, ox, oy, oz, sx, sy, sz, hex) => {
     const c = Math.cos(v.h);
     const s = Math.sin(v.h);
-    d.position.set(v.x + c * ox - s * oz, oy, v.z + s * ox + c * oz);
+    d.position.set(v.x + c * ox - s * oz, oy + baseY, v.z + s * ox + c * oz);
     d.rotation.y = -v.h;
     d.scale.set(sx, sy, sz);
     d.updateMatrix();
@@ -2673,6 +2703,7 @@ function vehSyncBox(time) {
         part(VR.wheel, n.wheel++, v, x, r, sd * (v.wid / 2 - w / 2 - (v.type === 'car' ? 0.015 : 0)), r * 2, r * 2, w);
   };
   const one = (v) => {
+    baseY = vehicleHeight(v, profiles);
     if (n.body >= VR.max || n.box >= VR.max * 3 - 8 || n.lamp >= VR.max * 8 - 10 || n.wheel >= VR.max * 6 - 8) return;
     const L = v.len;
     const Wd = v.wid;
@@ -3007,6 +3038,8 @@ export function vehSync(time) {
     vehSyncBox(time);
     return;
   }
+  const profiles = roadProfiles(MAP);
+  let baseY = 0;
   const d = VR.d;
   const col = VR.col;
   const M = VR.meta;
@@ -3025,7 +3058,7 @@ export function vehSync(time) {
   const place = (v, ox, oy, oz, sx, sy, sz, ry, rz) => {
     const c = Math.cos(v.h);
     const s = Math.sin(v.h);
-    d.position.set(v.x + c * ox - s * oz, oy, v.z + s * ox + c * oz);
+    d.position.set(v.x + c * ox - s * oz, oy + baseY, v.z + s * ox + c * oz);
     d.rotation.set(0, -v.h + (ry || 0), rz || 0);
     d.scale.set(sx, sy, sz);
     d.updateMatrix();
@@ -3104,6 +3137,7 @@ export function vehSync(time) {
     }
   };
   const one = (v) => {
+    baseY = vehicleHeight(v, profiles);
     const far = (v.x - px) * (v.x - px) + (v.z - pz) * (v.z - pz) > VEH_LOD2;
     if (v.type === 'car' || v.type === 'truck' || v.type === 'bus')
       v._wr = ((v._wr || 0) + (v.v * dt) / (v.type === 'car' ? 0.32 : 0.5)) % (Math.PI * 2);
