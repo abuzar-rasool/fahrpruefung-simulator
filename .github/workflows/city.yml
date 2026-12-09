@@ -60,6 +60,10 @@ jobs:
           - { kind: exam, seeds: '1-2' }
           - { kind: exam, seeds: '3-4' }
           - { kind: exam, seeds: '5' }
+          - { kind: city, seeds: '11-14' }
+          - { kind: exam, seeds: '6-7' }
+          - { kind: exam, seeds: '8-9' }
+          - { kind: exam, seeds: '10-11' }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

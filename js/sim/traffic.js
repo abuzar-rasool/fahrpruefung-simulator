@@ -427,7 +427,7 @@ function redBeyond(c) {
 }
 export function exitRoom(c, v) {
   const ln = c.out.lane[c.outIdx];
-  const held = pairHeld(c) || (MAP.info.city && redBeyond(c));
+  const held = pairHeld(c) || (MAP.info.city && !(v && v.isPlayer) && redBeyond(c));
   let room = 1e9;
   for (const W of TR.veh) if (W !== v) room = Math.min(room, exitRoomFrom(c, W, ln, held));
   const P = TR.player;
