@@ -148,7 +148,10 @@ function terrain(opts, roads) {
     geo.setIndex(idx);
     geo.computeVertexNormals();
   } else geo = new THREE.PlaneGeometry(size, size, 1, 1);
-  const mesh = new THREE.Mesh(geo, lambert({ color: 0x788d57, map: grass }));
+  const mesh = new THREE.Mesh(
+    geo,
+    lambert({ color: 0x788d57, map: grass, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8 }),
+  );
   if (!cuts.length) {
     mesh.rotation.x = -Math.PI / 2;
     mesh.position.y = -0.06;

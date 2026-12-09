@@ -13,6 +13,8 @@ import {
   GeomBatch,
   dashes,
   edgeSurface,
+  portalReach,
+  RoadMask,
   junctionSurface,
   laneDividers,
   rectXZ,
@@ -1186,6 +1188,9 @@ export function buildWorld(scene) {
   const profiles = roadProfiles(M);
   const batches = Object.values(B);
   const kerbs = Object.values(K);
+  const reach = portalReach(M);
+  const mask = new RoadMask();
+  const nodeJobs = [];
   for (const edge of M.edgeList) {
     if (edge.lot) continue;
     const profile = profiles?.get(edge);
@@ -1200,15 +1205,24 @@ export function buildWorld(scene) {
       gravelVerge(B.gravel, e, -1);
       gravelVerge(B.gravel, e, 1);
     }
-    edgeSurface(B, K, e, core, bat, kerbJob, (q, side) =>
-      addSign(
-        'park',
-        q.x - q.dz * side * (hw + 2.5 + 0.7),
-        q.z + q.dx * side * (hw + 2.5 + 0.7),
-        Math.atan2(q.dz * side, q.dx * side),
-        0.6,
-        2.1,
-      ),
+    edgeSurface(
+      B,
+      K,
+      e,
+      core,
+      bat,
+      kerbJob,
+      (q, side) =>
+        addSign(
+          'park',
+          q.x - q.dz * side * (hw + 2.5 + 0.7),
+          q.z + q.dx * side * (hw + 2.5 + 0.7),
+          Math.atan2(q.dz * side, q.dx * side),
+          0.6,
+          2.1,
+        ),
+      reach,
+      mask,
     );
     if (e.kind === 'ramp') {
       ribbon(B.white, core, -hw + 0.2, -hw + 0.38, 0.02);
@@ -1384,8 +1398,13 @@ export function buildWorld(scene) {
       const h = n.arms.some(({ e }) => profiles.has(e)) ? (x, z) => junctionHeight(n.arms, profiles, x, z) : null;
       for (const batch of batches) batch.height = h;
     }
-    const tree = junctionSurface(B, n, surf);
+    const height = profiles ? batches[0].height : null;
+    const tree = junctionSurface(B, n, surf, mask, (job) => nodeJobs.push([height, job]));
     if (tree) W3.islandTree = tree;
+  }
+  for (const [height, job] of nodeJobs) {
+    if (profiles) for (const batch of batches) batch.height = height;
+    job();
   }
 
   if (profiles) for (const batch of batches) batch.height = null;

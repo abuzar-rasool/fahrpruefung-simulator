@@ -287,11 +287,11 @@ export function hallPart(walls, roofs, G, wallColour, ribbons, roofColour, parap
 export function groundAreas(Gof, ground) {
   const LEVEL = {
     yard: [0x5c5c5a, -0.05],
-    green: [0x6c9a4c, -0.048],
-    wood: [0x4d6b38, -0.047],
-    water: [0x5b7d8f, -0.046],
-    pitch: [0x5a9442, -0.045],
-    parking: [0x54575b, -0.04],
+    green: [0x6c9a4c, -0.045],
+    wood: [0x4d6b38, -0.04],
+    water: [0x5b7d8f, -0.035],
+    pitch: [0x5a9442, -0.03],
+    parking: [0x54575b, -0.025],
   };
   const edge = { yard: 0x7d7b76, parking: 0x8e8b84 };
   const pts = (a) => {
@@ -325,8 +325,8 @@ export function groundAreas(Gof, ground) {
       if (kind === 'wood') woods.push(poly);
     }
   for (const { kind, width, y } of [
-    { kind: 'service', width: 4.6, y: -0.035 },
-    { kind: 'lane', width: 3.2, y: -0.034 },
+    { kind: 'service', width: 4.6, y: -0.016 },
+    { kind: 'lane', width: 3.2, y: -0.013 },
   ])
     for (const flat of ground[kind] || []) {
       const line = pts(flat);
