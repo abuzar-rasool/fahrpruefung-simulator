@@ -2324,7 +2324,16 @@ export function buildWorld(scene) {
     });
     for (const n of M.nodeList)
       if (n.type === 'light') {
-        const S = { n, A: mats(), B: mats(), C: mats(), R: mats(), left: null, right: (n.rarr || [])[0] || null };
+        const S = {
+          n,
+          A: mats(),
+          B: mats(),
+          C: mats(),
+          R: mats(),
+          I: n.pairIn ? mats() : null,
+          left: null,
+          right: (n.rarr || [])[0] || null,
+        };
         W3.sigs.push(S);
         for (const a of n.arms)
           if (a.canIn) {
@@ -2332,6 +2341,7 @@ export function buildWorld(scene) {
             const ln = e.lane[a.inIdx];
             const p = ln.at(ln.len);
             const main = n.groups[0].includes(e.id);
+            const own = e.id === n.pairIn ? S.I : main ? S.A : S.C;
             const h = Math.atan2(p.dz, p.dx);
             const lc = e.oneway ? 0 : e.cs / 2 + e.lw / 2;
             if (a.appr) S.left = e.id;
@@ -2353,12 +2363,12 @@ export function buildWorld(scene) {
               grp.add(o);
               poles.push({ x, z, h: hgt - 0.4, r: 1.6 });
             };
-            head(e.hw + 0.9 - lc, 2.9, main ? S.A : S.C);
+            head(e.hw + 0.9 - lc, 2.9, own);
             if (!main && n.rarr && n.rarr.includes(e.id)) head(e.hw + 0.9 - lc, 4.1, S.R, 'right');
             if (a.appr) {
               head(-lc - e.hw - 0.9, 2.9, S.B, true);
               head(-lc - e.hw - 0.9, 4.1, S.B, true);
-            } else head(-lc - e.hw - 0.9, 2.9, main ? S.A : S.C);
+            } else head(-lc - e.hw - 0.9, 2.9, own);
           }
       }
     W3.sigGroup = grp;
@@ -2376,17 +2386,24 @@ export function updateSignals(t, at = null, reach = Infinity) {
   W3.train.position.set(TR.train.x, 0, TR.train.z);
   for (const S of W3.sigs) {
     if (at && (S.n.x - at.x) ** 2 + (S.n.z - at.z) ** 2 > r2) continue;
-    for (const g of ['A', 'B', 'C', 'R']) {
-      if (g === 'R' && !S.right) continue;
+    for (const g of ['A', 'B', 'C', 'R', 'I']) {
+      if ((g === 'R' && !S.right) || (g === 'I' && !S.n.pairIn)) continue;
       const n = S.n;
       const st =
         g === 'A'
-          ? sigState(n, n.groups[0][0], t, 'straight')
+          ? sigState(
+              n,
+              n.groups[0].find((id) => id !== n.pairIn),
+              t,
+              'straight',
+            )
           : g === 'B'
             ? sigState(n, S.left || n.groups[0][0], t, 'left')
             : g === 'R'
               ? sigState(n, S.right, t, 'right')
-              : sigState(n, '-', t);
+              : g === 'I'
+                ? sigState(n, n.pairIn, t, 'straight')
+                : sigState(n, '-', t);
       const m = S[g];
       m.r.color.setHex(st === 'r' || st === 'ry' ? 0xff2a1f : 0x3a0806);
       m.y.color.setHex(st === 'y' || st === 'ry' ? 0xffc21a : 0x3a2c05);

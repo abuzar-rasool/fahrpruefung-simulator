@@ -830,13 +830,16 @@ export function lightPairs(net, signals) {
   citySignals(net, signals, 30);
   const inc = net.incidence();
   const arms = (e) => inc.get(e.a).length + inc.get(e.b).length - 2;
-  const pairs = net.edges
+  const links = net.edges
     .filter((e) => e.a !== e.b && !BIG(e) && polyLen(e.pts) < CITY.lightLink)
     .filter((e) => net.nodes.get(e.a).sig && net.nodes.get(e.b).sig)
-    .filter((e) => arms(e) <= 6 || polyLen(e.pts) < CITY.lightLink / 2)
-    .map((e) => [e.a, e.b]);
-  if (pairs.length) net.merge(pairs);
-  return pairs.length;
+    .filter((e) => arms(e) <= 6 || polyLen(e.pts) < CITY.lightLink / 2);
+  const uses = new Map();
+  for (const e of links) for (const id of [e.a, e.b]) uses.set(id, (uses.get(id) || 0) + 1);
+  const joined = links.filter((e) => uses.get(e.a) > 1 || uses.get(e.b) > 1);
+  for (const e of links) if (!joined.includes(e)) e.pair = true;
+  if (joined.length) net.merge(joined.map((e) => [e.a, e.b]));
+  return { apart: links.length - joined.length, joined: joined.length };
 }
 
 export function buildCityNet(read, inside, town, data, log = () => {}) {
@@ -854,7 +857,8 @@ export function buildCityNet(read, inside, town, data, log = () => {}) {
   log(`  ${g.segs.length} segments, ${net.edges.length} chains (${Date.now() - t0} ms)`);
   tidy(net, CITY.minCore);
   log(`  tidy: ${net.nodes.size} nodes, ${net.edges.length} edges (${Date.now() - t0} ms)`);
-  log(`  ${lightPairs(net, read.signals)} signal pairs across a median joined`);
+  const pairs = lightPairs(net, read.signals);
+  log(`  ${pairs.apart} signal pairs kept apart, ${pairs.joined} links of longer chains joined`);
   log(`  ${splitRepeats(net)} pass nodes split loops and repeated streets`);
   markLefts(net, read.lefts, 35);
   laneEnds(net);
@@ -960,7 +964,8 @@ export function cityOut(town, read, region, net, site, lone = []) {
       (f.lot ? 32 : 0) |
       (f.apart ? 64 : 0) |
       (f.acc ? 128 : 0) |
-      (f.link ? 256 : 0),
+      (f.link ? 256 : 0) |
+      (f.pair ? 512 : 0),
     f.limit,
     nameIdx(f.name),
     filletCorners(keepEnds(f, net.edges[i]), ARC[f.kind]).slice(1, -1).flatMap(at),
