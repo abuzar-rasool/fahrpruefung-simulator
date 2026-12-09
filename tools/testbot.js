@@ -551,7 +551,7 @@ window.BOT = {
             if (W2.shPreInd && P.ind !== w && !B.shPre) {
               exLook(w < 0 ? 'shL' : 'shR');
               B.shPre = true;
-            } else if (P.ind !== w && !W2.ind) {
+            } else if (P.ind !== w && !W2.ind && !signalWait(P.e, P.dir, P.loc.s, d, turnAhead.turn)) {
               playerAction(w < 0 ? 'indL' : 'indR');
               B.shPre = false;
             }
