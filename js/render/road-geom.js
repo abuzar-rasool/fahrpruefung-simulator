@@ -1,6 +1,7 @@
+import { ShapeUtils, Vector2 } from 'three';
 import { Poly, TAU, bezQ } from '../core/util.js';
 import { RB as STANDARD_RING } from '../core/map.js';
-import { KERB, armKerb, cornerCurve, cornerFits, mouthExt } from '../core/kerbs.js';
+import { KERB, armKerb, cornerCurve, cornerFits, hasCorner, mouthExt } from '../core/kerbs.js';
 
 export class GeomBatch {
   constructor(wear = null) {
@@ -181,15 +182,17 @@ export function kerbPiece(B, sl, q, side, hw, lo, hi, bare) {
     else ribbon(B.kerb, sl, o(t0 + 0.6), o(t0), WALK_Y + 0.004);
   }
 }
-export function kerbSide(B, e, core, side, hw, lo, hi) {
+export function kerbSide(B, e, core, side, hw, lo, hi, mask = null) {
   const pieces = kerbPieces(e, side, core.len);
   const from = mouthExt(e, 0, side);
   const to = core.len - mouthExt(e, 1, side);
-  if (from || to < core.len) {
-    for (const p of pieces) {
-      const q = clipPiece(p, from, to);
-      if (q) kerbPiece(B, core.slice(q.s0, q.s1), q, side, hw, lo, hi, false);
-    }
+  const spans = freeSpans(mask, e, core, side, hw, lo, hi, from, to);
+  if (spans.length !== 1 || spans[0][0] > 0 || spans[0][1] < core.len) {
+    for (const [s0, s1] of spans)
+      for (const p of pieces) {
+        const q = clipPiece(p, s0, s1);
+        if (q) kerbPiece(B, core.slice(q.s0, q.s1), q, side, hw, lo, hi, false);
+      }
     return;
   }
   if (pieces.length === 1) {
@@ -200,6 +203,87 @@ export function kerbSide(B, e, core, side, hw, lo, hi) {
   }
   for (const q of pieces) kerbPiece(B, core.slice(q.s0, q.s1), q, side, hw, lo, hi, false);
 }
+
+const CLEAR = { step: 0.5, depth: 0.05, pad: 0.3, min: 0.4 };
+
+export function freeSpans(mask, e, core, side, hw, lo, hi, from, to) {
+  if (!mask || to - from < CLEAR.min) return to - from > 0 ? [[from, to]] : [];
+  const offs = [side * (hw + KERB_W / 2), (lo + hi) / 2, side > 0 ? hi - 0.1 : lo + 0.1];
+  const bad = [];
+  const n = Math.max(1, Math.ceil((to - from) / CLEAR.step));
+  for (let k = 0; k <= n; k++) {
+    const s = from + ((to - from) * k) / n;
+    const q = core.at(s);
+    if (offs.some((o) => mask.depth(q.x - q.dz * o, q.z + q.dx * o, e) > CLEAR.depth)) bad.push(s);
+  }
+  if (!bad.length) return [[from, to]];
+  const spans = [];
+  let at = from;
+  for (const s of bad) {
+    if (s - CLEAR.pad - at >= CLEAR.min) spans.push([at, s - CLEAR.pad]);
+    at = Math.max(at, s + CLEAR.pad);
+  }
+  if (to - at >= CLEAR.min) spans.push([at, to]);
+  return spans;
+}
+
+export class RoadMask {
+  constructor() {
+    this.cells = new Map();
+  }
+  mark(list) {
+    return list.map((b) => b.idx.length);
+  }
+  add(list, marks, owner) {
+    list.forEach((b, k) => {
+      for (let t = marks[k]; t < b.idx.length; t += 3) {
+        const P = [0, 1, 2].map((i) => ({ x: b.pos[b.idx[t + i] * 3], z: b.pos[b.idx[t + i] * 3 + 2] }));
+        const area = (P[1].x - P[0].x) * (P[2].z - P[0].z) - (P[1].z - P[0].z) * (P[2].x - P[0].x);
+        if (Math.abs(area) < 1e-6) continue;
+        const tri = {
+          P,
+          sg: Math.sign(area),
+          owner,
+          x0: Math.min(P[0].x, P[1].x, P[2].x),
+          x1: Math.max(P[0].x, P[1].x, P[2].x),
+          z0: Math.min(P[0].z, P[1].z, P[2].z),
+          z1: Math.max(P[0].z, P[1].z, P[2].z),
+        };
+        const i0 = Math.floor(tri.x0 / MASK_CELL);
+        const i1 = Math.floor(tri.x1 / MASK_CELL);
+        const j0 = Math.floor(tri.z0 / MASK_CELL);
+        const j1 = Math.floor(tri.z1 / MASK_CELL);
+        if ((i1 - i0 + 1) * (j1 - j0 + 1) > 4096) continue;
+        for (let i = i0; i <= i1; i++)
+          for (let j = j0; j <= j1; j++) {
+            const key = i * 65536 + j;
+            if (!this.cells.has(key)) this.cells.set(key, []);
+            this.cells.get(key).push(tri);
+          }
+      }
+    });
+  }
+  depth(x, z, skip = null) {
+    const list = this.cells.get(Math.floor(x / MASK_CELL) * 65536 + Math.floor(z / MASK_CELL));
+    let best = -Infinity;
+    if (!list) return best;
+    for (const t of list) {
+      if (t.owner === skip || x < t.x0 || x > t.x1 || z < t.z0 || z > t.z1) continue;
+      let m = Infinity;
+      for (let i = 0; i < 3; i++) {
+        const p = t.P[i];
+        const q = t.P[(i + 1) % 3];
+        const ex = q.x - p.x;
+        const ez = q.z - p.z;
+        const L = Math.hypot(ex, ez) || 1;
+        m = Math.min(m, (t.sg * ((z - p.z) * ex - (x - p.x) * ez)) / L);
+      }
+      if (m > best) best = m;
+    }
+    return best;
+  }
+}
+
 export function clipPiece(q, from, to) {
   const s0 = Math.max(q.s0, from);
   const s1 = Math.min(q.s1, to);
@@ -226,8 +310,84 @@ export function rectXZ(b, x0, x1, z0, z1, y) {
   b.quad(b.v(x0, y, z0), b.v(x0, y, z1), b.v(x1, y, z1), b.v(x1, y, z0));
 }
 
-export function edgeSurface(B, K, e, core, bat, kerbJob, onBay) {
+const REACH = { far: 500, step: 2, cell: 16 };
+const MASK_CELL = 2;
+const roomOf = (e) => e.hw + (e.sw || 0);
+const flatRoad = (e) => !e.lot && !(e.levels || []).some((l) => l[2] !== 0);
+
+function cellsOf(x0, z0, x1, z1, add) {
+  for (let i = Math.floor(x0 / REACH.cell); i <= Math.floor(x1 / REACH.cell); i++)
+    for (let j = Math.floor(z0 / REACH.cell); j <= Math.floor(z1 / REACH.cell); j++) add(i + ',' + j);
+}
+
+export function portalReach(M) {
+  const out = new Map();
+  if (!M.info || !M.info.city) return out;
+  const grid = new Map();
+  const put = (k, v) => {
+    if (!grid.has(k)) grid.set(k, []);
+    grid.get(k).push(v);
+  };
+  for (const e of M.edgeList) {
+    if (!flatRoad(e)) continue;
+    const r = roomOf(e);
+    const p = e.poly.p;
+    for (let i = 1; i < p.length; i++)
+      cellsOf(
+        Math.min(p[i - 1].x, p[i].x) - r,
+        Math.min(p[i - 1].z, p[i].z) - r,
+        Math.max(p[i - 1].x, p[i].x) + r,
+        Math.max(p[i - 1].z, p[i].z) + r,
+        (k) => put(k, { e }),
+      );
+  }
+  const rays = [];
+  for (const e of M.edgeList)
+    for (const [n, sg] of [
+      [e.na, -1],
+      [e.nb, 1],
+    ])
+      if (n.type === 'portal' && flatRoad(e)) {
+        const p = sg > 0 ? e.poly.at(e.len) : e.poly.at(0);
+        rays.push({ e, n, x: p.x, z: p.z, dx: p.dx * sg, dz: p.dz * sg, room: roomOf(e) });
+      }
+  for (const ray of rays)
+    for (let d = REACH.step; d <= REACH.far; d += REACH.step)
+      cellsOf(ray.x + ray.dx * d, ray.z + ray.dz * d, ray.x + ray.dx * d, ray.z + ray.dz * d, (k) =>
+        put(k, { ray, d }),
+      );
+  for (const ray of rays) {
+    let reach = REACH.far;
+    for (let d = REACH.step; d <= REACH.far && reach === REACH.far; d += REACH.step) {
+      const x = ray.x + ray.dx * d;
+      const z = ray.z + ray.dz * d;
+      const seen = new Set();
+      const near = [];
+      cellsOf(x - 40, z - 40, x + 40, z + 40, (k) => near.push(...(grid.get(k) || [])));
+      for (const item of near) {
+        if (item.e) {
+          if (item.e === ray.e || seen.has(item.e)) continue;
+          seen.add(item.e);
+          if (item.e.poly.project(x, z).dist < ray.room + roomOf(item.e)) reach = Math.max(0, d - REACH.step);
+        } else if (
+          item.ray !== ray &&
+          Math.hypot(x - item.ray.x - item.ray.dx * item.d, z - item.ray.z - item.ray.dz * item.d) <
+            ray.room + item.ray.room
+        )
+          reach = Math.max(0, d - REACH.step);
+        if (reach < REACH.far) break;
+      }
+    }
+    out.set(ray.e.id + (ray.n === ray.e.na ? ':a' : ':b'), reach);
+  }
+  return out;
+}
+
+export function edgeSurface(B, K, e, core, bat, kerbJob, onBay, reach = null, mask = null) {
   const hw = e.hw;
+  const roads = [B.asph, B.zone, B.ab, B.bay];
+  const marks = mask && mask.mark(roads);
+  const own = mask && flatRoad(e) ? mask : null;
   if (bat.wear && !e.oneway) roadWithWear(bat, e);
   else ribbon(bat, core, -hw, hw, 0);
   for (const [n, sg] of [
@@ -236,9 +396,11 @@ export function edgeSurface(B, K, e, core, bat, kerbJob, onBay) {
   ])
     if (n.type === 'portal') {
       const p = sg > 0 ? e.poly.at(e.len) : e.poly.at(0);
+      const far = reach ? (reach.get(e.id + (sg > 0 ? ':b' : ':a')) ?? REACH.far) : REACH.far;
+      if (far < 1) continue;
       const ext = new Poly([
         { x: p.x, z: p.z },
-        { x: p.x + p.dx * sg * 500, z: p.z + p.dz * sg * 500 },
+        { x: p.x + p.dx * sg * far, z: p.z + p.dz * sg * far },
       ]);
       ribbon(bat, ext, -hw, hw, 0);
       if (e.cs) {
@@ -269,7 +431,7 @@ export function edgeSurface(B, K, e, core, bat, kerbJob, onBay) {
             }
           }
         }
-        kerbJob(() => kerbSide(K, e, core, side, hw, lo, hi));
+        kerbJob(() => kerbSide(K, e, core, side, hw, lo, hi, own));
         continue;
       }
       const a = bay.s0 - e.trimA;
@@ -286,9 +448,43 @@ export function edgeSurface(B, K, e, core, bat, kerbJob, onBay) {
       onBay(mid.at(mid.len / 2), side);
     }
   }
+  if (own) own.add(roads, marks, e);
 }
 
-export function junctionSurface(B, n, surf) {
+export function fill(b, c, pts, y) {
+  let pos = 0;
+  let neg = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const p = pts[i - 1];
+    const q = pts[i];
+    const a = (p.x - c.x) * (q.z - c.z) - (p.z - c.z) * (q.x - c.x);
+    if (a > 0) pos += a;
+    else neg -= a;
+  }
+  if (Math.min(pos, neg) < 0.02) {
+    fan(b, c, pts, y);
+    return;
+  }
+  const ring = pts.slice(0, -1).filter((p, i, all) => !i || Math.hypot(p.x - all[i - 1].x, p.z - all[i - 1].z) > 1e-4);
+  const ids = ring.map((p) => b.v(p.x, y, p.z));
+  for (const [i, j, k] of ShapeUtils.triangulateShape(
+    ring.map((p) => new Vector2(p.x, p.z)),
+    [],
+  ))
+    b.idx.push(ids[i], ids[j], ids[k]);
+}
+
+function sideWalk(a, s) {
+  const e = a.e;
+  if (!e.sw) return 0;
+  const side = a.end === 0 ? s : -s;
+  return e.median && e.median.sd === side ? KERB_W : e.sw;
+}
+
+export function junctionSurface(B, n, surf, mask = null, defer = (job) => job()) {
+  const roads = [B.asph, B.zone, B.ab, B.bay];
+  const marks = mask && mask.mark(roads);
+  const own = mask && n.arms.every((a) => flatRoad(a.e)) ? mask : null;
   const bat = n.arms.every((a) => a.e.zone) ? B.zone : B.asph;
   if (n.type === 'deadend') {
     const a = n.arms[0];
@@ -365,6 +561,7 @@ export function junctionSurface(B, n, surf) {
     return RB.mini ? null : { x: n.x, z: n.z };
   }
   const pts = [];
+  const walks = [];
   const K = n.arms.length;
   const fits = cornerFits(n);
   for (let i = 0; i < K; i++) {
@@ -374,11 +571,29 @@ export function junctionSurface(B, n, surf) {
     const inner = corner(a.e.hw, b.e.hw);
     const left = armKerb(a, a.e.hw, -1);
     pts.push({ x: left.x, z: left.z }, ...inner);
-    if (K === 2 && Math.abs(a.d.x * b.d.x + a.d.z * b.d.z) > 0.95) continue;
-    if (a.e.sw || b.e.sw) {
-      const outer = corner(a.e.hw + (a.e.sw || 0), b.e.hw + (b.e.sw || 0), { ...fits[i], push: 0 });
-      const outk = corner(a.e.hw + (a.e.sw ? 0.18 : 0), b.e.hw + (b.e.sw ? 0.18 : 0));
+    const dot = a.d.x * b.d.x + a.d.z * b.d.z;
+    if (K === 2 ? dot > 0.95 : !hasCorner(n, i)) continue;
+    const wa = sideWalk(a, 1);
+    const wb = sideWalk(b, -1);
+    if (wa || wb) {
+      const outer = corner(a.e.hw + wa, b.e.hw + wb);
+      const outk = corner(a.e.hw + Math.min(wa, KERB_W), b.e.hw + Math.min(wb, KERB_W));
+      walks.push([inner, outer, outk]);
+    }
+  }
+  pts.push(pts[0]);
+  fill(bat, n, pts, 0.0005);
+  if (own) own.add(roads, marks, n);
+  defer(() => {
+    for (const [inner, outer, outk] of walks)
       for (let j = 0; j < inner.length - 1; j++) {
+        if (own) {
+          const mx = (inner[j].x + inner[j + 1].x + outer[j].x + outer[j + 1].x) / 4;
+          const mz = (inner[j].z + inner[j + 1].z + outer[j].z + outer[j + 1].z) / 4;
+          const ox = (outer[j].x + outer[j + 1].x) / 2;
+          const oz = (outer[j].z + outer[j + 1].z) / 2;
+          if (Math.max(own.depth(mx, mz), own.depth(ox, oz)) > CLEAR.depth) continue;
+        }
         B.walk.quad(
           B.walk.v(inner[j].x, 0.13, inner[j].z),
           B.walk.v(outer[j].x, 0.13, outer[j].z),
@@ -392,9 +607,6 @@ export function junctionSurface(B, n, surf) {
           B.kerb.v(inner[j + 1].x, 0.135, inner[j + 1].z),
         );
       }
-    }
-  }
-  pts.push(pts[0]);
-  fan(bat, n, pts, 0.0005);
+  });
   return null;
 }
