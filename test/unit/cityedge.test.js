@@ -118,3 +118,38 @@ test('a learner who drives out of town past the soft edge is asked to turn round
     close();
   }
 });
+
+test('a learner who misses the last left turn on Frankfurter Straße is warned at once and has time to turn before the fade', () => {
+  try {
+    const { log, run } = demo(1, 'city');
+    run(() => EX.back && EX.t > 120);
+    const e = MAP.edges.q3133;
+    const q = e.lane[1].at(5);
+    EX.teleport = { x: q.x, z: q.z, h: Math.atan2(q.dz, q.dx), v: 0, clear: 40, turned: true };
+    for (let s = 0; s < 3; s++) driveStep(1 / 60, {}, null);
+    EX.plan = [{ node: 'Q101', out: 'q168' }];
+    EX.astray = false;
+    EX.edgeSaid = false;
+    assert.equal(portalAhead(P), null, 'on the route the street ahead does not count');
+    EX.astray = true;
+    assert.ok(portalAhead(P).d > 220, 'once off the route the street actually ahead counts');
+    EX.astray = false;
+    AP.astray = true;
+    const at = {};
+    EX.onSay = (de) => {
+      log.said.push(de);
+      if (de === 'Bitte wenden Sie, sobald es möglich ist.') at.warn = { t: EX.t, d: portalAhead(P).d, x: P.x, z: P.z };
+    };
+    run(() => EX.fade != null, 10);
+    at.fadeD = portalAhead(P).d;
+    run(() => log.fades > 0, 10);
+    assert.equal(log.fades, 1);
+    assert.ok(at.warn, 'the examiner warns');
+    const fadeAt = EX.fade.t0;
+    assert.ok(at.warn.d > 190, `warned with ${Math.round(at.warn.d)} m to the border, at the start of the street`);
+    assert.ok(fadeAt - at.warn.t >= 3.5, `${(fadeAt - at.warn.t).toFixed(1)} s between warning and fade`);
+    assert.ok(at.fadeD >= 100, 'the fade starts while the border is still far away');
+  } finally {
+    close();
+  }
+});

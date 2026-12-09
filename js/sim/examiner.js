@@ -70,6 +70,7 @@ export function exInit(mode, P) {
     ab: { zone: null, lcT: -99, moveT: -99, exitSaid: false, last: false, turn: false },
     fade: null,
     edgeSaid: false,
+    astray: false,
     back: null,
     task: null,
     lastExit: null,
@@ -433,6 +434,7 @@ export function reroute(e, idx, avoid) {
     EX.plan = [];
     return;
   }
+  EX.astray = true;
   if (!EX.plan.length && !EX.task && MAP.info.city && EX.back) EX.plan = EX.back.plan.map((st) => ({ ...st }));
   let best = null;
   for (let k = 0; k < Math.min(EX.plan.length, 8); k++) {
@@ -455,6 +457,7 @@ function routeOnExit(n, inE, outE, quiet) {
   const st = EX.plan[0];
   if (!st) return;
   if (st.node === n.id && st.out === outE.id) {
+    EX.astray = false;
     EX.plan.shift();
     keepBack(n, outE);
     if (st.task === 'gb') EX.task = { type: 'gb', st: 0, t: EX.t };
@@ -3066,7 +3069,7 @@ function followLaneInstead(n, e) {
     way[2],
   );
 }
-export const EDGE = { town: 300, warnTown: 650, warnFast: 2500, look: 3000, fadeOut: 0.6, fadeIn: 0.8 };
+export const EDGE = { town: 300, warnTown: 650, warnFast: 2500, look: 3000, gap: 4, close: 40, fadeOut: 0.6, fadeIn: 0.8 };
 function keepBack(n, e) {
   if (!MAP.info.city || EX.mode !== 'exam' || n.type === 'roundabout') return;
   if (/motorway|ramp/.test(e.kind) || e.limit > 60 || e.core.len < 40) return;
@@ -3081,7 +3084,7 @@ export function straightOn(n, e) {
 export function portalAhead(P) {
   if (!P.e || P.jx) return null;
   const wants = new Map();
-  for (const st of EX.plan) if (!st.ab && !wants.has(st.node)) wants.set(st.node, st.out);
+  if (!EX.astray) for (const st of EX.plan) if (!st.ab && !wants.has(st.node)) wants.set(st.node, st.out);
   let e = P.e;
   let idx = P.dir;
   let d = idx === 0 ? e.len - P.es : P.es;
@@ -3124,6 +3127,7 @@ function softEdge() {
         EX.back.plan = plan;
       }
       EX.ab.zone = null;
+      EX.astray = false;
       EX.edgeSaid = false;
       EX.calmT = EX.t;
       exSay('Wir fahren hier weiter.', 'We carry on from here.', '');
@@ -3145,7 +3149,7 @@ function softEdge() {
     if (a.fast && !EX.ab.last) exSay('An der nächsten Ausfahrt bitte raus.', 'Please leave at the next exit.', '↱');
     else if (!a.fast) exSay('Bitte wenden Sie, sobald es möglich ist.', 'Please turn round as soon as you can.', '↶');
   }
-  if (a.d < EDGE.town && (EX.t - (EX.edgeSaid || EX.t) > 3 || a.d < EDGE.town / 2)) {
+  if (a.d < EDGE.town && (EX.t - (EX.edgeSaid || EX.t) > EDGE.gap || a.d < EDGE.close)) {
     const pose = edgePose();
     if (pose) EX.fade = { t0: EX.t, at: null, pose };
   }
