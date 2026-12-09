@@ -3,7 +3,7 @@ import { heightAt } from '../core/levels.js';
 import { RB } from '../core/map.js';
 import { CW } from '../core/carriageway.js';
 import { closureSigns } from '../core/closures.js';
-import { profileLine, roadProfiles } from './road-height.js';
+import { groundHeight, profileLine, roadProfiles } from './road-height.js';
 import { roadIndex } from './carriageways.js';
 
 export const CLEAR = 0.6;
@@ -84,8 +84,9 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
       }
     return out;
   };
-  function addSign(type, x, z, h, size, height, noPole, baseY = 0) {
+  function addSign(type, x, z, h, size, height, noPole, base) {
     if (!has(type)) return 0;
+    const baseY = base ?? groundHeight(M, profiles, x, z);
     const w = size * (signBig(type) ? 1.5 : 1);
     const hh = signPlate(type) ? (w * plateRatio(type)) / 2 : w / 2;
     const tx = Math.cos(h);
