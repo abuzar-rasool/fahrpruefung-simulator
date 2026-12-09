@@ -1581,6 +1581,8 @@ function buildGraph() {
         }
         if (s0 >= 0) n.cr[a.id + '|' + b.id] = [s0, s1];
       }
+    if (M.info.city && n.type !== 'pass' && n.type !== 'roundabout')
+      for (const c of n.conns) if (!c.bike) c.back = stopBack(n, c);
   }
   for (const e of M.edgeList) {
     e.isl = [];
@@ -1664,6 +1666,23 @@ function buildGraph() {
       ...(lead ? { lead } : {}),
       rmin: tightest(pts),
     };
+  }
+  function stopBack(n, c) {
+    const q = c.poly.at(0);
+    const pts = [];
+    for (const o of n.conns)
+      if (o.in !== c.in && !o.bike) for (let s = 0; s <= o.poly.len; s += 1) pts.push(o.poly.at(s));
+    const clear = (d) => {
+      let best = Infinity;
+      for (const k of [0.5, 2.2, 3.9]) {
+        const x = q.x - q.dx * (1.8 + d + k);
+        const z = q.z - q.dz * (1.8 + d + k);
+        for (const p of pts) best = Math.min(best, hyp(p.x - x, p.z - z));
+      }
+      return best;
+    };
+    for (let d = 0; d < 8; d += 0.5) if (clear(d) >= 2.1) return d;
+    return 8;
   }
   function tightest(pts) {
     let r = Infinity;
