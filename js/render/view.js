@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { illuminanceToScene, skyOutput } from './light.js';
+import { CLEAR_DAY, illuminanceToScene, skyOutput } from './light.js';
 import { TAU, mulberry32, smooth01 } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { TR } from '../sim/traffic.js';
 import { W3, buildWorld, updateSignals, vehInit, vehSync } from './world.js';
 import { sceneryBake, sceneryUpdate } from './scenery.js';
-import { envFrame, envInit, envMirror, envPatch } from './env.js';
+import { envCityPatch, envFrame, envInit, envMirror } from './env.js';
 import { MAP, cityGraphUrl, realTown } from '../core/map.js';
 import { LOOKS } from './lod2mesh.js';
 import { STREAM, streamAdopt, streamAdoptObjects, streamIdle, streamInit, streamUpdate } from './stream.js';
@@ -36,13 +36,19 @@ export function init3D() {
   const v2 = look !== 'v1';
   if (v2) {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
+    renderer.toneMappingExposure = CLEAR_DAY.exp;
   }
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0xcfe2f0);
   scene.fog = new THREE.Fog(0xcfe2f0, 260, 1300);
-  scene.add(new THREE.HemisphereLight(0xcfe2ff, 0x8b8f72, illuminanceToScene(v2 ? 33000 : 30000)));
-  const sun = new THREE.DirectionalLight(v2 ? 0xffedd2 : 0xfff1dc, illuminanceToScene(v2 ? 65000 : 60000));
+  scene.add(
+    v2
+      ? new THREE.HemisphereLight(CLEAR_DAY.hS, CLEAR_DAY.hG, illuminanceToScene(CLEAR_DAY.skyLux))
+      : new THREE.HemisphereLight(0xcfe2ff, 0x8b8f72, illuminanceToScene(30000)),
+  );
+  const sun = v2
+    ? new THREE.DirectionalLight(CLEAR_DAY.sunC, illuminanceToScene(CLEAR_DAY.sunLux))
+    : new THREE.DirectionalLight(0xfff1dc, illuminanceToScene(60000));
   sun.castShadow = true;
   sun.shadow.mapSize.set(4096, 4096);
   const sc = sun.shadow.camera;
@@ -54,6 +60,7 @@ export function init3D() {
   if (v2) {
     sun.shadow.bias = -0.0003;
     sun.shadow.normalBias = 0.03;
+    sun.shadow.radius = 2.5;
   }
   scene.add(sun, sun.target);
   SIM.sun = sun;
@@ -65,24 +72,7 @@ export function init3D() {
       fog: false,
       vertexShader:
         'varying vec3 d; void main(){ d = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      uniforms: { skyPhoto: { value: null }, skyRotation: { value: 0 } },
-      fragmentShader: v2
-        ? `uniform sampler2D skyPhoto;
-           uniform float skyRotation;
-           varying vec3 d;
-           void main() {
-             vec3 n = normalize(d);
-             float h = max(n.y, 0.0);
-             float u = (atan(n.z, n.x) - skyRotation) / 6.2831853 + 0.5;
-             float v = mix(0.704, 0.998, asin(h) / 1.5707963);
-             vec3 radiance = texture2D(skyPhoto, vec2(fract(u), v)).rgb;
-             vec3 cloud = sRGBTransferOETF(vec4(radiance / (radiance + vec3(0.65)), 1.0)).rgb;
-             vec3 c = mix(vec3(0.812, 0.886, 0.941), cloud, smoothstep(0.0, 0.19, h));
-             float sun = max(dot(n, normalize(vec3(-100.0, 124.0, 70.0))), 0.0);
-             c += vec3(1.0, 0.87, 0.66) * (pow(sun, 5800.0) * 1.3 + pow(sun, 90.0) * 0.17);
-             ${skyOutput}
-           }`
-        : `varying vec3 d; void main(){ vec3 n = normalize(d); float h = clamp(n.y, 0.0, 1.0); vec3 c = mix(vec3(0.812, 0.886, 0.941), vec3(0.27, 0.52, 0.86), pow(h, 0.5)); float s = max(dot(n, normalize(vec3(-0.5, 0.62, 0.35))), 0.0); c += vec3(1.0, 0.93, 0.78) * (pow(s, 700.0) * 2.0 + pow(s, 24.0) * 0.22);
+      fragmentShader: `varying vec3 d; void main(){ vec3 n = normalize(d); float h = clamp(n.y, 0.0, 1.0); vec3 c = mix(vec3(0.812, 0.886, 0.941), vec3(0.27, 0.52, 0.86), pow(h, 0.5)); float s = max(dot(n, normalize(vec3(-0.5, 0.62, 0.35))), 0.0); c += vec3(1.0, 0.93, 0.78) * (pow(s, 700.0) * 2.0 + pow(s, 24.0) * 0.22);
            ${skyOutput}
          }`,
     }),
@@ -248,10 +238,7 @@ function cityStream() {
     skipRoads: true,
     worldLamps: W3.lamps || [],
     look: LOOKS[MAP.style] || LOOKS.vorstadt,
-    patch: (m) => {
-      if (m.isMeshLambertMaterial || m.isMeshPhongMaterial || m.isMeshStandardMaterial) envPatch(m, 'lit');
-      else if (m.isMeshBasicMaterial && m.map && m.alphaTest > 0) envPatch(m, 'basic');
-    },
+    patch: envCityPatch,
   });
   streamAdopt(big);
   if (W3.sigGroup) {
@@ -387,6 +374,10 @@ function centreOn(fx, fz) {
     SIM.sun.position.set(tx + so.x, ty + so.y, tz + so.z);
   }
 }
+function shadowDue() {
+  const every = SIM.shadowEvery ?? 1;
+  return every > 0 && SIM.frame % every === 0;
+}
 const SIGNAL_MARGIN = 200;
 const CAMERA_AT = new THREE.Vector3();
 export function render() {
@@ -407,7 +398,7 @@ export function render() {
   carGroup.visible = !attract;
   SIM.frame++;
   if (attract) {
-    renderer.shadowMap.needsUpdate = true;
+    renderer.shadowMap.needsUpdate = shadowDue();
     renderer.setRenderTarget(null);
     renderer.render(scene, camera);
     return;
@@ -425,7 +416,7 @@ export function render() {
     m.inView = visible;
   }
   envMirror(false);
-  renderer.shadowMap.needsUpdate = true;
+  renderer.shadowMap.needsUpdate = shadowDue();
   renderer.setRenderTarget(null);
   renderer.render(scene, camera);
 }

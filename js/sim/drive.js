@@ -4,7 +4,7 @@ import { CW, entryS } from '../core/carriageway.js';
 import { SIM } from '../core/state.js';
 import { rollConditions } from '../core/conditions.js';
 import { clamp, hyp, ms } from '../core/util.js';
-import { AP, apGaze, apStart, apStep } from './autopilot.js';
+import { AP, apGaze, apStart, apStep, apTurned } from './autopilot.js';
 import { EX, emergencyStopCommanded, exInit, exLeftRoad, exLook, exSay, exStep, offRoadMargin } from './examiner.js';
 import { CAR, P, WHEEL_MAX, gearboxStep, playerReset, playerStep } from './player.js';
 import { kerbGuardFor, laneCurvatureFor, speedHelpOn, turnCurvatureFor } from './keyassist.js';
@@ -131,6 +131,7 @@ export function driveStep(dt, ctl, looks) {
     P.navEv.length = 0;
     EX.timers = {};
     resetWatch();
+    if (T.turned && AP.on) apTurned(P);
   }
 }
 
