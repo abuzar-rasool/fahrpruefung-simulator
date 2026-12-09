@@ -553,13 +553,16 @@ Done in the WIP commit:
   medians.free 87.04 → 88.45 %. City baseline NOT rewritten yet (fidelity test fails on the new key until then).
 - Aerial before/after side-by-sides (places 02, 04, 09, 16, 24): `~/.cache/glowlane/city-lanes-aerial/`.
 
-Open (why this is not on `claude/offenbach-city`):
-- **Demo drives are not clean.** Last round: city 1 `red3` at q2094; city 2 and full exam 1 stall: the learner
-  stands in a junction box (Q1404 Spessartring, Q1490 Ringstraße) because the exit is jammed further on, i.e. a
-  gridlock somewhere downstream that the new lane logic causes (find it with `stall.mjs`-style dumps of the
-  jammed street). Earlier rounds also showed kerb hits on left turns from the far-left lane of 4-lane one-way
-  halves into a pair link (Q529 Odenwaldring / Sprendlinger Landstraße), fixed by one-lane pair links but not
-  re-verified.
+Open (why this is not on `claude/offenbach-city`), after the second WIP commit:
+- **Demo drives, best round:** 14 of 15 without a serious fault (city 1–10 and full exam 1–5); city seed 7
+  crashes at q3014 (Q1461 Friedrichsring): the demo changes from the right-turn lane to the through lane
+  (`lead`, 60–25 m before the line) into a car that stands in that lane. Fixed since the first WIP commit: the
+  red light at q2094 (a straight conn from a lane whose arrows only allow left now uses the left signal,
+  `c.sigTurn`), the stalls at Q1404/Q1490 (AI cars wait 1.8 m further back at city lights), the A 3 entry
+  (`laneJoin` never joins Autobahn pieces), merging into the same median lane (far-left yields).
+- **Tried and reverted** (each fixed one place and broke the full exam elsewhere): lane changes 100–70 m
+  before the line; per-lane stop setbacks computed from the other paths at every junction; passing standing
+  cars with a smaller margin inside a junction.
 - Single carriageways mapped as two close one-ways (`placement`, Rhönstraße 1686/84) are still two halves.
 - Parking lanes from `parking:*`, park paths tagged `living_street`, short hatching before pockets: not done.
 - The audit's "missing roads / wrong one-way / unpaired duals" items were already fixed by H4 on this branch
