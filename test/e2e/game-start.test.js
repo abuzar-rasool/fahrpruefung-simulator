@@ -9,6 +9,27 @@ test('the menu loads with no errors and no missing files', ONE_TEST, async () =>
   const g = await game('');
   await g.page.waitForTimeout(1000);
   assert.equal(await g.page.evaluate(() => !document.getElementById('menu').hidden), true, 'menu not shown');
+  await g.page.waitForFunction(() => window.ATTRACT?.on && window.VR?.fleet?.hatch);
+  const frames = await g.page.evaluate(() => {
+    const count = TR.veh.length;
+    return ATTRACT.names.map((_, i) => {
+      attractJump(i);
+      render();
+      const mesh = VR.fleet.hatch.bodies[0].paint;
+      const pos = camera.position.clone().set(P.x, 0.8, P.z).project(camera);
+      return (
+        mesh.visible &&
+        mesh.count > 0 &&
+        Math.abs(mesh.instanceMatrix.array[12] - P.x) < 0.01 &&
+        Math.abs(mesh.instanceMatrix.array[14] - P.z) < 0.01 &&
+        Math.abs(pos.x) < 1 &&
+        Math.abs(pos.y) < 1 &&
+        VR.parts.fsign[0].m.visible &&
+        TR.veh.length === count
+      );
+    });
+  });
+  assert.ok(frames.length > 0 && frames.every(Boolean));
   assert.deepEqual(g.errors, []);
   assert.deepEqual(g.failed, []);
   await g.page.context().close();

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { shopLabel, storeDirectory } from './city_shops.js';
 import { groundKind, partGeometry, shopKind } from './build_buildings.js';
 import { CITY, cityTown, defaultCache, loadGround, loadRegion, projector, rings } from './build_city.js';
 import { fetchBulk, gmlMembers, readMember, utmToLatLon, zipEntries } from './lod2_bulk.js';
@@ -152,7 +153,7 @@ export function cityGround(elements, toGame) {
       const g = el.type === 'node' ? [el] : el.center ? [el.center] : (el.geometry || []).filter(Boolean);
       if (el.type === 'relation' || !g.length) continue;
       const p = centre(g);
-      out.shops.push({ x: p.x, z: p.z, k: shop });
+      out.shops.push({ x: p.x, z: p.z, k: shop, name: shopLabel(t) });
       continue;
     }
     if (el.type === 'node') {
@@ -313,13 +314,39 @@ async function main() {
   const cacheArg = process.argv.find((a) => a.startsWith('--cache='));
   const osmCache = cacheArg ? cacheArg.slice(8) : defaultCache();
   const bulkCache = path.join(os.homedir(), '.cache', 'glowlane', 'lod2-bulk');
-  const graph = JSON.parse(fs.readFileSync(path.join(CITY_DIR, 'graph.json'), 'utf8'));
+  return buildBuildings({
+    dir: CITY_DIR,
+    osmCache,
+    bulkCache,
+    shopsOnly: process.argv.includes('--shops-only'),
+    cachedGround: process.argv.includes('--cached-ground'),
+    facadeFile: process.argv.find((arg) => arg.startsWith('--facades='))?.slice(10),
+  });
+}
+
+export async function buildBuildings({
+  dir,
+  osmCache,
+  bulkCache,
+  shopsOnly = false,
+  cachedGround = false,
+  facadeFile,
+}) {
+  const graph = JSON.parse(fs.readFileSync(path.join(dir, 'graph.json'), 'utf8'));
   const town = cityTown();
   const proj = projector(town.lat, town.lon).to;
   const { region } = await loadRegion(osmCache);
   const [lat0, lon0, dx, dz] = graph.geo;
   const kx = Math.cos((lat0 * Math.PI) / 180) * 111320;
   const toGame = (lat, lon) => ({ x: (lon - lon0) * kx + dx, z: -(lat - lat0) * 110540 + dz });
+  if (shopsOnly) {
+    const index = JSON.parse(fs.readFileSync(path.join(dir, 'index.json'), 'utf8'));
+    const data = await loadGround(osmCache, region, town, console.log, null, cachedGround);
+    const shops = cityGround(data, toGame).shops.filter((p) => region.inside(p.x - dx, p.z - dz));
+    if (!shops.some((p) => p.name)) throw new Error('No named shops in the ground data');
+    storeDirectory(dir, index, shops);
+    return;
+  }
   const keep = (p) => region.inside(p.x - dx, p.z - dz);
   const files = [];
   for (const [area, name] of BULK) files.push(await fetchBulk(area, name, bulkCache));
@@ -334,7 +361,7 @@ async function main() {
   const onRoad = roadTest(graph);
   const tiles = tileParts(kept, (g) => (onRoad(g.foot) ? ON_ROAD : 0));
   console.log('ground from OSM');
-  const partial = process.argv.includes('--cached-ground');
+  const partial = cachedGround;
   const ground = cityGround(await loadGround(osmCache, region, town, console.log, null, partial), toGame);
   const keepGround = (p) => region.inside(p.x - dx, p.z - dz);
   for (const k of ['trees', 'lamps', 'stops', 'shops']) ground[k] = ground[k].filter(keepGround);
@@ -355,7 +382,27 @@ async function main() {
     `  ${ground.polys.length} areas, ${ground.lines.length} lines, ${ground.trees.length} trees, ` +
       `${ground.lamps.length} lamps, ${ground.stops.length} bus stops, ${ground.shops.length} shops`,
   );
-  for (const f of fs.readdirSync(CITY_DIR)) if (/^t_-?\d+_-?\d+\.bin$/.test(f)) fs.rmSync(path.join(CITY_DIR, f));
+  for (const f of fs.readdirSync(dir)) if (/^t_-?\d+_-?\d+\.bin$/.test(f)) fs.rmSync(path.join(dir, f));
+  const index = writeCityTiles(dir, CITY, tiles, groundTiles, ground.shops, [
+    'Streets: © OpenStreetMap contributors, ODbL 1.0',
+    '3D-Gebäudemodelle LoD2: HVBG Hessen, dl-de/zero-2.0, bearbeitet',
+    'Ground, trees, lamps, shops: © OpenStreetMap contributors, ODbL 1.0',
+  ]);
+
+  if (facadeFile) {
+    const { bakeFacades } = await import('./city_facades.js');
+    console.log(bakeFacades(dir, kept, JSON.parse(fs.readFileSync(facadeFile))));
+  }
+  const list = index.buildings.tiles;
+  const raw = list.reduce((s, t) => s + t[3], 0);
+  const gz = list.reduce((s, t) => s + t[4], 0);
+  console.log(
+    `${kept.length} parts (${index.buildings.onRoad} touch a game road, ${parts.length - kept.length} outdated on the ` +
+      `test centre) in ${list.length} tiles: ${(raw / 1e6).toFixed(2)} MB, ${(gz / 1e6).toFixed(2)} MB gzip`,
+  );
+}
+
+export function writeCityTiles(dir, city, tiles, groundTiles, shops, attribution) {
   const list = [];
   for (const t of tiles) {
     const bytes = encodeBuildingTile(
@@ -365,34 +412,29 @@ async function main() {
       t.list.map((p) => p.flag),
       (groundTiles.get(t.i + ',' + t.j) || {}).g || null,
     );
-    fs.writeFileSync(path.join(CITY_DIR, `t_${t.i}_${t.j}.bin`), bytes);
+    fs.writeFileSync(path.join(dir, `t_${t.i}_${t.j}.bin`), bytes);
     list.push([t.i, t.j, t.list.length, bytes.length, zlib.gzipSync(bytes, { level: 9 }).length]);
   }
-  const graphText = fs.readFileSync(path.join(CITY_DIR, 'graph.json'));
+  const graphText = fs.readFileSync(path.join(dir, 'graph.json'));
   const index = {
-    id: CITY.id,
-    version: CITY.version,
-    attribution: [
-      'Streets: © OpenStreetMap contributors, ODbL 1.0',
-      '3D-Gebäudemodelle LoD2: HVBG Hessen, dl-de/zero-2.0, bearbeitet',
-      'Ground, trees, lamps, shops: © OpenStreetMap contributors, ODbL 1.0',
-    ],
+    id: city.id,
+    version: city.version,
+    attribution,
     graph: { file: 'graph.json', bytes: graphText.length, gzip: zlib.gzipSync(graphText, { level: 9 }).length },
     buildings: {
       size: BUILDING_TILE.size,
       format: BUILDING_TILE.version,
-      parts: kept.length,
+      parts: tiles.reduce((n, t) => n + t.list.length, 0),
       onRoad: tiles.reduce((s, t) => s + t.list.filter((p) => p.flag & ON_ROAD).length, 0),
       tiles: list,
     },
   };
-  fs.writeFileSync(path.join(CITY_DIR, 'index.json'), JSON.stringify(index) + '\n');
-  const raw = list.reduce((s, t) => s + t[3], 0);
-  const gz = list.reduce((s, t) => s + t[4], 0);
-  console.log(
-    `${kept.length} parts (${index.buildings.onRoad} touch a game road, ${parts.length - kept.length} outdated on the ` +
-      `test centre) in ${list.length} tiles: ${(raw / 1e6).toFixed(2)} MB, ${(gz / 1e6).toFixed(2)} MB gzip`,
-  );
+  storeDirectory(dir, index, shops);
+  return index;
 }
 
-if (import.meta.url === 'file://' + process.argv[1]) await main();
+if (import.meta.url === 'file://' + process.argv[1])
+  main().catch((err) => {
+    console.error(err);
+    process.exitCode = 1;
+  });

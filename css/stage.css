@@ -155,12 +155,12 @@ html.boot-quick #bootGo {
   visibility: hidden;
 }
 .bootProg {
-  width: min(360px, 100%);
+  width: min(420px, 100%);
   transition: opacity var(--t-med) var(--ease);
 }
 .bootBar {
   position: relative;
-  height: 2px;
+  height: 4px;
   overflow: hidden;
   border-radius: 2px;
   background: rgba(255, 255, 255, 0.12);
@@ -174,12 +174,16 @@ html.boot-quick #bootGo {
   transition: transform 300ms var(--ease);
 }
 .bootStat {
-  margin: 10px 0 0;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--dim);
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 12px 0 0;
+  font-size: 15px;
+  font-weight: 500;
+  color: #dce5ed;
+}
+#bootKick {
+  color: var(--brand);
 }
 .bootStat b {
   margin-left: 6px;

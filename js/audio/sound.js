@@ -10,6 +10,8 @@ import { MUTED, uiAudioContext } from './uisfx.js';
 
 export let audio = null;
 let voiceEl = null;
+let voiceRoute = null;
+let spoken = null;
 const voiceCache = {};
 
 export function stereoSide(x, z, player = P) {
@@ -164,6 +166,7 @@ export function sfx(kind, from) {
   }
 }
 export function audioUpdate(dt) {
+  if (voiceRoute) voiceRoute.update();
   if (!audio) return;
   const a = audio;
   const t = a.ctx.currentTime;
@@ -224,6 +227,45 @@ export function audioUpdate(dt) {
     if (P.ind !== 0 && run) sfx(on ? 'tick' : 'tock');
   }
 }
+function passengerVoice(clip) {
+  if (MUTED || SIM.opt.spatialVoice === false) return null;
+  try {
+    const ctx = audio?.ctx ?? uiAudioContext();
+    if (ctx?.state !== 'running' || !ctx.createMediaElementSource || !ctx.createStereoPanner) return null;
+    const pan = ctx.createStereoPanner();
+    const tone = ctx.createBiquadFilter();
+    tone.type = 'highshelf';
+    tone.frequency.value = 3400;
+    let last = null;
+    const update = () => {
+      const yaw = SIM.opt.spatialVoice === false ? null : P.lookYaw || 0;
+      if (yaw === last || (last != null && yaw != null && Math.abs(yaw - last) < 0.005)) return;
+      last = yaw;
+      pan.pan.setTargetAtTime(yaw === null ? 0 : 0.26 * Math.cos(yaw), ctx.currentTime, 0.035);
+      tone.gain.setTargetAtTime(yaw === null ? 0 : -1.8 * Math.max(0, Math.sin(yaw)), ctx.currentTime, 0.05);
+    };
+    update();
+    const source = ctx.createMediaElementSource(clip);
+    source.connect(tone);
+    tone.connect(pan);
+    pan.connect(ctx.destination);
+    return {
+      update,
+      disconnect() {
+        source.disconnect();
+        tone.disconnect();
+        pan.disconnect();
+      },
+    };
+  } catch {
+    return null;
+  }
+}
+function releaseVoice() {
+  voiceEl.onended = voiceEl.onerror = null;
+  voiceRoute?.disconnect();
+  voiceRoute = voiceEl = null;
+}
 function voiceFiles(de, en) {
   const eng = SIM.opt.lang === 'en';
   const recordings = VOICE[eng ? 'en' : 'de'];
@@ -237,12 +279,40 @@ export function speak(de, en) {
   speakStop();
   if (!SIM.opt.sound || !SIM.opt.voice) return;
   const files = voiceFiles(de, en);
-  if (!files) return;
+  if (!files) {
+    const synth = globalThis.speechSynthesis;
+    if (MUTED || !synth || !globalThis.SpeechSynthesisUtterance) return;
+    const english = SIM.opt.lang === 'en';
+    const line = english ? en : de;
+    const lang = english ? 'en-GB' : 'de-DE';
+    const voices = synth.getVoices().filter((v) => v.localService && v.lang.split('-')[0] === lang.slice(0, 2));
+    const voice = voices.find((v) => v.lang === lang) ?? voices[0];
+    if (!voice || !line) return;
+    const utterance = new SpeechSynthesisUtterance(line);
+    utterance.lang = voice.lang;
+    utterance.voice = voice;
+    utterance.onend = utterance.onerror = () => {
+      if (spoken === utterance) spoken = null;
+    };
+    spoken = utterance;
+    synth.speak(utterance);
+    return;
+  }
   const play = (index) => {
-    voiceEl = new Audio(voiceCache[files[index]] || 'audio/' + files[index]);
-    voiceEl.muted = MUTED;
-    if (index + 1 < files.length) voiceEl.onended = () => play(index + 1);
-    voiceEl.play().catch(() => {});
+    if (!SIM.opt.sound || !SIM.opt.voice) return;
+    const clip = (voiceEl = new Audio(voiceCache[files[index]] || 'audio/' + files[index]));
+    clip.muted = MUTED;
+    voiceRoute = passengerVoice(clip);
+    clip.onended = () => {
+      if (voiceEl !== clip) return;
+      releaseVoice();
+      if (index + 1 < files.length) play(index + 1);
+    };
+    const failed = () => {
+      if (voiceEl === clip) releaseVoice();
+    };
+    clip.onerror = failed;
+    clip.play().catch(failed);
   };
   play(0);
 }
@@ -262,9 +332,12 @@ export function voicePrefetch(lines, onFile) {
   return Promise.all(files.map(one));
 }
 export function speakStop() {
+  if (spoken) {
+    spoken = null;
+    globalThis.speechSynthesis?.cancel();
+  }
   if (voiceEl) {
-    voiceEl.onended = null;
     voiceEl.pause();
-    voiceEl = null;
+    releaseVoice();
   }
 }

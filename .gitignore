@@ -20,3 +20,7 @@ docs/student-notes.md
 
 # Intermediate output of the Blender scripts (the game uses js/data/)
 models/
+
+# Local OSM downloads and district previews
+.district-cache/
+dev/generated/

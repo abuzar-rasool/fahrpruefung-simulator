@@ -33,26 +33,28 @@ export function lookStep(dt, ht) {
           ? 'mirror'
           : INPUT.tap || null;
   const pressed = keyP || snapNow;
+  const began = keyP && (P.lookKey !== keyP || INPUT.tap === keyP);
   INPUT.tap = null;
-  if (keyP) {
-    P.lookKey = keyP;
-    P.lookKeyT = 0.55;
-  } else if (P.lookKeyT > 0) P.lookKeyT -= dt;
-  else P.lookKey = null;
+  P.lookKeyT = began ? (keyP === 'mirror' ? 0.76 : 0.38) : Math.max(0, (P.lookKeyT || 0) - dt);
+  if (keyP) P.lookKey = keyP;
+  else if (!P.lookKeyT || !INPUT.lookKeys) P.lookKey = null;
   const key = P.apLook || P.lookKey;
   if (key === 'shL') {
     ty = 1.45;
     tp = 0;
-    fast = 10;
+    fast = P.apLook ? 10 : 17;
   } else if (key === 'shR') {
     ty = -1.9;
     tp = 0;
-    fast = 10;
+    fast = P.apLook ? 10 : 17;
   } else if (P.apLook && LOOK_AT[P.apLook]) {
     [ty, tp] = LOOK_AT[P.apLook];
     fast = 9;
   }
-  P.lookYaw += (ty - P.lookYaw) * Math.min(1, dt * fast);
+  if (!htOn && !P.apLook && P.padLook == null) {
+    const change = (ty - P.lookYaw) * (1 - Math.exp(-dt * Math.max(fast, 17)));
+    P.lookYaw += Math.max(-14 * dt, Math.min(14 * dt, change));
+  } else P.lookYaw += (ty - P.lookYaw) * Math.min(1, dt * fast);
   P.lookPitch += (tp - P.lookPitch) * Math.min(1, dt * fast);
   const y = P.lookYaw;
   const p = P.lookPitch;

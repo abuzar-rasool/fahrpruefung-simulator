@@ -47,7 +47,11 @@ test('a learner who misses AS 53 drives on to AS 54, comes back westbound and fi
     const { log, run } = demo(1, 'exam');
     AP.miss.add('main');
     run(() => false);
-    assert.equal(EX.phase, 'done');
+    assert.equal(
+      EX.phase,
+      'done',
+      `${EX.crash?.en ?? AP.mode} at ${EX.t.toFixed(2)}s on ${P.e?.id} ${P.e?.street} (${P.x.toFixed(2)}, ${P.z.toFixed(2)})`,
+    );
     assert.ok(log.from != null && log.to != null);
     assert.deepEqual(serious(log.from - 5, log.to + 60), [], 'no serious fault on the way round');
     assert.ok(log.said.includes('Fahren Sie bitte bis zur nächsten Ausfahrt und dort ab.'));

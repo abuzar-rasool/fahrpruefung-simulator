@@ -280,6 +280,32 @@ test('at Q93 a car turning left into q156 waits before its line while a learner 
   assert.ok(through, 'drove on once the learner had left');
 });
 
+test('straight traffic yields when the adjacent Waldstraße turn pinches into its path on green', () => {
+  city();
+  const n = MAP.nodes.Q94;
+  const through = connOf(n.id, 'q3348', 'q157');
+  const left = connOf(n.id, 'q3348', 'q158');
+  const right = connOf(n.id, 'q3348', 'q3108');
+  const at = left.poly.at(14);
+  assert.ok(through.poly.project(at.x, at.z).dist < 1.8);
+  const car = Object.assign(mkVeh('car'), { aggr: false, v: 4.5 });
+  const learner = { isPlayer: true, jn: n, conn: left, s: 6, v: 2.4, len: 4.3 };
+  const saved = { player: TR.player, veh: TR.veh, time: TR.time };
+  try {
+    TR.veh = [car];
+    TR.player = learner;
+    TR.time = 0;
+    while (TR.time < 120 && sigState(n, through.in.id, TR.time, 'straight') !== 'g') TR.time++;
+    assert.ok(TR.time < 120);
+    assert.equal(mustWait(car, n, through, 5, DT), 2, 'wait for the turn already in progress');
+    assert.equal(mustWait(car, n, right, 5, DT), 0, 'the diverging right turn remains open');
+    TR.player = null;
+    assert.equal(mustWait(car, n, through, 5, DT), 0, 'proceed once the junction clears');
+  } finally {
+    Object.assign(TR, saved);
+  }
+});
+
 test('AI cars keep off a piece that runs through the middle of another junction, and off the piece that only leads there', () => {
   city();
   const inside = MAP.edgeList.filter((e) => e.inJx).map((e) => e.id);

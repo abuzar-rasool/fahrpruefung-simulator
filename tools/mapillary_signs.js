@@ -27,7 +27,8 @@ export function signTiles(box = SIGN_BOX, step = STEP) {
 const tileName = (b) => `mf_${b.s.toFixed(4)}_${b.w.toFixed(4)}_${b.n.toFixed(4)}_${b.e.toFixed(4)}.json`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function readToken() {
+export function readToken() {
+  if (process.env.MAPILLARY_TOKEN?.trim()) return process.env.MAPILLARY_TOKEN.trim();
   const file = tokenFile();
   if (!fs.existsSync(file)) return null;
   const t = fs.readFileSync(file, 'utf8').trim();

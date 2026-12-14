@@ -1,9 +1,8 @@
 import * as THREE from 'three';
-import { clamp, hyp, smooth01 } from '../core/util.js';
+import { clamp, smooth01 } from '../core/util.js';
 import { MAP } from '../core/map.js';
 import { P } from '../sim/player.js';
 import { TR } from '../sim/traffic.js';
-import { VR } from './world.js';
 
 export const ATTRACT = {
   on: false,
@@ -18,12 +17,8 @@ export const ATTRACT = {
 
 const FADE_IN = 0.75;
 const FADE_OUT = 0.45;
-const HERO_PAINT = 0x2c4d78;
-const JUNCTION_TYPES = /^(light|prio|rvl|roundabout)$/;
 const pos = new THREE.Vector3();
 const aim = new THREE.Vector3();
-const placer = new THREE.Object3D();
-const paint = new THREE.Color();
 let reduced = null;
 let fadeQuad = null;
 let lastNow = 0;
@@ -70,43 +65,16 @@ function streetPoint(frame, a, lat, y, out) {
   return out.set(c.x - c.tz * lat, y, c.z + c.tx * lat);
 }
 
-function nearestJunction(frame) {
-  let best = null;
-  let bestD = Infinity;
-  let light = null;
-  let lightD = Infinity;
-  for (const n of MAP.nodeList || []) {
-    if (!JUNCTION_TYPES.test(n.type) || !n.arms || n.arms.length < 3) continue;
-    const d = hyp(n.x - P.x, n.z - P.z);
-    if (d < 22 || d > 230) continue;
-    if (d < bestD) {
-      best = n;
-      bestD = d;
-    }
-    if (n.type === 'light' && d < lightD) {
-      light = n;
-      lightD = d;
-    }
-  }
-  const n = light && lightD < bestD * 1.6 ? light : best;
-  if (!n) return null;
-  const toCar = { x: P.x - n.x, z: P.z - n.z };
-  let arm = n.arms.find((a) => a.e === frame.edge);
-  if (!arm)
-    arm = n.arms.reduce((p, a) => (a.d.x * toCar.x + a.d.z * toCar.z > p.d.x * toCar.x + p.d.z * toCar.z ? a : p));
-  return { n, arm, hw: arm.e.hw || 3 };
-}
-
 function heroShot(frame, alt) {
   const lat = frame.carLat;
-  const lane = alt ? lat - 2.6 : -(frame.hw - 0.8);
+  const lane = alt ? lat - 1.5 : lat - Math.min(3.8, frame.hw);
   const lift = alt === 2 ? 2.4 : 0;
   return {
     name: 'hero',
     fov: 26,
     focus: () => P,
     pose(u, p, t) {
-      streetPoint(frame, mix(-19.5, -12.5, u), mix(lane, lane + 0.5, u), mix(0.62, 0.95, u) + lift, p);
+      streetPoint(frame, mix(-11.5, -8.5, u), mix(lane, lane + 0.5, u), mix(1.05, 1.55, u) + lift, p);
       streetPoint(frame, mix(-0.8, 0.6, u), lat, 0.74, t);
       return mix(-0.012, 0.004, u);
     },
@@ -121,32 +89,9 @@ function craneShot(frame, alt) {
     focus: () => frame.at(14),
     pose(u, p, t) {
       const k = smooth01(u);
-      streetPoint(frame, mix(-19, -12, u), mix(lat - 3.2, lat - 2.4, u), mix(1.05, 13.5, k), p);
-      streetPoint(frame, mix(42, 54, u), mix(lat - 1.5, lat - 2.5, u), mix(3.4, 0.4, k), t);
+      streetPoint(frame, mix(-12, -9, u), mix(lat - 3.2, lat - 2.4, u), mix(2.4, 7.8, k), p);
+      streetPoint(frame, mix(1.2, 2.4, u), lat, 0.65, t);
       return mix(0.022, 0.004, u);
-    },
-  };
-}
-
-function junctionShot(frame, alt) {
-  const j = nearestJunction(frame);
-  if (!j) return null;
-  const { n, arm } = j;
-  const hw = j.hw * (alt ? -1 : 1);
-  const vx = -arm.d.x;
-  const vz = -arm.d.z;
-  const rx = -vz;
-  const rz = vx;
-  return {
-    name: 'junction',
-    fov: 42,
-    focus: () => n,
-    pose(u, p, t) {
-      const back = mix(30, 21, u);
-      const side = mix(-0.15, -0.55, u) * hw;
-      p.set(n.x - vx * back + rx * side, mix(3.1, 4.3, smooth01(u)), n.z - vz * back + rz * side);
-      t.set(n.x + vx * 6 + rx * 2.5, 2.2, n.z + vz * 6 + rz * 2.5);
-      return mix(-0.01, 0.012, u);
     },
   };
 }
@@ -159,7 +104,7 @@ function frontShot(frame, alt) {
     fov: 32,
     focus: () => frame.at(8),
     pose(u, p, t) {
-      streetPoint(frame, mix(21, 12.5, u), mix(lane, lane + 0.8, u), mix(1.55, 1.0, u), p);
+      streetPoint(frame, mix(13, 9.5, u), mix(lane, lane + 0.8, u), mix(1.55, 1.0, u), p);
       streetPoint(frame, 1.2, lat, 0.82, t);
       return mix(0.01, -0.006, u);
     },
@@ -205,7 +150,7 @@ function pickShot(factory, frame) {
 const MOVING = 0.5;
 function buildShots() {
   const frame = roadFrame();
-  const kinds = P.v > MOVING ? [heroShot, frontShot, craneShot] : [heroShot, craneShot, junctionShot, frontShot];
+  const kinds = [heroShot, frontShot, craneShot];
   const free = kinds.map((f) => pickShot(f, frame)).filter(Boolean);
   shots = free.length ? free : [craneShot(frame, 0)];
   if (prefersStill()) shots = [shots.find((s) => s.name === 'hero') || shots[0]];
@@ -244,7 +189,7 @@ function ensureFade(camera) {
 }
 
 function frameAspect(camera) {
-  const k = camera.aspect >= 1.25 ? clamp((camera.aspect - 1.25) * 0.25, 0, 0.1) : 0;
+  const k = camera.aspect >= 1.25 ? clamp((camera.aspect - 1.25) * 0.45, 0, 0.18) : 0;
   if (k > 0) camera.setViewOffset(camera.aspect, 1, -k * camera.aspect, 0, camera.aspect, 1);
   else camera.clearViewOffset();
 }
@@ -281,7 +226,7 @@ export function attractCamera(camera, now) {
   const dt = clamp((now - lastNow) / 1000, 0, 0.1);
   lastNow = now;
   if (poseKey() !== anchorKey) {
-    if (P.v > MOVING && shots.every((s) => s.make && s.name !== 'junction')) followShots();
+    if (P.v > MOVING && shots.every((s) => s.make)) followShots();
     else buildShots();
   }
   ATTRACT.still = prefersStill();
@@ -321,53 +266,7 @@ export function attractCamera(camera, now) {
   quad.visible = ATTRACT.fade > 0.003;
 }
 
-function putPart(key, ox, oy, oz, ry, rz, hex) {
-  const parts = VR.parts && VR.parts[key];
-  if (!parts) return;
-  const c = Math.cos(P.h);
-  const s = Math.sin(P.h);
-  placer.position.set(P.x + c * ox - s * oz, oy, P.z + s * ox + c * oz);
-  placer.rotation.set(0, -P.h + ry, rz);
-  placer.scale.set(1, 1, 1);
-  placer.updateMatrix();
-  for (const part of parts) {
-    const m = part.m;
-    if (m.count >= m.instanceMatrix.count) continue;
-    m.setMatrixAt(m.count, placer.matrix);
-    if (part.paint) m.setColorAt(m.count, paint.setHex(hex == null ? 0xffffff : hex));
-    m.count++;
-  }
-}
-
-function putLamp(l, hex) {
-  const lamp = VR.lamp;
-  if (!lamp || lamp.count >= lamp.instanceMatrix.count) return;
-  const c = Math.cos(P.h);
-  const s = Math.sin(P.h);
-  placer.position.set(P.x + c * l[1] - s * l[3], l[2], P.z + s * l[1] + c * l[3]);
-  placer.rotation.set(0, -P.h + (l[7] || 0), l[8] || 0);
-  placer.scale.set(l[4], l[5], l[6]);
-  placer.updateMatrix();
-  lamp.setMatrixAt(lamp.count, placer.matrix);
-  lamp.setColorAt(lamp.count, paint.setHex(hex));
-  lamp.count++;
-}
-
-const LAMP_HEX = { head: 0xfff2d0, tail: 0x7a100a, cbl: 0x2c0907, indF: 0x6a4500, indR: 0x6a4500, indS: 0x3a2a12 };
-
+const hero = { type: 'car', id: -1, len: 4.3, wid: 1.82, _k: 'hatch', _c: 0x31649b, color: 0x31649b };
 export function attractCar() {
-  if (!VR.tr || !VR.meta || !VR.meta.hatch) return;
-  const meta = VR.meta.hatch;
-  putPart('hatch', 0, 0, 0, 0, 0, HERO_PAINT);
-  for (const w of meta.wheels || []) putPart('wheel', w[0], w[1], w[2], w[2] < 0 ? Math.PI : 0, 0, null);
-  if (meta.roof) putPart('fsign', meta.roof[0], meta.roof[1] + 0.08, 0, 0, 0, null);
-  for (const l of meta.lamps || []) putLamp(l, LAMP_HEX[l[0]] || 0x6a4500);
-  for (const m of [...(VR.parts.hatch || []), ...(VR.parts.wheel || []), ...(VR.parts.fsign || [])]) {
-    m.m.instanceMatrix.needsUpdate = true;
-    if (m.m.instanceColor) m.m.instanceColor.needsUpdate = true;
-  }
-  if (VR.lamp) {
-    VR.lamp.instanceMatrix.needsUpdate = true;
-    if (VR.lamp.instanceColor) VR.lamp.instanceColor.needsUpdate = true;
-  }
+  return Object.assign(hero, { x: P.x, z: P.z, h: P.h, e: P.e || P.loc?.e, v: P.v, ind: P.ind, brake: P.brake });
 }

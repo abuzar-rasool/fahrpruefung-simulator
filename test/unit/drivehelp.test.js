@@ -355,3 +355,23 @@ test('strong help never moves the car into a left-turn lane: choosing the lane s
     assert.equal(inTurnLane, false, `started ${sideways} m off the middle`);
   }
 });
+
+test('a short, signalled steer at entry starts the indicated turn and countersteering cancels help', () => {
+  freshDrive();
+  const { right } = crossing();
+  beforeJunction(right, 4);
+  P.ind = 1;
+  let held = 0;
+  for (let i = 0; i < 240; i++) {
+    const steer = !!P.jx || P.apDist < 0;
+    if (steer) held += DT;
+    P.sv = P.v = 4;
+    driveStep(DT, { ...KEYS, right: steer }, null);
+    if (P.jx?.helpConn) break;
+  }
+  assert.ok(held > 0 && held < 0.85);
+  assert.equal(P.jx?.helpConn?.id, right.id);
+  assert.ok(laneCurvatureFor(KEYS) > 0);
+  assert.equal(turnCurvatureFor({ ...KEYS, left: true }), null);
+  assert.equal(P.jx.helpConn, null);
+});

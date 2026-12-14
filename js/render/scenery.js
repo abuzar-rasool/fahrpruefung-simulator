@@ -11,7 +11,7 @@ import { P } from '../sim/player.js';
 import { camera, carGroup, scene } from './view.js';
 import { frontGarden, realFronts } from './fronts.js';
 import { siteModel } from './site.js';
-import { PROPS, propMaterials, propsLoad } from './props.js';
+import { PROPS, LAMP_HEADS, propMaterials, propsLoad } from './props.js';
 import { WIND, makeTrees, treesBake, treesBuild, treesUpdate } from './trees.js';
 import {
   SHOPS,
@@ -1485,11 +1485,7 @@ export function buildScenery(scene) {
 
   const mats = propMaterials();
   SCENERY.lamps = [];
-  for (const { name, hy, hd, kind } of [
-    { name: 'lamp_led', hy: 8.05, hd: 1.57, kind: 0 },
-    { name: 'lamp_peitsche', hy: 8.5, hd: 2.75, kind: 1 },
-    { name: 'lamp_post', hy: 4.7, hd: 0, kind: 2 },
-  ])
+  for (const { name, hy, hd, kind } of LAMP_HEADS)
     for (const q of PL[name] || [])
       SCENERY.lamps.push({ x: q.x + Math.sin(q.ry) * hd, y: hy, z: q.z + Math.cos(q.ry) * hd, kind });
   for (const name in PL) {

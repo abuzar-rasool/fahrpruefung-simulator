@@ -1,0 +1,227 @@
+import { DynamicDrawUsage, Frustum, Matrix4, Sphere, Vector3 } from 'three';
+
+const sphere = new Sphere();
+const transform = new Matrix4();
+
+function range(name) {
+  if (/bikerack|bicycle|bollard/.test(name)) return 72;
+  if (/planter|wheeliebin|satdish|treeguard|bench|_bin/.test(name)) return 110;
+  if (/balcony|fence|hedge/.test(name)) return 175;
+  return 340;
+}
+
+export function instanceSource(mesh) {
+  const geo = mesh.geometry;
+  if (!geo.boundingSphere) geo.computeBoundingSphere();
+  const bounds = new Float32Array(mesh.count * 4);
+  for (let i = 0; i < mesh.count; i++) {
+    mesh.getMatrixAt(i, transform);
+    sphere.copy(geo.boundingSphere).applyMatrix4(transform);
+    sphere.center.toArray(bounds, i * 4);
+    bounds[i * 4 + 3] = sphere.radius;
+  }
+  mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+  mesh.instanceColor.setUsage(DynamicDrawUsage);
+  return {
+    mesh,
+    bounds,
+    matrices: mesh.instanceMatrix.array.slice(0, mesh.count * 16),
+    colors: mesh.instanceColor.array.slice(0, mesh.count * 3),
+    range: range(mesh.name),
+  };
+}
+
+function upload(attribute, n) {
+  attribute.clearUpdateRanges();
+  attribute.addUpdateRange(0, n * attribute.itemSize);
+  attribute.needsUpdate = true;
+}
+
+export function selectInstances(source, frustum, eye) {
+  const { mesh, bounds, matrices, colors, range } = source;
+  const matrix = mesh.instanceMatrix.array;
+  const rgb = mesh.instanceColor.array;
+  let n = 0;
+  for (let i = 0, j = 0; i < bounds.length; i += 4, j++) {
+    const dx = bounds[i] - eye.x;
+    const dz = bounds[i + 2] - eye.z;
+    const d2 = dx * dx + dz * dz;
+    const radius = bounds[i + 3];
+    if (d2 > (range + radius) ** 2) continue;
+    if (!mesh.castShadow || d2 > (38 + radius) ** 2) {
+      sphere.center.fromArray(bounds, i);
+      sphere.radius = radius + 6 + Math.sqrt(d2) * 0.07;
+      if (!frustum.intersectsSphere(sphere)) continue;
+    }
+    for (let k = 0; k < 16; k++) matrix[n * 16 + k] = matrices[j * 16 + k];
+    for (let k = 0; k < 3; k++) rgb[n * 3 + k] = colors[j * 3 + k];
+    n++;
+  }
+  mesh.count = n;
+  mesh.visible = !!n;
+  if (n) {
+    upload(mesh.instanceMatrix, n);
+    upload(mesh.instanceColor, n);
+    mesh.computeBoundingSphere();
+  }
+  return n;
+}
+
+const forward = new Vector3();
+const frustum = new Frustum();
+export function showProps(props, camera, eye) {
+  if (!props.batches) return;
+  camera.getWorldDirection(forward);
+  const last = props.last;
+  if (
+    last &&
+    last.eye.distanceToSquared(eye) < 16 &&
+    last.forward.dot(forward) > 0.9985 &&
+    last.projection.equals(camera.projectionMatrix)
+  )
+    return;
+  const state = (props.last ??= { eye: new Vector3(), forward: new Vector3(), projection: new Matrix4() });
+  state.eye.copy(eye);
+  state.forward.copy(forward);
+  state.projection.copy(camera.projectionMatrix);
+  frustum.setFromProjectionMatrix(
+    transform.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+    camera.coordinateSystem,
+  );
+  props.visible = 0;
+  for (const batch of props.batches) props.visible += selectInstances(batch, frustum, eye);
+}
+
+export function frameBudget() {
+  let start = 0;
+  let frames = 0;
+  let pressure = 0;
+  let previous = 0;
+  return (now, ratio, max) => {
+    const gap = now - previous;
+    previous = now;
+    if (!start || gap > 350 || now - start > 2500) {
+      pressure = 0;
+      start = now;
+      frames = 0;
+      return ratio;
+    }
+    frames++;
+    if (now - start < 1200) return ratio;
+    const ms = (now - start) / frames;
+    frames = 0;
+    start = now;
+    pressure = ms > 22 ? Math.max(1, pressure + 1) : ms < 17.5 ? Math.min(-1, pressure - 1) : 0;
+    if (pressure >= 2 && ratio > 0.85) {
+      pressure = 0;
+      return Math.max(0.85, ratio - 0.2);
+    }
+    if (pressure <= -8 && ratio < max) {
+      pressure = 0;
+      return Math.min(max, ratio + 0.1);
+    }
+    return ratio;
+  };
+}
+
+export function trafficVisibility() {
+  const views = [];
+  const bounds = new Sphere();
+  let active = 0;
+  function add(camera) {
+    camera.updateWorldMatrix(true, false);
+    const view = (views[active++] ??= new Frustum());
+    view.setFromProjectionMatrix(
+      transform.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+      camera.coordinateSystem,
+    );
+  }
+  function visible(vehicle, height, d2) {
+    if (d2 < 42 * 42) return true;
+    bounds.center.set(vehicle.x, height + 1.4, vehicle.z);
+    bounds.radius = Math.max(2, (vehicle.len || 5) * 0.5 + 2);
+    for (let i = 0; i < active; i++) if (views[i].intersectsSphere(bounds)) return true;
+    return false;
+  }
+  return (camera, mirrors) => {
+    active = 0;
+    add(camera);
+    if (mirrors) for (const m of mirrors) add(m.cam);
+    return visible;
+  };
+}
+
+export function staticInstanceCells(mesh, range, size = 80) {
+  const groups = new Map();
+  const geometry = mesh.geometry;
+  if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+  for (let i = 0; i < mesh.count; i++) {
+    mesh.getMatrixAt(i, transform);
+    sphere.copy(geometry.boundingSphere).applyMatrix4(transform);
+    const { x, z } = sphere.center;
+    const key = Math.floor(x / size) + ',' + Math.floor(z / size);
+    let cell = groups.get(key);
+    if (!cell) {
+      cell = { bound: new Sphere(), indices: [], active: false };
+      groups.set(key, cell);
+    }
+    cell.bound.union(sphere);
+    cell.indices.push(i);
+  }
+  const matrix = mesh.instanceMatrix;
+  const color = mesh.instanceColor;
+  function pack(attribute, indices) {
+    const n = attribute.itemSize;
+    const data = new Float32Array(indices.length * n);
+    for (let i = 0; i < indices.length; i++) {
+      const start = n * indices[i];
+      for (let j = 0; j < n; j++) data[n * i + j] = attribute.array[start + j];
+    }
+    return data;
+  }
+  const cells = Array.from(groups.values(), ({ bound, indices }) => ({
+    bound,
+    matrices: pack(matrix, indices),
+    colors: color && pack(color, indices),
+    active: false,
+  }));
+  matrix.setUsage(DynamicDrawUsage);
+  if (color) color.setUsage(DynamicDrawUsage);
+  mesh.count = 0;
+  mesh.visible = false;
+  mesh.boundingSphere = new Sphere();
+  return (eye, views) => {
+    let changed = false;
+    for (const cell of cells) {
+      const { center, radius } = cell.bound;
+      const d2 = (center.x - eye.x) ** 2 + (center.z - eye.z) ** 2;
+      const active =
+        d2 <= (range + radius) ** 2 &&
+        ((mesh.castShadow && d2 < (150 + radius) ** 2) || views.some((f) => f.intersectsSphere(cell.bound)));
+      if (active !== cell.active) {
+        changed = true;
+        cell.active = active;
+      }
+    }
+    if (!changed) return;
+    let n = 0;
+    mesh.boundingSphere.makeEmpty();
+    for (const cell of cells)
+      if (cell.active) {
+        matrix.array.set(cell.matrices, n * 16);
+        if (color) color.array.set(cell.colors, n * 3);
+        mesh.boundingSphere.union(cell.bound);
+        n += cell.matrices.length / 16;
+      }
+    mesh.count = n;
+    mesh.visible = !!n;
+    if (n) {
+      upload(matrix, n);
+      if (color) upload(color, n);
+    }
+  };
+}
+
+export function fixedFrustum(mesh, box) {
+  mesh.intersectsFrustum = (view) => view.intersectsBox(box);
+}

@@ -58,25 +58,6 @@ export function trapConfirm(trap, next) {
   return [r[0] + ' ' + x[0], r[1] + ' ' + x[1]];
 }
 
-export function trapCall(n, ai, side) {
-  const typ = n.arms.length >= 4 ? 'Kreuzung' : 'Einmündung';
-  if (side === 'straight')
-    return ['Bitte fahren Sie an der nächsten ' + typ + ' geradeaus.', 'At the next junction, go straight on.', '↑'];
-  const de = side === 'left' ? 'links' : 'rechts';
-  const ic = side === 'left' ? '↰' : '↱';
-  if (!n.arms.some((o) => o !== ai && -(ai.d.x * o.d.x + ai.d.z * o.d.z) > 0.8))
-    return [
-      'Bitte biegen Sie am Ende der Straße nach ' + de + ' ab.',
-      'At the end of the road, turn ' + side + '.',
-      ic,
-    ];
-  return [
-    'Bitte biegen Sie an der nächsten ' + typ + ' nach ' + de + ' ab.',
-    'At the next junction, turn ' + side + '.',
-    ic,
-  ];
-}
-
 export function trapOptions(n, inE, outId) {
   if ((n.type !== 'rvl' && n.type !== 'prio') || n.bend || n.arrows) return [];
   const ai = n.armOf[inE.id];
@@ -95,7 +76,7 @@ export function trapOptions(n, inE, outId) {
     const turn = c ? c.turn : side;
     if (turn === plan.turn) continue;
     const kind = wrongWay ? (plan.turn === 'straight' ? 'noentry' : 'oneway') : c.closure.kind;
-    out.push({ kind, edge: a.e.id, side: turn, planTurn: plan.turn, call: trapCall(n, ai, turn) });
+    out.push({ kind, edge: a.e.id, side: turn, planTurn: plan.turn });
   }
   return out;
 }

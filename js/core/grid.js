@@ -42,14 +42,18 @@ export function gridAt(g, x, z) {
 }
 
 export function gridNear(g, x, z, r, out = []) {
+  return gridBox(g, x - r, x + r, z - r, z + r, out);
+}
+
+export function gridBox(g, x0, x1, z0, z1, out = []) {
   out.length = 0;
   if (g.stamp.length < g.items.length) g.stamp = new Uint32Array(g.items.length * 2);
   g.mark = (g.mark + 1) >>> 0 || 1;
   const c = g.cell;
-  const i1 = Math.floor((x + r) / c);
-  const j1 = Math.floor((z + r) / c);
-  for (let a = Math.floor((x - r) / c); a <= i1; a++)
-    for (let b = Math.floor((z - r) / c); b <= j1; b++) {
+  const i1 = Math.floor(x1 / c);
+  const j1 = Math.floor(z1 / c);
+  for (let a = Math.floor(x0 / c); a <= i1; a++)
+    for (let b = Math.floor(z0 / c); b <= j1; b++) {
       const list = g.cells.get(keyOf(a, b));
       if (!list) continue;
       for (const i of list)

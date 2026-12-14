@@ -1,6 +1,14 @@
+import { furnitureModels } from './furniture.js';
+import { PLANTER } from '../data/planter.js';
 import * as THREE from 'three';
 import { MODELS_PROPS } from '../data/models_props.js';
 import { hedgeTexture, posterTexture } from './textures.js';
+
+export const LAMP_HEADS = [
+  { name: 'lamp_led', hy: 8.05, hd: 1.57, kind: 0 },
+  { name: 'lamp_peitsche', hy: 8.5, hd: 2.75, kind: 1 },
+  { name: 'lamp_post', hy: 4.7, hd: 0, kind: 2 },
+];
 
 export const PROPS = { geo: {}, ready: false };
 export function propsLoad() {
@@ -10,9 +18,10 @@ export function propsLoad() {
   const lin = (c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
   const LUT = new Float32Array(256);
   for (let i = 0; i < 256; i++) LUT[i] = lin(i / 255);
-  for (const key in MODELS_PROPS) {
+  const sources = { ...MODELS_PROPS, planter: PLANTER };
+  for (const key in sources) {
     try {
-      const s = atob(MODELS_PROPS[key]);
+      const s = atob(sources[key]);
       const u = new Uint8Array(s.length);
       for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
       const dv = new DataView(u.buffer);
@@ -89,6 +98,7 @@ export function propsLoad() {
       console.warn('props: could not read ' + key, e);
     }
   }
+  Object.assign(PROPS.geo, furnitureModels());
   return PROPS.geo;
 }
 
@@ -96,8 +106,15 @@ export function propMaterials() {
   const base = new THREE.MeshLambertMaterial({ vertexColors: true });
   const lampM = new THREE.MeshLambertMaterial({ vertexColors: true });
   lampM.userData.envGlow = 1;
+  const metal = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.42, roughness: 0.34 });
   return {
     base,
+    bikerack: metal,
+    bin: metal,
+    bollard: metal,
+    bicycle: metal,
+    haltestelle: metal,
+    planter: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }),
     lamp_led: lampM,
     lamp_peitsche: lampM,
     lamp_post: lampM,

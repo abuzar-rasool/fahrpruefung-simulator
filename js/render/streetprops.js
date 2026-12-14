@@ -1,6 +1,6 @@
 import { clamp, mulberry32 } from '../core/util.js';
 import { heightAt } from '../core/levels.js';
-import { RB } from '../core/map.js';
+import { RB, leftArrow } from '../core/map.js';
 import { CW } from '../core/carriageway.js';
 import { closureSigns } from '../core/closures.js';
 import { groundHeight, profileLine, roadProfiles } from './road-height.js';
@@ -614,7 +614,8 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
             const profile = profiles?.get(e);
             const sg = a.inIdx === 0 ? 1 : -1;
             const end = a.inIdx === 0 ? e.len - e.trimB : e.trimA;
-            if (a.appr) L.left = e.id;
+            const left = n.arrows && !n.paired && main && leftArrow(n, e.id);
+            if (left) L.left = e.id;
             const at = (lat, fwd) => {
               const s = clamp(end + sg * fwd, e.trimA, e.len - e.trimB);
               const p = e.poly.at(s);
@@ -626,26 +627,53 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
               q.h = Math.atan2(tz, tx);
               return q;
             };
-            const spot = (lat) => {
-              for (let fwd = 0.6; fwd >= -8; fwd -= 0.5) {
-                const q = at(lat, fwd);
+            const spot = (side) => {
+              const lane = side < 0 ? a.appr || e.lanes?.[a.inIdx]?.at(-1) || e.lane[a.inIdx] : e.lane[a.inIdx];
+              const mouth = lane.at(lane.len);
+              const inView = (q, bracket) => {
+                const dx = q.x - Math.sin(q.h) * bracket - mouth.x;
+                const dz = q.z + Math.cos(q.h) * bracket - mouth.z;
+                const ahead = dx * mouth.dx + dz * mouth.dz + 2;
+                const across = dz * mouth.dx - dx * mouth.dz + 0.37;
+                return Math.abs(across) < 0.45 * ahead;
+              };
+              let near;
+              for (let fwd = 4.5; fwd >= 3; fwd -= 0.5)
+                for (let extra = 0; extra <= 1.5; extra += 0.5) {
+                  const q = at(side * (e.hw + 0.8 + extra), fwd);
+                  if (!clear(q)) continue;
+                  near = { ...q, fwd, bracket: -side * (0.65 + extra) };
+                  if (inView(q, near.bracket) || (side < 0 && !left)) return near;
+                  break;
+                }
+              if (side > 0 || left)
+                for (let fwd = 8; fwd <= 24; fwd++)
+                  for (const extra of [0.8, 1.8, 2.8]) {
+                    const q = at(side * (e.hw + extra), fwd);
+                    const { gap } = roads.gap(q.x, q.z, q.y);
+                    if (gap >= CLEAR && gap <= 2 && inView(q, 0)) return { ...q, fwd };
+                  }
+              if (near) return near;
+              for (let fwd = 2.5; fwd >= -8; fwd -= 0.5) {
+                const q = at(side * (e.hw + 0.9), fwd);
                 if (clear(q)) {
-                  if (fwd < 0.6) stats.slid++;
-                  q.fwd = fwd;
-                  return q;
+                  stats.slid++;
+                  return { ...q, fwd };
                 }
               }
               stats.dropped++;
               return null;
             };
             const head = (q, hgt, m, arrow) => {
-              L.heads.push({ e, x: q.x, y: q.y, z: q.z, h: q.h, hgt, m, arrow });
-              poles.push({ x: q.x, z: q.z, y: q.y, h: hgt - 0.4, r: 1.6, kind: 'signal', node: n.id, edge: e.id });
+              const { x, y, z, h, bracket = 0 } = q;
+              if (q.fwd >= 8) hgt += 1.35;
+              L.heads.push({ e, x, y, z, h, hgt, m, arrow, bracket });
+              poles.push({ x, z, y, h: hgt, r: 1.6, kind: 'signal', node: n.id, edge: e.id });
             };
             const fwdOf = (q) => (e.poly.project(q.x, q.z).s - end) * sg;
             const ahead = (q) => !!q && q.fwd >= -1.5;
-            let Lq = spot(-e.hw - 0.9);
-            let R = spot(e.hw + 0.9);
+            let Lq = spot(-1);
+            let R = spot(1);
             if (!ahead(R) && !ahead(Lq))
               for (const [lat, side] of [
                 [e.hw + 0.9, sg],
@@ -661,16 +689,12 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
               }
             if (!R && !Lq)
               R = nearestClear(at(e.hw + 0.9, -0.5), e, sg) || nearestClear(at(e.hw + 0.9, -0.5), e, 0, 12);
-            const turn = !main && n.rarr && n.rarr.includes(e.id);
-            if (R) {
-              head(R, 2.9, own);
-              if (turn) head(R, 4.1, 'R', 'right');
-            }
-            if (a.appr && Lq) {
-              head(Lq, 2.9, 'B', true);
-              head(Lq, 4.1, 'B', true);
-            } else if (a.appr && R) head(R, turn ? 5.3 : 4.1, 'B', true);
-            else if (Lq) head(Lq, 2.9, own);
+            const pole = R || Lq;
+            if (!pole) continue;
+            head(pole, 2.65, own);
+            if (!main && n.rarr?.includes(e.id)) head(pole, 3.75, 'R', 'right');
+            if (left) head(Lq || R, Lq && R ? 2.65 : 3.75, 'B', true);
+            else if (R && Lq) head(Lq, 2.65, own);
           }
       }
   }

@@ -546,6 +546,12 @@ function tightPair(a, b) {
   memo.set(b, near);
   return near;
 }
+function convergingLanes(c, other) {
+  if (!MAP.info.city || c.in !== other.in || c.out === other.out || c.bike || other.bike) return false;
+  const a = c.poly.at(0);
+  const b = other.poly.at(0);
+  return hyp(a.x - b.x, a.z - b.z) > TIGHT && tightPair(c, other);
+}
 const mouthYield = (c, o) =>
   MAP.info.city &&
   c.node.type === 'prio' &&
@@ -638,6 +644,7 @@ export function mustWait(v, n, c, front, dt, room = true) {
       if (!W.conn) return false;
       const stood = W.isPlayer ? TR.time - W.movedAt : W.stuckT || 0;
       if (MAP.info.city && stood > 4 && W.v < 0.2 && v.v < 0.3) return false;
+      if ((W.isPlayer || v.isGhost) && convergingLanes(c, W.conn)) return true;
       if (W.isPlayer && !n.cr[c.id + '|' + W.conn.id] && W.conn.in === c.out && tightPair(c, W.conn))
         return W.s - W.len / 2 < W.conn.poly.len * 0.6;
       const r = n.cr[c.id + '|' + W.conn.id];
@@ -1134,6 +1141,7 @@ function parkAlong(e, R) {
       if (R() > (e.pk == null ? 0.42 : e.pk)) continue;
       if (tightBend(e, q)) continue;
       if (e.zebra != null && Math.abs(q - e.zebra) < 9) continue;
+      if (MAP.info.city && e.bus && e.bus.side === sd && Math.abs(q - e.bus.s) < 14) continue;
       if (e.narrow && q > e.narrow.s0 - 18 && q < e.narrow.s1 + 18) continue;
       if (e.bay && e.bay.side === sd && q > e.bay.s0 - 7 && q < e.bay.s1 + 7) continue;
       if (e.rail != null && Math.abs(q - e.rail) < 14) continue;
@@ -1146,6 +1154,7 @@ function parkAlong(e, R) {
       const c = {
         type: 'car',
         parked: true,
+        onPavement: true,
         x: p.x - p.dz * d,
         z: p.z + p.dx * d,
         h: Math.atan2(p.dz, p.dx) + (sd < 0 && !e.oneway ? Math.PI : 0) + within(-0.04, 0.04),
@@ -1583,7 +1592,8 @@ export function spawnZebraPed(e) {
   const side = RNG() < 0.5 ? 1 : -1;
   const rx = -c.dz * side;
   const rz = c.dx * side;
-  const ped = mkPed(c.x + rx * (e.hw + 4.5), c.z + rz * (e.hw + 4.5));
+  const offset = e.hw + (MAP.info.city && e.sw ? Math.max(0.7, e.sw - 0.45) : 4.5);
+  const ped = mkPed(c.x + rx * offset, c.z + rz * offset);
   ped.zebra = true;
   ped.e = e;
   ped.hes = RNG() < 0.35 ? rand(2.2, 3.6) : 0.8;
@@ -1633,7 +1643,7 @@ function pedStep(dt) {
           const lat = Math.abs((W.x - p.cx) * p.dirX + (W.z - p.cz) * p.dirZ) < e.hw + 1;
           return lat && ((W.v > 1 && tw < 0 && d < Math.max(12, W.v * 3.2)) || Math.abs(tw) < (W.len || 4.5) / 2 + 1.5);
         };
-        for (const W of TR.veh) if (W.type === 'car' && near(W)) safe = false;
+        for (const W of TR.veh) if ((W.type === 'car' || MAP.info.city) && near(W)) safe = false;
         if (P && near(P)) safe = false;
         if (safe) p.state = 'cross';
       } else if (p.state === 'cross') {
@@ -1642,6 +1652,30 @@ function pedStep(dt) {
         if (dC < -e.hw - 0.6) {
           p.state = 'leave';
           p.onRoad = false;
+        }
+      } else if (MAP.info.city && e.sw) {
+        if (p.state === 'leave' && dC < -e.hw - Math.min(1.05, e.sw * 0.55)) {
+          p.state = 'depart';
+          p.along = p.id % 2 ? 1 : -1;
+          p.exitS = e.zebra;
+        }
+        if (p.state === 'depart') {
+          p.exitS += p.along * p.v * dt;
+          const q = e.poly.at(p.exitS);
+          const sd = Math.sign(p.dirZ * q.dx - p.dirX * q.dz) || 1;
+          p.x = q.x - q.dz * sd * (e.hw + Math.min(1.05, e.sw * 0.55));
+          p.z = q.z + q.dx * sd * (e.hw + Math.min(1.05, e.sw * 0.55));
+          const angle = Math.atan2(q.dz * p.along, q.dx * p.along);
+          p.h += Math.atan2(Math.sin(angle - p.h), Math.cos(angle - p.h)) * Math.min(1, dt * 9);
+          p.distance = (p.distance ?? 0) + p.v * dt;
+          if (
+            p.exitS < e.trimA + 1 ||
+            p.exitS > e.len - e.trimB - 1 ||
+            Math.abs(p.exitS - e.zebra) > 20 ||
+            e.walkBlocks?.some(([side, a, b]) => sd === side && p.exitS >= a && p.exitS <= b)
+          )
+            p.dead = true;
+          continue;
         }
       } else if (dC < -e.hw - 5) p.dead = true;
     } else if (p.turnCross) {
@@ -1656,6 +1690,7 @@ function pedStep(dt) {
       p.spin = (p.spin || 0) + (p.v * dt) / 0.11;
       if (p.t > p.life) p.dead = true;
     }
+    if (MAP.info.city && p.type === 'ped') p.distance = (p.distance ?? 0) + p.v * dt;
     p.x += p.dirX * p.v * dt;
     p.z += p.dirZ * p.v * dt;
   }
@@ -1969,6 +2004,12 @@ export function laneIndex(e, idx, lat, prev) {
   const wide = Math.max(...e.nl);
   const outer = e.oneway ? (e.lw * (wide - 1)) / 2 : e.cs / 2 + e.band - e.lw / 2;
   const k = (outer - lat) / e.lw;
+  const slots = e.carSlots?.[idx];
+  if (slots) {
+    const best = slots.reduce((a, b) => (Math.abs(b - k) < Math.abs(a - k) ? b : a));
+    if (prev != null && slots[prev] != null && Math.abs(k - slots[prev]) < Math.abs(k - best) + 0.4) return prev;
+    return slots.indexOf(best);
+  }
   const near = Math.round(k);
   if (Math.abs(k - near) > 0.3 && prev != null) return prev;
   return clamp(near, 0, lanes.length - 1);

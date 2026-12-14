@@ -1,9 +1,16 @@
+import { foliage } from './atlas.js';
 import * as THREE from 'three';
 import { illuminanceToScene } from './light.js';
 import { listGrid, listNear } from '../core/grid.js';
 import { hyp } from '../core/util.js';
 import { barkTexture, leafAtlas } from './textures.js';
 import { wallSeed } from './lod2mesh.js';
+
+let treeNodes;
+
+export function installTreeNodes(nodes) {
+  treeNodes = nodes;
+}
 
 export const WIND = { value: 0 };
 export const TREE_VARS = [
@@ -18,8 +25,9 @@ export const TREE_VARS = [
   'fichte1',
 ];
 
-export function makeTrees() {
+export function makeTrees(detailed = false) {
   return {
+    detailed,
     list: [],
     vars: [],
     imp: null,
@@ -33,7 +41,8 @@ export function makeTrees() {
   };
 }
 
-export function windMaterial(mat, amp) {
+export function windMaterial(mat, amp, normalized = false) {
+  if (treeNodes) return treeNodes.sway(mat, amp, normalized);
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uWind = WIND;
     sh.vertexShader =
@@ -47,7 +56,9 @@ export function windMaterial(mat, amp) {
           '#else',
           'float ph = 0.0;',
           '#endif',
-          'float hw = max(0.0, position.y - 2.0) * ' + amp.toFixed(4) + ';',
+          (normalized ? 'float hw = smoothstep(-1.,1.,position.y) * ' : 'float hw = max(0.0, position.y - 2.0) * ') +
+            amp.toFixed(4) +
+            ';',
           'transformed.x += sin(uWind * 1.3 + ph + position.y * 0.35) * hw + sin(uWind * 3.7 + ph * 2.0 + position.x) * hw * 0.35;',
           'transformed.z += cos(uWind * 1.1 + ph * 1.3 + position.y * 0.3) * hw * 0.7;',
         ].join('\n'),
@@ -68,31 +79,50 @@ export function treeMaterials(T) {
       }),
       0.006,
     );
+    if (T.detailed) foliage(leaf);
     const sway = leaf.onBeforeCompile;
-    leaf.onBeforeCompile = (sh) => {
-      sway(sh);
-      sh.fragmentShader = sh.fragmentShader
-        .replace(
-          '#include <normal_fragment_begin>',
-          'float faceDirection = 1.0;\nvec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;',
-        )
-        .replace(
-          '#include <lights_lambert_pars_fragment>',
-          THREE.ShaderChunk.lights_lambert_pars_fragment.replace(
-            'float dotNL = saturate( dot( geometryNormal, directLight.direction ) );\n\tvec3 irradiance = dotNL * directLight.color;',
-            [
-              'float dotNL = saturate( ( dot( geometryNormal, directLight.direction ) + 0.3 ) / 1.3 );',
-              'float through = pow( saturate( dot( -geometryViewDir, directLight.direction ) ), 3.0 );',
-              'vec3 irradiance = ( dotNL + through * 0.5 * vec3( 1.0, 1.0, 0.5 ) ) * directLight.color;',
-            ].join('\n'),
-          ),
-        );
-    };
+    if (!treeNodes)
+      leaf.onBeforeCompile = (sh) => {
+        sway(sh);
+        sh.fragmentShader = sh.fragmentShader
+          .replace(
+            '#include <normal_fragment_begin>',
+            'float faceDirection = 1.0;\nvec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;',
+          )
+          .replace(
+            '#include <lights_lambert_pars_fragment>',
+            THREE.ShaderChunk.lights_lambert_pars_fragment.replace(
+              'float dotNL = saturate( dot( geometryNormal, directLight.direction ) );\n\tvec3 irradiance = dotNL * directLight.color;',
+              [
+                'float dotNL = saturate( ( dot( geometryNormal, directLight.direction ) + 0.3 ) / 1.3 );',
+                'float through = pow( saturate( dot( -geometryViewDir, directLight.direction ) ), 3.0 );',
+                'vec3 irradiance = ( dotNL + through * 0.5 * vec3( 1.0, 1.0, 0.5 ) ) * directLight.color;',
+              ].join('\n'),
+            ),
+          );
+      };
     leaf.userData.rt = true;
     T.mats = { leaf, wood: new THREE.MeshLambertMaterial({ map: barkTexture(), vertexColors: true }) };
   }
   return T.mats;
 }
+
+export function selectSpecimens(trees) {
+  const cells = new Map();
+  for (const t of trees) {
+    t.specimen = false;
+    if (t.v >= 6) continue;
+    const i = Math.floor(t.x / 46);
+    const j = Math.floor(t.z / 46);
+    const key = i + ',' + j;
+    const d = (t.x - i * 46 - 23) ** 2 + (t.z - j * 46 - 23) ** 2;
+    const old = cells.get(key);
+    if (!old || d < old.d || (d === old.d && (t.x < old.t.x || (t.x === old.t.x && t.z < old.t.z))))
+      cells.set(key, { t, d });
+  }
+  for (const { t } of cells.values()) t.specimen = true;
+}
+const treeCapacity = (n) => 2 ** Math.ceil(Math.log2(Math.max(16, n)));
 
 export function treesBuild(scene, geo, T) {
   const d = new THREE.Object3D();
@@ -101,10 +131,21 @@ export function treesBuild(scene, geo, T) {
   const { leaf: leafMat, wood: woodMat } = treeMaterials(T);
   const counts = TREE_VARS.map(() => 0);
   for (const t of T.list) counts[t.v]++;
+  if (T.detailed) selectSpecimens(T.list);
   T.vars = TREE_VARS.map((n, i) => {
-    const N = Math.max(1, counts[i]);
+    const old = T.vars[i];
+    if (old) {
+      if (old.leaf.parent === scene && old.leaf.material === leafMat && old.leaf.instanceMatrix.count >= counts[i])
+        return old;
+      for (const mesh of [old.leaf, old.wood, old.wood1]) {
+        mesh.removeFromParent();
+        mesh.dispose();
+      }
+    }
+    const N = treeCapacity(counts[i]);
     const mk = (g, m, cast) => {
       const im = new THREE.InstancedMesh(g, m, N);
+      im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       im.frustumCulled = false;
       im.castShadow = cast;
       im.receiveShadow = true;
@@ -116,13 +157,14 @@ export function treesBuild(scene, geo, T) {
     leaf.renderOrder = 2;
     const wood = mk(geo[n + '_wood'], woodMat, true);
     const wood1 = mk(geo[n + '_wood1'], woodMat, true);
-    leaf.count = N;
-    for (let k = 0; k < N; k++) leaf.setColorAt(k, col.setRGB(1, 1, 1));
-    leaf.count = 0;
+    leaf.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(N * 3), 3).setUsage(
+      THREE.DynamicDrawUsage,
+    );
     const bb = geo[n + '_leaf'].boundingBox.clone().union(geo[n + '_wood'].boundingBox);
     return { name: n, leaf, wood, wood1, bb, S: Math.max(bb.max.y, bb.max.x - bb.min.x, bb.max.z - bb.min.z) * 1.04 };
   });
   for (const t of T.list) {
+    if (t.m) continue;
     d.position.set(t.x, 0, t.z);
     d.rotation.set(0, t.ry, 0);
     t.crownWidth = 0.76 + 0.28 * wallSeed(t, 2, 4);
@@ -133,34 +175,48 @@ export function treesBuild(scene, geo, T) {
     col.setHSL(t.hue, t.sat, t.lum);
     t.c = new Float32Array([col.r, col.g, col.b]);
   }
+  T.lastX = 1e9;
+  const prev = T.imp;
+  if (prev?.parent === scene && prev.instanceMatrix.count >= T.list.length) return true;
+  if (prev) {
+    prev.removeFromParent();
+    prev.geometry.dispose();
+    prev.dispose();
+  }
+  const capacity = treeCapacity(T.list.length);
   const ig = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
-  const cell = new THREE.InstancedBufferAttribute(new Float32Array(T.list.length * 2), 2);
+  const cell = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 2), 2).setUsage(THREE.DynamicDrawUsage);
   ig.setAttribute('iCell', cell);
-  const im = new THREE.MeshBasicMaterial({ alphaTest: 0.45, alphaToCoverage: true, side: THREE.DoubleSide });
+  const im =
+    prev?.material ?? new THREE.MeshBasicMaterial({ alphaTest: 0.45, alphaToCoverage: true, side: THREE.DoubleSide });
   im.userData.rt = true;
-  im.onBeforeCompile = (sh) => {
-    sh.vertexShader =
-      'attribute vec2 iCell;\n' +
-      sh.vertexShader
-        .replace(
-          '#include <uv_vertex>',
-          '#include <uv_vertex>\nvMapUv = (uv * vec2(0.98, 0.98) + vec2(0.01, 0.0) + iCell) * 0.25;',
-        )
-        .replace(
-          '#include <begin_vertex>',
-          `#include <begin_vertex>
+  if (!treeNodes)
+    im.onBeforeCompile = (sh) => {
+      sh.vertexShader =
+        'attribute vec2 iCell;\n' +
+        sh.vertexShader
+          .replace(
+            '#include <uv_vertex>',
+            '#include <uv_vertex>\nvMapUv = (uv * vec2(0.98, 0.98) + vec2(0.01, 0.0) + iCell) * 0.25;',
+          )
+          .replace(
+            '#include <begin_vertex>',
+            `#include <begin_vertex>
        vec2 toEye = cameraPosition.xz - (modelMatrix * instanceMatrix[3]).xz;
        vec2 right = vec2(toEye.y, -toEye.x) * inversesqrt(max(dot(toEye, toEye), 0.001));
        transformed.xz = right * position.x;`,
-        );
-  };
-  const imp = new THREE.InstancedMesh(ig, im, T.list.length);
+          );
+    };
+  const imp = new THREE.InstancedMesh(ig, im, capacity);
+  imp.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  imp.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(
+    THREE.DynamicDrawUsage,
+  );
   imp.frustumCulled = false;
   imp.castShadow = false;
   imp.receiveShadow = false;
   imp.renderOrder = 2;
   scene.add(imp);
-  for (let k = 0; k < T.list.length; k++) imp.setColorAt(k, col.setRGB(1, 1, 1));
   imp.count = 0;
   T.imp = imp;
   T.cell = cell;
@@ -168,8 +224,8 @@ export function treesBuild(scene, geo, T) {
 }
 
 export function treesBake(renderer, T, geo) {
-  if (!T.imp) return;
-  const rt = new THREE.WebGLRenderTarget(2048, 2048, {
+  if (!T.imp || T.rt) return;
+  const rt = new THREE.RenderTarget(2048, 2048, {
     minFilter: THREE.LinearMipmapLinearFilter,
     magFilter: THREE.LinearFilter,
     generateMipmaps: true,
@@ -210,6 +266,7 @@ export function treesBake(renderer, T, geo) {
     rt.viewport.set(cx, cy, 512, 512);
     rt.scissor.set(cx, cy, 512, 512);
     rt.scissorTest = true;
+    rt.texture.mipmapsAutoUpdate = i === T.vars.length - 1;
     renderer.setRenderTarget(rt);
     renderer.render(sc, cam);
     sc.remove(grp);
@@ -220,6 +277,7 @@ export function treesBake(renderer, T, geo) {
   renderer.setClearColor(old.cc, old.ca);
   renderer.autoClear = old.ac;
   T.imp.material.map = rt.texture;
+  treeNodes?.impostor(T.imp.material);
   T.imp.material.needsUpdate = true;
   T.imp.material.userData.rt = true;
   T.rt = rt;
@@ -232,9 +290,12 @@ function treeImpostors(T) {
   I.list = T.list;
   I.vars = T.vars;
   I.n = n;
-  I.m = new Float32Array(n * 16);
-  I.c = new Float32Array(n * 3);
-  I.cell = new Float32Array(n * 2);
+  if (!I.m || I.m.length < n * 16) {
+    const capacity = T.imp.instanceMatrix.count;
+    I.m = new Float32Array(capacity * 16);
+    I.c = new Float32Array(capacity * 3);
+    I.cell = new Float32Array(capacity * 2);
+  }
   T.list.forEach((t, k) => {
     const s = T.vars[t.v].S * t.k;
     const o = k * 16;
@@ -251,9 +312,33 @@ function treeImpostors(T) {
   return I;
 }
 
-export function treesUpdate(T, px, pz, force) {
+const treeView = new THREE.Frustum();
+const viewProjection = new THREE.Matrix4();
+const crown = new THREE.Sphere();
+const aim = new THREE.Vector3();
+function uploadInstances(attr, count) {
+  if (!count) return;
+  attr.clearUpdateRanges();
+  attr.addUpdateRange(0, count * attr.itemSize);
+  attr.needsUpdate = true;
+}
+export function treesUpdate(T, px, pz, force, camera) {
   if (!T.imp || !T.vars.length) return;
-  if (!force && hyp(px - T.lastX, pz - T.lastZ) < 8) return;
+  if (camera) camera.getWorldDirection(aim);
+  if (
+    !force &&
+    hyp(px - T.lastX, pz - T.lastZ) < 8 &&
+    (!camera || (T.aim?.dot(aim) > 0.995 && T.projection.equals(camera.projectionMatrix)))
+  )
+    return;
+  if (camera) {
+    (T.aim ??= new THREE.Vector3()).copy(aim);
+    (T.projection ??= new THREE.Matrix4()).copy(camera.projectionMatrix);
+    treeView.setFromProjectionMatrix(
+      viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+      camera.coordinateSystem,
+    );
+  }
   T.lastX = px;
   T.lastZ = pz;
   const n2 = T.near * T.near;
@@ -264,11 +349,13 @@ export function treesUpdate(T, px, pz, force) {
   const cell = T.cell.array;
   const ready = !!T.imp.material.map;
   let ni = 0;
+  T.detail?.start();
   const meshTree = (t) => {
     const v = T.vars[t.v];
     const c = cnt[t.v];
     const dx = t.x - px;
     const dz = t.z - pz;
+    if (T.detail?.put(t, dx * dx + dz * dz)) return;
     const k = c[0]++;
     v.leaf.instanceMatrix.array.set(t.m, k * 16);
     v.leaf.instanceColor.array.set(t.c, k * 3);
@@ -290,27 +377,35 @@ export function treesUpdate(T, px, pz, force) {
       const t = T.list[k];
       const dx = t.x - px;
       const dz = t.z - pz;
-      if (dx * dx + dz * dz >= m2) continue;
+      const d2 = dx * dx + dz * dz;
+      if (d2 >= m2) continue;
+      if (camera && d2 > 65 * 65) {
+        const size = T.vars[t.v].S * t.k;
+        crown.center.set(t.x, size / 2, t.z);
+        crown.radius = size * 0.8 + 9 + Math.sqrt(d2) * 0.12;
+        if (!treeView.intersectsSphere(crown)) continue;
+      }
       flush(k);
       prev = k + 1;
       meshTree(t);
     }
     flush(T.list.length);
   }
+  T.detail?.end();
   T.vars.forEach((v, i) => {
     const c = cnt[i];
     v.leaf.count = c[0];
     v.wood.count = c[1];
     v.wood1.count = c[2];
     for (const m of [v.leaf, v.wood, v.wood1]) {
-      m.instanceMatrix.needsUpdate = true;
+      uploadInstances(m.instanceMatrix, m.count);
       m.visible = m.count > 0;
     }
-    v.leaf.instanceColor.needsUpdate = true;
+    uploadInstances(v.leaf.instanceColor, v.leaf.count);
   });
   T.imp.count = ni;
-  T.imp.instanceMatrix.needsUpdate = true;
-  T.imp.instanceColor.needsUpdate = true;
-  T.cell.needsUpdate = true;
+  uploadInstances(T.imp.instanceMatrix, ni);
+  uploadInstances(T.imp.instanceColor, ni);
+  uploadInstances(T.cell, ni);
   T.imp.visible = ni > 0;
 }

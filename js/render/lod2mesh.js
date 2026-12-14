@@ -1,4 +1,6 @@
+import { surveyFront } from './survey-front.js';
 import * as THREE from 'three';
+import { facadeColour, facadeGroup, facadeLevels } from '../core/tiles.js';
 import { hyp } from '../core/util.js';
 import { clipLine } from './placement.js';
 
@@ -88,11 +90,18 @@ export function facing(p) {
   const L = Math.hypot(n.x, n.y, n.z) || 1;
   return { x: n.x / L, y: Math.abs(n.y / L), z: n.z / L };
 }
-export function fill(g, p, flat, uv) {
+export function fill(g, p, flat, uv, view) {
   const faces = THREE.ShapeUtils.triangulateShape(
     flat.map(([a, b]) => new THREE.Vector2(a, b)),
     [],
   );
+  const shell = view?.shell;
+  if (shell) {
+    const start = shell.n;
+    for (const q of p) shell.v(q[0], q[1], q[2], g.c);
+    for (const f of faces) shell.idx.push(start + f[0], start + f[1], start + f[2]);
+  }
+  if (view?.detail === false) return;
   const base = g.n;
   p.forEach((q, i) => g.v(q, uv[i][0], uv[i][1]));
   for (const f of faces) g.idx.push(base + f[0], base + f[1], base + f[2]);
@@ -116,7 +125,27 @@ export function lod2Set() {
   return Object.fromEntries(LOD2_KINDS.map((k) => [k, new GeoB()]));
 }
 
-export function meshPart(G, rec, wallC, roofC) {
+function ceiling(G, p, view) {
+  if (!p.length || p[0][1] <= 0 || !p.every((q) => q[1] === p[0][1])) return false;
+  G.plain.color(0xbab5a8);
+  fill(
+    G.plain,
+    p,
+    p.map((q) => [q[0], q[2]]),
+    view?.detail !== false && p.map(() => [0, 0]),
+    view,
+  );
+  return true;
+}
+
+function compatibleRows(levels, rise) {
+  return levels && rise >= levels * 2.45 && rise <= levels * 4.5;
+}
+
+export function meshPart(G, rec, wallC, roofC, view, flag = 0) {
+  const detail = view?.detail !== false;
+  const observed = facadeColour(flag);
+  const levels = facadeLevels(flag);
   const [use, [x, z, hl, hw, ang], packedWalls, packedRoofs] = rec;
   const c = Math.cos(ang);
   const s = Math.sin(ang);
@@ -127,43 +156,88 @@ export function meshPart(G, rec, wallC, roofC) {
   };
   const walls = packedWalls.map(unpack);
   const roofs = packedRoofs.map(unpack);
-  const hash = (k) => wallSeed({ x, z }, k, 1);
+  const group = facadeGroup(flag);
+  const identity = group ? { x: group, z: 0 } : { x, z };
+  const hash = (k) => wallSeed(identity, k, 1);
   const pickOf = (list, k) => list[Math.floor(hash(k) * list.length)];
   if (use === 's') {
-    sitePart(walls, roofs, G);
+    sitePart(walls, roofs, G, view);
+    return null;
+  }
+  if (Math.min(hl, hw) < 0.85) {
+    hallPart(walls, roofs, G, observed ?? pickOf(wallC, 2), 0, pickOf(FLAT_TOP, 6), 0x999590, view);
     return null;
   }
   const hall = use !== 'r' && hl * hw > 110;
   if (hall) {
-    hallPart(walls, roofs, G, pickOf(HALL_WALLS, 1), use === 'i' ? 0 : 9, pickOf(FLAT_TOP, 6));
+    hallPart(
+      walls,
+      roofs,
+      G,
+      observed ?? pickOf(HALL_WALLS, 1),
+      use === 'i' ? 0 : 9,
+      pickOf(FLAT_TOP, 6),
+      null,
+      view,
+      levels,
+    );
     return null;
   }
   const shade = 0.92 + hash(3) * 0.12;
-  const style = hash(7) < (use === 'r' ? 0.24 : 0.14) ? 'brick' : use === 'r' && hash(5) < 0.35 ? 'winS' : 'win';
+  const style =
+    observed == null && hash(7) < (use === 'r' ? 0.24 : 0.14)
+      ? 'brick'
+      : use === 'r' && hash(5) < 0.35
+        ? 'winS'
+        : 'win';
   const g = G[style];
-  const wc = style === 'brick' ? pickOf([0xffffff, 0xf2e6e0, 0xe8dcd4, 0xfff4ea], 2) : pickOf(wallC, 2);
+  const wc = observed ?? (style === 'brick' ? pickOf([0xffffff, 0xf2e6e0, 0xe8dcd4, 0xfff4ea], 2) : pickOf(wallC, 2));
   g.color(wc, shade);
   g.seed = hash(0);
   const part = { x, z, hl, hw, c, s, use, hash, wc, shade, fronts: [] };
+  const profile = view?.frontages?.[x + ',' + z];
   for (const w of walls) {
     const p = corners(w);
+    if (ceiling(G, p, view)) continue;
     const n = facing(p);
     const h = Math.hypot(n.x, n.z) || 1;
     const ux = -n.z / h;
     const uz = n.x / h;
     const t = p.map((q) => q[0] * ux + q[2] * uz);
+    const flat = p.map((q, i) => [t[i], q[1]]);
+    if (
+      profile &&
+      surveyFront(
+        G,
+        view,
+        profile,
+        p.filter((q) => q[1] < 0),
+        n,
+        Math.min(...p.filter((q) => q[1] > 0).map((q) => q[1])),
+      )
+    ) {
+      G.plain.color(profile.wall);
+      fill(G.plain, p, flat, detail && p.map(() => [0, 0]), view);
+      continue;
+    }
+    if (!detail) {
+      fill(g, p, flat, null, view);
+      continue;
+    }
     const t0 = Math.min(...t);
     const L = Math.max(0.1, Math.max(...t) - t0);
     const nu = Math.max(1, Math.round(L / 3));
     const tops = p.filter((q) => q[1] > 0).map((q) => q[1]);
     const top = tops.length ? Math.min(...tops) : 3;
-    const floors = Math.max(1, Math.round((top - 0.3) / 3));
-    const fh = Math.max(2.6, (top - 0.3) / floors);
+    const known = compatibleRows(levels, top - 0.3) && p.some((q) => q[1] < 0);
+    const floors = known ? levels : Math.max(1, Math.round((top - 0.3) / 3));
+    const fh = Math.max(known ? 2.45 : 2.6, (top - 0.3) / floors);
     fill(
       g,
       p,
-      p.map((q, i) => [t[i], q[1]]),
+      flat,
       p.map((q, i) => [(((t[i] - t0) / L) * nu) / 2, (q[1] - 0.3) / fh / 2]),
+      view,
     );
     const foot = p.filter((q) => q[1] < 0);
     if (foot.length !== 2 || L < 2) continue;
@@ -186,12 +260,8 @@ export function meshPart(G, rec, wallC, roofC) {
     const flat = p.map((q) => [q[0], q[2]]);
     if (n.y > 0.97) {
       G.plain.color(pickOf(FLAT_TOP, 6), shade);
-      fill(
-        G.plain,
-        p,
-        flat,
-        p.map(() => [0, 0]),
-      );
+      fill(G.plain, p, flat, detail && p.map(() => [0, 0]), view);
+      if (!detail) continue;
       G.plain.color(pickOf(wallC, 2), shade * 0.97);
       for (let i = 0; i < p.length; i++) {
         const a = p[i];
@@ -203,7 +273,7 @@ export function meshPart(G, rec, wallC, roofC) {
     const h = Math.hypot(n.x, n.z) || 1;
     const dx = n.x / h;
     const dz = n.z / h;
-    if (use === 'r' && !part.chimney && hash(9) < 0.6) {
+    if (detail && use === 'r' && !part.chimney && hash(9) < 0.6) {
       part.chimney = true;
       const v = p.reduce((m, q) => (q[1] > m[1] ? q : m), p[0]);
       const cx = p.reduce((m, q) => m + q[0], 0) / p.length;
@@ -220,31 +290,59 @@ export function meshPart(G, rec, wallC, roofC) {
       G.roof,
       p,
       flat,
-      p.map((q) => [(q[0] * -dz + q[2] * dx) / 2.2, (q[0] * dx + q[2] * dz) / n.y / 1.6]),
+      detail && p.map((q) => [(q[0] * -dz + q[2] * dx) / 2.2, (q[0] * dx + q[2] * dz) / n.y / 1.6]),
+      view,
     );
   }
   return part;
 }
 
-export function sitePart(walls, roofs, G) {
-  hallPart(walls, roofs, G, 0xd2d6d9, 2, 0x55595d, 0xe4e4e2);
+export function sitePart(walls, roofs, G, view) {
+  hallPart(walls, roofs, G, 0xd2d6d9, 2, 0x55595d, 0xe4e4e2, view);
 }
-export function hallPart(walls, roofs, G, wallColour, ribbons, roofColour, parapet) {
+export function hallPart(walls, roofs, G, wallColour, ribbons, roofColour, parapet, view, levels = 0) {
+  const detail = view?.detail !== false;
   const g = G.plain;
   const clad = !parapet && !ribbons;
   for (const w of walls) {
     const p = corners(w);
+    if (ceiling(G, p, view)) continue;
     const n = facing(p);
     const h = Math.hypot(n.x, n.z) || 1;
     const flat = p.map((q) => [(q[0] * -n.z + q[2] * n.x) / h, q[1]]);
+    const widths = flat.map((q) => q[0]);
+    const ys = flat.map((q) => q[1]);
+    const x0 = Math.min(...widths);
+    const y0 = Math.min(...ys);
+    const span = Math.max(...widths) - x0;
+    const rise = Math.max(...ys) - y0;
+    if (ribbons > 2 && span >= 2.4 && rise >= 2.8) {
+      const facade = G.win;
+      const bays = Math.max(1, Math.round(span / 2.35));
+      const floors = y0 < 0 && compatibleRows(levels, rise) ? levels : Math.max(1, Math.round(rise / 3.45));
+      facade.seed = wallSeed({ x: p[0][0], z: p[0][2] }, 0, 1);
+      facade.color(wallColour, 1.35);
+      fill(
+        facade,
+        p,
+        flat,
+        detail && flat.map(([u, v]) => [((u - x0) * bays) / (2 * span), ((v - y0) * floors) / (2 * rise)]),
+        view,
+      );
+      if (detail && y0 < 0) {
+        const base = p.filter((q) => q[1] < 0);
+        if (base.length === 2) {
+          const at = (a, y) => [a[0] + 0.035 * n.x, y, a[2] + 0.035 * n.z];
+          g.color(0x696b6c);
+          g.quad(at(base[0], -0.3), at(base[1], -0.3), at(base[1], 0.42), at(base[0], 0.42));
+        }
+      }
+      continue;
+    }
     const wg = clad ? G.clad : g;
     wg.color(wallColour);
-    fill(
-      wg,
-      p,
-      flat,
-      flat.map(([u, v]) => [u / 1.2, v / 3]),
-    );
+    fill(wg, p, flat, detail && flat.map(([u, v]) => [u / 1.2, v / 3]), view);
+    if (!detail) continue;
     const foot = p.filter((q) => q[1] < 0);
     if (foot.length !== 2) continue;
     const top = Math.min(...p.filter((q) => q[1] > 0).map((q) => q[1]));
@@ -272,9 +370,10 @@ export function hallPart(walls, roofs, G, wallColour, ribbons, roofColour, parap
       g,
       p,
       p.map((q) => [q[0], q[2]]),
-      p.map(() => [0, 0]),
+      detail && p.map(() => [0, 0]),
+      view,
     );
-    if (pitched) continue;
+    if (pitched || !detail) continue;
     g.color(parapet || wallColour, parapet ? 1 : 0.9);
     for (let i = 0; i < p.length; i++) {
       const a = p[i];

@@ -1,10 +1,14 @@
 import * as THREE from 'three';
 import { STREAM, streamIdle, streamInit, streamStats, streamUpdate } from '../render/stream.js';
 import { graphRoads } from '../render/stream-mesh.js';
-import { illuminanceToScene } from '../render/light.js';
+import { CLEAR_DAY, illuminanceToScene } from '../render/light.js';
 
 const Q = new URLSearchParams(location.search);
-const BASE = new URL('../towns/offenbach/v1/', location.href).href;
+const district = Q.get('district');
+const BASE = new URL(
+  district && /^[a-z0-9-]+$/.test(district) ? './generated/' + district + '/' : '../towns/offenbach/v1/',
+  location.href,
+).href;
 const SPEED = (Number(Q.get('kmh')) || 60) / 3.6;
 const EYE = [1.28 - 1.3, 1.24, -0.37];
 
@@ -15,19 +19,44 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.shadowMap.autoUpdate = false;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.12;
+renderer.toneMappingExposure = district ? 1.12 : CLEAR_DAY.exp;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xcfe2f0);
 scene.fog = new THREE.Fog(0xcfe2f0, 260, 1300);
-scene.add(new THREE.HemisphereLight(0xcfe2ff, 0x8b8f72, illuminanceToScene(33000)));
-const sun = new THREE.DirectionalLight(0xffedd2, illuminanceToScene(65000));
+const light = district ? { hS: 0xcfe2ff, hG: 0x8b8f72, skyLux: 33000, sunC: 0xffedd2, sunLux: 65000 } : CLEAR_DAY;
+scene.add(new THREE.HemisphereLight(light.hS, light.hG, illuminanceToScene(light.skyLux)));
+const sun = new THREE.DirectionalLight(light.sunC, illuminanceToScene(light.sunLux));
 sun.castShadow = true;
 sun.shadow.mapSize.set(4096, 4096);
 Object.assign(sun.shadow.camera, { left: -80, bottom: -80, right: 80, top: 80, near: 1, far: 420 });
 sun.shadow.bias = -0.0003;
 sun.shadow.normalBias = 0.03;
 scene.add(sun, sun.target);
-const SUN = new THREE.Vector3(-120, 220, 90);
+const SUN = district ? new THREE.Vector3(-120, 220, 90) : new THREE.Vector3(-100, 124, 70);
+if (!district) {
+  sun.shadow.radius = 2.5;
+  const sky = new THREE.Mesh(
+    new THREE.SphereGeometry(1400, 24, 12),
+    new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      vertexShader: `varying vec3 dir;
+      void main(){
+        dir=position;
+        gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);
+      }`,
+      fragmentShader: `varying vec3 dir;
+      void main(){
+        vec3 n=normalize(dir);
+        vec3 c=mix(vec3(.79,.87,.96),vec3(.17,.37,.71),pow(max(n.y,0.),.43));
+        float sun=max(dot(n,normalize(vec3(-100.,124.,70.))),0.);
+        gl_FragColor=vec4(c+vec3(1.,.89,.71)*(.22*pow(sun,19.)+.9*pow(sun,600.)),1.);
+      }`,
+    }),
+  );
+  sky.frustumCulled = false;
+  scene.add(sky);
+}
 
 const camera = new THREE.PerspectiveCamera(62, 1, 0.07, 1500);
 camera.rotation.order = 'YXZ';
@@ -169,6 +198,7 @@ function drawFrame(dt, sync) {
 }
 
 const hud = document.getElementById('hud');
+if (!district && !Q.has('stats') && !Q.has('bench')) hud.hidden = true;
 function showHud(f) {
   const st = streamStats();
   hud.textContent =
@@ -240,6 +270,16 @@ async function bench(path, from, frames) {
 async function main() {
   const graph = await (await fetch(BASE + 'graph.json')).json();
   const index = await (await fetch(BASE + 'index.json')).json();
+  if (district || !Q.has('bench')) {
+    document.title = graph.en + ' · Glowlane';
+    const credit = document.createElement('div');
+    credit.id = 'credit';
+    credit.textContent =
+      (graph.en || 'Offenbach am Main') +
+      ' · ' +
+      (district ? index.attribution.join(' · ') : '© OpenStreetMap contributors · LoD2 HVBG Hessen');
+    document.body.append(credit);
+  }
   const records = graphRoads(graph);
   const path = route(records.roads, records.nodes, graph.start, 9000);
   const at = (Q.get('at') || '').split(',').map(Number);
@@ -297,6 +337,7 @@ async function main() {
 }
 
 main().catch((err) => {
+  hud.hidden = false;
   hud.textContent = 'error: ' + err.message;
   window.CITY = { error: String(err) };
 });

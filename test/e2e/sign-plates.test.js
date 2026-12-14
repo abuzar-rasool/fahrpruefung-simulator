@@ -8,7 +8,7 @@ test(
   'the priority road plate under priority, give-way and stop signs is clear from 30 m by day, at night and in rain',
   { timeout: 300000 },
   async () => {
-    const g = await game('?seed=7&time=tag&weather=klar&nointro');
+    const g = await game('?webgpu=0&seed=7&time=tag&weather=klar&nointro');
     const runs = await g.page.evaluate(() => {
       const gl = renderer.getContext();
       renderer.setPixelRatio(1);

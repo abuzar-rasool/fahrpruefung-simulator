@@ -31,13 +31,13 @@ export function analyticsSuite() {
     await ctx.br.close();
     ctx.srv.close();
   });
-  async function openGame() {
-    const g = await open(ctx.br, ctx.srv.url);
+  async function openGame(query = undefined) {
+    const g = await open(ctx.br, ctx.srv.url, query);
     ctx.pages.push(g);
     return g;
   }
-  async function game(choice) {
-    const g = await openGame();
+  async function game(choice, query = undefined) {
+    const g = await openGame(query);
     await g.page.route('https://eu-assets.i.posthog.com/**', (r) =>
       r.fulfill({ contentType: 'text/javascript', body: FAKE }),
     );

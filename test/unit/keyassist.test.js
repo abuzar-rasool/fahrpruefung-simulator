@@ -28,6 +28,7 @@ function freshDrive() {
   startSimDrive('free');
   TR.veh.length = 0;
   TR.peds.length = 0;
+  TR.parked.length = 0;
   EX.task = null;
   EX.inBay = false;
   SIM.offroad = false;
@@ -129,7 +130,7 @@ function rightTurn() {
   for (const n of MAP.nodeList) {
     if (!['rvl', 'prio', 'light'].includes(n.type)) continue;
     for (const c of n.conns) {
-      if (c.turn !== 'right' || c.bike) continue;
+      if (c.turn !== 'right' || c.bike || c.closed) continue;
       const a = c.poly.heading(0);
       const b = c.poly.heading(c.poly.len);
       if (Math.abs(Math.abs(wrapPi(b - a)) - Math.PI / 2) < 0.1) return { n, c };
@@ -216,3 +217,61 @@ test('turn help never corners harder than 4.1 m/s2, so a fast held turn cannot c
   }
   assert.ok(worst <= 4.1, `${worst.toFixed(2)} m/s2`);
 });
+
+for (const direction of ['left', 'right'])
+  test('holding throttle and ' + direction + ' through signalled corners stays on the exit path', () => {
+    freshDrive();
+    SIM.opt.keyAssist = 'full';
+    const turns = MAP.nodeList
+      .filter((n) => ['prio', 'rvl', 'light'].includes(n.type))
+      .flatMap((n) =>
+        n.conns
+          .filter(
+            (c) =>
+              !c.appr &&
+              !c.closed &&
+              c.turn === direction &&
+              !c.bike &&
+              c.in.kind === 'town' &&
+              !c.far &&
+              Math.abs(Math.abs(wrapPi(c.poly.heading(c.poly.len) - c.poly.heading(0))) - Math.PI / 2) < 0.1,
+          )
+          .map((c) => ({ n, c })),
+      );
+    for (const speed of [3.5, 5, 6]) {
+      let ok = 0;
+      let vel = 0;
+      let err = 0;
+      let total = 0;
+      for (const { n, c } of turns.slice(0, 20)) {
+        const q = c.poly.at(0);
+        const h = Math.atan2(q.dz, q.dx);
+        playerReset(q.x - q.dx * 2, q.z - q.dz * 2, h, speed);
+        Object.assign(P, { ind: direction === 'left' ? -1 : 1, gear: 'D', hand: false, lastEdge: c.in });
+        updatePlayerNav(P);
+        if (P.apNode !== n && !P.jx) continue;
+        let peak = speed;
+        let off = 0;
+        let touched = false;
+        let start = false;
+        for (let i = 0; i < 500; i++) {
+          driveStep(1 / 60, { keySteer: true, [direction]: true, gas: true }, null);
+          if (P.jx) {
+            start = true;
+            off = Math.max(off, c.poly.project(P.x, P.z).dist);
+          } else if (start) break;
+          peak = Math.max(P.v, peak);
+          touched ||= kerbState(P, n).worst.overlap > TYRE.touch;
+        }
+        const good = P.e === c.out && !touched && off < 1.2;
+        if (good) ok++;
+        vel += peak * 3.6;
+        err += off;
+        total++;
+      }
+      assert.ok(total >= 10);
+      assert.equal(ok, total, direction + ' at ' + speed + ' m/s');
+      assert.ok(vel / total < Math.max(20, speed * 3.6 + 2));
+      assert.ok(err / total < 1);
+    }
+  });

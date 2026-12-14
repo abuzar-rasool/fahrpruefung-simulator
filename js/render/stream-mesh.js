@@ -4,7 +4,7 @@ import { bridgeFaces, bridgeSections, embankments } from './bridges.js';
 import { profileLine, roadProfiles } from './road-height.js';
 import { BUILDING_TILE, ON_ROAD } from '../core/tiles.js';
 import { GLOW_KINDS, GeoB, LOD2_KINDS, LOOKS, ROOF_COLOURS, WALL_COLOURS, lod2Set, meshPart } from './lod2mesh.js';
-import { farTrees, nearRoadFor, tileDetail, tileGround } from './stream-detail.js';
+import { farTrees, nearRoadFor, tileAreas, tileDetail, tileGround } from './stream-detail.js';
 
 export const STREAM_TILE = 256;
 export const ROAD = { walkY: 0.13, kerbTop: 0.135, kerbW: 0.18, markY: 0.02, uv: 0.22 };
@@ -125,6 +125,8 @@ export function mapRoads(M) {
       len: e.poly.len,
       trimA: e.trimA || 0,
       trimB: e.trimB || 0,
+      bus: e.bus || null,
+      zebra: e.zebra,
       bay: e.bay ? { s0: e.bay.s0, s1: e.bay.s1, side: e.bay.side } : null,
       laneEnd: e.laneEnd || null,
     };
@@ -213,6 +215,15 @@ class Buf {
   }
   tri(a, b, c) {
     this.idx.push(a, b, c);
+  }
+  append(src, start = 0, index = 0) {
+    const base = this.n - start;
+    for (let k = start * 3; k < src.pos.length; k++) {
+      this.pos.push(src.pos[k]);
+      this.col.push(src.col[k]);
+    }
+    this.n += src.n - start;
+    for (let k = index; k < src.idx.length; k++) this.idx.push(base + src.idx[k]);
   }
 }
 
@@ -384,6 +395,7 @@ function pack(src, ox, oz, opts = {}) {
   const out = {
     pos,
     idx,
+    bounds: [x0 + ox, y0, z0 + oz, x1 + ox, y1, z1 + oz],
     sphere: [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, hyp(x1 - x0, y1 - y0, z1 - z0) / 2],
   };
   out.nrm = new Int8Array(count * 4);
@@ -458,8 +470,11 @@ export function meshTile(job) {
   const inTile = (x, z) => x >= ox && x < ox + size && z >= oz && z < oz + size;
   const mine = keys ? [...keys.roads] : [];
   const onRoad = roadTester(roads, mine);
+  const shell = job.skipShell && detail ? null : new Buf();
   const G = lod2Set();
   const sign = new GeoB();
+  const labels = [];
+  const view = { shell, detail: !!detail, frontages: job.frontages, sign, labels };
   const look = job.look || LOOKS.vorstadt;
   let kept = 0;
   const keptParts = [];
@@ -467,13 +482,18 @@ export function meshTile(job) {
   for (const { rec, flag } of parts) {
     const [, [x, z, hl, hw]] = rec;
     if (flag & ON_ROAD && onRoad(x, z) && hl * hw < 400) continue;
-    const part = meshPart(G, rec, wallC, roofC);
+    if (job.frontages?.[x + ',' + z]?.openCanopy) {
+      if (detail) keptParts.push(rec);
+      continue;
+    }
+    const part = meshPart(G, rec, wallC, roofC, view, flag);
     if (part && part.fronts.length) realParts.push(part);
-    keptParts.push(rec);
+    if (detail) keptParts.push(rec);
     kept++;
   }
   const decoded = job.decoded || [];
   const ground = tileGround(decoded, ox, oz, ox + size, oz + size);
+  tileAreas(G, ground, roads, keys, shell);
   const extra = detail
     ? tileDetail({
         i,
@@ -481,6 +501,9 @@ export function meshTile(job) {
         size,
         G,
         sign,
+        labels,
+        storefronts: job.storefronts,
+        detailed: job.detailed,
         parts: keptParts,
         realParts,
         ground,
@@ -491,27 +514,23 @@ export function meshTile(job) {
         worldLamps: job.worldLamps,
       })
     : { props: {}, trees: new Float32Array(0), drives: [] };
+  const start = G.plain.n;
+  const firstIndex = G.plain.idx.length;
   for (const ri of mine) if (roads[ri].sections) bridgeFaces(G.plain, roads[ri].sections, inTile);
+  if (shell) shell.append(G.plain, start, firstIndex);
   const meshes = [];
-  const shell = new Buf();
   for (const k of LOD2_KINDS) {
     const g = G[k];
     if (!g.n) continue;
     if (detail) meshes.push({ mat: k, shadow: k !== 'wire', ...pack(g, ox, oz, { seed: !!GLOW_KINDS[k] }) });
-    const base = shell.n;
-    for (let v = 0; v < g.n; v++)
-      shell.v(g.pos[v * 3], g.pos[v * 3 + 1], g.pos[v * 3 + 2], {
-        r: g.col[v * 3],
-        g: g.col[v * 3 + 1],
-        b: g.col[v * 3 + 2],
-      });
-    for (const q of g.idx) shell.idx.push(base + q);
   }
-  if (detail && sign.n) meshes.push({ mat: 'sign', shadow: false, ...pack(sign, ox, oz, { seed: true }) });
+  if (detail && sign.n) {
+    if (labels.length) for (let v = 1; v < sign.uv.length; v += 2) sign.uv[v] = 1 - sign.uv[v] / labels.length;
+    meshes.push({ mat: 'sign', labels, shadow: false, ...pack(sign, ox, oz, { seed: true }) });
+  }
   if (detail && extra.yardSign && extra.yardSign.n)
     meshes.push({ mat: 'yardSign', shadow: false, ...pack(extra.yardSign, ox, oz) });
-  const blobs = farTrees(ground, nearRoadFor(roads, keys));
-  treeBlobs(shell, blobs);
+  if (shell) treeBlobs(shell, farTrees(ground, nearRoadFor(roads, keys)));
   const surf = { asph: new Buf(), zone: new Buf(), ab: new Buf() };
   const walk = new Buf();
   const kerb = new Buf();
@@ -519,13 +538,13 @@ export function meshTile(job) {
   const white = new Buf();
   const shellRoad = new Buf();
   const tint = Object.fromEntries(Object.entries(ROAD_COLOURS).map(([k, h]) => [k, linear(h)]));
-  for (const ri of mine) {
+  for (const ri of shell || drawRoads ? mine : []) {
     const r = roads[ri];
     if (r.lot) continue;
     const core = slicePts(r.pts, r.trimA, r.len - r.trimB);
     if (core.length < 2) continue;
-    strip(shellRoad, core, -r.hw, r.hw, 0, inTile, tint[r.surface]);
-    if (r.sw) {
+    if (shell) strip(shellRoad, core, -r.hw, r.hw, 0, inTile, tint[r.surface]);
+    if (shell && r.sw) {
       if (r.med !== 1) strip(shellRoad, core, r.hw, r.hw + r.sw, ROAD.walkY, inTile, tint.walk);
       if (r.med !== -1) strip(shellRoad, core, -r.hw - r.sw, -r.hw, ROAD.walkY, inTile, tint.walk);
     }
@@ -544,10 +563,10 @@ export function meshTile(job) {
       }
     marks(white, r, core, inTile);
   }
-  for (const ni of keys ? keys.nodes : []) {
+  for (const ni of keys && (shell || drawRoads) ? keys.nodes : []) {
     const n = nodes[ni];
     const wide = n.arms.map((a) => roads[a.r]).sort((p, q) => q.hw - p.hw)[0];
-    junctionPatch(shellRoad, n, roads, 0.004, tint[wide.surface]);
+    if (shell) junctionPatch(shellRoad, n, roads, 0.004, tint[wide.surface]);
     if (drawRoads) {
       junctionPatch(surf[wide.surface], n, roads, 0.004);
       corners(walk, kerb, kerbV, n, roads);
@@ -574,15 +593,8 @@ export function meshTile(job) {
     }
   }
   flatUp(shellRoad);
-  const all = new Buf();
-  for (const src of [shell, shellRoad]) {
-    const base = all.n;
-    for (const v of src.pos) all.pos.push(v);
-    for (const v of src.col) all.col.push(v);
-    all.n += src.n;
-    for (const q of src.idx) all.idx.push(base + q);
-  }
-  const shellMesh = all.n ? { mat: 'shell', shadow: false, ...pack(all, ox, oz) } : null;
+  if (shell) shell.append(shellRoad);
+  const shellMesh = shell?.n ? { mat: 'shell', shadow: false, ...pack(shell, ox, oz) } : null;
   const tris = meshes.reduce((s, m) => s + m.idx.length / 3, 0);
   return {
     i,

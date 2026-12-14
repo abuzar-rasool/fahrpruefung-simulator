@@ -1,3 +1,5 @@
+import { preloadFleet } from '../render/fleet.js';
+import { MAP } from '../core/map.js';
 import { envTexturesReady } from '../render/env.js';
 import { init3D, warmUp } from '../render/view.js';
 import { loadModels } from '../render/world.js';
@@ -28,7 +30,11 @@ async function models(report) {
 
 async function world(report) {
   await paint();
-  init3D();
+  await init3D();
+  if (import.meta.env?.DEV && MAP.info.city && new URLSearchParams(location.search).has('street')) {
+    const { streetPreview } = await import('../dev/street.js');
+    streetPreview();
+  }
   await within(envTexturesReady(), 15000);
   report(1, 1);
 }
@@ -63,6 +69,7 @@ export async function preload(onProgress) {
   const begin = performance.now();
   const sum = Object.values(LOAD_WEIGHTS).reduce((total, weight) => total + weight, 0);
   const result = { ms: 0, sincePageStart: 0, stages: {}, failed: [] };
+  if (MAP.info?.city) preloadFleet();
   const voice = voiceDownload();
   const download = performance.getEntriesByName('preload:download')[0];
   if (download) result.stages.download = Math.round(download.duration);

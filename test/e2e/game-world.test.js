@@ -117,3 +117,46 @@ test('every lowered kerb at a crossing is drawn lowered, also on the side of a p
     await g.page.context().close();
   }
 });
+
+test('Offenbach walkers keep their bodies and clothes across viewing distances and crowd order', ONE_TEST, async () => {
+  const g = await game('?town=offenbach&city=1&nointro&time=tag&weather=klar&seed=7');
+  await g.page.waitForFunction(() => window.scene?.getObjectByName('pedestrians')?.children.length >= 8);
+  const snapshots = await g.page.evaluate(() => {
+    const { vehSync } = window.fahrsim.render_world;
+    const people = scene.getObjectByName('pedestrians');
+    const original = TR.peds;
+    const ids = Array.from({ length: 15 }, (_, i) => 20000 + i);
+    const group = ids.map((id, i) => ({
+      id,
+      type: 'ped',
+      x: P.x + i * 0.4,
+      z: P.z,
+      h: 0,
+      v: 1,
+      color: 0xbb2244,
+      distance: 0,
+    }));
+    try {
+      TR.peds = group;
+      return [78, 44, 25, 5, 28, 53, 78].map((distance, i) => {
+        group.reverse();
+        vehSync(2 + i / 30, { x: P.x, z: P.z + distance });
+        return people.children
+          .filter((o) => o.visible && ids.includes(o.userData.personId))
+          .map((o) => {
+            const parts = [];
+            o.traverse((m) => {
+              if (m.isMesh) parts.push([m.geometry.uuid, m.material.map?.uuid, m.material.color.getHex()]);
+            });
+            return [o.userData.personId, parts];
+          })
+          .sort((a, b) => a[0] - b[0]);
+      });
+    } finally {
+      TR.peds = original;
+    }
+  });
+  assert.equal(snapshots[0].length, 15);
+  for (const frame of snapshots.slice(1)) assert.deepEqual(frame, snapshots[0]);
+  assert.deepEqual(g.errors, []);
+});

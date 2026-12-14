@@ -12,6 +12,22 @@ import { recover } from './main.js';
 import { bindTouch } from './touch.js';
 
 export function bindInput() {
+  const guide = document.getElementById('guideToggle');
+  const setting = document.querySelector('input#oLaneGuide');
+  const examSetting = document.querySelector('input#oExamTyrePaths');
+  if (!(setting instanceof HTMLInputElement && examSetting instanceof HTMLInputElement))
+    throw new Error('Missing lane guide setting');
+  const syncGuide = () => guide.setAttribute('aria-pressed', String(SIM.opt.laneGuide));
+  syncGuide();
+  setting.addEventListener('change', syncGuide);
+  const togglePaths = () => {
+    if (SIM.state !== 'drive') return;
+    const option = SIM.mode === 'exam' ? examSetting : setting;
+    option.checked = !option.checked;
+    option.dispatchEvent(new Event('change'));
+    guide.blur();
+  };
+  guide.onclick = togglePaths;
   document.getElementById('instr').addEventListener('click', repeatInstruction);
   window.addEventListener('keydown', (ev) => {
     const c = ev.code;
@@ -51,6 +67,17 @@ export function bindInput() {
       return;
     }
     if (SIM.state !== 'drive') return;
+    if (
+      c === 'KeyG' &&
+      (SIM.help || SIM.mode === 'exam') &&
+      !ev.altKey &&
+      !ev.metaKey &&
+      !ev.ctrlKey &&
+      !Object.values(INPUT.map).some((keys) => keys.includes(c))
+    ) {
+      if (!ev.repeat) togglePaths();
+      return;
+    }
     if (INPUT.map.repeat && INPUT.map.repeat.includes(c)) {
       repeatInstruction();
       return;

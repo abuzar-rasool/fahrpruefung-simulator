@@ -13,7 +13,7 @@
   <img alt="Runs in the browser" src="https://img.shields.io/badge/runs_in-the_browser-2b6cb0">
   <img alt="No install" src="https://img.shields.io/badge/install-none-2f855a">
   <img alt="German and English" src="https://img.shields.io/badge/language-Deutsch_%C2%B7_English-c05621">
-  <a href="https://github.com/abuzar-rasool/fahrpruefung-simulator/releases/tag/v1.7.1"><img alt="Release v1.7.1" src="https://img.shields.io/badge/release-v1.7.1-2b6cb0"></a>
+  <a href="https://github.com/abuzar-rasool/fahrpruefung-simulator/releases/tag/v1.8.0"><img alt="Release v1.8.0" src="https://img.shields.io/badge/release-v1.8.0-2b6cb0"></a>
   <img alt="Tests" src="https://img.shields.io/badge/tests-224_logic_%C2%B7_41_browser-2f855a">
   <img alt="Logic coverage" src="https://img.shields.io/badge/logic_coverage-88%25-2f855a">
   <img alt="Licence" src="https://img.shields.io/badge/licence-all_rights_reserved-4a5568">
@@ -185,6 +185,7 @@ web host with HTTPS.
 |---|---|
 | Gas / brake | ↑ / ↓ or W / S (Shift = full) |
 | Steer | ← / → or A / D |
+| Toggle tyre paths in the current mode | G |
 | Indicator left / right | Q / E |
 | Mirror and shoulder checks | Turn your head (camera) |
 | Handbrake | Space |
@@ -224,7 +225,30 @@ copy the link. Tablets work: hold them sideways and use the on-screen wheel, ped
 
 ## 🛠️ For developers
 
+### Generate a city and compare storefronts
+
+Run `npm start -- --host 127.0.0.1 --port 5173` in one terminal. In another, choose a build below. The command prints links to the simulator and the [storefront review](http://127.0.0.1:5173/dev/storefronts.html?city=offenbach).
+
+```bash
+npm run city:generate -- offenbach
+npm run city:generate -- offenbach --references
+npm run city:generate -- offenbach --offline --references
+npm run city:generate -- offenbach-pilot --center=50.1046,8.7645 --radius=700
+```
+
+The Offenbach build combines OSM roads, shops and building attributes with Hessen LoD2 geometry, Mapillary road signs and reviewed Marktplatz details. A new area needs a unique lowercase ID, latitude, longitude and radius in metres. It uses the district builder with OSM geometry by default. Supply `--lod2-bulk=Offenbach_am_Main-LoD2` for the corresponding Hessen archive or use `--config=areas.json` with an array of district definitions instead of a centre.
+
+On a fresh machine, configure Mapillary access for road signs and photo searches using `MAPILLARY_TOKEN` or `~/.config/glowlane/mapillary-token`. The first build needs network access. By default the shop search reuses available cached metadata. Add `--references` to fill missing samples, or `--photos=images.json` to supply an array of Mapillary image records. Use `--offline --references` to require cached inputs for the full repeat build.
+
+1. Filter by shop name or missing signs. Open a photo and its paired 3D view to inspect the storefront from the estimated camera position. Up to three candidates are ranked by distance and viewing direction. Check dates, obstructions and neighbouring shops before accepting a match.
+2. Record corrections in a JSON object keyed by building centre in local metres. Follow [the Marktplatz examples](js/data/offenbach-frontages.js) using decimal colours for JSON. Each entry replaces that building’s profile. Rebuild with `--frontages=corrections.json`. The generator checks that each specified shop has a nearby 3D sign. Photos remain external and the generator does not infer a 3D facade from pixels.
+3. Check `dev/generated/<id>/report.json` for counts and the SHA-256 digest of the other files. Offenbach also writes `validation.json`. Regressions against the existing baseline block publication. Remaining target gaps are recorded for review. Keep source snapshots fixed when comparing digests.
+
+Generated files are local previews. The builder stages and validates them before swapping directories and keeps replaced versions under `.district-cache/generate-*/.previous`. The bundled town stays unchanged.
+
 ### Run the checks
+
+After `npm run build`, run `node tools/drive_benchmark.js` for a five-second keyboard drive through Offenbach. The report includes the active renderer, distance, frame rate, median and 95th percentile frame times, and final frame geometry counts. The test releases the handbrake and verifies movement. Results depend on the machine, weather and route.
 
 ```bash
 npm install          # three.js for the game, plus Vite, TypeScript, ESLint, Prettier and Playwright

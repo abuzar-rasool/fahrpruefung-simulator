@@ -1,8 +1,20 @@
-# WebGPU renderer: research and a switchable trial
+# WebGPU renderer
+
+## Simulator update, 2026-12-14
+
+The main simulator now selects native WebGPU on supported browsers. Use `?webgpu=0` for the WebGL renderer or `?aa=0` to skip WebGPU multisampling. The active backend appears in the main canvas's `data-renderer` attribute. If WebGPU initialization fails, the original canvas remains available for WebGL. Device loss during a drive still requires a reload.
+
+The scene, mirrors, lighting, sky, rain, windscreen, tyre paths and vegetation use the same GPU device. Material implementations live in `js/render/gpu-*.js`. The two backends have different shaders. The native renderer caps pixel ratio at 1.5, uses a 2048-square sun shadow map, and enables multisampling at display ratios up to 1.5. The WebGL path uses a 4096-square shadow map and a pixel ratio cap of 2. Compare screenshots as well as timings.
+
+A local headless Chrome run at 1280 × 760 held W for 520 animation intervals starting from the museum preview in clear daylight, seed 7. The WebGPU run covered 76.3 metres at 59.7 FPS, compared with 75.3 metres at 60.1 FPS on WebGL with WebGPU hidden. The 95th percentile animation interval was 16.8 ms in both runs. These are short, refresh-limited measurements from one machine. They do not measure uncapped GPU throughput or long drives. Run `npm run build` and `node --test test/e2e/webgpu.test.js` to check both startup paths.
+
+## Original trial, 2026-12-09
+
+The earlier generated-town results below describe the previous prototype. Its recommendation has been superseded for the main simulator.
 
 Researched and measured on 2026-12-09 with three.js 0.187.0 (r187). The question from the owner: can three's `WebGPURenderer` make Glowlane better and faster?
 
-## Short answer
+### Original recommendation
 
 **No, not now.** For this game, WebGPURenderer is **slower** than the `WebGLRenderer` we use, and a full port is large.
 

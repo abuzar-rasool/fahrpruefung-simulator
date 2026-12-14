@@ -84,13 +84,13 @@ function drive(
 const codes = () => EX.faults.map((f) => f.code);
 const serious = () => EX.faults.filter((f) => f.sev === 3).map((f) => f.code);
 
-test('sign 260 Anlieger frei: going straight on past the called turn gives no fault, and the examiner confirms and goes on', () => {
+test('sign 260 Anlieger frei: going straight on past a restricted road gives no fault, and the examiner confirms and goes on', () => {
   const trap = trapExam('anlieger');
   const said = [];
   EX.onSay = (de) => said.push(de);
   drive(pathThrough(trap, trap.out), 8);
   EX.onSay = null;
-  assert.match(said[0], /^Bitte biegen Sie .* nach (links|rechts) ab\.$/);
+  assert.match(said[0], /geradeaus|nächsten Möglichkeit links/);
   assert.ok(
     said.includes('Richtig, dort ist nur für Anlieger frei. Fahren Sie bitte geradeaus weiter.'),
     said.join(' | '),
@@ -144,13 +144,14 @@ for (const [kind, sign, words] of [
   });
 }
 
-test('the trap call uses the same words as a normal direction and is never joined with the next one', () => {
+test('an examiner never directs the driver into a prohibited turn', () => {
   const trap = trapExam('anlieger');
   drive(pathThrough(trap, trap.out), 8, { to: 60 });
   const n = MAP.nodes[trap.node];
-  const normal = describe(n, MAP.edges[trap.inEdge], trap.edge);
-  assert.equal(EX.said.de, normal[0]);
-  assert.equal(EX.said.en, normal[1]);
+  assert.equal(describe(n, MAP.edges[trap.inEdge], trap.edge), null);
+  assert.doesNotMatch(EX.said.en, /right|Then /);
+  assert.doesNotMatch(EX.said.de, /rechts/);
+  assert.match(EX.said.en, /straight on|next available left turn/);
   assert.doesNotMatch(EX.said.de, /Danach/);
 });
 
@@ -239,7 +240,7 @@ function freeApproaches(gap, drives, approaches) {
   return calls;
 }
 
-test('free driving: the examiner calls a turn into a closed road at about 4 of 10 such junctions', () => {
+test('free driving: about 4 of 10 restricted junctions are scored for sign awareness', () => {
   const calls = freeApproaches(TRAPS.freeGap + 10, 20, 8);
   const share = calls.flat().length / (20 * 8);
   assert.ok(share > 0.25 && share < 0.55, share.toFixed(2));
@@ -377,10 +378,18 @@ test('a car close behind the learner is no reason to stop in the junction at a s
   const lane = a.e.lane[a.inIdx];
   const path = pathThrough(trap, trap.out);
   const car = mkVeh('car');
-  placeOnLane(car, a.e, a.inIdx, lane.len - 40);
+  placeOnLane(car, a.e, a.inIdx, lane.len - 9);
   car.v = 0;
   navInfo(car);
-  drive(path, 7, { ind: -1, stopAt: path.mouth + 0.5, each: () => TR.veh.includes(car) || TR.veh.push(car) });
+  drive(path, 7, {
+    ind: -1,
+    stopAt: path.mouth + 0.5,
+    each: (s, stood) => {
+      if (stood && !TR.veh.includes(car)) TR.veh.push(car);
+    },
+  });
+  assert.ok(TR.veh.includes(car));
+  assert.equal(EX.crash, null);
   assert.ok(codes().includes('trapstop'), codes().join(','));
 });
 

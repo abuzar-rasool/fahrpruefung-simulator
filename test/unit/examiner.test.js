@@ -414,19 +414,60 @@ test('the examiner repeats a turn once near the junction unless the correct indi
   }
 });
 
-test('two close turns share a bilingual instruction that lasts until the second turn', () => {
+test('two close turns are announced separately as the driver reaches each approach', () => {
   exam();
   const second = { node: 'K23', out: 'h23' };
   EX.plan = [{ node: 'K22', out: 'v22' }, second];
   EX.dist = 10;
   approach('K22', 'h12', 90, 30);
   const call = EX.said;
-  assert.match(call.en, /\. Then .*turn /);
-  assert.match(call.de, /\. Danach biegen Sie/);
-  assert.equal(call.until, second);
+  assert.match(call.en, /turn /);
+  assert.doesNotMatch(call.en, /Then |second road/);
+  assert.doesNotMatch(call.de, /Danach |zweite Straße/);
+  assert.equal(call.until, EX.plan[0]);
+  assert.ok(!second.said);
   approach('K23', 'v22', 65, 30);
   assert.equal(EX.plan[0], second);
-  assert.equal(EX.said, call);
+  assert.notEqual(EX.said, call);
+  assert.equal(EX.said.until, second);
+  assert.match(EX.said.en, /turn /);
+  assert.doesNotMatch(EX.said.en, /Then |second road/);
+});
+
+test('a prohibited earlier turn is skipped, a legal one must be passed before calling the next one', () => {
+  for (const restricted of [true, false]) {
+    exam(1);
+    const earlier = MAP.nodes.K22.connMap.h12.find((c) => c.turn === 'left' && !c.bike);
+    earlier.closed = restricted;
+    if (restricted) earlier.closure = { kind: 'turnban' };
+    const second = { node: 'K32', out: 'v31' };
+    EX.plan = [{ node: 'K22', out: 'h22' }, second];
+    EX.dist = 10;
+    approach('K22', 'h12', 12, 50);
+    if (restricted) {
+      assert.equal(EX.said.en, 'Take the next available left turn.');
+      assert.equal(EX.said.de, 'Bitte biegen Sie bei der nächsten Möglichkeit links ab.');
+      assert.equal(EX.said.until, second);
+      assert.equal(EX.plan[0].out, 'h22');
+    } else {
+      assert.ok(!second.said);
+      assert.equal(EX.said, null);
+      approach('K32', 'h22', 70, 50);
+      assert.match(EX.said.en, /turn left/i);
+    }
+  }
+});
+
+test('the examiner allows six seconds before a long turn pocket opens', () => {
+  exam(1);
+  const approachLane = MAP.edges.h02.tl[0];
+  approachLane.len = 56;
+  approachLane.taper = 24;
+  EX.plan = [{ node: 'K12', out: 'v11' }];
+  EX.dist = 10;
+  approach('K12', 'h02', 121, 30);
+  assert.ok(EX.P.apDist > 120);
+  assert.match(EX.said.en, /turn left/i);
 });
 
 test('leaving the Autobahn gives the homeward turn as soon as the exit ramp is reached', () => {
@@ -484,4 +525,43 @@ test('an emergency vehicle that pulls in just ahead is not "following too closel
   EX.faults.length = 0;
   for (let i = 0; i < Math.round(3 / DT); i++) exStep(DT);
   assert.ok(!codes().some((c) => c.startsWith('follow')), codes().join(','));
+});
+
+test('exam switches to an open exit before repeating an unreachable turn, with no lane coaching', () => {
+  exam(1);
+  const old = SIM.help;
+  try {
+    SIM.help = false;
+    EX.plan = [
+      { node: 'K12', out: 'v11' },
+      { node: 'K11', out: 'h11' },
+    ];
+    EX.dist = 10;
+    approach('K12', 'h02', 90, 40);
+    assert.match(EX.said.en, /turn left/i);
+    EX.t += 6;
+    approach('K12', 'h02', 27, 40);
+    assert.equal(EX.plan[0].out, 'h12');
+    assert.match(EX.said.en, /straight on/i);
+    assert.doesNotMatch(EX.said.en, /lane|late/i);
+    assert.equal(EX.said.icon, '');
+    assert.equal(EX.said.until, EX.plan[0]);
+    const call = EX.said;
+    approach('K12', 'h02', 12, 20);
+    assert.equal(EX.said, call);
+    assert.equal(EX.wrongTurns, 0);
+    assert.equal(EX.plan.at(-1).out, 'h11');
+  } finally {
+    SIM.help = old;
+  }
+});
+
+test('exam reroute rejects a closed straight exit even when starting inside the solid line', () => {
+  exam(1);
+  MAP.nodes.K12.connMap.h02.find((q) => q.turn === 'straight').closed = true;
+  EX.plan = [{ node: 'K12', out: 'v11' }];
+  EX.dist = 10;
+  approach('K12', 'h02', 14, 20);
+  assert.equal(EX.plan[0].out, 'v12');
+  assert.match(EX.said.en, /turn right/i);
 });

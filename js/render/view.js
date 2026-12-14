@@ -1,11 +1,17 @@
+import { mirrorBatches } from './mirror-batches.js';
+import { surfacesReady } from './surfaces.js';
+import { makeLaneGuide } from './lane-guide.js';
+import { mirrorStrip } from './mirror-strip.js';
+import { frameBudget, trafficVisibility } from './visibility.js';
 import * as THREE from 'three';
+import { loadCrowd, warmCrowd } from './crowd.js';
 import { CLEAR_DAY, illuminanceToScene, skyOutput } from './light.js';
 import { TAU, mulberry32, smooth01 } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { TR } from '../sim/traffic.js';
-import { W3, buildWorld, updateSignals, vehInit, vehSync } from './world.js';
+import { W3, VR, buildWorld, updateSignals, vehInit, vehSync } from './world.js';
 import { sceneryBake, sceneryUpdate } from './scenery.js';
-import { envCityPatch, envFrame, envInit, envMirror } from './env.js';
+import { envCityPatch, envFrame, envInit, envMirror, envStreamLamps } from './env.js';
 import { heightAt } from '../core/levels.js';
 import { roadProfiles, junctionHeight } from './road-height.js';
 import { MAP, cityGraphUrl, locate, realTown } from '../core/map.js';
@@ -29,15 +35,61 @@ import { ATTRACT, attractCamera, attractCar, attractStart, attractStop } from '.
 
 export { ATTRACT, attractJump } from './attract.js';
 
+let crowdReady;
 export let renderer;
 export let scene;
 export let camera;
 export let carGroup;
 export let cockpit;
-export function init3D() {
-  renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true });
-  renderer.domElement.addEventListener('webglcontextlost', () => busEmit('webglLost'));
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+let laneGuide;
+let native = false;
+async function createRenderer() {
+  const canvas = $('view');
+  const query = new URLSearchParams(location.search);
+  if (query.get('webgpu') !== '0' && query.get('gpu') !== 'webgl' && Reflect.get(navigator, 'gpu')) {
+    const target = canvas.cloneNode(false);
+    let gpu;
+    try {
+      const [{ WebGPURenderer }, env, trees, surfaces, cockpitNodes] = await Promise.all([
+        import('three/webgpu'),
+        import('./gpu-env.js'),
+        import('./gpu-trees.js'),
+        import('./gpu-surfaces.js'),
+        import('./gpu-cockpit.js'),
+      ]);
+      gpu = new WebGPURenderer({
+        canvas: target,
+        antialias: query.get('aa') !== '0',
+        alpha: false,
+      });
+      await gpu.init();
+      if (!gpu.backend.isWebGPUBackend) throw new Error('No WebGPU device');
+      gpu.gpuEnv = env;
+      gpu.gpuSurfaces = { ...surfaces };
+      gpu.capabilities = gpu.backend.capabilities;
+      gpu.cockpitNodes = cockpitNodes;
+      const deviceLost = gpu.onDeviceLost.bind(gpu);
+      gpu.onDeviceLost = (info) => {
+        deviceLost(info);
+        busEmit('webglLost');
+      };
+      trees.enableTreeNodes();
+      target.dataset.renderer = 'webgpu';
+      canvas.replaceWith(target);
+      native = true;
+      return gpu;
+    } catch (err) {
+      gpu?.dispose();
+      console.warn('WebGPU unavailable', err);
+    }
+  }
+  canvas.dataset.renderer = 'webgl';
+  canvas.addEventListener('webglcontextlost', () => busEmit('webglLost'));
+  return new THREE.WebGLRenderer({ canvas, antialias: true });
+}
+export async function init3D() {
+  renderer = await createRenderer();
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, native ? 1.5 : 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -49,6 +101,7 @@ export function init3D() {
     renderer.toneMappingExposure = CLEAR_DAY.exp;
   }
   scene = new THREE.Scene();
+  laneGuide = makeLaneGuide(scene, renderer);
   scene.background = new THREE.Color(0xcfe2f0);
   scene.fog = new THREE.Fog(0xcfe2f0, 260, 1300);
   scene.add(
@@ -60,7 +113,9 @@ export function init3D() {
     ? new THREE.DirectionalLight(CLEAR_DAY.sunC, illuminanceToScene(CLEAR_DAY.sunLux))
     : new THREE.DirectionalLight(0xfff1dc, illuminanceToScene(60000));
   sun.castShadow = true;
-  sun.shadow.mapSize.set(4096, 4096);
+  const shadowSize = native ? 2048 : 4096;
+  sun.shadow.mapSize.set(shadowSize, shadowSize);
+  if (native) sun.shadow.autoUpdate = false;
   const sc = sun.shadow.camera;
   sc.left = sc.bottom = -80;
   sc.right = sc.top = 80;
@@ -76,16 +131,18 @@ export function init3D() {
   SIM.sun = sun;
   SIM.sky = new THREE.Mesh(
     new THREE.SphereGeometry(1420, 24, 12),
-    new THREE.ShaderMaterial({
-      side: THREE.BackSide,
-      depthWrite: false,
-      fog: false,
-      vertexShader:
-        'varying vec3 d; void main(){ d = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `varying vec3 d; void main(){ vec3 n = normalize(d); float h = clamp(n.y, 0.0, 1.0); vec3 c = mix(vec3(0.812, 0.886, 0.941), vec3(0.27, 0.52, 0.86), pow(h, 0.5)); float s = max(dot(n, normalize(vec3(-0.5, 0.62, 0.35))), 0.0); c += vec3(1.0, 0.93, 0.78) * (pow(s, 700.0) * 2.0 + pow(s, 24.0) * 0.22);
+    native
+      ? new THREE.MeshBasicMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, color: 0x91b3da })
+      : new THREE.ShaderMaterial({
+          side: THREE.BackSide,
+          depthWrite: false,
+          fog: false,
+          vertexShader:
+            'varying vec3 d; void main(){ d = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+          fragmentShader: `varying vec3 d; void main(){ vec3 n = normalize(d); float h = clamp(n.y, 0.0, 1.0); vec3 c = mix(vec3(0.812, 0.886, 0.941), vec3(0.27, 0.52, 0.86), pow(h, 0.5)); float s = max(dot(n, normalize(vec3(-0.5, 0.62, 0.35))), 0.0); c += vec3(1.0, 0.93, 0.78) * (pow(s, 700.0) * 2.0 + pow(s, 24.0) * 0.22);
            ${skyOutput}
          }`,
-    }),
+        }),
   );
   {
     const hp = [];
@@ -166,7 +223,8 @@ export function init3D() {
     }
   }
   buildWorld(scene);
-  vehInit(scene);
+  vehInit(scene, envCityPatch, false, renderer.gpuEnv);
+  if (MAP.info?.city) crowdReady = loadCrowd(scene, envCityPatch);
   carGroup = new THREE.Group();
   scene.add(carGroup);
   cockpit = buildCockpit(carGroup, renderer);
@@ -200,10 +258,12 @@ export function init3D() {
   camera.rotation.order = 'YXZ';
   camera.layers.enable(1);
   carGroup.add(camera);
+  cockpit.strip = mirrorStrip(camera, cockpit.mirrors, renderer);
   sceneryBake(renderer);
   const size = () => {
     renderer.setSize(window.innerWidth, window.innerHeight, false);
     camera.aspect = window.innerWidth / window.innerHeight;
+    cockpit.strip.resize(window.innerWidth, window.innerHeight);
     camera.updateProjectionMatrix();
   };
   window.addEventListener('resize', size);
@@ -231,7 +291,7 @@ function lightShadowTarget(light) {
 }
 
 function cityStream() {
-  lightShadowTarget(SIM.sun);
+  if (!native) lightShadowTarget(SIM.sun);
   const big = scene.children.filter((o) => {
     if (!o.isMesh || o.isInstancedMesh || o === SIM.sky || o.material.isShaderMaterial) return false;
     if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
@@ -247,8 +307,10 @@ function cityStream() {
     roads: mapRoads(MAP),
     skipRoads: true,
     worldLamps: W3.lamps || [],
+    poles: W3.cityPoles,
     look: LOOKS[MAP.style] || LOOKS.vorstadt,
     patch: envCityPatch,
+    setLamps: envStreamLamps,
   });
   streamAdopt(big);
   if (W3.sigGroup) {
@@ -263,7 +325,7 @@ export async function cityReady(limit = 90000, near = false) {
   const t0 = performance.now();
   while (performance.now() - t0 < limit) {
     streamUpdate(camera.parent ? cameraAt() : camera, 0, 8, 2e7);
-    if (streamIdle(near ? STREAM_RANGE.mirror : undefined)) return true;
+    if (streamIdle(near ? STREAM_RANGE.detail : undefined) && !STREAM.trees?.next) return true;
     await new Promise((r) => setTimeout(r, 25));
   }
   return false;
@@ -309,6 +371,18 @@ function programsReady(materials, onReady) {
   });
 }
 export async function warmUp(onStep) {
+  const tiles = cityReady(90000, true);
+  await Promise.all([VR.fleetReady, crowdReady]);
+  if (native) {
+    await Promise.all([tiles, surfacesReady()]);
+    onStep(1, 3);
+    await renderer.compileAsync(scene, camera);
+    onStep(2, 3);
+    SIM.sun.shadow.needsUpdate = true;
+    render(SIM.state === 'street');
+    onStep(3, 3);
+    return;
+  }
   const main = renderer.compile(scene, camera);
   const count = main.size;
   const total = count * 3;
@@ -320,10 +394,30 @@ export async function warmUp(onStep) {
     renderer.setRenderTarget(null);
     await programsReady(mirror, (ready) => onStep(count + ready, total));
   }
-  await cityReady(90000, true);
-  render();
+  await tiles;
+  await surfacesReady();
+  if (MAP.info?.city) {
+    warmCrowd(() => {
+      try {
+        if (mirrorView) {
+          renderer.setRenderTarget(mirrorView.rt);
+          renderer.render(scene, mirrorView.cam);
+          renderer.setRenderTarget(null);
+        }
+        renderer.setScissor(0, 0, 1, 1);
+        renderer.setScissorTest(true);
+        renderer.render(scene, camera);
+      } finally {
+        renderer.setRenderTarget(null);
+        renderer.setScissorTest(false);
+        renderer.shadowMap.needsUpdate = true;
+      }
+    });
+  }
+  render(SIM.state === 'street');
   onStep(total, total);
 }
+const drawMirror = mirrorBatches();
 const mirrorFrustum = new THREE.Frustum();
 const localViewProjection = new THREE.Matrix4();
 
@@ -353,7 +447,7 @@ function driverCamera() {
     CAR.eye[2] - (lean ? HT.leanX : 0) + sR * 0.55 - sL * 0.04,
   );
   {
-    const f = o.fov + sR * 22 + sL * 10;
+    const f = o.fov + sR * 12 + sL * 7;
     if (Math.abs(camera.fov - f) > 0.01) {
       camera.fov = f;
       camera.updateProjectionMatrix();
@@ -392,7 +486,7 @@ function centreOn(fx, fz) {
       sn.u = new THREE.Vector3(0, 1, 0).cross(D).normalize();
       sn.v = D.clone().cross(sn.u).normalize();
     }
-    const tex = 160 / 4096;
+    const tex = 160 / SIM.sun.shadow.mapSize.x;
     const a = Math.round((fx * sn.u.x + fz * sn.u.z) / tex) * tex;
     const b = Math.round((fx * sn.v.x + fz * sn.v.z) / tex) * tex;
     const c = fx * D.x + fz * D.z;
@@ -404,15 +498,23 @@ function centreOn(fx, fz) {
   }
 }
 function shadowDue() {
-  const every = SIM.shadowEvery ?? 1;
+  const every = MAP.info?.city && SIM.state === 'drive' && SIM.shadowEvery === 1 ? 2 : (SIM.shadowEvery ?? 1);
   return every > 0 && SIM.frame % every === 0;
 }
 const SIGNAL_MARGIN = 200;
 const CAMERA_AT = new THREE.Vector3();
-export function render() {
+const resolution = frameBudget();
+const trafficView = trafficVisibility();
+export function render(street = false) {
+  if (MAP.info?.city && !document.hidden && (street || SIM.state === 'drive')) {
+    const ratio = renderer.getPixelRatio();
+    const next = resolution(performance.now(), ratio, Math.min(window.devicePixelRatio || 1, native ? 1.5 : 2));
+    if (next !== ratio) renderer.setPixelRatio(next);
+  }
   placePlayer();
-  const attract = attractMode(performance.now());
-  if (attract) centreOn(ATTRACT.focus.x, ATTRACT.focus.z);
+  const attract = street || attractMode(performance.now());
+  if (street) centreOn(camera.position.x, camera.position.z);
+  else if (attract) centreOn(ATTRACT.focus.x, ATTRACT.focus.z);
   else {
     driverCamera();
     centreOn(P.x, P.z);
@@ -420,31 +522,39 @@ export function render() {
   if (STREAM.on) streamUpdate(camera, 0);
   if (!attract && SIM.frame % 3 === 0) dashDraw(cockpit.dash, (TR.time * 1.5) % 1 < 0.5);
   updateSignals(TR.time, camera.getWorldPosition(CAMERA_AT), camera.far + SIGNAL_MARGIN);
-  vehSync(TR.time);
-  if (attract) attractCar();
+  const visible = MAP.info?.city && (!attract || street) ? trafficView(camera, street ? null : cockpit.mirrors) : null;
+  vehSync(TR.time, street ? camera.position : P, visible, attract && !street ? attractCar() : null);
   envFrame();
   carGroup.visible = !attract;
+  laneGuide(!attract);
   SIM.frame++;
   if (attract) {
-    renderer.shadowMap.needsUpdate = shadowDue();
+    (native ? SIM.sun.shadow : renderer.shadowMap).needsUpdate = shadowDue();
     renderer.setRenderTarget(null);
     renderer.render(scene, camera);
     return;
   }
   camera.updateMatrix();
   localViewProjection.copy(camera.matrix).invert().premultiply(camera.projectionMatrix);
-  mirrorFrustum.setFromProjectionMatrix(localViewProjection);
+  mirrorFrustum.setFromProjectionMatrix(localViewProjection, camera.coordinateSystem);
   envMirror(true);
+  const checking = P.lookKey === 'mirror' && SIM.state === 'drive';
+  const opening = cockpit.strip.show(checking);
+  const active = checking ? cockpit.mirrors : cockpit.mirrors.filter((m) => mirrorFrustum.intersectsSphere(m.bounds));
+  const refresh = active[SIM.frame % active.length];
   for (const [i, m] of cockpit.mirrors.entries()) {
-    const visible = mirrorFrustum.intersectsSphere(m.bounds);
-    if (visible && (!m.inView || i === 0 || i === 1 + (SIM.frame & 1) || P.lookAt === m.key)) {
+    const visible = active.includes(m);
+    const due = MAP.info?.city ? refresh === m : i === 0 || i === 1 + (SIM.frame & 1);
+    if (visible && (opening || !m.inView || due || P.lookAt === m.key)) {
       renderer.setRenderTarget(m.rt);
-      renderer.render(scene, m.cam);
+      if (MAP.info?.city && STREAM.on && VR.tr)
+        drawMirror(m.cam, VR.list, STREAM.trees.T, () => renderer.render(scene, m.cam));
+      else renderer.render(scene, m.cam);
     }
     m.inView = visible;
   }
   envMirror(false);
-  renderer.shadowMap.needsUpdate = shadowDue();
+  (native ? SIM.sun.shadow : renderer.shadowMap).needsUpdate = shadowDue();
   renderer.setRenderTarget(null);
   renderer.render(scene, camera);
 }

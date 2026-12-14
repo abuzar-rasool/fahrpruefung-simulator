@@ -53,7 +53,7 @@ test('analytics: pause, instructions, tips, report, intro, settings and town sty
 });
 
 test('analytics: WebGL context loss is reported', ONE_TEST, async () => {
-  const g = await game('yes');
+  const g = await game('yes', '?nointro&seed=7&webgpu=0');
   await g.page.evaluate(() => {
     startDrive('exam');
     const ext = renderer.getContext().getExtension('WEBGL_lose_context');
