@@ -597,6 +597,71 @@ export const SHOPS = [
   ['Pizzeria', '#2f7a3d', '#ffffff'],
 ];
 
+const fasciaStyles = new Map([
+  ['fielmann', ['#212424', '#fafafa', 'Fielmann', '36px Arial']],
+  ['schwanen apotheke am markt', ['#eeede6', '#444953', 'SCHWANEN APOTHEKE', '32px Arial']],
+  ['dm', ['#f6f5ee', '#172d6b', 'dm', 'italic bold 46px Arial']],
+  ['rewe', ['#bd1926', '#ffffff', 'REWE', 'bold 46px Arial']],
+  ['kfc', ['#ae2131', '#ffffff', 'KFC', 'italic bold 44px Georgia']],
+  ['pizza hut', ['#292323', '#fff4e8', 'Pizza Hut', 'italic bold 38px Georgia']],
+  ['o2', ['#10336f', '#ffffff', 'O₂', '44px Arial']],
+  ['woolworth', ['#b31a2b', '#ffffff', 'WOOLWORTH', 'bold 36px Arial']],
+  ['tedi', ['#144677', '#f9d126', 'TEDi', 'bold 42px Arial']],
+]);
+
+export function storefrontSigns(labels) {
+  const c = document.createElement('canvas');
+  c.width = 448;
+  c.height = 64 * labels.length;
+  const g = c.getContext('2d');
+  const colours = [
+    ['#184c46', '#fff2ce'],
+    ['#28364a', '#f6e1ba'],
+    ['#762f2a', '#fff6df'],
+    ['#f3e8cd', '#342722'],
+    ['#343137', '#f5eee1'],
+    ['#193f5f', '#ffffff'],
+  ];
+  labels.forEach(([name, kind], i) => {
+    const y = i * 64;
+    let key = 0;
+    for (const ch of name) key = (key * 31 + ch.charCodeAt(0)) >>> 0;
+    const style = fasciaStyles.get(name.toLowerCase());
+    const [bg, ink] = style || SHOPS[kind]?.slice(1) || colours[key % colours.length];
+    g.fillStyle = bg;
+    g.fillRect(0, y, c.width, 64);
+    g.fillStyle = ink;
+    if (style) {
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.font = style[3];
+      g.fillText(style[2], 224, y + 34, 402);
+      return;
+    }
+    g.globalAlpha = 0.6;
+    g.fillRect(16, y + 7, 416, 1);
+    g.fillRect(16, y + 56, 416, 1);
+    g.globalAlpha = 1;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    const font = key % 3 === 0 ? 'Georgia' : 'Arial';
+    g.font = 'bold 38px ' + font;
+    if (g.measureText(name).width > 550 && name.includes(' ')) {
+      const middle = name.length / 2;
+      const split = [...name.matchAll(/ /g)]
+        .map((m) => m.index)
+        .sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle))[0];
+      g.font = 'bold 22px ' + font;
+      g.fillText(name.slice(0, split), 224, y + 22, 402);
+      g.fillText(name.slice(split + 1), 224, y + 44, 402);
+    } else g.fillText(name, 224, y + 34, 402);
+  });
+  const t = new THREE.CanvasTexture(c);
+  t.anisotropy = 8;
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 export function shopSigns() {
   const c = document.createElement('canvas');
   c.width = 512;
@@ -941,4 +1006,111 @@ export function signTexture(text) {
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
   return t;
+}
+
+export function displayWindows(base, glow) {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 2560;
+  const g = c.getContext('2d');
+  g.scale(2, 2);
+  const rect = (colour, x, y, w, h) => {
+    g.fillStyle = colour;
+    g.fillRect(x, y, w, h);
+  };
+  const oval = (colour, x, y, w, h) => {
+    g.fillStyle = colour;
+    g.beginPath();
+    g.ellipse(x, y, w, h, 0, 0, TAU);
+    g.fill();
+  };
+  const rand = mulberry32(278);
+  for (let i = 0; i < 5; i++) {
+    g.save();
+    g.translate(0, (4 - i) * 256);
+    g.drawImage(base.image, 0, 0, 256, 256);
+    if (i === 0 || i === 4 || glow) {
+      g.restore();
+      continue;
+    }
+    g.save();
+    g.beginPath();
+    g.rect(15, 68, 226, 158);
+    g.clip();
+    rect('#1a2328', 15, 68, 226, 158);
+    rect('#55504a', 33, 80, 190, 115);
+    rect('#a79a83', 33, 80, 190, 23);
+    rect('#272724', 33, 102, 190, 6);
+    for (const x of [70, 188]) {
+      rect('#24211d', x, 75, 1, 25);
+      oval('#32281e', x, 102, 12, 6);
+      oval('#ffe8ac', x, 105, 10, 2);
+      const pool = g.createRadialGradient(x, 105, 0, x, 105, 52);
+      pool.addColorStop(0, 'rgba(255,200,112,.4)');
+      pool.addColorStop(1, 'rgba(255,172,78,0)');
+      rect(pool, x - 52, 70, 104, 96);
+    }
+    if (i === 1) {
+      for (const x of [65, 187]) {
+        rect('#2b2724', x - 24, 112, 48, 53);
+        rect('#8c9da1', x - 21, 115, 42, 45);
+        rect('#ded4bd', x - 21, 115, 4, 45);
+        rect('#241f1b', x - 33, 162, 66, 8);
+        rect('#b6aca1', x - 3, 181, 6, 30);
+        oval('#5a5754', x, 210, 17, 3);
+        rect('#191b1d', x - 17, 156, 34, 32);
+        rect('#49332c', x - 14, 159, 28, 21);
+        rect('#161517', x - 9, 148, 18, 8);
+        for (const side of [-1, 1]) rect('#aea9a2', x + side * 20 - 2, 170, 4, 14);
+      }
+    } else if (i === 2) {
+      for (const y of [145, 188, 222]) {
+        rect('#7e583a', 19, y, 217, 7);
+        for (let x = 28; x < 236; x += 22) {
+          rect('#a76646', x - 7, y - 14, 14, 14);
+          rect('#d4936a', x - 9, y - 14, 18, 3);
+          const col = ['#f5d490', '#e57a7b', '#f4e3ce', '#b15173', '#f49d3c'][Math.floor(rand() * 5)];
+          for (let k = 0; k < 22; k++) {
+            const dx = (rand() - 0.5) * 23;
+            const rise = rand() * 15;
+            oval(k % 2 ? '#376039' : '#698245', x + dx, y - 16 - rise, 3, 5);
+            oval(col, x + dx, y - 19 - rise, 1 + rand() * 2, 1 + rand() * 2);
+          }
+        }
+      }
+    } else {
+      for (const y of [143, 171, 199]) {
+        rect('#483228', 37, y, 180, 4);
+        for (let x = 48; x < 218; x += 20) {
+          oval('#aa5624', x, y - 6, 9, 6);
+          oval('#dca15b', x, y - 8, 8, 4);
+          rect('#fcdead', x - 4, y - 10, 2, 4);
+        }
+      }
+      rect('#795132', 27, 204, 202, 25);
+    }
+    const reflection = g.createLinearGradient(0, 68, 0, 226);
+    reflection.addColorStop(0, 'rgba(139,186,222,.54)');
+    reflection.addColorStop(0.55, 'rgba(57,96,132,.18)');
+    reflection.addColorStop(1, 'rgba(17,29,44,.57)');
+    rect(reflection, 15, 68, 226, 158);
+    g.fillStyle = 'rgba(217,235,255,.09)';
+    g.beginPath();
+    g.moveTo(14, 183);
+    g.lineTo(115, 68);
+    g.lineTo(163, 68);
+    g.lineTo(23, 226);
+    g.lineTo(14, 226);
+    g.fill();
+    rect('#20282b', 15, 95, 226, 4);
+    rect('#20282b', 125, 68, 6, 158);
+    rect('#74848a', 126, 68, 1, 158);
+    g.restore();
+    g.restore();
+  }
+  const texture = new THREE.CanvasTexture(c);
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.anisotropy = 8;
+  base.dispose();
+  return texture;
 }

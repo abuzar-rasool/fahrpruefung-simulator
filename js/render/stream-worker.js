@@ -1,3 +1,5 @@
+import { marketFrontages } from '../data/offenbach-frontages.js';
+import { forecourtTrees } from '../data/offenbach-places.js';
 import { decodeBuildingTile } from '../core/tiles.js';
 import { buildingTilesFor, meshTile, roadIndex, tileParts } from './stream-mesh.js';
 
@@ -15,7 +17,12 @@ function load([a, b]) {
           if (!res.ok) throw new Error('building tile ' + key + ': ' + res.status);
           return res.arrayBuffer();
         })
-        .then((buf) => decodeBuildingTile(new Uint8Array(buf))),
+        .then((buf) => {
+          const tile = decodeBuildingTile(new Uint8Array(buf));
+          if (S.forecourtTrees && a === -1 && b === -2 && tile.ground)
+            tile.ground.trees.push(...S.forecourtTrees.flat());
+          return tile;
+        }),
     );
   const hit = S.cache.get(key);
   S.cache.delete(key);
@@ -36,6 +43,11 @@ function buffersOf(result) {
 self.onmessage = async ({ data }) => {
   if (data.type === 'init') {
     S.base = data.base;
+    const bundled = S.base.endsWith('towns/offenbach/v1/');
+    S.frontages = data.frontages ?? (bundled ? marketFrontages : null);
+    S.forecourtTrees = data.forecourtTrees ?? (bundled ? forecourtTrees : null);
+    S.storefronts = data.storefronts;
+    S.detailed = data.detailed;
     S.have = new Set(data.have);
     S.roads = data.roads;
     S.nodes = data.nodes;
@@ -59,8 +71,12 @@ self.onmessage = async ({ data }) => {
       nodes: S.nodes,
       keys: S.index.get(data.i + ',' + data.j),
       detail: data.detail,
+      skipShell: data.skipShell,
       decoded,
       site: S.site,
+      storefronts: S.storefronts,
+      frontages: S.frontages,
+      detailed: S.detailed,
       worldLamps: S.worldLamps,
       skipRoads: S.skipRoads,
       look: S.look.trees != null ? S.look : undefined,

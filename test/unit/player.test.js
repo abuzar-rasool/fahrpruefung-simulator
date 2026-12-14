@@ -397,3 +397,93 @@ test('steering away from the indicated side does not turn the indicator off', ()
   steerTo(0, 0.6);
   assert.equal(P.ind, 1);
 });
+
+test('automatic shifts progressively unload and restore torque', () => {
+  car();
+  let last = 0;
+  let jerk = 0;
+  for (let i = 0; i < 420; i++) {
+    drive(DT, { gas: true });
+    jerk = Math.max(jerk, Math.abs(P.acc - last) / DT);
+    last = P.acc;
+  }
+  assert.ok(P.gearNo > 1);
+  assert.ok(jerk < 24, 'peak jerk ' + jerk);
+});
+test('normal brake eases to a hold and overrides the accelerator', () => {
+  car({ v: 50 / 3.6 });
+  let before = Infinity;
+  for (let i = 0; i < 240; i++) {
+    drive(DT, { gas: true, brake: true });
+    if (P.v < 1.5) {
+      assert.ok(P.brakeDec <= before + 0.01);
+      before = P.brakeDec;
+    }
+  }
+  assert.equal(P.v, 0);
+  assert.equal(P.throttle, 0);
+  assert.ok(P.brakeDec > 0 && P.brakeDec < 1.3);
+});
+
+test('holding W softens the pedal near the sign and keeps accelerating past it without Shift', () => {
+  for (const speedLimit of [10, 30, 50, 70, 100, 130]) {
+    const opt = { ...OPT, speedLimit };
+    car({ v: (speedLimit - 10) / 3.6 });
+    let peak = 0;
+    for (let i = 0; i < 900 && kmh() < speedLimit; i++) {
+      drive(DT, { gas: true }, opt);
+      peak = Math.max(peak, P.throttle);
+      assert.equal(P.brakeIn, 0);
+    }
+    assert.ok(kmh() >= speedLimit, 'stuck below ' + speedLimit);
+    if (speedLimit === 30 || speedLimit === 50) assert.ok(P.throttle < peak * 0.5);
+    const atSign = kmh();
+    drive(2, { gas: true }, opt);
+    assert.ok(kmh() > atSign + 1 && kmh() < atSign + 5, 'speed after passing ' + speedLimit + ' was ' + kmh());
+    assert.equal(P.brakeIn, 0);
+    const after = kmh();
+    drive(1, {}, opt);
+    assert.ok(kmh() < after);
+  }
+});
+
+test('a lower posted limit changes pedal pressure smoothly and leaves braking to the driver', () => {
+  car({ v: 35 / 3.6 });
+  drive(1.5, { gas: true }, { ...OPT, speedLimit: 70 });
+  const pedal = P.throttle;
+  const before = kmh();
+  drive(DT, { gas: true }, { ...OPT, speedLimit: 30 });
+  assert.ok(P.throttle < pedal && P.throttle > pedal - 0.04);
+  drive(1, { gas: true }, { ...OPT, speedLimit: 30 });
+  assert.ok(kmh() > before && P.throttle > 0 && P.throttle < pedal);
+  assert.equal(P.brakeIn, 0);
+  drive(1, { gas: true }, { ...OPT, speedLimit: 70 });
+  assert.ok(P.throttle > 0.4);
+});
+
+test('Shift, analog pedals, reverse and unrestricted roads keep normal throttle response', () => {
+  for (const ctl of [{ gas: true, kick: true }, { pad: { gas: 0.8 } }, { gas: true }]) {
+    const sample = (speedLimit, gear) => {
+      car({ gear });
+      drive(6, ctl, { ...OPT, speedLimit });
+      return P.sv;
+    };
+    const reference = sample(null, 'D');
+    assert.equal(sample(Infinity, 'D'), reference);
+    assert.equal(sample(10, 'R'), sample(null, 'R'));
+    if (ctl.kick || ctl.pad) assert.equal(sample(10, 'D'), reference);
+    else assert.ok(sample(10, 'D') < reference);
+  }
+});
+test('a normal key press brings in power smoothly and braking cuts drive promptly', () => {
+  car();
+  drive(0.2, { gas: true });
+  assert.ok(P.acc < 1 && P.acc > 0);
+  drive(1.8, { gas: true });
+  drive(0.1, { gas: true, brake: true });
+  assert.ok(P.acc < -1.5 && P.driveForce === 0);
+  car({ v: 50 / 3.6 });
+  drive(3, { brake: true });
+  assert.equal(P.v, 0);
+  assert.ok(P.x > 14 && P.x < 16.5);
+});

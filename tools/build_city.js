@@ -28,6 +28,7 @@ import {
   loadSigns,
   signCacheComplete,
 } from './mapillary_signs.js';
+import { cityMarkings } from './city_markings.js';
 import { packSigns, snapCitySigns } from './city_signs.js';
 
 const ROOT = path.join(import.meta.dirname, '..');
@@ -94,13 +95,13 @@ export function projector(lat0, lon0) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let lastCall = 0;
 
-export async function overpassCached(query, file, log = console.log, offset = 0) {
+export async function overpassCached(query, file, log = console.log, offset = 0, servers = SERVERS) {
   if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8'));
   for (let attempt = 0; attempt < 5; attempt++) {
     const wait = lastCall + 2500 - Date.now();
     if (wait > 0) await sleep(wait);
     lastCall = Date.now();
-    const url = SERVERS[(attempt + offset) % SERVERS.length];
+    const url = servers[(attempt + offset) % servers.length];
     try {
       const res = await fetch(url, {
         method: 'POST',
@@ -118,7 +119,7 @@ export async function overpassCached(query, file, log = console.log, offset = 0)
     } catch (err) {
       log(`  ${url}: ${err.message}, retrying`);
     }
-    await sleep(Math.min(120000, 10000 * 2 ** Math.min(attempt, 4)));
+    if (attempt < 4) await sleep(10000 * 2 ** attempt);
   }
   throw new Error('Overpass did not answer');
 }
@@ -1219,6 +1220,7 @@ export function cityOut(town, read, region, net, site, lone = []) {
       return [own(0) ? [i, 0] : null, !f.ow && own(1) ? [i, 1] : null].filter(Boolean);
     }),
     bikes: oriented.flatMap((f, i) => (f.bl && !f.ow ? [i] : [])),
+    markings: cityMarkings(read.ways, oriented),
     turns: oriented.flatMap((f, i) => {
       const nl = f.nl || [1, 1];
       const t = f.tu || [];

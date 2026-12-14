@@ -96,6 +96,10 @@ export function bindOptions() {
   const chk = [
     ['oExFb', 'exFb'],
     ['oVoice', 'voice'],
+    ['oSpatialVoice', 'spatialVoice'],
+    ['oLaneGuide', 'laneGuide'],
+    ['oExamTyrePaths', 'examTyrePaths'],
+    ['oSpeedAssist', 'speedAssist'],
     ['oSound', 'sound'],
     ['oCamView', 'selfView'],
   ];

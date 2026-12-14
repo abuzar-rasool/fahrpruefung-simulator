@@ -1,14 +1,17 @@
+import { fixedFrustum, staticInstanceCells, instanceSource, showProps } from './visibility.js';
 import * as THREE from 'three';
+import { ENV_TEX, blendFacade, finishMasonry, glazing, grainAtStreetLevel } from './surfaces.js';
 import { cityGround, tunnelCuts } from './tunnel-ground.js';
 import { bridgeInstances } from './bridges.js';
 import { GLOW_KINDS } from './lod2mesh.js';
 import { ROAD_COLOURS, STREAM_TILE, graphRoads, roadIndex, signalHeads } from './stream-mesh.js';
 import { PROP_FIELDS, TREE_FIELDS } from './stream-detail.js';
-import { propMaterials, propsLoad } from './props.js';
+import { LAMP_HEADS, propMaterials, propsLoad } from './props.js';
 import { WIND, makeTrees, treeMaterials, treesBake, treesBuild, treesUpdate } from './trees.js';
 import {
   asphaltTexture,
   claddingTile,
+  displayWindows,
   grassTexture,
   hedgeTexture,
   pavingTexture,
@@ -16,6 +19,7 @@ import {
   roofTile,
   shopGlowTile,
   shopSigns,
+  storefrontSigns,
   shopTile,
   signTexture,
   windowGlowTile,
@@ -28,6 +32,7 @@ export const STREAM_RANGE = {
   statics: 500,
   staticsDrop: 700,
   mirrorSignals: 120,
+  mirrorDetail: 78,
   detail: 350,
   build: 450,
   drop: 600,
@@ -84,7 +89,7 @@ function lambert(o) {
   return new THREE.MeshLambertMaterial(Object.assign({ side: THREE.DoubleSide }, o || {}));
 }
 
-function materials(opts) {
+function materials(opts, detailed) {
   const tex = {
     win: windowTile('plain'),
     winS: windowTile('shutter'),
@@ -92,12 +97,19 @@ function materials(opts) {
     shop: shopTile(),
     roof: roofTile(),
   };
+  if (detailed) {
+    for (const k of ['win', 'winS', 'brick']) finishMasonry(tex[k], k === 'brick');
+  }
   const glow = {
     win: windowGlowTile('plain'),
     winS: windowGlowTile('shutter'),
     brick: windowGlowTile('brick'),
     shop: shopGlowTile(),
   };
+  if (detailed) {
+    tex.shop = displayWindows(tex.shop, false);
+    glow.shop = displayWindows(glow.shop, true);
+  }
   const mats = {};
   for (const k of ['win', 'winS', 'brick', 'shop', 'roof']) {
     tex[k].colorSpace = THREE.SRGBColorSpace;
@@ -118,6 +130,7 @@ function materials(opts) {
   mats.wire = lambert({ vertexColors: true, map: wireTexture(), alphaTest: 0.45 });
   mats.hedge = lambert({ vertexColors: true, map: hedgeTexture() });
   const asphT = asphaltTexture();
+  if (detailed) grainAtStreetLevel(mats.plain, asphT);
   const mark = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 };
   mats.asph = lambert({ color: ROAD_COLOURS.asph, map: asphT });
   mats.zone = lambert({ color: ROAD_COLOURS.zone, map: asphT });
@@ -131,10 +144,13 @@ function materials(opts) {
   for (const k of ['asph', 'zone', 'ab']) mats[k].userData.envWet = 1;
   mats.walk.userData.envWet = 0.75;
   for (const m of Object.values(mats)) if (opts.patch) opts.patch(m);
+  if (detailed && opts.patch)
+    glazing([mats.shop, mats.win, mats.winS, mats.brick], opts.renderer?.gpuSurfaces, mats.plain);
+  for (const k of ['win', 'winS', 'brick', 'roof', 'clad']) blendFacade(mats[k], STREAM_RANGE.detail);
   return mats;
 }
 
-function terrain(opts, roads) {
+function terrain(opts, roads, detailed) {
   const grass = grassTexture();
   const size = 3600;
   grass.repeat.set(size / 6.43, size / 6.43);
@@ -159,6 +175,18 @@ function terrain(opts, roads) {
   }
   mesh.receiveShadow = true;
   mesh.userData.tileRepeat = cuts.length ? 0 : 6.43;
+  if (detailed) {
+    const img = new Image();
+    img.onload = () => {
+      const ctx = grass.image.getContext('2d');
+      ctx.globalAlpha = 0.88;
+      ctx.drawImage(img, 0, 0, grass.image.width, grass.image.height);
+      grass.colorSpace = THREE.SRGBColorSpace;
+      grass.needsUpdate = true;
+      mesh.material.color.setRGB(0.46, 0.68, 0.51);
+    };
+    img.src = new URL('../../assets/textures/aerial-grass.webp', import.meta.url).href;
+  }
   if (opts.patch) opts.patch(mesh.material);
   return mesh;
 }
@@ -219,7 +247,8 @@ function bridgeSupports(roads) {
   const groups = bridgeInstances(roads, roadIndex(roads, [], STREAM_TILE), STREAM_TILE);
   const geometry = new THREE.BoxGeometry();
   const transform = new THREE.Object3D();
-  for (const boxes of groups.values()) {
+  if (groups.size) {
+    const boxes = [...groups.values()].flat();
     const mesh = new THREE.InstancedMesh(geometry, STREAM.mats.support, boxes.length);
     const colour = new THREE.Color();
     boxes.forEach(([x, y, z, angle, length, height, width, hex], i) => {
@@ -233,7 +262,7 @@ function bridgeSupports(roads) {
     mesh.name = 'bridgeSupports';
     mesh.receiveShadow = true;
     mesh.castShadow = true;
-    mesh.computeBoundingSphere();
+    STREAM.fixed.push(staticInstanceCells(mesh, STREAM_RANGE.far));
     STREAM.group.add(mesh);
     freeze(mesh);
     STREAM.supports.push(mesh);
@@ -262,13 +291,21 @@ export async function streamInit(scene, opts) {
       return before.apply(this, args);
     };
   }
-  STREAM.mats = materials(opts);
+  const detailed = index.storefronts != null;
+  if (detailed) await ENV_TEX.ready;
+  STREAM.mats = materials(opts, detailed);
+  STREAM.fixed = opts.poles ? [staticInstanceCells(opts.poles, STREAM_RANGE.statics + Math.SQRT2 * STREAM_TILE)] : [];
   bridgeSupports(roads);
   STREAM.props = { geo: propsLoad(), mats: propMaterials() };
-  for (const m of Object.values(STREAM.props.mats)) if (opts.patch) opts.patch(m);
-  STREAM.trees = { T: makeTrees(), dirty: false, at: -1e9, rt: null, count: 0 };
+  for (const m of new Set(Object.values(STREAM.props.mats))) if (opts.patch) opts.patch(m);
+  STREAM.trees = { T: makeTrees(detailed), dirty: false, at: -1e9, rt: null, count: 0 };
+  if (detailed && opts.patch) {
+    const group = STREAM.group;
+    const trees = STREAM.trees.T;
+    import('./close-detail.js').then(({ treeDetail }) => treeDetail(group, trees, opts.patch));
+  }
   for (const m of Object.values(treeMaterials(STREAM.trees.T))) if (opts.patch) opts.patch(m);
-  STREAM.terrain = terrain(opts, roads);
+  STREAM.terrain = terrain(opts, roads, detailed);
   STREAM.group.add(STREAM.terrain);
   STREAM.heads = opts.skipRoads ? [] : signalHeads(roads, nodes);
   STREAM.signals = signalMeshes(STREAM.heads);
@@ -284,6 +321,10 @@ export async function streamInit(scene, opts) {
     type: 'init',
     base: new URL(base, location.href).href,
     have,
+    storefronts: index.storefronts,
+    frontages: index.frontages,
+    forecourtTrees: index.forecourtTrees,
+    detailed,
     roads,
     nodes,
     look: opts.look || {},
@@ -291,7 +332,8 @@ export async function streamInit(scene, opts) {
     worldLamps: opts.worldLamps || null,
     skipRoads: !!opts.skipRoads,
   });
-  if (opts.renderer && opts.camera) precompile(opts.renderer, scene, opts.camera, opts.shadows || []);
+  if (opts.renderer && !opts.renderer.isWebGPURenderer && opts.camera)
+    precompile(opts.renderer, scene, opts.camera, opts.shadows || []);
   STREAM.on = true;
   return { roads: roads.length, nodes: nodes.length, signals: STREAM.heads.length };
 }
@@ -339,10 +381,12 @@ export function streamAdopt(meshes) {
       }
       for (const v of used) remap[v] = -1;
       part.setIndex(new THREE.BufferAttribute(used.length > 65535 ? index : new Uint16Array(index), 1));
-      part.computeBoundingSphere();
+      part.computeBoundingBox();
+      part.boundingSphere = part.boundingBox.getBoundingSphere(new THREE.Sphere());
       part.userData.bytes = geometryBytes(part);
       STREAM.stats.staticBytes = (STREAM.stats.staticBytes || 0) + part.userData.bytes;
       const mesh = new THREE.Mesh(part, m.material);
+      fixedFrustum(mesh, part.boundingBox);
       mesh.castShadow = m.castShadow;
       mesh.receiveShadow = m.receiveShadow;
       mesh.layers.set(STREAM_LAYER.far);
@@ -351,6 +395,7 @@ export function streamAdopt(meshes) {
       mesh.userData = m.userData;
       mesh.matrixAutoUpdate = false;
       staticGroup(key, m.parent).add(mesh);
+      STREAM.statics.get(key).roads.push(mesh);
       made++;
     }
     m.parent.remove(m);
@@ -372,7 +417,7 @@ function precompile(renderer, scene, camera, lights) {
     if (coloured) mesh.setColorAt(0, new THREE.Color(1, 1, 1));
     return mesh;
   };
-  const instanced = Object.values(STREAM.props.mats).map((m) => instance(m, true));
+  const instanced = [...new Set(Object.values(STREAM.props.mats))].map((m) => instance(m, true));
   if (STREAM.supports.length) instanced.push(instance(STREAM.mats.support, true));
   const { leaf, wood } = treeMaterials(STREAM.trees.T);
   const trees = [instance(leaf, true), instance(wood, false)];
@@ -463,7 +508,7 @@ function staticGroup(key, parent) {
     const group = new THREE.Group();
     group.name = 'static_' + key;
     parent.add(group);
-    STREAM.statics.set(key, { i, j, group });
+    STREAM.statics.set(key, { i, j, group, roads: [] });
   }
   return STREAM.statics.get(key).group;
 }
@@ -471,9 +516,9 @@ function staticGroup(key, parent) {
 const UPLOAD = { target: null, flat: null, cam: null };
 
 function upload(renderer, meshes) {
-  if (!renderer || !meshes.length) return;
+  if (!renderer || renderer.isWebGPURenderer || !meshes.length) return;
   if (!UPLOAD.target) {
-    UPLOAD.target = new THREE.WebGLRenderTarget(1, 1);
+    UPLOAD.target = new THREE.RenderTarget(1, 1);
     UPLOAD.flat = new THREE.MeshBasicMaterial();
     UPLOAD.cam = new THREE.OrthographicCamera();
   }
@@ -539,8 +584,16 @@ function geometryOf(m, ox, oz) {
   g.setAttribute('normal', new THREE.BufferAttribute(m.nrm, packed ? 4 : 3, packed));
   if (m.uv) g.setAttribute('uv', new THREE.BufferAttribute(m.uv, 2));
   if (m.col) {
-    const col = new THREE.BufferAttribute(m.col, m.col instanceof Uint16Array ? 4 : 3);
-    if (m.col instanceof Uint16Array) col.isFloat16BufferAttribute = true;
+    const half = m.col instanceof Uint16Array;
+    const native = half && STREAM.opts.renderer?.isWebGPURenderer;
+    const Half = Reflect.get(globalThis, 'Float16Array');
+    const values = native
+      ? Half
+        ? new Half(m.col.buffer, m.col.byteOffset, m.col.length)
+        : Float32Array.from(m.col, THREE.DataUtils.fromHalfFloat)
+      : m.col;
+    const col = new THREE.BufferAttribute(values, half ? 4 : 3);
+    if (half && !native) col.isFloat16BufferAttribute = true;
     g.setAttribute('color', col);
   }
   if (m.seed) g.setAttribute('envSeed', new THREE.BufferAttribute(m.seed, 1));
@@ -549,6 +602,11 @@ function geometryOf(m, ox, oz) {
   g.userData.bytes = geometryBytes(g);
   release(g);
   const mesh = new THREE.Mesh(g, STREAM.mats[m.mat]);
+  if (m.bounds)
+    fixedFrustum(
+      mesh,
+      new THREE.Box3(new THREE.Vector3().fromArray(m.bounds), new THREE.Vector3().fromArray(m.bounds, 3)),
+    );
   mesh.position.set(ox, 0, oz);
   mesh.matrixAutoUpdate = false;
   mesh.updateMatrix();
@@ -573,6 +631,15 @@ function place(key, result) {
     tile.detail = new THREE.Group();
     for (const m of result.meshes) {
       const mesh = geometryOf(m, result.ox, result.oz);
+      if (m.labels?.length) {
+        const map = storefrontSigns(m.labels);
+        const mat = lambert({ vertexColors: true, map });
+        mat.userData.envWin = 'sign';
+        mat.userData.envWinMap = map;
+        if (STREAM.opts.patch) STREAM.opts.patch(mat);
+        mesh.material = mat;
+        mesh.userData.storefronts = true;
+      }
       mesh.castShadow = m.shadow;
       mesh.receiveShadow = true;
       mesh.layers.set(STREAM_LAYER.detail);
@@ -585,7 +652,7 @@ function place(key, result) {
     if (tile.trees) STREAM.trees.dirty = true;
     tile.detail.visible = false;
     upload(STREAM.opts.renderer, tile.detail.children);
-    tile.tris += result.tris;
+    tile.tris = result.tris;
     STREAM.group.add(tile.detail);
     freeze(tile.detail);
   }
@@ -610,12 +677,20 @@ function dropPart(tile, part) {
   const obj = tile[part];
   if (!obj) return;
   obj.traverse((o) => {
+    if (o.userData.storefronts) {
+      o.material.map.dispose();
+      o.material.dispose();
+    }
     if (o.geometry) {
-      STREAM.stats.bytes -= geometryBytes(o.geometry);
+      const bytes = geometryBytes(o.geometry);
+      STREAM.stats.bytes -= bytes;
+      tile.bytes -= bytes;
       o.geometry.dispose();
     }
   });
   STREAM.group.remove(obj);
+  if (part === 'detail') tile.tris = 0;
+  else tile.shellTris = 0;
   tile[part] = null;
 }
 
@@ -625,7 +700,7 @@ function request(tile, detail) {
   STREAM.jobs.set(id, { key: tile.key });
   STREAM.busy[k]++;
   tile.pending = true;
-  STREAM.workers[k].postMessage({ type: 'tile', id, i: tile.i, j: tile.j, detail });
+  STREAM.workers[k].postMessage({ type: 'tile', id, i: tile.i, j: tile.j, detail, skipShell: tile.hasShell });
 }
 
 export function streamUpdate(camera, dt, budgetMs = 2, budgetBytes = 3e6) {
@@ -635,9 +710,68 @@ export function streamUpdate(camera, dt, budgetMs = 2, budgetBytes = 3e6) {
   STREAM.stats.updateMs = performance.now() - t0;
 }
 
+const cityViews = [];
+const projection = new THREE.Matrix4();
+const worldEye = new THREE.Vector3();
+function selectFixed(camera, eye) {
+  let n = 0;
+  const add = (cam) => {
+    cam.updateWorldMatrix(true, false);
+    const view = (cityViews[n++] ??= new THREE.Frustum());
+    view.setFromProjectionMatrix(
+      projection.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse),
+      cam.coordinateSystem,
+    );
+  };
+  add(camera);
+  for (const cam of STREAM.opts.mirrors || []) add(cam);
+  cityViews.length = n;
+  for (const select of STREAM.fixed) select(eye, cityViews);
+}
+const ahead = new THREE.Vector3();
+export function showTileDetail(distance, wasVisible) {
+  const threshold = STREAM_RANGE.detail + (wasVisible ? 48 : 0);
+  return distance < threshold;
+}
+export function updateTileLayers(tile, statics = null) {
+  const { detail, shell, d } = tile;
+  const near = !!detail && showTileDetail(d, detail.visible);
+  const mirrored = near && d < STREAM_RANGE.mirrorDetail + (detail.userData.mirrored ? 24 : 0);
+  if (detail) {
+    detail.visible = near;
+    if (!!detail.userData.mirrored !== mirrored) {
+      detail.userData.mirrored = mirrored;
+      for (const mesh of detail.children) {
+        if (mirrored) mesh.layers.enable(STREAM_LAYER.mirror);
+        else mesh.layers.disable(STREAM_LAYER.mirror);
+      }
+    }
+  }
+  if (statics && !!statics.mirroredRoads !== mirrored) {
+    statics.mirroredRoads = mirrored;
+    for (const mesh of statics.roads || []) {
+      if (mirrored) mesh.layers.enable(STREAM_LAYER.mirror);
+      else mesh.layers.disable(STREAM_LAYER.mirror);
+    }
+  }
+  if (shell) {
+    shell.layers.disableAll();
+    if (!near && d < STREAM_RANGE.far) shell.layers.enable(STREAM_LAYER.far);
+    if (!mirrored && d < STREAM_RANGE.mirror) shell.layers.enable(STREAM_LAYER.mirror);
+    shell.visible = shell.layers.mask !== 0;
+  }
+}
+export function tilePriority(distance, forwardDistance, detail) {
+  const approach = Math.min(distance, forwardDistance + 40);
+  return detail ? approach : approach + 235;
+}
+
 function streamStep(camera, budgetMs, budgetBytes) {
-  const p = new THREE.Vector3();
-  camera.getWorldPosition(p);
+  const p = camera.getWorldPosition(worldEye);
+  selectFixed(camera, p);
+  camera.getWorldDirection(ahead);
+  const x = p.x + ahead.x * 135;
+  const z = p.z + ahead.z * 135;
   STREAM.at = { x: p.x, z: p.z };
   const R = STREAM_RANGE;
   const reach = Math.ceil(R.farDrop / STREAM_TILE) + 1;
@@ -675,32 +809,35 @@ function streamStep(camera, budgetMs, budgetBytes) {
       tile.props = null;
     }
     if (tile.d > R.farDrop) {
+      if (tile.pending) continue;
       dropPart(tile, 'shell');
-      if (!tile.pending) STREAM.tiles.delete(tile.key);
+      STREAM.tiles.delete(tile.key);
       continue;
     }
     if (tile.pending || tile.failed) continue;
-    if (tile.d < R.build && !tile.hasDetail) want.push({ tile, detail: true, d: tile.d });
-    else if (!tile.hasShell && tile.d < R.farBuild) want.push({ tile, detail: false, d: tile.d + 200 });
+    const aheadDistance = rectDistance(tile.i, tile.j, x, z);
+    if ((tile.d < R.build || aheadDistance < R.build) && !tile.hasDetail)
+      want.push({ tile, detail: true, d: tilePriority(tile.d, aheadDistance, true) });
+    else if (!tile.hasShell && tile.d < R.farBuild)
+      want.push({ tile, detail: false, d: tilePriority(tile.d, aheadDistance, false) });
   }
   want.sort((a, b) => a.d - b.d);
   const slots = STREAM.workers.length * 2 - STREAM.jobs.size;
   for (const w of want.slice(0, Math.max(0, slots))) request(w.tile, w.detail);
   uploadSome(budgetMs, budgetBytes);
   for (const tile of STREAM.tiles.values()) {
-    const near = !!tile.detail && tile.d < R.detail;
-    if (tile.detail) tile.detail.visible = near;
-    if (tile.shell) {
-      tile.shell.layers.disableAll();
-      if (!near && tile.d < R.far) tile.shell.layers.enable(STREAM_LAYER.far);
-      if (tile.d < R.mirror) tile.shell.layers.enable(STREAM_LAYER.mirror);
-      tile.shell.visible = tile.shell.layers.mask !== 0;
-    }
+    updateTileLayers(tile, STREAM.statics.get(tile.key));
   }
   followTerrain(p);
   WIND.value = performance.now() / 1000;
   const settled = !STREAM.jobs.size && !STREAM.ready.length;
-  if (STREAM.trees.dirty && (settled || performance.now() - STREAM.trees.at > 1500)) {
+  const nearReady =
+    !STREAM.trees.first && [...STREAM.tiles.values()].every((t) => t.d >= 230 || t.hasDetail || t.failed);
+  if (
+    STREAM.trees.dirty &&
+    (settled || nearReady || (STREAM.trees.first && performance.now() - STREAM.trees.at > 700))
+  ) {
+    STREAM.trees.first = true;
     STREAM.trees.dirty = false;
     STREAM.trees.at = performance.now();
     STREAM.trees.next = true;
@@ -710,10 +847,11 @@ function streamStep(camera, budgetMs, budgetBytes) {
     STREAM.stats.propsMs = Math.max(STREAM.stats.propsMs || 0, performance.now() - t0);
   } else if (STREAM.trees.next) {
     STREAM.trees.next = false;
-    rebuildTrees(p);
+    rebuildTrees();
     STREAM.stats.treeRebuilds = (STREAM.stats.treeRebuilds || 0) + 1;
   }
-  treesUpdate(STREAM.trees.T, p.x, p.z, false);
+  showProps(STREAM.props, camera, p);
+  treesUpdate(STREAM.trees.T, p.x, p.z, false, camera);
   if (SIGNAL_EVERY.n++ % 10 === 0) placeSignals(p);
   for (const st of STREAM.statics.values()) {
     const d = rectDistance(st.i, st.j, p.x, p.z);
@@ -757,11 +895,14 @@ function uploadSome(budgetMs, budgetBytes) {
 
 function rebuildProps() {
   const { geo, mats } = STREAM.props;
-  for (const m of STREAM.props.live || []) {
+  const previous = new Map((STREAM.props.live || []).map((m) => [m.name, m]));
+  const release = (m) => {
     STREAM.group.remove(m);
     m.dispose();
-  }
+  };
   STREAM.props.live = [];
+  STREAM.props.batches = [];
+  STREAM.props.last = null;
   const lists = {};
   for (const tile of STREAM.tiles.values())
     if (tile.props) for (const [name, arr] of Object.entries(tile.props)) (lists[name] = lists[name] || []).push(arr);
@@ -772,7 +913,23 @@ function rebuildProps() {
     const g = geo[name];
     const n = arrs.reduce((s, a) => s + a.length / PROP_FIELDS, 0);
     if (!g || !n) continue;
-    const im = new THREE.InstancedMesh(g, mats[name] || mats.base, n);
+    const key = 'prop_' + name;
+    let im = previous.get(key);
+    previous.delete(key);
+    if (im && im.instanceMatrix.count < n) {
+      release(im);
+      im = null;
+    }
+    if (!im) {
+      im = new THREE.InstancedMesh(g, mats[name] || mats.base, Math.ceil(n * 1.25));
+      im.name = key;
+      im.castShadow = !/glass|lit|poster|satdish|balcony|wheeliebin|bollard|bicycle/.test(name);
+      im.receiveShadow = true;
+      im.layers.set(STREAM_LAYER.detail);
+      STREAM.group.add(im);
+      freeze(im);
+    }
+    im.count = n;
     let k = 0;
     for (const arr of arrs)
       for (let o = 0; o < arr.length; o += PROP_FIELDS, k++) {
@@ -783,69 +940,69 @@ function rebuildProps() {
         im.setMatrixAt(k, d.matrix);
         im.setColorAt(k, col.setHex(arr[o + 7]));
       }
-    im.computeBoundingSphere();
-    im.castShadow = !/glass|lit|poster|satdish|balcony|wheeliebin|bollard|bicycle/.test(name);
-    im.receiveShadow = true;
-    im.name = 'prop_' + name;
-    im.layers.set(STREAM_LAYER.detail);
-    STREAM.group.add(im);
-    freeze(im);
     STREAM.props.live.push(im);
+    STREAM.props.batches.push(instanceSource(im));
     count += n;
+  }
+  for (const old of previous.values()) release(old);
+  if (STREAM.opts.setLamps) {
+    const lights = [];
+    for (const { name, hy, hd, kind } of LAMP_HEADS)
+      for (const a of lists[name] || [])
+        for (let i = 0; i < a.length; i += PROP_FIELDS) {
+          const ry = a[i + 2];
+          lights.push({
+            x: a[i] + Math.sin(ry) * hd,
+            y: a[i + 3] + hy * a[i + 5],
+            z: a[i + 1] + Math.cos(ry) * hd,
+            kind,
+          });
+        }
+    STREAM.opts.setLamps(lights);
   }
   STREAM.props.count = count;
 }
 
-function rebuildTrees(p) {
+function rebuildTrees() {
   const S = STREAM.trees;
   const T = S.T;
   const t0 = performance.now();
-  for (const v of T.vars)
-    for (const m of [v.leaf, v.wood, v.wood1]) {
-      STREAM.group.remove(m);
-      m.dispose();
-    }
-  if (T.imp) {
-    STREAM.group.remove(T.imp);
-    T.imp.geometry.dispose();
-    T.imp.dispose();
-  }
+  const sources = [];
+  for (const tile of STREAM.tiles.values()) if (tile.trees) sources.push(tile.trees);
+  if (S.sources?.length === sources.length && sources.every((a, i) => S.sources[i] === a)) return;
+  S.sources = sources;
+  const cache = (S.decoded ??= new WeakMap());
   T.list = [];
-  for (const tile of STREAM.tiles.values()) {
-    const a = tile.trees;
-    if (!a) continue;
-    for (let k = 0; k < a.length; k += TREE_FIELDS)
-      T.list.push({
-        x: a[k],
-        z: a[k + 1],
-        k: a[k + 2],
-        v: a[k + 3],
-        ry: a[k + 4],
-        hue: a[k + 5],
-        sat: a[k + 6],
-        lum: a[k + 7],
-      });
+  for (const a of sources) {
+    let rows = cache.get(a);
+    if (!rows) {
+      rows = [];
+      for (let k = 0; k < a.length; k += TREE_FIELDS)
+        rows.push({
+          x: a[k],
+          z: a[k + 1],
+          k: a[k + 2],
+          v: a[k + 3],
+          ry: a[k + 4],
+          hue: a[k + 5],
+          sat: a[k + 6],
+          lum: a[k + 7],
+        });
+      cache.set(a, rows);
+    }
+    for (const row of rows) T.list.push(row);
   }
-  T.vars = [];
-  T.imp = null;
-  T.impI.list = null;
   S.count = T.list.length;
   const tb = performance.now();
-  if (!T.list.length || !treesBuild(STREAM.group, STREAM.props.geo, T)) return;
+  if ((!T.list.length && !T.imp) || !treesBuild(STREAM.group, STREAM.props.geo, T)) return;
   STREAM.stats.treeBuildMs = Math.max(STREAM.stats.treeBuildMs || 0, performance.now() - tb);
-  if (STREAM.opts.patch) for (const m of Object.values(T.mats)) STREAM.opts.patch(m);
   if (!S.rt && STREAM.opts.renderer) {
     const tk = performance.now();
     treesBake(STREAM.opts.renderer, T, STREAM.props.geo);
     STREAM.stats.bakeMs = performance.now() - tk;
     S.rt = T.rt;
-  } else if (S.rt) {
-    T.imp.material.map = S.rt.texture;
-    T.imp.material.needsUpdate = true;
-    T.rt = S.rt;
   }
-  T.lastX = 1e9;
-  treesUpdate(T, p.x, p.z, true);
+
   STREAM.stats.treesMs = Math.max(STREAM.stats.treesMs || 0, performance.now() - t0);
 }
 
@@ -884,11 +1041,14 @@ function placeSignals(p) {
 
 export function streamIdle(shells = STREAM_RANGE.farBuild) {
   if (!STREAM.on) return true;
-  if (STREAM.jobs.size || STREAM.ready.length || (STREAM.trees && (STREAM.trees.dirty || STREAM.trees.next)))
+  if (
+    shells === STREAM_RANGE.farBuild &&
+    (STREAM.jobs.size || STREAM.ready.length || (STREAM.trees && (STREAM.trees.dirty || STREAM.trees.next)))
+  )
     return false;
   for (const tile of STREAM.tiles.values()) {
     if (tile.failed) continue;
-    if (tile.d < STREAM_RANGE.build && !tile.hasDetail) return false;
+    if (tile.d < Math.min(STREAM_RANGE.build, shells) && !tile.hasDetail) return false;
     if (tile.d < Math.min(shells, STREAM_RANGE.farBuild) && !tile.hasShell) return false;
   }
   return true;
@@ -939,6 +1099,7 @@ export function streamDispose() {
     });
     if (st.group.parent) st.group.parent.remove(st.group);
   }
+  STREAM.fixed = [];
   STREAM.statics.clear();
   STREAM.tiles.clear();
   STREAM.group = null;

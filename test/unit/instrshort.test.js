@@ -44,6 +44,12 @@ test('a turn at the next junction, at the lights, at the end of the road and the
     ],
     ['Bitte biegen Sie an der Ampel nach links ab.', 'left', 'An der Ampel links', 'At the lights: left'],
     ['Bitte biegen Sie am Ende der Straße nach rechts ab.', 'right', 'Am Ende rechts', 'End of road: right'],
+    [
+      'Bitte biegen Sie bei der nächsten Möglichkeit links ab.',
+      'left',
+      'Nächste Möglichkeit links',
+      'Next available left turn',
+    ],
     ['Bitte biegen Sie die zweite Straße links ab.', 'left', 'Zweite Straße links', 'Second road: left'],
   ];
   for (const [de, k, shortDe, shortEn] of cases) {

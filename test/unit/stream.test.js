@@ -1,3 +1,4 @@
+import { marketFrontages } from '../../js/data/offenbach-frontages.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -19,7 +20,7 @@ import {
 } from '../../js/render/stream-mesh.js';
 import { BRIDGE, bridgeInstances } from '../../js/render/bridges.js';
 import { cutGround, tunnelCuts } from '../../js/render/tunnel-ground.js';
-import { STREAM_RANGE } from '../../js/render/stream.js';
+import { STREAM_LAYER, STREAM_RANGE, showTileDetail, updateTileLayers } from '../../js/render/stream.js';
 import { driveways } from '../../js/render/stream-detail.js';
 import { Poly } from '../../js/core/util.js';
 import { buildOffenbach } from '../helpers/fidelity.js';
@@ -55,6 +56,33 @@ const job = (i, j, detail) => ({
 });
 const startTile = [Math.floor(graph.start[0] / STREAM_TILE), Math.floor(graph.start[1] / STREAM_TILE)];
 
+test('mirrors switch between textured geometry and shells without holes or overlap', () => {
+  const shell = new THREE.Mesh();
+  const detail = new THREE.Group();
+  const road = new THREE.Mesh();
+  road.layers.set(STREAM_LAYER.far);
+  const statics = { roads: [road] };
+  const wall = new THREE.Mesh();
+  wall.layers.set(STREAM_LAYER.detail);
+  detail.add(wall);
+  const check = (d, textured) => {
+    updateTileLayers({ d, shell, detail }, statics);
+    assert.equal(road.layers.isEnabled(STREAM_LAYER.mirror), textured);
+    assert.ok(road.layers.isEnabled(STREAM_LAYER.far));
+    assert.equal(wall.layers.isEnabled(STREAM_LAYER.mirror), textured);
+    assert.equal(shell.layers.isEnabled(STREAM_LAYER.mirror), !textured);
+    assert.ok(wall.layers.isEnabled(STREAM_LAYER.detail));
+    assert.equal(shell.layers.isEnabled(STREAM_LAYER.far), false);
+  };
+  updateTileLayers({ d: 0, shell });
+  assert.ok(shell.layers.isEnabled(STREAM_LAYER.mirror));
+  check(0, true);
+  check(STREAM_RANGE.mirrorDetail + 1, true);
+  check(STREAM_RANGE.mirrorDetail + 30, false);
+  check(STREAM_RANGE.mirrorDetail + 1, false);
+  check(0, true);
+});
+
 test('the streaming ranges keep near detail inside the build radius and far shells beyond it', () => {
   const R = STREAM_RANGE;
   assert.ok(R.detail < R.build && R.build < R.drop);
@@ -66,7 +94,7 @@ test('a near tile at the test centre has textured buildings, roads, kerbs, marki
   const out = meshTile(job(startTile[0], startTile[1] - 1, true));
   const kinds = new Set(out.meshes.map((m) => m.mat));
   for (const k of ['win', 'plain', 'walk', 'kerb', 'kerbV', 'white']) assert.ok(kinds.has(k), k);
-  assert.ok(out.shell && out.shellTris > out.tris * 0.5);
+  assert.ok(out.shell && out.shellTris > 0 && out.shellTris < out.tris * 0.5);
   for (const m of [...out.meshes, out.shell]) {
     const n = m.pos.length / 3;
     assert.equal(m.nrm.length, n * 4);
@@ -77,6 +105,30 @@ test('a near tile at the test centre has textured buildings, roads, kerbs, marki
       assert.ok(m.pos[k + 2] > -STREAM_TILE && m.pos[k + 2] < 2 * STREAM_TILE);
     }
   }
+});
+
+test('distant and mirror shells keep the actual roof profile and omit close decorations', () => {
+  const tile = job(1, -1, true);
+  const near = meshTile(tile);
+  const far = meshTile({ ...tile, detail: false });
+  assert.deepEqual(near.shell, far.shell);
+  const vertices = new Set();
+  for (let k = 0; k < far.shell.pos.length; k += 3) vertices.add(far.shell.pos.subarray(k, k + 3).join(','));
+  const roof = near.meshes.find((m) => m.mat === 'roof');
+  assert.ok(roof.pos.length > 0);
+  for (let k = 0; k < roof.pos.length; k += 3) assert.ok(vertices.has(roof.pos.subarray(k, k + 3).join(',')));
+});
+
+test('approaching a previously built distant tile uploads only the missing detail', () => {
+  const tile = job(1, -1, true);
+  const near = meshTile(tile);
+  const promoted = meshTile({ ...tile, skipShell: true });
+  assert.equal(promoted.shell, null);
+  assert.equal(promoted.shellTris, 0);
+  assert.ok(promoted.bytes < near.bytes);
+  assert.deepEqual(promoted.meshes, near.meshes);
+  assert.deepEqual(promoted.props, near.props);
+  assert.deepEqual(promoted.trees, near.trees);
 });
 
 test('a far tile carries only its merged shell and no shadow casters', () => {
@@ -274,4 +326,42 @@ test('open tunnel approaches cut the ground and the covered stretch keeps its ro
     left.reduce((n, p) => n + area(p), 0),
     (50 - 20) * 8,
   );
+});
+
+test('named shops on the Offenbach street share one sign mesh and stay out of the distant shell', () => {
+  const { storefronts } = JSON.parse(fs.readFileSync(path.join(DIR, 'index.json'), 'utf8'));
+  const out = meshTile({ ...job(1, -1, true), detailed: true, storefronts });
+  const windows = out.meshes.find((m) => m.mat === 'shop');
+  const displays = new Set();
+  windows.uv.forEach((value, i) => {
+    if (i % 2) displays.add(Math.floor(value * 5));
+  });
+  assert.ok(displays.has(1) && displays.has(2));
+  const signs = out.meshes.filter((m) => m.mat === 'sign');
+  assert.equal(signs.length, 1);
+  const [m] = signs;
+  assert.ok(m.labels.some(([name]) => name === 'Haardesign Birol'));
+  assert.ok(m.labels.some(([name]) => name === 'Julia‘s Blumenwelt'));
+  assert.equal(m.labels.length * 8, m.uv.length);
+  m.labels.forEach((_, i) => {
+    for (let k = 1; k < 8; k += 2) assert.equal(Math.floor((1 - m.uv[i * 8 + k]) * m.labels.length), i);
+  });
+  assert.equal(meshTile({ ...job(1, -1, false), storefronts }).meshes.length, 0);
+});
+
+test('approaching a tile once keeps its detailed geometry through movement around the boundary', () => {
+  let showing = false;
+  const visibility = [380, 352, 349, 351, 347, 380, 400, 390, 348].map((d) => (showing = showTileDetail(d, showing)));
+  assert.deepEqual(visibility, [false, false, true, true, true, true, false, false, true]);
+  assert.equal(showTileDetail(STREAM_RANGE.build, true), false);
+});
+
+test('Marktplatz frontage signs are attached once across the tile boundary', () => {
+  const { storefronts } = JSON.parse(fs.readFileSync(path.join(DIR, 'index.json'), 'utf8'));
+  const names = [1, 2].flatMap((i) => {
+    const out = meshTile({ ...job(i, -5, true), frontages: marketFrontages, storefronts, detailed: true });
+    return out.meshes.flatMap((m) => m.labels || []).map(([name]) => name);
+  });
+  for (const { shops = [] } of Object.values(marketFrontages))
+    for (const [, , name] of shops) assert.equal(names.filter((n) => n === name).length, 1, name);
 });

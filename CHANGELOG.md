@@ -2,6 +2,14 @@
 
 Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the last release go under *Unreleased*.
 
+## 1.8.0 (2026-12-15)
+
+- Keyboard steering follows tight turns more closely. Full keyboard assistance eases acceleration through corners when you hold the accelerator and steer together. Shift still requests full power.
+- The two tyre paths damp small automatic corrections and respond directly to your steering. Press G to switch them on or off separately in practice and exams.
+- The examiner gives earlier directions on multi-lane approaches. When a solid line or a short approach prevents a lane change, guidance looks for a legal exit from the current lane and replans from there.
+- WebGPU renders the cockpit, sky, trees, shop windows and wet roads on supported browsers. WebGL remains available as a fallback.
+- Offenbach gains updated building details, shop signs, road markings, animated pedestrians and vehicles. Developers can generate local city previews and compare storefronts against street photo candidates.
+
 ## 1.7.1 (2026-12-09)
 
 ### Fixed

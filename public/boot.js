@@ -36,7 +36,17 @@
     if (el('bootFill')) el('bootFill').style.transform = 'scaleX(' + shown.toFixed(4) + ')';
     if (el('bootPct')) el('bootPct').textContent = Math.round(shown * 100) + ' %';
   };
-  window.addEventListener('glowlane:load', (ev) => paint(Number((ev.detail || {}).fraction) || 0));
+  let label;
+  const showStage = () => {
+    const text = label?.[root.dataset.lang];
+    const status = el('bootStage');
+    if (status && text && status.textContent !== text) status.textContent = text;
+  };
+  window.addEventListener('glowlane:load', (ev) => {
+    label = ev.detail?.label;
+    showStage();
+    paint(Number(ev.detail?.fraction) || 0);
+  });
   window.addEventListener('glowlane:ready', () => {
     root.classList.add('boot-ready');
     paint(1);
@@ -61,6 +71,7 @@
         root.dataset.lang = v;
         root.lang = v;
         mark();
+        showStage();
         window.dispatchEvent(new CustomEvent('glowlane:lang', { detail: v }));
         try {
           const o = JSON.parse(localStorage.getItem('fahrsim') || '{}') || {};

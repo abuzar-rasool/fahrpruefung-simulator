@@ -1,0 +1,128 @@
+[
+  {
+    "slug": "casual-walker",
+    "path": "/models/casual-walker/v1/lod0.glb",
+    "sha256": "60f7fec2c35fc46b848d99da4c67f43213eea6d8464aa05ac683ffacf2a576d7",
+    "triangles": 27997,
+    "license": "CC0-1.0"
+  },
+  {
+    "slug": "dog-walker",
+    "path": "/models/dog-walker/v1/lod0.glb",
+    "sha256": "404a67373dcd4200035c04fa9a6fd53b7156ef35397acef7ef9bc2db1d0ed1d5",
+    "triangles": 27997,
+    "license": "CC0-1.0"
+  },
+  {
+    "slug": "hiker",
+    "path": "/models/hiker/v1/lod0.glb",
+    "sha256": "b9501891adfc528f7c5d33271a71b4cdb183371b30353892eb239ceb0e3d33fd",
+    "triangles": 27999,
+    "license": "CC0-1.0"
+  },
+  {
+    "slug": "road-worker",
+    "path": "/models/road-worker/v1/lod0.glb",
+    "sha256": "5848e10e10f67492467ac8186e99b95f40594e33966de255ed8a83192afd1ae5",
+    "triangles": 27999,
+    "license": "CC0-1.0"
+  },
+  {
+    "slug": "estate-car",
+    "path": "/models/estate-car/v1/lod0.glb",
+    "sha256": "38be587aa4fdebbabefa0cf290c2ac4bae14bbf08b65940dde8baea1b27d1f9e",
+    "triangles": 44776,
+    "license": "CC0-1.0"
+  },
+  {
+    "slug": "hatchback",
+    "path": "/models/hatchback/v1/lod0.glb",
+    "sha256": "cda4c23764d292b6feb2e33e386da1cfdff3e2dee831eebb071d7b5c9f1f4009",
+    "triangles": 46170,
+    "license": "CC0-1.0"
+  },
+  {
+    "slug": "suv",
+    "path": "/models/suv/v1/lod0.glb",
+    "sha256": "f18997c19ba8220f0870456eda66c788b48db29b221113ee75fc57dc56771e41",
+    "triangles": 44605,
+    "license": "CC0-1.0"
+  },
+  {
+    "slug": "delivery-van",
+    "path": "/models/delivery-van/v1/lod0.glb",
+    "sha256": "1d76ab54664f2762964e80972229297078a1a3756e3d202e6b7cc020af08afab",
+    "triangles": 38486,
+    "license": "CC0-1.0"
+  },
+  {
+    "slug": "family-sedan",
+    "path": "/models/family-sedan/v1/lod1.glb",
+    "sha256": "888340c9d14c2076639f40a339c4fe10913bd6afa5897538cdb6f6d58c314681",
+    "triangles": 60300,
+    "license": "CC0-1.0"
+  },
+  {
+    "slug": "family-minivan",
+    "path": "/models/family-minivan/v1/lod1.glb",
+    "sha256": "843395a9f04a567d84936f64fec7f77658ebe99ec49ca2f4c18ddc32dda3e222",
+    "triangles": 71980,
+    "license": "CC0-1.0"
+  },
+  {
+    "slug": "electric-gt",
+    "path": "/models/electric-gt/v1/lod1.glb",
+    "sha256": "3cc3e0028fb7fec0fd50f59715550a587cd67e609cb4b4fd9391734377aaec81",
+    "triangles": 34635,
+    "license": "CC0-1.0"
+  },
+  {
+    "slug": "european-beech",
+    "path": "/models/european-beech/v1/lod1.glb",
+    "sha256": "20be1b2801f72cebeb3d5b91a5b275e7645de54d160771e881ea9061b8e726c3",
+    "triangles": 17674,
+    "license": "CC0-1.0"
+  },
+  {
+    "slug": "silver-birch",
+    "path": "/models/silver-birch/v1/lod1.glb",
+    "sha256": "ba9ccd03ba2d0ad21f82eb6fd9934712822946b6c869069a17f3d5580b7ddedc",
+    "triangles": 11108,
+    "license": "CC0-1.0"
+  },
+  {
+    "slug": "plane-tree",
+    "path": "/models/plane-tree/v1/lod1.glb",
+    "sha256": "b2d491951d710e77216bb014b904eee10da1618fba65ef8efd1e5abab1bdd24a",
+    "triangles": 20272,
+    "license": "CC0-1.0"
+  },
+  {
+    "slug": "horse-chestnut",
+    "path": "/models/horse-chestnut/v1/lod1.glb",
+    "sha256": "11eab818b02e80256c66cd7803e1b81be4f752f84233b4b162cda7a21e69a5d7",
+    "triangles": 40688,
+    "license": "CC0-1.0"
+  },
+  {
+    "slug": "city-bicycle",
+    "path": "/models/city-bicycle/v1/lod1.glb",
+    "sha256": "c3c1a9afbfb5f65d801a18ed9e6948bae265b76ca88d3d22f565431156a000e7",
+    "triangles": 12894,
+    "license": "CC0-1.0"
+  },
+  {
+    "slug": "electric-kick-scooter",
+    "path": "/models/electric-kick-scooter/v1/lod0.glb",
+    "sha256": "48dc378f0ece1fe88662282831b9f4c437ee5da2ec8682f61e6ac5f80abd7102",
+    "triangles": 21224,
+    "license": "CC0-1.0"
+  },
+  {
+    "slug": "a-frame-chalkboard-sign",
+    "path": "/models/a-frame-chalkboard-sign/v1/lod1.glb",
+    "sha256": "e9173227d7854bd2ffd6b3969aa5076f0a99af9920050a19aa6756b232f254a8",
+    "triangles": 560,
+    "license": "CC0-1.0"
+  }
+]

@@ -347,6 +347,7 @@ export const CITY_FILE = path.join(CITY_DIR, 'graph.json');
 export const CITY_BASELINE_FILE = path.join(FIDELITY_DIR, 'offenbach-city-baseline.json');
 
 export const CITY_METRICS = {
+  'markings.sources': { unit: 'ways', better: 'higher', what: 'Unique OSM ways supplying lines or lane symbols' },
   'streets.offsetMedian': METRICS['streets.offsetMedian'],
   'streets.offsetP95': METRICS['streets.offsetP95'],
   'streets.coverageCity': METRICS['streets.coverageCity'],
@@ -451,7 +452,7 @@ export function cityEdges(C) {
   });
 }
 
-export function measureCity(C = readCity(), ref = readRef()) {
+export function measureCity(C = readCity(), ref = readRef(), dir = CITY_DIR) {
   const R = referenceIn(ref, { dx: C.geo[2], dz: C.geo[3] });
   const outline = C.outline.map((flat) => {
     const ring = [];
@@ -495,6 +496,7 @@ export function measureCity(C = readCity(), ref = readRef()) {
   const sites = cluster(R.signals.filter(inCity), 50);
   return Object.fromEntries(
     Object.entries({
+      'markings.sources': new Set((C.markings || []).map((row) => row[1])).size,
       'streets.offsetMedian': quantile(offsets, 0.5),
       'streets.offsetP95': quantile(offsets, 0.95),
       'streets.coverageCity': pct(hit, all),
@@ -518,7 +520,7 @@ export function measureCity(C = readCity(), ref = readRef()) {
       'signs.priorityAtJunction': signsAtJunction(C),
       ...cityAutobahn(C, R, edges),
       ...westCorridor(C, R, edges, nearestRef, inCity),
-      ...cityBuildingMetrics(R),
+      ...cityBuildingMetrics(R, dir),
     }).map(([k, v]) => [k, r2(v)]),
   );
 }
@@ -610,10 +612,10 @@ function medianFree(C, edges, nearestRef, inCity) {
   return pct(free, all);
 }
 
-function cityBuildingMetrics(R) {
+function cityBuildingMetrics(R, dir) {
   const box = offenbachShift().box;
   const near = { x0: box.x0 - 50, x1: box.x1 + 50, z0: box.z0 - 50, z1: box.z1 + 50 };
-  const parts = cityBuildingParts().filter((p) => inBox(near, { x: p[1][0], z: p[1][1] }));
+  const parts = cityBuildingParts(dir).filter((p) => inBox(near, { x: p[1][0], z: p[1][1] }));
   return buildingMetrics(R, box, parts.map(partFootprint));
 }
 

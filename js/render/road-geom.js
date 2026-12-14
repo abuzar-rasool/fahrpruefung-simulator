@@ -37,19 +37,12 @@ export function ribbon(b, poly, oL, oR, y) {
   }
 }
 export const wideOf = (e) => (e.nl ? Math.max(...e.nl) : 1);
-export function laneDividers(B, e, core) {
+export function laneDividers(e, at) {
   if (!e.nl) return;
-  const wide = wideOf(e);
-  const at = (o) => dashes(B.white, core, o, 0.12, 0.02, 3, 6, 1, core.len - 1);
-  if (e.oneway) {
-    for (let k = 1; k < e.nl[0]; k++) at((-wide * e.lw) / 2 + k * e.lw);
-    return;
+  for (const idx of e.oneway ? [0] : [0, 1]) {
+    const outer = e.oneway ? (e.lw * e.nl[0]) / 2 : e.cs / 2 + e.band;
+    for (let k = 1; k < e.nl[idx]; k++) at((idx ? -1 : 1) * (outer - k * e.lw), idx, k);
   }
-  for (const [idx, sg] of [
-    [0, 1],
-    [1, -1],
-  ])
-    for (let k = 1; k < e.nl[idx]; k++) at(sg * (e.cs / 2 + e.band - k * e.lw));
 }
 export function roadWithWear(batch, edge) {
   const core = edge.core;
@@ -237,28 +230,42 @@ export class RoadMask {
   add(list, marks, owner) {
     list.forEach((b, k) => {
       for (let t = marks[k]; t < b.idx.length; t += 3) {
-        const P = [0, 1, 2].map((i) => ({ x: b.pos[b.idx[t + i] * 3], z: b.pos[b.idx[t + i] * 3 + 2] }));
-        const area = (P[1].x - P[0].x) * (P[2].z - P[0].z) - (P[1].z - P[0].z) * (P[2].x - P[0].x);
+        const a = b.idx[t] * 3;
+        const c = b.idx[t + 1] * 3;
+        const d = b.idx[t + 2] * 3;
+        const ax = b.pos[a];
+        const az = b.pos[a + 2];
+        const bx = b.pos[c];
+        const bz = b.pos[c + 2];
+        const cx = b.pos[d];
+        const cz = b.pos[d + 2];
+        const area = (bx - ax) * (cz - az) - (bz - az) * (cx - ax);
         if (Math.abs(area) < 1e-6) continue;
         const tri = {
-          P,
+          ax,
+          az,
+          bx,
+          bz,
+          cx,
+          cz,
           sg: Math.sign(area),
           owner,
-          x0: Math.min(P[0].x, P[1].x, P[2].x),
-          x1: Math.max(P[0].x, P[1].x, P[2].x),
-          z0: Math.min(P[0].z, P[1].z, P[2].z),
-          z1: Math.max(P[0].z, P[1].z, P[2].z),
+          x0: Math.min(ax, bx, cx),
+          x1: Math.max(ax, bx, cx),
+          z0: Math.min(az, bz, cz),
+          z1: Math.max(az, bz, cz),
         };
         const i0 = Math.floor(tri.x0 / MASK_CELL);
         const i1 = Math.floor(tri.x1 / MASK_CELL);
         const j0 = Math.floor(tri.z0 / MASK_CELL);
         const j1 = Math.floor(tri.z1 / MASK_CELL);
-        if ((i1 - i0 + 1) * (j1 - j0 + 1) > 4096) continue;
+        if (maskSpan(tri.x0, tri.x1) * maskSpan(tri.z0, tri.z1) > 4096) continue;
         for (let i = i0; i <= i1; i++)
           for (let j = j0; j <= j1; j++) {
             const key = i * 65536 + j;
-            if (!this.cells.has(key)) this.cells.set(key, []);
-            this.cells.get(key).push(tri);
+            const cell = this.cells.get(key);
+            if (cell) cell.push(tri);
+            else this.cells.set(key, [tri]);
           }
       }
     });
@@ -269,19 +276,21 @@ export class RoadMask {
     if (!list) return best;
     for (const t of list) {
       if (t.owner === skip || x < t.x0 || x > t.x1 || z < t.z0 || z > t.z1) continue;
-      let m = Infinity;
-      for (let i = 0; i < 3; i++) {
-        const p = t.P[i];
-        const q = t.P[(i + 1) % 3];
-        const ex = q.x - p.x;
-        const ez = q.z - p.z;
-        const L = Math.hypot(ex, ez) || 1;
-        m = Math.min(m, (t.sg * ((z - p.z) * ex - (x - p.x) * ez)) / L);
-      }
+      const m = Math.min(
+        edgeDepth(t.sg, x, z, t.ax, t.az, t.bx, t.bz),
+        edgeDepth(t.sg, x, z, t.bx, t.bz, t.cx, t.cz),
+        edgeDepth(t.sg, x, z, t.cx, t.cz, t.ax, t.az),
+      );
       if (m > best) best = m;
     }
     return best;
   }
+}
+
+function edgeDepth(sign, x, z, ax, az, bx, bz) {
+  const ex = bx - ax;
+  const ez = bz - az;
+  return (sign * ((z - az) * ex - (x - ax) * ez)) / (Math.hypot(ex, ez) || 1);
 }
 
 export function clipPiece(q, from, to) {
@@ -311,7 +320,8 @@ export function rectXZ(b, x0, x1, z0, z1, y) {
 }
 
 const REACH = { far: 500, step: 2, cell: 16 };
-const MASK_CELL = 2;
+const MASK_CELL = 6;
+const maskSpan = (lo, hi) => Math.floor(hi / 2) - Math.floor(lo / 2) + 1;
 const roomOf = (e) => e.hw + (e.sw || 0);
 const flatRoad = (e) => !e.lot && !(e.levels || []).some((l) => l[2] !== 0);
 

@@ -1,3 +1,5 @@
+import { driveScreen } from './drive-screen.js';
+import { MAP } from '../core/map.js';
 import * as THREE from 'three';
 import './light.js';
 import { TAU, clamp, kmh } from '../core/util.js';
@@ -161,13 +163,17 @@ export function buildCockpit(car, renderer) {
   const housingMat = new THREE.MeshStandardMaterial({ color: 0x121315, roughness: 0.55 });
   const capMat = new THREE.MeshStandardMaterial({ color: 0x2c4d78, roughness: 0.32, metalness: 0.35 });
   const mirror = (w, h, at, yaw, fov, rw, rh, kind, outer) => {
-    const rt = new THREE.WebGLRenderTarget(rw, rh, {
+    const native = renderer?.backend?.isWebGPUBackend;
+    const Target = native ? THREE.RenderTarget : THREE.WebGLRenderTarget;
+    const rt = new Target(rw, rh, {
       type:
-        renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float')
+        native ||
+        renderer.extensions.has('EXT_color_buffer_float') ||
+        renderer.extensions.has('EXT_color_buffer_half_float')
           ? THREE.HalfFloatType
           : THREE.UnsignedByteType,
-      generateMipmaps: true,
-      minFilter: THREE.LinearMipmapLinearFilter,
+      generateMipmaps: !native,
+      minFilter: native ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter,
     });
     const cam = new THREE.PerspectiveCamera(fov, w / h, 0.3, 420);
     cam.position.copy(at);
@@ -176,13 +182,15 @@ export function buildCockpit(car, renderer) {
     cam.rotation.x = -0.03;
     car.add(cam);
     const dir = eye.clone().sub(at).normalize();
-    const mm = new THREE.ShaderMaterial({
-      uniforms: { map: { value: rt.texture }, blur: { value: 1 } },
-      vertexShader:
-        'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader:
-        'uniform sampler2D map; uniform float blur; varying vec2 vUv; void main(){ vec3 c = texture2D(map, vUv, blur * 1.25).rgb; vec2 edge = smoothstep(vec2(0.0), vec2(0.08), min(vUv, 1.0 - vUv)); c *= vec3(0.89, 0.92, 0.93) * mix(0.92, 1.0, edge.x * edge.y); gl_FragColor = vec4(c, 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
-    });
+    const mm = native
+      ? renderer.cockpitNodes.mirrorGlass(rt.texture)
+      : new THREE.ShaderMaterial({
+          uniforms: { map: { value: rt.texture } },
+          vertexShader:
+            'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+          fragmentShader:
+            'uniform sampler2D map; varying vec2 vUv; void main(){ vec3 c = texture2D(map, vUv).rgb; vec2 edge = smoothstep(vec2(0.0), vec2(0.08), min(vUv, 1.0 - vUv)); c *= vec3(0.89, 0.92, 0.93) * mix(0.92, 1.0, edge.x * edge.y); gl_FragColor = vec4(c, 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
+        });
     mm.userData.rt = true;
     const pl = new THREE.Mesh(shapeGeo(outline(w, h, kind, outer), true), mm);
     pl.position.copy(at).addScaledVector(dir, 0.006);
@@ -282,8 +290,8 @@ export function buildCockpit(car, renderer) {
   const dtex = new THREE.CanvasTexture(dc);
   dtex.anisotropy = renderer && renderer.capabilities ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 1;
   const sc = document.createElement('canvas');
-  sc.width = 1024;
-  sc.height = 592;
+  sc.width = MAP.info?.city ? 512 : 1024;
+  sc.height = MAP.info?.city ? 296 : 592;
   const stex = new THREE.CanvasTexture(sc);
   stex.anisotropy = dtex.anisotropy;
   const clusterM = new THREE.MeshBasicMaterial({ map: dtex });
@@ -324,12 +332,6 @@ export function buildCockpit(car, renderer) {
       handA += (t - handA) * Math.min(1, dt * 16);
       hands.rotation.z = handA;
       hands.updateMatrixWorld(true);
-    }
-    for (const m of mirrors) {
-      const d = P.lookAt === m.key ? 0 : P.lookD ? P.lookD[m.key] : 9;
-      const u = clamp((d - 0.75) / 0.75, 0, 1);
-      const on = u * u * (3 - 2 * u);
-      m.mm.uniforms.blur.value += (on - m.mm.uniforms.blur.value) * Math.min(1, dt * 12);
     }
     if (stalk) {
       stalkA += ((P.ind > 0 ? -0.15 : P.ind < 0 ? 0.15 : 0) - stalkA) * Math.min(1, dt * 18);
@@ -572,9 +574,21 @@ export function dashDraw(dash, blink) {
     g.fillText('Erst anhalten', W / 2, 352);
   }
   dash.tex.needsUpdate = true;
-  if (dash.sctx && (!dash.t || performance.now() - dash.t > 2000)) {
+  const live = MAP.info?.city && SIM.help && SIM.state === 'drive' && EX.ab.zone == null;
+  if (
+    dash.sctx &&
+    (!dash.t || dash.live !== live || dash.gear !== P.gear || performance.now() - dash.t > (live ? 180 : 2000))
+  ) {
     dash.t = performance.now();
-    screenDraw(dash.sctx);
+    dash.live = live;
+    dash.gear = P.gear;
+    if (live) driveScreen(dash.sctx);
+    else {
+      dash.sctx.save();
+      dash.sctx.scale(dash.sctx.canvas.width / 1024, dash.sctx.canvas.height / 592);
+      screenDraw(dash.sctx);
+      dash.sctx.restore();
+    }
     dash.stex.needsUpdate = true;
   }
 }

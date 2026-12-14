@@ -85,9 +85,18 @@ it is off when the car points more than 0.1 rad away, below 14 km/h, in a juncti
 Autobahn slip road, beside the road, and for every other input device (`ctl.keySteer`, set in `input/controls.js` from
 the device that steered last).
 
-The brake key rises fast to a firm normal brake, then slowly to full, and eases off below 8 km/h so the stop has no
-jolt. Shift, and the plain key after the examiner's "Jetzt!" in the emergency stop (`emergencyStopCommanded()` in
-`examiner.js`, passed as `opt.emergencyStop`), press the pedal to the floor.
+In automatic drive, a digital accelerator ramps up power gradually. The optional softer
+response uses the current road limit, including conditional limits, to reduce pedal pressure
+over the last 3.6 to 9.7 km/h before the signposted speed. Holding W continues to accelerate
+through that speed. The driver controls braking and can use Shift for full power. Analog
+pedals and reverse keep their own response.
+
+Normal keyboard braking ramps quickly to firm braking and eases off near rest. Shift with the
+brake, or the brake alone after the emergency stop command, gives full braking.
+
+Strong keyboard help can follow a signalled turn after the driver steers in the matching direction
+at the entrance. Countersteering cancels the turn. The suggested corner speed is advisory. Practice and exam modes project both front tyre paths from the current steering and available grip, assuming a steady turn. The tracks dim at cruising speed and brighten as steering increases. G toggles the paths independently for each mode and also controls corner speed cues in practice. Navigation stays in the HUD. M shows live rear and door mirrors without panning the view. Recorded examiner directions
+use a stereo source on the passenger side when Web Audio is available.
 
 ## How the layers talk upwards
 
@@ -160,7 +169,7 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   frame; `streamIdle()` says when every wanted tile is built. Workers (`stream-worker.js`) fetch the 512 m building
   tiles (`js/core/tiles.js`) and mesh a tile with `stream-mesh.js`: the same LoD2 building style as the box towns
   (`lod2mesh.js`, shared with `scenery.js`), roads, kerbs, pavements and markings from plain road records, and one
-  merged vertex-coloured shell. Near tiles (within 350 m) are drawn in full on layer 2 (main camera only), shells on
+  merged vertex-coloured shell. Near tiles enter layer 2 at 350 m and stay there until 398 m. Wall and roof textures blend into the shell colour between 210 and 315 m. The main camera uses layer 2 and distant shells on
   layer 4 beyond that and on layer 3 for the mirrors; only near buildings cast shadows. The dev page
   `dev/city.html` (`vite.city.config.js`, `node tools/citybench.js`) checks it without the game.
 - **A new situation at a junction:** short right-of-way scenes go into `SITUATIONS` in `js/sim/situations.js`.
@@ -173,16 +182,16 @@ Lower layers never import higher ones. When they need to reach up, they use one 
 - **A new junction or road feature:** the generator is `js/core/map.js`; the drawing is in `js/render/world.js`.
 - **Closed roads and sign traps:** `js/core/closures.js` (`closuresOf(MAP)`) picks, from its own seeded source, the
   streets closed by sign 260 "Anlieger frei" or road works, the banned turns, and the junctions of the exam route
-  where the examiner names the closed way (`traps`, keyed `node|inEdge`); the town and route stay unchanged, and
+  where the examiner assesses sign awareness (`traps`, keyed `node|inEdge`); the town and route stay unchanged, and
   every route junction must stay reachable. A closure marks connections `c.closed` (and works roads `noAI`), so
   traffic (`chooseNext`), staged situations, reroutes (`findPath`) and free driving never use them. `trafficInit`
   computes the closures and adds the works barriers (`closureProps`); `placeSigns` draws `closureSigns`. The
   examiner's side is in `js/sim/signtrap.js` (texts, the call, the options at a junction) and in `routeStep`
-  (`sayTrap`), `onExit` (`closed` fault, `trapExit`, the confirmation after the junction, no "too late" indicator
+  (`trapNow`, `previewTurn`), `onExit` (`closed` fault, `trapExit`, the confirmation after the junction, no "too late" indicator
   fault at the trap junction) and `trapWatch` (stopping or hard braking in the junction when `junctionWaitReason`,
   built on the traffic rule `mustWait`, finds no reason; turning round after a wrong-way entry). The frequencies are
   the `TRAPS` constants: a trap on nearly every route, "Anlieger frei" first in about half of the towns, a second trap
-  of another kind in about half. `npm run test:bot:traps` lets the test bot follow the trap call (`BOT.wrong.trap`)
+  of another kind in about half. `npm run test:bot:traps` lets the test bot deliberately enter a restricted road (`BOT.wrong.trap`)
   and expects the test-ending fault.
 - **Kerbs:** `planKerbs` (`js/core/kerbs.js`) runs when the town is built and lowers the kerb at zebras and where
   people cross at junctions (`e.lowered`, flush for bikes on bike-lane streets); `kerbAt(e, s, side)` says what the
@@ -211,7 +220,7 @@ Lower layers never import higher ones. When they need to reach up, they use one 
 | `npm run test:bot` | The test bot drives 10 exams in the whole city of Offenbach in the page (`BOT_ROUTE=exam` for the full exam route, `BOT_TOWN=auto` for a generated town) | `tools/botdrive.js`, `tools/testbot.js` |
 | `npm run fidelity` | How close the whole city of Offenbach is to OSM and the LoD2 buildings; `npm test` fails when a number gets worse | `tools/fidelity.js`, `test/fidelity/` |
 | `npm run test:city` | Three demonstration exams in the whole city drive exactly as stored (pose every second, every fault) | `tools/fingerprint.js`, `test/fingerprints/city-drives.json` |
-| `npm run test:bot:traps` | The test bot follows the examiner into a closed road and must get the test-ending fault | `tools/botdrive.js`, `tools/testbot.js` |
+| `npm run test:bot:traps` | The test bot deliberately takes a closed road and must get the test-ending fault | `tools/botdrive.js`, `tools/testbot.js` |
 | `node tools/ht_e2e.js full <video>` | Head-tracking setup with a camera video as fake webcam | `tools/ht-recordings/` |
 
 Changing the way the demonstration drive goes in the city is never a side effect: rewrite the stored city traces on
@@ -280,3 +289,152 @@ pull-out routine first: handbrake, signal, mirror and shoulder check, then gas, 
 
 Styles: tokens in `css/theme.css`, shared components in `css/ui.css`, the full-screen screens in `css/stage.css`, the
 coach in `css/coach.css`.
+
+## District previews and visual review
+
+Run `npm run cities` and `npm start`. Open the printed simulator URL on the Vite server.
+The default manifest `tools/districts.example.json` builds Offenbach-Zentrum. To process a batch,
+use `npm run cities -- path/to/manifest.json`. Append `--offline` to use only cached or supplied
+extracts. The JSON array accepts one record
+per district with a unique lowercase `id`, a `name`, centre `lat` and `lon`, and `radius` in metres
+(the square's half-width). Optional `files` is a list of Overpass JSON extracts with complete way
+geometry. Optional `lod2` lists compatible Hessen building archives. Paths are relative to the manifest.
+The Offenbach example uses `lod2Bulk` with the archive name from `BULK`. The loader checks
+`~/.cache/glowlane/lod2-bulk` and `.district-cache/lod2-bulk` before fetching a missing archive.
+An offline build requires all requested archives. Omit both LoD2 fields for OSM-only generation.
+
+Without files the builder queries the maps.mail.ru Overpass interpreter in small cells, reuses
+`.district-cache` and deduplicates OSM ids. Set `GLOWLANE_OVERPASS` to your own interpreter URL or
+supply extracts for bulk work. Without LoD2, OSM building ways are extruded using height, floor count
+or an estimate. Inspect `dev/generated/<id>/report.json` for coverage and road proximity flags.
+Generated districts stay local and outside the exam menu. City generation requires no language model.
+
+The builder validates a playable road graph, places tagged zebra crossings and selects a suitable
+right-side bay for the single simulated bus. It lists available practice activities in the report.
+Open `/?district=offenbach-zentrum&seed=7&street&activity=crossing&nointro&mute` for the
+generated neighbourhood. The report's `preview` link opens the separate aerial viewer.
+Check the estimated heights, road proximity flags and junction geometry before treating this as
+an accurate representation of a street.
+
+Refresh shop matches in the shipped Offenbach index with
+`node tools/build_city_buildings.js --shops-only --cached-ground` when the ground cache is complete.
+Matches use positions relative to building footprints. A visible sign also requires a sufficiently
+wide, street-facing facade. See [the streaming research notes](research/roadarium-streaming.md).
+
+For visual review open `/dev/models.html#leon` or `/dev/models.html#family-sedan` on the dev server.
+The model selector changes the URL fragment. Orbit with drag, zoom with scroll and pause with Space.
+Open GLB accepts local self-contained files, including animation clips, without adding them to the
+project. To inspect the running city use
+`/?town=offenbach&city=1&route=exam&seed=7&nointro&mute&time=tag&weather=klar&street`.
+Use the activity selector and arrow to inspect streets, zebra crossings, cycle lanes, bus stops and
+traffic lights where available. Drive starts free practice and Retry repeats the same approach.
+The URL supports `activity=street|crossing|cycle|bus|signal` and a zero-based `spot` index.
+Drag to look around. Keys 1 through 4 select day, sunset, night and rainy dusk.
+Remove `&mute` and press V for a sample instruction. The game prefers the existing Piper recordings.
+A new line without a recording can use a local browser voice in the chosen language when sound and
+voice are enabled. If no matching local voice exists the line is silent.
+Pavement walkers and boarding passengers are visual. Scored crossings come from the traffic simulation.
+Inspect shared street furniture at `/dev/models.html#bike-parking` and `/dev/models.html#bus-stop`.
+Each furniture type uses one indexed mesh with vertex colours. Streamed prop batches reuse their
+allocated buffers as tiles change. The renderer keeps nearby shadow casters, tests distant traffic
+against the driver and mirror cameras, and uses baked trees outside the driver's view. Sustained slow
+frames reduce the drawing resolution in small steps. Recovery waits for a longer stable interval.
+
+To rebuild the CC0 Tevy models, fetch the manifest paths from https://tevy.dev into a local directory
+as `<slug>.glb`. Run `node tools/pack_street_assets.js <directory>` with ffmpeg and cwebp installed.
+For the Innerscene models, use `python3 tools/build_people.py <directory>` with gltfpack 1.3 and cwebp.
+For the plant use Blender in background mode with `--disable-autoexec --python tools/build_planter.py -- path/to/plant.gltf`
+and the associated binary and diffuse textures. Sources are listed in [CREDITS.md](CREDITS.md).
+
+To regenerate the six Rocketbox pedestrians use the Microsoft revision linked in the credits.
+With Blender 5, gltfpack 1.3 and cwebp on PATH, run
+`blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P tools/build_rocketbox.py -- /path/to/Microsoft-Rocketbox`.
+Append a space-separated subset of names from CAST for a partial rebuild. Keep the licence in
+`public/licenses` with the distribution.
+
+## Reproducible district and driving checks
+
+Run `npm run cities -- --center=50.1046,8.7645 --radius=700 --seed=7 --id=offenbach-zentrum --name="Offenbach am Main" --lod2-bulk=Offenbach_am_Main-LoD2`
+to build the Offenbach preview without writing a manifest. Omit the ID to derive one from the coordinates
+and radius. Keep the same ID and add `--offline` to reuse a cached extract. Compare the SHA-256 in
+`report.json` across builds with identical inputs. It covers the road graph, index and building tiles.
+A fresh OSM download can change the result. [SUMO's OSM tutorial](https://sumo.dlr.de/docs/Tutorials/Import_from_OpenStreetMap.html)
+shows a comparable conversion from map features to a drivable network.
+
+After updating the vehicle GLBs run `node tools/build_fleet.js`. The offline build uses
+[meshoptimizer](https://github.com/zeux/meshoptimizer) to simplify each model at three resolutions.
+The renderer keeps the same model ID across distances and uses different thresholds when approaching
+and leaving. Each city pedestrian keeps the same model and clothing at every visible distance.
+The renderer updates distant poses at 24 Hz beyond 32 m and 12 Hz beyond 65 m while continuing to
+move the body every frame. Preloading includes facade textures and a hidden draw of skinned pedestrians.
+
+To reproduce the streaming check, use the street URL above with `&activity=cycle`, choose Drive and
+hold ArrowUp without steering until the parked-car collision. This deliberately fails the activity.
+On the local Chrome run at 1366 × 768 with device scale factor 2, the longest measured frame fell
+from 283 ms to 33.4 ms over about 86 m. The 95th percentile stayed near 33 ms. Of seven tracked
+parked cars, four used to change model and none changed in the final run. Compare on the same
+hardware and record adaptive resolution when retesting.
+
+The automatic transmission ramps force through gear changes. Check acceleration and the rate of
+change of acceleration separately. [De Winkel et al.](https://pubmed.ncbi.nlm.nih.gov/36058166/)
+studied both in a motion simulator. Glowlane's tuning is specific to its controls. Collision checks
+use a [time of impact](https://box2d.org/doc_version_2_4/md__e_1_2github_2box2d__24_2docs_2collision.html)
+within a simulation step. The sweep uses relative translation and holds orientation constant during
+the step. The player stops at first contact. The simulation does not model deformation or rebound.
+
+
+## Reviewing district alignment
+
+Open `/dev/validation.html?district=offenbach-zentrum` after generation. The map and list link to
+street cameras at flagged locations. `validation.json` records both directions of the road comparison
+and the building adjustments. The standalone command `node tools/validate_roads.js graph.json extract.json`
+accepts additional OSM extracts as arguments.
+
+The centreline audit samples at intervals up to one metre and weights samples by length. A nearby
+parallel or grade-separated road can be a match. This measures agreement with the source in plan.
+Check junctions, signs, street names and travel direction separately before using a route for exams.
+
+The builder prefers Hessen LoD2 geometry. An OSM footprint fills a gap if overlap is at most 2%
+and at most 0.5 m². Height comparisons use the highest roof vertex when both footprints overlap
+by at least 70% of their own areas. A building may have multiple LoD2 parts. Differences between
+the sources include roof shape and acquisition dates.
+
+Road clearance uses the simulation's offset road strips and decimetre-rounded ground footprints.
+It does not cover the full swept vehicle path, every junction patch or every street prop. At a
+conflict the builder cuts back the ground floor, preserving tall upper floors over a 4.8 m opening
+where possible. This is a simulation clearance, not a surveyed passage height. Narrow or low parts
+can be omitted. The builder checks the result again and records any unresolved conflicts. A separate
+pavement pass excludes obstructed intervals from ambient walker routes.
+
+### Offenbach road markings
+
+The city build matches OSM ways to the simplified graph every two metres, checking street name, level, one-way direction, heading and a four-metre distance threshold. Each markings row stores the edge index, source way ID, start and end in ten-thousandths of edge length, divider setting and the two directions of lane arrows. The layout reverses the lane order once to put the rightmost lane first. Routing and examiner logic keep their own turn data.
+
+The renderer respects tagged unmarked sections and skips unknown arrow types, missing directions and inconsistent lane counts. Arrow locations and repetition are estimates within each matched interval. The turn tags describe lane indications, which may come from signs. They do not establish the precise location of paint. Roads without divider data retain the simulator's default line treatment.
+
+The same builder runs for new districts. `bus:lanes` and `psv:lanes` with explicit designation or a bus permission paired with vehicle exclusion supply reserved slots. A stop, a count alone or a shared vehicle permission is insufficient. The optional final two fields encode separators between adjacent lanes in source order. A dot allows dashes, a vertical bar indicates a solid line inferred from two-sided change restrictions, and B marks a bus boundary. The renderer keeps dash spacing continuous across source intervals and positions each row of arrows on a common road tangent.
+
+`e.nl` describes physical slots. `e.carSlots` maps each usable car lane to a physical index starting from the right, preserving the offsets used in routing, lane detection and turn approaches. The layout requires a consistent reservation over at least 60% of the edge. Restoring a missing one-way lane requires 80% coverage and a matching full turn array. These thresholds deliberately omit ambiguous transitions. BUS legends indicate mapped transit lanes, with estimated spacing. They do not model bus timetables.
+
+For a reproducibility check, run `node tools/build_city.js --out=/tmp/offenbach-check.json` with the same OSM and sign caches and compare the result to the shipped graph. Run `node --test test/unit/city-markings.test.js test/unit/multilane.test.js` to check geometry and car paths. The local street preview accepts `?town=offenbach&city=1&route=exam&seed=7&nointro&street&activity=signal&spot=44` for the Waldstraße approach in this snapshot.
+
+### Exam cues and replay verification
+
+The examiner checks the next connection before giving a direction. A straight route followed by a nearby turn can use the next available turn cue if the first junction has no legal car exit on that side. A valid earlier exit on that side delays the cue until the driver passes it. A long turn pocket adds preparation distance before the taper. Sign awareness is still assessed independently of the voice recording. Projected tyre paths default on in exams. A saved opt-out remains in effect and the practice HUD stays hidden.
+
+The three city reference drives were refreshed after the physical lane offsets, converging traffic and reverse parking approach changed. Each reached the end of its route. Seed 2 retained its existing minor lateral clearance fault on q3108. Seeds 1 and 3 had no scored faults. The missed AS 53 detour has a separate full-route test in `test/unit/cityedge.test.js`.
+
+### Citywide facade data
+
+For Offenbach, use an OpenStreetMap Overpass JSON extract with full way geometry. The query for the December 2026 snapshot was
+
+```overpass
+[out:json][timeout:75];
+rel(62695);map_to_area->.of;
+way(area.of)["building"][~"^building:(levels|colour|material)$"~"."];
+out geom;
+```
+
+Pass the saved file to `node tools/build_city_buildings.js --facades=buildings.json` during a full rebuild. To update the existing tiles with the same cached Hessen archives and OSM boundary, run `node tools/city_facades.js buildings.json`. Both paths use the survey geometry and the graph's coordinate transform. The matcher requires at least 70% coverage of the mapped footprint and 80% of a survey part. Multiple competing matches leave the part untagged. Unmatched OSM buildings are excluded. The renderer checks storey heights before applying the count. Only mapped levels and colours are imported. Other finishes are estimates.
+
+The upper bits of each variable-length flag hold a shared style seed derived from the survey parent ID for multipart structures. The seed is for visual consistency only. The lower 32 bits retain the road flag, levels and colour. The counts in `index.json` under `buildings.facades` describe tagged parts, including parts that may be culled or fail the height check. Reuse the same input snapshots to reproduce a build.

@@ -1,3 +1,5 @@
+import { applyPaintLayout } from './road-paint.js';
+import { placeMappedStops } from './activities.js';
 import { Poly, TAU, bezC, bezQ, clamp, hyp, lineX, mulberry32, wrapPi } from './util.js';
 import { SIM } from './state.js';
 import { TOWNS } from '../data/towns.js';
@@ -5,7 +7,7 @@ import { cornerFits, planKerbs } from './kerbs.js';
 import { COUNTRY_AUTOBAHN, CW, noCarriageway, useCarriageway } from './carriageway.js';
 import { realAutobahn } from './autobahn.js';
 import { levelAt, levelProfiles } from './levels.js';
-import { gridAt, gridNear, mapGrids } from './grid.js';
+import { gridAddBox, gridAt, gridBox, gridNear, makeGrid, mapGrids } from './grid.js';
 
 export const TOWN_STYLES = {
   klein: { de: 'Kleinstadt', en: 'Small town', parked: 1 },
@@ -62,7 +64,11 @@ export const CITY = {
   examLonger: 65,
   graphs: {},
 };
-export const cityGraphUrl = (id) => `towns/${id}/v1/graph.json`;
+export const cityGraphUrl = (id) =>
+  import.meta.env?.DEV &&
+  (MAP.district === id || (id === 'offenbach' && new URLSearchParams(location.search).get('generated') === '1'))
+    ? `dev/generated/${id}/graph.json`
+    : `towns/${id}/v1/graph.json`;
 export function setCityGraph(T) {
   CITY.graphs[T.id] = T;
 }
@@ -776,6 +782,7 @@ function realLayout(T, seed, h) {
     }
     if (city && KIND[kind].oneway && !(f & 1)) o.oneway = false;
     E(id, 'Q' + a, 'Q' + b, kind, o);
+    if (T.walkBlocks?.[id]) M.edges[id].walkBlocks = T.walkBlocks[id];
   });
   let into = null;
   if (!city) {
@@ -836,7 +843,7 @@ function realLayout(T, seed, h) {
   }
   if (city) pairLights(M);
   markPriority(inc, city);
-  const plan = city ? cityPlan(M, inc, startP, seed, h.attempt) : null;
+  const plan = city && !T.streetPoints ? cityPlan(M, inc, startP, seed, h.attempt) : null;
   if (plan) pickP = plan.area;
   if (city && T.msigns) realSigns(T.msigns, inc);
 
@@ -854,6 +861,7 @@ function realLayout(T, seed, h) {
     M.edgeList
       .filter((e) => /^q/.test(e.id) && e.kind !== 'main' && twoWay(e) && shapeLen(e) > 110)
       .sort((a, b) => nearestOnShape(a, startP).dist - nearestOnShape(b, startP).dist)[0];
+  if (!startE) throw new Error('No starting street longer than 110 m in ' + T.id + '. Increase the district radius.');
   if (!lot && nearestOnShape(startE, startP).side < 0) flipEdge(startE);
   startE.res = 'start';
   startE.centre = true;
@@ -992,6 +1000,18 @@ function realLayout(T, seed, h) {
   for (const [i, f, b] of T.turns || [])
     for (const e of partsOf(i))
       if (e.kind !== 'motorway' && e.kind !== 'ramp') e.turns = [lanesOfTurns(f), lanesOfTurns(b)];
+  for (const [i, way, start, end, lines, f, b, fd, bd] of T.markings || [])
+    for (const e of partsOf(i)) {
+      e.markings ??= [];
+      e.markings.push({
+        way,
+        start: start / 10000,
+        end: end / 10000,
+        lines,
+        arrows: [lanesOfTurns(f), lanesOfTurns(b)],
+        dividers: [fd, bd].map((v) => v?.split('').reverse()),
+      });
+    }
   for (const [i, fwd, back, bikeLane] of T.lanes || [])
     for (const e of partsOf(i)) {
       e.nl = [fwd, e.oneway ? 1 : back];
@@ -1013,6 +1033,7 @@ function realLayout(T, seed, h) {
     for (const e of M.edgeList) {
       if (!e.dual && !e.oneway) e.cs = 0;
       if (T.bikes) e.bike = bikes.has(e.id) ? KIND[e.kind].bike || 1.85 : 0;
+      applyPaintLayout(e, KIND[e.kind].lw);
       if (e.pairLink) Object.assign(e, { nl: undefined, turns: undefined, lw: KIND[e.kind].lw, bike: 0 });
     }
   }
@@ -1329,7 +1350,8 @@ function roadsAbove(M) {
   return true;
 }
 function insideJunctions(M) {
-  const nodes = [];
+  const junctions = makeGrid(64);
+  const nearby = [];
   for (const n of M.nodeList) {
     if (!n.conns.length || n.type === 'pass') continue;
     let r = 0;
@@ -1339,30 +1361,47 @@ function insideJunctions(M) {
         r = Math.max(r, hyp(p.x - n.x, p.z - n.z));
       }
     const lv = Math.max(...n.arms.map((a) => Math.abs(levelAt(a.e, a.e.na === n ? 0 : a.e.len))));
-    nodes.push({ n, r: r + 2, lv, paths: n.conns.filter((c) => !c.bike) });
+    r += 2;
+    gridAddBox(junctions, { n, r, lv, paths: n.conns.filter((c) => !c.bike) }, n.x - r, n.x + r, n.z - r, n.z + r);
   }
-  const inside = (e, ln) => {
+  function pathBounds(poly, pad) {
     let x0 = Infinity;
     let x1 = -Infinity;
     let z0 = Infinity;
     let z1 = -Infinity;
-    for (const p of ln.p) {
+    for (const p of poly.p) {
       x0 = Math.min(x0, p.x);
       x1 = Math.max(x1, p.x);
       z0 = Math.min(z0, p.z);
       z1 = Math.max(z1, p.z);
     }
+    return { poly, x0: x0 - pad, x1: x1 + pad, z0: z0 - pad, z1: z1 + pad };
+  }
+  function nearPath(J, p) {
+    J.bounds ??= J.paths.map(({ poly }) => pathBounds(poly, 1.5));
+    for (const c of J.bounds) {
+      if (p.x < c.x0 || p.x > c.x1 || p.z < c.z0 || p.z > c.z1) continue;
+      if (c.poly.project(p.x, p.z).dist < 1.5) return true;
+    }
+    return false;
+  }
+  const inside = (e, ln) => {
+    const { x0, x1, z0, z1 } = pathBounds(ln, 0);
     let hit = 0;
-    for (const J of nodes) {
+    for (const id of gridBox(junctions, x0, x1, z0, z1, nearby)) {
+      const J = junctions.items[id];
       const { n, r } = J;
       if (n === e.na || n === e.nb || n.x + r < x0 || n.x - r > x1 || n.z + r < z0 || n.z - r > z1) continue;
       for (let s = 0; s <= ln.len; s += 1) {
         const p = ln.at(s);
-        if (hyp(p.x - n.x, p.z - n.z) > r || levelAt(e, e.poly.project(p.x, p.z).s) !== J.lv) continue;
-        if (J.paths.some((c) => c.poly.project(p.x, p.z).dist < 1.5)) hit++;
+        if (hyp(p.x - n.x, p.z - n.z) > r) continue;
+        if ((e.levels?.length ? levelAt(e, e.poly.project(p.x, p.z).s) : 0) !== J.lv) continue;
+        if (!nearPath(J, p)) continue;
+        hit++;
+        if (hit >= 3 && hit * 2 >= ln.len) return true;
       }
     }
-    return hit >= 3 && hit * 2 >= ln.len;
+    return false;
   };
   for (const e of M.edgeList)
     if (!e.noAI && e.lane.some((ln) => ln && inside(e, ln))) Object.assign(e, { noAI: true, inJx: true });
@@ -1526,6 +1565,7 @@ function buildGraph() {
     }
   }
   if (M.info.city) fitShortTrims(M);
+  if (M.info.city && realTown()?.streetPoints) placeMappedStops(M.edgeList, realTown().streetPoints);
   for (const e of M.edgeList)
     if (e.zebraNear) e.zebra = Math.round(e.zebraNear === 'a' ? e.trimA + 11 : e.len - e.trimB - 11);
   for (const e of M.edgeList) {
@@ -1538,7 +1578,7 @@ function buildGraph() {
       const along = (idx, d) => (idx === 0 ? core.offset(d) : core.reversed().offset(d));
       const meet = (n, leaving) => {
         const f = n.arms.length === 2 ? n.arms.find((a) => a.e !== e) : null;
-        if (!f) return 0;
+        if (!f || e.carSlots || f.e.carSlots) return 0;
         const own = laneOff(e);
         if (!f.e.nl) return laneOff(f.e) - own;
         const mid = (own + laneOff(f.e)) / 2;
@@ -1550,8 +1590,9 @@ function buildGraph() {
       e.lanes = (e.oneway ? [0] : [0, 1]).map((idx) => {
         const from = meet(idx === 0 ? e.na : e.nb, true);
         const to = meet(idx === 0 ? e.nb : e.na, false);
-        return Array.from({ length: e.nl[idx] }, (_, k) => {
-          const off = outer - k * e.lw;
+        const slots = e.carSlots?.[idx];
+        return Array.from({ length: slots?.length ?? e.nl[idx] }, (_, k) => {
+          const off = outer - (slots?.[k] ?? k) * e.lw;
           const low = (n) => (M.info.city && !e.oneway && n.arms.length === 2 ? e.cs / 2 + e.lw / 2 - off : -Infinity);
           const [n0, n1] = idx === 0 ? [e.na, e.nb] : [e.nb, e.na];
           return easeShift(along(idx, off), Math.max(from, low(n0)), Math.max(to, low(n1)));
@@ -1790,7 +1831,8 @@ function buildGraph() {
   function mkLead(e, idx, k) {
     const ln = e.lane[idx];
     const L = ln.len;
-    const d = e.lw * k;
+    const slots = e.carSlots?.[idx];
+    const d = e.lw * (slots ? slots[k] - slots[0] : k);
     const end = Math.max(L * 0.5, L - 25);
     const start = Math.max(0, Math.min(end - 20, L - 60));
     const pts = [];
@@ -2395,7 +2437,7 @@ function pairState(n, edgeId, t) {
   return k >= c - 1 ? 'ry' : k < green ? 'g' : k < green + 3 ? 'y' : 'r';
 }
 
-const leftArrow = (n, edgeId) =>
+export const leftArrow = (n, edgeId) =>
   !!((n.armOf[edgeId] && n.armOf[edgeId].appr) || (MAP.info.city && n.leftIn && n.leftIn.includes(edgeId)));
 
 export const leftish = (c) => !!c && (c.turn === 'left' || c.far === 'left');

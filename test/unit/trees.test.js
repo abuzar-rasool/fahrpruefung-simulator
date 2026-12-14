@@ -1,0 +1,83 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { TREE_VARS, makeTrees, treesBake, treesBuild, treesUpdate } from '../../js/render/trees.js';
+
+function grove() {
+  const scene = new THREE.Group();
+  const geo = {};
+  const shape = new THREE.BoxGeometry(8, 12, 8).translate(0, 6, 0);
+  shape.computeBoundingBox();
+  for (const n of TREE_VARS) for (const suffix of ['_leaf', '_wood', '_wood1']) geo[n + suffix] = shape;
+  const T = makeTrees(true);
+  T.mats = { leaf: new THREE.MeshLambertMaterial(), wood: new THREE.MeshLambertMaterial() };
+  const build = (list) => {
+    T.list = list;
+    assert.ok(treesBuild(scene, geo, T));
+    treesUpdate(T, 0, 0, false);
+  };
+  return { scene, geo, T, build };
+}
+
+const row = (x, v = 0) => ({ x, z: 2, k: 1.15, v, ry: 1.6, hue: 0.22, sat: 0.3, lum: 0.8 });
+
+test('tree batches survive streaming, growth and unloading without leaving old trees visible', () => {
+  const { scene, T, build } = grove();
+  const tree = row(10);
+  build([tree, row(230, 1)]);
+  const leaf = T.vars[0].leaf;
+  const other = T.vars[1].leaf;
+  const imp = T.imp;
+  const atlas = new THREE.Texture();
+  imp.material.map = atlas;
+  const matrix = tree.m;
+  build([row(240, 1), tree, row(300)]);
+  assert.equal(leaf, T.vars[0].leaf);
+  assert.equal(imp, T.imp);
+  assert.equal(tree.m, matrix);
+  assert.equal(leaf.count, 1);
+  assert.deepEqual(leaf.instanceMatrix.array.slice(0, 16), matrix);
+  assert.equal(imp.count, 2);
+  assert.equal(imp.instanceMatrix.array[12], 240);
+  assert.equal(imp.instanceMatrix.array[28], 300);
+  assert.equal(imp.instanceMatrix.updateRanges[0].count, 32);
+  const n = Math.max(imp.instanceMatrix.count, leaf.instanceMatrix.count) + 1;
+  build(Array.from({ length: n }, (_, i) => row(250 + i)));
+  assert.equal(T.imp.count, n);
+  assert.notEqual(imp, T.imp);
+  assert.notEqual(leaf, T.vars[0].leaf);
+  assert.equal(other, T.vars[1].leaf);
+  assert.equal(T.imp.material.map, atlas);
+  assert.equal(scene.children.length, TREE_VARS.length * 3 + 1);
+  build([]);
+  assert.ok(scene.children.every((m) => !m.visible && m.count === 0));
+});
+
+test('one atlas bake generates mipmaps after the last species and survives tree list changes', () => {
+  const { T, geo, build } = grove();
+  build([row(40)]);
+  let target;
+  const updates = [];
+  const renderer = {
+    getClearColor: (c) => c,
+    getClearAlpha: () => 1,
+    setClearColor() {},
+    setRenderTarget(rt) {
+      target = rt;
+    },
+    clear() {},
+    render() {
+      updates.push(target.texture.mipmapsAutoUpdate);
+    },
+  };
+  treesBake(renderer, T, geo);
+  const atlas = T.rt;
+  build([row(100), row(400)]);
+  treesBake(renderer, T, geo);
+  assert.equal(T.rt, atlas);
+  assert.deepEqual(
+    updates,
+    TREE_VARS.map((_, i) => i === TREE_VARS.length - 1),
+  );
+  assert.equal(target, null);
+});

@@ -5,7 +5,7 @@ import { browser as launchBrowser, serve, waitFor } from '../test/helpers/browse
 
 const ROOT = path.join(import.meta.dirname, '..');
 const BRAND = path.join(ROOT, 'public', 'brand');
-const VIEW = { width: 2560, height: 1440 };
+const VIEW = { width: 1920, height: 1080 };
 const OUT = { width: 1920, height: 1080 };
 const LIMITS = { webp: 160000, jpeg: 220000 };
 const SETTLE_MS = 3000;
@@ -20,12 +20,13 @@ const BLUE_HOUR = {
 const GRADE = { gain: [0.88, 0.96, 1.1], leftFloor: 0.6, leftEnd: 0.45 };
 
 const SHOTS = {
+  offenbach: { cam: [-7.8, -3.2, 1.38], aim: [0.2, 0, 0.9], fov: 34, shift: 0.175 },
   kerb: { cam: [-6, -3, 1], aim: [10, 7, 2.6], fov: 50, shift: 0.1 },
   kerbWide: { cam: [-9, -4.6, 0.9], aim: [10, 4, 2.4], fov: 52, shift: 0 },
   street: { cam: [-14, -4.2, 1.8], aim: [12, 1.2, 1.4], fov: 38, shift: 0.12 },
   rise: { cam: [-18, -4.5, 3.2], aim: [10, 1, 1], fov: 34, shift: 0.1 },
 };
-const CHOSEN = { seed: 101, time: 'nacht', weather: 'klar', shot: 'kerb' };
+const CHOSEN = { seed: 7, time: 'tag', weather: 'klar', shot: 'offenbach' };
 const EXPLORE_SEEDS = [7, 21, 101, 1234, 4711];
 
 function argValue(name) {
@@ -54,24 +55,30 @@ async function openTown(br, url, { seed, time, weather }) {
   }, RANDOM_SEED);
   page.on('pageerror', (e) => console.warn('page error:', String(e)));
   page.on('requestfailed', (r) => console.warn('request failed:', r.url()));
-  await page.goto(`${url}?seed=${seed}&time=${time}&weather=${weather}&debug`);
+  const city = seed === CHOSEN.seed ? 'town=offenbach&city=1&route=exam&' : '';
+  await page.goto(`${url}?${city}seed=${seed}&time=${time}&weather=${weather}&debug`);
   await waitFor(
     page,
     () => !!(globalThis.ATTRACT && globalThis.ATTRACT.on && globalThis.SIM && globalThis.SIM.sky),
     120000,
   );
-  await page.evaluate((look) => {
-    const sky = globalThis.SIM.sky.material.uniforms;
-    sky.uZen.value.fromArray(look.zenith);
-    sky.uHor.value.fromArray(look.horizon);
-    globalThis.SIM.sky.userData.bake();
-    globalThis.scene.fog.color.setRGB(...look.fog, 'srgb');
-    globalThis.scene.background.copy(globalThis.scene.fog.color);
-    const attract = globalThis.ATTRACT;
-    attract.seconds = 1e6;
-    globalThis.attractJump(0);
-    attract.t = attract.seconds * 0.6;
-  }, BLUE_HOUR);
+  await page.evaluate(
+    (look) => {
+      if (look) {
+        const sky = globalThis.SIM.sky.material.uniforms;
+        sky.uZen.value.fromArray(look.zenith);
+        sky.uHor.value.fromArray(look.horizon);
+        globalThis.SIM.sky.userData.bake();
+        globalThis.scene.fog.color.setRGB(...look.fog, 'srgb');
+        globalThis.scene.background.copy(globalThis.scene.fog.color);
+      }
+      const attract = globalThis.ATTRACT;
+      attract.seconds = 1e6;
+      globalThis.attractJump(0);
+      attract.t = attract.seconds * 0.6;
+    },
+    city ? null : BLUE_HOUR,
+  );
   await page.waitForTimeout(SETTLE_MS);
   return { page, context };
 }

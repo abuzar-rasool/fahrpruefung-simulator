@@ -2,7 +2,7 @@ import { Poly, TAU, hyp, mulberry32 } from '../core/util.js';
 import { GROUND } from '../core/tiles.js';
 import { cutGroundAreas, tunnelCuts } from './tunnel-ground.js';
 import { groundAreas, groundLines, wallSeed } from './lod2mesh.js';
-import { realFronts } from './fronts.js';
+import { commercialFronts, realFronts } from './fronts.js';
 import { siteModel } from './site.js';
 import { partBoxes } from './placement.js';
 
@@ -94,6 +94,8 @@ export function streetOf(roads, ri) {
     lot: r.lot,
     oneway: r.oneway,
     bay: r.bay || null,
+    bus: r.bus,
+    zebra: r.zebra,
   };
   streetCache.set(ri, e);
   return e;
@@ -162,6 +164,14 @@ export function driveways(streets, ground, x0, z0, x1, z1) {
   return out;
 }
 
+export function tileAreas(G, ground, roads, keys, shell) {
+  const start = G.plain.n;
+  const groundStart = G.plain.idx.length;
+  groundAreas(() => G, ground);
+  if (keys) cutGroundAreas(G.plain, groundStart, tunnelCuts([...keys.roads].map((ri) => roads[ri])));
+  if (shell) shell.append(G.plain, start, groundStart);
+}
+
 export function tileDetail(job) {
   const { i, j, size, G, sign, parts, realParts, ground, roads, keys, look, site, worldLamps } = job;
   const x0 = i * size;
@@ -181,14 +191,14 @@ export function tileDetail(job) {
     const s = Array.isArray(q.s) ? q.s : [q.s || 1, q.s || 1, q.s || 1];
     (props[name] || (props[name] = [])).push(x, z, ry || 0, q.y || 0, s[0], s[1], s[2], q.c == null ? 0xffffff : q.c);
   };
-  const footprints = parts.map(([, [x, z, hl, hw, ang]]) =>
-    footprint(x, z, Math.cos(ang), Math.sin(ang), hl * 2, hw * 2),
-  );
+  const footprints = parts.map((rec) => {
+    const [, [x, z, hl, hw, ang]] = rec;
+    const hall = commercialFronts(rec, job.storefronts);
+    if (hall) realParts.push(hall);
+    return footprint(x, z, Math.cos(ang), Math.sin(ang), hl * 2, hw * 2);
+  });
   const footprintFree = (f) => footprints.every((o) => apart(o, f));
   const Gof = () => G;
-  const groundStart = G.plain.idx.length;
-  groundAreas(Gof, ground);
-  if (keys) cutGroundAreas(G.plain, groundStart, tunnelCuts([...keys.roads].map((ri) => roads[ri])));
   groundLines(Gof, ground, (width) => (x, z) => !nearRoad(x, z, width / 2 + 0.15));
   const gardenTrees = [];
   realFronts(
@@ -213,6 +223,9 @@ export function tileDetail(job) {
       pick,
       gardenTrees,
       clampS,
+      storefronts: job.storefronts,
+      detailed: job.detailed,
+      labels: job.labels,
       shops: look.shopCount || 16,
     },
     { ground },
@@ -243,7 +256,10 @@ export function tileDetail(job) {
   }
   const drives = driveways(near, ground, x0, z0, x1, z1);
   const kerbFree = (e, s, sd) =>
-    sd !== e.med && !drives.some((d) => d.ri === e.ri && d.side === sd && s > d.s0 - 1 && s < d.s1 + 1);
+    sd !== e.med &&
+    !(e.bus?.side === sd && Math.abs(e.bus.s - s) < 12) &&
+    !(e.zebra != null && Math.abs(e.zebra - s) < 6) &&
+    !drives.some((d) => d.ri === e.ri && d.side === sd && s > d.s0 - 1 && s < d.s1 + 1);
   const trees = [];
   const lamps = [];
   for (let k = 0; k + 1 < ground.lamps.length; k += 2) lamps.push({ x: ground.lamps[k], z: ground.lamps[k + 1] });
@@ -341,6 +357,20 @@ function furniture(streets, inTile, put, kerbFree, lamps, footprintFree, R2, rr,
     const s0 = e.trimA + 6;
     const s1 = e.len - e.trimB - 6;
     const here = (q) => inTile(q.x, q.z);
+    if (e.bus) {
+      const { s, side } = e.bus;
+      const offset = e.hw + 3.1 + Math.max(0.9, e.sw - 0.8);
+      const stop = onSide(e, s + 6.6, side, e.hw + 3.55);
+      const opts = { y: streetHeight(e, s) + 0.145 };
+      if (here(stop)) put('haltestelle', stop.x, stop.z, stop.ry + Math.PI / 2, opts);
+      const shelter = onSide(e, s - 3.8, side, offset);
+      if (here(shelter) && e.sw >= 1.55 && free(shelter, 1.2)) {
+        for (const name of ['shelter', 'shelter_lit', 'shelter_glass'])
+          put(name, shelter.x, shelter.z, shelter.ry, opts);
+      }
+      const bin = onSide(e, s - 7.5, side, e.hw + 3.64);
+      if (here(bin) && free(bin, 0.4)) put('bin', bin.x, bin.z, bin.ry, opts);
+    }
     if (e.kind === 'main') {
       for (let s = s0 + 9; s < s1 - 4; s += rr(17, 23))
         for (const sd of [1, -1]) {
@@ -356,22 +386,28 @@ function furniture(streets, inTile, put, kerbFree, lamps, footprintFree, R2, rr,
         const what = R2();
         const q = onSide(e, s, sd, e.hw + KERB_OFF);
         if (!here(q) || Math.abs(streetHeight(e, s)) > 0.15 || !free(q, 0.5)) continue;
-        if (what < 0.3) put('bin', q.x, q.z, q.ry + Math.PI);
+        const y = streetHeight(e, s) + 0.13;
+        if (what < 0.3) put('bin', q.x, q.z, q.ry + Math.PI, { y });
         else if (what < 0.5) {
-          const q2 = onSide(e, s, sd, e.hw + Math.max(KERB_OFF, e.sw - 0.45));
-          if (!free(q2, 0.9)) continue;
-          put('bikerack', q2.x, q2.z, q2.ry);
+          const q2 = onSide(e, s, sd, e.hw + Math.max(KERB_OFF, e.sw - 0.93));
+          if (e.sw < 2 || !free(q2, 1.36)) continue;
+          put('bikerack', q2.x, q2.z, q2.ry, { y });
           for (let k = 0; k < 3; k++)
             if (R2() < 0.55) {
-              const q3 = onSide(e, s - 1 + k, sd, e.hw + Math.max(KERB_OFF, e.sw - 0.45));
+              const q3 = onSide(e, s - 1 + k + 0.145, sd, e.hw + Math.max(KERB_OFF, e.sw - 0.93));
               put('bicycle', q3.x, q3.z, q3.ry + Math.PI / 2, {
-                c: pick([0xd23a2a, 0x2a62c4, 0x222222, 0xe0e0e0, 0x2f7d4a, 0x9a6a3a]),
+                y,
+                c: pick([0xffc7ba, 0xc3deff, 0xa2adae, 0xffffff, 0xadffbc, 0xffe7be]),
               });
             }
         } else if (what < 0.62) {
           const q2 = onSide(e, s, sd, e.hw + Math.max(KERB_OFF, e.sw - 0.35));
           if (free(q2, 0.5)) put('cabinet', q2.x, q2.z, q2.ry);
         } else if (what < 0.7) put('postbox', q.x, q.z, q.ry + Math.PI);
+        else if (what < 0.83 && e.sw >= 2.4) {
+          const seat = onSide(e, s, sd, e.hw + e.sw - 0.46);
+          if (free(seat, 1.1)) put('bench', seat.x, seat.z, seat.ry, { y });
+        }
       }
     }
     if (mainLamps && e.kind === 'main') continue;

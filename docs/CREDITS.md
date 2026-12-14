@@ -1,7 +1,27 @@
 # Credits and licences
 
-Fahrprüfung Simulator uses the following third-party work. The 3D models (car interior, traffic, pedestrians,
-street props, trees) were made for this project with the Blender scripts in tools/ (no third-party meshes).
+Most vehicles, the cockpit, fallback pedestrians, trees and props come from the project’s Blender scripts.
+The following additional assets are bundled locally.
+
+## Offenbach street detail
+
+- Six adult characters and their walk and idle animations from [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9), copyright 2020 Microsoft, MIT.
+  The licence ships in `licenses/Microsoft-Rocketbox.txt`. Retargeted, converted and compressed by `tools/build_rocketbox.py`.
+
+- [Maya](https://www.innerscene.com/tools/library/3d-parts/relaxed-walk-maya-3d-person-animated-2c6669a2) and
+  [Sam](https://www.innerscene.com/tools/library/3d-parts/relaxed-walk-sam-3d-person-animated-732f1206)
+  by Innerscene, based on MakeHuman, CC0. Meshes and embedded maps simplified with
+  `tools/build_people.py`. The renderer synthesizes walk and standing poses on their skeletons.
+- [Tevy](https://tevy.dev/models.json), CC0 1.0. The 18 models in `assets/street` include four pedestrians,
+  seven vehicles, four tree species, a bicycle, a scooter and a chalkboard. The source paths, levels of
+  detail and checksums are in [the asset manifest](../tools/street-assets.json). Textures were recompressed,
+  trouser seams adjusted on the walking rigs and nearby parked vehicles batched by material.
+- [Potted Plant 01](https://polyhaven.com/a/potted_plant_01) by Rico Cilliers, Poly Haven, CC0.
+  `tools/build_planter.py` reduces the geometry and bakes diffuse colour and occlusion into vertices.
+- Shop locations, names and categories in the Offenbach tile index are derived from
+  [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL 1.0.
+  Facade assignment is estimated. Interiors, colours, signage and decoration are illustrative.
+- Shop interiors, apartment windows, road surfaces, walls, fabrics and leaf textures were generated with ImageGen. See the [generation prompts](research/generated-textures.md).
 
 ## Code (loaded by the page)
 
@@ -124,9 +144,15 @@ embedded in the page.
 | Bark Brown 02 (`bark_brown_02`) | Rob Tuytel | https://polyhaven.com/a/bark_brown_02 | CC0 | tree trunks: albedo, normal map |
 | Granite Tile (`granite_tile`) | Charlotte Baglioni | https://polyhaven.com/a/granite_tile | CC0 | kerbstones: detail, normal map |
 | Fabric Leather 02 (`fabric_leather_02`) | Rob Tuytel | https://polyhaven.com/a/fabric_leather_02 | CC0 | cockpit: leather / soft-touch grain (normal map) |
-| German Town Street (HDRI) | Alexander Scholten | https://polyhaven.com/a/german_town_street | CC0 | clear-day sky and reflections |
-| Dresden Square (HDRI) | Greg Zaal | https://polyhaven.com/a/dresden_square | CC0 | reflections, overcast / rain / fog by day |
+| German Town Street (HDRI) | Alexander Scholten | https://polyhaven.com/a/german_town_street | CC0 | clear-day reflections |
+| Dresden Square (HDRI) | Greg Zaal | https://polyhaven.com/a/dresden_square | CC0 | reflections, shop glazing and overcast weather |
 | Stuttgart Suburbs (HDRI) | Andreas Mischok | https://polyhaven.com/a/stuttgart_suburbs | CC0 | reflections, evening |
+
+Additional Poly Haven sources used in the compressed WebP textures are all CC0.
+
+- [Kloofendal 48d Partly Cloudy Pure Sky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) by Greg Zaal and Jarod Guest, cropped to the upper hemisphere for the moving sky.
+- [Aerial Grass Rock](https://polyhaven.com/a/aerial_grass_rock) by Rob Tuytel for terrain.
+- [Comfy Cafe](https://polyhaven.com/a/comfy_cafe) and [Decor Shop](https://polyhaven.com/a/decor_shop) by Sergej Majboroda, plus [Cloudy Netted Nursery](https://polyhaven.com/a/cloudy_netted_nursery) by Dimitrios Savva and Jarod Guest, combined with Dresden Square in the shop panorama atlas.
 
 ## README picture of the camera setup (`docs/images/head-tracking-setup.jpg`)
 
@@ -145,3 +171,15 @@ Licence facts as checked on 7 December 2026 (Terms of Service "Last updated: Oct
   warrant that they did (section 5).
 - The photo itself is not in the repository; only the composited screenshot is. Pexels content may not be
   distributed on a standalone basis.
+
+### Marktplatz storefront study
+
+Street-level visual references by [robffm](https://www.mapillary.com/app/user/robffm), Mapillary,
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+[Street approach](https://www.mapillary.com/app/?pKey=1611986459543254),
+[bus stops](https://www.mapillary.com/app/?pKey=366040722901606),
+[intersection](https://www.mapillary.com/app/?pKey=1205416723674875).
+The February and March 2024 photos informed estimates of facade colours, window layouts and storefronts.
+The simulation draws its own geometry and lettering. No street photo pixels are embedded.
+The Marktplatz frontage observations in `js/data/offenbach-frontages.js` are shared under CC BY-SA 4.0.
+Shop names and locations also use OpenStreetMap contributors' data under ODbL 1.0.

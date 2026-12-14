@@ -1,6 +1,76 @@
+import { shopModel, shopPortal } from './shop-model.js';
 import { hyp } from '../core/util.js';
-import { wallSeed } from './lod2mesh.js';
+import { corners, facing, wallSeed } from './lod2mesh.js';
 import { polygonSet } from './placement.js';
+
+export function commercialFronts([use, [x, z, hl, hw], walls], storefronts) {
+  if (use !== 'c' || hl * hw <= 110 || !storefronts?.[x + ',' + z]?.length) return null;
+  const fronts = [];
+  for (const w of walls) {
+    const p = corners(w);
+    const foot = p.filter((q) => q[1] < 0);
+    if (foot.length !== 2) continue;
+    const [A, B] = foot.map(([a, y, b]) => [x + a / 10, y / 10, z + b / 10]);
+    const L = hyp(B[0] - A[0], B[2] - A[2]);
+    if (L < 5) continue;
+    const top = Math.min(...p.filter((q) => q[1] > 0).map((q) => q[1])) / 10;
+    if (!(top >= 3.5 && Number.isFinite(top))) continue;
+    const n = facing(p);
+    const h = hyp(n.x, n.z);
+    if (!h || n.y > 0.1) continue;
+    fronts.push({ A, B, nx: n.x / h, nz: n.z / h, ux: -n.z / h, uz: n.x / h, L, top, hall: true });
+  }
+  return fronts.length ? { use, x, z, fronts } : null;
+}
+
+export function storefrontBays(fronts, shops) {
+  const groups = new Map();
+  for (const [x, z, kind, name] of shops) {
+    let best = null;
+    let distance = 18;
+    for (const f of fronts) {
+      if (f.L < 5 || f.top < 3) continue;
+      const along = (x - f.mx) * f.ux + (z - f.mz) * f.uz;
+      const depth = (x - f.mx) * f.nx + (z - f.mz) * f.nz;
+      const over = Math.max(0, Math.abs(along) - f.L / 2);
+      if (depth > 2 || over > 3 || (f.hall && (depth < -8 || over > 1))) continue;
+      const d = Math.hypot(over * 2, depth);
+      if (d < distance) {
+        best = { f, along, kind, name, distance: d };
+        distance = d;
+      }
+    }
+    if (!best) continue;
+    if (!groups.has(best.f)) groups.set(best.f, []);
+    groups.get(best.f).push(best);
+  }
+  for (const [f, group] of groups) {
+    group.sort((a, b) => a.distance - b.distance || a.along - b.along);
+    group.length = Math.min(group.length, Math.floor(f.L / 3.5));
+    group.sort((a, b) => a.along - b.along);
+  }
+  return groups;
+}
+
+export function commercialBays(f, bays) {
+  let span = Math.min(12, f.L / bays.length);
+  for (let i = 1; i < bays.length; i++) span = Math.min(span, Math.max(5, bays[i].along - bays[i - 1].along));
+  let left = -f.L / 2;
+  return bays.map((bay, i) => {
+    const right = f.L / 2 - (bays.length - i - 1) * span;
+    const offset = Math.max(left + span / 2, Math.min(right - span / 2, bay.along));
+    left = offset + span / 2;
+    return {
+      ...f,
+      mx: f.mx + offset * f.ux + 0.06 * f.nx,
+      mz: f.mz + offset * f.uz + 0.06 * f.nz,
+      L: span,
+      nu: Math.max(2, Math.round(span / 3)),
+      floors: 1,
+      top: Math.min(f.top, 4.1),
+    };
+  });
+}
 
 export function realFronts(ctx, data) {
   const ground = data.ground || {};
@@ -37,6 +107,17 @@ export function realFronts(ctx, data) {
     }
     if (!fronts.length) continue;
     fronts.sort((a, b) => b.L - a.L);
+    if (ctx.storefronts) {
+      const groups = storefrontBays(fronts, ctx.storefronts[part.x + ',' + part.z] || []);
+      for (const f of fronts) {
+        const bays = groups.get(f) || [];
+        if (f.hall) {
+          if (bays.length)
+            commercialBays(f, bays).forEach((face, i) => realFront(ctx, part, face, -2, paved, [bays[i]]));
+        } else realFront(ctx, part, f, -2, paved, bays);
+      }
+      continue;
+    }
     let poi = -2;
     for (let i = 0; i + 2 < shops.length; i += 3)
       if (
@@ -72,7 +153,7 @@ export function realFronts(ctx, data) {
     ctx.footprints.push(ctx.footprint(sx, sz, q.dx, q.dz, 4, 1.6));
   }
 }
-function realFront(ctx, part, f, poi, paved) {
+function realFront(ctx, part, f, poi, paved, bays = null) {
   const e = f.e;
   const hw = f.L / 2;
   const dp = 8;
@@ -108,23 +189,82 @@ function realFront(ctx, part, f, poi, paved) {
   const hash = (k) => wallSeed({ x: f.mx, z: f.mz }, k, 3);
   const col = (i) => (i + 0.5) * (f.L / f.nu) - hw;
   const residential = part.use === 'r';
-  const shop =
-    poi > -2 ||
-    (!residential && part.use !== 'i' && e.kind !== 'zone' && f.back < 4 && hash(1) < 0.55) ||
-    (residential && e.kind === 'main' && f.back < 2 && f.floors >= 3 && hash(1) < 0.35);
+  const shop = bays
+    ? bays.length > 0
+    : poi > -2 ||
+      (!residential && part.use !== 'i' && e.kind !== 'zone' && f.back < 4 && hash(1) < 0.55) ||
+      (residential && e.kind === 'main' && f.back < 2 && f.floors >= 3 && hash(1) < 0.35);
+  if (ctx.detailed && f.back > -0.15 && f.L > 5 && f.top > 5) {
+    const trim = G.plain;
+    trim.color(0x9f9b90);
+    trim.box(P, -hw, hw, hd - 0.02, hd + 0.18, f.top - 0.22, f.top - 0.09);
+    trim.color(0x6a6b69);
+    trim.box(P, -hw + 0.16, -hw + 0.27, hd, hd + 0.12, 0.18, f.top - 0.18);
+    trim.color(0xc9c3b9);
+    for (let floor = 1; floor < f.floors; floor++) {
+      const y = 0.3 + (floor + 0.23) * f.fh;
+      const half = (f.L / f.nu) * 0.24;
+      for (let j = 0; j < f.nu; j++) {
+        const x = col(j);
+        trim.quad(P(x - half, hd, y), P(x + half, hd, y), P(x + half, hd + 0.18, y), P(x - half, hd + 0.18, y));
+        trim.quad(
+          P(x - half, hd + 0.18, y - 0.07),
+          P(x + half, hd + 0.18, y - 0.07),
+          P(x + half, hd + 0.18, y),
+          P(x - half, hd + 0.18, y),
+        );
+      }
+    }
+  }
   let da = null;
-  if (shop && f.L >= 5) {
+  if (shop && (f.hall || f.L >= 5)) {
     b.shop = true;
-    b.si = poi >= 0 ? poi : Math.floor(hash(2) * ctx.shops);
+    if (!bays) b.si = poi >= 0 ? poi : Math.floor(hash(2) * ctx.shops);
     G.shop.seed = hash(4);
     G.shop.color([0xffffff, 0xf2e3c0, 0xd9e6ee, 0xf3d9d0][Math.floor(hash(3) * 4)]);
-    G.shop.quad(P(-hw, hd + 0.03, 0.3), P(hw, hd + 0.03, 0.3), P(hw, hd + 0.03, 3.3), P(-hw, hd + 0.03, 3.3), f.nu, 1);
-    if (hash(5) < 0.6) {
-      const aw = [0x9c2f2a, 0x2d5c88, 0x2f6b46, 0xc28a1e, 0x444a52][Math.floor(hash(6) * 5)];
+    if (ctx.detailed) {
+      const rowCount = bays?.length || 1;
+      for (let i = 0; i < rowCount; i++) {
+        const l = -hw + (i * f.L) / rowCount;
+        const r = l + f.L / rowCount;
+        const type = bays?.[i].kind;
+        const grocery =
+          type === 6 ||
+          type === 13 ||
+          /^(REWE|EDEKA|Lidl|ALDI|Penny|Netto|tegut|Kaufland)\b/i.test(bays?.[i].name || '');
+        const row = type === 1 ? 1 : type === 2 ? 2 : [0, 5].includes(type) ? 3 : grocery ? 4 : 0;
+        G.shop.quadUV(
+          P(l, hd + 0.03, 0.3),
+          P(r, hd + 0.03, 0.3),
+          P(r, hd + 0.03, 3.3),
+          P(l, hd + 0.03, 3.3),
+          0,
+          (row + 0.006) / 5,
+          Math.max(1, Math.round((r - l) / 3)),
+          (row + 0.994) / 5,
+        );
+      }
+    } else
+      G.shop.quad(
+        P(-hw, hd + 0.03, 0.3),
+        P(hw, hd + 0.03, 0.3),
+        P(hw, hd + 0.03, 3.3),
+        P(-hw, hd + 0.03, 3.3),
+        f.nu,
+        1,
+      );
+    const kind = bays?.[0].kind;
+    if (
+      (!bays || (bays.length === 1 && !shopModel(bays[0].name, kind).canopy && f.top >= 3.9)) &&
+      (hash(5) < 0.6 || kind === 2)
+    ) {
+      const aw =
+        { 0: 0x864128, 1: 0x283641, 2: 0x265d48, 5: 0x613b2b, 11: 0xa01325 }[kind] ??
+        [0x9c2f2a, 0x2d5c88, 0x2f6b46, 0xc28a1e, 0x444a52][Math.floor(hash(6) * 5)];
       const span = Math.min(f.L - 0.6, 12);
       const folds = Math.max(4, Math.round(span / 0.42));
       const step = span / folds;
-      const striped = hash(7) > 0.45;
+      const striped = kind === 2 || hash(7) > 0.45;
       for (let k = 0; k < folds; k++) {
         const l = -span / 2 + k * step;
         const r = l + step;
@@ -133,27 +273,97 @@ function realFront(ctx, part, f, poi, paved) {
         G.plain.quad(P(l, hd + 0.75, 2.95), P(r, hd + 0.75, 2.95), P(r, hd + 0.75, 2.79), P(l, hd + 0.75, 2.79));
       }
     }
-    const entrance = col(Math.floor(hash(8) * f.nu));
-    G.plain.color(0x363b3c);
-    G.plain.box(P, entrance - 0.63, entrance + 0.63, hd, hd + 0.08, 0.13, 2.53);
-    G.plain.color(0x536771);
-    G.plain.box(P, entrance - 0.55, entrance + 0.55, hd + 0.08, hd + 0.095, 0.37, 2.44);
-    const sw = Math.min(f.L - 1.4, 5.5);
-    const sa = (hash(9) - 0.5) * Math.max(0, f.L - 1.4 - sw);
+    let entrance = col(Math.floor(hash(8) * f.nu));
+    if (bays) {
+      const span = f.L / bays.length;
+      const point = (a, d, y) => P(a, hd + d, y);
+      const top = Math.min(3.12, f.top - 0.76);
+      for (const [i, bay] of bays.entries()) {
+        const mid = shopPortal(
+          G.plain,
+          point,
+          shopModel(bay.name, bay.kind),
+          (i + 0.5) * span - hw,
+          span,
+          top,
+          f.back - 0.1,
+        );
+        if (!i) entrance = mid;
+      }
+    } else {
+      G.plain.color(0x363b3c);
+      G.plain.box(P, entrance - 0.63, entrance + 0.63, hd, hd + 0.08, 0.13, 2.53);
+      G.plain.color(0x536771);
+      G.plain.box(P, entrance - 0.55, entrance + 0.55, hd + 0.08, hd + 0.095, 0.37, 2.44);
+    }
+    if (ctx.detailed && bays?.length === 1 && f.square && f.back > 1.18) {
+      const a = kind === 2 ? entrance + (entrance > 0 ? -1 : 1) * 1.13 : entrance > 0 ? -hw + 0.65 : hw - 0.65;
+      const [x, z] = W(a, hd + 0.54);
+      const crate = entrance > 0 ? -hw + 1.12 : hw - 1.12;
+      if (Math.abs(a - entrance) > 1.04 && (kind !== 2 || Math.abs(a - crate) > 1.25))
+        ctx.put('planter', x, z, ry + hash(22) * 6, { y: 0.13, s: 0.92 + hash(23) * 0.23 });
+    }
+    if (ctx.detailed && bays?.length === 1 && kind === 2 && f.square && f.back > 1.3) {
+      const centre = entrance > 0 ? -hw + 1.12 : hw - 1.12;
+      G.plain.color(0x714931);
+      G.plain.box(P, centre - 0.93, centre + 0.93, hd + 0.19, hd + 0.79, 0.13, 0.55);
+      G.plain.color(0x9b6946);
+      for (const y of [0.19, 0.32, 0.45])
+        G.plain.box(P, centre - 0.94, centre + 0.94, hd + 0.79, hd + 0.82, y, y + 0.1);
+      for (let j = 0; j < 5; j++) {
+        const a = centre + (j - 2) * 0.35;
+        G.plain.color(0x4a603a);
+        G.plain.box(P, a - 0.15, a + 0.15, hd + 0.29, hd + 0.69, 0.55, 0.79);
+        for (let k = 0; k < 8; k++) {
+          const x = a + 0.12 * Math.cos(k * 2.4);
+          const z = hd + 0.5 + 0.14 * Math.sin(k * 2.4);
+          const y = 0.78 + hash(70 + j * 8 + k) * 0.12;
+          G.plain.color([0xb43b5d, 0xf0af42, 0xf5ebca, 0xd66e85, 0xf7a452][j]);
+          G.plain.box(P, x - 0.044, x + 0.044, z - 0.044, z + 0.044, 0.76, y);
+        }
+      }
+    }
+    const count = bays ? bays.length : 1;
+    const span = f.L / count;
     const fl = b.ax * b.fz - b.az * b.fx < 0;
-    ctx.sign.color(0xffffff);
-    ctx.sign.quadUV(
-      P(sa - sw / 2, hd + 0.09, 3.2),
-      P(sa + sw / 2, hd + 0.09, 3.2),
-      P(sa + sw / 2, hd + 0.09, 3.78),
-      P(sa - sw / 2, hd + 0.09, 3.78),
-      fl ? 0.98 : 0.02,
-      1 - (b.si + 1) / 16 + 0.004,
-      fl ? 0.02 : 0.98,
-      1 - b.si / 16 - 0.004,
-    );
-    G.plain.color(0x3a3f45);
-    G.plain.box(P, sa - sw / 2 - 0.05, sa + sw / 2 + 0.05, hd, hd + 0.08, 3.15, 3.83);
+    for (let i = 0; i < count; i++) {
+      const sw = bays ? Math.min(span - 0.45, 7.2) : Math.min(f.L - 1.4, 5.5);
+      const sa = bays ? (i + 0.5) * span - hw : (hash(9) - 0.5) * Math.max(0, f.L - 1.4 - sw);
+      const row = bays ? ctx.labels.push([bays[i].name, bays[i].kind]) - 1 : b.si;
+      const face = hd + (bays ? 0.13 : 0.09);
+      const bottom = bays ? 3.15 : 3.2;
+      const top = bays ? Math.min(3.96, f.top - 0.08) : 3.78;
+      const lo = bays && top < 3.8 ? top - 0.65 : bottom;
+      ctx.sign.color(0xffffff);
+      ctx.sign.quadUV(
+        P(sa - sw / 2, face, lo),
+        P(sa + sw / 2, face, lo),
+        P(sa + sw / 2, face, top),
+        P(sa - sw / 2, face, top),
+        fl ? 0.98 : 0.02,
+        bays ? row + 0.95 : 1 - (row + 1) / 16 + 0.004,
+        fl ? 0.02 : 0.98,
+        bays ? row + 0.05 : 1 - row / 16 - 0.004,
+      );
+      G.plain.color(bays ? 0x303338 : 0x3a3f45);
+      G.plain.box(P, sa - sw / 2 - 0.05, sa + sw / 2 + 0.05, hd, face - 0.01, lo - 0.05, top + 0.05);
+    }
+    if (bays && f.back > 0.1 && f.back < 9 && f.square) {
+      const curb = (a) => {
+        const [x, z] = W(a, hd);
+        const q = e.poly.project(x, z);
+        const r = e.poly.at(q.s);
+        const offset = f.side * (e.hw + e.sw - 0.04);
+        return [r.x - r.dz * offset, 0.125, r.z + r.dx * offset];
+      };
+      G.plain.color(0xaca79e);
+      const left = curb(-hw);
+      const right = curb(hw);
+      if (hyp(left[0] - right[0], left[2] - right[2]) > f.L * 0.9)
+        G.plain.quad(P(-hw, hd, 0.13), P(hw, hd, 0.13), right, left);
+      G.plain.color(0x77736c);
+      G.plain.box(P, entrance - 0.7, entrance + 0.7, hd + 0.08, hd + 0.38, 0.13, 0.21);
+    }
   } else if (residential || part.use === 'c' || part.use === 'p') {
     da = col(Math.floor(hash(8) * f.nu));
     G.plain.color(0xd9d5cb);

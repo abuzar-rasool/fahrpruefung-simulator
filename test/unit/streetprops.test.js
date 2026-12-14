@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { MAP } from '../../js/core/map.js';
+import { MAP, sigState } from '../../js/core/map.js';
 import { useFitTable } from '../../js/core/kerbs.js';
 import { SIGN_IMG } from '../../js/data/signs.js';
 import { clearances, roadIndex } from '../../js/render/carriageways.js';
@@ -49,13 +49,44 @@ test('no pole of a city sign, signal or street lamp stands on a carriageway or w
 
 test('every signal approach in the city keeps a signal head and every stop and give-way sign is drawn', () => {
   const SP = city();
+  let protectedLefts = 0;
+  let approaches = 0;
+  let inView = 0;
   for (const L of SP.lights)
     for (const a of L.n.arms)
-      if (a.canIn)
+      if (a.canIn) {
+        const heads = L.heads.filter((h) => h.e === a.e);
+        const where = `light ${L.n.id} approach ${a.e.id}`;
         assert.ok(
-          L.heads.some((h) => h.e === a.e),
-          `light ${L.n.id} has a head for ${a.e.id}`,
+          heads.some((h) => !h.arrow),
+          where + ' needs a main lamp',
         );
+        const lane = a.e.lane[a.inIdx];
+        const mouth = lane.at(lane.len);
+        approaches++;
+        if (
+          heads.some((h) => {
+            if (h.arrow) return false;
+            const x = h.x - mouth.x;
+            const z = h.z - mouth.z;
+            const ahead = x * mouth.dx + z * mouth.dz;
+            const across = z * mouth.dx - x * mouth.dz + 0.37 + h.bracket;
+            return ahead >= 2.8 && Math.abs(across) < 0.48 * (ahead + 2.5);
+          })
+        )
+          inView++;
+        const t = 22 - L.n.sigOff;
+        const phase = (turn) => sigState(L.n, a.e.id, t, turn);
+        const separate = phase('left') !== phase('straight');
+        if (separate) protectedLefts++;
+        assert.equal(
+          heads.some((h) => h.m === 'B' && h.arrow),
+          separate,
+          where + ' left arrow',
+        );
+      }
+  assert.ok(protectedLefts > 0, 'exercise mapped left-only signals');
+  assert.ok(inView > 0.9 * approaches, `only ${inView}/${approaches} main signals within the forward sight line`);
   const want = [];
   for (const e of MAP.edgeList)
     for (const m of e.msigns || []) if (m.draw && /^(stop|yield)$/.test(m.code)) want.push(m);

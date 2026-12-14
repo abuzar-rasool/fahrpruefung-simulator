@@ -12,6 +12,10 @@ const rule = (re, make) => ({ re, make });
 const say = (re, k, de, en, subDe = '', subEn = '', urgent = false) => ({ re, k, de, en, subDe, subEn, urgent });
 
 const DIRECTIONS = [
+  rule(/^Bitte biegen Sie bei der nächsten Möglichkeit (links|rechts) ab\.$/, (m) => ({
+    k: SIDE[m[1]],
+    at: 'possible',
+  })),
   rule(/^(?:Bitte|Danach) biegen Sie an der nächsten (Kreuzung|Einmündung) nach (links|rechts) ab\.$/, (m) => ({
     k: SIDE[m[2]],
     at: 'next',
@@ -290,6 +294,7 @@ function directionLine(d) {
   const de = SIDE_DE[d.k];
   const en = SIDE_EN[d.k];
   const cap = (t) => t[0].toUpperCase() + t.slice(1);
+  if (d.at === 'possible') return ['Nächste Möglichkeit ' + de, 'Next available ' + en + ' turn'];
   if (d.at === 'next') return ['Nächste ' + d.place + ' ' + de, 'Next junction: ' + en];
   if (d.at === 'lights') return ['An der Ampel ' + de, 'At the lights: ' + en];
   if (d.at === 'end') return ['Am Ende ' + de, 'End of road: ' + en];

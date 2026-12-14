@@ -1,3 +1,4 @@
+import { beginSweep } from './contact.js';
 import { busEmit } from '../core/events.js';
 import { MAP, START, buildMap } from '../core/map.js';
 import { CW, entryS } from '../core/carriageway.js';
@@ -8,7 +9,7 @@ import { clamp, hyp, ms } from '../core/util.js';
 import { AP, apGaze, apStart, apStep, apTurned } from './autopilot.js';
 import { EX, emergencyStopCommanded, exInit, exLeftRoad, exLook, exSay, exStep, offRoadMargin } from './examiner.js';
 import { CAR, P, WHEEL_MAX, gearboxStep, playerReset, playerStep } from './player.js';
-import { kerbGuardFor, laneCurvatureFor, speedHelpOn, turnCurvatureFor } from './keyassist.js';
+import { kerbGuardFor, laneCurvatureFor, speedHelpOn, turnCurvatureFor, turnLoadFor } from './keyassist.js';
 import { kerbResist, liveCorners, onPavement } from './kerb.js';
 import { TR, trafficInit, trafficStep, updatePlayerNav } from './traffic.js';
 import { onYard } from '../core/kerbs.js';
@@ -70,6 +71,7 @@ export function laneHeadingForKeySteering(ctl) {
 }
 
 export function driveStep(dt, ctl, looks) {
+  const sweep = beginSweep(P, TR);
   if (AP.on) {
     const previousSpeed = P.v;
     apStep(dt, P);
@@ -91,6 +93,7 @@ export function driveStep(dt, ctl, looks) {
       !onPavement(P.loc) &&
       !onYard(P.x, P.z)
     );
+    const emergencyStop = emergencyStopCommanded();
     playerStep(
       dt,
       {
@@ -101,10 +104,12 @@ export function driveStep(dt, ctl, looks) {
         laneHeading: laneHeadingForKeySteering(ctl),
         kerbGuard: kerbGuardFor(ctl),
         turnCurvature: turnCurvatureFor(ctl),
+        turnLoad: turnLoadFor(ctl),
         laneCurvature: laneCurvatureFor(ctl),
         helpTurn: !!(P.jx && P.jx.helpConn),
         speedHelp: speedHelpOn(),
-        emergencyStop: emergencyStopCommanded(),
+        speedLimit: SIM.opt.speedAssist && !SIM.offroad && !emergencyStop ? EX.limitNow : null,
+        emergencyStop,
         trans: SIM.opt.trans,
         wet: !!(SIM.env && SIM.env.wet),
         wheelDeg: SIM.opt.wheelDeg,
@@ -119,7 +124,7 @@ export function driveStep(dt, ctl, looks) {
   }
   updatePlayerNav(P);
   trafficStep(dt);
-  exStep(dt);
+  exStep(dt, sweep);
   watchOffRoad(dt);
   if (EX.ab.zone != null && P.ind && !AP.on) {
     if (EX.t - EX.ab.lcT > 1.5 && EX.t - EX.ab.lcT < 1.7 && Math.abs(P.v * Math.sin(P.h)) < 0.3) P.ind = 0;

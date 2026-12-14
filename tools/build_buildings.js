@@ -105,7 +105,7 @@ function segDist(p, a, b) {
   return Math.hypot(a.x + dx * t - p.x, a.z + dz * t - p.z);
 }
 
-function boxOf(pts) {
+export function boxOf(pts) {
   let best = null;
   for (let i = 0; i < pts.length; i++) {
     const a = pts[i];

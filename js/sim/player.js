@@ -1,10 +1,11 @@
-import { clamp, wrapPi } from '../core/util.js';
+import { clamp, smooth01, wrapPi } from '../core/util.js';
 import { TR, parkAround } from './traffic.js';
 
 export const CAR = { L: 2.63, len: 4.3, wid: 1.8, cRear: 1.3, maxSteer: 0.61, ratio: 14.5, eye: [1.28, 1.24, -0.37] };
 export const WHEEL_MAX = CAR.maxSteer * CAR.ratio;
 export const IND_ARM = Math.PI / 2;
 const UNDERSTEER = 0.0028;
+export const yawDelay = (speed) => 0.035 + Math.min(speed, 22) * 0.004;
 const KEY_STEER = { lateral: 4, rate: 9, rampTime: 0.35, unwind: 4 };
 const STICK = { lateral: 5.5, fastLateral: 4, fastSpeed: 25 };
 const GUARD = { lateral: 1.5, settleTime: 0.8 };
@@ -52,9 +53,11 @@ export function playerReset(x, z, h, v) {
     hand: !v,
     ind: 0,
     yawRate: 0,
+    steeringCurvature: 0,
     waitT: 0,
     heldAt: -99,
     jx: null,
+    leftJx: null,
     lastEdge: null,
     e: null,
     loc: null,
@@ -67,6 +70,8 @@ export function playerReset(x, z, h, v) {
     rpm: 850,
     gearNo: 1,
     shiftT: 0,
+    shiftDuration: 0,
+    driveForce: 0,
     acc: 0,
     thrEff: 0,
     steerT: 0,
@@ -74,6 +79,8 @@ export function playerReset(x, z, h, v) {
     lookYaw: P.lookYaw || 0,
     lookPitch: P.lookPitch || 0,
     lookT: {},
+    lookKey: null,
+    lookKeyT: 0,
     clutch: 0,
     clEng: 1,
     mg: v ? (v < 9 ? 2 : v < 15 ? 3 : v < 21 ? 4 : v < 28 ? 5 : 6) : 0,
@@ -138,6 +145,7 @@ export function gearboxStep(dt) {
   const sp = Math.abs(P.sv);
   let g = P.gearNo || 1;
   if (P.gear !== 'D') {
+    P.shiftT = 0;
     P.gearNo = 1;
     P.rpm += ((P.gear === 'R' ? 850 + (sp / 11) * 5600 : 850 + P.throttle * 2200) - P.rpm) * Math.min(1, dt * 8);
     return;
@@ -149,10 +157,10 @@ export function gearboxStep(dt) {
   if (!P.shiftT) {
     if (g < 7 && rpmOf(g) > up) {
       g++;
-      P.shiftT = 0.45;
+      P.shiftT = P.shiftDuration = 0.45;
     } else if (g > 1 && rpmOf(g) < dn) {
       g--;
-      P.shiftT = 0.35;
+      P.shiftT = P.shiftDuration = 0.35;
     }
   }
   P.gearNo = g;
@@ -206,6 +214,33 @@ function manualStep(dt, thr) {
   return a;
 }
 
+const rollingDrag = (sp) => 0.00029 * sp * sp + 0.11;
+const coastingDrag = (sp, gear) => (0.18 + 0.5 / gear + 0.006 * sp) * clamp((sp - 2) / 1.5, 0, 1);
+const enginePull = (sp) => Math.min(3.4, 60 / Math.max(sp, 1));
+
+function keyboardThrottle(limit, sp) {
+  if (!(limit > 0 && Number.isFinite(limit))) return 0.69;
+  const normal = clamp(0.27 + limit * 0.0084, 0.34, 0.69);
+  const gentle = clamp((rollingDrag(sp) + 0.35) / enginePull(sp), 0.18, 0.69);
+  const approach = smooth01((limit / 3.6 - sp) / clamp(limit / 15, 1, 2.7));
+  return gentle + (normal - gentle) * approach;
+}
+
+function automaticForce(dt, sp, thr, gentle) {
+  const dir = P.gear === 'D' ? 1 : P.gear === 'R' ? -1 : 0;
+  if (!dir || P.hand || P.brakeIn > 0.16) return (P.driveForce = 0);
+  const phase = P.shiftT && P.shiftDuration ? (Math.PI * P.shiftT) / P.shiftDuration : 0;
+  const transfer = 1 - 0.58 * Math.sin(phase) ** 2;
+  const reverse = dir < 0 ? 0.55 * clamp((5.5 - sp) / 1.2, 0, 1) : 1;
+  const pull = enginePull(sp) * thr * transfer * reverse;
+  const creep = 1.3 * Math.max(0, 1 - sp / 2.2) * (1 - thr) * Math.max(0, 1 - P.brakeIn / 0.16);
+  const target = dir * (pull + creep);
+  const rising = Math.abs(target) > Math.abs(P.driveForce);
+  const rate = P.brakeIn > 0 ? 50 : rising ? (gentle ? 4.2 : 14) : 19;
+  P.driveForce += clamp(target - P.driveForce, -rate * dt, rate * dt);
+  return P.driveForce;
+}
+
 export function playerStep(dt, opt, ctl) {
   P.manual = opt.trans === 'manual';
   if (!P.manual && /^[0-6]$/.test(P.gear)) P.gear = 'D';
@@ -215,24 +250,31 @@ export function playerStep(dt, opt, ctl) {
   }
   const kick = ctl.kick;
   const pad = ctl.pad;
-  const gasKey = ctl.gas;
+  const gasKey = ctl.gas && !ctl.brake;
   const brkKey = ctl.brake;
   const steerIn = (ctl.right ? 1 : 0) - (ctl.left ? 1 : 0);
   let analog = null;
   let direct = null;
-  const gasA = pad && pad.gas != null && pad.gas > 0.02 ? pad.gas : null;
   const brkA = pad && pad.brake != null && pad.brake > 0.02 ? pad.brake : null;
+  const gasA = !brkKey && !brkA && pad && pad.gas > 0.02 ? pad.gas : null;
   if (pad && pad.steer != null) {
     if (pad.wheel) direct = (((pad.steer * (opt.wheelDeg || 900)) / 2) * Math.PI) / 180;
     else analog = pad.steer;
   }
   P.padLook = pad ? pad.look : null;
+  const gentle = !P.manual && !kick && gasA == null;
   if (gasA != null) P.throttle += clamp(gasA - P.throttle, -6 * dt, 6 * dt);
-  else if (gasKey) {
-    const top = kick ? 1 : 0.82;
-    P.throttle += (P.throttle < 0.3 ? 1.5 : 0.55) * dt;
-    if (kick) P.throttle += 2.5 * dt;
-    P.throttle = Math.min(top, P.throttle);
+  else if (gasKey && !brkA) {
+    let target =
+      kick || (opt.kerb > 0 && !P.manual)
+        ? 1
+        : P.manual
+          ? 0.82
+          : keyboardThrottle(P.gear === 'D' ? opt.speedLimit : null, Math.abs(P.sv));
+    if (gentle && opt.turnLoad > 0 && !pad && !opt.kerb && P.gear === 'D')
+      target += (0.055 - target) * smooth01((opt.turnLoad - 1.1) / 2.2);
+    const rate = gentle ? (P.throttle < 0.3 ? 0.74 : 0.36) : (P.throttle < 0.3 ? 1.5 : 0.55) + (kick ? 2.5 : 0);
+    P.throttle += clamp(target - P.throttle, -1.6 * dt, rate * dt);
   } else if (opt.speedHelp && !brkKey && !P.manual && P.gear === 'D' && Math.abs(P.sv) > SPEED_HELP.minSpeed) {
     P.gasOffT = (P.gasOffT || 0) + dt;
     const hold = P.gasOffT < SPEED_HELP.holdTime ? Math.min(P.throttle, cruiseThrottle(Math.abs(P.sv))) : 0;
@@ -242,8 +284,9 @@ export function playerStep(dt, opt, ctl) {
   if (brkA != null) P.brakeIn += clamp(brkA - P.brakeIn, -8 * dt, 8 * dt);
   else if (brkKey) {
     const stamp = kick || opt.emergencyStop;
-    const rate = stamp ? 7 : P.brakeIn < 0.36 ? 2.2 : P.brakeIn < 0.6 ? 0.45 : 0.6;
-    const softStop = stamp ? 1 : clamp(Math.abs(P.sv) / 2.2, 0.42, 1);
+    const rate = stamp ? 7 : P.brakeIn < 0.42 ? 3.1 : P.brakeIn < 0.65 ? 0.85 : 0.65;
+    const easing = Math.sqrt(1.1 ** 2 + 2 * 6 * Math.abs(P.sv));
+    const softStop = stamp ? 1 : Math.min(0.84, (Math.sqrt(0.09 + (2.8 * easing) / 10.2) - 0.3) / 1.4);
     P.brakeIn = Math.min(1, P.brakeIn + rate * dt);
     if (P.brakeIn > softStop) P.brakeIn = Math.max(softStop, P.brakeIn - 4 * dt);
   } else {
@@ -279,7 +322,8 @@ export function playerStep(dt, opt, ctl) {
     if (steerIn) {
       P.steerT = P.steerDir === steerIn ? (P.steerT || 0) + dt : 0;
       P.steerDir = steerIn;
-      const ramp = 0.3 + 0.7 * Math.min(1, P.steerT / KEY_STEER.rampTime);
+      const start = opt.speedHelp && sp > 5 ? 0.2 : 0.3;
+      const ramp = start + (1 - start) * Math.min(1, P.steerT / KEY_STEER.rampTime);
       const against = P.wheel * steerIn < -0.04;
       const rate = (0.6 + KEY_STEER.rate / (1 + (sp / 8) * (sp / 8))) * ramp * (opt.sens || 1);
       if (opt.turnCurvature != null) {
@@ -325,22 +369,9 @@ export function playerStep(dt, opt, ctl) {
   const roadWheel = P.wheel / CAR.ratio;
   const curvature = Math.tan(roadWheel) / (CAR.L + UNDERSTEER * load * sp * sp);
   const lateralDemand = clamp(sp * sp * curvature, -grip, grip);
-  let a = 0;
-  if (P.manual) a = manualStep(dt, thr);
-  else {
-    const fwd = P.gear === 'D' ? 1 : P.gear === 'R' ? -1 : 0;
-    if (fwd) {
-      const eng =
-        Math.min(3.4, 60 / Math.max(sp, 1)) * thr * (fwd < 0 ? (sp > 5 ? 0 : 0.55) : 1) * (P.shiftT > 0.2 ? 0.35 : 1);
-      const creep = 1.3 * Math.max(0, 1 - sp / 2.2) * (1 - thr) * Math.max(0, 1 - P.brakeIn / 0.16);
-      a = fwd * (eng + creep);
-    }
-  }
+  const a = P.manual ? manualStep(dt, thr) : automaticForce(dt, sp, brkKey ? 0 : thr, gentle && gasKey);
   const want = (0.3 * P.brakeIn + 0.7 * P.brakeIn * P.brakeIn) * 10.2;
-  const engineDrag =
-    !P.manual && P.gear === 'D'
-      ? (0.18 + 0.5 / P.gearNo + 0.006 * sp) * clamp((sp - 2) / 1.5, 0, 1) * Math.max(0, 1 - thr / 0.18)
-      : 0;
+  const engineDrag = !P.manual && P.gear === 'D' ? coastingDrag(sp, P.gearNo) * Math.max(0, 1 - thr / 0.18) : 0;
   const direction = Math.sign(P.sv || a);
   const serviceBrake = Math.min(want, grip);
   const tireForce = a - direction * (serviceBrake + engineDrag + (P.hand ? 5 : 0));
@@ -351,7 +382,7 @@ export function playerStep(dt, opt, ctl) {
   P.brakeDec = serviceBrake * traction * absPulse;
   P.tireLoad = sp > 1 ? demand / grip : 0;
   if (P.abs && ctl.rumble) ctl.rumble(0.25, 0.6, 90);
-  const resistance = 0.00029 * sp * sp + 0.11 + (opt.offroad ? 1.5 : 0) + (opt.kerb || 0);
+  const resistance = rollingDrag(sp) + (opt.offroad ? 1.5 : 0) + (opt.kerb || 0);
   const res = (resistance + (engineDrag + (P.hand ? 5 : 0)) * traction + P.brakeDec) * dt;
   if (opt.offroad && sp > 2 && ctl.rumble) ctl.rumble(0.5, 0.3, 120);
   let v = P.sv + a * traction * dt;
@@ -363,8 +394,9 @@ export function playerStep(dt, opt, ctl) {
   P.v = Math.abs(v);
   if (!P.manual) gearboxStep(dt);
 
+  P.steeringCurvature = sp < 0.1 ? curvature : (lateralDemand * traction) / (sp * sp);
   const yawTarget = (Math.sign(v) * lateralDemand * traction) / Math.max(sp, 0.001);
-  const response = 1 - Math.exp(-dt / (0.035 + Math.min(sp, 22) * 0.004));
+  const response = 1 - Math.exp(-dt / yawDelay(sp));
   P.yawRate = v ? P.yawRate + (yawTarget - P.yawRate) * response : 0;
   const availableYaw = Math.sqrt(Math.max(0, grip * grip - (tireForce * traction) ** 2)) / Math.max(sp, 0.001);
   P.yawRate = clamp(P.yawRate, -availableYaw, availableYaw);

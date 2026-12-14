@@ -242,7 +242,7 @@ export function apStep(dt, P) {
   }
   if (EX.task && EX.task.type === 'park' && g.e.id === MAP.role.park && !g.conn) {
     const G = parkPose();
-    const dist = (G.gu0 + G.gu1) / 2 + 5.9 - G.u;
+    const dist = G.gu1 + P.len / 2 - 0.3 - G.u;
     ind = 1;
     exLook('mirror');
     g.v = Math.min(g.v, Math.sqrt(2 * Math.max(0, dist)));

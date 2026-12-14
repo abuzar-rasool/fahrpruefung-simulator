@@ -8,6 +8,15 @@ export const GROUND = {
 
 export const ON_ROAD = 1;
 
+export function facadeFlags(levels, colour) {
+  const rows = Number.isInteger(levels) && levels > 0 && levels <= 63 ? levels : 0;
+  return rows * 2 + (colour == null ? 0 : (colour + 1) * 128);
+}
+export const facadeLevels = (flags) => (flags >>> 1) & 63;
+export const facadeColour = (flags) => (flags >>> 7 ? (flags >>> 7) - 1 : null);
+export const facadeGroup = (flags) => Math.floor(flags / 2 ** 32);
+export const groupFlags = (group) => group * 2 ** 32;
+
 const STREAMS = 6;
 const GROUND_STREAMS = 3;
 const headSize = (n) => 20 + 4 * n;

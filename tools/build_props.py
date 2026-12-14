@@ -582,4 +582,4 @@ def run():
         f.write("export const MODELS_PROPS = {\n" + ''.join("  %s: '%s',\n" % (k, v) for k, v in out.items()) + "};\n")
     print('MODELS_PROPS', {k: len(v) for k, v in out.items()})
 
-run()
+if __name__ == '__main__': run()

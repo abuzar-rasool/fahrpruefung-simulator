@@ -1,5 +1,5 @@
 import { busEmit, busOn } from '../core/events.js';
-import { MAP, cityGraphUrl, defaultToCity, pinTown, setCityGraph } from '../core/map.js';
+import { MAP, buildPieceMap, cityGraphUrl, defaultToCity, pinTown, setCityGraph } from '../core/map.js';
 import { useFitTable } from '../core/kerbs.js';
 import { DT, SIM } from '../core/state.js';
 import { setRng } from '../core/util.js';
@@ -27,15 +27,15 @@ import { phoneBlocked, showPhoneGate } from './device.js';
 import { preload } from './preload.js';
 import { LOAD_WEIGHTS, loadDone, loadProgress } from './progress.js';
 
-export function startDrive(mode) {
-  if (!newTownGate(mode)) return;
+export function startDrive(mode, practice = false) {
+  if (!practice && !newTownGate(mode)) return;
   menuDemo = false;
   busEmit('beforeDrive', mode);
   SIM.mode = mode;
   SIM.help = mode !== 'exam';
   $('drive').classList.toggle('real', !SIM.help);
   setRng(Math.random);
-  startSimDrive(mode);
+  startSimDrive(mode, practice);
   EX.onSay = showInstr;
   EX.onFault = toast;
   EX.onFinish = () => {
@@ -156,15 +156,26 @@ function boot() {
   bindInput();
   defaultToCity(location.search, SIM.opt);
   pinTown(location.search, SIM.opt);
+  if (import.meta.env?.DEV) {
+    const query = new URLSearchParams(location.search);
+    const id = query.get('district');
+    if (query.has('street') && id && /^[a-z0-9][a-z0-9-]*$/.test(id)) {
+      Object.assign(MAP, { district: id, town: id, city: true, cityOnly: true });
+    }
+  }
   const city = MAP.city
     ? Promise.all([
         fetch(cityGraphUrl(MAP.town)).then((r) => r.json()),
-        fetch(cityGraphUrl(MAP.town).replace(/graph\.json$/, 'fits.json'))
-          .then((r) => (r.ok ? r.json() : null))
-          .catch(() => null),
+        MAP.district
+          ? null
+          : fetch(cityGraphUrl(MAP.town).replace(/graph\.json$/, 'fits.json'))
+              .then((r) => (r.ok ? r.json() : null))
+              .catch(() => null),
       ]).then(([graph, fits]) => {
         useFitTable(fits);
         setCityGraph(graph);
+        if (MAP.district && (graph.id !== MAP.district || !buildPieceMap(MAP.seed)))
+          throw new Error('Unusable district');
         cityProgress(1);
         return new Promise((ok) => {
           requestAnimationFrame(() => setTimeout(ok, 0));
@@ -174,7 +185,7 @@ function boot() {
     : Promise.resolve();
   if (MAP.city) cityProgress(0);
   city
-    .then(() => startSimDrive('exam'))
+    .then(() => startSimDrive(MAP.district ? 'free' : 'exam'))
     .then(() => MAP.city && cityProgress(2))
     .then(() => preload(loadProgress))
     .then((result) => {
@@ -183,9 +194,17 @@ function boot() {
       seedUiInit();
       loadDone(result);
       if (result.failed.includes('world')) return;
+      if (import.meta.env?.DEV && MAP.info.city && new URLSearchParams(location.search).has('street')) {
+        return import('../dev/street.js').then(({ runPreview }) => runPreview());
+      }
       if (!/[?&]go=/.test(location.search)) menuDemoStart(false);
       busOn('menu', () => menuDemoStart(true));
       requestAnimationFrame(frame);
+    })
+    .catch((error) => {
+      if (!MAP.district) throw error;
+      console.error(error);
+      $('bootKick').textContent = 'District unavailable. Run npm run cities to build it.';
     });
 }
 if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', boot);

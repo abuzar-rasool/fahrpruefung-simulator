@@ -230,14 +230,14 @@
     <div class="seg" role="group" aria-label="Sprache / Language"><button type="button" data-lang-pick="de" aria-pressed="false">DE</button><button type="button" data-lang-pick="en" aria-pressed="false">EN</button></div>
   </header>
   <main class="stageMain">
-    <p class="kicker quickOnly" id="bootKick"></p>
+    <p class="kicker" id="bootKick"></p>
     <h1 class="stageTitle slowOnly" id="bootTitle"><span class="de">Deine Fahrprüfung.</span><span class="en">Your driving test.</span></h1>
     <h1 class="stageTitle quickOnly"><span class="de">Die Fahrt wird vorbereitet.</span><span class="en">Getting your drive ready.</span></h1>
   </main>
   <footer class="stageFoot">
     <div class="bootProg">
       <div class="bootBar"><i id="bootFill"></i></div>
-      <p class="bootStat"><span class="de">Wird geladen</span><span class="en">Loading</span> <b id="bootPct"></b></p>
+      <p class="bootStat"><span id="bootStage" role="status"><span class="de">Wird geladen</span><span class="en">Loading</span></span> <b id="bootPct"></b></p>
     </div>
     <button id="bootGo" class="bootGo" type="button" disabled data-sfx="confirm"><span class="de">Taste drücken</span><span class="en">Press any key</span></button>
   </footer>
@@ -245,7 +245,7 @@
 <canvas id="view"></canvas>
 <div id="drive" hidden>
   <div id="fade" aria-hidden="true"></div>
-  <div id="nav"><svg id="navIc" class="ic" viewBox="0 0 24 24" aria-hidden="true"></svg><div><div id="navDist">–</div><div id="navBar"><i id="navFill"></i></div><div id="navTxt"><span class="de" id="navDe"></span><span class="en" id="navEn"></span></div><div id="navLanes" hidden></div></div></div>
+  <div id="nav"><svg id="navIc" class="ic" viewBox="0 0 24 24" aria-hidden="true"></svg><div><div id="navDist">–</div><div id="navBar"><i id="navFill"></i></div><div id="navTxt"><span class="de" id="navDe"></span><span class="en" id="navEn"></span></div><div id="navCue" hidden></div><div id="navLanes" hidden></div></div></div>
   <div id="instr" class="old"><div class="tile neutral" id="instrIc"><svg class="ic" aria-hidden="true"><use href="#i-examiner"/></svg></div><div><div class="who"><span class="de">Prüfer</span><span class="en">Examiner</span></div><div class="sh"><span class="de" id="instrShDe"></span><span class="en" id="instrShEn"></span></div><div class="sub"><span class="subIc" id="instrSubIc"></span><span class="de" id="instrSubDe"></span><span class="en" id="instrSubEn"></span></div><div class="full"><span class="de" id="instrDe"></span><span class="en" id="instrEn"></span></div></div></div>
   <div id="topR">
     <div id="scoreRow">
@@ -255,7 +255,7 @@
   </div>
   <div id="mapbox"><canvas id="minimap" width="368" height="368"></canvas></div>
   <div id="chip" hidden><span id="chipIc"></span><span><span class="de" id="chipDe"></span><span class="en" id="chipEn"></span></span><kbd id="chipKey">T</kbd></div>
-  <div id="looks"><span id="lkM"><kbd id="lkMk" class="kc q">M</kbd><svg class="ic" aria-hidden="true"><use href="#i-mirror"/></svg><span class="lt"><span class="de">Spiegel</span><span class="en">Mirrors</span></span></span><span id="lkL"><kbd id="lkLk" class="kc q">Z</kbd><svg class="ic" aria-hidden="true"><use href="#i-shoulder-l"/></svg><span class="lt"><span class="de">Schulter links</span><span class="en">Left shoulder</span></span></span><span id="lkR"><kbd id="lkRk" class="kc q">X</kbd><svg class="ic" aria-hidden="true"><use href="#i-shoulder-r"/></svg><span class="lt"><span class="de">Schulter rechts</span><span class="en">Right shoulder</span></span></span></div>
+  <div id="looks"><span id="lkM"><kbd id="lkMk" class="kc q">M</kbd><svg class="ic" aria-hidden="true"><use href="#i-mirror"/></svg><span class="lt"><span class="de">Spiegel</span><span class="en">Mirrors</span></span></span><span id="lkL"><kbd id="lkLk" class="kc q">Z</kbd><svg class="ic" aria-hidden="true"><use href="#i-shoulder-l"/></svg><span class="lt"><span class="de">Schulter links</span><span class="en">Left shoulder</span></span></span><span id="lkR"><kbd id="lkRk" class="kc q">X</kbd><svg class="ic" aria-hidden="true"><use href="#i-shoulder-r"/></svg><span class="lt"><span class="de">Schulter rechts</span><span class="en">Right shoulder</span></span></span><button type="button" id="guideToggle" aria-pressed="true"><kbd class="kc q">G</kbd><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20Q4 7 15 3M14 20Q14 12 21 10"/></svg><span class="de">Lenkspur</span><span class="en">Tyre paths</span></button></div>
   <div id="hint" hidden></div>
   <div id="hud">
     <div class="arrow" id="indL"><svg class="ic" aria-hidden="true"><use href="#i-ind-l"/></svg></div>
@@ -361,6 +361,9 @@
         <label for="oSteer"><span class="lab"><span class="de">Lenken mit</span><span class="en">Steer with</span></span><select id="oSteer"><option value="keys" data-de="Tastatur" data-en="Keyboard">Tastatur</option><option value="mouse" data-de="Maus" data-en="Mouse">Maus</option></select></label>
         <label for="oSens"><span class="lab"><span class="de">Lenk-Empfindlichkeit</span><span class="en">Steering sensitivity</span></span><input type="range" id="oSens" min="0.5" max="1.6" step="0.05"></label>
         <label for="oKeyAssist"><span class="lab"><span class="de">Fahrhilfe</span><span class="en">Driving help</span></span><select id="oKeyAssist"><option value="full" data-de="Stark" data-en="Strong">Stark</option><option value="light" data-de="Leicht" data-en="Light">Leicht</option><option value="off" data-de="Aus" data-en="Off">Aus</option></select></label>
+        <label for="oLaneGuide"><span class="lab"><span class="de">Reifenspuren beim Lenken im Übungsmodus</span><span class="en">Show tyre paths while steering in practice</span></span><input type="checkbox" id="oLaneGuide"></label>
+        <label for="oExamTyrePaths"><span class="lab"><span class="de">Reifenspuren in der Prüfung anzeigen (G)</span><span class="en">Show tyre paths in exam mode (G)</span></span><input type="checkbox" id="oExamTyrePaths"></label>
+        <label for="oSpeedAssist"><span class="lab"><span class="de">Sanfter Gas geben nahe dem Tempolimit</span><span class="en">Gentler acceleration near the speed limit</span></span><input type="checkbox" id="oSpeedAssist"></label>
       </div>
       <p class="note"><span class="de">Klicke auf eine Taste, um sie zu ändern.</span><span class="en">Click a key to change it.</span></p>
       <div class="keys" id="keys"></div>
@@ -370,6 +373,7 @@
         <label for="oLang"><span class="lab"><span class="de">Sprache</span><span class="en">Language</span></span><select id="oLang"><option value="de">Deutsch</option><option value="en">English</option></select></label>
         <label for="oSound"><span class="lab"><span class="de">Ton</span><span class="en">Sound</span></span><input type="checkbox" id="oSound"></label>
         <label for="oVoice"><span class="lab"><span class="de">Prüfer spricht</span><span class="en">Examiner voice</span></span><input type="checkbox" id="oVoice"></label>
+        <label for="oSpatialVoice"><span class="lab"><span class="de">Stimme vom Beifahrersitz</span><span class="en">Voice from passenger seat</span></span><input type="checkbox" id="oSpatialVoice"></label>
         <label for="oStats" id="oStatsRow" hidden><span class="lab"><span class="de">Anonyme Statistik</span><span class="en">Anonymous statistics</span></span><input type="checkbox" id="oStats"></label>
       </div>
       <p class="note"><a href="privacy.html"><span class="de">Datenschutz</span><span class="en">Privacy</span></a></p>
