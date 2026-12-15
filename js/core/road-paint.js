@@ -14,7 +14,7 @@ export function applyPaintLayout(e, defaultWidth) {
     const count = e.nl?.[idx] || 1;
     if (!slots.length || fraction < 0.6) continue;
     if (count !== mask.length) {
-      if (!e.oneway || count >= 3 || count !== slots.length || fraction < 0.8) continue;
+      if (!e.oneway || (count >= 3 && !mask[0]) || count !== slots.length || fraction < 0.8) continue;
       e.nl = [mask.length, 1];
       e.lw = defaultWidth;
     }

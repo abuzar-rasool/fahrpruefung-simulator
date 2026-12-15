@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { MAP, yieldsTo, sigState } from '../../js/core/map.js';
 import {
   TR,
+  bendSpeed,
   mkVeh,
   mustWait,
   navInfo,
@@ -493,4 +494,12 @@ test('a car coming down from a bridge brakes for a learner standing just past th
     TR.veh = [];
     TR.player = null;
   }
+});
+
+test('Hartmannstraße traffic slows before the tight bend beyond the short connector', () => {
+  useCity(7);
+  const c = MAP.nodes.Q2613.connMap.q2137.find((q) => !q.bike && q.out.id === 'q2136');
+  assert.ok(c.poly.len < 1);
+  assert.ok(bendSpeed(c) > 1 && bendSpeed(c) < 3.6);
+  assert.equal(bendSpeed({ ...c, node: { type: 'light' } }), Infinity);
 });

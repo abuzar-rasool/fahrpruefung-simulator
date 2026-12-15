@@ -14,5 +14,6 @@
   "lighting-clear.test.js": 90,
   "lighting-weather.test.js": 110,
   "sign-plates.test.js": 80,
-  "touch.test.js": 170
+  "touch.test.js": 170,
+  "webgpu.test.js": 39
 }

@@ -134,6 +134,18 @@ test('Waldstraße keeps the reserved kerb lane out of car routing and lines all 
   assert.ok(rows.some((row) => row[7] === '||B'));
 });
 
+test('a bus strip inside a three-lane approach does not push the outer lane over the kerb', () => {
+  for (const arrows of [
+    ['R', 'B', 'S', 'L'],
+    ['R', 'S', 'L', 'B'],
+  ]) {
+    const edge = { oneway: true, nl: [3, 1], markings: [{ start: 0, end: 1, arrows: [arrows] }] };
+    applyPaintLayout(edge, 3.25);
+    assert.deepEqual(edge.nl, [3, 1]);
+    assert.equal(edge.carSlots, undefined);
+  }
+});
+
 test('a bus stop, lane count or bus access alone never reserves a car lane', () => {
   const attr = { kind: 'town', ow: 1, lv: 0, name: 'Road' };
   const edge = { ...attr, pts: points(0, 40), nl: [2, 0] };
