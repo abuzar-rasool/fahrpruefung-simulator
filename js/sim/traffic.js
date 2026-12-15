@@ -712,6 +712,16 @@ function crossBlocked(v, front, c) {
   return W.conn ? W.conn !== c && W.conn.out !== c.out : W.e !== c.out;
 }
 const JUNCTION_LOOK = 120;
+const bendSpeeds = new WeakMap();
+export function bendSpeed(c) {
+  if (c.node.type !== 'pass' || c.bike) return Infinity;
+  if (bendSpeeds.has(c)) return bendSpeeds.get(c);
+  const lane = c.out.lane[c.outIdx];
+  const turn = Math.abs(lane.turn(0, Math.min(7, lane.len)));
+  const speed = turn > 0.85 ? Math.sqrt(10 / turn) : Infinity;
+  bendSpeeds.set(c, speed);
+  return speed;
+}
 function junctionAfterNext(v) {
   const c1 = v.conn || v.next;
   const c2 = v.isGhost ? v.yc : v.after && v.after.c;
@@ -722,7 +732,8 @@ function junctionAfterNext(v) {
   if (d > JUNCTION_LOOK) return Infinity;
   const n2 = c2.node;
   let cap = Infinity;
-  if (isFinite(c2.vmax)) cap = Math.sqrt(c2.vmax * c2.vmax + 3 * Math.max(0, d));
+  const vmax = Math.min(c2.vmax, bendSpeed(c2));
+  if (isFinite(vmax)) cap = Math.sqrt(vmax * vmax + 3 * Math.max(0, d));
   const yields = n2.type === 'rvl' || n2.type === 'roundabout' || (n2.type === 'prio' && !n2.prio.includes(e2.id));
   if (yields) cap = Math.min(cap, Math.sqrt(30 + 3 * Math.max(0, d)));
   return cap;
@@ -754,6 +765,15 @@ export function stepVeh(v, dt) {
     v.ind = 0;
     if (v.next) {
       const c = v.next;
+      if (MAP.info.city && n.type === 'pass' && v.type === 'car') {
+        const speed = bendSpeed(c);
+        if (Number.isFinite(speed)) {
+          v0 = Math.min(v0, Math.sqrt(speed * speed + 3 * Math.max(0, front - 2)));
+          const p = TR.player;
+          if (!v.isGhost && p && p.apNode === n && p.e === c.out && p.apDist < 13 && p.v > 0.4 && front > 0)
+            stopGap = Math.min(stopGap, Math.max(0, front - 1));
+        }
+      }
       if (isFinite(c.vmax)) v0 = Math.min(v0, Math.sqrt(c.vmax * c.vmax + 3 * Math.max(0, dEnd)));
       const vn = ms(limitNow(c.out, SIM.env)) * v.v0f;
       if (vn < v0) v0 = Math.min(v0, Math.sqrt(vn * vn + 2.4 * Math.max(0, dEnd - 8)));
