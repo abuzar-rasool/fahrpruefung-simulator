@@ -169,7 +169,7 @@
     html.touch #hud, html.touch #drive.real #hud { bottom: 6px; transform: translateX(-50%) scale(.7); gap: 12px; opacity: 1; }
     #tWheel { width: 132px; height: 132px; bottom: 10px; } .tPedal { height: 84px; width: 70px; } #tGas { height: 114px; width: 64px; } #tPedals { bottom: 10px; gap: 8px; }
   }
-  #drive.real #nav, #drive.real #mapbox, #drive.real #limit, #drive.real #wheelbar, #drive.real #pedals { display: none !important; }
+  #drive.real #mapbox, #drive.real #limit, #drive.real #wheelbar, #drive.real #pedals { display: none !important; }
   .mode .tag { display: inline-block; font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; padding: 1px 7px; border-radius: 9px; background: rgba(0,0,0,.18); margin-bottom: 6px; }
   .mode:not(.primary) .tag { background: #2f353d; color: var(--dim); }
   details.set { margin-top: 12px; border: 1px solid var(--line); border-radius: 8px; padding: 10px 16px; } details.set > summary { cursor: pointer; font-weight: 600; } details.set h2:first-of-type { margin-top: 14px; }
@@ -209,7 +209,7 @@
   #camBox { position: fixed; z-index: 5; width: 200px; aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); box-shadow: 0 8px 28px rgba(0,0,0,.35); background: var(--surface-2); }
   #camBox canvas { display: block; width: 100%; height: 100%; }
   #camBox.br { right: 16px; bottom: 14px; } #camBox.bl { left: 16px; bottom: 14px; } #camBox.tl { left: 16px; top: 84px; } #camBox.tr { right: 16px; top: calc(12px * var(--hud-u, 1) + var(--score-h, 36px) + var(--row-gap, 6px) + var(--toast-h, 46px) + 12px); }
-  html:not(.touch) #drive:not([hidden]):not(.real) ~ #camBox.tl { top: calc(24px + 150px * max(1, var(--hud-u, 1))); }
+  html:not(.touch) #drive:not([hidden]) ~ #camBox.tl { top: calc(24px + 150px * max(1, var(--hud-u, 1))); }
   html:not(.touch) #drive:not([hidden]):not(.real) ~ #camBox.bl { left: calc(28px + 184px * max(1, var(--hud-u, 1))); width: clamp(96px, calc(50vw - 330px * var(--hud-dash, 1) - 40px - 184px * max(1, var(--hud-u, 1))), 200px); }
   #camBox button { position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); font-size: 15px; line-height: 1; cursor: pointer; opacity: .85; }
   #camBox button:hover { color: var(--brand); opacity: 1; }
@@ -308,15 +308,12 @@
     <h1 class="stageTitle"><span class="de">Deine Fahrprüfung.</span><span class="en">Your driving test.</span></h1>
     <nav class="mList" aria-label="Menü / Menu">
       <button class="mode cont" id="bContinue" type="button" data-sfx="confirm"><span class="ml"><strong id="contT"></strong><small id="contS"></small></span><span class="go" aria-hidden="true">›</span></button>
-      <button class="mode" id="bSkipOnboard" type="button" hidden data-sfx="select"><span class="ml"><strong><span class="de">Einführung überspringen</span><span class="en">Skip intro</span></strong><small><span class="de">Direkt zur Prüfungsvorbereitung &amp; freien Fahrt</span><span class="en">Go straight to mock test prep &amp; free practice</span></small></span><span class="go" aria-hidden="true">›</span></button>
+      <button class="mode" id="bSkipOnboard" type="button" hidden data-sfx="select"><span class="ml"><strong><span class="de">Einführung überspringen</span><span class="en">Skip intro</span></strong><small><span class="de">Direkt zur Probeprüfung &amp; freien Übung</span><span class="en">Go straight to mock test &amp; free practice</span></small></span><span class="go" aria-hidden="true">›</span></button>
     </nav>
-    <div class="pathBox" id="pathBox">
-      <div class="pathHead"><span class="de">Prüfungsvorbereitung</span><span class="en">Mock test prep</span><b id="pathCount">0 / 6</b></div>
-      <div class="pathStrip" id="pathStrip" role="group" aria-label="Lernweg · Learning path"></div>
-    </div>
     <div class="mSubRow" id="mSubRow">
-      <button class="mSubBtn" id="bLearn" type="button" data-sfx="select"><span class="de">Alle Übungen &amp; Karte</span><span class="en">All exercises &amp; map</span></button>
+      <button class="mSubBtn" id="bPractice" type="button" data-sfx="select"><span class="de">Geführte Übungsfahrt</span><span class="en">Guided practice</span></button>
       <button class="mSubBtn" id="bExam" type="button" data-sfx="select"><span class="de">Probeprüfung</span><span class="en">Mock test</span></button>
+      <button class="mSubBtn" id="bLearn" type="button" data-sfx="select"><span class="de">Übungen &amp; Karte</span><span class="en">Exercises &amp; map</span></button>
     </div>
   </main>
   <footer class="stageFoot">
@@ -572,7 +569,7 @@
       <h1 class="stageTitle"><span class="de">Siehst du dich?</span><span class="en">Can you see yourself?</span></h1>
       <p id="obFace" class="obface no"></p>
       <p class="lede" id="obHint"></p>
-      <div class="row"><button class="btn go" id="bObFast" type="button" disabled data-sfx="confirm"><span class="de">Losfahren</span><span class="en">Start driving</span></button><button class="btn" id="bObCal" type="button" disabled><span class="de">Blicke testen</span><span class="en">Test looks</span></button><button class="btn ghost" id="bObPrevNoCam" type="button"><span class="de">Mit Tastatur fahren</span><span class="en">Drive with keyboard</span></button></div>
+      <div class="row"><button class="btn go" id="bObCal" type="button" disabled data-sfx="confirm"><span class="de">Kalibrieren &amp; umschauen</span><span class="en">Calibrate &amp; look around</span></button><button class="btn" id="bObFast" type="button" disabled><span class="de">Ohne Test starten</span><span class="en">Skip test</span></button><button class="btn ghost" id="bObPrevNoCam" type="button"><span class="de">Mit Tastatur fahren</span><span class="en">Drive with keyboard</span></button></div>
       <div class="obPrevBox"><canvas id="obCv" width="640" height="480"></canvas></div>
     </section>
     <section class="pg" data-pg="keys" hidden>
@@ -593,6 +590,7 @@
     <div class="obbar" id="obTryBar" hidden>
       <div id="obChips"></div>
       <label for="obGain"><span><span class="de">Empfindlichkeit</span><span class="en">Sensitivity</span></span><input type="range" id="obGain" min="2" max="7" step="0.25"></label>
+      <button class="btn" id="bObRecenter" type="button"><span class="de">Mitte setzen</span><span class="en">Recenter</span></button>
       <button class="btn" id="bObSkipTry" type="button"><span class="de">Überspringen</span><span class="en">Skip</span></button><button class="btn" id="bHtRec2" type="button" hidden>Kopfdaten speichern</button>
     </div>
   </div>

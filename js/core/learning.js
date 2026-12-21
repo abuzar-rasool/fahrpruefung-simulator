@@ -164,7 +164,6 @@ export function progressSummary(progress) {
 }
 
 export function recommendNext(progress, { hasExamRoute = true } = {}) {
-  const summary = progressSummary(progress);
   const first = LESSONS[0];
   if (!isOnboardingDone(progress)) {
     return {
@@ -177,42 +176,30 @@ export function recommendNext(progress, { hasExamRoute = true } = {}) {
       reason: 'first',
     };
   }
-  const reviewItem = summary.items.find((i) => i.status === 'review');
-  if (reviewItem) {
-    const lesson = LESSON_BY_ID[reviewItem.id];
-    return {
-      kind: 'lesson',
-      lessonId: lesson.id,
-      kicker: ['Gezielt verbessern', 'Targeted practice'],
-      title: [lesson.de + ' üben', 'Practise: ' + lesson.en],
-      sub: [lesson.minutes + ' Min · ' + lesson.subDe, lesson.minutes + ' min · ' + lesson.subEn],
-      minutes: lesson.minutes,
-      reason: 'review',
-    };
-  }
   if (hasExamRoute) {
     return {
       kind: 'exam',
       lessonId: null,
-      kicker: summary.ready ? ['Prüfungsreif', 'Test ready'] : ['Prüfungsvorbereitung', 'Mock test prep'],
+      kicker: (progress?.examsPassed || 0) >= 2 ? ['Prüfungsreif', 'Test ready'] : ['Probeprüfung', 'Mock test'],
       title: ['Probeprüfung starten', 'Start mock test'],
       sub: [
-        'Vollständige Prüfungsstrecke ohne Navi – wie beim TÜV',
-        'Full test route without sat-nav – just like the real exam',
+        'Prüfungsstrecke mit Richtungsanzeige und sofortigem Fehler-Feedback',
+        'Test route with live directions and instant mistake feedback',
       ],
       minutes: 25,
       reason: 'exam',
     };
   }
-  const nextOpen = summary.items.find((i) => i.status === 'open' && !LESSON_BY_ID[i.id]?.onboarding);
-  const fallback = nextOpen ? LESSON_BY_ID[nextOpen.id] : LESSONS[LESSONS.length - 1];
   return {
-    kind: 'lesson',
-    lessonId: fallback.id,
-    kicker: ['Stadttraining', 'City training'],
-    title: [fallback.de, fallback.en],
-    sub: [fallback.minutes + ' Min · ' + fallback.subDe, fallback.minutes + ' min · ' + fallback.subEn],
-    minutes: fallback.minutes,
-    reason: 'next',
+    kind: 'free',
+    lessonId: null,
+    kicker: ['Geführte Übungsfahrt', 'Guided practice'],
+    title: ['Geführte Fahrt starten', 'Start guided drive'],
+    sub: [
+      'Freie Fahrt mit Richtungsansagen und sofortigem Fehler-Feedback',
+      'Guided city drive with live directions and instant mistake feedback',
+    ],
+    minutes: 15,
+    reason: 'free',
   };
 }

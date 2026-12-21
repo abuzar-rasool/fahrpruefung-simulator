@@ -294,7 +294,7 @@ export function toast(f) {
   if (AP.on || EX.crash) return;
   if (!SIM.help) {
     if (!SIM.opt.exFb || f.sev === 0) return;
-    toastShow(f);
+    if (!toastShow(f, { key: keyLabel('KeyT'), onClick: () => tipOpen(f) })) return;
     sfx(f.sev >= 2 ? 'fault' : 'note');
     return;
   }
@@ -336,7 +336,7 @@ export function showInstr(de, en, said, opts = {}) {
   if (!opts.silent) speak(de, en);
 }
 function instrTile(s, said) {
-  const arrow = shownArrow(s, said, !!SIM.help);
+  const arrow = shownArrow(s, said, true);
   if (arrow) return { html: dirIcon(arrow, s.n, 'lg'), neutral: false, nudge: NUDGE[arrow] || '' };
   if (TASK_TILES.includes(s.k)) return { html: dirIcon(s.k, 0, 'lg'), neutral: false, nudge: '' };
   if (s.k === 'info') return { html: icon('info', 'lg'), neutral: false, nudge: '' };
@@ -344,7 +344,7 @@ function instrTile(s, said) {
 }
 function thenIcon(s, said) {
   if (!s.thenK) return '';
-  const arrow = shownArrow({ k: s.thenK }, said, !!SIM.help);
+  const arrow = shownArrow({ k: s.thenK }, said, true);
   return arrow ? dirIcon(arrow, 0) : '';
 }
 export function repeatInstruction() {
@@ -424,8 +424,8 @@ function navState() {
       return {
         k: 'pull',
         d: null,
-        de: 'Spiegel, links blinken, Schulterblick, anfahren',
-        en: 'Mirrors, indicate left, shoulder check, pull out',
+        de: SIM.help ? 'Spiegel, links blinken, Schulterblick, anfahren' : 'Losfahren, wenn frei',
+        en: SIM.help ? 'Mirrors, indicate left, shoulder check, pull out' : 'Pull out when clear',
       };
     straight.d = P.apNode && P.apDist < 900 ? Math.max(0, P.apDist) : null;
     return straight;
@@ -837,7 +837,8 @@ function promptUpdate(snap) {
   promptShow(next, next ? promptHtml(next) : '');
 }
 function guideCue() {
-  if (!SIM.opt.laneGuide || P.gear === 'R' || EX.task || EX.ab.zone != null || EX.phase !== 'drive') return null;
+  if (!SIM.help || !SIM.opt.laneGuide || P.gear === 'R' || EX.task || EX.ab.zone != null || EX.phase !== 'drive')
+    return null;
   if (P.jx || !P.apNode || !P.e || P.apDist > 68) return null;
   const step = EX.plan[0];
   const c = step?.node === P.apNode.id ? connFor(P.apNode, P.e, step.out, EX.plan[1]?.out) : P.apConn;
@@ -1016,14 +1017,14 @@ export function hudUpdate() {
   dashUpdate();
   looksUpdate();
   instrAge();
-  const lane = SIM.help ? laneGuide() : null;
-  if (SIM.help) navUpdate(lane);
+  const lane = laneGuide();
+  navUpdate(lane);
   counterUpdate();
   clockUpdate();
   cls('topR', 'nofb', SIM.mode === 'exam' ? !SIM.opt.exFb : SIM.opt.fb === 'off');
   if (SIM.help && (!SIM.lesson || SIM.lesson.hud !== 'lesson') && (SIM.frame % 2 === 0 || SIM.state !== 'drive'))
     miniMapDraw();
-  promptUpdate(promptSnap(lane));
+  promptUpdate(promptSnap(SIM.help ? lane : null));
   coachUpdate();
   coachStack();
 }

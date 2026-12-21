@@ -167,11 +167,10 @@ function obShow(pg) {
         : obBi('<kbd>Esc</kbd> zum Menü', '<kbd>Esc</kbd> to the menu');
   if (pg === 'prev') {
     OB.faceT = 0;
-    OB.autoGo = 0;
     OB.prevKey = '';
     if ($('bObFast')) {
       $('bObFast').disabled = true;
-      $('bObFast').innerHTML = obBi('Losfahren', 'Start driving');
+      $('bObFast').innerHTML = obBi('Ohne Test starten', 'Skip test');
     }
     $('bObCal').disabled = true;
   }
@@ -355,18 +354,10 @@ function obPrev(dt) {
     g.stroke();
   }
   g.restore();
-  const centered = !!b && b.h >= 0.2 && b.h <= 0.82 && Math.abs(b.x + b.w / 2 - 0.5) <= 0.24;
   OB.faceT = b ? OB.faceT + dt : Math.max(0, OB.faceT - dt * 2);
   const ok = OB.faceT > 0.4 && !!b;
   if ($('bObFast')) $('bObFast').disabled = !ok;
   $('bObCal').disabled = !ok;
-  if (ok && centered && OB.dest) {
-    OB.autoGo = (OB.autoGo || 0) + dt;
-    if (OB.autoGo >= 1.1) {
-      obCamFast();
-      return;
-    }
-  } else OB.autoGo = 0;
   let hint;
   if (!b)
     hint = [
@@ -496,7 +487,7 @@ function obTryShow() {
   OB.hintK = '';
   OB.edgeK = '';
   $('obWho').innerHTML =
-    obBi('Prüfer – Probe', 'Examiner – practice') + ' <b>' + (OB.ti + 1) + ' / ' + OB_TRY.length + '</b>';
+    obBi('Kamera-Kalibrierung', 'Camera calibration') + ' <b>' + (OB.ti + 1) + ' / ' + OB_TRY.length + '</b>';
   $('obTxt').innerHTML = obBi(t.de, t.en);
   $('obIc').textContent = HT_TGT[t.k][0] > 0 ? '↰' : '↱';
   $('obProg').className = '';
@@ -754,6 +745,12 @@ export function obBind() {
   if ($('bObPrevNoCam')) $('bObPrevNoCam').onclick = obNoCam;
   if ($('bObFast')) $('bObFast').onclick = obCamFast;
   $('bObCal').onclick = obTryStart;
+  if ($('bObRecenter'))
+    $('bObRecenter').onclick = () => {
+      htCalibrate();
+      uiSfx('select');
+      obSub('cal', 'Mitte gesetzt – schau jetzt in die Richtung.', 'Center calibrated – now glance toward the target.');
+    };
   $('bObSkipTry').onclick = obTrySkip;
   $('bObGo').onclick = obKeysDone;
   $('bFwRetry').onclick = () => {

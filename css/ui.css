@@ -1429,12 +1429,12 @@ html:not(.touch) #drive.real #hud {
 }
 
 #hud .arrow.on {
-  color: var(--good);
+  color: #24b852;
 }
 
 #hud .arrow.on .ic {
   fill: currentColor;
-  fill-opacity: 0.35;
+  fill-opacity: 0.85;
 }
 
 #lamps {
@@ -1452,9 +1452,8 @@ html:not(.touch) #drive.real #hud {
   color: var(--tt-off);
 }
 
-#hud .arrow.on .ic,
 .lamp.on .ic {
-  filter: drop-shadow(0 0 5px color-mix(in srgb, currentColor 55%, transparent));
+  filter: drop-shadow(0 0 4px color-mix(in srgb, currentColor 45%, transparent));
 }
 
 .lamp.on .ic {

@@ -202,3 +202,25 @@ test('legacy saved keyAssist full without assistV 2 migrates cleanly to direct o
   assert.equal(SIM.opt.keyAssist, 'off');
   assert.equal(SIM.opt.assistV, 2);
 });
+
+test('exam live mistake feedback defaults on and migrates legacy off settings once', (t) => {
+  const prevStorage = globalThis.localStorage;
+  const prevWindow = globalThis.window;
+  const prevOpt = { ...SIM.opt };
+  t.after(() => {
+    globalThis.localStorage = prevStorage;
+    globalThis.window = prevWindow;
+    Object.assign(SIM.opt, prevOpt);
+  });
+  globalThis.window = { innerWidth: 1280, innerHeight: 800 };
+  const legacy = { fahrsim: JSON.stringify({ exFb: false, lang: 'de' }) };
+  globalThis.localStorage = { getItem: (k) => legacy[k] || null, setItem: (k, v) => (legacy[k] = v) };
+  loadOpt();
+  assert.equal(SIM.opt.exFb, true);
+  assert.equal(SIM.opt.exFbV, 2);
+  const explicitOff = { fahrsim: JSON.stringify({ exFb: false, exFbV: 2, lang: 'de' }) };
+  globalThis.localStorage = { getItem: (k) => explicitOff[k] || null, setItem: (k, v) => (explicitOff[k] = v) };
+  loadOpt();
+  assert.equal(SIM.opt.exFb, false);
+  assert.equal(SIM.opt.exFbV, 2);
+});

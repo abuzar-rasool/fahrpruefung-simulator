@@ -52,15 +52,17 @@ test('recommended places stay focused on real test cities with other areas under
   assert.equal(placePic(CITY_PICK), './brand/town-offenbach.jpg');
 });
 
-test('index.html exposes calm 1-CTA home, path strip, non-blocking consent, and only drivable moods', () => {
+test('index.html exposes calm 1-CTA home without required prep steps, calibration controls, and drivable moods', () => {
   for (const id of [
     'bContinue',
-    'pathStrip',
+    'bPractice',
     'bLearn',
     'bExam',
     'bTown',
     'lessonBar',
     'consent',
+    'bObCal',
+    'bObRecenter',
     'bObFast',
     'bObLoadNoCam',
     'bObPrevNoCam',
@@ -70,6 +72,7 @@ test('index.html exposes calm 1-CTA home, path strip, non-blocking consent, and 
     'oFb',
   ])
     assert.ok(HTML.includes(`id="${id}"`), 'missing #' + id);
+  assert.ok(!HTML.includes('id="pathBox"'), 'required mock test prep strip should be removed from home');
   assert.ok(!HTML.includes('id="practice"'), 'redundant #practice modal should be removed');
   assert.ok(!HTML.includes('id="bRandomTown"'), 'random town shuffle should not clutter home');
   const timeSelect = HTML.match(/<select id="oTime">[\s\S]*?<\/select>/)?.[0] || '';

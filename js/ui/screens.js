@@ -1,13 +1,6 @@
 import { SIM } from '../core/state.js';
 import { busEmit, busOn } from '../core/events.js';
-import {
-  isOnboardingDone,
-  loadProgress,
-  progressSummary,
-  recommendNext,
-  saveProgress,
-  skipOnboarding,
-} from '../core/learning.js';
+import { isOnboardingDone, loadProgress, recommendNext, saveProgress, skipOnboarding } from '../core/learning.js';
 import { bindUiSounds, uiAudioUnlock, uiMusic, uiSfx } from '../audio/uisfx.js';
 import { $, $$, $1, bi, isEn, pick } from './dom.js';
 import { camNoteRender, renderKeys, saveOpt } from './settings.js';
@@ -52,8 +45,6 @@ export function focusMenu() {
   const first = menuItems()[0];
   if (first) first.focus({ preventScroll: true });
 }
-const STATUS_MARK = { open: '○', practised: '✓', mastered: '★', review: '!' };
-
 export function refreshMenu() {
   const chosen = townChoice();
   const city = cityPickOf(chosen);
@@ -61,7 +52,6 @@ export function refreshMenu() {
   const prog = loadProgress();
   const onboarded = isOnboardingDone(prog);
   const rec = recommendNext(prog, { hasExamRoute });
-  const sum = progressSummary(prog);
   const btn = $('bContinue');
   if (btn) {
     btn.dataset.kind = rec.kind;
@@ -72,42 +62,16 @@ export function refreshMenu() {
   if ($('contS')) $('contS').innerHTML = bi(rec.sub[0], rec.sub[1]);
   if ($('mKicker')) $('mKicker').innerHTML = bi(rec.kicker[0], rec.kicker[1]);
   if ($('bSkipOnboard')) $('bSkipOnboard').hidden = onboarded;
-  if ($('pathBox')) $('pathBox').hidden = !onboarded;
   if ($('mSubRow')) $('mSubRow').hidden = !onboarded;
-  const prepItems = sum.items.filter((item) => item.id !== 'first-drive');
-  const prepDone = prepItems.filter((item) => item.completed).length;
-  if ($('pathCount')) $('pathCount').textContent = prepDone + ' / ' + prepItems.length;
-  const strip = $('pathStrip');
-  if (strip) {
-    strip.innerHTML = prepItems
-      .map((item) => {
-        const isNext = rec.kind === 'lesson' && rec.lessonId === item.id;
-        return (
-          '<button class="pathStep ' +
-          item.status +
-          (isNext ? ' next' : '') +
-          '" type="button" data-lesson-pick="' +
-          item.id +
-          '" data-sfx="select"><i aria-hidden="true">' +
-          (STATUS_MARK[item.status] || '○') +
-          '</i><span>' +
-          bi(item.shortDe, item.shortEn) +
-          '</span></button>'
-        );
-      })
-      .join('');
-    for (const stepBtn of strip.querySelectorAll('[data-lesson-pick]')) {
-      stepBtn.addEventListener('click', () => {
-        if (APP.startLesson) APP.startLesson(stepBtn.dataset.lessonPick);
-      });
-    }
-  }
   const examBtn = $('bExam');
   if (examBtn) {
+    examBtn.hidden = rec.kind === 'exam';
     examBtn.innerHTML = hasExamRoute
       ? bi('Probeprüfung', 'Mock test')
       : bi('Probeprüfung (Offenbach)', 'Mock test (Offenbach)');
   }
+  const pracBtn = $('bPractice');
+  if (pracBtn) pracBtn.hidden = rec.kind === 'free';
 }
 
 function openSub(id) {
@@ -414,6 +378,10 @@ export function bindScreens() {
       } else if (btn.dataset.kind === 'lesson' && btn.dataset.lesson && APP.startLesson) {
         busEmit('modeSelected', 'lesson');
         APP.startLesson(btn.dataset.lesson);
+      } else if (btn.dataset.kind === 'free') {
+        SIM.freeSpot = null;
+        busEmit('modeSelected', 'free');
+        APP.startDrive('free');
       } else {
         busEmit('modeSelected', 'exam');
         APP.startDrive('exam');
@@ -424,6 +392,12 @@ export function bindScreens() {
       saveProgress(skipOnboarding(loadProgress()));
       refreshMenu();
       focusMenu();
+    });
+  if ($('bPractice'))
+    $('bPractice').addEventListener('click', () => {
+      SIM.freeSpot = null;
+      busEmit('modeSelected', 'free');
+      APP.startDrive('free');
     });
   if ($('bExam'))
     $('bExam').addEventListener('click', () => {

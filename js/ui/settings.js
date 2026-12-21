@@ -37,6 +37,10 @@ export function loadOpt() {
   } else if (!HELP_LEVELS.includes(SIM.opt.keyAssist)) {
     SIM.opt.keyAssist = 'off';
   }
+  if (saved.exFbV !== 2) {
+    SIM.opt.exFb = true;
+    SIM.opt.exFbV = 2;
+  }
   inputLoadMap(SIM.opt.keys);
   if (SIM.opt.fovUser == null) SIM.opt.fovUser = SIM.opt.fov !== 62;
   if (!SIM.opt.fovUser) SIM.opt.fov = window.innerWidth / Math.max(1, window.innerHeight) >= 1.77 ? 70 : 62;

@@ -536,10 +536,10 @@ export function dashDraw(dash, blink) {
     g.fillText(String(lim), x, y + 1);
   }
   const arrow = (x, dir, on) => {
-    g.fillStyle = on ? '#29e05a' : '#16301e';
+    g.fillStyle = on ? '#24b852' : '#16291d';
     if (on) {
-      g.shadowColor = '#29e05a';
-      g.shadowBlur = 16;
+      g.shadowColor = 'rgba(36, 184, 82, 0.45)';
+      g.shadowBlur = 4;
     }
     g.beginPath();
     g.moveTo(x + dir * 26, 34);

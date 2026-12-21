@@ -91,7 +91,7 @@ export function bindInput() {
       repeatInstruction();
       return;
     }
-    if (c === 'KeyT' && SIM.lastFault && !AP.on && SIM.help) {
+    if (c === 'KeyT' && SIM.lastFault && !AP.on && (SIM.help || SIM.opt.exFb)) {
       tipOpen(SIM.lastFault);
       return;
     }

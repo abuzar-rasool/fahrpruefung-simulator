@@ -2115,7 +2115,7 @@ function vehSyncBox(time, hero) {
         const lx = car ? 0.03 : 0;
         part(VR.lamp, n.lamp++, v, fx - lx, hy, lz, 0.06, 0.11, car ? 0.3 : 0.34, v.parked ? 0x9a978c : 0xfff2d0);
         part(VR.lamp, n.lamp++, v, -L / 2 + lx, ty, lz, 0.06, 0.12, car ? 0.3 : 0.36, v.brake ? 0xff2a1a : 0x7a100a);
-        const on = (v.ind === sd && blink) || haz ? 0xffa200 : 0x6a4500;
+        const on = (v.ind === sd && blink) || haz ? 0xe08a00 : 0x523400;
         const iz = sd * Wd * (car ? 0.415 : 0.47);
         const ix = car ? 0.07 : 0.02;
         part(VR.lamp, n.lamp++, v, fx - ix, hy, iz, 0.09, 0.1, 0.1, on);
@@ -2479,7 +2479,7 @@ export function vehSync(time, eye = P, visible = null, hero = null) {
     if (role === 'cbl') return v.brake ? 0xff3322 : 0x2c0907;
     if (role === 'indF' || role === 'indR' || role === 'indS') {
       const lit = (v.ind === sd || v.haz) && vehBlink(v);
-      return lit ? 0xffa800 : role === 'indS' ? 0x3a2a12 : 0x6a4500;
+      return lit ? 0xe08a00 : role === 'indS' ? 0x30220c : 0x523400;
     }
     if (role === 'mark') return 0xc88400;
     if (role === 'disp') return 0xffb52a;
@@ -2490,13 +2490,12 @@ export function vehSync(time, eye = P, visible = null, hero = null) {
     return (sd >= 0 ? t < 0.5 : t >= 0.5) && (q < 0.34 || (q > 0.5 && q < 0.84)) ? 0x6aa2ff : 0x14235c;
   };
   const FLEET_SIDE_IND = [
-    ['indS', 0.56, 1.03, -0.92, 0.14, 0.045, 0.05],
-    ['indS', 0.56, 1.03, 0.92, 0.14, 0.045, 0.05],
+    ['indS', 0.56, 1.03, -0.92, 0.08, 0.018, 0.022],
+    ['indS', 0.56, 1.03, 0.92, 0.08, 0.018, 0.022],
   ];
   const lamps = (v, list, ry, sc) => {
     if (!list) return;
     const k = sc || 1;
-    const nearCar = (v.x - px) ** 2 + (v.z - pz) ** 2 < 68 * 68;
     for (const l of list) {
       if (nl >= lmax) return;
       const z = ry ? -l[1] * k : l[3] * k;
@@ -2523,9 +2522,6 @@ export function vehSync(time, eye = P, visible = null, hero = null) {
         if (g) {
           FP.setXYZ(nf, e[12], e[13] + 0.03, e[14]);
           FC.setXYZ(nf++, 0.04 * g, 0.24 * g, 1.5 * g);
-        } else if (hex === 0xffa800 && nearCar) {
-          FP.setXYZ(nf, e[12], e[13] + 0.02, e[14]);
-          FC.setXYZ(nf++, 0.92, 0.48, 0.04);
         } else if (l[0] === 'head' && dim && v._k === 'rtw') {
           FP.setXYZ(nf, e[12], e[13], e[14]);
           FC.setXYZ(nf++, 0.5, 0.47, 0.4);

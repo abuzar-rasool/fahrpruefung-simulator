@@ -1,13 +1,6 @@
 import { escHtml } from '../core/util.js';
 import { SIM } from '../core/state.js';
-import {
-  loadProgress,
-  progressSummary,
-  recordExamOutcome,
-  recordLessonAttempt,
-  recommendNext,
-  saveProgress,
-} from '../core/learning.js';
+import { loadProgress, recordExamOutcome, recordLessonAttempt, recommendNext, saveProgress } from '../core/learning.js';
 import { EX, exSummary } from '../sim/examiner.js';
 import { tipFor } from './tips.js';
 import { speakStop } from '../audio/sound.js';
@@ -119,7 +112,6 @@ export function showReport({ endedEarly = false, lessonCompleted = false } = {})
         ? ['Übung beendet', 'Practice complete']
         : vt;
 
-  const pSum = progressSummary(prog);
   const chosenCity = cityPickOf(townChoice());
   const hasExamRoute = !chosenCity || chosenCity.profile === 'exam';
   const rec = recommendNext(prog, { hasExamRoute });
@@ -128,7 +120,7 @@ export function showReport({ endedEarly = false, lessonCompleted = false } = {})
     ? { kind: 'lesson', lessonId: activeLesson.id, mode: 'free' }
     : rec.kind === 'lesson'
       ? { kind: 'lesson', lessonId: rec.lessonId, mode: 'free' }
-      : { kind: 'mode', mode: 'exam' };
+      : { kind: 'mode', mode: rec.kind === 'free' ? 'free' : 'exam' };
 
   let sum =
     '<div class="repTop"><span class="verdict ' +
@@ -139,15 +131,7 @@ export function showReport({ endedEarly = false, lessonCompleted = false } = {})
     (activeLesson && activeLesson.unfail
       ? esc(tx(timeStr + ', ' + meta.place[0], timeStr + ', ' + meta.place[1]))
       : faultCountLine(s.light, s.severe, timeStr, [esc(meta.place[0]), esc(meta.place[1])])) +
-    '</p>' +
-    '<div class="repProg"><span>' +
-    tx(
-      pSum.done + ' von ' + pSum.total + ' Grundlagen geschafft',
-      pSum.done + ' of ' + pSum.total + ' foundations completed',
-    ) +
-    '</span><div class="repProgBar"><i style="width:' +
-    Math.round((pSum.done / Math.max(1, pSum.total)) * 100) +
-    '%"></i></div></div>';
+    '</p>';
   if (activeLesson && lessonClean) {
     sum += '<p class="repClean">' + esc(tx(activeLesson.doneDe, activeLesson.doneEn)) + '</p>';
   }

@@ -27,7 +27,7 @@ test('new learners get a 2-minute controls intro and can skip straight to mock t
   assert.equal(isOnboardingDone(skipped), true);
   const afterSkip = recommendNext(skipped, { hasExamRoute: true });
   assert.equal(afterSkip.kind, 'exam');
-  assert.equal(recommendNext(skipped, { hasExamRoute: false }).kind, 'lesson');
+  assert.equal(recommendNext(skipped, { hasExamRoute: false }).kind, 'free');
 });
 
 test('completing onboarding moves straight to mock test prep and two clean runs earn mastery', () => {
@@ -48,7 +48,7 @@ test('incomplete exams never count as passes and one minor exam fault does not r
   let prog = defaultProgress();
   for (const l of LESSONS) prog = recordLessonAttempt(prog, l.id, { completed: true, serious: 0, minor: 0 });
   assert.equal(recommendNext(prog, { hasExamRoute: true }).kind, 'exam');
-  assert.equal(recommendNext(prog, { hasExamRoute: false }).kind, 'lesson');
+  assert.equal(recommendNext(prog, { hasExamRoute: false }).kind, 'free');
 
   const aborted = recordExamOutcome(prog, { completed: false, verdict: 'pass', topFaultCode: null, topFaultSev: 0 });
   assert.equal(aborted.examsPassed, 0);
@@ -66,10 +66,8 @@ test('incomplete exams never count as passes and one minor exam fault does not r
 
   const failed = recordExamOutcome(prog, { completed: true, verdict: 'fail', topFaultCode: 'sh', topFaultSev: 2 });
   assert.equal(lessonForFault('sh'), 'pull-out');
-  const next = recommendNext(failed, { hasExamRoute: true });
-  assert.equal(next.kind, 'lesson');
-  assert.equal(next.lessonId, 'pull-out');
-  assert.equal(next.reason, 'review');
+  assert.equal(recommendNext(failed, { hasExamRoute: true }).kind, 'exam');
+  assert.equal(recommendNext(failed, { hasExamRoute: false }).kind, 'free');
   assert.equal(progressSummary(failed).done, LESSONS.length);
 });
 
