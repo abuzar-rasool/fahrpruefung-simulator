@@ -180,13 +180,16 @@ export function recommendNext(progress, { hasExamRoute = true } = {}) {
     return {
       kind: 'exam',
       lessonId: null,
-      kicker: (progress?.examsPassed || 0) >= 2 ? ['Prüfungsreif', 'Test ready'] : ['Probeprüfung', 'Mock test'],
+      kicker:
+        (progress?.examsPassed || 0) >= 2
+          ? ['Prüfungsreif', 'Test ready']
+          : ['Probeprüfung · max. 20 Min', 'Mock test · max 20 min'],
       title: ['Probeprüfung starten', 'Start mock test'],
       sub: [
-        'Prüfungsstrecke mit Richtungsanzeige und sofortigem Fehler-Feedback',
-        'Test route with live directions and instant mistake feedback',
+        'Prüfungsfahrt mit Richtungsanzeige und sofortigem Fehler-Feedback',
+        'Mock test with live directions and instant mistake feedback',
       ],
-      minutes: 25,
+      minutes: 20,
       reason: 'exam',
     };
   }

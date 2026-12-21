@@ -5,8 +5,7 @@ import { EX, exSummary } from '../sim/examiner.js';
 import { tipFor } from './tips.js';
 import { speakStop } from '../audio/sound.js';
 import { $, tx } from './dom.js';
-import { routeMeta, seedReportNote, townChoice } from './seedui.js';
-import { cityPickOf } from './places.js';
+import { routeMeta, seedReportNote } from './seedui.js';
 import { busEmit } from '../core/events.js';
 import { coachDriveEnd } from './coach.js';
 import { lessonClear } from './lesson-run.js';
@@ -112,9 +111,7 @@ export function showReport({ endedEarly = false, lessonCompleted = false } = {})
         ? ['Übung beendet', 'Practice complete']
         : vt;
 
-  const chosenCity = cityPickOf(townChoice());
-  const hasExamRoute = !chosenCity || chosenCity.profile === 'exam';
-  const rec = recommendNext(prog, { hasExamRoute });
+  const rec = recommendNext(prog, { hasExamRoute: true });
   const retryLesson = activeLesson && !lessonClean;
   const finishIntro = Boolean(activeLesson && activeLesson.onboarding && lessonClean);
   nextAction = retryLesson

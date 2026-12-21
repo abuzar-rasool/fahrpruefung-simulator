@@ -5,10 +5,9 @@ import { bindUiSounds, uiAudioUnlock, uiMusic, uiSfx } from '../audio/uisfx.js';
 import { $, $$, $1, bi, isEn, pick } from './dom.js';
 import { camNoteRender, renderKeys, saveOpt } from './settings.js';
 import { obOpen } from './onboard.js';
-import { keepSeedOnce, setTownPickedHook, townChoice, townRefresh } from './seedui.js';
+import { keepSeedOnce, setTownPickedHook, townRefresh } from './seedui.js';
 import { modeOf } from './modes.js';
 import { bindFreePicker, closeFreePicker, openFreePicker } from './free-picker.js';
-import { cityPickOf } from './places.js';
 import { APP } from './actions.js';
 
 const SUBS = ['settings', 'help', 'town', 'freeSpot'];
@@ -46,12 +45,9 @@ export function focusMenu() {
   if (first) first.focus({ preventScroll: true });
 }
 export function refreshMenu() {
-  const chosen = townChoice();
-  const city = cityPickOf(chosen);
-  const hasExamRoute = !city || city.profile === 'exam';
   const prog = loadProgress();
   const onboarded = isOnboardingDone(prog);
-  const rec = recommendNext(prog, { hasExamRoute });
+  const rec = recommendNext(prog, { hasExamRoute: true });
   const btn = $('bContinue');
   if (btn) {
     btn.dataset.kind = rec.kind;
@@ -66,9 +62,7 @@ export function refreshMenu() {
   const examBtn = $('bExam');
   if (examBtn) {
     examBtn.hidden = rec.kind === 'exam';
-    examBtn.innerHTML = hasExamRoute
-      ? bi('Probeprüfung', 'Mock test')
-      : bi('Probeprüfung (Offenbach)', 'Mock test (Offenbach)');
+    examBtn.innerHTML = bi('Probeprüfung', 'Mock test');
   }
   const pracBtn = $('bPractice');
   if (pracBtn) pracBtn.hidden = rec.kind === 'free';

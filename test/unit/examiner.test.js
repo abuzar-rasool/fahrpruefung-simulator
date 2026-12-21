@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { ms } from '../../js/core/util.js';
 import {
   EX,
+  EXAM_MAX_S,
   LOOK_WIN,
   exFault,
   exStep,
@@ -564,4 +565,24 @@ test('exam reroute rejects a closed straight exit even when starting inside the 
   approach('K12', 'h02', 14, 20);
   assert.equal(EX.plan[0].out, 'v12');
   assert.match(EX.said.en, /turn right/i);
+});
+
+test('mock exams plan turns dynamically when a city has no fixed route and finish cleanly at 20 minutes', () => {
+  exam(1);
+  const oldRoute = MAP.route;
+  try {
+    MAP.route = [];
+    EX.plan = [];
+    EX.dist = 20;
+    approach('K12', 'h02', 80, 30);
+    assert.ok(EX.plan.length > 0, 'open-route exam should plan upcoming turns');
+    assert.equal(EX.phase, 'drive');
+    EX.t = EXAM_MAX_S;
+    EX.task = null;
+    EX.P.jx = null;
+    exStep(DT, {});
+    assert.equal(EX.phase, 'done');
+  } finally {
+    MAP.route = oldRoute;
+  }
 });

@@ -1,5 +1,5 @@
 import { busEmit, busOn } from '../core/events.js';
-import { CITY_TOWN, MAP, buildPieceMap, cityGraphUrl, defaultToCity, pinTown, setCityGraph } from '../core/map.js';
+import { MAP, buildPieceMap, cityGraphUrl, defaultToCity, pinTown, setCityGraph } from '../core/map.js';
 import { CITY_BY_ID } from '../data/cities.js';
 import { useFitTable } from '../core/kerbs.js';
 import { DT, SIM } from '../core/state.js';
@@ -33,12 +33,6 @@ import { LOAD_WEIGHTS, loadDone, loadProgress } from './progress.js';
 let finishTimer = null;
 
 export function startDrive(mode, practice = false, lesson = null) {
-  if (mode === 'exam' && MAP.city && CITY_BY_ID[MAP.town]?.profile === 'district' && !MAP.route.length) {
-    if (!navigator.webdriver) {
-      location.href = location.pathname + '?town=' + CITY_TOWN + '&city=1&route=exam&go=exam';
-      return;
-    }
-  }
   if (!practice && !newTownGate(mode, lesson ? lesson.id : '')) return;
   if (finishTimer) {
     clearTimeout(finishTimer);

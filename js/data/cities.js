@@ -82,10 +82,10 @@ const GROUP_META = {
   frankfurt: {
     de: 'Frankfurt am Main',
     en: 'Frankfurt am Main',
-    lineDe: 'Stadttraining · Probeprüfung in Offenbach',
-    lineEn: 'City training · Mock exam in Offenbach',
-    badgeDe: '3 Trainingsgebiete',
-    badgeEn: '3 training areas',
+    lineDe: 'Probeprüfung (max. 20 Min) & freies Üben',
+    lineEn: 'Mock test (max 20 min) & free practice',
+    badgeDe: '3 Prüfgebiete',
+    badgeEn: '3 test areas',
     pic: 'frankfurt',
   },
 };

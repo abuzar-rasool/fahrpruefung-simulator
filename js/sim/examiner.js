@@ -47,6 +47,7 @@ import { driveAt, driveDepth, drivesAhead, onYard } from '../core/kerbs.js';
 export const OBST = [];
 export const EX = { onSay: null, onFault: null, onFinish: null };
 
+export const EXAM_MAX_S = 20 * 60;
 export const emergencyStopCommanded = () => !!EX.task && EX.task.type === 'gb' && EX.task.st === 2;
 
 export function exInit(mode, P) {
@@ -463,7 +464,7 @@ export function reroute(e, idx, avoid) {
     }
     if (st.task) break;
   }
-  EX.plan = best ? best.plan : MAP.info.city ? EX.plan : [];
+  EX.plan = best ? best.plan : MAP.info.city && MAP.route.length ? EX.plan : [];
   for (const step of EX.plan) Object.assign(step, { said: false, said2: false, calledAt: null });
 }
 function routeOnExit(n, inE, outE, quiet) {
@@ -556,7 +557,7 @@ function previewTurn(st, current) {
 function routeStep(dt) {
   const P = EX.P;
   if (MAP.info.city) P.wantOut = EX.plan[0] ? EX.plan[0].node + '>' + EX.plan[0].out : null;
-  if (EX.mode === 'free' && !EX.plan.length && P.apNode && !P.jx) {
+  if ((EX.mode === 'free' || (EX.mode === 'exam' && !MAP.route.length)) && !EX.plan.length && P.apNode && !P.jx) {
     let list = (P.apNode.connMap[P.e.id] || []).filter(
       (c) => !/portal|deadend/.test(endNode(c.out, c.outIdx).type) && !c.out.vb && !c.closed,
     );
@@ -3580,6 +3581,12 @@ export function exStep(dt, frame) {
   pedChecks();
   scenarioStep(dt);
   routeStep(dt);
+  if (EX.mode === 'exam' && EX.phase === 'drive' && !EX.task && !P.jx && abz == null && EX.t >= EXAM_MAX_S) {
+    exSay('Danke. Damit ist die Prüfungsfahrt beendet.', 'Thank you. That is the end of the test.', '');
+    exFinish();
+    TR.events.length = 0;
+    return;
+  }
   trapWatch(dt);
   taskStep(dt);
   randomEvents();
