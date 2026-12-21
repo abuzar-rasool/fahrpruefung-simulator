@@ -335,7 +335,7 @@ export function seedUiInit() {
     setTimeout(() => {
       seedDrives = 0;
       clearLaunchParams();
-      if (go === 'free' && !navigator.webdriver && APP.openFreePicker) APP.openFreePicker();
+      if (go === 'picker' && !navigator.webdriver && APP.openFreePicker) APP.openFreePicker();
       else APP.startDrive(go in MODES ? go : 'exam');
     }, 300);
 }

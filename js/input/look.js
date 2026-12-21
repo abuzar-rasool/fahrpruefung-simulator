@@ -75,13 +75,17 @@ export function lookStep(dt, ht) {
       tgt = k;
     }
   }
+  const eyeCand =
+    htOn && !sv && !ht.dsh && !ht.dOut && !keyP && !P.apLook && P.padLook == null ? ht.eyeCand || null : null;
+  if (eyeCand && (!tgt || tgt === eyeCand || (tgt === 'mirror' && eyeCand === 'mirrorR'))) tgt = eyeCand;
   if (y > 1.25 || (P.lookPrev === 'shL' && y > 1.1)) tgt = 'shL';
   else if (y < -1.25 || (P.lookPrev === 'shR' && y < -1.1)) tgt = 'shR';
   if (sv) tgt = sv.dir > 0 ? 'shL' : 'shR';
   P.lookTgt = tgt;
   P.lookHold = tgt && tgt === P.lookPrev ? (P.lookHold || 0) + dt : 0;
   P.lookPrev = tgt;
-  P.lookAt = pressed || (tgt && (sv || P.lookHold >= (tgt[0] === 's' ? 0.05 : 0.2)) ? tgt : null);
+  const need = tgt && tgt[0] === 's' ? 0.05 : tgt && tgt === eyeCand ? 0.12 : 0.2;
+  P.lookAt = pressed || (tgt && (sv || P.lookHold >= need) ? tgt : null);
   P.lookAtMirror = P.lookAt === 'mirror' ? 'I' : P.lookAt === 'mirrorR' ? 'R' : P.lookAt === 'mirrorL' ? 'L' : null;
   if (P.lookAt && P.lookAt !== pressed) out.push(P.lookAt[0] === 's' ? P.lookAt : 'mirror');
   const tNow = performance.now();

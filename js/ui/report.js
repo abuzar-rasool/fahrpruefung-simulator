@@ -116,11 +116,14 @@ export function showReport({ endedEarly = false, lessonCompleted = false } = {})
   const hasExamRoute = !chosenCity || chosenCity.profile === 'exam';
   const rec = recommendNext(prog, { hasExamRoute });
   const retryLesson = activeLesson && !lessonClean;
+  const finishIntro = Boolean(activeLesson && activeLesson.onboarding && lessonClean);
   nextAction = retryLesson
     ? { kind: 'lesson', lessonId: activeLesson.id, mode: 'free' }
-    : rec.kind === 'lesson'
-      ? { kind: 'lesson', lessonId: rec.lessonId, mode: 'free' }
-      : { kind: 'mode', mode: rec.kind === 'free' ? 'free' : 'exam' };
+    : finishIntro
+      ? { kind: 'town', mode: 'exam' }
+      : rec.kind === 'lesson'
+        ? { kind: 'lesson', lessonId: rec.lessonId, mode: 'free' }
+        : { kind: 'mode', mode: rec.kind === 'free' ? 'free' : 'exam' };
 
   let sum =
     '<div class="repTop"><span class="verdict ' +
@@ -176,9 +179,11 @@ export function showReport({ endedEarly = false, lessonCompleted = false } = {})
   if ($('bAgain')) {
     const cta = retryLesson
       ? ['Noch einmal üben · ' + activeLesson.minutes + ' Min', 'Try again · ' + activeLesson.minutes + ' min']
-      : rec.kind === 'lesson'
-        ? [rec.title[0] + ' · ' + rec.minutes + ' Min', rec.title[1] + ' · ' + rec.minutes + ' min']
-        : rec.title;
+      : finishIntro
+        ? ['Stadt wählen', 'Choose city']
+        : rec.kind === 'lesson'
+          ? [rec.title[0] + ' · ' + rec.minutes + ' Min', rec.title[1] + ' · ' + rec.minutes + ' min']
+          : rec.title;
     $('bAgain').textContent = tx(cta[0], cta[1]);
   }
   if ($('bRepAlt')) {

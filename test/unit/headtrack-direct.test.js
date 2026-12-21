@@ -268,3 +268,147 @@ for (const side of [1, -1]) {
     { driftDeg: +(drift / D).toFixed(1), end: +P.lookYaw.toFixed(2), ev: sh().map((e) => e.look) },
   );
 }
+{
+  reset();
+  HT.auto = true;
+  let maxPitch = 0;
+  run(4, (t) => {
+    head.jaw = 0.28 + 0.2 * Math.sin(t * 9);
+    head.pitch = 3.2 * D * Math.sin(t * 9);
+    maxPitch = Math.max(maxPitch, Math.abs(P.lookPitch));
+  });
+  const pitchDrift = Math.abs(HT.zero?.pitch || 0);
+  HT.auto = false;
+  check(
+    'chewing gum with coupled jaw pitch wobble keeps camera calm and zero pitch steady',
+    maxPitch < 0.05 && pitchDrift < 2 * D && sh().length === 0,
+    { maxPitch: +maxPitch.toFixed(3), driftDeg: +(pitchDrift / D).toFixed(2) },
+  );
+}
+{
+  reset();
+  run(0.4, (t) => {
+    head.eyeV = ease(0, 0.7, 0.25)(t);
+  });
+  const rUp = run(0.4);
+  check(
+    'forward head with eyes straight up -> no camera movement and no false mirror check',
+    absMax(rUp) < 0.02 && Math.abs(P.lookPitch) < 0.02 && mir().length === 0 && sh().length === 0,
+    { max: +absMax(rUp).toFixed(3), pitch: +P.lookPitch.toFixed(3), mir: mir().length },
+  );
+}
+{
+  reset();
+  run(0.4, (t) => {
+    head.eyeH = ease(0, 0.7, 0.25)(t);
+  });
+  const rLeft = run(0.4);
+  check(
+    'forward head with eyes left -> no camera movement and no false mirror check',
+    absMax(rLeft) < 0.02 && mir().length === 0 && sh().length === 0,
+    { max: +absMax(rLeft).toFixed(3), mir: mir().length },
+  );
+}
+{
+  reset();
+  const prevGain = SIM.opt.htGain;
+  SIM.opt.htGain = 7;
+  let maxYaw = 0;
+  let maxPitch = 0;
+  run(3, (t) => {
+    head.yaw = 2.1 * D * Math.sin(t * 5.2);
+    head.pitch = 2.6 * D * Math.sin(t * 4.1);
+    maxYaw = Math.max(maxYaw, Math.abs(P.lookYaw));
+    maxPitch = Math.max(maxPitch, Math.abs(P.lookPitch));
+  });
+  SIM.opt.htGain = prevGain;
+  check(
+    'repeated subtle head bobbing even at max sensitivity stays calm with no false looks',
+    maxYaw < 0.04 && maxPitch < 0.04 && sh().length === 0 && mir().length === 0,
+    { maxYaw: +maxYaw.toFixed(3), maxPitch: +maxPitch.toFixed(3) },
+  );
+}
+{
+  reset();
+  head.pitch = 9 * D;
+  run(0.5);
+  let minP = 9;
+  let maxP = -9;
+  run(3, (t) => {
+    head.jaw = 0.28 + 0.2 * Math.sin(t * 9);
+    minP = Math.min(minP, P.lookPitch);
+    maxP = Math.max(maxP, P.lookPitch);
+  });
+  check('cycling jaw while holding nonzero pitch causes no vertical pumping', maxP - minP < 0.03, {
+    span: +(maxP - minP).toFixed(4),
+  });
+}
+{
+  reset();
+  run(0.3, (t) => {
+    head.yaw = ease(0, 28 * D, 0.25)(t);
+  });
+  run(9.2);
+  const afterTimeout = Math.abs(P.lookYaw);
+  check(
+    'holding shoulder check past 8 s returns forward and does not retrigger until recentered',
+    afterTimeout < 0.15 && sh().length === 1,
+    { afterTimeout: +afterTimeout.toFixed(2), ev: sh().map((e) => e.look) },
+  );
+}
+{
+  reset();
+  run(0.4, (t) => {
+    head.yaw = ease(0, -6 * D, 0.3)(t);
+    head.pitch = ease(0, 2 * D, 0.3)(t);
+    head.eyeH = ease(0, -0.45, 0.3)(t);
+    head.eyeV = ease(0, 0.55, 0.3)(t);
+  });
+  run(0.4);
+  const hitI = P.lookAt;
+  const yawI = Math.abs(P.lookYaw);
+  run(0.4, () => {
+    head.yaw = 0;
+    head.pitch = 0;
+    head.eyeH = 0;
+    head.eyeV = 0;
+  });
+  check(
+    'subtle head + eye gaze up-right registers interior mirror with small camera shift',
+    hitI === 'mirror' && yawI < 0.35 && sh().length === 0,
+    { hitI, yawDeg: +(yawI / D).toFixed(1) },
+  );
+}
+{
+  reset();
+  run(0.4, (t) => {
+    head.yaw = ease(0, 10 * D, 0.3)(t);
+    head.eyeH = ease(0, 0.45, 0.3)(t);
+  });
+  run(0.35);
+  const hitL = P.lookAt;
+  head.blink = 1;
+  const beforeBlink = P.lookYaw;
+  run(0.15);
+  const blinkDelta = Math.abs(P.lookYaw - beforeBlink);
+  head.blink = 0;
+  check(
+    'subtle head + eye gaze left registers left mirror cleanly and blinking causes no jump',
+    hitL === 'mirrorL' && blinkDelta < 0.08 && sh().length === 0,
+    { hitL, blinkDelta: +blinkDelta.toFixed(3) },
+  );
+}
+{
+  reset();
+  run(0.4, (t) => {
+    head.yaw = ease(0, -14 * D, 0.3)(t);
+    head.eyeH = ease(0, -0.5, 0.3)(t);
+  });
+  run(0.35);
+  const hitR = P.lookAt;
+  check(
+    'subtle head + eye gaze right registers right mirror cleanly without triggering shoulder check',
+    hitR === 'mirrorR' && sh().length === 0,
+    { hitR },
+  );
+}

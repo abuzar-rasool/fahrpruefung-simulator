@@ -190,7 +190,7 @@ function guidedSpot(base) {
 
 export function openFreePicker({ fromPause = false } = {}) {
   if (!fromPause && townPending()) {
-    newTownGate('free');
+    newTownGate('picker');
     return;
   }
   PICK.fromPause = fromPause;

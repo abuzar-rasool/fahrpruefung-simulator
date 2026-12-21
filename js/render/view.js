@@ -470,9 +470,9 @@ function driverCamera(now) {
   const leanK = 1 - 0.7 * Math.max(sR, sL);
   SIM.shPose = sR || sL ? (sR > sL ? -sR : sL) : 0;
   camera.position.set(
-    ex + (lean ? HT.leanF * leanK : 0) + sR * 0.1 + sL * 0.07,
-    ey + sR * 0.06 + sL * 0.01,
-    CAR.eye[2] - (lean ? HT.leanX * leanK : 0) + sR * 0.26 - sL * 0.08,
+    ex + (lean ? HT.leanF * leanK : 0) + sR * 0.12 + sL * 0.11,
+    ey + sR * 0.06 + sL * 0.015,
+    CAR.eye[2] - (lean ? HT.leanX * leanK : 0) + sR * 0.28 - sL * 0.1,
   );
   {
     const f = o.fov + (reducedMotion() ? 0 : sR * 6 + sL * 4) + gaze.fov;
@@ -490,7 +490,8 @@ function driverCamera(now) {
       m.hs.lookAt(w);
     }
   }
-  for (const m of cockpit.mirrors) m.cam.rotation.y = Math.PI / 2 + m.yaw + (lean ? HT.leanX * 0.9 : 0);
+  const mirLean = lean && Math.abs(HT.leanX) > 0.02 ? Math.sign(HT.leanX) * (Math.abs(HT.leanX) - 0.02) * 0.3 : 0;
+  for (const m of cockpit.mirrors) m.cam.rotation.y = Math.PI / 2 + m.yaw + mirLean;
   camera.rotation.y = -Math.PI / 2 + P.lookYaw + gaze.yaw;
   camera.rotation.x =
     P.lookPitch +

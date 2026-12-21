@@ -26,13 +26,16 @@ export const HT = {
   src: '',
   f: null,
   auto: true,
-  deadzone: 0.03,
+  deadzone: 0.038,
   err: '',
   starting: false,
   box: null,
   lm: null,
   rel: null,
   jit: 0,
+  jitP: 0,
+  jaw: 0,
+  expr: 0,
   snap: null,
   armed: true,
   trigT: 0,
@@ -41,6 +44,10 @@ export const HT = {
   leanB: 0,
   leanFB: 0,
   gaze: null,
+  eyeCand: null,
+  eyeShift: { y: 0, p: 0 },
+  dOut: null,
+  dTimeout: false,
 };
 export const HT_CFG = {
   mode: 'direct',
@@ -198,9 +205,23 @@ export function htStop() {
   HT.box = null;
   HT.lm = null;
   HT.dsh = null;
+  HT.dOut = null;
   HT.dLock = 0;
+  HT.dTimeout = false;
   HT.dHold = 0;
+  HT.dCen = 0;
   HT.rel = null;
+  HT.gaze = null;
+  HT.eyeCand = null;
+  HT.eyeShift = { y: 0, p: 0 };
+  HT.jaw = 0;
+  HT.expr = 0;
+  HT.jit = 0;
+  HT.jitP = 0;
+  HT.leanB = 0;
+  HT.leanFB = 0;
+  HT.leanX = 0;
+  HT.leanF = 0;
   HT.snap = null;
   HT.snapPending = null;
   HT.lastVidT = -1;
@@ -219,8 +240,22 @@ export function htCalibrate() {
   HT.hist = [];
   HT.med = null;
   HT.dsh = null;
+  HT.dOut = null;
   HT.dLock = 0;
+  HT.dTimeout = false;
   HT.dHold = 0;
+  HT.dCen = 0;
+  HT.gaze = null;
+  HT.eyeCand = null;
+  HT.eyeShift = { y: 0, p: 0 };
+  HT.jaw = 0;
+  HT.expr = 0;
+  HT.jit = 0;
+  HT.jitP = 0;
+  HT.leanB = 0;
+  HT.leanFB = 0;
+  HT.leanX = 0;
+  HT.leanF = 0;
   HT.acc = null;
   HT.wc = null;
 }
@@ -250,14 +285,20 @@ function htPose(res) {
   const a = lm[234];
   const b = lm[454];
   const top = lm[10];
-  const chin = lm[152];
+  const bridge = lm[168] || { x: (lm[33].x + lm[263].x) / 2, y: (lm[33].y + lm[263].y) / 2 };
   const midX = (a.x + b.x) / 2;
   const halfW = Math.max(1e-3, Math.abs(b.x - a.x) / 2);
-  const midY = (top.y + chin.y) / 2;
-  const halfH = Math.max(1e-3, Math.abs(chin.y - top.y) / 2);
+  const eyeY = (lm[33].y + lm[263].y) / 2;
+  const upperH = Math.max(1e-3, Math.abs(eyeY - top.y));
   const yaw = Math.asin(clamp((nose.x - midX) / halfW, -1, 1));
   const ex = (lm[33].x + lm[263].x) / 2 - Math.sin(yaw) * halfW * 0.55;
-  return { yaw, pitch: Math.asin(clamp((midY - nose.y) / halfH, -1, 1)), x: ex * 0.55, w: halfW * 4, src: 'landmarks' };
+  return {
+    yaw,
+    pitch: Math.asin(clamp((bridge.y - nose.y) / (upperH * 1.45) + 0.35, -1, 1)),
+    x: ex * 0.55,
+    w: halfW * 4,
+    src: 'landmarks',
+  };
 }
 
 export const HT_TGT = {
@@ -277,19 +318,30 @@ const HT_DIR = {
   viewL: 120,
   viewR: 126,
   inMs: 115,
+  outMs: 185,
   maxMs: 8000,
   lostMs: 2400,
   lostEnter: 0.72,
   knL: [
     [12, 40],
     [16, 52],
-    [21, 62],
+    [21, 61],
   ],
   knR: [
-    [14, 58],
-    [21, 62],
+    [11, 41],
+    [16, 56],
+    [21, 61],
   ],
 };
+const EYE_TARGETS = { mirror: HT_TGT.mirror, mirrorL: HT_TGT.mirL, mirrorR: HT_TGT.mirR };
+function eyeCandidate(baseYaw) {
+  const g = HT.gaze;
+  if (!g) return null;
+  if (baseYaw <= -0.15 && baseYaw >= -0.74 && g.h < -0.3 && g.v > 0.3) return 'mirror';
+  if (baseYaw >= 0.35 && g.h > 0.32 && g.v < 0.12) return 'mirrorL';
+  if (baseYaw <= -0.75 && g.h < -0.32 && g.v < 0.12) return 'mirrorR';
+  return null;
+}
 function htDirCurve(aDeg, kn, dz) {
   if (aDeg <= dz) return 0;
   if (aDeg < kn[0][0]) return kn[0][1] * Math.pow((aDeg - dz) / (kn[0][0] - dz), 1.5);
@@ -307,34 +359,79 @@ function htDirect(ya, pa, dt, now) {
   const g = (SIM.opt.htGain || 4) / 4;
   const side = Math.sign(ya) || 1;
   const aDeg = Math.abs(ya) * g * 57.3;
-  const dz = Math.max(HT.deadzone, HT_CFG.jitK * HT.jit) * 57.3;
+  const dz = Math.min(6, Math.max(HT.deadzone, HT_CFG.jitK * HT.jit) * 57.3 * g);
   HT.dCen = aDeg < D.arm ? (HT.dCen || 0) + 1 : 0;
-  if (HT.dCen >= 2) HT.dLock = 0;
+  if (HT.dCen >= 2) {
+    HT.dLock = 0;
+    HT.dTimeout = false;
+  }
   let S = HT.dsh;
   if (S) {
+    const timedOut = now - S.t0 > D.maxMs;
     S.below = side === S.side && aDeg >= D.exit ? 0 : S.below + 1;
-    if (S.below >= 2 || now - S.t0 > D.maxMs) {
+    if (S.below >= 2 || timedOut) {
+      HT.dOut = { from: HT.yaw || 0, t0: now, ms: D.outMs };
       HT.dLock = S.side;
+      if (timedOut) HT.dTimeout = true;
       HT.dsh = S = null;
       HT.dHold = 0;
     }
   }
-  const free = !HT.dLock || HT.dLock === side;
+  const free = !HT.dTimeout && (!HT.dLock || HT.dLock === side);
   const up = pa >= HT_CFG.pitchMin;
   if (!S) {
     HT.dHold = free && up && aDeg >= D.enter ? (HT.dHold || 0) + dt * 1000 : 0;
-    if (free && up && (HT.dHold >= D.holdMs || aDeg >= D.fast))
+    if (free && up && (HT.dHold >= D.holdMs || aDeg >= D.fast)) {
+      HT.dOut = null;
       HT.dsh = S = { side, t0: now, below: 0, from: HT.yaw || 0 };
+    }
   }
-  const pitch = clamp(Math.sign(pa) * Math.max(0, Math.abs(pa) - 0.05) * 1.4, -0.5, 0.6);
+  const jawPad = clamp(((HT.jaw || 0) - 0.12) * 0.08, 0, 0.02) * clamp((0.15 - Math.abs(pa)) / 0.06, 0, 1);
+  const dzP = Math.max(0.06, 1.8 * (HT.jitP || 0)) + jawPad;
+  const rawPitch = clamp(Math.sign(pa) * Math.max(0, Math.abs(pa) - dzP) * 1.5, -0.5, 0.6);
+  const es = HT.eyeShift || (HT.eyeShift = { y: 0, p: 0 });
+  const eyeK = 1 - Math.exp(-dt / 0.09);
   if (S) {
+    HT.eyeCand = null;
+    es.y += (0 - es.y) * eyeK;
+    es.p += (0 - es.p) * eyeK;
     const target = (S.side * (S.side > 0 ? D.viewL : D.viewR)) / 57.3;
     const u = clamp((now - S.t0) / D.inMs, 0, 1);
     const ease = u * u * (3 - 2 * u);
     return { yaw: S.from + (target - S.from) * ease, pitch: 0 };
   }
-  if (!free) return { yaw: 0, pitch };
-  return { yaw: (side * htDirCurve(aDeg, ya > 0 ? D.knL : D.knR, dz)) / 57.3, pitch };
+  if (!free) {
+    HT.eyeCand = null;
+    es.y += (0 - es.y) * eyeK;
+    es.p += (0 - es.p) * eyeK;
+    const out = HT.dOut;
+    if (out) {
+      const u = clamp((now - out.t0) / out.ms, 0, 1);
+      if (u >= 1) HT.dOut = null;
+      else return { yaw: out.from * (1 - u * u * (3 - 2 * u)), pitch: rawPitch };
+    }
+    return { yaw: 0, pitch: rawPitch };
+  }
+  const baseYaw = (side * htDirCurve(aDeg, ya > 0 ? D.knL : D.knR, dz)) / 57.3;
+  const cand = HT.dOut ? null : eyeCandidate(baseYaw);
+  HT.eyeCand = cand;
+  const tgt = cand ? EYE_TARGETS[cand] : null;
+  const dyTgt = tgt ? clamp((tgt[0] - baseYaw) * 0.15, -0.04, 0.04) : 0;
+  const dpTgt = tgt ? clamp((tgt[1] - rawPitch) * 0.15, -0.025, 0.025) : 0;
+  es.y += (dyTgt - es.y) * eyeK;
+  es.p += (dpTgt - es.p) * eyeK;
+  const outYaw = clamp(baseYaw + es.y, -1.09, 1.09);
+  const outPitch = clamp(rawPitch + es.p, -0.5, 0.6);
+  const out = HT.dOut;
+  if (out) {
+    const u = clamp((now - out.t0) / out.ms, 0, 1);
+    if (u >= 1) HT.dOut = null;
+    else {
+      const ease = u * u * (3 - 2 * u);
+      return { yaw: out.from + (outYaw - out.from) * ease, pitch: outPitch };
+    }
+  }
+  return { yaw: outYaw, pitch: outPitch };
 }
 
 function htDead() {
@@ -429,6 +526,15 @@ function htGaze(res) {
     h: (c.eyeLookOutLeft + c.eyeLookInRight - c.eyeLookInLeft - c.eyeLookOutRight) / 2,
     v: (c.eyeLookUpLeft + c.eyeLookUpRight - c.eyeLookDownLeft - c.eyeLookDownRight) / 2,
     blink: Math.max(c.eyeBlinkLeft || 0, c.eyeBlinkRight || 0),
+    jaw: c.jawOpen || 0,
+    expr: Math.max(
+      c.jawOpen || 0,
+      c.mouthClose || 0,
+      c.mouthPucker || 0,
+      c.cheekPuff || 0,
+      c.mouthSmileLeft || 0,
+      c.mouthSmileRight || 0,
+    ),
   };
 }
 const HT_REC = { f: [], max: 6000 };
@@ -554,7 +660,7 @@ function htTickRun() {
         return;
       }
     } else {
-      if (!HT.dsh && HT.face && r && lost < 450) {
+      if (!HT.dsh && !HT.dTimeout && HT.face && r && lost < 450) {
         const side = Math.sign(r.ya) || 1;
         const aDeg = ((Math.abs(r.ya) * (SIM.opt.htGain || 4)) / 4) * 57.3;
         if (
@@ -574,6 +680,7 @@ function htTickRun() {
           return;
         }
         HT.dLock = HT.dsh.side;
+        HT.dTimeout = true;
         HT.dsh = null;
       }
     }
@@ -581,8 +688,17 @@ function htTickRun() {
       HT.face = false;
       HT.box = null;
       HT.lm = null;
+      HT.eyeCand = null;
       if (!(r && Math.abs(r.ya) > 0.3 && lost < 4500)) HT.rel = null;
       HT.trigT = 0;
+      if (lost > 1500) {
+        HT.gaze = null;
+        HT.eyeShift = { y: 0, p: 0 };
+        HT.leanB = 0;
+        HT.leanFB = 0;
+        HT.leanX = 0;
+        HT.leanF = 0;
+      }
       if (HT.f) for (const k in HT.f) HT.f[k].reset();
     }
     return;
@@ -622,20 +738,45 @@ function htTickRun() {
     HT.med = null;
   }
   const z = HT.zero;
+  const gRaw = htGaze(res);
+  if (gRaw) {
+    HT.jaw += (gRaw.jaw - (HT.jaw || 0)) * 0.35;
+    HT.expr += (gRaw.expr - (HT.expr || 0)) * 0.35;
+    if (gRaw.blink < 0.45) {
+      const prevG = HT.gaze || { h: 0, v: 0 };
+      HT.gaze = {
+        h: prevG.h + (gRaw.h - prevG.h) * 0.32,
+        v: prevG.v + (gRaw.v - prevG.v) * 0.32,
+      };
+    } else if (HT.gaze) {
+      HT.gaze = { h: HT.gaze.h * 0.7, v: HT.gaze.v * 0.7 };
+    }
+  }
   const ya = s.yaw - z.yaw;
   const pa = s.pitch - z.pitch;
   {
     const o = HT.rel;
     const v = o ? (ya - o.ya) / dt : 0;
-    HT.rel = { ya, pa, vy: o ? o.vy + (v - o.vy) * 0.5 : 0, t: now };
+    const vp = o ? (pa - o.pa) / dt : 0;
+    HT.rel = { ya, pa, vy: o ? o.vy + (v - o.vy) * 0.5 : 0, vp: o ? o.vp + (vp - o.vp) * 0.5 : 0, t: now };
   }
-  const centered = !HT.dsh && !HT.snap && !HT.dHold && Math.abs(ya) < 0.12 && Math.abs(pa) < 0.12;
+  const expressive = (HT.expr || 0) > 0.12 || (HT.jaw || 0) > 0.12;
+  const centered =
+    !HT.dsh &&
+    !HT.dOut &&
+    !HT.snap &&
+    !HT.dHold &&
+    !HT.eyeCand &&
+    !expressive &&
+    Math.abs(ya) < 0.038 &&
+    Math.abs(pa) < 0.06;
   const quiet = Math.abs(ya - (HT.pya || 0)) < 0.01 && Math.abs(pa - (HT.ppa || 0)) < 0.01;
   HT.still = centered && quiet ? HT.still + dt : 0;
   HT.stillAny = quiet ? (HT.stillAny || 0) + dt : 0;
   HT.pya = ya;
   HT.ppa = pa;
   if (Math.abs(HT.rel.vy) < 0.4) HT.jit += (Math.min(0.1, Math.abs(raw.yaw - s.yaw)) - HT.jit) * 0.03;
+  if (Math.abs(HT.rel.vp) < 0.4) HT.jitP += (Math.min(0.1, Math.abs(raw.pitch - s.pitch)) - (HT.jitP || 0)) * 0.03;
   if (HT.auto && HT.still > 1.5) {
     const k = Math.min(1, dt * 0.2);
     z.yaw += ya * k;
@@ -670,7 +811,13 @@ function htTickRun() {
     htSnapStep(ya, pa, HT.rel.vy, dt, now);
     htSnapKeep((Math.sign(ya) * Math.abs(ya) * (SIM.opt.htGain || 4)) / 4, now);
     HT.dsh = null;
+    HT.dOut = null;
     HT.dLock = 0;
+    HT.dTimeout = false;
+    HT.dHold = 0;
+    HT.dCen = 0;
+    HT.eyeCand = null;
+    HT.eyeShift = { y: 0, p: 0 };
   } else HT.snap = null;
   const m = snapMode ? htSnapMap(ya, pa) : htDirect(ya, pa, dt, now);
   if (snapMode) {
@@ -680,8 +827,13 @@ function htTickRun() {
     HT.yaw = m.yaw;
     HT.pitch = m.pitch;
   }
-  HT.leanB += (clamp((s.x - z.x) * 0.9, -0.2, 0.2) - HT.leanB) * 0.5;
-  HT.leanFB += (clamp((s.w / z.w - 1) * 0.9, -0.1, 0.25) - HT.leanFB) * 0.5;
+  const leanK = 1 - Math.exp(-dt / 0.1);
+  const rawLeanX = (s.x - z.x) * 0.9;
+  const rawLeanF = (s.w / z.w - 1) * 0.9;
+  const lx = Math.abs(rawLeanX) > 0.025 ? Math.sign(rawLeanX) * (Math.abs(rawLeanX) - 0.025) : 0;
+  const lf = Math.abs(rawLeanF) > 0.025 ? Math.sign(rawLeanF) * (Math.abs(rawLeanF) - 0.025) : 0;
+  HT.leanB += (clamp(lx, -0.2, 0.2) - HT.leanB) * leanK;
+  HT.leanFB += (clamp(lf, -0.1, 0.25) - HT.leanFB) * leanK;
   HT.leanX = HT.leanB;
   HT.leanF = HT.leanFB;
   HT.face = true;

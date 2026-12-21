@@ -78,6 +78,11 @@ export function bindMenu() {
   $('bMenu2').onclick = toMenu;
   $('bAgain').onclick = () => {
     const act = reportNextAction();
+    if (act && act.kind === 'town') {
+      toMenu();
+      if ($('bTown')) $('bTown').click();
+      return;
+    }
     if (act && act.kind === 'lesson' && act.lessonId && APP.startLesson) APP.startLesson(act.lessonId);
     else APP.startDrive(act && act.mode ? act.mode : SIM.mode);
   };
@@ -86,11 +91,11 @@ export function bindMenu() {
 }
 export function toMenu() {
   lessonClear();
-  busEmit('menu');
   speakStop();
   SIM.state = 'menu';
   for (const id of ['pause', 'crash', 'report', 'drive', 'tip', 'faceWait']) $(id).hidden = true;
   $('menu').hidden = false;
+  busEmit('menu');
   renderKeys();
   camApply();
 }

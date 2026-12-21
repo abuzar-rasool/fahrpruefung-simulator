@@ -26,7 +26,7 @@ export const rnd = () => {
   seed = (seed * 16807) % 2147483647;
   return seed / 2147483647;
 };
-export const head = { yaw: 0, pitch: 0, noise: 0.012, loseL: 9, loseR: -9, eyeH: 0, eyeV: 0, blink: 0 };
+export const head = { yaw: 0, pitch: 0, noise: 0.012, loseL: 9, loseR: -9, eyeH: 0, eyeV: 0, blink: 0, jaw: 0 };
 export function detect() {
   if (head.yaw > head.loseL || head.yaw < head.loseR) return { faceLandmarks: [] };
   const n = () => (rnd() - 0.5) * 2 * head.noise;
@@ -61,6 +61,7 @@ export function detect() {
     eyeLookDownRight: Math.max(0, -v),
     eyeBlinkLeft: head.blink,
     eyeBlinkRight: head.blink,
+    jawOpen: head.jaw,
   };
   return {
     faceLandmarks: [lm],
@@ -103,6 +104,7 @@ export function reset() {
   head.eyeH = 0;
   head.eyeV = 0;
   head.blink = 0;
+  head.jaw = 0;
   run(2.5);
   htCalibrate();
   HT.armed = true;
