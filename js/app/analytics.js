@@ -555,6 +555,7 @@ function showConsent() {
   if (!el) return;
   el.hidden = false;
   consentOpen(true);
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   busEmit('consentAsk');
   const close = (yes) => {
     setConsent(yes, 'banner');

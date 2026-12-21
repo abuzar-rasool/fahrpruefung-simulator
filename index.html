@@ -323,9 +323,18 @@
     <nav class="mLinks" aria-label="Mehr / More"><button class="mItem" id="bSettings" type="button"><span class="de">Einstellungen</span><span class="en">Settings</span></button><button class="mItem" id="bHelp" type="button"><span class="de">Hilfe</span><span class="en">Help</span></button></nav>
     <p class="menuNote"><span class="de">Übungsspiel, ersetzt keine Fahrschule</span><span class="en">Practice simulator, not a substitute for driving school</span> · <span class="menuOsm" id="menuOsm" hidden></span></p>
   </footer>
-  <div id="consent" class="consentBar" hidden role="region" aria-labelledby="consentT">
-    <p class="consentTxt"><b id="consentT"><span class="de">Anonyme Statistik?</span><span class="en">Anonymous statistics?</span></b> <span id="consentD"><span class="de">Hilft uns, Glowlane zu verbessern. Keine Namen, kein Kamerabild.</span><span class="en">Helps us improve Glowlane. No names, no camera picture.</span></span> <a href="privacy.html#stats"><span class="de">Details</span><span class="en">Details</span></a></p>
-    <div class="consentAct"><button class="btn" id="consentYes" type="button" data-sfx="select"><span class="de">Erlauben</span><span class="en">Allow</span></button><button class="btn ghost" id="consentNo" type="button" data-sfx="select"><span class="de">Nein</span><span class="en">No thanks</span></button></div>
+</div>
+<div id="consent" class="consentGate" hidden role="dialog" aria-modal="true" aria-labelledby="consentT" aria-describedby="consentD">
+  <div class="consentCard">
+    <p class="kicker"><span class="de">Datenschutz</span><span class="en">Privacy</span></p>
+    <h2 id="consentT"><span class="de">Anonyme Nutzungsstatistik erlauben?</span><span class="en">Allow anonymous usage statistics?</span></h2>
+    <p class="consentTxt" id="consentD"><span class="de">Bei „Ja“ senden wir Fahrzeit, Fehler und Ladezeit, gespeichert in der EU – um Glowlane zu verbessern. Bei „Nein“ zählen wir nur den Besuch anonym ohne Speicher. Du kannst das jederzeit in den Einstellungen ändern.</span><span class="en">With “Yes” we send drive time, faults and load time, stored in the EU — to improve Glowlane. With “No” we only count the visit anonymously with no storage. You can change this anytime in Settings.</span></p>
+    <ul class="consentPledge">
+      <li><span class="de"><strong>Kein Kamerabild:</strong> Deine Webcam wird nur lokal im Browser ausgewertet – niemals aufgenommen, gespeichert oder hochgeladen.</span><span class="en"><strong>No camera feed:</strong> Your webcam is processed locally in your browser only — never recorded, stored, or uploaded.</span></li>
+      <li><span class="de"><strong>Keine Weitergabe &amp; keine Werbung:</strong> Wir verkaufen oder teilen deine Daten nicht. Keine Namen, kein Konto, keine Cookies.</span><span class="en"><strong>Never sold or shared:</strong> We do not sell or share your data with advertisers or third parties. No names, no account, no cookies.</span></li>
+    </ul>
+    <p class="consentMore"><a href="privacy.html#stats"><span class="de">Vollständige Datenschutzerklärung lesen</span><span class="en">Read full privacy policy</span></a></p>
+    <div class="consentAct"><button class="btn" id="consentYes" type="button" data-sfx="select"><span class="de">Ja, erlauben</span><span class="en">Yes, allow</span></button><button class="btn" id="consentNo" type="button" data-sfx="select"><span class="de">Nein, danke</span><span class="en">No, thanks</span></button></div>
   </div>
 </div>
 <div class="screen sub stage" id="town" hidden role="dialog" aria-labelledby="townT">

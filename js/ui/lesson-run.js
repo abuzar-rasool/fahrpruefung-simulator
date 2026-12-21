@@ -1,5 +1,6 @@
 import { MAP, START } from '../core/map.js';
 import { SIM } from '../core/state.js';
+import { escHtml } from '../core/util.js';
 import { LESSON_BY_ID } from '../data/lessons.js';
 import { ACTIONS, INPUT } from '../input/controls.js';
 import { HT } from '../input/headtrack.js';
@@ -31,7 +32,7 @@ export const LESSON_RUN = {
 
 let bound = false;
 
-function actKeys(act) {
+function actKeyList(act) {
   const seen = new Set();
   const out = [];
   for (const code of INPUT.map[act] || ACTIONS.find((a) => a.id === act)?.keys || []) {
@@ -42,8 +43,15 @@ function actKeys(act) {
       out.push(lbl);
     }
   }
-  return out.slice(0, 2).join(' / ');
+  return out.slice(0, 2);
 }
+
+const actKeys = (act) => actKeyList(act).join(' / ');
+const kbdHtml = (act, fallback) => {
+  const keys = actKeyList(act);
+  const list = keys.length ? keys : fallback;
+  return list.map((k) => '<kbd>' + escHtml(k) + '</kbd>').join(' / ');
+};
 
 export const withKeys = (text) => String(text || '').replace(/\{(\w+)\}/g, (m, act) => actKeys(act) || m);
 
@@ -123,66 +131,85 @@ export function lessonById(id) {
 const OB_STEP_NUM = { start: 1, steer: 2, ind: 3, look: 4, brake: 5, done: 5 };
 
 function goalLine(l) {
-  const gas = actKeys('gas') || '↑ / W';
-  const brake = actKeys('brake') || '↓ / S';
-  const left = actKeys('left') || '← / A';
-  const right = actKeys('right') || '→ / D';
-  const indL = actKeys('indL') || 'Q';
-  const indR = actKeys('indR') || 'E';
-  const shL = actKeys('shL') || 'Z';
-  const shR = actKeys('shR') || 'X';
+  const gas = kbdHtml('gas', ['↑', 'W']);
+  const brake = kbdHtml('brake', ['↓', 'S']);
+  const left = kbdHtml('left', ['←', 'A']);
+  const right = kbdHtml('right', ['→', 'D']);
+  const indL = kbdHtml('indL', ['Q']);
+  const indR = kbdHtml('indR', ['E']);
+  const shL = kbdHtml('shL', ['Z']);
+  const shR = kbdHtml('shR', ['X']);
+  const mir = kbdHtml('mirror', ['M']);
+  const hand = kbdHtml('hand', ['Space']);
+  const usingCam = Boolean(SIM.opt.cam && (HT.on || !INPUT.lookKeys));
   if (l.onboarding) {
-    if (LESSON_RUN.phase === 'start')
+    if (LESSON_RUN.phase === 'start') {
+      if (SIM.opt.trans === 'manual')
+        return [
+          'Handbremse lösen ' + hand + ' und sanft Gas geben ' + gas,
+          'Release handbrake ' + hand + ' and press gas gently ' + gas,
+        ];
       return [
-        'Sanft Gas geben (' + gas + ') – löst die Handbremse',
-        'Press gas gently (' + gas + ') — auto-releases handbrake',
+        'Sanft Gas geben ' + gas + '<span class="lbSub">Die Handbremse löst sich automatisch.</span>',
+        'Press gas gently ' + gas + '<span class="lbSub">The handbrake releases automatically.</span>',
       ];
+    }
     if (LESSON_RUN.phase === 'steer')
       return [
-        'Sanft nach links (' + left + ') und rechts (' + right + ') lenken',
-        'Steer gently left (' + left + ') and right (' + right + ')',
+        'Sanft nach links ' + left + ' und rechts ' + right + ' lenken',
+        'Steer gently left ' + left + ' and right ' + right,
       ];
     if (LESSON_RUN.phase === 'ind') {
-      const doneL = LESSON_RUN.indL ? '✓ ' : '';
-      const doneR = LESSON_RUN.indR ? '✓ ' : '';
+      const doneL = LESSON_RUN.indL ? '<span class="lbOk">✓</span> ' : '';
+      const doneR = LESSON_RUN.indR ? '<span class="lbOk">✓</span> ' : '';
       return [
-        'Blinker testen: ' + doneL + 'links (' + indL + ') & ' + doneR + 'rechts (' + indR + ')',
-        'Try blinkers: ' + doneL + 'left (' + indL + ') & ' + doneR + 'right (' + indR + ')',
+        'Blinker testen: ' + doneL + 'links ' + indL + ' &amp; ' + doneR + 'rechts ' + indR,
+        'Try blinkers: ' + doneL + 'left ' + indL + ' &amp; ' + doneR + 'right ' + indR,
       ];
     }
     if (LESSON_RUN.phase === 'look') {
-      if (SIM.opt.cam && HT.on)
+      if (usingCam)
         return [
-          'Kopf kurz nach links oder rechts drehen (Spiegel & Schulterblick)',
-          'Turn your head left or right (mirror & shoulder check)',
+          'Kopf kurz nach links oder rechts drehen<span class="lbSub">Spiegel &amp; Schulterblick per Kamera</span>',
+          'Turn your head left or right<span class="lbSub">Mirror &amp; shoulder check via camera</span>',
         ];
       return [
-        'Schulterblick prüfen: links (' + shL + ') oder rechts (' + shR + ')',
-        'Check blind spots: left (' + shL + ') or right (' + shR + ')',
+        'Schulterblick prüfen: ' +
+          shL +
+          ' links oder ' +
+          shR +
+          ' rechts<span class="lbSub">Spiegelblick: ' +
+          mir +
+          ' (ohne Kamera per Tastatur)</span>',
+        'Check blind spots: ' +
+          shL +
+          ' left or ' +
+          shR +
+          ' right<span class="lbSub">Mirror check: ' +
+          mir +
+          ' (keyboard mode without camera)</span>',
       ];
     }
     if (LESSON_RUN.phase === 'brake')
-      return [
-        'Jetzt sanft bis zum Stillstand bremsen (' + brake + ')',
-        'Now brake smoothly to a full stop (' + brake + ')',
-      ];
-    return ['Alles getestet – bereit!', 'All controls tested — ready!'];
+      return ['Jetzt sanft bis zum Stillstand bremsen ' + brake, 'Now brake smoothly to a full stop ' + brake];
+    return ['Alles getestet – bereit für die Prüfung!', 'All controls tested — ready for mock test prep!'];
   }
   if (l.needStop) {
-    if (LESSON_RUN.phase === 'start') return ['Sanft Gas geben (' + gas + ')', 'Press gas gently (' + gas + ')'];
+    if (LESSON_RUN.phase === 'start') return ['Sanft Gas geben ' + gas, 'Press gas gently ' + gas];
     if (LESSON_RUN.phase === 'drive') {
-      if (LESSON_RUN.stopHold > 0.3)
-        return ['Noch ein kleines Stück fahren (' + gas + ')', 'Drive a little further (' + gas + ')'];
+      if (LESSON_RUN.stopHold > 0.3) return ['Noch ein kleines Stück fahren ' + gas, 'Drive a little further ' + gas];
       return ['Kurz geradeaus fahren', 'Drive straight for a moment'];
     }
     if (LESSON_RUN.phase === 'brake')
-      return ['Jetzt sanft bis zum Stillstand bremsen (' + brake + ')', 'Now brake smoothly to a stop (' + brake + ')'];
+      return ['Jetzt sanft bis zum Stillstand bremsen ' + brake, 'Now brake smoothly to a stop ' + brake];
     return ['Geschafft!', 'Well done!'];
   }
-  if (l.needInd && !LESSON_RUN.sawInd) return ['Erst links blinken (' + indL + ')', 'First signal left (' + indL + ')'];
-  if (l.needLook && !LESSON_RUN.sawLook)
-    return ['Schulterblick links (' + shL + ')', 'Left shoulder check (' + shL + ')'];
-  return [l.goalDe, l.goalEn];
+  if (l.needInd && !LESSON_RUN.sawInd) return ['Erst links blinken ' + indL, 'First signal left ' + indL];
+  if (l.needLook && !LESSON_RUN.sawLook) {
+    if (usingCam) return ['Schulterblick links mit dem Kopf', 'Left shoulder check with your head'];
+    return ['Schulterblick links ' + shL, 'Left shoulder check ' + shL];
+  }
+  return [escHtml(l.goalDe), escHtml(l.goalEn)];
 }
 
 function renderLessonBar() {
@@ -198,8 +225,15 @@ function renderLessonBar() {
   const title = $('lessonBarTitle');
   const goal = $('lessonBarGoal');
   const fill = $('lessonBarFill');
-  const stepTag = l.onboarding ? ' · ' + (OB_STEP_NUM[LESSON_RUN.phase] || 1) + ' / 5' : '';
-  if (title) title.innerHTML = bi(l.shortDe + stepTag, l.shortEn + stepTag);
+  const n = OB_STEP_NUM[LESSON_RUN.phase] || 1;
+  const usingCam = Boolean(SIM.opt.cam && (HT.on || !INPUT.lookKeys));
+  const titleDe = l.onboarding
+    ? l.shortDe + ' · Schritt ' + n + ' / 5 · ' + (usingCam ? 'Kamera' : 'Tastatur')
+    : l.shortDe;
+  const titleEn = l.onboarding
+    ? l.shortEn + ' · Step ' + n + ' / 5 · ' + (usingCam ? 'Camera' : 'Keyboard')
+    : l.shortEn;
+  if (title) title.innerHTML = bi(titleDe, titleEn);
   if (goal) goal.innerHTML = bi(line[0], line[1]);
   if (fill) fill.style.transform = 'scaleX(' + Math.max(0.05, Math.min(1, LESSON_RUN.pct)).toFixed(3) + ')';
 }

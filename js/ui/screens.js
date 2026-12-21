@@ -42,7 +42,13 @@ function menuItems() {
   ).filter((b) => !b.hidden && b.offsetParent !== null);
 }
 export function focusMenu() {
-  if (!listScreen() || root().classList.contains('booting') || !$('ob').hidden) return;
+  if (
+    !listScreen() ||
+    root().classList.contains('booting') ||
+    root().classList.contains('consent-open') ||
+    !$('ob').hidden
+  )
+    return;
   const first = menuItems()[0];
   if (first) first.focus({ preventScroll: true });
 }
@@ -68,10 +74,12 @@ export function refreshMenu() {
   if ($('bSkipOnboard')) $('bSkipOnboard').hidden = onboarded;
   if ($('pathBox')) $('pathBox').hidden = !onboarded;
   if ($('mSubRow')) $('mSubRow').hidden = !onboarded;
-  if ($('pathCount')) $('pathCount').textContent = sum.done + ' / ' + sum.total;
+  const prepItems = sum.items.filter((item) => item.id !== 'first-drive');
+  const prepDone = prepItems.filter((item) => item.completed).length;
+  if ($('pathCount')) $('pathCount').textContent = prepDone + ' / ' + prepItems.length;
   const strip = $('pathStrip');
   if (strip) {
-    strip.innerHTML = sum.items
+    strip.innerHTML = prepItems
       .map((item) => {
         const isNext = rec.kind === 'lesson' && rec.lessonId === item.id;
         return (
@@ -294,6 +302,10 @@ function bindProgress() {
     camNoteRender();
   });
   busOn('townChanged', refreshMenu);
+  busOn('consentDone', () => {
+    refreshMenu();
+    requestAnimationFrame(focusMenu);
+  });
 }
 
 function pauseFill() {

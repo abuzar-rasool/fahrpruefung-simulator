@@ -1927,16 +1927,16 @@ html.touch #looks > span.down {
 
 #lessonBar {
   position: fixed;
-  top: calc(12px * var(--hud-u));
+  top: calc(14px * var(--hud-u));
   left: 50%;
   transform: translateX(-50%);
   z-index: 6;
-  width: min(460px, calc(100vw - 32px));
-  padding: 10px 16px 11px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  background: rgba(10, 15, 24, 0.82);
-  backdrop-filter: blur(8px);
+  width: min(640px, calc(100vw - 32px));
+  padding: 15px 22px 14px;
+  border: 1px solid var(--line-hi);
+  border-radius: var(--r-lg);
+  background: rgba(10, 15, 24, 0.9);
+  backdrop-filter: blur(10px);
   box-shadow: var(--hud-shadow);
   pointer-events: none;
 }
@@ -1945,26 +1945,50 @@ html.touch #looks > span.down {
 }
 .lbTop {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  font-size: 13.5px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
 }
 .lbTop strong {
   color: var(--brand);
+  font-size: 12.5px;
   font-weight: 700;
-  white-space: nowrap;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
 }
 .lbTop span {
-  color: var(--ink);
-  text-align: right;
+  color: #fff;
+  font-size: clamp(19px, 2.2vw, 24px);
+  line-height: 1.32;
+  font-weight: 700;
+  text-align: left;
+}
+#lessonBar kbd {
+  display: inline-block;
+  margin: 0 2px;
+  padding: 2px 9px;
+  border: 1px solid rgba(142, 197, 255, 0.6);
+  border-radius: 7px;
+  background: rgba(142, 197, 255, 0.18);
+  color: #fff;
+  font: 700 0.85em/1.2 var(--num);
+  vertical-align: 1px;
+}
+#lessonBar .lbSub {
+  display: block;
+  margin-top: 3px;
+  font-size: 14px;
   font-weight: 500;
+  color: var(--dim);
+}
+#lessonBar .lbOk {
+  color: var(--good);
 }
 .lbTrack {
-  margin-top: 8px;
-  height: 4px;
+  margin-top: 12px;
+  height: 6px;
   border-radius: var(--r-pill);
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.16);
   overflow: hidden;
 }
 .lbTrack i {
@@ -1975,7 +1999,6 @@ html.touch #looks > span.down {
   transition: transform 220ms var(--ease);
 }
 #drive[data-lesson='first-drive'] #nav,
-#drive[data-lesson='first-drive'] #looks,
 #drive[data-lesson='first-drive'] #hint,
 html:not(.touch) #drive[data-lesson='first-drive'] #gearbox,
 #drive[data-hud='lesson'] #instr,
