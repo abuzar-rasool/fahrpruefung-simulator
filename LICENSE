@@ -29,7 +29,9 @@ Copyright (c) 2026 Abuzar Rasool. All rights reserved.
    js/data/offenbach-frontages.js remain governed by ODbL 1.0 and/or CC BY-SA 4.0 as
    applicable. Full attributions and licence notices are listed in docs/CREDITS.md and
    public/licenses/. Nothing in this licence restricts any rights granted by those
-   third-party licences with respect to their respective components.
+   third-party licences with respect to their respective components. Incorporated game
+   audio bundles (including public/audio/ui.bin) are part of Glowlane only and may not
+   be extracted, redistributed, or reused as standalone audio files.
 
 4. No Warranty and Driving-School Disclaimer
    THIS SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,

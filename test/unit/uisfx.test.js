@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SIM } from '../../js/core/state.js';
 import { UI_SFX_KINDS, bindUiSounds, uiAudioUnlock, uiMusic, uiSfx } from '../../js/audio/uisfx.js';
+import { packUiAudio } from '../../tools/pack_ui_audio.js';
 
-const BED = 'audio/ui/menu-bed.m4a';
+const BED = 'menu-bed';
 async function bedPlaying(audio) {
   for (let i = 0; i < 200 && audio.log.played.at(-1) !== BED; i++) await new Promise((ok) => setImmediate(ok));
 }
@@ -188,12 +189,16 @@ test('mouse hover is silent, keyboard focus ticks, and clicks play the sound nam
 test('recorded sounds play once decoded, a sound that fails to load stays procedural, and the bed takes over the music', async () => {
   const audio = browserAudio();
   const requested = [];
+  const entries = [...UI_SFX_KINDS.filter((k) => k !== 'error'), BED].map((name) => [name, Buffer.from(name, 'utf8')]);
+  const packed = packUiAudio(entries);
+  const packAb = packed.buffer.slice(packed.byteOffset, packed.byteOffset + packed.byteLength);
   globalThis.window.fetch = async (url) => {
     requested.push(url);
-    return url.endsWith('error.m4a') ? { ok: false } : { ok: true, arrayBuffer: async () => url };
+    return url === 'audio/ui.bin' ? { ok: true, arrayBuffer: async () => packAb.slice(0) } : { ok: false };
   };
   audio.AudioContext.prototype.decodeAudioData = function (bytes, done) {
-    const buffer = { name: bytes };
+    const name = new TextDecoder().decode(new Uint8Array(bytes));
+    const buffer = { name };
     done(buffer);
     return Promise.resolve(buffer);
   };
@@ -202,15 +207,15 @@ test('recorded sounds play once decoded, a sound that fails to load stays proced
     const synthStopped = audio.log.stopped;
     uiAudioUnlock();
     await bedPlaying(audio);
-    assert.ok(requested.includes('audio/ui/menu-bed.m4a'));
-    assert.equal(audio.log.played.at(-1), 'audio/ui/menu-bed.m4a');
+    assert.deepEqual(requested, ['audio/ui.bin']);
+    assert.equal(audio.log.played.at(-1), BED);
     assert.ok(audio.log.stopped > synthStopped, 'the synth music fades out');
-    const bed = audio.log.sources.findLast((src) => src.buffer?.name === 'audio/ui/menu-bed.m4a');
+    const bed = audio.log.sources.findLast((src) => src.buffer?.name === BED);
     assert.equal(bed.loop, true);
     assert.ok(bed.loopEnd > bed.loopStart);
     for (const kind of UI_SFX_KINDS.filter((k) => k !== 'error')) {
       uiSfx(kind);
-      assert.equal(audio.log.played.at(-1), 'audio/ui/' + kind + '.m4a', kind + ' plays its recording');
+      assert.equal(audio.log.played.at(-1), kind, kind + ' plays its recording');
     }
     const started = audio.log.started;
     const played = audio.log.played.length;
@@ -226,7 +231,7 @@ test('recorded sounds play once decoded, a sound that fails to load stays proced
     uiMusic(false);
     assert.equal(audio.log.stopped - bedStopped, 1);
     uiMusic(true);
-    assert.equal(audio.log.played.at(-1), 'audio/ui/menu-bed.m4a');
+    assert.equal(audio.log.played.at(-1), BED);
   } finally {
     SIM.opt.sound = true;
     uiMusic(false);

@@ -29,7 +29,8 @@ const CHORDS = [
   [110.0, 164.81, 246.94],
   [98.0, 146.83, 220.0],
 ];
-const SAMPLE_DIR = 'audio/ui/';
+const SAMPLE_PACK = 'audio/ui.bin';
+const PACK_MAGIC = 0x49554c47;
 const SAMPLE_GAIN = {
   hover: 0.0175,
   toggle: 0.0375,
@@ -114,11 +115,21 @@ function decode(ctx, bytes) {
   });
 }
 
-async function loadSample(ctx, name) {
+function unpackAudio(raw) {
+  if (!(raw instanceof ArrayBuffer) || raw.byteLength < 8) return null;
+  const view = new DataView(raw);
+  if (view.getUint32(0, true) !== PACK_MAGIC) return null;
+  const headLen = view.getUint32(4, true);
+  if (8 + headLen > raw.byteLength) return null;
+  const text = new TextDecoder().decode(new Uint8Array(raw, 8, headLen));
+  const entries = JSON.parse(text);
+  const base = 8 + headLen;
+  return entries.map(([name, off, len]) => [name, raw.slice(base + off, base + off + len)]);
+}
+
+async function decodeClip(ctx, name, bytes) {
   try {
-    const response = await window.fetch(SAMPLE_DIR + name + '.m4a');
-    if (!response.ok) return;
-    const buffer = await decode(ctx, await response.arrayBuffer());
+    const buffer = await decode(ctx, bytes);
     if (buffer) samples.set(name, buffer);
   } catch (err) {}
 }
@@ -127,9 +138,18 @@ function loadSamples(ctx) {
   if (loading) return;
   if (typeof window === 'undefined' || typeof window.fetch !== 'function') return;
   if (typeof ctx.decodeAudioData !== 'function') return;
-  loading = Promise.all(Object.keys(SAMPLE_GAIN).map((name) => loadSample(ctx, name)))
-    .then(() => loadSample(ctx, BED.file))
-    .then(bedLoaded)
+  loading = window
+    .fetch(SAMPLE_PACK)
+    .then((response) => (response.ok ? response.arrayBuffer() : null))
+    .then((raw) => {
+      const clips = unpackAudio(raw);
+      if (!clips) return;
+      const sfx = clips.filter(([name]) => name in SAMPLE_GAIN);
+      const bed = clips.find(([name]) => name === BED.file);
+      return Promise.all(sfx.map(([name, bytes]) => decodeClip(ctx, name, bytes)))
+        .then(() => (bed ? decodeClip(ctx, bed[0], bed[1]) : null))
+        .then(bedLoaded);
+    })
     .catch(() => {});
 }
 

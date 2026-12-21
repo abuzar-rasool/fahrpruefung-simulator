@@ -67,12 +67,15 @@ The simulator synthesizes the church bells, tram, bus and birds locally with Web
 `js/audio/city-clips.js` are original project code and share its licensing status. There are no voices outside shops
 or at the school.
 
-## Audio generated with ElevenLabs (`public/audio/ui/*.m4a`)
+## Audio generated with ElevenLabs (`public/audio/ui.bin`)
 
 The menu music bed and the menu sounds were generated with ElevenLabs on a paid (Creator) plan in December 2026,
-then trimmed, looped, faded, peak-normalised to -1.5 dBFS and encoded as AAC-LC 44.1 kHz (afconvert). The game sets
-each file's playback gain in `js/audio/uisfx.js` so it sits at the K-weighted level of the procedural sound it
-replaces (measured by rendering both in Chrome). Every kind keeps its procedural sound as fallback.
+then trimmed, looped, faded, peak-normalised to -1.5 dBFS, encoded as AAC-LC 44.1 kHz (afconvert), and packed into a
+single non-standalone game asset bundle (`public/audio/ui.bin`, built by `tools/pack_ui_audio.js`) incorporated into
+Glowlane. The game sets each clip's playback gain in `js/audio/uisfx.js` so it sits at the K-weighted level of the
+procedural sound it replaces (measured by rendering both in Chrome). Every kind keeps its procedural sound as
+fallback. Under Glowlane's [LICENSE](../LICENSE), this bundled game audio may not be extracted, copied, or
+redistributed outside Glowlane.
 
 Licence facts as checked on 6 December 2026 (terms "Last updated: 09 October 2026"):
 
