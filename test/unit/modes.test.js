@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { MODES, OPENING_LINES, continueLabel, modeOf } from '../../js/ui/modes.js';
+import { MODES, OPENING_LINES, PRACTICE_MODES, continueLabel, modeOf, practiceModeOf } from '../../js/ui/modes.js';
 
 test('the menu always offers the test, first as a start and later as a welcome back', () => {
   const first = continueLabel({});
@@ -24,9 +24,17 @@ test('an unknown mode is named and opened as the test', () => {
   assert.equal(modeOf('nonsense'), MODES.exam);
 });
 
-test('the voice download fetches the opening sentence of the test, the only drive a player can start', () => {
-  assert.deepEqual(OPENING_LINES, [MODES.exam.first]);
+test('the voice download fetches the opening sentences of exam, learning and practice modes', () => {
+  assert.deepEqual(OPENING_LINES, [MODES.exam.first, MODES.train.first, MODES.free.first]);
   const preload = readFileSync(new URL('../../js/app/preload.js', import.meta.url), 'utf8');
   for (const m of Object.values(MODES))
     assert.ok(!preload.includes(m.first[0]), 'preload.js keeps no copy of: ' + m.first[0]);
+});
+
+test('practice modes cover learning and free practice, defaulting to learning', () => {
+  assert.deepEqual(PRACTICE_MODES, ['train', 'free']);
+  assert.equal(practiceModeOf('train'), 'train');
+  assert.equal(practiceModeOf('free'), 'free');
+  assert.equal(practiceModeOf('exam'), 'train');
+  assert.equal(practiceModeOf(undefined), 'train');
 });

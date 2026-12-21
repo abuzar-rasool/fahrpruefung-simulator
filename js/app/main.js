@@ -1,10 +1,11 @@
 import { busEmit, busOn } from '../core/events.js';
-import { MAP, buildPieceMap, cityGraphUrl, defaultToCity, pinTown, setCityGraph } from '../core/map.js';
+import { CITY_TOWN, MAP, buildPieceMap, cityGraphUrl, defaultToCity, pinTown, setCityGraph } from '../core/map.js';
+import { CITY_BY_ID } from '../data/cities.js';
 import { useFitTable } from '../core/kerbs.js';
 import { DT, SIM } from '../core/state.js';
 import { setRng } from '../core/util.js';
 import { AP, apStart } from '../sim/autopilot.js';
-import { driveStep, recoverCar, startSimDrive } from '../sim/drive.js';
+import { driveStep, jumpToSpot, recoverCar, startSimDrive } from '../sim/drive.js';
 import { EX } from '../sim/examiner.js';
 import { P } from '../sim/player.js';
 import { INPUT, readControls } from '../input/controls.js';
@@ -18,6 +19,7 @@ import { hudUpdate, showInstr, toast } from '../ui/hud.js';
 import { faceGuardStep, lookKeysApply, obDriveStart, obFrame, obGate, obHud } from '../ui/onboard.js';
 import { camViewBind, camViewDraw } from '../ui/camview.js';
 import { modeOf } from '../ui/modes.js';
+import { lessonById, lessonClear, lessonSpotFor, lessonStart, lessonTick, withKeys } from '../ui/lesson-run.js';
 import { showReport } from '../ui/report.js';
 import { newTownGate, seedUiInit } from '../ui/seedui.js';
 import { bindOptions, camApply, loadKeyLayout, loadOpt, renderKeys, saveOpt } from '../ui/settings.js';
@@ -27,26 +29,51 @@ import { phoneBlocked, showPhoneGate } from './device.js';
 import { preload } from './preload.js';
 import { LOAD_WEIGHTS, loadDone, loadProgress } from './progress.js';
 
-export function startDrive(mode, practice = false) {
-  if (!practice && !newTownGate(mode)) return;
+let finishTimer = null;
+
+export function startDrive(mode, practice = false, lesson = null) {
+  if (mode === 'exam' && MAP.city && CITY_BY_ID[MAP.town]?.profile === 'district' && !MAP.route.length) {
+    if (!navigator.webdriver) {
+      location.href = location.pathname + '?town=' + CITY_TOWN + '&city=1&route=exam&go=exam';
+      return;
+    }
+  }
+  if (!practice && !newTownGate(mode, lesson ? lesson.id : '')) return;
+  if (finishTimer) {
+    clearTimeout(finishTimer);
+    finishTimer = null;
+  }
   menuDemo = false;
+  if (!lesson) lessonClear();
   busEmit('beforeDrive', mode);
+  SIM.runId = (SIM.runId || 0) + 1;
+  const runId = SIM.runId;
   SIM.mode = mode;
   SIM.help = mode !== 'exam';
-  $('drive').classList.toggle('real', !SIM.help);
+  const driveEl = $('drive');
+  driveEl.dataset.mode = mode;
+  driveEl.dataset.hud = lesson ? lesson.hud : mode === 'exam' ? 'exam' : 'city';
+  driveEl.dataset.lesson = lesson ? lesson.id : '';
+  driveEl.classList.toggle('real', !SIM.help);
   setRng(Math.random);
-  startSimDrive(mode, practice);
+  const spot = lesson ? lessonSpotFor(lesson) : mode === 'free' ? SIM.freeSpot || null : null;
+  if (lesson) SIM.freeSpot = spot;
+  startSimDrive(mode, practice, spot);
+  if (lesson) lessonStart(lesson, EX.dist);
   EX.onSay = showInstr;
   EX.onFault = toast;
   EX.onFinish = () => {
-    setTimeout(() => showReport(), 1800);
+    finishTimer = setTimeout(() => {
+      finishTimer = null;
+      if (SIM.state === 'drive' && SIM.runId === runId) showReport({ endedEarly: false });
+    }, 1800);
   };
   $('toasts').innerHTML = '';
   $('chip').hidden = true;
   SIM.exList = [];
   SIM.lastFault = null;
   SIM.praiseT = -1e9;
-  for (const id of ['menu', 'pause', 'crash', 'report', 'tip', 'faceWait']) $(id).hidden = true;
+  for (const id of ['menu', 'pause', 'crash', 'report', 'tip', 'faceWait', 'freeSpot']) if ($(id)) $(id).hidden = true;
   $('drive').hidden = false;
   SIM.state = 'drive';
   SIM.acc = 0;
@@ -54,8 +81,27 @@ export function startDrive(mode, practice = false) {
   audioInit();
   if (audio && audio.ctx.state === 'suspended') audio.ctx.resume();
   const opening = modeOf(mode);
-  showInstr(opening.first[0], opening.first[1], opening.icon);
+  if (spot && spot.introDe) showInstr(withKeys(spot.introDe), withKeys(spot.introEn), spot.icon || opening.icon);
+  else showInstr(opening.first[0], opening.first[1], opening.icon);
   busEmit('driveStart', mode);
+}
+export function startLesson(lessonId) {
+  const lesson = lessonById(lessonId);
+  if (!lesson) return;
+  startDrive(lesson.mode || 'free', false, lesson);
+}
+export function jumpSpot(spot) {
+  lessonClear();
+  const driveEl = $('drive');
+  if (driveEl) {
+    driveEl.dataset.hud = 'city';
+    driveEl.dataset.lesson = '';
+  }
+  if (!jumpToSpot(spot)) return;
+  for (const id of ['pause', 'crash', 'tip', 'freeSpot']) if ($(id)) $(id).hidden = true;
+  SIM.state = 'drive';
+  SIM.acc = 0;
+  if (spot.introDe) showInstr(withKeys(spot.introDe), withKeys(spot.introEn), spot.icon || '›');
 }
 export function recover() {
   recoverCar();
@@ -72,6 +118,7 @@ export function step(dt) {
     $('crashEn').textContent = EX.crash.en;
     $('crash').hidden = false;
   }
+  if (SIM.state === 'drive') lessonTick(P, EX, dt, () => showReport({ lessonCompleted: true }));
   busEmit('step', dt);
 }
 const MENU_DEMO =
@@ -145,7 +192,12 @@ function boot() {
     loadDone({ phoneGate: true });
     return;
   }
-  Object.assign(APP, { startDrive: (mode) => obGate(mode, startDrive), recover });
+  Object.assign(APP, {
+    startDrive: (mode) => obGate(mode, startDrive),
+    startLesson: (id) => obGate('free', () => startLesson(id)),
+    recover,
+    jumpSpot,
+  });
   loadOpt();
   INPUT.lookKeys = false;
   lookKeysApply();
@@ -163,10 +215,15 @@ function boot() {
       Object.assign(MAP, { district: id, town: id, city: true, cityOnly: true });
     }
   }
+  const citySpec = CITY_BY_ID[MAP.town];
+  const isDistrictCity = Boolean(MAP.district || citySpec?.profile === 'district');
   const city = MAP.city
     ? Promise.all([
-        fetch(cityGraphUrl(MAP.town)).then((r) => r.json()),
-        MAP.district
+        fetch(cityGraphUrl(MAP.town)).then((r) => {
+          if (!r.ok) throw new Error('City graph unavailable: ' + r.status);
+          return r.json();
+        }),
+        isDistrictCity || citySpec?.fits === false
           ? null
           : fetch(cityGraphUrl(MAP.town).replace(/graph\.json$/, 'fits.json'))
               .then((r) => (r.ok ? r.json() : null))
@@ -174,8 +231,7 @@ function boot() {
       ]).then(([graph, fits]) => {
         useFitTable(fits);
         setCityGraph(graph);
-        if (MAP.district && (graph.id !== MAP.district || !buildPieceMap(MAP.seed)))
-          throw new Error('Unusable district');
+        if (isDistrictCity && (graph.id !== MAP.town || !buildPieceMap(MAP.seed))) throw new Error('Unusable district');
         cityProgress(1);
         return new Promise((ok) => {
           requestAnimationFrame(() => setTimeout(ok, 0));
@@ -185,7 +241,7 @@ function boot() {
     : Promise.resolve();
   if (MAP.city) cityProgress(0);
   city
-    .then(() => startSimDrive(MAP.district ? 'free' : 'exam'))
+    .then(() => startSimDrive(isDistrictCity ? 'free' : 'exam'))
     .then(() => MAP.city && cityProgress(2))
     .then(() => preload(loadProgress))
     .then((result) => {

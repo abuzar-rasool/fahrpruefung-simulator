@@ -2,7 +2,7 @@ import { clamp } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { AP } from '../sim/autopilot.js';
 import { INPUT } from '../input/controls.js';
-import { playerAction } from '../sim/player.js';
+import { P, playerAction } from '../sim/player.js';
 import { htCalibrate } from '../input/headtrack.js';
 import { sfx } from '../audio/sound.js';
 import { renderKeys, saveOpt } from '../ui/settings.js';
@@ -47,7 +47,11 @@ export function bindInput() {
       return;
     }
     if (c === 'Escape' || (c === 'KeyP' && SIM.state !== 'menu')) {
-      if (SIM.state === 'drive' || SIM.state === 'pause') togglePause();
+      const subOpen = ['settings', 'help', 'town', 'freeSpot'].some((id) => {
+        const el = document.getElementById(id);
+        return el && !el.hidden;
+      });
+      if (!subOpen && (SIM.state === 'drive' || SIM.state === 'pause')) togglePause();
       return;
     }
     if (SIM.state === 'crash' && (c === 'Enter' || c === 'Space')) {
@@ -76,6 +80,11 @@ export function bindInput() {
       !Object.values(INPUT.map).some((keys) => keys.includes(c))
     ) {
       if (!ev.repeat) togglePaths();
+      return;
+    }
+    if (c === 'KeyC' && !P.manual && !AP.on && !ev.repeat && !ev.altKey && !ev.metaKey && !ev.ctrlKey) {
+      playerAction('cruise');
+      sfx('click');
       return;
     }
     if (INPUT.map.repeat && INPUT.map.repeat.includes(c)) {

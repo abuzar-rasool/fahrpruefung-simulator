@@ -43,11 +43,11 @@ function shape() {
   return { section, oval, finish };
 }
 
-const complexions = [0xd59b78, 0xe3b18d, 0x965c42, 0xba795a];
+const complexions = [0xe3be9f, 0xd8aa88, 0xc38e6c, 0x996348];
 function head(style) {
   const { section, oval, finish } = shape();
   const skin = complexions[style];
-  const hair = [0x302320, 0x724730, 0x201c1a, 0x44332e][style];
+  const hair = [0x5a402c, 0x8a6942, 0x2f231e, 0x221d1a][style];
   section(
     [
       [-0.115, 0.028, 0.033, 0.05, 0.58],

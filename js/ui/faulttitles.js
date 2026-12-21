@@ -5,8 +5,10 @@ export const FAULT_TITLES = {
   ball: ['Nicht auf Ball reagiert', 'Ignored the ball'],
   ballok: ['Gut auf Ball reagiert', 'Braked for the ball'],
   bikefollow: ['Radfahrer: zu dicht', 'Too close behind cyclist'],
+  bikecross: ['Radstreifen ohne Blick', 'Cycle lane: no checks'],
   bikegap: ['Radfahrer eng überholt', 'Passed cyclist too close'],
   bikelane: ['Auf dem Radfahrstreifen', 'Drove on the cycle lane'],
+  bikeout: ['Ausscheren ohne Blick', 'Pulled out: no checks'],
   bus: ['Zu schnell am Bus', 'Too fast past the bus'],
   busok: ['Langsam am Bus vorbei', 'Slow past the bus'],
   busout: ['Bus nicht rausgelassen', 'Bus not let out'],
@@ -88,6 +90,7 @@ export const FAULT_TITLES = {
   revok: ['Gut rückwärts gefahren', 'Reversed well'],
   row: ['Vorfahrt missachtet', 'Ignored right of way'],
   rowH: ['Vorfahrt behindert', 'Made priority car brake'],
+  prioyield: ['Vorfahrt aufgegeben', 'Gave up priority'],
   rvlfast: ['Zu schnell an Kreuzung', 'Too fast at junction'],
   sh: ['Schulterblick vergessen', 'Missed shoulder check'],
   shoulder: ['Auf dem Seitenstreifen', 'Drove on hard shoulder'],
@@ -152,7 +155,8 @@ export const TITLE_VARIANTS = {
 
 const ICON_CODES = {
   mirror: ['mir', 'lcMir', 'narrowMir', 'pullMir'],
-  'shoulder-l': ['sh', 'lcSh', 'pullSh'],
+  'shoulder-l': ['sh', 'lcSh', 'pullSh', 'bikeout'],
+  'shoulder-r': ['bikecross'],
   eye: ['parkLook', 'revLook'],
   indicator: [
     'ind',
@@ -190,6 +194,7 @@ const ICON_CODES = {
   priority: [
     'row',
     'rowH',
+    'prioyield',
     'narrow',
     'narrowok',
     'busout',

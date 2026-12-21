@@ -96,10 +96,13 @@ export function facades(m, rooms, panorama, walls, environment) {
       .add(offset.mul(0.5));
     const wall = texture(walls, wallUV).grad(dx.mul(0.49), dy.mul(0.49)).rgb;
     const masonry = edge(off.x, m.map.fx === 'shutter' ? 0.376 : 0.232, pixel.x).max(edge(off.y, 0.31, pixel.y));
-    const footing = smoothstep(0, 2.2, positionWorld.y).mul(0.3).add(0.7);
-    base = mix(base, wall, masonry.mul(brick ? 0.73 : 0.32)).mul(footing);
+    const footing = smoothstep(0, 2.2, positionWorld.y).mul(0.28).add(0.72);
+    const farFade = smoothstep(200, 320, view.length()).oneMinus();
+    base = mix(base, wall, masonry.mul(brick ? 0.72 : 0.34).mul(farFade)).mul(footing);
   }
-  m.colorNode = vec4(base.mul(mask.mul(0.82).oneMinus()), materialColor.a);
+  const air = smoothstep(140, 460, view.length()).mul(0.22).mul(light);
+  const surface = mix(base.mul(mask.mul(0.82).oneMinus()), vec3(0.72, 0.8, 0.88), air);
+  m.colorNode = vec4(surface, materialColor.a);
   const night = uniform(environment.envWinOn.value);
   const lit = shop ? night.y : night.x;
   const glow = texture(m.userData.envWinMap)
@@ -127,29 +130,34 @@ export function plaster(m, walls) {
   m.needsUpdate = true;
 }
 
-export function road(m, kind, image, environment) {
+export function road(m, kind, image, environment, damage = null, pavers = null) {
   const wet = reference('value', 'float', environment.envWet);
   const st = uv().mul(uniform(m.map.repeat));
-  const tile = abs(
-    fract(st.mul(kind === 3 ? 0.54 : 0.34))
-      .mul(2)
-      .sub(1),
-  )
-    .mul(0.485)
-    .add(0.0075);
+  const scaled = st.mul(kind === 3 ? 0.56 : 0.32);
+  const cell = scaled.floor();
+  const hash = fract(cell.dot(vec2(127.1, 311.7)).sin().mul(43758.5453));
+  const tile = fract(scaled.add(vec2(hash.mul(0.23), hash.mul(0.37))))
+    .mul(0.47)
+    .add(0.015);
   const offset = [vec2(0, 0.5), vec2(0.5, 0.5), vec2(0, 0), vec2(0.5, 0)][kind];
-  const scale = kind === 3 ? 0.5238 : 0.3298;
+  const scale = kind === 3 ? 0.5238 : 0.31;
   const grain = texture(image, tile.add(offset)).grad(dFdx(st).mul(scale), dFdy(st).mul(scale)).rgb;
   const patch = texture(m.map, st.mul(0.041)).g;
-  const variation = patch.sub(0.6).mul(0.65).add(1).clamp(0.65, 1.25);
-  const wear = grain.g.mul([5.6, 3.8, 9, 1][kind]).clamp(0.48, 1.8);
+  const variation = patch.sub(0.58).mul(0.62).add(1).clamp(0.68, 1.22);
+  const wear = grain.g.mul([5.4, 3.8, 8.6, 1][kind]).clamp(0.48, 1.72);
+  const cracks = damage && kind !== 3 ? texture(damage, st.mul(0.18)).g.mul(0.48).add(0.72).clamp(0.64, 1.15) : 1;
+  const stones = pavers && kind === 3 ? texture(pavers, st.mul(0.78)).rgb : grain;
   const color =
     kind === 3
-      ? mix(materialColor.rgb, grain.mul(0.59), 0.76)
-      : materialColor.rgb.mul(mix(1, wear, 0.68)).mul(variation);
+      ? mix(materialColor.rgb, stones.mul(0.64), 0.78)
+      : materialColor.rgb
+          .mul(mix(1, wear, 0.64))
+          .mul(variation)
+          .mul(cracks);
   const puddles = smoothstep(0.57, 0.74, texture(m.map, st.mul(0.013)).level(4).g);
+  const dryRough = kind === 3 ? materialRoughness : mix(0.9, 0.64, smoothstep(0.35, 0.75, wear.mul(0.6)));
   m.colorNode = vec4(color.mul(wet.mul(kind === 3 ? 0.32 : 0.48).oneMinus()), materialColor.a);
-  m.roughnessNode = mix(materialRoughness, mix(0.37, 0.105, puddles), wet);
+  m.roughnessNode = mix(dryRough, mix(0.35, 0.1, puddles), wet);
   const source = uniform(environment.envS.value[0]);
   const direction = uniform(environment.envSD.value[0]);
   const delta = positionWorld.xz.sub(source.xz);

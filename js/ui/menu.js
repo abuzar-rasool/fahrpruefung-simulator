@@ -5,7 +5,8 @@ import { obBind } from './onboard.js';
 import { speakStop } from '../audio/sound.js';
 import { $, $$, tx } from './dom.js';
 import { camApply, keyLabel, renderKeys, saveOpt } from './settings.js';
-import { showReport } from './report.js';
+import { showReport, reportNextAction } from './report.js';
+import { lessonClear } from './lesson-run.js';
 import { APP } from './actions.js';
 import { bindScreens } from './screens.js';
 
@@ -65,19 +66,26 @@ export function bindMenu() {
   $('bTip').onclick = tipClose;
   $('bTipOff').onclick = () => {
     SIM.opt.fb = 'subtle';
+    if ($('oFb')) $('oFb').value = 'subtle';
     saveOpt();
+    busEmit('settingChanged', 'fb', 'subtle');
     tipClose();
   };
   obBind();
   $('bResume').onclick = togglePause;
-  $('bEnd').onclick = showReport;
+  $('bEnd').onclick = () => showReport({ endedEarly: true });
   $('bMenu').onclick = toMenu;
   $('bMenu2').onclick = toMenu;
-  $('bAgain').onclick = () => APP.startDrive(SIM.mode);
+  $('bAgain').onclick = () => {
+    const act = reportNextAction();
+    if (act && act.kind === 'lesson' && act.lessonId && APP.startLesson) APP.startLesson(act.lessonId);
+    else APP.startDrive(act && act.mode ? act.mode : SIM.mode);
+  };
   $('bRecover').onclick = () => APP.recover();
-  $('bCrashEnd').onclick = showReport;
+  $('bCrashEnd').onclick = () => showReport({ endedEarly: true });
 }
 export function toMenu() {
+  lessonClear();
   busEmit('menu');
   speakStop();
   SIM.state = 'menu';

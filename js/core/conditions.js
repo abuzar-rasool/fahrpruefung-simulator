@@ -1,6 +1,8 @@
 import { SIM } from './state.js';
 
 export const RANDOM = 'zufall';
+export const UI_TIMES = [RANDOM, 'tag', 'abend'];
+export const UI_WEATHER = [RANDOM, 'klar', 'bewoelkt'];
 const CHOICES = {
   time: [
     ['tag', 0.5],
@@ -33,11 +35,21 @@ const RANDOM_ONLY = {
     ['tag', 0.75],
     ['abend', 0.25],
   ],
+  weather: [
+    ['klar', 0.72],
+    ['bewoelkt', 0.28],
+  ],
   dens: [
     ['1', 0.65],
     ['1.5', 0.35],
   ],
 };
+
+export function clampMoodOpt(opt) {
+  if (!UI_TIMES.includes(opt.time)) opt.time = RANDOM;
+  if (!UI_WEATHER.includes(opt.weather)) opt.weather = RANDOM;
+  return opt;
+}
 
 export function conditionFor(key) {
   const set = SIM.opt[key];

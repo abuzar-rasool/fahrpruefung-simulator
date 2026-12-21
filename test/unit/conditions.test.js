@@ -1,7 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SIM } from '../../js/core/state.js';
-import { conditionFor, conditionsDefaultOnce, rollConditions } from '../../js/core/conditions.js';
+import {
+  UI_TIMES,
+  UI_WEATHER,
+  clampMoodOpt,
+  conditionFor,
+  conditionsDefaultOnce,
+  rollConditions,
+} from '../../js/core/conditions.js';
 
 test('a fixed choice is used as it is; random resolves to a real value', () => {
   Object.assign(SIM.opt, { time: 'nacht', weather: 'zufall', dens: '1.5' });
@@ -60,4 +67,44 @@ test('random traffic is never light; light traffic only when chosen', () => {
   SIM.opt.dens = '0.6';
   assert.equal(conditionFor('dens'), '0.6');
   SIM.opt.dens = 'zufall';
+});
+
+test('random weather is always clear or cloudy, never rain or fog', () => {
+  Object.assign(SIM.opt, { weather: 'zufall' });
+  const seen = new Set();
+  const realRandom = Math.random;
+  const realWindow = globalThis.window;
+  globalThis.window = {};
+  try {
+    for (let i = 0; i < 400; i++) {
+      Math.random = () => i / 400;
+      seen.add(conditionFor('weather'));
+    }
+  } finally {
+    Math.random = realRandom;
+    globalThis.window = realWindow;
+  }
+  assert.deepEqual([...seen].sort(), ['bewoelkt', 'klar']);
+  for (const weather of ['regen', 'nebel']) {
+    Object.assign(SIM.opt, { weather });
+    assert.equal(conditionFor('weather'), weather);
+  }
+  SIM.opt.weather = 'zufall';
+});
+
+test('clampMoodOpt resets undrivable moods like rain, fog, dusk and night back to random', () => {
+  assert.deepEqual(UI_TIMES, ['zufall', 'tag', 'abend']);
+  assert.deepEqual(UI_WEATHER, ['zufall', 'klar', 'bewoelkt']);
+  for (const [time, weather] of [
+    ['daemmerung', 'regen'],
+    ['nacht', 'nebel'],
+    ['unknown', 'storm'],
+  ]) {
+    const opt = { time, weather };
+    clampMoodOpt(opt);
+    assert.deepEqual(opt, { time: 'zufall', weather: 'zufall' });
+  }
+  const keep = { time: 'abend', weather: 'bewoelkt' };
+  clampMoodOpt(keep);
+  assert.deepEqual(keep, { time: 'abend', weather: 'bewoelkt' });
 });

@@ -10,12 +10,30 @@ body:
       placeholder: "2:31 – Did not give way to oncoming traffic at the narrow section"
     validations:
       required: true
-  - type: input
-    id: town
+  - type: dropdown
+    id: place
     attributes:
-      label: Town number
+      label: Test centre or city
+      options:
+        - Offenbach – whole city
+        - Frankfurt · TÜV Kalbach
+        - Frankfurt · TÜV Rebstock
+        - Frankfurt · Innenstadt
+        - Generated or other practice town
     validations:
       required: true
+  - type: input
+    id: mode
+    attributes:
+      label: Mode, lesson and route number
+      description: For example exam with route number 7, or free practice at the traffic lights.
+    validations:
+      required: true
+  - type: input
+    id: street
+    attributes:
+      label: Street or junction
+      description: Where it happened, if you know it.
   - type: textarea
     id: what
     attributes:

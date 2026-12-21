@@ -146,12 +146,13 @@ export const SITUATIONS = [
   },
 ];
 
-const CHANCE = { exam: 0.4, train: 0.7, free: 0.35 };
+const CHANCE = { exam: 0.4, train: 0.55, free: 0.25 };
 const MAX = { exam: 4, train: 99, free: 99 };
 
 export function maybeStage(book, mode, n, arm, c, eta) {
   if (!c || !arm || n.type === 'pass' || n.type === 'portal' || book.count >= (MAX[mode] || 4)) return null;
-  if (book.lastT != null && book.t - book.lastT < 25) return null;
+  const gap = mode === 'exam' ? 25 : 35;
+  if (book.lastT != null && book.t - book.lastT < gap) return null;
   const fit = SITUATIONS.filter((s) => s.fits(n, arm, c));
   if (!fit.length || RNG() >= (CHANCE[mode] || 0.4)) return null;
   const sit = fit[Math.floor(RNG() * fit.length)];

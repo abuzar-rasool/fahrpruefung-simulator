@@ -1,0 +1,327 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  BIKE_GAP,
+  EX,
+  bikeGapNeed,
+  bikeLookCheck,
+  exLook,
+  exStep,
+  followCheck,
+  prioWaitReason,
+  prioYieldCheck,
+} from '../../js/sim/examiner.js';
+import { TR, mkVeh, updatePlayerNav } from '../../js/sim/traffic.js';
+import { JAM } from '../../js/sim/jam.js';
+import { MAP } from '../../js/core/map.js';
+import { exam } from '../helpers/game.js';
+
+const DT = 1 / 60;
+const codes = () => EX.faults.map((f) => f.code);
+const halfWidths = (P, w) => (P.wid + w.wid) / 2;
+
+function passing(kind, gap, { carLane = true, faster = true } = {}) {
+  exam();
+  TR.veh.length = 0;
+  TR.peds.length = 0;
+  const P = EX.P;
+  Object.assign(P, { x: 0, z: 0, h: 0, v: faster ? 9 : 4, e: { kind, hw: 3.5 }, jx: null });
+  const w = mkVeh('bike');
+  Object.assign(w, { x: 1.5, h: 0, v: 4.5, carLane });
+  w.z = halfWidths(P, w) + gap;
+  TR.veh.push(w);
+  EX.t = 30;
+  followCheck(DT);
+  return codes().filter((c) => c === 'bikegap');
+}
+
+test('passing a cyclist: at least 1.5 m side clearance in town', () => {
+  assert.deepEqual(passing('town', 1.2), ['bikegap']);
+  assert.match(EX.faults[0].de, /innerorts mindestens 1,5 m/);
+  assert.deepEqual(passing('main', 1.4), ['bikegap']);
+  assert.deepEqual(passing('zone', 1.6), []);
+});
+
+test('passing a cyclist: at least 2 m side clearance outside town', () => {
+  assert.deepEqual(passing('land', 1.8), ['bikegap']);
+  assert.match(EX.faults[0].de, /außerorts mindestens 2 m/);
+  assert.match(EX.faults[0].en, /2 m needed outside town/);
+  assert.deepEqual(passing('land', 2.2), []);
+});
+
+test('waiting behind a cyclist when there is no room is never a fault', () => {
+  assert.deepEqual(passing('town', 0.2, { faster: false }), []);
+  assert.deepEqual(passing('land', 0.5, { faster: false }), []);
+});
+
+test('the clearance needed depends on where the cyclist rides and on the road', () => {
+  assert.equal(bikeGapNeed({ kind: 'town' }, { carLane: true }), BIKE_GAP.town);
+  assert.equal(bikeGapNeed({ kind: 'land' }, { carLane: true }), BIKE_GAP.rural);
+  assert.equal(bikeGapNeed({ kind: 'land' }, { carLane: false }), BIKE_GAP.lane);
+  assert.equal(BIKE_GAP.town, 1.5);
+  assert.equal(BIKE_GAP.rural, 2);
+});
+
+function straightRoad(extra = {}) {
+  exam();
+  TR.veh.length = 0;
+  TR.peds.length = 0;
+  TR.siren = null;
+  const e = { id: 'x', kind: 'main', hw: 5, bike: 0, cs: 0, trimA: 0, trimB: 0, len: 300, lanes: null, ...extra };
+  Object.assign(EX, { t: 20, stillT: 0, turnExitT: 0, started: true, task: null, dist: 200 });
+  EX.look = { mirror: -99, shL: -99, shR: -99 };
+  EX.lookHist = { shL: [], shR: [] };
+  EX.indOnAt = [null, null];
+  const P = EX.P;
+  Object.assign(P, { x: 0, z: 0, h: 0, v: 8, e, loc: { e, s: 120 }, dir: 0, jx: null, apNode: null, apDist: 200 });
+  return P;
+}
+
+function run(seconds, each) {
+  for (let i = 0; i < Math.round(seconds / DT); i++) {
+    EX.t += DT;
+    EX.dist += EX.P.v * DT;
+    each();
+    bikeLookCheck(DT);
+  }
+}
+
+function crossBikeLane(looks, extra) {
+  const P = straightRoad({ bike: 1.85, ...extra });
+  P.lat = 1.8;
+  bikeLookCheck(DT);
+  if (looks.includes('mirror')) exLook('mirror');
+  if (looks.includes('shR')) exLook('shR');
+  const t0 = EX.t;
+  run(1, () => {
+    EX.latCalm = [EX.t, t0];
+    P.lat = Math.min(3.3, P.lat + 2 * DT);
+  });
+  return codes().filter((c) => c === 'bikecross');
+}
+
+test('moving onto the cycle lane on a straight road needs mirror and right shoulder check', () => {
+  assert.deepEqual(crossBikeLane([]), ['bikecross']);
+  assert.match(EX.faults[0].de, /Spiegel und Schulterblick nach rechts/);
+  assert.deepEqual(crossBikeLane(['mirror']), ['bikecross']);
+  assert.match(EX.faults[0].de, /Schulterblick nach rechts/);
+  assert.doesNotMatch(EX.faults[0].de, /Spiegel/);
+  assert.deepEqual(crossBikeLane(['mirror', 'shR']), []);
+});
+
+test('the cycle lane check stays quiet near a junction and during a set task, where other checks judge', () => {
+  const near = () => {
+    const P = straightRoad({ bike: 1.85 });
+    P.apNode = { id: 'n' };
+    P.apDist = 15;
+    P.lat = 1.8;
+    run(1, () => {
+      EX.latCalm = [EX.t, 19];
+      P.lat = Math.min(3.3, P.lat + 2 * DT);
+    });
+    return codes();
+  };
+  assert.deepEqual(near(), []);
+  const P = straightRoad({ bike: 1.85 });
+  EX.task = { type: 'halt' };
+  P.lat = 1.8;
+  run(1, () => {
+    EX.latCalm = [EX.t, 19];
+    P.lat = Math.min(3.3, P.lat + 2 * DT);
+  });
+  assert.deepEqual(codes(), []);
+});
+
+function pullOutForCyclist(looks, { cyclist = true } = {}) {
+  const P = straightRoad();
+  if (cyclist) {
+    const w = mkVeh('bike');
+    Object.assign(w, { x: 15, z: 0.8, h: 0, v: 4.5, carLane: true });
+    TR.veh.push(w);
+  }
+  P.lat = 2.5;
+  if (looks.includes('mirror')) exLook('mirror');
+  if (looks.includes('shL')) exLook('shL');
+  const t0 = EX.t;
+  run(1.5, () => {
+    EX.latCalm = [t0, EX.t];
+    P.lat = Math.max(1.2, P.lat - 1.2 * DT);
+  });
+  return codes().filter((c) => c === 'bikeout');
+}
+
+test('pulling out left to pass a cyclist needs mirror and left shoulder check', () => {
+  assert.deepEqual(pullOutForCyclist([]), ['bikeout']);
+  assert.match(EX.faults[0].de, /Spiegel und Schulterblick nach links/);
+  assert.match(EX.faults[0].en, /pass a cyclist/);
+  assert.deepEqual(pullOutForCyclist(['shL']), ['bikeout']);
+  assert.deepEqual(pullOutForCyclist(['mirror', 'shL']), []);
+  assert.deepEqual(pullOutForCyclist([], { cyclist: false }), []);
+});
+
+function prioNode() {
+  for (const n of MAP.nodeList) {
+    if (n.type !== 'prio' || !n.prio.length) continue;
+    for (const id of n.prio) {
+      const e = MAP.edges[id];
+      const open = (n.connMap[id] || []).filter((c) => !c.bike && !c.closed);
+      if (e && open.length && !n.stop.includes(id)) return { n, e };
+    }
+  }
+  return null;
+}
+
+function priorityStop(setup = () => {}) {
+  exam();
+  TR.veh.length = 0;
+  TR.peds.length = 0;
+  TR.siren = null;
+  JAM.on = null;
+  JAM.step = null;
+  const found = prioNode();
+  assert.ok(found, 'the test town has a priority junction');
+  const { n, e } = found;
+  Object.assign(EX, { t: 50, started: true, task: null, trap: null, lead: null, leadGap: 1e9 });
+  const P = EX.P;
+  const at = n.x == null ? { x: 0, z: 0 } : { x: n.x - 10, z: n.z };
+  Object.assign(P, { ...at, h: 0, e, jx: null, conn: null, apNode: n, apDist: 30, v: 6, stalled: false });
+  prioYieldCheck(DT);
+  P.apDist = 8;
+  P.v = 0.2;
+  setup(P, n);
+  for (let i = 0; i < Math.round(4 / DT); i++) {
+    EX.t += DT;
+    prioYieldCheck(DT);
+  }
+  return { faults: codes().filter((c) => c === 'prioyield'), n };
+}
+
+test('stopping on the priority road at a clear junction gives up priority without a reason', () => {
+  const { faults } = priorityStop();
+  assert.deepEqual(faults, ['prioyield']);
+  const f = EX.faults.find((x) => x.code === 'prioyield');
+  assert.match(f.de, /^Vorfahrt ohne Grund aufgegeben/);
+  assert.match(f.en, /^Gave up priority without a reason/);
+  assert.equal(f.sev, 1);
+});
+
+test('waiting at a priority junction for a crossing pedestrian or a car in the junction is fine', () => {
+  const ped = priorityStop((P) => {
+    TR.peds.push({ x: P.x + 6, z: P.z, onRoad: true, state: 'cross' });
+  });
+  assert.deepEqual(ped.faults, []);
+  const car = priorityStop((P, n) => {
+    const w = mkVeh('car');
+    Object.assign(w, { x: P.x + 60, z: P.z + 60, jn: n });
+    TR.veh.push(w);
+  });
+  assert.deepEqual(car.faults, []);
+  const siren = priorityStop(() => {
+    TR.siren = { on: true };
+  });
+  assert.deepEqual(siren.faults, []);
+});
+
+test('a clear junction has no reason to wait, a crossing pedestrian is one', () => {
+  priorityStop();
+  const n = EX.P.apNode;
+  TR.peds.length = 0;
+  TR.veh.length = 0;
+  TR.siren = null;
+  assert.equal(prioWaitReason(n), null);
+  TR.peds.push({ x: EX.P.x + 6, z: EX.P.z, onRoad: true, state: 'cross' });
+  assert.ok(prioWaitReason(n));
+});
+
+test('slowing down on the approach or being stopped briefly is not giving up priority', () => {
+  exam();
+  const found = prioNode();
+  const { n, e } = found;
+  TR.veh.length = 0;
+  TR.peds.length = 0;
+  TR.siren = null;
+  JAM.on = null;
+  JAM.step = null;
+  Object.assign(EX, { t: 50, started: true, task: null, trap: null, lead: null, leadGap: 1e9 });
+  const P = EX.P;
+  Object.assign(P, { x: -9999, z: -9999, h: 0, e, jx: null, conn: null, apNode: n, apDist: 30, v: 6, stalled: false });
+  prioYieldCheck(DT);
+  P.apDist = 6;
+  P.v = 0.3;
+  for (let i = 0; i < Math.round(2.5 / DT); i++) {
+    EX.t += DT;
+    prioYieldCheck(DT);
+  }
+  P.v = 3;
+  for (let i = 0; i < Math.round(1 / DT); i++) {
+    EX.t += DT;
+    prioYieldCheck(DT);
+  }
+  assert.deepEqual(codes(), []);
+  EX.task = { type: 'gb' };
+  P.v = 0;
+  for (let i = 0; i < Math.round(5 / DT); i++) {
+    EX.t += DT;
+    prioYieldCheck(DT);
+  }
+  assert.deepEqual(codes(), []);
+});
+
+function realPriorityStop(setup = () => {}) {
+  exam();
+  TR.veh.length = 0;
+  TR.peds.length = 0;
+  TR.siren = null;
+  JAM.on = null;
+  JAM.step = null;
+  const P = EX.P;
+  for (const n of MAP.nodeList) {
+    if (n.type !== 'prio') continue;
+    for (const id of n.prio) {
+      const e = MAP.edges[id];
+      if (!e || e.oneway || e.narrow || e.rail != null || n.stop.includes(id)) continue;
+      if (!(n.connMap[id] || []).some((c) => !c.bike && !c.closed)) continue;
+      const dir = e.nb === n ? 0 : 1;
+      const lane = e.lane[dir];
+      if (lane.len < 60) continue;
+      const put = (distance, v) => {
+        const q = lane.at(lane.len - distance - P.len / 2);
+        Object.assign(P, { x: q.x, z: q.z, h: Math.atan2(q.dz, q.dx), v, ind: 0, stalled: false });
+        updatePlayerNav(P);
+      };
+      put(8, 0);
+      if (P.apNode !== n || P.e !== e || P.jx) continue;
+      Object.assign(EX, { started: true, task: null, trap: null, plan: [], dist: 500 });
+      put(40, 6);
+      exStep(DT);
+      put(8, 0);
+      setup(P, n, e, dir);
+      for (let i = 0; i < Math.round(5 / DT); i++) exStep(DT);
+      return { n, faults: codes().filter((c) => c === 'prioyield') };
+    }
+  }
+  return null;
+}
+
+test('in the running examiner, stopping before a clear junction on the priority road gives prioyield', () => {
+  const r = realPriorityStop();
+  assert.ok(r, 'the test town has a usable priority approach');
+  assert.deepEqual(r.faults, ['prioyield']);
+});
+
+test('a car queued behind does not count as a reason to stop on the priority road', () => {
+  const r = realPriorityStop((P, n, e, dir) => {
+    const w = mkVeh('car');
+    const q = e.lane[dir].at(e.lane[dir].len - 8 - P.len / 2 - 7);
+    Object.assign(w, { x: q.x, z: q.z, h: P.h, v: 0, e, idx: dir, apNode: n, apDist: 15 });
+    TR.veh.push(w);
+  });
+  assert.deepEqual(r.faults, ['prioyield']);
+});
+
+test('in the running examiner, waiting for a pedestrian on the road at the junction is not a fault', () => {
+  const r = realPriorityStop((P) => {
+    TR.peds.push({ x: P.x + Math.cos(P.h) * 9, z: P.z + Math.sin(P.h) * 9, onRoad: true, state: 'cross' });
+  });
+  assert.deepEqual(r.faults, []);
+});

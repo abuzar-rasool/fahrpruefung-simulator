@@ -27,7 +27,7 @@ write in a second language. Criticise code and decisions, never people. Harassme
 |---|---|
 | Report a bug | Open an issue with the **Bug report** template: what you did, what happened, what you expected. |
 | Report a wrong examiner decision | Use the **Examiner was wrong** template (see [below](#reporting-a-wrong-examiner-decision)). |
-| Suggest a feature | Open an issue and describe the situation from the driver's point of view. |
+| Suggest a feature, city, lesson or scenario | Use the **Idea or new content** template and describe the situation from the driver's point of view. |
 | Improve the docs | Pull requests welcome; small ones are the best ones. |
 | Write code | Pick an issue, say in it that you are on it, then follow this guide. |
 
@@ -40,13 +40,15 @@ npm install
 npm start
 ```
 
-`npm install` only brings the developer tools (ESLint, Playwright); the game itself has no dependencies.
+`npm install` installs `three` along with the developer tools (Vite, TypeScript, ESLint, Prettier, Playwright).
 `npm start` runs the Vite dev server on http://localhost:8765/ (it reloads on every change). You need Node.js 20 or
 newer; Python 3 only for the developer drive log (`npm run log`). Browser tests use
 Google Chrome when it is installed, otherwise Playwright's Chromium (`npx playwright install chromium`).
 
-Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before your first change: it shows the layers, one frame of the
-game and where to add a rule, a sign, a task or a setting.
+Read [AGENTS.md](AGENTS.md) first: the commands, the hard rules and step-by-step recipes for adding a city, a lesson,
+an examiner rule or a setting, for people and AI coding agents alike. Then read
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before your first change: it shows the layers, one frame of the game and
+where to add a rule, a sign, a task or a setting.
 
 ## How we work
 
@@ -79,11 +81,14 @@ npm run lint        # ESLint (with the no-comments rule) and the Prettier check
 npm run format      # format all code with Prettier
 npm run typecheck   # TypeScript type check of the game code
 npm test            # logic: rules, traffic, route, examiner, 3 full demo exams headless
+npm run test:city   # the 3 stored Offenbach city drives replay exactly
+npm run fidelity    # the Offenbach map against OSM and the LoD2 buildings
 npm run test:e2e    # the real page in headless Chrome
 npm run test:bot    # the test bot drives 10 full exams with real car physics (about 15 minutes)
 ```
 
-- Run `npm run lint && npm test && npm run test:e2e` before you push.
+- Run `npm run lint && npm run typecheck && npm test && npm run test:e2e` before you push.
+- Changed the map, kerbs, traffic, examiner or car physics? Also run `npm run test:city` and `npm run fidelity`.
 - Changed the examiner, the traffic or the route? Also run `npm run test:bot`: a careful driver must still finish
   every route without a fault.
 - **Every new rule gets a test, every fixed false fault gets the test that would have caught it.** Test what a driver
@@ -125,7 +130,7 @@ have.
 **Pull requests** use the template: what and why, and the checks you ran. Screenshots help for anything visible.
 Before review:
 
-- [ ] Lint, logic tests and browser tests pass
+- [ ] Lint, type check, logic tests and browser tests pass
 - [ ] Examiner or traffic changed: the test bot gives no new fault
 - [ ] README and CHANGELOG updated for anything a player notices
 
@@ -146,5 +151,11 @@ Please do not report security problems in public issues. See [SECURITY.md](SECUR
 
 ## Licence of contributions
 
-The project does not have an open-source licence yet. By opening a pull request you agree that your contribution may
-be used and published under the licence the project chooses later.
+This project is published under a **Source-Available (All Rights Reserved)** licence — see [LICENSE](LICENSE).
+You may view the code, run it locally for personal non-commercial practice, and open pull requests, but copying,
+redistribution, hosting mirrors, or commercial use is not permitted without written permission.
+
+By opening a pull request or submitting code, assets, or documentation to this repository, you certify that you have
+the right to submit the contribution and grant the project owner (Abuzar Rasool) a perpetual, irrevocable, worldwide,
+non-exclusive, royalty-free licence to use, modify, publish, and distribute your contribution as part of Glowlane
+under [LICENSE](LICENSE) and any future licence chosen for the project.

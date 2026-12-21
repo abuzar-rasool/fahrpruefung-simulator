@@ -1,0 +1,43 @@
+Glowlane (Fahrprüfung-Simulator) — Source-Available License (All Rights Reserved)
+
+Copyright (c) 2026 Abuzar Rasool. All rights reserved.
+
+1. Permitted Personal Use and Contributions
+   You may:
+   (a) View and inspect the source code of this repository.
+   (b) Download and run a local copy strictly for your own personal, non-commercial
+       driving-test practice, learning, or bug reporting.
+   (c) Create a GitHub fork and make modifications in that fork solely for the purpose
+       of preparing and submitting pull requests to this official repository in
+       accordance with CONTRIBUTING.md.
+
+2. Prohibited Uses (No Copying or Redistribution)
+   Except as expressly permitted in Section 1 or with prior written permission from the
+   copyright holder, you may NOT:
+   (a) Copy, reproduce, republish, redistribute, mirror, or host this software or any
+       substantial portion of its source code, assets, or builds (publicly or privately).
+   (b) Create, publish, or distribute derivative works, clones, or modified versions of
+       this software.
+   (c) Use this software or any part of it for commercial purposes, paid training,
+       resale, sublicensing, or as part of another product or service.
+
+3. Third-Party Components and Data
+   This repository incorporates third-party open-source libraries, map data, 3D assets,
+   textures, signs, and audio governed by their own licences (including MIT, Apache 2.0,
+   CC0 1.0, CC BY-SA 4.0, ODbL 1.0, dl-de/zero-2.0, and dl-de/by-2-0). In particular,
+   derived OpenStreetMap / Mapillary datasets under public/towns/ and
+   js/data/offenbach-frontages.js remain governed by ODbL 1.0 and/or CC BY-SA 4.0 as
+   applicable. Full attributions and licence notices are listed in docs/CREDITS.md and
+   public/licenses/. Nothing in this licence restricts any rights granted by those
+   third-party licences with respect to their respective components.
+
+4. No Warranty and Driving-School Disclaimer
+   THIS SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+   INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+   PARTICULAR PURPOSE, AND NON-INFRINGEMENT. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE
+   LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY ARISING FROM THE USE OF THIS
+   SOFTWARE.
+
+   This simulator is a practice aid only and does NOT replace licensed driving-school
+   lessons (Fahrschule) or the official German practical driving test. Only applicable
+   traffic law (StVO, FeV), your driving instructor, and your examiner are authoritative.

@@ -1,22 +1,29 @@
-import { CITY_TOWN, MAP, REAL_TOWNS, TOWN_STYLES, realTown } from '../core/map.js';
+import { MAP, TOWN_STYLES, realTown } from '../core/map.js';
 import { SIM } from '../core/state.js';
 import { busEmit } from '../core/events.js';
 import { APP } from './actions.js';
 import { $, $$, bi, tx } from './dom.js';
+import { MODES, practiceModeOf } from './modes.js';
+import {
+  ALL_PLACES,
+  CITY_PICK,
+  PLACE_BADGES,
+  PLACE_GROUPS,
+  PLACE_LINES,
+  cityAreasOf,
+  cityGroupForPick,
+  cityPickForTown,
+  cityPickOf,
+  isRealPlace,
+  placeName,
+  placePic,
+} from './places.js';
 import { saveOpt } from './settings.js';
 
-export const TOWN_LINES = {
-  auto: ['Jede Fahrt eine neue Stadt', 'A new town for every drive'],
-  klein: ['Vorgärten, Läden an der Hauptstraße', 'Front gardens, shops on the main road'],
-  alt: ['Fachwerk, enge Straßen, viele Parker', 'Half-timbered, narrow streets, parked cars'],
-  dorf: ['Große Gärten, wenig Verkehr', 'Big gardens, little traffic'],
-  vorstadt: ['Moderne Häuser und Hecken', 'Modern houses and hedges'],
-  offenbach: ['Nachbau, Start am TÜV Hessen', 'Recreation, start at TÜV Hessen'],
-  hanau: ['Nachbau, Start am TÜV', 'Recreation, start at the TÜV'],
-  [CITY_TOWN + '-city']: ['Alle Straßen, echte Gebäude', 'Every street, real buildings'],
-};
-export const CITY_PICK = CITY_TOWN + '-city';
-export const MENU_TOWNS = [CITY_PICK];
+export { CITY_PICK };
+export const TOWN_LINES = PLACE_LINES;
+export const MENU_TOWNS = ALL_PLACES;
+
 const OSM_LINK = '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
 const MLY_LINK = '<a href="https://www.mapillary.com" target="_blank" rel="noopener">Mapillary</a>';
 const OSM = bi(
@@ -33,9 +40,7 @@ const OSM = bi(
 );
 const SHUFFLE =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3.5c2 0 3.2 1 4.3 2.6l2.4 3.8c1.1 1.6 2.3 2.6 4.3 2.6H21M3 17h3.5c2 0 3.2-1 4.3-2.6M17.5 4 21 7l-3.5 3M17.5 14l3.5 3-3.5 3M13.2 9.6C14.3 8 15.5 7 17.5 7H21"/></svg>';
-const townPic = (key) => './brand/town-' + (key === CITY_PICK ? CITY_TOWN : key) + '.jpg';
-const isReal = (key) => REAL_TOWNS.some((t) => t.id === key);
-const seedQ = (k) => (location.search.match(new RegExp('[?&]' + k + '=(\\w+)')) || [])[1];
+const seedQ = (k) => (location.search.match(new RegExp('[?&]' + k + '=([a-zA-Z0-9_-]+)')) || [])[1];
 const seedKeep = () => {
   try {
     return localStorage.getItem('fahrsimKeepSeed') === '1';
@@ -43,39 +48,53 @@ const seedKeep = () => {
     return false;
   }
 };
-const choice = () => {
-  if (SIM.opt.city && SIM.opt.town === CITY_TOWN) return CITY_PICK;
-  if (isReal(SIM.opt.town)) return SIM.opt.town;
+export const townChoice = () => {
+  const cityPick = cityPickForTown(SIM.opt.town, SIM.opt.city);
+  if (cityPick) return cityPick;
+  if (isRealPlace(SIM.opt.town)) return SIM.opt.town;
   return SIM.opt.townStyle in TOWN_STYLES ? SIM.opt.townStyle : 'auto';
 };
-const seedUrl = (seed, go) =>
-  location.pathname +
-  '?seed=' +
-  seed +
-  (isReal(choice()) ? '&town=' + choice() : '') +
-  (choice() === CITY_PICK ? '&town=' + CITY_TOWN + '&city=1&route=exam' : '') +
-  (go ? '&go=' + go : '') +
-  (/[?&]nointro/.test(location.search) ? '&nointro' : '');
-const townName = (key) => {
-  if (key === CITY_PICK) return ['Offenbach – ganze Stadt (Beta)', 'Offenbach – whole city (Beta)'];
-  const real = REAL_TOWNS.find((t) => t.id === key);
-  if (real) return [real.de, real.en];
-  if (TOWN_STYLES[key]) return [TOWN_STYLES[key].de, TOWN_STYLES[key].en];
-  return ['Überrasch mich', 'Surprise me'];
+const seedUrl = (seed, go, lessonId = '') => {
+  const c = townChoice();
+  const city = cityPickOf(c);
+  const where = city
+    ? '&town=' + city.id + '&city=1' + (city.profile === 'exam' ? '&route=exam' : '')
+    : isRealPlace(c)
+      ? '&town=' + c
+      : '';
+  return (
+    location.pathname +
+    '?seed=' +
+    seed +
+    where +
+    (go ? '&go=' + go : '') +
+    (lessonId ? '&lesson=' + lessonId : '') +
+    (/[?&]nointro/.test(location.search) ? '&nointro' : '')
+  );
 };
 let seedDrives = 0;
 let townWanted = false;
+let keepOnce = false;
+let onPicked = null;
+
+export function setTownPickedHook(fn) {
+  onPicked = fn;
+}
+export function keepSeedOnce() {
+  keepOnce = true;
+}
 
 export function townNeedsBuild({ pick, builtTown, builtStyle, wantNew }) {
-  if (isReal(pick) || pick === CITY_PICK) return builtTown !== pick;
+  if (isRealPlace(pick) || cityPickOf(pick)) return builtTown !== pick;
   if (builtTown) return true;
   return pick === 'auto' ? wantNew : pick !== builtStyle;
 }
 export function townPending() {
   const here = realTown();
+  const cityPick = here ? cityPickForTown(here.id, MAP.city) : null;
   return townNeedsBuild({
-    pick: choice(),
-    builtTown: here ? (MAP.city ? CITY_PICK : here.id) : null,
+    pick: townChoice(),
+    builtTown: cityPick || (here ? here.id : null),
     builtStyle: MAP.style,
     wantNew: townWanted,
   });
@@ -93,69 +112,121 @@ function driveLoading(kicker) {
   boot.hidden = false;
 }
 
-export function newTownGate(mode) {
-  const another = seedDrives > 0 && !seedKeep();
+export function newTownGate(mode, lessonId = '') {
+  const hold = keepOnce || seedKeep() || Boolean(lessonId);
+  keepOnce = false;
+  const another = seedDrives > 0 && !hold;
   if (!navigator.webdriver && (another || townPending())) {
-    const c = choice();
-    const seed = seedKeep() && !another ? MAP.seed : 1 + Math.floor(Math.random() * 99998);
-    const name = townName(c);
-    driveLoading(c === 'auto' ? tx('Neue Stadt', 'New town') : tx(name[0], name[1]));
+    const c = townChoice();
+    const seed = hold && !another ? MAP.seed : 1 + Math.floor(Math.random() * 99998);
+    const name = placeName(c);
+    driveLoading(c === 'auto' ? tx('Zufällige Stadt', 'Random town') : tx(name[0], name[1]));
     setTimeout(() => {
-      location.href = seedUrl(seed, mode);
+      location.href = seedUrl(seed, mode, lessonId);
     }, 350);
     return false;
   }
   seedDrives++;
   return true;
 }
-export function seedReportNote() {
-  const r = $('report');
-  if (!r) return;
-  let el = $('seedRep');
-  if (!el) {
-    el = document.createElement('p');
-    el.id = 'seedRep';
-    el.style.cssText = 'opacity:.75;font-size:13px;margin:10px 0 0;text-align:center';
-    (r.querySelector('.card') || r.firstElementChild || r).appendChild(el);
-  }
-  const i = MAP.info.route || {};
+
+export function routeMeta() {
+  const info = MAP.info.route || {};
   const town = realTown();
-  const where = town ? tx(town.de, town.en) + ', ' : '';
-  el.textContent =
-    where +
-    tx(
-      'Strecke Nr. ' + MAP.seed + ' (' + (i.km || '?') + ' km)',
-      'Route no. ' + MAP.seed + ' (' + (i.km || '?') + ' km)',
-    );
+  const place = town ? [town.de, town.en] : placeName(MAP.style || townChoice());
+  return { place, seed: MAP.seed, km: info.km || '?' };
+}
+
+export function seedReportNote() {
+  const el = $('seedRep');
+  if (el) el.remove();
 }
 
 export function townRefresh() {
-  const c = choice();
+  const c = townChoice();
   const here = realTown();
-  const shown = c === 'auto' ? (here ? here.id : MAP.style) : c;
-  $('townThumb').src = townPic(shown);
-  const name = townName(shown);
-  $('townName').innerHTML =
-    c === 'auto' ? bi(name[0] + ', jede Fahrt neu', name[1] + ', new every drive') : bi(name[0], name[1]);
-  for (const card of $$('#townGrid .townCard')) card.setAttribute('aria-checked', String(card.dataset.town === c));
-  $('menuOsm').hidden = !here;
+  const cityPick = here ? cityPickForTown(here.id, MAP.city) : null;
+  const shown = c === 'auto' ? cityPick || (here ? here.id : MAP.style) : c;
+  if ($('townThumb')) $('townThumb').src = placePic(shown);
+  const name = c === 'auto' ? placeName('auto') : placeName(shown);
+  if ($('townName'))
+    $('townName').innerHTML =
+      c === 'auto' ? bi(name[0] + ', jede Fahrt neu', name[1] + ', new every drive') : bi(name[0], name[1]);
+  const activeGroup = cityGroupForPick(c)?.id || null;
+  for (const card of $$('.townCard[data-town]')) card.setAttribute('aria-checked', String(card.dataset.town === c));
+  for (const grp of $$('.townCard[data-city-group]')) {
+    const isHit = grp.dataset.cityGroup === activeGroup;
+    grp.dataset.checked = String(isHit);
+    const hit = grp.querySelector('[data-city-hit]');
+    if (hit) {
+      hit.setAttribute('aria-checked', String(isHit));
+      if (isHit) hit.dataset.town = c;
+    }
+    for (const pill of grp.querySelectorAll('.townAreaBtn[data-town]'))
+      pill.setAttribute('aria-checked', String(pill.dataset.town === c));
+  }
+  if ($('menuOsm')) $('menuOsm').hidden = !here;
 }
 
 function townCard(key) {
-  const name = townName(key);
-  const line = TOWN_LINES[key] || ['Nachbau einer echten Stadt', 'A real town, recreated'];
+  const areas = cityAreasOf(key);
+  if (areas.length > 1) {
+    const group = cityGroupForPick(key);
+    const pic =
+      '<img class="townPic" src="./brand/town-' + group.pic + '.jpg" alt="" loading="lazy" width="280" height="88">';
+    const pills = areas
+      .map(
+        (a) =>
+          '<button class="townAreaBtn" type="button" role="radio" aria-checked="false" data-town="' +
+          a.pick +
+          '" data-sfx="select">' +
+          bi(a.areaDe, a.areaEn) +
+          '</button>',
+      )
+      .join('');
+    return (
+      '<div class="townCard real grouped" data-city-group="' +
+      group.id +
+      '" data-checked="false">' +
+      '<button class="townCardHit" type="button" role="radio" aria-checked="false" data-town="' +
+      group.defaultPick +
+      '" data-city-hit="' +
+      group.id +
+      '" data-sfx="select">' +
+      pic +
+      '<span class="townTxt">' +
+      '<span class="townBadge">' +
+      bi(group.badgeDe, group.badgeEn) +
+      '</span>' +
+      '<b>' +
+      bi(group.de, group.en) +
+      '</b><small>' +
+      bi(group.lineDe, group.lineEn) +
+      '</small></span></button>' +
+      '<div class="townCardAreas" role="group" aria-label="Prüfgebiet · Test area">' +
+      pills +
+      '</div></div>'
+    );
+  }
+  const name = placeName(key);
+  const line = PLACE_LINES[key] || ['Nachbau einer echten Stadt', 'A real town, recreated'];
+  const badge = PLACE_BADGES[key];
+  const wide = key === 'auto' ? ' wide' : '';
   const pic =
     key === 'auto'
       ? '<span class="townPic shuffle">' + SHUFFLE + '</span>'
-      : '<img class="townPic" src="' + townPic(key) + '" alt="" loading="lazy" width="280" height="88">';
+      : '<img class="townPic" src="' + placePic(key) + '" alt="" loading="lazy" width="280" height="88">';
   return (
     '<button class="townCard' +
-    (isReal(key) || key === CITY_PICK ? ' real' : '') +
+    (isRealPlace(key) || cityPickOf(key) ? ' real' : '') +
+    wide +
     '" type="button" role="radio" aria-checked="false" data-town="' +
     key +
     '" data-sfx="select">' +
     pic +
-    '<span class="townTxt"><b>' +
+    '<span class="townTxt">' +
+    (badge ? '<span class="townBadge">' + bi(badge[0], badge[1]) + '</span>' : '') +
+    '<b>' +
     bi(name[0], name[1]) +
     '</b><small>' +
     bi(line[0], line[1]) +
@@ -163,32 +234,81 @@ function townCard(key) {
   );
 }
 
-function townPick(key) {
-  const before = choice();
-  SIM.opt.city = key === CITY_PICK;
-  if (isReal(key)) SIM.opt.town = key;
-  else if (key === CITY_PICK) SIM.opt.town = CITY_TOWN;
+function townPick(key, { close = false } = {}) {
+  const before = townChoice();
+  const city = cityPickOf(key);
+  SIM.opt.city = !!city;
+  if (city) SIM.opt.town = city.id;
+  else if (isRealPlace(key)) SIM.opt.town = key;
   else {
     SIM.opt.town = 'auto';
     SIM.opt.townStyle = key;
-    if (key === 'auto' && before !== 'auto') townWanted = true;
+    if (key === 'auto') townWanted = true;
   }
   saveOpt();
   if (key !== before) busEmit('townChanged', key);
   townRefresh();
+  if (close && onPicked) setTimeout(onPicked, 160);
 }
 
-function townCards() {
-  $('townGrid').innerHTML =
-    MENU_TOWNS.map(townCard).join('') +
+function pickRandomTown() {
+  townWanted = true;
+  townPick('auto');
+}
+
+export function startPracticeDrive(mode, { random = false } = {}) {
+  const chosen = practiceModeOf(mode);
+  SIM.opt.practiceMode = chosen;
+  saveOpt();
+  if (random) pickRandomTown();
+  busEmit('modeSelected', chosen);
+  APP.startDrive(chosen);
+}
+
+function renderPlaceGrid(container) {
+  if (!container) return;
+  const groups = PLACE_GROUPS.map((g) => {
+    if (g.id === 'more')
+      return (
+        '<details class="townMore"><summary>' +
+        bi(g.title[0], g.title[1]) +
+        '</summary><div class="townMoreGrid">' +
+        g.keys.map(townCard).join('') +
+        '</div></details>'
+      );
+    return '<p class="townGroup">' + bi(g.title[0], g.title[1]) + '</p>' + g.keys.map(townCard).join('');
+  }).join('');
+  container.innerHTML =
+    groups +
     '<p class="townOsm">' +
     bi(
-      'Straßen, Ampeln und Tempolimits wie in echt. Häuser und Läden sind erfunden. ',
-      'Streets, lights and speed limits as in real life. Houses and shops are made up. ',
+      'Echte Städte: Straßen, Ampeln und Tempolimits wie in echt. ',
+      'Real cities: streets, lights and speed limits as in real life. ',
     ) +
     OSM +
     '</p>';
-  for (const card of $$('#townGrid .townCard')) card.addEventListener('click', () => townPick(card.dataset.town));
+  const picks = [...container.querySelectorAll('button[data-town]')];
+  for (const btn of picks) btn.addEventListener('click', () => townPick(btn.dataset.town, { close: true }));
+  container.addEventListener('keydown', (ev) => {
+    const fwd = ev.key === 'ArrowRight' || ev.key === 'ArrowDown';
+    const back = ev.key === 'ArrowLeft' || ev.key === 'ArrowUp';
+    if (!fwd && !back) return;
+    const visible = picks.filter((c) => c.offsetParent !== null);
+    const i = visible.indexOf(document.activeElement);
+    if (i < 0) return;
+    ev.preventDefault();
+    visible[(i + (fwd ? 1 : visible.length - 1)) % visible.length].focus();
+  });
+}
+
+function clearLaunchParams() {
+  try {
+    const url = new URL(location.href);
+    if (!url.searchParams.has('go') && !url.searchParams.has('lesson')) return;
+    url.searchParams.delete('go');
+    url.searchParams.delete('lesson');
+    history.replaceState(null, '', url.pathname + (url.search || '') + (url.hash || ''));
+  } catch (e) {}
 }
 
 export function seedUiInit() {
@@ -199,20 +319,23 @@ export function seedUiInit() {
     SIM.opt.city = !!here && MAP.city;
     saveOpt();
   }
-  townCards();
+  renderPlaceGrid($('townGrid'));
   $('menuOsm').innerHTML = OSM;
-  const kp = $('seedKeep');
-  kp.checked = seedKeep();
-  kp.onchange = () => {
-    try {
-      localStorage.setItem('fahrsimKeepSeed', kp.checked ? '1' : '0');
-    } catch (e) {}
-  };
   townRefresh();
+  busEmit('townChanged', townChoice());
+  const lessonId = seedQ('lesson');
   const go = seedQ('go');
-  if (go)
+  if (lessonId && APP.startLesson)
     setTimeout(() => {
       seedDrives = 0;
-      APP.startDrive('exam');
+      clearLaunchParams();
+      APP.startLesson(lessonId);
+    }, 300);
+  else if (go)
+    setTimeout(() => {
+      seedDrives = 0;
+      clearLaunchParams();
+      if (go === 'free' && !navigator.webdriver && APP.openFreePicker) APP.openFreePicker();
+      else APP.startDrive(go in MODES ? go : 'exam');
     }, 300);
 }

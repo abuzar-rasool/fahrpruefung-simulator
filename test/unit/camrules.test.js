@@ -5,7 +5,15 @@ import { lookStep } from '../../js/input/look.js';
 import { P } from '../../js/sim/player.js';
 import { EX, exFinish } from '../../js/sim/examiner.js';
 import { startSimDrive } from '../../js/sim/drive.js';
-import { FACE_LOST_MS, camNeeded, driveGate, faceGuardNext, faceGuardOn, faceSeen } from '../../js/ui/camrules.js';
+import {
+  FACE_LOST_MS,
+  FACE_TURNED_MS,
+  camNeeded,
+  driveGate,
+  faceGuardNext,
+  faceGuardOn,
+  faceSeen,
+} from '../../js/ui/camrules.js';
 
 const SET_UP = { cam: true, htSetup: 'done' };
 const CAM_ON = { on: true, starting: false, err: '' };
@@ -54,8 +62,17 @@ test('losing the face pauses the drive and finding it again resumes it', () => {
   assert.equal(faceGuardNext('look', 'lost'), 'look');
   assert.equal(faceGuardNext('look', 'ok'), 'drive');
   assert.equal(faceGuardNext('drive', 'ok'), 'drive');
+  assert.equal(faceGuardNext('drive', 'turned'), 'drive');
+  assert.equal(faceGuardNext('look', 'turned'), 'drive');
   assert.equal(faceGuardNext('report', 'lost'), 'report');
   assert.equal(faceGuardNext('pause', 'lost'), 'pause');
+});
+
+test('a face turned sideways for a shoulder check does not pause the drive within FACE_TURNED_MS', () => {
+  const ht = { on: true, face: false, seen: 1000, rel: { ya: 0.6 } };
+  assert.equal(faceSeen(ht, 1000 + FACE_LOST_MS + 500), 'turned');
+  assert.equal(faceSeen(ht, 1000 + FACE_TURNED_MS - 1), 'turned');
+  assert.equal(faceSeen(ht, 1000 + FACE_TURNED_MS + 1), 'lost');
 });
 
 test('the face guard watches only a running drive with the camera on, never the demo or a finished test', () => {

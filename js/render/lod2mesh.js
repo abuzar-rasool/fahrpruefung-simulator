@@ -113,9 +113,10 @@ export function wallSeed(b, a, f) {
 }
 
 export const WALL_COLOURS = [
-  0xf3ecdc, 0xead9b6, 0xe2c79a, 0xf6f2e9, 0xd8dfe2, 0xe9c4a4, 0xd9b39c, 0xf0dc9c, 0xcdd6c4, 0xe6e1d6, 0xc9b8a4,
+  0xede5d4, 0xe4d4b7, 0xdcc39c, 0xf0ece2, 0xd4d9dc, 0xe1bfa2, 0xd2b19a, 0xe8d5a2, 0xc9d0c1, 0xdfdbd0, 0xc7b8a6,
+  0xd9d6ce,
 ];
-export const ROOF_COLOURS = [0x9a4636, 0x84392c, 0x55555c, 0x7a4c3c, 0xa4533a, 0x3f4247];
+export const ROOF_COLOURS = [0x8c4738, 0x763b2f, 0x44484e, 0x6c483b, 0x944f3b, 0x383c42, 0x4d5157];
 export const GLOW_KINDS = { win: 'win', winS: 'win', brick: 'win', shop: 'shop' };
 export const FLAT_TOP = [0x77797b, 0x6d7074, 0x85878a, 0x7c7b76];
 export const HALL_WALLS = [0x9aa3aa, 0xa9ada9, 0xa39f94, 0x87929b, 0xb4b6b2, 0x929a8f, 0xb9b4a6];
@@ -185,13 +186,13 @@ export function meshPart(G, rec, wallC, roofC, view, flag = 0) {
   }
   const shade = 0.92 + hash(3) * 0.12;
   const style =
-    observed == null && hash(7) < (use === 'r' ? 0.24 : 0.14)
+    observed == null && hash(7) < (use === 'r' ? 0.075 : 0.05)
       ? 'brick'
-      : use === 'r' && hash(5) < 0.35
+      : use === 'r' && hash(5) < 0.28
         ? 'winS'
         : 'win';
   const g = G[style];
-  const wc = observed ?? (style === 'brick' ? pickOf([0xffffff, 0xf2e6e0, 0xe8dcd4, 0xfff4ea], 2) : pickOf(wallC, 2));
+  const wc = observed ?? (style === 'brick' ? pickOf([0xd8c8be, 0xceb8aa, 0xc3aea1, 0xe0d1c5], 2) : pickOf(wallC, 2));
   g.color(wc, shade);
   g.seed = hash(0);
   const part = { x, z, hl, hw, c, s, use, hash, wc, shade, fronts: [] };
@@ -226,7 +227,8 @@ export function meshPart(G, rec, wallC, roofC, view, flag = 0) {
     }
     const t0 = Math.min(...t);
     const L = Math.max(0.1, Math.max(...t) - t0);
-    const nu = Math.max(1, Math.round(L / 3));
+    const bayStep = 2.65 + hash(8) * 0.7;
+    const nu = Math.max(1, Math.round(L / bayStep));
     const tops = p.filter((q) => q[1] > 0).map((q) => q[1]);
     const top = tops.length ? Math.min(...tops) : 3;
     const known = compatibleRows(levels, top - 0.3) && p.some((q) => q[1] < 0);
@@ -242,15 +244,36 @@ export function meshPart(G, rec, wallC, roofC, view, flag = 0) {
     const foot = p.filter((q) => q[1] < 0);
     if (foot.length !== 2 || L < 2) continue;
     const [A, B] = foot[0][0] * ux + foot[0][2] * uz <= foot[1][0] * ux + foot[1][2] * uz ? foot : [foot[1], foot[0]];
-    const ox = (n.x / h) * 0.02;
-    const oz = (n.z / h) * 0.02;
-    G.plain.color(0x8d877c, shade);
+    const ox = (n.x / h) * 0.025;
+    const oz = (n.z / h) * 0.025;
+    const historic = use === 'r' && floors >= 3 && L < 26 && hash(11) < 0.65;
+    const plinthH = historic ? 0.92 : 0.44;
+    const plinthC = historic && hash(12) < 0.55 ? 0x9c6e5c : 0x7e7a72;
+    G.plain.color(plinthC, shade);
     G.plain.quad(
       [A[0] + ox, -0.3, A[2] + oz],
       [B[0] + ox, -0.3, B[2] + oz],
-      [B[0] + ox, 0.32, B[2] + oz],
-      [A[0] + ox, 0.32, A[2] + oz],
+      [B[0] + ox, plinthH, B[2] + oz],
+      [A[0] + ox, plinthH, A[2] + oz],
     );
+    if (historic && L >= 5 && top >= 7) {
+      const bx = (n.x / h) * 0.09;
+      const bz = (n.z / h) * 0.09;
+      const bandY = 0.3 + fh;
+      G.plain.color(hash(12) < 0.55 ? 0xb58f7d : 0xc8c2b6, shade);
+      G.plain.quad(
+        [A[0] + bx, bandY - 0.11, A[2] + bz],
+        [B[0] + bx, bandY - 0.11, B[2] + bz],
+        [B[0] + bx, bandY + 0.08, B[2] + bz],
+        [A[0] + bx, bandY + 0.08, A[2] + bz],
+      );
+      G.plain.quad(
+        [A[0] + bx * 1.4, top - 0.34, A[2] + bz * 1.4],
+        [B[0] + bx * 1.4, top - 0.34, B[2] + bz * 1.4],
+        [B[0] + bx * 1.4, top - 0.12, B[2] + bz * 1.4],
+        [A[0] + bx * 1.4, top - 0.12, A[2] + bz * 1.4],
+      );
+    }
     if (L >= 4 && top >= 2.5) part.fronts.push({ A, B, nx: n.x / h, nz: n.z / h, ux, uz, L, nu, floors, fh, top });
   }
   const tile = pickOf(roofC, 4);
@@ -385,12 +408,12 @@ export function hallPart(walls, roofs, G, wallColour, ribbons, roofColour, parap
 
 export function groundAreas(Gof, ground) {
   const LEVEL = {
-    yard: [0x5c5c5a, -0.05],
-    green: [0x6c9a4c, -0.045],
-    wood: [0x4d6b38, -0.04],
-    water: [0x5b7d8f, -0.035],
-    pitch: [0x5a9442, -0.03],
-    parking: [0x54575b, -0.025],
+    yard: [0x6e6c66, -0.05],
+    green: [0x5e7645, -0.045],
+    wood: [0x445a33, -0.04],
+    water: [0x466578, -0.035],
+    pitch: [0x52753f, -0.03],
+    parking: [0x56595e, -0.025],
   };
   const edge = { yard: 0x7d7b76, parking: 0x8e8b84 };
   const pts = (a) => {

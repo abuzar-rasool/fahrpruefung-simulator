@@ -1,7 +1,7 @@
 import { EX } from '../sim/examiner.js';
 import { INPUT, down } from './controls.js';
 import { P } from '../sim/player.js';
-import { HT_CFG, htSnapView } from './headtrack.js';
+import { HT_CFG, htMode, htSnapView } from './headtrack.js';
 
 const LOOK_AT = { mirror: [-0.72, 0.2], mirL: [0.7, -0.2], mirR: [-1.07, -0.13] };
 export function lookStep(dt, ht) {
@@ -15,7 +15,7 @@ export function lookStep(dt, ht) {
   if (htOn) {
     ty = sv ? sv.yaw : ht.yaw;
     tp = sv ? sv.pitch : ht.pitch;
-    fast = sv ? 30 : 18;
+    fast = sv ? 30 : htMode() === 'direct' ? 24 : 18;
   }
   if (ht && ht.on) {
     const u = sv ? sv.u * Math.sign(sv.yaw) : 0;
@@ -35,25 +35,25 @@ export function lookStep(dt, ht) {
   const pressed = keyP || snapNow;
   const began = keyP && (P.lookKey !== keyP || INPUT.tap === keyP);
   INPUT.tap = null;
-  P.lookKeyT = began ? (keyP === 'mirror' ? 0.76 : 0.38) : Math.max(0, (P.lookKeyT || 0) - dt);
+  P.lookKeyT = began ? (keyP === 'mirror' ? 0.76 : 0.24) : Math.max(0, (P.lookKeyT || 0) - dt);
   if (keyP) P.lookKey = keyP;
   else if (!P.lookKeyT || !INPUT.lookKeys) P.lookKey = null;
   const key = P.apLook || P.lookKey;
   if (key === 'shL') {
     ty = 1.45;
     tp = 0;
-    fast = P.apLook ? 10 : 17;
+    fast = P.apLook ? 10 : 20;
   } else if (key === 'shR') {
     ty = -1.9;
     tp = 0;
-    fast = P.apLook ? 10 : 17;
+    fast = P.apLook ? 10 : 20;
   } else if (P.apLook && LOOK_AT[P.apLook]) {
     [ty, tp] = LOOK_AT[P.apLook];
     fast = 9;
   }
   if (!htOn && !P.apLook && P.padLook == null) {
-    const change = (ty - P.lookYaw) * (1 - Math.exp(-dt * Math.max(fast, 17)));
-    P.lookYaw += Math.max(-14 * dt, Math.min(14 * dt, change));
+    const change = (ty - P.lookYaw) * (1 - Math.exp(-dt * Math.max(fast, 16)));
+    P.lookYaw += Math.max(-14.5 * dt, Math.min(14.5 * dt, change));
   } else P.lookYaw += (ty - P.lookYaw) * Math.min(1, dt * fast);
   P.lookPitch += (tp - P.lookPitch) * Math.min(1, dt * fast);
   const y = P.lookYaw;

@@ -32,7 +32,7 @@ export const STREAM_RANGE = {
   statics: 500,
   staticsDrop: 700,
   mirrorSignals: 120,
-  mirrorDetail: 78,
+  mirrorDetail: 56,
   detail: 350,
   build: 450,
   drop: 600,
@@ -89,6 +89,20 @@ function lambert(o) {
   return new THREE.MeshLambertMaterial(Object.assign({ side: THREE.DoubleSide }, o || {}));
 }
 
+function pbr(o) {
+  return new THREE.MeshStandardMaterial(
+    Object.assign({ side: THREE.DoubleSide, roughness: 0.86, metalness: 0, envMapIntensity: 0.3 }, o || {}),
+  );
+}
+
+function loadNormal(href, repeat = 2) {
+  const t = new THREE.TextureLoader().load(href);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(repeat, repeat);
+  t.anisotropy = 4;
+  return t;
+}
+
 function materials(opts, detailed) {
   const tex = {
     win: windowTile('plain'),
@@ -110,23 +124,41 @@ function materials(opts, detailed) {
     tex.shop = displayWindows(tex.shop, false);
     glow.shop = displayWindows(glow.shop, true);
   }
+  const plasterNorm = detailed
+    ? loadNormal(new URL('../../assets/textures/plaster_render_normal.webp', import.meta.url).href, 2)
+    : null;
+  const roofNorm = detailed
+    ? loadNormal(new URL('../../assets/textures/roof_slate_normal.webp', import.meta.url).href, 1.5)
+    : null;
   const mats = {};
   for (const k of ['win', 'winS', 'brick', 'shop', 'roof']) {
     tex[k].colorSpace = THREE.SRGBColorSpace;
-    mats[k] = lambert({ vertexColors: true, map: tex[k] });
+    const extra =
+      detailed && (k === 'win' || k === 'winS')
+        ? { normalMap: plasterNorm, normalScale: new THREE.Vector2(0.42, 0.42), roughness: 0.88 }
+        : detailed && k === 'roof'
+          ? { normalMap: roofNorm, normalScale: new THREE.Vector2(0.6, 0.6), roughness: 0.76 }
+          : k === 'shop'
+            ? { roughness: 0.42 }
+            : { roughness: 0.86 };
+    mats[k] = detailed
+      ? pbr({ vertexColors: true, map: tex[k], ...extra })
+      : lambert({ vertexColors: true, map: tex[k] });
     if (GLOW_KINDS[k]) {
       mats[k].userData.envWin = GLOW_KINDS[k];
       mats[k].userData.envWinMap = glow[k];
     }
   }
-  mats.clad = lambert({ vertexColors: true, map: claddingTile() });
+  mats.clad = detailed
+    ? pbr({ vertexColors: true, map: claddingTile(), roughness: 0.74 })
+    : lambert({ vertexColors: true, map: claddingTile() });
   mats.yardSign = lambert({ vertexColors: true, map: signTexture('PRÜFSTELLE') });
   const signs = shopSigns();
   signs.colorSpace = THREE.SRGBColorSpace;
   mats.sign = lambert({ vertexColors: true, map: signs });
   mats.sign.userData.envWin = 'sign';
   mats.sign.userData.envWinMap = signs;
-  mats.plain = lambert({ vertexColors: true });
+  mats.plain = detailed ? pbr({ vertexColors: true, roughness: 0.9 }) : lambert({ vertexColors: true });
   mats.wire = lambert({ vertexColors: true, map: wireTexture(), alphaTest: 0.45 });
   mats.hedge = lambert({ vertexColors: true, map: hedgeTexture() });
   const asphT = asphaltTexture();
@@ -167,7 +199,7 @@ function terrain(opts, roads, detailed) {
   } else geo = new THREE.PlaneGeometry(size, size, 1, 1);
   const mesh = new THREE.Mesh(
     geo,
-    lambert({ color: 0x788d57, map: grass, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8 }),
+    lambert({ color: 0x6c725a, map: grass, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8 }),
   );
   if (!cuts.length) {
     mesh.rotation.x = -Math.PI / 2;
@@ -179,13 +211,13 @@ function terrain(opts, roads, detailed) {
     const img = new Image();
     img.onload = () => {
       const ctx = grass.image.getContext('2d');
-      ctx.globalAlpha = 0.88;
+      ctx.globalAlpha = 0.9;
       ctx.drawImage(img, 0, 0, grass.image.width, grass.image.height);
       grass.colorSpace = THREE.SRGBColorSpace;
       grass.needsUpdate = true;
-      mesh.material.color.setRGB(0.46, 0.68, 0.51);
+      mesh.material.color.setRGB(0.62, 0.66, 0.56);
     };
-    img.src = new URL('../../assets/textures/aerial-grass.webp', import.meta.url).href;
+    img.src = new URL('../../assets/textures/grass_central_albedo.webp', import.meta.url).href;
   }
   if (opts.patch) opts.patch(mesh.material);
   return mesh;
@@ -302,7 +334,11 @@ export async function streamInit(scene, opts) {
   if (detailed && opts.patch) {
     const group = STREAM.group;
     const trees = STREAM.trees.T;
-    import('./close-detail.js').then(({ treeDetail }) => treeDetail(group, trees, opts.patch));
+    const props = STREAM.props;
+    import('./close-detail.js').then(({ treeDetail, streetPropDetail }) => {
+      treeDetail(group, trees, opts.patch);
+      streetPropDetail(group, props, opts.patch);
+    });
   }
   for (const m of Object.values(treeMaterials(STREAM.trees.T))) if (opts.patch) opts.patch(m);
   STREAM.terrain = terrain(opts, roads, detailed);
@@ -340,6 +376,13 @@ export async function streamInit(scene, opts) {
 
 export function streamAdopt(meshes) {
   let made = 0;
+  const buckets = new Map();
+  const matIds = new Map();
+  let nextMatId = 1;
+  const matIdOf = (m) => {
+    if (!matIds.has(m)) matIds.set(m, nextMatId++);
+    return matIds.get(m);
+  };
   for (const m of meshes) {
     const g = m.geometry;
     if (!g.index || !g.attributes.position) continue;
@@ -356,50 +399,76 @@ export function streamAdopt(meshes) {
       if (!byTile.has(key)) byTile.set(key, []);
       byTile.get(key).push(t);
     }
-    const remap = new Int32Array(g.attributes.position.count).fill(-1);
+    const attrSig = Object.keys(g.attributes).sort().join(',');
     for (const [key, tris] of byTile) {
+      const bucketKey = `${key}|${matIdOf(m.material)}|${m.castShadow ? 1 : 0}|${m.receiveShadow ? 1 : 0}|${m.renderOrder}|${attrSig}`;
+      if (!buckets.has(bucketKey)) buckets.set(bucketKey, { key, template: m, sources: [] });
+      buckets.get(bucketKey).sources.push({ mesh: m, tris });
+    }
+  }
+  const toDispose = new Set();
+  for (const { key, template, sources } of buckets.values()) {
+    const attrNames = Object.keys(template.geometry.attributes);
+    const totalTris = sources.reduce((s, q) => s + q.tris.length, 0);
+    const index = new Uint32Array(totalTris * 3);
+    const chunks = [];
+    let totalVerts = 0;
+    let outT = 0;
+    for (const { mesh, tris } of sources) {
+      const g = mesh.geometry;
+      const idx = g.index.array;
+      const remap = new Int32Array(g.attributes.position.count).fill(-1);
       const used = [];
-      const index = new Uint32Array(tris.length * 3);
-      tris.forEach((t, k) => {
+      for (const t of tris) {
         for (let q = 0; q < 3; q++) {
           const v = idx[t + q];
           if (remap[v] < 0) remap[v] = used.push(v) - 1;
-          index[k * 3 + q] = remap[v];
+          index[outT * 3 + q] = totalVerts + remap[v];
         }
-      });
-      const part = new THREE.BufferGeometry();
-      for (const [name, attr] of Object.entries(g.attributes)) {
-        const n = attr.itemSize;
-        const packNormal = name === 'normal' && n === 3 && attr.array instanceof Float32Array;
-        const m4 = packNormal ? 4 : n;
-        const arr = packNormal ? new Int8Array(used.length * 4) : new attr.array.constructor(used.length * n);
-        used.forEach((v, k) => {
-          for (let q = 0; q < n; q++)
-            arr[k * m4 + q] = packNormal ? Math.round(attr.array[v * n + q] * 127) : attr.array[v * n + q];
-        });
-        part.setAttribute(name, new THREE.BufferAttribute(arr, m4, packNormal || attr.normalized));
+        outT++;
       }
-      for (const v of used) remap[v] = -1;
-      part.setIndex(new THREE.BufferAttribute(used.length > 65535 ? index : new Uint16Array(index), 1));
-      part.computeBoundingBox();
-      part.boundingSphere = part.boundingBox.getBoundingSphere(new THREE.Sphere());
-      part.userData.bytes = geometryBytes(part);
-      STREAM.stats.staticBytes = (STREAM.stats.staticBytes || 0) + part.userData.bytes;
-      const mesh = new THREE.Mesh(part, m.material);
-      fixedFrustum(mesh, part.boundingBox);
-      mesh.castShadow = m.castShadow;
-      mesh.receiveShadow = m.receiveShadow;
-      mesh.layers.set(STREAM_LAYER.far);
-      mesh.renderOrder = m.renderOrder;
-      mesh.name = m.name;
-      mesh.userData = m.userData;
-      mesh.matrixAutoUpdate = false;
-      staticGroup(key, m.parent).add(mesh);
-      STREAM.statics.get(key).roads.push(mesh);
-      made++;
+      chunks.push({ g, used, base: totalVerts });
+      totalVerts += used.length;
+      toDispose.add(mesh);
     }
-    m.parent.remove(m);
-    g.dispose();
+    const part = new THREE.BufferGeometry();
+    for (const name of attrNames) {
+      const sample = template.geometry.attributes[name];
+      const n = sample.itemSize;
+      const packNormal = name === 'normal' && n === 3 && sample.array instanceof Float32Array;
+      const m4 = packNormal ? 4 : n;
+      const arr = packNormal ? new Int8Array(totalVerts * 4) : new sample.array.constructor(totalVerts * n);
+      for (const { g, used, base } of chunks) {
+        const src = g.attributes[name].array;
+        for (let k = 0; k < used.length; k++) {
+          const v = used[k];
+          const dst = (base + k) * m4;
+          for (let q = 0; q < n; q++) arr[dst + q] = packNormal ? Math.round(src[v * n + q] * 127) : src[v * n + q];
+        }
+      }
+      part.setAttribute(name, new THREE.BufferAttribute(arr, m4, packNormal || sample.normalized));
+    }
+    part.setIndex(new THREE.BufferAttribute(totalVerts > 65535 ? index : new Uint16Array(index), 1));
+    part.computeBoundingBox();
+    part.boundingSphere = part.boundingBox.getBoundingSphere(new THREE.Sphere());
+    part.userData.bytes = geometryBytes(part);
+    STREAM.stats.staticBytes = (STREAM.stats.staticBytes || 0) + part.userData.bytes;
+    const mesh = new THREE.Mesh(part, template.material);
+    fixedFrustum(mesh, part.boundingBox);
+    mesh.castShadow = template.castShadow;
+    mesh.receiveShadow = template.receiveShadow;
+    mesh.layers.set(STREAM_LAYER.far);
+    mesh.renderOrder = template.renderOrder;
+    mesh.name = template.name;
+    mesh.userData = template.userData;
+    mesh.matrixAutoUpdate = false;
+    staticGroup(key, template.parent).add(mesh);
+    STREAM.statics.get(key).roads.push(mesh);
+    made++;
+  }
+  for (const m of toDispose) {
+    if (m.parent) m.parent.remove(m);
+    m.geometry.dispose();
   }
   for (const st of STREAM.statics.values()) freeze(st.group);
   return made;
@@ -851,6 +920,7 @@ function streamStep(camera, budgetMs, budgetBytes) {
     STREAM.stats.treeRebuilds = (STREAM.stats.treeRebuilds || 0) + 1;
   }
   showProps(STREAM.props, camera, p);
+  STREAM.props.rich?.update(camera, p);
   treesUpdate(STREAM.trees.T, p.x, p.z, false, camera);
   if (SIGNAL_EVERY.n++ % 10 === 0) placeSignals(p);
   for (const st of STREAM.statics.values()) {
@@ -960,6 +1030,8 @@ function rebuildProps() {
         }
     STREAM.opts.setLamps(lights);
   }
+  STREAM.props.richLists = lists;
+  STREAM.props.rich?.dirty();
   STREAM.props.count = count;
 }
 

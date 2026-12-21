@@ -5,7 +5,7 @@ import { ENV_TEX, roadFinish } from './surfaces.js';
 import { MODELS_HDR } from '../data/models_tex.js';
 import { clamp, hyp, mulberry32 } from '../core/util.js';
 import { SIM } from '../core/state.js';
-import { RANDOM, rollConditions } from '../core/conditions.js';
+import { clampMoodOpt, rollConditions } from '../core/conditions.js';
 import { busOn } from '../core/events.js';
 import { TR } from '../sim/traffic.js';
 import { MAP } from '../core/map.js';
@@ -754,28 +754,108 @@ export function envTexturesReady() {
 function envSurfaces() {
   if (!ENV_TEX.ready) return;
   ENV_TEX.ready.then(() => {
+    const aniso = Math.min(16, renderer.capabilities.getMaxAnisotropy());
     const tex = (k, srgb, tile) => {
       const t = new THREE.Texture(ENV_TEX.img[k]);
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      t.anisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy());
+      t.anisotropy = aniso;
       const r = 1 / (0.22 * tile);
       t.repeat.set(r, r);
       if (srgb) t.colorSpace = THREE.SRGBColorSpace;
       t.needsUpdate = true;
       return t;
     };
+    const webTex = (href, srgb, repeat) => {
+      const t = new THREE.TextureLoader().load(href);
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.anisotropy = aniso;
+      t.repeat.set(repeat, repeat);
+      if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    };
     if (!ENV_TEX.img.asph_d || !ENV_TEX.img.asph_d.width) return;
     const set = {
-      0.16: { d: tex('asph_d', 1, 2.1), n: tex('asph_n', 0, 2.1), ns: 0.9, rough: 0.84, tone: [0.37, 2.4] },
-      0.1: { d: tex('pave_d', 1, 1.8), n: tex('pave_n', 0, 1.8), ns: 1, rough: 0.92, tone: [0.42, 1.3] },
+      0.16: {
+        d: tex('asph_d', 1, 2.1),
+        n: MAP.info?.city
+          ? webTex(
+              new URL('../../assets/textures/asphalt_weathered_normal.webp', import.meta.url).href,
+              false,
+              1 / 0.55,
+            )
+          : tex('asph_n', 0, 2.1),
+        ns: 0.95,
+        rough: 0.84,
+        tone: [0.37, 2.4],
+      },
+      0.1: {
+        d: tex('pave_d', 1, 1.8),
+        n: MAP.info?.city
+          ? webTex(new URL('../../assets/textures/pavers_gehweg_normal.webp', import.meta.url).href, false, 1 / 0.42)
+          : tex('pave_n', 0, 1.8),
+        ns: 1.0,
+        rough: 0.9,
+        tone: [0.42, 1.3],
+      },
     };
-    const finish =
-      MAP.info?.city && (MAP.district || MAP.info.town === 'offenbach') ? roadFinish(renderer.gpuSurfaces) : null;
+    const kerbTex = ENV_TEX.img.gran_d?.width ? { d: tex('gran_d', 1, 1.2), n: tex('gran_n', 0, 1.2) } : null;
+    const gutterTex = MAP.info?.city
+      ? {
+          d: webTex(new URL('../../assets/textures/gutter_cobble_albedo.webp', import.meta.url).href, true, 1 / 0.24),
+          n: webTex(new URL('../../assets/textures/gutter_cobble_normal.webp', import.meta.url).href, false, 1 / 0.24),
+        }
+      : null;
+    const finish = MAP.info?.city ? roadFinish(renderer.gpuSurfaces) : null;
     const swap = new Map();
     scene.traverse((o) => {
       if (!o.isMesh || !o.material || Array.isArray(o.material)) return;
       const m = o.material;
-      if (!m.isMeshLambertMaterial || !m.map || !set[m.map.macro]) return;
+      if (!m.isMeshLambertMaterial) return;
+      const rk = m.userData.roadKind;
+      if (rk === 4 && kerbTex) {
+        let n = swap.get(m);
+        if (!n) {
+          n = new THREE.MeshStandardMaterial({
+            color: m.color,
+            map: kerbTex.d,
+            normalMap: kerbTex.n,
+            normalScale: new THREE.Vector2(0.75, 0.75),
+            roughness: 0.88,
+            metalness: 0,
+            envMapIntensity: 0.14,
+            side: m.side,
+          });
+          n.userData = Object.assign({}, m.userData);
+          swap.set(m, n);
+          ENV_TEX.surf.push(n);
+        }
+        o.material = n;
+        return;
+      }
+      if (rk === 5 && gutterTex) {
+        let n = swap.get(m);
+        if (!n) {
+          n = new THREE.MeshStandardMaterial({
+            color: m.color,
+            map: gutterTex.d,
+            normalMap: gutterTex.n,
+            normalScale: new THREE.Vector2(0.95, 0.95),
+            roughness: 0.85,
+            metalness: 0,
+            envMapIntensity: 0.16,
+            side: m.side,
+            polygonOffset: m.polygonOffset,
+            polygonOffsetFactor: m.polygonOffsetFactor,
+            polygonOffsetUnits: m.polygonOffsetUnits,
+          });
+          n.userData = Object.assign({}, m.userData);
+          swap.set(m, n);
+          ENV_TEX.surf.push(n);
+        }
+        o.material = n;
+        return;
+      }
+      if (!m.map || !set[m.map.macro]) return;
       let n = swap.get(m);
       if (!n) {
         const S = set[m.map.macro];
@@ -794,7 +874,7 @@ function envSurfaces() {
           polygonOffsetFactor: m.polygonOffsetFactor,
           polygonOffsetUnits: m.polygonOffsetUnits,
         });
-        if (MAP.info?.city && m.map.macro === 0.1) n.color.multiplyScalar(0.68);
+        if (MAP.info?.city && m.map.macro === 0.1) n.color.multiplyScalar(0.72);
         n.onBeforeCompile = m.onBeforeCompile;
         if (m.customProgramCacheKey) n.customProgramCacheKey = m.customProgramCacheKey;
         n.userData = Object.assign({}, m.userData);
@@ -1394,8 +1474,7 @@ function envScreenBuild() {
 
 function envBindOptions() {
   const o = SIM.opt;
-  if (!ENV_TIMES[o.time] && o.time !== RANDOM) o.time = RANDOM;
-  if (!ENV_WX[o.weather] && o.weather !== RANDOM) o.weather = RANDOM;
+  clampMoodOpt(o);
   for (const [id, k] of [
     ['oTime', 'time'],
     ['oWeather', 'weather'],

@@ -185,10 +185,10 @@ export function audioUpdate(dt) {
   set(a.road.f.frequency, 200 + Math.min(speed, 45) * 10);
   set(a.road.g.gain, run ? Math.min(0.045, speed * 0.0016) : 0);
   const wet = SIM.env?.wet;
-  const scrub = clamp(((P.tireLoad || 0) - 0.76) / 0.32, 0, 1);
+  const scrub = clamp(((P.tireLoad || 0) - 0.58) / 0.44, 0, 1);
   const spray = wet ? Math.min(0.08, speed * 0.0025) : 0;
   set(a.tires.f.frequency, wet ? 2300 : 1080 + 420 * scrub);
-  set(a.tires.g.gain, run ? (spray + scrub * 0.09) * Math.min(1, speed / 4) : 0);
+  set(a.tires.g.gain, run ? (spray + scrub * 0.085) * Math.min(1, speed / 4) : 0);
   set(a.wind.g.gain, run ? Math.min(0.035, speed * speed * 0.00003) : 0);
   let pg = 0;
   let loudest = null;
@@ -219,7 +219,8 @@ export function audioUpdate(dt) {
   set(a.pass.g.gain, pg * 0.16, 0.08);
   if (a.pass.pan && loudest) set(a.pass.pan.pan, stereoSide(loudest.x, loudest.z), 0.05);
   const absRattle = P.abs ? 0.065 * (1 + Math.sin(TR.time * 75)) : 0;
-  set(a.rumble.g.gain, run ? Math.max(rg, absRattle) : 0, P.abs ? 0.012 : 0.08);
+  const kerbRumble = P.kerbLoad > 0 ? Math.min(0.22, P.kerbLoad * 0.08) * Math.min(1, speed / 3) : 0;
+  set(a.rumble.g.gain, run ? Math.max(rg, absRattle, kerbRumble) : 0, P.abs ? 0.012 : 0.08);
   set(a.hg.gain, run && P.horn ? 0.05 : 0, 0.01);
   const on = run && P.ind !== 0 && (TR.time * 1.5) % 1 < 0.5;
   if (on !== a.tickOn) {

@@ -1,4 +1,5 @@
 import { stationEntrances } from './city_places.js';
+import { FRANKFURT_TREES_ATTRIBUTION, loadFrankfurtTrees } from './city_trees.js';
 import os from 'node:os';
 import { Color } from 'three';
 import { combineBuildings, roadSurvey, fitBuildings } from './district_geometry.js';
@@ -57,7 +58,7 @@ function query(proj, x, z, size) {
   const sw = proj.back(x, z + size);
   const ne = proj.back(x + size, z);
   const bbox = [sw.lat, sw.lon, ne.lat, ne.lon].map((n) => n.toFixed(6)).join(',');
-  return `[out:json][timeout:90][bbox:${bbox}];(way["highway"];way["building"];way["landuse"];way["natural"];way["leisure"];way["barrier"];node["natural"="tree"];node["highway"];node["railway"~"^(station|halt|subway_entrance)$"];nwr["shop"];nwr["amenity"];);out geom;`;
+  return `[out:json][timeout:90][bbox:${bbox}];(way["highway"];way["building"];way["landuse"];way["natural"];way["leisure"];way["barrier"];way["railway"="tram"];way["waterway"~"^(river|riverbank)$"];node["natural"="tree"];node["highway"];node["railway"~"^(station|halt|subway_entrance)$"];nwr["shop"];nwr["amenity"];);out geom;`;
 }
 
 async function source(conf, dir, proj, radius, offline) {
@@ -141,6 +142,34 @@ export function streetPoints(elements, to, inside) {
   return points;
 }
 
+export function tramTracks(elements, to, inside) {
+  const lines = [];
+  for (const el of elements) {
+    if (el.type !== 'way' || el.tags?.railway !== 'tram' || !el.geometry || el.geometry.length < 2) continue;
+    if (el.tags.tunnel === 'yes' || Number(el.tags.layer) < 0) continue;
+    const pts = el.geometry.map((p) => to(p.lat, p.lon));
+    let run = [];
+    const flush = (part) => {
+      if (run.length < 2) {
+        run = [];
+        return;
+      }
+      const flat = [];
+      for (const p of run) flat.push(Math.round(p.x * 10) / 10, Math.round(p.z * 10) / 10);
+      lines.push({ id: el.id, part, flat });
+      run = [];
+    };
+    let part = 0;
+    for (const p of pts) {
+      if (inside(p.x, p.z)) run.push(p);
+      else flush(part++);
+    }
+    flush(part);
+  }
+  lines.sort((a, b) => a.id - b.id || a.part - b.part);
+  return lines.map((l) => l.flat);
+}
+
 export async function district(conf, dir, target = output, offline = false) {
   const { id, lat, lon, name = id, seed = 7 } = conf;
   if (!Number.isSafeInteger(seed) || seed <= 0) throw new Error('Use a positive integer seed');
@@ -157,7 +186,7 @@ export async function district(conf, dir, target = output, offline = false) {
     centre: name,
     style: 'vorstadt',
     shift: { dx: 0, dz: 0 },
-    start: { lat, lon },
+    start: conf.start || { lat, lon },
   };
   const read = readCity(data, proj.to);
   const { net, site, lone } = buildCityNet(read, region.inside, town, data);
@@ -166,6 +195,8 @@ export async function district(conf, dir, target = output, offline = false) {
   delete graph.relation;
   graph.streetPoints = streetPoints(data.elements, proj.to, region.inside);
   graph.places = stationEntrances(data.elements, proj.to, region.inside);
+  const tram = tramTracks(data.elements, proj.to, region.inside);
+  if (tram.length) graph.tram = tram;
   setCityGraph(graph);
   Object.assign(MAP, { town: id, city: true, cityOnly: true });
   const sim = buildPieceMap(seed);
@@ -177,16 +208,23 @@ export async function district(conf, dir, target = output, offline = false) {
   const keep = (p) => region.inside(p.x, p.z);
   for (const key of ['shops', 'stops', 'trees', 'lamps']) ground[key] = ground[key].filter(keep);
   const sources = [osm];
+  if (conf.baumkataster === 'frankfurt') {
+    const municipalTrees = await loadFrankfurtTrees(cache, proj.to, region.inside, ground.trees, offline, console.log);
+    ground.trees.push(...municipalTrees);
+    sources.push(FRANKFURT_TREES_ATTRIBUTION);
+    graph.attribution += ' · ' + FRANKFURT_TREES_ATTRIBUTION;
+  }
   const files = (conf.lod2 || []).map((f) => path.resolve(dir, f));
-  for (const name of conf.lod2Bulk || []) {
-    const found = BULK.find(([, key]) => key === name);
-    if (!found) throw new Error('Unknown Hessen LoD2 archive ' + name);
-    const global = path.join(os.homedir(), '.cache', 'glowlane', 'lod2-bulk', name + '.zip');
+  for (const archiveName of conf.lod2Bulk || []) {
+    const found = BULK.find(([, key]) => key === archiveName);
+    const area = found ? found[0] : conf.lod2Area;
+    if (!area) throw new Error('Unknown Hessen LoD2 archive ' + archiveName);
+    const global = path.join(os.homedir(), '.cache', 'glowlane', 'lod2-bulk', archiveName + '.zip');
     const local = path.join(cache, 'lod2-bulk');
     if (fs.existsSync(global)) files.push(global);
-    else if (offline && !fs.existsSync(path.join(local, name + '.zip')))
-      throw new Error('Missing local LoD2 archive ' + name);
-    else files.push(await fetchBulk(found[0], name, local));
+    else if (offline && !fs.existsSync(path.join(local, archiveName + '.zip')))
+      throw new Error('Missing local LoD2 archive ' + archiveName);
+    else files.push(await fetchBulk(area, archiveName, local));
   }
   const footprints = data.elements.map((w) => osmPart(w, proj.to)).filter((g) => g && keep(g.c));
   const official = files.length
@@ -302,6 +340,18 @@ async function main() {
   for (const conf of rows) {
     try {
       const report = await district(conf, path.dirname(input), output, args.includes('--offline'));
+      if (args.includes('--publish')) {
+        const src = path.join(output, conf.id);
+        const pub = path.join(root, 'public', 'towns', conf.id, 'v1');
+        fs.rmSync(pub, { recursive: true, force: true });
+        fs.mkdirSync(pub, { recursive: true });
+        for (const name of fs.readdirSync(src)) {
+          if (name === 'graph.json' || name === 'index.json' || /^t_-?\d+_-?\d+\.bin$/.test(name)) {
+            fs.copyFileSync(path.join(src, name), path.join(pub, name));
+          }
+        }
+        report.published = 'public/towns/' + conf.id + '/v1/';
+      }
       console.log(report);
       console.log('Open http://127.0.0.1:5173' + report.simulator);
     } catch (error) {

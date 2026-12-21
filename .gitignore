@@ -10,6 +10,12 @@ __pycache__/
 logs/
 screenshots/
 docs/student-notes.md
+key-test.log
+private/
+voiceovers/
+tools/elevenlabs.js
+.env
+.env.*
 
 # Editor, OS and tool settings
 .DS_Store

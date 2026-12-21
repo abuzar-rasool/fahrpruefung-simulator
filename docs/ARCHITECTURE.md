@@ -7,18 +7,20 @@ this document, the tests and the commit history explain it. `index.html` loads `
 ## Layers
 
 Each folder is a layer. A file may import from its own layer and from the layers **above it in this list**, never
-from a layer below. ESLint checks every import; the layer rule is kept by review (see the table at the end).
+from a layer below. `render`, `audio` and `ui` form one group: they may import each other, but never `app`. ESLint
+checks every import; the layer rule is kept by review and the [layer check](#layer-check). The short rules for agents
+and contributors are in [AGENTS.md](../AGENTS.md).
 
 | Layer | Folder | Job | Must not touch |
 |---|---|---|---|
-| core | `js/core/` | Shared state (`SIM`, `DT`), math helpers, the event bus, the town generator and the traffic rules (right of way, signals) | DOM, three.js |
-| sim | `js/sim/` | The simulation: the player's car (`P`), AI traffic (`TR`), the examiner (`EX`), the demonstration driver (`AP`), right-of-way situations (`situations.js`), the queue beyond a junction (`jam.js`), the basic tasks at a junction (`basictasks.js`), one drive step (`drive.js`) | DOM, three.js, input devices |
+| core | `js/core/` | Shared state (`SIM`, `DT`), math helpers, the event bus, the town generator and the traffic rules (right of way, signals), the learning progress and next-step recommendation (`learning.js`) | DOM, three.js |
+| sim | `js/sim/` | The simulation: the player's car (`P`), AI traffic (`TR`), the examiner (`EX`), the demonstration driver (`AP`), right-of-way situations (`situations.js`), the queue beyond a junction (`jam.js`), the basic tasks at a junction (`basictasks.js`), one drive step (`drive.js`), the practice spots of a town (`spots.js`) | DOM, three.js, input devices |
 | input | `js/input/` | Keyboard and gamepad (`controls.js`), head tracking (`headtrack.js`), where the driver looks (`look.js`) | rendering, screens |
-| render | `js/render/` | three.js: the town (`world.js`), the scenery (`scenery.js`), light and weather (`env.js`), the cockpit, the camera (`view.js`) | screens |
-| audio | `js/audio/` | Engine and effects, the examiner's voice | screens |
-| ui | `js/ui/` | Screens: loading gate, menu, pause, settings and help (`screens.js`), first-visit setup and camera gate (`onboard.js`), heads-up display, report, route settings | the app layer |
+| render | `js/render/` | three.js: the town (`world.js`), the scenery (`scenery.js`), the streamed city (`stream.js`), light and weather (`env.js`), the cockpit, the camera (`view.js`) and its glance into a turn (`turn-gaze.js`) | the app layer |
+| audio | `js/audio/` | Engine and effects, the examiner's voice | the app layer |
+| ui | `js/ui/` | Screens: loading gate, menu, pause, settings and help (`screens.js`), first-visit setup and camera gate (`onboard.js`), heads-up display, report, route settings, the place menu (`places.js`), the free-practice spot picker (`free-picker.js`), guided lessons (`lesson-run.js`) | the app layer |
 | app | `js/app/` | Start-up (`boot`), the game loop (`frame`, `step`), starting a drive, keyboard shortcuts | — |
-| data | `js/data/` | Generated data: 3D models, textures, the voice table, the real towns (made by the scripts in `tools/`); every layer may import it | everything (no imports) |
+| data | `js/data/` | Generated data: 3D models, textures, the voice table, the real towns (made by the scripts in `tools/`); two hand-written registries: the streamed cities and test centres (`cities.js`) and the guided lessons (`lessons.js`); every layer may import it | everything (no imports) |
 | dev | `js/dev/` | Developer tools: the live drive log (`?live`) and test access (`?debug`, automated tests) | — (never imported by the game) |
 
 The **simulation runs without a browser.** `core`, `sim` and `input` import nothing from `render`, `ui` or `app`, so the
@@ -119,6 +121,20 @@ Lower layers never import higher ones. When they need to reach up, they use one 
 
 ## Adding things
 
+Step-by-step recipes for the common cases (a streamed city or test centre, a lesson or practice spot, an examiner
+rule, a setting, a map or physics change) are in [AGENTS.md › How to add things right](../AGENTS.md#how-to-add-things-right).
+
+- **A streamed city or test centre:** build its pack into `public/towns/<id>/v1/` with
+  `npm run cities -- <manifest> --publish` and register it in `CITIES` (`js/data/cities.js`). `cityGraphUrl` in
+  `js/core/map.js` loads `towns/<id>/v<version>/graph.json` from the registry; `profile` `'exam'` has exam routes,
+  `'district'` is city training only. `js/ui/places.js` groups the areas of one city for the menu (`CITY_GROUPS`).
+- **A guided lesson:** a record in `LESSONS` (`js/data/lessons.js`) names its practice spot (an `id` from
+  `discoverSpots` in `js/sim/spots.js`) and its goal. `js/ui/lesson-run.js` places the car, shows the goal line and
+  judges the goal in `lessonTick`; `js/core/learning.js` keeps the progress in `localStorage` (`fahrsimLearn`) and
+  `recommendNext` picks the next step for the report, using `FAULT_TO_LESSON` for the last fault.
+- **A free-practice spot:** `discoverSpots` finds each spot once per town; `js/ui/free-picker.js` lists them with a
+  map, and `jumpToSpot` (`js/sim/drive.js`) puts the car there. Texts that name a key use an action placeholder such
+  as `({shL})`, which `withKeys` in `js/ui/lesson-run.js` turns into the player's key.
 - **A new examiner rule:** add the check to the right function in `js/sim/examiner.js` (`roadChecks`,
   `speedCheck`, `specialChecks`, `onExit` …) and call `exFault(code, severity, category, german, english,
   cooldownSeconds)`. Add a unit test in `test/unit/examiner.test.js`, and run `npm run test:bot` so a careful
@@ -131,8 +147,8 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   render the voice with `tools/make_voices.py`. `test/unit/voice.test.js` fails until it is recorded.
 - **A new real town:** add it to `TOWNS` in `tools/build_towns.js` (test-centre position and a box around it in metres)
   and run `node tools/build_towns.js <id>`. For the menu and the loading screen, also add the town's picture
-  `public/brand/town-<id>.jpg` (560 × 175 px, shown at 280 × 88), its line under the name in `TOWN_LINES` in
-  `js/ui/seedui.js` (German and English), and its name in `REAL` in `public/boot.js` (the loading screen runs before any
+  `public/brand/town-<id>.jpg` (560 × 175 px, shown at 280 × 88), its line under the name in `PLACE_LINES` in
+  `js/ui/places.js` (German and English; `js/ui/seedui.js` re-exports it as `TOWN_LINES`), and its name in `REAL` in `public/boot.js` (the loading screen runs before any
   module, so it keeps its own list). `test/unit/townpick.test.js` fails until all three are there. The tool fetches the
   streets from OpenStreetMap, simplifies the graph until every lane can be driven in both directions of travel, and
   writes `js/data/towns.js`. In `js/core/map.js`, `realLayout` turns it into nodes and edges (`easeBends` rounds corners
@@ -209,7 +225,8 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   tyre there has no kerb or road edge, the car there is not off the road, the keyboard kerb guard stays out, and the
   yard lane has no oncoming lane.
   `drivesAhead` lists the driveways ahead of a lane as right or left turns.
-- **A new setting:** add the default to `SIM.opt` in `js/core/state.js` and the control in `js/ui/settings.js`.
+- **A new setting:** add the default to `SIM.opt` in `js/core/state.js` and the control in `js/ui/settings.js`; a new
+  `localStorage` key also goes into `privacy.html`.
 
 ## Tests
 
@@ -239,7 +256,12 @@ grep -rhoE "(from|import) '[^']+'" js/core | grep -vE "'\./|'\.\./data/"
 grep -rhoE "(from|import) '[^']+'" js/sim | grep -vE "'\./|'\.\./(core|data)/"
 grep -rhoE "(from|import) '[^']+'" js/input | grep -vE "'\./|'\.\./(core|sim|data)/"
 grep -rnoE "(from|import) '[^']+'" js/ui js/render js/audio | grep "/app/"
+grep -rnE "Math\.random|Date\.now|performance\.now" js/sim
 ```
+
+The last line lists randomness or clock reads in the simulation; it must print nothing. In `js/core/` only the
+existing seed fallback (`seedFromSearch`), the time-of-day and weather roll (`conditions.js`) and the build timing in
+`buildMap` may use them.
 
 ## Loading screen, first visit and menus
 

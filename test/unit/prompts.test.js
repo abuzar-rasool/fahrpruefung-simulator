@@ -122,3 +122,12 @@ test('the model drive shows its own line, a paused drive shows nothing, and othe
   const tip = promptFor({ ...rolling, textHint: { de: 'Sie können schneller fahren', en: 'You can drive faster' } });
   assert.deepEqual(tip, { id: 'text', text: { de: 'Sie können schneller fahren', en: 'You can drive faster' } });
 });
+
+test('after signalling a turn in practice mode, the prompt guides the shoulder check and hides in exam mode', () => {
+  const afterInd = { ...rolling, turn: 'left', turnNear: true, ind: -1, lookTurn: 'left' };
+  const p = promptFor(afterInd);
+  assert.deepEqual([p.id, p.keys, p.icon], ['look', ['shL'], 'shoulder-l']);
+  assert.equal(promptDone(p, { ...afterInd, lookTurn: null }), true);
+  assert.equal(promptFor({ ...afterInd, help: false }), null);
+  assert.deepEqual(promptFor({ ...rolling, turn: 'right', turnNear: true, ind: 1, lookTurn: 'right' }).keys, ['shR']);
+});

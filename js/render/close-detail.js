@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { streetAsset } from './street-assets.js';
 
 import { bindFleetBody, fleetParts, preloadFleet } from './fleet.js';
-const styles = ['plane-tree', 'european-beech', 'silver-birch', 'silver-birch', 'plane-tree', 'european-beech'];
+const styles = ['plane-tree', 'european-beech', 'silver-birch', 'silver-birch', 'horse-chestnut', 'european-beech'];
 export async function trafficDetail(add, patch, fleet) {
   const paint = new THREE.MeshPhysicalMaterial({
     vertexColors: true,
@@ -100,7 +100,6 @@ export function treeDetail(group, T, patch) {
           if (!o.isMesh) return;
           patch(o.material);
           const mesh = new THREE.InstancedMesh(o.geometry, o.material, 36);
-          mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
           mesh.count = 0;
           mesh.castShadow = mesh.receiveShadow = true;
           mesh.visible = false;
@@ -113,5 +112,102 @@ export function treeDetail(group, T, patch) {
         T.lastX = 1e9;
       })
       .catch((err) => console.warn('Tree unavailable', name, err));
+  }
+}
+
+const RICH_PROPS = [
+  ['stromkasten', 'utility-box', 28, 72, 1, true],
+  ['parkbench', 'park-bench', 24, 68, 1, true],
+  ['cafe', 'cafe-seating', 18, 65, 1, true],
+  ['aframe', 'a-frame-chalkboard-sign', 24, 64, 1, false],
+  ['scooter', 'electric-kick-scooter', 24, 58, 1, false],
+  ['citybike', 'city-bicycle', 24, 60, 1, false],
+];
+
+export function streetPropDetail(group, props, patch) {
+  const entries = new Map();
+  const dummy = new THREE.Object3D();
+  const matrix = new THREE.Matrix4();
+  const lastEye = new THREE.Vector3(1e9, 0, 1e9);
+  const lastForward = new THREE.Vector3();
+  const forward = new THREE.Vector3();
+  const frustum = new THREE.Frustum();
+  const proj = new THREE.Matrix4();
+  const bound = new THREE.Sphere();
+  let force = true;
+  props.rich = {
+    dirty() {
+      force = true;
+    },
+    update(camera, eye) {
+      if (!props.richLists || !entries.size) return;
+      camera.getWorldDirection(forward);
+      if (!force && lastEye.distanceToSquared(eye) < 9 && lastForward.dot(forward) > 0.998) return;
+      force = false;
+      lastEye.copy(eye);
+      lastForward.copy(forward);
+      proj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      frustum.setFromProjectionMatrix(proj, camera.coordinateSystem);
+      for (const [key, item] of entries) {
+        const arrs = props.richLists[key];
+        let used = 0;
+        if (arrs) {
+          const r2 = item.range * item.range;
+          for (const arr of arrs) {
+            for (let o = 0; o < arr.length && used < item.cap; o += 8) {
+              const x = arr[o];
+              const z = arr[o + 1];
+              const dx = x - eye.x;
+              const dz = z - eye.z;
+              if (dx * dx + dz * dz > r2) continue;
+              bound.center.set(x, arr[o + 3] + 0.8, z);
+              bound.radius = 2.2;
+              if (!frustum.intersectsSphere(bound)) continue;
+              dummy.position.set(x, arr[o + 3] - item.minY * item.scale, z);
+              dummy.rotation.set(0, arr[o + 2], 0);
+              dummy.scale.set(arr[o + 4] * item.scale, arr[o + 5] * item.scale, arr[o + 6] * item.scale);
+              dummy.updateMatrix();
+              for (const { mesh, local } of item.parts) {
+                mesh.setMatrixAt(used, matrix.multiplyMatrices(dummy.matrix, local));
+              }
+              used++;
+            }
+          }
+        }
+        for (const { mesh } of item.parts) {
+          mesh.count = used;
+          mesh.visible = used > 0;
+          if (used) {
+            mesh.instanceMatrix.clearUpdateRanges();
+            mesh.instanceMatrix.addUpdateRange(0, used * 16);
+            mesh.instanceMatrix.needsUpdate = true;
+            mesh.computeBoundingSphere();
+          }
+        }
+      }
+    },
+  };
+  for (const [key, slug, cap, range, scale, castShadow] of RICH_PROPS) {
+    streetAsset(slug)
+      .then(({ scene }) => {
+        scene.updateMatrixWorld(true);
+        const minY = new THREE.Box3().setFromObject(scene).min.y;
+        const parts = [];
+        scene.traverse((o) => {
+          if (!o.isMesh) return;
+          patch(o.material);
+          const mesh = new THREE.InstancedMesh(o.geometry, o.material, cap);
+          mesh.count = 0;
+          mesh.castShadow = castShadow;
+          mesh.receiveShadow = true;
+          mesh.visible = false;
+          mesh.name = 'rich_' + key;
+          group.add(mesh);
+          parts.push({ mesh, local: o.matrixWorld.clone() });
+        });
+        entries.set(key, { parts, cap, range, scale, minY });
+        force = true;
+      })
+      .catch((err) => console.warn('Street prop unavailable', slug, err));
   }
 }

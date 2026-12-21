@@ -151,3 +151,20 @@ test('dense streets keep the same walkers after the surrounding streets refresh'
   assert.ok(initial.length > 32);
   assert.deepEqual(residentsAt(68), initial);
 });
+
+test('pedestrian style distribution reflects broad everyday city clothing', async () => {
+  const { costumes, pickPedestrianStyle } = await import('../../js/render/crowd.js');
+  const counts = {};
+  const total = 1000;
+  for (let id = 1; id <= total; id++) {
+    const name = costumes[pickPedestrianStyle(id)];
+    counts[name] = (counts[name] || 0) + 1;
+  }
+  const everyday =
+    (counts.leon || 0) + (counts.sara || 0) + (counts.paul || 0) + (counts.nina || 0) + (counts.sam || 0);
+  assert.ok(everyday / total >= 0.9, `expected >= 90% everyday styles, got ${(everyday / total).toFixed(2)}`);
+  assert.ok(
+    (counts.jonas || 0) / total <= 0.02,
+    `expected <= 2% jonas, got ${((counts.jonas || 0) / total).toFixed(3)}`,
+  );
+});

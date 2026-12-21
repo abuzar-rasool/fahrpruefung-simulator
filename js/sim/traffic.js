@@ -48,7 +48,7 @@ export function mkVeh(type) {
     next: null,
     ind: 0,
     brake: false,
-    aggr: !bike && RNG() < 0.12,
+    aggr: !bike && RNG() < 0.025,
     v0f: rand(0.88, 1.04),
     vb: rand(4.2, 6),
     waitT: 0,
@@ -694,7 +694,7 @@ export function mustWait(v, n, c, front, dt, room = true) {
       if (W.isPlayer) v.wentFirst = true;
       return false;
     }
-    if (v.aggr && W.isPlayer && tta > 2.2) {
+    if (v.aggr && W.isPlayer && tta > 3.2) {
       v.tookPrio = true;
       return false;
     }
@@ -762,7 +762,7 @@ export function stepVeh(v, dt) {
     const n = endNode(e, v.idx);
     const dEnd = v.poly.len - v.s;
     const front = dEnd - v.len / 2;
-    v.ind = 0;
+    if (!v.pull) v.ind = 0;
     if (v.next) {
       const c = v.next;
       if (MAP.info.city && n.type === 'pass' && v.type === 'car') {
@@ -777,8 +777,10 @@ export function stepVeh(v, dt) {
       if (isFinite(c.vmax)) v0 = Math.min(v0, Math.sqrt(c.vmax * c.vmax + 3 * Math.max(0, dEnd)));
       const vn = ms(limitNow(c.out, SIM.env)) * v.v0f;
       if (vn < v0) v0 = Math.min(v0, Math.sqrt(vn * vn + 2.4 * Math.max(0, dEnd - 8)));
-      if (dEnd < 45 && n.type !== 'roundabout' && n.type !== 'pass')
-        v.ind = c.turn === 'left' ? -1 : c.turn === 'right' ? 1 : 0;
+      if (!v.pull && n.type !== 'roundabout' && n.type !== 'pass') {
+        if (dEnd < 45) v.ind = c.turn === 'left' ? -1 : c.turn === 'right' ? 1 : 0;
+        else if ((c.appr || c.lead) && v.poly === (c.appr || c.lead) && dEnd < 65 && dEnd > 20) v.ind = -1;
+      }
       if (!v.commit && v.type === 'car' && c.out.narrow && front < 40 && narrowBusyFrom(c.out, c.outIdx))
         stopGap = Math.min(stopGap, Math.max(front - 0.4, 0));
       if (
@@ -862,7 +864,7 @@ export function stepVeh(v, dt) {
   if (stopGap < 1e8) acc = Math.min(acc, idm(v.v, v0, Math.max(stopGap, 0.01) + 0.5, 0, 0.5));
   if (L.w && L.w.isPlayer && acc < -4 && v.v > 3 && !v.siren && !v.pull)
     TR.events.push({ type: 'forcedBrake', veh: v, acc });
-  if (v.sb > 0) acc = Math.min(acc, -5.5);
+  if (v.sb > 0) acc = Math.min(acc, -4.6);
   v.acc = acc;
   v.brake = acc < -0.7 || v.v < 0.1;
   v.v = Math.max(0, v.v + acc * dt);
@@ -1471,6 +1473,17 @@ function busStep(dt) {
 }
 
 export const laneS = (e, idx, es) => (idx === 0 ? es - e.trimA : e.len - e.trimB - es);
+function pullConflict(v, P) {
+  const e = v.e;
+  const check = (W, ws) => {
+    const behind = v.s - ws;
+    if (behind > -6 && behind < Math.max(15, W.v * 2.2) && W.v > 2.5) return true;
+    return false;
+  };
+  for (const W of TR.veh) if (W !== v && W.e === e && W.idx === v.idx && !W.conn && check(W, W.s)) return true;
+  if (P && P.e === e && !P.jx && P.dir === v.idx && check(P, laneS(e, v.idx, P.es))) return true;
+  return false;
+}
 function specialVeh(v, dt) {
   const P = TR.player;
   if (v.pull) {
@@ -1478,8 +1491,12 @@ function specialVeh(v, dt) {
     S.t += dt;
     v.ind = -1;
     if (S.t < S.wait) return 'hold';
+    if (!S.go) {
+      if (pullConflict(v, P)) return 'hold';
+      S.go = true;
+    }
     if (v.v > 0.4) {
-      const d = clamp(-v.lo, 0, 0.75 * dt * Math.min(2.5, v.v));
+      const d = clamp(-v.lo, 0, 0.55 * dt * Math.min(2.2, v.v));
       v.lo += d;
       v.loH = -Math.atan2(d, Math.max(v.v * dt, 1e-3));
     }
@@ -1553,12 +1570,14 @@ export function spawnPullOut(P) {
   if (!e || P.jx || !e.sw) return null;
   const ch = Math.cos(P.h);
   const sh = Math.sin(P.h);
+  const dLo = clamp(P.v * 3.0, 32, 46);
+  const dHi = clamp(P.v * 4.5, 46, 66);
   let best = null;
   for (const c of TR.parked)
-    if (c.type === 'car' && !c.bay && !c.van && hyp(c.x - P.x, c.z - P.z) < 60) {
+    if (c.type === 'car' && !c.bay && !c.van && hyp(c.x - P.x, c.z - P.z) < dHi + 8) {
       const dx = (c.x - P.x) * ch + (c.z - P.z) * sh;
       const dy = -(c.x - P.x) * sh + (c.z - P.z) * ch;
-      if (dx > 30 && dx < 44 && dy > 2 && dy < 5 && Math.cos(c.h - P.h) > 0.95 && (!best || dx < best.dx))
+      if (dx > dLo && dx < dHi && dy > 2 && dy < 5 && Math.cos(c.h - P.h) > 0.95 && (!best || dx < best.dx))
         best = { c, dx };
     }
   if (!best) return null;
@@ -1569,7 +1588,7 @@ export function spawnPullOut(P) {
   if (carBetween(e, P.dir, laneS(e, P.dir, P.es), pr.s + 15)) return null;
   TR.parked.splice(TR.parked.indexOf(c), 1);
   const v = mkVeh('car');
-  Object.assign(v, { color: c.color, aggr: false, v0f: 0.75, T: 1.0, pull: { t: 0, wait: 1.4 } });
+  Object.assign(v, { color: c.color, aggr: false, v0f: 0.75, T: 1.0, ind: -1, pull: { t: 0, wait: 2.4, go: false } });
   placeOnLane(v, e, P.dir, pr.s);
   v.lo = -pr.d;
   v.v = 0;
@@ -1959,16 +1978,23 @@ function abStep(dt) {
     c.v = Math.max(0, c.v + acc * dt);
     c.s += c.v * c.dir * dt;
     c.lcT -= dt;
-    if (c.dir > 0 && c.lcT <= 0) {
+    if (c.lcIntent) {
+      c.lcIntent.t -= dt;
+      if (c.lcIntent.t <= 0) {
+        const want = c.lcIntent.ln;
+        c.lcIntent = null;
+        if (abLaneFree(c, want, P)) {
+          c.ln = want;
+          c.lcT = want === 1 ? 5 : 4;
+        }
+      }
+    } else if (c.dir > 0 && c.lcT <= 0) {
       c.lcT = 0.5;
       const settled = Math.abs(c.d - tz) < 0.2;
       if (c.ln === 0 && settled && c.type === 'car') {
         const slow = lead && gap < Math.max(35, c.v * 2.2) && lv < c.v0 - 2;
         const letIn = pAux && c.polite && P.s - c.s > -8 && P.s - c.s < 70;
-        if ((slow || letIn) && abLaneFree(c, 1, P)) {
-          c.ln = 1;
-          c.lcT = 5;
-        }
+        if ((slow || letIn) && abLaneFree(c, 1, P)) c.lcIntent = { ln: 1, t: 1.1 };
       } else if (c.ln === 1 && settled) {
         let rg = 1e9;
         let rv = 99;
@@ -1982,21 +2008,13 @@ function abStep(dt) {
           rv = P.v;
         }
         const blockedAux = pAux && P.s - c.s > -20 && P.s - c.s < 90;
-        if (
-          (rg > 110 || rv >= c.v0 - 2) &&
-          !blockedAux &&
-          !laneEnding(c.s) &&
-          !beforeGain(c.s) &&
-          abLaneFree(c, 0, P)
-        ) {
-          c.ln = 0;
-          c.lcT = 4;
-        }
+        if ((rg > 110 || rv >= c.v0 - 2) && !blockedAux && !laneEnding(c.s) && !beforeGain(c.s) && abLaneFree(c, 0, P))
+          c.lcIntent = { ln: 0, t: 1.1 };
       }
     }
     const dz = tz - c.d;
     const stp = 1.2 * dt;
-    c.ind = Math.abs(dz) > 0.25 ? (dz * c.dir < 0 ? -1 : 1) : 0;
+    c.ind = c.lcIntent ? (c.lcIntent.ln > c.ln ? -1 : 1) : Math.abs(dz) > 0.25 ? (dz * c.dir < 0 ? -1 : 1) : 0;
     c.d += clamp(dz, -stp, stp);
     abPlace(c);
     if (c.dir > 0) {
@@ -2073,10 +2091,11 @@ export function updatePlayerNav(P) {
     const e = loc.e;
     const d = e.poly.at(loc.s);
     const fwd = Math.cos(P.h) * d.dx + Math.sin(P.h) * d.dz;
+    const prevE = P.e;
     P.e = e;
     P.dir = e.oneway ? 0 : fwd >= 0 ? 0 : 1;
     P.lat = P.dir === 0 ? loc.d : -loc.d;
-    P.ln = laneIndex(e, P.dir, P.lat, P.e === e ? P.ln : 0);
+    P.ln = laneIndex(e, P.dir, P.lat, prevE === e ? P.ln : 0);
     P.es = loc.s;
     P.fwd = fwd;
     if (loc.dist < e.hw + 6) {

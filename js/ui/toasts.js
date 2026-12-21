@@ -111,7 +111,16 @@ export function toastShow(f, opts = {}) {
     entry.el = document.createElement('div');
     entry.el.setAttribute('role', 'status');
   }
+  entry.onClick = opts.onClick || null;
+  entry.el.onclick = entry.onClick
+    ? () => {
+        const fn = entry.onClick;
+        dismiss(entry);
+        fn(entry.fault);
+      }
+    : null;
   render(entry);
+  entry.el.classList.toggle('clickable', !!entry.onClick);
   place(box);
   arm(entry);
   return true;

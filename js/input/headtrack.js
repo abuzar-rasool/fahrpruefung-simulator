@@ -98,15 +98,17 @@ function htEuro(minCut, beta, dCut) {
   };
 }
 export function htFilters() {
-  return { yaw: htEuro(1.2, 0.9, 1), pitch: htEuro(1.0, 0.7, 1), x: htEuro(0.8, 2.0, 1), w: htEuro(0.8, 2.0, 1) };
+  return { yaw: htEuro(1.5, 2.2, 1.4), pitch: htEuro(1.2, 1.2, 1.2), x: htEuro(0.9, 2.0, 1), w: htEuro(0.9, 2.0, 1) };
 }
 
+let htGen = 0;
 export async function htStart(video, onStatus) {
   const say = (s) => {
     HT.status = s;
     if (onStatus) onStatus(s);
   };
   if (HT.starting || HT.on) return;
+  const gen = ++htGen;
   HT.starting = true;
   HT.err = '';
   let stage = 'cam';
@@ -116,12 +118,22 @@ export async function htStart(video, onStatus) {
       throw new Error('Kein Kamerazugriff in diesem Browser');
     }
     say('Kamera wird gestartet …');
-    HT.stream = await navigator.mediaDevices.getUserMedia({
-      video: { width: 640, height: 480, facingMode: 'user' },
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 60, max: 60 }, facingMode: 'user' },
       audio: false,
     });
+    if (gen !== htGen) {
+      for (const t of stream.getTracks()) t.stop();
+      return;
+    }
+    HT.stream = stream;
     video.srcObject = HT.stream;
     await video.play();
+    if (gen !== htGen) {
+      for (const t of stream.getTracks()) t.stop();
+      if (HT.stream === stream) HT.stream = null;
+      return;
+    }
     HT.video = video;
     stage = 'model';
     say('Erkennungsmodell wird geladen …');
@@ -135,20 +147,29 @@ export async function htStart(video, onStatus) {
         outputFacialTransformationMatrixes: true,
         outputFaceBlendshapes: true,
       });
+      let fl;
       try {
-        HT.fl = await vision.FaceLandmarker.createFromOptions(files, opts('GPU'));
+        fl = await vision.FaceLandmarker.createFromOptions(files, opts('GPU'));
       } catch (e) {
-        HT.fl = await vision.FaceLandmarker.createFromOptions(files, opts('CPU'));
+        fl = await vision.FaceLandmarker.createFromOptions(files, opts('CPU'));
       }
+      HT.fl = fl;
+    }
+    if (gen !== htGen) {
+      for (const t of stream.getTracks()) t.stop();
+      if (HT.stream === stream) HT.stream = null;
+      return;
     }
     HT.on = true;
     HT.zero = null;
     HT.f = htFilters();
+    HT.lastVidT = -1;
     HT.seen = performance.now();
     HT.starting = false;
     say('aktiv');
     busEmit('htStart', 'granted');
   } catch (e) {
+    if (gen !== htGen) return;
     const n = e && e.name;
     const err =
       stage === 'unsupported'
@@ -170,6 +191,8 @@ export async function htStart(video, onStatus) {
   }
 }
 export function htStop() {
+  htGen++;
+  HT.starting = false;
   HT.on = false;
   HT.face = false;
   HT.box = null;
@@ -180,6 +203,7 @@ export function htStop() {
   HT.rel = null;
   HT.snap = null;
   HT.snapPending = null;
+  HT.lastVidT = -1;
   if (HT.stream) {
     for (const t of HT.stream.getTracks()) t.stop();
     HT.stream = null;
@@ -190,10 +214,15 @@ export function htStop() {
 export function htCalibrate() {
   const f = HT.f;
   const r = HT.raw;
-  if (f && f.yaw.v !== null) HT.zero = { yaw: f.yaw.v, pitch: f.pitch.v, x: f.x.v, w: f.w.v };
-  else if (r) HT.zero = Object.assign({}, r);
+  if (f && f.yaw.v !== null) HT.zero = { src: HT.src, yaw: f.yaw.v, pitch: f.pitch.v, x: f.x.v, w: f.w.v };
+  else if (r) HT.zero = Object.assign({ src: HT.src }, r);
   HT.hist = [];
   HT.med = null;
+  HT.dsh = null;
+  HT.dLock = 0;
+  HT.dHold = 0;
+  HT.acc = null;
+  HT.wc = null;
 }
 
 function htPose(res) {
@@ -239,15 +268,18 @@ export const HT_TGT = {
   shR: [-1.85, 0],
 };
 const HT_DIR = {
-  enter: 23,
-  fast: 29,
-  holdMs: 100,
+  enter: 23.5,
+  fast: 27,
+  holdMs: 80,
   exit: 17,
   arm: 10,
-  view: 132,
+  view: 120,
+  viewL: 120,
+  viewR: 126,
+  inMs: 115,
   maxMs: 8000,
-  lostMs: 2500,
-  lostEnter: 0.85,
+  lostMs: 2400,
+  lostEnter: 0.72,
   knL: [
     [12, 40],
     [16, 52],
@@ -291,10 +323,16 @@ function htDirect(ya, pa, dt, now) {
   const up = pa >= HT_CFG.pitchMin;
   if (!S) {
     HT.dHold = free && up && aDeg >= D.enter ? (HT.dHold || 0) + dt * 1000 : 0;
-    if (free && up && (HT.dHold >= D.holdMs || aDeg >= D.fast)) HT.dsh = S = { side, t0: now, below: 0 };
+    if (free && up && (HT.dHold >= D.holdMs || aDeg >= D.fast))
+      HT.dsh = S = { side, t0: now, below: 0, from: HT.yaw || 0 };
   }
   const pitch = clamp(Math.sign(pa) * Math.max(0, Math.abs(pa) - 0.05) * 1.4, -0.5, 0.6);
-  if (S) return { yaw: (S.side * D.view) / 57.3, pitch: 0 };
+  if (S) {
+    const target = (S.side * (S.side > 0 ? D.viewL : D.viewR)) / 57.3;
+    const u = clamp((now - S.t0) / D.inMs, 0, 1);
+    const ease = u * u * (3 - 2 * u);
+    return { yaw: S.from + (target - S.from) * ease, pitch: 0 };
+  }
   if (!free) return { yaw: 0, pitch };
   return { yaw: (side * htDirCurve(aDeg, ya > 0 ? D.knL : D.knR, dz)) / 57.3, pitch };
 }
@@ -470,7 +508,13 @@ export function htTick() {
 function htTickRun() {
   if (!HT.on || !HT.video || HT.video.readyState < 2) return;
   const now = performance.now();
-  if (now - HT.last < 30) return;
+  const vidT = HT.video.currentTime;
+  if (vidT > 0 && vidT === HT.lastVidT) {
+    if (now - HT.seen > 450) HT.face = false;
+    return;
+  }
+  if (now - HT.last < 16) return;
+  if (vidT > 0) HT.lastVidT = vidT;
   const dt = HT.last ? Math.min(0.2, (now - HT.last) / 1000) : 0.03;
   HT.last = now;
   let res;
@@ -516,14 +560,15 @@ function htTickRun() {
         if (
           (!HT.dLock || HT.dLock === side) &&
           aDeg >= HT_DIR.lostEnter * HT_DIR.enter &&
-          side * r.vy > 0.15 &&
+          side * r.vy > 0.1 &&
           r.pa >= HT_CFG.pitchMin
         )
-          HT.dsh = { side, t0: now, below: 0 };
+          HT.dsh = { side, t0: now, below: 0, from: HT.yaw || 0 };
       }
       if (HT.dsh) {
         if (lost < HT_DIR.lostMs) {
-          HT.yaw += ((HT.dsh.side * HT_DIR.view) / 57.3 - HT.yaw) * 0.4;
+          const target = (HT.dsh.side * (HT.dsh.side > 0 ? HT_DIR.viewL : HT_DIR.viewR)) / 57.3;
+          HT.yaw += (target - HT.yaw) * 0.45;
           HT.pitch *= 0.6;
           HT.face = true;
           return;
@@ -536,7 +581,7 @@ function htTickRun() {
       HT.face = false;
       HT.box = null;
       HT.lm = null;
-      HT.rel = null;
+      if (!(r && Math.abs(r.ya) > 0.3 && lost < 4500)) HT.rel = null;
       HT.trigT = 0;
       if (HT.f) for (const k in HT.f) HT.f[k].reset();
     }
@@ -584,15 +629,15 @@ function htTickRun() {
     const v = o ? (ya - o.ya) / dt : 0;
     HT.rel = { ya, pa, vy: o ? o.vy + (v - o.vy) * 0.5 : 0, t: now };
   }
-  const near = Math.abs(ya) < 0.1 && Math.abs(pa) < 0.1;
+  const centered = !HT.dsh && !HT.snap && !HT.dHold && Math.abs(ya) < 0.12 && Math.abs(pa) < 0.12;
   const quiet = Math.abs(ya - (HT.pya || 0)) < 0.01 && Math.abs(pa - (HT.ppa || 0)) < 0.01;
-  HT.still = near && quiet ? HT.still + dt : 0;
+  HT.still = centered && quiet ? HT.still + dt : 0;
   HT.stillAny = quiet ? (HT.stillAny || 0) + dt : 0;
   HT.pya = ya;
   HT.ppa = pa;
   if (Math.abs(HT.rel.vy) < 0.4) HT.jit += (Math.min(0.1, Math.abs(raw.yaw - s.yaw)) - HT.jit) * 0.03;
-  if (HT.auto && HT.still > 1.2) {
-    const k = Math.min(1, dt * 0.25);
+  if (HT.auto && HT.still > 1.5) {
+    const k = Math.min(1, dt * 0.2);
     z.yaw += ya * k;
     z.pitch += pa * k;
     z.x += (s.x - z.x) * k * 0.5;
@@ -600,7 +645,8 @@ function htTickRun() {
   }
   if (HT.auto) {
     const H = HT.hist || (HT.hist = []);
-    if (Math.abs(HT.rel.vy) < 0.35 && (!H.length || now - H[H.length - 1][0] > 100)) H.push([now, s.yaw, s.pitch]);
+    if (centered && Math.abs(HT.rel.vy) < 0.18 && (!H.length || now - H[H.length - 1][0] > 100))
+      H.push([now, s.yaw, s.pitch]);
     while (H.length && now - H[0][0] > 20000) H.shift();
     if (H.length >= 25 && now - (HT.medT || 0) > 400) {
       HT.medT = now;
@@ -611,10 +657,10 @@ function htTickRun() {
       HT.med = { yaw: med(1), pitch: med(2) };
     }
     const M = HT.med;
-    if (M) {
+    if (M && centered) {
       const dy = M.yaw - z.yaw;
       const dp = M.pitch - z.pitch;
-      const k = Math.min(1, dt * (Math.abs(dy) > 0.2 ? 1.5 : 0.25));
+      const k = Math.min(1, dt * (Math.abs(dy) > 0.2 ? 0.5 : 0.2));
       if (Math.abs(dy) > 0.05) z.yaw += dy * k;
       if (Math.abs(dp) > 0.05) z.pitch += dp * k;
     }
@@ -627,8 +673,13 @@ function htTickRun() {
     HT.dLock = 0;
   } else HT.snap = null;
   const m = snapMode ? htSnapMap(ya, pa) : htDirect(ya, pa, dt, now);
-  HT.yaw += (m.yaw - HT.yaw) * 0.6;
-  HT.pitch += (m.pitch - HT.pitch) * 0.6;
+  if (snapMode) {
+    HT.yaw += (m.yaw - HT.yaw) * 0.6;
+    HT.pitch += (m.pitch - HT.pitch) * 0.6;
+  } else {
+    HT.yaw = m.yaw;
+    HT.pitch = m.pitch;
+  }
   HT.leanB += (clamp((s.x - z.x) * 0.9, -0.2, 0.2) - HT.leanB) * 0.5;
   HT.leanFB += (clamp((s.w / z.w - 1) * 0.9, -0.1, 0.25) - HT.leanFB) * 0.5;
   HT.leanX = HT.leanB;

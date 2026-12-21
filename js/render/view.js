@@ -1,7 +1,8 @@
 import { mirrorBatches } from './mirror-batches.js';
 import { surfacesReady } from './surfaces.js';
-import { makeLaneGuide } from './lane-guide.js';
+import { makeLaneGuide, makeReverseGuide } from './lane-guide.js';
 import { mirrorStrip } from './mirror-strip.js';
+import { turnGazeStep } from './turn-gaze.js';
 import { frameBudget, trafficVisibility } from './visibility.js';
 import * as THREE from 'three';
 import { loadCrowd, warmCrowd } from './crowd.js';
@@ -42,6 +43,7 @@ export let camera;
 export let carGroup;
 export let cockpit;
 let laneGuide;
+let reverseGuide;
 let native = false;
 async function createRenderer() {
   const canvas = $('view');
@@ -97,11 +99,12 @@ export async function init3D() {
   const look = (SIM.look = (location.search.match(/look=(\w+)/) || [])[1] || 'v2');
   const v2 = look !== 'v1';
   if (v2) {
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMapping = THREE.AgXToneMapping;
     renderer.toneMappingExposure = CLEAR_DAY.exp;
   }
   scene = new THREE.Scene();
   laneGuide = makeLaneGuide(scene, renderer);
+  reverseGuide = makeReverseGuide(scene, renderer);
   scene.background = new THREE.Color(0xcfe2f0);
   scene.fog = new THREE.Fog(0xcfe2f0, 260, 1300);
   scene.add(
@@ -292,6 +295,10 @@ function lightShadowTarget(light) {
 
 function cityStream() {
   if (!native) lightShadowTarget(SIM.sun);
+  const sc = SIM.sun.shadow.camera;
+  sc.left = sc.bottom = -64;
+  sc.right = sc.top = 64;
+  sc.updateProjectionMatrix();
   const big = scene.children.filter((o) => {
     if (!o.isMesh || o.isInstancedMesh || o === SIM.sky || o.material.isShaderMaterial) return false;
     if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
@@ -313,7 +320,7 @@ function cityStream() {
     setLamps: envStreamLamps,
   });
   streamAdopt(big);
-  if (W3.sigGroup) {
+  if (W3.sigGroup && !W3.sigGroup.userData.instanced) {
     streamAdoptObjects([...W3.sigGroup.children], scene);
     scene.remove(W3.sigGroup);
   }
@@ -433,21 +440,42 @@ function attractMode(now) {
   if (wanted) attractCamera(camera, now);
   return wanted;
 }
-function driverCamera() {
+const turnGaze = { yaw: 0, fov: 0, last: 0 };
+const reducedMotionQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+const reducedMotion = () => !!reducedMotionQuery?.matches;
+
+function driverCamera(now) {
   const lean = HT.on && HT.face;
   const o = SIM.opt;
+  const dt = turnGaze.last ? Math.min(0.1, (now - turnGaze.last) / 1000) : 1 / 60;
+  turnGaze.last = now;
+  const gaze = turnGazeStep(
+    turnGaze,
+    {
+      enabled: o.turnLook !== false && SIM.state === 'drive',
+      reducedMotion: reducedMotion(),
+      headTracking: lean,
+      manualLook: !!(P.lookKey || P.apLook || P.padLook != null || Math.abs(P.lookYaw) > 0.15),
+      reversing: P.gear === 'R' || P.sv < -0.05,
+      sv: P.sv,
+      yawRate: P.yawRate,
+      curvature: P.steeringCurvature,
+    },
+    dt,
+  );
   const ex = CAR.eye[0] + o.seatX;
   const ey = CAR.eye[1] + o.seatH;
-  const sR = smooth01((-P.lookYaw - 1.35) / 0.5);
-  const sL = smooth01((P.lookYaw - 1.2) / 0.25);
+  const sR = smooth01((-P.lookYaw - 1.25) / 0.55);
+  const sL = smooth01((P.lookYaw - 1.15) / 0.45);
+  const leanK = 1 - 0.7 * Math.max(sR, sL);
   SIM.shPose = sR || sL ? (sR > sL ? -sR : sL) : 0;
   camera.position.set(
-    ex + (lean ? HT.leanF : 0) + sR * 0.1 + sL * 0.05,
-    ey + sR * 0.12,
-    CAR.eye[2] - (lean ? HT.leanX : 0) + sR * 0.55 - sL * 0.04,
+    ex + (lean ? HT.leanF * leanK : 0) + sR * 0.1 + sL * 0.07,
+    ey + sR * 0.06 + sL * 0.01,
+    CAR.eye[2] - (lean ? HT.leanX * leanK : 0) + sR * 0.26 - sL * 0.08,
   );
   {
-    const f = o.fov + sR * 12 + sL * 7;
+    const f = o.fov + (reducedMotion() ? 0 : sR * 6 + sL * 4) + gaze.fov;
     if (Math.abs(camera.fov - f) > 0.01) {
       camera.fov = f;
       camera.updateProjectionMatrix();
@@ -463,12 +491,12 @@ function driverCamera() {
     }
   }
   for (const m of cockpit.mirrors) m.cam.rotation.y = Math.PI / 2 + m.yaw + (lean ? HT.leanX * 0.9 : 0);
-  camera.rotation.y = -Math.PI / 2 + P.lookYaw;
+  camera.rotation.y = -Math.PI / 2 + P.lookYaw + gaze.yaw;
   camera.rotation.x =
     P.lookPitch +
     (P.pitch || 0) * Math.cos(P.lookYaw) -
     0.07 * Math.max(0, 1 - Math.abs(P.lookYaw)) -
-    0.2 * sR -
+    0.1 * sR -
     0.05 * sL;
   camera.rotation.z = (P.roll || 0) * Math.cos(P.lookYaw);
   cockpit.spin.rotation.z = -P.wheel;
@@ -486,7 +514,8 @@ function centreOn(fx, fz) {
       sn.u = new THREE.Vector3(0, 1, 0).cross(D).normalize();
       sn.v = D.clone().cross(sn.u).normalize();
     }
-    const tex = 160 / SIM.sun.shadow.mapSize.x;
+    const sc = SIM.sun.shadow.camera;
+    const tex = (sc.right - sc.left) / SIM.sun.shadow.mapSize.x;
     const a = Math.round((fx * sn.u.x + fz * sn.u.z) / tex) * tex;
     const b = Math.round((fx * sn.v.x + fz * sn.v.z) / tex) * tex;
     const c = fx * D.x + fz * D.z;
@@ -512,21 +541,24 @@ export function render(street = false) {
     if (next !== ratio) renderer.setPixelRatio(next);
   }
   placePlayer();
-  const attract = street || attractMode(performance.now());
+  const now = performance.now();
+  const attract = street || attractMode(now);
   if (street) centreOn(camera.position.x, camera.position.z);
   else if (attract) centreOn(ATTRACT.focus.x, ATTRACT.focus.z);
   else {
-    driverCamera();
+    driverCamera(now);
     centreOn(P.x, P.z);
   }
   if (STREAM.on) streamUpdate(camera, 0);
   if (!attract && SIM.frame % 3 === 0) dashDraw(cockpit.dash, (TR.time * 1.5) % 1 < 0.5);
-  updateSignals(TR.time, camera.getWorldPosition(CAMERA_AT), camera.far + SIGNAL_MARGIN);
+  const signalReach = MAP.info?.city ? 520 : camera.far + SIGNAL_MARGIN;
+  updateSignals(TR.time, camera.getWorldPosition(CAMERA_AT), signalReach);
   const visible = MAP.info?.city && (!attract || street) ? trafficView(camera, street ? null : cockpit.mirrors) : null;
   vehSync(TR.time, street ? camera.position : P, visible, attract && !street ? attractCar() : null);
   envFrame();
   carGroup.visible = !attract;
   laneGuide(!attract);
+  reverseGuide(!attract);
   SIM.frame++;
   if (attract) {
     (native ? SIM.sun.shadow : renderer.shadowMap).needsUpdate = shadowDue();
@@ -545,7 +577,7 @@ export function render(street = false) {
   for (const [i, m] of cockpit.mirrors.entries()) {
     const visible = active.includes(m);
     const due = MAP.info?.city ? refresh === m : i === 0 || i === 1 + (SIM.frame & 1);
-    if (visible && (opening || !m.inView || due || P.lookAt === m.key)) {
+    if (visible && (opening || !m.inView || due || P.lookAt === m.key || P.lookTgt === m.key)) {
       renderer.setRenderTarget(m.rt);
       if (MAP.info?.city && STREAM.on && VR.tr)
         drawMirror(m.cam, VR.list, STREAM.trees.T, () => renderer.render(scene, m.cam));

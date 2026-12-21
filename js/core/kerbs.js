@@ -1,4 +1,4 @@
-import { Poly, bezQ, clamp, hyp, lineX, wrapPi } from './util.js';
+import { Poly, bezC, bezQ, clamp, hyp, lineX, wrapPi } from './util.js';
 import { realTown } from './map.js';
 
 export const KERB = { high: 0.13, drive: 0.04, ped: 0.03, zebra: 0.03, bike: 0, ramp: 0.5 };
@@ -184,6 +184,10 @@ export function cornerCurve(a, b, wa, wb, steps, fit = ARM_FIT.get(a) || NO_FIT)
     Math.abs(R.d.x * L.d.z - R.d.z * L.d.x) > 0.2 &&
     Math.abs(X.t + a.trim + fit.ea) < 40 &&
     Math.abs(X.u + b.trim + fit.eb) < 40;
+  if (!ok && !fit.push && Math.abs(wa - wb) > 0.25) {
+    const k = hyp(L.x - R.x, L.z - R.z) * 0.42;
+    return bezC(R, { x: R.x - R.d.x * k, z: R.z - R.d.z * k }, { x: L.x - L.d.x * k, z: L.z - L.d.z * k }, L, steps);
+  }
   const C = ok ? X : { x: (R.x + L.x) / 2, z: (R.z + L.z) / 2 };
   const P = fit.push ? { x: C.x + fit.away.x * fit.push * 2, z: C.z + fit.away.z * fit.push * 2 } : C;
   return bezQ(R, P, L, steps);
@@ -335,7 +339,7 @@ export function hasCorner(n, i) {
   const b = n.arms[(i + 1) % K];
   const dot = a.d.x * b.d.x + a.d.z * b.d.z;
   if (!a.e.sw && !b.e.sw) return false;
-  if (K === 2) return Math.abs(dot) <= 0.95;
+  if (K === 2) return Math.abs(dot) <= 0.95 || Math.abs(a.e.hw - b.e.hw) > 0.25;
   if (dot > 0.9) return false;
   return (((b.ang - a.ang) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) <= 1.2 * Math.PI;
 }

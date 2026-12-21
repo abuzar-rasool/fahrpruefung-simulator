@@ -20,8 +20,14 @@
   };
   const ids = Object.keys(STYLES);
   const seed = Number((q.match(/[?&]seed=(\d+)/) || [])[1] || 0);
-  const REAL = { offenbach: 'Offenbach am Main', hanau: 'Hanau' };
-  const real = (q.match(/[?&]town=([a-z]+)/) || [])[1] || (!seed && 'offenbach') || '';
+  const REAL = {
+    offenbach: 'Offenbach am Main',
+    frankfurt: 'Frankfurt · Innenstadt',
+    'frankfurt-kalbach': 'Frankfurt · TÜV Kalbach',
+    'frankfurt-rebstock': 'Frankfurt · TÜV Rebstock',
+    hanau: 'Hanau',
+  };
+  const real = (q.match(/[?&]town=([a-z0-9-]+)/) || [])[1] || (!seed && 'offenbach') || '';
   const style = STYLES[opt.townStyle]
     ? opt.townStyle
     : seed

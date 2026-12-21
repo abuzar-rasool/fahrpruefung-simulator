@@ -3,6 +3,7 @@ import { placeMappedStops } from './activities.js';
 import { Poly, TAU, bezC, bezQ, clamp, hyp, lineX, mulberry32, wrapPi } from './util.js';
 import { SIM } from './state.js';
 import { TOWNS } from '../data/towns.js';
+import { CITY_BY_ID } from '../data/cities.js';
 import { cornerFits, planKerbs } from './kerbs.js';
 import { COUNTRY_AUTOBAHN, CW, noCarriageway, useCarriageway } from './carriageway.js';
 import { realAutobahn } from './autobahn.js';
@@ -68,7 +69,7 @@ export const cityGraphUrl = (id) =>
   import.meta.env?.DEV &&
   (MAP.district === id || (id === 'offenbach' && new URLSearchParams(location.search).get('generated') === '1'))
     ? `dev/generated/${id}/graph.json`
-    : `towns/${id}/v1/graph.json`;
+    : `towns/${id}/v${CITY_BY_ID[id]?.version || 1}/graph.json`;
 export function setCityGraph(T) {
   CITY.graphs[T.id] = T;
 }
@@ -96,8 +97,8 @@ export const CITY_TOWN = 'offenbach';
 export const REAL_TOWNS = TOWNS.map((t) => ({ id: t.id, de: t.de, en: t.en, centre: t.centre }));
 
 export function townFromSearch(search) {
-  const id = ((search || '').match(/[?&]town=([a-z]+)/) || [])[1];
-  if (TOWNS.some((t) => t.id === id)) return id;
+  const id = ((search || '').match(/[?&]town=([a-z0-9-]+)/) || [])[1];
+  if (TOWNS.some((t) => t.id === id) || (id && CITY_BY_ID[id])) return id;
   return /[?&]seed=\d/.test(search || '') ? 'auto' : null;
 }
 export function realTown() {
@@ -111,6 +112,7 @@ export function cityFromSearch(search) {
 
 export function defaultToCity(search, opt) {
   if (townFromSearch(search)) return;
+  if (opt.city && opt.town && CITY_BY_ID[opt.town]) return;
   opt.town = CITY_TOWN;
   opt.city = true;
 }
@@ -119,8 +121,11 @@ export function pinTown(search, opt) {
   MAP.seed = seedFromSearch(search);
   const fromUrl = townFromSearch(search);
   MAP.town = fromUrl || opt.town || 'auto';
-  MAP.city = (fromUrl ? cityFromSearch(search) : !!opt.city && MAP.town === CITY_TOWN) && MAP.town !== 'auto';
-  MAP.cityOnly = MAP.city && !!fromUrl && !/[?&]route=exam\b/.test(search || '');
+  const reg = CITY_BY_ID[MAP.town];
+  MAP.city =
+    (fromUrl ? cityFromSearch(search) || reg?.profile === 'district' : !!opt.city && Boolean(reg)) &&
+    MAP.town !== 'auto';
+  MAP.cityOnly = MAP.city && (reg?.profile === 'district' || (!!fromUrl && !/[?&]route=exam\b/.test(search || '')));
   MAP.styleChoice = opt.townStyle || 'auto';
 }
 
@@ -1556,7 +1561,15 @@ function buildGraph() {
             if (sn > 0.3) t = Math.max(t, o.e.hw / sn);
             else if (M.info.city && dot(a.d, o.d) > 0) t = Math.max(t, o.e.hw / 0.3);
           }
-        t = t === 0 ? 0.5 : t + (a.e.zone || a.e.vb ? 3.5 : 5);
+        if (t === 0 && n.type === 'pass' && n.arms.length === 2) {
+          const other = n.arms[0] === a ? n.arms[1] : n.arms[0];
+          const gap = Math.max(Math.abs(a.e.hw - other.e.hw), Math.abs((a.e.mid || 0) - (other.e.mid || 0)));
+          if (gap > 0.25) {
+            n.taper = true;
+            const want = a.e.hw >= other.e.hw ? clamp(gap * 6.5, 5, 16) : clamp(gap * 1.5, 1.5, 4);
+            t = Math.min(want, Math.max(0.5, a.e.len * 0.28));
+          } else t = 0.5;
+        } else t = t === 0 ? 0.5 : t + (a.e.zone || a.e.vb ? 3.5 : 5);
       }
       a.trim = t;
       if (a.end === 0) a.e.trimA = t;
@@ -1576,26 +1589,36 @@ function buildGraph() {
       const wide = Math.max(...e.nl);
       const outer = e.oneway ? (e.lw * (wide - 1)) / 2 : e.cs / 2 + e.band - e.lw / 2;
       const along = (idx, d) => (idx === 0 ? core.offset(d) : core.reversed().offset(d));
-      const meet = (n, leaving) => {
+      const slotOff = (q, i) => {
+        const base = laneOff(q);
+        const s = q.carSlots?.[i];
+        return s ? base - s[0] * q.lw : base;
+      };
+      const meet = (n, idx, leaving) => {
         const f = n.arms.length === 2 ? n.arms.find((a) => a.e !== e) : null;
-        if (!f || e.carSlots || f.e.carSlots) return 0;
-        const own = laneOff(e);
-        if (!f.e.nl) return laneOff(f.e) - own;
-        const mid = (own + laneOff(f.e)) / 2;
-        if (!M.info.city) return mid - own;
+        if (!f || e.oneway !== f.e.oneway) return 0;
+        const fIdx = f.e.oneway ? 0 : leaving ? f.inIdx : f.outIdx;
+        if (!f.e.lane && f.e.oneway && ((leaving && !f.canIn) || (!leaving && !f.canOut))) return 0;
+        const own = slotOff(e, idx);
+        const other = slotOff(f.e, fIdx);
         const inside = (q) => q.hw - q.lw / 2;
-        const shift = Math.min(mid, inside(e), inside(f.e)) - own;
-        return shift;
+        if (!f.e.nl) return Math.min(other, inside(e)) - own;
+        const mid = (own + other) / 2;
+        if (!M.info.city) return mid - own;
+        return Math.min(mid, inside(e), inside(f.e)) - own;
       };
       e.lanes = (e.oneway ? [0] : [0, 1]).map((idx) => {
-        const from = meet(idx === 0 ? e.na : e.nb, true);
-        const to = meet(idx === 0 ? e.nb : e.na, false);
+        const from = meet(idx === 0 ? e.na : e.nb, idx, true);
+        const to = meet(idx === 0 ? e.nb : e.na, idx, false);
         const slots = e.carSlots?.[idx];
+        const mid = (idx === 0 ? 1 : -1) * (e.mid || 0);
         return Array.from({ length: slots?.length ?? e.nl[idx] }, (_, k) => {
           const off = outer - (slots?.[k] ?? k) * e.lw;
-          const low = (n) => (M.info.city && !e.oneway && n.arms.length === 2 ? e.cs / 2 + e.lw / 2 - off : -Infinity);
+          const low = (n) =>
+            M.info.city && !e.oneway && n.arms.length === 2 ? mid + e.cs / 2 + e.lw / 2 - off : -Infinity;
+          const hi = e.hw - e.lw / 2 - off;
           const [n0, n1] = idx === 0 ? [e.na, e.nb] : [e.nb, e.na];
-          return easeShift(along(idx, off), Math.max(from, low(n0)), Math.max(to, low(n1)));
+          return easeShift(along(idx, off), clamp(from, low(n0), hi), clamp(to, low(n1), hi));
         });
       });
       e.lane = [e.lanes[0][0], e.oneway ? null : e.lanes[1][0]];

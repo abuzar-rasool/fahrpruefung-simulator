@@ -6,7 +6,7 @@ import { SIM } from '../../js/core/state.js';
 import { wrapPi } from '../../js/core/util.js';
 import { EX } from '../../js/sim/examiner.js';
 import { driveStep, startSimDrive } from '../../js/sim/drive.js';
-import { laneCurvatureFor, turnCurvatureFor } from '../../js/sim/keyassist.js';
+import { laneCurvatureFor, turnCurvatureFor, turnDragFor } from '../../js/sim/keyassist.js';
 import { kerbState, TYRE } from '../../js/sim/kerb.js';
 import { P, playerReset, playerStep } from '../../js/sim/player.js';
 import { TR, updatePlayerNav } from '../../js/sim/traffic.js';
@@ -374,4 +374,82 @@ test('a short, signalled steer at entry starts the indicated turn and counterste
   assert.ok(laneCurvatureFor(KEYS) > 0);
   assert.equal(turnCurvatureFor({ ...KEYS, left: true }), null);
   assert.equal(P.jx.helpConn, null);
+});
+
+test('a signalled steer tapped just before a junction latches when the car crosses into it and holds down to walking pace', () => {
+  freshDrive();
+  const { right } = crossing();
+  const lane = right.in.lane[right.inIdx];
+  const q = lane.at(lane.len - 4.2);
+  playerReset(q.x, q.z, Math.atan2(q.dz, q.dx), 4);
+  Object.assign(P, { gear: 'D', hand: false, ind: 1, lastEdge: right.in });
+  updatePlayerNav(P);
+  assert.equal(P.jx, null);
+  for (let i = 0; i < 6; i++) {
+    P.sv = P.v = 4;
+    driveStep(DT, { ...KEYS, right: true }, null);
+  }
+  assert.ok(P.turnIntent, 'remembered turn intent before entry');
+  for (let i = 0; i < 90 && !P.jx; i++) {
+    P.sv = P.v = 4;
+    driveStep(DT, KEYS, null);
+  }
+  assert.ok(P.jx, 'entered the junction');
+  P.sv = P.v = 1.2;
+  assert.ok(laneCurvatureFor(KEYS) > 0, 'latched turn still follows at 1.2 m/s');
+  assert.equal(P.jx.helpConn.id, right.id);
+});
+
+test('cancelling the indicator or letting time expire clears remembered turn intent before entry', () => {
+  freshDrive();
+  const { right } = crossing();
+  const lane = right.in.lane[right.inIdx];
+  const q = lane.at(lane.len - 4.2);
+  playerReset(q.x, q.z, Math.atan2(q.dz, q.dx), 4);
+  Object.assign(P, { gear: 'D', hand: false, ind: 1, lastEdge: right.in });
+  updatePlayerNav(P);
+  driveStep(DT, { ...KEYS, right: true }, null);
+  assert.ok(P.turnIntent);
+  P.ind = 0;
+  driveStep(DT, KEYS, null);
+  assert.equal(P.turnIntent, null);
+  P.ind = 1;
+  driveStep(DT, KEYS, null);
+  assert.equal(P.turnIntent, null);
+  driveStep(DT, { ...KEYS, right: true }, null);
+  assert.ok(P.turnIntent);
+  EX.t += 3;
+  driveStep(DT, KEYS, null);
+  assert.equal(P.turnIntent, null);
+});
+
+test('strong help gently eases excess entry speed into a tight signalled corner unless Shift overrides it', () => {
+  freshDrive();
+  const { right } = crossing();
+  beforeJunction(right, 8.5);
+  P.ind = 1;
+  assert.ok(turnDragFor({ ...KEYS, gas: true, right: true }) > 0.5, 'eases excess speed on approach');
+  assert.equal(turnDragFor({ ...KEYS, gas: true, right: true, kick: true }), 0, 'Shift keeps full power');
+});
+
+test('strong help keeps lane guidance steady during a shoulder check even at low speed', () => {
+  freshDrive();
+  carOnLane(road(false), 1.2, -0.8);
+  P.lookKey = null;
+  P.lookYaw = 0;
+  assert.equal(laneCurvatureFor(KEYS), null, 'off below 1.5 m/s when looking ahead');
+  P.lookKey = 'shL';
+  assert.ok(laneCurvatureFor(KEYS) > 0, 'holds lane smoothly while looking over the shoulder');
+  P.lookKey = null;
+});
+
+test('a keyboard shoulder check also sweeps the side mirror so one tap satisfies mirror and shoulder checks', () => {
+  freshDrive();
+  EX.look.mirror = -99;
+  EX.look.shR = -99;
+  P.lookKey = 'shR';
+  driveStep(DT, KEYS, () => ['shR']);
+  assert.ok(EX.look.shR >= 0, 'shoulder check recorded');
+  assert.ok(EX.look.mirror >= 0, 'mirror check swept automatically');
+  P.lookKey = null;
 });

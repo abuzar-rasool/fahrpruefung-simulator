@@ -1,4 +1,4 @@
-import { P, SIM, head, run, reset, ease, D, sh, mir, events, check, rnd } from '../helpers/virtual-head.js';
+import { HT, P, SIM, head, run, reset, ease, D, sh, mir, events, check, rnd } from '../helpers/virtual-head.js';
 
 SIM.opt.htMode = 'direct';
 const absMax = (r) => Math.max(Math.abs(r.maxY), Math.abs(r.minY));
@@ -247,5 +247,24 @@ for (const side of [1, -1]) {
     (side > 0 ? 'LEFT' : 'RIGHT') + ' quick shoulder glance, 25 deg held only 0.1 s -> counts as a shoulder check',
     sh().length === 1 && sh()[0].look === (side > 0 ? 'shL' : 'shR'),
     { ev: sh().map((e) => e.look) },
+  );
+}
+{
+  reset();
+  HT.auto = true;
+  run(0.3, (t) => {
+    head.yaw = ease(0, 28 * D, 0.25)(t);
+  });
+  run(4.5);
+  const drift = Math.abs(HT.zero?.yaw || 0);
+  run(0.4, (t) => {
+    head.yaw = ease(28 * D, 0, 0.3)(t);
+  });
+  run(0.8);
+  HT.auto = false;
+  check(
+    'HT.auto enabled: holding 28 deg shoulder check does not drift zero or flip opposite',
+    drift < 3 * D && Math.abs(P.lookYaw) < 0.15 && !sh().some((e) => e.look === 'shR'),
+    { driftDeg: +(drift / D).toFixed(1), end: +P.lookYaw.toFixed(2), ev: sh().map((e) => e.look) },
   );
 }

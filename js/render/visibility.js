@@ -1,12 +1,13 @@
-import { DynamicDrawUsage, Frustum, Matrix4, Sphere, Vector3 } from 'three';
+import { Frustum, Matrix4, Sphere, Vector3 } from 'three';
 
 const sphere = new Sphere();
 const transform = new Matrix4();
 
 function range(name) {
-  if (/bikerack|bicycle|bollard/.test(name)) return 72;
-  if (/planter|wheeliebin|satdish|treeguard|bench|_bin/.test(name)) return 110;
-  if (/balcony|fence|hedge/.test(name)) return 175;
+  if (/bikerack|bicycle|bollard/.test(name)) return 70;
+  if (/planter|wheeliebin|satdish|treeguard|bench|_bin/.test(name)) return 92;
+  if (/balcony/.test(name)) return 110;
+  if (/fence|hedge/.test(name)) return 165;
   return 340;
 }
 
@@ -20,8 +21,6 @@ export function instanceSource(mesh) {
     sphere.center.toArray(bounds, i * 4);
     bounds[i * 4 + 3] = sphere.radius;
   }
-  mesh.instanceMatrix.setUsage(DynamicDrawUsage);
-  mesh.instanceColor.setUsage(DynamicDrawUsage);
   return {
     mesh,
     bounds,
@@ -185,8 +184,6 @@ export function staticInstanceCells(mesh, range, size = 80) {
     colors: color && pack(color, indices),
     active: false,
   }));
-  matrix.setUsage(DynamicDrawUsage);
-  if (color) color.setUsage(DynamicDrawUsage);
   mesh.count = 0;
   mesh.visible = false;
   mesh.boundingSphere = new Sphere();

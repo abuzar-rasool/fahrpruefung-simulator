@@ -9,16 +9,34 @@ body:
       description: What did you do, what did you expect, what happened instead?
     validations:
       required: true
-  - type: input
-    id: town
+  - type: dropdown
+    id: place
     attributes:
-      label: Town number and mode
-      description: The town number from the menu or the report (for example 43051, exam).
+      label: Test centre or city
+      options:
+        - Offenbach – whole city
+        - Frankfurt · TÜV Kalbach
+        - Frankfurt · TÜV Rebstock
+        - Frankfurt · Innenstadt
+        - Generated or other practice town
+        - Not in a drive (menu, setup, settings)
+    validations:
+      required: true
+  - type: input
+    id: mode
+    attributes:
+      label: Mode, lesson or practice spot
+      description: For example exam, free practice at the roundabout, or the lesson "Pull out".
+  - type: input
+    id: seed
+    attributes:
+      label: Route number or address
+      description: The route number from the report, or the address of the page (for example ?town=offenbach&seed=7).
   - type: input
     id: browser
     attributes:
-      label: Browser and computer
-      placeholder: Chrome 131 on macOS, webcam on
+      label: Browser, computer and controls
+      placeholder: Chrome 131 on macOS, keyboard (QWERTZ), webcam on
   - type: textarea
     id: extra
     attributes:

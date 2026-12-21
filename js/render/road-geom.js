@@ -1,5 +1,5 @@
 import { ShapeUtils, Vector2 } from 'three';
-import { Poly, TAU, bezQ } from '../core/util.js';
+import { Poly, TAU, bezC, bezQ } from '../core/util.js';
 import { RB as STANDARD_RING } from '../core/map.js';
 import { KERB, armKerb, cornerCurve, cornerFits, hasCorner, mouthExt } from '../core/kerbs.js';
 
@@ -430,6 +430,26 @@ export function edgeSurface(B, K, e, core, bat, kerbJob, onBay, reach = null, ma
       const lo = Math.min(o0, o1);
       const hi = Math.max(o0, o1);
       if (!bay) {
+        if (B.gutter && e.town && !e.bike && !e.edgeLine) {
+          const g0 = side > 0 ? hw - 0.28 : -hw;
+          const g1 = side > 0 ? hw : -hw + 0.28;
+          ribbon(B.gutter, core, g0, g1, 0.008);
+          if (side > 0 && core.len > 28 && hw >= 2.8) {
+            const laneOff = Math.max(0.9, hw - 1.55);
+            for (let distance = 19; distance < core.len - 12; distance += 68) {
+              const p = core.at(distance);
+              const mx = p.x - p.dz * laneOff;
+              const mz = p.z + p.dx * laneOff;
+              const r = 0.34;
+              const pts = [];
+              for (let k = 0; k < 8; k++) {
+                const a = (k * TAU) / 8;
+                pts.push({ x: mx + Math.cos(a) * r, z: mz + Math.sin(a) * r });
+              }
+              fan(B.iron, { x: mx, z: mz }, [...pts, pts[0]], 0.011);
+            }
+          }
+        }
         if (!e.bike && !e.edgeLine) {
           const edge = side * (hw - 0.23);
           for (let distance = side > 0 ? 12 : 26; distance < core.len - 5; distance += 41) {
@@ -593,6 +613,27 @@ export function junctionSurface(B, n, surf, mask = null, defer = (job) => job())
   }
   pts.push(pts[0]);
   fill(bat, n, pts, 0.0005);
+  if (n.taper && K === 2) {
+    const a = n.arms[0];
+    const b = n.arms[1];
+    if (!a.e.oneway && !b.e.oneway && !a.e.cs && !b.e.cs && (a.e.center || b.e.center)) {
+      const am = (a.e.mid || 0) * (a.end === 0 ? 1 : -1);
+      const bm = (b.e.mid || 0) * (b.end === 0 ? 1 : -1);
+      const p0 = armKerb(a, am, 1);
+      const p1 = armKerb(b, bm, 1);
+      const k = Math.hypot(p1.x - p0.x, p1.z - p0.z) * 0.42;
+      const midLine = new Poly(
+        bezC(
+          p0,
+          { x: p0.x - p0.d.x * k, z: p0.z - p0.d.z * k },
+          { x: p1.x - p1.d.x * k, z: p1.z - p1.d.z * k },
+          p1,
+          10,
+        ),
+      );
+      dashes(B.white, midLine, 0, 0.13, 0.02, a.e.town ? 3 : 4, a.e.town ? 6 : 8, 1);
+    }
+  }
   if (own) own.add(roads, marks, n);
   defer(() => {
     for (const [inner, outer, outk] of walks)

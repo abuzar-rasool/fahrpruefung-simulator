@@ -162,17 +162,33 @@ export async function readBulk(zipFile, keepPart) {
   return parts;
 }
 
+const bulkCache = new Map();
+
 export async function listBulk(area) {
-  const url = REST + '?path=' + encodeURIComponent(LOD2_PATH + '/' + area);
-  const res = await fetch(url, { headers: { 'User-Agent': UA } });
-  if (!res.ok) throw new Error('download centre: ' + res.status + ' for ' + area);
-  const data = await res.json();
-  return data.searchresult.downloads.map((d) => ({
-    name: d.name,
-    size: d.fileSize,
-    date: d.creationDate,
-    uri: d.downloadLink.uri,
-  }));
+  if (bulkCache.has(area)) return bulkCache.get(area);
+  const items = [];
+  let page = 1;
+  let total = Infinity;
+  while (items.length < total) {
+    const url = REST + '?path=' + encodeURIComponent(LOD2_PATH + '/' + area) + (page > 1 ? '&page=' + page : '');
+    const res = await fetch(url, { headers: { 'User-Agent': UA } });
+    if (!res.ok) throw new Error('download centre: ' + res.status + ' for ' + area);
+    const data = await res.json();
+    const list = data.searchresult?.downloads || [];
+    for (const d of list)
+      items.push({
+        name: d.name,
+        size: d.fileSize,
+        date: d.creationDate,
+        uri: d.downloadLink.uri,
+      });
+    const paging = data.searchresult?.paging;
+    total = paging?.total ?? items.length;
+    if (!list.length || (paging && page * (paging.pageSize || list.length) >= total)) break;
+    page++;
+  }
+  bulkCache.set(area, items);
+  return items;
 }
 
 export async function fetchBulk(area, name, cache, log = console.log) {

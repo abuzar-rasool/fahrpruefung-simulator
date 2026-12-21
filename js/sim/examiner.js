@@ -60,6 +60,9 @@ export function exInit(mode, P) {
     faults: [],
     cool: {},
     kerbIn: null,
+    kerbSide: 1,
+    kerbHit: false,
+    kerbClearT: 0,
     timers: {},
     plan: mode === 'exam' ? MAP.route.map((s) => Object.assign({}, s)) : [],
     look: { mirror: -99, shL: -99, shR: -99 },
@@ -80,8 +83,9 @@ export function exInit(mode, P) {
     leadSince: 0,
     leadGap: 1e9,
     childN: 0,
-    childT: rand(45, 80),
-    sbT: rand(40, 80),
+    childT: rand(95, 165),
+    sbN: 0,
+    sbT: rand(120, 200),
     inBay: true,
     wasBay: true,
     pullOutT: -99,
@@ -105,11 +109,13 @@ export function exInit(mode, P) {
     sir: null,
     pullEv: null,
     ballEv: null,
-    puT: rand(35, 70),
+    puT: rand(65, 125),
     sirDone: false,
     sirT: rand(150, 260),
-    doorT: rand(60, 150),
+    doorN: 0,
+    doorT: rand(110, 210),
     doorEv: null,
+    hazardCoolT: 0,
     lookHist: { shL: [], shR: [] },
     sit: null,
     sitBook: { count: 0, lastT: null, t: 0 },
@@ -123,6 +129,11 @@ export function exInit(mode, P) {
     slowWhy: {},
     slowLast: null,
     slowHintT: null,
+    ruleHint: null,
+    bikeOut: null,
+    bikeIn: null,
+    prioArm: null,
+    stallT: null,
     stopT: 0,
     trap: null,
     trapBook: { used: {}, lastT: null, quietT: 0, dice: null },
@@ -189,6 +200,7 @@ function laneChangeChecks(side, de, en) {
 
 export function exFault(code, sev, cat, de, en, cd, extra) {
   if (EX.cool[code] > EX.t || EX.phase !== 'drive') return null;
+  if (SIM.lesson && SIM.lesson.unfail && sev > 0 && sev < 3) return null;
   EX.cool[code] = EX.t + (cd == null ? 10 : cd);
   const f = { t: EX.t, code, sev, cat, de, en, road: EX.P.e ? EX.P.e.id : '', ...extra };
   EX.faults.push(f);
@@ -665,6 +677,7 @@ function trapNow(n, inE, st) {
     book.used[key] = true;
     return options.find((o) => o.edge === closure.edge) || null;
   }
+  if (SIM.lesson && SIM.lesson.unfail) return null;
   if (book.lastT != null && EX.t - book.lastT < TRAPS.freeGap) return null;
   if (!book.dice) book.dice = freeTrapDice(MAP.seed || 0);
   if (book.dice() >= TRAPS.free) return null;
@@ -715,6 +728,7 @@ function junctionWaitReason(n) {
   return null;
 }
 function trapWatch(dt) {
+  if (SIM.lesson && SIM.lesson.unfail) return;
   const T = EX.trap;
   const P = EX.P;
   if (!T) return;
@@ -1390,14 +1404,24 @@ function slowCheck(dt, lim, k, abz) {
   EX.slowW = slowWindow();
   EX.slowWhy = {};
 }
-export function kerbChecks() {
+export function kerbChecks(dt = 1 / 60) {
   const P = EX.P;
   const r = kerbState(P, EX.task && EX.task.corner ? EX.task.I.n : null);
   const w = r.worst;
+  const relSide = w.side ? (P.dir === 1 ? -w.side : w.side) : 1;
+  EX.kerbSide = relSide;
   EX.kerbIn = driveEntry(P, r, EX.kerbIn);
   const entering = w.kind === 'drive' && EX.kerbIn === w.k;
   EX.kerbGap = entering || w.kind === 'none' ? null : -(w.overlap + P.wid / 2 - TYRE.side);
-  if (P.v <= 0.5 || w.overlap <= TYRE.touch) return;
+  if (P.v <= 0.5 || w.overlap <= TYRE.touch) {
+    tm('kerbBrush', false, dt);
+    if (w.overlap < -0.15) {
+      EX.kerbClearT = (EX.kerbClearT || 0) + dt;
+      if (EX.kerbClearT >= 0.8) EX.kerbHit = false;
+    } else EX.kerbClearT = 0;
+    return;
+  }
+  EX.kerbClearT = 0;
   const paved = w.kind !== 'edge';
   if (entering) {
     if (P.v > ms(10))
@@ -1411,7 +1435,8 @@ export function kerbChecks() {
       );
     return;
   }
-  if (w.overlap > TYRE.over && w.kind === 'high')
+  if (w.overlap > TYRE.over && w.kind === 'high') {
+    EX.kerbHit = true;
     exFault(
       'kerb',
       3,
@@ -1420,7 +1445,8 @@ export function kerbChecks() {
       'Drove over the high kerb onto the pavement',
       8,
     );
-  else if (w.overlap > TYRE.over && paved)
+  } else if (w.overlap > TYRE.over && paved) {
+    EX.kerbHit = true;
     exFault(
       'kerbRamp',
       2,
@@ -1429,17 +1455,24 @@ export function kerbChecks() {
       'Drove onto the pavement where the kerb is lowered',
       8,
     );
-  else if (w.overlap > TYRE.over)
+  } else if (w.overlap > TYRE.over) {
+    EX.kerbHit = true;
     exFault('kerb', 2, 'FP', 'Überfahren der Fahrbahnbegrenzung', 'Drove over the edge of the road', 8);
-  else
+  } else {
+    if (w.overlap <= 0.1 && tm('kerbBrush', true, dt) < 0.12) return;
+    if (EX.kerbHit && EX.cool.kerbTouch != null) return;
+    EX.kerbHit = true;
+    const deEdge = relSide < 0 ? 'linken' : 'rechten';
+    const enEdge = relSide < 0 ? 'left-hand' : 'right-hand';
     exFault(
       'kerbTouch',
       1,
       'FP',
-      paved ? 'Bordstein berührt (zu dicht am rechten Fahrbahnrand)' : 'Fahrbahnbegrenzung berührt',
-      paved ? 'Touched the kerb (too close to the right-hand edge)' : 'Touched the edge of the road',
-      8,
+      paved ? 'Bordstein berührt (zu dicht am ' + deEdge + ' Fahrbahnrand)' : 'Fahrbahnbegrenzung berührt',
+      paved ? 'Touched the kerb (too close to the ' + enEdge + ' edge)' : 'Touched the edge of the road',
+      12,
     );
+  }
 }
 export function roadChecks(dt) {
   const P = EX.P;
@@ -1451,7 +1484,7 @@ export function roadChecks(dt) {
   EX.wasBay = EX.inBay;
   EX.inBay = !!bay && far > -0.9;
   if (P.jx) {
-    kerbChecks();
+    kerbChecks(dt);
     return;
   }
   if (far > (bay ? 2.8 : offRoadMargin(e, loc)) && !onYard(P.x, P.z)) {
@@ -1459,7 +1492,7 @@ export function roadChecks(dt) {
     return;
   }
   if (bay) EX.kerbGap = null;
-  else kerbChecks();
+  else kerbChecks(dt);
   const ownLanes = e.lanes && e.lanes[P.dir];
   if (!ownLanes || ownLanes.length < 2 || P.inTL || (EX.task && EX.task.corner)) EX.lnPrev = null;
   else if (P.fwd >= 0.97) {
@@ -1755,8 +1788,205 @@ function specialChecks(dt) {
       exCrash('train', 'Zusammenstoß mit einem Zug', 'Hit by a train');
   } else EX.prevRs = null;
 }
-function followCheck(dt) {
+export const BIKE_GAP = { town: 1.5, rural: 2, lane: 0.7 };
+export const outOfTown = (e) => !!e && e.kind === 'land';
+export const bikeGapNeed = (e, w) => (!w.carLane ? BIKE_GAP.lane : outOfTown(e) ? BIKE_GAP.rural : BIKE_GAP.town);
+function bikePass(P, w, dy) {
+  const gap = Math.abs(dy) - ((P.wid || 1.8) + (w.wid || 0.6)) / 2;
+  if (gap >= bikeGapNeed(P.e, w)) return;
+  const rural = outOfTown(P.e);
+  exFault(
+    'bikegap',
+    2,
+    'FP',
+    rural
+      ? 'Unterschreitung des Sicherheitsabstands zur Seite beim Überholen eines Radfahrers (außerorts mindestens 2 m, § 5 Abs. 4 StVO)'
+      : 'Unterschreitung des Sicherheitsabstands zur Seite beim Überholen eines Radfahrers (innerorts mindestens 1,5 m, § 5 Abs. 4 StVO)',
+    rural
+      ? 'Passed a cyclist too closely (at least 2 m needed outside town)'
+      : 'Passed a cyclist too closely (at least 1.5 m needed in town)',
+    8,
+  );
+}
+export function ruleHint(de, en) {
+  EX.ruleHint = { t: EX.t, text: de + ' · ' + en };
+}
+export const RULE_HINT_S = 5;
+function cyclistAhead(P, reach) {
+  const ch = Math.cos(P.h);
+  const sh = Math.sin(P.h);
+  for (const w of TR.veh) {
+    if (w.type !== 'bike' || !w.carLane || Math.cos(w.h - P.h) < 0.6) continue;
+    const dx = (w.x - P.x) * ch + (w.z - P.z) * sh;
+    const dy = -(w.x - P.x) * sh + (w.z - P.z) * ch;
+    if (dx > 0 && dx < reach && dy > -0.8 && dy < 2.6) return w;
+  }
+  return null;
+}
+export const BIKE_LOOK = { into: 0.5, hold: 0.4, out: 0.7, ahead: 25, junction: 25, settle: 3, calm: 1.5 };
+function bikeLookFault(side, from, de, en) {
+  const mir = mirrorOk(side, from);
+  const sh = shJudge(side, from, EX.t + LOOK_WIN.shAfter);
+  if (mir && !sh) return null;
+  const sd = side < 0 ? 'links' : 'rechts';
+  const se = side < 0 ? 'left' : 'right';
+  const miss = [!mir && ['Spiegel', 'mirror'], sh && ['Schulterblick nach ' + sd, se + ' shoulder check']].filter(
+    Boolean,
+  );
+  const tx = shText(sh);
+  return exFault(
+    side < 0 ? 'bikeout' : 'bikecross',
+    1,
+    'VB',
+    de + ' (' + miss.map((m) => m[0]).join(' und ') + ')' + tx[0],
+    'No ' + miss.map((m) => m[1]).join(' or ') + ' ' + en + tx[1],
+    10,
+  );
+}
+export function bikeLookCheck(dt) {
   const P = EX.P;
+  const e = P.e;
+  const loc = P.loc;
+  const quiet =
+    !e ||
+    !loc ||
+    P.jx ||
+    !EX.started ||
+    !!EX.task ||
+    !!TR.siren ||
+    (P.apNode && P.apDist < BIKE_LOOK.junction) ||
+    EX.t - EX.stillT < BIKE_LOOK.settle ||
+    EX.t - EX.turnExitT < BIKE_LOOK.settle;
+  const settled = (from) => from - EX.stillT > BIKE_LOOK.settle && from - EX.turnExitT > BIKE_LOOK.settle;
+  if (e && e.bike && !quiet) {
+    const fromStart = P.dir === 0 ? loc.s - e.trimA : e.len - e.trimB - loc.s;
+    const edge = e.hw - e.bike;
+    const right = P.lat + (P.wid || 1.8) / 2;
+    const deep = right > edge + BIKE_LOOK.into && fromStart > 10 && P.v > 1;
+    if (deep && !EX.bikeIn) EX.bikeIn = { from: latStart(1), done: !settled(latStart(1)) };
+    if (EX.bikeIn && !EX.bikeIn.done && tm('bikecross', deep, dt) > BIKE_LOOK.hold) {
+      EX.bikeIn.done = true;
+      bikeLookFault(
+        1,
+        EX.bikeIn.from,
+        'Unzureichende Verkehrsbeobachtung vor dem Befahren des Radfahrstreifens',
+        'before moving onto the cycle lane',
+      );
+    }
+    if (right < edge) EX.bikeIn = null;
+  } else {
+    const onLane = !!e && !!e.bike && P.lat + (P.wid || 1.8) / 2 > e.hw - e.bike;
+    EX.bikeIn = onLane ? { from: EX.t, done: true } : null;
+    tm('bikecross', false, dt);
+  }
+  const lanes = e && e.lanes && e.lanes[P.dir];
+  const nw = e && e.narrow;
+  const inNw = !!nw && !!loc && loc.s > nw.s0 - 16 && loc.s < nw.s1 + 16;
+  if (quiet || e.oneway || (lanes && lanes.length > 1) || inNw || P.v < 2) {
+    EX.bikeOut = null;
+    return;
+  }
+  const lat = P.lat - (e.mid ? (P.dir === 0 ? e.mid : -e.mid) : 0);
+  const laneMid = ((e.cs || 0) / 2 + e.hw - (e.bike || 0)) / 2;
+  const movingL = latStart(-1) < EX.t;
+  const B = EX.bikeOut;
+  if (!B) {
+    if (movingL) EX.bikeOut = { lat0: lat, from: latStart(-1), moveT: EX.t, done: !settled(latStart(-1)) };
+    return;
+  }
+  if (movingL) B.moveT = EX.t;
+  if (lat > B.lat0 + 0.2 || EX.t - B.moveT > (B.done ? BIKE_LOOK.settle : BIKE_LOOK.calm)) {
+    EX.bikeOut = null;
+    return;
+  }
+  if (!B.done && B.lat0 - lat > BIKE_LOOK.out && lat < laneMid - 0.4 && cyclistAhead(P, BIKE_LOOK.ahead)) {
+    B.done = true;
+    bikeLookFault(
+      -1,
+      B.from,
+      'Unzureichende Verkehrsbeobachtung vor dem Ausscheren zum Überholen eines Radfahrers',
+      'before pulling out to pass a cyclist',
+    );
+  }
+}
+function bikeHint(P) {
+  if (EX.task || P.jx) return;
+  const w = cyclistAhead(P, 30);
+  if (!w || P.v < w.v + 1) return;
+  if (outOfTown(P.e))
+    ruleHint(
+      'Radfahrer: Spiegel, Schulterblick links, außerorts mindestens 2 m Abstand – sonst dahinter bleiben',
+      'Cyclist: mirror, left shoulder check, at least 2 m clearance outside town – or stay behind',
+    );
+  else
+    ruleHint(
+      'Radfahrer: Spiegel, Schulterblick links, innerorts mindestens 1,5 m Abstand – sonst dahinter bleiben',
+      'Cyclist: mirror, left shoulder check, at least 1.5 m clearance in town – or stay behind',
+    );
+}
+export const PRIO_YIELD = { v: 0.8, wait: 3, near: 0, far: 18, arm: 2, hint: 1.5, cars: 30, ahead: 25, restart: 5 };
+export function prioWaitReason(n) {
+  const P = EX.P;
+  const r = junctionWaitReason(n);
+  if (r) return r;
+  if (vulnerableNear(25)) return 'vulnerable';
+  if (TR.siren) return 'siren';
+  if (jamAt(n)) return 'jam';
+  if (EX.trap && MAP.nodes[EX.trap.node] === n) return 'trap';
+  if (P.stalled || EX.t - (EX.stallT ?? -99) < PRIO_YIELD.restart) return 'stalled';
+  const e = P.e;
+  if (e && e.rail != null && (railClosed() > 0 || (TR.train && TR.train.on))) return 'rail';
+  const nw = e && e.narrow;
+  if (nw && P.loc && P.loc.s > nw.s0 - 16 && P.loc.s < nw.s1 + 16) return 'narrow';
+  if ((EX.ballEv && !EX.ballEv.done) || (EX.doorEv && !EX.doorEv.done) || (EX.pullEv && !EX.pullEv.done))
+    return 'hazard';
+  const ch = Math.cos(P.h);
+  const sh = Math.sin(P.h);
+  for (const W of TR.veh) {
+    if (W === P || W.isPlayer) continue;
+    if (W.jn === n) return 'junction';
+    const dx = (W.x - P.x) * ch + (W.z - P.z) * sh;
+    const queued = W.e === e && W.idx === P.dir && !W.conn && dx < 0;
+    if (queued) continue;
+    if (W.apNode === n && W.apDist < PRIO_YIELD.cars) return 'approach';
+    if (dx > -2 && hyp(W.x - P.x, W.z - P.z) < PRIO_YIELD.ahead) return 'near';
+  }
+  return null;
+}
+export function prioYieldCheck(dt) {
+  const P = EX.P;
+  const n = !P.jx && P.e ? P.apNode : null;
+  const own =
+    !!n &&
+    n.type === 'prio' &&
+    n.prio.includes(P.e.id) &&
+    !n.stop.includes(P.e.id) &&
+    P.apDist >= PRIO_YIELD.near &&
+    P.apDist < PRIO_YIELD.far + 30;
+  if (!own || EX.task || !EX.started) {
+    EX.prioArm = null;
+    tm('prioyield', false, dt);
+    return;
+  }
+  if (P.v > PRIO_YIELD.arm) EX.prioArm = n;
+  const waiting = EX.prioArm === n && P.v < PRIO_YIELD.v && P.apDist < PRIO_YIELD.far;
+  const t = tm('prioyield', waiting && !prioWaitReason(n), dt);
+  if (t > PRIO_YIELD.hint) ruleHint('Sie haben Vorfahrt – zügig weiterfahren', 'You have right of way – drive on');
+  if (t > PRIO_YIELD.wait) {
+    EX.prioArm = null;
+    exFault(
+      'prioyield',
+      1,
+      'VB',
+      'Vorfahrt ohne Grund aufgegeben (an der Vorfahrtstraße ohne erkennbaren Grund angehalten)',
+      'Gave up priority without a reason (stopped on the priority road with nothing to wait for)',
+      30,
+    );
+  }
+}
+export function followCheck(dt) {
+  const P = EX.P;
+  bikeHint(P);
   const ch = Math.cos(P.h);
   const sh = Math.sin(P.h);
   let best = null;
@@ -1766,15 +1996,7 @@ function followCheck(dt) {
     if (dx <= 0 || dx > 90) return;
     const dy = -(w.x - P.x) * sh + (w.z - P.z) * ch;
     if (w.type === 'bike') {
-      if (dx < 4 && P.v > w.v + 1.5 && Math.abs(dy) - 1.2 < (w.carLane ? 1.15 : 0.7) && Math.cos(w.h - P.h) > 0.6)
-        exFault(
-          'bikegap',
-          2,
-          'FP',
-          'Unterschreitung des Sicherheitsabstands zur Seite beim Überholen eines Radfahrers (innerorts mindestens 1,5 m)',
-          'Passed a cyclist too closely (at least 1.5 m needed)',
-          8,
-        );
+      if (dx < 4 && P.v > w.v + 1.5 && Math.cos(w.h - P.h) > 0.6) bikePass(P, w, dy);
       return;
     }
     if (Math.abs(dy) > 1.3 || Math.cos(w.h - P.h) < 0.6) return;
@@ -2708,8 +2930,19 @@ function scenarioStep(dt) {
   const D = EX.doorEv;
   if (D) {
     const c = D.c;
-    const open = EX.t - D.t0 < D.hold;
-    c.door = open ? Math.min(1, (c.door || 0) + dt / 0.9) : Math.max(0, (c.door || 0) - dt / 0.7);
+    const warn = D.warn || 0;
+    const elapsed = EX.t - D.t0;
+    const opening = elapsed >= warn && elapsed < warn + D.hold;
+    if (elapsed < warn) {
+      c.brake = true;
+      c.door = Math.min(0.14, (c.door || 0) + dt * 0.25);
+    } else if (opening) {
+      c.brake = true;
+      c.door = Math.min(1, (c.door || 0) + dt / 0.9);
+    } else {
+      c.brake = false;
+      c.door = Math.max(0, (c.door || 0) - dt / 0.7);
+    }
     const q = doorTip(c);
     const r = relPos(q);
     if (!D.done && c.door > 0.3) {
@@ -2736,7 +2969,8 @@ function scenarioStep(dt) {
       }
       D.prevDx = r.dx;
     }
-    if (!open && c.door <= 0) {
+    if (!opening && elapsed >= warn && c.door <= 0) {
+      c.brake = false;
       if (!D.done)
         exPraise(
           'doorok',
@@ -2795,6 +3029,7 @@ function scenarioStep(dt) {
   if (P.manual) {
     if (P.stallN > EX.stallSeen) {
       EX.stallSeen = P.stallN;
+      EX.stallT = EX.t;
       exFault('stall', 1, 'FB', 'Motor abgewürgt', 'Stalled the engine', 15);
     }
     if (tm('hirev', P.rpm > 4300 && P.clEng > 0.9, dt) > 5)
@@ -2834,8 +3069,10 @@ function scenarioEvents() {
   ) {
     if (spawnSiren(P)) EX.sirDone = true;
   }
+  const hazardQuiet = EX.t >= (EX.hazardCoolT || 0);
   if (
     !EX.pullEv &&
+    hazardQuiet &&
     EX.t > EX.puT &&
     e.sw &&
     !e.bike &&
@@ -2843,11 +3080,12 @@ function scenarioEvents() {
     !e.bikeStreet &&
     P.v > 4.5 &&
     P.apDist > 65 &&
-    (!EX.lastExit || EX.t - EX.lastExit.t > 4)
+    (!EX.lastExit || EX.t - EX.lastExit.t > 8)
   ) {
     const v = spawnPullOut(P);
     if (v) {
       EX.pullEv = { v, t0: EX.t };
+      EX.hazardCoolT = EX.t + 110;
       EX.seen.pullout = true;
     }
   }
@@ -2862,31 +3100,38 @@ function scenarioEvents() {
       }
     }
   }
+  const doorCap = EX.mode === 'exam' ? 1 : 2;
   if (
     !EX.doorEv &&
+    (EX.doorN || 0) < doorCap &&
+    EX.t >= (EX.hazardCoolT || 0) &&
     EX.t > (EX.doorT || 1e9) &&
     e.sw &&
     !e.narrow &&
     !e.bikeStreet &&
     !e.oneway &&
     P.v > 4 &&
-    P.apDist > 45 &&
+    P.apDist > 52 &&
     (!EX.pullEv || EX.pullEv.done) &&
-    (!EX.lastExit || EX.t - EX.lastExit.t > 4)
+    (!EX.lastExit || EX.t - EX.lastExit.t > 8)
   ) {
     const ch = Math.cos(P.h);
     const sh = Math.sin(P.h);
+    const dLo = clamp(P.v * 3.1, 26, 40);
+    const dHi = clamp(P.v * 4.4, 38, 56);
     let best = null;
     for (const c of TR.parked)
       if (c.type === 'car' && !c.bay && !c.van && Math.cos(c.h - P.h) > 0.95) {
         const dx = (c.x - P.x) * ch + (c.z - P.z) * sh;
         const dy = -(c.x - P.x) * sh + (c.z - P.z) * ch;
-        if (dx > 24 && dx < 36 && dy > 1.8 && dy < 4.5 && (!best || dx < best.dx)) best = { c, dx };
+        if (dx > dLo && dx < dHi && dy > 1.8 && dy < 4.5 && (!best || dx < best.dx)) best = { c, dx };
       }
     if (best) {
-      EX.doorEv = { c: best.c, t0: EX.t, hold: rand(5, 7) };
+      EX.doorEv = { c: best.c, t0: EX.t, warn: 1.1, hold: rand(5, 7) };
+      EX.doorN = (EX.doorN || 0) + 1;
+      EX.hazardCoolT = EX.t + 120;
       EX.seen.door = true;
-      EX.doorT = EX.t + rand(150, 260);
+      EX.doorT = EX.t + rand(280, 420);
     }
   }
   if (e.bikeStreet && EX.bsEdge !== e) {
@@ -2950,9 +3195,11 @@ function randomEvents() {
   const P = EX.P;
   const e = P.e;
   if (!e || P.jx || EX.task) return;
+  const childCap = EX.mode === 'exam' ? 1 : 2;
   if (
     e.zone &&
-    EX.childN < 2 &&
+    EX.childN < childCap &&
+    EX.t >= (EX.hazardCoolT || 0) &&
     EX.t > EX.childT &&
     P.v > 4.5 &&
     P.apDist > 48 &&
@@ -2966,10 +3213,14 @@ function randomEvents() {
       EX.seen.ball = true;
     } else spawnChild(P);
     EX.childN++;
-    EX.childT = EX.t + rand(100, 170);
+    EX.hazardCoolT = EX.t + 110;
+    EX.childT = EX.t + rand(160, 260);
   }
   const L = EX.lead;
+  const sbCap = EX.mode === 'exam' ? 1 : 2;
   if (
+    (EX.sbN || 0) < sbCap &&
+    EX.t >= (EX.hazardCoolT || 0) &&
     EX.t > EX.sbT &&
     L &&
     !L.ab &&
@@ -2985,7 +3236,9 @@ function randomEvents() {
     L.poly.len - L.s > 45
   ) {
     L.sb = 1.8;
-    EX.sbT = EX.t + rand(70, 130);
+    EX.sbN = (EX.sbN || 0) + 1;
+    EX.hazardCoolT = EX.t + 110;
+    EX.sbT = EX.t + rand(240, 360);
   }
 }
 function laneAdvice(st) {
@@ -3000,7 +3253,14 @@ function laneAdvice(st) {
   const window = laneWindow(P, c);
   if (!window) return false;
   if (window.late) {
-    const list = (n.connMap[e.id] || []).filter((q) => !q.far && !q.bike && !q.closed && window.fits(q));
+    const list = (n.connMap[e.id] || []).filter(
+      (q) =>
+        !q.far &&
+        !q.bike &&
+        !q.closed &&
+        window.fits(q) &&
+        (!MAP.info.city || !portalAhead({ e: q.out, dir: q.outIdx, es: q.outIdx ? q.out.len : 0, jx: null })),
+    );
     const lane = list.find((q) => q.turn === 'straight') || list[0];
     if (!lane) return false;
     followLaneInstead(n, lane);
@@ -3306,9 +3566,11 @@ export function exStep(dt, frame) {
   }
   if (abz == null) specialChecks(dt);
   followCheck(dt);
+  if (abz == null) bikeLookCheck(dt);
   speedCheck(dt, abz);
   rowCheck();
   jamCheck(dt);
+  if (abz == null) prioYieldCheck(dt);
   forcedBrakes();
   collisionCheck(frame);
   if (EX.crash) {

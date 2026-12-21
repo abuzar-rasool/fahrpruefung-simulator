@@ -188,6 +188,20 @@ export function kerbResist(P, node) {
   return push;
 }
 
+export function kerbDeflect(P, node) {
+  if (P.sv < 2.2 || P.gear === 'R') return 0;
+  const now = kerbState(P, node);
+  const w = now.worst;
+  if (w.kind !== 'high' || w.overlap <= TYRE.touch || w.overlap > 0.28 || w.s == null || !w.side) return 0;
+  const q = w.e.poly.at(w.s);
+  const heading = Math.atan2(q.dz, q.dx) + (P.dir ? Math.PI : 0);
+  const drift = wrapPi(P.h - heading);
+  const relSide = P.dir ? -w.side : w.side;
+  if (Math.abs(drift) > 0.28 || drift * relSide < -0.04) return 0;
+  const push = Math.min(1, (w.overlap - TYRE.touch) / 0.16);
+  return -relSide * (0.28 + 0.55 * push);
+}
+
 export function onPavement(loc) {
   return !!loc && !!loc.e.sw && loc.dist <= loc.e.hw + loc.e.sw + 0.3 + driveDepth(loc);
 }

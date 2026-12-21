@@ -112,7 +112,7 @@ const bootList = (name) => {
 
 for (const town of REAL_TOWNS)
   test(`${town.de} shows in the town picker with its picture and line, and on the loading screen with its name`, () => {
-    assert.ok(TOWN_LINES[town.id], 'add a line to TOWN_LINES in js/ui/seedui.js');
+    assert.ok(TOWN_LINES[town.id], 'add a line to PLACE_LINES in js/ui/places.js');
     assert.equal(TOWN_LINES[town.id].length, 2, 'German and English');
     assert.ok(
       existsSync(new URL('../../public/brand/town-' + town.id + '.jpg', import.meta.url)),
@@ -129,8 +129,17 @@ test('the loading screen names the same town styles as the game', () => {
     assert.ok(existsSync(new URL('../../public/brand/town-' + id + '.jpg', import.meta.url)), id);
 });
 
-test('the town menu shows only the whole city of Offenbach', () => {
-  assert.deepEqual(MENU_TOWNS, [CITY_PICK]);
+test('the town menu offers recommended places, a random town, and all town styles', () => {
+  assert.ok(MENU_TOWNS.includes(CITY_PICK));
+  assert.ok(MENU_TOWNS.includes('auto'));
+  assert.ok(MENU_TOWNS.includes('dorf'));
+  assert.ok(MENU_TOWNS.includes('alt'));
+  assert.ok(MENU_TOWNS.includes('hanau'));
+  assert.ok(MENU_TOWNS.includes('klein'));
+  assert.ok(MENU_TOWNS.includes('vorstadt'));
+  assert.ok(MENU_TOWNS.includes('offenbach'));
+  assert.equal(townNeedsBuild({ pick: 'frankfurt-city', ...built(CITY_PICK, 'vorstadt') }), true);
+  assert.equal(townNeedsBuild({ pick: 'frankfurt-city', ...built('frankfurt-city', 'vorstadt') }), false);
 });
 
 test('a plain address and a saved older choice both start in the whole city', () => {

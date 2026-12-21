@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CAR, P, WHEEL_MAX, playerReset, playerStep } from '../../js/sim/player.js';
+import { CAR, P, WHEEL_MAX, playerAction, playerReset, playerStep } from '../../js/sim/player.js';
 
 const DT = 1 / 60;
 const OPT = { trans: 'auto' };
@@ -436,10 +436,10 @@ test('holding W softens the pedal near the sign and keeps accelerating past it w
       assert.equal(P.brakeIn, 0);
     }
     assert.ok(kmh() >= speedLimit, 'stuck below ' + speedLimit);
-    if (speedLimit === 30 || speedLimit === 50) assert.ok(P.throttle < peak * 0.5);
+    if (speedLimit === 30 || speedLimit === 50) assert.ok(P.throttle < peak * 0.55);
     const atSign = kmh();
     drive(2, { gas: true }, opt);
-    assert.ok(kmh() > atSign + 1 && kmh() < atSign + 5, 'speed after passing ' + speedLimit + ' was ' + kmh());
+    assert.ok(kmh() > atSign + 0.8 && kmh() < atSign + 4.5, 'speed after passing ' + speedLimit + ' was ' + kmh());
     assert.equal(P.brakeIn, 0);
     const after = kmh();
     drive(1, {}, opt);
@@ -453,7 +453,7 @@ test('a lower posted limit changes pedal pressure smoothly and leaves braking to
   const pedal = P.throttle;
   const before = kmh();
   drive(DT, { gas: true }, { ...OPT, speedLimit: 30 });
-  assert.ok(P.throttle < pedal && P.throttle > pedal - 0.04);
+  assert.ok(P.throttle < pedal && P.throttle > pedal - 0.05);
   drive(1, { gas: true }, { ...OPT, speedLimit: 30 });
   assert.ok(kmh() > before && P.throttle > 0 && P.throttle < pedal);
   assert.equal(P.brakeIn, 0);
@@ -486,4 +486,104 @@ test('a normal key press brings in power smoothly and braking cuts drive promptl
   drive(3, { brake: true });
   assert.equal(P.v, 0);
   assert.ok(P.x > 14 && P.x < 16.5);
+});
+
+test('at forward walking pace releasing full lock centres the wheel within 1.8 s, while slow reverse keeps steering lock', () => {
+  car({ gear: 'D', v: 1 });
+  P.sv = 1;
+  P.wheel = WHEEL_MAX;
+  cruise(1.8, 1, {});
+  assert.equal(P.wheel, 0, `D still at ${P.wheel.toFixed(2)} rad`);
+  car({ gear: 'R', v: 0.5 });
+  P.sv = -0.5;
+  P.wheel = WHEEL_MAX;
+  cruise(1.0, -0.5, {});
+  assert.ok(P.wheel > WHEEL_MAX * 0.65, `reverse lock unwound too fast to ${P.wheel.toFixed(2)} rad`);
+});
+
+test('pressing the opposite steering key unwinds full lock back past centre faster than releasing alone', () => {
+  car({ v: 10 / 3.6 });
+  P.wheel = WHEEL_MAX;
+  cruise(1.2, 10 / 3.6, { left: true });
+  assert.ok(P.wheel <= 0.1, `wheel still ${P.wheel.toFixed(2)} rad`);
+  assert.ok(P.wheel > -3, `overshot to ${P.wheel.toFixed(2)} rad`);
+});
+
+test('keyboard braking to a stop in automatic engages auto-hold until gas, gear change, handbrake or manual', () => {
+  car({ v: 15 / 3.6 });
+  drive(2.5, { brake: true });
+  assert.equal(P.v, 0);
+  assert.equal(P.autoHold, true);
+  drive(3, {});
+  assert.equal(P.v, 0);
+  assert.equal(P.autoHold, true);
+  P.gear = 'R';
+  drive(0.1, {});
+  assert.equal(P.autoHold, false);
+  car({ v: 15 / 3.6 });
+  drive(2.5, { brake: true });
+  assert.equal(P.autoHold, true);
+  drive(1, { gas: true });
+  assert.equal(P.autoHold, false);
+  assert.ok(P.v > 0.5);
+  car({ v: 15 / 3.6 });
+  drive(2.5, { pad: { brake: 0.6 } });
+  assert.equal(P.autoHold, false);
+  car({ gear: 'R', v: 2 });
+  P.sv = -2;
+  drive(2, { brake: true });
+  assert.equal(P.v, 0);
+  assert.equal(P.autoHold, false);
+  car({ gear: 'D', v: 2 });
+  drive(2, { brake: true }, { ...OPT, inTask: true });
+  assert.equal(P.v, 0);
+  assert.equal(P.autoHold, false);
+});
+
+test('reverse automatic creep stays calmer than forward creep', () => {
+  car({ gear: 'D' });
+  drive(6);
+  const forward = kmh();
+  car({ gear: 'R' });
+  drive(6);
+  const reverse = kmh();
+  assert.ok(reverse > 2 && reverse < 5.5, `reverse creep ${reverse.toFixed(1)} km/h`);
+  assert.ok(reverse < forward, `reverse ${reverse.toFixed(1)} not calmer than forward ${forward.toFixed(1)}`);
+});
+
+test('an idle gamepad does not cancel keyboard corner throttle easing and kerb contact does not jump to full throttle', () => {
+  const idlePad = { steer: null, gas: null, brake: null, clutch: null, wheel: false, look: null };
+  car({ v: 6 });
+  drive(1.2, { gas: true, pad: idlePad }, { ...OPT, turnLoad: 3 });
+  const withIdlePad = P.throttle;
+  car({ v: 6 });
+  drive(1.2, { gas: true }, { ...OPT, turnLoad: 3 });
+  assert.equal(withIdlePad, P.throttle);
+  car({ v: 1 });
+  drive(0.8, { gas: true }, { ...OPT, speedLimit: 30, kerb: 0.3 });
+  assert.ok(P.throttle < 0.7, `kerb surge to ${P.throttle.toFixed(2)}`);
+});
+
+test('pressing gas in automatic releases the handbrake outside basic tasks, while idle handbrake still holds', () => {
+  car({ hand: true });
+  drive(0.5, { gas: true });
+  assert.equal(P.hand, false);
+  assert.ok(P.v > 0.2);
+  car({ hand: true });
+  drive(0.5, { gas: true }, { ...OPT, inTask: true });
+  assert.equal(P.hand, true);
+  assert.equal(P.v, 0);
+});
+
+test('optional cruise control holds the speed limit hands-free, yields to gas, and cancels on brake', () => {
+  car({ v: 30 / 3.6 });
+  playerAction('cruise');
+  assert.equal(P.cruise, true);
+  drive(4, {}, { ...OPT, speedLimit: 30 });
+  assert.ok(kmh() > 29 && kmh() < 31, `cruise drifted to ${kmh().toFixed(1)}`);
+  const beforeGas = kmh();
+  drive(1.5, { gas: true }, { ...OPT, speedLimit: 30 });
+  assert.ok(kmh() > beforeGas + 0.5, 'gas did not accelerate past cruise');
+  drive(0.2, { brake: true }, { ...OPT, speedLimit: 30 });
+  assert.equal(P.cruise, false);
 });

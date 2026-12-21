@@ -100,8 +100,16 @@ const TIPS = {
     'You may not drive on a cycle lane marked with a solid line.',
   ],
   bikegap: [
-    'Radfahrer innerorts mit mindestens 1,5 m Seitenabstand überholen. Reicht der Platz nicht, dahinter bleiben.',
-    'Pass cyclists in town with at least 1.5 m clearance. If there is no room, stay behind.',
+    'Radfahrer nur mit ausreichendem Seitenabstand überholen: innerorts mindestens 1,5 m, außerorts mindestens 2 m (§ 5 Abs. 4 StVO). Reicht der Platz nicht, dahinter bleiben – Warten ist kein Fehler.',
+    'Pass cyclists only with enough side clearance: at least 1.5 m in town and 2 m outside town. If there is no room, stay behind – waiting is never a fault.',
+  ],
+  bikecross: [
+    'Bevor du auf oder über den Radfahrstreifen fährst (z. B. zum Anhalten am Rand), erst in den Spiegel und dann über die rechte Schulter schauen. Radfahrer kommen oft schnell von hinten.',
+    'Before you move onto or across the cycle lane (for example to stop at the kerb), check the mirror and then look over your right shoulder. Cyclists often come up fast from behind.',
+  ],
+  bikeout: [
+    'Vor dem Ausscheren zum Überholen eines Radfahrers: Spiegel, Schulterblick links, dann erst nach links ziehen – mit ausreichendem Seitenabstand.',
+    'Before pulling out to pass a cyclist: mirror, left shoulder check, and only then move left – with enough side clearance.',
   ],
   follow: [
     'Faustregel: halber Tacho in Metern. Bei 50 km/h also 25 m, bei 100 km/h 50 m.',
@@ -283,6 +291,10 @@ const TIPS = {
   closed: [
     'Verkehrszeichen gehen vor Anweisungen des Prüfers. Schau vor jedem Abbiegen auf die Schilder: Zeichen 260 mit „Anlieger frei“ (in der Prüfung bist du kein Anlieger), Einfahrt verboten (267), Einbahnstraße (220), vorgeschriebene Fahrtrichtung (209/214) und Absperrungen. Fahre dann geradeaus oder in die erlaubte Richtung weiter – der Prüfer sagt dir den neuen Weg an.',
     "Traffic signs come before the examiner's directions. Check the signs before every turn: sign 260 with 'Anlieger frei' (residents only – in the test you are not a resident), no entry (267), one-way (220), compulsory direction (209/214) and barriers. Then go straight on or the allowed way – the examiner gives you the new route.",
+  ],
+  prioyield: [
+    'Mit Vorfahrt nicht ohne Grund anhalten: Wer sich auf der Vorfahrtstraße unnötig hinstellt, verunsichert den Querverkehr und behindert die Nachfolgenden. Halte nur an, wenn wirklich etwas im Weg ist – Fußgänger, Radfahrer, ein Fahrzeug in der Kreuzung oder Gegenverkehr beim Linksabbiegen.',
+    'Do not stop on the priority road without a reason: it confuses cross traffic and holds up the cars behind you. Only stop when something is really in the way – a pedestrian, a cyclist, a vehicle in the junction or oncoming traffic when you turn left.',
   ],
   trapstop: [
     'Lies die Schilder schon beim Heranfahren. Wenn die angesagte Richtung verboten ist, fahre ruhig geradeaus oder in die erlaubte Richtung weiter, statt in der Kreuzung stehen zu bleiben.',

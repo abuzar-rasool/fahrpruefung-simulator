@@ -24,6 +24,10 @@ function helpPrompt(s) {
     return side < 0
       ? key('ind', ['indL'], 'ind-l', 'Links blinken', 'Signal left', { side })
       : key('ind', ['indR'], 'ind-r', 'Rechts blinken', 'Signal right', { side });
+  if (s.lookTurn === 'left')
+    return key('look', ['shL'], 'shoulder-l', 'Schulterblick links', 'Look left', { side: -1 });
+  if (s.lookTurn === 'right')
+    return key('look', ['shR'], 'shoulder-r', 'Schulterblick rechts', 'Look right', { side: 1 });
   const env = s.env || {};
   if ((env.dark || env.rain || env.fog) && !s.lights && s.t > 3)
     return key('lights', ['lights'], 'tt-lights', 'Licht an', 'Lights on');
@@ -49,6 +53,7 @@ export function promptDone(prompt, s) {
   if (prompt.id === 'hand') return !s.hand;
   if (prompt.id === 'first') return s.mg !== 0;
   if (prompt.id === 'ind') return Math.sign(s.ind) === prompt.side;
+  if (prompt.id === 'look') return !s.lookTurn;
   if (prompt.id === 'lights') return !!s.lights;
   if (prompt.id === 'wiper') return !!s.wiper;
   if (prompt.id === 'parkhand') return !!s.hand;

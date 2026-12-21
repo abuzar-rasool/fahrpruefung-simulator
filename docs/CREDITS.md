@@ -6,7 +6,7 @@ The following additional assets are bundled locally.
 ## Offenbach street detail
 
 - Six adult characters and their walk and idle animations from [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9), copyright 2020 Microsoft, MIT.
-  The licence ships in `licenses/Microsoft-Rocketbox.txt`. Retargeted, converted and compressed by `tools/build_rocketbox.py`.
+  The licence ships in `public/licenses/Microsoft-Rocketbox.txt`. Retargeted, converted and compressed by `tools/build_rocketbox.py`.
 
 - [Maya](https://www.innerscene.com/tools/library/3d-parts/relaxed-walk-maya-3d-person-animated-2c6669a2) and
   [Sam](https://www.innerscene.com/tools/library/3d-parts/relaxed-walk-sam-3d-person-animated-732f1206)
@@ -27,7 +27,7 @@ The following additional assets are bundled locally.
 
 | Component | Licence | Where |
 |---|---|---|
-| three.js and its GLTFLoader (npm package `three`, bundled by Vite) | MIT, © 2010-present three.js authors | https://threejs.org |
+| three.js and its GLTFLoader (npm package `three`, bundled by Vite; full notice in `public/licenses/three.txt`) | MIT, © 2010-present three.js authors | https://threejs.org |
 | MediaPipe Tasks Vision 0.10.14 and the Face Landmarker model (head tracking, loaded only when the camera is switched on) | Apache 2.0, © Google | https://ai.google.dev/edge/mediapipe |
 
 ## Real town maps (`js/data/towns.js`)
@@ -87,9 +87,6 @@ Licence facts as checked on 6 December 2026 (terms "Last updated: 09 October 202
   Game; an Indie Game has made under $500,000 since release, from a developer whose game revenue was under
   $1,000,000 in its last financial year. If the game stops qualifying, there are 60 days to move to a plan that
   allows Studio Games. https://elevenlabs.io/eleven-music-model-specific-terms
-- To check before release: whether serving these files from a public repository or as separately fetchable files
-  counts as "isolated audio files", and whether the Creator plan's individual-use rule fits how the game is
-  published.
 
 | File | Length | Model | Settings | Prompt | Processing |
 |---|---|---|---|---|---|
@@ -112,9 +109,8 @@ is recorded; there is no system-voice fallback, so a sentence without a recordin
 checks that none is missing).
 
 - German: `de_DE-thorsten-high` (Thorsten-Voice dataset, CC0).
-- English: `en_GB-alan-medium` (Alan Pope's voice from the Mycroft mimic3 voices, fine-tuned from `en_US-lessac`).
-  **Check the licence of this voice before commercial use** (dataset:
-  https://github.com/MycroftAI/mimic3-voices/tree/master/voices/en_UK/apope_low).
+- English: `en_GB-alan-medium` (Alan Pope's voice from the Mycroft mimic3 voices, fine-tuned from `en_US-lessac`;
+  dataset: https://github.com/MycroftAI/mimic3-voices/tree/master/voices/en_UK/apope_low).
 
 New sentences: add them to `tools/phrases.js` if they are built in code, then run
 `python tools/make_voices.py <folder with the two .onnx voices>`.
@@ -153,6 +149,9 @@ Additional Poly Haven sources used in the compressed WebP textures are all CC0.
 - [Kloofendal 48d Partly Cloudy Pure Sky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) by Greg Zaal and Jarod Guest, cropped to the upper hemisphere for the moving sky.
 - [Aerial Grass Rock](https://polyhaven.com/a/aerial_grass_rock) by Rob Tuytel for terrain.
 - [Comfy Cafe](https://polyhaven.com/a/comfy_cafe) and [Decor Shop](https://polyhaven.com/a/decor_shop) by Sergej Majboroda, plus [Cloudy Netted Nursery](https://polyhaven.com/a/cloudy_netted_nursery) by Dimitrios Savva and Jarod Guest, combined with Dresden Square in the shop panorama atlas.
+- Street and facade PBR textures (CC0, Poly Haven, fetched via `tools/fetch_cc0_assets.js`): `asphalt_02`, `road_damaged_clean`, `square_cobblestone`, `square_concrete_pavers`, `red_sandstone_wall`, `plastered_wall_02`, `roof_slates_02`, `leafy_grass`, `water_manhole_cover`.
+- Street 3D models (CC0, Poly Haven, packed as WebP GLBs via `tools/fetch_cc0_assets.js`): `utility_box_01` (`assets/street/utility-box.glb`), `outdoor_table_chair_set_01` (`assets/street/cafe-seating.glb`), `painted_wooden_bench` (`assets/street/park-bench.glb`).
+- Frankfurt am Main districts (`public/towns/frankfurt/v1/`, `public/towns/frankfurt-kalbach/v1/`, `public/towns/frankfurt-rebstock/v1/`): street network and land cover © OpenStreetMap contributors (ODbL 1.0), 3D building models LoD2 © HVBG Hessen (dl-de/zero-2.0, modified), municipal street trees from [Baumkataster Stadt Frankfurt am Main](https://offenedaten.frankfurt.de/dcat/dataset/de-he-frankfurtam-baumkataster_op.html) (dl-de/by-2-0, modified).
 
 ## README picture of the camera setup (`docs/images/head-tracking-setup.jpg`)
 

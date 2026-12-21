@@ -120,8 +120,8 @@ test('vehicle transforms are shared while brake and indicator channels recover a
   assert.equal(VR.lamp.count, 0);
   Object.assign(TR.parked[0], { ind: 1, brake: true });
   vehSync(2, eye);
-  assert.equal(VR.lamp.count, 4);
-  assert.equal(VR.lamp.instanceMatrix.updateRanges[0].count, 64);
+  assert.equal(VR.lamp.count, 6);
+  assert.equal(VR.lamp.instanceMatrix.updateRanges[0].count, 96);
   assert.ok(rig.tail.instanceColor.getX(0) > rig.tail.instanceColor.getX(1));
   for (const part of VR.list) {
     assert.equal(part.count, 2);

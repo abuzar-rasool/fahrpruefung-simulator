@@ -6,7 +6,7 @@ import { CAR, P, playerReset, playerStep } from '../../js/sim/player.js';
 import { EX } from '../../js/sim/examiner.js';
 import { SIM } from '../../js/core/state.js';
 import { TYRE } from '../../js/sim/kerb.js';
-import { makeLaneGuide, tyrePaths } from '../../js/render/lane-guide.js';
+import { makeLaneGuide, makeReverseGuide, reverseTyrePaths, tyrePaths } from '../../js/render/lane-guide.js';
 
 function paths(k, opts = {}) {
   const points = [];
@@ -194,4 +194,65 @@ test('WebGPU draws the same steering-dependent tyre geometry as WebGL', () => {
     SIM.help = previous.help;
     SIM.opt.laneGuide = previous.guide;
   }
+});
+
+test('tyre paths warm to caution colour near a kerb and stay calm when clear', () => {
+  const prevGap = EX.kerbGap;
+  try {
+    playerReset(0, 0, 0, 6);
+    SIM.mode = 'free';
+    SIM.help = true;
+    SIM.opt.laneGuide = true;
+    EX.t = 0;
+    const scene = new Scene();
+    const update = makeLaneGuide(scene);
+    const caution = scene.getObjectByName('practiceTyres').material.uniforms.caution;
+    EX.kerbGap = 0.8;
+    update(true);
+    assert.equal(caution.value, 0);
+    EX.kerbGap = 0.1;
+    for (let i = 1; i <= 30; i++) {
+      EX.t = i / 60;
+      update(true);
+    }
+    assert.ok(caution.value > 0.7, `caution ${caution.value.toFixed(2)}`);
+    SIM.mode = 'exam';
+    SIM.help = false;
+    SIM.opt.examTyrePaths = true;
+    for (let i = 31; i <= 90; i++) {
+      EX.t = i / 60;
+      update(true);
+    }
+    assert.ok(caution.value < 0.05, `exam caution stayed ${caution.value.toFixed(2)}`);
+  } finally {
+    EX.kerbGap = prevGap;
+    SIM.mode = 'free';
+    SIM.help = true;
+  }
+});
+
+test('reverse tyre guide projects behind the rear axle in reverse on layer 0 and hides in forward gear', () => {
+  const pts = [];
+  reverseTyrePaths({ x: 0, z: 0, h: 0, gear: 'R', v: 0, sv: 0, steeringCurvature: 0.12 }, (i, x, z) =>
+    pts.push({ x, z }),
+  );
+  assert.ok(pts.length > 10);
+  assert.equal(pts[0].x, -CAR.cRear);
+  assert.ok(pts.at(-1).x < -CAR.cRear - 3);
+  assert.ok(pts.at(-1).z > 0.3, 'turning right in reverse curves the rear to the right');
+  const scene = new Scene();
+  const update = makeReverseGuide(scene);
+  const mesh = scene.getObjectByName('reverseTyres');
+  assert.equal(mesh.layers.mask, 1);
+  playerReset(0, 0, 0, 0);
+  SIM.mode = 'free';
+  SIM.help = true;
+  SIM.opt.laneGuide = true;
+  P.gear = 'D';
+  update(true);
+  assert.equal(mesh.visible, false);
+  P.gear = 'R';
+  update(true);
+  assert.equal(mesh.visible, true);
+  P.gear = 'D';
 });

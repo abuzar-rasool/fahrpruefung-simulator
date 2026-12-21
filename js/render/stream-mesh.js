@@ -12,13 +12,13 @@ const LANE_W = { zone: 2.75, town: 3.0, main: 3.25, land: 3.5, ramp: 4.5, motorw
 const WALK_W = { zone: 2.0, town: 2.0, main: 2.2 };
 const SURFACE = { zone: 'zone', town: 'asph', main: 'asph', land: 'asph', ramp: 'ab', motorway: 'ab' };
 export const ROAD_COLOURS = {
-  asph: 0x4a4d53,
-  zone: 0x595c62,
-  ab: 0x42454a,
-  walk: 0xb4b0a8,
-  kerb: 0xd4d0c7,
-  kerbV: 0xa9a59c,
-  white: 0xf0f0ee,
+  asph: 0x45484e,
+  zone: 0x52555b,
+  ab: 0x3e4147,
+  walk: 0xa6a29a,
+  kerb: 0x9b9790,
+  kerbV: 0x7b7871,
+  white: 0xe9e8e3,
 };
 
 const hyp = Math.hypot;
@@ -522,7 +522,12 @@ export function meshTile(job) {
   for (const k of LOD2_KINDS) {
     const g = G[k];
     if (!g.n) continue;
-    if (detail) meshes.push({ mat: k, shadow: k !== 'wire', ...pack(g, ox, oz, { seed: !!GLOW_KINDS[k] }) });
+    if (detail)
+      meshes.push({
+        mat: k,
+        shadow: k !== 'wire' && k !== 'plain' && k !== 'shop',
+        ...pack(g, ox, oz, { seed: !!GLOW_KINDS[k] }),
+      });
   }
   if (detail && sign.n) {
     if (labels.length) for (let v = 1; v < sign.uv.length; v += 2) sign.uv[v] = 1 - sign.uv[v] / labels.length;

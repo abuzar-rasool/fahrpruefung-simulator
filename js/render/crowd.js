@@ -7,6 +7,18 @@ let pool;
 export const residents = ['leon', 'sara', 'paul', 'nina', 'jonas', 'lara'];
 export const costumes = ['maya', 'sam', 'casual-walker', 'dog-walker', 'hiker', 'road-worker', ...residents];
 
+export function pickPedestrianStyle(id) {
+  const bucket = (Math.imul(id | 0, 2654435761) >>> 0) % 100;
+  if (bucket < 25) return 6;
+  if (bucket < 50) return 7;
+  if (bucket < 70) return 8;
+  if (bucket < 84) return 9;
+  if (bucket < 93) return 1;
+  if (bucket < 97) return 11;
+  if (bucket < 99) return 0;
+  return 10;
+}
+
 export function loadCrowd(scene, patch, studio = false) {
   const cloth = fabrics();
   const group = new Group();
@@ -123,7 +135,7 @@ export function crowdEnd() {
 }
 
 export function drawAdult(v, y, time, distanceSquared = 0) {
-  const style = v.costume ?? (v.id % 11 === 0 ? v.id % 2 : 6 + (v.id % residents.length));
+  const style = v.costume ?? pickPedestrianStyle(v.id);
   const model = pool?.[style];
   if (!model) return false;
   const index = model.active++;

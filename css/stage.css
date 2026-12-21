@@ -959,22 +959,92 @@ html:not(.boot-quick) #boot .quickOnly {
   color: var(--dim);
 }
 
+.townBar {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  margin-top: 14px;
+  animation: enter 700ms 180ms var(--ease) both;
+}
 .townLine {
   display: flex;
   align-items: center;
   gap: 12px;
-  width: 100%;
-  margin-top: 14px;
+  flex: 1;
+  min-width: 0;
   padding: 8px 14px 8px 8px;
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   background: rgba(12, 18, 27, 0.6);
   color: var(--ink);
   text-align: left;
-  animation: enter 700ms 180ms var(--ease) both;
   transition:
     border-color var(--t-fast) var(--ease),
     background-color var(--t-fast) var(--ease);
+}
+.townRnd {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: rgba(12, 18, 27, 0.6);
+  color: var(--dim);
+  font-size: 13.5px;
+  font-weight: 600;
+  transition:
+    border-color var(--t-fast) var(--ease),
+    background-color var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease);
+}
+.townRnd svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.townRnd:is(:hover, :focus-visible) {
+  border-color: var(--line-hi);
+  background: rgba(18, 25, 35, 0.9);
+  color: var(--ink);
+}
+.townRnd[aria-pressed='true'] {
+  border-color: var(--brand);
+  color: var(--brand);
+  background: rgba(18, 28, 42, 0.92);
+}
+#menu .mode:not(.cont) small {
+  max-height: 3.2em;
+  opacity: 0.9;
+  margin-top: 2px;
+}
+.mTags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.mTags:empty {
+  display: none;
+}
+.mTags i {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  background: rgba(142, 197, 255, 0.14);
+  color: var(--brand);
+}
+.stage .mode.cont .mTags i {
+  background: rgba(4, 18, 31, 0.14);
+  color: var(--brand-ink);
 }
 .townLine:is(:hover, :focus-visible) {
   border-color: var(--line-hi);
@@ -1025,8 +1095,12 @@ html:not(.boot-quick) #boot .quickOnly {
 .townGrid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  align-items: start;
   gap: 12px;
-  animation: enter 600ms 160ms var(--ease) both;
+  max-height: calc(100vh - 150px);
+  overflow-y: auto;
+  padding: 2px 6px 10px 2px;
+  animation: enter 220ms 0ms var(--ease) both;
 }
 .townCard {
   display: flex;
@@ -1047,11 +1121,83 @@ html:not(.boot-quick) #boot .quickOnly {
   border-color: var(--line-hi);
   transform: translateY(-2px);
 }
-.townCard[aria-checked='true'] {
+.townCard[aria-checked='true'],
+.townCard[data-checked='true'] {
   border-color: var(--brand);
   box-shadow:
     0 0 0 1px var(--brand),
     0 14px 34px -14px var(--brand-glow);
+}
+.townCard.grouped {
+  padding: 0;
+}
+.townCardHit {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  flex: 1;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.townCardAreas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 12px 12px;
+}
+.townAreaBtn {
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: rgba(18, 25, 35, 0.78);
+  color: var(--dim);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    border-color var(--t-fast) var(--ease),
+    background-color var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease);
+}
+.townAreaBtn:is(:hover, :focus-visible) {
+  border-color: var(--line-hi);
+  color: var(--ink);
+}
+.townAreaBtn[aria-checked='true'] {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: var(--brand-ink);
+}
+.townAreas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: rgba(12, 18, 27, 0.56);
+  animation: enter 240ms var(--ease) both;
+}
+.townAreas[hidden] {
+  display: none;
+}
+.townAreasLbl {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--brand);
+}
+.townAreasPills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 .townPic {
   display: block;
@@ -1078,6 +1224,23 @@ html:not(.boot-quick) #boot .quickOnly {
   display: block;
   padding: 10px 14px 12px;
 }
+.townBadge {
+  display: inline-block;
+  margin-bottom: 5px;
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  background: rgba(142, 197, 255, 0.16);
+  color: var(--brand);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.townCard[aria-checked='true'] .townBadge,
+.townCard[data-checked='true'] .townBadge {
+  background: var(--brand);
+  color: var(--brand-ink);
+}
 .townTxt b {
   display: block;
   font-family: var(--display);
@@ -1091,19 +1254,85 @@ html:not(.boot-quick) #boot .quickOnly {
   line-height: 1.35;
   color: var(--dim);
 }
+.townCard.wide {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  align-items: center;
+}
+.townCard.wide .townPic {
+  width: 96px;
+  height: 100%;
+  min-height: 70px;
+  aspect-ratio: auto;
+  flex: none;
+}
+.townMore {
+  grid-column: 1 / -1;
+  margin-top: 4px;
+}
+.townMore > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 2px;
+  cursor: pointer;
+  color: var(--dim);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  list-style: none;
+}
+.townMore > summary::-webkit-details-marker {
+  display: none;
+}
+.townMore > summary::before {
+  content: '▸';
+  color: var(--brand);
+  font-size: 14px;
+  transition: transform var(--t-fast) var(--ease);
+}
+.townMore[open] > summary::before {
+  transform: rotate(90deg);
+}
+.townMore > summary:hover {
+  color: var(--ink);
+}
+.townMoreGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+  margin-top: 8px;
+}
 #town {
   z-index: 30;
   padding: clamp(22px, 4.4vh, 48px) clamp(24px, 5vw, 72px);
   background:
-    linear-gradient(90deg, rgba(5, 9, 15, 0.96) 0%, rgba(5, 9, 15, 0.86) 45%, rgba(5, 9, 15, 0.7) 100%),
+    linear-gradient(90deg, rgba(5, 9, 15, 0.96) 0%, rgba(5, 9, 15, 0.88) 45%, rgba(5, 9, 15, 0.78) 100%),
     rgba(5, 9, 15, 0.3);
-  backdrop-filter: blur(6px);
+}
+@media (max-width: 900px) {
+  .townMain {
+    grid-template-columns: 1fr;
+  }
+  .townGrid {
+    max-height: none;
+    overflow-y: visible;
+  }
+}
+.setSub {
+  margin: 18px 0 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--brand);
 }
 #menu .stageTop .seg {
   animation: enter 600ms var(--ease) both;
 }
 @media (max-height: 820px) {
-  .townLine {
+  .townBar {
     margin-top: 10px;
   }
   .townGrid {
@@ -1194,4 +1423,320 @@ html:not(.boot-quick) #boot .quickOnly {
   font-family: var(--display);
   font-size: 18px;
   color: var(--brand);
+}
+.repTop {
+  margin-top: 10px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: rgba(18, 25, 35, 0.78);
+}
+.repLine {
+  margin: 6px 0 0;
+  color: var(--dim);
+  font-size: 14.5px;
+}
+.repClean {
+  margin: 10px 0 0;
+  color: var(--good);
+  font-weight: 600;
+}
+.repTake {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+}
+.repItem {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+.repItem b {
+  display: block;
+  color: var(--ink);
+}
+.repItem details {
+  margin-top: 4px;
+}
+.repItem summary {
+  cursor: pointer;
+  color: var(--brand);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.repItem details p {
+  margin: 4px 0 0;
+  color: var(--dim);
+  font-size: 13px;
+  line-height: 1.45;
+}
+#report .row.repActions {
+  margin-top: 16px;
+  margin-bottom: 18px;
+  align-items: center;
+}
+#report .btn.repSame {
+  min-height: 40px;
+  padding: 0 12px;
+  font-size: 13.5px;
+  color: var(--dim);
+}
+#report .btn.repSame:hover {
+  color: var(--ink);
+}
+
+.stageTopR {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.cityChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 4px 12px 4px 5px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: rgba(10, 14, 22, 0.74);
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    border-color var(--t-fast) var(--ease),
+    background-color var(--t-fast) var(--ease);
+}
+.cityChip:is(:hover, :focus-visible) {
+  border-color: var(--line-hi);
+  background: rgba(18, 25, 35, 0.92);
+}
+.cityChip img {
+  width: 40px;
+  height: 24px;
+  object-fit: cover;
+  border-radius: var(--r-pill);
+}
+.cityChip b {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.chipArr {
+  color: var(--dim);
+  font-size: 12px;
+}
+.pathBox {
+  margin-top: 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: rgba(12, 18, 27, 0.64);
+  animation: enter 700ms 180ms var(--ease) both;
+}
+.pathHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.pathHead b {
+  font-family: var(--num);
+  color: var(--brand);
+}
+.pathStrip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pathStep {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: rgba(18, 25, 35, 0.72);
+  color: var(--dim);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    border-color var(--t-fast) var(--ease),
+    background-color var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease);
+}
+.pathStep i {
+  font-style: normal;
+  font-size: 12px;
+}
+.pathStep:is(:hover, :focus-visible) {
+  border-color: var(--line-hi);
+  color: var(--ink);
+}
+.pathStep.next {
+  border-color: var(--brand);
+  color: var(--ink);
+  background: rgba(142, 197, 255, 0.14);
+}
+.pathStep.practised,
+.pathStep.mastered {
+  border-color: rgba(111, 218, 158, 0.45);
+  color: var(--ink);
+}
+.pathStep.practised i,
+.pathStep.mastered i {
+  color: var(--good);
+}
+.pathStep.review {
+  border-color: rgba(244, 186, 92, 0.65);
+  color: var(--ink);
+}
+.pathStep.review i {
+  color: var(--warn);
+}
+.mSubRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+  animation: enter 700ms 210ms var(--ease) both;
+}
+.mSubBtn {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: rgba(12, 18, 27, 0.52);
+  color: var(--dim);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    border-color var(--t-fast) var(--ease),
+    background-color var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease);
+}
+.mSubBtn:is(:hover, :focus-visible) {
+  border-color: var(--line-hi);
+  background: rgba(18, 25, 35, 0.86);
+  color: var(--ink);
+}
+.menuNote {
+  margin: 0;
+  font-size: 12px;
+  color: var(--mute);
+  text-align: right;
+}
+.consentBar {
+  position: fixed;
+  left: 50%;
+  bottom: 68px;
+  transform: translateX(-50%);
+  z-index: 35;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 18px;
+  width: min(740px, calc(100vw - 32px));
+  padding: 12px 16px;
+  border: 1px solid var(--line-hi);
+  border-radius: var(--r-md);
+  background: rgba(10, 15, 24, 0.94);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(8px);
+}
+.consentBar[hidden] {
+  display: none;
+}
+.consentTxt {
+  margin: 0;
+  flex: 1 1 320px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--dim);
+}
+.consentTxt b {
+  color: var(--ink);
+}
+.consentTxt a {
+  color: var(--brand);
+}
+.consentAct {
+  display: flex;
+  gap: 8px;
+  flex: none;
+}
+.consentAct .btn {
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+.repProg {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--dim);
+}
+.repProgBar {
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+.repProgBar i {
+  display: block;
+  height: 100%;
+  background: var(--brand);
+  border-radius: var(--r-pill);
+}
+.repTipTxt {
+  margin: 4px 0 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--dim);
+}
+.repCamTip {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13.5px;
+  color: var(--dim);
+}
+.repCamTip .btn {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+.repSheet {
+  margin-top: 14px;
+}
+.repSheet > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  color: var(--brand);
+  font-size: 14px;
+  font-weight: 600;
+  padding: 6px 0;
+}
+.repSheet[open] > summary {
+  margin-bottom: 10px;
 }

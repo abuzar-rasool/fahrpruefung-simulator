@@ -1114,6 +1114,7 @@ export function buildWorld(scene) {
     walk: new Batch(),
     kerb: new Batch(),
     kerbV: new Batch(),
+    gutter: new Batch(),
     iron: new Batch(),
     red: new Batch(),
     green: new Batch(),
@@ -1331,30 +1332,46 @@ export function buildWorld(scene) {
   if (!M.info.city) scene.add(ground);
   add(B.gravel, lam(0xffffff, { map: gravelTexture(), transparent: true, depthWrite: false }), false);
   for (const [kind, buffer, color] of [
-    [0, B.asph, 0x4a4d53],
-    [1, B.zone, 0x595c62],
-    [2, B.ab, 0x42454a],
+    [0, B.asph, 0x45484e],
+    [1, B.zone, 0x52555b],
+    [2, B.ab, 0x3e4147],
   ]) {
     const material = lam(color, { map: asphT });
     material.userData.roadKind = kind;
     add(buffer, material);
   }
-  const bayMat = lam(0x686b71, { map: asphT });
+  const bayMat = lam(0x63666c, { map: asphT });
   add(B.bay, bayMat);
-  add(B.red, lam(0xa5503f, Object.assign({ map: asphT }, mark)));
-  const paintMaterial = lam(0xf0f0ee, { ...mark, map: roadPaintTexture() });
+  add(B.red, lam(0x9a4c3d, Object.assign({ map: asphT }, mark)));
+  const paintMaterial = lam(0xe9e8e3, { ...mark, map: roadPaintTexture() });
   paintMaterial.userData.roadPaint = true;
   add(B.white, paintMaterial);
-  const walkMat = lam(0xb4b0a8, { map: pavingTexture() });
-  const kerbMat = lam(0xd4d0c7);
-  const kerbVMat = lam(0xa9a59c);
+  const walkMat = lam(0xa6a29a, { map: pavingTexture() });
+  const kerbMat = lam(0x9b9790);
+  const kerbVMat = lam(0x7b7871);
+  const gutterMat = lam(0x6d6a64, { map: pavingTexture(), ...mark });
   walkMat.userData.roadKind = 3;
+  kerbMat.userData.roadKind = 4;
+  kerbVMat.userData.roadKind = 4;
+  gutterMat.userData.roadKind = 5;
   add(B.walk, walkMat);
-  add(B.kerb, kerbMat);
+  add(B.kerb, kerbMat, true);
   add(B.kerbV, kerbVMat, false);
-  add(B.iron, lam(0x434746), false);
-  add(B.green, lam(0x5d8a4a, { map: grassT }));
+  add(B.gutter, gutterMat, false);
+  add(B.iron, lam(0x3a3e40), false);
+  add(B.green, lam(0x5a7646, { map: grassT }));
   add(B2.ballast, lam(0x6b6259, Object.assign({ map: asphT }, mark)));
+  const tram = realTown()?.tram;
+  if (tram?.length) {
+    for (const flat of tram) {
+      const pts = [];
+      for (let i = 0; i + 1 < flat.length; i += 2) pts.push({ x: flat[i], z: flat[i + 1] });
+      if (pts.length < 2) continue;
+      const track = new Poly(pts);
+      ribbon(B2.steel, track, -0.75, -0.685, 0.016);
+      ribbon(B2.steel, track, 0.685, 0.75, 0.016);
+    }
+  }
   add(B2.steel, lam(0xb9bec4, mark));
   W3.train = new THREE.Group();
   {
@@ -1587,6 +1604,8 @@ export function buildWorld(scene) {
   }
   function buildSignals() {
     const grp = new THREE.Group();
+    grp.name = 'signals_instanced';
+    grp.userData.instanced = true;
     W3.sigs = [];
     const box = new THREE.BoxGeometry(0.28, 0.95, 0.36);
     const lampG = new THREE.CircleGeometry(0.133, 16);
@@ -1614,48 +1633,91 @@ export function buildWorld(scene) {
       [-0.1, -0.035],
     ].forEach((q, i) => (i ? ashR.lineTo(q[0], q[1]) : ashR.moveTo(q[0], q[1])));
     const arrowR = new THREE.ShapeGeometry(ashR);
-    const lens = () => new THREE.MeshBasicMaterial({ color: 0x101419, toneMapped: false });
-    const mats = () => ({ r: lens(), y: lens(), g: lens() });
+    const lensMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+    const boxes = [];
+    const brackets = [];
+    const lenses = { round: [], left: [], right: [] };
+    const headObj = new THREE.Object3D();
+    const partObj = new THREE.Object3D();
+    const mat4 = new THREE.Matrix4();
+    const initCol = new THREE.Color(0x101419);
+    const buckets = () => ({ A: [], B: [], C: [], R: [], I: [] });
     for (const L of SP.lights) {
       const n = L.n;
+      const slots = buckets();
       const S = {
         n,
-        A: mats(),
-        B: mats(),
-        C: mats(),
-        R: mats(),
-        I: n.pairIn ? mats() : null,
+        slots,
+        prev: { A: '', B: '', C: '', R: '', I: '' },
         left: L.left,
         right: (n.rarr || [])[0] || null,
       };
       W3.sigs.push(S);
       for (const q of L.heads) {
-        const o = new THREE.Group();
-        o.position.set(q.x, q.y, q.z);
-        o.rotation.y = -q.h;
-        const bx = new THREE.Mesh(box, dark);
+        headObj.position.set(q.x, q.y, q.z);
+        headObj.rotation.set(0, -q.h, 0);
+        headObj.scale.set(1, 1, 1);
+        headObj.updateMatrix();
         if (q.bracket) {
-          const arm = new THREE.Mesh(bracketG, dark);
-          arm.scale.z = Math.abs(q.bracket);
-          arm.position.set(0, q.hgt, q.bracket / 2);
-          o.add(arm);
+          partObj.position.set(0, q.hgt, q.bracket / 2);
+          partObj.rotation.set(0, 0, 0);
+          partObj.scale.set(1, 1, Math.abs(q.bracket));
+          partObj.updateMatrix();
+          brackets.push(mat4.multiplyMatrices(headObj.matrix, partObj.matrix).clone());
         }
-        bx.position.set(0, q.hgt, q.bracket);
-        o.add(bx);
-        ['r', 'y', 'g'].forEach((k, i) => {
-          const l = new THREE.Mesh(q.arrow === 'right' ? arrowR : q.arrow ? arrowG : lampG, S[q.m][k]);
-          if (q.arrow) l.scale.setScalar(1.3);
-          l.position.set(-0.145, q.hgt + 0.3 - i * 0.3, q.bracket);
-          l.rotation.y = -Math.PI / 2;
-          o.add(l);
-        });
-        grp.add(o);
+        partObj.position.set(0, q.hgt, q.bracket);
+        partObj.rotation.set(0, 0, 0);
+        partObj.scale.set(1, 1, 1);
+        partObj.updateMatrix();
+        boxes.push(mat4.multiplyMatrices(headObj.matrix, partObj.matrix).clone());
+        const kind = q.arrow === 'right' ? 'right' : q.arrow ? 'left' : 'round';
+        const list = lenses[kind];
+        const base = list.length;
+        const sc = q.arrow ? 1.3 : 1;
+        for (let i = 0; i < 3; i++) {
+          partObj.position.set(-0.145, q.hgt + 0.3 - i * 0.3, q.bracket);
+          partObj.rotation.set(0, -Math.PI / 2, 0);
+          partObj.scale.set(sc, sc, sc);
+          partObj.updateMatrix();
+          list.push(mat4.multiplyMatrices(headObj.matrix, partObj.matrix).clone());
+        }
+        slots[q.m].push({ kind, base });
       }
     }
+    const buildBatch = (geo, mat, mats, name, coloured) => {
+      if (!mats.length) return null;
+      const im = new THREE.InstancedMesh(geo, mat, mats.length);
+      im.name = name;
+      for (let i = 0; i < mats.length; i++) {
+        im.setMatrixAt(i, mats[i]);
+        if (coloured) im.setColorAt(i, initCol);
+      }
+      im.instanceMatrix.needsUpdate = true;
+      if (im.instanceColor) im.instanceColor.needsUpdate = true;
+      im.computeBoundingSphere();
+      im.matrixAutoUpdate = false;
+      im.updateMatrix();
+      grp.add(im);
+      return im;
+    };
+    buildBatch(box, dark, boxes, 'sigBox', false);
+    buildBatch(bracketG, dark, brackets, 'sigBracket', false);
+    W3.sigLenses = {
+      round: buildBatch(lampG, lensMat, lenses.round, 'sigRound', true),
+      left: buildBatch(arrowG, lensMat, lenses.left, 'sigArrowL', true),
+      right: buildBatch(arrowR, lensMat, lenses.right, 'sigArrowR', true),
+    };
     W3.sigGroup = grp;
     scene.add(grp);
   }
 }
+
+const SIG_RED_ON = new THREE.Color(0xff3429);
+const SIG_RED_OFF = new THREE.Color(0x241719);
+const SIG_YEL_ON = new THREE.Color(0xffc21a);
+const SIG_YEL_OFF = new THREE.Color(0x211e15);
+const SIG_GRN_ON = new THREE.Color(0x2cff84);
+const SIG_GRN_OFF = new THREE.Color(0x10251e);
 
 export function updateSignals(t, at = null, reach = Infinity) {
   const r2 = reach * reach;
@@ -1665,10 +1727,15 @@ export function updateSignals(t, at = null, reach = Infinity) {
   W3.railLamps.color.setHex(rc >= 0 && (t * 2) % 1 < 0.6 ? 0xff2a1f : 0x3a0806);
   W3.train.visible = TR.train.on;
   W3.train.position.set(TR.train.x, 0, TR.train.z);
+  const lenses = W3.sigLenses;
+  if (!lenses) return;
+  const dirty = { round: false, left: false, right: false };
   for (const S of W3.sigs) {
     if (at && (S.n.x - at.x) ** 2 + (S.n.z - at.z) ** 2 > r2) continue;
     for (const g of ['A', 'B', 'C', 'R', 'I']) {
       if ((g === 'R' && !S.right) || (g === 'I' && !S.n.pairIn)) continue;
+      const list = S.slots[g];
+      if (!list || !list.length) continue;
       const n = S.n;
       const st =
         g === 'A'
@@ -1685,11 +1752,23 @@ export function updateSignals(t, at = null, reach = Infinity) {
               : g === 'I'
                 ? sigState(n, n.pairIn, t, 'straight')
                 : sigState(n, '-', t);
-      const m = S[g];
-      m.r.color.setHex(st === 'r' || st === 'ry' ? 0xff3429 : 0x241719);
-      m.y.color.setHex(st === 'y' || st === 'ry' ? 0xffc21a : 0x211e15);
-      m.g.color.setHex(st === 'g' ? 0x2cff84 : 0x10251e);
+      if (S.prev[g] === st) continue;
+      S.prev[g] = st;
+      const cR = st === 'r' || st === 'ry' ? SIG_RED_ON : SIG_RED_OFF;
+      const cY = st === 'y' || st === 'ry' ? SIG_YEL_ON : SIG_YEL_OFF;
+      const cG = st === 'g' ? SIG_GRN_ON : SIG_GRN_OFF;
+      for (const { kind, base } of list) {
+        const mesh = lenses[kind];
+        if (!mesh) continue;
+        mesh.setColorAt(base, cR);
+        mesh.setColorAt(base + 1, cY);
+        mesh.setColorAt(base + 2, cG);
+        dirty[kind] = true;
+      }
     }
+  }
+  for (const kind of ['round', 'left', 'right']) {
+    if (dirty[kind] && lenses[kind]?.instanceColor) lenses[kind].instanceColor.needsUpdate = true;
   }
 }
 
@@ -2321,10 +2400,10 @@ export function vehStyle(v) {
     k = 'estate';
     c = 0xe9e3c8;
     sign = 'taxisign';
-  } else if (r < 0.965 && !v.ab && !v.parked) {
+  } else if (r < 0.965) {
     k = 'hatch';
-    sign = 'fsign';
-  } else if (r < 0.98) {
+    if (!v.ab && !v.parked) sign = 'fsign';
+  } else if (r < 0.98 && !v.parked) {
     k = 'police';
     c = 0xffffff;
   }
@@ -2382,12 +2461,26 @@ export function vehSync(time, eye = P, visible = null, hero = null) {
       m.userData.n++;
     }
   };
+  const vehBlink = (v) => {
+    const active = v.ind || v.haz ? (v.haz ? 2 : v.ind) : 0;
+    if (!active) {
+      v._indKey = 0;
+      return false;
+    }
+    if (v._indKey !== active) {
+      v._indKey = active;
+      v._indAt = time;
+    }
+    return ((time - v._indAt) * 1.5) % 1 < 0.52;
+  };
   const lampHex = (role, v, sd) => {
     if (role === 'head') return v.parked ? 0x8f8c82 : 0xfff2d0;
     if (role === 'tail') return v.brake ? 0xff2a1a : 0x7a100a;
     if (role === 'cbl') return v.brake ? 0xff3322 : 0x2c0907;
-    if (role === 'indF' || role === 'indR' || role === 'indS')
-      return (v.ind === sd && blink) || (v.haz && blink) ? 0xffa200 : role === 'indS' ? 0x3a2a12 : 0x6a4500;
+    if (role === 'indF' || role === 'indR' || role === 'indS') {
+      const lit = (v.ind === sd || v.haz) && vehBlink(v);
+      return lit ? 0xffa800 : role === 'indS' ? 0x3a2a12 : 0x6a4500;
+    }
     if (role === 'mark') return 0xc88400;
     if (role === 'disp') return 0xffb52a;
     if (role === 'beacon') return blink ? 0xffb400 : 0x6a4500;
@@ -2396,9 +2489,14 @@ export function vehSync(time, eye = P, visible = null, hero = null) {
     const q = (t * 2) % 1;
     return (sd >= 0 ? t < 0.5 : t >= 0.5) && (q < 0.34 || (q > 0.5 && q < 0.84)) ? 0x6aa2ff : 0x14235c;
   };
+  const FLEET_SIDE_IND = [
+    ['indS', 0.56, 1.03, -0.92, 0.14, 0.045, 0.05],
+    ['indS', 0.56, 1.03, 0.92, 0.14, 0.045, 0.05],
+  ];
   const lamps = (v, list, ry, sc) => {
     if (!list) return;
     const k = sc || 1;
+    const nearCar = (v.x - px) ** 2 + (v.z - pz) ** 2 < 68 * 68;
     for (const l of list) {
       if (nl >= lmax) return;
       const z = ry ? -l[1] * k : l[3] * k;
@@ -2425,6 +2523,9 @@ export function vehSync(time, eye = P, visible = null, hero = null) {
         if (g) {
           FP.setXYZ(nf, e[12], e[13] + 0.03, e[14]);
           FC.setXYZ(nf++, 0.04 * g, 0.24 * g, 1.5 * g);
+        } else if (hex === 0xffa800 && nearCar) {
+          FP.setXYZ(nf, e[12], e[13] + 0.02, e[14]);
+          FC.setXYZ(nf++, 0.92, 0.48, 0.04);
         } else if (l[0] === 'head' && dim && v._k === 'rtw') {
           FP.setXYZ(nf, e[12], e[13], e[14]);
           FC.setXYZ(nf++, 0.5, 0.47, 0.4);
@@ -2458,13 +2559,14 @@ export function vehSync(time, eye = P, visible = null, hero = null) {
       v._wr = ((v._wr || 0) + (v.v * dt) / (v.type === 'car' ? 0.32 : 0.5)) % (Math.PI * 2);
     if (v.type === 'car') {
       if (!v._k) vehStyle(v);
+      const styleHash = Math.floor(vehHash(v, 11) * 6);
       const model =
-        !v.parked && v._k === 'hatch' && v.id % 3 === 0
+        v._k === 'hatch' && (v.parked ? styleHash === 0 : v.id % 3 === 0)
           ? 'gt'
-          : !v.parked && v._k === 'estate' && v.id % 2
+          : v._k === 'estate' && (v.parked ? styleHash % 2 === 1 : v.id % 2)
             ? 'sedan'
             : v._k;
-      const detail = VR.fleet?.[model];
+      const detail = VR.fleet?.[model] || VR.fleet?.[v._k];
       if (detail && !v._sign && !v.siren && !v._s && v.len === 4.3) {
         const { bodies, axles, lamps: signals } = detail;
         if (v === hero) {
@@ -2485,7 +2587,10 @@ export function vehSync(time, eye = P, visible = null, hero = null) {
           for (const [x, y, z] of axles) {
             put(wheel, v, x, y, z, 1, 1, 1, null, z > 0 ? Math.PI : 0, z > 0 ? a : -a);
           }
-        if (v.ind || v.haz) lamps(v, signals);
+        if (v.ind || v.haz) {
+          lamps(v, signals);
+          lamps(v, FLEET_SIDE_IND);
+        }
         if (v.door > 0) {
           const open = -Math.min(1, v.door) * 1.15;
           put('door', v, 0.93, 0.28, -0.87, 1.08, 0.61, 1, v._c, open);

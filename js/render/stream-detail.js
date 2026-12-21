@@ -101,10 +101,6 @@ export function streetOf(roads, ri) {
   return e;
 }
 
-export function resetStreets() {
-  streetCache.clear();
-}
-
 function nearRoadOf(streets) {
   return (x, z, r) => {
     for (const e of streets) {
@@ -401,13 +397,35 @@ function furniture(streets, inTile, put, kerbFree, lamps, footprintFree, R2, rr,
               });
             }
         } else if (what < 0.62) {
-          const q2 = onSide(e, s, sd, e.hw + Math.max(KERB_OFF, e.sw - 0.35));
-          if (free(q2, 0.5)) put('cabinet', q2.x, q2.z, q2.ry);
+          const q2 = onSide(e, s, sd, e.hw + Math.max(2.3, e.sw - 0.25));
+          if (e.sw >= 2.2 && free(q2, 0.55)) put(R2() < 0.65 ? 'stromkasten' : 'cabinet', q2.x, q2.z, q2.ry, { y });
         } else if (what < 0.7) put('postbox', q.x, q.z, q.ry + Math.PI);
-        else if (what < 0.83 && e.sw >= 2.4) {
-          const seat = onSide(e, s, sd, e.hw + e.sw - 0.46);
-          if (free(seat, 1.1)) put('bench', seat.x, seat.z, seat.ry, { y });
+        else if (what < 0.8 && e.sw >= 2.4) {
+          const seat = onSide(e, s, sd, e.hw + e.sw - 0.35);
+          if (free(seat, 1.1)) put(R2() < 0.55 ? 'parkbench' : 'bench', seat.x, seat.z, seat.ry, { y });
+        } else if (what < 0.88 && e.sw >= 2.3) {
+          const sc = onSide(e, s, sd, e.hw + e.sw - 0.38);
+          if (free(sc, 0.6)) put('scooter', sc.x, sc.z, sc.ry + rr(-0.4, 0.4), { y });
+        } else if (what < 0.94 && e.sw >= 2.4) {
+          const af = onSide(e, s, sd, e.hw + e.sw - 0.45);
+          if (free(af, 0.6)) put('aframe', af.x, af.z, af.ry + rr(-0.25, 0.25), { y });
+        } else if (e.sw >= 2.6) {
+          const cf = onSide(e, s, sd, e.hw + e.sw - 0.62);
+          if (free(cf, 1.1)) put('cafe', cf.x, cf.z, cf.ry, { y });
         }
+      }
+    }
+    if (e.kind === 'town' && e.sw >= 2.3) {
+      for (let s = s0 + 22; s < s1 - 12; s += rr(42, 60)) {
+        const sd = R2() < 0.5 ? 1 : -1;
+        if (!kerbFree(e, s, sd)) continue;
+        const q = onSide(e, s, sd, e.hw + e.sw - 0.32);
+        if (!here(q) || Math.abs(streetHeight(e, s)) > 0.15 || !free(q, 0.6)) continue;
+        const y = streetHeight(e, s) + 0.13;
+        const pickItem = R2();
+        if (pickItem < 0.35) put('stromkasten', q.x, q.z, q.ry, { y });
+        else if (pickItem < 0.7) put('scooter', q.x, q.z, q.ry + rr(-0.5, 0.5), { y });
+        else put('citybike', q.x, q.z, q.ry + Math.PI / 2, { y });
       }
     }
     if (mainLamps && e.kind === 'main') continue;

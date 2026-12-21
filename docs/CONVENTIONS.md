@@ -9,7 +9,7 @@ for faults, texts and tests. Tools check most of it; the rest is checked in revi
 | Prettier (`npm run format`, `npm run lint`) | Layout: 2 spaces, single quotes, semicolons, trailing commas, lines up to 120 characters |
 | TypeScript (`npm run typecheck`) | Types of all game code, inferred from the JavaScript; browser-only names are declared in `types/globals.d.ts`, helper types in `.d.ts` files next to their module |
 | ESLint (`npm run lint`) | No comments, no unused code, `const` unless reassigned, one variable per declaration, `===` |
-| `test/unit/conventions.test.js` | No comments in Python, shell, workflow files, the page or generated data |
+| `test/unit/conventions.test.js` | No comments in Python, shell, workflow files, the page or generated data; every scripted Chromium is muted |
 | Review | Everything else on this page |
 
 ## Format and language
@@ -124,6 +124,9 @@ itself, and the explanations that are worth keeping go where they are reviewed a
   attributes, and `pick('Deutsch · English')` for hints that are kept as one string. Options in a `<select>` carry
   `data-de` and `data-en`.
 - Every fault code that can happen often has a tip in `ui/tips.js`.
+- **Never write a key letter into a text.** Players use QWERTZ, AZERTY and their own bindings. Show a key with
+  `keyLabel(code)` (`js/ui/settings.js`) for the action's binding in `INPUT.map`. Texts below the UI layer write the
+  action as a placeholder, `({shL})`, and the UI resolves it with `withKeys(text)` (`js/ui/lesson-run.js`).
 
 ## Colours and logo
 
@@ -135,8 +138,9 @@ itself, and the explanations that are worth keeping go where they are reviewed a
 
 ## Layers
 
-`core` → `sim` → `input` → `render`, `audio`, `ui` → `app`, plus `data` (generated) and `dev` (developer tools). A
-module imports only from its own layer and the layers before it. The simulation (`core`, `sim`, `input`) never touches
+`core` → `sim` → `input` → `render`, `audio`, `ui` → `app`, plus `data` (generated data and two hand-written
+registries) and `dev` (developer tools). A module imports only from its own layer and the layers before it; `render`,
+`audio` and `ui` are one group and may import each other. The simulation (`core`, `sim`, `input`) never touches
 the page, so it runs in Node for the tests. Details: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Tests

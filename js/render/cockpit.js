@@ -85,6 +85,14 @@ export function buildCockpit(car, renderer) {
     if (col) yawG.add(col);
     const hm = part('Hands');
     if (hm) {
+      hm.traverse((o) => {
+        if (o.isMesh && o.material && /skin/i.test(o.material.name || '')) {
+          o.material = o.material.clone();
+          o.material.color.setHex(0x202328);
+          o.material.roughness = 0.78;
+          o.material.metalness = 0.04;
+        }
+      });
       hands = new THREE.Group();
       yawG.add(hands);
       hands.add(hm);
@@ -276,7 +284,7 @@ export function buildCockpit(car, renderer) {
     const o = part(n);
     return o ? o.position.clone() : new THREE.Vector3(...d);
   };
-  mirror(0.25, 0.064, anchor('MirrorI', [1.83, 1.43, 0]), 0, 12.5, 512, 128, 'inside', 1);
+  mirror(0.25, 0.064, anchor('MirrorI', [1.83, 1.43, 0]), 0, 12.5, 768, 192, 'inside', 1);
   mirror(0.185, 0.115, anchor('MirrorL', [2.0, 1.03, -0.99]), -0.16, 15, 512, 256, 'door', -1);
   mirror(0.185, 0.115, anchor('MirrorR', [2.0, 1.03, 0.99]), 0.16, 15, 512, 256, 'door', 1);
   if (!model) {
@@ -324,12 +332,12 @@ export function buildCockpit(car, renderer) {
     const dt = Math.min(0.1, (now - last) / 1000);
     if (dt <= 0) return;
     last = now;
-    if (hands) hands.visible = !(SIM.opt && SIM.opt.hands === false);
-    if (hands) {
-      const span = 0.9;
+    if (hands) hands.visible = !!(SIM.opt && SIM.opt.hands);
+    if (hands && hands.visible) {
+      const limit = 0.56;
       const w = -(P.wheel || 0);
-      const t = w - Math.round(w / span) * span;
-      handA += (t - handA) * Math.min(1, dt * 16);
+      const t = limit * Math.tanh(w / limit);
+      handA += (t - handA) * (1 - Math.exp(-dt / 0.055));
       hands.rotation.z = handA;
       hands.updateMatrixWorld(true);
     }
@@ -505,14 +513,10 @@ export function dashDraw(dash, blink) {
     g.fillStyle = s === P.gear || (s === 'P' && P.hand && P.v < 0.1 && P.gear === 'N') ? '#e8ecf0' : '#4a535c';
     g.fillText(s, W / 2 - 54 + i * 36, 306);
   }
-  const d = new Date();
+  const clock = simClock();
   g.fillStyle = '#9aa4ae';
   g.font = '19px Arial';
-  g.fillText(
-    String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') + '    12 °C',
-    W / 2,
-    82,
-  );
+  g.fillText(clock.hm + '    ' + clock.temp, W / 2, 82);
   const aids = SIM.help !== false;
   const lim = aids && isFinite(EX.limitNow) ? EX.limitNow : 0;
   if (lim) {
@@ -551,10 +555,11 @@ export function dashDraw(dash, blink) {
   };
   arrow(W / 2 - 150, -1, P.ind < 0 && blink);
   arrow(W / 2 + 150, 1, P.ind > 0 && blink);
-  if (P.hand) {
+  if (P.hand || P.autoHold) {
     const x = W / 2 + 60;
     const y = 34;
-    g.strokeStyle = '#ff2a2a';
+    const col = P.hand ? '#ff2a2a' : '#29e05a';
+    g.strokeStyle = col;
     g.lineWidth = 3.5;
     g.beginPath();
     g.arc(x, y, 17, 0, TAU);
@@ -564,9 +569,9 @@ export function dashDraw(dash, blink) {
       g.arc(x, y, 23, s > 0 ? -0.9 : Math.PI - 0.9 + 0.0, s > 0 ? 0.9 : Math.PI + 0.9);
       g.stroke();
     }
-    g.fillStyle = '#ff2a2a';
+    g.fillStyle = col;
     g.font = 'bold 20px Arial';
-    g.fillText('P', x, y + 1);
+    g.fillText(P.hand ? 'P' : 'A', x, y + 1);
   }
   if (P.gearDenied > 0) {
     g.fillStyle = '#ffb020';
@@ -593,11 +598,21 @@ export function dashDraw(dash, blink) {
   }
 }
 
+function simClock() {
+  const base = { tag: 14 * 60 + 15, abend: 19 * 60 + 35, daemmerung: 21 * 60 + 10, nacht: 22 * 60 + 45 };
+  const t = SIM.env?.time || 'tag';
+  const w = SIM.env?.weather || 'klar';
+  const mins = Math.floor((base[t] ?? 855) + (TR.time || 0) / 60) % 1440;
+  const hm = String(Math.floor(mins / 60)).padStart(2, '0') + ':' + String(mins % 60).padStart(2, '0');
+  const temp = w === 'regen' ? '15 °C' : w === 'nebel' ? '11 °C' : t === 'nacht' ? '14 °C' : '21 °C';
+  return { hm, temp, date: 'Mittwoch, 17. Juni' };
+}
+
 function screenDraw(s) {
   const W = 1024;
   const H = 592;
-  const d = new Date();
-  const hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  const clock = simClock();
+  const hm = clock.hm;
   const bg = s.createLinearGradient(0, 0, W, H);
   bg.addColorStop(0, '#0d1420');
   bg.addColorStop(1, '#151b26');
@@ -622,7 +637,7 @@ function screenDraw(s) {
   s.fillText(hm, 263, 186);
   s.font = '26px Arial';
   s.fillStyle = '#8f9aa8';
-  s.fillText(d.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }), 263, 282);
+  s.fillText(clock.date, 263, 282);
   card(526, 76, 470, 250);
   s.fillStyle = '#2f80ed';
   s.fillRect(556, 106, 120, 120);
@@ -663,7 +678,7 @@ function screenDraw(s) {
   s.textAlign = 'left';
   s.fillText(hm, 24, 30);
   s.textAlign = 'right';
-  s.fillText('12 °C', W - 24, 30);
+  s.fillText(clock.temp, W - 24, 30);
   s.textAlign = 'center';
   s.font = '22px Arial';
   ['Start', 'Radio', 'Telefon', 'Fahrzeug', 'Klima'].forEach((t, i) => {

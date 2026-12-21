@@ -1,7 +1,7 @@
 import { gridNear, mapGrids } from '../core/grid.js';
 import { mulberry32, smooth01 } from '../core/util.js';
 
-const coats = [0x864238, 0x28555a, 0x343e5c, 0x272730, 0xaf7730, 0x55664a, 0xa39b88, 0x722e47];
+const coats = [0x2b3444, 0x3a434c, 0x485648, 0x26282e, 0x7c6852, 0x5c363e, 0x3b4d63, 0x6b6860, 0x33473c, 0x4b423c];
 const range = 95;
 
 export function footpaths(e, cars, seed) {

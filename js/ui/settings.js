@@ -29,6 +29,7 @@ export function loadOpt() {
     if (k !== '__proto__' && k !== 'constructor' && k !== 'prototype') SIM.opt[k] = saved[k];
   conditionsDefaultOnce(saved);
   if (SIM.opt.lang !== 'de' && SIM.opt.lang !== 'en') SIM.opt.lang = langFromBrowser();
+  if (saved.hands == null) SIM.opt.hands = false;
   SIM.opt.trans = SIM.opt.trans || 'auto';
   if (!HELP_LEVELS.includes(SIM.opt.keyAssist))
     SIM.opt.keyAssist = String(SIM.opt.keyAssist) === 'false' ? 'off' : 'full';
@@ -88,6 +89,7 @@ export function bindOptions() {
   const o = SIM.opt;
   const sel = [
     ['oLang', 'lang'],
+    ['oFb', 'fb'],
     ['oSteer', 'steer'],
     ['oDens', 'dens'],
     ['oTrans', 'trans'],
@@ -100,8 +102,11 @@ export function bindOptions() {
     ['oLaneGuide', 'laneGuide'],
     ['oExamTyrePaths', 'examTyrePaths'],
     ['oSpeedAssist', 'speedAssist'],
+    ['oTurnLook', 'turnLook'],
     ['oSound', 'sound'],
+    ['oCam', 'cam'],
     ['oCamView', 'selfView'],
+    ['oHands', 'hands'],
   ];
   const langCls = () => {
     document.body.className = 'lang-' + o.lang;
@@ -109,9 +114,11 @@ export function bindOptions() {
   };
   langCls();
   for (const [id, k] of sel) {
-    $(id).value = o[k];
-    $(id).onchange = () => {
-      o[k] = $(id).value;
+    const el = $(id);
+    if (!el) continue;
+    el.value = o[k];
+    el.onchange = () => {
+      o[k] = el.value;
       saveOpt();
       langCls();
       busEmit('settingChanged', k, o[k]);
@@ -133,9 +140,12 @@ export function bindOptions() {
     };
   }
   for (const [id, k] of chk) {
-    $(id).checked = !!o[k];
-    $(id).onchange = () => {
-      o[k] = $(id).checked;
+    const el = $(id);
+    if (!el) continue;
+    el.checked = !!o[k];
+    el.onchange = () => {
+      o[k] = el.checked;
+      if (k === 'cam') o.htSetup = o.cam ? (o.htSetup === 'done' ? 'done' : undefined) : 'skip';
       saveOpt();
       busEmit('settingChanged', k, o[k]);
       if (k === 'cam' || k === 'selfView') camApply();
@@ -165,10 +175,11 @@ export function camApply() {
     camNoteRender();
   };
   if (o.cam && !HT.on && HT.status === 'off') htStart($('cam'), st);
-  else if (!o.cam && (HT.on || HT.stream)) {
+  else if (!o.cam && (HT.on || HT.starting || HT.stream)) {
     htStop();
     st('aus');
   }
+  if ($('oCam')) $('oCam').checked = !!o.cam;
   camViewShow(!!(o.cam && o.selfView && SIM.state === 'drive'));
   $('camstat').hidden = !o.cam;
 }

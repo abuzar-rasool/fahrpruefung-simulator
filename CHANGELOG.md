@@ -2,6 +2,33 @@
 
 Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the last release go under *Unreleased*.
 
+## 1.9.0 (2026-12-21)
+
+### Added
+- **Frankfurt am Main test areas**: drive real streets, LoD2 buildings, and municipal street trees across **TÜV Kalbach**, **TÜV Rebstock**, and **Frankfurt Innenstadt**, alongside the full **Offenbach am Main** exam city.
+- **Guided 6-step Learning Path & Practice Map**: new drivers start with a zero-decision-fatigue, step-by-step path (First Drive → Moving Off → 30-Zone → Right Before Left → Traffic Lights → Mock Test), backed by local mastery tracking, targeted debriefs, and an interactive spot-picker map to jump directly to any junction type or street.
+- **New German StVO examiner rules**:
+  - Cyclist passing distance now enforces 1.5 m in town and 2.0 m outside town (StVO § 5 Abs. 4, #64), with no fault for waiting behind a cyclist.
+  - Mirror and shoulder checks before crossing into a cycle lane or pulling out to overtake a cyclist on straight roads (#65).
+  - Fault and practice hint for giving up priority at a clear priority junction without a reason (*Vorfahrt ohne Grund aufgegeben*, #60).
+- **Source-Available License & Contributor/Agentic Setup**: added [LICENSE](LICENSE) (All Rights Reserved — personal practice & PR contributions welcome, copying/redistribution prohibited), [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md), [.github/copilot-instructions.md](.github/copilot-instructions.md), repo skills under `skills/` (`.agents/skills/`), refreshed issue/PR templates, and updated [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), and [docs/CREDITS.md](docs/CREDITS.md).
+
+### Improved
+- **Faster, glitch-free camera head tracking (default)**:
+  - Restored camera-first onboarding with one-click startup and automatic quick calibration, plus a keyboard fallback available at any time (including mid-drive and in Settings).
+  - Fixed calibration-origin drift during held shoulder checks (`HT.auto`), cut detection-to-view latency, smoothed shoulder-check camera entry, cleared B-pillar obstruction on left shoulder checks, softened right-shoulder camera slide, and prevented mid-shoulder-check face-loss pauses.
+- **Cockpit interior & steering wheel**:
+  - Replaced the discontinuous modulo hand-snap animation with smooth continuous bounded wheel tracking, restyled driver hands as matte charcoal driving gloves, and added a Settings toggle to show/hide hands on the wheel (clean unobstructed wheel by default).
+- **Smoother lane transitions & fairer kerb judgement**:
+  - Added smooth geometric S-curve tapers (*Verziehungsstrecken*) and matching physical kerb curves at 272 width-changing pass nodes in Offenbach, fixed `carSlots` lane continuity, fixed stale lane-index carryover across edges, added pass-node narrowing lookahead to keyboard assist, stopped low-speed kerb boost from surging cruising cars over kerbs, added shallow-angle kerb deflection, debounced brief 5–10 cm micro-grazes, deduplicated continuous kerb scrapes, and made kerb hints directional.
+- **More realistic German traffic & hazard pacing**:
+  - Fixed the bug where pulling-out cars turned off their left indicator the instant they began moving; pulling-out cars now signal for 2.4 s before merging, yield if the learner is closing unsafely, keep blinking throughout the manoeuvre, and show brighter amber indicators with side-mirror repeaters.
+  - Added early signalling on multi-lane turn approaches and Autobahn lane changes.
+  - Balanced unlawful hazard events with a shared cooldown and realistic caps (at most 1 door-opening, 1 sudden brake, and 1 child/ball per exam instead of up to 8 doorings), added brake-light + ajar-door telegraphing before doors swing wide, and lowered aggressive right-of-way thieves from 12% to 2.5%.
+- **Graphics realism & street style**:
+  - Added CC0 Poly Haven weathered asphalt, sandstone, plaster, slate roof, cobble gutter, manhole, and 3D street-furniture assets (utility boxes, park benches, cafe seating) with WebGPU/WebGL optimizations.
+  - Balanced city pedestrian styles and clothing palettes toward everyday city clothing styles and muted street palettes.
+
 ## 1.8.0 (2026-12-15)
 
 - Keyboard steering follows tight turns more closely. Full keyboard assistance eases acceleration through corners when you hold the accelerator and steer together. Shift still requests full power.

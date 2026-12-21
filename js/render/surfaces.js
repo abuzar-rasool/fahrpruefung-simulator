@@ -240,43 +240,60 @@ function photo(url, repeat = false) {
 
 export function roadFinish(gpu = null) {
   const image = photo(new URL('../../assets/textures/roads.webp', import.meta.url).href);
+  const damage = photo(new URL('../../assets/textures/asphalt_damage_mask.webp', import.meta.url).href, true);
+  const pavers = photo(new URL('../../assets/textures/pavers_gehweg_albedo.webp', import.meta.url).href, true);
+  damage.ready.then(() => {
+    if (damage.map.value) damage.map.value.wrapT = THREE.RepeatWrapping;
+  });
+  pavers.ready.then(() => {
+    if (pavers.map.value) pavers.map.value.wrapT = THREE.RepeatWrapping;
+  });
   return (m, kind) => {
     if (gpu) {
-      image.ready.then(() => {
-        if (image.enabled.value) gpu.road(m, kind, image.map.value, gpu.uniforms);
+      Promise.all([image.ready, damage.ready, pavers.ready]).then(() => {
+        if (image.enabled.value) gpu.road(m, kind, image.map.value, gpu.uniforms, damage.map.value, pavers.map.value);
       });
       return;
     }
     const before = m.onBeforeCompile;
     const key = m.customProgramCacheKey();
-    m.customProgramCacheKey = () => key + ':surface:' + kind;
+    m.customProgramCacheKey = () => key + ':surface2:' + kind;
     m.onBeforeCompile = (sh, r) => {
       before(sh, r);
       sh.uniforms.paving = image.map;
       sh.uniforms.pavingReady = image.enabled;
+      sh.uniforms.damageMap = damage.map;
+      sh.uniforms.damageReady = damage.enabled;
+      sh.uniforms.paverMap = pavers.map;
+      sh.uniforms.paverReady = pavers.enabled;
       sh.fragmentShader =
-        'uniform sampler2D paving; uniform float pavingReady;\n' +
+        'uniform sampler2D paving, damageMap, paverMap; uniform float pavingReady, damageReady, paverReady;\n' +
         sh.fragmentShader.replace(
           '#include <map_fragment>',
           `
         #include <map_fragment>
         if (pavingReady > 0.) {
-          vec2 pos = vMapUv * ${kind === 3 ? '1.08' : '.68'};
-          vec2 tile = .015 + .97 * abs(fract(pos*.5)*2.-1.);
-          vec2 dx = dFdx(pos)*.5;
-          vec2 dy = dFdy(pos)*.5;
+          vec2 pos = vMapUv * ${kind === 3 ? '1.12' : '.64'};
+          vec2 cell = floor(pos * .5);
+          vec2 rnd = fract(sin(vec2(dot(cell, vec2(127.1, 311.7)), dot(cell, vec2(269.5, 183.3)))) * 43758.5453);
+          vec2 tile = .02 + .96 * fract(pos * .5 + rnd * .17);
+          vec2 dx = dFdx(pos) * .5;
+          vec2 dy = dFdy(pos) * .5;
           ${
             kind === 3
               ? `
-            vec3 stones=textureGrad(paving,(tile+vec2(1.,0.))*.5,dx,dy).rgb;
-            diffuseColor.rgb=mix(diffuseColor.rgb,diffuse*stones*1.56,.94);
+            vec3 stones = paverReady > 0.
+              ? texture2D(paverMap, vMapUv * .78).rgb
+              : textureGrad(paving, (tile + vec2(1., 0.)) * .5, dx, dy).rgb;
+            diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * stones * 1.42, .88);
           `
               : `
-            float grain = textureGrad(paving,(tile+vec2(${['0.,1.', '1.,1.', '0.,0.'][kind]}))*.5,dx,dy).g;
-            float wear = clamp(grain * ${['5.6', '3.8', '9.0'][kind]},.48,1.8);
-            float aged = smoothstep(.47,.68,texture2D(map,vMapUv*.061,4.).g);
-            float repairs = textureGrad(paving,(tile.yx+vec2(1.,1.))*.5,dx.yx,dy.yx).g;
-            diffuseColor.rgb *= mix(1., mix(wear,clamp(repairs*4.65,.45,1.7),aged*.68), .74);
+            float grain = textureGrad(paving, (tile + vec2(${['0.,1.', '1.,1.', '0.,0.'][kind]})) * .5, dx, dy).g;
+            float wear = clamp(grain * ${['5.4', '3.8', '8.6'][kind]}, .48, 1.75);
+            float aged = smoothstep(.45, .72, texture2D(map, vMapUv * .053, 3.5).g);
+            float cracks = damageReady > 0. ? texture2D(damageMap, vMapUv * .19).g : 0.7;
+            float patchTone = mix(1.0, clamp(0.68 + cracks * 0.52, 0.62, 1.18), aged * 0.65);
+            diffuseColor.rgb *= mix(1., wear, .66) * patchTone;
           `
           }
         }

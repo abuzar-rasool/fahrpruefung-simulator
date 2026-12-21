@@ -1,4 +1,5 @@
 export const FACE_LOST_MS = 1500;
+export const FACE_TURNED_MS = 4500;
 
 export const camSkipped = (opt) => !opt.cam && opt.htSetup === 'skip';
 
@@ -16,7 +17,11 @@ export function driveGate({ setupOpen, needsCam }) {
 
 export function faceSeen(ht, now) {
   if (ht.on && ht.face) return 'ok';
-  if (ht.on) return now - ht.seen > FACE_LOST_MS ? 'lost' : 'ok';
+  if (ht.on) {
+    const dt = now - ht.seen;
+    if ((ht.dsh || Math.abs(ht.rel?.ya ?? 0) > 0.3) && dt <= FACE_TURNED_MS) return 'turned';
+    return dt > FACE_LOST_MS ? 'lost' : 'ok';
+  }
   return ht.starting ? 'wait' : 'off';
 }
 
@@ -25,7 +30,8 @@ export function faceGuardOn({ camFree, mode, opt, phase }) {
 }
 
 export function faceGuardNext(state, face) {
-  if (state === 'drive' && face !== 'ok') return 'look';
-  if (state === 'look' && face === 'ok') return 'drive';
+  const fine = face === 'ok' || face === 'turned';
+  if (state === 'drive' && !fine) return 'look';
+  if (state === 'look' && fine) return 'drive';
   return state;
 }

@@ -11,16 +11,17 @@ import { $ } from './dom.js';
 import { keyLabel, saveOpt } from './settings.js';
 
 export const COACH_STEPS = ['hand', 'ind', 'look', 'gas', 'steer', 'brake'];
-export const COACH_TIMING = { delay: 1.2, hold: 0.85, end: 3.2 };
+export const COACH_TIMING = { delay: 0.75, hold: 0.75, end: 3.0 };
 const MOVING = 1;
 
 const LINES = {
-  hand: ['Fuß auf die Bremse, Handbremse lösen', 'Foot on the brake, release the handbrake'],
+  hand: ['Handbremse lösen – oder einfach Gas geben', 'Release the handbrake – or just press gas'],
+  handManual: ['Fuß auf die Bremse, Handbremse lösen', 'Foot on the brake, release the handbrake'],
   gas: ['Frei? Gas geben und losfahren', 'All clear? Accelerate and pull away'],
   steer: ['Sanft lenken', 'Steer gently'],
   brake: ['Sanft bremsen', 'Brake gently'],
   ind: ['Links blinken zum Anfahren', 'Signal left to pull out'],
-  look: ['Spiegel, dann Schulterblick links', 'Mirror, then left shoulder check'],
+  look: ['Schulterblick links (nimmt Spiegel mit)', 'Left shoulder check (includes mirror)'],
   lookHead: [
     'Kopf drehen: Spiegel, dann links über die Schulter',
     'Turn your head: mirror, then over your left shoulder',
@@ -29,12 +30,14 @@ const LINES = {
   endSub: ['Ab jetzt fährst du allein.', 'From now on you drive on your own.'],
 };
 const ACTS = {
-  hand: ['brake', 'hand'],
+  hand: ['hand', 'gas'],
+  handManual: ['brake', 'hand'],
   gas: ['gas'],
   steer: ['left', 'right'],
   brake: ['brake'],
   ind: ['indL'],
-  look: ['mirror', 'shL'],
+  look: ['shL'],
+  lookHead: ['mirror', 'shL'],
 };
 const PAD = {
   hand: 'A',
@@ -73,7 +76,8 @@ const TOUCH = {
   shR: ['Schulter ▶', 'Shoulder ▶'],
 };
 
-export function coachWanted({ mode, done, webdriver, search }) {
+export function coachWanted({ mode, done, webdriver, search, lessonId = null }) {
+  if (lessonId) return false;
   if (mode !== 'exam' && mode !== 'train') return false;
   if (/[?&]coach\b/.test(search)) return true;
   return !done && !webdriver && !/[?&]nointro\b/.test(search);
@@ -179,10 +183,11 @@ function label(act, kind) {
   return code ? escHtml(keyLabel(code)) : '';
 }
 
-function keysHtml(step, kind, did) {
+function keysHtml(step, kind, did, head) {
   const seen = new Set();
   const out = [];
-  for (const act of ACTS[step]) {
+  const acts = step === 'hand' && P.manual ? ACTS.handManual : step === 'look' && head ? ACTS.lookHead : ACTS[step];
+  for (const act of acts) {
     const text = label(act, kind);
     if (!text || seen.has(text)) continue;
     seen.add(text);
@@ -244,18 +249,24 @@ function coachRender() {
   el.classList.toggle('ok', st.okAt != null || ending);
   el.classList.toggle('end', ending);
   const head = !!(SIM.opt.cam && HT.on) || !INPUT.lookKeys;
-  const key = [at, COACH.kind, head, !!st.did.mirror, !!st.did.shoulder].join('|');
+  const key = [at, COACH.kind, head, !!P.manual, !!st.did.mirror, !!st.did.shoulder].join('|');
   if (key === COACH.mainKey) return;
   const fresh = COACH.mainKey.split('|')[0] !== at;
   COACH.mainKey = key;
   const main = el.querySelector('.cMain');
-  const line = ending ? LINES.end : at === 'look' && head ? LINES.lookHead : LINES[at];
+  const line = ending
+    ? LINES.end
+    : at === 'look' && head
+      ? LINES.lookHead
+      : at === 'hand' && P.manual
+        ? LINES.handManual
+        : LINES[at];
   main.innerHTML =
     '<p class="cTxt">' +
     bi(line[0], line[1]) +
     (ending ? '<small>' + bi(LINES.endSub[0], LINES.endSub[1]) + '</small>' : '') +
     '</p>' +
-    (ending ? '' : '<span class="cKeys">' + keysHtml(at, COACH.kind, st.did) + '</span>');
+    (ending ? '' : '<span class="cKeys">' + keysHtml(at, COACH.kind, st.did, head) + '</span>');
   if (fresh) {
     main.classList.remove('in');
     void main.offsetWidth;
@@ -322,6 +333,7 @@ export function coachDriveStart(mode) {
     done: !!SIM.opt.firstDriveDone,
     webdriver: !!navigator.webdriver,
     search: location.search,
+    lessonId: SIM.lesson ? SIM.lesson.id : null,
   });
   COACH.st = COACH.on ? coachInit(EX.t) : null;
   if (COACH.el) {
@@ -332,17 +344,21 @@ export function coachDriveStart(mode) {
   if ($('drive')) $('drive').classList.remove('coaching');
 }
 
-export function coachDriveEnd() {
+export function coachDriveEnd(completed = false) {
+  const was = COACH.wasFirst;
   if (COACH.on) coachStop();
-  if (COACH.wasFirst) markFirstDriveDone();
-  return COACH.wasFirst;
+  if (was && completed) markFirstDriveDone();
+  return was;
 }
 
 function coachLook(ev) {
   const e = ev.detail;
   if (!COACH.on || !e || e.src === 'auto') return;
   if (e.kind === 'mirror') COACH.mirror = true;
-  else if (e.kind === 'shoulder') COACH.shoulder = true;
+  else if (e.kind === 'shoulder') {
+    COACH.shoulder = true;
+    if (e.src === 'key' || e.src === 'pad') COACH.mirror = true;
+  }
 }
 
 export function coachBind() {

@@ -9,8 +9,15 @@ import { clamp, hyp, ms } from '../core/util.js';
 import { AP, apGaze, apStart, apStep, apTurned } from './autopilot.js';
 import { EX, emergencyStopCommanded, exInit, exLeftRoad, exLook, exSay, exStep, offRoadMargin } from './examiner.js';
 import { CAR, P, WHEEL_MAX, gearboxStep, playerReset, playerStep } from './player.js';
-import { kerbGuardFor, laneCurvatureFor, speedHelpOn, turnCurvatureFor, turnLoadFor } from './keyassist.js';
-import { kerbResist, liveCorners, onPavement } from './kerb.js';
+import {
+  kerbGuardFor,
+  laneCurvatureFor,
+  speedHelpOn,
+  turnCurvatureFor,
+  turnDragFor,
+  turnLoadFor,
+} from './keyassist.js';
+import { kerbDeflect, kerbResist, liveCorners, onPavement } from './kerb.js';
 import { TR, trafficInit, trafficStep, updatePlayerNav } from './traffic.js';
 import { onYard } from '../core/kerbs.js';
 
@@ -37,21 +44,47 @@ function clearAround(x, z, r) {
   TR.peds = TR.peds.filter((w) => hyp(w.x - x, w.z - z) > r);
 }
 
-export function startSimDrive(mode, keepConditions = false) {
+function placeAtSpot(spot) {
+  const e = spot && MAP.edges[spot.edgeId];
+  if (!e) return false;
+  SIM.offroad = false;
+  if (spot.parked) {
+    const c = e.poly.at(spot.s);
+    const off = e.hw + 1.15;
+    playerReset(c.x - c.dz * off, c.z + c.dx * off, Math.atan2(c.dz, c.dx), 0);
+    P.lastEdge = e;
+    return true;
+  }
+  const lane = e.lane[e.oneway ? 0 : spot.dir || 0] || e.lane[0];
+  const s = clamp(spot.s, 4, Math.max(4, lane.len - 4));
+  const q = lane.at(s);
+  playerReset(q.x, q.z, Math.atan2(q.dz, q.dx), 0);
+  P.hand = !!spot.hold;
+  P.gear = 'D';
+  P.lastEdge = e;
+  return true;
+}
+
+export function startSimDrive(mode, keepConditions = false, spot = null) {
   buildMap();
   if (MAP.ab) useAutobahn(MAP, 'main');
   if (MAP.info.city) for (const st of MAP.route) if (MAP.nodes[st.node]) liveCorners(MAP.nodes[st.node]);
   if (!keepConditions) rollConditions();
   TR.density = +SIM.cond.dens;
-  const e = MAP.edges[START.edge];
-  const c = e.poly.at(START.s);
-  const off = e.hw + 1.15;
   P.lookYaw = 0;
   P.lookPitch = 0;
   resetWatch();
-  playerReset(c.x - c.dz * off, c.z + c.dx * off, Math.atan2(c.dz, c.dx), 0);
+  const custom = mode === 'free' && spot && placeAtSpot(spot);
+  if (!custom) {
+    const e = MAP.edges[START.edge];
+    const c = e.poly.at(START.s);
+    const off = e.hw + 1.15;
+    playerReset(c.x - c.dz * off, c.z + c.dx * off, Math.atan2(c.dz, c.dx), 0);
+  }
   trafficInit(P);
-  exInit(mode === 'free' ? 'free' : 'exam', P);
+  if (custom) clearAround(P.x, P.z, 36);
+  exInit(mode === 'free' || !MAP.route.length ? 'free' : 'exam', P);
+  if (custom && !spot.parked) EX.started = true;
   AP.on = false;
   if (mode === 'demo') {
     apStart();
@@ -59,6 +92,20 @@ export function startSimDrive(mode, keepConditions = false) {
   }
   updatePlayerNav(P);
   P.navEv.length = 0;
+}
+
+export function jumpToSpot(spot) {
+  if (!placeAtSpot(spot)) return false;
+  clearAround(P.x, P.z, 40);
+  EX.crash = null;
+  EX.ab.zone = null;
+  EX.plan = [];
+  EX.timers = {};
+  EX.started = !spot.parked;
+  updatePlayerNav(P);
+  P.navEv.length = 0;
+  resetWatch();
+  return true;
 }
 
 export function laneHeadingForKeySteering(ctl) {
@@ -100,13 +147,16 @@ export function driveStep(dt, ctl, looks) {
         mouse: SIM.opt.steer === 'mouse',
         offroad: SIM.offroad,
         kerb: kerbResist(P, EX.task && EX.task.corner ? EX.task.I.n : null),
+        kerbDeflect: kerbDeflect(P, EX.task && EX.task.corner ? EX.task.I.n : null),
         sens: SIM.opt.steerSens,
         laneHeading: laneHeadingForKeySteering(ctl),
         kerbGuard: kerbGuardFor(ctl),
         turnCurvature: turnCurvatureFor(ctl),
         turnLoad: turnLoadFor(ctl),
+        turnDrag: turnDragFor(ctl),
         laneCurvature: laneCurvatureFor(ctl),
         helpTurn: !!(P.jx && P.jx.helpConn),
+        inTask: !!EX.task,
         speedHelp: speedHelpOn(),
         speedLimit: SIM.opt.speedAssist && !SIM.offroad && !emergencyStop ? EX.limitNow : null,
         emergencyStop,
@@ -120,7 +170,12 @@ export function driveStep(dt, ctl, looks) {
   P.waitT = P.v < 0.3 ? P.waitT + dt : 0;
   if (looks) {
     const seen = looks(dt);
-    if (!AP.on) for (const k of seen) exLook(k);
+    if (!AP.on) {
+      for (const k of seen) {
+        exLook(k);
+        if ((k === 'shL' || k === 'shR') && (P.lookKey === k || P.padLook != null)) exLook('mirror');
+      }
+    }
   }
   updatePlayerNav(P);
   trafficStep(dt);

@@ -6,10 +6,10 @@ import { gridNear, mapGrids } from '../core/grid.js';
 
 const MAP_NEAR = [];
 import { TR } from '../sim/traffic.js';
-import { EX, connFor, describe, fadeLevel, parkPose } from '../sim/examiner.js';
+import { EX, LOOK_WIN, RULE_HINT_S, connFor, describe, fadeLevel, parkPose } from '../sim/examiner.js';
 import { AP } from '../sim/autopilot.js';
 import { INPUT } from '../input/controls.js';
-import { P, WHEEL_MAX } from '../sim/player.js';
+import { P, WHEEL_MAX, playerAction } from '../sim/player.js';
 import { tipFor } from './tips.js';
 import { sfx, speak, speakStop } from '../audio/sound.js';
 import { $, pick, tx } from './dom.js';
@@ -69,6 +69,7 @@ const HUD = {
   watch: null,
   scale: 0,
   room: -1,
+  lookGlowAt: -1,
 };
 
 function put(id, prop, value) {
@@ -141,11 +142,12 @@ function counterShow(next, rise) {
   }
   moodShow(next.mood);
   const score = $('score');
-  const failedNow = next.failed && !score.classList.contains('failed');
-  score.classList.toggle('failed', next.failed);
-  score.classList.toggle('hit', next.serious > 0);
+  const practice = SIM.mode !== 'exam';
+  const failedNow = !practice && next.failed && !score.classList.contains('failed');
+  score.classList.toggle('failed', !practice && next.failed);
+  score.classList.toggle('hit', !practice && next.serious > 0);
   score.classList.toggle('failIn', failedNow && rise.length > 0);
-  $('failTag').hidden = !next.failed;
+  $('failTag').hidden = practice || !next.failed;
 }
 
 function counterUpdate() {
@@ -175,6 +177,17 @@ function hudReset() {
   SIM.navDe = null;
   SIM.navLanes = null;
   if (!$('score')) return;
+  const badge = $('modeBadge');
+  if (badge) {
+    const label =
+      SIM.mode === 'train'
+        ? tx('Üben · Strecke', 'Practice · Route')
+        : SIM.mode === 'free'
+          ? tx('Üben · Frei', 'Practice · Free')
+          : '';
+    badge.textContent = label;
+    badge.hidden = !label;
+  }
   counterShow(COUNTER_ZERO, []);
   for (const id of Object.values(SLOTS)) $(id).parentElement.classList.remove('bump');
   $('hint').hidden = true;
@@ -190,6 +203,24 @@ function hudSetup() {
     if (ev.animationName === 'slotFlash') ev.target.classList.remove('bump');
     if (ev.animationName === 'failRing') ev.target.classList.remove('failIn');
   });
+  for (const [id, act] of [
+    ['lkM', 'mirror'],
+    ['lkL', 'shL'],
+    ['lkR', 'shR'],
+  ]) {
+    const chip = $(id);
+    if (chip)
+      chip.addEventListener('click', () => {
+        if (SIM.state === 'drive' && !AP.on && INPUT.lookKeys) INPUT.tap = act;
+      });
+  }
+  const limEl = $('limit');
+  if (limEl)
+    limEl.addEventListener('click', () => {
+      if (SIM.state !== 'drive' || AP.on || P.manual || P.gear !== 'D') return;
+      playerAction('cruise');
+      sfx('click');
+    });
   scaleApply();
   if (typeof ResizeObserver === 'function') {
     HUD.watch = new ResizeObserver(layoutApply);
@@ -277,7 +308,7 @@ export function toast(f) {
     if (performance.now() - (SIM.praiseT || -1e9) < 40000) return;
     SIM.praiseT = performance.now();
   }
-  if (!toastShow(f, { key: keyLabel('KeyT') })) return;
+  if (!toastShow(f, { key: keyLabel('KeyT'), onClick: f.sev > 0 ? () => tipOpen(f) : null })) return;
   sfx(f.sev >= 2 ? 'fault' : f.sev === 1 ? 'note' : 'good');
 }
 export function showInstr(de, en, said) {
@@ -598,7 +629,7 @@ function miniMapDraw() {
 function lookNeed() {
   if (AP.on || EX.phase !== 'drive') return null;
   const t = EX.t;
-  if (!EX.started) return t - EX.look.mirror > 6 ? 'M' : t - EX.look.shL > 4 ? 'L' : null;
+  if (!EX.started) return t - EX.look.shL > 4 ? 'L' : t - EX.look.mirror > 6 ? 'M' : null;
   const T = EX.task;
   if (T && T.type === 'park' && T.revT == null && P.v < 0.3 && P.e && P.e.id === MAP.role.park)
     return t - Math.max(EX.look.shL, EX.look.shR) > 5 ? 'R' : null;
@@ -606,17 +637,20 @@ function lookNeed() {
     return t - Math.max(EX.look.shL, EX.look.shR) > 5 ? 'R' : null;
   const st = EX.plan[0];
   const n = P.apNode;
+  if (P.jx?.node?.type === 'roundabout' && P.ind > 0) {
+    if (t - EX.look.shR > LOOK_WIN.shBefore - 0.2) return 'R';
+  }
   if (n && st && st.node === n.id && P.apDist < 45 && n.type !== 'roundabout' && n.type !== 'pass') {
     const c = connFor(n, P.e, st.out);
     if (c && c.turn !== 'straight') {
-      if (t - EX.look.mirror > 10) return 'M';
-      if (P.apDist < 14 && t - (c.turn === 'left' ? EX.look.shL : EX.look.shR) > 6)
+      if (P.apDist < 30 && t - (c.turn === 'left' ? EX.look.shL : EX.look.shR) > LOOK_WIN.shBefore - 0.2)
         return c.turn === 'left' ? 'L' : 'R';
+      if (t - EX.look.mirror > LOOK_WIN.mirBefore - 0.5) return 'M';
     }
   }
   if (EX.ab.zone != null && P.ind) {
+    if (t - (P.ind < 0 ? EX.look.shL : EX.look.shR) > LOOK_WIN.shBefore - 0.2) return P.ind < 0 ? 'L' : 'R';
     if (t - EX.look.mirror > 6) return 'M';
-    if (t - (P.ind < 0 ? EX.look.shL : EX.look.shR) > 4) return P.ind < 0 ? 'L' : 'R';
   }
   return null;
 }
@@ -644,9 +678,12 @@ function keyText(a) {
 function taskHint(lane) {
   const T = EX.task;
   if (EX.slowHintT != null && EX.t - EX.slowHintT < 6) return 'Sie können schneller fahren · You can drive faster';
+  if (EX.ruleHint && EX.t - EX.ruleHint.t < RULE_HINT_S) return EX.ruleHint.text;
   if (lane && laneHint(lane)) return laneHint(lane);
   if (EX.kerbGap != null && EX.kerbGap < 0.25 && P.v > 0.5 && !P.jx)
-    return 'Zu dicht am Bordstein – etwas nach links · Too close to the kerb – move a little to the left';
+    return EX.kerbSide < 0
+      ? 'Zu dicht am linken Bordstein – etwas nach rechts · Too close to the left kerb – move a little to the right'
+      : 'Zu dicht am Bordstein – etwas nach links · Too close to the kerb – move a little to the left';
   if (T && T.corner)
     return !T.passed
       ? T.type === 'turn'
@@ -716,6 +753,16 @@ function promptSnap(lane) {
   s.turn = turn;
   s.turnNear = !!turn && P.apDist < 45;
   s.inJunction = !!P.jx;
+  const needLook = helping && INPUT.lookKeys && EX.phase === 'drive' ? lookNeed() : null;
+  const turnSign = turn === 'left' ? -1 : turn === 'right' ? 1 : 0;
+  s.lookTurn =
+    !helping || !INPUT.lookKeys || P.jx
+      ? null
+      : !EX.started && !P.hand && needLook === 'L'
+        ? 'left'
+        : turnSign && Math.sign(P.ind) === turnSign && needLook === (turnSign < 0 ? 'L' : 'R')
+          ? turn
+          : null;
   s.textHint = hintText(helping ? taskHint(lane) : '');
   return s;
 }
@@ -765,6 +812,14 @@ function promptOk() {
   if (use) use.setAttribute('href', '#i-good');
 }
 function promptUpdate(snap) {
+  if (coachShowing()) {
+    if (HUD.prompt) {
+      HUD.prompt = null;
+      HUD.promptKey = '';
+      promptShow(null, '');
+    }
+    return;
+  }
   const now = performance.now();
   if (now < HUD.promptOkUntil) return;
   const next = promptFor(snap);
@@ -783,13 +838,22 @@ function promptUpdate(snap) {
 }
 function guideCue() {
   if (!SIM.opt.laneGuide || P.gear === 'R' || EX.task || EX.ab.zone != null || EX.phase !== 'drive') return null;
-  if (P.jx || !P.apNode || !P.e || P.apDist > 42) return null;
+  if (P.jx || !P.apNode || !P.e || P.apDist > 68) return null;
   const step = EX.plan[0];
   const c = step?.node === P.apNode.id ? connFor(P.apNode, P.e, step.out, EX.plan[1]?.out) : P.apConn;
-  if (!c || !Number.isFinite(c.vmax) || c.turn === 'straight' || P.apDist > 30) return null;
+  if (!c || !Number.isFinite(c.vmax) || c.turn === 'straight') return null;
+  const needed = clamp(Math.max(24, Math.max(0, (P.v * P.v - c.vmax * c.vmax) / 4.2) + P.v * 0.85), 24, 65);
+  if (P.apDist > needed) return null;
   const target = Math.round(kmh(c.vmax));
-  const caution = P.v > c.vmax + 1;
-  return { caution, text: (caution ? tx('Abbremsen auf ', 'Slow to ') : tx('Kurve · ', 'Turn · ')) + target + ' km/h' };
+  const excess = P.v - c.vmax;
+  const caution = excess > 1.0;
+  const lead =
+    excess > 2.2
+      ? tx('Abbremsen auf ', 'Slow to ')
+      : excess > 0.7
+        ? tx('Gas weg · ', 'Ease off · ')
+        : tx('Kurve · ', 'Turn · ');
+  return { caution, text: lead + target + ' km/h' };
 }
 function navUpdate(lane) {
   const nv = navState();
@@ -843,14 +907,47 @@ function dashUpdate() {
   cls('indR', 'on', P.ind > 0 && blink);
   put('gear', 'text', String(P.gear));
   put('gear', 'border-color', P.gearDenied > 0 ? 'var(--fault)' : '');
-  put('gearSub', 'text', P.manual ? tx('MANUELL', 'MANUAL') : P.gear === 'D' ? 'D' + (P.gearNo || 1) : 'AUTO');
+  const holding = !P.manual && !P.hand && !!P.autoHold;
+  const cruising = !P.manual && !P.hand && !!P.cruise;
+  cls('hud', 'auto', !P.manual);
+  put(
+    'gearSub',
+    'text',
+    P.manual
+      ? tx('MANUELL', 'MANUAL')
+      : holding
+        ? tx('HALT', 'HOLD')
+        : cruising
+          ? tx('TEMPO', 'CRUISE')
+          : P.gear === 'D'
+            ? 'D' + (P.gearNo || 1)
+            : 'AUTO',
+  );
+  cls('gearbox', 'hold', holding || cruising);
   put('limit', 'hidden', !SIM.opt.hint || !SIM.help);
   const limited = isFinite(EX.limitNow);
+  const speedKmh = Math.round(kmh(P.v));
   put('limit', 'text', limited ? String(EX.limitNow) : '130*');
   cls('limit', 'none', !limited);
-  cls('limit', 'over', limited && Math.round(kmh(P.v)) > EX.limitNow);
-  put('limit', 'title', tx('Tempolimit', 'Speed limit'));
-  put('wheelpos', 'left', Math.round((58 + (P.wheel / WHEEL_MAX) * 58) * 2) / 2 + 'px');
+  cls('limit', 'cruise', cruising);
+  cls(
+    'limit',
+    'sweet',
+    !cruising && limited && SIM.opt.speedAssist && speedKmh >= EX.limitNow - 2 && speedKmh <= EX.limitNow,
+  );
+  cls('limit', 'near', limited && speedKmh > EX.limitNow && speedKmh <= EX.limitNow + 4);
+  cls('limit', 'over', limited && speedKmh > EX.limitNow + 4);
+  put(
+    'limit',
+    'title',
+    P.manual
+      ? tx('Tempolimit', 'Speed limit')
+      : tx('Tempolimit · C / Klick = Tempomat', 'Speed limit · C / click = Cruise'),
+  );
+  const wheelUnit = clamp(P.wheel / WHEEL_MAX, -1, 1);
+  const wheelShown = Math.sign(wheelUnit) * Math.pow(Math.abs(wheelUnit), 0.65);
+  put('wheelpos', 'left', Math.round((58 + wheelShown * 58) * 2) / 2 + 'px');
+  cls('wheelbar', 'centred', Math.abs(P.wheel) < 0.08);
   put('rpmFill', 'width', Math.round(clamp((P.rpm || 0) / 6500, 0, 1) * 100) + '%');
   cls('rpmbar', 'red', P.rpm > 4300);
   put('pdG', '--v', Math.round((P.throttle || 0) * 100) + '%');
@@ -864,13 +961,28 @@ function dashUpdate() {
   put('lpStall', 'hidden', !P.stalled);
   cls('lpStall', 'on', P.stalled);
 }
+function lookFlash(kind) {
+  const el = $('lookGlow');
+  if (!el) return;
+  const side = kind === 'shL' || kind === 'mirrorL' ? 'l' : kind === 'shR' || kind === 'mirrorR' ? 'r' : 'i';
+  el.hidden = false;
+  el.className = side;
+  void el.offsetWidth;
+  el.classList.add('go');
+}
+
 function looksUpdate() {
   const now = EX.t;
   const need = lookNeed();
   for (const [id, k, nk] of LOOK_CHIPS) {
-    const on = now - EX.look[k] < 1.2;
+    const fresh = k === 'mirror' ? 6 : LOOK_WIN.shBefore - 0.2;
+    const on = now - EX.look[k] < fresh;
     cls(id, 'on', on);
     cls(id, 'need', !on && need === nk);
+  }
+  if (!AP.on && P.lookAt && P.lookEvT && P.lookEvT !== HUD.lookGlowAt) {
+    HUD.lookGlowAt = P.lookEvT;
+    lookFlash(P.lookAt);
   }
   if (SIM.frame % 120 !== 0 && SIM.lkKeys) return;
   SIM.lkKeys = true;
@@ -908,8 +1020,9 @@ export function hudUpdate() {
   if (SIM.help) navUpdate(lane);
   counterUpdate();
   clockUpdate();
-  cls('topR', 'nofb', SIM.opt.fb === 'off');
-  if (SIM.help && (SIM.frame % 2 === 0 || SIM.state !== 'drive')) miniMapDraw();
+  cls('topR', 'nofb', SIM.mode === 'exam' ? !SIM.opt.exFb : SIM.opt.fb === 'off');
+  if (SIM.help && (!SIM.lesson || SIM.lesson.hud !== 'lesson') && (SIM.frame % 2 === 0 || SIM.state !== 'drive'))
+    miniMapDraw();
   promptUpdate(promptSnap(lane));
   coachUpdate();
   coachStack();

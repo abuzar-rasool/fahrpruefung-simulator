@@ -199,13 +199,3 @@ export function roadIndex(M) {
 export function clearances(M, objects, index = roadIndex(M)) {
   return objects.map((o) => ({ ...o, ...index.gap(o.x, o.z, o.y || 0) }));
 }
-
-export function propGroup(p) {
-  if (p.kind !== 'sign') return p.kind;
-  if (p.real) return 'sign real';
-  if (/^(prio|yield|stop|vorfahrt|zz1002|gp)/.test(p.type)) return 'sign priority';
-  if (/^(ow_|noentry)/.test(p.type)) return 'sign one-way';
-  if (/^(z30|vb|fstr|l\d|kinder)/.test(p.type)) return 'sign zone/limit';
-  if (/^sn:/.test(p.type)) return 'sign street name';
-  return 'sign other';
-}

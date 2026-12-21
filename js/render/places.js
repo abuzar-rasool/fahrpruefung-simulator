@@ -13,12 +13,17 @@ function label(group, name, w, h, x, y, z, symbol = '') {
   ctx.textAlign = 'center';
   const left = symbol ? c.height : 0;
   if (symbol) {
-    ctx.fillStyle = '#008852';
-    ctx.beginPath();
-    ctx.arc(left / 2, left / 2, left * 0.45, 0, Math.PI * 2);
-    ctx.fill();
+    if (symbol === 'U') {
+      ctx.fillStyle = '#00529b';
+      ctx.fillRect(left * 0.08, left * 0.08, left * 0.84, left * 0.84);
+    } else {
+      ctx.fillStyle = '#008852';
+      ctx.beginPath();
+      ctx.arc(left / 2, left / 2, left * 0.45, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.fillStyle = 'white';
-    ctx.font = 'bold ' + left * 0.78 + 'px Arial';
+    ctx.font = 'bold ' + left * 0.74 + 'px Arial';
     ctx.fillText(symbol, left / 2, left * 0.55);
   }
   ctx.fillStyle = '#fffef6';
