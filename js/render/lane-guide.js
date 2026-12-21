@@ -136,9 +136,8 @@ export function makeLaneGuide(scene, renderer = null) {
     const dt = EX.t - lastTime;
     lastTime = EX.t;
     const target = P.steeringCurvature;
-    const assisted = SIM.opt.steer === 'keys' && SIM.opt.keyAssist === 'full' && !P.steerDir && P.v > 1;
-    if (assisted && dt >= 0 && dt < 0.25) {
-      const tau = Math.abs(target) < 0.015 && Math.abs(curvature) < 0.015 ? 0.12 : 0.045;
+    if (dt >= 0 && dt < 0.25) {
+      const tau = !P.steerDir && Math.abs(target) < 0.015 && Math.abs(curvature) < 0.015 ? 0.12 : 0.055;
       curvature += (target - curvature) * -Math.expm1(-dt / tau);
     } else curvature = target;
     const warnTarget = guideCaution();

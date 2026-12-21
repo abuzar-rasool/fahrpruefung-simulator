@@ -198,9 +198,14 @@ export function showReport({ endedEarly = false, lessonCompleted = false } = {})
     $('bAgain').textContent = tx(cta[0], cta[1]);
   }
   if ($('bRepAlt')) {
-    const showNewExam = SIM.mode === 'exam' && nextAction.kind !== 'mode';
-    $('bRepAlt').hidden = !showNewExam;
-    if (showNewExam)
+    const showPrep = Boolean(activeLesson && activeLesson.onboarding && lessonClean);
+    const showNewExam = !showPrep && SIM.mode === 'exam' && nextAction.kind !== 'mode';
+    $('bRepAlt').hidden = !showPrep && !showNewExam;
+    $('bRepAlt').dataset.action = showPrep ? 'prep' : 'exam';
+    if (showPrep)
+      $('bRepAlt').innerHTML =
+        '<span class="de">Alle Übungen &amp; Karte</span><span class="en">All exercises &amp; map</span>';
+    else if (showNewExam)
       $('bRepAlt').innerHTML = '<span class="de">Neue Prüfungsstrecke</span><span class="en">New test route</span>';
   }
   if ($('bSameRoute')) $('bSameRoute').hidden = SIM.mode !== 'exam' || incomplete;

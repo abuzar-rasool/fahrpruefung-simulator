@@ -6,7 +6,9 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ### Added
 - **Frankfurt am Main test areas**: drive real streets, LoD2 buildings, and municipal street trees across **TÜV Kalbach**, **TÜV Rebstock**, and **Frankfurt Innenstadt**, alongside the full **Offenbach am Main** exam city.
-- **Guided 6-step Learning Path & Practice Map**: new drivers start with a zero-decision-fatigue, step-by-step path (First Drive → Moving Off → 30-Zone → Right Before Left → Traffic Lights → Mock Test), backed by local mastery tracking, targeted debriefs, and an interactive spot-picker map to jump directly to any junction type or street.
+- **Single-scene 2-minute controls onboarding & skip option**: first-time drivers choose between a single continuous under-2-minute controls intro (gas, steering, blinkers, mirror/shoulder checks, and braking in one scene) or skipping straight to mock test preparation and the interactive Practice Map.
+- **Direct keyboard steering & smoother tyre-path preview**: defaulted keyboard steering to direct control (`keyAssist: 'off'`, migrating legacy saved profiles), removed automatic junction turn hijacking and active-steer kerb-guard overrides so the driver always owns the wheel and lane choice, added post-steer cooldown for optional straight-road lane keeping, and unified tyre-path smoothing across key press and release.
+- **Clean, non-overlapping instruction audio**: packed the 11 ElevenLabs UI clips into a single non-standalone bundle (`public/audio/ui.bin`), eliminated robotic OS TTS fallbacks over hidden lesson cards, added an async playback guard in `speak()`, and tightened menu music fade-out on drive start.
 - **New German StVO examiner rules**:
   - Cyclist passing distance now enforces 1.5 m in town and 2.0 m outside town (StVO § 5 Abs. 4, #64), with no fault for waiting behind a cyclist.
   - Mirror and shoulder checks before crossing into a cycle lane or pulling out to overtake a cyclist on straight roads (#65).

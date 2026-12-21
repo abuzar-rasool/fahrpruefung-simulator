@@ -12,6 +12,7 @@ export let audio = null;
 let voiceEl = null;
 let voiceRoute = null;
 let spoken = null;
+let voiceSeq = 0;
 const voiceCache = {};
 
 export function stereoSide(x, z, player = P) {
@@ -299,13 +300,14 @@ export function speak(de, en) {
     synth.speak(utterance);
     return;
   }
+  const seq = ++voiceSeq;
   const play = (index) => {
-    if (!SIM.opt.sound || !SIM.opt.voice) return;
+    if (seq !== voiceSeq || !SIM.opt.sound || !SIM.opt.voice) return;
     const clip = (voiceEl = new Audio(voiceCache[files[index]] || 'audio/' + files[index]));
     clip.muted = MUTED;
     voiceRoute = passengerVoice(clip);
     clip.onended = () => {
-      if (voiceEl !== clip) return;
+      if (seq !== voiceSeq || voiceEl !== clip) return;
       releaseVoice();
       if (index + 1 < files.length) play(index + 1);
     };
@@ -333,6 +335,7 @@ export function voicePrefetch(lines, onFile) {
   return Promise.all(files.map(one));
 }
 export function speakStop() {
+  voiceSeq += 1;
   if (spoken) {
     spoken = null;
     globalThis.speechSynthesis?.cancel();

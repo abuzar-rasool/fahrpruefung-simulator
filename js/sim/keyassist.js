@@ -1,26 +1,15 @@
 import { SIM } from '../core/state.js';
-import { RB } from '../core/map.js';
 import { CW } from '../core/carriageway.js';
 import { onYard } from '../core/kerbs.js';
 import { wrapPi } from '../core/util.js';
 import { EX } from './examiner.js';
-import { CAR, P, yawDelay } from './player.js';
+import { P } from './player.js';
 
 export const KEY_ASSIST = {
   minSpeed: 3,
-  holdYield: 0.5,
   margin: 0.45,
   lookTime: 1.2,
   pull: 0.05,
-  maxTurnGap: 3.5,
-  turnAhead: 4,
-  commit: 0.25,
-  turnStart: 3.6,
-  signalledBefore: 8.5,
-  intentHold: 2.2,
-  turnMinSpeed: 0.2,
-  latchedMinSpeed: 0.8,
-  deliberateTurn: 0.12,
 };
 export const LANE_HELP = {
   minSpeed: 1.5,
@@ -31,8 +20,8 @@ export const LANE_HELP = {
   maxHeading: 0.5,
   ahead: 5,
   aheadTime: 0.9,
-  ring: 1.6,
   switchLane: 0.8,
+  steerCool: 0.6,
 };
 
 export function helpLevel() {
@@ -45,7 +34,8 @@ const fullHelpOn = (ctl) => keyAssistOn(ctl) && helpLevel() > 1;
 const steerOf = (ctl) => (ctl.right ? 1 : 0) - (ctl.left ? 1 : 0);
 
 export function kerbGuardFor(ctl) {
-  if (!keyAssistOn(ctl) || EX.task || EX.inBay || EX.ab.zone != null || P.jx || SIM.offroad) return null;
+  if (!keyAssistOn(ctl) || steerOf(ctl) || EX.task || EX.inBay || EX.ab.zone != null || P.jx || SIM.offroad)
+    return null;
   if (P.sv < KEY_ASSIST.minSpeed || P.gear === 'R' || onYard(P.x, P.z)) return null;
   const loc = P.loc;
   if (!loc || !P.e || loc.e !== P.e) return null;
@@ -70,30 +60,7 @@ export function kerbGuardFor(ctl) {
   };
   const side = [1, -1].find((s) => near(s) != null);
   if (side == null || P.ind === side) return null;
-  const steer = steerOf(ctl);
-  if (steer === side && P.steerDir === side && (P.steerT || 0) > KEY_ASSIST.holdYield) return null;
   return { side, heading: heading - side * KEY_ASSIST.pull };
-}
-
-function turnConnection(steer, deliberate = false) {
-  const node = P.jx.node;
-  if (node.type === 'roundabout') return null;
-  const want = steer > 0 ? 'right' : 'left';
-  let best = null;
-  let other = Infinity;
-  let count = 0;
-  for (const c of node.connMap[P.jx.inEdge.id] || []) {
-    if (c.bike) continue;
-    const pr = c.poly.project(P.x, P.z);
-    if (c.closed || c.turn !== want) other = Math.min(other, pr.dist);
-    else if (pr.dist < KEY_ASSIST.maxTurnGap) {
-      count++;
-      if (!best || pr.dist < best.pr.dist) best = { c, pr };
-    }
-  }
-  if (!best) return null;
-  if (best.pr.dist < other) return best;
-  return deliberate && count === 1 ? best : null;
 }
 
 function passContinuation(e) {
@@ -103,12 +70,9 @@ function passContinuation(e) {
   return ways.length === 1 ? ways[0] : null;
 }
 
-function pursue(poly, s, turn = false, steer = 0, nextPoly = null) {
-  const ahead = turn
-    ? Math.max(KEY_ASSIST.turnAhead, P.sv * 0.65)
-    : Math.max(LANE_HELP.ahead, P.sv * LANE_HELP.aheadTime);
-  const rear = turn ? Math.max(0, CAR.cRear - P.sv * yawDelay(P.sv)) : 0;
-  const at = s + ahead - rear;
+function pursue(poly, s, nextPoly = null) {
+  const ahead = Math.max(LANE_HELP.ahead, P.sv * LANE_HELP.aheadTime);
+  const at = s + ahead;
   const end = poly.at(poly.len);
   let q;
   if (at <= poly.len) q = poly.at(at);
@@ -120,153 +84,10 @@ function pursue(poly, s, turn = false, steer = 0, nextPoly = null) {
         ? nextPoly.at(over)
         : { x: nEnd.x + nEnd.dx * (over - nextPoly.len), z: nEnd.z + nEnd.dz * (over - nextPoly.len) };
   } else q = { x: end.x + end.dx * (at - poly.len), z: end.z + end.dz * (at - poly.len) };
-  const dx = q.x - P.x + rear * Math.cos(P.h);
-  const dz = q.z - P.z + rear * Math.sin(P.h);
+  const dx = q.x - P.x;
+  const dz = q.z - P.z;
   const angle = wrapPi(Math.atan2(dz, dx) - P.h);
-  const curvature = (2 * Math.sin(angle)) / (turn ? Math.max(1, Math.hypot(dx, dz)) : ahead);
-  if (turn && steer) {
-    const remaining = steer * wrapPi(poly.heading(poly.len) - P.h);
-    const overTurned = steer * wrapPi(P.h - poly.heading(Math.min(poly.len, Math.max(0, s))));
-    if (remaining > 0.45 && overTurned < 0.08 && curvature * steer < 0) return 0;
-  }
-  return curvature;
-}
-
-function signalledTurn(steer) {
-  const junction = P.jx;
-  const node = junction?.node ?? P.apNode;
-  const edge = junction?.inEdge ?? P.e;
-  if (!node || !edge || node.type === 'roundabout' || node.type === 'pass' || P.ind !== steer) return null;
-  const before = junction ? 0 : P.apDist + P.len / 2;
-  if (before > KEY_ASSIST.signalledBefore || before < 0) return null;
-  const want = steer > 0 ? 'right' : 'left';
-  let choice;
-  for (const c of node.connMap[edge.id] || []) {
-    if (c.closed || c.bike || c.turn !== want || c.out === edge) continue;
-    const entry = c.poly.at(0);
-    const dx = P.x - entry.x;
-    const dz = P.z - entry.z;
-    const across = Math.abs(dx * entry.dz - dz * entry.dx);
-    const along = dx * entry.dx + dz * entry.dz;
-    if (across > 1.85 || Math.abs(along + before) > 3.6 || Math.abs(wrapPi(P.h - Math.atan2(entry.dz, entry.dx))) > 0.5)
-      continue;
-    if (choice && choice.out !== c.out) return null;
-    if (!choice || !c.far) choice = c;
-  }
-  return choice;
-}
-
-function rememberIntent(node, edge, conn, side) {
-  P.turnIntent = { node: node.id, edge: edge.id, conn, side, until: EX.t + KEY_ASSIST.intentHold };
-}
-
-function activeIntent() {
-  const intent = P.turnIntent;
-  if (!intent) return null;
-  if (
-    EX.t > intent.until ||
-    P.ind !== intent.side ||
-    P.gear === 'R' ||
-    EX.task ||
-    EX.inBay ||
-    (!P.jx && P.e && P.e.id !== intent.edge)
-  ) {
-    P.turnIntent = null;
-    return null;
-  }
-  return intent;
-}
-
-export function turnCurvatureFor(ctl) {
-  const steer = steerOf(ctl);
-  activeIntent();
-  if (steer) P.laneLocked = false;
-  if (
-    !steer ||
-    !keyAssistOn(ctl) ||
-    EX.task ||
-    EX.inBay ||
-    P.gear === 'R' ||
-    P.sv < (ctl.gas ? 0 : KEY_ASSIST.turnMinSpeed)
-  )
-    return null;
-  if (fullHelpOn(ctl) && !SIM.offroad && EX.ab.zone == null) {
-    const locked = P.jx?.helpConn;
-    if (locked && locked.turn !== (steer > 0 ? 'right' : 'left')) {
-      P.jx.helpConn = null;
-      P.turnIntent = null;
-      return null;
-    }
-    if (locked) {
-      P.turnIntent = null;
-      return latchedTurnCurvature(steer);
-    }
-    const turn = signalledTurn(steer);
-    if (turn) {
-      const node = P.jx?.node ?? P.apNode;
-      const edge = P.jx?.inEdge ?? P.e;
-      if (node && edge) rememberIntent(node, edge, turn, steer);
-      if (P.jx && P.steerDir === steer && P.steerT >= 0.12) {
-        P.jx.helpConn = turn;
-        P.turnIntent = null;
-      }
-      if (!P.jx && P.apDist + P.len / 2 > KEY_ASSIST.turnStart) return null;
-      const s = P.jx ? turn.poly.project(P.x, P.z).s : -P.apDist - P.len / 2;
-      return pursue(turn.poly, s, true, steer);
-    }
-    if (P.turnIntent && P.turnIntent.side !== steer) P.turnIntent = null;
-  }
-  if (!P.jx) return null;
-  const deliberate = fullHelpOn(ctl) && P.steerDir === steer && P.steerT >= KEY_ASSIST.deliberateTurn;
-  const found = turnConnection(steer, deliberate);
-  if (!found) return null;
-  const jx = P.jx;
-  if (deliberate || (jx.h0 != null && steer * wrapPi(P.h - jx.h0) > KEY_ASSIST.commit)) jx.helpConn = found.c;
-  return pursue(found.c.poly, found.pr.s, true, steer);
-}
-
-function bendConnection() {
-  const jx = P.jx;
-  if (jx.node.type !== 'pass') return null;
-  const ways = (jx.node.connMap[jx.inEdge.id] || []).filter((c) => !c.closed && !c.bike && c.out !== jx.inEdge);
-  return ways.length === 1 ? ways[0] : null;
-}
-
-function latchedTurnCurvature(steer = 0) {
-  if (!P.jx.helpConn) {
-    const intent = activeIntent();
-    if (intent && P.jx.node.id === intent.node && P.jx.inEdge.id === intent.edge) {
-      P.jx.helpConn = intent.conn;
-      P.turnIntent = null;
-    }
-  }
-  const c = P.jx.helpConn || bendConnection();
-  if (!c) return null;
-  const pr = c.poly.project(P.x, P.z);
-  return pr.dist < KEY_ASSIST.maxTurnGap ? pursue(c.poly, pr.s, true, steer) : null;
-}
-
-function peakTurnBend(c) {
-  let peak = Number.isFinite(c.vmax) && c.vmax > 0 ? 2.6 / (c.vmax * c.vmax) : 0;
-  if (c.poly.len < 3) {
-    const shortBend = Math.abs(wrapPi(c.poly.heading(c.poly.len) - c.poly.heading(0))) / Math.max(0.8, c.poly.len);
-    return Math.max(peak, shortBend);
-  }
-  const s = P.jx ? c.poly.project(P.x, P.z).s : 0;
-  const end = Math.min(c.poly.len, s + 9);
-  for (let at = s; at + 3 <= end; at += 1.5) {
-    const bend = Math.abs(wrapPi(c.poly.heading(at + 3) - c.poly.heading(at))) / 3;
-    peak = Math.max(peak, bend);
-  }
-  return peak;
-}
-
-function upcomingBend() {
-  if (P.jx) return bendConnection();
-  const n = P.apNode;
-  if (!n || n.type !== 'pass' || !P.e || P.apDist > 26) return null;
-  const ways = (n.connMap[P.e.id] || []).filter((c) => !c.closed && !c.bike && c.out !== P.e);
-  return ways.length === 1 ? ways[0] : null;
+  return (2 * Math.sin(angle)) / ahead;
 }
 
 function roadCurveAhead() {
@@ -284,40 +105,18 @@ function roadCurveAhead() {
   return peak;
 }
 
-function indicatedTurnAhead() {
-  if (P.jx || !P.ind || !P.apNode || !P.e || P.apNode.type === 'roundabout' || P.apNode.type === 'pass') return null;
-  if (P.apDist > Math.max(18, P.sv * 2.2) || P.apDist < -2) return null;
-  const want = P.ind > 0 ? 'right' : 'left';
-  let choice = null;
-  for (const c of P.apNode.connMap[P.e.id] || []) {
-    if (c.closed || c.bike || c.turn !== want || c.out === P.e) continue;
-    if (choice && choice.out !== c.out) return null;
-    if (!choice || !c.far) choice = c;
-  }
-  return choice;
-}
-
 export function turnLoadFor(ctl) {
   if (!ctl.gas || !fullHelpOn(ctl) || EX.task || EX.inBay || SIM.offroad || EX.ab.zone != null || P.sv < 2) return 0;
   const steer = steerOf(ctl);
-  const c = P.jx?.helpConn || (steer && signalledTurn(steer)) || upcomingBend() || indicatedTurnAhead();
   const current = Math.abs(P.steeringCurvature) * P.sv * P.sv;
-  const roadPeak = roadCurveAhead();
-  const bendPeak = c ? peakTurnBend(c) : 0;
-  const peak = Math.max(roadPeak, bendPeak);
+  const peak = roadCurveAhead();
   if (peak < 0.035) return steer ? current : 0;
   return Math.max(current, peak * P.sv * P.sv);
 }
 
 export function turnDragFor(ctl) {
   if (!fullHelpOn(ctl) || ctl.kick || EX.task || EX.inBay || SIM.offroad || EX.ab.zone != null || P.sv < 4.5) return 0;
-  const steer = steerOf(ctl);
-  const bend = upcomingBend();
-  const indTurn = indicatedTurnAhead();
-  const c = P.jx?.helpConn || (steer && signalledTurn(steer)) || bend || indTurn;
-  const roadPeak = roadCurveAhead();
-  const turnPeak = c && (bend || c.turn !== 'straight') ? peakTurnBend(c) : 0;
-  const peak = Math.max(roadPeak, turnPeak);
+  const peak = roadCurveAhead();
   if (peak < 0.045) return 0;
   const comfort = Math.sqrt(2.8 / peak);
   if (P.sv <= comfort + 0.2) return 0;
@@ -373,7 +172,7 @@ function streetLaneCurvature() {
   }
   P.laneLocked = true;
   const cont = !intoTurn ? passContinuation(e) : null;
-  return pursue(poly, pr.s, false, 0, cont ? cont.poly : null);
+  return pursue(poly, pr.s, cont ? cont.poly : null);
 }
 
 function autobahnLaneCurvature() {
@@ -396,36 +195,14 @@ function autobahnLaneCurvature() {
   return (2 * Math.sin(angle)) / ahead;
 }
 
-function ringCurvature() {
-  const n = P.jx.node;
-  if (n.type !== 'roundabout') return null;
-  const rc = (n.rb || RB).rc;
-  const dx = P.x - n.x;
-  const dz = P.z - n.z;
-  const r = Math.hypot(dx, dz);
-  if (Math.abs(r - rc) > LANE_HELP.ring) return null;
-  const th = Math.atan2(dz, dx);
-  const way = Math.sign(Math.cos(P.h) * -Math.sin(th) + Math.sin(P.h) * Math.cos(th)) || 1;
-  if (Math.abs(wrapPi(P.h - (th + (way * Math.PI) / 2))) > LANE_HELP.maxHeading) return null;
-  const ahead = Math.max(LANE_HELP.ahead, P.sv * LANE_HELP.aheadTime);
-  const t2 = th + (way * ahead) / rc;
-  const angle = wrapPi(Math.atan2(n.z + rc * Math.sin(t2) - P.z, n.x + rc * Math.cos(t2) - P.x) - P.h);
-  return (2 * Math.sin(angle)) / Math.hypot(n.x + rc * Math.cos(t2) - P.x, n.z + rc * Math.sin(t2) - P.z);
-}
-
 export function laneCurvatureFor(ctl) {
-  activeIntent();
-  if (!fullHelpOn(ctl) || steerOf(ctl) || EX.task || EX.inBay || P.gear === 'R') {
+  if (!fullHelpOn(ctl) || steerOf(ctl) || P.jx || EX.task || EX.inBay || P.gear === 'R') {
     P.laneLocked = false;
     return null;
   }
-  if (P.jx) {
+  if ((P.steerCoolT ?? LANE_HELP.steerCool) < LANE_HELP.steerCool) {
     P.laneLocked = false;
-    if (P.sv >= KEY_ASSIST.latchedMinSpeed) {
-      const turn = latchedTurnCurvature();
-      if (turn != null) return turn;
-    }
-    return P.sv >= LANE_HELP.minSpeed ? ringCurvature() : null;
+    return null;
   }
   if (P.sv < (lookingAway() ? LANE_HELP.lookMinSpeed : LANE_HELP.minSpeed)) {
     P.laneLocked = false;

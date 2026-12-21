@@ -311,7 +311,7 @@ export function toast(f) {
   if (!toastShow(f, { key: keyLabel('KeyT'), onClick: f.sev > 0 ? () => tipOpen(f) : null })) return;
   sfx(f.sev >= 2 ? 'fault' : f.sev === 1 ? 'note' : 'good');
 }
-export function showInstr(de, en, said) {
+export function showInstr(de, en, said, opts = {}) {
   hudSetup();
   const el = $('instr');
   const s = shortInstruction(de, en, said);
@@ -333,7 +333,7 @@ export function showInstr(de, en, said) {
   el.classList.add('flash');
   HUD.instrStage = '';
   SIM.instrT = performance.now();
-  speak(de, en);
+  if (!opts.silent) speak(de, en);
 }
 function instrTile(s, said) {
   const arrow = shownArrow(s, said, !!SIM.help);

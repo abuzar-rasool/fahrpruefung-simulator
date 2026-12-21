@@ -9,14 +9,7 @@ import { clamp, hyp, ms } from '../core/util.js';
 import { AP, apGaze, apStart, apStep, apTurned } from './autopilot.js';
 import { EX, emergencyStopCommanded, exInit, exLeftRoad, exLook, exSay, exStep, offRoadMargin } from './examiner.js';
 import { CAR, P, WHEEL_MAX, gearboxStep, playerReset, playerStep } from './player.js';
-import {
-  kerbGuardFor,
-  laneCurvatureFor,
-  speedHelpOn,
-  turnCurvatureFor,
-  turnDragFor,
-  turnLoadFor,
-} from './keyassist.js';
+import { kerbGuardFor, laneCurvatureFor, speedHelpOn, turnDragFor, turnLoadFor } from './keyassist.js';
 import { kerbDeflect, kerbResist, liveCorners, onPavement } from './kerb.js';
 import { TR, trafficInit, trafficStep, updatePlayerNav } from './traffic.js';
 import { onYard } from '../core/kerbs.js';
@@ -151,11 +144,9 @@ export function driveStep(dt, ctl, looks) {
         sens: SIM.opt.steerSens,
         laneHeading: laneHeadingForKeySteering(ctl),
         kerbGuard: kerbGuardFor(ctl),
-        turnCurvature: turnCurvatureFor(ctl),
         turnLoad: turnLoadFor(ctl),
         turnDrag: turnDragFor(ctl),
         laneCurvature: laneCurvatureFor(ctl),
-        helpTurn: !!(P.jx && P.jx.helpConn),
         inTask: !!EX.task,
         speedHelp: speedHelpOn(),
         speedLimit: SIM.opt.speedAssist && !SIM.offroad && !emergencyStop ? EX.limitNow : null,

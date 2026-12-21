@@ -9,7 +9,6 @@ export const yawDelay = (speed) => 0.035 + Math.min(speed, 22) * 0.004;
 const KEY_STEER = { lateral: 4, rate: 9, rampTime: 0.26, unwind: 4, counter: 4.5 };
 const STICK = { lateral: 5.5, fastLateral: 4, fastSpeed: 25 };
 const GUARD = { lateral: 1.5, settleTime: 0.8 };
-const TURN_HELP = { rate: 16 };
 const STABILISER = { minSpeed: 4, maxError: 0.1, settleTime: 1, lateral: 0.6 };
 const SPEED_HELP = { holdTime: 1.4, fadeTime: 0.6, minSpeed: 7 };
 const cruiseThrottle = (v) => Math.min(0.4, (0.00029 * v * v + 0.11) / Math.min(3.4, 60 / Math.max(v, 1)));
@@ -60,7 +59,7 @@ export function playerReset(x, z, h, v) {
     yawRate: 0,
     steeringCurvature: 0,
     kerbLoad: 0,
-    turnIntent: null,
+    steerCoolT: 1,
     laneLocked: false,
     waitT: 0,
     heldAt: -99,
@@ -379,14 +378,12 @@ export function playerStep(dt, opt, ctl) {
     if (steerIn) {
       P.steerT = P.steerDir === steerIn ? (P.steerT || 0) + dt : 0;
       P.steerDir = steerIn;
+      P.steerCoolT = 0;
       const start = opt.speedHelp && sp > 5 ? 0.26 : 0.36;
       const ramp = start + (1 - start) * Math.min(1, P.steerT / KEY_STEER.rampTime);
       const against = P.wheel * steerIn < -0.04;
       const rate = (0.6 + KEY_STEER.rate / (1 + (sp / 8) * (sp / 8))) * ramp * (opt.sens || 1);
-      if (opt.turnCurvature != null) {
-        const follow = clamp(wheelForCurvature(opt.turnCurvature, sp, load), -lim, lim);
-        P.wheel += clamp(follow - P.wheel, -TURN_HELP.rate * dt, TURN_HELP.rate * dt);
-      } else if (against) {
+      if (against) {
         const counter = Math.max(rate, (KEY_STEER.counter + sp * 0.25) * (opt.sens || 1)) * dt;
         if (Math.abs(P.wheel) <= counter) P.wheel = steerIn * Math.min(rate * dt, counter - Math.abs(P.wheel));
         else P.wheel += steerIn * counter;
@@ -394,13 +391,10 @@ export function playerStep(dt, opt, ctl) {
         P.wheel += steerIn * rate * dt;
         if (Math.abs(P.wheel) > lim) P.wheel -= Math.sign(P.wheel) * Math.min(Math.abs(P.wheel) - lim, 9 * dt);
       }
-      if (opt.kerbGuard && steerIn === opt.kerbGuard.side) {
-        const away = wheelThatLeavesTheKerb(opt.kerbGuard) * steerIn;
-        if (P.wheel * steerIn > away) P.wheel = away * steerIn;
-      }
     } else {
       P.steerT = 0;
       P.steerDir = 0;
+      P.steerCoolT = Math.min(10, (P.steerCoolT || 0) + dt);
       const keepLock = P.gear === 'R' || !!opt.inTask;
       const moving = keepLock ? 0 : clamp((sp - 0.15) / 0.85, 0, 1);
       const k = clamp(sp * (keepLock ? 0.35 : 0.5), 0, 5.5);
@@ -417,10 +411,7 @@ export function playerStep(dt, opt, ctl) {
   }
   P.wheel = clamp(P.wheel, -WHEEL_MAX, WHEEL_MAX);
   if (P.ind) {
-    if (
-      P.wheel * P.ind >= IND_ARM &&
-      (steerIn || direct != null || analog != null || opt.laneCurvature == null || opt.helpTurn)
-    )
+    if (P.wheel * P.ind >= IND_ARM && (steerIn || direct != null || analog != null || opt.laneCurvature == null))
       P.indArm = true;
     else if (P.indArm && P.wheel * P.ind < 0.25) {
       P.ind = 0;

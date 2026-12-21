@@ -134,7 +134,7 @@ test('straight paths dim at speed and become clearer as the driver turns', () =>
   assert.ok(opacity.value > stopped && opacity.value < 0.7);
 });
 
-test('tiny alternating assist corrections do not whip the path across the lane, direct input stays immediate', () => {
+test('tyre path damps tiny jitter and converges smoothly on key press without snapping', () => {
   const previous = EX.t;
   try {
     playerReset(0, 0, 0, 10);
@@ -157,7 +157,13 @@ test('tiny alternating assist corrections do not whip the path across the lane, 
     P.steeringCurvature = -0.006;
     EX.t += 1 / 60;
     update(true);
-    assert.ok(centre() < -1.9);
+    const firstFrame = centre();
+    assert.ok(firstFrame < 0 && firstFrame > -1.0, 'smoothly starts turning instead of jumping on key press');
+    for (let i = 0; i < 15; i++) {
+      EX.t += 1 / 60;
+      update(true);
+    }
+    assert.ok(centre() < -1.8, 'converges quickly to the chosen steering arc');
     update(false);
     P.steerDir = 0;
     P.steeringCurvature = 0;

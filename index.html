@@ -308,12 +308,13 @@
     <h1 class="stageTitle"><span class="de">Deine Fahrprüfung.</span><span class="en">Your driving test.</span></h1>
     <nav class="mList" aria-label="Menü / Menu">
       <button class="mode cont" id="bContinue" type="button" data-sfx="confirm"><span class="ml"><strong id="contT"></strong><small id="contS"></small></span><span class="go" aria-hidden="true">›</span></button>
+      <button class="mode" id="bSkipOnboard" type="button" hidden data-sfx="select"><span class="ml"><strong><span class="de">Einführung überspringen</span><span class="en">Skip intro</span></strong><small><span class="de">Direkt zur Prüfungsvorbereitung &amp; freien Fahrt</span><span class="en">Go straight to mock test prep &amp; free practice</span></small></span><span class="go" aria-hidden="true">›</span></button>
     </nav>
     <div class="pathBox" id="pathBox">
-      <div class="pathHead"><span class="de">Dein Weg zur Prüfung</span><span class="en">Your path to the test</span><b id="pathCount">0 / 6</b></div>
+      <div class="pathHead"><span class="de">Prüfungsvorbereitung</span><span class="en">Mock test prep</span><b id="pathCount">0 / 6</b></div>
       <div class="pathStrip" id="pathStrip" role="group" aria-label="Lernweg · Learning path"></div>
     </div>
-    <div class="mSubRow">
+    <div class="mSubRow" id="mSubRow">
       <button class="mSubBtn" id="bLearn" type="button" data-sfx="select"><span class="de">Alle Übungen &amp; Karte</span><span class="en">All exercises &amp; map</span></button>
       <button class="mSubBtn" id="bExam" type="button" data-sfx="select"><span class="de">Probeprüfung</span><span class="en">Mock test</span></button>
     </div>
@@ -391,7 +392,7 @@
     <section class="panel" data-panel="aids" hidden>
       <div class="opts">
         <label for="oFb"><span class="lab"><span class="de">Fehler beim Üben</span><span class="en">Mistakes while practising</span></span><select id="oFb"><option value="subtle" data-de="Kurz einblenden" data-en="Show briefly">Kurz einblenden</option><option value="pause" data-de="Anhalten und erklären" data-en="Pause and explain">Anhalten und erklären</option><option value="off" data-de="Erst am Ende" data-en="Only at the end">Erst am Ende</option></select></label>
-        <label for="oKeyAssist"><span class="lab"><span class="de">Fahrhilfe (Spur &amp; Kurven)</span><span class="en">Driving assist (lane &amp; turns)</span></span><select id="oKeyAssist"><option value="full" data-de="Stark" data-en="Strong">Stark</option><option value="light" data-de="Leicht" data-en="Light">Leicht</option><option value="off" data-de="Aus" data-en="Off">Aus</option></select></label>
+        <label for="oKeyAssist"><span class="lab"><span class="de">Spurhaltehilfe (geradeaus)</span><span class="en">Lane-keeping assist (straight roads)</span></span><select id="oKeyAssist"><option value="off" data-de="Aus (direktes Lenken)" data-en="Off (direct steering)">Aus (direktes Lenken)</option><option value="light" data-de="Leicht" data-en="Light">Leicht</option><option value="full" data-de="Stark" data-en="Strong">Stark</option></select></label>
         <label for="oLaneGuide"><span class="lab"><span class="de">Reifenspuren beim Lenken</span><span class="en">Tyre paths while steering</span></span><input type="checkbox" id="oLaneGuide"></label>
         <label for="oSpeedAssist"><span class="lab"><span class="de">Sanftes Pedal am Tempolimit</span><span class="en">Soft pedal feel near the limit</span></span><input type="checkbox" id="oSpeedAssist"></label>
       </div>
@@ -440,6 +441,7 @@
       <h1 class="stageTitle" id="helpT"><span class="de">Hilfe</span><span class="en">Help</span></h1>
       <nav class="mList helpList" aria-label="Hilfe / Help">
         <button class="mode" id="bIntro" type="button"><span class="ml"><strong><span class="de">So läuft die Prüfung</span><span class="en">How the test works</span></strong><small><span class="de">2 kurze Seiten</span><span class="en">2 short pages</span></small></span></button>
+        <button class="mode" id="bHelpIntroDrive" type="button" data-sfx="confirm"><span class="ml"><strong><span class="de">2-Minuten-Einführung wiederholen</span><span class="en">Replay 2-minute controls intro</span></strong><small><span class="de">Gas, Bremse, Lenken, Blinker &amp; Schulterblick im Auto</span><span class="en">Gas, brake, steering, blinkers &amp; shoulder checks in-car</span></small></span></button>
         <button class="mode" id="bHelpKeys" type="button"><span class="ml"><strong><span class="de">Tasten üben</span><span class="en">Practise the controls</span></strong><small><span class="de">Jede Taste einmal drücken</span><span class="en">Press each key once</span></small></span></button>
         <button class="mode" id="bHelpHt" type="button"><span class="ml"><strong><span class="de">Kamera neu einrichten</span><span class="en">Set up the camera again</span></strong><small><span class="de">Etwa 1 Minute</span><span class="en">About 1 minute</span></small></span></button>
         <button class="mode" id="bHelpCover" type="button" data-hpanel="cover" aria-pressed="false"><span class="ml"><strong><span class="de">Was die Simulation abdeckt</span><span class="en">What the simulator covers</span></strong></span></button>

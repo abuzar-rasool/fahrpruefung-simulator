@@ -6,6 +6,7 @@ const VERSION = 1;
 export function defaultProgress() {
   return {
     v: VERSION,
+    onboardingDone: false,
     skills: {},
     examsPassed: 0,
     examsTaken: 0,
@@ -16,18 +17,37 @@ export function defaultProgress() {
   };
 }
 
+export function isOnboardingDone(progress) {
+  if (!progress) return false;
+  if (progress.onboardingDone) return true;
+  const first = LESSONS[0];
+  if (first && (progress.skills?.[first.id]?.completed || 0) >= 1) return true;
+  return (progress.examsTaken || 0) > 0;
+}
+
+export function skipOnboarding(progress) {
+  return {
+    ...defaultProgress(),
+    ...(progress || {}),
+    skills: { ...(progress?.skills || {}) },
+    onboardingDone: true,
+  };
+}
+
 export function loadProgress() {
   const base = defaultProgress();
   try {
     const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
     if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
       if (raw.skills && typeof raw.skills === 'object') base.skills = { ...raw.skills };
+      base.onboardingDone = Boolean(raw.onboardingDone);
       base.examsPassed = Number(raw.examsPassed) || 0;
       base.examsTaken = Number(raw.examsTaken) || 0;
       base.lastFaultCode = typeof raw.lastFaultCode === 'string' ? raw.lastFaultCode : null;
       base.lastFaultLesson = typeof raw.lastFaultLesson === 'string' ? raw.lastFaultLesson : null;
       base.lastLessonId = typeof raw.lastLessonId === 'string' ? raw.lastLessonId : null;
       base.camUpsellDismissed = !!raw.camUpsellDismissed;
+      if (isOnboardingDone(base)) base.onboardingDone = true;
     }
   } catch (e) {}
   return base;
@@ -69,6 +89,7 @@ export function recordLessonAttempt(
   const rec = { ...prev, attempts: prev.attempts + 1 };
   const lesson = LESSON_BY_ID[lessonId];
   if (completed) {
+    if (lesson?.onboarding) next.onboardingDone = true;
     if (serious === 0 || lesson?.unfail) {
       rec.completed += 1;
       if (serious === 0 && minor <= 1) rec.clean += 1;
@@ -145,12 +166,12 @@ export function progressSummary(progress) {
 export function recommendNext(progress, { hasExamRoute = true } = {}) {
   const summary = progressSummary(progress);
   const first = LESSONS[0];
-  if (summary.done === 0 && (!progress?.skills?.[first.id] || progress.skills[first.id].completed === 0)) {
+  if (!isOnboardingDone(progress)) {
     return {
       kind: 'lesson',
       lessonId: first.id,
-      kicker: ['1 Min · ohne Vorkenntnisse', '1 min · no prior experience'],
-      title: ['Erste Fahrt starten', 'Start your first drive'],
+      kicker: ['2 Min · Bedienung im Auto', '2 min · car controls'],
+      title: ['Einführung starten', 'Start quick intro'],
       sub: [first.subDe, first.subEn],
       minutes: first.minutes,
       reason: 'first',
@@ -169,27 +190,11 @@ export function recommendNext(progress, { hasExamRoute = true } = {}) {
       reason: 'review',
     };
   }
-  const nextOpen = summary.items.find((i) => i.status === 'open');
-  if (nextOpen) {
-    const lesson = LESSON_BY_ID[nextOpen.id];
-    const stepNum = Math.min(summary.total, summary.done + 1);
-    return {
-      kind: 'lesson',
-      lessonId: lesson.id,
-      kicker: ['Schritt ' + stepNum + ' von ' + summary.total, 'Step ' + stepNum + ' of ' + summary.total],
-      title: ['Weiter: ' + lesson.de, 'Next: ' + lesson.en],
-      sub: [lesson.minutes + ' Min · ' + lesson.subDe, lesson.minutes + ' min · ' + lesson.subEn],
-      minutes: lesson.minutes,
-      reason: 'next',
-    };
-  }
   if (hasExamRoute) {
     return {
       kind: 'exam',
       lessonId: null,
-      kicker: summary.ready
-        ? ['Prüfungsreif', 'Test ready']
-        : ['Alle Grundlagen geschafft', 'All foundations completed'],
+      kicker: summary.ready ? ['Prüfungsreif', 'Test ready'] : ['Prüfungsvorbereitung', 'Mock test prep'],
       title: ['Probeprüfung starten', 'Start mock test'],
       sub: [
         'Vollständige Prüfungsstrecke ohne Navi – wie beim TÜV',
@@ -199,15 +204,15 @@ export function recommendNext(progress, { hasExamRoute = true } = {}) {
       reason: 'exam',
     };
   }
-  const toMaster = summary.items.find((i) => i.status !== 'mastered') || summary.items[summary.items.length - 1];
-  const lesson = LESSON_BY_ID[toMaster.id];
+  const nextOpen = summary.items.find((i) => i.status === 'open' && !LESSON_BY_ID[i.id]?.onboarding);
+  const fallback = nextOpen ? LESSON_BY_ID[nextOpen.id] : LESSONS[LESSONS.length - 1];
   return {
     kind: 'lesson',
-    lessonId: lesson.id,
-    kicker: ['Stadttraining vertiefen', 'City training'],
-    title: ['Festigen: ' + lesson.de, 'Master: ' + lesson.en],
-    sub: [lesson.minutes + ' Min · ' + lesson.subDe, lesson.minutes + ' min · ' + lesson.subEn],
-    minutes: lesson.minutes,
-    reason: 'master',
+    lessonId: fallback.id,
+    kicker: ['Stadttraining', 'City training'],
+    title: [fallback.de, fallback.en],
+    sub: [fallback.minutes + ' Min · ' + fallback.subDe, fallback.minutes + ' min · ' + fallback.subEn],
+    minutes: fallback.minutes,
+    reason: 'next',
   };
 }

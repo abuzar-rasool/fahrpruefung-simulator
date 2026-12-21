@@ -1,6 +1,13 @@
 import { SIM } from '../core/state.js';
 import { busEmit, busOn } from '../core/events.js';
-import { loadProgress, progressSummary, recommendNext } from '../core/learning.js';
+import {
+  isOnboardingDone,
+  loadProgress,
+  progressSummary,
+  recommendNext,
+  saveProgress,
+  skipOnboarding,
+} from '../core/learning.js';
 import { bindUiSounds, uiAudioUnlock, uiMusic, uiSfx } from '../audio/uisfx.js';
 import { $, $$, $1, bi, isEn, pick } from './dom.js';
 import { camNoteRender, renderKeys, saveOpt } from './settings.js';
@@ -46,6 +53,7 @@ export function refreshMenu() {
   const city = cityPickOf(chosen);
   const hasExamRoute = !city || city.profile === 'exam';
   const prog = loadProgress();
+  const onboarded = isOnboardingDone(prog);
   const rec = recommendNext(prog, { hasExamRoute });
   const sum = progressSummary(prog);
   const btn = $('bContinue');
@@ -57,6 +65,9 @@ export function refreshMenu() {
   if ($('contT')) $('contT').innerHTML = bi(rec.title[0], rec.title[1]);
   if ($('contS')) $('contS').innerHTML = bi(rec.sub[0], rec.sub[1]);
   if ($('mKicker')) $('mKicker').innerHTML = bi(rec.kicker[0], rec.kicker[1]);
+  if ($('bSkipOnboard')) $('bSkipOnboard').hidden = onboarded;
+  if ($('pathBox')) $('pathBox').hidden = !onboarded;
+  if ($('mSubRow')) $('mSubRow').hidden = !onboarded;
   if ($('pathCount')) $('pathCount').textContent = sum.done + ' / ' + sum.total;
   const strip = $('pathStrip');
   if (strip) {
@@ -396,6 +407,12 @@ export function bindScreens() {
         APP.startDrive('exam');
       }
     });
+  if ($('bSkipOnboard'))
+    $('bSkipOnboard').addEventListener('click', () => {
+      saveProgress(skipOnboarding(loadProgress()));
+      refreshMenu();
+      focusMenu();
+    });
   if ($('bExam'))
     $('bExam').addEventListener('click', () => {
       busEmit('modeSelected', 'exam');
@@ -410,6 +427,11 @@ export function bindScreens() {
   Object.assign(APP, { openFreePicker });
   if ($('bRepAlt'))
     $('bRepAlt').addEventListener('click', () => {
+      if ($('bRepAlt').dataset.action === 'prep') {
+        $('report').hidden = true;
+        openFreePicker();
+        return;
+      }
       busEmit('modeSelected', 'exam');
       APP.startDrive('exam');
     });
@@ -429,6 +451,12 @@ export function bindScreens() {
   $('bIntro').addEventListener('click', () => {
     $('help').hidden = true;
   });
+  if ($('bHelpIntroDrive'))
+    $('bHelpIntroDrive').addEventListener('click', () =>
+      leaveSubFor(() => {
+        if (APP.startLesson) APP.startLesson('first-drive');
+      }),
+    );
   $('bHelpHt').addEventListener('click', () => leaveSubFor(() => obOpen(null, 'cam')));
   $('bHelpKeys').addEventListener('click', () => leaveSubFor(() => obOpen(null, 'keys')));
   for (const b of $$('#help [data-hpanel]'))

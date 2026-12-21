@@ -12,7 +12,8 @@ import { INPUT, readControls } from '../input/controls.js';
 import { HT, htTick } from '../input/headtrack.js';
 import { lookStep } from '../input/look.js';
 import { render } from '../render/view.js';
-import { audio, audioInit, audioUpdate, sfx } from '../audio/sound.js';
+import { audio, audioInit, audioUpdate, sfx, speakStop } from '../audio/sound.js';
+import { uiSfx } from '../audio/uisfx.js';
 import { APP } from '../ui/actions.js';
 import { $ } from '../ui/dom.js';
 import { hudUpdate, showInstr, toast } from '../ui/hud.js';
@@ -60,7 +61,8 @@ export function startDrive(mode, practice = false, lesson = null) {
   if (lesson) SIM.freeSpot = spot;
   startSimDrive(mode, practice, spot);
   if (lesson) lessonStart(lesson, EX.dist);
-  EX.onSay = showInstr;
+  speakStop();
+  EX.onSay = lesson && lesson.hud === 'lesson' ? null : showInstr;
   EX.onFault = toast;
   EX.onFinish = () => {
     finishTimer = setTimeout(() => {
@@ -81,8 +83,14 @@ export function startDrive(mode, practice = false, lesson = null) {
   audioInit();
   if (audio && audio.ctx.state === 'suspended') audio.ctx.resume();
   const opening = modeOf(mode);
-  if (spot && spot.introDe) showInstr(withKeys(spot.introDe), withKeys(spot.introEn), spot.icon || opening.icon);
-  else showInstr(opening.first[0], opening.first[1], opening.icon);
+  if (lesson) {
+    $('instr').classList.add('gone');
+    uiSfx('reveal');
+  } else if (spot && spot.introDe) {
+    showInstr(withKeys(spot.introDe), withKeys(spot.introEn), spot.icon || opening.icon, { silent: true });
+  } else {
+    showInstr(opening.first[0], opening.first[1], opening.icon);
+  }
   busEmit('driveStart', mode);
 }
 export function startLesson(lessonId) {
@@ -101,7 +109,7 @@ export function jumpSpot(spot) {
   for (const id of ['pause', 'crash', 'tip', 'freeSpot']) if ($(id)) $(id).hidden = true;
   SIM.state = 'drive';
   SIM.acc = 0;
-  if (spot.introDe) showInstr(withKeys(spot.introDe), withKeys(spot.introEn), spot.icon || '›');
+  if (spot.introDe) showInstr(withKeys(spot.introDe), withKeys(spot.introEn), spot.icon || '›', { silent: true });
 }
 export function recover() {
   recoverCar();
