@@ -172,18 +172,20 @@ export function buildCockpit(car, renderer) {
   const capMat = new THREE.MeshStandardMaterial({ color: 0x2c4d78, roughness: 0.32, metalness: 0.35 });
   const mirror = (w, h, at, yaw, fov, rw, rh, kind, outer) => {
     const native = renderer?.backend?.isWebGPUBackend;
+    const lowEnd = !!renderer?.userData?.lowEnd;
     const Target = native ? THREE.RenderTarget : THREE.WebGLRenderTarget;
-    const rt = new Target(rw, rh, {
+    const rt = new Target(lowEnd ? Math.round(rw / 2) : rw, lowEnd ? Math.round(rh / 2) : rh, {
       type:
-        native ||
-        renderer.extensions.has('EXT_color_buffer_float') ||
-        renderer.extensions.has('EXT_color_buffer_half_float')
+        !lowEnd &&
+        (native ||
+          renderer.extensions.has('EXT_color_buffer_float') ||
+          renderer.extensions.has('EXT_color_buffer_half_float'))
           ? THREE.HalfFloatType
           : THREE.UnsignedByteType,
-      generateMipmaps: !native,
-      minFilter: native ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter,
+      generateMipmaps: !native && !lowEnd,
+      minFilter: native || lowEnd ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter,
     });
-    const cam = new THREE.PerspectiveCamera(fov, w / h, 0.3, 420);
+    const cam = new THREE.PerspectiveCamera(fov, w / h, 0.3, lowEnd ? 260 : 420);
     cam.position.copy(at);
     cam.rotation.order = 'YXZ';
     cam.rotation.y = Math.PI / 2 + yaw;

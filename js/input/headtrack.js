@@ -45,6 +45,7 @@ export const HT = {
   leanFB: 0,
   gaze: null,
   eyeCand: null,
+  eyeHold: 0,
   eyeShift: { y: 0, p: 0 },
   dOut: null,
   dTimeout: false,
@@ -213,6 +214,7 @@ export function htStop() {
   HT.rel = null;
   HT.gaze = null;
   HT.eyeCand = null;
+  HT.eyeHold = 0;
   HT.eyeShift = { y: 0, p: 0 };
   HT.jaw = 0;
   HT.expr = 0;
@@ -247,6 +249,7 @@ export function htCalibrate() {
   HT.dCen = 0;
   HT.gaze = null;
   HT.eyeCand = null;
+  HT.eyeHold = 0;
   HT.eyeShift = { y: 0, p: 0 };
   HT.jaw = 0;
   HT.expr = 0;
@@ -333,14 +336,37 @@ const HT_DIR = {
     [21, 61],
   ],
 };
-const EYE_TARGETS = { mirror: HT_TGT.mirror, mirrorL: HT_TGT.mirL, mirrorR: HT_TGT.mirR };
 function eyeCandidate(baseYaw) {
   const g = HT.gaze;
   if (!g) return null;
-  if (baseYaw <= -0.15 && baseYaw >= -0.74 && g.h < -0.3 && g.v > 0.3) return 'mirror';
-  if (baseYaw >= 0.35 && g.h > 0.32 && g.v < 0.12) return 'mirrorL';
-  if (baseYaw <= -0.75 && g.h < -0.32 && g.v < 0.12) return 'mirrorR';
+  if (baseYaw <= -0.15 && baseYaw >= -0.74 && g.h < -0.28 && g.v > 0.28) return 'mirror';
+  if (baseYaw >= 0.32 && g.h > 0.3 && g.v < 0.14) return 'mirrorL';
+  if (baseYaw <= -0.72 && g.h < -0.3 && g.v < 0.14) return 'mirrorR';
   return null;
+}
+function eyeAssist(ya, baseYaw, dt) {
+  const g = HT.gaze;
+  if (!g) {
+    HT.eyeHold = 0;
+    return { dy: 0, dp: 0 };
+  }
+  const inner = g.v > 0.28 && g.h < -0.16 && ya <= 0.1;
+  const side = !inner && Math.abs(g.h) > 0.3 && g.v < 0.14;
+  if (!inner && !side) {
+    HT.eyeHold = 0;
+    return { dy: 0, dp: 0 };
+  }
+  HT.eyeHold = (HT.eyeHold || 0) + dt;
+  if (HT.eyeHold < 0.11) return { dy: 0, dp: 0 };
+  if (inner) {
+    const k = clamp((g.v - 0.28) / 0.42, 0, 1) * clamp((-g.h - 0.16) / 0.38, 0.35, 1);
+    const dy = clamp(-0.14 * k, -0.14, 0);
+    const dp = clamp(0.11 * k, 0, 0.11);
+    return { dy: baseYaw < -0.68 ? dy * 0.3 : dy, dp };
+  }
+  const s = Math.sign(g.h);
+  const k = clamp((Math.abs(g.h) - 0.3) / 0.4, 0, 1);
+  return { dy: clamp(s * 0.12 * k, -0.12, 0.12), dp: -0.035 * k };
 }
 function htDirCurve(aDeg, kn, dz) {
   if (aDeg <= dz) return 0;
@@ -415,11 +441,11 @@ function htDirect(ya, pa, dt, now) {
   const baseYaw = (side * htDirCurve(aDeg, ya > 0 ? D.knL : D.knR, dz)) / 57.3;
   const cand = HT.dOut ? null : eyeCandidate(baseYaw);
   HT.eyeCand = cand;
-  const tgt = cand ? EYE_TARGETS[cand] : null;
-  const dyTgt = tgt ? clamp((tgt[0] - baseYaw) * 0.15, -0.04, 0.04) : 0;
-  const dpTgt = tgt ? clamp((tgt[1] - rawPitch) * 0.15, -0.025, 0.025) : 0;
-  es.y += (dyTgt - es.y) * eyeK;
-  es.p += (dpTgt - es.p) * eyeK;
+  const assist = HT.dOut ? { dy: 0, dp: 0 } : eyeAssist(ya, baseYaw, dt);
+  const kYaw = 1 - Math.exp(-dt / (Math.abs(assist.dy) > Math.abs(es.y) ? 0.12 : 0.17));
+  const kPitch = 1 - Math.exp(-dt / (Math.abs(assist.dp) > Math.abs(es.p) ? 0.12 : 0.17));
+  es.y += (assist.dy - es.y) * kYaw;
+  es.p += (assist.dp - es.p) * kPitch;
   const outYaw = clamp(baseYaw + es.y, -1.09, 1.09);
   const outPitch = clamp(rawPitch + es.p, -0.5, 0.6);
   const out = HT.dOut;
@@ -693,6 +719,7 @@ function htTickRun() {
       HT.trigT = 0;
       if (lost > 1500) {
         HT.gaze = null;
+        HT.eyeHold = 0;
         HT.eyeShift = { y: 0, p: 0 };
         HT.leanB = 0;
         HT.leanFB = 0;
@@ -817,6 +844,7 @@ function htTickRun() {
     HT.dHold = 0;
     HT.dCen = 0;
     HT.eyeCand = null;
+    HT.eyeHold = 0;
     HT.eyeShift = { y: 0, p: 0 };
   } else HT.snap = null;
   const m = snapMode ? htSnapMap(ya, pa) : htDirect(ya, pa, dt, now);

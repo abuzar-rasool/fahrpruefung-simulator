@@ -91,7 +91,18 @@ export function showProps(props, camera, eye) {
   for (const batch of props.batches) props.visible += selectInstances(batch, frustum, eye);
 }
 
-export function frameBudget() {
+const LOW_GPU_RE = /swiftshader|llvmpipe|software|intel.*(hd|uhd)|mali-g5|adreno\s*[45]|adreno\s*61|mesa/i;
+
+export function detectGraphicsTier({ opt = 'auto', cores = 8, memory = 8, rendererName = '' } = {}) {
+  if (opt === 'low') return 'low';
+  if (opt === 'high') return 'standard';
+  if (cores && cores <= 4) return 'low';
+  if (memory && memory <= 4) return 'low';
+  if (rendererName && LOW_GPU_RE.test(rendererName)) return 'low';
+  return 'standard';
+}
+
+export function frameBudget(minRatio = 0.85) {
   let start = 0;
   let frames = 0;
   let pressure = 0;
@@ -111,15 +122,47 @@ export function frameBudget() {
     frames = 0;
     start = now;
     pressure = ms > 22 ? Math.max(1, pressure + 1) : ms < 17.5 ? Math.min(-1, pressure - 1) : 0;
-    if (pressure >= 2 && ratio > 0.85) {
+    if (pressure >= 2 && ratio > minRatio) {
       pressure = 0;
-      return Math.max(0.85, ratio - 0.2);
+      return Math.max(minRatio, ratio - 0.2);
     }
     if (pressure <= -8 && ratio < max) {
       pressure = 0;
       return Math.min(max, ratio + 0.1);
     }
     return ratio;
+  };
+}
+
+export function qualityPressure() {
+  let start = 0;
+  let frames = 0;
+  let streak = 0;
+  let previous = 0;
+  let level = 0;
+  return (now) => {
+    const gap = now - previous;
+    previous = now;
+    if (!start || gap > 350 || now - start > 2500) {
+      streak = 0;
+      start = now;
+      frames = 0;
+      return level;
+    }
+    frames++;
+    if (now - start < 1500) return level;
+    const ms = (now - start) / frames;
+    frames = 0;
+    start = now;
+    streak = ms > 24 ? Math.max(1, streak + 1) : ms < 17.5 ? Math.min(-1, streak - 1) : 0;
+    if (streak >= 2 && level < 2) {
+      streak = 0;
+      level++;
+    } else if (streak <= -6 && level > 0) {
+      streak = 0;
+      level--;
+    }
+    return level;
   };
 }
 

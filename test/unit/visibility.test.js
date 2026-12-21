@@ -12,9 +12,11 @@ import {
   Vector3,
 } from 'three';
 import {
+  detectGraphicsTier,
   fixedFrustum,
   frameBudget,
   instanceSource,
+  qualityPressure,
   showProps,
   staticInstanceCells,
   trafficVisibility,
@@ -192,4 +194,30 @@ test('a mirror showing the first instances only can draw without uploading buffe
   draw(cam, [mesh], { vars: [] }, () => assert.equal(mesh.count, 1));
   assert.equal(mesh.count, 3);
   assert.deepEqual(versions(), before);
+});
+
+test('low-end device detection and dynamic quality pressure adapt cleanly for weaker GPUs', () => {
+  assert.equal(detectGraphicsTier({ opt: 'auto', cores: 4, memory: 8 }), 'low');
+  assert.equal(detectGraphicsTier({ opt: 'auto', cores: 8, memory: 4 }), 'low');
+  assert.equal(
+    detectGraphicsTier({ opt: 'auto', cores: 8, memory: 16, rendererName: 'Intel UHD Graphics 620' }),
+    'low',
+  );
+  assert.equal(detectGraphicsTier({ opt: 'auto', cores: 8, memory: 16, rendererName: 'Apple M3' }), 'standard');
+  assert.equal(detectGraphicsTier({ opt: 'low', cores: 16, memory: 32, rendererName: 'Apple M3' }), 'low');
+  assert.equal(detectGraphicsTier({ opt: 'high', cores: 2, memory: 2 }), 'standard');
+
+  const budget = frameBudget(0.65);
+  let ratio = 1;
+  let t = 10;
+  for (let i = 0; i < 320; i++) ratio = budget((t += 30), ratio, 1);
+  assert.equal(ratio, 0.65);
+
+  const press = qualityPressure();
+  let lv = 0;
+  t = 10;
+  for (let i = 0; i < 240; i++) lv = press((t += 30));
+  assert.equal(lv, 2);
+  for (let i = 0; i < 1300; i++) lv = press((t += 15));
+  assert.equal(lv, 0);
 });

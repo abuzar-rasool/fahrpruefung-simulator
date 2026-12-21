@@ -3,7 +3,7 @@ import { surfacesReady } from './surfaces.js';
 import { makeLaneGuide, makeReverseGuide } from './lane-guide.js';
 import { mirrorStrip } from './mirror-strip.js';
 import { turnGazeStep } from './turn-gaze.js';
-import { frameBudget, trafficVisibility } from './visibility.js';
+import { detectGraphicsTier, frameBudget, qualityPressure, trafficVisibility } from './visibility.js';
 import * as THREE from 'three';
 import { loadCrowd, warmCrowd } from './crowd.js';
 import { CLEAR_DAY, illuminanceToScene, skyOutput } from './light.js';
@@ -45,9 +45,29 @@ export let cockpit;
 let laneGuide;
 let reverseGuide;
 let native = false;
+let lowEnd = false;
+function gpuName(r) {
+  try {
+    const gl = r && !r.isWebGPURenderer && r.getContext ? r.getContext() : null;
+    const ext = gl && gl.getExtension('WEBGL_debug_renderer_info');
+    return ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '') : '';
+  } catch (e) {
+    return '';
+  }
+}
+function pickTier(rendererName = '') {
+  const nav = typeof navigator !== 'undefined' ? navigator : {};
+  return detectGraphicsTier({
+    opt: SIM.opt?.gfx || 'auto',
+    cores: nav.hardwareConcurrency || 8,
+    memory: Reflect.get(nav, 'deviceMemory') || 8,
+    rendererName,
+  });
+}
 async function createRenderer() {
   const canvas = $('view');
   const query = new URLSearchParams(location.search);
+  const preLow = pickTier() === 'low';
   if (query.get('webgpu') !== '0' && query.get('gpu') !== 'webgl' && Reflect.get(navigator, 'gpu')) {
     const target = canvas.cloneNode(false);
     let gpu;
@@ -61,8 +81,9 @@ async function createRenderer() {
       ]);
       gpu = new WebGPURenderer({
         canvas: target,
-        antialias: query.get('aa') !== '0',
+        antialias: !preLow && query.get('aa') !== '0',
         alpha: false,
+        powerPreference: 'high-performance',
       });
       await gpu.init();
       if (!gpu.backend.isWebGPUBackend) throw new Error('No WebGPU device');
@@ -87,11 +108,27 @@ async function createRenderer() {
   }
   canvas.dataset.renderer = 'webgl';
   canvas.addEventListener('webglcontextlost', () => busEmit('webglLost'));
-  return new THREE.WebGLRenderer({ canvas, antialias: true });
+  return new THREE.WebGLRenderer({
+    canvas,
+    antialias: !preLow && query.get('aa') !== '0',
+    powerPreference: 'high-performance',
+  });
 }
 export async function init3D() {
   renderer = await createRenderer();
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, native ? 1.5 : 2));
+  lowEnd = pickTier(gpuName(renderer)) === 'low';
+  renderer.userData = { ...(renderer.userData || {}), lowEnd };
+  if (lowEnd) {
+    STREAM_RANGE.detail = 250;
+    STREAM_RANGE.build = 340;
+    STREAM_RANGE.drop = 480;
+    STREAM_RANGE.mirror = 420;
+    STREAM_RANGE.far = 920;
+    STREAM_RANGE.farBuild = 980;
+    STREAM_RANGE.farDrop = 1120;
+  }
+  const maxDpr = lowEnd ? 1 : 1.5;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -106,7 +143,7 @@ export async function init3D() {
   laneGuide = makeLaneGuide(scene, renderer);
   reverseGuide = makeReverseGuide(scene, renderer);
   scene.background = new THREE.Color(0xcfe2f0);
-  scene.fog = new THREE.Fog(0xcfe2f0, 260, 1300);
+  scene.fog = new THREE.Fog(0xcfe2f0, lowEnd ? 210 : 260, lowEnd ? 980 : 1300);
   scene.add(
     v2
       ? new THREE.HemisphereLight(CLEAR_DAY.hS, CLEAR_DAY.hG, illuminanceToScene(CLEAR_DAY.skyLux))
@@ -116,19 +153,19 @@ export async function init3D() {
     ? new THREE.DirectionalLight(CLEAR_DAY.sunC, illuminanceToScene(CLEAR_DAY.sunLux))
     : new THREE.DirectionalLight(0xfff1dc, illuminanceToScene(60000));
   sun.castShadow = true;
-  const shadowSize = native ? 2048 : 4096;
+  const shadowSize = lowEnd ? 1024 : 2048;
   sun.shadow.mapSize.set(shadowSize, shadowSize);
   if (native) sun.shadow.autoUpdate = false;
   const sc = sun.shadow.camera;
-  sc.left = sc.bottom = -80;
-  sc.right = sc.top = 80;
+  sc.left = sc.bottom = lowEnd ? -65 : -80;
+  sc.right = sc.top = lowEnd ? 65 : 80;
   sc.near = 1;
   sc.far = 420;
   sun.shadow.bias = -0.0006;
   if (v2) {
     sun.shadow.bias = -0.0003;
     sun.shadow.normalBias = 0.03;
-    sun.shadow.radius = 2.5;
+    sun.shadow.radius = lowEnd ? 1.5 : 2.5;
   }
   scene.add(sun, sun.target);
   SIM.sun = sun;
@@ -257,7 +294,7 @@ export async function init3D() {
           m.toneMapped = false;
     });
   }
-  camera = new THREE.PerspectiveCamera(62, 1, 0.07, 1500);
+  camera = new THREE.PerspectiveCamera(62, 1, 0.07, lowEnd ? 1050 : 1500);
   camera.rotation.order = 'YXZ';
   camera.layers.enable(1);
   carGroup.add(camera);
@@ -527,19 +564,26 @@ function centreOn(fx, fz) {
     SIM.sun.position.set(tx + so.x, ty + so.y, tz + so.z);
   }
 }
+let pressureLevel = 0;
 function shadowDue() {
-  const every = MAP.info?.city && SIM.state === 'drive' && SIM.shadowEvery === 1 ? 2 : (SIM.shadowEvery ?? 1);
-  return every > 0 && SIM.frame % every === 0;
+  const base = MAP.info?.city && SIM.state === 'drive' && SIM.shadowEvery === 1 ? 2 : (SIM.shadowEvery ?? 1);
+  if (base <= 0) return false;
+  const every = Math.max(base, (lowEnd ? 4 : base) + pressureLevel * 2);
+  return SIM.frame % every === 0;
 }
 const SIGNAL_MARGIN = 200;
 const CAMERA_AT = new THREE.Vector3();
-const resolution = frameBudget();
+const resolution = frameBudget(0.65);
+const pressure = qualityPressure();
 const trafficView = trafficVisibility();
 export function render(street = false) {
-  if (MAP.info?.city && !document.hidden && (street || SIM.state === 'drive')) {
+  if (!document.hidden && (street || SIM.state === 'drive')) {
+    const nowBudget = performance.now();
     const ratio = renderer.getPixelRatio();
-    const next = resolution(performance.now(), ratio, Math.min(window.devicePixelRatio || 1, native ? 1.5 : 2));
+    const cap = Math.min(window.devicePixelRatio || 1, lowEnd ? 1 : 1.5);
+    const next = resolution(nowBudget, ratio, cap);
     if (next !== ratio) renderer.setPixelRatio(next);
+    pressureLevel = pressure(nowBudget);
   }
   placePlayer();
   const now = performance.now();
@@ -575,10 +619,14 @@ export function render(street = false) {
   const opening = cockpit.strip.show(checking);
   const active = checking ? cockpit.mirrors : cockpit.mirrors.filter((m) => mirrorFrustum.intersectsSphere(m.bounds));
   const refresh = active[SIM.frame % active.length];
+  const halfMir = lowEnd || pressureLevel >= 1;
   for (const [i, m] of cockpit.mirrors.entries()) {
     const visible = active.includes(m);
-    const due = MAP.info?.city ? refresh === m : i === 0 || i === 1 + (SIM.frame & 1);
-    if (visible && (opening || !m.inView || due || P.lookAt === m.key || P.lookTgt === m.key)) {
+    const looking = P.lookAt === m.key || P.lookTgt === m.key;
+    const due = MAP.info?.city
+      ? refresh === m && (!halfMir || (SIM.frame & 1) === 0)
+      : i === 0 || i === 1 + (SIM.frame & 1);
+    if (visible && (opening || !m.inView || looking || due)) {
       renderer.setRenderTarget(m.rt);
       if (MAP.info?.city && STREAM.on && VR.tr)
         drawMirror(m.cam, VR.list, STREAM.trees.T, () => renderer.render(scene, m.cam));

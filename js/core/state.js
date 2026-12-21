@@ -18,6 +18,7 @@ export const SIM = {
     seatH: 0,
     seatX: 0,
     fov: 62,
+    gfx: 'auto',
     htGain: 4,
     steerSens: 1,
     keyAssist: 'off',

@@ -41,6 +41,7 @@ export function loadOpt() {
     SIM.opt.exFb = true;
     SIM.opt.exFbV = 2;
   }
+  if (!['auto', 'high', 'low'].includes(SIM.opt.gfx)) SIM.opt.gfx = 'auto';
   inputLoadMap(SIM.opt.keys);
   if (SIM.opt.fovUser == null) SIM.opt.fovUser = SIM.opt.fov !== 62;
   if (!SIM.opt.fovUser) SIM.opt.fov = window.innerWidth / Math.max(1, window.innerHeight) >= 1.77 ? 70 : 62;
@@ -102,6 +103,7 @@ export function bindOptions() {
     ['oDens', 'dens'],
     ['oTrans', 'trans'],
     ['oKeyAssist', 'keyAssist'],
+    ['oGfx', 'gfx'],
   ];
   const chk = [
     ['oExFb', 'exFb'],
