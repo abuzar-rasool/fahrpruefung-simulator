@@ -127,7 +127,7 @@ export async function htStart(video, onStatus) {
     }
     say('Kamera wird gestartet …');
     const stream = await navigator.mediaDevices.getUserMedia({
-      video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 60, max: 60 }, facingMode: 'user' },
+      video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30, max: 30 }, facingMode: 'user' },
       audio: false,
     });
     if (gen !== htGen) {
@@ -645,7 +645,7 @@ function htTickRun() {
     if (now - HT.seen > 450) HT.face = false;
     return;
   }
-  if (now - HT.last < 16) return;
+  if (now - HT.last < (vidT > 0 ? 30 : 16)) return;
   if (vidT > 0) HT.lastVidT = vidT;
   const dt = HT.last ? Math.min(0.2, (now - HT.last) / 1000) : 0.03;
   HT.last = now;

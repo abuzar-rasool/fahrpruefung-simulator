@@ -893,7 +893,7 @@ function streamStep(camera, budgetMs, budgetBytes) {
   want.sort((a, b) => a.d - b.d);
   const slots = STREAM.workers.length * 2 - STREAM.jobs.size;
   for (const w of want.slice(0, Math.max(0, slots))) request(w.tile, w.detail);
-  uploadSome(budgetMs, budgetBytes);
+  const uploaded = uploadSome(budgetMs, budgetBytes, !!STREAM.trees.first);
   for (const tile of STREAM.tiles.values()) {
     updateTileLayers(tile, STREAM.statics.get(tile.key));
   }
@@ -902,20 +902,24 @@ function streamStep(camera, budgetMs, budgetBytes) {
   const settled = !STREAM.jobs.size && !STREAM.ready.length;
   const nearReady =
     !STREAM.trees.first && [...STREAM.tiles.values()].every((t) => t.d >= 230 || t.hasDetail || t.failed);
+  let didHeavy = uploaded > 0;
   if (
+    !didHeavy &&
     STREAM.trees.dirty &&
-    (settled || nearReady || (STREAM.trees.first && performance.now() - STREAM.trees.at > 700))
+    (settled || nearReady || (STREAM.trees.first && performance.now() - STREAM.trees.at > 1800))
   ) {
     STREAM.trees.first = true;
     STREAM.trees.dirty = false;
     STREAM.trees.at = performance.now();
     STREAM.trees.next = true;
+    didHeavy = true;
     const t0 = performance.now();
     rebuildProps();
     STREAM.stats.propRebuilds = (STREAM.stats.propRebuilds || 0) + 1;
     STREAM.stats.propsMs = Math.max(STREAM.stats.propsMs || 0, performance.now() - t0);
-  } else if (STREAM.trees.next) {
+  } else if (!didHeavy && STREAM.trees.next) {
     STREAM.trees.next = false;
+    didHeavy = true;
     rebuildTrees();
     STREAM.stats.treeRebuilds = (STREAM.stats.treeRebuilds || 0) + 1;
   }
@@ -923,44 +927,57 @@ function streamStep(camera, budgetMs, budgetBytes) {
   STREAM.props.rich?.update(camera, p);
   treesUpdate(STREAM.trees.T, p.x, p.z, false, camera);
   if (SIGNAL_EVERY.n++ % 10 === 0) placeSignals(p);
+  let nextStatic = null;
+  let nextStaticD = Infinity;
   for (const st of STREAM.statics.values()) {
     const d = rectDistance(st.i, st.j, p.x, p.z);
     const show = d < STREAM_RANGE.statics;
     if (show && !st.gpu) {
-      st.gpu = true;
-      STREAM.stats.staticUploads = (STREAM.stats.staticUploads || 0) + 1;
-      upload(
-        STREAM.opts.renderer,
-        st.group.children.filter((o) => o.isMesh),
-      );
+      if (!didHeavy && d < nextStaticD) {
+        nextStatic = st;
+        nextStaticD = d;
+      }
     } else if (st.gpu && d > STREAM_RANGE.staticsDrop) {
       st.gpu = false;
       for (const o of st.group.children) if (o.isMesh && o.geometry.userData.bytes !== undefined) o.geometry.dispose();
     }
-    st.group.visible = show;
+    st.group.visible = show && st.gpu;
     const mirror = d < STREAM_RANGE.mirrorSignals;
     if (st.small && mirror !== st.mirror) {
       st.mirror = mirror;
       for (const m of st.small) m.layers.set(mirror ? 0 : STREAM_LAYER.far);
     }
   }
+  if (nextStatic) {
+    nextStatic.gpu = true;
+    nextStatic.group.visible = true;
+    STREAM.stats.staticUploads = (STREAM.stats.staticUploads || 0) + 1;
+    upload(
+      STREAM.opts.renderer,
+      nextStatic.group.children.filter((o) => o.isMesh),
+    );
+  }
 }
 
 const SIGNAL_EVERY = { n: 0 };
 
-function uploadSome(budgetMs, budgetBytes) {
+function uploadSome(budgetMs, budgetBytes, throttle) {
   const t0 = performance.now();
   let bytes = 0;
+  let count = 0;
   STREAM.ready.sort((a, b) => (STREAM.tiles.get(a.key)?.d ?? 1e9) - (STREAM.tiles.get(b.key)?.d ?? 1e9));
   while (STREAM.ready.length && performance.now() - t0 < budgetMs && bytes < budgetBytes) {
     const { key, result } = STREAM.ready.shift();
     bytes += place(key, result);
     STREAM.stats.uploads++;
+    count++;
+    if (throttle && result.meshes?.length) break;
   }
   const ms = performance.now() - t0;
   STREAM.stats.uploadMs += ms;
   STREAM.stats.maxUploadMs = Math.max(STREAM.stats.maxUploadMs, ms);
   STREAM.stats.lastUploadBytes = bytes;
+  return count;
 }
 
 function rebuildProps() {
@@ -1092,19 +1109,21 @@ function followTerrain(p) {
   map.offset.set((x / rep) % 1, (-z / rep) % 1);
 }
 
+const SIG_M = new THREE.Matrix4();
+const SIG_Q = new THREE.Quaternion();
+const SIG_P = new THREE.Vector3();
+const SIG_UP = new THREE.Vector3(0, 1, 0);
+const SIG_ONE = new THREE.Vector3(1, 1, 1);
 function placeSignals(p) {
   const { pole, box } = STREAM.signals;
-  const m = new THREE.Matrix4();
-  const q = new THREE.Quaternion();
-  const up = new THREE.Vector3(0, 1, 0);
-  const one = new THREE.Vector3(1, 1, 1);
   let n = 0;
   for (const h of STREAM.heads) {
     if (Math.hypot(h.x - p.x, h.z - p.z) > STREAM_RANGE.signals) continue;
-    q.setFromAxisAngle(up, -h.h);
-    m.compose(new THREE.Vector3(h.x, 0, h.z), q, one);
-    pole.setMatrixAt(n, m);
-    box.setMatrixAt(n, m);
+    SIG_Q.setFromAxisAngle(SIG_UP, -h.h);
+    SIG_P.set(h.x, 0, h.z);
+    SIG_M.compose(SIG_P, SIG_Q, SIG_ONE);
+    pole.setMatrixAt(n, SIG_M);
+    box.setMatrixAt(n, SIG_M);
     n++;
   }
   pole.count = box.count = n;
