@@ -6,6 +6,8 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ### Added
 - **Pavements with real life.** People now stroll, walk in pairs, chat, look into shop windows and wait at the bus shelters. How many there are follows the city's own data: a shopping street or a station is busy, a side street at night or in the rain is quiet.
+- **Offenbach's real zebras and bus stops.** They now lie where they are in the real city, on both sides of the street. Invented ones are gone. The stop sign shows the real name and the bus lines.
+- **Traffic like in the real city.** Main roads such as Berliner Straße are busy, side streets are quiet, and streets with an official traffic count follow it. More people cycle on the bicycle roads and at junctions with many bicycle accidents.
 
 ### Improved
 - **You see where it happened.** The result and the pause name the street and the nearest crossing, so you can look at the real place.
@@ -18,6 +20,8 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - The emergency stop command waits for a clear road and a speed close to 30 km/h.
 
 ### Fixed
+- **The bus is where the stop is.** In a city the bus now serves the next stop ahead of you. Before, most stops stayed empty for the whole drive.
+- **The practice spot for zebras** starts with the crossing in front of the car.
 - **The left mirror stood still on slower computers.** With two mirrors in view only one of them was refreshed. Now every visible mirror takes its turn.
 
 ## 1.10.0 (2026-12-22)

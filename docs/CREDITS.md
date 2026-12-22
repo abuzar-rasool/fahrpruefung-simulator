@@ -67,6 +67,9 @@ into the tree shapes of the game.
 `tools/build_street_facts.js` cuts the areas of the cities out of the sources below, snaps them to the streets of the
 game and counts them per junction, street or stop (edited). Each pack repeats the source notes in its key `sources`.
 The packs are databases derived from OpenStreetMap and stay under the ODbL; the notes of the other sources remain.
+The game uses them for the traffic on each street, the cyclists, and the names, lines and buses of the stops. The places
+of the zebras and stops themselves are the `streetPoints` of `graph.json` (© OpenStreetMap contributors, ODbL 1.0);
+points on streets that cannot carry them are left out.
 
 | Content | Source | Licence |
 |---|---|---|

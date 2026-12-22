@@ -207,8 +207,22 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   removes the file: build the facts again after every change of `graph.json`. The pack stores a stamp of the graph and
   a test fails when it is out of date. `js/core/facts.js` reads it: `loadFacts(factsUrl(graphUrl), graph)`, then
   `hazardsNear`, `stopsNear` and `trafficOf`. A missing or foreign pack gives empty facts and a `problem`, never an
-  error. Nothing in the game loads the facts yet; keep them out of the simulation unless the stored drives are meant
-  to change.
+  error. `setCityGraph(graph, facts)` hands them to the town builder; `useCity` in the tests does the same. They change
+  the simulation, so a new pack also changes the stored drives.
+- **Real zebras and bus stops of a city:** `streetPoints` in `graph.json` lists the mapped points (`['crossing' | 'bus', x, z]`).
+  `streetPoints` in `tools/city_crossings.js` picks them for every city: `tools/build_city.js` writes them for Offenbach
+  and `tools/build_districts.js` for the districts. `placeMappedStops` (`js/core/activities.js`) removes every invented
+  zebra and stop from the town and puts the real ones on the streets that can carry them (`CARRIES`: distance to the
+  street, room to the junctions, how far a point may slide). A street section between two junctions takes one zebra and
+  one stop, on either side. `MAP.info.stops` counts what was placed and dropped, with the reason. `applyStreetFacts`
+  then adds the name, lines and departures of a stop, the counted traffic (`e.perDay`) and where many people cycle
+  (`e.riders`: bicycle roads, junctions with many bicycle accidents). After a change here run
+  `node tools/build_city_fits.js write`.
+- **Life on the city streets:** `js/sim/local-traffic.js` holds the numbers: `carsPerKm` (counted cars per day, otherwise
+  the class of the street), `roadPull` (cars prefer the busier way at a junction), `RIDERS` (extra cyclists near the
+  car) and `serveStops`. There is one bus at a time in a city: it moves to the next stop ahead once the last one lies
+  behind the car, and it comes more often where the timetable has more departures. Its chance has its own seed
+  (`busRoll`), because the parked cars are also loaded before a drive starts.
 - **Drawn motion:** the simulation steps 60 times a second, the screen may be faster. `js/render/motion.js` draws the car
   and the traffic ahead by the time left in `SIM.acc` (at most one step). Only the picture uses it, never the simulation.
 - **Weak computers:** `detectGraphicsTier` (`js/render/visibility.js`) picks the low tier: shorter ranges, `Lambert`
