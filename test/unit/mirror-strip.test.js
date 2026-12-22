@@ -1,11 +1,11 @@
 import * as cockpitNodes from '../../js/render/gpu-cockpit.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PerspectiveCamera, Texture } from 'three';
-import { mirrorStrip } from '../../js/render/mirror-strip.js';
+import { Object3D, PerspectiveCamera, Texture } from 'three';
+import { mirrorStrip, sideMirror } from '../../js/render/mirror-strip.js';
 import { lookStep } from '../../js/input/look.js';
 import { INPUT, inputLoadMap } from '../../js/input/controls.js';
-import { P, playerReset } from '../../js/sim/player.js';
+import { CAR, P, playerReset } from '../../js/sim/player.js';
 
 function reset() {
   inputLoadMap(null);
@@ -181,5 +181,40 @@ test('WebGPU mirror check panels use native vertex and fragment nodes and stay o
     assert.equal(panel.material.depthTest, false);
     assert.ok(panel.layers.test(camera.layers));
     assert.ok(!panel.layers.test(mirrors[0].cam.layers));
+  }
+});
+
+test('the right mirror is in the corner of the window while the real one is out of sight, at every window size', () => {
+  const car = new Object3D();
+  const camera = new PerspectiveCamera(62);
+  camera.rotation.order = 'YXZ';
+  camera.position.set(...CAR.eye);
+  const pl = new Object3D();
+  pl.position.set(2, 1.03, 0.99);
+  car.add(camera, pl);
+  const cam = new PerspectiveCamera(15, 1.61);
+  const side = sideMirror(camera, { key: 'mirrorR', cam, pl, rt: { texture: new Texture() } });
+  const panel = camera.children[0];
+  assert.equal(panel.visible, false);
+  for (const [w, h] of [
+    [1280, 720],
+    [1366, 768],
+    [1440, 900],
+    [1456, 793],
+    [1920, 1080],
+    [2560, 1080],
+  ]) {
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    side.resize(w, h);
+    camera.rotation.y = -Math.PI / 2;
+    assert.equal(side.show(true), true, w + ' x ' + h + ': looking ahead');
+    const { x, y, z, w: tall } = panel.material.uniforms.rect.value;
+    assert.ok(Math.abs((z * w) / (tall * h) - cam.aspect) < 1e-6);
+    assert.ok(x - z / 2 > 0.6 && x + z / 2 < 1 && y - tall / 2 > -1, w + ' x ' + h + ': inside the right corner');
+    camera.rotation.y = -Math.PI / 2 - 1.07;
+    assert.equal(side.show(true), false, w + ' x ' + h + ': the real mirror is in view');
+    camera.rotation.y = -Math.PI / 2;
+    assert.equal(side.show(false), false);
   }
 });
