@@ -864,8 +864,17 @@ html.touch .noTouch {
   }
   .split {
     grid-template: none / minmax(0, 1fr);
+    min-height: auto;
+  }
+  .split > .stageTitle {
+    order: -1;
+  }
+  .splitList,
+  .splitView {
+    min-height: auto;
   }
   .pickList {
+    flex: none;
     overflow: visible;
   }
   .splitView canvas {

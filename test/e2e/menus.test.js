@@ -286,3 +286,24 @@ test('a key that is in use is only swapped after a question', ONE_TEST, async ()
   assert.equal(await g.page.evaluate(() => SIM.remap), null, 'leaving the page ends the question');
   assert.deepEqual(g.errors, []);
 });
+
+test('in a narrow window the main button never covers a row of the list', ONE_TEST, async () => {
+  const g = await game();
+  await g.page.setViewportSize({ width: 720, height: 900 });
+  await g.page.click('#consentNo');
+  const gap = (list, button) =>
+    g.page.evaluate(
+      ([a, b]) => {
+        const rows = [...document.querySelectorAll(a)].filter((el) => el.getClientRects().length);
+        const end = Math.max(...rows.map((el) => el.getBoundingClientRect().bottom));
+        return document.querySelector(b).getBoundingClientRect().top - end;
+      },
+      [list, button],
+    );
+  await g.page.click('#bTown');
+  assert.ok((await gap('#townList .pickRow, #townMore', '#bTownGo')) >= 0);
+  await g.page.keyboard.press('Escape');
+  await g.page.evaluate(() => APP.openFreePicker());
+  assert.ok((await gap('#spotList .pickRow', '#spotGoBtn')) >= 0);
+  assert.deepEqual(g.errors, []);
+});
