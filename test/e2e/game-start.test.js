@@ -124,6 +124,7 @@ test('the exam report opens with the faults of the drive, in the chosen language
 
 test('the result opens at the top with focus on the verdict, also after a scrolled one', ONE_TEST, async () => {
   const g = await game();
+  await g.page.click('#consentNo');
   const open = () =>
     g.page.evaluate(() => {
       startDrive('exam');
