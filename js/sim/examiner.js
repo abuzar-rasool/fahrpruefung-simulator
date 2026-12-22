@@ -636,7 +636,7 @@ const tasksLeft = () => (EX.plan.length ? EX.plan : EX.back?.plan || []).some((s
 function openDrive() {
   if (EX.mode !== 'free' && EX.mode !== 'exam') return false;
   if (EX.mode === 'free' || !MAP.route.length) return true;
-  return !!MAP.info.city && !MAP.role.plan && !tasksLeft();
+  return !!MAP.info.openExam && !tasksLeft();
 }
 function ringWays(c) {
   const ways = [];

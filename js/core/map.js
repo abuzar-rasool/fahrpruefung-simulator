@@ -2097,6 +2097,7 @@ function cityExam(M, seed) {
   return true;
 }
 function openExam(M, seed) {
+  M.info.openExam = true;
   const parking = M.edges[M.role.park];
   const trip = planExam(M, seed, {
     usable: new Uint8Array(M.edgeList.length).fill(1),
