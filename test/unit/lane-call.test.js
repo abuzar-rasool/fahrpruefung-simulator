@@ -1,0 +1,243 @@
+import test, { after } from 'node:test';
+import assert from 'node:assert/strict';
+import { closeCity } from '../helpers/exam-drive.js';
+import { DT, crossJunction, moveTo, putCar, useTown } from '../helpers/district.js';
+import { arrowsAllow, countRushed, laneChange, lettersOf } from '../../js/core/lane-choice.js';
+import { MAP, START } from '../../js/core/map.js';
+import { ms } from '../../js/core/util.js';
+import { EX, connFor, exStep } from '../../js/sim/examiner.js';
+import { callDistance, metresIn, paceStep, secondsTo } from '../../js/sim/lane-call.js';
+import { P } from '../../js/sim/player.js';
+import { updatePlayerNav } from '../../js/sim/traffic.js';
+import { VOICE } from '../../js/data/voice.js';
+
+after(closeCity);
+
+const wayTo = (inEdge, node, out) => connFor(MAP.nodes[node], MAP.edges[inEdge], out);
+
+function listen(inEdge, node, out, { lane = 0, speed = 50, from = 400, to = 40, next = [], ind = 0 } = {}) {
+  const c = wayTo(inEdge, node, out);
+  const line = c.in.lanes?.[c.inIdx]?.[lane] || c.in.lane[c.inIdx];
+  const v = ms(speed);
+  const start = Math.min(from, line.len - 6);
+  putCar(c.in, c.inIdx, start, v);
+  EX.plan = [{ node, out }, ...next];
+  const calls = [];
+  for (let s = line.len - start - P.len / 2; s < line.len - to; s += v * DT) {
+    moveTo(line, s, v);
+    P.ind = ind;
+    updatePlayerNav(P);
+    exStep(DT);
+    if (EX.said && EX.said !== calls.at(-1)?.said) calls.push({ said: EX.said, metres: P.apDist });
+  }
+  return calls.map(({ said, metres }) => ({
+    de: said.de,
+    en: said.en,
+    lane: !!said.lane,
+    metres,
+    seconds: metres / v,
+  }));
+}
+
+const recorded = ({ de, en }) => {
+  const parts = [
+    [VOICE.de, de.split(/ (?=Danach )/)],
+    [VOICE.en, en.split(/ (?=Then )/)],
+  ];
+  for (const [clips, sentences] of parts)
+    assert.deepEqual(
+      sentences.filter((q) => !clips[q]),
+      [],
+    );
+};
+
+test('the turn is called by the seconds left at the speed driven', () => {
+  const edge = { limit: 50 };
+  for (const speed of [30, 50, 70]) {
+    const v = ms(speed);
+    const metres = callDistance(edge, 0, { out: 'x' }, { v, gain: 0 });
+    const seconds = secondsTo(metres, { v, gain: 0 }, 50);
+    assert.ok(seconds >= 7 && seconds <= 10, `${speed} km/h: ${seconds} s`);
+  }
+  const country = callDistance({ limit: 100 }, 0, { out: 'x' }, { v: ms(100), gain: 0 });
+  assert.ok(country > callDistance({ limit: 100 }, 0, { out: 'x' }, { v: ms(50), gain: 0 }) * 2);
+});
+
+test('in a queue the call waits until the junction is near, however long the queue is', () => {
+  const queue = { v: 0, gain: 0 };
+  assert.equal(callDistance({ limit: 50 }, 0, { out: 'x' }, queue), 40);
+  assert.equal(secondsTo(80, queue, 50), Infinity);
+  useTown('offenbach');
+  const c = wayTo('q3380', 'Q1689', 'q2397');
+  const [, left] = c.in.lanes[c.inIdx];
+  for (const [metres, called] of [
+    [80, false],
+    [38, true],
+  ]) {
+    putCar(c.in, c.inIdx, metres, 0);
+    EX.plan = [{ node: 'Q1689', out: 'q2397' }];
+    for (let t = 0; t < 20; t += DT) {
+      moveTo(left, left.len - metres - P.len / 2, 0);
+      updatePlayerNav(P);
+      exStep(DT);
+    }
+    assert.equal(!!EX.said, called, `${metres} m`);
+  }
+});
+
+test('a car that pulls away is expected to reach the speed of the road', () => {
+  let pace = null;
+  let v = 0;
+  for (let t = 0; t < 3; t += DT) pace = paceStep(pace, (v += 1.5 * DT), DT);
+  assert.ok(metresIn(8, pace, 50) > v * 8 * 1.5);
+  assert.ok(metresIn(60, pace, 50) < ms(50) * 60);
+  const stopped = paceStep(pace, 0, DT);
+  assert.deepEqual(stopped, { v: 0, gain: 0 }, 'a car that is put somewhere else starts again');
+});
+
+test('the examiner asks for the lane before the line between the lanes gets solid', () => {
+  useTown('frankfurt');
+  const c = wayTo('q631', 'Q144', 'q568');
+  const change = laneChange(c.in, c.inIdx, 0, c, ms(30));
+  assert.equal(change.changes, 2);
+  const [lane, turn] = listen('q631', 'Q144', 'q568', { speed: 30 });
+  assert.equal(lane.de, 'Bitte ordnen Sie sich links ein.');
+  assert.equal(lane.en, 'Please move into the left lane.');
+  assert.ok(lane.lane);
+  const spare = (lane.metres - change.line) / ms(30);
+  assert.ok(spare >= 8, `${spare} s to the last safe start`);
+  assert.equal(turn.de, 'Bitte biegen Sie an der Ampel nach links ab.');
+  assert.ok(turn.metres < lane.metres - 40);
+});
+
+test('where the next road is straight on, the lane sentence says so', () => {
+  useTown('offenbach');
+  const [first] = listen('q29', 'Q13', 'q30', { speed: 75 });
+  assert.equal(first.de, 'Bitte ordnen Sie sich links ein, wir fahren geradeaus weiter.');
+  assert.equal(first.en, 'Please move into the left lane; we are going straight on.');
+  useTown('frankfurt');
+  const [middle] = listen('q677', 'Q138', 'q211');
+  assert.equal(middle.de, 'Bitte wechseln Sie einen Fahrstreifen nach links, wir fahren geradeaus weiter.');
+});
+
+test('without lane arrows the lane and the turn come in one call when both are due', () => {
+  useTown('offenbach');
+  const [call, ...more] = listen('q3380', 'Q1689', 'q2397');
+  assert.equal(call.de, 'Bitte ordnen Sie sich links ein. Danach biegen Sie an der Ampel nach links ab.');
+  assert.equal(call.en, 'Please move into the left lane. Then at the traffic lights, turn left.');
+  assert.ok(call.seconds > 9, `${call.seconds} s`);
+  assert.deepEqual(more, []);
+  recorded(call);
+});
+
+test('in the right lane already, the examiner says only the turn', () => {
+  useTown('offenbach');
+  const calls = listen('q3380', 'Q1689', 'q2397', { lane: 1 });
+  assert.deepEqual(
+    calls.map((q) => q.de),
+    ['Bitte biegen Sie an der Ampel nach links ab.'],
+  );
+  assert.ok(calls[0].seconds >= 7 && calls[0].seconds <= 9);
+});
+
+test('one lane over with arrows in sight and time enough stays the task of the learner', () => {
+  useTown('frankfurt-rebstock');
+  const calls = listen('q46', 'Q22', 'q42');
+  assert.deepEqual(
+    calls.map((q) => q.de),
+    ['Bitte biegen Sie an der Ampel nach links ab.'],
+  );
+  assert.ok(calls[0].seconds > 9, 'the turn itself is called earlier');
+});
+
+test('two close turns from different lanes are called together with the lane', () => {
+  useTown('frankfurt');
+  const next = [{ node: 'Q337', out: 'q414' }];
+  const [call] = listen('q4', 'Q1', 'q466', { speed: 30, next });
+  assert.equal(
+    call.de,
+    'Bitte biegen Sie an der Ampel nach rechts ab. Danach ordnen Sie sich gleich links ein und biegen an der nächsten Kreuzung nach links ab.',
+  );
+  assert.match(call.en, /turn right\. Then move into the left lane straight away; at the next junction, turn left\.$/);
+  recorded(call);
+});
+
+test('at a fork the lane with the arrow of that side is right, the other one is not', () => {
+  useTown('offenbach');
+  const right = wayTo('q122', 'Q72', 'q121');
+  const left = wayTo('q122', 'Q72', 'q3240');
+  assert.deepEqual(
+    [lettersOf(right), lettersOf(left)],
+    [
+      ['S', 'R'],
+      ['S', 'L'],
+    ],
+  );
+  const spec = right.in.turns[right.inIdx];
+  assert.deepEqual(
+    [0, 1].map((lane) => arrowsAllow(spec, lane, right)),
+    [true, false],
+  );
+  assert.deepEqual(
+    [0, 1].map((lane) => arrowsAllow(spec, lane, left)),
+    [false, true],
+  );
+});
+
+test('a turn that was called too late does not cost an indicator fault', () => {
+  useTown('offenbach');
+  const c = wayTo('q3380', 'Q1689', 'q2397');
+  const missing = (secondsAgo) => {
+    putCar(c.in, c.inIdx, 2, 8);
+    EX.t = 100;
+    EX.plan = [{ node: 'Q1689', out: 'q2397', said: true, said2: true, calledAt: 100 - secondsAgo }];
+    crossJunction(c);
+    return EX.faults.some((f) => /^ind/.test(f.code));
+  };
+  assert.equal(missing(1), false);
+  assert.equal(missing(9), true);
+});
+
+test('no planned test leaves only a hurried lane change after a turn', () => {
+  for (const [town, seeds] of [
+    ['offenbach', [3, 7, 11, 19]],
+    ['frankfurt', [1, 4]],
+    ['frankfurt-kalbach', [2, 5]],
+    ['frankfurt-rebstock', [1, 3]],
+  ])
+    for (const seed of seeds) {
+      useTown(town, seed);
+      assert.ok(MAP.route.length > 10, `${town} seed ${seed}`);
+      assert.equal(countRushed(MAP, MAP.edges[START.edge], MAP.route), 0, `${town} seed ${seed}`);
+    }
+});
+
+test('a left turn over two junctions of a divided road needs the left lane before the first of them', () => {
+  useTown('offenbach');
+  const route = (last) => [
+    { node: 'Q564', out: 'q880' },
+    { node: 'Q1438', out: 'q3108' },
+    { node: 'Q94', out: 'q158' },
+    { node: 'Q96', out: last },
+  ];
+  assert.equal(countRushed(MAP, MAP.edges.q610, route('q3042')), 1);
+  assert.equal(countRushed(MAP, MAP.edges.q610, route('q3323')), 0);
+  const [call] = listen('q3108', 'Q94', 'q158', { lane: 1, speed: 20, to: 15, next: [{ node: 'Q96', out: 'q3042' }] });
+  assert.equal(call.de, 'Bitte ordnen Sie sich links ein. Danach biegen Sie bei der nächsten Möglichkeit links ab.');
+  recorded(call);
+});
+
+test('time for a lane change starts only after a junction that must be crossed in another lane', () => {
+  useTown('frankfurt');
+  const route = [
+    { node: 'Q337', out: 'q614' },
+    { node: 'Q420', out: 'q605' },
+  ];
+  assert.equal(countRushed(MAP, MAP.edges.q466, route), 1);
+  const { turns } = MAP.edges.q466;
+  const dir = wayTo('q466', 'Q337', 'q614').inIdx;
+  const arrows = turns[dir];
+  turns[dir] = ['SR', 'S', 'S'];
+  assert.equal(countRushed(MAP, MAP.edges.q466, route), 0);
+  turns[dir] = arrows;
+});

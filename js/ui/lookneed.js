@@ -17,7 +17,7 @@ const need = (side, mirror, shoulder, around = false) => ({ side, mirror, should
 export function turnSide() {
   const n = P.apNode;
   const step = EX.plan[0];
-  if (!n || !P.e || !step || step.node !== n.id) return 0;
+  if (!n || !P.e || !step?.said || step.node !== n.id) return 0;
   return signalSide(connFor(n, P.e, step.out));
 }
 

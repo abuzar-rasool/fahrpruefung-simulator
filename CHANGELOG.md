@@ -15,6 +15,9 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Livelier parks.** Lawns have lighter and darker patches instead of one flat green.
 - **Trees with leaves of a natural size.** Street trees had leaves as large as a car door and a glaring green. They are now made of small twigs in several layers and calmer colours, and a tree looks the same from far away as from near.
 - **One look for menus, directions and the start page.** Headlines, the examiner's directions and the speed now use the lettering of German road signs, so a direction is read at a glance. The street behind the menu is no longer so dark.
+- **Directions at the right moment.** The examiner now announces a turn about eight seconds before the junction, however fast you drive: later in a 30 zone, earlier on a country road, and not at all while you still stand far back in a queue. Before, the call came at least 120 metres ahead, often twice as early as in a real test.
+- **The examiner tells you the lane when time is short.** "Bitte ordnen Sie sich links ein" (please move into the left lane) now comes as its own call, early enough to look, indicate and move over calmly. If the next turn follows at once from another lane, you hear both together. Where there is time and the arrows on the road are clear, choosing the lane stays your task. A direction or a lane that was called too late no longer counts against you.
+- **Routes without hurried lane changes.** A mock test no longer sends you round a corner and straight across several lanes. The direction card and the hints also keep a turn to themselves until the examiner has said it.
 
 ### Fixed
 - People on the pavement of a bridge ramp no longer sink into it up to their heads.

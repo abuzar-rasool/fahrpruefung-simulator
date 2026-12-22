@@ -133,9 +133,10 @@ function ringRoute() {
   const path = [enter];
   for (let exits = 0; ;) {
     const from = path.at(-1).out;
-    const list = from.nb.connMap[from.id].filter((c) => !c.bike && !c.closed);
+    const list = from.nb.connMap[from.id].filter((c) => !c.bike);
     const leave = list.find((c) => !onRing(c.out));
-    if (leave && ++exits === 2) return [...path, leave];
+    if (leave) leave.closed = ++exits === 1;
+    if (exits === 3) return [...path, leave];
     path.push(list.find((c) => onRing(c.out)));
   }
 }
@@ -174,7 +175,7 @@ test('in the roundabout only leaving is indicated', () => {
   assert.ok(drive(0, 0).includes('rbexit1'));
   const wish = path.map((c) => {
     putCar(c.in, c.inIdx, 2, 5);
-    EX.plan = [{ node: c.node.id, out: c.out.id }];
+    EX.plan = [{ node: c.node.id, out: c.out.id, said: true }];
     return turnSide();
   });
   assert.deepEqual(wish, [0, ...path.slice(2).map(() => 0), 1]);

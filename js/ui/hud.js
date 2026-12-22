@@ -210,6 +210,7 @@ export function repeatInstruction() {
 }
 
 function laneGuide() {
+  if (EX.laneWish) return EX.laneWish;
   const n = P.apNode;
   const e = P.e;
   const st = EX.plan[0];
@@ -217,12 +218,9 @@ function laneGuide() {
   const tl = e.tl[P.dir];
   if (!tl || P.apDist > tl.len + tl.taper + 70) return null;
   const c = connFor(n, e, st.out);
-  if (!c) return null;
-  return {
-    needL: c.turn === 'left',
-    inTL: !!P.inTL,
-    late: P.apDist < Math.min(20, tl.len),
-  };
+  const left = c?.turn === 'left';
+  if (!c || left === !!P.inTL || (left && !st.said)) return null;
+  return { side: left ? -1 : 1, late: P.apDist < Math.min(20, tl.len) };
 }
 
 function parkingNow() {
@@ -249,7 +247,7 @@ function viewState() {
   v.junctionIn = !P.jx && n && step && step.node === n.id ? Math.max(0, P.apDist) : null;
   v.exitIn = v.zone ? Math.max(0, CW.decel[0] - CW.local(P.x, P.z).s) : null;
   v.parkIn = v.task && v.practice ? parkIn() : null;
-  v.lane = v.practice ? laneGuide() : null;
+  v.lane = laneGuide();
   v.lesson = SIM.lesson ? lessonCard(LESSON_RUN, EX.dist - LESSON_RUN.dist0) : null;
   v.v = P.v;
   v.junction = !!P.jx && P.jx.node.type !== 'pass';

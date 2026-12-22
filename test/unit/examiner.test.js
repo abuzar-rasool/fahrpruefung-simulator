@@ -400,17 +400,18 @@ function approach(node, edge, distance, speed, indicator = 0) {
 }
 
 for (const [speed, distance] of [
-  [30, 120],
-  [50, 125],
-  [100, 250],
+  [10, 40],
+  [30, 62],
+  [50, 104],
+  [100, 246],
 ]) {
-  test(`at ${speed} km/h the examiner calls the turn ${distance} metres before the junction`, () => {
+  test(`at ${speed} km/h the examiner calls the turn about ${distance} metres before the junction`, () => {
     exam();
     EX.plan = [{ node: 'A0', out: 'n2' }];
     EX.dist = 10;
-    approach('A0', 'l1', distance + 1, speed);
+    approach('A0', 'l1', distance + 2, speed);
     assert.equal(EX.said, null);
-    approach('A0', 'l1', distance - 0.1, speed);
+    approach('A0', 'l1', distance - 1, speed);
     assert.match(EX.said.en, /turn left/i);
   });
 }
@@ -420,7 +421,7 @@ test('the examiner repeats a turn once near the junction unless the correct indi
     exam();
     EX.plan = [{ node: 'A0', out: 'n2' }];
     EX.dist = 10;
-    approach('A0', 'l1', 120, 50);
+    approach('A0', 'l1', 100, 50);
     const first = EX.said;
     EX.t += 7;
     approach('A0', 'l1', 30, 50, indicator);
@@ -437,14 +438,18 @@ test('two close turns are announced separately as the driver reaches each approa
   const second = { node: 'K23', out: 'h23' };
   EX.plan = [{ node: 'K22', out: 'v22' }, second];
   EX.dist = 10;
-  approach('K22', 'h12', 90, 30);
+  approach('K22', 'h12', 60, 30);
   const call = EX.said;
   assert.match(call.en, /turn /);
   assert.doesNotMatch(call.en, /Then |second road/);
   assert.doesNotMatch(call.de, /Danach |zweite Straße/);
   assert.equal(call.until, EX.plan[0]);
   assert.ok(!second.said);
-  approach('K23', 'v22', 65, 30);
+  EX.t += 6;
+  approach('K23', 'v22', 62, 30);
+  assert.equal(EX.said, call, 'the car has just left the first junction');
+  EX.t += 1;
+  approach('K23', 'v22', 60, 30);
   assert.equal(EX.plan[0], second);
   assert.notEqual(EX.said, call);
   assert.equal(EX.said.until, second);
@@ -452,8 +457,12 @@ test('two close turns are announced separately as the driver reaches each approa
   assert.doesNotMatch(EX.said.en, /Then |second road/);
 });
 
-test('a prohibited earlier turn is skipped, a legal one must be passed before calling the next one', () => {
-  for (const restricted of [true, false]) {
+test('a turn is called across an earlier side road only when that one is closed and time is short', () => {
+  for (const [restricted, speed] of [
+    [true, 80],
+    [true, 50],
+    [false, 80],
+  ]) {
     exam(1);
     const earlier = MAP.nodes.K22.connMap.h12.find((c) => c.turn === 'left' && !c.bike);
     earlier.closed = restricted;
@@ -461,8 +470,8 @@ test('a prohibited earlier turn is skipped, a legal one must be passed before ca
     const second = { node: 'K32', out: 'v31' };
     EX.plan = [{ node: 'K22', out: 'h22' }, second];
     EX.dist = 10;
-    approach('K22', 'h12', 12, 50);
-    if (restricted) {
+    approach('K22', 'h12', 12, speed);
+    if (restricted && speed > 50) {
       assert.equal(EX.said.en, 'Take the next available left turn.');
       assert.equal(EX.said.de, 'Bitte biegen Sie bei der nächsten Möglichkeit links ab.');
       assert.equal(EX.said.until, second);
@@ -470,13 +479,15 @@ test('a prohibited earlier turn is skipped, a legal one must be passed before ca
     } else {
       assert.ok(!second.said);
       assert.equal(EX.said, null);
+      approach('K32', 'h22', 80, 50);
+      EX.t += 2;
       approach('K32', 'h22', 70, 50);
       assert.match(EX.said.en, /turn left/i);
     }
   }
 });
 
-test('the examiner allows six seconds before a long turn pocket opens', () => {
+test('the examiner calls the turn before a long turn pocket opens', () => {
   exam(1);
   const approachLane = MAP.edges.h02.tl[0];
   approachLane.len = 56;

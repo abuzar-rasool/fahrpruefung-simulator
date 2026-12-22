@@ -36,6 +36,13 @@ export const ICONS = {
     path('M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z') +
     path('M9.5 17V7H13a3 3 0 0 1 0 6H9.5'),
   'dir-pull': ghost('M20 21V3') + path('M15 21v-5c0-3-6-4-6-8V4') + path('M5 8l4-4 4 4'),
+  'dir-lane-left':
+    path('M18 3v18') + path('M6 3v3M6 10.5v3M6 18v3') + path('M12 21v-6c0-3-3-4-3-7V5') + path('M6.5 7.5 9 5l2.5 2.5'),
+  'dir-lane-right':
+    path('M6 3v18') +
+    path('M18 3v3M18 10.5v3M18 18v3') +
+    path('M12 21v-6c0-3 3-4 3-7V5') +
+    path('M12.5 7.5 15 5l2.5 2.5'),
   'dir-stop': ghost('M20 21V3') + path('M6 21v-3c0-5 8-3 8-8') + solid(rect(11, 4, 6, 6, 1.5)),
   'dir-brake':
     circle(12, 12, 6) +
@@ -142,6 +149,8 @@ const DIRECTION = {
   straight: 'dir-straight',
   rb: 'dir-roundabout',
   exit: 'dir-exit',
+  laneL: 'dir-lane-left',
+  laneR: 'dir-lane-right',
   turn: 'dir-uturn',
   park: 'dir-park',
   pull: 'dir-pull',

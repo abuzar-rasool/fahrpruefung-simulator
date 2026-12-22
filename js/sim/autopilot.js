@@ -153,6 +153,12 @@ const carFromBehind = (g) =>
       back < PULL_OUT.metres + w.v * PULL_OUT.seconds
     );
   });
+const SIGNAL_FROM = { told: { lane: 78, turn: 45 }, untold: { lane: 66, turn: 28 } };
+function signalFrom(n, changesLane) {
+  const step = EX.plan[0];
+  const waits = step?.node === n.id && !step.said && step.laneAt == null;
+  return SIGNAL_FROM[waits ? 'untold' : 'told'][changesLane ? 'lane' : 'turn'];
+}
 export function apStep(dt, P) {
   AP.t += dt;
   P.brakeIn = 0;
@@ -239,7 +245,7 @@ export function apStep(dt, P) {
     if (side) {
       const early = c.appr || c.lead;
       const wait = signalWait(g.e, g.idx, g.e.poly.project(g.x, g.z).s, front, c.turn);
-      if (front < (early ? 78 : 45) && !wait) ind = side;
+      if (front < signalFrom(n, !!early) && !wait) ind = side;
       if (front < (early ? 74 : 28)) exLook('mirror');
       if (front < 9 || (early && front < 66 && front > 40)) exLook(side < 0 ? 'shL' : 'shR');
     } else if (n.type !== 'pass' && n.type !== 'roundabout' && c.lead) {

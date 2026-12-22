@@ -634,6 +634,7 @@ window.BOT = {
             d < far &&
             st &&
             st.node === n.id &&
+            (st.said || d < 26) &&
             (() => {
               const c = connFor(n, P.e, st.out);
               return signalSide(c) ? c : null;
