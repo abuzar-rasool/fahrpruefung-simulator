@@ -168,6 +168,12 @@ export function setLang(v) {
   busEmit('settingChanged', 'lang', v);
 }
 
+function reloadStaleReturn() {
+  window.addEventListener('pageshow', (ev) => {
+    if (ev.persisted && root().classList.contains('booting')) location.reload();
+  });
+}
+
 function bindBoot() {
   const boot = $('boot');
   if (!boot) return;
@@ -375,4 +381,5 @@ export function bindScreens() {
   bindKeys();
   bindProgress();
   bindBoot();
+  reloadStaleReturn();
 }
