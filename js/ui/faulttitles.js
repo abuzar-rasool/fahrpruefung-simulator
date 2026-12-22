@@ -1,6 +1,6 @@
 export const FAULT_TITLES = {
   abcut: ['Einfädeln: geschnitten', 'Cut in while merging'],
-  abfast: ['Autobahn: zu schnell', 'Too fast on the Autobahn'],
+  abfast: ['Richtgeschwindigkeit', 'Recommended speed'],
   abslow: ['Autobahn: zu langsam', 'Too slow on the Autobahn'],
   ball: ['Nicht auf Ball reagiert', 'Ignored the ball'],
   ballok: ['Gut auf Ball reagiert', 'Braked for the ball'],
@@ -24,7 +24,7 @@ export const FAULT_TITLES = {
   exitslow: ['Vor Ausfahrt gebremst', 'Braked before the exit'],
   followH: ['Zu dicht aufgefahren', 'Following too closely'],
   followQ: ['Abstand viel zu klein', 'Far too close behind'],
-  gb: ['Zu schwach gebremst', 'Emergency stop too weak'],
+  gb: ['Gefahrbremsung verfehlt', 'Emergency stop failed'],
   gbok: ['Gefahrbremsung gut', 'Good emergency stop'],
   gpok: ['Grünpfeil gut genutzt', 'Green arrow done right'],
   gpstop: ['Grünpfeil ohne Halt', 'Green arrow: no stop'],
@@ -100,7 +100,7 @@ export const FAULT_TITLES = {
   solid: ['Durchgezogene Linie', 'Crossed solid line'],
   speed1: ['Zu schnell', 'Over the limit'],
   speed2: ['Deutlich zu schnell', 'Well over the limit'],
-  speed3: ['Viel zu schnell', 'Far over the limit'],
+  speed3: ['Tempo nicht korrigiert', 'Speed not corrected'],
   sperr: ['Sperrfläche überfahren', 'Crossed hatched area'],
   stall: ['Motor abgewürgt', 'Stalled'],
   stop: ['Stoppschild missachtet', 'Ran the stop sign'],
@@ -261,7 +261,7 @@ export const ICON_VARIANTS = {
 
 const AREA_ICON = { VB: 'eye', FP: 'lane', GA: 'speed', KO: 'indicator', FB: 'gear' };
 
-export const NOTE_CODES = ['nav', 'turnHint'];
+export const NOTE_CODES = ['nav', 'turnHint', 'abfast'];
 
 const SEVERITY = {
   good: ['Gut gemacht', 'Well done'],

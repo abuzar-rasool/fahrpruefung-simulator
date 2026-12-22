@@ -52,9 +52,15 @@ test('the verdict follows the official scheme: one serious fault fails, minor fa
   assert.equal(verdict([3]), 'fail');
 });
 
-function speeding(limit, kmhDriven, seconds) {
+function speeding(limit, kmhDriven, seconds, kind = 'town') {
   exam();
-  Object.assign(EX.P, { e: { limit, hw: 3, zone: false }, loc: { dist: 1 }, jx: null, v: ms(kmhDriven), yawRate: 0 });
+  Object.assign(EX.P, {
+    e: { limit, kind, hw: 3, zone: false },
+    loc: { dist: 1 },
+    jx: null,
+    v: ms(kmhDriven),
+    yawRate: 0,
+  });
   EX.curLim = limit;
   EX.limGrace = 0;
   for (let i = 0; i < Math.round(seconds / DT); i++) {
@@ -69,12 +75,12 @@ test('speeding: a few km/h over is tolerated, then minor, serious and test-endin
   assert.deepEqual(speeding(50, 56, 3), ['speed1']);
   assert.deepEqual(speeding(50, 56, 1.5), [], 'a short peak (under 2 s) is not yet a fault');
   assert.deepEqual(speeding(50, 62, 1.5), ['speed2']);
-  assert.deepEqual(speeding(50, 73, 1.5), ['speed3']);
+  assert.deepEqual(speeding(50, 73, 1.5), ['speed2']);
 });
 
-test('speeding outside towns: more than 30 km/h over ends the test, 25 over is a serious fault', () => {
+test('outside towns sustained excess above ten ends the test even at rural 50', () => {
   assert.deepEqual(speeding(100, 125, 1.5), ['speed2']);
-  assert.deepEqual(speeding(100, 132, 1.5), ['speed3']);
+  assert.deepEqual(speeding(100, 132, 1.5, 'land'), ['speed2']);
 });
 
 test('a lower speed limit gives 3 s to slow down before it counts', () => {
@@ -90,7 +96,7 @@ test('a lower speed limit gives 3 s to slow down before it counts', () => {
     EX.t += DT;
     speedCheck(DT, null);
   }
-  assert.deepEqual(codes(), ['speed2']);
+  assert.deepEqual(codes(), ['speed3']);
 });
 
 test('a speed limit with a condition plate applies only while the condition holds ("bei Nässe", "22-6 h")', () => {
@@ -202,7 +208,7 @@ test('kerb: a light touch is a minor fault, driving over the high kerb fails the
   const { P, playerReset } = await import('../../js/sim/player.js');
   const { updatePlayerNav } = await import('../../js/sim/traffic.js');
   const { roadChecks } = await import('../../js/sim/examiner.js');
-  const kerbFaults = (overlap) => {
+  const kerbFaults = (overlap, v = 3, spawn = false) => {
     exam();
     const e = MAP.edgeList.find(
       (x) =>
@@ -215,14 +221,25 @@ test('kerb: a light touch is a minor fault, driving over the high kerb fails the
     );
     const q = e.lane[0].at(e.lane[0].len / 2);
     const right = e.hw - P.wid / 2 + overlap - e.lw / 2;
-    playerReset(q.x - q.dz * right, q.z + q.dx * right, Math.atan2(q.dz, q.dx), 3);
+    playerReset(q.x - q.dz * right, q.z + q.dx * right, Math.atan2(q.dz, q.dx), Math.abs(v));
     updatePlayerNav(P);
+    if (spawn) {
+      P.v = 0;
+      roadChecks(DT);
+      P.v = Math.abs(v);
+    }
+    P.sv = v;
     roadChecks(DT);
     return EX.faults.filter((f) => /^kerb/.test(f.code)).map((f) => f.code + f.sev);
   };
   assert.deepEqual(kerbFaults(-0.5), []);
   assert.deepEqual(kerbFaults(0.3), ['kerbTouch1']);
   assert.deepEqual(kerbFaults(0.8), ['kerb3']);
+  for (const v of [0.4, -0.4]) {
+    assert.deepEqual(kerbFaults(0.8, v), ['kerb3']);
+    assert.deepEqual(kerbFaults(0.8, v, true), []);
+  }
+  assert.deepEqual(kerbFaults(0.3, 0.4), []);
 });
 
 let slowEvents = [];
@@ -585,4 +602,59 @@ test('mock exams plan turns dynamically when a city has no fixed route and finis
   } finally {
     MAP.route = oldRoute;
   }
+});
+
+test('speeding uses locality and one three-second clock per incident', async () => {
+  const { promptFor } = await import('../../js/ui/prompts.js');
+  for (const [kind, limit, threshold] of [
+    ['town', 60, 5],
+    ['land', 50, 10],
+  ]) {
+    assert.deepEqual(speeding(limit, limit + threshold - 0.1, 4, kind), ['speed1']);
+    assert.deepEqual(speeding(limit, limit + threshold + 0.1, 3.1, kind), ['speed3']);
+    assert.equal(EX.phase, 'done');
+    speeding(limit, limit + threshold + 0.1, 2.9, kind);
+    EX.P.v = ms(limit);
+    speedCheck(DT, null);
+    assert.deepEqual(codes(), [kind === 'town' ? 'speed1' : 'speed2']);
+  }
+  assert.deepEqual(speeding(30, 33.1, 1), []);
+  for (const help of [false, true]) assert.equal(promptFor({ help, speedWarning: EX.speedWarning }).id, 'speed');
+});
+test('walking pace advice starts above seven and separate excursions do not accumulate', () => {
+  for (const [k, sev] of [
+    [7, undefined],
+    [10, undefined],
+    [12, 1],
+    [21, 2],
+  ]) {
+    exam();
+    Object.assign(EX.P, { e: { vb: true, limit: 7, hw: 3 }, loc: { dist: 0 }, v: ms(k) });
+    const run = (n) => {
+      for (let i = 0; i < n; i++) speedCheck(DT, null);
+    };
+    run(42);
+    EX.P.e.vb = false;
+    run(1);
+    EX.P.e.vb = true;
+    run(42);
+    assert.deepEqual(codes(), []);
+    run(36);
+    assert.equal(EX.speedWarning, k > 7);
+    assert.equal(EX.faults[0]?.sev, sev);
+  }
+});
+test('cooldown upgrades danger immediately and preserves distinct encounters', () => {
+  exam();
+  const record = (sev, incident) => exFault('narrow', sev, 'VB', '', '', 6, { incident });
+  record(2, 1);
+  EX.t += 5;
+  record(3, 1);
+  record(1, 1);
+  record(2, 2);
+  assert.deepEqual(
+    EX.faults.map((f) => f.sev),
+    [3, 2],
+  );
+  assert.equal(exSummary().verdict, 'fail');
 });
