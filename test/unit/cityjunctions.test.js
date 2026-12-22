@@ -509,3 +509,41 @@ test('AI cars keep off a piece that runs through the middle of another junction,
   assert.ok(picked.size >= 2, 'cars still turn at Q119');
   assert.ok(!picked.has('q3082'), 'no car turns into the loop');
 });
+
+function meetsAtTheMouth(carBefore) {
+  const turn = connOf('Q434', 'q695', 'q697');
+  const straight = connOf('Q434', 'q697', 'q696');
+  const lane = straight.in.lane[straight.inIdx];
+  const car = mkVeh('car');
+  Object.assign(car, { aggr: false, len: 4.6, wid: 1.85, v0f: 1, T: 1.3 });
+  placeOnLane(car, turn.in, turn.inIdx, turn.in.lane[turn.inIdx].len - carBefore);
+  Object.assign(car, { next: turn, v: 4 });
+  const learner = { ...mkVeh('car'), isPlayer: true, len: 4.4, wid: 1.8, v: 3, e: straight.in, dir: straight.inIdx };
+  TR.veh = [car];
+  TR.player = learner;
+  const seen = { touched: false, turned: false };
+  try {
+    for (let way = 0; way < lane.len + 40; way += learner.v * DT) {
+      const onto = way > lane.len;
+      const at = onto ? straight.poly.at(Math.min(straight.poly.len, way - lane.len)) : lane.at(way);
+      Object.assign(learner, { x: at.x, z: at.z, h: Math.atan2(at.dz, at.dx), apDist: lane.len - way });
+      Object.assign(learner, onto ? { conn: straight, jx: MAP.nodes.Q434 } : {});
+      if (way > lane.len + straight.poly.len) TR.player = null;
+      if (car.e !== turn.in && !car.conn) seen.turned = true;
+      if (seen.turned && !TR.player) break;
+      if (!seen.turned) navInfo(car);
+      if (!seen.turned) stepVeh(car, DT);
+      if (TR.player && contactTime(learner, car, 0) < Infinity) seen.touched = true;
+    }
+    return seen;
+  } finally {
+    TR.veh = [];
+    TR.player = null;
+  }
+}
+
+test('a car that turns right into a narrow street waits when its nose would swing into the oncoming learner', () => {
+  city();
+  for (let before = 0; before <= 14; before += 1)
+    assert.deepEqual(meetsAtTheMouth(before), { touched: false, turned: true }, `${before} m before the junction`);
+});

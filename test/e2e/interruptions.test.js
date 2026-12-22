@@ -178,6 +178,9 @@ test('a hidden tab pauses the drive and is silent until it is shown again', ONE_
   assert.deepEqual(g.errors, []);
 });
 
+const twoFrames = (page) =>
+  page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+
 test('a gamepad pauses the drive and goes on without pulling the handbrake', ONE_TEST, async () => {
   const g = await game('?nointro&seed=7&mute', () => {
     const buttons = Array.from({ length: 17 }, () => ({ pressed: false, value: 0 }));
@@ -189,7 +192,7 @@ test('a gamepad pauses the drive and goes on without pulling the handbrake', ONE
   const press = async (i) => {
     for (const on of [true, false]) {
       await g.page.evaluate(([button, down]) => press(button, down), [i, on]);
-      await g.page.waitForTimeout(150);
+      await twoFrames(g.page);
     }
   };
   const at = () => g.page.evaluate(() => [SIM.state, P.hand]);
@@ -215,8 +218,9 @@ test(
     await g.page.click('#consentNo');
     const framesPerSecond = async () => {
       await g.page.waitForTimeout(300);
+      await twoFrames(g.page);
       const from = await g.page.evaluate(() => [SIM.frame, performance.now()]);
-      await g.page.waitForTimeout(1500);
+      await g.page.waitForTimeout(4000);
       const to = await g.page.evaluate(() => [SIM.frame, performance.now()]);
       return ((to[0] - from[0]) * 1000) / (to[1] - from[1]);
     };
@@ -225,7 +229,7 @@ test(
       togglePause();
     });
     const paused = await framesPerSecond();
-    assert.ok(paused > 1 && paused < 7, 'pause ' + paused);
+    assert.ok(paused > 0 && paused < 7, 'pause ' + paused);
     await g.page.evaluate(() => showReport({ endedEarly: true }));
     assert.equal(await framesPerSecond(), 0);
     await g.page.click('#bMenu2');

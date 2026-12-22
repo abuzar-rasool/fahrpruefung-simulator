@@ -2385,13 +2385,7 @@ function abStep(dt) {
       if (c.s > c.old.cw.s1 || c.s < c.old.cw.s0) c.dead = true;
       continue;
     }
-    if (
-      c.dir > 0 &&
-      c.ln < (CW.dropN || 0) &&
-      laneEnding(c.s) &&
-      abLaneFree(c, CW.dropN, P)
-    )
-      c.ln = CW.dropN;
+    if (c.dir > 0 && c.ln < (CW.dropN || 0) && laneEnding(c.s) && abLaneFree(c, CW.dropN, P)) c.ln = CW.dropN;
     if (c.dir > 0 && c.ln === 0 && beforeGain(c.s)) c.ln = 1;
     const tz = (c.dir > 0 ? CW.laneE : CW.laneW)[c.ln];
     let gap = 1e9;
