@@ -9,7 +9,7 @@ import { AP, apStart } from '../sim/autopilot.js';
 import { driveStep, jumpToSpot, recoverCar, startSimDrive } from '../sim/drive.js';
 import { EX } from '../sim/examiner.js';
 import { P } from '../sim/player.js';
-import { readControls } from '../input/controls.js';
+import { padSettle, readControls } from '../input/controls.js';
 import { HT, htTick } from '../input/headtrack.js';
 import { lookStep } from '../input/look.js';
 import { drawFrame } from '../render/view.js';
@@ -20,7 +20,7 @@ import { $ } from '../ui/dom.js';
 import { hudClear, hudUpdate, showInstr, toast } from '../ui/hud.js';
 import { faceGuardStep, lookKeysApply, obDriveStart, obFrame, obHud } from '../ui/onboard.js';
 import { camViewBind, camViewDraw } from '../ui/camview.js';
-import { crashOpen } from '../ui/menu.js';
+import { crashOpen, togglePause } from '../ui/menu.js';
 import { useFacts } from '../ui/hotspots.js';
 import { modeOf } from '../ui/modes.js';
 import { shortInstruction } from '../ui/instrshort.js';
@@ -190,7 +190,7 @@ export function frame(now) {
     hudUpdate();
     obHud();
     camViewDraw();
-  }
+  } else padSettle();
   audioUpdate(real);
   drawFrame(now, startedAt);
 }
@@ -212,6 +212,7 @@ function boot() {
     startLesson,
     recover,
     jumpSpot,
+    togglePause,
   });
   loadOpt();
   lookKeysApply();
