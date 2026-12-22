@@ -7,6 +7,7 @@ import { gridAdd, gridNear, listGrid, listNear, makeGrid, mapGrids } from '../co
 import { SIM } from '../core/state.js';
 import { closureProps, closuresOf } from '../core/closures.js';
 import { loweredFree } from '../core/kerbs.js';
+import { STREET, busDoorStep, courtesyStep, hurryPersonStep, streetReset } from './street-events.js';
 
 export const TR = {
   parked: [],
@@ -315,6 +316,7 @@ export function railClosed() {
   const t = (TR.time + 30) % 95;
   return t > 73 ? t - 73 : -1;
 }
+const canStopBefore = (w, room) => room > (w.v * w.v) / 5 + w.len / 2 + 1;
 function narrowGap(v, e) {
   const nw = e.narrow;
   const bi = nw.side < 0 ? 1 : 0;
@@ -325,7 +327,7 @@ function narrowGap(v, e) {
   if (inside(es)) return 1e9;
   const dist = v.idx === 0 ? a - es : es - b;
   if (dist < 0 || dist > 45) return 1e9;
-  let wait = false;
+  let wait = !!nw.letThrough && v.idx !== bi && canStopBefore(v, dist);
   const chk = (W, widx, wes) => {
     if (widx === v.idx) return;
     if (inside(wes)) {
@@ -334,14 +336,16 @@ function narrowGap(v, e) {
     }
     if (v.idx !== bi) return;
     const wd = widx === 0 ? a - wes : wes - b;
+    if (nw.letThrough && (W.v < 0.5 || (!W.isPlayer && canStopBefore(W, wd)))) return;
     const reach = Math.max(22, W.v * 5) + (MAP.info.city && v.isGhost ? v.v * 3 : 0);
     if (wd >= 0 && wd < reach && (W.v > 0.5 || wd < 8)) wait = true;
   };
-  for (const W of TR.veh) if (W !== v && W.e === e && !W.conn && W.type === 'car') chk(W, W.idx, edgeS(W));
+  for (const W of TR.veh) if (W !== v && W.e === e && !W.conn && (W.type === 'car' || nw.live)) chk(W, W.idx, edgeS(W));
   const P = TR.player;
   if (P && !v.isGhost && P.e === e && !P.jx) chk(P, P.dir, P.es);
   return wait ? Math.max(0, dist - v.len / 2 - 2) : 1e9;
 }
+const inNarrow = (v, e) => !!e.narrow && (!e.narrow.live || hyp(v.x - STREET.van.car.x, v.z - STREET.van.car.z) < 14);
 function narrowBusyFrom(e, idx) {
   const nw = e.narrow;
   const a = nw.s0 - 10;
@@ -842,7 +846,7 @@ export function stepVeh(v, dt) {
     if (isFinite(v.conn.vmax)) v0 = Math.min(v0, v.conn.vmax);
     if (v.conn.node.type === 'roundabout') v.ind = v.conn.poly.len - v.s < 14 ? 1 : 0;
   }
-  if (!v.conn && v.type === 'car' && (e.narrow || e.bus || e.rail != null)) {
+  if (!v.conn && (v.type === 'car' || e.narrow?.live) && (e.narrow || e.bus || e.rail != null)) {
     const es = edgeS(v);
     if (e.narrow) stopGap = Math.min(stopGap, narrowGap(v, e));
     if (e.bus && TR.bus && TR.bus.haz)
@@ -872,7 +876,7 @@ export function stepVeh(v, dt) {
   if (MAP.info.city && v.waiting && !v.conn && stopGap <= 0) v.v = 0;
   if (v.v < 0.3) v.stillAt = TR.time;
   v.s += v.v * dt;
-  v.stuckT = (v.conn || (e.narrow && stopGap > 1e8)) && v.v < 0.2 ? (v.stuckT || 0) + dt : 0;
+  v.stuckT = (v.conn || (inNarrow(v, e) && stopGap > 1e8)) && v.v < 0.2 ? (v.stuckT || 0) + dt : 0;
   while (v.s >= v.poly.len) {
     v.s -= v.poly.len;
     if (v.conn) {
@@ -1314,6 +1318,7 @@ function edgeFeatures(e, R) {
   return parked;
 }
 export function trafficInit(player) {
+  streetReset();
   closuresOf(MAP);
   TR.nextId = 1;
   TR.abGapE = 150;
@@ -1379,6 +1384,7 @@ export function trafficInit(player) {
 export function trafficStep(dt) {
   TR.time += dt;
   for (const v of TR.veh) navInfo(v);
+  if (STREET.van) courtesyStep(dt, TR);
   for (const v of TR.veh) {
     stepVeh(v, dt);
     const lim = MAP.info.city && v.conn && v.lead && v.leadGap < 10 && v.lead.v < 1 ? 60 : 12;
@@ -1411,7 +1417,7 @@ export function trafficStep(dt) {
 function busStep(dt) {
   const b = TR.bus;
   const e = b.e;
-  const tc = (TR.time + 12) % 64;
+  const tc = (TR.time + 12 + (b.shift || 0)) % 64;
   const P = TR.player;
   const ln = e.lane[b.idx];
   const pose = () => {
@@ -1420,6 +1426,7 @@ function busStep(dt) {
     b.z = p.z + p.dx * b.lo;
     b.h = Math.atan2(p.dz, p.dx) - (b.st === 'go' && b.lo > 0.05 ? 0.16 : 0);
   };
+  busDoorStep(b, dt);
   if (b.st === 'stop') {
     b.haz = tc < 26;
     b.hazT = b.haz ? b.hazT + dt : 0;
@@ -1720,6 +1727,8 @@ function pedStep(dt) {
       } else if (dC < -e.hw - 5) p.dead = true;
     } else if (p.turnCross) {
       if (crossingPedStep(p, dt)) p.dead = true;
+    } else if (p.hurry) {
+      hurryPersonStep(p, dt, TR, !!SIM.env?.wet);
     } else if (p.child) {
       p.v = p.t < (p.delay || 0.3) ? 0 : 3.2;
       p.onRoad = p.t >= (p.delay || 0.3) - 0.2;

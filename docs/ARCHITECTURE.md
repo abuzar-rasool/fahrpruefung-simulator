@@ -14,7 +14,7 @@ contributors are in [CONTRIBUTING.md](../CONTRIBUTING.md) and [CONVENTIONS.md](C
 | Layer | Folder | Job | Must not touch |
 |---|---|---|---|
 | core | `js/core/` | Shared state (`SIM`, `DT`), math helpers, the event bus, the town generator and the traffic rules (right of way, signals), the learning progress and next-step recommendation (`learning.js`) | DOM, three.js |
-| sim | `js/sim/` | The simulation: the player's car (`P`), AI traffic (`TR`), the examiner (`EX`), the demonstration driver (`AP`), right-of-way situations (`situations.js`), the queue beyond a junction (`jam.js`), the basic tasks at a junction (`basictasks.js`), one drive step (`drive.js`), the practice spots of a town (`spots.js`) | DOM, three.js, input devices |
+| sim | `js/sim/` | The simulation: the player's car (`P`), AI traffic (`TR`), the examiner (`EX`), the demonstration driver (`AP`), right-of-way situations (`situations.js`), the queue beyond a junction (`jam.js`), the delivery van in the second row and the person running to the bus (`street-events.js`), the basic tasks at a junction (`basictasks.js`), one drive step (`drive.js`), the practice spots of a town (`spots.js`) | DOM, three.js, input devices |
 | input | `js/input/` | Keyboard and gamepad (`controls.js`), head tracking (`headtrack.js`), where the driver looks (`look.js`) | rendering, screens |
 | render | `js/render/` | three.js: the town (`world.js`), the scenery (`scenery.js`), the streamed city (`stream.js`), light and weather (`env.js`), the cockpit, the camera (`view.js`) and its glance into a turn (`turn-gaze.js`) | the app layer |
 | audio | `js/audio/` | Engine and effects, the examiner's voice | the app layer |
@@ -124,7 +124,8 @@ Lower layers never import higher ones. When they need to reach up, they use one 
 - **A streamed city or test centre:** build its pack into `public/towns/<id>/v1/` with
   `npm run cities -- <manifest> --publish` and register it in `CITIES` (`js/data/cities.js`). Then run
   `npm run city:cover -- <id>` (lawns, paving and tree species), `npm run city:facts -- <id>` (accidents, stops,
-  crossings, traffic) and `node tools/build_skyline.js`, and credit the data in [CREDITS.md](CREDITS.md).
+  crossings, traffic) and `node tools/build_skyline.js`, credit the data in [CREDITS.md](CREDITS.md), and
+  make its picture with `npm run place-pics -- --only <id>`.
   `cityGraphUrl` in `js/core/map.js` loads `towns/<id>/v<version>/graph.json` from the
   registry; `profile` `'exam'` has exam routes, `'district'` is city training only. `js/ui/places.js` groups the areas of one city for the menu (`CITY_GROUPS`).
 - **A guided lesson:** a record in `LESSONS` (`js/data/lessons.js`) names its practice spot (an `id` from
@@ -138,6 +139,19 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   `speedCheck`, `specialChecks`, `onExit` …) and call `exFault(code, severity, category, german, english,
   cooldownSeconds)`. Add a unit test in `test/unit/examiner.test.js`, and run `npm run test:bot` so a careful
   driver still gets no fault in 10 towns.
+- **A street event:** `js/sim/street-events.js` holds the events that happen between junctions. It imports only from `core`
+  and gets the traffic state passed in, so `traffic.js` can use it without a circular import. `STREET` is its state, with
+  its own random numbers seeded by the town and the drive number, so an event that does not happen changes nothing else.
+  A van (`parkVan`) is parked out of sight on a street of the route, beside a kerb-parked car. While it stands, its street has
+  an `e.narrow` with `live: true` and a lane bent round the van, so the gates of the AI cars, the examiner's narrow-section
+  faults, the keyboard help, the demonstration driver and the test bot treat it like a built narrow section; `streetReset`
+  and `removeVan` give the street back its lane. `courtesyStep` lets a waiting side through after 12 s of steady oncoming
+  traffic. The person running to the bus (`hurryStage`, `hurryPersonStep`) steps out only when every vehicle has
+  `stoppingRoom`; `callBus` and `holdBus` move the bus clock (`bus.shift`) out of the learner's sight, so that the bus
+  stands when the learner arrives. The demonstration drive has no street events (`streetQuiet` in `drive.js`), which keeps
+  the stored drives of `test:city` independent of them. `examiner.js` only
+  schedules (`streetStage`, spaced by `EX.hazardCoolT`) and judges (`streetJudge`). The map's shops make a van more likely
+  through `setDeliveryPull`, which the render layer calls when the city's shop list has loaded.
 - **A new basic task (Grundfahraufgabe):** in the generated towns the exam picks its tasks in `pickBasicTasks`
   (`js/core/map.js`) and `genRoute` puts them on the route as steps with `task`; in the whole city `planExam`
   (`js/core/exam-route.js`) does both and needs the usual length of the task in `TASK_S`; the examiner starts them in `routeOnExit` and runs them in
@@ -146,10 +160,11 @@ Lower layers never import higher ones. When they need to reach up, they use one 
 - **A new spoken sentence:** use `exSay(german, english)` (a sentence built in code also goes into `tools/phrases.js`); then
   render the voice with `tools/make_voices.py`. `test/unit/voice.test.js` fails until it is recorded.
 - **A new real town:** add it to `TOWNS` in `tools/build_towns.js` (test-centre position and a box around it in metres)
-  and run `node tools/build_towns.js <id>`. For the menu and the loading screen, also add the town's picture
-  `public/brand/town-<id>.jpg` (560 × 175 px, shown at 280 × 88), its line under the name in `PLACE_LINES` in
-  `js/ui/places.js` (German and English; `js/ui/seedui.js` re-exports it as `TOWN_LINES`), and its name in `REAL` in `public/boot.js` (the loading screen runs before any
-  module, so it keeps its own list). `test/unit/townpick.test.js` fails until all three are there. The tool fetches the
+  and run `node tools/build_towns.js <id>`. For the menu and the loading screen, also make the town's picture with
+  `npm run place-pics -- --only <id>` (`public/brand/place-<id>.webp`, at most 110 kB), add its line under the name in
+  `PLACE_LINES` in `js/ui/places.js` (German and English; `js/ui/seedui.js` re-exports it as `TOWN_LINES`), and its name
+  in `REAL` in `public/boot.js` (the loading screen runs before any module, so it keeps its own list).
+  `test/unit/townpick.test.js` fails until all three are there. The tool fetches the
   streets from OpenStreetMap, simplifies the graph until every lane can be driven in both directions of travel, and
   writes `js/data/towns.js`. In `js/core/map.js`, `realLayout` turns it into nodes and edges (`easeBends` rounds corners
   that are tighter than a car can follow), puts the start next to the test centre, links the northernmost exit to the
@@ -319,41 +334,37 @@ existing seed fallback (`seedFromSearch`), the time-of-day and weather roll (`co
 ## Loading screen, first visit and menus
 
 `index.html` shows `#boot` before any module runs. `public/boot.js` is a small classic script (no module, so it runs
-first): it picks the language (saved, or from the browser) and draws the progress bar from the `glowlane:load` and
-`glowlane:ready` window events. The picture behind it is a real render of the town, `public/brand/glowlane-boot.webp`,
-made by `npm run boot-still`.
+first): it picks the language (saved, or from the browser), names the place, loads its picture and draws the progress
+bar from the window event `glowlane:load`. After 12 seconds it adds a note, and on `glowlane:fail` (sent by `loadFail`
+in `app/progress.js`) it shows the error and a "Reload" button. The picture is `public/brand/place-<id>.webp`, made by
+`npm run place-pics`: the first camera shot of the menu at that place, so the picture fades into nearly the same live
+view. Only the picture of the chosen place is downloaded.
 
-`js/ui/screens.js` owns the "continue" press (unlocks audio, fades the screen out, emits `bootDone`), the menu's
-Continue button (`SIM.opt.lastMode`, `SIM.opt.lastRun`), the pause, Settings and Help screens, keyboard navigation,
-the language switch (`setLang`, `applyLangText`) and the menu sounds (`js/audio/uisfx.js`). The loading screen, the
-first-visit setup, the menu, the pause, Settings and Help all use one layout, `.stage` in `css/stage.css`.
+`js/ui/screens.js` fades the loading screen out by itself (`bootDone`) and owns the pause, Settings and Help screens,
+keyboard navigation and the language switch (`setLang`, `applyLangText`). `js/ui/home.js` chooses the one next step on
+the home screen, `js/ui/free-picker.js` is the practice list and `js/ui/town-picker.js` the city list. All menus use one
+layout, `.stage` in `css/stage.css`; `js/ui/dialog.js` moves the focus into the top screen, keeps it there and gives it
+back. The menu sounds are in `js/audio/uisfx.js`.
 
-`js/ui/onboard.js` runs the first-visit setup after `bootDone`. It starts at the first step that is not done yet:
+A first visit asks for consent (`#consent`, by `app/analytics.js`) and then opens the home screen. Its main button
+starts the first drive at once.
 
-| Step | Pages | Done when |
-|---|---|---|
-| Start | `hello`: the practice-game note and, if analytics is on, the consent question (`#consent`, asked by `app/analytics.js` through `consentAsk`/`consentDone`) | `SIM.opt.discV` and a consent answer |
-| Camera | `why`, `load`, `err`, `prev` (face check), `try` (four looks in the cockpit) | `SIM.opt.cam` and `SIM.opt.htSetup === 'done'` |
-| Controls | `keys`: press each key once | `SIM.opt.keysDone` |
+**The camera is optional.** `js/ui/onboard.js` sets it up. The setup opens from the result of the first drive, from Help
+and from Settings, and has the pages `why`, `load`, `err`, `prev` (face check) and `try` (four looks in the cockpit).
+The camera counts as in use when `SIM.opt.cam` is on and `SIM.opt.htSetup === 'done'` (`camInUse` in
+`js/ui/camrules.js`). Then the head does the looking and the look keys (M, Z, X) rest; without it `INPUT.lookKeys` is
+true. In a mock test with the camera, `faceGuardStep()` switches `SIM.state` to `'look'` when the camera does not see
+the face and shows `#faceWait`; the simulation does not step until the face is back or the player goes on with the keys.
+Automated tests (`navigator.webdriver`), `?nointro` and `?debug` skip the loading screen and keep the look keys
+(`CAM_FREE`); `?onboard` switches this off.
 
-**The camera is required.** `app/main.js` sets `APP.startDrive` to `obGate(mode, startDrive)`: without a set-up
-camera, every way into a drive (menu, Continue, Drive again, `?go=`) opens the camera step first and then the drive.
-During a drive, `faceGuardStep()` switches `SIM.state` to `'look'` when the camera does not see the face for 1.5 s
-(or is off) and shows `#faceWait`; the simulation does not step until the face is back. The look keys (M, Z, X) only
-work when `INPUT.lookKeys` is true, which `main.js` sets only under `navigator.webdriver`, `?nointro` or `?debug`
-(`CAM_FREE`), so the automated tests and the test bot still drive without a camera. Those also skip the loading
-screen and the setup; `?onboard` opens the setup anyway. With `?go=` the loading screen continues by itself. When a
-drive is asked for while the setup is open (for example `?go=` and a step that is not done yet), `obGate` keeps it
-as the setup's destination, so the drive starts when the setup ends, never under it. The pure rules (camera needed,
-face lost, guard on) are in `js/ui/camrules.js`, so the unit tests reach them.
-
-The town is chosen in the menu (`#town`, `js/ui/seedui.js`, `SIM.opt.town` and `SIM.opt.townStyle`). A new town
+The town is chosen in the menu (`#town`, `js/ui/town-picker.js` and `js/ui/seedui.js`, `SIM.opt.town` and `SIM.opt.townStyle`). A new town
 needs a fresh page, because the 3D town is built once at start-up. So `boot()` pins the town with `pinTown` (`MAP.town`
 and `MAP.styleChoice`, from the address or the saved choice), and every later `buildMap` (a menu-demo restart, the
 cockpit practice, a drive) builds that same town, whatever the player picks. `townPending()` compares the pick with
-the pinned town, and when they differ `newTownGate` shows `#boot` again in its quick form ("Getting your
-drive ready" with the town name) and loads `?seed=…&go=<mode>`; on that page `public/boot.js` keeps the same quick
-look and the drive starts by itself.
+the pinned town. When they differ, "Drive here" (`goToTown`) shows `#boot` with the new picture and loads the page of
+that town, which opens on the home screen. `newTownGate` does the same before a drive and adds `&go=<mode>`, so the
+drive starts by itself.
 
 Behind the menu and the setup pages a model drive runs by itself: `app/main.js` starts the demonstration driver on
 the current town (`menuDemoStart`, without the examiner's callbacks, so nothing is spoken, shown or counted) and

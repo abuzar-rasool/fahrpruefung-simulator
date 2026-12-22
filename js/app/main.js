@@ -8,7 +8,7 @@ import { AP, apStart } from '../sim/autopilot.js';
 import { driveStep, jumpToSpot, recoverCar, startSimDrive } from '../sim/drive.js';
 import { EX } from '../sim/examiner.js';
 import { P } from '../sim/player.js';
-import { INPUT, readControls } from '../input/controls.js';
+import { readControls } from '../input/controls.js';
 import { HT, htTick } from '../input/headtrack.js';
 import { lookStep } from '../input/look.js';
 import { drawFrame } from '../render/view.js';
@@ -17,7 +17,7 @@ import { uiSfx } from '../audio/uisfx.js';
 import { APP } from '../ui/actions.js';
 import { $ } from '../ui/dom.js';
 import { hudClear, hudUpdate, showInstr, toast } from '../ui/hud.js';
-import { faceGuardStep, lookKeysApply, obDriveStart, obFrame, obGate, obHud } from '../ui/onboard.js';
+import { faceGuardStep, lookKeysApply, obDriveStart, obFrame, obHud } from '../ui/onboard.js';
 import { camViewBind, camViewDraw } from '../ui/camview.js';
 import { crashOpen } from '../ui/menu.js';
 import { modeOf } from '../ui/modes.js';
@@ -30,7 +30,7 @@ import { bindInput } from './keys.js';
 import { analyticsInit, analyticsPhoneGate } from './analytics.js';
 import { phoneBlocked, showPhoneGate } from './device.js';
 import { preload } from './preload.js';
-import { LOAD_WEIGHTS, loadDone, loadProgress } from './progress.js';
+import { LOAD_WEIGHTS, loadDone, loadFail, loadProgress } from './progress.js';
 
 let finishTimer = null;
 
@@ -200,13 +200,12 @@ function boot() {
     return;
   }
   Object.assign(APP, {
-    startDrive: (mode) => obGate(mode, startDrive),
-    startLesson: (id) => obGate('free', () => startLesson(id)),
+    startDrive: (mode) => startDrive(mode),
+    startLesson,
     recover,
     jumpSpot,
   });
   loadOpt();
-  INPUT.lookKeys = false;
   lookKeysApply();
   analyticsInit();
   bindOptions();
@@ -255,8 +254,11 @@ function boot() {
       camApply();
       loadKeyLayout();
       seedUiInit();
+      if (result.failed.includes('world')) {
+        loadFail(result);
+        return;
+      }
       loadDone(result);
-      if (result.failed.includes('world')) return;
       if (import.meta.env?.DEV && MAP.info.city && new URLSearchParams(location.search).has('street')) {
         return import('../dev/street.js').then(({ runPreview }) => runPreview());
       }
@@ -265,9 +267,8 @@ function boot() {
       requestAnimationFrame(frame);
     })
     .catch((error) => {
-      if (!MAP.district) throw error;
-      console.error(error);
-      $('bootKick').textContent = 'District unavailable. Run npm run cities to build it.';
+      console.error(MAP.district ? 'District unavailable. Run npm run cities to build it.' : 'Loading failed', error);
+      loadFail();
     });
 }
 if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', boot);

@@ -35,7 +35,8 @@ The following additional assets are bundled locally.
 The street layouts of Offenbach am Main and Hanau come from OpenStreetMap: map data © OpenStreetMap contributors,
 available under the Open Database Licence (ODbL 1.0, https://www.openstreetmap.org/copyright). `tools/build_towns.js`
 fetches them once from the Overpass API and simplifies them (merges dual carriageways, rounds bends, drops dead ends);
-the derived data stays under the ODbL. The menu shows the attribution when a real town is chosen.
+the derived data stays under the ODbL. The home screen names OpenStreetMap when a real town is chosen; Help shows the full attribution
+under "Sources and licences".
 
 ## Real buildings (`js/data/buildings_offenbach.js`, `js/data/buildings_hanau.js`)
 
@@ -90,7 +91,7 @@ the Creative Commons Attribution-ShareAlike 4.0 licence (https://creativecommons
 `tools/mapillary_signs.js` fetches them once from the Mapillary API v4 into a local cache outside the repository, and
 `tools/city_signs.js` (run by `tools/build_city.js`) keeps the signs that matter for driving, snaps each one to the
 nearest street and its direction of travel, and drops duplicates (edited). The derived sign list stays under
-CC BY-SA 4.0. The signs are drawn with the sign images listed in [SIGNS.md](SIGNS.md); the menu shows the credit next
+CC BY-SA 4.0. The signs are drawn with the sign images listed in [SIGNS.md](SIGNS.md); Help shows the credit next
 to the OpenStreetMap and LoD2 credits.
 
 ## Town sounds

@@ -24,6 +24,7 @@ let fadeQuad = null;
 let lastNow = 0;
 let shots = [];
 let anchorKey = '';
+let opened = false;
 
 const ease = (u) => u * 0.45 + smooth01(u) * 0.55;
 const mix = (a, b, u) => a + (b - a) * u;
@@ -203,7 +204,8 @@ export function attractJump(index) {
 export function attractStart(view) {
   ATTRACT.on = true;
   ATTRACT.shot = 0;
-  ATTRACT.t = 0;
+  ATTRACT.t = opened ? 0 : FADE_IN;
+  opened = true;
   ATTRACT.still = prefersStill();
   lastNow = performance.now();
   buildShots();

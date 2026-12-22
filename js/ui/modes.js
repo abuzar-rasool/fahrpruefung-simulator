@@ -36,28 +36,3 @@ export const PRACTICE_MODES = ['train', 'free'];
 export const practiceModeOf = (mode) => (mode === 'free' ? 'free' : 'train');
 export const modeOf = (mode) => MODES[mode] || MODES.exam;
 export const OPENING_LINES = [MODES.exam.first, MODES.train.first, MODES.free.first];
-
-const VERDICT = {
-  pass: ['bestanden', 'passed'],
-  border: ['knapp', 'borderline'],
-  fail: ['nicht bestanden', 'not passed'],
-};
-
-export function continueLabel(opt) {
-  const title = ['Prüfung starten', 'Start the test'];
-  if (!opt.lastMode || !MODES[opt.lastMode])
-    return {
-      mode: 'exam',
-      kicker: ['Bereit?', 'Ready?'],
-      title,
-      sub: ['Beim ersten Mal zeigen wir dir jeden Schritt', 'The first time, we show you every step'],
-    };
-  const last = opt.lastRun;
-  const result = last && last.mode === 'exam' && VERDICT[last.verdict];
-  return {
-    mode: 'exam',
-    kicker: ['Willkommen zurück', 'Welcome back'],
-    title,
-    sub: result ? ['Zuletzt ' + result[0], 'Last time ' + result[1]] : MODES.exam.name,
-  };
-}

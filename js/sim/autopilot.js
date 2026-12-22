@@ -6,6 +6,7 @@ import { TR, edgeS, endNode, idm, laneIndex, laneOf, mkVeh, navInfo, placeOnLane
 import { EX, connFor, doorTip, emergencyStopCommanded, exLook, parkPose, signalWait, straightOn } from './examiner.js';
 import { CAR, WHEEL_MAX } from './player.js';
 import { reverseSteer } from './basictasks.js';
+import { hurryStopRoom } from './street-events.js';
 
 export const AP = {
   on: false,
@@ -184,6 +185,9 @@ export function apStep(dt, P) {
     const dd = pr.s - g.s - g.len / 2;
     if (pr.dist < 1.85 && dd > -1 && dd < 45) g.v = Math.min(g.v, Math.sqrt(2 * 2.5 * Math.max(0, dd - 3)));
   }
+  const hurryRoom = g.conn ? null : hurryStopRoom(g.poly, g.s, g.len);
+  if (hurryRoom != null && hurryRoom > 0)
+    g.v = Math.min(g.v, Math.max(Math.sqrt(2 * 2.5 * Math.max(0, hurryRoom - 4)), g.v - 5 * dt));
   if (SIM.env) {
     if (SIM.env.dark || SIM.env.rain || SIM.env.fog) P.lights = true;
     if (SIM.env.rain) P.wiper = true;
@@ -236,6 +240,7 @@ export function apStep(dt, P) {
     if (d > -6 && d < 30) {
       ind = -1;
       exLook('mirror');
+      if (d < 12) exLook('shL');
     } else if (d <= -6 && d > -(nw.s1 - nw.s0 + 26)) ind = d < -(nw.s1 - nw.s0 + 8) ? 1 : 0;
   }
   if (AP.off > 0 && g.e.id === START.edge && !g.conn) {

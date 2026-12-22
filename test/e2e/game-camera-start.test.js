@@ -7,58 +7,51 @@ const ONE_TEST = { timeout: 180000 };
 const FULL_START = { timeout: 420000 };
 const game = gameSuite();
 
-test('a normal start turns the look keys off; only the automated tests keep them', FULL_START, async () => {
-  const g = await game('?onboard=1');
-  const real = await g.page.evaluate(() => ({
-    camFree: CAM_FREE,
-    lookKeys: INPUT.lookKeys,
-    camOnly: document.documentElement.classList.contains('camOnly'),
-  }));
-  assert.deepEqual(real, { camFree: false, lookKeys: false, camOnly: true });
-  assert.deepEqual(g.errors, []);
-  await g.page.context().close();
-  const bot = await game();
-  const free = await bot.page.evaluate(() => ({
-    lookKeys: INPUT.lookKeys,
-    camOnly: document.documentElement.classList.contains('camOnly'),
-  }));
-  assert.deepEqual(free, { lookKeys: true, camOnly: false });
-  assert.deepEqual(bot.errors, []);
-});
-
-test('the setup opens at start-up, and a drive asked for during it waits for it', FULL_START, async () => {
-  const g = await game('?onboard=1');
-  await g.page.waitForFunction(() => OB.open && SIM.state === 'onboard', null, POLL);
-  const r = await g.page.evaluate(() => {
-    APP.startDrive('exam');
-    return {
-      dest: OB.dest,
+test(
+  'a first visit is one click away from driving, with the look keys and without the camera',
+  FULL_START,
+  async () => {
+    const g = await game('?onboard=1&mute');
+    await g.page.waitForFunction(() => document.documentElement.classList.contains('boot-ready'), null, POLL);
+    await g.page.locator('#consentNo').click();
+    await g.page.waitForFunction(() => document.activeElement.id === 'bContinue', null, POLL);
+    await g.page.keyboard.press('Enter');
+    const r = await g.page.evaluate(() => ({
+      camFree: CAM_FREE,
       state: SIM.state,
-      open: OB.open,
+      lesson: SIM.lesson?.id,
       setup: !document.getElementById('ob').hidden,
-      drive: !document.getElementById('drive').hidden,
-    };
-  });
-  assert.deepEqual(r, { dest: 'exam', state: 'onboard', open: true, setup: true, drive: false });
-  assert.deepEqual(g.errors, []);
-});
+      lookKeys: INPUT.lookKeys,
+      camOnly: document.documentElement.classList.contains('camOnly'),
+    }));
+    assert.deepEqual(r, {
+      camFree: false,
+      state: 'drive',
+      lesson: 'first-drive',
+      setup: false,
+      lookKeys: true,
+      camOnly: false,
+    });
+    assert.deepEqual(g.errors, []);
+  },
+);
 
-test('the end of loading does not open the setup over a drive that has already started', ONE_TEST, async () => {
-  const g = await game('?onboard=1');
-  await g.page.waitForFunction(() => OB.open, null, POLL);
-  const r = await g.page.evaluate(() => {
-    OB.open = false;
-    document.getElementById('ob').hidden = true;
-    startDrive('exam');
-    busEmit('bootDone', { quick: true, skip: false });
-    const inDrive = { state: SIM.state, open: OB.open, setup: !document.getElementById('ob').hidden };
-    SIM.state = 'menu';
-    busEmit('bootDone', { quick: true, skip: false });
-    return { inDrive, inMenu: { state: SIM.state, open: OB.open } };
+test('with a camera that is set up, the head does the looking and the look keys rest', FULL_START, async () => {
+  const g = await game('?onboard=1&mute', () =>
+    localStorage.setItem('fahrsim', JSON.stringify({ lang: 'de', cam: true, htSetup: 'done' })),
+  );
+  const at = () =>
+    g.page.evaluate(() => ({
+      lookKeys: INPUT.lookKeys,
+      camOnly: document.documentElement.classList.contains('camOnly'),
+    }));
+  assert.deepEqual(await at(), { lookKeys: false, camOnly: true });
+  await g.page.evaluate(() => {
+    const box = document.getElementById('oCam');
+    box.checked = false;
+    box.dispatchEvent(new Event('change'));
   });
-  assert.deepEqual(r.inDrive, { state: 'drive', open: false, setup: false });
-  assert.deepEqual(r.inMenu, { state: 'onboard', open: true });
-  assert.deepEqual(g.errors, []);
+  assert.deepEqual(await at(), { lookKeys: true, camOnly: false });
 });
 
 test(
@@ -66,12 +59,9 @@ test(
   ONE_TEST,
   async () => {
     const g = await game('?onboard=1');
-    await g.page.waitForFunction(() => OB.open, null, POLL);
     const r = await g.page.evaluate(() => {
       const saved = { ht: { on: HT.on, face: HT.face, seen: HT.seen, starting: HT.starting }, cam: SIM.opt.cam };
       const wait = () => !document.getElementById('faceWait').hidden;
-      OB.open = false;
-      document.getElementById('ob').hidden = true;
       startDrive('exam');
       SIM.opt.cam = true;
       Object.assign(HT, { on: true, face: true, starting: false, seen: performance.now() });

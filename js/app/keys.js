@@ -5,7 +5,7 @@ import { INPUT } from '../input/controls.js';
 import { P, playerAction } from '../sim/player.js';
 import { htCalibrate } from '../input/headtrack.js';
 import { sfx } from '../audio/sound.js';
-import { renderKeys, saveOpt } from '../ui/settings.js';
+import { remapKey } from '../ui/settings.js';
 import { repeatInstruction, tipOpen } from '../ui/hud.js';
 import { bindMenu, crashMain, tipClose, togglePause } from '../ui/menu.js';
 import { bindTouch } from './touch.js';
@@ -29,17 +29,7 @@ export function bindInput() {
     const c = ev.code;
     if (SIM.remap) {
       ev.preventDefault();
-      if (c !== 'Escape') {
-        const a = SIM.remap;
-        const old = INPUT.map[a].filter((k) => !/^(Pad|Touch):/.test(k));
-        for (const o in INPUT.map)
-          if (o !== a && INPUT.map[o].includes(c))
-            INPUT.map[o] = INPUT.map[o].filter((k) => k !== c).concat(old.length ? [old[0]] : []);
-        INPUT.map[a] = [c, 'Pad:' + a, 'Touch:' + a];
-      }
-      SIM.remap = null;
-      saveOpt();
-      renderKeys();
+      remapKey(c);
       return;
     }
     const onButton = ev.target instanceof HTMLElement && !!ev.target.closest('button, a');

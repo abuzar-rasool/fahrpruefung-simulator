@@ -13,6 +13,11 @@ export function loadDone(result) {
   window.dispatchEvent(new CustomEvent('glowlane:ready', { detail: result }));
 }
 
+export function loadFail(result = null) {
+  if (result) busEmit('loaded', result);
+  window.dispatchEvent(new CustomEvent('glowlane:fail'));
+}
+
 export function loadMeasure(stage, start) {
   try {
     performance.measure('preload:' + stage, { start });

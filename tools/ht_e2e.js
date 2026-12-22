@@ -47,35 +47,29 @@ const check = (n, ok, info) => {
   const shot = (n) => p.screenshot({ path: OUT + '/ht_' + sc + '_' + n + '.png' });
   await p.goto(BASE + '?onboard=1');
   await p.waitForTimeout(2500);
-  check('setup opens on its first step', await waitFor(() => OB.open && OB.pg === 'hello', 5000));
+  if (await p.isVisible('#consentNo')) await p.click('#consentNo');
   check(
-    'three steps shown (start, camera, controls)',
-    (await p.evaluate(() => document.querySelectorAll('#ob .obSteps li:not([hidden])').length)) === 3,
+    'first visit: the home screen is open, no setup in the way',
+    await waitFor(() => !OB.open && !document.getElementById('menu').hidden, 5000),
   );
-  await p.click((await p.isVisible('#consentNo')) ? '#consentNo' : '#bObHello');
-  check('camera step after the start step', await waitFor(() => OB.pg === 'why', 3000));
+  await p.click('#bHelp');
+  await p.click('#bHelpHt');
+  check('the setup opens from Help', await waitFor(() => OB.open && OB.pg === 'why', 3000));
 
   if (fail) {
     await p.click('#bObAllow');
     check('error page for ' + fail, await waitFor(() => OB.pg === 'err', 6000), await p.evaluate(() => HT.err));
-    const t = await p.evaluate(() => document.getElementById('obErrH').textContent);
+    const t = await p.evaluate(() => document.getElementById('obErrB').innerText);
     await shot('err');
     check(
       'the error says what is wrong',
-      { NotAllowedError: /blockiert/, NotFoundError: /gefunden/, NotReadableError: /belegt/ }[fail].test(t),
+      { NotAllowedError: /blockiert/, NotFoundError: /keine Kamera/, NotReadableError: /belegt/ }[fail].test(t),
       t,
     );
-    const buttons = await p.evaluate(() =>
-      [...document.querySelectorAll('#ob button')].filter((b) => b.offsetParent).map((b) => b.id),
-    );
-    check('the only way on is "Try again"', buttons.length === 1 && buttons[0] === 'bObRetry', buttons);
     await p.keyboard.press('Escape');
     check('Esc goes to the menu', await waitFor(() => !OB.open && !document.getElementById('menu').hidden, 2000));
     await p.click('#bContinue');
-    check(
-      'a drive cannot start without the camera: the camera step opens',
-      await waitFor(() => OB.open && OB.pg === 'why' && SIM.state === 'onboard', 2000),
-    );
+    check('a drive starts without the camera', await waitFor(() => SIM.state === 'drive' && !HT.on, 5000));
   } else {
     await p.click('#bObAllow');
     check(
@@ -95,12 +89,12 @@ const check = (n, ok, info) => {
     if (sc === 'skip') {
       for (let i = 0; i < 4; i++) {
         await p.click('#bObSkipTry');
-        await waitFor((i) => OB.ti > i || OB.pg === 'keys', 3000, i);
+        await waitFor((i) => OB.ti > i || !OB.open, 3000, i);
       }
     } else {
       const hit = [];
       for (let i = 0; i < 4; i++) {
-        const ok = await waitFor((i) => OB.tOk[i] || OB.pg === 'keys', 22000, i);
+        const ok = await waitFor((i) => OB.tOk[i] || !OB.open, 22000, i);
         hit.push(await p.evaluate((i) => !!OB.tOk[i], i));
         if (!ok || !hit[i]) await p.click('#bObSkipTry');
         await p.waitForTimeout(1100);
@@ -108,7 +102,7 @@ const check = (n, ok, info) => {
       check('practice: both shoulder checks answered by the head movement', hit[1] && hit[3], hit);
       check('practice: left door mirror answered by the head movement', hit[2], hit);
     }
-    check('the practice ends on the controls step', await waitFor(() => OB.pg === 'keys', 3000));
+    check('the practice ends on the home screen', await waitFor(() => !OB.open, 3000));
     const o = await p.evaluate(() => ({
       setup: SIM.opt.htSetup,
       cam: SIM.opt.cam,
@@ -120,19 +114,9 @@ const check = (n, ok, info) => {
       o.setup === 'done' && o.cam && !o.cal && o.mode === 'direct',
       o,
     );
-    for (const k of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyQ', 'KeyE', 'Space', 'KeyR'])
-      await p.keyboard.press(k);
+    await p.evaluate(() => startDrive('exam'));
     check(
-      'every control tile is ticked',
-      await waitFor(
-        () => [...document.querySelectorAll('#obKeys .obKey')].every((t) => t.classList.contains('ok')),
-        2000,
-      ),
-    );
-    await shot('keys');
-    await p.click('#bObGo');
-    check(
-      'the first drive starts the test with head tracking on',
+      'the drive starts with head tracking on',
       await waitFor(() => SIM.state === 'drive' && SIM.mode === 'exam' && HT.on, 5000),
     );
     await p.waitForTimeout(6000);

@@ -2664,7 +2664,7 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
       if (cityBus && dist2 < 85 ** 2) {
         put('busFittings', v, 0, 0, 0, 1, 1, 1);
         put('busDisplay', v, 0, 0, 0, 1, 1, 1);
-        const open = v.st === 'stop' && v.haz ? clamp(Math.min(v.hazT, 13 - v.hazT), 0, 1) : 0;
+        const open = v.st === 'stop' && v.haz ? clamp(Math.max(v.doorT || 0, Math.min(v.hazT, 13 - v.hazT)), 0, 1) : 0;
         for (const sign of [-1, 1]) put('busDoor', v, 4.8 + sign * (0.275 + open * 0.51), 1.48, 1.36, 1, 1, 1);
         if (VR.parts.contact) put('contact', v, 0, 0.03, 0, 15, 1, 4.1);
       }
