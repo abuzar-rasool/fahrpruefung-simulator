@@ -79,6 +79,11 @@ export function streetInit(mode) {
   });
 }
 
+export function streetQuiet() {
+  STREET.vansLeft = 0;
+  STREET.hurriesLeft = 0;
+}
+
 const nearTask = (e) =>
   (MAP.role.sites || []).some((q) => {
     const n = MAP.nodes[q.node];
