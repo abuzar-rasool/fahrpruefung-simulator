@@ -658,7 +658,7 @@ function easeBends(pts, minR) {
 }
 const splitFlows = (a, b) => a.in === b.out && !a.in.oneway && a.out.oneway && b.in.oneway && a.out !== b.in;
 const STOP_BACK = { most: 8, exit: 8, forExit: 4 };
-const NEEDLE = { reach: 1.5, round: 0.67 };
+const NEEDLE = { reach: 1.5, metres: 45, reaches: [0.4, 0.55, 0.7, 0.85, 1, 1.2] };
 const CROSSES = { side: 0.5, ends: 0.3 };
 export function pathsCross(a, b) {
   let left = false;
@@ -1853,11 +1853,12 @@ function buildGraph() {
     } else {
       const X = lineX(p0, fa, p1, fo);
       const apart = hyp(p1.x - p0.x, p1.z - p0.z);
-      const needle = !!X && Math.max(X.t, -X.u) > NEEDLE.reach * apart;
+      const needle = !!X && Math.max(X.t, -X.u) > NEEDLE.reach * apart && X.t - X.u > NEEDLE.metres;
       if (Math.abs(cr) > 0.15 && X && X.t > 0.2 && X.u < -0.2 && !needle) pts = bezQ(p0, X, p1, 14);
       else {
-        const k = apart * (needle && dt < 0 ? NEEDLE.round : 0.4);
-        pts = bezC(p0, { x: p0.x + fa.x * k, z: p0.z + fa.z * k }, { x: p1.x - fo.x * k, z: p1.z - fo.z * k }, p1, 12);
+        const curve = (a, b) =>
+          bezC(p0, { x: p0.x + fa.x * a, z: p0.z + fa.z * a }, { x: p1.x - fo.x * b, z: p1.z - fo.z * b }, p1, 12);
+        pts = needle && dt < 0 ? roundest(curve, apart) : curve(apart * 0.4, apart * 0.4);
       }
       const th = Math.acos(clamp(dt, -1, 1));
       if (th > 0.2) {
@@ -1916,6 +1917,20 @@ function buildGraph() {
     for (let d = 0; d <= STOP_BACK.forExit; d += 0.5) if (clear(d, paths) && clear(d, exits)) return d;
     for (let d = 0; d < STOP_BACK.most; d += 0.5) if (clear(d, paths)) return d;
     return STOP_BACK.most;
+  }
+  function roundest(curve, apart) {
+    let best = null;
+    let widest = 0;
+    for (const a of NEEDLE.reaches)
+      for (const b of NEEDLE.reaches) {
+        const pts = curve(a * apart, b * apart);
+        const radius = tightest(pts);
+        if (radius > widest * 1.05) {
+          widest = radius;
+          best = pts;
+        }
+      }
+    return best;
   }
   function tightest(pts) {
     let r = Infinity;
