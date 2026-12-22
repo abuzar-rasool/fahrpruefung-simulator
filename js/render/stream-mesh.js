@@ -493,7 +493,7 @@ export function meshTile(job) {
   }
   const decoded = job.decoded || [];
   const ground = tileGround(decoded, ox, oz, ox + size, oz + size);
-  tileAreas(G, ground, roads, keys, shell);
+  tileAreas(G, job.paved ? { ...ground, yard: [], green: [] } : ground, roads, keys, shell);
   const extra = detail
     ? tileDetail({
         i,
@@ -504,6 +504,7 @@ export function meshTile(job) {
         labels,
         storefronts: job.storefronts,
         detailed: job.detailed,
+        species: job.species,
         parts: keptParts,
         realParts,
         ground,

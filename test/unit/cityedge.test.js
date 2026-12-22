@@ -22,6 +22,7 @@ function demo(seed, route) {
   JAM.drives = 0;
   useCity(seed, route);
   startSimDrive('demo');
+  EX.maxT = Infinity;
   const log = { said: [], names: [CW.name], fades: 0, onWest: false, from: null, to: null };
   EX.onSay = (de) => log.said.push(de);
   const step = () => {

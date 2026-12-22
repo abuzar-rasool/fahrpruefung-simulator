@@ -6,7 +6,8 @@ export const WHEEL_MAX = CAR.maxSteer * CAR.ratio;
 export const IND_ARM = Math.PI / 2;
 const UNDERSTEER = 0.0028;
 export const yawDelay = (speed) => 0.035 + Math.min(speed, 22) * 0.004;
-const KEY_STEER = { lateral: 4, rate: 9, rampTime: 0.26, unwind: 4, counter: 4.5 };
+const KEY_STEER = { lateral: 4, rate: 12, calmSpeed: 6.4, rampTime: 0.26, unwind: 4, counter: 4.5 };
+const DIVE = { stiffness: 90, damping: 9 };
 const STICK = { lateral: 5.5, fastLateral: 4, fastSpeed: 25 };
 const GUARD = { lateral: 1.5, settleTime: 0.8 };
 const STABILISER = { minSpeed: 4, maxError: 0.1, settleTime: 1, lateral: 0.6 };
@@ -97,6 +98,7 @@ export function playerReset(x, z, h, v) {
     abs: false,
     brakeDec: 0,
     pitch: 0,
+    pitchRate: 0,
     roll: 0,
     tireLoad: 0,
     lights: !!P.lights,
@@ -379,16 +381,18 @@ export function playerStep(dt, opt, ctl) {
       P.steerT = P.steerDir === steerIn ? (P.steerT || 0) + dt : 0;
       P.steerDir = steerIn;
       P.steerCoolT = 0;
-      const start = opt.speedHelp && sp > 5 ? 0.26 : 0.36;
+      const start = (opt.speedHelp && sp > 5 ? 0.26 : 0.36) + 0.14 * (1 - smooth01((sp - 3) / 3));
       const ramp = start + (1 - start) * Math.min(1, P.steerT / KEY_STEER.rampTime);
       const against = P.wheel * steerIn < -0.04;
-      const rate = (0.6 + KEY_STEER.rate / (1 + (sp / 8) * (sp / 8))) * ramp * (opt.sens || 1);
+      const rate = (0.6 + KEY_STEER.rate / (1 + (sp / KEY_STEER.calmSpeed) ** 2)) * ramp * (opt.sens || 1);
       if (against) {
         const counter = Math.max(rate, (KEY_STEER.counter + sp * 0.25) * (opt.sens || 1)) * dt;
-        if (Math.abs(P.wheel) <= counter) P.wheel = steerIn * Math.min(rate * dt, counter - Math.abs(P.wheel));
-        else P.wheel += steerIn * counter;
+        if (Math.abs(P.wheel) <= counter) {
+          P.wheel = steerIn * Math.min(rate * dt, counter - Math.abs(P.wheel));
+          P.steerT = 0;
+        } else P.wheel += steerIn * counter;
       } else {
-        P.wheel += steerIn * rate * dt;
+        P.wheel += steerIn * Math.min(rate * dt, Math.max(0, lim - Math.abs(P.wheel)));
         if (Math.abs(P.wheel) > lim) P.wheel -= Math.sign(P.wheel) * Math.min(Math.abs(P.wheel) - lim, 9 * dt);
       }
     } else {
@@ -450,7 +454,9 @@ export function playerStep(dt, opt, ctl) {
   }
   const travel = (P.sv + v) * 0.5 * dt;
   P.acc = (v - P.sv) / dt;
-  P.pitch += (clamp(P.acc * 0.0024, -0.022, 0.01) - P.pitch) * (1 - Math.exp(-dt / 0.22));
+  const dive = clamp(P.acc * 0.0024, -0.022, 0.01);
+  P.pitchRate += (DIVE.stiffness * (dive - P.pitch) - DIVE.damping * P.pitchRate) * dt;
+  P.pitch += P.pitchRate * dt;
   P.sv = v;
   P.v = Math.abs(v);
   if (!P.manual) gearboxStep(dt);

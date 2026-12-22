@@ -8,8 +8,8 @@ this document, the tests and the commit history explain it. `index.html` loads `
 
 Each folder is a layer. A file may import from its own layer and from the layers **above it in this list**, never
 from a layer below. `render`, `audio` and `ui` form one group: they may import each other, but never `app`. ESLint
-checks every import; the layer rule is kept by review and the [layer check](#layer-check). The short rules for agents
-and contributors are in [AGENTS.md](../AGENTS.md).
+checks every import; the layer rule is kept by review and the [layer check](#layer-check). The rules for
+contributors are in [CONTRIBUTING.md](../CONTRIBUTING.md) and [CONVENTIONS.md](CONVENTIONS.md).
 
 | Layer | Folder | Job | Must not touch |
 |---|---|---|---|
@@ -121,13 +121,11 @@ Lower layers never import higher ones. When they need to reach up, they use one 
 
 ## Adding things
 
-Step-by-step recipes for the common cases (a streamed city or test centre, a lesson or practice spot, an examiner
-rule, a setting, a map or physics change) are in [AGENTS.md › How to add things right](../AGENTS.md#how-to-add-things-right).
-
 - **A streamed city or test centre:** build its pack into `public/towns/<id>/v1/` with
-  `npm run cities -- <manifest> --publish` and register it in `CITIES` (`js/data/cities.js`). `cityGraphUrl` in
-  `js/core/map.js` loads `towns/<id>/v<version>/graph.json` from the registry; `profile` `'exam'` has exam routes,
-  `'district'` is city training only. `js/ui/places.js` groups the areas of one city for the menu (`CITY_GROUPS`).
+  `npm run cities -- <manifest> --publish` and register it in `CITIES` (`js/data/cities.js`). Then run
+  `npm run city:cover -- <id>` (lawns, paving and tree species) and `node tools/build_skyline.js`, and credit the data
+  in [CREDITS.md](CREDITS.md). `cityGraphUrl` in `js/core/map.js` loads `towns/<id>/v<version>/graph.json` from the
+  registry; `profile` `'exam'` has exam routes, `'district'` is city training only. `js/ui/places.js` groups the areas of one city for the menu (`CITY_GROUPS`).
 - **A guided lesson:** a record in `LESSONS` (`js/data/lessons.js`) names its practice spot (an `id` from
   `discoverSpots` in `js/sim/spots.js`) and its goal. `js/ui/lesson-run.js` places the car, shows the goal line and
   judges the goal in `lessonTick`; `js/core/learning.js` keeps the progress in `localStorage` (`fahrsimLearn`) and
@@ -188,6 +186,21 @@ rule, a setting, a map or physics change) are in [AGENTS.md › How to add thing
   merged vertex-coloured shell. Near tiles enter layer 2 at 350 m and stay there until 398 m. Wall and roof textures blend into the shell colour between 210 and 315 m. The main camera uses layer 2 and distant shells on
   layer 4 beyond that and on layer 3 for the mirrors; only near buildings cast shadows. The dev page
   `dev/city.html` (`vite.city.config.js`, `node tools/citybench.js`) checks it without the game.
+  `cover.bin` (`js/core/cover.js`, built by `npm run city:cover`) says for each 2.5 m cell whether the ground is green or
+  paved and lists the trees with a known species. `js/render/ground-cover.js` keeps a 2.56 km window of it in one texture
+  and refills it a few rows per frame while the car drives on. LoD2 parts that are high and wide (`TOWER` in
+  `lod2mesh.js`) become glass towers; `js/render/skyline.js` draws the towers beyond the streamed tiles from
+  `js/data/skyline.js` in one instanced call, scaled so that each keeps its true angle above the horizon.
+- **Drawn motion:** the simulation steps 60 times a second, the screen may be faster. `js/render/motion.js` draws the car
+  and the traffic ahead by the time left in `SIM.acc` (at most one step). Only the picture uses it, never the simulation.
+- **Weak computers:** `detectGraphicsTier` (`js/render/visibility.js`) picks the low tier: shorter ranges, `Lambert`
+  materials without normal maps, instanced people beyond 24 m. `frameBudget` lowers the resolution while frames take
+  longer than 22 ms and gives it back when the lowest step did not help. A buffer that rarely changes stays without
+  `DynamicDrawUsage`: WebGPU uploads a dynamic buffer in every render. New building materials go into `LOD2_KINDS`, so
+  `warmTiles` compiles them before the drive.
+- **Driving sounds:** `public/audio/drive.bin` (`tools/build_drive_audio.js`) holds the recordings that `js/audio/clips.js`
+  loads at the first drive. `bedLevels` in `js/audio/sound.js` sets the loops from speed and weather; they are halved
+  while the examiner speaks. Each clip has a synthetic fallback except rain and town ambience.
 - **A new situation at a junction:** short right-of-way scenes go into `SITUATIONS` in `js/sim/situations.js`.
   The queue beyond a junction (`js/sim/jam.js`) is planned once per drive with its own seeded random source, placed
   out of the driver's sight (on the route at least 60 m away, in free driving one junction further on), and held by
@@ -341,7 +354,7 @@ an accurate representation of a street.
 Refresh shop matches in the shipped Offenbach index with
 `node tools/build_city_buildings.js --shops-only --cached-ground` when the ground cache is complete.
 Matches use positions relative to building footprints. A visible sign also requires a sufficiently
-wide, street-facing facade. See [the streaming research notes](research/roadarium-streaming.md).
+wide, street-facing facade.
 
 For visual review open `/dev/models.html#leon` or `/dev/models.html#family-sedan` on the dev server.
 The model selector changes the URL fragment. Orbit with drag, zoom with scroll and pause with Space.

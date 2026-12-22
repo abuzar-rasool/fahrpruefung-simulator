@@ -4,6 +4,7 @@ import { gait } from './gait.js';
 import { smooth01 } from '../core/util.js';
 
 let pool;
+let near = Infinity;
 export const residents = ['leon', 'sara', 'paul', 'nina', 'jonas', 'lara'];
 export const costumes = ['maya', 'sam', 'casual-walker', 'dog-walker', 'hiker', 'road-worker', ...residents];
 
@@ -19,7 +20,8 @@ export function pickPedestrianStyle(id) {
   return 10;
 }
 
-export function loadCrowd(scene, patch, studio = false) {
+export function loadCrowd(scene, patch, studio = false, reach = Infinity) {
+  near = reach;
   const cloth = fabrics();
   const group = new Group();
   group.name = 'pedestrians';
@@ -66,7 +68,7 @@ export function loadCrowd(scene, patch, studio = false) {
                 let shirt;
                 body.traverse((o) => {
                   if (!o.isMesh) return;
-                  o.castShadow = o.receiveShadow = true;
+                  o.castShadow = o.receiveShadow = near === Infinity;
                   o.frustumCulled = !studio;
                   if (!studio) o.intersectsFrustum = inView;
                   if (resident) {
@@ -135,6 +137,7 @@ export function crowdEnd() {
 }
 
 export function drawAdult(v, y, time, distanceSquared = 0) {
+  if (distanceSquared > near ** 2) return false;
   const style = v.costume ?? pickPedestrianStyle(v.id);
   const model = pool?.[style];
   if (!model) return false;

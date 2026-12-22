@@ -9,6 +9,7 @@ const game = gameSuite();
 
 test('camera blocked: the setup explains how to allow it and offers to drive without it', ONE_TEST, async () => {
   const g = await game();
+  await g.page.locator('#consentNo').click();
   await g.page.evaluate(() => {
     navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('denied', 'NotAllowedError'));
     document.getElementById('bCal').click();
@@ -32,6 +33,7 @@ test(
   async () => {
     const g = await game('?onboard=1&mute');
     await g.page.waitForFunction(() => OB.open, null, POLL);
+    await g.page.locator('#consentNo').click();
     await g.page.evaluate(() => {
       navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('none', 'NotFoundError'));
       OB.open = false;

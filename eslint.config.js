@@ -31,7 +31,7 @@ const strict = {
 };
 
 export default [
-  { ignores: ['js/data/**', 'dist/**', 'dist-dev/**', 'node_modules/**', 'coverage/**', 'logs/**'] },
+  { ignores: ['js/data/**', 'dist/**', 'dist-dev/**', 'node_modules/**', 'coverage/**', 'logs/**', 'private/**'] },
   js.configs.recommended,
   { files: ['**/*.js'], plugins: { house }, rules: { 'house/no-comments': 'error' } },
   {

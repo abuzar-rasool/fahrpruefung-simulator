@@ -45,10 +45,8 @@ npm start
 newer; Python 3 only for the developer drive log (`npm run log`). Browser tests use
 Google Chrome when it is installed, otherwise Playwright's Chromium (`npx playwright install chromium`).
 
-Read [AGENTS.md](AGENTS.md) first: the commands, the hard rules and step-by-step recipes for adding a city, a lesson,
-an examiner rule or a setting, for people and AI coding agents alike. Then read
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before your first change: it shows the layers, one frame of the game and
-where to add a rule, a sign, a task or a setting.
+Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before your first change: it shows the layers, one frame of the game
+and where to add a city, a lesson, a rule, a sign, a task or a setting.
 
 ## How we work
 
@@ -65,8 +63,8 @@ where to add a rule, a sign, a task or a setting.
      `APP_VERSION` in `js/app/analytics.js`), rename *Unreleased* in the CHANGELOG, and update the README release
      and test-count badges.
   2. Open the pull request "Release vX.Y.Z". CI runs every browser test on it. Squash-merge it when it is green.
-  3. Tag the merge commit `vX.Y.Z`, push the tag, and publish a GitHub release for it with that CHANGELOG section.
-     Publishing the release deploys the game to GitHub Pages.
+  3. Tag the merge commit `vX.Y.Z` and push the tag: that deploys the game to GitHub Pages. Then publish a GitHub
+     release for the tag with that CHANGELOG section.
 
 ## Coding conventions
 
@@ -118,8 +116,7 @@ npm run test:bot    # the test bot drives 10 full exams with real car physics (a
   (`node tools/e2e_shards.js 4` shows the plan). Every job pays for its own setup and is rounded up to whole
   minutes, so more jobs cost more minutes. A new file in `test/e2e/` needs its time there; take it from the
   `duration_ms` lines of its CI job. Keep each file under about 3 minutes in CI: split a file that grows past that.
-- **Deploys.** GitHub Pages is deployed when a GitHub release is published, or by hand with *Actions → Pages → Run
-  workflow*. A push to `main` does not deploy.
+- **Deploys.** GitHub Pages is deployed when a version tag (`vX.Y.Z`) is pushed. A push to `main` does not deploy.
 
 ## Commits and pull requests
 
@@ -156,6 +153,6 @@ You may view the code, run it locally for personal non-commercial practice, and 
 redistribution, hosting mirrors, or commercial use is not permitted without written permission.
 
 By opening a pull request or submitting code, assets, or documentation to this repository, you certify that you have
-the right to submit the contribution and grant the project owner (Abuzar Rasool) a perpetual, irrevocable, worldwide,
-non-exclusive, royalty-free licence to use, modify, publish, and distribute your contribution as part of Glowlane
-under [LICENSE](LICENSE) and any future licence chosen for the project.
+the right to submit the contribution and grant the project owners (Abuzar Rasool and Faaz) a perpetual, irrevocable,
+worldwide, non-exclusive, royalty-free licence to use, modify, publish, and distribute your contribution as part of
+Glowlane under [LICENSE](LICENSE) and any future licence chosen for the project.

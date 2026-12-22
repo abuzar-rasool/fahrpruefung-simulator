@@ -274,6 +274,60 @@ export function claddingTile() {
   return t;
 }
 
+export function curtainWallTile() {
+  return tileTexture((g) => {
+    const r = mulberry32(23);
+    for (let ty = 0; ty < 2; ty++)
+      for (let tx = 0; tx < 2; tx++) {
+        const x = tx * 256;
+        const y = ty * 256;
+        const pane = g.createLinearGradient(x, y, x + 90, y + 200);
+        const tone = 196 + r() * 34;
+        pane.addColorStop(0, `rgb(${tone + 14},${tone + 22},${tone + 26})`);
+        pane.addColorStop(0.5, `rgb(${tone - 34},${tone - 24},${tone - 18})`);
+        pane.addColorStop(1, `rgb(${tone - 62},${tone - 52},${tone - 44})`);
+        g.fillStyle = pane;
+        g.fillRect(x, y, 256, 256);
+        g.fillStyle = 'rgba(255,255,255,0.12)';
+        if (r() < 0.6) g.fillRect(x + 8, y + 8, 116, 30 + r() * 70);
+        g.fillStyle = '#cfd4d6';
+        g.fillRect(x, y + 204, 256, 44);
+        g.fillStyle = 'rgba(20,26,32,0.55)';
+        g.fillRect(x, y + 198, 256, 7);
+        g.fillStyle = 'rgba(20,26,32,0.4)';
+        g.fillRect(x, y + 248, 256, 8);
+        for (const [at, width] of [
+          [0, 14],
+          [126, 8],
+        ]) {
+          g.fillStyle = '#e8ebec';
+          g.fillRect(x + at, y, width, 256);
+          g.fillStyle = 'rgba(16,22,28,0.5)';
+          g.fillRect(x + at + width, y, 5, 256);
+        }
+      }
+  }, 512);
+}
+
+export function officeGlowTile() {
+  return tileTexture((g) => {
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, 512, 512);
+    for (let ty = 0; ty < 2; ty++)
+      for (let tx = 0; tx < 2; tx++) {
+        const x = tx * 256;
+        const y = ty * 256;
+        const light = g.createLinearGradient(0, y, 0, y + 198);
+        light.addColorStop(0, '#fff8e6');
+        light.addColorStop(0.35, '#d8cba8');
+        light.addColorStop(1, '#6d6450');
+        g.fillStyle = light;
+        g.fillRect(x + 19, y, 107, 198);
+        g.fillRect(x + 139, y, 117, 198);
+      }
+  }, 512);
+}
+
 export function windowGlowTile(style) {
   return tileTexture((g) => {
     g.fillStyle = '#000';

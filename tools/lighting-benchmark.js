@@ -21,7 +21,7 @@ const br = await chromium.launch({
 });
 const selected = process.argv[3];
 if (selected && !['day', 'night', 'rain', 'fog'].includes(selected)) throw new Error('Unknown condition: ' + selected);
-const previous = selected ? JSON.parse(await fs.readFile('docs/lighting-78/paired-benchmark.json', 'utf8')) : [];
+const previous = selected ? JSON.parse(await fs.readFile('logs/lighting/paired-benchmark.json', 'utf8')) : [];
 const results = previous.filter((result) => result.name !== selected);
 try {
   for (const [name, time, weather] of [
@@ -103,7 +103,8 @@ try {
     };
     const frameRateChange = (average('after') / average('before') - 1) * 100;
     results.push({ name, frameRateChange, runs });
-    await fs.writeFile('docs/lighting-78/paired-benchmark.json', JSON.stringify(results, null, 2) + '\n');
+    await fs.mkdir('logs/lighting', { recursive: true });
+    await fs.writeFile('logs/lighting/paired-benchmark.json', JSON.stringify(results, null, 2) + '\n');
     console.log(name, frameRateChange.toFixed(2) + '%');
     if (frameRateChange < -10) process.exitCode = 1;
   }

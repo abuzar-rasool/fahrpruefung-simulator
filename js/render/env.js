@@ -124,11 +124,11 @@ const ENV_TIMES = {
     hS: 0x3a4d7c,
     hG: 0x121419,
     skyLux: 0.27,
-    fog: [0.02, 0.026, 0.046],
+    fog: [0.045, 0.046, 0.064],
     fogN: 60,
     fogF: 700,
-    zen: [0.006, 0.011, 0.03],
-    hor: [0.075, 0.075, 0.1],
+    zen: [0.022, 0.03, 0.066],
+    hor: [0.2, 0.165, 0.16],
     glow: [0, 0, 0],
     disk: 0,
     stars: 1,
@@ -1618,6 +1618,7 @@ export function envApply() {
       renderer.toneMappingExposure *= 0.94;
     }
     envSkyApply(T, W, [0.812, 0.886, 0.941], SIM.sunOff);
+    SIM.skyline?.dress(false, scene.fog.color);
     U.envOn.value = 0;
     U.envWet.value = 0;
     U.envLampEm.value = 0;
@@ -1672,6 +1673,7 @@ export function envApply() {
   scene.fog.far = T.fogF * W.fogF * (W.skyFog >= 1 && T.dark ? 0.85 : 1);
   renderer.toneMappingExposure = L.exp;
   envSkyApply(T, W, fg, SIM.sunOff);
+  SIM.skyline?.dress(T.dark, scene.fog.color, W.skyFog === 0);
   if (ENV.hill) {
     ENV.hill.visible = W.skyFog < 1;
     ENV.hill.material.color.setRGB(fg[0] * 0.8, fg[1] * 0.82, fg[2] * 0.85).convertSRGBToLinear();

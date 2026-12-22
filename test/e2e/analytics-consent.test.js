@@ -22,7 +22,7 @@ test(
   async () => {
     const g = await game(null);
     const r = await g.page.evaluate(() => ({
-      open: !document.getElementById('ob').hidden && !document.getElementById('consent').hidden,
+      open: !document.getElementById('consent').hidden,
       active: document.activeElement ? document.activeElement.id : '',
       yes: document.getElementById('consentYes').className,
       no: document.getElementById('consentNo').className,

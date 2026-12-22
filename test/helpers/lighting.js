@@ -8,7 +8,7 @@ export function lightingTest(name, cases) {
     const srv = await serve();
     const br = await browser();
     try {
-      const g = await openGame(br, srv.url, '?debug&nointro&seed=7&time=tag&weather=klar');
+      const g = await openGame(br, srv.url, '?debug&nointro&webgpu=0&seed=7&time=tag&weather=klar');
       for (const [time, weather] of cases) {
         const result = await g.page.evaluate(
           ([time, weather]) => {

@@ -58,6 +58,7 @@ export function exInit(mode, P) {
     t: 0,
     dist: 0,
     phase: 'drive',
+    maxT: EXAM_MAX_S,
     faults: [],
     cool: {},
     kerbIn: null,
@@ -3581,7 +3582,7 @@ export function exStep(dt, frame) {
   pedChecks();
   scenarioStep(dt);
   routeStep(dt);
-  if (EX.mode === 'exam' && EX.phase === 'drive' && !EX.task && !P.jx && abz == null && EX.t >= EXAM_MAX_S) {
+  if (EX.mode === 'exam' && EX.phase === 'drive' && !EX.task && !P.jx && abz == null && EX.t >= EX.maxT) {
     exSay('Danke. Damit ist die Prüfungsfahrt beendet.', 'Thank you. That is the end of the test.', '');
     exFinish();
     TR.events.length = 0;

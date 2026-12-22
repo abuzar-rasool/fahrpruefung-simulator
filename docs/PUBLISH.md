@@ -1,7 +1,7 @@
 # Fahrprüfung Simulator — publish
 
 A browser simulator for the German practical driving test (Klasse B). Static HTML and JavaScript, built with Vite: no
-server code, no accounts, and anonymous usage statistics only with the visitor's consent (see ANALYTICS.md). Everything runs in the visitor's browser; the camera picture for head tracking
+server code, no accounts, and anonymous usage statistics only with the visitor's consent (see privacy.html). Everything runs in the visitor's browser; the camera picture for head tracking
 never leaves the device.
 
 ## Where it is hosted
@@ -34,7 +34,8 @@ your own web server). HTTPS is required: browsers allow the camera (head trackin
 
 ## Browsers
 
-Desktop Chrome, Edge, Firefox and Safari with WebGL. Keyboard, gamepad or steering wheel; head tracking with any
-webcam. Phones and tablets are not supported (no keyboard).
+Recommended: the current version of Chrome or Edge on a computer. Firefox and Safari use WebGL and are not part of the
+automated tests. Keyboard, gamepad or steering wheel; head tracking with any webcam. Tablets work held sideways with
+the on-screen controls; phones are not supported.
 
 See CREDITS.md for third-party licences.

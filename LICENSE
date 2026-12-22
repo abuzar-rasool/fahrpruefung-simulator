@@ -1,6 +1,6 @@
 Glowlane (Fahrprüfung-Simulator) — Source-Available License (All Rights Reserved)
 
-Copyright (c) 2026 Abuzar Rasool. All rights reserved.
+Copyright (c) 2026 Abuzar Rasool and Faaz. All rights reserved.
 
 1. Permitted Personal Use and Contributions
    You may:
@@ -13,7 +13,7 @@ Copyright (c) 2026 Abuzar Rasool. All rights reserved.
 
 2. Prohibited Uses (No Copying or Redistribution)
    Except as expressly permitted in Section 1 or with prior written permission from the
-   copyright holder, you may NOT:
+   copyright holders, you may NOT:
    (a) Copy, reproduce, republish, redistribute, mirror, or host this software or any
        substantial portion of its source code, assets, or builds (publicly or privately).
    (b) Create, publish, or distribute derivative works, clones, or modified versions of
@@ -29,14 +29,15 @@ Copyright (c) 2026 Abuzar Rasool. All rights reserved.
    js/data/offenbach-frontages.js remain governed by ODbL 1.0 and/or CC BY-SA 4.0 as
    applicable. Full attributions and licence notices are listed in docs/CREDITS.md and
    public/licenses/. Nothing in this licence restricts any rights granted by those
-   third-party licences with respect to their respective components. Incorporated game
-   audio bundles (including public/audio/ui.bin) are part of Glowlane only and may not
-   be extracted, redistributed, or reused as standalone audio files.
+   third-party licences with respect to their respective components. The incorporated
+   game music and sound bundles public/audio/ui.bin and public/audio/drive.bin, and any
+   sound taken from them, are part of Glowlane only and may not be extracted,
+   redistributed, or reused outside Glowlane, on their own or in another work.
 
 4. No Warranty and Driving-School Disclaimer
    THIS SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
    INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-   PARTICULAR PURPOSE, AND NON-INFRINGEMENT. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE
+   PARTICULAR PURPOSE, AND NON-INFRINGEMENT. IN NO EVENT SHALL THE COPYRIGHT HOLDERS BE
    LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY ARISING FROM THE USE OF THIS
    SOFTWARE.
 

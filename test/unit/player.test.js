@@ -587,3 +587,38 @@ test('optional cruise control holds the speed limit hands-free, yields to gas, a
   drive(0.2, { brake: true }, { ...OPT, speedLimit: 30 });
   assert.equal(P.cruise, false);
 });
+
+test('in a town corner at 10 km/h a held steer key reaches 90% of its turn rate within 0.9 s, so the car answers the key', () => {
+  car({ v: 10 / 3.6 });
+  cruise(3, 10 / 3.6, { right: true });
+  const settled = P.yawRate;
+  car({ v: 10 / 3.6 });
+  let t = 0;
+  while (P.yawRate < settled * 0.9 && t < 3) {
+    cruise(DT, 10 / 3.6, { right: true });
+    t += DT;
+  }
+  assert.ok(t < 0.9, `took ${t.toFixed(2)} s`);
+});
+
+test('a firm stop dips the nose and rocks back once, a stop with the brake eased off barely moves the car', () => {
+  const rock = (ease) => {
+    car({ v: 30 / 3.6 });
+    let dip = 0;
+    let back = 0;
+    for (let i = 0; i < 600; i++) {
+      const pedal = ease && P.v < 1.2 ? 0.16 : 0.55;
+      playerStep(DT, OPT, { pad: { brake: pedal } });
+      dip = Math.min(dip, P.pitch);
+      if (!P.v) back = Math.max(back, P.pitch);
+    }
+    assert.equal(P.v, 0);
+    assert.ok(Math.abs(P.pitch) < 1e-4, 'the car settles level');
+    return { dip, back };
+  };
+  const firm = rock(false);
+  const eased = rock(true);
+  assert.ok(firm.dip < -0.008 && firm.dip > -0.04, `dip ${firm.dip}`);
+  assert.ok(firm.back > 0.001 && firm.back < 0.012, `rocks back ${firm.back}`);
+  assert.ok(eased.back < firm.back * 0.5, `eased ${eased.back} against ${firm.back}`);
+});

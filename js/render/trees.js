@@ -145,7 +145,6 @@ export function treesBuild(scene, geo, T) {
     const N = treeCapacity(counts[i]);
     const mk = (g, m, cast) => {
       const im = new THREE.InstancedMesh(g, m, N);
-      im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       im.frustumCulled = false;
       im.castShadow = cast;
       im.receiveShadow = true;
@@ -157,9 +156,7 @@ export function treesBuild(scene, geo, T) {
     leaf.renderOrder = 2;
     const wood = mk(geo[n + '_wood'], woodMat, true);
     const wood1 = mk(geo[n + '_wood1'], woodMat, true);
-    leaf.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(N * 3), 3).setUsage(
-      THREE.DynamicDrawUsage,
-    );
+    leaf.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(N * 3), 3);
     const bb = geo[n + '_leaf'].boundingBox.clone().union(geo[n + '_wood'].boundingBox);
     return { name: n, leaf, wood, wood1, bb, S: Math.max(bb.max.y, bb.max.x - bb.min.x, bb.max.z - bb.min.z) * 1.04 };
   });
@@ -167,7 +164,7 @@ export function treesBuild(scene, geo, T) {
     if (t.m) continue;
     d.position.set(t.x, 0, t.z);
     d.rotation.set(0, t.ry, 0);
-    t.crownWidth = 0.76 + 0.28 * wallSeed(t, 2, 4);
+    t.crownWidth = t.width || 0.76 + 0.28 * wallSeed(t, 2, 4);
     d.scale.set(t.k * t.crownWidth, t.k, t.k * t.crownWidth);
     d.updateMatrix();
     t.m = new Float32Array(16);
@@ -185,7 +182,7 @@ export function treesBuild(scene, geo, T) {
   }
   const capacity = treeCapacity(T.list.length);
   const ig = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
-  const cell = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 2), 2).setUsage(THREE.DynamicDrawUsage);
+  const cell = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 2), 2);
   ig.setAttribute('iCell', cell);
   const im =
     prev?.material ?? new THREE.MeshBasicMaterial({ alphaTest: 0.45, alphaToCoverage: true, side: THREE.DoubleSide });
@@ -208,10 +205,7 @@ export function treesBuild(scene, geo, T) {
           );
     };
   const imp = new THREE.InstancedMesh(ig, im, capacity);
-  imp.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  imp.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(
-    THREE.DynamicDrawUsage,
-  );
+  imp.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
   imp.frustumCulled = false;
   imp.castShadow = false;
   imp.receiveShadow = false;

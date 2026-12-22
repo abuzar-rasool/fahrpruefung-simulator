@@ -9,8 +9,8 @@ Please do **not** report security vulnerabilities in public GitHub issues. Use G
 
 - **No server, no accounts.** The game is static files; everything runs in the browser. Nothing is stored for
   analytics until the visitor decides; choosing "No" sends only an anonymous visit count with no device storage,
-  while choosing "Yes" enables anonymous usage statistics on PostHog EU. See `docs/ANALYTICS.md` and `privacy.html`
-  for exact details.
+  while choosing "Yes" enables anonymous usage statistics on PostHog EU. See `privacy.html` for exact
+  details.
 - **Camera privacy.** Head tracking analyses the camera picture on the device (MediaPipe); the picture is never
   stored or sent. The developer live log (`js/dev/livelog.js`) sends drive data only to `http://localhost:8766`, only
   with `?live`, and it is not part of the public build (`npm run build`).

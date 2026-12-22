@@ -8,6 +8,7 @@ const srv = await serve(root);
 const br = await browser();
 const results = [];
 const capture = process.argv[4] !== '--timings-only';
+await fs.mkdir('logs/lighting', { recursive: true });
 try {
   for (const [name, time, weather] of [
     ['day', 'tag', 'klar'],
@@ -37,14 +38,14 @@ try {
         await g.page.screenshot({
           animations: 'disabled',
           timeout: 60000,
-          path: `docs/lighting-78/${label}-${name}-${tone}.png`,
+          path: `logs/lighting/${label}-${name}-${tone}.png`,
         });
       }
       await g.page.evaluate(() => {
         renderer.toneMapping = 4;
       });
     } else if (capture)
-      await g.page.screenshot({ animations: 'disabled', timeout: 60000, path: `docs/lighting-78/before-${name}.png` });
+      await g.page.screenshot({ animations: 'disabled', timeout: 60000, path: `logs/lighting/before-${name}.png` });
     console.log(label, name, 'captured');
     const samples = await g.page.evaluate(async () => {
       const samples = [];
@@ -59,10 +60,10 @@ try {
     });
     console.log(label, name, samples);
     results.push({ name, samples, errors: g.errors, failed: g.failed });
-    await fs.writeFile(`docs/lighting-78/${label}.json`, JSON.stringify(results, null, 2) + '\n');
+    await fs.writeFile(`logs/lighting/${label}.json`, JSON.stringify(results, null, 2) + '\n');
     await g.page.context().close();
   }
-  await fs.writeFile(`docs/lighting-78/${label}.json`, JSON.stringify(results, null, 2) + '\n');
+  await fs.writeFile(`logs/lighting/${label}.json`, JSON.stringify(results, null, 2) + '\n');
   console.log(JSON.stringify(results));
 } finally {
   await br.close();

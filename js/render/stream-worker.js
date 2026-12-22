@@ -1,5 +1,6 @@
 import { marketFrontages } from '../data/offenbach-frontages.js';
 import { forecourtTrees } from '../data/offenbach-places.js';
+import { speciesTable } from '../core/cover.js';
 import { decodeBuildingTile } from '../core/tiles.js';
 import { buildingTilesFor, meshTile, roadIndex, tileParts } from './stream-mesh.js';
 
@@ -48,6 +49,8 @@ self.onmessage = async ({ data }) => {
     S.forecourtTrees = data.forecourtTrees ?? (bundled ? forecourtTrees : null);
     S.storefronts = data.storefronts;
     S.detailed = data.detailed;
+    S.paved = data.paved;
+    S.species = data.trees && speciesTable(data.trees);
     S.have = new Set(data.have);
     S.roads = data.roads;
     S.nodes = data.nodes;
@@ -77,6 +80,8 @@ self.onmessage = async ({ data }) => {
       storefronts: S.storefronts,
       frontages: S.frontages,
       detailed: S.detailed,
+      paved: S.paved,
+      species: S.species,
       worldLamps: S.worldLamps,
       skipRoads: S.skipRoads,
       look: S.look.trees != null ? S.look : undefined,

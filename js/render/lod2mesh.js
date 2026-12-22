@@ -113,14 +113,16 @@ export function wallSeed(b, a, f) {
 }
 
 export const WALL_COLOURS = [
-  0xede5d4, 0xe4d4b7, 0xdcc39c, 0xf0ece2, 0xd4d9dc, 0xe1bfa2, 0xd2b19a, 0xe8d5a2, 0xc9d0c1, 0xdfdbd0, 0xc7b8a6,
-  0xd9d6ce,
+  0xf0e8d6, 0xe9dcc0, 0xe2d3b4, 0xf3f0e8, 0xd6dadb, 0xe8cfb4, 0xdcc0a8, 0xead9a8, 0xd0d6c6, 0xe4e0d4, 0xd2c4b0,
+  0xdedad0, 0xe0b9a4, 0xc6d0d6, 0xeee4c8, 0xd9c6a4, 0xf1ece2, 0xd3a892, 0xe6e2da, 0xcfcac0,
 ];
+export const TOWER = { height: 44, area: 260 };
+export const TOWER_COLOURS = [0x6f8798, 0x8fa3ae, 0x4f6474, 0x7d8f92, 0xa9b4b8, 0x5a6f86, 0x8a8f8e, 0x6b7f7a];
 export const ROOF_COLOURS = [0x8c4738, 0x763b2f, 0x44484e, 0x6c483b, 0x944f3b, 0x383c42, 0x4d5157];
-export const GLOW_KINDS = { win: 'win', winS: 'win', brick: 'win', shop: 'shop' };
+export const GLOW_KINDS = { win: 'win', winS: 'win', brick: 'win', shop: 'shop', glass: 'win' };
 export const FLAT_TOP = [0x77797b, 0x6d7074, 0x85878a, 0x7c7b76];
 export const HALL_WALLS = [0x9aa3aa, 0xa9ada9, 0xa39f94, 0x87929b, 0xb4b6b2, 0x929a8f, 0xb9b4a6];
-export const LOD2_KINDS = ['win', 'winS', 'brick', 'shop', 'roof', 'plain', 'clad', 'wire', 'hedge'];
+export const LOD2_KINDS = ['win', 'winS', 'brick', 'shop', 'roof', 'plain', 'clad', 'wire', 'hedge', 'glass'];
 
 export function lod2Set() {
   return Object.fromEntries(LOD2_KINDS.map((k) => [k, new GeoB()]));
@@ -167,6 +169,10 @@ export function meshPart(G, rec, wallC, roofC, view, flag = 0) {
   }
   if (Math.min(hl, hw) < 0.85) {
     hallPart(walls, roofs, G, observed ?? pickOf(wallC, 2), 0, pickOf(FLAT_TOP, 6), 0x999590, view);
+    return null;
+  }
+  if (4 * hl * hw >= TOWER.area && walls.some((w) => corners(w).some((q) => q[1] >= TOWER.height))) {
+    towerPart(walls, roofs, G, observed ?? pickOf(TOWER_COLOURS, 1), hash(0), view);
     return null;
   }
   const hall = use !== 'r' && hl * hw > 110;
@@ -318,6 +324,40 @@ export function meshPart(G, rec, wallC, roofC, view, flag = 0) {
     );
   }
   return part;
+}
+
+function towerPart(walls, roofs, G, colour, seed, view) {
+  const g = G.glass;
+  g.seed = seed;
+  for (const w of walls) {
+    const p = corners(w);
+    if (ceiling(G, p, view)) continue;
+    const n = facing(p);
+    const h = Math.hypot(n.x, n.z) || 1;
+    const along = p.map((q) => (q[0] * -n.z + q[2] * n.x) / h);
+    const from = Math.min(...along);
+    const span = Math.max(0.1, Math.max(...along) - from);
+    const bays = Math.max(1, Math.round(span / 2.7));
+    g.color(colour, 0.94 + 0.1 * Math.abs(n.x / h));
+    fill(
+      g,
+      p,
+      p.map((q, i) => [along[i], q[1]]),
+      p.map((q, i) => [(((along[i] - from) / span) * bays) / 2, q[1] / 3.7 / 2]),
+      view,
+    );
+  }
+  G.plain.color(0x5c6165);
+  for (const r of roofs) {
+    const p = corners(r);
+    fill(
+      G.plain,
+      p,
+      p.map((q) => [q[0], q[2]]),
+      view?.detail !== false && p.map(() => [0, 0]),
+      view,
+    );
+  }
 }
 
 export function sitePart(walls, roofs, G, view) {

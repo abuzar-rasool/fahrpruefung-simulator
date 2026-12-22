@@ -1634,9 +1634,7 @@ export function buildWorld(scene) {
     ].forEach((q, i) => (i ? ashR.lineTo(q[0], q[1]) : ashR.moveTo(q[0], q[1])));
     const arrowR = new THREE.ShapeGeometry(ashR);
     const lensMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
-    const boxes = [];
-    const brackets = [];
-    const lenses = { round: [], left: [], right: [] };
+    const total = { box: 0, bracket: 0, round: 0, left: 0, right: 0 };
     const headObj = new THREE.Object3D();
     const partObj = new THREE.Object3D();
     const mat4 = new THREE.Matrix4();
@@ -1651,6 +1649,8 @@ export function buildWorld(scene) {
         prev: { A: '', B: '', C: '', R: '', I: '' },
         left: L.left,
         right: (n.rarr || [])[0] || null,
+        parts: { box: [], bracket: [], round: [], left: [], right: [] },
+        first: null,
       };
       W3.sigs.push(S);
       for (const q of L.heads) {
@@ -1663,15 +1663,15 @@ export function buildWorld(scene) {
           partObj.rotation.set(0, 0, 0);
           partObj.scale.set(1, 1, Math.abs(q.bracket));
           partObj.updateMatrix();
-          brackets.push(mat4.multiplyMatrices(headObj.matrix, partObj.matrix).clone());
+          S.parts.bracket.push(mat4.multiplyMatrices(headObj.matrix, partObj.matrix).clone());
         }
         partObj.position.set(0, q.hgt, q.bracket);
         partObj.rotation.set(0, 0, 0);
         partObj.scale.set(1, 1, 1);
         partObj.updateMatrix();
-        boxes.push(mat4.multiplyMatrices(headObj.matrix, partObj.matrix).clone());
+        S.parts.box.push(mat4.multiplyMatrices(headObj.matrix, partObj.matrix).clone());
         const kind = q.arrow === 'right' ? 'right' : q.arrow ? 'left' : 'round';
-        const list = lenses[kind];
+        const list = S.parts[kind];
         const base = list.length;
         const sc = q.arrow ? 1.3 : 1;
         for (let i = 0; i < 3; i++) {
@@ -1683,30 +1683,28 @@ export function buildWorld(scene) {
         }
         slots[q.m].push({ kind, base });
       }
+      for (const kind in total) total[kind] += S.parts[kind].length;
     }
-    const buildBatch = (geo, mat, mats, name, coloured) => {
-      if (!mats.length) return null;
-      const im = new THREE.InstancedMesh(geo, mat, mats.length);
+    const batch = (geo, mat, n, name, coloured) => {
+      if (!n) return null;
+      const im = new THREE.InstancedMesh(geo, mat, n);
       im.name = name;
-      for (let i = 0; i < mats.length; i++) {
-        im.setMatrixAt(i, mats[i]);
-        if (coloured) im.setColorAt(i, initCol);
-      }
-      im.instanceMatrix.needsUpdate = true;
-      if (im.instanceColor) im.instanceColor.needsUpdate = true;
-      im.computeBoundingSphere();
+      if (coloured) for (let i = 0; i < n; i++) im.setColorAt(i, initCol);
+      im.count = 0;
+      im.frustumCulled = false;
       im.matrixAutoUpdate = false;
       im.updateMatrix();
       grp.add(im);
       return im;
     };
-    buildBatch(box, dark, boxes, 'sigBox', false);
-    buildBatch(bracketG, dark, brackets, 'sigBracket', false);
     W3.sigLenses = {
-      round: buildBatch(lampG, lensMat, lenses.round, 'sigRound', true),
-      left: buildBatch(arrowG, lensMat, lenses.left, 'sigArrowL', true),
-      right: buildBatch(arrowR, lensMat, lenses.right, 'sigArrowR', true),
+      box: batch(box, dark, total.box, 'sigBox', false),
+      bracket: batch(bracketG, dark, total.bracket, 'sigBracket', false),
+      round: batch(lampG, lensMat, total.round, 'sigRound', true),
+      left: batch(arrowG, lensMat, total.left, 'sigArrowL', true),
+      right: batch(arrowR, lensMat, total.right, 'sigArrowR', true),
     };
+    W3.sigAt = null;
     W3.sigGroup = grp;
     scene.add(grp);
   }
@@ -1719,8 +1717,35 @@ const SIG_YEL_OFF = new THREE.Color(0x211e15);
 const SIG_GRN_ON = new THREE.Color(0x2cff84);
 const SIG_GRN_OFF = new THREE.Color(0x10251e);
 
+const SIGNAL_REPACK = 40;
+export function packSignals(sigs, meshes, at, reach) {
+  const limit = (reach + SIGNAL_REPACK) ** 2;
+  const count = {};
+  for (const kind in meshes) count[kind] = 0;
+  for (const S of sigs) {
+    if (at && (S.n.x - at.x) ** 2 + (S.n.z - at.z) ** 2 > limit) {
+      S.first = null;
+      continue;
+    }
+    S.first = {};
+    for (const g in S.prev) S.prev[g] = '';
+    for (const kind in meshes) {
+      S.first[kind] = count[kind];
+      for (const m of S.parts[kind]) meshes[kind].setMatrixAt(count[kind]++, m);
+    }
+  }
+  for (const kind in meshes) {
+    const mesh = meshes[kind];
+    if (!mesh) continue;
+    mesh.count = count[kind];
+    mesh.visible = count[kind] > 0;
+    mesh.instanceMatrix.clearUpdateRanges();
+    mesh.instanceMatrix.addUpdateRange(0, count[kind] * 16);
+    mesh.instanceMatrix.needsUpdate = true;
+  }
+}
+
 export function updateSignals(t, at = null, reach = Infinity) {
-  const r2 = reach * reach;
   const rc = railClosed();
   const down = rc < 0 ? 0 : clamp((rc - 2.5) / 3, 0, 1);
   for (const b of W3.booms) b.rotation.x = (1 - down) * 1.35;
@@ -1729,9 +1754,13 @@ export function updateSignals(t, at = null, reach = Infinity) {
   W3.train.position.set(TR.train.x, 0, TR.train.z);
   const lenses = W3.sigLenses;
   if (!lenses) return;
+  if (!W3.sigAt || (at && (W3.sigAt.x - at.x) ** 2 + (W3.sigAt.z - at.z) ** 2 > SIGNAL_REPACK ** 2)) {
+    packSignals(W3.sigs, lenses, at, reach);
+    W3.sigAt = at ? { x: at.x, z: at.z } : { x: 0, z: 0 };
+  }
   const dirty = { round: false, left: false, right: false };
   for (const S of W3.sigs) {
-    if (at && (S.n.x - at.x) ** 2 + (S.n.z - at.z) ** 2 > r2) continue;
+    if (!S.first) continue;
     for (const g of ['A', 'B', 'C', 'R', 'I']) {
       if ((g === 'R' && !S.right) || (g === 'I' && !S.n.pairIn)) continue;
       const list = S.slots[g];
@@ -1760,15 +1789,20 @@ export function updateSignals(t, at = null, reach = Infinity) {
       for (const { kind, base } of list) {
         const mesh = lenses[kind];
         if (!mesh) continue;
-        mesh.setColorAt(base, cR);
-        mesh.setColorAt(base + 1, cY);
-        mesh.setColorAt(base + 2, cG);
+        const at0 = S.first[kind] + base;
+        mesh.setColorAt(at0, cR);
+        mesh.setColorAt(at0 + 1, cY);
+        mesh.setColorAt(at0 + 2, cG);
         dirty[kind] = true;
       }
     }
   }
   for (const kind of ['round', 'left', 'right']) {
-    if (dirty[kind] && lenses[kind]?.instanceColor) lenses[kind].instanceColor.needsUpdate = true;
+    const colours = dirty[kind] && lenses[kind]?.instanceColor;
+    if (!colours) continue;
+    colours.clearUpdateRanges();
+    colours.addUpdateRange(0, lenses[kind].count * 3);
+    colours.needsUpdate = true;
   }
 }
 
@@ -2413,7 +2447,8 @@ export function vehStyle(v) {
   v._clo = c;
   v._sign = sign;
 }
-export function vehSync(time, eye = P, visible = null, hero = null) {
+export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0) {
+  const time = clock + lead;
   if (!VR.tr) {
     vehSyncBox(time, hero);
     return;
@@ -2421,6 +2456,7 @@ export function vehSync(time, eye = P, visible = null, hero = null) {
   const profiles = roadProfiles(MAP);
   let baseY = 0;
   let pitch = 0;
+  let ahead = 0;
   const d = VR.d;
   const col = VR.col;
   const M = VR.meta;
@@ -2442,7 +2478,7 @@ export function vehSync(time, eye = P, visible = null, hero = null) {
     const s = Math.sin(v.h);
     const lx = ox * Math.cos(pitch) - oy * Math.sin(pitch);
     const ly = ox * Math.sin(pitch) + oy * Math.cos(pitch);
-    d.position.set(v.x + c * lx - s * oz, ly + baseY, v.z + s * lx + c * oz);
+    d.position.set(v.x + c * (lx + ahead) - s * oz, ly + baseY, v.z + s * (lx + ahead) + c * oz);
     d.rotation.set(0, -v.h + (ry || 0), (rz || 0) + Math.cos(ry || 0) * pitch);
     d.scale.set(sx, sy, sz);
     d.updateMatrix();
@@ -2541,6 +2577,7 @@ export function vehSync(time, eye = P, visible = null, hero = null) {
 
   const one = (v, sidewalk = false) => {
     baseY = sidewalk ? WALK_Y : vehicleHeight(v, profiles);
+    ahead = v.type === 'ped' || !(v.v > 0) ? 0 : v.v * lead;
     const dist2 = (v.x - px) ** 2 + (v.z - pz) ** 2;
     if (visible && !visible(v, baseY, dist2)) return;
     pitch = sidewalk ? 0 : vehiclePitch(v, profiles, baseY);

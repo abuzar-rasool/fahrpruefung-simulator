@@ -21,7 +21,7 @@ test(
         if (callDistance == null && P.e?.id === 'r2' && EX.ab.zone == null && EX.said?.until?.node === 'A2')
           callDistance = P.apDist;
         if (callDistance != null) {
-          peakDeceleration = Math.max(peakDeceleration, -P.acc);
+          if (P.v > 0) peakDeceleration = Math.max(peakDeceleration, -P.acc);
           reachedTown = P.e?.id === 'n1' && P.dir === 1;
         }
         return reachedTown;

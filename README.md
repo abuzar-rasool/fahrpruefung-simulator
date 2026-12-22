@@ -6,7 +6,7 @@
 
 <p>
   <a href="https://abuzar-rasool.github.io/fahrpruefung-simulator/"><img alt="Play in browser" src="https://img.shields.io/badge/Play_in_browser-2f855a"></a>
-  <img alt="Version 1.9.0" src="https://img.shields.io/badge/version-v1.9.0-2b6cb0">
+  <img alt="Version 1.10.0" src="https://img.shields.io/badge/version-v1.10.0-2b6cb0">
   <a href="LICENSE"><img alt="Source-Available licence" src="https://img.shields.io/badge/licence-Source--Available-4a5568"></a>
 </p>
 
@@ -14,6 +14,7 @@
   <a href="#what-you-get">What you get</a> ·
   <a href="#how-a-drive-works">How a drive works</a> ·
   <a href="#start-driving">Start driving</a> ·
+  <a href="#recommended-browsers">Browsers</a> ·
   <a href="#faq">FAQ</a> ·
   <a href="#for-contributors--developers">Contribute</a>
 </p>
@@ -29,8 +30,9 @@
 
 - **Learn in six steps.** Follow the Learning Path from First Drive → Moving Off → 30-Zone → Right Before Left → Traffic Lights → Mock Exam.
 - **Pick a spot on the Practice Map.** Jump straight to a street or choose a type of junction to try again. Your browser saves your progress on this device.
-- **Take a full mock exam in Offenbach am Main.** Follow a route from the TÜV test centre through town, along country roads and onto the A 3 Autobahn.
+- **Take a full mock exam in Offenbach am Main.** Follow a route from the TÜV test centre through town, for up to 20 minutes. Some routes also reach country roads or the A 3 Autobahn.
 - **Practise in Frankfurt am Main.** Choose TÜV Kalbach, TÜV Rebstock or Innenstadt.
+- **Recognise the real streets.** Buildings, street trees, lawns and the Frankfurt skyline come from official survey data, aerial photographs and OpenStreetMap.
 - **Build the habit of looking.** With a webcam, turn your head to check mirrors and blind spots. Switch to keyboard checks at any time.
 - **Read the road.** Practise German right-of-way rules with official traffic signs, cars, cyclists and pedestrians. Get feedback on your lane position and how close you drive to the kerb.
 - **Follow the examiner.** Hear directions in German and read along with English subtitles.
@@ -40,8 +42,8 @@
 
 <table>
   <tr>
-    <td width="33%"><img src="docs/images/story-1-menu.jpg" alt="Prüfungsfahrt in the main menu"><br><b>1. Choose a mock exam.</b> Look for <em>Prüfungsfahrt</em> in German.</td>
-    <td width="33%"><img src="docs/images/story-2-drive.jpg" alt="The examiner says Bitte fahren Sie los"><br><b>2. Follow directions.</b> “Bitte fahren Sie los” means “Please move off.”</td>
+    <td width="33%"><img src="docs/images/story-1-menu.jpg" alt="Probeprüfung in the main menu"><br><b>1. Choose a mock exam.</b> Look for <em>Probeprüfung</em> in German.</td>
+    <td width="33%"><img src="docs/images/story-2-drive.jpg" alt="The examiner starts the test and asks you to move off"><br><b>2. Follow directions.</b> “Bitte fahren Sie los” means “Please move off.”</td>
     <td width="33%"><img src="docs/images/story-3-report.jpg" alt="Report sheet stamped Bestanden"><br><b>3. Read your report.</b> <em>Bestanden</em> means you passed.</td>
   </tr>
 </table>
@@ -88,11 +90,32 @@ cd fahrpruefung-simulator
 npm install && npm start
 ```
 
+## Recommended browsers
+
+**For the smoothest drive, use the current version of Chrome or Edge on a laptop or desktop computer.** Glowlane is tested in Chrome.
+
+| Browser or device | What to expect |
+| --- | --- |
+| Chrome, Edge (current version) | **Recommended.** Uses WebGPU for faster graphics when your computer supports it, otherwise WebGL. |
+| Firefox, Safari (current version) | Should work, but isn’t part of our tests and may run slower. If something looks wrong, try Chrome or Edge. |
+| Tablet held sideways | Works with the on-screen wheel, pedals and buttons. A computer is better for a full mock exam. |
+| Phone | Not supported yet. |
+
+If a drive feels slow:
+
+1. Turn on **hardware acceleration** (or “graphics acceleration”) in your browser’s system settings and restart the browser.
+2. Plug in your laptop and close other tabs, video calls and games.
+3. In Glowlane, open Settings and set **Graphics quality** to **Low-end (faster FPS)**. It applies from your next drive.
+
+A webcam is optional. The first start needs an internet connection to load the city.
+
 ## FAQ
 
 **Do I need a camera?** No. You can switch to keyboard checks at any time. Use `M` for the mirror, `Z` or `Y` for the left shoulder and `X` for the right.
 
 **Is my video recorded?** No. Your browser reads your head movements on your device. It never saves or uploads the video.
+
+**Will it run on my computer?** Glowlane chooses simpler graphics on weaker computers and lowers the picture resolution when a drive gets slow. See [Recommended browsers](#recommended-browsers) for tips.
 
 **Does this replace driving lessons?** No. You still need lessons with a licensed instructor and the official test. Your mock exam result is only a guide.
 
@@ -102,7 +125,7 @@ npm install && npm start
 
 ## For contributors & developers
 
-Start with [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md). See the [architecture guide](docs/ARCHITECTURE.md) for how the simulator works and [coding conventions](docs/CONVENTIONS.md) before making changes. Report vulnerabilities through [SECURITY.md](SECURITY.md).
+Start with [CONTRIBUTING.md](CONTRIBUTING.md). See the [architecture guide](docs/ARCHITECTURE.md) for how the simulator works and [coding conventions](docs/CONVENTIONS.md) before making changes. Report vulnerabilities through [SECURITY.md](SECURITY.md).
 
 ```bash
 npm install     # Install dependencies
@@ -112,7 +135,7 @@ npm run lint    # Check code and formatting
 npm run build   # Build the site in dist/
 ```
 
-To rebuild Offenbach, run `npm run city:generate -- offenbach`. Add `--references` for storefront comparisons or `--offline --references` to use cached data. See the [city generator](tools/generate_city.js) for more options.
+To rebuild Offenbach, run `npm run city:generate -- offenbach`. Add `--references` for storefront comparisons or `--offline --references` to use cached data. See the [city generator](tools/generate_city.js) for more options. After rebuilding a city, run `npm run city:cover -- <city id>` to add its lawns, paved ground and tree species again.
 
 ## Credits & Licence
 
@@ -120,4 +143,4 @@ Glowlane is **Source-Available**. You’re free to read the code, run a local co
 
 Outside those permissions, copying, hosting, mirrors, clones, redistribution and commercial use require prior written permission. See the [full licence](LICENSE).
 
-Map data © OpenStreetMap contributors. Third-party maps, artwork, audio and libraries retain their own licences. See [Credits](docs/CREDITS.md) for attribution and terms.
+Map data © OpenStreetMap contributors. Buildings and aerial photographs: HVBG Hessen. Street trees: Baumkataster Stadt Frankfurt am Main. Third-party maps, artwork, audio and libraries retain their own licences. See [Credits](docs/CREDITS.md) for attribution and terms.

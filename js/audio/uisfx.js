@@ -1,4 +1,5 @@
 import { SIM } from '../core/state.js';
+import { decode, unpackAudio } from './clips.js';
 
 export const UI_SFX_KINDS = [
   'hover',
@@ -30,7 +31,6 @@ const CHORDS = [
   [98.0, 146.83, 220.0],
 ];
 const SAMPLE_PACK = 'audio/ui.bin';
-const PACK_MAGIC = 0x49554c47;
 const SAMPLE_GAIN = {
   hover: 0.0175,
   toggle: 0.0375,
@@ -106,25 +106,6 @@ function noise() {
     data[i] = white * 0.55 + pink * 1.6;
   }
   return noiseBuffer;
-}
-
-function decode(ctx, bytes) {
-  return new Promise((resolve, reject) => {
-    const pending = ctx.decodeAudioData(bytes, resolve, reject);
-    if (pending && typeof pending.then === 'function') pending.then(resolve, reject);
-  });
-}
-
-function unpackAudio(raw) {
-  if (!(raw instanceof ArrayBuffer) || raw.byteLength < 8) return null;
-  const view = new DataView(raw);
-  if (view.getUint32(0, true) !== PACK_MAGIC) return null;
-  const headLen = view.getUint32(4, true);
-  if (8 + headLen > raw.byteLength) return null;
-  const text = new TextDecoder().decode(new Uint8Array(raw, 8, headLen));
-  const entries = JSON.parse(text);
-  const base = 8 + headLen;
-  return entries.map(([name, off, len]) => [name, raw.slice(base + off, base + off + len)]);
 }
 
 async function decodeClip(ctx, name, bytes) {

@@ -89,16 +89,22 @@ export function facades(m, rooms, panorama, walls, environment) {
   let base = materialColor.rgb;
   if (!shop) {
     const brick = m.map.fx === 'brick';
-    const offset = brick ? vec2(0, 1) : vec2(seed.greaterThan(0.74).select(1, 0), 0);
+    const offset = brick
+      ? vec2(0, 1)
+      : seed.greaterThan(0.88).select(vec2(1, 0), seed.greaterThan(0.18).select(vec2(1, 1), vec2(0, 0)));
     const wallUV = abs(fract(bay.mul(0.5)).mul(2).sub(1))
       .mul(0.49)
       .add(0.005)
       .add(offset.mul(0.5));
     const wall = texture(walls, wallUV).grad(dx.mul(0.49), dy.mul(0.49)).rgb;
+    const mean = texture(walls, offset.mul(0.5).add(0.25)).level(9).rgb;
     const masonry = edge(off.x, m.map.fx === 'shutter' ? 0.376 : 0.232, pixel.x).max(edge(off.y, 0.31, pixel.y));
     const footing = smoothstep(0, 2.2, positionWorld.y).mul(0.28).add(0.72);
     const farFade = smoothstep(200, 320, view.length()).oneMinus();
-    base = mix(base, wall, masonry.mul(brick ? 0.72 : 0.34).mul(farFade)).mul(footing);
+    const weight = masonry.mul(farFade);
+    base = (brick ? mix(base, wall, weight.mul(0.72)) : base.mul(mix(vec3(1), wall.div(mean), weight.mul(0.62)))).mul(
+      footing,
+    );
   }
   const air = smoothstep(140, 460, view.length()).mul(0.22).mul(light);
   const surface = mix(base.mul(mask.mul(0.82).oneMinus()), vec3(0.72, 0.8, 0.88), air);
@@ -116,6 +122,19 @@ export function facades(m, rooms, panorama, walls, environment) {
   m.needsUpdate = true;
 }
 
+export function towers(m, environment) {
+  const bay = uv().mul(2).floor();
+  const seed = attribute('envSeed', 'float');
+  const roll = fract(bay.add(seed.mul(91.7)).dot(vec2(127.1, 311.7)).sin().mul(43758.5453));
+  const night = uniform(environment.envWinOn.value).x;
+  const lit = roll.lessThan(night.mul(0.72)).select(roll.mul(1.6).add(0.2), 0);
+  m.emissiveNode = texture(m.userData.envWinMap)
+    .rgb.pow(2)
+    .mul(vec3(1, 0.86, 0.66))
+    .mul(lit);
+  m.needsUpdate = true;
+}
+
 export function plaster(m, walls) {
   const vertical = abs(normalWorld.y).oneMinus();
   const along = abs(normalWorld.x).greaterThan(abs(normalWorld.z)).select(positionWorld.z, positionWorld.x);
@@ -127,6 +146,18 @@ export function plaster(m, walls) {
   const stain = smoothstep(0, 1.8, positionWorld.y).mul(0.22).add(0.78);
   const finish = grain.mul(0.55).add(0.68).clamp(0.68, 1.06).mul(stain);
   m.colorNode = vec4(materialColor.rgb.mul(mix(1, finish, vertical)), materialColor.a);
+  m.needsUpdate = true;
+}
+
+export function cover(m, view, pavers, plain = false) {
+  const at = uniform(view.at.value);
+  const grass = materialColor.rgb;
+  const point = positionWorld.xz;
+  const green = texture(view.map, point.sub(at.xy).mul(at.z)).r;
+  const lawn = smoothstep(0.36, 0.58, green.add(grass.g.sub(0.12)));
+  const slab = dot(texture(pavers, point.mul(0.31)).rgb, vec3(0.3, 0.59, 0.11));
+  const age = plain ? 1 : texture(pavers, point.mul(0.017)).g.mul(0.8).add(0.72);
+  m.colorNode = vec4(mix(vec3(0.86, 0.84, 0.79).mul(slab).mul(age), grass, lawn), materialColor.a);
   m.needsUpdate = true;
 }
 
@@ -149,8 +180,9 @@ export function road(m, kind, image, environment, damage = null, pavers = null) 
   const stones = pavers && kind === 3 ? texture(pavers, st.mul(0.78)).rgb : grain;
   const color =
     kind === 3
-      ? mix(materialColor.rgb, stones.mul(0.64), 0.78)
+      ? mix(materialColor.rgb, vec3(0.93, 0.92, 0.89).mul(dot(stones, vec3(0.3, 0.59, 0.11)).mul(1.12)), 0.8)
       : materialColor.rgb
+          .mul(vec3(1.06, 1, 0.92))
           .mul(mix(1, wear, 0.64))
           .mul(variation)
           .mul(cracks);

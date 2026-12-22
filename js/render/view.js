@@ -1,14 +1,18 @@
 import { mirrorBatches } from './mirror-batches.js';
-import { surfacesReady } from './surfaces.js';
+import { surfaceSharpness, surfacesReady } from './surfaces.js';
 import { makeLaneGuide, makeReverseGuide } from './lane-guide.js';
 import { mirrorStrip } from './mirror-strip.js';
 import { turnGazeStep } from './turn-gaze.js';
-import { detectGraphicsTier, frameBudget, qualityPressure, trafficVisibility } from './visibility.js';
+import { detectGraphicsTier, frameBudget, qualityPressure, warmStandIns, trafficVisibility } from './visibility.js';
 import * as THREE from 'three';
 import { loadCrowd, warmCrowd } from './crowd.js';
 import { CLEAR_DAY, illuminanceToScene, skyOutput } from './light.js';
 import { TAU, mulberry32, smooth01 } from '../core/util.js';
 import { SIM } from '../core/state.js';
+import { makeSkyline } from './skyline.js';
+import { makeBirds } from './birds.js';
+import { streetLook } from './tone.js';
+import { frameLead, leadPose } from './motion.js';
 import { TR } from '../sim/traffic.js';
 import { W3, VR, buildWorld, updateSignals, vehInit, vehSync } from './world.js';
 import { sceneryBake, sceneryUpdate } from './scenery.js';
@@ -25,6 +29,7 @@ import {
   streamIdle,
   streamInit,
   streamUpdate,
+  warmTiles,
 } from './stream.js';
 import { mapRoads } from './stream-mesh.js';
 import { buildCockpit, dashDraw } from './cockpit.js';
@@ -72,12 +77,13 @@ async function createRenderer() {
     const target = canvas.cloneNode(false);
     let gpu;
     try {
-      const [{ WebGPURenderer }, env, trees, surfaces, cockpitNodes] = await Promise.all([
+      const [{ WebGPURenderer }, env, trees, surfaces, cockpitNodes, tone] = await Promise.all([
         import('three/webgpu'),
         import('./gpu-env.js'),
         import('./gpu-trees.js'),
         import('./gpu-surfaces.js'),
         import('./gpu-cockpit.js'),
+        import('./gpu-tone.js'),
       ]);
       gpu = new WebGPURenderer({
         canvas: target,
@@ -88,6 +94,7 @@ async function createRenderer() {
       await gpu.init();
       if (!gpu.backend.isWebGPUBackend) throw new Error('No WebGPU device');
       gpu.gpuEnv = env;
+      gpu.gpuTone = tone.streetTone;
       gpu.gpuSurfaces = { ...surfaces };
       gpu.capabilities = gpu.backend.capabilities;
       gpu.cockpitNodes = cockpitNodes;
@@ -119,6 +126,7 @@ export async function init3D() {
   lowEnd = pickTier(gpuName(renderer)) === 'low';
   renderer.userData = { ...(renderer.userData || {}), lowEnd };
   if (lowEnd) {
+    surfaceSharpness(2);
     STREAM_RANGE.detail = 250;
     STREAM_RANGE.build = 340;
     STREAM_RANGE.drop = 480;
@@ -126,6 +134,9 @@ export async function init3D() {
     STREAM_RANGE.far = 920;
     STREAM_RANGE.farBuild = 980;
     STREAM_RANGE.farDrop = 1120;
+    STREAM_RANGE.statics = 340;
+    STREAM_RANGE.staticsDrop = 480;
+    STREAM_RANGE.poles = 220;
   }
   const maxDpr = lowEnd ? 1 : 1.5;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
@@ -136,7 +147,7 @@ export async function init3D() {
   const look = (SIM.look = (location.search.match(/look=(\w+)/) || [])[1] || 'v2');
   const v2 = look !== 'v1';
   if (v2) {
-    renderer.toneMapping = THREE.AgXToneMapping;
+    streetLook(renderer);
     renderer.toneMappingExposure = CLEAR_DAY.exp;
   }
   scene = new THREE.Scene();
@@ -228,8 +239,15 @@ export async function init3D() {
     hm.userData.keep = true;
     SIM.sky.add(hm);
   }
+  if (MAP.info?.city) {
+    SIM.sky.children[0].scale.y = 0.55;
+    SIM.skyline = makeSkyline(realTown().geo);
+    SIM.sky.add(SIM.skyline.mesh);
+  }
   SIM.sky.renderOrder = 1;
   scene.add(SIM.sky);
+  SIM.birds = makeBirds();
+  scene.add(SIM.birds.mesh);
   if (!v2) {
     const cc = document.createElement('canvas');
     cc.width = cc.height = 256;
@@ -264,7 +282,7 @@ export async function init3D() {
   }
   buildWorld(scene);
   vehInit(scene, envCityPatch, false, renderer.gpuEnv);
-  if (MAP.info?.city) crowdReady = loadCrowd(scene, envCityPatch);
+  if (MAP.info?.city) crowdReady = loadCrowd(scene, envCityPatch, false, lowEnd ? 24 : Infinity);
   carGroup = new THREE.Group();
   scene.add(carGroup);
   cockpit = buildCockpit(carGroup, renderer);
@@ -294,7 +312,7 @@ export async function init3D() {
           m.toneMapped = false;
     });
   }
-  camera = new THREE.PerspectiveCamera(62, 1, 0.07, lowEnd ? 1050 : 1500);
+  camera = new THREE.PerspectiveCamera(62, 1, 0.07, 1500);
   camera.rotation.order = 'YXZ';
   camera.layers.enable(1);
   carGroup.add(camera);
@@ -352,7 +370,7 @@ function cityStream() {
     skipRoads: true,
     worldLamps: W3.lamps || [],
     poles: W3.cityPoles,
-    look: LOOKS[MAP.style] || LOOKS.vorstadt,
+    look: { ...(LOOKS[MAP.style] || LOOKS.vorstadt), walls: null, roofs: null },
     patch: envCityPatch,
     setLamps: envStreamLamps,
   });
@@ -375,24 +393,27 @@ export async function cityReady(limit = 90000, near = false) {
   return false;
 }
 function placePlayer() {
-  const ox = P.x - Math.cos(P.h) * CAR.cRear;
-  const oz = P.z - Math.sin(P.h) * CAR.cRear;
+  const { x, z, h } = leadPose(P, frameLead());
+  const c = Math.cos(h);
+  const s = Math.sin(h);
+  const ox = x - c * CAR.cRear;
+  const oz = z - s * CAR.cRear;
   let y = 0;
   let pitch = 0;
   const profiles = roadProfiles(MAP);
   if (profiles) {
     const loc = P.loc || locate(P.x, P.z, P.level || 0, P.e, P.h);
     let ground = null;
-    if (P.jx?.node) ground = (x, z) => junctionHeight(P.jx.node.arms, profiles, x, z);
+    if (P.jx?.node) ground = (gx, gz) => junctionHeight(P.jx.node.arms, profiles, gx, gz);
     else if (loc && loc.dist <= loc.e.hw + loc.e.sw + 3 && profiles.has(loc.e))
-      ground = (x, z) => heightAt(profiles.get(loc.e), loc.e.poly.project(x, z).s);
+      ground = (gx, gz) => heightAt(profiles.get(loc.e), loc.e.poly.project(gx, gz).s);
     if (ground) {
       y = ground(ox, oz);
-      if (y) pitch = Math.atan2(ground(ox + Math.cos(P.h) * 2.6, oz + Math.sin(P.h) * 2.6) - y, 2.6);
+      if (y) pitch = Math.atan2(ground(ox + c * 2.6, oz + s * 2.6) - y, 2.6);
     }
   }
   carGroup.position.set(ox, y, oz);
-  carGroup.rotation.set(0, -P.h, pitch);
+  carGroup.rotation.set(0, -h, pitch);
 }
 function cameraAt() {
   placePlayer();
@@ -420,9 +441,17 @@ export async function warmUp(onStep) {
   if (native) {
     await Promise.all([tiles, surfacesReady()]);
     onStep(1, 3);
-    await renderer.compileAsync(scene, camera);
-    onStep(2, 3);
-    SIM.sun.shadow.needsUpdate = true;
+    const cool = SIM.cityStream ? warmTiles(camera.getWorldPosition(CAMERA_AT)) : null;
+    const clear = warmStandIns(scene);
+    try {
+      await renderer.compileAsync(scene, camera);
+      onStep(2, 3);
+      SIM.sun.shadow.needsUpdate = true;
+      warmCrowd(() => render(SIM.state === 'street'));
+    } finally {
+      clear();
+      cool?.();
+    }
     render(SIM.state === 'street');
     onStep(3, 3);
     return;
@@ -542,6 +571,8 @@ function driverCamera(now) {
 function centreOn(fx, fz) {
   sceneryUpdate(fx, fz);
   SIM.sky.position.set(fx, 0, fz);
+  SIM.skyline?.at(fx, fz);
+  SIM.birds.update(fx, fz, TR.time + frameLead(), !SIM.env?.dark && !SIM.env?.rain);
   {
     const so = SIM.sunOff || (SIM.sunOff = new THREE.Vector3(-100, 124, 70));
     if (!SIM.sunSnap || !SIM.sunSnap.o.equals(so))
@@ -573,7 +604,7 @@ function shadowDue() {
 }
 const SIGNAL_MARGIN = 200;
 const CAMERA_AT = new THREE.Vector3();
-const resolution = frameBudget(0.65);
+const resolution = frameBudget();
 const pressure = qualityPressure();
 const trafficView = trafficVisibility();
 export function render(street = false) {
@@ -581,7 +612,7 @@ export function render(street = false) {
     const nowBudget = performance.now();
     const ratio = renderer.getPixelRatio();
     const cap = Math.min(window.devicePixelRatio || 1, lowEnd ? 1 : 1.5);
-    const next = resolution(nowBudget, ratio, cap);
+    const next = resolution(nowBudget, ratio, cap, lowEnd ? 0.65 : 0.75);
     if (next !== ratio) renderer.setPixelRatio(next);
     pressureLevel = pressure(nowBudget);
   }
@@ -596,10 +627,10 @@ export function render(street = false) {
   }
   if (STREAM.on) streamUpdate(camera, 0);
   if (!attract && SIM.frame % 3 === 0) dashDraw(cockpit.dash, (TR.time * 1.5) % 1 < 0.5);
-  const signalReach = MAP.info?.city ? 520 : camera.far + SIGNAL_MARGIN;
+  const signalReach = MAP.info?.city ? (lowEnd ? 300 : 420) : camera.far + SIGNAL_MARGIN;
   updateSignals(TR.time, camera.getWorldPosition(CAMERA_AT), signalReach);
   const visible = MAP.info?.city && (!attract || street) ? trafficView(camera, street ? null : cockpit.mirrors) : null;
-  vehSync(TR.time, street ? camera.position : P, visible, attract && !street ? attractCar() : null);
+  vehSync(TR.time, street ? camera.position : P, visible, attract && !street ? attractCar() : null, frameLead());
   envFrame();
   carGroup.visible = !attract;
   laneGuide(!attract);

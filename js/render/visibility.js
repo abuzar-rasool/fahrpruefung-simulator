@@ -1,4 +1,4 @@
-import { Frustum, Matrix4, Sphere, Vector3 } from 'three';
+import { Color, Frustum, InstancedMesh, Matrix4, Mesh, Sphere, Vector3 } from 'three';
 
 const sphere = new Sphere();
 const transform = new Matrix4();
@@ -102,32 +102,64 @@ export function detectGraphicsTier({ opt = 'auto', cores = 8, memory = 8, render
   return 'standard';
 }
 
-export function frameBudget(minRatio = 0.85) {
+const WORTHWHILE = 0.93;
+const RETRY = { first: 20000, most: 160000 };
+export function frameBudget() {
   let start = 0;
   let frames = 0;
   let pressure = 0;
   let previous = 0;
-  return (now, ratio, max) => {
+  let trial = null;
+  let blockedUntil = 0;
+  let patience = RETRY.first;
+  let raised = null;
+  let ceiling = Infinity;
+  let ceilingUntil = 0;
+  let climbPause = RETRY.first;
+  return (now, ratio, max, minRatio = 0.85) => {
     const gap = now - previous;
     previous = now;
     if (!start || gap > 350 || now - start > 2500) {
       pressure = 0;
       start = now;
       frames = 0;
-      return ratio;
+      const from = trial?.from ?? ratio;
+      trial = null;
+      return Math.min(max, from);
     }
     frames++;
     if (now - start < 1200) return ratio;
     const ms = (now - start) / frames;
     frames = 0;
     start = now;
+    if (trial) {
+      const { from, before } = trial;
+      if (ms > 22 && ratio > minRatio) return minRatio;
+      trial = null;
+      if (ms > 22 && ms > before * WORTHWHILE) {
+        pressure = 0;
+        blockedUntil = now + patience;
+        patience = Math.min(RETRY.most, patience * 2);
+        return Math.min(max, from);
+      }
+    }
     pressure = ms > 22 ? Math.max(1, pressure + 1) : ms < 17.5 ? Math.min(-1, pressure - 1) : 0;
-    if (pressure >= 2 && ratio > minRatio) {
+    if (pressure >= 2 && ratio > minRatio && now >= blockedUntil) {
       pressure = 0;
+      if (raised && now - raised.at < 12000) {
+        ceiling = raised.from;
+        ceilingUntil = now + climbPause;
+        climbPause = Math.min(RETRY.most, climbPause * 2);
+        raised = null;
+        return Math.max(minRatio, Math.min(ratio, ceiling));
+      }
+      trial = { from: ratio, before: ms };
       return Math.max(minRatio, ratio - 0.2);
     }
-    if (pressure <= -8 && ratio < max) {
+    if (now >= ceilingUntil) ceiling = Infinity;
+    if (pressure <= -8 && ratio < Math.min(max, ceiling)) {
       pressure = 0;
+      raised = { from: ratio, at: now };
       return Math.min(max, ratio + 0.1);
     }
     return ratio;
@@ -163,6 +195,44 @@ export function qualityPressure() {
       level--;
     }
     return level;
+  };
+}
+
+function standIn(mesh) {
+  let twin;
+  if (mesh.isInstancedMesh) {
+    twin = new InstancedMesh(mesh.geometry, mesh.material, mesh.instanceMatrix.count);
+    if (mesh.instanceColor) twin.setColorAt(0, new Color(1, 1, 1));
+    twin.setMatrixAt(0, new Matrix4().makeScale(0, 0, 0));
+    twin.count = 1;
+  } else {
+    twin = new Mesh(mesh.geometry, mesh.material);
+    twin.scale.setScalar(0);
+  }
+  twin.name = 'warm';
+  twin.castShadow = mesh.castShadow;
+  twin.receiveShadow = mesh.receiveShadow;
+  twin.renderOrder = mesh.renderOrder;
+  twin.layers.mask = mesh.layers.mask;
+  twin.frustumCulled = false;
+  return twin;
+}
+
+export function warmStandIns(scene) {
+  const kinds = new Map();
+  scene.traverse((mesh) => {
+    if (!mesh.isMesh || Array.isArray(mesh.material) || mesh.isSkinnedMesh || mesh.morphTargetInfluences?.length)
+      return;
+    const size = mesh.isInstancedMesh ? mesh.instanceMatrix.count : 0;
+    const kind = `${mesh.material.uuid}|${size}|${!!mesh.instanceColor}|${Object.keys(mesh.geometry.attributes)}`;
+    if (!kinds.has(kind)) kinds.set(kind, mesh);
+  });
+  const twins = [...kinds.values()].map(standIn);
+  if (twins.length) scene.add(...twins);
+  for (const twin of twins) twin.updateMatrixWorld(true);
+  return () => {
+    scene.remove(...twins);
+    for (const twin of twins) if (twin.isInstancedMesh) twin.dispose();
   };
 }
 

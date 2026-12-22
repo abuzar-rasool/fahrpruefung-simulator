@@ -21,7 +21,7 @@ The following additional assets are bundled locally.
 - Shop locations, names and categories in the Offenbach tile index are derived from
   [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL 1.0.
   Facade assignment is estimated. Interiors, colours, signage and decoration are illustrative.
-- Shop interiors, apartment windows, road surfaces, walls, fabrics and leaf textures were generated with ImageGen. See the [generation prompts](research/generated-textures.md).
+- Shop interiors, apartment windows, road surfaces, walls, fabrics and leaf textures were generated with ImageGen.
 
 ## Code (loaded by the page)
 
@@ -50,6 +50,24 @@ aerial photographs (also dl-de/zero-2.0); the outdated 2020 hall at the Hanau si
 tree rows, fences, walls and hedges) comes from OpenStreetMap (© OpenStreetMap contributors, ODbL) and stays under the
 ODbL.
 
+## Lawns, paved ground and street trees of the cities (`public/towns/*/v1/cover.bin`)
+
+Digitale Orthophotos DOP20 (colour infrared): HVBG Hessen, dl-de/zero-2.0, bearbeitet.
+`tools/build_ground_cover.js` reads the aerial photographs from the map service of the Hessische Verwaltung für
+Bodenmanagement und Geoinformation, compares the near-infrared and red channels to tell living plants from paving, and
+keeps one green or paved cell per 2.5 m near the streets. No aerial photograph is in the repository or in the game.
+
+Species, height and crown width of Frankfurt's street trees come from the
+[Baumkataster Stadt Frankfurt am Main](https://offenedaten.frankfurt.de/dcat/dataset/de-he-frankfurtam-baumkataster_op.html),
+dl-de/by-2-0 (https://www.govdata.de/dl-de/by-2-0), bearbeitet: matched to the trees already in the city data and grouped
+into the tree shapes of the game.
+
+## Frankfurt skyline (`js/data/skyline.js`)
+
+`tools/build_skyline.js` takes the position, size and height of every building part of at least 70 m from the LoD2 tiles
+of the shipped cities (HVBG Hessen, dl-de/zero-2.0, bearbeitet). The Europaturm and the European Central Bank stand
+outside those tiles; their position and height are entered by hand as plain facts.
+
 ## Real traffic signs of Offenbach (`public/towns/offenbach/v1/graph.json`, key `msigns`)
 
 Verkehrszeichen: Mapillary, CC BY-SA 4.0. The places, types and facing directions of the real traffic signs in the
@@ -63,9 +81,9 @@ to the OpenStreetMap and LoD2 credits.
 
 ## Town sounds
 
-The simulator synthesizes the church bells, tram, bus and birds locally with Web Audio. The waveforms in
-`js/audio/city-clips.js` are original project code and share its licensing status. There are no voices outside shops
-or at the school.
+When the recordings below cannot load, the simulator synthesizes the church bells, tram, bus and birds locally with Web
+Audio. Those waveforms in `js/audio/city-clips.js` are original project code and share its licensing status. There are
+no voices outside shops or at the school.
 
 ## Audio generated with ElevenLabs (`public/audio/ui.bin`)
 
@@ -104,6 +122,28 @@ Licence facts as checked on 6 December 2026 (terms "Last updated: 09 October 202
 | `back.m4a` | 115 ms | derived from the `select` recording | | | pitched down 3 semitones, 3.5 kHz low-pass, 50 ms fade-out; mono 80 kbps |
 | `toggle.m4a` | 75 ms | `eleven_text_to_sound_v3` | 0.5 s, influence 0.8 | Small precise rocker switch click in a premium car interior, crisp dry tick with a tiny mechanical detent, no beep, no music | the click only, 35 ms fade-out; mono 80 kbps |
 | `hover.m4a` | 35 ms | derived from the `toggle` recording | | | 1.8 kHz high-pass, 20 ms fade-out; mono 80 kbps |
+
+## Driving and town sounds generated with ElevenLabs (`public/audio/drive.bin`)
+
+Generated in December 2026 with the ElevenLabs model `eleven_text_to_sound_v3` (mp3_44100_128), under the same terms as
+the menu sounds above. `tools/build_drive_audio.js` cuts each recording, joins loops with an equal-power crossfade
+(0.8 s, horn 0.15 s), adds 0.25 s of wrap-around padding on both ends of a loop, brings loops to -20 dBFS RMS and single
+sounds to a peak of -1.5 dBFS, encodes mono AAC-LC at 56 kbps (afconvert) and packs them. The playback levels are in
+`js/audio/sound.js` and `js/audio/city.js`. Every kind except rain and town ambience has a synthetic fallback. Under
+Glowlane's [LICENSE](../LICENSE), this bundled game audio may not be extracted, copied, or redistributed outside Glowlane.
+
+| Clip | Length used | Influence | Prompt |
+|---|---|---|---|
+| `road` | 7 s loop | 0.6 | Steady constant interior sound of a modern compact car rolling at 50 km/h on smooth dry city asphalt, soft low tyre roll noise heard inside the closed cabin, no engine, no wind, no voices, no music, no events, continuous even loop |
+| `wet` | 6 s loop | 0.6 | Steady constant car tyres rolling on a wet asphalt street at city speed, continuous soft water hiss and spray, no engine, no thunder, no voices, no passing cars, even loop |
+| `rain` | 8 s loop | 0.6 | Steady light rain falling on a car roof and windscreen heard from inside a parked car, soft dense patter, calm, no thunder, no wipers, no voices, no music, even loop |
+| `wind` | 7 s loop | 0.6 | Steady constant soft wind noise around a modern car at motorway speed heard from inside the closed quiet cabin, smooth airy rush, no engine, no gusts, no voices, no whistle, even loop |
+| `city` | 12 s loop | 0.5 | Quiet daytime ambience of a European residential city street, distant soft traffic hum, faint far away footsteps, calm, no voices close by, no horns, no sirens, no music, no birds, even background loop |
+| `bus` | 4 s loop | 0.6 | Modern city bus diesel engine idling at a bus stop heard from the street, low steady rumble, constant, no doors, no beeps, no voices, even loop |
+| `tram` | 5 s loop | 0.6 | Electric commuter train passing steadily on rails, smooth electric motor hum and rolling steel wheels, constant level, no horn, no brakes, no voices, even loop |
+| `horn` | 0.7 s loop | 0.7 | Modern compact car horn held steadily, dual tone, constant level, dry, no traffic, no voices |
+| `birds` | 5.2 s | 0.6 | Two sparrows and a blackbird chirping gently in a street tree, close and clear, calm morning, no traffic, no voices, no music |
+| `church` | 4.6 s | 0.65 | One single strike of a medium bronze church tower bell in a German town, long natural decay, distant and warm, no other bells, no birds, no voices |
 
 ## Examiner voice (`public/audio/*.m4a`)
 

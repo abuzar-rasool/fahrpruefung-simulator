@@ -1,5 +1,6 @@
 import { Poly, TAU, hyp, mulberry32 } from '../core/util.js';
 import { GROUND } from '../core/tiles.js';
+import { measuredTree, treeKey } from '../core/cover.js';
 import { cutGroundAreas, tunnelCuts } from './tunnel-ground.js';
 import { groundAreas, groundLines, wallSeed } from './lod2mesh.js';
 import { commercialFronts, realFronts } from './fronts.js';
@@ -10,7 +11,7 @@ export const DOOR_COLOURS = [0x5a3d2b, 0x2f4a3a, 0x7a2a22, 0x2d3b55, 0xe9e6df];
 export const BIN_COLOURS = [0x3a3d40, 0x3a3d40, 0x2c5fa8, 0x6b4a2e, 0xe8c516];
 export const BALCONY_COLOURS = [0xe9e5dc, 0xc9d6dc, 0xd7c3a0, 0xb8c7b0, 0xf0f0ec, 0xc96f4a, 0x8aa1b5];
 export const PROP_FIELDS = 8;
-export const TREE_FIELDS = 8;
+export const TREE_FIELDS = 9;
 
 export function clipPolygon(pts, x0, z0, x1, z1) {
   let poly = pts;
@@ -283,28 +284,23 @@ export function tileDetail(job) {
   const blocked = (x, z, r) =>
     nearRoad(x, z, r) || footprints.some((f) => hyp(f.x - x, f.z - z) < Math.hypot(f.hw, f.hd) * 0.8 + r);
   const sp2v = (sp) => (sp === 6 ? 6 : sp >= 7 ? 7 + Math.floor(R2() * 2) : sp * 2 + Math.floor(R2() * 2));
-  const tree = (x, z, k, sp) => {
-    const v = sp2v(sp);
+  const tree = (x, z, k, v, width = 0) => {
     const conifer = v >= 7;
-    trees.push(
-      x,
-      z,
-      k || rr(0.8, 1.35),
-      v,
-      R2() * TAU,
-      (conifer ? 0.3 : 0.23) + rr(-0.03, 0.04),
-      rr(0.12, 0.32),
-      rr(0.78, 0.98),
-    );
+    trees.push(x, z, k, v, R2() * TAU, (conifer ? 0.3 : 0.23) + rr(-0.03, 0.04), rr(0.12, 0.32), rr(0.78, 0.98), width);
   };
   const street = trees.splice(0);
-  for (let k = 0; k < street.length; k += 4) tree(street[k], street[k + 1], street[k + 2], street[k + 3]);
+  for (let k = 0; k < street.length; k += 4) tree(street[k], street[k + 1], street[k + 2], sp2v(street[k + 3]));
   for (let k = 0; k + 1 < ground.trees.length; k += 2) {
     const x = ground.trees[k];
     const z = ground.trees[k + 1];
-    if (!blocked(x, z, TREE_GAP)) tree(x, z, 0.85 + rr(-0.1, 0.25), Math.floor(R2() * 4));
+    if (blocked(x, z, TREE_GAP)) continue;
+    const known = job.species?.[treeKey(x, z)];
+    if (known) {
+      const real = measuredTree(...known, R2() < 0.5);
+      tree(x, z, real.k, real.v, real.width);
+    } else tree(x, z, 0.85 + rr(-0.1, 0.25), sp2v(Math.floor(R2() * 3)));
   }
-  for (const t of gardenTrees) if (inTile(t.x, t.z)) tree(t.x, t.z, t.k, t.sp);
+  for (const t of gardenTrees) if (inTile(t.x, t.z)) tree(t.x, t.z, t.k, sp2v(t.sp));
   for (const flat of ground.wood) {
     const poly = pairs(flat);
     const xs = poly.map((q) => q[0]);
@@ -314,7 +310,12 @@ export function tileDetail(job) {
         const jx = x + (wallSeed({ x, z }, 1, 2) - 0.5) * 6;
         const jz = z + (wallSeed({ x, z }, 2, 1) - 0.5) * 6;
         if (!inPolygon(jx, jz, poly) || !nearRoad(jx, jz, 60) || blocked(jx, jz, 1.5)) continue;
-        tree(jx, jz, 0.7 + wallSeed({ x, z }, 3, 3) * 0.4, [7, 7, 1, 0, 2][Math.floor(wallSeed({ x, z }, 4, 4) * 5)]);
+        tree(
+          jx,
+          jz,
+          0.7 + wallSeed({ x, z }, 3, 3) * 0.4,
+          sp2v([7, 7, 1, 0, 2][Math.floor(wallSeed({ x, z }, 4, 4) * 5)]),
+        );
       }
   }
   for (const flat of ground.green) {
@@ -326,7 +327,7 @@ export function tileDetail(job) {
         const jx = x + (wallSeed({ x, z }, 5, 2) - 0.5) * 12;
         const jz = z + (wallSeed({ x, z }, 6, 1) - 0.5) * 12;
         if (wallSeed({ x, z }, 7, 7) < 0.45 || !inPolygon(jx, jz, poly) || blocked(jx, jz, 2.5)) continue;
-        tree(jx, jz, 0.8 + wallSeed({ x, z }, 8, 3) * 0.5, Math.floor(wallSeed({ x, z }, 9, 4) * 4));
+        tree(jx, jz, 0.8 + wallSeed({ x, z }, 8, 3) * 0.5, sp2v(Math.floor(wallSeed({ x, z }, 9, 4) * 4)));
       }
   }
   const packed = {};

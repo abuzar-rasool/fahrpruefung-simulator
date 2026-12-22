@@ -134,12 +134,12 @@ export function glazing(materials, gpu = null, plain = null) {
           vec2 bayUV = vMapUv*2.;
           vec2 wallDx=dFdx(bayUV)*.49, wallDy=dFdy(bayUV)*.49;
           vec2 offset = abs(fract(bayUV)-vec2(.5,.52));
-          if(hasWalls>0. && (offset.x>${finish === 'shutter' ? '.376' : '.232'} || offset.y>.30)){
-            vec2 section = ${finish === 'brick' ? 'vec2(0.,1.)' : 'vEnvSeed<.45?vec2(1.,1.):vec2(step(.74,vEnvSeed),0.)'};
+          if(hasWalls>0. && length(vViewPosition)<320. && (offset.x>${finish === 'shutter' ? '.376' : '.232'} || offset.y>.30)){
+            vec2 section = ${finish === 'brick' ? 'vec2(0.,1.)' : 'vEnvSeed>.88?vec2(1.,0.):vEnvSeed>.18?vec2(1.,1.):vec2(0.)'};
             vec2 wallUV = (section + .01 + .98*abs(fract(bayUV*.5)*2.-1.))*.5;
             vec3 stone = textureGrad(walls,wallUV,wallDx,wallDy).rgb;
-            float weight = ${finish === 'brick' ? '.89' : 'vEnvSeed<.45?.43:.76'};
-            diffuseColor.rgb = mix(diffuseColor.rgb, diffuse*stone,weight);
+            ${finish === 'brick' ? '' : 'stone /= textureLod(walls, section*.5+.25, 9.).rgb;'}
+            diffuseColor.rgb = mix(diffuseColor.rgb, diffuse*stone, ${finish === 'brick' ? '.89' : '.62'});
           }
         `,
           );
@@ -220,6 +220,11 @@ export function surfacesReady() {
   return Promise.all(pendingPhotos);
 }
 
+let sharpness = 8;
+export function surfaceSharpness(level) {
+  sharpness = level;
+}
+
 function photo(url, repeat = false) {
   const map = { value: null };
   const enabled = { value: 0 };
@@ -227,7 +232,7 @@ function photo(url, repeat = false) {
     .loadAsync(url)
     .then((tex) => {
       tex.colorSpace = THREE.SRGBColorSpace;
-      tex.anisotropy = 8;
+      tex.anisotropy = sharpness;
       if (repeat) tex.wrapS = THREE.RepeatWrapping;
       map.value = tex;
       enabled.value = 1;
@@ -238,15 +243,22 @@ function photo(url, repeat = false) {
   return { map, enabled, ready };
 }
 
+let sharedPavers = null;
+export function paverPhoto() {
+  if (sharedPavers) return sharedPavers;
+  sharedPavers = photo(new URL('../../assets/textures/pavers_gehweg_albedo.webp', import.meta.url).href, true);
+  sharedPavers.ready.then(() => {
+    if (sharedPavers.map.value) sharedPavers.map.value.wrapT = THREE.RepeatWrapping;
+  });
+  return sharedPavers;
+}
+
 export function roadFinish(gpu = null) {
   const image = photo(new URL('../../assets/textures/roads.webp', import.meta.url).href);
   const damage = photo(new URL('../../assets/textures/asphalt_damage_mask.webp', import.meta.url).href, true);
-  const pavers = photo(new URL('../../assets/textures/pavers_gehweg_albedo.webp', import.meta.url).href, true);
+  const pavers = paverPhoto();
   damage.ready.then(() => {
     if (damage.map.value) damage.map.value.wrapT = THREE.RepeatWrapping;
-  });
-  pavers.ready.then(() => {
-    if (pavers.map.value) pavers.map.value.wrapT = THREE.RepeatWrapping;
   });
   return (m, kind) => {
     if (gpu) {
@@ -285,7 +297,7 @@ export function roadFinish(gpu = null) {
             vec3 stones = paverReady > 0.
               ? texture2D(paverMap, vMapUv * .78).rgb
               : textureGrad(paving, (tile + vec2(1., 0.)) * .5, dx, dy).rgb;
-            diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * stones * 1.42, .88);
+            diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * vec3(.97, .96, .93) * dot(stones, vec3(.3, .59, .11)) * 2.3, .88);
           `
               : `
             float grain = textureGrad(paving, (tile + vec2(${['0.,1.', '1.,1.', '0.,0.'][kind]})) * .5, dx, dy).g;
@@ -293,7 +305,7 @@ export function roadFinish(gpu = null) {
             float aged = smoothstep(.45, .72, texture2D(map, vMapUv * .053, 3.5).g);
             float cracks = damageReady > 0. ? texture2D(damageMap, vMapUv * .19).g : 0.7;
             float patchTone = mix(1.0, clamp(0.68 + cracks * 0.52, 0.62, 1.18), aged * 0.65);
-            diffuseColor.rgb *= mix(1., wear, .66) * patchTone;
+            diffuseColor.rgb *= mix(1., wear, .66) * patchTone * vec3(1.05, 1., .93);
           `
           }
         }

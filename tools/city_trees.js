@@ -80,3 +80,37 @@ export async function loadFrankfurtTrees(cacheDir, to, inside, existing = [], of
   }
   return added;
 }
+
+const CONIFERS = /^(picea|abies|pinus|taxus|larix|pseudotsuga|cedrus|thuja|chamaecyparis|tsuga|metasequoia|sequoia)/i;
+const SPECIES = [
+  [/^betula/i, 2],
+  [/^(aesculus|castanea|platanus|acer|juglans|catalpa)/i, 4],
+  [/(fastigiata|columnaris|pyramidalis|populus nigra|erecta)/i, 6],
+];
+
+export function treeKind(name) {
+  if (CONIFERS.test(name)) return 7;
+  const hit = SPECIES.toReversed().find(([re]) => re.test(name));
+  return hit ? hit[1] : 0;
+}
+
+export function readTreeSpecies(file, to) {
+  const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);
+  const header = lines[0].split(';').map((s) => s.trim());
+  const col = (re) => header.findIndex((h) => re.test(h));
+  const [north, east, name, crown, height] = [/hochwert/i, /rechtswert/i, /lateinisch/i, /kronen/i, /baumh/i].map(col);
+  const out = new Map();
+  for (const line of lines.slice(1)) {
+    const cols = line.split(';');
+    const [y, x] = [parseNum(cols[north]), parseNum(cols[east])];
+    if (!(x >= 400000) || !(y >= 5500000)) continue;
+    const ll = utmToLatLon(x, y, 32);
+    const p = to(ll.lat, ll.lon);
+    out.set(Math.round(p.x * 10) + ',' + Math.round(p.z * 10), {
+      kind: treeKind(cols[name] || ''),
+      height: Math.round(Math.min(35, Math.max(3, parseNum(cols[height]) || 9)) * 10),
+      crown: Math.round(Math.min(22, Math.max(1.5, parseNum(cols[crown]) || 6)) * 10),
+    });
+  }
+  return out;
+}

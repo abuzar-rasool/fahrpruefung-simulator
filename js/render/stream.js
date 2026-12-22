@@ -1,9 +1,10 @@
 import { fixedFrustum, staticInstanceCells, instanceSource, showProps } from './visibility.js';
 import * as THREE from 'three';
-import { ENV_TEX, blendFacade, finishMasonry, glazing, grainAtStreetLevel } from './surfaces.js';
+import { ENV_TEX, blendFacade, finishMasonry, glazing, grainAtStreetLevel, paverPhoto } from './surfaces.js';
+import { coverGround, loadCover } from './ground-cover.js';
 import { cityGround, tunnelCuts } from './tunnel-ground.js';
 import { bridgeInstances } from './bridges.js';
-import { GLOW_KINDS } from './lod2mesh.js';
+import { GLOW_KINDS, LOD2_KINDS } from './lod2mesh.js';
 import { ROAD_COLOURS, STREAM_TILE, graphRoads, roadIndex, signalHeads } from './stream-mesh.js';
 import { PROP_FIELDS, TREE_FIELDS } from './stream-detail.js';
 import { LAMP_HEADS, propMaterials, propsLoad } from './props.js';
@@ -11,9 +12,11 @@ import { WIND, makeTrees, treeMaterials, treesBake, treesBuild, treesUpdate } fr
 import {
   asphaltTexture,
   claddingTile,
+  curtainWallTile,
   displayWindows,
   grassTexture,
   hedgeTexture,
+  officeGlowTile,
   pavingTexture,
   roadPaintTexture,
   roofTile,
@@ -41,6 +44,7 @@ export const STREAM_RANGE = {
   farBuild: 1350,
   farDrop: 1500,
   signals: 400,
+  poles: 340,
 };
 
 export const STREAM = {
@@ -72,6 +76,7 @@ export const STREAM = {
     bakeMs: 0,
   },
   opts: null,
+  cover: null,
   statics: new Map(),
 };
 
@@ -89,9 +94,23 @@ function lambert(o) {
   return new THREE.MeshLambertMaterial(Object.assign({ side: THREE.DoubleSide }, o || {}));
 }
 
-function pbr(o) {
+function pbr(options, simple = false) {
+  const {
+    normalMap = null,
+    normalScale = null,
+    roughness = 0.86,
+    metalness = 0,
+    envMapIntensity = 0.3,
+    ...o
+  } = options;
+  if (simple) return lambert(o);
   return new THREE.MeshStandardMaterial(
-    Object.assign({ side: THREE.DoubleSide, roughness: 0.86, metalness: 0, envMapIntensity: 0.3 }, o || {}),
+    Object.assign(
+      { side: THREE.DoubleSide },
+      { roughness, metalness, envMapIntensity },
+      normalMap && { normalMap, normalScale },
+      o,
+    ),
   );
 }
 
@@ -104,12 +123,14 @@ function loadNormal(href, repeat = 2) {
 }
 
 function materials(opts, detailed) {
+  const simple = !!opts.renderer?.userData?.lowEnd;
   const tex = {
     win: windowTile('plain'),
     winS: windowTile('shutter'),
     brick: windowTile('brick'),
     shop: shopTile(),
     roof: roofTile(),
+    glass: curtainWallTile(),
   };
   if (detailed) {
     for (const k of ['win', 'winS', 'brick']) finishMasonry(tex[k], k === 'brick');
@@ -119,19 +140,22 @@ function materials(opts, detailed) {
     winS: windowGlowTile('shutter'),
     brick: windowGlowTile('brick'),
     shop: shopGlowTile(),
+    glass: officeGlowTile(),
   };
   if (detailed) {
     tex.shop = displayWindows(tex.shop, false);
     glow.shop = displayWindows(glow.shop, true);
   }
-  const plasterNorm = detailed
-    ? loadNormal(new URL('../../assets/textures/plaster_render_normal.webp', import.meta.url).href, 2)
-    : null;
-  const roofNorm = detailed
-    ? loadNormal(new URL('../../assets/textures/roof_slate_normal.webp', import.meta.url).href, 1.5)
-    : null;
+  const plasterNorm =
+    detailed && !simple
+      ? loadNormal(new URL('../../assets/textures/plaster_render_normal.webp', import.meta.url).href, 2)
+      : null;
+  const roofNorm =
+    detailed && !simple
+      ? loadNormal(new URL('../../assets/textures/roof_slate_normal.webp', import.meta.url).href, 1.5)
+      : null;
   const mats = {};
-  for (const k of ['win', 'winS', 'brick', 'shop', 'roof']) {
+  for (const k of ['win', 'winS', 'brick', 'shop', 'roof', 'glass']) {
     tex[k].colorSpace = THREE.SRGBColorSpace;
     const extra =
       detailed && (k === 'win' || k === 'winS')
@@ -140,9 +164,11 @@ function materials(opts, detailed) {
           ? { normalMap: roofNorm, normalScale: new THREE.Vector2(0.6, 0.6), roughness: 0.76 }
           : k === 'shop'
             ? { roughness: 0.42 }
-            : { roughness: 0.86 };
+            : k === 'glass'
+              ? { roughness: 0.2, metalness: 0.45, envMapIntensity: 1.1 }
+              : { roughness: 0.86 };
     mats[k] = detailed
-      ? pbr({ vertexColors: true, map: tex[k], ...extra })
+      ? pbr({ vertexColors: true, map: tex[k], ...extra }, simple)
       : lambert({ vertexColors: true, map: tex[k] });
     if (GLOW_KINDS[k]) {
       mats[k].userData.envWin = GLOW_KINDS[k];
@@ -150,7 +176,7 @@ function materials(opts, detailed) {
     }
   }
   mats.clad = detailed
-    ? pbr({ vertexColors: true, map: claddingTile(), roughness: 0.74 })
+    ? pbr({ vertexColors: true, map: claddingTile(), roughness: 0.74 }, simple)
     : lambert({ vertexColors: true, map: claddingTile() });
   mats.yardSign = lambert({ vertexColors: true, map: signTexture('PRÜFSTELLE') });
   const signs = shopSigns();
@@ -158,7 +184,7 @@ function materials(opts, detailed) {
   mats.sign = lambert({ vertexColors: true, map: signs });
   mats.sign.userData.envWin = 'sign';
   mats.sign.userData.envWinMap = signs;
-  mats.plain = detailed ? pbr({ vertexColors: true, roughness: 0.9 }) : lambert({ vertexColors: true });
+  mats.plain = detailed ? pbr({ vertexColors: true, roughness: 0.9 }, simple) : lambert({ vertexColors: true });
   mats.wire = lambert({ vertexColors: true, map: wireTexture(), alphaTest: 0.45 });
   mats.hedge = lambert({ vertexColors: true, map: hedgeTexture() });
   const asphT = asphaltTexture();
@@ -178,7 +204,8 @@ function materials(opts, detailed) {
   for (const m of Object.values(mats)) if (opts.patch) opts.patch(m);
   if (detailed && opts.patch)
     glazing([mats.shop, mats.win, mats.winS, mats.brick], opts.renderer?.gpuSurfaces, mats.plain);
-  for (const k of ['win', 'winS', 'brick', 'roof', 'clad']) blendFacade(mats[k], STREAM_RANGE.detail);
+  if (opts.renderer?.gpuSurfaces) opts.renderer.gpuSurfaces.towers(mats.glass, opts.renderer.gpuSurfaces.uniforms);
+  for (const k of ['win', 'winS', 'brick', 'roof', 'clad', 'glass']) blendFacade(mats[k], STREAM_RANGE.detail);
   return mats;
 }
 
@@ -213,12 +240,18 @@ function terrain(opts, roads, detailed) {
       const ctx = grass.image.getContext('2d');
       ctx.globalAlpha = 0.9;
       ctx.drawImage(img, 0, 0, grass.image.width, grass.image.height);
+      ctx.globalAlpha = 0.62;
+      ctx.globalCompositeOperation = 'color';
+      ctx.fillStyle = '#6a8a3e';
+      ctx.fillRect(0, 0, grass.image.width, grass.image.height);
       grass.colorSpace = THREE.SRGBColorSpace;
       grass.needsUpdate = true;
       mesh.material.color.setRGB(0.62, 0.66, 0.56);
     };
     img.src = new URL('../../assets/textures/grass_central_albedo.webp', import.meta.url).href;
   }
+  mesh.renderOrder = 0.5;
+  if (STREAM.cover) coverGround(mesh.material, STREAM.cover, paverPhoto(), opts.renderer);
   if (opts.patch) opts.patch(mesh.material);
   return mesh;
 }
@@ -308,6 +341,7 @@ export async function streamInit(scene, opts) {
   const base = opts.base || 'towns/offenbach/v1/';
   const graph = opts.graph || (await (await fetch(base + 'graph.json')).json());
   const index = opts.index || (await (await fetch(base + 'index.json')).json());
+  const cover = loadCover(base, index.cover);
   const { roads, nodes } = opts.roads || graphRoads(graph);
   STREAM.group = new THREE.Group();
   STREAM.group.name = 'stream';
@@ -326,12 +360,12 @@ export async function streamInit(scene, opts) {
   const detailed = index.storefronts != null;
   if (detailed) await ENV_TEX.ready;
   STREAM.mats = materials(opts, detailed);
-  STREAM.fixed = opts.poles ? [staticInstanceCells(opts.poles, STREAM_RANGE.statics + Math.SQRT2 * STREAM_TILE)] : [];
+  STREAM.fixed = opts.poles ? [staticInstanceCells(opts.poles, STREAM_RANGE.poles)] : [];
   bridgeSupports(roads);
   STREAM.props = { geo: propsLoad(), mats: propMaterials() };
   for (const m of new Set(Object.values(STREAM.props.mats))) if (opts.patch) opts.patch(m);
   STREAM.trees = { T: makeTrees(detailed), dirty: false, at: -1e9, rt: null, count: 0 };
-  if (detailed && opts.patch) {
+  if (detailed && opts.patch && !opts.renderer?.userData?.lowEnd) {
     const group = STREAM.group;
     const trees = STREAM.trees.T;
     const props = STREAM.props;
@@ -341,6 +375,7 @@ export async function streamInit(scene, opts) {
     });
   }
   for (const m of Object.values(treeMaterials(STREAM.trees.T))) if (opts.patch) opts.patch(m);
+  STREAM.cover = await cover;
   STREAM.terrain = terrain(opts, roads, detailed);
   STREAM.group.add(STREAM.terrain);
   STREAM.heads = opts.skipRoads ? [] : signalHeads(roads, nodes);
@@ -361,6 +396,8 @@ export async function streamInit(scene, opts) {
     frontages: index.frontages,
     forecourtTrees: index.forecourtTrees,
     detailed,
+    paved: !!STREAM.cover,
+    trees: STREAM.cover?.cover.trees,
     roads,
     nodes,
     look: opts.look || {},
@@ -474,13 +511,51 @@ export function streamAdopt(meshes) {
   return made;
 }
 
-function precompile(renderer, scene, camera, lights) {
+function warmTriangle() {
   const tri = new THREE.BufferGeometry();
   tri.setAttribute('position', new THREE.Float32BufferAttribute([0, -50, 0, 0.01, -50, 0, 0, -50, 0.01], 3));
   tri.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
   tri.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1], 2));
   tri.setAttribute('color', new THREE.Float32BufferAttribute([1, 1, 1, 1, 1, 1, 1, 1, 1], 3));
   tri.setAttribute('envSeed', new THREE.Float32BufferAttribute([0, 0, 0], 1));
+  return tri;
+}
+
+export function warmTiles(at) {
+  const one = THREE.DataUtils.toHalfFloat(1);
+  const meshes = LOD2_KINDS.map((mat) => {
+    const mesh = geometryOf(
+      {
+        mat,
+        pos: new Float32Array([0, -50, 0, 0.01, -50, 0, 0, -50, 0.01]),
+        nrm: new Int8Array([0, 127, 0, 0, 0, 127, 0, 0, 0, 127, 0, 0]),
+        uv: new Float32Array(6),
+        col: new Uint16Array(12).fill(one),
+        seed: GLOW_KINDS[mat] ? new Float32Array(3) : null,
+        idx: new Uint16Array([0, 1, 2]),
+        sphere: [0, -50, 0, 1],
+      },
+      at.x,
+      at.z,
+    );
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    mesh.layers.enableAll();
+    STREAM.group.add(mesh);
+    mesh.updateMatrixWorld(true);
+    return mesh;
+  });
+  return () => {
+    for (const mesh of meshes) {
+      mesh.removeFromParent();
+      mesh.geometry.dispose();
+    }
+  };
+}
+
+function precompile(renderer, scene, camera, lights) {
+  const tri = warmTriangle();
   const instance = (m, coloured) => {
     const mesh = new THREE.InstancedMesh(tri, m, 1);
     if (coloured) mesh.setColorAt(0, new THREE.Color(1, 1, 1));
@@ -897,7 +972,7 @@ function streamStep(camera, budgetMs, budgetBytes) {
   for (const tile of STREAM.tiles.values()) {
     updateTileLayers(tile, STREAM.statics.get(tile.key));
   }
-  followTerrain(p);
+  followTerrain(p, uploaded > 0);
   WIND.value = performance.now() / 1000;
   const settled = !STREAM.jobs.size && !STREAM.ready.length;
   const nearReady =
@@ -1076,6 +1151,7 @@ function rebuildTrees() {
           hue: a[k + 5],
           sat: a[k + 6],
           lum: a[k + 7],
+          width: a[k + 8],
         });
       cache.set(a, rows);
     }
@@ -1095,8 +1171,9 @@ function rebuildTrees() {
   STREAM.stats.treesMs = Math.max(STREAM.stats.treesMs || 0, performance.now() - t0);
 }
 
-function followTerrain(p) {
+function followTerrain(p, busy) {
   const t = STREAM.terrain;
+  STREAM.cover?.follow(p.x, p.z, busy);
   if (!t.userData.tileRepeat) return;
   const snap = 64;
   const x = Math.round(p.x / snap) * snap;
@@ -1190,6 +1267,8 @@ export function streamDispose() {
     });
     if (st.group.parent) st.group.parent.remove(st.group);
   }
+  STREAM.cover?.map.dispose();
+  STREAM.cover = null;
   STREAM.fixed = [];
   STREAM.statics.clear();
   STREAM.tiles.clear();

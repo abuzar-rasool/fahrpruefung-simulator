@@ -2,6 +2,20 @@
 
 Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the last release go under *Unreleased*.
 
+## 1.10.0 (2026-12-22)
+
+### Added
+- **Streets that look like the real ones.** Aerial photographs of Hessen now decide where the ground beside the road is lawn and where it is paved, in Offenbach and all three Frankfurt areas. Frankfurt's street trees take their species, height and crown from the city's tree register.
+- **The Frankfurt skyline.** Tall buildings have glass fronts and lit offices at night, and the towers stand on the horizon at their true place and height, also from Offenbach. A small flock of birds circles over the town by day.
+- **Recorded driving sounds.** Tyres, wet road, wind, rain on the roof, a quiet town, birds, bus, S-Bahn, church bell and horn are now recordings. They get quieter while the examiner speaks. If they cannot load, the earlier synthetic sounds play.
+
+### Improved
+- **Steering and braking feel.** At low speed the wheel answers the keys sooner, changing from left to right is quicker, and the car rocks back gently after a firm stop. From 35 km/h the steering is as before.
+- **Even motion on fast screens.** On 120 and 144 Hz screens the car moves the same distance in every picture instead of stepping.
+- **Smoother on weak computers.** Fewer objects, simpler materials and fewer traffic lights are drawn far away, the sky is no longer missing at low quality, and the picture gets coarser only when that really makes the drive smoother.
+- **Fewer hitches with WebGPU.** Building materials are prepared before the drive, and traffic lights and trees are no longer sent to the graphics card in every picture.
+- **Clearer light.** Colours are a little stronger, signal lamps keep their true colour, and houses have more varied, calmer wall colours.
+
 ## 1.9.0 (2026-12-21)
 
 ### Added
@@ -13,7 +27,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
   - Cyclist passing distance now enforces 1.5 m in town and 2.0 m outside town (StVO § 5 Abs. 4, #64), with no fault for waiting behind a cyclist.
   - Mirror and shoulder checks before crossing into a cycle lane or pulling out to overtake a cyclist on straight roads (#65).
   - Fault and practice hint for giving up priority at a clear priority junction without a reason (*Vorfahrt ohne Grund aufgegeben*, #60).
-- **Source-Available License & Contributor/Agentic Setup**: added [LICENSE](LICENSE) (All Rights Reserved — personal practice & PR contributions welcome, copying/redistribution prohibited), [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md), [.github/copilot-instructions.md](.github/copilot-instructions.md), repo skills under `skills/` (`.agents/skills/`), refreshed issue/PR templates, and updated [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), and [docs/CREDITS.md](docs/CREDITS.md).
+- **Source-Available License & Contributor Setup**: added [LICENSE](LICENSE) (All Rights Reserved — personal practice & PR contributions welcome, copying/redistribution prohibited), refreshed issue/PR templates, and updated [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), and [docs/CREDITS.md](docs/CREDITS.md).
 
 ### Improved
 - **Faster, glitch-free camera head tracking (default)**:
@@ -186,7 +200,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
   plain brake key in the emergency stop. Stick, touch and mouse steer less wildly at full deflection: 5.5 m/s² up to 50
   km/h, then less with speed (4.0 m/s² at 90 km/h, 2.8 m/s² at 130 km/h).
 - New name and look: **Glowlane – Fahrprüfung-Simulator (Klasse B)**. "Fahrsim" was too close to an existing
-  driving-school simulator (see `docs/research/naming.md`). New logo and icons, and a calmer palette: graphite and
+  driving-school simulator. New logo and icons, and a calmer palette: graphite and
   night-navy with an ice-blue accent instead of the yellow, which was almost the same colour as the minor-fault orange.
   Saved settings stay where they were.
 - **The camera is now required.** Mirror and shoulder checks count only when you really turn your head, as in the
@@ -460,7 +474,7 @@ The first release.
 - The statistics question now comes first, as a centred dialog over the dimmed start screen (phones too), instead of a
   bar at the bottom that covered the menu and left an empty strip. "Yes" and "No" look the same.
 - README: a "How a test drive goes" strip (choose the test, drive with the examiner, get the record sheet) built as
-  product illustrations from a real capture of the game; source in `docs/illustrations/fahrsim/`.
+  product illustrations from a real capture of the game.
 - Layout fixes on small screens: on phones the menu card fits the screen (the head-tracking button moves under its
   text), and the speed bar, look buttons and mini map fit without being cut off; below 1100 px the examiner's card no
   longer slides under the navigation box. The report now names practice drives ("Üben mit Hilfen") under Fahrart.
@@ -489,21 +503,21 @@ The first release.
   named objects (key actions, gamepad buttons, scenery tables), the UI uses the `$`, `$$` and `$1` helpers.
 - Hosted on GitHub Pages: https://abuzar-rasool.github.io/fahrpruefung-simulator/ (deployed from `main` by
   `.github/workflows/pages.yml`).
-- Anonymous usage statistics with consent (`js/app/analytics.js`, plan in `docs/ANALYTICS.md`): PostHog EU, loaded
+- Anonymous usage statistics with consent (`js/app/analytics.js`): PostHog EU, loaded
   only after the player agrees, switchable in the settings; drive, progress, fault, task and end events. Off until a
   project key is set.
 - Usage statistics switched on: the PostHog EU project "Fahrprüfung Simulator" is connected (`ANALYTICS.key`), with
   client IPs discarded and autocapture, heatmaps, web vitals and console logs off in the project; still only after
-  consent. Dashboards as in `docs/ANALYTICS.md`.
+  consent.
 - More PostHog features, all only after consent: web analytics from the page views; JavaScript errors and unhandled
   promise rejections sent to error tracking (with an alert); a short optional survey after a finished exam or practice
   drive (`drive_finished`); feature flags copied into `SIM.flags`, which stays empty (defaults apply) without PostHog
   (`practice-lane-hints` gates the lane hints); an alert when drive starts drop. Session replay, heatmaps and
-  autocapture stay off. Described in `privacy.html` and `docs/ANALYTICS.md`.
+  autocapture stay off. Described in `privacy.html`.
 - Performance statistics after consent: web vitals and one `perf_sample` per drive (median frame time and rate, GPU
   name if the browser gives it). All events carry `app_version`; errors are grouped by message. PostHog cohorts,
   annotations and an early access feature ("Fault replay", hidden) are set up.
-- Full event set for activation, engagement, head tracking and quality (see `docs/ANALYTICS.md`): intro, mode
+- Full event set for activation, engagement, head tracking and quality: intro, mode
   choice, first move, first junctions, pause, repeated instructions, tips, report, settings, town style, head-tracking
   start/face found/set-up/lost, WebGL context lost, `consent_decided`; super properties `input_device` and
   `head_tracking_on`; person counters for exams. After "no", only a cookieless visit count is sent. UI modules only

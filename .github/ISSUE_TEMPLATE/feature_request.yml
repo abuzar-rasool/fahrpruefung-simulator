@@ -35,7 +35,7 @@ body:
     id: data
     attributes:
       label: Data and licences
-      description: Any maps, photos, models or other data you want to use, with their licence. See AGENTS.md and docs/CREDITS.md.
+      description: Any maps, photos, models or other data you want to use, with their licence. See docs/CREDITS.md.
   - type: checkboxes
     id: help
     attributes:

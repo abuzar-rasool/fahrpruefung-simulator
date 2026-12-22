@@ -79,7 +79,7 @@ test('every lowered kerb at a crossing is drawn lowered, also on the side of a p
       window.fahrsim.render_view.scene.traverse((o) => {
         if (!o.isMesh || o.isInstancedMesh || !o.material || !o.material.color) return;
         const hex = o.material.color.getHex();
-        if (hex !== 0xb4b0a8) return;
+        if (hex !== 0x9b9790) return;
         const p = o.geometry.attributes.position;
         for (let i = 0; i < p.count; i++) {
           const y = p.getY(i);

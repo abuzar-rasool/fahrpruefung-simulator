@@ -7,6 +7,10 @@ import { TR, railClosed } from '../sim/traffic.js';
 import { P } from '../sim/player.js';
 import { VOICE } from '../data/voice.js';
 import { MUTED, uiAudioContext } from './uisfx.js';
+import { driveClips, loopClip } from './clips.js';
+
+const SPEECH_DUCK = 0.5;
+const HORN_LEVEL = 0.9;
 
 export let audio = null;
 let voiceEl = null;
@@ -30,6 +34,42 @@ export function sirenMix(on, traffic, player = P) {
   return [sirenLevel(hyp(S.x - player.x, S.z - player.z)), stereoSide(S.x, S.z, player)];
 }
 
+export function bedLevels(speed, { drive, wet, rain, day }) {
+  if (!drive) return { road: 0, wet: 0, rain: 0, wind: 0, city: 0 };
+  return {
+    road: Math.min(0.1, speed * 0.0034),
+    wet: wet ? Math.min(0.25, speed * 0.0078) : 0,
+    rain: rain ? 0.2 : 0,
+    wind: Math.min(0.35, speed * speed * 0.0003),
+    city: (day ? 0.09 : 0.035) * clamp(1 - (speed - 8) / 14, 0, 1),
+  };
+}
+
+function recordedBeds(ctx, out, clips) {
+  const beds = new Map();
+  return {
+    has: (name) => clips.has(name),
+    set(name, level, rate = 1) {
+      let bed = beds.get(name);
+      if (!bed) {
+        if (!level || !clips.has(name)) return;
+        const source = ctx.createBufferSource();
+        const gain = ctx.createGain();
+        loopClip(source, name, clips.get(name));
+        gain.gain.value = 0;
+        source.connect(gain);
+        gain.connect(out);
+        source.start(0, source.loopStart);
+        bed = { source, gain };
+        beds.set(name, bed);
+      }
+      const fade = name === 'horn' ? 0.012 : 0.12;
+      bed.gain.gain.setTargetAtTime(level, ctx.currentTime, fade);
+      bed.source.playbackRate.setTargetAtTime(rate, ctx.currentTime, 0.12);
+    },
+  };
+}
+
 export function audioInit() {
   if (audio) {
     audio.city.setSites(townSoundSites(MAP));
@@ -42,6 +82,9 @@ export function audioInit() {
   master.gain.value = SIM.opt.sound ? 1 : 0;
   master.connect(comp);
   comp.connect(ctx.destination);
+  const quiet = ctx.createGain();
+  quiet.connect(master);
+  const clips = driveClips(ctx);
   const nb = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
   const ch = nb.getChannelData(0);
   for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
@@ -103,7 +146,10 @@ export function audioInit() {
   audio = {
     ctx,
     master,
-    city: cityAmbience(ctx, master, townSoundSites(MAP)),
+    quiet,
+    beds: recordedBeds(ctx, quiet, clips),
+    signals: recordedBeds(ctx, master, clips),
+    city: cityAmbience(ctx, quiet, townSoundSites(MAP), clips),
     siren: sirenHorn(ctx, master),
     firing,
     crank,
@@ -184,13 +230,20 @@ export function audioUpdate(dt) {
   set(a.lp.frequency, 480 + rpm * 0.2 + load * 650);
   set(a.eg.gain, run && !(P.manual && P.stalled) ? 0.042 + load * 0.082 + rpm * 0.000003 : 0);
   set(a.road.f.frequency, 200 + Math.min(speed, 45) * 10);
-  set(a.road.g.gain, run ? Math.min(0.045, speed * 0.0016) : 0);
   const wet = SIM.env?.wet;
+  const levels = bedLevels(speed, { drive: run, wet, rain: SIM.env?.rain, day: SIM.cond.time !== 'nacht' });
+  a.beds.set('road', levels.road, 0.8 + Math.min(speed, 45) * 0.012);
+  a.beds.set('wet', levels.wet, 0.85 + Math.min(speed, 45) * 0.008);
+  a.beds.set('wind', levels.wind);
+  a.beds.set('rain', levels.rain);
+  a.beds.set('city', levels.city);
+  set(a.quiet.gain, voiceEl || spoken ? SPEECH_DUCK : 1, 0.15);
+  set(a.road.g.gain, run && !a.beds.has('road') ? Math.min(0.045, speed * 0.0016) : 0);
   const scrub = clamp(((P.tireLoad || 0) - 0.58) / 0.44, 0, 1);
-  const spray = wet ? Math.min(0.08, speed * 0.0025) : 0;
-  set(a.tires.f.frequency, wet ? 2300 : 1080 + 420 * scrub);
+  const spray = wet && !a.beds.has('wet') ? Math.min(0.08, speed * 0.0025) : 0;
+  set(a.tires.f.frequency, spray ? 2300 : 1080 + 420 * scrub);
   set(a.tires.g.gain, run ? (spray + scrub * 0.085) * Math.min(1, speed / 4) : 0);
-  set(a.wind.g.gain, run ? Math.min(0.035, speed * speed * 0.00003) : 0);
+  set(a.wind.g.gain, run && !a.beds.has('wind') ? Math.min(0.035, speed * speed * 0.00003) : 0);
   let pg = 0;
   let loudest = null;
   const rg = SIM.offroad ? Math.min(1, P.v / 5) * 0.35 : 0;
@@ -222,7 +275,9 @@ export function audioUpdate(dt) {
   const absRattle = P.abs ? 0.065 * (1 + Math.sin(TR.time * 75)) : 0;
   const kerbRumble = P.kerbLoad > 0 ? Math.min(0.22, P.kerbLoad * 0.08) * Math.min(1, speed / 3) : 0;
   set(a.rumble.g.gain, run ? Math.max(rg, absRattle, kerbRumble) : 0, P.abs ? 0.012 : 0.08);
-  set(a.hg.gain, run && P.horn ? 0.05 : 0, 0.01);
+  const honk = run && P.horn;
+  a.signals.set('horn', honk ? HORN_LEVEL : 0);
+  set(a.hg.gain, honk && !a.signals.has('horn') ? 0.05 : 0, 0.01);
   const on = run && P.ind !== 0 && (TR.time * 1.5) % 1 < 0.5;
   if (on !== a.tickOn) {
     a.tickOn = on;
