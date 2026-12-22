@@ -28,7 +28,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
-import { LAMP_SHOULDER } from './tone.js';
+import { LAMP_LIMIT } from './tone.js';
 
 const shared = new WeakMap();
 
@@ -136,7 +136,8 @@ export function streetGlow(environment, colour, gloss = null, puddles = null) {
           if (film) shine.addAssign(tint.mul(lamp.w.mul(0.55).mul(mirrored(towards)).div(max(r2, 1))));
         });
       });
-      light.divAssign(max(light.r, max(light.g, light.b)).mul(LAMP_SHOULDER).add(1));
+      const peak = max(light.r, max(light.g, light.b)).div(LAMP_LIMIT).toVar();
+      light.divAssign(peak.mul(peak).add(1).sqrt());
       Loop(nodes.beamCount, ({ i }) => {
         const source = nodes.beamAt.element(i).toVar();
         If(source.w.greaterThan(0), () => {

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LAMP_SHOULDER } from './tone.js';
+import { LAMP_LIMIT } from './tone.js';
 import { CLEAR_DAY, illuminanceToScene, skyOutput } from './light.js';
 import { upholsteryWeave } from './cabin-detail.js';
 import { ENV_TEX, roadFinish } from './surfaces.js';
@@ -313,7 +313,7 @@ const ENV_GLSL = {
       '    eD += envLC[i] * ((1.0 - eUp) * L.w / max(r2, 1.0) * (1.0 - smoothstep(9.0, 30.0, r)) * smoothstep(0.02, 0.45, l.y) * max(dot(eN, l), 0.0));',
       '    if (eFlat > 0.0) eSp += envLC[i] * (L.w * 0.55 * pow(max(dot(eN, normalize(l + eV)), 0.0), eSh) / max(r2, 1.0));',
       '  }',
-      '  eD /= 1.0 + ' + LAMP_SHOULDER.toFixed(2) + ' * max(eD.r, max(eD.g, eD.b));',
+      '  float ePeak = max(eD.r, max(eD.g, eD.b)) / ' + LAMP_LIMIT.toFixed(2) + '; eD /= sqrt(1.0 + ePeak * ePeak);',
       '  for (int i = 0; i < ' + ENV.NS + '; i++) {',
       '    vec4 S = envS[i]; if (S.w <= 0.0) continue;',
       '    vec3 l; float r2; float e = envSpot(vEnvW, S, envSD[i], l, r2); if (e <= 0.0) continue;',
