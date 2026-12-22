@@ -123,8 +123,9 @@ Lower layers never import higher ones. When they need to reach up, they use one 
 
 - **A streamed city or test centre:** build its pack into `public/towns/<id>/v1/` with
   `npm run cities -- <manifest> --publish` and register it in `CITIES` (`js/data/cities.js`). Then run
-  `npm run city:cover -- <id>` (lawns, paving and tree species) and `node tools/build_skyline.js`, and credit the data
-  in [CREDITS.md](CREDITS.md). `cityGraphUrl` in `js/core/map.js` loads `towns/<id>/v<version>/graph.json` from the
+  `npm run city:cover -- <id>` (lawns, paving and tree species), `npm run city:facts -- <id>` (accidents, stops,
+  crossings, traffic) and `node tools/build_skyline.js`, and credit the data in [CREDITS.md](CREDITS.md).
+  `cityGraphUrl` in `js/core/map.js` loads `towns/<id>/v<version>/graph.json` from the
   registry; `profile` `'exam'` has exam routes, `'district'` is city training only. `js/ui/places.js` groups the areas of one city for the menu (`CITY_GROUPS`).
 - **A guided lesson:** a record in `LESSONS` (`js/data/lessons.js`) names its practice spot (an `id` from
   `discoverSpots` in `js/sim/spots.js`) and its goal. `js/ui/lesson-run.js` places the car, shows the goal line and
@@ -191,6 +192,15 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   and refills it a few rows per frame while the car drives on. LoD2 parts that are high and wide (`TOWER` in
   `lod2mesh.js`) become glass towers; `js/render/skyline.js` draws the towers beyond the streamed tiles from
   `js/data/skyline.js` in one instanced call, scaled so that each keeps its true angle above the horizon.
+- **Street facts of a city:** `public/towns/<id>/v1/facts.json` holds accident hotspots, bus and tram stops, crossings,
+  schools and playgrounds at the road, and daily traffic of main roads. `tools/build_street_facts.js`
+  (`npm run city:facts -- <id>`, with `--offline` from the cache in `~/.cache/street-facts`, with `--report` for the
+  worst junctions) snaps them to the edges and nodes of `graph.json`. Publishing a city replaces its folder and so
+  removes the file: build the facts again after every change of `graph.json`. The pack stores a stamp of the graph and
+  a test fails when it is out of date. `js/core/facts.js` reads it: `loadFacts(factsUrl(graphUrl), graph)`, then
+  `hazardsNear`, `stopsNear` and `trafficOf`. A missing or foreign pack gives empty facts and a `problem`, never an
+  error. Nothing in the game loads the facts yet; keep them out of the simulation unless the stored drives are meant
+  to change.
 - **Drawn motion:** the simulation steps 60 times a second, the screen may be faster. `js/render/motion.js` draws the car
   and the traffic ahead by the time left in `SIM.acc` (at most one step). Only the picture uses it, never the simulation.
 - **Weak computers:** `detectGraphicsTier` (`js/render/visibility.js`) picks the low tier: shorter ranges, `Lambert`

@@ -1,0 +1,170 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { CITIES } from '../../js/data/cities.js';
+import { MAP, buildPieceMap, cityGraphUrl, setCityGraph } from '../../js/core/map.js';
+import { factsUrl, hazardsNear, loadFacts, readFacts, stopsNear, trafficOf } from '../../js/core/facts.js';
+import { SOURCES, graphStamp } from '../../tools/build_street_facts.js';
+
+const TOWNS = path.join(import.meta.dirname, '..', '..', 'public', 'towns');
+const file = (id, name) => path.join(TOWNS, id, 'v1', name);
+const read = (id, name) => JSON.parse(fs.readFileSync(file(id, name), 'utf8'));
+
+const pack = (change = {}) => ({
+  id: 'toy',
+  version: 1,
+  graph: { nodes: 2, edges: 1 },
+  sources: ['a source'],
+  accidents: {
+    years: [2021, 2025],
+    fields: [
+      ...['x', 'z', 'count', 'severe', 'bike', 'foot', 'type', 'typeCount', 'typeBike', 'typeFoot'],
+      ...['dark', 'wet', 'edge', 's', 'nodes'],
+    ],
+    rows: [
+      [0, 0, 6, 1, 3, 0, 2, 4, 3, 0, 1, 2, -1, 0, [1]],
+      [500, 0, 5, 0, 0, 1, 6, 2, 0, 0, 0, 0, 0, 500, []],
+    ],
+  },
+  stops: {
+    hours: 12,
+    fields: ['x', 'z', 'edge', 's', 'side', 'tram', 'departures', 'name', 'lines'],
+    rows: [[30, 5, 0, 30, 1, 0, 54, 'Marktplatz', ['101', '102']]],
+  },
+  crossings: {
+    kinds: ['zebra', 'signals', 'island'],
+    fields: ['x', 'z', 'edge', 's', 'kind'],
+    rows: [[40, 0, 0, 40, 0]],
+  },
+  places: {
+    kinds: ['school', 'kindergarten', 'playground'],
+    fields: ['x', 'z', 'edge', 's', 'kind'],
+    rows: [[90, 0, 0, 90, 2]],
+  },
+  traffic: { fields: ['edge', 'hundredsPerDay', 'counted'], rows: [[0, 163, 1]] },
+  ...change,
+});
+
+test('hazards near a point come nearest first and name the usual accident pattern of the junction', () => {
+  const facts = readFacts(pack());
+  assert.equal(facts.problem, null);
+  const near = hazardsNear(facts, 10, 0, 100);
+  assert.deepEqual(
+    near.map((h) => [h.kind, h.dist]),
+    [
+      ['accidents', 10],
+      ['crossing', 30],
+      ['playground', 80],
+    ],
+  );
+  const { pattern, clear, count, typeBike, nodes, edge, years } = near[0];
+  assert.deepEqual([pattern, clear, count, typeBike], ['turning', true, 6, 3]);
+  assert.deepEqual([nodes, edge, years], [['Q1'], null, [2021, 2025]]);
+  assert.equal(near[1].crossing, 'zebra');
+  assert.deepEqual(
+    hazardsNear(facts, 10, 0, 100, ['playground']).map((h) => h.kind),
+    ['playground'],
+  );
+});
+
+test('a stretch without one main accident pattern says so', () => {
+  const [stretch] = hazardsNear(readFacts(pack()), 500, 10, 20);
+  assert.deepEqual([stretch.pattern, stretch.clear, stretch.edge, stretch.s], ['following', false, 'q0', 500]);
+});
+
+test('a stop tells its lines and how many buses leave in an hour of the day', () => {
+  const [stop] = stopsNear(readFacts(pack()), 0, 0);
+  assert.deepEqual([stop.name, stop.lines, stop.perHour, stop.tram], ['Marktplatz', ['101', '102'], 4.5, false]);
+  assert.deepEqual(stopsNear(readFacts(pack()), 0, 0, 10), []);
+});
+
+test('a street with a traffic count has a level, a street without one has none', () => {
+  const facts = readFacts(pack());
+  assert.deepEqual(trafficOf(facts, 'q0'), { level: 4, perDay: 16300, counted: true });
+  assert.equal(trafficOf(facts, 'q7'), null);
+});
+
+test('a missing, broken or foreign pack leaves a city without facts instead of an error', async () => {
+  const graph = { id: 'toy', nodes: [0, 0], edges: [0] };
+  assert.equal(readFacts(pack(), graph).problem, null);
+  const broken = [
+    null,
+    '<!doctype html>',
+    {},
+    pack({ version: 2 }),
+    pack({ stops: undefined }),
+    pack({ traffic: { fields: ['edge'], rows: [] } }),
+    pack({ traffic: { fields: ['edge', 'hundredsPerDay', 'counted'], rows: [[0, '163', 1]] } }),
+    pack({ traffic: { fields: ['edge', 'hundredsPerDay', 'counted'], rows: [null] } }),
+    pack({ places: { kinds: ['school'], fields: ['x', 'z', 'edge', 's', 'kind'], rows: [[0, 0, 0, 0, 5]] } }),
+  ];
+  for (const raw of broken) {
+    const facts = readFacts(raw, graph);
+    assert.ok(facts.problem);
+    assert.deepEqual(
+      [hazardsNear(facts, 0, 0, 500), stopsNear(facts, 0, 0, 500), trafficOf(facts, 'q0')],
+      [[], [], null],
+    );
+  }
+  assert.equal(readFacts(pack(), { ...graph, id: 'elsewhere' }).problem, 'another city');
+  assert.equal(readFacts(pack(), { ...graph, edges: [0, 0] }).problem, 'another map');
+  const offline = async () => {
+    throw new Error('offline');
+  };
+  assert.equal((await loadFacts('facts.json', graph, offline)).problem, 'missing');
+  assert.equal((await loadFacts('facts.json', graph, async () => null)).problem, 'missing');
+  assert.equal((await loadFacts('facts.json', graph, async () => pack())).problem, null);
+});
+
+test('the facts of a city lie next to its map', () => {
+  assert.equal(factsUrl(cityGraphUrl('offenbach')), 'towns/offenbach/v1/facts.json');
+});
+
+const LEAST = {
+  offenbach: { accidents: 200, stops: 250, crossings: 400, places: 200, traffic: 100 },
+  frankfurt: { accidents: 90, stops: 25, crossings: 250, places: 40, traffic: 100 },
+  'frankfurt-kalbach': { accidents: 8, stops: 30, crossings: 50, places: 12, traffic: 20 },
+  'frankfurt-rebstock': { accidents: 20, stops: 20, crossings: 35, places: 20, traffic: 35 },
+};
+
+for (const { id } of CITIES)
+  test(`the published street facts of ${id} are small, credited and belong to its map`, () => {
+    const raw = read(id, 'facts.json');
+    const graph = read(id, 'graph.json');
+    assert.ok(fs.statSync(file(id, 'facts.json')).size < 60000);
+    assert.equal(raw.graph.stamp, graphStamp(graph), 'the map changed: run node tools/build_street_facts.js');
+    assert.equal(readFacts(raw, graph).problem, null);
+    for (const source of [SOURCES.accidents, SOURCES.map, SOURCES.timetable]) assert.ok(raw.sources.includes(source));
+    for (const [name, least] of Object.entries(LEAST[id])) assert.ok(raw[name].rows.length >= least, `${id} ${name}`);
+  });
+
+for (const { id } of CITIES)
+  test(`every street fact of ${id} lies on the street of the game it names`, () => {
+    const graph = read(id, 'graph.json');
+    const facts = readFacts(read(id, 'facts.json'), graph);
+    const before = { town: MAP.town, city: MAP.city, cityOnly: MAP.cityOnly, built: MAP.built };
+    try {
+      setCityGraph(graph);
+      Object.assign(MAP, { town: id, city: true, cityOnly: true, built: false });
+      assert.ok(buildPieceMap(7));
+      for (const fact of [...facts.hazards, ...facts.stops]) {
+        if (!fact.edge) {
+          assert.ok(fact.nodes.length);
+          for (const n of fact.nodes) assert.ok(Math.hypot(MAP.nodes[n].x - fact.x, MAP.nodes[n].z - fact.z) < 61);
+          continue;
+        }
+        const { dist } = MAP.edges[fact.edge].poly.project(fact.x, fact.z);
+        assert.ok(dist < 32, `${fact.kind || fact.name} is ${Math.round(dist)} m from ${fact.edge}`);
+      }
+      for (const stop of facts.stops) {
+        const edge = MAP.edges[stop.edge];
+        const flipped = edge.a !== 'Q' + graph.edges[+stop.edge.slice(1)][0];
+        const { d } = edge.poly.project(stop.x, stop.z);
+        assert.ok(d * stop.side * (flipped ? -1 : 1) > -4.5, `${stop.name} on the wrong side of ${stop.edge}`);
+      }
+      for (const edge of facts.traffic.keys()) assert.ok(MAP.edges[edge]);
+    } finally {
+      Object.assign(MAP, before);
+    }
+  });
