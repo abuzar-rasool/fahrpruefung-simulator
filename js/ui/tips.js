@@ -8,7 +8,7 @@ const TIPS = {
     'Amber means stop if you safely can. Only continue if you can no longer brake safely.',
   ],
   stop: [
-    'Am Stoppschild müssen die Räder an der Haltlinie vollständig stehen (etwa 2 bis 3 Sekunden). Danach erst vortasten.',
+    'Am Stoppschild müssen die Räder an der Haltlinie vollständig stehen. Danach erst vortasten.',
     'At a stop sign the wheels must come to a complete halt at the line. Only then creep forward.',
   ],
   rvlfast: [
@@ -24,8 +24,8 @@ const TIPS = {
     'Slow to about 20 km/h before the roundabout. Vehicles already on it have priority.',
   ],
   rbind: [
-    'Beim Einfahren in den Kreisverkehr wird nicht geblinkt. Erst beim Verlassen rechts blinken.',
-    'Do not indicate when entering a roundabout. Indicate right only when leaving.',
+    'Beim Einfahren in den Kreisverkehr wird nicht geblinkt. Für die erste Ausfahrt direkt nach dem Einfahren rechts blinken.',
+    'Do not indicate when entering a roundabout. For the first exit, signal right immediately after entering.',
   ],
   rbexit: [
     'Vor deiner Ausfahrt rechts blinken, sobald du an der Ausfahrt davor vorbei bist.',

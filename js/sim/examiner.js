@@ -64,6 +64,7 @@ export function exInit(mode, P) {
     cool: {},
     speedWarning: false,
     speedIncident: null,
+    busOverlap: null,
     kerbDeep: false,
     kerbIn: null,
     kerbSide: 1,
@@ -213,9 +214,10 @@ function laneChangeChecks(side, de, en) {
 
 export function exFault(code, sev, cat, de, en, cd, extra) {
   if (EX.phase !== 'drive') return null;
+  if (sev === 0 && EX.cool[code] > EX.t) return null;
   const previous =
     EX.cool[code] > EX.t
-      ? EX.faults.findLast((f) => f.code === code && f.road === (EX.P.e?.id || '') && f.incident === extra?.incident)
+      ? EX.faults.findLast((f) => f.code === code && f.incident === extra?.incident && f.t + (cd ?? 10) > EX.t)
       : null;
   if (previous && previous.sev >= sev) return null;
   if (SIM.lesson && SIM.lesson.unfail && sev > 0 && sev < 3) return null;
@@ -811,7 +813,7 @@ function onEnter(ev) {
   if (n.type === 'light') {
     const line = EX.line?.node === n && EX.line.edge === e ? EX.line : null;
     jx.line = line;
-    const time = line?.time ?? TR.time;
+    const time = line && !line.stopped ? line.time : TR.time;
     const tl = line?.left ?? ((EX.tlAt && EX.tlAt.node === n && EX.tlAt.v) || jx.letters === 'L');
     jx.lane = e.tl[n === e.nb ? 0 : 1] ? (tl ? 'L' : 'T') : null;
     const st = sigState(n, e.id, time, tl ? 'left' : 'straight');
@@ -831,7 +833,7 @@ function onEnter(ev) {
         other === 'g' ? 'Drove on a red arrow (the green was for the other lane)' : 'Ran a red light',
         5,
       );
-    else if (st === 'y' && line?.could)
+    else if (st === 'y' && line?.could && !line.stopped)
       exFault(
         'yellow',
         2,
@@ -1332,6 +1334,10 @@ export function speedCheck(dt, abz) {
           cnd[1],
         0,
       );
+      if (fatal && EX.mode === 'exam') {
+        exFinish();
+        return;
+      }
     }
   }
   if (tm('lat', Math.abs(P.v * (P.yawRate || 0)) > 4.2, dt) > 0.7)
@@ -1798,14 +1804,17 @@ function specialChecks(dt) {
   }
   if (e.bus && TR.bus?.e === e && Math.abs(P.es - e.bus.s) <= (P.len + TR.bus.len) / 2) {
     EX.seen.bus = true;
-    if (TR.bus.haz && Math.abs(P.es - e.bus.s) < 2 && kmh(P.v) <= 7 && P.v > 0.3)
+    if (EX.busOverlap?.bus !== TR.bus)
+      EX.busOverlap = { bus: TR.bus, late: !TR.bus.haz || TR.bus.hazT < 1, fast: false };
+    if (TR.bus.haz && kmh(P.v) > 10) EX.busOverlap.fast = true;
+    if (TR.bus.haz && !EX.busOverlap.fast && Math.abs(P.es - e.bus.s) < 2 && kmh(P.v) <= 7 && P.v > 0.3)
       exPraise(
         'busok',
         'Mit Schrittgeschwindigkeit am Bus mit Warnblinklicht vorbeigefahren',
         'Passed the bus with hazard lights at walking pace',
         40,
       );
-    if (TR.bus.haz && TR.bus.hazT >= 1 && kmh(P.v) > 10)
+    if (TR.bus.haz && !EX.busOverlap.late && kmh(P.v) > 10)
       exFault(
         'bus',
         kmh(P.v) > 20 ? 3 : 2,
@@ -1814,7 +1823,7 @@ function specialChecks(dt) {
         'Passed a bus with hazard lights faster than walking pace',
         10,
       );
-  }
+  } else EX.busOverlap = null;
   if (e.rail != null) {
     const rs = (P.dir === 0 ? e.rail - P.es : P.es - e.rail) - P.len / 2 - 3;
     if (EX.prevRs != null && EX.prevRs > 0 && rs <= 0) {
@@ -2382,12 +2391,17 @@ function abCheck(dt) {
   const inDec = F.s >= CW.decel[0] - CW.taper && F.s <= CW.decel[1] + 5;
   const zone = F.d > rightEdge(F.s) ? (inAcc || inDec ? 'aux' : 'shoulder') : laneZone(F.d);
   const prev = A.zone;
+  if (prev == null) {
+    A.ahead = null;
+    EX.timers.abslow = 0;
+    EX.timers.abfast = 0;
+  }
   const limit = CW.limitAt(F.s);
   const clearWeather = !(SIM.env?.fog || SIM.env?.rain || SIM.env?.wet || SIM.env?.snow);
-  const clearRoad = clearWeather && !CW.drop && !P.e?.noAI && !P.e?.works;
+  const clearRoad = clearWeather && !(CW.drop && F.s >= CW.drop[0] - 150 && F.s <= CW.drop[1] + 100) && !P.e?.noAI;
   if (zone === 'aux' && inAcc && (prev !== 'aux' || EX.leadGap < 45)) A.runStart = F.s;
   if (typeof zone === 'number') {
-    if (prev !== zone || !clearRoad || EX.leadGap <= 60 || P.brakeIn < 0.1 || F.s < CW.decel[0] - 150)
+    if (prev !== zone || !clearRoad || EX.leadGap <= 60 || !(P.brakeIn >= 0.1) || F.s < CW.decel[0] - 150)
       A.beforeBrake = P.v;
   }
   A.zone = zone;
@@ -3101,12 +3115,12 @@ function scenarioStep(dt) {
       EX.doorEv = null;
     }
   }
-  let leader = null,
-    nearest = Infinity;
+  let leader = null;
+  let nearest = Infinity;
   for (const w of TR.veh)
     if (w.type === 'bike' && w.carLane && Math.cos(w.h - P.h) > 0.7) {
-      const r = relPos(w),
-        gap = r.dx - (w.len + P.len) / 2;
+      const r = relPos(w);
+      const gap = r.dx - (w.len + P.len) / 2;
       if (gap > -0.5 && gap < nearest && Math.abs(r.dy) < 1.4) {
         leader = w;
         nearest = gap;
@@ -3595,10 +3609,11 @@ export function exStep(dt, frame) {
     const at = (jx.turnAt ??= [null, null]);
     const k = dh < 0 ? 0 : 1;
     if (Math.abs(dh) > LOOK_WIN.turnStart && at[k] == null) at[k] = EX.t;
-    if (P.ind === 1 && EX.indSince > jx.tE) jx.exitSignal = true;
+    if (P.ind !== 1) jx.signalReleased = true;
+    if (P.ind === 1 && (jx.signalReleased || EX.indSince > jx.tE)) jx.exitSignal = true;
   } else if (P.apNode) {
     const n = P.apNode;
-    if (EX.approach?.node !== n || EX.approach.edge !== P.e || P.apDist > 4) {
+    if (EX.approach?.node !== n || EX.approach.edge !== P.e || (P.apDist > 1 && (EX.stopFlag || EX.gpStop))) {
       EX.stopFlag = EX.gpStop = null;
       EX.stopTicks = 0;
       EX.line = null;
@@ -3653,8 +3668,8 @@ export function exStep(dt, frame) {
     } else tm('dawdle', false, dt);
     if (
       n.type === 'light' &&
-      P.v < 0.25 &&
-      P.apDist <= -1.3 &&
+      EX.stopTicks >= 2 &&
+      overrun &&
       P.apDist > -3 &&
       /^r/.test(sigState(n, P.e.id, TR.time, myTurn))
     )
@@ -3673,6 +3688,7 @@ export function exStep(dt, frame) {
     if (n.type === 'light' && P.apDist <= 0)
       EX.line ??= { node: n, edge: P.e, time: TR.time, left: myTurn === 'left', could: !!EX.yellow?.could };
     else EX.line = null;
+    if (EX.line && EX.stopTicks >= 2) EX.line.stopped = true;
   } else {
     EX.approach = null;
     EX.line = null;
@@ -3710,6 +3726,10 @@ export function exStep(dt, frame) {
   followCheck(dt);
   if (abz == null) bikeLookCheck(dt);
   speedCheck(dt, abz);
+  if (EX.phase !== 'drive') {
+    TR.events.length = 0;
+    return;
+  }
   rowCheck();
   jamCheck(dt);
   if (abz == null) prioYieldCheck(dt);

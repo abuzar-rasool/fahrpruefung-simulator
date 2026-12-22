@@ -14,8 +14,8 @@ function reset() {
 }
 const grade = (code) => EX.faults.find((f) => f.code === code)?.sev;
 function pose(e, i, d, v) {
-  const P = EX.P,
-    q = e.lane[i].at(e.lane[i].len - P.len / 2 - d);
+  const P = EX.P;
+  const q = e.lane[i].at(e.lane[i].len - P.len / 2 - d);
   Object.assign(P, { x: q.x, z: q.z, h: Math.atan2(q.dz, q.dx), v, sv: v });
   updatePlayerNav(P);
   exStep(dt);
@@ -28,9 +28,9 @@ test('STOP needs two stationary ticks at the line and loses credit on retreat', 
     [-1, 0, true],
   ]) {
     reset();
-    const e = MAP.edges.v21,
-      n = MAP.nodeList.find((n) => n.stop.includes(e.id)),
-      i = n.armOf[e.id].inIdx;
+    const e = MAP.edges.v21;
+    const n = MAP.nodeList.find((n) => n.stop.includes(e.id));
+    const i = n.armOf[e.id].inIdx;
     pose(e, i, d, v);
     assert.equal(EX.stopFlag, null);
     pose(e, i, d, v);
@@ -47,8 +47,8 @@ test('amber at the bumper stays amber when the centre reaches the junction on re
     [-10, -2, 'red'],
   ]) {
     reset();
-    const e = MAP.edges.h02,
-      n = MAP.nodes.K12;
+    const e = MAP.edges.h02;
+    const n = MAP.nodes.K12;
     let t = 3;
     while (sigState(n, e.id, t, 'straight') !== 'r') t += dt;
     for (let j = begin; j < 16; j++) {
@@ -62,9 +62,9 @@ test('amber at the bumper stays amber when the centre reaches the junction on re
 test('waiting on a green arrow is timed only after the exit clears', () => {
   const P = reset();
   const c = MAP.nodeList.flatMap((n) => n.conns).find((c) => c.node.arrows && c.appr && c.turn === 'left' && !c.bike);
-  const n = c.node,
-    e = c.in,
-    q = c.appr.at(c.appr.len - P.len / 2 - 1);
+  const n = c.node;
+  const e = c.in;
+  const q = c.appr.at(c.appr.len - P.len / 2 - 1);
   Object.assign(P, { x: q.x, z: q.z, h: Math.atan2(q.dz, q.dx), ind: -1, v: 0, sv: 0 });
   updatePlayerNav(P);
   EX.plan = [{ node: n.id, out: c.out.id }];
@@ -97,8 +97,8 @@ test('the first roundabout exit needs a fresh signal after entering', () => {
     [0, 1],
     [0, 0],
   ]) {
-    const P = reset(),
-      n = MAP.nodeList.find((n) => n.type === 'roundabout');
+    const P = reset();
+    const n = MAP.nodeList.find((n) => n.type === 'roundabout');
     const c = n.conns.find(
       (c) => !c.bike && (n.arms.indexOf(c.ai) - n.arms.indexOf(c.ao) + n.arms.length) % n.arms.length === 1,
     );

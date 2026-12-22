@@ -49,8 +49,8 @@ test('only a completed pass of the same vehicle on the right counts', () => {
   }
 });
 test('unrestricted 145 is advice and slow driving requires a sustained clear opportunity', () => {
-  const env = SIM.env,
-    limit = CW.limitAt;
+  const env = SIM.env;
+  const limit = CW.limitAt;
   try {
     for (const [k, fog, posted, traffic, result] of [
       [145, false, Infinity, false, undefined],

@@ -24,8 +24,8 @@ test('a cleared car or a stopped learner causes no narrow-road danger', () => {
     [6, 1, 3],
     [6, 0, undefined],
   ]) {
-    const P = reset(),
-      e = MAP.edges.v45;
+    const P = reset();
+    const e = MAP.edges.v45;
     pose(e, 0, e.narrow.s0 - 1.6 - e.trimA, v);
     const q = e.lane[1].at(e.len - e.trimB - P.es - offset);
     TR.veh.push({ type: 'car', e, idx: 1, v: 5, x: q.x, z: q.z, h: Math.atan2(q.dz, q.dx), len: 4.3, wid: 1.8 });
@@ -70,8 +70,8 @@ test('only continuous close following of the same nearest cyclist counts', () =>
     const P = reset();
     Object.assign(P, { v: 4, sv: 4, h: 0 });
     const bike = (x) => ({ type: 'bike', carLane: true, h: 0, v: 4, len: 1.8, wid: 0.6, x: P.x + x, z: P.z });
-    const a = bike(5),
-      b = bike(50);
+    const a = bike(5);
+    const b = bike(50);
     const run = (list, n) => {
       TR.veh = list;
       for (let i = 0; i < n; i++) exStep(dt);

@@ -612,6 +612,7 @@ test('speeding uses locality and one three-second clock per incident', async () 
   ]) {
     assert.deepEqual(speeding(limit, limit + threshold - 0.1, 4, kind), ['speed1']);
     assert.deepEqual(speeding(limit, limit + threshold + 0.1, 3.1, kind), ['speed3']);
+    assert.equal(EX.phase, 'done');
     speeding(limit, limit + threshold + 0.1, 2.9, kind);
     EX.P.v = ms(limit);
     speedCheck(DT, null);

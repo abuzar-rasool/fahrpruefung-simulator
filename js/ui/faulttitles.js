@@ -24,7 +24,7 @@ export const FAULT_TITLES = {
   exitslow: ['Vor Ausfahrt gebremst', 'Braked before the exit'],
   followH: ['Zu dicht aufgefahren', 'Following too closely'],
   followQ: ['Abstand viel zu klein', 'Far too close behind'],
-  gb: ['Gefahrbremsung verfehlt', 'Emergency stop missed or weak'],
+  gb: ['Gefahrbremsung verfehlt', 'Emergency stop failed'],
   gbok: ['Gefahrbremsung gut', 'Good emergency stop'],
   gpok: ['Grünpfeil gut genutzt', 'Green arrow done right'],
   gpstop: ['Grünpfeil ohne Halt', 'Green arrow: no stop'],
