@@ -7,7 +7,6 @@ import {
   recordDistance,
   recordExamOutcome,
   recordLessonAttempt,
-  recordTopicRound,
   saveProgress,
 } from '../core/learning.js';
 import { LESSON_BY_ID } from '../data/lessons.js';
@@ -20,7 +19,7 @@ import { speakStop } from '../audio/sound.js';
 import { openDialog } from './dialog.js';
 import { $, tx } from './dom.js';
 import { placeHasExam, routeMeta } from './seedui.js';
-import { noteResult, openRound, roundState } from './again.js';
+import { noteResult, openRound, recordRound, roundState } from './again.js';
 import { bindReceipt, receiptHtml } from './receipt.js';
 import { busEmit } from '../core/events.js';
 import { coachDriveEnd } from './coach.js';
@@ -249,7 +248,7 @@ function record({ lesson, lessonCompleted, incomplete, s, top, finished }) {
   const runId = SIM.runId || 0;
   if (runId === recordedRunId) return prog;
   recordedRunId = runId;
-  if (finished) prog = recordTopicRound(prog, finished.topic, finished.results);
+  if (finished) prog = recordRound(prog);
   else if (lesson && !lesson.again)
     prog = recordLessonAttempt(prog, lesson.id, {
       completed: lessonCompleted,

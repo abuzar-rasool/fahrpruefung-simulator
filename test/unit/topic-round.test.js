@@ -16,7 +16,7 @@ import { mulberry32 } from '../../js/core/util.js';
 import { TOPICS } from '../../js/data/topics.js';
 import { EX } from '../../js/sim/examiner.js';
 import { judgePlace, runInit, runStep } from '../../js/sim/topic-run.js';
-import { topicLesson } from '../../js/ui/again.js';
+import { lessonAgain, noteResult, openTopicRound, recordRound, topicLesson } from '../../js/ui/again.js';
 import { LESSON_RUN, lessonCard, lessonClear, lessonStart, lessonTick } from '../../js/ui/lesson-run.js';
 import { placeOutcome, topicVerdict } from '../../js/ui/verdict.js';
 
@@ -188,4 +188,26 @@ test('every topic explains itself in both languages', () => {
     const texts = [de, en, noteDe, noteEn, goodDe, goodEn, ...Object.values(goals).flat(2)];
     for (const text of texts) assert.doesNotMatch(text, /[–—]|^$/);
   }
+});
+
+test('driving the last place of a session again corrects its result and does not count as a second session', () => {
+  const topic = 'left';
+  const about = { name: ['Ort', 'Place'], metres: 100, spot: {} };
+  const drive = (progress, states) => {
+    states.forEach((state, at) => {
+      lessonAgain(at);
+      noteResult({ state });
+    });
+    return recordRound(progress);
+  };
+  openTopicRound(topic, some(2, about));
+  let progress = drive({ skills: {} }, ['done', 'fault']);
+  assert.equal(skillStatus(progress, topicSkill(topic)), 'review');
+  lessonAgain(1);
+  noteResult({ state: 'done' });
+  progress = recordRound(progress);
+  const once = progress.skills[topicSkill(topic)];
+  assert.deepEqual([once.attempts, once.clean, once.needsReview], [1, 1, false]);
+  progress = recordRound(progress);
+  assert.equal(progress.skills[topicSkill(topic)].clean, 1);
 });

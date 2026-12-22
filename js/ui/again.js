@@ -1,11 +1,12 @@
+import { recordTopicRound, topicSkill } from '../core/learning.js';
 import { placesToRetry, retrySpot } from '../core/retry.js';
 import { TOPIC_BY_ID, goalOf } from '../data/topics.js';
 import { faultTitle } from './faulttitles.js';
 
-const ROUND = { topic: null, places: [], at: 0, results: [] };
+const ROUND = { topic: null, places: [], at: 0, results: [], before: null };
 
 function begin(topic, places) {
-  Object.assign(ROUND, { topic, places, at: 0, results: places.map(() => null) });
+  Object.assign(ROUND, { topic, places, at: 0, results: places.map(() => null), before: null });
   return places.length;
 }
 
@@ -21,6 +22,13 @@ export const roundState = () => ({
 
 export function noteResult(result) {
   ROUND.results[ROUND.at] = result;
+}
+
+export function recordRound(progress) {
+  const id = topicSkill(ROUND.topic);
+  ROUND.before ??= { record: progress.skills?.[id] };
+  const skills = { ...progress.skills, [id]: ROUND.before.record };
+  return recordTopicRound({ ...progress, skills }, ROUND.topic, roundState().results);
 }
 
 const countName = (at, of) =>
