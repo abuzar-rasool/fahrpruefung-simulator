@@ -141,7 +141,7 @@ async function createRenderer() {
       native = true;
       return gpu;
     } catch (err) {
-      gpu?.dispose();
+      gpu?.dispose().catch(() => {});
       console.warn('WebGPU unavailable', err);
     }
   }
