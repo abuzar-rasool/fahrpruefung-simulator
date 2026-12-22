@@ -75,10 +75,10 @@ function firstChoice(items, progress) {
 const token = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
 function mapView(cv) {
-  const box = cv.getBoundingClientRect();
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
-  const w = Math.max(1, Math.round(box.width));
-  const h = Math.max(1, Math.round(box.height));
+  const w = Math.max(1, cv.offsetWidth);
+  const h = Math.max(1, cv.offsetHeight);
+  const zoom = cv.getBoundingClientRect().width / w || 1;
+  const dpr = Math.min(2, zoom * (window.devicePixelRatio || 1));
   if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
     cv.width = Math.round(w * dpr);
     cv.height = Math.round(h * dpr);
@@ -279,8 +279,9 @@ export function bindFreePicker() {
   cv.addEventListener('click', (ev) => {
     if (!PICK.tf) return;
     const r = cv.getBoundingClientRect();
-    const x = (ev.clientX - r.left - PICK.tf.ox) / PICK.tf.scale;
-    const z = (ev.clientY - r.top - PICK.tf.oy) / PICK.tf.scale;
+    const zoom = r.width / cv.offsetWidth;
+    const x = ((ev.clientX - r.left) / zoom - PICK.tf.ox) / PICK.tf.scale;
+    const z = ((ev.clientY - r.top) / zoom - PICK.tf.oy) / PICK.tf.scale;
     const spot = nearestRoadSpot(MAP, x, z);
     if (!spot) return;
     uiSfx('select');
