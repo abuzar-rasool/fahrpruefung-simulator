@@ -287,6 +287,13 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   Every car obeys the room rule in `mustWait` (`exitFull` in `js/sim/traffic.js`): it waits before the junction
   until the road beyond has room for it. The examiner judges it in `jamCheck`.
 - **A new junction or road feature:** the generator is `js/core/map.js`; the drawing is in `js/render/world.js`.
+- **Roundabouts of the real cities:** `js/core/roundabouts.js` finds the ring streets (`ringsOf`): edges with
+  `ring: true` in the graph, or, when a graph has none, small round one-way loops. `giveRingsTheWay` gives the ring
+  the right of way at every entry; `signalSide` is the one rule for the indicator in the examiner, the look prompts,
+  the demonstration, traffic and the test bot. Box towns keep their own `roundabout` junction type.
+- **Mock tests and free driving without a stored plan:** `openExam` in `js/core/map.js` plans a district test with the
+  tasks the place allows. `js/core/open-roads.js` (`openRoads`) is the largest set of streets that all lead back; the
+  examiner plans free directions about 400 m ahead only inside it (`planAhead`).
 - **Closed roads and sign traps:** `js/core/closures.js` (`closuresOf(MAP)`) picks, from its own seeded source, the
   streets closed by sign 260 "Anlieger frei" or road works, the banned turns, and the junctions of the exam route
   where the examiner assesses sign awareness (`traps`, keyed `node|inEdge`); the town and route stay unchanged, and
