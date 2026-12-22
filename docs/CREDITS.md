@@ -63,6 +63,20 @@ Species, height and crown width of Frankfurt's street trees come from the
 dl-de/by-2-0 (https://www.govdata.de/dl-de/by-2-0), bearbeitet: matched to the trees already in the city data and grouped
 into the tree shapes of the game.
 
+## Street facts of the cities (`public/towns/*/v1/facts.json`)
+
+`tools/build_street_facts.js` cuts the areas of the cities out of the sources below, snaps them to the streets of the
+game and counts them per junction, street or stop (edited). Each pack repeats the source notes in its key `sources`.
+The packs are databases derived from OpenStreetMap and stay under the ODbL; the notes of the other sources remain.
+
+| Content | Source | Licence |
+|---|---|---|
+| Accident hotspots 2021–2025 (accidents with injured people that involve a car) | [Unfallatlas](https://unfallatlas.statistikportal.de/), © Statistische Ämter des Bundes und der Länder, files from [Open.NRW](https://www.opengeodata.nrw.de/produkte/transport_verkehr/unfallatlas/), bearbeitet | dl-de/by-2-0 (https://www.govdata.de/dl-de/by-2-0) |
+| Position of the stops, crossings, schools, kindergartens and playgrounds | © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) | ODbL 1.0 |
+| Names, lines and departures of the stops | DELFI e.V. / [GTFS.DE](https://gtfs.de/), bearbeitet | CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) |
+| Vehicles per day on Frankfurt's streets | [Verkehrsmengen 2019–2023](https://geowebdienste.frankfurt.de/Verkehrsmengen?service=WFS&request=GetCapabilities), Stadt Frankfurt am Main, Straßenverkehrsamt, bearbeitet | dl-de/by-2-0 (https://www.govdata.de/dl-de/by-2-0) |
+| Vehicles per day on motorways and federal roads | Dauerzählstellen 2024 and 2025, [Bundesanstalt für Straßen- und Verkehrswesen (BASt)](https://www.bast.de/), bearbeitet | CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) |
+
 ## Frankfurt skyline (`js/data/skyline.js`)
 
 `tools/build_skyline.js` takes the position, size and height of every building part of at least 70 m from the LoD2 tiles

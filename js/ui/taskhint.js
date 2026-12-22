@@ -1,0 +1,65 @@
+const step = (id, keys, icon, de, en) => ({ id, keys, icon, de, en });
+
+export const TASK_STEPS = {
+  faster: step('faster', ['gas'], 'speed', 'Schneller fahren', 'Drive faster'),
+  priority: step('priority', ['gas'], 'priority', 'Sie haben Vorfahrt', 'You have priority'),
+  kerbRight: step('kerbRight', ['right'], 'kerb', 'Etwas nach rechts', 'A little right'),
+  kerbLeft: step('kerbLeft', ['left'], 'kerb', 'Etwas nach links', 'A little left'),
+  signalLeft: step('signalLeft', ['indL'], 'ind-l', 'Links blinken', 'Signal left'),
+  signalRight: step('signalRight', ['indR'], 'ind-r', 'Rechts blinken', 'Signal right'),
+  passStreet: step('passStreet', ['gas'], 'dir-straight', 'Rechts vorbeifahren', 'Drive past it'),
+  passSpace: step('passSpace', ['gas'], 'dir-straight', 'Neben Auto fahren', 'Pull alongside car'),
+  stop: step('stop', ['brake'], 'stop', 'Hier anhalten', 'Stop here'),
+  around: step('around', ['shL', 'shR'], 'eye', 'Rundum schauen', 'Look all round'),
+  reverse: step('reverse', ['gear'], 'gear', 'Rückwärtsgang einlegen', 'Select reverse'),
+  reverseManual: step('reverseManual', ['clutch', 'gearDn'], 'gear', 'Rückwärtsgang einlegen', 'Select reverse'),
+  back: step('back', ['gas'], 'dir-uturn', 'Langsam rückwärts', 'Reverse slowly'),
+  backRight: step('backRight', ['right'], 'dir-uturn', 'Voll rechts lenken', 'Full right lock'),
+  backLeft: step('backLeft', ['left'], 'dir-uturn', 'Voll links lenken', 'Full left lock'),
+  lookBack: step('lookBack', ['shR'], 'eye', 'Nach hinten schauen', 'Look behind you'),
+  straighten: step('straighten', ['left', 'right'], 'dir-straight', 'Gerade ausrichten', 'Straighten up'),
+  forward: step('forward', ['gear'], 'gear', 'Vorwärtsgang einlegen', 'Select forward gear'),
+  forwardManual: step('forwardManual', ['clutch', 'gearUp'], 'gear', 'Vorwärtsgang einlegen', 'Select forward gear'),
+  driveOut: step('driveOut', ['gas'], 'dir-straight', 'Vorwärts herausfahren', 'Drive out forwards'),
+};
+
+const S = TASK_STEPS;
+
+export function ruleStep(text) {
+  const gap = /mindestens ([\d,]+) m\b/.exec(text);
+  if (gap) return step('gap', [], 'distance', gap[1] + ' m Abstand', 'Leave ' + gap[1].replace(',', '.') + ' m');
+  return /^Sie haben Vorfahrt/.test(text) ? S.priority : null;
+}
+
+function beforeReverse(s) {
+  if (s.v > 0.3) return S.stop;
+  if (s.around) return S.around;
+  if (s.gear !== 'R') return s.manual ? S.reverseManual : S.reverse;
+  return null;
+}
+
+function cornerStep(s) {
+  if (!s.passed) return S.passStreet;
+  if (!s.reversing) return beforeReverse(s) || S.back;
+  if (!s.revIn) return S.lookBack;
+  if (!s.turnRound) return s.v > 0.05 ? S.straighten : null;
+  if (s.gear === 'R') return s.manual ? S.forwardManual : S.forward;
+  return s.ind < 0 ? S.driveOut : S.signalLeft;
+}
+
+function parkStep(s) {
+  if (s.reversing) return Math.abs(s.angle) > 0.6 ? S.backLeft : null;
+  if (s.toCar > 0) return s.ind > 0 ? S.passSpace : S.signalRight;
+  return beforeReverse(s) || S.backRight;
+}
+
+export function taskStep(s) {
+  if (s.slow) return S.faster;
+  if (s.rule) {
+    const hint = ruleStep(s.rule);
+    if (hint) return hint;
+  }
+  if (s.kerb) return s.kerb < 0 ? S.kerbRight : S.kerbLeft;
+  if (s.type === 'corner') return cornerStep(s);
+  return s.type === 'park' ? parkStep(s) : null;
+}

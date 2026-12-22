@@ -1,6 +1,8 @@
 import { SIM } from '../core/state.js';
 import { escHtml } from '../core/util.js';
 import { EX, exSummary } from '../sim/examiner.js';
+import { P } from '../sim/player.js';
+import { placeText, whereabouts } from '../core/whereabouts.js';
 import { busEmit, busOn } from '../core/events.js';
 import { bindUiSounds, uiAudioUnlock, uiMusic, uiSfx } from '../audio/uisfx.js';
 import { $, $$, $1, bi, isEn, pick } from './dom.js';
@@ -241,7 +243,8 @@ function pauseFaults(practice) {
 function pauseFill() {
   const practice = SIM.mode === 'train' || SIM.mode === 'free';
   const name = SIM.lesson ? [SIM.lesson.de, SIM.lesson.en] : modeOf(SIM.mode).name;
-  const place = routeMeta().place.map(escHtml);
+  const street = placeText(whereabouts(P.e, P.es));
+  const place = (street[0] ? street : routeMeta().place).map(escHtml);
   const time = clockText(EX.t) + NB;
   $('pMode').innerHTML = bi(
     [name[0], time + 'Min', place[0]].join(' · '),

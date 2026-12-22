@@ -222,7 +222,17 @@ export function exFault(code, sev, cat, de, en, cd, extra) {
   if (previous && previous.sev >= sev) return null;
   if (SIM.lesson && SIM.lesson.unfail && sev > 0 && sev < 3) return null;
   EX.cool[code] = EX.t + (cd == null ? 10 : cd);
-  const f = { t: EX.t, code, sev, cat, de, en, road: EX.P.e ? EX.P.e.id : '', ...extra };
+  const f = {
+    t: EX.t,
+    code,
+    sev,
+    cat,
+    de,
+    en,
+    road: EX.P.e ? EX.P.e.id : '',
+    along: Math.round(EX.P.es || 0),
+    ...extra,
+  };
   if (previous) EX.faults.splice(EX.faults.indexOf(previous), 1);
   EX.faults.push(f);
   if (EX.onFault) EX.onFault(f);

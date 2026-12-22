@@ -85,7 +85,6 @@ const OB_TRY = [
 ];
 const obBi = bi;
 const STATUS_MS = 2000;
-const LOST_NOTE_MS = 3000;
 
 export function lookKeysApply() {
   const keys = CAM_FREE || !camInUse(SIM.opt);
@@ -480,22 +479,22 @@ export function obDriveStart() {
   $('camstat').hidden = true;
   camViewShow(!!(o.cam && o.selfView && HT.on));
 }
+const FACE_GONE_MS = 3000;
 export function obHud() {
   const o = SIM.opt;
   if (!o.cam) return;
   const now = performance.now();
   if (now - OB.hudT < 250) return;
   OB.hudT = now;
-  const seen = faceSeen(HT, now);
-  const lost = seen === 'lost' && now - HT.seen > LOST_NOTE_MS;
-  const st = lost ? 'lost' : 'ok';
+  const gone = HT.on ? !HT.face && now - HT.seen > FACE_GONE_MS : !HT.starting;
+  const st = gone ? 'lost' : 'ok';
+  camViewShow(!!(o.selfView && HT.on));
   if (OB.hudK === st) return;
   OB.hudK = st;
   const el = $('camstat');
   el.className = st;
-  el.hidden = !lost;
-  el.innerHTML = lost ? '<i></i>' + obBi('Kamera sieht dich nicht', 'Camera cannot see you') : '';
-  camViewShow(!!(o.selfView && HT.on));
+  el.hidden = !gone;
+  el.innerHTML = gone ? '<i></i>' + obBi('Kamera sieht dich nicht', 'Camera cannot see you') : '';
 }
 export function faceGuardStep() {
   const on = faceGuardOn({ camFree: CAM_FREE, mode: SIM.mode, opt: SIM.opt, phase: EX.phase });

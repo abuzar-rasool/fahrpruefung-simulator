@@ -65,7 +65,7 @@ app/main.js  frame(now)                        requestAnimationFrame
   │    └─ busEmit('step')                      → dev/livelog.js (only with ?live)
   ├─ ui/hud.js  hudUpdate()
   ├─ audio/sound.js  audioUpdate()
-  └─ render/view.js  render()
+  └─ render/view.js  drawFrame() → render()     skips pictures only while an even 30 is held
 ```
 
 ## The car and the input device
@@ -123,8 +123,10 @@ Lower layers never import higher ones. When they need to reach up, they use one 
 
 - **A streamed city or test centre:** build its pack into `public/towns/<id>/v1/` with
   `npm run cities -- <manifest> --publish` and register it in `CITIES` (`js/data/cities.js`). Then run
-  `npm run city:cover -- <id>` (lawns, paving and tree species) and `node tools/build_skyline.js`, and credit the data
-  in [CREDITS.md](CREDITS.md), and make its picture with `npm run place-pics -- --only <id>`. `cityGraphUrl` in `js/core/map.js` loads `towns/<id>/v<version>/graph.json` from the
+  `npm run city:cover -- <id>` (lawns, paving and tree species), `npm run city:facts -- <id>` (accidents, stops,
+  crossings, traffic) and `node tools/build_skyline.js`, credit the data in [CREDITS.md](CREDITS.md), and
+  make its picture with `npm run place-pics -- --only <id>`.
+  `cityGraphUrl` in `js/core/map.js` loads `towns/<id>/v<version>/graph.json` from the
   registry; `profile` `'exam'` has exam routes, `'district'` is city training only. `js/ui/places.js` groups the areas of one city for the menu (`CITY_GROUPS`).
 - **A guided lesson:** a record in `LESSONS` (`js/data/lessons.js`) names its practice spot (an `id` from
   `discoverSpots` in `js/sim/spots.js`) and its goal. `js/ui/lesson-run.js` places the car, shows the goal line and
@@ -200,12 +202,40 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   and refills it a few rows per frame while the car drives on. LoD2 parts that are high and wide (`TOWER` in
   `lod2mesh.js`) become glass towers; `js/render/skyline.js` draws the towers beyond the streamed tiles from
   `js/data/skyline.js` in one instanced call, scaled so that each keeps its true angle above the horizon.
+- **Street facts of a city:** `public/towns/<id>/v1/facts.json` holds accident hotspots, bus and tram stops, crossings,
+  schools and playgrounds at the road, and daily traffic of main roads. `tools/build_street_facts.js`
+  (`npm run city:facts -- <id>`, with `--offline` from the cache in `~/.cache/street-facts`, with `--report` for the
+  worst junctions) snaps them to the edges and nodes of `graph.json`. Publishing a city replaces its folder and so
+  removes the file: build the facts again after every change of `graph.json`. The pack stores a stamp of the graph and
+  a test fails when it is out of date. `js/core/facts.js` reads it: `loadFacts(factsUrl(graphUrl), graph)`, then
+  `hazardsNear`, `stopsNear` and `trafficOf`. A missing or foreign pack gives empty facts and a `problem`, never an
+  error. Nothing in the game loads the facts yet; keep them out of the simulation unless the stored drives are meant
+  to change.
 - **Drawn motion:** the simulation steps 60 times a second, the screen may be faster. `js/render/motion.js` draws the car
   and the traffic ahead by the time left in `SIM.acc` (at most one step). Only the picture uses it, never the simulation.
 - **Weak computers:** `detectGraphicsTier` (`js/render/visibility.js`) picks the low tier: shorter ranges, `Lambert`
   materials without normal maps, skinned people only within 11 m. With WebGPU it knows the chip from the adapter
-  (`adapterName`). `frameBudget` lowers the resolution while frames take
-  longer than 22 ms and gives it back when the lowest step did not help. No buffer uses
+  (`adapterName`). During a drive `pictureLadder` (`js/render/quality.js`, pure, no three.js) finds the slow side
+  before it lowers anything. `drawFrame` in `js/render/view.js` feeds it the time between pictures, the script time and
+  the graphics time:
+
+  | Slow side | Steps, first to last |
+  |---|---|
+  | Graphics | resolution down to 0.75 (low tier 0.65), then shadows drawn less often |
+  | Script | mirrors every second picture (always so on the low tier), parked cars to 150 m, moving traffic to 320 m and fewer walkers, small props to 60 % of their range |
+  | Neither helps | every step is given back and the picture is held at an even 30 |
+  | The screen itself (battery saver) | nothing is lowered |
+
+  A step is a trial over 1.2 s windows. If the last step of a side did not make the pictures come on time, the other
+  side is tried; what did not help is undone and tried again after 20 s, then 40 s, up to 160 s. After about 10 calm
+  seconds one step comes back. The hold only skips pictures: the simulation keeps its 1/60 s steps, and calling
+  `render()` directly always draws. MSAA is not a step, because WebGL fixes it with the canvas and WebGPU compiles every
+  pipeline again. The graphics time comes from `js/render/graphics-clock.js`: `onSubmittedWorkDone` with WebGPU, the
+  timer extension with WebGL. Three.js can time passes only with WebGPU, only when chosen at start-up, and at the cost
+  of queries and a read-back. Without a clock the script time decides, and the trial corrects a wrong guess. The level
+  that stood for 30 s is stored for a week in `fahrsimQuality`, for this renderer, chip and window size; a stored
+  level gets its first step up after a calm minute. `slowCause` (`js/ui/slow-cause.js`) turns `pictureReport()` into one
+  sentence and one step for the learner. No buffer uses
   `DynamicDrawUsage`: WebGPU uploads a dynamic buffer whole in every render. Set the update range and `needsUpdate`
   once per frame instead. New building materials go into `LOD2_KINDS`, so
   `warmTiles` compiles them before the drive.
@@ -326,11 +356,18 @@ Behind the menu and the setup pages a model drive runs by itself: `app/main.js` 
 the current town (`menuDemoStart`, without the examiner's callbacks, so nothing is spoken, shown or counted) and
 restarts it at the end of the route. In the menu, `js/render/attract.js` replaces the cockpit view with slow camera shots of the car and the town that follow the moving car
 (`attractMode()` in `view.js`, also behind the setup pages except the cockpit practice). The first frame of a drive
-returns to the driver camera. The first test drive is coached step by step by `js/ui/coach.js` (the real
-pull-out routine first: handbrake, signal, mirror and shoulder check, then gas, steering and brakes).
+returns to the driver camera. The first test drive is coached by `js/ui/coach.js`
+(handbrake, gas, steering, brakes); its step is shown in the action line and never names a judged duty.
 
-Styles: tokens in `css/theme.css`, shared components in `css/ui.css`, the full-screen screens in `css/stage.css`, the
-coach in `css/coach.css`.
+The drive display (`js/ui/hud.js`) shows each fact once: one direction card at the top (`js/ui/direction.js` decides
+what it says, how long, and when it steps back so that it never covers a traffic light), one action line
+(`js/ui/prompts.js`, task steps in `js/ui/taskhint.js`, key caps in `js/ui/keycaps.js`), the speed, and one fault card
+(`js/ui/toasts.js`). `js/ui/lookneed.js` asks the examiner's own `mirrorOk` and `shJudge`, so a hint and a fault cannot
+disagree. The HUD compares before it writes: on a straight road only the speed number changes. In practice the in-car
+tablet shows the map (`js/render/drive-screen.js`).
+
+Styles: tokens in `css/theme.css`, shared components and the drive display in `css/ui.css`, the full-screen screens in
+`css/stage.css`.
 
 ## District previews and visual review
 

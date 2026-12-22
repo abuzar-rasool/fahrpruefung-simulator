@@ -58,7 +58,10 @@ test('index.html exposes calm 1-CTA home without required prep steps, calibratio
     'bLesson',
     'spotGoBtn',
     'bTown',
-    'lessonBar',
+    'instr',
+    'hint',
+    'speed',
+    'limit',
     'consent',
     'bObCal',
     'bObRecenter',
@@ -71,6 +74,8 @@ test('index.html exposes calm 1-CTA home without required prep steps, calibratio
     'oFb',
   ])
     assert.ok(HTML.includes(`id="${id}"`), 'missing #' + id);
+  for (const id of ['nav', 'lessonBar', 'mapbox', 'minimap', 'score', 'mood', 'modeBadge', 'guideToggle', 'chip'])
+    assert.ok(!HTML.includes(`id="${id}"`), 'the drive shows each fact once, without #' + id);
   assert.ok(!HTML.includes('id="pathBox"'), 'required mock test prep strip should be removed from home');
   assert.ok(!HTML.includes('id="practice"'), 'redundant #practice modal should be removed');
   assert.ok(!HTML.includes('id="bRandomTown"'), 'random town shuffle should not clutter home');

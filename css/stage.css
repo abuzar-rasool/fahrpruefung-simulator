@@ -967,9 +967,6 @@ html.camOnly #looks .kc {
 html.camOnly #looks span {
   pointer-events: none;
 }
-body:has(.screen.sub:not([hidden])) #coach {
-  visibility: hidden;
-}
 
 #townList h2 {
   margin: 20px 0 8px;
