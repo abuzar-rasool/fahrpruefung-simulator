@@ -5,46 +5,21 @@ import { lookStep } from '../../js/input/look.js';
 import { P } from '../../js/sim/player.js';
 import { EX, exFinish } from '../../js/sim/examiner.js';
 import { startSimDrive } from '../../js/sim/drive.js';
-import {
-  FACE_LOST_MS,
-  FACE_TURNED_MS,
-  camNeeded,
-  driveGate,
-  faceGuardNext,
-  faceGuardOn,
-  faceSeen,
-} from '../../js/ui/camrules.js';
+import { FACE_LOST_MS, FACE_TURNED_MS, camInUse, faceGuardNext, faceGuardOn, faceSeen } from '../../js/ui/camrules.js';
 
-const SET_UP = { cam: true, htSetup: 'done' };
-const CAM_ON = { on: true, starting: false, err: '' };
-
-test('without a set-up camera every drive opens the camera step first', () => {
-  assert.equal(camNeeded({ camFree: false, opt: {}, ht: CAM_ON }), true);
-  assert.equal(camNeeded({ camFree: false, opt: { cam: true }, ht: CAM_ON }), true);
-  assert.equal(camNeeded({ camFree: false, opt: { htSetup: 'done' }, ht: CAM_ON }), true);
-  assert.equal(camNeeded({ camFree: false, opt: SET_UP, ht: CAM_ON }), false);
+test('the camera replaces the look keys only after it has been set up', () => {
+  assert.equal(camInUse({ cam: false }), false, 'a first visit');
+  assert.equal(camInUse({ cam: true }), false, 'switched on, not set up');
+  assert.equal(camInUse({ cam: false, htSetup: 'done' }), false, 'set up, switched off');
+  assert.equal(camInUse({ cam: false, htSetup: 'skip' }), false);
+  assert.equal(camInUse({ cam: true, htSetup: 'done' }), true);
 });
 
-test('a set-up camera that failed to start sends the player back to the camera step', () => {
-  assert.equal(camNeeded({ camFree: false, opt: SET_UP, ht: { on: false, starting: false, err: 'denied' } }), true);
-  assert.equal(camNeeded({ camFree: false, opt: SET_UP, ht: { on: false, starting: true, err: 'denied' } }), false);
-});
-
-test('a player who chose to drive without a camera is never sent back to the camera step', () => {
-  const skip = { cam: false, htSetup: 'skip' };
-  assert.equal(camNeeded({ camFree: false, opt: skip, ht: { on: false, starting: false, err: 'nocam' } }), false);
-  assert.equal(faceGuardOn({ camFree: false, mode: 'exam', opt: skip, phase: 'drive' }), false);
-});
-
-test('the automated tests and the test bot drive without a camera', () => {
-  assert.equal(camNeeded({ camFree: true, opt: {}, ht: { on: false, err: 'nocam' } }), false);
-});
-
-test('a drive asked for while the setup is open waits for the setup instead of starting under it', () => {
-  assert.equal(driveGate({ setupOpen: true, needsCam: false }), 'wait');
-  assert.equal(driveGate({ setupOpen: true, needsCam: true }), 'wait');
-  assert.equal(driveGate({ setupOpen: false, needsCam: true }), 'setup');
-  assert.equal(driveGate({ setupOpen: false, needsCam: false }), 'start');
+test('a player without a camera is never stopped for a missing face', () => {
+  assert.equal(
+    faceGuardOn({ camFree: false, mode: 'exam', opt: { cam: false, htSetup: 'skip' }, phase: 'drive' }),
+    false,
+  );
 });
 
 test('the face counts as lost only after it has been out of sight for a moment', () => {

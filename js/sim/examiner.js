@@ -22,9 +22,13 @@ import {
 } from './signtrap.js';
 import { JAM, JAM_SAY, jamAt, jamInit, jamLate, jamStep } from './jam.js';
 import { cornerStep, releaseRoads, startCornerTask } from './basictasks.js';
+import { brakeLater, clockExit, clockInit, halting, noteMissing, windDown } from './exam-clock.js';
+import { EXAM } from '../core/exam-route.js';
+import { STREET, VAN_GAP, hurryStage, streetInit, trackHurry, trackVan, vanStep } from './street-events.js';
 import {
   TR,
   abSwitch,
+  carComing,
   edgeS,
   endNode,
   exitFull,
@@ -41,13 +45,15 @@ import {
   spawnSiren,
   spawnZebraPed,
 } from './traffic.js';
+import { stillPullingOut } from './local-traffic.js';
+import { CAR } from './player.js';
 import { TYRE, driveEntry, kerbState } from './kerb.js';
 import { driveAt, driveDepth, drivesAhead, onYard } from '../core/kerbs.js';
 
 export const OBST = [];
 export const EX = { onSay: null, onFault: null, onFinish: null };
 
-export const EXAM_MAX_S = 20 * 60;
+export const EXAM_MAX_S = EXAM.short.max;
 export const emergencyStopCommanded = () => !!EX.task && EX.task.type === 'gb' && EX.task.st === 2;
 
 export function exInit(mode, P) {
@@ -61,6 +67,10 @@ export function exInit(mode, P) {
     maxT: EXAM_MAX_S,
     faults: [],
     cool: {},
+    speedWarning: false,
+    speedIncident: null,
+    busOverlap: null,
+    kerbDeep: false,
     kerbIn: null,
     kerbSide: 1,
     kerbHit: false,
@@ -92,9 +102,16 @@ export function exInit(mode, P) {
     wasBay: true,
     pullOutT: -99,
     started: false,
+    gbPending: false,
     stopFlag: null,
+    approach: null,
+    stopTicks: 0,
+    line: null,
+    mirrorHistory: [],
     yellow: null,
     nwIn: false,
+    bikeLeader: null,
+    narrowId: 0,
     missN: {},
     calmT: -99,
     wrongTurns: 0,
@@ -158,7 +175,9 @@ export function exInit(mode, P) {
     indEarly: null,
     turnExitT: 0,
   });
+  clockInit();
   jamInit(mode, EX.plan);
+  streetInit(mode);
 }
 export function exSay(de, en, icon) {
   EX.said = { de, en, icon: icon || '', t: EX.t };
@@ -201,10 +220,27 @@ function laneChangeChecks(side, de, en) {
 }
 
 export function exFault(code, sev, cat, de, en, cd, extra) {
-  if (EX.cool[code] > EX.t || EX.phase !== 'drive') return null;
+  if (EX.phase !== 'drive') return null;
+  if (sev === 0 && EX.cool[code] > EX.t) return null;
+  const previous =
+    EX.cool[code] > EX.t
+      ? EX.faults.findLast((f) => f.code === code && f.incident === extra?.incident && f.t + (cd ?? 10) > EX.t)
+      : null;
+  if (previous && previous.sev >= sev) return null;
   if (SIM.lesson && SIM.lesson.unfail && sev > 0 && sev < 3) return null;
   EX.cool[code] = EX.t + (cd == null ? 10 : cd);
-  const f = { t: EX.t, code, sev, cat, de, en, road: EX.P.e ? EX.P.e.id : '', ...extra };
+  const f = {
+    t: EX.t,
+    code,
+    sev,
+    cat,
+    de,
+    en,
+    road: EX.P.e ? EX.P.e.id : '',
+    along: Math.round(EX.P.es || 0),
+    ...extra,
+  };
+  if (previous) EX.faults.splice(EX.faults.indexOf(previous), 1);
   EX.faults.push(f);
   if (EX.onFault) EX.onFault(f);
   busEmit('fault', f);
@@ -222,7 +258,17 @@ function exCrash(code, de, en) {
   exFault(code, 3, 'VB', de, en, 3);
   EX.crash = { de, en };
 }
-export const IND_TIME = { late: 3, lateRun: 25, fairT: 4, fairRun: 30, early: 30, held: 1.5, wrongSide: 1 };
+export const IND_TIME = {
+  late: 3,
+  lateRun: 25,
+  fairT: 4,
+  fairRun: 30,
+  early: 30,
+  held: 1.5,
+  wrongSide: 1,
+  least: 1.2,
+  leastShare: 0.7,
+};
 export const TURN_PREP = {
   window: 30,
   end: 3,
@@ -240,7 +286,7 @@ export const LOOK_WIN = {
   shRollDist: 12,
   shAfter: 0.6,
   turnStart: 0.15,
-  turnLate: 0.45,
+  mirAfter: 0.2,
   mirBefore: 10,
   mirBeforeInd: 4,
   mirMax: 20,
@@ -252,7 +298,12 @@ export function exLook(kind) {
   const t = EX.t;
   if (kind === 'shL') L.shL = t;
   else if (kind === 'shR') L.shR = t;
-  else L.mirror = t;
+  else {
+    L.mirror = t;
+    const history = EX.mirrorHistory;
+    if (!history.length || t - history.at(-1) > 0.1) history.push(t);
+    if (history.length > 210) history.shift();
+  }
   if (kind === 'shL' || kind === 'shR') {
     const H = EX.lookHist || (EX.lookHist = { shL: [], shR: [] });
     const h = H[kind];
@@ -264,11 +315,6 @@ export function exLook(kind) {
       h.push([t, t, EX.dist]);
       if (h.length > 30) h.shift();
     }
-  }
-  const jx = EX.P && EX.P.jx;
-  if (jx) {
-    const k = kind === 'shL' || kind === 'shR' ? kind : 'mirror';
-    if (jx['f_' + k] == null) jx['f_' + k] = t;
   }
 }
 export function odoAt(t) {
@@ -298,10 +344,12 @@ function manoeuvreTrack(P) {
 }
 export const latStart = (side) => Math.min(EX.t, (EX.latCalm || [EX.t, EX.t])[side < 0 ? 0 : 1]);
 export function mirrorOk(side, from) {
-  const m = EX.look.mirror;
-  const indT = (EX.indOnAt || [])[side < 0 ? 0 : 1];
-  if (m >= from - LOOK_WIN.mirBefore) return true;
-  return indT != null && m >= indT - LOOK_WIN.mirBeforeInd && m >= EX.t - LOOK_WIN.mirMax;
+  const indT = EX.indOnAt[side < 0 ? 0 : 1];
+  const valid = (m) =>
+    m <= from + LOOK_WIN.mirAfter &&
+    (m >= from - LOOK_WIN.mirBefore ||
+      (indT != null && m <= indT && m >= indT - LOOK_WIN.mirBeforeInd && m >= from - LOOK_WIN.mirMax));
+  return valid(EX.look.mirror) || EX.mirrorHistory.some(valid);
 }
 function indHeld(side, dur) {
   const k = side < 0 ? 0 : 1;
@@ -353,10 +401,6 @@ export function vulnerableNear(r) {
   return false;
 }
 
-const rbFirst = (n, c) =>
-  !!c &&
-  n.type === 'roundabout' &&
-  (((n.arms.indexOf(c.ai) - n.arms.indexOf(c.ao)) % n.arms.length) + n.arms.length) % n.arms.length === 1;
 export function connFor(n, inE, outId, nextOut = null) {
   const list = n.connMap[inE.id] || [];
   const c = list.find((q) => q.out.id === outId && !q.far) || null;
@@ -469,14 +513,14 @@ export function reroute(e, idx, avoid) {
   for (const step of EX.plan) Object.assign(step, { said: false, said2: false, calledAt: null });
 }
 function routeOnExit(n, inE, outE, quiet) {
-  if (EX.task && EX.task.corner) return;
+  if (halting() || (EX.task && EX.task.corner)) return;
   const st = EX.plan[0];
   if (!st) return;
   if (st.node === n.id && st.out === outE.id) {
     EX.astray = false;
     EX.plan.shift();
     keepBack(n, outE);
-    if (st.task === 'gb') EX.task = { type: 'gb', st: 0, t: EX.t };
+    if (st.task === 'gb') EX.task = { type: 'gb', st: 0, t: EX.t, edge: outE.id };
     if (st.task === 'turn' || st.task === 'rev') startCornerTask(st.task, st.site);
     if (st.second) st.second = false;
     if (st.task === 'last') {
@@ -570,7 +614,7 @@ function routeStep(dt) {
       if (c.out.id === entryRampId()) EX.plan.push(abStepOf());
     }
   }
-  if (EX.task && EX.task.corner) {
+  if (halting() || (EX.task && EX.task.corner)) {
     tm('mis', false, dt);
     return;
   }
@@ -781,7 +825,6 @@ function onEnter(ev) {
   const mouth = inLane ? inLane.at(inLane.len) : { dx: -arm.d.x, dz: -arm.d.z };
   jx.h0 = Math.atan2(mouth.dz, mouth.dx);
   jx.turnT = null;
-  jx.pre = { mirror: EX.look.mirror, shL: EX.look.shL, shR: EX.look.shR };
   const atLane = EX.lnAt && EX.lnAt.node === n ? EX.lnAt : null;
   jx.ln = atLane ? atLane.ln : 0;
   jx.lnN = atLane ? atLane.n : 1;
@@ -795,12 +838,15 @@ function onEnter(ev) {
   if (n.type === 'pass' || !arm.canIn) return;
   const v = kmh(P.v);
   if (n.type === 'light') {
-    const tl = (EX.tlAt && EX.tlAt.node === n && EX.tlAt.v) || jx.letters === 'L';
+    const line = EX.line?.node === n && EX.line.edge === e ? EX.line : null;
+    jx.line = line;
+    const time = line && !line.stopped ? line.time : TR.time;
+    const tl = line?.left ?? ((EX.tlAt && EX.tlAt.node === n && EX.tlAt.v) || jx.letters === 'L');
     jx.lane = e.tl[n === e.nb ? 0 : 1] ? (tl ? 'L' : 'T') : null;
-    const st = sigState(n, e.id, TR.time, tl ? 'left' : 'straight');
-    const other = jx.lane ? sigState(n, e.id, TR.time, tl ? 'straight' : 'left') : null;
+    const st = sigState(n, e.id, time, tl ? 'left' : 'straight');
+    const other = jx.lane ? sigState(n, e.id, time, tl ? 'straight' : 'left') : null;
     if (jx.lane) jx.sigOther = { turn: tl ? 'straight' : 'left', st: other };
-    const stR = n.rarr && n.rarr.includes(e.id) ? sigState(n, e.id, TR.time, 'right') : null;
+    const stR = n.rarr && n.rarr.includes(e.id) ? sigState(n, e.id, time, 'right') : null;
     if ((st === 'r' || st === 'ry') && (stR === 'g' || stR === 'y')) jx.rarr = true;
     else if ((st === 'r' || st === 'ry') && n.gp === e.id) jx.gp = { stopped: EX.gpStop === n };
     else if (st === 'r' || st === 'ry')
@@ -814,7 +860,7 @@ function onEnter(ev) {
         other === 'g' ? 'Drove on a red arrow (the green was for the other lane)' : 'Ran a red light',
         5,
       );
-    else if (st === 'y' && EX.yellow && EX.yellow.node === n && EX.yellow.could)
+    else if (st === 'y' && line?.could && !line.stopped)
       exFault(
         'yellow',
         2,
@@ -833,7 +879,7 @@ function onEnter(ev) {
       'Stop sign: no full stop at the line',
       5,
     );
-  if (n.stop.includes(e.id) && EX.stopFlag === n)
+  if (n.stop.includes(e.id) && EX.stopFlag === n && !EX.approach?.overrun)
     exPraise('stopok', 'Am Stoppschild vollständig angehalten', 'Came to a full stop at the stop sign', 5);
   EX.stopFlag = null;
   if (n.type === 'rvl' && hasRightArm(n, arm)) {
@@ -874,10 +920,7 @@ function onEnter(ev) {
         'Entered the roundabout too fast',
         4,
       );
-    const st0 = EX.plan[0];
-    const cPl = st0 && st0.node === n.id ? connFor(n, e, st0.out) : P.apConn;
-    jx.rbFirst = rbFirst(n, cPl);
-    if (P.ind !== 0 && !(P.ind === 1 && jx.rbFirst))
+    if (P.ind !== 0)
       exFault(
         'rbind',
         1,
@@ -1030,8 +1073,7 @@ function onExit(ev) {
       5,
     );
   if (c && n.type === 'roundabout') {
-    const firstOk = rbFirst(n, c) && (jx.ind === 1 || EX.indLast[1] > jx.tE - 0.5);
-    if (EX.t - EX.indLast[1] > 1 && !firstOk)
+    if (!(jx.exitSignal && EX.t - EX.indLast[1] <= 1))
       exFault(
         'rbexit',
         1,
@@ -1045,7 +1087,7 @@ function onExit(ev) {
     const trapChoice = trapJunction(n, ev.inEdge) && ev.outEdge.id !== EX.trap.edge;
     const de = sideDe(side);
     const en = sideEn(side);
-    const tEnd = (jx.turnT || EX.t) + 0.4;
+
     if (jx.ind !== side) {
       const late = EX.indLast[side < 0 ? 0 : 1] > jx.tE - 0.1;
       if (jx.ind === -side && jx.indDur >= IND_TIME.wrongSide && !trapChoice)
@@ -1090,8 +1132,8 @@ function onExit(ev) {
         3,
       );
     if (!c.bike && !c.appr && !c.lead && !jx.lane && jx.lnN === 1 && !trapChoice) prepJudge(jx.prep, side);
-    const pre = jx.pre || EX.look;
-    const seenM = pre.mirror > jx.tE - 14 || (jx.f_mirror != null && jx.f_mirror < tEnd);
+    const from = jx.turnAt?.[side < 0 ? 0 : 1] ?? jx.turnT ?? jx.tE;
+    const seenM = mirrorOk(side, from);
     if (!seenM)
       exFault(
         'mir',
@@ -1101,10 +1143,7 @@ function onExit(ev) {
         'No mirror check before turning',
         2,
       );
-    const at = jx.turnAt || [[], []];
-    const k = side < 0 ? 0 : 1;
-    const from = at[0][k] != null ? at[0][k] : jx.turnT != null ? jx.turnT : EX.t;
-    const shr = shJudge(side, from, Math.max(at[1][k] != null ? at[1][k] : EX.t, from + LOOK_WIN.shAfter));
+    const shr = shJudge(side, from);
     if (shr) {
       const vul = shSerious(shr) && vulnerableNear();
       const tx = shText(shr);
@@ -1156,12 +1195,13 @@ function onExit(ev) {
   }
   const trap = trapExit(n, ev.inEdge, ev.outEdge);
   routeOnExit(n, ev.inEdge, ev.outEdge, !!trap);
+  clockExit(n, ev.inEdge, ev.outEdge);
   if (trap) trapAfterExit(trap, ev.outEdge);
 }
 
-function indLate(jx) {
-  if (jx.indDur < 1.2) return true;
+export function indLate(jx) {
   const T = IND_TIME;
+  if (jx.indDur < Math.min(T.least, jx.fair.t * T.leastShare)) return true;
   return jx.indDur < T.late && jx.indRun < T.lateRun && jx.fair.t > T.fairT && jx.fair.run > T.fairRun;
 }
 function prepJudge(R, side) {
@@ -1242,7 +1282,7 @@ export function speedCheck(dt, abz) {
   }
   EX.limitNow = lim;
   const vbE = P.e && P.e.vb && !P.jx && abz == null;
-  if (vbE && tm('vb', kmh(P.v) > 13, dt) > 1.2)
+  if (tm('vb', vbE && kmh(P.v) > 10, dt) >= 1.2)
     exFault(
       'vbspeed',
       kmh(P.v) > 20 ? 2 : 1,
@@ -1254,7 +1294,9 @@ export function speedCheck(dt, abz) {
       12,
     );
   const k = kmh(P.v);
-  const over = EX.t < EX.limGrace || vbE ? 0 : k - lim;
+  const over = vbE ? 0 : k - lim;
+  EX.speedWarning = vbE ? k > 7 : over > 3;
+  const substantial = over > (abz != null || outOfTown(P.e) ? 10 : 5);
   const bs = P.e && P.e.bikeStreet && !P.jx;
   const txt = (bs ? ' in der Fahrradstraße' : '') + ' (erlaubt ' + lim + ', gefahren ' + Math.round(k) + ' km/h)';
   const txe = (bs ? ' in the cycle street' : '') + ' (limit ' + lim + ', driven ' + Math.round(k) + ' km/h)';
@@ -1269,33 +1311,63 @@ export function speedCheck(dt, abz) {
             ]
           : [' – Zusatzzeichen „22-6 h“: es ist Nacht', ' – plate "22-6 h": it is night']
       : ['', ''];
-  if (tm('ov3', (over > 21 && lim <= 50) || over > 30, dt) > 0.8)
-    exFault(
-      'speed3',
-      3,
-      'GA',
-      'Erhebliches Überschreiten der zulässigen Höchstgeschwindigkeit' + txt + cnd[0],
-      'More than 20 km/h over the limit' + txe + cnd[1],
-      15,
-    );
-  else if (tm('ov2', over > 10, dt) > 1)
-    exFault(
-      'speed2',
-      2,
-      'GA',
-      'Deutliches Überschreiten der zulässigen Höchstgeschwindigkeit' + txt + cnd[0],
-      'Well over the speed limit' + txe + cnd[1],
-      12,
-    );
-  else if (tm('ov1', over > 4, dt) > 2)
-    exFault(
+  let incident = EX.speedIncident;
+  if (incident?.high > 0 && !substantial && !incident.fault && lim === incident.lim && EX.t >= EX.limGrace && !vbE) {
+    incident.fault = exFault(
       'speed1',
       1,
       'GA',
-      'Überschreiten der zulässigen Höchstgeschwindigkeit' + txt + cnd[0],
-      'Over the speed limit' + txe + cnd[1],
-      12,
+      'Tempoüberschreitung korrigiert (§ 3 StVO)' + incident.de,
+      'Speeding corrected' + incident.en,
+      0,
     );
+  }
+  if (incident && (incident.lim !== lim || over <= 3)) {
+    EX.speedIncident = null;
+    incident = null;
+  }
+  if (over > 3) {
+    incident ??= EX.speedIncident = { lim, time: 0, high: 0, fault: null };
+    if (substantial) {
+      incident.de = txt + cnd[0];
+      incident.en = txe + cnd[1];
+    }
+    incident.time += dt;
+    incident.high = substantial ? incident.high + dt : 0;
+    const fatal = incident.high > 3.000001;
+    const serious = over > 10 && incident.high >= 1;
+    const minor = over > 4 && incident.time >= 2;
+    if (
+      (fatal || (EX.t >= EX.limGrace && (serious || minor))) &&
+      (!incident.fault || (fatal && incident.fault.sev < 3) || (serious && incident.fault.sev < 2))
+    ) {
+      if (incident.fault) EX.faults.splice(EX.faults.indexOf(incident.fault), 1);
+      incident.fault = exFault(
+        fatal ? 'speed3' : serious ? 'speed2' : 'speed1',
+        fatal ? 3 : serious ? 2 : 1,
+        'GA',
+        (fatal
+          ? 'Geschwindigkeit nicht innerhalb von 3 Sekunden korrigiert (§ 3 StVO)'
+          : serious
+            ? 'Deutliches Überschreiten der zulässigen Höchstgeschwindigkeit'
+            : 'Überschreiten der zulässigen Höchstgeschwindigkeit') +
+          txt +
+          cnd[0],
+        (fatal
+          ? 'Speed not corrected within 3 seconds'
+          : serious
+            ? 'Well over the speed limit'
+            : 'Over the speed limit') +
+          txe +
+          cnd[1],
+        0,
+      );
+      if (fatal && EX.mode === 'exam') {
+        exFinish();
+        return;
+      }
+    }
+  }
   if (tm('lat', Math.abs(P.v * (P.yawRate || 0)) > 4.2, dt) > 0.7)
     exFault(
       'lat',
@@ -1344,7 +1416,7 @@ export function slowExcuse() {
   if ((EX.ballEv && !EX.ballEv.done) || e.school || TR.peds.some((p) => p.child)) return 'children';
   if (e.narrow) return 'narrow';
   if (e.rail != null && railClosed() >= 0) return 'rail';
-  if (e.bus && TR.bus && (TR.bus.haz || TR.bus.st !== 'stop')) return 'bus';
+  if (TR.bus?.e === e && (TR.bus.haz || TR.bus.st !== 'stop')) return 'bus';
   if (EX.sir && !EX.sir.done) return 'siren';
   if (env.fog || env.rain || env.snow || env.dark) return 'weather';
   if (EX.task || EX.t - (EX.calmT || -99) < 15) return 'task';
@@ -1415,7 +1487,10 @@ export function kerbChecks(dt = 1 / 60) {
   EX.kerbIn = driveEntry(P, r, EX.kerbIn);
   const entering = w.kind === 'drive' && EX.kerbIn === w.k;
   EX.kerbGap = entering || w.kind === 'none' ? null : -(w.overlap + P.wid / 2 - TYRE.side);
-  if (P.v <= 0.5 || w.overlap <= TYRE.touch) {
+  const deep = w.kind === 'high' && w.overlap > TYRE.over;
+  const mounted = deep && !EX.kerbDeep && P.v > 0;
+  EX.kerbDeep = deep;
+  if ((deep && !mounted) || (!mounted && P.v <= 0.5) || w.overlap <= TYRE.touch) {
     tm('kerbBrush', false, dt);
     if (w.overlap < -0.15) {
       EX.kerbClearT = (EX.kerbClearT || 0) + dt;
@@ -1641,6 +1716,13 @@ export function roadChecks(dt) {
       );
   }
 }
+const PASSING = { gain: 1, upTo: ms(30) };
+export function secondsToPass(metres, v) {
+  if (v >= PASSING.upTo) return metres / v;
+  const speeding = (PASSING.upTo ** 2 - v * v) / (2 * PASSING.gain);
+  if (metres < speeding) return (Math.sqrt(v * v + 2 * PASSING.gain * metres) - v) / PASSING.gain;
+  return (PASSING.upTo - v) / PASSING.gain + (metres - speeding) / PASSING.upTo;
+}
 function specialChecks(dt) {
   const P = EX.P;
   const e = P.e;
@@ -1659,11 +1741,20 @@ function specialChecks(dt) {
       inside && P.dir === bi && (P.lat < e.lw / 2 - 0.8 || (P.dir === 0 ? P.es > nw.s0 - 3 : P.es < nw.s1 + 3));
     if (pulled && !EX.nwIn && P.v > 0.5) {
       EX.seen.narrow = true;
+      EX.narrowId++;
       for (const W of TR.veh)
         if (W.e === e && !W.conn && W.type === 'car' && W.idx !== bi && W.v > 1) {
           const wes = edgeS(W);
-          const wd = W.idx === 0 ? a - wes : wes - b;
-          if (wes > a && wes < b)
+          const sign = bi ? -1 : 1;
+          const front = P.es * sign + P.len / 2;
+          const other = wes * sign - W.len / 2;
+          const end = (bi ? nw.s0 : nw.s1) * sign;
+          const start = (bi ? nw.s1 : nw.s0) * sign;
+          if (other + W.len <= front - P.len || other + W.len < start || front - P.len > end) continue;
+          const arrive = Math.max(0, other - end) / W.v;
+          const clear = secondsToPass(end - front + P.len, P.v);
+          if (arrive > clear + 1 || (start - front) / P.v > (other + W.len - start) / W.v + 1) continue;
+          if (other <= end && other - front < (W.v + P.v) * 1.5)
             exFault(
               'narrow',
               3,
@@ -1671,8 +1762,9 @@ function specialChecks(dt) {
               'Nichtbeachten des Vorrangs des Gegenverkehrs an der Engstelle (Gefährdung)',
               'Did not give way to oncoming traffic at the narrow section (danger)',
               6,
+              { incident: EX.narrowId },
             );
-          else if (wd >= 0 && wd < Math.max(18, W.v * 4.5))
+          else if (arrive < clear)
             exFault(
               'narrow',
               2,
@@ -1680,6 +1772,7 @@ function specialChecks(dt) {
               'Nichtbeachten des Vorrangs des Gegenverkehrs an der Engstelle (Behinderung)',
               'Did not give way to oncoming traffic at the narrow section',
               6,
+              { incident: EX.narrowId },
             );
         }
       if (EX.t - EX.indLast[0] > 4)
@@ -1704,6 +1797,7 @@ function specialChecks(dt) {
     if (
       pulled &&
       !EX.nwIn &&
+      !nw.live &&
       P.v > 0.5 &&
       !(EX.cool.narrow > EX.t) &&
       !(EX.cool.narrowInd > EX.t) &&
@@ -1719,7 +1813,7 @@ function specialChecks(dt) {
   }
   {
     const b = TR.bus;
-    if (e.bus && b && P.dir === b.idx && (b.st === 'out' || (b.st === 'go' && b.lo > 0.6))) {
+    if (b?.e === e && P.dir === b.idx && (b.st === 'out' || (b.st === 'go' && stillPullingOut(b)))) {
       const rel = (P.dir === 0 ? P.es - e.trimA : e.len - e.trimB - P.es) - b.s;
       EX.seen.busout = true;
       if (rel < -(b.len + EX.P.len) / 2 - 2 && rel > -32) {
@@ -1744,25 +1838,28 @@ function specialChecks(dt) {
       }
     } else if (!b || b.st !== 'out') EX.busBehind = 0;
   }
-  if (e.bus && TR.bus && Math.abs(P.es - e.bus.s) < 9) {
+  if (e.bus && TR.bus?.e === e && Math.abs(P.es - e.bus.s) <= (P.len + TR.bus.len) / 2) {
     EX.seen.bus = true;
-    if (TR.bus.haz && TR.bus.hazT > 4 && Math.abs(P.es - e.bus.s) < 2 && kmh(P.v) <= 12 && P.v > 0.3)
+    if (EX.busOverlap?.bus !== TR.bus)
+      EX.busOverlap = { bus: TR.bus, late: !TR.bus.haz || TR.bus.hazT < 1, fast: false };
+    if (TR.bus.haz && kmh(P.v) > 10) EX.busOverlap.fast = true;
+    if (TR.bus.haz && !EX.busOverlap.fast && Math.abs(P.es - e.bus.s) < 2 && kmh(P.v) <= 7 && P.v > 0.3)
       exPraise(
         'busok',
         'Mit Schrittgeschwindigkeit am Bus mit Warnblinklicht vorbeigefahren',
         'Passed the bus with hazard lights at walking pace',
         40,
       );
-    if (TR.bus.haz && TR.bus.hazT > 4 && tm('bus', kmh(P.v) > 12, dt) > 0.4)
+    if (TR.bus.haz && !EX.busOverlap.late && kmh(P.v) > 10)
       exFault(
         'bus',
-        2,
+        kmh(P.v) > 20 ? 3 : 2,
         'GA',
         'Am haltenden Bus mit Warnblinklicht nicht mit Schrittgeschwindigkeit vorbeigefahren',
         'Passed a bus with hazard lights faster than walking pace',
         10,
       );
-  }
+  } else EX.busOverlap = null;
   if (e.rail != null) {
     const rs = (P.dir === 0 ? e.rail - P.es : P.es - e.rail) - P.len / 2 - 3;
     if (EX.prevRs != null && EX.prevRs > 0 && rs <= 0) {
@@ -1995,13 +2092,14 @@ export function followCheck(dt) {
   let bg = 1e9;
   const see = (w) => {
     const dx = (w.x - P.x) * ch + (w.z - P.z) * sh;
-    if (dx <= 0 || dx > 90) return;
+    if (dx > 90) return;
     const dy = -(w.x - P.x) * sh + (w.z - P.z) * ch;
     if (w.type === 'bike') {
-      if (dx < 4 && P.v > w.v + 1.5 && Math.cos(w.h - P.h) > 0.6) bikePass(P, w, dy);
+      if (Math.abs(dx) < (P.len + (w.len || 1.8)) / 2 && P.sv > w.v + 0.2 && Math.cos(w.h - P.h) > 0.6)
+        bikePass(P, w, dy);
       return;
     }
-    if (Math.abs(dy) > 1.3 || Math.cos(w.h - P.h) < 0.6) return;
+    if (dx <= 0 || Math.abs(dy) > 1.3 || Math.cos(w.h - P.h) < 0.6) return;
     const g = dx - (w.len + P.len) / 2;
     if (g < bg) {
       bg = g;
@@ -2097,6 +2195,13 @@ export function rowCheck() {
       }
     }
   }
+}
+const AMBER = { reaction: 0.7, slow: 1.5, push: 0.5 };
+const settingOff = (P) => P.v < AMBER.slow && P.acc > AMBER.push;
+function amberStop(P) {
+  const gained = clamp(P.acc || 0, 0, 3);
+  const speed = P.v + gained;
+  return P.v + gained / 2 + (speed * speed) / 8;
 }
 function forcedBrakes() {
   const P = EX.P;
@@ -2329,6 +2434,19 @@ function abCheck(dt) {
   const inDec = F.s >= CW.decel[0] - CW.taper && F.s <= CW.decel[1] + 5;
   const zone = F.d > rightEdge(F.s) ? (inAcc || inDec ? 'aux' : 'shoulder') : laneZone(F.d);
   const prev = A.zone;
+  if (prev == null) {
+    A.ahead = null;
+    EX.timers.abslow = 0;
+    EX.timers.abfast = 0;
+  }
+  const limit = CW.limitAt(F.s);
+  const clearWeather = !(SIM.env?.fog || SIM.env?.rain || SIM.env?.wet || SIM.env?.snow);
+  const clearRoad = clearWeather && !(CW.drop && F.s >= CW.drop[0] - 150 && F.s <= CW.drop[1] + 100) && !P.e?.noAI;
+  if (zone === 'aux' && inAcc && (prev !== 'aux' || EX.leadGap < 45)) A.runStart = F.s;
+  if (typeof zone === 'number') {
+    if (prev !== zone || !clearRoad || EX.leadGap <= 60 || !(P.brakeIn >= 0.1) || F.s < CW.decel[0] - 150)
+      A.beforeBrake = P.v;
+  }
   A.zone = zone;
   if (Math.abs(P.v * Math.sin(CW.localHeading(F.s, P.h))) > 0.3) A.moveT = EX.t;
   const st = EX.plan[0];
@@ -2371,16 +2489,19 @@ function abCheck(dt) {
         3,
       );
     }
-    if (prev === 'aux' && kmh(P.v) < 70)
+    const flow = TR.ab.filter((c) => c.dir > 0 && Math.abs(c.d - CW.laneE[0]) < 1.6 && Math.abs(c.s - F.s) < 120);
+    const target = Math.min(limit, 100, ...flow.map((c) => kmh(c.v)));
+    const run = F.s - (A.runStart ?? entryS());
+    if (prev === 'aux' && inAcc && clearRoad && run >= 100 && target - kmh(P.v) > 15 && EX.leadGap > 30)
       exFault(
         'mergeslow',
         1,
         'GA',
-        'Einfädelungsstreifen nicht zum Beschleunigen genutzt (unter 70 km/h eingefädelt)',
-        'Did not use the acceleration lane to get up to speed (merged below 70 km/h)',
+        'Beim Einfädeln deutlich langsamer als der Verkehr auf der Autobahn (§ 18 StVO)',
+        'Merged well below the speed of traffic despite room to accelerate',
         5,
       );
-    if (zone === 'aux' && inDec && kmh(P.v) < 70 && EX.leadGap > 60)
+    if (zone === 'aux' && inDec && clearRoad && kmh(A.beforeBrake - P.v) > 15 && EX.leadGap > 60)
       exFault(
         'exitslow',
         1,
@@ -2413,6 +2534,8 @@ function abCheck(dt) {
   const rightGone = main && zone === CW.dropN && laneClosed(F.s);
   let rightFree = true;
   let passing = false;
+  const candidates = new Set();
+  const queue = TR.ab.some((c) => c.dir > 0 && Math.abs(c.s - F.s) < 80 && kmh(c.v) <= 60);
   const joining = CW.gain != null && F.s < CW.gain + 250;
   for (const c of TR.ab)
     if (c.dir > 0) {
@@ -2420,13 +2543,21 @@ function abCheck(dt) {
       if (Math.abs(c.d - right) < 2.6 && dx > -25 && dx < 160) rightFree = false;
       if (
         main &&
+        prev === zone &&
         !joining &&
-        CW.laneE.some((d, k) => k > zone && Math.abs(c.d - d) < 1) &&
-        Math.abs(dx) < 6 &&
-        P.v - c.v > 3
-      )
-        passing = true;
+        !queue &&
+        k > 60 &&
+        Math.abs(dx) < 60 &&
+        CW.laneE.some((d, i) => i > zone && Math.abs(c.d - d) < 1)
+      ) {
+        const separation = (P.len + c.len) / 2;
+        if (dx > separation || A.ahead?.has(c)) {
+          if (dx < -separation) passing = true;
+          else candidates.add(c);
+        }
+      }
     }
+  A.ahead = candidates;
   if (tm('keepR', main && zone > 0 && !rightGone && rightFree && F.s < CW.decel[0] - 100, dt) > 12)
     exFault(
       'keepR',
@@ -2438,22 +2569,35 @@ function abCheck(dt) {
     );
   if (passing && k > 60)
     exFault('passR', 2, 'VB', 'Unzulässiges Überholen auf der rechten Seite', 'Overtook on the right', 20);
-  if (tm('abslow', main && k < 80 && EX.leadGap > 80 && F.s > entryEnd() + 150 && F.s < CW.decel[0] - 80, dt) > 8)
+  if (
+    tm(
+      'abslow',
+      main &&
+        clearRoad &&
+        !queue &&
+        limit >= 100 &&
+        k < 80 &&
+        EX.leadGap > 80 &&
+        F.s > entryEnd() + 150 &&
+        F.s < CW.decel[0] - 80,
+      dt,
+    ) > 8
+  )
     exFault(
       'abslow',
       1,
       'GA',
       'Zu langsames Fahren ohne triftigen Grund auf der Autobahn',
-      'Too slow on the Autobahn for no reason (below 80 km/h)',
+      'Drove slowly for a prolonged period on a clear Autobahn',
       25,
     );
   if (tm('abfast', k > 140 && CW.limitAt(F.s) === Infinity, dt) > 4)
     exFault(
       'abfast',
-      1,
+      0,
       'GA',
-      'Richtgeschwindigkeit 130 km/h deutlich überschritten',
-      'Well above the recommended 130 km/h',
+      'Hinweis: Auf der Autobahn werden 130 km/h empfohlen',
+      'Advice: the recommended Autobahn speed is 130 km/h',
       30,
     );
   if (prev === 'aux' && zone === 'shoulder' && CW.accel && F.s > CW.accel[1])
@@ -2529,6 +2673,10 @@ function turnBack() {
 
 function taskStep(dt) {
   const P = EX.P;
+  if (EX.gbPending && !EX.task && P.e?.id === MAP.role.gb && !P.jx && P.apDist > 70) {
+    EX.gbPending = false;
+    EX.task = { type: 'gb', st: 0, t: EX.t };
+  }
   const T = EX.task;
   if (EX.inBay !== EX.wasBay && !EX.inBay && !EX.started) {
     EX.started = true;
@@ -2569,7 +2717,7 @@ function taskStep(dt) {
   if (!EX.started && EX.dist > 25) EX.started = true;
   if (!T) return;
   if (T.type === 'gb') {
-    const on = P.e && P.e.id === MAP.role.gb && !P.jx;
+    const on = P.e && P.e.id === (T.edge || MAP.role.gb) && !P.jx;
     if (T.st === 0 && EX.t - T.t > 1.2) {
       T.st = 1;
       exSay(
@@ -2579,7 +2727,19 @@ function taskStep(dt) {
       );
       T.t = EX.t;
     } else if (T.st === 1) {
-      if (on && kmh(P.v) >= 20 && P.apDist > 26 && EX.t - T.t > 4) {
+      if (
+        on &&
+        kmh(P.v) >= 27 &&
+        kmh(P.v) <= 33 &&
+        P.apDist > 26 &&
+        EX.leadGap > 26 &&
+        !vulnerableNear(26) &&
+        !TR.veh.some((w) => {
+          const r = relPos(w);
+          return r.dx < 0 && r.dx > -Math.max(15, w.v * 2) && Math.abs(r.dy) < 2;
+        }) &&
+        EX.t - T.t > 4
+      ) {
         T.st = 2;
         T.t0 = EX.t;
         T.v0 = P.v;
@@ -2588,11 +2748,19 @@ function taskStep(dt) {
         exSay('Jetzt!', 'Now!', '!');
       } else if (!on || P.apDist < 24) {
         EX.task = null;
-        exSay(
-          'Die Gefahrbremsung lassen wir aus. Bitte fahren Sie weiter.',
-          'We will skip the emergency stop. Please continue.',
-          '',
-        );
+        EX.gbPending = !brakeLater();
+        if (!EX.gbPending)
+          exSay(
+            'Die Gefahrbremsung holen wir später nach. Bitte fahren Sie weiter.',
+            'We will do the emergency stop later. Please continue.',
+            '',
+          );
+        else
+          exSay(
+            'Die Gefahrbremsung lassen wir aus. Bitte fahren Sie weiter.',
+            'We will skip the emergency stop. Please continue.',
+            '',
+          );
       }
     } else if (T.st === 2) {
       const bIn = P.brakeIn || 0;
@@ -2617,7 +2785,7 @@ function taskStep(dt) {
         else
           exFault(
             'gb',
-            1,
+            T.react == null ? 2 : 1,
             'FB',
             'Abbremsen mit höchstmöglicher Verzögerung: zu spät oder nicht mit voller Kraft gebremst',
             'Emergency stop: braked too late or not hard enough',
@@ -2734,7 +2902,8 @@ function parkStep(dt, T) {
     else if (G.kerbGap < -0.03 && P.v > 0.05)
       exFault('parkKerb', 1, 'FP', 'Bordstein beim Einparken berührt', 'Touched the kerb while parking', 10);
   }
-  T.stillT = P.v < 0.05 ? T.stillT + dt : 0;
+  if (P.v >= 0.05) T.stillT = 0;
+  else if (P.hand || P.gear === 'N' || !carComing(P, 3)) T.stillT += dt;
   const dhDeg = (Math.abs(G.dh) * 180) / Math.PI;
   const good = G.inGap && dhDeg < 6 && G.kerbGap < 0.5;
   if (T.revT == null && EX.inBay && T.stillT > 3) ((T.revT = EX.t - 0.01), (T.fwd = true));
@@ -2839,16 +3008,30 @@ function scenarioStep(dt) {
   if (S && !S.dead) {
     const r = relPos(S);
     if (!EX.sir && r.dx < -6 && r.dx > -80 && Math.cos(S.h - P.h) > 0.8) {
-      EX.sir = { t0: EX.t, v0: P.v, lat0: P.lat || 0, react: false, acc: false };
+      EX.sir = {
+        t0: EX.t,
+        v0: P.v,
+        lat0: P.lat || 0,
+        react: false,
+        initiallyClear: Math.abs(r.dy) >= (P.wid + (S.wid || 2)) / 2 + 0.25,
+      };
       EX.seen.siren = true;
     }
     const R = EX.sir;
     if (R && !R.done) {
-      if (P.v < R.v0 * 0.8 || P.v < ms(25) || (P.lat || 0) - R.lat0 > 0.35) R.react = true;
-      if (P.v > R.v0 + 2.5 && !R.react) R.acc = true;
+      const clear = Math.abs(r.dy) >= (P.wid + (S.wid || 2)) / 2 + 0.25;
+      const shifted = Math.abs((P.lat || 0) - R.lat0) > 0.35;
+      if (clear && (shifted || R.initiallyClear || P.v < R.v0 * 0.8)) R.react = true;
       if (r.dx > 4 || EX.t - R.t0 > 22) {
         R.done = true;
-        if (!R.react || R.acc)
+        const room =
+          e &&
+          !P.jx &&
+          e.hw - Math.abs(P.lat) - P.wid / 2 > 0.6 &&
+          EX.leadGap > 12 &&
+          !vulnerableNear(12) &&
+          !TR.parked.some((w) => nearBy(w, P, 12));
+        if (!clear && !R.react && room && r.dx < 0 && P.v > R.v0 + 2.5)
           exFault(
             'siren',
             2,
@@ -2857,11 +3040,11 @@ function scenarioStep(dt) {
             'Did not make way at once for an emergency vehicle with blue lights and siren',
             20,
           );
-        else
+        else if (R.react && clear && r.dx > 4)
           exPraise(
             'sirenok',
-            'Dem Einsatzfahrzeug richtig Platz gemacht (langsamer, nach rechts)',
-            'Made way correctly for the emergency vehicle (slowed, moved right)',
+            'Dem Einsatzfahrzeug richtig Platz gemacht',
+            'Made way correctly for the emergency vehicle',
             20,
           );
       }
@@ -2983,26 +3166,21 @@ function scenarioStep(dt) {
       EX.doorEv = null;
     }
   }
+  let leader = null;
+  let nearest = Infinity;
   for (const w of TR.veh)
     if (w.type === 'bike' && w.carLane && Math.cos(w.h - P.h) > 0.7) {
       const r = relPos(w);
       const gap = r.dx - (w.len + P.len) / 2;
-      if (
-        tm(
-          'bikeF',
-          gap > -0.5 && gap < Math.max(3, P.v * 0.9) && Math.abs(r.dy) < 1.4 && P.v > 2.5 && P.v > w.v - 0.5,
-          dt,
-        ) > 1.5
-      )
-        exFault(
-          'bikefollow',
-          1,
-          'FP',
-          'Zu dichtes Auffahren auf einen Radfahrer',
-          'Following a cyclist too closely',
-          12,
-        );
+      if (gap > -0.5 && gap < nearest && Math.abs(r.dy) < 1.4) {
+        leader = w;
+        nearest = gap;
+      }
     }
+  if (EX.bikeLeader !== leader) EX.timers.bikeF = 0;
+  EX.bikeLeader = leader;
+  if (tm('bikeF', leader && nearest < Math.max(3, P.v * 0.9) && P.sv > 2.5 && P.sv > leader.v - 0.5, dt) > 1.5)
+    exFault('bikefollow', 1, 'FP', 'Zu dichtes Auffahren auf einen Radfahrer', 'Following a cyclist too closely', 12);
   if (e && e.bikeStreet && !P.jx) EX.seen.bikeStreet = true;
   const env = SIM.env ? SIM.env : null;
   const wx = env ? { dark: !!env.dark || !!env.fog, rain: env.rain != null ? !!env.rain : !!env.wet } : EX.wx || {};
@@ -3187,8 +3365,63 @@ function scenarioEvents() {
   }
   if (!n) EX.trigNode = null;
 }
+const HAZARD_REST = 110;
+const HURRY_REST = 25;
+function streetStage(dt) {
+  if (SIM.lesson) return;
+  const P = EX.P;
+  const calm = EX.started && !EX.task && !EX.inBay && EX.ab.zone == null;
+  const cool = EX.hazardCoolT || 0;
+  const queued = (e) => JAM.on?.conn.out === e || JAM.step?.out === e.id;
+  vanStep(dt, TR, P, EX.plan, calm && EX.t >= cool, queued);
+  const van = STREET.van;
+  const vanNear = !!van && !van.passed && hyp(van.car.x - P.x, van.car.z - P.z) < 200;
+  const quiet = calm && !vanNear && EX.t >= cool - HAZARD_REST + HURRY_REST;
+  const person = hurryStage(dt, TR, P, EX.plan, quiet, !!SIM.env?.wet);
+  const planned = STREET.busVisit?.planned && STREET.busVisit.wanted;
+  if (person) EX.hazardCoolT = EX.t + HAZARD_REST;
+  else if (vanNear || planned) EX.hazardCoolT = Math.max(cool, EX.t + 45);
+}
+function streetJudge() {
+  const ev = trackVan(EX.P, EX.t);
+  if (ev?.near < -5)
+    ruleHint(
+      'Lieferwagen in zweiter Reihe: Gegenverkehr zuerst, dann Spiegel, blinken, Schulterblick links, 1 m Abstand',
+      'Delivery van in the second row: oncoming traffic first, then mirrors, indicate, left shoulder check, 1 m of room',
+    );
+  if (ev?.passed) {
+    EX.hazardCoolT = EX.t + HAZARD_REST;
+    vanPassed(ev.passed);
+  }
+  const H = trackHurry(EX.P);
+  if (H?.crossed && H.reacted && !EX.crash && !(EX.cool.pednear > EX.t))
+    exPraise(
+      'react',
+      'Für die Person, die zum Bus lief, rechtzeitig gebremst',
+      'Braked in good time for the person running to the bus',
+    );
+}
+function vanPassed({ gap, fastest, since }) {
+  if (gap < VAN_GAP.fault)
+    exFault(
+      'narrowGap',
+      gap < VAN_GAP.serious && fastest > VAN_GAP.seriousSpeed ? 2 : 1,
+      'FP',
+      'Zu geringer Seitenabstand beim Vorbeifahren an einem in zweiter Reihe haltenden Fahrzeug (§ 6 StVO)',
+      'Passed a vehicle standing in the second row with too little room at the side',
+      10,
+    );
+  if (EX.crash || EX.faults.some((f) => f.sev > 0 && f.t >= since && /^narrow/.test(f.code))) return;
+  exPraise(
+    'narrowok',
+    'Am Lieferwagen in zweiter Reihe richtig vorbeigefahren: Gegenverkehr beachtet, geblinkt und Abstand gehalten',
+    'Passed the van in the second row correctly: watched oncoming traffic, indicated and kept enough room',
+    30,
+  );
+}
 export function exFinish() {
   if (EX.phase !== 'drive') return;
+  noteMissing();
   EX.phase = 'done';
   busEmit('examEnd');
   if (EX.onFinish) EX.onFinish();
@@ -3341,6 +3574,7 @@ export function portalAhead(P) {
   if (!P.e || P.jx) return null;
   const wants = new Map();
   if (!EX.astray) for (const st of EX.plan) if (!st.ab && !wants.has(st.node)) wants.set(st.node, st.out);
+  const last = EX.plan.at(-1);
   let e = P.e;
   let idx = P.dir;
   let d = idx === 0 ? e.len - P.es : P.es;
@@ -3350,7 +3584,7 @@ export function portalAhead(P) {
     if (n.type === 'deadend') return null;
     const c = straightOn(n, e);
     const want = wants.get(n.id);
-    if (!c || (want && c.out.id !== want)) return null;
+    if (!c || (want && (c.out.id !== want || n.id === last.node))) return null;
     e = c.out;
     idx = c.outIdx;
     d += e.len;
@@ -3391,7 +3625,7 @@ function softEdge() {
     if (F.at != null && EX.t - F.at > EDGE.fadeIn) EX.fade = null;
     return;
   }
-  if (!MAP.info.city || EX.mode !== 'exam') return;
+  if (!MAP.info.city || EX.mode !== 'exam' || EX.phase !== 'drive' || EX.task) return;
   const onChain = CW.chain && P.e && CW.chain.includes(P.e.id);
   if (onChain && CW.local(P.x, P.z).s < CW.decel[1] + 45) return;
   const a = portalAhead(P);
@@ -3479,21 +3713,26 @@ export function exStep(dt, frame) {
     const jx = P.jx;
     const dh = wrapPi(P.h - jx.h0);
     if (jx.turnT == null && Math.abs(dh) > 0.35) jx.turnT = EX.t;
-    const at =
-      jx.turnAt ||
-      (jx.turnAt = [
-        [null, null],
-        [null, null],
-      ]);
+    const at = (jx.turnAt ??= [null, null]);
     const k = dh < 0 ? 0 : 1;
-    if (Math.abs(dh) > LOOK_WIN.turnStart && at[0][k] == null) at[0][k] = EX.t;
-    if (Math.abs(dh) > LOOK_WIN.turnLate && at[1][k] == null) at[1][k] = EX.t;
+    if (Math.abs(dh) > LOOK_WIN.turnStart && at[k] == null) at[k] = EX.t;
+    if (P.ind !== 1) jx.signalReleased = true;
+    if (P.ind === 1 && (jx.signalReleased || EX.indSince > jx.tE)) jx.exitSignal = true;
   } else if (P.apNode) {
     const n = P.apNode;
-    if (n.stop.includes(P.e.id) && P.v < 0.25 && EX.stopFlag !== n) {
-      if (P.apDist < 4 && P.apDist > -0.5) EX.stopFlag = n;
-      else if (P.apDist <= -0.5 && P.apDist > -3) {
+    if (EX.approach?.node !== n || EX.approach.edge !== P.e || (P.apDist > 1 && (EX.stopFlag || EX.gpStop))) {
+      EX.stopFlag = EX.gpStop = null;
+      EX.stopTicks = 0;
+      EX.line = null;
+      EX.approach = { node: n, edge: P.e };
+    }
+    EX.stopTicks = P.v <= 0.02 && P.apDist <= 1 && P.apDist > -3 ? EX.stopTicks + 1 : 0;
+    const overrun = P.apDist < -(P.len / 2 - CAR.L + CAR.cRear);
+    if (n.stop.includes(P.e.id) && EX.stopTicks >= 2 && EX.stopFlag !== n) {
+      if (!overrun) EX.stopFlag = n;
+      else {
         EX.stopFlag = n;
+        EX.approach.overrun = true;
         exFault(
           'stopline',
           2,
@@ -3504,16 +3743,26 @@ export function exStep(dt, frame) {
         );
       }
     }
-    const myTurn = P.inTL ? 'left' : 'straight';
+    const myTurn = P.inTL || P.e.turns?.[P.dir]?.[P.ln] === 'L' ? 'left' : 'straight';
     EX.tlAt = { node: n, v: P.inTL };
     EX.lnAt = { node: n, ln: P.ln || 0, n: (P.e.lanes && P.e.lanes[P.dir] && P.e.lanes[P.dir].length) || 1 };
-    if (n.gp === P.e.id && P.v < 0.25 && P.apDist < 4 && P.apDist > -1.2) EX.gpStop = n;
+    if (n.gp === P.e.id && EX.stopTicks >= 2 && !overrun) EX.gpStop = n;
     else if (EX.gpStop && EX.gpStop !== n) EX.gpStop = null;
     const dt = EX.dtNow;
     const pedsCrossing = TR.peds.some(
       (p) => p.turnCross && (p.state === 'kerb' || p.state === 'cross') && hyp(p.x - P.x, p.z - P.z) < 40,
     );
-    if (n.arrows && P.inTL && sigState(n, P.e.id, TR.time, 'left') === 'g' && EX.leadGap > 12 && !pedsCrossing) {
+    if (
+      n.arrows &&
+      P.inTL &&
+      sigState(n, P.e.id, TR.time, 'left') === 'g' &&
+      EX.leadGap > 12 &&
+      !pedsCrossing &&
+      P.apConn &&
+      !exitFull(P, P.apConn) &&
+      !(TR.siren && !TR.siren.dead && nearBy(TR.siren, P, 50)) &&
+      !mustWait({ isGhost: true, stopped: true, v: P.v, waitT: 0 }, n, P.apConn, P.apDist, 0, false)
+    ) {
       if (tm('dawdle', P.apDist < 9 && P.v < 0.6, dt) > 3.5)
         exFault(
           'dawdle',
@@ -3526,8 +3775,8 @@ export function exStep(dt, frame) {
     } else tm('dawdle', false, dt);
     if (
       n.type === 'light' &&
-      P.v < 0.25 &&
-      P.apDist <= -1.3 &&
+      EX.stopTicks >= 2 &&
+      overrun &&
       P.apDist > -3 &&
       /^r/.test(sigState(n, P.e.id, TR.time, myTurn))
     )
@@ -3540,8 +3789,24 @@ export function exStep(dt, frame) {
         20,
       );
     if (n.type === 'light' && sigState(n, P.e.id, TR.time, myTurn) === 'y') {
-      if (!EX.yellow || EX.yellow.node !== n) EX.yellow = { node: n, could: P.apDist > P.v + (P.v * P.v) / 8 };
+      if (!EX.yellow || EX.yellow.node !== n || EX.yellow.turn !== myTurn || EX.yellow.edge !== P.e)
+        EX.yellow = { node: n, turn: myTurn, edge: P.e, since: EX.t, could: P.apDist > amberStop(P) };
+      else if (EX.t - EX.yellow.since < AMBER.reaction && settingOff(P) && P.apDist <= amberStop(P))
+        EX.yellow.could = false;
     } else EX.yellow = null;
+    if (n.type === 'light' && P.apDist <= 0)
+      EX.line ??= { node: n, edge: P.e, time: TR.time, left: myTurn === 'left', could: !!EX.yellow?.could };
+    else EX.line = null;
+    if (EX.line && EX.stopTicks >= 2) EX.line.stopped = true;
+  } else {
+    EX.approach = null;
+    EX.line = null;
+    EX.yellow = null;
+    EX.stopFlag = EX.gpStop = null;
+  }
+  if (P.jx || !P.apNode) {
+    EX.approach = null;
+    EX.timers.dawdle = 0;
   }
   const abz = abCheck(dt);
   if (abz == null) turnPrep(dt);
@@ -3570,6 +3835,10 @@ export function exStep(dt, frame) {
   followCheck(dt);
   if (abz == null) bikeLookCheck(dt);
   speedCheck(dt, abz);
+  if (EX.phase !== 'drive') {
+    TR.events.length = 0;
+    return;
+  }
   rowCheck();
   jamCheck(dt);
   if (abz == null) prioYieldCheck(dt);
@@ -3581,16 +3850,17 @@ export function exStep(dt, frame) {
   }
   pedChecks();
   scenarioStep(dt);
+  streetJudge();
   routeStep(dt);
-  if (EX.mode === 'exam' && EX.phase === 'drive' && !EX.task && !P.jx && abz == null && EX.t >= EX.maxT) {
-    exSay('Danke. Damit ist die Prüfungsfahrt beendet.', 'Thank you. That is the end of the test.', '');
-    exFinish();
+  windDown(dt, abz != null);
+  if (EX.phase !== 'drive') {
     TR.events.length = 0;
     return;
   }
   trapWatch(dt);
   taskStep(dt);
   randomEvents();
+  streetStage(dt);
   softEdge();
   if (abz == null) {
     scenarioEvents();

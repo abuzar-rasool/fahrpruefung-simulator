@@ -1,6 +1,10 @@
-import { NodeMaterial, BackSide, DoubleSide, AdditiveBlending, CustomBlending, OneFactor } from 'three/webgpu';
+import { NodeMaterial, BackSide, DoubleSide, AdditiveBlending, CustomBlending, OneFactor, Vector3 } from 'three/webgpu';
 import {
   attribute,
+  output,
+  positionView,
+  reference,
+  renderGroup,
   positionGeometry,
   cameraProjectionMatrix,
   cameraViewMatrix,
@@ -26,6 +30,8 @@ import {
   max,
   clamp,
 } from 'three/tsl';
+import { untoned } from './gpu-tone.js';
+import { untone } from './tone.js';
 export { PMREMGenerator } from 'three/webgpu';
 
 function material(u, opts = {}) {
@@ -150,8 +156,31 @@ export function sky(u) {
     0,
   );
   const fog = max(b.uFogK, smoothstep(0, 0.1, n.y).oneMinus().mul(0.85));
-  m.fragmentNode = vec4(mix(col.rgb.add(stars), b.uFogC.pow(2.2), fog), 1);
+  const air = b.uFogC.pow(2.2);
+  const seen = col.rgb.add(stars);
+  m.fragmentNode = vec4(b.uPhoto.equal(0).select(mix(seen, untoned(air), fog), untoned(mix(seen, air, fog))), 1);
   return m;
+}
+
+export function airFog(fog) {
+  const shown = new Vector3();
+  const colour = uniform(shown)
+    .setGroup(renderGroup)
+    .onRenderUpdate(({ renderer }) => {
+      const { x, y, z } = untone(fog.color, renderer.toneMappingExposure, shown);
+      shown.set(x ** (1 / 2.2), y ** (1 / 2.2), z ** (1 / 2.2));
+    });
+  const near = reference('near', 'float', fog).setGroup(renderGroup);
+  const far = reference('far', 'float', fog).setGroup(renderGroup);
+  const depth = positionView.z.negate();
+  const plain = vec3(smoothstep(near, far, depth));
+  const air = exp(
+    max(depth.sub(near), 0)
+      .div(far.sub(near))
+      .mul(vec3(-1.1, -1.45, -1.95)),
+  ).oneMinus();
+  const amount = mix(plain, max(air, plain), smoothstep(40, 110, near));
+  return vec4(mix(output.rgb.max(0).pow(1 / 2.2), colour, amount).pow(2.2), output.a);
 }
 
 export function hdr(t) {
@@ -202,7 +231,14 @@ export function glow(u) {
   const halo = exp(r.mul(-4.5))
     .mul(b.uHalo)
     .mul(smoothstep(0.7, 1, r).oneMinus());
-  m.fragmentNode = vec4(col.mul(halo.add(exp(r.mul(r).mul(-22)).mul(1.3))).mul(b.uI), 1);
+  m.fragmentNode = vec4(
+    col
+      .mul(halo.add(exp(r.mul(r).mul(-22)).mul(1.3)))
+      .mul(b.uI)
+      .max(0)
+      .pow(2.2),
+    1,
+  );
   return m;
 }
 export function rain(u) {
@@ -233,7 +269,7 @@ export function rain(u) {
   const a = varying(smoothstep(2, 3.2, dh).mul(smoothstep(10, 15, dh).oneMinus()));
   const end = p.add(fall.sub(b.uVel).mul(attribute('aEnd', 'float')).mul(0.028));
   m.vertexNode = cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(end, 1));
-  m.fragmentNode = vec4(b.uCol.mul(light.add(1)), b.uA.mul(a).mul(light.add(0.6).min(1)));
+  m.fragmentNode = vec4(b.uCol.mul(light.add(1)).pow(2.2), b.uA.mul(a).mul(light.add(0.6).min(1)));
   return m;
 }
 const wetGlass = wgslFn(`
@@ -282,7 +318,7 @@ fn wetGlass(g:vec2f,wt:f32,idle:f32,rain:f32,amb:vec3f)->vec4f{
    al=max(al,da);
   }
  }
- return vec4f(mix(col,vec3f(.012),blade),max(al,blade));
+ return vec4f(pow(mix(col,vec3f(.012),blade),vec3f(2.2)),max(al,blade));
 }
 fn glassHash(p:vec2f)->f32{return fract(sin(dot(p,vec2f(127.1,311.7)))*43758.5453);}
 `);

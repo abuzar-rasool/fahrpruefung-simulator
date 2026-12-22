@@ -8,7 +8,7 @@ const TIPS = {
     'Amber means stop if you safely can. Only continue if you can no longer brake safely.',
   ],
   stop: [
-    'Am Stoppschild müssen die Räder an der Haltlinie vollständig stehen (etwa 2 bis 3 Sekunden). Danach erst vortasten.',
+    'Am Stoppschild müssen die Räder an der Haltlinie vollständig stehen. Danach erst vortasten.',
     'At a stop sign the wheels must come to a complete halt at the line. Only then creep forward.',
   ],
   rvlfast: [
@@ -24,8 +24,8 @@ const TIPS = {
     'Slow to about 20 km/h before the roundabout. Vehicles already on it have priority.',
   ],
   rbind: [
-    'Beim Einfahren in den Kreisverkehr wird nicht geblinkt. Erst beim Verlassen rechts blinken.',
-    'Do not indicate when entering a roundabout. Indicate right only when leaving.',
+    'Beim Einfahren in den Kreisverkehr wird nicht geblinkt. Für die erste Ausfahrt direkt nach dem Einfahren rechts blinken.',
+    'Do not indicate when entering a roundabout. For the first exit, signal right immediately after entering.',
   ],
   rbexit: [
     'Vor deiner Ausfahrt rechts blinken, sobald du an der Ausfahrt davor vorbei bist.',
@@ -67,9 +67,13 @@ const TIPS = {
     'Zum Rechtsabbiegen rechts eingeordnet bleiben und nicht nach links ausholen. Sonst kann ein Radfahrer oder ein anderes Auto rechts neben dich kommen.',
     'To turn right, stay to the right and do not swing out to the left. If you do, a cyclist or another car can come up on your right.',
   ],
+  vbspeed: [
+    'Im verkehrsberuhigten Bereich Schritttempo fahren, etwa 7 km/h.',
+    'Drive at walking pace in traffic-calmed areas, about 7 km/h.',
+  ],
   speed: [
-    'Der Tacho darf die erlaubte Geschwindigkeit nicht überschreiten. Tipp: öfter auf den Tacho schauen.',
-    'The speedometer must not go above the limit. Tip: check the speedometer more often.',
+    'Vor dem Schild abbremsen. Bei einer Tempowarnung sofort langsamer werden.',
+    'Slow before the sign. Reduce speed immediately if you see a speed warning.',
   ],
   lat: [
     'Vor der Kurve bremsen, nicht in der Kurve. Beim Abbiegen etwa 10 bis 20 km/h.',
@@ -185,8 +189,8 @@ const TIPS = {
     'Drive briskly on the Autobahn when it is clear: about 100-130 km/h.',
   ],
   abfast: [
-    'In der Prüfung die Richtgeschwindigkeit 130 km/h nicht überschreiten.',
-    'In the test do not go above the recommended 130 km/h.',
+    'Ohne Tempolimit sind 130 km/h empfohlen. Passe dein Tempo an Sicht und Verkehr an.',
+    'On unrestricted stretches, 130 km/h is recommended. Adapt to visibility and traffic.',
   ],
   pull: [
     'Anfahren vom Fahrbahnrand: Spiegel, links blinken, Schulterblick links, dann losfahren.',
@@ -201,8 +205,8 @@ const TIPS = {
     'Before pulling over: mirrors, indicate right, then roll gently to the kerb.',
   ],
   narrow: [
-    'Steht das Hindernis auf deiner Seite, hat der Gegenverkehr Vorrang. Vor dem Hindernis warten, bis frei ist, dann links blinken und vorbeifahren.',
-    'If the obstacle is on your side, oncoming traffic has priority. Wait before it until the road is clear, then indicate left and pass.',
+    'Steht das Hindernis auf deiner Seite, hat der Gegenverkehr Vorrang. Vor dem Hindernis warten, bis frei ist, dann Spiegel, links blinken, Schulterblick und mit etwa 1 m Seitenabstand vorbeifahren.',
+    'If the obstacle is on your side, oncoming traffic has priority. Wait before it until the road is clear, then mirrors, indicate left, shoulder check and pass with about 1 m of room at the side.',
   ],
   bus: [
     'Hat ein Bus an der Haltestelle das Warnblinklicht an, darfst du nur mit Schrittgeschwindigkeit vorbeifahren. Das gilt auch für den Gegenverkehr.',

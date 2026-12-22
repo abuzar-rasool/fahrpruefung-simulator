@@ -96,6 +96,38 @@ window.BOT = {
     }
     return turn;
   },
+  tight(c) {
+    if (c.sharpest == null) {
+      c.sharpest = 0;
+      for (let at = 0; at + 3 < c.poly.len; at += 0.5)
+        c.sharpest = Math.max(c.sharpest, Math.abs(c.poly.turn(at, at + 3)) / 3);
+    }
+    return c.sharpest > 1 / 5;
+  },
+  comesOutOf(c) {
+    if (c.turn === 'straight' || c.node.type === 'pass' || (!this.tight(c) && c.out.hw > 3)) return false;
+    return TR.veh.some(
+      (W) =>
+        W.v > 0.5 &&
+        W.type !== 'bike' &&
+        (W.conn
+          ? W.conn.in === c.out && W.s < 9
+          : W.e === c.out && W.apNode === c.node && W.apDist < Math.max(16, W.v * 5)),
+    );
+  },
+  entrySpeed(n, e) {
+    if (n.type === 'roundabout') return ms(20);
+    if (n.type === 'rvl' && hasRightArm(n, n.armOf[e.id])) return ms(17);
+    if (n.type === 'prio' && !n.prio.includes(e.id)) return ms(20);
+    return 99;
+  },
+  nextJunction(c) {
+    const e = c.out;
+    const n = c.outIdx === 0 ? e.nb : e.na;
+    const ln = e.lane[c.outIdx];
+    if (!ln || !n || !n.armOf || !n.armOf[e.id] || ln.len > 40) return null;
+    return { speed: this.entrySpeed(n, e), metres: c.poly.len + ln.len };
+  },
   laneHold(pl, pr) {
     const was = this.lastE === P.e && this.lastDir === P.dir ? this.lastPl : null;
     this.lastPl = pl;
@@ -388,15 +420,17 @@ window.BOT = {
             vt,
             P.conn && isFinite(P.conn.vmax) ? P.conn.vmax * (P.jx.node.type === 'roundabout' ? 1 : 0.85) : ms(25),
           );
-          if (P.conn && P.conn.turn !== 'straight') vt = Math.min(vt, ms(16));
+          if (P.conn && P.conn.turn !== 'straight') vt = Math.min(vt, ms(this.tight(P.conn) ? 6 : 16));
+          const after = P.conn && this.nextJunction(P.conn);
+          if (after) vt = Math.min(vt, need(after.speed, after.metres - P.s - 3));
         } else if (n && (d < 160 || (B.returningFromAutobahn && st?.calledAt != null))) {
           const c = st && st.node === n.id ? connFor(n, P.e, st.out) : guessConn(n, P.e, 0);
           let vc = ms(Math.min(c ? limitNow(c.out, SIM.env) : 50, 100)) * 0.85;
           if (c && isFinite(c.vmax)) vc = Math.min(vc, c.vmax * 0.8);
-          if (c && c.turn !== 'straight' && n.type !== 'pass') vc = Math.min(vc, ms(15));
-          if (n.type === 'roundabout') vc = Math.min(vc, ms(20));
-          if (n.type === 'rvl' && hasRightArm(n, n.armOf[P.e.id])) vc = Math.min(vc, ms(17));
-          if (n.type === 'prio' && !n.prio.includes(P.e.id)) vc = Math.min(vc, ms(20));
+          if (c && c.turn !== 'straight' && n.type !== 'pass') vc = Math.min(vc, ms(this.tight(c) ? 6 : 15));
+          vc = Math.min(vc, this.entrySpeed(n, P.e));
+          const after = c && this.nextJunction(c);
+          if (after) vt = Math.min(vt, need(after.speed, d + after.metres - 3));
           if (c && n.type !== 'pass') {
             const me = B.me;
             me.v = P.v;
@@ -420,6 +454,8 @@ window.BOT = {
               )
                 vc = 0;
             }
+            if (me.commit && d > -1 && P.v < 1.6 && !B.wrong.row && mustWait(me, n, c, d, DT, false) === 2)
+              me.commit = false;
             if (!me.commit && d < 60 && vc > 0) {
               const w =
                 (n.stop.includes(P.e.id) && B.wrong.stop) ||
@@ -428,7 +464,7 @@ window.BOT = {
                 B.wrong.row
                   ? 0
                   : mustWait(me, n, c, d, DT, !B.wrong.jam);
-              if (w) vc = 0;
+              if (w || this.comesOutOf(c)) vc = 0;
               else if (d < 1.2) me.commit = true;
             }
             if (
@@ -460,6 +496,11 @@ window.BOT = {
             !B.wrong.ball
           )
             vt = Math.min(vt, p.ball || p.child ? 0 : vt);
+        for (const p of TR.peds)
+          if (p.hurry && p.state !== 'missed') {
+            const room = (p.cx - P.x) * Math.cos(P.h) + (p.cz - P.z) * Math.sin(P.h) - P.len / 2;
+            if (room > 0 && room < 70) vt = Math.min(vt, need(0, room - 4) * 0.85);
+          }
         for (const w of TR.veh)
           if (w.pull && hyp(w.x - P.x, w.z - P.z) < 45 && !B.wrong.pullout) vt = Math.min(vt, ms(15));
         {
@@ -492,15 +533,14 @@ window.BOT = {
           if (closedFor > -10 && !make && rd > -3.5 && rd < 90 && !B.wrong.rail)
             vt = Math.min(vt, rd > 1 ? need(0, rd - 1) * 0.9 : 0);
         }
-        if (P.e && P.e.bus && TR.bus && (TR.bus.haz || (TR.time + 12) % 64 > 58)) {
+        if (P.e && TR.bus?.e === P.e && (TR.bus.haz || (TR.time + 12 + (TR.bus.shift || 0)) % 64 > 58)) {
           const bd = Math.abs(P.es - P.e.bus.s);
-          if (bd < 60) vt = Math.min(vt, need(ms(9), bd - 14));
+          if (bd < 60) vt = Math.min(vt, need(ms(7), bd - 14));
         }
         if (
           P.e &&
-          P.e.bus &&
-          TR.bus &&
-          (TR.bus.st === 'out' || (TR.bus.st === 'go' && TR.bus.lo > 0.6)) &&
+          TR.bus?.e === P.e &&
+          (TR.bus.st === 'out' || (TR.bus.st === 'go' && TR.bus.lo - TR.bus.lane > 0.6)) &&
           P.dir === TR.bus.idx &&
           !P.jx &&
           !B.wrong.busout
@@ -532,6 +572,7 @@ window.BOT = {
               if (busy && toE > 0.5 && !B.wrong.narrow) vt = Math.min(vt, toE > 3 ? need(0, toE - 3) * 0.8 : 0);
               if (every && toE < 35 && !B.wrong.narrowInd) {
                 exLook('mirror');
+                if (toE < 14) exLook('shL');
                 if (P.ind !== -1) playerAction('indL');
               }
             } else if (every && P.ind === -1 && toE < -2 && !(st && P.apDist < 45)) playerAction('indL');
@@ -557,6 +598,15 @@ window.BOT = {
             if (P.ind !== 1) playerAction('indR');
           }
           if (ds < 0.8 && P.v < 0.05) this.ck = { ph: 'gearR', t: 0 };
+        }
+        const halt = T && T.type === 'halt' && !P.jx;
+        this.haltV = halt ? Math.max(0, Math.min(this.haltV ?? P.v, P.v) - 1.5 * DT) : null;
+        if (halt) {
+          vt = Math.min(vt, this.haltV);
+          if (every) {
+            exLook('mirror');
+            if (P.ind !== 1) playerAction('indR');
+          }
         }
         if (B.wrong.speed && P.e && P.e.zone) vt = ms(48);
         if (B.wrong.vb && P.e && P.e.vb && !P.jx) vt = ms(24);
@@ -645,7 +695,7 @@ window.BOT = {
             !lcQ &&
             !P.jx &&
             !narrowInd &&
-            !(T && T.type === 'park') &&
+            !(T && (T.type === 'park' || T.type === 'halt')) &&
             !cornerInd &&
             !(n && n.type === 'roundabout')
           )

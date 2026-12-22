@@ -6,14 +6,14 @@ export const CITIES = [
     version: 1,
     profile: 'exam',
     defaultArea: true,
-    de: 'Offenbach – ganze Stadt (Beta)',
-    en: 'Offenbach – whole city (Beta)',
+    de: 'Offenbach – ganze Stadt',
+    en: 'Offenbach – whole city',
     areaDe: 'Ganze Stadt',
     areaEn: 'Whole city',
     lineDe: 'Alle Straßen, echte Gebäude',
     lineEn: 'Every street, real buildings',
-    pic: 'offenbach',
     fits: true,
+    mockTest: true,
     autobahn: true,
   },
   {
@@ -27,10 +27,10 @@ export const CITIES = [
     en: 'Frankfurt · TÜV Kalbach',
     areaDe: 'TÜV Kalbach',
     areaEn: 'TÜV Kalbach',
-    lineDe: 'Nord: Kreisverkehre, Tempo 30 & Ausfallstraßen',
-    lineEn: 'North: roundabouts, 30 zones & feeder roads',
-    pic: 'frankfurt',
+    lineDe: 'Kreisverkehre, Tempo 30, Ausfallstraßen',
+    lineEn: 'Roundabouts, 30 zones, roads out of town',
     fits: false,
+    mockTest: true,
     autobahn: false,
   },
   {
@@ -43,10 +43,10 @@ export const CITIES = [
     en: 'Frankfurt · TÜV Rebstock',
     areaDe: 'TÜV Rebstock',
     areaEn: 'TÜV Rebstock',
-    lineDe: 'West: Am Römerhof, Bockenheim & Hauptstraßen',
-    lineEn: 'West: Am Römerhof, Bockenheim & main roads',
-    pic: 'frankfurt',
+    lineDe: 'Am Römerhof, Bockenheim, große Hauptstraßen',
+    lineEn: 'Am Römerhof, Bockenheim, wide main roads',
     fits: false,
+    mockTest: true,
     autobahn: false,
   },
   {
@@ -59,10 +59,10 @@ export const CITIES = [
     en: 'Frankfurt · City centre',
     areaDe: 'Innenstadt',
     areaEn: 'City centre',
-    lineDe: 'Zentrum: Skyline, Mainufer, U-/S-Bahn & Tram',
-    lineEn: 'Centre: skyline, Main riverfront, U-/S-Bahn & tram',
-    pic: 'frankfurt',
+    lineDe: 'Hochhäuser, Mainufer, Straßenbahnen',
+    lineEn: 'Towers, riverside, trams',
     fits: false,
+    mockTest: true,
     autobahn: false,
   },
 ];
@@ -71,22 +71,16 @@ export const CITY_BY_ID = Object.fromEntries(CITIES.map((c) => [c.id, c]));
 
 const GROUP_META = {
   offenbach: {
-    de: 'Offenbach – ganze Stadt',
-    en: 'Offenbach – whole city',
-    lineDe: 'Alle Straßen, echte Gebäude',
-    lineEn: 'Every street, real buildings',
-    badgeDe: 'Prüfungsstrecke · Beta',
-    badgeEn: 'Test route · Beta',
-    pic: 'offenbach',
+    shortDe: 'Offenbach',
+    shortEn: 'Offenbach',
+    de: 'Offenbach am Main',
+    en: 'Offenbach am Main',
   },
   frankfurt: {
+    shortDe: 'Frankfurt',
+    shortEn: 'Frankfurt',
     de: 'Frankfurt am Main',
     en: 'Frankfurt am Main',
-    lineDe: 'Probeprüfung (max. 20 Min) & freies Üben',
-    lineEn: 'Mock test (max 20 min) & free practice',
-    badgeDe: '3 Prüfgebiete',
-    badgeEn: '3 test areas',
-    pic: 'frankfurt',
   },
 };
 
@@ -94,13 +88,10 @@ export const CITY_GROUPS = [...new Set(CITIES.map((c) => c.city))].map((cityId) 
   const areas = CITIES.filter((c) => c.city === cityId);
   const lead = areas.find((c) => c.defaultArea) || areas[0];
   const meta = GROUP_META[cityId] || {
+    shortDe: lead.de,
+    shortEn: lead.en,
     de: lead.de,
     en: lead.en,
-    lineDe: lead.lineDe,
-    lineEn: lead.lineEn,
-    badgeDe: 'Echte Stadt',
-    badgeEn: 'Real city',
-    pic: lead.pic || lead.id,
   };
   return { id: cityId, defaultPick: lead.pick, areas, ...meta };
 });

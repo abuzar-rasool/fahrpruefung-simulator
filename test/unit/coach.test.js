@@ -10,7 +10,7 @@ import {
   coachWanted,
 } from '../../js/ui/coach.js';
 
-const parked = { hand: true, v: 0, throttle: 0, brakeIn: 0, wheel: 0, ind: 0, mirror: false, shoulder: false };
+const parked = { hand: true, v: 0, throttle: 0, brakeIn: 0, wheel: 0 };
 const snap = (over) => ({ ...parked, ...over });
 const SHOWN = COACH_TIMING.delay + 0.1;
 
@@ -43,7 +43,7 @@ test('the coach waits a moment before the first tip, then asks for the handbrake
   assert.equal(st.at, 'hand');
 });
 
-test('releasing the handbrake ticks the step, holds the tick, then moves on to the indicator', () => {
+test('releasing the handbrake ticks the step, holds the tick, then moves on to the gas', () => {
   let st = coachInit(0);
   let ev;
   [st] = run(st, parked, SHOWN);
@@ -54,7 +54,7 @@ test('releasing the handbrake ticks the step, holds the tick, then moves on to t
   assert.equal(ev, null);
   assert.equal(st.at, 'hand');
   [st] = run(st, snap({ hand: false }), SHOWN + 0.11 + COACH_TIMING.hold);
-  assert.equal(st.at, 'ind');
+  assert.equal(st.at, 'gas');
 });
 
 test('rolling away on the creep alone does not count as pulling away with the gas', () => {
@@ -73,27 +73,40 @@ test('steering only counts while the car moves', () => {
   assert.equal(coachDid({}, snap({ v: 3, wheel: -2 })).steer, true);
 });
 
-test('steps done stay done after the indicator cancels and the wheel re-centres', () => {
-  let did = coachDid({}, snap({ v: 4, wheel: 3, ind: 1 }));
-  did = coachDid(did, snap({ v: 4, wheel: 0, ind: 0 }));
+test('steering stays done after the wheel re-centres', () => {
+  let did = coachDid({}, snap({ v: 4, wheel: 3 }));
+  did = coachDid(did, snap({ v: 4, wheel: 0 }));
   assert.equal(did.steer, true);
-  assert.equal(did.ind, true);
 });
 
-test('the look step needs both a mirror check and a shoulder check', () => {
-  let did = coachDid({}, snap({ mirror: true }));
-  assert.equal(did.look, undefined);
-  did = coachDid(did, snap({ shoulder: true }));
-  assert.equal(did.look, true);
-});
-
-test('steps the player already did before the card appeared are skipped', () => {
+test('steps the player already did before the first tip are skipped', () => {
   let st = coachInit(0);
-  const early = snap({ hand: false, ind: -1, mirror: true, shoulder: true });
-  [st] = run(st, early, 0.3);
+  [st] = run(st, snap({ hand: false }), 0.3);
   [st] = run(st, snap({ hand: true }), SHOWN);
   assert.equal(st.at, 'gas');
-  assert.equal(coachNext({ hand: true, gas: true, steer: true, brake: true }), 'ind');
+  assert.equal(coachNext({ hand: true, gas: true, steer: true }), 'brake');
+});
+
+test('the coach never names a look or a signal, because those are judged duties', () => {
+  assert.deepEqual(COACH_STEPS, ['hand', 'gas', 'steer', 'brake']);
+});
+
+test('steering and braking are dropped after a while, the first two steps are not', () => {
+  let st = coachInit(0);
+  let ev;
+  [st] = run(st, parked, SHOWN);
+  [st] = run(st, parked, 500);
+  assert.equal(st.at, 'hand');
+  const away = snap({ hand: false, v: 5, throttle: 0.5 });
+  [st, ev] = run(st, away, 501);
+  assert.equal(ev, 'ok');
+  [st] = run(st, away, 502);
+  assert.equal(st.at, 'steer');
+  [st] = run(st, away, 503 + COACH_TIMING.optional);
+  assert.equal(st.at, 'brake');
+  [st, ev] = run(st, away, 504 + 2 * COACH_TIMING.optional);
+  assert.equal(ev, 'end');
+  assert.equal(st.gone, true);
 });
 
 test('a whole first drive walks through every step in order and then ends', () => {
@@ -104,9 +117,6 @@ test('a whole first drive walks through every step in order and then ends', () =
   const phases = [
     {},
     { hand: false },
-    { hand: false, ind: 1 },
-    { hand: false, ind: 1, mirror: true },
-    { hand: false, ind: 1, mirror: true, shoulder: true },
     { hand: false, v: 3, throttle: 0.5 },
     { hand: false, v: 5, wheel: 2 },
     { hand: false, v: 5, brakeIn: 0.6 },
@@ -125,8 +135,6 @@ test('a whole first drive walks through every step in order and then ends', () =
   assert.deepEqual(shown, COACH_STEPS);
   assert.deepEqual(ticks, COACH_STEPS);
   assert.equal(ended, true);
-  assert.equal(st.gone, false);
-  [st] = run(st, parked, t + COACH_TIMING.end);
   assert.equal(st.gone, true);
 });
 

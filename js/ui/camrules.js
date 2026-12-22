@@ -1,19 +1,7 @@
 export const FACE_LOST_MS = 1500;
 export const FACE_TURNED_MS = 4500;
 
-export const camSkipped = (opt) => !opt.cam && opt.htSetup === 'skip';
-
-export const camReady = (opt) => camSkipped(opt) || !!(opt.cam && opt.htSetup === 'done');
-
-export function camNeeded({ camFree, opt, ht }) {
-  if (camFree || camSkipped(opt)) return false;
-  return !camReady(opt) || (!ht.on && !ht.starting && !!ht.err);
-}
-
-export function driveGate({ setupOpen, needsCam }) {
-  if (setupOpen) return 'wait';
-  return needsCam ? 'setup' : 'start';
-}
+export const camInUse = (opt) => !!opt.cam && opt.htSetup === 'done';
 
 export function faceSeen(ht, now) {
   if (ht.on && ht.face) return 'ok';

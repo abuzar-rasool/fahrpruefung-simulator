@@ -1,0 +1,165 @@
+import { RNG, clamp, hyp } from '../core/util.js';
+import { gridAdd, gridNear, makeGrid } from '../core/grid.js';
+import { sigState } from '../core/map.js';
+
+export const BUS_SERVICE = { near: 120, fresh: 200, jump: 60, runway: 40, ridesPerBus: 8, least: 0.25, most: 0.7 };
+export const RIDERS = { perKm: 4, most: 5, reach: 500 };
+export const CARS_PER_KM = { main: 10, town: 7, zone: 2.5, land: 3 };
+const DAY_CARS_PER_KM = 1400;
+
+export function carsPerKm(e) {
+  const usual = CARS_PER_KM[e.kind];
+  if (!usual || !e.perDay) return usual;
+  return clamp(e.perDay / DAY_CARS_PER_KM, CARS_PER_KM.zone, 16);
+}
+
+const TRICKLE = { room: 12, inStep: 0.3, share: 0.3, watch: 96 };
+const trickles = new WeakMap();
+function passesOneByOne(e, idx) {
+  const n = idx === 0 ? e.nb : e.na;
+  const ahead = n.type === 'light' && (n.connMap[e.id] || []).find((c) => c.turn === 'straight' && !c.bike);
+  if (!ahead || ahead.out.lane[ahead.outIdx].len > TRICKLE.room) return false;
+  const next = ahead.outIdx === 0 ? ahead.out.nb : ahead.out.na;
+  if (next.type !== 'light') return false;
+  let green = 0;
+  let both = 0;
+  for (let t = 0; t < TRICKLE.watch; t += 0.5) {
+    if (sigState(n, e.id, t, 'straight') !== 'g') continue;
+    green++;
+    if (sigState(next, ahead.out.id, t + 3, 'straight') === 'g') both++;
+  }
+  return both < green * TRICKLE.inStep;
+}
+export function throughput(e, idx) {
+  if (!trickles.has(e)) trickles.set(e, [passesOneByOne(e, 0), passesOneByOne(e, 1)]);
+  return trickles.get(e)[idx] ? TRICKLE.share : 1;
+}
+
+export const roadPull = ({ in: from, out: to, outIdx }) =>
+  clamp(Math.sqrt((carsPerKm(to) || 3) / (carsPerKm(from) || 3)), 0.5, 1.4) * throughput(to, outIdx);
+
+const BUS_FROM_KERB = 1.55;
+const nearestLaneTo = (e, lo) => Math.max(0, Math.floor((lo - BUS_FROM_KERB - e.lw / 2) / e.lw + 0.05)) * e.lw;
+
+export function parkBus(TR, e) {
+  const { s, side } = e.bus;
+  const p = e.poly.at(s);
+  const d = side * (e.hw + BUS_FROM_KERB);
+  const x = p.x - p.dz * d;
+  const z = p.z + p.dx * d;
+  const idx = side > 0 ? 0 : 1;
+  const beside = e.lane[idx].project(x, z);
+  const bus = {
+    type: 'bus',
+    parked: true,
+    x,
+    z,
+    h: Math.atan2(p.dz * side, p.dx * side),
+    v: 0,
+    len: 11.5,
+    wid: 2.5,
+    ind: 0,
+    brake: false,
+    haz: false,
+    hazT: 0,
+    color: 0xe8c832,
+    e,
+    idx,
+    st: 'stop',
+    t: 0,
+    s0: beside.s,
+    s: beside.s,
+    lo0: beside.d,
+    lo: beside.d,
+    lane: nearestLaneTo(e, beside.d),
+  };
+  TR.bus = bus;
+  TR.parked.push(bus);
+  return bus;
+}
+
+export const stillPullingOut = (bus) => bus.lo - bus.lane > 0.6;
+export const canPullOut = (bus) => bus.e.lane[bus.idx].len - bus.s0 >= BUS_SERVICE.runway;
+
+function stopSeenFrom(P, e) {
+  const q = e.poly.at(e.bus.s);
+  const dx = q.x - P.x;
+  const dz = q.z - P.z;
+  return { distance: hyp(dx, dz), ahead: dx * Math.cos(P.h) + dz * Math.sin(P.h) > -1 };
+}
+
+const busChance = ({ perHour }) =>
+  perHour ? clamp(perHour / BUS_SERVICE.ridesPerBus, BUS_SERVICE.least, BUS_SERVICE.most) : 1;
+
+export function serveStops(TR, P, bubble, arrived, roll) {
+  const { edges: streets, empty, from } = bubble;
+  const jumped = !from || hyp(P.x - from.x, P.z - from.z) > BUS_SERVICE.jump;
+  bubble.from = { x: P.x, z: P.z };
+  const held = TR.bus && stopSeenFrom(P, TR.bus.e);
+  if (held && (held.ahead || held.distance < BUS_SERVICE.near)) return;
+  let next = null;
+  for (const e of streets.keys()) {
+    if (!e.bus || e === TR.bus?.e || empty.has(e)) continue;
+    const at = stopSeenFrom(P, e);
+    if (!at.ahead || (!jumped && !arrived.includes(e) && at.distance < BUS_SERVICE.fresh)) continue;
+    if (!next || at.distance < next.distance) next = { e, distance: at.distance };
+  }
+  if (!next) return;
+  if (roll(next.e, bubble.asked++) >= busChance(next.e.bus)) {
+    empty.add(next.e);
+    return;
+  }
+  if (TR.bus) {
+    const old = TR.bus;
+    TR.parked = TR.parked.filter((c) => c !== old);
+    const beside = streets.get(old.e);
+    if (beside)
+      streets.set(
+        old.e,
+        beside.filter((c) => c !== old),
+      );
+  }
+  const bus = parkBus(TR, next.e);
+  bus.heightEdge = next.e;
+  streets.get(next.e).push(bus);
+}
+
+const riderState = { edges: null, grid: null };
+
+function riderPlaces(edges) {
+  if (riderState.edges === edges) return riderState.grid;
+  const grid = makeGrid();
+  for (const e of edges) {
+    if (!e.riders || e.noAI || e.narrow) continue;
+    for (const [idx, lane] of e.lane.entries()) {
+      if (!lane || lane.len < 30) continue;
+      const n = Math.max(1, Math.round(lane.len / 40));
+      for (let k = 0; k < n; k++) {
+        const s = ((k + 0.5) * lane.len) / n;
+        const p = lane.at(s);
+        gridAdd(grid, { e, idx, s, x: p.x, z: p.z, km: (e.riders * lane.len) / n / 1000 }, p.x, p.z);
+      }
+    }
+  }
+  Object.assign(riderState, { edges, grid });
+  return grid;
+}
+
+function ridersNear(edges, P) {
+  const grid = riderPlaces(edges);
+  return gridNear(grid, P.x, P.z, RIDERS.reach)
+    .map((i) => grid.items[i])
+    .filter((q) => hyp(q.x - P.x, q.z - P.z) < RIDERS.reach);
+}
+
+export function moreRiders(edges, P) {
+  const km = ridersNear(edges, P).reduce((sum, q) => sum + q.km, 0);
+  return Math.min(RIDERS.most, Math.round(km * RIDERS.perKm));
+}
+
+export function riderPlace(edges, P, free) {
+  const pool = ridersNear(edges, P).filter(free);
+  const total = pool.reduce((sum, q) => sum + q.km, 0);
+  let r = RNG() * total;
+  return pool.find((q) => (r -= q.km) < 0) || null;
+}

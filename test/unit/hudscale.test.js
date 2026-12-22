@@ -1,15 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HUD_SCALE_MAX, HUD_SCALE_MIN, feedRoom, hudScale } from '../../js/ui/hudscale.js';
+import { HUD_SCALE_MAX, HUD_SCALE_MIN, hudScale } from '../../js/ui/hudscale.js';
 
-test('the drive display keeps its laptop size at 1366 by 768', () => {
-  assert.equal(hudScale(1366, 768), 0.9);
+test('the drive display has its base size at 1280 by 720', () => {
+  assert.equal(hudScale(1280, 720), 1);
 });
 
 test('the drive display grows with the screen so it keeps its share of the picture', () => {
-  assert.equal(hudScale(1920, 1080), 1.18);
-  assert.equal(hudScale(2560, 1440), 1.5);
-  assert.equal(hudScale(2560, 1600), 1.5);
+  assert.equal(hudScale(1440, 900), 1.08);
+  assert.equal(hudScale(1920, 1080), 1.32);
   assert.ok(hudScale(3840, 2160) > 2);
 });
 
@@ -22,7 +21,7 @@ test('a bigger screen never gets a smaller drive display', () => {
   }
 });
 
-test('the counter and one fault card end above the rear-view mirror on common screens', () => {
+test('the fault card ends above the rear-view mirror on common screens', () => {
   const glassTopAtCards = [
     [1280, 720, 94],
     [1280, 800, 90],
@@ -38,30 +37,24 @@ test('the counter and one fault card end above the rear-view mirror on common sc
     [2560, 1600, 177],
     [3840, 2160, 275],
   ];
-  const stackUnits = 12 + 36 + 6 + 46;
+  const cardUnits = 10 + 70;
   for (const [width, height, glassTop] of glassTopAtCards)
-    assert.ok(stackUnits * hudScale(width, height) < glassTop - 4, width + 'x' + height);
+    assert.ok(cardUnits * hudScale(width, height) < glassTop - 4, width + 'x' + height);
 });
 
 test('a wide but low window is sized by its height, a tall narrow one by its width', () => {
-  assert.equal(hudScale(3440, 768), hudScale(1366, 768));
-  assert.equal(hudScale(1366, 2000), hudScale(1366, 768));
+  assert.equal(hudScale(3440, 1080), hudScale(1920, 1080));
+  assert.equal(hudScale(1920, 3000), hudScale(1920, 1080));
 });
 
-test('the scale stays inside its limits on tiny and huge windows', () => {
+test('the text never gets smaller than its base size and stops growing on huge windows', () => {
   assert.equal(hudScale(320, 200), HUD_SCALE_MIN);
+  assert.equal(HUD_SCALE_MIN, 1);
   assert.equal(hudScale(10000, 6000), HUD_SCALE_MAX);
 });
 
-test('the phone layout keeps its own fixed scale', () => {
-  assert.equal(hudScale(844, 390, true), 0.9);
-  assert.equal(hudScale(1180, 820, true), 0.9);
+test('the phone and small tablet layout keeps its own fixed scale', () => {
+  assert.equal(hudScale(844, 390, true), 1);
+  assert.equal(hudScale(1180, 820, true), 1);
   assert.equal(hudScale(1920, 1080, true), hudScale(1920, 1080));
-});
-
-test('fault cards get the room between the examiner card and the screen edge', () => {
-  assert.equal(feedRoom(1366, 330, true, 0.9), 489);
-  assert.ok(feedRoom(1366, 526, true, 0.9) < feedRoom(1366, 330, true, 0.9));
-  assert.equal(feedRoom(1000, 600, false, 0.9), 968);
-  assert.equal(feedRoom(300, 900, true, 1), 0);
 });

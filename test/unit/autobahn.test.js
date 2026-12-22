@@ -96,14 +96,19 @@ test('past AS 54 the right lane ends where the OSM data has 3 lanes, the other c
   }
 });
 
-test('the full exam in the city drives onto the A 3 and leaves it at AS 53, then comes back through the Stadtwald', () => {
+test('the full exam in the city drives onto the A 3 and leaves it at AS 53, then comes back into town for its last task', () => {
   try {
-    useCity(2, 'exam');
+    useCity(2, 'full');
     const ab = MAP.route.filter((st) => st.ab);
-    assert.deepEqual(ab, [{ node: MAP.role.abEntry, out: MAP.role.exitRamp, ab: true }]);
+    assert.deepEqual(
+      ab.map(({ node, out }) => ({ node, out })),
+      [{ node: MAP.role.abEntry, out: MAP.role.exitRamp }],
+    );
     const k = MAP.route.indexOf(ab[0]);
     assert.equal(MAP.route[k - 1].out, MAP.role.abEntryRamp);
-    assert.ok(MAP.route.slice(k).some((st) => MAP.edges[st.out].street === 'Waldstraße'));
+    const back = MAP.route.slice(k + 1).map((st) => MAP.edges[st.out]);
+    assert.ok(back.filter((e) => ['town', 'zone'].includes(e.kind)).length >= 5, 'streets in town after the A 3');
+    assert.ok(['rev', 'last'].includes(MAP.route.at(-1).task));
     assert.ok(MAP.route.every((st) => st.ab || !CW.chain.includes(st.out)));
   } finally {
     close();

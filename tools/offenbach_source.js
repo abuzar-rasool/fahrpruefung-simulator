@@ -3,6 +3,7 @@ import path from 'node:path';
 import {
   buildCityNet,
   cityOut,
+  cityStreetPoints,
   citySignStep,
   defaultCache,
   loadCity,
@@ -46,6 +47,7 @@ export async function buildOffenbach(dir, { offline = false, facades } = {}) {
   const graph = cityOut(town, read, region, net, site, lone);
   const signs = await citySignStep(net, proj);
   if (signs) graph.msigns = signs;
+  graph.streetPoints = await cityStreetPoints({ data, region, town, proj }, osmCache, console.log, offline);
   fs.writeFileSync(path.join(dir, 'graph.json'), JSON.stringify(graph) + '\n');
   await buildBuildings({ dir, osmCache, bulkCache, facadeFile });
   const fits = path.join(CITY_DIR, 'fits.json');

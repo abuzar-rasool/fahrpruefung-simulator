@@ -5,6 +5,7 @@ import { describe, followingDirection, nextPossibleTurn } from '../js/sim/examin
 import { SITUATIONS } from '../js/sim/situations.js';
 import { trapPhrases } from '../js/sim/signtrap.js';
 import { JAM_SAY } from '../js/sim/jam.js';
+import { MODES } from '../js/ui/modes.js';
 
 const dir = path.join(import.meta.dirname, '..');
 const out = new Map();
@@ -63,6 +64,7 @@ const re = /(?:exSay|showInstr)\(\s*'((?:[^'\\]|\\.)*)',\s*'((?:[^'\\]|\\.)*)'/g
 for (const f of [
   'sim/examiner.js',
   'sim/basictasks.js',
+  'sim/exam-clock.js',
   'sim/drive.js',
   'app/main.js',
   'ui/hud.js',
@@ -73,10 +75,6 @@ for (const f of [
   let m;
   while ((m = re.exec(src))) add(m[1], m[2]);
 }
-add(
-  'Freies Fahren. Bitte fahren Sie los, ich sage die Richtung an.',
-  'Free practice. Pull out when ready, I will give directions.',
-);
 add(
   'Kein Problem, wir fahren anders weiter. Ich sage Ihnen den Weg an.',
   'No problem, we will take another way. I will tell you where to go.',
@@ -89,14 +87,7 @@ add('Bitte fahren Sie an der nächsten Kreuzung geradeaus.', 'At the next juncti
 add('Bitte fahren Sie an der nächsten Einmündung geradeaus.', 'At the next junction, go straight on.');
 add('Hier bitte rechts auf die Autobahn.', 'Here, right onto the Autobahn.');
 add('Hier bitte links auf die Autobahn.', 'Here, left onto the Autobahn.');
-add(
-  'Wir beginnen mit der Prüfungsfahrt. Bitte fahren Sie los.',
-  'We are starting the test drive. Please pull out when you are ready.',
-);
-add(
-  'Übungsfahrt auf der Prüfungsstrecke, mit Hilfen. Bitte fahren Sie los.',
-  'Practice drive on the test route, with help. Pull out when you are ready.',
-);
+for (const { first } of Object.values(MODES)) add(first[0], first[1]);
 for (const sit of SITUATIONS) add(sit.de, sit.en);
 for (const [de, en] of trapPhrases()) add(de, en);
 add(JAM_SAY.de, JAM_SAY.en);

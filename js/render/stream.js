@@ -1,17 +1,19 @@
 import { fixedFrustum, staticInstanceCells, instanceSource, showProps } from './visibility.js';
 import * as THREE from 'three';
-import { ENV_TEX, blendFacade, finishMasonry, glazing, grainAtStreetLevel, paverPhoto } from './surfaces.js';
+import { ENV_TEX, blendFacade, glazing, grainAtStreetLevel, paverPhoto } from './surfaces.js';
+import { facadeMaterial, facadePhotos } from './facade-material.js';
 import { coverGround, loadCover } from './ground-cover.js';
+import { shellWindows } from './shell-windows.js';
 import { cityGround, tunnelCuts } from './tunnel-ground.js';
 import { bridgeInstances } from './bridges.js';
 import { GLOW_KINDS, LOD2_KINDS } from './lod2mesh.js';
 import { ROAD_COLOURS, STREAM_TILE, graphRoads, roadIndex, signalHeads } from './stream-mesh.js';
 import { PROP_FIELDS, TREE_FIELDS } from './stream-detail.js';
 import { LAMP_HEADS, propMaterials, propsLoad } from './props.js';
-import { WIND, makeTrees, treeMaterials, treesBake, treesBuild, treesUpdate } from './trees.js';
+import { WIND, makeTrees, treeMaterials, treesBake, treesBuild, treesLight, treesUpdate } from './trees.js';
+import { SIM } from '../core/state.js';
 import {
   asphaltTexture,
-  claddingTile,
   curtainWallTile,
   displayWindows,
   grassTexture,
@@ -25,8 +27,6 @@ import {
   storefrontSigns,
   shopTile,
   signTexture,
-  windowGlowTile,
-  windowTile,
   wireTexture,
 } from './textures.js';
 
@@ -125,20 +125,11 @@ function loadNormal(href, repeat = 2) {
 function materials(opts, detailed) {
   const simple = !!opts.renderer?.userData?.lowEnd;
   const tex = {
-    win: windowTile('plain'),
-    winS: windowTile('shutter'),
-    brick: windowTile('brick'),
     shop: shopTile(),
     roof: roofTile(),
     glass: curtainWallTile(),
   };
-  if (detailed) {
-    for (const k of ['win', 'winS', 'brick']) finishMasonry(tex[k], k === 'brick');
-  }
   const glow = {
-    win: windowGlowTile('plain'),
-    winS: windowGlowTile('shutter'),
-    brick: windowGlowTile('brick'),
     shop: shopGlowTile(),
     glass: officeGlowTile(),
   };
@@ -146,27 +137,21 @@ function materials(opts, detailed) {
     tex.shop = displayWindows(tex.shop, false);
     glow.shop = displayWindows(glow.shop, true);
   }
-  const plasterNorm =
-    detailed && !simple
-      ? loadNormal(new URL('../../assets/textures/plaster_render_normal.webp', import.meta.url).href, 2)
-      : null;
   const roofNorm =
     detailed && !simple
       ? loadNormal(new URL('../../assets/textures/roof_slate_normal.webp', import.meta.url).href, 1.5)
       : null;
   const mats = {};
-  for (const k of ['win', 'winS', 'brick', 'shop', 'roof', 'glass']) {
+  for (const k of ['shop', 'roof', 'glass']) {
     tex[k].colorSpace = THREE.SRGBColorSpace;
     const extra =
-      detailed && (k === 'win' || k === 'winS')
-        ? { normalMap: plasterNorm, normalScale: new THREE.Vector2(0.42, 0.42), roughness: 0.88 }
-        : detailed && k === 'roof'
-          ? { normalMap: roofNorm, normalScale: new THREE.Vector2(0.6, 0.6), roughness: 0.76 }
-          : k === 'shop'
-            ? { roughness: 0.42 }
-            : k === 'glass'
-              ? { roughness: 0.2, metalness: 0.45, envMapIntensity: 1.1 }
-              : { roughness: 0.86 };
+      detailed && k === 'roof'
+        ? { normalMap: roofNorm, normalScale: new THREE.Vector2(0.6, 0.6), roughness: 0.76 }
+        : k === 'shop'
+          ? { roughness: 0.42 }
+          : k === 'glass'
+            ? { roughness: 0.2, metalness: 0.45, envMapIntensity: 1.1 }
+            : { roughness: 0.86 };
     mats[k] = detailed
       ? pbr({ vertexColors: true, map: tex[k], ...extra }, simple)
       : lambert({ vertexColors: true, map: tex[k] });
@@ -175,9 +160,6 @@ function materials(opts, detailed) {
       mats[k].userData.envWinMap = glow[k];
     }
   }
-  mats.clad = detailed
-    ? pbr({ vertexColors: true, map: claddingTile(), roughness: 0.74 }, simple)
-    : lambert({ vertexColors: true, map: claddingTile() });
   mats.yardSign = lambert({ vertexColors: true, map: signTexture('PRÜFSTELLE') });
   const signs = shopSigns();
   signs.colorSpace = THREE.SRGBColorSpace;
@@ -202,10 +184,23 @@ function materials(opts, detailed) {
   for (const k of ['asph', 'zone', 'ab']) mats[k].userData.envWet = 1;
   mats.walk.userData.envWet = 0.75;
   for (const m of Object.values(mats)) if (opts.patch) opts.patch(m);
-  if (detailed && opts.patch)
-    glazing([mats.shop, mats.win, mats.winS, mats.brick], opts.renderer?.gpuSurfaces, mats.plain);
-  if (opts.renderer?.gpuSurfaces) opts.renderer.gpuSurfaces.towers(mats.glass, opts.renderer.gpuSurfaces.uniforms);
-  for (const k of ['win', 'winS', 'brick', 'roof', 'clad', 'glass']) blendFacade(mats[k], STREAM_RANGE.detail);
+  const gpu = opts.renderer?.gpuSurfaces;
+  if (opts.patch) shellWindows(mats.shell, gpu);
+  const photos = detailed ? facadePhotos() : null;
+  if (detailed && opts.patch) {
+    glazing([mats.shop], gpu);
+    if (gpu)
+      photos.walls.ready.then(() => photos.walls.map.value && gpu.plaster(mats.plain, photos.walls.map.value, asphT));
+  }
+  mats.win = facadeMaterial({
+    renderer: opts.renderer,
+    patch: opts.patch,
+    shared: opts.shared,
+    photos,
+    reach: STREAM_RANGE.detail,
+  });
+  if (gpu) gpu.towers(mats.glass, gpu.uniforms);
+  for (const k of ['roof', 'glass']) blendFacade(mats[k], STREAM_RANGE.detail);
   return mats;
 }
 
@@ -357,6 +352,7 @@ export async function streamInit(scene, opts) {
       return before.apply(this, args);
     };
   }
+  opts.setStorefronts?.(index.storefronts);
   const detailed = index.storefronts != null;
   if (detailed) await ENV_TEX.ready;
   STREAM.mats = materials(opts, detailed);
@@ -532,6 +528,7 @@ export function warmTiles(at) {
         uv: new Float32Array(6),
         col: new Uint16Array(12).fill(one),
         seed: GLOW_KINDS[mat] ? new Float32Array(3) : null,
+        style: mat === 'win' ? new Uint8Array(12) : null,
         idx: new Uint16Array([0, 1, 2]),
         sphere: [0, -50, 0, 1],
       },
@@ -741,6 +738,7 @@ function geometryOf(m, ox, oz) {
     g.setAttribute('color', col);
   }
   if (m.seed) g.setAttribute('envSeed', new THREE.BufferAttribute(m.seed, 1));
+  if (m.style) g.setAttribute('style', new THREE.BufferAttribute(m.style, 4, true));
   g.setIndex(new THREE.BufferAttribute(m.idx, 1));
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(m.sphere[0], m.sphere[1], m.sphere[2]), m.sphere[3]);
   g.userData.bytes = geometryBytes(g);
@@ -1000,6 +998,7 @@ function streamStep(camera, budgetMs, budgetBytes) {
   }
   showProps(STREAM.props, camera, p);
   STREAM.props.rich?.update(camera, p);
+  treesLight(STREAM.trees.T, SIM.sun, SIM.hemi);
   treesUpdate(STREAM.trees.T, p.x, p.z, false, camera);
   if (SIGNAL_EVERY.n++ % 10 === 0) placeSignals(p);
   let nextStatic = null;
@@ -1122,6 +1121,7 @@ function rebuildProps() {
         }
     STREAM.opts.setLamps(lights);
   }
+  STREAM.opts.setProps?.(lists, PROP_FIELDS);
   STREAM.props.richLists = lists;
   STREAM.props.rich?.dirty();
   STREAM.props.count = count;

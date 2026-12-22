@@ -5,6 +5,7 @@ import { EX, exSummary } from '../sim/examiner.js';
 import { P } from '../sim/player.js';
 import { HT } from '../input/headtrack.js';
 import { renderer } from '../render/view.js';
+import { closeDialog, openDialog } from '../ui/dialog.js';
 import { $ } from '../ui/dom.js';
 import { touchOn } from './touch.js';
 import { deviceType } from './device.js';
@@ -14,7 +15,7 @@ export const ANALYTICS = {
   host: 'https://eu.i.posthog.com',
   assets: 'https://eu-assets.i.posthog.com',
 };
-export const APP_VERSION = '1.10.0';
+export const APP_VERSION = '2.0.0';
 const CONSENT_KEY = 'fahrsimConsent';
 const DRIVES_KEY = 'fahrsimDrives';
 const STATS_KEY = 'fahrsimStats';
@@ -37,7 +38,7 @@ const drive = {
   repeats: 0,
   n: 0,
 };
-const perf = { id: 0, frames: [], last: 0, sent: true };
+const perf = { id: 0, frames: [], last: 0, drawn: -1, sent: true };
 const sum = {};
 const KERB = /^kerb/;
 const HARD_BRAKE = 4;
@@ -286,6 +287,7 @@ function inputDevice() {
 }
 
 function gpuName() {
+  if (renderer?.isWebGPURenderer) return renderer.adapterName || 'unknown';
   try {
     const gl = renderer && renderer.getContext();
     const ext = gl && gl.getExtension('WEBGL_debug_renderer_info');
@@ -296,12 +298,14 @@ function gpuName() {
 }
 function startPerf() {
   const id = ++perf.id;
-  Object.assign(perf, { frames: [], last: 0, sent: !consentGiven() });
+  Object.assign(perf, { frames: [], last: 0, drawn: -1, sent: !consentGiven() });
   const tick = (now) => {
     if (id !== perf.id || perf.sent || !drive.on) return;
+    requestAnimationFrame(tick);
+    if (SIM.frame === perf.drawn) return;
+    perf.drawn = SIM.frame;
     if (perf.last) perf.frames.push(now - perf.last);
     perf.last = now;
-    requestAnimationFrame(tick);
   };
   if (!perf.sent) requestAnimationFrame(tick);
 }
@@ -500,7 +504,6 @@ function wire() {
   busOn('pause', (on) => {
     if (drive.on) track(on ? 'drive_paused' : 'drive_resumed', { mode: drive.mode, minutes: round1(EX.t / 60) });
   });
-  busOn('introClosed', (d) => track('intro_viewed', { page: d.page, pages: d.pages, skipped: !!d.skipped }));
   busOn('modeSelected', (mode) => track('mode_selected', { mode }));
   busOn('instructionRepeated', () => {
     if (!drive.on) return;
@@ -553,14 +556,13 @@ function consentOpen(open) {
 function showConsent() {
   const el = $('consent');
   if (!el) return;
-  el.hidden = false;
   consentOpen(true);
-  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  openDialog(el, $('consentCard'));
   busEmit('consentAsk');
   const close = (yes) => {
     setConsent(yes, 'banner');
-    el.hidden = true;
     consentOpen(false);
+    closeDialog(el);
     busEmit('consentDone', yes);
   };
   $('consentYes').onclick = () => close(true);

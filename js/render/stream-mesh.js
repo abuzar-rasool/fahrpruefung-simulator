@@ -207,10 +207,12 @@ class Buf {
     this.col = [];
     this.idx = [];
     this.n = 0;
+    this.glazing = [];
   }
-  v(x, y, z, c) {
+  v(x, y, z, c, glazing) {
     this.pos.push(x, y, z);
     if (c) this.col.push(c.r, c.g, c.b);
+    if (glazing) this.glazing[this.n] = glazing;
     return this.n++;
   }
   tri(a, b, c) {
@@ -416,14 +418,17 @@ function pack(src, ox, oz, opts = {}) {
     const one = DataUtils.toHalfFloat(1);
     for (let v = 0; v < count; v++) {
       for (let q = 0; q < 3; q++) out.col[v * 4 + q] = DataUtils.toHalfFloat(src.col[v * 3 + q]);
-      out.col[v * 4 + 3] = one;
+      const glazing = src.glazing?.[v];
+      out.col[v * 4 + 3] = glazing ? DataUtils.toHalfFloat(glazing) : one;
     }
   }
   if (opts.seed) out.seed = new Float32Array(src.sd);
+  if (src.style) out.style = new Uint8Array(src.st);
   return out;
 }
 
-const bytesOf = (m) => ['pos', 'nrm', 'uv', 'col', 'seed', 'idx'].reduce((s, k) => s + (m[k] ? m[k].byteLength : 0), 0);
+const bytesOf = (m) =>
+  ['pos', 'nrm', 'uv', 'col', 'seed', 'style', 'idx'].reduce((s, k) => s + (m[k] ? m[k].byteLength : 0), 0);
 
 function roadTester(roads, keys) {
   const segs = [];

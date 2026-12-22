@@ -33,9 +33,10 @@ export function lightingTest(name, cases) {
               sun: SIM.sun.intensity,
               textures,
               calls: renderer.info.render.calls,
-              hdrSupported:
-                renderer.extensions.has('EXT_color_buffer_float') ||
-                renderer.extensions.has('EXT_color_buffer_half_float'),
+              hdrMirrors:
+                !renderer.userData.lowEnd &&
+                (renderer.extensions.has('EXT_color_buffer_float') ||
+                  renderer.extensions.has('EXT_color_buffer_half_float')),
               mirrorTypes: cockpit.mirrors.map((mirror) => mirror.rt.texture.type),
             };
           },
@@ -48,7 +49,7 @@ export function lightingTest(name, cases) {
         assert.ok(result.calls > 0);
         assert.ok(
           result.mirrorTypes.every(
-            (type) => type === (result.hdrSupported ? THREE.HalfFloatType : THREE.UnsignedByteType),
+            (type) => type === (result.hdrMirrors ? THREE.HalfFloatType : THREE.UnsignedByteType),
           ),
         );
         assert.ok(result.textures.every((space) => space === ''));

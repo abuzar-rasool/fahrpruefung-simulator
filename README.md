@@ -6,7 +6,7 @@
 
 <p>
   <a href="https://abuzar-rasool.github.io/fahrpruefung-simulator/"><img alt="Play in browser" src="https://img.shields.io/badge/Play_in_browser-2f855a"></a>
-  <img alt="Version 1.10.0" src="https://img.shields.io/badge/version-v1.10.0-2b6cb0">
+  <img alt="Version 2.0.0" src="https://img.shields.io/badge/version-v2.0.0-2b6cb0">
   <a href="LICENSE"><img alt="Source-Available licence" src="https://img.shields.io/badge/licence-Source--Available-4a5568"></a>
 </p>
 
@@ -19,7 +19,7 @@
   <a href="#for-contributors--developers">Contribute</a>
 </p>
 
-<img src="docs/images/drive.jpg" alt="View from the driver’s seat as the examiner asks you to turn left at the next junction" width="100%">
+<img src="docs/images/drive.jpg" alt="View from the driver’s seat as the examiner asks you to turn left at the end of the road" width="100%">
 
 </div>
 
@@ -30,11 +30,13 @@
 
 - **Learn in six steps.** Follow the Learning Path from First Drive → Moving Off → 30-Zone → Right Before Left → Traffic Lights → Mock Exam.
 - **Pick a spot on the Practice Map.** Jump straight to a street or choose a type of junction to try again. Your browser saves your progress on this device.
-- **Take a full mock exam in Offenbach am Main.** Follow a route from the TÜV test centre through town, for up to 20 minutes. Some routes also reach country roads or the A 3 Autobahn.
+- **Take a full mock exam in Offenbach am Main.** Follow a route from the TÜV test centre through town, for up to 20 minutes. Every route has a 30 zone, a country road and an emergency stop.
+- **Drive through a living city.** People walk, wait at the stops and cross the road. Zebra crossings and bus stops in Offenbach lie where they really are, and traffic is busy on main roads and quiet in side streets.
 - **Practise in Frankfurt am Main.** Choose TÜV Kalbach, TÜV Rebstock or Innenstadt.
 - **Recognise the real streets.** Buildings, street trees, lawns and the Frankfurt skyline come from official survey data, aerial photographs and OpenStreetMap.
 - **Build the habit of looking.** With a webcam, turn your head to check mirrors and blind spots. Switch to keyboard checks at any time.
 - **Read the road.** Practise German right-of-way rules with official traffic signs, cars, cyclists and pedestrians. Get feedback on your lane position and how close you drive to the kerb.
+- **Watch your speed.** Practice and exam drives warn you above 3 km/h over the limit. Correct your speed immediately. More than 5 km/h over in town or 10 km/h outside town for longer than three seconds ends the mock test.
 - **Follow the examiner.** Hear directions in German and read along with English subtitles.
 - **Know what to practise next.** Your test-style report shows when each mistake happened and gives you a tip for your next drive.
 
@@ -42,28 +44,28 @@
 
 <table>
   <tr>
-    <td width="33%"><img src="docs/images/story-1-menu.jpg" alt="Probeprüfung in the main menu"><br><b>1. Choose a mock exam.</b> Look for <em>Probeprüfung</em> in German.</td>
+    <td width="33%"><img src="docs/images/story-1-menu.jpg" alt="Main menu with one button that starts the introduction"><br><b>1. Press the main button.</b> It shows your next step, from the first drive to the mock exam (<em>Probeprüfung</em>).</td>
     <td width="33%"><img src="docs/images/story-2-drive.jpg" alt="The examiner starts the test and asks you to move off"><br><b>2. Follow directions.</b> “Bitte fahren Sie los” means “Please move off.”</td>
-    <td width="33%"><img src="docs/images/story-3-report.jpg" alt="Report sheet stamped Bestanden"><br><b>3. Read your report.</b> <em>Bestanden</em> means you passed.</td>
+    <td width="33%"><img src="docs/images/story-3-report.jpg" alt="Result page: Bestanden, with one minor fault and a tip"><br><b>3. Read your result.</b> <em>Bestanden</em> means you passed.</td>
   </tr>
 </table>
 
 <table>
   <tr>
     <td width="50%"><img src="docs/images/shoulder-check.jpg" alt="Looking over the left shoulder before turning"><br>Check your blind spot before a turn.</td>
-    <td width="50%"><img src="docs/images/autobahn.jpg" alt="Joining the Autobahn from the acceleration lane"><br>Find a gap to join the Autobahn.</td>
+    <td width="50%"><img src="docs/images/zebra.jpg" alt="A pedestrian on a zebra crossing in Offenbach"><br>Stop for people at Offenbach’s real zebra crossings.</td>
   </tr>
   <tr>
     <td><img src="docs/images/night-rain.jpg" alt="Driving at night with headlights and wipers on"><br>Try the same skills after dark or in the rain.</td>
-    <td><img src="docs/images/report.jpg" alt="Detailed mock exam report"><br>Review the examiner’s feedback after your drive.</td>
+    <td><img src="docs/images/report.jpg" alt="Result page: Nicht bestanden, with the main reason and a matching exercise"><br>See what mattered most and practise exactly that.</td>
   </tr>
 </table>
 
 ## Start driving
 
-**[Play in your browser](https://abuzar-rasool.github.io/fahrpruefung-simulator/)** on a computer. No installation needed. If you’re new, choose **First Drive**.
+**[Play in your browser](https://abuzar-rasool.github.io/fahrpruefung-simulator/)** on a computer. No installation needed. If you’re new, the main button starts a short first drive.
 
-On your first drive, Glowlane offers camera setup by default. We recommend it so you practise turning your head. Your video stays on your device. You can skip setup and use the keyboard immediately.
+You drive with the keyboard at once. After the first drive, Glowlane offers to set up your camera, so you practise turning your head. Your video stays on your device. You can also find the setup in Help and Settings.
 
 | Action                                    | Default controls                                  |
 | ----------------------------------------- | ------------------------------------------------- |

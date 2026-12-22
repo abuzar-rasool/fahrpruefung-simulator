@@ -1,6 +1,6 @@
 {
   "name": "fahrpruefung-simulator",
-  "version": "1.10.0",
+  "version": "2.0.0",
   "private": true,
   "description": "Browser simulator for the German practical driving test (Klasse B), with head tracking for mirror and shoulder checks.",
   "license": "UNLICENSED",
@@ -9,6 +9,7 @@
     "city:generate": "node tools/generate_city.js",
     "cities": "node tools/build_districts.js",
     "city:cover": "node tools/build_ground_cover.js",
+    "city:facts": "node tools/build_street_facts.js",
     "log": "python3 tools/livelog_server.py",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
@@ -25,7 +26,7 @@
     "build": "sh tools/make_dist.sh",
     "preview": "npm run build && vite preview",
     "brand": "node tools/build_brand.js",
-    "boot-still": "node tools/build_boot_still.js"
+    "place-pics": "node tools/build_place_pics.js"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

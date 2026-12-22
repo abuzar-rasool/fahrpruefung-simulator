@@ -6,16 +6,21 @@ import {
   clamp,
   dFdx,
   dFdy,
+  diffuseColor,
   dot,
+  float,
   fract,
   materialColor,
+  materialNormal,
   materialRoughness,
   mix,
+  normalViewGeometry,
   normalWorld,
   positionWorld,
   reference,
   reflect,
   smoothstep,
+  step,
   texture,
   uniform,
   uv,
@@ -23,6 +28,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
+import { puddlesOn, streetGlow } from './gpu-light.js';
 
 export function facades(m, rooms, panorama, walls, environment) {
   const shop = m.userData.envWin === 'shop';
@@ -115,10 +121,7 @@ export function facades(m, rooms, panorama, walls, environment) {
     .rgb.pow(2)
     .mul(vec3(1, 0.78, 0.53))
     .mul(lit);
-  const bounce = lampLight(environment)
-    .mul(smoothstep(0, 12, positionWorld.y).oneMinus())
-    .mul(0.035);
-  m.emissiveNode = window.mul(mask).add(glow).add(base.mul(bounce));
+  m.emissiveNode = window.mul(mask).add(glow).add(streetGlow(environment, base));
   m.needsUpdate = true;
 }
 
@@ -131,11 +134,12 @@ export function towers(m, environment) {
   m.emissiveNode = texture(m.userData.envWinMap)
     .rgb.pow(2)
     .mul(vec3(1, 0.86, 0.66))
-    .mul(lit);
+    .mul(lit)
+    .add(streetGlow(environment, diffuseColor.rgb));
   m.needsUpdate = true;
 }
 
-export function plaster(m, walls) {
+export function plaster(m, walls, asphalt) {
   const vertical = abs(normalWorld.y).oneMinus();
   const along = abs(normalWorld.x).greaterThan(abs(normalWorld.z)).select(positionWorld.z, positionWorld.x);
   const coord = vec2(along, positionWorld.y).mul(0.21);
@@ -145,7 +149,11 @@ export function plaster(m, walls) {
   const grain = texture(walls, tile).grad(dFdx(coord).mul(0.48), dFdy(coord).mul(0.48)).g;
   const stain = smoothstep(0, 1.8, positionWorld.y).mul(0.22).add(0.78);
   const finish = grain.mul(0.55).add(0.68).clamp(0.68, 1.06).mul(stain);
-  m.colorNode = vec4(materialColor.rgb.mul(mix(1, finish, vertical)), materialColor.a);
+  const speck = texture(asphalt, positionWorld.xz.mul(0.43)).g;
+  const patina = texture(asphalt, positionWorld.xz.mul(0.048)).bias(3).g;
+  const paving = speck.sub(0.78).mul(1.65).add(patina.sub(0.78).mul(1.45)).add(0.75).clamp(0.38, 1.18);
+  const ground = mix(1, paving, step(positionWorld.y, 0.145));
+  m.colorNode = vec4(materialColor.rgb.mul(mix(1, finish, vertical)).mul(ground), materialColor.a);
   m.needsUpdate = true;
 }
 
@@ -171,61 +179,25 @@ export function road(m, kind, image, environment, damage = null, pavers = null) 
     .mul(0.47)
     .add(0.015);
   const offset = [vec2(0, 0.5), vec2(0.5, 0.5), vec2(0, 0), vec2(0.5, 0)][kind];
-  const scale = kind === 3 ? 0.5238 : 0.31;
+  const scale = (kind === 3 ? 0.56 : 0.32) * 0.47;
   const grain = texture(image, tile.add(offset)).grad(dFdx(st).mul(scale), dFdy(st).mul(scale)).rgb;
-  const patch = texture(m.map, st.mul(0.041)).g;
-  const variation = patch.sub(0.58).mul(0.62).add(1).clamp(0.68, 1.22);
-  const wear = grain.g.mul([5.4, 3.8, 8.6, 1][kind]).clamp(0.48, 1.72);
-  const cracks = damage && kind !== 3 ? texture(damage, st.mul(0.18)).g.mul(0.48).add(0.72).clamp(0.64, 1.15) : 1;
+  const aged = smoothstep(0.45, 0.72, texture(m.map, st.mul(0.053)).bias(3.5).g);
+  const wear = grain.g.mul([5.4, 3.8, 8.6, 1][kind]).clamp(0.48, 1.75);
+  const cracks = damage && kind !== 3 ? texture(damage, st.mul(0.19)).g : 0.7;
+  const patchTone = mix(1, float(cracks).mul(0.52).add(0.68).clamp(0.62, 1.18), aged.mul(0.65));
   const stones = pavers && kind === 3 ? texture(pavers, st.mul(0.78)).rgb : grain;
   const color =
     kind === 3
       ? mix(materialColor.rgb, vec3(0.93, 0.92, 0.89).mul(dot(stones, vec3(0.3, 0.59, 0.11)).mul(1.12)), 0.8)
       : materialColor.rgb
-          .mul(vec3(1.06, 1, 0.92))
-          .mul(mix(1, wear, 0.64))
-          .mul(variation)
-          .mul(cracks);
-  const puddles = smoothstep(0.57, 0.74, texture(m.map, st.mul(0.013)).level(4).g);
-  const dryRough = kind === 3 ? materialRoughness : mix(0.9, 0.64, smoothstep(0.35, 0.75, wear.mul(0.6)));
-  m.colorNode = vec4(color.mul(wet.mul(kind === 3 ? 0.32 : 0.48).oneMinus()), materialColor.a);
-  m.roughnessNode = mix(dryRough, mix(0.35, 0.1, puddles), wet);
-  const source = uniform(environment.envS.value[0]);
-  const direction = uniform(environment.envSD.value[0]);
-  const delta = positionWorld.xz.sub(source.xz);
-  const ahead = dot(delta, direction);
-  const side = abs(dot(delta, vec2(direction.y, direction.x.negate())));
-  const beam = smoothstep(0.2, 2, ahead)
-    .mul(smoothstep(0.15, 0.55, side.div(ahead.max(0.2))).oneMinus())
-    .mul(source.w)
-    .div(dot(delta, delta).add(14));
-  const lamp = lampLight(environment);
-  const sky = uniform(environment.envSkyR.value);
-  const edge = abs(cameraPosition.sub(positionWorld).normalize().y).oneMinus().pow(5);
-  m.emissiveNode = color
-    .mul(vec3(1, 0.94, 0.84))
-    .mul(beam.mul(0.17).min(2.3))
-    .add(lamp.mul(color.add(wet.mul(puddles).mul(0.009))).mul(kind === 3 ? 0.24 : 0.68))
-    .add(sky.mul(wet).mul(edge).mul(puddles.mul(0.43).add(0.1)));
-  m.needsUpdate = true;
-}
-
-function lampLight(environment) {
-  const lampMap = environment.envPool.value;
-  const pool = uniform(environment.envPoolAt.value);
-  const local = positionWorld.xz.sub(pool.xy).mul(pool.zw);
-  const lamp = lampMap
-    ? texture(lampMap, local.flipY()).rgb.mul(reference('value', 'float', environment.envPoolK))
-    : vec3(0);
-
-  return lamp;
-}
-
-export function paint(m, environment) {
-  const on = uniform(environment.envWinOn.value).z;
-  const visibility = smoothstep(15, 80, cameraPosition.sub(positionWorld).length()).oneMinus();
-  m.emissiveNode = materialColor.rgb
-    .mul(lampLight(environment).mul(0.36).add(on.mul(visibility).mul(0.14)))
-    .clamp(0, 1.3);
+          .mul(vec3(1.05, 1, 0.93))
+          .mul(mix(1, wear, 0.5))
+          .mul(patchTone);
+  const puddles = kind === 3 ? null : puddlesOn(environment, m.vertexColors).toVar();
+  const dryRough = kind === 3 ? materialRoughness : 0.88;
+  m.colorNode = vec4(color.mul(wet.mul(puddles ? puddles.mul(0.2).add(0.5) : 0.38).oneMinus()), materialColor.a);
+  m.roughnessNode = mix(dryRough, puddles ? mix(0.3, 0.04, puddles) : 0.35, wet);
+  if (puddles) m.normalNode = mix(materialNormal, normalViewGeometry, puddles.mul(wet)).normalize();
+  m.emissiveNode = streetGlow(environment, diffuseColor.rgb, puddles && wet, puddles);
   m.needsUpdate = true;
 }

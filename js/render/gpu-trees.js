@@ -3,6 +3,7 @@ import {
   attribute,
   cameraPosition,
   diffuseColor,
+  materialReference,
   normalViewGeometry,
   positionGeometry,
   positionLocal,
@@ -49,7 +50,7 @@ function impostor(mat) {
   mat.positionNode = vec3(facing.x, positionLocal.y, facing.y);
   const cell = attribute('iCell', 'vec2');
   const coord = uv().flipY().mul(0.98).add(vec2(0.01, 0.02)).add(cell).mul(0.25);
-  mat.colorNode = texture(mat.map, coord);
+  mat.colorNode = texture(mat.map, coord).mul(materialReference('color', 'color'));
 }
 
 export function enableTreeNodes() {

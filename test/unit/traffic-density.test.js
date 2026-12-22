@@ -1,9 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MAP } from '../../js/core/map.js';
+import { MAP, cornerSites } from '../../js/core/map.js';
 import { hyp } from '../../js/core/util.js';
 import {
-  CARS_PER_KM,
   RING,
   TR,
   mkVeh,
@@ -16,6 +15,7 @@ import {
   trafficStep,
 } from '../../js/sim/traffic.js';
 import { P, playerReset } from '../../js/sim/player.js';
+import { CARS_PER_KM } from '../../js/sim/local-traffic.js';
 import { exInit } from '../../js/sim/examiner.js';
 import { releaseRoads, siteInfo, startCornerTask } from '../../js/sim/basictasks.js';
 import { carAtStart, town } from '../helpers/game.js';
@@ -178,15 +178,13 @@ test('a road user left over from an old situation goes away once out of sight, n
 });
 
 function longSideStreetSite() {
-  for (const seed of [1, 2, 3, 14, 23, 24]) {
-    useCity(seed);
-    for (const q of MAP.role.sites || []) {
-      const I = siteInfo(q);
-      const lane = I.S.lane[I.iS];
-      if (!lane || I.S.noAI || I.S.narrow) continue;
-      const far = lane.at(30);
-      if (hyp(far.x - I.n.x, far.z - I.n.z) > RING.near + 20) return { q, I };
-    }
+  useCity(1);
+  for (const q of cornerSites(MAP)) {
+    const I = siteInfo(q);
+    const lane = I.S.lane[I.iS];
+    if (!lane || I.S.noAI || I.S.narrow) continue;
+    const far = lane.at(30);
+    if (hyp(far.x - I.n.x, far.z - I.n.z) > RING.near + 20) return { q, I };
   }
   throw new Error('no corner site with a long side street found');
 }

@@ -26,6 +26,8 @@ const PAIRS = [
   ['brand', 'surface', AA_TEXT],
   ['brand-ink', 'brand', AA_TEXT],
   ['brand-ink-dim', 'brand', AA_TEXT],
+  ['brand-ink', 'brand-hi', AA_TEXT],
+  ['brand-ink', 'brand-lo', AA_TEXT],
   ['accent-ink', 'accent', AA_TEXT],
   ['accent-text', 'bg', AA_TEXT],
   ['good', 'surface', AA_TEXT],
@@ -36,16 +38,11 @@ const PAIRS = [
   ['serious-ink', 'serious', AA_TEXT],
   ['fault-ink', 'fault', AA_TEXT],
   ['fault-text', 'surface', AA_TEXT],
+  ['minor', 'bg', AA_TEXT],
+  ['minor', 'surface', AA_TEXT],
   ['ink', 'fault', AA_TEXT],
   ['fault', 'surface', AA_UI],
   ['key-ink', 'key-face', AA_TEXT],
-  ['paper-ink', 'paper', AA_TEXT],
-  ['paper-dim', 'paper', AA_TEXT],
-  ['paper-good', 'paper', AA_TEXT],
-  ['paper-warn', 'paper', AA_TEXT],
-  ['paper-fault', 'paper', AA_TEXT],
-  ['paper-link', 'paper', AA_TEXT],
-  ['paper-rule', 'paper', 1.5],
 ];
 
 function luminance(hex) {
@@ -71,6 +68,24 @@ test('every theme colour pair used for text meets WCAG AA contrast', () => {
     if (ratio < min) failing.push(`--${fg} on --${bg}: ${ratio.toFixed(2)} < ${min}`);
   }
   assert.deepEqual(failing, []);
+});
+
+test('text on the drive display stays readable in front of a white sky', () => {
+  const [r, g, b, a] = read('css/theme.css')
+    .match(/--hud: rgba\(([^)]+)\)/)[1]
+    .split(',')
+    .map(Number);
+  const flat =
+    '#' +
+    [r, g, b]
+      .map((v) =>
+        Math.round(v * a + 255 * (1 - a))
+          .toString(16)
+          .padStart(2, '0'),
+      )
+      .join('');
+  for (const fg of ['ink', 'dim', 'brand-hi', 'minor', 'serious', 'fault-text', 'good', 'warn'])
+    assert.ok(contrast(TOKENS[fg], flat) >= AA_TEXT, fg + ' ' + contrast(TOKENS[fg], flat).toFixed(2));
 });
 
 test('the contrast formula matches the WCAG reference values', () => {

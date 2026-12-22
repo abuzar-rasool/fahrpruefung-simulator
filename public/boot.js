@@ -1,4 +1,5 @@
 (() => {
+  const SLOW_MS = 12000;
   const root = document.documentElement;
   const q = location.search;
   let opt = {};
@@ -18,45 +19,63 @@
     dorf: ['Dorf', 'Village'],
     vorstadt: ['Vorstadt', 'Suburb'],
   };
-  const ids = Object.keys(STYLES);
-  const seed = Number((q.match(/[?&]seed=(\d+)/) || [])[1] || 0);
   const REAL = {
     offenbach: 'Offenbach am Main',
-    frankfurt: 'Frankfurt · Innenstadt',
-    'frankfurt-kalbach': 'Frankfurt · TÜV Kalbach',
-    'frankfurt-rebstock': 'Frankfurt · TÜV Rebstock',
+    frankfurt: 'Frankfurt am Main',
+    'frankfurt-kalbach': 'Frankfurt am Main',
+    'frankfurt-rebstock': 'Frankfurt am Main',
     hanau: 'Hanau',
   };
-  const real = (q.match(/[?&]town=([a-z0-9-]+)/) || [])[1] || (!seed && 'offenbach') || '';
-  const style = STYLES[opt.townStyle]
-    ? opt.townStyle
-    : seed
-      ? ids[(Math.imul(seed | 0, 2654435761) >>> 0) % ids.length]
-      : '';
-  const townName = REAL[real] || (style ? STYLES[style][lang === 'en' ? 1 : 0] : '');
+  const ids = Object.keys(STYLES);
+  const seed = Number((q.match(/[?&]seed=(\d+)/) || [])[1] || 0);
+  const saved = opt.city && REAL[opt.town] ? opt.town : 'offenbach';
+  const real = (q.match(/[?&]town=([a-z0-9-]+)/) || [])[1] || (seed ? '' : saved);
+  const style = STYLES[opt.townStyle] ? opt.townStyle : ids[(Math.imul(seed | 0, 2654435761) >>> 0) % ids.length];
+  const place = REAL[real] ? real : style;
+  const nameNow = () => REAL[place] || STYLES[place][root.dataset.lang === 'en' ? 1 : 0];
+
+  if (!root.classList.contains('boot-skip')) {
+    const picture = new Image();
+    picture.fetchPriority = 'high';
+    picture.onload = () => root.classList.add('boot-pic');
+    picture.src = new URL('./brand/place-' + place + '.webp', location.href).href;
+    root.style.setProperty('--place-pic', 'url("' + picture.src + '")');
+  }
 
   const el = (id) => document.getElementById(id);
   let shown = 0;
+  let over = false;
   const paint = (f) => {
     shown = Math.max(shown, Math.min(1, f));
     if (el('bootFill')) el('bootFill').style.transform = 'scaleX(' + shown.toFixed(4) + ')';
-    if (el('bootPct')) el('bootPct').textContent = Math.round(shown * 100) + ' %';
   };
-  let label;
-  const showStage = () => {
-    const text = label?.[root.dataset.lang];
-    const status = el('bootStage');
-    if (status && text && status.textContent !== text) status.textContent = text;
+  const say = (de, en) => {
+    if (el('bootSay')) el('bootSay').innerHTML = '<span class="de">' + de + '</span><span class="en">' + en + '</span>';
   };
-  window.addEventListener('glowlane:load', (ev) => {
-    label = ev.detail?.label;
-    showStage();
-    paint(Number(ev.detail?.fraction) || 0);
-  });
+  const fail = () => {
+    if (over) return;
+    over = true;
+    root.classList.add('boot-fail');
+    say(
+      'Die Stadt konnte nicht geladen werden. Prüfe deine Verbindung.',
+      'The city could not be loaded. Check your connection.',
+    );
+    if (!el('bootRetry')) return;
+    el('bootRetry').hidden = false;
+    el('bBootReload').focus();
+  };
+  window.addEventListener('glowlane:load', (ev) => paint(Number(ev.detail?.fraction) || 0));
   window.addEventListener('glowlane:ready', () => {
+    over = true;
     root.classList.add('boot-ready');
+    say('Geladen', 'Loaded');
     paint(1);
   });
+  window.addEventListener('glowlane:fail', fail);
+  window.addEventListener('error', (ev) => ev.target instanceof HTMLScriptElement && fail(), true);
+  setTimeout(() => {
+    if (!over) root.classList.add('boot-slow');
+  }, SLOW_MS);
 
   const ready = (fn) => {
     if (document.readyState !== 'loading') fn();
@@ -65,9 +84,9 @@
   ready(() => {
     const boot = el('boot');
     if (!boot) return;
-    if (townName && el('bootKick')) el('bootKick').textContent = townName;
     const langs = boot.querySelectorAll('[data-lang-pick]');
     const mark = () => {
+      el('bootName').textContent = nameNow();
       for (let i = 0; i < langs.length; i++)
         langs[i].setAttribute('aria-pressed', String(langs[i].dataset.langPick === root.dataset.lang));
     };
@@ -77,7 +96,6 @@
         root.dataset.lang = v;
         root.lang = v;
         mark();
-        showStage();
         window.dispatchEvent(new CustomEvent('glowlane:lang', { detail: v }));
         try {
           const o = JSON.parse(localStorage.getItem('fahrsim') || '{}') || {};
@@ -86,5 +104,10 @@
         } catch (e) {}
       });
     mark();
+    el('bBootReload').addEventListener('click', () => location.reload());
+    if (over) {
+      over = false;
+      fail();
+    } else if (!root.classList.contains('boot-skip')) boot.focus();
   });
 })();

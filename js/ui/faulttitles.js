@@ -1,6 +1,6 @@
 export const FAULT_TITLES = {
   abcut: ['Einfädeln: geschnitten', 'Cut in while merging'],
-  abfast: ['Autobahn: zu schnell', 'Too fast on the Autobahn'],
+  abfast: ['Richtgeschwindigkeit', 'Recommended speed'],
   abslow: ['Autobahn: zu langsam', 'Too slow on the Autobahn'],
   ball: ['Nicht auf Ball reagiert', 'Ignored the ball'],
   ballok: ['Gut auf Ball reagiert', 'Braked for the ball'],
@@ -24,7 +24,7 @@ export const FAULT_TITLES = {
   exitslow: ['Vor Ausfahrt gebremst', 'Braked before the exit'],
   followH: ['Zu dicht aufgefahren', 'Following too closely'],
   followQ: ['Abstand viel zu klein', 'Far too close behind'],
-  gb: ['Zu schwach gebremst', 'Emergency stop too weak'],
+  gb: ['Gefahrbremsung verfehlt', 'Emergency stop failed'],
   gbok: ['Gefahrbremsung gut', 'Good emergency stop'],
   gpok: ['Grünpfeil gut genutzt', 'Green arrow done right'],
   gpstop: ['Grünpfeil ohne Halt', 'Green arrow: no stop'],
@@ -51,9 +51,11 @@ export const FAULT_TITLES = {
   gore: ['Sperrfläche überfahren', 'Crossed the hatched area'],
   mir: ['Spiegelblick vergessen', 'Missed mirror check'],
   narrow: ['Engstelle erzwungen', 'No yield at narrowing'],
+  narrowGap: ['Zu eng am Hindernis', 'Too close to obstacle'],
   narrowInd: ['Ausscheren ohne Blinker', 'Pulled out, no indicator'],
   narrowMir: ['Ausscheren ohne Spiegel', 'Pulled out, no mirror'],
   narrowok: ['Engstelle gut gemeistert', 'Narrow section done well'],
+  timeout: ['Aufgabe entfallen', 'Task left out'],
   nav: ['Nicht der angesagte Weg', 'Not the announced way'],
   offroad: ['Straße verlassen', 'Left the road'],
   parkBad: ['Einparken misslungen', 'Parking not passed'],
@@ -100,7 +102,7 @@ export const FAULT_TITLES = {
   solid: ['Durchgezogene Linie', 'Crossed solid line'],
   speed1: ['Zu schnell', 'Over the limit'],
   speed2: ['Deutlich zu schnell', 'Well over the limit'],
-  speed3: ['Viel zu schnell', 'Far over the limit'],
+  speed3: ['Tempo nicht korrigiert', 'Speed not corrected'],
   sperr: ['Sperrfläche überfahren', 'Crossed hatched area'],
   stall: ['Motor abgewürgt', 'Stalled'],
   stop: ['Stoppschild missachtet', 'Ran the stop sign'],
@@ -228,7 +230,7 @@ const ICON_CODES = {
   kerb: ['kerb', 'kerbTouch', 'parkKerb', 'island', 'kerbLow', 'kerbRamp'],
   pedestrian: ['zebra', 'zebraok', 'pedturn', 'pedturnok', 'pednear', 'pedhit', 'ball', 'ballok'],
   cyclist: ['bikegap', 'bikefollow'],
-  distance: ['followH', 'followQ', 'pullout', 'pullok', 'door', 'doorok'],
+  distance: ['narrowGap', 'followH', 'followQ', 'pullout', 'pullok', 'door', 'doorok'],
   'tt-lights': ['lights'],
   'tt-wiper': ['wiper'],
   'tt-park': ['parkHand'],
@@ -239,7 +241,7 @@ const ICON_CODES = {
   'dir-uturn': ['revBad', 'revMinor', 'revok', 'turnBad', 'turnMoves', 'turnok', 'umkehrok'],
   'dir-roundabout': ['rbok'],
   siren: ['siren', 'sirenok'],
-  route: ['nav', 'turnHint'],
+  route: ['nav', 'turnHint', 'timeout'],
   good: ['react'],
 };
 
@@ -261,28 +263,17 @@ export const ICON_VARIANTS = {
 
 const AREA_ICON = { VB: 'eye', FP: 'lane', GA: 'speed', KO: 'indicator', FB: 'gear' };
 
-export const NOTE_CODES = ['nav', 'turnHint'];
+export const NOTE_CODES = ['nav', 'turnHint', 'abfast', 'timeout'];
 
 const SEVERITY = {
   good: ['Gut gemacht', 'Well done'],
   note: ['Hinweis, kein Fehler', 'Note, not a fault'],
   minor: ['Leichter Fehler', 'Minor fault'],
   serious: ['Schwerer Fehler', 'Serious fault'],
-  fail: ['Sofort nicht bestanden', 'Instant fail'],
-};
-
-const AREA = {
-  VB: ['Beobachtung', 'Observation'],
-  FP: ['Position', 'Position'],
-  GA: ['Tempo', 'Speed'],
-  KO: ['Zeichen geben', 'Signalling'],
-  FB: ['Bedienung', 'Car control'],
+  fail: ['Prüfung wäre beendet', 'Test would end'],
 };
 
 const SHOW_MS = { good: 3000, note: 3500, minor: 4000, serious: 6000, fail: 7500 };
-
-export const TOAST_MAX = 3;
-export const TOAST_GUARD_MS = 3500;
 
 const firstClause = (text) =>
   String(text || '')
@@ -311,20 +302,15 @@ export function faultIcon(f) {
 export function faultLabel(f) {
   const kind = faultKind(f);
   const [de, en] = SEVERITY[kind];
-  const area = AREA[f.cat];
-  if (kind === 'good' || kind === 'note' || !area) return { kind, de, en };
-  return { kind, de: de + ', ' + area[0], en: en + ', ' + area[1] };
+  return { kind, de, en };
 }
 
 export function toastMs(f) {
   return SHOW_MS[faultKind(f)];
 }
 
-export function admitToast(list, f, now) {
-  const same = list.find((q) => q.code === f.code);
-  if (same) return { refresh: same, evict: [] };
-  if (list.length < TOAST_MAX) return { refresh: null, evict: [] };
-  const victim = [...list].sort((a, b) => a.sev - b.sev || a.t - b.t)[0];
-  if (victim.sev > f.sev && now - victim.t < TOAST_GUARD_MS) return null;
-  return { refresh: null, evict: [victim] };
+export function admitToast(shown, f, now) {
+  if (!shown) return 'show';
+  if (shown.code === f.code) return 'refresh';
+  return shown.sev > f.sev && now - shown.t < toastMs(shown) ? 'drop' : 'show';
 }

@@ -13,6 +13,7 @@ import { kerbGuardFor, laneCurvatureFor, speedHelpOn, turnDragFor, turnLoadFor }
 import { kerbDeflect, kerbResist, liveCorners, onPavement } from './kerb.js';
 import { TR, trafficInit, trafficStep, updatePlayerNav } from './traffic.js';
 import { onYard } from '../core/kerbs.js';
+import { streetQuiet } from './street-events.js';
 
 export const OFF_ROAD_SECONDS = 3;
 export const STUCK_SECONDS = 5;
@@ -80,6 +81,7 @@ export function startSimDrive(mode, keepConditions = false, spot = null) {
   if (custom && !spot.parked) EX.started = true;
   AP.on = false;
   if (mode === 'demo') {
+    streetQuiet();
     apStart();
     P.hand = false;
   }

@@ -15,6 +15,8 @@
   "medians.free": 88.45,
   "lanes.structure": 96.93,
   "signs.priorityAtJunction": 75.05,
+  "crossings.atStreet": 175,
+  "stops.atStreet": 322,
   "a3.coverage": 100,
   "a3.rampCoverage": 100,
   "a3.bridges": 100,

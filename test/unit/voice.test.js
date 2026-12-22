@@ -7,6 +7,7 @@ import { SIM } from '../../js/core/state.js';
 import { audioUpdate, speak, speakStop } from '../../js/audio/sound.js';
 import { P } from '../../js/sim/player.js';
 import { VOICE } from '../../js/data/voice.js';
+import { MODES } from '../../js/ui/modes.js';
 
 const ROOT = path.join(import.meta.dirname, '..', '..');
 
@@ -14,6 +15,8 @@ test('every sentence the examiner can say has a recording in German and English,
   const phrases = JSON.parse(
     execFileSync(process.execPath, [path.join(ROOT, 'tools', 'phrases.js')], { encoding: 'utf8' }),
   );
+  const spoken = new Set(phrases.map(([de]) => de));
+  for (const { first } of Object.values(MODES)) assert.ok(spoken.has(first[0]), first[0]);
   const missing = phrases.filter(([de, en]) => !VOICE.de[de] || !VOICE.en[en]).map(([de]) => de);
   assert.deepEqual(missing, [], 'run tools/make_voices.py for the new sentences');
   for (const lang of ['de', 'en'])

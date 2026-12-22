@@ -18,8 +18,8 @@ export function gameSuite() {
     await ctx.br.close();
     ctx.srv.close();
   });
-  return async function game(query) {
-    const g = await openGame(ctx.br, ctx.srv.url, query);
+  return async function game(query, init = null) {
+    const g = await openGame(ctx.br, ctx.srv.url, query, init);
     ctx.pages.push(g);
     return g;
   };

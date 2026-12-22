@@ -28,7 +28,7 @@ import {
   wallStrip,
   wideOf,
 } from './road-geom.js';
-import { paintArrows, paintJunction, paintRoadLines, roadGlyph } from './road-markings.js';
+import { besideCrossing, paintArrows, paintJunction, paintRoadLines, roadGlyph } from './road-markings.js';
 import { TR, railClosed } from '../sim/traffic.js';
 import { buildScenery } from './scenery.js';
 import { P } from '../sim/player.js';
@@ -101,7 +101,7 @@ export class Batch extends GeomBatch {
 
 function signCanvas(type) {
   const big = /^(ort|exit|ab|z30|vb|fstr|dir)/.test(type);
-  const plate = /^(zz|ow_|uml|sn:)/.test(type);
+  const plate = /^(zz|ow_|uml|sn:|hs:)/.test(type);
   const S = 256;
   const c = document.createElement('canvas');
   c.width = S;
@@ -1034,6 +1034,20 @@ function signExtra(type, g, m, poly, ring) {
       g.fillText(t, 0, 0);
       g.restore();
     }
+  } else if (/^hs:/.test(type)) {
+    const [name, lines] = type.slice(3).split('|');
+    g.fillStyle = '#fff';
+    g.fillRect(4, 70, 248, 116);
+    g.fillStyle = '#116c42';
+    g.fillRect(4, lines ? 138 : 176, 248, lines ? 48 : 10);
+    g.fillStyle = '#111';
+    g.font = 'bold ' + (name.length > 15 ? 30 : 36) + 'px Arial';
+    g.fillText(name, m, lines ? 105 : 124, 232);
+    if (lines) {
+      g.fillStyle = '#fff';
+      g.font = 'bold 32px Arial';
+      g.fillText(lines, m, 163, 232);
+    }
   } else if (/^zz:/.test(type)) {
     plateBg();
     const lines = type.slice(3).split('|');
@@ -1169,8 +1183,8 @@ export function buildWorld(scene) {
       ribbon(B.white, core, hw - 0.34, hw - 0.2, 0.02);
     }
     if (e.bike) {
-      ribbon(B.white, core, bl - 0.12, bl + 0.12, 0.02);
-      ribbon(B.white, core, -bl - 0.12, -bl + 0.12, 0.02);
+      for (const [a, b] of besideCrossing(e, 0, core.len))
+        for (const o of [bl, -bl]) ribbon(B.white, core.slice(a, b), o - 0.12, o + 0.12, 0.02);
       const k = Math.min(18, core.len / 3);
       ribbon(B.red, core.slice(core.len - k, core.len), bl + 0.14, hw - 0.1, 0.012);
       ribbon(B.red, core.slice(0, k), -hw + 0.1, -bl - 0.14, 0.012);
@@ -1341,10 +1355,11 @@ export function buildWorld(scene) {
     add(buffer, material);
   }
   const bayMat = lam(0x63666c, { map: asphT });
+  const bikeMat = lam(0x9a4c3d, { map: asphT, ...mark });
+  for (const material of [bayMat, bikeMat]) material.userData.envWet = 1;
   add(B.bay, bayMat);
-  add(B.red, lam(0x9a4c3d, Object.assign({ map: asphT }, mark)));
+  add(B.red, bikeMat);
   const paintMaterial = lam(0xe9e8e3, { ...mark, map: roadPaintTexture() });
-  paintMaterial.userData.roadPaint = true;
   add(B.white, paintMaterial);
   const walkMat = lam(0xa6a29a, { map: pavingTexture() });
   const kerbMat = lam(0x9b9790);
@@ -1415,7 +1430,7 @@ export function buildWorld(scene) {
   {
     const names = Object.keys(signs);
     const packed = names.length > 128;
-    const small = (t) => packed && /^sn:/.test(t);
+    const small = (t) => packed && /^(sn|hs):/.test(t);
     const cells = new Map();
     let height;
     let top;
@@ -2040,7 +2055,6 @@ function vehInitBox(scene) {
   VR.col = new THREE.Color(0xffffff);
   for (const m of VR.list) {
     m.frustumCulled = false;
-    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     m.castShadow = m !== VR.lamp;
     scene.add(m);
     if (m !== VR.glass && m !== VR.wheel) for (let i = 0; i < m.count; i++) m.setColorAt(i, VR.col);
@@ -2172,6 +2186,7 @@ function vehSyncBox(time, hero) {
   }
 }
 
+const BIG_WHEELS2 = 110 * 110;
 const VEH_LOD2 = 58 * 58;
 export function vehInit(scene, patch = null, studio = false, gpu = null) {
   if (!MG.tr || !MG.tr.hatch) {
@@ -2222,7 +2237,6 @@ export function vehInit(scene, patch = null, studio = false, gpu = null) {
     m.frustumCulled = k.startsWith('fleet_');
     m.name = k;
     m.count = 0;
-    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     m.castShadow = !!sh;
     m.receiveShadow = !!sh;
     if (paint) {
@@ -2370,7 +2384,7 @@ export function vehInit(scene, patch = null, studio = false, gpu = null) {
       : new THREE.BufferGeometry();
     const Attr = gpu ? THREE.InstancedBufferAttribute : THREE.BufferAttribute;
     for (const k of gpu ? ['glareAt', 'glareColor'] : ['position', 'color'])
-      geo.setAttribute(k, new Attr(new Float32Array(72), 3).setUsage(THREE.DynamicDrawUsage));
+      geo.setAttribute(k, new Attr(new Float32Array(72), 3));
     if (MAP.info?.city) {
       const contact = new THREE.MeshBasicMaterial({
         map: new THREE.CanvasTexture(c),
@@ -2379,7 +2393,7 @@ export function vehInit(scene, patch = null, studio = false, gpu = null) {
         opacity: 0.68,
         depthWrite: false,
       });
-      add('contact', new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), contact, false, 240, false);
+      add('contact', new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), contact, false, 420, false);
     }
     VR.flash = gpu
       ? new THREE.Mesh(geo, gpu.vehicleGlare())
@@ -2404,7 +2418,6 @@ export function vehInit(scene, patch = null, studio = false, gpu = null) {
   }
   VR.lamp = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial(), VR.max * 16);
   VR.lamp.frustumCulled = false;
-  VR.lamp.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   scene.add(VR.lamp);
   for (let i = 0; i < VR.lamp.count; i++) VR.lamp.setColorAt(i, VR.col);
 }
@@ -2447,7 +2460,7 @@ export function vehStyle(v) {
   v._clo = c;
   v._sign = sign;
 }
-export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0) {
+export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, crowd = null) {
   const time = clock + lead;
   if (!VR.tr) {
     vehSyncBox(time, hero);
@@ -2582,7 +2595,7 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0) {
     if (visible && !visible(v, baseY, dist2)) return;
     pitch = sidewalk ? 0 : vehiclePitch(v, profiles, baseY);
     if (v.onPavement && VR.parts.contact) baseY += WALK_Y;
-    if (v.type === 'bus' && v.lo0 > 0) baseY += 0.14 * (v.lo / v.lo0);
+    if (v.type === 'bus' && v.lo0 > v.lane) baseY += 0.14 * ((v.lo - v.lane) / (v.lo0 - v.lane));
     const far = dist2 > VEH_LOD2;
     if (VR.parts.contact && dist2 < 90 * 90) {
       if (v.type === 'car') put('contact', v, 0, 0.031, 0, 6.6, 1, 3.2);
@@ -2635,7 +2648,7 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0) {
       const s = v._s || 1;
       const big = v._klo === v._k;
       put(far ? v._klo : v._k, v, 0, 0, 0, s, s, s, far ? v._clo : v._c);
-      if (!far || big) wheels(v, m.wheels, 'wheel', s, big ? (s * m.r) / 0.316 : 1);
+      if (!far || (big && dist2 < BIG_WHEELS2)) wheels(v, m.wheels, 'wheel', s, big ? (s * m.r) / 0.316 : 1);
       if (far && !big) {
         lamps(v, (M[v._klo] || m).lamps, 0, s);
         if (v._k === 'police' && VR.polBlue) lamps(v, VR.polBlue, 0, s);
@@ -2667,7 +2680,7 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0) {
       if (cityBus && dist2 < 85 ** 2) {
         put('busFittings', v, 0, 0, 0, 1, 1, 1);
         put('busDisplay', v, 0, 0, 0, 1, 1, 1);
-        const open = v.st === 'stop' && v.haz ? clamp(Math.min(v.hazT, 13 - v.hazT), 0, 1) : 0;
+        const open = v.st === 'stop' && v.haz ? clamp(Math.max(v.doorT || 0, Math.min(v.hazT, 13 - v.hazT)), 0, 1) : 0;
         for (const sign of [-1, 1]) put('busDoor', v, 4.8 + sign * (0.275 + open * 0.51), 1.48, 1.36, 1, 1, 1);
         if (VR.parts.contact) put('contact', v, 0, 0.03, 0, 15, 1, 4.1);
       }
@@ -2746,7 +2759,12 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0) {
   if (MAP.info?.city) {
     const sidewalk = (v) => one(v, true);
     if (TR.bus && (TR.bus.x - px) ** 2 + (TR.bus.z - pz) ** 2 < 95 ** 2) busPassengers(TR.bus, sidewalk);
-    pavementWalkers(MAP, TR.parkBubble.edges, eye, time, sidewalk);
+    pavementWalkers(MAP, TR.parkBubble.edges, eye, time, sidewalk, {
+      cond: SIM.cond,
+      car: P,
+      range: crowd?.range,
+      most: crowd?.capacity,
+    });
   }
   crowdEnd();
   const update = (attr, n) => {

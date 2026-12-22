@@ -35,7 +35,7 @@ function load([a, b]) {
 function buffersOf(result) {
   const out = [];
   for (const m of [...result.meshes, result.shell].filter(Boolean))
-    for (const k of ['pos', 'nrm', 'uv', 'col', 'seed', 'idx']) if (m[k]) out.push(m[k].buffer);
+    for (const k of ['pos', 'nrm', 'uv', 'col', 'seed', 'style', 'idx']) if (m[k]) out.push(m[k].buffer);
   for (const a of Object.values(result.props || {})) out.push(a.buffer);
   if (result.trees) out.push(result.trees.buffer);
   return out;

@@ -358,6 +358,16 @@ export const CITY_METRICS = {
   'lanes.agreement': METRICS['lanes.agreement'],
   'signals.recall': METRICS['signals.recall'],
   'signals.precision': METRICS['signals.precision'],
+  'crossings.atStreet': {
+    unit: 'points',
+    better: 'higher',
+    what: 'real zebra crossings of the city that lie on a street of the game graph (within 3 m)',
+  },
+  'stops.atStreet': {
+    unit: 'points',
+    better: 'higher',
+    what: 'real bus stops of the city that lie beside a street of the game graph (within 12 m)',
+  },
   'a3.coverage': METRICS['a3.coverage'],
   'a3.rampCoverage': METRICS['a3.rampCoverage'],
   'a3.bridges': { unit: '%', better: 'higher', target: 100, what: 'OSM bridges on that stretch kept with their level' },
@@ -452,6 +462,9 @@ export function cityEdges(C) {
   });
 }
 
+const pointsAtStreet = (C, kind, nearestGame, reach) =>
+  (C.streetPoints || []).filter(([k, x, z]) => k === kind && nearestGame(x, z, reach)).length;
+
 export function measureCity(C = readCity(), ref = readRef(), dir = CITY_DIR) {
   const R = referenceIn(ref, { dx: C.geo[2], dz: C.geo[3] });
   const outline = C.outline.map((flat) => {
@@ -518,6 +531,8 @@ export function measureCity(C = readCity(), ref = readRef(), dir = CITY_DIR) {
       'medians.free': medianFree(C, edges, nearestRef, inCity),
       'lanes.structure': pct(visOk, visAll),
       'signs.priorityAtJunction': signsAtJunction(C),
+      'crossings.atStreet': pointsAtStreet(C, 'crossing', nearestGame, 3),
+      'stops.atStreet': pointsAtStreet(C, 'bus', nearestGame, 12),
       ...cityAutobahn(C, R, edges),
       ...westCorridor(C, R, edges, nearestRef, inCity),
       ...cityBuildingMetrics(R, dir),

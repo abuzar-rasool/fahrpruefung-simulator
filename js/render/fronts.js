@@ -136,9 +136,10 @@ export function realFronts(ctx, data) {
       const pr = e.poly.project(x, z);
       if (pr.dist < 22 && (!best || pr.dist < best.pr.dist)) best = { e, pr };
     }
-    if (!best || best.e.bus) continue;
+    if (!best) continue;
     const { e, pr } = best;
     const sd = pr.d > 0 ? 1 : -1;
+    if (e.bus && (e.bus.side === sd || Math.abs(e.bus.s - pr.s) < 30)) continue;
     const s = ctx.clampS(pr.s, e.trimA + 9, e.len - e.trimB - 9);
     if (s == null) continue;
     const q = e.poly.at(s);

@@ -445,6 +445,18 @@ test('traffic light: a car waiting to turn left clears the junction on amber onc
   TR.veh = [];
 });
 
+test('traffic light: the demo car does not cross the line on amber, but clears the junction once it is past it', () => {
+  const { n, c, o, amber } = leftTurnAtLight();
+  TR.player = null;
+  TR.peds = [];
+  TR.veh = [coming(n, o, 40, 12)];
+  TR.time = amber;
+  const demo = () => car({ v: 0, waiting: true, waitT: 8, isGhost: true });
+  assert.equal(mustWait(demo(), n, c, 0.5, DT), 1);
+  assert.equal(mustWait(demo(), n, c, -0.5, DT), 0);
+  TR.veh = [];
+});
+
 test('traffic light: a waiting left-turner does not start on amber when the light turns red before it is through', () => {
   const { n, c, o, amberEnd } = leftTurnAtLight();
   TR.player = null;

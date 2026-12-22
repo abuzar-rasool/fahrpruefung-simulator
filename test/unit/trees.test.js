@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { TREE_VARS, makeTrees, treesBake, treesBuild, treesUpdate } from '../../js/render/trees.js';
+import { TREE_VARS, makeTrees, treesBake, treesBuild, treesLight, treesUpdate } from '../../js/render/trees.js';
 
 function grove() {
   const scene = new THREE.Group();
@@ -80,4 +80,19 @@ test('one atlas bake generates mipmaps after the last species and survives tree 
     TREE_VARS.map((_, i) => i === TREE_VARS.length - 1),
   );
   assert.equal(target, null);
+});
+
+test('distant trees follow the light of the hour, so they do not shine at night', () => {
+  const { T, build } = grove();
+  build([row(300)]);
+  const sun = new THREE.DirectionalLight(0xfff0dc, 5);
+  const hemi = new THREE.HemisphereLight(0xdfeaff, 0x5b5f4a, 3);
+  const { color } = T.imp.material;
+  treesLight(T, sun, hemi);
+  for (const c of color.toArray()) assert.ok(Math.abs(c - 1) < 1e-6);
+  sun.intensity = 0.2;
+  sun.color.setHex(0x9fb4dd);
+  hemi.intensity = 0.4;
+  treesLight(T, sun, hemi);
+  for (const c of color.toArray()) assert.ok(c > 0.01 && c < 0.25, `night tint ${c}`);
 });

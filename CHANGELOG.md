@@ -2,6 +2,69 @@
 
 Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the last release go under *Unreleased*.
 
+## Unreleased
+
+## 2.0.0 (2026-12-22)
+
+### Added
+- **Practise at real junctions.** The practice list now names a few junctions in Offenbach and Frankfurt where people were injured in accidents between 2021 and 2025. Each one tells you in one line what to watch for and starts far enough before the junction.
+- **One calm hint at such junctions.** In practice, a short line tells you what to look for, once per junction. The mock test stays without hints, and an instruction, a warning or a red light always comes first.
+- **Pictures of the real place while it loads.** The loading screen shows the place you chose, its name and honest progress, then fades into the live view. If something goes wrong, it says so and offers to load again.
+- **All sources in one place.** *Sources* in the menu now opens a list with the credits for the map, the accident data, the timetable and the traffic counts.
+- **Pavements with real life.** People now stroll, walk in pairs, chat, look into shop windows and wait at the bus shelters. How many there are follows the city's own data: a shopping street or a station is busy, a side street at night or in the rain is quiet.
+- **Offenbach's real zebras and bus stops.** They now lie where they are in the real city, on both sides of the street. Invented ones are gone. The stop sign shows the real name and the bus lines.
+- **Traffic like in the real city.** Main roads such as Berliner Straße are busy, side streets are quiet, and streets with an official traffic count follow it. More people cycle on the bicycle roads and at junctions with many bicycle accidents.
+- **Delivery vans in the second row.** In city streets a van with hazard lights sometimes stands beside the parked cars. Slow down, let oncoming traffic through, check mirrors, indicate, look over your left shoulder and pass with room at the side. Other cars wait for each other too, and after a while somebody lets you through. The examiner now also judges how much room you leave.
+- **People running for the bus.** While a bus waits with its hazard lights on, someone may hurry across the road to catch it. They only step out when a car at a fitting speed can still stop, and the bus keeps its door open for them.
+
+### Improved
+- **Real German house fronts.** The streets of Offenbach and Frankfurt now mix old town houses with stone frames and joints, post-war flats, brick houses, modern blocks, offices and halls. Neighbours wear different, muted colours. Windows have depth, frames, curtains and blinds, some are lit in the evening, and roofs are tiled in red, brown or anthracite. The streets need fewer draw calls than before.
+- **A complete mock exam in 20 minutes.** Every exam in Offenbach now fits its time: town streets, a 30 zone, the emergency stop, a country road and a last task such as reversing or parking. Before, the time ran out about halfway along the route. The Autobahn is too far from the test centre for 20 minutes and is no longer part of this exam.
+- **A shorter way when you are late.** If you drive slowly or miss a turn, the examiner leaves out optional parts first. If the time still runs out, you are asked to stop safely instead of being cut off, and the report names what was left out.
+- **A second try at the emergency stop.** If you do not reach the speed for it, the examiner asks for it again later when there is time.
+- **Calm menus with one next step.** The home screen offers one main button that follows your progress. Practice is one list with every exercise and a map. Cities, settings and help are plain lists that work with mouse, keyboard and screen reader.
+- **A result you understand.** It names the verdict, the reason and the next exercise first. Every fault is one click away.
+- **Drive first, camera later.** A first visit no longer has to pass a camera setup, a key drill and an introduction. The camera is offered after the first drive.
+- **Keys that ask before they swap.** If a key is already in use, Settings tells you for what and lets you decide.
+- **The street reads clearly at night and in rain.** With WebGPU, street lamps, headlights and wet roads now light cars, kerbs, walls, trees and signs just as they do with WebGL. Rain drops no longer glow, and lamps have a softer light that does not bleach pale walls.
+- **Distant houses and towers have windows.** Houses in the mirrors and the towers on the horizon were blank boxes. They now show rows of windows and lit rooms in the evening.
+- **Rounder street trees** instead of green columns, and calmer house colours in the simple towns.
+- **A calmer view of the road.** One card at the top says where to go, one line at the bottom says what to do next, and the speed sits below it. The mini map, the fault counter, the look buttons and the second navigation box are gone; the map stays on the screen in the car when you practise.
+- **One fault at a time.** The card says how serious the fault is, what happened and which key explains it. A minor fault no longer hides a serious one, and all faults are still in the result.
+- **Hints that match the examiner.** Before a turn the practice hint goes mirror, indicator, shoulder check, and uses the same rule as the judgement.
+- **You see where it happened.** The result and the pause name the street and the nearest crossing, so you can look at the real place.
+- **Walkers that watch out.** They step around each other, bins, posts and parked cars, and they jump back towards the houses when a car comes onto the pavement.
+- **Less work for the graphics card.** People further away are drawn together in one go, and vehicle lamps no longer send their whole memory in every picture. Older Intel laptops are now recognised with WebGPU too and start with the lighter picture.
+- Speed warnings now appear in practice and exams as soon as you exceed the limit by more than 3 km/h. Sustained speeding above 5 km/h over in town or 10 km/h over outside town ends the test after three seconds. On unrestricted Autobahn stretches, the recommended 130 km/h is advice.
+- Stop fully at the line. The examiner checks the light when your front bumper reaches it, allows you to wait for a blocked exit and checks mirrors and shoulders when you start turning. Signal after entering a roundabout even for the first exit.
+- The examiner now checks whether you actually passed another vehicle, made room for an emergency vehicle or had space to accelerate. It also checks walking pace near buses with hazards, cyclist clearance, narrow sections and slow pavement crossings.
+- The emergency stop command waits for a clear road and a speed close to 30 km/h.
+- **An even picture on slow laptops.** The game now finds out whether the graphics card or the processor is too slow before it lowers anything. A slow graphics card gets a lower resolution. A slow processor keeps the sharp picture and draws mirrors, far parked cars and small street furniture less. If neither helps, the picture stays sharp and runs at an even 30 pictures per second instead of jumping between 30 and 60.
+- **The second drive starts smooth.** The browser remembers for a week which picture quality suits this device, and tries a better one after a calm minute.
+
+### Fixed
+- **The bus is where the stop is.** In a city the bus now serves the next stop ahead of you. Before, most stops stayed empty for the whole drive.
+- **The practice spot for zebras** starts with the crossing in front of the car.
+- A few *Anlieger frei* signs stood at the very edge of a crossing road. They now stand clear of it.
+- **Nobody pulls out in front of you any more because they overlooked you or another car.** Waiting drivers now see an approaching car all the way, also just after it left a junction and across short street sections. The demo drive looks just as far.
+- **No collision with a car on the bridge above you.** At a few junctions that lie on a bridge, a car up there could count as a crash with the car on the road below.
+- **Green means go at double junctions.** Two traffic lights a few metres apart now share one programme, as in the real city. Before, only one car per green got through some of them and you could stand in a queue for minutes.
+- **No fault for somebody else's braking.** A car behind you that brakes for its own give-way line no longer counts as one you forced to brake.
+- **Other cars brake when you turn into their way.** In a narrow street an oncoming car only reacted when you stood right in front of it. Now it brakes as soon as your turn leads into its way.
+- **No odd instruction at the end of the test.** On some routes the examiner asked you to turn round shortly before the last task or after the test was over.
+- **Fair amber.** If the light turns amber in the moment you set off on green, rolling on is no longer a fault. Driving into it when you could have stopped still is.
+- **The demo drive no longer sets off on amber.** When it waited behind the line to turn left, it sometimes used the amber phase. Now it stays, as you must.
+- **Slower through the bend.** Where the way straight on swings to the side at a junction, the demo drive and the other cars now slow down for it.
+- **Fair signals on very short streets.** If the next turn comes right after a junction, the examiner no longer asks for a longer signal than the street allows.
+- **Fair at narrow sections.** Moving off past an obstacle while the next oncoming car is still far away is no longer a fault. The examiner now allows for your car gaining speed.
+- **Waiting while you park is right.** If you stop in the middle of parking to let cars pass, the task goes on. Other cars now also stop for the nose of your car when it stands across their lane, and the demo drive waits for traffic before it reverses.
+- **Parking near the edge of the map.** During the last task the car is no longer put back again and again.
+- **No dashed line in the sky.** One direction showed a thin vertical seam in the clouds.
+- Lane lines now stop at a zebra crossing instead of running through its stripes.
+- **Stripes on the front pillar** next to the windscreen are gone.
+- The direction card no longer covers a traffic light when you stop at the line or look to the side.
+- **The left mirror stood still on slower computers.** With two mirrors in view only one of them was refreshed. Now every visible mirror takes its turn.
+
 ## 1.10.0 (2026-12-22)
 
 ### Added

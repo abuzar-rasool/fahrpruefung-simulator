@@ -3,12 +3,18 @@ import { Color, Frustum, InstancedMesh, Matrix4, Mesh, Sphere, Vector3 } from 't
 const sphere = new Sphere();
 const transform = new Matrix4();
 
+const FULL_RANGE = 340;
 function range(name) {
   if (/bikerack|bicycle|bollard/.test(name)) return 70;
   if (/planter|wheeliebin|satdish|treeguard|bench|_bin/.test(name)) return 92;
   if (/balcony/.test(name)) return 110;
   if (/fence|hedge/.test(name)) return 165;
-  return 340;
+  return FULL_RANGE;
+}
+
+export function mirrorTurn(frame, count, relaxed) {
+  if (!count || (relaxed && frame % 2)) return -1;
+  return (relaxed ? frame / 2 : frame) % count;
 }
 
 export function instanceSource(mesh) {
@@ -36,8 +42,9 @@ function upload(attribute, n) {
   attribute.needsUpdate = true;
 }
 
-export function selectInstances(source, frustum, eye) {
-  const { mesh, bounds, matrices, colors, range } = source;
+export function selectInstances(source, frustum, eye, reach = 1) {
+  const { mesh, bounds, matrices, colors } = source;
+  const range = source.range < FULL_RANGE ? source.range * reach : source.range;
   const matrix = mesh.instanceMatrix.array;
   const rgb = mesh.instanceColor.array;
   let n = 0;
@@ -72,14 +79,17 @@ export function showProps(props, camera, eye) {
   if (!props.batches) return;
   camera.getWorldDirection(forward);
   const last = props.last;
+  const reach = props.reach ?? 1;
   if (
     last &&
+    last.reach === reach &&
     last.eye.distanceToSquared(eye) < 16 &&
     last.forward.dot(forward) > 0.9985 &&
     last.projection.equals(camera.projectionMatrix)
   )
     return;
-  const state = (props.last ??= { eye: new Vector3(), forward: new Vector3(), projection: new Matrix4() });
+  const state = (props.last ??= { eye: new Vector3(), forward: new Vector3(), projection: new Matrix4(), reach });
+  state.reach = reach;
   state.eye.copy(eye);
   state.forward.copy(forward);
   state.projection.copy(camera.projectionMatrix);
@@ -88,10 +98,18 @@ export function showProps(props, camera, eye) {
     camera.coordinateSystem,
   );
   props.visible = 0;
-  for (const batch of props.batches) props.visible += selectInstances(batch, frustum, eye);
+  for (const batch of props.batches) props.visible += selectInstances(batch, frustum, eye, reach);
 }
 
-const LOW_GPU_RE = /swiftshader|llvmpipe|software|intel.*(hd|uhd)|mali-g5|adreno\s*[45]|adreno\s*61|mesa/i;
+const LOW_GPU_RE =
+  /swiftshader|llvmpipe|software|intel.*(hd|uhd|gen-?(7|8|9|11)\b)|mali-g5|adreno\s*[45]|adreno\s*61|mesa/i;
+
+export function adapterName(info) {
+  return ['vendor', 'architecture', 'device', 'description']
+    .map((key) => info?.[key])
+    .filter(Boolean)
+    .join(' ');
+}
 
 export function detectGraphicsTier({ opt = 'auto', cores = 8, memory = 8, rendererName = '' } = {}) {
   if (opt === 'low') return 'low';
@@ -100,102 +118,6 @@ export function detectGraphicsTier({ opt = 'auto', cores = 8, memory = 8, render
   if (memory && memory <= 4) return 'low';
   if (rendererName && LOW_GPU_RE.test(rendererName)) return 'low';
   return 'standard';
-}
-
-const WORTHWHILE = 0.93;
-const RETRY = { first: 20000, most: 160000 };
-export function frameBudget() {
-  let start = 0;
-  let frames = 0;
-  let pressure = 0;
-  let previous = 0;
-  let trial = null;
-  let blockedUntil = 0;
-  let patience = RETRY.first;
-  let raised = null;
-  let ceiling = Infinity;
-  let ceilingUntil = 0;
-  let climbPause = RETRY.first;
-  return (now, ratio, max, minRatio = 0.85) => {
-    const gap = now - previous;
-    previous = now;
-    if (!start || gap > 350 || now - start > 2500) {
-      pressure = 0;
-      start = now;
-      frames = 0;
-      const from = trial?.from ?? ratio;
-      trial = null;
-      return Math.min(max, from);
-    }
-    frames++;
-    if (now - start < 1200) return ratio;
-    const ms = (now - start) / frames;
-    frames = 0;
-    start = now;
-    if (trial) {
-      const { from, before } = trial;
-      if (ms > 22 && ratio > minRatio) return minRatio;
-      trial = null;
-      if (ms > 22 && ms > before * WORTHWHILE) {
-        pressure = 0;
-        blockedUntil = now + patience;
-        patience = Math.min(RETRY.most, patience * 2);
-        return Math.min(max, from);
-      }
-    }
-    pressure = ms > 22 ? Math.max(1, pressure + 1) : ms < 17.5 ? Math.min(-1, pressure - 1) : 0;
-    if (pressure >= 2 && ratio > minRatio && now >= blockedUntil) {
-      pressure = 0;
-      if (raised && now - raised.at < 12000) {
-        ceiling = raised.from;
-        ceilingUntil = now + climbPause;
-        climbPause = Math.min(RETRY.most, climbPause * 2);
-        raised = null;
-        return Math.max(minRatio, Math.min(ratio, ceiling));
-      }
-      trial = { from: ratio, before: ms };
-      return Math.max(minRatio, ratio - 0.2);
-    }
-    if (now >= ceilingUntil) ceiling = Infinity;
-    if (pressure <= -8 && ratio < Math.min(max, ceiling)) {
-      pressure = 0;
-      raised = { from: ratio, at: now };
-      return Math.min(max, ratio + 0.1);
-    }
-    return ratio;
-  };
-}
-
-export function qualityPressure() {
-  let start = 0;
-  let frames = 0;
-  let streak = 0;
-  let previous = 0;
-  let level = 0;
-  return (now) => {
-    const gap = now - previous;
-    previous = now;
-    if (!start || gap > 350 || now - start > 2500) {
-      streak = 0;
-      start = now;
-      frames = 0;
-      return level;
-    }
-    frames++;
-    if (now - start < 1500) return level;
-    const ms = (now - start) / frames;
-    frames = 0;
-    start = now;
-    streak = ms > 24 ? Math.max(1, streak + 1) : ms < 17.5 ? Math.min(-1, streak - 1) : 0;
-    if (streak >= 2 && level < 2) {
-      streak = 0;
-      level++;
-    } else if (streak <= -6 && level > 0) {
-      streak = 0;
-      level--;
-    }
-    return level;
-  };
 }
 
 function standIn(mesh) {
@@ -240,6 +162,7 @@ export function trafficVisibility() {
   const views = [];
   const bounds = new Sphere();
   let active = 0;
+  let cut = null;
   function add(camera) {
     camera.updateWorldMatrix(true, false);
     const view = (views[active++] ??= new Frustum());
@@ -250,13 +173,15 @@ export function trafficVisibility() {
   }
   function visible(vehicle, height, d2) {
     if (d2 < 42 * 42) return true;
+    if (cut && d2 > (vehicle.type === 'car' && vehicle.parked ? cut.parked : cut.moving) ** 2) return false;
     bounds.center.set(vehicle.x, height + 1.4, vehicle.z);
     bounds.radius = Math.max(2, (vehicle.len || 5) * 0.5 + 2);
     for (let i = 0; i < active; i++) if (views[i].intersectsSphere(bounds)) return true;
     return false;
   }
-  return (camera, mirrors) => {
+  return (camera, mirrors, reach = null) => {
     active = 0;
+    cut = reach;
     add(camera);
     if (mirrors) for (const m of mirrors) add(m.cam);
     return visible;

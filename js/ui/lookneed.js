@@ -1,0 +1,49 @@
+import { MAP, sigState } from '../core/map.js';
+import { AP } from '../sim/autopilot.js';
+import { EX, LOOK_WIN, connFor, mirrorOk, shJudge } from '../sim/examiner.js';
+import { P } from '../sim/player.js';
+import { TR } from '../sim/traffic.js';
+
+const MIRROR_FROM = 60;
+const SHOULDER_FROM = 30;
+const STANDING = 0.3;
+
+const mirrorMissing = (side) => !mirrorOk(side, EX.t);
+const shoulderMissing = (side) => shJudge(side, EX.t, EX.t) !== null;
+
+const need = (side, mirror, shoulder, around = false) => ({ side, mirror, shoulder, around });
+
+export function turnSide() {
+  const n = P.apNode;
+  const step = EX.plan[0];
+  if (!n || !P.e || !step || step.node !== n.id || n.type === 'roundabout' || n.type === 'pass') return 0;
+  const c = connFor(n, P.e, step.out);
+  if (!c || c.turn === 'straight') return 0;
+  return c.turn === 'left' ? -1 : 1;
+}
+
+function beforeReversing() {
+  const task = EX.task;
+  if (!task || task.revT != null || P.v >= STANDING) return false;
+  return task.corner ? !!task.passed : task.type === 'park' && P.e?.id === MAP.role.park;
+}
+
+function atRedSignal(side) {
+  const n = P.apNode;
+  if (n.type !== 'light' || P.v >= STANDING) return false;
+  return /^r/.test(sigState(n, P.e.id, TR.time, side < 0 ? 'left' : 'right'));
+}
+
+export function lookNeed() {
+  if (AP.on || EX.phase !== 'drive') return null;
+  if (!EX.started) return need(-1, mirrorMissing(-1), shoulderMissing(-1));
+  if (beforeReversing()) {
+    const last = Math.max(EX.look.shL, EX.look.shR);
+    return need(0, false, false, EX.t - last > LOOK_WIN.reverse);
+  }
+  if (P.jx) return P.jx.node.type === 'roundabout' && P.ind > 0 ? need(1, false, shoulderMissing(1)) : null;
+  if (EX.ab.zone != null) return P.ind ? need(P.ind, mirrorMissing(P.ind), shoulderMissing(P.ind)) : null;
+  const side = turnSide();
+  if (!side || P.apDist > MIRROR_FROM || atRedSignal(side)) return null;
+  return need(side, mirrorMissing(side), P.apDist < SHOULDER_FROM && shoulderMissing(side));
+}

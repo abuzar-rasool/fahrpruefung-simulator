@@ -10,14 +10,12 @@
   --accent: #1d5fd1;
   --accent-ink: #ffffff;
   --accent-text: #7fb0ff;
-  --route: #4d8dff;
 
   --bg: #0b1017;
   --surface: #121923;
   --surface-2: #1a2330;
   --surface-3: #222c3b;
   --panel: rgba(11, 16, 23, 0.78);
-  --glass: rgba(18, 25, 35, 0.62);
   --line: rgba(255, 255, 255, 0.1);
   --line-hi: rgba(255, 255, 255, 0.22);
 
@@ -34,32 +32,44 @@
   --fault: #d0202f;
   --fault-ink: #ffffff;
   --fault-text: #ff6b74;
+  --minor: #c5d0dc;
+  --hud: rgba(11, 16, 23, 0.92);
 
-  --paper: #f4f1e8;
-  --paper-ink: #1c1d1f;
-  --paper-dim: #6a6659;
-  --paper-mute: #8f8a7b;
-  --paper-line: #d3cebf;
-  --paper-rule: #b9b4a4;
-  --paper-good: #1d7a3e;
-  --paper-warn: #8f5a00;
-  --paper-fault: #b3261e;
-  --paper-link: #1b5fb8;
+  --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --fs-xl: 44px;
+  --fs-lg: 24px;
+  --fs-md: 17px;
+  --fs-sm: 15px;
+  --fs-xs: 13px;
+  --ease-calm: cubic-bezier(0.2, 0, 0, 1);
+  --t-show: 160ms;
+  --t-hide: 120ms;
 
-  --sky: linear-gradient(180deg, #060a10 0%, #0b1523 45%, #11223a 80%, #1a3252 100%);
+  --scrim:
+    linear-gradient(
+      90deg,
+      rgba(11, 16, 23, 0.94) 0%,
+      rgba(11, 16, 23, 0.84) 32%,
+      rgba(11, 16, 23, 0.36) 64%,
+      rgba(11, 16, 23, 0.16) 100%
+    ),
+    linear-gradient(0deg, rgba(11, 16, 23, 0.78) 0%, rgba(11, 16, 23, 0) 30%),
+    linear-gradient(180deg, rgba(11, 16, 23, 0.72) 0%, rgba(11, 16, 23, 0) 24%);
+  --scrim-full: rgba(11, 16, 23, 0.94);
+  --scrim-dialog: rgba(11, 16, 23, 0.72);
+  --map-street: #2b384a;
+  --map-main: #55687f;
 
   --r-sm: 8px;
   --r-md: 12px;
   --r-lg: 18px;
   --r-pill: 999px;
-  --shadow: 0 24px 60px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.3);
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --t-fast: 140ms;
   --t-med: 260ms;
 
   --hud-glass: rgba(10, 14, 22, 0.84);
   --hud-glass-hi: rgba(10, 14, 22, 0.94);
-  --hud-fail-glass: rgba(58, 10, 16, 0.95);
   --hud-solid: #0a0e16;
   --hud-r: 12px;
   --hud-r-sm: 9px;
@@ -70,15 +80,13 @@
   --key-ink: #04121f;
   --tt-off: rgba(238, 242, 246, 0.2);
   --tt-off-touch: rgba(238, 242, 246, 0.45);
-  --hud-ink-shade: rgba(0, 0, 0, 0.75);
-  --hud-ink-shadow: 0 1px 2px rgba(0, 0, 0, 0.75), 0 0 10px rgba(0, 0, 0, 0.55);
   --ease-pop: cubic-bezier(0.2, 0.9, 0.25, 1.25);
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);
   --t-in: 240ms;
   --t-out: 180ms;
   --t-pop: 280ms;
 
-  --display: 'Archivo', 'Avenir Next Condensed', 'DIN Condensed', 'Bahnschrift', 'Arial Narrow', system-ui, sans-serif;
-  --ui: 'Inter', 'Avenir Next', 'Segoe UI', system-ui, sans-serif;
-  --num: 'Archivo', 'DIN Alternate', 'Bahnschrift', 'Avenir Next Condensed', system-ui, sans-serif;
+  --display: var(--font);
+  --ui: var(--font);
+  --num: var(--font);
 }

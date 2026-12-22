@@ -5,45 +5,44 @@ import { INPUT } from '../input/controls.js';
 import { P, playerAction } from '../sim/player.js';
 import { htCalibrate } from '../input/headtrack.js';
 import { sfx } from '../audio/sound.js';
-import { renderKeys, saveOpt } from '../ui/settings.js';
+import { remapKey } from '../ui/settings.js';
 import { repeatInstruction, tipOpen } from '../ui/hud.js';
-import { bindMenu, tipClose, togglePause } from '../ui/menu.js';
-import { recover } from './main.js';
+import { bindMenu, crashMain, tipClose, togglePause } from '../ui/menu.js';
 import { bindTouch } from './touch.js';
 
 export function bindInput() {
-  const guide = document.getElementById('guideToggle');
   const setting = document.querySelector('input#oLaneGuide');
   const examSetting = document.querySelector('input#oExamTyrePaths');
   if (!(setting instanceof HTMLInputElement && examSetting instanceof HTMLInputElement))
     throw new Error('Missing lane guide setting');
-  const syncGuide = () => guide.setAttribute('aria-pressed', String(SIM.opt.laneGuide));
-  syncGuide();
-  setting.addEventListener('change', syncGuide);
   const togglePaths = () => {
     if (SIM.state !== 'drive') return;
     const option = SIM.mode === 'exam' ? examSetting : setting;
     option.checked = !option.checked;
     option.dispatchEvent(new Event('change'));
-    guide.blur();
   };
-  guide.onclick = togglePaths;
-  document.getElementById('instr').addEventListener('click', repeatInstruction);
+  document.getElementById('instr').addEventListener('click', (ev) => {
+    if (ev.currentTarget instanceof HTMLElement) ev.currentTarget.blur();
+    repeatInstruction();
+  });
   window.addEventListener('keydown', (ev) => {
     const c = ev.code;
     if (SIM.remap) {
       ev.preventDefault();
-      if (c !== 'Escape') {
-        const a = SIM.remap;
-        const old = INPUT.map[a].filter((k) => !/^(Pad|Touch):/.test(k));
-        for (const o in INPUT.map)
-          if (o !== a && INPUT.map[o].includes(c))
-            INPUT.map[o] = INPUT.map[o].filter((k) => k !== c).concat(old.length ? [old[0]] : []);
-        INPUT.map[a] = [c, 'Pad:' + a, 'Touch:' + a];
-      }
-      SIM.remap = null;
-      saveOpt();
-      renderKeys();
+      remapKey(c);
+      return;
+    }
+    const onButton = ev.target instanceof HTMLElement && !!ev.target.closest('button, a');
+    if (SIM.state === 'tip') {
+      if (c !== 'Escape' && (onButton || (c !== 'Enter' && c !== 'Space'))) return;
+      ev.preventDefault();
+      if (!ev.repeat) tipClose();
+      return;
+    }
+    if (SIM.state === 'crash') {
+      if (c !== 'Enter' || onButton || ev.repeat) return;
+      ev.preventDefault();
+      crashMain();
       return;
     }
     if (c === 'Escape' || (c === 'KeyP' && SIM.state !== 'menu')) {
@@ -52,16 +51,6 @@ export function bindInput() {
         return el && !el.hidden;
       });
       if (!subOpen && (SIM.state === 'drive' || SIM.state === 'pause')) togglePause();
-      return;
-    }
-    if (SIM.state === 'crash' && (c === 'Enter' || c === 'Space')) {
-      ev.preventDefault();
-      recover();
-      return;
-    }
-    if (SIM.state === 'tip' && (c === 'Enter' || c === 'Space')) {
-      ev.preventDefault();
-      tipClose();
       return;
     }
     const look = ['mirror', 'shL', 'shR'].find((a) => INPUT.map[a].includes(c));

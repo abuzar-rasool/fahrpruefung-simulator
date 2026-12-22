@@ -6,12 +6,14 @@ import * as core_state from '../core/state.js';
 import * as core_util from '../core/util.js';
 import * as sim_autopilot from '../sim/autopilot.js';
 import * as sim_basictasks from '../sim/basictasks.js';
+import * as sim_drive from '../sim/drive.js';
 import * as sim_examiner from '../sim/examiner.js';
 import * as sim_jam from '../sim/jam.js';
 import * as sim_kerb from '../sim/kerb.js';
 import * as sim_player from '../sim/player.js';
 import * as sim_situations from '../sim/situations.js';
 import * as sim_traffic from '../sim/traffic.js';
+import * as sim_street_events from '../sim/street-events.js';
 import * as input_controls from '../input/controls.js';
 import * as input_headtrack from '../input/headtrack.js';
 import * as input_look from '../input/look.js';
@@ -45,12 +47,14 @@ const mods = {
   core_util,
   sim_autopilot,
   sim_basictasks,
+  sim_drive,
   sim_examiner,
   sim_jam,
   sim_kerb,
   sim_player,
   sim_situations,
   sim_traffic,
+  sim_street_events,
   input_controls,
   input_headtrack,
   input_look,

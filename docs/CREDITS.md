@@ -35,7 +35,8 @@ The following additional assets are bundled locally.
 The street layouts of Offenbach am Main and Hanau come from OpenStreetMap: map data © OpenStreetMap contributors,
 available under the Open Database Licence (ODbL 1.0, https://www.openstreetmap.org/copyright). `tools/build_towns.js`
 fetches them once from the Overpass API and simplifies them (merges dual carriageways, rounds bends, drops dead ends);
-the derived data stays under the ODbL. The menu shows the attribution when a real town is chosen.
+the derived data stays under the ODbL. The home screen names OpenStreetMap when a real town is chosen; Help shows the full attribution
+under "Sources and licences".
 
 ## Real buildings (`js/data/buildings_offenbach.js`, `js/data/buildings_hanau.js`)
 
@@ -62,6 +63,24 @@ Species, height and crown width of Frankfurt's street trees come from the
 dl-de/by-2-0 (https://www.govdata.de/dl-de/by-2-0), bearbeitet: matched to the trees already in the city data and grouped
 into the tree shapes of the game.
 
+## Street facts of the cities (`public/towns/*/v1/facts.json`)
+
+`tools/build_street_facts.js` cuts the areas of the cities out of the sources below, snaps them to the streets of the
+game and counts them per junction, street or stop (edited). Each pack repeats the source notes in its key `sources`.
+The packs are databases derived from OpenStreetMap and stay under the ODbL; the notes of the other sources remain.
+The game uses them for the traffic on each street, the cyclists, and the names, lines and buses of the stops. The places
+of the zebras and stops themselves are the `streetPoints` of `graph.json` (© OpenStreetMap contributors, ODbL 1.0);
+points on streets that cannot carry them are left out.
+The menu shows the notes under *Help › Sources* (*Quellen*), next to the map credits.
+
+| Content | Source | Licence |
+|---|---|---|
+| Accident hotspots 2021–2025 (accidents with injured people that involve a car) | [Unfallatlas](https://unfallatlas.statistikportal.de/), © Statistische Ämter des Bundes und der Länder, files from [Open.NRW](https://www.opengeodata.nrw.de/produkte/transport_verkehr/unfallatlas/), bearbeitet | dl-de/by-2-0 (https://www.govdata.de/dl-de/by-2-0) |
+| Position of the stops, crossings, schools, kindergartens and playgrounds | © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) | ODbL 1.0 |
+| Names, lines and departures of the stops | DELFI e.V. / [GTFS.DE](https://gtfs.de/), bearbeitet | CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) |
+| Vehicles per day on Frankfurt's streets | [Verkehrsmengen 2019–2023](https://geowebdienste.frankfurt.de/Verkehrsmengen?service=WFS&request=GetCapabilities), Stadt Frankfurt am Main, Straßenverkehrsamt, bearbeitet | dl-de/by-2-0 (https://www.govdata.de/dl-de/by-2-0) |
+| Vehicles per day on motorways and federal roads | Dauerzählstellen 2024 and 2025, [Bundesanstalt für Straßen- und Verkehrswesen (BASt)](https://www.bast.de/), bearbeitet | CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) |
+
 ## Frankfurt skyline (`js/data/skyline.js`)
 
 `tools/build_skyline.js` takes the position, size and height of every building part of at least 70 m from the LoD2 tiles
@@ -76,7 +95,7 @@ the Creative Commons Attribution-ShareAlike 4.0 licence (https://creativecommons
 `tools/mapillary_signs.js` fetches them once from the Mapillary API v4 into a local cache outside the repository, and
 `tools/city_signs.js` (run by `tools/build_city.js`) keeps the signs that matter for driving, snaps each one to the
 nearest street and its direction of travel, and drops duplicates (edited). The derived sign list stays under
-CC BY-SA 4.0. The signs are drawn with the sign images listed in [SIGNS.md](SIGNS.md); the menu shows the credit next
+CC BY-SA 4.0. The signs are drawn with the sign images listed in [SIGNS.md](SIGNS.md); Help shows the credit next
 to the OpenStreetMap and LoD2 credits.
 
 ## Town sounds

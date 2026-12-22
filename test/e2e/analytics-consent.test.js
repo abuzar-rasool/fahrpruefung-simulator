@@ -44,6 +44,40 @@ test(
   },
 );
 
+test(
+  'analytics: the consent panel keeps the keyboard inside, offers both languages and closes only by an answer',
+  ONE_TEST,
+  async () => {
+    const g = await game(null);
+    const active = () =>
+      g.page.evaluate(() => ({
+        inside: document.getElementById('consent').contains(document.activeElement),
+        id: document.activeElement.id || document.activeElement.dataset.langPick || document.activeElement.tagName,
+      }));
+    assert.deepEqual(await active(), { inside: true, id: 'consentCard' });
+    const order = [];
+    for (let i = 0; i < 7; i++) {
+      await g.page.keyboard.press('Tab');
+      const at = await active();
+      assert.ok(at.inside, 'Tab ' + (i + 1) + ' left the panel: ' + at.id);
+      order.push(at.id);
+    }
+    assert.deepEqual(order.slice(0, 5), ['de', 'en', 'A', 'consentYes', 'consentNo']);
+    for (let i = 0; i < 7; i++) {
+      await g.page.keyboard.press('Shift+Tab');
+      assert.ok((await active()).inside);
+    }
+    await g.page.keyboard.press('Escape');
+    assert.equal(await g.page.locator('#consent').isVisible(), true);
+    await g.page.click('#consent [data-lang-pick="en"]');
+    assert.match(await g.page.locator('#consentT').innerText(), /^Allow anonymous usage statistics\?$/);
+    assert.equal(await g.page.evaluate(() => localStorage.getItem('fahrsimConsent')), null);
+    await g.page.click('#consentNo');
+    await g.page.waitForFunction(() => document.activeElement.id === 'bContinue');
+    await g.page.context().close();
+  },
+);
+
 test('analytics: "no" counts anonymously (cookieless) and sends no game events', ONE_TEST, async () => {
   const g = await game('no');
   const o = await g.page.evaluate(() => window.posthog.options);
