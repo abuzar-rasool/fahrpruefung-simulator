@@ -11,7 +11,7 @@ import { P } from '../sim/player.js';
 import { INPUT, readControls } from '../input/controls.js';
 import { HT, htTick } from '../input/headtrack.js';
 import { lookStep } from '../input/look.js';
-import { render } from '../render/view.js';
+import { drawFrame } from '../render/view.js';
 import { audio, audioInit, audioUpdate, sfx, speakStop } from '../audio/sound.js';
 import { uiSfx } from '../audio/uisfx.js';
 import { APP } from '../ui/actions.js';
@@ -155,6 +155,7 @@ const menuDemoVisible = () => SIM.state === 'menu' || (SIM.state === 'onboard' &
 
 export function frame(now) {
   requestAnimationFrame(frame);
+  const startedAt = performance.now();
   const real = Math.min(0.1, (now - SIM.last) / 1000 || 0);
   SIM.last = now;
   htTick();
@@ -177,7 +178,7 @@ export function frame(now) {
     camViewDraw();
   }
   audioUpdate(real);
-  render();
+  drawFrame(now, startedAt);
 }
 
 const CITY_LABEL = { de: 'Der Stadtplan wird geladen', en: 'Loading the city map' };
