@@ -205,8 +205,8 @@ const TIPS = {
     'Before pulling over: mirrors, indicate right, then roll gently to the kerb.',
   ],
   narrow: [
-    'Steht das Hindernis auf deiner Seite, hat der Gegenverkehr Vorrang. Vor dem Hindernis warten, bis frei ist, dann links blinken und vorbeifahren.',
-    'If the obstacle is on your side, oncoming traffic has priority. Wait before it until the road is clear, then indicate left and pass.',
+    'Steht das Hindernis auf deiner Seite, hat der Gegenverkehr Vorrang. Vor dem Hindernis warten, bis frei ist, dann Spiegel, links blinken, Schulterblick und mit etwa 1 m Seitenabstand vorbeifahren.',
+    'If the obstacle is on your side, oncoming traffic has priority. Wait before it until the road is clear, then mirrors, indicate left, shoulder check and pass with about 1 m of room at the side.',
   ],
   bus: [
     'Hat ein Bus an der Haltestelle das Warnblinklicht an, darfst du nur mit Schrittgeschwindigkeit vorbeifahren. Das gilt auch für den Gegenverkehr.',

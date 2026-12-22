@@ -326,7 +326,7 @@ export function showReport({ endedEarly = false, lessonCompleted = false } = {})
       'Ball / Kind / Fußgänger auf der Fahrbahn',
       'Ball, child or pedestrian on the road',
       /^(ball|pednear|pedhit)$/,
-      EX.seen.ball || good.has('ballok'),
+      EX.seen.ball || EX.seen.hurry || good.has('ballok'),
     ],
     [
       'Licht, Scheibenwischer, Schalten',
