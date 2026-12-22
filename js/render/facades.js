@@ -87,7 +87,13 @@ export function mutedPaint(hex) {
   return (Math.min(255, r) << 16) | (Math.min(255, g) << 8) | Math.max(0, b);
 }
 
-const look = (upper, ground, colour, extra = {}) => ({ upper: ID[upper], ground: ID[ground], colour, ...extra });
+const look = (upper, ground, colour, extra = {}) => ({
+  upper: ID[upper],
+  ground: ID[ground],
+  colour,
+  big: false,
+  ...extra,
+});
 
 export function facadeLook({
   use,
