@@ -60,14 +60,21 @@ export function ringsOf(M) {
 export function giveRingsTheWay(M) {
   const rings = ringsOf(M);
   if (!rings.size) return;
+  const first = new Set();
   for (const n of M.nodeList) {
     if (n.type !== 'prio') continue;
-    const round = n.arms.filter((a) => rings.has(a.e));
+    const round = n.arms.filter((a) => rings.has(a.e)).map((a) => a.e);
     if (round.length !== 2) continue;
-    n.prio = round.map((a) => a.e.id);
+    n.prio = round.map((e) => e.id);
     n.stop = n.stop.filter((id) => !n.prio.includes(id));
     delete n.bend;
+    for (const e of round) {
+      first.add(n.id + e.id);
+      e.realAt = e.realAt?.filter((id) => id !== n.id);
+    }
   }
+  for (const m of M.edgeList.flatMap((e) => e.msigns || []))
+    if (['yield', 'stop'].includes(m.code) && first.has(m.node + m.arm)) Object.assign(m, { ok: false, draw: false });
 }
 
 export const onRing = (e) => !!e && ringsOf(MAP).has(e);

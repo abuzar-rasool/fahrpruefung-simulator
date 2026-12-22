@@ -278,8 +278,12 @@ test('in a real roundabout the cars in the ring have the right of way at every e
     useTown(id);
     const entries = MAP.nodeList.filter((n) => n.type === 'prio' && n.arms.filter((a) => onRing(a.e)).length === 2);
     assert.ok(entries.length > 3, id);
-    for (const n of entries)
+    const signs = MAP.edgeList.flatMap((e) => e.msigns || []);
+    for (const n of entries) {
       assert.ok(n.prio.length === 2 && n.prio.every((e) => onRing(MAP.edges[e])), id + ' ' + n.id);
+      const shown = signs.filter((m) => m.draw && m.node === n.id && n.prio.includes(m.arm));
+      assert.ok(!shown.some((m) => ['yield', 'stop'].includes(m.code)), 'give-way sign in the ring at ' + n.id);
+    }
   }
 });
 
