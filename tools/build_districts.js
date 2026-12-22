@@ -13,7 +13,16 @@ import { activitySites } from '../js/core/activities.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { buildCityNet, cityOut, cityStats, overpassCached, projector, readCity } from './build_city.js';
+import {
+  buildCityNet,
+  cityOut,
+  cityStats,
+  loadRestrictions,
+  mappedSigns,
+  overpassCached,
+  projector,
+  readCity,
+} from './build_city.js';
 import {
   BULK,
   cityGround,
@@ -76,6 +85,12 @@ async function source(conf, dir, proj, radius, offline) {
       if (offline && !fs.existsSync(file)) throw new Error('Missing local OSM extract for ' + conf.id);
       pages.push(await overpassCached(q, file, console.log, 0, [server]));
     }
+  const key = createHash('sha256')
+    .update(JSON.stringify([conf.lat, conf.lon, radius]))
+    .digest('hex');
+  const file = path.join(cache, 'restrictions-' + key.slice(0, 16) + '.json');
+  if (offline && !fs.existsSync(file)) throw new Error('Missing local OSM turn restrictions for ' + conf.id);
+  pages.push(await loadRestrictions(file, { x0: -radius, x1: radius, z0: -radius, z1: radius }, proj));
   return pages;
 }
 
@@ -174,10 +189,11 @@ export async function district(conf, dir, target = output, offline = false) {
     start: conf.start || { lat, lon },
   };
   const read = readCity(data, proj.to);
-  const { net, site, lone } = buildCityNet(read, region.inside, town, data);
+  const { net, site, lone, bans } = buildCityNet(read, region.inside, town, data, console.log);
   if (!net.edges.length) throw new Error('No drivable road network for ' + id);
-  const graph = cityOut(town, read, region, net, site, lone);
+  const graph = cityOut(town, read, region, net, site, lone, bans);
   delete graph.relation;
+  graph.msigns = mappedSigns(net, proj.to, read.giveWay);
   graph.streetPoints = streetPoints(data.elements, proj.to, region.inside);
   graph.places = stationEntrances(data.elements, proj.to, region.inside);
   const tram = tramTracks(data.elements, proj.to, region.inside);
