@@ -169,5 +169,5 @@ async function load() {
 }
 load().catch((err) => {
   el('h1').textContent = 'District unavailable';
-  el('#subtitle').textContent = err.message + ' · Build the district with npm run cities.';
+  el('#subtitle').textContent = err.message + ' · Build the district with npm run city:generate.';
 });

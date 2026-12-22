@@ -2,9 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { utmToLatLon } from './lod2_bulk.js';
 
-const FRANKFURT_TREES_URL =
-  'https://offenedaten.frankfurt.de/dcat/dataset/de-he-frankfurtam-baumkataster_op/content.csv';
-export const FRANKFURT_TREES_ATTRIBUTION = 'Baumkataster Stadt Frankfurt am Main · dl-de/by-2-0, bearbeitet';
+const plausible = (east, north) => east > 1e5 && east < 9e5 && north > 5.2e6 && north < 6.2e6;
 
 function parseNum(value) {
   const n = Number(
@@ -15,31 +13,29 @@ function parseNum(value) {
   return Number.isFinite(n) ? n : NaN;
 }
 
-export async function fetchFrankfurtTreeCsv(cacheDir, offline = false, log = console.log) {
-  const file = path.join(cacheDir, 'frankfurt-baumkataster.csv');
+export async function fetchTreeCsv(register, cacheDir, offline = false, log = console.log) {
+  const file = path.join(cacheDir, register.file);
   if (fs.existsSync(file)) return file;
-  if (offline) throw new Error('Missing local Frankfurt Baumkataster cache: ' + file);
-  log('  downloading Frankfurt Baumkataster CSV');
-  const res = await fetch(FRANKFURT_TREES_URL, {
+  if (offline) throw new Error('Missing local tree register: ' + file);
+  log('  downloading the tree register');
+  const res = await fetch(register.url, {
     headers: { 'User-Agent': 'glowlane-build (municipal tree cadastre for driving simulator)' },
   });
-  if (!res.ok) throw new Error('Baumkataster download failed: ' + res.status);
+  if (!res.ok) throw new Error('Tree register download failed: ' + res.status);
   const text = await res.text();
   fs.mkdirSync(cacheDir, { recursive: true });
   fs.writeFileSync(file, text, 'utf8');
   return file;
 }
 
-export async function loadFrankfurtTrees(cacheDir, to, inside, existing = [], offline = false, log = console.log) {
-  const file = await fetchFrankfurtTreeCsv(cacheDir, offline, log);
+export function municipalTrees(file, to, inside, existing = [], zone = 32) {
   const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);
-  if (lines.length < 2) return [];
   const header = lines[0].split(';').map((s) => s.trim().replace(/^"|"$/g, ''));
   const col = (re) => header.findIndex((h) => re.test(h));
   const iId = col(/objekt\s*id/i);
   const iNorth = col(/hochwert/i);
   const iEast = col(/rechtswert/i);
-  if (iNorth < 0 || iEast < 0) return [];
+  if (iNorth < 0 || iEast < 0) throw new Error('No Hochwert and Rechtswert columns in the tree register ' + file);
   const seen = new Set();
   const grid = new Map();
   const cellKey = (x, z) => Math.floor(x / 4) + ',' + Math.floor(z / 4);
@@ -69,8 +65,8 @@ export async function loadFrankfurtTrees(cacheDir, to, inside, existing = [], of
     if (seen.has(id)) continue;
     const east = parseNum(cols[iEast]);
     const north = parseNum(cols[iNorth]);
-    if (!Number.isFinite(east) || !Number.isFinite(north) || east < 400000 || north < 5500000) continue;
-    const ll = utmToLatLon(east, north, 32);
+    if (!Number.isFinite(east) || !Number.isFinite(north) || !plausible(east, north)) continue;
+    const ll = utmToLatLon(east, north, zone);
     const p = to(ll.lat, ll.lon);
     if (!inside(p.x, p.z)) continue;
     seen.add(id);
@@ -94,7 +90,7 @@ export function treeKind(name) {
   return hit ? hit[1] : 0;
 }
 
-export function readTreeSpecies(file, to) {
+export function readTreeSpecies(file, to, zone = 32) {
   const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/);
   const header = lines[0].split(';').map((s) => s.trim());
   const col = (re) => header.findIndex((h) => re.test(h));
@@ -103,8 +99,8 @@ export function readTreeSpecies(file, to) {
   for (const line of lines.slice(1)) {
     const cols = line.split(';');
     const [y, x] = [parseNum(cols[north]), parseNum(cols[east])];
-    if (!(x >= 400000) || !(y >= 5500000)) continue;
-    const ll = utmToLatLon(x, y, 32);
+    if (!plausible(x, y)) continue;
+    const ll = utmToLatLon(x, y, zone);
     const p = to(ll.lat, ll.lon);
     out.set(Math.round(p.x * 10) + ',' + Math.round(p.z * 10), {
       kind: treeKind(cols[name] || ''),

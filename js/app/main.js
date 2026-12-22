@@ -338,7 +338,12 @@ function boot() {
       requestAnimationFrame(frame);
     })
     .catch((error) => {
-      console.error(MAP.district ? 'District unavailable. Run npm run cities to build it.' : 'Loading failed', error);
+      console.error(
+        MAP.district
+          ? 'District unavailable. Build it with npm run city:generate, see docs/ARCHITECTURE.md.'
+          : 'Loading failed',
+        error,
+      );
       loadFail(failure);
     });
 }

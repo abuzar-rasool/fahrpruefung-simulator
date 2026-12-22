@@ -4,6 +4,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { CITIES } from '../js/data/cities.js';
+import { cityRecord, packDir, sourcesOf } from './city_sources.js';
 import { DRIVABLE } from './build_city.js';
 import { zipEntries } from './lod2_bulk.js';
 import { JUNCTIONS } from '../js/data/hotspots.js';
@@ -29,19 +30,16 @@ import { TRAFFIC_FIELDS, countLines, countStations, edgeRefs, stationTraffic, st
 import { DAY_HOURS, STOP_FIELDS, readTimetable, transitStops } from './city_transit.js';
 import { graphBox, graphProjection, streetIndex } from './street_index.js';
 
-const ROOT = path.join(import.meta.dirname, '..');
 const AGENT = 'street-map-research/1.0';
 const YEARS = [2021, 2022, 2023, 2024, 2025];
 const ACCIDENTS = 'https://www.opengeodata.nrw.de/produkte/transport_verkehr/unfallatlas/';
 const TIMETABLE = 'https://download.gtfs.de/germany/nv_free/latest.zip';
 const OVERPASS = 'https://overpass-api.de/api/interpreter';
-const CITY_COUNTS =
-  'https://geowebdienste.frankfurt.de/Verkehrsmengen?service=WFS&version=1.1.0&request=GetFeature' +
-  '&typeName=opendata_zaehlstellen:zs_kfz24&outputFormat=application/json';
 const stationUrl = (year) =>
   'https://www.bast.de/DE/Themen/Digitales/HF_1/Massnahmen/verkehrszaehlung/Daten/' +
   `${year}_1/Jawe${year}.csv?view=renderTcDataExportCSV`;
 const STATION_YEARS = [2024, 2025];
+const REGION = 0.6;
 
 export const SOURCES = {
   accidents:
@@ -50,9 +48,6 @@ export const SOURCES = {
   map: '© OpenStreetMap contributors · ODbL 1.0 · https://www.openstreetmap.org/copyright',
   timetable:
     'Fahrplan: DELFI e.V. / GTFS.DE · CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), bearbeitet · https://gtfs.de/',
-  cityCounts:
-    'Verkehrsmengen 2019–2023 · Stadt Frankfurt am Main, Straßenverkehrsamt · dl-de/by-2-0 (https://www.govdata.de/dl-de/by-2-0), bearbeitet · ' +
-    'https://geowebdienste.frankfurt.de/Verkehrsmengen',
   stations:
     `Dauerzählstellen ${STATION_YEARS.join('/')} · Bundesanstalt für Straßen- und Verkehrswesen (BASt) · CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), bearbeitet · ` +
     'https://www.bast.de/',
@@ -149,7 +144,7 @@ export const unionBox = (boxes) => ({
   e: Math.max(...boxes.map((b) => b.e)),
 });
 
-export function factsOf(graph, { accidents, elements, timetable, counts, stationTables }) {
+export function factsOf(graph, { accidents, elements, timetable, counts, countsCredit, stationTables }) {
   const index = streetIndex(graph);
   const { to } = graphProjection(graph);
   const placed = accidents.map((a) => ({ ...a, ...to(a.lat, a.lon) }));
@@ -173,7 +168,7 @@ export function factsOf(graph, { accidents, elements, timetable, counts, station
       SOURCES.accidents,
       SOURCES.map,
       SOURCES.timetable,
-      ...(local.length ? [SOURCES.cityCounts] : []),
+      ...(local.length ? [countsCredit] : []),
       SOURCES.stations,
     ],
     accidents: {
@@ -208,15 +203,17 @@ function describe({ facts, index, spots, stops }) {
     );
 }
 
-async function main() {
-  const args = process.argv.slice(2);
-  const offline = args.includes('--offline');
-  const cache = path.resolve(args.find((a) => a.startsWith('--cache='))?.slice(8) || defaultCache());
-  const wanted = args.filter((a) => !a.startsWith('--'));
-  const folder = (id) => path.join(ROOT, 'public', 'towns', id, 'v1');
-  const ids = CITIES.map((c) => c.id);
-  const graphs = new Map(ids.map((id) => [id, readJson(path.join(folder(id), 'graph.json'))]));
-  const region = unionBox([...graphs.values()].map((g) => graphBox(g)));
+const nearby = (a, b) => Math.abs(a.s - b.s) < REGION && Math.abs(a.w - b.w) < REGION;
+
+export function regionOf(box, others) {
+  return unionBox([box, ...others.filter((other) => nearby(box, other))]);
+}
+
+export async function buildFacts(record, dir, { offline = false, cache = defaultCache(), report = false } = {}) {
+  const { id } = record;
+  const graph = readJson(path.join(dir, 'graph.json'));
+  const neighbours = CITIES.filter((c) => c.id !== id).map((c) => readJson(path.join(packDir(c.id), 'graph.json')));
+  const region = regionOf(graphBox(graph), neighbours.map(graphBox));
   const accidents = [];
   for (const year of YEARS) {
     const name = `Unfallorte${year}`;
@@ -230,17 +227,28 @@ async function main() {
     const file = await download(path.join(cache, 'bast', `jawe${year}.csv`), stationUrl(year), offline);
     stationTables.push(fs.readFileSync(file, 'latin1'));
   }
-  const counts = readJson(await download(path.join(cache, 'frankfurt', 'zs_kfz24.json'), CITY_COUNTS, offline));
-  for (const id of wanted.length ? wanted : ids) {
-    const graph = graphs.get(id);
-    if (!graph) throw new Error('Unknown city ' + id);
-    const elements = await mapElements(cache, id, graphBox(graph), offline);
-    const result = factsOf(graph, { accidents, elements, timetable, counts, stationTables });
-    const text = JSON.stringify(result.facts) + '\n';
-    fs.writeFileSync(path.join(folder(id), 'facts.json'), text);
-    console.log(`${id}: ${text.length} characters, ${zlib.gzipSync(text, { level: 9 }).length} bytes gzip`);
-    if (args.includes('--report')) describe(result);
-  }
+  const known = sourcesOf(record).counts;
+  const counts = known ? readJson(await download(path.join(cache, known.file), known.url, offline)) : null;
+  const elements = await mapElements(cache, id, graphBox(graph), offline);
+  const countsCredit = known?.credit;
+  const result = factsOf(graph, { accidents, elements, timetable, counts, countsCredit, stationTables });
+  const text = JSON.stringify(result.facts) + '\n';
+  fs.writeFileSync(path.join(dir, 'facts.json'), text);
+  console.log(`${id}: ${text.length} characters, ${zlib.gzipSync(text, { level: 9 }).length} bytes gzip`);
+  if (report) describe(result);
+}
+
+async function main() {
+  const args = process.argv.slice(2);
+  const wanted = args.filter((a) => !a.startsWith('--'));
+  const ids = wanted.length ? wanted : CITIES.map((c) => c.id);
+  const cache = args.find((a) => a.startsWith('--cache='))?.slice(8);
+  const options = {
+    offline: args.includes('--offline'),
+    report: args.includes('--report'),
+    ...(cache ? { cache: path.resolve(cache) } : {}),
+  };
+  for (const id of ids) await buildFacts(cityRecord(id), packDir(id), options);
 }
 
 if (import.meta.url === 'file://' + process.argv[1]) await main();

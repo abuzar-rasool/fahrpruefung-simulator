@@ -147,7 +147,7 @@ export async function overpassCached(query, file, log = console.log, offset = 0,
     }
     if (attempt < 4) await sleep(10000 * 2 ** attempt);
   }
-  throw new Error('Overpass did not answer');
+  throw new Error('The OpenStreetMap servers did not answer. Run the same command again, finished downloads are kept');
 }
 
 export function rings(relation, proj) {
@@ -1394,12 +1394,16 @@ export function mappedSigns(net, proj, giveWay, log = console.log) {
   return packSigns(signs);
 }
 
-export async function citySignStep(net, proj, log = console.log, cache = defaultSignCache(), giveWay = []) {
-  if (!signCacheComplete(cache) && !(await fetchSigns(cache, log))) {
-    log('  Mapillary sign cache incomplete: the graph is written without real signs');
+export async function citySignStep(
+  net,
+  proj,
+  { log = console.log, cache = defaultSignCache(), giveWay = [], box, offline = false } = {},
+) {
+  if (!signCacheComplete(cache, box) && (offline || !(await fetchSigns(cache, log, box)))) {
+    log('  no complete set of Mapillary signs: add a token (docs/CITIES.md) and build again to get the real signs');
     return null;
   }
-  const { signs, stats } = snapCitySigns([...loadSigns(cache), ...giveWay], proj, net);
+  const { signs, stats } = snapCitySigns([...loadSigns(cache, box), ...giveWay], proj, net);
   const packed = packSigns(signs);
   log(
     `  Mapillary: ${stats.features} features, ${stats.kept} signs on the graph (${stats.far} far from roads, ` +
@@ -1431,7 +1435,7 @@ async function main() {
   console.log(`${read.ways.length} drivable ways, ${read.signals.length} signal nodes`);
   const { net, site, lone, bans } = buildCityNet(read, region.inside, town, data, console.log);
   const out = cityOut(town, read, region, net, site, lone, bans);
-  const msigns = await citySignStep(net, proj, console.log, defaultSignCache(), read.giveWay);
+  const msigns = await citySignStep(net, proj, { giveWay: read.giveWay });
   if (msigns) out.msigns = msigns;
   out.streetPoints = await cityStreetPoints({ data, region, town, proj }, cache);
   const outArg = process.argv.find((a) => a.startsWith('--out='));

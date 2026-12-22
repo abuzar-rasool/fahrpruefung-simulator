@@ -13,7 +13,7 @@ import {
   tilesOf,
 } from './build_city.js';
 import { BULK, CITY_DIR, buildBuildings } from './build_city_buildings.js';
-import { defaultSignCache, signCacheComplete } from './mapillary_signs.js';
+import { signCacheComplete } from './mapillary_signs.js';
 import { MAP, setCityGraph } from '../js/core/map.js';
 import { fitTable, useFitTable } from '../js/core/kerbs.js';
 import { town as layout } from '../test/helpers/game.js';
@@ -45,7 +45,7 @@ export async function buildOffenbach(dir, { offline = false, facades } = {}) {
   const read = readCity(data, proj);
   const { net, site, lone, bans } = buildCityNet(read, region.inside, town, data);
   const graph = cityOut(town, read, region, net, site, lone, bans);
-  const signs = await citySignStep(net, proj, console.log, defaultSignCache(), read.giveWay);
+  const signs = await citySignStep(net, proj, { giveWay: read.giveWay, offline });
   if (signs) graph.msigns = signs;
   graph.streetPoints = await cityStreetPoints({ data, region, town, proj }, osmCache, console.log, offline);
   fs.writeFileSync(path.join(dir, 'graph.json'), JSON.stringify(graph) + '\n');

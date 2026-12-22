@@ -5,6 +5,7 @@ import zlib from 'node:zlib';
 import { shopLabel, storeDirectory } from './city_shops.js';
 import { groundKind, partGeometry, shopKind } from './build_buildings.js';
 import { CITY, cityTown, defaultCache, loadGround, loadRegion, projector, rings } from './build_city.js';
+import { bulkArchives, cityRecord } from './city_sources.js';
 import { fetchBulk, gmlMembers, readMember, utmToLatLon, zipEntries } from './lod2_bulk.js';
 import { BUILDING_TILE, GROUND, ON_ROAD, encodeBuildingTile, tileOf } from '../js/core/tiles.js';
 
@@ -13,11 +14,7 @@ export const CITY_DIR = path.join(ROOT, 'public/towns', CITY.id, 'v' + CITY.vers
 const ROAD_GAP = 2.5;
 const HALF = { zone: 2.75, town: 3.0, main: 6.725, land: 3.5, ramp: 3.5, motorway: 7.5 };
 
-export const BULK = [
-  ['Kreisfreie Stadt Offenbach-am-Main', 'Offenbach_am_Main-LoD2'],
-  ['Landkreis Offenbach', 'Heusenstamm-LoD2'],
-  ['Landkreis Offenbach', 'Obertshausen-LoD2'],
-];
+export const BULK = bulkArchives(cityRecord(CITY.id));
 
 const r1 = (v) => Math.round(v * 10) / 10;
 
@@ -89,7 +86,7 @@ export function partRecord(g) {
   ];
 }
 
-export async function cityParts(files, toGame, keep, log = () => {}) {
+export async function cityParts(files, toGame, keep, log = () => {}, zone = 32) {
   const seen = new Set();
   const out = [];
   for (const file of files)
@@ -100,14 +97,14 @@ export async function cityParts(files, toGame, keep, log = () => {}) {
         for (const raw of readMember(member)) {
           if (seen.has(raw.gid)) continue;
           const first = raw.rings[0][0];
-          const ll = utmToLatLon(first[0], first[1]);
+          const ll = utmToLatLon(first[0], first[1], zone);
           if (!keep(toGame(ll.lat, ll.lon))) continue;
           seen.add(raw.gid);
           const part = {
             ...raw,
             rings: raw.rings.map((ring) =>
               ring.map(([e, nn, h]) => {
-                const q = utmToLatLon(e, nn);
+                const q = utmToLatLon(e, nn, zone);
                 return { lat: q.lat, lon: q.lon, h };
               }),
             ),
