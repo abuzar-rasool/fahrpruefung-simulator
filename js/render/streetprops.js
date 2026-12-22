@@ -8,15 +8,18 @@ import { roadIndex } from './carriageways.js';
 
 export const CLEAR = 0.6;
 export const INFO =
-  /^(sn:|parkhaus|kinder|wild|bumps|slip|park$|rw24|halt|works|railwarn|signals|danger|peds|bikewarn|walk|narrowR|dir|abd|exit|bake|zebra)/;
+  /^(sn:|hs:|parkhaus|kinder|wild|bumps|slip|park$|rw24|halt|works|railwarn|signals|danger|peds|bikewarn|walk|narrowR|dir|abd|exit|bake|zebra)/;
 export const MUST = /^(stop|yield|noentry|l\d+|z30|z30end|vb|vbend)$/;
 export const PIC_ONLY = /^(parkhaus|wild|bumps|slip|signals|danger|peds|bikewarn|walk|narrowR)$/;
 
 export const signBig = (type) => /^(ort|exit|ab|z30|vb|fstr|dir)/.test(type);
-export const signPlate = (type) => /^(zz|ow_|uml|sn:)/.test(type);
+export const signPlate = (type) => /^(zz|ow_|uml|sn:|hs:)/.test(type);
 export function plateRatio(type) {
   return /^zz1002:/.test(type) ? 0.75 : 0.48;
 }
+
+export const stopPlate = ({ name, lines = [] }) =>
+  'hs:' + name + (lines.length ? '|' + lines.slice(0, 5).join(' · ') : '');
 
 const STREETS = [
   'Lindenstraße',
@@ -556,9 +559,9 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
         sd > 0 ? 0 : 1,
         sd > 0 ? e.bus.s - e.trimA + 9 : core.len - (e.bus.s - e.trimA) + 9,
         false,
-        'halt',
+        e.bus.name ? ['halt', stopPlate(e.bus)] : 'halt',
         0.6,
-        2.4,
+        e.bus.name ? 2.1 : 2.4,
         3.6,
       );
     }

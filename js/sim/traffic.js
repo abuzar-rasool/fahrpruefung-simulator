@@ -7,6 +7,7 @@ import { gridAdd, gridNear, listGrid, listNear, makeGrid, mapGrids } from '../co
 import { SIM } from '../core/state.js';
 import { closureProps, closuresOf } from '../core/closures.js';
 import { loweredFree } from '../core/kerbs.js';
+import { canPullOut, carsPerKm, moreRiders, parkBus, riderPlace, roadPull, serveStops } from './local-traffic.js';
 
 export const TR = {
   parked: [],
@@ -24,7 +25,7 @@ export const TR = {
   pedT: 8,
   abGapE: 150,
   abGapW: 150,
-  parkBubble: { t: 0, edges: new Map() },
+  parkBubble: { t: 0, edges: new Map(), empty: new Set(), asked: 0 },
 };
 const CAR_COLORS = [0xd9d9d9, 0x2b2b2e, 0x8a8f96, 0xf2f2f2, 0x1f3a5f, 0x7a1f1f, 0x3d5a40, 0xb8b0a0, 0x4a4d52, 0x9aa7b5];
 
@@ -88,6 +89,10 @@ function preChoose(v, c) {
   v.ahead = (next && (next.appr || next.lead)) || null;
   v.aheadFor = c;
 }
+function wayPull(v, c) {
+  if (v.type === 'bike') return c.out.fstr ? 4 : c.out.zone ? 1 : 0.2;
+  return MAP.info.city ? roadPull(c.in, c.out) : c.out.zone && !c.in.zone ? 0.6 : 1;
+}
 function pickNext(v, e, idx, last) {
   const n = endNode(e, idx);
   if (v.type === 'bike' && !v.carLane) return n.bconnMap ? n.bconnMap[e.id] || null : null;
@@ -103,11 +108,12 @@ function pickNext(v, e, idx, last) {
         : pocket
           ? all.filter((c) => c.turn !== 'left')
           : all;
-  const list = ahead.length ? ahead : all;
+  const nearLane = v.type === 'bike' ? ahead.filter((c) => !c.far && !c.appr && !c.lead) : ahead;
+  const list = nearLane.length ? nearLane : ahead.length ? ahead : all;
   if (!list.length) return null;
   let tot = 0;
   const w = list.map((c) => {
-    const k = (c.turn === 'straight' && !c.far ? 3 : 1.5) * (c.out.zone && !c.in.zone ? 0.6 : 1);
+    const k = (c.turn === 'straight' && !c.far ? 3 : 1.5) * wayPull(v, c);
     tot += k;
     return k;
   });
@@ -679,7 +685,11 @@ export function mustWait(v, n, c, front, dt, room = true) {
     const tta = apD / Math.max(W.v, 1);
     if (
       apD > 7 &&
-      tta > (W.v > 15 ? 8.5 : 5.5) + (c.turn === 'left' ? 1.5 : 0) + (v.v < 2.5 ? 1.5 : 0) + (v.isGhost ? 2.5 : 0)
+      tta >
+        (W.v > 15 ? 8.5 : 5.5) +
+          (c.turn === 'left' ? 1.5 : 0) +
+          (v.v < 2.5 ? 1.5 : 0) +
+          (v.isGhost && v.waitT < 20 ? 2.5 : 0)
     )
       return false;
     if (apC.bike && apC.in === c.in && (apD - front) / Math.max(W.v, 1) > 5.5) return false;
@@ -845,7 +855,7 @@ export function stepVeh(v, dt) {
   if (!v.conn && v.type === 'car' && (e.narrow || e.bus || e.rail != null)) {
     const es = edgeS(v);
     if (e.narrow) stopGap = Math.min(stopGap, narrowGap(v, e));
-    if (e.bus && TR.bus && TR.bus.haz)
+    if (e.bus && TR.bus?.e === e && TR.bus.haz)
       v0 = Math.min(v0, Math.sqrt(5.8 + 3.6 * Math.max(0, Math.abs(es - e.bus.s) - 11)));
     if (e.rail != null) {
       const rc = railClosed();
@@ -984,22 +994,27 @@ export const RING = {
 export const BIG_RING = { ...RING, near: 300, far: 500, drop: 600, gone: 600 };
 const SLOT_NEAR = [];
 const ringOf = () => (MAP.info.big ? BIG_RING : RING);
-export const CARS_PER_KM = { main: 10, town: 7, zone: 2.5, land: 3 };
 const ringState = { edges: null, slots: [], t: 0 };
 const nearMark = (e, idx, s, es) => es != null && Math.abs(laneS(e, idx, es) - s) < 15;
+const SHORT_LANE = 24;
 function ringSlots() {
   if (ringState.edges === MAP.edgeList) return ringState.slots;
   const slots = [];
   for (const e of MAP.edgeList) {
-    const perKm = CARS_PER_KM[e.kind];
+    const perKm = carsPerKm(e);
     if (!perKm || e.noAI || e.narrow) continue;
     for (const idx of [0, 1]) {
       const lane = e.lane[idx];
+      if (MAP.info.city && lane && lane.len >= SHORT_LANE && lane.len < 60) {
+        const p = lane.at(lane.len / 2);
+        const share = (perKm * lane.len) / ringOf().step;
+        slots.push({ e, idx, s: lane.len / 2, x: p.x, z: p.z, perKm: share, draw: share * perKm });
+      }
       if (!lane || lane.len < 60) continue;
       for (let s = 30; s < lane.len - 25; s += ringOf().step) {
         if (nearMark(e, idx, s, e.zebra) || nearMark(e, idx, s, e.rail)) continue;
         const p = lane.at(s);
-        slots.push({ e, idx, s, x: p.x, z: p.z, perKm });
+        slots.push({ e, idx, s, x: p.x, z: p.z, perKm, draw: MAP.info.city ? perKm * perKm : perKm });
       }
     }
   }
@@ -1048,12 +1063,12 @@ function ringPlace(P, near, hidden) {
     if (d < near || d > ringOf().far || !slotOpen(q)) continue;
     if (hidden && d < sightRange(P, q.x, q.z)) continue;
     pool.push(q);
-    tot += q.perKm;
+    tot += q.draw;
   }
   for (let k = 0; k < 12 && pool.length; k++) {
     let r = RNG() * tot;
     let i = 0;
-    while (i < pool.length - 1 && r > pool[i].perKm) r -= pool[i++].perKm;
+    while (i < pool.length - 1 && r > pool[i].draw) r -= pool[i++].draw;
     const q = pool[i];
     if (slotTaken(q)) continue;
     const v = mkVeh('car');
@@ -1099,6 +1114,7 @@ export function parkSeed(e) {
   for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 16777619);
   return h >>> 0;
 }
+const busRoll = (e, asked) => mulberry32((parkSeed(e) ^ Math.imul(MAP.seed * 97 + asked, 2654435761)) >>> 0)();
 const parksAlong = (e) => e.sw && !e.bike && !e.dead;
 const hasFeatures = (e) => parksAlong(e) || !!e.narrow || !!(e.bay && e.bay.gap) || !!e.bus;
 function parkStep(P, dt) {
@@ -1111,15 +1127,19 @@ function parkStep(P, dt) {
     if (e.poly.project(P.x, P.z).dist > PARK_BUBBLE.drop) {
       for (const c of cars) gone.add(c);
       B.edges.delete(e);
+      B.empty.delete(e);
     }
   if (gone.size) TR.parked = TR.parked.filter((c) => !gone.has(c));
   if (TR.bus && gone.has(TR.bus)) TR.bus = null;
   const segs = mapGrids(MAP).segs;
+  const arrived = [];
   for (const i of gridNear(segs, P.x, P.z, PARK_BUBBLE.make)) {
     const e = segs.items[i].e;
     if (B.edges.has(e) || !hasFeatures(e) || e.poly.project(P.x, P.z).dist > PARK_BUBBLE.make) continue;
     B.edges.set(e, edgeFeatures(e, mulberry32(parkSeed(e))));
+    arrived.push(e);
   }
+  serveStops(TR, P, B, arrived, busRoll);
 }
 export function parkAround(P) {
   if (!MAP.info || !MAP.info.big || !TR.parkBubble || TR.player !== P) return;
@@ -1153,6 +1173,18 @@ function spawnInBubble(type) {
     return true;
   }
   return false;
+}
+function spawnRider(P) {
+  const free = (q) =>
+    hyp(q.x - P.x, q.z - P.z) >= BIG_RING.near && outOfSight(P, q.x, q.z) && laneClear(q.e, q.idx, q.s, 'bike', 30);
+  const q = riderPlace(MAP.edgeList, P, free);
+  if (!q) return false;
+  const v = mkVeh('bike');
+  Object.assign(v, { rider: true }, q.e.blane ? {} : { carLane: true, lo: -0.55 });
+  placeOnLane(v, q.e, q.idx, q.s);
+  v.v = v.vb;
+  TR.veh.push(v);
+  return true;
 }
 const spawnFar = (type) => (MAP.info.big ? spawnInBubble(type) : spawnAtPortal(type));
 function parkAlong(e, R) {
@@ -1282,33 +1314,7 @@ function edgeFeatures(e, R) {
         color: CAR_COLORS[Math.floor(R() * CAR_COLORS.length)],
       });
     }
-  if (e.bus) {
-    const p = e.poly.at(e.bus.s);
-    const d = e.bus.side * (e.hw + 1.55);
-    TR.bus = {
-      type: 'bus',
-      parked: true,
-      x: p.x - p.dz * d,
-      z: p.z + p.dx * d,
-      h: Math.atan2(p.dz, p.dx),
-      v: 0,
-      len: 11.5,
-      wid: 2.5,
-      ind: 0,
-      brake: false,
-      haz: false,
-      hazT: 0,
-      color: 0xe8c832,
-      e,
-      idx: e.bus.side > 0 ? 0 : 1,
-      st: 'stop',
-      t: 0,
-    };
-    const b = TR.bus;
-    b.s0 = b.s = laneS(e, b.idx, e.bus.s);
-    b.lo0 = b.lo = e.hw + 1.55 - (e.cs / 2 + e.lw / 2 + e.lw * ((e.nl ? Math.max(...e.nl) : 1) - 1));
-    TR.parked.push(b);
-  }
+  if (e.bus && !MAP.info.big) parkBus(TR, e);
   const parked = TR.parked.slice(from);
   if (MAP.info.city) for (const v of parked) v.heightEdge = e;
   return parked;
@@ -1370,7 +1376,7 @@ export function trafficInit(player) {
     }
   }
   TR.parked.push(...closureProps(MAP));
-  TR.parkBubble = { t: 0, edges: new Map() };
+  TR.parkBubble = { t: 0, edges: new Map(), empty: new Set(), asked: 0 };
   if (MAP.info.big && player) parkStep(player, 0);
   abInit();
   if (player) ringFill(player);
@@ -1396,7 +1402,10 @@ export function trafficStep(dt) {
     const cars = TR.veh.filter((v) => v.type === 'car').length;
     const bikes = TR.veh.length - cars;
     if (!TR.player && cars < Math.round(26 * TR.density)) spawnFar('car');
-    if (bikes < Math.round(5 * Math.min(1.4, TR.density))) spawnFar('bike');
+    const usual = Math.round(5 * Math.min(1.4, TR.density));
+    const riders = TR.veh.filter((v) => v.rider).length;
+    if (bikes - riders < usual) spawnFar('bike');
+    if (MAP.info.big && TR.player && riders < moreRiders(MAP.edgeList, TR.player)) spawnRider(TR.player);
   }
   pedStep(dt);
   abStep(dt);
@@ -1424,7 +1433,7 @@ function busStep(dt) {
     b.haz = tc < 26;
     b.hazT = b.haz ? b.hazT + dt : 0;
     b.ind = 0;
-    if (tc >= 26 && tc < 28) {
+    if (tc >= 26 && tc < 28 && canPullOut(b)) {
       b.st = 'out';
       b.t = 0;
     }
@@ -1438,7 +1447,7 @@ function busStep(dt) {
       const d = b.s - ws;
       if (d > -9 && d < 16 + W.v * 2.5 && W.v > 0.8) clear = false;
     };
-    for (const W of TR.veh) if (W.e === e && W.idx === b.idx && !W.conn && W.type === 'car') chk(W, W.s);
+    for (const W of TR.veh) if (W.e === e && W.idx === b.idx && !W.conn && (W.type === 'car' || e.bike)) chk(W, W.s);
     if (P && P.e === e && !P.jx && P.dir === b.idx) chk(P, laneS(e, b.idx, P.es));
     if (clear) b.st = 'go';
     else if (b.t > 10) b.st = 'stop';

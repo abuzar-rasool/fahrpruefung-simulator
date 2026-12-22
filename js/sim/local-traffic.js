@@ -1,0 +1,133 @@
+import { RNG, clamp, hyp } from '../core/util.js';
+import { gridAdd, gridNear, makeGrid } from '../core/grid.js';
+
+export const BUS_SERVICE = { near: 120, fresh: 200, jump: 60, runway: 40, ridesPerBus: 8, least: 0.25, most: 0.7 };
+export const RIDERS = { perKm: 4, most: 5, reach: 500 };
+export const CARS_PER_KM = { main: 10, town: 7, zone: 2.5, land: 3 };
+const DAY_CARS_PER_KM = 1400;
+
+export function carsPerKm(e) {
+  const usual = CARS_PER_KM[e.kind];
+  if (!usual || !e.perDay) return usual;
+  return clamp(e.perDay / DAY_CARS_PER_KM, CARS_PER_KM.zone, 16);
+}
+
+export const roadPull = (from, to) => clamp(Math.sqrt((carsPerKm(to) || 3) / (carsPerKm(from) || 3)), 0.35, 2);
+
+export function parkBus(TR, e) {
+  const { s, side } = e.bus;
+  const p = e.poly.at(s);
+  const d = side * (e.hw + 1.55);
+  const start = side > 0 ? s - e.trimA : e.len - e.trimB - s;
+  const lanes = e.nl ? Math.max(...e.nl) : 1;
+  const lo = e.hw + 1.55 - (e.cs / 2 + e.lw / 2 + e.lw * (lanes - 1));
+  const bus = {
+    type: 'bus',
+    parked: true,
+    x: p.x - p.dz * d,
+    z: p.z + p.dx * d,
+    h: Math.atan2(p.dz * side, p.dx * side),
+    v: 0,
+    len: 11.5,
+    wid: 2.5,
+    ind: 0,
+    brake: false,
+    haz: false,
+    hazT: 0,
+    color: 0xe8c832,
+    e,
+    idx: side > 0 ? 0 : 1,
+    st: 'stop',
+    t: 0,
+    s0: start,
+    s: start,
+    lo0: lo,
+    lo,
+  };
+  TR.bus = bus;
+  TR.parked.push(bus);
+  return bus;
+}
+
+export const canPullOut = (bus) => bus.e.lane[bus.idx].len - bus.s0 >= BUS_SERVICE.runway;
+
+function stopSeenFrom(P, e) {
+  const q = e.poly.at(e.bus.s);
+  const dx = q.x - P.x;
+  const dz = q.z - P.z;
+  return { distance: hyp(dx, dz), ahead: dx * Math.cos(P.h) + dz * Math.sin(P.h) > -1 };
+}
+
+const busChance = ({ perHour }) =>
+  perHour ? clamp(perHour / BUS_SERVICE.ridesPerBus, BUS_SERVICE.least, BUS_SERVICE.most) : 1;
+
+export function serveStops(TR, P, bubble, arrived, roll) {
+  const { edges: streets, empty, from } = bubble;
+  const jumped = !from || hyp(P.x - from.x, P.z - from.z) > BUS_SERVICE.jump;
+  bubble.from = { x: P.x, z: P.z };
+  const held = TR.bus && stopSeenFrom(P, TR.bus.e);
+  if (held && (held.ahead || held.distance < BUS_SERVICE.near)) return;
+  let next = null;
+  for (const e of streets.keys()) {
+    if (!e.bus || e === TR.bus?.e || empty.has(e)) continue;
+    const at = stopSeenFrom(P, e);
+    if (!at.ahead || (!jumped && !arrived.includes(e) && at.distance < BUS_SERVICE.fresh)) continue;
+    if (!next || at.distance < next.distance) next = { e, distance: at.distance };
+  }
+  if (!next) return;
+  if (roll(next.e, bubble.asked++) >= busChance(next.e.bus)) {
+    empty.add(next.e);
+    return;
+  }
+  if (TR.bus) {
+    const old = TR.bus;
+    TR.parked = TR.parked.filter((c) => c !== old);
+    streets.set(
+      old.e,
+      streets.get(old.e).filter((c) => c !== old),
+    );
+  }
+  const bus = parkBus(TR, next.e);
+  bus.heightEdge = next.e;
+  streets.get(next.e).push(bus);
+}
+
+const riderState = { edges: null, grid: null };
+
+function riderPlaces(edges) {
+  if (riderState.edges === edges) return riderState.grid;
+  const grid = makeGrid();
+  for (const e of edges) {
+    if (!e.riders || e.noAI || e.narrow) continue;
+    for (const [idx, lane] of e.lane.entries()) {
+      if (!lane || lane.len < 30) continue;
+      const n = Math.max(1, Math.round(lane.len / 40));
+      for (let k = 0; k < n; k++) {
+        const s = ((k + 0.5) * lane.len) / n;
+        const p = lane.at(s);
+        gridAdd(grid, { e, idx, s, x: p.x, z: p.z, km: (e.riders * lane.len) / n / 1000 }, p.x, p.z);
+      }
+    }
+  }
+  Object.assign(riderState, { edges, grid });
+  return grid;
+}
+
+function ridersNear(edges, P) {
+  const grid = riderPlaces(edges);
+  return gridNear(grid, P.x, P.z, RIDERS.reach)
+    .map((i) => grid.items[i])
+    .filter((q) => hyp(q.x - P.x, q.z - P.z) < RIDERS.reach);
+}
+
+export function moreRiders(edges, P) {
+  const km = ridersNear(edges, P).reduce((sum, q) => sum + q.km, 0);
+  return Math.min(RIDERS.most, Math.round(km * RIDERS.perKm));
+}
+
+export function riderPlace(edges, P, free) {
+  const pool = ridersNear(edges, P).filter(free);
+  const total = pool.reduce((sum, q) => sum + q.km, 0);
+  let r = RNG() * total;
+  return pool.find((q) => (r -= q.km) < 0) || null;
+}

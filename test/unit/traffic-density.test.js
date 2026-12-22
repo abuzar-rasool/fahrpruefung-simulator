@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { MAP } from '../../js/core/map.js';
 import { hyp } from '../../js/core/util.js';
 import {
-  CARS_PER_KM,
   RING,
   TR,
   mkVeh,
@@ -16,6 +15,7 @@ import {
   trafficStep,
 } from '../../js/sim/traffic.js';
 import { P, playerReset } from '../../js/sim/player.js';
+import { CARS_PER_KM } from '../../js/sim/local-traffic.js';
 import { exInit } from '../../js/sim/examiner.js';
 import { releaseRoads, siteInfo, startCornerTask } from '../../js/sim/basictasks.js';
 import { carAtStart, town } from '../helpers/game.js';
