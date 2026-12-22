@@ -56,7 +56,7 @@ import { driveAt, driveDepth, drivesAhead, onYard } from '../core/kerbs.js';
 export const OBST = [];
 export const EX = { onSay: null, onFault: null, onFinish: null };
 
-export const EXAM_MAX_S = EXAM.short.max;
+export const EXAM_MAX_S = EXAM.max;
 export const emergencyStopCommanded = () => !!EX.task && EX.task.type === 'gb' && EX.task.st === 2;
 
 export function exInit(mode, P) {

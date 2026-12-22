@@ -54,8 +54,6 @@ export const CITY = {
     { name: 'Tempelsee', x: 1923, z: 2361 },
     { name: 'Rosenhöhe', x: -314, z: 3189 },
   ],
-  areaReach: 3600,
-  areaRoom: 600,
   examReach: 4500,
   graphs: {},
   facts: {},
@@ -86,7 +84,6 @@ export const MAP = {
   parks: [],
   route: [],
   info: {},
-  fullExam: false,
   drives: [],
 };
 export const START = { edge: null, s: 0 };
@@ -703,26 +700,15 @@ function firstLight(M, inc, startP) {
 function cityPlan(M, inc, startP, seed, attempt) {
   const light = firstLight(M, inc, startP);
   if (!light) return null;
-  const V = mulberry32((seed * 69621 + (attempt || 0) * 7883 + 311) | 0);
-  const n = M.nodes[light.node];
   const turns = Object.keys(CITY.turns).filter((t) => light.out[t]);
   const total = turns.reduce((s, t) => s + CITY.turns[t], 0);
   let r = ((((seed * 0.6180339887 + 0.31) % 1) + 1) % 1) * total;
   const turn = turns.find((t) => (r -= CITY.turns[t]) < 0) || turns[turns.length - 1];
-  const sideOf = (x, z) => {
-    const L = hyp(x - n.x, z - n.z) || 1;
-    const d = { x: (x - n.x) / L, z: (z - n.z) / L };
-    return turns.slice().sort((a, b) => dotOf(light.out[b].d, d) - dotOf(light.out[a].d, d))[0];
-  };
-  const near = CITY.areas.filter((a) => hyp(a.x - startP.x, a.z - startP.z) < CITY.areaReach);
-  const side = near.filter((a) => sideOf(a.x, a.z) === turn);
-  const list = side.length ? side : near;
-  const { name, x, z } = list[Math.floor(V() * list.length)];
   return {
     light: light.node,
     out: Object.fromEntries(Object.entries(light.out).map(([t, o]) => [t, { id: o.id, i: o.i }])),
     turn,
-    area: { name, x, z },
+    area: CITY.areas[(seed + (attempt || 0)) % CITY.areas.length],
   };
 }
 function incidenceOf(M) {
@@ -1499,7 +1485,7 @@ export function buildMap() {
     (styleChoice() || 'auto') +
     '|' +
     (town ? town.id : '') +
-    (M.city ? (M.cityOnly ? '|city' : '|cityab') + (M.fullExam ? '|full' : '') : '');
+    (M.city ? (M.cityOnly ? '|city' : '|cityab') : '');
   if (M.built && M.builtKey === styleKey) return M;
   for (let at = 0; at < 30; at++) {
     if (generateMap(M.seed, at) && buildGraph() && roadsAbove(M) && planRoute(M.seed + at * 1000003)) {
@@ -2044,7 +2030,6 @@ export function pickBasicTasks(R, sites) {
 
 function examRoads(M, startAt, withAutobahn) {
   const chain = new Set(withAutobahn ? CW.chain : []);
-  const area = M.role.plan.area;
   const autobahnEnds = withAutobahn ? [M.nodes[M.role.abExit], M.nodes[M.role.abEntry]] : [];
   return Uint8Array.from(M.edgeList, (e) => {
     if (e.private || e.cut || chain.has(e.id) || e.kind === 'motorway' || (e.kind === 'ramp' && !withAutobahn))
@@ -2052,7 +2037,6 @@ function examRoads(M, startAt, withAutobahn) {
     const p = e.poly.at(e.len / 2);
     const from = (q) => hyp(p.x - q.x, p.z - q.z);
     if (from(startAt) < CITY.examReach) return 1;
-    if (from(area) < CITY.picks + CITY.areaRoom) return 1;
     return autobahnEnds.some((n) => from(n) < CITY.region) ? 1 : 0;
   });
 }
@@ -2102,7 +2086,8 @@ function cityExam(M, seed) {
         ...new Set(trip.tags),
         ...(nodeTypes.has('light') ? ['lights'] : []),
         ...(nodeTypes.has('roundabout') ? ['roundabout'] : []),
-        trip.fast.ab ? 'autobahn' : 'landstrasse',
+        'landstrasse',
+        ...(trip.fast.ab ? ['autobahn'] : []),
         ...(trip.turn ? ['turn'] : []),
         'gb',
         trip.park ? 'park' : 'rev',
@@ -2116,7 +2101,6 @@ function openExam(M, seed) {
   const trip = planExam(M, seed, {
     usable: new Uint8Array(M.edgeList.length).fill(1),
     start: START.edge,
-    area: M.edges[START.edge].poly.at(START.s),
     sites: cornerSites(M),
     open: { parking: parking?.bay?.gap ? [[M.edgeList.indexOf(parking) * 2 + (parking.bay.side > 0 ? 0 : 1)]] : [] },
   });

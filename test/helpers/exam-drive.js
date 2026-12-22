@@ -15,7 +15,7 @@ const TASK_RESULT = {
 };
 
 export function closeCity() {
-  Object.assign(MAP, { city: false, cityOnly: false, fullExam: false, town: undefined, built: false });
+  Object.assign(MAP, { city: false, cityOnly: false, town: undefined, built: false });
 }
 
 export function driveExam(seed, { route = 'exam', each = () => {} } = {}) {

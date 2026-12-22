@@ -25,7 +25,7 @@ export function useTown(id, seed = 1) {
   const read = (name) => JSON.parse(fs.readFileSync(path.join(TOWNS, id, 'v1', name), 'utf8'));
   const graph = read('graph.json');
   setCityGraph(graph, readFacts(read('facts.json'), graph));
-  Object.assign(MAP, { town: id, city: true, cityOnly: true, fullExam: false, built: false, seed });
+  Object.assign(MAP, { town: id, city: true, cityOnly: true, built: false, seed });
   setRng(mulberry32(seed * 7919));
   buildPieceMap(seed);
 }

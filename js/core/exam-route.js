@@ -4,26 +4,14 @@ import { ringsOf } from './roundabouts.js';
 import { hyp, ms, mulberry32 } from './util.js';
 
 export const EXAM = {
-  short: {
-    max: 20 * 60,
-    latest: 16 * 60,
-    target: [13.75 * 60, 15.75 * 60],
-    shortest: 13 * 60,
-    fastBy: 11.5 * 60,
-    sights: 4,
-  },
-  full: {
-    max: 55 * 60,
-    latest: 48 * 60,
-    target: [38 * 60, 44 * 60],
-    shortest: 30 * 60,
-    fastBy: 36 * 60,
-    sights: 16,
-    autobahn: true,
-  },
+  max: 30 * 60,
+  latest: 26 * 60,
+  shortest: 19 * 60,
+  country: { target: [20.5 * 60, 25 * 60], fastBy: 18.5 * 60, sights: 6, town: 1950 },
+  autobahn: { target: [23.5 * 60, 25.5 * 60], fastBy: 20 * 60, sights: 2, town: 900, straightThere: true },
+  autobahnShare: 0.4,
   fast: { limit: 70, enough: 55, plenty: 130 },
   zone: 400,
-  town: 1950,
   gbLength: 110,
   areaReach: 500,
   tries: 40,
@@ -31,7 +19,6 @@ export const EXAM = {
   turnShare: 0.65,
   revShare: 0.45,
 };
-export const examBudget = (M) => (M.fullExam ? EXAM.full : EXAM.short);
 export const TASK_S = { gb: 15, turn: 45, rev: 45, last: 45 };
 const PACE = 0.93;
 const TOP_KMH = 110;
@@ -145,9 +132,10 @@ export function planSeconds(M, e, metres, plan, abSecs) {
   return secs;
 }
 
+export const isCountryRoad = (e) => e.kind === 'land' && e.limit >= EXAM.fast.limit;
 function fastRuns(net, usable) {
   const { edges, out } = net;
-  const isFast = (k) => usable[k >> 1] && edges[k >> 1].kind === 'land' && edges[k >> 1].limit >= EXAM.fast.limit;
+  const isFast = (k) => usable[k >> 1] && isCountryRoad(edges[k >> 1]);
   const runs = [];
   for (let k = 0; k < out.length; k++) {
     if (!isFast(k) || blocked(edges[k >> 1])) continue;
@@ -179,7 +167,7 @@ export const quietStraight = (e) =>
   e.core.len >= EXAM.gbLength &&
   straightness(e) > 0.97;
 
-function sights(net, usable, area, rings) {
+function sights(net, usable, rings) {
   const { edges, out } = net;
   const lists = {};
   const add = (tag, ...states) => (lists[tag] ??= []).push(states);
@@ -188,8 +176,6 @@ function sights(net, usable, area, rings) {
     const i = k & 1;
     if (!usable[k >> 1] || blocked(e) || !out[k].length) continue;
     const n = endOf(e, i);
-    const middle = e.poly.at(e.len / 2);
-    if (hyp(middle.x - area.x, middle.z - area.z) < EXAM.areaReach) add('district', k);
     if (n.stop.includes(e.id)) add('stop', k);
     if (e.kind === 'zone' && e.oneway && i === 0 && !e.dbl) add('oneway', k);
     if (e.zebra != null) add('zebra', k);
@@ -207,6 +193,17 @@ function sights(net, usable, area, rings) {
     }
   }
   return Object.entries(lists).map(([tag, places]) => ({ tag, places }));
+}
+
+function streetsAround({ edges, out }, usable, { x, z }) {
+  const places = [];
+  for (let k = 0; k < out.length; k++) {
+    const e = edges[k >> 1];
+    if (!usable[k >> 1] || blocked(e) || !out[k].length) continue;
+    const middle = e.poly.at(e.len / 2);
+    if (hyp(middle.x - x, middle.z - z) < EXAM.areaReach) places.push([k]);
+  }
+  return places;
 }
 
 const shuffled = (R, list) => {
@@ -268,16 +265,13 @@ class Trip {
 const TASK_HOP_S = 50;
 const ROAM = { from: 45, to: 200, early: 2, sights: 7, tries: 15 };
 
-export function planExam(M, seed, { usable, start, first = null, area, sites, autobahn = null, open = null }) {
-  const budget = examBudget(M);
+export function planExam(M, seed, { usable, start, first = null, area = null, sites, autobahn = null, open = null }) {
   const net = roadNet(M);
   const { edges, state } = net;
   const R = mulberry32((seed * 31337 + 7) | 0);
   const loop = open && loopRoads(net);
   const inside = (...states) => !loop || states.every((k) => loop[k]);
-  const runs = (budget.autobahn && autobahn ? [autobahn(state)] : fastRuns(net, usable)).filter((run) =>
-    inside(run.start, run.end),
-  );
+  const countryRuns = fastRuns(net, usable).filter((run) => inside(run.start, run.end));
   const quiet = edges
     .flatMap((e, k) => (usable[k] && quietStraight(e) ? [[k * 2], [k * 2 + 1]] : []))
     .filter(([k]) => inside(k));
@@ -285,25 +279,27 @@ export function planExam(M, seed, { usable, start, first = null, area, sites, au
     .filter((q) => [q.A, q.B, q.S].every((id) => usable[net.state(id, 0) >> 1]))
     .map((q) => [state(q.A, q.ai), q])
     .filter(([k]) => inside(k, k ^ 1));
-  const things = sights(net, usable, area, open && ringsOf(M))
+  const things = sights(net, usable, open && ringsOf(M))
     .map(({ tag, places }) => ({ tag, places: places.filter((states) => inside(...states)) }))
     .filter(({ places }) => places.length);
+  const district = area && { tag: 'district', places: streetsAround(net, usable, area) };
   const from = state(start, 0);
   const metresOf = (steps, counts) =>
     steps.reduce((sum, st) => sum + (counts(M.edges[st.out]) ? M.edges[st.out].len : 0), 0);
 
-  const draft = () => {
+  const draft = (budget, runs, district = null) => {
     const wander = Float64Array.from(edges, () => 0.75 + 0.6 * R());
     const trip = new Trip(net, usable, wander, from, loop);
     const target = budget.target[0] + (budget.target[1] - budget.target[0]) * R();
     const fastFirst = R() < 0.5;
     const wanted = R() < EXAM.revShare ? 'rev' : 'last';
     const waiting = shuffled(R, things).slice(0, open ? ROAM.sights : budget.sights);
+    const districtFirst = R() < 0.5;
     const toDo = shuffled(R, R() < EXAM.turnShare ? ['gb', 'turn'] : ['gb']).filter(
       (task) => !open || (task === 'gb' ? quiet : corners).length,
     );
     const ending = open ? openEnding(wanted, toDo) : wanted;
-    if (!open) {
+    if (first != null && !budget.straightThere) {
       if (trip.look().dist[first] === Infinity) return null;
       trip.go('town', first);
     }
@@ -353,15 +349,15 @@ export function planExam(M, seed, { usable, start, first = null, area, sites, au
       }
       return true;
     };
-    const goSight = (room, ahead) => {
-      const { tag, places } = waiting.shift();
+    const goSight = ({ tag, places }, room, ahead) => {
       const place = closest(places, room, ahead);
-      if (!place) return;
+      if (!place) return false;
       const [k, next] = place;
       const link = next == null ? null : net.out[k].find((q) => q.to === next);
       if (link) trip.go('sight', k, {}, [stepOf(link)], next, link.secs);
       else trip.go('sight', k);
       trip.tags.push(tag);
+      return true;
     };
     const roam = () => {
       const { secs } = trip.look();
@@ -381,17 +377,19 @@ export function planExam(M, seed, { usable, start, first = null, area, sites, au
 
     const early = open && !run ? Math.max(0, waiting.length - ROAM.early) : Math.ceil(waiting.length / 2);
     if (run) {
+      if (district && districtFirst && !goSight(district, beforeRun(), toRun)) return null;
       if (!fastFirst) while (toDo.length) if (!goTask(beforeRun(), toRun)) return null;
-      while (waiting.length > early) goSight(beforeRun(), toRun);
+      while (waiting.length > early) goSight(waiting.shift(), beforeRun(), toRun);
       trip.go('fast', run.start, {}, run.steps, run.end, run.secs - (run.ab ? 0 : roadSeconds(edges[run.start >> 1])));
       trip.fast = run;
-    } else while (waiting.length > early) goSight(beforeEnd(), toEnd);
+      if (district && !districtFirst && !goSight(district, beforeEnd() - taskSeconds(), toEnd)) return null;
+    } else while (waiting.length > early) goSight(waiting.shift(), beforeEnd(), toEnd);
     while (toDo.length)
       if (!goTask(beforeEnd(), toEnd)) {
         if (!open) return null;
         toDo.shift();
       }
-    while (waiting.length) goSight(beforeEnd(), toEnd);
+    while (waiting.length) goSight(waiting.shift(), beforeEnd(), toEnd);
     if (open) while (roam());
     if (!ending) return finished(trip);
 
@@ -406,7 +404,7 @@ export function planExam(M, seed, { usable, start, first = null, area, sites, au
           ? open.parking
           : quiet.filter(([k]) => k >> 1 !== trip.gb && !taken.includes(edges[k >> 1].id));
     const near = ends
-      .filter(([k]) => k !== tree.from && tree.secs[k] <= budget.latest - trip.secs - TASK_S[ending])
+      .filter(([k]) => k !== tree.from && tree.secs[k] <= EXAM.latest - trip.secs - TASK_S[ending])
       .map((p) => [Math.abs(tree.secs[p[0]] - wish), p])
       .sort((a, b) => a[0] - b[0])
       .filter(([, p], at, all) => all.findIndex(([, q]) => q[0] >> 1 === p[0] >> 1) === at)
@@ -437,23 +435,40 @@ export function planExam(M, seed, { usable, start, first = null, area, sites, au
     return possible.includes(wanted) ? wanted : possible[0];
   };
 
-  let best = null;
-  for (let at = 1; at <= (open ? ROAM.tries : EXAM.tries); at++) {
-    const trip = draft();
-    if (!trip || trip.secs > budget.latest) continue;
-    if (open) {
-      trip.drafts = at;
-      const round = trip.steps.some((st) => ringsOf(M).has(M.edges[st.out]));
-      trip.worth =
-        trip.steps.filter((st) => st.task).length * 1000 + Math.min(trip.secs, budget.shortest) + (round ? 400 : 0);
-      if (trip.worth > (best?.worth || 0)) best = trip;
-      continue;
+  const countrySeconds = (trip) =>
+    trip.steps.reduce((sum, st) => {
+      const e = M.edges[st.out];
+      return sum + (isCountryRoad(e) ? roadSeconds(e) : 0);
+    }, 0);
+  const complete = (trip, budget) =>
+    trip.secs >= EXAM.shortest &&
+    trip.secs <= EXAM.latest &&
+    countrySeconds(trip) >= EXAM.fast.enough &&
+    metresOf(trip.steps, (e) => e.kind === 'zone') >= EXAM.zone &&
+    metresOf(trip.steps, (e) => e.limit === 50) >= budget.town;
+  const firstComplete = (budget, runs, district) => {
+    for (let at = 1; at <= EXAM.tries; at++) {
+      const trip = draft(budget, runs, district);
+      if (trip && complete(trip, budget)) return Object.assign(trip, { drafts: at });
     }
-    if (trip.secs < budget.shortest) continue;
-    if (metresOf(trip.steps, (e) => e.kind === 'zone') < EXAM.zone) continue;
-    if (metresOf(trip.steps, (e) => e.limit === 50) < EXAM.town) continue;
-    trip.drafts = at;
-    return trip;
-  }
-  return best;
+    return null;
+  };
+  const bestRoaming = () => {
+    let best = null;
+    for (let at = 1; at <= ROAM.tries; at++) {
+      const trip = draft(EXAM.country, countryRuns);
+      if (!trip || trip.secs > EXAM.latest) continue;
+      const round = trip.steps.some((st) => ringsOf(M).has(M.edges[st.out]));
+      const worth =
+        trip.steps.filter((st) => st.task).length * 1000 + Math.min(trip.secs, EXAM.shortest) + (round ? 400 : 0);
+      if (worth > (best?.worth || 0)) best = Object.assign(trip, { drafts: at, worth });
+    }
+    return best;
+  };
+  if (open) return bestRoaming();
+  return (
+    (autobahn && R() < EXAM.autobahnShare && firstComplete(EXAM.autobahn, [autobahn(state)])) ||
+    firstComplete(EXAM.country, countryRuns, district) ||
+    firstComplete(EXAM.country, countryRuns)
+  );
 }
