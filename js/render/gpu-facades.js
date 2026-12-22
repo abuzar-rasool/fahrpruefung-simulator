@@ -50,7 +50,7 @@ function plasterOrBrick(walls, along, finish) {
   const calm = texture(walls, at).level(4.5).g;
   const grain = stone.g.div(calm).clamp(0.72, 1.24).mul(0.6).add(0.4);
   const plain = finish.lessThan(0.5).select(vec3(grain), vec3(1));
-  return bricks.select(stone.div(vec3(0.2, 0.075, 0.056)), plain);
+  return bricks.select(mix(vec3(1), stone.div(vec3(0.24, 0.075, 0.056)), 0.72), plain);
 }
 
 export function masonry(m, table, photos, environment, reach) {
@@ -107,18 +107,18 @@ export function masonry(m, table, photos, environment, reach) {
     reference('value', 'float', environment.envOn),
   );
   const grazing = abs(dot(out, eye)).oneMinus();
-  const mirror = grazing.pow(3).mul(0.62).add(0.1);
-  const street = reflection(reflect(eye.negate(), out));
+  const mirror = grazing.pow(3).mul(0.6).add(0.17);
+  const street = reflection(reflect(eye.negate(), out), view.w);
   const pane = mix(inside.mul(0.72), street, mirror).mul(daylight);
   const evening = view.w;
   const hue = fract(evening.mul(57.3).add(seed.mul(9.1)));
-  const warm = mix(vec3(1, 0.6, 0.29), vec3(1, 0.84, 0.62), hue);
+  const warm = mix(vec3(1, 0.55, 0.23), vec3(1, 0.8, 0.55), hue);
   const lamp = mix(warm, vec3(0.24, 0.33, 0.54), step(0.93, hue));
   const lit = step(evening, uniform(environment.envWinOn.value).x).mul(reference('value', 'float', environment.envOn));
   const glow = lamp
     .mul(lit)
     .mul(interior.a)
-    .mul(fract(hue.mul(7.7)).mul(0.75).add(0.35));
+    .mul(fract(hue.mul(7.7)).mul(0.6).add(0.26));
   m.colorNode = vec4(wall.mul(mask.oneMinus()), 1);
   m.emissiveNode = pane
     .add(glow)

@@ -1,6 +1,6 @@
 export const FACADE_CODE = `
 mat4 facade(vec2 at, vec2 span, vec3 eye, vec4 window, vec4 trim, vec4 relief, vec4 room, vec4 build, vec3 paint, float height, float along) {
-  vec2 cell = floor(at);
+  vec2 cell = vec2(floor(at.x), max(floor(at.y), 0.0));
   vec2 p = vec2(at.x - cell.x - 0.5, at.y - cell.y);
   float seed = build.y;
   float flags = floor(build.x / 64.0);
@@ -13,7 +13,7 @@ mat4 facade(vec2 at, vec2 span, vec3 eye, vec4 window, vec4 trim, vec4 relief, v
   float under = 1.0 - step(floors, cell.y);
   float middle = 1.0 - step(0.6, abs(cell.x + 0.5 - build.z * 0.5));
   float roofed = (1.0 - under) * attic * middle * (1.0 - step(floors + 1.0, cell.y));
-  float present = step(0.0, cell.y) * max(under, roofed) * step(room.w, column) * step(0.001, window.x) * step(0.5, build.z);
+  float present = max(under, roofed) * step(room.w, column) * step(0.001, window.x) * step(0.5, build.z);
   float narrow = step(column, 0.34) * step(0.001, relief.y) * step(1.5, build.z);
   float hw = window.x * mix(1.0, 1.0 - relief.y, narrow) * mix(1.0, 0.72, roofed);
   float low = window.y;
@@ -29,7 +29,7 @@ mat4 facade(vec2 at, vec2 span, vec3 eye, vec4 window, vec4 trim, vec4 relief, v
   vec3 wall = paint;
   float seams = facadeIs(relief.z, 1.0);
   float course = fract(at.y * 7.0);
-  wall *= 1.0 - 0.3 * seams * present * facadeBox(course, 0.0, 0.1, span.y * 7.0);
+  wall *= 1.0 - 0.3 * seams * step(0.0, at.y) * facadeBox(course, 0.0, 0.1, span.y * 7.0);
   float plate = facadeIs(relief.z, 3.0) * step(0.0, at.y);
   float edge = facadeBox(abs(p.x), 0.492, 0.51, span.x) + facadeBox(p.y, -0.01, 0.012, span.y) + facadeBox(p.y, 0.988, 1.01, span.y);
   wall *= 1.0 - 0.45 * plate * min(edge, 1.0);
@@ -53,9 +53,9 @@ mat4 facade(vec2 at, vec2 span, vec3 eye, vec4 window, vec4 trim, vec4 relief, v
   float splash = 1.0 - smoothstep(0.3, 1.7, height);
   wall *= 1.0 - 0.12 * splash;
   float footing = mix(0.46, 0.86, max(seams, stone));
-  float plinth = facadeBox(height, -2.0, footing, wy) * step(-1.5, cell.y) * (1.0 - step(0.5, cell.y));
+  float plinth = facadeBox(height, -2.0, footing, wy) * (1.0 - step(0.5, cell.y));
   float solid = step(2.5, room.x);
-  vec3 base = mix(paint * 0.38 + vec3(0.035, 0.035, 0.033), sandstone * 0.9, max(seams, stone) * step(0.45, seed));
+  vec3 base = mix(paint * 0.4 + vec3(0.03, 0.03, 0.028), min(sandstone * 0.85, paint * 0.7), max(seams, stone) * step(0.45, seed));
   float opened = facadeBox(p.x, 0.0 - hw, hw, span.x) * present * step(low, 0.05);
   wall = mix(wall, base, plinth * (1.0 - opened));
   wall += 0.05 * facadeBox(height, footing - 0.05, footing, wy) * (1.0 - opened) * (1.0 - step(1.0, at.y));
@@ -140,8 +140,9 @@ mat4 facade(vec2 at, vec2 span, vec3 eye, vec4 window, vec4 trim, vec4 relief, v
 
   vec2 view = vec2(q.x / (2.0 * hw + 0.0001), (q.y - low) / (top - low + 0.0001));
   view = vec2(0.5 + (view.x - slope.x * 0.06) * 0.8, 0.06 + (view.y - slope.y * 0.04) * 0.86);
-  float covered = max(hole, max(surround, max(leaves * relief.x * present, plinth)));
-  float evening = facadeHash(cell * vec2(2.3, 5.9) + floor(seed * 331.0) * 0.71);
+  float dressed = max(ledge * step(1.5, floors), max(hem, hood * step(lintel, p.y) * step(p.y, lintel + 0.05)));
+  float covered = max(max(hole, dressed), max(surround, max(leaves * relief.x * present, plinth)));
+  float evening = 1.0 - (1.0 - facadeHash(cell * vec2(2.3, 5.9) + floor(seed * 331.0) * 0.71)) * (1.0 - 0.45 * work);
   float glow = mix(0.8 * fold, 0.35 + 0.65 * view.y, step(2.5, kind)) * shade;
   return mat4(vec4(surface, glass), vec4(inside, glow), vec4(clamp(view, vec2(0.03, 0.03), vec2(0.97, 0.97)), kind, evening), vec4(covered, seams, stone, far));
 }
@@ -149,10 +150,10 @@ float facadeBox(float x, float a, float b, float w) {
   float r = max(w, 0.0002) * 0.5;
   return clamp((min(x + r, b) - max(x - r, a)) / (2.0 * r), 0.0, 1.0);
 }
-vec3 facadeReflection(vec3 ray) {
+vec3 facadeReflection(vec3 ray, float tilt) {
   float turn = ray.x / (abs(ray.x) + abs(ray.z) + 0.001) * 9.0 + step(0.0, ray.z) * 40.0;
   float roofline = 0.13 + 0.17 * facadeHash(vec2(floor(turn), 3.0));
-  float open = smoothstep(roofline - 0.02, roofline + 0.02, ray.y);
+  float open = smoothstep(roofline - 0.02, roofline + 0.02, ray.y + (tilt - 0.5) * 0.22);
   vec3 sky = mix(vec3(0.62, 0.7, 0.78), vec3(0.27, 0.41, 0.6), smoothstep(0.1, 0.75, ray.y));
   vec3 houses = mix(vec3(0.1, 0.105, 0.11), vec3(0.21, 0.195, 0.17), facadeHash(vec2(floor(turn), 8.0)));
   return mix(houses, sky, open);

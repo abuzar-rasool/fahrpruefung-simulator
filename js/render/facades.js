@@ -13,27 +13,27 @@ const wood = 2;
 
 export const FACADES = {
   blank: row([0, 0.3, 0.7, 0], [0, 1, 0, white], [0, 0, none, plaster], [home, 0, 0, 0]),
-  period: row([0.185, 0.25, 0.79, 0.2], [0.05, 2, 0.15, white], [0, 0, historic, plaster], [home, 0.08, 1, 0]),
-  periodBase: row([0.185, 0.25, 0.77, 0.24], [0.02, 2, 0.15, white], [0, 0, joints, plaster], [home, 0.22, 0, 0]),
-  periodStone: row([0.19, 0.25, 0.8, 0.22], [0.06, 2, 0.16, wood], [0, 0, historic, plaster], [home, 0.05, 1, 0]),
+  period: row([0.2, 0.25, 0.79, 0.2], [0.05, 2, 0.15, white], [0, 0, historic, plaster], [home, 0.08, 1, 0]),
+  periodBase: row([0.2, 0.25, 0.77, 0.24], [0.02, 2, 0.15, white], [0, 0, joints, plaster], [home, 0.22, 0, 0]),
+  periodStone: row([0.205, 0.25, 0.8, 0.22], [0.06, 2, 0.16, wood], [0, 0, historic, plaster], [home, 0.05, 1, 0]),
   flats: row([0.215, 0.27, 0.73, 0.14], [0, 2, 0, white], [0, 0.55, none, plaster], [home, 0.34, 0, 0]),
   flatsWide: row([0.3, 0.27, 0.74, 0.14], [0, 3, 0, white], [0, 0.4, none, plaster], [home, 0.3, 0, 0]),
   flatsBase: row([0.215, 0.29, 0.72, 0.14], [0, 2, 0, white], [0, 0.55, none, plaster], [home, 0.45, 0, 0]),
   framed: row([0.2, 0.26, 0.75, 0.16], [0.035, 2, 0, white], [0, 0.2, none, plaster], [home, 0.25, 0, 0]),
   cottage: row([0.17, 0.27, 0.72, 0.16], [0.012, 2, 0, white], [1, 0, none, plaster], [home, 0, 0, 0]),
   house: row([0.2, 0.27, 0.73, 0.15], [0, 2, 0, wood], [0, 0.25, none, plaster], [home, 0.4, 0, 0]),
-  modern: row([0.225, 0.24, 0.84, 0.2], [0, 2, 0, dark], [0, 0.35, none, plaster], [home, 0.18, 0, 0]),
+  modern: row([0.225, 0.25, 0.84, 0.2], [0, 2, 0, dark], [0, 0.35, none, plaster], [home, 0.18, 0, 0]),
   clinker: row([0.2, 0.26, 0.76, 0.16], [0, 2, 0, white], [0, 0.2, none, brick], [home, 0.24, 0, 0]),
   clinkerOld: row([0.18, 0.25, 0.79, 0.2], [0.035, 2, 0.15, white], [0, 0, historic, brick], [home, 0.06, 1, 0]),
   ribbon: row([0.5, 0.27, 0.74, 0.1], [0, 2, 0, dark], [0, 0, spandrel, smooth], [office, 0, 0, 0]),
-  grid: row([0.37, 0.22, 0.84, 0.28], [0, 2, 0, dark], [0, 0, panels, smooth], [office, 0, 0, 0]),
+  grid: row([0.37, 0.25, 0.84, 0.28], [0, 2, 0, dark], [0, 0, panels, smooth], [office, 0, 0, 0]),
   punched: row([0.27, 0.25, 0.8, 0.18], [0, 2, 0, dark], [0, 0, none, plaster], [office, 0, 0, 0]),
   school: row([0.43, 0.26, 0.82, 0.14], [0, 3, 0.14, white], [0, 0, spandrel, plaster], [office, 0, 0, 0]),
-  lobby: row([0.44, 0.02, 0.82, 0.22], [0, 2, 0.2, dark], [0, 0, panels, smooth], [lobby, 0, 0, 0]),
-  gates: row([0.37, -0.02, 0.8, 0.14], [0.012, 1, 0, dark], [0, 0, none, sheet], [door, 0, 0, 0.45]),
+  lobby: row([0.44, 0, 0.82, 0.22], [0, 2, 0.2, dark], [0, 0, panels, smooth], [lobby, 0, 0, 0]),
+  gates: row([0.37, -0.2, 0.8, 0.14], [0.012, 1, 0, dark], [0, 0, none, sheet], [door, 0, 0, 0.45]),
   strip: row([0.5, 0.42, 0.72, 0.06], [0, 3, 0, dark], [0, 0, none, sheet], [office, 0, 0, 0]),
   sheds: row([0.24, 0.42, 0.68, 0.1], [0, 2, 0, dark], [0, 0.6, none, sheet], [office, 0, 0, 0.6]),
-  garage: row([0.4, -0.04, 0.72, 0.14], [0.012, 1, 0, white], [0, 0, none, plaster], [door, 0, 0, 0]),
+  garage: row([0.4, -0.2, 0.72, 0.14], [0.012, 1, 0, white], [0, 0, none, plaster], [door, 0, 0, 0]),
 };
 
 export const FACADE_ROWS = Object.values(FACADES).flat();
@@ -51,7 +51,7 @@ export const PERIOD = [
 export const CONTEMPORARY = [
   0xeceae4, 0x8d8b86, 0xd8cfbf, 0xb5a390, 0xe3e1da, 0x73777a, 0xcfd2cf, 0xc7b79d, 0xa3a9a6, 0xe9e0cd, 0x9a7f6b,
 ];
-export const CLINKER = [0x8d5241, 0x74473a, 0xa1634b, 0x87604c, 0x9c5a48, 0x6a4a42, 0xab7a5a];
+export const CLINKER = [0x86492f, 0x6f4032, 0x985840, 0x7d5442, 0x914c3a, 0x64423a, 0xa06d4d];
 export const OFFICE = [
   0xb7b6af, 0x7d8488, 0xcfc9bb, 0x9c9384, 0xdad8d1, 0x666b6e, 0xb3a58d, 0xa3aaac, 0x8a7567, 0xc4c6c3, 0x54595d,
 ];
@@ -59,6 +59,8 @@ export const HALL = [0xb9bdbd, 0x8f989c, 0xcbc6b8, 0x7f8f98, 0xa3a59c, 0xd2d3cf,
 export const TILED = [
   0x8a4433, 0x5b4136, 0x3b3f44, 0x9c5038, 0x6e4132, 0x4a4643, 0x7c3a2d, 0x50545a, 0x945a41, 0x33363b, 0x6b4a3b,
 ];
+export const NEUTRAL = [0xd6d1c4, 0xcdc8bb, 0xdcd8ce];
+export const TIMBER = [0x86715c, 0x6c5e50, 0x968c7e, 0x7a6a5c];
 export const FLAT = [0x77797b, 0x6d7074, 0x85878a, 0x7c7b76];
 
 const wrap = (v, n) => ((v % n) + n) % n;
@@ -87,11 +89,25 @@ export function mutedPaint(hex) {
 
 const look = (upper, ground, colour, extra = {}) => ({ upper: ID[upper], ground: ID[ground], colour, ...extra });
 
-export function facadeLook({ use, x, z, area, top, pitched, hash, observed = null, walls = null, grouped = false }) {
+export function facadeLook({
+  use,
+  x,
+  z,
+  area,
+  width,
+  top,
+  pitched,
+  hash,
+  observed = null,
+  walls = null,
+  grouped = false,
+}) {
   const paint = (list) => (observed == null ? neighbourTone(grouped ? PLASTER : list, x, z) : mutedPaint(observed));
   const pick = hash(5);
   const age = quarterAge(x, z) * 0.55 + hash(7) * 0.45;
   if (use !== 'r' && area > 440) return { ...bigBuilding(use, top, pick, paint), big: true };
+  if (observed == null && width < 3.4 && top > 6) return look('house', 'house', neighbourTone(NEUTRAL, x, z));
+  if (area < 15 && top < 3.7) return look('blank', 'blank', paint(TIMBER));
   if (area < 46 && top < 3.7) return look('blank', 'garage', paint(walls || PLASTER), { garage: true });
   if (use === 'i') return look('sheds', 'sheds', paint(HALL));
   if (use !== 'r' && use !== 'o') {
@@ -102,7 +118,7 @@ export function facadeLook({ use, x, z, area, top, pitched, hash, observed = nul
   }
   const clinker = observed == null && hash(9) < 0.11;
   if (top >= 9.5 && top < 24 && (pitched ? age < 0.62 : age < 0.3)) {
-    if (clinker) return look('clinkerOld', 'periodBase', neighbourTone(CLINKER, x, z));
+    if (clinker) return look('clinkerOld', 'clinkerOld', neighbourTone(CLINKER, x, z));
     return look(pick < 0.72 ? 'period' : 'periodStone', 'periodBase', paint(walls || PERIOD));
   }
   if (clinker) return look('clinker', 'clinker', neighbourTone(CLINKER, x, z));

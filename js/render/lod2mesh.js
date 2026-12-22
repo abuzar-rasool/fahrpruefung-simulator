@@ -204,6 +204,7 @@ export function meshPart(G, rec, wallC, roofC, view, flag = 0) {
     x: identity.x,
     z: identity.z,
     area: 4 * hl * hw,
+    width: 2 * Math.min(hl, hw),
     top: height,
     pitched,
     hash,
@@ -260,7 +261,7 @@ function houseWalls(G, faces, look, part, { levels, height, detail, view }) {
     const nu = Math.max(1, Math.round(L / bayStep));
     const floors = Math.max(1, Math.floor((top - 0.3) / fh + 0.15));
     const gable = peak - top > 0.9;
-    const blind = L < 1.7 || (look.garage && L > gateSide) || (gable && floors >= 3 && hash(13) < 0.5);
+    const blind = L < 1.7 || (look.garage && L > gateSide) || (gable && floors >= 3 && hash(13) < 0.3);
     g.style = facadeBytes(look, floors, blind ? 0 : nu, { gable, attic: gable && peak - top > 3.3 });
     fill(
       g,

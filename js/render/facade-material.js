@@ -106,7 +106,7 @@ vec2 facadeTileY = dFdy(facadeMetre) * 0.49;
 bool facadeBricks = abs(facadeRelief.w - 1.0) < 0.5;
 if (facadeHasPhotos > 0.0) {
   if (facadeBricks)
-    facadeStone = textureGrad(facadeWalls, facadeTile + vec2(0.0, 0.5), facadeTileX, facadeTileY).rgb / vec3(0.2, 0.075, 0.056);
+    facadeStone = mix(vec3(1.0), textureGrad(facadeWalls, facadeTile + vec2(0.0, 0.5), facadeTileX, facadeTileY).rgb / vec3(0.24, 0.075, 0.056), 0.72);
   else if (facadeRelief.w < 0.5) {
     float grain = textureGrad(facadeWalls, facadeTile + vec2(0.5, 0.5), facadeTileX, facadeTileY).g;
     float calm = textureLod(facadeWalls, facadeTile + vec2(0.5, 0.5), 4.5).g;
@@ -123,7 +123,7 @@ const GLASS = `
   vec3 facadeRay = reflect(-facadeEye, facadeOut);
   float kind = front[2].z;
   vec3 inside = front[1].rgb;
-  vec3 street = facadeReflection(facadeRay);
+  vec3 street = facadeReflection(facadeRay, front[2].w);
   float detail = (1.0 - smoothstep(26.0, 70.0, facadeFar)) * facadeHasPhotos;
   if (detail > 0.0 && facadeTable[facadeRow + 3].x < 0.5) {
     vec2 cell = vec2(kind > 1.5 ? 1.0 : 0.0, kind > 0.5 && kind < 2.5 ? 1.0 : 0.0);
@@ -133,14 +133,14 @@ const GLASS = `
   }
   float daylight = mix(1.0, max(0.055, facadeBasis.g), facadeOn);
   float grazing = 1.0 - abs(dot(facadeOut, facadeEye));
-  float mirror = 0.1 + 0.62 * grazing * grazing * grazing;
+  float mirror = 0.17 + 0.6 * grazing * grazing * grazing;
   vec3 pane = mix(inside * 0.72, street, mirror) * daylight;
   float evening = front[2].w;
   float lit = step(evening, facadeWindows.x) * facadeOn;
   float hue = fract(evening * 57.3 + vFacadeSeed * 9.1);
-  vec3 lamp = mix(vec3(1.0, 0.6, 0.29), vec3(1.0, 0.84, 0.62), hue);
+  vec3 lamp = mix(vec3(1.0, 0.55, 0.23), vec3(1.0, 0.8, 0.55), hue);
   if (hue > 0.93) lamp = vec3(0.4, 0.55, 0.9) * 0.6;
-  pane += lamp * lit * front[1].a * (0.35 + 0.75 * fract(hue * 7.7));
+  pane += lamp * lit * front[1].a * (0.26 + 0.6 * fract(hue * 7.7));
   outgoingLight = mix(outgoingLight, pane, front[0].a * facadeNear);
 }
 #include <opaque_fragment>
