@@ -26,10 +26,7 @@ test('a returning learner gets free roam first, then the mock test, and the less
   const calm = homeView(seasoned, { where });
   assert.equal(calm.kind, 'roam');
   assert.equal(calm.roam, false, 'the main button already leads there');
-  assert.deepEqual(calm.exam, [
-    'Bis zu 30\u00a0Minuten in Offenbach, der Prüfer sagt den Weg an',
-    'Up to 30\u00a0minutes in Offenbach, the examiner gives directions',
-  ]);
+  assert.deepEqual(calm.exam, ['Bis zu 30\u00a0Min in Offenbach', 'Up to 30\u00a0min in Offenbach']);
   assert.equal(calm.lesson, null);
   assert.ok(calm.practice);
 

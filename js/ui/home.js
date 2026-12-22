@@ -27,12 +27,7 @@ const ROAM = {
 
 function examNote(hasExam, where) {
   const minutes = EXAM.max / 60;
-  return hasExam
-    ? [
-        `Bis zu ${minutes}${NB}Minuten ${where[0]}, der Prüfer sagt den Weg an`,
-        `Up to ${minutes}${NB}minutes ${where[1]}, the examiner gives directions`,
-      ]
-    : null;
+  return hasExam ? [`Bis zu ${minutes}${NB}Min ${where[0]}`, `Up to ${minutes}${NB}min ${where[1]}`] : null;
 }
 
 function lastFaultLesson(progress) {
