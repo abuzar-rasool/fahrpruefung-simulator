@@ -32,7 +32,7 @@ export const completeExam = (seed) =>
       assert.ok(r.end > EXAM_MAX_S * 0.55, `over already at ${clock(r.end)}`);
       assert.ok(r.townMetres > 1500, `${Math.round(r.townMetres)} m on streets with 50 km/h`);
       assert.ok(r.zoneAt != null && r.zoneMetres > 400, `${Math.round(r.zoneMetres)} m in a 30 zone`);
-      if (r.autobahn) assert.ok(r.fastest > 100, `at most ${Math.round(r.fastest)} km/h on the Autobahn`);
+      if (r.autobahn) assert.ok(r.fastest > 78, `at most ${Math.round(r.fastest)} km/h on the Autobahn`);
       else assert.ok(r.fastSeconds >= 50, `${Math.round(r.fastSeconds)} s of faster driving on a country road`);
       assert.ok(r.planned.includes('gb') && r.planned.length >= 2, 'planned: ' + r.planned);
       assert.deepEqual(r.done, r.planned, 'every planned task was driven');

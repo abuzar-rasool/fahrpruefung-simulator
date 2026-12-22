@@ -387,6 +387,37 @@ test('a car does not wait for a car with priority that is stuck behind it', () =
   assert.equal(mustWait(waiting, n, c, 0.5, 0), 0);
 });
 
+test('four cars that block each other in a ring do not stand in front of the learner for minutes', () => {
+  emptyStreets('frankfurt-kalbach');
+  const inside = (id, s, lead) => {
+    const c = connection(id);
+    const v = car(c.in, c.inIdx, 1, c);
+    Object.assign(v, { conn: c, jn: c.node, poly: c.poly, s, v: 0, next: null, lead });
+    return v;
+  };
+  const queued = (id, s) => {
+    const c = connection(id);
+    return Object.assign(car(c.in, c.inIdx, c.in.lane[c.inIdx].len - s, c), { v: 0 });
+  };
+  inside('q264>q182', 6);
+  queued('q181>q370', 2);
+  inside('q351>q303', 5);
+  queued('q181>q182', 2);
+  const cars = [...TR.veh];
+  for (const v of cars) setPose(v);
+  learnerAt(MAP.edges.q183, MAP.edges.q183.len / 2);
+  let freed = null;
+  let formed = false;
+  for (let t = 0; t < 200 && freed == null; t += DT) {
+    trafficStep(DT);
+    TR.veh = TR.veh.filter((v) => cars.includes(v));
+    formed ||= t > 5 && cars.every((v) => v.v < 0.2 && v.lead);
+    if (cars.some((v) => !TR.veh.includes(v) || (t > 10 && v.v > 1))) freed = t;
+  }
+  assert.ok(formed, 'the four cars block each other');
+  assert.ok(freed < 70, `${freed} s`);
+});
+
 test('a car that waited in the junction to turn left clears it until the yellow light ends', () => {
   emptyStreets('frankfurt-rebstock');
   const n = MAP.nodes.Q22;
@@ -400,7 +431,7 @@ test('a car that waited in the junction to turn left clears it until the yellow 
   Object.assign(W, { v: 0, apNode: n, apConn: oncoming, apDist: 4 });
   for (let past = 0; past < 2.4; past += 0.4, TR.time += 0.4) {
     assert.equal(light(), 'y');
-    Object.assign(v, { waiting: past % 0.8 < 0.4, waitT: 8 });
+    Object.assign(v, { waiting: past % 0.8 < 0.4, waitT: 8, v: past ? 1 : 0 });
     assert.equal(mustWait(v, n, c, 1, 0), 0, `${past.toFixed(1)} s into yellow`);
   }
 });

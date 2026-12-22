@@ -2548,6 +2548,8 @@ function standingStillAt(n) {
 }
 const stopsBeforeLine = (P) => P.acc < 0 && (P.v * P.v) / (-2 * P.acc) < P.apDist;
 const stoodLately = (W) => TR.time - Math.max(W.waitedAt ?? -99, W.stillAt ?? -99) < 6;
+const letLearnerStart = (W, n) =>
+  TR.time - (W.waitedAt || -9) < 2.5 || (EX.rowStill?.n === n && EX.rowStill.ids.has(W.id));
 export function rowCheck() {
   const P = EX.P;
   const n = P.jx ? P.jx.node : P.apNode && P.apDist < 2 ? P.apNode : null;
@@ -2563,7 +2565,7 @@ export function rowCheck() {
     let wc = null;
     if (W.jn === n && W.conn) wc = W.conn;
     else if (W.apNode === n && W.apConn && W.apDist < 35) wc = W.apConn;
-    if (!wc || W.v < 1.5 || W.tookPrio || TR.time - (W.waitedAt || -9) < 2.5 || EX.rowStill.ids.has(W.id)) continue;
+    if (!wc || W.v < 1.5 || W.tookPrio || letLearnerStart(W, n)) continue;
     if (n.type === 'roundabout' && P.jx && P.jx.ring && !P.jx.ring.has(W.id)) continue;
     let must = yieldsTo(pc, wc);
     if (n.type === 'roundabout' && W.jn === n && n.cr[pc.id + '|' + wc.id] && (!P.jx || P.s < 9)) must = true;
@@ -2649,6 +2651,7 @@ function forcedBrakes() {
     const pc = P.jx ? P.conn : EX.lastExit.conn;
     const ringSet = P.jx ? P.jx.ring : EX.lastExit.ring;
     if (n.type === 'roundabout' && ringSet && !ringSet.has(W.id)) continue;
+    if (letLearnerStart(W, n)) continue;
     const wc =
       W.conn && W.conn.node === n
         ? W.conn

@@ -43,6 +43,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Fairer to careful drivers.** Stopping up to three metres before a stop line counts as stopping, a person who is already past your car no longer ends the test, and staying in the middle of your lane is never a kerb fault. Holding up an emergency vehicle now is a small fault when there was room to pull over.
 - **Streets at their right height.** Under and over bridges the car stays on its own road, also when a drive starts there or the car is put back.
 - **Pauses that keep your place.** The drive pauses when you switch to another tab, a gamepad can pause it, and a result is no longer lost when you pause right after the end.
+- A car with right of way that only just started from standing no longer gives you a fault when it has to brake for you, because you could not know that it would drive.
 - *Restart exercise* in the pause now also works while you drive your mistakes again.
 - The demonstration drive no longer creeps past slower cars on the right on the Autobahn.
 - A basic task in free practice no longer ends with the examiner saying that the test is over.

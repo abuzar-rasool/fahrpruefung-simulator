@@ -389,6 +389,19 @@ test('priority: a fault right after the other car stood still is marked as cause
   );
 });
 
+test('priority: a car that waited until just now and has to brake for the learner gives no fault either', () => {
+  const braked = (waitedAt) => {
+    const { P, W } = rowScene();
+    Object.assign(W, { s: 0, v: 2, waitedAt });
+    P.v = 1;
+    TR.events = [{ type: 'forcedBrake', veh: W, acc: -4 }];
+    exStep(DT);
+    return rowFaults().map((f) => f.code);
+  };
+  assert.deepEqual(braked(TR.time - 60), ['rowH']);
+  assert.deepEqual(braked(TR.time - 2), []);
+});
+
 function approach(node, edge, distance, speed, indicator = 0) {
   const P = EX.P;
   const e = MAP.edges[edge];

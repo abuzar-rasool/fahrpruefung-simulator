@@ -718,7 +718,7 @@ const leftTurnerClears = (v, n, c, front) =>
   v.waitT > 0 &&
   front < (v.isGhost ? 0 : 2.5) &&
   sigState(n, c.in.id, TR.time, c.sigTurn || c.turn) === 'y' &&
-  sigState(n, c.in.id, TR.time + (v.isGhost ? 2 : 0.4), c.sigTurn || c.turn) === 'y' &&
+  sigState(n, c.in.id, TR.time + (v.isGhost || v.v < 0.3 ? 2 : 0.4), c.sigTurn || c.turn) === 'y' &&
   !learnerComesAcross(n, c);
 const stopsAtLight = (W, n, apC, apD) =>
   sigState(n, apC.in.id, TR.time, apC.sigTurn || apC.turn) !== 'g' &&
@@ -1680,7 +1680,12 @@ export function trafficInit(player) {
 
 const STUCK_AT_LAST = 180;
 const blocksLearner = (v, P) => v.lead === P && P.v < 0.3 && v.leadGap < 10;
-const patienceInSight = (v, P) => (blocksLearner(v, P) ? STUCK_AT_LAST / 3 : STUCK_AT_LAST);
+function waitsForItself(v) {
+  let W = v.lead;
+  for (let k = 0; k < 8 && W && W.v < 0.2; k++, W = W.lead) if (W === v) return true;
+  return false;
+}
+const patienceInSight = (v, P) => (blocksLearner(v, P) || waitsForItself(v) ? STUCK_AT_LAST / 3 : STUCK_AT_LAST);
 export function trafficStep(dt) {
   TR.time += dt;
   for (const v of TR.veh) navInfo(v);

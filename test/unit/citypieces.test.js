@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { MAP, START } from '../../js/core/map.js';
 import { PIECES, cityPiece, namedPiece, pieceRoute, usePiece } from '../../js/core/piece.js';
+import { mulberry32, setRng } from '../../js/core/util.js';
 import { EX } from '../../js/sim/examiner.js';
 import { AP } from '../../js/sim/autopilot.js';
 import { P } from '../../js/sim/player.js';
@@ -20,6 +21,7 @@ const close = () => {
 function driveThrough(goals) {
   const steps = pieceRoute(MAP, goals);
   assert.ok(steps && steps.length, 'a route through the piece');
+  setRng(mulberry32(1));
   startSimDrive('demo');
   const seen = new Set();
   let after = 0;
