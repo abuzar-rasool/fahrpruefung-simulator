@@ -1,7 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { planChanges, matrix, MAX_SHARDS } from '../../tools/ci_plan.js';
-import { e2eFiles } from '../../tools/e2e_shards.js';
+import {
+  LOGIC_SHARDS,
+  MAX_SHARDS,
+  logicFiles,
+  logicMatrix,
+  logicPlan,
+  logicTimes,
+  matrix,
+  planChanges,
+} from '../../tools/ci_plan.js';
+import { e2eFiles, planShards, readTimes } from '../../tools/e2e_shards.js';
+
+const LONGEST_JOB = 300;
 
 const ALL = e2eFiles();
 const browserFiles = (changed) => planChanges(changed).e2e;
@@ -75,4 +86,22 @@ test('CI: shards are capped, never empty, and cover each picked file once', () =
     files,
     ALL.map((f) => 'test/e2e/' + f),
   );
+});
+
+test('CI: every logic test file runs in exactly one job', () => {
+  const planned = logicMatrix().flatMap((s) => s.files.split(' '));
+  assert.equal(logicMatrix().length, LOGIC_SHARDS);
+  assert.deepEqual(
+    planned.sort(),
+    logicFiles()
+      .map((f) => 'test/' + f)
+      .sort(),
+  );
+  for (const f of Object.keys(logicTimes())) assert.ok(logicFiles().includes(f), `${f} no longer exists`);
+});
+
+test('CI: no job is planned longer than five minutes, so a slow new test has to be split', () => {
+  for (const s of logicPlan()) assert.ok(s.seconds <= LONGEST_JOB, `${Math.round(s.seconds)} s: ${s.files.join(' ')}`);
+  for (const s of planShards(ALL, readTimes(), MAX_SHARDS))
+    assert.ok(s.seconds <= LONGEST_JOB, `${Math.round(s.seconds)} s: ${s.files.join(' ')}`);
 });

@@ -11,6 +11,9 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Pavements with real life.** People now stroll, walk in pairs, chat, look into shop windows and wait at the bus shelters. How many there are follows the city's own data: a shopping street or a station is busy, a side street at night or in the rain is quiet.
 
 ### Improved
+- **A calmer view of the road.** One card at the top says where to go, one line at the bottom says what to do next, and the speed sits below it. The mini map, the fault counter, the look buttons and the second navigation box are gone; the map stays on the screen in the car when you practise.
+- **One fault at a time.** The card says how serious the fault is, what happened and which key explains it. A minor fault no longer hides a serious one, and all faults are still in the result.
+- **Hints that match the examiner.** Before a turn the practice hint goes mirror, indicator, shoulder check, and uses the same rule as the judgement.
 - **You see where it happened.** The result and the pause name the street and the nearest crossing, so you can look at the real place.
 - **Walkers that watch out.** They step around each other, bins, posts and parked cars, and they jump back towards the houses when a car comes onto the pavement.
 - **Less work for the graphics card.** People further away are drawn together in one go, and vehicle lamps no longer send their whole memory in every picture. Older Intel laptops are now recognised with WebGPU too and start with the lighter picture.
@@ -19,8 +22,11 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - Stop fully at the line. The examiner checks the light when your front bumper reaches it, allows you to wait for a blocked exit and checks mirrors and shoulders when you start turning. Signal after entering a roundabout even for the first exit.
 - The examiner now checks whether you actually passed another vehicle, made room for an emergency vehicle or had space to accelerate. It also checks walking pace near buses with hazards, cyclist clearance, narrow sections and slow pavement crossings.
 - The emergency stop command waits for a clear road and a speed close to 30 km/h.
+- **An even picture on slow laptops.** The game now finds out whether the graphics card or the processor is too slow before it lowers anything. A slow graphics card gets a lower resolution. A slow processor keeps the sharp picture and draws mirrors, far parked cars and small street furniture less. If neither helps, the picture stays sharp and runs at an even 30 pictures per second instead of jumping between 30 and 60.
+- **The second drive starts smooth.** The browser remembers for a week which picture quality suits this device, and tries a better one after a calm minute.
 
 ### Fixed
+- The direction card no longer covers a traffic light when you stop at the line or look to the side.
 - **The left mirror stood still on slower computers.** With two mirrors in view only one of them was refreshed. Now every visible mirror takes its turn.
 
 ## 1.10.0 (2026-12-22)

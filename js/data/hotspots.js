@@ -2,6 +2,7 @@ export const JUNCTIONS = {
   offenbach: [
     {
       id: 'bleichstrasse',
+      hint: 'crossingBike',
       at: [790, -920],
       from: 'Friedrichstraße',
       name: 'Bleichstraße / Friedrichstraße',
@@ -10,6 +11,7 @@ export const JUNCTIONS = {
     },
     {
       id: 'spessartring',
+      hint: 'turningFoot',
       at: [1566, 315],
       from: 'Spessartring',
       name: 'Spessartring / Buchhügelallee',
@@ -18,6 +20,7 @@ export const JUNCTIONS = {
     },
     {
       id: 'taunusring',
+      hint: 'following',
       at: [-488, 397],
       from: 'Sprendlinger Landstraße',
       name: 'Sprendlinger Landstraße / Taunusring',
@@ -26,6 +29,7 @@ export const JUNCTIONS = {
     },
     {
       id: 'ollenhauer',
+      hint: 'pedestrian',
       at: [2743, 1027],
       from: 'Erich-Ollenhauer-Straße',
       name: 'Erich-Ollenhauer-Straße / Von-Brentano-Straße',
@@ -36,6 +40,7 @@ export const JUNCTIONS = {
   frankfurt: [
     {
       id: 'mainkai',
+      hint: 'turningBike',
       at: [127, 201],
       from: 'Mainkai',
       name: 'Mainkai / Neue Mainzer Straße',
@@ -44,6 +49,7 @@ export const JUNCTIONS = {
     },
     {
       id: 'hauptbahnhof',
+      hint: 'crossingLight',
       at: [-711, 136],
       from: 'Taunusstraße',
       name: 'Taunusstraße / Am Hauptbahnhof',
@@ -52,6 +58,7 @@ export const JUNCTIONS = {
     },
     {
       id: 'reuterweg',
+      hint: 'following',
       at: [-215, -816],
       from: 'Bockenheimer Anlage',
       name: 'Bockenheimer Anlage / Reuterweg',
@@ -60,6 +67,7 @@ export const JUNCTIONS = {
     },
     {
       id: 'schweizer',
+      hint: 'pedestrian',
       at: [397, 658],
       from: 'Gartenstraße',
       name: 'Gartenstraße / Schweizer Straße',
@@ -70,6 +78,7 @@ export const JUNCTIONS = {
   'frankfurt-kalbach': [
     {
       id: 'berner',
+      hint: 'crossingBike',
       at: [755, -463],
       from: 'Berner Straße',
       name: 'Berner Straße / Ben-Gurion-Ring',
@@ -78,6 +87,7 @@ export const JUNCTIONS = {
     },
     {
       id: 'fleckenbuehl',
+      hint: 'turning',
       at: [731, 627],
       from: 'Oberer Kalbacher Weg',
       name: 'Oberer Kalbacher Weg / Fleckenbühlstraße',
@@ -86,6 +96,7 @@ export const JUNCTIONS = {
     },
     {
       id: 'unterer-weg',
+      hint: 'following',
       at: [611, 797],
       from: 'Fleckenbühlstraße',
       name: 'Fleckenbühlstraße / Unterer Kalbacher Weg',
@@ -96,6 +107,7 @@ export const JUNCTIONS = {
   'frankfurt-rebstock': [
     {
       id: 'waldschul',
+      hint: 'following',
       at: [-558, 748],
       from: 'Mainzer Landstraße',
       name: 'Mainzer Landstraße / Waldschulstraße',
@@ -104,6 +116,7 @@ export const JUNCTIONS = {
     },
     {
       id: 'oeser',
+      hint: 'turning',
       at: [-923, -442],
       from: 'Oeserstraße',
       name: 'Oeserstraße / Am Neufeld',
@@ -112,6 +125,7 @@ export const JUNCTIONS = {
     },
     {
       id: 'max-pruss',
+      hint: 'crossingBike',
       at: [219, -701],
       from: 'Max-Pruss-Straße',
       name: 'Max-Pruss-Straße / Bruno-Poelke-Straße',
@@ -122,12 +136,12 @@ export const JUNCTIONS = {
 };
 
 export const PATTERN_HINTS = {
-  crossingBike: ['Hier kreuzen Räder: Schau zweimal.', 'Bikes cross here: look twice.'],
-  crossingLight: ['Schau auch bei Grün nach links und rechts.', 'Look left and right, even when your light is green.'],
-  crossing: ['Schau hier früh, wer Vorfahrt hat.', 'See early who has priority here.'],
-  turningBike: ['Achte beim Abbiegen auf Räder neben dir.', 'When you turn, watch for bikes beside you.'],
-  turningFoot: ['Achte beim Abbiegen auf Menschen zu Fuß.', 'When you turn, watch for people on foot.'],
-  turning: ['Warte beim Abbiegen auf eine große Lücke.', 'When you turn, wait for a big gap.'],
-  following: ['Halte hier genug Abstand nach vorn.', 'Keep enough distance to the car in front here.'],
-  pedestrian: ['Achte hier auf Menschen zu Fuß.', 'Watch for people on foot here.'],
+  crossingBike: ['Auf Räder achten, zweimal schauen', 'Watch for bikes, look twice'],
+  crossingLight: ['Auch bei Grün links und rechts schauen', 'Look both ways, even on green'],
+  crossing: ['Früh schauen: Wer hat Vorfahrt?', 'Look early: who has priority?'],
+  turningBike: ['Beim Abbiegen auf Räder achten', 'Watch for bikes when you turn'],
+  turningFoot: ['Beim Abbiegen auf Fußgänger achten', 'Watch for pedestrians when you turn'],
+  turning: ['Beim Abbiegen auf eine Lücke warten', 'Wait for a gap before you turn'],
+  following: ['Genug Abstand halten', 'Keep enough distance'],
+  pedestrian: ['Auf Fußgänger achten', 'Watch for pedestrians'],
 };

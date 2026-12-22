@@ -15,6 +15,7 @@ import { discoverSpots } from '../../js/sim/spots.js';
 import { TR } from '../../js/sim/traffic.js';
 import { practiceItems } from '../../js/ui/free-picker.js';
 import { forgetHints, hotspotHint, patternOf, practiceJunctions, sourcesHtml, useFacts } from '../../js/ui/hotspots.js';
+import { promptFor } from '../../js/ui/prompts.js';
 
 const TOWNS = path.join(import.meta.dirname, '..', '..', 'public', 'towns');
 const read = (id, name) => JSON.parse(fs.readFileSync(path.join(TOWNS, id, 'v1', name), 'utf8'));
@@ -60,6 +61,17 @@ test('every junction and every hint has a short line in German and English witho
   }
 });
 
+test('the hint is the last prompt in line and needs the help and the hints', () => {
+  const notice = { id: 'hotspot', keys: [], icon: 'eye', de: 'a', en: 'b' };
+  const snap = { help: true, hints: true, t: 9, v: 8, notice };
+  assert.equal(promptFor(snap), notice);
+  assert.equal(promptFor({ ...snap, speedWarning: true }).id, 'speed');
+  assert.equal(promptFor({ ...snap, slowTo: 20 }).id, 'slow');
+  assert.equal(promptFor({ ...snap, help: false }), null);
+  assert.equal(promptFor({ ...snap, hints: false }), null);
+  for (const [de, en] of Object.values(PATTERN_HINTS)) assert.ok(de.length <= 40 && en.length <= 40);
+});
+
 test('only enough accidents with one clear pattern give a hint', () => {
   const bikes = { pattern: 'crossing', clear: true, count: 9, typeCount: 8, typeBike: 8, typeFoot: 0 };
   assert.equal(patternOf(bikes, false), 'crossingBike');
@@ -89,7 +101,7 @@ test('a hint near a real junction', async (t) => {
 
   await t.test('names what to watch for once and then leaves the drive alone', () => {
     const hint = hotspotHint();
-    assert.deepEqual([hint.de, hint.en], [JUNCTIONS.offenbach[0].watchDe, JUNCTIONS.offenbach[0].watchEn]);
+    assert.deepEqual([hint.de, hint.en], PATTERN_HINTS.crossingBike);
     EX.t += 2;
     assert.equal(hotspotHint(), hint);
     EX.t += 4;

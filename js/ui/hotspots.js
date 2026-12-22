@@ -34,10 +34,10 @@ export function hintsByNode(hazards, junctions, nodes) {
   for (const hazard of hazards) {
     if (hazard.kind !== 'accidents' || !hazard.nodes.length) continue;
     const chosen = junctions.find((junction) => isTrainedJunction(hazard, junction));
-    const pattern = patternOf(hazard, nodes[hazard.nodes[0]]?.type === 'light');
-    const text = chosen ? [chosen.watchDe, chosen.watchEn] : PATTERN_HINTS[pattern];
-    if (!text) continue;
-    const hint = { de: text[0], en: text[1] };
+    const pattern = chosen?.hint || patternOf(hazard, nodes[hazard.nodes[0]]?.type === 'light');
+    if (!pattern) continue;
+    const [de, en] = PATTERN_HINTS[pattern];
+    const hint = { id: 'hotspot', keys: [], icon: 'eye', de, en };
     for (const id of hazard.nodes) hints.set(id, hint);
   }
   return hints;

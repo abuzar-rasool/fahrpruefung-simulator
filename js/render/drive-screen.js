@@ -1,9 +1,10 @@
 import { gridNear, mapGrids } from '../core/grid.js';
 import { MAP } from '../core/map.js';
-import { clamp, kmh } from '../core/util.js';
 import { CAR, P } from '../sim/player.js';
 import { TR } from '../sim/traffic.js';
 
+const WIDTH = 1024;
+const HEIGHT = 592;
 const nearby = [];
 function roadMap(s) {
   const { boxes } = mapGrids(MAP);
@@ -12,11 +13,11 @@ function roadMap(s) {
   const scale = 3.1;
   s.save();
   s.beginPath();
-  s.rect(0, 0, 636, 592);
+  s.rect(0, 0, WIDTH, HEIGHT);
   s.clip();
   s.fillStyle = '#182a36';
-  s.fillRect(0, 0, 636, 592);
-  s.translate(318, 362);
+  s.fillRect(0, 0, WIDTH, HEIGHT);
+  s.translate(WIDTH / 2, 362);
   s.lineCap = 'round';
   s.lineJoin = 'round';
   const line = (e, color, width) => {
@@ -30,7 +31,7 @@ function roadMap(s) {
     }
     s.stroke();
   };
-  gridNear(boxes, P.x, P.z, 160, nearby);
+  gridNear(boxes, P.x, P.z, 220, nearby);
   for (const i of nearby) {
     const e = boxes.items[i];
     line(e, e.kind === 'main' ? '#55738a' : '#38505f', Math.max(7, e.hw * scale * 1.65));
@@ -54,12 +55,12 @@ function parking(s) {
   const c = Math.cos(P.h);
   const h = Math.sin(P.h);
   s.fillStyle = '#162b37';
-  s.fillRect(0, 0, 636, 592);
+  s.fillRect(0, 0, WIDTH, HEIGHT);
   s.save();
   s.beginPath();
-  s.rect(0, 0, 636, 592);
+  s.rect(0, 0, WIDTH, HEIGHT);
   s.clip();
-  s.translate(318, 176);
+  s.translate(WIDTH / 2, 176);
   for (const list of [TR.parked, TR.veh, TR.peds]) {
     for (const o of list) {
       const dx = o.x - P.x;
@@ -105,32 +106,20 @@ function parking(s) {
 
 export function driveScreen(s) {
   s.save();
-  s.scale(s.canvas.width / 1024, s.canvas.height / 592);
-  s.fillStyle = '#09131f';
-  s.fillRect(0, 0, 1024, 592);
+  s.scale(s.canvas.width / WIDTH, s.canvas.height / HEIGHT);
+  const street = P.gear === 'R' ? '' : P.e?.street || '';
   if (P.gear === 'R') parking(s);
   else roadMap(s);
-  s.fillStyle = '#081422ec';
-  s.beginPath();
-  s.roundRect(24, 22, 588, 92, 25);
-  s.fill();
-  s.textBaseline = 'middle';
-  s.textAlign = 'center';
-  s.font = '600 46px Arial';
-  s.fillStyle = '#f0f9ff';
-  s.fillText(P.gear === 'R' ? 'R   ·   PARK' : P.e?.street || 'Glowlane', 318, 71, 544);
-  s.fillStyle = '#f2f7ff';
-  s.font = 'bold 152px Arial';
-  s.fillText(String(Math.round(kmh(P.v))), 830, 190);
-  s.font = '38px Arial';
-  s.fillStyle = '#9bb3c9';
-  s.fillText('km/h', 830, 298);
-  s.fillStyle = P.abs ? '#ffb84c' : '#60d7ff';
-  s.font = 'bold 68px Arial';
-  s.fillText(P.abs ? 'ABS' : P.gear === 'D' ? 'D' + P.gearNo : P.gear, 830, 404);
-  s.fillStyle = '#25394b';
-  s.fillRect(687, 483, 286, 23);
-  s.fillStyle = P.brakeIn > 0 ? '#ff736a' : '#67edb9';
-  s.fillRect(687, 483, 286 * clamp(P.brakeIn || P.thrEff, 0, 1), 23);
+  if (street) {
+    s.fillStyle = '#081422ec';
+    s.beginPath();
+    s.roundRect(WIDTH / 2 - 294, 22, 588, 92, 25);
+    s.fill();
+    s.textBaseline = 'middle';
+    s.textAlign = 'center';
+    s.font = '600 46px Arial';
+    s.fillStyle = '#f0f9ff';
+    s.fillText(street, WIDTH / 2, 71, 544);
+  }
   s.restore();
 }
