@@ -97,6 +97,7 @@ async function webgpuName() {
     return '';
   }
 }
+export let noGraphics = '';
 async function createRenderer() {
   const canvas = $('view');
   const query = new URLSearchParams(location.search);
@@ -147,11 +148,17 @@ async function createRenderer() {
   }
   canvas.dataset.renderer = 'webgl';
   canvas.addEventListener('webglcontextlost', () => busEmit('webglLost'));
-  return new THREE.WebGLRenderer({
+  noGraphics = 'graphics';
+  canvas.addEventListener('webglcontextcreationerror', (ev) => {
+    if (/blocked/i.test(Reflect.get(ev, 'statusMessage'))) noGraphics = 'graphics_blocked';
+  });
+  const webgl = new THREE.WebGLRenderer({
     canvas,
     antialias: !preLow && query.get('aa') !== '0',
     powerPreference: 'high-performance',
   });
+  noGraphics = '';
+  return webgl;
 }
 export async function init3D() {
   renderer = await createRenderer();

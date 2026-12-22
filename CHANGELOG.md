@@ -20,6 +20,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ### Fixed
 - People on the pavement of a bridge ramp no longer sink into it up to their heads.
+- **A true message when 3D graphics are gone.** After a graphics error, Chrome and similar browsers can block 3D for a page for about two minutes. The loading screen used to blame your connection and offered a button that could not help during that time. It now says what helps, watches for the end of the block and then offers to reload.
 
 ## 2.0.0 (2026-12-22)
 
