@@ -16,10 +16,11 @@ import { audio, audioInit, audioUpdate, sfx, speakStop } from '../audio/sound.js
 import { uiSfx } from '../audio/uisfx.js';
 import { APP } from '../ui/actions.js';
 import { $ } from '../ui/dom.js';
-import { hudUpdate, showInstr, toast } from '../ui/hud.js';
+import { hudClear, hudUpdate, showInstr, toast } from '../ui/hud.js';
 import { faceGuardStep, lookKeysApply, obDriveStart, obFrame, obGate, obHud } from '../ui/onboard.js';
 import { camViewBind, camViewDraw } from '../ui/camview.js';
 import { modeOf } from '../ui/modes.js';
+import { shortInstruction } from '../ui/instrshort.js';
 import { lessonById, lessonClear, lessonSpotFor, lessonStart, lessonTick, withKeys } from '../ui/lesson-run.js';
 import { showReport } from '../ui/report.js';
 import { newTownGate, seedUiInit } from '../ui/seedui.js';
@@ -64,8 +65,6 @@ export function startDrive(mode, practice = false, lesson = null) {
       if (SIM.state === 'drive' && SIM.runId === runId) showReport({ endedEarly: false });
     }, 1800);
   };
-  $('toasts').innerHTML = '';
-  $('chip').hidden = true;
   SIM.exList = [];
   SIM.lastFault = null;
   SIM.praiseT = -1e9;
@@ -78,14 +77,20 @@ export function startDrive(mode, practice = false, lesson = null) {
   if (audio && audio.ctx.state === 'suspended') audio.ctx.resume();
   const opening = modeOf(mode);
   if (lesson) {
-    $('instr').classList.add('gone');
     uiSfx('reveal');
   } else if (spot && spot.introDe) {
-    showInstr(withKeys(spot.introDe), withKeys(spot.introEn), spot.icon || opening.icon, { silent: true });
+    showSpot(spot, opening.icon);
   } else {
     showInstr(opening.first[0], opening.first[1], opening.icon);
   }
   busEmit('driveStart', mode);
+}
+function showSpot(spot, fallbackIcon) {
+  const start = shortInstruction('Freies Fahren.', '');
+  showInstr(withKeys(spot.introDe), withKeys(spot.introEn), spot.icon || fallbackIcon, {
+    silent: true,
+    short: { ...start, subDe: spot.de || '', subEn: spot.en || '' },
+  });
 }
 export function startLesson(lessonId) {
   const lesson = lessonById(lessonId);
@@ -103,7 +108,8 @@ export function jumpSpot(spot) {
   for (const id of ['pause', 'crash', 'tip', 'freeSpot']) if ($(id)) $(id).hidden = true;
   SIM.state = 'drive';
   SIM.acc = 0;
-  if (spot.introDe) showInstr(withKeys(spot.introDe), withKeys(spot.introEn), spot.icon || '›', { silent: true });
+  hudClear();
+  if (spot.introDe) showSpot(spot, '›');
 }
 export function recover() {
   recoverCar();

@@ -319,11 +319,18 @@ Behind the menu and the setup pages a model drive runs by itself: `app/main.js` 
 the current town (`menuDemoStart`, without the examiner's callbacks, so nothing is spoken, shown or counted) and
 restarts it at the end of the route. In the menu, `js/render/attract.js` replaces the cockpit view with slow camera shots of the car and the town that follow the moving car
 (`attractMode()` in `view.js`, also behind the setup pages except the cockpit practice). The first frame of a drive
-returns to the driver camera. The first test drive is coached step by step by `js/ui/coach.js` (the real
-pull-out routine first: handbrake, signal, mirror and shoulder check, then gas, steering and brakes).
+returns to the driver camera. The first test drive is coached by `js/ui/coach.js`
+(handbrake, gas, steering, brakes); its step is shown in the action line and never names a judged duty.
 
-Styles: tokens in `css/theme.css`, shared components in `css/ui.css`, the full-screen screens in `css/stage.css`, the
-coach in `css/coach.css`.
+The drive display (`js/ui/hud.js`) shows each fact once: one direction card at the top (`js/ui/direction.js` decides
+what it says, how long, and when it steps back so that it never covers a traffic light), one action line
+(`js/ui/prompts.js`, task steps in `js/ui/taskhint.js`, key caps in `js/ui/keycaps.js`), the speed, and one fault card
+(`js/ui/toasts.js`). `js/ui/lookneed.js` asks the examiner's own `mirrorOk` and `shJudge`, so a hint and a fault cannot
+disagree. The HUD compares before it writes: on a straight road only the speed number changes. In practice the in-car
+tablet shows the map (`js/render/drive-screen.js`).
+
+Styles: tokens in `css/theme.css`, shared components and the drive display in `css/ui.css`, the full-screen screens in
+`css/stage.css`.
 
 ## District previews and visual review
 

@@ -2,6 +2,16 @@
 
 Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the last release go under *Unreleased*.
 
+## Unreleased
+
+### Improved
+- **A calmer view of the road.** One card at the top says where to go, one line at the bottom says what to do next, and the speed sits below it. The mini map, the fault counter, the look buttons and the second navigation box are gone; the map stays on the screen in the car when you practise.
+- **One fault at a time.** The card says how serious the fault is, what happened and which key explains it. A minor fault no longer hides a serious one, and all faults are still in the result.
+- **Hints that match the examiner.** Before a turn the practice hint goes mirror, indicator, shoulder check, and uses the same rule as the judgement.
+
+### Fixed
+- The direction card no longer covers a traffic light when you stop at the line or look to the side.
+
 ## 1.10.0 (2026-12-22)
 
 ### Added

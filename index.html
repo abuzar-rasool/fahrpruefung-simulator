@@ -23,19 +23,7 @@
   .bi .en { font: inherit !important; color: inherit !important; } .bi .en::before { content: " · "; } body.lang-en .bi .en::before, body.lang-de .bi .en::before { content: none; }
   body.lang-en .bi .en, body.lang-de .bi .en { font: inherit !important; color: inherit !important; }
   .bi.blk .en::before { content: none; } .bi.blk .en { display: block; }
-  #hud { position: fixed; bottom: 8px; left: 50%; transform: translateX(-50%) scale(.82); transform-origin: bottom center; opacity: .92; display: flex; align-items: center; gap: 18px; padding: 10px 22px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; font-family: var(--num); }
-  #speed { font-size: 54px; font-weight: 700; min-width: 108px; text-align: right; font-variant-numeric: tabular-nums; line-height: 1; }
-  #hud .unit { font-size: 13px; color: var(--dim); letter-spacing: .08em; }
-  #gear { font-size: 26px; font-weight: 700; width: 34px; height: 34px; display: grid; place-items: center; border: 2px solid var(--line); border-radius: 6px; }
-  #limit { width: 46px; height: 46px; border-radius: 50%; background: #fff; border: 6px solid var(--fault); color: #111; display: grid; place-items: center; font-weight: 700; font-size: 17px; }
-  #limit.none { border-color: #777; color: #555; font-size: 12px; }
-  #wheelbar { position: relative; width: 120px; height: 6px; background: #30353b; border-radius: 3px; }
-  #wheelbar i { position: absolute; top: -4px; width: 4px; height: 14px; background: var(--ink); border-radius: 2px; left: 58px; }
-  #wheelbar::after { content: ""; position: absolute; left: 59px; top: -2px; width: 2px; height: 10px; background: #666; }
   #drive::before { content: ""; position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 45%, transparent 58%, rgba(0, 0, 0, .3) 100%); }
-  #chip { position: fixed; top: 20px; right: 18px; max-width: min(360px, 34vw); display: flex; gap: 10px; align-items: center; padding: 7px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; font-size: 13px; line-height: 1.3; animation: slide .2s ease-out; }
-  #chip #chipIc { font-size: 15px; font-weight: 700; } #chip.s0 #chipIc { color: var(--good); } #chip.s1 #chipIc { color: var(--warn); } #chip.s2 #chipIc { color: var(--serious); } #chip.s3 #chipIc { color: var(--fault-text); }
-  #chip .de, #chip .en { display: block; }  #chip.s0 kbd { display: none; }
   #lookGlow { position: fixed; top: 0; bottom: 0; width: 90px; pointer-events: none; z-index: 5; opacity: 0; }
   #lookGlow.l { left: 0; background: linear-gradient(90deg, color-mix(in srgb, var(--good) 35%, transparent), color-mix(in srgb, var(--good) 0%, transparent)); }
   #lookGlow.r { right: 0; background: linear-gradient(270deg, color-mix(in srgb, var(--good) 35%, transparent), color-mix(in srgb, var(--good) 0%, transparent)); }
@@ -44,7 +32,6 @@
   @keyframes lookGlow { 0% { opacity: 0; } 20% { opacity: 1; } 100% { opacity: 0; } }
   #fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; }
   #camstat { position: fixed; right: 18px; bottom: 136px; font-size: 12px; color: var(--dim); background: var(--panel); padding: 3px 8px; border-radius: 4px; }
-  @keyframes slide { from { transform: translateX(30px); opacity: 0; } }
   .screen { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(10, 12, 15, 0.72); backdrop-filter: blur(3px); overflow-y: auto; padding: 24px 16px; }
   .card { width: min(880px, 100%); background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 30px 34px; box-shadow: 0 30px 80px rgba(0, 0, 0, .5); }
   .card h1 { font-family: var(--num); font-size: 40px; margin: 0 0 4px; letter-spacing: .01em; }
@@ -86,29 +73,6 @@
   details.cover li.n { color: var(--dim); } details.cover li.n::before { content: "–"; color: var(--dim); }
   kbd { font-family: var(--num); background: #2a2f36; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 6px; font-size: .92em; }
   @media (prefers-reduced-motion: reduce) { .mode { transition: none; } }
-  #nav { position: fixed; top: 14px; left: 16px; display: flex; gap: 12px; align-items: center; padding: 10px 16px 10px 10px; min-width: 190px; font-family: var(--num); }
-  #nav svg { font-size: 52px; color: var(--brand-hi); }
-  #navDist { font-size: 34px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
-  #navDist small { font-size: 16px; font-weight: 600; margin-left: 3px; opacity: .8; }
-  #navTxt { font-family: var(--ui); font-size: 12.5px; line-height: 1.25; margin-top: 4px; color: var(--dim); max-width: 170px; }
-  #navLanes { display: flex; gap: 5px; margin-top: 7px; } #navLanes span { min-width: 34px; text-align: center; padding: 2px 6px; border: 1.5px solid rgba(255,255,255,.3); border-radius: 5px; font-size: 16px; line-height: 1.2; opacity: .45; }
-  #navLanes span.on { opacity: 1; border-color: #fff; background: rgba(255,255,255,.16); }
-  #navBar { height: 4px; border-radius: 2px; background: rgba(255,255,255,.18); margin-top: 6px; overflow: hidden; } #navBar i { display: block; height: 100%; width: 0; background: #fff; border-radius: 2px; }
-  #chip { top: 58px; right: 16px; border-radius: 10px; max-width: min(300px, 24vw); }
-  #chip .cl { position: relative; padding-left: 11px; margin: 0 0 4px; } #chip .cl::before { content: "•"; position: absolute; left: 0; }
-  #mapbox { position: fixed; left: 16px; bottom: 14px; width: calc(184px * max(1, var(--hud-u, 1))); height: calc(184px * max(1, var(--hud-u, 1))); border-radius: 50%; overflow: hidden; border: 3px solid rgba(255,255,255,.22); box-shadow: 0 8px 28px rgba(0,0,0,.45); background: #1c2228; }
-  #minimap { width: 100%; height: 100%; display: block; }
-  #mapbox::after { content: "N"; position: absolute; top: 4px; left: 50%; transform: translateX(-50%); font: 700 10px var(--ui); color: rgba(255,255,255,.0); }
-  #hud { transform: translateX(-50%) scale(var(--hud-dash, 1)); bottom: 10px; gap: 14px; padding: 6px 16px; border-radius: 14px; opacity: 1; box-shadow: 0 8px 28px rgba(0,0,0,.4); }
-  #speed { font-size: 36px; min-width: 62px; text-align: right; }
-  #spd .unit { font-size: 10.5px; }
-  #rpmbar { height: 4px; border-radius: 2px; background: #30353b; margin-top: 3px; overflow: hidden; } #rpmbar i { display: block; height: 100%; width: 10%; background: var(--ink); } #rpmbar.red i { background: var(--fault); }
-  #gear { width: 30px; height: 30px; font-size: 20px; border-radius: 7px; }
-  #gearbox { text-align: center; } #gearbox small { display: block; font-size: 9px; line-height: 1; color: var(--dim); letter-spacing: .08em; margin-top: 3px; }
-  #pedals { display: flex; gap: 5px; align-items: flex-end; height: 40px; }
-  #pedals div { width: 9px; height: 40px; border-radius: 3px; background: #30353b; position: relative; overflow: hidden; }
-  #pedals div i { position: absolute; left: 0; right: 0; bottom: 0; height: var(--v, 0%); border-radius: 3px; }
-  #pdG i { background: var(--good); } #pdB i { background: var(--fault); } #pdC i { background: #5aa9ff; }
   .sheet { background: var(--paper); color: var(--paper-ink); border-radius: 6px; padding: 22px 26px 20px; margin: 14px 0 6px; position: relative; font-size: 14px; box-shadow: inset 0 0 0 1px var(--paper-line); }
   .sheet h3 { font: 700 19px var(--num); margin: 0; letter-spacing: .01em; } .sheet .sub { font-size: 12px; color: var(--paper-dim); margin: 2px 0 12px; padding-right: 210px; } .sheet h3 { padding-right: 210px; }
   .sheet .meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 6px 16px; border-top: 2px solid var(--paper-ink); border-bottom: 1px solid var(--paper-rule); padding: 8px 0; margin-bottom: 12px; }
@@ -125,11 +89,7 @@
   .sheet .sign { display: flex; justify-content: space-between; gap: 20px; margin-top: 16px; font-size: 11px; color: var(--paper-dim); } .sheet .sign span { border-top: 1px solid var(--paper-ink); padding-top: 3px; flex: 1; }
   .sheet .pill { color: var(--paper-ink); } .sheet .pill.s3 { color: var(--fault-ink); }
   .sheet details { margin-top: 2px; } .sheet summary { cursor: pointer; font-size: 12px; color: var(--paper-link); } .sheet details p { margin: 3px 0 0; font-size: 12.5px; color: var(--paper-ink); max-width: none; }
-  @media (max-width: 900px) { #nav { min-width: 0; } #navTxt { display: none; } }
   @media (max-width: 600px) {
-    #hud { transform: translateX(-50%) scale(.6); gap: 10px; padding: 8px 14px; max-width: calc(166vw - 20px); }
-    #wheelbar { display: none; }
-    #mapbox { width: 90px; height: 90px; left: 8px; bottom: 124px; }
     #pause .card button { width: 100%; }
   }
   #touch, #tRotate { display: none; }
@@ -145,12 +105,9 @@
   .tPedal .en { display: none; } body.lang-en .tPedal .en { display: inline; } body.lang-en .tPedal .de:not(:only-child) { display: none; }
   #tShift { display: flex; flex-direction: column; gap: 8px; } #tShift button { width: 52px; height: 46px; border-radius: 12px; background: rgba(18, 21, 25, 0.62); border: 1px solid rgba(255, 255, 255, 0.16); font-size: 18px; }
   #tShift button:active { border-color: var(--brand); }
-  #tTop { position: fixed; top: 96px; left: max(16px, env(safe-area-inset-left)); display: flex; gap: 8px; }
+  #tTop { position: fixed; top: 12px; left: max(16px, env(safe-area-inset-left)); display: flex; gap: 8px; }
   #tTop button { width: 44px; height: 44px; border-radius: 50%; background: var(--panel); border: 1px solid var(--line); font-size: 17px; line-height: 1; }
-  html.touch #gearbox { cursor: pointer; touch-action: none; -webkit-user-select: none; user-select: none; }
-  html.touch #wheelbar, html.touch #pedals { display: none; }
-  html.touch #mapbox { left: max(16px, env(safe-area-inset-left)); bottom: auto; top: 152px; width: 110px; height: 110px; }
-  html.touch #chip { max-height: calc(100dvh - 230px); overflow-y: auto; }
+  
   #phoneGate { z-index: 80; background: #0f1215; } #phoneGate .card { width: min(420px, 100%); text-align: center; }
   #phoneGate svg { width: 72px; height: 72px; margin: 4px auto 14px; display: block; } #phoneGate h1 { font-size: 28px; }
   #phoneGate .msg { color: var(--ink); font-size: 18px; font-weight: 600; margin: 14px auto 6px; } 
@@ -161,15 +118,10 @@
   @media (orientation: portrait) { html.touch body:has(#drive:not([hidden])) #tRotate { display: grid; } }
   @media (orientation: portrait) and (max-width: 600px) { html.touch #tRotate { display: grid; } }
   @media (max-height: 500px) {
-    html.touch #nav { top: 8px; left: max(10px, env(safe-area-inset-left)); transform: scale(.72); transform-origin: top left; }
-    #tTop { top: 66px; left: max(10px, env(safe-area-inset-left)); }
-    html.touch #mapbox { top: 118px; left: max(10px, env(safe-area-inset-left)); width: 104px; height: 104px; }
-    html.touch #chip { top: 52px; max-height: calc(100dvh - 190px); }
+    #tTop { top: 8px; left: max(10px, env(safe-area-inset-left)); }
     .screen .card h1 { font-size: 28px; } .screen .card { padding: 18px 20px; }
-    html.touch #hud, html.touch #drive.real #hud { bottom: 6px; transform: translateX(-50%) scale(.7); gap: 12px; opacity: 1; }
     #tWheel { width: 132px; height: 132px; bottom: 10px; } .tPedal { height: 84px; width: 70px; } #tGas { height: 114px; width: 64px; } #tPedals { bottom: 10px; gap: 8px; }
   }
-  #drive.real #mapbox, #drive.real #limit, #drive.real #wheelbar, #drive.real #pedals { display: none !important; }
   .mode .tag { display: inline-block; font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; padding: 1px 7px; border-radius: 9px; background: rgba(0,0,0,.18); margin-bottom: 6px; }
   .mode:not(.primary) .tag { background: #2f353d; color: var(--dim); }
   details.set { margin-top: 12px; border: 1px solid var(--line); border-radius: 8px; padding: 10px 16px; } details.set > summary { cursor: pointer; font-weight: 600; } details.set h2:first-of-type { margin-top: 14px; }
@@ -208,9 +160,7 @@
   .obbar label { display: flex; align-items: center; gap: 8px; } .obbar input[type=range] { width: 130px; accent-color: var(--brand); } 
   #camBox { position: fixed; z-index: 5; width: 200px; aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); box-shadow: 0 8px 28px rgba(0,0,0,.35); background: var(--surface-2); }
   #camBox canvas { display: block; width: 100%; height: 100%; }
-  #camBox.br { right: 16px; bottom: 14px; } #camBox.bl { left: 16px; bottom: 14px; } #camBox.tl { left: 16px; top: 84px; } #camBox.tr { right: 16px; top: calc(12px * var(--hud-u, 1) + var(--score-h, 36px) + var(--row-gap, 6px) + var(--toast-h, 46px) + 12px); }
-  html:not(.touch) #drive:not([hidden]) ~ #camBox.tl { top: calc(24px + 150px * max(1, var(--hud-u, 1))); }
-  html:not(.touch) #drive:not([hidden]):not(.real) ~ #camBox.bl { left: calc(28px + 184px * max(1, var(--hud-u, 1))); width: clamp(96px, calc(50vw - 330px * var(--hud-dash, 1) - 40px - 184px * max(1, var(--hud-u, 1))), 200px); }
+  #camBox.br { right: 16px; bottom: 14px; } #camBox.bl { left: 16px; bottom: 14px; } #camBox.tl { left: 16px; top: 16px; } #camBox.tr { right: 16px; top: calc(96px * var(--hud-u, 1)); }
   #camBox button { position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); font-size: 15px; line-height: 1; cursor: pointer; opacity: .85; }
   #camBox button:hover { color: var(--brand); opacity: 1; }
   #camstat { right: 16px; bottom: 14px; display: flex; align-items: center; gap: 7px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 8px; opacity: .9; } #camstat.up { bottom: 174px; }
@@ -219,7 +169,6 @@
   @media (prefers-reduced-motion: reduce) { #obEdge, .obspin { animation: none; } }
 </style>
 <link rel="stylesheet" href="./css/ui.css">
-<link rel="stylesheet" href="./css/coach.css">
 <link rel="stylesheet" href="./css/stage.css">
 </head>
 <body>
@@ -245,28 +194,16 @@
 <canvas id="view"></canvas>
 <div id="drive" hidden>
   <div id="fade" aria-hidden="true"></div>
-  <div id="lessonBar" hidden><div class="lbTop"><strong id="lessonBarTitle"></strong><span id="lessonBarGoal"></span></div><div class="lbTrack"><i id="lessonBarFill"></i></div></div>
-  <div id="nav"><svg id="navIc" class="ic" viewBox="0 0 24 24" aria-hidden="true"></svg><div><div id="navDist">–</div><div id="navBar"><i id="navFill"></i></div><div id="navTxt"><span class="de" id="navDe"></span><span class="en" id="navEn"></span></div><div id="navCue" hidden></div><div id="navLanes" hidden></div></div></div>
-  <div id="instr" class="old"><div class="tile neutral" id="instrIc"><svg class="ic" aria-hidden="true"><use href="#i-examiner"/></svg></div><div><div class="who"><span class="de">Prüfer</span><span class="en">Examiner</span></div><div class="sh"><span class="de" id="instrShDe"></span><span class="en" id="instrShEn"></span></div><div class="sub"><span class="subIc" id="instrSubIc"></span><span class="de" id="instrSubDe"></span><span class="en" id="instrSubEn"></span></div><div class="full"><span class="de" id="instrDe"></span><span class="en" id="instrEn"></span></div></div></div>
-  <div id="topR">
-    <div id="scoreRow">
-      <div id="score" role="group"><span id="modeBadge" hidden></span><span id="clock"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg><span id="scT">0:00</span></span><span class="mood" id="mood" data-mood="happy"><svg class="ic" aria-hidden="true"><use id="moodUse" href="#i-face-happy"/></svg></span><b id="scG" hidden>0</b><span class="slot l" id="slotL" data-n="0"><svg class="ic" aria-hidden="true"><use href="#i-minor"/></svg><b id="scL">0</b><small><span class="de">leicht</span><span class="en">minor</span></small></span><span class="slot s" id="slotS" data-n="0"><svg class="ic" aria-hidden="true"><use href="#i-serious"/></svg><b id="scS">0</b><small><span class="de">schwer</span><span class="en">serious</span></small></span><span class="failTag" id="failTag" hidden><svg class="ic" aria-hidden="true"><use href="#i-fail"/></svg><span class="de">Nicht bestanden</span><span class="en">Failed</span></span></div>
+  <button type="button" id="instr" class="gone"><span id="instrIc"><svg class="ic" aria-hidden="true"><use href="#i-examiner"/></svg></span><span class="lines"><span class="go"><span class="de" id="instrShDe"></span><span class="en" id="instrShEn"></span><b id="instrDist"></b></span><span class="sub"><span class="de" id="instrSubDe"></span><span class="en" id="instrSubEn"></span></span></span></button>
+  <p id="instrSay" aria-live="polite"><span class="de" id="instrDe"></span><span class="en" id="instrEn"></span></p>
+  <div id="topR"><div id="toasts"></div></div>
+  <div id="low">
+    <div id="hint" hidden></div>
+    <div id="looks"><button type="button" id="lkL"><svg class="ic" aria-hidden="true"><use href="#i-shoulder-l"/></svg><span class="de">Links</span><span class="en">Left</span></button><button type="button" id="lkM"><svg class="ic" aria-hidden="true"><use href="#i-mirror"/></svg><span class="de">Spiegel</span><span class="en">Mirror</span></button><button type="button" id="lkR"><svg class="ic" aria-hidden="true"><use href="#i-shoulder-r"/></svg><span class="de">Rechts</span><span class="en">Right</span></button></div>
+    <div id="hud">
+      <div id="spd"><span class="arrow" id="indL" role="img"><svg class="ic" aria-hidden="true"><use href="#i-ind-l"/></svg></span><b id="speed">0</b><span class="unit">km/h</span><span id="limit">30</span><span class="arrow" id="indR" role="img"><svg class="ic" aria-hidden="true"><use href="#i-ind-r"/></svg></span></div>
+      <div id="extra"><span id="gearbox"><b id="gear"></b></span><span id="lpLight" class="lamp" role="img"><svg class="ic" aria-hidden="true"><use href="#i-tt-lights"/></svg></span><span id="lpWip" class="lamp" role="img"><svg class="ic" aria-hidden="true"><use href="#i-tt-wiper"/></svg></span><span id="lpAbs" class="lamp" role="img"><svg class="ic" aria-hidden="true"><use href="#i-tt-abs"/></svg></span><span id="lpHand" class="lamp" role="img"><svg class="ic" aria-hidden="true"><use href="#i-tt-park"/></svg></span><span id="lpStall" class="lamp" role="img"><svg class="ic" aria-hidden="true"><use href="#i-tt-engine"/></svg></span></div>
     </div>
-    <div id="toasts"></div>
-  </div>
-  <div id="mapbox"><canvas id="minimap" width="368" height="368"></canvas></div>
-  <div id="chip" hidden><span id="chipIc"></span><span><span class="de" id="chipDe"></span><span class="en" id="chipEn"></span></span><kbd id="chipKey">T</kbd></div>
-  <div id="looks"><span id="lkM" title="Spiegelblick · Mirror check"><kbd id="lkMk" class="kc q">M</kbd><svg class="ic" aria-hidden="true"><use href="#i-mirror"/></svg><span class="lt"><span class="de">Spiegel</span><span class="en">Mirrors</span></span></span><span id="lkL" title="Schulterblick links (inkl. Spiegel) · Left shoulder check (incl. mirror)"><kbd id="lkLk" class="kc q">Z</kbd><svg class="ic" aria-hidden="true"><use href="#i-shoulder-l"/></svg><span class="lt"><span class="de">Links</span><span class="en">Left</span></span></span><span id="lkR" title="Schulterblick rechts (inkl. Spiegel) · Right shoulder check (incl. mirror)"><kbd id="lkRk" class="kc q">X</kbd><svg class="ic" aria-hidden="true"><use href="#i-shoulder-r"/></svg><span class="lt"><span class="de">Rechts</span><span class="en">Right</span></span></span><button type="button" id="guideToggle" aria-pressed="true"><kbd class="kc q">G</kbd><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20Q4 7 15 3M14 20Q14 12 21 10"/></svg><span class="de">Lenkspur</span><span class="en">Tyre paths</span></button></div>
-  <div id="hint" hidden></div>
-  <div id="hud">
-    <div class="arrow" id="indL"><svg class="ic" aria-hidden="true"><use href="#i-ind-l"/></svg></div>
-    <div id="spd"><div id="speed">0</div><div class="unit">km/h</div><div id="rpmbar"><i id="rpmFill"></i></div></div>
-    <div class="arrow" id="indR"><svg class="ic" aria-hidden="true"><use href="#i-ind-r"/></svg></div>
-    <div id="gearbox"><div id="gear">D</div><small id="gearSub">AUTO</small></div>
-    <div id="pedals" title="Pedale · Pedals"><div id="pdC"><i></i></div><div id="pdB"><i></i></div><div id="pdG"><i></i></div></div>
-    <div id="lamps"><span id="lpLight" class="lamp"><svg class="ic" aria-hidden="true"><use href="#i-tt-lights"/></svg></span><span id="lpWip" class="lamp"><svg class="ic" aria-hidden="true"><use href="#i-tt-wiper"/></svg></span><span id="lpAbs" class="lamp"><svg class="ic" aria-hidden="true"><use href="#i-tt-abs"/></svg></span><span id="lpHand" class="lamp"><svg class="ic" aria-hidden="true"><use href="#i-tt-park"/></svg></span><span id="lpStall" class="lamp" hidden><svg class="ic" aria-hidden="true"><use href="#i-tt-engine"/></svg></span></div>
-    <div id="limit" title="Erlaubte Geschwindigkeit · Speed limit">30</div>
-    <div id="wheelbar" title="Lenkrad · Steering wheel"><i id="wheelpos"></i></div>
   </div>
   <div id="camstat" hidden></div>
   <div id="touch">

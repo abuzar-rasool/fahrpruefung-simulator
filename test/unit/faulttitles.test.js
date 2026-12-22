@@ -7,8 +7,6 @@ import {
   FAULT_TITLES,
   ICON_VARIANTS,
   TITLE_VARIANTS,
-  TOAST_GUARD_MS,
-  TOAST_MAX,
   admitToast,
   faultIcon,
   faultLabel,
@@ -198,7 +196,7 @@ test('notes are labelled as notes, not as praise', () => {
   }
   assert.equal(faultLabel({ code: 'turnok', sev: 0, cat: 'VB' }).kind, 'good');
   const minor = faultLabel({ code: 'mir', sev: 1, cat: 'VB' });
-  assert.deepEqual(minor, { kind: 'minor', de: 'Leichter Fehler, Beobachtung', en: 'Minor fault, Observation' });
+  assert.deepEqual(minor, { kind: 'minor', de: 'Leichter Fehler', en: 'Minor fault' });
 });
 
 test('a serious fault stays on screen longer than a minor one, and a fail longer still', () => {
@@ -208,29 +206,23 @@ test('a serious fault stays on screen longer than a minor one, and a fail longer
   assert.ok(ms(3) > ms(2));
 });
 
-test('with three cards on screen a new minor fault never pushes out a serious one that is less than 3.5 s old', () => {
-  const list = [
-    { code: 'yellow', sev: 2, t: 1000 },
-    { code: 'red', sev: 2, t: 1200 },
-    { code: 'row', sev: 2, t: 1300 },
-  ];
-  assert.equal(TOAST_MAX, 3);
-  assert.equal(admitToast(list, { code: 'mir', sev: 1 }, 2000), null);
-  const later = admitToast(list, { code: 'mir', sev: 1 }, 1000 + TOAST_GUARD_MS + 1);
-  assert.deepEqual(later.evict, [list[0]]);
-  const mixed = [
-    { code: 'yellow', sev: 2, t: 1000 },
-    { code: 'sh', sev: 1, t: 1100 },
-    { code: 'red', sev: 2, t: 1150 },
-  ];
-  assert.deepEqual(admitToast(mixed, { code: 'mir', sev: 1 }, 1200).evict, [mixed[1]]);
-  assert.deepEqual(admitToast(mixed.slice(0, 2), { code: 'mir', sev: 1 }, 1200), { refresh: null, evict: [] });
-  assert.deepEqual(admitToast([], { code: 'mir', sev: 1 }, 0), { refresh: null, evict: [] });
+test('a minor fault never replaces a serious one during its display time', () => {
+  const serious = { code: 'yellow', sev: 2, t: 1000 };
+  const minor = { code: 'mir', sev: 1 };
+  assert.equal(admitToast(serious, minor, 1100), 'drop');
+  assert.equal(admitToast(serious, minor, 1000 + toastMs(serious) - 1), 'drop');
+  assert.equal(admitToast(serious, minor, 1000 + toastMs(serious)), 'show');
+  assert.equal(admitToast(serious, { code: 'turnok', sev: 0 }, 1100), 'drop');
+});
+
+test('a fault that is as bad or worse replaces the one on screen at once', () => {
+  assert.equal(admitToast(null, { code: 'mir', sev: 1 }, 0), 'show');
+  assert.equal(admitToast({ code: 'mir', sev: 1, t: 1000 }, { code: 'sh', sev: 1 }, 1001), 'show');
+  assert.equal(admitToast({ code: 'mir', sev: 1, t: 1000 }, { code: 'red', sev: 3 }, 1001), 'show');
 });
 
 test('the same fault twice refreshes its card instead of adding a second one', () => {
-  const list = [{ code: 'mir', sev: 1, t: 1000 }];
-  assert.deepEqual(admitToast(list, { code: 'mir', sev: 1 }, 1500), { refresh: list[0], evict: [] });
+  assert.equal(admitToast({ code: 'mir', sev: 1, t: 1000 }, { code: 'mir', sev: 1 }, 1500), 'refresh');
 });
 
 test('a card label has no language separator, so a language change cannot cut it in half', () => {

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { condense, instructionArrow, shortInstruction, shownArrow } from '../../js/ui/instrshort.js';
+import { condense, instructionArrow, shortInstruction } from '../../js/ui/instrshort.js';
 import { SITUATIONS } from '../../js/sim/situations.js';
 
 const ROOT = path.join(import.meta.dirname, '..', '..');
@@ -141,7 +141,7 @@ test('the test start, parking, emergency stop, "Jetzt!", the turn-round tasks an
     assert.ok(found, start);
     return shortInstruction(found[0], found[1], '');
   };
-  assert.equal(said('Wir beginnen mit der Prüfungsfahrt').de, 'Prüfungsfahrt beginnt');
+  assert.equal(said('Wir beginnen mit der Prüfungsfahrt').de, 'Bitte losfahren');
   assert.equal(said('Bitte parken Sie rückwärts').k, 'park');
   assert.deepEqual([said('Wir führen jetzt eine Gefahrbremsung').k, said('Wir führen').en], ['gb', 'Emergency stop']);
   const now = said('Jetzt!');
@@ -194,7 +194,7 @@ test('a full stop inside "30 km/h. Auf" or "§ 9 Abs. 3" does not split a senten
   assert.equal(half.kind, 'full');
 });
 
-test('the test drive shows no direction arrow, even when the examiner sends one for the Autobahn exit', () => {
+test('every spoken direction has an arrow, in practice and in the test drive', () => {
   const directions = [
     ['Bitte biegen Sie an der Ampel nach links ab.', ''],
     ['Bitte verlassen Sie den Kreisverkehr an der zweiten Ausfahrt.', ''],
@@ -205,15 +205,44 @@ test('the test drive shows no direction arrow, even when the examiner sends one 
   ];
   for (const [de, icon] of directions) {
     const s = shortInstruction(de, '', icon);
-    assert.equal(shownArrow(s, icon, false), null, de);
-    assert.ok(shownArrow(s, icon, true), de);
+    assert.ok(instructionArrow(s, icon), de);
   }
 });
 
-test('the test drive keeps the turn-round symbol on the task card, as it names the task and not the way', () => {
-  const s = shortInstruction('Nächste Aufgabe: Umkehren. Bitte drehen Sie an der nächsten Einmündung um.', '', '↶');
-  assert.equal(shownArrow(s, '↶', false), 'turn');
-  const dead = shortInstruction('Das ist eine Sackgasse. Ich habe das Fahrzeug für Sie gewendet.', '', '');
-  assert.equal(shownArrow(dead, '', false), null);
-  assert.equal(shownArrow(dead, '', true), 'turn');
+test('practice shows the manoeuvre first and the place below it', () => {
+  const lines = (de, icon = '') => Object.values(shortInstruction(de, '', icon).practice);
+  assert.deepEqual(lines('Bitte biegen Sie an der Ampel nach rechts ab.', '↱'), [
+    'Rechts abbiegen',
+    'Turn right',
+    'An der Ampel',
+    'At the lights',
+  ]);
+  assert.deepEqual(lines('Bitte verlassen Sie den Kreisverkehr an der zweiten Ausfahrt.', '↻2'), [
+    'Zweite Ausfahrt',
+    'Second exit',
+    '',
+    '',
+  ]);
+  assert.deepEqual(
+    lines(
+      'Bitte biegen Sie an der nächsten Kreuzung nach links ab. Danach biegen Sie an der nächsten Einmündung nach rechts ab.',
+    ),
+    ['Links abbiegen', 'Turn left', 'Danach gleich rechts', 'Then right straight away'],
+  );
+});
+
+test('every practice line fits the direction card', () => {
+  for (const [de, en] of PHRASES) {
+    const s = shortInstruction(de, en, iconFor(de));
+    if (!s.practice) continue;
+    const { practice: p } = s;
+    assert.ok(
+      [p.de, p.en].every((t) => t && t.length <= LINE),
+      p.de + ' / ' + p.en,
+    );
+    assert.ok(
+      [p.subDe, p.subEn].every((t) => t.length <= SUB),
+      p.subDe + ' / ' + p.subEn,
+    );
+  }
 });

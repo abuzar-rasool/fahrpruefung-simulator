@@ -9,7 +9,7 @@ import { HT, HT_CFG, HT_TGT, htCalibrate, htMode, htRecSave, htStart, htStop } f
 import { lookStep } from '../input/look.js';
 import { audio } from '../audio/sound.js';
 import { uiMusic, uiSfx } from '../audio/uisfx.js';
-import { $, $$, $1, bi, tx } from './dom.js';
+import { $, $$, $1, bi } from './dom.js';
 import { camApply, keyLabel, renderKeys, saveOpt } from './settings.js';
 import { camViewShow } from './camview.js';
 import { camera, cockpit } from '../render/view.js';
@@ -620,42 +620,21 @@ export function obDriveStart() {
   $('camstat').hidden = !o.cam;
   camViewShow(!!(o.cam && o.selfView && HT.on));
 }
+const FACE_GONE_MS = 3000;
 export function obHud() {
   const o = SIM.opt;
   if (!o.cam) return;
   const now = performance.now();
   if (now - OB.hudT < 250) return;
   OB.hudT = now;
-  const seen = faceSeen(HT, now);
-  const st = seen === 'turned' ? 'ok' : seen;
+  const gone = HT.on ? !HT.face && now - HT.seen > FACE_GONE_MS : !HT.starting;
+  const st = gone ? 'lost' : 'ok';
+  camViewShow(!!(o.selfView && HT.on));
   if (OB.hudK === st) return;
   OB.hudK = st;
   const el = $('camstat');
   el.className = st;
-  el.hidden = false;
-  camViewShow(!!(o.selfView && HT.on));
-  el.innerHTML =
-    '<i></i>' +
-    (st === 'ok'
-      ? obBi('Kamera aktiv', 'Camera on') +
-        '<button id="bRecenter" type="button" title="' +
-        tx('Geradeaus schauen, dann klicken', 'Look straight ahead, then click') +
-        '">' +
-        obBi('zentrieren', 're-centre') +
-        ' <kbd>' +
-        obKey('recenter') +
-        '</kbd></button>'
-      : st === 'lost'
-        ? obBi('Gesicht nicht erkannt', 'Face not found')
-        : st === 'wait'
-          ? obBi('Kamera startet …', 'Camera starting …')
-          : obBi('Kamera aus', 'Camera off'));
-  const b = $('bRecenter');
-  if (b)
-    b.onclick = () => {
-      htCalibrate();
-      b.blur();
-    };
+  el.innerHTML = gone ? '<i></i>' + obBi('Kamera sieht dich nicht', 'Camera cannot see you') : '';
 }
 export function faceGuardStep() {
   const on = faceGuardOn({ camFree: CAM_FREE, mode: SIM.mode, opt: SIM.opt, phase: EX.phase });

@@ -12,23 +12,20 @@ import { recover } from './main.js';
 import { bindTouch } from './touch.js';
 
 export function bindInput() {
-  const guide = document.getElementById('guideToggle');
   const setting = document.querySelector('input#oLaneGuide');
   const examSetting = document.querySelector('input#oExamTyrePaths');
   if (!(setting instanceof HTMLInputElement && examSetting instanceof HTMLInputElement))
     throw new Error('Missing lane guide setting');
-  const syncGuide = () => guide.setAttribute('aria-pressed', String(SIM.opt.laneGuide));
-  syncGuide();
-  setting.addEventListener('change', syncGuide);
   const togglePaths = () => {
     if (SIM.state !== 'drive') return;
     const option = SIM.mode === 'exam' ? examSetting : setting;
     option.checked = !option.checked;
     option.dispatchEvent(new Event('change'));
-    guide.blur();
   };
-  guide.onclick = togglePaths;
-  document.getElementById('instr').addEventListener('click', repeatInstruction);
+  document.getElementById('instr').addEventListener('click', (ev) => {
+    if (ev.currentTarget instanceof HTMLElement) ev.currentTarget.blur();
+    repeatInstruction();
+  });
   window.addEventListener('keydown', (ev) => {
     const c = ev.code;
     if (SIM.remap) {
