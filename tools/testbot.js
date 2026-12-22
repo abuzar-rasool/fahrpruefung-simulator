@@ -104,6 +104,14 @@ window.BOT = {
     }
     return c.sharpest > 1 / 5;
   },
+  comesOutOf(c) {
+    return TR.veh.some(
+      (W) =>
+        W.v > 0.5 &&
+        W.type !== 'bike' &&
+        (W.conn ? W.conn.in === c.out && W.s < 9 : W.e === c.out && W.apNode === c.node && W.apDist < 16),
+    );
+  },
   laneHold(pl, pr) {
     const was = this.lastE === P.e && this.lastDir === P.dir ? this.lastPl : null;
     this.lastPl = pl;
@@ -436,7 +444,7 @@ window.BOT = {
                 B.wrong.row
                   ? 0
                   : mustWait(me, n, c, d, DT, !B.wrong.jam);
-              if (w) vc = 0;
+              if (w || (this.tight(c) && this.comesOutOf(c))) vc = 0;
               else if (d < 1.2) me.commit = true;
             }
             if (

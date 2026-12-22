@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAP } from '../../js/core/map.js';
 import { Poly, bezQ } from '../../js/core/util.js';
-import { EX, IND_TIME, TURN_PREP, exInit, exLook, exStep, signalWait } from '../../js/sim/examiner.js';
+import { EX, IND_TIME, TURN_PREP, exInit, exLook, exStep, indLate, signalWait } from '../../js/sim/examiner.js';
 import { P, playerReset } from '../../js/sim/player.js';
 import { TR, trafficInit, updatePlayerNav } from '../../js/sim/traffic.js';
 import { town } from '../helpers/game.js';
@@ -114,6 +114,13 @@ test('indicating 30 m before the turn at town speed is not too late', () => {
     codes(drive('right', { indAt: IND_TIME.lateRun + 5 })).filter((c) => /^ind/.test(c)),
     [],
   );
+});
+
+test('between two junctions a second apart nobody can signal longer than the street is', () => {
+  const signalled = (indDur, t) => indLate({ indDur, indRun: indDur * 6, fair: { t, run: t * 6 } });
+  assert.equal(signalled(1.1, 1.3), false);
+  assert.equal(signalled(0.4, 1.3), true, 'most of the short street without a signal');
+  assert.equal(signalled(1.1, 10), true, 'a long street leaves time enough');
 });
 
 test('right after another junction, a short signal before the next turn is not called late', () => {

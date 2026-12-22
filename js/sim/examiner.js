@@ -258,7 +258,17 @@ function exCrash(code, de, en) {
   exFault(code, 3, 'VB', de, en, 3);
   EX.crash = { de, en };
 }
-export const IND_TIME = { late: 3, lateRun: 25, fairT: 4, fairRun: 30, early: 30, held: 1.5, wrongSide: 1 };
+export const IND_TIME = {
+  late: 3,
+  lateRun: 25,
+  fairT: 4,
+  fairRun: 30,
+  early: 30,
+  held: 1.5,
+  wrongSide: 1,
+  least: 1.2,
+  leastShare: 0.7,
+};
 export const TURN_PREP = {
   window: 30,
   end: 3,
@@ -1189,9 +1199,9 @@ function onExit(ev) {
   if (trap) trapAfterExit(trap, ev.outEdge);
 }
 
-function indLate(jx) {
-  if (jx.indDur < 1.2) return true;
+export function indLate(jx) {
   const T = IND_TIME;
+  if (jx.indDur < Math.min(T.least, jx.fair.t * T.leastShare)) return true;
   return jx.indDur < T.late && jx.indRun < T.lateRun && jx.fair.t > T.fairT && jx.fair.run > T.fairRun;
 }
 function prepJudge(R, side) {

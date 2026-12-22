@@ -1766,6 +1766,9 @@ function buildGraph() {
         const R = hyp(p1.x - p0.x, p1.z - p0.z) / (2 * Math.sin(th / 2));
         const vr = Math.sqrt(3.4 * tightest(pts));
         vmax = clamp(Math.min(Math.sqrt(2.2 * R), vr), Math.min(4, vr), 14);
+      } else if (n.type !== 'pass') {
+        const shift = Math.sqrt(3.4 * tightest(pts));
+        if (shift < 14) vmax = shift;
       }
     }
     const letters = k >= 0 && ai.e.turns && ai.e.turns[ai.inIdx] && ai.e.turns[ai.inIdx][k];

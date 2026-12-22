@@ -187,6 +187,15 @@ test('a fast car on the main road is seen early enough, also across two short st
   }
 });
 
+test('where the way straight on swings to the side, everybody slows down for the bend', () => {
+  city();
+  const swing = connOf('Q94', 'q158', 'q3108');
+  assert.equal(swing.turn, 'straight');
+  assert.ok(swing.vmax > 4 && swing.vmax < 7, 'speed: ' + swing.vmax);
+  assert.equal(connOf('Q1520', 'q3424', 'q2728').vmax < 14, true);
+  assert.equal(connOf('Q2555', 'q2728', 'q3121').vmax, Infinity, 'a gentle one needs no limit');
+});
+
 test('at a light the demo car gives way to an oncoming left turner whose path crosses its own left turn', () => {
   city();
   const n = MAP.nodes.Q93;
