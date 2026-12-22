@@ -156,7 +156,9 @@ export function sky(u) {
     0,
   );
   const fog = max(b.uFogK, smoothstep(0, 0.1, n.y).oneMinus().mul(0.85));
-  m.fragmentNode = vec4(untoned(mix(col.rgb.add(stars), b.uFogC.pow(2.2), fog)), 1);
+  const air = b.uFogC.pow(2.2);
+  const seen = col.rgb.add(stars);
+  m.fragmentNode = vec4(b.uPhoto.equal(0).select(mix(seen, untoned(air), fog), untoned(mix(seen, air, fog))), 1);
   return m;
 }
 
@@ -229,7 +231,14 @@ export function glow(u) {
   const halo = exp(r.mul(-4.5))
     .mul(b.uHalo)
     .mul(smoothstep(0.7, 1, r).oneMinus());
-  m.fragmentNode = vec4(col.mul(halo.add(exp(r.mul(r).mul(-22)).mul(1.3))).mul(b.uI), 1);
+  m.fragmentNode = vec4(
+    col
+      .mul(halo.add(exp(r.mul(r).mul(-22)).mul(1.3)))
+      .mul(b.uI)
+      .max(0)
+      .pow(2.2),
+    1,
+  );
   return m;
 }
 export function rain(u) {

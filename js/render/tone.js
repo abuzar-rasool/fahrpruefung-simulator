@@ -2,6 +2,8 @@ import * as THREE from 'three';
 
 export const LOOK = { saturation: 1.12, contrast: 0.04, lampFrom: 0.8, lampTo: 0.96 };
 
+export const LAMP_SHOULDER = 0.5;
+
 export const LAMP_GLSL = `vec3 CustomToneMapping( vec3 color ) {
 	vec3 toned = AgXToneMapping( color );
 	float grey = dot( toned, vec3( 0.2126, 0.7152, 0.0722 ) );
