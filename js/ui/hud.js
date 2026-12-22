@@ -21,6 +21,7 @@ import { toastShow, toastsClear } from './toasts.js';
 import { dirIcon, dirInner, icon, mountIcons } from './icons.js';
 import { COUNTER_ZERO, counterRise, counterState } from './counter.js';
 import { promptDone, promptFor } from './prompts.js';
+import { hotspotHint } from './hotspots.js';
 import { feedRoom, hudScale } from './hudscale.js';
 
 const TOUCH_LABEL = { gearUp: '▲', gearDn: '▼' };
@@ -765,6 +766,7 @@ function promptSnap(lane) {
           ? turn
           : null;
   s.textHint = hintText(helping ? taskHint(lane) : '');
+  if (helping) s.textHint ||= hotspotHint(!!s.coach || !!promptFor(s));
   return s;
 }
 const onTouch = () => document.documentElement.classList.contains('touch');

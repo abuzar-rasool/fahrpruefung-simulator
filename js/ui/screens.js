@@ -9,7 +9,7 @@ import { $, $$, $1, bi, isEn, pick } from './dom.js';
 import { camNoteRender, fillKeys, renderKeys, saveOpt } from './settings.js';
 import { NB, clockText, countText } from './verdict.js';
 import { obOpen } from './onboard.js';
-import { keepSeedOnce, routeMeta, setTownPickedHook, townRefresh } from './seedui.js';
+import { MAP_CREDITS, keepSeedOnce, routeMeta, setTownPickedHook, townRefresh } from './seedui.js';
 import { modeOf } from './modes.js';
 import { bindHome, refreshHome } from './home.js';
 import { bindFreePicker, closeFreePicker, openFreePicker } from './free-picker.js';
@@ -365,7 +365,11 @@ export function bindScreens() {
   Object.assign(APP, { openFreePicker });
   $('bSettings').addEventListener('click', () => openSub('settings'));
   $('bHelp').addEventListener('click', () => openSub('help'));
-  $('bSources').addEventListener('click', () => openSub('help'));
+  $('bSources').addEventListener('click', () => {
+    openSub('help');
+    helpPanel('sources');
+  });
+  $('mapCredits').innerHTML = MAP_CREDITS;
   $('bPauseSet').addEventListener('click', () => openSub('settings'));
   $('bSetBack').addEventListener('click', closeSub);
   $('bHelpBack').addEventListener('click', closeSub);

@@ -27,7 +27,7 @@ export const MENU_TOWNS = ALL_PLACES;
 
 const OSM_LINK = '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
 const MLY_LINK = '<a href="https://www.mapillary.com" target="_blank" rel="noopener">Mapillary</a>';
-const OSM = bi(
+export const MAP_CREDITS = bi(
   'Kartendaten © ' +
     OSM_LINK +
     '-Mitwirkende, ODbL · 3D-Gebäudemodelle LoD2: HVBG Hessen, dl-de/zero-2.0, bearbeitet · Verkehrszeichen: ' +
@@ -281,7 +281,7 @@ function renderPlaceGrid(container) {
       'Echte Städte: Straßen, Ampeln und Tempolimits wie in echt. ',
       'Real cities: streets, lights and speed limits as in real life. ',
     ) +
-    OSM +
+    MAP_CREDITS +
     '</p>';
   const picks = [...container.querySelectorAll('button[data-town]')];
   for (const btn of picks) btn.addEventListener('click', () => townPick(btn.dataset.town, { close: true }));
