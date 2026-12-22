@@ -1844,8 +1844,11 @@ export function envFrame() {
           A.col.setXYZ(gi, k, 0.95 * k, 0.82 * k);
           A.size.setX(gi++, dark ? 0.75 : 0.5);
         } else if (face < -0.05) {
-          const k = Math.pow(-face, 0.6) * (v.brake ? 1.5 : 0.75) * (dark ? 1 : 0.6);
-          A.pos.setXYZ(gi, v.x - vc * hl - vs * hw * sd, ty, v.z - vs * hl + vc * hw * sd);
+          const far = clamp((d2 - 200) / 3400, 0.4, 1);
+          const k = Math.pow(-face, 0.6) * (v.brake ? 1.5 : 0.75) * (dark ? 1 : 0.6) * far;
+          const back = v._tailAt ? 0.04 - v._tailAt.x : hl;
+          const side = (v._tailAt?.z ?? hw) * sd;
+          A.pos.setXYZ(gi, v.x - vc * back - vs * side, v._tailAt?.y ?? ty, v.z - vs * back + vc * side);
           A.col.setXYZ(gi, k, 0.06 * k, 0.03 * k);
           A.size.setX(gi++, v.brake ? 0.6 : 0.42);
         }

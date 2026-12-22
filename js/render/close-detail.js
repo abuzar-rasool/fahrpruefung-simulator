@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { streetAsset } from './street-assets.js';
 
-import { bindFleetBody, fleetParts, preloadFleet } from './fleet.js';
+import { bindFleetBody, fleetParts, lensMap, preloadFleet, tailCentre } from './fleet.js';
+import { plateBatch, plateTexture } from './plates.js';
 const styles = ['plane-tree', 'european-beech', 'silver-birch', 'silver-birch', 'horse-chestnut', 'european-beech'];
 export async function trafficDetail(add, patch, fleet) {
   const paint = new THREE.MeshPhysicalMaterial({
@@ -21,8 +22,10 @@ export async function trafficDetail(add, patch, fleet) {
   });
   const trim = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.18 });
   const lamp = new THREE.MeshBasicMaterial();
-  const mats = { paint, glass, trim, wheel: trim, head: lamp, tail: lamp };
-  for (const mat of [paint, glass, trim]) patch(mat);
+  const lens = new THREE.MeshBasicMaterial({ map: lensMap() });
+  const plate = new THREE.MeshLambertMaterial({ map: plateTexture() });
+  const mats = { paint, glass, trim, wheel: trim, head: lamp, tail: lens };
+  for (const mat of [paint, glass, trim, plate]) patch(mat);
   const models = await preloadFleet();
   for (const [key, { levels, axles, lamps }] of Object.entries(models)) {
     const bodies = levels.map((_, i) => {
@@ -43,8 +46,9 @@ export async function trafficDetail(add, patch, fleet) {
       }
       return { ...bindFleetBody(meshes), wheel: i === 2 ? null : body + '_wheel' };
     });
-    fleet[key] = { bodies, axles, lamps };
+    fleet[key] = { bodies, axles, lamps, tailAt: tailCentre(levels[0].find(([part]) => part === 'tail')[1]) };
   }
+  return plateBatch(plate);
 }
 
 export function treeDetail(group, T, patch) {

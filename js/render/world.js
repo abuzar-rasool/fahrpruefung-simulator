@@ -36,6 +36,7 @@ import { P } from '../sim/player.js';
 import { MODELS_PROPS } from '../data/models_props.js';
 import { SIGN_IMG } from '../data/signs.js';
 import { asphaltTexture, grassTexture, pavingTexture, roadPaintTexture } from './textures.js';
+import { PLATES } from './plates.js';
 import { PIC_ONLY, plateRatio, streetProps } from './streetprops.js';
 
 const SIGN_PICS = {};
@@ -2198,6 +2199,7 @@ export function vehInit(scene, patch = null, studio = false, gpu = null) {
   VR.meta = MODELS_TRAFFIC_META;
   VR.parts = {};
   VR.fleet = null;
+  VR.plates = null;
   VR.list = [];
   VR.polBlue = VR.meta.police ? VR.meta.police.lamps.filter((l) => l[0] === 'blue') : null;
   const mats = {
@@ -2260,7 +2262,12 @@ export function vehInit(scene, patch = null, studio = false, gpu = null) {
 
     const fleet = (VR.fleet = {});
     if (patch)
-      VR.fleetReady = import('./close-detail.js').then(({ trafficDetail }) => trafficDetail(add, patch, fleet));
+      VR.fleetReady = import('./close-detail.js')
+        .then(({ trafficDetail }) => trafficDetail(add, patch, fleet))
+        .then((plates) => {
+          VR.plates = plates;
+          scene.add(plates.mesh);
+        });
   }
   if ((MAP.info?.city || studio) && MG.tr.bus) transitDetails(add);
   const sign = (k, w, h, d, bg, fg, txt, font) => {
@@ -2617,6 +2624,7 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
       const detail = VR.fleet?.[model] || VR.fleet?.[v._k];
       if (detail && !v._sign && !v.siren && !v._s && v.len === 4.3) {
         const { bodies, axles, lamps: signals } = detail;
+        v._tailAt = detail.tailAt;
         if (v === hero) {
           put('fsign', v, -0.22, 1.605, 0, 1, 1, 1);
           put('schoolPlate', v, -2.135, 0.79, 0, 1, 1, 1);
@@ -2631,6 +2639,10 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
         head.setColorAt(slot, col.setHex(v.parked ? 0x85898e : dim ? 0xfff7df : 0xe6edf3));
         tail.setColorAt(slot, col.setHex(v.brake ? 0xff281b : dim && !v.parked ? 0xc41008 : 0x720c0a));
         const a = (v._tread = ((v._tread || 0) + (v.v * dt) / axles[0][1]) % (Math.PI * 2));
+        if (v._fleetLevel < 2 && v !== hero) {
+          v._plate ??= Math.floor(vehHash(v, 21) * PLATES);
+          VR.plates.put(place(v, 0, 0, 0, 1, 1, 1), model in VR.fleet ? model : v._k, v._plate, eye);
+        }
         if (wheel)
           for (const [x, y, z] of axles) {
             put(wheel, v, x, y, z, 1, 1, 1, null, z > 0 ? Math.PI : 0, z > 0 ? a : -a);
@@ -2761,6 +2773,7 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
     }
   };
   crowdStart();
+  VR.plates?.start();
   if (hero) one(hero);
   for (const v of TR.veh) one(v);
   for (const v of TR.ab) one(v);
@@ -2777,6 +2790,7 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
     });
   }
   crowdEnd();
+  VR.plates?.end();
   const update = (attr, n) => {
     attr.clearUpdateRanges();
     attr.addUpdateRange(0, n * attr.itemSize);
