@@ -1545,6 +1545,8 @@ export function envInit() {
     new THREE.TextureLoader().load(new URL('../../assets/hdri/kloofendal-sky.webp', import.meta.url).href, (tex) => {
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.wrapS = THREE.RepeatWrapping;
+      tex.generateMipmaps = false;
+      tex.minFilter = THREE.LinearFilter;
       ENV.daySky = tex;
       if (ENV.cur?.def) envSkyBake();
     });

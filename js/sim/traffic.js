@@ -249,16 +249,31 @@ function pathAhead(v, least = 0) {
 }
 const LEAD = { gap: 1e9, lv: 0, w: null };
 const heldByMe = (v, W) => MAP.info.city && v.isGhost && !!v.conn && W.v < 0.3 && W.lead === TR.player;
+const LEARNER_NEXT = { seconds: [1, 2], least: 0.8 };
+const learnerTurnsInto = (P, v) =>
+  MAP.info.city && !!P.jx && !!P.conn && !v.conn && P.conn.out === v.e && P.v >= LEARNER_NEXT.least;
+function learnerSoon(P, seconds) {
+  const c = P.conn;
+  const now = c.poly.at(clamp(P.s, 0, c.poly.len));
+  const then = c.poly.at(clamp(P.s + P.v * seconds, 0, c.poly.len));
+  const turned = Math.atan2(then.dz, then.dx) - Math.atan2(now.dz, now.dx);
+  return { x: P.x + then.x - now.x, z: P.z + then.z - now.z, h: P.h + turned };
+}
 function playerLead(v, P, n) {
   const room = v.wid / 2 + 0.25;
   const reach = Math.min(90, LS.reach + P.len / 2 + room);
   if (hyp(P.x - v.x, P.z - v.z) > reach) return;
-  const cx = Math.cos(P.h);
-  const cz = Math.sin(P.h);
+  learnerInPath(P, P, n, room);
+  if (learnerTurnsInto(P, v))
+    for (const seconds of LEARNER_NEXT.seconds) learnerInPath(P, learnerSoon(P, seconds), n, room);
+}
+function learnerInPath(P, pose, n, room) {
+  const cx = Math.cos(pose.h);
+  const cz = Math.sin(pose.h);
   for (let k = 0; k < n; k++) {
     if (LS.d[k] - 1 > LEAD.gap) return;
-    const x = LS.x[k] - P.x;
-    const z = LS.z[k] - P.z;
+    const x = LS.x[k] - pose.x;
+    const z = LS.z[k] - pose.z;
     const beyondEnd = Math.max(0, Math.abs(x * cx + z * cz) - P.len / 2);
     const beyondSide = Math.max(0, Math.abs(z * cx - x * cz) - P.wid / 2);
     if (beyondEnd * beyondEnd + beyondSide * beyondSide >= room * room) continue;
@@ -266,7 +281,7 @@ function playerLead(v, P, n) {
     const g = Math.max(0, LS.d[k] - P.wid / 2 - 0.3);
     if (g < LEAD.gap) {
       LEAD.gap = g;
-      LEAD.lv = P.v * Math.max(0, Math.cos(P.h - LS.h[k]));
+      LEAD.lv = P.v * Math.max(0, Math.cos(pose.h - LS.h[k]));
       LEAD.w = P;
     }
     return;
@@ -585,7 +600,7 @@ const leftTurnerClears = (v, n, c, front) =>
   c.turn === 'left' &&
   v.waiting &&
   v.waitT > 0 &&
-  front < 2.5 &&
+  front < (v.isGhost ? 0 : 2.5) &&
   sigState(n, c.in.id, TR.time, c.sigTurn || c.turn) === 'y' &&
   sigState(n, c.in.id, TR.time + 2, c.sigTurn || c.turn) === 'y' &&
   !learnerComesAcross(n, c);

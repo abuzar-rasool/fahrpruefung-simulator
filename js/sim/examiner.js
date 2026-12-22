@@ -2196,6 +2196,13 @@ export function rowCheck() {
     }
   }
 }
+const AMBER = { reaction: 0.7, slow: 1.5, push: 0.5 };
+const settingOff = (P) => P.v < AMBER.slow && P.acc > AMBER.push;
+function amberStop(P) {
+  const gained = clamp(P.acc || 0, 0, 3);
+  const speed = P.v + gained;
+  return P.v + gained / 2 + (speed * speed) / 8;
+}
 function forcedBrakes() {
   const P = EX.P;
   for (const ev of TR.events) {
@@ -3782,7 +3789,9 @@ export function exStep(dt, frame) {
       );
     if (n.type === 'light' && sigState(n, P.e.id, TR.time, myTurn) === 'y') {
       if (!EX.yellow || EX.yellow.node !== n || EX.yellow.turn !== myTurn || EX.yellow.edge !== P.e)
-        EX.yellow = { node: n, turn: myTurn, edge: P.e, could: P.apDist > P.v + (P.v * P.v) / 8 };
+        EX.yellow = { node: n, turn: myTurn, edge: P.e, since: EX.t, could: P.apDist > amberStop(P) };
+      else if (EX.t - EX.yellow.since < AMBER.reaction && settingOff(P) && P.apDist <= amberStop(P))
+        EX.yellow.could = false;
     } else EX.yellow = null;
     if (n.type === 'light' && P.apDist <= 0)
       EX.line ??= { node: n, edge: P.e, time: TR.time, left: myTurn === 'left', could: !!EX.yellow?.could };

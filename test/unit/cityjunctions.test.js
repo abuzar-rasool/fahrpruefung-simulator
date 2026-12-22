@@ -269,6 +269,33 @@ test('a car that brakes for its own give-way line is not forced to brake by the 
   assert.equal(far.forced, 0);
 });
 
+test('a car in a narrow street brakes as soon as the learner is turning into its way', () => {
+  city();
+  const turn = MAP.edges.q1345.na.conns
+    .concat(MAP.edges.q1345.nb.conns)
+    .find((c) => c.in.id === 'q1345' && c.out.id === 'q1344');
+  const learner = { isPlayer: true, type: 'car', x: 807.6, z: 1348.2, h: -0.76, len: 4.3, wid: 1.8 };
+  Object.assign(learner, { jx: { node: turn.node }, conn: turn, s: turn.poly.project(807.6, 1348.2).s });
+  const leadOf = (speed) => {
+    const own = mkVeh('car');
+    Object.assign(own, { aggr: false, v0f: 1, v: 6.7 });
+    const idx = 1 - turn.outIdx;
+    placeOnLane(own, turn.out, idx, turn.out.lane[idx].project(815, 1346.3).s);
+    const kept = { veh: TR.veh, player: TR.player, events: TR.events };
+    Object.assign(TR, { veh: [own], player: { ...learner, v: speed }, events: [] });
+    try {
+      navInfo(own);
+      stepVeh(own, DT);
+      return { sees: own.lead === TR.player, acc: own.acc };
+    } finally {
+      Object.assign(TR, kept);
+    }
+  };
+  const turning = leadOf(1.8);
+  assert.ok(turning.sees && turning.acc < -4, JSON.stringify(turning));
+  assert.equal(leadOf(0).sees, false, 'a learner who waits there leaves room');
+});
+
 test('at a light the demo car gives way to an oncoming left turner whose path crosses its own left turn', () => {
   city();
   const n = MAP.nodes.Q93;

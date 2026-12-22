@@ -199,3 +199,22 @@ test('asymmetric approaches stop at the divider, with no paint across the opposi
   assert.deepEqual([Math.min(...z.slice(0, 4)), Math.max(...z.slice(0, 4))], [-1.38, 4.38]);
   assert.deepEqual([Math.min(...z.slice(4)), Math.max(...z.slice(4))], [-4.38, -1.62]);
 });
+
+test('lane lines stop at a zebra crossing and go on behind it', () => {
+  const core = new Poly([
+    { x: 0, z: 0 },
+    { x: 60, z: 0 },
+  ]);
+  for (const lines of [null, 'double']) {
+    const edge = { len: 60, trimA: 0, cs: 0, lw: 3, center: true, town: true, zebra: 30, core, lane: [core, core] };
+    if (lines) edge.markings = [{ start: 0, end: 1, lines, arrows: [], dividers: [] }];
+    const b = { white: new GeomBatch() };
+    paintRoadLines(b, edge, core);
+    const along = b.white.pos.filter((_, i) => i % 3 === 0);
+    assert.ok(along.some((x) => x < 27) && along.some((x) => x > 33));
+    assert.ok(
+      along.every((x) => x <= 28 || x >= 32),
+      String(lines),
+    );
+  }
+});

@@ -59,6 +59,57 @@ test('amber at the bumper stays amber when the centre reaches the junction on re
     assert.equal(grade('yellow'), code === 'yellow' ? 2 : undefined);
   }
 });
+test('amber right after setting off on green is no fault, rolling into it is', () => {
+  for (const [acc, code] of [
+    [2, undefined],
+    [0, 2],
+  ]) {
+    const P = reset();
+    const e = MAP.edges.h02;
+    const n = MAP.nodes.K12;
+    let t = 3;
+    while (sigState(n, e.id, t, 'straight') !== 'r') t += dt;
+    while (sigState(n, e.id, t, 'straight') !== 'y') t -= dt;
+    while (sigState(n, e.id, t, 'straight') === 'y') t -= dt;
+    let v = 0.7;
+    let d = 0.9;
+    for (let j = 0; j < 100; j++) {
+      TR.time = t + j * dt;
+      P.acc = acc;
+      pose(e, 0, d, v);
+      v += acc * dt;
+      d -= v * dt;
+    }
+    pose(e, 0, -4, v);
+    assert.equal(grade('yellow'), code);
+  }
+});
+test('a car that stands when amber comes may only roll on if it was just setting off', () => {
+  for (const [after, code] of [
+    [0.2, undefined],
+    [1, 2],
+  ]) {
+    const P = reset();
+    const e = MAP.edges.h02;
+    const n = MAP.nodes.K12;
+    let t = 3;
+    while (sigState(n, e.id, t, 'straight') !== 'r') t += dt;
+    while (sigState(n, e.id, t, 'straight') !== 'y') t -= dt;
+    while (sigState(n, e.id, t, 'straight') === 'y') t -= dt;
+    let v = 0;
+    let d = 0.5;
+    for (let j = 0; j < 130; j++) {
+      TR.time = t + j * dt;
+      P.acc = j * dt < after ? 0 : 1.8;
+      v += P.acc * dt;
+      d -= v * dt;
+      pose(e, 0, d, v);
+    }
+    assert.ok(P.jx || d < 0);
+    pose(e, 0, -4, v);
+    assert.equal(grade('yellow'), code);
+  }
+});
 test('waiting on a green arrow is timed only after the exit clears', () => {
   const P = reset();
   const c = MAP.nodeList.flatMap((n) => n.conns).find((c) => c.node.arrows && c.appr && c.turn === 'left' && !c.bike);

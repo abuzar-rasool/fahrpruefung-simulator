@@ -110,8 +110,23 @@ window.BOT = {
       (W) =>
         W.v > 0.5 &&
         W.type !== 'bike' &&
-        (W.conn ? W.conn.in === c.out && W.s < 9 : W.e === c.out && W.apNode === c.node && W.apDist < 16),
+        (W.conn
+          ? W.conn.in === c.out && W.s < 9
+          : W.e === c.out && W.apNode === c.node && W.apDist < Math.max(16, W.v * 5)),
     );
+  },
+  entrySpeed(n, e) {
+    if (n.type === 'roundabout') return ms(20);
+    if (n.type === 'rvl' && hasRightArm(n, n.armOf[e.id])) return ms(17);
+    if (n.type === 'prio' && !n.prio.includes(e.id)) return ms(20);
+    return 99;
+  },
+  nextJunction(c) {
+    const e = c.out;
+    const n = c.outIdx === 0 ? e.nb : e.na;
+    const ln = e.lane[c.outIdx];
+    if (!ln || !n || !n.armOf || !n.armOf[e.id] || ln.len > 40) return null;
+    return { speed: this.entrySpeed(n, e), metres: c.poly.len + ln.len };
   },
   laneHold(pl, pr) {
     const was = this.lastE === P.e && this.lastDir === P.dir ? this.lastPl : null;
@@ -406,14 +421,16 @@ window.BOT = {
             P.conn && isFinite(P.conn.vmax) ? P.conn.vmax * (P.jx.node.type === 'roundabout' ? 1 : 0.85) : ms(25),
           );
           if (P.conn && P.conn.turn !== 'straight') vt = Math.min(vt, ms(this.tight(P.conn) ? 6 : 16));
+          const after = P.conn && this.nextJunction(P.conn);
+          if (after) vt = Math.min(vt, need(after.speed, after.metres - P.s - 3));
         } else if (n && (d < 160 || (B.returningFromAutobahn && st?.calledAt != null))) {
           const c = st && st.node === n.id ? connFor(n, P.e, st.out) : guessConn(n, P.e, 0);
           let vc = ms(Math.min(c ? limitNow(c.out, SIM.env) : 50, 100)) * 0.85;
           if (c && isFinite(c.vmax)) vc = Math.min(vc, c.vmax * 0.8);
           if (c && c.turn !== 'straight' && n.type !== 'pass') vc = Math.min(vc, ms(this.tight(c) ? 6 : 15));
-          if (n.type === 'roundabout') vc = Math.min(vc, ms(20));
-          if (n.type === 'rvl' && hasRightArm(n, n.armOf[P.e.id])) vc = Math.min(vc, ms(17));
-          if (n.type === 'prio' && !n.prio.includes(P.e.id)) vc = Math.min(vc, ms(20));
+          vc = Math.min(vc, this.entrySpeed(n, P.e));
+          const after = c && this.nextJunction(c);
+          if (after) vt = Math.min(vt, need(after.speed, d + after.metres - 3));
           if (c && n.type !== 'pass') {
             const me = B.me;
             me.v = P.v;

@@ -1,18 +1,32 @@
 import { clamp } from '../core/util.js';
 import { laneDividers, ribbon } from './road-geom.js';
 
+const CROSSING_HALF = 2.2;
+const SHORTEST_LINE = 1;
+export function besideCrossing(edge, from, to) {
+  if (edge.zebra == null) return [[from, to]];
+  const middle = edge.zebra - edge.trimA;
+  return [
+    [from, Math.min(to, middle - CROSSING_HALF)],
+    [Math.max(from, middle + CROSSING_HALF), to],
+  ].filter(([a, b]) => b - a > SHORTEST_LINE);
+}
+
 export function paintRoadLines(batch, edge, core) {
   function section(a, b, span = null) {
     if (b - a < 0.01 || span?.lines === 'no') return;
-    const line = a === 0 && b === core.len ? core : core.slice(a, b);
+    const paint = (lo, hi, off, w) => {
+      for (const [c, d] of besideCrossing(edge, lo, hi))
+        ribbon(batch.white, c === 0 && d === core.len ? core : core.slice(c, d), off - w, off + w, 0.02);
+    };
     const stripe = (off, type, length = 3) => {
       const w = type === 'B' ? 0.125 : 0.065;
-      if (type && type !== '.') return ribbon(batch.white, line, off - w, off + w, 0.02);
+      if (type && type !== '.') return paint(a, b, off, w);
       const step = length * 3;
       for (let d = 1 + Math.floor((a - 1) / step) * step; d < b; d += step) {
         const lo = Math.max(a, d);
         const hi = Math.min(d + length, b, core.len - 0.8);
-        if (hi - lo > 0.08) ribbon(batch.white, core.slice(lo, hi), off - w, off + w, 0.02);
+        if (hi - lo > 0.08) paint(lo, hi, off, w);
       }
     };
     if (!edge.cs && !edge.oneway && (span?.lines || edge.center)) {

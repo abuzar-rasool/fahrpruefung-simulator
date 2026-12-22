@@ -48,11 +48,16 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **No collision with a car on the bridge above you.** At a few junctions that lie on a bridge, a car up there could count as a crash with the car on the road below.
 - **Green means go at double junctions.** Two traffic lights a few metres apart now share one programme, as in the real city. Before, only one car per green got through some of them and you could stand in a queue for minutes.
 - **No fault for somebody else's braking.** A car behind you that brakes for its own give-way line no longer counts as one you forced to brake.
+- **Other cars brake when you turn into their way.** In a narrow street an oncoming car only reacted when you stood right in front of it. Now it brakes as soon as your turn leads into its way.
+- **Fair amber.** If the light turns amber in the moment you set off on green, rolling on is no longer a fault. Driving into it when you could have stopped still is.
+- **The demo drive no longer sets off on amber.** When it waited behind the line to turn left, it sometimes used the amber phase. Now it stays, as you must.
 - **Slower through the bend.** Where the way straight on swings to the side at a junction, the demo drive and the other cars now slow down for it.
 - **Fair signals on very short streets.** If the next turn comes right after a junction, the examiner no longer asks for a longer signal than the street allows.
 - **Fair at narrow sections.** Moving off past an obstacle while the next oncoming car is still far away is no longer a fault. The examiner now allows for your car gaining speed.
 - **Waiting while you park is right.** If you stop in the middle of parking to let cars pass, the task goes on. Other cars now also stop for the nose of your car when it stands across their lane, and the demo drive waits for traffic before it reverses.
 - **Parking near the edge of the map.** During the last task the car is no longer put back again and again.
+- **No dashed line in the sky.** One direction showed a thin vertical seam in the clouds.
+- Lane lines now stop at a zebra crossing instead of running through its stripes.
 - **Stripes on the front pillar** next to the windscreen are gone.
 - The direction card no longer covers a traffic light when you stop at the line or look to the side.
 - **The left mirror stood still on slower computers.** With two mirrors in view only one of them was refreshed. Now every visible mirror takes its turn.

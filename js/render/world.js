@@ -28,7 +28,7 @@ import {
   wallStrip,
   wideOf,
 } from './road-geom.js';
-import { paintArrows, paintJunction, paintRoadLines, roadGlyph } from './road-markings.js';
+import { besideCrossing, paintArrows, paintJunction, paintRoadLines, roadGlyph } from './road-markings.js';
 import { TR, railClosed } from '../sim/traffic.js';
 import { buildScenery } from './scenery.js';
 import { P } from '../sim/player.js';
@@ -1183,8 +1183,8 @@ export function buildWorld(scene) {
       ribbon(B.white, core, hw - 0.34, hw - 0.2, 0.02);
     }
     if (e.bike) {
-      ribbon(B.white, core, bl - 0.12, bl + 0.12, 0.02);
-      ribbon(B.white, core, -bl - 0.12, -bl + 0.12, 0.02);
+      for (const [a, b] of besideCrossing(e, 0, core.len))
+        for (const o of [bl, -bl]) ribbon(B.white, core.slice(a, b), o - 0.12, o + 0.12, 0.02);
       const k = Math.min(18, core.len / 3);
       ribbon(B.red, core.slice(core.len - k, core.len), bl + 0.14, hw - 0.1, 0.012);
       ribbon(B.red, core.slice(0, k), -hw + 0.1, -bl - 0.14, 0.012);
