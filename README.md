@@ -62,9 +62,9 @@
 
 ## Start driving
 
-**[Play in your browser](https://abuzar-rasool.github.io/fahrpruefung-simulator/)** on a computer. No installation needed. If you’re new, choose **First Drive**.
+**[Play in your browser](https://abuzar-rasool.github.io/fahrpruefung-simulator/)** on a computer. No installation needed. If you’re new, the main button starts a short first drive.
 
-On your first drive, Glowlane offers camera setup by default. We recommend it so you practise turning your head. Your video stays on your device. You can skip setup and use the keyboard immediately.
+You drive with the keyboard at once. After the first drive, Glowlane offers to set up your camera, so you practise turning your head. Your video stays on your device. You can also find the setup in Help and Settings.
 
 | Action                                    | Default controls                                  |
 | ----------------------------------------- | ------------------------------------------------- |

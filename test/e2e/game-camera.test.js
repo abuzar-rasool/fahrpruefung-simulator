@@ -11,72 +11,58 @@ test('camera blocked: the setup explains how to allow it and offers to drive wit
   await g.page.locator('#consentNo').click();
   await g.page.evaluate(() => {
     navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('denied', 'NotAllowedError'));
-    document.getElementById('bCal').click();
+    document.getElementById('bHelpHt').click();
   });
   await g.page.locator('#bObAllow').click();
   await g.page.waitForFunction(() => !document.querySelector('#ob [data-pg="err"]').hidden, null, POLL);
   const r = await g.page.evaluate(() => ({
-    title: document.getElementById('obErrH').textContent,
+    title: document.querySelector('#obErrH .de').textContent,
+    why: document.querySelector('#obErrB .de').textContent,
     steps: document.querySelectorAll('#obErrB .de li').length,
     buttons: [...document.querySelectorAll('#ob button')].filter((b) => b.offsetParent).map((b) => b.id),
   }));
-  assert.match(r.title, /blockiert/);
+  assert.equal(r.title, 'Die Kamera ist nicht erreichbar');
+  assert.match(r.why, /blockiert/);
   assert.equal(r.steps, 3);
-  assert.deepEqual(r.buttons, ['bObRetry', 'bObNoCam2']);
+  assert.deepEqual(r.buttons, ['bObBack', 'bObRetry', 'bObNoCam2']);
   assert.deepEqual(g.errors, []);
 });
 
-test(
-  'no camera: the setup lets the player drive with the look keys, and the next start goes straight to the drive',
-  ONE_TEST,
-  async () => {
-    const g = await game('?onboard=1&mute');
-    await g.page.waitForFunction(() => OB.open, null, POLL);
-    await g.page.locator('#consentNo').click();
-    await g.page.evaluate(() => {
-      navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('none', 'NotFoundError'));
-      OB.open = false;
-      document.getElementById('ob').hidden = true;
-      document.getElementById('bCal').click();
-    });
-    await g.page.locator('#bObAllow').click();
-    await g.page.waitForFunction(() => !document.querySelector('#ob [data-pg="err"]').hidden, null, POLL);
-    await g.page.locator('#bObNoCam2').click();
-    await g.page.waitForFunction(() => OB.pg === 'keys', null, POLL);
-    await g.page.locator('#bObGo').click();
-    await g.page.waitForFunction(() => !OB.open, null, POLL);
-    const r = await g.page.evaluate(() => {
-      const needed = obNeeded('exam');
-      APP.startDrive('exam');
-      for (let i = 0; i < 120; i++) step(DT);
-      INPUT.held.add('ArrowUp');
-      for (let i = 0; i < 60 * 6; i++) step(DT);
-      INPUT.held.delete('ArrowUp');
-      return {
-        needed,
-        state: SIM.state,
-        open: OB.open,
-        lookKeys: INPUT.lookKeys,
-        camOnly: document.documentElement.classList.contains('camOnly'),
-        setup: SIM.opt.htSetup,
-        cam: SIM.opt.cam,
-      };
-    });
-    assert.deepEqual(r, {
-      needed: false,
-      state: 'drive',
-      open: false,
-      lookKeys: true,
-      camOnly: false,
-      setup: 'skip',
-      cam: false,
-    });
-    assert.deepEqual(
-      g.errors.filter((e) => !/getUserMedia|NotFound|Failed to load resource/.test(e)),
-      [],
-    );
-  },
-);
+test('no camera: the setup lets the player go on with the look keys', ONE_TEST, async () => {
+  const g = await game('?onboard=1&mute');
+  await g.page.waitForFunction(() => document.documentElement.classList.contains('boot-ready'), null, POLL);
+  await g.page.locator('#consentNo').click();
+  await g.page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('none', 'NotFoundError'));
+    document.getElementById('bHelpHt').click();
+  });
+  await g.page.locator('#bObAllow').click();
+  await g.page.waitForFunction(() => OB.pg === 'err', null, POLL);
+  await g.page.locator('#bObNoCam2').click();
+  const r = await g.page.evaluate(() => {
+    const menu = { state: SIM.state, open: OB.open, home: !document.getElementById('menu').hidden };
+    APP.startDrive('exam');
+    for (let i = 0; i < 120; i++) step(DT);
+    return {
+      menu,
+      state: SIM.state,
+      lookKeys: INPUT.lookKeys,
+      camOnly: document.documentElement.classList.contains('camOnly'),
+      cam: SIM.opt.cam,
+    };
+  });
+  assert.deepEqual(r, {
+    menu: { state: 'menu', open: false, home: true },
+    state: 'drive',
+    lookKeys: true,
+    camOnly: false,
+    cam: false,
+  });
+  assert.deepEqual(
+    g.errors.filter((e) => !/getUserMedia|NotFound|Failed to load resource/.test(e)),
+    [],
+  );
+});
 
 test(
   'show webcam: the box draws the camera picture with the face points and moves to every corner',

@@ -5,11 +5,16 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ## Unreleased
 
 ### Added
+- **Pictures of the real place while it loads.** The loading screen shows the place you chose, its name and honest progress, then fades into the live view. If something goes wrong, it says so and offers to load again.
 - **Pavements with real life.** People now stroll, walk in pairs, chat, look into shop windows and wait at the bus shelters. How many there are follows the city's own data: a shopping street or a station is busy, a side street at night or in the rain is quiet.
 - **Delivery vans in the second row.** In city streets a van with hazard lights sometimes stands beside the parked cars. Slow down, let oncoming traffic through, check mirrors, indicate, look over your left shoulder and pass with room at the side. Other cars wait for each other too, and after a while somebody lets you through. The examiner now also judges how much room you leave.
 - **People running for the bus.** While a bus waits with its hazard lights on, someone may hurry across the road to catch it. They only step out when a car at a fitting speed can still stop, and the bus keeps its door open for them.
 
 ### Improved
+- **Calm menus with one next step.** The home screen offers one main button that follows your progress. Practice is one list with every exercise and a map. Cities, settings and help are plain lists that work with mouse, keyboard and screen reader.
+- **A result you understand.** It names the verdict, the reason and the next exercise first. Every fault is one click away.
+- **Drive first, camera later.** A first visit no longer has to pass a camera setup, a key drill and an introduction. The camera is offered after the first drive.
+- **Keys that ask before they swap.** If a key is already in use, Settings tells you for what and lets you decide.
 - **A calmer view of the road.** One card at the top says where to go, one line at the bottom says what to do next, and the speed sits below it. The mini map, the fault counter, the look buttons and the second navigation box are gone; the map stays on the screen in the car when you practise.
 - **One fault at a time.** The card says how serious the fault is, what happened and which key explains it. A minor fault no longer hides a serious one, and all faults are still in the result.
 - **Hints that match the examiner.** Before a turn the practice hint goes mirror, indicator, shoulder check, and uses the same rule as the judgement.

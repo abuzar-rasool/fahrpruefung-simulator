@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { CITIES } from '../../js/data/cities.js';
 import { MAP, REAL_TOWNS, TOWN_STYLES, buildMap, defaultToCity, pinTown, realTown } from '../../js/core/map.js';
 import { SIM } from '../../js/core/state.js';
 import { startSimDrive } from '../../js/sim/drive.js';
@@ -115,18 +116,25 @@ for (const town of REAL_TOWNS)
     assert.ok(TOWN_LINES[town.id], 'add a line to PLACE_LINES in js/ui/places.js');
     assert.equal(TOWN_LINES[town.id].length, 2, 'German and English');
     assert.ok(
-      existsSync(new URL('../../public/brand/town-' + town.id + '.jpg', import.meta.url)),
-      'add public/brand/town-' + town.id + '.jpg',
+      existsSync(new URL('../../public/brand/place-' + town.id + '.webp', import.meta.url)),
+      'add public/brand/place-' + town.id + '.webp',
     );
     assert.equal(bootList('REAL')[town.id], "'" + town.de + "'", 'add the name to REAL in public/boot.js');
   });
+
+test('the loading picture of a place stays small, because every first visit downloads one', () => {
+  const dir = new URL('../../public/brand/', import.meta.url);
+  const pictures = readdirSync(dir).filter((name) => name.startsWith('place-'));
+  for (const city of CITIES) assert.ok(pictures.includes('place-' + city.id + '.webp'), city.id);
+  for (const name of pictures) assert.ok(statSync(new URL(name, dir)).size <= 110000, name);
+});
 
 test('the loading screen names the same town styles as the game', () => {
   const styles = bootList('STYLES');
   assert.deepEqual(Object.keys(styles), Object.keys(TOWN_STYLES));
   for (const [id, s] of Object.entries(TOWN_STYLES)) assert.equal(styles[id], `['${s.de}', '${s.en}']`, id);
   for (const id of Object.keys(TOWN_STYLES))
-    assert.ok(existsSync(new URL('../../public/brand/town-' + id + '.jpg', import.meta.url)), id);
+    assert.ok(existsSync(new URL('../../public/brand/place-' + id + '.webp', import.meta.url)), id);
 });
 
 test('the town menu offers recommended places, a random town, and all town styles', () => {

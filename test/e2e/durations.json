@@ -15,7 +15,8 @@
   "hud-signals.test.js": 60,
   "lighting-clear.test.js": 90,
   "lighting-weather.test.js": 110,
-  "menus.test.js": 60,
+  "loading.test.js": 30,
+  "menus.test.js": 110,
   "sign-plates.test.js": 80,
   "touch.test.js": 190,
   "webgpu.test.js": 39

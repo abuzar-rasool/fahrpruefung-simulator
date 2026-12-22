@@ -1,4 +1,4 @@
-import { LOAD_WEIGHTS, loadMeasure, loadProgress } from './progress.js';
+import { LOAD_WEIGHTS, loadFail, loadMeasure, loadProgress } from './progress.js';
 
 const MAIN_CHUNK = '__MAIN_CHUNK__';
 const LABEL = { de: 'Das Spiel wird heruntergeladen', en: 'Downloading the game' };
@@ -53,4 +53,7 @@ async function start() {
   await import('./main.js');
 }
 
-start();
+start().catch((error) => {
+  console.error('Loading failed', error);
+  loadFail();
+});
