@@ -30,6 +30,7 @@ import { newTownGate, seedUiInit } from '../ui/seedui.js';
 import { bindOptions, camApply, loadKeyLayout, loadOpt, renderKeys, saveOpt } from '../ui/settings.js';
 import { bindInput } from './keys.js';
 import { analyticsInit, analyticsPhoneGate } from './analytics.js';
+import { bindLostPicture, resumeDrive, resumeTown } from './lost-picture.js';
 import { phoneBlocked, showPhoneGate } from './device.js';
 import { preload } from './preload.js';
 import { LOAD_WEIGHTS, loadDone, loadFail, loadProgress } from './progress.js';
@@ -221,8 +222,10 @@ function boot() {
   camViewBind(saveOpt);
   renderKeys();
   bindInput();
+  bindLostPicture();
   defaultToCity(location.search, SIM.opt);
   pinTown(location.search, SIM.opt);
+  resumeTown();
   if (import.meta.env?.DEV) {
     const query = new URLSearchParams(location.search);
     const id = query.get('district');
@@ -275,7 +278,8 @@ function boot() {
       if (import.meta.env?.DEV && MAP.info.city && new URLSearchParams(location.search).has('street')) {
         return import('../dev/street.js').then(({ runPreview }) => runPreview());
       }
-      if (!/[?&]go=/.test(location.search)) menuDemoStart(false);
+      if (resumeDrive(startDrive)) togglePause();
+      else if (!/[?&]go=/.test(location.search)) menuDemoStart(false);
       busOn('menu', () => menuDemoStart(true));
       requestAnimationFrame(frame);
     })

@@ -2,6 +2,7 @@ import { SIM } from '../core/state.js';
 import { $, $1 } from './dom.js';
 
 export const LAYERS = [
+  'lost',
   'boot',
   'consent',
   'faceWait',
@@ -16,6 +17,7 @@ export const LAYERS = [
   'pause',
 ];
 const FIRST_FOCUS = {
+  lost: '#lostT',
   consent: '#consentCard',
   faceWait: '#fwT',
   tip: '#tipT',

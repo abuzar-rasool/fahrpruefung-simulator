@@ -361,6 +361,16 @@
     <div class="row"><button class="btn go" id="bRecover" type="button"></button><button class="btn" id="bCrashEnd" type="button"></button></div>
   </div>
 </div>
+<div class="screen" id="lost" hidden role="alertdialog" aria-modal="true" aria-labelledby="lostT" aria-describedby="lostD">
+  <div class="dlg">
+    <h1 id="lostT" tabindex="-1"><span class="de">Die Grafik ist ausgefallen</span><span class="en">The graphics stopped</span></h1>
+    <div id="lostD">
+      <p><span class="de">Das kann nach dem Ruhezustand passieren. Lade die Seite neu, dann ist das Bild wieder da.</span><span class="en">This can happen after sleep mode. Reload the page to get the picture back.</span></p>
+      <p id="lostAfter" hidden></p>
+    </div>
+    <div class="row"><button class="btn go" id="bLost" type="button"><span class="de">Neu laden</span><span class="en">Reload</span></button></div>
+  </div>
+</div>
 <div class="screen" id="report" hidden role="dialog" aria-modal="true" aria-labelledby="repH">
   <main class="repCol">
     <div id="repSummary"></div>

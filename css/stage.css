@@ -318,7 +318,7 @@ html.touch :is(kbd, .keyLegend):not(#keys *) {
   display: none;
 }
 
-:is(#tip, #crash, #consent, #faceWait) {
+:is(#tip, #crash, #consent, #faceWait, #lost) {
   position: fixed;
   inset: 0;
   display: grid;
@@ -334,6 +334,9 @@ html.touch :is(kbd, .keyLegend):not(#keys *) {
 }
 #faceWait {
   z-index: 45;
+}
+#lost {
+  z-index: 110;
 }
 .dlg {
   width: min(560px, 100%);
