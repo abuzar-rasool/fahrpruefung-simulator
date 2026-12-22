@@ -2595,7 +2595,7 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
     if (visible && !visible(v, baseY, dist2)) return;
     pitch = sidewalk ? 0 : vehiclePitch(v, profiles, baseY);
     if (v.onPavement && VR.parts.contact) baseY += WALK_Y;
-    if (v.type === 'bus' && v.lo0 > 0) baseY += 0.14 * (v.lo / v.lo0);
+    if (v.type === 'bus' && v.lo0 > v.lane) baseY += 0.14 * ((v.lo - v.lane) / (v.lo0 - v.lane));
     const far = dist2 > VEH_LOD2;
     if (VR.parts.contact && dist2 < 90 * 90) {
       if (v.type === 'car') put('contact', v, 0, 0.031, 0, 6.6, 1, 3.2);

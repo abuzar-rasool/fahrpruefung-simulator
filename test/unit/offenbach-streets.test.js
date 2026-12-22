@@ -12,6 +12,7 @@ import {
   canPullOut,
   carsPerKm,
   parkBus,
+  serveStops,
   throughput,
 } from '../../js/sim/local-traffic.js';
 import { stopPlate } from '../../js/render/streetprops.js';
@@ -141,4 +142,38 @@ test('the bus serves the stop ahead, on the right side of either driving directi
     }
   }
   assert.ok(served > 10, 'stops with a bus: ' + served);
+});
+
+const behind = (q, at) => (q.x - at.x) * at.dx + (q.z - at.z) * at.dz < -100;
+test('no bus stands in a driving lane at its stop, and it leaves into the lane next to the kerb', () => {
+  useCity(1);
+  const side = (bus, lo) => {
+    const p = bus.e.lane[bus.idx].at(bus.s0);
+    return Math.abs(bus.e.poly.project(p.x - p.dz * lo, p.z + p.dx * lo).d);
+  };
+  for (const e of MAP.edgeList.filter((q) => q.bus)) {
+    const bus = parkBus({ parked: [] }, e);
+    assert.ok(
+      side(bus, bus.lo) > e.hw + 1.2,
+      `${e.id}: the bus stands ${side(bus, bus.lo).toFixed(1)} m from the middle`,
+    );
+    const driving = side(bus, bus.lane);
+    const room = e.hw - driving;
+    assert.ok(room > 1.2 && room < e.lw + 2, `${e.id}: the bus drives ${room.toFixed(1)} m from the kerb`);
+  }
+});
+test('a bus that still belongs to a street out of reach makes way for the next one without an error', () => {
+  useCity(1);
+  const near = MAP.edgeList.find((e) => e.bus);
+  const at = near.poly.at(near.bus.s);
+  playerReset(at.x - at.dx * 60, at.z - at.dz * 60, Math.atan2(at.dz, at.dx), 0);
+  trafficInit(P);
+  const far = MAP.edgeList.find((e) => e.bus && !TR.parkBubble.edges.has(e) && behind(e.poly.at(e.bus.s), at));
+  TR.parked = TR.parked.filter((c) => c !== TR.bus);
+  TR.bus = null;
+  TR.parkBubble.empty.clear();
+  const old = parkBus(TR, far);
+  serveStops(TR, P, TR.parkBubble, [near], () => 0);
+  assert.notEqual(TR.bus, old);
+  assert.ok(!TR.parked.includes(old), 'the old bus is gone');
 });

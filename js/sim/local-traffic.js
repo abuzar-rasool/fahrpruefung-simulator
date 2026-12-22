@@ -38,18 +38,22 @@ export function throughput(e, idx) {
 export const roadPull = ({ in: from, out: to, outIdx }) =>
   clamp(Math.sqrt((carsPerKm(to) || 3) / (carsPerKm(from) || 3)), 0.5, 1.4) * throughput(to, outIdx);
 
+const BUS_FROM_KERB = 1.55;
+const nearestLaneTo = (e, lo) => Math.max(0, Math.floor((lo - BUS_FROM_KERB - e.lw / 2) / e.lw + 0.05)) * e.lw;
+
 export function parkBus(TR, e) {
   const { s, side } = e.bus;
   const p = e.poly.at(s);
-  const d = side * (e.hw + 1.55);
-  const start = side > 0 ? s - e.trimA : e.len - e.trimB - s;
-  const lanes = e.nl ? Math.max(...e.nl) : 1;
-  const lo = e.hw + 1.55 - (e.cs / 2 + e.lw / 2 + e.lw * (lanes - 1));
+  const d = side * (e.hw + BUS_FROM_KERB);
+  const x = p.x - p.dz * d;
+  const z = p.z + p.dx * d;
+  const idx = side > 0 ? 0 : 1;
+  const beside = e.lane[idx].project(x, z);
   const bus = {
     type: 'bus',
     parked: true,
-    x: p.x - p.dz * d,
-    z: p.z + p.dx * d,
+    x,
+    z,
     h: Math.atan2(p.dz * side, p.dx * side),
     v: 0,
     len: 11.5,
@@ -60,19 +64,21 @@ export function parkBus(TR, e) {
     hazT: 0,
     color: 0xe8c832,
     e,
-    idx: side > 0 ? 0 : 1,
+    idx,
     st: 'stop',
     t: 0,
-    s0: start,
-    s: start,
-    lo0: lo,
-    lo,
+    s0: beside.s,
+    s: beside.s,
+    lo0: beside.d,
+    lo: beside.d,
+    lane: nearestLaneTo(e, beside.d),
   };
   TR.bus = bus;
   TR.parked.push(bus);
   return bus;
 }
 
+export const stillPullingOut = (bus) => bus.lo - bus.lane > 0.6;
 export const canPullOut = (bus) => bus.e.lane[bus.idx].len - bus.s0 >= BUS_SERVICE.runway;
 
 function stopSeenFrom(P, e) {
@@ -106,10 +112,12 @@ export function serveStops(TR, P, bubble, arrived, roll) {
   if (TR.bus) {
     const old = TR.bus;
     TR.parked = TR.parked.filter((c) => c !== old);
-    streets.set(
-      old.e,
-      streets.get(old.e).filter((c) => c !== old),
-    );
+    const beside = streets.get(old.e);
+    if (beside)
+      streets.set(
+        old.e,
+        beside.filter((c) => c !== old),
+      );
   }
   const bus = parkBus(TR, next.e);
   bus.heightEdge = next.e;

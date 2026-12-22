@@ -19,6 +19,7 @@ import { EX, connFor, doorTip, emergencyStopCommanded, exLook, parkPose, signalW
 import { CAR, WHEEL_MAX } from './player.js';
 import { reverseSteer } from './basictasks.js';
 import { hurryStopRoom } from './street-events.js';
+import { stillPullingOut } from './local-traffic.js';
 
 export const AP = {
   on: false,
@@ -180,7 +181,7 @@ export function apStep(dt, P) {
       g.v = Math.max(Math.min(g.v, ms(14)), g.v - 3.5 * dt);
   {
     const b = TR.bus;
-    if (b && (b.st === 'out' || (b.st === 'go' && b.lo > 0.6)) && !g.conn && g.e === b.e && g.idx === b.idx) {
+    if (b && (b.st === 'out' || (b.st === 'go' && stillPullingOut(b))) && !g.conn && g.e === b.e && g.idx === b.idx) {
       const bd = b.s - g.s - 12;
       if (bd > -6 && bd < 45) g.v = Math.min(g.v, Math.sqrt(2 * 2 * Math.max(0, bd)));
     }

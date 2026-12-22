@@ -2,7 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAP, sigState } from '../../js/core/map.js';
 import { SIM } from '../../js/core/state.js';
-import { STOP_ROOM, TR, exitFull, mkVeh, mustWait, navInfo, placeOnLane, stepVeh } from '../../js/sim/traffic.js';
+import {
+  STOP_ROOM,
+  TR,
+  exitFull,
+  mkVeh,
+  mustWait,
+  navInfo,
+  placeOnLane,
+  stepVeh,
+  trafficStep,
+} from '../../js/sim/traffic.js';
 import { useCity } from '../helpers/fingerprint.js';
 import { EX, fastMerge } from '../../js/sim/examiner.js';
 import { AP } from '../../js/sim/autopilot.js';
@@ -100,7 +110,7 @@ test('a car does not drive into a junction when the short piece beyond it ends a
 test('the demo car indicates, checks the mirror and looks over the shoulder where its lane runs into the next one', () => {
   SIM.opt.townStyle = 'auto';
   JAM.drives = 0;
-  useCity(7, 'exam');
+  useCity(2, 'exam');
   ready = false;
   startSimDrive('demo');
   let signalled = false;
@@ -115,6 +125,66 @@ test('the demo car indicates, checks the mirror and looks over the shoulder wher
     lane.map((f) => f.code),
     [],
   );
+});
+
+test('a car from the right is seen all the way, also in the moment it leaves the junction before', () => {
+  city();
+  const n = MAP.nodes.Q838;
+  const before = Object.values(MAP.nodes).find((o) => o.connMap?.q1344?.some((c) => c.out.id === 'q1335'));
+  const from = connOf(before.id, 'q1344', 'q1335');
+  const fromRight = mkVeh('car');
+  Object.assign(fromRight, { aggr: false, v0f: 1, v: 6 });
+  const lane = from.in.lane[from.inIdx];
+  placeOnLane(fromRight, from.in, from.inIdx, lane.len - 15);
+  fromRight.next = from;
+  fromRight.after = { c: connOf('Q838', 'q1335', 'q1336') };
+  const kept = { veh: TR.veh, player: TR.player, spawnT: TR.spawnT, bus: TR.bus };
+  Object.assign(TR, { veh: [fromRight], player: null, spawnT: 1e9, bus: null });
+  const across = connOf('Q838', 'q1334', 'q1332');
+  const waiting = { id: 3, type: 'car', v: 0, len: 4.3, waitT: 0, stopped: true, stopT: 1 };
+  try {
+    let watched = 0;
+    for (let i = 0; i < 60 * 20 && fromRight.jn !== n; i++) {
+      trafficStep(DT);
+      if (fromRight.e !== from.out || fromRight.jn === n) continue;
+      watched++;
+      assert.equal(mustWait(waiting, n, across, 1, DT, false), 2, `step ${i}: the car from the right is overlooked`);
+    }
+    assert.ok(watched > 60, 'steps on the street between the junctions: ' + watched);
+  } finally {
+    Object.assign(TR, kept);
+  }
+});
+
+test('a fast car on the main road is seen early enough, also across two short street sections', () => {
+  city();
+  const n = MAP.nodes.Q1846;
+  const fast = mkVeh('car');
+  Object.assign(fast, { aggr: false, v0f: 1, v: 14 });
+  const first = connOf('Q1488', 'q3161', 'q2226');
+  const lane = first.in.lane[first.inIdx];
+  placeOnLane(fast, first.in, first.inIdx, lane.len - 45);
+  fast.next = first;
+  fast.after = { e: first.out, idx: first.outIdx, c: connOf('Q1489', 'q2226', 'q2229') };
+  const kept = { veh: TR.veh, player: TR.player, spawnT: TR.spawnT, bus: TR.bus };
+  Object.assign(TR, { veh: [fast], player: null, spawnT: 1e9, bus: null });
+  const waiting = { id: 3, type: 'car', isGhost: true, v: 0, len: 4.3, waitT: 0, stopped: true, stopT: 1 };
+  const out = connOf('Q1846', 'q2548', 'q2547');
+  try {
+    const seen = [];
+    for (let i = 0; i < 60 * 20 && fast.jn !== n; i++) {
+      trafficStep(DT);
+      if (fast.jn !== n) seen.push(mustWait(waiting, n, out, 1, DT, false));
+    }
+    assert.ok(seen.length > 60 * 5, 'the car needs more than five seconds: ' + seen.length / 60);
+    assert.deepEqual(
+      seen.flatMap((s, i) => (s === 2 ? [] : [i])),
+      [],
+      'steps in which the car was overlooked',
+    );
+  } finally {
+    Object.assign(TR, kept);
+  }
 });
 
 test('at a light the demo car gives way to an oncoming left turner whose path crosses its own left turn', () => {

@@ -512,7 +512,7 @@ window.BOT = {
         if (
           P.e &&
           TR.bus?.e === P.e &&
-          (TR.bus.st === 'out' || (TR.bus.st === 'go' && TR.bus.lo > 0.6)) &&
+          (TR.bus.st === 'out' || (TR.bus.st === 'go' && TR.bus.lo - TR.bus.lane > 0.6)) &&
           P.dir === TR.bus.idx &&
           !P.jx &&
           !B.wrong.busout

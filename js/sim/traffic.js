@@ -663,6 +663,22 @@ const leftsCross = (c, o, v) =>
   o.turn === 'left' &&
   c.in !== o.in &&
   !!c.node.cr[c.id + '|' + o.id];
+const LOOK_BACK = { sections: 3, metres: 140 };
+export function wayTo(W, n) {
+  if (!W.conn && !(MAP.info.city && W.v > 1 && W.apNode && W.apNode !== n)) return null;
+  let c = W.conn || W.apConn;
+  if (!c || c.node === n) return null;
+  let d = W.conn ? c.poly.len - W.s - W.len / 2 : W.apDist + c.poly.len;
+  const sections = MAP.info.city ? LOOK_BACK.sections : 1;
+  for (let k = 0; k < sections && c && d < LOOK_BACK.metres; k++) {
+    const { out: e, outIdx } = c;
+    d += laneOf(W, e, outIdx).len;
+    if (endNode(e, outIdx) === n) return { e, d };
+    c = W.after?.e === e && W.after.idx === outIdx ? W.after.c : null;
+    if (c) d += c.poly.len;
+  }
+  return null;
+}
 export function mustWait(v, n, c, front, dt, room = true) {
   if (TR.hold && TR.hold.node === n && TR.hold.on && !v.isGhost && c.in !== TR.hold.free) return 1;
   const learnerHeld = !!TR.player && !v.isGhost && learnerHeldLegally(TR.player, n, v);
@@ -715,15 +731,11 @@ export function mustWait(v, n, c, front, dt, room = true) {
     if (n.paired && apC && heldAtPair(W, n, apC, apD)) return false;
     if (n.paired && apC && c.in.pairLink && c.turn === 'left' && apC.out === c.in && !W.commit && !W.isPlayer)
       return false;
-    if (!apC && W.conn && W.conn.node !== n && endNode(W.conn.out, W.conn.outIdx) === n) {
-      apD = W.conn.poly.len - W.s + laneOf(W, W.conn.out, W.conn.outIdx).len - W.len / 2;
-      apC = (n.connMap[W.conn.out.id] || []).find((x) => yieldsTo(c, x)) || null;
-    }
-    if (!apC && MAP.info.city && W.v > 1 && W.apNode && W.apNode !== n && W.apConn && !W.conn) {
-      const o = W.apConn.out;
-      if (endNode(o, W.apConn.outIdx) === n) {
-        apD = W.apDist + (o.core ? o.core.len : o.len);
-        apC = (n.connMap[o.id] || []).find((x) => yieldsTo(c, x)) || null;
+    if (!apC) {
+      const way = wayTo(W, n);
+      if (way) {
+        apD = way.d;
+        apC = (n.connMap[way.e.id] || []).find((x) => yieldsTo(c, x)) || null;
       }
     }
     if (!apC || !(yieldsTo(c, apC) || leftsCross(c, apC, v) || mouthYield(c, apC))) return false;
@@ -1435,6 +1447,7 @@ export function trafficStep(dt) {
   if (STREET.van) courtesyStep(dt, TR);
   for (const v of TR.veh) {
     stepVeh(v, dt);
+    navInfo(v);
     const lim = MAP.info.city && v.conn && v.lead && v.leadGap < 10 && v.lead.v < 1 ? 60 : 12;
     if (v.waitT > 60 || v.stuckT > lim) {
       const P = TR.player;
@@ -1475,7 +1488,7 @@ function busStep(dt) {
     const p = ln.at(b.s);
     b.x = p.x - p.dz * b.lo;
     b.z = p.z + p.dx * b.lo;
-    b.h = Math.atan2(p.dz, p.dx) - (b.st === 'go' && b.lo > 0.05 ? 0.16 : 0);
+    b.h = Math.atan2(p.dz, p.dx) - (b.st === 'go' && b.lo - b.lane > 0.05 ? 0.16 : 0);
   };
   busDoorStep(b, dt);
   if (b.st === 'stop') {
@@ -1512,8 +1525,8 @@ function busStep(dt) {
     if (P && P.jx && P.jx.inEdge === e) ahead(ln.len + 1, P.len);
     b.v = Math.min(b.v + 1.1 * dt, 8.5, Math.max(0, (gap - 3) * 0.7));
     b.s += b.v * dt;
-    b.lo = Math.max(0, b.lo - b.v * dt * 0.2);
-    if (b.lo < 0.05) b.ind = 0;
+    b.lo = Math.max(b.lane, b.lo - b.v * dt * 0.2);
+    if (b.lo - b.lane < 0.05) b.ind = 0;
     if (b.s > ln.len - 5) {
       b.st = 'away';
       b.v = 0;

@@ -45,6 +45,7 @@ import {
   spawnSiren,
   spawnZebraPed,
 } from './traffic.js';
+import { stillPullingOut } from './local-traffic.js';
 import { CAR } from './player.js';
 import { TYRE, driveEntry, kerbState } from './kerb.js';
 import { driveAt, driveDepth, drivesAhead, onYard } from '../core/kerbs.js';
@@ -1802,7 +1803,7 @@ function specialChecks(dt) {
   }
   {
     const b = TR.bus;
-    if (b?.e === e && P.dir === b.idx && (b.st === 'out' || (b.st === 'go' && b.lo > 0.6))) {
+    if (b?.e === e && P.dir === b.idx && (b.st === 'out' || (b.st === 'go' && stillPullingOut(b)))) {
       const rel = (P.dir === 0 ? P.es - e.trimA : e.len - e.trimB - P.es) - b.s;
       EX.seen.busout = true;
       if (rel < -(b.len + EX.P.len) / 2 - 2 && rel > -32) {
