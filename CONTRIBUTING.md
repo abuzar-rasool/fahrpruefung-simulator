@@ -63,8 +63,8 @@ and where to add a city, a lesson, a rule, a sign, a task or a setting.
      `APP_VERSION` in `js/app/analytics.js`), rename *Unreleased* in the CHANGELOG, and update the README release
      and test-count badges.
   2. Open the pull request "Release vX.Y.Z". CI runs every browser test on it. Squash-merge it when it is green.
-  3. Tag the merge commit `vX.Y.Z` and push the tag: that deploys the game to GitHub Pages. Then publish a GitHub
-     release for the tag with that CHANGELOG section.
+  3. Tag the merge commit `vX.Y.Z` and push the tag: that deploys the game to GitHub Pages and then publishes
+     a GitHub release with that CHANGELOG section.
 
 ## Coding conventions
 
