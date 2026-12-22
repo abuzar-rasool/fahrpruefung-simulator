@@ -266,7 +266,7 @@ export function tileDetail(job) {
       lamps.push({ x: l.x, z: l.z });
       put('lamp_led', l.x, l.z, Math.atan2(Math.cos(l.h), Math.sin(l.h)), { y: l.y });
     }
-  furniture(streets, inTile, put, kerbFree, lamps, footprintFree, R2, rr, pick, trees, !!worldLamps);
+  furniture(streets, near, inTile, put, kerbFree, lamps, footprintFree, R2, rr, pick, trees, !!worldLamps);
   for (let k = 0; k + 1 < ground.lamps.length; k += 2) {
     const x = ground.lamps[k];
     const z = ground.lamps[k + 1];
@@ -344,14 +344,23 @@ function streetHeight(e, s) {
   return a + (b - a) * t;
 }
 
-function furniture(streets, inTile, put, kerbFree, lamps, footprintFree, R2, rr, pick, trees, mainLamps) {
+const inOtherRoad = (roads, own, q, height = 0) =>
+  roads.some((o) => {
+    if (o === own || q.x < o.bb[0] - o.hw || q.x > o.bb[1] + o.hw || q.z < o.bb[2] - o.hw || q.z > o.bb[3] + o.hw)
+      return false;
+    const at = o.poly.project(q.x, q.z);
+    return at.dist < o.hw && Math.abs(streetHeight(o, at.s) - height) < 2;
+  });
+
+function furniture(streets, near, inTile, put, kerbFree, lamps, footprintFree, R2, rr, pick, trees, mainLamps) {
   const onSide = (e, s, sd, o) => {
     const p = e.poly.at(s);
-    return { x: p.x - p.dz * sd * o, z: p.z + p.dx * sd * o, ry: Math.atan2(p.dz * sd, -p.dx * sd) };
+    return { x: p.x - p.dz * sd * o, z: p.z + p.dx * sd * o, ry: Math.atan2(p.dz * sd, -p.dx * sd), s };
   };
   const osmLamp = (q, r = 14) => lamps.some((l) => hyp(l.x - q.x, l.z - q.z) < r);
-  const free = (q, r) => footprintFree({ x: q.x, z: q.z, ax: 1, az: 0, hw: r, hd: r });
   for (const e of streets) {
+    const free = (q, r) =>
+      footprintFree({ x: q.x, z: q.z, ax: 1, az: 0, hw: r, hd: r }) && !inOtherRoad(near, e, q, streetHeight(e, q.s));
     const s0 = e.trimA + 6;
     const s1 = e.len - e.trimB - 6;
     const here = (q) => inTile(q.x, q.z);
@@ -438,7 +447,7 @@ function furniture(streets, inTile, put, kerbFree, lamps, footprintFree, R2, rr,
       const sd = e.oneway ? 1 : k % 2 ? 1 : -1;
       if (!kerbFree(e, s, sd)) continue;
       const q = onSide(e, s, sd, e.hw + off);
-      if (!here(q) || osmLamp(q) || !footprintFree({ x: q.x, z: q.z, ax: 1, az: 0, hw: 0.3, hd: 0.3 })) continue;
+      if (!here(q) || osmLamp(q) || !free(q, 0.3)) continue;
       put(name, q.x, q.z, q.ry, { y: streetHeight(e, s) });
     }
   }
