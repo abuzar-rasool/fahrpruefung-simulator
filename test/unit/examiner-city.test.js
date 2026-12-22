@@ -1,8 +1,11 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
 import { closeCity } from '../helpers/exam-drive.js';
 import { DISTRICTS, DT, connOf, crossJunction, driveThrough, moveTo, putCar, useTown } from '../helpers/district.js';
+import { clamp, ms } from '../../js/core/util.js';
 import { MAP, sigState } from '../../js/core/map.js';
 import { openRoads, stepsBack } from '../../js/core/open-roads.js';
 import { onRing, ringsOf } from '../../js/core/roundabouts.js';
@@ -412,4 +415,43 @@ test('the demonstration waits for passing cars before it pulls out', () => {
     assert.equal(EX.crash, null);
     assert.ok(!serious().includes('pullcut'), 'seed ' + seed);
   }
+});
+
+function testBot(page) {
+  const code = fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'tools', 'testbot.js'), 'utf8');
+  vm.runInNewContext(code.replace('window.BOT = ', 'window.BOT = this.BOT = '), Object.assign(page, { window: {} }));
+  return page.BOT;
+}
+
+test('the test bot steers firmly away from a kerb at walking pace and gently at driving speed', () => {
+  const clear = { overlap: -2 };
+  const steer = (gap, v) => {
+    const wheels = [clear, { overlap: -gap }, clear, clear];
+    const bot = testBot({ P: { v, e: { town: true } }, EX: { task: null }, clamp, kerbContact: () => ({ wheels }) });
+    return Math.abs(bot.kerbAway());
+  };
+  assert.equal(steer(0.55, 3), 0);
+  assert.ok(steer(0.3, 3) > 2, 'thirty centimetres at walking pace: ' + steer(0.3, 3));
+  assert.ok(steer(0.02, 6.6) < 2.5, 'two centimetres at 24 km/h: ' + steer(0.02, 6.6));
+});
+
+test('the test bot slows down in a junction when the light right behind it is red', () => {
+  let light = 'r';
+  const e = { id: 'link', lane: [{ len: 6 }] };
+  e.nb = { type: 'light', armOf: { link: {} } };
+  const bot = testBot({ ms, TR: { time: 0 }, sigState: () => light });
+  const c = { out: e, outIdx: 0, poly: { len: 26 } };
+  assert.ok(bot.nextJunction(c).speed < ms(10));
+  light = 'g';
+  assert.ok(bot.nextJunction(c).speed > ms(50));
+});
+
+test('the test bot does not wait at a parked van for the queue behind itself', () => {
+  const bot = testBot({});
+  const e = { id: 'street' };
+  const own = 1;
+  assert.ok(bot.turnsInAgainst({ type: 'car', conn: { out: e, outIdx: 0 } }, e, own));
+  assert.ok(bot.turnsInAgainst({ type: 'car', next: { out: e, outIdx: 0 }, apDist: 20 }, e, own));
+  assert.ok(!bot.turnsInAgainst({ type: 'car', conn: { out: e, outIdx: 1 } }, e, own));
+  assert.ok(!bot.turnsInAgainst({ type: 'car', next: { out: e, outIdx: 1 }, apDist: 20 }, e, own));
 });

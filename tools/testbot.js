@@ -121,12 +121,18 @@ window.BOT = {
     if (n.type === 'prio' && !n.prio.includes(e.id)) return ms(20);
     return 99;
   },
+  turnsInAgainst(w, e, mine) {
+    if (w.type !== 'car' || (!w.conn && w.apDist >= 35)) return false;
+    const c = w.conn || w.next;
+    return !!c && c.out === e && c.outIdx !== mine;
+  },
   nextJunction(c) {
     const e = c.out;
     const n = c.outIdx === 0 ? e.nb : e.na;
     const ln = e.lane[c.outIdx];
     if (!ln || !n || !n.armOf || !n.armOf[e.id] || ln.len > 40) return null;
-    return { speed: this.entrySpeed(n, e), metres: c.poly.len + ln.len };
+    const halt = n.type === 'light' && /^[ry]/.test(sigState(n, e.id, TR.time, 'straight'));
+    return { speed: halt ? ms(7) : this.entrySpeed(n, e), metres: c.poly.len + ln.len };
   },
   laneHold(pl, pr) {
     const was = this.lastE === P.e && this.lastDir === P.dir ? this.lastPl : null;
@@ -169,8 +175,9 @@ window.BOT = {
   kerbAway() {
     if (!P.e || (!P.e.town && !P.jx)) return 0;
     const { wheels } = kerbContact(P, EX.task && EX.task.corner ? EX.task.I.n : null);
-    const near = (w) => clamp((w.overlap + 0.4) / 0.3, 0, 1.5);
-    return (near(wheels[1]) + near(wheels[3]) - near(wheels[0]) - near(wheels[2])) * 1.5;
+    const slow = clamp((6 - P.v) / 2, 0, 1);
+    const near = (w) => clamp((w.overlap + 0.4 + 0.1 * slow) / 0.3, 0, 1.5);
+    return (near(wheels[1]) + near(wheels[3]) - near(wheels[0]) - near(wheels[2])) * (1.5 + 2.5 * slow);
   },
   bendCap(pl, nx, s0) {
     let cap = 99;
@@ -563,12 +570,7 @@ window.BOT = {
                   const wd = W.idx === 0 ? a - wes : wes - b;
                   if ((wes > a - 2 && wes < b + 2) || (wd >= -2 && wd < Math.max(26, W.v * 6))) busy = true;
                 }
-              for (const W of TR.veh)
-                if (
-                  W.type === 'car' &&
-                  ((W.conn && W.conn.out === P.e) || (!W.conn && W.next && W.next.out === P.e && W.apDist < 35))
-                )
-                  busy = true;
+              if (TR.veh.some((W) => this.turnsInAgainst(W, P.e, bi))) busy = true;
               if (busy && toE > 0.5 && !B.wrong.narrow) vt = Math.min(vt, toE > 3 ? need(0, toE - 3) * 0.8 : 0);
               if (every && toE < 35 && !B.wrong.narrowInd) {
                 exLook('mirror');
@@ -634,14 +636,14 @@ window.BOT = {
             st.node === n.id &&
             (() => {
               const c = connFor(n, P.e, st.out);
-              return c && c.turn !== 'straight' && n.type !== 'pass' && n.type !== 'roundabout' ? c : null;
+              return signalSide(c) ? c : null;
             })();
           if (!EX.started) {
             if (!B.wrong.pullMir) exLook('mirror');
             if (!B.wrong.pullInd && P.ind !== -1) playerAction('indL');
             if (EX.t > 1.2 && !B.wrong.pullSh) exLook('shL');
           } else if (turnAhead) {
-            const w = turnAhead.turn === 'left' ? -1 : 1;
+            const w = signalSide(turnAhead);
             const sk = (B.wrong.shSide ? -w : w) < 0 ? 'shL' : 'shR';
             const W2 = B.wrong;
             if (!W2.mir) exLook('mirror');
