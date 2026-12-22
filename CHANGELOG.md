@@ -20,6 +20,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ### Fixed
 - **The indicator stays on until you have really turned.** Below about 25 km/h a short steer, for example to keep to the right before a right turn, switched it off without notice, and the examiner then said "no indicator" or "too late". It now goes off only after the car has turned.
+- **Reversing at walking pace with the keyboard.** Holding the gas key in reverse went up to almost 20 km/h, which the examiner calls too fast. It now stays below 8 km/h.
 - **Look out of the rear window while reversing.** In reverse, the key for the right shoulder check now turns you round to the rear window, and you stay turned until you press it again. Turning your head or the gamepad stick to the right does the same. Before, you only saw the passenger window. The key appears when you start to reverse without looking.
 - **The right mirror is always in view.** It lies outside the window at every usual size. A small picture of it now stands in the bottom right corner until you look at the real one. With head tracking you still turn your head to it.
 - **The key for reverse is there when you need it.** When a task asks you to reverse, the key stays on screen from the moment you stop until reverse gear is in, now in the mock test too. Before, the mock test showed no key at all, and in practice it disappeared again after a few seconds.
