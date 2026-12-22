@@ -172,6 +172,7 @@ const SAYINGS = [
     'Sobald es geht',
     'As soon as you can',
   ),
+  say(/^Gleich endet die Karte\.$/, 'straight', 'Gleich endet die Karte', 'The map ends soon'),
   say(/^Wir fahren hier weiter\.$/, 'straight', 'Hier geht es weiter', 'We carry on here'),
   say(
     /^Die Gefahrbremsung lassen wir aus\./,

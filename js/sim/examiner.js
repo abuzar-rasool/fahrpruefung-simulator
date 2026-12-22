@@ -4057,7 +4057,9 @@ function softEdge() {
   if (!EX.edgeSaid && a.d < (a.fast ? EDGE.warnFast : EDGE.warnTown)) {
     EX.edgeSaid = EX.t;
     EX.calmT = EX.t;
-    if (a.fast && !EX.ab.last) exSay('An der nächsten Ausfahrt bitte raus.', 'Please leave at the next exit.', '↱');
+    if (EX.roam) exSay('Gleich endet die Karte.', 'The map ends soon.', '');
+    else if (a.fast && !EX.ab.last)
+      exSay('An der nächsten Ausfahrt bitte raus.', 'Please leave at the next exit.', '↱');
     else if (!a.fast) exSay('Bitte wenden Sie, sobald es möglich ist.', 'Please turn round as soon as you can.', '↶');
   }
   if (a.d < EDGE.town && (EX.t - (EX.edgeSaid || EX.t) > EDGE.gap || a.d < EDGE.close)) {

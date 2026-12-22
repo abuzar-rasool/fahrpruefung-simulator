@@ -140,7 +140,8 @@ test('at the edge of the map the car is moved once, not turned round first, and 
     AP.on = false;
     assert.equal(moves, 1);
     assert.equal(said.at(-1), 'Wir fahren hier weiter.');
-    assert.equal(said.filter((line) => line.includes('gewendet')).length, 0, said.join(' '));
+    assert.ok(said.includes('Gleich endet die Karte.'), said.join(' '));
+    assert.equal(said.filter((line) => /gewendet|wenden|raus/.test(line)).length, 0, said.join(' '));
   }
 });
 
