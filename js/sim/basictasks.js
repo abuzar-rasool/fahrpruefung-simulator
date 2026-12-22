@@ -288,7 +288,8 @@ function revCheck(T, e) {
     );
   EX.task = null;
   releaseRoads();
-  exSay('Danke. Damit ist die Prüfungsfahrt beendet.', 'Thank you. That is the end of the test.', '');
+  if (EX.mode === 'exam')
+    exSay('Danke. Damit ist die Prüfungsfahrt beendet.', 'Thank you. That is the end of the test.', '');
   exFinish();
 }
 
@@ -307,11 +308,12 @@ function giveUp(T, why) {
   EX.task = null;
   releaseRoads();
   if (!turn) {
-    exSay(
-      'Die Aufgabe wurde nicht ausgeführt. Damit ist die Prüfungsfahrt beendet.',
-      'The task was not done. That is the end of the test.',
-      '',
-    );
+    if (EX.mode === 'exam')
+      exSay(
+        'Die Aufgabe wurde nicht ausgeführt. Damit ist die Prüfungsfahrt beendet.',
+        'The task was not done. That is the end of the test.',
+        '',
+      );
     exFinish();
     return;
   }

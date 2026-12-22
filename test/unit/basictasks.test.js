@@ -129,6 +129,23 @@ test('reversing round a corner, done properly: close to the kerb and parallel, p
   assert.equal(I.S.noAI, false, 'the side street must be open to traffic again');
 });
 
+test('after a practised reversing task nobody says that the test is over', () => {
+  for (const drive of [reverseIn, () => {}]) {
+    const { I } = atSite('rev');
+    const said = [];
+    EX.mode = 'free';
+    EX.onSay = (de, en) => said.push(de, en);
+    drive(I);
+    P.hand = true;
+    if (drive === reverseIn) wait(2.5);
+    else EX.task.t = EX.t - 241;
+    wait(0.1);
+    assert.equal(EX.phase, 'done');
+    assert.doesNotMatch(said.join(), /Prüfungsfahrt|the test/);
+    EX.onSay = null;
+  }
+});
+
 test('reversing round a corner without looking round first is a fault', () => {
   const { I } = atSite('rev');
   EX.look = { mirror: -99, shL: -99, shR: -99 };
