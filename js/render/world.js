@@ -1341,10 +1341,11 @@ export function buildWorld(scene) {
     add(buffer, material);
   }
   const bayMat = lam(0x63666c, { map: asphT });
+  const bikeMat = lam(0x9a4c3d, { map: asphT, ...mark });
+  for (const material of [bayMat, bikeMat]) material.userData.envWet = 1;
   add(B.bay, bayMat);
-  add(B.red, lam(0x9a4c3d, Object.assign({ map: asphT }, mark)));
+  add(B.red, bikeMat);
   const paintMaterial = lam(0xe9e8e3, { ...mark, map: roadPaintTexture() });
-  paintMaterial.userData.roadPaint = true;
   add(B.white, paintMaterial);
   const walkMat = lam(0xa6a29a, { map: pavingTexture() });
   const kerbMat = lam(0x9b9790);

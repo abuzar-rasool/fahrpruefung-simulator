@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
 import { decodeBuildingTile } from '../../js/core/tiles.js';
+import { GLAZING } from '../../js/render/shell-windows.js';
 import { ROOF_COLOURS, WALL_COLOURS, lod2Set, meshPart } from '../../js/render/lod2mesh.js';
 import {
   STREAM_TILE,
@@ -136,6 +137,20 @@ test('a far tile carries only its merged shell and no shadow casters', () => {
   assert.equal(out.meshes.length, 0);
   assert.ok(out.shell && out.shell.col && !out.shell.uv);
   assert.equal(out.shell.shadow, false);
+});
+
+test('a far shell carries its windows in the free colour channel and adds no vertices', () => {
+  const { shell } = meshTile(job(startTile[0] + 3, startTile[1], false));
+  const codes = new Set();
+  for (let i = 3; i < shell.col.length; i += 4) codes.add(THREE.DataUtils.fromHalfFloat(shell.col[i]));
+  assert.ok(codes.has(GLAZING.none), 'ground and roofs stay without windows');
+  const glazed = [...codes].filter((code) => code !== GLAZING.none);
+  assert.ok(glazed.length > 3);
+  for (const code of glazed) {
+    const storey = (code % 1) * 10;
+    assert.ok(Math.floor(code) >= 1 && storey > 1.5 && storey < 9.95, `code ${code}`);
+  }
+  assert.equal(shell.col.length / 4, shell.pos.length / 3);
 });
 
 test('the same tile is meshed the same way every time', () => {

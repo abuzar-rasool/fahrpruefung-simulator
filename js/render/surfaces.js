@@ -96,15 +96,11 @@ export function blendFacade(material, reach) {
   };
 }
 
-export function glazing(materials, gpu = null, plain = null) {
+export function glazing(materials, gpu = null) {
   const panorama = photo(new URL('../../assets/textures/shop-panoramas.webp', import.meta.url).href, true);
   const stores = photo(new URL('../../assets/textures/shop-interiors.webp', import.meta.url).href);
   const homes = photo(new URL('../../assets/textures/apartments.webp', import.meta.url).href);
   const walls = photo(new URL('../../assets/textures/walls.webp', import.meta.url).href);
-  if (gpu && plain)
-    walls.ready.then(() => {
-      if (walls.enabled.value) gpu.plaster(plain, walls.map.value);
-    });
   for (const mat of materials) {
     const shop = mat.userData.envWin === 'shop';
     const finish = mat.map.fx;

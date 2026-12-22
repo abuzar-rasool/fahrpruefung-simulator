@@ -216,6 +216,12 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   and refills it a few rows per frame while the car drives on. LoD2 parts that are high and wide (`TOWER` in
   `lod2mesh.js`) become glass towers; `js/render/skyline.js` draws the towers beyond the streamed tiles from
   `js/data/skyline.js` in one instanced call, scaled so that each keeps its true angle above the horizon.
+  Far shells get their windows from `js/render/shell-windows.js`: `glazingCode` stores floors and storey height in the
+  alpha of the vertex colour, 1 means no windows.
+- **Light at night in both renderers:** WebGPU ignores `onBeforeCompile`. `ENV_GLSL` in `js/render/env.js` lights the
+  WebGL materials and `js/render/gpu-light.js` the WebGPU ones with the same formulas; change both together. WebGPU
+  tone-maps the finished picture, so colours that are meant as display values (sky photo, fog) pass through `untone` in
+  `js/render/tone.js` first.
 - **Street facts of a city:** `public/towns/<id>/v1/facts.json` holds accident hotspots, bus and tram stops, crossings,
   schools and playgrounds at the road, and daily traffic of main roads. `tools/build_street_facts.js`
   (`npm run city:facts -- <id>`, with `--offline` from the cache in `~/.cache/street-facts`, with `--report` for the

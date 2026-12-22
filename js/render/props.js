@@ -1,6 +1,7 @@
 import { furnitureModels } from './furniture.js';
 import { PLANTER } from '../data/planter.js';
 import * as THREE from 'three';
+import { eggCrown } from './crown.js';
 import { MODELS_PROPS } from '../data/models_props.js';
 import { hedgeTexture, posterTexture } from './textures.js';
 
@@ -10,6 +11,7 @@ export const LAMP_HEADS = [
   { name: 'lamp_post', hy: 4.7, hd: 0, kind: 2 },
 ];
 
+const STREET_TREE_TOP = 11.4;
 export const PROPS = { geo: {}, ready: false };
 export function propsLoad() {
   if (PROPS.ready) return PROPS.geo;
@@ -50,6 +52,7 @@ export function propsLoad() {
         const P = read(at.POSITION);
         const pos = new Float32Array(P.count * 3);
         for (let i = 0; i < P.count; i++) for (let k = 0; k < 3; k++) pos[i * 3 + k] = P.src[i * P.st + k] * sc;
+        if (me.name.startsWith('saeule0_')) eggCrown(pos, STREET_TREE_TOP);
         g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
         if (at.COLOR_0 != null) {
           const C = read(at.COLOR_0);

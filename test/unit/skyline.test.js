@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { SKYLINE } from '../../js/data/skyline.js';
 import { TOWER, lod2Set, meshPart, ROOF_COLOURS, WALL_COLOURS } from '../../js/render/lod2mesh.js';
-import { skylineTowers, towerOnRim } from '../../js/render/skyline.js';
+import { skylineHaze, skylineTowers, towerOnRim } from '../../js/render/skyline.js';
 
 const geo = (id) => JSON.parse(fs.readFileSync(`public/towns/${id}/v1/graph.json`, 'utf8')).geo;
 
@@ -27,6 +27,15 @@ test('a tower near the car is left to the streamed buildings', () => {
   assert.equal(towerOnRim({ x: 300, z: 0 }, 0, 0), null);
   assert.equal(towerOnRim({ x: 40000, z: 0 }, 0, 0), null);
   assert.equal(towerOnRim({ x: 1000, z: 0 }, 0, 0).scale, 1);
+});
+
+test('a tower stays readable near and fades with distance without vanishing', () => {
+  const haze = [900, 2000, 6000, 15000].map(skylineHaze);
+  assert.deepEqual(
+    haze,
+    haze.toSorted((a, b) => a - b),
+  );
+  assert.ok(haze[0] < 0.35 && haze.at(-1) < 0.65);
 });
 
 function block(height, half) {

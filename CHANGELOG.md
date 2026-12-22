@@ -5,12 +5,16 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ## Unreleased
 
 ### Added
-
+- **Practise at real junctions.** The practice list now names a few junctions in Offenbach and Frankfurt where people were injured in accidents between 2021 and 2025. Each one tells you in one line what to watch for and starts far enough before the junction.
+- **One calm hint at such junctions.** In practice, a short line tells you what to look for, once per junction. The mock test stays without hints, and an instruction, a warning or a red light always comes first.
+- **Pictures of the real place while it loads.** The loading screen shows the place you chose, its name and honest progress, then fades into the live view. If something goes wrong, it says so and offers to load again.
+- **All sources in one place.** *Sources* in the menu now opens a list with the credits for the map, the accident data, the timetable and the traffic counts.
 - **Pavements with real life.** People now stroll, walk in pairs, chat, look into shop windows and wait at the bus shelters. How many there are follows the city's own data: a shopping street or a station is busy, a side street at night or in the rain is quiet.
 - **Delivery vans in the second row.** In city streets a van with hazard lights sometimes stands beside the parked cars. Slow down, let oncoming traffic through, check mirrors, indicate, look over your left shoulder and pass with room at the side. Other cars wait for each other too, and after a while somebody lets you through. The examiner now also judges how much room you leave.
 - **People running for the bus.** While a bus waits with its hazard lights on, someone may hurry across the road to catch it. They only step out when a car at a fitting speed can still stop, and the bus keeps its door open for them.
 
 ### Improved
+- **Real German house fronts.** The streets of Offenbach and Frankfurt now mix old town houses with stone frames and joints, post-war flats, brick houses, modern blocks, offices and halls. Neighbours wear different, muted colours. Windows have depth, frames, curtains and blinds, some are lit in the evening, and roofs are tiled in red, brown or anthracite. The streets need fewer draw calls than before.
 - **A complete mock exam in 20 minutes.** Every exam in Offenbach now fits its time: town streets, a 30 zone, the emergency stop, a country road and a last task such as reversing or parking. Before, the time ran out about halfway along the route. The Autobahn is too far from the test centre for 20 minutes and is no longer part of this exam.
 - **A shorter way when you are late.** If you drive slowly or miss a turn, the examiner leaves out optional parts first. If the time still runs out, you are asked to stop safely instead of being cut off, and the report names what was left out.
 - **A second try at the emergency stop.** If you do not reach the speed for it, the examiner asks for it again later when there is time.
@@ -18,6 +22,9 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **A result you understand.** It names the verdict, the reason and the next exercise first. Every fault is one click away.
 - **Drive first, camera later.** A first visit no longer has to pass a camera setup, a key drill and an introduction. The camera is offered after the first drive.
 - **Keys that ask before they swap.** If a key is already in use, Settings tells you for what and lets you decide.
+- **The street reads clearly at night and in rain.** With WebGPU, street lamps, headlights and wet roads now light cars, kerbs, walls, trees and signs just as they do with WebGL. Rain drops no longer glow, and lamps have a softer light that does not bleach pale walls.
+- **Distant houses and towers have windows.** Houses in the mirrors and the towers on the horizon were blank boxes. They now show rows of windows and lit rooms in the evening.
+- **Rounder street trees** instead of green columns, and calmer house colours in the simple towns.
 - **A calmer view of the road.** One card at the top says where to go, one line at the bottom says what to do next, and the speed sits below it. The mini map, the fault counter, the look buttons and the second navigation box are gone; the map stays on the screen in the car when you practise.
 - **One fault at a time.** The card says how serious the fault is, what happened and which key explains it. A minor fault no longer hides a serious one, and all faults are still in the result.
 - **Hints that match the examiner.** Before a turn the practice hint goes mirror, indicator, shoulder check, and uses the same rule as the judgement.
@@ -34,6 +41,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ### Fixed
 - **Waiting while you park is right.** If you stop in the middle of parking to let cars pass, the task goes on. Other cars now also stop for the nose of your car when it stands across their lane, and the demo drive waits for traffic before it reverses.
 - **Parking near the edge of the map.** During the last task the car is no longer put back again and again.
+- **Stripes on the front pillar** next to the windscreen are gone.
 - The direction card no longer covers a traffic light when you stop at the line or look to the side.
 - **The left mirror stood still on slower computers.** With two mirrors in view only one of them was refreshed. Now every visible mirror takes its turn.
 
