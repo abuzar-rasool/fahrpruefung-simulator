@@ -46,6 +46,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - A few *Anlieger frei* signs stood at the very edge of a crossing road. They now stand clear of it.
 - **Nobody pulls out in front of you any more because they overlooked you or another car.** Waiting drivers now see an approaching car all the way, also just after it left a junction and across short street sections. The demo drive looks just as far.
 - **No collision with a car on the bridge above you.** At a few junctions that lie on a bridge, a car up there could count as a crash with the car on the road below.
+- **Green means go at double junctions.** Two traffic lights a few metres apart now share one programme, as in the real city. Before, only one car per green got through some of them and you could stand in a queue for minutes.
 - **Slower through the bend.** Where the way straight on swings to the side at a junction, the demo drive and the other cars now slow down for it.
 - **Fair signals on very short streets.** If the next turn comes right after a junction, the examiner no longer asks for a longer signal than the street allows.
 - **Fair at narrow sections.** Moving off past an obstacle while the next oncoming car is still far away is no longer a fault. The examiner now allows for your car gaining speed.

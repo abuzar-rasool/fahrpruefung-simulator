@@ -105,6 +105,7 @@ window.BOT = {
     return c.sharpest > 1 / 5;
   },
   comesOutOf(c) {
+    if (c.turn === 'straight' || c.node.type === 'pass' || (!this.tight(c) && c.out.hw > 3)) return false;
     return TR.veh.some(
       (W) =>
         W.v > 0.5 &&
@@ -436,6 +437,8 @@ window.BOT = {
               )
                 vc = 0;
             }
+            if (me.commit && d > -1 && P.v < 1.6 && !B.wrong.row && mustWait(me, n, c, d, DT, false) === 2)
+              me.commit = false;
             if (!me.commit && d < 60 && vc > 0) {
               const w =
                 (n.stop.includes(P.e.id) && B.wrong.stop) ||
@@ -444,7 +447,7 @@ window.BOT = {
                 B.wrong.row
                   ? 0
                   : mustWait(me, n, c, d, DT, !B.wrong.jam);
-              if (w || (this.tight(c) && this.comesOutOf(c))) vc = 0;
+              if (w || this.comesOutOf(c)) vc = 0;
               else if (d < 1.2) me.commit = true;
             }
             if (
@@ -513,9 +516,9 @@ window.BOT = {
           if (closedFor > -10 && !make && rd > -3.5 && rd < 90 && !B.wrong.rail)
             vt = Math.min(vt, rd > 1 ? need(0, rd - 1) * 0.9 : 0);
         }
-        if (P.e && TR.bus?.e === P.e && (TR.bus.haz || (TR.time + 12) % 64 > 58)) {
+        if (P.e && TR.bus?.e === P.e && (TR.bus.haz || (TR.time + 12 + (TR.bus.shift || 0)) % 64 > 58)) {
           const bd = Math.abs(P.es - P.e.bus.s);
-          if (bd < 60) vt = Math.min(vt, need(ms(9), bd - 14));
+          if (bd < 60) vt = Math.min(vt, need(ms(7), bd - 14));
         }
         if (
           P.e &&

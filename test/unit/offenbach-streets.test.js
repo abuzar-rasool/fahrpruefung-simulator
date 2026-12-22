@@ -75,8 +75,8 @@ test('a counted street carries the traffic that was counted, any other street th
 test('fewer cars head for a light that lets one car through per green, so its queue can clear', () => {
   useCity(1);
   const slow = MAP.edgeList.flatMap((e) => [0, 1].filter((idx) => e.lane[idx] && throughput(e, idx) < 1).map(() => e));
-  assert.ok(slow.length > 0 && slow.length < 60, 'such lights: ' + slow.length);
-  assert.ok(slow.some((e) => e.street === 'Eberhard-von-Rochow-Straße'));
+  assert.ok(slow.length > 0 && slow.length < 10, 'such lights: ' + slow.length);
+  assert.ok(!slow.some((e) => e.street === 'Eberhard-von-Rochow-Straße'), 'its two lights are green together');
 });
 
 test('many people cycle where the real bicycle roads are, but never more than the street can take', () => {

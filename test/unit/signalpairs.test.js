@@ -48,6 +48,69 @@ test('two lights joined by a short median run one program, and the median opens 
   }
 });
 
+const throughBoth = (from, e, to) => {
+  const straight = from.conns.filter((c) => c.out === e && !c.bike && c.turn === 'straight');
+  const onward = (to.connMap[e.id] || []).filter((c) => !c.bike);
+  const ahead = onward.filter((c) => c.turn === 'straight');
+  const lag = 2 + e.lane[e.na === from ? 0 : 1].len / 8;
+  let open = 0;
+  let both = 0;
+  for (const c of straight)
+    for (let t = 0; t < from.sigCycle; t++) {
+      if (sigState(from, c.in.id, t, c.sigTurn || c.turn) !== 'g') continue;
+      open++;
+      if ((ahead.length ? ahead : onward).some((o) => sigState(to, e.id, t + lag, o.sigTurn || o.turn) === 'g')) both++;
+    }
+  return open ? both / open : null;
+};
+
+test('lights a few metres apart are green together, so more than one car gets through both', () => {
+  useCity(1);
+  const shares = [];
+  for (const e of MAP.edgeList) {
+    if (e.na.type !== 'light' || e.nb.type !== 'light') continue;
+    for (const [idx, from, to] of [
+      [0, e.na, e.nb],
+      [1, e.nb, e.na],
+    ]) {
+      if (!e.lane[idx] || (!e.pairLink && e.lane[idx].len > 25)) continue;
+      assert.equal(from.sigCycle, to.sigCycle, e.id + ': one cycle for both');
+      const share = throughBoth(from, e, to);
+      if (share != null) shares.push({ id: e.id, share });
+    }
+  }
+  assert.ok(shares.length > 80, 'short ways: ' + shares.length);
+  const never = shares.filter((q) => !q.share).map((q) => q.id);
+  assert.deepEqual(never, [], 'never green together');
+  const mean = shares.reduce((sum, q) => sum + q.share, 0) / shares.length;
+  assert.ok(mean > 0.8, 'shared green: ' + mean.toFixed(2));
+  assert.ok(shares.find((q) => q.id === 'q2277').share > 0.8, 'Eberhard-von-Rochow-Straße');
+});
+
+test('a longer cycle still shows every light in the right order, and never green for both streets', () => {
+  useCity(1);
+  const next = { r: 'ry', ry: 'g', g: 'y', y: 'r' };
+  const lights = MAP.nodeList.filter((n) => n.sigCycle && !n.paired);
+  assert.ok(lights.length > 20, 'coordinated lights: ' + lights.length);
+  for (const n of lights) {
+    const ids = inbound(n);
+    for (const id of ids) {
+      let before = sigState(n, id, 0, 'straight');
+      const seen = new Set([before]);
+      for (let t = 0.25; t <= n.sigCycle; t += 0.25) {
+        const now = sigState(n, id, t, 'straight');
+        if (now !== before) assert.equal(now, next[before], `${n.id} ${id} at ${t} s`);
+        seen.add((before = now));
+      }
+      assert.equal(seen.size, 4, `${n.id} ${id} shows ${[...seen]}`);
+    }
+    for (let t = 0; t < n.sigCycle; t += 0.5) {
+      const on = ids.filter((id) => green(n, id, t)).map((id) => n.groups[0].includes(id));
+      assert.ok(new Set(on).size < 2, `${n.id} at ${t} s: both streets green`);
+    }
+  }
+});
+
 test('no car turns back through a median: a car that came into it by turning does not turn the same way out of it', () => {
   useCity(1);
   setRng(mulberry32(3));

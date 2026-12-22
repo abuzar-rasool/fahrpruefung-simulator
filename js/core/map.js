@@ -72,7 +72,7 @@ export function setCityGraph(T, facts = null) {
 export const cityFacts = () => CITY.facts[MAP.town] || null;
 export const RB = { island: 6, rc: 9.5, outer: 13, trim: 17, delta: 0.5 };
 const RBM = { island: 3.0, rc: 6.7, outer: 9.8, trim: 13.5, delta: 0.55, mini: true };
-const SIG = { cycle: 40, pair: 52 };
+const SIG = { cycle: 40, arrows: 48, pair: 52, near: 25, blocked: 30 };
 const HAIRPIN = 1.5;
 
 export const MAP = {
@@ -1238,6 +1238,72 @@ function pairLights(M) {
     if (!e.oneway) na.pairIn = e.id;
   }
 }
+const signalled = (n) => n.type === 'light';
+function openTogether(n, m, e) {
+  const from = e.na === n ? 0 : 1;
+  const lane = e.lane[from];
+  if (!lane) return 0;
+  const lag = 2 + lane.len / 8;
+  const into = n.conns.filter((c) => !c.bike && c.out === e);
+  const on = (m.connMap[e.id] || []).filter((c) => !c.bike);
+  const ahead = on.filter((c) => c.turn === 'straight');
+  const green = (at, c, t) => sigState(at, c.in.id, t, c.sigTurn || c.turn) === 'g';
+  const shared = (flow) => {
+    let count = 0;
+    for (let t = 0; t < n.sigCycle; t += 2)
+      if (green(n, flow, t) && (ahead.length ? ahead : on).some((o) => green(m, o, t + lag))) count++;
+    return count;
+  };
+  return into.reduce((sum, c) => {
+    const count = shared(c);
+    return sum + (c.turn !== 'straight' ? count : count ? 3 * count : -SIG.blocked);
+  }, 0);
+}
+function coordinateLights(M) {
+  const links = new Map();
+  for (const e of M.edgeList) {
+    const lane = e.lane[0] || e.lane[1];
+    if (!signalled(e.na) || !signalled(e.nb) || !lane || (!e.pairLink && lane.len > SIG.near)) continue;
+    for (const n of [e.na, e.nb]) links.set(n, [...(links.get(n) || []), e]);
+  }
+  const far = (e, n) => (e.na === n ? e.nb : e.na);
+  const seen = new Set();
+  for (const start of [...links.keys()].sort((a, b) => Number(!!b.paired) - Number(!!a.paired))) {
+    if (seen.has(start)) continue;
+    const group = [start];
+    for (const n of group) {
+      seen.add(n);
+      for (const e of links.get(n)) if (!group.includes(far(e, n))) group.push(far(e, n));
+    }
+    const cycle = group.some((n) => n.paired) ? SIG.pair : group.some((n) => n.arrows) ? SIG.arrows : SIG.cycle;
+    for (const n of group) n.sigCycle = cycle;
+    const placed = new Set();
+    for (const n of group) {
+      if (placed.has(n)) continue;
+      const partner = links.get(n).find((e) => e.pairLink);
+      const unit = partner ? [n, far(partner, n)] : [n];
+      const known = placed.size > 0;
+      unit.forEach((u) => placed.add(u));
+      const joins = new Set(unit.flatMap((u) => links.get(u).filter((e) => placed.has(far(e, u)))));
+      if (joins.size) bestTiming(unit, [...joins], known ? cycle : 0);
+    }
+  }
+}
+function bestTiming(unit, joins, cycle) {
+  const usual = unit[0].sigOff;
+  const swaps = unit.reduce((list, u) => (u.arrows && !u.paired ? list : list.flatMap((s) => [s, [...s, u]])), [[]]);
+  const set = ({ off, swap }) =>
+    unit.forEach((u) => Object.assign(u, { sigOff: off, sigSwap: swap.includes(u) || undefined }));
+  let best = null;
+  for (let shift = 0; shift === 0 || shift < cycle; shift += 2)
+    for (const swap of swaps) {
+      const plan = { off: cycle ? (usual + shift) % cycle : usual, swap };
+      set(plan);
+      const score = joins.reduce((sum, e) => sum + openTogether(e.na, e.nb, e) + openTogether(e.nb, e.na, e), 0);
+      if (!best || score > best.score) best = { ...plan, score };
+    }
+  set(best);
+}
 function armDir(n, e) {
   const o = MAP.nodes[e.a === n.id ? e.b : e.a];
   const q = e.shape.length ? e.shape[e.a === n.id ? 0 : e.shape.length - 1] : o;
@@ -1717,6 +1783,7 @@ function buildGraph() {
     ])
       if (a > lo && b < hi) e.isl.push([a, b]);
   }
+  if (M.info.city) coordinateLights(M);
   return true;
 
   function makeConn(n, ai, ao, bike, far = null) {
@@ -2336,9 +2403,10 @@ function genRoute(seed) {
 }
 
 const wrap = (v, c) => ((v % c) + c) % c;
+const firstHalf = (n, edgeId) => n.groups[0].includes(edgeId) !== !!n.sigSwap;
 function pairState(n, edgeId, t) {
   const c = SIG.pair;
-  const g0 = n.groups[0].includes(edgeId);
+  const g0 = firstHalf(n, edgeId);
   const inner = edgeId === n.pairIn;
   const [a, y] = g0 ? (inner ? [47, 21] : [0, 16]) : inner ? [21, 45] : [26, 40];
   const k = wrap(t + (n.sigOff || 0) - a, c);
@@ -2354,20 +2422,24 @@ export const leftish = (c) => !!c && (c.turn === 'left' || c.far === 'left');
 export function sigState(n, edgeId, t, turn) {
   if (n.paired) return pairState(n, edgeId, t);
   if (n.arrows) {
-    const tt = (((t + (n.sigOff || 0)) % 48) + 48) % 48;
+    const cycle = n.sigCycle || SIG.arrows;
+    const x = (cycle - SIG.arrows) / 2;
+    const tt = wrap(t + (n.sigOff || 0), cycle);
     const ph = (a, g, y) => (tt >= a - 1 && tt < a ? 'ry' : tt >= a && tt < g ? 'g' : tt >= g && tt < y ? 'y' : 'r');
     if (!n.groups[0].includes(edgeId)) {
       if (turn === 'right' && n.rarr && n.rarr.includes(edgeId)) {
-        const b = ph(21, 28, 31);
+        const b = ph(21 + x, 28 + x, 31 + x);
         if (b !== 'r') return b;
       }
-      return ph(33, 44, 47);
+      return ph(33 + x, 44 + 2 * x, 47 + 2 * x);
     }
-    return turn === 'left' && leftArrow(n, edgeId) ? ph(21, 28, 31) : ph(1, 16, 19);
+    return turn === 'left' && leftArrow(n, edgeId) ? ph(21 + x, 28 + x, 31 + x) : ph(1, 16 + x, 19 + x);
   }
-  const tt = (((t + (n.sigOff || 0)) % SIG.cycle) + SIG.cycle) % SIG.cycle;
-  if (n.groups[0].includes(edgeId)) return tt < 18 ? 'g' : tt < 21 ? 'y' : tt < 39 ? 'r' : 'ry';
-  return tt < 21.5 ? 'r' : tt < 22.5 ? 'ry' : tt < 35.5 ? 'g' : tt < 38.5 ? 'y' : 'r';
+  const cycle = n.sigCycle || SIG.cycle;
+  const x = (cycle - SIG.cycle) / 2;
+  const tt = wrap(t + (n.sigOff || 0), cycle);
+  if (firstHalf(n, edgeId)) return tt < 18 + x ? 'g' : tt < 21 + x ? 'y' : tt < cycle - 1 ? 'r' : 'ry';
+  return tt < 21.5 + x ? 'r' : tt < 22.5 + x ? 'ry' : tt < 35.5 + 2 * x ? 'g' : tt < 38.5 + 2 * x ? 'y' : 'r';
 }
 
 export function yieldsTo(a, b) {
