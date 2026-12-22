@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAP, START, buildMap } from '../../js/core/map.js';
 import { SIM } from '../../js/core/state.js';
-import { discoverSpots, mapBounds, nearestRoadSpot, randomSpot } from '../../js/sim/spots.js';
+import { discoverSpots, mapBounds, nearestRoadSpot } from '../../js/sim/spots.js';
 import { jumpToSpot, startSimDrive } from '../../js/sim/drive.js';
 import { EX } from '../../js/sim/examiner.js';
 import { P } from '../../js/sim/player.js';
@@ -25,7 +25,7 @@ test('discoverSpots finds distinct curated learning spots across the town', () =
   }
 });
 
-test('nearestRoadSpot snaps any map click cleanly onto a driveable lane and randomSpot picks another street', () => {
+test('nearestRoadSpot snaps any map click cleanly onto a driveable lane', () => {
   buildMap();
   const b = mapBounds(MAP);
   assert.ok(b.maxX > b.minX && b.maxZ > b.minZ);
@@ -34,8 +34,6 @@ test('nearestRoadSpot snaps any map click cleanly onto a driveable lane and rand
   const snapped = nearestRoadSpot(MAP, cx, cz);
   assert.ok(snapped && MAP.edges[snapped.edgeId]);
   assert.equal(snapped.parked, false);
-  const rnd = randomSpot(MAP, snapped.edgeId);
-  assert.ok(rnd && rnd.edgeId !== snapped.edgeId);
 });
 
 test('startSimDrive and jumpToSpot place the car directly on the chosen free-drive spot ready to roll', () => {

@@ -5,6 +5,7 @@ import { EX, exSummary } from '../sim/examiner.js';
 import { P } from '../sim/player.js';
 import { HT } from '../input/headtrack.js';
 import { renderer } from '../render/view.js';
+import { closeDialog, openDialog } from '../ui/dialog.js';
 import { $ } from '../ui/dom.js';
 import { touchOn } from './touch.js';
 import { deviceType } from './device.js';
@@ -286,6 +287,7 @@ function inputDevice() {
 }
 
 function gpuName() {
+  if (renderer?.isWebGPURenderer) return renderer.adapterName || 'unknown';
   try {
     const gl = renderer && renderer.getContext();
     const ext = gl && gl.getExtension('WEBGL_debug_renderer_info');
@@ -553,14 +555,13 @@ function consentOpen(open) {
 function showConsent() {
   const el = $('consent');
   if (!el) return;
-  el.hidden = false;
   consentOpen(true);
-  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  openDialog(el, $('consentCard'));
   busEmit('consentAsk');
   const close = (yes) => {
     setConsent(yes, 'banner');
-    el.hidden = true;
     consentOpen(false);
+    closeDialog(el);
     busEmit('consentDone', yes);
   };
   $('consentYes').onclick = () => close(true);

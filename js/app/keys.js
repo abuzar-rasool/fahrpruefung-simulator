@@ -7,8 +7,7 @@ import { htCalibrate } from '../input/headtrack.js';
 import { sfx } from '../audio/sound.js';
 import { renderKeys, saveOpt } from '../ui/settings.js';
 import { repeatInstruction, tipOpen } from '../ui/hud.js';
-import { bindMenu, tipClose, togglePause } from '../ui/menu.js';
-import { recover } from './main.js';
+import { bindMenu, crashMain, tipClose, togglePause } from '../ui/menu.js';
 import { bindTouch } from './touch.js';
 
 export function bindInput() {
@@ -43,22 +42,25 @@ export function bindInput() {
       renderKeys();
       return;
     }
+    const onButton = ev.target instanceof HTMLElement && !!ev.target.closest('button, a');
+    if (SIM.state === 'tip') {
+      if (c !== 'Escape' && (onButton || (c !== 'Enter' && c !== 'Space'))) return;
+      ev.preventDefault();
+      if (!ev.repeat) tipClose();
+      return;
+    }
+    if (SIM.state === 'crash') {
+      if (c !== 'Enter' || onButton || ev.repeat) return;
+      ev.preventDefault();
+      crashMain();
+      return;
+    }
     if (c === 'Escape' || (c === 'KeyP' && SIM.state !== 'menu')) {
       const subOpen = ['settings', 'help', 'town', 'freeSpot'].some((id) => {
         const el = document.getElementById(id);
         return el && !el.hidden;
       });
       if (!subOpen && (SIM.state === 'drive' || SIM.state === 'pause')) togglePause();
-      return;
-    }
-    if (SIM.state === 'crash' && (c === 'Enter' || c === 'Space')) {
-      ev.preventDefault();
-      recover();
-      return;
-    }
-    if (SIM.state === 'tip' && (c === 'Enter' || c === 'Space')) {
-      ev.preventDefault();
-      tipClose();
       return;
     }
     const look = ['mirror', 'shL', 'shR'].find((a) => INPUT.map[a].includes(c));

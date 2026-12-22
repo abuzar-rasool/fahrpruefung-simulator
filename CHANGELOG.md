@@ -4,13 +4,24 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### Added
+- **Pavements with real life.** People now stroll, walk in pairs, chat, look into shop windows and wait at the bus shelters. How many there are follows the city's own data: a shopping street or a station is busy, a side street at night or in the rain is quiet.
+
 ### Improved
 - **A calmer view of the road.** One card at the top says where to go, one line at the bottom says what to do next, and the speed sits below it. The mini map, the fault counter, the look buttons and the second navigation box are gone; the map stays on the screen in the car when you practise.
 - **One fault at a time.** The card says how serious the fault is, what happened and which key explains it. A minor fault no longer hides a serious one, and all faults are still in the result.
 - **Hints that match the examiner.** Before a turn the practice hint goes mirror, indicator, shoulder check, and uses the same rule as the judgement.
+- **Walkers that watch out.** They step around each other, bins, posts and parked cars, and they jump back towards the houses when a car comes onto the pavement.
+- **Less work for the graphics card.** People further away are drawn together in one go, and vehicle lamps no longer send their whole memory in every picture. Older Intel laptops are now recognised with WebGPU too and start with the lighter picture.
+- **Real German house fronts.** The streets of Offenbach and Frankfurt now mix old town houses with stone frames and joints, post-war flats, brick houses, modern blocks, offices and halls. Neighbours wear different, muted colours. Windows have depth, frames, curtains and blinds, some are lit in the evening, and roofs are tiled in red, brown or anthracite. The streets need fewer draw calls than before.
+- Speed warnings now appear in practice and exams as soon as you exceed the limit by more than 3 km/h. Sustained speeding above 5 km/h over in town or 10 km/h over outside town ends the test after three seconds. On unrestricted Autobahn stretches, the recommended 130 km/h is advice.
+- Stop fully at the line. The examiner checks the light when your front bumper reaches it, allows you to wait for a blocked exit and checks mirrors and shoulders when you start turning. Signal after entering a roundabout even for the first exit.
+- The examiner now checks whether you actually passed another vehicle, made room for an emergency vehicle or had space to accelerate. It also checks walking pace near buses with hazards, cyclist clearance, narrow sections and slow pavement crossings.
+- The emergency stop command waits for a clear road and a speed close to 30 km/h.
 
 ### Fixed
 - The direction card no longer covers a traffic light when you stop at the line or look to the side.
+- **The left mirror stood still on slower computers.** With two mirrors in view only one of them was refreshed. Now every visible mirror takes its turn.
 
 ## 1.10.0 (2026-12-22)
 

@@ -14,6 +14,7 @@ import {
   Vector3,
 } from 'three';
 import {
+  adapterName,
   detectGraphicsTier,
   fixedFrustum,
   frameBudget,
@@ -293,6 +294,21 @@ test('low-end device detection and dynamic quality pressure adapt cleanly for we
     'low',
   );
   assert.equal(detectGraphicsTier({ opt: 'auto', cores: 8, memory: 16, rendererName: 'Apple M3' }), 'standard');
+  for (const [info, tier] of [
+    [{ vendor: 'intel', architecture: 'gen-9' }, 'low'],
+    [{ vendor: 'intel', architecture: 'gen-11', description: '' }, 'low'],
+    [{ vendor: 'intel', architecture: 'gen-12lp' }, 'standard'],
+    [{ vendor: 'intel', architecture: 'xe-lpg' }, 'standard'],
+    [{ vendor: 'google', architecture: 'swiftshader' }, 'low'],
+    [{ vendor: 'nvidia', architecture: 'ampere' }, 'standard'],
+    [{ vendor: 'apple', architecture: 'metal-3' }, 'standard'],
+    [undefined, 'standard'],
+  ])
+    assert.equal(
+      detectGraphicsTier({ cores: 8, memory: 8, rendererName: adapterName(info) }),
+      tier,
+      info?.architecture,
+    );
   assert.equal(detectGraphicsTier({ opt: 'low', cores: 16, memory: 32, rendererName: 'Apple M3' }), 'low');
   assert.equal(detectGraphicsTier({ opt: 'high', cores: 2, memory: 2 }), 'standard');
 
@@ -309,4 +325,18 @@ test('low-end device detection and dynamic quality pressure adapt cleanly for we
   assert.equal(lv, 2);
   for (let i = 0; i < 1300; i++) lv = press((t += 15));
   assert.equal(lv, 0);
+});
+
+test('every mirror in view keeps refreshing, also when the laptop is slow', async () => {
+  const { mirrorTurn } = await import('../../js/render/visibility.js');
+  for (const relaxed of [false, true])
+    for (const count of [1, 2, 3]) {
+      const seen = new Array(count).fill(0);
+      for (let frame = 0; frame < 12; frame++) {
+        const turn = mirrorTurn(frame, count, relaxed);
+        if (turn >= 0) seen[turn]++;
+      }
+      assert.deepEqual(seen, new Array(count).fill((relaxed ? 6 : 12) / count));
+    }
+  assert.equal(mirrorTurn(4, 0, true), -1);
 });

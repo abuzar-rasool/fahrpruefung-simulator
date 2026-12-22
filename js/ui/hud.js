@@ -25,8 +25,6 @@ import { hudScale } from './hudscale.js';
 
 const PROMPT_OK_MS = 500;
 const SIGNAL_FROM = 45;
-const OVER_KMH = 4;
-const WALK_KMH = 13;
 const LABELS = [
   ['indL', 'Blinker links', 'Left indicator'],
   ['indR', 'Blinker rechts', 'Right indicator'],
@@ -348,6 +346,7 @@ function promptSnap() {
   s.stalled = !!P.stalled;
   s.hand = !!P.hand;
   s.v = P.v;
+  s.speedWarning = EX.speedWarning;
   s.manual = !!P.manual;
   s.mg = P.mg;
   s.gearDenied = P.gearDenied || 0;
@@ -376,13 +375,13 @@ function promptSnap() {
 
 function promptUpdate(snap) {
   const now = performance.now();
-  if (now < HUD.promptOkUntil) return;
+  if (!snap.speedWarning && now < HUD.promptOkUntil) return;
   const next = promptFor(snap);
   const kind = next ? inputKind() : '';
   const key = next ? next.id + '|' + SIM.opt.lang + '|' + next.de + '|' + capsKey(next.keys, kind) : '';
   if (key === HUD.promptKey) return;
   const el = $('hint');
-  if (HUD.prompt && promptDone(HUD.prompt, snap)) {
+  if (!snap.speedWarning && HUD.prompt && promptDone(HUD.prompt, snap)) {
     HUD.prompt = null;
     HUD.promptKey = 'ok';
     HUD.promptOkUntil = now + PROMPT_OK_MS;
@@ -401,12 +400,6 @@ function promptUpdate(snap) {
     icon(next.icon) + capsHtml(next.keys, kind) + '<span class="pt">' + escHtml(tx(next.de, next.en)) + '</span>';
 }
 
-function speedOver(speed) {
-  if (!SIM.help || EX.phase !== 'drive') return false;
-  if (P.e && P.e.vb && !P.jx) return speed > WALK_KMH;
-  return EX.t >= EX.limGrace && speed > EX.limitNow + OVER_KMH;
-}
-
 function gearText() {
   if (!P.manual && P.cruise && !P.hand) return tx('Tempomat', 'Cruise');
   if (!P.manual) return onTouch() || P.gear !== 'D' ? String(P.gear) : '';
@@ -416,7 +409,7 @@ function gearText() {
 function dashUpdate() {
   const speed = kmh(P.v);
   put('speed', 'text', String(Math.round(speed)));
-  cls('speed', 'over', speedOver(speed));
+  cls('speed', 'over', SIM.help && EX.speedWarning);
   const blink = (TR.time * 1.5) % 1 < 0.5;
   cls('indL', 'on', P.ind < 0 && blink);
   cls('indR', 'on', P.ind > 0 && blink);

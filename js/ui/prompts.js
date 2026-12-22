@@ -56,6 +56,7 @@ function coachPrompt(step) {
 export function promptFor(s) {
   if (s.demo) return key('demo', ['pause'], 'info', 'Vorführung anhalten', 'Pause the demo');
   if (s.paused) return null;
+  if (s.speedWarning) return key('speed', ['brake'], 'speed', 'Tempo reduzieren', 'Slow down');
   const control = controlPrompt(s);
   if (control) return control;
   if (s.lesson) return s.lesson;

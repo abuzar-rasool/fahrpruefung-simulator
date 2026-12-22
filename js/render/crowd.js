@@ -1,33 +1,40 @@
 import { fabrics } from './atlas.js';
-import { AnimationMixer, Group, Sphere } from 'three';
+import { AnimationMixer, Color, Group, Sphere } from 'three';
+import { farCrowd } from './crowd-far.js';
 import { gait } from './gait.js';
 import { smooth01 } from '../core/util.js';
 
 let pool;
 let near = Infinity;
+let far = null;
 export const residents = ['leon', 'sara', 'paul', 'nina', 'jonas', 'lara'];
 export const costumes = ['maya', 'sam', 'casual-walker', 'dog-walker', 'hiker', 'road-worker', ...residents];
 
 export function pickPedestrianStyle(id) {
   const bucket = (Math.imul(id | 0, 2654435761) >>> 0) % 100;
-  if (bucket < 25) return 6;
-  if (bucket < 50) return 7;
-  if (bucket < 70) return 8;
-  if (bucket < 84) return 9;
-  if (bucket < 93) return 1;
-  if (bucket < 97) return 11;
-  if (bucket < 99) return 0;
+  if (bucket < 28) return 6;
+  if (bucket < 55) return 7;
+  if (bucket < 77) return 8;
+  if (bucket < 95) return 9;
+  if (bucket < 99) return 11;
   return 10;
 }
 
-export function loadCrowd(scene, patch, studio = false, reach = Infinity) {
+const tints = [0xffffff, 0xd9dde4, 0xf6ead8, 0xc4c8cc, 0xe3ecdf, 0xefdcd6, 0xb9c3d2].map((hex) => new Color(hex));
+export function clothTint(id) {
+  return tints[(Math.imul(id | 0, 1597334677) >>> 8) % tints.length];
+}
+
+export function loadCrowd(scene, patch, { studio = false, reach = Infinity, capacity = 160, shadow = true } = {}) {
   near = reach;
+  far = null;
   const cloth = fabrics();
   const group = new Group();
   group.name = 'pedestrians';
   group.userData.frozen = true;
   scene.add(group);
   const models = (pool = []);
+  const light = [];
   return Promise.all([
     import('three/addons/loaders/GLTFLoader.js'),
     import('three/addons/libs/meshopt_decoder.module.js'),
@@ -47,7 +54,7 @@ export function loadCrowd(scene, patch, studio = false, reach = Infinity) {
       return Promise.all(
         urls.map(async (url, i) => {
           const resident = i >= 6;
-          if (!studio && !resident && i >= 2) return;
+          if (!studio && !resident) return;
           try {
             const { scene: source, animations } = await loader.loadAsync(url.href);
             const { walk, stand, stride } = resident
@@ -68,7 +75,7 @@ export function loadCrowd(scene, patch, studio = false, reach = Infinity) {
                 let shirt;
                 body.traverse((o) => {
                   if (!o.isMesh) return;
-                  o.castShadow = o.receiveShadow = near === Infinity;
+                  o.castShadow = o.receiveShadow = shadow;
                   o.frustumCulled = !studio;
                   if (!studio) o.intersectsFrustum = inView;
                   if (resident) {
@@ -102,12 +109,20 @@ export function loadCrowd(scene, patch, studio = false, reach = Infinity) {
               const slot = models[i].create();
               slot.body.visible = false;
               models[i].slots.push(slot);
+              light[i - 6] = { scene: clone(source), walk, stand };
             }
           } catch (err) {
             console.warn('Pedestrian unavailable', costumes[i], err);
           }
         }),
       );
+    })
+    .then(async () => {
+      if (studio || light.filter(Boolean).length < residents.length) return;
+      const answer = await fetch(new URL('../../assets/people/crowd.bin', import.meta.url).href);
+      far = farCrowd(light, await answer.arrayBuffer(), { capacity, shadow });
+      patch(far.mesh.material);
+      scene.add(far.mesh);
     })
     .catch((err) => console.warn('Pedestrian renderer unavailable', err));
 }
@@ -125,10 +140,12 @@ export function warmCrowd(draw) {
 }
 
 export function crowdStart() {
+  far?.start();
   if (pool) for (const model of pool) if (model) model.active = 0;
 }
 
 export function crowdEnd() {
+  far?.end();
   if (pool)
     for (const model of pool)
       if (model) {
@@ -137,14 +154,16 @@ export function crowdEnd() {
 }
 
 export function drawAdult(v, y, time, distanceSquared = 0) {
-  if (distanceSquared > near ** 2) return false;
   const style = v.costume ?? pickPedestrianStyle(v.id);
   const model = pool?.[style];
   if (!model) return false;
+  const scale = 0.96 + (v.id % 9) * 0.01;
+  const cycle = (v.distance ?? time * v.v) / (model.stride * scale) + v.id * 0.341;
+  v._close = distanceSquared < (v._close ? near + 3 : near) ** 2;
+  if (!v._close) return far ? far.add(style - 6, v, y, scale, cycle, clothTint(v.id)) : false;
   const index = model.active++;
   const slot = (model.slots[index] ??= model.create());
   const { body, bounds, shirt, head, mixer, action, idle, base } = slot;
-  const scale = 0.96 + (v.id % 9) * 0.01;
   body.visible = true;
   body.position.set(v.x, y, v.z);
   bounds.center.set(v.x, y + 0.95, v.z);
@@ -161,7 +180,6 @@ export function drawAdult(v, y, time, distanceSquared = 0) {
   body.userData.style = style;
   if (shirt) shirt.color.setHex(v.color ?? 0x386058).multiplyScalar(1.7);
   head.quaternion.copy(base);
-  const cycle = (v.distance ?? time * v.v) / (model.stride * scale) + v.id * 0.341;
   action.time = (cycle - Math.floor(cycle)) * action.getClip().duration;
   idle.time = (time + v.id * 0.321) % idle.getClip().duration;
   const moving = smooth01(v.v / 0.9);

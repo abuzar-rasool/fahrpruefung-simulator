@@ -2,7 +2,8 @@ import { HELP_LEVELS, SIM } from '../core/state.js';
 import { ACTIONS, INPUT, inputLoadMap } from '../input/controls.js';
 import { HT, htStart, htStop } from '../input/headtrack.js';
 import { audio, speakStop } from '../audio/sound.js';
-import { $, langFromBrowser, tx } from './dom.js';
+import { $, $$, bi, langFromBrowser, tx } from './dom.js';
+import { escHtml } from '../core/util.js';
 import { camViewShow } from './camview.js';
 import { busEmit } from '../core/events.js';
 import { conditionsDefaultOnce } from '../core/conditions.js';
@@ -67,7 +68,47 @@ export function keyLabel(code) {
   if (keyLayout && keyLayout.get(code)) return keyLayout.get(code).toUpperCase();
   return code.replace(/^Key|^Digit/, '');
 }
+const ownKeys = (id) => INPUT.map[id].filter((c) => !/^(Pad|Touch):/.test(c));
+const keyFree = (code) => !Object.values(INPUT.map).some((codes) => codes.includes(code));
+export const actionKeys = (id) => [...new Set((INPUT.map[id] ? ownKeys(id) : []).map(keyLabel))];
+
+const kbd = (label) => '<kbd>' + escHtml(label) + '</kbd>';
+const firstKeys = (ids) => ids.map((id) => actionKeys(id)[0]).filter(Boolean);
+export function keyLegendHtml() {
+  const manual = SIM.opt.trans === 'manual';
+  const rows = [
+    [firstKeys(['gas', 'left', 'brake', 'right']), 'Fahren und lenken', 'Drive and steer'],
+    [firstKeys(['indL', 'indR']), 'Blinker', 'Signals'],
+  ];
+  if (INPUT.lookKeys)
+    rows.push(
+      [firstKeys(['mirror']), 'Spiegel', 'Mirror'],
+      [firstKeys(['shL', 'shR']), 'Schulterblick', 'Shoulder check'],
+    );
+  rows.push([firstKeys(['repeat']), 'Ansage wiederholen', 'Repeat instruction']);
+  if (!manual) rows.push([firstKeys(['gear']), 'Rückwärtsgang', 'Reverse']);
+  if (!manual) rows.push([[keyLabel('KeyC')], 'Tempo halten', 'Hold speed']);
+  return rows
+    .filter(([keys]) => keys.length)
+    .map(([keys, de, en]) => '<li><span class="legKeys">' + keys.map(kbd).join('') + '</span>' + bi(de, en) + '</li>')
+    .join('');
+}
+
+export function fillKeys() {
+  for (const el of $$('kbd[data-act]')) {
+    const keys = actionKeys(el.dataset.act);
+    el.textContent = keys.join(' / ');
+    el.hidden = !keys.length;
+  }
+  for (const el of $$('kbd[data-code]')) {
+    el.textContent = keyLabel(el.dataset.code);
+    el.hidden = !keyFree(el.dataset.code);
+  }
+  for (const el of $$('[data-legend]')) el.innerHTML = keyLegendHtml();
+}
+
 export function renderKeys() {
+  fillKeys();
   const box = $('keys');
   box.innerHTML = '';
   for (const a of ACTIONS) {

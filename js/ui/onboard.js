@@ -10,6 +10,7 @@ import { lookStep } from '../input/look.js';
 import { audio } from '../audio/sound.js';
 import { uiMusic, uiSfx } from '../audio/uisfx.js';
 import { $, $$, $1, bi } from './dom.js';
+import { syncDialogs } from './dialog.js';
 import { camApply, keyLabel, renderKeys, saveOpt } from './settings.js';
 import { camViewShow } from './camview.js';
 import { camera, cockpit } from '../render/view.js';
@@ -207,6 +208,7 @@ export function obOpen(dest = null, only = null, onDone = null) {
   OB.auto = HT.auto;
   for (const id of ['menu', 'intro', 'report', 'pause', 'settings', 'help']) $(id).hidden = true;
   $('ob').hidden = false;
+  syncDialogs();
   $('obGain').value = SIM.opt.htGain;
   P.lookYaw = 0;
   P.lookPitch = 0;

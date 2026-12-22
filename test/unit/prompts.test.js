@@ -44,6 +44,13 @@ test('a stalled engine wins over every other prompt', () => {
   assert.equal(p.icon, 'tt-engine');
 });
 
+test('a speed warning comes before every other prompt, in practice and in a mock test', () => {
+  const fast = { ...rolling, speedWarning: true, stalled: true, mirrorDue: true, coach: 'steer' };
+  assert.deepEqual([id(fast), promptFor(fast).keys], ['speed', ['brake']]);
+  assert.equal(id({ ...fast, help: false }), 'speed');
+  assert.equal(promptFor({ ...fast, paused: true }), null);
+});
+
 test('the handbrake prompt shows at the start and hides when the handbrake is released', () => {
   const p = promptFor(START);
   assert.deepEqual(
@@ -120,6 +127,7 @@ test('every key prompt has at most three words in each language', () => {
     { ...rolling, coach: 'gas' },
     { ...rolling, coach: 'steer' },
     { ...rolling, coach: 'brake' },
+    { ...rolling, speedWarning: true },
   ];
   const ids = new Set();
   for (const snap of snaps) {
@@ -128,7 +136,7 @@ test('every key prompt has at most three words in each language', () => {
     for (const t of [p.de, p.en]) assert.ok(t.split(/\s+/).length <= 3, t);
     assert.ok(ICONS[p.icon], p.icon);
   }
-  assert.equal(ids.size, 17);
+  assert.equal(ids.size, 18);
 });
 
 test('the demo offers its pause key and a paused drive shows nothing', () => {

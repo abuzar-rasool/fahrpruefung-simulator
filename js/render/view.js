@@ -1,11 +1,22 @@
 import { mirrorBatches } from './mirror-batches.js';
+import { facadesReady } from './facade-material.js';
 import { surfaceSharpness, surfacesReady } from './surfaces.js';
 import { makeLaneGuide, makeReverseGuide } from './lane-guide.js';
 import { mirrorStrip } from './mirror-strip.js';
 import { turnGazeStep } from './turn-gaze.js';
-import { detectGraphicsTier, frameBudget, qualityPressure, warmStandIns, trafficVisibility } from './visibility.js';
+import {
+  adapterName,
+  detectGraphicsTier,
+  frameBudget,
+  mirrorTurn,
+  qualityPressure,
+  warmStandIns,
+  trafficVisibility,
+} from './visibility.js';
 import * as THREE from 'three';
 import { loadCrowd, warmCrowd } from './crowd.js';
+import { shopList, stationList, streetPull } from '../core/streetlife.js';
+import { setStreetProps, setStreetPull } from './walkers.js';
 import { CLEAR_DAY, illuminanceToScene, skyOutput } from './light.js';
 import { TAU, mulberry32, smooth01 } from '../core/util.js';
 import { SIM } from '../core/state.js';
@@ -16,7 +27,7 @@ import { frameLead, leadPose } from './motion.js';
 import { TR } from '../sim/traffic.js';
 import { W3, VR, buildWorld, updateSignals, vehInit, vehSync } from './world.js';
 import { sceneryBake, sceneryUpdate } from './scenery.js';
-import { envCityPatch, envFrame, envInit, envMirror, envStreamLamps } from './env.js';
+import { envCityPatch, envFrame, envInit, envMirror, envShared, envStreamLamps } from './env.js';
 import { heightAt } from '../core/levels.js';
 import { roadProfiles, junctionHeight } from './road-height.js';
 import { MAP, cityGraphUrl, locate, realTown } from '../core/map.js';
@@ -51,9 +62,11 @@ let laneGuide;
 let reverseGuide;
 let native = false;
 let lowEnd = false;
+const CROWD = { low: { near: 11, range: 75, capacity: 70 }, full: { near: 15, range: 130, capacity: 190 } };
 function gpuName(r) {
+  if (r?.isWebGPURenderer) return r.adapterName || '';
   try {
-    const gl = r && !r.isWebGPURenderer && r.getContext ? r.getContext() : null;
+    const gl = r && r.getContext ? r.getContext() : null;
     const ext = gl && gl.getExtension('WEBGL_debug_renderer_info');
     return ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '') : '';
   } catch (e) {
@@ -69,6 +82,14 @@ function pickTier(rendererName = '') {
     rendererName,
   });
 }
+async function webgpuName() {
+  try {
+    const adapter = await Reflect.get(navigator, 'gpu').requestAdapter({ powerPreference: 'high-performance' });
+    return adapterName(adapter?.info);
+  } catch (e) {
+    return '';
+  }
+}
 async function createRenderer() {
   const canvas = $('view');
   const query = new URLSearchParams(location.search);
@@ -77,25 +98,28 @@ async function createRenderer() {
     const target = canvas.cloneNode(false);
     let gpu;
     try {
-      const [{ WebGPURenderer }, env, trees, surfaces, cockpitNodes, tone] = await Promise.all([
+      const [chip, { WebGPURenderer }, env, trees, surfaces, cockpitNodes, tone, facades] = await Promise.all([
+        webgpuName(),
         import('three/webgpu'),
         import('./gpu-env.js'),
         import('./gpu-trees.js'),
         import('./gpu-surfaces.js'),
         import('./gpu-cockpit.js'),
         import('./gpu-tone.js'),
+        import('./gpu-facades.js'),
       ]);
       gpu = new WebGPURenderer({
         canvas: target,
-        antialias: !preLow && query.get('aa') !== '0',
+        antialias: pickTier(chip) !== 'low' && query.get('aa') !== '0',
         alpha: false,
         powerPreference: 'high-performance',
       });
       await gpu.init();
       if (!gpu.backend.isWebGPUBackend) throw new Error('No WebGPU device');
+      gpu.adapterName = chip;
       gpu.gpuEnv = env;
       gpu.gpuTone = tone.streetTone;
-      gpu.gpuSurfaces = { ...surfaces };
+      gpu.gpuSurfaces = { ...surfaces, ...facades };
       gpu.capabilities = gpu.backend.capabilities;
       gpu.cockpitNodes = cockpitNodes;
       const deviceLost = gpu.onDeviceLost.bind(gpu);
@@ -281,7 +305,10 @@ export async function init3D() {
   }
   buildWorld(scene);
   vehInit(scene, envCityPatch, false, renderer.gpuEnv);
-  if (MAP.info?.city) crowdReady = loadCrowd(scene, envCityPatch, false, lowEnd ? 24 : Infinity);
+  if (MAP.info?.city) {
+    const { near, capacity } = CROWD[lowEnd ? 'low' : 'full'];
+    crowdReady = loadCrowd(scene, envCityPatch, { reach: near, capacity, shadow: !lowEnd });
+  }
   carGroup = new THREE.Group();
   scene.add(carGroup);
   cockpit = buildCockpit(carGroup, renderer);
@@ -371,7 +398,11 @@ function cityStream() {
     poles: W3.cityPoles,
     look: { ...(LOOKS[MAP.style] || LOOKS.vorstadt), walls: null, roofs: null },
     patch: envCityPatch,
+    shared: envShared,
     setLamps: envStreamLamps,
+    setProps: setStreetProps,
+    setStorefronts: (storefronts) =>
+      setStreetPull(streetPull(MAP, [...shopList(storefronts), ...stationList(realTown()?.places)])),
   });
   streamAdopt(big);
   if (W3.sigGroup && !W3.sigGroup.userData.instanced) {
@@ -438,7 +469,7 @@ export async function warmUp(onStep) {
   const tiles = cityReady(90000, true);
   await Promise.all([VR.fleetReady, crowdReady]);
   if (native) {
-    await Promise.all([tiles, surfacesReady()]);
+    await Promise.all([tiles, surfacesReady(), facadesReady()]);
     onStep(1, 3);
     const cool = SIM.cityStream ? warmTiles(camera.getWorldPosition(CAMERA_AT)) : null;
     const clear = warmStandIns(scene);
@@ -467,7 +498,7 @@ export async function warmUp(onStep) {
     await programsReady(mirror, (ready) => onStep(count + ready, total));
   }
   await tiles;
-  await surfacesReady();
+  await Promise.all([surfacesReady(), facadesReady()]);
   if (MAP.info?.city) {
     warmCrowd(() => {
       try {
@@ -629,7 +660,14 @@ export function render(street = false) {
   const signalReach = MAP.info?.city ? (lowEnd ? 300 : 420) : camera.far + SIGNAL_MARGIN;
   updateSignals(TR.time, camera.getWorldPosition(CAMERA_AT), signalReach);
   const visible = MAP.info?.city && (!attract || street) ? trafficView(camera, street ? null : cockpit.mirrors) : null;
-  vehSync(TR.time, street ? camera.position : P, visible, attract && !street ? attractCar() : null, frameLead());
+  vehSync(
+    TR.time,
+    street ? camera.position : P,
+    visible,
+    attract && !street ? attractCar() : null,
+    frameLead(),
+    CROWD[lowEnd ? 'low' : 'full'],
+  );
   envFrame();
   carGroup.visible = !attract;
   laneGuide(!attract);
@@ -648,14 +686,11 @@ export function render(street = false) {
   const checking = P.lookKey === 'mirror' && SIM.state === 'drive';
   const opening = cockpit.strip.show(checking);
   const active = checking ? cockpit.mirrors : cockpit.mirrors.filter((m) => mirrorFrustum.intersectsSphere(m.bounds));
-  const refresh = active[SIM.frame % active.length];
-  const halfMir = lowEnd || pressureLevel >= 1;
+  const refresh = active[mirrorTurn(SIM.frame, active.length, lowEnd || pressureLevel >= 1)];
   for (const [i, m] of cockpit.mirrors.entries()) {
     const visible = active.includes(m);
     const looking = P.lookAt === m.key || P.lookTgt === m.key;
-    const due = MAP.info?.city
-      ? refresh === m && (!halfMir || (SIM.frame & 1) === 0)
-      : i === 0 || i === 1 + (SIM.frame & 1);
+    const due = MAP.info?.city ? refresh === m : i === 0 || i === 1 + (SIM.frame & 1);
     if (visible && (opening || !m.inView || looking || due)) {
       renderer.setRenderTarget(m.rt);
       if (MAP.info?.city && STREAM.on && VR.tr)

@@ -176,10 +176,20 @@ test('stopping in the junction at a sign trap for no reason is a minor fault', (
   assert.equal(f.sev, 1);
 });
 
-test('braking hard at a sign trap with nothing ahead is a minor fault', () => {
+test('sustained speeding ends the exam before the driver reaches the sign trap', () => {
   const trap = trapExam('anlieger');
   const path = pathThrough(trap, trap.out);
   drive(path, 12, { brakeAt: path.mouth - 30 });
+  assert.equal(EX.phase, 'done');
+  assert.deepEqual(serious(), ['speed3']);
+  assert.ok(!codes().includes('trapbrake'));
+});
+
+test('braking hard at a sign trap with nothing ahead is a minor fault', () => {
+  const trap = trapExam('anlieger');
+  const path = pathThrough(trap, trap.out);
+  drive(path, 8, { brakeAt: path.mouth - 30 });
+  assert.deepEqual(serious(), []);
   const f = EX.faults.find((q) => q.code === 'trapbrake');
   assert.ok(f, codes().join(','));
   assert.equal(f.sev, 1);

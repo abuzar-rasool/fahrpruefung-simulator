@@ -1,14 +1,20 @@
 import { SIM } from '../core/state.js';
-import { busEmit } from '../core/events.js';
+import { busEmit, busOn } from '../core/events.js';
+import { loadProgress, recordDistance, saveProgress } from '../core/learning.js';
+import { EX } from '../sim/examiner.js';
 import { INPUT } from '../input/controls.js';
 import { obBind } from './onboard.js';
 import { speakStop } from '../audio/sound.js';
-import { $, $$, tx } from './dom.js';
+import { closeDialog, openDialog } from './dialog.js';
+import { $, $$, bi, tx } from './dom.js';
 import { camApply, keyLabel, renderKeys, saveOpt } from './settings.js';
-import { showReport, reportNextAction } from './report.js';
+import { showReport } from './report.js';
 import { lessonClear } from './lesson-run.js';
 import { APP } from './actions.js';
+import { keepSeedOnce } from './seedui.js';
 import { bindScreens } from './screens.js';
+
+const DRIVEN = ['drive', 'pause', 'crash', 'tip', 'look'];
 
 function introBind() {
   const pages = $$('#intro .pg');
@@ -71,25 +77,34 @@ export function bindMenu() {
     busEmit('settingChanged', 'fb', 'subtle');
     tipClose();
   };
+  busOn('tipOpened', () => queueMicrotask(keepParagraphSigns));
   obBind();
   $('bResume').onclick = togglePause;
   $('bEnd').onclick = () => showReport({ endedEarly: true });
   $('bMenu').onclick = toMenu;
   $('bMenu2').onclick = toMenu;
-  $('bAgain').onclick = () => {
-    const act = reportNextAction();
-    if (act && act.kind === 'town') {
-      toMenu();
-      if ($('bTown')) $('bTown').click();
-      return;
-    }
-    if (act && act.kind === 'lesson' && act.lessonId && APP.startLesson) APP.startLesson(act.lessonId);
-    else APP.startDrive(act && act.mode ? act.mode : SIM.mode);
-  };
+  for (const id of ['bAgain', 'bRepAlt']) $(id).onclick = () => runNext($(id).dataset.act);
   $('bRecover').onclick = () => APP.recover();
   $('bCrashEnd').onclick = () => showReport({ endedEarly: true });
 }
+function runNext(act) {
+  if (act === 'choose') {
+    toMenu();
+    APP.openFreePicker();
+    return;
+  }
+  if (act.startsWith('lesson:')) {
+    busEmit('modeSelected', 'lesson');
+    APP.startLesson(act.slice('lesson:'.length));
+    return;
+  }
+  const mode = act === 'continue' ? SIM.mode : 'exam';
+  if (act === 'same' || mode === 'free') keepSeedOnce();
+  busEmit('modeSelected', mode);
+  APP.startDrive(mode);
+}
 export function toMenu() {
+  if (DRIVEN.includes(SIM.state) && SIM.mode !== 'demo') saveProgress(recordDistance(loadProgress(), EX.dist));
   lessonClear();
   speakStop();
   SIM.state = 'menu';
@@ -99,23 +114,46 @@ export function toMenu() {
   renderKeys();
   camApply();
 }
+export function crashOpen(cause) {
+  const exam = SIM.mode === 'exam';
+  SIM.state = 'crash';
+  INPUT.held.clear();
+  $('crashDe').textContent = cause.de;
+  $('crashEn').textContent = cause.en;
+  $('crashExam').hidden = !exam;
+  $('crashPractice').hidden = exam;
+  const go = $('bRecover');
+  const end = $('bCrashEnd');
+  go.innerHTML = exam ? bi('Zum Üben weiterfahren', 'Continue for practice') : bi('Weiterfahren', 'Continue');
+  end.innerHTML = exam ? bi('Auswertung ansehen', 'See result') : bi('Beenden und auswerten', 'End and see result');
+  go.classList.toggle('go', !exam);
+  end.classList.toggle('go', exam);
+  go.parentElement.prepend(exam ? end : go);
+  openDialog($('crash'), $('crashT'));
+}
+export function crashMain() {
+  $(SIM.mode === 'exam' ? 'bCrashEnd' : 'bRecover').click();
+}
+function keepParagraphSigns() {
+  for (const id of ['tipDe', 'tipHowDe']) $(id).textContent = $(id).textContent.replace(/§ (?=\d)/g, '§\u00a0');
+}
 export function tipClose() {
   if (SIM.state !== 'tip') return;
-  $('tip').hidden = true;
   SIM.state = 'drive';
   SIM.acc = 0;
   INPUT.held.clear();
+  closeDialog($('tip'));
 }
 export function togglePause() {
   if (SIM.state === 'drive') {
     SIM.state = 'pause';
-    $('pause').hidden = false;
+    openDialog($('pause'), $('bResume'));
     speakStop();
     busEmit('pause', true);
   } else if (SIM.state === 'pause') {
     SIM.state = 'drive';
-    $('pause').hidden = true;
     SIM.acc = 0;
+    closeDialog($('pause'));
     busEmit('pause', false);
   }
 }

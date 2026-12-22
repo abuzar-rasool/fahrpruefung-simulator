@@ -19,6 +19,7 @@ import { $ } from '../ui/dom.js';
 import { hudClear, hudUpdate, showInstr, toast } from '../ui/hud.js';
 import { faceGuardStep, lookKeysApply, obDriveStart, obFrame, obGate, obHud } from '../ui/onboard.js';
 import { camViewBind, camViewDraw } from '../ui/camview.js';
+import { crashOpen } from '../ui/menu.js';
 import { modeOf } from '../ui/modes.js';
 import { shortInstruction } from '../ui/instrshort.js';
 import { lessonById, lessonClear, lessonSpotFor, lessonStart, lessonTick, withKeys } from '../ui/lesson-run.js';
@@ -121,10 +122,7 @@ export function step(dt) {
   if (EX.crash && SIM.state === 'drive') {
     if (AP.on) AP.on = false;
     sfx('crash');
-    SIM.state = 'crash';
-    $('crashDe').textContent = EX.crash.de;
-    $('crashEn').textContent = EX.crash.en;
-    $('crash').hidden = false;
+    crashOpen(EX.crash);
   }
   if (SIM.state === 'drive') lessonTick(P, EX, dt, () => showReport({ lessonCompleted: true }));
   busEmit('step', dt);

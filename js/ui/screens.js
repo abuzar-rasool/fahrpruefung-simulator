@@ -1,19 +1,24 @@
 import { SIM } from '../core/state.js';
+import { escHtml } from '../core/util.js';
+import { EX, exSummary } from '../sim/examiner.js';
 import { busEmit, busOn } from '../core/events.js';
-import { isOnboardingDone, loadProgress, recommendNext, saveProgress, skipOnboarding } from '../core/learning.js';
 import { bindUiSounds, uiAudioUnlock, uiMusic, uiSfx } from '../audio/uisfx.js';
 import { $, $$, $1, bi, isEn, pick } from './dom.js';
-import { camNoteRender, renderKeys, saveOpt } from './settings.js';
+import { camNoteRender, fillKeys, renderKeys, saveOpt } from './settings.js';
+import { NB, clockText, countText } from './verdict.js';
 import { obOpen } from './onboard.js';
-import { keepSeedOnce, setTownPickedHook, townRefresh } from './seedui.js';
+import { keepSeedOnce, routeMeta, setTownPickedHook, townRefresh } from './seedui.js';
 import { modeOf } from './modes.js';
+import { bindHome, refreshHome } from './home.js';
 import { bindFreePicker, closeFreePicker, openFreePicker } from './free-picker.js';
 import { APP } from './actions.js';
+import { LAYERS, bindDialogs, focusables, openDialog, syncDialogs } from './dialog.js';
 
 const SUBS = ['settings', 'help', 'town', 'freeSpot'];
 const root = () => document.documentElement;
 
 let subFrom = 'menu';
+let subOpener = null;
 
 function menuOpen() {
   return SIM.state === 'menu' && !$('menu').hidden;
@@ -29,11 +34,12 @@ function subOpen() {
 function menuItems() {
   const id = listScreen();
   if (!id) return [];
-  return $$(
-    '#' + id + ' .mList button, #' + id + ' .pathStep, #' + id + ' .mSubBtn, #' + id + ' .mLinks button',
-  ).filter((b) => !b.hidden && b.offsetParent !== null);
+  return $$('#' + id + ' .mList button, #' + id + ' .mLinks button').filter(
+    (b) => !b.hidden && b.offsetParent !== null,
+  );
 }
 export function focusMenu() {
+  syncDialogs();
   if (
     !listScreen() ||
     root().classList.contains('booting') ||
@@ -44,40 +50,19 @@ export function focusMenu() {
   const first = menuItems()[0];
   if (first) first.focus({ preventScroll: true });
 }
-export function refreshMenu() {
-  const prog = loadProgress();
-  const onboarded = isOnboardingDone(prog);
-  const rec = recommendNext(prog, { hasExamRoute: true });
-  const btn = $('bContinue');
-  if (btn) {
-    btn.dataset.kind = rec.kind;
-    btn.dataset.lesson = rec.lessonId || '';
-    btn.dataset.mode = rec.kind === 'exam' ? 'exam' : 'free';
-  }
-  if ($('contT')) $('contT').innerHTML = bi(rec.title[0], rec.title[1]);
-  if ($('contS')) $('contS').innerHTML = bi(rec.sub[0], rec.sub[1]);
-  if ($('mKicker')) $('mKicker').innerHTML = bi(rec.kicker[0], rec.kicker[1]);
-  if ($('bSkipOnboard')) $('bSkipOnboard').hidden = onboarded;
-  if ($('mSubRow')) $('mSubRow').hidden = !onboarded;
-  const examBtn = $('bExam');
-  if (examBtn) {
-    examBtn.hidden = rec.kind === 'exam';
-    examBtn.innerHTML = bi('Probeprüfung', 'Mock test');
-  }
-  const pracBtn = $('bPractice');
-  if (pracBtn) pracBtn.hidden = rec.kind === 'free';
-}
-
 function openSub(id) {
   subFrom = SIM.state === 'pause' ? 'pause' : 'menu';
-  $(subFrom).hidden = true;
-  for (const s of SUBS) $(s).hidden = s !== id;
+  subOpener = document.activeElement;
   $('bCal').hidden = subFrom === 'pause';
   uiSfx('whoosh');
   for (const id2 of ['bIntro', 'bHelpKeys', 'bHelpHt']) $(id2).hidden = subFrom === 'pause';
   if (id === 'help') helpPanel('');
-  const first = $(id).querySelector('[aria-selected="true"], [aria-checked="true"], .mList .mode:not([hidden])');
+  $(id).scrollTop = 0;
+  openDialog($(id));
+  const list = focusables($(id));
+  const first = list.find((el) => el.matches('[aria-selected="true"], [aria-checked="true"]')) || list[0];
   if (first) first.focus({ preventScroll: true });
+  $(subFrom).hidden = true;
   busEmit('screenOpened', id);
 }
 function helpPanel(which) {
@@ -87,14 +72,14 @@ function helpPanel(which) {
 }
 export function closeSub() {
   if (!subOpen()) return;
-  if ($('freeSpot') && !$('freeSpot').hidden) {
+  if (!$('freeSpot').hidden) {
     closeFreePicker();
-    focusMenu();
     return;
   }
   for (const s of SUBS) $(s).hidden = true;
   $(subFrom === 'pause' && SIM.state === 'pause' ? 'pause' : 'menu').hidden = false;
   focusMenu();
+  if (subOpener instanceof HTMLElement && subOpener.getClientRects().length) subOpener.focus({ preventScroll: true });
 }
 function leaveSubFor(open) {
   for (const s of SUBS) $(s).hidden = true;
@@ -242,7 +227,7 @@ function bindProgress() {
   });
   busOn('menu', () => {
     for (const s of SUBS) $(s).hidden = true;
-    refreshMenu();
+    refreshHome();
     townRefresh();
     if (!root().classList.contains('booting') && $('ob').hidden) uiMusic(true);
     requestAnimationFrame(focusMenu);
@@ -259,51 +244,52 @@ function bindProgress() {
     renderKeys();
     camNoteRender();
   });
-  busOn('townChanged', refreshMenu);
+  busOn('townChanged', refreshHome);
   busOn('consentDone', () => {
-    refreshMenu();
+    refreshHome();
     requestAnimationFrame(focusMenu);
   });
 }
 
+function pauseFaults(practice) {
+  const hidden = practice ? SIM.opt.fb === 'off' : !SIM.opt.exFb;
+  if (hidden) return ['Fehler zeigen wir am Ende.', 'We show faults at the end.'];
+  const s = exSummary();
+  if (!s.light && !s.severe && !s.fatal) return ['Bisher keine Fehler', 'No faults so far'];
+  return countText(s.severe + s.fatal, s.light);
+}
+
 function pauseFill() {
+  const practice = SIM.mode === 'train' || SIM.mode === 'free';
   const name = SIM.lesson ? [SIM.lesson.de, SIM.lesson.en] : modeOf(SIM.mode).name;
-  const time = $('scT') ? $('scT').textContent : '';
-  $('pMode').innerHTML = bi(name[0], name[1]) + (time ? ' · ' + time : '');
-  if ($('bPauseSpot')) $('bPauseSpot').hidden = SIM.mode !== 'free' || Boolean(SIM.lesson);
-  if ($('bPauseRestart')) $('bPauseRestart').hidden = !SIM.lesson;
+  const place = routeMeta().place.map(escHtml);
+  const time = clockText(EX.t) + NB;
+  $('pMode').innerHTML = bi(
+    [name[0], time + 'Min', place[0]].join(' · '),
+    [name[1], time + 'min', place[1]].join(' · '),
+  );
+  const faults = pauseFaults(practice);
+  $('pFaults').innerHTML = bi(faults[0], faults[1]);
+  $('pFaults').hidden = SIM.mode === 'demo';
+  $('bPauseRestart').hidden = !practice;
+  $('bPauseSpot').hidden = !practice;
+  $('bEnd').hidden = SIM.mode === 'demo';
+  $('bEndNote').hidden = SIM.mode !== 'exam';
+  fillKeys();
   requestAnimationFrame(focusMenu);
 }
 
-const PAD_LAYERS = [
-  'boot',
-  'faceWait',
-  'ob',
-  'tip',
-  'crash',
-  'report',
-  'intro',
-  'town',
-  'settings',
-  'help',
-  'pause',
-  'menu',
-];
+const PAD_LAYERS = [...LAYERS, 'menu'];
 const PAD_BUTTONS = { up: 12, down: 13, left: 14, right: 15, ok: 0, back: 1 };
 const pad = { was: {}, repeatAt: 0 };
 
 function padLayer() {
   return PAD_LAYERS.map((id) => $(id)).find((el) => el && !el.hidden && el.getClientRects().length);
 }
-function padTargets(layer) {
-  return [...layer.querySelectorAll('button, input, select, a[href], summary')].filter(
-    (el) => !el.disabled && !el.closest('[hidden]') && el.getClientRects().length,
-  );
-}
 function padMove(step) {
   const layer = padLayer();
   if (!layer) return;
-  const list = padTargets(layer);
+  const list = focusables(layer);
   if (!list.length) return;
   const active = document.activeElement;
   const i = list.findIndex((el) => el === active);
@@ -348,7 +334,7 @@ function padPoll(now) {
   if (padPress('ok', held.ok, now)) {
     const el = document.activeElement;
     if (root().classList.contains('booting') && !$('boot').hidden) $('bootGo').click();
-    else if (el instanceof HTMLElement && el !== document.body) el.click();
+    else if (el instanceof HTMLElement && el.matches('button, a, input, select, summary')) el.click();
     else padMove(0);
   }
   if (padPress('back', held.back, now))
@@ -358,76 +344,32 @@ function padPoll(now) {
 export function bindScreens() {
   bindUiSounds(document);
   requestAnimationFrame(padPoll);
-  refreshMenu();
+  refreshHome();
   applyLangText();
   setTownPickedHook(() => {
     if (!$('town').hidden) closeSub();
   });
-  if ($('bContinue'))
-    $('bContinue').addEventListener('click', () => {
-      const btn = $('bContinue');
-      if (btn.dataset.mode === 'demo') {
-        busEmit('modeSelected', 'demo');
-        APP.startDrive('demo');
-      } else if (btn.dataset.kind === 'lesson' && btn.dataset.lesson && APP.startLesson) {
-        busEmit('modeSelected', 'lesson');
-        APP.startLesson(btn.dataset.lesson);
-      } else if (btn.dataset.kind === 'free') {
-        SIM.freeSpot = null;
-        busEmit('modeSelected', 'free');
-        APP.startDrive('free');
-      } else {
-        busEmit('modeSelected', 'exam');
-        APP.startDrive('exam');
-      }
-    });
-  if ($('bSkipOnboard'))
-    $('bSkipOnboard').addEventListener('click', () => {
-      saveProgress(skipOnboarding(loadProgress()));
-      refreshMenu();
-      focusMenu();
-    });
-  if ($('bPractice'))
-    $('bPractice').addEventListener('click', () => {
-      SIM.freeSpot = null;
-      busEmit('modeSelected', 'free');
-      APP.startDrive('free');
-    });
-  if ($('bExam'))
-    $('bExam').addEventListener('click', () => {
-      busEmit('modeSelected', 'exam');
-      APP.startDrive('exam');
-    });
-  if ($('bPauseRestart'))
-    $('bPauseRestart').addEventListener('click', () => {
-      if (SIM.lesson && APP.startLesson) APP.startLesson(SIM.lesson.id);
-    });
-  if ($('bLearn')) $('bLearn').addEventListener('click', () => openFreePicker());
+  bindHome(focusMenu);
+  $('bPauseRestart').addEventListener('click', () => {
+    if (SIM.lesson) {
+      APP.startLesson(SIM.lesson.id);
+      return;
+    }
+    keepSeedOnce();
+    APP.startDrive(SIM.mode);
+  });
   bindFreePicker();
   Object.assign(APP, { openFreePicker });
-  if ($('bRepAlt'))
-    $('bRepAlt').addEventListener('click', () => {
-      if ($('bRepAlt').dataset.action === 'prep') {
-        $('report').hidden = true;
-        openFreePicker();
-        return;
-      }
-      busEmit('modeSelected', 'exam');
-      APP.startDrive('exam');
-    });
-  if ($('bSameRoute'))
-    $('bSameRoute').addEventListener('click', () => {
-      keepSeedOnce();
-      APP.startDrive(SIM.mode);
-    });
   $('bSettings').addEventListener('click', () => openSub('settings'));
   $('bHelp').addEventListener('click', () => openSub('help'));
+  $('bSources').addEventListener('click', () => openSub('help'));
   $('bPauseSet').addEventListener('click', () => openSub('settings'));
   $('bSetBack').addEventListener('click', closeSub);
   $('bHelpBack').addEventListener('click', closeSub);
   $('bTown').addEventListener('click', () => openSub('town'));
   $('bTownBack').addEventListener('click', closeSub);
-  for (const b of $$('#menu [data-lang-pick]')) b.addEventListener('click', () => setLang(b.dataset.langPick));
+  for (const b of $$(':is(#menu, #consent) [data-lang-pick]'))
+    b.addEventListener('click', () => setLang(b.dataset.langPick));
   $('bIntro').addEventListener('click', () => {
     $('help').hidden = true;
   });
@@ -441,6 +383,7 @@ export function bindScreens() {
   $('bHelpKeys').addEventListener('click', () => leaveSubFor(() => obOpen(null, 'keys')));
   for (const b of $$('#help [data-hpanel]'))
     b.addEventListener('click', () => helpPanel(b.getAttribute('aria-pressed') === 'true' ? '' : b.dataset.hpanel));
+  bindDialogs();
   bindTabs();
   bindKeys();
   bindProgress();
