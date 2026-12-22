@@ -47,17 +47,12 @@
   --t-show: 160ms;
   --t-hide: 120ms;
 
-  --paper: #f4f1e8;
-  --paper-ink: #1c1d1f;
-  --paper-dim: #6a6659;
-  --paper-mute: #8f8a7b;
-  --paper-line: #d3cebf;
-  --paper-rule: #b9b4a4;
-  --paper-good: #1d7a3e;
-  --paper-warn: #8f5a00;
-  --paper-fault: #b3261e;
-  --paper-link: #1b5fb8;
-
+  --scrim:
+    linear-gradient(90deg, rgba(11, 16, 23, 0.9) 0%, rgba(11, 16, 23, 0.8) 36%, rgba(11, 16, 23, 0) 78%),
+    linear-gradient(0deg, rgba(11, 16, 23, 0.8) 0%, rgba(11, 16, 23, 0) 24%),
+    linear-gradient(180deg, rgba(11, 16, 23, 0.6) 0%, rgba(11, 16, 23, 0) 20%);
+  --scrim-full: rgba(11, 16, 23, 0.94);
+  --scrim-dialog: rgba(11, 16, 23, 0.72);
   --sky: linear-gradient(180deg, #060a10 0%, #0b1523 45%, #11223a 80%, #1a3252 100%);
 
   --r-sm: 8px;
@@ -90,7 +85,7 @@
   --t-out: 180ms;
   --t-pop: 280ms;
 
-  --display: 'Archivo', 'Avenir Next Condensed', 'DIN Condensed', 'Bahnschrift', 'Arial Narrow', system-ui, sans-serif;
-  --ui: 'Inter', 'Avenir Next', 'Segoe UI', system-ui, sans-serif;
-  --num: 'Archivo', 'DIN Alternate', 'Bahnschrift', 'Avenir Next Condensed', system-ui, sans-serif;
+  --display: var(--font);
+  --ui: var(--font);
+  --num: var(--font);
 }
