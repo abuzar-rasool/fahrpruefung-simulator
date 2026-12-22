@@ -12,7 +12,8 @@ import { camera, carGroup, scene } from './view.js';
 import { frontGarden, realFronts } from './fronts.js';
 import { siteModel } from './site.js';
 import { PROPS, LAMP_HEADS, propMaterials, propsLoad } from './props.js';
-import { WIND, makeTrees, treesBake, treesBuild, treesUpdate } from './trees.js';
+import { SIM } from '../core/state.js';
+import { WIND, makeTrees, treesBake, treesBuild, treesLight, treesUpdate } from './trees.js';
 import {
   SHOPS,
   claddingTile,
@@ -3264,5 +3265,6 @@ export function sceneryBake(renderer) {
 export function sceneryUpdate(px, pz, force) {
   SCENERY.wind.value = performance.now() / 1000;
   blobUpdate(px, pz);
+  treesLight(TREES, SIM.sun, SIM.hemi);
   treesUpdate(TREES, px, pz, force);
 }

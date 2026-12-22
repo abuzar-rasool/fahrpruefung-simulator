@@ -8,7 +8,8 @@ import { GLOW_KINDS, LOD2_KINDS } from './lod2mesh.js';
 import { ROAD_COLOURS, STREAM_TILE, graphRoads, roadIndex, signalHeads } from './stream-mesh.js';
 import { PROP_FIELDS, TREE_FIELDS } from './stream-detail.js';
 import { LAMP_HEADS, propMaterials, propsLoad } from './props.js';
-import { WIND, makeTrees, treeMaterials, treesBake, treesBuild, treesUpdate } from './trees.js';
+import { WIND, makeTrees, treeMaterials, treesBake, treesBuild, treesLight, treesUpdate } from './trees.js';
+import { SIM } from '../core/state.js';
 import {
   asphaltTexture,
   claddingTile,
@@ -1000,6 +1001,7 @@ function streamStep(camera, budgetMs, budgetBytes) {
   }
   showProps(STREAM.props, camera, p);
   STREAM.props.rich?.update(camera, p);
+  treesLight(STREAM.trees.T, SIM.sun, SIM.hemi);
   treesUpdate(STREAM.trees.T, p.x, p.z, false, camera);
   if (SIGNAL_EVERY.n++ % 10 === 0) placeSignals(p);
   let nextStatic = null;

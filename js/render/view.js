@@ -155,11 +155,10 @@ export async function init3D() {
   reverseGuide = makeReverseGuide(scene, renderer);
   scene.background = new THREE.Color(0xcfe2f0);
   scene.fog = new THREE.Fog(0xcfe2f0, lowEnd ? 210 : 260, lowEnd ? 980 : 1300);
-  scene.add(
-    v2
-      ? new THREE.HemisphereLight(CLEAR_DAY.hS, CLEAR_DAY.hG, illuminanceToScene(CLEAR_DAY.skyLux))
-      : new THREE.HemisphereLight(0xcfe2ff, 0x8b8f72, illuminanceToScene(30000)),
-  );
+  SIM.hemi = v2
+    ? new THREE.HemisphereLight(CLEAR_DAY.hS, CLEAR_DAY.hG, illuminanceToScene(CLEAR_DAY.skyLux))
+    : new THREE.HemisphereLight(0xcfe2ff, 0x8b8f72, illuminanceToScene(30000));
+  scene.add(SIM.hemi);
   const sun = v2
     ? new THREE.DirectionalLight(CLEAR_DAY.sunC, illuminanceToScene(CLEAR_DAY.sunLux))
     : new THREE.DirectionalLight(0xfff1dc, illuminanceToScene(60000));

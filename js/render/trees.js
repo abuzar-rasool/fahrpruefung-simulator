@@ -217,6 +217,28 @@ export function treesBuild(scene, geo, T) {
   return true;
 }
 
+const BAKE = { sky: 0xdfeaff, ground: 0x5b5f4a, skyLux: 30000, sun: 0xfff0dc, sunLux: 50000 };
+const SUN_ON_CROWN = 0.45;
+const crownLight = (sky, ground, skyI, sun, sunI) =>
+  sky
+    .clone()
+    .add(ground)
+    .multiplyScalar(skyI / 2)
+    .add(sun.clone().multiplyScalar(sunI * SUN_ON_CROWN));
+const baked = crownLight(
+  new THREE.Color(BAKE.sky),
+  new THREE.Color(BAKE.ground),
+  illuminanceToScene(BAKE.skyLux),
+  new THREE.Color(BAKE.sun),
+  illuminanceToScene(BAKE.sunLux),
+);
+
+export function treesLight(T, sun, hemi) {
+  if (!T.imp || !sun || !hemi) return;
+  const now = crownLight(hemi.color, hemi.groundColor, hemi.intensity, sun.color, sun.intensity);
+  T.imp.material.color.setRGB(now.r / baked.r, now.g / baked.g, now.b / baked.b);
+}
+
 export function treesBake(renderer, T, geo) {
   if (!T.imp || T.rt) return;
   const rt = new THREE.RenderTarget(2048, 2048, {
@@ -227,8 +249,8 @@ export function treesBake(renderer, T, geo) {
   rt.texture.generateMipmaps = true;
   const sc = new THREE.Scene();
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
-  sc.add(new THREE.HemisphereLight(0xdfeaff, 0x5b5f4a, illuminanceToScene(30000)));
-  const sun = new THREE.DirectionalLight(0xfff0dc, illuminanceToScene(50000));
+  sc.add(new THREE.HemisphereLight(BAKE.sky, BAKE.ground, illuminanceToScene(BAKE.skyLux)));
+  const sun = new THREE.DirectionalLight(BAKE.sun, illuminanceToScene(BAKE.sunLux));
   sun.position.set(-40, 60, 50);
   sc.add(sun);
   const old = {
