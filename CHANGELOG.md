@@ -12,8 +12,12 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ### Improved
 - **Cyclists look like people.** Cyclists near you are now real figures who hold the handlebar and turn the pedals, on a proper city bicycle with spokes, lights and mudguards.
 - **Cars you follow look like cars.** Traffic has German number plates and rear lamps with a visible light pattern instead of plain red boxes. In the dark the glow sits on the lamps themselves, so you see at once when somebody brakes.
+- **Livelier parks.** Lawns have lighter and darker patches instead of one flat green.
 - **Trees with leaves of a natural size.** Street trees had leaves as large as a car door and a glaring green. They are now made of small twigs in several layers and calmer colours, and a tree looks the same from far away as from near.
 - **One look for menus, directions and the start page.** Headlines, the examiner's directions and the speed now use the lettering of German road signs, so a direction is read at a glance. The street behind the menu is no longer so dark.
+
+### Fixed
+- People on the pavement of a bridge ramp no longer sink into it up to their heads.
 
 ## 2.0.0 (2026-12-22)
 

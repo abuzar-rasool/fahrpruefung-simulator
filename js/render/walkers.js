@@ -92,6 +92,7 @@ export function footpaths(e, cars, seed, density = usual) {
         while (due > 0) {
           const busy = per100 > 5 && rand() < 0.2;
           const group = busy ? shoppers(e, side, start, span, rand) : stroll(e, side, start, span, rand);
+          for (const { person: walker } of group) walker.heightEdge = e;
           paths.push(...group);
           due -= Math.max(1, group.length);
         }

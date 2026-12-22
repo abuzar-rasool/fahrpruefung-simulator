@@ -2598,7 +2598,7 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
   };
 
   const one = (v, sidewalk = false) => {
-    baseY = sidewalk ? WALK_Y : vehicleHeight(v, profiles);
+    baseY = vehicleHeight(v, profiles) + (sidewalk ? WALK_Y : 0);
     ahead = v.type === 'ped' || !(v.v > 0) ? 0 : v.v * lead;
     const dist2 = (v.x - px) ** 2 + (v.z - pz) ** 2;
     if (visible && !visible(v, baseY, dist2)) return;

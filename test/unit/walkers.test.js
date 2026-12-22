@@ -36,6 +36,12 @@ test('walkers keep clear of the junction, carriageway and parked cars', () => {
   assert.ok(stopped);
 });
 
+test('walkers know their street, so on a ramp they stand on its pavement and not inside it', () => {
+  const people = footpaths(e, [], 45, () => 12).map((path) => path.person);
+  assert.ok(people.length >= 10);
+  assert.ok(people.every((v) => v.heightEdge === e));
+});
+
 test('walking animation plants one foot and uses valid shared meshes', () => {
   const parts = new Set();
   peopleMeshes((name, geo) => {
