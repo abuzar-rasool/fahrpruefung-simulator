@@ -50,8 +50,9 @@ function noteDistance(note, s) {
   if (k === 'park' && s.task) return s.parkIn;
   const until = note.said?.until;
   if (!until || s.junctionIn == null) return null;
-  if (until === s.plan[0]) return s.junctionIn;
-  return note.said.preview && until === s.plan[1] ? s.junctionIn + note.said.preview.distance : null;
+  const { at = until, preview } = note.said;
+  if (at === s.plan[0]) return s.junctionIn;
+  return preview && at === s.plan[preview.k || 1] ? s.junctionIn + preview.distance : null;
 }
 
 const laneCard = (left, sub) => ({

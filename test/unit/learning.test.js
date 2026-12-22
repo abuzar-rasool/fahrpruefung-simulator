@@ -68,6 +68,7 @@ test('incomplete exams never count as passes and one minor exam fault does not r
 
   const failed = recordExamOutcome(prog, { completed: true, verdict: 'fail', topFaultCode: 'sh', topFaultSev: 2 });
   assert.equal(lessonForFault('sh'), 'pull-out');
+  assert.equal(lessonForFault('shoulder'), null);
   assert.equal(recommendNext(failed, { hasExamRoute: true }).kind, 'exam');
   assert.equal(recommendNext(failed, { hasExamRoute: false }).kind, 'free');
   assert.equal(progressSummary(failed).done, LESSONS.length);

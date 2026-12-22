@@ -1519,6 +1519,7 @@ export function buildPieceMap(seed) {
   M.seed = seed;
   M.built = false;
   if (!(generateMap(seed, 0) && buildGraph() && roadsAbove(M))) return null;
+  if (!town.piece && !M.role.plan) openExam(M, seed);
   planKerbs(M, cornerSites(M), START);
   M.builtSeed = M.seed;
   M.builtKey = M.seed + '|' + (styleChoice() || 'auto') + '|' + town.id + (M.cityOnly ? '|city' : '|cityab');
@@ -1722,10 +1723,12 @@ function buildGraph() {
     n.bconnMap = {};
     n.cr = {};
     if (n.type === 'portal' || n.type === 'rampend' || n.type === 'deadend') continue;
+    const goesOn = (ai, ao) => ao !== ai && ao.canOut && (!n.real || dot(ai.d, ao.d) < 0.75 || slipBend(n, ai, ao));
+    for (const ai of n.arms) if (ai.canIn && n.leftIn) dropNeedlessArrows(n, ai, goesOn);
     for (const ai of n.arms)
       if (ai.canIn)
         for (const ao of n.arms)
-          if (ao !== ai && ao.canOut && (!n.real || dot(ai.d, ao.d) < 0.75 || slipBend(n, ai, ao))) {
+          if (goesOn(ai, ao)) {
             const c = makeConn(n, ai, ao, false);
             n.conns.push(c);
             (n.connMap[ai.e.id] = n.connMap[ai.e.id] || []).push(c);
@@ -1786,6 +1789,14 @@ function buildGraph() {
   if (M.info.city) coordinateLights(M);
   return true;
 
+  function dropNeedlessArrows(n, ai, goesOn) {
+    const ways = n.arms.filter((ao) => goesOn(ai, ao));
+    const letters = ai.e.turns?.[ai.inIdx];
+    if (!letters?.some((letter) => letter.includes('L'))) return;
+    if (ways.length !== 1 || dot(ai.d, ways[0].d) > -0.8 || !n.leftIn.includes(ai.e.id)) return;
+    n.leftIn = n.leftIn.filter((id) => id !== ai.e.id);
+    ai.e.turns[ai.inIdx] = null;
+  }
   function makeConn(n, ai, ao, bike, far = null) {
     const li = bike ? ai.e.blane[ai.inIdx] : ai.e.lane[ai.inIdx];
     const lo = bike ? ao.e.blane[ao.outIdx] : ao.e.lane[ao.outIdx];
@@ -2053,7 +2064,7 @@ function moveParkingBay(M, { edge, side }) {
 function cityExam(M, seed) {
   const began = performance.now();
   const plan = M.role.plan;
-  if (!plan) return false;
+  if (!plan) return openExam(M, seed);
   const withAutobahn = !M.cityOnly && !!M.role.abEntry;
   const first = plan.out[plan.turn];
   const trip = planExam(M, seed, {
@@ -2098,6 +2109,31 @@ function cityExam(M, seed) {
       ],
     },
   });
+  return true;
+}
+function openExam(M, seed) {
+  const parking = M.edges[M.role.park];
+  const trip = planExam(M, seed, {
+    usable: new Uint8Array(M.edgeList.length).fill(1),
+    start: START.edge,
+    area: M.edges[START.edge].poly.at(START.s),
+    sites: cornerSites(M),
+    open: { parking: parking?.bay?.gap ? [[M.edgeList.indexOf(parking) * 2 + (parking.bay.side > 0 ? 0 : 1)]] : [] },
+  });
+  if (!trip) return true;
+  if (trip.gb != null) M.role.gb = M.edgeList[trip.gb].id;
+  M.role.sites = [trip.turn, trip.rev].filter(Boolean);
+  M.route = trip.steps;
+  M.info.routeDrafts = trip.drafts;
+  M.info.route = {
+    min: +(trip.secs / 60).toFixed(1),
+    km: +(trip.metres / 1000).toFixed(1),
+    tags: [
+      ...new Set(trip.tags),
+      ...(trip.fast ? ['landstrasse'] : []),
+      ...trip.steps.filter((st) => st.task).map((st) => (st.task === 'last' ? 'park' : st.task)),
+    ],
+  };
   return true;
 }
 const planRoute = (seed) => (MAP.info.city ? cityExam(MAP, seed) : genRoute(seed));
