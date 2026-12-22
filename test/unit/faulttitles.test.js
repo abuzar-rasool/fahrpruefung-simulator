@@ -183,8 +183,9 @@ test('a late indicator gets a different title from a missing one', () => {
     en: 'Indicated left too late',
   });
   const none = faultTitle({ code: 'ind', de: 'Unterlassene Fahrtrichtungsanzeige beim Abbiegen nach links', en: '' });
-  assert.notEqual(late.de, none.de);
-  assert.notEqual(late.en, none.en);
+  const off = faultTitle({ code: 'ind', de: 'Blinker nach links war schon vor dem Abbiegen wieder aus', en: '' });
+  assert.equal(new Set([late.de, none.de, off.de]).size, 3);
+  assert.equal(new Set([late.en, none.en, off.en]).size, 3);
 });
 
 test('notes are labelled as notes, not as praise', () => {

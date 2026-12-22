@@ -267,8 +267,8 @@ function exCrash(code, de, en) {
   EX.crash = { de, en };
 }
 export const IND_TIME = {
-  late: 3,
-  lateRun: 25,
+  late: 2.5,
+  lateRun: 20,
   fairT: 4,
   fairRun: 30,
   early: 30,
@@ -276,7 +276,7 @@ export const IND_TIME = {
   wrongSide: 1,
   least: 1.2,
   called: 4,
-  leastShare: 0.7,
+  leastShare: 0.5,
 };
 export const TURN_PREP = {
   window: 30,
@@ -1321,7 +1321,9 @@ function onExit(ev) {
     const en = sideEn(side);
 
     if (jx.ind !== side) {
-      const late = EX.indLast[side < 0 ? 0 : 1] > jx.tE - 0.1;
+      const last = EX.indLast[side < 0 ? 0 : 1];
+      const wentOff = EX.indOnAt[side < 0 ? 0 : 1] < jx.tE && last > Math.max(jx.tE - 5, EX.turnExitT);
+      const late = !wentOff && last > jx.tE - 0.1;
       if (jx.ind === -side && jx.indDur >= IND_TIME.wrongSide && !trapChoice)
         exFault(
           'indside',
@@ -1329,6 +1331,15 @@ function onExit(ev) {
           'KO',
           'Irreführende Fahrtrichtungsanzeige: nach ' + sideDe(-side) + ' geblinkt, aber nach ' + de + ' abgebogen',
           'Indicated ' + sideEn(-side) + ' but turned ' + en,
+          2,
+        );
+      else if (wentOff)
+        exFault(
+          'ind',
+          last > jx.tE - 1 ? 1 : 2,
+          'KO',
+          'Blinker nach ' + de + ' war schon vor dem Abbiegen wieder aus',
+          'The ' + en + ' indicator was already off again before the turn',
           2,
         );
       else if (!late && n.bend && c.pturn === 'follow')
@@ -1341,8 +1352,7 @@ function onExit(ev) {
           2,
         );
       else if (late) {
-        if (!trapChoice && !jx.lateCall)
-          exFault('ind', 1, 'KO', 'Zu späte Fahrtrichtungsanzeige nach ' + de, 'Indicated ' + en + ' too late', 2);
+        if (!trapChoice && !jx.lateCall) lateSignal(de, en);
       } else
         exFault(
           'ind',
@@ -1352,8 +1362,7 @@ function onExit(ev) {
           'Turned ' + en + ' without indicating',
           2,
         );
-    } else if (indLate(jx) && !trapChoice && !jx.lateCall)
-      exFault('ind', 1, 'KO', 'Zu späte Fahrtrichtungsanzeige nach ' + de, 'Indicated ' + en + ' too late', 2);
+    } else if (indLate(jx) && !trapChoice && !jx.lateCall) lateSignal(de, en);
     else if (EX.indEarly && EX.indEarly.side === side && jx.indDur >= jx.tE - EX.indEarly.t && !trapChoice)
       exFault(
         'indearly',
@@ -1426,9 +1435,20 @@ function onExit(ev) {
   if (trap) trapAfterExit(trap, ev.outEdge);
 }
 
+function lateSignal(de, en) {
+  exFault(
+    'ind',
+    1,
+    'KO',
+    'Zu späte Fahrtrichtungsanzeige nach ' + de + ': mindestens 3 Sekunden vor dem Abbiegen blinken',
+    'Indicated ' + en + ' too late: switch it on at least 3 seconds before turning',
+    2,
+  );
+}
 export function indLate(jx) {
   const T = IND_TIME;
   if (jx.indDur < Math.min(T.least, jx.fair.t * T.leastShare)) return true;
+  if (jx.indDur >= jx.fair.t * T.leastShare) return false;
   return jx.indDur < T.late && jx.indRun < T.lateRun && jx.fair.t > T.fairT && jx.fair.run > T.fairRun;
 }
 function prepJudge(R, side) {

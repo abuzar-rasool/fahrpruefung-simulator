@@ -379,14 +379,14 @@ test('small steering corrections keep the indicator on, also a 70 degree steer t
   assert.equal(P.ind, -1);
 });
 
-test('a 90 degree turn turns the indicator off when the wheel comes back near the centre', () => {
+test('after a real turn the indicator goes off when the wheel comes back near the centre', () => {
   indicating(1);
-  steerTo(90, 0.8);
+  steerTo(90, 2);
   assert.equal(P.ind, 1, 'the indicator stays on while the wheel is still turned');
   steerTo(5, 0.6);
   assert.equal(P.ind, 0);
   indicating(-1);
-  steerTo(-120, 0.8);
+  steerTo(-120, 1.6);
   steerTo(0, 0.6);
   assert.equal(P.ind, 0);
 });

@@ -62,6 +62,31 @@ test('the mirror is asked for first and the shoulder only close to the turn', ()
   assert.equal(lookNeed().shoulder, true);
 });
 
+test('a driver who follows the shoulder hint once gets no fault for looking too early, at any speed', () => {
+  for (const speed of [2.2, 4.4, 7, 8.3, 11]) {
+    approach(50, 'right');
+    P.v = speed;
+    let asked = 0;
+    let left = 50;
+    let reaction = 0;
+    for (; left > 0; left -= speed / 60) {
+      P.apDist = left;
+      EX.t += 1 / 60;
+      EX.dist += speed / 60;
+      exLook('mirror');
+      if (!lookNeed().shoulder) continue;
+      reaction += 1 / 60;
+      if (reaction < 0.8) continue;
+      exLook('shR');
+      asked++;
+      reaction = 0;
+    }
+    EX.t += 1;
+    assert.equal(asked, 1, speed + ' m/s: asked once');
+    assert.equal(shJudge(1, EX.t), null, speed + ' m/s: no fault');
+  }
+});
+
 test('nothing is asked for while waiting at a red light', () => {
   const n = approach(2);
   P.v = 0;
