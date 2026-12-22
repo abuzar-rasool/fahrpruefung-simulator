@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analyticsSuite, named, keys, ONE_TEST } from '../helpers/analytics.js';
-import { POLL } from '../helpers/browser.js';
+import { analyticsSuite, FAKE, named, keys, ONE_TEST } from '../helpers/analytics.js';
+import { POLL, browser, serve } from '../helpers/browser.js';
 
 const { game } = analyticsSuite();
 
@@ -102,4 +102,62 @@ test('analytics: drive_summary once per drive, with plausible numbers for a demo
   const ended = await named(g, 'drive_ended');
   assert.equal(ended.length, 1);
   await g.page.context().close();
+});
+
+const failedLoad = async (choice, prepare, host = 'glowlane.localhost') => {
+  const srv = await serve();
+  const br = await browser();
+  try {
+    const page = await (await br.newContext({ locale: 'de-DE' })).newPage();
+    await page.route(/posthog\.com/, (r) => r.fulfill({ contentType: 'text/javascript', body: FAKE }));
+    await page.addInitScript((c) => localStorage.setItem('fahrsimConsent', c), choice);
+    await prepare(page);
+    await page.goto(srv.url.replace('127.0.0.1', host) + 'drive.html?nointro&town=frankfurt&city=1&seed=7&mute');
+    await page.waitForSelector('html.boot-fail', { timeout: 90000 });
+    await page.waitForFunction(() => window.posthog?.calls.some((c) => c.e === '$pageview'), null, POLL);
+    await page.evaluate(() => Promise.reject(new Error('rejected boom')) && null);
+    await page.waitForTimeout(300);
+    return await page.evaluate(() => ({
+      failures: window.posthog.calls.filter((c) => c.e === 'load_failed').map((c) => c.p),
+      errors: window.posthog.errors.map((e) => e.m),
+    }));
+  } finally {
+    await br.close();
+    srv.close();
+  }
+};
+const withoutGraphics = (refusal) => (page) =>
+  page.addInitScript((statusMessage) => {
+    Object.defineProperty(Navigator.prototype, 'gpu', { get: () => ({ requestAdapter: async () => null }) });
+    const real = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (kind, ...rest) {
+      if (!/webgl/.test(kind)) return real.call(this, kind, ...rest);
+      this.dispatchEvent(new WebGLContextEvent('webglcontextcreationerror', { statusMessage }));
+      return null;
+    };
+  }, refusal);
+const withoutCity = (page) => page.route(/graph\.json/, (r) => r.abort());
+
+test(
+  'analytics: a failed start says why, and missing graphics are not also reported as an error',
+  ONE_TEST,
+  async () => {
+    const seen = async (prepare) => await failedLoad('yes', prepare);
+    assert.deepEqual(await seen(withoutGraphics('Could not create a WebGL context')), {
+      failures: [{ reason: 'graphics' }],
+      errors: ['rejected boom'],
+    });
+    assert.deepEqual((await seen(withoutGraphics('Web page caused context loss and was blocked'))).failures, [
+      { reason: 'graphics_blocked' },
+    ]);
+    assert.deepEqual((await seen(withoutCity)).failures, [{ reason: 'download' }]);
+  },
+);
+
+test('analytics: a failed start is not sent without consent', ONE_TEST, async () => {
+  assert.deepEqual(await failedLoad('no', withoutCity), { failures: [], errors: [] });
+});
+
+test('analytics: errors on a developer computer do not reach the real project', ONE_TEST, async () => {
+  assert.deepEqual(await failedLoad('yes', withoutCity, '127.0.0.1'), { failures: [], errors: [] });
 });

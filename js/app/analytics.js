@@ -9,7 +9,7 @@ import { closeDialog, openDialog } from '../ui/dialog.js';
 import { $ } from '../ui/dom.js';
 import { touchOn } from './touch.js';
 import { deviceType } from './device.js';
-import { ANALYTICS, ANONYMOUS, APP_VERSION, countPhoneVisit, loadLibrary } from './usage.js';
+import { ANALYTICS, ANONYMOUS, APP_VERSION, countPhoneVisit, fromDevelopment, loadLibrary } from './usage.js';
 
 export { ANALYTICS, APP_VERSION };
 const CONSENT_KEY = 'fahrsimConsent';
@@ -20,7 +20,7 @@ const VERDICT_RANK = { fail: 1, border: 2, pass: 3 };
 const LOST_MIN_S = 2;
 const LOST_EVERY_MS = 60000;
 
-const ph = { state: 'none', pending: null };
+const ph = { state: 'none', pending: null, loadFailure: '' };
 const drive = {
   on: false,
   wired: false,
@@ -236,6 +236,7 @@ function loadPosthog() {
     ph.state = 'ready';
     applyConsent();
     p.capture('$pageview');
+    sendLoadFailure();
   }, failed);
 }
 
@@ -247,7 +248,14 @@ function register(props) {
   if (ready() && window.posthog.register) window.posthog.register(props);
 }
 
+function sendLoadFailure() {
+  if (!ready() || !ph.loadFailure) return;
+  if (!fromDevelopment()) track('load_failed', { reason: ph.loadFailure });
+  ph.loadFailure = '';
+}
+
 function captureError(err) {
+  if (fromDevelopment()) return;
   if (!analyticsEnabled() || !consentGiven() || !ready() || !window.posthog.captureException) return;
   const e = err instanceof Error ? err : new Error(String(err));
   window.posthog.captureException(e, { $exception_fingerprint: e.name + ': ' + e.message, app_version: APP_VERSION });
@@ -467,6 +475,10 @@ function onFace(on) {
 }
 
 function wire() {
+  busOn('loadFailed', (reason) => {
+    ph.loadFailure = reason;
+    sendLoadFailure();
+  });
   busOn('driveStart', startDrive);
   busOn('fault', onFault);
   busOn('slowJudged', onSlowJudged);

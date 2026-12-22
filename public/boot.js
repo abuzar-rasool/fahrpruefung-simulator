@@ -1,6 +1,7 @@
 (() => {
   const SLOW_MS = 12000;
   const GPU_WAIT_MS = 2000;
+  const BLOCKED_RETRY_MS = 5000;
   const root = document.documentElement;
   const q = location.search;
   let opt = {};
@@ -53,29 +54,50 @@
   const say = (de, en) => {
     if (el('bootSay')) el('bootSay').innerHTML = '<span class="de">' + de + '</span><span class="en">' + en + '</span>';
   };
-  const canDraw = async () => {
-    if (document.createElement('canvas').getContext('webgl2')) return true;
-    if (!navigator.gpu) return false;
+  const graphics = async () => {
+    const canvas = document.createElement('canvas');
+    let refusal = '';
+    canvas.addEventListener('webglcontextcreationerror', (ev) => (refusal = ev.statusMessage || ''));
+    if (canvas.getContext('webgl2')) return 'ready';
+    if (/blocked/i.test(refusal)) return 'blocked';
+    if (!navigator.gpu) return 'none';
     const tooLate = new Promise((ok) => setTimeout(ok, GPU_WAIT_MS, null));
-    return !!(await Promise.race([navigator.gpu.requestAdapter().catch(() => null), tooLate]));
+    return (await Promise.race([navigator.gpu.requestAdapter().catch(() => null), tooLate])) ? 'ready' : 'none';
   };
-  const fail = async () => {
-    if (over) return;
-    over = true;
-    if (await canDraw())
+  let reason = '';
+  const explain = async (waited) => {
+    const state = await graphics();
+    root.classList.add('boot-fail');
+    if (state === 'blocked') {
+      if (!waited)
+        say(
+          'Nach einem Grafikfehler sperrt dein Browser die 3D-Grafik für etwa zwei Minuten. Lade die Seite mit der Neu-laden-Taste deines Browsers oder warte hier. Hilft beides nicht, starte den Browser neu.',
+          'After a graphics error, your browser blocks 3D graphics for about two minutes. Reload the page with your browser’s own reload button or wait here. If neither helps, restart the browser.',
+        );
+      setTimeout(explain, BLOCKED_RETRY_MS, true);
+      return;
+    }
+    if (state === 'ready' && waited)
+      say('Die 3D-Grafik ist wieder freigegeben. Lade jetzt neu.', '3D graphics are allowed again. Reload now.');
+    else if (state === 'ready' && !reason.startsWith('graphics'))
       say(
         'Die Stadt konnte nicht geladen werden. Prüfe deine Verbindung.',
         'The city could not be loaded. Check your connection.',
       );
     else
       say(
-        'Dein Browser kann keine 3D-Grafik anzeigen. Schalte die Hardwarebeschleunigung ein oder nimm einen anderen Browser.',
-        'Your browser cannot show 3D graphics. Turn on hardware acceleration or try another browser.',
+        'Dein Browser kann gerade keine 3D-Grafik anzeigen. Starte ihn neu. Hilft das nicht, schalte die Hardwarebeschleunigung ein oder nimm einen anderen Browser.',
+        'Your browser cannot show 3D graphics right now. Restart it. If that does not help, turn on hardware acceleration or try another browser.',
       );
-    root.classList.add('boot-fail');
     if (!el('bootRetry')) return;
     el('bootRetry').hidden = false;
     el('bBootReload').focus();
+  };
+  const fail = (ev) => {
+    if (over) return;
+    over = true;
+    reason = ev?.detail?.reason || reason;
+    explain(false);
   };
   window.addEventListener('glowlane:load', (ev) => paint(Number(ev.detail?.fraction) || 0));
   window.addEventListener('glowlane:ready', () => {

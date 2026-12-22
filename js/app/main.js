@@ -24,7 +24,7 @@ import { padSettle, readControls } from '../input/controls.js';
 import { placesFor } from '../sim/topic-places.js';
 import { HT, htTick } from '../input/headtrack.js';
 import { lookStep } from '../input/look.js';
-import { drawFrame } from '../render/view.js';
+import { drawFrame, noGraphics } from '../render/view.js';
 import { audio, audioInit, audioUpdate, sfx, speakStop } from '../audio/sound.js';
 import { uiSfx } from '../audio/uisfx.js';
 import { APP } from '../ui/actions.js';
@@ -310,8 +310,12 @@ function boot() {
       })
     : Promise.resolve();
   if (MAP.city) cityProgress(0);
+  let failure = 'download';
   city
-    .then(() => startSimDrive(isDistrictCity ? 'free' : 'exam'))
+    .then(() => {
+      failure = 'game';
+      startSimDrive(isDistrictCity ? 'free' : 'exam');
+    })
     .then(() => MAP.city && cityProgress(2))
     .then(() => preload(loadProgress))
     .then((result) => {
@@ -319,7 +323,7 @@ function boot() {
       loadKeyLayout();
       seedUiInit();
       if (result.failed.includes('world')) {
-        loadFail(result);
+        loadFail(noGraphics || failure);
         return;
       }
       loadDone(result);
@@ -334,7 +338,7 @@ function boot() {
     })
     .catch((error) => {
       console.error(MAP.district ? 'District unavailable. Run npm run cities to build it.' : 'Loading failed', error);
-      loadFail();
+      loadFail(failure);
     });
 }
 if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', boot);

@@ -55,5 +55,5 @@ async function start() {
 
 start().catch((error) => {
   console.error('Loading failed', error);
-  loadFail();
+  loadFail('download');
 });

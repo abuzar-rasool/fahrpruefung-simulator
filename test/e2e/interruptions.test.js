@@ -275,25 +275,57 @@ test(
   },
 );
 
-test('a browser without 3D graphics is told so instead of being sent to check the connection', ONE_TEST, async () => {
+const noGraphics = (refusal) => {
+  Object.defineProperty(Navigator.prototype, 'gpu', { get: () => ({ requestAdapter: async () => null }) });
+  const real = HTMLCanvasElement.prototype.getContext;
+  window.refusal = refusal;
+  window.allowGraphics = () => (HTMLCanvasElement.prototype.getContext = real);
+  HTMLCanvasElement.prototype.getContext = function (kind, ...rest) {
+    if (!/webgl/.test(kind)) return real.call(this, kind, ...rest);
+    this.dispatchEvent(new WebGLContextEvent('webglcontextcreationerror', { statusMessage: window.refusal }));
+    return null;
+  };
+};
+const failedStart = async (refusal, visit) => {
   const srv = await serve();
   const br = await browser();
   try {
     const page = await (await br.newContext({ locale: 'de-DE' })).newPage();
+    const crashes = [];
+    page.on('pageerror', (e) => crashes.push(String(e)));
     await page.addInitScript(visitor);
-    await page.addInitScript(() => {
-      delete Navigator.prototype.gpu;
-      const real = HTMLCanvasElement.prototype.getContext;
-      HTMLCanvasElement.prototype.getContext = function (kind, ...rest) {
-        return /webgl/.test(kind) ? null : real.call(this, kind, ...rest);
-      };
-    });
-    await page.goto(srv.url + '?seed=7&town=hanau&mute');
+    await page.addInitScript(noGraphics, refusal);
+    await page.goto(srv.url + 'drive.html?seed=7&town=hanau&mute');
     await page.waitForSelector('html.boot-fail', { timeout: 90000 });
-    assert.match(await page.locator('#bootSay .de').textContent(), /keine 3D-Grafik/);
-    assert.match(await page.locator('#bootSay .en').textContent(), /cannot show 3D graphics/);
+    await visit(page);
+    await page.waitForTimeout(500);
+    assert.deepEqual(crashes, []);
   } finally {
     await br.close();
     srv.close();
   }
-});
+};
+const said = (page) => page.locator('#bootSay .de').textContent();
+
+test('a browser without 3D graphics is told so instead of being sent to check the connection', ONE_TEST, () =>
+  failedStart('Could not create a WebGL context', async (page) => {
+    assert.match(await said(page), /keine 3D-Grafik/);
+    assert.match(await page.locator('#bootSay .en').textContent(), /cannot show 3D graphics/);
+    assert.equal(await page.locator('#bBootReload').isVisible(), true);
+  }),
+);
+
+test('a browser that blocked 3D after a graphics error is told how to go on, and when reloading helps', ONE_TEST, () =>
+  failedStart('Web page caused context loss and was blocked', async (page) => {
+    assert.match(await said(page), /etwa zwei Minuten.*Neu-laden-Taste deines Browsers/);
+    assert.match(await page.locator('#bootSay .en').textContent(), /about two minutes.*own reload button/);
+    assert.equal(await page.locator('#bBootReload').isVisible(), false, 'this button cannot help while 3D is blocked');
+    await page.evaluate(() => allowGraphics());
+    await page.waitForSelector('#bBootReload', POLL);
+    assert.match(await said(page), /wieder freigegeben/);
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'bBootReload');
+    await page.evaluate(() => (window.beforeReload = true));
+    await page.click('#bBootReload');
+    await page.waitForFunction(() => !window.beforeReload, null, POLL);
+  }),
+);
