@@ -8,6 +8,9 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Pavements with real life.** People now stroll, walk in pairs, chat, look into shop windows and wait at the bus shelters. How many there are follows the city's own data: a shopping street or a station is busy, a side street at night or in the rain is quiet.
 
 ### Improved
+- **The street reads clearly at night and in rain.** With WebGPU, street lamps, headlights and wet roads now light cars, kerbs, walls, trees and signs just as they do with WebGL. Rain drops no longer glow, and lamps have a softer light that does not bleach pale walls.
+- **Distant houses and towers have windows.** Houses in the mirrors and the towers on the horizon were blank boxes. They now show rows of windows and lit rooms in the evening.
+- **Rounder street trees** instead of green columns, and calmer house colours in the simple towns.
 - **A calmer view of the road.** One card at the top says where to go, one line at the bottom says what to do next, and the speed sits below it. The mini map, the fault counter, the look buttons and the second navigation box are gone; the map stays on the screen in the car when you practise.
 - **One fault at a time.** The card says how serious the fault is, what happened and which key explains it. A minor fault no longer hides a serious one, and all faults are still in the result.
 - **Hints that match the examiner.** Before a turn the practice hint goes mirror, indicator, shoulder check, and uses the same rule as the judgement.
@@ -23,6 +26,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **The second drive starts smooth.** The browser remembers for a week which picture quality suits this device, and tries a better one after a calm minute.
 
 ### Fixed
+- **Stripes on the front pillar** next to the windscreen are gone.
 - The direction card no longer covers a traffic light when you stop at the line or look to the side.
 - **The left mirror stood still on slower computers.** With two mirrors in view only one of them was refreshed. Now every visible mirror takes its turn.
 
