@@ -52,7 +52,7 @@ export function resumePoint() {
     town,
     cond: { ...SIM.cond },
     mode: SIM.mode,
-    lesson: SIM.lesson ? SIM.lesson.id : '',
+    lesson: lessonById(SIM.lesson?.id)?.id || '',
     place: placeOnRoad(),
     left: stepsLeft(EX.plan, MAP.route),
   };
