@@ -66,6 +66,10 @@ export function crossingPeds(c, eta, count = 2) {
   return out;
 }
 
+const LINE_ROOM = 22;
+const carsAtLine = (e, idx) =>
+  !!e.lane[idx] && TR.veh.some((w) => w.e === e && w.idx === idx && !w.conn && e.lane[idx].len - w.s < LINE_ROOM);
+
 export const SITUATIONS = [
   {
     id: 'rvlBoth',
@@ -140,7 +144,7 @@ export const SITUATIONS = [
   {
     id: 'turnPeds',
     fits: (n, arm, c) => n.type !== 'roundabout' && c.turn !== 'straight' && !!c.out.sw && c.out.zebra == null,
-    stage: (n, arm, c, eta) => crossingPeds(c, eta, 2),
+    stage: (n, arm, c, eta) => (carsAtLine(c.out, 1 - c.outIdx) ? [] : crossingPeds(c, eta, 2)),
     de: 'Beim Abbiegen haben Fußgänger, die die Straße überqueren, in die Sie einbiegen, Vorrang (§ 9 Abs. 3 StVO). Warten Sie, bis sie drüben sind.',
     en: 'When you turn, pedestrians crossing the street you turn into have priority (§ 9 (3) StVO). Wait until they are across.',
   },
