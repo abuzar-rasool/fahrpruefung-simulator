@@ -2,6 +2,7 @@ import { clamp, hyp, ms, wrapPi } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { MAP, START } from '../core/map.js';
 import { CW } from '../core/carriageway.js';
+import { signalSide } from '../core/roundabouts.js';
 import {
   TR,
   carComing,
@@ -139,6 +140,19 @@ function apAhead(g) {
   g.ahead = (nc && (nc.appr || nc.lead)) || null;
   g.aheadLead = !!(nc && !nc.appr && nc.lead && nc.lead.len < 80);
 }
+const PULL_OUT = { seconds: 5, metres: 12 };
+const carFromBehind = (g) =>
+  TR.veh.some((w) => {
+    if (w.isGhost || w.v < 0.3) return false;
+    const back = (g.x - w.x) * Math.cos(w.h) + (g.z - w.z) * Math.sin(w.h);
+    const aside = Math.abs((g.z - w.z) * Math.cos(w.h) - (g.x - w.x) * Math.sin(w.h));
+    return (
+      Math.cos(w.h - g.h) > 0.7 &&
+      aside < 6 &&
+      back > -PULL_OUT.metres &&
+      back < PULL_OUT.metres + w.v * PULL_OUT.seconds
+    );
+  });
 export function apStep(dt, P) {
   AP.t += dt;
   P.brakeIn = 0;
@@ -164,7 +178,7 @@ export function apStep(dt, P) {
     P.ind = -1;
     if (AP.t > 1) exLook('mirror');
     if (AP.t > 1.6) exLook('shL');
-    if (AP.t < 2.4) return;
+    if (AP.t < 2.4 || (AP.t < PARK_WAIT.longest && carFromBehind(g))) return;
     AP.mode = 'road';
   }
   if (!g.conn) {
@@ -221,8 +235,8 @@ export function apStep(dt, P) {
     const n = endNode(g.e, g.idx);
     const c = g.next;
     const front = g.poly.len - g.s - g.len / 2;
-    if (n.type !== 'pass' && n.type !== 'roundabout' && c.turn !== 'straight') {
-      const side = c.turn === 'left' ? -1 : 1;
+    const side = signalSide(c);
+    if (side) {
       const early = c.appr || c.lead;
       const wait = signalWait(g.e, g.idx, g.e.poly.project(g.x, g.z).s, front, c.turn);
       if (front < (early ? 78 : 45) && !wait) ind = side;
@@ -237,8 +251,8 @@ export function apStep(dt, P) {
     const c = g.conn;
     if (c.node.type === 'roundabout') {
       if (P.jx && c.poly.len - g.s < 15) ind = 1;
-    } else if (c.node.type !== 'pass' && c.turn !== 'straight') {
-      ind = c.turn === 'left' ? -1 : 1;
+    } else if (signalSide(c)) {
+      ind = signalSide(c);
       if (stillStraight(c.poly, g.s)) exLook(ind < 0 ? 'shL' : 'shR');
     } else if (g.aheadLead && g.poly.len - g.s < 30) {
       ind = -1;

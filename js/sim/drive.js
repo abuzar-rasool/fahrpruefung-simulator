@@ -77,7 +77,7 @@ export function startSimDrive(mode, keepConditions = false, spot = null) {
   }
   trafficInit(P);
   if (custom) clearAround(P.x, P.z, 36);
-  exInit(mode === 'free' || !MAP.route.length ? 'free' : 'exam', P);
+  exInit(mode === 'free' ? 'free' : 'exam', P);
   if (custom && !spot.parked) EX.started = true;
   AP.on = false;
   if (mode === 'demo') {

@@ -3,6 +3,7 @@ import { MAP, guessConn, leftish, limitNow, locate, sigState, yieldsTo } from '.
 import { CW, laneEnding } from '../core/carriageway.js';
 import { useAutobahn } from '../core/autobahn.js';
 import { levelAt } from '../core/levels.js';
+import { signalSide } from '../core/roundabouts.js';
 import { gridAdd, gridNear, listGrid, listNear, makeGrid, mapGrids } from '../core/grid.js';
 import { SIM } from '../core/state.js';
 import { closureProps, closuresOf } from '../core/closures.js';
@@ -871,7 +872,7 @@ export function stepVeh(v, dt) {
       const vn = ms(limitNow(c.out, SIM.env)) * v.v0f;
       if (vn < v0) v0 = Math.min(v0, Math.sqrt(vn * vn + 2.4 * Math.max(0, dEnd - 8)));
       if (!v.pull && n.type !== 'roundabout' && n.type !== 'pass') {
-        if (dEnd < 45) v.ind = c.turn === 'left' ? -1 : c.turn === 'right' ? 1 : 0;
+        if (dEnd < 45) v.ind = signalSide(c);
         else if ((c.appr || c.lead) && v.poly === (c.appr || c.lead) && dEnd < 65 && dEnd > 20) v.ind = -1;
       }
       if (!v.commit && v.type === 'car' && c.out.narrow && front < 40 && narrowBusyFrom(c.out, c.outIdx))

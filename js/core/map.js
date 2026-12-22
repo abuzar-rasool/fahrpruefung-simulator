@@ -1519,6 +1519,7 @@ export function buildPieceMap(seed) {
   M.seed = seed;
   M.built = false;
   if (!(generateMap(seed, 0) && buildGraph() && roadsAbove(M))) return null;
+  if (!town.piece && !M.role.plan) openExam(M, seed);
   planKerbs(M, cornerSites(M), START);
   M.builtSeed = M.seed;
   M.builtKey = M.seed + '|' + (styleChoice() || 'auto') + '|' + town.id + (M.cityOnly ? '|city' : '|cityab');
@@ -2063,7 +2064,7 @@ function moveParkingBay(M, { edge, side }) {
 function cityExam(M, seed) {
   const began = performance.now();
   const plan = M.role.plan;
-  if (!plan) return false;
+  if (!plan) return openExam(M, seed);
   const withAutobahn = !M.cityOnly && !!M.role.abEntry;
   const first = plan.out[plan.turn];
   const trip = planExam(M, seed, {
@@ -2108,6 +2109,32 @@ function cityExam(M, seed) {
       ],
     },
   });
+  return true;
+}
+function openExam(M, seed) {
+  M.info.openExam = true;
+  const parking = M.edges[M.role.park];
+  const trip = planExam(M, seed, {
+    usable: new Uint8Array(M.edgeList.length).fill(1),
+    start: START.edge,
+    area: M.edges[START.edge].poly.at(START.s),
+    sites: cornerSites(M),
+    open: { parking: parking?.bay?.gap ? [[M.edgeList.indexOf(parking) * 2 + (parking.bay.side > 0 ? 0 : 1)]] : [] },
+  });
+  if (!trip) return true;
+  if (trip.gb != null) M.role.gb = M.edgeList[trip.gb].id;
+  M.role.sites = [trip.turn, trip.rev].filter(Boolean);
+  M.route = trip.steps;
+  M.info.routeDrafts = trip.drafts;
+  M.info.route = {
+    min: +(trip.secs / 60).toFixed(1),
+    km: +(trip.metres / 1000).toFixed(1),
+    tags: [
+      ...new Set(trip.tags),
+      ...(trip.fast ? ['landstrasse'] : []),
+      ...trip.steps.filter((st) => st.task).map((st) => (st.task === 'last' ? 'park' : st.task)),
+    ],
+  };
   return true;
 }
 const planRoute = (seed) => (MAP.info.city ? cityExam(MAP, seed) : genRoute(seed));
