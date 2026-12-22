@@ -164,8 +164,13 @@ export function cover(m, view, pavers, plain = false) {
   const green = texture(view.map, point.sub(at.xy).mul(at.z)).r;
   const lawn = smoothstep(0.36, 0.58, green.add(grass.g.sub(0.12)));
   const slab = dot(texture(pavers, point.mul(0.31)).rgb, vec3(0.3, 0.59, 0.11));
-  const age = plain ? 1 : texture(pavers, point.mul(0.017)).g.mul(0.8).add(0.72);
-  m.colorNode = vec4(mix(vec3(0.86, 0.84, 0.79).mul(slab).mul(age), grass, lawn), materialColor.a);
+  const worn = plain ? float(0.35) : texture(pavers, point.mul(0.017)).g;
+  const age = worn.mul(0.8).add(0.72);
+  const patchy = point.mul(0.11).add(point.yx.mul(vec2(0.07, 0.05)).sin().mul(1.9));
+  const broad = patchy.x.sin().mul(patchy.y.mul(1.2).sin()).mul(0.35);
+  const fine = patchy.x.mul(3.7).add(patchy.y.mul(2.9)).sin().mul(0.15);
+  const turf = grass.mul(mix(vec3(0.72, 0.84, 0.72), vec3(1.16, 1.08, 0.94), broad.add(fine).add(0.5)));
+  m.colorNode = vec4(mix(vec3(0.86, 0.84, 0.79).mul(slab).mul(age), turf, lawn), materialColor.a);
   m.needsUpdate = true;
 }
 
