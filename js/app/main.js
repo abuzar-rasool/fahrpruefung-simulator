@@ -30,6 +30,7 @@ import { newTownGate, seedUiInit } from '../ui/seedui.js';
 import { bindOptions, camApply, loadKeyLayout, loadOpt, renderKeys, saveOpt } from '../ui/settings.js';
 import { bindInput } from './keys.js';
 import { analyticsInit, analyticsPhoneGate } from './analytics.js';
+import { bindInterrupts } from './interrupts.js';
 import { bindLostPicture, resumeDrive, resumeTown } from './lost-picture.js';
 import { phoneBlocked, showPhoneGate } from './device.js';
 import { preload } from './preload.js';
@@ -222,6 +223,7 @@ function boot() {
   camViewBind(saveOpt);
   renderKeys();
   bindInput();
+  bindInterrupts();
   bindLostPicture();
   defaultToCity(location.search, SIM.opt);
   pinTown(location.search, SIM.opt);

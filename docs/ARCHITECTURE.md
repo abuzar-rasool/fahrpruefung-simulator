@@ -19,7 +19,7 @@ contributors are in [CONTRIBUTING.md](../CONTRIBUTING.md) and [CONVENTIONS.md](C
 | render | `js/render/` | three.js: the town (`world.js`), the scenery (`scenery.js`), the streamed city (`stream.js`), light and weather (`env.js`), the cockpit, the camera (`view.js`) and its glance into a turn (`turn-gaze.js`) | the app layer |
 | audio | `js/audio/` | Engine and effects, the examiner's voice | the app layer |
 | ui | `js/ui/` | Screens: loading gate, menu, pause, settings and help (`screens.js`), first-visit setup and camera gate (`onboard.js`), heads-up display, report, route settings, the place menu (`places.js`), the free-practice spot picker (`free-picker.js`), guided lessons (`lesson-run.js`) | the app layer |
-| app | `js/app/` | Start-up (`boot`), the game loop (`frame`, `step`), starting a drive, keyboard shortcuts | — |
+| app | `js/app/` | Start-up (`boot`), the game loop (`frame`, `step`), starting a drive, keyboard shortcuts, what stops a drive from outside: a hidden tab or a tablet turned upright (`interrupts.js`), a lost graphics device and the way back after the reload (`lost-picture.js`) | — |
 | data | `js/data/` | Generated data: 3D models, textures, the voice table, the real towns (made by the scripts in `tools/`); two hand-written registries: the streamed cities and test centres (`cities.js`) and the guided lessons (`lessons.js`); every layer may import it | everything (no imports) |
 | dev | `js/dev/` | Developer tools: the live drive log (`?live`) and test access (`?debug`, automated tests) | — (never imported by the game) |
 

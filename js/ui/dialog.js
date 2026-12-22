@@ -24,6 +24,7 @@ const FIRST_FOCUS = {
   crash: '#crashT',
   pause: '#bResume',
 };
+const COVERS_DIALOGS = 'tRotate';
 const FOCUSABLE = 'button, input, select, a[href], summary, [tabindex="0"]';
 
 const layer = { top: null, back: new Map(), inert: new Set() };
@@ -44,6 +45,7 @@ function setInert(top) {
   if (!top) return;
   for (const el of document.body.children) {
     if (!(el instanceof HTMLElement) || el === top || el.inert || el.tagName === 'SCRIPT') continue;
+    if (el.id === COVERS_DIALOGS) continue;
     el.inert = true;
     layer.inert.add(el);
   }
