@@ -96,6 +96,14 @@ window.BOT = {
     }
     return turn;
   },
+  tight(c) {
+    if (c.sharpest == null) {
+      c.sharpest = 0;
+      for (let at = 0; at + 3 < c.poly.len; at += 0.5)
+        c.sharpest = Math.max(c.sharpest, Math.abs(c.poly.turn(at, at + 3)) / 3);
+    }
+    return c.sharpest > 1 / 5;
+  },
   laneHold(pl, pr) {
     const was = this.lastE === P.e && this.lastDir === P.dir ? this.lastPl : null;
     this.lastPl = pl;
@@ -388,12 +396,12 @@ window.BOT = {
             vt,
             P.conn && isFinite(P.conn.vmax) ? P.conn.vmax * (P.jx.node.type === 'roundabout' ? 1 : 0.85) : ms(25),
           );
-          if (P.conn && P.conn.turn !== 'straight') vt = Math.min(vt, ms(16));
+          if (P.conn && P.conn.turn !== 'straight') vt = Math.min(vt, ms(this.tight(P.conn) ? 6 : 16));
         } else if (n && (d < 160 || (B.returningFromAutobahn && st?.calledAt != null))) {
           const c = st && st.node === n.id ? connFor(n, P.e, st.out) : guessConn(n, P.e, 0);
           let vc = ms(Math.min(c ? limitNow(c.out, SIM.env) : 50, 100)) * 0.85;
           if (c && isFinite(c.vmax)) vc = Math.min(vc, c.vmax * 0.8);
-          if (c && c.turn !== 'straight' && n.type !== 'pass') vc = Math.min(vc, ms(15));
+          if (c && c.turn !== 'straight' && n.type !== 'pass') vc = Math.min(vc, ms(this.tight(c) ? 6 : 15));
           if (n.type === 'roundabout') vc = Math.min(vc, ms(20));
           if (n.type === 'rvl' && hasRightArm(n, n.armOf[P.e.id])) vc = Math.min(vc, ms(17));
           if (n.type === 'prio' && !n.prio.includes(P.e.id)) vc = Math.min(vc, ms(20));
@@ -564,6 +572,15 @@ window.BOT = {
           }
           if (ds < 0.8 && P.v < 0.05) this.ck = { ph: 'gearR', t: 0 };
         }
+        const halt = T && T.type === 'halt' && !P.jx;
+        this.haltV = halt ? Math.max(0, Math.min(this.haltV ?? P.v, P.v) - 1.5 * DT) : null;
+        if (halt) {
+          vt = Math.min(vt, this.haltV);
+          if (every) {
+            exLook('mirror');
+            if (P.ind !== 1) playerAction('indR');
+          }
+        }
         if (B.wrong.speed && P.e && P.e.zone) vt = ms(48);
         if (B.wrong.vb && P.e && P.e.vb && !P.jx) vt = ms(24);
         if (B.wrong.rvl && n && n.type === 'rvl' && d < 40) vt = Math.max(vt, ms(36));
@@ -651,7 +668,7 @@ window.BOT = {
             !lcQ &&
             !P.jx &&
             !narrowInd &&
-            !(T && T.type === 'park') &&
+            !(T && (T.type === 'park' || T.type === 'halt')) &&
             !cornerInd &&
             !(n && n.type === 'roundabout')
           )
