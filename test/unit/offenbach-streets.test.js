@@ -5,7 +5,15 @@ import { hyp } from '../../js/core/util.js';
 import { STOP_POLE } from '../../js/core/activities.js';
 import { TR, endNode, mkVeh, placeOnLane, chooseNext, trafficInit, trafficStep } from '../../js/sim/traffic.js';
 import { P, playerReset } from '../../js/sim/player.js';
-import { BUS_SERVICE, CARS_PER_KM, RIDERS, canPullOut, carsPerKm, parkBus } from '../../js/sim/local-traffic.js';
+import {
+  BUS_SERVICE,
+  CARS_PER_KM,
+  RIDERS,
+  canPullOut,
+  carsPerKm,
+  parkBus,
+  throughput,
+} from '../../js/sim/local-traffic.js';
 import { stopPlate } from '../../js/render/streetprops.js';
 import { useCity } from '../helpers/fingerprint.js';
 
@@ -61,6 +69,13 @@ test('a counted street carries the traffic that was counted, any other street th
   const berliner = MAP.edgeList.filter((e) => e.street === 'Berliner Straße' && e.kind === 'main');
   assert.ok(berliner.length > 20);
   for (const e of berliner) assert.ok(carsPerKm(e) >= 3 * CARS_PER_KM.zone, e.id + ' is as quiet as a side street');
+});
+
+test('fewer cars head for a light that lets one car through per green, so its queue can clear', () => {
+  useCity(1);
+  const slow = MAP.edgeList.flatMap((e) => [0, 1].filter((idx) => e.lane[idx] && throughput(e, idx) < 1).map(() => e));
+  assert.ok(slow.length > 0 && slow.length < 60, 'such lights: ' + slow.length);
+  assert.ok(slow.some((e) => e.street === 'Eberhard-von-Rochow-Straße'));
 });
 
 test('many people cycle where the real bicycle roads are, but never more than the street can take', () => {

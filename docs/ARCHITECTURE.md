@@ -243,7 +243,8 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   (`e.riders`: bicycle roads, junctions with many bicycle accidents). After a change here run
   `node tools/build_city_fits.js write`.
 - **Life on the city streets:** `js/sim/local-traffic.js` holds the numbers: `carsPerKm` (counted cars per day, otherwise
-  the class of the street), `roadPull` (cars prefer the busier way at a junction), `RIDERS` (extra cyclists near the
+  the class of the street), `roadPull` (cars prefer the busier way at a junction), `throughput` (fewer cars where a short link behind a light lets
+  only one car through per green, or the queue never clears), `RIDERS` (extra cyclists near the
   car) and `serveStops`. There is one bus at a time in a city: it moves to the next stop ahead once the last one lies
   behind the car, and it comes more often where the timetable has more departures. Its chance has its own seed
   (`busRoll`), because the parked cars are also loaded before a drive starts.

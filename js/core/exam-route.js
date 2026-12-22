@@ -25,7 +25,7 @@ export const EXAM = {
   gbLength: 110,
   areaReach: 500,
   tries: 40,
-  choice: 5,
+  choice: 8,
   turnShare: 0.65,
   revShare: 0.45,
 };
@@ -37,7 +37,7 @@ const HAIRPIN = 1.5;
 const REPEAT_S = 45;
 const WAIT_S = {
   pass: { ahead: 1.5, turn: 1.5 },
-  light: { ahead: 12, turn: 24 },
+  light: { ahead: 17, turn: 26 },
   roundabout: { ahead: 8, turn: 8 },
   rvl: { ahead: 4, turn: 5 },
   stop: { ahead: 23, turn: 23 },

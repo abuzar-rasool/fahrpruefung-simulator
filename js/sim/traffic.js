@@ -7,7 +7,16 @@ import { gridAdd, gridNear, listGrid, listNear, makeGrid, mapGrids } from '../co
 import { SIM } from '../core/state.js';
 import { closureProps, closuresOf } from '../core/closures.js';
 import { loweredFree } from '../core/kerbs.js';
-import { canPullOut, carsPerKm, moreRiders, parkBus, riderPlace, roadPull, serveStops } from './local-traffic.js';
+import {
+  canPullOut,
+  carsPerKm,
+  moreRiders,
+  parkBus,
+  riderPlace,
+  roadPull,
+  serveStops,
+  throughput,
+} from './local-traffic.js';
 import { STREET, busDoorStep, courtesyStep, hurryPersonStep, streetReset } from './street-events.js';
 
 export const TR = {
@@ -92,7 +101,7 @@ function preChoose(v, c) {
 }
 function wayPull(v, c) {
   if (v.type === 'bike') return c.out.fstr ? 4 : c.out.zone ? 1 : 0.2;
-  return MAP.info.city ? roadPull(c.in, c.out) : c.out.zone && !c.in.zone ? 0.6 : 1;
+  return MAP.info.city ? roadPull(c) : c.out.zone && !c.in.zone ? 0.6 : 1;
 }
 function pickNext(v, e, idx, last) {
   const n = endNode(e, idx);
@@ -1037,20 +1046,21 @@ function ringSlots() {
   if (ringState.edges === MAP.edgeList) return ringState.slots;
   const slots = [];
   for (const e of MAP.edgeList) {
-    const perKm = carsPerKm(e);
-    if (!perKm || e.noAI || e.narrow) continue;
+    const usual = carsPerKm(e);
+    if (!usual || e.noAI || e.narrow) continue;
     for (const idx of [0, 1]) {
       const lane = e.lane[idx];
+      const perKm = MAP.info.city ? usual * throughput(e, idx) : usual;
       if (MAP.info.city && lane && lane.len >= SHORT_LANE && lane.len < 60) {
         const p = lane.at(lane.len / 2);
         const share = (perKm * lane.len) / ringOf().step;
-        slots.push({ e, idx, s: lane.len / 2, x: p.x, z: p.z, perKm: share, draw: share * perKm });
+        slots.push({ e, idx, s: lane.len / 2, x: p.x, z: p.z, perKm: share, draw: share * Math.sqrt(perKm) });
       }
       if (!lane || lane.len < 60) continue;
       for (let s = 30; s < lane.len - 25; s += ringOf().step) {
         if (nearMark(e, idx, s, e.zebra) || nearMark(e, idx, s, e.rail)) continue;
         const p = lane.at(s);
-        slots.push({ e, idx, s, x: p.x, z: p.z, perKm, draw: MAP.info.city ? perKm * perKm : perKm });
+        slots.push({ e, idx, s, x: p.x, z: p.z, perKm, draw: MAP.info.city ? perKm ** 1.5 : perKm });
       }
     }
   }

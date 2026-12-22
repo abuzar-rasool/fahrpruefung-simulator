@@ -1,5 +1,6 @@
 import { RNG, clamp, hyp } from '../core/util.js';
 import { gridAdd, gridNear, makeGrid } from '../core/grid.js';
+import { sigState } from '../core/map.js';
 
 export const BUS_SERVICE = { near: 120, fresh: 200, jump: 60, runway: 40, ridesPerBus: 8, least: 0.25, most: 0.7 };
 export const RIDERS = { perKm: 4, most: 5, reach: 500 };
@@ -12,7 +13,30 @@ export function carsPerKm(e) {
   return clamp(e.perDay / DAY_CARS_PER_KM, CARS_PER_KM.zone, 16);
 }
 
-export const roadPull = (from, to) => clamp(Math.sqrt((carsPerKm(to) || 3) / (carsPerKm(from) || 3)), 0.35, 2);
+const TRICKLE = { room: 12, inStep: 0.3, share: 0.3, watch: 96 };
+const trickles = new WeakMap();
+function passesOneByOne(e, idx) {
+  const n = idx === 0 ? e.nb : e.na;
+  const ahead = n.type === 'light' && (n.connMap[e.id] || []).find((c) => c.turn === 'straight' && !c.bike);
+  if (!ahead || ahead.out.lane[ahead.outIdx].len > TRICKLE.room) return false;
+  const next = ahead.outIdx === 0 ? ahead.out.nb : ahead.out.na;
+  if (next.type !== 'light') return false;
+  let green = 0;
+  let both = 0;
+  for (let t = 0; t < TRICKLE.watch; t += 0.5) {
+    if (sigState(n, e.id, t, 'straight') !== 'g') continue;
+    green++;
+    if (sigState(next, ahead.out.id, t + 3, 'straight') === 'g') both++;
+  }
+  return both < green * TRICKLE.inStep;
+}
+export function throughput(e, idx) {
+  if (!trickles.has(e)) trickles.set(e, [passesOneByOne(e, 0), passesOneByOne(e, 1)]);
+  return trickles.get(e)[idx] ? TRICKLE.share : 1;
+}
+
+export const roadPull = ({ in: from, out: to, outIdx }) =>
+  clamp(Math.sqrt((carsPerKm(to) || 3) / (carsPerKm(from) || 3)), 0.5, 1.4) * throughput(to, outIdx);
 
 export function parkBus(TR, e) {
   const { s, side } = e.bus;
