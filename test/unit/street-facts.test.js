@@ -1,6 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { accidentHotspots, parseAccidents, pattern, pointGrid, streetsAt } from '../../tools/city_accidents.js';
+import {
+  SCENE_FIELDS,
+  accidentHotspots,
+  junctionScenes,
+  parseAccidents,
+  pattern,
+  pointGrid,
+  sceneOf,
+  streetsAt,
+  typicalHours,
+} from '../../tools/city_accidents.js';
 import { crossingKind, crossings, placesByRoad } from '../../tools/city_crossings.js';
 import { countStations, edgeRefs, stationTraffic, streetTraffic } from '../../tools/city_traffic.js';
 import { activeServices, csvCells, roadVehicle, stopName, transitStops, weekdaysOf } from '../../tools/city_transit.js';
@@ -55,11 +65,11 @@ test('the accident table is read by its column names, whatever their order in a 
   const p = geo(400, 0);
   const comma = (v) => String(v).replace('.', ',');
   const old =
-    '﻿OID_;UJAHR;UKATEGORIE;UTYP1;IstRad;IstPKW;IstFuss;ULICHTVERH;XGCSWGS84;YGCSWGS84;IstStrassenzustand\r\n' +
-    `1;2021;2;2;1;1;0;2;${comma(p.lon)};${comma(p.lat)};1\r\n2;2021;3;6;0;1;0;0;9,99;53,55;0\r\n`;
+    '﻿OID_;UJAHR;UMONAT;USTUNDE;UWOCHENTAG;UKATEGORIE;UART;UTYP1;IstRad;IstPKW;IstFuss;IstKrad;IstGkfz;ULICHTVERH;XGCSWGS84;YGCSWGS84;IstStrassenzustand\r\n' +
+    `1;2021;11;17;3;2;5;2;1;1;0;0;1;2;${comma(p.lon)};${comma(p.lat)};1\r\n2;2021;1;8;2;3;2;6;0;1;0;0;0;0;9,99;53,55;0\r\n`;
   const recent =
-    'UIDENTSTLAE;UJAHR;UKATEGORIE;UTYP1;ULICHTVERH;IstStrassenzustand;IstRad;IstPKW;IstFuss;XGCSWGS84;YGCSWGS84;PLST\n' +
-    `x;2025;3;4;0;0;0;0;1;${comma(p.lon)};${comma(p.lat)};1\n`;
+    'UIDENTSTLAE;UJAHR;UMONAT;USTUNDE;UWOCHENTAG;UKATEGORIE;UART;UTYP1;ULICHTVERH;IstStrassenzustand;IstRad;IstPKW;IstFuss;IstKrad;IstGkfz;XGCSWGS84;YGCSWGS84;PLST\n' +
+    `x;2025;6;7;2;3;6;4;1;0;0;0;1;1;0;${comma(p.lon)};${comma(p.lat)};1\n`;
   const [first, ...rest] = parseAccidents(old, graphBox(graph));
   assert.equal(rest.length, 0);
   assert.deepEqual(first, {
@@ -67,14 +77,22 @@ test('the accident table is read by its column names, whatever their order in a 
     year: 2021,
     severe: true,
     type: 2,
+    kind: 5,
+    hour: 17,
+    weekday: 3,
+    month: 11,
+    dusk: false,
     dark: true,
     wet: true,
     bike: true,
     car: true,
     foot: false,
+    motorbike: false,
+    lorry: true,
   });
   const [second] = parseAccidents(recent, graphBox(graph));
   assert.deepEqual([second.year, second.severe, second.foot, second.car], [2025, false, true, false]);
+  assert.deepEqual([second.dusk, second.dark, second.hour, second.motorbike], [true, false, 7, true]);
   assert.throws(() => parseAccidents('A;B\n1;2\n', graphBox(graph)), /without/);
 });
 
@@ -106,6 +124,33 @@ test('a cyclist hit next to a motorway belongs to the street beside it', () => {
   const cars = [600, 605, 610].map((x) => at(x, 21));
   assert.equal(accidentHotspots(index, bikes).spots[0].edge, 1);
   assert.equal(accidentHotspots(index, cars).spots[0].edge, 4);
+});
+
+test('the typical hours are the shortest time of day that holds two thirds of the accidents', () => {
+  assert.deepEqual(typicalHours([8, 15, 14, 16, 15, 22]), { from: 14, to: 17 });
+  assert.deepEqual(typicalHours([9, 9, 9, 9]), { from: 9, to: 10 });
+  assert.deepEqual(typicalHours([8, 9, 10]), { from: -1, to: -1 }, 'three accidents have no typical time');
+});
+
+test('a trained junction tells who took part in the kind of accident it is known for, and when', () => {
+  const when = { hour: 15, weekday: 4, month: 6, dusk: false, motorbike: false, lorry: false };
+  const list = [
+    ...[14, 15, 16].map((hour) => at(400, 0, { ...when, hour, bike: true })),
+    at(400, 0, { ...when, hour: 7, weekday: 1, month: 12, dusk: true, bike: true, wet: true }),
+    at(400, 0, { ...when, hour: 23, dark: true }),
+    at(400, 0, { ...when, type: 6, bike: true }),
+  ];
+  const { spots } = accidentHotspots(index, list);
+  const scenes = junctionScenes(spots, [{ hint: 'crossingBike' }], (hazard) => hazard.nodes.length > 0);
+  assert.deepEqual(scenes, [{ spot: 0, ...sceneOf(list, 'crossingBike') }]);
+  const [scene] = scenes;
+  assert.deepEqual(Object.keys(scene).sort(), [...SCENE_FIELDS].sort());
+  assert.deepEqual([scene.count, scene.bike, scene.from, scene.to, scene.workdays], [4, 4, 14, 17, 3]);
+  assert.deepEqual([scene.winter, scene.dusk, scene.dark, scene.wet], [1, 1, 0, 1]);
+  assert.deepEqual(
+    junctionScenes(spots, [{ hint: 'crossingBike' }], () => false),
+    [],
+  );
 });
 
 test('nearby nodes of one wide junction are one hotspot, separate junctions stay apart', () => {
