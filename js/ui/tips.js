@@ -67,9 +67,13 @@ const TIPS = {
     'Zum Rechtsabbiegen rechts eingeordnet bleiben und nicht nach links ausholen. Sonst kann ein Radfahrer oder ein anderes Auto rechts neben dich kommen.',
     'To turn right, stay to the right and do not swing out to the left. If you do, a cyclist or another car can come up on your right.',
   ],
+  vbspeed: [
+    'Im verkehrsberuhigten Bereich Schritttempo fahren, etwa 7 km/h.',
+    'Drive at walking pace in traffic-calmed areas, about 7 km/h.',
+  ],
   speed: [
-    'Der Tacho darf die erlaubte Geschwindigkeit nicht überschreiten. Tipp: öfter auf den Tacho schauen.',
-    'The speedometer must not go above the limit. Tip: check the speedometer more often.',
+    'Vor dem Schild abbremsen. Bei einer Tempowarnung sofort langsamer werden.',
+    'Slow before the sign. Reduce speed immediately if you see a speed warning.',
   ],
   lat: [
     'Vor der Kurve bremsen, nicht in der Kurve. Beim Abbiegen etwa 10 bis 20 km/h.',

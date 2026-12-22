@@ -166,7 +166,7 @@ export const FAULT_TO_LESSON = {
   indearly: 'pull-out',
   speed: 'zone30',
   speed1: 'zone30',
-  speed2: 'zone30',
+  speed2: 'zone30',speed3:'zone30',vbspeed:'zone30',
   kerb: 'zone30',
   lane: 'zone30',
   row: 'rvl',

@@ -39,6 +39,7 @@ function helpPrompt(s) {
 export function promptFor(s) {
   if (s.demo) return text('demo', MODES.demo.name[0] + ' (Esc = Pause)', MODES.demo.name[1] + ' (Esc = pause)');
   if (s.paused) return null;
+  if (s.speedWarning) return text('speed', 'Zu schnell – Tempo reduzieren', 'Over the limit – slow down');
   const control = controlPrompt(s);
   if (control) return control;
   if (!s.help) return null;

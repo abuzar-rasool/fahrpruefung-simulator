@@ -100,7 +100,7 @@ export const FAULT_TITLES = {
   solid: ['Durchgezogene Linie', 'Crossed solid line'],
   speed1: ['Zu schnell', 'Over the limit'],
   speed2: ['Deutlich zu schnell', 'Well over the limit'],
-  speed3: ['Viel zu schnell', 'Far over the limit'],
+  speed3: ['Tempo nicht korrigiert', 'Speed not corrected'],
   sperr: ['Sperrfläche überfahren', 'Crossed hatched area'],
   stall: ['Motor abgewürgt', 'Stalled'],
   stop: ['Stoppschild missachtet', 'Ran the stop sign'],

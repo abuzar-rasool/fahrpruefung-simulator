@@ -61,6 +61,9 @@ export function exInit(mode, P) {
     maxT: EXAM_MAX_S,
     faults: [],
     cool: {},
+    speedWarning: false,
+    speedIncident: null,
+    kerbDeep: false,
     kerbIn: null,
     kerbSide: 1,
     kerbHit: false,
@@ -201,10 +204,16 @@ function laneChangeChecks(side, de, en) {
 }
 
 export function exFault(code, sev, cat, de, en, cd, extra) {
-  if (EX.cool[code] > EX.t || EX.phase !== 'drive') return null;
+  if (EX.phase !== 'drive') return null;
+  const previous =
+    EX.cool[code] > EX.t
+      ? EX.faults.findLast((f) => f.code === code && f.road === (EX.P.e?.id || '') && f.incident === extra?.incident)
+      : null;
+  if (previous && previous.sev >= sev) return null;
   if (SIM.lesson && SIM.lesson.unfail && sev > 0 && sev < 3) return null;
   EX.cool[code] = EX.t + (cd == null ? 10 : cd);
   const f = { t: EX.t, code, sev, cat, de, en, road: EX.P.e ? EX.P.e.id : '', ...extra };
+  if (previous) EX.faults.splice(EX.faults.indexOf(previous), 1);
   EX.faults.push(f);
   if (EX.onFault) EX.onFault(f);
   busEmit('fault', f);
@@ -1242,7 +1251,7 @@ export function speedCheck(dt, abz) {
   }
   EX.limitNow = lim;
   const vbE = P.e && P.e.vb && !P.jx && abz == null;
-  if (vbE && tm('vb', kmh(P.v) > 13, dt) > 1.2)
+  if (tm('vb', vbE && kmh(P.v) > 10, dt) >= 1.2)
     exFault(
       'vbspeed',
       kmh(P.v) > 20 ? 2 : 1,
@@ -1254,7 +1263,9 @@ export function speedCheck(dt, abz) {
       12,
     );
   const k = kmh(P.v);
-  const over = EX.t < EX.limGrace || vbE ? 0 : k - lim;
+  const over = vbE ? 0 : k - lim;
+  EX.speedWarning = vbE ? k > 7 : over > 3;
+  const substantial = over > (abz != null || outOfTown(P.e) ? 10 : 5);
   const bs = P.e && P.e.bikeStreet && !P.jx;
   const txt = (bs ? ' in der Fahrradstraße' : '') + ' (erlaubt ' + lim + ', gefahren ' + Math.round(k) + ' km/h)';
   const txe = (bs ? ' in the cycle street' : '') + ' (limit ' + lim + ', driven ' + Math.round(k) + ' km/h)';
@@ -1269,33 +1280,59 @@ export function speedCheck(dt, abz) {
             ]
           : [' – Zusatzzeichen „22-6 h“: es ist Nacht', ' – plate "22-6 h": it is night']
       : ['', ''];
-  if (tm('ov3', (over > 21 && lim <= 50) || over > 30, dt) > 0.8)
-    exFault(
-      'speed3',
-      3,
-      'GA',
-      'Erhebliches Überschreiten der zulässigen Höchstgeschwindigkeit' + txt + cnd[0],
-      'More than 20 km/h over the limit' + txe + cnd[1],
-      15,
-    );
-  else if (tm('ov2', over > 10, dt) > 1)
-    exFault(
-      'speed2',
-      2,
-      'GA',
-      'Deutliches Überschreiten der zulässigen Höchstgeschwindigkeit' + txt + cnd[0],
-      'Well over the speed limit' + txe + cnd[1],
-      12,
-    );
-  else if (tm('ov1', over > 4, dt) > 2)
-    exFault(
+  let incident = EX.speedIncident;
+  if (incident?.high > 0 && !substantial && !incident.fault && lim === incident.lim && EX.t >= EX.limGrace && !vbE) {
+    incident.fault = exFault(
       'speed1',
       1,
       'GA',
-      'Überschreiten der zulässigen Höchstgeschwindigkeit' + txt + cnd[0],
-      'Over the speed limit' + txe + cnd[1],
-      12,
+      'Tempoüberschreitung korrigiert (§ 3 StVO)' + incident.de,
+      'Speeding corrected' + incident.en,
+      0,
     );
+  }
+  if (incident && (incident.lim !== lim || over <= 3)) {
+    EX.speedIncident = null;
+    incident = null;
+  }
+  if (over > 3) {
+    incident ??= EX.speedIncident = { lim, time: 0, high: 0, fault: null };
+    if (substantial) {
+      incident.de = txt + cnd[0];
+      incident.en = txe + cnd[1];
+    }
+    incident.time += dt;
+    incident.high = substantial ? incident.high + dt : 0;
+    const fatal = incident.high > 3.000001;
+    const serious = over > 10 && incident.high >= 1;
+    const minor = over > 4 && incident.time >= 2;
+    if (
+      (fatal || (EX.t >= EX.limGrace && (serious || minor))) &&
+      (!incident.fault || (fatal && incident.fault.sev < 3) || (serious && incident.fault.sev < 2))
+    ) {
+      if (incident.fault) EX.faults.splice(EX.faults.indexOf(incident.fault), 1);
+      incident.fault = exFault(
+        fatal ? 'speed3' : serious ? 'speed2' : 'speed1',
+        fatal ? 3 : serious ? 2 : 1,
+        'GA',
+        (fatal
+          ? 'Geschwindigkeit nicht innerhalb von 3 Sekunden korrigiert (§ 3 StVO)'
+          : serious
+            ? 'Deutliches Überschreiten der zulässigen Höchstgeschwindigkeit'
+            : 'Überschreiten der zulässigen Höchstgeschwindigkeit') +
+          txt +
+          cnd[0],
+        (fatal
+          ? 'Speed not corrected within 3 seconds'
+          : serious
+            ? 'Well over the speed limit'
+            : 'Over the speed limit') +
+          txe +
+          cnd[1],
+        0,
+      );
+    }
+  }
   if (tm('lat', Math.abs(P.v * (P.yawRate || 0)) > 4.2, dt) > 0.7)
     exFault(
       'lat',
@@ -1415,7 +1452,10 @@ export function kerbChecks(dt = 1 / 60) {
   EX.kerbIn = driveEntry(P, r, EX.kerbIn);
   const entering = w.kind === 'drive' && EX.kerbIn === w.k;
   EX.kerbGap = entering || w.kind === 'none' ? null : -(w.overlap + P.wid / 2 - TYRE.side);
-  if (P.v <= 0.5 || w.overlap <= TYRE.touch) {
+  const deep = w.kind === 'high' && w.overlap > TYRE.over;
+  const mounted = deep && !EX.kerbDeep && P.v > 0;
+  EX.kerbDeep = deep;
+  if ((deep && !mounted) || (!mounted && P.v <= 0.5) || w.overlap <= TYRE.touch) {
     tm('kerbBrush', false, dt);
     if (w.overlap < -0.15) {
       EX.kerbClearT = (EX.kerbClearT || 0) + dt;
