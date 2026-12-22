@@ -26,6 +26,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Routes without hurried lane changes.** A mock test no longer sends you round a corner and straight across several lanes. The direction card and the hints also keep a turn to themselves until the examiner has said it.
 
 ### Fixed
+- **A drive starts without freezing.** Starting, repeating or changing a drive stopped the picture for up to a second, and the first drive after an update did so several times. The game now prepares everything while it loads and keeps it for the next drive.
 - **The indicator stays on until you have really turned.** Below about 25 km/h a short steer, for example to keep to the right before a right turn, switched it off without notice, and the examiner then said "no indicator" or "too late". It now goes off only after the car has turned.
 - **Reversing at walking pace with the keyboard.** Holding the gas key in reverse went up to almost 20 km/h, which the examiner calls too fast. It now stays below 8 km/h.
 - **Look out of the rear window while reversing.** In reverse, the key for the right shoulder check now turns you round to the rear window, and you stay turned until you press it again. Turning your head or the gamepad stick to the right does the same. Before, you only saw the passenger window. The key appears when you start to reverse without looking.

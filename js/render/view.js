@@ -16,6 +16,7 @@ import {
 } from './quality.js';
 import { graphicsClock } from './graphics-clock.js';
 import { stillPicture } from './still.js';
+import { impatient, patientPipelines } from './patient.js';
 import * as THREE from 'three';
 import { loadCrowd, warmCrowd } from './crowd.js';
 import { shopList, stationList, streetPull } from '../core/streetlife.js';
@@ -65,6 +66,7 @@ export let cockpit;
 let laneGuide;
 let reverseGuide;
 let native = false;
+let pipelines = impatient;
 let lowEnd = false;
 const CROWD = { low: { near: 11, range: 75, capacity: 70 }, full: { near: 15, range: 130, capacity: 190 } };
 const CROWD_CUT = { low: { ...CROWD.low, range: 60 }, full: { ...CROWD.full, range: 75 } };
@@ -162,6 +164,7 @@ async function createRenderer() {
 }
 export async function init3D() {
   renderer = await createRenderer();
+  if (native) pipelines = patientPipelines(renderer.backend);
   lowEnd = pickTier(gpuName(renderer)) === 'low';
   renderer.userData = { ...(renderer.userData || {}), lowEnd };
   if (lowEnd) {
@@ -490,6 +493,13 @@ function programsReady(materials, onReady) {
     check();
   });
 }
+async function compileView(target, eye) {
+  SIM.sun.shadow.needsUpdate = true;
+  renderer.setRenderTarget(target);
+  const compiled = renderer.compileAsync(scene, eye);
+  renderer.setRenderTarget(null);
+  await compiled;
+}
 export async function warmUp(onStep) {
   const tiles = cityReady(90000, true);
   await Promise.all([VR.fleetReady, crowdReady]);
@@ -499,15 +509,17 @@ export async function warmUp(onStep) {
     const cool = SIM.cityStream ? warmTiles(camera.getWorldPosition(CAMERA_AT)) : null;
     const clear = warmStandIns(scene);
     try {
-      await renderer.compileAsync(scene, camera);
-      onStep(2, 3);
-      SIM.sun.shadow.needsUpdate = true;
-      warmCrowd(() => render(SIM.state === 'street'));
+      await warmCrowd(async () => {
+        await compileView(null, camera);
+        onStep(2, 3);
+        const [mirror] = cockpit.mirrors;
+        if (mirror) compileView(mirror.rt, mirror.cam).catch(() => {});
+      });
     } finally {
       clear();
       cool?.();
     }
-    render(SIM.state === 'street');
+    await pipelines.drawUntilReady(() => render(SIM.state === 'street'));
     onStep(3, 3);
     return;
   }
@@ -525,7 +537,7 @@ export async function warmUp(onStep) {
   await tiles;
   await Promise.all([surfacesReady(), facadesReady()]);
   if (MAP.info?.city) {
-    warmCrowd(() => {
+    await warmCrowd(() => {
       try {
         if (mirrorView) {
           renderer.setRenderTarget(mirrorView.rt);
@@ -770,7 +782,7 @@ export function render(street = false) {
   if (attract) {
     (native ? SIM.sun.shadow : renderer.shadowMap).needsUpdate = shadowDue();
     renderer.setRenderTarget(null);
-    renderer.render(scene, camera);
+    pipelines.draw(() => renderer.render(scene, camera));
     return;
   }
   camera.updateMatrix();
@@ -790,14 +802,14 @@ export function render(street = false) {
     const due = MAP.info?.city ? refresh === m : i === 0 || i === 1 + (SIM.frame & 1);
     if (visible && (opening || !m.inView || looking || due)) {
       renderer.setRenderTarget(m.rt);
-      if (MAP.info?.city && STREAM.on && VR.tr)
-        drawMirror(m.cam, VR.list, STREAM.trees.T, () => renderer.render(scene, m.cam));
-      else renderer.render(scene, m.cam);
+      const reflect = () => pipelines.draw(() => renderer.render(scene, m.cam));
+      if (MAP.info?.city && STREAM.on && VR.tr) drawMirror(m.cam, VR.list, STREAM.trees.T, reflect);
+      else reflect();
     }
     m.inView = visible;
   }
   envMirror(false);
   (native ? SIM.sun.shadow : renderer.shadowMap).needsUpdate = shadowDue();
   renderer.setRenderTarget(null);
-  renderer.render(scene, camera);
+  pipelines.draw(() => renderer.render(scene, camera));
 }

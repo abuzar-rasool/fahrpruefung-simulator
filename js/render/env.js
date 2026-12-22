@@ -750,10 +750,10 @@ function envReflect() {
       H.meanUp;
     ENV.eSky.material = hm;
   }
-  const rt = ENV.pm.fromScene(ENV.eScene, 0, 0.1, 100);
-  if (ENV.envRT) ENV.envRT.dispose();
-  ENV.envRT = rt;
-  scene.environment = rt.texture;
+  const last = ENV.envRT;
+  ENV.envRT = ENV.pm.fromScene(ENV.eScene, 0, 0.1, 100, { renderTarget: last ?? null });
+  if (last && last !== ENV.envRT) last.dispose();
+  scene.environment = ENV.envRT.texture;
 }
 
 export function envTexturesReady() {

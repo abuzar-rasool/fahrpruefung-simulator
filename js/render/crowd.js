@@ -130,13 +130,13 @@ export function loadCrowd(scene, patch, { studio = false, reach = Infinity, capa
     .catch((err) => console.warn('Pedestrian renderer unavailable', err));
 }
 
-export function warmCrowd(draw) {
-  if (!pool) return;
+export async function warmCrowd(draw) {
+  if (!pool) return draw();
   const hidden = pool.flatMap((m) => m?.slots ?? []).filter(({ body }) => !body.visible);
-  if (!hidden.length) return;
+  if (!hidden.length) return draw();
   for (const { body } of hidden) body.userData.warming = body.visible = true;
   try {
-    draw();
+    await draw();
   } finally {
     for (const { body } of hidden) body.userData.warming = body.visible = false;
   }
