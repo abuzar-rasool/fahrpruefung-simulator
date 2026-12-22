@@ -207,8 +207,9 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   removes the file: build the facts again after every change of `graph.json`. The pack stores a stamp of the graph and
   a test fails when it is out of date. `js/core/facts.js` reads it: `loadFacts(factsUrl(graphUrl), graph)`, then
   `hazardsNear`, `stopsNear` and `trafficOf`. A missing or foreign pack gives empty facts and a `problem`, never an
-  error. Nothing in the game loads the facts yet; keep them out of the simulation unless the stored drives are meant
-  to change.
+  error. `loadHotspots` in `js/ui/hotspots.js` loads it after the city is ready, for the real junctions in the practice
+  list (`js/data/hotspots.js`, placed by `junctionSpots` in `js/sim/spots.js`), the one hint per junction in practice
+  and the source notes in the help. Keep the facts out of the simulation unless the stored drives are meant to change.
 - **Drawn motion:** the simulation steps 60 times a second, the screen may be faster. `js/render/motion.js` draws the car
   and the traffic ahead by the time left in `SIM.acc` (at most one step). Only the picture uses it, never the simulation.
 - **Weak computers:** `detectGraphicsTier` (`js/render/visibility.js`) picks the low tier: shorter ranges, `Lambert`

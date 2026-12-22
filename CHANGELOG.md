@@ -5,6 +5,9 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ## Unreleased
 
 ### Added
+- **Practise at real junctions.** The practice list now names a few junctions in Offenbach and Frankfurt where people were injured in accidents between 2021 and 2025. Each one tells you in one line what to watch for and starts far enough before the junction.
+- **One calm hint at such junctions.** In practice, a short line tells you what to look for, once per junction. The mock test stays without hints, and an instruction, a warning or a red light always comes first.
+- **All sources in one place.** *Sources* in the menu now opens a list with the credits for the map, the accident data, the timetable and the traffic counts.
 - **Pavements with real life.** People now stroll, walk in pairs, chat, look into shop windows and wait at the bus shelters. How many there are follows the city's own data: a shopping street or a station is busy, a side street at night or in the rain is quiet.
 
 ### Improved
