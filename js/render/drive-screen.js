@@ -1,5 +1,5 @@
 import { gridNear, mapGrids } from '../core/grid.js';
-import { CITY, MAP } from '../core/map.js';
+import { MAP, realTown } from '../core/map.js';
 import { partOfTown, streetLabel, streetLabelStep } from '../core/whereabouts.js';
 import { EX } from '../sim/examiner.js';
 import { CAR, P } from '../sim/player.js';
@@ -109,7 +109,7 @@ function parking(s) {
 const LABEL = streetLabel();
 function streetNow() {
   if (P.jx) return LABEL;
-  const area = MAP.info?.town === 'offenbach' ? partOfTown(CITY.areas, P.x, P.z) : '';
+  const area = partOfTown(realTown()?.areas || [], P.x, P.z);
   return streetLabelStep(LABEL, P.e?.street || '', area, EX.t);
 }
 export function streetBar(s, middle, wide = false) {

@@ -1,7 +1,8 @@
+import fs from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CITY } from '../../js/core/map.js';
 import { partOfTown, placeText, streetLabel, streetLabelStep, whereabouts } from '../../js/core/whereabouts.js';
+import { CITY_GRAPH } from '../helpers/fingerprint.js';
 
 function town() {
   const node = () => ({ arms: [] });
@@ -37,11 +38,12 @@ test('a far crossing is left out and a nameless road has no place', () => {
 });
 
 test('the part of town is named only where it is clear', () => {
-  const { x, z } = CITY.areas.find((a) => a.name === 'Westend');
-  assert.equal(partOfTown(CITY.areas, x + 50, z), 'Westend');
-  const north = CITY.areas.find((a) => a.name === 'Nordend');
-  assert.equal(partOfTown(CITY.areas, (x + north.x) / 2, (z + north.z) / 2), null, 'on the border');
-  assert.equal(partOfTown(CITY.areas, 9000, 9000), '', 'far outside');
+  const { areas } = JSON.parse(fs.readFileSync(CITY_GRAPH, 'utf8'));
+  const [, x, z] = areas.find(([name]) => name === 'Westend');
+  assert.equal(partOfTown(areas, x + 50, z), 'Westend');
+  const [, northX, northZ] = areas.find(([name]) => name === 'Nordend');
+  assert.equal(partOfTown(areas, (x + northX) / 2, (z + northZ) / 2), null, 'on the border');
+  assert.equal(partOfTown(areas, 9000, 9000), '', 'far outside');
   assert.equal(partOfTown([], 0, 0), '');
 });
 

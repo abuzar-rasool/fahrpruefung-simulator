@@ -39,7 +39,7 @@ export function placeText(place) {
 
 const AREA = { reach: 700, clearly: 100 };
 export function partOfTown(areas, x, z) {
-  const near = areas.map((a) => ({ name: a.name, way: Math.hypot(a.x - x, a.z - z) })).sort((a, b) => a.way - b.way);
+  const near = areas.map(([name, ax, az]) => ({ name, way: Math.hypot(ax - x, az - z) })).sort((a, b) => a.way - b.way);
   if (!near.length || near[0].way > AREA.reach) return '';
   return near[1] && near[1].way - near[0].way < AREA.clearly ? null : near[0].name;
 }

@@ -1,15 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MAP, START } from '../../js/core/map.js';
+import fs from 'node:fs';
+import { MAP, START, setCityGraph } from '../../js/core/map.js';
 import { EXAM, autobahnSeconds, isCountryRoad, planSeconds, roadSeconds } from '../../js/core/exam-route.js';
 import { CW } from '../../js/core/carriageway.js';
 import { EX, EXAM_MAX_S, exInit, exStep } from '../../js/sim/examiner.js';
 import { clockExit } from '../../js/sim/exam-clock.js';
 import { P, playerReset } from '../../js/sim/player.js';
 import { TR, trafficInit, updatePlayerNav } from '../../js/sim/traffic.js';
-import { AUTOBAHN_SEEDS, useCity } from '../helpers/fingerprint.js';
+import { AUTOBAHN_SEEDS, CITY_GRAPH, useCity } from '../helpers/fingerprint.js';
 import { closeCity } from '../helpers/exam-drive.js';
-import { carAtStart } from '../helpers/game.js';
+import { carAtStart, town } from '../helpers/game.js';
 
 const inCity = (name, run) =>
   test(name, () => {
@@ -98,6 +99,29 @@ inCity('every exam has a country road, some the Autobahn too, and two of them ra
   shared.sort((a, b) => a - b);
   const median = shared[Math.floor(shared.length / 2)];
   assert.ok(median < 0.5, `half of all pairs share ${Math.round(median * 100)} % or more`);
+});
+
+function useOtherCity() {
+  const PARKING_LOT = 32;
+  const graph = JSON.parse(fs.readFileSync(CITY_GRAPH, 'utf8'));
+  Object.assign(graph, { id: 'elsewhere', site: undefined, gate: undefined });
+  for (const e of graph.edges) e[3] &= ~PARKING_LOT;
+  setCityGraph(graph);
+  Object.assign(MAP, { town: graph.id, city: true, cityOnly: true, built: false, route: [] });
+}
+
+inCity('a city without a test-centre yard gets exams that start in one of its streets', () => {
+  useOtherCity();
+  const routes = new Set();
+  for (const seed of [1, 2, 3]) {
+    town(seed);
+    assert.ok(MAP.route.length > 10, `seed ${seed}: ${MAP.route.length} steps`);
+    assert.ok(!MAP.edges[START.edge].lot);
+    assertDrivable(MAP.edges[START.edge], MAP.route, `seed ${seed}`);
+    assert.ok(tasksOf(MAP.route).includes('gb'));
+    routes.add(MAP.route.map((st) => st.out).join());
+  }
+  assert.equal(routes.size, 3);
 });
 
 inCity('the city-only drive never plans the Autobahn', () => {
