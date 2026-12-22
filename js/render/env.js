@@ -1167,7 +1167,6 @@ function envDetail() {
     weave.anisotropy = an;
     const grain = {
       Liner: [weave, 150, 0.3],
-      Pillar: [weave, 150, 0.3],
       SeatFabric: [weave, 70, 0.85],
       Sleeve: [weave, 12, 0.6],
       WheelLeather: [leat, 12, 0.7],
