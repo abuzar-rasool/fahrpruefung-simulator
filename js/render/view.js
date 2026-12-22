@@ -3,7 +3,15 @@ import { surfaceSharpness, surfacesReady } from './surfaces.js';
 import { makeLaneGuide, makeReverseGuide } from './lane-guide.js';
 import { mirrorStrip } from './mirror-strip.js';
 import { turnGazeStep } from './turn-gaze.js';
-import { detectGraphicsTier, frameBudget, qualityPressure, warmStandIns, trafficVisibility } from './visibility.js';
+import {
+  adapterName,
+  detectGraphicsTier,
+  frameBudget,
+  mirrorTurn,
+  qualityPressure,
+  warmStandIns,
+  trafficVisibility,
+} from './visibility.js';
 import * as THREE from 'three';
 import { loadCrowd, warmCrowd } from './crowd.js';
 import { CLEAR_DAY, illuminanceToScene, skyOutput } from './light.js';
@@ -52,8 +60,9 @@ let reverseGuide;
 let native = false;
 let lowEnd = false;
 function gpuName(r) {
+  if (r?.isWebGPURenderer) return r.adapterName || '';
   try {
-    const gl = r && !r.isWebGPURenderer && r.getContext ? r.getContext() : null;
+    const gl = r && r.getContext ? r.getContext() : null;
     const ext = gl && gl.getExtension('WEBGL_debug_renderer_info');
     return ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '') : '';
   } catch (e) {
@@ -69,6 +78,14 @@ function pickTier(rendererName = '') {
     rendererName,
   });
 }
+async function webgpuName() {
+  try {
+    const adapter = await Reflect.get(navigator, 'gpu').requestAdapter({ powerPreference: 'high-performance' });
+    return adapterName(adapter?.info);
+  } catch (e) {
+    return '';
+  }
+}
 async function createRenderer() {
   const canvas = $('view');
   const query = new URLSearchParams(location.search);
@@ -77,7 +94,8 @@ async function createRenderer() {
     const target = canvas.cloneNode(false);
     let gpu;
     try {
-      const [{ WebGPURenderer }, env, trees, surfaces, cockpitNodes, tone] = await Promise.all([
+      const [chip, { WebGPURenderer }, env, trees, surfaces, cockpitNodes, tone] = await Promise.all([
+        webgpuName(),
         import('three/webgpu'),
         import('./gpu-env.js'),
         import('./gpu-trees.js'),
@@ -87,12 +105,13 @@ async function createRenderer() {
       ]);
       gpu = new WebGPURenderer({
         canvas: target,
-        antialias: !preLow && query.get('aa') !== '0',
+        antialias: pickTier(chip) !== 'low' && query.get('aa') !== '0',
         alpha: false,
         powerPreference: 'high-performance',
       });
       await gpu.init();
       if (!gpu.backend.isWebGPUBackend) throw new Error('No WebGPU device');
+      gpu.adapterName = chip;
       gpu.gpuEnv = env;
       gpu.gpuTone = tone.streetTone;
       gpu.gpuSurfaces = { ...surfaces };
@@ -648,14 +667,11 @@ export function render(street = false) {
   const checking = P.lookKey === 'mirror' && SIM.state === 'drive';
   const opening = cockpit.strip.show(checking);
   const active = checking ? cockpit.mirrors : cockpit.mirrors.filter((m) => mirrorFrustum.intersectsSphere(m.bounds));
-  const refresh = active[SIM.frame % active.length];
-  const halfMir = lowEnd || pressureLevel >= 1;
+  const refresh = active[mirrorTurn(SIM.frame, active.length, lowEnd || pressureLevel >= 1)];
   for (const [i, m] of cockpit.mirrors.entries()) {
     const visible = active.includes(m);
     const looking = P.lookAt === m.key || P.lookTgt === m.key;
-    const due = MAP.info?.city
-      ? refresh === m && (!halfMir || (SIM.frame & 1) === 0)
-      : i === 0 || i === 1 + (SIM.frame & 1);
+    const due = MAP.info?.city ? refresh === m : i === 0 || i === 1 + (SIM.frame & 1);
     if (visible && (opening || !m.inView || looking || due)) {
       renderer.setRenderTarget(m.rt);
       if (MAP.info?.city && STREAM.on && VR.tr)

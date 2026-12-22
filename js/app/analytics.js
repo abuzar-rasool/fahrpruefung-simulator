@@ -286,6 +286,7 @@ function inputDevice() {
 }
 
 function gpuName() {
+  if (renderer?.isWebGPURenderer) return renderer.adapterName || 'unknown';
   try {
     const gl = renderer && renderer.getContext();
     const ext = gl && gl.getExtension('WEBGL_debug_renderer_info');

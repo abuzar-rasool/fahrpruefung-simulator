@@ -2040,7 +2040,6 @@ function vehInitBox(scene) {
   VR.col = new THREE.Color(0xffffff);
   for (const m of VR.list) {
     m.frustumCulled = false;
-    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     m.castShadow = m !== VR.lamp;
     scene.add(m);
     if (m !== VR.glass && m !== VR.wheel) for (let i = 0; i < m.count; i++) m.setColorAt(i, VR.col);
@@ -2222,7 +2221,6 @@ export function vehInit(scene, patch = null, studio = false, gpu = null) {
     m.frustumCulled = k.startsWith('fleet_');
     m.name = k;
     m.count = 0;
-    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     m.castShadow = !!sh;
     m.receiveShadow = !!sh;
     if (paint) {
@@ -2370,7 +2368,7 @@ export function vehInit(scene, patch = null, studio = false, gpu = null) {
       : new THREE.BufferGeometry();
     const Attr = gpu ? THREE.InstancedBufferAttribute : THREE.BufferAttribute;
     for (const k of gpu ? ['glareAt', 'glareColor'] : ['position', 'color'])
-      geo.setAttribute(k, new Attr(new Float32Array(72), 3).setUsage(THREE.DynamicDrawUsage));
+      geo.setAttribute(k, new Attr(new Float32Array(72), 3));
     if (MAP.info?.city) {
       const contact = new THREE.MeshBasicMaterial({
         map: new THREE.CanvasTexture(c),
@@ -2404,7 +2402,6 @@ export function vehInit(scene, patch = null, studio = false, gpu = null) {
   }
   VR.lamp = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial(), VR.max * 16);
   VR.lamp.frustumCulled = false;
-  VR.lamp.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   scene.add(VR.lamp);
   for (let i = 0; i < VR.lamp.count; i++) VR.lamp.setColorAt(i, VR.col);
 }

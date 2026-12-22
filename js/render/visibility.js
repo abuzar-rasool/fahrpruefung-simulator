@@ -11,6 +11,11 @@ function range(name) {
   return 340;
 }
 
+export function mirrorTurn(frame, count, relaxed) {
+  if (!count || (relaxed && frame % 2)) return -1;
+  return (relaxed ? frame / 2 : frame) % count;
+}
+
 export function instanceSource(mesh) {
   const geo = mesh.geometry;
   if (!geo.boundingSphere) geo.computeBoundingSphere();
@@ -91,7 +96,15 @@ export function showProps(props, camera, eye) {
   for (const batch of props.batches) props.visible += selectInstances(batch, frustum, eye);
 }
 
-const LOW_GPU_RE = /swiftshader|llvmpipe|software|intel.*(hd|uhd)|mali-g5|adreno\s*[45]|adreno\s*61|mesa/i;
+const LOW_GPU_RE =
+  /swiftshader|llvmpipe|software|intel.*(hd|uhd|gen-?(7|8|9|11)\b)|mali-g5|adreno\s*[45]|adreno\s*61|mesa/i;
+
+export function adapterName(info) {
+  return ['vendor', 'architecture', 'device', 'description']
+    .map((key) => info?.[key])
+    .filter(Boolean)
+    .join(' ');
+}
 
 export function detectGraphicsTier({ opt = 'auto', cores = 8, memory = 8, rendererName = '' } = {}) {
   if (opt === 'low') return 'low';
