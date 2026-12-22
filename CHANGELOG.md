@@ -10,6 +10,8 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ### Improved
 - **Walkers that watch out.** They step around each other, bins, posts and parked cars, and they jump back towards the houses when a car comes onto the pavement.
 - **Less work for the graphics card.** People further away are drawn together in one go, and vehicle lamps no longer send their whole memory in every picture. Older Intel laptops are now recognised with WebGPU too and start with the lighter picture.
+- **An even picture on slow laptops.** The game now finds out whether the graphics card or the processor is too slow before it lowers anything. A slow graphics card gets a lower resolution. A slow processor keeps the sharp picture and draws mirrors, far parked cars and small street furniture less. If neither helps, the picture stays sharp and runs at an even 30 pictures per second instead of jumping between 30 and 60.
+- **The second drive starts smooth.** The browser remembers for a week which picture quality suits this device, and tries a better one after a calm minute.
 
 ### Fixed
 - **The left mirror stood still on slower computers.** With two mirrors in view only one of them was refreshed. Now every visible mirror takes its turn.
