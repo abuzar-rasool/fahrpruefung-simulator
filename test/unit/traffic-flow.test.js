@@ -247,6 +247,22 @@ test('somebody on the zebra stops in front of a car that stands on it', () => {
   assert.ok(TR.peds.includes(p));
 });
 
+test('a child that runs onto the road does not run through a car', () => {
+  emptyStreets('frankfurt', 2);
+  const e = zebraOf();
+  learnerAt(e, e.zebra - 24);
+  const p = spawnChild(P);
+  playerReset(p.path.cx, p.path.cz, P.h, 0);
+  TR.pedT = 1e9;
+  let closest = 9;
+  for (let i = 0; i < 60 * 6; i++) {
+    trafficStep(DT);
+    TR.veh = [];
+    closest = Math.min(closest, boxGap(P, p.x, p.z));
+  }
+  assert.ok(closest > 0 && closest < 1.5, `${closest} m`);
+});
+
 test('no pedestrians are sent across between cars that already wait at the lights', () => {
   emptyStreets('frankfurt', 2);
   const turnPeds = SITUATIONS.find((s) => s.id === 'turnPeds');

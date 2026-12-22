@@ -2060,7 +2060,7 @@ function vehicleInWay(p) {
 }
 function childStep(p) {
   const wait = p.delay || 0.3;
-  p.v = p.t < wait ? 0 : 3.2;
+  p.v = p.t < wait || vehicleInWay(p) ? 0 : 3.2;
   p.onRoad = p.t >= wait - 0.2;
   const { e, cx, cz, s } = p.path;
   if ((p.x - cx) * p.dirX + (p.z - cz) * p.dirZ >= walkOffAt(e)) walkOff(p, e, s);
