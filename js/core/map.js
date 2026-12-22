@@ -659,7 +659,7 @@ function easeBends(pts, minR) {
   return out;
 }
 const splitFlows = (a, b) => a.in === b.out && !a.in.oneway && a.out.oneway && b.in.oneway && a.out !== b.in;
-const STOP_BACK = { most: 8, exit: 8, forExit: 4 };
+const STOP_BACK = { gap: 2.1, most: 8, exit: 8, forExit: 4 };
 const NEEDLE = { reach: 1.5, metres: 45, reaches: [0.4, 0.55, 0.7, 0.85, 1, 1.2] };
 const CROSSES = { side: 0.5, ends: 0.3 };
 function pathsCross(a, b) {
@@ -1575,6 +1575,21 @@ export function buildPieceMap(seed) {
   return M;
 }
 const CORE_MIN = 6;
+const CROSSING = { step: 0.5, hair: 0.01 };
+function firstTogether(path, along, lim, from, way) {
+  const { step, hair } = CROSSING;
+  for (let k = from; k >= 0 && k * step <= along.len;) {
+    const p = along.at(k * step);
+    const { dist } = path.project(p.x, p.z);
+    if (dist < lim) return k * step;
+    k += way * Math.max(1, Math.ceil((dist - lim - hair) / step));
+  }
+  return -1;
+}
+function metresTogether(path, along, lim) {
+  const first = firstTogether(path, along, lim, 0, 1);
+  return first < 0 ? null : [first, firstTogether(path, along, lim, Math.floor(along.len / CROSSING.step), -1)];
+}
 function fitShortTrims(M) {
   for (const e of M.edgeList) {
     const sum = e.trimA + e.trimB;
@@ -1809,16 +1824,8 @@ function buildGraph() {
         if (a.in === b.in && a.bike === b.bike) continue;
         if (n.real && apartFlows(a, b)) continue;
         const lim = a.bike || b.bike ? 1.7 : sharpTurn(a) || sharpTurn(b) ? 3.2 : 2.3;
-        let s0 = -1;
-        let s1 = -1;
-        for (let s = 0; s <= b.poly.len; s += 0.5) {
-          const p = b.poly.at(s);
-          if (a.poly.project(p.x, p.z).dist < lim) {
-            if (s0 < 0) s0 = s;
-            s1 = s;
-          }
-        }
-        if (s0 >= 0) n.cr[a.id + '|' + b.id] = [s0, s1];
+        const together = metresTogether(a.poly, b.poly, lim);
+        if (together) n.cr[a.id + '|' + b.id] = together;
       }
     if (M.info.city && n.type !== 'pass' && n.type !== 'roundabout')
       for (const c of n.conns) if (!c.bike) c.back = stopBack(n, c);
@@ -1941,13 +1948,12 @@ function buildGraph() {
         take(o.out.lane[o.outIdx], STOP_BACK.exit, exits);
       }
     const clear = (d, pts) => {
-      let best = Infinity;
       for (const k of [0.5, 2.2, 3.9]) {
         const x = q.x - q.dx * (1.8 + d + k);
         const z = q.z - q.dz * (1.8 + d + k);
-        for (const p of pts) best = Math.min(best, hyp(p.x - x, p.z - z));
+        for (const p of pts) if (hyp(p.x - x, p.z - z) < STOP_BACK.gap) return false;
       }
-      return best >= 2.1;
+      return true;
     };
     for (let d = 0; d <= STOP_BACK.forExit; d += 0.5) if (clear(d, paths) && clear(d, exits)) return d;
     for (let d = 0; d < STOP_BACK.most; d += 0.5) if (clear(d, paths)) return d;
