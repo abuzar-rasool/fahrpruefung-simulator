@@ -20,7 +20,7 @@ const LANE_CHANGE = { before: 60, speed: 12 };
 const RING = { exits: 3, edges: 9 };
 const SPREAD = 140;
 const MOST = 24;
-const PACE = 7;
+const PACE = { town: 7, country: 14 };
 const WAITS = 15;
 const TASK_S = { gb: 25, turn: 60, rev: 60, park: 60 };
 const AB = { rampRun: 440, mainRun: 1170, merged: 250, left: 90, rampSpeed: 60 / 3.6, speed: 105 / 3.6, mean: 27 };
@@ -504,8 +504,11 @@ const FINDERS = {
   basics: basicTasks,
 };
 
-const seconds = (place) =>
-  Math.round(place.ab ? 15 + place.metres / AB.mean : place.task ? TASK_S[place.task] : WAITS + place.metres / PACE);
+function seconds(place, topic) {
+  if (place.ab) return Math.round(15 + place.metres / AB.mean);
+  if (place.task) return TASK_S[place.task];
+  return Math.round(WAITS + place.metres / (PACE[topic] || PACE.town));
+}
 
 function spread(places, centre) {
   const worth = ({ quiet, x, z }) => Math.min(quiet, 250) - hyp(x - centre.x, z - centre.z) * 0.04;
@@ -529,7 +532,7 @@ function findPlaces(M, topic, centre) {
     ...place,
     topic,
     id: [topic, place.kind, place.spot.ab || '', place.spot.edgeId || '', place.finish.edge].join(':'),
-    secs: seconds(place),
+    secs: seconds(place, topic),
   }));
 }
 
