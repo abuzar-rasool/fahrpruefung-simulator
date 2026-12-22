@@ -51,15 +51,28 @@ export function clampMoodOpt(opt) {
   return opt;
 }
 
-export function conditionFor(key) {
+export function conditionFor(key, typical = null) {
   const set = SIM.opt[key];
   const list = CHOICES[key];
-  return list.some(([v]) => v === set) ? set : pick(RANDOM_ONLY[key] || list);
+  return list.some(([v]) => v === set) ? set : typical || pick(RANDOM_ONLY[key] || list);
 }
 
-export function rollConditions(keys = Object.keys(CHOICES)) {
-  for (const k of keys) SIM.cond[k] = conditionFor(k);
+export function rollConditions(keys = Object.keys(CHOICES), typical = {}) {
+  for (const k of keys) SIM.cond[k] = conditionFor(k, typical[k]);
   return SIM.cond;
+}
+
+const LOW_SUN = { until: 9, from: 18 };
+const CLEAR_HOURS = 10;
+
+export function typicalTime(scene) {
+  if (!scene) return null;
+  const { count, from, to, dusk, dark } = scene;
+  if (count >= 4 && (dusk + dark) * 2 > count) return 'abend';
+  if (from < 0) return count && !(dusk + dark) ? 'tag' : null;
+  if (to - from > CLEAR_HOURS) return null;
+  const middle = (from + to) / 2;
+  return middle < LOW_SUN.until || middle >= LOW_SUN.from ? 'abend' : 'tag';
 }
 
 export function conditionsDefaultOnce(saved) {

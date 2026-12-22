@@ -66,6 +66,7 @@ export function playerReset(x, z, h, v) {
     laneLocked: false,
     waitT: 0,
     heldAt: -99,
+    level: 0,
     jx: null,
     leftJx: null,
     lastEdge: null,

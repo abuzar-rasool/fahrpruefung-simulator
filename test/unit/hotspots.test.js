@@ -28,6 +28,13 @@ function openCity(id) {
   useFacts(readFacts(read(id, 'facts.json'), graph));
 }
 
+const runUp = (spot) =>
+  spot.plan.reduce((sum, { node }, i) => {
+    const id = i ? spot.plan[i - 1].out : spot.edgeId;
+    const conn = MAP.nodes[node].connMap[id][0];
+    return sum + conn.in.lane[conn.inIdx].len;
+  }, -spot.s);
+
 for (const { id } of CITIES)
   test(`${id} offers three to five real junctions with room to prepare on the street that leads there`, () => {
     openCity(id);
@@ -38,9 +45,12 @@ for (const { id } of CITIES)
     for (const spot of spots) {
       const edge = MAP.edges[spot.edgeId];
       const node = MAP.nodes[spot.targetNode];
+      const last = MAP.edges[spot.scene.from];
       const streets = node.arms.map((arm) => arm.e.street);
-      assert.equal(spot.dir ? edge.na : edge.nb, node);
-      assert.ok(edge.lane[spot.dir].len - spot.s >= 60, `${spot.id} starts too close`);
+      assert.equal(spot.scene.node, node.id);
+      assert.ok(node.armOf[last.id], 'the last street leads to the junction');
+      assert.ok(runUp(spot) >= 55, `${spot.id} starts too close`);
+      assert.deepEqual(spot.plan.at(-1), { node: node.id, out: spot.scene.out });
       assert.ok(spot.de.split(' / ').includes(edge.street));
       assert.ok(spot.de.split(' / ').some((name) => name !== edge.street));
       assert.ok(streets.includes(edge.street));
@@ -120,7 +130,10 @@ test('a hint near a real junction', async (t) => {
     SIM.mode = 'free';
     SIM.lesson = { id: 'rvl' };
     assert.equal(hotspotHint(), null);
+    SIM.lesson = { id: 'junction-bleichstrasse', junction: true };
+    assert.ok(hotspotHint(), 'practising this very junction keeps the hint');
     SIM.lesson = null;
+    forgetHints();
     SIM.opt.hint = false;
     assert.equal(hotspotHint(), null);
     SIM.opt.hint = true;
@@ -169,7 +182,7 @@ test('without the facts the city offers its usual exercises and no hint', () => 
   assert.deepEqual(practiceJunctions(), []);
   assert.deepEqual(
     items().map((i) => i.id),
-    withFacts.map((i) => i.id).filter((id) => !id.startsWith('spot:junction-')),
+    withFacts.map((i) => i.id).filter((id) => !id.startsWith('lesson:junction-')),
   );
   assert.equal(hotspotHint(), null);
 });

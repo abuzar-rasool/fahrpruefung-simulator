@@ -922,6 +922,7 @@ export function mustWait(v, n, c, front, dt, room = true) {
       return true;
     }
     if (MAP.info.city && W.held === n && W.v < 0.3 && !W.isPlayer) return false;
+    if (W.runsRed && W.apNode === n && W.apDist < 45 && n.cr[c.id + '|' + W.apConn?.id]) return true;
     let apC = W.apNode === n ? W.apConn : null;
     if (apC && apC.in === c.in && apC !== c && besideGoesFirst(v, c, front, W, dt)) return true;
     if (apC && TR.hold && TR.hold.on && TR.hold.node === n && !W.isGhost && !W.isPlayer && apC.in !== TR.hold.free)
@@ -2129,6 +2130,8 @@ function pedStep(dt) {
         p.zebra = false;
         walkOff(p, e, e.zebra);
       }
+    } else if (p.act) {
+      p.act(p, dt);
     } else if (p.turnCross) {
       crossingPedStep(p, dt);
     } else if (p.hurry) {
@@ -2160,7 +2163,7 @@ function walkAroundStandingCar(p, allStill, dt) {
   p.v = 1.2;
   p.h = Math.atan2(a.dz * away, a.dx * away);
 }
-function crossingPedStep(p, dt) {
+export function crossingPedStep(p, dt) {
   const e = p.e;
   const dC = (p.x - p.cx) * -p.dirX + (p.z - p.cz) * -p.dirZ;
   if (p.t < p.delay) {
@@ -2180,7 +2183,7 @@ function crossingPedStep(p, dt) {
       const along = (p.cx - W.x) * Math.cos(W.h) + (p.cz - W.z) * Math.sin(W.h);
       return (
         (d < Math.max(6, e.hw + 1.5) && Math.abs(along) < (W.len || 4.5) / 2 + 1.5) ||
-        (W.v > 0.8 && along > 0 && d < W.v * 1.6 + 7)
+        (W.v > 0.8 && along > 0 && d < (p.trusts && W === TR.player ? W.v + 4 : W.v * 1.6 + 7))
       );
     };
     let blocked = 0;

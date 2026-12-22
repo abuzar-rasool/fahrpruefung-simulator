@@ -10,7 +10,7 @@ const laneFree = (e, idx, s, gap) =>
 const cross = (a, b) => a.d.x * b.d.z - a.d.z * b.d.x;
 const dot = (a, b) => a.d.x * b.d.x + a.d.z * b.d.z;
 export const fromRight = (arm, o) => cross(o, arm) > 0.5;
-const fromLeft = (arm, o) => cross(o, arm) < -0.5;
+export const fromLeft = (arm, o) => cross(o, arm) < -0.5;
 export const opposite = (arm, o) => dot(o, arm) < -0.7;
 export const otherArms = (n, arm) => n.arms.filter((o) => o !== arm && o.canIn && !o.e.noAI && o.e.kind !== 'ramp');
 export const connFrom = (n, o, turn) =>

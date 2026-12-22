@@ -82,7 +82,7 @@ export function startDrive(mode, practice = false, lesson = null) {
   driveEl.classList.toggle('real', !SIM.help);
   setRng(Math.random);
   const spot = lesson ? lessonSpotFor(lesson) : mode === 'free' ? SIM.freeSpot || null : null;
-  if (lesson && !lesson.again) SIM.freeSpot = spot;
+  if (lesson && !lesson.again) SIM.freeSpot = lesson.junction ? null : spot;
   startSimDrive(mode, practice, spot);
   if (lesson) lessonStart(lesson, EX.dist);
   speakStop();
@@ -100,7 +100,7 @@ export function startDrive(mode, practice = false, lesson = null) {
   audioInit();
   if (audio && audio.ctx.state === 'suspended') audio.ctx.resume();
   const opening = modeOf(mode);
-  if (lesson && !lesson.again) {
+  if (lesson && !lesson.again && !lesson.junction) {
     uiSfx('reveal');
   } else if (spot && spot.introDe) {
     showSpot(spot, opening.icon);

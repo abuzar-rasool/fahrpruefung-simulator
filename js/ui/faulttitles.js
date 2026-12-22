@@ -92,6 +92,7 @@ export const FAULT_TITLES = {
   revok: ['Gut rückwärts gefahren', 'Reversed well'],
   row: ['Vorfahrt missachtet', 'Ignored right of way'],
   rowH: ['Vorfahrt behindert', 'Made priority car brake'],
+  lookout: ['Querverkehr übersehen', 'Missed crossing traffic'],
   prioyield: ['Vorfahrt aufgegeben', 'Gave up priority'],
   rvlfast: ['Zu schnell an Kreuzung', 'Too fast at junction'],
   sh: ['Schulterblick vergessen', 'Missed shoulder check'],
@@ -199,6 +200,7 @@ const ICON_CODES = {
   priority: [
     'row',
     'rowH',
+    'lookout',
     'prioyield',
     'narrow',
     'narrowok',

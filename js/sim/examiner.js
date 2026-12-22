@@ -141,6 +141,7 @@ export function exInit(mode, P) {
     hazardCoolT: 0,
     lookHist: { shL: [], shR: [] },
     sit: null,
+    scene: false,
     sitBook: { count: 0, lastT: null, t: 0 },
     indOnAt: [null, null],
     prevSide: 0,
@@ -3615,7 +3616,7 @@ function scenarioEvents() {
   if (!e.bikeStreet) EX.bsEdge = null;
   const n = P.apNode;
   const st = EX.plan[0];
-  if (n && EX.trigNode !== n && P.apDist > 34 && P.apDist < 48 && P.v > 4 && !jamAt(n)) {
+  if (n && !EX.scene && EX.trigNode !== n && P.apDist > 34 && P.apDist < 48 && P.v > 4 && !jamAt(n)) {
     EX.trigNode = n;
     const arm = n.armOf[e.id];
     const path = st && st.node === n.id ? connFor(n, e, st.out) : guessConn(n, e, P.ind);

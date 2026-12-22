@@ -6,7 +6,17 @@ import { createHash } from 'node:crypto';
 import { CITIES } from '../js/data/cities.js';
 import { DRIVABLE } from './build_city.js';
 import { zipEntries } from './lod2_bulk.js';
-import { HOTSPOT_FIELDS, accidentHotspots, parseAccidents, pointGrid, streetsAt } from './city_accidents.js';
+import { JUNCTIONS } from '../js/data/hotspots.js';
+import { isTrainedJunction } from '../js/sim/spots.js';
+import {
+  HOTSPOT_FIELDS,
+  SCENE_FIELDS,
+  accidentHotspots,
+  junctionScenes,
+  parseAccidents,
+  pointGrid,
+  streetsAt,
+} from './city_accidents.js';
 import {
   CROSSING_FIELDS,
   CROSSING_KINDS,
@@ -173,6 +183,7 @@ export function factsOf(graph, { accidents, elements, timetable, counts, station
       used,
       ...table(HOTSPOT_FIELDS, spots),
     },
+    scenes: table(SCENE_FIELDS, junctionScenes(spots, JUNCTIONS[graph.id] || [], isTrainedJunction)),
     stops: { date: timetable.date, hours: DAY_HOURS, ...table(STOP_FIELDS, stops) },
     crossings: { kinds: CROSSING_KINDS, ...table(CROSSING_FIELDS, crossings(index, elements, to)) },
     places: { kinds: PLACE_KINDS, ...table(PLACE_FIELDS, placesByRoad(index, elements, to)) },
@@ -192,7 +203,7 @@ function describe({ facts, index, spots, stops }) {
   for (const spot of spots.filter((s) => s.nodes.length).slice(0, 14))
     console.log(
       '   ',
-      JSON.stringify({ ...spot, x: Math.round(spot.x), z: Math.round(spot.z) }),
+      JSON.stringify({ ...spot, list: undefined, x: Math.round(spot.x), z: Math.round(spot.z) }),
       streetsAt(index, spot).join(' / '),
     );
 }

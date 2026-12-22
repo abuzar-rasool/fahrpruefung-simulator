@@ -14,6 +14,7 @@ import { APP } from './actions.js';
 import { closeDialog, openDialog } from './dialog.js';
 import { $, $$, bi } from './dom.js';
 import { forgetHints, junctionYears, practiceJunctions } from './hotspots.js';
+import { factsLine } from './junction-practice.js';
 import { MODES } from './modes.js';
 import { keepSeedOnce, newTownGate, startPracticeDrive, townPending } from './seedui.js';
 import { NB } from './verdict.js';
@@ -61,8 +62,8 @@ function junctionGroup() {
   return {
     title: ['Echte Kreuzungen', 'Real junctions'],
     note: [
-      `Hier gab es ${from} bis ${to} Unfälle mit Verletzten.`,
-      `People were injured in accidents here between ${from} and ${to}.`,
+      `Hier gab es ${from} bis ${to} Unfälle mit Verletzten. Du übst die typische Situation, keinen bestimmten Unfall.`,
+      `People were injured in accidents here between ${from} and ${to}. You practise the typical situation, not one particular accident.`,
     ],
   };
 }
@@ -91,7 +92,14 @@ export function practiceItems({ spots, junctions = [], topicPlaces = {}, hasRout
     ...extra,
     ...lessons.filter((l) => l.last),
   ];
-  const real = junctions.map((s) => ({ id: 'spot:' + s.id, name: [s.de, s.en], note: [s.tipDe, s.tipEn], spot: s }));
+  const real = junctions.map((s) => ({
+    id: 'lesson:' + s.id,
+    lessonId: s.id,
+    name: [s.de, s.en],
+    note: factsLine(s.facts, s.scene.hint),
+    status: STATUS[skillStatus(progress, s.id)] || null,
+    spot: s,
+  }));
   return [
     ...grouped(topics, TOPIC_GROUP),
     ...(topics.length ? grouped(single, SINGLE_GROUP) : single),

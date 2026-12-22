@@ -177,6 +177,7 @@ export const FAULT_TO_LESSON = {
   rvlfast: 'rvl',
   yieldfast: 'rvl',
   stop: 'rvl',
+  lookout: 'lights',
   red: 'lights',
   yellow: 'lights',
   stopline: 'lights',

@@ -27,6 +27,21 @@ export const HOTSPOT_FIELDS = [
   's',
   'nodes',
 ];
+export const SCENE_FIELDS = [
+  'spot',
+  'count',
+  'bike',
+  'foot',
+  'motorbike',
+  'lorry',
+  'from',
+  'to',
+  'workdays',
+  'winter',
+  'dusk',
+  'dark',
+  'wet',
+];
 
 const decimal = (text) => Number(String(text).replace(',', '.'));
 
@@ -40,7 +55,13 @@ export function parseAccidents(text, box) {
     year: column('ujahr'),
     harm: column('ukategorie'),
     type: column('utyp1'),
+    kind: column('uart'),
+    hour: column('ustunde'),
+    weekday: column('uwochentag'),
+    month: column('umonat'),
     light: column('ulichtverh'),
+    motorbike: column('istkrad'),
+    lorry: column('istgkfz'),
     bike: column('istrad'),
     car: column('istpkw'),
     foot: column('istfuss'),
@@ -61,11 +82,18 @@ export function parseAccidents(text, box) {
       year: +cells[at.year],
       severe: +cells[at.harm] <= 2,
       type: +cells[at.type],
+      kind: +cells[at.kind],
+      hour: +cells[at.hour],
+      weekday: +cells[at.weekday],
+      month: +cells[at.month],
+      dusk: +cells[at.light] === 1,
       dark: +cells[at.light] === 2,
       wet: +cells[at.road] >= 1,
       bike: cells[at.bike] === '1',
       car: cells[at.car] === '1',
       foot: cells[at.foot] === '1',
+      motorbike: cells[at.motorbike] === '1',
+      lorry: cells[at.lorry] === '1',
     });
   }
   return out;
@@ -138,6 +166,60 @@ export function pattern(list) {
   };
 }
 
+const LIKE = {
+  crossingBike: (a) => a.type === 3 && a.bike,
+  crossingLight: (a) => a.type === 3,
+  crossing: (a) => a.type === 3,
+  turningBike: (a) => a.type === 2 && a.bike,
+  turningFoot: (a) => a.type === 2 && a.foot,
+  turning: (a) => a.type === 2,
+  following: (a) => a.type === 6,
+  pedestrian: (a) => a.foot,
+};
+const ENOUGH_FOR_HOURS = 4;
+const SUNDAY = 1;
+const SATURDAY = 7;
+
+export function typicalHours(hours) {
+  if (hours.length < ENOUGH_FOR_HOURS) return { from: -1, to: -1 };
+  const wanted = Math.ceil((hours.length * 2) / 3);
+  const sorted = [...hours].sort((p, q) => p - q);
+  let best = null;
+  for (let i = 0; i + wanted <= sorted.length; i++) {
+    const from = sorted[i];
+    const to = sorted[i + wanted - 1] + 1;
+    const inside = sorted.filter((h) => h >= from && h < to).length;
+    if (!best || to - from < best.to - best.from || (to - from === best.to - best.from && inside > best.inside))
+      best = { from, to, inside };
+  }
+  return { from: best.from, to: best.to };
+}
+
+export function sceneOf(list, hint) {
+  const same = list.filter(LIKE[hint]);
+  const number = (test) => same.filter(test).length;
+  return {
+    count: same.length,
+    bike: number((a) => a.bike),
+    foot: number((a) => a.foot),
+    motorbike: number((a) => a.motorbike),
+    lorry: number((a) => a.lorry),
+    ...typicalHours(same.map((a) => a.hour)),
+    workdays: number((a) => a.weekday > SUNDAY && a.weekday < SATURDAY),
+    winter: number((a) => a.month >= 10 || a.month <= 3),
+    dusk: number((a) => a.dusk),
+    dark: number((a) => a.dark),
+    wet: number((a) => a.wet),
+  };
+}
+
+export function junctionScenes(spots, trained, isTrained) {
+  return trained.flatMap((junction) => {
+    const spot = spots.findIndex((s) => isTrained({ kind: 'accidents', ...s }, junction));
+    return spot < 0 ? [] : [{ spot, ...sceneOf(spots[spot].list, junction.hint) }];
+  });
+}
+
 const mean = (list, key) => list.reduce((sum, p) => sum + p[key], 0) / list.length;
 
 function stretches(list) {
@@ -175,13 +257,13 @@ export function accidentHotspots(index, accidents) {
   for (const [nodes, list] of atJunction) {
     if (list.length < HOTSPOT_MIN) continue;
     const at = nodes.map((n) => ({ x: index.graph.nodes[n][0], z: index.graph.nodes[n][1] }));
-    spots.push({ x: mean(at, 'x'), z: mean(at, 'z'), ...pattern(list), edge: -1, s: 0, nodes });
+    spots.push({ x: mean(at, 'x'), z: mean(at, 'z'), ...pattern(list), edge: -1, s: 0, nodes, list });
   }
   for (const [edge, list] of onEdge)
     for (const run of stretches(list)) {
       const s = run.reduce((sum, p) => sum + p.hit.s, 0) / run.length;
       const { x, z } = edge.poly.at(s);
-      spots.push({ x, z, ...pattern(run), edge: edge.i, s, nodes: [] });
+      spots.push({ x, z, ...pattern(run), edge: edge.i, s, nodes: [], list: run });
     }
   spots.sort((p, q) => q.count - p.count || q.severe - p.severe || p.x - q.x || p.z - q.z);
   return { spots, used };

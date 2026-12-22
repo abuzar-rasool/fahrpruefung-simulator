@@ -1,5 +1,6 @@
 import { TOPIC_BY_ID } from '../data/topics.js';
 import { faultTitle } from './faulttitles.js';
+import { junctionVerdict } from './junction-practice.js';
 
 export const NB = '\u00a0';
 export const SHORT_DRIVE_M = 300;
@@ -246,9 +247,11 @@ export function driveVerdict({
   incomplete = false,
   fatal = null,
   repeated = false,
+  scene = null,
 }) {
   if (kind === 'again') return againVerdict(lesson, completed && !fatal, repeated);
   if (kind === 'exam') return examVerdict(summary, incomplete, fatal);
+  if (kind === 'junction') return junctionVerdict(scene, summary);
   if (kind === 'lesson') return lessonVerdict(summary, lesson, completed);
   return freeVerdict(summary);
 }
