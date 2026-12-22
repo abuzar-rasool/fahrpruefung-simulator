@@ -17,9 +17,7 @@ import {
   adapterName,
   detectGraphicsTier,
   fixedFrustum,
-  frameBudget,
   instanceSource,
-  qualityPressure,
   showProps,
   staticInstanceCells,
   trafficVisibility,
@@ -145,68 +143,6 @@ test('city prop batches recover original transforms and colours after looking ba
   assert.equal(mesh.count, 3);
   assert.equal(mesh.instanceColor.array[0], 0);
 });
-test('resolution changes only under sustained frame pressure and recovers gradually', () => {
-  const update = frameBudget();
-  let ratio = 2;
-  let t = 10;
-  const run = (n, dt) => {
-    for (let i = 0; i < n; i++) ratio = update((t += dt), ratio, 2);
-  };
-  run(150, 16);
-  run(1, 6000);
-  assert.equal(ratio, 2);
-  run(110, 25);
-  assert.equal(ratio, 1.8);
-  run(660, 16);
-  assert.ok(ratio > 1.8 && ratio <= 2);
-});
-
-test('a lower resolution that does not make frames faster is taken back, so a busy scene never stays blurred', () => {
-  const update = frameBudget();
-  let ratio = 1.5;
-  let t = 10;
-  let lowered = 0;
-  let sharp = 0;
-  const frames = 2400;
-  for (let i = 0; i < frames; i++) {
-    const next = update((t += 28), ratio, 1.5, 0.75);
-    if (ratio === 1.5 && next < ratio) lowered++;
-    ratio = next;
-    if (ratio === 1.5) sharp++;
-  }
-  assert.ok(lowered >= 1 && lowered <= 3, 'it tries again only now and then, tried ' + lowered);
-  assert.ok(sharp / frames > 0.85);
-});
-
-test('on a 60 Hz screen the resolution goes on down until the picture is smooth, even if the first step changes nothing', () => {
-  const update = frameBudget();
-  let ratio = 1;
-  let t = 10;
-  let smooth = 0;
-  for (let i = 0; i < 1800; i++) {
-    const work = 5 + 20 * ratio * ratio;
-    const shown = work <= 16.6 ? 16.7 : 33.3;
-    if (shown < 17) smooth++;
-    ratio = update((t += shown), ratio, 1, 0.65);
-  }
-  assert.ok(ratio <= 0.75, `resolution ${ratio}`);
-  assert.ok(smooth > 1300, `${smooth} of 1800 frames at 60 fps`);
-});
-
-test('a computer at its limit settles on one resolution instead of changing it again and again', () => {
-  const update = frameBudget();
-  let ratio = 1;
-  let t = 10;
-  const changes = [];
-  while (t < 300000) {
-    const next = update((t += ratio <= 0.81 ? 16.7 : 33.3), ratio, 1, 0.65);
-    if (next !== ratio) changes.push(t);
-    ratio = next;
-  }
-  assert.ok(changes.length <= 24, `${changes.length} changes in 5 minutes`);
-  assert.ok(changes.filter((at) => at > 150000).length <= 8);
-});
-
 test('warming up draws an invisible stand-in for each kind of mesh and never touches the real ones', () => {
   const scene = new Group();
   const material = new MeshBasicMaterial();
@@ -239,14 +175,6 @@ test('warming up draws an invisible stand-in for each kind of mesh and never tou
   );
 });
 
-test('a pause during a resolution trial gives the sharp picture back', () => {
-  const update = frameBudget();
-  let ratio = 1;
-  let t = 10;
-  while (ratio === 1) ratio = update((t += 30), ratio, 1);
-  assert.equal(update(t + 5000, ratio, 1), 1);
-});
-
 test('traffic beyond the shadow area is visible in the windscreen and all mirrors', () => {
   const camera = new PerspectiveCamera(65, 1, 0.1, 300);
   const mirror = camera.clone();
@@ -263,15 +191,35 @@ test('traffic beyond the shadow area is visible in the windscreen and all mirror
   assert.ok(!traffic(camera)(behind, 0, 10000));
 });
 
-test('startup and loading stalls do not lower resolution on an otherwise smooth drive', () => {
-  const update = frameBudget();
-  let ratio = 2;
-  let t = 1;
-  for (let i = 0; i < 4; i++) {
-    ratio = update((t += 800), ratio, 2);
-    for (let j = 0; j < 39; j++) ratio = update((t += 16), ratio, 2);
-  }
-  assert.equal(ratio, 2);
+test('a slow processor drops far parked cars first, moving traffic and barriers stay visible much further', () => {
+  const camera = new PerspectiveCamera(65, 1, 0.1, 900);
+  const visible = trafficVisibility()(camera, null, { moving: 320, parked: 150 });
+  const car = (z, more) => [{ type: 'car', x: 0, z: -z, len: 4.3, ...more }, 0, z * z];
+  assert.ok(visible(...car(149, { parked: true })));
+  assert.ok(!visible(...car(151, { parked: true })));
+  assert.ok(visible(...car(300)));
+  assert.ok(visible(...car(300, { type: 'barrier', parked: true })));
+  assert.ok(!visible(...car(330)));
+});
+
+test('a shorter prop range drops small props at once and leaves large ones alone', () => {
+  const cam = new PerspectiveCamera(65, 1, 0.1, 900);
+  const row = (name) => {
+    const mesh = new InstancedMesh(new BoxGeometry(), new MeshBasicMaterial(), 2);
+    mesh.name = name;
+    [40, 80].forEach((z, i) => {
+      mesh.setMatrixAt(i, new Matrix4().makeTranslation(0, 0, -z));
+      mesh.setColorAt(i, new Color(1, 1, 1));
+    });
+    return mesh;
+  };
+  const [bench, lamp] = [row('prop_bench'), row('prop_lamp_led')];
+  const props = { batches: [bench, lamp].map(instanceSource) };
+  showProps(props, cam, cam.position);
+  assert.deepEqual([bench.count, lamp.count], [2, 2]);
+  props.reach = 0.6;
+  showProps(props, cam, cam.position);
+  assert.deepEqual([bench.count, lamp.count], [1, 2]);
 });
 
 test('a mirror showing the first instances only can draw without uploading buffers', () => {
@@ -286,7 +234,7 @@ test('a mirror showing the first instances only can draw without uploading buffe
   assert.deepEqual(versions(), before);
 });
 
-test('low-end device detection and dynamic quality pressure adapt cleanly for weaker GPUs', () => {
+test('weak computers are recognised from cores, memory and the name of the graphics chip', () => {
   assert.equal(detectGraphicsTier({ opt: 'auto', cores: 4, memory: 8 }), 'low');
   assert.equal(detectGraphicsTier({ opt: 'auto', cores: 8, memory: 4 }), 'low');
   assert.equal(
@@ -311,20 +259,6 @@ test('low-end device detection and dynamic quality pressure adapt cleanly for we
     );
   assert.equal(detectGraphicsTier({ opt: 'low', cores: 16, memory: 32, rendererName: 'Apple M3' }), 'low');
   assert.equal(detectGraphicsTier({ opt: 'high', cores: 2, memory: 2 }), 'standard');
-
-  const budget = frameBudget();
-  let ratio = 1;
-  let t = 10;
-  for (let i = 0; i < 480; i++) ratio = budget((t += 8 + 30 * ratio * ratio), ratio, 1, 0.65);
-  assert.equal(ratio, 0.65);
-
-  const press = qualityPressure();
-  let lv = 0;
-  t = 10;
-  for (let i = 0; i < 240; i++) lv = press((t += 30));
-  assert.equal(lv, 2);
-  for (let i = 0; i < 1300; i++) lv = press((t += 15));
-  assert.equal(lv, 0);
 });
 
 test('every mirror in view keeps refreshing, also when the laptop is slow', async () => {

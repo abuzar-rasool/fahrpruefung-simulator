@@ -19,6 +19,8 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - Stop fully at the line. The examiner checks the light when your front bumper reaches it, allows you to wait for a blocked exit and checks mirrors and shoulders when you start turning. Signal after entering a roundabout even for the first exit.
 - The examiner now checks whether you actually passed another vehicle, made room for an emergency vehicle or had space to accelerate. It also checks walking pace near buses with hazards, cyclist clearance, narrow sections and slow pavement crossings.
 - The emergency stop command waits for a clear road and a speed close to 30 km/h.
+- **An even picture on slow laptops.** The game now finds out whether the graphics card or the processor is too slow before it lowers anything. A slow graphics card gets a lower resolution. A slow processor keeps the sharp picture and draws mirrors, far parked cars and small street furniture less. If neither helps, the picture stays sharp and runs at an even 30 pictures per second instead of jumping between 30 and 60.
+- **The second drive starts smooth.** The browser remembers for a week which picture quality suits this device, and tries a better one after a calm minute.
 
 ### Fixed
 - The direction card no longer covers a traffic light when you stop at the line or look to the side.
