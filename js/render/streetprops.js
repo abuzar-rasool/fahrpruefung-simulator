@@ -308,11 +308,16 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
         const p = { x: x + Math.cos(turn) * away, z: z + Math.sin(turn) * away };
         if (free(p)) return p;
       }
-    return { x, z };
+    return null;
+  }
+  function besideOwnRoad(q) {
+    const e = M.edges[q.edge];
+    const side = Math.sign(e.poly.project(q.x, q.z).d);
+    return nearestClear(q, e, side) || nearestClear(q, e, 0, 12) || q;
   }
   function placeSigns() {
     for (const q of closureSigns(M)) {
-      const at = besideRoad(q);
+      const at = besideRoad(q) || besideOwnRoad(q);
       addSign(q.type, at.x, at.z, q.h, q.size, q.height, q.noPole);
     }
     const NR = mulberry32(M.seed * 13 + 5);
@@ -399,7 +404,7 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
           if (e.kind === 'land' && !e.cond && NR() < 0.5) E(NR() < 0.5 ? ['wild'] : ['bumps', 'zz:Straßenschäden'], 40);
           if (e.bikeStreet || bs) E(['fstr', 'zz:Kfz frei']);
           if (e.dead) E(['sack'], 3);
-          if (n.type === 'prio' && n.prio.includes(e.id) && !e.town) E('prio', 12);
+          if (n.type === 'prio' && n.prio.includes(e.id) && !e.town && !e.ring) E('prio', 12);
           if (e.bike) E('bike', 18);
           if (!e.town && e.kind !== 'ramp' && others.some((o) => o.e.town))
             edgeSign(e, a.outIdx, 4, false, 'ortE', 0.95, 1.9, 0.4);
@@ -446,11 +451,12 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
           };
           const real = !!(n.signed && e.realAt && e.realAt.includes(n.id));
           const side = n.type === 'prio' && !n.quiet && !n.prio.includes(e.id) && !real;
+          const intoRing = !e.ring && n.prio.length === 2 && n.prio.every((id) => M.edges[id].ring);
           if (n.stop.includes(e.id) && !real) A(n.bend ? ['stop', zz()] : ['stop'], 1.2);
-          else if (side) A(n.bend ? ['yield', zz()] : ['yield'], 1.2);
+          else if (side) A(intoRing ? ['yield', 'round'] : n.bend ? ['yield', zz()] : ['yield'], 1.2);
           else if (n.type === 'roundabout') A(['yield', 'round'], 1.2);
           else if (n.type === 'light') A([n.groups[0].includes(e.id) ? 'prio' : 'yield'], 3.4);
-          if (n.type === 'prio' && !n.quiet && n.prio.includes(e.id) && e.town && !real)
+          if (n.type === 'prio' && !n.quiet && n.prio.includes(e.id) && e.town && !real && !e.ring)
             A(n.bend ? ['prio', zz()] : [e.kind === 'main' ? 'prio' : 'vorfahrt'], 16);
           if (n.gp === e.id) edgeSign(e, a.inIdx, 0.4, true, 'gp', 0.45, 2.2, 0.35);
           if (n.type === 'light' && e.kind === 'land') A(['signals'], 140);
