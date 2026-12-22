@@ -8,9 +8,8 @@ test(
   'the main canvas renders the city and rainy cockpit with native WebGPU on capable devices',
   { timeout: 180000 },
   async (t) => {
+    if (!(await game.hasWebGPU())) return t.skip('No WebGPU adapter on this device');
     const g = await game(route);
-    const available = await g.page.evaluate(async () => !!(await navigator.gpu?.requestAdapter()));
-    if (!available) return t.skip('No WebGPU adapter on this device');
     await g.page.evaluate(() => startDrive('free'));
     await g.page.waitForFunction(() => window.SIM?.state === 'drive' && SIM.frame > 3);
     const state = await g.page.evaluate(() => {
