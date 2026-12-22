@@ -2,7 +2,7 @@
 
 Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the last release go under *Unreleased*.
 
-## Unreleased
+## 2.1.0 (2026-12-22)
 
 ### Added
 - **Free roam.** The practice list now starts with *Free roam*: pick a street on the city map, choose which way you want to go and drive wherever you like. You can zoom and move the map, street names and one-way streets are shown, and the text below says where you are heading. Nobody gives you directions, but mistakes are pointed out as in every practice drive.
