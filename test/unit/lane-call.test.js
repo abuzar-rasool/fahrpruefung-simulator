@@ -241,3 +241,35 @@ test('time for a lane change starts only after a junction that must be crossed i
   assert.equal(countRushed(MAP, MAP.edges.q468, route), 0);
   turns[dir] = arrows;
 });
+
+test('a call that leaves no time to listen and signal costs no indicator fault', () => {
+  useTown('offenbach');
+  const c = wayTo('q3397', 'Q1692', 'q2405');
+  const faults = (secondsAgo, signalled) => {
+    putCar(c.in, c.inIdx, 2, 8);
+    EX.t = 100;
+    if (signalled) Object.assign(EX, { indSince: 100 - signalled, lastInd: -1 });
+    EX.turnExitT = 60;
+    EX.plan = [{ node: 'Q1692', out: 'q2405', said: true, said2: true, calledAt: 100 - secondsAgo }];
+    crossJunction(c, { ind: signalled ? -1 : 0 });
+    return EX.faults.filter((f) => /^ind/.test(f.code)).map((f) => f.code + f.sev);
+  };
+  assert.deepEqual(faults(4, 0), [], 'the sentence alone takes three seconds');
+  assert.deepEqual(faults(6.8, 1), []);
+  assert.deepEqual(faults(12, 1), ['ind1']);
+  assert.deepEqual(faults(12, 0), ['ind2']);
+});
+
+test('signalling for the lane the examiner asked for is not misleading at the junction before it', () => {
+  useTown('frankfurt-kalbach');
+  const c = MAP.nodes.Q61.connMap.q106.find((q) => q.turn === 'straight');
+  const faults = (asked) => {
+    putCar(c.in, c.inIdx, 2, 8);
+    EX.t = 100;
+    Object.assign(EX, { indSince: 95, lastInd: -1, laneWish: asked && { side: -1 } });
+    EX.plan = [{ node: 'Q61', out: c.out.id, said: true, calledAt: 90 }];
+    crossJunction(c, { ind: -1 });
+    return EX.faults.filter((f) => f.code === 'indwrong').length;
+  };
+  assert.deepEqual([faults(true), faults(false)], [0, 1]);
+});

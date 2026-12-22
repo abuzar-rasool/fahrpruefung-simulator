@@ -297,8 +297,8 @@ export const IND_TIME = {
   held: 1.5,
   wrongSide: 1,
   least: 1.2,
-  called: 6,
-  missed: 2.5,
+  called: 7.5,
+  missed: 4.5,
   leastShare: 0.5,
 };
 export const TURN_PREP = {
@@ -1141,6 +1141,7 @@ function onEnter(ev) {
   jx.lateCall = EX.t - called < IND_TIME.called;
   jx.noTime = EX.t - called < IND_TIME.missed;
   jx.unfairOut = step?.unfairOut;
+  jx.asked = EX.laneWish?.side;
   jx.fair = { t: EX.t - EX.turnExitT, run: EX.dist - odoAt(EX.turnExitT) };
   jx.prep = EX.prep && EX.prep.node === n && EX.prep.e === e ? EX.prep : null;
   EX.prep = null;
@@ -1519,7 +1520,14 @@ function onExit(ev) {
         2,
       );
     }
-  } else if (c && n.type !== 'pass' && jx.ind !== 0 && EX.t - EX.indSince > 2 && jx.ind !== forkSide(n, ev.inEdge, c))
+  } else if (
+    c &&
+    n.type !== 'pass' &&
+    jx.ind !== 0 &&
+    EX.t - EX.indSince > 2 &&
+    jx.ind !== forkSide(n, ev.inEdge, c) &&
+    jx.ind !== jx.asked
+  )
     exFault(
       'indwrong',
       1,
