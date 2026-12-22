@@ -2,6 +2,7 @@ import * as core_carriageway from '../core/carriageway.js';
 import * as core_events from '../core/events.js';
 import * as core_kerbs from '../core/kerbs.js';
 import * as core_map from '../core/map.js';
+import * as core_roundabouts from '../core/roundabouts.js';
 import * as core_state from '../core/state.js';
 import * as core_util from '../core/util.js';
 import * as sim_autopilot from '../sim/autopilot.js';
@@ -43,6 +44,7 @@ const mods = {
   core_events,
   core_kerbs,
   core_map,
+  core_roundabouts,
   core_state,
   core_util,
   sim_autopilot,

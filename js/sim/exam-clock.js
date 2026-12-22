@@ -217,8 +217,8 @@ export function windDown(dt, onAutobahn) {
   if (T || P.jx) return;
   const fast = onAutobahn || !P.e || P.e.kind === 'ramp' || P.e.limit > 50;
   if (EX.t >= EX.maxT) {
-    if (fast) EX.clock.late = true;
-    else if (!EX.clock.late || EX.t > EX.maxT + HALT.grace) endOfDrive();
+    if (EX.t > EX.maxT + HALT.grace || !(fast || EX.clock.late)) endOfDrive();
+    else if (fast) EX.clock.late = true;
   }
   const over = EX.t > EX.maxT - HALT.before && EX.t + secondsToFinalTask() > EX.maxT;
   if (EX.phase !== 'drive' || fast || !over || !safePlaceToStop(P)) return;
