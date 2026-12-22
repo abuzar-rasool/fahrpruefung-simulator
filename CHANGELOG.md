@@ -10,6 +10,10 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ### Improved
 - **Walkers that watch out.** They step around each other, bins, posts and parked cars, and they jump back towards the houses when a car comes onto the pavement.
 - **Less work for the graphics card.** People further away are drawn together in one go, and vehicle lamps no longer send their whole memory in every picture. Older Intel laptops are now recognised with WebGPU too and start with the lighter picture.
+- Speed warnings now appear in practice and exams as soon as you exceed the limit by more than 3 km/h. Sustained speeding above 5 km/h over in town or 10 km/h over outside town ends the test after three seconds. On unrestricted Autobahn stretches, the recommended 130 km/h is advice.
+- Stop fully at the line. The examiner checks the light when your front bumper reaches it, allows you to wait for a blocked exit and checks mirrors and shoulders when you start turning. Signal after entering a roundabout even for the first exit.
+- The examiner now checks whether you actually passed another vehicle, made room for an emergency vehicle or had space to accelerate. It also checks walking pace near buses with hazards, cyclist clearance, narrow sections and slow pavement crossings.
+- The emergency stop command waits for a clear road and a speed close to 30 km/h.
 
 ### Fixed
 - **The left mirror stood still on slower computers.** With two mirrors in view only one of them was refreshed. Now every visible mirror takes its turn.

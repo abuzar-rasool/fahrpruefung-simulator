@@ -737,6 +737,7 @@ function promptSnap(lane) {
   s.stalled = !!P.stalled;
   s.hand = !!P.hand;
   s.v = P.v;
+  s.speedWarning = EX.speedWarning;
   s.manual = !!P.manual;
   s.mg = P.mg;
   s.gearDenied = P.gearDenied || 0;
@@ -812,7 +813,7 @@ function promptOk() {
   if (use) use.setAttribute('href', '#i-good');
 }
 function promptUpdate(snap) {
-  if (coachShowing()) {
+  if (coachShowing() && !snap.speedWarning) {
     if (HUD.prompt) {
       HUD.prompt = null;
       HUD.promptKey = '';
@@ -821,11 +822,11 @@ function promptUpdate(snap) {
     return;
   }
   const now = performance.now();
-  if (now < HUD.promptOkUntil) return;
+  if (!snap.speedWarning && now < HUD.promptOkUntil) return;
   const next = promptFor(snap);
   const key = promptKey(next);
   if (key === HUD.promptKey) return;
-  if (HUD.prompt && promptDone(HUD.prompt, snap)) {
+  if (!snap.speedWarning && HUD.prompt && promptDone(HUD.prompt, snap)) {
     promptOk();
     HUD.prompt = null;
     HUD.promptKey = PROMPT_OK;
@@ -936,8 +937,8 @@ function dashUpdate() {
     'sweet',
     !cruising && limited && SIM.opt.speedAssist && speedKmh >= EX.limitNow - 2 && speedKmh <= EX.limitNow,
   );
-  cls('limit', 'near', limited && speedKmh > EX.limitNow && speedKmh <= EX.limitNow + 4);
-  cls('limit', 'over', limited && speedKmh > EX.limitNow + 4);
+  cls('limit', 'near', limited && speedKmh > EX.limitNow && !EX.speedWarning);
+  cls('limit', 'over', limited && EX.speedWarning);
   put(
     'limit',
     'title',
