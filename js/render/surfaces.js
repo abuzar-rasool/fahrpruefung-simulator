@@ -212,6 +212,12 @@ export function glazing(materials, gpu = null) {
 
 const pendingPhotos = new Set();
 
+export function photoPending(loading) {
+  const ready = loading.catch(() => {});
+  pendingPhotos.add(ready);
+  ready.then(() => pendingPhotos.delete(ready));
+}
+
 export function surfacesReady() {
   return Promise.all(pendingPhotos);
 }
@@ -234,8 +240,7 @@ function photo(url, repeat = false) {
       enabled.value = 1;
     })
     .catch((err) => console.warn('Surface unavailable', url, err));
-  pendingPhotos.add(ready);
-  ready.then(() => pendingPhotos.delete(ready));
+  photoPending(ready);
   return { map, enabled, ready };
 }
 

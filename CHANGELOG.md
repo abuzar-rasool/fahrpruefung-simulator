@@ -11,6 +11,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ### Improved
 - **Cyclists look like people.** Cyclists near you are now real figures who hold the handlebar and turn the pedals, on a proper city bicycle with spokes, lights and mudguards.
+- **Trees with leaves of a natural size.** Street trees had leaves as large as a car door and a glaring green. They are now made of small twigs in several layers and calmer colours, and a tree looks the same from far away as from near.
 - **One look for menus, directions and the start page.** Headlines, the examiner's directions and the speed now use the lettering of German road signs, so a direction is read at a glance. The street behind the menu is no longer so dark.
 
 ## 2.0.0 (2026-12-22)
