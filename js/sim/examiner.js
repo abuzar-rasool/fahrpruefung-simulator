@@ -22,6 +22,7 @@ import {
 } from './signtrap.js';
 import { JAM, JAM_SAY, jamAt, jamInit, jamLate, jamStep } from './jam.js';
 import { cornerStep, releaseRoads, startCornerTask } from './basictasks.js';
+import { STREET, VAN_GAP, hurryStage, streetInit, trackHurry, trackVan, vanStep } from './street-events.js';
 import {
   TR,
   abSwitch,
@@ -171,6 +172,7 @@ export function exInit(mode, P) {
     turnExitT: 0,
   });
   jamInit(mode, EX.plan);
+  streetInit(mode);
 }
 export function exSay(de, en, icon) {
   EX.said = { de, en, icon: icon || '', t: EX.t };
@@ -1772,6 +1774,7 @@ function specialChecks(dt) {
     if (
       pulled &&
       !EX.nwIn &&
+      !nw.live &&
       P.v > 0.5 &&
       !(EX.cool.narrow > EX.t) &&
       !(EX.cool.narrowInd > EX.t) &&
@@ -3324,6 +3327,60 @@ function scenarioEvents() {
   }
   if (!n) EX.trigNode = null;
 }
+const HAZARD_REST = 110;
+const HURRY_REST = 25;
+function streetStage(dt) {
+  if (SIM.lesson) return;
+  const P = EX.P;
+  const calm = EX.started && !EX.task && !EX.inBay && EX.ab.zone == null;
+  const cool = EX.hazardCoolT || 0;
+  const queued = (e) => JAM.on?.conn.out === e || JAM.step?.out === e.id;
+  vanStep(dt, TR, P, EX.plan, calm && EX.t >= cool, queued);
+  const van = STREET.van;
+  const vanNear = !!van && !van.passed && hyp(van.car.x - P.x, van.car.z - P.z) < 200;
+  const quiet = calm && !vanNear && EX.t >= cool - HAZARD_REST + HURRY_REST;
+  const person = hurryStage(dt, TR, P, EX.plan, quiet, !!SIM.env?.wet);
+  const planned = STREET.busVisit?.planned && STREET.busVisit.wanted;
+  if (person) EX.hazardCoolT = EX.t + HAZARD_REST;
+  else if (vanNear || planned) EX.hazardCoolT = Math.max(cool, EX.t + 45);
+}
+function streetJudge() {
+  const ev = trackVan(EX.P, EX.t);
+  if (ev?.near < -5)
+    ruleHint(
+      'Lieferwagen in zweiter Reihe: Gegenverkehr zuerst, dann Spiegel, blinken, Schulterblick links, 1 m Abstand',
+      'Delivery van in the second row: oncoming traffic first, then mirrors, indicate, left shoulder check, 1 m of room',
+    );
+  if (ev?.passed) {
+    EX.hazardCoolT = EX.t + HAZARD_REST;
+    vanPassed(ev.passed);
+  }
+  const H = trackHurry(EX.P);
+  if (H?.crossed && H.reacted && !EX.crash && !(EX.cool.pednear > EX.t))
+    exPraise(
+      'react',
+      'Für die Person, die zum Bus lief, rechtzeitig gebremst',
+      'Braked in good time for the person running to the bus',
+    );
+}
+function vanPassed({ gap, fastest, since }) {
+  if (gap < VAN_GAP.fault)
+    exFault(
+      'narrowGap',
+      gap < VAN_GAP.serious && fastest > VAN_GAP.seriousSpeed ? 2 : 1,
+      'FP',
+      'Zu geringer Seitenabstand beim Vorbeifahren an einem in zweiter Reihe haltenden Fahrzeug (§ 6 StVO)',
+      'Passed a vehicle standing in the second row with too little room at the side',
+      10,
+    );
+  if (EX.crash || EX.faults.some((f) => f.sev > 0 && f.t >= since && /^narrow/.test(f.code))) return;
+  exPraise(
+    'narrowok',
+    'Am Lieferwagen in zweiter Reihe richtig vorbeigefahren: Gegenverkehr beachtet, geblinkt und Abstand gehalten',
+    'Passed the van in the second row correctly: watched oncoming traffic, indicated and kept enough room',
+    30,
+  );
+}
 export function exFinish() {
   if (EX.phase !== 'drive') return;
   EX.phase = 'done';
@@ -3751,6 +3808,7 @@ export function exStep(dt, frame) {
   }
   pedChecks();
   scenarioStep(dt);
+  streetJudge();
   routeStep(dt);
   if (EX.mode === 'exam' && EX.phase === 'drive' && !EX.task && !P.jx && abz == null && EX.t >= EX.maxT) {
     exSay('Danke. Damit ist die Prüfungsfahrt beendet.', 'Thank you. That is the end of the test.', '');
@@ -3761,6 +3819,7 @@ export function exStep(dt, frame) {
   trapWatch(dt);
   taskStep(dt);
   randomEvents();
+  streetStage(dt);
   softEdge();
   if (abz == null) {
     scenarioEvents();

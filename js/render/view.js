@@ -19,6 +19,7 @@ import * as THREE from 'three';
 import { loadCrowd, warmCrowd } from './crowd.js';
 import { shopList, stationList, streetPull } from '../core/streetlife.js';
 import { setStreetProps, setStreetPull } from './walkers.js';
+import { setDeliveryPull } from '../sim/street-events.js';
 import { CLEAR_DAY, illuminanceToScene, skyOutput } from './light.js';
 import { TAU, mulberry32, smooth01 } from '../core/util.js';
 import { SIM } from '../core/state.js';
@@ -410,8 +411,11 @@ function cityStream() {
     shared: envShared,
     setLamps: envStreamLamps,
     setProps: setStreetProps,
-    setStorefronts: (storefronts) =>
-      setStreetPull(streetPull(MAP, [...shopList(storefronts), ...stationList(realTown()?.places)])),
+    setStorefronts: (storefronts) => {
+      const shops = shopList(storefronts);
+      setStreetPull(streetPull(MAP, [...shops, ...stationList(realTown()?.places)]));
+      setDeliveryPull(streetPull(MAP, shops));
+    },
   });
   streamAdopt(big);
   if (W3.sigGroup && !W3.sigGroup.userData.instanced) {

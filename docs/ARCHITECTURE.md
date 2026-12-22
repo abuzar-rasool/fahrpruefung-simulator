@@ -14,7 +14,7 @@ contributors are in [CONTRIBUTING.md](../CONTRIBUTING.md) and [CONVENTIONS.md](C
 | Layer | Folder | Job | Must not touch |
 |---|---|---|---|
 | core | `js/core/` | Shared state (`SIM`, `DT`), math helpers, the event bus, the town generator and the traffic rules (right of way, signals), the learning progress and next-step recommendation (`learning.js`) | DOM, three.js |
-| sim | `js/sim/` | The simulation: the player's car (`P`), AI traffic (`TR`), the examiner (`EX`), the demonstration driver (`AP`), right-of-way situations (`situations.js`), the queue beyond a junction (`jam.js`), the basic tasks at a junction (`basictasks.js`), one drive step (`drive.js`), the practice spots of a town (`spots.js`) | DOM, three.js, input devices |
+| sim | `js/sim/` | The simulation: the player's car (`P`), AI traffic (`TR`), the examiner (`EX`), the demonstration driver (`AP`), right-of-way situations (`situations.js`), the queue beyond a junction (`jam.js`), the delivery van in the second row and the person running to the bus (`street-events.js`), the basic tasks at a junction (`basictasks.js`), one drive step (`drive.js`), the practice spots of a town (`spots.js`) | DOM, three.js, input devices |
 | input | `js/input/` | Keyboard and gamepad (`controls.js`), head tracking (`headtrack.js`), where the driver looks (`look.js`) | rendering, screens |
 | render | `js/render/` | three.js: the town (`world.js`), the scenery (`scenery.js`), the streamed city (`stream.js`), light and weather (`env.js`), the cockpit, the camera (`view.js`) and its glance into a turn (`turn-gaze.js`) | the app layer |
 | audio | `js/audio/` | Engine and effects, the examiner's voice | the app layer |
@@ -138,6 +138,19 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   `speedCheck`, `specialChecks`, `onExit` …) and call `exFault(code, severity, category, german, english,
   cooldownSeconds)`. Add a unit test in `test/unit/examiner.test.js`, and run `npm run test:bot` so a careful
   driver still gets no fault in 10 towns.
+- **A street event:** `js/sim/street-events.js` holds the events that happen between junctions. It imports only from `core`
+  and gets the traffic state passed in, so `traffic.js` can use it without a circular import. `STREET` is its state, with
+  its own random numbers seeded by the town and the drive number, so an event that does not happen changes nothing else.
+  A van (`parkVan`) is parked out of sight on a street of the route, beside a kerb-parked car. While it stands, its street has
+  an `e.narrow` with `live: true` and a lane bent round the van, so the gates of the AI cars, the examiner's narrow-section
+  faults, the keyboard help, the demonstration driver and the test bot treat it like a built narrow section; `streetReset`
+  and `removeVan` give the street back its lane. `courtesyStep` lets a waiting side through after 12 s of steady oncoming
+  traffic. The person running to the bus (`hurryStage`, `hurryPersonStep`) steps out only when every vehicle has
+  `stoppingRoom`; `callBus` and `holdBus` move the bus clock (`bus.shift`) out of the learner's sight, so that the bus
+  stands when the learner arrives. The demonstration drive has no street events (`streetQuiet` in `drive.js`), which keeps
+  the stored drives of `test:city` independent of them. `examiner.js` only
+  schedules (`streetStage`, spaced by `EX.hazardCoolT`) and judges (`streetJudge`). The map's shops make a van more likely
+  through `setDeliveryPull`, which the render layer calls when the city's shop list has loaded.
 - **A new basic task (Grundfahraufgabe):** the exam picks its tasks in `pickBasicTasks` (`js/core/map.js`) and
   `genRoute` puts them on the route as steps with `task`; the examiner starts them in `routeOnExit` and runs them in
   `taskStep`. Tasks at a junction live in `js/sim/basictasks.js`; teach the demonstration driver

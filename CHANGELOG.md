@@ -6,6 +6,8 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ### Added
 - **Pavements with real life.** People now stroll, walk in pairs, chat, look into shop windows and wait at the bus shelters. How many there are follows the city's own data: a shopping street or a station is busy, a side street at night or in the rain is quiet.
+- **Delivery vans in the second row.** In city streets a van with hazard lights sometimes stands beside the parked cars. Slow down, let oncoming traffic through, check mirrors, indicate, look over your left shoulder and pass with room at the side. Other cars wait for each other too, and after a while somebody lets you through. The examiner now also judges how much room you leave.
+- **People running for the bus.** While a bus waits with its hazard lights on, someone may hurry across the road to catch it. They only step out when a car at a fitting speed can still stop, and the bus keeps its door open for them.
 
 ### Improved
 - **A calmer view of the road.** One card at the top says where to go, one line at the bottom says what to do next, and the speed sits below it. The mini map, the fault counter, the look buttons and the second navigation box are gone; the map stays on the screen in the car when you practise.
@@ -14,7 +16,6 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **You see where it happened.** The result and the pause name the street and the nearest crossing, so you can look at the real place.
 - **Walkers that watch out.** They step around each other, bins, posts and parked cars, and they jump back towards the houses when a car comes onto the pavement.
 - **Less work for the graphics card.** People further away are drawn together in one go, and vehicle lamps no longer send their whole memory in every picture. Older Intel laptops are now recognised with WebGPU too and start with the lighter picture.
-- **Real German house fronts.** The streets of Offenbach and Frankfurt now mix old town houses with stone frames and joints, post-war flats, brick houses, modern blocks, offices and halls. Neighbours wear different, muted colours. Windows have depth, frames, curtains and blinds, some are lit in the evening, and roofs are tiled in red, brown or anthracite. The streets need fewer draw calls than before.
 - Speed warnings now appear in practice and exams as soon as you exceed the limit by more than 3 km/h. Sustained speeding above 5 km/h over in town or 10 km/h over outside town ends the test after three seconds. On unrestricted Autobahn stretches, the recommended 130 km/h is advice.
 - Stop fully at the line. The examiner checks the light when your front bumper reaches it, allows you to wait for a blocked exit and checks mirrors and shoulders when you start turning. Signal after entering a roundabout even for the first exit.
 - The examiner now checks whether you actually passed another vehicle, made room for an emergency vehicle or had space to accelerate. It also checks walking pace near buses with hazards, cyclist clearance, narrow sections and slow pavement crossings.
