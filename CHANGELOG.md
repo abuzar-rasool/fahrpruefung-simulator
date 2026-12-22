@@ -2,6 +2,14 @@
 
 Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the last release go under *Unreleased*.
 
+## Unreleased
+
+### Improved
+- Speed warnings now appear in practice and exams as soon as you exceed the limit by more than 3 km/h. Sustained speeding above 5 km/h over in town or 10 km/h over outside town ends the test after three seconds. On unrestricted Autobahn stretches, the recommended 130 km/h is advice.
+- Stop fully at the line. The examiner checks the light when your front bumper reaches it, allows you to wait for a blocked exit and checks mirrors and shoulders when you start turning. Signal after entering a roundabout even for the first exit.
+- The examiner now checks whether you actually passed another vehicle, made room for an emergency vehicle or had space to accelerate. It also checks walking pace near buses with hazards, cyclist clearance, narrow sections and slow pavement crossings.
+- The emergency stop command waits for a clear road and a speed close to 30 km/h.
+
 ## 1.10.0 (2026-12-22)
 
 ### Added

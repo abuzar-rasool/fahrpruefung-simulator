@@ -1,6 +1,6 @@
 export const FAULT_TITLES = {
   abcut: ['Einfädeln: geschnitten', 'Cut in while merging'],
-  abfast: ['Autobahn: zu schnell', 'Too fast on the Autobahn'],
+  abfast: ['Richtgeschwindigkeit', 'Recommended speed'],
   abslow: ['Autobahn: zu langsam', 'Too slow on the Autobahn'],
   ball: ['Nicht auf Ball reagiert', 'Ignored the ball'],
   ballok: ['Gut auf Ball reagiert', 'Braked for the ball'],

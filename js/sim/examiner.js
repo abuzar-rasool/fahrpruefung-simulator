@@ -2382,6 +2382,14 @@ function abCheck(dt) {
   const inDec = F.s >= CW.decel[0] - CW.taper && F.s <= CW.decel[1] + 5;
   const zone = F.d > rightEdge(F.s) ? (inAcc || inDec ? 'aux' : 'shoulder') : laneZone(F.d);
   const prev = A.zone;
+  const limit = CW.limitAt(F.s);
+  const clearWeather = !(SIM.env?.fog || SIM.env?.rain || SIM.env?.wet || SIM.env?.snow);
+  const clearRoad = clearWeather && !CW.drop && !P.e?.noAI && !P.e?.works;
+  if (zone === 'aux' && inAcc && (prev !== 'aux' || EX.leadGap < 45)) A.runStart = F.s;
+  if (typeof zone === 'number') {
+    if (prev !== zone || !clearRoad || EX.leadGap <= 60 || P.brakeIn < 0.1 || F.s < CW.decel[0] - 150)
+      A.beforeBrake = P.v;
+  }
   A.zone = zone;
   if (Math.abs(P.v * Math.sin(CW.localHeading(F.s, P.h))) > 0.3) A.moveT = EX.t;
   const st = EX.plan[0];
@@ -2424,16 +2432,19 @@ function abCheck(dt) {
         3,
       );
     }
-    if (prev === 'aux' && kmh(P.v) < 70)
+    const flow = TR.ab.filter((c) => c.dir > 0 && Math.abs(c.d - CW.laneE[0]) < 1.6 && Math.abs(c.s - F.s) < 120);
+    const target = Math.min(limit, 100, ...flow.map((c) => kmh(c.v)));
+    const run = F.s - (A.runStart ?? entryS());
+    if (prev === 'aux' && inAcc && clearRoad && run >= 100 && target - kmh(P.v) > 15 && EX.leadGap > 30)
       exFault(
         'mergeslow',
         1,
         'GA',
-        'Einfädelungsstreifen nicht zum Beschleunigen genutzt (unter 70 km/h eingefädelt)',
-        'Did not use the acceleration lane to get up to speed (merged below 70 km/h)',
+        'Beim Einfädeln deutlich langsamer als der Verkehr auf der Autobahn (§ 18 StVO)',
+        'Merged well below the speed of traffic despite room to accelerate',
         5,
       );
-    if (zone === 'aux' && inDec && kmh(P.v) < 70 && EX.leadGap > 60)
+    if (zone === 'aux' && inDec && clearRoad && kmh(A.beforeBrake - P.v) > 15 && EX.leadGap > 60)
       exFault(
         'exitslow',
         1,
@@ -2466,6 +2477,8 @@ function abCheck(dt) {
   const rightGone = main && zone === CW.dropN && laneClosed(F.s);
   let rightFree = true;
   let passing = false;
+  const candidates = new Set();
+  const queue = TR.ab.some((c) => c.dir > 0 && Math.abs(c.s - F.s) < 80 && kmh(c.v) <= 60);
   const joining = CW.gain != null && F.s < CW.gain + 250;
   for (const c of TR.ab)
     if (c.dir > 0) {
@@ -2473,13 +2486,21 @@ function abCheck(dt) {
       if (Math.abs(c.d - right) < 2.6 && dx > -25 && dx < 160) rightFree = false;
       if (
         main &&
+        prev === zone &&
         !joining &&
-        CW.laneE.some((d, k) => k > zone && Math.abs(c.d - d) < 1) &&
-        Math.abs(dx) < 6 &&
-        P.v - c.v > 3
-      )
-        passing = true;
+        !queue &&
+        k > 60 &&
+        Math.abs(dx) < 60 &&
+        CW.laneE.some((d, i) => i > zone && Math.abs(c.d - d) < 1)
+      ) {
+        const separation = (P.len + c.len) / 2;
+        if (dx > separation || A.ahead?.has(c)) {
+          if (dx < -separation) passing = true;
+          else candidates.add(c);
+        }
+      }
     }
+  A.ahead = candidates;
   if (tm('keepR', main && zone > 0 && !rightGone && rightFree && F.s < CW.decel[0] - 100, dt) > 12)
     exFault(
       'keepR',
@@ -2491,22 +2512,35 @@ function abCheck(dt) {
     );
   if (passing && k > 60)
     exFault('passR', 2, 'VB', 'Unzulässiges Überholen auf der rechten Seite', 'Overtook on the right', 20);
-  if (tm('abslow', main && k < 80 && EX.leadGap > 80 && F.s > entryEnd() + 150 && F.s < CW.decel[0] - 80, dt) > 8)
+  if (
+    tm(
+      'abslow',
+      main &&
+        clearRoad &&
+        !queue &&
+        limit >= 100 &&
+        k < 80 &&
+        EX.leadGap > 80 &&
+        F.s > entryEnd() + 150 &&
+        F.s < CW.decel[0] - 80,
+      dt,
+    ) > 8
+  )
     exFault(
       'abslow',
       1,
       'GA',
       'Zu langsames Fahren ohne triftigen Grund auf der Autobahn',
-      'Too slow on the Autobahn for no reason (below 80 km/h)',
+      'Drove slowly for a prolonged period on a clear Autobahn',
       25,
     );
   if (tm('abfast', k > 140 && CW.limitAt(F.s) === Infinity, dt) > 4)
     exFault(
       'abfast',
-      1,
+      0,
       'GA',
-      'Richtgeschwindigkeit 130 km/h deutlich überschritten',
-      'Well above the recommended 130 km/h',
+      'Hinweis: Auf der Autobahn werden 130 km/h empfohlen',
+      'Advice: the recommended Autobahn speed is 130 km/h',
       30,
     );
   if (prev === 'aux' && zone === 'shoulder' && CW.accel && F.s > CW.accel[1])

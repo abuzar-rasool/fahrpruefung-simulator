@@ -189,8 +189,8 @@ const TIPS = {
     'Drive briskly on the Autobahn when it is clear: about 100-130 km/h.',
   ],
   abfast: [
-    'In der Prüfung die Richtgeschwindigkeit 130 km/h nicht überschreiten.',
-    'In the test do not go above the recommended 130 km/h.',
+    'Ohne Tempolimit sind 130 km/h empfohlen. Passe dein Tempo an Sicht und Verkehr an.',
+    'On unrestricted stretches, 130 km/h is recommended. Adapt to visibility and traffic.',
   ],
   pull: [
     'Anfahren vom Fahrbahnrand: Spiegel, links blinken, Schulterblick links, dann losfahren.',
