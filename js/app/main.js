@@ -291,7 +291,7 @@ function boot() {
           if (!r.ok) throw new Error('City graph unavailable: ' + r.status);
           return r.json();
         }),
-        isDistrictCity || citySpec?.fits === false
+        MAP.district || citySpec?.fits === false
           ? null
           : fetch(cityGraphUrl(MAP.town).replace(/graph\.json$/, 'fits.json'))
               .then((r) => (r.ok ? r.json() : null))
