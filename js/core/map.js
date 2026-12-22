@@ -1722,10 +1722,12 @@ function buildGraph() {
     n.bconnMap = {};
     n.cr = {};
     if (n.type === 'portal' || n.type === 'rampend' || n.type === 'deadend') continue;
+    const goesOn = (ai, ao) => ao !== ai && ao.canOut && (!n.real || dot(ai.d, ao.d) < 0.75 || slipBend(n, ai, ao));
+    for (const ai of n.arms) if (ai.canIn && n.leftIn) dropNeedlessArrows(n, ai, goesOn);
     for (const ai of n.arms)
       if (ai.canIn)
         for (const ao of n.arms)
-          if (ao !== ai && ao.canOut && (!n.real || dot(ai.d, ao.d) < 0.75 || slipBend(n, ai, ao))) {
+          if (goesOn(ai, ao)) {
             const c = makeConn(n, ai, ao, false);
             n.conns.push(c);
             (n.connMap[ai.e.id] = n.connMap[ai.e.id] || []).push(c);
@@ -1786,6 +1788,14 @@ function buildGraph() {
   if (M.info.city) coordinateLights(M);
   return true;
 
+  function dropNeedlessArrows(n, ai, goesOn) {
+    const ways = n.arms.filter((ao) => goesOn(ai, ao));
+    const letters = ai.e.turns?.[ai.inIdx];
+    if (!letters?.some((letter) => letter.includes('L'))) return;
+    if (ways.length !== 1 || dot(ai.d, ways[0].d) > -0.8 || !n.leftIn.includes(ai.e.id)) return;
+    n.leftIn = n.leftIn.filter((id) => id !== ai.e.id);
+    ai.e.turns[ai.inIdx] = null;
+  }
   function makeConn(n, ai, ao, bike, far = null) {
     const li = bike ? ai.e.blane[ai.inIdx] : ai.e.lane[ai.inIdx];
     const lo = bike ? ao.e.blane[ao.outIdx] : ao.e.lane[ao.outIdx];

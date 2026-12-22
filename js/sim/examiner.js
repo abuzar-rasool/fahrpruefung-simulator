@@ -47,7 +47,7 @@ import {
 } from './traffic.js';
 import { stillPullingOut } from './local-traffic.js';
 import { CAR } from './player.js';
-import { TYRE, driveEntry, kerbState } from './kerb.js';
+import { TYRE, driveEntry, kerbContact, kerbState } from './kerb.js';
 import { driveAt, driveDepth, drivesAhead, onYard } from '../core/kerbs.js';
 
 export const OBST = [];
@@ -804,6 +804,18 @@ function trapWatch(dt) {
   if (tm('trapbrake', hard, dt) > 0.3) exFault('trapbrake', 1, 'VB', TRAP_BRAKE[0], TRAP_BRAKE[1], 30);
 }
 
+function laneLamp(n, P) {
+  const lamps = lampsOfLane(n, P.e, P.e.turns?.[P.dir]?.[P.ln]);
+  return lamps.length > 1 && P.apConn ? lampTurn(P.apConn) : lamps[0] || 'straight';
+}
+const isRed = (state) => /^r/.test(state);
+const lampTurn = (c) => ((c.sigTurn ? c.sigTurn === 'left' : leftish(c)) ? 'left' : 'straight');
+const letterOf = (c) => (leftish(c) ? 'L' : c.turn === 'right' ? 'R' : 'S');
+function lampsOfLane(n, e, letters) {
+  const open = (n.connMap[e.id] || []).filter((c) => !c.bike && !c.closed);
+  const allowed = letters ? open.filter((c) => c.sigTurn || letters.includes(letterOf(c))) : open;
+  return [...new Set((allowed.length ? allowed : open).map(lampTurn))];
+}
 export function hasRightArm(n, arm) {
   for (const o of n.arms) if (o !== arm && o.canIn && o.d.x * arm.d.z - o.d.z * arm.d.x > 0.5) return true;
   return false;
@@ -841,15 +853,21 @@ function onEnter(ev) {
     const line = EX.line?.node === n && EX.line.edge === e ? EX.line : null;
     jx.line = line;
     const time = line && !line.stopped ? line.time : TR.time;
-    const tl = line?.left ?? ((EX.tlAt && EX.tlAt.node === n && EX.tlAt.v) || jx.letters === 'L');
-    jx.lane = e.tl[n === e.nb ? 0 : 1] ? (tl ? 'L' : 'T') : null;
+    const ownLane = !!e.tl[n === e.nb ? 0 : 1];
+    const lamps = ownLane ? [] : lampsOfLane(n, e, jx.letters);
+    const leftLane = line?.left ?? ((EX.tlAt && EX.tlAt.node === n && EX.tlAt.v) || jx.letters === 'L');
+    const tl = lamps.length === 1 ? lamps[0] === 'left' : leftLane;
+    jx.lane = ownLane ? (tl ? 'L' : 'T') : null;
+    const shown = { left: sigState(n, e.id, time, 'left'), straight: sigState(n, e.id, time, 'straight') };
+    const differ = isRed(shown.left) !== isRed(shown.straight);
+    if (!ownLane && differ && (lamps.length > 1 || !isRed(shown[lamps[0]]))) jx.lamps = shown;
     const st = sigState(n, e.id, time, tl ? 'left' : 'straight');
     const other = jx.lane ? sigState(n, e.id, time, tl ? 'straight' : 'left') : null;
     if (jx.lane) jx.sigOther = { turn: tl ? 'straight' : 'left', st: other };
     const stR = n.rarr && n.rarr.includes(e.id) ? sigState(n, e.id, time, 'right') : null;
     if ((st === 'r' || st === 'ry') && (stR === 'g' || stR === 'y')) jx.rarr = true;
     else if ((st === 'r' || st === 'ry') && n.gp === e.id) jx.gp = { stopped: EX.gpStop === n };
-    else if (st === 'r' || st === 'ry')
+    else if ((st === 'r' || st === 'ry') && !jx.lamps)
       exFault(
         'red',
         3,
@@ -958,7 +976,11 @@ function onExit(ev) {
   }
   const shut = closedConn(n, ev.inEdge, ev.outEdge);
   if (shut) exFault('closed', 3, 'VB', TRAP_FAULT[shut.kind][0], TRAP_FAULT[shut.kind][1], 5, { sign: shut.kind });
-  if (jx.rarr && (!c || c.turn !== 'right'))
+  const lamp = c && jx.lamps ? jx.lamps[lampTurn(c)] : null;
+  const ownGreen = !!lamp && !isRed(lamp);
+  if (lamp && !ownGreen && !jx.rarr && !jx.gp)
+    exFault('red', 3, 'VB', 'Nichtbeachten des Rotlichts der Lichtzeichenanlage', 'Ran a red light', 5);
+  if (jx.rarr && !ownGreen && (!c || c.turn !== 'right'))
     exFault(
       'red',
       3,
@@ -968,7 +990,7 @@ function onExit(ev) {
       5,
     );
   if (jx.rarr && c && c.turn === 'right') EX.seen.rarr = true;
-  if (jx.gp) {
+  if (jx.gp && !ownGreen) {
     if (!c || c.turn !== 'right')
       exFault('red', 3, 'VB', 'Nichtbeachten des Rotlichts der Lichtzeichenanlage', 'Ran a red light', 5);
     else if (!jx.gp.stopped)
@@ -1478,6 +1500,35 @@ function slowCheck(dt, lim, k, abz) {
   EX.slowW = slowWindow();
   EX.slowWhy = {};
 }
+const OWN_LINE = { near: 2, ends: 8, probe: 2, since: 4 };
+function ownLines(P) {
+  const st = EX.plan[0];
+  const n = P.jx ? P.jx.node : P.apNode;
+  const near = P.jx || P.apDist < OWN_LINE.ends;
+  const planned = near && n && st?.node === n.id ? connFor(n, P.jx ? P.jx.inEdge : P.e, st.out) : null;
+  const left = EX.lastExit && EX.t - EX.lastExit.t < OWN_LINE.since ? EX.lastExit.conn : null;
+  const driven = [planned, P.jx ? P.conn : near && P.apConn, left].filter((c) => c && !c.bike);
+  return driven.flatMap((c) => {
+    const from = c.appr || c.lead || c.in.lane[c.inIdx];
+    return [
+      [from, from.len - OWN_LINE.ends, from.len],
+      [c.poly, 0, c.poly.len],
+      [c.out.lane[c.outIdx], 0, OWN_LINE.ends],
+    ];
+  });
+}
+function kerbAcrossLine(P) {
+  return ownLines(P).some(([line, from, to]) => {
+    const pr = line.project(P.x, P.z);
+    if (pr.dist > OWN_LINE.near) return false;
+    for (let s = Math.max(from, pr.s - OWN_LINE.probe); s <= Math.min(to, pr.s + OWN_LINE.probe); s++) {
+      const q = line.at(s);
+      const pose = { x: q.x, z: q.z, h: Math.atan2(q.dz, q.dx), jx: P.jx, loc: P.loc, e: P.e };
+      if (kerbContact(pose).worst.overlap > TYRE.touch) return true;
+    }
+    return false;
+  });
+}
 export function kerbChecks(dt = 1 / 60) {
   const P = EX.P;
   const r = kerbState(P, EX.task && EX.task.corner ? EX.task.I.n : null);
@@ -1499,6 +1550,7 @@ export function kerbChecks(dt = 1 / 60) {
     return;
   }
   EX.kerbClearT = 0;
+  if (kerbAcrossLine(P)) return;
   const paved = w.kind !== 'edge';
   if (entering) {
     if (P.v > ms(10))
@@ -3759,7 +3811,8 @@ export function exStep(dt, frame) {
         );
       }
     }
-    const myTurn = P.inTL || P.e.turns?.[P.dir]?.[P.ln] === 'L' ? 'left' : 'straight';
+    const oneLamp = n.type !== 'light' || !!P.e.tl?.[P.dir];
+    const myTurn = P.inTL ? 'left' : oneLamp ? 'straight' : laneLamp(n, P);
     EX.tlAt = { node: n, v: P.inTL };
     EX.lnAt = { node: n, ln: P.ln || 0, n: (P.e.lanes && P.e.lanes[P.dir] && P.e.lanes[P.dir].length) || 1 };
     if (n.gp === P.e.id && EX.stopTicks >= 2 && !overrun) EX.gpStop = n;
