@@ -94,6 +94,19 @@ export function keyLegendHtml() {
     .join('');
 }
 
+const usedActions = () => ACTIONS.filter((a) => INPUT.lookKeys || !LOOK_ACTIONS.includes(a.id));
+const keyTableHtml = () =>
+  usedActions()
+    .map(
+      (a) =>
+        '<li><span>' +
+        bi(a.de, a.en) +
+        '</span><span class="legKeys">' +
+        actionKeys(a.id).map(kbd).join('') +
+        '</span></li>',
+    )
+    .join('');
+
 export function fillKeys() {
   for (const el of $$('kbd[data-act]')) {
     const keys = actionKeys(el.dataset.act);
@@ -105,14 +118,14 @@ export function fillKeys() {
     el.hidden = !keyFree(el.dataset.code);
   }
   for (const el of $$('[data-legend]')) el.innerHTML = keyLegendHtml();
+  for (const el of $$('[data-keytable]')) el.innerHTML = keyTableHtml();
 }
 
 export function renderKeys() {
   fillKeys();
   const box = $('keys');
   box.innerHTML = '';
-  for (const a of ACTIONS) {
-    if (!INPUT.lookKeys && LOOK_ACTIONS.includes(a.id)) continue;
+  for (const a of usedActions()) {
     const row = document.createElement('div');
     const b = document.createElement('button');
     const name = document.createElement('span');

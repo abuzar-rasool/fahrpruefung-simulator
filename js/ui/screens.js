@@ -5,7 +5,7 @@ import { busEmit, busOn } from '../core/events.js';
 import { bindUiSounds, uiAudioUnlock, uiMusic, uiSfx } from '../audio/uisfx.js';
 import { $, $$, $1, bi, isEn, pick } from './dom.js';
 import { camNoteRender, fillKeys, renderKeys, saveOpt } from './settings.js';
-import { NB, clockText, countText } from './verdict.js';
+import { JUDGE_RULE, JUDGE_TITLE, NB, clockText, countText } from './verdict.js';
 import { obOpen } from './onboard.js';
 import { keepSeedOnce, routeMeta, setTownPickedHook, townRefresh } from './seedui.js';
 import { modeOf } from './modes.js';
@@ -55,8 +55,6 @@ function openSub(id) {
   subOpener = document.activeElement;
   $('bCal').hidden = subFrom === 'pause';
   uiSfx('whoosh');
-  for (const id2 of ['bIntro', 'bHelpKeys', 'bHelpHt']) $(id2).hidden = subFrom === 'pause';
-  if (id === 'help') helpPanel('');
   $(id).scrollTop = 0;
   openDialog($(id));
   const list = focusables($(id));
@@ -64,11 +62,6 @@ function openSub(id) {
   if (first) first.focus({ preventScroll: true });
   $(subFrom).hidden = true;
   busEmit('screenOpened', id);
-}
-function helpPanel(which) {
-  for (const b of $$('#help [data-hpanel]')) b.setAttribute('aria-pressed', String(b.dataset.hpanel === which));
-  for (const sec of $$('#help [data-hp]')) sec.hidden = sec.dataset.hp !== which;
-  $1('#help .helpPanel').hidden = !which;
 }
 export function closeSub() {
   if (!subOpen()) return;
@@ -362,7 +355,10 @@ export function bindScreens() {
   Object.assign(APP, { openFreePicker });
   $('bSettings').addEventListener('click', () => openSub('settings'));
   $('bHelp').addEventListener('click', () => openSub('help'));
-  $('bSources').addEventListener('click', () => openSub('help'));
+  $('bSources').addEventListener('click', () => {
+    openSub('help');
+    $('helpSources').scrollIntoView();
+  });
   $('bPauseSet').addEventListener('click', () => openSub('settings'));
   $('bSetBack').addEventListener('click', closeSub);
   $('bHelpBack').addEventListener('click', closeSub);
@@ -370,19 +366,14 @@ export function bindScreens() {
   $('bTownBack').addEventListener('click', closeSub);
   for (const b of $$(':is(#menu, #consent) [data-lang-pick]'))
     b.addEventListener('click', () => setLang(b.dataset.langPick));
-  $('bIntro').addEventListener('click', () => {
+  $('bHelpHt').addEventListener('click', () => leaveSubFor(obOpen));
+  $('bHelpKeys').addEventListener('click', () => {
     $('help').hidden = true;
+    openSub('settings');
+    $1('#settings [data-tab="keys"]').click();
   });
-  if ($('bHelpIntroDrive'))
-    $('bHelpIntroDrive').addEventListener('click', () =>
-      leaveSubFor(() => {
-        if (APP.startLesson) APP.startLesson('first-drive');
-      }),
-    );
-  $('bHelpHt').addEventListener('click', () => leaveSubFor(() => obOpen(null, 'cam')));
-  $('bHelpKeys').addEventListener('click', () => leaveSubFor(() => obOpen(null, 'keys')));
-  for (const b of $$('#help [data-hpanel]'))
-    b.addEventListener('click', () => helpPanel(b.getAttribute('aria-pressed') === 'true' ? '' : b.dataset.hpanel));
+  $('helpJudgeT').innerHTML = bi(JUDGE_TITLE[0], JUDGE_TITLE[1]);
+  $('helpJudge').innerHTML = bi(JUDGE_RULE[0], JUDGE_RULE[1]);
   bindDialogs();
   bindTabs();
   bindKeys();

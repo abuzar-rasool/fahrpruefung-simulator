@@ -502,7 +502,6 @@ function wire() {
   busOn('pause', (on) => {
     if (drive.on) track(on ? 'drive_paused' : 'drive_resumed', { mode: drive.mode, minutes: round1(EX.t / 60) });
   });
-  busOn('introClosed', (d) => track('intro_viewed', { page: d.page, pages: d.pages, skipped: !!d.skipped }));
   busOn('modeSelected', (mode) => track('mode_selected', { mode }));
   busOn('instructionRepeated', () => {
     if (!drive.on) return;

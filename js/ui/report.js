@@ -230,7 +230,7 @@ function camOffer(lesson, lessonCompleted, prog) {
   saveProgress({ ...prog, camUpsellDismissed: true });
   $('bRepCam').onclick = () => {
     $('report').hidden = true;
-    obOpen(null, 'cam');
+    obOpen();
   };
 }
 

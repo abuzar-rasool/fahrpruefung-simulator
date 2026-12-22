@@ -8,7 +8,7 @@ import { AP, apStart } from '../sim/autopilot.js';
 import { driveStep, jumpToSpot, recoverCar, startSimDrive } from '../sim/drive.js';
 import { EX } from '../sim/examiner.js';
 import { P } from '../sim/player.js';
-import { INPUT, readControls } from '../input/controls.js';
+import { readControls } from '../input/controls.js';
 import { HT, htTick } from '../input/headtrack.js';
 import { lookStep } from '../input/look.js';
 import { render } from '../render/view.js';
@@ -17,7 +17,7 @@ import { uiSfx } from '../audio/uisfx.js';
 import { APP } from '../ui/actions.js';
 import { $ } from '../ui/dom.js';
 import { hudUpdate, showInstr, toast } from '../ui/hud.js';
-import { faceGuardStep, lookKeysApply, obDriveStart, obFrame, obGate, obHud } from '../ui/onboard.js';
+import { faceGuardStep, lookKeysApply, obDriveStart, obFrame, obHud } from '../ui/onboard.js';
 import { camViewBind, camViewDraw } from '../ui/camview.js';
 import { crashOpen } from '../ui/menu.js';
 import { modeOf } from '../ui/modes.js';
@@ -193,13 +193,12 @@ function boot() {
     return;
   }
   Object.assign(APP, {
-    startDrive: (mode) => obGate(mode, startDrive),
-    startLesson: (id) => obGate('free', () => startLesson(id)),
+    startDrive: (mode) => startDrive(mode),
+    startLesson,
     recover,
     jumpSpot,
   });
   loadOpt();
-  INPUT.lookKeys = false;
   lookKeysApply();
   analyticsInit();
   bindOptions();
