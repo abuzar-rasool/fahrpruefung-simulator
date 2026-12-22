@@ -289,8 +289,8 @@ export function roadFinish(gpu = null) {
           vec2 cell = floor(pos * .5);
           vec2 rnd = fract(sin(vec2(dot(cell, vec2(127.1, 311.7)), dot(cell, vec2(269.5, 183.3)))) * 43758.5453);
           vec2 tile = .02 + .96 * fract(pos * .5 + rnd * .17);
-          vec2 dx = dFdx(pos) * .5;
-          vec2 dy = dFdy(pos) * .5;
+          vec2 dx = dFdx(pos) * .24;
+          vec2 dy = dFdy(pos) * .24;
           ${
             kind === 3
               ? `
@@ -305,7 +305,7 @@ export function roadFinish(gpu = null) {
             float aged = smoothstep(.45, .72, texture2D(map, vMapUv * .053, 3.5).g);
             float cracks = damageReady > 0. ? texture2D(damageMap, vMapUv * .19).g : 0.7;
             float patchTone = mix(1.0, clamp(0.68 + cracks * 0.52, 0.62, 1.18), aged * 0.65);
-            diffuseColor.rgb *= mix(1., wear, .66) * patchTone * vec3(1.05, 1., .93);
+            diffuseColor.rgb *= mix(1., wear, .5) * patchTone * vec3(1.05, 1., .93);
           `
           }
         }
