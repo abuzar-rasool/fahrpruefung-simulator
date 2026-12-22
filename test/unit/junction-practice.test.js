@@ -4,7 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { readFacts } from '../../js/core/facts.js';
 import { defaultProgress, nextAfterDrive, recordLessonAttempt } from '../../js/core/learning.js';
+import { levelAt } from '../../js/core/levels.js';
 import { MAP, buildPieceMap, setCityGraph } from '../../js/core/map.js';
+import { onCarriageway } from '../../js/core/pavement.js';
 import { DT, SIM } from '../../js/core/state.js';
 import { mulberry32, setRng } from '../../js/core/util.js';
 import { CITIES } from '../../js/data/cities.js';
@@ -73,6 +75,20 @@ test('the first two visits differ where the junction allows it, and the third br
       assert.equal(third[k].scene.calm, true);
       for (const s of [spot, second[k], third[k]]) assert.ok(MAP.edges[s.scene.out], s.id);
     });
+  }
+});
+
+test('people who want to cross wait beside the road and not in the lane of the other direction', () => {
+  for (const { id } of CITIES) {
+    openCity(id);
+    for (const spot of [0, 1].flatMap(visit).filter((s) => s.scene.other === 'crossing')) {
+      setRng(mulberry32(1));
+      startSimDrive('free', true, spot);
+      const { crossers } = SCENE.now;
+      assert.ok(crossers.length >= 2, spot.id);
+      for (const { x, z, e, cs } of crossers)
+        assert.equal(onCarriageway(MAP, x, z, e, levelAt(e, cs))?.street, undefined, `${spot.id} to ${e.street}`);
+    }
   }
 });
 

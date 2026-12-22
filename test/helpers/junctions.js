@@ -73,7 +73,8 @@ export function junctionTests(id) {
       for (const spot of spotsAt(id, visit)) {
         startSimDrive('free', true, spot);
         const { actors = [], crossers = [], person } = SCENE.now;
-        assert.equal(actors.length + crossers.length / 2 + (person ? 1 : 0), 1 + spot.scene.more, spot.id);
+        const crossing = Math.max(0, crossers.length - 1);
+        assert.equal(actors.length + crossing + (person ? 1 : 0), 1 + spot.scene.more, spot.id);
         for (const v of actors) assert.ok(TR.veh.includes(v), spot.id);
         for (const p of [...crossers, ...(person ? [person] : [])]) assert.ok(TR.peds.includes(p), spot.id);
       }

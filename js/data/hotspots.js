@@ -18,7 +18,7 @@ export const JUNCTIONS = {
       hint: 'turningFoot',
       ways: [
         { go: 'right', other: 'crossing' },
-        { go: 'left', other: 'crossing' },
+        { go: 'right', other: 'crossing', more: 1 },
       ],
       at: [1566, 315],
       from: 'Spessartring',
