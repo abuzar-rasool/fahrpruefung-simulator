@@ -281,7 +281,7 @@ test('no pedestrians are sent across between cars that already wait at the light
 test('people only cross an exit that has a pavement on both sides, not into the lane of the exit next to it', () => {
   emptyStreets('frankfurt');
   const turnPeds = SITUATIONS.find((s) => s.id === 'turnPeds');
-  const narrow = connection('q591>q365');
+  const narrow = connection('q596>q370');
   assert.ok(!turnPeds.fits(narrow.node, null, narrow));
   const others = MAP.nodeList
     .flatMap((n) => n.conns || [])
