@@ -82,3 +82,21 @@ test('the home screen leads to free roam, and its practice button to an exercise
   assert.match(await chosen(), /^(topic|lesson):/);
   assert.deepEqual(g.errors, []);
 });
+
+test('after a topic that followed a free drive, "choose another exercise" offers an exercise', ONE_TEST, async () => {
+  const g = await game('?nointro&mute&town=offenbach-city&route=exam');
+  await g.page.click('#consentNo');
+  await g.page.evaluate(() => APP.openFreePicker());
+  await g.page.click('#spotList [data-item="spot:roam"]');
+  await g.page.click('#spotGoBtn');
+  await g.page.evaluate(() => {
+    APP.startTopic('roundabout');
+    togglePause();
+    document.getElementById('bEnd').click();
+    document.getElementById('bRepAlt').dataset.act = 'choose';
+  });
+  await g.page.waitForTimeout(1000);
+  await g.page.click('#bRepAlt');
+  assert.match(await g.page.locator('#spotList [aria-checked="true"]').getAttribute('data-item'), /^(topic|lesson):/);
+  assert.deepEqual(g.errors, []);
+});

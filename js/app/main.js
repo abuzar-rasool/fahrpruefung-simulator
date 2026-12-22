@@ -151,6 +151,7 @@ export function startTopic(topicId) {
   const ids = chosen.map(({ id }) => id);
   saveProgress(rememberRound(progress, MAP.town, topicId, ids));
   openTopicRound(topicId, chosen);
+  SIM.freeSpot = null;
   startAgain(0);
 }
 export function jumpSpot(spot) {
