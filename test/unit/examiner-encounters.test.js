@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { exam } from '../helpers/game.js';
-import { EX, exStep, followCheck } from '../../js/sim/examiner.js';
+import { EX, exStep, followCheck, secondsToPass } from '../../js/sim/examiner.js';
 import { TR, updatePlayerNav } from '../../js/sim/traffic.js';
 import { MAP } from '../../js/core/map.js';
 const dt = 1 / 60;
@@ -32,6 +32,27 @@ test('a cleared car or a stopped learner causes no narrow-road danger', () => {
     exStep(dt);
     assert.equal(grade('narrow'), result);
   }
+});
+test('moving off for a narrow section with a distant oncoming car is fair, right in front of it is not', () => {
+  for (const [seconds, result] of [
+    [5.5, undefined],
+    [3, 2],
+  ]) {
+    reset();
+    const e = MAP.edges.v45;
+    pose(e, 0, e.narrow.s0 - 2 - e.trimA, 3.2);
+    const v = 9.3;
+    const q = e.lane[1].at(e.len - e.trimB - (e.narrow.s1 + v * seconds + 2.15));
+    TR.veh.push({ type: 'car', e, idx: 1, v, x: q.x, z: q.z, h: Math.atan2(q.dz, q.dx), len: 4.3, wid: 1.8 });
+    EX.look.mirror = EX.t;
+    exStep(dt);
+    assert.equal(grade('narrow'), result, `${seconds} s before the oncoming car arrives`);
+  }
+});
+test('time to pass a narrow section counts on gentle acceleration', () => {
+  assert.equal(secondsToPass(30, 10), 3);
+  assert.ok(secondsToPass(12, 0) > 4.5 && secondsToPass(12, 0) < 5.2);
+  assert.ok(secondsToPass(12, 3) < 12 / 3);
 });
 test('bus hazards apply across the same road in either direction as soon as there is time to react', () => {
   for (const i of [0, 1])

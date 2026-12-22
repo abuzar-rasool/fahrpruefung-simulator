@@ -1705,6 +1705,13 @@ export function roadChecks(dt) {
       );
   }
 }
+const PASSING = { gain: 1, upTo: ms(30) };
+export function secondsToPass(metres, v) {
+  if (v >= PASSING.upTo) return metres / v;
+  const speeding = (PASSING.upTo ** 2 - v * v) / (2 * PASSING.gain);
+  if (metres < speeding) return (Math.sqrt(v * v + 2 * PASSING.gain * metres) - v) / PASSING.gain;
+  return (PASSING.upTo - v) / PASSING.gain + (metres - speeding) / PASSING.upTo;
+}
 function specialChecks(dt) {
   const P = EX.P;
   const e = P.e;
@@ -1734,7 +1741,7 @@ function specialChecks(dt) {
           const start = (bi ? nw.s1 : nw.s0) * sign;
           if (other + W.len <= front - P.len || other + W.len < start || front - P.len > end) continue;
           const arrive = Math.max(0, other - end) / W.v;
-          const clear = (end - front + P.len) / P.v;
+          const clear = secondsToPass(end - front + P.len, P.v);
           if (arrive > clear + 1 || (start - front) / P.v > (other + W.len - start) / W.v + 1) continue;
           if (other <= end && other - front < (W.v + P.v) * 1.5)
             exFault(
