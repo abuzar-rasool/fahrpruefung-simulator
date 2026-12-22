@@ -27,6 +27,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **The key for reverse is there when you need it.** When a task asks you to reverse, the key stays on screen from the moment you stop until reverse gear is in, now in the mock test too. Before, the mock test showed no key at all, and in practice it disappeared again after a few seconds.
 - **Fairer timing before a turn.** Indicating about 3 seconds before the turn is enough, also when two turns follow each other closely. A late signal now says that it was too late and when to indicate, and a signal that was off again before the turn is no longer called missing. The hint for the shoulder check comes when it counts, so following it no longer leads to a "too early" fault.
 - People on the pavement of a bridge ramp no longer sink into it up to their heads.
+- The privacy page and the question about statistics now say exactly what stays in your browser after a "No": only the "No" itself, and no ID.
 
 ## 2.0.0 (2026-12-22)
 
