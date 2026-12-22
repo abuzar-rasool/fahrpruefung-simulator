@@ -25,7 +25,7 @@ function passing(kind, gap, { carLane = true, faster = true } = {}) {
   TR.veh.length = 0;
   TR.peds.length = 0;
   const P = EX.P;
-  Object.assign(P, { x: 0, z: 0, h: 0, v: faster ? 9 : 4, e: { kind, hw: 3.5 }, jx: null });
+  Object.assign(P, { x: 0, z: 0, h: 0, v: faster ? 9 : 4, sv: faster ? 9 : 4, e: { kind, hw: 3.5 }, jx: null });
   const w = mkVeh('bike');
   Object.assign(w, { x: 1.5, h: 0, v: 4.5, carLane });
   w.z = halfWidths(P, w) + gap;

@@ -98,6 +98,8 @@ export function exInit(mode, P) {
     stopFlag: null,
     yellow: null,
     nwIn: false,
+    bikeLeader: null,
+    narrowId: 0,
     missN: {},
     calmT: -99,
     wrongTurns: 0,
@@ -1699,11 +1701,20 @@ function specialChecks(dt) {
       inside && P.dir === bi && (P.lat < e.lw / 2 - 0.8 || (P.dir === 0 ? P.es > nw.s0 - 3 : P.es < nw.s1 + 3));
     if (pulled && !EX.nwIn && P.v > 0.5) {
       EX.seen.narrow = true;
+      EX.narrowId++;
       for (const W of TR.veh)
         if (W.e === e && !W.conn && W.type === 'car' && W.idx !== bi && W.v > 1) {
           const wes = edgeS(W);
-          const wd = W.idx === 0 ? a - wes : wes - b;
-          if (wes > a && wes < b)
+          const sign = bi ? -1 : 1;
+          const front = P.es * sign + P.len / 2;
+          const other = wes * sign - W.len / 2;
+          const end = (bi ? nw.s0 : nw.s1) * sign;
+          const start = (bi ? nw.s1 : nw.s0) * sign;
+          if (other + W.len <= front - P.len || other + W.len < start || front - P.len > end) continue;
+          const arrive = Math.max(0, other - end) / W.v;
+          const clear = (end - front + P.len) / P.v;
+          if (arrive > clear + 1 || (start - front) / P.v > (other + W.len - start) / W.v + 1) continue;
+          if (other <= end && other - front < (W.v + P.v) * 1.5)
             exFault(
               'narrow',
               3,
@@ -1711,8 +1722,9 @@ function specialChecks(dt) {
               'Nichtbeachten des Vorrangs des Gegenverkehrs an der Engstelle (Gefährdung)',
               'Did not give way to oncoming traffic at the narrow section (danger)',
               6,
+              { incident: EX.narrowId },
             );
-          else if (wd >= 0 && wd < Math.max(18, W.v * 4.5))
+          else if (arrive < clear)
             exFault(
               'narrow',
               2,
@@ -1720,6 +1732,7 @@ function specialChecks(dt) {
               'Nichtbeachten des Vorrangs des Gegenverkehrs an der Engstelle (Behinderung)',
               'Did not give way to oncoming traffic at the narrow section',
               6,
+              { incident: EX.narrowId },
             );
         }
       if (EX.t - EX.indLast[0] > 4)
@@ -1784,19 +1797,19 @@ function specialChecks(dt) {
       }
     } else if (!b || b.st !== 'out') EX.busBehind = 0;
   }
-  if (e.bus && TR.bus && Math.abs(P.es - e.bus.s) < 9) {
+  if (e.bus && TR.bus?.e === e && Math.abs(P.es - e.bus.s) <= (P.len + TR.bus.len) / 2) {
     EX.seen.bus = true;
-    if (TR.bus.haz && TR.bus.hazT > 4 && Math.abs(P.es - e.bus.s) < 2 && kmh(P.v) <= 12 && P.v > 0.3)
+    if (TR.bus.haz && Math.abs(P.es - e.bus.s) < 2 && kmh(P.v) <= 7 && P.v > 0.3)
       exPraise(
         'busok',
         'Mit Schrittgeschwindigkeit am Bus mit Warnblinklicht vorbeigefahren',
         'Passed the bus with hazard lights at walking pace',
         40,
       );
-    if (TR.bus.haz && TR.bus.hazT > 4 && tm('bus', kmh(P.v) > 12, dt) > 0.4)
+    if (TR.bus.haz && TR.bus.hazT >= 1 && kmh(P.v) > 10)
       exFault(
         'bus',
-        2,
+        kmh(P.v) > 20 ? 3 : 2,
         'GA',
         'Am haltenden Bus mit Warnblinklicht nicht mit Schrittgeschwindigkeit vorbeigefahren',
         'Passed a bus with hazard lights faster than walking pace',
@@ -2035,13 +2048,14 @@ export function followCheck(dt) {
   let bg = 1e9;
   const see = (w) => {
     const dx = (w.x - P.x) * ch + (w.z - P.z) * sh;
-    if (dx <= 0 || dx > 90) return;
+    if (dx > 90) return;
     const dy = -(w.x - P.x) * sh + (w.z - P.z) * ch;
     if (w.type === 'bike') {
-      if (dx < 4 && P.v > w.v + 1.5 && Math.cos(w.h - P.h) > 0.6) bikePass(P, w, dy);
+      if (Math.abs(dx) < (P.len + (w.len || 1.8)) / 2 && P.sv > w.v + 0.2 && Math.cos(w.h - P.h) > 0.6)
+        bikePass(P, w, dy);
       return;
     }
-    if (Math.abs(dy) > 1.3 || Math.cos(w.h - P.h) < 0.6) return;
+    if (dx <= 0 || Math.abs(dy) > 1.3 || Math.cos(w.h - P.h) < 0.6) return;
     const g = dx - (w.len + P.len) / 2;
     if (g < bg) {
       bg = g;
@@ -2879,16 +2893,30 @@ function scenarioStep(dt) {
   if (S && !S.dead) {
     const r = relPos(S);
     if (!EX.sir && r.dx < -6 && r.dx > -80 && Math.cos(S.h - P.h) > 0.8) {
-      EX.sir = { t0: EX.t, v0: P.v, lat0: P.lat || 0, react: false, acc: false };
+      EX.sir = {
+        t0: EX.t,
+        v0: P.v,
+        lat0: P.lat || 0,
+        react: false,
+        initiallyClear: Math.abs(r.dy) >= (P.wid + (S.wid || 2)) / 2 + 0.25,
+      };
       EX.seen.siren = true;
     }
     const R = EX.sir;
     if (R && !R.done) {
-      if (P.v < R.v0 * 0.8 || P.v < ms(25) || (P.lat || 0) - R.lat0 > 0.35) R.react = true;
-      if (P.v > R.v0 + 2.5 && !R.react) R.acc = true;
+      const clear = Math.abs(r.dy) >= (P.wid + (S.wid || 2)) / 2 + 0.25;
+      const shifted = Math.abs((P.lat || 0) - R.lat0) > 0.35;
+      if (clear && (shifted || R.initiallyClear || P.v < R.v0 * 0.8)) R.react = true;
       if (r.dx > 4 || EX.t - R.t0 > 22) {
         R.done = true;
-        if (!R.react || R.acc)
+        const room =
+          e &&
+          !P.jx &&
+          e.hw - Math.abs(P.lat) - P.wid / 2 > 0.6 &&
+          EX.leadGap > 12 &&
+          !vulnerableNear(12) &&
+          !TR.parked.some((w) => nearBy(w, P, 12));
+        if (!clear && !R.react && room && r.dx < 0 && P.v > R.v0 + 2.5)
           exFault(
             'siren',
             2,
@@ -2897,11 +2925,11 @@ function scenarioStep(dt) {
             'Did not make way at once for an emergency vehicle with blue lights and siren',
             20,
           );
-        else
+        else if (R.react && clear && r.dx > 4)
           exPraise(
             'sirenok',
-            'Dem Einsatzfahrzeug richtig Platz gemacht (langsamer, nach rechts)',
-            'Made way correctly for the emergency vehicle (slowed, moved right)',
+            'Dem Einsatzfahrzeug richtig Platz gemacht',
+            'Made way correctly for the emergency vehicle',
             20,
           );
       }
@@ -3023,26 +3051,21 @@ function scenarioStep(dt) {
       EX.doorEv = null;
     }
   }
+  let leader = null,
+    nearest = Infinity;
   for (const w of TR.veh)
     if (w.type === 'bike' && w.carLane && Math.cos(w.h - P.h) > 0.7) {
-      const r = relPos(w);
-      const gap = r.dx - (w.len + P.len) / 2;
-      if (
-        tm(
-          'bikeF',
-          gap > -0.5 && gap < Math.max(3, P.v * 0.9) && Math.abs(r.dy) < 1.4 && P.v > 2.5 && P.v > w.v - 0.5,
-          dt,
-        ) > 1.5
-      )
-        exFault(
-          'bikefollow',
-          1,
-          'FP',
-          'Zu dichtes Auffahren auf einen Radfahrer',
-          'Following a cyclist too closely',
-          12,
-        );
+      const r = relPos(w),
+        gap = r.dx - (w.len + P.len) / 2;
+      if (gap > -0.5 && gap < nearest && Math.abs(r.dy) < 1.4) {
+        leader = w;
+        nearest = gap;
+      }
     }
+  if (EX.bikeLeader !== leader) EX.timers.bikeF = 0;
+  EX.bikeLeader = leader;
+  if (tm('bikeF', leader && nearest < Math.max(3, P.v * 0.9) && P.sv > 2.5 && P.sv > leader.v - 0.5, dt) > 1.5)
+    exFault('bikefollow', 1, 'FP', 'Zu dichtes Auffahren auf einen Radfahrer', 'Following a cyclist too closely', 12);
   if (e && e.bikeStreet && !P.jx) EX.seen.bikeStreet = true;
   const env = SIM.env ? SIM.env : null;
   const wx = env ? { dark: !!env.dark || !!env.fog, rain: env.rain != null ? !!env.rain : !!env.wet } : EX.wx || {};
