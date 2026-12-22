@@ -1403,6 +1403,13 @@ function edgeFeatures(e, R) {
   if (MAP.info.city) for (const v of parked) v.heightEdge = e;
   return parked;
 }
+export function parkedOn(e) {
+  const cars = TR.parked;
+  TR.parked = [];
+  const parked = hasFeatures(e) ? edgeFeatures(e, mulberry32(parkSeed(e))) : [];
+  TR.parked = cars;
+  return parked;
+}
 export function trafficInit(player) {
   streetReset();
   closuresOf(MAP);

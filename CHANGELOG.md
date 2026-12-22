@@ -6,6 +6,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ### Added
 - **A start page you can play.** Before anything is loaded, four situations from the simulator ask what you would do. A receipt adds up your mistakes: they cost nothing here. The page also shows the official failure rate with its sources, both city maps, and says what only a real car can teach you. The simulator itself is one click further, at `drive.html`; links you saved with a town or a route still open the drive directly.
+- **Practise by topic.** The practice list starts with topics such as Autobahn joining and leaving, left turns across oncoming traffic, priority from the right, roundabouts, traffic lights with lanes, narrow places, country roads and the basic tasks. Each session takes you to three to five real places in Offenbach or Frankfurt, one after the other, and to other places next time. You start a little before each place, hear the examiner’s directions and read in one line how it went. At the end you see all places at a glance. A town only offers the topics it has enough places for.
 - **Drive your mistakes again.** After a mock test, one button takes you back to the places where something went wrong, one after the other: about 100 metres before each, with the same way ahead. If you pass without the same mistake, the place is done.
 - **A receipt for your drive.** The result of a mock test has a receipt with all your mistakes, to save or share. A link lets somebody else drive the same route. The picture is made on your device and is not sent anywhere.
 
@@ -18,6 +19,9 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **One look for menus, directions and the start page.** Headlines, the examiner's directions and the speed now use the lettering of German road signs, so a direction is read at a glance. The street behind the menu is no longer so dark.
 
 ### Fixed
+- *Restart exercise* in the pause now also works while you drive your mistakes again.
+- The demonstration drive no longer creeps past slower cars on the right on the Autobahn.
+- A basic task in free practice no longer ends with the examiner saying that the test is over.
 - People on the pavement of a bridge ramp no longer sink into it up to their heads.
 
 ## 2.0.0 (2026-12-22)

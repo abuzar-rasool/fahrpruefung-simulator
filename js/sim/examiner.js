@@ -3226,7 +3226,8 @@ function parkStep(dt, T) {
       1,
     );
   EX.task = null;
-  exSay('Danke. Damit ist die Prüfungsfahrt beendet.', 'Thank you. That is the end of the test.', '');
+  if (EX.mode === 'exam')
+    exSay('Danke. Damit ist die Prüfungsfahrt beendet.', 'Thank you. That is the end of the test.', '');
   exFinish();
 }
 
@@ -3589,7 +3590,8 @@ function scenarioEvents() {
       EX.seen['sit_' + sit.id] = true;
       return;
     }
-    if (n.type === 'rvl' && RNG() < 0.55)
+    const wanted = EX.sitBook.wish?.node === n.id;
+    if (n.type === 'rvl' && (wanted || RNG() < 0.55))
       for (const o of n.arms)
         if (o !== arm && o.canIn && o.d.x * arm.d.z - o.d.z * arm.d.x > 0.5 && !o.e.noAI) {
           const ln = o.e.lane[o.inIdx];
@@ -3606,7 +3608,7 @@ function scenarioEvents() {
           break;
         }
     const c = st && st.node === n.id ? connFor(n, e, st.out) : null;
-    if (e.bike && c && c.turn === 'right' && n.type !== 'roundabout' && RNG() < 0.6) {
+    if (e.bike && c && c.turn === 'right' && n.type !== 'roundabout' && (wanted || RNG() < 0.6)) {
       const s = laneS(e, P.dir, P.es) - rand(6, 14);
       if (s > 4 && laneClear(e, P.dir, s, 'bike', 12)) {
         const v = mkVeh('bike');

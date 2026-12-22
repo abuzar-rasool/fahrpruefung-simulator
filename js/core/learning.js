@@ -3,6 +3,10 @@ import { FAULT_TO_LESSON, LESSONS, LESSON_BY_ID } from '../data/lessons.js';
 const STORAGE_KEY = 'fahrsimLearn';
 const VERSION = 1;
 const DRIVEN_ENOUGH_M = 500;
+const MOST_IDS = 8;
+
+const textList = (list) => (Array.isArray(list) ? list.filter((id) => typeof id === 'string').slice(0, MOST_IDS) : []);
+export const topicSkill = (topicId) => 'topic:' + topicId;
 
 export function defaultProgress() {
   return {
@@ -15,6 +19,7 @@ export function defaultProgress() {
     lastFaultLesson: null,
     lastLessonId: null,
     camUpsellDismissed: false,
+    lastRounds: {},
   };
 }
 
@@ -53,6 +58,7 @@ export function loadProgress() {
       base.lastFaultLesson = typeof raw.lastFaultLesson === 'string' ? raw.lastFaultLesson : null;
       base.lastLessonId = typeof raw.lastLessonId === 'string' ? raw.lastLessonId : null;
       base.camUpsellDismissed = !!raw.camUpsellDismissed;
+      for (const [key, ids] of Object.entries(raw.lastRounds || {})) base.lastRounds[key] = textList(ids);
       if (isOnboardingDone(base)) base.onboardingDone = true;
     }
   } catch (e) {}
@@ -119,6 +125,20 @@ export function recordLessonAttempt(
     }
   }
   return next;
+}
+
+const roundKey = (town, topicId) => town + ':' + topicId;
+export const lastRound = (progress, town, topicId) => progress?.lastRounds?.[roundKey(town, topicId)] || [];
+export function rememberRound(progress, town, topicId, ids) {
+  return { ...progress, lastRounds: { ...progress.lastRounds, [roundKey(town, topicId)]: ids } };
+}
+
+export function recordTopicRound(progress, topicId, results) {
+  const count = (...states) => results.filter(({ state }) => states.includes(state)).length;
+  const minor = count('nearly');
+  const serious = results.length - minor - count('done');
+  const { lastLessonId } = progress;
+  return { ...recordLessonAttempt(progress, topicSkill(topicId), { completed: true, serious, minor }), lastLessonId };
 }
 
 export function recordExamOutcome(
@@ -193,6 +213,10 @@ export function nextAfterDrive({
   const faultLesson = lessonForFault(topFault);
   if (kind === 'again') {
     const more = round.at + 1 < round.of ? 'again:' + (round.at + 1) : null;
+    if (round.topic) {
+      const retry = 'again:' + round.at;
+      return more ? { main: more, second: retry } : { main: 'topic:' + round.topic, second: clean ? 'choose' : retry };
+    }
     if (!clean) return { main: 'again:' + round.at, second: more || 'result' };
     return { main: more || exam, second: 'result' };
   }
