@@ -298,8 +298,23 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
     else stats.dropped++;
     return q;
   }
+  function besideRoad({ x, z, h }) {
+    const y = groundHeight(M, profiles, x, z);
+    const free = (p) => clear({ x: p.x + Math.cos(h) * 0.05, z: p.z + Math.sin(h) * 0.05, y });
+    if (free({ x, z })) return { x, z };
+    for (let away = 0.1; away <= 1.5; away += 0.1)
+      for (let k = 0; k < 16; k++) {
+        const turn = (k * Math.PI) / 8;
+        const p = { x: x + Math.cos(turn) * away, z: z + Math.sin(turn) * away };
+        if (free(p)) return p;
+      }
+    return { x, z };
+  }
   function placeSigns() {
-    for (const q of closureSigns(M)) addSign(q.type, q.x, q.z, q.h, q.size, q.height, q.noPole);
+    for (const q of closureSigns(M)) {
+      const at = besideRoad(q);
+      addSign(q.type, at.x, at.z, q.h, q.size, q.height, q.noPole);
+    }
     const NR = mulberry32(M.seed * 13 + 5);
     const slots = {};
     const slot = (e, idx, fromEnd) => {
