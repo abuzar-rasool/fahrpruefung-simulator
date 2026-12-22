@@ -429,6 +429,28 @@ function leadCheck(v, W, n) {
     }
   }
 }
+const SWING = { ahead: [0.6, 1.4, 2.2], seconds: [0, 0.5, 1, 1.5], room: 0.2, near: 18 };
+const comesOutOf = (P, c) =>
+  (P.e === c.out && !P.jx && P.dir !== c.outIdx) || (P.conn?.out === c.out && P.conn.outIdx !== c.outIdx);
+function swingsAtLearner(v, P) {
+  if (!MAP.info.city || v.isGhost || !v.conn || (v.lv || 0) !== (P.lv || 0)) return false;
+  if (hyp(P.x - v.x, P.z - v.z) > SWING.near || !comesOutOf(P, v.conn)) return false;
+  const path = SWING.seconds.map((t) => ({
+    h: P.h,
+    len: P.len,
+    wid: P.wid,
+    x: P.x + Math.cos(P.h) * P.v * t,
+    z: P.z + Math.sin(P.h) * P.v * t,
+  }));
+  return SWING.ahead.some((ds) => {
+    const q = v.poly.at(Math.min(v.s + ds, v.poly.len));
+    return [-1, 0, 1].some((side) => {
+      const x = q.x + (q.dx * v.len) / 2 - (q.dz * v.wid * side) / 2;
+      const z = q.z + (q.dz * v.len) / 2 + (q.dx * v.wid * side) / 2;
+      return path.some((pose) => boxGap(pose, x, z) < SWING.room);
+    });
+  });
+}
 const VEH_GRID = { cell: 128, slack: 8, arr: null, t: -1, g: null, near: [] };
 function vehGridStale(G) {
   const items = G.g.items;
@@ -487,6 +509,7 @@ function leader(v, least = 0) {
   }
   for (const W of TR.peds) if (W.onRoad) leadCheck(v, W, n);
   if (TR.player && !v.isGhost) playerLead(v, TR.player, n);
+  if (TR.player && swingsAtLearner(v, TR.player)) Object.assign(LEAD, { gap: 0, lv: 0, w: TR.player });
   if (TR.bus && TR.bus.st === 'go') leadCheck(v, TR.bus, n);
   if (MAP.info.city && v.conn) {
     for (const i of vehiclesNear(v.x, v.z, 40)) sameMouth(v, TR.veh[i]);
