@@ -179,6 +179,7 @@ export function exInit(mode, P) {
     prep: null,
     ring: null,
     aheadOf: null,
+    roam: false,
     indEarly: null,
     turnExitT: 0,
   });
@@ -186,6 +187,10 @@ export function exInit(mode, P) {
   clockInit();
   jamInit(mode, EX.plan);
   streetInit(mode);
+}
+export function exRoam(spot) {
+  EX.roam = !!spot.roam;
+  if (EX.roam) Object.assign(EX, { trap: null, back: { e: spot.edgeId, idx: spot.dir, plan: [] } });
 }
 export function exSay(de, en, icon) {
   EX.said = { de, en, icon: icon || '', t: EX.t };
@@ -776,8 +781,9 @@ function followUp(st, current) {
 function routeStep(dt) {
   const P = EX.P;
   if (MAP.info.city) P.wantOut = EX.plan[0] ? EX.plan[0].node + '>' + EX.plan[0].out : null;
-  if (MAP.info.city && openDrive()) planAhead();
-  else if (openDrive() && !EX.plan.length && P.apNode && !P.jx) {
+  const directed = openDrive() && !EX.roam;
+  if (MAP.info.city && directed) planAhead();
+  else if (directed && !EX.plan.length && P.apNode && !P.jx) {
     let list = (P.apNode.connMap[P.e.id] || []).filter(
       (c) => !/portal|deadend/.test(endNode(c.out, c.outIdx).type) && !c.out.vb && !c.closed,
     );
@@ -2912,8 +2918,9 @@ function abCheck(dt) {
     exCrash('rail', 'Leitplanke berührt', 'Hit the crash barrier');
   if (!A.exitSaid && F.s > CW.exitCall && F.s < CW.decel[0]) {
     A.exitSaid = true;
-    exSay('Bitte verlassen Sie die Autobahn an der nächsten Ausfahrt.', 'Please take the next exit.', '↱');
-    if (MAP.info.city) EX.said.until = EX.plan.find((st) => st.ab) || null;
+    if (!EX.roam)
+      exSay('Bitte verlassen Sie die Autobahn an der nächsten Ausfahrt.', 'Please take the next exit.', '↱');
+    if (!EX.roam && MAP.info.city) EX.said.until = EX.plan.find((st) => st.ab) || null;
   }
   if (main && F.s > CW.decel[1] + 45 && MAP.info.city) missedExit();
   else if (main && F.s > CW.decel[1] + 45) {
@@ -2921,11 +2928,13 @@ function abCheck(dt) {
     A.zone = null;
     const back = CW.world(CW.backTo, CW.laneE[0]);
     EX.teleport = { x: back.x, z: back.z, h: CW.worldHeading(CW.backTo, 0), v: ms(100), clear: 90 };
-    exSay(
-      'Ausfahrt verpasst. Ich setze Sie vor die Ausfahrt zurück.',
-      'You missed the exit. I am putting you back before it.',
-      '↱',
-    );
+    if (EX.roam) exSay('Wir fahren hier weiter.', 'We carry on from here.', '');
+    else
+      exSay(
+        'Ausfahrt verpasst. Ich setze Sie vor die Ausfahrt zurück.',
+        'You missed the exit. I am putting you back before it.',
+        '↱',
+      );
   }
   return zone;
 }
@@ -2941,13 +2950,14 @@ function missedExit() {
     A.exitSaid = true;
     A.last = false;
     EX.calmT = EX.t;
+    if (EX.roam) return;
     exSay(
       'Fahren Sie bitte bis zur nächsten Ausfahrt und dort ab.',
       'Please drive on to the next exit and leave there.',
       '↱',
     );
     EX.said.until = st;
-  } else if (!A.last) {
+  } else if (!A.last && !EX.roam) {
     A.last = true;
     exSay('An der nächsten Ausfahrt bitte raus.', 'Please leave at the next exit.', '↱');
   }

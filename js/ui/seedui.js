@@ -194,7 +194,8 @@ export function seedUiInit() {
     setTimeout(() => {
       seedDrives = 0;
       clearLaunchParams();
-      if (go === 'picker' && !navigator.webdriver && APP.openFreePicker) APP.openFreePicker();
+      if (['picker', 'practice'].includes(go) && !navigator.webdriver && APP.openFreePicker)
+        APP.openFreePicker({ practise: go === 'practice' });
       else APP.startDrive(go in MODES ? go : 'exam');
     }, 300);
 }

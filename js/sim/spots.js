@@ -375,34 +375,6 @@ export function junctionSpots(map, hazards, junctions, visits = null) {
   });
 }
 
-export function nearestRoadSpot(map, x, z) {
-  let best = null;
-  for (const e of map.edgeList) {
-    if (!edgeDriveable(e)) continue;
-    const lane = e.lane[0];
-    const pr = lane.project(x, z);
-    if (!best || pr.dist < best.dist) best = { e, pr, dist: pr.dist };
-  }
-  if (!best) return null;
-  const e = best.e;
-  const lane = e.lane[0];
-  const s = clamp(best.pr.s, 8, Math.max(8, lane.len - 12));
-  const pose = poseOnEdge(e, 0, s);
-  return {
-    id: 'custom',
-    kind: 'custom',
-    parked: false,
-    icon: '◎',
-    de: pose.street || 'Gewählte Straße',
-    en: pose.street || 'Selected street',
-    tipDe: 'Tempolimit ' + pose.limit + ' km/h',
-    tipEn: 'Speed limit ' + pose.limit + ' km/h',
-    introDe: (pose.street ? 'Start: ' + pose.street + '. ' : '') + 'Fahr, wohin du möchtest.',
-    introEn: (pose.street ? 'Start: ' + pose.street + '. ' : '') + 'Drive anywhere you like.',
-    ...pose,
-  };
-}
-
 const EDGE_SHARE = 0.02;
 
 function middleSpan(values) {

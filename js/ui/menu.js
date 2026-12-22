@@ -38,8 +38,9 @@ export function bindMenu() {
 }
 function runNext(act) {
   if (act === 'choose') {
+    const practise = !SIM.freeSpot?.roam;
     toMenu();
-    APP.openFreePicker();
+    APP.openFreePicker({ practise });
     return;
   }
   if (act === 'result') {

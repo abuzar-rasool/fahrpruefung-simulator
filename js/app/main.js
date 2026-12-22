@@ -121,7 +121,16 @@ function showSpot(spot, fallbackIcon) {
         subDe: `${withKeys(task.tipDe)}\n${spot.de}`,
         subEn: `${withKeys(task.tipEn)}\n${spot.en}`,
       }
-    : { ...start, subDe: spot.de || '', subEn: spot.en || '' };
+    : spot.roam
+      ? {
+          ...start,
+          k: 'hint',
+          de: 'Fahr, wohin du möchtest',
+          en: 'Drive wherever you like',
+          subDe: spot.de,
+          subEn: spot.en,
+        }
+      : { ...start, subDe: spot.de || '', subEn: spot.en || '' };
   showInstr(withKeys(spot.introDe), withKeys(spot.introEn), spot.icon || fallbackIcon, { silent: true, short });
 }
 export function startLesson(lessonId) {

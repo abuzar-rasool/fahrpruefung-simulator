@@ -175,8 +175,17 @@
       <button class="btn go" id="spotGoBtn" type="button"><span class="de">Übung starten</span><span class="en">Start exercise</span></button>
     </div>
     <div class="splitView">
-      <canvas id="spotMap" role="img" aria-label="Karte mit den Übungsorten · Map of the exercises"></canvas>
-      <p id="spotMapTip" role="status"></p>
+      <div class="mapBox">
+        <canvas id="spotMap" tabindex="0" role="application" aria-label="Karte: Startort wählen · Map: choose where to start" aria-describedby="spotMapTip"></canvas>
+        <div class="mapZoom">
+          <button class="btn" id="bMapIn" type="button" aria-label="Karte vergrößern · Zoom in">+</button>
+          <button class="btn" id="bMapOut" type="button" aria-label="Karte verkleinern · Zoom out">−</button>
+        </div>
+      </div>
+      <div class="mapFoot">
+        <p id="spotMapTip" role="status"></p>
+        <button class="btn" id="bSpotTurn" type="button" hidden><span class="de">Richtung wechseln</span><span class="en">Turn round</span></button>
+      </div>
     </div>
   </main>
 </div>

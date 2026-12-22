@@ -11,7 +11,7 @@ import { judgePlace, runInit, runStep } from '../../js/sim/topic-run.js';
 import { mkVeh, placeOnLane } from '../../js/sim/traffic.js';
 import { DT } from './district.js';
 
-function demoFrom(spot) {
+export function demoFrom(spot) {
   apStart();
   P.hand = false;
   AP.g = Object.assign(mkVeh('car'), { isGhost: true, aggr: false, v0f: 0.93, T: 2.1, v: spot.v || 0 });

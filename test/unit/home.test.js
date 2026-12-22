@@ -46,7 +46,7 @@ test('a place without a mock test does not offer one', () => {
 test('every lesson can be reached from the practice list, with its status', () => {
   const progress = recordLessonAttempt(seasoned, 'zone30', { completed: true, serious: 0, minor: 0 });
   const items = practiceItems({ spots: ALL_SPOTS, hasRoute: true, progress });
-  assert.equal(items[0].id, 'route');
+  assert.deepEqual(ids(items).slice(0, 2), ['spot:roam', 'route']);
   for (const l of LESSONS) assert.ok(ids(items).includes('lesson:' + l.id), l.id);
   assert.deepEqual(ids(items).slice(-4), ['spot:roundabout', 'spot:zebra', 'spot:land', 'lesson:first-drive']);
   const status = (id) => items.find((i) => i.id === id).status;
@@ -56,5 +56,5 @@ test('every lesson can be reached from the practice list, with its status', () =
 
 test('the practice list leaves out what this town does not have', () => {
   const items = practiceItems({ spots: [spot('start'), spot('zone30')], hasRoute: false, progress: seasoned });
-  assert.deepEqual(ids(items), ['lesson:pull-out', 'lesson:zone30', 'lesson:first-drive']);
+  assert.deepEqual(ids(items), ['spot:roam', 'lesson:pull-out', 'lesson:zone30', 'lesson:first-drive']);
 });

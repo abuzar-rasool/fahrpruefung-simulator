@@ -20,6 +20,7 @@
   "lighting-weather.test.js": 110,
   "loading.test.js": 30,
   "menus.test.js": 110,
+  "roam.test.js": 40,
   "sign-plates.test.js": 80,
   "touch.test.js": 190,
   "webgpu.test.js": 39
