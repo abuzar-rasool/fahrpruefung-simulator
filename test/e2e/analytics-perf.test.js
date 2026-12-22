@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { POLL } from '../helpers/browser.js';
 import { analyticsSuite, named, keys, ONE_TEST } from '../helpers/analytics.js';
 
 const { game } = analyticsSuite();
@@ -7,9 +8,8 @@ const { game } = analyticsSuite();
 test('analytics: one performance sample per drive after 60 s', ONE_TEST, async () => {
   const g = await game('yes');
   await g.page.evaluate(() => startDrive('demo'));
-  await g.page.evaluate(
-    () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))),
-  );
+  const first = await g.page.evaluate(() => SIM.frame);
+  await g.page.waitForFunction((from) => SIM.frame >= from + 6, first, POLL);
   await g.page.evaluate(() => {
     for (let i = 0; i < 60 * 140; i++) step(DT);
   });
