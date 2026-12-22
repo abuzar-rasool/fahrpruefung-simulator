@@ -131,13 +131,16 @@ function ringRoute() {
     .flatMap((n) => n.conns)
     .find((c) => !c.bike && onRing(c.out) && !onRing(c.in) && c.turn === 'right');
   const path = [enter];
-  for (let exits = 0; ;) {
+  const exits = [];
+  while (exits.length < 3) {
     const from = path.at(-1).out;
-    const list = from.nb.connMap[from.id].filter((c) => !c.bike && !c.closed);
+    const list = from.nb.connMap[from.id].filter((c) => !c.bike);
     const leave = list.find((c) => !onRing(c.out));
-    if (leave && ++exits === 2) return [...path, leave];
-    path.push(list.find((c) => onRing(c.out)));
+    if (leave) exits.push(leave);
+    if (exits.length < 3) path.push(list.find((c) => onRing(c.out)));
   }
+  exits.forEach((c, k) => (c.closed = k === 0 && { kind: 'noentry' }));
+  return [...path, exits[2]];
 }
 
 test('the roundabout is announced by its exit, once, before the entry, and a closed exit counts too', () => {
@@ -223,21 +226,82 @@ test('where only one way goes on, learner and traffic look at the same light', (
   }
 });
 
+function announced(c) {
+  putCar(c.in, c.inIdx, Math.min(50, c.in.core.len / 2), 10);
+  const said = [];
+  EX.onSay = (de) => said.push(de);
+  EX.plan = [{ node: c.node.id, out: c.out.id }];
+  exStep(DT);
+  return said.join();
+}
+
 test('a fork is announced when the way leaves the street the car is on', () => {
   useTown('offenbach');
-  for (const [node, from, to] of [
-    ['Q1780', 'q2477', 'q2476'],
-    ['Q1865', 'q2582', 'q2572'],
+  for (const [node, id, side] of [
+    ['Q1780', 'q2477>q2476', 'rechts'],
+    ['Q1865', 'q2582>q2572', 'rechts'],
+    ['Q74', 'q126>q127', 'links'],
   ]) {
-    const c = connOf(node, from + '>' + to);
+    const c = connOf(node, id);
     assert.equal(c.turn, 'straight');
-    putCar(c.in, c.inIdx, Math.min(50, c.in.core.len / 2), 10);
-    const said = [];
-    EX.onSay = (de) => said.push(de);
-    EX.plan = [{ node, out: to }];
-    exStep(DT);
-    assert.match(said.join(), /nächsten Möglichkeit (links|rechts)/, node);
+    assert.equal(announced(c), `Bitte halten Sie sich an der nächsten Gabelung ${side}.`, node);
   }
+});
+
+test('going straight on is never called a turn, not even where another street forks off', () => {
+  useTown('offenbach');
+  for (const [node, id] of [
+    ['Q134', 'q3190>q208'],
+    ['Q119', 'q3254>q1513'],
+    ['Q2085', 'q2764>q3375'],
+  ])
+    assert.equal(announced(connOf(node, id)), '', node);
+});
+
+test('indicating towards the announced side of a fork is no fault, indicating away from it is', () => {
+  useTown('offenbach');
+  const c = connOf('Q1780', 'q2477>q2476');
+  const faults = (ind) => {
+    putCar(c.in, c.inIdx, 2, 5);
+    EX.t = 60;
+    EX.indSince = 55;
+    EX.lastInd = ind;
+    crossJunction(c, { ind });
+    return codes().filter((code) => /^ind/.test(code));
+  };
+  assert.deepEqual(faults(1), []);
+  assert.deepEqual(faults(-1), ['indwrong1']);
+});
+
+test('in a real roundabout the cars in the ring have the right of way at every entry', () => {
+  for (const id of ['offenbach', 'frankfurt-kalbach', 'frankfurt-rebstock']) {
+    useTown(id);
+    const entries = MAP.nodeList.filter((n) => n.type === 'prio' && n.arms.filter((a) => onRing(a.e)).length === 2);
+    assert.ok(entries.length > 3, id);
+    for (const n of entries)
+      assert.ok(n.prio.length === 2 && n.prio.every((e) => onRing(MAP.edges[e])), id + ' ' + n.id);
+  }
+});
+
+test('a stop at the line counts right behind a car that waits beyond the line', () => {
+  useTown('offenbach');
+  const n = MAP.nodes.Q206;
+  const e = MAP.edges.q316;
+  const idx = e.nb === n ? 0 : 1;
+  const stops = (front) => {
+    putCar(e, idx, front);
+    TR.veh = [{ type: 'car', x: 0, z: 0, h: P.h, v: 0, len: 4.3, wid: 1.8, gone: 0 }];
+    const ahead = P.len / 2 + 4.3 / 2 + 2;
+    Object.assign(TR.veh[0], { x: P.x + Math.cos(P.h) * ahead, z: P.z + Math.sin(P.h) * ahead });
+    exStep(DT);
+    exStep(DT);
+    exStep(DT);
+    assert.equal(EX.lead, TR.veh[0]);
+    return EX.stopFlag === n;
+  };
+  assert.ok(n.stop.includes(e.id));
+  assert.equal(stops(0.5), true);
+  assert.equal(stops(2.8), false);
 });
 
 test('the own lane line is never a kerb', () => {

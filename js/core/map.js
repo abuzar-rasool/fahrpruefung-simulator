@@ -10,6 +10,7 @@ import { realAutobahn } from './autobahn.js';
 import { levelAt, levelProfiles } from './levels.js';
 import { autobahnSeconds, planExam } from './exam-route.js';
 import { OpenList } from './open-list.js';
+import { giveRingsTheWay } from './roundabouts.js';
 import { gridAdd, gridAddBox, gridAt, gridBox, gridNear, makeGrid, mapGrids } from './grid.js';
 
 export const TOWN_STYLES = {
@@ -1786,7 +1787,10 @@ function buildGraph() {
     ])
       if (a > lo && b < hi) e.isl.push([a, b]);
   }
-  if (M.info.city) coordinateLights(M);
+  if (M.info.city) {
+    giveRingsTheWay(M);
+    coordinateLights(M);
+  }
   return true;
 
   function dropNeedlessArrows(n, ai, goesOn) {

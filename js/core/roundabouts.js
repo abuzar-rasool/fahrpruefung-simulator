@@ -57,6 +57,19 @@ export function ringsOf(M) {
   return found;
 }
 
+export function giveRingsTheWay(M) {
+  const rings = ringsOf(M);
+  if (!rings.size) return;
+  for (const n of M.nodeList) {
+    if (n.type !== 'prio') continue;
+    const round = n.arms.filter((a) => rings.has(a.e));
+    if (round.length !== 2) continue;
+    n.prio = round.map((a) => a.e.id);
+    n.stop = n.stop.filter((id) => !n.prio.includes(id));
+    delete n.bend;
+  }
+}
+
 export const onRing = (e) => !!e && ringsOf(MAP).has(e);
 
 export function ringPart(c) {
