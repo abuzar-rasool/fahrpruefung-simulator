@@ -41,7 +41,7 @@ test('moving off for a narrow section with a distant oncoming car is fair, right
     reset();
     const e = MAP.edges.v45;
     pose(e, 0, e.narrow.s0 - 2 - e.trimA, 3.2);
-    const v = 9.3;
+    const v = 5;
     const q = e.lane[1].at(e.len - e.trimB - (e.narrow.s1 + v * seconds + 2.15));
     TR.veh.push({ type: 'car', e, idx: 1, v, x: q.x, z: q.z, h: Math.atan2(q.dz, q.dx), len: 4.3, wid: 1.8 });
     EX.look.mirror = EX.t;
