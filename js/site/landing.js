@@ -1,3 +1,4 @@
+import { countPhoneVisit } from '../app/usage.js';
 import { PRACTICE, SITUATIONS, closing } from './situations.js';
 
 const page = Object(document);
@@ -239,3 +240,4 @@ situations();
 cars();
 headTurn();
 towns();
+if (root.classList.contains('phone')) countPhoneVisit(root.dataset.lang);

@@ -9,13 +9,9 @@ import { closeDialog, openDialog } from '../ui/dialog.js';
 import { $ } from '../ui/dom.js';
 import { touchOn } from './touch.js';
 import { deviceType } from './device.js';
+import { ANALYTICS, ANONYMOUS, APP_VERSION, countPhoneVisit, loadLibrary } from './usage.js';
 
-export const ANALYTICS = {
-  key: 'phc_GOn3GvP0VW7fC1xzQzf8Owx8VRd5LUv4vH6z8jwpOOx',
-  host: 'https://eu.i.posthog.com',
-  assets: 'https://eu-assets.i.posthog.com',
-};
-export const APP_VERSION = '2.0.0';
+export { ANALYTICS, APP_VERSION };
 const CONSENT_KEY = 'fahrsimConsent';
 const DRIVES_KEY = 'fahrsimDrives';
 const STATS_KEY = 'fahrsimStats';
@@ -24,7 +20,7 @@ const VERDICT_RANK = { fail: 1, border: 2, pass: 3 };
 const LOST_MIN_S = 2;
 const LOST_EVERY_MS = 60000;
 
-const ph = { state: 'none', pending: null, phoneGate: false };
+const ph = { state: 'none', pending: null };
 const drive = {
   on: false,
   wired: false,
@@ -217,34 +213,16 @@ function applyConsent() {
 function loadPosthog() {
   if (!analyticsEnabled() || ph.state === 'loading' || ph.state === 'ready') return;
   ph.state = 'loading';
-  const s = document.createElement('script');
-  s.src = ANALYTICS.assets + '/static/array.js';
-  s.async = true;
-  s.onerror = () => {
+  const failed = () => {
     ph.state = 'none';
   };
-  s.onload = () => {
-    const p = window.posthog;
-    if (!p || !p.init) {
-      ph.state = 'none';
-      return;
-    }
+  loadLibrary((p) => {
     const yes = consentGiven();
     p.init(ANALYTICS.key, {
-      api_host: ANALYTICS.host,
-      person_profiles: 'always',
-      persistence: 'localStorage',
+      ...ANONYMOUS,
       cookieless_mode: 'on_reject',
-      autocapture: false,
-      capture_pageview: false,
-      capture_pageleave: true,
-      disable_session_recording: true,
       disable_surveys: !yes,
       advanced_disable_flags: !yes,
-      capture_exceptions: false,
-      capture_heatmaps: false,
-      capture_dead_clicks: false,
-      enable_recording_console_log: false,
       capture_performance: yes ? { web_vitals: true, network_timing: false } : false,
     });
     p.register({
@@ -258,9 +236,7 @@ function loadPosthog() {
     ph.state = 'ready';
     applyConsent();
     p.capture('$pageview');
-    if (ph.phoneGate) p.capture('unsupported_device_shown', { device_type: deviceType() });
-  };
-  document.head.appendChild(s);
+  }, failed);
 }
 
 export function track(event, props, opts) {
@@ -544,9 +520,7 @@ export function analyticsInit() {
 }
 
 export function analyticsPhoneGate() {
-  if (!analyticsEnabled()) return;
-  ph.phoneGate = true;
-  loadPosthog();
+  countPhoneVisit(SIM.opt.lang, { gate: true });
 }
 
 function consentOpen(open) {

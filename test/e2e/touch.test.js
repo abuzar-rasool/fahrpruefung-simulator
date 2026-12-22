@@ -176,6 +176,7 @@ test('phone gate: a phone sees "Please open Glowlane on a computer" and cannot s
     renderer: !!window.renderer,
     event: window.posthog.calls.find((c) => c.e === 'unsupported_device_shown'),
     deviceType: window.posthog.props.device_type,
+    cookieless: window.posthog.options.cookieless_mode,
   }));
   assert.equal(shown.gate, true);
   assert.equal(shown.menu, true);
@@ -185,6 +186,7 @@ test('phone gate: a phone sees "Please open Glowlane on a computer" and cannot s
   assert.equal(shown.renderer, false);
   assert.deepEqual(shown.event.p, { device_type: 'mobile' });
   assert.equal(shown.deviceType, 'mobile');
+  assert.equal(shown.cookieless, 'always');
   assert.equal(await page.locator('#phoneCopy').isVisible(), true);
 });
 

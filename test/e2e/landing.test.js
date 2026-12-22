@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { serve, browser } from '../helpers/browser.js';
+import { serve, browser, GAME, POLL } from '../helpers/browser.js';
+import { FAKE } from '../helpers/analytics.js';
 
 let srv;
 let br;
@@ -17,11 +18,16 @@ async function openStart(options = {}, query = '') {
   const context = await br.newContext({ viewport: { width: 1280, height: 800 }, locale: 'de-DE', ...options });
   const page = await context.newPage();
   const problems = [];
+  const counted = [];
+  await page.route(/posthog\.com/, (r) => {
+    counted.push(r.request().url());
+    return r.fulfill({ contentType: 'text/javascript', body: FAKE });
+  });
   page.on('pageerror', (e) => problems.push(String(e)));
   page.on('response', (r) => r.status() >= 400 && problems.push(r.status() + ' ' + r.url()));
   page.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
   await page.goto(srv.url + query);
-  return { page, problems, close: () => context.close() };
+  return { page, problems, counted, close: () => context.close() };
 }
 
 const phone = { viewport: { width: 390, height: 844 }, screen: { width: 390, height: 844 }, hasTouch: true };
@@ -74,5 +80,41 @@ test('a phone gets the situations and a link to send, but no way into a drive it
   assert.equal(drive, 0);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
   assert.deepEqual(problems, []);
+  await close();
+});
+
+test('a phone visit is counted once, without cookies or storage, and the answers are not sent', async () => {
+  const { page, close } = await openStart(phone);
+  await page.waitForFunction(() => window.posthog?.calls.length, null, POLL);
+  await page.locator('#answers button').first().click();
+  const { options, props, calls } = await page.evaluate(() => window.posthog);
+  assert.equal(options.cookieless_mode, 'always');
+  assert.equal(options.autocapture, false);
+  assert.equal(options.disable_session_recording, true);
+  assert.deepEqual(Object.keys(props).sort(), ['app_lang', 'app_version', 'device_type']);
+  assert.deepEqual(
+    calls.map((c) => c.e),
+    ['$pageview'],
+  );
+  assert.ok(await page.getByText('Deinen Besuch zählen wir anonym').isVisible());
+  await close();
+});
+
+test('a computer visit loads no statistics on the start page, whatever was chosen before', async () => {
+  const { page, counted, close } = await openStart();
+  assert.ok(await page.getByText('Gezählt wird hier nichts.').isVisible());
+  for (const choice of ['yes', 'no']) {
+    await page.evaluate((value) => localStorage.setItem('fahrsimConsent', value), choice);
+    await page.reload({ waitUntil: 'networkidle' });
+  }
+  assert.deepEqual(counted, []);
+  await close();
+});
+
+test('shared simulator links still open the simulator, other links stay on the start page', async () => {
+  const { page, close } = await openStart({}, '?fbclid=abc');
+  assert.equal(new URL(page.url()).pathname, '/');
+  await page.goto(srv.url + '?town=offenbach&seed=7&mute', { waitUntil: 'commit' });
+  await page.waitForURL(srv.url + GAME + '?town=offenbach&seed=7&mute', { waitUntil: 'commit' });
   await close();
 });

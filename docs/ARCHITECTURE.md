@@ -4,6 +4,8 @@ Fahrprüfung Simulator is a static web page: plain ES modules with three.js from
 and served by the Vite dev server while developing (`npm start`); no framework. The code has no comments (see [CONVENTIONS.md](CONVENTIONS.md#no-comments-in-code)):
 this document, the tests and the commit history explain it. `drive.html` is the game and loads `js/app/entry.js`; every other file is reached through imports. `index.html` is the start page: `js/site/` and
 `css/landing.css`, without the game. Old game addresses with a town or a route are sent on to `drive.html` by `public/landing/start.js`.
+The start page counts nothing on a computer; on a phone `countPhoneVisit` (`js/app/usage.js`) counts the visit without cookies
+or storage, the same way as the phone notice of the game does.
 
 ## Layers
 

@@ -60,7 +60,7 @@ and where to add a city, a lesson, a rule, a sign, a task or a setting.
 - Releases are tagged `vX.Y.Z` (first release: v1.0.0). New entries go under *Unreleased* in the CHANGELOG; a release
   renames that section to the version and date. To release:
   1. On a branch `release/vX.Y.Z` from `main`, bump the version (`npm version X.Y.Z --no-git-tag-version` and
-     `APP_VERSION` in `js/app/analytics.js`), rename *Unreleased* in the CHANGELOG, and update the README release
+     `APP_VERSION` in `js/app/usage.js`), rename *Unreleased* in the CHANGELOG, and update the README release
      and test-count badges.
   2. Open the pull request "Release vX.Y.Z". CI runs every browser test and the
      deep checks on it. Squash-merge it when it is green.

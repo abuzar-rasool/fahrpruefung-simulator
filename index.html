@@ -2,7 +2,7 @@
 <html lang="de" data-lang="de" data-game="./drive.html">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://eu-assets.i.posthog.com; connect-src 'self' https://eu.i.posthog.com https://eu-assets.i.posthog.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Glowlane – Mach deine Fehler hier. Fahrprüfung im Browser üben</title>
 <meta name="description" content="Die praktische Fahrprüfung der Klasse B im Browser üben: echte Straßen in Offenbach und Frankfurt, ein Prüfer, der deine Fehler mitschreibt. Kostenlos. Practise the German driving test in your browser, for free.">
@@ -168,7 +168,7 @@
 
 <footer class="foot">
   <p><span class="de">Glowlane ist ein Hobbyprojekt. Beim Programmieren hat KI geholfen, deshalb kann auch der Prüfer einmal falsch liegen. Dann <a href="https://github.com/abuzar-rasool/fahrpruefung-simulator/issues">sag uns Bescheid</a>.</span><span class="en">Glowlane is a hobby project. AI helped with the programming, so the examiner can be wrong once in a while. If so, <a href="https://github.com/abuzar-rasool/fahrpruefung-simulator/issues">let us know</a>.</span></p>
-  <p><span class="de">Diese Seite selbst speichert nur deine Sprache und zählt nichts.</span><span class="en">This page only stores your language and counts nothing.</span></p>
+  <p><span class="de">Diese Seite speichert nur deine Sprache. <span class="forDesk">Gezählt wird hier nichts. Im Simulator fragen wir dich vorher.</span><span class="forPhone">Deinen Besuch zählen wir anonym, ohne Cookies.</span></span><span class="en">This page only stores your language. <span class="forDesk">It counts nothing. In the simulator we ask you first.</span><span class="forPhone">We count your visit anonymously, without cookies.</span></span></p>
   <nav><a href="https://github.com/abuzar-rasool/fahrpruefung-simulator"><span class="de">Code auf GitHub</span><span class="en">Code on GitHub</span></a><a href="./privacy.html"><span class="de">Datenschutz</span><span class="en">Privacy</span></a><a href="https://www.openstreetmap.org/copyright"><span class="de">Karten: © OpenStreetMap-Mitwirkende</span><span class="en">Maps: © OpenStreetMap contributors</span></a></nav>
 </footer>
 <script type="module" src="./js/site/landing.js"></script>
