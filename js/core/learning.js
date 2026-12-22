@@ -196,6 +196,7 @@ export function nextAfterDrive({
     if (!clean) return { main: 'again:' + round.at, second: more || 'result' };
     return { main: more || exam, second: 'result' };
   }
+  if (kind === 'junction') return { main: 'retry', second: 'choose' };
   if (kind === 'lesson') {
     if (!clean) return { main: 'retry', second: 'choose' };
     if (LESSON_BY_ID[lessonId]?.onboarding) return { main: lesson('pull-out'), second: exam };

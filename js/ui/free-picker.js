@@ -10,6 +10,7 @@ import { APP } from './actions.js';
 import { closeDialog, openDialog } from './dialog.js';
 import { $, $$, bi } from './dom.js';
 import { forgetHints, junctionYears, practiceJunctions } from './hotspots.js';
+import { factsLine } from './junction-practice.js';
 import { MODES } from './modes.js';
 import { keepSeedOnce, newTownGate, startPracticeDrive, townPending } from './seedui.js';
 import { NB } from './verdict.js';
@@ -49,9 +50,11 @@ export function practiceItems({ spots, junctions = [], hasRoute, progress }) {
     ...extra,
     ...lessons.filter((l) => l.last),
     ...junctions.map((s, i) => ({
-      id: 'spot:' + s.id,
+      id: 'lesson:' + s.id,
+      lessonId: s.id,
       name: [s.de, s.en],
-      note: [s.tipDe, s.tipEn],
+      note: factsLine(s.facts, s.scene.hint),
+      status: STATUS[skillStatus(progress, s.id)] || null,
       spot: s,
       opensGroup: i === 0,
     })),
@@ -190,8 +193,8 @@ function groupHtml() {
     bi('Echte Kreuzungen', 'Real junctions') +
     '</strong><small>' +
     bi(
-      `Hier gab es ${from} bis ${to} Unfälle mit Verletzten.`,
-      `People were injured in accidents here between ${from} and ${to}.`,
+      `Hier gab es ${from} bis ${to} Unfälle mit Verletzten. Du übst die typische Situation, keinen bestimmten Unfall.`,
+      `People were injured in accidents here between ${from} and ${to}. You practise the typical situation, not one particular accident.`,
     ) +
     '</small></div>'
   );

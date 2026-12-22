@@ -2,8 +2,10 @@ import { MAP, START } from '../core/map.js';
 import { SIM } from '../core/state.js';
 import { LESSON_BY_ID } from '../data/lessons.js';
 import { ACTIONS, INPUT } from '../input/controls.js';
+import { SCENE } from '../sim/junction-scene.js';
 import { discoverSpots } from '../sim/spots.js';
 import { uiSfx } from '../audio/uisfx.js';
+import { junctionLesson } from './junction-practice.js';
 import { keyLabel } from './settings.js';
 
 export const LESSON_RUN = {
@@ -56,6 +58,10 @@ export function lessonSpotFor(lesson, map = MAP, start = START) {
       introEn: lesson.goalEn,
       icon: lesson.icon,
     };
+  if (lesson.junction) {
+    const { goalDe, goalEn, icon, spot } = lesson;
+    return { ...spot, de: goalDe, en: goalEn, introDe: goalDe, introEn: goalEn, icon };
+  }
   const spots = discoverSpots(map, start);
   if (!spots.length) return null;
   const pick =
@@ -120,7 +126,7 @@ export function lessonClear() {
 }
 
 export function lessonById(id) {
-  return LESSON_BY_ID[id] || null;
+  return LESSON_BY_ID[id] || junctionLesson(id);
 }
 
 const STEPS = ['start', 'steer', 'ind', 'look', 'brake'];
@@ -163,6 +169,7 @@ function metresLeft(l, dist) {
 export function lessonCard(run = LESSON_RUN, dist = 0) {
   const l = run.lesson;
   if (!l) return null;
+  if (l.junction) return { de: l.shortDe, en: l.shortEn, subDe: l.goalDe, subEn: l.goalEn };
   const phase = run.done ? 'done' : run.phase;
   if (l.onboarding || l.needStop) {
     const [de, en] = PHASE_GOALS[phase];
@@ -219,6 +226,8 @@ export function lessonTick(P, EX, dt, onComplete) {
     }
     if (LESSON_RUN.phase !== prevPhase && LESSON_RUN.phase !== 'done') uiSfx('toggle');
     ready = LESSON_RUN.stopped;
+  } else if (l.junction) {
+    ready = !!SCENE.now?.result;
   } else if (l.needStop) {
     const brakeAt = l.brakeAt || l.minDist;
     if (LESSON_RUN.phase === 'start' && LESSON_RUN.moved) LESSON_RUN.phase = 'drive';

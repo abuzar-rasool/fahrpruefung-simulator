@@ -12,6 +12,7 @@ import {
 import { LESSON_BY_ID } from '../data/lessons.js';
 import { INPUT } from '../input/controls.js';
 import { EX, exSummary } from '../sim/examiner.js';
+import { SCENE } from '../sim/junction-scene.js';
 import { placeText, whereabouts } from '../core/whereabouts.js';
 import { tipFor } from './tips.js';
 import { speakStop } from '../audio/sound.js';
@@ -262,6 +263,7 @@ function camOffer(lesson, lessonCompleted, prog) {
 }
 
 let lastResult = null;
+const lessonKind = ({ again, junction }) => (again ? 'again' : junction ? 'junction' : 'lesson');
 
 function paint({ kind, lesson, summary, incomplete, faults, praise, ranked, result, next, name, place }) {
   $('repSummary').innerHTML =
@@ -311,13 +313,14 @@ export function showReport({ endedEarly = false, lessonCompleted = false } = {})
   EX.phase = 'done';
   for (const id of ['drive', 'crash', 'pause', 'tip', 'faceWait']) $(id).hidden = true;
   const s = exSummary();
-  const kind = lesson ? (lesson.again ? 'again' : 'lesson') : SIM.mode === 'exam' ? 'exam' : 'free';
+  const kind = lesson ? lessonKind(lesson) : SIM.mode === 'exam' ? 'exam' : 'free';
+  const scene = lesson?.junction ? SCENE.now?.result || null : null;
   const incomplete = kind === 'exam' && !s.fatal && (endedEarly || (!EX.faults.length && s.dist < SHORT_DRIVE_M));
   const faults = EX.faults.filter((f) => f.sev > 0);
   const praise = EX.faults.filter((f) => f.sev === 0);
   const ranked = rankFaults(faults);
   const top = ranked[0] || null;
-  const prog = record(lesson, lessonCompleted, incomplete, s, top);
+  const prog = record(lesson, lessonCompleted || !!scene, incomplete, s, top);
   busEmit('reportViewed', {
     mode: SIM.mode,
     verdict: incomplete ? 'incomplete' : s.verdict,
@@ -332,6 +335,7 @@ export function showReport({ endedEarly = false, lessonCompleted = false } = {})
     completed: lessonCompleted,
     incomplete,
     fatal: faults.find((f) => f.sev === 3) || null,
+    scene,
     repeated: Boolean(lesson?.again) && faults.some((f) => f.code === lesson.code),
   });
   const round = kind === 'again' ? roundState() : null;
