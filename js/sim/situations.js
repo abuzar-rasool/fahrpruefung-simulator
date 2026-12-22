@@ -6,11 +6,12 @@ const laneFree = (e, idx, s, gap) =>
 
 const cross = (a, b) => a.d.x * b.d.z - a.d.z * b.d.x;
 const dot = (a, b) => a.d.x * b.d.x + a.d.z * b.d.z;
-const fromRight = (arm, o) => cross(o, arm) > 0.5;
+export const fromRight = (arm, o) => cross(o, arm) > 0.5;
 const fromLeft = (arm, o) => cross(o, arm) < -0.5;
-const opposite = (arm, o) => dot(o, arm) < -0.7;
-const otherArms = (n, arm) => n.arms.filter((o) => o !== arm && o.canIn && !o.e.noAI && o.e.kind !== 'ramp');
-const connFrom = (n, o, turn) => (n.connMap[o.e.id] || []).find((c) => !c.bike && !c.closed && c.turn === turn) || null;
+export const opposite = (arm, o) => dot(o, arm) < -0.7;
+export const otherArms = (n, arm) => n.arms.filter((o) => o !== arm && o.canIn && !o.e.noAI && o.e.kind !== 'ramp');
+export const connFrom = (n, o, turn) =>
+  (n.connMap[o.e.id] || []).find((c) => !c.bike && !c.closed && c.turn === turn) || null;
 
 const goes = (n, o, ...turns) => turns.some((t) => !!connFrom(n, o, t));
 
@@ -151,10 +152,11 @@ const MAX = { exam: 4, train: 99, free: 99 };
 
 export function maybeStage(book, mode, n, arm, c, eta) {
   if (!c || !arm || n.type === 'pass' || n.type === 'portal' || book.count >= (MAX[mode] || 4)) return null;
+  const wish = book.wish?.node === n.id ? book.wish.ids : null;
   const gap = mode === 'exam' ? 25 : 35;
-  if (book.lastT != null && book.t - book.lastT < gap) return null;
-  const fit = SITUATIONS.filter((s) => s.fits(n, arm, c));
-  if (!fit.length || RNG() >= (CHANCE[mode] || 0.4)) return null;
+  if (!wish && book.lastT != null && book.t - book.lastT < gap) return null;
+  const fit = SITUATIONS.filter((s) => (!wish || wish.includes(s.id)) && s.fits(n, arm, c));
+  if (!fit.length || (!wish && RNG() >= (CHANCE[mode] || 0.4))) return null;
   const sit = fit[Math.floor(RNG() * fit.length)];
   const actors = sit.stage(n, arm, c, eta).filter(Boolean);
   if (!actors.length) return null;
