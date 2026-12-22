@@ -76,6 +76,26 @@ test('a start on a bridge and the way back onto the road stay on the bridge', ()
   assert.ok(P.level > 0);
 });
 
+test('nobody starts on a zebra crossing or on the rails, not even on a short street', () => {
+  for (const id of ['offenbach', 'frankfurt']) {
+    useTown(id);
+    for (const e of MAP.edgeList) {
+      const marks = [e.zebra, e.rail].filter((at) => at != null).map((at) => e.poly.at(at));
+      if (!marks.length) continue;
+      for (const dir of startDirections(MAP, e)) {
+        const lane = e.lane[dir];
+        const gap = (q) => Math.min(...marks.map((m) => hyp(m.x - q.x, m.z - q.z)));
+        const room = Math.max(gap(lane.at(6)), gap(lane.at(lane.len - 12)));
+        for (const { x, z, dx, dz } of [lane.at(6), ...marks, lane.at(lane.len - 12)]) {
+          const spot = roamSpot(MAP, x, z, { heading: Math.atan2(dz, dx) });
+          if (spot.edgeId === e.id && spot.dir === dir)
+            assert.ok(gap(spot) >= Math.min(8, room - 2), `${e.street} (${e.id}): ${gap(spot)} of ${room} m`);
+        }
+      }
+    }
+  }
+});
+
 test('the way back from the edge of the map ends at the height of the street it leads to', () => {
   const backTo = (from, to, idx) => {
     drivesFree({ ...from, roam: true });

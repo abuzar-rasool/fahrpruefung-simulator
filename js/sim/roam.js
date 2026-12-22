@@ -58,14 +58,19 @@ export function startDirections(map, e) {
 function clearOfMarks(e, lane, wanted) {
   const last = lane.len - ROOM.ahead;
   const marks = [e.zebra, e.rail].filter((at) => at != null).map((at) => e.poly.at(at));
-  const clear = (s) => {
+  const gap = (s) => {
     const q = lane.at(s);
-    return marks.every((m) => hyp(m.x - q.x, m.z - q.z) >= ROOM.marks);
+    return Math.min(...marks.map((m) => hyp(m.x - q.x, m.z - q.z)));
   };
   const first = clamp(wanted, ROOM.behind, last);
+  let best = first;
   for (let far = 0; far < lane.len; far += ROOM.step)
-    for (const s of [first - far, first + far]) if (s >= ROOM.behind && s <= last && clear(s)) return s;
-  return first;
+    for (const s of [first - far, first + far]) {
+      if (s < ROOM.behind || s > last) continue;
+      if (gap(s) >= ROOM.marks) return s;
+      if (gap(s) > gap(best)) best = s;
+    }
+  return best;
 }
 
 export function directionName(e, dir, s, h) {
