@@ -19,6 +19,7 @@ import { practiceJunctions, useFacts } from '../../js/ui/hotspots.js';
 import { factsLine, junctionLesson, junctionVerdict } from '../../js/ui/junction-practice.js';
 import { LESSON_RUN, lessonById, lessonCard, lessonClear, lessonSpotFor, lessonStart } from '../../js/ui/lesson-run.js';
 import { driveVerdict } from '../../js/ui/verdict.js';
+import { demoToJunction } from '../helpers/learner.js';
 
 const TOWNS = path.join(import.meta.dirname, '..', '..', 'public', 'towns');
 const read = (id, name) => JSON.parse(fs.readFileSync(path.join(TOWNS, id, 'v1', name), 'utf8'));
@@ -139,6 +140,32 @@ test('after the junction one line says whether the other one could go first', ()
         for (const state of states)
           for (const text of junctionVerdict({ state, fault: null, hint, other }, clean).reason)
             assert.ok(text.length <= 80, text);
+});
+
+test('a crash with somebody else is not blamed on the bike that was never there or has already passed', () => {
+  openCity('frankfurt-kalbach');
+  const missedAt = (n, when) => {
+    const crash = { code: 'crash', sev: 3, de: 'Zusammenstoß mit einem anderen Fahrzeug', en: 'Collision' };
+    const { result } = demoToJunction(visit(n)[0], {
+      watch(S) {
+        if (EX.crash || !when(S)) return;
+        EX.crash = crash;
+        EX.faults.push({ ...crash, t: EX.t });
+      },
+    });
+    assert.equal(result.state, 'missed');
+    return junctionVerdict(result, clean).reason;
+  };
+  assert.deepEqual(
+    missedAt(2, () => EX.t > 2),
+    ['Zusammenstoß.', 'Collision.'],
+  );
+  assert.deepEqual(
+    missedAt(0, (S) => S.met && EX.t > S.passT + 6),
+    ['Zusammenstoß.', 'Collision.'],
+  );
+  assert.match(missedAt(0, (S) => S.met)[0], /Du hast das Rad nicht vorgelassen/);
+  SIM.lesson = null;
 });
 
 test('after the junction the next step is to do it again', () => {

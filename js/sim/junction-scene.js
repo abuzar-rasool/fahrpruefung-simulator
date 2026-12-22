@@ -471,6 +471,15 @@ function noteMeeting(S) {
   }
 }
 
+const outOfTheWay = (S, v) => leftOver(v) + range(S.conn, v.path)[1] + v.len <= 0;
+
+function noteNobodyLeft(S) {
+  if (S.other === 'ahead') return;
+  const walkers = [...(S.crossers || []), ...(S.person ? [S.person] : [])];
+  const gone = (S.actors || []).every((v) => outOfTheWay(S, v)) && walkers.every((p) => p.dead || p.state === 'leave');
+  if (S.calm || gone) S.clearT ??= EX.t;
+}
+
 const FORCED_FAULTS = {
   lookout: [
     'Bei Grün in die Kreuzung gefahren, ohne auf ein Auto zu achten, das noch kreuzte (§ 1, § 11 Abs. 3 StVO)',
@@ -503,7 +512,8 @@ function outcome(S) {
   const fault = EX.faults.find((f) => f.sev > 0 && f.t >= S.t0 && f.t <= last && codes.includes(f.code)) || null;
   const missed = !!fault || (S.forced && !S.calm);
   const state = missed ? 'missed' : S.calm ? 'calm' : S.met ? 'met' : 'apart';
-  return { state, fault, hint: S.hint, other: S.other, person: !!(S.person || S.crossers) };
+  const elsewhere = !!fault && !S.forced && fault.t > S.clearT;
+  return { state, fault, elsewhere, hint: S.hint, other: S.other, person: !!(S.person || S.crossers) };
 }
 
 export function closeScene() {
@@ -573,6 +583,7 @@ export function sceneJudge() {
   const S = SCENE.now;
   if (!S || S.result) return;
   noteMeeting(S);
+  noteNobodyLeft(S);
   judgeForced(S);
   judgeStroller(S);
   if (!S.left && EX.lastExit?.node === S.node) S.left = EX.t;

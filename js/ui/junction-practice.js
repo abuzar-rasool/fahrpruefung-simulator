@@ -109,6 +109,8 @@ export function junctionVerdict(scene, summary) {
   if (scene.state === 'missed') {
     const name = scene.fault && faultTitle(scene.fault);
     const crash = scene.fault?.sev === 3 && name;
+    if (name && scene.elsewhere)
+      return { state: 'nearly', title: ['Noch nicht', 'Not yet'], reason: [name.de + '.', name.en + '.'] };
     return {
       state: 'nearly',
       title: ['Noch nicht', 'Not yet'],
