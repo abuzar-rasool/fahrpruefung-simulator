@@ -440,6 +440,11 @@ export function streamAdopt(meshes) {
     }
   }
   const toDispose = new Set();
+  const remaps = new Map();
+  const remapOf = (g) => {
+    if (!remaps.has(g)) remaps.set(g, new Uint32Array(g.attributes.position.count));
+    return remaps.get(g);
+  };
   for (const { key, template, sources } of buckets.values()) {
     const attrNames = Object.keys(template.geometry.attributes);
     const totalTris = sources.reduce((s, q) => s + q.tris.length, 0);
@@ -450,16 +455,17 @@ export function streamAdopt(meshes) {
     for (const { mesh, tris } of sources) {
       const g = mesh.geometry;
       const idx = g.index.array;
-      const remap = new Int32Array(g.attributes.position.count).fill(-1);
+      const remap = remapOf(g);
       const used = [];
       for (const t of tris) {
         for (let q = 0; q < 3; q++) {
           const v = idx[t + q];
-          if (remap[v] < 0) remap[v] = used.push(v) - 1;
-          index[outT * 3 + q] = totalVerts + remap[v];
+          if (!remap[v]) remap[v] = used.push(v);
+          index[outT * 3 + q] = totalVerts + remap[v] - 1;
         }
         outT++;
       }
+      for (const v of used) remap[v] = 0;
       chunks.push({ g, used, base: totalVerts });
       totalVerts += used.length;
       toDispose.add(mesh);
