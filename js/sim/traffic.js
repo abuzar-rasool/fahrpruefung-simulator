@@ -224,6 +224,29 @@ function pathAhead(v, least = 0) {
 }
 const LEAD = { gap: 1e9, lv: 0, w: null };
 const heldByMe = (v, W) => MAP.info.city && v.isGhost && !!v.conn && W.v < 0.3 && W.lead === TR.player;
+function playerLead(v, P, n) {
+  const room = v.wid / 2 + 0.25;
+  const reach = Math.min(90, LS.reach + P.len / 2 + room);
+  if (hyp(P.x - v.x, P.z - v.z) > reach) return;
+  const cx = Math.cos(P.h);
+  const cz = Math.sin(P.h);
+  for (let k = 0; k < n; k++) {
+    if (LS.d[k] - 1 > LEAD.gap) return;
+    const x = LS.x[k] - P.x;
+    const z = LS.z[k] - P.z;
+    const beyondEnd = Math.max(0, Math.abs(x * cx + z * cz) - P.len / 2);
+    const beyondSide = Math.max(0, Math.abs(z * cx - x * cz) - P.wid / 2);
+    if (beyondEnd * beyondEnd + beyondSide * beyondSide >= room * room) continue;
+    if (![k - 1, k, k + 1].some((q) => LS.l[clamp(q, 0, n - 1)] === (P.lv || 0))) continue;
+    const g = Math.max(0, LS.d[k] - P.wid / 2 - 0.3);
+    if (g < LEAD.gap) {
+      LEAD.gap = g;
+      LEAD.lv = P.v * Math.max(0, Math.cos(P.h - LS.h[k]));
+      LEAD.w = P;
+    }
+    return;
+  }
+}
 function leadCheck(v, W, n) {
   const wl = W.lv || 0;
   const dx = W.x - v.x;
@@ -301,7 +324,7 @@ function leader(v, least = 0) {
     if (W !== v) leadCheck(v, W, n);
   }
   for (const W of TR.peds) if (W.onRoad) leadCheck(v, W, n);
-  if (TR.player && !v.isGhost) leadCheck(v, TR.player, n);
+  if (TR.player && !v.isGhost) playerLead(v, TR.player, n);
   if (TR.bus && TR.bus.st === 'go') leadCheck(v, TR.bus, n);
   if (MAP.info.city && v.conn) {
     for (const i of vehiclesNear(v.x, v.z, 40)) sameMouth(v, TR.veh[i]);
@@ -316,6 +339,15 @@ export function railClosed() {
   const t = (TR.time + 30) % 95;
   return t > 73 ? t - 73 : -1;
 }
+const COMING_NEAR = 9;
+export const carComing = (P, seconds) =>
+  TR.veh.some((w) => {
+    if (w.isGhost || w.v < 0.3) return false;
+    const x = P.x - w.x;
+    const z = P.z - w.z;
+    const nearing = x * Math.cos(w.h) + z * Math.sin(w.h) > -COMING_NEAR / 2;
+    return nearing && hyp(x, z) < COMING_NEAR + w.v * seconds;
+  });
 const canStopBefore = (w, room) => room > (w.v * w.v) / 5 + w.len / 2 + 1;
 function narrowGap(v, e) {
   const nw = e.narrow;

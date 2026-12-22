@@ -1,0 +1,101 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { MAP } from '../../js/core/map.js';
+import { SIM } from '../../js/core/state.js';
+import { AP } from '../../js/sim/autopilot.js';
+import { driveStep, startSimDrive } from '../../js/sim/drive.js';
+import { EX, exStep } from '../../js/sim/examiner.js';
+import { P } from '../../js/sim/player.js';
+import { TR, mkVeh, placeOnLane, trafficStep, updatePlayerNav } from '../../js/sim/traffic.js';
+import { town } from '../helpers/game.js';
+
+const DT = 1 / 60;
+
+function atParkingStreet() {
+  SIM.opt.townStyle = 'auto';
+  town(3);
+  startSimDrive('demo');
+  driveStep(DT, {}, null);
+  const e = MAP.edges[MAP.role.park];
+  const own = e.bay.side > 0 ? 0 : 1;
+  TR.veh = TR.veh.filter((v) => v === AP.g);
+  TR.density = 0;
+  Object.assign(EX, { plan: [], started: true });
+  EX.task = { type: 'park', prev: e, moves: 0, lastDir: 0, revT: null, stillT: 0, t: EX.t };
+  Object.assign(AP, { mode: 'road', off: 0 });
+  placeOnLane(AP.g, e, own, 2);
+  Object.assign(AP.g, { v: 5, next: null });
+  Object.assign(P, { x: AP.g.x, z: AP.g.z, h: AP.g.h, v: 5 });
+  return { e, own, oncoming: 1 - own };
+}
+
+function send(e, idx, before, v) {
+  const car = mkVeh('car');
+  placeOnLane(car, e, idx, Math.max(3, e.lane[idx].project(P.x, P.z).s - before));
+  car.v = v;
+  TR.veh.push(car);
+  return car;
+}
+
+test('the demonstration driver lets oncoming traffic pass before it reverses into the space', () => {
+  const { e, oncoming } = atParkingStreet();
+  while (AP.mode !== 'park') driveStep(DT, {}, null);
+  const car = send(e, oncoming, 40, 8);
+  const room = () => (car.x - P.x) * Math.cos(car.h) + (car.z - P.z) * Math.sin(car.h);
+  while (AP.pk.ph === 'look') driveStep(DT, {}, null);
+  assert.ok(car.dead || car.e !== e || room() > 0, 'it reversed in front of the car');
+  while (AP.pk.ph !== 'done' && !EX.crash) driveStep(DT, {}, null);
+  assert.equal(EX.crash, null);
+});
+
+test('traffic stops for the nose of a car that stands across the lane while parking', () => {
+  const { e, own, oncoming } = atParkingStreet();
+  AP.on = false;
+  TR.veh.length = 0;
+  const lane = e.lane[oncoming];
+  const middle = lane.at(lane.len / 2);
+  const home = e.lane[own].at(e.lane[own].len / 2);
+  for (const turn of [0.35, 0.5, 0.65]) {
+    const h = Math.atan2(home.dz, home.dx) - turn;
+    const noseAt = 1.05;
+    const side = { x: -middle.dz, z: middle.dx };
+    const towards = Math.sign((home.x - middle.x) * side.x + (home.z - middle.z) * side.z);
+    const corner = {
+      x: middle.x + side.x * towards * noseAt,
+      z: middle.z + side.z * towards * noseAt,
+    };
+    Object.assign(P, {
+      x: corner.x - (Math.cos(h) * P.len) / 2 - (Math.sin(h) * P.wid) / 2,
+      z: corner.z - (Math.sin(h) * P.len) / 2 + (Math.cos(h) * P.wid) / 2,
+      h,
+      v: 0,
+      sv: 0,
+    });
+    updatePlayerNav(P);
+    TR.veh.length = 0;
+    const car = send(e, oncoming, 40, 8);
+    let nearest = Infinity;
+    for (let i = 0; i < 60 * 12; i++) {
+      trafficStep(DT);
+      if (car.dead || car.conn) break;
+      nearest = Math.min(nearest, Math.hypot(car.x - middle.x, car.z - middle.z));
+    }
+    assert.ok(car.v < 0.1 && nearest > car.len / 2, `at ${turn} rad it came as near as ${nearest.toFixed(2)} m`);
+  }
+});
+
+test('waiting for passing cars in the middle of parking does not end the task', () => {
+  const { e, oncoming } = atParkingStreet();
+  while (AP.pk?.ph !== 'r2') driveStep(DT, {}, null);
+  AP.on = false;
+  Object.assign(P, { v: 0, sv: 0, gear: 'R', hand: false });
+  for (let s = 0; s < 12; s++) {
+    TR.veh.length = 0;
+    send(e, oncoming, 10, 4);
+    for (let i = 0; i < 60; i++) exStep(DT);
+  }
+  assert.equal(EX.phase, 'drive');
+  TR.veh.length = 0;
+  for (let i = 0; i < 60 * 8; i++) exStep(DT);
+  assert.equal(EX.phase, 'done');
+});

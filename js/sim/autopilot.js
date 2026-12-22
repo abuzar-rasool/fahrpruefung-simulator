@@ -2,7 +2,19 @@ import { clamp, hyp, ms, wrapPi } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { MAP, START } from '../core/map.js';
 import { CW } from '../core/carriageway.js';
-import { TR, edgeS, endNode, idm, laneIndex, laneOf, mkVeh, navInfo, placeOnLane, stepVeh } from './traffic.js';
+import {
+  TR,
+  carComing,
+  edgeS,
+  endNode,
+  idm,
+  laneIndex,
+  laneOf,
+  mkVeh,
+  navInfo,
+  placeOnLane,
+  stepVeh,
+} from './traffic.js';
 import { EX, connFor, doorTip, emergencyStopCommanded, exLook, parkPose, signalWait, straightOn } from './examiner.js';
 import { CAR, WHEEL_MAX } from './player.js';
 import { reverseSteer } from './basictasks.js';
@@ -509,6 +521,8 @@ function apAb(dt, P) {
   }
 }
 
+const PARK_WAIT = { before: 7, during: 3, longest: 40 };
+
 function apPark(dt, P) {
   const K = AP.pk;
   const G = parkPose();
@@ -523,11 +537,13 @@ function apPark(dt, P) {
     if (K.t > 0.4) exLook('mirror');
     if (K.t > 0.9) exLook('shR');
     if (K.t > 1.5) exLook('shL');
-    if (K.t > 2.2) {
+    if (K.t > 2.2 && (K.t > PARK_WAIT.longest || !carComing(P, PARK_WAIT.before))) {
       K.ph = 'r1';
       K.t = 0;
     }
     AP.wheel = WHEEL_MAX * clamp(K.t / 0.8, 0, 1) * (K.t > 1.4 ? 1 : 0);
+  } else if (K.ph !== 'done' && carComing(P, PARK_WAIT.during) && (K.held = (K.held || 0) + dt) < PARK_WAIT.longest) {
+    exLook('shL');
   } else if (K.ph === 'r1' || K.ph === 'r2' || K.ph === 'r3') {
     const predLat = G.lat - CAR.cRear * Math.sin(G.dh) + R * (1 - Math.cos(G.dh)) + 0.12;
     const latT = G.kerb - 1.15;

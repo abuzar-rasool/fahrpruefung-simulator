@@ -28,6 +28,7 @@ import { STREET, VAN_GAP, hurryStage, streetInit, trackHurry, trackVan, vanStep 
 import {
   TR,
   abSwitch,
+  carComing,
   edgeS,
   endNode,
   exitFull,
@@ -2876,7 +2877,8 @@ function parkStep(dt, T) {
     else if (G.kerbGap < -0.03 && P.v > 0.05)
       exFault('parkKerb', 1, 'FP', 'Bordstein beim Einparken berührt', 'Touched the kerb while parking', 10);
   }
-  T.stillT = P.v < 0.05 ? T.stillT + dt : 0;
+  if (P.v >= 0.05) T.stillT = 0;
+  else if (P.hand || P.gear === 'N' || !carComing(P, 3)) T.stillT += dt;
   const dhDeg = (Math.abs(G.dh) * 180) / Math.PI;
   const good = G.inGap && dhDeg < 6 && G.kerbGap < 0.5;
   if (T.revT == null && EX.inBay && T.stillT > 3) ((T.revT = EX.t - 0.01), (T.fwd = true));
