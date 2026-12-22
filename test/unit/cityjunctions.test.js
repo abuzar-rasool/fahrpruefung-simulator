@@ -230,6 +230,45 @@ test('a car in a junction on a bridge does not touch the car on the ramp below, 
   }
 });
 
+test('a car that brakes for its own give-way line is not forced to brake by the learner far ahead of it', () => {
+  city();
+  const c = connOf('Q1859', 'q2572', 'q2570');
+  const lane = c.in.lane[c.inIdx];
+  const learnerAt = (metres) => {
+    const own = mkVeh('car');
+    Object.assign(own, { aggr: false, v0f: 1, v: 6 });
+    placeOnLane(own, c.in, c.inIdx, lane.len - 5);
+    own.next = c;
+    const p = c.poly.at(Math.min(metres, c.poly.len));
+    const learner = {
+      isPlayer: true,
+      type: 'car',
+      x: p.x,
+      z: p.z,
+      h: Math.atan2(p.dz, p.dx),
+      v: 6,
+      len: 4.3,
+      wid: 1.8,
+    };
+    const other = mkVeh('car');
+    const main = MAP.nodes.Q1859.conns.find((o) => o.in.id === 'q3165' && MAP.nodes.Q1859.cr[c.id + '|' + o.id]);
+    placeOnLane(other, main.in, main.inIdx, main.in.lane[main.inIdx].len - 12);
+    Object.assign(other, { v: 8, next: main });
+    const kept = { veh: TR.veh, player: TR.player, events: TR.events };
+    Object.assign(TR, { veh: [own, other], player: learner, events: [] });
+    try {
+      for (const w of TR.veh) navInfo(w);
+      stepVeh(own, DT);
+      return { braked: own.acc, waits: own.waiting, forced: TR.events.filter((e) => e.type === 'forcedBrake').length };
+    } finally {
+      Object.assign(TR, kept);
+    }
+  };
+  const far = learnerAt(12);
+  assert.ok(far.waits && far.braked < -4, 'it brakes for the line: ' + JSON.stringify(far));
+  assert.equal(far.forced, 0);
+});
+
 test('at a light the demo car gives way to an oncoming left turner whose path crosses its own left turn', () => {
   city();
   const n = MAP.nodes.Q93;

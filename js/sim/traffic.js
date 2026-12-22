@@ -939,9 +939,9 @@ export function stepVeh(v, dt) {
   v.lead = L.w;
   v.leadGap = L.gap;
   let acc = idm(v.v, v0, L.gap, L.lv, 2, v.T);
-  if (stopGap < 1e8) acc = Math.min(acc, idm(v.v, v0, Math.max(stopGap, 0.01) + 0.5, 0, 0.5));
   if (L.w && L.w.isPlayer && acc < -4 && v.v > 3 && !v.siren && !v.pull)
     TR.events.push({ type: 'forcedBrake', veh: v, acc });
+  if (stopGap < 1e8) acc = Math.min(acc, idm(v.v, v0, Math.max(stopGap, 0.01) + 0.5, 0, 0.5));
   if (v.sb > 0) acc = Math.min(acc, -4.6);
   v.acc = acc;
   v.brake = acc < -0.7 || v.v < 0.1;
