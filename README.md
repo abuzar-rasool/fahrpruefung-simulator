@@ -30,7 +30,7 @@
 
 - **Learn in six steps.** Follow the Learning Path from First Drive → Moving Off → 30-Zone → Right Before Left → Traffic Lights → Mock Exam.
 - **Pick a spot on the Practice Map.** Jump straight to a street or choose a type of junction to try again. Your browser saves your progress on this device.
-- **Take a full mock exam in Offenbach am Main.** Follow a route from the TÜV test centre through town, for up to 20 minutes. Some routes also reach country roads or the A 3 Autobahn.
+- **Take a full mock exam in Offenbach am Main.** Follow a route from the TÜV test centre through town, for up to 20 minutes. Every route has a 30 zone, a country road and an emergency stop.
 - **Practise in Frankfurt am Main.** Choose TÜV Kalbach, TÜV Rebstock or Innenstadt.
 - **Recognise the real streets.** Buildings, street trees, lawns and the Frankfurt skyline come from official survey data, aerial photographs and OpenStreetMap.
 - **Build the habit of looking.** With a webcam, turn your head to check mirrors and blind spots. Switch to keyboard checks at any time.
@@ -62,9 +62,9 @@
 
 ## Start driving
 
-**[Play in your browser](https://abuzar-rasool.github.io/fahrpruefung-simulator/)** on a computer. No installation needed. If you’re new, choose **First Drive**.
+**[Play in your browser](https://abuzar-rasool.github.io/fahrpruefung-simulator/)** on a computer. No installation needed. If you’re new, the main button starts a short first drive.
 
-On your first drive, Glowlane offers camera setup by default. We recommend it so you practise turning your head. Your video stays on your device. You can skip setup and use the keyboard immediately.
+You drive with the keyboard at once. After the first drive, Glowlane offers to set up your camera, so you practise turning your head. Your video stays on your device. You can also find the setup in Help and Settings.
 
 | Action                                    | Default controls                                  |
 | ----------------------------------------- | ------------------------------------------------- |

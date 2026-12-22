@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { OpenList } from '../../js/core/map.js';
+import { OpenList } from '../../js/core/open-list.js';
 import { mulberry32 } from '../../js/core/util.js';
 
 test('the route search takes the cheapest step first, and of equal costs the one found first', () => {

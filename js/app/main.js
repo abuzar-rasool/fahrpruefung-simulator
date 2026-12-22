@@ -9,19 +9,21 @@ import { AP, apStart } from '../sim/autopilot.js';
 import { driveStep, jumpToSpot, recoverCar, startSimDrive } from '../sim/drive.js';
 import { EX } from '../sim/examiner.js';
 import { P } from '../sim/player.js';
-import { INPUT, readControls } from '../input/controls.js';
+import { readControls } from '../input/controls.js';
 import { HT, htTick } from '../input/headtrack.js';
 import { lookStep } from '../input/look.js';
-import { render } from '../render/view.js';
+import { drawFrame } from '../render/view.js';
 import { audio, audioInit, audioUpdate, sfx, speakStop } from '../audio/sound.js';
 import { uiSfx } from '../audio/uisfx.js';
 import { APP } from '../ui/actions.js';
 import { $ } from '../ui/dom.js';
-import { hudUpdate, showInstr, toast } from '../ui/hud.js';
-import { faceGuardStep, lookKeysApply, obDriveStart, obFrame, obGate, obHud } from '../ui/onboard.js';
+import { hudClear, hudUpdate, showInstr, toast } from '../ui/hud.js';
+import { faceGuardStep, lookKeysApply, obDriveStart, obFrame, obHud } from '../ui/onboard.js';
 import { camViewBind, camViewDraw } from '../ui/camview.js';
 import { crashOpen } from '../ui/menu.js';
+import { loadHotspots } from '../ui/hotspots.js';
 import { modeOf } from '../ui/modes.js';
+import { shortInstruction } from '../ui/instrshort.js';
 import { lessonById, lessonClear, lessonSpotFor, lessonStart, lessonTick, withKeys } from '../ui/lesson-run.js';
 import { showReport } from '../ui/report.js';
 import { newTownGate, seedUiInit } from '../ui/seedui.js';
@@ -30,7 +32,7 @@ import { bindInput } from './keys.js';
 import { analyticsInit, analyticsPhoneGate } from './analytics.js';
 import { phoneBlocked, showPhoneGate } from './device.js';
 import { preload } from './preload.js';
-import { LOAD_WEIGHTS, loadDone, loadProgress } from './progress.js';
+import { LOAD_WEIGHTS, loadDone, loadFail, loadProgress } from './progress.js';
 
 let finishTimer = null;
 
@@ -66,8 +68,6 @@ export function startDrive(mode, practice = false, lesson = null) {
       if (SIM.state === 'drive' && SIM.runId === runId) showReport({ endedEarly: false });
     }, 1800);
   };
-  $('toasts').innerHTML = '';
-  $('chip').hidden = true;
   SIM.exList = [];
   SIM.lastFault = null;
   SIM.praiseT = -1e9;
@@ -80,14 +80,20 @@ export function startDrive(mode, practice = false, lesson = null) {
   if (audio && audio.ctx.state === 'suspended') audio.ctx.resume();
   const opening = modeOf(mode);
   if (lesson) {
-    $('instr').classList.add('gone');
     uiSfx('reveal');
   } else if (spot && spot.introDe) {
-    showInstr(withKeys(spot.introDe), withKeys(spot.introEn), spot.icon || opening.icon, { silent: true });
+    showSpot(spot, opening.icon);
   } else {
     showInstr(opening.first[0], opening.first[1], opening.icon);
   }
   busEmit('driveStart', mode);
+}
+function showSpot(spot, fallbackIcon) {
+  const start = shortInstruction('Freies Fahren.', '');
+  showInstr(withKeys(spot.introDe), withKeys(spot.introEn), spot.icon || fallbackIcon, {
+    silent: true,
+    short: { ...start, subDe: spot.de || '', subEn: spot.en || '' },
+  });
 }
 export function startLesson(lessonId) {
   const lesson = lessonById(lessonId);
@@ -105,7 +111,8 @@ export function jumpSpot(spot) {
   for (const id of ['pause', 'crash', 'tip', 'freeSpot']) if ($(id)) $(id).hidden = true;
   SIM.state = 'drive';
   SIM.acc = 0;
-  if (spot.introDe) showInstr(withKeys(spot.introDe), withKeys(spot.introEn), spot.icon || '›', { silent: true });
+  hudClear();
+  if (spot.introDe) showSpot(spot, '›');
 }
 export function recover() {
   recoverCar();
@@ -156,6 +163,7 @@ const menuDemoVisible = () => SIM.state === 'menu' || (SIM.state === 'onboard' &
 
 export function frame(now) {
   requestAnimationFrame(frame);
+  const startedAt = performance.now();
   const real = Math.min(0.1, (now - SIM.last) / 1000 || 0);
   SIM.last = now;
   htTick();
@@ -178,7 +186,7 @@ export function frame(now) {
     camViewDraw();
   }
   audioUpdate(real);
-  render();
+  drawFrame(now, startedAt);
 }
 
 const CITY_LABEL = { de: 'Der Stadtplan wird geladen', en: 'Loading the city map' };
@@ -194,13 +202,12 @@ function boot() {
     return;
   }
   Object.assign(APP, {
-    startDrive: (mode) => obGate(mode, startDrive),
-    startLesson: (id) => obGate('free', () => startLesson(id)),
+    startDrive: (mode) => startDrive(mode),
+    startLesson,
     recover,
     jumpSpot,
   });
   loadOpt();
-  INPUT.lookKeys = false;
   lookKeysApply();
   analyticsInit();
   bindOptions();
@@ -252,8 +259,12 @@ function boot() {
       camApply();
       loadKeyLayout();
       seedUiInit();
+      if (result.failed.includes('world')) {
+        loadFail(result);
+        return;
+      }
       loadDone(result);
-      if (result.failed.includes('world')) return;
+      loadHotspots();
       if (import.meta.env?.DEV && MAP.info.city && new URLSearchParams(location.search).has('street')) {
         return import('../dev/street.js').then(({ runPreview }) => runPreview());
       }
@@ -262,9 +273,8 @@ function boot() {
       requestAnimationFrame(frame);
     })
     .catch((error) => {
-      if (!MAP.district) throw error;
-      console.error(error);
-      $('bootKick').textContent = 'District unavailable. Run npm run cities to build it.';
+      console.error(MAP.district ? 'District unavailable. Run npm run cities to build it.' : 'Loading failed', error);
+      loadFail();
     });
 }
 if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', boot);

@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { facadeColour, facadeGroup, facadeLevels } from '../core/tiles.js';
 import { hyp } from '../core/util.js';
 import { clipLine } from './placement.js';
-import { FLAT, PLASTER, TILED, facadeBytes, facadeLook, neighbourTone } from './facades.js';
+import { GLAZING, glazingCode } from './shell-windows.js';
+import { FACADE_ROWS, FLAT, PLASTER, TILED, facadeBytes, facadeLook, neighbourTone } from './facades.js';
 
 export class GeoB {
   constructor() {
@@ -19,6 +20,7 @@ export class GeoB {
     this.st = [];
     this.style = null;
     this.far = null;
+    this.glazing = GLAZING.none;
   }
   v(p, u, w) {
     this.pos.push(p[0], p[1], p[2]);
@@ -104,7 +106,7 @@ export function fill(g, p, flat, uv, view) {
   const shell = view?.shell;
   if (shell) {
     const start = shell.n;
-    for (const q of p) shell.v(q[0], q[1], q[2], g.far || g.c);
+    for (const q of p) shell.v(q[0], q[1], q[2], g.far || g.c, g.glazing);
     for (const f of faces) shell.idx.push(start + f[0], start + f[1], start + f[2]);
   }
   if (view?.detail === false) return;
@@ -252,16 +254,17 @@ function houseWalls(G, faces, look, part, { levels, height, detail, view }) {
       fill(G.plain, p, flat, detail && p.map(() => [0, 0]), view);
       continue;
     }
+    const t0 = Math.min(...t);
+    const L = Math.max(0.1, Math.max(...t) - t0);
+    const floors = Math.max(1, Math.floor((top - 0.3) / fh + 0.15));
+    const gable = peak - top > 0.9;
+    const blind = L < 1.7 || (look.garage && L > gateSide) || (gable && floors >= 3 && hash(13) < 0.3);
+    g.glazing = blind || !FACADE_ROWS[look.upper * 4][0] ? GLAZING.none : glazingCode(floors, fh);
     if (!detail) {
       fill(g, p, flat, null, view);
       continue;
     }
-    const t0 = Math.min(...t);
-    const L = Math.max(0.1, Math.max(...t) - t0);
     const nu = Math.max(1, Math.round(L / bayStep));
-    const floors = Math.max(1, Math.floor((top - 0.3) / fh + 0.15));
-    const gable = peak - top > 0.9;
-    const blind = L < 1.7 || (look.garage && L > gateSide) || (gable && floors >= 3 && hash(13) < 0.3);
     g.style = facadeBytes(look, floors, blind ? 0 : nu, { gable, attic: gable && peak - top > 3.3 });
     fill(
       g,
@@ -373,6 +376,7 @@ function towerPart(walls, roofs, G, colour, seed, view) {
     const span = Math.max(0.1, Math.max(...along) - from);
     const bays = Math.max(1, Math.round(span / 2.7));
     g.color(colour, 0.94 + 0.1 * Math.abs(n.x / h));
+    g.glazing = glazingCode(Math.max(1, Math.floor(Math.max(...p.map((q) => q[1])) / 3.7)), 3.7);
     fill(
       g,
       p,
@@ -630,7 +634,7 @@ export const LOOKS = {
     flat: 0,
     roofK: 1.25,
     trees: 2.2,
-    walls: [0xf6f2e9, 0xf3ecdc, 0xe6e1d6, 0xd8c8b0, 0xead9b6],
+    walls: [0xe9e2d0, 0xe3d3ad, 0xdcd6c6, 0xcfb58c, 0xe5c4b0, 0xc3cdb9],
     roofs: [0x84392c, 0x55555c, 0x3f4247, 0x7a4c3c],
     brick: 0.45,
   },
@@ -659,7 +663,7 @@ export const LOOKS = {
     flat: 0.65,
     roofK: 0.8,
     trees: 1.3,
-    walls: [0xf7f7f4, 0xeceeee, 0xe1e4e6, 0xd6d9d6, 0xf2efe8, 0xc9ccc8],
+    walls: [0xe3e1da, 0xd3b27a, 0xcfd2cf, 0xd8cfbf, 0xb9c2c4, 0xefebe1, 0xd6a793, 0xc7b79d, 0xaebaa0, 0xa3a9a6],
     roofs: [0x3f4247, 0x55555c, 0x2e3134],
   },
 };

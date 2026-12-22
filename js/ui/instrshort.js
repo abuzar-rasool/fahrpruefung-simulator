@@ -3,8 +3,21 @@ const SIDE_DE = { left: 'links', right: 'rechts', straight: 'geradeaus' };
 const SIDE_EN = { left: 'left', right: 'right', straight: 'straight on' };
 const ORDINAL = { ersten: 1, zweiten: 2, dritten: 3, vierten: 4 };
 const ORDINAL_EN = ['', '1st', '2nd', '3rd', '4th'];
+const EXIT_DE = ['', 'Erste', 'Zweite', 'Dritte', 'Vierte'];
+const EXIT_EN = ['', 'First', 'Second', 'Third', 'Fourth'];
+const MANOEUVRE = {
+  left: ['Links abbiegen', 'Turn left'],
+  right: ['Rechts abbiegen', 'Turn right'],
+  straight: ['Geradeaus fahren', 'Go straight on'],
+};
+const PLACE = {
+  possible: ['Bei der nächsten Möglichkeit', 'At the next chance'],
+  lights: ['An der Ampel', 'At the lights'],
+  end: ['Am Ende der Straße', 'At the end of the road'],
+  second: ['In die zweite Straße', 'Into the second road'],
+  late: ['In dieser Spur bleiben', 'Stay in this lane'],
+};
 const ARROWS = ['left', 'right', 'straight', 'rb', 'exit', 'turn'];
-const TASK_ARROWS = ['turn'];
 const INFO_MAX = 90;
 const INFO_HEAD = 40;
 
@@ -57,28 +70,10 @@ const DIRECTIONS = [
 
 const SAYINGS = [
   say(
-    /^Wir beginnen mit der Prüfungsfahrt\./,
+    /^(?:Wir beginnen mit der Prüfungsfahrt|Übungsfahrt auf der Prüfungsstrecke|Freies Fahren)\b/,
     'pull',
-    'Prüfungsfahrt beginnt',
-    'Test drive starts',
     'Bitte losfahren',
-    'Pull out when ready',
-  ),
-  say(
-    /^Übungsfahrt auf der Prüfungsstrecke/,
-    'pull',
-    'Übungsfahrt',
-    'Practice drive',
-    'Mit Hilfen – bitte losfahren',
-    'With help – pull out when ready',
-  ),
-  say(
-    /^Freies Fahren\./,
-    'pull',
-    'Freies Fahren',
-    'Free drive',
-    'Bitte losfahren, Richtung folgt',
-    'Pull out, directions will follow',
+    'Please move off',
   ),
   say(
     /^Vorführfahrt:/,
@@ -189,6 +184,22 @@ const SAYINGS = [
     'The drive ends here',
   ),
   say(/^Danke\. Damit ist die Prüfungsfahrt beendet\.$/, null, 'Prüfung beendet', 'Test finished', '', ''),
+  say(
+    /^Die Gefahrbremsung holen wir später nach\./,
+    'straight',
+    'Gefahrbremsung später',
+    'Emergency stop later',
+    'Bitte weiterfahren',
+    'Please drive on',
+  ),
+  say(
+    /^Die Prüfungszeit ist um\./,
+    null,
+    'Zeit um – bitte anhalten',
+    'Time is up – please stop',
+    'Rechts am Fahrbahnrand, wenn es sicher ist',
+    'At the right-hand side, when it is safe',
+  ),
   say(
     /^Die Aufgabe wurde nicht ausgeführt\./,
     null,
@@ -326,11 +337,27 @@ function thenLine(d) {
   return ['Danach: ' + lineDe, 'Then: ' + lineEn];
 }
 
+function practiceLine(d) {
+  if (d.at === 'rb') return [EXIT_DE[d.n] + ' Ausfahrt', EXIT_EN[d.n] + ' exit', '', ''];
+  if (d.at === 'rbTo') return ['Richtung ' + d.to, 'Towards ' + d.to, 'Im Kreisverkehr', 'At the roundabout'];
+  const place = d.at === 'next' ? ['An der nächsten ' + d.place, 'At the next junction'] : PLACE[d.at];
+  return place ? [...MANOEUVRE[d.k], ...place] : [...directionLine(d), '', ''];
+}
+
+function practiceThen(d) {
+  const side = d.k === 'left' || d.k === 'right';
+  return side && d.at !== 'join' ? ['Danach gleich ' + SIDE_DE[d.k], 'Then ' + d.k + ' straight away'] : thenLine(d);
+}
+
 function direction(d, then) {
   const [de, en] = directionLine(d);
   const late = d.at === 'late';
   const [subDe, subEn] = then ? thenLine(then) : late ? ['Neuer Weg folgt', 'New route after that'] : ['', ''];
-  return { kind: 'dir', k: d.k, n: d.n || 0, de, en, subDe, subEn, thenK: then ? then.k : null, urgent: false };
+  const [goDe, goEn, atDe, atEn] = practiceLine(d);
+  const [nextDe, nextEn] = then ? practiceThen(then) : [atDe, atEn];
+  const practice = { de: goDe, en: goEn, subDe: nextDe, subEn: nextEn };
+  const thenK = then ? then.k : null;
+  return { kind: 'dir', k: d.k, n: d.n || 0, de, en, subDe, subEn, thenK, urgent: false, practice };
 }
 
 function stripParentheses(text) {
@@ -391,10 +418,4 @@ export function shortInstruction(de, en, icon = '') {
 export function instructionArrow(s, icon = '') {
   if (s.k === 'follow') return icon === '↰' ? 'left' : icon === '↱' ? 'right' : 'straight';
   return ARROWS.includes(s.k) ? s.k : null;
-}
-
-export function shownArrow(s, icon = '', help = false) {
-  const arrow = instructionArrow(s, icon);
-  if (!arrow || help) return arrow;
-  return TASK_ARROWS.includes(arrow) && !!icon && icon !== '›' ? arrow : null;
 }

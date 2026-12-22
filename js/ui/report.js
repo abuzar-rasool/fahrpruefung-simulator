@@ -24,6 +24,8 @@ import { faultTitle } from './faulttitles.js';
 import { lessonClear } from './lesson-run.js';
 import { modeOf } from './modes.js';
 import { obOpen } from './onboard.js';
+import { slowCause } from './slow-cause.js';
+import { pictureReport } from '../render/view.js';
 import {
   JUDGE_RULE,
   JUDGE_TITLE,
@@ -127,7 +129,7 @@ function topHtml(ranked) {
 }
 
 const fold = (id, title, count, body) =>
-  '<details class="repFold" id="' +
+  '<details class="fold" id="' +
   id +
   '"><summary><span>' +
   title +
@@ -188,13 +190,21 @@ function areaHtml(faults, s, incomplete) {
   return h + '</ul><p class="repFacts">' + facts.join(' · ') + '</p>';
 }
 
+function slowHtml() {
+  const cause = slowCause(pictureReport());
+  if (!cause) return '';
+  const { text, step } = cause;
+  const body = '<p>' + tx(text[0], text[1]) + '</p><p>' + tx(step[0], step[1]) + '</p>';
+  return fold('repSlow', tx('Das Bild lief langsam', 'The picture ran slowly'), null, body);
+}
+
 function detailsHtml(faults, praise, s, incomplete) {
   let h = '';
   if (faults.length) h += fold('repFaults', tx('Alle Fehler', 'All faults'), faults.length, logHtml(faults));
   if (praise.length) h += fold('repGood', tx('Das war gut', 'What went well'), praise.length, goodHtml(praise));
   h += fold('repAreas', tx('Bewertung nach Bereichen', 'Result by area'), null, areaHtml(faults, s, incomplete));
   h += fold('repRule', tx(JUDGE_TITLE[0], JUDGE_TITLE[1]), null, '<p>' + tx(JUDGE_RULE[0], JUDGE_RULE[1]) + '</p>');
-  return h;
+  return h + slowHtml();
 }
 
 function record(lesson, lessonCompleted, incomplete, s, top) {
@@ -234,7 +244,7 @@ function camOffer(lesson, lessonCompleted, prog) {
   saveProgress({ ...prog, camUpsellDismissed: true });
   $('bRepCam').onclick = () => {
     $('report').hidden = true;
-    obOpen(null, 'cam');
+    obOpen();
   };
 }
 

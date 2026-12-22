@@ -22,9 +22,13 @@ import {
 } from './signtrap.js';
 import { JAM, JAM_SAY, jamAt, jamInit, jamLate, jamStep } from './jam.js';
 import { cornerStep, releaseRoads, startCornerTask } from './basictasks.js';
+import { brakeLater, clockExit, clockInit, halting, noteMissing, windDown } from './exam-clock.js';
+import { EXAM } from '../core/exam-route.js';
+import { STREET, VAN_GAP, hurryStage, streetInit, trackHurry, trackVan, vanStep } from './street-events.js';
 import {
   TR,
   abSwitch,
+  carComing,
   edgeS,
   endNode,
   exitFull,
@@ -48,7 +52,7 @@ import { driveAt, driveDepth, drivesAhead, onYard } from '../core/kerbs.js';
 export const OBST = [];
 export const EX = { onSay: null, onFault: null, onFinish: null };
 
-export const EXAM_MAX_S = 20 * 60;
+export const EXAM_MAX_S = EXAM.short.max;
 export const emergencyStopCommanded = () => !!EX.task && EX.task.type === 'gb' && EX.task.st === 2;
 
 export function exInit(mode, P) {
@@ -170,7 +174,9 @@ export function exInit(mode, P) {
     indEarly: null,
     turnExitT: 0,
   });
+  clockInit();
   jamInit(mode, EX.plan);
+  streetInit(mode);
 }
 export function exSay(de, en, icon) {
   EX.said = { de, en, icon: icon || '', t: EX.t };
@@ -496,14 +502,14 @@ export function reroute(e, idx, avoid) {
   for (const step of EX.plan) Object.assign(step, { said: false, said2: false, calledAt: null });
 }
 function routeOnExit(n, inE, outE, quiet) {
-  if (EX.task && EX.task.corner) return;
+  if (halting() || (EX.task && EX.task.corner)) return;
   const st = EX.plan[0];
   if (!st) return;
   if (st.node === n.id && st.out === outE.id) {
     EX.astray = false;
     EX.plan.shift();
     keepBack(n, outE);
-    if (st.task === 'gb') EX.task = { type: 'gb', st: 0, t: EX.t };
+    if (st.task === 'gb') EX.task = { type: 'gb', st: 0, t: EX.t, edge: outE.id };
     if (st.task === 'turn' || st.task === 'rev') startCornerTask(st.task, st.site);
     if (st.second) st.second = false;
     if (st.task === 'last') {
@@ -597,7 +603,7 @@ function routeStep(dt) {
       if (c.out.id === entryRampId()) EX.plan.push(abStepOf());
     }
   }
-  if (EX.task && EX.task.corner) {
+  if (halting() || (EX.task && EX.task.corner)) {
     tm('mis', false, dt);
     return;
   }
@@ -1178,6 +1184,7 @@ function onExit(ev) {
   }
   const trap = trapExit(n, ev.inEdge, ev.outEdge);
   routeOnExit(n, ev.inEdge, ev.outEdge, !!trap);
+  clockExit(n, ev.inEdge, ev.outEdge);
   if (trap) trapAfterExit(trap, ev.outEdge);
 }
 
@@ -1772,6 +1779,7 @@ function specialChecks(dt) {
     if (
       pulled &&
       !EX.nwIn &&
+      !nw.live &&
       P.v > 0.5 &&
       !(EX.cool.narrow > EX.t) &&
       !(EX.cool.narrowInd > EX.t) &&
@@ -2684,7 +2692,7 @@ function taskStep(dt) {
   if (!EX.started && EX.dist > 25) EX.started = true;
   if (!T) return;
   if (T.type === 'gb') {
-    const on = P.e && P.e.id === MAP.role.gb && !P.jx;
+    const on = P.e && P.e.id === (T.edge || MAP.role.gb) && !P.jx;
     if (T.st === 0 && EX.t - T.t > 1.2) {
       T.st = 1;
       exSay(
@@ -2714,13 +2722,20 @@ function taskStep(dt) {
         T.react = null;
         exSay('Jetzt!', 'Now!', '!');
       } else if (!on || P.apDist < 24) {
-        EX.gbPending = true;
         EX.task = null;
-        exSay(
-          'Die Gefahrbremsung lassen wir aus. Bitte fahren Sie weiter.',
-          'We will skip the emergency stop. Please continue.',
-          '',
-        );
+        EX.gbPending = !brakeLater();
+        if (!EX.gbPending)
+          exSay(
+            'Die Gefahrbremsung holen wir später nach. Bitte fahren Sie weiter.',
+            'We will do the emergency stop later. Please continue.',
+            '',
+          );
+        else
+          exSay(
+            'Die Gefahrbremsung lassen wir aus. Bitte fahren Sie weiter.',
+            'We will skip the emergency stop. Please continue.',
+            '',
+          );
       }
     } else if (T.st === 2) {
       const bIn = P.brakeIn || 0;
@@ -2862,7 +2877,8 @@ function parkStep(dt, T) {
     else if (G.kerbGap < -0.03 && P.v > 0.05)
       exFault('parkKerb', 1, 'FP', 'Bordstein beim Einparken berührt', 'Touched the kerb while parking', 10);
   }
-  T.stillT = P.v < 0.05 ? T.stillT + dt : 0;
+  if (P.v >= 0.05) T.stillT = 0;
+  else if (P.hand || P.gear === 'N' || !carComing(P, 3)) T.stillT += dt;
   const dhDeg = (Math.abs(G.dh) * 180) / Math.PI;
   const good = G.inGap && dhDeg < 6 && G.kerbGap < 0.5;
   if (T.revT == null && EX.inBay && T.stillT > 3) ((T.revT = EX.t - 0.01), (T.fwd = true));
@@ -3324,8 +3340,63 @@ function scenarioEvents() {
   }
   if (!n) EX.trigNode = null;
 }
+const HAZARD_REST = 110;
+const HURRY_REST = 25;
+function streetStage(dt) {
+  if (SIM.lesson) return;
+  const P = EX.P;
+  const calm = EX.started && !EX.task && !EX.inBay && EX.ab.zone == null;
+  const cool = EX.hazardCoolT || 0;
+  const queued = (e) => JAM.on?.conn.out === e || JAM.step?.out === e.id;
+  vanStep(dt, TR, P, EX.plan, calm && EX.t >= cool, queued);
+  const van = STREET.van;
+  const vanNear = !!van && !van.passed && hyp(van.car.x - P.x, van.car.z - P.z) < 200;
+  const quiet = calm && !vanNear && EX.t >= cool - HAZARD_REST + HURRY_REST;
+  const person = hurryStage(dt, TR, P, EX.plan, quiet, !!SIM.env?.wet);
+  const planned = STREET.busVisit?.planned && STREET.busVisit.wanted;
+  if (person) EX.hazardCoolT = EX.t + HAZARD_REST;
+  else if (vanNear || planned) EX.hazardCoolT = Math.max(cool, EX.t + 45);
+}
+function streetJudge() {
+  const ev = trackVan(EX.P, EX.t);
+  if (ev?.near < -5)
+    ruleHint(
+      'Lieferwagen in zweiter Reihe: Gegenverkehr zuerst, dann Spiegel, blinken, Schulterblick links, 1 m Abstand',
+      'Delivery van in the second row: oncoming traffic first, then mirrors, indicate, left shoulder check, 1 m of room',
+    );
+  if (ev?.passed) {
+    EX.hazardCoolT = EX.t + HAZARD_REST;
+    vanPassed(ev.passed);
+  }
+  const H = trackHurry(EX.P);
+  if (H?.crossed && H.reacted && !EX.crash && !(EX.cool.pednear > EX.t))
+    exPraise(
+      'react',
+      'Für die Person, die zum Bus lief, rechtzeitig gebremst',
+      'Braked in good time for the person running to the bus',
+    );
+}
+function vanPassed({ gap, fastest, since }) {
+  if (gap < VAN_GAP.fault)
+    exFault(
+      'narrowGap',
+      gap < VAN_GAP.serious && fastest > VAN_GAP.seriousSpeed ? 2 : 1,
+      'FP',
+      'Zu geringer Seitenabstand beim Vorbeifahren an einem in zweiter Reihe haltenden Fahrzeug (§ 6 StVO)',
+      'Passed a vehicle standing in the second row with too little room at the side',
+      10,
+    );
+  if (EX.crash || EX.faults.some((f) => f.sev > 0 && f.t >= since && /^narrow/.test(f.code))) return;
+  exPraise(
+    'narrowok',
+    'Am Lieferwagen in zweiter Reihe richtig vorbeigefahren: Gegenverkehr beachtet, geblinkt und Abstand gehalten',
+    'Passed the van in the second row correctly: watched oncoming traffic, indicated and kept enough room',
+    30,
+  );
+}
 export function exFinish() {
   if (EX.phase !== 'drive') return;
+  noteMissing();
   EX.phase = 'done';
   busEmit('examEnd');
   if (EX.onFinish) EX.onFinish();
@@ -3528,7 +3599,7 @@ function softEdge() {
     if (F.at != null && EX.t - F.at > EDGE.fadeIn) EX.fade = null;
     return;
   }
-  if (!MAP.info.city || EX.mode !== 'exam') return;
+  if (!MAP.info.city || EX.mode !== 'exam' || EX.task) return;
   const onChain = CW.chain && P.e && CW.chain.includes(P.e.id);
   if (onChain && CW.local(P.x, P.z).s < CW.decel[1] + 45) return;
   const a = portalAhead(P);
@@ -3751,16 +3822,17 @@ export function exStep(dt, frame) {
   }
   pedChecks();
   scenarioStep(dt);
+  streetJudge();
   routeStep(dt);
-  if (EX.mode === 'exam' && EX.phase === 'drive' && !EX.task && !P.jx && abz == null && EX.t >= EX.maxT) {
-    exSay('Danke. Damit ist die Prüfungsfahrt beendet.', 'Thank you. That is the end of the test.', '');
-    exFinish();
+  windDown(dt, abz != null);
+  if (EX.phase !== 'drive') {
     TR.events.length = 0;
     return;
   }
   trapWatch(dt);
   taskStep(dt);
   randomEvents();
+  streetStage(dt);
   softEdge();
   if (abz == null) {
     scenarioEvents();

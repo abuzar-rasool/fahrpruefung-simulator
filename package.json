@@ -26,7 +26,7 @@
     "build": "sh tools/make_dist.sh",
     "preview": "npm run build && vite preview",
     "brand": "node tools/build_brand.js",
-    "boot-still": "node tools/build_boot_still.js"
+    "place-pics": "node tools/build_place_pics.js"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

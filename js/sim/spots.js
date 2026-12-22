@@ -300,6 +300,46 @@ export function discoverSpots(map, start) {
   return spots;
 }
 
+const JUNCTION = { reach: 12, before: 130, shortest: 75 };
+
+export const isTrainedJunction = (hazard, { at }) =>
+  hazard.kind === 'accidents' && hazard.nodes.length > 0 && hyp(hazard.x - at[0], hazard.z - at[1]) < JUNCTION.reach;
+
+function approachTo(map, nodeIds, street) {
+  let best = null;
+  for (const id of nodeIds)
+    for (const { e, canIn, inIdx } of map.nodes[id]?.arms || []) {
+      if (!canIn || e.street !== street || !edgeDriveable(e) || !e.lane[inIdx]) continue;
+      if (nodeIds.includes(e.a) && nodeIds.includes(e.b)) continue;
+      const len = e.lane[inIdx].len;
+      if (len >= JUNCTION.shortest && (!best || len > best.len)) best = { e, dir: inIdx, len, node: id };
+    }
+  return best;
+}
+
+export function junctionSpots(map, hazards, junctions) {
+  return junctions.flatMap((junction) => {
+    const { id, from, name, watchDe, watchEn } = junction;
+    const hazard = hazards.find((h) => isTrainedJunction(h, junction));
+    const way = hazard && approachTo(map, hazard.nodes, from);
+    if (!way) return [];
+    return {
+      id: 'junction-' + id,
+      kind: 'junction',
+      parked: false,
+      icon: '●',
+      de: name,
+      en: name,
+      tipDe: watchDe,
+      tipEn: watchEn,
+      introDe: 'Vor dir: ' + name,
+      introEn: 'Ahead: ' + name,
+      targetNode: way.node,
+      ...poseOnEdge(way.e, way.dir, Math.max(12, way.len - JUNCTION.before)),
+    };
+  });
+}
+
 export function nearestRoadSpot(map, x, z) {
   let best = null;
   for (const e of map.edgeList) {

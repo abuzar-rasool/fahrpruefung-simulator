@@ -1355,10 +1355,11 @@ export function buildWorld(scene) {
     add(buffer, material);
   }
   const bayMat = lam(0x63666c, { map: asphT });
+  const bikeMat = lam(0x9a4c3d, { map: asphT, ...mark });
+  for (const material of [bayMat, bikeMat]) material.userData.envWet = 1;
   add(B.bay, bayMat);
-  add(B.red, lam(0x9a4c3d, Object.assign({ map: asphT }, mark)));
+  add(B.red, bikeMat);
   const paintMaterial = lam(0xe9e8e3, { ...mark, map: roadPaintTexture() });
-  paintMaterial.userData.roadPaint = true;
   add(B.white, paintMaterial);
   const walkMat = lam(0xa6a29a, { map: pavingTexture() });
   const kerbMat = lam(0x9b9790);
@@ -2185,6 +2186,7 @@ function vehSyncBox(time, hero) {
   }
 }
 
+const BIG_WHEELS2 = 110 * 110;
 const VEH_LOD2 = 58 * 58;
 export function vehInit(scene, patch = null, studio = false, gpu = null) {
   if (!MG.tr || !MG.tr.hatch) {
@@ -2646,7 +2648,7 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
       const s = v._s || 1;
       const big = v._klo === v._k;
       put(far ? v._klo : v._k, v, 0, 0, 0, s, s, s, far ? v._clo : v._c);
-      if (!far || big) wheels(v, m.wheels, 'wheel', s, big ? (s * m.r) / 0.316 : 1);
+      if (!far || (big && dist2 < BIG_WHEELS2)) wheels(v, m.wheels, 'wheel', s, big ? (s * m.r) / 0.316 : 1);
       if (far && !big) {
         lamps(v, (M[v._klo] || m).lamps, 0, s);
         if (v._k === 'police' && VR.polBlue) lamps(v, VR.polBlue, 0, s);
@@ -2678,7 +2680,7 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
       if (cityBus && dist2 < 85 ** 2) {
         put('busFittings', v, 0, 0, 0, 1, 1, 1);
         put('busDisplay', v, 0, 0, 0, 1, 1, 1);
-        const open = v.st === 'stop' && v.haz ? clamp(Math.min(v.hazT, 13 - v.hazT), 0, 1) : 0;
+        const open = v.st === 'stop' && v.haz ? clamp(Math.max(v.doorT || 0, Math.min(v.hazT, 13 - v.hazT)), 0, 1) : 0;
         for (const sign of [-1, 1]) put('busDoor', v, 4.8 + sign * (0.275 + open * 0.51), 1.48, 1.36, 1, 1, 1);
         if (VR.parts.contact) put('contact', v, 0, 0.03, 0, 15, 1, 4.1);
       }

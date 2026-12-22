@@ -5,7 +5,7 @@ import { POLL } from '../helpers/browser.js';
 
 const { game } = analyticsSuite();
 
-test('analytics: pause, instructions, tips, report, intro, settings and town style events', ONE_TEST, async () => {
+test('analytics: pause, instructions, tips, report, settings and town style events', ONE_TEST, async () => {
   const g = await game('yes');
   await g.page.evaluate(() => {
     startDrive('exam');
@@ -20,10 +20,7 @@ test('analytics: pause, instructions, tips, report, intro, settings and town sty
   await g.page.evaluate(() => {
     showReport();
     toMenu();
-    SIM.introOpen();
   });
-  await g.page.click('#bIntroNext');
-  await g.page.click('#bIntroSkip');
   await g.page.evaluate(() => {
     const sel = document.getElementById('oTrans');
     sel.selectedIndex = (sel.selectedIndex + 1) % sel.options.length;
@@ -43,9 +40,6 @@ test('analytics: pause, instructions, tips, report, intro, settings and town sty
     'serious_faults',
     'verdict',
   ]);
-  const intro = pick('intro_viewed')[0];
-  assert.equal(intro.page, 2);
-  assert.equal(intro.skipped, true);
   const set = pick('setting_changed')[0];
   assert.equal(set.setting, 'trans');
   assert.equal(typeof set.value, 'string');

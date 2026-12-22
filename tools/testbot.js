@@ -460,6 +460,11 @@ window.BOT = {
             !B.wrong.ball
           )
             vt = Math.min(vt, p.ball || p.child ? 0 : vt);
+        for (const p of TR.peds)
+          if (p.hurry && p.state !== 'missed') {
+            const room = (p.cx - P.x) * Math.cos(P.h) + (p.cz - P.z) * Math.sin(P.h) - P.len / 2;
+            if (room > 0 && room < 70) vt = Math.min(vt, need(0, room - 4) * 0.85);
+          }
         for (const w of TR.veh)
           if (w.pull && hyp(w.x - P.x, w.z - P.z) < 45 && !B.wrong.pullout) vt = Math.min(vt, ms(15));
         {
@@ -531,6 +536,7 @@ window.BOT = {
               if (busy && toE > 0.5 && !B.wrong.narrow) vt = Math.min(vt, toE > 3 ? need(0, toE - 3) * 0.8 : 0);
               if (every && toE < 35 && !B.wrong.narrowInd) {
                 exLook('mirror');
+                if (toE < 14) exLook('shL');
                 if (P.ind !== -1) playerAction('indL');
               }
             } else if (every && P.ind === -1 && toE < -2 && !(st && P.apDist < 45)) playerAction('indL');

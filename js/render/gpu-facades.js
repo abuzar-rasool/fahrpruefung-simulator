@@ -4,16 +4,21 @@ import {
   cameraPosition,
   dFdx,
   dFdy,
+  diffuseColor,
   dot,
   float,
   fract,
   int,
   length,
+  materialColor,
   mix,
   normalWorld,
+  output,
+  positionView,
   positionWorld,
   reference,
   reflect,
+  renderGroup,
   smoothstep,
   step,
   texture,
@@ -25,6 +30,8 @@ import {
   vec4,
   wgslFn,
 } from 'three/tsl';
+import { streetGlow } from './gpu-light.js';
+import { GLASS, ROOM_LIGHT, THROUGH_FOG, shellWgsl } from './shell-windows.js';
 import { FACADE_CODE, toWgsl } from './facade-shader.js';
 
 const pieces = toWgsl(FACADE_CODE)
@@ -112,7 +119,7 @@ export function masonry(m, table, photos, environment, reach) {
   const pane = mix(inside.mul(0.72), street, mirror).mul(daylight);
   const evening = view.w;
   const hue = fract(evening.mul(57.3).add(seed.mul(9.1)));
-  const warm = mix(vec3(1, 0.55, 0.23), vec3(1, 0.8, 0.55), hue);
+  const warm = mix(vec3(1, 0.44, 0.13), vec3(1, 0.68, 0.36), hue);
   const lamp = mix(warm, vec3(0.24, 0.33, 0.54), step(0.93, hue));
   const lit = step(evening, uniform(environment.envWinOn.value).x).mul(reference('value', 'float', environment.envOn));
   const glow = lamp
@@ -123,18 +130,33 @@ export function masonry(m, table, photos, environment, reach) {
   m.emissiveNode = pane
     .add(glow)
     .mul(mask)
-    .add(wall.mul(mask.oneMinus()).mul(streetLight(environment)));
+    .add(streetGlow(environment, wall.mul(mask.oneMinus())));
   m.roughnessNode = float(0.9);
   m.needsUpdate = true;
 }
 
-function streetLight(environment) {
-  const map = environment.envPool.value;
-  if (!map) return vec3(0);
-  const pool = uniform(environment.envPoolAt.value);
-  const at = positionWorld.xz.sub(pool.xy).mul(pool.zw);
-  return texture(map, at.flipY())
-    .rgb.mul(reference('value', 'float', environment.envPoolK))
-    .mul(smoothstep(0, 12, positionWorld.y).oneMinus())
-    .mul(0.035);
+const paneAt = wgslFn(shellWgsl.replace(/facade(Box|Hash)/g, 'shell$1'));
+
+const fogEdge = (edge) =>
+  uniform(1e9)
+    .setGroup(renderGroup)
+    .onRenderUpdate(({ scene }) => scene.fog?.[edge] ?? 1e9);
+const fogStart = fogEdge('near');
+const fogEnd = fogEdge('far');
+
+export function shell(m, environment) {
+  const side = vec3(normalWorld.z.negate(), 0.0001, normalWorld.x).normalize();
+  const at = vec2(dot(positionWorld, side), positionWorld.y).toVar();
+  const pane = paneAt(at, abs(dFdx(at)).add(abs(dFdy(at))), attribute('color', 'vec4').a).toVar();
+  const share = uniform(environment.envWinOn.value).x;
+  const lit = mix(step(pane.y, share), share, pane.z).mul(reference('value', 'float', environment.envOn));
+  m.colorNode = vec4(materialColor.rgb.mul(mix(vec3(1), vec3(...GLASS), pane.x)), 1);
+  const room = vec3(...ROOM_LIGHT)
+    .mul(pane.x)
+    .mul(lit)
+    .toVar();
+  m.emissiveNode = streetGlow(environment, diffuseColor.rgb).add(room);
+  const veil = smoothstep(fogStart, fogEnd.add(1), positionView.z.negate());
+  m.outputNode = vec4(output.rgb.add(room.mul(THROUGH_FOG * THROUGH_FOG).mul(veil)), output.a);
+  m.needsUpdate = true;
 }

@@ -15,7 +15,7 @@ const list = (process.argv[3] || '').split(',').flatMap((part) => {
   const [a, b] = part.split('-').map(Number);
   return Array.from({ length: (b || a) - a + 1 }, (_, i) => a + i);
 });
-if (!/^(city|exam)$/.test(kind || '') || !list.length || list.some((s) => !(s > 0))) {
+if (!/^(city|exam|full)$/.test(kind || '') || !list.length || list.some((s) => !(s > 0))) {
   console.log(USAGE);
   process.exit(2);
 }
@@ -42,8 +42,7 @@ for (const seed of list) {
   const ok = EX.phase === 'done' && !EX.crash && !serious.length && !edge.length;
   if (!ok) bad++;
   console.log(
-    `${ok ? 'ok  ' : 'FAIL'} ${kind} ${seed}: ${plan.turn}/${plan.area}${plan.country ? ' land' : ''}` +
-      `${plan.frankfurt ? ' B3' : ''} phase ${EX.phase}${EX.crash ? ' crash' : ''}, ${(EX.t / 60).toFixed(1)} min, ` +
+    `${ok ? 'ok  ' : 'FAIL'} ${kind} ${seed}: ${plan.turn}/${plan.area} phase ${EX.phase}${EX.crash ? ' crash' : ''}, ${(EX.t / 60).toFixed(1)} min, ` +
       `serious [${serious.join(', ')}], minor ${minor.length} [${minor.join(' ')}], ` +
       (edge.length ? `soft edge [${edge.join(', ')}], ` : '') +
       `${Math.round(process.cpuUsage(t0).user / 1e6)} s CPU`,

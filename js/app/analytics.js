@@ -38,7 +38,7 @@ const drive = {
   repeats: 0,
   n: 0,
 };
-const perf = { id: 0, frames: [], last: 0, sent: true };
+const perf = { id: 0, frames: [], last: 0, drawn: -1, sent: true };
 const sum = {};
 const KERB = /^kerb/;
 const HARD_BRAKE = 4;
@@ -298,12 +298,14 @@ function gpuName() {
 }
 function startPerf() {
   const id = ++perf.id;
-  Object.assign(perf, { frames: [], last: 0, sent: !consentGiven() });
+  Object.assign(perf, { frames: [], last: 0, drawn: -1, sent: !consentGiven() });
   const tick = (now) => {
     if (id !== perf.id || perf.sent || !drive.on) return;
+    requestAnimationFrame(tick);
+    if (SIM.frame === perf.drawn) return;
+    perf.drawn = SIM.frame;
     if (perf.last) perf.frames.push(now - perf.last);
     perf.last = now;
-    requestAnimationFrame(tick);
   };
   if (!perf.sent) requestAnimationFrame(tick);
 }
@@ -502,7 +504,6 @@ function wire() {
   busOn('pause', (on) => {
     if (drive.on) track(on ? 'drive_paused' : 'drive_resumed', { mode: drive.mode, minutes: round1(EX.t / 60) });
   });
-  busOn('introClosed', (d) => track('intro_viewed', { page: d.page, pages: d.pages, skipped: !!d.skipped }));
   busOn('modeSelected', (mode) => track('mode_selected', { mode }));
   busOn('instructionRepeated', () => {
     if (!drive.on) return;
