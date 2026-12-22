@@ -2,7 +2,6 @@ import { SIM } from '../core/state.js';
 import { escHtml } from '../core/util.js';
 import { EX, exSummary } from '../sim/examiner.js';
 import { busEmit, busOn } from '../core/events.js';
-import { isOnboardingDone, loadProgress, recommendNext, saveProgress, skipOnboarding } from '../core/learning.js';
 import { bindUiSounds, uiAudioUnlock, uiMusic, uiSfx } from '../audio/uisfx.js';
 import { $, $$, $1, bi, isEn, pick } from './dom.js';
 import { camNoteRender, fillKeys, renderKeys, saveOpt } from './settings.js';
@@ -10,6 +9,7 @@ import { NB, clockText, countText } from './verdict.js';
 import { obOpen } from './onboard.js';
 import { keepSeedOnce, routeMeta, setTownPickedHook, townRefresh } from './seedui.js';
 import { modeOf } from './modes.js';
+import { bindHome, refreshHome } from './home.js';
 import { bindFreePicker, closeFreePicker, openFreePicker } from './free-picker.js';
 import { APP } from './actions.js';
 import { LAYERS, bindDialogs, focusables, openDialog, syncDialogs } from './dialog.js';
@@ -34,7 +34,7 @@ function subOpen() {
 function menuItems() {
   const id = listScreen();
   if (!id) return [];
-  return $$('#' + id + ' .mList button, #' + id + ' .mSubBtn, #' + id + ' .mLinks button').filter(
+  return $$('#' + id + ' .mList button, #' + id + ' .mLinks button').filter(
     (b) => !b.hidden && b.offsetParent !== null,
   );
 }
@@ -50,30 +50,6 @@ export function focusMenu() {
   const first = menuItems()[0];
   if (first) first.focus({ preventScroll: true });
 }
-export function refreshMenu() {
-  const prog = loadProgress();
-  const onboarded = isOnboardingDone(prog);
-  const rec = recommendNext(prog, { hasExamRoute: true });
-  const btn = $('bContinue');
-  if (btn) {
-    btn.dataset.kind = rec.kind;
-    btn.dataset.lesson = rec.lessonId || '';
-    btn.dataset.mode = rec.kind === 'exam' ? 'exam' : 'free';
-  }
-  if ($('contT')) $('contT').innerHTML = bi(rec.title[0], rec.title[1]);
-  if ($('contS')) $('contS').innerHTML = bi(rec.sub[0], rec.sub[1]);
-  if ($('mKicker')) $('mKicker').innerHTML = bi(rec.kicker[0], rec.kicker[1]);
-  if ($('bSkipOnboard')) $('bSkipOnboard').hidden = onboarded;
-  if ($('mSubRow')) $('mSubRow').hidden = !onboarded;
-  const examBtn = $('bExam');
-  if (examBtn) {
-    examBtn.hidden = rec.kind === 'exam';
-    examBtn.innerHTML = bi('Probeprüfung', 'Mock test');
-  }
-  const pracBtn = $('bPractice');
-  if (pracBtn) pracBtn.hidden = rec.kind === 'free';
-}
-
 function openSub(id) {
   subFrom = SIM.state === 'pause' ? 'pause' : 'menu';
   subOpener = document.activeElement;
@@ -96,9 +72,8 @@ function helpPanel(which) {
 }
 export function closeSub() {
   if (!subOpen()) return;
-  if ($('freeSpot') && !$('freeSpot').hidden) {
+  if (!$('freeSpot').hidden) {
     closeFreePicker();
-    focusMenu();
     return;
   }
   for (const s of SUBS) $(s).hidden = true;
@@ -252,7 +227,7 @@ function bindProgress() {
   });
   busOn('menu', () => {
     for (const s of SUBS) $(s).hidden = true;
-    refreshMenu();
+    refreshHome();
     townRefresh();
     if (!root().classList.contains('booting') && $('ob').hidden) uiMusic(true);
     requestAnimationFrame(focusMenu);
@@ -269,9 +244,9 @@ function bindProgress() {
     renderKeys();
     camNoteRender();
   });
-  busOn('townChanged', refreshMenu);
+  busOn('townChanged', refreshHome);
   busOn('consentDone', () => {
-    refreshMenu();
+    refreshHome();
     requestAnimationFrame(focusMenu);
   });
 }
@@ -369,46 +344,12 @@ function padPoll(now) {
 export function bindScreens() {
   bindUiSounds(document);
   requestAnimationFrame(padPoll);
-  refreshMenu();
+  refreshHome();
   applyLangText();
   setTownPickedHook(() => {
     if (!$('town').hidden) closeSub();
   });
-  if ($('bContinue'))
-    $('bContinue').addEventListener('click', () => {
-      const btn = $('bContinue');
-      if (btn.dataset.mode === 'demo') {
-        busEmit('modeSelected', 'demo');
-        APP.startDrive('demo');
-      } else if (btn.dataset.kind === 'lesson' && btn.dataset.lesson && APP.startLesson) {
-        busEmit('modeSelected', 'lesson');
-        APP.startLesson(btn.dataset.lesson);
-      } else if (btn.dataset.kind === 'free') {
-        SIM.freeSpot = null;
-        busEmit('modeSelected', 'free');
-        APP.startDrive('free');
-      } else {
-        busEmit('modeSelected', 'exam');
-        APP.startDrive('exam');
-      }
-    });
-  if ($('bSkipOnboard'))
-    $('bSkipOnboard').addEventListener('click', () => {
-      saveProgress(skipOnboarding(loadProgress()));
-      refreshMenu();
-      focusMenu();
-    });
-  if ($('bPractice'))
-    $('bPractice').addEventListener('click', () => {
-      SIM.freeSpot = null;
-      busEmit('modeSelected', 'free');
-      APP.startDrive('free');
-    });
-  if ($('bExam'))
-    $('bExam').addEventListener('click', () => {
-      busEmit('modeSelected', 'exam');
-      APP.startDrive('exam');
-    });
+  bindHome(focusMenu);
   $('bPauseRestart').addEventListener('click', () => {
     if (SIM.lesson) {
       APP.startLesson(SIM.lesson.id);
@@ -417,11 +358,11 @@ export function bindScreens() {
     keepSeedOnce();
     APP.startDrive(SIM.mode);
   });
-  if ($('bLearn')) $('bLearn').addEventListener('click', () => openFreePicker());
   bindFreePicker();
   Object.assign(APP, { openFreePicker });
   $('bSettings').addEventListener('click', () => openSub('settings'));
   $('bHelp').addEventListener('click', () => openSub('help'));
+  $('bSources').addEventListener('click', () => openSub('help'));
   $('bPauseSet').addEventListener('click', () => openSub('settings'));
   $('bSetBack').addEventListener('click', closeSub);
   $('bHelpBack').addEventListener('click', closeSub);

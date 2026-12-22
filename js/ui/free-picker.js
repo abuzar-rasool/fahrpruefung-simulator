@@ -1,191 +1,192 @@
 import { MAP, START } from '../core/map.js';
 import { SIM } from '../core/state.js';
 import { clamp, escHtml } from '../core/util.js';
-import { discoverSpots, mapBounds, nearestRoadSpot, randomSpot } from '../sim/spots.js';
+import { busEmit } from '../core/events.js';
+import { loadProgress, nextOpenLesson, skillStatus } from '../core/learning.js';
+import { LESSONS } from '../data/lessons.js';
+import { discoverSpots, mapBounds, nearestRoadSpot } from '../sim/spots.js';
 import { uiSfx } from '../audio/uisfx.js';
 import { APP } from './actions.js';
+import { closeDialog, openDialog } from './dialog.js';
 import { $, $$, bi } from './dom.js';
+import { MODES } from './modes.js';
 import { keepSeedOnce, newTownGate, startPracticeDrive, townPending } from './seedui.js';
+import { NB } from './verdict.js';
 
-const PICK = {
-  spots: [],
-  chosen: null,
-  fromPause: false,
-  bounds: null,
-  tf: null,
+const EXTRA_SPOTS = ['roundabout', 'zebra', 'land'];
+const ANYWHERE = ['first-drive', 'pull-out'];
+const STATUS = {
+  practised: ['geübt', 'practised'],
+  mastered: ['sicher', 'confident'],
+  review: ['nochmal üben', 'practise again'],
 };
+const ROUTE = {
+  id: 'route',
+  name: MODES.train.name,
+  note: ['Wie die Probeprüfung, aber mit Hinweisen', 'Like the mock test, but with hints'],
+};
+
+const PICK = { items: [], chosen: null, fromPause: false, bounds: null, tf: null };
+
+export function practiceItems({ spots, hasRoute, progress }) {
+  const spotOf = (id) => spots.find((s) => s.id === id) || null;
+  const lessons = LESSONS.filter((l) => ANYWHERE.includes(l.id) || spotOf(l.spot)).map((l) => ({
+    id: 'lesson:' + l.id,
+    lessonId: l.id,
+    name: l.onboarding ? ['Einführung wiederholen', 'Repeat the intro'] : [l.de, l.en],
+    minutes: l.minutes,
+    status: STATUS[skillStatus(progress, l.id)] || null,
+    spot: spotOf(l.spot) || spotOf(l.fallbackSpot),
+    last: !!l.onboarding,
+  }));
+  const extra = EXTRA_SPOTS.map(spotOf)
+    .filter(Boolean)
+    .map((s) => ({ id: 'spot:' + s.id, name: [s.de, s.en], spot: s }));
+  return [
+    ...(hasRoute ? [{ ...ROUTE, spot: spotOf('start') }] : []),
+    ...lessons.filter((l) => !l.last),
+    ...extra,
+    ...lessons.filter((l) => l.last),
+  ];
+}
+
+function firstChoice(items, progress) {
+  const wanted = [
+    SIM.state === 'pause' && SIM.lesson && 'lesson:' + SIM.lesson.id,
+    SIM.state === 'pause' && SIM.freeSpot && 'spot:' + SIM.freeSpot.id,
+    progress.lastFaultLesson && 'lesson:' + progress.lastFaultLesson,
+    'lesson:' + nextOpenLesson(progress),
+  ];
+  for (const id of wanted) {
+    const item = items.find((i) => i.id === id);
+    if (item) return item;
+  }
+  return items[0] || null;
+}
+
+const token = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+function mapView(cv) {
+  const box = cv.getBoundingClientRect();
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const w = Math.max(1, Math.round(box.width));
+  const h = Math.max(1, Math.round(box.height));
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+    cv.width = Math.round(w * dpr);
+    cv.height = Math.round(h * dpr);
+  }
+  const b = PICK.bounds || (PICK.bounds = mapBounds(MAP));
+  const scale = Math.min(w / Math.max(1, b.maxX - b.minX), h / Math.max(1, b.maxZ - b.minZ));
+  PICK.tf = {
+    scale,
+    ox: w / 2 - ((b.minX + b.maxX) / 2) * scale,
+    oy: h / 2 - ((b.minZ + b.maxZ) / 2) * scale,
+  };
+  return { w, h, dpr, ...PICK.tf };
+}
+
+function drawRoads(g, view, major) {
+  g.beginPath();
+  for (const e of MAP.edgeList) {
+    if (e.kind === 'motorway' || e.kind === 'ramp' || !e.poly || e.poly.p.length < 2) continue;
+    if ((e.kind === 'main' || e.kind === 'land') !== major) continue;
+    e.poly.p.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](p.x * view.scale + view.ox, p.z * view.scale + view.oy));
+  }
+  g.strokeStyle = token(major ? '--map-main' : '--map-street');
+  g.lineWidth = major ? clamp(view.scale * 9, 2, 6) : clamp(view.scale * 6, 1, 4);
+  g.stroke();
+}
+
+function drawPlace(g, view, spot, active) {
+  const x = spot.x * view.scale + view.ox;
+  const y = spot.z * view.scale + view.oy;
+  g.beginPath();
+  if (active) {
+    const c = Math.cos(spot.h);
+    const s = Math.sin(spot.h);
+    const at = (along, right) => [x + c * along - s * right, y + s * along + c * right];
+    g.moveTo(...at(15, 0));
+    g.lineTo(...at(-10, 9));
+    g.lineTo(...at(-5, 0));
+    g.lineTo(...at(-10, -9));
+    g.closePath();
+  } else g.arc(x, y, 5, 0, Math.PI * 2);
+  g.fillStyle = token(active ? '--brand' : '--surface');
+  g.strokeStyle = token(active ? '--bg' : '--ink');
+  g.lineWidth = active ? 3 : 2;
+  g.stroke();
+  g.fill();
+}
 
 function drawMap() {
   const cv = $('spotMap');
-  if (!cv) return;
+  if ($('freeSpot').hidden) return;
   const g = cv.getContext('2d');
-  const W = cv.width;
-  const H = cv.height;
-  g.fillStyle = '#0f1621';
-  g.fillRect(0, 0, W, H);
-  const b = PICK.bounds || (PICK.bounds = mapBounds(MAP));
-  const spanX = Math.max(1, b.maxX - b.minX);
-  const spanZ = Math.max(1, b.maxZ - b.minZ);
-  const pad = 22;
-  const scale = Math.min((W - pad * 2) / spanX, (H - pad * 2) / spanZ);
-  const ox = (W - spanX * scale) / 2 - b.minX * scale;
-  const oy = (H - spanZ * scale) / 2 - b.minZ * scale;
-  PICK.tf = { scale, ox, oy };
-  const toX = (x) => x * scale + ox;
-  const toY = (z) => z * scale + oy;
-
-  for (const pass of [0, 1]) {
-    g.beginPath();
-    g.lineCap = 'round';
-    g.lineJoin = 'round';
-    g.strokeStyle = pass ? '#3a4b63' : '#202b3b';
-    g.lineWidth = pass ? Math.max(2, Math.min(4.5, scale * 5.5)) : Math.max(1.2, Math.min(2.6, scale * 3.2));
-    for (const e of MAP.edgeList) {
-      if (e.kind === 'motorway' || e.kind === 'ramp' || !e.poly) continue;
-      const major = e.kind === 'main' || e.kind === 'land';
-      if ((major ? 1 : 0) !== pass) continue;
-      const pts = e.poly.p;
-      if (pts.length < 2) continue;
-      g.moveTo(toX(pts[0].x), toY(pts[0].z));
-      for (let i = 1; i < pts.length; i++) g.lineTo(toX(pts[i].x), toY(pts[i].z));
-    }
-    g.stroke();
-  }
-
-  for (const s of PICK.spots) {
-    const active = PICK.chosen && PICK.chosen.id === s.id && PICK.chosen.edgeId === s.edgeId;
-    if (active) continue;
-    const sx = toX(s.x);
-    const sy = toY(s.z);
-    g.beginPath();
-    g.arc(sx, sy, 6, 0, Math.PI * 2);
-    g.fillStyle = '#1b2636';
-    g.fill();
-    g.lineWidth = 2;
-    g.strokeStyle = '#7ea3cc';
-    g.stroke();
-  }
-
-  if (PICK.chosen) {
-    const s = PICK.chosen;
-    const sx = toX(s.x);
-    const sy = toY(s.z);
-    g.beginPath();
-    g.arc(sx, sy, 14, 0, Math.PI * 2);
-    g.fillStyle = 'rgba(142, 197, 255, 0.24)';
-    g.fill();
-    g.beginPath();
-    g.arc(sx, sy, 7.5, 0, Math.PI * 2);
-    g.fillStyle = '#8ec5ff';
-    g.fill();
-    g.lineWidth = 2.5;
-    g.strokeStyle = '#09111a';
-    g.stroke();
-    g.beginPath();
-    g.moveTo(sx, sy);
-    g.lineTo(sx + Math.cos(s.h) * 16, sy + Math.sin(s.h) * 16);
-    g.strokeStyle = '#ffffff';
-    g.lineWidth = 2.5;
-    g.stroke();
-  }
+  const view = mapView(cv);
+  g.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+  g.clearRect(0, 0, view.w, view.h);
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  drawRoads(g, view, false);
+  drawRoads(g, view, true);
+  for (const item of PICK.items) if (item.spot && item !== PICK.chosen) drawPlace(g, view, item.spot, false);
+  if (PICK.chosen?.spot) drawPlace(g, view, PICK.chosen.spot, true);
 }
 
-function updateSelected() {
-  const s = PICK.chosen;
-  for (const btn of $$('#spotList .spotCard'))
-    btn.setAttribute('aria-checked', String(!!s && btn.dataset.spot === s.id));
-  if ($('spotChosenTitle')) {
-    const street = s && s.street && s.street !== s.de ? ' · ' + s.street : '';
-    $('spotChosenTitle').innerHTML = s
-      ? bi(escHtml(s.de + street), escHtml(s.en + street)) +
-        ' <span class="spotLim">' +
-        escHtml(String(s.limit || 50)) +
-        '</span>'
-      : '';
+function choose(item) {
+  PICK.chosen = item;
+  const rows = $$('#spotList .pickRow');
+  const checked = rows.find((row) => row.dataset.item === item?.id);
+  for (const row of rows) {
+    row.setAttribute('aria-checked', String(row === checked));
+    row.tabIndex = row === (checked || rows[0]) ? 0 : -1;
   }
-  if ($('spotChosenTip')) $('spotChosenTip').innerHTML = s ? bi(escHtml(s.tipDe), escHtml(s.tipEn)) : '';
-  if ($('spotGoBtn'))
-    $('spotGoBtn').innerHTML =
-      s && s.mode === 'train'
-        ? bi('Strecke starten', 'Start route')
-        : PICK.fromPause
-          ? bi('Hierher springen', 'Jump here')
-          : bi('Hier starten', 'Start here');
+  if (checked) checked.scrollIntoView({ block: 'nearest' });
+  const street = item?.own ? escHtml(item.spot.street) : '';
+  $('spotMapTip').innerHTML = !item?.own
+    ? bi('Oder klicke auf eine Straße.', 'Or click a street.')
+    : street
+      ? bi('Eigener Startort: ' + street, 'Your start: ' + street)
+      : bi('Eigener Startort', 'Your own start');
+  $('spotGoBtn').disabled = !item;
   drawMap();
 }
 
-function selectSpot(spot) {
-  PICK.chosen = spot;
-  updateSelected();
-}
-
-function launchSpot(spot) {
-  const chosen = spot || PICK.chosen;
+function launch() {
+  const item = PICK.chosen;
+  if (!item) return;
+  uiSfx('confirm');
   $('freeSpot').hidden = true;
-  if (chosen && chosen.mode === 'train') {
+  if (item.id === ROUTE.id) {
     SIM.freeSpot = null;
     startPracticeDrive('train');
-    return;
-  }
-  SIM.freeSpot = chosen || null;
-  if (PICK.fromPause && APP.jumpSpot && chosen) {
-    APP.jumpSpot(chosen);
-    return;
-  }
-  keepSeedOnce();
-  startPracticeDrive('free');
-}
-
-function renderList() {
-  const list = $('spotList');
-  if (!list) return;
-  list.innerHTML = PICK.spots
-    .map(
-      (s) =>
-        '<button class="spotCard" type="button" role="radio" aria-checked="false" data-spot="' +
-        escHtml(s.id) +
-        '" data-sfx="select"><span class="spotIc" aria-hidden="true">' +
-        escHtml(s.icon) +
-        '</span><span class="spotTxt"><b>' +
-        bi(escHtml(s.de), escHtml(s.en)) +
-        '<i class="spotLim">' +
-        escHtml(String(s.limit || 50)) +
-        '</i></b><small>' +
-        bi(escHtml(s.tipDe), escHtml(s.tipEn)) +
-        '</small>' +
-        (s.street ? '<em class="spotStreet">' + escHtml(s.street) + '</em>' : '') +
-        '</span></button>',
-    )
-    .join('');
-  for (const btn of $$('#spotList .spotCard')) {
-    const spot = PICK.spots.find((x) => x.id === btn.dataset.spot);
-    btn.addEventListener('click', () => {
-      if (PICK.chosen && PICK.chosen.id === spot.id) {
-        uiSfx('confirm');
-        launchSpot(spot);
-      } else {
-        selectSpot(spot);
-      }
-    });
-    btn.addEventListener('dblclick', () => {
-      uiSfx('confirm');
-      launchSpot(spot);
-    });
+  } else if (item.lessonId) {
+    busEmit('modeSelected', 'lesson');
+    APP.startLesson(item.lessonId);
+  } else {
+    SIM.freeSpot = item.spot;
+    if (PICK.fromPause) {
+      APP.jumpSpot(item.spot);
+      return;
+    }
+    keepSeedOnce();
+    startPracticeDrive('free');
   }
 }
 
-function guidedSpot(base) {
-  if (!MAP.route || !MAP.route.length || !base) return null;
-  return {
-    ...base,
-    id: 'guided',
-    mode: 'train',
-    icon: '★',
-    de: 'Ganze Strecke mit Hilfen',
-    en: 'Full route with help',
-    tipDe: 'Wie die Probeprüfung, aber mit Hinweisen',
-    tipEn: 'Like the mock test, but with hints',
-  };
+function rowHtml(item) {
+  const minutes = item.minutes
+    ? ['', ''].map((_, i) => `<span class="min"> · ${item.minutes}${NB}${i ? 'min' : 'Min'}</span>`)
+    : ['', ''];
+  const name = item.name.map((text, i) => escHtml(text) + minutes[i]);
+  return (
+    `<button class="pickRow" type="button" role="radio" aria-checked="false" data-item="${escHtml(item.id)}">` +
+    `<span class="ml"><strong>${bi(name[0], name[1])}</strong>` +
+    (item.note ? `<small>${bi(item.note[0], item.note[1])}</small>` : '') +
+    '</span>' +
+    (item.status ? `<span class="state">${bi(item.status[0], item.status[1])}</span>` : '') +
+    '</button>'
+  );
 }
 
 export function openFreePicker({ fromPause = false } = {}) {
@@ -193,65 +194,72 @@ export function openFreePicker({ fromPause = false } = {}) {
     newTownGate('picker');
     return;
   }
+  const progress = loadProgress();
+  const spots = discoverSpots(MAP, START).filter((s) => !s.hidden);
   PICK.fromPause = fromPause;
   PICK.bounds = null;
-  const discovered = discoverSpots(MAP, START).filter((s) => !s.hidden);
-  const startBase = discovered.find((s) => s.id === 'start');
-  const guided = guidedSpot(startBase);
-  PICK.spots = guided ? [guided, ...discovered.filter((s) => s.id !== 'start')] : discovered;
-  const current = SIM.freeSpot && PICK.spots.find((s) => s.id === SIM.freeSpot.id);
-  const defaultSpot = current || PICK.spots[0] || null;
-  PICK.chosen = defaultSpot;
+  PICK.items = practiceItems({ spots, hasRoute: !!MAP.route?.length, progress });
+  $('spotList').innerHTML = PICK.items.map(rowHtml).join('');
+  openDialog($('freeSpot'));
   $(fromPause ? 'pause' : 'menu').hidden = true;
-  for (const id of ['settings', 'help', 'town']) if ($(id)) $(id).hidden = true;
-  $('freeSpot').hidden = false;
-  renderList();
-  updateSelected();
+  for (const id of ['settings', 'help', 'town']) $(id).hidden = true;
+  $('spotList').scrollTop = 0;
+  choose(firstChoice(PICK.items, progress));
+  const row = $('spotList').querySelector('[aria-checked="true"]');
+  if (row instanceof HTMLElement) row.focus({ preventScroll: true });
   uiSfx('whoosh');
-  const first = $('spotGoBtn') || $('spotList')?.querySelector('button');
-  if (first) first.focus({ preventScroll: true });
 }
 
 export function closeFreePicker() {
-  if (!$('freeSpot') || $('freeSpot').hidden) return;
-  $('freeSpot').hidden = true;
+  if ($('freeSpot').hidden) return;
   $(PICK.fromPause && SIM.state === 'pause' ? 'pause' : 'menu').hidden = false;
+  closeDialog($('freeSpot'));
+}
+
+const itemOf = (row) => PICK.items.find((item) => item.id === row?.dataset.item);
+
+function listKey(ev) {
+  const rows = $$('#spotList .pickRow');
+  const at = rows.indexOf(document.activeElement);
+  if (at < 0) return;
+  const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[ev.key];
+  if (step) {
+    ev.preventDefault();
+    const row = rows[(at + step + rows.length) % rows.length];
+    choose(itemOf(row));
+    row.focus({ preventScroll: true });
+    uiSfx('hover');
+  } else if (ev.key === 'Enter' && !ev.repeat) {
+    ev.preventDefault();
+    choose(itemOf(rows[at]));
+    launch();
+  }
 }
 
 export function bindFreePicker() {
   const cv = $('spotMap');
-  if (cv) {
-    cv.addEventListener('click', (ev) => {
-      if (!PICK.tf) return;
-      const r = cv.getBoundingClientRect();
-      const px = clamp(((ev.clientX - r.left) / Math.max(1, r.width)) * cv.width, 0, cv.width);
-      const py = clamp(((ev.clientY - r.top) / Math.max(1, r.height)) * cv.height, 0, cv.height);
-      const wx = (px - PICK.tf.ox) / PICK.tf.scale;
-      const wz = (py - PICK.tf.oy) / PICK.tf.scale;
-      const spot = nearestRoadSpot(MAP, wx, wz);
-      if (spot) {
-        uiSfx('select');
-        selectSpot(spot);
-      }
-    });
-  }
-  if ($('bSpotBack'))
-    $('bSpotBack').addEventListener('click', () => {
-      uiSfx('back');
-      closeFreePicker();
-    });
-  if ($('spotGoBtn'))
-    $('spotGoBtn').addEventListener('click', () => {
-      uiSfx('confirm');
-      launchSpot(PICK.chosen);
-    });
-  if ($('spotRndBtn'))
-    $('spotRndBtn').addEventListener('click', () => {
-      const spot = randomSpot(MAP, PICK.chosen?.edgeId);
-      if (spot) {
-        uiSfx('select');
-        selectSpot(spot);
-      }
-    });
-  if ($('bPauseSpot')) $('bPauseSpot').addEventListener('click', () => openFreePicker({ fromPause: true }));
+  cv.addEventListener('click', (ev) => {
+    if (!PICK.tf) return;
+    const r = cv.getBoundingClientRect();
+    const x = (ev.clientX - r.left - PICK.tf.ox) / PICK.tf.scale;
+    const z = (ev.clientY - r.top - PICK.tf.oy) / PICK.tf.scale;
+    const spot = nearestRoadSpot(MAP, x, z);
+    if (!spot) return;
+    uiSfx('select');
+    choose({ id: 'own', own: true, name: [spot.de, spot.en], spot });
+  });
+  new ResizeObserver(drawMap).observe(cv);
+  $('spotList').addEventListener('keydown', listKey);
+  $('spotList').addEventListener('click', (ev) => {
+    const row = ev.target instanceof Element ? ev.target.closest('.pickRow') : null;
+    if (!(row instanceof HTMLElement)) return;
+    uiSfx('select');
+    choose(itemOf(row));
+  });
+  $('bSpotBack').addEventListener('click', () => {
+    uiSfx('back');
+    closeFreePicker();
+  });
+  $('spotGoBtn').addEventListener('click', launch);
+  $('bPauseSpot').addEventListener('click', () => openFreePicker({ fromPause: true }));
 }

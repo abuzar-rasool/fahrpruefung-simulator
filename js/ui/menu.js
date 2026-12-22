@@ -89,7 +89,7 @@ export function bindMenu() {
 }
 function runNext(act) {
   if (act === 'choose') {
-    $('report').hidden = true;
+    toMenu();
     APP.openFreePicker();
     return;
   }

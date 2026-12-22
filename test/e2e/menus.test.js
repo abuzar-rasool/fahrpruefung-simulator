@@ -148,3 +148,33 @@ test('leaving a menu page returns the focus to the button that opened it', ONE_T
   }
   assert.deepEqual(g.errors, []);
 });
+
+test('the practice list is worked with keys, and its start button fits into 1280 × 720', ONE_TEST, async () => {
+  const g = await game();
+  await g.page.setViewportSize({ width: 1280, height: 720 });
+  await g.page.click('#consentNo');
+  await g.page.evaluate(() => APP.openFreePicker());
+  const box = await g.page.locator('#spotGoBtn').boundingBox();
+  assert.ok(box.y > 0 && box.y + box.height <= 720, JSON.stringify(box));
+  const at = () =>
+    g.page.evaluate(() => ({
+      focus: document.activeElement.dataset.item,
+      checked: [...document.querySelectorAll('#spotList [aria-checked="true"]')].map((el) => el.dataset.item),
+    }));
+  const first = await at();
+  assert.deepEqual(first.checked, [first.focus]);
+  await g.page.keyboard.press('ArrowDown');
+  const second = await at();
+  assert.notEqual(second.focus, first.focus);
+  assert.deepEqual(second.checked, [second.focus]);
+
+  await g.page.click('#spotList [data-item="lesson:rvl"]');
+  assert.equal(await g.page.evaluate(() => SIM.state), 'menu', 'a click only selects');
+  await g.page.click('#spotMap');
+  assert.match(await g.page.locator('#spotMapTip').innerText(), /^Eigener Startort/);
+  assert.deepEqual((await at()).checked, []);
+  await g.page.focus('#spotList [data-item="lesson:rvl"]');
+  await g.page.keyboard.press('Enter');
+  assert.deepEqual(await g.page.evaluate(() => [SIM.state, SIM.lesson.id]), ['drive', 'rvl']);
+  assert.deepEqual(g.errors, []);
+});

@@ -205,44 +205,8 @@ export function nextAfterDrive({
 
 export function recommendNext(progress, { hasExamRoute = true } = {}) {
   const first = LESSONS[0];
-  if (!isOnboardingDone(progress)) {
-    return {
-      kind: 'lesson',
-      lessonId: first.id,
-      kicker: ['2 Min · Bedienung im Auto', '2 min · car controls'],
-      title: ['Einführung starten', 'Start quick intro'],
-      sub: [first.subDe, first.subEn],
-      minutes: first.minutes,
-      reason: 'first',
-    };
-  }
-  if (hasExamRoute) {
-    return {
-      kind: 'exam',
-      lessonId: null,
-      kicker:
-        (progress?.examsPassed || 0) >= 2
-          ? ['Prüfungsreif', 'Test ready']
-          : ['Probeprüfung · max. 20 Min', 'Mock test · max 20 min'],
-      title: ['Probeprüfung starten', 'Start mock test'],
-      sub: [
-        'Prüfungsfahrt mit Richtungsanzeige und sofortigem Fehler-Feedback',
-        'Mock test with live directions and instant mistake feedback',
-      ],
-      minutes: 20,
-      reason: 'exam',
-    };
-  }
-  return {
-    kind: 'free',
-    lessonId: null,
-    kicker: ['Geführte Übungsfahrt', 'Guided practice'],
-    title: ['Geführte Fahrt starten', 'Start guided drive'],
-    sub: [
-      'Freie Fahrt mit Richtungsansagen und sofortigem Fehler-Feedback',
-      'Guided city drive with live directions and instant mistake feedback',
-    ],
-    minutes: 15,
-    reason: 'free',
-  };
+  if (!isOnboardingDone(progress))
+    return { kind: 'lesson', lessonId: first.id, minutes: first.minutes, reason: 'first' };
+  if (hasExamRoute) return { kind: 'exam', lessonId: null, minutes: 20, reason: 'exam' };
+  return { kind: 'free', lessonId: null, minutes: 15, reason: 'free' };
 }

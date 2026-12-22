@@ -1,4 +1,4 @@
-import { clamp, hyp, pick } from '../core/util.js';
+import { clamp, hyp } from '../core/util.js';
 
 const SKIP_KIND = new Set(['motorway', 'ramp']);
 
@@ -299,27 +299,6 @@ export function discoverSpots(map, start) {
   return spots;
 }
 
-export function randomSpot(map, excludeEdgeId = null) {
-  const list = map.edgeList.filter((e) => edgeDriveable(e) && e.len >= 55 && e.id !== excludeEdgeId);
-  const pool = list.length ? list : map.edgeList.filter(edgeDriveable);
-  if (!pool.length) return null;
-  const e = pick(pool);
-  const pose = poseOnEdge(e, 0, safeS(e, e.len * 0.35));
-  return {
-    id: 'random',
-    kind: 'custom',
-    parked: false,
-    icon: '✦',
-    de: pose.street || 'Zufälliger Startort',
-    en: pose.street || 'Random start spot',
-    tipDe: 'Tempolimit ' + pose.limit + ' km/h',
-    tipEn: 'Speed limit ' + pose.limit + ' km/h',
-    introDe: (pose.street ? 'Start: ' + pose.street + '. ' : '') + 'Fahr, wohin du möchtest.',
-    introEn: (pose.street ? 'Start: ' + pose.street + '. ' : '') + 'Drive anywhere you like.',
-    ...pose,
-  };
-}
-
 export function nearestRoadSpot(map, x, z) {
   let best = null;
   for (const e of map.edgeList) {
@@ -348,21 +327,20 @@ export function nearestRoadSpot(map, x, z) {
   };
 }
 
+const EDGE_SHARE = 0.02;
+
+function middleSpan(values) {
+  const sorted = [...values].sort((a, b) => a - b);
+  const cut = Math.floor((sorted.length - 1) * EDGE_SHARE);
+  return [sorted[cut], sorted[sorted.length - 1 - cut]];
+}
+
 export function mapBounds(map) {
-  let minX = Infinity;
-  let maxX = -Infinity;
-  let minZ = Infinity;
-  let maxZ = -Infinity;
-  for (const e of map.edgeList) {
-    if (SKIP_KIND.has(e.kind) || !e.poly) continue;
-    for (const p of e.poly.p) {
-      if (p.x < minX) minX = p.x;
-      if (p.x > maxX) maxX = p.x;
-      if (p.z < minZ) minZ = p.z;
-      if (p.z > maxZ) maxZ = p.z;
-    }
-  }
-  if (!Number.isFinite(minX)) return { minX: -200, maxX: 200, minZ: -200, maxZ: 200 };
-  const pad = Math.max(40, Math.max(maxX - minX, maxZ - minZ) * 0.06);
+  const points = map.edgeList.filter((e) => !SKIP_KIND.has(e.kind) && e.poly).flatMap((e) => [e.na, e.nb]);
+  const nodes = [...new Set(points)].filter(Boolean);
+  if (!nodes.length) return { minX: -200, maxX: 200, minZ: -200, maxZ: 200 };
+  const [minX, maxX] = middleSpan(nodes.map((n) => n.x));
+  const [minZ, maxZ] = middleSpan(nodes.map((n) => n.z));
+  const pad = Math.max(40, Math.max(maxX - minX, maxZ - minZ) * 0.03);
   return { minX: minX - pad, maxX: maxX + pad, minZ: minZ - pad, maxZ: maxZ + pad };
 }

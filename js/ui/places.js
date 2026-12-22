@@ -74,6 +74,15 @@ export function placeShort(key) {
   return real ? [real.de, real.en] : placeName(key);
 }
 
+const PLACE_IN = {
+  auto: ['in einer zufälligen Stadt', 'in a random town'],
+  klein: ['in der Kleinstadt', 'in the small town'],
+  alt: ['in der Altstadt', 'in the old town'],
+  dorf: ['im Dorf', 'in the village'],
+  vorstadt: ['in der Vorstadt', 'in the suburb'],
+};
+export const placeIn = (key) => PLACE_IN[key] || placeShort(key).map((name) => 'in ' + name);
+
 export function placePic(key) {
   const city = cityPickOf(key);
   const id = city ? city.pic || city.id : key;

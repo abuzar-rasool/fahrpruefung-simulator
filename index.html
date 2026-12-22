@@ -44,7 +44,7 @@
   #fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; }
   #camstat { position: fixed; right: 18px; bottom: 136px; font-size: 12px; color: var(--dim); background: var(--panel); padding: 3px 8px; border-radius: 4px; }
   @keyframes slide { from { transform: translateX(30px); opacity: 0; } }
-  .screen { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(10, 12, 15, 0.72); backdrop-filter: blur(3px); overflow-y: auto; padding: 24px 16px; }
+  #intro { display: grid; place-items: center; background: var(--scrim-full); padding: 24px 16px; }
   .card { width: min(880px, 100%); background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 30px 34px; box-shadow: 0 30px 80px rgba(0, 0, 0, .5); }
   .card h1 { font-family: var(--num); font-size: 40px; margin: 0 0 4px; letter-spacing: .01em; }
   .card h1 em { font-style: normal; color: var(--brand); }
@@ -261,26 +261,23 @@
   <header class="stageTop">
     <div class="wordmark"><img class="lockup" src="./brand/glowlane-logo-dark.svg" alt="Glowlane – Fahrprüfung-Simulator" width="196" height="52"></div>
     <div class="stageTopR">
-      <button class="cityChip" id="bTown" type="button" title="Prüfgebiet wechseln · Change test area"><img id="townThumb" src="./brand/town-offenbach.jpg" alt="" width="40" height="24"><b id="townName"></b><span class="chipArr" aria-hidden="true">▾</span></button>
-      <div class="seg" role="group" aria-label="Sprache · Language"><button type="button" data-lang-pick="de" aria-pressed="false">DE</button><button type="button" data-lang-pick="en" aria-pressed="false">EN</button></div>
+      <button class="mItem place" id="bTown" type="button"><span id="townName"></span><svg class="chev" viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1.5l5 5 5-5"/></svg></button>
+      <div class="langs" role="group" aria-label="Sprache · Language"><button type="button" data-lang-pick="de" lang="de" aria-pressed="false">Deutsch</button><button type="button" data-lang-pick="en" lang="en" aria-pressed="false">English</button></div>
     </div>
   </header>
   <main class="stageMain">
-    <p class="kicker" id="mKicker"></p>
-    <h1 class="stageTitle"><span class="de">Deine Fahrprüfung.</span><span class="en">Your driving test.</span></h1>
-    <nav class="mList" aria-label="Menü · Menu">
-      <button class="mode cont" id="bContinue" type="button" data-sfx="confirm"><span class="ml"><strong id="contT"></strong><small id="contS"></small></span><span class="go" aria-hidden="true">›</span></button>
-      <button class="mode" id="bSkipOnboard" type="button" hidden data-sfx="select"><span class="ml"><strong><span class="de">Einführung überspringen</span><span class="en">Skip intro</span></strong><small><span class="de">Direkt zur Probeprüfung &amp; freien Übung</span><span class="en">Go straight to mock test &amp; free practice</span></small></span><span class="go" aria-hidden="true">›</span></button>
+    <h1 class="stageTitle" id="homeT"></h1>
+    <p class="lede" id="homeD"></p>
+    <nav class="mList" aria-label="Start">
+      <button class="btn go" id="bContinue" type="button" data-sfx="confirm"></button>
+      <button class="btn text" id="bSkipOnboard" type="button" hidden data-sfx="select"><span class="de">Ich kenne die Steuerung</span><span class="en">I know the controls</span></button>
+      <button class="listRow" id="bLesson" type="button" hidden data-sfx="confirm"><span class="ml"><strong id="homeLessonT"></strong></span><small id="homeLessonN"></small></button>
+      <button class="listRow" id="bPractice" type="button" data-sfx="select"><span class="ml"><strong><span class="de">Üben</span><span class="en">Practise</span></strong></span><small><span class="de">Situation oder Straße wählen</span><span class="en">Choose a situation or a street</span></small></button>
     </nav>
-    <div class="mSubRow" id="mSubRow">
-      <button class="mSubBtn" id="bPractice" type="button" data-sfx="select"><span class="de">Geführte Übungsfahrt</span><span class="en">Guided practice</span></button>
-      <button class="mSubBtn" id="bExam" type="button" data-sfx="select"><span class="de">Probeprüfung</span><span class="en">Mock test</span></button>
-      <button class="mSubBtn" id="bLearn" type="button" data-sfx="select"><span class="de">Übungen &amp; Karte</span><span class="en">Exercises &amp; map</span></button>
-    </div>
   </main>
   <footer class="stageFoot">
     <nav class="mLinks" aria-label="Mehr · More"><button class="mItem" id="bSettings" type="button"><span class="de">Einstellungen</span><span class="en">Settings</span></button><button class="mItem" id="bHelp" type="button"><span class="de">Hilfe</span><span class="en">Help</span></button></nav>
-    <p class="menuNote"><span class="de">Übungsspiel, ersetzt keine Fahrschule</span><span class="en">Practice simulator, not a substitute for driving school</span> · <span class="menuOsm" id="menuOsm" hidden></span></p>
+    <p class="menuNote"><span><span class="de">Ersetzt keine Fahrschule</span><span class="en">Does not replace a driving school</span></span><a id="menuOsm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" hidden><span class="de">© OpenStreetMap-Mitwirkende</span><span class="en">© OpenStreetMap contributors</span></a><button class="linkish" id="bSources" type="button"><span class="de">Quellen</span><span class="en">Sources</span></button></p>
   </footer>
 </div>
 <div id="consent" class="consentGate" hidden role="dialog" aria-modal="true" aria-labelledby="consentT" aria-describedby="consentD">
@@ -303,28 +300,16 @@
 </div>
 
 <div class="screen sub stage" id="freeSpot" hidden role="dialog" aria-modal="true" aria-labelledby="spotT">
-  <header class="stageTop"><div class="wordmark"><img class="lockup" src="./brand/glowlane-logo-dark.svg" alt="Glowlane – Fahrprüfung-Simulator" width="196" height="52"></div><button class="btn ghost back" id="bSpotBack" type="button" data-sfx="back"><span class="de">Zurück</span><span class="en">Back</span> <kbd>Esc</kbd></button></header>
-  <main class="setMain spotMain">
-    <div class="spotLeft">
-      <p class="kicker"><span class="de">Üben &amp; Lernen</span><span class="en">Practice &amp; Learn</span></p>
-      <h1 class="stageTitle" id="spotT"><span class="de">Wie möchtest du üben?</span><span class="en">How do you want to practise?</span></h1>
-      <div class="spotList" id="spotList" role="radiogroup" aria-labelledby="spotT"></div>
+  <header class="stageTop"><div class="wordmark"><img class="lockup" src="./brand/glowlane-logo-dark.svg" alt="Glowlane – Fahrprüfung-Simulator" width="196" height="52"></div><button class="btn text back" id="bSpotBack" type="button"><span class="de">Zurück</span><span class="en">Back</span> <kbd>Esc</kbd></button></header>
+  <main class="split">
+    <h1 class="stageTitle" id="spotT"><span class="de">Was möchtest du üben?</span><span class="en">What do you want to practise?</span></h1>
+    <div class="splitList">
+      <div class="pickList" id="spotList" role="radiogroup" aria-labelledby="spotT"></div>
+      <button class="btn go" id="spotGoBtn" type="button"><span class="de">Übung starten</span><span class="en">Start exercise</span></button>
     </div>
-    <div class="spotRight">
-      <div class="spotMapWrap">
-        <canvas id="spotMap" width="560" height="420" aria-label="Stadtkarte zum Startort wählen · City map to choose start location"></canvas>
-        <p class="spotMapTip" id="spotMapTip"><span class="de">Oder klicke auf eine Straße.</span><span class="en">Or click a street.</span></p>
-      </div>
-      <div class="spotSel">
-        <div class="spotSelTxt">
-          <strong id="spotChosenTitle"></strong>
-          <small id="spotChosenTip"></small>
-        </div>
-        <div class="spotSelAct">
-          <button class="btn" id="spotRndBtn" type="button"><span class="de">Zufall</span><span class="en">Random</span></button>
-          <button class="btn go" id="spotGoBtn" type="button" data-sfx="confirm"><span class="de">Hier starten</span><span class="en">Start here</span></button>
-        </div>
-      </div>
+    <div class="splitView">
+      <canvas id="spotMap" role="img" aria-label="Karte mit den Übungsorten · Map of the exercises"></canvas>
+      <p id="spotMapTip" role="status"></p>
     </div>
   </main>
 </div>
