@@ -107,3 +107,34 @@ test('during the last task on a street that leads out of town the car is not put
     close();
   }
 });
+
+test('the examiner says nothing about turning round once the test is over', () => {
+  try {
+    const { log, run } = demo(8, 'exam');
+    run(() => EX.phase !== 'drive', 1300);
+    assert.equal(EX.phase, 'done');
+    assert.equal(log.said.at(-1), 'Danke. Damit ist die Prüfungsfahrt beendet.');
+    assert.ok(!log.said.includes('Bitte wenden Sie, sobald es möglich ist.'));
+  } finally {
+    close();
+  }
+});
+
+test('on the way to the last task the examiner does not ask to turn round, although that street leads out of town', () => {
+  try {
+    useCity(2, 'exam');
+    const n = MAP.nodes.Q1803;
+    const last = { node: 'Q1803', out: 'q3162' };
+    const e = MAP.edges.q2502;
+    const at = { e, dir: e.nb === n ? 0 : 1, es: e.len / 2, jx: null };
+    exInit('exam', P);
+    EX.astray = false;
+    EX.plan = [last];
+    assert.equal(portalAhead(at), null);
+    EX.astray = true;
+    assert.ok(portalAhead(at).d < 650, 'a learner who left the route is still warned');
+  } finally {
+    EX.astray = false;
+    close();
+  }
+});

@@ -3574,6 +3574,7 @@ export function portalAhead(P) {
   if (!P.e || P.jx) return null;
   const wants = new Map();
   if (!EX.astray) for (const st of EX.plan) if (!st.ab && !wants.has(st.node)) wants.set(st.node, st.out);
+  const last = EX.plan.at(-1);
   let e = P.e;
   let idx = P.dir;
   let d = idx === 0 ? e.len - P.es : P.es;
@@ -3583,7 +3584,7 @@ export function portalAhead(P) {
     if (n.type === 'deadend') return null;
     const c = straightOn(n, e);
     const want = wants.get(n.id);
-    if (!c || (want && c.out.id !== want)) return null;
+    if (!c || (want && (c.out.id !== want || n.id === last.node))) return null;
     e = c.out;
     idx = c.outIdx;
     d += e.len;
@@ -3624,7 +3625,7 @@ function softEdge() {
     if (F.at != null && EX.t - F.at > EDGE.fadeIn) EX.fade = null;
     return;
   }
-  if (!MAP.info.city || EX.mode !== 'exam' || EX.task) return;
+  if (!MAP.info.city || EX.mode !== 'exam' || EX.phase !== 'drive' || EX.task) return;
   const onChain = CW.chain && P.e && CW.chain.includes(P.e.id);
   if (onChain && CW.local(P.x, P.z).s < CW.decel[1] + 45) return;
   const a = portalAhead(P);

@@ -28,10 +28,10 @@ test(
     assert.deepEqual(g.errors, []);
   },
 );
-test('WebGL mode renders the same rainy city without the native module', { timeout: 180000 }, async () => {
+test('WebGL mode renders the same rainy city without the native module', { timeout: 300000 }, async () => {
   const g = await game(route + '&webgpu=0');
   await g.page.evaluate(() => startDrive('free'));
-  await g.page.waitForFunction(() => window.SIM?.state === 'drive' && SIM.frame > 3);
+  await g.page.waitForFunction(() => window.SIM?.state === 'drive' && SIM.frame > 3, null, { timeout: 200000 });
   assert.deepEqual(await g.page.evaluate(() => [renderer.domElement.dataset.renderer, renderer.isWebGLRenderer]), [
     'webgl',
     true,

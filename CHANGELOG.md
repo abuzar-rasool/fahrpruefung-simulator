@@ -51,6 +51,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Green means go at double junctions.** Two traffic lights a few metres apart now share one programme, as in the real city. Before, only one car per green got through some of them and you could stand in a queue for minutes.
 - **No fault for somebody else's braking.** A car behind you that brakes for its own give-way line no longer counts as one you forced to brake.
 - **Other cars brake when you turn into their way.** In a narrow street an oncoming car only reacted when you stood right in front of it. Now it brakes as soon as your turn leads into its way.
+- **No odd instruction at the end of the test.** On some routes the examiner asked you to turn round shortly before the last task or after the test was over.
 - **Fair amber.** If the light turns amber in the moment you set off on green, rolling on is no longer a fault. Driving into it when you could have stopped still is.
 - **The demo drive no longer sets off on amber.** When it waited behind the line to turn left, it sometimes used the amber phase. Now it stays, as you must.
 - **Slower through the bend.** Where the way straight on swings to the side at a junction, the demo drive and the other cars now slow down for it.
