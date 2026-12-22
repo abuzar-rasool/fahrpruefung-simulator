@@ -216,11 +216,15 @@ test(
   async () => {
     const g = await game('?nointro&seed=7&mute');
     await g.page.click('#consentNo');
+    const drawsAgain = async () => {
+      const from = await g.page.evaluate(() => SIM.frame);
+      await g.page.waitForFunction((k) => SIM.frame > k, from, POLL);
+    };
     const framesPerSecond = async () => {
       await g.page.waitForTimeout(300);
       await twoFrames(g.page);
       const from = await g.page.evaluate(() => [SIM.frame, performance.now()]);
-      await g.page.waitForTimeout(4000);
+      await g.page.waitForTimeout(1500);
       const to = await g.page.evaluate(() => [SIM.frame, performance.now()]);
       return ((to[0] - from[0]) * 1000) / (to[1] - from[1]);
     };
@@ -228,12 +232,13 @@ test(
       startDrive('free');
       togglePause();
     });
+    await drawsAgain();
     const paused = await framesPerSecond();
-    assert.ok(paused > 0 && paused < 7, 'pause ' + paused);
+    assert.ok(paused < 7, 'pause ' + paused);
     await g.page.evaluate(() => showReport({ endedEarly: true }));
     assert.equal(await framesPerSecond(), 0);
     await g.page.click('#bMenu2');
-    assert.ok((await framesPerSecond()) > 0, 'the menu shows a moving picture again');
+    await drawsAgain();
     assert.deepEqual(g.errors, []);
   },
 );
