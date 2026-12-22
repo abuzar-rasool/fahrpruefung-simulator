@@ -176,7 +176,10 @@ function leaveOut(plan) {
 }
 export function noteMissing() {
   leaveOut(EX.plan);
-  const names = [...new Set(EX.clock.dropped)].map((kind) => LEG_NAMES[kind]);
+  const braked = EX.faults.some(({ code }) => code === 'gb' || code === 'gbok');
+  const names = [...new Set(EX.clock.dropped)]
+    .filter((kind) => kind !== 'gb' || !braked)
+    .map((kind) => LEG_NAMES[kind]);
   EX.clock.dropped = [];
   if (!names.length) return;
   exFault(

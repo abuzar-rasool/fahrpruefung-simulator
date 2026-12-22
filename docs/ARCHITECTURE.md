@@ -65,7 +65,7 @@ app/main.js  frame(now)                        requestAnimationFrame
   │    └─ busEmit('step')                      → dev/livelog.js (only with ?live)
   ├─ ui/hud.js  hudUpdate()
   ├─ audio/sound.js  audioUpdate()
-  └─ render/view.js  render()
+  └─ render/view.js  drawFrame() → render()     skips pictures only while an even 30 is held
 ```
 
 ## The car and the input device
@@ -123,8 +123,9 @@ Lower layers never import higher ones. When they need to reach up, they use one 
 
 - **A streamed city or test centre:** build its pack into `public/towns/<id>/v1/` with
   `npm run cities -- <manifest> --publish` and register it in `CITIES` (`js/data/cities.js`). Then run
-  `npm run city:cover -- <id>` (lawns, paving and tree species) and `node tools/build_skyline.js`, and credit the data
-  in [CREDITS.md](CREDITS.md). `cityGraphUrl` in `js/core/map.js` loads `towns/<id>/v<version>/graph.json` from the
+  `npm run city:cover -- <id>` (lawns, paving and tree species), `npm run city:facts -- <id>` (accidents, stops,
+  crossings, traffic) and `node tools/build_skyline.js`, and credit the data in [CREDITS.md](CREDITS.md).
+  `cityGraphUrl` in `js/core/map.js` loads `towns/<id>/v<version>/graph.json` from the
   registry; `profile` `'exam'` has exam routes, `'district'` is city training only. `js/ui/places.js` groups the areas of one city for the menu (`CITY_GROUPS`).
 - **A guided lesson:** a record in `LESSONS` (`js/data/lessons.js`) names its practice spot (an `id` from
   `discoverSpots` in `js/sim/spots.js`) and its goal. `js/ui/lesson-run.js` places the car, shows the goal line and
@@ -187,17 +188,55 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   merged vertex-coloured shell. Near tiles enter layer 2 at 350 m and stay there until 398 m. Wall and roof textures blend into the shell colour between 210 and 315 m. The main camera uses layer 2 and distant shells on
   layer 4 beyond that and on layer 3 for the mirrors; only near buildings cast shadows. The dev page
   `dev/city.html` (`vite.city.config.js`, `node tools/citybench.js`) checks it without the game.
+  House fronts are drawn by one material for all buildings of a tile. `js/render/facades.js` holds the style table
+  (`FACADES`), the palettes and `facadeLook`, which picks ground floor, upper floors and colour from the survey hash and
+  the place, so neighbours differ and a building is the same on all walls. `lod2mesh.js` writes the choice per vertex
+  (`style`: ground row, upper row, floors with the gable and attic marks, windows per floor; 0 windows is a blind wall).
+  `js/render/facade-shader.js` draws windows, reveals, sills, plinths and joints from `uv` (u counts windows, v floors)
+  and is translated for both renderers: write only `float`, `vec` and `mat4`, decimal literals, no `?:` and no
+  assignment to a parameter. `facade-material.js` adds the light for WebGL and `gpu-facades.js` for WebGPU; change
+  both together. A new style is a new row in `FACADES` and costs no texture, material or draw call.
   `cover.bin` (`js/core/cover.js`, built by `npm run city:cover`) says for each 2.5 m cell whether the ground is green or
   paved and lists the trees with a known species. `js/render/ground-cover.js` keeps a 2.56 km window of it in one texture
   and refills it a few rows per frame while the car drives on. LoD2 parts that are high and wide (`TOWER` in
   `lod2mesh.js`) become glass towers; `js/render/skyline.js` draws the towers beyond the streamed tiles from
   `js/data/skyline.js` in one instanced call, scaled so that each keeps its true angle above the horizon.
+- **Street facts of a city:** `public/towns/<id>/v1/facts.json` holds accident hotspots, bus and tram stops, crossings,
+  schools and playgrounds at the road, and daily traffic of main roads. `tools/build_street_facts.js`
+  (`npm run city:facts -- <id>`, with `--offline` from the cache in `~/.cache/street-facts`, with `--report` for the
+  worst junctions) snaps them to the edges and nodes of `graph.json`. Publishing a city replaces its folder and so
+  removes the file: build the facts again after every change of `graph.json`. The pack stores a stamp of the graph and
+  a test fails when it is out of date. `js/core/facts.js` reads it: `loadFacts(factsUrl(graphUrl), graph)`, then
+  `hazardsNear`, `stopsNear` and `trafficOf`. A missing or foreign pack gives empty facts and a `problem`, never an
+  error. Nothing in the game loads the facts yet; keep them out of the simulation unless the stored drives are meant
+  to change.
 - **Drawn motion:** the simulation steps 60 times a second, the screen may be faster. `js/render/motion.js` draws the car
   and the traffic ahead by the time left in `SIM.acc` (at most one step). Only the picture uses it, never the simulation.
 - **Weak computers:** `detectGraphicsTier` (`js/render/visibility.js`) picks the low tier: shorter ranges, `Lambert`
-  materials without normal maps, instanced people beyond 24 m. `frameBudget` lowers the resolution while frames take
-  longer than 22 ms and gives it back when the lowest step did not help. A buffer that rarely changes stays without
-  `DynamicDrawUsage`: WebGPU uploads a dynamic buffer in every render. New building materials go into `LOD2_KINDS`, so
+  materials without normal maps, skinned people only within 11 m. With WebGPU it knows the chip from the adapter
+  (`adapterName`). During a drive `pictureLadder` (`js/render/quality.js`, pure, no three.js) finds the slow side
+  before it lowers anything. `drawFrame` in `js/render/view.js` feeds it the time between pictures, the script time and
+  the graphics time:
+
+  | Slow side | Steps, first to last |
+  |---|---|
+  | Graphics | resolution down to 0.75 (low tier 0.65), then shadows drawn less often |
+  | Script | mirrors every second picture (always so on the low tier), parked cars to 150 m, moving traffic to 320 m and fewer walkers, small props to 60 % of their range |
+  | Neither helps | every step is given back and the picture is held at an even 30 |
+  | The screen itself (battery saver) | nothing is lowered |
+
+  A step is a trial over 1.2 s windows. If the last step of a side did not make the pictures come on time, the other
+  side is tried; what did not help is undone and tried again after 20 s, then 40 s, up to 160 s. After about 10 calm
+  seconds one step comes back. The hold only skips pictures: the simulation keeps its 1/60 s steps, and calling
+  `render()` directly always draws. MSAA is not a step, because WebGL fixes it with the canvas and WebGPU compiles every
+  pipeline again. The graphics time comes from `js/render/graphics-clock.js`: `onSubmittedWorkDone` with WebGPU, the
+  timer extension with WebGL. Three.js can time passes only with WebGPU, only when chosen at start-up, and at the cost
+  of queries and a read-back. Without a clock the script time decides, and the trial corrects a wrong guess. The level
+  that stood for 30 s is stored for a week in `fahrsimQuality`, for this renderer, chip and window size; a stored
+  level gets its first step up after a calm minute. `slowCause` (`js/ui/slow-cause.js`) turns `pictureReport()` into one
+  sentence and one step for the learner. No buffer uses
+  `DynamicDrawUsage`: WebGPU uploads a dynamic buffer whole in every render. Set the update range and `needsUpdate`
+  once per frame instead. New building materials go into `LOD2_KINDS`, so
   `warmTiles` compiles them before the drive.
 - **Driving sounds:** `public/audio/drive.bin` (`tools/build_drive_audio.js`) holds the recordings that `js/audio/clips.js`
   loads at the first drive. `bedLevels` in `js/audio/sound.js` sets the loops from speed and weather; they are halved
@@ -369,7 +408,9 @@ Drag to look around. Keys 1 through 4 select day, sunset, night and rainy dusk.
 Remove `&mute` and press V for a sample instruction. The game prefers the existing Piper recordings.
 A new line without a recording can use a local browser voice in the chosen language when sound and
 voice are enabled. If no matching local voice exists the line is silent.
-Pavement walkers and boarding passengers are visual. Scored crossings come from the traffic simulation.
+Pavement walkers and boarding passengers are visual. `js/core/streetlife.js` says how many people a street has
+(shops, stations, time, weather); `js/render/walkers.js` gives them paths, company and errands and lets them step
+around props, each other and the car. Scored crossings come from the traffic simulation.
 Inspect shared street furniture at `/dev/models.html#bike-parking` and `/dev/models.html#bus-stop`.
 Each furniture type uses one indexed mesh with vertex colours. Streamed prop batches reuse their
 allocated buffers as tiles change. The renderer keeps nearby shadow casters, tests distant traffic
@@ -386,7 +427,8 @@ To regenerate the six Rocketbox pedestrians use the Microsoft revision linked in
 With Blender 5, gltfpack 1.3 and cwebp on PATH, run
 `blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P tools/build_rocketbox.py -- /path/to/Microsoft-Rocketbox`.
 Append a space-separated subset of names from CAST for a partial rebuild. Keep the licence in
-`public/licenses` with the distribution.
+`public/licenses` with the distribution. Then run `node tools/build_crowd.js`, which writes the light index lists for
+the same bodies to `assets/people/crowd.bin`.
 
 ## Reproducible district and driving checks
 
@@ -400,9 +442,9 @@ shows a comparable conversion from map features to a drivable network.
 After updating the vehicle GLBs run `node tools/build_fleet.js`. The offline build uses
 [meshoptimizer](https://github.com/zeux/meshoptimizer) to simplify each model at three resolutions.
 The renderer keeps the same model ID across distances and uses different thresholds when approaching
-and leaving. Each city pedestrian keeps the same model and clothing at every visible distance.
-The renderer updates distant poses at 24 Hz beyond 32 m and 12 Hz beyond 65 m while continuing to
-move the body every frame. Preloading includes facade textures and a hidden draw of skinned pedestrians.
+and leaving. Each city pedestrian keeps the same model and clothing at every visible distance: near the
+car as a skinned model, further away as a light body with baked walking poses. `js/render/crowd-far.js` draws all
+distant people as one `BatchedMesh`. Preloading includes facade textures and a hidden draw of skinned pedestrians.
 
 To reproduce the streaming check, use the street URL above with `&activity=cycle`, choose Drive and
 hold ArrowUp without steering until the parked-car collision. This deliberately fails the activity.

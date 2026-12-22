@@ -26,6 +26,8 @@ const PAIRS = [
   ['brand', 'surface', AA_TEXT],
   ['brand-ink', 'brand', AA_TEXT],
   ['brand-ink-dim', 'brand', AA_TEXT],
+  ['brand-ink', 'brand-hi', AA_TEXT],
+  ['brand-ink', 'brand-lo', AA_TEXT],
   ['accent-ink', 'accent', AA_TEXT],
   ['accent-text', 'bg', AA_TEXT],
   ['good', 'surface', AA_TEXT],
@@ -36,16 +38,11 @@ const PAIRS = [
   ['serious-ink', 'serious', AA_TEXT],
   ['fault-ink', 'fault', AA_TEXT],
   ['fault-text', 'surface', AA_TEXT],
+  ['minor', 'bg', AA_TEXT],
+  ['minor', 'surface', AA_TEXT],
   ['ink', 'fault', AA_TEXT],
   ['fault', 'surface', AA_UI],
   ['key-ink', 'key-face', AA_TEXT],
-  ['paper-ink', 'paper', AA_TEXT],
-  ['paper-dim', 'paper', AA_TEXT],
-  ['paper-good', 'paper', AA_TEXT],
-  ['paper-warn', 'paper', AA_TEXT],
-  ['paper-fault', 'paper', AA_TEXT],
-  ['paper-link', 'paper', AA_TEXT],
-  ['paper-rule', 'paper', 1.5],
 ];
 
 function luminance(hex) {

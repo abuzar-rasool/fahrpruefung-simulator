@@ -216,6 +216,7 @@ function envUniforms() {
     U.envSD.value.push(new THREE.Vector2(1, 0));
   }
 }
+export const envShared = () => ENV.U;
 const ENV_GLSL = {
   vert: [
     '#include <fog_vertex>',

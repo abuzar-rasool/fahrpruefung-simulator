@@ -56,8 +56,8 @@ test('index.html exposes calm 1-CTA home without required prep steps, calibratio
   for (const id of [
     'bContinue',
     'bPractice',
-    'bLearn',
-    'bExam',
+    'bLesson',
+    'spotGoBtn',
     'bTown',
     'lessonBar',
     'consent',

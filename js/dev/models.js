@@ -45,7 +45,7 @@ const cars = new THREE.Group();
 scene.add(floor, subject, sun, sky, rim, cars);
 const people = new THREE.Group();
 scene.add(people);
-loadCrowd(people, () => {}, true);
+loadCrowd(people, () => {}, { studio: true });
 const geo = propsLoad();
 const materials = propMaterials();
 const trees = treeMaterials(makeTrees(true));

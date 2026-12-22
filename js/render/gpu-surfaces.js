@@ -7,6 +7,7 @@ import {
   dFdx,
   dFdy,
   dot,
+  float,
   fract,
   materialColor,
   materialRoughness,
@@ -171,23 +172,22 @@ export function road(m, kind, image, environment, damage = null, pavers = null) 
     .mul(0.47)
     .add(0.015);
   const offset = [vec2(0, 0.5), vec2(0.5, 0.5), vec2(0, 0), vec2(0.5, 0)][kind];
-  const scale = kind === 3 ? 0.5238 : 0.31;
+  const scale = (kind === 3 ? 0.56 : 0.32) * 0.47;
   const grain = texture(image, tile.add(offset)).grad(dFdx(st).mul(scale), dFdy(st).mul(scale)).rgb;
-  const patch = texture(m.map, st.mul(0.041)).g;
-  const variation = patch.sub(0.58).mul(0.62).add(1).clamp(0.68, 1.22);
-  const wear = grain.g.mul([5.4, 3.8, 8.6, 1][kind]).clamp(0.48, 1.72);
-  const cracks = damage && kind !== 3 ? texture(damage, st.mul(0.18)).g.mul(0.48).add(0.72).clamp(0.64, 1.15) : 1;
+  const aged = smoothstep(0.45, 0.72, texture(m.map, st.mul(0.053)).bias(3.5).g);
+  const wear = grain.g.mul([5.4, 3.8, 8.6, 1][kind]).clamp(0.48, 1.75);
+  const cracks = damage && kind !== 3 ? texture(damage, st.mul(0.19)).g : 0.7;
+  const patchTone = mix(1, float(cracks).mul(0.52).add(0.68).clamp(0.62, 1.18), aged.mul(0.65));
   const stones = pavers && kind === 3 ? texture(pavers, st.mul(0.78)).rgb : grain;
   const color =
     kind === 3
       ? mix(materialColor.rgb, vec3(0.93, 0.92, 0.89).mul(dot(stones, vec3(0.3, 0.59, 0.11)).mul(1.12)), 0.8)
       : materialColor.rgb
-          .mul(vec3(1.06, 1, 0.92))
-          .mul(mix(1, wear, 0.64))
-          .mul(variation)
-          .mul(cracks);
+          .mul(vec3(1.05, 1, 0.93))
+          .mul(mix(1, wear, 0.5))
+          .mul(patchTone);
   const puddles = smoothstep(0.57, 0.74, texture(m.map, st.mul(0.013)).level(4).g);
-  const dryRough = kind === 3 ? materialRoughness : mix(0.9, 0.64, smoothstep(0.35, 0.75, wear.mul(0.6)));
+  const dryRough = kind === 3 ? materialRoughness : 0.88;
   m.colorNode = vec4(color.mul(wet.mul(kind === 3 ? 0.32 : 0.48).oneMinus()), materialColor.a);
   m.roughnessNode = mix(dryRough, mix(0.35, 0.1, puddles), wet);
   const source = uniform(environment.envS.value[0]);

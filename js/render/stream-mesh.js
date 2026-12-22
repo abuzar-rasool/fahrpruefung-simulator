@@ -420,10 +420,12 @@ function pack(src, ox, oz, opts = {}) {
     }
   }
   if (opts.seed) out.seed = new Float32Array(src.sd);
+  if (src.style) out.style = new Uint8Array(src.st);
   return out;
 }
 
-const bytesOf = (m) => ['pos', 'nrm', 'uv', 'col', 'seed', 'idx'].reduce((s, k) => s + (m[k] ? m[k].byteLength : 0), 0);
+const bytesOf = (m) =>
+  ['pos', 'nrm', 'uv', 'col', 'seed', 'style', 'idx'].reduce((s, k) => s + (m[k] ? m[k].byteLength : 0), 0);
 
 function roadTester(roads, keys) {
   const segs = [];

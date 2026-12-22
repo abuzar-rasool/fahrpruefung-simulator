@@ -4,13 +4,27 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### Added
+- **Pavements with real life.** People now stroll, walk in pairs, chat, look into shop windows and wait at the bus shelters. How many there are follows the city's own data: a shopping street or a station is busy, a side street at night or in the rain is quiet.
+
 ### Improved
 - **A complete mock exam in 20 minutes.** Every exam in Offenbach now fits its time: town streets, a 30 zone, the emergency stop, a country road and a last task such as reversing or parking. Before, the time ran out about halfway along the route. The Autobahn is too far from the test centre for 20 minutes and is no longer part of this exam.
 - **A shorter way when you are late.** If you drive slowly or miss a turn, the examiner leaves out optional parts first. If the time still runs out, you are asked to stop safely instead of being cut off, and the report names what was left out.
 - **A second try at the emergency stop.** If you do not reach the speed for it, the examiner asks for it again later when there is time.
+- **You see where it happened.** The result and the pause name the street and the nearest crossing, so you can look at the real place.
+- **Walkers that watch out.** They step around each other, bins, posts and parked cars, and they jump back towards the houses when a car comes onto the pavement.
+- **Less work for the graphics card.** People further away are drawn together in one go, and vehicle lamps no longer send their whole memory in every picture. Older Intel laptops are now recognised with WebGPU too and start with the lighter picture.
+- **Real German house fronts.** The streets of Offenbach and Frankfurt now mix old town houses with stone frames and joints, post-war flats, brick houses, modern blocks, offices and halls. Neighbours wear different, muted colours. Windows have depth, frames, curtains and blinds, some are lit in the evening, and roofs are tiled in red, brown or anthracite. The streets need fewer draw calls than before.
+- Speed warnings now appear in practice and exams as soon as you exceed the limit by more than 3 km/h. Sustained speeding above 5 km/h over in town or 10 km/h over outside town ends the test after three seconds. On unrestricted Autobahn stretches, the recommended 130 km/h is advice.
+- Stop fully at the line. The examiner checks the light when your front bumper reaches it, allows you to wait for a blocked exit and checks mirrors and shoulders when you start turning. Signal after entering a roundabout even for the first exit.
+- The examiner now checks whether you actually passed another vehicle, made room for an emergency vehicle or had space to accelerate. It also checks walking pace near buses with hazards, cyclist clearance, narrow sections and slow pavement crossings.
+- The emergency stop command waits for a clear road and a speed close to 30 km/h.
+- **An even picture on slow laptops.** The game now finds out whether the graphics card or the processor is too slow before it lowers anything. A slow graphics card gets a lower resolution. A slow processor keeps the sharp picture and draws mirrors, far parked cars and small street furniture less. If neither helps, the picture stays sharp and runs at an even 30 pictures per second instead of jumping between 30 and 60.
+- **The second drive starts smooth.** The browser remembers for a week which picture quality suits this device, and tries a better one after a calm minute.
 
 ### Fixed
 - **Parking near the edge of the map.** During the last task the car is no longer put back again and again.
+- **The left mirror stood still on slower computers.** With two mirrors in view only one of them was refreshed. Now every visible mirror takes its turn.
 
 ## 1.10.0 (2026-12-22)
 

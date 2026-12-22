@@ -1,0 +1,308 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { accidentHotspots, parseAccidents, pattern, pointGrid, streetsAt } from '../../tools/city_accidents.js';
+import { crossingKind, crossings, placesByRoad } from '../../tools/city_crossings.js';
+import { countStations, edgeRefs, stationTraffic, streetTraffic } from '../../tools/city_traffic.js';
+import { activeServices, csvCells, roadVehicle, stopName, transitStops, weekdaysOf } from '../../tools/city_transit.js';
+import { graphBox, graphProjection, inBox, plainStreet, streetIndex } from '../../tools/street_index.js';
+import { mapQuery, table, unionBox } from '../../tools/build_street_facts.js';
+
+const NAMES = ['Hauptstraße', 'Querweg', '', 'Ringstraße'];
+const graph = {
+  id: 'toy',
+  geo: [50.1, 8.7, 100, 50],
+  names: NAMES,
+  nodes: [
+    [0, 0, 0],
+    [400, 0, 0],
+    [800, 0, 0],
+    [400, 300, 0],
+    [400, -300, 0],
+    [0, 40, 0],
+    [800, 40, 0],
+    [1200, 0, 0],
+  ],
+  edges: [
+    [0, 1, 'main', 0, 50, 0, []],
+    [1, 2, 'main', 0, 50, 0, []],
+    [1, 3, 'zone', 0, 30, 1, []],
+    [4, 1, 'zone', 0, 30, 1, []],
+    [5, 6, 'motorway', 1, 0, 2, []],
+    [2, 7, 'main', 0, 50, 3, []],
+  ],
+};
+const index = streetIndex(graph);
+const { to, back } = graphProjection(graph);
+const car = { car: true, bike: false, foot: false, severe: false, dark: false, wet: false, year: 2024, type: 3 };
+const at = (x, z, more = {}) => ({ ...car, x, z, ...more });
+const geo = (x, z) => {
+  const p = back(x, z);
+  return { lat: p.lat, lon: p.lon };
+};
+
+test('places on the earth and places in the game convert both ways', () => {
+  const p = back(400, 300);
+  const q = to(p.lat, p.lon);
+  assert.ok(Math.hypot(q.x - 400, q.z - 300) < 1e-6);
+  const box = graphBox(graph);
+  assert.ok(inBox(box, p.lat, p.lon));
+  const far = back(5000, 0);
+  assert.ok(!inBox(box, far.lat, far.lon));
+  assert.deepEqual(unionBox([box, box]), box);
+});
+
+test('the accident table is read by its column names, whatever their order in a year', () => {
+  const p = geo(400, 0);
+  const comma = (v) => String(v).replace('.', ',');
+  const old =
+    '﻿OID_;UJAHR;UKATEGORIE;UTYP1;IstRad;IstPKW;IstFuss;ULICHTVERH;XGCSWGS84;YGCSWGS84;IstStrassenzustand\r\n' +
+    `1;2021;2;2;1;1;0;2;${comma(p.lon)};${comma(p.lat)};1\r\n2;2021;3;6;0;1;0;0;9,99;53,55;0\r\n`;
+  const recent =
+    'UIDENTSTLAE;UJAHR;UKATEGORIE;UTYP1;ULICHTVERH;IstStrassenzustand;IstRad;IstPKW;IstFuss;XGCSWGS84;YGCSWGS84;PLST\n' +
+    `x;2025;3;4;0;0;0;0;1;${comma(p.lon)};${comma(p.lat)};1\n`;
+  const [first, ...rest] = parseAccidents(old, graphBox(graph));
+  assert.equal(rest.length, 0);
+  assert.deepEqual(first, {
+    ...p,
+    year: 2021,
+    severe: true,
+    type: 2,
+    dark: true,
+    wet: true,
+    bike: true,
+    car: true,
+    foot: false,
+  });
+  const [second] = parseAccidents(recent, graphBox(graph));
+  assert.deepEqual([second.year, second.severe, second.foot, second.car], [2025, false, true, false]);
+  assert.throws(() => parseAccidents('A;B\n1;2\n', graphBox(graph)), /without/);
+});
+
+test('accidents close to a junction count for the junction, the rest for their stretch of road', () => {
+  const list = [
+    ...[at(398, 2), at(380, -3), at(401, 25), at(402, -28)],
+    ...[at(150, 1), at(180, -2), at(230, 0), at(700, 0)],
+  ];
+  const { spots, used } = accidentHotspots(index, list);
+  assert.equal(used, 8);
+  assert.deepEqual(
+    spots.map((s) => [s.count, s.nodes, s.edge]),
+    [
+      [4, [1], -1],
+      [3, [], 0],
+    ],
+  );
+  assert.ok(Math.abs(spots[1].s - 186.7) < 0.1);
+  assert.deepEqual(streetsAt(index, spots[0]), ['Hauptstraße', 'Querweg']);
+});
+
+test('accidents without a car or far from every street are no hotspot for a car driver', () => {
+  const list = [at(400, 0, { car: false }), at(400, 1, { car: false }), at(200, 160), at(201, 160), at(202, 160)];
+  assert.deepEqual(accidentHotspots(index, list), { spots: [], used: 0 });
+});
+
+test('a cyclist hit next to a motorway belongs to the street beside it', () => {
+  const bikes = [600, 605, 610].map((x) => at(x, 21, { bike: true }));
+  const cars = [600, 605, 610].map((x) => at(x, 21));
+  assert.equal(accidentHotspots(index, bikes).spots[0].edge, 1);
+  assert.equal(accidentHotspots(index, cars).spots[0].edge, 4);
+});
+
+test('nearby nodes of one wide junction are one hotspot, separate junctions stay apart', () => {
+  const wide = {
+    ...graph,
+    nodes: [
+      ...graph.nodes.slice(0, 1),
+      [400, 0, 1],
+      [440, 0, 1],
+      ...graph.nodes.slice(3, 5),
+      [440, 300, 0],
+      [440, -300, 0],
+      [900, 0, 0],
+    ],
+    edges: [
+      [0, 1, 'main', 0, 50, 0, []],
+      [1, 2, 'main', 0, 50, 0, []],
+      [1, 3, 'zone', 0, 30, 1, []],
+      [4, 1, 'zone', 0, 30, 1, []],
+      [2, 5, 'zone', 0, 30, 1, []],
+      [6, 2, 'zone', 0, 30, 1, []],
+      [2, 7, 'main', 0, 50, 0, []],
+    ],
+  };
+  const list = [at(399, 0), at(441, 0), at(438, 5)];
+  assert.deepEqual(
+    accidentHotspots(streetIndex(wide), list).spots.map((s) => s.nodes),
+    [[1, 2]],
+  );
+  const unsignalled = { ...wide, nodes: wide.nodes.map(([x, z]) => [x, z, 0]) };
+  assert.deepEqual(accidentHotspots(streetIndex(unsignalled), list).spots, []);
+});
+
+test('the main pattern is the most frequent accident type, and the more severe one when two are equal', () => {
+  const list = [
+    at(0, 0, { type: 6 }),
+    at(0, 0, { type: 2, severe: true, bike: true }),
+    at(0, 0, { type: 6, dark: true }),
+  ];
+  const found = pattern(list);
+  assert.deepEqual([found.type, found.typeCount, found.typeBike, found.bike, found.dark], [6, 2, 0, 1, 1]);
+  assert.equal(pattern(list.slice(0, 2)).type, 2);
+});
+
+test('crossings keep zebras, pedestrian lights and islands on the carriageway only', () => {
+  assert.equal(crossingKind({ highway: 'crossing', crossing: 'uncontrolled' }), null);
+  assert.equal(crossingKind({ highway: 'crossing', crossing: 'uncontrolled', 'crossing:markings': 'zebra' }), 'zebra');
+  const node = (x, z, tags) => ({ type: 'node', ...geo(x, z), tags: { highway: 'crossing', ...tags } });
+  const found = crossings(
+    index,
+    [
+      node(100, 1, { crossing: 'zebra' }),
+      node(106, -2, { 'crossing:island': 'yes' }),
+      node(300, 0, { crossing: 'traffic_signals' }),
+      node(300, 60, { crossing: 'zebra' }),
+      node(100, 40, { crossing: 'zebra' }),
+    ],
+    to,
+  );
+  assert.deepEqual(
+    found.map((c) => [c.edge, Math.round(c.s), c.kind]),
+    [
+      [0, 100, 0],
+      [0, 300, 1],
+    ],
+  );
+});
+
+test('a playground is noted on every street it touches, a private one is not', () => {
+  const ring = [geo(380, -200), geo(380, -12), geo(200, -12), geo(200, -200), geo(380, -200)];
+  const way = (tags) => ({ type: 'way', geometry: ring, tags: { leisure: 'playground', ...tags } });
+  assert.deepEqual(
+    placesByRoad(index, [way({})], to).map((p) => [p.edge, p.kind]),
+    [
+      [0, 2],
+      [3, 2],
+    ],
+  );
+  assert.deepEqual(placesByRoad(index, [way({ access: 'private' })], to), []);
+});
+
+const timetable = (visits) => ({
+  stops: {
+    west: { ...geo(100, 0), name: 'West', parent: '' },
+    mid: { ...geo(250, 0), name: 'F Rathaus', parent: 'hall' },
+    hall: { ...geo(250, 0), name: 'Frankfurt (Main) Rathaus', parent: '' },
+    east: { ...geo(700, 0), name: 'East', parent: '' },
+    end: { ...geo(1215, 0), name: 'Beyond the map', parent: '' },
+  },
+  visits,
+});
+const poles = pointGrid([
+  { x: 262, z: 7, name: 'Rathaus' },
+  { x: 236, z: -7, name: 'Rathaus' },
+  { x: 250, z: 6, name: 'Kirche' },
+]);
+
+test('a stop stands on the right of its buses, one for each direction, at the mapped pole', () => {
+  const stops = transitStops(
+    index,
+    timetable([
+      ['mid', 'west', 'east', '10', 'bus', 600],
+      ['mid', 'west', 'east', '2', 'bus', 630],
+      ['mid', 'east', 'west', '10', 'bus', 600],
+    ]),
+    poles,
+    to,
+  );
+  assert.deepEqual(
+    stops.map((s) => [s.side, Math.round(s.x), Math.round(s.z), s.name, s.lines, s.departures]),
+    [
+      [-1, 236, -7, 'Rathaus', ['10'], 1],
+      [1, 262, 7, 'Rathaus', ['2', '10'], 2],
+    ],
+  );
+});
+
+test('a tram stop in the middle of a divided road is on the left of its carriageway', () => {
+  const divided = streetIndex({ ...graph, edges: [[0, 2, 'main', 1, 50, 0, []]] });
+  const island = pointGrid([{ x: 250, z: -8, name: 'Rathaus' }]);
+  const [stop] = transitStops(divided, timetable([['mid', 'west', 'east', '11', 'tram', 600]]), island, to);
+  assert.deepEqual([stop.side, stop.tram, stop.mapped], [-1, 1, true]);
+});
+
+test('a ride delivered twice counts once, and rides at night do not count for the day', () => {
+  const ride = ['mid', 'west', 'east', '10', 'bus', 600];
+  const [stop] = transitStops(index, timetable([ride, ride, [...ride.slice(0, 5), 1430]]), poles, to);
+  assert.equal(stop.departures, 1);
+});
+
+test('a stop beyond the end of the mapped streets is left out', () => {
+  assert.deepEqual(transitStops(index, timetable([['end', 'east', null, '10', 'bus', 600]]), poles, to), []);
+});
+
+test('the timetable day follows the weekly calendar and its exceptions', () => {
+  const calendar = [
+    { service_id: 'a', monday: '0', thursday: '1', start_date: '20270111', end_date: '20270117' },
+    { service_id: 'b', monday: '1', thursday: '1', start_date: '20270111', end_date: '20270117' },
+  ];
+  const exceptions = [
+    { service_id: 'b', date: '20270114', exception_type: '2' },
+    { service_id: 'c', date: '20270114', exception_type: '1' },
+  ];
+  assert.deepEqual([...activeServices(calendar, exceptions, '20270114')], ['a', 'c']);
+  assert.deepEqual(weekdaysOf(calendar), ['20270112', '20270113', '20270114']);
+  assert.deepEqual([3, 700, 900, 0, 1, 109].map(roadVehicle), ['bus', 'bus', 'tram', 'tram', null, null]);
+  assert.deepEqual(csvCells('a,"b, ""c""",'), ['a', 'b, "c"', '']);
+});
+
+test('stop names lose the town, the platform and the direction', () => {
+  assert.equal(stopName('Offenbach (Main)-Zentrum Marktplatz/Berliner Str'), 'Marktplatz/Berliner Straße');
+  assert.equal(stopName('Frankfurt (Main) Willy-Brandt-Platz'), 'Willy-Brandt-Platz');
+  assert.equal(stopName('Kaiserleistr. (Bst. 2) -> Nordring/Goethering'), 'Kaiserleistraße');
+  assert.equal(plainStreet('Kaiserleistr.'), plainStreet('Kaiserleistraße'));
+});
+
+test('a traffic count holds for its own street and spreads only along that street', () => {
+  const line = (name, a, b) => ({
+    name,
+    perDay: 12000,
+    points: [
+      { x: a, z: 4 },
+      { x: b, z: 4 },
+    ],
+  });
+  const rows = streetTraffic(index, [line('Hauptstr.', 50, 350)], new Map());
+  assert.deepEqual(rows, [
+    { edge: 0, perDay: 12000, counted: 1 },
+    { edge: 1, perDay: 12000, counted: 0 },
+  ]);
+  assert.deepEqual(streetTraffic(index, [line('Nebenstraße', 50, 350)], new Map()), []);
+});
+
+test('a motorway takes the count of the nearest station on the same road', () => {
+  const geometry = [geo(0, 40), geo(400, 40), geo(800, 40)];
+  const refs = edgeRefs(index, [{ type: 'way', geometry, tags: { highway: 'motorway', ref: 'A 661' } }], to);
+  assert.deepEqual([...refs], [[4, 'A 661']]);
+  const row = (id, zone, number, perDay, x) => {
+    const p = geo(x, 40);
+    return [id, 'HE', 'A', number, zone, perDay, String(p.lat).replace('.', ','), String(p.lon).replace('.', ',')].join(
+      ';',
+    );
+  };
+  const head = 'DZ_Nr;Land_Code;Str_Kl;Str_Nr;Str_Zus;DTV_Kfz_W_Q;Koor_WGS84_N;Koor_WGS84_E';
+  const text = [head, row(1, '', 661, '113.481', 300), row(2, '', 3, '150.565', 350), row(3, '', 661, '', 400)].join(
+    '\n',
+  );
+  assert.deepEqual(stationTraffic(index, countStations([text], to), refs), [{ edge: 4, perDay: 113481, counted: 1 }]);
+});
+
+test('the map query asks for the box only, and a table holds whole numbers in the order of its fields', () => {
+  assert.match(
+    mapQuery({ s: 50, w: 8, n: 51, e: 9 }),
+    /^\[out:json\]\[timeout:180\]\[bbox:50\.00000,8\.00000,51\.00000,9\.00000\];/,
+  );
+  assert.deepEqual(table(['x', 'name'], [{ name: 'a', x: -0.4, extra: 1 }]), {
+    fields: ['x', 'name'],
+    rows: [[0, 'a']],
+  });
+});
