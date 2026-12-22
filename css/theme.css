@@ -34,6 +34,18 @@
   --fault: #d0202f;
   --fault-ink: #ffffff;
   --fault-text: #ff6b74;
+  --minor: #c5d0dc;
+  --hud: rgba(11, 16, 23, 0.92);
+
+  --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --fs-xl: 44px;
+  --fs-lg: 24px;
+  --fs-md: 17px;
+  --fs-sm: 15px;
+  --fs-xs: 13px;
+  --ease-calm: cubic-bezier(0.2, 0, 0, 1);
+  --t-show: 160ms;
+  --t-hide: 120ms;
 
   --paper: #f4f1e8;
   --paper-ink: #1c1d1f;

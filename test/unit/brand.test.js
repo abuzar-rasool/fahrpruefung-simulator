@@ -36,6 +36,8 @@ const PAIRS = [
   ['serious-ink', 'serious', AA_TEXT],
   ['fault-ink', 'fault', AA_TEXT],
   ['fault-text', 'surface', AA_TEXT],
+  ['minor', 'bg', AA_TEXT],
+  ['minor', 'surface', AA_TEXT],
   ['ink', 'fault', AA_TEXT],
   ['fault', 'surface', AA_UI],
   ['key-ink', 'key-face', AA_TEXT],
