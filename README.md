@@ -29,6 +29,7 @@
 ## What you get
 
 - **Learn in six steps.** Follow the Learning Path from First Drive → Moving Off → 30-Zone → Right Before Left → Traffic Lights → Mock Exam.
+- **Drive wherever you like.** Free roam lets you choose the street and the direction on the city map. Nobody tells you the way, but your mistakes are still pointed out.
 - **Pick a spot on the Practice Map.** Jump straight to a street or choose a type of junction to try again. Your browser saves your progress on this device.
 - **Practise one topic at real places.** Choose Autobahn, left turns, roundabouts, basic tasks or another topic. A session of about 4 to 8 minutes takes you to several places, different ones each time, and tells you after each one how it went.
 - **Take a full mock exam in Offenbach am Main.** Follow a new route from the TÜV test centre every time, for up to 30 minutes. Every route has a 30 zone, a country road and an emergency stop, and some take the Autobahn too.

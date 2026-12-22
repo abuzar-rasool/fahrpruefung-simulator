@@ -41,7 +41,7 @@ test('switching to English during a drive leaves no German text in the menus', O
     const shown = await g.page.evaluate(() => document.body.innerText);
     assert.doesNotMatch(shown, german, String(open));
   }
-  assert.equal(await g.page.locator('#spotMapTip').innerText(), 'Or click a street.');
+  assert.match(await g.page.locator('#spotMapTip').innerText(), /, heading (north|east|south|west)$/);
   assert.deepEqual(g.errors, []);
 });
 
@@ -162,7 +162,7 @@ test('the practice list is worked with keys, and its start button fits into 1280
       checked: [...document.querySelectorAll('#spotList [aria-checked="true"]')].map((el) => el.dataset.item),
     }));
   const first = await at();
-  assert.deepEqual(first.checked, [first.focus]);
+  assert.deepEqual(first, { focus: 'spot:roam', checked: ['spot:roam'] });
   await g.page.keyboard.press('ArrowDown');
   const second = await at();
   assert.notEqual(second.focus, first.focus);
@@ -171,8 +171,8 @@ test('the practice list is worked with keys, and its start button fits into 1280
   await g.page.click('#spotList [data-item="lesson:rvl"]');
   assert.equal(await g.page.evaluate(() => SIM.state), 'menu', 'a click only selects');
   await g.page.click('#spotMap');
-  assert.match(await g.page.locator('#spotMapTip').innerText(), /^Eigener Startort/);
-  assert.deepEqual((await at()).checked, []);
+  assert.match(await g.page.locator('#spotMapTip').innerText(), /, Richtung /);
+  assert.deepEqual((await at()).checked, ['spot:roam'], 'a click on the map chooses free roam');
   await g.page.focus('#spotList [data-item="lesson:rvl"]');
   await g.page.keyboard.press('Enter');
   assert.deepEqual(await g.page.evaluate(() => [SIM.state, SIM.lesson.id]), ['drive', 'rvl']);
@@ -313,7 +313,7 @@ test('a topic leads through several places, ends with an overview and then offer
   await g.page.click('#consentNo');
   await g.page.evaluate(() => APP.openFreePicker());
   const rows = await g.page.locator('#spotList .pickRow').evaluateAll((all) => all.map((row) => row.dataset.item));
-  assert.equal(rows[0], 'topic:autobahn');
+  assert.deepEqual(rows.slice(0, 2), ['spot:roam', 'topic:autobahn']);
   assert.ok(rows.indexOf('route') > rows.lastIndexOf('topic:basics'), 'topics are the first group');
   await g.page.focus('#spotList [data-item="topic:rvl"]');
   await g.page.keyboard.press('Enter');

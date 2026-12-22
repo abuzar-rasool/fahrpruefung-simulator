@@ -26,6 +26,11 @@ export function whereabouts(edge, s = 0, reach = 250) {
   return { street: edge.street, cross: ends[0]?.name || '' };
 }
 
+export function crossAhead(edge, dir, s, reach = 800) {
+  const rest = dir === 0 ? edge.len - s : s;
+  return crossing(edge, dir === 0, reach - rest)?.name || '';
+}
+
 export function placeText(place) {
   if (!place) return ['', ''];
   if (!place.cross) return [place.street, place.street];

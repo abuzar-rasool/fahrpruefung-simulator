@@ -572,20 +572,56 @@ body:has(> :is(#menu, #pause, #settings, #help, #town, #freeSpot, #report, #ob):
 .pickRow:focus-visible {
   outline-offset: -2px;
 }
-.splitView canvas {
+.mapBox {
+  position: relative;
   flex: 1;
   min-height: 0;
+}
+.mapBox canvas {
+  position: absolute;
+  inset: 0;
   width: 100%;
+  height: 100%;
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   background: var(--surface);
   cursor: pointer;
+  touch-action: none;
 }
-.splitView p {
-  margin: 16px 0 0;
+.mapZoom {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  gap: 8px;
+}
+.mapZoom .btn {
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  background: var(--surface-2);
+  font-size: var(--fs-lg);
+}
+.mapFoot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 24px;
   min-height: 52px;
+  margin-top: 16px;
+}
+.mapFoot p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
   color: var(--dim);
-  line-height: 52px;
+}
+.mapFoot strong {
+  color: var(--ink);
+  font-weight: 400;
+}
+.mapFoot .btn {
+  flex: none;
 }
 
 .doc {
@@ -900,7 +936,10 @@ html.touch .noTouch {
     flex: none;
     overflow: visible;
   }
-  .splitView canvas {
+  #freeSpot .splitView {
+    order: -1;
+  }
+  .mapBox {
     flex: none;
     height: 320px;
   }
@@ -926,6 +965,46 @@ html.touch .noTouch {
   .stage {
     gap: 16px;
     padding-block: 24px;
+  }
+}
+@media (max-height: 500px) and (min-width: 640px) {
+  #freeSpot {
+    grid-template-rows: auto minmax(0, 1fr);
+    align-content: stretch;
+    gap: 8px;
+    padding: 12px 24px;
+    overflow: hidden;
+  }
+  #freeSpot .split {
+    grid-template: minmax(0, 1fr) / 300px minmax(0, 1fr);
+    gap: 24px;
+    min-height: 0;
+  }
+  #freeSpot .stageTitle {
+    position: absolute;
+    top: -46px;
+    left: 188px;
+    font-size: 24px;
+  }
+  #freeSpot :is(.splitList, .splitView) {
+    order: 0;
+    min-height: 0;
+  }
+  #freeSpot .pickList {
+    flex: 1;
+    overflow-y: auto;
+  }
+  #freeSpot .splitList > .btn.go {
+    margin-top: 8px;
+  }
+  #freeSpot .mapBox {
+    flex: 1;
+    height: auto;
+  }
+  #freeSpot .mapFoot {
+    margin-top: 8px;
+    font-size: var(--fs-sm);
+    line-height: 1.35;
   }
 }
 #boot {

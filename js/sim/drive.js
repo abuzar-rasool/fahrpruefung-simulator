@@ -8,7 +8,17 @@ import { trailStep } from '../core/retry.js';
 import { rollConditions } from '../core/conditions.js';
 import { clamp, hyp, ms } from '../core/util.js';
 import { AP, apGaze, apStart, apStep, apTurned } from './autopilot.js';
-import { EX, emergencyStopCommanded, exInit, exLeftRoad, exLook, exSay, exStep, offRoadMargin } from './examiner.js';
+import {
+  EX,
+  emergencyStopCommanded,
+  exInit,
+  exLeftRoad,
+  exLook,
+  exRoam,
+  exSay,
+  exStep,
+  offRoadMargin,
+} from './examiner.js';
 import { CAR, P, WHEEL_MAX, gearboxStep, playerReset, playerStep } from './player.js';
 import { kerbGuardFor, laneCurvatureFor, speedHelpOn, turnDragFor, turnLoadFor } from './keyassist.js';
 import { kerbDeflect, kerbResist, liveCorners, onPavement } from './kerb.js';
@@ -98,6 +108,7 @@ export function startSimDrive(mode, keepConditions = false, spot = null) {
   if (custom) clearAround(P.x, P.z, 36);
   exInit(mode === 'free' ? 'free' : 'exam', P);
   if (custom && !spot.parked) EX.started = true;
+  if (custom) exRoam(spot);
   if (custom && spot.plan) followPlan(spot);
   AP.on = false;
   if (mode === 'demo') {
@@ -117,6 +128,7 @@ export function jumpToSpot(spot) {
   EX.plan = [];
   EX.timers = {};
   EX.started = !spot.parked;
+  exRoam(spot);
   updatePlayerNav(P);
   P.navEv.length = 0;
   resetWatch();
@@ -278,18 +290,19 @@ function putBackOnRoad() {
   resetWatch();
 }
 
+function sayDriveOn(icon) {
+  if (EX.roam) exSay('Wir fahren hier weiter.', 'We carry on from here.', icon);
+  else exSay('Bitte fahren Sie weiter. Ich sage Ihnen den Weg an.', 'Please drive on. I will tell you the way.', icon);
+}
+
 export function recoverCar() {
   putBackOnRoad();
-  exSay(
-    'Bitte fahren Sie weiter. Ich sage Ihnen den Weg an.',
-    'Please drive on. I will tell you the way.',
-    SIM.mode === 'exam' ? '' : '›',
-  );
+  sayDriveOn(SIM.mode === 'exam' ? '' : '›');
 }
 
 export function resetCar(reason) {
   const before = { speedKmh: Math.round(P.v * 3.6), seconds: Math.max(RESET.offT, RESET.stuckT) };
   putBackOnRoad();
-  exSay('Bitte fahren Sie weiter. Ich sage Ihnen den Weg an.', 'Please drive on. I will tell you the way.', '↺');
+  sayDriveOn('↺');
   busEmit('carReset', { reason, road: P.e ? P.e.kind : null, ...before });
 }
