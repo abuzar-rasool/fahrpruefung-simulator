@@ -47,13 +47,14 @@ const LABELS = {
   continue: ['Weiter üben', 'Keep practising'],
 };
 
-function actionLabel(id, kind, main) {
+function actionLabel(id, kind, lesson, main) {
   if (id === 'exam')
     return kind === 'exam' ? ['Neue Probeprüfung', 'New mock test'] : ['Probeprüfung starten', 'Start mock test'];
   if (LABELS[id]) return LABELS[id];
   const l = LESSON_BY_ID[id.slice('lesson:'.length)];
   const time = main ? [' · ' + l.minutes + NB + 'Min', ' · ' + l.minutes + NB + 'min'] : ['', ''];
-  return [l.shortDe + ' üben' + time[0], 'Practise: ' + l.shortEn + time[1]];
+  if (lesson?.onboarding) return [l.shortDe + ' üben' + time[0], 'Practise ' + l.shortEn.toLowerCase() + time[1]];
+  return [l.de + ' üben' + time[0], 'Practise: ' + l.en + time[1]];
 }
 
 function guardKeys() {
@@ -217,7 +218,7 @@ function record(lesson, lessonCompleted, incomplete, s, top) {
 }
 
 function setAction(button, id, kind, lesson, main) {
-  const label = actionLabel(id, kind, main);
+  const label = actionLabel(id, kind, lesson, main);
   button.dataset.act = id === 'retry' ? 'lesson:' + lesson.id : id;
   button.textContent = tx(label[0], label[1]);
 }
