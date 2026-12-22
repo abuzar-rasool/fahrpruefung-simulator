@@ -2,6 +2,7 @@ import { fabrics } from './atlas.js';
 import { AnimationMixer, Color, Group, Sphere } from 'three';
 import { farCrowd } from './crowd-far.js';
 import { gait } from './gait.js';
+import { rideClip } from './riding.js';
 import { smooth01 } from '../core/util.js';
 
 let pool;
@@ -64,6 +65,7 @@ export function loadCrowd(scene, patch, { studio = false, reach = Infinity, capa
                   stride: source.userData.stride,
                 }
               : gait(source, animations.find((a) => a.name === 'walk') ?? animations[0]);
+            const ride = resident ? rideClip(source, stand) : null;
             models[i] = {
               stride,
               active: 0,
@@ -100,9 +102,10 @@ export function loadCrowd(scene, patch, { studio = false, reach = Infinity, capa
                 const mixer = new AnimationMixer(body);
                 const action = mixer.clipAction(walk).play();
                 const idle = mixer.clipAction(stand).play();
+                const pedal = ride && mixer.clipAction(ride).play();
                 const head = body.getObjectByName(resident ? 'Bip01_Head' : 'head');
                 group.add(body);
-                return { body, bounds, mixer, action, idle, head, shirt, base: head.quaternion.clone() };
+                return { body, bounds, mixer, action, idle, pedal, head, shirt, base: head.quaternion.clone() };
               },
             };
             if (!studio) {
@@ -163,7 +166,7 @@ export function drawAdult(v, y, time, distanceSquared = 0) {
   if (!v._close) return far ? far.add(style - 6, v, y, scale, cycle, clothTint(v.id)) : false;
   const index = model.active++;
   const slot = (model.slots[index] ??= model.create());
-  const { body, bounds, shirt, head, mixer, action, idle, base } = slot;
+  const { body, bounds, shirt, head, mixer, action, idle, pedal, base } = slot;
   body.visible = true;
   body.position.set(v.x, y, v.z);
   bounds.center.set(v.x, y + 0.95, v.z);
@@ -185,11 +188,38 @@ export function drawAdult(v, y, time, distanceSquared = 0) {
   const moving = smooth01(v.v / 0.9);
   action.weight = moving;
   idle.weight = 1 - moving;
+  if (pedal) pedal.weight = 0;
   mixer.update(0);
   base.copy(head.quaternion);
   const glance = v.glance ?? Math.sin(time * 2.7 + v.id) * (v.state === 'wait' || v.state === 'kerb' ? 0.68 : 0.11);
   if (style >= 6) head.rotateX(-glance);
   else head.rotateY(glance);
+  body.updateMatrixWorld(true);
+  return true;
+}
+
+export function drawRider(v, y, time, distanceSquared, turn, ahead) {
+  v._close = distanceSquared < (v._close ? near + 3 : near) ** 2;
+  const style = pickPedestrianStyle(v.id);
+  const model = pool?.[style];
+  if (!v._close || !model) return false;
+  const slot = (model.slots[model.active++] ??= model.create());
+  const { body, bounds, head, mixer, action, idle, pedal, base } = slot;
+  body.visible = true;
+  body.position.set(v.x + Math.cos(v.h) * ahead, y, v.z + Math.sin(v.h) * ahead);
+  bounds.center.set(body.position.x, y + 0.95, body.position.z);
+  bounds.radius = 1.65;
+  body.rotation.y = Math.PI / 2 - v.h;
+  body.scale.setScalar(1);
+  slot.poseTime = -1;
+  body.userData.personId = null;
+  head.quaternion.copy(base);
+  action.weight = idle.weight = 0;
+  pedal.weight = 1;
+  pedal.time = turn - Math.floor(turn);
+  mixer.update(0);
+  base.copy(head.quaternion);
+  head.rotateX(-0.12 * Math.sin(time * 0.9 + v.id));
   body.updateMatrixWorld(true);
   return true;
 }

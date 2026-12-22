@@ -206,7 +206,7 @@ function headTurn() {
   range.addEventListener('input', () => {
     const frame = Number(range.value);
     picture.src = lookFrame(frame);
-    if (frame >= 17)
+    if (frame >= 14)
       found.innerHTML = both([
         'Da ist es. Im Spiegel war es nicht zu sehen.',
         'There it is. The mirror did not show it.',

@@ -4,6 +4,12 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### Added
+- **A start page you can play.** Before anything is loaded, four situations from the simulator ask what you would do. A receipt adds up your mistakes: they cost nothing here. The page also shows the official failure rate with its sources, both city maps, and says what only a real car can teach you.
+
+### Improved
+- **Cyclists look like people.** Cyclists near you are now real figures who hold the handlebar and turn the pedals, on a proper city bicycle with spokes, lights and mudguards.
+
 ## 2.0.0 (2026-12-22)
 
 ### Added

@@ -1,9 +1,10 @@
 import { buildPlaces } from './places.js';
 import { fleetLevel } from './fleet.js';
-import { crowdStart, drawAdult, crowdEnd } from './crowd.js';
+import { crowdStart, drawAdult, drawRider, crowdEnd } from './crowd.js';
 import * as THREE from 'three';
 import './light.js';
 import { articulate, peopleMeshes } from './people.js';
+import { CRANK, cycleMeshes } from './riding.js';
 import { transitDetails } from './transit.js';
 import { busPassengers, pavementWalkers } from './walkers.js';
 import { heightAt } from '../core/levels.js';
@@ -2255,6 +2256,7 @@ export function vehInit(scene, patch = null, studio = false, gpu = null) {
       if (MG.tr[k][p]) add(k, MG.tr[k][p], mats[p], p === 'paint', cap(k), shadow(k, p));
   if (MAP.info?.city) {
     peopleMeshes(add);
+    cycleMeshes(add);
 
     const fleet = (VR.fleet = {});
     if (patch)
@@ -2704,9 +2706,17 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
         v._fc = [0x2a3d55, 0x1b1c1e, 0x7a1f24, 0xc9ccd0, 0x3d5a40, 0xe2e2e2][Math.floor(vehHash(v, 5) * 6)];
         v._tc = [0x2c3440, 0x3b4a66, 0x1e1f22, 0x5a5d63][Math.floor(vehHash(v, 6) * 4)];
       }
+      v._cr = ((v._cr || vehHash(v, 7) * 6) + ((v.v * dt) / 0.34) * 0.42) % (Math.PI * 2);
+      v._cw = ((v._cw || 0) + (v.v * dt) / 0.34) % (Math.PI * 2);
+      if (drawRider(v, baseY, time, dist2, v._cr / (Math.PI * 2), ahead)) {
+        put('cycleFrame', v, 0, 0, 0, 1, 1, 1, v._fc);
+        put('cycleGear', v, 0, 0, 0, 1, 1, 1);
+        for (const x of [-0.53, 0.53]) put('cycleWheel', v, x, 0.34, 0, 1, 1, 1, null, 0, -v._cw);
+        put('cyclePedals', v, CRANK.x, CRANK.y, 0, 1, 1, 1, null, 0, -v._cr);
+        return;
+      }
       put('bike', v, 0, 0, 0, 1, 1, 1, v._fc);
       put('rider', v, 0, 0, 0, 1, 1, 1, v.color);
-      v._cr = ((v._cr || vehHash(v, 7) * 6) + ((v.v * dt) / 0.34) * 0.42) % (Math.PI * 2);
       const hx = -0.24;
       const hy = 0.99;
       const L1 = 0.45;
@@ -2750,11 +2760,11 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
       }
     }
   };
+  crowdStart();
   if (hero) one(hero);
   for (const v of TR.veh) one(v);
   for (const v of TR.ab) one(v);
   for (const v of TR.parked) one(v);
-  crowdStart();
   for (const v of TR.peds) one(v);
   if (MAP.info?.city) {
     const sidewalk = (v) => one(v, true);
