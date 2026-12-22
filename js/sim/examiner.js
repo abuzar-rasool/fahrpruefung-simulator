@@ -1837,7 +1837,7 @@ function slowCheck(dt, lim, k, abz) {
   EX.slowW = slowWindow();
   EX.slowWhy = {};
 }
-const OWN_LINE = { near: 2, ends: 8, probe: 2, since: 4 };
+const OWN_LINE = { near: 2, ends: 8, probe: 2, step: 0.1, since: 4 };
 function ownLines(P) {
   const st = EX.plan[0];
   const n = P.jx ? P.jx.node : P.apNode;
@@ -1858,7 +1858,7 @@ function kerbAcrossLine(P) {
   return ownLines(P).some(([line, from, to]) => {
     const pr = line.project(P.x, P.z);
     if (pr.dist > OWN_LINE.near) return false;
-    for (let s = Math.max(from, pr.s - OWN_LINE.probe); s <= Math.min(to, pr.s + OWN_LINE.probe); s++) {
+    for (let s = Math.max(from, pr.s - OWN_LINE.probe); s <= Math.min(to, pr.s + OWN_LINE.probe); s += OWN_LINE.step) {
       const q = line.at(s);
       const pose = { x: q.x, z: q.z, h: Math.atan2(q.dz, q.dx), jx: P.jx, loc: P.loc, e: P.e };
       if (kerbContact(pose).worst.overlap > TYRE.touch) return true;
@@ -2532,6 +2532,7 @@ function standingStillAt(n) {
     if ((W.jn === n || (W.apNode === n && W.apDist < 35)) && (W.v < 1.5 || W.waiting)) ids.add(W.id);
   return ids;
 }
+const stopsBeforeLine = (P) => P.acc < 0 && (P.v * P.v) / (-2 * P.acc) < P.apDist;
 export const stoodLately = (W) => TR.time - Math.max(W.waitedAt ?? -99, W.stillAt ?? -99) < 6;
 export function rowCheck() {
   const P = EX.P;
@@ -2541,7 +2542,7 @@ export function rowCheck() {
     return;
   }
   if (!EX.rowStill || EX.rowStill.n !== n || P.v < 0.8) EX.rowStill = { n, ids: standingStillAt(n) };
-  if (P.v < 0.8) return;
+  if (P.v < 0.8 || (!P.jx && stopsBeforeLine(P))) return;
   const pc = P.jx ? P.conn : P.apConn;
   if (!pc || (P.jx && P.jx.row)) return;
   for (const W of TR.veh) {

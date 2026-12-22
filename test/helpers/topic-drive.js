@@ -28,7 +28,7 @@ export function drivePlace(place, { seed = 1, seconds = 420, each = () => {} } =
   JAM.drives = 0;
   SIM.lesson = { id: 'place', place };
   setRng(mulberry32(seed * 7919));
-  startSimDrive('free', true, place.spot);
+  startSimDrive('free', true, { ...place.spot, stage: place.stage });
   demoFrom(place.spot);
   const said = [];
   EX.onSay = (de) => said.push(de);
