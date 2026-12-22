@@ -169,8 +169,8 @@ window.BOT = {
   kerbAway() {
     if (!P.e || (!P.e.town && !P.jx)) return 0;
     const { wheels } = kerbContact(P, EX.task && EX.task.corner ? EX.task.I.n : null);
-    const near = (w) => clamp((w.overlap + 0.4) / 0.3, 0, 1.5);
-    return (near(wheels[1]) + near(wheels[3]) - near(wheels[0]) - near(wheels[2])) * 1.5;
+    const near = (w) => clamp((w.overlap + 0.5) / 0.3, 0, 1.5);
+    return (near(wheels[1]) + near(wheels[3]) - near(wheels[0]) - near(wheels[2])) * 4;
   },
   bendCap(pl, nx, s0) {
     let cap = 99;
@@ -634,14 +634,14 @@ window.BOT = {
             st.node === n.id &&
             (() => {
               const c = connFor(n, P.e, st.out);
-              return c && c.turn !== 'straight' && n.type !== 'pass' && n.type !== 'roundabout' ? c : null;
+              return signalSide(c) ? c : null;
             })();
           if (!EX.started) {
             if (!B.wrong.pullMir) exLook('mirror');
             if (!B.wrong.pullInd && P.ind !== -1) playerAction('indL');
             if (EX.t > 1.2 && !B.wrong.pullSh) exLook('shL');
           } else if (turnAhead) {
-            const w = turnAhead.turn === 'left' ? -1 : 1;
+            const w = signalSide(turnAhead);
             const sk = (B.wrong.shSide ? -w : w) < 0 ? 'shL' : 'shR';
             const W2 = B.wrong;
             if (!W2.mir) exLook('mirror');
