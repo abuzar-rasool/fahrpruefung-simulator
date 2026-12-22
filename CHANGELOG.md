@@ -20,6 +20,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ### Fixed
 - People on the pavement of a bridge ramp no longer sink into it up to their heads.
+- The privacy page and the question about statistics now say exactly what stays in your browser after a "No": only the "No" itself, and no ID.
 
 ## 2.0.0 (2026-12-22)
 
