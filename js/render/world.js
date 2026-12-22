@@ -2172,6 +2172,7 @@ function vehSyncBox(time, hero) {
   }
 }
 
+const BIG_WHEELS2 = 110 * 110;
 const VEH_LOD2 = 58 * 58;
 export function vehInit(scene, patch = null, studio = false, gpu = null) {
   if (!MG.tr || !MG.tr.hatch) {
@@ -2633,7 +2634,7 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
       const s = v._s || 1;
       const big = v._klo === v._k;
       put(far ? v._klo : v._k, v, 0, 0, 0, s, s, s, far ? v._clo : v._c);
-      if (!far || big) wheels(v, m.wheels, 'wheel', s, big ? (s * m.r) / 0.316 : 1);
+      if (!far || (big && dist2 < BIG_WHEELS2)) wheels(v, m.wheels, 'wheel', s, big ? (s * m.r) / 0.316 : 1);
       if (far && !big) {
         lamps(v, (M[v._klo] || m).lamps, 0, s);
         if (v._k === 'police' && VR.polBlue) lamps(v, VR.polBlue, 0, s);
