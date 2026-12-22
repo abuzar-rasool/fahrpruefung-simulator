@@ -2,6 +2,18 @@
 
 Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the last release go under *Unreleased*.
 
+## Unreleased
+
+### Added
+- **Pavements with real life.** People now stroll, walk in pairs, chat, look into shop windows and wait at the bus shelters. How many there are follows the city's own data: a shopping street or a station is busy, a side street at night or in the rain is quiet.
+
+### Improved
+- **Walkers that watch out.** They step around each other, bins, posts and parked cars, and they jump back towards the houses when a car comes onto the pavement.
+- **Less work for the graphics card.** People further away are drawn together in one go, and vehicle lamps no longer send their whole memory in every picture. Older Intel laptops are now recognised with WebGPU too and start with the lighter picture.
+
+### Fixed
+- **The left mirror stood still on slower computers.** With two mirrors in view only one of them was refreshed. Now every visible mirror takes its turn.
+
 ## 1.10.0 (2026-12-22)
 
 ### Added

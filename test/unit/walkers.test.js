@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Poly, wrapPi } from '../../js/core/util.js';
-import { footpaths, pavementWalkers, walk } from '../../js/render/walkers.js';
+import { carThreat, footpaths, pavementWalkers, steer, stopWaiters, walk } from '../../js/render/walkers.js';
 import { articulate, peopleMeshes } from '../../js/render/people.js';
 const e = {
   poly: new Poly([
@@ -167,4 +167,132 @@ test('pedestrian style distribution reflects broad everyday city clothing', asyn
     (counts.jonas || 0) / total <= 0.02,
     `expected <= 2% jonas, got ${((counts.jonas || 0) / total).toFixed(3)}`,
   );
+});
+
+const city = () => ({ ...e, sw: 2.2 });
+
+test('people step around street furniture and each other instead of walking through', () => {
+  const street = city();
+  const person = (x, h, offset) => ({
+    e: street,
+    side: 1,
+    s: 20,
+    at: x,
+    lateral: offset,
+    offset,
+    heading: h ? -1 : 1,
+    person: { id: 5, x, z: offset, h, v: 1.3, r: 0.27, meets: true },
+  });
+  const planter = { x: 32, z: 4.2, r: 0.35 };
+  const path = person(28, 0, 4.2);
+  let closest = Infinity;
+  for (let i = 0; i < 300; i++) {
+    path.at += 1.3 / 60;
+    path.person.x = path.at;
+    path.person.z = 4.2 + (path.dodge || 0);
+    steer(path, [planter], null, 1 / 60);
+    closest = Math.min(closest, Math.hypot(path.person.x - planter.x, path.person.z - planter.z));
+  }
+  assert.ok(closest >= planter.r + 0.2, `passed the planter at ${closest.toFixed(2)} m`);
+  assert.ok(Math.abs(path.dodge) < 0.02, 'returns to its line afterwards');
+
+  const pair = [person(28, 0, 4.1), person(34, Math.PI, 4.1)];
+  closest = Infinity;
+  for (let i = 0; i < 260; i++) {
+    for (const p of pair) {
+      p.at += (p.heading * 1.3) / 60;
+      p.person.x = p.at;
+      p.person.z = 4.1 + (p.dodge || 0);
+    }
+    for (const p of pair)
+      steer(
+        p,
+        pair.map((o) => o.person),
+        null,
+        1 / 60,
+      );
+    closest = Math.min(closest, Math.hypot(pair[0].person.x - pair[1].person.x, pair[0].person.z - pair[1].person.z));
+  }
+  assert.ok(closest > 0.45, `two people met at ${closest.toFixed(2)} m`);
+});
+
+test('people stop and move to the houses when a car comes onto the pavement', () => {
+  const street = city();
+  const v = { id: 5, x: 30, z: 3.6, h: 0, v: 1.3 };
+  const path = { e: street, side: 1, s: 20, at: 30, lateral: 3.6, offset: 3.6, heading: 1, person: v };
+  const passing = { x: 20, z: 1.5, h: 0, v: 10, len: 4.3, wid: 1.8 };
+  assert.equal(carThreat(passing, { x: 30, z: 4.4 }), 0);
+  const mounting = { x: 24, z: 3.2, h: 0, v: 8, len: 4.3, wid: 1.8 };
+  assert.equal(carThreat(mounting, v), 2);
+  for (let i = 0; i < 60; i++) {
+    steer(path, [], mounting, 1 / 60);
+    v.z = 3.6 + path.dodge;
+  }
+  assert.ok(v.z - mounting.z > mounting.wid / 2 + 0.25, `still at ${v.z.toFixed(2)}`);
+  assert.ok(path.waiting && path.held > 0.9);
+});
+
+test('shopping streets are busier than side streets, and quieter at night and in the rain', async () => {
+  const { crowdMood, peoplePer100m, shopList, stationList, streetPull } = await import('../../js/core/streetlife.js');
+  const street = (z, kind) => ({
+    ...e,
+    kind,
+    id: kind + z,
+    bb: [0, 120, z, z],
+    poly: new Poly([
+      { x: 0, z },
+      { x: 120, z },
+    ]),
+  });
+  const shops = street(0, 'town');
+  const homes = street(200, 'zone');
+  const map = { edgeList: [shops, homes] };
+  const storefronts = { a: Array.from({ length: 12 }, (_, i) => [5 + i * 9, 6, i % 3 ? -1 : 6, 'Laden']) };
+  const pull = streetPull(map, [...shopList(storefronts), ...stationList([{ kind: 'museum', x: 60, z: 200 }])]);
+  const busy = peoplePer100m(shops, 1, pull);
+  assert.ok(busy > 3 * peoplePer100m(homes, 1, pull));
+  assert.ok(busy > peoplePer100m(shops, -1, pull));
+  assert.ok(busy <= 15);
+  assert.ok(crowdMood({ time: 'nacht' }) < crowdMood({ time: 'abend' }));
+  assert.ok(crowdMood({ weather: 'regen' }) < crowdMood({ weather: 'klar' }));
+  assert.equal(crowdMood(), 1);
+  const count = (rate) => footpaths({ ...e, sw: 2.2 }, [], 9, () => rate).length;
+  assert.ok(count(14) >= 3 * count(3));
+});
+
+test('people wait at the shelter in front of the glass, facing the road', () => {
+  const shelter = new Float32Array([10, 20, 0, 0.13, 1, 1, 1, 0]);
+  const waiting = stopWaiters({ shelter: [shelter] }, 8, 1);
+  assert.ok(waiting.length >= 1 && waiting.length <= 5);
+  assert.deepEqual(waiting, stopWaiters({ shelter: [shelter] }, 8, 1));
+  for (const v of waiting) {
+    assert.ok(v.z > 20.3 && v.z < 21);
+    assert.ok(Math.abs(wrapPi(v.h - Math.PI / 2)) < 0.5);
+  }
+});
+
+test('the light crowd bodies match the resident models and stand on the ground', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { residents } = await import('../../js/render/crowd.js');
+  const { bakeBody, layoutBody, skinnedParts, unpackBodies, STEPS } = await import('../../js/render/crowd-far.js');
+  const { resident } = await import('../../tools/build_crowd.js');
+  const file = await readFile(new URL('../../assets/people/crowd.bin', import.meta.url));
+  const bodies = unpackBodies(file.buffer.slice(file.byteOffset, file.byteOffset + file.length));
+  assert.equal(bodies.length, residents.length);
+  for (const [i, id] of residents.entries()) {
+    const { scene, animations } = await resident(id);
+    const layout = layoutBody(skinnedParts(scene), bodies[i], i);
+    const triangles = layout.index.length / 3;
+    assert.ok(triangles > 600 && triangles < 900, `${id} has ${triangles} triangles`);
+    assert.ok(layout.uv.every((v) => v >= 0 && v <= 1));
+    const clip = (name) => animations.find((a) => a.name === name);
+    const poses = bakeBody(scene, clip('Walk'), clip('Stand'), layout);
+    assert.equal(poses.length, STEPS + 2);
+    for (const g of poses) {
+      g.computeBoundingBox();
+      const { min, max } = g.boundingBox;
+      assert.ok(Math.abs(min.y) < 0.06, `${id} floor ${min.y}`);
+      assert.ok(max.y > 1.5 && max.y < 2, `${id} height ${max.y}`);
+    }
+  }
 });

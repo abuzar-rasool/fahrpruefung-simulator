@@ -118,45 +118,57 @@ test('every lowered kerb at a crossing is drawn lowered, also on the side of a p
   }
 });
 
-test('Offenbach walkers keep their bodies and clothes across viewing distances and crowd order', ONE_TEST, async () => {
+test('Offenbach walkers keep their bodies and clothes near the car and stay drawn further away', ONE_TEST, async () => {
   const g = await game('?town=offenbach&city=1&nointro&time=tag&weather=klar&seed=7');
-  await g.page.waitForFunction(() => window.scene?.getObjectByName('pedestrians')?.children.length >= 8);
-  const snapshots = await g.page.evaluate(() => {
+  await g.page.waitForFunction(
+    () => window.scene?.getObjectByName('crowd') && scene.getObjectByName('pedestrians')?.children.length >= 6,
+  );
+  const views = await g.page.evaluate(() => {
     const { vehSync } = window.fahrsim.render_world;
     const people = scene.getObjectByName('pedestrians');
+    const crowd = scene.getObjectByName('crowd');
     const original = TR.peds;
     const ids = Array.from({ length: 15 }, (_, i) => 20000 + i);
     const group = ids.map((id, i) => ({
       id,
       type: 'ped',
-      x: P.x + i * 0.4,
+      x: P.x + i * 0.2,
       z: P.z,
       h: 0,
       v: 1,
       color: 0xbb2244,
       distance: 0,
     }));
+    const lookAt = (distance, i) => {
+      group.reverse();
+      vehSync(2 + i / 30, { x: P.x, z: P.z + distance });
+      const bodies = people.children
+        .filter((o) => o.visible && ids.includes(o.userData.personId))
+        .map((o) => {
+          const parts = [];
+          o.traverse((m) => {
+            if (m.isMesh) parts.push([m.geometry.uuid, m.material.map?.uuid, m.material.color.getHex()]);
+          });
+          return [o.userData.personId, parts];
+        })
+        .sort((a, b) => a[0] - b[0]);
+      let far = 0;
+      for (let k = 0; k < crowd.maxInstanceCount; k++) far += crowd.getVisibleAt(k);
+      return { distance, bodies, far };
+    };
     try {
       TR.peds = group;
-      return [78, 44, 25, 5, 28, 53, 78].map((distance, i) => {
-        group.reverse();
-        vehSync(2 + i / 30, { x: P.x, z: P.z + distance });
-        return people.children
-          .filter((o) => o.visible && ids.includes(o.userData.personId))
-          .map((o) => {
-            const parts = [];
-            o.traverse((m) => {
-              if (m.isMesh) parts.push([m.geometry.uuid, m.material.map?.uuid, m.material.color.getHex()]);
-            });
-            return [o.userData.personId, parts];
-          })
-          .sort((a, b) => a[0] - b[0]);
-      });
+      return [5, 60, 8, 40, 4].map(lookAt);
     } finally {
       TR.peds = original;
     }
   });
-  assert.equal(snapshots[0].length, 15);
-  for (const frame of snapshots.slice(1)) assert.deepEqual(frame, snapshots[0]);
+  const near = views.filter((v) => v.distance < 10);
+  assert.equal(near[0].bodies.length, 15);
+  for (const view of near.slice(1)) assert.deepEqual(view.bodies, near[0].bodies);
+  for (const view of views.filter((v) => v.distance > 30)) {
+    assert.equal(view.bodies.length, 0);
+    assert.ok(view.far >= 15, `${view.far} people drawn at ${view.distance} m`);
+  }
   assert.deepEqual(g.errors, []);
 });

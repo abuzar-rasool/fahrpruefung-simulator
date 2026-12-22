@@ -358,6 +358,7 @@ export async function streamInit(scene, opts) {
       return before.apply(this, args);
     };
   }
+  opts.setStorefronts?.(index.storefronts);
   const detailed = index.storefronts != null;
   if (detailed) await ENV_TEX.ready;
   STREAM.mats = materials(opts, detailed);
@@ -1124,6 +1125,7 @@ function rebuildProps() {
         }
     STREAM.opts.setLamps(lights);
   }
+  STREAM.opts.setProps?.(lists, PROP_FIELDS);
   STREAM.props.richLists = lists;
   STREAM.props.rich?.dirty();
   STREAM.props.count = count;

@@ -194,9 +194,11 @@ Lower layers never import higher ones. When they need to reach up, they use one 
 - **Drawn motion:** the simulation steps 60 times a second, the screen may be faster. `js/render/motion.js` draws the car
   and the traffic ahead by the time left in `SIM.acc` (at most one step). Only the picture uses it, never the simulation.
 - **Weak computers:** `detectGraphicsTier` (`js/render/visibility.js`) picks the low tier: shorter ranges, `Lambert`
-  materials without normal maps, instanced people beyond 24 m. `frameBudget` lowers the resolution while frames take
-  longer than 22 ms and gives it back when the lowest step did not help. A buffer that rarely changes stays without
-  `DynamicDrawUsage`: WebGPU uploads a dynamic buffer in every render. New building materials go into `LOD2_KINDS`, so
+  materials without normal maps, skinned people only within 11 m. With WebGPU it knows the chip from the adapter
+  (`adapterName`). `frameBudget` lowers the resolution while frames take
+  longer than 22 ms and gives it back when the lowest step did not help. No buffer uses
+  `DynamicDrawUsage`: WebGPU uploads a dynamic buffer whole in every render. Set the update range and `needsUpdate`
+  once per frame instead. New building materials go into `LOD2_KINDS`, so
   `warmTiles` compiles them before the drive.
 - **Driving sounds:** `public/audio/drive.bin` (`tools/build_drive_audio.js`) holds the recordings that `js/audio/clips.js`
   loads at the first drive. `bedLevels` in `js/audio/sound.js` sets the loops from speed and weather; they are halved
@@ -368,7 +370,9 @@ Drag to look around. Keys 1 through 4 select day, sunset, night and rainy dusk.
 Remove `&mute` and press V for a sample instruction. The game prefers the existing Piper recordings.
 A new line without a recording can use a local browser voice in the chosen language when sound and
 voice are enabled. If no matching local voice exists the line is silent.
-Pavement walkers and boarding passengers are visual. Scored crossings come from the traffic simulation.
+Pavement walkers and boarding passengers are visual. `js/core/streetlife.js` says how many people a street has
+(shops, stations, time, weather); `js/render/walkers.js` gives them paths, company and errands and lets them step
+around props, each other and the car. Scored crossings come from the traffic simulation.
 Inspect shared street furniture at `/dev/models.html#bike-parking` and `/dev/models.html#bus-stop`.
 Each furniture type uses one indexed mesh with vertex colours. Streamed prop batches reuse their
 allocated buffers as tiles change. The renderer keeps nearby shadow casters, tests distant traffic
@@ -385,7 +389,8 @@ To regenerate the six Rocketbox pedestrians use the Microsoft revision linked in
 With Blender 5, gltfpack 1.3 and cwebp on PATH, run
 `blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P tools/build_rocketbox.py -- /path/to/Microsoft-Rocketbox`.
 Append a space-separated subset of names from CAST for a partial rebuild. Keep the licence in
-`public/licenses` with the distribution.
+`public/licenses` with the distribution. Then run `node tools/build_crowd.js`, which writes the light index lists for
+the same bodies to `assets/people/crowd.bin`.
 
 ## Reproducible district and driving checks
 
@@ -399,9 +404,9 @@ shows a comparable conversion from map features to a drivable network.
 After updating the vehicle GLBs run `node tools/build_fleet.js`. The offline build uses
 [meshoptimizer](https://github.com/zeux/meshoptimizer) to simplify each model at three resolutions.
 The renderer keeps the same model ID across distances and uses different thresholds when approaching
-and leaving. Each city pedestrian keeps the same model and clothing at every visible distance.
-The renderer updates distant poses at 24 Hz beyond 32 m and 12 Hz beyond 65 m while continuing to
-move the body every frame. Preloading includes facade textures and a hidden draw of skinned pedestrians.
+and leaving. Each city pedestrian keeps the same model and clothing at every visible distance: near the
+car as a skinned model, further away as a light body with baked walking poses. `js/render/crowd-far.js` draws all
+distant people as one `BatchedMesh`. Preloading includes facade textures and a hidden draw of skinned pedestrians.
 
 To reproduce the streaming check, use the street URL above with `&activity=cycle`, choose Drive and
 hold ArrowUp without steering until the parked-car collision. This deliberately fails the activity.

@@ -2377,7 +2377,7 @@ export function vehInit(scene, patch = null, studio = false, gpu = null) {
         opacity: 0.68,
         depthWrite: false,
       });
-      add('contact', new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), contact, false, 240, false);
+      add('contact', new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), contact, false, 420, false);
     }
     VR.flash = gpu
       ? new THREE.Mesh(geo, gpu.vehicleGlare())
@@ -2444,7 +2444,7 @@ export function vehStyle(v) {
   v._clo = c;
   v._sign = sign;
 }
-export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0) {
+export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, crowd = null) {
   const time = clock + lead;
   if (!VR.tr) {
     vehSyncBox(time, hero);
@@ -2743,7 +2743,12 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0) {
   if (MAP.info?.city) {
     const sidewalk = (v) => one(v, true);
     if (TR.bus && (TR.bus.x - px) ** 2 + (TR.bus.z - pz) ** 2 < 95 ** 2) busPassengers(TR.bus, sidewalk);
-    pavementWalkers(MAP, TR.parkBubble.edges, eye, time, sidewalk);
+    pavementWalkers(MAP, TR.parkBubble.edges, eye, time, sidewalk, {
+      cond: SIM.cond,
+      car: P,
+      range: crowd?.range,
+      most: crowd?.capacity,
+    });
   }
   crowdEnd();
   const update = (attr, n) => {

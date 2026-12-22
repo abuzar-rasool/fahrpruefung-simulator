@@ -14,6 +14,8 @@ import {
 } from './visibility.js';
 import * as THREE from 'three';
 import { loadCrowd, warmCrowd } from './crowd.js';
+import { shopList, stationList, streetPull } from '../core/streetlife.js';
+import { setStreetProps, setStreetPull } from './walkers.js';
 import { CLEAR_DAY, illuminanceToScene, skyOutput } from './light.js';
 import { TAU, mulberry32, smooth01 } from '../core/util.js';
 import { SIM } from '../core/state.js';
@@ -59,6 +61,7 @@ let laneGuide;
 let reverseGuide;
 let native = false;
 let lowEnd = false;
+const CROWD = { low: { near: 11, range: 75, capacity: 70 }, full: { near: 15, range: 130, capacity: 190 } };
 function gpuName(r) {
   if (r?.isWebGPURenderer) return r.adapterName || '';
   try {
@@ -300,7 +303,10 @@ export async function init3D() {
   }
   buildWorld(scene);
   vehInit(scene, envCityPatch, false, renderer.gpuEnv);
-  if (MAP.info?.city) crowdReady = loadCrowd(scene, envCityPatch, false, lowEnd ? 24 : Infinity);
+  if (MAP.info?.city) {
+    const { near, capacity } = CROWD[lowEnd ? 'low' : 'full'];
+    crowdReady = loadCrowd(scene, envCityPatch, { reach: near, capacity, shadow: !lowEnd });
+  }
   carGroup = new THREE.Group();
   scene.add(carGroup);
   cockpit = buildCockpit(carGroup, renderer);
@@ -391,6 +397,9 @@ function cityStream() {
     look: { ...(LOOKS[MAP.style] || LOOKS.vorstadt), walls: null, roofs: null },
     patch: envCityPatch,
     setLamps: envStreamLamps,
+    setProps: setStreetProps,
+    setStorefronts: (storefronts) =>
+      setStreetPull(streetPull(MAP, [...shopList(storefronts), ...stationList(realTown()?.places)])),
   });
   streamAdopt(big);
   if (W3.sigGroup && !W3.sigGroup.userData.instanced) {
@@ -648,7 +657,14 @@ export function render(street = false) {
   const signalReach = MAP.info?.city ? (lowEnd ? 300 : 420) : camera.far + SIGNAL_MARGIN;
   updateSignals(TR.time, camera.getWorldPosition(CAMERA_AT), signalReach);
   const visible = MAP.info?.city && (!attract || street) ? trafficView(camera, street ? null : cockpit.mirrors) : null;
-  vehSync(TR.time, street ? camera.position : P, visible, attract && !street ? attractCar() : null, frameLead());
+  vehSync(
+    TR.time,
+    street ? camera.position : P,
+    visible,
+    attract && !street ? attractCar() : null,
+    frameLead(),
+    CROWD[lowEnd ? 'low' : 'full'],
+  );
   envFrame();
   carGroup.visible = !attract;
   laneGuide(!attract);
