@@ -14,6 +14,7 @@ export const CITIES = [
     lineEn: 'Every street, real buildings',
     pic: 'offenbach',
     fits: true,
+    mockTest: true,
     autobahn: true,
   },
   {
@@ -31,6 +32,7 @@ export const CITIES = [
     lineEn: 'North: roundabouts, 30 zones & feeder roads',
     pic: 'frankfurt',
     fits: false,
+    mockTest: true,
     autobahn: false,
   },
   {
@@ -47,6 +49,7 @@ export const CITIES = [
     lineEn: 'West: Am Römerhof, Bockenheim & main roads',
     pic: 'frankfurt',
     fits: false,
+    mockTest: true,
     autobahn: false,
   },
   {
@@ -63,6 +66,7 @@ export const CITIES = [
     lineEn: 'Centre: skyline, Main riverfront, U-/S-Bahn & tram',
     pic: 'frankfurt',
     fits: false,
+    mockTest: true,
     autobahn: false,
   },
 ];
@@ -71,6 +75,8 @@ export const CITY_BY_ID = Object.fromEntries(CITIES.map((c) => [c.id, c]));
 
 const GROUP_META = {
   offenbach: {
+    shortDe: 'Offenbach',
+    shortEn: 'Offenbach',
     de: 'Offenbach – ganze Stadt',
     en: 'Offenbach – whole city',
     lineDe: 'Alle Straßen, echte Gebäude',
@@ -80,6 +86,8 @@ const GROUP_META = {
     pic: 'offenbach',
   },
   frankfurt: {
+    shortDe: 'Frankfurt',
+    shortEn: 'Frankfurt',
     de: 'Frankfurt am Main',
     en: 'Frankfurt am Main',
     lineDe: 'Probeprüfung (max. 20 Min) & freies Üben',
@@ -94,6 +102,8 @@ export const CITY_GROUPS = [...new Set(CITIES.map((c) => c.city))].map((cityId) 
   const areas = CITIES.filter((c) => c.city === cityId);
   const lead = areas.find((c) => c.defaultArea) || areas[0];
   const meta = GROUP_META[cityId] || {
+    shortDe: lead.de,
+    shortEn: lead.en,
     de: lead.de,
     en: lead.en,
     lineDe: lead.lineDe,

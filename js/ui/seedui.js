@@ -17,6 +17,7 @@ import {
   isRealPlace,
   placeName,
   placePic,
+  placeShort,
 } from './places.js';
 import { saveOpt } from './settings.js';
 
@@ -133,25 +134,20 @@ export function newTownGate(mode, lessonId = '') {
 export function routeMeta() {
   const info = MAP.info.route || {};
   const town = realTown();
-  const place = town ? [town.de, town.en] : placeName(MAP.style || townChoice());
+  const place = town ? placeShort(cityPickForTown(town.id, MAP.city) || town.id) : placeName(MAP.style || townChoice());
   return { place, seed: MAP.seed, km: info.km || '?' };
 }
 
-export function seedReportNote() {
-  const el = $('seedRep');
-  if (el) el.remove();
-}
+export const placeHasExam = (key = townChoice()) => cityPickOf(key)?.mockTest !== false;
 
 export function townRefresh() {
   const c = townChoice();
   const here = realTown();
   const cityPick = here ? cityPickForTown(here.id, MAP.city) : null;
   const shown = c === 'auto' ? cityPick || (here ? here.id : MAP.style) : c;
-  if ($('townThumb')) $('townThumb').src = placePic(shown);
-  const name = c === 'auto' ? placeName('auto') : placeName(shown);
-  if ($('townName'))
-    $('townName').innerHTML =
-      c === 'auto' ? bi(name[0] + ', jede Fahrt neu', name[1] + ', new every drive') : bi(name[0], name[1]);
+  const name = c === 'auto' ? placeName('auto') : placeShort(shown);
+  $('townName').innerHTML = bi(name[0], name[1]);
+  $('bTown').setAttribute('aria-label', tx('Ort ändern, aktuell ' + name[0], 'Change place, currently ' + name[1]));
   const activeGroup = cityGroupForPick(c)?.id || null;
   for (const card of $$('.townCard[data-town]')) card.setAttribute('aria-checked', String(card.dataset.town === c));
   for (const grp of $$('.townCard[data-city-group]')) {
@@ -320,7 +316,6 @@ export function seedUiInit() {
     saveOpt();
   }
   renderPlaceGrid($('townGrid'));
-  $('menuOsm').innerHTML = OSM;
   townRefresh();
   busEmit('townChanged', townChoice());
   const lessonId = seedQ('lesson');

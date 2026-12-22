@@ -5,7 +5,9 @@ import {
   defaultProgress,
   isOnboardingDone,
   lessonForFault,
+  nextAfterDrive,
   progressSummary,
+  recordDistance,
   recordExamOutcome,
   recordLessonAttempt,
   recommendNext,
@@ -114,4 +116,52 @@ test('single-scene 2-minute onboarding walks through gas, steer, blinkers, look 
     lessonClear();
     SIM.state = prevState;
   }
+});
+
+const ALL_DONE = LESSONS.reduce(
+  (p, l) => recordLessonAttempt(p, l.id, { completed: true, serious: 0, minor: 0 }),
+  defaultProgress(),
+);
+
+const AFTER_DRIVE = [
+  ['intro', { kind: 'lesson', lessonId: 'first-drive', clean: true }, 'lesson:pull-out', 'exam'],
+  ['lesson, clean', { kind: 'lesson', lessonId: 'pull-out', clean: true }, 'lesson:zone30', 'exam'],
+  ['lesson, clean, none open', { kind: 'lesson', lessonId: 'rvl', clean: true, progress: ALL_DONE }, 'exam', 'choose'],
+  ['lesson, with faults', { kind: 'lesson', lessonId: 'rvl', clean: false, topFault: 'row' }, 'retry', 'choose'],
+  ['mock test failed, lesson known', { kind: 'exam', verdict: 'fail', topFault: 'sh' }, 'lesson:pull-out', 'exam'],
+  ['mock test borderline, lesson known', { kind: 'exam', verdict: 'border', topFault: 'red' }, 'lesson:lights', 'exam'],
+  ['mock test failed, no lesson', { kind: 'exam', verdict: 'fail', topFault: 'train' }, 'exam', 'same'],
+  ['mock test passed', { kind: 'exam', verdict: 'pass', topFault: 'speed1' }, 'exam', 'same'],
+  ['mock test ended early', { kind: 'exam', verdict: 'fail', incomplete: true, topFault: 'sh' }, 'exam', 'same'],
+  ['free practice, lesson known', { kind: 'free', topFault: 'row' }, 'continue', 'lesson:rvl'],
+  ['free practice, no lesson', { kind: 'free' }, 'continue', 'exam'],
+];
+
+for (const [name, drive, main, second] of AFTER_DRIVE)
+  test(`after a drive the next step fits the result: ${name}`, () => {
+    assert.deepEqual(nextAfterDrive({ progress: defaultProgress(), ...drive }), { main, second });
+  });
+
+test('no drive other than the intro ever leads back to the intro', () => {
+  for (const [name, drive] of AFTER_DRIVE) {
+    const next = nextAfterDrive({ progress: defaultProgress(), ...drive });
+    assert.ok(!Object.values(next).includes('lesson:first-drive'), name);
+  }
+});
+
+test('a place without a mock test is never offered one after practice', () => {
+  for (const drive of [
+    { kind: 'lesson', lessonId: 'first-drive', clean: true },
+    { kind: 'lesson', lessonId: 'rvl', clean: true, progress: ALL_DONE },
+    { kind: 'free' },
+  ]) {
+    const next = nextAfterDrive({ progress: defaultProgress(), ...drive, hasExamRoute: false });
+    assert.ok(!Object.values(next).includes('exam'), JSON.stringify(next));
+    assert.notEqual(next.main, next.second);
+  }
+});
+
+test('any drive of 500 m or more counts as knowing the controls', () => {
+  assert.equal(isOnboardingDone(recordDistance(defaultProgress(), 499)), false);
+  assert.equal(isOnboardingDone(recordDistance(defaultProgress(), 500)), true);
 });
