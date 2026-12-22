@@ -13,6 +13,7 @@ export const TASK_STEPS = {
   around: step('around', ['shL', 'shR'], 'eye', 'Rundum schauen', 'Look all round'),
   reverse: step('reverse', ['gear'], 'gear', 'Rückwärtsgang einlegen', 'Select reverse'),
   reverseManual: step('reverseManual', ['clutch', 'gearDn'], 'gear', 'Rückwärtsgang einlegen', 'Select reverse'),
+  reverseAgain: step('reverseAgain', ['gear'], 'gear', 'Noch einmal drücken', 'Press once more'),
   back: step('back', ['gas'], 'dir-uturn', 'Langsam rückwärts', 'Reverse slowly'),
   backRight: step('backRight', ['right'], 'dir-uturn', 'Voll rechts lenken', 'Full right lock'),
   backLeft: step('backLeft', ['left'], 'dir-uturn', 'Voll links lenken', 'Full left lock'),
@@ -33,9 +34,19 @@ export function ruleStep(text) {
 
 function beforeReverse(s) {
   if (s.v > 0.3) return S.stop;
-  if (s.around) return S.around;
-  if (s.gear !== 'R') return s.manual ? S.reverseManual : S.reverse;
-  return null;
+  return selectReverse(s) || (s.around ? S.around : null);
+}
+
+function selectReverse(s) {
+  if (s.gear === 'R') return null;
+  if (s.manual) return S.reverseManual;
+  return s.gear === 'N' ? S.reverseAgain : S.reverse;
+}
+
+const readyToReverse = (s) => !s.reversing && s.v <= 0.3 && (s.type === 'corner' ? s.passed : s.toCar <= 3);
+
+export function gearStep(s) {
+  return s.type && readyToReverse(s) ? selectReverse(s) : null;
 }
 
 function cornerStep(s) {

@@ -139,6 +139,14 @@ test('every key prompt has at most three words in each language', () => {
   assert.equal(ids.size, 18);
 });
 
+test('the mock test shows the reverse gear key too, although it has no driving hints', () => {
+  const gearStep = { id: 'reverse', keys: ['gear'], icon: 'gear', de: 'Rückwärtsgang einlegen', en: 'Select reverse' };
+  const waiting = { ...rolling, v: 0, gearStep, mirrorDue: true };
+  assert.equal(id({ ...waiting, help: false, hints: false }), 'reverse');
+  assert.equal(id({ ...waiting, coach: 'gas' }), 'reverse');
+  assert.equal(id({ ...waiting, help: false, gearStep: null }), null);
+});
+
 test('the demo offers its pause key and a paused drive shows nothing', () => {
   const p = promptFor({ ...START, demo: true });
   assert.deepEqual([p.id, p.keys], ['demo', ['pause']]);

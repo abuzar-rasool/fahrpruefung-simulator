@@ -15,6 +15,7 @@ function controlPrompt(s) {
   if (s.gearDenied > 0) return key('gearstop', [], 'gear', 'Nur im Stand', 'Only when stopped');
   if (s.manual && s.mg === 0 && s.v < 0.3 && s.t > 2)
     return key('first', ['clutch', 'gearUp'], 'gear', '1. Gang', '1st gear');
+  if (s.gearStep) return s.gearStep;
   if (s.neutralGas) return key('neutral', [], 'gear', 'Gang N gewählt', 'Neutral selected');
   return null;
 }
