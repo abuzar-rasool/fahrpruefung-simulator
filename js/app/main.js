@@ -1,6 +1,7 @@
 import { busEmit, busOn } from '../core/events.js';
 import { MAP, buildPieceMap, cityGraphUrl, defaultToCity, pinTown, setCityGraph } from '../core/map.js';
 import { CITY_BY_ID } from '../data/cities.js';
+import { factsUrl, loadFacts } from '../core/facts.js';
 import { useFitTable } from '../core/kerbs.js';
 import { DT, SIM } from '../core/state.js';
 import { setRng } from '../core/util.js';
@@ -228,9 +229,12 @@ function boot() {
           : fetch(cityGraphUrl(MAP.town).replace(/graph\.json$/, 'fits.json'))
               .then((r) => (r.ok ? r.json() : null))
               .catch(() => null),
-      ]).then(([graph, fits]) => {
+        fetch(factsUrl(cityGraphUrl(MAP.town)))
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null),
+      ]).then(async ([graph, fits, facts]) => {
         useFitTable(fits);
-        setCityGraph(graph);
+        setCityGraph(graph, await loadFacts('', graph, async () => facts));
         if (isDistrictCity && (graph.id !== MAP.town || !buildPieceMap(MAP.seed))) throw new Error('Unusable district');
         cityProgress(1);
         return new Promise((ok) => {

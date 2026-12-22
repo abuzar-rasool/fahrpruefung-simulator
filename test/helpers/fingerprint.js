@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { MAP, setCityGraph } from '../../js/core/map.js';
+import { readFacts } from '../../js/core/facts.js';
 import { SIM } from '../../js/core/state.js';
 import { EX } from '../../js/sim/examiner.js';
 import { AP } from '../../js/sim/autopilot.js';
@@ -24,8 +25,11 @@ export const CITY_GRAPH = path.join(
   'graph.json',
 );
 
+export const CITY_FACTS = path.join(path.dirname(CITY_GRAPH), 'facts.json');
+
 export function useCity(seed, route = 'city') {
-  setCityGraph(JSON.parse(fs.readFileSync(CITY_GRAPH, 'utf8')));
+  const graph = JSON.parse(fs.readFileSync(CITY_GRAPH, 'utf8'));
+  setCityGraph(graph, readFacts(JSON.parse(fs.readFileSync(CITY_FACTS, 'utf8')), graph));
   MAP.town = 'offenbach';
   MAP.city = true;
   MAP.cityOnly = route === 'city';

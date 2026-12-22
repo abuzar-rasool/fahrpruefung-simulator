@@ -1,4 +1,44 @@
 import { gridAddSegment, gridAt, makeGrid } from './grid.js';
+import { stopsNear } from './facts.js';
+import { clamp } from './util.js';
+
+const CARRIES = {
+  crossing: { reach: 3, half: 3, room: 8, slide: 8 },
+  bus: { reach: 12, half: 7, room: 16, slide: 10 },
+};
+export const STOP_POLE = 6.6;
+const APART = 22;
+
+const carriesStops = (e) => e.sw && !e.noAI && !e.dead && !e.lot && !e.narrow && !e.bay && e.rail == null;
+
+function nearestStreet(grid, kind, x, z) {
+  let best = null;
+  for (const i of gridAt(grid, x, z)) {
+    const e = grid.items[i];
+    const q = e.poly.project(x, z);
+    if (best && q.dist >= best.q.dist) continue;
+    if (q.dist <= CARRIES[kind].reach) best = { e, q };
+  }
+  return best;
+}
+
+function siteFor(kind, { e, q }) {
+  const { half, room, slide } = CARRIES[kind];
+  const side = q.d < 0 ? -1 : 1;
+  if (kind === 'bus') {
+    if (Math.abs(q.d) <= 1) return { reason: 'no side' };
+    if (e.oneway && side < 0) return { reason: 'left of a one-way street' };
+    if (e.median?.sd === side) return { reason: 'median' };
+  }
+  const at = kind === 'bus' ? q.s - side * STOP_POLE : q.s;
+  const from = e.trimA + room;
+  const to = e.len - e.trimB - room;
+  if (from > to) return { reason: 'short street' };
+  const s = clamp(at, from, to);
+  if (Math.abs(s - at) > slide) return { reason: 'junction' };
+  if (Math.abs(e.poly.turn(s - half, s + half)) > 0.23) return { reason: 'bend' };
+  return { e, s, side, margin: Math.min(s - from, to - s) };
+}
 
 export function placeMappedStops(edges, points) {
   const grid = makeGrid(40);
@@ -6,45 +46,80 @@ export function placeMappedStops(edges, points) {
     delete e.zebra;
     delete e.zebraNear;
     delete e.bus;
-    if (!e.sw || e.noAI || e.dead || e.lot || e.narrow || e.bay || e.rail != null) continue;
+    if (!carriesStops(e)) continue;
     for (let i = 1; i < e.poly.p.length; i++) gridAddSegment(grid, e, e.poly.p[i - 1], e.poly.p[i], 12);
   }
-  const buses = [];
-  const crossings = [];
+  const sites = { crossing: [], bus: [] };
+  const placed = { crossing: 0, bus: 0 };
+  const dropped = { crossing: {}, bus: {} };
+  const drop = (kind, reason) => (dropped[kind][reason] = (dropped[kind][reason] || 0) + 1);
   for (const [kind, x, z] of points) {
-    let best;
-    for (const i of gridAt(grid, x, z)) {
-      const e = grid.items[i];
-      const q = e.poly.project(x, z);
-      if (best && q.dist >= best.q.dist) continue;
-      if (q.dist > (kind === 'crossing' ? 3 : Math.min(12, e.hw + 4))) continue;
-      best = { e, q };
-    }
-    if (!best) continue;
-    const { e, q } = best;
-    const margin = Math.min(q.s - e.trimA, e.len - e.trimB - q.s);
-    const reach = kind === 'crossing' ? 3 : 7;
-    if (Math.abs(e.poly.turn(q.s - reach, q.s + reach)) > 0.23) continue;
-    if (kind === 'crossing' && margin >= 8) crossings.push({ e, s: q.s, margin });
-    if (kind === 'bus' && margin >= 23 && q.d > 1 && e.median?.sd !== 1 && !e.bike) buses.push({ e, s: q.s, margin });
+    const near = nearestStreet(grid, kind, x, z);
+    const site = near ? siteFor(kind, near) : { reason: 'no street' };
+    if (site.reason) drop(kind, site.reason);
+    else sites[kind].push(site);
   }
   const bySpace = (a, b) => b.margin - a.margin;
-  for (const { e, s } of crossings.sort(bySpace)) e.zebra ??= s;
-  const stop = buses.sort(bySpace).find(({ e }) => e.zebra == null);
-  if (stop) stop.e.bus = { s: stop.s, side: 1 };
+  for (const { e, s } of sites.crossing.sort(bySpace)) {
+    if (e.zebra != null) drop('crossing', 'same street section');
+    else {
+      e.zebra = s;
+      placed.crossing++;
+    }
+  }
+  for (const { e, s, side } of sites.bus.sort(bySpace)) {
+    if (e.bus) drop('bus', 'same street section');
+    else if (e.zebra != null && Math.abs(e.zebra - s) < APART) drop('bus', 'zebra');
+    else {
+      e.bus = { s, side };
+      placed.bus++;
+    }
+  }
+  return { placed, dropped };
+}
+
+const STOP_REACH = 45;
+const BIKE_SPOT = { least: 3, share: 0.3, full: 8 };
+
+function nameStop(e, facts) {
+  const { s, side } = e.bus;
+  const p = e.poly.at(s + side * STOP_POLE);
+  const d = side * (e.hw + 2);
+  const hits = stopsNear(facts, p.x - p.dz * d, p.z + p.dx * d, STOP_REACH).filter((stop) => !stop.tram);
+  const here = hits.find((stop) => stop.edge === e.id && e.poly.project(stop.x, stop.z).d * side > 0);
+  const { name, lines, perHour } = here || hits[0] || {};
+  if (name) Object.assign(e.bus, { name, lines, perHour });
+}
+
+const roomForRiders = (e) => e.blane || e.bike || e.kind === 'zone' || e.kind === 'town';
+
+export function applyStreetFacts(edges, facts) {
+  const spots = new Map();
+  for (const { kind, nodes, count, bike } of facts.hazards) {
+    if (kind !== 'accidents' || bike < BIKE_SPOT.least || bike < count * BIKE_SPOT.share) continue;
+    for (const id of nodes) spots.set(id, Math.max(spots.get(id) || 0, Math.min(1, bike / BIKE_SPOT.full)));
+  }
+  for (const e of edges) {
+    const { perDay } = facts.traffic.get(e.id) || {};
+    if (perDay) e.perDay = perDay;
+    if (e.bus) nameStop(e, facts);
+    const riders = Math.max(e.fstr ? 1 : 0, roomForRiders(e) ? Math.max(spots.get(e.a) || 0, spots.get(e.b) || 0) : 0);
+    if (riders && !e.oneway) e.riders = riders;
+  }
 }
 
 export function activitySites(edges) {
   const sites = [];
   for (const e of edges) {
     if (e.dead || e.noAI || e.lot || e.narrow || e.levels?.length || e.vb || !e.sw || e.private || e.cut) continue;
+    const busLane = e.bus ? (e.bus.side < 0 ? 1 : 0) : -1;
     for (const [idx, lane] of e.lane.entries()) {
       if (!lane || lane.len < 53) continue;
       const end = idx ? e.na : e.nb;
       const tag =
         e.zebra != null
           ? 'crossing'
-          : e.bus && !idx
+          : busLane === idx
             ? 'bus'
             : e.blane?.[idx]
               ? 'cycle'

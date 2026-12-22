@@ -1,5 +1,5 @@
 import { applyPaintLayout } from './road-paint.js';
-import { placeMappedStops } from './activities.js';
+import { applyStreetFacts, placeMappedStops } from './activities.js';
 import { Poly, TAU, bezC, bezQ, clamp, hyp, lineX, mulberry32, wrapPi } from './util.js';
 import { SIM } from './state.js';
 import { TOWNS } from '../data/towns.js';
@@ -8,7 +8,7 @@ import { cornerFits, planKerbs } from './kerbs.js';
 import { COUNTRY_AUTOBAHN, CW, noCarriageway, useCarriageway } from './carriageway.js';
 import { realAutobahn } from './autobahn.js';
 import { levelAt, levelProfiles } from './levels.js';
-import { gridAddBox, gridAt, gridBox, gridNear, makeGrid, mapGrids } from './grid.js';
+import { gridAdd, gridAddBox, gridAt, gridBox, gridNear, makeGrid, mapGrids } from './grid.js';
 
 export const TOWN_STYLES = {
   klein: { de: 'Kleinstadt', en: 'Small town', parked: 1 },
@@ -64,14 +64,16 @@ export const CITY = {
   examMax: 60,
   examLonger: 65,
   graphs: {},
+  facts: {},
 };
 export const cityGraphUrl = (id) =>
   import.meta.env?.DEV &&
   (MAP.district === id || (id === 'offenbach' && new URLSearchParams(location.search).get('generated') === '1'))
     ? `dev/generated/${id}/graph.json`
     : `towns/${id}/v${CITY_BY_ID[id]?.version || 1}/graph.json`;
-export function setCityGraph(T) {
+export function setCityGraph(T, facts = null) {
   CITY.graphs[T.id] = T;
+  CITY.facts[T.id] = facts;
 }
 export const RB = { island: 6, rc: 9.5, outer: 13, trim: 17, delta: 0.5 };
 const RBM = { island: 3.0, rc: 6.7, outer: 9.8, trim: 13.5, delta: 0.55, mini: true };
@@ -848,14 +850,17 @@ function realLayout(T, seed, h) {
   }
   if (city) pairLights(M);
   markPriority(inc, city);
-  const plan = city && !T.streetPoints ? cityPlan(M, inc, startP, seed, h.attempt) : null;
+  const plan = city ? cityPlan(M, inc, startP, seed, h.attempt) : null;
   if (plan) pickP = plan.area;
   if (city && T.msigns) realSigns(T.msigns, inc);
 
   const twoWay = (e) => !e.oneway && !e.vb && !e.dead;
   const through = (e) => inc(e.a).length > 1 && inc(e.b).length > 1;
+  const mapped = mappedStreets(M.edgeList, T.streetPoints || []);
   const plainZ = () =>
-    M.edgeList.filter((e) => e.kind === 'zone' && twoWay(e) && !e.res && /^q/.test(e.id) && inRegion(e));
+    M.edgeList.filter(
+      (e) => e.kind === 'zone' && twoWay(e) && !e.res && !mapped.has(e) && /^q/.test(e.id) && inRegion(e),
+    );
   if (plan && plainZ().filter((e) => shapeLen(e) > 100 && straightAround(e, shapeLen(e) / 2, 20)).length < 6) {
     plan.area = { name: 'Rowentastraße', x: startP.x, z: startP.z };
     pickP = startP;
@@ -893,17 +898,15 @@ function realLayout(T, seed, h) {
     (e) => /^q/.test(e.id) && e.oneway && e.kind === 'zone' && !e.dead && (!city || (shapeLen(e) > 60 && inRegion(e))),
   );
 
-  const schools = city ? T.schools.filter(([x, z]) => hyp(x - pickP.x, z - pickP.z) < CITY.picks) : T.schools;
-  const school = schools.length ? schools[Math.floor(R() * schools.length)] : null;
+  const school = !city && T.schools.length ? T.schools[Math.floor(R() * T.schools.length)] : null;
   const schoolE = school
     ? M.edgeList
-        .filter((e) => /^q/.test(e.id) && e.kind !== 'main' && twoWay(e) && !e.res && shapeLen(e) > 96 && inRegion(e))
+        .filter((e) => /^q/.test(e.id) && e.kind !== 'main' && twoWay(e) && !e.res && shapeLen(e) > 96)
         .map((e) => [nearestOnShape(e, { x: school[0], z: school[1] }).dist, e])
         .sort((a, b) => a[0] - b[0])
         .map((q) => q[1])[0]
     : null;
-  if (schoolE && !city) Object.assign(schoolE, { school: true, limit: 30 });
-  if (schoolE) schoolE.zebra = Math.round(mid(schoolE) + 6);
+  if (schoolE) Object.assign(schoolE, { school: true, limit: 30, zebra: Math.round(mid(schoolE) + 6) });
 
   const plain = shuf(plainZ().filter((e) => !e.school && shapeLen(e) > 96));
   const take = () => plain.pop();
@@ -914,7 +917,8 @@ function realLayout(T, seed, h) {
     if (e) e.narrow = { s0: mid(e) - 3, s1: mid(e) + 3, side: ch(0.5) ? 1 : -1, van: true };
     const towns = shuf(
       M.edgeList.filter(
-        (e) => e.kind === 'town' && twoWay(e) && !e.res && !e.school && shapeLen(e) > 110 && inRegion(e),
+        (e) =>
+          e.kind === 'town' && twoWay(e) && !e.res && !e.school && !mapped.has(e) && shapeLen(e) > 110 && inRegion(e),
       ),
     );
     const nSites = 1 + Math.floor(R() * 3);
@@ -925,33 +929,7 @@ function realLayout(T, seed, h) {
       if (!city && e.kind === 'town') Object.assign(e, { limit: 30, temp: true });
     }
   }
-  const lights = Object.values(M.nodes).filter((n) => n.type === 'light');
-  const mains = shuf(
-    M.edgeList.filter(
-      (e) => e.kind === 'main' && twoWay(e) && !e.school && !e.narrow && shapeLen(e) > 110 && inRegion(e),
-    ),
-  );
-  if (mains[0]) mains[0].zebra = Math.round(mid(mains[0]) + 4);
-  if (mains[1]) mains[1].bus = { s: Math.round(mid(mains[1])), side: 1 };
-  for (const e of shuf(
-    M.edgeList.filter(
-      (e) =>
-        e.kind === 'town' &&
-        twoWay(e) &&
-        !e.school &&
-        !e.narrow &&
-        !e.res &&
-        e.zebra == null &&
-        shapeLen(e) > 95 &&
-        inRegion(e),
-    ),
-  )) {
-    const ends = ['a', 'b'].filter((k) => !lights.includes(M.nodes[e[k]]) && inc(e[k]).length >= 3);
-    if (ends.length) {
-      e.zebraNear = ends[Math.floor(R() * ends.length)];
-      break;
-    }
-  }
+  const mains = city ? [] : inventStops();
   {
     const sides = [];
     for (const n of Object.values(M.nodes)) {
@@ -1045,6 +1023,39 @@ function realLayout(T, seed, h) {
   M.info = { mir: 1, cols: [], rows: [], rt: [], town: T.id, attribution: T.attribution };
   if (city) Object.assign(M.info, { city: true, big: true });
   return true;
+
+  function inventStops() {
+    const lights = Object.values(M.nodes).filter((n) => n.type === 'light');
+    const list = shuf(
+      M.edgeList.filter((e) => e.kind === 'main' && twoWay(e) && !e.school && !e.narrow && shapeLen(e) > 110),
+    );
+    if (list[0]) list[0].zebra = Math.round(mid(list[0]) + 4);
+    if (list[1]) list[1].bus = { s: Math.round(mid(list[1])), side: 1 };
+    const towns = M.edgeList.filter(
+      (e) => e.kind === 'town' && twoWay(e) && !e.school && !e.narrow && !e.res && e.zebra == null && shapeLen(e) > 95,
+    );
+    for (const e of shuf(towns)) {
+      const ends = ['a', 'b'].filter((k) => !lights.includes(M.nodes[e[k]]) && inc(e[k]).length >= 3);
+      if (!ends.length) continue;
+      e.zebraNear = ends[Math.floor(R() * ends.length)];
+      break;
+    }
+    return list;
+  }
+}
+function mappedStreets(edges, points) {
+  const grid = makeGrid();
+  for (const [kind, x, z] of points) gridAdd(grid, { x, z, reach: kind === 'crossing' ? 3 : 12 }, x, z);
+  const found = new Set();
+  for (const e of edges) {
+    const poly = shapePoly(e);
+    const middle = poly.at(poly.len / 2);
+    for (const i of gridNear(grid, middle.x, middle.z, poly.len / 2 + 12)) {
+      const p = grid.items[i];
+      if (poly.project(p.x, p.z).dist < p.reach) found.add(e);
+    }
+  }
+  return found;
 }
 function addCountry(N, E, Xb, k30) {
   N('PW', -640, -560);
@@ -1578,7 +1589,11 @@ function buildGraph() {
     }
   }
   if (M.info.city) fitShortTrims(M);
-  if (M.info.city && realTown()?.streetPoints) placeMappedStops(M.edgeList, realTown().streetPoints);
+  if (M.info.city) {
+    M.info.stops = placeMappedStops(M.edgeList, realTown()?.streetPoints || []);
+    const facts = CITY.facts[M.info.town];
+    if (facts) applyStreetFacts(M.edgeList, facts);
+  }
   for (const e of M.edgeList)
     if (e.zebraNear) e.zebra = Math.round(e.zebraNear === 'a' ? e.trimA + 11 : e.len - e.trimB - 11);
   for (const e of M.edgeList) {
