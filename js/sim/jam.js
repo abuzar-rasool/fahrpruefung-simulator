@@ -2,8 +2,8 @@ import { hyp, mulberry32, wrapPi } from '../core/util.js';
 import { MAP, realTown, sigState } from '../core/map.js';
 import { TR, endNode, exitFull, mkVeh, placeOnLane } from './traffic.js';
 
-export const JAM_RATE = 0.5;
-export const JAM_FREE_CHANCE = 0.1;
+const JAM_RATE = 0.5;
+const JAM_FREE_CHANCE = 0.1;
 export const JAM_HOLD = 150;
 const JAM_TYPES = ['light', 'prio', 'rvl'];
 const KINDS = ['town', 'main', 'zone'];
@@ -107,7 +107,7 @@ export function jamSteps(plan, from = 2) {
   return out;
 }
 
-export function pickJamStep(plan, rng, from = 2) {
+function pickJamStep(plan, rng, from = 2) {
   const fit = jamSteps(plan, from);
   if (!fit.length) return null;
   let r = rng() * fit.reduce((sum, f) => sum + f.w, 0);
@@ -209,7 +209,7 @@ function stageFree(P, plan) {
   return on;
 }
 
-export const seenTooLate = (d, v) => d < SEEN_MARGIN + v + (v * v) / (2 * SEEN_DECEL);
+const seenTooLate = (d, v) => d < SEEN_MARGIN + v + (v * v) / (2 * SEEN_DECEL);
 
 function noteFirstSight(J, P) {
   if (J.seen || !inView(P, J.conn)) return;

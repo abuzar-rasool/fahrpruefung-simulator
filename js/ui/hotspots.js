@@ -29,7 +29,7 @@ export function patternOf({ pattern, clear, count, typeCount, typeBike, typeFoot
   return pattern === 'following' || pattern === 'pedestrian' ? pattern : null;
 }
 
-export function hintsByNode(hazards, junctions, nodes) {
+function hintsByNode(hazards, junctions, nodes) {
   const hints = new Map();
   for (const hazard of hazards) {
     if (hazard.kind !== 'accidents' || !hazard.nodes.length) continue;

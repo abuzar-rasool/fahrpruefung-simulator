@@ -42,7 +42,7 @@ const SCENE_TABLE = [
 ];
 const LISTS = ['nodes', 'lines'];
 const PATTERNS = [null, 'driving', 'turning', 'crossing', 'pedestrian', 'parked', 'following', 'other'];
-export const TRAFFIC_STEPS = [2500, 7500, 15000, 30000];
+const TRAFFIC_STEPS = [2500, 7500, 15000, 30000];
 
 const edgeId = (i) => (i < 0 ? null : 'q' + i);
 const empty = (problem) => ({

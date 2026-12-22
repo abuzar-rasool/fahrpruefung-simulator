@@ -2,12 +2,12 @@ import { SIM } from '../core/state.js';
 import { HT } from '../input/headtrack.js';
 import { $, tx } from './dom.js';
 
-export const CAM_CORNERS = ['br', 'bl', 'tl', 'tr'];
+const CAM_CORNERS = ['br', 'bl', 'tl', 'tr'];
 const VIEW = { drawn: -1, accent: '' };
 
 export const camCorner = () => (CAM_CORNERS.includes(SIM.opt.camCorner) ? SIM.opt.camCorner : 'br');
 
-export function camNextCorner(corner) {
+function camNextCorner(corner) {
   const at = CAM_CORNERS.indexOf(corner);
   return CAM_CORNERS[(at + 1) % CAM_CORNERS.length];
 }

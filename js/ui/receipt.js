@@ -53,7 +53,7 @@ export function receiptText(faults, { state, seed, place, when, address = '' }, 
 
 const receiptHeight = (text) => PAD * 2 + LINE * (text.items.length + (text.stamp ? 9 : 7.6)) + TOOTH;
 
-export function drawReceipt(canvas, text) {
+function drawReceipt(canvas, text) {
   const height = receiptHeight(text);
   canvas.width = WIDTH;
   canvas.height = height;

@@ -348,7 +348,7 @@ export function exLook(kind) {
     }
   }
 }
-export function odoAt(t) {
+function odoAt(t) {
   const O = EX.odo || [];
   if (!O.length || t >= EX.t) return EX.dist;
   for (let i = O.length - 1; i >= 0; i--) if (O[i][0] <= t) return O[i][1];
@@ -516,7 +516,7 @@ const otherStraights = (n, inE, c) =>
   (n.connMap[inE.id] || []).filter(
     (q) => q !== c && q.out !== c?.out && !q.bike && !q.closed && !q.far && q.turn === 'straight',
   );
-export function forkSide(n, inE, c) {
+function forkSide(n, inE, c) {
   if (!MAP.info.city || n.type === 'pass' || c?.turn !== 'straight' || ringPart(c)) return 0;
   const others = otherStraights(n, inE, c);
   if (!others.length) return 0;
@@ -535,7 +535,7 @@ export const keepSide = (side) => [
   'At the next fork, keep ' + sideEn(side) + '.',
   side < 0 ? '↰' : '↱',
 ];
-export function forkDirection(n, inE, c) {
+function forkDirection(n, inE, c) {
   const side = forkSide(n, inE, c);
   return side ? keepSide(side) : null;
 }
@@ -1595,7 +1595,7 @@ export function signalWait(e, idx, s, toMouth, turn) {
   );
 }
 const nearBy = (w, P, r) => hyp(w.x - P.x, w.z - P.z) < r;
-export function turnPrep(dt) {
+function turnPrep(dt) {
   const P = EX.P;
   const n = P.apNode;
   const e = P.e;
@@ -1738,8 +1738,8 @@ export function speedCheck(dt, abz) {
     );
   slowCheck(dt, lim, k, abz);
 }
-export const SLOW = { window: 25, limit: 15, hintAt: 8, share: 0.55, junction: 35, afterExit: 5, afterStop: 8 };
-export function slowWindow() {
+const SLOW = { window: 25, limit: 15, hintAt: 8, share: 0.55, junction: 35, afterExit: 5, afterStop: 8 };
+function slowWindow() {
   return { b: new Array(SLOW.window).fill(0), i: 0, f: 0, sum: 0 };
 }
 function slowAdd(W, dt, slow) {
@@ -1764,7 +1764,7 @@ function slowPaused(P, abz) {
     (!!EX.lastExit && EX.t - EX.lastExit.t < SLOW.afterExit)
   );
 }
-export function slowExcuse() {
+function slowExcuse() {
   const P = EX.P;
   const e = P.e;
   const env = SIM.env || EX.wx || {};
@@ -2280,7 +2280,7 @@ function specialChecks(dt) {
   } else EX.prevRs = null;
 }
 export const BIKE_GAP = { town: 1.5, rural: 2, lane: 0.7 };
-export const outOfTown = (e) => !!e && e.kind === 'land';
+const outOfTown = (e) => !!e && e.kind === 'land';
 const onCycleLane = (w) => !w.carLane || (w.cycleLo != null && w.lo - w.cycleLo < 0.3);
 export const bikeGapNeed = (e, w) => (onCycleLane(w) ? BIKE_GAP.lane : outOfTown(e) ? BIKE_GAP.rural : BIKE_GAP.town);
 function bikePass(P, w, dy) {
@@ -2315,7 +2315,7 @@ function cyclistAhead(P, reach) {
   }
   return null;
 }
-export const BIKE_LOOK = { into: 0.5, hold: 0.4, out: 0.7, ahead: 25, junction: 25, settle: 3, calm: 1.5 };
+const BIKE_LOOK = { into: 0.5, hold: 0.4, out: 0.7, ahead: 25, junction: 25, settle: 3, calm: 1.5 };
 function bikeLookFault(side, from, de, en) {
   const mir = mirrorOk(side, from);
   const sh = shJudge(side, from, EX.t + LOOK_WIN.shAfter);
@@ -2416,7 +2416,7 @@ function bikeHint(P) {
       'Cyclist: mirror, left shoulder check, at least 1.5 m clearance in town – or stay behind',
     );
 }
-export const PRIO_YIELD = { v: 0.8, wait: 3, near: 0, far: 18, arm: 2, hint: 1.5, cars: 30, ahead: 25, restart: 5 };
+const PRIO_YIELD = { v: 0.8, wait: 3, near: 0, far: 18, arm: 2, hint: 1.5, cars: 30, ahead: 25, restart: 5 };
 export function prioWaitReason(n) {
   const P = EX.P;
   const r = junctionWaitReason(n);
@@ -2533,7 +2533,7 @@ function standingStillAt(n) {
   return ids;
 }
 const stopsBeforeLine = (P) => P.acc < 0 && (P.v * P.v) / (-2 * P.acc) < P.apDist;
-export const stoodLately = (W) => TR.time - Math.max(W.waitedAt ?? -99, W.stillAt ?? -99) < 6;
+const stoodLately = (W) => TR.time - Math.max(W.waitedAt ?? -99, W.stillAt ?? -99) < 6;
 export function rowCheck() {
   const P = EX.P;
   const n = P.jx ? P.jx.node : P.apNode && P.apDist < 2 ? P.apNode : null;
@@ -2799,8 +2799,8 @@ function laneZone(d) {
   if (CW.laneE.length === 2) return d > CW.dLaneSep ? 0 : 1;
   return clamp(Math.round((CW.laneE[0] - d) / CW.lw), 0, CW.laneE.length - 1);
 }
-export const entryRampId = () => MAP.role.abEntryRamp || 'r1';
-export function abStepOf() {
+const entryRampId = () => MAP.role.abEntryRamp || 'r1';
+function abStepOf() {
   const r = MAP.role;
   return r.abEntry ? { node: r.abEntry, out: r.exitRamp, ab: true } : { node: 'RE1', out: 'r2', ab: true };
 }

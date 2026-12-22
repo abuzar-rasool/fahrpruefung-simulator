@@ -42,7 +42,7 @@ function upload(attribute, n) {
   attribute.needsUpdate = true;
 }
 
-export function selectInstances(source, frustum, eye, reach = 1) {
+function selectInstances(source, frustum, eye, reach = 1) {
   const { mesh, bounds, matrices, colors } = source;
   const range = source.range < FULL_RANGE ? source.range * reach : source.range;
   const matrix = mesh.instanceMatrix.array;

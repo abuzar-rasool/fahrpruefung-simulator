@@ -45,7 +45,7 @@ export function polygonSet(polys) {
     });
 }
 
-export function insidePolygon(x, z, poly) {
+function insidePolygon(x, z, poly) {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     const [ax, az] = poly[i];
@@ -61,7 +61,7 @@ export function partBoxes(parts) {
   return (parts || []).map(([, [x, z, hl, hw, ang]]) => box(x, z, Math.cos(ang), Math.sin(ang), hl, hw));
 }
 
-export function boxesOverlap(a, b, margin = 0) {
+function boxesOverlap(a, b, margin = 0) {
   const reach = (q, lx, lz) => q.ha * Math.abs(q.ux * lx + q.uz * lz) + q.hb * Math.abs(-q.uz * lx + q.ux * lz);
   return [
     [a.ux, a.uz],
@@ -173,7 +173,7 @@ export function parkLots(M, real) {
   }
 }
 
-export function lotBox(lot) {
+function lotBox(lot) {
   return box(lot.x, lot.z, lot.ax, lot.az, lot.hl, lot.hd);
 }
 

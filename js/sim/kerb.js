@@ -3,7 +3,7 @@ import { wrapPi } from '../core/util.js';
 import { CAR } from './player.js';
 
 export const TYRE = { side: 0.8, touch: 0.05, over: 0.5 };
-export const KERB_PUSH = { high: 2.4, lowered: 0.3 };
+const KERB_PUSH = { high: 2.4, lowered: 0.3 };
 const WHEELS = [
   [CAR.L - CAR.cRear, 1],
   [CAR.L - CAR.cRear, -1],
@@ -167,7 +167,7 @@ export function driveEntry(P, r, held) {
   return Math.max(roadAngle(w, P.h), roadAngle(w, steer)) >= DRIVE_ENTRY ? w.k : held;
 }
 
-export function travelDir(P) {
+function travelDir(P) {
   if (Math.abs(P.sv) > 0.01) return Math.sign(P.sv);
   if (P.gear === 'R' || P.mg === -1) return -1;
   return P.gear === 'N' ? 0 : 1;

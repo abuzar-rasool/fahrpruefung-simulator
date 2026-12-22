@@ -68,7 +68,7 @@ function openSub(id) {
   $(subFrom).hidden = true;
   busEmit('screenOpened', id);
 }
-export function closeSub() {
+function closeSub() {
   if (!subOpen()) return;
   if (!$('freeSpot').hidden) {
     closeFreePicker();
@@ -144,7 +144,7 @@ function bindKeys() {
   );
 }
 
-export function applyLangText() {
+function applyLangText() {
   const en = isEn();
   for (const el of $$('[data-de]')) el.textContent = en ? el.dataset.en : el.dataset.de;
   for (const el of $$('[title*=" · "], [data-bi-title]')) {
@@ -158,7 +158,7 @@ export function applyLangText() {
   root().lang = en ? 'en' : 'de';
   for (const b of $$('[data-lang-pick]')) b.setAttribute('aria-pressed', String(b.dataset.langPick === root().lang));
 }
-export function setLang(v) {
+function setLang(v) {
   if (v !== 'de' && v !== 'en') return;
   SIM.opt.lang = v;
   document.body.className = 'lang-' + v;

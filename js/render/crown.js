@@ -1,6 +1,6 @@
 const FOOT = 0.32;
 
-export function eggShare(height) {
+function eggShare(height) {
   const h = Math.min(1, Math.max(0, height));
   const column = 0.55 + 0.45 * Math.sin(Math.PI * h);
   const egg = 0.3 + 0.95 * Math.sin(Math.PI * h ** 0.68) ** 0.8;

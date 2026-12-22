@@ -4,7 +4,7 @@ export const LOOK = { saturation: 1.12, contrast: 0.04, lampFrom: 0.8, lampTo: 0
 
 export const LAMP_LIMIT = 0.65;
 
-export const LAMP_GLSL = `vec3 CustomToneMapping( vec3 color ) {
+const LAMP_GLSL = `vec3 CustomToneMapping( vec3 color ) {
 	vec3 toned = AgXToneMapping( color );
 	float grey = dot( toned, vec3( 0.2126, 0.7152, 0.0722 ) );
 	toned = max( mix( vec3( grey ), toned, ${LOOK.saturation.toFixed(2)} ), 0.0 );

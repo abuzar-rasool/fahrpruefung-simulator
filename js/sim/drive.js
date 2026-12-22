@@ -33,7 +33,7 @@ import { closeScene, openScene, sceneJudge, sceneTraffic } from './junction-scen
 
 export const OFF_ROAD_SECONDS = 3;
 export const STUCK_SECONDS = 5;
-export const RESET = { offT: 0, stuckT: 0 };
+const RESET = { offT: 0, stuckT: 0 };
 
 function resetWatch() {
   RESET.offT = 0;
@@ -316,7 +316,7 @@ export function recoverCar() {
   sayDriveOn(SIM.mode === 'exam' ? '' : '›');
 }
 
-export function resetCar(reason) {
+function resetCar(reason) {
   const before = { speedKmh: Math.round(P.v * 3.6), seconds: Math.max(RESET.offT, RESET.stuckT) };
   putBackOnRoad();
   sayDriveOn('↺');

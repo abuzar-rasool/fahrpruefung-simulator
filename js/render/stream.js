@@ -1250,7 +1250,7 @@ export function streamStats() {
   };
 }
 
-export function streamDispose() {
+function streamDispose() {
   for (const w of STREAM.workers) w.terminate();
   STREAM.workers = [];
   STREAM.busy = [];

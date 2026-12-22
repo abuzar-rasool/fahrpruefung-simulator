@@ -92,7 +92,7 @@ export const hurriedAfterTurn = (need) =>
 const SIDE = { '-1': ['links', 'left'], 1: ['rechts', 'right'] };
 const ARROW = { '-1': '⇖', 1: '⇗' };
 
-export function laneWords({ side, outer }, soon = '') {
+function laneWords({ side, outer }, soon = '') {
   const [de, en] = SIDE[side];
   const gleich = soon ? 'gleich ' : '';
   if (outer) return ['ordnen Sie sich ' + gleich + de + ' ein', 'move into the ' + en + ' lane' + soon];

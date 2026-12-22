@@ -8,9 +8,9 @@ import { commercialFronts, realFronts } from './fronts.js';
 import { siteModel } from './site.js';
 import { partBoxes } from './placement.js';
 
-export const DOOR_COLOURS = [0x5a3d2b, 0x2f4a3a, 0x7a2a22, 0x2d3b55, 0xe9e6df];
-export const BIN_COLOURS = [0x3a3d40, 0x3a3d40, 0x2c5fa8, 0x6b4a2e, 0xe8c516];
-export const BALCONY_COLOURS = [0xe9e5dc, 0xc9d6dc, 0xd7c3a0, 0xb8c7b0, 0xf0f0ec, 0xc96f4a, 0x8aa1b5];
+const DOOR_COLOURS = [0x5a3d2b, 0x2f4a3a, 0x7a2a22, 0x2d3b55, 0xe9e6df];
+const BIN_COLOURS = [0x3a3d40, 0x3a3d40, 0x2c5fa8, 0x6b4a2e, 0xe8c516];
+const BALCONY_COLOURS = [0xe9e5dc, 0xc9d6dc, 0xd7c3a0, 0xb8c7b0, 0xf0f0ec, 0xc96f4a, 0x8aa1b5];
 export const PROP_FIELDS = 8;
 export const TREE_FIELDS = 9;
 

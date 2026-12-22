@@ -350,7 +350,7 @@ const ENV_GLSL = {
       '}',
     ].join('\n'),
 };
-export function envPatch(m, kind) {
+function envPatch(m, kind) {
   if (m.userData.envP) return;
   m.userData.envP = kind;
   if (renderer.gpuSurfaces) {

@@ -2,7 +2,7 @@ import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from 'three';
 
 import { mulberry32 } from '../core/util.js';
 
-export function drawCell(g, image, i, x, y, size) {
+function drawCell(g, image, i, x, y, size) {
   const w = image.width / 2;
   const h = image.height / 2;
   g.drawImage(image, (i % 2) * w + 3, Math.floor(i / 2) * h + 3, w - 6, h - 6, x, y, size, size);

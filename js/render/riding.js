@@ -10,7 +10,7 @@ import {
 } from 'three';
 import { cycleModels } from './furniture.js';
 
-export const PEDAL_FRAMES = 16;
+const PEDAL_FRAMES = 16;
 export const CRANK = { x: -0.05, y: 0.3, r: 0.17, side: 0.12 };
 const HIP = new Vector3(0, 1.04, -0.23);
 const GRIP = { x: 0.25, y: 1.09, z: 0.33 };
@@ -37,7 +37,7 @@ function aim(bone, tip, goal) {
   turnBy(bone, new Quaternion().setFromUnitVectors(now, goal.clone().sub(from).normalize()));
 }
 
-export function bendPoint(root, goal, upper, lower, pole) {
+function bendPoint(root, goal, upper, lower, pole) {
   const line = goal.clone().sub(root);
   const reach = Math.min(line.length(), (upper + lower) * 0.998);
   line.normalize();
@@ -60,7 +60,7 @@ export function pedalAt(turn, side) {
   return new Vector3(side * CRANK.side, CRANK.y - Math.sin(angle) * CRANK.r, CRANK.x + Math.cos(angle) * CRANK.r);
 }
 
-export function ridePose(body, bones, turn) {
+function ridePose(body, bones, turn) {
   for (const [name, angle] of Object.entries(LEAN))
     turnBy(bones[name], new Quaternion().setFromAxisAngle(ACROSS, angle));
   const hips = at(bones.Bip01_L_Thigh).add(at(bones.Bip01_R_Thigh)).multiplyScalar(0.5);

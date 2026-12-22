@@ -11,7 +11,7 @@ export const JUDGE_RULE = [
   'Passed: no serious fault and at most 6 minor. Borderline: 1 serious and at most 3 minor. Otherwise not passed. This is Glowlane’s rule. In the real test the examiner decides.',
 ];
 
-export const AREAS = {
+const AREAS = {
   VB: ['Beobachtung', 'Observation'],
   FP: ['Position auf der Straße', 'Position on the road'],
   GA: ['Geschwindigkeit', 'Speed'],

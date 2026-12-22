@@ -71,11 +71,11 @@ export function keyLabel(code) {
   return code.replace(/^Key|^Digit/, '');
 }
 const ownKeys = (id) => INPUT.map[id].filter((c) => !/^(Pad|Touch):/.test(c));
-export const actionKeys = (id) => [...new Set((INPUT.map[id] ? ownKeys(id) : []).map(keyLabel))];
+const actionKeys = (id) => [...new Set((INPUT.map[id] ? ownKeys(id) : []).map(keyLabel))];
 
 const kbd = (label) => '<kbd>' + escHtml(label) + '</kbd>';
 const firstKeys = (ids) => ids.map((id) => actionKeys(id)[0]).filter(Boolean);
-export function keyLegendHtml() {
+function keyLegendHtml() {
   const manual = SIM.opt.trans === 'manual';
   const rows = [
     [firstKeys(['gas', 'left', 'brake', 'right']), 'Fahren und lenken', 'Drive and steer'],

@@ -23,6 +23,10 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Test centres by their name.** Offenbach is now listed as *TÜV Offenbach*, like *TÜV Kalbach* and *TÜV Rebstock* in Frankfurt.
 - **Directions at the right moment.** The examiner now announces a turn about eight seconds before the junction, however fast you drive: later in a 30 zone, earlier on a country road, and not at all while you still stand far back in a queue. Before, the call came at least 120 metres ahead, often twice as early as in a real test.
 - **The examiner tells you the lane when time is short.** "Bitte ordnen Sie sich links ein" (please move into the left lane) now comes as its own call, early enough to look, indicate and move over calmly. If the next turn follows at once from another lane, you hear both together. Where there is time and the arrows on the road are clear, choosing the lane stays your task. A direction or a lane that was called too late no longer counts against you.
+- **A home screen that starts where you are.** New drivers find the short introduction first. After that the first choice is free roam, followed by the mock test and the practice that suits your progress.
+- **Real driving rules in the cities.** Offenbach and the Frankfurt areas now follow the mapped turn bans, stop and give-way signs, speed limits and roundabouts. Before, the examiner could send you round a corner where turning is forbidden, some stop signs were invented and a few limits were wrong. Frankfurt has many more of its real zebras.
+- **A real mock test in the Frankfurt areas.** Kalbach and Rebstock had only part of a test. They now have a full route with tasks.
+- **Traffic that keeps moving.** Cars no longer push into full streets and block whole streets for minutes. Nobody appears or vanishes in front of you, cyclists ride on when their lane ends, and people walk on along the pavement after they have crossed.
 - **Routes without hurried lane changes.** A mock test no longer sends you round a corner and straight across several lanes. The direction card and the hints also keep a turn to themselves until the examiner has said it.
 
 ### Fixed
@@ -33,6 +37,11 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **The right mirror is always in view.** It lies outside the window at every usual size. A small picture of it now stands in the bottom right corner until you look at the real one. With head tracking you still turn your head to it.
 - **The key for reverse is there when you need it.** When a task asks you to reverse, the key stays on screen from the moment you stop until reverse gear is in, now in the mock test too. Before, the mock test showed no key at all, and in practice it disappeared again after a few seconds.
 - **Fairer timing before a turn.** Indicating about 3 seconds before the turn is enough, also when two turns follow each other closely. A late signal now says that it was too late and when to indicate, and a signal that was off again before the turn is no longer called missing. The hint for the shoulder check comes when it counts, so following it no longer leads to a "too early" fault.
+- **Right of way in roundabouts.** Cars that enter now wait for you when you drive in the ring. In a few roundabouts it was the other way round. Where a road forks, the examiner now says so instead of announcing a turn.
+- **Other cars look before they move over.** A car whose lane ends on the Autobahn waits for a gap instead of driving into you, and a car that turns into a narrow street waits when it would swing into you.
+- **Fairer to careful drivers.** Stopping up to three metres before a stop line counts as stopping, a person who is already past your car no longer ends the test, and staying in the middle of your lane is never a kerb fault. Holding up an emergency vehicle now is a small fault when there was room to pull over.
+- **Streets at their right height.** Under and over bridges the car stays on its own road, also when a drive starts there or the car is put back.
+- **Pauses that keep your place.** The drive pauses when you switch to another tab, a gamepad can pause it, and a result is no longer lost when you pause right after the end.
 - *Restart exercise* in the pause now also works while you drive your mistakes again.
 - The demonstration drive no longer creeps past slower cars on the right on the Autobahn.
 - A basic task in free practice no longer ends with the examiner saying that the test is over.

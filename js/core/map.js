@@ -128,7 +128,7 @@ export function pinTown(search, opt) {
   MAP.styleChoice = opt.townStyle || 'auto';
 }
 
-export function seedFromSearch(search) {
+function seedFromSearch(search) {
   const s = +(((search || '').match(/[?&]seed=(\d+)/) || [])[1] || 0);
   return s > 0 ? s : 1 + Math.floor(Math.random() * 99998);
 }
@@ -662,7 +662,7 @@ const splitFlows = (a, b) => a.in === b.out && !a.in.oneway && a.out.oneway && b
 const STOP_BACK = { most: 8, exit: 8, forExit: 4 };
 const NEEDLE = { reach: 1.5, metres: 45, reaches: [0.4, 0.55, 0.7, 0.85, 1, 1.2] };
 const CROSSES = { side: 0.5, ends: 0.3 };
-export function pathsCross(a, b) {
+function pathsCross(a, b) {
   let left = false;
   let right = false;
   for (let s = 0; s <= a.len; s += 0.25) {

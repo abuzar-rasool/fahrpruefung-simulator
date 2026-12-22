@@ -2,7 +2,7 @@ import { Poly, bezC, bezQ, clamp, hyp, lineX, wrapPi } from './util.js';
 import { realTown } from './map.js';
 
 export const KERB = { high: 0.13, drive: 0.04, ped: 0.03, zebra: 0.03, bike: 0, ramp: 0.5 };
-export const DRIVE = { w: 3.2, depth: 8 };
+const DRIVE = { w: 3.2, depth: 8 };
 const CROSS_HALF = { ped: 1.5, zebra: 2, bike: 2 };
 const EXERCISE_CLEAR = 15;
 export const DESIGN_CAR = { wheelbase: 2.63, track: 0.8, turn: 3.9 };

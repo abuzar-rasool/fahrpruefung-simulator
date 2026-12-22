@@ -4,7 +4,7 @@ import { roadNet } from './exam-route.js';
 const KNOWN = new WeakMap();
 const endOf = (e, idx) => (idx === 0 ? e.nb : e.na);
 
-export function largestLoop(links) {
+function largestLoop(links) {
   const size = links.length;
   const order = new Int32Array(size).fill(-1);
   const low = new Int32Array(size);

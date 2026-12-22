@@ -12,8 +12,8 @@ export const INFO =
 export const MUST = /^(stop|yield|noentry|l\d+|z30|z30end|vb|vbend)$/;
 export const PIC_ONLY = /^(parkhaus|wild|bumps|slip|signals|danger|peds|bikewarn|walk|narrowR)$/;
 
-export const signBig = (type) => /^(ort|exit|ab|z30|vb|fstr|dir)/.test(type);
-export const signPlate = (type) => /^(zz|ow_|uml|sn:|hs:)/.test(type);
+const signBig = (type) => /^(ort|exit|ab|z30|vb|fstr|dir)/.test(type);
+const signPlate = (type) => /^(zz|ow_|uml|sn:|hs:)/.test(type);
 export function plateRatio(type) {
   return /^zz1002:/.test(type) ? 0.75 : 0.48;
 }
@@ -53,7 +53,7 @@ const STREETS = [
   'Hirtenweg',
   'Am Anger',
 ];
-export const streetName = (e, seed) => {
+const streetName = (e, seed) => {
   if (e.street) return e.street;
   if (e.kind === 'main') return 'Hauptstraße';
   let h = seed | 0;

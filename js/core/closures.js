@@ -13,7 +13,7 @@ export const TRAPS = {
   freeGap: 90,
   weights: { noentry: 1, oneway: 1, turnban: 1, works: 1, anlieger: 1 },
 };
-export const CLOSURE_SIGN = { anlieger: 'nokfz', works: 'noveh' };
+const CLOSURE_SIGN = { anlieger: 'nokfz', works: 'noveh' };
 const TURN_SIGN = {
   'right,straight': 'mustSR',
   'left,straight': 'mustSL',

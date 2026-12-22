@@ -335,7 +335,7 @@ function approachTo(map, nodeIds, street) {
   return best;
 }
 
-export const wayOut = (node, e, { go, to }) =>
+const wayOut = (node, e, { go, to }) =>
   (node.connMap[e.id] || []).find(
     (c) => !c.bike && !c.closed && !c.far && c.turn === go && (!to || c.out.street === to),
   );

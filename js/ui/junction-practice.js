@@ -76,7 +76,7 @@ export function factsLine({ count, scene }, hint) {
   ];
 }
 
-export function lessonOfJunction(spot) {
+function lessonOfJunction(spot) {
   return {
     id: spot.id,
     junction: true,

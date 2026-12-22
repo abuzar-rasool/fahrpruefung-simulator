@@ -44,7 +44,7 @@ export function laneDividers(e, at) {
     for (let k = 1; k < e.nl[idx]; k++) at((idx ? -1 : 1) * (outer - k * e.lw), idx, k);
   }
 }
-export function roadWithWear(batch, edge) {
+function roadWithWear(batch, edge) {
   const core = edge.core;
   const center = edge.band ? edge.cs / 2 + edge.band - edge.lw / 2 : (edge.cs + edge.lw) / 2;
   const left = core.offset(-edge.hw).p;
@@ -102,7 +102,7 @@ export function wallStrip(b, poly, off, y0, y1) {
     pb = c;
   }
 }
-export function slopeRibbon(b, poly, oL, oR, yL, yR) {
+function slopeRibbon(b, poly, oL, oR, yL, yR) {
   const A = poly.offset(oL).p;
   const C = poly.offset(oR).p;
   const n = Math.min(A.length, C.length, poly.p.length);
@@ -117,7 +117,7 @@ export function slopeRibbon(b, poly, oL, oR, yL, yR) {
     pb = c;
   }
 }
-export function slopeWall(b, poly, off, top) {
+function slopeWall(b, poly, off, top) {
   const A = poly.offset(off).p;
   const n = Math.min(A.length, poly.p.length);
   let pa = -1;
@@ -131,10 +131,10 @@ export function slopeWall(b, poly, off, top) {
     pb = c;
   }
 }
-export const KERB_TOP = 0.135;
+const KERB_TOP = 0.135;
 export const WALK_Y = 0.13;
-export const KERB_W = 0.18;
-export const SLOPE_W = 0.8;
+const KERB_W = 0.18;
+const SLOPE_W = 0.8;
 export function kerbPieces(e, side, len) {
   const out = [];
   let at = 0;
@@ -152,7 +152,7 @@ export function kerbPieces(e, side, len) {
   if (at < len) out.push({ s0: at, s1: len, y0: KERB_TOP, y1: KERB_TOP });
   return out;
 }
-export function kerbPiece(B, sl, q, side, hw, lo, hi, bare) {
+function kerbPiece(B, sl, q, side, hw, lo, hi, bare) {
   const o = (d) => side * (hw + d);
   if (!q.kind) {
     if (!bare) wallStrip(B.kerbV, sl, side * hw, 0, KERB_TOP);
@@ -199,7 +199,7 @@ export function kerbSide(B, e, core, side, hw, lo, hi, mask = null) {
 
 const CLEAR = { step: 0.5, depth: 0.05, pad: 0.3, min: 0.4 };
 
-export function freeSpans(mask, e, core, side, hw, lo, hi, from, to) {
+function freeSpans(mask, e, core, side, hw, lo, hi, from, to) {
   if (!mask || to - from < CLEAR.min) return to - from > 0 ? [[from, to]] : [];
   const offs = [side * (hw + KERB_W / 2), (lo + hi) / 2, side > 0 ? hi - 0.1 : lo + 0.1];
   const bad = [];
@@ -293,20 +293,20 @@ function edgeDepth(sign, x, z, ax, az, bx, bz) {
   return (sign * ((z - az) * ex - (x - ax) * ez)) / (Math.hypot(ex, ez) || 1);
 }
 
-export function clipPiece(q, from, to) {
+function clipPiece(q, from, to) {
   const s0 = Math.max(q.s0, from);
   const s1 = Math.min(q.s1, to);
   if (s1 <= s0) return null;
   const y = (t) => q.y0 + ((q.y1 - q.y0) * (t - q.s0)) / (q.s1 - q.s0 || 1);
   return { ...q, s0, s1, y0: y(s0), y1: y(s1) };
 }
-export function baySideKerbs(B, e, core, side, hw, lo, hi, from, to) {
+function baySideKerbs(B, e, core, side, hw, lo, hi, from, to) {
   for (const p of kerbPieces(e, side, core.len)) {
     const q = clipPiece(p, from, to);
     if (q) kerbPiece(B, core.slice(q.s0, q.s1), q, side, hw, lo, hi, true);
   }
 }
-export function fan(b, c, pts, y) {
+function fan(b, c, pts, y) {
   const o = b.v(c.x, y, c.z);
   let prev = b.v(pts[0].x, y, pts[0].z);
   for (let i = 1; i < pts.length; i++) {

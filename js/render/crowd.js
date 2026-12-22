@@ -22,7 +22,7 @@ export function pickPedestrianStyle(id) {
 }
 
 const tints = [0xffffff, 0xd9dde4, 0xf6ead8, 0xc4c8cc, 0xe3ecdf, 0xefdcd6, 0xb9c3d2].map((hex) => new Color(hex));
-export function clothTint(id) {
+function clothTint(id) {
   return tints[(Math.imul(id | 0, 1597334677) >>> 8) % tints.length];
 }
 

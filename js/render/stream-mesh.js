@@ -135,7 +135,7 @@ export function mapRoads(M) {
   return { roads, nodes };
 }
 
-export function junctionTrims(roads, nodes) {
+function junctionTrims(roads, nodes) {
   for (const n of nodes) {
     if (n.arms.length < 3) continue;
     const dirs = n.arms.map((a) => armDir(roads[a.r], a.end));

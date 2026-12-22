@@ -141,7 +141,7 @@ function findBlindLanes(edges) {
   const blind = new Map(edges.map((e) => [e, [0, 1].map((idx) => !!e.lane[idx] && lanes.has(e.lane[idx]))]));
   blindLanes = { edges, lanes: blind };
 }
-export function leadsOn(e, idx) {
+function leadsOn(e, idx) {
   if (blindLanes.edges !== MAP.edgeList) findBlindLanes(MAP.edgeList);
   return !blindLanes.lanes.get(e)?.[idx];
 }
@@ -183,7 +183,7 @@ function metresAgainstOthers(e, idx) {
   }
   return Math.max(0, ...metres.values());
 }
-export function liesOnOtherRoad(e, idx) {
+function liesOnOtherRoad(e, idx) {
   const lane = e.lane[idx];
   if (!sharedLanes.has(lane))
     sharedLanes.set(lane, metresOnArmBeside(e, idx) >= SHARED.mouth || metresAgainstOthers(e, idx) >= SHARED.oncoming);
@@ -609,7 +609,7 @@ const taskSite = (x, z) =>
     return hyp(x - n.x, z - n.z) < 38;
   });
 
-export const learnerStandsShortOfPath = (W, r) => W.v < 1 && W.s + W.len / 2 + W.v * 2 < r[0];
+const learnerStandsShortOfPath = (W, r) => W.v < 1 && W.s + W.len / 2 + W.v * 2 < r[0];
 
 const ROOM_SLOW = 2.5;
 const ROOM_PATIENCE = 25;
@@ -649,7 +649,7 @@ function redBeyond(c) {
   if (n.type !== 'light' || c.out.lane[c.outIdx].len > SHORT_EXIT) return false;
   return sigState(n, c.out.id, TR.time + PAIR_CLEAR, 'straight') !== 'g';
 }
-export function exitRoom(c, v) {
+function exitRoom(c, v) {
   const ln = c.out.lane[c.outIdx];
   const held = pairHeld(c) || (MAP.info.city && !(v && v.isPlayer) && redBeyond(c));
   let room = 1e9;
@@ -726,7 +726,7 @@ function roadUserHasWay(n, pc, v) {
   }
   return false;
 }
-export function learnerHeldLegally(W, n, v) {
+function learnerHeldLegally(W, n, v) {
   const pc = learnerConnAt(W, n);
   if (!pc) return false;
   const held =
@@ -866,7 +866,7 @@ export function boxGap(W, x, z, ext = 0) {
   const b = Math.abs(rz * ch - rx * sh) - (W.wid || 1.8) / 2;
   return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0);
 }
-export function learnerAtLineOnPath(v, n, c) {
+function learnerAtLineOnPath(v, n, c) {
   const W = TR.player;
   if (!MAP.info.city || v.isGhost || !W || W.jn || W.apNode !== n || !W.apConn || W.apConn.in === c.in) return false;
   if (W.apDist > 8 || W.x == null) return false;
@@ -1438,7 +1438,7 @@ function ringStep(P, dt) {
   for (let k = 0; k < Math.min(2, missing); k++) ringPlace(P, ringOf().near, true);
 }
 export const PARK_BUBBLE = { make: 400, drop: 700, every: 1 };
-export function parkSeed(e) {
+function parkSeed(e) {
   const key = (MAP.town || 'generated-' + MAP.seed) + ':' + e.id;
   let h = 2166136261;
   for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 16777619);
@@ -2042,7 +2042,7 @@ function zebraCalls(dt) {
 const WALK_OFF = { speed: 1.35, room: 0.4, behindCars: 2.9, verge: 0.9, look: 45 };
 const walkOffAt = (e) =>
   e.hw + (e.sw >= WALK_OFF.behindCars ? e.sw - 0.6 : e.sw ? Math.min(1.05, e.sw * 0.55) : WALK_OFF.verge);
-export function freeWalk(e, side, s, dir) {
+function freeWalk(e, side, s, dir) {
   const lat = side * walkOffAt(e);
   let free = dir > 0 ? e.len - e.trimB - 1 - s : s - e.trimA - 1;
   const upTo = (a, b) => {

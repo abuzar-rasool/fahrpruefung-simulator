@@ -3,10 +3,10 @@ import { TR, parkAround } from './traffic.js';
 
 export const CAR = { L: 2.63, len: 4.3, wid: 1.8, cRear: 1.3, maxSteer: 0.61, ratio: 14.5, eye: [1.28, 1.24, -0.37] };
 export const WHEEL_MAX = CAR.maxSteer * CAR.ratio;
-export const IND_ARM = Math.PI / 2;
+const IND_ARM = Math.PI / 2;
 const IND_TURNED = (20 * Math.PI) / 180;
 const UNDERSTEER = 0.0028;
-export const yawDelay = (speed) => 0.035 + Math.min(speed, 22) * 0.004;
+const yawDelay = (speed) => 0.035 + Math.min(speed, 22) * 0.004;
 const KEY_STEER = { lateral: 4, rate: 12, calmSpeed: 6.4, rampTime: 0.26, unwind: 4, counter: 4.5 };
 const REVERSE_TOP = { key: 2.2, pedal: 5.5 };
 const DIVE = { stiffness: 90, damping: 9 };

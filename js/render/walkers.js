@@ -197,7 +197,7 @@ export function steer(path, others, car, dt) {
   if (threat) path.held = (path.held || 0) + dt;
 }
 
-export function streetObstacles(lists, fields) {
+function streetObstacles(lists, fields) {
   const out = [];
   for (const [name, r] of Object.entries(OBSTACLES))
     for (const list of lists?.[name] || [])

@@ -268,7 +268,7 @@ export const ICON_VARIANTS = {
 
 const AREA_ICON = { VB: 'eye', FP: 'lane', GA: 'speed', KO: 'indicator', FB: 'gear' };
 
-export const NOTE_CODES = ['nav', 'turnHint', 'abfast', 'timeout'];
+const NOTE_CODES = ['nav', 'turnHint', 'abfast', 'timeout'];
 
 const SEVERITY = {
   good: ['Gut gemacht', 'Well done'],
@@ -292,7 +292,7 @@ export function faultTitle(f) {
   return { de: firstClause(f.de), en: firstClause(f.en) };
 }
 
-export function faultKind(f) {
+function faultKind(f) {
   if (f.sev === 0) return NOTE_CODES.includes(f.code) ? 'note' : 'good';
   return ['good', 'minor', 'serious', 'fail'][Math.min(3, f.sev)];
 }

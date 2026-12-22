@@ -73,7 +73,7 @@ function lensRoot(position, index) {
   return root;
 }
 
-export function lensUv(geometry) {
+function lensUv(geometry) {
   const { position } = geometry.attributes;
   const root = lensRoot(position, geometry.index.array);
   const outward = (i) => Math.abs(position.getZ(i)) + position.getX(i);
