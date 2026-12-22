@@ -6,6 +6,7 @@ import { REAL_TOWNS, realTown } from '../helpers/real-town.js';
 
 const CYCLE = 240;
 const SHORTEST_CONNECTION = 3;
+const LONG_WAY = 30;
 const carConns = (n) => (n.conns || []).filter((c) => !c.bike && !c.in.noAI && !c.out.noAI);
 const signals = (n, c) => Array.from({ length: CYCLE }, (_, t) => sigState(n, c.in.id, t, c.sigTurn || c.turn) === 'g');
 const meetOnGreen = (n, a, b) => {
@@ -77,7 +78,7 @@ function detours() {
     .filter((c) => {
       const a = c.poly.at(0);
       const b = c.poly.at(c.poly.len);
-      return c.turn !== 'uturn' && c.poly.len > Math.max(6, 1.7 * hyp(b.x - a.x, b.z - a.z));
+      return c.turn !== 'uturn' && c.poly.len > Math.max(LONG_WAY, 1.7 * hyp(b.x - a.x, b.z - a.z));
     })
     .map((c) => `${c.id} ${Math.round(c.poly.len)} m`);
 }

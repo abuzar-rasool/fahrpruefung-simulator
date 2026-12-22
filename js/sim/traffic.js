@@ -196,7 +196,8 @@ const preferred = (list, wish) => {
 function pickNext(v, e, idx, last) {
   const n = endNode(e, idx);
   if (v.type === 'bike' && !v.carLane) return n.bconnMap ? n.bconnMap[e.id] || null : null;
-  const usable = ((n.connMap && n.connMap[e.id]) || []).filter((c) => !c.out.noAI && !c.closed);
+  const open = ((n.connMap && n.connMap[e.id]) || []).filter((c) => !c.out.noAI && !c.closed);
+  const usable = v.type === 'bike' ? preferred(open, (c) => !c.far && !c.appr && !c.lead) : open;
   const onward = preferred(usable, (c) => leadsOn(c.out, c.outIdx) && !endsInSight(c.out, c.outIdx));
   const clear = MAP.info.city ? preferred(onward, (c) => !liesOnOtherRoad(c.out, c.outIdx)) : onward;
   const all = preferred(clear, (c) => !v.trail?.includes(c.out));
@@ -211,8 +212,7 @@ function pickNext(v, e, idx, last) {
         : pocket
           ? all.filter((c) => c.turn !== 'left')
           : all;
-  const nearLane = v.type === 'bike' ? ahead.filter((c) => !c.far && !c.appr && !c.lead) : ahead;
-  const list = nearLane.length ? nearLane : ahead.length ? ahead : all;
+  const list = ahead.length ? ahead : all;
   if (!list.length) return null;
   let tot = 0;
   const w = list.map((c) => {
