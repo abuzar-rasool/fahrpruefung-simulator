@@ -25,9 +25,13 @@ const rule = (re, make) => ({ re, make });
 const say = (re, k, de, en, subDe = '', subEn = '', urgent = false) => ({ re, k, de, en, subDe, subEn, urgent });
 
 const DIRECTIONS = [
-  rule(/^Bitte biegen Sie bei der nächsten Möglichkeit (links|rechts) ab\.$/, (m) => ({
+  rule(/^(?:Bitte|Danach) biegen Sie bei der nächsten Möglichkeit (links|rechts) ab\.$/, (m) => ({
     k: SIDE[m[1]],
     at: 'possible',
+  })),
+  rule(/^(?:Bitte|Danach) halten Sie sich an der nächsten Gabelung (links|rechts)\.$/, (m) => ({
+    k: SIDE[m[1]],
+    at: 'fork',
   })),
   rule(/^(?:Bitte|Danach) biegen Sie an der nächsten (Kreuzung|Einmündung) nach (links|rechts) ab\.$/, (m) => ({
     k: SIDE[m[2]],
@@ -301,11 +305,12 @@ function parseDirection(text) {
   return null;
 }
 
+const capital = (t) => t[0].toUpperCase() + t.slice(1);
 function directionLine(d) {
   const de = SIDE_DE[d.k];
   const en = SIDE_EN[d.k];
-  const cap = (t) => t[0].toUpperCase() + t.slice(1);
   if (d.at === 'possible') return ['Nächste Möglichkeit ' + de, 'Next available ' + en + ' turn'];
+  if (d.at === 'fork') return ['An der Gabelung ' + de, 'At the fork: keep ' + en];
   if (d.at === 'next') return ['Nächste ' + d.place + ' ' + de, 'Next junction: ' + en];
   if (d.at === 'lights') return ['An der Ampel ' + de, 'At the lights: ' + en];
   if (d.at === 'end') return ['Am Ende ' + de, 'End of road: ' + en];
@@ -314,7 +319,7 @@ function directionLine(d) {
   if (d.at === 'rbTo') return ['Kreisverkehr: Richtung ' + d.to, 'Roundabout: to ' + d.to];
   if (d.at === 'follow') return ['Vorfahrtstraße folgen', 'Follow the priority road'];
   if (d.at === 'join') return ['Zur Autobahn', 'Join the Autobahn'];
-  if (d.at === 'onto') return [cap(de) + ' auf die Autobahn', cap(en) + ' onto the Autobahn'];
+  if (d.at === 'onto') return [capital(de) + ' auf die Autobahn', capital(en) + ' onto the Autobahn'];
   if (d.at === 'exit') return ['Nächste Ausfahrt nehmen', 'Take the next exit'];
   return d.k === 'straight'
     ? ['Spur halten, geradeaus', 'Stay in lane, go straight on']
@@ -324,6 +329,8 @@ function directionLine(d) {
 function thenLine(d) {
   const de = SIDE_DE[d.k];
   const en = SIDE_EN[d.k];
+  if (d.at === 'possible') return ['Danach nächste Möglichkeit ' + de, 'Then next available ' + en + ' turn'];
+  if (d.at === 'fork') return ['Danach ' + de + ' halten', 'Then keep ' + en];
   if (d.at === 'next') return ['Danach nächste ' + d.place + ' ' + de, 'Then ' + en + ' at the next junction'];
   if (d.at === 'lights') return ['Danach an der Ampel ' + de, 'Then ' + en + ' at the lights'];
   if (d.at === 'end') return ['Danach am Ende ' + de, 'Then ' + en + ' at the end'];
@@ -340,13 +347,17 @@ function thenLine(d) {
 function practiceLine(d) {
   if (d.at === 'rb') return [EXIT_DE[d.n] + ' Ausfahrt', EXIT_EN[d.n] + ' exit', '', ''];
   if (d.at === 'rbTo') return ['Richtung ' + d.to, 'Towards ' + d.to, 'Im Kreisverkehr', 'At the roundabout'];
+  if (d.at === 'fork')
+    return [capital(SIDE_DE[d.k]) + ' halten', 'Keep ' + SIDE_EN[d.k], 'An der Gabelung', 'At the fork'];
   const place = d.at === 'next' ? ['An der nächsten ' + d.place, 'At the next junction'] : PLACE[d.at];
   return place ? [...MANOEUVRE[d.k], ...place] : [...directionLine(d), '', ''];
 }
 
 function practiceThen(d) {
   const side = d.k === 'left' || d.k === 'right';
-  return side && d.at !== 'join' ? ['Danach gleich ' + SIDE_DE[d.k], 'Then ' + d.k + ' straight away'] : thenLine(d);
+  return side && d.at !== 'join' && d.at !== 'fork'
+    ? ['Danach gleich ' + SIDE_DE[d.k], 'Then ' + d.k + ' straight away']
+    : thenLine(d);
 }
 
 function direction(d, then) {
