@@ -5,6 +5,10 @@ import { EX, LOOK_WIN, exFault, exFinish, exPraise, exSay, reroute, tm, vulnerab
 
 const DEG = 180 / Math.PI;
 
+export const corrections = (n) => [
+  n + (n === 1 ? ' Korrekturzug' : ' Korrekturzüge'),
+  n + (n === 1 ? ' correction' : ' corrections'),
+];
 export function siteInfo(q) {
   const n = MAP.nodes[q.node];
   const A = MAP.edges[q.A];
@@ -269,8 +273,8 @@ function revCheck(T, e) {
   else
     exPraise(
       'revok',
-      'Rückwärts um die Ecke: dicht am Fahrbahnrand, parallel, ' + corr + ' Korrekturzug' + (corr === 1 ? '' : 'e'),
-      'Reversed round the corner: close to the kerb, parallel, ' + corr + ' correction' + (corr === 1 ? '' : 's'),
+      'Rückwärts um die Ecke: dicht am Fahrbahnrand, parallel, ' + corrections(corr)[0],
+      'Reversed round the corner: close to the kerb, parallel, ' + corrections(corr)[1],
       1,
     );
   if (!P.hand)

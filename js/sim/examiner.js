@@ -21,7 +21,7 @@ import {
   trapOptions,
 } from './signtrap.js';
 import { JAM, JAM_SAY, jamAt, jamInit, jamLate, jamStep } from './jam.js';
-import { cornerStep, releaseRoads, startCornerTask } from './basictasks.js';
+import { cornerStep, corrections, releaseRoads, startCornerTask } from './basictasks.js';
 import { brakeLater, clockExit, clockInit, halting, noteMissing, windDown } from './exam-clock.js';
 import { EXAM } from '../core/exam-route.js';
 import { STREET, VAN_GAP, hurryStage, streetInit, trackHurry, trackVan, vanStep } from './street-events.js';
@@ -1551,6 +1551,7 @@ export function kerbChecks(dt = 1 / 60) {
     );
   }
 }
+const PULL_OUT_S = 5;
 export function roadChecks(dt) {
   const P = EX.P;
   const e = P.e;
@@ -1705,7 +1706,9 @@ export function roadChecks(dt) {
   }
   if (e.bike) {
     const fromStart = P.dir === 0 ? loc.s - e.trimA : e.len - e.trimB - loc.s;
-    if (tm('bikelane', P.lat + 0.9 > e.hw - e.bike + 0.2 && P.apDist > 14 && fromStart > 10, dt) > 1.5)
+    const driving = EX.started && !EX.inBay && !EX.task && P.v > 1 && EX.t - EX.pullOutT > PULL_OUT_S;
+    const onLane = P.lat + 0.9 > e.hw - e.bike + 0.2 && P.apDist > 14 && fromStart > 10;
+    if (tm('bikelane', driving && onLane, dt) > 1.5)
       exFault(
         'bikelane',
         vulnerableNear(15) ? 2 : 1,
@@ -2261,6 +2264,12 @@ function forcedBrakes() {
       );
   }
 }
+function clearOfCar(p, ch, sh) {
+  const P = EX.P;
+  const side = -(p.x - P.x) * sh + (p.z - P.z) * ch;
+  const away = -p.dirX * sh + p.dirZ * ch;
+  return Math.abs(side) >= 2.6 && side * away > 0;
+}
 export function pedChecks() {
   const P = EX.P;
   const ch = Math.cos(P.h);
@@ -2272,7 +2281,7 @@ export function pedChecks() {
     if (EX.prevFs != null && (EX.prevFs - zl) * (fs - zl) <= 0 && P.v > 0.5) {
       for (const p of TR.peds)
         if (p.zebra && p.e === e) {
-          if (p.state === 'cross' && p.onRoad)
+          if (p.state === 'cross' && p.onRoad && !clearOfCar(p, ch, sh))
             exFault(
               'zebra',
               3,
@@ -2314,7 +2323,7 @@ export function pedChecks() {
               6,
             );
           else if (
-            p.onRoad ||
+            (p.onRoad && !clearOfCar(p, ch, sh)) ||
             (p.state === 'kerb' && p.t - p.kerbT > 2.5 && EX.t - (p.t - p.kerbT) < (EX.lastEnterT ?? Infinity) - 0.3)
           )
             exFault(
@@ -2962,13 +2971,8 @@ function parkStep(dt, T) {
   else
     exPraise(
       'parkok',
-      'Rückwärts eingeparkt: parallel, ' +
-        cm +
-        ' cm vom Bordstein, ' +
-        corr +
-        ' Korrekturzug' +
-        (corr === 1 ? '' : 'e'),
-      'Reverse-parked: parallel, ' + cm + ' cm from the kerb, ' + corr + ' correction' + (corr === 1 ? '' : 's'),
+      'Rückwärts eingeparkt: parallel, ' + cm + ' cm vom Bordstein, ' + corrections(corr)[0],
+      'Reverse-parked: parallel, ' + cm + ' cm from the kerb, ' + corrections(corr)[1],
       1,
     );
   if (!P.hand)
@@ -3001,6 +3005,17 @@ function relPos(w) {
   const sh = Math.sin(P.h);
   return { dx: (w.x - P.x) * ch + (w.z - P.z) * sh, dy: -(w.x - P.x) * sh + (w.z - P.z) * ch };
 }
+const SIREN = { near: 50, patience: 5 };
+function sirenFault(severity) {
+  exFault(
+    'siren',
+    severity,
+    'VB',
+    'Einsatzfahrzeug mit blauem Blinklicht und Einsatzhorn nicht sofort freie Bahn geschaffen (§ 38 StVO)',
+    'Did not make way at once for an emergency vehicle with blue lights and siren',
+    20,
+  );
+}
 function scenarioStep(dt) {
   const P = EX.P;
   const e = P.e;
@@ -3013,6 +3028,7 @@ function scenarioStep(dt) {
         v0: P.v,
         lat0: P.lat || 0,
         react: false,
+        waits: 0,
         initiallyClear: Math.abs(r.dy) >= (P.wid + (S.wid || 2)) / 2 + 0.25,
       };
       EX.seen.siren = true;
@@ -3022,24 +3038,22 @@ function scenarioStep(dt) {
       const clear = Math.abs(r.dy) >= (P.wid + (S.wid || 2)) / 2 + 0.25;
       const shifted = Math.abs((P.lat || 0) - R.lat0) > 0.35;
       if (clear && (shifted || R.initiallyClear || P.v < R.v0 * 0.8)) R.react = true;
+      const room =
+        e &&
+        !P.jx &&
+        e.hw - Math.abs(P.lat) - P.wid / 2 > 0.6 &&
+        EX.leadGap > 12 &&
+        !vulnerableNear(12) &&
+        !TR.parked.some((w) => nearBy(w, P, 12));
+      const yields = R.react || P.v < Math.max(2, R.v0 * 0.8) || (P.lat || 0) - R.lat0 > 0.35 || P.ind > 0;
+      if (room && !yields && r.dx < 0 && r.dx > -SIREN.near) R.waits += dt;
+      if (R.waits > SIREN.patience && !R.blamed) {
+        R.blamed = true;
+        sirenFault(1);
+      }
       if (r.dx > 4 || EX.t - R.t0 > 22) {
         R.done = true;
-        const room =
-          e &&
-          !P.jx &&
-          e.hw - Math.abs(P.lat) - P.wid / 2 > 0.6 &&
-          EX.leadGap > 12 &&
-          !vulnerableNear(12) &&
-          !TR.parked.some((w) => nearBy(w, P, 12));
-        if (!clear && !R.react && room && r.dx < 0 && P.v > R.v0 + 2.5)
-          exFault(
-            'siren',
-            2,
-            'VB',
-            'Einsatzfahrzeug mit blauem Blinklicht und Einsatzhorn nicht sofort freie Bahn geschaffen (§ 38 StVO)',
-            'Did not make way at once for an emergency vehicle with blue lights and siren',
-            20,
-          );
+        if (!clear && !R.react && room && r.dx < 0 && P.v > R.v0 + 2.5) sirenFault(2);
         else if (R.react && clear && r.dx > 4)
           exPraise(
             'sirenok',
@@ -3680,6 +3694,7 @@ function mapEdgeCheck() {
   }
 }
 
+const STOP_AT = 3;
 export function exStep(dt, frame) {
   const P = EX.P;
   EX.dtNow = dt;
@@ -3720,13 +3735,14 @@ export function exStep(dt, frame) {
     if (P.ind === 1 && (jx.signalReleased || EX.indSince > jx.tE)) jx.exitSignal = true;
   } else if (P.apNode) {
     const n = P.apNode;
-    if (EX.approach?.node !== n || EX.approach.edge !== P.e || (P.apDist > 1 && (EX.stopFlag || EX.gpStop))) {
+    if (EX.approach?.node !== n || EX.approach.edge !== P.e || (P.apDist > STOP_AT && (EX.stopFlag || EX.gpStop))) {
       EX.stopFlag = EX.gpStop = null;
       EX.stopTicks = 0;
       EX.line = null;
       EX.approach = { node: n, edge: P.e };
     }
-    EX.stopTicks = P.v <= 0.02 && P.apDist <= 1 && P.apDist > -3 ? EX.stopTicks + 1 : 0;
+    const queued = EX.lead && EX.leadGap < STOP_AT + 1;
+    EX.stopTicks = P.v <= 0.02 && !queued && P.apDist <= STOP_AT && P.apDist > -3 ? EX.stopTicks + 1 : 0;
     const overrun = P.apDist < -(P.len / 2 - CAR.L + CAR.cRear);
     if (n.stop.includes(P.e.id) && EX.stopTicks >= 2 && EX.stopFlag !== n) {
       if (!overrun) EX.stopFlag = n;

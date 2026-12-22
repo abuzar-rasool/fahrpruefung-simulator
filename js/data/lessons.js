@@ -161,6 +161,7 @@ export const FAULT_TO_LESSON = {
   pullMir: 'pull-out',
   mir: 'pull-out',
   sh: 'pull-out',
+  shoulder: null,
   ind: 'pull-out',
   indside: 'pull-out',
   indearly: 'pull-out',

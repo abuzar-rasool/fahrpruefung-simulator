@@ -67,7 +67,7 @@ export function saveProgress(progress) {
 
 export function lessonForFault(code) {
   if (!code) return null;
-  if (FAULT_TO_LESSON[code]) return FAULT_TO_LESSON[code];
+  if (code in FAULT_TO_LESSON) return FAULT_TO_LESSON[code];
   const key = Object.keys(FAULT_TO_LESSON).find((k) => code.startsWith(k));
   return key ? FAULT_TO_LESSON[key] : null;
 }

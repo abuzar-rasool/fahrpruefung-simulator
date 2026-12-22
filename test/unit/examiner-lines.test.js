@@ -25,6 +25,8 @@ test('STOP needs two stationary ticks at the line and loses credit on retreat', 
     [1, 0.2, false],
     [3.9, 0, false],
     [0.8, 0, true],
+    [1.5, 0, true],
+    [2.4, 0, true],
     [-1, 0, true],
   ]) {
     reset();
