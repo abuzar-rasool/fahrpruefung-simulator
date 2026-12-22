@@ -523,6 +523,9 @@ body:has(> :is(#menu, #pause, #settings, #help, #town, #freeSpot, #report, #ob):
 .pickGroup {
   padding: 24px 16px 12px;
 }
+.pickGroup:first-child {
+  padding-top: 0;
+}
 .pickGroup strong {
   font-weight: 650;
 }
@@ -1342,6 +1345,9 @@ label.setRow {
   gap: 24px;
   min-height: 48px;
   border-top: 1px solid var(--line);
+}
+#repRound li {
+  padding-block: 8px;
 }
 .repRows li:first-child {
   border-top: 0;
