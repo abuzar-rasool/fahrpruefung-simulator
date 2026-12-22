@@ -69,6 +69,7 @@ export function setCityGraph(T, facts = null) {
   CITY.graphs[T.id] = T;
   CITY.facts[T.id] = facts;
 }
+export const cityFacts = () => CITY.facts[MAP.town] || null;
 export const RB = { island: 6, rc: 9.5, outer: 13, trim: 17, delta: 0.5 };
 const RBM = { island: 3.0, rc: 6.7, outer: 9.8, trim: 13.5, delta: 0.55, mini: true };
 const SIG = { cycle: 40, pair: 52 };

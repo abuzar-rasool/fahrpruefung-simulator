@@ -1,5 +1,5 @@
 import { busEmit, busOn } from '../core/events.js';
-import { MAP, buildPieceMap, cityGraphUrl, defaultToCity, pinTown, setCityGraph } from '../core/map.js';
+import { MAP, buildPieceMap, cityFacts, cityGraphUrl, defaultToCity, pinTown, setCityGraph } from '../core/map.js';
 import { CITY_BY_ID } from '../data/cities.js';
 import { factsUrl, loadFacts } from '../core/facts.js';
 import { useFitTable } from '../core/kerbs.js';
@@ -21,7 +21,7 @@ import { hudClear, hudUpdate, showInstr, toast } from '../ui/hud.js';
 import { faceGuardStep, lookKeysApply, obDriveStart, obFrame, obHud } from '../ui/onboard.js';
 import { camViewBind, camViewDraw } from '../ui/camview.js';
 import { crashOpen } from '../ui/menu.js';
-import { loadHotspots } from '../ui/hotspots.js';
+import { useFacts } from '../ui/hotspots.js';
 import { modeOf } from '../ui/modes.js';
 import { shortInstruction } from '../ui/instrshort.js';
 import { lessonById, lessonClear, lessonSpotFor, lessonStart, lessonTick, withKeys } from '../ui/lesson-run.js';
@@ -264,7 +264,7 @@ function boot() {
         return;
       }
       loadDone(result);
-      loadHotspots();
+      if (MAP.city && cityFacts()) useFacts(cityFacts());
       if (import.meta.env?.DEV && MAP.info.city && new URLSearchParams(location.search).has('street')) {
         return import('../dev/street.js').then(({ runPreview }) => runPreview());
       }

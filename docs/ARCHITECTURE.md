@@ -230,7 +230,7 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   a test fails when it is out of date. `js/core/facts.js` reads it: `loadFacts(factsUrl(graphUrl), graph)`, then
   `hazardsNear`, `stopsNear` and `trafficOf`. A missing or foreign pack gives empty facts and a `problem`, never an
   error. `setCityGraph(graph, facts)` hands them to the town builder; `useCity` in the tests does the same. They change
-  the simulation, so a new pack also changes the stored drives. `loadHotspots` in `js/ui/hotspots.js` uses them after
+  the simulation, so a new pack also changes the stored drives. `useFacts` in `js/ui/hotspots.js` takes them after
   the city is ready, for the real junctions in the practice list (`js/data/hotspots.js`, placed by `junctionSpots` in
   `js/sim/spots.js`), the one hint per junction in practice and the source notes in the help.
 - **Real zebras and bus stops of a city:** `streetPoints` in `graph.json` lists the mapped points (`['crossing' | 'bus', x, z]`).

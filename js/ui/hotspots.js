@@ -1,6 +1,5 @@
 import { busEmit, busOn } from '../core/events.js';
-import { factsUrl, loadFacts } from '../core/facts.js';
-import { MAP, cityGraphUrl, realTown, sigState } from '../core/map.js';
+import { MAP, sigState } from '../core/map.js';
 import { SIM } from '../core/state.js';
 import { escHtml } from '../core/util.js';
 import { JUNCTIONS, PATTERN_HINTS } from '../data/hotspots.js';
@@ -49,11 +48,6 @@ export function useFacts(facts) {
   forgetHints();
   renderSources();
   busEmit('factsReady');
-}
-
-export async function loadHotspots() {
-  if (!MAP.city) return;
-  useFacts(await loadFacts(factsUrl(cityGraphUrl(MAP.town)), realTown()));
 }
 
 export const practiceJunctions = () => (CITY.facts ? junctionSpots(MAP, CITY.facts.hazards, junctionsHere()) : []);
