@@ -10,6 +10,7 @@ import {
   mustWait,
   navInfo,
   placeOnLane,
+  setPose,
   stepVeh,
   trafficStep,
 } from '../../js/sim/traffic.js';
@@ -17,6 +18,7 @@ import { useCity } from '../helpers/fingerprint.js';
 import { EX, fastMerge } from '../../js/sim/examiner.js';
 import { AP } from '../../js/sim/autopilot.js';
 import { JAM } from '../../js/sim/jam.js';
+import { contactTime } from '../../js/sim/contact.js';
 import { driveStep, startSimDrive } from '../../js/sim/drive.js';
 
 const DT = 1 / 60;
@@ -194,6 +196,38 @@ test('where the way straight on swings to the side, everybody slows down for the
   assert.ok(swing.vmax > 4 && swing.vmax < 7, 'speed: ' + swing.vmax);
   assert.equal(connOf('Q1520', 'q3424', 'q2728').vmax < 14, true);
   assert.equal(connOf('Q2555', 'q2728', 'q3121').vmax, Infinity, 'a gentle one needs no limit');
+});
+
+test('a car in a junction on a bridge does not touch the car on the ramp below, but the one behind it sees it', () => {
+  SIM.opt.townStyle = 'auto';
+  useCity(1, 'full');
+  ready = false;
+  const over = connOf('Q891', 'q255', 'q1416');
+  const ramp = MAP.edges.q1414.lane[0];
+  let nearest = null;
+  for (let s = 0; s <= over.poly.len; s += 0.5) {
+    const at = over.poly.at(s);
+    const q = ramp.project(at.x, at.z);
+    if (q.s < 200 && (!nearest || q.dist < nearest.dist)) nearest = { s, dist: q.dist, below: q.s };
+  }
+  const above = mkVeh('car');
+  Object.assign(above, { v: 20, e: over.in, idx: over.inIdx, conn: over, poly: over.poly, s: nearest.s });
+  setPose(above);
+  const p = ramp.at(nearest.below);
+  const below = { x: p.x, z: p.z, h: Math.atan2(p.dz, p.dx), v: 7, len: 4.3, wid: 1.8, lv: 0 };
+  assert.ok(contactTime({ ...below, lv: above.lv }, above) < Infinity, 'on one level they would touch');
+  assert.equal(contactTime(below, above), Infinity, 'one is on the bridge');
+  const behind = mkVeh('car');
+  placeOnLane(behind, over.in, over.inIdx, over.in.lane[over.inIdx].len - 6);
+  Object.assign(behind, { v: 10, next: over });
+  const kept = { veh: TR.veh, player: TR.player };
+  Object.assign(TR, { veh: [above, behind], player: null });
+  try {
+    stepVeh(behind, DT);
+    assert.equal(behind.lead, above);
+  } finally {
+    Object.assign(TR, kept);
+  }
 });
 
 test('at a light the demo car gives way to an oncoming left turner whose path crosses its own left turn', () => {

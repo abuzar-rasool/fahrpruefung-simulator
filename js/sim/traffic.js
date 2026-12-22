@@ -147,7 +147,7 @@ export function placeOnLane(v, e, idx, s) {
   setPose(v);
 }
 export function setPose(v) {
-  v.lv = v.conn || !v.e || !v.e.levels ? 0 : levelAt(v.e, edgeS(v));
+  v.lv = v.conn ? connLevel(v.conn, v.s) : v.e?.levels ? levelAt(v.e, edgeS(v)) : 0;
   const p = v.poly.at(v.s);
   const lo = v.lo || 0;
   v.x = p.x + p.dz * lo;
@@ -189,12 +189,20 @@ function laneLevel(e, idx, s) {
   if (!e || !e.levels) return 0;
   return levelAt(e, idx === 0 ? e.trimA + s : e.len - e.trimB - s);
 }
+function connLevel(c, s) {
+  const leaving = s < c.poly.len / 2;
+  const e = leaving ? c.in : c.out;
+  if (!e?.levels) return 0;
+  const atB = leaving ? c.inIdx === 0 : c.outIdx !== 0;
+  return levelAt(e, atB ? e.len - e.trimB : e.trimA);
+}
 function pathAhead(v, least = 0) {
   let n = 0;
   let d = 0;
   let poly = v.poly;
   let s = v.s + v.len / 2;
   let stage = 0;
+  let across = v.conn;
   let le = v.conn ? null : v.e;
   let li = v.idx;
   const range = Math.max(clamp(v.v * 3 + 12, 14, 80), Math.min(least, 80));
@@ -206,16 +214,18 @@ function pathAhead(v, least = 0) {
       if (stage === 0) {
         if (v.conn) {
           np = (v.aheadFor === v.conn && v.ahead) || laneOf(v, v.conn.out, v.conn.outIdx);
+          across = null;
           le = v.conn.out;
           li = v.conn.outIdx;
           stage = 2;
         } else if (v.next) {
           np = v.next.poly;
-          le = null;
+          across = v.next;
           stage = 1;
         }
       } else if (stage === 1) {
         np = (v.aheadFor === v.next && v.ahead) || laneOf(v, v.next.out, v.next.outIdx);
+        across = null;
         le = v.next.out;
         li = v.next.outIdx;
         stage = 2;
@@ -230,7 +240,7 @@ function pathAhead(v, least = 0) {
     LS.z[n] = p.z - p.dx * lo;
     LS.d[n] = d;
     LS.h[n] = Math.atan2(p.dz, p.dx);
-    LS.l[n] = laneLevel(le, li, s);
+    LS.l[n] = across ? connLevel(across, s) : laneLevel(le, li, s);
     n++;
     s += 1.5;
     d += 1.5;
@@ -318,7 +328,7 @@ function sameMouth(v, W) {
   const c = v.conn;
   const wc = W.conn;
   if (W === v || !wc || wc === c || wc.node !== c.node || wc.in !== c.in || wc.inIdx !== c.inIdx) return;
-  if ((W.lv || 0) !== (v.lv || 0) || !(W.s > v.s)) return;
+  if (!(W.s > v.s)) return;
   const a = c.poly.at(0);
   const b = wc.poly.at(0);
   if (hyp(a.x - b.x, a.z - b.z) > 1) return;

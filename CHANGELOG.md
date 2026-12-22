@@ -44,6 +44,10 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **The bus is where the stop is.** In a city the bus now serves the next stop ahead of you. Before, most stops stayed empty for the whole drive.
 - **The practice spot for zebras** starts with the crossing in front of the car.
 - A few *Anlieger frei* signs stood at the very edge of a crossing road. They now stand clear of it.
+- **Nobody pulls out in front of you any more because they overlooked you or another car.** Waiting drivers now see an approaching car all the way, also just after it left a junction and across short street sections. The demo drive looks just as far.
+- **No collision with a car on the bridge above you.** At a few junctions that lie on a bridge, a car up there could count as a crash with the car on the road below.
+- **Slower through the bend.** Where the way straight on swings to the side at a junction, the demo drive and the other cars now slow down for it.
+- **Fair signals on very short streets.** If the next turn comes right after a junction, the examiner no longer asks for a longer signal than the street allows.
 - **Fair at narrow sections.** Moving off past an obstacle while the next oncoming car is still far away is no longer a fault. The examiner now allows for your car gaining speed.
 - **Waiting while you park is right.** If you stop in the middle of parking to let cars pass, the task goes on. Other cars now also stop for the nose of your car when it stands across their lane, and the demo drive waits for traffic before it reverses.
 - **Parking near the edge of the map.** During the last task the car is no longer put back again and again.
