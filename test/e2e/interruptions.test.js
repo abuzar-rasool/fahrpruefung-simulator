@@ -61,6 +61,26 @@ test(
   },
 );
 
+test(
+  'another exercise chosen right after the end of a practice drive starts instead of showing the old result',
+  ONE_TEST,
+  async () => {
+    const g = await game();
+    await g.page.click('#consentNo');
+    await g.page.evaluate(() => {
+      startDrive('train');
+      exFinish();
+    });
+    await g.page.keyboard.press('Escape');
+    await g.page.click('#bPauseSpot');
+    await g.page.click('#spotList [data-item^="spot:"]');
+    await g.page.click('#spotGoBtn');
+    await g.page.waitForTimeout(2500);
+    assert.deepEqual(await g.page.evaluate(() => [SIM.state, EX.phase]), ['drive', 'drive']);
+    assert.deepEqual(g.errors, []);
+  },
+);
+
 const loseGraphics = (page) =>
   page.evaluate(() => {
     if (renderer.isWebGPURenderer) renderer.onDeviceLost({ api: 'WebGPU', message: 'test', reason: 'unknown' });

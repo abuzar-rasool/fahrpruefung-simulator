@@ -4,6 +4,7 @@ import { clamp, escHtml } from '../core/util.js';
 import { busEmit, busOn } from '../core/events.js';
 import { loadProgress, nextOpenLesson, skillStatus } from '../core/learning.js';
 import { LESSONS } from '../data/lessons.js';
+import { EX } from '../sim/examiner.js';
 import { discoverSpots, mapBounds, nearestRoadSpot } from '../sim/spots.js';
 import { uiSfx } from '../audio/uisfx.js';
 import { APP } from './actions.js';
@@ -173,7 +174,7 @@ function launch() {
     APP.startLesson(item.lessonId);
   } else {
     SIM.freeSpot = item.spot;
-    if (PICK.fromPause) {
+    if (PICK.fromPause && EX.phase !== 'done') {
       forgetHints();
       APP.jumpSpot(item.spot);
       return;
