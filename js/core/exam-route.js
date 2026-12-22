@@ -21,6 +21,7 @@ export const EXAM = {
   },
   fast: { limit: 70, enough: 55, plenty: 130 },
   zone: 400,
+  town: 1950,
   gbLength: 110,
   areaReach: 500,
   tries: 40,
@@ -274,8 +275,8 @@ export function planExam(M, seed, { usable, start, first, area, sites, autobahn 
     .map((q) => [state(q.A, q.ai), q]);
   const things = sights(net, usable, area);
   const from = state(start, 0);
-  const zoneMetres = (steps) =>
-    steps.reduce((sum, st) => sum + (M.edges[st.out].kind === 'zone' ? M.edges[st.out].len : 0), 0);
+  const metresOf = (steps, counts) =>
+    steps.reduce((sum, st) => sum + (counts(M.edges[st.out]) ? M.edges[st.out].len : 0), 0);
 
   const draft = () => {
     const wander = Float64Array.from(edges, () => 0.75 + 0.6 * R());
@@ -379,7 +380,8 @@ export function planExam(M, seed, { usable, start, first, area, sites, autobahn 
   for (let at = 1; at <= EXAM.tries; at++) {
     const trip = draft();
     if (!trip || trip.secs > budget.latest || trip.secs < budget.shortest) continue;
-    if (zoneMetres(trip.steps) < EXAM.zone) continue;
+    if (metresOf(trip.steps, (e) => e.kind === 'zone') < EXAM.zone) continue;
+    if (metresOf(trip.steps, (e) => e.limit === 50) < EXAM.town) continue;
     trip.drafts = at;
     return trip;
   }

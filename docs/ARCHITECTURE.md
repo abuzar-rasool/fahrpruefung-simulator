@@ -500,9 +500,9 @@ For a reproducibility check, run `node tools/build_city.js --out=/tmp/offenbach-
 
 `EXAM` in `js/core/exam-route.js` is the one time budget of the exam in the whole city: `short` is the mock exam of at most 20 minutes, `full` a full-length exam that only `MAP.fullExam` switches on. The planner and the examiner both read it with `examBudget`, and both estimate time with `planSeconds`: driving time per street, a waiting time for each kind of junction and turn, and a usual time per task. The waiting times were measured on demonstration drives. A new kind of junction or task needs its time there.
 
-`planExam` drafts a town leg, the emergency stop and turning round, a country road, optional sights and a last task, and keeps the draft closest to the target time. Every step carries its `leg` and `kind`. If no draft fits, `buildMap` tries another town. The Autobahn needs more than 20 minutes with the way there and back, so only the `full` exam has it.
+`planExam` drafts a town leg, the emergency stop and turning round, a country road, optional sights and a last task, and takes the first draft that fits the time and has enough 30 zone (`EXAM.zone`) and 50 km/h streets (`EXAM.town`). Every step carries its `leg` and `kind`. If no draft fits, `buildMap` tries another town. The Autobahn needs more than 20 minutes with the way there and back, so only the `full` exam has it.
 
-`js/sim/exam-clock.js` compares the drive with the plan after every junction. A driver who is late first loses the optional sights, then gets a nearer last task, then loses turning round, the emergency stop and the country road. If the last task no longer fits, the examiner asks for a safe stop. The report names what was left out. `test/integration/city-exam.test.js` drives whole exams and checks what was reached.
+`js/sim/exam-clock.js` compares the drive with the plan after every junction. A driver who is late first loses the optional sights, then gets a nearer last task, then loses turning round, the emergency stop and the country road. A country road already driven on another way counts, so the planned one is left out first. If the last task no longer fits, the examiner asks for a safe stop. The report names what was left out. `test/integration/city-exam.test.js` drives whole exams and checks what was reached.
 
 ### Exam cues and replay verification
 

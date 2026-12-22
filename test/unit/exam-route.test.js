@@ -170,3 +170,35 @@ inCity(
     assert.match(note.en, /emergency stop/);
   },
 );
+
+inCity(
+  'a late driver who already had a country road on a way of their own does not have to take the planned one',
+  () => {
+    const drive = lateDrive(5, EXAM_MAX_S - 700);
+    assert.ok(drive.kinds().includes('fast'));
+    EX.clock.fast = 200;
+    drive.cross();
+    assert.ok(!drive.kinds().includes('fast'));
+    assert.ok(!EX.clock.dropped.includes('fast'), 'nothing is missing');
+    assert.equal(drive.kinds().at(-1), 'last');
+  },
+);
+
+inCity('when the time runs out on a country road the exam goes on to a safe place instead of ending at speed', () => {
+  useCity(2, 'exam');
+  const e = MAP.edgeList.find((x) => isFast(x) && x.core.len > 400);
+  const q = e.lane[0].at(60);
+  playerReset(q.x, q.z, Math.atan2(q.dz, q.dx), 20);
+  trafficInit(P);
+  exInit('exam', P);
+  TR.veh.length = 0;
+  EX.started = true;
+  updatePlayerNav(P);
+  P.navEv.length = 0;
+  for (const late of [1, 60, 110]) {
+    EX.t = EXAM_MAX_S + late;
+    exStep(1 / 60, null);
+    assert.equal(EX.phase, 'drive', `${late} s after the end of the time`);
+    assert.equal(EX.task, null, 'no stop on a country road');
+  }
+});
