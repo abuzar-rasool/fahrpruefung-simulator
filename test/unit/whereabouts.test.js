@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { placeText, whereabouts } from '../../js/core/whereabouts.js';
+import { CITY } from '../../js/core/map.js';
+import { partOfTown, placeText, streetLabel, streetLabelStep, whereabouts } from '../../js/core/whereabouts.js';
 
 function town() {
   const node = () => ({ arms: [] });
@@ -33,4 +34,31 @@ test('a far crossing is left out and a nameless road has no place', () => {
   assert.deepEqual(placeText(null), ['', '']);
   assert.deepEqual(placeText({ street: 'Waldstraße', cross: '' }), ['Waldstraße', 'Waldstraße']);
   assert.deepEqual(placeText({ street: 'Waldstraße', cross: 'Hof' }), ['Waldstraße, nahe Hof', 'Waldstraße, near Hof']);
+});
+
+test('the part of town is named only where it is clear', () => {
+  const { x, z } = CITY.areas.find((a) => a.name === 'Westend');
+  assert.equal(partOfTown(CITY.areas, x + 50, z), 'Westend');
+  const north = CITY.areas.find((a) => a.name === 'Nordend');
+  assert.equal(partOfTown(CITY.areas, (x + north.x) / 2, (z + north.z) / 2), null, 'on the border');
+  assert.equal(partOfTown(CITY.areas, 9000, 9000), '', 'far outside');
+  assert.equal(partOfTown([], 0, 0), '');
+});
+
+test('the street label waits until the car is really on another street and never shows an old part of town', () => {
+  const label = streetLabel();
+  const at = (t, street, area = null) => {
+    const { street: s, area: a } = streetLabelStep(label, street, area, t);
+    return [s, a];
+  };
+  assert.deepEqual(at(0, 'Waldstraße', 'Westend'), ['Waldstraße', 'Westend']);
+  assert.deepEqual(at(5, 'Hof', 'Zentrum'), ['Waldstraße', 'Westend'], 'just crossing');
+  assert.deepEqual(at(6, 'Waldstraße'), ['Waldstraße', 'Westend']);
+  assert.deepEqual(at(10, 'Hof'), ['Waldstraße', 'Westend']);
+  assert.deepEqual(at(11.6, 'Hof'), ['Hof', '']);
+  assert.deepEqual(at(12, 'Hof', 'Zentrum'), ['Hof', 'Zentrum']);
+  assert.deepEqual(at(13, 'Hof', ''), ['Hof', '']);
+  assert.deepEqual(at(20, ''), ['Hof', '']);
+  assert.deepEqual(at(22, ''), ['', ''], 'a road without a name shows nothing');
+  assert.deepEqual(at(0, 'Hof'), ['Hof', ''], 'a new drive starts afresh');
 });

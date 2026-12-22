@@ -1,4 +1,4 @@
-import { driveScreen } from './drive-screen.js';
+import { driveScreen, streetBar } from './drive-screen.js';
 import { MAP } from '../core/map.js';
 import * as THREE from 'three';
 import './light.js';
@@ -584,7 +584,10 @@ export function dashDraw(dash, blink) {
   const live = MAP.info?.city && SIM.help && SIM.state === 'drive' && EX.ab.zone == null;
   if (
     dash.sctx &&
-    (!dash.t || dash.live !== live || dash.gear !== P.gear || performance.now() - dash.t > (live ? 180 : 2000))
+    (!dash.t ||
+      dash.live !== live ||
+      dash.gear !== P.gear ||
+      performance.now() - dash.t > (live ? 180 : MAP.info?.city ? 1000 : 2000))
   ) {
     dash.t = performance.now();
     dash.live = live;
@@ -594,6 +597,7 @@ export function dashDraw(dash, blink) {
       dash.sctx.save();
       dash.sctx.scale(dash.sctx.canvas.width / 1024, dash.sctx.canvas.height / 592);
       screenDraw(dash.sctx);
+      if (MAP.info?.city) streetBar(dash.sctx, 549, true);
       dash.sctx.restore();
     }
     dash.stex.needsUpdate = true;

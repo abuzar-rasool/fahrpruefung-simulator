@@ -1,5 +1,7 @@
 import { gridNear, mapGrids } from '../core/grid.js';
-import { MAP } from '../core/map.js';
+import { CITY, MAP } from '../core/map.js';
+import { partOfTown, streetLabel, streetLabelStep } from '../core/whereabouts.js';
+import { EX } from '../sim/examiner.js';
 import { CAR, P } from '../sim/player.js';
 import { TR } from '../sim/traffic.js';
 
@@ -104,22 +106,37 @@ function parking(s) {
   s.restore();
 }
 
+const LABEL = streetLabel();
+function streetNow() {
+  if (P.jx) return LABEL;
+  const area = MAP.info?.town === 'offenbach' ? partOfTown(CITY.areas, P.x, P.z) : '';
+  return streetLabelStep(LABEL, P.e?.street || '', area, EX.t);
+}
+export function streetBar(s, middle, wide = false) {
+  const { street, area } = streetNow();
+  if (!street) return;
+  const text = street + (area ? ' · ' + area : '');
+  s.save();
+  s.font = '600 54px Arial';
+  s.textBaseline = 'middle';
+  s.textAlign = 'center';
+  const width = wide ? WIDTH : Math.min(WIDTH - 24, s.measureText(text).width + 60);
+  s.fillStyle = '#081422';
+  s.beginPath();
+  s.roundRect((WIDTH - width) / 2, middle - 43, width, 86, wide ? 0 : 25);
+  s.fill();
+  s.fillStyle = '#f0f9ff';
+  s.fillText(text, WIDTH / 2, middle + 3, width - 40);
+  s.restore();
+}
+
 export function driveScreen(s) {
   s.save();
   s.scale(s.canvas.width / WIDTH, s.canvas.height / HEIGHT);
-  const street = P.gear === 'R' ? '' : P.e?.street || '';
   if (P.gear === 'R') parking(s);
-  else roadMap(s);
-  if (street) {
-    s.fillStyle = '#081422ec';
-    s.beginPath();
-    s.roundRect(WIDTH / 2 - 294, 22, 588, 92, 25);
-    s.fill();
-    s.textBaseline = 'middle';
-    s.textAlign = 'center';
-    s.font = '600 46px Arial';
-    s.fillStyle = '#f0f9ff';
-    s.fillText(street, WIDTH / 2, 71, 544);
+  else {
+    roadMap(s);
+    streetBar(s, 65);
   }
   s.restore();
 }
