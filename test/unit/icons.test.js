@@ -36,8 +36,8 @@ test('only the ABS telltale holds text', () => {
 });
 
 test('every icon the page and the HUD code ask for exists', () => {
-  const sources = ['index.html', 'hud', 'prompts', 'toasts', 'taskhint', 'direction', 'lesson-run'].map((f) =>
-    fs.readFileSync(path.join(ROOT, f === 'index.html' ? f : 'js/ui/' + f + '.js'), 'utf8'),
+  const sources = ['drive.html', 'hud', 'prompts', 'toasts', 'taskhint', 'direction', 'lesson-run'].map((f) =>
+    fs.readFileSync(path.join(ROOT, f === 'drive.html' ? f : 'js/ui/' + f + '.js'), 'utf8'),
   );
   const asked = new Set();
   for (const src of sources) {
@@ -55,7 +55,7 @@ test('every icon the page and the HUD code ask for exists', () => {
 });
 
 test('no HUD element that holds an icon is rewritten on a language change', () => {
-  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const html = fs.readFileSync(path.join(ROOT, 'drive.html'), 'utf8');
   const drive = html.slice(html.indexOf('<div id="drive"'), html.indexOf('<div id="tRotate"'));
   assert.ok(drive.includes('#i-tt-lights'));
   assert.doesNotMatch(drive, /data-de=/);

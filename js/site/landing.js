@@ -4,7 +4,7 @@ const page = Object(document);
 const $ = (id) => page.getElementById(id);
 const all = (selector) => [...page.querySelectorAll(selector)];
 const root = document.documentElement;
-const GAME = root.dataset.game || './index.html';
+const GAME = root.dataset.game || './drive.html';
 const MEDIA = './landing/';
 const LOOK_FRAMES = 21;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;

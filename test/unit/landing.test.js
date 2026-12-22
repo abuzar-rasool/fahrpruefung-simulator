@@ -8,7 +8,7 @@ import { cityGraphPath, landingMaps } from '../../tools/landing_map.js';
 
 const ROOT = path.join(import.meta.dirname, '..', '..');
 const LANDING = path.join(ROOT, 'public', 'landing');
-const page = fs.readFileSync(path.join(ROOT, 'landing.html'), 'utf8');
+const page = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 const bothLanguages = (text) => text.length === 2 && text.every((part) => part.trim().length > 1);
 
 test('every situation on the start page has one right answer and texts in both languages', () => {

@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { serve, browser } from '../helpers/browser.js';
 
-const START = 'landing.html';
 let srv;
 let br;
 test.before(async () => {
@@ -21,7 +20,7 @@ async function openStart(options = {}, query = '') {
   page.on('pageerror', (e) => problems.push(String(e)));
   page.on('response', (r) => r.status() >= 400 && problems.push(r.status() + ' ' + r.url()));
   page.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
-  await page.goto(srv.url + START + query);
+  await page.goto(srv.url + query);
   return { page, problems, close: () => context.close() };
 }
 

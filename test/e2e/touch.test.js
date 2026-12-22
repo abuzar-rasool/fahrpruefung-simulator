@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { serve, browser, POLL } from '../helpers/browser.js';
+import { GAME, serve, browser, POLL } from '../helpers/browser.js';
 import { FAKE } from '../helpers/analytics.js';
 
 const ONE_TEST = { timeout: 240000 };
@@ -27,7 +27,7 @@ async function phone(width, height) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.addInitScript(() => localStorage.setItem('fahrsimConsent', 'no'));
-  await page.goto(srv.url + '?nointro&seed=7&phone');
+  await page.goto(srv.url + GAME + '?nointro&seed=7&phone');
   await page.waitForFunction(() => !!window.renderer, null, { ...POLL, timeout: 120000 });
   return { page, errors };
 }
@@ -144,7 +144,7 @@ test('touch: a desktop with a mouse shows no touch controls', ONE_TEST, async ()
   contexts.push(ctx);
   const page = await ctx.newPage();
   page.setDefaultTimeout(POLL.timeout);
-  await page.goto(srv.url + '?nointro&seed=7');
+  await page.goto(srv.url + GAME + '?nointro&seed=7');
   await page.waitForFunction(() => !!window.renderer, null, { ...POLL, timeout: 120000 });
   await page.evaluate(() => startDrive('train'));
   await page.waitForFunction(() => SIM.state === 'drive', null, POLL);
@@ -165,7 +165,7 @@ test('phone gate: a phone sees "Please open Glowlane on a computer" and cannot s
   await page.route('https://eu-assets.i.posthog.com/**', (r) =>
     r.fulfill({ contentType: 'text/javascript', body: FAKE }),
   );
-  await page.goto(srv.url + '?nointro&seed=7');
+  await page.goto(srv.url + GAME + '?nointro&seed=7');
   await page.waitForFunction(() => window.posthog && window.posthog.calls, null, POLL);
   await page.waitForFunction(() => window.posthog.calls.some((c) => c.e === 'unsupported_device_shown'), null, POLL);
   const shown = await page.evaluate(() => ({
@@ -193,7 +193,7 @@ test('phone gate: a desktop starts the game as before', ONE_TEST, async () => {
   contexts.push(ctx);
   const page = await ctx.newPage();
   page.setDefaultTimeout(POLL.timeout);
-  await page.goto(srv.url + '?nointro&seed=7');
+  await page.goto(srv.url + GAME + '?nointro&seed=7');
   await page.waitForFunction(() => !!window.renderer, null, { ...POLL, timeout: 120000 });
   assert.equal(await page.evaluate(() => document.getElementById('phoneGate').hidden), true);
   await page.evaluate(() => startDrive('train'));

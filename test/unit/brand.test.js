@@ -93,8 +93,8 @@ test('the contrast formula matches the WCAG reference values', () => {
   assert.equal(contrast('#777777', '#ffffff').toFixed(2), '4.48');
 });
 
-test('both pages load the one theme file and no longer use the old colour names', () => {
-  for (const page of ['index.html', 'privacy.html']) {
+test('every page loads the one theme file and no longer uses the old colour names', () => {
+  for (const page of ['index.html', 'drive.html', 'privacy.html']) {
     const html = read(page);
     assert.match(html, /<link rel="stylesheet" href="\.\/css\/theme\.css">/, page);
     assert.doesNotMatch(html, /--(sign-yellow|sign-blue|sign-red|ok|amber)\b/, page);
@@ -116,6 +116,6 @@ test('the logo exists as SVG and PNG in every size the pages ask for', () => {
     'glowlane-logo-light.png',
   ];
   for (const f of files) assert.ok(fs.existsSync(path.join(ROOT, 'public', 'brand', f)), f);
-  for (const m of read('index.html').matchAll(/href="\.\/brand\/([^"]+)"/g))
+  for (const m of read('drive.html').matchAll(/href="\.\/brand\/([^"]+)"/g))
     assert.ok(fs.existsSync(path.join(ROOT, 'public', 'brand', m[1])), m[1]);
 });

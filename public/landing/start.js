@@ -1,6 +1,7 @@
 (() => {
   const root = document.documentElement;
-  const GAME_ADDRESS = /[?&](town|seed|city|go|lesson|street|district|time|weather|nointro|debug|live|webgpu)\b/;
+  const GAME_ADDRESS =
+    /[?&](town|seed|city|go|lesson|onboard|phone|street|district|time|weather|nointro|debug|live|webgpu)\b/;
   if (root.dataset.game && GAME_ADDRESS.test(location.search)) {
     location.replace(root.dataset.game + location.search + location.hash);
     return;

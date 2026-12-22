@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { serve, browser, waitFor } from '../test/helpers/browser.js';
+import { GAME, serve, browser, waitFor } from '../test/helpers/browser.js';
 
 const ROOT = path.join(import.meta.dirname, '..');
 const [range = '1-10', mode = 'exam', pre = '', cond = '', maxS = '3600'] = process.argv.slice(2);
@@ -27,7 +27,7 @@ let faults = 0;
 let clean = 0;
 for (let seed = a; seed <= b; seed++) {
   errs = [];
-  await page.goto(srv.url + '?nointro&mute&seed=' + seed + town);
+  await page.goto(srv.url + GAME + '?nointro&mute&seed=' + seed + town);
   await waitFor(page, () => !!window.renderer, 60000);
   await page.waitForTimeout(1000);
   let r;

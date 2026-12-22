@@ -15,7 +15,7 @@ import {
   placePic,
 } from '../../js/ui/places.js';
 
-const HTML = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+const HTML = readFileSync(new URL('../../drive.html', import.meta.url), 'utf8');
 
 test('recommended places stay focused on real test cities with other areas under more', () => {
   assert.deepEqual(
@@ -51,7 +51,7 @@ test('recommended places stay focused on real test cities with other areas under
   assert.equal(placePic(CITY_PICK), './brand/place-offenbach.webp');
 });
 
-test('index.html exposes calm 1-CTA home without required prep steps, calibration controls, and drivable moods', () => {
+test('the game page exposes calm 1-CTA home without required prep steps, calibration controls, and drivable moods', () => {
   for (const id of [
     'bContinue',
     'bPractice',

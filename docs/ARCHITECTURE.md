@@ -2,7 +2,8 @@
 
 Fahrprüfung Simulator is a static web page: plain ES modules with three.js from npm, built by Vite (`npm run build`)
 and served by the Vite dev server while developing (`npm start`); no framework. The code has no comments (see [CONVENTIONS.md](CONVENTIONS.md#no-comments-in-code)):
-this document, the tests and the commit history explain it. `index.html` loads `js/app/entry.js`; every other file is reached through imports.
+this document, the tests and the commit history explain it. `drive.html` is the game and loads `js/app/entry.js`; every other file is reached through imports. `index.html` is the start page: `js/site/` and
+`css/landing.css`, without the game. Old game addresses with a town or a route are sent on to `drive.html` by `public/landing/start.js`.
 
 ## Layers
 
@@ -42,7 +43,7 @@ app/entry.js                                   small first chunk, runs at once
 
 Each update goes through `loadProgress` (`app/progress.js`) as `{ stage, label: { de, en }, done, total, fraction }`:
 `fraction` runs from 0 to 1 over all stages and never goes back; the shares are `LOAD_WEIGHTS`. It is sent on the bus
-(`loadProgress`) and as the DOM event `glowlane:load`, because the loading screen in `index.html` (`public/boot.js`)
+(`loadProgress`) and as the DOM event `glowlane:load`, because the loading screen in `drive.html` (`public/boot.js`)
 starts before any game code. At the end `loadDone` sets `<html data-boot="ready">`, emits `loaded` with the measured
 times (`{ ms, sincePageStart, stages, failed }`, also as `performance.measure` entries named `preload:<stage>`) and
 dispatches `glowlane:ready`. The phone gate does the same with `{ phoneGate: true }`. Every wait has a time limit and a
@@ -356,7 +357,7 @@ existing seed fallback (`seedFromSearch`), the time-of-day and weather roll (`co
 
 ## Loading screen, first visit and menus
 
-`index.html` shows `#boot` before any module runs. `public/boot.js` is a small classic script (no module, so it runs
+`drive.html` shows `#boot` before any module runs. `public/boot.js` is a small classic script (no module, so it runs
 first): it picks the language (saved, or from the browser), names the place, loads its picture and draws the progress
 bar from the window event `glowlane:load`. After 12 seconds it adds a note, and on `glowlane:fail` (sent by `loadFail`
 in `app/progress.js`) it shows the error and a "Reload" button. The picture is `public/brand/place-<id>.webp`, made by

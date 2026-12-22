@@ -16,6 +16,7 @@ const TYPES = {
   '.svg': 'image/svg+xml',
 };
 
+export const GAME = 'drive.html';
 export const POLL = { polling: 100, timeout: 90000 };
 
 export function serve(root = ROOT) {
@@ -84,7 +85,7 @@ export async function openGame(br, url, query = '?nointro&seed=7', init = null) 
     if (r.status() >= 400) failed.push(r.status() + ' ' + r.url());
   });
   page.on('request', (r) => requests.push(r.url()));
-  await page.goto(url + query);
+  await page.goto(url + GAME + query);
   await waitFor(page, () => !!window.renderer, 120000);
   return { page, errors, failed, requests };
 }
