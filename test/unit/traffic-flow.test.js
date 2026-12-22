@@ -278,6 +278,17 @@ test('no pedestrians are sent across between cars that already wait at the light
   assert.equal(TR.peds.length, 0);
 });
 
+test('people only cross an exit that has a pavement on both sides, not into the lane of the exit next to it', () => {
+  emptyStreets('frankfurt');
+  const turnPeds = SITUATIONS.find((s) => s.id === 'turnPeds');
+  const narrow = connection('q591>q365');
+  assert.ok(!turnPeds.fits(narrow.node, null, narrow));
+  const others = MAP.nodeList
+    .flatMap((n) => n.conns || [])
+    .filter((c) => !c.bike && c.turn !== 'straight' && turnPeds.fits(c.node, null, c));
+  assert.ok(others.length > 300, `${others.length} exits left`);
+});
+
 test('a car that hangs in front of the learner does not dissolve, one out of sight is taken away', () => {
   for (const [metres, stays] of [
     [28, true],

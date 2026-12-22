@@ -1,3 +1,6 @@
+import { MAP } from '../core/map.js';
+import { levelAt } from '../core/levels.js';
+import { onCarriageway } from '../core/pavement.js';
 import { RNG, rand } from '../core/util.js';
 import { TR, laneOf, mkPed, mkVeh, placeOnLane, setPose } from './traffic.js';
 
@@ -36,10 +39,24 @@ function arrive(n, o, c, eta, type = 'car', behind = null) {
   return v;
 }
 
+const KERB = { back: 0.9, path: 1.6 };
+const crossingAt = (c) => (c.ao.end === 0 ? c.out.trimA + 4 : c.out.len - c.out.trimB - 4);
+function pavementOnBothSides(c) {
+  const e = c.out;
+  const s = crossingAt(c);
+  const q = e.poly.at(s);
+  return [1, -1].every((side) => {
+    const x = q.x - q.dz * side * (e.hw + KERB.back);
+    const z = q.z + q.dx * side * (e.hw + KERB.back);
+    if (onCarriageway(MAP, x, z, e, levelAt(e, s))) return false;
+    return !c.node.conns.some((o) => !o.bike && o.poly.project(x, z).dist < KERB.path);
+  });
+}
+
 export function crossingPeds(c, eta, count = 2) {
   const e = c.out;
   if (!e.sw) return [];
-  const s = c.ao.end === 0 ? e.trimA + 4 : e.len - e.trimB - 4;
+  const s = crossingAt(c);
   const q = e.poly.at(s);
   const out = [];
   for (let k = 0; k < count; k++) {
@@ -143,7 +160,8 @@ export const SITUATIONS = [
   },
   {
     id: 'turnPeds',
-    fits: (n, arm, c) => n.type !== 'roundabout' && c.turn !== 'straight' && !!c.out.sw && c.out.zebra == null,
+    fits: (n, arm, c) =>
+      n.type !== 'roundabout' && c.turn !== 'straight' && !!c.out.sw && c.out.zebra == null && pavementOnBothSides(c),
     stage: (n, arm, c, eta) => (carsAtLine(c.out, 1 - c.outIdx) ? [] : crossingPeds(c, eta, 2)),
     de: 'Beim Abbiegen haben Fußgänger, die die Straße überqueren, in die Sie einbiegen, Vorrang (§ 9 Abs. 3 StVO). Warten Sie, bis sie drüben sind.',
     en: 'When you turn, pedestrians crossing the street you turn into have priority (§ 9 (3) StVO). Wait until they are across.',
