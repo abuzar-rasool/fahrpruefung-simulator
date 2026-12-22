@@ -314,7 +314,7 @@ kbd {
   display: inline-flex;
   gap: 4px;
 }
-html.touch :is(kbd, .keyLegend) {
+html.touch :is(kbd, .keyLegend):not(#keys *) {
   display: none;
 }
 
