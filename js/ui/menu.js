@@ -51,6 +51,11 @@ function runNext(act) {
     APP.startAgain(Number(act.slice('again:'.length)));
     return;
   }
+  if (act.startsWith('topic:')) {
+    busEmit('modeSelected', 'topic');
+    APP.startTopic(act.slice('topic:'.length));
+    return;
+  }
   if (act.startsWith('lesson:')) {
     busEmit('modeSelected', 'lesson');
     APP.startLesson(act.slice('lesson:'.length));

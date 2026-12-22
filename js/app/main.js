@@ -1,15 +1,27 @@
 import { busEmit, busOn } from '../core/events.js';
-import { MAP, buildPieceMap, cityFacts, cityGraphUrl, defaultToCity, pinTown, setCityGraph } from '../core/map.js';
+import {
+  MAP,
+  START,
+  buildPieceMap,
+  cityFacts,
+  cityGraphUrl,
+  defaultToCity,
+  pinTown,
+  setCityGraph,
+} from '../core/map.js';
 import { CITY_BY_ID } from '../data/cities.js';
 import { factsUrl, loadFacts } from '../core/facts.js';
 import { useFitTable } from '../core/kerbs.js';
 import { DT, SIM } from '../core/state.js';
-import { setRng } from '../core/util.js';
+import { mulberry32, setRng } from '../core/util.js';
+import { chooseRound, enoughPlaces } from '../core/topic-round.js';
+import { lastRound, loadProgress as learned, rememberRound, saveProgress } from '../core/learning.js';
 import { AP, apStart } from '../sim/autopilot.js';
 import { driveStep, jumpToSpot, recoverCar, startSimDrive } from '../sim/drive.js';
 import { EX } from '../sim/examiner.js';
 import { P } from '../sim/player.js';
 import { padSettle, readControls } from '../input/controls.js';
+import { placesFor } from '../sim/topic-places.js';
 import { HT, htTick } from '../input/headtrack.js';
 import { lookStep } from '../input/look.js';
 import { drawFrame } from '../render/view.js';
@@ -26,7 +38,7 @@ import { modeOf } from '../ui/modes.js';
 import { shortInstruction } from '../ui/instrshort.js';
 import { lessonById, lessonClear, lessonSpotFor, lessonStart, lessonTick, withKeys } from '../ui/lesson-run.js';
 import { showReport } from '../ui/report.js';
-import { lessonAgain } from '../ui/again.js';
+import { lessonAgain, openTopicRound } from '../ui/again.js';
 import { newTownGate, seedUiInit } from '../ui/seedui.js';
 import { bindOptions, camApply, loadKeyLayout, loadOpt, renderKeys, saveOpt } from '../ui/settings.js';
 import { bindInput } from './keys.js';
@@ -99,10 +111,18 @@ export function startDrive(mode, practice = false, lesson = null) {
 }
 function showSpot(spot, fallbackIcon) {
   const start = shortInstruction('Freies Fahren.', '');
-  showInstr(withKeys(spot.introDe), withKeys(spot.introEn), spot.icon || fallbackIcon, {
-    silent: true,
-    short: { ...start, subDe: spot.de || '', subEn: spot.en || '' },
-  });
+  const { task } = spot;
+  const short = task
+    ? {
+        ...start,
+        k: spot.v ? 'hint' : start.k,
+        de: task.taskDe,
+        en: task.taskEn,
+        subDe: `${withKeys(task.tipDe)}\n${spot.de}`,
+        subEn: `${withKeys(task.tipEn)}\n${spot.en}`,
+      }
+    : { ...start, subDe: spot.de || '', subEn: spot.en || '' };
+  showInstr(withKeys(spot.introDe), withKeys(spot.introEn), spot.icon || fallbackIcon, { silent: true, short });
 }
 export function startLesson(lessonId) {
   const lesson = lessonById(lessonId);
@@ -112,6 +132,17 @@ export function startLesson(lessonId) {
 export function startAgain(at) {
   const lesson = lessonAgain(at);
   if (lesson) startDrive(lesson.mode, true, lesson);
+}
+export function startTopic(topicId) {
+  const places = placesFor(MAP, topicId, START);
+  if (!enoughPlaces(places)) return;
+  const progress = learned();
+  const seed = Math.floor(Math.random() * 2 ** 32);
+  const chosen = chooseRound(places, mulberry32(seed), lastRound(progress, MAP.town, topicId));
+  const ids = chosen.map(({ id }) => id);
+  saveProgress(rememberRound(progress, MAP.town, topicId, ids));
+  openTopicRound(topicId, chosen);
+  startAgain(0);
 }
 export function jumpSpot(spot) {
   lessonClear();
@@ -218,6 +249,7 @@ function boot() {
     startDrive: (mode) => startDrive(mode),
     startLesson,
     startAgain,
+    startTopic,
     recover,
     jumpSpot,
     togglePause,

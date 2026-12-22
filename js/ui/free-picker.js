@@ -2,9 +2,12 @@ import { MAP, START } from '../core/map.js';
 import { SIM } from '../core/state.js';
 import { clamp, escHtml } from '../core/util.js';
 import { busEmit, busOn } from '../core/events.js';
-import { loadProgress, nextOpenLesson, skillStatus } from '../core/learning.js';
+import { loadProgress, nextOpenLesson, skillStatus, topicSkill } from '../core/learning.js';
 import { LESSONS } from '../data/lessons.js';
 import { EX } from '../sim/examiner.js';
+import { TOPICS } from '../data/topics.js';
+import { enoughPlaces, minutesFor } from '../core/topic-round.js';
+import { placesFor } from '../sim/topic-places.js';
 import { discoverSpots, mapBounds, nearestRoadSpot } from '../sim/spots.js';
 import { uiSfx } from '../audio/uisfx.js';
 import { APP } from './actions.js';
@@ -28,9 +31,47 @@ const ROUTE = {
   note: ['Wie die Probeprüfung, aber mit Hinweisen', 'Like the mock test, but with hints'],
 };
 
+const TOPIC_GROUP = {
+  title: ['Nach Thema', 'By topic'],
+  note: [
+    'Du fährst mehrere echte Stellen nacheinander, jedes Mal andere.',
+    'You drive several real places one after the other, different ones each time.',
+  ],
+};
+const SINGLE_GROUP = { title: ['Einzeln üben', 'One exercise at a time'] };
+
 const PICK = { items: [], chosen: null, fromPause: false, bounds: null, tf: null };
 
-export function practiceItems({ spots, junctions = [], hasRoute, progress }) {
+function topicRow({ id, de, en, noteDe, noteEn }, places, progress) {
+  return {
+    id: 'topic:' + id,
+    topicId: id,
+    name: [de, en],
+    minutes: minutesFor(places),
+    note: [noteDe, noteEn],
+    status: STATUS[skillStatus(progress, topicSkill(id))] || null,
+    places,
+  };
+}
+
+const grouped = (items, group) => items.map((item, i) => (i ? item : { ...item, group }));
+
+function junctionGroup() {
+  const [from, to] = junctionYears();
+  return {
+    title: ['Echte Kreuzungen', 'Real junctions'],
+    note: [
+      `Hier gab es ${from} bis ${to} Unfälle mit Verletzten.`,
+      `People were injured in accidents here between ${from} and ${to}.`,
+    ],
+  };
+}
+
+export function practiceItems({ spots, junctions = [], topicPlaces = {}, hasRoute, progress }) {
+  const topics = TOPICS.flatMap((topic) => {
+    const places = topicPlaces[topic.id] || [];
+    return enoughPlaces(places) ? [topicRow(topic, places, progress)] : [];
+  });
   const spotOf = (id) => spots.find((s) => s.id === id) || null;
   const lessons = LESSONS.filter((l) => ANYWHERE.includes(l.id) || spotOf(l.spot)).map((l) => ({
     id: 'lesson:' + l.id,
@@ -44,26 +85,27 @@ export function practiceItems({ spots, junctions = [], hasRoute, progress }) {
   const extra = EXTRA_SPOTS.map(spotOf)
     .filter(Boolean)
     .map((s) => ({ id: 'spot:' + s.id, name: [s.de, s.en], spot: s }));
-  return [
+  const single = [
     ...(hasRoute ? [{ ...ROUTE, spot: spotOf('start') }] : []),
     ...lessons.filter((l) => !l.last),
     ...extra,
     ...lessons.filter((l) => l.last),
-    ...junctions.map((s, i) => ({
-      id: 'spot:' + s.id,
-      name: [s.de, s.en],
-      note: [s.tipDe, s.tipEn],
-      spot: s,
-      opensGroup: i === 0,
-    })),
+  ];
+  const real = junctions.map((s) => ({ id: 'spot:' + s.id, name: [s.de, s.en], note: [s.tipDe, s.tipEn], spot: s }));
+  return [
+    ...grouped(topics, TOPIC_GROUP),
+    ...(topics.length ? grouped(single, SINGLE_GROUP) : single),
+    ...(real.length ? grouped(real, junctionGroup()) : []),
   ];
 }
 
 function firstChoice(items, progress) {
   const wanted = [
+    SIM.state === 'pause' && SIM.lesson?.topic && 'topic:' + SIM.lesson.topic,
     SIM.state === 'pause' && SIM.lesson && 'lesson:' + SIM.lesson.id,
     SIM.state === 'pause' && SIM.freeSpot && 'spot:' + SIM.freeSpot.id,
     progress.lastFaultLesson && 'lesson:' + progress.lastFaultLesson,
+    items.find((item) => item.topicId && !item.status)?.id,
     'lesson:' + nextOpenLesson(progress),
   ];
   for (const id of wanted) {
@@ -94,11 +136,11 @@ function mapView(cv) {
   return { w, h, dpr, ...PICK.tf };
 }
 
-function drawRoads(g, view, major) {
+function drawRoads(g, view, major, autobahn = false) {
   g.beginPath();
   for (const e of MAP.edgeList) {
-    if (e.kind === 'motorway' || e.kind === 'ramp' || !e.poly || e.poly.p.length < 2) continue;
-    if ((e.kind === 'main' || e.kind === 'land') !== major) continue;
+    if ((!autobahn && (e.kind === 'motorway' || e.kind === 'ramp')) || !e.poly || e.poly.p.length < 2) continue;
+    if (['main', 'land', 'motorway', 'ramp'].includes(e.kind) !== major) continue;
     e.poly.p.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](p.x * view.scale + view.ox, p.z * view.scale + view.oy));
   }
   g.strokeStyle = token(major ? '--map-main' : '--map-street');
@@ -136,8 +178,13 @@ function drawMap() {
   g.clearRect(0, 0, view.w, view.h);
   g.lineCap = 'round';
   g.lineJoin = 'round';
+  const places = PICK.chosen?.places;
   drawRoads(g, view, false);
-  drawRoads(g, view, true);
+  drawRoads(g, view, true, PICK.chosen?.topicId === 'autobahn');
+  if (places) {
+    for (const place of places) drawPlace(g, view, place, false);
+    return;
+  }
   for (const item of PICK.items) if (item.spot && item !== PICK.chosen) drawPlace(g, view, item.spot, false);
   if (PICK.chosen?.spot) drawPlace(g, view, PICK.chosen.spot, true);
 }
@@ -169,6 +216,9 @@ function launch() {
   if (item.id === ROUTE.id) {
     SIM.freeSpot = null;
     startPracticeDrive('train');
+  } else if (item.topicId) {
+    busEmit('modeSelected', 'topic');
+    APP.startTopic(item.topicId);
   } else if (item.lessonId) {
     busEmit('modeSelected', 'lesson');
     APP.startLesson(item.lessonId);
@@ -184,19 +234,10 @@ function launch() {
   }
 }
 
-function groupHtml() {
-  const [from, to] = junctionYears();
-  return (
-    '<div class="pickGroup" role="presentation"><strong>' +
-    bi('Echte Kreuzungen', 'Real junctions') +
-    '</strong><small>' +
-    bi(
-      `Hier gab es ${from} bis ${to} Unfälle mit Verletzten.`,
-      `People were injured in accidents here between ${from} and ${to}.`,
-    ) +
-    '</small></div>'
-  );
-}
+const groupHtml = ({ title, note }) =>
+  `<div class="pickGroup" role="presentation"><strong>${bi(title[0], title[1])}</strong>` +
+  (note ? `<small>${bi(note[0], note[1])}</small>` : '') +
+  '</div>';
 
 function rowHtml(item) {
   const minutes = item.minutes
@@ -204,7 +245,7 @@ function rowHtml(item) {
     : ['', ''];
   const name = item.name.map((text, i) => escHtml(text) + minutes[i]);
   return (
-    (item.opensGroup ? groupHtml() : '') +
+    (item.group ? groupHtml(item.group) : '') +
     `<button class="pickRow" type="button" role="radio" aria-checked="false" data-item="${escHtml(item.id)}">` +
     `<span class="ml"><strong>${bi(name[0], name[1])}</strong>` +
     (item.note ? `<small>${bi(item.note[0], item.note[1])}</small>` : '') +
@@ -216,7 +257,13 @@ function rowHtml(item) {
 
 function fillList(progress) {
   const spots = discoverSpots(MAP, START).filter((s) => !s.hidden);
-  PICK.items = practiceItems({ spots, junctions: practiceJunctions(), hasRoute: !!MAP.route?.length, progress });
+  PICK.items = practiceItems({
+    spots,
+    junctions: practiceJunctions(),
+    topicPlaces: Object.fromEntries(TOPICS.map(({ id }) => [id, placesFor(MAP, id, START)])),
+    hasRoute: !!MAP.route?.length,
+    progress,
+  });
   $('spotList').innerHTML = PICK.items.map(rowHtml).join('');
 }
 

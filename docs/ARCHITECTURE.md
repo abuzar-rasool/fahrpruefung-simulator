@@ -17,7 +17,7 @@ contributors are in [CONTRIBUTING.md](../CONTRIBUTING.md) and [CONVENTIONS.md](C
 | Layer | Folder | Job | Must not touch |
 |---|---|---|---|
 | core | `js/core/` | Shared state (`SIM`, `DT`), math helpers, the event bus, the town generator and the traffic rules (right of way, signals), the learning progress and next-step recommendation (`learning.js`) | DOM, three.js |
-| sim | `js/sim/` | The simulation: the player's car (`P`), AI traffic (`TR`), the examiner (`EX`), the demonstration driver (`AP`), right-of-way situations (`situations.js`), the queue beyond a junction (`jam.js`), the delivery van in the second row and the person running to the bus (`street-events.js`), the basic tasks at a junction (`basictasks.js`), one drive step (`drive.js`), the practice spots of a town (`spots.js`) | DOM, three.js, input devices |
+| sim | `js/sim/` | The simulation: the player's car (`P`), AI traffic (`TR`), the examiner (`EX`), the demonstration driver (`AP`), right-of-way situations (`situations.js`), the queue beyond a junction (`jam.js`), the delivery van in the second row and the person running to the bus (`street-events.js`), the basic tasks at a junction (`basictasks.js`), one drive step (`drive.js`), the practice spots of a town (`spots.js`), the real places of a practice topic (`topic-places.js`) and the judging of one place (`topic-run.js`) | DOM, three.js, input devices |
 | input | `js/input/` | Keyboard and gamepad (`controls.js`), head tracking (`headtrack.js`), where the driver looks (`look.js`) | rendering, screens |
 | render | `js/render/` | three.js: the town (`world.js`), the scenery (`scenery.js`), the streamed city (`stream.js`), light and weather (`env.js`), the cockpit, the camera (`view.js`) and its glance into a turn (`turn-gaze.js`) | the app layer |
 | audio | `js/audio/` | Engine and effects, the examiner's voice | the app layer |
@@ -138,6 +138,12 @@ Lower layers never import higher ones. When they need to reach up, they use one 
 - **A free-practice spot:** `discoverSpots` finds each spot once per town; `js/ui/free-picker.js` lists them with a
   map, and `jumpToSpot` (`js/sim/drive.js`) puts the car there. Texts that name a key use an action placeholder such
   as `({shL})`, which `withKeys` in `js/ui/lesson-run.js` turns into the player's key.
+- **A practice topic:** a record in `TOPICS` (`js/data/topics.js`) holds the texts and one goal per kind of place. A finder
+  in `js/sim/topic-places.js` returns every place of the loaded map for it: the start, the plan the examiner announces,
+  the edges on the way, the finish and what to stage there (`stagePlace` in `js/sim/topic-run.js`). `chooseRound`
+  (`js/core/topic-round.js`) takes up to five of them with a seed and never the last set again. The round itself is the
+  one from "drive your mistakes again" (`js/ui/again.js`), with `judgePlace` for the result. A topic appears only in a town
+  with at least three different places. `test/integration/topic-drives-*.test.js` drives each kind of place.
 - **A new examiner rule:** add the check to the right function in `js/sim/examiner.js` (`roadChecks`,
   `speedCheck`, `specialChecks`, `onExit` …) and call `exFault(code, severity, category, german, english,
   cooldownSeconds)`. Add a unit test in `test/unit/examiner.test.js`, and run `npm run test:bot` so a careful

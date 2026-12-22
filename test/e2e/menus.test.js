@@ -404,3 +404,35 @@ test('a fault card leaves the inside mirror free in a small window', ONE_TEST, a
   assert.ok(box.right < 512 && box.top > box.order, JSON.stringify(box));
   assert.deepEqual(g.errors, []);
 });
+
+test('a topic leads through several places, ends with an overview and then offers other places', ONE_TEST, async () => {
+  const g = await game('?nointro&mute&town=offenbach-city&route=exam');
+  await g.page.click('#consentNo');
+  await g.page.evaluate(() => APP.openFreePicker());
+  const rows = await g.page.locator('#spotList .pickRow').evaluateAll((all) => all.map((row) => row.dataset.item));
+  assert.equal(rows[0], 'topic:autobahn');
+  assert.ok(rows.indexOf('route') > rows.lastIndexOf('topic:basics'), 'topics are the first group');
+  await g.page.focus('#spotList [data-item="topic:rvl"]');
+  await g.page.keyboard.press('Enter');
+  const session = () => g.page.evaluate(() => JSON.parse(localStorage.fahrsimLearn).lastRounds['offenbach:rvl']);
+  const first = await session();
+  assert.ok(first.length >= 3);
+  for (let at = 0; at < first.length; at++) {
+    const now = await g.page.evaluate(() => ({ state: SIM.state, id: SIM.lesson.place.id, de: SIM.lesson.de }));
+    assert.deepEqual(now, { state: 'drive', id: now.id, de: `Stelle ${at + 1} von ${first.length}` });
+    assert.ok(first.includes(now.id));
+    await g.page.evaluate(() => {
+      togglePause();
+      document.getElementById('bPauseRestart').click();
+    });
+    assert.equal(await g.page.evaluate(() => SIM.lesson.place.id), now.id, 'a restart keeps the place');
+    await g.page.evaluate(() => showReport({ endedEarly: true }));
+    assert.equal(await g.page.locator('#repRound').count(), at === first.length - 1 ? 1 : 0);
+    if (at < first.length - 1) await g.page.click('#bAgain');
+  }
+  assert.equal(await g.page.locator('#repRound li').count(), first.length);
+  assert.equal(await g.page.locator('#bAgain').innerText(), 'Nochmal mit anderen Stellen');
+  await g.page.click('#bAgain');
+  assert.notDeepEqual((await session()).toSorted(), first.toSorted());
+  assert.deepEqual(g.errors, []);
+});

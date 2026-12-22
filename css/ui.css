@@ -216,6 +216,7 @@ svg.ic.lg {
 
 #instr .sub {
   display: block;
+  white-space: pre-line;
   margin-top: calc(2px * var(--hud-u));
   color: var(--dim);
   font-size: calc(15px * var(--hud-u));

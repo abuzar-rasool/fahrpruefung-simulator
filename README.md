@@ -31,6 +31,7 @@
 - **Learn in six steps.** Follow the Learning Path from First Drive → Moving Off → 30-Zone → Right Before Left → Traffic Lights → Mock Exam.
 - **Pick a spot on the Practice Map.** Jump straight to a street or choose a type of junction to try again. Your browser saves your progress on this device.
 - **Take a full mock exam in Offenbach am Main.** Start at TÜV Offenbach and follow a new route every time, for up to 30 minutes. Every route has a 30 zone, a country road and an emergency stop, and some take the Autobahn too.
+- **Practise one topic at real places.** Choose Autobahn, left turns, roundabouts, basic tasks or another topic. A session of about 4 to 8 minutes takes you to several places, different ones each time, and tells you after each one how it went.
 - **Drive through a living city.** People walk, wait at the stops and cross the road. Zebra crossings and bus stops in Offenbach lie where they really are, and traffic is busy on main roads and quiet in side streets.
 - **Practise in Frankfurt am Main.** Choose TÜV Kalbach, TÜV Rebstock or Innenstadt.
 - **Recognise the real streets.** Buildings, street trees, lawns and the Frankfurt skyline come from official survey data, aerial photographs and OpenStreetMap.

@@ -1,46 +1,87 @@
 import { placesToRetry, retrySpot } from '../core/retry.js';
+import { TOPIC_BY_ID, goalOf } from '../data/topics.js';
 import { faultTitle } from './faulttitles.js';
 
-const ROUND = { places: [], at: 0 };
+const ROUND = { topic: null, places: [], at: 0, results: [] };
 
-export function openRound(ranked) {
-  ROUND.places = placesToRetry(ranked);
-  ROUND.at = 0;
-  return ROUND.places.length;
+function begin(topic, places) {
+  Object.assign(ROUND, { topic, places, at: 0, results: places.map(() => null) });
+  return places.length;
 }
 
-export const roundState = () => ({ at: ROUND.at, of: ROUND.places.length });
+export const openRound = (ranked) => begin(null, placesToRetry(ranked));
+export const openTopicRound = (topic, places) => begin(topic, places);
 
-export function againLesson(place, at, of) {
-  const { de, en } = faultTitle(place.fault);
-  const count = of > 1 ? [`Stelle ${at + 1} von ${of}`, `Place ${at + 1} of ${of}`] : ['Diese Stelle', 'This place'];
+export const roundState = () => ({
+  topic: ROUND.topic,
+  at: ROUND.at,
+  of: ROUND.places.length,
+  results: ROUND.places.map((place, i) => ({ state: 'open', ...ROUND.results[i], place })),
+});
+
+export function noteResult(result) {
+  ROUND.results[ROUND.at] = result;
+}
+
+const countName = (at, of) =>
+  of > 1 ? [`Stelle ${at + 1} von ${of}`, `Place ${at + 1} of ${of}`] : ['Diese Stelle', 'This place'];
+
+function roundLesson(at, of, about) {
+  const [de, en] = countName(at, of);
   return {
-    id: 'again',
     again: true,
-    code: place.code,
     mode: 'free',
     hud: 'city',
     minutes: 1,
-    minDist: retrySpot(place.back).goal,
     needStop: false,
     needInd: false,
     needLook: false,
     icon: '↺',
-    de: count[0],
-    en: count[1],
-    shortDe: count[0],
-    shortEn: count[1],
+    de,
+    en,
+    shortDe: de,
+    shortEn: en,
+    ...about,
+  };
+}
+
+export function againLesson(place, at, of) {
+  const { de, en } = faultTitle(place.fault);
+  const spot = retrySpot(place.back);
+  return roundLesson(at, of, {
+    id: 'again',
+    code: place.code,
+    minDist: spot.goal,
     goalDe: `Hier war es: ${de}. Gleiche Stelle, gleicher Weg.`,
     goalEn: `This is where it happened: ${en}. Same place, same way.`,
-    faultDe: de,
-    faultEn: en,
-    spot: retrySpot(place.back),
-  };
+    aboutDe: de,
+    aboutEn: en,
+    spot,
+  });
+}
+
+export function topicLesson(topicId, place, at, of) {
+  const [[taskDe, tipDe], [taskEn, tipEn]] = goalOf(TOPIC_BY_ID[topicId], place.kind);
+  const [aboutDe, aboutEn] = place.name;
+  return roundLesson(at, of, {
+    id: 'topic',
+    topic: topicId,
+    place,
+    minDist: place.metres,
+    task: { taskDe, taskEn, tipDe, tipEn },
+    goalDe: `${taskDe}. ${tipDe}`,
+    goalEn: `${taskEn}. ${tipEn}`,
+    aboutDe,
+    aboutEn,
+    spot: { ...place.spot, stage: place.stage },
+  });
 }
 
 export function lessonAgain(at) {
   const place = ROUND.places[at];
   if (!place) return null;
   ROUND.at = at;
-  return againLesson(place, at, ROUND.places.length);
+  return ROUND.topic
+    ? topicLesson(ROUND.topic, place, at, ROUND.places.length)
+    : againLesson(place, at, ROUND.places.length);
 }

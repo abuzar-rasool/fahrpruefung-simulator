@@ -15,6 +15,7 @@ import { modeOf } from './modes.js';
 import { bindHome, refreshHome } from './home.js';
 import { bindFreePicker, closeFreePicker, openFreePicker } from './free-picker.js';
 import { APP } from './actions.js';
+import { roundState } from './again.js';
 import { LAYERS, bindDialogs, focusables, openDialog, syncDialogs } from './dialog.js';
 
 const SUBS = ['settings', 'help', 'town', 'freeSpot'];
@@ -342,6 +343,10 @@ export function bindScreens() {
   bindTownPicker(closeSub);
   bindHome(focusMenu);
   $('bPauseRestart').addEventListener('click', () => {
+    if (SIM.lesson?.again) {
+      APP.startAgain(roundState().at);
+      return;
+    }
     if (SIM.lesson) {
       APP.startLesson(SIM.lesson.id);
       return;

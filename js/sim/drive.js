@@ -14,6 +14,8 @@ import { kerbGuardFor, laneCurvatureFor, speedHelpOn, turnDragFor, turnLoadFor }
 import { kerbDeflect, kerbResist, liveCorners, onPavement } from './kerb.js';
 import { TR, trafficInit, trafficStep, updatePlayerNav } from './traffic.js';
 import { onYard } from '../core/kerbs.js';
+import { levelAt } from '../core/levels.js';
+import { stagePlace, stageStep } from './topic-run.js';
 import { streetQuiet } from './street-events.js';
 
 export const OFF_ROAD_SECONDS = 3;
@@ -39,7 +41,16 @@ function clearAround(x, z, r) {
   TR.peds = TR.peds.filter((w) => hyp(w.x - x, w.z - z) > r);
 }
 
+function placeOnAutobahn({ at, v }) {
+  const e = MAP.edges[CW.edgeAt(at).id];
+  const q = CW.world(at, CW.laneE[0]);
+  P.level = CW.levelAt(at);
+  playerReset(q.x, q.z, CW.worldHeading(at, 0), v);
+  P.lastEdge = e;
+  return true;
+}
 function placeAtSpot(spot) {
+  if (spot?.at != null) return placeOnAutobahn(spot);
   const e = spot && MAP.edges[spot.edgeId];
   if (!e) return false;
   SIM.offroad = false;
@@ -53,16 +64,23 @@ function placeAtSpot(spot) {
   const lane = e.lane[e.oneway ? 0 : spot.dir || 0] || e.lane[0];
   const s = clamp(spot.s, 4, Math.max(4, lane.len - 4));
   const q = lane.at(s);
-  playerReset(q.x, q.z, Math.atan2(q.dz, q.dx), 0);
+  P.level = levelAt(e, e.poly.project(q.x, q.z).s);
+  playerReset(q.x, q.z, Math.atan2(q.dz, q.dx), spot.v || 0);
   P.hand = !!spot.hold;
   P.gear = 'D';
   P.lastEdge = e;
   return true;
 }
 
+function followPlan({ plan, stage }) {
+  EX.plan = plan.map((step) => ({ ...step }));
+  EX.trapBook.lastT = Infinity;
+  stagePlace(stage);
+}
+
 export function startSimDrive(mode, keepConditions = false, spot = null) {
   buildMap();
-  if (MAP.ab) useAutobahn(MAP, 'main');
+  if (MAP.ab) useAutobahn(MAP, spot?.ab || 'main');
   if (MAP.info.city) for (const st of MAP.route) if (MAP.nodes[st.node]) liveCorners(MAP.nodes[st.node]);
   if (!keepConditions) rollConditions();
   TR.density = +SIM.cond.dens;
@@ -80,7 +98,7 @@ export function startSimDrive(mode, keepConditions = false, spot = null) {
   if (custom) clearAround(P.x, P.z, 36);
   exInit(mode === 'free' ? 'free' : 'exam', P);
   if (custom && !spot.parked) EX.started = true;
-  if (custom && spot.plan) EX.plan = spot.plan.map((step) => ({ ...step }));
+  if (custom && spot.plan) followPlan(spot);
   AP.on = false;
   if (mode === 'demo') {
     streetQuiet();
@@ -176,6 +194,7 @@ export function driveStep(dt, ctl, looks) {
   trafficStep(dt);
   exStep(dt, sweep);
   trailStep(P, EX);
+  stageStep(P);
   watchOffRoad(dt);
   if (EX.ab.zone != null && P.ind && !AP.on) {
     if (EX.t - EX.ab.lcT > 1.5 && EX.t - EX.ab.lcT < 1.7 && Math.abs(P.v * Math.sin(P.h)) < 0.3) P.ind = 0;

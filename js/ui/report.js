@@ -7,6 +7,7 @@ import {
   recordDistance,
   recordExamOutcome,
   recordLessonAttempt,
+  recordTopicRound,
   saveProgress,
 } from '../core/learning.js';
 import { LESSON_BY_ID } from '../data/lessons.js';
@@ -18,12 +19,14 @@ import { speakStop } from '../audio/sound.js';
 import { openDialog } from './dialog.js';
 import { $, tx } from './dom.js';
 import { placeHasExam, routeMeta } from './seedui.js';
-import { openRound, roundState } from './again.js';
+import { noteResult, openRound, roundState } from './again.js';
 import { bindReceipt, receiptHtml } from './receipt.js';
 import { busEmit } from '../core/events.js';
 import { coachDriveEnd } from './coach.js';
 import { faultTitle } from './faulttitles.js';
-import { lessonClear } from './lesson-run.js';
+import { LESSON_RUN, lessonClear } from './lesson-run.js';
+import { judgePlace } from '../sim/topic-run.js';
+import { roundResult } from '../core/topic-round.js';
 import { modeOf } from './modes.js';
 import { obOpen } from './onboard.js';
 import { slowCause } from './slow-cause.js';
@@ -37,7 +40,9 @@ import {
   areaResults,
   clockText,
   driveVerdict,
+  placeOutcome,
   rankFaults,
+  topicVerdict,
 } from './verdict.js';
 
 const KEY_GUARD_MS = 600;
@@ -66,6 +71,7 @@ function actionLabel(id, kind, lesson, main) {
   if (id === 'exam')
     return kind === 'exam' ? ['Neue Probeprüfung', 'New mock test'] : ['Probeprüfung starten', 'Start mock test'];
   if (LABELS[id]) return LABELS[id];
+  if (id.startsWith('topic:')) return ['Nochmal mit anderen Stellen', 'Again with other places'];
   if (id.startsWith('again:')) return againLabel(Number(id.slice('again:'.length)), kind);
   const l = LESSON_BY_ID[id.slice('lesson:'.length)];
   const time = main ? [' · ' + l.minutes + NB + 'Min', ' · ' + l.minutes + NB + 'min'] : ['', ''];
@@ -102,16 +108,15 @@ function tipHtml(code) {
   return tip ? '<p>' + escHtml(tx(tip[0], tip[1])) + '</p>' : '';
 }
 
-function topHtml(ranked) {
+function topHtml(ranked, named) {
   if (!ranked.length) return '';
   const [top, ...rest] = ranked;
   const name = faultTitle(top.fault);
   const where = streetOf(top.fault);
   let h =
-    '<section class="repTop"><h2>' +
-    tx('Das Wichtigste: ', 'Most important: ') +
-    escHtml(tx(name.de, name.en)) +
-    '</h2><p class="repWhen">' +
+    '<section class="repTop">' +
+    (named ? '<h2>' + tx('Das Wichtigste: ', 'Most important: ') + escHtml(tx(name.de, name.en)) + '</h2>' : '') +
+    '<p class="repWhen">' +
     tx('Bei ', 'At ') +
     clockText(top.t) +
     NB +
@@ -139,6 +144,24 @@ function topHtml(ranked) {
     h += '</ul>';
   }
   return h;
+}
+
+function roundHtml({ results }) {
+  const { good, of } = roundResult(results);
+  let h =
+    '<section class="repTop" id="repRound"><h2>' +
+    tx(`Deine Übung: ${good} von ${of} Stellen geschafft`, `Your session: ${good} of ${of} places done`) +
+    '</h2><ol class="repRows">';
+  for (const result of results) {
+    const outcome = placeOutcome(result, result.place);
+    h +=
+      '<li><span>' +
+      escHtml(tx(result.place.name[0], result.place.name[1])) +
+      '</span><span>' +
+      escHtml(tx(outcome[0], outcome[1])) +
+      '</span></li>';
+  }
+  return h + '</ol></section>';
 }
 
 const fold = (id, title, count, body) =>
@@ -220,12 +243,13 @@ function detailsHtml(faults, praise, s, incomplete) {
   return h + slowHtml();
 }
 
-function record(lesson, lessonCompleted, incomplete, s, top) {
+function record({ lesson, lessonCompleted, incomplete, s, top, finished }) {
   let prog = loadProgress();
   const runId = SIM.runId || 0;
   if (runId === recordedRunId) return prog;
   recordedRunId = runId;
-  if (lesson && !lesson.again)
+  if (finished) prog = recordTopicRound(prog, finished.topic, finished.results);
+  else if (lesson && !lesson.again)
     prog = recordLessonAttempt(prog, lesson.id, {
       completed: lessonCompleted,
       serious: s.severe + s.fatal,
@@ -263,7 +287,7 @@ function camOffer(lesson, lessonCompleted, prog) {
 
 let lastResult = null;
 
-function paint({ kind, lesson, summary, incomplete, faults, praise, ranked, result, next, name, place }) {
+function paint({ kind, lesson, summary, incomplete, faults, praise, ranked, result, next, name, place, finished }) {
   $('repSummary').innerHTML =
     '<p class="repCtx">' +
     [
@@ -278,7 +302,8 @@ function paint({ kind, lesson, summary, incomplete, faults, praise, ranked, resu
     '</h1><p class="repWhy">' +
     escHtml(tx(result.reason[0], result.reason[1])) +
     '</p>' +
-    topHtml(ranked);
+    topHtml(ranked, !lesson?.topic) +
+    (finished ? roundHtml(finished) : '');
   setAction($('bAgain'), next.main, kind, lesson, true);
   setAction($('bRepAlt'), next.second, kind, lesson, false);
   if (lesson?.onboarding && next.main === 'lesson:pull-out') {
@@ -305,6 +330,7 @@ export function showResultAgain() {
 export function showReport({ endedEarly = false, lessonCompleted = false } = {}) {
   const lesson = SIM.lesson;
   const early = endedEarly && EX.phase !== 'done';
+  const judged = LESSON_RUN.place && judgePlace(LESSON_RUN.place);
   coachDriveEnd(lessonCompleted || (!early && EX.dist >= 40));
   lessonClear();
   speakStop();
@@ -318,7 +344,11 @@ export function showReport({ endedEarly = false, lessonCompleted = false } = {})
   const praise = EX.faults.filter((f) => f.sev === 0);
   const ranked = rankFaults(faults);
   const top = ranked[0] || null;
-  const prog = record(lesson, lessonCompleted, incomplete, s, top);
+  const placed = judged && { ...judged, fault: top?.fault || null };
+  if (placed) noteResult(placed);
+  const round = kind === 'again' ? roundState() : null;
+  const finished = round?.topic && round.at === round.of - 1 ? round : null;
+  const prog = record({ lesson, lessonCompleted, incomplete, s, top, finished });
   busEmit('reportViewed', {
     mode: SIM.mode,
     verdict: incomplete ? 'incomplete' : s.verdict,
@@ -326,16 +356,17 @@ export function showReport({ endedEarly = false, lessonCompleted = false } = {})
     serious_faults: s.severe,
     ended_early: !!s.fatal || incomplete,
   });
-  const result = driveVerdict({
-    kind,
-    summary: s,
-    lesson,
-    completed: lessonCompleted,
-    incomplete,
-    fatal: faults.find((f) => f.sev === 3) || null,
-    repeated: Boolean(lesson?.again) && faults.some((f) => f.code === lesson.code),
-  });
-  const round = kind === 'again' ? roundState() : null;
+  const result = placed
+    ? topicVerdict(lesson, placed, endedEarly)
+    : driveVerdict({
+        kind,
+        summary: s,
+        lesson,
+        completed: lessonCompleted,
+        incomplete,
+        fatal: faults.find((f) => f.sev === 3) || null,
+        repeated: Boolean(lesson?.again) && faults.some((f) => f.code === lesson.code),
+      });
   const places = round ? 0 : openRound(ranked);
   const next = nextAfterDrive({
     kind,
@@ -360,7 +391,8 @@ export function showReport({ endedEarly = false, lessonCompleted = false } = {})
     result,
     next,
     name: lesson ? [lesson.de, lesson.en] : modeOf(SIM.mode).name,
-    place: routeMeta().place,
+    place: placed ? lesson.place.name : routeMeta().place,
+    finished,
   };
   if (!round) lastResult = view;
   paint(view);
