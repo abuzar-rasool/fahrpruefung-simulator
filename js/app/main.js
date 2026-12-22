@@ -36,6 +36,17 @@ import { LOAD_WEIGHTS, loadDone, loadFail, loadProgress } from './progress.js';
 
 let finishTimer = null;
 
+const RESULT_DELAY_MS = 1800;
+const RESULT_RETRY_MS = 250;
+function resultSoon(runId, wait) {
+  finishTimer = setTimeout(() => {
+    finishTimer = null;
+    if (SIM.runId !== runId || EX.phase !== 'done' || ['menu', 'report'].includes(SIM.state)) return;
+    if (SIM.state === 'drive') showReport({ endedEarly: false });
+    else resultSoon(runId, RESULT_RETRY_MS);
+  }, wait);
+}
+
 export function startDrive(mode, practice = false, lesson = null) {
   if (!practice && !newTownGate(mode, lesson ? lesson.id : '')) return;
   if (finishTimer) {
@@ -62,12 +73,7 @@ export function startDrive(mode, practice = false, lesson = null) {
   speakStop();
   EX.onSay = lesson && lesson.hud === 'lesson' ? null : showInstr;
   EX.onFault = toast;
-  EX.onFinish = () => {
-    finishTimer = setTimeout(() => {
-      finishTimer = null;
-      if (SIM.state === 'drive' && SIM.runId === runId) showReport({ endedEarly: false });
-    }, 1800);
-  };
+  EX.onFinish = () => resultSoon(runId, RESULT_DELAY_MS);
   SIM.exList = [];
   SIM.lastFault = null;
   SIM.praiseT = -1e9;

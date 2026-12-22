@@ -256,7 +256,7 @@ function pauseFill() {
   $('bPauseRestart').hidden = !practice;
   $('bPauseSpot').hidden = !practice;
   $('bEnd').hidden = SIM.mode === 'demo';
-  $('bEndNote').hidden = SIM.mode !== 'exam';
+  $('bEndNote').hidden = SIM.mode !== 'exam' || EX.phase === 'done';
   fillKeys();
   requestAnimationFrame(focusMenu);
 }
