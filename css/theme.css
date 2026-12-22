@@ -10,14 +10,12 @@
   --accent: #1d5fd1;
   --accent-ink: #ffffff;
   --accent-text: #7fb0ff;
-  --route: #4d8dff;
 
   --bg: #0b1017;
   --surface: #121923;
   --surface-2: #1a2330;
   --surface-3: #222c3b;
   --panel: rgba(11, 16, 23, 0.78);
-  --glass: rgba(18, 25, 35, 0.62);
   --line: rgba(255, 255, 255, 0.1);
   --line-hi: rgba(255, 255, 255, 0.22);
 
@@ -61,13 +59,11 @@
   --scrim-dialog: rgba(11, 16, 23, 0.72);
   --map-street: #2b384a;
   --map-main: #55687f;
-  --sky: linear-gradient(180deg, #060a10 0%, #0b1523 45%, #11223a 80%, #1a3252 100%);
 
   --r-sm: 8px;
   --r-md: 12px;
   --r-lg: 18px;
   --r-pill: 999px;
-  --shadow: 0 24px 60px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.3);
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --t-fast: 140ms;
   --t-med: 260ms;
