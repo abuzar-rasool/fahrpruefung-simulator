@@ -1,5 +1,6 @@
 import { clamp, ms } from '../core/util.js';
 import {
+  CHANGE,
   bends,
   laneAfter,
   laneChange,
@@ -61,15 +62,19 @@ export function callDistance(edge, dir, step, pace) {
   );
 }
 
+const SHORTEST = CHANGE.least + CHANGE.finish;
 export function laneNeed(car, way) {
   let { lane } = car;
   let turn = -1;
+  let wide = way[0] ? way[0].metres - way[0].c.in.core.len : 0;
   const passed = [];
   for (let k = 0; k < way.length; k++) {
     const { c, metres } = way[k];
     const { in: e, inIdx: dir, node } = c;
     const free = node.type === 'pass' || node.type === 'roundabout' || onRing(e) || e.tl?.[dir];
-    const change = free ? null : laneChange(e, dir, lane, c, Math.max(car.v, ms(Math.min(e.limit, 50)) * PACE.least));
+    if (laneCount(e, dir) < 2) wide = metres + c.poly.len;
+    const wanted = free ? null : laneChange(e, dir, lane, c, Math.max(car.v, ms(Math.min(e.limit, 50)) * PACE.least));
+    const change = wanted && (turn >= 0 || metres - wide > SHORTEST * wanted.changes) ? wanted : null;
     if (change) {
       const shifted = (from, q) => clamp(from - change.side * change.changes, 0, laneCount(q.in, q.inIdx) - 1);
       if (passed.some(({ q, from }) => !permits(q.in, q.inIdx, shifted(from, q), q))) return null;

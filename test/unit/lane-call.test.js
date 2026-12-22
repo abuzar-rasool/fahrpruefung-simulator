@@ -242,6 +242,13 @@ test('time for a lane change starts only after a junction that must be crossed i
   turns[dir] = arrows;
 });
 
+test('nobody is asked for a lane that begins and ends inside the same crossing', () => {
+  useTown('frankfurt');
+  assert.ok(MAP.edges.q391.core.len < 9 && MAP.edges.q208.core.len < 9);
+  const calls = listen('q208', 'Q311', 'q391', { speed: 25, to: 1, next: [{ node: 'Q419', out: 'q447' }] });
+  assert.deepEqual(calls, []);
+});
+
 test('a call that leaves no time to listen and signal costs no indicator fault', () => {
   useTown('offenbach');
   const c = wayTo('q3397', 'Q1692', 'q2405');
