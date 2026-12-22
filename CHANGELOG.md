@@ -2,6 +2,11 @@
 
 Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the last release go under *Unreleased*.
 
+## Unreleased
+
+### Improved
+- **Real German house fronts.** The streets of Offenbach and Frankfurt now mix old town houses with stone frames and joints, post-war flats, brick houses, modern blocks, offices and halls. Neighbours wear different, muted colours. Windows have depth, frames, curtains and blinds, some are lit in the evening, and roofs are tiled in red, brown or anthracite. The streets need fewer draw calls than before.
+
 ## 1.10.0 (2026-12-22)
 
 ### Added
