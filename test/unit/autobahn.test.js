@@ -6,6 +6,11 @@ import { useAutobahn } from '../../js/core/autobahn.js';
 import { LEVEL, heightAt, levelAt } from '../../js/core/levels.js';
 import { town } from '../helpers/game.js';
 import { AUTOBAHN_SEEDS, useCity } from '../helpers/fingerprint.js';
+import { SIM } from '../../js/core/state.js';
+import { driveStep, laneHeadingForKeySteering, startSimDrive } from '../../js/sim/drive.js';
+import { EX, latStart } from '../../js/sim/examiner.js';
+import { P } from '../../js/sim/player.js';
+import { placesFor } from '../../js/sim/topic-places.js';
 
 const close = () => {
   MAP.city = false;
@@ -139,4 +144,28 @@ test('generated towns keep the straight Autobahn and have no levels', () => {
   assert.ok(CW.on && CW.straight);
   assert.deepEqual(CW.accel, [630, 880]);
   assert.ok(MAP.edgeList.every((e) => !e.levels));
+});
+
+test('a car that keeps its lane on the slanting A 3 moves straight ahead for the examiner, the steering help and the indicator', () => {
+  const { steer } = SIM.opt;
+  try {
+    useCity(1, 'exam');
+    SIM.opt.steer = 'keys';
+    for (const { spot, id } of placesFor(MAP, 'autobahn').filter((place) => place.kind === 'leave')) {
+      startSimDrive('free', true, spot);
+      assert.ok(Math.abs(Math.sin(spot.h)) > 0.02, `${id} does not run along the map axis`);
+      driveStep(1 / 60, { keySteer: true }, null);
+      const heading = laneHeadingForKeySteering({ keySteer: true });
+      assert.ok(Math.abs(Math.sin(heading - spot.h)) < 0.01, `${id}: ${heading} for a lane at ${spot.h}`);
+      P.ind = 1;
+      for (let i = 0; i < 60; i++) driveStep(1 / 60, { keySteer: true }, null);
+      for (const side of [-1, 1]) assert.ok(EX.t - latStart(side) < 0.1, `${id}: no lane change under way`);
+      EX.ab.lcT = EX.t - 1.55;
+      driveStep(1 / 60, { keySteer: true }, null);
+      assert.equal(P.ind, 0, `${id}: the indicator goes out after the lane change`);
+    }
+  } finally {
+    SIM.opt.steer = steer;
+    close();
+  }
 });

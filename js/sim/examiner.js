@@ -354,8 +354,8 @@ export function odoAt(t) {
   for (let i = O.length - 1; i >= 0; i--) if (O[i][0] <= t) return O[i][1];
   return O[0][1];
 }
-function lateralSpeed(P) {
-  if (EX.ab.zone != null) return P.sv * Math.sin(P.h);
+export function lateralSpeed(P) {
+  if (EX.ab.zone != null) return P.sv * Math.sin(CW.localHeading(CW.local(P.x, P.z).s, P.h));
   const loc = P.loc;
   if (P.jx || !loc || !P.e || loc.e !== P.e) return 0;
   const a = P.e.poly.at(loc.s);

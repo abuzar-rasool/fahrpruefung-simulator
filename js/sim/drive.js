@@ -18,6 +18,7 @@ import {
   exRoam,
   exSay,
   exStep,
+  lateralSpeed,
   offRoadMargin,
 } from './examiner.js';
 import { CAR, P, WHEEL_MAX, gearboxStep, playerReset, playerStep } from './player.js';
@@ -149,7 +150,7 @@ export function jumpToSpot(spot) {
 
 export function laneHeadingForKeySteering(ctl) {
   if (!ctl.keySteer || SIM.opt.steer === 'mouse' || P.jx || EX.task || EX.inBay) return null;
-  if (EX.ab.zone != null) return typeof EX.ab.zone === 'number' ? 0 : null;
+  if (EX.ab.zone != null) return typeof EX.ab.zone === 'number' ? CW.worldHeading(CW.local(P.x, P.z).s, 0) : null;
   const loc = P.loc;
   if (!loc || !P.e || loc.e !== P.e || SIM.offroad) return null;
   const along = P.e.poly.at(loc.s);
@@ -223,7 +224,7 @@ export function driveStep(dt, ctl, looks) {
   stageStep(P);
   watchOffRoad(dt);
   if (EX.ab.zone != null && P.ind && !AP.on) {
-    if (EX.t - EX.ab.lcT > 1.5 && EX.t - EX.ab.lcT < 1.7 && Math.abs(P.v * Math.sin(P.h)) < 0.3) P.ind = 0;
+    if (EX.t - EX.ab.lcT > 1.5 && EX.t - EX.ab.lcT < 1.7 && Math.abs(lateralSpeed(P)) < 0.3) P.ind = 0;
   }
   if (EX.teleport) {
     const T = EX.teleport;
