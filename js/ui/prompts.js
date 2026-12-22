@@ -15,6 +15,8 @@ function controlPrompt(s) {
   if (s.gearDenied > 0) return key('gearstop', [], 'gear', 'Nur im Stand', 'Only when stopped');
   if (s.manual && s.mg === 0 && s.v < 0.3 && s.t > 2)
     return key('first', ['clutch', 'gearUp'], 'gear', '1. Gang', '1st gear');
+  if (s.gearStep) return s.gearStep;
+  if (s.lookBackDue) return key('lookback', ['shR'], 'eye', 'Nach hinten schauen', 'Look behind you');
   if (s.neutralGas) return key('neutral', [], 'gear', 'Gang N gewählt', 'Neutral selected');
   return null;
 }
@@ -72,6 +74,7 @@ export function promptDone(prompt, s) {
   if (prompt.id === 'mirror') return !s.mirrorDue && s.mirrorFresh;
   if (prompt.id === 'ind') return Math.sign(s.ind) === prompt.side;
   if (prompt.id === 'look') return !s.lookTurn;
+  if (prompt.id === 'lookback') return !!s.lookingBack;
   if (prompt.id === 'lights') return !!s.lights;
   if (prompt.id === 'wiper') return !!s.wiper;
   if (prompt.id === 'parkhand') return !!s.hand;

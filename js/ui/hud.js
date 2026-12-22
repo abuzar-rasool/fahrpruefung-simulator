@@ -21,11 +21,12 @@ import { LESSON_RUN, lessonAction, lessonCard } from './lesson-run.js';
 import { lookNeed, turnSide } from './lookneed.js';
 import { promptDone, promptFor } from './prompts.js';
 import { hotspotHint } from './hotspots.js';
-import { taskStep } from './taskhint.js';
+import { gearStep, taskStep } from './taskhint.js';
 import { hudScale } from './hudscale.js';
 
 const PROMPT_OK_MS = 500;
 const SIGNAL_FROM = 45;
+const LOOK_BACK_HINT_S = 8;
 const LABELS = [
   ['indL', 'Blinker links', 'Left indicator'],
   ['indR', 'Blinker rechts', 'Right indicator'],
@@ -56,6 +57,8 @@ const HUD = {
   promptOkUntil: 0,
   scale: 0,
   lookGlowAt: -1,
+  reversedAt: null,
+  sawBack: false,
 };
 
 function put(id, prop, value) {
@@ -303,29 +306,45 @@ function slowTarget() {
   return P.apDist > needed ? 0 : Math.max(5, Math.round(kmh(c.vmax) / 5) * 5);
 }
 
-function taskNow(need) {
+const lookingBack = () => P.gear === 'R' && P.lookAt === 'shR';
+
+function lookBackDue() {
+  if (P.gear !== 'R') {
+    HUD.reversedAt = null;
+    HUD.sawBack = false;
+    return false;
+  }
+  HUD.sawBack ||= lookingBack();
+  if (P.sv < -0.1) HUD.reversedAt ??= EX.t;
+  return !HUD.sawBack && HUD.reversedAt != null && EX.t - HUD.reversedAt < LOOK_BACK_HINT_S;
+}
+
+function taskState() {
   const T = EX.task;
   const s = TASK;
-  s.slow = EX.slowHintT != null && EX.t - EX.slowHintT < 6;
-  s.rule = EX.ruleHint && EX.t - EX.ruleHint.t < RULE_HINT_S ? EX.ruleHint.text : '';
-  s.kerb = EX.kerbGap != null && EX.kerbGap < 0.25 && P.v > 0.5 && !P.jx ? EX.kerbSide || 1 : 0;
-  s.type = T && T.corner ? 'corner' : parkingNow() ? 'park' : '';
-  if (s.type) {
-    s.v = P.v;
-    s.gear = P.gear;
-    s.ind = P.ind || 0;
-    s.manual = !!P.manual;
-    s.around = !!need?.around;
-    s.reversing = T.revT != null;
-    s.passed = !!T.passed;
-    s.revIn = !!T.revIn;
-    s.turnRound = T.type === 'turn';
-  }
+  s.type = EX.phase !== 'drive' ? '' : T && T.corner ? 'corner' : parkingNow() ? 'park' : '';
+  if (!s.type) return s;
+  s.v = P.v;
+  s.gear = P.gear;
+  s.ind = P.ind || 0;
+  s.manual = !!P.manual;
+  s.reversing = T.revT != null;
+  s.passed = !!T.passed;
+  s.revIn = !!T.revIn;
+  s.turnRound = T.type === 'turn';
   if (s.type === 'park') {
     const G = parkPose();
     s.angle = G.dh;
     s.toCar = (G.gu0 + G.gu1) / 2 + 4.5 - G.u;
   }
+  return s;
+}
+
+function taskNow(s, need) {
+  s.slow = EX.slowHintT != null && EX.t - EX.slowHintT < 6;
+  s.rule = EX.ruleHint && EX.t - EX.ruleHint.t < RULE_HINT_S ? EX.ruleHint.text : '';
+  s.kerb = EX.kerbGap != null && EX.kerbGap < 0.25 && P.v > 0.5 && !P.jx ? EX.kerbSide || 1 : 0;
+  s.around = !!need?.around;
   return taskStep(s);
 }
 
@@ -371,7 +390,11 @@ function promptSnap() {
   s.mirrorFresh = EX.t - EX.look.mirror < 1;
   s.lookTurn = need?.shoulder ? (need.side < 0 ? 'left' : 'right') : null;
   s.slowTo = helping ? slowTarget() : 0;
-  s.task = helping ? taskNow(need) : null;
+  const task = taskState();
+  s.gearStep = gearStep(task);
+  s.lookBackDue = lookBackDue();
+  s.lookingBack = task.lookingBack = lookingBack();
+  s.task = helping ? taskNow(task, need) : null;
   s.notice = null;
   if (helping) s.notice = hotspotHint(!!promptFor(s));
   return s;

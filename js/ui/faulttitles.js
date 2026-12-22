@@ -141,7 +141,10 @@ export const TITLE_VARIANTS = {
     [/^Haltendes/, 'Parkendes Auto gerammt', 'Hit a parked car'],
   ],
   door: [[/^Gegen/, 'Gegen Autotür gefahren', 'Hit a car door']],
-  ind: [[/^Zu späte/, 'Zu spät geblinkt', 'Indicated too late']],
+  ind: [
+    [/^Zu späte/, 'Zu spät geblinkt', 'Indicated too late'],
+    [/wieder aus$/, 'Blinker zu früh aus', 'Indicator off too soon'],
+  ],
   kerb: [[/Fahrbahnbegrenzung/, 'Fahrbahnrand überfahren', 'Over the road edge']],
   kerbTouch: [[/Fahrbahnbegrenzung/, 'Fahrbahnrand berührt', 'Touched the road edge']],
   parkKerb: [[/berührt/, 'Bordstein berührt', 'Kerb touched']],

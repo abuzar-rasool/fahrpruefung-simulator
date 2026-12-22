@@ -54,6 +54,68 @@ test('a held shoulder check returns promptly and smoothly after release', () => 
   }
 });
 
+function look(seconds, key = null) {
+  let seen = [];
+  for (let i = 0; i < seconds * 60; i++) {
+    INPUT.held.clear();
+    if (key) INPUT.held.add(key);
+    seen = seen.concat(lookStep(1 / 60, null));
+  }
+  INPUT.held.clear();
+  return seen;
+}
+
+test('in reverse one tap on the right shoulder key looks out of the rear window and stays there', () => {
+  reset();
+  P.gear = 'R';
+  look(0.1, 'KeyX');
+  const seen = look(2);
+  assert.ok(P.lookYaw < -2.8, 'looks back: ' + P.lookYaw);
+  assert.ok(seen.includes('shR'), 'the examiner sees the look for as long as it lasts');
+  look(0.1, 'KeyM');
+  assert.ok(P.lookYaw < -2.8, 'the mirrors can be checked on the way');
+  look(0.1, 'KeyX');
+  look(1);
+  assert.ok(Math.abs(P.lookYaw) < 0.05, 'a second tap looks ahead again');
+});
+
+test('in reverse holding the key looks back only while it is held', () => {
+  reset();
+  P.gear = 'R';
+  look(1.5, 'KeyX');
+  assert.ok(P.lookYaw < -2.8);
+  look(1);
+  assert.ok(Math.abs(P.lookYaw) < 0.05);
+});
+
+test('leaving reverse or looking left ends the view to the back, and in a forward gear nothing changes', () => {
+  for (const end of [() => (P.gear = 'D'), () => look(0.1, 'KeyZ')]) {
+    reset();
+    P.gear = 'R';
+    look(0.1, 'KeyX');
+    look(1);
+    end();
+    look(1.5);
+    assert.ok(Math.abs(P.lookYaw) < 0.05);
+  }
+  reset();
+  look(1, 'KeyX');
+  assert.ok(P.lookYaw > -2 && P.lookYaw < -1.8, 'the normal shoulder check');
+});
+
+test('with head tracking or a gamepad stick, turning right in reverse looks out of the rear window', () => {
+  reset();
+  P.gear = 'R';
+  P.padLook = -1.9;
+  look(1.5);
+  assert.ok(P.lookYaw < -2.8);
+  P.padLook = null;
+  const head = { on: true, face: true, yaw: -1.6, pitch: 0 };
+  P.lookYaw = 0;
+  for (let i = 0; i < 90; i++) lookStep(1 / 60, head);
+  assert.ok(P.lookYaw < -2.8);
+});
+
 test('the strip reuses each mirror texture in driver order and preserves camera aspect at all sizes', () => {
   const camera = new PerspectiveCamera();
   camera.layers.enable(1);

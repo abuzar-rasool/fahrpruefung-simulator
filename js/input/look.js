@@ -4,6 +4,18 @@ import { P } from '../sim/player.js';
 import { HT_CFG, htMode, htSnapView } from './headtrack.js';
 
 const LOOK_AT = { mirror: [-0.72, 0.2], mirL: [0.7, -0.2], mirR: [-1.07, -0.13] };
+const BACK_YAW = -2.9;
+const BACK_HOLD = 0.5;
+function backStep(key, dt) {
+  const pressed = key === 'shR';
+  if (P.gear !== 'R' || key === 'shL') P.lookBack = false;
+  else if (pressed && !P.lookBackKey) {
+    P.lookBack = !P.lookBack;
+    P.lookBackT = 0;
+  } else if (pressed) P.lookBackT += dt;
+  else if (P.lookBackKey && P.lookBackT > BACK_HOLD) P.lookBack = false;
+  P.lookBackKey = pressed;
+}
 export function lookStep(dt, ht) {
   let ty = 0;
   let tp = 0;
@@ -35,21 +47,27 @@ export function lookStep(dt, ht) {
   const pressed = keyP || snapNow;
   const began = keyP && (P.lookKey !== keyP || INPUT.tap === keyP);
   INPUT.tap = null;
+  backStep(keyP, dt);
   P.lookKeyT = began ? (keyP === 'mirror' ? 0.76 : 0.24) : Math.max(0, (P.lookKeyT || 0) - dt);
   if (keyP) P.lookKey = keyP;
   else if (!P.lookKeyT || !INPUT.lookKeys) P.lookKey = null;
   const key = P.apLook || P.lookKey;
+  const reversing = P.gear === 'R';
   if (key === 'shL') {
     ty = 1.45;
     tp = 0;
     fast = P.apLook ? 10 : 20;
-  } else if (key === 'shR') {
+  } else if (key === 'shR' && (P.apLook || !reversing)) {
     ty = -1.9;
     tp = 0;
     fast = P.apLook ? 10 : 20;
   } else if (P.apLook && LOOK_AT[P.apLook]) {
     [ty, tp] = LOOK_AT[P.apLook];
     fast = 9;
+  }
+  if (reversing && (P.lookBack || ty < -1.25)) {
+    ty = BACK_YAW;
+    tp = 0;
   }
   if (!htOn && !P.apLook && P.padLook == null) {
     const change = (ty - P.lookYaw) * (1 - Math.exp(-dt * Math.max(fast, 16)));

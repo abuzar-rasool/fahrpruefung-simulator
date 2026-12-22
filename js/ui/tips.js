@@ -32,8 +32,8 @@ const TIPS = {
     'Indicate right before your exit, as soon as you have passed the exit before it.',
   ],
   ind: [
-    'Reihenfolge beim Abbiegen: Innenspiegel, Außenspiegel, blinken (etwa 30 m vorher), Schulterblick, dann abbiegen.',
-    'Order for turning: interior mirror, door mirror, indicate (about 30 m before), shoulder check, then turn.',
+    'Reihenfolge beim Abbiegen: Innenspiegel, Außenspiegel, blinken (mindestens 3 Sekunden oder etwa 30 m vorher), Schulterblick, dann abbiegen.',
+    'Order for turning: interior mirror, door mirror, indicate (at least 3 seconds or about 30 m before), shoulder check, then turn.',
   ],
   mir: [
     'Vor jedem Abbiegen, Bremsen und Spurwechsel in Innen- und Außenspiegel schauen.',
