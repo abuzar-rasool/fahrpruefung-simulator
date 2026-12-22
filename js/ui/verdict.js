@@ -1,0 +1,190 @@
+import { faultTitle } from './faulttitles.js';
+
+export const NB = '\u00a0';
+export const SHORT_DRIVE_M = 300;
+
+export const JUDGE_TITLE = ['So werten wir', 'How we judge'];
+export const JUDGE_RULE = [
+  'Bestanden: kein schwerer Fehler und höchstens 6 leichte. Knapp: 1 schwerer und höchstens 3 leichte. Sonst nicht bestanden. Das ist die Regel von Glowlane. In der echten Prüfung entscheidet der Prüfer.',
+  'Passed: no serious fault and at most 6 minor. Borderline: 1 serious and at most 3 minor. Otherwise not passed. This is Glowlane’s rule. In the real test the examiner decides.',
+];
+
+export const AREAS = {
+  VB: ['Beobachtung', 'Observation'],
+  FP: ['Position auf der Straße', 'Position on the road'],
+  GA: ['Geschwindigkeit', 'Speed'],
+  KO: ['Blinken und Verständigung', 'Signals and communication'],
+  FB: ['Bedienung des Autos', 'Control of the car'],
+};
+
+const NO_FAULTS = ['Keine Fehler', 'No faults'];
+const TOO_SHORT = ['Zu kurz gefahren', 'Drive was too short'];
+
+export const SEVERITY_WORD = {
+  1: ['Leichter Fehler', 'Minor fault'],
+  2: ['Schwerer Fehler', 'Serious fault'],
+  3: ['Prüfung wäre beendet', 'Test would end'],
+};
+
+const faultsDe = (n) => n + NB + 'Fehler';
+const faultsEn = (n) => n + NB + (n === 1 ? 'fault' : 'faults');
+const seriousDe = (n) => n + NB + (n === 1 ? 'schwerer' : 'schwere');
+const minorDe = (n) => n + NB + (n === 1 ? 'leichter' : 'leichte');
+
+export function clockText(seconds) {
+  const s = Math.max(0, Math.floor(seconds || 0));
+  return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+}
+
+export function countText(serious, minor) {
+  const de = [];
+  const en = [];
+  if (serious) {
+    de.push(seriousDe(serious));
+    en.push(serious + NB + 'serious');
+  }
+  if (minor) {
+    de.push(minorDe(minor));
+    en.push(minor + NB + 'minor');
+  }
+  if (!de.length) return NO_FAULTS;
+  return [de.join(', ') + ' Fehler', en.join(', ') + (serious + minor === 1 ? ' fault' : ' faults')];
+}
+
+export function rankFaults(faults) {
+  const groups = new Map();
+  for (const f of faults) {
+    if (f.sev < 1) continue;
+    const g = groups.get(f.code);
+    if (!g) groups.set(f.code, { fault: f, sev: f.sev, count: 1, t: f.t });
+    else {
+      g.count++;
+      if (f.sev > g.sev) Object.assign(g, { fault: f, sev: f.sev, t: f.t });
+    }
+  }
+  return [...groups.values()].sort((a, b) => b.sev - a.sev || b.count - a.count || a.t - b.t);
+}
+
+function examVerdict(s, incomplete, fatal) {
+  if (incomplete)
+    return {
+      state: 'early',
+      title: ['Vorzeitig beendet', 'Ended early'],
+      reason: ['Diese Fahrt zählt nicht als Probeprüfung.', 'This drive does not count as a mock test.'],
+    };
+  if (s.verdict === 'fail') {
+    const title = ['Nicht bestanden', 'Not passed'];
+    if (s.fatal) {
+      const name = fatal ? faultTitle(fatal) : { de: 'Zusammenstoß', en: 'Collision' };
+      return {
+        state: 'fail',
+        title,
+        reason: [
+          name.de + '. In der echten Prüfung wäre die Fahrt hier zu Ende.',
+          name.en + '. In the real test the drive would end here.',
+        ],
+      };
+    }
+    if (s.severe >= 2)
+      return {
+        state: 'fail',
+        title,
+        reason: [
+          s.severe + NB + 'schwere Fehler. Ab 2 schweren Fehlern werten wir die Fahrt als nicht bestanden.',
+          s.severe + NB + 'serious faults. From 2 serious faults we count the drive as not passed.',
+        ],
+      };
+    if (s.severe === 1)
+      return {
+        state: 'fail',
+        title,
+        reason: [
+          '1' + NB + 'schwerer und ' + s.light + NB + 'leichte Fehler sind zusammen zu viel.',
+          '1' + NB + 'serious and ' + s.light + NB + 'minor faults are too many together.',
+        ],
+      };
+    return {
+      state: 'fail',
+      title,
+      reason: [
+        s.light + NB + 'leichte Fehler. Bis zu 6 sind erlaubt.',
+        s.light + NB + 'minor faults. Up to 6 are allowed.',
+      ],
+    };
+  }
+  if (s.verdict === 'border')
+    return {
+      state: 'border',
+      title: ['Knapp', 'Borderline'],
+      reason: [
+        '1' + NB + 'schwerer Fehler. In der echten Prüfung kann das schon zu viel sein.',
+        '1' + NB + 'serious fault. In the real test this can already be too much.',
+      ],
+    };
+  return {
+    state: 'pass',
+    title: ['Bestanden', 'Passed'],
+    reason: s.light
+      ? ['Kein schwerer Fehler, ' + minorDe(s.light) + '.', 'No serious fault, ' + s.light + NB + 'minor.']
+      : ['Keine Fehler.', 'No faults.'],
+  };
+}
+
+function lessonVerdict(s, lesson, completed) {
+  const n = s.light + s.severe + s.fatal;
+  if (!completed)
+    return {
+      state: 'early',
+      title: ['Vorzeitig beendet', 'Ended early'],
+      reason: [lesson.de + ': noch nicht geschafft.', lesson.en + ': not finished yet.'],
+    };
+  if (lesson.unfail && !s.fatal)
+    return { state: 'done', title: ['Geschafft', 'Done'], reason: [lesson.doneDe, lesson.doneEn] };
+  if (!n)
+    return {
+      state: 'done',
+      title: ['Geschafft', 'Done'],
+      reason: [lesson.de + ': keine Fehler.', lesson.en + ': no faults.'],
+    };
+  return {
+    state: 'nearly',
+    title: ['Fast geschafft', 'Nearly there'],
+    reason: [lesson.de + ': ' + faultsDe(n) + '.', lesson.en + ': ' + faultsEn(n) + '.'],
+  };
+}
+
+function freeVerdict(s) {
+  const title = ['Deine Fahrt', 'Your drive'];
+  const n = s.light + s.severe + s.fatal;
+  if (!n && s.dist < SHORT_DRIVE_M)
+    return {
+      state: 'free',
+      title,
+      reason: ['Zu kurz gefahren für eine Auswertung.', 'The drive was too short to judge.'],
+    };
+  const minutes = Math.max(1, Math.round(s.time / 60));
+  return {
+    state: 'free',
+    title,
+    reason: [
+      faultsDe(n) + ' in ' + minutes + NB + (minutes === 1 ? 'Minute' : 'Minuten') + '.',
+      faultsEn(n) + ' in ' + minutes + NB + (minutes === 1 ? 'minute' : 'minutes') + '.',
+    ],
+  };
+}
+
+export function driveVerdict({ kind, summary, lesson = null, completed = false, incomplete = false, fatal = null }) {
+  if (kind === 'exam') return examVerdict(summary, incomplete, fatal);
+  if (kind === 'lesson') return lessonVerdict(summary, lesson, completed);
+  return freeVerdict(summary);
+}
+
+export function areaResults(faults, { dist, incomplete = false }) {
+  const short = incomplete || dist < SHORT_DRIVE_M;
+  return Object.entries(AREAS).map(([id, name]) => {
+    const own = faults.filter((f) => f.cat === id && f.sev > 0);
+    const serious = own.filter((f) => f.sev > 1).length;
+    const text = own.length || !short ? countText(serious, own.length - serious) : TOO_SHORT;
+    return { id, name, text };
+  });
+}

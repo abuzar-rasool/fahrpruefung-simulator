@@ -1,14 +1,19 @@
 import { SIM } from '../core/state.js';
 import { busEmit } from '../core/events.js';
+import { loadProgress, recordDistance, saveProgress } from '../core/learning.js';
+import { EX } from '../sim/examiner.js';
 import { INPUT } from '../input/controls.js';
 import { obBind } from './onboard.js';
 import { speakStop } from '../audio/sound.js';
 import { $, $$, tx } from './dom.js';
 import { camApply, keyLabel, renderKeys, saveOpt } from './settings.js';
-import { showReport, reportNextAction } from './report.js';
+import { showReport } from './report.js';
 import { lessonClear } from './lesson-run.js';
 import { APP } from './actions.js';
+import { keepSeedOnce } from './seedui.js';
 import { bindScreens } from './screens.js';
+
+const DRIVEN = ['drive', 'pause', 'crash', 'tip', 'look'];
 
 function introBind() {
   const pages = $$('#intro .pg');
@@ -76,20 +81,28 @@ export function bindMenu() {
   $('bEnd').onclick = () => showReport({ endedEarly: true });
   $('bMenu').onclick = toMenu;
   $('bMenu2').onclick = toMenu;
-  $('bAgain').onclick = () => {
-    const act = reportNextAction();
-    if (act && act.kind === 'town') {
-      toMenu();
-      if ($('bTown')) $('bTown').click();
-      return;
-    }
-    if (act && act.kind === 'lesson' && act.lessonId && APP.startLesson) APP.startLesson(act.lessonId);
-    else APP.startDrive(act && act.mode ? act.mode : SIM.mode);
-  };
+  for (const id of ['bAgain', 'bRepAlt']) $(id).onclick = () => runNext($(id).dataset.act);
   $('bRecover').onclick = () => APP.recover();
   $('bCrashEnd').onclick = () => showReport({ endedEarly: true });
 }
+function runNext(act) {
+  if (act === 'choose') {
+    $('report').hidden = true;
+    APP.openFreePicker();
+    return;
+  }
+  if (act.startsWith('lesson:')) {
+    busEmit('modeSelected', 'lesson');
+    APP.startLesson(act.slice('lesson:'.length));
+    return;
+  }
+  const mode = act === 'continue' ? SIM.mode : 'exam';
+  if (act === 'same' || mode === 'free') keepSeedOnce();
+  busEmit('modeSelected', mode);
+  APP.startDrive(mode);
+}
 export function toMenu() {
+  if (DRIVEN.includes(SIM.state) && SIM.mode !== 'demo') saveProgress(recordDistance(loadProgress(), EX.dist));
   lessonClear();
   speakStop();
   SIM.state = 'menu';

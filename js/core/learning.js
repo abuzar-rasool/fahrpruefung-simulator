@@ -2,6 +2,7 @@ import { FAULT_TO_LESSON, LESSONS, LESSON_BY_ID } from '../data/lessons.js';
 
 const STORAGE_KEY = 'fahrsimLearn';
 const VERSION = 1;
+const DRIVEN_ENOUGH_M = 500;
 
 export function defaultProgress() {
   return {
@@ -32,6 +33,11 @@ export function skipOnboarding(progress) {
     skills: { ...(progress?.skills || {}) },
     onboardingDone: true,
   };
+}
+
+export function recordDistance(progress, metres) {
+  if (progress?.onboardingDone || !(metres >= DRIVEN_ENOUGH_M)) return progress;
+  return skipOnboarding(progress);
 }
 
 export function loadProgress() {
@@ -161,6 +167,40 @@ export function progressSummary(progress) {
     ready: done === items.length && (progress?.examsPassed || 0) >= 2,
     items,
   };
+}
+
+export function nextOpenLesson(progress, afterId = null) {
+  const open = (l) => !l.onboarding && l.id !== afterId && ['open', 'review'].includes(skillStatus(progress, l.id));
+  const from = LESSONS.findIndex((l) => l.id === afterId) + 1;
+  const next = [...LESSONS.slice(from), ...LESSONS.slice(0, from)].find(open);
+  return next ? next.id : null;
+}
+
+export function nextAfterDrive({
+  kind,
+  lessonId = null,
+  clean = false,
+  verdict = 'fail',
+  incomplete = false,
+  topFault = null,
+  progress = null,
+  hasExamRoute = true,
+}) {
+  const lesson = (id) => 'lesson:' + id;
+  const exam = hasExamRoute ? 'exam' : 'choose';
+  const faultLesson = lessonForFault(topFault);
+  if (kind === 'lesson') {
+    if (!clean) return { main: 'retry', second: 'choose' };
+    if (LESSON_BY_ID[lessonId]?.onboarding) return { main: lesson('pull-out'), second: exam };
+    const next = nextOpenLesson(progress, lessonId);
+    if (next) return { main: lesson(next), second: exam };
+    return hasExamRoute ? { main: 'exam', second: 'choose' } : { main: 'choose', second: 'retry' };
+  }
+  if (kind === 'exam') {
+    if (!incomplete && verdict !== 'pass' && faultLesson) return { main: lesson(faultLesson), second: 'exam' };
+    return { main: 'exam', second: 'same' };
+  }
+  return { main: 'continue', second: faultLesson ? lesson(faultLesson) : exam };
 }
 
 export function recommendNext(progress, { hasExamRoute = true } = {}) {

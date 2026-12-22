@@ -67,6 +67,13 @@ export function placeName(key) {
   return ['Zufällige Stadt', 'Random town'];
 }
 
+export function placeShort(key) {
+  const group = cityGroupForPick(key);
+  if (group) return [group.shortDe, group.shortEn];
+  const real = REAL_TOWNS.find((t) => t.id === key);
+  return real ? [real.de, real.en] : placeName(key);
+}
+
 export function placePic(key) {
   const city = cityPickOf(key);
   const id = city ? city.pic || city.id : key;

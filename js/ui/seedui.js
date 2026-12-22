@@ -17,6 +17,7 @@ import {
   isRealPlace,
   placeName,
   placePic,
+  placeShort,
 } from './places.js';
 import { saveOpt } from './settings.js';
 
@@ -133,14 +134,11 @@ export function newTownGate(mode, lessonId = '') {
 export function routeMeta() {
   const info = MAP.info.route || {};
   const town = realTown();
-  const place = town ? [town.de, town.en] : placeName(MAP.style || townChoice());
+  const place = town ? placeShort(cityPickForTown(town.id, MAP.city) || town.id) : placeName(MAP.style || townChoice());
   return { place, seed: MAP.seed, km: info.km || '?' };
 }
 
-export function seedReportNote() {
-  const el = $('seedRep');
-  if (el) el.remove();
-}
+export const placeHasExam = (key = townChoice()) => cityPickOf(key)?.mockTest !== false;
 
 export function townRefresh() {
   const c = townChoice();

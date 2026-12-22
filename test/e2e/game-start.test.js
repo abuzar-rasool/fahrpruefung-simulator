@@ -107,6 +107,7 @@ test('the exam report opens with the faults of the drive, in the chosen language
       startDrive('exam');
       exFault('speed1', 1, 'GA', 'Geschwindigkeit überschritten', 'Over the speed limit', 1);
       showReport();
+      document.querySelector('#repFaults').open = true;
       return document.getElementById('repBody').innerText;
     }, lang);
   const en = await report('en');
@@ -117,6 +118,41 @@ test('the exam report opens with the faults of the drive, in the chosen language
   assert.match(de, /Geschwindigkeit überschritten/);
   assert.match(de, /Fehlerprotokoll/i);
   assert.doesNotMatch(de, /Over the speed limit|Fault log|Test record/i);
+  assert.deepEqual(g.errors, []);
+  await g.page.context().close();
+});
+
+test('the result opens at the top with focus on the verdict, also after a scrolled one', ONE_TEST, async () => {
+  const g = await game();
+  const open = () =>
+    g.page.evaluate(() => {
+      startDrive('exam');
+      for (let i = 0; i < 9; i++) exFault('f' + i, 2, 'GA', 'Geschwindigkeit überschritten', 'Over the speed limit', 1);
+      showReport();
+      const el = document.getElementById('report');
+      for (const d of el.querySelectorAll('details')) d.open = true;
+      const at = { top: el.scrollTop, focus: document.activeElement.id };
+      el.scrollTop = 355;
+      return { ...at, scrolled: el.scrollTop > 0 };
+    });
+  for (let i = 0; i < 2; i++) assert.deepEqual(await open(), { top: 0, focus: 'repH', scrolled: true });
+  assert.deepEqual(g.errors, []);
+  await g.page.context().close();
+});
+
+test('a pedal key that is still held when the result opens starts nothing', ONE_TEST, async () => {
+  const g = await game();
+  await g.page.evaluate(() => startDrive('exam'));
+  await g.page.keyboard.down('Space');
+  const run = await g.page.evaluate(() => {
+    exFault('red', 2, 'GA', 'Rot', 'Red', 1);
+    showReport();
+    document.getElementById('bAgain').focus();
+    return SIM.runId;
+  });
+  await g.page.keyboard.up('Space');
+  await g.page.keyboard.press('Enter');
+  assert.deepEqual(await g.page.evaluate(() => [SIM.state, SIM.runId]), ['report', run]);
   assert.deepEqual(g.errors, []);
   await g.page.context().close();
 });

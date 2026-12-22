@@ -603,18 +603,17 @@
     <div class="row"><button class="btn go" id="bRecover"><span class="de">Weiter üben</span><span class="en">Keep practising</span> <kbd>Enter</kbd></button><button class="btn" id="bCrashEnd"><span class="de">Beenden und auswerten</span><span class="en">End and review</span></button></div>
   </div>
 </div>
-<div class="screen" id="report" hidden>
-  <div class="card">
-    <h1><span class="de">Auswertung</span><span class="en">Result</span></h1>
+<div class="screen" id="report" hidden role="dialog" aria-modal="true" aria-labelledby="repH">
+  <main class="repCol">
     <div id="repSummary"></div>
-    <div class="row repActions">
-      <button class="btn go" id="bAgain"><span class="de">Nochmal fahren</span><span class="en">Drive again</span></button>
-      <button class="btn" id="bRepAlt" type="button"><span class="de">Mit Hilfen üben</span><span class="en">Practise with help</span></button>
-      <button class="btn" id="bMenu2"><span class="de">Hauptmenü</span><span class="en">Main menu</span></button>
-      <button class="btn ghost repSame" id="bSameRoute" type="button"><span class="de">Gleiche Strecke nochmal</span><span class="en">Same route again</span></button>
+    <div class="repActions">
+      <button class="btn go" id="bAgain" type="button" data-sfx="confirm"></button>
+      <button class="btn" id="bRepAlt" type="button" data-sfx="confirm"></button>
+      <button class="btn text" id="bMenu2" type="button" data-sfx="back"><span class="de">Startbildschirm</span><span class="en">Home</span></button>
     </div>
+    <div class="repCam" id="repCam" hidden><button class="listRow" id="bRepCam" type="button"><span class="ml"><strong><span class="de">Mit der Webcam umsehen</span><span class="en">Look around with your webcam</span></strong><small><span class="de">Du drehst den Kopf wie im Auto.</span><span class="en">You turn your head as in a car.</span></small></span><span class="go" aria-hidden="true">›</span></button></div>
     <div id="repBody"></div>
-  </div>
+  </main>
 </div>
 <script type="module" src="js/app/entry.js"></script>
 </body>

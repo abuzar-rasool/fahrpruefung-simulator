@@ -5,7 +5,7 @@ import { bindUiSounds, uiAudioUnlock, uiMusic, uiSfx } from '../audio/uisfx.js';
 import { $, $$, $1, bi, isEn, pick } from './dom.js';
 import { camNoteRender, renderKeys, saveOpt } from './settings.js';
 import { obOpen } from './onboard.js';
-import { keepSeedOnce, setTownPickedHook, townRefresh } from './seedui.js';
+import { setTownPickedHook, townRefresh } from './seedui.js';
 import { modeOf } from './modes.js';
 import { bindFreePicker, closeFreePicker, openFreePicker } from './free-picker.js';
 import { APP } from './actions.js';
@@ -405,21 +405,6 @@ export function bindScreens() {
   if ($('bLearn')) $('bLearn').addEventListener('click', () => openFreePicker());
   bindFreePicker();
   Object.assign(APP, { openFreePicker });
-  if ($('bRepAlt'))
-    $('bRepAlt').addEventListener('click', () => {
-      if ($('bRepAlt').dataset.action === 'prep') {
-        $('report').hidden = true;
-        openFreePicker();
-        return;
-      }
-      busEmit('modeSelected', 'exam');
-      APP.startDrive('exam');
-    });
-  if ($('bSameRoute'))
-    $('bSameRoute').addEventListener('click', () => {
-      keepSeedOnce();
-      APP.startDrive(SIM.mode);
-    });
   $('bSettings').addEventListener('click', () => openSub('settings'));
   $('bHelp').addEventListener('click', () => openSub('help'));
   $('bPauseSet').addEventListener('click', () => openSub('settings'));
