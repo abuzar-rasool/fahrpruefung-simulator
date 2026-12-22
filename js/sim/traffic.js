@@ -77,6 +77,18 @@ export function mkVeh(type) {
     apDist: 1e9,
     jn: null,
     dead: false,
+    lo: 0,
+    loH: 0,
+    lead: null,
+    leadGap: 1e9,
+    stuckT: 0,
+    roomT: 0,
+    lockT: 0,
+    besideT: 0,
+    passing: null,
+    passUntil: 0,
+    trail: null,
+    cycleLo: null,
   };
 }
 export const laneOf = (v, e, idx) => (v.type === 'bike' && !v.carLane && e.blane ? e.blane[idx] : e.lane[idx]);
@@ -132,13 +144,61 @@ export function leadsOn(e, idx) {
   if (blindLanes.edges !== MAP.edgeList) findBlindLanes(MAP.edgeList);
   return !blindLanes.lanes.get(e)?.[idx];
 }
+const SHARED = { step: 2, line: 20, mouth: 2, oncoming: 8, touch: 1.5, against: -0.7 };
+const sharedLanes = new WeakMap();
+const NEAR_LANE = [];
+function metresOnArmBeside(e, idx) {
+  const lane = e.lane[idx];
+  const n = endNode(e, 1 - idx);
+  let most = 0;
+  for (const { e: o, canIn } of (n.type !== 'roundabout' && n.arms) || []) {
+    if (o === e || !canIn || o.noAI || !o.lane[endNode(o, 0) === n ? 0 : 1]) continue;
+    let metres = 0;
+    for (let d = 0; d <= Math.min(lane.len, SHARED.line); d += 0.5) {
+      const p = lane.at(d);
+      const q = o.poly.project(p.x, p.z);
+      if (q.dist <= o.hw && q.s > o.trimA + 0.5 && q.s < o.len - o.trimB - 0.5) metres += 0.5;
+    }
+    most = Math.max(most, metres);
+  }
+  return most;
+}
+function metresAgainstOthers(e, idx) {
+  const lane = e.lane[idx];
+  const { segs } = mapGrids(MAP);
+  const metres = new Map();
+  for (let d = SHARED.step / 2; d < lane.len; d += SHARED.step) {
+    const p = lane.at(d);
+    const level = laneLevel(e, idx, d);
+    const roads = new Set(gridNear(segs, p.x, p.z, 6, NEAR_LANE).map((i) => segs.items[i].e));
+    for (const o of roads)
+      for (const j of o === e || o.noAI || o.lot ? [] : [0, 1]) {
+        const q = o.lane[j]?.project(p.x, p.z);
+        if (!q || q.dist > SHARED.touch || q.s < 0.3 || q.s > o.lane[j].len - 0.3) continue;
+        const a = o.lane[j].at(q.s);
+        if (a.dx * p.dx + a.dz * p.dz > SHARED.against || laneLevel(o, j, q.s) !== level) continue;
+        metres.set(o.lane[j], (metres.get(o.lane[j]) || 0) + SHARED.step);
+      }
+  }
+  return Math.max(0, ...metres.values());
+}
+export function liesOnOtherRoad(e, idx) {
+  const lane = e.lane[idx];
+  if (!sharedLanes.has(lane))
+    sharedLanes.set(lane, metresOnArmBeside(e, idx) >= SHARED.mouth || metresAgainstOthers(e, idx) >= SHARED.oncoming);
+  return sharedLanes.get(lane);
+}
+const preferred = (list, wish) => {
+  const kept = list.filter(wish);
+  return kept.length ? kept : list;
+};
 function pickNext(v, e, idx, last) {
   const n = endNode(e, idx);
   if (v.type === 'bike' && !v.carLane) return n.bconnMap ? n.bconnMap[e.id] || null : null;
   const usable = ((n.connMap && n.connMap[e.id]) || []).filter((c) => !c.out.noAI && !c.closed);
-  const onward = usable.filter((c) => leadsOn(c.out, c.outIdx) && !endsInSight(c.out, c.outIdx));
-  const fresh = onward.filter((c) => !v.trail?.includes(c.out));
-  const all = fresh.length ? fresh : onward.length ? onward : usable;
+  const onward = preferred(usable, (c) => leadsOn(c.out, c.outIdx) && !endsInSight(c.out, c.outIdx));
+  const clear = MAP.info.city ? preferred(onward, (c) => !liesOnOtherRoad(c.out, c.outIdx)) : onward;
+  const all = preferred(clear, (c) => !v.trail?.includes(c.out));
   const via = e.pairLink ? last : null;
   const pocket = via && !via.far && (via.node.connMap[via.in.id] || []).some((q) => q.far && q.out === e);
   const ahead = !via
@@ -1242,6 +1302,7 @@ function ringSlots() {
     for (const idx of [0, 1]) {
       if (!leadsOn(e, idx)) continue;
       const lane = e.lane[idx];
+      if (MAP.info.city && lane && liesOnOtherRoad(e, idx)) continue;
       const perKm = MAP.info.city ? usual * throughput(e, idx) : usual;
       if (MAP.info.city && lane && lane.len >= SHORT_LANE && lane.len < 60) {
         const p = lane.at(lane.len / 2);

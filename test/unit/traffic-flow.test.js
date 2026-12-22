@@ -120,6 +120,20 @@ for (const id of REAL_TOWNS)
     assert.deepEqual([...new Set(trapped)], []);
   });
 
+test('cars keep out of a street end that lies on the stop lane of the road next to it', () => {
+  emptyStreets('frankfurt');
+  const ways = new Set();
+  for (const from of ['q667', 'q544'])
+    for (let k = 0; k < 40; k++) {
+      const v = mkVeh('car');
+      Object.assign(v, { e: MAP.edges[from], idx: 0 });
+      chooseNext(v);
+      ways.add(v.next.out.id);
+    }
+  assert.ok(ways.has('q268') && ways.has('q215'));
+  assert.ok(!ways.has('q270'), 'q270 lies where cars on q545 wait to turn left');
+});
+
 test('a cyclist whose cycle lane ends at the lights rides on in the car lane without a jump', () => {
   emptyStreets('frankfurt');
   const e = MAP.edges.q669;
