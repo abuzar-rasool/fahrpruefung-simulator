@@ -35,6 +35,28 @@ test('soon after the start the first metres are the place; without any road ther
   assert.equal(placeBefore(30, 8).ahead, 30);
 });
 
+test('after free roam the place is reached on the way the learner drove, also through the junction itself', () => {
+  trailReset();
+  const roam = { plan: [], roam: true, lastExit: null };
+  const exit = (node, out) => ({ node: { id: node }, conn: { out: { id: out } } });
+  drive(0, 60, {}, roam);
+  drive(61, 90, {}, { ...roam, lastExit: exit('n1', 'q2') });
+  const place = placeBefore(90, 5);
+  assert.deepEqual(place.plan, [{ node: 'n1', out: 'q2' }]);
+  drive(91, 100, {}, { ...roam, lastExit: exit('n2', 'q3') });
+  assert.deepEqual(againLesson({ code: 'ind', fault: { code: 'ind' }, back: place }, 0, 1).spot.plan, [
+    { node: 'n1', out: 'q2' },
+    { node: 'n2', out: 'q3' },
+  ]);
+});
+
+test('after a jump to another street no earlier place counts any more', () => {
+  trailReset();
+  drive(0, 200);
+  for (let d = 201; d <= 230; d++) trailStep(at(d + 900), exam(d));
+  assert.ok(placeBefore(230, 8).s > 1100);
+});
+
 test('parking tasks, junctions and the Autobahn are no places to start from', () => {
   trailReset();
   drive(0, 50, {}, { task: {} });
