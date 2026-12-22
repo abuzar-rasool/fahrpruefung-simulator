@@ -1365,6 +1365,22 @@ label.setRow {
   gap: 12px;
   margin: 32px 0;
 }
+.bon {
+  display: block;
+  width: min(320px, 100%);
+  margin: 4px 0 18px;
+}
+.bonActs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.bonActs [hidden] {
+  display: none;
+}
+.repCol .bonNote {
+  margin-top: 12px;
+}
 .repCam {
   margin-bottom: 32px;
 }

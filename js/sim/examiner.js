@@ -1,3 +1,4 @@
+import { placeBefore, trailReset } from '../core/retry.js';
 import { laneWindow } from './lane-window.js';
 import { contactTime, crossingDuringStep, stopAtImpact } from './contact.js';
 import { RNG, clamp, hyp, kmh, ms, pick, rand, wrapPi } from '../core/util.js';
@@ -60,6 +61,7 @@ export const emergencyStopCommanded = () => !!EX.task && EX.task.type === 'gb' &
 
 export function exInit(mode, P) {
   releaseRoads();
+  trailReset();
   Object.assign(EX, {
     mode,
     P,
@@ -243,6 +245,7 @@ export function exFault(code, sev, cat, de, en, cd, extra) {
     en,
     road: EX.P.e ? EX.P.e.id : '',
     along: Math.round(EX.P.es || 0),
+    back: sev > 0 && !EX.task ? placeBefore(EX.dist, EX.P.v) : null,
     ...extra,
   };
   if (previous) EX.faults.splice(EX.faults.indexOf(previous), 1);

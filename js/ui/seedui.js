@@ -54,6 +54,7 @@ const seedUrl = (seed, go, lessonId = '') => {
     (/[?&]nointro/.test(location.search) ? '&nointro' : '')
   );
 };
+export const routeLink = () => location.origin + seedUrl(MAP.seed, 'exam');
 let seedDrives = 0;
 let townWanted = false;
 let keepOnce = false;

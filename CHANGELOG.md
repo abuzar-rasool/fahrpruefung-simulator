@@ -7,6 +7,9 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ### Added
 - **A start page you can play.** Before anything is loaded, four situations from the simulator ask what you would do. A receipt adds up your mistakes: they cost nothing here. The page also shows the official failure rate with its sources, both city maps, and says what only a real car can teach you.
 
+- **Drive your mistakes again.** After a mock test, one button takes you back to the places where something went wrong, one after the other: about 100 metres before each, with the same way ahead. If you pass without the same mistake, the place is done.
+- **A receipt for your drive.** The result of a mock test has a receipt with all your mistakes, to save or share. A link lets somebody else drive the same route. The picture is made on your device and is not sent anywhere.
+
 ### Improved
 - **Cyclists look like people.** Cyclists near you are now real figures who hold the handlebar and turn the pedals, on a proper city bicycle with spokes, lights and mudguards.
 

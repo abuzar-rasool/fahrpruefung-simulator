@@ -4,6 +4,7 @@ import { MAP, START, buildMap } from '../core/map.js';
 import { CW, entryS } from '../core/carriageway.js';
 import { useAutobahn } from '../core/autobahn.js';
 import { SIM } from '../core/state.js';
+import { trailStep } from '../core/retry.js';
 import { rollConditions } from '../core/conditions.js';
 import { clamp, hyp, ms } from '../core/util.js';
 import { AP, apGaze, apStart, apStep, apTurned } from './autopilot.js';
@@ -79,6 +80,7 @@ export function startSimDrive(mode, keepConditions = false, spot = null) {
   if (custom) clearAround(P.x, P.z, 36);
   exInit(mode === 'free' ? 'free' : 'exam', P);
   if (custom && !spot.parked) EX.started = true;
+  if (custom && spot.plan) EX.plan = spot.plan.map((step) => ({ ...step }));
   AP.on = false;
   if (mode === 'demo') {
     streetQuiet();
@@ -173,6 +175,7 @@ export function driveStep(dt, ctl, looks) {
   updatePlayerNav(P);
   trafficStep(dt);
   exStep(dt, sweep);
+  trailStep(P, EX);
   watchOffRoad(dt);
   if (EX.ab.zone != null && P.ind && !AP.on) {
     if (EX.t - EX.ab.lcT > 1.5 && EX.t - EX.ab.lcT < 1.7 && Math.abs(P.v * Math.sin(P.h)) < 0.3) P.ind = 0;

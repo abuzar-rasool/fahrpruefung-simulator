@@ -8,7 +8,7 @@ import { speakStop } from '../audio/sound.js';
 import { closeDialog, openDialog } from './dialog.js';
 import { $, bi } from './dom.js';
 import { camApply, renderKeys, saveOpt } from './settings.js';
-import { showReport } from './report.js';
+import { showReport, showResultAgain } from './report.js';
 import { lessonClear } from './lesson-run.js';
 import { APP } from './actions.js';
 import { keepSeedOnce } from './seedui.js';
@@ -40,6 +40,15 @@ function runNext(act) {
   if (act === 'choose') {
     toMenu();
     APP.openFreePicker();
+    return;
+  }
+  if (act === 'result') {
+    showResultAgain();
+    return;
+  }
+  if (act.startsWith('again:')) {
+    busEmit('modeSelected', 'again');
+    APP.startAgain(Number(act.slice('again:'.length)));
     return;
   }
   if (act.startsWith('lesson:')) {

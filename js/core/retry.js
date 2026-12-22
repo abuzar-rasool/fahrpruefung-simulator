@@ -32,7 +32,8 @@ export function trailStep(car, exam) {
 
 export function placeBefore(dist, speed) {
   const wanted = Math.max(BACK_M, speed * BACK_S);
-  const point = TRAIL.points.findLast((p) => dist - p.dist >= wanted) || TRAIL.points[0];
+  const near = TRAIL.points.filter((p) => dist - p.dist <= KEEP_M);
+  const point = near.findLast((p) => dist - p.dist >= wanted) || near[0];
   return point ? { ...point, ahead: Math.round(dist - point.dist) } : null;
 }
 
@@ -45,7 +46,6 @@ export function placesToRetry(ranked) {
 
 export function retrySpot(back) {
   return {
-    id: 'again',
     edgeId: back.road,
     s: back.s,
     dir: back.dir,

@@ -18,6 +18,8 @@ import { speakStop } from '../audio/sound.js';
 import { openDialog } from './dialog.js';
 import { $, tx } from './dom.js';
 import { placeHasExam, routeMeta } from './seedui.js';
+import { openRound, roundState } from './again.js';
+import { bindReceipt, receiptHtml } from './receipt.js';
 import { busEmit } from '../core/events.js';
 import { coachDriveEnd } from './coach.js';
 import { faultTitle } from './faulttitles.js';
@@ -48,12 +50,23 @@ const LABELS = {
   choose: ['Andere Übung wählen', 'Choose another exercise'],
   same: ['Gleiche Strecke nochmal', 'Same route again'],
   continue: ['Weiter üben', 'Keep practising'],
+  result: ['Zurück zur Auswertung', 'Back to the result'],
 };
+
+function againLabel(at, kind) {
+  const round = roundState();
+  if (kind !== 'again') {
+    const [de, en] = round.of === 1 ? ['Stelle', 'place'] : ['Stellen', 'places'];
+    return [`Fehler nochmal fahren · ${round.of}${NB}${de}`, `Drive the mistakes again · ${round.of}${NB}${en}`];
+  }
+  return at === round.at ? ['Nochmal versuchen', 'Try again'] : ['Nächste Stelle', 'Next place'];
+}
 
 function actionLabel(id, kind, lesson, main) {
   if (id === 'exam')
     return kind === 'exam' ? ['Neue Probeprüfung', 'New mock test'] : ['Probeprüfung starten', 'Start mock test'];
   if (LABELS[id]) return LABELS[id];
+  if (id.startsWith('again:')) return againLabel(Number(id.slice('again:'.length)), kind);
   const l = LESSON_BY_ID[id.slice('lesson:'.length)];
   const time = main ? [' · ' + l.minutes + NB + 'Min', ' · ' + l.minutes + NB + 'min'] : ['', ''];
   if (lesson?.onboarding) return [l.shortDe + ' üben' + time[0], 'Practise ' + l.shortEn.toLowerCase() + time[1]];
@@ -212,7 +225,7 @@ function record(lesson, lessonCompleted, incomplete, s, top) {
   const runId = SIM.runId || 0;
   if (runId === recordedRunId) return prog;
   recordedRunId = runId;
-  if (lesson)
+  if (lesson && !lesson.again)
     prog = recordLessonAttempt(prog, lesson.id, {
       completed: lessonCompleted,
       serious: s.severe + s.fatal,
@@ -248,6 +261,47 @@ function camOffer(lesson, lessonCompleted, prog) {
   };
 }
 
+let lastResult = null;
+
+function paint({ kind, lesson, summary, incomplete, faults, praise, ranked, result, next, name, place }) {
+  $('repSummary').innerHTML =
+    '<p class="repCtx">' +
+    [
+      escHtml(tx(name[0], name[1])),
+      clockText(summary.time) + NB + tx('Min', 'min'),
+      escHtml(tx(place[0], place[1])),
+    ].join(' · ') +
+    '</p><h1 id="repH" tabindex="-1" data-state="' +
+    result.state +
+    '">' +
+    tx(result.title[0], result.title[1]) +
+    '</h1><p class="repWhy">' +
+    escHtml(tx(result.reason[0], result.reason[1])) +
+    '</p>' +
+    topHtml(ranked);
+  setAction($('bAgain'), next.main, kind, lesson, true);
+  setAction($('bRepAlt'), next.second, kind, lesson, false);
+  if (lesson?.onboarding && next.main === 'lesson:pull-out') {
+    const { minutes } = LESSON_BY_ID['pull-out'];
+    $('bAgain').textContent = tx(
+      'Anfahren üben · ' + minutes + NB + 'Min',
+      'Practise moving off · ' + minutes + NB + 'min',
+    );
+  }
+  const receipt = kind === 'exam' && !incomplete;
+  $('repBody').innerHTML =
+    (receipt ? fold('repBon', tx('Dein Kassenbon', 'Your receipt'), null, receiptHtml()) : '') +
+    detailsHtml(faults, praise, summary, incomplete);
+  if (receipt) bindReceipt($('repBon'), faults, result.state);
+}
+
+export function showResultAgain() {
+  if (!lastResult) return;
+  paint(lastResult);
+  $('report').scrollTop = 0;
+  $('repH').focus();
+}
+
 export function showReport({ endedEarly = false, lessonCompleted = false } = {}) {
   const lesson = SIM.lesson;
   coachDriveEnd(lessonCompleted || (!endedEarly && EX.dist >= 40));
@@ -257,7 +311,7 @@ export function showReport({ endedEarly = false, lessonCompleted = false } = {})
   EX.phase = 'done';
   for (const id of ['drive', 'crash', 'pause', 'tip', 'faceWait']) $(id).hidden = true;
   const s = exSummary();
-  const kind = lesson ? 'lesson' : SIM.mode === 'exam' ? 'exam' : 'free';
+  const kind = lesson ? (lesson.again ? 'again' : 'lesson') : SIM.mode === 'exam' ? 'exam' : 'free';
   const incomplete = kind === 'exam' && !s.fatal && (endedEarly || (!EX.faults.length && s.dist < SHORT_DRIVE_M));
   const faults = EX.faults.filter((f) => f.sev > 0);
   const praise = EX.faults.filter((f) => f.sev === 0);
@@ -278,22 +332,10 @@ export function showReport({ endedEarly = false, lessonCompleted = false } = {})
     completed: lessonCompleted,
     incomplete,
     fatal: faults.find((f) => f.sev === 3) || null,
+    repeated: Boolean(lesson?.again) && faults.some((f) => f.code === lesson.code),
   });
-  const name = lesson ? [lesson.de, lesson.en] : modeOf(SIM.mode).name;
-  const place = routeMeta().place;
-  $('repSummary').innerHTML =
-    '<p class="repCtx">' +
-    [escHtml(tx(name[0], name[1])), clockText(s.time) + NB + tx('Min', 'min'), escHtml(tx(place[0], place[1]))].join(
-      ' · ',
-    ) +
-    '</p><h1 id="repH" tabindex="-1" data-state="' +
-    result.state +
-    '">' +
-    tx(result.title[0], result.title[1]) +
-    '</h1><p class="repWhy">' +
-    escHtml(tx(result.reason[0], result.reason[1])) +
-    '</p>' +
-    topHtml(ranked);
+  const round = kind === 'again' ? roundState() : null;
+  const places = round ? 0 : openRound(ranked);
   const next = nextAfterDrive({
     kind,
     lessonId: lesson ? lesson.id : null,
@@ -303,18 +345,25 @@ export function showReport({ endedEarly = false, lessonCompleted = false } = {})
     topFault: top ? top.fault.code : null,
     progress: prog,
     hasExamRoute: placeHasExam(),
+    places,
+    round,
   });
-  setAction($('bAgain'), next.main, kind, lesson, true);
-  setAction($('bRepAlt'), next.second, kind, lesson, false);
-  if (lesson?.onboarding && next.main === 'lesson:pull-out') {
-    const { minutes } = LESSON_BY_ID['pull-out'];
-    $('bAgain').textContent = tx(
-      'Anfahren üben · ' + minutes + NB + 'Min',
-      'Practise moving off · ' + minutes + NB + 'min',
-    );
-  }
+  const view = {
+    kind,
+    lesson,
+    summary: s,
+    incomplete,
+    faults,
+    praise,
+    ranked,
+    result,
+    next,
+    name: lesson ? [lesson.de, lesson.en] : modeOf(SIM.mode).name,
+    place: routeMeta().place,
+  };
+  if (!round) lastResult = view;
+  paint(view);
   camOffer(lesson, lessonCompleted, prog);
-  $('repBody').innerHTML = detailsHtml(faults, praise, s, incomplete);
   guardKeys();
   openDialog($('report'), $('repH'));
   $('report').scrollTop = 0;

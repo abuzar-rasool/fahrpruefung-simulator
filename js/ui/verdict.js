@@ -153,6 +153,26 @@ function lessonVerdict(s, lesson, completed) {
   };
 }
 
+function againVerdict(lesson, completed, repeated) {
+  if (!completed)
+    return {
+      state: 'early',
+      title: ['Vorzeitig beendet', 'Ended early'],
+      reason: ['Fahr bis hinter die Stelle, dann zählt es.', 'Drive past the place, then it counts.'],
+    };
+  if (repeated)
+    return {
+      state: 'nearly',
+      title: ['Noch nicht', 'Not yet'],
+      reason: [lesson.faultDe + ': wieder passiert.', lesson.faultEn + ': it happened again.'],
+    };
+  return {
+    state: 'done',
+    title: ['Diesmal richtig', 'Right this time'],
+    reason: [lesson.faultDe + ': nicht mehr passiert.', lesson.faultEn + ': did not happen again.'],
+  };
+}
+
 function freeVerdict(s) {
   const title = ['Deine Fahrt', 'Your drive'];
   const n = s.light + s.severe + s.fatal;
@@ -173,7 +193,16 @@ function freeVerdict(s) {
   };
 }
 
-export function driveVerdict({ kind, summary, lesson = null, completed = false, incomplete = false, fatal = null }) {
+export function driveVerdict({
+  kind,
+  summary,
+  lesson = null,
+  completed = false,
+  incomplete = false,
+  fatal = null,
+  repeated = false,
+}) {
+  if (kind === 'again') return againVerdict(lesson, completed && !fatal, repeated);
   if (kind === 'exam') return examVerdict(summary, incomplete, fatal);
   if (kind === 'lesson') return lessonVerdict(summary, lesson, completed);
   return freeVerdict(summary);

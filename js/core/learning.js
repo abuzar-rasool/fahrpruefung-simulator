@@ -185,10 +185,17 @@ export function nextAfterDrive({
   topFault = null,
   progress = null,
   hasExamRoute = true,
+  places = 0,
+  round = null,
 }) {
   const lesson = (id) => 'lesson:' + id;
   const exam = hasExamRoute ? 'exam' : 'choose';
   const faultLesson = lessonForFault(topFault);
+  if (kind === 'again') {
+    const more = round.at + 1 < round.of ? 'again:' + (round.at + 1) : null;
+    if (!clean) return { main: 'again:' + round.at, second: more || 'result' };
+    return { main: more || exam, second: 'result' };
+  }
   if (kind === 'lesson') {
     if (!clean) return { main: 'retry', second: 'choose' };
     if (LESSON_BY_ID[lessonId]?.onboarding) return { main: lesson('pull-out'), second: exam };
@@ -197,9 +204,11 @@ export function nextAfterDrive({
     return hasExamRoute ? { main: 'exam', second: 'choose' } : { main: 'choose', second: 'retry' };
   }
   if (kind === 'exam') {
+    if (!incomplete && verdict !== 'pass' && places) return { main: 'again:0', second: 'exam' };
     if (!incomplete && verdict !== 'pass' && faultLesson) return { main: lesson(faultLesson), second: 'exam' };
-    return { main: 'exam', second: 'same' };
+    return { main: 'exam', second: places ? 'again:0' : 'same' };
   }
+  if (places) return { main: 'continue', second: 'again:0' };
   return { main: 'continue', second: faultLesson ? lesson(faultLesson) : exam };
 }
 

@@ -26,6 +26,7 @@ import { modeOf } from '../ui/modes.js';
 import { shortInstruction } from '../ui/instrshort.js';
 import { lessonById, lessonClear, lessonSpotFor, lessonStart, lessonTick, withKeys } from '../ui/lesson-run.js';
 import { showReport } from '../ui/report.js';
+import { lessonAgain } from '../ui/again.js';
 import { newTownGate, seedUiInit } from '../ui/seedui.js';
 import { bindOptions, camApply, loadKeyLayout, loadOpt, renderKeys, saveOpt } from '../ui/settings.js';
 import { bindInput } from './keys.js';
@@ -56,7 +57,7 @@ export function startDrive(mode, practice = false, lesson = null) {
   driveEl.classList.toggle('real', !SIM.help);
   setRng(Math.random);
   const spot = lesson ? lessonSpotFor(lesson) : mode === 'free' ? SIM.freeSpot || null : null;
-  if (lesson) SIM.freeSpot = spot;
+  if (lesson && !lesson.again) SIM.freeSpot = spot;
   startSimDrive(mode, practice, spot);
   if (lesson) lessonStart(lesson, EX.dist);
   speakStop();
@@ -79,7 +80,7 @@ export function startDrive(mode, practice = false, lesson = null) {
   audioInit();
   if (audio && audio.ctx.state === 'suspended') audio.ctx.resume();
   const opening = modeOf(mode);
-  if (lesson) {
+  if (lesson && !lesson.again) {
     uiSfx('reveal');
   } else if (spot && spot.introDe) {
     showSpot(spot, opening.icon);
@@ -99,6 +100,10 @@ export function startLesson(lessonId) {
   const lesson = lessonById(lessonId);
   if (!lesson) return;
   startDrive(lesson.mode || 'free', false, lesson);
+}
+export function startAgain(at) {
+  const lesson = lessonAgain(at);
+  if (lesson) startDrive(lesson.mode, true, lesson);
 }
 export function jumpSpot(spot) {
   lessonClear();
@@ -204,6 +209,7 @@ function boot() {
   Object.assign(APP, {
     startDrive: (mode) => startDrive(mode),
     startLesson,
+    startAgain,
     recover,
     jumpSpot,
   });

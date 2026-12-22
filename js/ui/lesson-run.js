@@ -47,6 +47,15 @@ const actKeys = (act) => actKeyList(act).join(' / ');
 export const withKeys = (text) => String(text || '').replace(/\{(\w+)\}/g, (m, act) => actKeys(act) || m);
 
 export function lessonSpotFor(lesson, map = MAP, start = START) {
+  if (lesson.again)
+    return {
+      ...lesson.spot,
+      de: `${lesson.de}: ${lesson.faultDe}`,
+      en: `${lesson.en}: ${lesson.faultEn}`,
+      introDe: lesson.goalDe,
+      introEn: lesson.goalEn,
+      icon: lesson.icon,
+    };
   const spots = discoverSpots(map, start);
   if (!spots.length) return null;
   const pick =
