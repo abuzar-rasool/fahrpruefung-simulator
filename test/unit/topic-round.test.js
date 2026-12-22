@@ -11,12 +11,13 @@ import {
   topicSkill,
 } from '../../js/core/learning.js';
 import { chooseRound, enoughPlaces, minutesFor, roundResult } from '../../js/core/topic-round.js';
+import { SIM } from '../../js/core/state.js';
 import { mulberry32 } from '../../js/core/util.js';
 import { TOPICS } from '../../js/data/topics.js';
 import { EX } from '../../js/sim/examiner.js';
 import { judgePlace, runInit, runStep } from '../../js/sim/topic-run.js';
 import { topicLesson } from '../../js/ui/again.js';
-import { LESSON_RUN, lessonCard, lessonClear, lessonStart } from '../../js/ui/lesson-run.js';
+import { LESSON_RUN, lessonCard, lessonClear, lessonStart, lessonTick } from '../../js/ui/lesson-run.js';
 import { placeOutcome, topicVerdict } from '../../js/ui/verdict.js';
 
 const place = (i, more = {}) => ({ id: 'p' + i, site: 's' + i, kind: i % 2 ? 'left' : 'straight', secs: 45, ...more });
@@ -137,6 +138,31 @@ test('a drive after the session is not judged as one of its places', () => {
   assert.equal(LESSON_RUN.place.place.id, target.id);
   lessonClear();
   assert.equal(LESSON_RUN.place, null);
+});
+
+test('a pause or an explanation right at the end of a place does not swallow its result', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { state } = SIM;
+  try {
+    for (const interruption of ['pause', 'tip', 'crash']) {
+      let results = 0;
+      const finish = () => lessonTick(car('b', 60), EX, 0.1, () => results++);
+      lessonStart(topicLesson('left', target, 0, 4));
+      Object.assign(EX, { faults: [], dist: 0, plan: [], phase: 'drive' });
+      SIM.state = 'drive';
+      finish();
+      SIM.state = interruption;
+      t.mock.timers.tick(5000);
+      assert.equal(results, 0, `no result during ${interruption}`);
+      SIM.state = 'drive';
+      finish();
+      t.mock.timers.tick(1000);
+      assert.equal(results, 1, `one result after ${interruption}`);
+    }
+  } finally {
+    lessonClear();
+    SIM.state = state;
+  }
 });
 
 test('the browser remembers the last places and how the topic went', () => {

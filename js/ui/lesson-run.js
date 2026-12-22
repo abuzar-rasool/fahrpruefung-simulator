@@ -205,6 +205,16 @@ export function lessonAction(run = LESSON_RUN) {
   return ACTIONS_FOR[run.phase] || null;
 }
 
+const COMPLETE_MS = 900;
+function completeSoon(lesson, runId, onComplete) {
+  LESSON_RUN.timer = setTimeout(() => {
+    LESSON_RUN.timer = null;
+    if (LESSON_RUN.runId !== runId || LESSON_RUN.lesson !== lesson) return;
+    if (SIM.state === 'drive') onComplete(lesson);
+    else completeSoon(lesson, runId, onComplete);
+  }, COMPLETE_MS);
+}
+
 export function lessonTick(P, EX, dt, onComplete) {
   const l = LESSON_RUN.lesson;
   if (!l || LESSON_RUN.done || SIM.state !== 'drive') return;
@@ -262,13 +272,6 @@ export function lessonTick(P, EX, dt, onComplete) {
   if (ready) {
     LESSON_RUN.done = true;
     uiSfx('reveal');
-    const id = LESSON_RUN.runId;
-    if (onComplete) {
-      LESSON_RUN.timer = setTimeout(() => {
-        LESSON_RUN.timer = null;
-        if (SIM.state !== 'drive' || LESSON_RUN.runId !== id || LESSON_RUN.lesson !== l) return;
-        onComplete(l);
-      }, 900);
-    }
+    if (onComplete) completeSoon(l, LESSON_RUN.runId, onComplete);
   }
 }
