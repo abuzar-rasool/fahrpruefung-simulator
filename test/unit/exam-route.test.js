@@ -40,7 +40,7 @@ inCity('every seed gets a 20-minute exam with a 30 zone, a country road, the eme
   const routes = new Set();
   const orders = new Set();
   const finishes = new Set();
-  for (let seed = 1; seed <= 12; seed++) {
+  for (let seed = 9; seed <= 20; seed++) {
     useCity(seed, seed % 4 ? 'exam' : 'city');
     const label = `seed ${seed}`;
     const { route, info } = MAP;

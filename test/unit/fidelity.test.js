@@ -33,6 +33,7 @@ test('the whole-city graph has the shape the city fidelity check reads, so new r
     Object.keys(city).sort(),
     [
       'attribution',
+      'bans',
       'bikes',
       'centre',
       'conds',
@@ -52,6 +53,7 @@ test('the whole-city graph has the shape the city fidelity check reads, so new r
       'medians',
       'msigns',
       'names',
+      'noThrough',
       'nodes',
       'outline',
       'relation',

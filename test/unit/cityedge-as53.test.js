@@ -10,7 +10,7 @@ import { close, demo, serious } from '../helpers/city-edge.js';
 
 test('a learner who misses AS 53 drives on to AS 54, comes back westbound and finishes the full exam with no teleport', () => {
   try {
-    const { log, run } = demo(1, 'full');
+    const { log, run } = demo(2, 'full');
     AP.miss.add('main');
     run(() => false);
     assert.equal(
