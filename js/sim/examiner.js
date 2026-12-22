@@ -22,6 +22,8 @@ import {
 } from './signtrap.js';
 import { JAM, JAM_SAY, jamAt, jamInit, jamLate, jamStep } from './jam.js';
 import { cornerStep, releaseRoads, startCornerTask } from './basictasks.js';
+import { brakeLater, clockExit, clockInit, halting, noteMissing, windDown } from './exam-clock.js';
+import { EXAM } from '../core/exam-route.js';
 import {
   TR,
   abSwitch,
@@ -47,7 +49,7 @@ import { driveAt, driveDepth, drivesAhead, onYard } from '../core/kerbs.js';
 export const OBST = [];
 export const EX = { onSay: null, onFault: null, onFinish: null };
 
-export const EXAM_MAX_S = 20 * 60;
+export const EXAM_MAX_S = EXAM.short.max;
 export const emergencyStopCommanded = () => !!EX.task && EX.task.type === 'gb' && EX.task.st === 2;
 
 export function exInit(mode, P) {
@@ -158,6 +160,7 @@ export function exInit(mode, P) {
     indEarly: null,
     turnExitT: 0,
   });
+  clockInit();
   jamInit(mode, EX.plan);
 }
 export function exSay(de, en, icon) {
@@ -469,14 +472,14 @@ export function reroute(e, idx, avoid) {
   for (const step of EX.plan) Object.assign(step, { said: false, said2: false, calledAt: null });
 }
 function routeOnExit(n, inE, outE, quiet) {
-  if (EX.task && EX.task.corner) return;
+  if (halting() || (EX.task && EX.task.corner)) return;
   const st = EX.plan[0];
   if (!st) return;
   if (st.node === n.id && st.out === outE.id) {
     EX.astray = false;
     EX.plan.shift();
     keepBack(n, outE);
-    if (st.task === 'gb') EX.task = { type: 'gb', st: 0, t: EX.t };
+    if (st.task === 'gb') EX.task = { type: 'gb', st: 0, t: EX.t, edge: outE.id };
     if (st.task === 'turn' || st.task === 'rev') startCornerTask(st.task, st.site);
     if (st.second) st.second = false;
     if (st.task === 'last') {
@@ -570,7 +573,7 @@ function routeStep(dt) {
       if (c.out.id === entryRampId()) EX.plan.push(abStepOf());
     }
   }
-  if (EX.task && EX.task.corner) {
+  if (halting() || (EX.task && EX.task.corner)) {
     tm('mis', false, dt);
     return;
   }
@@ -1156,6 +1159,7 @@ function onExit(ev) {
   }
   const trap = trapExit(n, ev.inEdge, ev.outEdge);
   routeOnExit(n, ev.inEdge, ev.outEdge, !!trap);
+  clockExit(n, ev.inEdge, ev.outEdge);
   if (trap) trapAfterExit(trap, ev.outEdge);
 }
 
@@ -2569,7 +2573,7 @@ function taskStep(dt) {
   if (!EX.started && EX.dist > 25) EX.started = true;
   if (!T) return;
   if (T.type === 'gb') {
-    const on = P.e && P.e.id === MAP.role.gb && !P.jx;
+    const on = P.e && P.e.id === (T.edge || MAP.role.gb) && !P.jx;
     if (T.st === 0 && EX.t - T.t > 1.2) {
       T.st = 1;
       exSay(
@@ -2588,11 +2592,18 @@ function taskStep(dt) {
         exSay('Jetzt!', 'Now!', '!');
       } else if (!on || P.apDist < 24) {
         EX.task = null;
-        exSay(
-          'Die Gefahrbremsung lassen wir aus. Bitte fahren Sie weiter.',
-          'We will skip the emergency stop. Please continue.',
-          '',
-        );
+        if (brakeLater())
+          exSay(
+            'Die Gefahrbremsung holen wir später nach. Bitte fahren Sie weiter.',
+            'We will do the emergency stop later. Please continue.',
+            '',
+          );
+        else
+          exSay(
+            'Die Gefahrbremsung lassen wir aus. Bitte fahren Sie weiter.',
+            'We will skip the emergency stop. Please continue.',
+            '',
+          );
       }
     } else if (T.st === 2) {
       const bIn = P.brakeIn || 0;
@@ -3189,6 +3200,7 @@ function scenarioEvents() {
 }
 export function exFinish() {
   if (EX.phase !== 'drive') return;
+  noteMissing();
   EX.phase = 'done';
   busEmit('examEnd');
   if (EX.onFinish) EX.onFinish();
@@ -3391,7 +3403,7 @@ function softEdge() {
     if (F.at != null && EX.t - F.at > EDGE.fadeIn) EX.fade = null;
     return;
   }
-  if (!MAP.info.city || EX.mode !== 'exam') return;
+  if (!MAP.info.city || EX.mode !== 'exam' || EX.task) return;
   const onChain = CW.chain && P.e && CW.chain.includes(P.e.id);
   if (onChain && CW.local(P.x, P.z).s < CW.decel[1] + 45) return;
   const a = portalAhead(P);
@@ -3582,9 +3594,8 @@ export function exStep(dt, frame) {
   pedChecks();
   scenarioStep(dt);
   routeStep(dt);
-  if (EX.mode === 'exam' && EX.phase === 'drive' && !EX.task && !P.jx && abz == null && EX.t >= EX.maxT) {
-    exSay('Danke. Damit ist die Prüfungsfahrt beendet.', 'Thank you. That is the end of the test.', '');
-    exFinish();
+  windDown(dt, abz != null);
+  if (EX.phase !== 'drive') {
     TR.events.length = 0;
     return;
   }

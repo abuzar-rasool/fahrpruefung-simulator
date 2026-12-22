@@ -29,6 +29,7 @@ export function useCity(seed, route = 'city') {
   MAP.town = 'offenbach';
   MAP.city = true;
   MAP.cityOnly = route === 'city';
+  MAP.fullExam = route === 'full';
   MAP.built = false;
   return town(seed);
 }

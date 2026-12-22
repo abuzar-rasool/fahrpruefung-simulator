@@ -1,14 +1,15 @@
 import { CITY, MAP } from '../js/core/map.js';
+import { EXAM, roadSeconds } from '../js/core/exam-route.js';
 import { useCity } from '../test/helpers/fingerprint.js';
 
-const USAGE = `node tools/city_routes.js [city|exam] [from-to]
+const USAGE = `node tools/city_routes.js [city|exam|full] [from-to]
   plans the exam routes of the whole-city Offenbach for the seeds (default city 1-40) and prints
-  the first turn at the first signal, the districts, the task order, the Autobahn and Frankfurt parts,
+  the first turn at the first signal, the districts, the task order, the time on a country road, the Autobahn,
   and how much two routes share (length of common streets over the shorter route)`;
 
 const kind = process.argv[2] || 'city';
 const [from, to] = (process.argv[3] || '1-40').split('-').map(Number);
-if (!/^(city|exam)$/.test(kind) || !(from <= to)) {
+if (!/^(city|exam|full)$/.test(kind) || !(from <= to)) {
   console.log(USAGE);
   process.exit(2);
 }
@@ -41,13 +42,12 @@ for (let seed = from; seed <= to; seed++) {
     }
   }
   const tasks = steps.filter((st) => st.task).map((st) => st.task);
-  const streets = new Set(steps.map((st) => MAP.edges[st.out].street));
+  const fast = steps.map((st) => MAP.edges[st.out]).filter((e) => e.kind === 'land' && e.limit >= EXAM.fast.limit);
   routes.push({
     seed,
     turn,
     area: MAP.info.plan.area,
-    country: MAP.info.plan.country,
-    frankfurt: MAP.info.plan.frankfurt || streets.has(CITY.frankfurt.street),
+    fast: Math.round(fast.reduce((sum, e) => sum + roadSeconds(e), 0)),
     autobahn: steps.some((st) => st.ab),
     min: MAP.info.route.min,
     km: MAP.info.route.km,
@@ -59,7 +59,7 @@ for (let seed = from; seed <= to; seed++) {
   const r = routes.at(-1);
   console.log(
     `${String(seed).padStart(3)} a${MAP.info.attempt} ${turn.padEnd(5)} ${r.area.padEnd(20)} ${String(r.min).padStart(5)} min ` +
-      `${String(r.km).padStart(5)} km${r.autobahn ? ' A3' : ''}${r.frankfurt ? ' B3' : ''}${r.country ? ' land' : ''}  ` +
+      `${String(r.km).padStart(5)} km${r.autobahn ? ' A3' : ''} land ${r.fast} s  ` +
       `[${[...districts].join(', ')}]`,
   );
 }
@@ -90,8 +90,7 @@ console.log('main district:', count('area').join(', '));
 console.log(`districts driven through: ${all.size} of ${CITY.areas.length} (${[...all].join(', ')})`);
 console.log(`different task orders: ${new Set(routes.map((r) => r.order)).size} of ${routes.length}`);
 console.log(
-  `Autobahn ${routes.filter((r) => r.autobahn).length}, B 3 towards Frankfurt ${routes.filter((r) => r.frankfurt).length}, ` +
-    `country road after the left turn ${routes.filter((r) => r.country).length}`,
+  `Autobahn ${routes.filter((r) => r.autobahn).length}, country road ${routes.filter((r) => r.fast >= EXAM.fast.enough).length}`,
 );
 console.log(`shared length between two routes: median ${q(0.5)} %, 90 % ${q(0.9)} %, max ${q(1)} %`);
 console.log(`route time: ${Math.min(...routes.map((r) => r.min))}–${Math.max(...routes.map((r) => r.min))} min`);

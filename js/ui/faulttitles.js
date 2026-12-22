@@ -54,6 +54,7 @@ export const FAULT_TITLES = {
   narrowInd: ['Ausscheren ohne Blinker', 'Pulled out, no indicator'],
   narrowMir: ['Ausscheren ohne Spiegel', 'Pulled out, no mirror'],
   narrowok: ['Engstelle gut gemeistert', 'Narrow section done well'],
+  timeout: ['Aufgabe entfallen', 'Task left out'],
   nav: ['Nicht der angesagte Weg', 'Not the announced way'],
   offroad: ['Straße verlassen', 'Left the road'],
   parkBad: ['Einparken misslungen', 'Parking not passed'],
@@ -239,7 +240,7 @@ const ICON_CODES = {
   'dir-uturn': ['revBad', 'revMinor', 'revok', 'turnBad', 'turnMoves', 'turnok', 'umkehrok'],
   'dir-roundabout': ['rbok'],
   siren: ['siren', 'sirenok'],
-  route: ['nav', 'turnHint'],
+  route: ['nav', 'turnHint', 'timeout'],
   good: ['react'],
 };
 
@@ -261,7 +262,7 @@ export const ICON_VARIANTS = {
 
 const AREA_ICON = { VB: 'eye', FP: 'lane', GA: 'speed', KO: 'indicator', FB: 'gear' };
 
-export const NOTE_CODES = ['nav', 'turnHint'];
+export const NOTE_CODES = ['nav', 'turnHint', 'timeout'];
 
 const SEVERITY = {
   good: ['Gut gemacht', 'Well done'],

@@ -137,8 +137,9 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   `speedCheck`, `specialChecks`, `onExit` …) and call `exFault(code, severity, category, german, english,
   cooldownSeconds)`. Add a unit test in `test/unit/examiner.test.js`, and run `npm run test:bot` so a careful
   driver still gets no fault in 10 towns.
-- **A new basic task (Grundfahraufgabe):** the exam picks its tasks in `pickBasicTasks` (`js/core/map.js`) and
-  `genRoute` puts them on the route as steps with `task`; the examiner starts them in `routeOnExit` and runs them in
+- **A new basic task (Grundfahraufgabe):** in the generated towns the exam picks its tasks in `pickBasicTasks`
+  (`js/core/map.js`) and `genRoute` puts them on the route as steps with `task`; in the whole city `planExam`
+  (`js/core/exam-route.js`) does both and needs the usual length of the task in `TASK_S`; the examiner starts them in `routeOnExit` and runs them in
   `taskStep`. Tasks at a junction live in `js/sim/basictasks.js`; teach the demonstration driver
   (`js/sim/autopilot.js`) and the test bot (`tools/testbot.js`) to do them, so the full-route tests keep passing.
 - **A new spoken sentence:** use `exSay(german, english)` (a sentence built in code also goes into `tools/phrases.js`); then
@@ -452,6 +453,14 @@ The same builder runs for new districts. `bus:lanes` and `psv:lanes` with explic
 `e.nl` describes physical slots. `e.carSlots` maps each usable car lane to a physical index starting from the right, preserving the offsets used in routing, lane detection and turn approaches. The layout requires a consistent reservation over at least 60% of the edge. Restoring a missing one-way lane requires 80% coverage and a matching full turn array. These thresholds deliberately omit ambiguous transitions. BUS legends indicate mapped transit lanes, with estimated spacing. They do not model bus timetables.
 
 For a reproducibility check, run `node tools/build_city.js --out=/tmp/offenbach-check.json` with the same OSM and sign caches and compare the result to the shipped graph. Run `node --test test/unit/city-markings.test.js test/unit/multilane.test.js` to check geometry and car paths. The local street preview accepts `?town=offenbach&city=1&route=exam&seed=7&nointro&street&activity=signal&spot=44` for the Waldstraße approach in this snapshot.
+
+### Exam route and time budget
+
+`EXAM` in `js/core/exam-route.js` is the one time budget of the exam in the whole city: `short` is the mock exam of at most 20 minutes, `full` a full-length exam that only `MAP.fullExam` switches on. The planner and the examiner both read it with `examBudget`, and both estimate time with `planSeconds`: driving time per street, a waiting time for each kind of junction and turn, and a usual time per task. The waiting times were measured on demonstration drives. A new kind of junction or task needs its time there.
+
+`planExam` drafts a town leg, the emergency stop and turning round, a country road, optional sights and a last task, and keeps the draft closest to the target time. Every step carries its `leg` and `kind`. If no draft fits, `buildMap` tries another town. The Autobahn needs more than 20 minutes with the way there and back, so only the `full` exam has it.
+
+`js/sim/exam-clock.js` compares the drive with the plan after every junction. A driver who is late first loses the optional sights, then gets a nearer last task, then loses turning round, the emergency stop and the country road. If the last task no longer fits, the examiner asks for a safe stop. The report names what was left out. `test/integration/city-exam.test.js` drives whole exams and checks what was reached.
 
 ### Exam cues and replay verification
 

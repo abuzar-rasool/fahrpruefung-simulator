@@ -3,16 +3,18 @@ import assert from 'node:assert/strict';
 import { MAP } from '../../js/core/map.js';
 import { CW } from '../../js/core/carriageway.js';
 import { SIM } from '../../js/core/state.js';
-import { EX, portalAhead } from '../../js/sim/examiner.js';
+import { EX, exInit, exStep, portalAhead } from '../../js/sim/examiner.js';
 import { AP } from '../../js/sim/autopilot.js';
 import { JAM } from '../../js/sim/jam.js';
-import { P } from '../../js/sim/player.js';
+import { P, playerReset } from '../../js/sim/player.js';
+import { TR, trafficInit, updatePlayerNav } from '../../js/sim/traffic.js';
 import { driveStep, startSimDrive } from '../../js/sim/drive.js';
 import { useCity } from '../helpers/fingerprint.js';
 
 const close = () => {
   MAP.city = false;
   MAP.cityOnly = false;
+  MAP.fullExam = false;
   MAP.town = undefined;
   MAP.built = false;
 };
@@ -45,7 +47,7 @@ const serious = (from = -1, to = Infinity) =>
 
 test('a learner who misses AS 53 drives on to AS 54, comes back westbound and finishes the full exam with no teleport', () => {
   try {
-    const { log, run } = demo(1, 'exam');
+    const { log, run } = demo(1, 'full');
     AP.miss.add('main');
     run(() => false);
     assert.equal(
@@ -71,7 +73,7 @@ test('a learner who misses AS 53 drives on to AS 54, comes back westbound and fi
 
 test('past AS 54 too, the examiner asks for the next exit, then a short fade puts the car on the AS 54 exit ramp and the exam goes on', () => {
   try {
-    const { log, run } = demo(1, 'exam');
+    const { log, run } = demo(1, 'full');
     AP.miss.add('main');
     AP.miss.add('detour');
     run(() => log.fades > 0);
@@ -154,6 +156,37 @@ test('a learner who misses the last left turn on Frankfurter Straße is warned a
     assert.ok(at.warn.d > 190, `warned with ${Math.round(at.warn.d)} m to the border, at the start of the street`);
     assert.ok(fadeAt - at.warn.t >= 3.5, `${(fadeAt - at.warn.t).toFixed(1)} s between warning and fade`);
     assert.ok(at.fadeD >= 100, 'the fade starts while the border is still far away');
+  } finally {
+    close();
+  }
+});
+
+test('during the last task on a street that leads out of town the car is not put back, without a task it is', () => {
+  try {
+    useCity(2, 'exam');
+    const e = MAP.edges.q3162;
+    const fades = (task) =>
+      [0, 1].map((dir) => {
+        const at = e.lane[dir].at(e.lane[dir].len * 0.6);
+        playerReset(at.x, at.z, Math.atan2(at.dz, at.dx), 0);
+        trafficInit(P);
+        exInit('exam', P);
+        TR.veh.length = 0;
+        updatePlayerNav(P);
+        P.navEv.length = 0;
+        EX.started = true;
+        EX.plan = [];
+        EX.back = { e: e.id, idx: dir, plan: [] };
+        EX.task = task && { type: 'last', st: 0, t: 0 };
+        let faded = false;
+        for (let k = 0; k < 60 * 12; k++) {
+          exStep(1 / 60, null);
+          faded ||= EX.fade != null;
+        }
+        return faded;
+      });
+    assert.ok(fades(false).includes(true), 'the street leads to the edge of the map');
+    assert.deepEqual(fades(true), [false, false]);
   } finally {
     close();
   }

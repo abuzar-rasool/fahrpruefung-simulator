@@ -190,6 +190,22 @@ const SAYINGS = [
   ),
   say(/^Danke\. Damit ist die Prüfungsfahrt beendet\.$/, null, 'Prüfung beendet', 'Test finished', '', ''),
   say(
+    /^Die Gefahrbremsung holen wir später nach\./,
+    'straight',
+    'Gefahrbremsung später',
+    'Emergency stop later',
+    'Bitte weiterfahren',
+    'Please drive on',
+  ),
+  say(
+    /^Die Prüfungszeit ist um\./,
+    null,
+    'Zeit um – bitte anhalten',
+    'Time is up – please stop',
+    'Rechts am Fahrbahnrand, wenn es sicher ist',
+    'At the right-hand side, when it is safe',
+  ),
+  say(
     /^Die Aufgabe wurde nicht ausgeführt\./,
     null,
     'Aufgabe nicht ausgeführt',

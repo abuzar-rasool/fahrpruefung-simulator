@@ -2,6 +2,16 @@
 
 Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the last release go under *Unreleased*.
 
+## Unreleased
+
+### Improved
+- **A complete mock exam in 20 minutes.** Every exam in Offenbach now fits its time: town streets, a 30 zone, the emergency stop, a country road and a last task such as reversing or parking. Before, the time ran out about halfway along the route. The Autobahn is too far from the test centre for 20 minutes and is no longer part of this exam.
+- **A shorter way when you are late.** If you drive slowly or miss a turn, the examiner leaves out optional parts first. If the time still runs out, you are asked to stop safely instead of being cut off, and the report names what was left out.
+- **A second try at the emergency stop.** If you do not reach the speed for it, the examiner asks for it again later when there is time.
+
+### Fixed
+- **Parking near the edge of the map.** During the last task the car is no longer put back again and again.
+
 ## 1.10.0 (2026-12-22)
 
 ### Added
