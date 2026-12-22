@@ -5,16 +5,24 @@ import { hyp, ms, mulberry32 } from './util.js';
 
 export const EXAM = {
   max: 30 * 60,
-  latest: 26 * 60,
   shortest: 19 * 60,
-  country: { target: [20.5 * 60, 25 * 60], fastBy: 18.5 * 60, sights: 6, town: 1950 },
-  autobahn: { target: [23.5 * 60, 25.5 * 60], fastBy: 20 * 60, sights: 2, town: 900, straightThere: true },
+  country: { target: [20.5 * 60, 26 * 60], fastBy: 20 * 60, latest: 26.5 * 60, sights: 6, town: 1950, detours: 0.6 },
+  autobahn: {
+    target: [23.5 * 60, 25.5 * 60],
+    fastBy: 20 * 60,
+    latest: 26.2 * 60,
+    sights: 2,
+    town: 900,
+    straightThere: true,
+    detours: 1.8,
+  },
   autobahnShare: 0.4,
   fast: { limit: 70, enough: 55, plenty: 130 },
   zone: 400,
   gbLength: 110,
   areaReach: 500,
   tries: 40,
+  districtTries: 20,
   choice: 8,
   turnShare: 0.65,
   revShare: 0.45,
@@ -288,7 +296,7 @@ export function planExam(M, seed, { usable, start, first = null, area = null, si
     steps.reduce((sum, st) => sum + (counts(M.edges[st.out]) ? M.edges[st.out].len : 0), 0);
 
   const draft = (budget, runs, district = null) => {
-    const wander = Float64Array.from(edges, () => 0.75 + 0.6 * R());
+    const wander = Float64Array.from(edges, () => 0.75 + budget.detours * R());
     const trip = new Trip(net, usable, wander, from, loop);
     const target = budget.target[0] + (budget.target[1] - budget.target[0]) * R();
     const fastFirst = R() < 0.5;
@@ -404,7 +412,7 @@ export function planExam(M, seed, { usable, start, first = null, area = null, si
           ? open.parking
           : quiet.filter(([k]) => k >> 1 !== trip.gb && !taken.includes(edges[k >> 1].id));
     const near = ends
-      .filter(([k]) => k !== tree.from && tree.secs[k] <= EXAM.latest - trip.secs - TASK_S[ending])
+      .filter(([k]) => k !== tree.from && tree.secs[k] <= budget.latest - trip.secs - TASK_S[ending])
       .map((p) => [Math.abs(tree.secs[p[0]] - wish), p])
       .sort((a, b) => a[0] - b[0])
       .filter(([, p], at, all) => all.findIndex(([, q]) => q[0] >> 1 === p[0] >> 1) === at)
@@ -442,12 +450,12 @@ export function planExam(M, seed, { usable, start, first = null, area = null, si
     }, 0);
   const complete = (trip, budget) =>
     trip.secs >= EXAM.shortest &&
-    trip.secs <= EXAM.latest &&
+    trip.secs <= budget.latest &&
     countrySeconds(trip) >= EXAM.fast.enough &&
     metresOf(trip.steps, (e) => e.kind === 'zone') >= EXAM.zone &&
     metresOf(trip.steps, (e) => e.limit === 50) >= budget.town;
   const firstComplete = (budget, runs, district) => {
-    for (let at = 1; at <= EXAM.tries; at++) {
+    for (let at = 1; at <= (district ? EXAM.districtTries : EXAM.tries); at++) {
       const trip = draft(budget, runs, district);
       if (trip && complete(trip, budget)) return Object.assign(trip, { drafts: at });
     }
@@ -457,7 +465,7 @@ export function planExam(M, seed, { usable, start, first = null, area = null, si
     let best = null;
     for (let at = 1; at <= ROAM.tries; at++) {
       const trip = draft(EXAM.country, countryRuns);
-      if (!trip || trip.secs > EXAM.latest) continue;
+      if (!trip || trip.secs > EXAM.country.latest) continue;
       const round = trip.steps.some((st) => ringsOf(M).has(M.edges[st.out]));
       const worth =
         trip.steps.filter((st) => st.task).length * 1000 + Math.min(trip.secs, EXAM.shortest) + (round ? 400 : 0);

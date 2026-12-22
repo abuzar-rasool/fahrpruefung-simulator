@@ -27,7 +27,7 @@ export const CITY_GRAPH = path.join(
 
 export const CITY_FACTS = path.join(path.dirname(CITY_GRAPH), 'facts.json');
 
-export const AUTOBAHN_SEEDS = [];
+export const AUTOBAHN_SEEDS = [2, 4, 7];
 
 export function useCity(seed, route = 'city') {
   const graph = JSON.parse(fs.readFileSync(CITY_GRAPH, 'utf8'));

@@ -10,6 +10,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **A receipt for your drive.** The result of a mock test has a receipt with all your mistakes, to save or share. A link lets somebody else drive the same route. The picture is made on your device and is not sent anywhere.
 
 ### Improved
+- **A mock test like the real one.** It now lasts up to 30 minutes and takes another way each time. In Offenbach every test has a town part, a 30 zone and a country road, and about four in ten also take the A 3 with joining, driving and leaving. Before, all tests used the same country road and most of them the same streets.
 - **Cyclists look like people.** Cyclists near you are now real figures who hold the handlebar and turn the pedals, on a proper city bicycle with spokes, lights and mudguards.
 - **Cars you follow look like cars.** Traffic has German number plates and rear lamps with a visible light pattern instead of plain red boxes. In the dark the glow sits on the lamps themselves, so you see at once when somebody brakes.
 - **Livelier parks.** Lawns have lighter and darker patches instead of one flat green.

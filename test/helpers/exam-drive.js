@@ -24,14 +24,24 @@ export function driveExam(seed, { route = 'exam', each = () => {} } = {}) {
   useCity(seed, route);
   startSimDrive('demo');
   const planned = MAP.route.filter((st) => st.task).map((st) => (st.task === 'last' ? 'park' : st.task));
-  const log = { planned, started: {}, zoneAt: null, zoneMetres: 0, townMetres: 0, fastAt: null, fastSeconds: 0 };
+  const log = {
+    planned,
+    started: {},
+    zoneAt: null,
+    zoneMetres: 0,
+    townMetres: 0,
+    fastAt: null,
+    fastSeconds: 0,
+    fastest: 0,
+  };
   const said = [];
   EX.onSay = (de) => said.push(de);
   let pastStart = false;
-  while (EX.phase === 'drive' && !EX.crash && AP.on && EX.t < 30 * 60) {
+  while (EX.phase === 'drive' && !EX.crash && AP.on && EX.t < 35 * 60) {
     each();
     driveStep(DT, {}, null);
     const { P } = EX;
+    log.fastest = Math.max(log.fastest, P.v * 3.6);
     if (P.jx && P.jx.node.id === MAP.role.plan.light) pastStart = true;
     if (EX.task) log.started[EX.task.type] ??= EX.t;
     if (!P.e || P.jx || !pastStart) continue;
@@ -47,6 +57,7 @@ export function driveExam(seed, { route = 'exam', each = () => {} } = {}) {
   const codes = EX.faults.map((f) => f.code);
   return {
     ...log,
+    autobahn: MAP.info.route.tags.includes('autobahn'),
     said,
     phase: EX.phase,
     crash: EX.crash && EX.crash.en,

@@ -227,7 +227,7 @@ function towns() {
       $('townT').textContent = names[id];
       $('townMap').src = MEDIA + 'map-' + id + '.svg';
       $('townMap').alt = spoken(['Straßennetz von ' + names[id], 'Street map of ' + names[id]]);
-      $('townGo').href = GAME + '?town=' + id + '&city=1';
+      $('townGo').href = GAME + '?town=' + id + '&city=1&route=exam';
     });
 }
 

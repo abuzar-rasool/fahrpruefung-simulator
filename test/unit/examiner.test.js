@@ -584,7 +584,7 @@ test('exam reroute rejects a closed straight exit even when starting inside the 
   assert.match(EX.said.en, /turn right/i);
 });
 
-test('mock exams plan turns dynamically when a city has no fixed route and finish cleanly at 20 minutes', () => {
+test('mock exams plan turns dynamically when a city has no fixed route and finish cleanly when the time is up', () => {
   exam(1);
   const oldRoute = MAP.route;
   try {

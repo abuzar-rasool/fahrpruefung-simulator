@@ -112,15 +112,22 @@ test('a car does not drive into a junction when the short piece beyond it ends a
 test('the demo car indicates, checks the mirror and looks over the shoulder where its lane runs into the next one', () => {
   SIM.opt.townStyle = 'auto';
   JAM.drives = 0;
-  useCity(2, 'exam');
+  const soonThere = (seed) => {
+    useCity(seed, 'exam');
+    return MAP.route.slice(0, 40).some((st) => st.out === 'q3108');
+  };
+  assert.ok([1, 2, 3, 4, 5, 6, 7, 8].some(soonThere), 'a route that soon takes Waldstraße');
   ready = false;
   startSimDrive('demo');
   let signalled = false;
-  for (let i = 0; i < 60 * 135 && EX.phase === 'drive' && AP.on; i++) {
+  let there = false;
+  const onIt = () => TR.player.e?.id === 'q3108';
+  for (let i = 0; i < 60 * 600 && EX.phase === 'drive' && AP.on && (onIt() || !there); i++) {
     driveStep(DT, {}, null);
-    if (TR.player.e && TR.player.e.id === 'q3108' && TR.player.ind === -1 && TR.player.ln === 0) signalled = true;
+    if (onIt()) there = true;
+    if (onIt() && TR.player.ind === -1 && TR.player.ln === 0) signalled = true;
   }
-  assert.ok(EX.t > 130, 'the demo got to Waldstraße');
+  assert.ok(there, 'the demo got to Waldstraße');
   assert.ok(signalled, 'indicated left before leaving the ending lane');
   const lane = EX.faults.filter((f) => /^lc/.test(f.code) && f.road === 'q3108');
   assert.deepEqual(
@@ -200,7 +207,7 @@ test('where the way straight on swings to the side, everybody slows down for the
 
 test('a car in a junction on a bridge does not touch the car on the ramp below, but the one behind it sees it', () => {
   SIM.opt.townStyle = 'auto';
-  useCity(1, 'full');
+  useCity(1, 'exam');
   ready = false;
   const over = connOf('Q891', 'q255', 'q1416');
   const ramp = MAP.edges.q1414.lane[0];

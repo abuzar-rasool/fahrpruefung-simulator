@@ -5,7 +5,7 @@ import { CW, laneClosed, laneEnding, rightEdge } from '../../js/core/carriageway
 import { useAutobahn } from '../../js/core/autobahn.js';
 import { LEVEL, heightAt, levelAt } from '../../js/core/levels.js';
 import { town } from '../helpers/game.js';
-import { useCity } from '../helpers/fingerprint.js';
+import { AUTOBAHN_SEEDS, useCity } from '../helpers/fingerprint.js';
 
 const close = () => {
   MAP.city = false;
@@ -96,9 +96,9 @@ test('past AS 54 the right lane ends where the OSM data has 3 lanes, the other c
   }
 });
 
-test('the full exam in the city drives onto the A 3 and leaves it at AS 53, then comes back into town for its last task', () => {
+test('an exam in the city drives onto the A 3 and leaves it at AS 53, then comes back into town for its last task', () => {
   try {
-    useCity(2, 'full');
+    useCity(AUTOBAHN_SEEDS[0], 'exam');
     const ab = MAP.route.filter((st) => st.ab);
     assert.deepEqual(
       ab.map(({ node, out }) => ({ node, out })),
@@ -107,7 +107,7 @@ test('the full exam in the city drives onto the A 3 and leaves it at AS 53, then
     const k = MAP.route.indexOf(ab[0]);
     assert.equal(MAP.route[k - 1].out, MAP.role.abEntryRamp);
     const back = MAP.route.slice(k + 1).map((st) => MAP.edges[st.out]);
-    assert.ok(back.filter((e) => ['town', 'zone'].includes(e.kind)).length >= 5, 'streets in town after the A 3');
+    assert.ok(back.filter((e) => ['town', 'zone'].includes(e.kind)).length >= 3, 'streets in town after the A 3');
     assert.ok(['rev', 'last'].includes(MAP.route.at(-1).task));
     assert.ok(MAP.route.every((st) => st.ab || !CW.chain.includes(st.out)));
   } finally {

@@ -8,7 +8,7 @@ import { cornerFits, planKerbs } from './kerbs.js';
 import { COUNTRY_AUTOBAHN, CW, noCarriageway, useCarriageway } from './carriageway.js';
 import { realAutobahn } from './autobahn.js';
 import { levelAt, levelProfiles } from './levels.js';
-import { autobahnSeconds, planExam } from './exam-route.js';
+import { autobahnSeconds, planExam, roadSeconds } from './exam-route.js';
 import { OpenList } from './open-list.js';
 import { gridAdd, gridAddBox, gridAt, gridBox, gridNear, makeGrid, mapGrids } from './grid.js';
 
@@ -54,6 +54,7 @@ export const CITY = {
     { name: 'Tempelsee', x: 1923, z: 2361 },
     { name: 'Rosenhöhe', x: -314, z: 3189 },
   ],
+  areaReach: 2750,
   examReach: 4500,
   graphs: {},
   facts: {},
@@ -700,6 +701,8 @@ function firstLight(M, inc, startP) {
 function cityPlan(M, inc, startP, seed, attempt) {
   const light = firstLight(M, inc, startP);
   if (!light) return null;
+  const V = mulberry32((seed * 69621 + (attempt || 0) * 7883 + 311) | 0);
+  const near = CITY.areas.filter((a) => hyp(a.x - startP.x, a.z - startP.z) < CITY.areaReach);
   const turns = Object.keys(CITY.turns).filter((t) => light.out[t]);
   const total = turns.reduce((s, t) => s + CITY.turns[t], 0);
   let r = ((((seed * 0.6180339887 + 0.31) % 1) + 1) % 1) * total;
@@ -708,7 +711,7 @@ function cityPlan(M, inc, startP, seed, attempt) {
     light: light.node,
     out: Object.fromEntries(Object.entries(light.out).map(([t, o]) => [t, { id: o.id, i: o.i }])),
     turn,
-    area: CITY.areas[(seed + (attempt || 0)) % CITY.areas.length],
+    area: { ...near[Math.floor(V() * near.length)] },
   };
 }
 function incidenceOf(M) {
@@ -2064,7 +2067,7 @@ function cityExam(M, seed) {
           start: state(M.role.abEntryRamp, 0),
           end: state(M.role.exitRamp, 0),
           steps: [{ node: M.role.abEntry, out: M.role.exitRamp, ab: true }],
-          secs: autobahnSeconds(CW),
+          secs: autobahnSeconds(CW) + roadSeconds(M.edges[M.role.exitRamp]),
           metres: CW.decel[1] - CW.exits[Object.keys(CW.exits)[0]],
         })
       : null,
