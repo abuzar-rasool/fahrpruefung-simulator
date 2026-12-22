@@ -11,6 +11,7 @@ import { useCity } from './fingerprint.js';
 export const close = () => {
   MAP.city = false;
   MAP.cityOnly = false;
+  MAP.fullExam = false;
   MAP.town = undefined;
   MAP.built = false;
 };

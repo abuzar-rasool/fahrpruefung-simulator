@@ -10,7 +10,7 @@ import { close, demo, serious } from '../helpers/city-edge.js';
 
 test('past AS 54 too, the examiner asks for the next exit, then a short fade puts the car on the AS 54 exit ramp and the exam goes on', () => {
   try {
-    const { log, run } = demo(1, 'exam');
+    const { log, run } = demo(1, 'full');
     AP.miss.add('main');
     AP.miss.add('detour');
     run(() => log.fades > 0);

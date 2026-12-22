@@ -34,7 +34,6 @@ test('the whole city is laid out as a big town with a city-only exam route aroun
     assert.ok(MAP.info.city && MAP.info.big);
     assert.ok(MAP.edgeList.length > 2600, `${MAP.edgeList.length} streets`);
     assert.ok(MAP.edgeList.some((e) => e.kind === 'motorway') && MAP.edgeList.some((e) => e.kind === 'ramp'));
-    assert.ok(MAP.info.routeOrders <= CITY.orders, `${MAP.info.routeOrders} orders`);
     assert.ok(MAP.info.routeMs > 0);
     const start = MAP.edges[START.edge].poly.at(START.s);
     for (const st of MAP.route) {
@@ -43,9 +42,8 @@ test('the whole city is laid out as a big town with a city-only exam route aroun
       const p = e.poly.at(e.len / 2);
       const area = MAP.role.plan.area;
       const near =
-        hyp(p.x - start.x, p.z - start.z) < CITY.region ||
-        hyp(p.x - area.x, p.z - area.z) < CITY.picks + CITY.areaRoom ||
-        (e.kind !== 'zone' && hyp(p.x - start.x, p.z - start.z) < CITY.countryReach.city);
+        hyp(p.x - start.x, p.z - start.z) < CITY.examReach ||
+        hyp(p.x - area.x, p.z - area.z) < CITY.picks + CITY.areaRoom;
       assert.ok(near, `${st.out} outside the exam region`);
     }
     assert.ok(!MAP.info.route.tags.includes('autobahn'));

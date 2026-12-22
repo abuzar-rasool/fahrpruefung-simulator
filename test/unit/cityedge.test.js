@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAP } from '../../js/core/map.js';
-import { EX, portalAhead } from '../../js/sim/examiner.js';
+import { EX, exInit, exStep, portalAhead } from '../../js/sim/examiner.js';
 import { AP } from '../../js/sim/autopilot.js';
-import { P } from '../../js/sim/player.js';
+import { P, playerReset } from '../../js/sim/player.js';
+import { TR, trafficInit, updatePlayerNav } from '../../js/sim/traffic.js';
 import { driveStep } from '../../js/sim/drive.js';
+import { useCity } from '../helpers/fingerprint.js';
 import { close, demo } from '../helpers/city-edge.js';
 
 test('a learner who drives out of town past the soft edge is asked to turn round, then put back on the route, and the exam goes on', () => {
@@ -70,6 +72,37 @@ test('a learner who misses the last left turn on Frankfurter Straße is warned a
     assert.ok(at.warn.d > 190, `warned with ${Math.round(at.warn.d)} m to the border, at the start of the street`);
     assert.ok(fadeAt - at.warn.t >= 3.5, `${(fadeAt - at.warn.t).toFixed(1)} s between warning and fade`);
     assert.ok(at.fadeD >= 100, 'the fade starts while the border is still far away');
+  } finally {
+    close();
+  }
+});
+
+test('during the last task on a street that leads out of town the car is not put back, without a task it is', () => {
+  try {
+    useCity(2, 'exam');
+    const e = MAP.edges.q3162;
+    const fades = (task) =>
+      [0, 1].map((dir) => {
+        const at = e.lane[dir].at(e.lane[dir].len * 0.6);
+        playerReset(at.x, at.z, Math.atan2(at.dz, at.dx), 0);
+        trafficInit(P);
+        exInit('exam', P);
+        TR.veh.length = 0;
+        updatePlayerNav(P);
+        P.navEv.length = 0;
+        EX.started = true;
+        EX.plan = [];
+        EX.back = { e: e.id, idx: dir, plan: [] };
+        EX.task = task && { type: 'last', st: 0, t: 0 };
+        let faded = false;
+        for (let k = 0; k < 60 * 12; k++) {
+          exStep(1 / 60, null);
+          faded ||= EX.fade != null;
+        }
+        return faded;
+      });
+    assert.ok(fades(false).includes(true), 'the street leads to the edge of the map');
+    assert.deepEqual(fades(true), [false, false]);
   } finally {
     close();
   }

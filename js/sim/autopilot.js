@@ -16,6 +16,7 @@ export const AP = {
   off: 0,
   prevOff: 0,
   ab: null,
+  haltV: null,
   miss: new Set(),
   astray: false,
 };
@@ -29,6 +30,7 @@ export function apStart() {
   AP.off = 0;
   AP.prevOff = 0;
   AP.ab = null;
+  AP.haltV = null;
   AP.pk = null;
   AP.rev = false;
   AP.wheel = null;
@@ -269,6 +271,12 @@ export function apStep(dt, P) {
       AP.ck = { ph: 'look', t: 0 };
     }
   }
+  if (EX.task && EX.task.type === 'halt' && !g.conn) {
+    ind = 1;
+    exLook('mirror');
+    AP.haltV = Math.max(0, Math.min(AP.haltV ?? g.v, g.v) - 1.5 * dt);
+    g.v = AP.haltV;
+  } else AP.haltV = null;
   if (emergencyStopCommanded()) {
     g.v = Math.max(0, g.v - 9 * dt);
     P.brakeIn = 1;

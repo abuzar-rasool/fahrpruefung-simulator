@@ -11,6 +11,9 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **People running for the bus.** While a bus waits with its hazard lights on, someone may hurry across the road to catch it. They only step out when a car at a fitting speed can still stop, and the bus keeps its door open for them.
 
 ### Improved
+- **A complete mock exam in 20 minutes.** Every exam in Offenbach now fits its time: town streets, a 30 zone, the emergency stop, a country road and a last task such as reversing or parking. Before, the time ran out about halfway along the route. The Autobahn is too far from the test centre for 20 minutes and is no longer part of this exam.
+- **A shorter way when you are late.** If you drive slowly or miss a turn, the examiner leaves out optional parts first. If the time still runs out, you are asked to stop safely instead of being cut off, and the report names what was left out.
+- **A second try at the emergency stop.** If you do not reach the speed for it, the examiner asks for it again later when there is time.
 - **Calm menus with one next step.** The home screen offers one main button that follows your progress. Practice is one list with every exercise and a map. Cities, settings and help are plain lists that work with mouse, keyboard and screen reader.
 - **A result you understand.** It names the verdict, the reason and the next exercise first. Every fault is one click away.
 - **Drive first, camera later.** A first visit no longer has to pass a camera setup, a key drill and an introduction. The camera is offered after the first drive.
@@ -29,6 +32,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **The second drive starts smooth.** The browser remembers for a week which picture quality suits this device, and tries a better one after a calm minute.
 
 ### Fixed
+- **Parking near the edge of the map.** During the last task the car is no longer put back again and again.
 - The direction card no longer covers a traffic light when you stop at the line or look to the side.
 - **The left mirror stood still on slower computers.** With two mirrors in view only one of them was refreshed. Now every visible mirror takes its turn.
 

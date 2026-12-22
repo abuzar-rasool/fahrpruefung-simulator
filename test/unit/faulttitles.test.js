@@ -188,7 +188,7 @@ test('a late indicator gets a different title from a missing one', () => {
 });
 
 test('notes are labelled as notes, not as praise', () => {
-  for (const code of ['nav', 'turnHint', 'abfast']) {
+  for (const code of ['nav', 'turnHint', 'abfast', 'timeout']) {
     const label = faultLabel({ code, sev: 0, cat: 'VB' });
     assert.equal(label.kind, 'note');
     assert.match(label.de, /^Hinweis/);

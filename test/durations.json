@@ -1,4 +1,7 @@
 {
+  "integration/city-exam-1.test.js": 130,
+  "integration/city-exam-2.test.js": 130,
+  "integration/city-exam-late.test.js": 110,
   "integration/demo-drive.test.js": 63,
   "integration/jam-drive.test.js": 10,
   "integration/prio-traffic-1.test.js": 70,
@@ -20,6 +23,7 @@
   "unit/cornerfit.test.js": 13,
   "unit/drive.test.js": 5,
   "unit/driving-experience.test.js": 6,
+  "unit/exam-route.test.js": 50,
   "unit/fidelity.test.js": 12,
   "unit/jam.test.js": 12,
   "unit/kerbs.test.js": 22,
