@@ -68,7 +68,6 @@ function snapshot() {
 function markFirstDriveDone() {
   if (SIM.opt.firstDriveDone) return;
   SIM.opt.firstDriveDone = true;
-  SIM.opt.introSeen = true;
   saveOpt();
 }
 

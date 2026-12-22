@@ -70,7 +70,6 @@
 
   --hud-glass: rgba(10, 14, 22, 0.84);
   --hud-glass-hi: rgba(10, 14, 22, 0.94);
-  --hud-fail-glass: rgba(58, 10, 16, 0.95);
   --hud-solid: #0a0e16;
   --hud-r: 12px;
   --hud-r-sm: 9px;
@@ -81,8 +80,6 @@
   --key-ink: #04121f;
   --tt-off: rgba(238, 242, 246, 0.2);
   --tt-off-touch: rgba(238, 242, 246, 0.45);
-  --hud-ink-shade: rgba(0, 0, 0, 0.75);
-  --hud-ink-shadow: 0 1px 2px rgba(0, 0, 0, 0.75), 0 0 10px rgba(0, 0, 0, 0.55);
   --ease-pop: cubic-bezier(0.2, 0.9, 0.25, 1.25);
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);
   --t-in: 240ms;
