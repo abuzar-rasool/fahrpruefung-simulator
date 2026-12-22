@@ -2370,6 +2370,7 @@ function abLaneFree(c, L, P) {
   for (const o of TR.ab) if (o !== c && o.dir > 0 && blocked(o)) return false;
   return !(P && blocked(P));
 }
+const LANE_END_BRAKING = 160;
 const beforeGain = (s) => CW.gain != null && s < CW.gain + 60;
 function abStep(dt) {
   if (!CW.on) return;
@@ -2388,7 +2389,7 @@ function abStep(dt) {
       c.dir > 0 &&
       c.ln < (CW.dropN || 0) &&
       laneEnding(c.s) &&
-      (c.s > CW.drop[1] - 120 || abLaneFree(c, CW.dropN, P))
+      abLaneFree(c, CW.dropN, P)
     )
       c.ln = CW.dropN;
     if (c.dir > 0 && c.ln === 0 && beforeGain(c.s)) c.ln = 1;
@@ -2409,6 +2410,12 @@ function abStep(dt) {
     };
     for (const o of TR.ab) if (o !== c && o.dir === c.dir) see(o);
     if (P && c.dir > 0) see(P);
+    const toLaneEnd = c.dir > 0 && c.ln < (CW.dropN || 0) ? CW.drop[1] - c.s - c.len / 2 : Infinity;
+    if (toLaneEnd < Math.min(LANE_END_BRAKING, gap)) {
+      gap = toLaneEnd;
+      lv = 0;
+      lead = null;
+    }
     const acc = idm(c.v, c.v0, Math.max(gap, 0.05), lv, 2.5);
     if (lead && lead.isPlayer && acc < -3.2 && c.v > 8 && gap < Math.max(c.v * 0.6, (c.v - lv) * 3))
       TR.events.push({ type: 'forcedBrake', veh: c, acc, ab: true });
