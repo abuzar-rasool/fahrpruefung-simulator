@@ -35,12 +35,15 @@ export function stepsLeft(plan, route) {
 }
 
 export function placeOnRoad(car = P) {
-  const e = car.e || car.lastEdge;
+  const { jx } = car;
+  const e = jx ? jx.inEdge : car.e || car.lastEdge;
   if (!e) return null;
-  const dir = e.oneway ? 0 : car.dir || 0;
+  const towardsEnd = jx ? e.nb === jx.node : !car.dir;
+  const dir = e.oneway || towardsEnd ? 0 : 1;
   const lane = e.lane[dir] || e.lane[0];
   const mouth = lane.len - ((dir ? e.trimA : e.trimB) || 0) - BEFORE_JUNCTION_M;
-  return { edgeId: e.id, dir, s: Math.min(lane.project(car.x, car.z).s, mouth), hold: true };
+  const s = jx ? mouth : Math.min(lane.project(car.x, car.z).s, mouth);
+  return { edgeId: e.id, dir, s, hold: true };
 }
 
 export function resumePoint() {
