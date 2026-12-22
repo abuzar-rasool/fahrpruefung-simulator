@@ -10,34 +10,24 @@ import {
   recordDistance,
   recordExamOutcome,
   recordLessonAttempt,
-  recommendNext,
   skillStatus,
   skipOnboarding,
 } from '../../js/core/learning.js';
 import { SIM } from '../../js/core/state.js';
 import { LESSON_RUN, lessonClear, lessonStart, lessonTick } from '../../js/ui/lesson-run.js';
 
-test('new learners get a 2-minute controls intro and can skip straight to mock test prep', () => {
+test('new learners get a 2-minute controls intro and can skip it', () => {
   const prog = defaultProgress();
   assert.equal(isOnboardingDone(prog), false);
-  const rec = recommendNext(prog, { hasExamRoute: true });
-  assert.equal(rec.kind, 'lesson');
-  assert.equal(rec.lessonId, 'first-drive');
-  assert.equal(rec.minutes, 2);
-
   const skipped = skipOnboarding(prog);
   assert.equal(isOnboardingDone(skipped), true);
-  const afterSkip = recommendNext(skipped, { hasExamRoute: true });
-  assert.equal(afterSkip.kind, 'exam');
-  assert.equal(recommendNext(skipped, { hasExamRoute: false }).kind, 'free');
 });
 
-test('completing onboarding moves straight to mock test prep and two clean runs earn mastery', () => {
+test('completing onboarding is remembered and two clean runs earn mastery', () => {
   let prog = defaultProgress();
   prog = recordLessonAttempt(prog, 'first-drive', { completed: true, serious: 0, minor: 0 });
   assert.equal(isOnboardingDone(prog), true);
   assert.equal(skillStatus(prog, 'first-drive'), 'practised');
-  assert.equal(recommendNext(prog, { hasExamRoute: true }).kind, 'exam');
 
   prog = recordLessonAttempt(prog, 'first-drive', { completed: true, serious: 0, minor: 0 });
   assert.equal(skillStatus(prog, 'first-drive'), 'mastered');
@@ -49,8 +39,6 @@ test('completing onboarding moves straight to mock test prep and two clean runs 
 test('incomplete exams never count as passes and one minor exam fault does not reduce completed foundations', () => {
   let prog = defaultProgress();
   for (const l of LESSONS) prog = recordLessonAttempt(prog, l.id, { completed: true, serious: 0, minor: 0 });
-  assert.equal(recommendNext(prog, { hasExamRoute: true }).kind, 'exam');
-  assert.equal(recommendNext(prog, { hasExamRoute: false }).kind, 'free');
 
   const aborted = recordExamOutcome(prog, { completed: false, verdict: 'pass', topFaultCode: null, topFaultSev: 0 });
   assert.equal(aborted.examsPassed, 0);
@@ -69,8 +57,6 @@ test('incomplete exams never count as passes and one minor exam fault does not r
   const failed = recordExamOutcome(prog, { completed: true, verdict: 'fail', topFaultCode: 'sh', topFaultSev: 2 });
   assert.equal(lessonForFault('sh'), 'pull-out');
   assert.equal(lessonForFault('shoulder'), null);
-  assert.equal(recommendNext(failed, { hasExamRoute: true }).kind, 'exam');
-  assert.equal(recommendNext(failed, { hasExamRoute: false }).kind, 'free');
   assert.equal(progressSummary(failed).done, LESSONS.length);
 });
 

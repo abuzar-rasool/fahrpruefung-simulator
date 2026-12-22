@@ -54,6 +54,8 @@ test('recommended places stay focused on real test cities with other areas under
 test('the game page exposes calm 1-CTA home without required prep steps, calibration controls, and drivable moods', () => {
   for (const id of [
     'bContinue',
+    'bRoam',
+    'bExam',
     'bPractice',
     'bLesson',
     'spotGoBtn',

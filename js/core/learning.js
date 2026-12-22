@@ -211,11 +211,3 @@ export function nextAfterDrive({
   if (places) return { main: 'continue', second: 'again:0' };
   return { main: 'continue', second: faultLesson ? lesson(faultLesson) : exam };
 }
-
-export function recommendNext(progress, { hasExamRoute = true } = {}) {
-  const first = LESSONS[0];
-  if (!isOnboardingDone(progress))
-    return { kind: 'lesson', lessonId: first.id, minutes: first.minutes, reason: 'first' };
-  if (hasExamRoute) return { kind: 'exam', lessonId: null, minutes: 20, reason: 'exam' };
-  return { kind: 'free', lessonId: null, minutes: 15, reason: 'free' };
-}
