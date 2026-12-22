@@ -67,3 +67,84 @@ test('a touch device sees no key names in the menus', ONE_TEST, async () => {
   assert.deepEqual(await keys(), []);
   assert.deepEqual(g.errors, []);
 });
+
+test('pause, tip and crash screens take the focus, keep it and give the drive back clean', ONE_TEST, async () => {
+  const g = await game();
+  await g.page.click('#consentNo');
+  const at = () =>
+    g.page.evaluate(() => ({
+      state: SIM.state,
+      focus: document.activeElement.id,
+      inert: document.getElementById('drive').inert,
+      held: INPUT.held.size,
+    }));
+  await g.page.evaluate(() => {
+    startDrive('free');
+    for (let i = 0; i < 30; i++) step(DT);
+  });
+
+  await g.page.keyboard.press('Escape');
+  assert.deepEqual(await at(), { state: 'pause', focus: 'bResume', inert: true, held: 0 });
+  await g.page.keyboard.press('ArrowDown');
+  assert.equal((await at()).focus, 'bPauseRestart');
+  await g.page.keyboard.press('Escape');
+  assert.deepEqual(await at(), { state: 'drive', focus: '', inert: false, held: 0 });
+
+  const tip = () =>
+    g.page.evaluate(() => tipOpen({ code: 'speed1', sev: 1, cat: 'GA', de: 'Zu schnell (§ 3 StVO)', en: 'Too fast' }));
+  await g.page.keyboard.down('ArrowUp');
+  for (const key of ['Enter', 'Escape']) {
+    await tip();
+    assert.deepEqual(await at(), { state: 'tip', focus: 'tipT', inert: true, held: 0 });
+    assert.equal(await g.page.locator('#tipDe').textContent(), 'Zu schnell (§ 3 StVO)');
+    await g.page.keyboard.press(key);
+    assert.equal((await at()).state, 'drive', key);
+  }
+  await g.page.keyboard.up('ArrowUp');
+  await tip();
+  await g.page.keyboard.press('Tab');
+  await g.page.keyboard.press('Tab');
+  assert.equal((await at()).focus, 'bTipOff');
+  await g.page.keyboard.press('Enter');
+  assert.deepEqual(await g.page.evaluate(() => [SIM.state, SIM.opt.fb]), ['drive', 'subtle']);
+
+  const crash = (mode) =>
+    g.page.evaluate((m) => {
+      startDrive(m);
+      EX.crash = { de: 'Zusammenstoß', en: 'Collision' };
+      step(DT);
+      return [...document.querySelectorAll('#crash .row button')].map((b) => b.id);
+    }, mode);
+  assert.deepEqual(await crash('free'), ['bRecover', 'bCrashEnd']);
+  assert.equal((await at()).focus, 'crashT');
+  for (const key of ['Escape', 'Space']) await g.page.keyboard.press(key);
+  assert.equal((await at()).state, 'crash');
+  await g.page.keyboard.press('Enter');
+  assert.equal((await at()).state, 'drive');
+  assert.deepEqual(await crash('exam'), ['bCrashEnd', 'bRecover']);
+  await g.page.keyboard.press('Enter');
+  assert.deepEqual(await g.page.evaluate(() => [SIM.state, document.activeElement.id]), ['report', 'repH']);
+  assert.deepEqual(g.errors, []);
+});
+
+test('leaving a menu page returns the focus to the button that opened it', ONE_TEST, async () => {
+  const g = await game();
+  await g.page.click('#consentNo');
+  for (const [open, screen] of [
+    ['bTown', 'town'],
+    ['bSettings', 'settings'],
+    ['bHelp', 'help'],
+  ]) {
+    await g.page.focus('#' + open);
+    await g.page.keyboard.press('Enter');
+    assert.equal(await g.page.locator('#' + screen).isVisible(), true, screen);
+    assert.equal(
+      await g.page.evaluate((id) => document.getElementById(id).contains(document.activeElement), screen),
+      true,
+      screen + ' has the focus',
+    );
+    await g.page.keyboard.press('Escape');
+    assert.equal(await g.page.evaluate(() => document.activeElement.id), open);
+  }
+  assert.deepEqual(g.errors, []);
+});

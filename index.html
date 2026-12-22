@@ -294,7 +294,7 @@
 <video id="cam" playsinline muted hidden></video>
 <div id="camBox" class="br" hidden><canvas id="camCv" width="400" height="300" aria-label="Webcam mit Trackingpunkten · Webcam with tracking points"></canvas><button id="bCamCorner" type="button" title="In eine andere Ecke · Move to another corner" aria-label="In eine andere Ecke · Move to another corner">⤢</button></div>
 <div id="lookGlow" hidden></div>
-<div id="faceWait" hidden role="alertdialog" aria-labelledby="fwT" aria-describedby="fwS"><div class="fwCard"><h2 id="fwT"></h2><p id="fwS"></p><div class="row"><button class="btn go" id="bFwRetry" type="button" hidden><span class="de">Kamera starten</span><span class="en">Start camera</span></button><button class="btn" id="bFwKeys" type="button" hidden><span class="de">Mit Tasten weiterfahren</span><span class="en">Continue with keyboard</span></button><button class="btn" id="bFwMenu" type="button"><span class="de">Hauptmenü</span><span class="en">Main menu</span></button></div></div></div>
+<div id="faceWait" hidden role="alertdialog" aria-labelledby="fwT" aria-describedby="fwS"><div class="fwCard"><h2 id="fwT" tabindex="-1"></h2><p id="fwS"></p><div class="row"><button class="btn go" id="bFwRetry" type="button" hidden><span class="de">Kamera starten</span><span class="en">Start camera</span></button><button class="btn" id="bFwKeys" type="button" hidden><span class="de">Mit Tasten weiterfahren</span><span class="en">Continue with keyboard</span></button><button class="btn" id="bFwMenu" type="button"><span class="de">Hauptmenü</span><span class="en">Main menu</span></button></div></div></div>
 <div class="screen stage" id="menu">
   <header class="stageTop">
     <div class="wordmark"><img class="lockup" src="./brand/glowlane-logo-dark.svg" alt="Glowlane – Fahrprüfung-Simulator" width="196" height="52"></div>
@@ -322,19 +322,15 @@
   </footer>
 </div>
 <div id="consent" class="consentGate" hidden role="dialog" aria-modal="true" aria-labelledby="consentT" aria-describedby="consentD">
-  <div class="consentCard">
-    <p class="kicker"><span class="de">Datenschutz</span><span class="en">Privacy</span></p>
+  <div class="dlg" id="consentCard" tabindex="-1">
+    <div class="langs" role="group" aria-label="Sprache · Language"><button type="button" data-lang-pick="de" lang="de" aria-pressed="false">Deutsch</button><button type="button" data-lang-pick="en" lang="en" aria-pressed="false">English</button></div>
     <h2 id="consentT"><span class="de">Anonyme Nutzungsstatistik erlauben?</span><span class="en">Allow anonymous usage statistics?</span></h2>
-    <p class="consentTxt" id="consentD"><span class="de">Bei „Ja“ senden wir Fahrzeit, Fehler und Ladezeit, gespeichert in der EU – um Glowlane zu verbessern. Bei „Nein“ zählen wir nur den Besuch anonym ohne Speicher. Du kannst das jederzeit in den Einstellungen ändern.</span><span class="en">With “Yes” we send drive time, faults and load time, stored in the EU — to improve Glowlane. With “No” we only count the visit anonymously with no storage. You can change this anytime in Settings.</span></p>
-    <ul class="consentPledge">
-      <li><span class="de"><strong>Kein Kamerabild:</strong> Deine Webcam wird nur lokal im Browser ausgewertet – niemals aufgenommen, gespeichert oder hochgeladen.</span><span class="en"><strong>No camera feed:</strong> Your webcam is processed locally in your browser only — never recorded, stored, or uploaded.</span></li>
-      <li><span class="de"><strong>Keine Weitergabe &amp; keine Werbung:</strong> Wir verkaufen oder teilen deine Daten nicht. Keine Namen, kein Konto, keine Cookies.</span><span class="en"><strong>Never sold or shared:</strong> We do not sell or share your data with advertisers or third parties. No names, no account, no cookies.</span></li>
-    </ul>
-    <p class="consentMore"><a href="privacy.html#stats"><span class="de">Vollständige Datenschutzerklärung lesen</span><span class="en">Read full privacy policy</span></a></p>
+    <p id="consentD"><span class="de">Bei „Ja“ senden wir Fahrzeit, Fehler und Ladezeit, gespeichert in der EU. Bei „Nein“ zählen wir nur den Besuch, anonym und ohne Speicher. Kamerabilder verlassen nie dein Gerät. Du kannst das jederzeit in den Einstellungen ändern.</span><span class="en">With “Yes” we send drive time, faults and load time, stored in the EU. With “No” we only count the visit, anonymously and with no storage. Camera images never leave your device. You can change this anytime in Settings.</span></p>
+    <p><a href="privacy.html#stats"><span class="de">Datenschutzerklärung</span><span class="en">Privacy policy</span></a></p>
     <div class="consentAct"><button class="btn" id="consentYes" type="button" data-sfx="select"><span class="de">Ja, erlauben</span><span class="en">Yes, allow</span></button><button class="btn" id="consentNo" type="button" data-sfx="select"><span class="de">Nein, danke</span><span class="en">No, thanks</span></button></div>
   </div>
 </div>
-<div class="screen sub stage" id="town" hidden role="dialog" aria-labelledby="townT">
+<div class="screen sub stage" id="town" hidden role="dialog" aria-modal="true" aria-labelledby="townT">
   <header class="stageTop"><div class="wordmark"><img class="lockup" src="./brand/glowlane-logo-dark.svg" alt="Glowlane – Fahrprüfung-Simulator" width="196" height="52"></div><button class="btn ghost back" id="bTownBack" type="button" data-sfx="back"><span class="de">Zurück</span><span class="en">Back</span> <kbd>Esc</kbd></button></header>
   <main class="setMain townMain">
     <div class="setNav">
@@ -344,7 +340,7 @@
   </main>
 </div>
 
-<div class="screen sub stage" id="freeSpot" hidden role="dialog" aria-labelledby="spotT">
+<div class="screen sub stage" id="freeSpot" hidden role="dialog" aria-modal="true" aria-labelledby="spotT">
   <header class="stageTop"><div class="wordmark"><img class="lockup" src="./brand/glowlane-logo-dark.svg" alt="Glowlane – Fahrprüfung-Simulator" width="196" height="52"></div><button class="btn ghost back" id="bSpotBack" type="button" data-sfx="back"><span class="de">Zurück</span><span class="en">Back</span> <kbd>Esc</kbd></button></header>
   <main class="setMain spotMain">
     <div class="spotLeft">
@@ -371,7 +367,7 @@
   </main>
 </div>
 
-<div class="screen sub stage" id="settings" hidden role="dialog" aria-labelledby="setT">
+<div class="screen sub stage" id="settings" hidden role="dialog" aria-modal="true" aria-labelledby="setT">
   <header class="stageTop"><div class="wordmark"><img class="lockup" src="./brand/glowlane-logo-dark.svg" alt="Glowlane – Fahrprüfung-Simulator" width="196" height="52"></div><button class="btn ghost back" id="bSetBack" type="button" data-sfx="back"><span class="de">Zurück</span><span class="en">Back</span> <kbd>Esc</kbd></button></header>
   <main class="setMain">
     <div class="setNav">
@@ -441,7 +437,7 @@
   </main>
 </div>
 
-<div class="screen sub stage" id="help" hidden role="dialog" aria-labelledby="helpT">
+<div class="screen sub stage" id="help" hidden role="dialog" aria-modal="true" aria-labelledby="helpT">
   <header class="stageTop"><div class="wordmark"><img class="lockup" src="./brand/glowlane-logo-dark.svg" alt="Glowlane – Fahrprüfung-Simulator" width="196" height="52"></div><button class="btn ghost back" id="bHelpBack" type="button" data-sfx="back"><span class="de">Zurück</span><span class="en">Back</span> <kbd>Esc</kbd></button></header>
   <main class="setMain">
     <div class="setNav">
@@ -515,13 +511,12 @@
   </main>
   <footer class="stageFoot"><nav class="mLinks" aria-label="Mehr · More"><button class="mItem" id="bPauseSet" type="button"><span class="de">Einstellungen</span><span class="en">Settings</span></button></nav><ul class="keyLegend" data-legend aria-label="Tasten · Keys"></ul></footer>
 </div>
-<div class="screen" id="tip" hidden>
-  <div class="card" style="width:min(620px,100%)">
-    <span id="tipLab" class="pill s1"></span>
-    <h1 id="tipDe" class="de" style="font-size:24px;margin-top:12px;font-family:var(--ui)"></h1>
-    <p id="tipEn" class="en"></p>
-    <div id="tipHow"><h2><span class="de">So geht es richtig</span><span class="en">How to do it right</span></h2><p id="tipHowDe" class="de" style="color:var(--ink)"></p><p id="tipHowEn" class="en"></p></div>
-    <div class="row"><button class="btn go" id="bTip"><span class="de">Verstanden, weiter</span><span class="en">Got it, continue</span> <kbd>Enter</kbd></button><button class="btn" id="bTipOff"><span class="de">Nicht mehr anhalten</span><span class="en">Don’t pause again</span></button></div>
+<div class="screen" id="tip" hidden role="dialog" aria-modal="true" aria-labelledby="tipT">
+  <div class="dlg">
+    <p id="tipLab" class="pill s1"></p>
+    <h1 id="tipT" tabindex="-1"><span class="de" id="tipDe"></span><span class="en" id="tipEn"></span></h1>
+    <div id="tipHow"><h2><span class="de">So geht es richtig</span><span class="en">How to do it right</span></h2><p><span class="de" id="tipHowDe"></span><span class="en" id="tipHowEn"></span></p></div>
+    <div class="row"><button class="btn go" id="bTip" type="button"><span class="de">Weiterfahren</span><span class="en">Continue</span></button><button class="btn text" id="bTipOff" type="button"><span class="de">Nicht mehr anhalten</span><span class="en">Do not pause again</span></button></div>
   </div>
 </div>
 <div id="ob" class="stage" hidden>
@@ -590,11 +585,14 @@
     </div>
   </div>
 </div>
-<div class="screen" id="crash" hidden>
-  <div class="card">
-    <h1><span class="de" id="crashDe"></span><span class="en" id="crashEn"></span></h1>
-    <p><span class="de">In der echten Prüfung wäre hier Schluss. Zum Üben geht es auf der Fahrbahn weiter.</span><span class="en">In the real test the drive would end here. For practice you go back on the road.</span></p>
-    <div class="row"><button class="btn go" id="bRecover"><span class="de">Weiter üben</span><span class="en">Keep practising</span> <kbd>Enter</kbd></button><button class="btn" id="bCrashEnd"><span class="de">Beenden und auswerten</span><span class="en">End and review</span></button></div>
+<div class="screen" id="crash" hidden role="dialog" aria-modal="true" aria-labelledby="crashT" aria-describedby="crashD">
+  <div class="dlg">
+    <h1 id="crashT" tabindex="-1"><span class="de" id="crashDe"></span><span class="en" id="crashEn"></span></h1>
+    <div id="crashD">
+      <p id="crashPractice"><span class="de">In der echten Prüfung wäre die Fahrt hier zu Ende. Beim Üben kannst du weiterfahren.</span><span class="en">In the real test the drive would end here. In practice you can continue.</span></p>
+      <p id="crashExam" hidden><span class="de">Damit ist die Probeprüfung nicht bestanden. Du kannst zum Üben weiterfahren.</span><span class="en">The mock test is not passed. You can continue for practice.</span></p>
+    </div>
+    <div class="row"><button class="btn go" id="bRecover" type="button"></button><button class="btn" id="bCrashEnd" type="button"></button></div>
   </div>
 </div>
 <div class="screen" id="report" hidden role="dialog" aria-modal="true" aria-labelledby="repH">

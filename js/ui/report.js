@@ -14,7 +14,8 @@ import { INPUT } from '../input/controls.js';
 import { EX, exSummary } from '../sim/examiner.js';
 import { tipFor } from './tips.js';
 import { speakStop } from '../audio/sound.js';
-import { $, $1, tx } from './dom.js';
+import { openDialog } from './dialog.js';
+import { $, tx } from './dom.js';
 import { placeHasExam, routeMeta } from './seedui.js';
 import { busEmit } from '../core/events.js';
 import { coachDriveEnd } from './coach.js';
@@ -300,7 +301,6 @@ export function showReport({ endedEarly = false, lessonCompleted = false } = {})
   camOffer(lesson, lessonCompleted, prog);
   $('repBody').innerHTML = detailsHtml(faults, praise, s, incomplete);
   guardKeys();
-  $('report').hidden = false;
+  openDialog($('report'), $('repH'));
   $('report').scrollTop = 0;
-  $1('#repH').focus({ preventScroll: true });
 }

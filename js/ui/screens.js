@@ -12,11 +12,13 @@ import { keepSeedOnce, routeMeta, setTownPickedHook, townRefresh } from './seedu
 import { modeOf } from './modes.js';
 import { bindFreePicker, closeFreePicker, openFreePicker } from './free-picker.js';
 import { APP } from './actions.js';
+import { LAYERS, bindDialogs, focusables, openDialog, syncDialogs } from './dialog.js';
 
 const SUBS = ['settings', 'help', 'town', 'freeSpot'];
 const root = () => document.documentElement;
 
 let subFrom = 'menu';
+let subOpener = null;
 
 function menuOpen() {
   return SIM.state === 'menu' && !$('menu').hidden;
@@ -37,6 +39,7 @@ function menuItems() {
   );
 }
 export function focusMenu() {
+  syncDialogs();
   if (
     !listScreen() ||
     root().classList.contains('booting') ||
@@ -73,14 +76,17 @@ export function refreshMenu() {
 
 function openSub(id) {
   subFrom = SIM.state === 'pause' ? 'pause' : 'menu';
-  $(subFrom).hidden = true;
-  for (const s of SUBS) $(s).hidden = s !== id;
+  subOpener = document.activeElement;
   $('bCal').hidden = subFrom === 'pause';
   uiSfx('whoosh');
   for (const id2 of ['bIntro', 'bHelpKeys', 'bHelpHt']) $(id2).hidden = subFrom === 'pause';
   if (id === 'help') helpPanel('');
-  const first = $(id).querySelector('[aria-selected="true"], [aria-checked="true"], .mList .mode:not([hidden])');
+  $(id).scrollTop = 0;
+  openDialog($(id));
+  const list = focusables($(id));
+  const first = list.find((el) => el.matches('[aria-selected="true"], [aria-checked="true"]')) || list[0];
   if (first) first.focus({ preventScroll: true });
+  $(subFrom).hidden = true;
   busEmit('screenOpened', id);
 }
 function helpPanel(which) {
@@ -98,6 +104,7 @@ export function closeSub() {
   for (const s of SUBS) $(s).hidden = true;
   $(subFrom === 'pause' && SIM.state === 'pause' ? 'pause' : 'menu').hidden = false;
   focusMenu();
+  if (subOpener instanceof HTMLElement && subOpener.getClientRects().length) subOpener.focus({ preventScroll: true });
 }
 function leaveSubFor(open) {
   for (const s of SUBS) $(s).hidden = true;
@@ -297,35 +304,17 @@ function pauseFill() {
   requestAnimationFrame(focusMenu);
 }
 
-const PAD_LAYERS = [
-  'boot',
-  'faceWait',
-  'ob',
-  'tip',
-  'crash',
-  'report',
-  'intro',
-  'town',
-  'settings',
-  'help',
-  'pause',
-  'menu',
-];
+const PAD_LAYERS = [...LAYERS, 'menu'];
 const PAD_BUTTONS = { up: 12, down: 13, left: 14, right: 15, ok: 0, back: 1 };
 const pad = { was: {}, repeatAt: 0 };
 
 function padLayer() {
   return PAD_LAYERS.map((id) => $(id)).find((el) => el && !el.hidden && el.getClientRects().length);
 }
-function padTargets(layer) {
-  return [...layer.querySelectorAll('button, input, select, a[href], summary')].filter(
-    (el) => !el.disabled && !el.closest('[hidden]') && el.getClientRects().length,
-  );
-}
 function padMove(step) {
   const layer = padLayer();
   if (!layer) return;
-  const list = padTargets(layer);
+  const list = focusables(layer);
   if (!list.length) return;
   const active = document.activeElement;
   const i = list.findIndex((el) => el === active);
@@ -370,7 +359,7 @@ function padPoll(now) {
   if (padPress('ok', held.ok, now)) {
     const el = document.activeElement;
     if (root().classList.contains('booting') && !$('boot').hidden) $('bootGo').click();
-    else if (el instanceof HTMLElement && el !== document.body) el.click();
+    else if (el instanceof HTMLElement && el.matches('button, a, input, select, summary')) el.click();
     else padMove(0);
   }
   if (padPress('back', held.back, now))
@@ -438,7 +427,8 @@ export function bindScreens() {
   $('bHelpBack').addEventListener('click', closeSub);
   $('bTown').addEventListener('click', () => openSub('town'));
   $('bTownBack').addEventListener('click', closeSub);
-  for (const b of $$('#menu [data-lang-pick]')) b.addEventListener('click', () => setLang(b.dataset.langPick));
+  for (const b of $$(':is(#menu, #consent) [data-lang-pick]'))
+    b.addEventListener('click', () => setLang(b.dataset.langPick));
   $('bIntro').addEventListener('click', () => {
     $('help').hidden = true;
   });
@@ -452,6 +442,7 @@ export function bindScreens() {
   $('bHelpKeys').addEventListener('click', () => leaveSubFor(() => obOpen(null, 'keys')));
   for (const b of $$('#help [data-hpanel]'))
     b.addEventListener('click', () => helpPanel(b.getAttribute('aria-pressed') === 'true' ? '' : b.dataset.hpanel));
+  bindDialogs();
   bindTabs();
   bindKeys();
   bindProgress();
