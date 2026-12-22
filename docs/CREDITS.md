@@ -215,6 +215,14 @@ Additional Poly Haven sources used in the compressed WebP textures are all CC0.
 - Street 3D models (CC0, Poly Haven, packed as WebP GLBs via `tools/fetch_cc0_assets.js`): `utility_box_01` (`assets/street/utility-box.glb`), `outdoor_table_chair_set_01` (`assets/street/cafe-seating.glb`), `painted_wooden_bench` (`assets/street/park-bench.glb`).
 - Frankfurt am Main districts (`public/towns/frankfurt/v1/`, `public/towns/frankfurt-kalbach/v1/`, `public/towns/frankfurt-rebstock/v1/`): street network and land cover © OpenStreetMap contributors (ODbL 1.0), 3D building models LoD2 © HVBG Hessen (dl-de/zero-2.0, modified), municipal street trees from [Baumkataster Stadt Frankfurt am Main](https://offenedaten.frankfurt.de/dcat/dataset/de-he-frankfurtam-baumkataster_op.html) (dl-de/by-2-0, modified).
 
+## Start page (`public/landing/`)
+
+| File | Source | Licence |
+|---|---|---|
+| `D-DIN.woff2`, `D-DIN-Bold.woff2`, `D-DINCondensed-Bold.woff2` | [D-DIN](https://www.datto.com/fonts/d-din/) by Datto Inc., unmodified | SIL Open Font License 1.1, text in `public/licenses/D-DIN.txt` |
+| `drive.mp4`, all `.webp` pictures and `share.jpg` | recorded in this simulator | same as the project |
+| `map-offenbach.svg`, `map-frankfurt.svg` | drawn by `tools/build_landing_maps.js` from `graph.json`, © OpenStreetMap contributors | ODbL 1.0 |
+
 ## README picture of the camera setup (`docs/images/head-tracking-setup.jpg`)
 
 The person in the camera box is a stock photo that stands in for the user's own webcam picture. It is not a

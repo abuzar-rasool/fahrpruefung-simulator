@@ -53,7 +53,7 @@ export default defineConfig({
     target: 'es2022',
     chunkSizeWarningLimit: 16000,
     rollupOptions: {
-      input: { main: 'index.html', privacy: 'privacy.html' },
+      input: { main: 'index.html', landing: 'landing.html', privacy: 'privacy.html' },
       output: {
         manualChunks: (id) =>
           id.includes('/js/data/')

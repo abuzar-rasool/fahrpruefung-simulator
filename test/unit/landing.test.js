@@ -1,0 +1,59 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { PRACTICE, SITUATIONS, closing } from '../../js/site/situations.js';
+import { LESSONS } from '../../js/data/lessons.js';
+import { cityGraphPath, landingMaps } from '../../tools/landing_map.js';
+
+const ROOT = path.join(import.meta.dirname, '..', '..');
+const LANDING = path.join(ROOT, 'public', 'landing');
+const page = fs.readFileSync(path.join(ROOT, 'landing.html'), 'utf8');
+const bothLanguages = (text) => text.length === 2 && text.every((part) => part.trim().length > 1);
+
+test('every situation on the start page has one right answer and texts in both languages', () => {
+  for (const situation of SITUATIONS) {
+    assert.equal(situation.answers.filter((answer) => answer.right).length, 1, situation.id);
+    const texts = [situation.alt, situation.ask, situation.why, situation.line, ...situation.answers.map((a) => a.say)];
+    for (const text of texts) assert.ok(bothLanguages(text), situation.id + ': ' + text);
+  }
+  for (let mistakes = 0; mistakes <= SITUATIONS.length; mistakes++) assert.ok(bothLanguages(closing(mistakes)));
+});
+
+test('every situation has its picture and leads to a practice that exists', () => {
+  const lessons = new Set(LESSONS.map((lesson) => lesson.id));
+  for (const situation of SITUATIONS) {
+    assert.ok(fs.existsSync(path.join(LANDING, situation.picture)), situation.picture);
+    const query = new URLSearchParams(PRACTICE[situation.practice]);
+    assert.equal(query.get('town'), 'offenbach');
+    assert.ok(query.get('go') === 'picker' || lessons.has(query.get('lesson')), situation.practice);
+  }
+});
+
+test('every file the start page names is there', () => {
+  const named = [...page.matchAll(/(?:src|href|poster)="\.\/((?:landing|brand|css|js)\/[^"]+)"/g)].map((m) => m[1]);
+  assert.ok(named.length > 10);
+  for (const file of new Set([...named, 'landing/share.jpg']))
+    assert.ok(fs.existsSync(path.join(ROOT, 'public', file)) || fs.existsSync(path.join(ROOT, file)), file);
+});
+
+test('the start page says everything in German and in English', () => {
+  const count = (lang) => page.split(`<span class="${lang}">`).length - 1;
+  assert.ok(count('de') > 40);
+  assert.equal(count('de'), count('en'));
+});
+
+test('the start page loads nothing from other servers and stays light', () => {
+  assert.match(page, /default-src 'self'/);
+  assert.doesNotMatch(page, /<(?:script|img|video|link)[^>]+(?:src|href)="https?:/);
+  const size = (name) => fs.statSync(path.join(LANDING, name)).size;
+  assert.ok(size('drive.mp4') < 2e6);
+  const first = ['drive.webp', 'stop.webp', 'D-DIN.woff2', 'D-DIN-Bold.woff2', 'D-DINCondensed-Bold.woff2'];
+  assert.ok(first.reduce((sum, name) => sum + size(name), 0) < 600000);
+});
+
+test('the city maps on the start page are drawn from the streets of today', () => {
+  const maps = landingMaps((id) => JSON.parse(fs.readFileSync(cityGraphPath(ROOT, id))));
+  for (const [name, map] of Object.entries(maps))
+    assert.equal(fs.readFileSync(path.join(LANDING, name), 'utf8'), map, name + ': node tools/build_landing_maps.js');
+});
