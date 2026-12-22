@@ -261,7 +261,7 @@ export const ICON_VARIANTS = {
 
 const AREA_ICON = { VB: 'eye', FP: 'lane', GA: 'speed', KO: 'indicator', FB: 'gear' };
 
-export const NOTE_CODES = ['nav', 'turnHint'];
+export const NOTE_CODES = ['nav', 'turnHint', 'abfast'];
 
 const SEVERITY = {
   good: ['Gut gemacht', 'Well done'],
