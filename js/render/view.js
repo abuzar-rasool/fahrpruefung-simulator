@@ -15,6 +15,7 @@ import {
   shadowPause,
 } from './quality.js';
 import { graphicsClock } from './graphics-clock.js';
+import { stillPicture } from './still.js';
 import * as THREE from 'three';
 import { loadCrowd, warmCrowd } from './crowd.js';
 import { shopList, stationList, streetPull } from '../core/streetlife.js';
@@ -353,6 +354,7 @@ export async function init3D() {
   const size = () => {
     ladder = null;
     renderer.setSize(window.innerWidth, window.innerHeight, false);
+    standing.redraw();
     camera.aspect = window.innerWidth / window.innerHeight;
     cockpit.strip.resize(window.innerWidth, window.innerHeight);
     camera.updateProjectionMatrix();
@@ -646,6 +648,7 @@ let scriptMs = null;
 let noted = null;
 let stored = false;
 let heldBack = 0;
+const standing = stillPicture();
 const sharpest = () => Math.min(window.devicePixelRatio || 1, lowEnd ? 1 : 1.5);
 const deviceKey = () =>
   [
@@ -682,6 +685,7 @@ function applyLevel() {
   if (STREAM.props) STREAM.props.reach = heldBack >= 3 ? PROPS_CUT : 1;
 }
 export function drawFrame(now, startedAt) {
+  if (!standing.due(SIM.state, now, !$('settings').hidden)) return;
   if (SIM.state !== 'drive' || document.hidden) {
     render();
     return;

@@ -5,6 +5,7 @@ import { bi } from './dom.js';
 import { keyLabel } from './settings.js';
 
 const PAD = {
+  pause: 'View',
   hand: 'A',
   gas: 'RT',
   brake: 'LT',

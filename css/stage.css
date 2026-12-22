@@ -313,11 +313,11 @@ kbd {
   display: inline-flex;
   gap: 4px;
 }
-html.touch :is(kbd, .keyLegend) {
+html.touch :is(kbd, .keyLegend):not(#keys *) {
   display: none;
 }
 
-:is(#tip, #crash, #consent, #faceWait) {
+:is(#tip, #crash, #consent, #faceWait, #lost) {
   position: fixed;
   inset: 0;
   display: grid;
@@ -333,6 +333,9 @@ html.touch :is(kbd, .keyLegend) {
 }
 #faceWait {
   z-index: 45;
+}
+#lost {
+  z-index: 110;
 }
 .dlg {
   width: min(560px, 100%);
@@ -487,7 +490,7 @@ body:has(> :is(#menu, #pause, #settings, #help, #town, #freeSpot, #report, #ob):
   margin-top: 16px;
 }
 .pickList {
-  flex: 1;
+  flex: 0 1 auto;
   min-height: 0;
   overflow-y: auto;
   scrollbar-width: thin;
@@ -917,6 +920,24 @@ html.touch .noTouch {
   .row .btn,
   .mList > .btn.go {
     width: 100%;
+  }
+}
+@media (max-height: 680px) {
+  #pause {
+    gap: 16px;
+    padding-block: 24px;
+  }
+  #pause .keyLegend {
+    display: none;
+  }
+  #pause .mList {
+    margin-top: 16px;
+  }
+  #pause .mList > .btn {
+    margin-bottom: 16px;
+  }
+  #pause .listRow {
+    min-height: 48px;
   }
 }
 @media (max-height: 640px) {
@@ -1451,4 +1472,20 @@ label.setRow {
 .repLog small {
   font-size: var(--fs-sm);
   color: var(--dim);
+}
+
+@media (min-width: 2400px) and (min-height: 1300px) {
+  :is(.stage, .repCol, .dlg) {
+    zoom: 1.35;
+  }
+}
+@media (min-width: 3200px) and (min-height: 1750px) {
+  :is(.stage, .repCol, .dlg) {
+    zoom: 1.75;
+  }
+}
+@media (min-width: 3800px) and (min-height: 2050px) {
+  :is(.stage, .repCol, .dlg) {
+    zoom: 2;
+  }
 }

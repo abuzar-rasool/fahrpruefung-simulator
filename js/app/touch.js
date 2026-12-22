@@ -33,6 +33,17 @@ function useTouch() {
   touchLayout();
 }
 
+function leaveTouch() {
+  document.documentElement.classList.remove('touch');
+  INPUT.touchSteer = null;
+  for (const code of INPUT.held) if (code.startsWith('Touch:')) INPUT.held.delete(code);
+}
+
+function keyboardTakesOver(ev) {
+  if (!touchOn() || window.matchMedia('(pointer: coarse)').matches) return;
+  if (Object.values(INPUT.map).some((codes) => codes.includes(ev.code))) leaveTouch();
+}
+
 function touchLayout() {
   const manual = !!P.manual;
   $('tClutch').hidden = !manual;
@@ -115,6 +126,7 @@ function landscapeLock() {
 export function bindTouch() {
   if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) useTouch();
   window.addEventListener('touchstart', useTouch, { passive: true, capture: true });
+  window.addEventListener('keydown', keyboardTakesOver, true);
   for (const [id, act] of Object.entries(HOLDS)) hold($(id), act);
   for (const [id, act] of Object.entries(TAPS)) tap($(id), act);
   bindWheel();

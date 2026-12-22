@@ -19,7 +19,7 @@ const TYPES = {
 export const GAME = 'drive.html';
 export const POLL = { polling: 100, timeout: 90000 };
 
-export function serve(root = ROOT) {
+export function serve(root = ROOT, cache = 'no-store') {
   const server = http.createServer((req, res) => {
     const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname);
     const file = path.join(root, rel === '/' ? 'index.html' : rel);
@@ -30,7 +30,7 @@ export function serve(root = ROOT) {
     }
     res.writeHead(200, {
       'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream',
-      'Cache-Control': 'no-store',
+      'Cache-Control': cache,
     });
     fs.createReadStream(file).pipe(res);
   });
@@ -47,9 +47,10 @@ const CHROME = [
   '/usr/bin/google-chrome-stable',
 ].find((p) => fs.existsSync(p));
 
-export async function browser() {
+export async function browser({ ignoreDefaultArgs = [] } = {}) {
   return chromium.launch({
     headless: true,
+    ignoreDefaultArgs,
     executablePath: process.env.CHROME_PATH || CHROME,
     args: [
       '--use-angle=' + (process.platform === 'darwin' ? 'metal' : 'swiftshader'),
@@ -86,6 +87,6 @@ export async function openGame(br, url, query = '?nointro&seed=7', init = null) 
   });
   page.on('request', (r) => requests.push(r.url()));
   await page.goto(url + GAME + query);
-  await waitFor(page, () => !!window.renderer, 120000);
+  await waitFor(page, () => !!window.renderer && document.documentElement.dataset.boot === 'ready', 120000);
   return { page, errors, failed, requests };
 }

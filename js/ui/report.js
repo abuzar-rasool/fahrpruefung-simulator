@@ -304,7 +304,8 @@ export function showResultAgain() {
 
 export function showReport({ endedEarly = false, lessonCompleted = false } = {}) {
   const lesson = SIM.lesson;
-  coachDriveEnd(lessonCompleted || (!endedEarly && EX.dist >= 40));
+  const early = endedEarly && EX.phase !== 'done';
+  coachDriveEnd(lessonCompleted || (!early && EX.dist >= 40));
   lessonClear();
   speakStop();
   SIM.state = 'report';
@@ -312,7 +313,7 @@ export function showReport({ endedEarly = false, lessonCompleted = false } = {})
   for (const id of ['drive', 'crash', 'pause', 'tip', 'faceWait']) $(id).hidden = true;
   const s = exSummary();
   const kind = lesson ? (lesson.again ? 'again' : 'lesson') : SIM.mode === 'exam' ? 'exam' : 'free';
-  const incomplete = kind === 'exam' && !s.fatal && (endedEarly || (!EX.faults.length && s.dist < SHORT_DRIVE_M));
+  const incomplete = kind === 'exam' && !s.fatal && (early || (!EX.faults.length && s.dist < SHORT_DRIVE_M));
   const faults = EX.faults.filter((f) => f.sev > 0);
   const praise = EX.faults.filter((f) => f.sev === 0);
   const ranked = rankFaults(faults);

@@ -559,6 +559,11 @@ body:has(> .screen:not([hidden])) #hint {
   #topR {
     top: calc(84px * var(--hud-u));
   }
+
+  html:not(.touch) #topR {
+    right: auto;
+    left: 16px;
+  }
 }
 
 html.touch #topR {

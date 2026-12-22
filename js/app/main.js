@@ -9,7 +9,7 @@ import { AP, apStart } from '../sim/autopilot.js';
 import { driveStep, jumpToSpot, recoverCar, startSimDrive } from '../sim/drive.js';
 import { EX } from '../sim/examiner.js';
 import { P } from '../sim/player.js';
-import { readControls } from '../input/controls.js';
+import { padSettle, readControls } from '../input/controls.js';
 import { HT, htTick } from '../input/headtrack.js';
 import { lookStep } from '../input/look.js';
 import { drawFrame } from '../render/view.js';
@@ -20,7 +20,7 @@ import { $ } from '../ui/dom.js';
 import { hudClear, hudUpdate, showInstr, toast } from '../ui/hud.js';
 import { faceGuardStep, lookKeysApply, obDriveStart, obFrame, obHud } from '../ui/onboard.js';
 import { camViewBind, camViewDraw } from '../ui/camview.js';
-import { crashOpen } from '../ui/menu.js';
+import { crashOpen, togglePause } from '../ui/menu.js';
 import { useFacts } from '../ui/hotspots.js';
 import { modeOf } from '../ui/modes.js';
 import { shortInstruction } from '../ui/instrshort.js';
@@ -31,11 +31,24 @@ import { newTownGate, seedUiInit } from '../ui/seedui.js';
 import { bindOptions, camApply, loadKeyLayout, loadOpt, renderKeys, saveOpt } from '../ui/settings.js';
 import { bindInput } from './keys.js';
 import { analyticsInit, analyticsPhoneGate } from './analytics.js';
+import { bindInterrupts } from './interrupts.js';
+import { bindLostPicture, resumeDrive, resumeTown } from './lost-picture.js';
 import { phoneBlocked, showPhoneGate } from './device.js';
 import { preload } from './preload.js';
 import { LOAD_WEIGHTS, loadDone, loadFail, loadProgress } from './progress.js';
 
 let finishTimer = null;
+
+const RESULT_DELAY_MS = 1800;
+const RESULT_RETRY_MS = 250;
+function resultSoon(runId, wait) {
+  finishTimer = setTimeout(() => {
+    finishTimer = null;
+    if (SIM.runId !== runId || EX.phase !== 'done' || ['menu', 'report'].includes(SIM.state)) return;
+    if (SIM.state === 'drive') showReport({ endedEarly: false });
+    else resultSoon(runId, RESULT_RETRY_MS);
+  }, wait);
+}
 
 export function startDrive(mode, practice = false, lesson = null) {
   if (!practice && !newTownGate(mode, lesson ? lesson.id : '')) return;
@@ -63,12 +76,7 @@ export function startDrive(mode, practice = false, lesson = null) {
   speakStop();
   EX.onSay = lesson && lesson.hud === 'lesson' ? null : showInstr;
   EX.onFault = toast;
-  EX.onFinish = () => {
-    finishTimer = setTimeout(() => {
-      finishTimer = null;
-      if (SIM.state === 'drive' && SIM.runId === runId) showReport({ endedEarly: false });
-    }, 1800);
-  };
+  EX.onFinish = () => resultSoon(runId, RESULT_DELAY_MS);
   SIM.exList = [];
   SIM.lastFault = null;
   SIM.praiseT = -1e9;
@@ -189,7 +197,7 @@ export function frame(now) {
     hudUpdate();
     obHud();
     camViewDraw();
-  }
+  } else padSettle();
   audioUpdate(real);
   drawFrame(now, startedAt);
 }
@@ -212,6 +220,7 @@ function boot() {
     startAgain,
     recover,
     jumpSpot,
+    togglePause,
   });
   loadOpt();
   lookKeysApply();
@@ -220,8 +229,11 @@ function boot() {
   camViewBind(saveOpt);
   renderKeys();
   bindInput();
+  bindInterrupts();
+  bindLostPicture();
   defaultToCity(location.search, SIM.opt);
   pinTown(location.search, SIM.opt);
+  resumeTown();
   if (import.meta.env?.DEV) {
     const query = new URLSearchParams(location.search);
     const id = query.get('district');
@@ -274,7 +286,8 @@ function boot() {
       if (import.meta.env?.DEV && MAP.info.city && new URLSearchParams(location.search).has('street')) {
         return import('../dev/street.js').then(({ runPreview }) => runPreview());
       }
-      if (!/[?&]go=/.test(location.search)) menuDemoStart(false);
+      if (resumeDrive(startDrive)) togglePause();
+      else if (!/[?&]go=/.test(location.search)) menuDemoStart(false);
       busOn('menu', () => menuDemoStart(true));
       requestAnimationFrame(frame);
     })

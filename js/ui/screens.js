@@ -168,6 +168,12 @@ export function setLang(v) {
   busEmit('settingChanged', 'lang', v);
 }
 
+function reloadStaleReturn() {
+  window.addEventListener('pageshow', (ev) => {
+    if (ev.persisted && root().classList.contains('booting')) location.reload();
+  });
+}
+
 function bindBoot() {
   const boot = $('boot');
   if (!boot) return;
@@ -256,13 +262,13 @@ function pauseFill() {
   $('bPauseRestart').hidden = !practice;
   $('bPauseSpot').hidden = !practice;
   $('bEnd').hidden = SIM.mode === 'demo';
-  $('bEndNote').hidden = SIM.mode !== 'exam';
+  $('bEndNote').hidden = SIM.mode !== 'exam' || EX.phase === 'done';
   fillKeys();
   requestAnimationFrame(focusMenu);
 }
 
 const PAD_LAYERS = [...LAYERS, 'menu'];
-const PAD_BUTTONS = { up: 12, down: 13, left: 14, right: 15, ok: 0, back: 1 };
+const PAD_BUTTONS = { up: 12, down: 13, left: 14, right: 15, ok: 0, back: 1, pause: 8 };
 const pad = { was: {}, repeatAt: 0 };
 
 function padLayer() {
@@ -295,10 +301,16 @@ function padPress(name, pressed, now) {
 }
 function padPoll(now) {
   requestAnimationFrame(padPoll);
-  if (SIM.state === 'drive' || !navigator.getGamepads) return;
+  if (!navigator.getGamepads) return;
   const gp = [...navigator.getGamepads()].find((g) => g && g.connected && g.mapping === 'standard');
   if (!gp) return;
   const btn = (i) => !!(gp.buttons[i] && gp.buttons[i].pressed);
+  if (
+    padPress('pause', btn(PAD_BUTTONS.pause), now) &&
+    (SIM.state === 'drive' || (SIM.state === 'pause' && !subOpen()))
+  )
+    APP.togglePause();
+  if (SIM.state === 'drive') return;
   const stickY = gp.axes[1] || 0;
   const stickX = gp.axes[0] || 0;
   const held = {
@@ -369,4 +381,5 @@ export function bindScreens() {
   bindKeys();
   bindProgress();
   bindBoot();
+  reloadStaleReturn();
 }

@@ -239,6 +239,7 @@ test('settings have one tab stop for the tabs, show their values and start the c
   assert.deepEqual(await tab(), { focus: 'view', stops: 1, open: ['view'] });
 
   await g.page.click('#panel-view summary');
+  assert.match(await g.page.locator('label[for="oGfx"] small').innerText(), /^Gilt nach dem Neuladen der Seite$/);
   await g.page.fill('#oFov', '75');
   assert.equal(await g.page.locator('output[for="oFov"]').innerText(), '75°');
   await g.page.click('#oCam');
@@ -305,5 +306,101 @@ test('in a narrow window the main button never covers a row of the list', ONE_TE
   await g.page.keyboard.press('Escape');
   await g.page.evaluate(() => APP.openFreePicker());
   assert.ok((await gap('#spotList .pickRow', '#spotGoBtn')) >= 0);
+  assert.deepEqual(g.errors, []);
+});
+
+test('a key the learner has assigned does its new job, not the built-in one', ONE_TEST, async () => {
+  const g = await game();
+  await g.page.click('#consentNo');
+  await g.page.evaluate(() => {
+    INPUT.map.brake = ['KeyC'];
+    INPUT.map.horn = ['KeyP'];
+    INPUT.map.wiper = ['KeyT'];
+    startDrive('free');
+    P.hand = false;
+    P.v = P.sv = 8;
+  });
+  await g.page.waitForFunction(() => EX.t > 0.2, null, { timeout: 90000 });
+  await g.page.keyboard.down('KeyC');
+  assert.deepEqual(await g.page.evaluate(() => [P.cruise, INPUT.held.has('KeyC')]), [false, true]);
+  await g.page.keyboard.up('KeyC');
+  await g.page.keyboard.down('KeyP');
+  await g.page.waitForFunction(() => P.horn, null, { timeout: 5000 });
+  await g.page.keyboard.up('KeyP');
+  await g.page.evaluate(() => exFault('yellow', 2, 'VB', 'Nichtbeachten des Gelblichts', 'Entered on amber'));
+  assert.equal(await g.page.locator('#toasts kbd').count(), 0, 'the card names no key that does something else');
+  await g.page.keyboard.press('KeyT');
+  assert.equal(await g.page.evaluate(() => SIM.state), 'drive');
+  await g.page.keyboard.press('Escape');
+  assert.doesNotMatch(await g.page.locator('#pause .keyLegend').innerText(), /Tempo halten/);
+  assert.deepEqual(g.errors, []);
+});
+
+test('the pause screen fits into a low window and a wide one shows the menus larger', ONE_TEST, async () => {
+  const g = await game();
+  await g.page.click('#consentNo');
+  await g.page.evaluate(() => {
+    startDrive('free');
+    togglePause();
+  });
+  for (const [width, height] of [
+    [1024, 600],
+    [1280, 620],
+    [1366, 650],
+    [1366, 768],
+  ]) {
+    await g.page.setViewportSize({ width, height });
+    const fit = await g.page.evaluate(() => [
+      document.getElementById('pause').scrollHeight,
+      Math.max(
+        ...[...document.querySelectorAll('#pause .stageFoot > *')].map((el) => el.getBoundingClientRect().bottom),
+      ),
+    ]);
+    assert.ok(fit[0] <= height && fit[1] <= height, width + 'x' + height + ' ' + fit);
+  }
+  await g.page.evaluate(() => toMenu());
+  const share = async (width, height) => {
+    await g.page.setViewportSize({ width, height });
+    await g.page.click('#bTown');
+    const r = await g.page.evaluate(() => {
+      const button = document.getElementById('bTownGo').getBoundingClientRect();
+      const list = document.getElementById('townList').getBoundingClientRect();
+      return { size: button.height, gap: button.top - list.bottom, inside: button.bottom <= innerHeight };
+    });
+    await g.page.keyboard.press('Escape');
+    return r;
+  };
+  const laptop = await share(1366, 768);
+  const large = await share(3840, 2160);
+  assert.ok(large.size >= laptop.size * 1.8, JSON.stringify([laptop, large]));
+  assert.ok(large.gap < 60 && large.inside && laptop.inside, JSON.stringify([laptop, large]));
+
+  await g.page.evaluate(() => APP.openFreePicker());
+  const streetInTheMiddle = async (width, height) => {
+    await g.page.setViewportSize({ width, height });
+    await g.page.waitForTimeout(300);
+    await g.page.click('#spotMap');
+    return g.page.locator('#spotMapTip').innerText();
+  };
+  const street = await streetInTheMiddle(1366, 768);
+  assert.match(street, /^Eigener Startort/);
+  assert.equal(await streetInTheMiddle(3840, 2160), street, 'a click on the larger map hits the same street');
+  assert.deepEqual(g.errors, []);
+});
+
+test('a fault card leaves the inside mirror free in a small window', ONE_TEST, async () => {
+  const g = await game();
+  await g.page.click('#consentNo');
+  await g.page.setViewportSize({ width: 1024, height: 600 });
+  await g.page.evaluate(() => {
+    startDrive('exam');
+    exFault('yellow', 2, 'VB', 'Nichtbeachten des Gelblichts', 'Entered on amber');
+  });
+  const box = await g.page.evaluate(() => {
+    const card = document.getElementById('toasts').getBoundingClientRect();
+    const order = document.getElementById('instr').getBoundingClientRect();
+    return { right: card.right, top: card.top, order: order.bottom };
+  });
+  assert.ok(box.right < 512 && box.top > box.order, JSON.stringify(box));
   assert.deepEqual(g.errors, []);
 });

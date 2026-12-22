@@ -106,7 +106,7 @@
     <div id="tTop"><button id="tRepeat" type="button" aria-label="Ansage wiederholen · Repeat instruction">↻</button><button id="tPause" type="button" aria-label="Pause">❚❚</button></div>
   </div>
 </div>
-<div id="tRotate"><div><svg viewBox="0 0 64 64" aria-hidden="true"><rect x="20" y="8" width="24" height="44" rx="4" fill="none" stroke="currentColor" stroke-width="3"/><path d="M50 40a18 18 0 0 1-14 14M36 50l0 5 5 0" fill="none" stroke="#8ec5ff" stroke-width="3" stroke-linecap="round"/></svg><p class="bi blk"><span class="de">Bitte das Handy quer halten</span><span class="en">Please turn your phone sideways</span></p></div></div>
+<div id="tRotate"><div><svg viewBox="0 0 64 64" aria-hidden="true"><rect x="20" y="8" width="24" height="44" rx="4" fill="none" stroke="currentColor" stroke-width="3"/><path d="M50 40a18 18 0 0 1-14 14M36 50l0 5 5 0" fill="none" stroke="#8ec5ff" stroke-width="3" stroke-linecap="round"/></svg><p class="bi blk"><span class="de">Bitte das Gerät quer halten</span><span class="en">Please turn your device sideways</span></p></div></div>
 <div class="screen" id="phoneGate" hidden role="dialog" aria-labelledby="phoneGateT">
   <div class="dlg">
     <div class="wordmark"><img class="lockup" src="./brand/glowlane-logo-dark.svg" alt="Glowlane – Fahrprüfung-Simulator" width="196" height="52"></div>
@@ -225,7 +225,7 @@
           <label class="setRow" for="oSeatH"><span class="ml"><strong><span class="de">Sitzhöhe</span><span class="en">Seat height</span></strong></span><input type="range" id="oSeatH" min="-0.1" max="0.14" step="0.01"><output for="oSeatH" data-value="oSeatH"></output></label>
           <label class="setRow" for="oSeatX"><span class="ml"><strong><span class="de">Sitz nach vorne</span><span class="en">Seat forward</span></strong></span><input type="range" id="oSeatX" min="-0.18" max="0.14" step="0.01"><output for="oSeatX" data-value="oSeatX"></output></label>
           <label class="setRow" for="oFov"><span class="ml"><strong><span class="de">Blickfeld</span><span class="en">Field of view</span></strong></span><input type="range" id="oFov" min="48" max="82" step="1"><output for="oFov" data-value="oFov"></output></label>
-          <label class="setRow" for="oGfx"><span class="ml"><strong><span class="de">Grafik</span><span class="en">Graphics</span></strong><small><span class="de">Gilt ab der nächsten Fahrt</span><span class="en">Applies from the next drive</span></small></span><select id="oGfx"><option value="auto" data-de="Automatisch" data-en="Automatic">Automatisch</option><option value="high" data-de="Hoch" data-en="High">Hoch</option><option value="low" data-de="Sparsam" data-en="Low">Sparsam</option></select></label>
+          <label class="setRow" for="oGfx"><span class="ml"><strong><span class="de">Grafik</span><span class="en">Graphics</span></strong><small><span class="de">Gilt nach dem Neuladen der Seite</span><span class="en">Applies after reloading the page</span></small></span><select id="oGfx"><option value="auto" data-de="Automatisch" data-en="Automatic">Automatisch</option><option value="high" data-de="Hoch" data-en="High">Hoch</option><option value="low" data-de="Sparsam" data-en="Low">Sparsam</option></select></label>
           <label class="setRow" for="oHands"><span class="ml"><strong><span class="de">Hände am Lenkrad</span><span class="en">Hands on the steering wheel</span></strong></span><input type="checkbox" id="oHands"></label>
           <label class="setRow" for="oTurnLook"><span class="ml"><strong><span class="de">Beim Abbiegen in die Kurve schauen</span><span class="en">Look into turns</span></strong></span><input type="checkbox" id="oTurnLook"></label>
         </details>
@@ -359,6 +359,16 @@
       <p id="crashExam" hidden><span class="de">Damit ist die Probeprüfung nicht bestanden. Du kannst zum Üben weiterfahren.</span><span class="en">The mock test is not passed. You can continue for practice.</span></p>
     </div>
     <div class="row"><button class="btn go" id="bRecover" type="button"></button><button class="btn" id="bCrashEnd" type="button"></button></div>
+  </div>
+</div>
+<div class="screen" id="lost" hidden role="alertdialog" aria-modal="true" aria-labelledby="lostT" aria-describedby="lostD">
+  <div class="dlg">
+    <h1 id="lostT" tabindex="-1"><span class="de">Die Grafik ist ausgefallen</span><span class="en">The graphics stopped</span></h1>
+    <div id="lostD">
+      <p><span class="de">Das kann nach dem Ruhezustand passieren. Lade die Seite neu, dann ist das Bild wieder da.</span><span class="en">This can happen after sleep mode. Reload the page to get the picture back.</span></p>
+      <p id="lostAfter" hidden></p>
+    </div>
+    <div class="row"><button class="btn go" id="bLost" type="button"><span class="de">Neu laden</span><span class="en">Reload</span></button></div>
   </div>
 </div>
 <div class="screen" id="report" hidden role="dialog" aria-modal="true" aria-labelledby="repH">
