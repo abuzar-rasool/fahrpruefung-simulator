@@ -1,7 +1,7 @@
 import { clamp } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { AP } from '../sim/autopilot.js';
-import { INPUT } from '../input/controls.js';
+import { INPUT, keyUnused } from '../input/controls.js';
 import { P, playerAction } from '../sim/player.js';
 import { htCalibrate } from '../input/headtrack.js';
 import { sfx } from '../audio/sound.js';
@@ -45,7 +45,7 @@ export function bindInput() {
       crashMain();
       return;
     }
-    if (c === 'Escape' || (c === 'KeyP' && SIM.state !== 'menu')) {
+    if (c === 'Escape' || (c === 'KeyP' && keyUnused(c) && SIM.state !== 'menu')) {
       const subOpen = ['settings', 'help', 'town', 'freeSpot'].some((id) => {
         const el = document.getElementById(id);
         return el && !el.hidden;
@@ -60,18 +60,11 @@ export function bindInput() {
       return;
     }
     if (SIM.state !== 'drive') return;
-    if (
-      c === 'KeyG' &&
-      (SIM.help || SIM.mode === 'exam') &&
-      !ev.altKey &&
-      !ev.metaKey &&
-      !ev.ctrlKey &&
-      !Object.values(INPUT.map).some((keys) => keys.includes(c))
-    ) {
+    if (c === 'KeyG' && (SIM.help || SIM.mode === 'exam') && !ev.altKey && !ev.metaKey && !ev.ctrlKey && keyUnused(c)) {
       if (!ev.repeat) togglePaths();
       return;
     }
-    if (c === 'KeyC' && !P.manual && !AP.on && !ev.repeat && !ev.altKey && !ev.metaKey && !ev.ctrlKey) {
+    if (c === 'KeyC' && keyUnused(c) && !P.manual && !AP.on && !ev.repeat && !ev.altKey && !ev.metaKey && !ev.ctrlKey) {
       playerAction('cruise');
       sfx('click');
       return;
@@ -80,7 +73,7 @@ export function bindInput() {
       repeatInstruction();
       return;
     }
-    if (c === 'KeyT' && SIM.lastFault && !AP.on && (SIM.help || SIM.opt.exFb)) {
+    if (c === 'KeyT' && keyUnused(c) && SIM.lastFault && !AP.on && (SIM.help || SIM.opt.exFb)) {
       tipOpen(SIM.lastFault);
       return;
     }

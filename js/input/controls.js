@@ -42,6 +42,10 @@ export function inputLoadMap(saved) {
     INPUT.map[a.id] = (own && own.length ? own : a.keys).concat(['Pad:' + a.id, 'Touch:' + a.id]);
   }
 }
+export const keyUnused = (code) =>
+  !Object.entries(INPUT.map).some(
+    ([act, codes]) => codes.includes(code) && (act !== 'clutch' || SIM.opt.trans === 'manual'),
+  );
 export const down = (act) => INPUT.map[act].some((c) => INPUT.held.has(c));
 
 let padSettling = false;

@@ -6,7 +6,7 @@ import { busEmit, busOn } from '../core/events.js';
 import { TR } from '../sim/traffic.js';
 import { EX, RULE_HINT_S, connFor, fadeLevel, parkPose } from '../sim/examiner.js';
 import { AP } from '../sim/autopilot.js';
-import { INPUT } from '../input/controls.js';
+import { INPUT, keyUnused } from '../input/controls.js';
 import { P, playerAction } from '../sim/player.js';
 import { sfx, speak, speakStop } from '../audio/sound.js';
 import { $, pick, tx } from './dom.js';
@@ -163,13 +163,14 @@ export function tipOpen(f) {
   INPUT.held.clear();
   speakStop();
 }
+const explainKey = () => (keyUnused('KeyT') ? keyLabel('KeyT') : '');
 export function toast(f) {
   const mode = SIM.opt.fb;
   if (f.sev > 0) SIM.lastFault = f;
   if (AP.on || EX.crash) return;
   if (!SIM.help) {
     if (!SIM.opt.exFb || f.sev === 0) return;
-    if (!toastShow(f, { key: keyLabel('KeyT'), touch: onTouch(), onClick: () => tipOpen(f) })) return;
+    if (!toastShow(f, { key: explainKey(), touch: onTouch(), onClick: () => tipOpen(f) })) return;
     sfx(f.sev >= 2 ? 'fault' : 'note');
     return;
   }
@@ -184,7 +185,7 @@ export function toast(f) {
     if (performance.now() - (SIM.praiseT || -1e9) < 40000) return;
     SIM.praiseT = performance.now();
   }
-  if (!toastShow(f, praise ? {} : { key: keyLabel('KeyT'), touch: onTouch(), onClick: () => tipOpen(f) })) return;
+  if (!toastShow(f, praise ? {} : { key: explainKey(), touch: onTouch(), onClick: () => tipOpen(f) })) return;
   sfx(f.sev >= 2 ? 'fault' : f.sev === 1 ? 'note' : 'good');
 }
 
