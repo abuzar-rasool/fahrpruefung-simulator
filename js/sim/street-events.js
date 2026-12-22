@@ -15,7 +15,17 @@ export const VAN = {
 };
 export const COURTESY = { after: 12, lasts: 14 };
 export const VAN_GAP = { fault: 0.4, serious: 0.2, seriousSpeed: ms(20) };
-export const HURRY = { speed: 2.7, react: 1.2, decel: 4, wetDecel: 3, margin: 3, pause: 0.5, minBusTime: 9 };
+export const HURRY = {
+  speed: 2.7,
+  react: 1.2,
+  decel: 4,
+  wetDecel: 3,
+  margin: 3,
+  pause: 0.5,
+  ahead: 6,
+  minBusTime: 9,
+  busWaits: 70,
+};
 
 const QUOTA = {
   exam: { van: 1, vanChance: 0.7, vanRest: 0, hurry: 1, hurryChance: 0.6, hurryRest: 0 },
@@ -29,6 +39,7 @@ const CLEAR = { behind: 150, seen: 250, far: 600, stale: 300 };
 const BUS_CYCLE = 64;
 const BUS_STAYS = 26;
 const BUS_CLOCK = 12;
+const DOORS_OPEN = 12;
 const HURRY_ID = 920000;
 const COATS = [0xc0392b, 0x2e6f95, 0xd4a017, 0x5b3a8c, 0x3d5a40];
 
@@ -291,9 +302,9 @@ export function trackVan(P, t) {
     van.gap = Math.min(van.gap, gap);
     van.fastest = Math.max(van.fastest, P.v);
   }
-  if (along < (P.len + VAN.len) / 2 + 0.5) return { type: 'near', along };
+  if (along < (P.len + VAN.len) / 2 + 0.5) return { near: along };
   van.passed = true;
-  return van.gap < Infinity ? { type: 'passed', gap: van.gap, fastest: van.fastest, since: van.near } : null;
+  return van.gap < Infinity ? { passed: { gap: van.gap, fastest: van.fastest, since: van.near } } : null;
 }
 
 export const stoppingRoom = (v, wet = false) =>
@@ -418,53 +429,57 @@ export function busDoorStep(bus, dt) {
 
 function callBus(TR, P) {
   const bus = TR.bus;
-  const away = hyp(P.x - bus.e.poly.at(bus.e.bus.s).x, P.z - bus.e.poly.at(bus.e.bus.s).z);
-  const hidden = away > 120 || !inView(P, bus.e.poly.at(bus.e.bus.s));
-  const free = (bus.st === 'stop' && !bus.haz) || (bus.st === 'away' && away > 60 && hidden);
-  if (!free) return;
-  bus.shift = BUS_CYCLE - ((TR.time + BUS_CLOCK) % BUS_CYCLE);
+  const stop = bus.e.poly.at(bus.e.bus.s);
+  const away = hyp(P.x - stop.x, P.z - stop.z);
+  const unseen = away > 120 || (away > 60 && !inView(P, stop));
+  if ((bus.st === 'stop' && away > 60) || (bus.st === 'away' && unseen))
+    bus.shift = BUS_CYCLE - ((TR.time + BUS_CLOCK) % BUS_CYCLE);
 }
 
-const comesToBus = (P, bus) => (P.jx ? P.conn?.out === bus.e : P.e === bus.e);
-
-function approachToLine(P, bus, s) {
-  if (P.jx || P.e !== bus.e) return null;
-  return (P.dir === 0 ? s - P.es : P.es - s) - P.len / 2;
+function holdBus(bus, visit, dt) {
+  bus.shift = ((bus.shift || 0) - dt + BUS_CYCLE) % BUS_CYCLE;
+  bus.hazT = Math.min(bus.hazT, DOORS_OPEN);
+  visit.held += dt;
 }
 
-export function hurryStage(TR, P, quiet, wet) {
+function comesToBus(P, bus, plan, room) {
+  if (P.jx ? P.conn?.out === bus.e : P.e === bus.e) return room == null || room > 0;
+  return plan.slice(0, 2).some((st) => st.out === bus.e.id);
+}
+
+const roomToLine = (P, bus, s) => (P.jx || P.e !== bus.e ? null : (P.dir === 0 ? s - P.es : P.es - s) - P.len / 2);
+
+export function hurryStage(dt, TR, P, plan, quiet, wet) {
   const bus = TR.bus;
-  if (!bus || !comesToBus(P, bus)) {
+  const s = bus ? hurryLine(bus) : null;
+  if (s == null || STREET.hurry) return null;
+  const room = roomToLine(P, bus, s);
+  if (!comesToBus(P, bus, plan, room)) {
     STREET.busVisit = null;
     return null;
   }
+  const quota = QUOTA[STREET.mode] || QUOTA.free;
   STREET.busVisit ??= {
-    wanted:
-      quiet &&
-      STREET.hurriesLeft > 0 &&
-      TR.time > STREET.hurryT &&
-      STREET.rng() < (QUOTA[STREET.mode] || QUOTA.free).hurryChance,
-    called: false,
+    wanted: STREET.hurriesLeft > 0 && TR.time > STREET.hurryT && STREET.rng() < quota.hurryChance,
+    held: 0,
   };
   const visit = STREET.busVisit;
-  const s = hurryLine(bus);
-  if (!visit.wanted || s == null || STREET.hurry) return null;
-  const room = approachToLine(P, bus, s);
-  if (room != null && room < 0) return null;
-  if (!visit.called && !bus.haz && (room == null || room > 60)) {
-    visit.called = true;
+  if (!visit.wanted || !(visit.planned ||= quiet)) return null;
+  if (!bus.haz) {
     callBus(TR, P);
+    return null;
   }
-  if (room == null || bus.st !== 'stop' || !bus.haz || bus.hazT < 1) return null;
-  if (busTimeLeft(TR, bus) < HURRY.minBusTime) return null;
-  const need = stoppingRoom(P.v, wet);
-  const spare = (room - need) / Math.max(P.v, 3);
-  if (spare < HURRY.pause + 1.4 || spare > 6) return null;
+  const spare = room == null ? Infinity : (room - stoppingRoom(P.v, wet)) / Math.max(P.v, 3);
+  if (spare > HURRY.ahead) {
+    if (visit.held < HURRY.busWaits && busTimeLeft(TR, bus) < BUS_STAYS - 4) holdBus(bus, visit, dt);
+    return null;
+  }
+  if (!quiet || spare < HURRY.pause + 1.4 || bus.hazT < 1 || busTimeLeft(TR, bus) < HURRY.minBusTime) return null;
   const person = sendHurrying(TR, P, clamp((spare - HURRY.pause - 1) * HURRY.speed, 1, 10));
   visit.wanted = false;
   if (!person) return null;
   STREET.hurriesLeft--;
-  STREET.hurryT = TR.time + (QUOTA[STREET.mode] || QUOTA.free).hurryRest;
+  STREET.hurryT = TR.time + quota.hurryRest;
   return person;
 }
 

@@ -145,7 +145,9 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   faults, the keyboard help, the demonstration driver and the test bot treat it like a built narrow section; `streetReset`
   and `removeVan` give the street back its lane. `courtesyStep` lets a waiting side through after 12 s of steady oncoming
   traffic. The person running to the bus (`hurryStage`, `hurryPersonStep`) steps out only when every vehicle has
-  `stoppingRoom`; `bus.shift` moves the bus clock so that the bus stands when the learner arrives. `examiner.js` only
+  `stoppingRoom`; `callBus` and `holdBus` move the bus clock (`bus.shift`) out of the learner's sight, so that the bus
+  stands when the learner arrives. The demonstration drive has no street events (`streetQuiet` in `drive.js`), which keeps
+  the stored drives of `test:city` independent of them. `examiner.js` only
   schedules (`streetStage`, spaced by `EX.hazardCoolT`) and judges (`streetJudge`). The map's shops make a van more likely
   through `setDeliveryPull`, which the render layer calls when the city's shop list has loaded.
 - **A new basic task (Grundfahraufgabe):** the exam picks its tasks in `pickBasicTasks` (`js/core/map.js`) and

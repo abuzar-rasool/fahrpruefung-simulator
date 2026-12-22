@@ -3317,28 +3317,35 @@ function scenarioEvents() {
   }
   if (!n) EX.trigNode = null;
 }
+const HAZARD_REST = 110;
+const HURRY_REST = 25;
 function streetStage(dt) {
   if (SIM.lesson) return;
   const P = EX.P;
-  const quiet = EX.started && !EX.task && !EX.inBay && EX.ab.zone == null && EX.t >= (EX.hazardCoolT || 0);
+  const calm = EX.started && !EX.task && !EX.inBay && EX.ab.zone == null;
+  const cool = EX.hazardCoolT || 0;
   const queued = (e) => JAM.on?.conn.out === e || JAM.step?.out === e.id;
-  vanStep(dt, TR, P, EX.plan, quiet, queued);
+  vanStep(dt, TR, P, EX.plan, calm && EX.t >= cool, queued);
   const van = STREET.van;
-  if (van && !van.passed && hyp(van.car.x - P.x, van.car.z - P.z) < 200)
-    EX.hazardCoolT = Math.max(EX.hazardCoolT || 0, EX.t + 45);
-  if (hurryStage(TR, P, quiet, !!SIM.env?.wet)) {
-    EX.seen.hurry = true;
-    EX.hazardCoolT = EX.t + 110;
-  }
+  const vanNear = !!van && !van.passed && hyp(van.car.x - P.x, van.car.z - P.z) < 200;
+  const quiet = calm && !vanNear && EX.t >= cool - HAZARD_REST + HURRY_REST;
+  const person = hurryStage(dt, TR, P, EX.plan, quiet, !!SIM.env?.wet);
+  if (person) EX.seen.hurry = true;
+  const planned = STREET.busVisit?.planned && STREET.busVisit.wanted;
+  if (person) EX.hazardCoolT = EX.t + HAZARD_REST;
+  else if (vanNear || planned) EX.hazardCoolT = Math.max(cool, EX.t + 45);
 }
 function streetJudge() {
   const ev = trackVan(EX.P, EX.t);
-  if (ev?.type === 'near' && ev.along < -5)
+  if (ev?.near < -5)
     ruleHint(
       'Lieferwagen in zweiter Reihe: Gegenverkehr zuerst, dann Spiegel, blinken, Schulterblick links, 1 m Abstand',
       'Delivery van in the second row: oncoming traffic first, then mirrors, indicate, left shoulder check, 1 m of room',
     );
-  if (ev?.type === 'passed') vanPassed(ev);
+  if (ev?.passed) {
+    EX.hazardCoolT = EX.t + HAZARD_REST;
+    vanPassed(ev.passed);
+  }
   const H = trackHurry(EX.P);
   if (H?.crossed && H.reacted && !EX.crash && !(EX.cool.pednear > EX.t))
     exPraise(
