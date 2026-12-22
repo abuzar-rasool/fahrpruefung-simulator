@@ -31,3 +31,21 @@ export function placeText(place) {
   if (!place.cross) return [place.street, place.street];
   return [place.street + ', nahe ' + place.cross, place.street + ', near ' + place.cross];
 }
+
+const AREA = { reach: 700, clearly: 100 };
+export function partOfTown(areas, x, z) {
+  const near = areas.map((a) => ({ name: a.name, way: Math.hypot(a.x - x, a.z - z) })).sort((a, b) => a.way - b.way);
+  if (!near.length || near[0].way > AREA.reach) return '';
+  return near[1] && near[1].way - near[0].way < AREA.clearly ? null : near[0].name;
+}
+
+const SETTLE_S = 1.5;
+export const streetLabel = () => ({ street: '', area: '', next: '', since: 0 });
+export function streetLabelStep(label, street, area, t) {
+  if (t < label.since) Object.assign(label, streetLabel());
+  if (street !== label.next) Object.assign(label, { next: street, since: t });
+  if (label.next !== label.street && (!label.street || t - label.since >= SETTLE_S))
+    Object.assign(label, { street: label.next, area: '' });
+  if (street && street === label.street && area != null) label.area = area;
+  return label;
+}
