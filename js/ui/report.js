@@ -12,6 +12,7 @@ import {
 import { LESSON_BY_ID } from '../data/lessons.js';
 import { INPUT } from '../input/controls.js';
 import { EX, exSummary } from '../sim/examiner.js';
+import { placeText, whereabouts } from '../core/whereabouts.js';
 import { tipFor } from './tips.js';
 import { speakStop } from '../audio/sound.js';
 import { openDialog } from './dialog.js';
@@ -76,7 +77,10 @@ function guardKeys() {
   window.addEventListener('keyup', (ev) => guard.held.delete(ev.code), true);
 }
 
-const streetOf = (f) => MAP.edges?.[f.road]?.street || '';
+const streetOf = (f) => {
+  const place = placeText(whereabouts(MAP.edges?.[f.road], f.along));
+  return tx(place[0], place[1]);
+};
 
 function tipHtml(code) {
   const tip = tipFor(code);

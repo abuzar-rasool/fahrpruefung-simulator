@@ -8,6 +8,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Pavements with real life.** People now stroll, walk in pairs, chat, look into shop windows and wait at the bus shelters. How many there are follows the city's own data: a shopping street or a station is busy, a side street at night or in the rain is quiet.
 
 ### Improved
+- **You see where it happened.** The result and the pause name the street and the nearest crossing, so you can look at the real place.
 - **Walkers that watch out.** They step around each other, bins, posts and parked cars, and they jump back towards the houses when a car comes onto the pavement.
 - **Less work for the graphics card.** People further away are drawn together in one go, and vehicle lamps no longer send their whole memory in every picture. Older Intel laptops are now recognised with WebGPU too and start with the lighter picture.
 - **Real German house fronts.** The streets of Offenbach and Frankfurt now mix old town houses with stone frames and joints, post-war flats, brick houses, modern blocks, offices and halls. Neighbours wear different, muted colours. Windows have depth, frames, curtains and blinds, some are lit in the evening, and roofs are tiled in red, brown or anthracite. The streets need fewer draw calls than before.
