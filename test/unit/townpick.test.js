@@ -108,7 +108,7 @@ test('a shared route number keeps the town in its address, whatever the saved ch
 const BOOT = readFileSync(new URL('../../public/boot.js', import.meta.url), 'utf8');
 const bootList = (name) => {
   const body = (BOOT.match(new RegExp('const ' + name + ' = \\{([^}]*)\\}')) || [])[1] || '';
-  return Object.fromEntries([...body.matchAll(/(\w+): (\[[^\]]*\]|'[^']*')/g)].map((m) => [m[1], m[2]]));
+  return Object.fromEntries([...body.matchAll(/'?([\w-]+)'?: (\[[^\]]*\]|'[^']*')/g)].map((m) => [m[1], m[2]]));
 };
 
 for (const town of REAL_TOWNS)
@@ -121,6 +121,11 @@ for (const town of REAL_TOWNS)
     );
     assert.equal(bootList('REAL')[town.id], "'" + town.de + "'", 'add the name to REAL in public/boot.js');
   });
+
+test('the loading screen knows the name of every city of the registry', () => {
+  const names = bootList('REAL');
+  for (const { id } of CITIES) assert.ok(names[id], `add ${id} to REAL in public/boot.js`);
+});
 
 test('the loading picture of a place stays small, because every first visit downloads one', () => {
   const dir = new URL('../../public/brand/', import.meta.url);

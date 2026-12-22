@@ -1,4 +1,5 @@
 {
+  "integration/city-drives.test.js": 110,
   "integration/city-exam-1.test.js": 130,
   "integration/city-exam-2.test.js": 130,
   "integration/city-exam-late.test.js": 110,
@@ -12,6 +13,7 @@
   "unit/autobahn.test.js": 25,
   "unit/bridges.test.js": 8,
   "unit/bubble.test.js": 11,
+  "unit/city-check.test.js": 20,
   "unit/city.test.js": 43,
   "unit/cityedge-as53.test.js": 139,
   "unit/cityedge-as54.test.js": 76,

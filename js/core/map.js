@@ -7,7 +7,7 @@ import { CITY_BY_ID } from '../data/cities.js';
 import { cornerFits, planKerbs } from './kerbs.js';
 import { COUNTRY_AUTOBAHN, CW, noCarriageway, useCarriageway } from './carriageway.js';
 import { realAutobahn } from './autobahn.js';
-import { closeMappedTurns } from './closures.js';
+import { closeMappedTurns, closeTraps } from './closures.js';
 import { levelAt, levelProfiles } from './levels.js';
 import { autobahnSeconds, planExam, roadSeconds } from './exam-route.js';
 import { OpenList } from './open-list.js';
@@ -1818,6 +1818,7 @@ function buildGraph() {
   }
   closeMappedTurns(M, realTown()?.bans || []);
   if (M.info.city) {
+    closeTraps(M);
     giveRingsTheWay(M);
     coordinateLights(M);
   }

@@ -38,7 +38,7 @@ const RULES = [
   { match: (f) => f.startsWith('tools/ht-recordings/'), e2e: 'none', why: 'head-tracking recordings' },
   {
     match: (f) =>
-      /^tools\/(botdrive|testbot|drivelog|htreplay|ht_e2e|graphics-bench|build_signs|phrases|fingerprint|views|fidelity|slow_tests)\.js$/.test(
+      /^tools\/(add_city|botdrive|city_check|testbot|drivelog|htreplay|ht_e2e|graphics-bench|build_signs|phrases|fingerprint|views|fidelity|slow_tests)\.js$/.test(
         f,
       ),
 

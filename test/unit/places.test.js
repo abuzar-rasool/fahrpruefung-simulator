@@ -28,8 +28,9 @@ test('recommended places stay focused on real test cities with other areas under
     1,
     'multi-center city stays one card in recommended places',
   );
-  assert.equal(cityGroupForPick('frankfurt-kalbach-city').areas.length, 3);
-  assert.equal(cityGroupForPick(CITY_PICK).areas.length, 1);
+  const areas = (city) => CITIES.filter((c) => c.city === city).length;
+  assert.equal(cityGroupForPick('frankfurt-kalbach-city').areas.length, areas('frankfurt'));
+  assert.equal(cityGroupForPick(CITY_PICK).areas.length, areas('offenbach'));
   for (const city of CITIES) {
     assert.equal(cityPickOf(city.pick)?.id, city.id);
     assert.equal(cityPickForTown(city.id, true), city.pick);
