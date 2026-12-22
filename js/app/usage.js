@@ -3,6 +3,7 @@ export const ANALYTICS = {
   host: 'https://eu.i.posthog.com',
   assets: 'https://eu-assets.i.posthog.com',
 };
+const LIVE_KEY = ANALYTICS.key;
 export const APP_VERSION = '2.0.0';
 
 export const ANONYMOUS = {
@@ -21,6 +22,9 @@ export const ANONYMOUS = {
   enable_recording_console_log: false,
   capture_performance: false,
 };
+
+export const fromDevelopment = () =>
+  ANALYTICS.key === LIVE_KEY && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 
 export function loadLibrary(loaded, failed = () => {}) {
   const script = document.createElement('script');
