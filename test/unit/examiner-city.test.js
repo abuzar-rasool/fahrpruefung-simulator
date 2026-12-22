@@ -11,7 +11,7 @@ import { openRoads, stepsBack } from '../../js/core/open-roads.js';
 import { onRing, ringsOf } from '../../js/core/roundabouts.js';
 import { corrections } from '../../js/sim/basictasks.js';
 import { driveStep, startSimDrive } from '../../js/sim/drive.js';
-import { EX, exStep } from '../../js/sim/examiner.js';
+import { EX, EXAM_MAX_S, exStep } from '../../js/sim/examiner.js';
 import { P } from '../../js/sim/player.js';
 import { turnSide } from '../../js/ui/lookneed.js';
 import { TR, spawnZebraPed, updatePlayerNav } from '../../js/sim/traffic.js';
@@ -29,7 +29,10 @@ test('a mock test in every Frankfurt district is a real test with tasks and an e
       assert.equal(EX.mode, 'exam', id);
       const tasks = EX.plan.filter((st) => st.task).map((st) => st.task);
       assert.ok(tasks.length >= 1, `${id} seed ${seed}: no task`);
-      assert.ok(MAP.info.route.min >= 10 && MAP.info.route.min <= 20, `${id} seed ${seed}: ${MAP.info.route.min} min`);
+      assert.ok(
+        MAP.info.route.min >= 10 && MAP.info.route.min <= EXAM_MAX_S / 60,
+        `${id} seed ${seed}: ${MAP.info.route.min} min`,
+      );
       const { net, loop } = openRoads(MAP);
       for (const st of EX.plan) {
         const e = MAP.edges[st.out];
@@ -57,7 +60,7 @@ test('serious speeding ends a mock test in a district', () => {
 
 test('a mock test ends on time even while the car stays on a fast road', () => {
   useTown('frankfurt-kalbach');
-  const e = MAP.edges.q268;
+  const e = MAP.edges.q269;
   assert.equal(e.kind, 'motorway');
   const at = (seconds) => {
     putCar(e, 0, 1100, 20, 'exam');
@@ -98,9 +101,9 @@ test('free directions never lead where the car cannot get back', () => {
 test('a one-way road off the map brings the car back to the streets, in a test and in free driving', () => {
   useTown('frankfurt-kalbach');
   for (const mode of ['exam', 'free']) {
-    putCar(MAP.edges.q268, 0, 60, 25, mode);
+    putCar(MAP.edges.q269, 0, 60, 25, mode);
     for (let i = 0; i < 180 && !EX.teleport; i++) {
-      moveTo(MAP.edges.q268.lane[0], MAP.edges.q268.lane[0].len - 60 + i * 0.3, 25);
+      moveTo(MAP.edges.q269.lane[0], MAP.edges.q269.lane[0].len - 60 + i * 0.3, 25);
       updatePlayerNav(P);
       exStep(DT);
     }
@@ -115,7 +118,7 @@ test('a one-way road off the map brings the car back to the streets, in a test a
 test('the ring is found in the map and a flag in the data wins over the shape', () => {
   useTown('frankfurt-kalbach');
   const rings = ringsOf(MAP);
-  for (const id of ['q211', 'q212', 'q226', 'q227', 'q217', 'q218', 'q229', 'q230'])
+  for (const id of ['q212', 'q213', 'q227', 'q228', 'q218', 'q219', 'q230', 'q231'])
     assert.ok(rings.has(MAP.edges[id]), id);
   const flagged = { ...MAP, edges: {}, edgeList: MAP.edgeList.map((e) => ({ ...e, ring: e.id === 'q201' })) };
   assert.deepEqual(
@@ -130,6 +133,8 @@ function ringRoute() {
   const enter = MAP.nodeList
     .flatMap((n) => n.conns)
     .find((c) => !c.bike && onRing(c.out) && !onRing(c.in) && c.turn === 'right');
+  const first = enter.out.nb.connMap[enter.out.id].find((c) => !c.bike && !onRing(c.out));
+  first.closed = true;
   const path = [enter];
   for (let exits = 0; ;) {
     const from = path.at(-1).out;
@@ -183,8 +188,8 @@ test('in the roundabout only leaving is indicated', () => {
 test('the light of the lane that is really driven decides, not the light of the neighbour', () => {
   useTown('offenbach');
   for (const [node, id] of [
-    ['Q31', 'q3381>q3034'],
-    ['Q344', 'q3352>q553'],
+    ['Q31', 'q3398>q3050'],
+    ['Q344', 'q3369>q553'],
   ]) {
     const c = connOf(node, id);
     const shows = (left, straight) => {
@@ -226,8 +231,8 @@ test('where only one way goes on, learner and traffic look at the same light', (
 test('a fork is announced when the way leaves the street the car is on', () => {
   useTown('offenbach');
   for (const [node, from, to] of [
-    ['Q1780', 'q2477', 'q2476'],
-    ['Q1865', 'q2582', 'q2572'],
+    ['Q1783', 'q2485', 'q2484'],
+    ['Q1871', 'q2595', 'q2585'],
   ]) {
     const c = connOf(node, from + '>' + to);
     assert.equal(c.turn, 'straight');
@@ -242,13 +247,13 @@ test('a fork is announced when the way leaves the street the car is on', () => {
 
 test('the own lane line is never a kerb', () => {
   for (const [town, places] of [
-    ['frankfurt-kalbach', ['Q64 q112>q109']],
+    ['frankfurt-kalbach', ['Q65 q113>q110']],
     ['frankfurt-rebstock', ['Q100 q179>q246']],
     [
       'frankfurt',
-      ['Q58 q566>q81', 'Q120 q180>q178', 'Q270 q356>q358', 'Q324 q402>q405', 'Q362 q283>q560', 'Q368 q649>q563'],
+      ['Q55 q569>q78', 'Q118 q177>q175', 'Q274 q363>q557', 'Q328 q406>q409', 'Q366 q285>q563', 'Q372 q653>q566'],
     ],
-    ['offenbach', ['Q1215 q1829>q1899', 'Q1629 q2365>q3346', 'Q2056 q131>q2391']],
+    ['offenbach', ['Q1216 q1834>q1904', 'Q1631 q2372>q3363', 'Q2061 q131>q2399']],
   ]) {
     useTown(town);
     for (const place of places) {
@@ -375,7 +380,7 @@ test('driving along the cycle lane is still a fault', () => {
 
 test('keeping on in front of a siren is a fault, slowing down or moving over is not', () => {
   useTown('offenbach');
-  const e = MAP.edges.q2427;
+  const e = MAP.edges.q2435;
   const lane = e.lane[0];
   const drive = (brake, right) => {
     putCar(e, 0, 300, 14);

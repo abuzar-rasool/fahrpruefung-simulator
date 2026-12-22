@@ -117,8 +117,52 @@ export function travelOf(deg) {
   return { x: -Math.sin(th), z: Math.cos(th) };
 }
 
+const SIGN_AHEAD = 60;
+
+export function giveWaySigns(elements, ways, pts) {
+  const onWays = new Map();
+  for (const w of ways)
+    w.nodes.forEach((p, i) => (onWays.get(p.id) || onWays.set(p.id, []).get(p.id)).push({ line: w.nodes, i }));
+  const junction = (p) => onWays.get(p.id).reduce((n, { line, i }) => n + (i > 0) + (i < line.length - 1), 0) > 2;
+  const ahead = ({ line, i }, step) => {
+    let far = 0;
+    for (let k = i + step; line[k] && far <= SIGN_AHEAD; k += step) {
+      far += Math.hypot(line[k].x - line[k - step].x, line[k].z - line[k - step].z);
+      if (junction(line[k])) return far;
+    }
+    return Infinity;
+  };
+  const signs = [];
+  for (const el of elements) {
+    const kind = { stop: 'stop', give_way: 'yield' }[el.tags?.highway];
+    const at = el.type === 'node' && kind && onWays.get('o' + el.id);
+    if (at?.length !== 1 || junction(pts.get(el.id))) continue;
+    const [{ line, i }] = at;
+    const both = [ahead(at[0], 1), ahead(at[0], -1)];
+    const step = { forward: 1, backward: -1 }[el.tags.direction] || Math.sign(both[1] - both[0]);
+    const [p, q] = [line[i], line[i + step] || line[i - step]];
+    if (!step || !q) continue;
+    const L = Math.hypot(q.x - p.x, q.z - p.z) || 1;
+    const sense = line[i + step] ? 1 : -1;
+    signs.push({
+      id: 'osm' + el.id,
+      object_value: `regulatory--${kind}--osm`,
+      geometry: { coordinates: [el.lon, el.lat] },
+      last_seen_at: '9999',
+      heading: { x: ((q.x - p.x) / L) * sense, z: ((q.z - p.z) / L) * sense },
+      mapped: true,
+    });
+  }
+  return signs;
+}
+
+function headingOf(f, turn) {
+  if (f.heading) return f.heading;
+  return typeof f.aligned_direction === 'number' ? travelOf(f.aligned_direction + turn) : null;
+}
+
 function snapOne(f, p, cls, oriented, near, turn) {
-  const head = typeof f.aligned_direction === 'number' ? travelOf(f.aligned_direction + turn) : null;
+  const head = headingOf(f, turn);
   let best = null;
   for (const s of near(p, NEAR_BIG)) {
     const e = oriented[s.ei];
@@ -200,7 +244,7 @@ export function snapCitySigns(features, proj, net, since = '2015-01-01', turn = 
       continue;
     }
     if (!hit.head) stats.noHeading++;
-    raw.push({ ...cls, ...hit, id: f.id, seen: f.last_seen_at || '', lat, lon });
+    raw.push({ ...cls, ...hit, id: f.id, seen: f.last_seen_at || '', lat, lon, mapped: !!f.mapped });
   }
   raw.sort((a, b) => a.ei - b.ei || a.dir - b.dir || a.short.localeCompare(b.short) || a.s - b.s);
   const kept = [];
@@ -225,18 +269,25 @@ export function snapCitySigns(features, proj, net, since = '2015-01-01', turn = 
 }
 
 const GIVE_WAY = { stop: 2, yield: 1 };
+const betterSign = (k, b) =>
+  k.mapped !== b.mapped
+    ? k.mapped
+    : GIVE_WAY[k.kind] > GIVE_WAY[b.kind] || (k.kind === b.kind && k.nodeDist < b.nodeDist);
 function onePerApproach(kept, stats) {
   const best = new Map();
   for (const k of kept) {
     if (!GIVE_WAY[k.kind] || k.node == null) continue;
     const key = k.node + '|' + k.arm;
     const b = best.get(key);
-    if (!b || GIVE_WAY[k.kind] > GIVE_WAY[b.kind] || (k.kind === b.kind && k.nodeDist < b.nodeDist)) best.set(key, k);
+    if (!b || betterSign(k, b)) best.set(key, k);
   }
   stats.approachDupes = 0;
   for (const k of kept) if (PRIORITY_KINDS.includes(k.kind) && k.node != null) k.side = 1;
   return kept.filter((k) => {
-    if (!GIVE_WAY[k.kind] || k.node == null || best.get(k.node + '|' + k.arm) === k) return true;
+    if (k.mapped && k.node == null) return false;
+    const sign = k.node == null ? null : best.get(k.node + '|' + k.arm);
+    const beaten = GIVE_WAY[k.kind] ? sign : sign?.mapped && PRIORITY_KINDS.includes(k.kind) && sign;
+    if (!beaten || beaten === k) return true;
     stats.approachDupes++;
     return false;
   });
@@ -260,6 +311,7 @@ export function packSigns(signs) {
       k.dir,
       k.node == null ? -1 : k.node,
       k.arm == null ? -1 : k.arm,
+      ...(k.mapped ? [1] : []),
     ])
     .sort((a, b) => a[1] - b[1] || a[2] - b[2] || a[0] - b[0] || a[4] - b[4]);
   return { types, list };

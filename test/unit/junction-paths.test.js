@@ -83,7 +83,7 @@ function detours() {
     .map((c) => `${c.id} ${Math.round(c.poly.len)} m`);
 }
 
-const REAL_HAIRPINS = { offenbach: ['q3068'] };
+const REAL_HAIRPINS = { offenbach: ['q3084'] };
 
 for (const id of REAL_TOWNS)
   test(`${id}: ways over the junctions`, async (t) => {

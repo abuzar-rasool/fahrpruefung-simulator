@@ -234,6 +234,14 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   the simulation, so a new pack also changes the stored drives. `useFacts` in `js/ui/hotspots.js` takes them after
   the city is ready, for the real junctions in the practice list (`js/data/hotspots.js`, placed by `junctionSpots` in
   `js/sim/spots.js`), the one hint per junction in practice and the source notes in the help.
+- **Mapped driving rules of a city:** `readCity` (`tools/build_city.js`) also reads the OpenStreetMap turn restrictions
+  (loaded once by `loadRestrictions` into the local cache), stop and give-way signs, `maxspeed:type` and roundabouts.
+  `turnBans` (`tools/city_turns.js`) tests every turn of a merged junction on the original streets; `applyTurnBans`
+  leaves an approach open when closing it would cut off a street or the way back to the Autobahn. `graph.json` keeps
+  the closed turns in `bans` (`[node, from edge, to edge]`), two-way streets with one direction that leads out of the
+  map in `noThrough` (`[edge, lane index]`), ring streets as edge flag 1024 and the edges of each bridge and tunnel in
+  `ways[].on`. `closeMappedTurns` (`js/core/closures.js`) closes the turns in the game and gives them sign 209 or 214
+  when one fits; a mapped stop or give-way sign (last value 1 in `msigns.list`) outranks every guess and photo sign.
 - **Real zebras and bus stops of a city:** `streetPoints` in `graph.json` lists the mapped points (`['crossing' | 'bus', x, z]`).
   `streetPoints` in `tools/city_crossings.js` picks them for every city: `tools/build_city.js` writes them for Offenbach
   and `tools/build_districts.js` for the districts. `placeMappedStops` (`js/core/activities.js`) removes every invented

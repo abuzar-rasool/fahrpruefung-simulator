@@ -72,9 +72,9 @@ export function trapOptions(n, inE, outId) {
     if (!side) continue;
     const c = conns.find((q) => q.out === a.e);
     const wrongWay = !a.canOut && a.canIn && side !== 'straight';
-    if (!wrongWay && !(c && c.closed)) continue;
+    if (!wrongWay && !c?.closure) continue;
     const turn = c ? c.turn : side;
-    if (turn === plan.turn) continue;
+    if (turn === plan.turn || (!wrongWay && turn === 'straight' && c.closure.kind === 'turnban')) continue;
     const kind = wrongWay ? (plan.turn === 'straight' ? 'noentry' : 'oneway') : c.closure.kind;
     out.push({ kind, edge: a.e.id, side: turn, planTurn: plan.turn });
   }

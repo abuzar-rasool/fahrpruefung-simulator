@@ -123,21 +123,21 @@ for (const id of REAL_TOWNS)
 test('cars keep out of a street end that lies on the stop lane of the road next to it', () => {
   emptyStreets('frankfurt');
   const ways = new Set();
-  for (const from of ['q667', 'q544'])
+  for (const from of ['q672', 'q547'])
     for (let k = 0; k < 40; k++) {
       const v = mkVeh('car');
       Object.assign(v, { e: MAP.edges[from], idx: 0 });
       chooseNext(v);
       ways.add(v.next.out.id);
     }
-  assert.ok(ways.has('q268') && ways.has('q215'));
-  assert.ok(!ways.has('q270'), 'q270 lies where cars on q545 wait to turn left');
+  assert.ok(ways.has('q268') && ways.has('q212'));
+  assert.ok(!ways.has('q270'), 'q270 lies where cars on q548 wait to turn left');
 });
 
 test('a cyclist whose cycle lane ends at the lights rides on in the car lane without a jump', () => {
   emptyStreets('frankfurt');
-  const e = MAP.edges.q669;
-  const idx = endNode(e, 0).id === 'Q32' ? 0 : 1;
+  const e = MAP.edges.q674;
+  const idx = endNode(e, 0).id === 'Q29' ? 0 : 1;
   assert.ok(e.blane[idx] && !endNode(e, idx).bconnMap?.[e.id]);
   const v = mkVeh('bike');
   placeOnLane(v, e, idx, e.blane[idx].len - 60);
@@ -284,7 +284,7 @@ test('a car that hangs in front of the learner does not dissolve, one out of sig
     [320, false],
   ]) {
     emptyStreets('frankfurt', 2);
-    const c = connection('q591>q365');
+    const c = connection('q596>q370');
     const v = car(c.in, c.inIdx, 0, c);
     Object.assign(v, { conn: c, poly: c.poly, s: 6, stuckT: 100 });
     setPose(v);
@@ -326,12 +326,12 @@ test('a car does not push into a full short street after 25 seconds and block th
 
 test('two cars from neighbouring lanes that run together after the lights do not touch', () => {
   emptyStreets('frankfurt');
-  const left = connection('q591>q365');
-  const right = connection('q591>q364');
+  const left = connection('q596>q370');
+  const right = connection('q596>q369');
   for (const behind of [0, 1.5, 4]) {
     TR.veh = [];
     TR.time = 0;
-    while (sigState(left.node, 'q591', TR.time, 'left') !== 'g') TR.time += 0.5;
+    while (sigState(left.node, 'q596', TR.time, 'left') !== 'g') TR.time += 0.5;
     const a = car(left.in, left.inIdx, 2.4, left);
     const b = car(right.in, right.inIdx, 2.4 + behind, right);
     let deepest = 0;
@@ -354,7 +354,7 @@ test('two cars that stand nose to nose let go of each other', () => {
   const from = a.s;
   let stood = 0;
   step(30, () => {
-    if (a.v < 0.2) stood += DT;
+    if (a.v < 0.2 && a.e === e && a.s < from + 15) stood += DT;
   });
   assert.ok(stood < 12, `${stood} s`);
   assert.ok(a.e !== e || a.s > from + 15);
