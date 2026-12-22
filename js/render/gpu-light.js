@@ -1,0 +1,270 @@
+import {
+  Break,
+  Fn,
+  If,
+  Loop,
+  attribute,
+  cameraPosition,
+  diffuseColor,
+  dot,
+  exp,
+  float,
+  floor,
+  fract,
+  materialColor,
+  materialEmissive,
+  max,
+  mix,
+  normalWorldGeometry,
+  positionWorld,
+  renderGroup,
+  sin,
+  smoothstep,
+  step,
+  texture,
+  uniform,
+  uniformArray,
+  vec2,
+  vec3,
+  vec4,
+} from 'three/tsl';
+
+const shared = new WeakMap();
+
+function live(holder) {
+  return uniform(holder.value)
+    .setGroup(renderGroup)
+    .onRenderUpdate(() => holder.value);
+}
+
+function lamps(environment) {
+  let nodes = shared.get(environment);
+  if (nodes) return nodes;
+  const array = (holder, type) => uniformArray(holder.value, type).setGroup(renderGroup);
+  nodes = {
+    on: live(environment.envOn),
+    wet: live(environment.envWet),
+    heads: live(environment.envLampEm),
+    sky: live(environment.envSkyR),
+    base: live(environment.envBas),
+    windows: live(environment.envWinOn),
+    pool: environment.envPool.value,
+    poolAt: live(environment.envPoolAt),
+    poolK: live(environment.envPoolK),
+    lampAt: array(environment.envL, 'vec4'),
+    lampColour: array(environment.envLC, 'vec3'),
+    lampCount: environment.envL.value.length,
+    beamAt: array(environment.envS, 'vec4'),
+    beamAim: array(environment.envSD, 'vec2'),
+    beamCount: environment.envS.value.length,
+  };
+  shared.set(environment, nodes);
+  return nodes;
+}
+
+function pooled({ pool, poolAt, poolK }) {
+  const at = positionWorld.xz.sub(poolAt.xy).mul(poolAt.zw);
+  return texture(pool, at.flipY()).level(0).rgb.mul(poolK);
+}
+
+function beam(point, source, aim) {
+  const away = point.sub(source.xyz).toVar();
+  const ahead = dot(away.xz, aim).toVar();
+  const reach = max(ahead, 0.2);
+  const across = dot(away.xz, vec2(aim.y.negate(), aim.x)).div(reach).toVar();
+  const rise = away.y.div(reach).toVar();
+  const side = across.sub(0.04);
+  const cut = smoothstep(0.02, 0.3, across).mul(0.045).sub(0.008);
+  const spread = exp(side.mul(side).mul(-2.4))
+    .mul(0.3)
+    .add(exp(side.mul(side).mul(-9)).mul(0.7));
+  const below = smoothstep(cut.sub(0.03), cut.add(0.07), rise).oneMinus();
+  const steep = float(0.05).div(max(rise.negate(), 0.05));
+  return {
+    away,
+    energy: source.w
+      .mul(spread)
+      .mul(below)
+      .mul(steep)
+      .mul(steep)
+      .mul(smoothstep(0.2, 2.5, ahead)),
+  };
+}
+
+export function streetGlow(environment, colour, gloss = null, puddles = null) {
+  return Fn(() => {
+    const nodes = lamps(environment);
+    const eye = cameraPosition.sub(positionWorld).normalize().toVar();
+    const geometric = normalWorldGeometry.normalize().toVar();
+    const facing = geometric.mul(dot(geometric, eye).lessThan(0).select(-1, 1)).toVar();
+    const paint = vec3(colour).toVar();
+    const film = gloss ? step(0.9, facing.y).mul(gloss).toVar() : null;
+    const pond = puddles ? float(puddles).toVar() : float(0);
+    const sum = vec3(0).toVar();
+    If(nodes.on.greaterThan(0.5), () => {
+      const ground = smoothstep(0.4, 0.9, facing.y)
+        .mul(smoothstep(0.8, 4, max(positionWorld.y, 0)).oneMinus())
+        .toVar();
+      const light = pooled(nodes).mul(ground).toVar();
+      const shine = vec3(0).toVar();
+      const sharp = mix(70, 420, pond).toVar();
+      const mirrored = (toLight) => max(dot(facing, toLight.add(eye).normalize()), 0).pow(sharp);
+      const needed = ground.lessThan(0.995);
+      If(film ? needed.or(film.greaterThan(0)) : needed, () => {
+        Loop(nodes.lampCount, ({ i }) => {
+          const lamp = nodes.lampAt.element(i).toVar();
+          If(lamp.w.lessThanEqual(0), () => {
+            Break();
+          });
+          const away = lamp.xyz.sub(positionWorld).toVar();
+          const r2 = dot(away, away).toVar();
+          const r = r2.sqrt().toVar();
+          const towards = away.div(max(r, 0.001)).toVar();
+          const tint = nodes.lampColour.element(i).xyz;
+          light.addAssign(
+            tint.mul(
+              ground
+                .oneMinus()
+                .mul(lamp.w)
+                .div(max(r2, 1))
+                .mul(smoothstep(9, 30, r).oneMinus())
+                .mul(smoothstep(0.02, 0.45, towards.y))
+                .mul(max(dot(facing, towards), 0)),
+            ),
+          );
+          if (film) shine.addAssign(tint.mul(lamp.w.mul(0.55).mul(mirrored(towards)).div(max(r2, 1))));
+        });
+      });
+      Loop(nodes.beamCount, ({ i }) => {
+        const source = nodes.beamAt.element(i).toVar();
+        If(source.w.greaterThan(0), () => {
+          const { away, energy } = beam(positionWorld, source, nodes.beamAim.element(i).xy);
+          const strong = energy.toVar();
+          const r2 = dot(away, away).toVar();
+          const towards = away.div(r2.add(0.0001).sqrt()).negate().toVar();
+          const q = strong
+            .mul(max(dot(facing, towards), 0).add(0.035))
+            .div(r2.add(1))
+            .toVar();
+          light.addAssign(vec3(1, 0.94, 0.84).mul(q.div(q.mul(0.6).add(1))));
+          if (film) shine.addAssign(vec3(1, 0.95, 0.86).mul(strong.mul(0.0009).mul(mirrored(towards))));
+        });
+      });
+      sum.assign(paint.mul(light));
+      if (film) {
+        const rim = max(dot(facing, eye), 0).oneMinus().pow(5).mul(0.98).add(0.02);
+        shine.mulAssign(pond.mul(0.6).add(0.4));
+        shine.addAssign(nodes.sky.mul(rim).mul(pond.mul(0.66).add(0.34)));
+        sum.addAssign(shine.mul(film));
+      }
+    });
+    return sum;
+  })();
+}
+
+const hash = (at) => fract(sin(dot(at, vec2(127.1, 311.7))).mul(43758.5453));
+
+function noise(at) {
+  const cell = floor(at).toVar();
+  const part = fract(at);
+  const soft = part.mul(part).mul(part.mul(-2).add(3)).toVar();
+  return mix(
+    mix(hash(cell), hash(cell.add(vec2(1, 0))), soft.x),
+    mix(hash(cell.add(vec2(0, 1))), hash(cell.add(vec2(1, 1))), soft.x),
+    soft.y,
+  );
+}
+
+export function puddlesOn(environment, worn = false) {
+  return Fn(() => {
+    const at = positionWorld.xz;
+    const depth = float(0).toVar();
+    const track = worn ? smoothstep(0.8, 0.97, attribute('color', 'vec3').r).oneMinus().toVar() : null;
+    If(lamps(environment).wet.greaterThan(0), () => {
+      depth.assign(
+        smoothstep(
+          0.5,
+          0.68,
+          noise(at.mul(0.19))
+            .mul(0.65)
+            .add(noise(at.mul(0.83)).mul(0.35)),
+        ),
+      );
+      if (track) depth.assign(max(depth, track.mul(smoothstep(0.3, 0.55, noise(at.mul(0.05))))));
+    });
+    return depth;
+  })();
+}
+
+const lazy = (environment, make) => Fn(() => make(environment()))();
+const made = new Map();
+
+function litNodes(environment, { damp, leafy, glows, sign }) {
+  const key = [damp, leafy, glows, sign].join();
+  if (made.has(key)) return made.get(key);
+  const soaked = damp > 0.9;
+  const nodes = {
+    colour: lazy(environment, (u) => {
+      const dark = soaked ? puddlesOn(u).mul(0.2).add(0.5) : 0.5;
+      return vec4(materialColor.rgb.mul(lamps(u).wet.mul(damp).mul(dark).oneMinus()), materialColor.a);
+    }),
+    glow: lazy(environment, (u) => {
+      const { wet, heads, windows, on } = lamps(u);
+      const light = streetGlow(u, diffuseColor.rgb, soaked ? wet : null, soaked ? puddlesOn(u) : null);
+      let sum = materialEmissive.add(leafy ? light.mul(0.15) : light);
+      if (glows) {
+        const pane = smoothstep(0.42, 0.55, dot(attribute('color', 'vec3').rgb, vec3(0.3, 0.6, 0.1)));
+        sum = sum.add(vec3(1, 0.9, 0.72).mul(heads.mul(pane)));
+      }
+      if (sign) sum = sum.add(diffuseColor.rgb.mul(windows.z).mul(0.75).mul(step(0.5, on)));
+      return sum;
+    }),
+  };
+  made.set(key, nodes);
+  return nodes;
+}
+
+function basicColour(environment, retro) {
+  const key = 'basic' + retro;
+  if (made.has(key)) return made.get(key);
+  const node = lazy(environment, (u) => {
+    const nodes = lamps(u);
+    const light = vec3(1).toVar();
+    If(nodes.on.greaterThan(0.5), () => {
+      light.assign(nodes.base.add(pooled(nodes).mul(0.6)));
+      Loop(nodes.beamCount, ({ i }) => {
+        const source = nodes.beamAt.element(i).toVar();
+        If(source.w.greaterThan(0), () => {
+          const { away, energy } = beam(
+            positionWorld.sub(vec3(0, 1.2 * retro, 0)),
+            source,
+            nodes.beamAim.element(i).xy,
+          );
+          const q = energy
+            .div(dot(away, away).add(1))
+            .mul(0.4 + 2.2 * retro)
+            .toVar();
+          light.addAssign(vec3(1, 0.95, 0.86).mul(q.div(q.mul(0.5).add(1))));
+        });
+      });
+    });
+    return vec4(materialColor.rgb.mul(light), materialColor.a);
+  });
+  made.set(key, node);
+  return node;
+}
+
+export function streetLit(m, kind, environment) {
+  if (kind === 'basic') m.colorNode ??= basicColour(environment, m.userData.envRetro || 0);
+  else {
+    const nodes = litNodes(environment, {
+      damp: m.userData.envWet ?? 0.2,
+      leafy: m.alphaTest > 0,
+      glows: !!m.userData.envGlow,
+      sign: m.userData.envWin === 'sign',
+    });
+    m.colorNode ??= nodes.colour;
+    m.emissiveNode ??= nodes.glow;
+  }
+  m.needsUpdate = true;
+}

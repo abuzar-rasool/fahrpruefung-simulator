@@ -351,6 +351,11 @@ const ENV_GLSL = {
 export function envPatch(m, kind) {
   if (m.userData.envP) return;
   m.userData.envP = kind;
+  if (renderer.gpuSurfaces) {
+    renderer.gpuSurfaces.streetLit(m, kind, envShared);
+    ENV.patched++;
+    return;
+  }
   const old = m.onBeforeCompile;
   const key0 = m.customProgramCacheKey ? m.customProgramCacheKey() : '';
   const win = kind === 'lit' && m.userData.envWin && m.map ? 1 : 0;
@@ -752,6 +757,11 @@ function envReflect() {
 export function envTexturesReady() {
   return ENV_TEX.ready;
 }
+function surfaceData(m) {
+  const data = { ...m.userData };
+  if (renderer.gpuEnv) delete data.envP;
+  return data;
+}
 function envSurfaces() {
   if (!ENV_TEX.ready) return;
   ENV_TEX.ready.then(() => {
@@ -826,7 +836,7 @@ function envSurfaces() {
             envMapIntensity: 0.14,
             side: m.side,
           });
-          n.userData = Object.assign({}, m.userData);
+          n.userData = surfaceData(m);
           swap.set(m, n);
           ENV_TEX.surf.push(n);
         }
@@ -849,7 +859,7 @@ function envSurfaces() {
             polygonOffsetFactor: m.polygonOffsetFactor,
             polygonOffsetUnits: m.polygonOffsetUnits,
           });
-          n.userData = Object.assign({}, m.userData);
+          n.userData = surfaceData(m);
           swap.set(m, n);
           ENV_TEX.surf.push(n);
         }
@@ -878,7 +888,7 @@ function envSurfaces() {
         if (MAP.info?.city && m.map.macro === 0.1) n.color.multiplyScalar(0.72);
         n.onBeforeCompile = m.onBeforeCompile;
         if (m.customProgramCacheKey) n.customProgramCacheKey = m.customProgramCacheKey;
-        n.userData = Object.assign({}, m.userData);
+        n.userData = surfaceData(m);
         n.map.macro = m.map.macro;
         envPatina(n, S.tone);
         if (finish && m.userData.roadKind != null) finish(n, m.userData.roadKind);
@@ -1064,7 +1074,7 @@ function envDetail() {
         if (!n) return;
         n.onBeforeCompile = m.onBeforeCompile;
         n.customProgramCacheKey = m.customProgramCacheKey;
-        n.userData = Object.assign({}, m.userData);
+        n.userData = surfaceData(m);
         made.set(m, n);
       }
       o.material = n;
@@ -1501,6 +1511,7 @@ export function envInit() {
   });
   envUniforms();
   if (renderer.gpuSurfaces) renderer.gpuSurfaces.uniforms = ENV.U;
+  if (renderer.gpuEnv) scene.fogNode = renderer.gpuEnv.airFog(scene.fog);
   const hemi = scene.children.find((o) => o.isHemisphereLight);
   const sun = SIM.sun;
   const hill = SIM.sky.children[0];
@@ -1537,10 +1548,6 @@ export function envInit() {
     });
   }
   envPoolBake();
-  if (renderer.gpuSurfaces)
-    scene.traverse((o) => {
-      if (o.material?.userData?.roadPaint) renderer.gpuSurfaces.paint(o.material, ENV.U);
-    });
   ENV.skyMat = envSkyMaterial(ENV.skyU, true);
   ENV.skyView = envSkyView(ENV.skyU);
   SIM.sky.userData.bake = envSkyBake;
@@ -1659,11 +1666,6 @@ export function envApply() {
     hemi.color.setHex(0x899fc8);
     hemi.groundColor.setHex(0x514539);
     hemi.intensity *= 1.65;
-  }
-  if (renderer.isWebGPURenderer && T.dark) {
-    hemi.color.setHex(0x9eaed3);
-    hemi.groundColor.setHex(0x6a5a50);
-    hemi.intensity = Math.max(hemi.intensity, 0.56);
   }
   const day = T.dark ? 0 : 1;
   const fg = grey(T.fog, W.grey).map((v) => v * (W.grey ? (day ? 0.98 : 1.15) * W.dim : 1));

@@ -78,9 +78,9 @@ export function tyreMaterial(track, opacity, caution = uniform(0)) {
   const fade = smoothstep(0.04, 0.2, path.y).mul(smoothstep(0.57, 1, path.y).oneMinus());
   const fill = smoothstep(aa.negate(), aa, inset).mul(mix(0.3, 0.19, smoothstep(0, track, inset)));
   const edge = rim.mul(0.46).add(ink.mul(0.54));
-  const paper = mix(vec3(0.67, 1, 0.86), vec3(1, 0.72, 0.28), caution);
+  const paper = mix(vec3(0.67, 1, 0.86), vec3(1, 0.72, 0.28), caution).pow(2.2);
   const color = mix(paper, mix(vec3(0.016), paper, ink), rim);
-  mat.fragmentNode = vec4(color, opacity.mul(fade).mul(max(fill, edge)));
+  mat.fragmentNode = vec4(color, opacity.mul(fade).mul(max(fill, edge)).pow(1.5));
   return mat;
 }
 

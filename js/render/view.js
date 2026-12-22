@@ -98,7 +98,7 @@ async function createRenderer() {
     const target = canvas.cloneNode(false);
     let gpu;
     try {
-      const [chip, { WebGPURenderer }, env, trees, surfaces, cockpitNodes, tone, facades] = await Promise.all([
+      const [chip, { WebGPURenderer }, env, trees, surfaces, cockpitNodes, tone, facades, light] = await Promise.all([
         webgpuName(),
         import('three/webgpu'),
         import('./gpu-env.js'),
@@ -107,6 +107,7 @@ async function createRenderer() {
         import('./gpu-cockpit.js'),
         import('./gpu-tone.js'),
         import('./gpu-facades.js'),
+        import('./gpu-light.js'),
       ]);
       gpu = new WebGPURenderer({
         canvas: target,
@@ -119,7 +120,7 @@ async function createRenderer() {
       gpu.adapterName = chip;
       gpu.gpuEnv = env;
       gpu.gpuTone = tone.streetTone;
-      gpu.gpuSurfaces = { ...surfaces, ...facades };
+      gpu.gpuSurfaces = { ...surfaces, ...facades, streetLit: light.streetLit };
       gpu.capabilities = gpu.backend.capabilities;
       gpu.cockpitNodes = cockpitNodes;
       const deviceLost = gpu.onDeviceLost.bind(gpu);
