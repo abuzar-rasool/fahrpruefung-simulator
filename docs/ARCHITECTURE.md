@@ -124,11 +124,8 @@ Lower layers never import higher ones. When they need to reach up, they use one 
 
 ## Adding things
 
-- **A streamed city or test centre:** build its pack into `public/towns/<id>/v1/` with
-  `npm run cities -- <manifest> --publish` and register it in `CITIES` (`js/data/cities.js`). Then run
-  `npm run city:cover -- <id>` (lawns, paving and tree species), `npm run city:facts -- <id>` (accidents, stops,
-  crossings, traffic) and `node tools/build_skyline.js`, credit the data in [CREDITS.md](CREDITS.md), and
-  make its picture with `npm run place-pics -- --only <id>`.
+- **A streamed city or test centre:** add a record to `tools/cities.json` and run `npm run city:add -- <id>`;
+  [CITIES.md](CITIES.md) has the steps, the check and the sources by federal state.
   `cityGraphUrl` in `js/core/map.js` loads `towns/<id>/v<version>/graph.json` from the
   registry; `profile` `'exam'` has exam routes, `'district'` is city training only. `js/ui/places.js` groups the areas of one city for the menu (`CITY_GROUPS`).
 - **A guided lesson:** a record in `LESSONS` (`js/data/lessons.js`) names its practice spot (an `id` from
@@ -234,9 +231,8 @@ Lower layers never import higher ones. When they need to reach up, they use one 
 - **Street facts of a city:** `public/towns/<id>/v1/facts.json` holds accident hotspots, bus and tram stops, crossings,
   schools and playgrounds at the road, and daily traffic of main roads. `tools/build_street_facts.js`
   (`npm run city:facts -- <id>`, with `--offline` from the cache in `~/.cache/street-facts`, with `--report` for the
-  worst junctions) snaps them to the edges and nodes of `graph.json`. Publishing a city replaces its folder and so
-  removes the file: build the facts again after every change of `graph.json`. The pack stores a stamp of the graph and
-  a test fails when it is out of date. `js/core/facts.js` reads it: `loadFacts(factsUrl(graphUrl), graph)`, then
+  worst junctions) snaps them to the edges and nodes of `graph.json`; `npm run city:add` runs it too. The pack stores
+  a stamp of the graph and a test fails when it is out of date. `js/core/facts.js` reads it: `loadFacts(factsUrl(graphUrl), graph)`, then
   `hazardsNear`, `stopsNear` and `trafficOf`. A missing or foreign pack gives empty facts and a `problem`, never an
   error. `setCityGraph(graph, facts)` hands them to the town builder; `useCity` in the tests does the same. They change
   the simulation, so a new pack also changes the stored drives. `useFacts` in `js/ui/hotspots.js` takes them after
@@ -253,7 +249,8 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   the closed turns in `bans` (`[node, from edge, to edge]`), two-way streets with one direction that leads out of the
   map in `noThrough` (`[edge, lane index]`), ring streets as edge flag 1024 and the edges of each bridge and tunnel in
   `ways[].on`. `closeMappedTurns` (`js/core/closures.js`) closes the turns in the game and gives them sign 209 or 214
-  when one fits; a mapped stop or give-way sign (last value 1 in `msigns.list`) outranks every guess and photo sign.
+  when one fits. `closeTraps` then closes every way into a street that has no way on, so neither traffic nor a route
+  gets stuck there. A mapped stop or give-way sign (last value 1 in `msigns.list`) outranks every guess and photo sign.
 - **Real zebras and bus stops of a city:** `streetPoints` in `graph.json` lists the mapped points (`['crossing' | 'bus', x, z]`).
   `streetPoints` in `tools/city_crossings.js` picks them for every city: `tools/build_city.js` writes them for Offenbach
   and `tools/build_districts.js` for the districts. `placeMappedStops` (`js/core/activities.js`) removes every invented
@@ -446,22 +443,15 @@ Styles: tokens in `css/theme.css`, shared components and the drive display in `c
 
 ## District previews and visual review
 
-Run `npm run cities` and `npm start`. Open the printed simulator URL on the Vite server.
-The default manifest `tools/districts.example.json` builds Offenbach-Zentrum. To process a batch,
-use `npm run cities -- path/to/manifest.json`. Append `--offline` to use only cached or supplied
-extracts. The JSON array accepts one record
-per district with a unique lowercase `id`, a `name`, centre `lat` and `lon`, and `radius` in metres
-(the square's half-width). Optional `files` is a list of Overpass JSON extracts with complete way
-geometry. Optional `lod2` lists compatible Hessen building archives. Paths are relative to the manifest.
-The Offenbach example uses `lod2Bulk` with the archive name from `BULK`. The loader checks
-`~/.cache/glowlane/lod2-bulk` and `.district-cache/lod2-bulk` before fetching a missing archive.
-An offline build requires all requested archives. Omit both LoD2 fields for OSM-only generation.
+A preview of any place stays local, outside the menu:
+`npm run city:generate -- offenbach-zentrum --center=50.1046,8.7645 --state=DE-HE --radius=700`, then `npm start` and
+the printed address. Use the id of a record in `tools/cities.json` without `--center` to preview that city. Append
+`--offline` to use only cached downloads. `--lod2-bulk="Kreisfreie Stadt Offenbach-am-Main/Offenbach_am_Main-LoD2"`
+adds the official buildings; without it OSM building ways are extruded using height, floor count or an estimate.
 
-Without files the builder queries the maps.mail.ru Overpass interpreter in small cells, reuses
-`.district-cache` and deduplicates OSM ids. Set `GLOWLANE_OVERPASS` to your own interpreter URL or
-supply extracts for bulk work. Without LoD2, OSM building ways are extruded using height, floor count
-or an estimate. Inspect `dev/generated/<id>/report.json` for coverage and road proximity flags.
-Generated districts stay local and outside the exam menu. City generation requires no language model.
+The builder queries public Overpass interpreters in small cells, reuses `.district-cache` and deduplicates
+OSM ids. Set `GLOWLANE_OVERPASS` to your own interpreter for bulk work. Inspect `dev/generated/<id>/report.json` for
+coverage and road proximity flags. City generation requires no language model.
 
 The builder validates a playable road graph, places tagged zebra crossings and selects a suitable
 right-side bay for the single simulated bus. It lists available practice activities in the report.
@@ -511,10 +501,8 @@ the same bodies to `assets/people/crowd.bin`.
 
 ## Reproducible district and driving checks
 
-Run `npm run cities -- --center=50.1046,8.7645 --radius=700 --seed=7 --id=offenbach-zentrum --name="Offenbach am Main" --lod2-bulk=Offenbach_am_Main-LoD2`
-to build the Offenbach preview without writing a manifest. Omit the ID to derive one from the coordinates
-and radius. Keep the same ID and add `--offline` to reuse a cached extract. Compare the SHA-256 in
-`report.json` across builds with identical inputs. It covers the road graph, index and building tiles.
+Build a preview twice with `npm run city:generate` (see above) and compare the SHA-256 in `report.json`: identical
+inputs give identical files. It covers the road graph, index and building tiles.
 A fresh OSM download can change the result. [SUMO's OSM tutorial](https://sumo.dlr.de/docs/Tutorials/Import_from_OpenStreetMap.html)
 shows a comparable conversion from map features to a drivable network.
 
