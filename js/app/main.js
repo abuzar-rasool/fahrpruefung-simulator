@@ -20,6 +20,7 @@ import { hudClear, hudUpdate, showInstr, toast } from '../ui/hud.js';
 import { faceGuardStep, lookKeysApply, obDriveStart, obFrame, obHud } from '../ui/onboard.js';
 import { camViewBind, camViewDraw } from '../ui/camview.js';
 import { crashOpen } from '../ui/menu.js';
+import { loadHotspots } from '../ui/hotspots.js';
 import { modeOf } from '../ui/modes.js';
 import { shortInstruction } from '../ui/instrshort.js';
 import { lessonById, lessonClear, lessonSpotFor, lessonStart, lessonTick, withKeys } from '../ui/lesson-run.js';
@@ -259,6 +260,7 @@ function boot() {
         return;
       }
       loadDone(result);
+      loadHotspots();
       if (import.meta.env?.DEV && MAP.info.city && new URLSearchParams(location.search).has('street')) {
         return import('../dev/street.js').then(({ runPreview }) => runPreview());
       }

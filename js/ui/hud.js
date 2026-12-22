@@ -20,6 +20,7 @@ import { capsBind, capsHtml, capsKey, inputKind, onTouch } from './keycaps.js';
 import { LESSON_RUN, lessonAction, lessonCard } from './lesson-run.js';
 import { lookNeed, turnSide } from './lookneed.js';
 import { promptDone, promptFor } from './prompts.js';
+import { hotspotHint } from './hotspots.js';
 import { taskStep } from './taskhint.js';
 import { hudScale } from './hudscale.js';
 
@@ -370,6 +371,8 @@ function promptSnap() {
   s.lookTurn = need?.shoulder ? (need.side < 0 ? 'left' : 'right') : null;
   s.slowTo = helping ? slowTarget() : 0;
   s.task = helping ? taskNow(need) : null;
+  s.notice = null;
+  if (helping) s.notice = hotspotHint(!!promptFor(s));
   return s;
 }
 

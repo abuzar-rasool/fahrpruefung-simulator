@@ -61,7 +61,7 @@ export function promptFor(s) {
   if (control) return control;
   if (s.lesson) return s.lesson;
   const help = s.help ? helpPrompt(s) : null;
-  return help || coachPrompt(s.coach) || (s.help && s.hints && s.task) || null;
+  return help || coachPrompt(s.coach) || (s.help && s.hints && (s.task || s.notice)) || null;
 }
 
 export function promptDone(prompt, s) {

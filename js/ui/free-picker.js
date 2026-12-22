@@ -1,7 +1,7 @@
 import { MAP, START } from '../core/map.js';
 import { SIM } from '../core/state.js';
 import { clamp, escHtml } from '../core/util.js';
-import { busEmit } from '../core/events.js';
+import { busEmit, busOn } from '../core/events.js';
 import { loadProgress, nextOpenLesson, skillStatus } from '../core/learning.js';
 import { LESSONS } from '../data/lessons.js';
 import { discoverSpots, mapBounds, nearestRoadSpot } from '../sim/spots.js';
@@ -9,6 +9,7 @@ import { uiSfx } from '../audio/uisfx.js';
 import { APP } from './actions.js';
 import { closeDialog, openDialog } from './dialog.js';
 import { $, $$, bi } from './dom.js';
+import { forgetHints, junctionYears, practiceJunctions } from './hotspots.js';
 import { MODES } from './modes.js';
 import { keepSeedOnce, newTownGate, startPracticeDrive, townPending } from './seedui.js';
 import { NB } from './verdict.js';
@@ -28,7 +29,7 @@ const ROUTE = {
 
 const PICK = { items: [], chosen: null, fromPause: false, bounds: null, tf: null };
 
-export function practiceItems({ spots, hasRoute, progress }) {
+export function practiceItems({ spots, junctions = [], hasRoute, progress }) {
   const spotOf = (id) => spots.find((s) => s.id === id) || null;
   const lessons = LESSONS.filter((l) => ANYWHERE.includes(l.id) || spotOf(l.spot)).map((l) => ({
     id: 'lesson:' + l.id,
@@ -47,6 +48,13 @@ export function practiceItems({ spots, hasRoute, progress }) {
     ...lessons.filter((l) => !l.last),
     ...extra,
     ...lessons.filter((l) => l.last),
+    ...junctions.map((s, i) => ({
+      id: 'spot:' + s.id,
+      name: [s.de, s.en],
+      note: [s.tipDe, s.tipEn],
+      spot: s,
+      opensGroup: i === 0,
+    })),
   ];
 }
 
@@ -166,6 +174,7 @@ function launch() {
   } else {
     SIM.freeSpot = item.spot;
     if (PICK.fromPause) {
+      forgetHints();
       APP.jumpSpot(item.spot);
       return;
     }
@@ -174,12 +183,27 @@ function launch() {
   }
 }
 
+function groupHtml() {
+  const [from, to] = junctionYears();
+  return (
+    '<div class="pickGroup" role="presentation"><strong>' +
+    bi('Echte Kreuzungen', 'Real junctions') +
+    '</strong><small>' +
+    bi(
+      `Hier gab es ${from} bis ${to} Unfälle mit Verletzten.`,
+      `People were injured in accidents here between ${from} and ${to}.`,
+    ) +
+    '</small></div>'
+  );
+}
+
 function rowHtml(item) {
   const minutes = item.minutes
     ? ['', ''].map((_, i) => `<span class="min"> · ${item.minutes}${NB}${i ? 'min' : 'Min'}</span>`)
     : ['', ''];
   const name = item.name.map((text, i) => escHtml(text) + minutes[i]);
   return (
+    (item.opensGroup ? groupHtml() : '') +
     `<button class="pickRow" type="button" role="radio" aria-checked="false" data-item="${escHtml(item.id)}">` +
     `<span class="ml"><strong>${bi(name[0], name[1])}</strong>` +
     (item.note ? `<small>${bi(item.note[0], item.note[1])}</small>` : '') +
@@ -189,17 +213,31 @@ function rowHtml(item) {
   );
 }
 
+function fillList(progress) {
+  const spots = discoverSpots(MAP, START).filter((s) => !s.hidden);
+  PICK.items = practiceItems({ spots, junctions: practiceJunctions(), hasRoute: !!MAP.route?.length, progress });
+  $('spotList').innerHTML = PICK.items.map(rowHtml).join('');
+}
+
+function addJunctions() {
+  if ($('freeSpot').hidden) return;
+  const { chosen } = PICK;
+  const inList = $('spotList').contains(document.activeElement);
+  fillList(loadProgress());
+  choose(chosen?.own ? chosen : PICK.items.find((item) => item.id === chosen?.id) || null);
+  const row = inList && $('spotList').querySelector('[aria-checked="true"]');
+  if (row instanceof HTMLElement) row.focus({ preventScroll: true });
+}
+
 export function openFreePicker({ fromPause = false } = {}) {
   if (!fromPause && townPending()) {
     newTownGate('picker');
     return;
   }
-  const progress = loadProgress();
-  const spots = discoverSpots(MAP, START).filter((s) => !s.hidden);
   PICK.fromPause = fromPause;
   PICK.bounds = null;
-  PICK.items = practiceItems({ spots, hasRoute: !!MAP.route?.length, progress });
-  $('spotList').innerHTML = PICK.items.map(rowHtml).join('');
+  const progress = loadProgress();
+  fillList(progress);
   openDialog($('freeSpot'));
   $(fromPause ? 'pause' : 'menu').hidden = true;
   for (const id of ['settings', 'help', 'town']) $(id).hidden = true;
@@ -248,6 +286,7 @@ export function bindFreePicker() {
     uiSfx('select');
     choose({ id: 'own', own: true, name: [spot.de, spot.en], spot });
   });
+  busOn('factsReady', addJunctions);
   new ResizeObserver(drawMap).observe(cv);
   $('spotList').addEventListener('keydown', listKey);
   $('spotList').addEventListener('click', (ev) => {
