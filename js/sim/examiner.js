@@ -912,6 +912,7 @@ function routeStep(dt) {
     return;
   }
   tm('mis', false, dt);
+  if (EX.task?.type === 'gb') return;
   if (laneAdvice(st)) return;
   const need = laneNeed({ v: P.v, lane: P.ln || 0 }, wayAhead());
   const wrongLane = need && need.turn < 0 ? EX.plan[need.k] : null;
@@ -3084,6 +3085,10 @@ function turnBack() {
   reroute(EX.P.e, EX.P.dir);
 }
 
+const BRAKE_ORDER = { after: 1.2, quiet: 4.5, explained: 9.5, least: 4, room: 40, lastSeconds: 1.2 };
+const explained = (T, P) =>
+  EX.t - T.t > BRAKE_ORDER.explained ||
+  (EX.t - T.t > BRAKE_ORDER.least && P.apDist < BRAKE_ORDER.room + P.v * BRAKE_ORDER.lastSeconds);
 function taskStep(dt) {
   const P = EX.P;
   if (EX.gbPending && !EX.task && P.e?.id === MAP.role.gb && !P.jx && P.apDist > 70) {
@@ -3131,7 +3136,7 @@ function taskStep(dt) {
   if (!T) return;
   if (T.type === 'gb') {
     const on = P.e && P.e.id === (T.edge || MAP.role.gb) && !P.jx;
-    if (T.st === 0 && EX.t - T.t > 1.2) {
+    if (T.st === 0 && EX.t - T.t > BRAKE_ORDER.after && !(EX.t - EX.said?.t < BRAKE_ORDER.quiet)) {
       T.st = 1;
       exSay(
         'Wir führen jetzt eine Gefahrbremsung durch. Beschleunigen Sie bitte auf 30 km/h. Auf mein Kommando „Jetzt“ bremsen Sie mit höchstmöglicher Verzögerung bis zum Stillstand.',
@@ -3144,14 +3149,14 @@ function taskStep(dt) {
         on &&
         kmh(P.v) >= 27 &&
         kmh(P.v) <= 33 &&
-        P.apDist > 26 &&
+        P.apDist > BRAKE_ORDER.room &&
         EX.leadGap > 26 &&
         !vulnerableNear(26) &&
         !TR.veh.some((w) => {
           const r = relPos(w);
           return r.dx < 0 && r.dx > -Math.max(15, w.v * 2) && Math.abs(r.dy) < 2;
         }) &&
-        EX.t - T.t > 4
+        explained(T, P)
       ) {
         T.st = 2;
         T.t0 = EX.t;
@@ -3159,7 +3164,7 @@ function taskStep(dt) {
         T.d0 = EX.dist;
         T.react = null;
         exSay('Jetzt!', 'Now!', '!');
-      } else if (!on || P.apDist < 24) {
+      } else if (!on || P.apDist < BRAKE_ORDER.room) {
         EX.task = null;
         EX.gbPending = !brakeLater();
         if (!EX.gbPending)

@@ -269,6 +269,49 @@ function emergencyStop(pedals) {
   return EX.faults.find((fault) => fault.code === 'gbok' || fault.code === 'gb')?.code;
 }
 
+function brakeOrders(kmhNow, spokenBefore) {
+  exam();
+  Object.assign(SIM.opt, { trans: 'auto', steer: 'keys' });
+  const e = MAP.edges[MAP.role.gb];
+  const start = e.lane[0].at(8);
+  playerReset(start.x, start.z, Math.atan2(start.dz, start.dx), kmhNow / 3.6);
+  updatePlayerNav(P);
+  const turn = (P.apNode.connMap[P.e.id] || []).find((c) => /left|right/.test(c.turn));
+  EX.started = true;
+  EX.plan = [{ node: P.apNode.id, out: turn.out.id }];
+  EX.said = { de: 'Bitte biegen Sie nach links ab.', t: EX.t - spokenBefore };
+  EX.task = { type: 'gb', st: 0, t: EX.t };
+  const orders = [];
+  const begin = EX.t;
+  EX.onSay = (de) => orders.push({ de, t: EX.t - begin, left: P.apDist });
+  for (let frame = 0; frame < 1800 && !P.jx && !orders.some(({ de }) => de === 'Jetzt!'); frame++) {
+    P.sv = P.v = kmhNow / 3.6;
+    driveStep(DT, {}, null);
+  }
+  EX.onSay = null;
+  return orders;
+}
+
+test('the emergency stop is explained in full before the command, and no turn is called in between', () => {
+  const [explained, command] = brakeOrders(30, 60);
+  assert.match(explained.de, /Gefahrbremsung durch/);
+  assert.equal(command.de, 'Jetzt!');
+  assert.ok(command.t - explained.t >= 8, `command ${command.t - explained.t} s after the explanation`);
+  assert.ok(command.left > 40, `command ${command.left} m before the junction`);
+});
+
+test('the emergency stop does not cut off the direction spoken just before it', () => {
+  const [explained] = brakeOrders(30, 0);
+  assert.ok(explained.t >= 4, `explained ${explained.t} s after the direction`);
+});
+
+test('an emergency stop that finds no room is called off before the next turn is announced', () => {
+  const orders = brakeOrders(25, 60);
+  const off = orders.findIndex(({ de }) => /Gefahrbremsung lassen wir/.test(de));
+  const turn = orders.findIndex(({ de }) => /biegen|ab\.$/.test(de));
+  assert.ok(off > 0 && turn > off, orders.map(({ de }) => de).join(' | '));
+});
+
 test('emergency stop accepts the ordinary brake key pressed 0.8 seconds after the command and held', () => {
   assert.equal(
     emergencyStop((t) => ({ brake: t >= 0.8 })),
