@@ -626,6 +626,7 @@ export function mustWait(v, n, c, front, dt, room = true) {
   }
   if (n.stop.includes(c.in.id) && !v.stopped) {
     if (v.v < 0.2 && front < 2.5) {
+      if (v.isGhost && front <= 0.95) v.v = 0;
       v.stopT += dt;
       if (v.stopT > 0.8) v.stopped = true;
     }

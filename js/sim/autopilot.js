@@ -192,6 +192,7 @@ export function apStep(dt, P) {
   }
   navInfo(g);
   stepVeh(g, dt);
+  if (EX.task?.type === 'gb' && EX.task.st === 1) g.v = Math.min(g.v, ms(30));
   if (g.dead) {
     if (g.e.id === 'r1') joinAutobahn(g);
     else AP.on = false;
@@ -216,7 +217,7 @@ export function apStep(dt, P) {
   } else if (g.conn) {
     const c = g.conn;
     if (c.node.type === 'roundabout') {
-      if (c.poly.len - g.s < 15) ind = 1;
+      if (P.jx && c.poly.len - g.s < 15) ind = 1;
     } else if (c.node.type !== 'pass' && c.turn !== 'straight') {
       ind = c.turn === 'left' ? -1 : 1;
       if (stillStraight(c.poly, g.s)) exLook(ind < 0 ? 'shL' : 'shR');
