@@ -85,3 +85,7 @@ export function heightAt(e, s) {
   }
   return h;
 }
+export function laneLevel(e, idx, s) {
+  if (!e || !e.levels) return 0;
+  return levelAt(e, idx === 0 ? e.trimA + s : e.len - e.trimB - s);
+}

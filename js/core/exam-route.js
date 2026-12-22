@@ -2,6 +2,7 @@ import { countRushed, laneTask, rushed } from './lane-choice.js';
 import { OpenList } from './open-list.js';
 import { loopRoads } from './open-roads.js';
 import { ringsOf } from './roundabouts.js';
+import { liesOnOtherRoad, preferred } from './shared-lanes.js';
 import { hyp, ms, mulberry32 } from './util.js';
 
 export const EXAM = {
@@ -67,7 +68,7 @@ export function roadNet(M) {
     const e = edges[k >> 1];
     const i = k & 1;
     const n = endOf(e, i);
-    for (const c of n.connMap[e.id] || []) {
+    for (const c of preferred(n.connMap[e.id] || [], (q) => !q.bike && !liesOnOtherRoad(M, q.out, q.outIdx))) {
       const onward = endOf(c.out, c.outIdx).type;
       const leaving = e.exit && c.out.exit && !c.out.private && !c.out.cut;
       if (c.bike || (blocked(c.out) && !leaving) || onward === 'portal' || onward === 'deadend') continue;

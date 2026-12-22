@@ -26,7 +26,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **A home screen that starts where you are.** New drivers find the short introduction first. After that the first choice is free roam, followed by the mock test and the practice that suits your progress.
 - **Real driving rules in the cities.** Offenbach and the Frankfurt areas now follow the mapped turn bans, stop and give-way signs, speed limits and roundabouts. Before, the examiner could send you round a corner where turning is forbidden, some stop signs were invented and a few limits were wrong. Frankfurt has many more of its real zebras.
 - **A real mock test in the Frankfurt areas.** Kalbach and Rebstock had only part of a test. They now have a full route with tasks.
-- **Traffic that keeps moving.** Cars no longer push into full streets and block whole streets for minutes. Nobody appears or vanishes in front of you, cyclists ride on when their lane ends, and people walk on along the pavement after they have crossed.
+- **Traffic that keeps moving.** Cars no longer push into full streets and block whole streets for minutes. Nobody appears or vanishes in front of you, cyclists ride on when their lane ends, and people walk on along the pavement after they have crossed. At a few junctions two cars or a cyclist waited for each other for minutes; that is gone, and cars turning left finish their turn while the light is yellow.
 - **Routes without hurried lane changes.** A mock test no longer sends you round a corner and straight across several lanes. The direction card and the hints also keep a turn to themselves until the examiner has said it.
 
 ### Fixed

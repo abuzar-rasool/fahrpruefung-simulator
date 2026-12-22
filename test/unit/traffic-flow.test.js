@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MAP, sigState } from '../../js/core/map.js';
+import { MAP, sigState, yieldsTo } from '../../js/core/map.js';
+import { liesOnOtherRoad } from '../../js/core/shared-lanes.js';
 import { hyp } from '../../js/core/util.js';
 import { P, playerReset } from '../../js/sim/player.js';
 import { SITUATIONS } from '../../js/sim/situations.js';
@@ -370,3 +371,72 @@ test('two cars that stand nose to nose let go of each other', () => {
   assert.ok(stood < 12, `${stood} s`);
   assert.ok(a.e !== e || a.s > from + 15);
 });
+
+test('a car does not wait for a car with priority that is stuck behind it', () => {
+  emptyStreets('offenbach');
+  const n = MAP.nodeList.find(
+    (m) => m.type === 'prio' && !m.stop.length && m.conns.some((a) => !a.bike && m.conns.some((b) => yieldsTo(a, b))),
+  );
+  const c = n.conns.find((a) => !a.bike && n.conns.some((b) => !b.bike && b.in !== a.in && yieldsTo(a, b)));
+  const first = n.conns.find((b) => !b.bike && b.in !== c.in && yieldsTo(c, b));
+  const waiting = car(c.in, c.inIdx, 3, c);
+  const behind = car(first.in, first.inIdx, 6, first);
+  Object.assign(behind, { v: 0, apNode: n, apConn: first, apDist: 4 });
+  assert.equal(mustWait(waiting, n, c, 0.5, 0), 2);
+  behind.lead = waiting;
+  assert.equal(mustWait(waiting, n, c, 0.5, 0), 0);
+});
+
+test('a car that waited in the junction to turn left clears it until the yellow light ends', () => {
+  emptyStreets('frankfurt-rebstock');
+  const n = MAP.nodes.Q22;
+  const c = connection('q42>q44');
+  const oncoming = n.conns.find((b) => !b.bike && b.in !== c.in && yieldsTo(c, b));
+  const light = () => sigState(n, c.in.id, TR.time, c.sigTurn || c.turn);
+  while (light() !== 'g') TR.time += DT;
+  while (light() !== 'y') TR.time += DT;
+  const v = car(c.in, c.inIdx, 3, c);
+  const W = car(oncoming.in, oncoming.inIdx, 6, oncoming);
+  Object.assign(W, { v: 0, apNode: n, apConn: oncoming, apDist: 4 });
+  for (let past = 0; past < 2.4; past += 0.4, TR.time += 0.4) {
+    assert.equal(light(), 'y');
+    Object.assign(v, { waiting: past % 0.8 < 0.4, waitT: 8 });
+    assert.equal(mustWait(v, n, c, 1, 0), 0, `${past.toFixed(1)} s into yellow`);
+  }
+});
+
+test('a cyclist at the line moves into the lane in front of a car that stands behind', () => {
+  emptyStreets('frankfurt-rebstock');
+  const c = connection('q42>q44');
+  const green = () => sigState(c.node, c.in.id, TR.time, c.sigTurn || c.turn) === 'g';
+  while (green()) TR.time += DT;
+  while (!green()) TR.time += DT;
+  const bike = mkVeh('bike');
+  Object.assign(bike, { carLane: true, cycleLo: -2, lo: -2, v0f: 1 });
+  placeOnLane(bike, c.in, c.inIdx, c.in.lane[c.inIdx].len - 2.8);
+  Object.assign(bike, { next: c, after: null });
+  setPose(bike);
+  TR.veh.push(bike);
+  const standing = car(c.in, c.inIdx, 9);
+  let entered = false;
+  step(12, () => {
+    standing.v = 0;
+    entered ||= bike.conn === c;
+  });
+  assert.ok(entered, `the cyclist still stands ${(bike.poly.len - bike.s).toFixed(1)} m before the junction`);
+});
+
+for (const [town, id] of [
+  ['frankfurt', 'q270'],
+  ['frankfurt-rebstock', 'q214'],
+])
+  test(`${town}: a route avoids a street end that lies on the oncoming lane of another street`, () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      realTown(town, seed);
+      const e = MAP.edges[id];
+      const shared = [e.nb, e.na].filter((_, idx) => e.lane[idx] && liesOnOtherRoad(MAP, e, idx));
+      assert.ok(shared.length, `${id} lies on another road`);
+      const wrong = MAP.route.filter((st) => st.out === id && !shared.includes(MAP.nodes[st.node]));
+      assert.deepEqual(wrong, [], `seed ${seed}`);
+    }
+  });
