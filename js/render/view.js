@@ -2,7 +2,7 @@ import { mirrorBatches } from './mirror-batches.js';
 import { facadesReady } from './facade-material.js';
 import { surfaceSharpness, surfacesReady } from './surfaces.js';
 import { makeLaneGuide, makeReverseGuide } from './lane-guide.js';
-import { mirrorStrip } from './mirror-strip.js';
+import { mirrorStrip, sideMirror } from './mirror-strip.js';
 import { turnGazeStep } from './turn-gaze.js';
 import { adapterName, detectGraphicsTier, mirrorTurn, warmStandIns, trafficVisibility } from './visibility.js';
 import {
@@ -350,6 +350,7 @@ export async function init3D() {
   camera.layers.enable(1);
   carGroup.add(camera);
   cockpit.strip = mirrorStrip(camera, cockpit.mirrors, renderer);
+  cockpit.side = sideMirror(camera, cockpit.mirrors[2], renderer);
   sceneryBake(renderer);
   const size = () => {
     ladder = null;
@@ -357,6 +358,7 @@ export async function init3D() {
     standing.redraw();
     camera.aspect = window.innerWidth / window.innerHeight;
     cockpit.strip.resize(window.innerWidth, window.innerHeight);
+    cockpit.side.resize(window.innerWidth, window.innerHeight);
     camera.updateProjectionMatrix();
   };
   window.addEventListener('resize', size);
@@ -536,6 +538,7 @@ export async function warmUp(onStep) {
   render(SIM.state === 'street');
   onStep(total, total);
 }
+const onTouch = () => document.documentElement.classList.contains('touch');
 const drawMirror = mirrorBatches();
 const mirrorFrustum = new THREE.Frustum();
 const localViewProjection = new THREE.Matrix4();
@@ -769,7 +772,10 @@ export function render(street = false) {
   envMirror(true);
   const checking = P.lookKey === 'mirror' && SIM.state === 'drive';
   const opening = cockpit.strip.show(checking);
-  const active = checking ? cockpit.mirrors : cockpit.mirrors.filter((m) => mirrorFrustum.intersectsSphere(m.bounds));
+  const side = cockpit.side.show(!checking && !HT.on && !onTouch() && Math.abs(P.lookYaw) < 1.25);
+  const active = cockpit.mirrors.filter(
+    (m, i) => checking || (side && i === 2) || mirrorFrustum.intersectsSphere(m.bounds),
+  );
   const refresh = active[mirrorTurn(SIM.frame, active.length, heldBack >= 1)];
   for (const [i, m] of cockpit.mirrors.entries()) {
     const visible = active.includes(m);

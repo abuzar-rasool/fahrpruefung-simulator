@@ -8,6 +8,7 @@ const IND_TURNED = (20 * Math.PI) / 180;
 const UNDERSTEER = 0.0028;
 export const yawDelay = (speed) => 0.035 + Math.min(speed, 22) * 0.004;
 const KEY_STEER = { lateral: 4, rate: 12, calmSpeed: 6.4, rampTime: 0.26, unwind: 4, counter: 4.5 };
+const REVERSE_TOP = { key: 2.2, pedal: 5.5 };
 const DIVE = { stiffness: 90, damping: 9 };
 const STICK = { lateral: 5.5, fastLateral: 4, fastSpeed: 25 };
 const GUARD = { lateral: 1.5, settleTime: 0.8 };
@@ -261,7 +262,8 @@ function automaticForce(dt, sp, thr, gentle) {
   if (!dir || P.hand || P.autoHold || P.brakeIn > 0.16) return (P.driveForce = 0);
   const phase = P.shiftT && P.shiftDuration ? (Math.PI * P.shiftT) / P.shiftDuration : 0;
   const transfer = 1 - 0.58 * Math.sin(phase) ** 2;
-  const reverse = dir < 0 ? 0.55 * clamp((5.5 - sp) / 1.2, 0, 1) : 1;
+  const reverseTop = gentle ? REVERSE_TOP.key : REVERSE_TOP.pedal;
+  const reverse = dir < 0 ? 0.55 * clamp((reverseTop - sp) / 1.2, 0, 1) : 1;
   const pull = enginePull(sp) * thr * transfer * reverse;
   const creepTop = dir < 0 ? 1.45 : 2.0;
   const creepBase = dir < 0 ? 1.1 : 1.3;
