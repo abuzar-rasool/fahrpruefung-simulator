@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { decodeBuildingTile } from '../../js/core/tiles.js';
 import { LOD2_KINDS, lod2Set, meshPart, ROOF_COLOURS, WALL_COLOURS } from '../../js/render/lod2mesh.js';
 import { FACADES, FACADE_ROWS, facadeBytes, facadeLook, mutedPaint } from '../../js/render/facades.js';
+import { facadeMaterial, facadesReady } from '../../js/render/facade-material.js';
 import { FACADE_CODE, toGlsl, toWgsl } from '../../js/render/facade-shader.js';
 import { buildingTilesFor, graphRoads, meshTile, roadIndex, tileParts } from '../../js/render/stream-mesh.js';
 
@@ -189,4 +190,15 @@ test('both renderers run the same facade code', () => {
   }
   assert.doesNotMatch(wgsl, /\b(float|vec[234]|mat4)\b/);
   assert.ok(FACADE_ROWS.length <= 128 && FACADE_ROWS.every((row) => row.length === 4 && row.every(Number.isFinite)));
+});
+
+test('fronts built before the light exists are dressed once it does, so a small town does not fail to load', async () => {
+  const dressed = [];
+  const gpuSurfaces = { uniforms: null, masonry: (...args) => dressed.push(args[3]) };
+  facadeMaterial({ renderer: { gpuSurfaces }, reach: 900 });
+  assert.equal(dressed.length, 0);
+  gpuSurfaces.uniforms = { envOn: { value: 0 } };
+  await facadesReady();
+  await facadesReady();
+  assert.deepEqual(dressed, [gpuSurfaces.uniforms]);
 });

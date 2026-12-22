@@ -11,8 +11,11 @@ const CONSTANT = {
 };
 
 const waiting = new Set();
+const undressed = new Set();
 
 export function facadesReady() {
+  for (const dress of undressed) dress();
+  undressed.clear();
   return Promise.all(waiting);
 }
 
@@ -165,7 +168,8 @@ export function facadeMaterial({ renderer = null, patch = null, shared = null, p
   const gpu = renderer?.gpuSurfaces;
   if (gpu) {
     const dress = () => gpu.masonry(material, FACADE_TABLE, photos, gpu.uniforms, reach);
-    if (ready) ready.then(dress);
+    if (!gpu.uniforms) undressed.add(dress);
+    else if (ready) ready.then(dress);
     else dress();
     return material;
   }
