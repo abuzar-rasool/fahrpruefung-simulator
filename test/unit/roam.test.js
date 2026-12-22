@@ -117,6 +117,33 @@ test('the way back from the edge of the map ends at the height of the street it 
   assert.equal(backTo({ edgeId: lost.id, dir: 0, s: 10 }, MAP.edges.q3157, 0), -1, 'into an underpass');
 });
 
+test('at the edge of the map the car is moved once, not turned round first, and the demo drives on', () => {
+  useTown('frankfurt');
+  const lastRoad = { edgeId: 'q521', dir: 0, s: 2 };
+  for (const demo of [false, true]) {
+    drivesFree({ ...lastRoad, roam: true });
+    if (demo) {
+      demoFrom(lastRoad);
+      AP.g.v = 8;
+    }
+    Object.assign(EX, { back: { e: 'q520', idx: 1, plan: [] } });
+    P.hand = false;
+    const said = [];
+    EX.onSay = (de) => said.push(de);
+    let moves = 0;
+    for (let k = 0; k < 12 / DT; k++) {
+      const { x, z } = P;
+      driveStep(DT, { gas: P.v < 8 && !moves, keySteer: false }, null);
+      if (hyp(P.x - x, P.z - z) > 3) moves++;
+    }
+    assert.equal(AP.on, demo);
+    AP.on = false;
+    assert.equal(moves, 1);
+    assert.equal(said.at(-1), 'Wir fahren hier weiter.');
+    assert.equal(said.filter((line) => line.includes('gewendet')).length, 0, said.join(' '));
+  }
+});
+
 test('the learner chooses the way on a two-way street and never against a one-way street', () => {
   useTown('offenbach');
   const twoWay = sample(

@@ -4074,7 +4074,7 @@ export function fadeLevel() {
 function mapEdgeCheck() {
   const P = EX.P;
   const e = P.e;
-  if (!e || P.jx || e.oneway) return;
+  if (!e || P.jx || e.oneway || EX.fade) return;
   const n = endNode(e, P.dir);
   if (
     (n.type === 'portal' && (P.dir === 0 ? e.len - P.es : P.es) < 32) ||

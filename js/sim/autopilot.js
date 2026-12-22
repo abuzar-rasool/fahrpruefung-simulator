@@ -236,7 +236,7 @@ export function apStep(dt, P) {
   if (EX.task?.type === 'gb' && EX.task.st === 1) g.v = Math.min(g.v, ms(30));
   if (g.dead) {
     if (g.e.id === 'r1') joinAutobahn(g);
-    else AP.on = false;
+    else if (!EX.fade) AP.on = false;
     return;
   }
   if (!g.conn && g.next) {
