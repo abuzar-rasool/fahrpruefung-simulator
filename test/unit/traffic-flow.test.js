@@ -1,0 +1,361 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { MAP, sigState } from '../../js/core/map.js';
+import { hyp } from '../../js/core/util.js';
+import { P, playerReset } from '../../js/sim/player.js';
+import { SITUATIONS } from '../../js/sim/situations.js';
+import {
+  TR,
+  boxGap,
+  chooseNext,
+  endNode,
+  mkPed,
+  mkVeh,
+  mustWait,
+  navInfo,
+  placeOnLane,
+  setPose,
+  spawnBall,
+  spawnChild,
+  spawnZebraPed,
+  stepVeh,
+  trafficInit,
+  trafficStep,
+  updatePlayerNav,
+} from '../../js/sim/traffic.js';
+import { REAL_TOWNS, connection, realTown } from '../helpers/real-town.js';
+
+const DT = 1 / 60;
+
+function emptyStreets(id, seed = 1) {
+  realTown(id, seed);
+  playerReset(-9999, -9999, 0, 0);
+  trafficInit(P);
+  Object.assign(TR, { veh: [], peds: [], player: null, time: 0 });
+}
+
+function learnerAt(e, s, idx = 0) {
+  const line = e.lane[idx];
+  const p = line.at(idx === 0 ? s - e.trimA : e.len - e.trimB - s);
+  playerReset(p.x, p.z, Math.atan2(p.dz, p.dx), 0);
+  P.e = null;
+  updatePlayerNav(P);
+  TR.player = P;
+  return P;
+}
+
+function car(e, idx, toLine, next = null) {
+  const v = mkVeh('car');
+  Object.assign(v, { aggr: false, v0f: 1 });
+  placeOnLane(v, e, idx, e.lane[idx].len - toLine);
+  if (next) {
+    v.next = next;
+    v.poly = next.lead || next.appr || e.lane[idx];
+    v.s = v.poly.len - toLine;
+  }
+  v.after = null;
+  TR.veh.push(v);
+  return v;
+}
+
+function step(seconds, each = () => {}) {
+  for (let i = 0; i < seconds * 60; i++) {
+    TR.time += DT;
+    for (const v of TR.veh) navInfo(v);
+    for (const v of TR.veh) {
+      stepVeh(v, DT);
+      navInfo(v);
+    }
+    each(i / 60);
+  }
+}
+
+function overlap(a, b) {
+  let deep = 0;
+  for (const [W, o] of [
+    [a, b],
+    [b, a],
+  ])
+    for (const along of [-0.5, -0.25, 0, 0.25, 0.5])
+      for (const across of [-0.5, 0.5]) {
+        const x = o.x + Math.cos(o.h) * o.len * along - Math.sin(o.h) * o.wid * across;
+        const z = o.z + Math.sin(o.h) * o.len * along + Math.cos(o.h) * o.wid * across;
+        deep = Math.min(deep, boxGap(W, x, z));
+      }
+  return -deep;
+}
+
+const usable = (e, idx) => (endNode(e, idx).connMap?.[e.id] || []).filter((c) => !c.bike && !c.out.noAI && !c.closed);
+const EDGE_ROAD = 60;
+const leaves = (e, idx) => endNode(e, idx).type === 'portal' && e.lane[idx].len >= EDGE_ROAD;
+const goesOn = (e, idx) => leaves(e, idx) || usable(e, idx).length > 0;
+function goesFar(e, idx, wanted = 30) {
+  const seen = new Set();
+  const open = [{ e, idx }];
+  while (open.length && seen.size < wanted) {
+    const at = open.shift();
+    const lane = at.e.lane[at.idx];
+    if (seen.has(lane)) continue;
+    if (leaves(at.e, at.idx)) return true;
+    seen.add(lane);
+    for (const c of usable(at.e, at.idx)) open.push({ e: c.out, idx: c.outIdx });
+  }
+  return seen.size >= wanted;
+}
+
+for (const id of REAL_TOWNS)
+  test(`${id}: no car turns into a street it cannot leave while another way is open`, () => {
+    emptyStreets(id);
+    const trapped = [];
+    for (const e of MAP.edgeList)
+      for (const idx of [0, 1]) {
+        if (!e.lane[idx] || e.noAI || !goesFar(e, idx)) continue;
+        for (let k = 0; k < 6; k++) {
+          const v = mkVeh('car');
+          Object.assign(v, { e, idx });
+          chooseNext(v);
+          if (v.next && !goesOn(v.next.out, v.next.outIdx)) trapped.push(`${e.id} into ${v.next.out.id}`);
+        }
+      }
+    assert.deepEqual([...new Set(trapped)], []);
+  });
+
+test('cars keep out of a street end that lies on the stop lane of the road next to it', () => {
+  emptyStreets('frankfurt');
+  const ways = new Set();
+  for (const from of ['q667', 'q544'])
+    for (let k = 0; k < 40; k++) {
+      const v = mkVeh('car');
+      Object.assign(v, { e: MAP.edges[from], idx: 0 });
+      chooseNext(v);
+      ways.add(v.next.out.id);
+    }
+  assert.ok(ways.has('q268') && ways.has('q215'));
+  assert.ok(!ways.has('q270'), 'q270 lies where cars on q545 wait to turn left');
+});
+
+test('a cyclist whose cycle lane ends at the lights rides on in the car lane without a jump', () => {
+  emptyStreets('frankfurt');
+  const e = MAP.edges.q669;
+  const idx = endNode(e, 0).id === 'Q32' ? 0 : 1;
+  assert.ok(e.blane[idx] && !endNode(e, idx).bconnMap?.[e.id]);
+  const v = mkVeh('bike');
+  placeOnLane(v, e, idx, e.blane[idx].len - 60);
+  const lane = e.blane[idx].at(e.blane[idx].len - 60);
+  assert.ok(hyp(v.x - lane.x, v.z - lane.z) < 0.3, 'starts on the cycle lane');
+  TR.veh.push(v);
+  let before = { x: v.x, z: v.z };
+  let jump = 0;
+  step(75, () => {
+    jump = Math.max(jump, hyp(v.x - before.x, v.z - before.z));
+    before = { x: v.x, z: v.z };
+  });
+  assert.equal(v.dead, false);
+  assert.notEqual(v.e, e);
+  assert.ok(jump < 0.25, `${jump} m in one step`);
+});
+
+const zebraOf = (id) => MAP.edgeList.find((e) => e.zebra != null && !e.noAI && e.zebra > e.trimA + 50 && e.sw >= 1.6);
+
+test('nobody appears beside a zebra that the learner already sees', () => {
+  emptyStreets('frankfurt', 2);
+  const e = zebraOf();
+  learnerAt(e, e.zebra - 38);
+  TR.pedT = 0;
+  const known = new Set();
+  const near = [];
+  for (let i = 0; i < 60 * 60; i++) {
+    trafficStep(DT);
+    for (const p of TR.peds) {
+      if (known.has(p.id)) continue;
+      known.add(p.id);
+      if (p.zebra && hyp(p.x - P.x, p.z - P.z) < 68) near.push(Math.round(hyp(p.x - P.x, p.z - P.z)));
+    }
+  }
+  assert.deepEqual(near, []);
+});
+
+test('people who crossed walk on along the pavement and stay as long as the learner sees them', () => {
+  for (const start of [
+    (e) => [spawnZebraPed(e)],
+    () => [spawnChild(P)],
+    () => {
+      spawnBall(P);
+      return TR.peds.slice(-2);
+    },
+  ]) {
+    emptyStreets('frankfurt', 2);
+    const e = zebraOf();
+    learnerAt(e, e.zebra - 24);
+    const people = start(e);
+    TR.pedT = 1e9;
+    for (let i = 0; i < 60 * 30; i++) {
+      trafficStep(DT);
+      TR.veh = [];
+    }
+    const kind = people.map((p) => (p.ball ? 'ball' : p.child ? 'child' : 'person')).join(' and ');
+    for (const p of people) {
+      assert.ok(TR.peds.includes(p), `${kind} vanished`);
+      const at = e.poly.project(p.x, p.z);
+      assert.ok(at.dist > e.hw, `${kind} stands on the road`);
+    }
+  }
+});
+
+test('people who crossed do not walk through a parked car', () => {
+  emptyStreets('frankfurt', 2);
+  const e = zebraOf();
+  learnerAt(e, e.zebra - 24);
+  const lat = e.hw + Math.min(1.05, e.sw * 0.55);
+  for (const side of [1, -1])
+    for (const along of [-9, 9]) {
+      const q = e.poly.at(e.zebra + along);
+      TR.parked.push({
+        x: q.x - q.dz * side * lat,
+        z: q.z + q.dx * side * lat,
+        h: Math.atan2(q.dz, q.dx),
+        len: 4.4,
+        wid: 1.8,
+      });
+    }
+  const cars = TR.parked.slice(-4);
+  const p = spawnZebraPed(e);
+  TR.pedT = 1e9;
+  let inside = 0;
+  for (let i = 0; i < 60 * 30; i++) {
+    trafficStep(DT);
+    TR.veh = [];
+    for (const c of cars) if (boxGap(c, p.x, p.z) < 0) inside++;
+  }
+  assert.equal(inside, 0);
+});
+
+test('somebody on the zebra stops in front of a car that stands on it', () => {
+  emptyStreets('frankfurt', 2);
+  const e = zebraOf();
+  learnerAt(e, e.zebra);
+  const p = spawnZebraPed(e);
+  p.state = 'cross';
+  TR.pedT = 1e9;
+  let closest = 9;
+  for (let i = 0; i < 60 * 20; i++) {
+    trafficStep(DT);
+    TR.veh = [];
+    closest = Math.min(closest, boxGap(P, p.x, p.z));
+  }
+  assert.ok(closest > 0, `${closest} m`);
+  assert.ok(TR.peds.includes(p));
+});
+
+test('a child that runs onto the road does not run through a car', () => {
+  emptyStreets('frankfurt', 2);
+  const e = zebraOf();
+  learnerAt(e, e.zebra - 24);
+  const p = spawnChild(P);
+  playerReset(p.path.cx, p.path.cz, P.h, 0);
+  TR.pedT = 1e9;
+  let closest = 9;
+  for (let i = 0; i < 60 * 6; i++) {
+    trafficStep(DT);
+    TR.veh = [];
+    closest = Math.min(closest, boxGap(P, p.x, p.z));
+  }
+  assert.ok(closest > 0 && closest < 1.5, `${closest} m`);
+});
+
+test('no pedestrians are sent across between cars that already wait at the lights', () => {
+  emptyStreets('frankfurt', 2);
+  const turnPeds = SITUATIONS.find((s) => s.id === 'turnPeds');
+  const c = MAP.nodeList
+    .filter((n) => n.type === 'light')
+    .flatMap((n) => n.conns)
+    .find((o) => !o.bike && o.turn !== 'straight' && o.out.sw && o.out.lane[1 - o.outIdx]?.len > 40);
+  const arm = c.in;
+  assert.equal(turnPeds.stage(c.node, arm, c, 6).length, 2);
+  TR.peds = [];
+  car(c.out, 1 - c.outIdx, 4);
+  assert.equal(turnPeds.stage(c.node, arm, c, 6).length, 0);
+  assert.equal(TR.peds.length, 0);
+});
+
+test('a car that hangs in front of the learner does not dissolve, one out of sight is taken away', () => {
+  for (const [metres, stays] of [
+    [28, true],
+    [320, false],
+  ]) {
+    emptyStreets('frankfurt', 2);
+    const c = connection('q591>q365');
+    const v = car(c.in, c.inIdx, 0, c);
+    Object.assign(v, { conn: c, poly: c.poly, s: 6, stuckT: 100 });
+    setPose(v);
+    const ahead = c.poly.at(6 + v.len);
+    TR.peds.push(Object.assign(mkPed(ahead.x, ahead.z), { onRoad: true }));
+    TR.pedT = 1e9;
+    playerReset(v.x - Math.cos(v.h) * metres, v.z - Math.sin(v.h) * metres, v.h, 0);
+    TR.player = P;
+    trafficStep(DT);
+    assert.equal(TR.veh.includes(v), stays, `${metres} m`);
+  }
+});
+
+const RING = { into: 'q76>q207', other: 'q76>q244' };
+const roomWait = (v, c, seconds) => {
+  let waits = 0;
+  for (let t = 0; t < seconds; t += 1) waits = mustWait(v, c.node, c, v.poly.len - v.s - v.len / 2, 1) ? t : waits;
+  return waits;
+};
+
+test('a car goes another way when the short street ahead of it stays full', () => {
+  emptyStreets('frankfurt-rebstock');
+  const c = connection(RING.into);
+  car(c.out, c.outIdx, 3);
+  const v = car(c.in, c.inIdx, 3, c);
+  roomWait(v, c, 27);
+  assert.equal(v.next.id, RING.other);
+});
+
+test('a car does not push into a full short street after 25 seconds and block the junction', () => {
+  emptyStreets('frankfurt-rebstock');
+  const c = connection(RING.into);
+  const other = connection(RING.other);
+  car(c.out, c.outIdx, 3);
+  car(other.out, other.outIdx, other.out.lane[other.outIdx].len - 3);
+  const v = car(c.in, c.inIdx, 3, c);
+  assert.ok(roomWait(v, c, 100) > 90);
+});
+
+test('two cars from neighbouring lanes that run together after the lights do not touch', () => {
+  emptyStreets('frankfurt');
+  const left = connection('q591>q365');
+  const right = connection('q591>q364');
+  for (const behind of [0, 1.5, 4]) {
+    TR.veh = [];
+    TR.time = 0;
+    while (sigState(left.node, 'q591', TR.time, 'left') !== 'g') TR.time += 0.5;
+    const a = car(left.in, left.inIdx, 2.4, left);
+    const b = car(right.in, right.inIdx, 2.4 + behind, right);
+    let deepest = 0;
+    step(70, () => {
+      deepest = Math.max(deepest, overlap(a, b));
+    });
+    assert.ok(deepest < 0.1, `${deepest} m with ${behind} m between them`);
+    assert.ok(a.conn !== left && b.conn !== right, 'both are through');
+  }
+});
+
+test('two cars that stand nose to nose let go of each other', () => {
+  emptyStreets('frankfurt');
+  const e = MAP.edgeList.find((o) => o.lane[0]?.len > 120 && o.lane[1] && !o.noAI);
+  const a = car(e, 0, 70);
+  const b = car(e, 1, 70);
+  const p = e.lane[0].at(e.lane[0].len - 60);
+  const at = e.lane[1].project(p.x, p.z);
+  Object.assign(b, { s: at.s, lo: -at.d });
+  const from = a.s;
+  let stood = 0;
+  step(30, () => {
+    if (a.v < 0.2) stood += DT;
+  });
+  assert.ok(stood < 12, `${stood} s`);
+  assert.ok(a.e !== e || a.s > from + 15);
+});

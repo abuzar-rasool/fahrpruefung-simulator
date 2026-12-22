@@ -2133,7 +2133,8 @@ function specialChecks(dt) {
 }
 export const BIKE_GAP = { town: 1.5, rural: 2, lane: 0.7 };
 export const outOfTown = (e) => !!e && e.kind === 'land';
-export const bikeGapNeed = (e, w) => (!w.carLane ? BIKE_GAP.lane : outOfTown(e) ? BIKE_GAP.rural : BIKE_GAP.town);
+const onCycleLane = (w) => !w.carLane || (w.cycleLo != null && w.lo - w.cycleLo < 0.3);
+export const bikeGapNeed = (e, w) => (onCycleLane(w) ? BIKE_GAP.lane : outOfTown(e) ? BIKE_GAP.rural : BIKE_GAP.town);
 function bikePass(P, w, dy) {
   const gap = Math.abs(dy) - ((P.wid || 1.8) + (w.wid || 0.6)) / 2;
   if (gap >= bikeGapNeed(P.e, w)) return;
@@ -2159,7 +2160,7 @@ function cyclistAhead(P, reach) {
   const ch = Math.cos(P.h);
   const sh = Math.sin(P.h);
   for (const w of TR.veh) {
-    if (w.type !== 'bike' || !w.carLane || Math.cos(w.h - P.h) < 0.6) continue;
+    if (w.type !== 'bike' || onCycleLane(w) || Math.cos(w.h - P.h) < 0.6) continue;
     const dx = (w.x - P.x) * ch + (w.z - P.z) * sh;
     const dy = -(w.x - P.x) * sh + (w.z - P.z) * ch;
     if (dx > 0 && dx < reach && dy > -0.8 && dy < 2.6) return w;

@@ -655,6 +655,30 @@ function easeBends(pts, minR) {
   return out;
 }
 const splitFlows = (a, b) => a.in === b.out && !a.in.oneway && a.out.oneway && b.in.oneway && a.out !== b.in;
+const STOP_BACK = { most: 8, exit: 8, forExit: 4 };
+const NEEDLE = { reach: 1.5, round: 0.67 };
+const CROSSES = { side: 0.5, ends: 0.3 };
+export function pathsCross(a, b) {
+  let left = false;
+  let right = false;
+  for (let s = 0; s <= a.len; s += 0.25) {
+    const p = a.at(s);
+    const q = b.project(p.x, p.z);
+    if (q.s < CROSSES.ends || q.s > b.len - CROSSES.ends) continue;
+    left ||= q.d < -CROSSES.side;
+    right ||= q.d > CROSSES.side;
+  }
+  return left && right;
+}
+const apartFlows = (a, b) => (splitFlows(a, b) || splitFlows(b, a)) && !pathsCross(a.poly, b.poly);
+function withoutEndCrumbs(line, outerLane) {
+  const p = line.p.slice();
+  const laneRunsBack = (end, next, after) =>
+    outerLane * Math.tan(Math.abs(wrapPi(headingOf(next, after) - headingOf(end, next))) / 2) > gap(end, next);
+  while (p.length > 2 && laneRunsBack(p[0], p[1], p[2])) p.splice(1, 1);
+  while (p.length > 2 && laneRunsBack(p[p.length - 1], p[p.length - 2], p[p.length - 3])) p.splice(p.length - 2, 1);
+  return p.length === line.p.length ? line : new Poly(p);
+}
 function firstLight(M, inc, startP) {
   const lot = M.edgeList.find((e) => e.lot);
   const from = lot ? (M.nodes[lot.a].type === 'deadend' ? lot.b : lot.a) : null;
@@ -890,7 +914,12 @@ function realLayout(T, seed, h) {
   if (schoolE) Object.assign(schoolE, { school: true, limit: 30, zebra: Math.round(mid(schoolE) + 6) });
 
   const plain = shuf(plainZ().filter((e) => !e.school && shapeLen(e) > 96));
-  const take = () => plain.pop();
+  const cycleRoads = new Set((city && T.bikes ? T.bikes : []).flatMap((i) => partsOf(i)));
+  const take = () => {
+    let e = plain.pop();
+    while (e && cycleRoads.has(e)) e = plain.pop();
+    return e;
+  };
   {
     let e = take();
     if (e) e.narrow = { s0: mid(e) - 12, s1: mid(e) + 12, side: ch(0.5) ? 1 : -1 };
@@ -904,7 +933,7 @@ function realLayout(T, seed, h) {
     );
     const nSites = 1 + Math.floor(R() * 3);
     for (let i = 0; i < nSites; i++) {
-      e = i === 0 && towns.length ? towns[0] : take();
+      e = (i === 0 && towns.find((q) => !cycleRoads.has(q))) || take();
       if (!e) continue;
       e.narrow = { s0: mid(e) - 13, s1: mid(e) + 13, side: ch(0.5) ? 1 : -1, site: true };
       if (!city && e.kind === 'town') Object.assign(e, { limit: 30, temp: true });
@@ -1641,7 +1670,7 @@ function buildGraph() {
     if (e.zebraNear) e.zebra = Math.round(e.zebraNear === 'a' ? e.trimA + 11 : e.len - e.trimB - 11);
   for (const e of M.edgeList) {
     if (e.len - e.trimA - e.trimB < (e.short ? 0 : 6)) return false;
-    const core = e.poly.slice(e.trimA, e.len - e.trimB);
+    const core = withoutEndCrumbs(e.poly.slice(e.trimA, e.len - e.trimB), e.hw - (e.bike || e.lw) / 2);
     e.core = core;
     if (e.nl) {
       const wide = Math.max(...e.nl);
@@ -1747,7 +1776,7 @@ function buildGraph() {
       for (const b of n.conns) {
         if (a === b) continue;
         if (a.in === b.in && a.bike === b.bike) continue;
-        if (n.real && (splitFlows(a, b) || splitFlows(b, a))) continue;
+        if (n.real && apartFlows(a, b)) continue;
         const lim = a.bike || b.bike ? 1.7 : sharpTurn(a) || sharpTurn(b) ? 3.2 : 2.3;
         let s0 = -1;
         let s1 = -1;
@@ -1823,9 +1852,11 @@ function buildGraph() {
       vmax = n.rb ? 4.6 : 6;
     } else {
       const X = lineX(p0, fa, p1, fo);
-      if (Math.abs(cr) > 0.15 && X && X.t > 0.2 && X.u < -0.2) pts = bezQ(p0, X, p1, 14);
+      const apart = hyp(p1.x - p0.x, p1.z - p0.z);
+      const needle = !!X && Math.max(X.t, -X.u) > NEEDLE.reach * apart;
+      if (Math.abs(cr) > 0.15 && X && X.t > 0.2 && X.u < -0.2 && !needle) pts = bezQ(p0, X, p1, 14);
       else {
-        const k = hyp(p1.x - p0.x, p1.z - p0.z) * 0.4;
+        const k = apart * (needle && dt < 0 ? NEEDLE.round : 0.4);
         pts = bezC(p0, { x: p0.x + fa.x * k, z: p0.z + fa.z * k }, { x: p1.x - fo.x * k, z: p1.z - fo.z * k }, p1, 12);
       }
       const th = Math.acos(clamp(dt, -1, 1));
@@ -1863,20 +1894,28 @@ function buildGraph() {
   }
   function stopBack(n, c) {
     const q = c.poly.at(0);
-    const pts = [];
+    const paths = [];
+    const exits = [];
+    const take = (line, upTo, into) => {
+      for (let s = 0; s <= Math.min(upTo, line.len); s += 1) into.push(line.at(s));
+    };
     for (const o of n.conns)
-      if (o.in !== c.in && !o.bike) for (let s = 0; s <= o.poly.len; s += 1) pts.push(o.poly.at(s));
-    const clear = (d) => {
+      if (o.in !== c.in && !o.bike) {
+        take(o.poly, Infinity, paths);
+        take(o.out.lane[o.outIdx], STOP_BACK.exit, exits);
+      }
+    const clear = (d, pts) => {
       let best = Infinity;
       for (const k of [0.5, 2.2, 3.9]) {
         const x = q.x - q.dx * (1.8 + d + k);
         const z = q.z - q.dz * (1.8 + d + k);
         for (const p of pts) best = Math.min(best, hyp(p.x - x, p.z - z));
       }
-      return best;
+      return best >= 2.1;
     };
-    for (let d = 0; d < 8; d += 0.5) if (clear(d) >= 2.1) return d;
-    return 8;
+    for (let d = 0; d <= STOP_BACK.forExit; d += 0.5) if (clear(d, paths) && clear(d, exits)) return d;
+    for (let d = 0; d < STOP_BACK.most; d += 0.5) if (clear(d, paths)) return d;
+    return STOP_BACK.most;
   }
   function tightest(pts) {
     let r = Infinity;
@@ -1928,7 +1967,7 @@ function buildGraph() {
     const L = ln.len;
     const slots = e.carSlots?.[idx];
     const d = e.lw * (slots ? slots[k] - slots[0] : k);
-    const end = Math.max(L * 0.5, L - 25);
+    const end = L < 12 ? L : Math.max(L * 0.5, L - 25);
     const start = Math.max(0, Math.min(end - 20, L - 60));
     const pts = [];
     for (let q = 0; ; q += 2) {
