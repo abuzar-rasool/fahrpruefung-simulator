@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { ENV_TEX, blendFacade, glazing, grainAtStreetLevel, paverPhoto } from './surfaces.js';
 import { facadeMaterial, facadePhotos } from './facade-material.js';
 import { coverGround, loadCover } from './ground-cover.js';
+import { shellWindows } from './shell-windows.js';
 import { cityGround, tunnelCuts } from './tunnel-ground.js';
 import { bridgeInstances } from './bridges.js';
 import { GLOW_KINDS, LOD2_KINDS } from './lod2mesh.js';
@@ -184,10 +185,12 @@ function materials(opts, detailed) {
   mats.walk.userData.envWet = 0.75;
   for (const m of Object.values(mats)) if (opts.patch) opts.patch(m);
   const gpu = opts.renderer?.gpuSurfaces;
+  if (opts.patch) shellWindows(mats.shell, gpu);
   const photos = detailed ? facadePhotos() : null;
   if (detailed && opts.patch) {
     glazing([mats.shop], gpu);
-    if (gpu) photos.walls.ready.then(() => photos.walls.map.value && gpu.plaster(mats.plain, photos.walls.map.value));
+    if (gpu)
+      photos.walls.ready.then(() => photos.walls.map.value && gpu.plaster(mats.plain, photos.walls.map.value, asphT));
   }
   mats.win = facadeMaterial({
     renderer: opts.renderer,
