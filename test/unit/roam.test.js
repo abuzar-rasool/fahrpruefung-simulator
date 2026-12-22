@@ -76,6 +76,27 @@ test('a start on a bridge and the way back onto the road stay on the bridge', ()
   assert.ok(P.level > 0);
 });
 
+test('the way back from the edge of the map ends at the height of the street it leads to', () => {
+  const backTo = (from, to, idx) => {
+    drivesFree({ ...from, roam: true });
+    Object.assign(EX, { back: { e: to.id, idx, plan: [] }, edgeSaid: EX.t - 10 });
+    P.hand = false;
+    let moved = false;
+    for (let k = 0; k < 900 && !moved; k++) {
+      const { x, z } = P;
+      driveStep(DT, { gas: true }, null);
+      moved = hyp(P.x - x, P.z - z) > 50;
+    }
+    assert.deepEqual([P.e?.id, P.level], [to.id, levelAt(to, P.es)], to.street);
+    return P.level;
+  };
+  useTown('frankfurt-rebstock');
+  assert.equal(backTo({ edgeId: 'q175', dir: 1, s: 20 }, MAP.edges.q46, 1), 0, 'from a bridge down to a street');
+  useTown('offenbach');
+  const lost = MAP.edgeList.find((e) => e.nb.type === 'portal' && e.lane[0].len > 60 && !e.levels);
+  assert.equal(backTo({ edgeId: lost.id, dir: 0, s: 10 }, MAP.edges.q3157, 0), -1, 'into an underpass');
+});
+
 test('the learner chooses the way on a two-way street and never against a one-way street', () => {
   useTown('offenbach');
   const twoWay = sample(

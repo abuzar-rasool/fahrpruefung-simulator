@@ -230,6 +230,7 @@ export function driveStep(dt, ctl, looks) {
     const T = EX.teleport;
     EX.teleport = null;
     playerPose(T.x, T.z, T.h, T.v);
+    P.level = T.level ?? P.level;
     clearAround(T.x, T.z, T.clear || 30);
     updatePlayerNav(P);
     P.navEv.length = 0;

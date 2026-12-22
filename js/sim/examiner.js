@@ -20,6 +20,7 @@ import { CW, entryS, rightEdge, laneClosed } from '../core/carriageway.js';
 import { useAutobahn } from '../core/autobahn.js';
 import { CELL, listGrid, listNear } from '../core/grid.js';
 import { arrowsAllow, bends, headingAlong, hurried, laneTask, unhurriedSeconds } from '../core/lane-choice.js';
+import { levelAt } from '../core/levels.js';
 import { onRing, ringExit, ringPart, signalSide } from '../core/roundabouts.js';
 import { openRoads, stepsBack, waysOn } from '../core/open-roads.js';
 
@@ -4012,13 +4013,15 @@ function edgePose() {
   if (CW.chain && P.e && CW.chain.includes(P.e.id) && MAP.role.exitRamp) {
     const r = MAP.edges[MAP.role.exitRamp];
     const q = r.lane[0].at(Math.min(20, r.lane[0].len / 3));
-    return { x: q.x, z: q.z, h: Math.atan2(q.dz, q.dx), v: 0, clear: 60, turned: true, plan: null };
+    const level = levelAt(r, r.poly.project(q.x, q.z).s);
+    return { x: q.x, z: q.z, h: Math.atan2(q.dz, q.dx), v: 0, level, clear: 60, turned: true, plan: null };
   }
   EX.back ??= { e: START.edge, idx: 0, plan: MAP.route.map((st) => ({ ...st })) };
   const e = MAP.edges[EX.back.e];
   const ln = e.lane[EX.back.idx];
   const q = ln.at(Math.min(20, ln.len / 2));
-  return { x: q.x, z: q.z, h: Math.atan2(q.dz, q.dx), v: 0, clear: 40, turned: true, plan: EX.back.plan };
+  const level = levelAt(e, e.poly.project(q.x, q.z).s);
+  return { x: q.x, z: q.z, h: Math.atan2(q.dz, q.dx), v: 0, level, clear: 40, turned: true, plan: EX.back.plan };
 }
 function softEdge() {
   const P = EX.P;
