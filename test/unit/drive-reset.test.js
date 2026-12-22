@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TR, trafficInit } from '../../js/sim/traffic.js';
-import { P } from '../../js/sim/player.js';
+import { P, playerReset } from '../../js/sim/player.js';
 import { EX, exInit } from '../../js/sim/examiner.js';
 import { carAtStart, town } from '../helpers/game.js';
 
@@ -35,4 +35,10 @@ test('a new drive forgets what the examiner noted about junctions and cars in th
   Object.assign(EX, { rowStill: { ids: new Set([1]) }, indDist: 500, gpStop: {}, trigNode: {}, laneSaid: 'x' });
   exInit('exam', P);
   for (const key of ['rowStill', 'indDist', 'gpStop', 'trigNode', 'laneSaid']) assert.equal(EX[key], undefined, key);
+});
+
+test('a new drive starts on the ground, also when the last one ended on a bridge', () => {
+  P.level = 1;
+  playerReset(0, 0, 0, 0);
+  assert.equal(P.level, 0);
 });

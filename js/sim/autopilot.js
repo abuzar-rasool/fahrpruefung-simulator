@@ -20,6 +20,7 @@ import { EX, connFor, doorTip, emergencyStopCommanded, exLook, parkPose, signalW
 import { CAR, WHEEL_MAX } from './player.js';
 import { reverseSteer } from './basictasks.js';
 import { hurryStopRoom } from './street-events.js';
+import { strollerRoom } from './junction-scene.js';
 import { stillPullingOut } from './local-traffic.js';
 
 export const AP = {
@@ -212,7 +213,8 @@ export function apStep(dt, P) {
     const dd = pr.s - g.s - g.len / 2;
     if (pr.dist < 1.85 && dd > -1 && dd < 45) g.v = Math.min(g.v, Math.sqrt(2 * 2.5 * Math.max(0, dd - 3)));
   }
-  const hurryRoom = g.conn ? null : hurryStopRoom(g.poly, g.s, g.len);
+  const personRoom = (find) => (g.conn ? null : find(g.poly, g.s, g.len));
+  const hurryRoom = personRoom(hurryStopRoom) ?? personRoom(strollerRoom);
   if (hurryRoom != null && hurryRoom > 0)
     g.v = Math.min(g.v, Math.max(Math.sqrt(2 * 2.5 * Math.max(0, hurryRoom - 4)), g.v - 5 * dt));
   if (SIM.env) {

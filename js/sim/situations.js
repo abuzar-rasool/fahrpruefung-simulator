@@ -6,11 +6,12 @@ const laneFree = (e, idx, s, gap) =>
 
 const cross = (a, b) => a.d.x * b.d.z - a.d.z * b.d.x;
 const dot = (a, b) => a.d.x * b.d.x + a.d.z * b.d.z;
-const fromRight = (arm, o) => cross(o, arm) > 0.5;
-const fromLeft = (arm, o) => cross(o, arm) < -0.5;
-const opposite = (arm, o) => dot(o, arm) < -0.7;
-const otherArms = (n, arm) => n.arms.filter((o) => o !== arm && o.canIn && !o.e.noAI && o.e.kind !== 'ramp');
-const connFrom = (n, o, turn) => (n.connMap[o.e.id] || []).find((c) => !c.bike && !c.closed && c.turn === turn) || null;
+export const fromRight = (arm, o) => cross(o, arm) > 0.5;
+export const fromLeft = (arm, o) => cross(o, arm) < -0.5;
+export const opposite = (arm, o) => dot(o, arm) < -0.7;
+export const otherArms = (n, arm) => n.arms.filter((o) => o !== arm && o.canIn && !o.e.noAI && o.e.kind !== 'ramp');
+export const connFrom = (n, o, turn) =>
+  (n.connMap[o.e.id] || []).find((c) => !c.bike && !c.closed && c.turn === turn) || null;
 
 const goes = (n, o, ...turns) => turns.some((t) => !!connFrom(n, o, t));
 

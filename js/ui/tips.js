@@ -131,6 +131,10 @@ const TIPS = {
     'Fahre nur ein, wenn der andere weder bremsen noch ausweichen muss. Die Lücke muss groß genug sein.',
     'Only pull out if the other driver need not brake or swerve. The gap must be big enough.',
   ],
+  lookout: [
+    'Grün heißt nicht, dass die Kreuzung leer ist. Schau vor dem Losfahren links und rechts, ob noch jemand kreuzt.',
+    'Green does not mean the junction is empty. Before you go, look left and right for anyone still crossing.',
+  ],
   abcut: [
     'Auf der Autobahn hat der durchgehende Verkehr Vorfahrt. Lücke im Spiegel suchen, Schulterblick, dann zügig einfädeln.',
     'On the Autobahn through traffic has priority. Find a gap in the mirror, shoulder check, then merge briskly.',

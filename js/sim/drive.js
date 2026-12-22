@@ -15,6 +15,7 @@ import { kerbDeflect, kerbResist, liveCorners, onPavement } from './kerb.js';
 import { TR, trafficInit, trafficStep, updatePlayerNav } from './traffic.js';
 import { onYard } from '../core/kerbs.js';
 import { streetQuiet } from './street-events.js';
+import { closeScene, openScene, sceneJudge, sceneTraffic } from './junction-scene.js';
 
 export const OFF_ROAD_SECONDS = 3;
 export const STUCK_SECONDS = 5;
@@ -39,6 +40,12 @@ function clearAround(x, z, r) {
   TR.peds = TR.peds.filter((w) => hyp(w.x - x, w.z - z) > r);
 }
 
+function laneToTake({ scene }, e) {
+  if (scene?.from !== e.id) return null;
+  const conn = MAP.nodes[scene.node].connMap[e.id].find((c) => !c.far && !c.bike && c.out.id === scene.out);
+  return conn?.appr || conn?.lead || null;
+}
+
 function placeAtSpot(spot) {
   const e = spot && MAP.edges[spot.edgeId];
   if (!e) return false;
@@ -50,7 +57,7 @@ function placeAtSpot(spot) {
     P.lastEdge = e;
     return true;
   }
-  const lane = e.lane[e.oneway ? 0 : spot.dir || 0] || e.lane[0];
+  const lane = laneToTake(spot, e) || e.lane[e.oneway ? 0 : spot.dir || 0] || e.lane[0];
   const s = clamp(spot.s, 4, Math.max(4, lane.len - 4));
   const q = lane.at(s);
   playerReset(q.x, q.z, Math.atan2(q.dz, q.dx), 0);
@@ -61,10 +68,11 @@ function placeAtSpot(spot) {
 }
 
 export function startSimDrive(mode, keepConditions = false, spot = null) {
+  closeScene();
   buildMap();
   if (MAP.ab) useAutobahn(MAP, 'main');
   if (MAP.info.city) for (const st of MAP.route) if (MAP.nodes[st.node]) liveCorners(MAP.nodes[st.node]);
-  if (!keepConditions) rollConditions();
+  if (!keepConditions) rollConditions(undefined, spot?.typical);
   TR.density = +SIM.cond.dens;
   P.lookYaw = 0;
   P.lookPitch = 0;
@@ -89,9 +97,11 @@ export function startSimDrive(mode, keepConditions = false, spot = null) {
   }
   updatePlayerNav(P);
   P.navEv.length = 0;
+  if (custom && spot.scene) openScene(spot.scene);
 }
 
 export function jumpToSpot(spot) {
+  closeScene();
   if (!placeAtSpot(spot)) return false;
   clearAround(P.x, P.z, 40);
   EX.crash = null;
@@ -173,8 +183,10 @@ export function driveStep(dt, ctl, looks) {
     }
   }
   updatePlayerNav(P);
+  sceneTraffic(dt);
   trafficStep(dt);
   exStep(dt, sweep);
+  sceneJudge();
   trailStep(P, EX);
   watchOffRoad(dt);
   if (EX.ab.zone != null && P.ind && !AP.on) {
