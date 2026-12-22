@@ -249,6 +249,38 @@ test('nobody is asked for a lane that begins and ends inside the same crossing',
   assert.deepEqual(calls, []);
 });
 
+test('a fork just behind a crossing is announced before the crossing', () => {
+  useTown('frankfurt');
+  const next = [
+    { node: 'Q459', out: 'q12' },
+    { node: 'Q8', out: 'q650' },
+  ];
+  const [call] = listen('q617', 'Q336', 'q414', { lane: 1, speed: 30, from: 30, to: 5, next });
+  assert.equal(call?.de, 'Bitte halten Sie sich an der nächsten Gabelung rechts.');
+});
+
+test('a turn right behind a fork is announced together with the fork', () => {
+  useTown('frankfurt');
+  const next = [
+    { node: 'Q349', out: 'q426' },
+    { node: 'Q350', out: 'q427' },
+  ];
+  const [call] = listen('q415', 'Q338', 'q416', { speed: 45, to: 5, next });
+  assert.equal(
+    call?.de,
+    'Bitte halten Sie sich an der nächsten Gabelung rechts. Danach biegen Sie an der Ampel nach rechts ab.',
+  );
+  recorded(call);
+});
+
+test('a fork right behind a bend of the road is announced before the bend', () => {
+  useTown('offenbach');
+  const c = wayTo('q857', 'Q547', 'q859');
+  assert.deepEqual([c.node.type, c.turn], ['pass', 'right']);
+  const [call] = listen('q857', 'Q547', 'q859', { speed: 30, to: 5, next: [{ node: 'Q2082', out: 'q1385' }] });
+  assert.equal(call?.de, 'Bitte halten Sie sich an der nächsten Gabelung rechts.');
+});
+
 test('a call that leaves no time to listen and signal costs no indicator fault', () => {
   useTown('offenbach');
   const c = wayTo('q3397', 'Q1692', 'q2405');

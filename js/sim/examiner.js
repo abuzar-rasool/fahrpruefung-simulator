@@ -517,7 +517,9 @@ const otherStraights = (n, inE, c) =>
   (n.connMap[inE.id] || []).filter(
     (q) => q !== c && q.out !== c?.out && !q.bike && !q.closed && !q.far && q.turn === 'straight',
   );
-function forkSide(n, inE, c) {
+const forksFurther = (n, inE, c, side) =>
+  otherStraights(n, inE, c).some((q) => wrapPi(headingAlong(q) - headingAlong(c)) * side > 0);
+export function forkSide(n, inE, c) {
   if (!MAP.info.city || n.type === 'pass' || c?.turn !== 'straight' || ringPart(c)) return 0;
   const others = otherStraights(n, inE, c);
   if (!others.length) return 0;
@@ -760,7 +762,7 @@ function nextAction(st, current, passed, reach = null) {
   let c = current;
   let metres = 0;
   if (st.task) return null;
-  for (let k = 1; ; k++) {
+  for (let k = EX.plan.indexOf(st) + 1; ; k++) {
     const next = EX.plan[k];
     const edge = c.out;
     if (!next || next.ab || next.uturn || next.said) return null;
@@ -773,22 +775,22 @@ function nextAction(st, current, passed, reach = null) {
     const direction = n.type === 'pass' ? null : directionFor(k, n, edge);
     if (direction) {
       const turn = { '↰': 'left', '↱': 'right' }[direction[2]];
-      const fork = forkSide(n, edge, c) !== 0;
-      const mistaken = ([at, from]) => (fork ? otherStraights(at, from).length > 1 : offers(at, from, turn));
+      const fork = forkSide(n, edge, c);
+      const mistaken = ([at, from, way]) => (fork ? forksFurther(at, from, way, fork) : offers(at, from, turn));
       const early = turn ? passed.filter(mistaken) : [];
       const clear = turn && !fork && passed.length && !early.length ? nextPossibleTurn(turn) : direction;
       const shut = !!turn && !fork && passed.some(([at, from]) => showsRoad(at, from, turn));
-      return { k, metres, lead, direction: clear, early, shut, both: false };
+      return { k, metres, lead, conn: c, direction: clear, early, shut, both: false };
     }
     if (next.task) return null;
-    if (n.type !== 'pass') passed.push([n, edge]);
+    if (n.type !== 'pass') passed.push([n, edge, c]);
   }
 }
 function previewTurn(st, current, reach) {
   const P = EX.P;
   const here = P.apNode;
-  if (current.turn !== 'straight' || ringPart(current)) return null;
-  const a = nextAction(st, current, here.type === 'pass' ? [] : [[here, P.e]], reach);
+  if ((here.type !== 'pass' && current.turn !== 'straight') || ringPart(current)) return null;
+  const a = nextAction(st, current, here.type === 'pass' ? [] : [[here, P.e, current]], reach);
   if (!a) return null;
   if (!a.early.length) return a.shut && !reach && timeTo(a.metres) > CALL.urgent + CALL.settle ? null : a;
   if (!MAP.info.city || a.early.length > 1 || a.early[0][0] !== here) return null;
@@ -844,7 +846,7 @@ function laneDue(need, st, current) {
     return helped ? { step, words: laneSentence(need, false) } : null;
   }
   if (left > unhurriedSeconds(need.changes) && !near) return null;
-  const between = P.apNode.type === 'pass' ? [] : [[P.apNode, P.e]];
+  const between = P.apNode.type === 'pass' ? [] : [[P.apNode, P.e, current]];
   const turn = turnOf(need);
   const action = turn ? nextAction(st, current, between, Infinity) : null;
   const direction = turn
@@ -964,7 +966,8 @@ function routeStep(dt) {
     }
     if (preview) {
       const until = markSaid(preview.k);
-      sayRouteDirection(until, withLane(preview.direction));
+      const then = !preview.both && !lane?.both && followUp(until, preview.conn, null);
+      sayRouteDirection(until, then ? withFollowUp(preview.direction, then) : withLane(preview.direction));
       Object.assign(EX.said, { at: EX.plan[preview.k], preview: { k: preview.k, distance: preview.metres } });
       return;
     }
@@ -978,7 +981,8 @@ function routeStep(dt) {
       EX.said.at = st;
     }
   } else if (st.said && EX.t - st.calledAt > CHAIN.again && P.apDist <= leadTo(P.e, P.dir, st)) {
-    const first = signalSide(current) && directionFor(0, P.apNode, P.e);
+    const turns = signalSide(current) || forkSide(P.apNode, P.e, current);
+    const first = turns && directionFor(0, P.apNode, P.e);
     const then = first && followUp(st, current, need);
     if (!then || then.lane?.laneAt != null) return;
     sayRouteDirection(st, withFollowUp(first, then));
