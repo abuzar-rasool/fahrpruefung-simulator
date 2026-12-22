@@ -12,6 +12,7 @@ import * as sim_kerb from '../sim/kerb.js';
 import * as sim_player from '../sim/player.js';
 import * as sim_situations from '../sim/situations.js';
 import * as sim_traffic from '../sim/traffic.js';
+import * as sim_street_events from '../sim/street-events.js';
 import * as input_controls from '../input/controls.js';
 import * as input_headtrack from '../input/headtrack.js';
 import * as input_look from '../input/look.js';
@@ -51,6 +52,7 @@ const mods = {
   sim_player,
   sim_situations,
   sim_traffic,
+  sim_street_events,
   input_controls,
   input_headtrack,
   input_look,
