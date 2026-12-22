@@ -1,97 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAP } from '../../js/core/map.js';
-import { CW } from '../../js/core/carriageway.js';
-import { SIM } from '../../js/core/state.js';
 import { EX, exInit, exStep, portalAhead } from '../../js/sim/examiner.js';
 import { AP } from '../../js/sim/autopilot.js';
-import { JAM } from '../../js/sim/jam.js';
 import { P, playerReset } from '../../js/sim/player.js';
 import { TR, trafficInit, updatePlayerNav } from '../../js/sim/traffic.js';
-import { driveStep, startSimDrive } from '../../js/sim/drive.js';
+import { driveStep } from '../../js/sim/drive.js';
 import { useCity } from '../helpers/fingerprint.js';
-
-const close = () => {
-  MAP.city = false;
-  MAP.cityOnly = false;
-  MAP.fullExam = false;
-  MAP.town = undefined;
-  MAP.built = false;
-};
-
-function demo(seed, route) {
-  SIM.opt.townStyle = 'auto';
-  JAM.drives = 0;
-  useCity(seed, route);
-  startSimDrive('demo');
-  EX.maxT = Infinity;
-  const log = { said: [], names: [CW.name], fades: 0, onWest: false, from: null, to: null };
-  EX.onSay = (de) => log.said.push(de);
-  const step = () => {
-    driveStep(1 / 60, {}, null);
-    if (CW.name !== log.names[log.names.length - 1]) log.names.push(CW.name);
-    if (CW.name !== 'main' && log.from == null) log.from = EX.t;
-    if (EX.fade && EX.fade.at === EX.t) log.fades++;
-    if (CW.name === 'back' && P.e && CW.chain.includes(P.e.id)) log.onWest = true;
-    else if (log.onWest && log.to == null && P.e && !P.jx) log.to = EX.t;
-  };
-  const run = (until, minutes = 90) => {
-    for (let k = 0; k < minutes * 3600 && EX.phase === 'drive' && AP.on && !EX.crash && !until(); k++) step();
-  };
-  return { log, run };
-}
-const serious = (from = -1, to = Infinity) =>
-  EX.faults
-    .filter((f) => f.sev >= 2 && f.t >= from && f.t <= to)
-    .map((f) => `${f.code}${f.sev}@${Math.round(f.t)} ${f.road}`);
-
-test('a learner who misses AS 53 drives on to AS 54, comes back westbound and finishes the full exam with no teleport', () => {
-  try {
-    const { log, run } = demo(1, 'full');
-    AP.miss.add('main');
-    run(() => false);
-    assert.equal(
-      EX.phase,
-      'done',
-      `${EX.crash?.en ?? AP.mode} at ${EX.t.toFixed(2)}s on ${P.e?.id} ${P.e?.street} (${P.x.toFixed(2)}, ${P.z.toFixed(2)})`,
-    );
-    assert.ok(log.from != null && log.to != null);
-    assert.deepEqual(serious(log.from - 5, log.to + 60), [], 'no serious fault on the way round');
-    assert.ok(log.said.includes('Fahren Sie bitte bis zur nächsten Ausfahrt und dort ab.'));
-    assert.ok(!log.said.includes('Ausfahrt verpasst. Ich setze Sie vor die Ausfahrt zurück.'));
-    assert.deepEqual(log.names, ['main', 'detour', 'back']);
-    assert.ok(log.onWest, 'drove on the westbound carriageway');
-    assert.equal(log.fades, 0);
-    assert.ok(!EX.faults.some((f) => f.code === 'nav' && f.sev > 0), 'a missed exit is no fault of its own');
-    startSimDrive('demo');
-    assert.equal(CW.name, 'main', 'the next drive starts on the eastbound carriageway again');
-    assert.equal(MAP.role.exitRamp, MAP.ab.list.main.roles.exitRamp);
-  } finally {
-    close();
-  }
-});
-
-test('past AS 54 too, the examiner asks for the next exit, then a short fade puts the car on the AS 54 exit ramp and the exam goes on', () => {
-  try {
-    const { log, run } = demo(1, 'full');
-    AP.miss.add('main');
-    AP.miss.add('detour');
-    run(() => log.fades > 0);
-    assert.equal(log.fades, 1);
-    assert.ok(log.said.includes('An der nächsten Ausfahrt bitte raus.'));
-    assert.equal(log.said[log.said.length - 1], 'Wir fahren hier weiter.');
-    for (let k = 0; k < 3; k++) driveStep(1 / 60, {}, null);
-    assert.equal(P.e.id, MAP.ab.list.detour.roles.exitRamp, 'on the exit ramp, the right way round');
-    assert.ok(AP.on && AP.mode === 'road');
-    run(() => log.onWest && CW.local(P.x, P.z).s > CW.decel[1] + 200, 20);
-    assert.ok(log.onWest, 'back on the A 3, westbound');
-    assert.ok(P.e && !CW.chain.includes(P.e.id), 'left the A 3 at AS 53');
-    assert.equal(EX.phase, 'drive');
-    assert.deepEqual(serious(log.from - 5), []);
-  } finally {
-    close();
-  }
-});
+import { close, demo } from '../helpers/city-edge.js';
 
 test('a learner who drives out of town past the soft edge is asked to turn round, then put back on the route, and the exam goes on', () => {
   try {

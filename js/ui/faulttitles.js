@@ -269,21 +269,10 @@ const SEVERITY = {
   note: ['Hinweis, kein Fehler', 'Note, not a fault'],
   minor: ['Leichter Fehler', 'Minor fault'],
   serious: ['Schwerer Fehler', 'Serious fault'],
-  fail: ['Sofort nicht bestanden', 'Instant fail'],
-};
-
-const AREA = {
-  VB: ['Beobachtung', 'Observation'],
-  FP: ['Position', 'Position'],
-  GA: ['Tempo', 'Speed'],
-  KO: ['Zeichen geben', 'Signalling'],
-  FB: ['Bedienung', 'Car control'],
+  fail: ['Prüfung wäre beendet', 'Test would end'],
 };
 
 const SHOW_MS = { good: 3000, note: 3500, minor: 4000, serious: 6000, fail: 7500 };
-
-export const TOAST_MAX = 3;
-export const TOAST_GUARD_MS = 3500;
 
 const firstClause = (text) =>
   String(text || '')
@@ -312,20 +301,15 @@ export function faultIcon(f) {
 export function faultLabel(f) {
   const kind = faultKind(f);
   const [de, en] = SEVERITY[kind];
-  const area = AREA[f.cat];
-  if (kind === 'good' || kind === 'note' || !area) return { kind, de, en };
-  return { kind, de: de + ', ' + area[0], en: en + ', ' + area[1] };
+  return { kind, de, en };
 }
 
 export function toastMs(f) {
   return SHOW_MS[faultKind(f)];
 }
 
-export function admitToast(list, f, now) {
-  const same = list.find((q) => q.code === f.code);
-  if (same) return { refresh: same, evict: [] };
-  if (list.length < TOAST_MAX) return { refresh: null, evict: [] };
-  const victim = [...list].sort((a, b) => a.sev - b.sev || a.t - b.t)[0];
-  if (victim.sev > f.sev && now - victim.t < TOAST_GUARD_MS) return null;
-  return { refresh: null, evict: [victim] };
+export function admitToast(shown, f, now) {
+  if (!shown) return 'show';
+  if (shown.code === f.code) return 'refresh';
+  return shown.sev > f.sev && now - shown.t < toastMs(shown) ? 'drop' : 'show';
 }

@@ -36,14 +36,15 @@ test('only the ABS telltale holds text', () => {
 });
 
 test('every icon the page and the HUD code ask for exists', () => {
-  const sources = ['index.html', 'js/ui/hud.js', 'js/ui/prompts.js', 'js/ui/toasts.js'].map((f) =>
-    fs.readFileSync(path.join(ROOT, f), 'utf8'),
+  const sources = ['index.html', 'hud', 'prompts', 'toasts', 'taskhint', 'direction', 'lesson-run'].map((f) =>
+    fs.readFileSync(path.join(ROOT, f === 'index.html' ? f : 'js/ui/' + f + '.js'), 'utf8'),
   );
   const asked = new Set();
   for (const src of sources) {
     for (const m of src.matchAll(/href="#i-([a-z-]+)"/g)) asked.add(m[1]);
     for (const m of src.matchAll(/'((?:tt|dir|ind)-[a-z]+)'/g)) asked.add(m[1]);
     for (const m of src.matchAll(/\bicon\('([a-z-]+)'/g)) asked.add(m[1]);
+    for (const m of src.matchAll(/\], '([a-z-]+)', '/g)) asked.add(m[1]);
   }
   assert.ok(asked.size > 15);
   assert.deepEqual(

@@ -359,11 +359,18 @@ Behind the menu and the setup pages a model drive runs by itself: `app/main.js` 
 the current town (`menuDemoStart`, without the examiner's callbacks, so nothing is spoken, shown or counted) and
 restarts it at the end of the route. In the menu, `js/render/attract.js` replaces the cockpit view with slow camera shots of the car and the town that follow the moving car
 (`attractMode()` in `view.js`, also behind the setup pages except the cockpit practice). The first frame of a drive
-returns to the driver camera. The first test drive is coached step by step by `js/ui/coach.js` (the real
-pull-out routine first: handbrake, signal, mirror and shoulder check, then gas, steering and brakes).
+returns to the driver camera. The first test drive is coached by `js/ui/coach.js`
+(handbrake, gas, steering, brakes); its step is shown in the action line and never names a judged duty.
 
-Styles: tokens in `css/theme.css`, shared components in `css/ui.css`, the full-screen screens in `css/stage.css`, the
-coach in `css/coach.css`.
+The drive display (`js/ui/hud.js`) shows each fact once: one direction card at the top (`js/ui/direction.js` decides
+what it says, how long, and when it steps back so that it never covers a traffic light), one action line
+(`js/ui/prompts.js`, task steps in `js/ui/taskhint.js`, key caps in `js/ui/keycaps.js`), the speed, and one fault card
+(`js/ui/toasts.js`). `js/ui/lookneed.js` asks the examiner's own `mirrorOk` and `shJudge`, so a hint and a fault cannot
+disagree. The HUD compares before it writes: on a straight road only the speed number changes. In practice the in-car
+tablet shows the map (`js/render/drive-screen.js`).
+
+Styles: tokens in `css/theme.css`, shared components and the drive display in `css/ui.css`, the full-screen screens in
+`css/stage.css`.
 
 ## District previews and visual review
 
@@ -502,7 +509,7 @@ For a reproducibility check, run `node tools/build_city.js --out=/tmp/offenbach-
 
 `planExam` drafts a town leg, the emergency stop and turning round, a country road, optional sights and a last task, and takes the first draft that fits the time and has enough 30 zone (`EXAM.zone`) and 50 km/h streets (`EXAM.town`). Every step carries its `leg` and `kind`. If no draft fits, `buildMap` tries another town. The Autobahn needs more than 20 minutes with the way there and back, so only the `full` exam has it.
 
-`js/sim/exam-clock.js` compares the drive with the plan after every junction. A driver who is late first loses the optional sights, then gets a nearer last task, then loses turning round, the emergency stop and the country road. A country road already driven on another way counts, so the planned one is left out first. If the last task no longer fits, the examiner asks for a safe stop. The report names what was left out. `test/integration/city-exam.test.js` drives whole exams and checks what was reached.
+`js/sim/exam-clock.js` compares the drive with the plan after every junction. A driver who is late first loses the optional sights, then gets a nearer last task, then loses turning round, the emergency stop and the country road. A country road already driven on another way counts, so the planned one is left out first. If the last task no longer fits, the examiner asks for a safe stop. The report names what was left out. `test/integration/city-exam-1.test.js` (with `-2` and `-late`) drives whole exams and checks what was reached.
 
 ### Exam cues and replay verification
 

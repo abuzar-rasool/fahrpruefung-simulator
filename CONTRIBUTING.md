@@ -62,7 +62,8 @@ and where to add a city, a lesson, a rule, a sign, a task or a setting.
   1. On a branch `release/vX.Y.Z` from `main`, bump the version (`npm version X.Y.Z --no-git-tag-version` and
      `APP_VERSION` in `js/app/analytics.js`), rename *Unreleased* in the CHANGELOG, and update the README release
      and test-count badges.
-  2. Open the pull request "Release vX.Y.Z". CI runs every browser test on it. Squash-merge it when it is green.
+  2. Open the pull request "Release vX.Y.Z". CI runs every browser test and the
+     deep checks on it. Squash-merge it when it is green.
   3. Tag the merge commit `vX.Y.Z` and push the tag: that deploys the game to GitHub Pages and then publishes
      a GitHub release with that CHANGELOG section.
 
@@ -92,31 +93,28 @@ npm run test:bot    # the test bot drives 10 full exams with real car physics (a
 - **Every new rule gets a test, every fixed false fault gets the test that would have caught it.** Test what a driver
   would notice, not how the code is built inside.
 - No flaky tests: tests use simulation steps, never real time.
-- **What CI runs.** CI minutes are limited, so the heavy browser tests run only when asked for:
+- **What CI runs.** Everything runs side by side, so a full check takes about as long as its longest job (planned: at
+  most 5 minutes).
   - **Draft pull requests:** nothing. Mark the pull request ready for review when you want CI.
-  - **Every push to a ready pull request, and every push to `main`:** lint, type check, logic tests and the build
-    (about 3 minutes). A change to Markdown files or `docs/` only (except `docs/PUBLISH.md` and `docs/CREDITS.md`,
-    which ship with the game) starts no CI at all.
-  - **Release pull requests** (branch `release/vX.Y.Z`, see below): **all** browser tests, automatically. This is
-    the full check before a version goes out.
-  - **Other browser tests:** only on a pull request with the label **`browser-tests`**, or when the CI workflow is
-    started by hand (*Actions → CI → Run workflow*, which runs all of them). Adding the label starts them; while the label
-    stays on, every new push runs them again, so remove it while you keep pushing. Run `npm run test:e2e` on your
-    computer before you push instead, and add the label once before merging a change to game code, the page or
-    the build.
+  - **Every push to a ready pull request, and every push to `main`:** lint, type check, build, all logic tests, the
+    stored city drives, the map fidelity and the browser tests. A change to Markdown files or `docs/` only (except
+    `docs/PUBLISH.md` and `docs/CREDITS.md`, which ship with the game) starts no CI at all.
+  - **Every night if `main` changed, and on release pull requests** (`deep.yml`): 25 more city drives and exams, 50
+    planned routes and 10 bot exams in the browser. The bot exams are shown but do not block yet.
 
-  With the label, `tools/ci_plan.js` picks the browser tests from the changed files:
+  On a normal pull request `tools/ci_plan.js` picks the browser tests from the changed files:
   - game code, the page, assets, packages, test helpers, the build and CI itself (and any file it does not know):
     **all** browser tests;
   - a file in `test/e2e/`: **only that file**;
   - docs, logic tests, lint settings and developer tools (`tools/*.py`, the test bot): **no** browser tests.
 
-  The job summary of "Pick the browser tests" lists each changed file and why it did or did not start browser tests.
-- The browser tests run in up to 4 parallel jobs, balanced by the time of each file in `test/e2e/durations.json`
-  (`node tools/e2e_shards.js 4` shows the plan). Every job pays for its own setup and is rounded up to whole
-  minutes, so more jobs cost more minutes. A new file in `test/e2e/` needs its time there; take it from the
-  `duration_ms` lines of its CI job. Keep each file under about 3 minutes in CI: split a file that grows past that.
-- **Deploys.** GitHub Pages is deployed when a version tag (`vX.Y.Z`) is pushed. A push to `main` does not deploy.
+  The job summary of "Plan the jobs" lists each changed file and why it did or did not start browser tests.
+- **Keep CI quick.** The jobs are balanced by the time of each test file: `test/durations.json` (logic tests from about
+  5 seconds) and `test/e2e/durations.json` (every browser test file). Each job lists its slowest files in its summary;
+  copy new times from there. A logic test fails when a job is planned longer than 5 minutes: then split the slowest
+  file, or raise `LOGIC_SHARDS` or `MAX_SHARDS` in `tools/ci_plan.js`. GitHub runs at most 20 jobs at once.
+- **Deploys.** GitHub Pages is deployed when a version tag (`vX.Y.Z`) is pushed, and only after CI has passed for that
+  commit. A push to `main` does not deploy.
 
 ## Commits and pull requests
 

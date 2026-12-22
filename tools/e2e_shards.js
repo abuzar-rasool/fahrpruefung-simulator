@@ -16,9 +16,9 @@ export function readTimes() {
   return JSON.parse(fs.readFileSync(TIMES_FILE, 'utf8'));
 }
 
-export function planShards(files, times, count) {
+export function planShards(files, times, count, unknown = null) {
   const known = files.filter((f) => f in times).map((f) => times[f]);
-  const guess = known.length ? Math.max(...known) : 60;
+  const guess = unknown ?? (known.length ? Math.max(...known) : 60);
   const cost = (f) => (f in times ? times[f] : guess);
   const shards = Array.from({ length: count }, () => ({ seconds: 0, files: [] }));
   const byCost = [...files].sort((a, b) => cost(b) - cost(a) || a.localeCompare(b));

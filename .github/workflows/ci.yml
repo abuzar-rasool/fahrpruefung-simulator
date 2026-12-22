@@ -5,7 +5,7 @@ on:
     branches: [main]
     paths: ['**', '!**.md', '!docs/**', 'docs/PUBLISH.md', 'docs/CREDITS.md']
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, labeled]
+    types: [opened, synchronize, reopened, ready_for_review]
     paths: ['**', '!**.md', '!docs/**', 'docs/PUBLISH.md', 'docs/CREDITS.md']
   workflow_dispatch:
 
@@ -13,54 +13,17 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}-${{ github.event.action == 'labeled' && 'label' || 'code' }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: true
 
 jobs:
-  checks:
-    name: Lint and logic tests (${{ matrix.shard }}/4)
-    if: >-
-      github.event_name != 'pull_request' ||
-      (!github.event.pull_request.draft && github.event.action != 'labeled')
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4]
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - if: matrix.shard == 1
-        run: npm run lint
-      - if: matrix.shard == 1
-        run: npm run typecheck
-      - run: node --test --test-shard=${{ matrix.shard }}/4 test/unit/*.test.js test/integration/*.test.js
-      - if: matrix.shard == 1
-        name: Audit the code that ships to players
-        run: npm audit --omit=dev --audit-level=moderate
-      - if: matrix.shard == 1
-        name: Audit the developer tools (shown, not blocking)
-        run: npm audit --audit-level=moderate
-        continue-on-error: true
-      - if: matrix.shard == 1
-        name: Build the public copy
-        run: npm run build
-
   plan:
-    name: Pick the browser tests
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'pull_request' && !github.event.pull_request.draft &&
-       (github.event.action != 'labeled' || github.event.label.name == 'browser-tests') &&
-       (startsWith(github.head_ref, 'release/') || contains(github.event.pull_request.labels.*.name, 'browser-tests')))
+    name: Plan the jobs
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
+      logic: ${{ steps.plan.outputs.logic }}
       browser: ${{ steps.plan.outputs.browser }}
       matrix: ${{ steps.plan.outputs.matrix }}
     steps:
@@ -71,23 +34,85 @@ jobs:
         with:
           node-version: 22
       - id: plan
-        name: Decide from the changed files, or run everything (release pull requests and runs by hand)
+        name: Balance the tests by time and pick the browser tests from the changed files
         env:
+          EVENT: ${{ github.event_name }}
           HEAD_REF: ${{ github.head_ref }}
         run: |
-          if [ "${{ github.event_name }}" = pull_request ] && [ "${HEAD_REF#release/}" = "$HEAD_REF" ]; then
+          if [ "$EVENT" = pull_request ] && [ "${HEAD_REF#release/}" = "$HEAD_REF" ]; then
             git diff --name-only --no-renames HEAD^1 HEAD > "$RUNNER_TEMP/changed.txt"
             node tools/ci_plan.js changed "$RUNNER_TEMP/changed.txt"
           else
             node tools/ci_plan.js all
           fi
 
+  static:
+    name: Lint, types, audit and build
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run build
+      - name: Audit the code that ships to players
+        run: npm audit --omit=dev --audit-level=moderate
+      - name: Audit the developer tools (shown, not blocking)
+        run: npm audit --audit-level=moderate
+        continue-on-error: true
+
+  logic:
+    name: Logic tests (${{ matrix.shard }})
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.logic) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Run the logic test files of this job
+        env:
+          FILES: ${{ matrix.files }}
+        run: >-
+          node --test
+          --test-reporter=spec --test-reporter-destination=stdout
+          --test-reporter=./tools/slow_tests.js --test-reporter-destination="$GITHUB_STEP_SUMMARY"
+          $FILES
+
+  city:
+    name: City drives and map fidelity
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test:city
+      - if: ${{ !cancelled() }}
+        run: npm run fidelity
+
   browser:
     name: Browser tests (${{ matrix.shard }})
     needs: plan
     if: needs.plan.outputs.browser == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
@@ -99,20 +124,22 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - name: Run the browser test files of this shard
+      - name: Run the browser test files of this job
         env:
           FILES: ${{ matrix.files }}
-        run: |
-          echo "$FILES"
-          node --test --test-concurrency=1 --test-timeout=900000 $FILES
+        run: >-
+          node --test --test-concurrency=1 --test-timeout=900000
+          --test-reporter=spec --test-reporter-destination=stdout
+          --test-reporter=./tools/slow_tests.js --test-reporter-destination="$GITHUB_STEP_SUMMARY"
+          $FILES
 
-  browser-done:
-    name: Browser tests
-    if: always()
-    needs: [plan, browser]
+  passed:
+    name: All checks passed
+    if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+    needs: [plan, static, logic, city, browser]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - run: |
-          test "${{ needs.plan.result }}" = success -o "${{ needs.plan.result }}" = skipped
-          test "${{ needs.browser.result }}" = success -o "${{ needs.browser.result }}" = skipped
+      - env:
+          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        run: test "$FAILED" = false
