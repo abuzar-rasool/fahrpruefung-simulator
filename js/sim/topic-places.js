@@ -1,7 +1,7 @@
 import { autobahnSeconds, isCountryRoad, quietStraight } from '../core/exam-route.js';
 import { cornerSites } from '../core/map.js';
 import { openRoads } from '../core/open-roads.js';
-import { ringPart } from '../core/roundabouts.js';
+import { onRing, ringExit, ringPart } from '../core/roundabouts.js';
 import { hyp } from '../core/util.js';
 import { whereabouts } from '../core/whereabouts.js';
 import { laneWindow } from './lane-window.js';
@@ -85,7 +85,9 @@ const roomToStop = (leg) => [leg.at + 4, leg.at + leg.len - 4];
 
 function placeOn(roads, legs, { from, to, after, runUp = RUN_UP.wish, least = RUN_UP.least }) {
   const { net } = roads;
-  const start = nearestOn(legs, from - runUp, roomToStart);
+  const start = nearestOn(legs, from - runUp, (leg, next) =>
+    onRing(net.edges[leg.k >> 1]) ? [0, -1] : roomToStart(leg, next),
+  );
   const finish = nearestOn(legs, to + after, roomToStop);
   if (!start || !finish || from - start.at < least || finish.at < to + after / 2) return null;
   if (legs.slice(start.i, finish.i + 1).some(cramped(net))) return null;
@@ -201,7 +203,7 @@ function roundabouts(roads) {
       const links = ringWays(roads.net, link)[exit];
       const out = links?.at(-1).c.out;
       if (!out || out.na === e.na || out.nb === e.nb || out.na === e.nb || out.nb === e.na) return null;
-      return roads.loop[links.at(-1).to] ? { kind: 'exit' + (exit + 1), links } : null;
+      return roads.loop[links.at(-1).to] ? { kind: 'exit' + ringExit(links.map(stepOf), e), links } : null;
     }),
   );
   const small = eachTurn(roads, ({ c, n }) => (n.type === 'roundabout' && c.in !== c.out ? { kind: c.turn } : null));

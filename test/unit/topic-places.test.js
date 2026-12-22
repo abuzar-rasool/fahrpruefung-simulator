@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAP, START } from '../../js/core/map.js';
+import { onRing, ringExit } from '../../js/core/roundabouts.js';
 import { enoughPlaces } from '../../js/core/topic-round.js';
 import { TOPICS, goalOf } from '../../js/data/topics.js';
 import { connFor } from '../../js/sim/examiner.js';
@@ -48,6 +49,20 @@ for (const [town, topics] of Object.entries(OFFERED))
         assert.ok(place.metres === 0 || (place.metres > 130 && place.metres < 700), `${place.id}: ${place.metres} m`);
       }
   });
+
+test('a roundabout place names the exit that the examiner announces, and no place starts inside a roundabout', () => {
+  for (const town of Object.keys(OFFERED)) {
+    use(town);
+    for (const { id, kind, spot } of EVERY.flatMap((topic) => placesFor(MAP, topic, START))) {
+      if (!spot.edgeId) continue;
+      assert.equal(onRing(MAP.edges[spot.edgeId]), false, id);
+      if (!kind.startsWith('exit')) continue;
+      const enter = spot.plan.findIndex(({ out }) => onRing(MAP.edges[out]));
+      const from = MAP.edges[spot.plan[enter - 1]?.out || spot.edgeId];
+      assert.equal(kind, 'exit' + ringExit(spot.plan.slice(enter), from), id);
+    }
+  }
+});
 
 test('the Autobahn sessions use every way on and off the A 3 that the map has', () => {
   use('offenbach');
