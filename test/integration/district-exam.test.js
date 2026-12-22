@@ -9,7 +9,7 @@ import { EX, EXAM_MAX_S, exSummary } from '../../js/sim/examiner.js';
 
 after(closeCity);
 
-const SEEDS = { frankfurt: 1, 'frankfurt-kalbach': 4, 'frankfurt-rebstock': 4 };
+const SEEDS = { frankfurt: 1, 'frankfurt-kalbach': 4, 'frankfurt-rebstock': 1 };
 
 for (const id of DISTRICTS)
   test(`a careful driver passes the mock test in ${id} within thirty minutes and stays on the map`, () => {

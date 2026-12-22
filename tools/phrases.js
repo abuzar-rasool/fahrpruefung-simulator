@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { MAP, buildMap } from '../js/core/map.js';
-import { describe, followingDirection, nextPossibleTurn } from '../js/sim/examiner.js';
+import { describe, followingDirection, keepSide, nextPossibleTurn } from '../js/sim/examiner.js';
 import { SITUATIONS } from '../js/sim/situations.js';
 import { trapPhrases } from '../js/sim/signtrap.js';
 import { JAM_SAY } from '../js/sim/jam.js';
@@ -41,7 +41,8 @@ for (const [de, en] of [
   ['links', 'left'],
   ['rechts', 'right'],
 ]) {
-  add(...nextPossibleTurn(en));
+  addDirection(...nextPossibleTurn(en));
+  addDirection(...keepSide(en === 'left' ? -1 : 1));
   add('Bitte biegen Sie die zweite Straße ' + de + ' ab.', 'Take the second road on the ' + en + '.');
   addDirection('Bitte biegen Sie an der Ampel nach ' + de + ' ab.', 'At the traffic lights, turn ' + en + '.');
   addDirection('Bitte biegen Sie am Ende der Straße nach ' + de + ' ab.', 'At the end of the road, turn ' + en + '.');

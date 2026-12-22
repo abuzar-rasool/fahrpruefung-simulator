@@ -488,25 +488,39 @@ function markSaid(at) {
   for (const st of EX.plan.slice(at, k + 1)) Object.assign(st, { said: true, said2: ringed, calledAt: EX.t });
   return EX.plan[k];
 }
-const FORK = { ahead: 25, apart: 0.35 };
+const FORK = { ahead: 25, apart: 0.35, straight: 0.17 };
 function headingAlong(c, metres) {
   const lane = c.out.lane[c.outIdx];
   const p = lane.at(Math.min(lane.len, metres));
   const q = c.poly.at(0);
   return wrapPi(Math.atan2(p.z - q.z, p.x - q.x) - Math.atan2(q.dz, q.dx));
 }
-export function forkDirection(n, inE, c) {
-  if (!MAP.info.city || n.type === 'pass' || c.turn !== 'straight' || ringPart(c)) return null;
-  const other = (n.connMap[inE.id] || []).filter(
-    (q) => q !== c && q.out !== c.out && !q.bike && !q.closed && !q.far && q.turn === 'straight',
+const otherStraights = (n, inE, c) =>
+  (n.connMap[inE.id] || []).filter(
+    (q) => q !== c && q.out !== c?.out && !q.bike && !q.closed && !q.far && q.turn === 'straight',
   );
-  if (!other.length) return null;
+export function forkSide(n, inE, c) {
+  if (!MAP.info.city || n.type === 'pass' || c?.turn !== 'straight' || ringPart(c)) return 0;
+  const others = otherStraights(n, inE, c);
+  if (!others.length) return 0;
   const mine = headingAlong(c, FORK.ahead);
-  const gaps = other.map((q) => wrapPi(mine - headingAlong(q, FORK.ahead)));
-  if (Math.max(...gaps.map(Math.abs)) < FORK.apart) return null;
-  if (gaps.every((g) => g > 0)) return nextPossibleTurn('right');
-  if (gaps.every((g) => g < 0)) return nextPossibleTurn('left');
-  return null;
+  const theirs = others.map((q) => headingAlong(q, FORK.ahead));
+  const gaps = theirs.map((h) => wrapPi(mine - h));
+  if (Math.max(...gaps.map(Math.abs)) < FORK.apart) return 0;
+  const goesStraight =
+    Math.abs(mine) < FORK.straight && theirs.every((h) => Math.abs(h) > Math.abs(mine) + FORK.straight);
+  const roadBendsAway = n.prio.includes(inE.id) && others.some((q) => n.prio.includes(q.out.id));
+  if (goesStraight && !roadBendsAway) return 0;
+  return gaps.every((g) => g > 0) ? 1 : gaps.every((g) => g < 0) ? -1 : 0;
+}
+export const keepSide = (side) => [
+  'Bitte halten Sie sich an der nächsten Gabelung ' + sideDe(side) + '.',
+  'At the next fork, keep ' + sideEn(side) + '.',
+  side < 0 ? '↰' : '↱',
+];
+export function forkDirection(n, inE, c) {
+  const side = forkSide(n, inE, c);
+  return side ? keepSide(side) : null;
 }
 export function followingDirection(direction) {
   const [de, en] = direction;
@@ -731,8 +745,10 @@ function nextAction(st, current, passed) {
     const direction = n.type === 'pass' ? null : directionFor(k, n, edge);
     if (direction) {
       const turn = { '↰': 'left', '↱': 'right' }[direction[2]];
-      const early = turn ? passed.filter(([at, from]) => offers(at, from, turn)) : [];
-      const clear = turn && passed.length && !early.length ? nextPossibleTurn(turn) : direction;
+      const fork = forkSide(n, edge, c) !== 0;
+      const mistaken = ([at, from]) => (fork ? otherStraights(at, from).length > 1 : offers(at, from, turn));
+      const early = turn ? passed.filter(mistaken) : [];
+      const clear = turn && !fork && passed.length && !early.length ? nextPossibleTurn(turn) : direction;
       return { k, metres, lead, direction: clear, early, both: false };
     }
     if (next.task) return null;
@@ -1381,7 +1397,7 @@ function onExit(ev) {
         2,
       );
     }
-  } else if (c && n.type !== 'pass' && jx.ind !== 0 && EX.t - EX.indSince > 2)
+  } else if (c && n.type !== 'pass' && jx.ind !== 0 && EX.t - EX.indSince > 2 && jx.ind !== forkSide(n, ev.inEdge, c))
     exFault(
       'indwrong',
       1,
@@ -3987,7 +4003,7 @@ export function exStep(dt, frame) {
       EX.line = null;
       EX.approach = { node: n, edge: P.e };
     }
-    const queued = EX.lead && EX.leadGap < STOP_AT + 1;
+    const queued = P.apDist > 1 && EX.lead && EX.leadGap < STOP_AT + 1;
     EX.stopTicks = P.v <= 0.02 && !queued && P.apDist <= STOP_AT && P.apDist > -3 ? EX.stopTicks + 1 : 0;
     const overrun = P.apDist < -(P.len / 2 - CAR.L + CAR.cRear);
     if (n.stop.includes(P.e.id) && EX.stopTicks >= 2 && EX.stopFlag !== n) {

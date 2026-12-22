@@ -8,6 +8,7 @@ import { audioUpdate, speak, speakStop } from '../../js/audio/sound.js';
 import { P } from '../../js/sim/player.js';
 import { VOICE } from '../../js/data/voice.js';
 import { MODES } from '../../js/ui/modes.js';
+import { followingDirection, keepSide, nextPossibleTurn } from '../../js/sim/examiner.js';
 
 const ROOT = path.join(import.meta.dirname, '..', '..');
 
@@ -22,6 +23,11 @@ test('every sentence the examiner can say has a recording in German and English,
   for (const lang of ['de', 'en'])
     for (const file of Object.values(VOICE[lang]))
       assert.ok(fs.existsSync(path.join(ROOT, 'public', 'audio', file)), file);
+});
+
+test('a second direction and a fork are recorded, not only the first direction', () => {
+  for (const first of [nextPossibleTurn('left'), nextPossibleTurn('right'), keepSide(-1), keepSide(1)])
+    for (const [de, en] of [first, followingDirection(first)]) assert.ok(VOICE.de[de] && VOICE.en[en], de);
 });
 
 test('paired turns play both recordings in order and a new instruction cancels the queued turn', (t) => {
