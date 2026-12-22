@@ -4,8 +4,10 @@ import { MAP, START } from '../../js/core/map.js';
 import { onRing, ringExit } from '../../js/core/roundabouts.js';
 import { enoughPlaces } from '../../js/core/topic-round.js';
 import { TOPICS, goalOf } from '../../js/data/topics.js';
+import { driveStep, startSimDrive } from '../../js/sim/drive.js';
 import { connFor } from '../../js/sim/examiner.js';
 import { placesFor } from '../../js/sim/topic-places.js';
+import { TR } from '../../js/sim/traffic.js';
 import { useTown } from '../helpers/district.js';
 import { useCity } from '../helpers/fingerprint.js';
 
@@ -83,4 +85,22 @@ test('a simple town without real streets has no topics', () => {
     EVERY.flatMap((id) => placesFor(town, id, START)),
     [],
   );
+});
+
+test('the person for a zebra exercise that was left early does not turn up in the next drive', () => {
+  use('frankfurt-kalbach');
+  const { spot, stage } = placesFor(MAP, 'zebra', START)[0];
+  const waiting = { ...stage, ahead: -1 };
+  const personComes = () => {
+    waiting.ahead = Infinity;
+    TR.pedT = Infinity;
+    driveStep(1 / 60, {}, null);
+    return TR.peds.some((p) => p.zebra);
+  };
+  startSimDrive('free', true, { ...spot, stage: waiting });
+  assert.equal(personComes(), true);
+  waiting.ahead = -1;
+  startSimDrive('free', true, { ...spot, stage: waiting });
+  startSimDrive('free', true, { ...spot, plan: null });
+  assert.equal(personComes(), false);
 });

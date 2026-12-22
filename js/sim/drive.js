@@ -33,6 +33,7 @@ import { closeScene, openScene, sceneJudge, sceneTraffic } from './junction-scen
 
 export const OFF_ROAD_SECONDS = 3;
 export const STUCK_SECONDS = 5;
+const SCENE_TRAFFIC = 0.6;
 const RESET = { offT: 0, stuckT: 0 };
 
 function resetWatch() {
@@ -100,11 +101,12 @@ function followPlan({ plan, stage }) {
 
 export function startSimDrive(mode, keepConditions = false, spot = null) {
   closeScene();
+  stagePlace(null);
   buildMap();
   if (MAP.ab) useAutobahn(MAP, spot?.ab || 'main');
   if (MAP.info.city) for (const st of MAP.route) if (MAP.nodes[st.node]) liveCorners(MAP.nodes[st.node]);
   if (!keepConditions) rollConditions(undefined, spot?.typical);
-  TR.density = +SIM.cond.dens;
+  TR.density = +SIM.cond.dens * (spot?.scene ? SCENE_TRAFFIC : 1);
   P.lookYaw = 0;
   P.lookPitch = 0;
   resetWatch();
