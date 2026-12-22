@@ -4,6 +4,8 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+## 2.0.0 (2026-12-22)
+
 ### Added
 - **Practise at real junctions.** The practice list now names a few junctions in Offenbach and Frankfurt where people were injured in accidents between 2021 and 2025. Each one tells you in one line what to watch for and starts far enough before the junction.
 - **One calm hint at such junctions.** In practice, a short line tells you what to look for, once per junction. The mock test stays without hints, and an instruction, a warning or a red light always comes first.
