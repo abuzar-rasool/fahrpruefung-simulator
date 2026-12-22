@@ -8,7 +8,9 @@ import { OBST } from '../sim/examiner.js';
 import { Batch, VR, W3, vehStyle, wr } from './world.js';
 import { discGrid, parkLots, partBoxes, roadsClear } from './placement.js';
 import { P } from '../sim/player.js';
-import { camera, carGroup, scene } from './view.js';
+import { camera, carGroup, renderer, scene } from './view.js';
+import { envShared } from './env.js';
+import { facadeMaterial } from './facade-material.js';
 import { frontGarden, realFronts } from './fronts.js';
 import { siteModel } from './site.js';
 import { PROPS, LAMP_HEADS, propMaterials, propsLoad } from './props.js';
@@ -1323,7 +1325,12 @@ export function buildScenery(scene) {
   const mouldings = L();
   const realMats = {};
   for (const chunk of lod2Chunks.values()) {
-    for (const k of ['win', 'winS', 'brick', 'shop', 'roof', 'clad'])
+    if (chunk.win.n) {
+      chunk.win.useSeed = true;
+      realMats.facade ||= facadeMaterial({ renderer, shared: envShared, reach: 900 });
+      scene.add(chunk.win.mesh(realMats.facade));
+    }
+    for (const k of ['shop', 'roof'])
       if (chunk[k].n) {
         if (glow[k]) chunk[k].useSeed = true;
         scene.add(chunk[k].mesh(matOf(k)));

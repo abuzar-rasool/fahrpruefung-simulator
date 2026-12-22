@@ -1,4 +1,5 @@
 import { mirrorBatches } from './mirror-batches.js';
+import { facadesReady } from './facade-material.js';
 import { surfaceSharpness, surfacesReady } from './surfaces.js';
 import { makeLaneGuide, makeReverseGuide } from './lane-guide.js';
 import { mirrorStrip } from './mirror-strip.js';
@@ -26,7 +27,7 @@ import { frameLead, leadPose } from './motion.js';
 import { TR } from '../sim/traffic.js';
 import { W3, VR, buildWorld, updateSignals, vehInit, vehSync } from './world.js';
 import { sceneryBake, sceneryUpdate } from './scenery.js';
-import { envCityPatch, envFrame, envInit, envMirror, envStreamLamps } from './env.js';
+import { envCityPatch, envFrame, envInit, envMirror, envShared, envStreamLamps } from './env.js';
 import { heightAt } from '../core/levels.js';
 import { roadProfiles, junctionHeight } from './road-height.js';
 import { MAP, cityGraphUrl, locate, realTown } from '../core/map.js';
@@ -97,7 +98,7 @@ async function createRenderer() {
     const target = canvas.cloneNode(false);
     let gpu;
     try {
-      const [chip, { WebGPURenderer }, env, trees, surfaces, cockpitNodes, tone] = await Promise.all([
+      const [chip, { WebGPURenderer }, env, trees, surfaces, cockpitNodes, tone, facades] = await Promise.all([
         webgpuName(),
         import('three/webgpu'),
         import('./gpu-env.js'),
@@ -105,6 +106,7 @@ async function createRenderer() {
         import('./gpu-surfaces.js'),
         import('./gpu-cockpit.js'),
         import('./gpu-tone.js'),
+        import('./gpu-facades.js'),
       ]);
       gpu = new WebGPURenderer({
         canvas: target,
@@ -117,7 +119,7 @@ async function createRenderer() {
       gpu.adapterName = chip;
       gpu.gpuEnv = env;
       gpu.gpuTone = tone.streetTone;
-      gpu.gpuSurfaces = { ...surfaces };
+      gpu.gpuSurfaces = { ...surfaces, ...facades };
       gpu.capabilities = gpu.backend.capabilities;
       gpu.cockpitNodes = cockpitNodes;
       const deviceLost = gpu.onDeviceLost.bind(gpu);
@@ -396,6 +398,7 @@ function cityStream() {
     poles: W3.cityPoles,
     look: { ...(LOOKS[MAP.style] || LOOKS.vorstadt), walls: null, roofs: null },
     patch: envCityPatch,
+    shared: envShared,
     setLamps: envStreamLamps,
     setProps: setStreetProps,
     setStorefronts: (storefronts) =>
@@ -466,7 +469,7 @@ export async function warmUp(onStep) {
   const tiles = cityReady(90000, true);
   await Promise.all([VR.fleetReady, crowdReady]);
   if (native) {
-    await Promise.all([tiles, surfacesReady()]);
+    await Promise.all([tiles, surfacesReady(), facadesReady()]);
     onStep(1, 3);
     const cool = SIM.cityStream ? warmTiles(camera.getWorldPosition(CAMERA_AT)) : null;
     const clear = warmStandIns(scene);
@@ -495,7 +498,7 @@ export async function warmUp(onStep) {
     await programsReady(mirror, (ready) => onStep(count + ready, total));
   }
   await tiles;
-  await surfacesReady();
+  await Promise.all([surfacesReady(), facadesReady()]);
   if (MAP.info?.city) {
     warmCrowd(() => {
       try {

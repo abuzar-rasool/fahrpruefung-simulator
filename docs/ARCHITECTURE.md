@@ -186,6 +186,14 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   merged vertex-coloured shell. Near tiles enter layer 2 at 350 m and stay there until 398 m. Wall and roof textures blend into the shell colour between 210 and 315 m. The main camera uses layer 2 and distant shells on
   layer 4 beyond that and on layer 3 for the mirrors; only near buildings cast shadows. The dev page
   `dev/city.html` (`vite.city.config.js`, `node tools/citybench.js`) checks it without the game.
+  House fronts are drawn by one material for all buildings of a tile. `js/render/facades.js` holds the style table
+  (`FACADES`), the palettes and `facadeLook`, which picks ground floor, upper floors and colour from the survey hash and
+  the place, so neighbours differ and a building is the same on all walls. `lod2mesh.js` writes the choice per vertex
+  (`style`: ground row, upper row, floors with the gable and attic marks, windows per floor; 0 windows is a blind wall).
+  `js/render/facade-shader.js` draws windows, reveals, sills, plinths and joints from `uv` (u counts windows, v floors)
+  and is translated for both renderers: write only `float`, `vec` and `mat4`, decimal literals, no `?:` and no
+  assignment to a parameter. `facade-material.js` adds the light for WebGL and `gpu-facades.js` for WebGPU; change
+  both together. A new style is a new row in `FACADES` and costs no texture, material or draw call.
   `cover.bin` (`js/core/cover.js`, built by `npm run city:cover`) says for each 2.5 m cell whether the ground is green or
   paved and lists the trees with a known species. `js/render/ground-cover.js` keeps a 2.56 km window of it in one texture
   and refills it a few rows per frame while the car drives on. LoD2 parts that are high and wide (`TOWER` in
