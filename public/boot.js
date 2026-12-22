@@ -1,5 +1,6 @@
 (() => {
   const SLOW_MS = 12000;
+  const GPU_WAIT_MS = 2000;
   const root = document.documentElement;
   const q = location.search;
   let opt = {};
@@ -52,14 +53,26 @@
   const say = (de, en) => {
     if (el('bootSay')) el('bootSay').innerHTML = '<span class="de">' + de + '</span><span class="en">' + en + '</span>';
   };
-  const fail = () => {
+  const canDraw = async () => {
+    if (document.createElement('canvas').getContext('webgl2')) return true;
+    if (!navigator.gpu) return false;
+    const tooLate = new Promise((ok) => setTimeout(ok, GPU_WAIT_MS, null));
+    return !!(await Promise.race([navigator.gpu.requestAdapter().catch(() => null), tooLate]));
+  };
+  const fail = async () => {
     if (over) return;
     over = true;
+    if (await canDraw())
+      say(
+        'Die Stadt konnte nicht geladen werden. Prüfe deine Verbindung.',
+        'The city could not be loaded. Check your connection.',
+      );
+    else
+      say(
+        'Dein Browser kann keine 3D-Grafik anzeigen. Schalte die Hardwarebeschleunigung ein oder nimm einen anderen Browser.',
+        'Your browser cannot show 3D graphics. Turn on hardware acceleration or try another browser.',
+      );
     root.classList.add('boot-fail');
-    say(
-      'Die Stadt konnte nicht geladen werden. Prüfe deine Verbindung.',
-      'The city could not be loaded. Check your connection.',
-    );
     if (!el('bootRetry')) return;
     el('bootRetry').hidden = false;
     el('bBootReload').focus();
