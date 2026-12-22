@@ -24,7 +24,9 @@ function drive(lane, turn, time, from = 60, planned = turn) {
   for (let s = 0; s < 20; s++) pts.push(out.at(s));
   const path = new Poly(pts);
   const q0 = path.at(0);
-  EX.plan = [{ node: n.id, out: n.connMap[e.id].find((q) => q.turn === planned && !q.bike).out.id, said: true }];
+  EX.plan = [
+    { node: n.id, out: n.connMap[e.id].find((q) => q.turn === planned && !q.bike).out.id, said: true, calledAt: -60 },
+  ];
   playerReset(q0.x, q0.z, Math.atan2(q0.dz, q0.dx), 5);
   P.hand = false;
   for (let s = 0; s < path.len; s += 5 / 60) {

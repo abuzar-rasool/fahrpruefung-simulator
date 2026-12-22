@@ -17,14 +17,25 @@ const PLACE = {
   second: ['In die zweite Straße', 'Into the second road'],
   late: ['In dieser Spur bleiben', 'Stay in this lane'],
 };
-const ARROWS = ['left', 'right', 'straight', 'rb', 'exit', 'turn'];
+const ARROWS = ['left', 'right', 'straight', 'rb', 'exit', 'turn', 'laneL', 'laneR'];
+const LANE_SIDE = { links: 'laneL', rechts: 'laneR' };
 const INFO_MAX = 90;
 const INFO_HEAD = 40;
 
 const rule = (re, make) => ({ re, make });
 const say = (re, k, de, en, subDe = '', subEn = '', urgent = false) => ({ re, k, de, en, subDe, subEn, urgent });
 
+const LANE_MOVE =
+  /^(?:Bitte|Danach) (?:ordnen Sie sich (gleich )?(links|rechts) ein|wechseln Sie (gleich )?einen Fahrstreifen nach (links|rechts))(, wir fahren geradeaus weiter| und fahren geradeaus weiter)?(?: und (biegen .+))?\.$/;
+
 const DIRECTIONS = [
+  rule(LANE_MOVE, (m) => ({
+    k: LANE_SIDE[m[2] || m[4]],
+    at: 'lane',
+    one: !!m[4],
+    straight: !!m[5],
+    turn: m[6] ? parseDirection('Danach ' + m[6].replace(/^biegen /, 'biegen Sie ') + '.') : null,
+  })),
   rule(/^(?:Bitte|Danach) biegen Sie bei der nächsten Möglichkeit (links|rechts) ab\.$/, (m) => ({
     k: SIDE[m[1]],
     at: 'possible',
@@ -306,7 +317,18 @@ function parseDirection(text) {
 }
 
 const capital = (t) => t[0].toUpperCase() + t.slice(1);
+const LANE_LINE = {
+  laneL: ['Links einordnen', 'Get in the left lane'],
+  laneR: ['Rechts einordnen', 'Get in the right lane'],
+};
+const ONE_LANE = {
+  laneL: ['Eine Spur nach links', 'One lane to the left'],
+  laneR: ['Eine Spur nach rechts', 'One lane to the right'],
+};
+const laneLine = (d) => (d.one ? ONE_LANE : LANE_LINE)[d.k];
+
 function directionLine(d) {
+  if (d.at === 'lane') return laneLine(d);
   const de = SIDE_DE[d.k];
   const en = SIDE_EN[d.k];
   if (d.at === 'possible') return ['Nächste Möglichkeit ' + de, 'Next available ' + en + ' turn'];
@@ -326,7 +348,14 @@ function directionLine(d) {
     : ['Spur halten, ' + de + ' abbiegen', 'Stay in lane, turn ' + en];
 }
 
+function thenLane(d) {
+  const [de, en] = laneLine(d);
+  const lane = ['Danach ' + de[0].toLowerCase() + de.slice(1), 'Then ' + en[0].toLowerCase() + en.slice(1)];
+  if (!d.turn) return lane;
+  return [lane[0] + ', dann ' + SIDE_DE[d.turn.k], lane[1] + ', turn ' + SIDE_EN[d.turn.k]];
+}
 function thenLine(d) {
+  if (d.at === 'lane') return thenLane(d);
   const de = SIDE_DE[d.k];
   const en = SIDE_EN[d.k];
   if (d.at === 'possible') return ['Danach nächste Möglichkeit ' + de, 'Then next available ' + en + ' turn'];
@@ -345,6 +374,7 @@ function thenLine(d) {
 }
 
 function practiceLine(d) {
+  if (d.at === 'lane') return [...laneLine(d), ...laneSub(d)];
   if (d.at === 'rb') return [EXIT_DE[d.n] + ' Ausfahrt', EXIT_EN[d.n] + ' exit', '', ''];
   if (d.at === 'rbTo') return ['Richtung ' + d.to, 'Towards ' + d.to, 'Im Kreisverkehr', 'At the roundabout'];
   if (d.at === 'fork')
@@ -360,15 +390,20 @@ function practiceThen(d) {
     : thenLine(d);
 }
 
+const laneSub = (d) => (d.straight ? ['Weiter geradeaus', 'Carry on straight'] : ['', '']);
+
 function direction(d, then) {
   const [de, en] = directionLine(d);
   const late = d.at === 'late';
-  const [subDe, subEn] = then ? thenLine(then) : late ? ['Neuer Weg folgt', 'New route after that'] : ['', ''];
+  const own = late ? ['Neuer Weg folgt', 'New route after that'] : d.at === 'lane' ? laneSub(d) : ['', ''];
+  const [subDe, subEn] = then ? thenLine(then) : own;
   const [goDe, goEn, atDe, atEn] = practiceLine(d);
   const [nextDe, nextEn] = then ? practiceThen(then) : [atDe, atEn];
   const practice = { de: goDe, en: goEn, subDe: nextDe, subEn: nextEn };
   const thenK = then ? then.k : null;
-  return { kind: 'dir', k: d.k, n: d.n || 0, de, en, subDe, subEn, thenK, urgent: false, practice };
+  const [laterDe, laterEn] = then && d.at === 'lane' ? directionLine(then) : [];
+  const later = laterDe ? { k: thenK, de: laterDe, en: laterEn } : null;
+  return { kind: 'dir', k: d.k, n: d.n || 0, de, en, subDe, subEn, thenK, urgent: false, practice, later };
 }
 
 function stripParentheses(text) {

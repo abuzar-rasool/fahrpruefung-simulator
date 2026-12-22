@@ -46,7 +46,7 @@ function start(e, idx) {
 }
 
 function driveAlong(path, n, out, onStep) {
-  EX.plan = [{ node: n.id, out: out.id, said: true }];
+  EX.plan = [{ node: n.id, out: out.id, said: true, calledAt: -60 }];
   const q0 = path.at(0);
   playerReset(q0.x, q0.z, Math.atan2(q0.dz, q0.dx), 6);
   P.hand = false;

@@ -10,6 +10,7 @@ import { clamp, hyp, ms } from '../core/util.js';
 import { AP, apGaze, apStart, apStep, apTurned } from './autopilot.js';
 import {
   EX,
+  UNSAID,
   emergencyStopCommanded,
   exInit,
   exLeftRoad,
@@ -298,7 +299,7 @@ function putBackOnRoad() {
   EX.crash = null;
   EX.ab.zone = null;
   EX.timers = {};
-  for (const st of EX.plan.slice(0, 2)) Object.assign(st, { said: false, said2: false, calledAt: null });
+  for (const st of EX.plan.slice(0, 2)) Object.assign(st, UNSAID);
   updatePlayerNav(P);
   P.navEv.length = 0;
   resetWatch();

@@ -154,6 +154,12 @@ const carFromBehind = (g) =>
       back < PULL_OUT.metres + w.v * PULL_OUT.seconds
     );
   });
+const SIGNAL_FROM = { told: { lane: 78, turn: 45 }, untold: { lane: 66, turn: 28 } };
+function signalFrom(n, changesLane) {
+  const step = EX.plan[0];
+  const waits = step?.node === n.id && !step.said && step.laneAt == null;
+  return SIGNAL_FROM[waits ? 'untold' : 'told'][changesLane ? 'lane' : 'turn'];
+}
 export function apStep(dt, P) {
   AP.t += dt;
   P.brakeIn = 0;
@@ -241,7 +247,7 @@ export function apStep(dt, P) {
     if (side) {
       const early = c.appr || c.lead;
       const wait = signalWait(g.e, g.idx, g.e.poly.project(g.x, g.z).s, front, c.turn);
-      if (front < (early ? 78 : 45) && !wait) ind = side;
+      if (front < signalFrom(n, !!early) && !wait) ind = side;
       if (front < (early ? 74 : 28)) exLook('mirror');
       if (front < 9 || (early && front < 66 && front > 40)) exLook(side < 0 ? 'shL' : 'shR');
     } else if (n.type !== 'pass' && n.type !== 'roundabout' && c.lead) {
@@ -279,7 +285,7 @@ export function apStep(dt, P) {
   }
   if (EX.task && EX.task.type === 'park' && g.e.id === MAP.role.park && !g.conn) {
     const G = parkPose();
-    const dist = G.gu1 + P.len / 2 - 0.3 - G.u;
+    const dist = G.gu1 + P.len / 2 - PARK_TURN.behind + slantedWay(G) - G.u;
     ind = 1;
     exLook('mirror');
     g.v = Math.min(g.v, Math.sqrt(2 * Math.max(0, dist)));
@@ -539,11 +545,15 @@ function apAb(dt, P) {
 }
 
 const PARK_WAIT = { before: 7, during: 3, longest: 40 };
+const PARK_TURN = { steer: CAR.maxSteer * 0.97, angle: 0.72, kerb: 1.15, early: 0.12, behind: 1.01 };
+const PARK_RADIUS = CAR.L / Math.tan(PARK_TURN.steer);
+const slantedWay = (G) =>
+  Math.max(0, G.kerb - PARK_TURN.kerb - PARK_TURN.early - G.lat - 2 * PARK_RADIUS * (1 - Math.cos(PARK_TURN.angle))) /
+  Math.tan(PARK_TURN.angle);
 
 function apPark(dt, P) {
   const K = AP.pk;
   const G = parkPose();
-  const R = CAR.L / Math.tan(CAR.maxSteer * 0.97);
   K.t += dt;
   let v = 0;
   let d;
@@ -562,11 +572,11 @@ function apPark(dt, P) {
   } else if (K.ph !== 'done' && carComing(P, PARK_WAIT.during) && (K.held = (K.held || 0) + dt) < PARK_WAIT.longest) {
     exLook('shL');
   } else if (K.ph === 'r1' || K.ph === 'r2' || K.ph === 'r3') {
-    const predLat = G.lat - CAR.cRear * Math.sin(G.dh) + R * (1 - Math.cos(G.dh)) + 0.12;
-    const latT = G.kerb - 1.15;
+    const predLat = G.lat - CAR.cRear * Math.sin(G.dh) + PARK_RADIUS * (1 - Math.cos(G.dh)) + PARK_TURN.early;
+    const latT = G.kerb - PARK_TURN.kerb;
     if (K.ph === 'r1') {
-      d = CAR.maxSteer * 0.97;
-      if (G.dh < -0.72 || predLat >= latT) {
+      d = PARK_TURN.steer;
+      if (G.dh < -PARK_TURN.angle || predLat >= latT) {
         K.ph = 'r2';
         K.t = 0;
       }
@@ -577,7 +587,7 @@ function apPark(dt, P) {
         K.t = 0;
       }
     } else {
-      d = -CAR.maxSteer * 0.97;
+      d = -PARK_TURN.steer;
       if (G.dh > -0.01) {
         K.ph = 'done';
         K.t = 0;

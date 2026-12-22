@@ -40,7 +40,7 @@
 - **Build the habit of looking.** With a webcam, turn your head to check mirrors and blind spots. Switch to keyboard checks at any time.
 - **Read the road.** Practise German right-of-way rules with official traffic signs, cars, cyclists and pedestrians. Get feedback on your lane position and how close you drive to the kerb.
 - **Watch your speed.** Practice and exam drives warn you above 3 km/h over the limit. Correct your speed immediately. More than 5 km/h over in town or 10 km/h outside town for longer than three seconds ends the mock test.
-- **Follow the examiner.** Hear directions in German and read along with English subtitles.
+- **Follow the examiner.** Hear directions in German and read along with English subtitles. They come about eight seconds before the junction, and when a lane change would get tight, the examiner asks for the lane first.
 - **Know what to practise next.** Your test-style report shows when each mistake happened and gives you a tip for your next drive.
 
 ## How a drive works

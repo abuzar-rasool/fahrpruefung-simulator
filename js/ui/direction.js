@@ -7,8 +7,8 @@ const URGENT_S = 4;
 const START_M = 4;
 const TASKS = ['park', 'gb', 'turn'];
 const LANE = {
-  left: ['Linken Streifen nehmen', 'Take the left lane'],
-  right: ['Rechten Streifen nehmen', 'Take the right lane'],
+  left: ['Links einordnen', 'Get in the left lane'],
+  right: ['Rechts einordnen', 'Get in the right lane'],
   late: ['In dieser Spur bleiben', 'Stay in this lane'],
 };
 
@@ -25,6 +25,7 @@ export function noteActive(note, s) {
   const age = s.t - note.t;
   const { k, urgent } = note.short;
   if (note.repeated && age < REPEAT_S) return true;
+  if (note.said?.lane) return s.plan.includes(note.said.until) && (!!s.lane || age < URGENT_S);
   if (note.said?.until) return s.plan.includes(note.said.until);
   if (urgent) return age < URGENT_S;
   if (k === 'pull') return s.dist - note.dist < START_M;
@@ -55,22 +56,23 @@ function noteDistance(note, s) {
   return preview && at === s.plan[preview.k || 1] ? s.junctionIn + preview.distance : null;
 }
 
-const laneCard = (left, sub) => ({
-  arrow: left ? 'left' : 'straight',
+const laneCard = (arrow, words) => ({
+  arrow,
   n: 0,
   icon: '',
   urgent: false,
   wide: false,
-  de: left ? 'Links abbiegen' : 'Geradeaus fahren',
-  en: left ? 'Turn left' : 'Go straight on',
-  subDe: sub[0],
-  subEn: sub[1],
+  metres: null,
+  de: words[0],
+  en: words[1],
+  subDe: '',
+  subEn: '',
 });
 
-const wrongLane = (s) => !!s.practice && !!s.lane && s.lane.needL !== s.lane.inTL;
+const inLaneNow = (q, s) => (q.later && !s.lane ? { ...q, ...q.later, subDe: '', subEn: '', practice: null } : q);
 
 function noteCard(note, s) {
-  const q = note.short;
+  const q = inLaneNow(note.short, s);
   const line = s.practice && q.practice ? q.practice : q;
   const arrow = instructionArrow(q, note.icon);
   const card = {
@@ -90,17 +92,17 @@ function noteCard(note, s) {
 }
 
 export function cardNow(notes, s) {
-  const wrong = wrongLane(s);
-  if (wrong && s.lane.late) return { ...laneCard(s.lane.inTL, LANE.late), metres: null };
-  const change = wrong ? LANE[s.lane.needL ? 'left' : 'right'] : null;
+  const lane = s.practice ? s.lane : null;
+  if (lane?.late) return laneCard('straight', LANE.late);
+  const side = lane && (lane.side < 0 ? 'left' : 'right');
   const note = currentNote(notes, s);
   if (note) {
     const card = noteCard(note, s);
-    if (change && note.said?.until) [card.subDe, card.subEn] = change;
-    const metres = s.practice ? roundDistance(noteDistance(note, s)) : null;
+    if (side && note.said?.until && !note.said.lane) [card.subDe, card.subEn] = LANE[side];
+    const metres = s.practice && !note.said?.lane ? roundDistance(noteDistance(note, s)) : null;
     return { ...card, metres, say: note, start: note.short.k === 'pull' };
   }
-  if (change) return { ...laneCard(s.lane.needL, change), metres: null };
+  if (side) return laneCard(side === 'left' ? 'laneL' : 'laneR', LANE[side]);
   return s.lesson ? { arrow: null, n: 0, icon: 'info', urgent: false, wide: false, metres: null, ...s.lesson } : null;
 }
 

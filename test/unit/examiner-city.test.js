@@ -6,6 +6,7 @@ import vm from 'node:vm';
 import { closeCity } from '../helpers/exam-drive.js';
 import { DISTRICTS, DT, connOf, crossJunction, driveThrough, moveTo, putCar, useTown } from '../helpers/district.js';
 import { clamp, ms } from '../../js/core/util.js';
+import { lanesFor } from '../../js/core/lane-choice.js';
 import { MAP, sigState } from '../../js/core/map.js';
 import { openRoads, stepsBack } from '../../js/core/open-roads.js';
 import { onRing, ringsOf } from '../../js/core/roundabouts.js';
@@ -180,7 +181,7 @@ test('in the roundabout only leaving is indicated', () => {
   assert.ok(drive(0, 0).includes('rbexit1'));
   const wish = path.map((c) => {
     putCar(c.in, c.inIdx, 2, 5);
-    EX.plan = [{ node: c.node.id, out: c.out.id }];
+    EX.plan = [{ node: c.node.id, out: c.out.id, said: true }];
     return turnSide();
   });
   assert.deepEqual(wish, [0, ...path.slice(2).map(() => 0), 1]);
@@ -230,7 +231,11 @@ test('where only one way goes on, learner and traffic look at the same light', (
 });
 
 function announced(c) {
-  putCar(c.in, c.inIdx, Math.min(50, c.in.core.len / 2), 10);
+  const front = Math.min(50, c.in.core.len / 2);
+  putCar(c.in, c.inIdx, front, 10);
+  const lane = c.in.lanes?.[c.inIdx]?.[lanesFor(c.in, c.inIdx, c)[0]];
+  if (lane) moveTo(lane, lane.len - front - P.len / 2, 10);
+  updatePlayerNav(P);
   const said = [];
   EX.onSay = (de) => said.push(de);
   EX.plan = [{ node: c.node.id, out: c.out.id }];

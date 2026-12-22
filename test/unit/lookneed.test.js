@@ -23,7 +23,7 @@ function approach(metres, turn = 'left', type = 'light') {
       if (P.apNode !== n || !connFor(n, P.e, c.out.id)) continue;
       EX.started = true;
       EX.t = 100;
-      EX.plan = [{ node: n.id, out: c.out.id }];
+      EX.plan = [{ node: n.id, out: c.out.id, said: true }];
       EX.look = { shL: -99, shR: -99, mirror: -99 };
       EX.lookHist = { shL: [], shR: [] };
       return n;
@@ -45,6 +45,13 @@ test('the hint and the examiner use the same rule for mirror and shoulder', () =
     assert.equal(need.mirror, !mirrorOk(-1, EX.t), 'mirror ' + ago);
     assert.equal(need.shoulder, shJudge(-1, EX.t, EX.t) !== null, 'shoulder ' + ago);
   }
+});
+
+test('no hint gives a turn away before the examiner has announced it', () => {
+  approach(20);
+  EX.plan[0].said = false;
+  assert.equal(turnSide(), 0);
+  assert.equal(lookNeed(), null);
 });
 
 test('a look over the wrong shoulder does not end the hint', () => {

@@ -1,3 +1,4 @@
+import { countRushed, laneTask, rushed } from './lane-choice.js';
 import { OpenList } from './open-list.js';
 import { loopRoads } from './open-roads.js';
 import { ringsOf } from './roundabouts.js';
@@ -32,6 +33,8 @@ const PACE = 0.93;
 const TOP_KMH = 110;
 const HAIRPIN = 1.5;
 const REPEAT_S = 45;
+const RUSHED_S = 600;
+const RUSHED_WORTH = 2000;
 const WAIT_S = {
   pass: { ahead: 1.5, turn: 1.5 },
   light: { ahead: 17, turn: 26 },
@@ -78,7 +81,7 @@ export function roadNet(M) {
         (n.type === 'light' && e.core.len >= 5 && (c.turn === 'right' || !e.nl || e.nl[i] <= 1));
       if (bending && !roomToLineUp) continue;
       const to = index.get(c.out) * 2 + c.outIdx;
-      const link = { from: k, to, c, secs: junctionWait(n, e, c.turn) + roadSeconds(c.out) };
+      const link = { from: k, to, c, secs: junctionWait(n, e, c.turn) + roadSeconds(c.out), lanes: laneTask(e, i, c) };
       out[k].push(link);
       into[to].push(link);
     }
@@ -92,6 +95,7 @@ export function reach(net, from, { cost = (link) => link.secs, back = false } = 
   const secs = new Float64Array(size).fill(Infinity);
   const via = new Array(size).fill(null);
   const open = new OpenList();
+  const tree = { from, dist, secs, via };
   dist[from] = 0;
   secs[from] = 0;
   open.push({ k: from, d: 0 });
@@ -101,7 +105,7 @@ export function reach(net, from, { cost = (link) => link.secs, back = false } = 
     for (const link of (back ? net.into : net.out)[k]) {
       if (link.c.closed) continue;
       const to = back ? link.from : link.to;
-      const next = d + cost(link);
+      const next = d + cost(link) + (!back && rushed(tree, link) ? RUSHED_S : 0);
       if (next >= dist[to]) continue;
       dist[to] = next;
       secs[to] = secs[k] + link.secs;
@@ -109,7 +113,7 @@ export function reach(net, from, { cost = (link) => link.secs, back = false } = 
       open.push({ k: to, d: next });
     }
   }
-  return { from, dist, secs, via };
+  return tree;
 }
 
 const stepOf = (link) => ({ node: link.c.node.id, out: link.c.out.id });
@@ -453,7 +457,8 @@ export function planExam(M, seed, { usable, start, first = null, area = null, si
     trip.secs <= budget.latest &&
     countrySeconds(trip) >= EXAM.fast.enough &&
     metresOf(trip.steps, (e) => e.kind === 'zone') >= EXAM.zone &&
-    metresOf(trip.steps, (e) => e.limit === 50) >= budget.town;
+    metresOf(trip.steps, (e) => e.limit === 50) >= budget.town &&
+    !countRushed(M, M.edges[start], trip.steps);
   const firstComplete = (budget, runs, district) => {
     for (let at = 1; at <= (district ? EXAM.districtTries : EXAM.tries); at++) {
       const trip = draft(budget, runs, district);
@@ -468,8 +473,11 @@ export function planExam(M, seed, { usable, start, first = null, area = null, si
       if (!trip || trip.secs > EXAM.country.latest) continue;
       const round = trip.steps.some((st) => ringsOf(M).has(M.edges[st.out]));
       const worth =
-        trip.steps.filter((st) => st.task).length * 1000 + Math.min(trip.secs, EXAM.shortest) + (round ? 400 : 0);
-      if (worth > (best?.worth || 0)) best = Object.assign(trip, { drafts: at, worth });
+        trip.steps.filter((st) => st.task).length * 1000 +
+        Math.min(trip.secs, EXAM.shortest) +
+        (round ? 400 : 0) -
+        countRushed(M, M.edges[start], trip.steps) * RUSHED_WORTH;
+      if (worth > (best?.worth ?? -Infinity)) best = Object.assign(trip, { drafts: at, worth });
     }
     return best;
   };
