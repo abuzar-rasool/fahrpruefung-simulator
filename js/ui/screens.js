@@ -1,11 +1,14 @@
 import { SIM } from '../core/state.js';
+import { escHtml } from '../core/util.js';
+import { EX, exSummary } from '../sim/examiner.js';
 import { busEmit, busOn } from '../core/events.js';
 import { isOnboardingDone, loadProgress, recommendNext, saveProgress, skipOnboarding } from '../core/learning.js';
 import { bindUiSounds, uiAudioUnlock, uiMusic, uiSfx } from '../audio/uisfx.js';
 import { $, $$, $1, bi, isEn, pick } from './dom.js';
-import { camNoteRender, renderKeys, saveOpt } from './settings.js';
+import { camNoteRender, fillKeys, renderKeys, saveOpt } from './settings.js';
+import { NB, clockText, countText } from './verdict.js';
 import { obOpen } from './onboard.js';
-import { setTownPickedHook, townRefresh } from './seedui.js';
+import { keepSeedOnce, routeMeta, setTownPickedHook, townRefresh } from './seedui.js';
 import { modeOf } from './modes.js';
 import { bindFreePicker, closeFreePicker, openFreePicker } from './free-picker.js';
 import { APP } from './actions.js';
@@ -29,9 +32,9 @@ function subOpen() {
 function menuItems() {
   const id = listScreen();
   if (!id) return [];
-  return $$(
-    '#' + id + ' .mList button, #' + id + ' .pathStep, #' + id + ' .mSubBtn, #' + id + ' .mLinks button',
-  ).filter((b) => !b.hidden && b.offsetParent !== null);
+  return $$('#' + id + ' .mList button, #' + id + ' .mSubBtn, #' + id + ' .mLinks button').filter(
+    (b) => !b.hidden && b.offsetParent !== null,
+  );
 }
 export function focusMenu() {
   if (
@@ -266,12 +269,31 @@ function bindProgress() {
   });
 }
 
+function pauseFaults(practice) {
+  const hidden = practice ? SIM.opt.fb === 'off' : !SIM.opt.exFb;
+  if (hidden) return ['Fehler zeigen wir am Ende.', 'We show faults at the end.'];
+  const s = exSummary();
+  if (!s.light && !s.severe && !s.fatal) return ['Bisher keine Fehler', 'No faults so far'];
+  return countText(s.severe + s.fatal, s.light);
+}
+
 function pauseFill() {
+  const practice = SIM.mode === 'train' || SIM.mode === 'free';
   const name = SIM.lesson ? [SIM.lesson.de, SIM.lesson.en] : modeOf(SIM.mode).name;
-  const time = $('scT') ? $('scT').textContent : '';
-  $('pMode').innerHTML = bi(name[0], name[1]) + (time ? ' · ' + time : '');
-  if ($('bPauseSpot')) $('bPauseSpot').hidden = SIM.mode !== 'free' || Boolean(SIM.lesson);
-  if ($('bPauseRestart')) $('bPauseRestart').hidden = !SIM.lesson;
+  const place = routeMeta().place.map(escHtml);
+  const time = clockText(EX.t) + NB;
+  $('pMode').innerHTML = bi(
+    [name[0], time + 'Min', place[0]].join(' · '),
+    [name[1], time + 'min', place[1]].join(' · '),
+  );
+  const faults = pauseFaults(practice);
+  $('pFaults').innerHTML = bi(faults[0], faults[1]);
+  $('pFaults').hidden = SIM.mode === 'demo';
+  $('bPauseRestart').hidden = !practice;
+  $('bPauseSpot').hidden = !practice;
+  $('bEnd').hidden = SIM.mode === 'demo';
+  $('bEndNote').hidden = SIM.mode !== 'exam';
+  fillKeys();
   requestAnimationFrame(focusMenu);
 }
 
@@ -398,10 +420,14 @@ export function bindScreens() {
       busEmit('modeSelected', 'exam');
       APP.startDrive('exam');
     });
-  if ($('bPauseRestart'))
-    $('bPauseRestart').addEventListener('click', () => {
-      if (SIM.lesson && APP.startLesson) APP.startLesson(SIM.lesson.id);
-    });
+  $('bPauseRestart').addEventListener('click', () => {
+    if (SIM.lesson) {
+      APP.startLesson(SIM.lesson.id);
+      return;
+    }
+    keepSeedOnce();
+    APP.startDrive(SIM.mode);
+  });
   if ($('bLearn')) $('bLearn').addEventListener('click', () => openFreePicker());
   bindFreePicker();
   Object.assign(APP, { openFreePicker });

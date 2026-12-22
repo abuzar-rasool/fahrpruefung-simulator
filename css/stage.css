@@ -1807,3 +1807,56 @@ html.consent-open #menu .stageFoot {
   font-size: var(--fs-sm);
   color: var(--dim);
 }
+
+html.touch :is(kbd, .keyLegend, .repKeys) {
+  display: none;
+}
+.listRow {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 12px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font);
+  text-align: left;
+}
+.listRow .ml {
+  flex: 1;
+}
+.listRow strong {
+  display: block;
+  font-size: var(--fs-md);
+  font-weight: 650;
+}
+.listRow small {
+  display: block;
+  font-size: var(--fs-sm);
+  color: var(--dim);
+}
+.listRow:hover {
+  background: var(--surface-2);
+}
+.keyLegend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-xs);
+  color: var(--dim);
+}
+.keyLegend li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.legKeys {
+  display: inline-flex;
+  gap: 4px;
+}

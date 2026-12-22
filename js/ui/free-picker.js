@@ -4,7 +4,7 @@ import { clamp, escHtml } from '../core/util.js';
 import { discoverSpots, mapBounds, nearestRoadSpot, randomSpot } from '../sim/spots.js';
 import { uiSfx } from '../audio/uisfx.js';
 import { APP } from './actions.js';
-import { $, $$, bi, tx } from './dom.js';
+import { $, $$, bi } from './dom.js';
 import { keepSeedOnce, newTownGate, startPracticeDrive, townPending } from './seedui.js';
 
 const PICK = {
@@ -107,7 +107,7 @@ function updateSelected() {
   if ($('spotGoBtn'))
     $('spotGoBtn').innerHTML =
       s && s.mode === 'train'
-        ? bi('Prüfungsstrecke starten', 'Start guided route')
+        ? bi('Strecke starten', 'Start route')
         : PICK.fromPause
           ? bi('Hierher springen', 'Jump here')
           : bi('Hier starten', 'Start here');
@@ -181,10 +181,10 @@ function guidedSpot(base) {
     id: 'guided',
     mode: 'train',
     icon: '★',
-    de: 'Prüfungsstrecke mit Hilfen',
-    en: 'Guided test route',
-    tipDe: 'Komplette Prüfungsstrecke ab TÜV mit Navi, Tempolimit und Regel-Tipps.',
-    tipEn: 'Full exam route from the test centre with sat-nav, speed limit and rule tips.',
+    de: 'Ganze Strecke mit Hilfen',
+    en: 'Full route with help',
+    tipDe: 'Wie die Probeprüfung, aber mit Hinweisen',
+    tipEn: 'Like the mock test, but with hints',
   };
 }
 
@@ -254,9 +254,4 @@ export function bindFreePicker() {
       }
     });
   if ($('bPauseSpot')) $('bPauseSpot').addEventListener('click', () => openFreePicker({ fromPause: true }));
-  if ($('spotMapTip'))
-    $('spotMapTip').textContent = tx(
-      'Klicke auf eine beliebige Straße auf der Karte, um dort zu starten.',
-      'Click any street on the map to start right there.',
-    );
 }

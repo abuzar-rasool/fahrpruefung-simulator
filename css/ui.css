@@ -1699,25 +1699,6 @@ html.touch #looks > span.down {
     0 0 0 4px var(--good);
 }
 
-.pauseKeys {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 14px;
-  margin-top: 18px;
-  padding: 12px 14px;
-  border-radius: var(--r-md);
-  background: var(--surface-2);
-  border: 1px solid var(--line);
-  font-size: 13px;
-  color: var(--dim);
-}
-
-.pauseKeys span {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
 .spotMain {
   display: grid;
   grid-template-columns: minmax(280px, 420px) minmax(0, 1fr);
