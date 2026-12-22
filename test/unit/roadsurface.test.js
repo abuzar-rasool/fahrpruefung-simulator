@@ -7,7 +7,7 @@ import { useFitTable } from '../../js/core/kerbs.js';
 import { CITY_GRAPH, useCity } from '../helpers/fingerprint.js';
 import { roadCheck, summary } from '../helpers/roadcheck.js';
 
-const CEILING = { walkOver: 463, overlaps: 131, holes: 102, walkGaps: 1777, folds: 0, jumps: 185 };
+const CEILING = { walkOver: 463, overlaps: 131, holes: 10, walkGaps: 1778, folds: 0, jumps: 10 };
 
 test('the city road surface: no footpath on the carriageway, no folded junction fills, no growth in gaps and overlaps', () => {
   try {

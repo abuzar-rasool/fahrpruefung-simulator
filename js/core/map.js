@@ -919,7 +919,8 @@ function realLayout(T, seed, h) {
     : null;
   if (schoolE) Object.assign(schoolE, { school: true, limit: 30, zebra: Math.round(mid(schoolE) + 6) });
 
-  const plain = shuf(plainZ().filter((e) => !e.school && shapeLen(e) > 96));
+  const multiLane = new Set((T.lanes || []).flatMap(([i]) => partsOf(i)));
+  const plain = shuf(plainZ().filter((e) => !e.school && !multiLane.has(e) && shapeLen(e) > 96));
   const cycleRoads = new Set((city && T.bikes ? T.bikes : []).flatMap((i) => partsOf(i)));
   const take = () => {
     let e = plain.pop();
@@ -934,7 +935,14 @@ function realLayout(T, seed, h) {
     const towns = shuf(
       M.edgeList.filter(
         (e) =>
-          e.kind === 'town' && twoWay(e) && !e.res && !e.school && !mapped.has(e) && shapeLen(e) > 110 && inRegion(e),
+          e.kind === 'town' &&
+          twoWay(e) &&
+          !multiLane.has(e) &&
+          !e.res &&
+          !e.school &&
+          !mapped.has(e) &&
+          shapeLen(e) > 110 &&
+          inRegion(e),
       ),
     );
     const nSites = 1 + Math.floor(R() * 3);
