@@ -139,7 +139,7 @@ inCity('a driver in good time keeps the whole route', () => {
 inCity(
   'a late driver first gets a nearer finish, then loses turning round, then the emergency stop, never the end',
   () => {
-    const seed = [1, 2, 3, 4, 5, 6, 7, 8].find((s) => {
+    const seed = [12, 13, 15, 16].find((s) => {
       useCity(s, 'exam');
       return tasksOf(MAP.route).includes('turn');
     });

@@ -99,13 +99,15 @@ function fastRunFits(outE) {
   return EX.t + secondsFrom(outE, EX.plan.slice(0, last)) * pace() < EX.maxT - HALT.before;
 }
 
+const leftTooShort = (outE, plan) => EX.t + secondsFrom(outE, plan) * pace() < EXAM.shortest;
+
 function shorten(outE, dir, tooMuch) {
   const here = (net) => net.state(outE.id, dir);
   const now = secondsFrom(outE, EX.plan);
   const fastDone = EX.clock.fast >= EXAM.fast.enough && !autobahnAhead();
   for (const kind of fastDone ? ['fast', ...DROP_ORDER] : DROP_ORDER) {
     const plan = kind === 'nearer' ? nearerFinish(EX.plan, here, tooMuch) : dropLeg(EX.plan, kind, here);
-    if (!plan || now - secondsFrom(outE, plan) < WORTH_S) continue;
+    if (!plan || now - secondsFrom(outE, plan) < WORTH_S || leftTooShort(outE, plan)) continue;
     const spare = tooMuch - now + secondsFrom(outE, plan);
     const giveUpFast = kind === 'fast' && !fastDone;
     if (giveUpFast && fastRunFits(outE)) return;
@@ -181,8 +183,9 @@ function safePlaceToStop(P) {
 export const halting = () => !!EX.task && EX.task.type === 'halt';
 
 function leaveOut(plan) {
-  const missing = plan.filter(({ goal, kind }) => goal && LEG_NAMES[kind]).map(({ kind }) => missingName(kind));
-  EX.clock.dropped.push(...missing.filter((kind) => kind !== 'fast' || EX.clock.fast < EXAM.fast.enough));
+  EX.clock.dropped.push(
+    ...plan.filter(({ goal, kind }) => goal && LEG_NAMES[kind]).map(({ kind }) => missingName(kind)),
+  );
 }
 export function noteMissing() {
   leaveOut(EX.plan);
@@ -190,6 +193,7 @@ export function noteMissing() {
   const braked = EX.faults.some(({ code }) => code === 'gb' || code === 'gbok');
   const names = [...new Set(EX.clock.dropped)]
     .filter((kind) => kind !== 'gb' || !braked)
+    .filter((kind) => kind !== 'fast' || EX.clock.fast < EXAM.fast.enough)
     .map((kind) => LEG_NAMES[kind]);
   EX.clock.dropped = [];
   if (!names.length) return;

@@ -5,7 +5,7 @@ import { clock, inOffenbach, properEnd } from '../helpers/exam-checks.js';
 
 inOffenbach(
   'a driver at two thirds of the usual speed gets a shorter way, not a cut-off exam: the country road and the emergency stop still happen',
-  6,
+  10,
   {
     each: () => {
       if (!AP.g) return;
