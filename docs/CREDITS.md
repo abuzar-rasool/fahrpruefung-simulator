@@ -75,7 +75,7 @@ The menu shows the notes under *Help › Sources* (*Quellen*), next to the map c
 
 | Content | Source | Licence |
 |---|---|---|
-| Accident hotspots 2021–2025 (accidents with injured people that involve a car) | [Unfallatlas](https://unfallatlas.statistikportal.de/), © Statistische Ämter des Bundes und der Länder, files from [Open.NRW](https://www.opengeodata.nrw.de/produkte/transport_verkehr/unfallatlas/), bearbeitet | dl-de/by-2-0 (https://www.govdata.de/dl-de/by-2-0) |
+| Accident hotspots 2021–2025 (accidents with injured people that involve a car), with their usual partner, time of day, light and road surface at the practice junctions | [Unfallatlas](https://unfallatlas.statistikportal.de/), © Statistische Ämter des Bundes und der Länder, files from [Open.NRW](https://www.opengeodata.nrw.de/produkte/transport_verkehr/unfallatlas/), bearbeitet | dl-de/by-2-0 (https://www.govdata.de/dl-de/by-2-0) |
 | Position of the stops, crossings, schools, kindergartens and playgrounds | © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) | ODbL 1.0 |
 | Names, lines and departures of the stops | DELFI e.V. / [GTFS.DE](https://gtfs.de/), bearbeitet | CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) |
 | Vehicles per day on Frankfurt's streets | [Verkehrsmengen 2019–2023](https://geowebdienste.frankfurt.de/Verkehrsmengen?service=WFS&request=GetCapabilities), Stadt Frankfurt am Main, Straßenverkehrsamt, bearbeitet | dl-de/by-2-0 (https://www.govdata.de/dl-de/by-2-0) |

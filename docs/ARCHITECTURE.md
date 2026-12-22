@@ -15,7 +15,7 @@ contributors are in [CONTRIBUTING.md](../CONTRIBUTING.md) and [CONVENTIONS.md](C
 | Layer | Folder | Job | Must not touch |
 |---|---|---|---|
 | core | `js/core/` | Shared state (`SIM`, `DT`), math helpers, the event bus, the town generator and the traffic rules (right of way, signals), the learning progress and next-step recommendation (`learning.js`) | DOM, three.js |
-| sim | `js/sim/` | The simulation: the player's car (`P`), AI traffic (`TR`), the examiner (`EX`), the demonstration driver (`AP`), right-of-way situations (`situations.js`), the queue beyond a junction (`jam.js`), the delivery van in the second row and the person running to the bus (`street-events.js`), the basic tasks at a junction (`basictasks.js`), one drive step (`drive.js`), the practice spots of a town (`spots.js`) | DOM, three.js, input devices |
+| sim | `js/sim/` | The simulation: the player's car (`P`), AI traffic (`TR`), the examiner (`EX`), the demonstration driver (`AP`), right-of-way situations (`situations.js`), the typical situation at a trained junction (`junction-scene.js`), the queue beyond a junction (`jam.js`), the delivery van in the second row and the person running to the bus (`street-events.js`), the basic tasks at a junction (`basictasks.js`), one drive step (`drive.js`), the practice spots of a town (`spots.js`) | DOM, three.js, input devices |
 | input | `js/input/` | Keyboard and gamepad (`controls.js`), head tracking (`headtrack.js`), where the driver looks (`look.js`) | rendering, screens |
 | render | `js/render/` | three.js: the town (`world.js`), the scenery (`scenery.js`), the streamed city (`stream.js`), light and weather (`env.js`), the cockpit, the camera (`view.js`) and its glance into a turn (`turn-gaze.js`) | the app layer |
 | audio | `js/audio/` | Engine and effects, the examiner's voice | the app layer |
@@ -234,6 +234,10 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   the simulation, so a new pack also changes the stored drives. `useFacts` in `js/ui/hotspots.js` takes them after
   the city is ready, for the real junctions in the practice list (`js/data/hotspots.js`, placed by `junctionSpots` in
   `js/sim/spots.js`), the one hint per junction in practice and the source notes in the help.
+  The table `scenes` belongs to the junctions in `js/data/hotspots.js`: the accidents that match the hint of the
+  junction, who took part, the shortest time of day that holds two thirds of them (`-1` for fewer than four
+  accidents), and how many happened on workdays, in winter, at dusk, in the dark and on a wet road. It is optional and
+  arrives as `hazard.scene`; `typicalTime` in `js/core/conditions.js` picks daylight or a low sun from it.
 - **Real zebras and bus stops of a city:** `streetPoints` in `graph.json` lists the mapped points (`['crossing' | 'bus', x, z]`).
   `streetPoints` in `tools/city_crossings.js` picks them for every city: `tools/build_city.js` writes them for Offenbach
   and `tools/build_districts.js` for the districts. `placeMappedStops` (`js/core/activities.js`) removes every invented
@@ -287,6 +291,16 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   closer than their stopping distance, `JAM.lateAt` marks the junction and the examiner gives no queue fault there.
   Every car obeys the room rule in `mustWait` (`exitFull` in `js/sim/traffic.js`): it waits before the junction
   until the road beyond has room for it. The examiner judges it in `jamCheck`.
+- **The situation at a trained junction:** `ways` in `js/data/hotspots.js` says for each junction which way the learner
+  goes (`go`, `to`), where the other one comes from (`other`: `left`, `right`, `oncoming`, `beside`, `ahead`,
+  `crossing`) and how many more follow. `junctionSpots` picks a way by the number of earlier visits (`VISITS`, `null` is
+  a calm visit) and gives the drive its `plan` and `scene`. `openScene` in `js/sim/junction-scene.js` then places the
+  other road users out of sight, `sceneTraffic` works out again in every step when the learner arrives and sets their
+  pace, and holds the light until the learner is near. They follow the normal traffic rules and brake at the last moment
+  if the learner cuts them off. `sceneJudge` sets `SCENE.now.result` (`met`, `calm`, `missed` with the examiner's fault,
+  or `apart`) behind the junction. `js/ui/junction-practice.js` turns it into the line in the result and runs the
+  practice like a lesson (`SIM.lesson.junction`). `test/helpers/junctions.js` drives every junction with a careful, a
+  slow, a fast and an ignoring driver.
 - **A new junction or road feature:** the generator is `js/core/map.js`; the drawing is in `js/render/world.js`.
 - **Closed roads and sign traps:** `js/core/closures.js` (`closuresOf(MAP)`) picks, from its own seeded source, the
   streets closed by sign 260 "Anlieger frei" or road works, the banned turns, and the junctions of the exam route
