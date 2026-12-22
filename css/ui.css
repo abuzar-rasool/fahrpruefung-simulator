@@ -1,6 +1,6 @@
 html,
 body {
-  font-family: var(--ui);
+  font-family: var(--font);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -196,9 +196,10 @@ svg.ic.lg {
   display: flex;
   align-items: baseline;
   gap: calc(14px * var(--hud-u));
-  font-size: calc(24px * var(--hud-u));
+  font-family: var(--display);
+  font-size: calc(30px * var(--hud-u));
   font-weight: 700;
-  line-height: 1.15;
+  line-height: 1;
   transition: transform var(--t-show) var(--ease-calm);
 }
 
@@ -444,9 +445,10 @@ body:has(> .screen:not([hidden])) #hint {
 
 #speed {
   min-width: calc(56px * var(--hud-u));
-  font-size: calc(32px * var(--hud-u));
+  font-family: var(--display);
+  font-size: calc(38px * var(--hud-u));
   font-variant-numeric: tabular-nums;
-  line-height: 1.15;
+  line-height: 1;
   text-align: right;
 }
 

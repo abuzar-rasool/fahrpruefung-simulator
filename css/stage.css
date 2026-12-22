@@ -65,15 +65,14 @@ html[data-lang='en'] .stage .de:not(:only-child) {
 .stageTitle,
 .dlg :is(h1, h2) {
   margin: 0;
-  font-family: var(--font);
+  font-family: var(--display);
   color: var(--ink);
   text-wrap: balance;
 }
 .stageTitle {
   font-size: var(--fs-xl);
   font-weight: 700;
-  line-height: 1.1;
-  letter-spacing: -0.01em;
+  line-height: 1;
 }
 .lede {
   max-width: 44ch;
@@ -345,9 +344,9 @@ html.touch :is(kbd, .keyLegend) {
   font: 400 var(--fs-md) / 1.5 var(--font);
 }
 .dlg :is(h1, h2) {
-  font-size: var(--fs-lg);
+  font-size: var(--fs-h2);
   font-weight: 700;
-  line-height: 1.2;
+  line-height: 1.1;
 }
 .dlg p {
   max-width: none;
@@ -368,6 +367,7 @@ html.touch :is(kbd, .keyLegend) {
   margin-top: 24px;
 }
 #tipHow h2 {
+  font-family: var(--font);
   font-size: var(--fs-sm);
   font-weight: 650;
   color: var(--dim);
@@ -598,9 +598,10 @@ body:has(> :is(#menu, #pause, #settings, #help, #town, #freeSpot, #report, #ob):
 }
 .doc h2 {
   margin: 0 0 8px;
-  font-size: var(--fs-lg);
-  font-weight: 650;
-  line-height: 1.2;
+  font-family: var(--display);
+  font-size: var(--fs-h2);
+  font-weight: 700;
+  line-height: 1.1;
 }
 .doc section {
   margin-top: 48px;
@@ -1296,11 +1297,10 @@ label.setRow {
 }
 .repCol h1 {
   margin: 8px 0 12px;
-  font-family: var(--font);
+  font-family: var(--display);
   font-size: var(--fs-xl);
   font-weight: 700;
-  line-height: 1.1;
-  letter-spacing: -0.01em;
+  line-height: 1;
   color: var(--ink);
 }
 .repCol h1:focus {
@@ -1316,9 +1316,10 @@ label.setRow {
 }
 .repTop h2 {
   margin: 0 0 4px;
-  font-size: var(--fs-lg);
-  font-weight: 650;
-  line-height: 1.2;
+  font-family: var(--display);
+  font-size: var(--fs-h2);
+  font-weight: 700;
+  line-height: 1.1;
 }
 .repTop .repWhen {
   margin-bottom: 12px;
