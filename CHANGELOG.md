@@ -20,6 +20,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ### Fixed
 - **The indicator stays on until you have really turned.** Below about 25 km/h a short steer, for example to keep to the right before a right turn, switched it off without notice, and the examiner then said "no indicator" or "too late". It now goes off only after the car has turned.
+- **Look out of the rear window while reversing.** In reverse, the key for the right shoulder check now turns you round to the rear window, and you stay turned until you press it again. Turning your head or the gamepad stick to the right does the same. Before, you only saw the passenger window. The key appears when you start to reverse without looking.
 - **The key for reverse is there when you need it.** When a task asks you to reverse, the key stays on screen from the moment you stop until reverse gear is in, now in the mock test too. Before, the mock test showed no key at all, and in practice it disappeared again after a few seconds.
 - **Fairer timing before a turn.** Indicating about 3 seconds before the turn is enough, also when two turns follow each other closely. A late signal now says that it was too late and when to indicate, and a signal that was off again before the turn is no longer called missing. The hint for the shoulder check comes when it counts, so following it no longer leads to a "too early" fault.
 - People on the pavement of a bridge ramp no longer sink into it up to their heads.

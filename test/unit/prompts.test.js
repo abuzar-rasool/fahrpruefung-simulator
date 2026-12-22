@@ -128,6 +128,7 @@ test('every key prompt has at most three words in each language', () => {
     { ...rolling, coach: 'steer' },
     { ...rolling, coach: 'brake' },
     { ...rolling, speedWarning: true },
+    { ...rolling, lookBackDue: true },
   ];
   const ids = new Set();
   for (const snap of snaps) {
@@ -136,7 +137,7 @@ test('every key prompt has at most three words in each language', () => {
     for (const t of [p.de, p.en]) assert.ok(t.split(/\s+/).length <= 3, t);
     assert.ok(ICONS[p.icon], p.icon);
   }
-  assert.equal(ids.size, 18);
+  assert.equal(ids.size, 19);
 });
 
 test('the mock test shows the reverse gear key too, although it has no driving hints', () => {
@@ -145,6 +146,14 @@ test('the mock test shows the reverse gear key too, although it has no driving h
   assert.equal(id({ ...waiting, help: false, hints: false }), 'reverse');
   assert.equal(id({ ...waiting, coach: 'gas' }), 'reverse');
   assert.equal(id({ ...waiting, help: false, gearStep: null }), null);
+});
+
+test('reversing without looking back shows the key for it, in the mock test too, until the driver looks', () => {
+  const blind = { ...rolling, help: false, hints: false, lookBackDue: true };
+  const p = promptFor(blind);
+  assert.deepEqual([p.id, p.keys], ['lookback', ['shR']]);
+  assert.equal(promptDone(p, blind), false);
+  assert.equal(promptDone(p, { ...blind, lookBackDue: false, lookingBack: true }), true);
 });
 
 test('the demo offers its pause key and a paused drive shows nothing', () => {

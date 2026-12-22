@@ -52,7 +52,7 @@ export function gearStep(s) {
 function cornerStep(s) {
   if (!s.passed) return S.passStreet;
   if (!s.reversing) return beforeReverse(s) || S.back;
-  if (!s.revIn) return S.lookBack;
+  if (!s.revIn) return s.lookingBack ? null : S.lookBack;
   if (!s.turnRound) return s.v > 0.05 ? S.straighten : null;
   if (s.gear === 'R') return s.manual ? S.forwardManual : S.forward;
   return s.ind < 0 ? S.driveOut : S.signalLeft;

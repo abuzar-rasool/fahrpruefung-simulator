@@ -91,6 +91,7 @@ export function playerReset(x, z, h, v) {
     lookT: {},
     lookKey: null,
     lookKeyT: 0,
+    lookBack: false,
     clutch: 0,
     clEng: 1,
     mg: v ? (v < 9 ? 2 : v < 15 ? 3 : v < 21 ? 4 : v < 28 ? 5 : 6) : 0,

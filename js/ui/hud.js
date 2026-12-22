@@ -26,6 +26,7 @@ import { hudScale } from './hudscale.js';
 
 const PROMPT_OK_MS = 500;
 const SIGNAL_FROM = 45;
+const LOOK_BACK_HINT_S = 8;
 const LABELS = [
   ['indL', 'Blinker links', 'Left indicator'],
   ['indR', 'Blinker rechts', 'Right indicator'],
@@ -56,6 +57,8 @@ const HUD = {
   promptOkUntil: 0,
   scale: 0,
   lookGlowAt: -1,
+  reversedAt: null,
+  sawBack: false,
 };
 
 function put(id, prop, value) {
@@ -303,6 +306,19 @@ function slowTarget() {
   return P.apDist > needed ? 0 : Math.max(5, Math.round(kmh(c.vmax) / 5) * 5);
 }
 
+const lookingBack = () => P.gear === 'R' && P.lookAt === 'shR';
+
+function lookBackDue() {
+  if (P.gear !== 'R') {
+    HUD.reversedAt = null;
+    HUD.sawBack = false;
+    return false;
+  }
+  HUD.sawBack ||= lookingBack();
+  if (P.sv < -0.1) HUD.reversedAt ??= EX.t;
+  return !HUD.sawBack && HUD.reversedAt != null && EX.t - HUD.reversedAt < LOOK_BACK_HINT_S;
+}
+
 function taskState() {
   const T = EX.task;
   const s = TASK;
@@ -376,6 +392,8 @@ function promptSnap() {
   s.slowTo = helping ? slowTarget() : 0;
   const task = taskState();
   s.gearStep = gearStep(task);
+  s.lookBackDue = lookBackDue();
+  s.lookingBack = task.lookingBack = lookingBack();
   s.task = helping ? taskNow(task, need) : null;
   s.notice = null;
   if (helping) s.notice = hotspotHint(!!promptFor(s));

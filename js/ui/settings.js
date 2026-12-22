@@ -88,6 +88,8 @@ export function keyLegendHtml() {
     );
   rows.push([firstKeys(['repeat']), 'Ansage wiederholen', 'Repeat instruction']);
   if (!manual) rows.push([firstKeys(['gear']), 'Rückwärtsgang', 'Reverse']);
+  if (INPUT.lookKeys)
+    rows.push([firstKeys(['shR']), 'Nach hinten schauen (im R-Gang)', 'Look behind you (in reverse)']);
   if (!manual && keyUnused('KeyC')) rows.push([[keyLabel('KeyC')], 'Tempo halten', 'Hold speed']);
   return rows
     .filter(([keys]) => keys.length)

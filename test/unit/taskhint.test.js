@@ -40,6 +40,8 @@ test('turning round ends with a signal to the left and driving out forwards', ()
   assert.equal(id({ ...s, gear: 'D' }), 'signalLeft');
   assert.equal(id({ ...s, gear: 'D', ind: -1 }), 'driveOut');
   assert.equal(id({ ...s, passed: false, reversing: false }), 'passStreet');
+  assert.equal(id({ ...s, revIn: false }), 'lookBack');
+  assert.equal(id({ ...s, revIn: false, lookingBack: true }), null);
 });
 
 test('driving near the kerb asks to move away from it', () => {
