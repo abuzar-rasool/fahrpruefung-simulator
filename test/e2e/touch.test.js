@@ -74,6 +74,39 @@ test('touch: wheel, pedals, handbrake, mirror and pause drive the car on a phone
   assert.deepEqual(errors, []);
 });
 
+test('touch: the drive shows no keyboard key, big buttons and nothing over the direction card', ONE_TEST, async () => {
+  for (const [width, height] of [
+    [844, 390],
+    [1180, 820],
+  ]) {
+    const { page } = await phone(width, height);
+    await page.evaluate(() => startDrive('train'));
+    await page.waitForFunction(() => SIM.state === 'drive', null, POLL);
+    await page.waitForFunction(() => !document.getElementById('hint').hidden, null, POLL);
+    const r = await page.evaluate(() => {
+      exFault('yellow', 2, 'VB', 'Nichtbeachten des Gelblichts', 'Entered on amber');
+      const box = (id) => document.getElementById(id).getBoundingClientRect();
+      const keys = [...document.querySelectorAll('#drive kbd')].filter((k) => k.getClientRects().length).length;
+      const small = ['indL', 'indR', 'lpHand', 'lpLight', 'lpWip', 'gearbox', 'lkL', 'lkM', 'lkR'].filter(
+        (id) => Math.min(box(id).width, box(id).height) < 44,
+      );
+      const card = box('instr');
+      return {
+        keys,
+        small,
+        fault: document.querySelector('#toasts button')?.textContent || '',
+        clear: box('tTop').right < card.left && card.right < box('toasts').left,
+        inside: box('low').left >= box('tWheel').right && box('low').right <= box('tPedals').left,
+      };
+    });
+    assert.equal(r.keys, 0, 'keys on ' + width);
+    assert.deepEqual(r.small, [], 'targets on ' + width);
+    assert.match(r.fault, /Erklärung ansehen/);
+    assert.equal(r.clear, true, 'top row on ' + width);
+    assert.equal(r.inside, true, 'bottom row on ' + width);
+  }
+});
+
 const rotateShown = (page) =>
   page.evaluate(() => {
     const el = document.getElementById('tRotate');

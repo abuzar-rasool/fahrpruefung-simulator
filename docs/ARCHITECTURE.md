@@ -65,7 +65,7 @@ app/main.js  frame(now)                        requestAnimationFrame
   │    └─ busEmit('step')                      → dev/livelog.js (only with ?live)
   ├─ ui/hud.js  hudUpdate()
   ├─ audio/sound.js  audioUpdate()
-  └─ render/view.js  render()
+  └─ render/view.js  drawFrame() → render()     skips pictures only while an even 30 is held
 ```
 
 ## The car and the input device
@@ -213,8 +213,27 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   and the traffic ahead by the time left in `SIM.acc` (at most one step). Only the picture uses it, never the simulation.
 - **Weak computers:** `detectGraphicsTier` (`js/render/visibility.js`) picks the low tier: shorter ranges, `Lambert`
   materials without normal maps, skinned people only within 11 m. With WebGPU it knows the chip from the adapter
-  (`adapterName`). `frameBudget` lowers the resolution while frames take
-  longer than 22 ms and gives it back when the lowest step did not help. No buffer uses
+  (`adapterName`). During a drive `pictureLadder` (`js/render/quality.js`, pure, no three.js) finds the slow side
+  before it lowers anything. `drawFrame` in `js/render/view.js` feeds it the time between pictures, the script time and
+  the graphics time:
+
+  | Slow side | Steps, first to last |
+  |---|---|
+  | Graphics | resolution down to 0.75 (low tier 0.65), then shadows drawn less often |
+  | Script | mirrors every second picture (always so on the low tier), parked cars to 150 m, moving traffic to 320 m and fewer walkers, small props to 60 % of their range |
+  | Neither helps | every step is given back and the picture is held at an even 30 |
+  | The screen itself (battery saver) | nothing is lowered |
+
+  A step is a trial over 1.2 s windows. If the last step of a side did not make the pictures come on time, the other
+  side is tried; what did not help is undone and tried again after 20 s, then 40 s, up to 160 s. After about 10 calm
+  seconds one step comes back. The hold only skips pictures: the simulation keeps its 1/60 s steps, and calling
+  `render()` directly always draws. MSAA is not a step, because WebGL fixes it with the canvas and WebGPU compiles every
+  pipeline again. The graphics time comes from `js/render/graphics-clock.js`: `onSubmittedWorkDone` with WebGPU, the
+  timer extension with WebGL. Three.js can time passes only with WebGPU, only when chosen at start-up, and at the cost
+  of queries and a read-back. Without a clock the script time decides, and the trial corrects a wrong guess. The level
+  that stood for 30 s is stored for a week in `fahrsimQuality`, for this renderer, chip and window size; a stored
+  level gets its first step up after a calm minute. `slowCause` (`js/ui/slow-cause.js`) turns `pictureReport()` into one
+  sentence and one step for the learner. No buffer uses
   `DynamicDrawUsage`: WebGPU uploads a dynamic buffer whole in every render. Set the update range and `needsUpdate`
   once per frame instead. New building materials go into `LOD2_KINDS`, so
   `warmTiles` compiles them before the drive.
@@ -339,11 +358,18 @@ Behind the menu and the setup pages a model drive runs by itself: `app/main.js` 
 the current town (`menuDemoStart`, without the examiner's callbacks, so nothing is spoken, shown or counted) and
 restarts it at the end of the route. In the menu, `js/render/attract.js` replaces the cockpit view with slow camera shots of the car and the town that follow the moving car
 (`attractMode()` in `view.js`, also behind the setup pages except the cockpit practice). The first frame of a drive
-returns to the driver camera. The first test drive is coached step by step by `js/ui/coach.js` (the real
-pull-out routine first: handbrake, signal, mirror and shoulder check, then gas, steering and brakes).
+returns to the driver camera. The first test drive is coached by `js/ui/coach.js`
+(handbrake, gas, steering, brakes); its step is shown in the action line and never names a judged duty.
 
-Styles: tokens in `css/theme.css`, shared components in `css/ui.css`, the full-screen screens in `css/stage.css`, the
-coach in `css/coach.css`.
+The drive display (`js/ui/hud.js`) shows each fact once: one direction card at the top (`js/ui/direction.js` decides
+what it says, how long, and when it steps back so that it never covers a traffic light), one action line
+(`js/ui/prompts.js`, task steps in `js/ui/taskhint.js`, key caps in `js/ui/keycaps.js`), the speed, and one fault card
+(`js/ui/toasts.js`). `js/ui/lookneed.js` asks the examiner's own `mirrorOk` and `shJudge`, so a hint and a fault cannot
+disagree. The HUD compares before it writes: on a straight road only the speed number changes. In practice the in-car
+tablet shows the map (`js/render/drive-screen.js`).
+
+Styles: tokens in `css/theme.css`, shared components and the drive display in `css/ui.css`, the full-screen screens in
+`css/stage.css`.
 
 ## District previews and visual review
 
