@@ -496,7 +496,7 @@ function apAb(dt, P) {
         c.s - a.s > -8 &&
         c.s - a.s < 30 + Math.max(0, a.v - c.v) * 4
       )
-        v0 = Math.min(v0, c.v + 1.5);
+        v0 = Math.min(v0, c.s > a.s ? c.v : c.v + 1.5);
   }
   const L = lead(a.d);
   if (CW.chain && a.ph === 'cruise')
