@@ -29,7 +29,7 @@ import { bindInput } from './keys.js';
 import { analyticsInit, analyticsPhoneGate } from './analytics.js';
 import { phoneBlocked, showPhoneGate } from './device.js';
 import { preload } from './preload.js';
-import { LOAD_WEIGHTS, loadDone, loadProgress } from './progress.js';
+import { LOAD_WEIGHTS, loadDone, loadFail, loadProgress } from './progress.js';
 
 let finishTimer = null;
 
@@ -247,8 +247,11 @@ function boot() {
       camApply();
       loadKeyLayout();
       seedUiInit();
+      if (result.failed.includes('world')) {
+        loadFail(result);
+        return;
+      }
       loadDone(result);
-      if (result.failed.includes('world')) return;
       if (import.meta.env?.DEV && MAP.info.city && new URLSearchParams(location.search).has('street')) {
         return import('../dev/street.js').then(({ runPreview }) => runPreview());
       }
@@ -257,9 +260,8 @@ function boot() {
       requestAnimationFrame(frame);
     })
     .catch((error) => {
-      if (!MAP.district) throw error;
-      console.error(error);
-      $('bootKick').textContent = 'District unavailable. Run npm run cities to build it.';
+      console.error(MAP.district ? 'District unavailable. Run npm run cities to build it.' : 'Loading failed', error);
+      loadFail();
     });
 }
 if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', boot);

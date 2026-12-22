@@ -44,15 +44,6 @@
   #fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; }
   #camstat { position: fixed; right: 18px; bottom: 136px; font-size: 12px; color: var(--dim); background: var(--panel); padding: 3px 8px; border-radius: 4px; }
   @keyframes slide { from { transform: translateX(30px); opacity: 0; } }
-  .opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px 22px; }
-  .opts label { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 14.5px; }
-  .opts select { max-width: 60%; background: var(--surface-2); color: var(--ink); border: 1px solid var(--line); border-radius: 5px; padding: 4px 8px; font: inherit; }
-  .opts input[type=range] { width: 46%; accent-color: var(--brand); }
-  .opts input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--brand); }
-  .keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 4px 22px; font-size: 14px; }
-  .keys div { display: flex; justify-content: space-between; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--line); }
-  .keys button { min-width: 74px; padding: 3px 9px; background: var(--surface-3); border: 1px solid var(--line); border-radius: 5px; font-family: var(--num); font-size: 13.5px; }
-  .keys button.wait { background: var(--brand); color: #111; }
   #nav { position: fixed; top: 14px; left: 16px; display: flex; gap: 12px; align-items: center; padding: 10px 16px 10px 10px; min-width: 190px; font-family: var(--num); }
   #nav svg { font-size: 52px; color: var(--brand-hi); }
   #navDist { font-size: 34px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
@@ -130,24 +121,18 @@
 <link rel="stylesheet" href="./css/stage.css">
 </head>
 <body>
-<div id="boot" class="stage" role="dialog" aria-modal="true" aria-labelledby="bootTitle">
-  <picture class="stageArt" aria-hidden="true"><source srcset="./brand/glowlane-boot.webp" type="image/webp"><img src="./brand/glowlane-boot.jpg" alt="" fetchpriority="high" decoding="async"></picture>
+<div id="boot" class="stage" role="dialog" aria-modal="true" aria-labelledby="bootName" aria-describedby="bootSay" tabindex="-1">
   <header class="stageTop">
     <div class="wordmark"><img class="lockup" src="./brand/glowlane-logo-dark.svg" alt="Glowlane – Fahrprüfung-Simulator" width="196" height="52"></div>
-    <div class="seg" role="group" aria-label="Sprache · Language"><button type="button" data-lang-pick="de" aria-pressed="false">DE</button><button type="button" data-lang-pick="en" aria-pressed="false">EN</button></div>
+    <div class="langs" role="group" aria-label="Sprache · Language"><button type="button" data-lang-pick="de" aria-pressed="false">Deutsch</button><button type="button" data-lang-pick="en" aria-pressed="false">English</button></div>
   </header>
   <main class="stageMain">
-    <p class="kicker" id="bootKick"></p>
-    <h1 class="stageTitle slowOnly" id="bootTitle"><span class="de">Deine Fahrprüfung.</span><span class="en">Your driving test.</span></h1>
-    <h1 class="stageTitle quickOnly"><span class="de">Die Fahrt wird vorbereitet.</span><span class="en">Getting your drive ready.</span></h1>
+    <h1 class="stageTitle" id="bootName"></h1>
+    <p class="lede" id="bootSay" role="status"><span class="de">Die Stadt wird geladen</span><span class="en">Loading the city</span></p>
+    <div class="bootBar" aria-hidden="true"><i id="bootFill"></i></div>
+    <p class="lede" id="bootSlow"><span class="de">Das dauert beim ersten Mal etwas länger.</span><span class="en">The first time takes a little longer.</span></p>
+    <div class="row" id="bootRetry" hidden><button class="btn go" id="bBootReload" type="button"><span class="de">Neu laden</span><span class="en">Reload</span></button></div>
   </main>
-  <footer class="stageFoot">
-    <div class="bootProg">
-      <div class="bootBar"><i id="bootFill"></i></div>
-      <p class="bootStat"><span id="bootStage" role="status"><span class="de">Wird geladen</span><span class="en">Loading</span></span> <b id="bootPct"></b></p>
-    </div>
-    <button id="bootGo" class="bootGo" type="button" disabled data-sfx="confirm"><span class="de">Taste drücken</span><span class="en">Press any key</span></button>
-  </footer>
 </div>
 <canvas id="view"></canvas>
 <div id="drive" hidden>
@@ -234,12 +219,14 @@
   </div>
 </div>
 <div class="screen sub stage" id="town" hidden role="dialog" aria-modal="true" aria-labelledby="townT">
-  <header class="stageTop"><div class="wordmark"><img class="lockup" src="./brand/glowlane-logo-dark.svg" alt="Glowlane – Fahrprüfung-Simulator" width="196" height="52"></div><button class="btn ghost back" id="bTownBack" type="button" data-sfx="back"><span class="de">Zurück</span><span class="en">Back</span> <kbd>Esc</kbd></button></header>
-  <main class="setMain townMain">
-    <div class="setNav">
-      <h1 class="stageTitle" id="townT"><span class="de">Wo fährst du?</span><span class="en">Where do you want to drive?</span></h1>
+  <header class="stageTop"><div class="wordmark"><img class="lockup" src="./brand/glowlane-logo-dark.svg" alt="Glowlane – Fahrprüfung-Simulator" width="196" height="52"></div><button class="btn text back" id="bTownBack" type="button" data-sfx="back"><span class="de">Zurück</span><span class="en">Back</span> <kbd>Esc</kbd></button></header>
+  <main class="split">
+    <h1 class="stageTitle" id="townT"><span class="de">Wo möchtest du fahren?</span><span class="en">Where do you want to drive?</span></h1>
+    <div class="splitList">
+      <div class="pickList" id="townList" role="radiogroup" aria-labelledby="townT"></div>
+      <button class="btn go" id="bTownGo" type="button"></button>
     </div>
-    <div class="townGrid" id="townGrid" role="radiogroup" aria-labelledby="townT"></div>
+    <div class="splitView" id="townView" aria-hidden="true"></div>
   </main>
 </div>
 
@@ -259,71 +246,67 @@
 </div>
 
 <div class="screen sub stage" id="settings" hidden role="dialog" aria-modal="true" aria-labelledby="setT">
-  <header class="stageTop"><div class="wordmark"><img class="lockup" src="./brand/glowlane-logo-dark.svg" alt="Glowlane – Fahrprüfung-Simulator" width="196" height="52"></div><button class="btn ghost back" id="bSetBack" type="button" data-sfx="back"><span class="de">Zurück</span><span class="en">Back</span> <kbd>Esc</kbd></button></header>
+  <header class="stageTop"><div class="wordmark"><img class="lockup" src="./brand/glowlane-logo-dark.svg" alt="Glowlane – Fahrprüfung-Simulator" width="196" height="52"></div><button class="btn text back" id="bSetBack" type="button" data-sfx="back"><span class="de">Zurück</span><span class="en">Back</span> <kbd>Esc</kbd></button></header>
   <main class="setMain">
     <div class="setNav">
       <h1 class="stageTitle" id="setT"><span class="de">Einstellungen</span><span class="en">Settings</span></h1>
-  <div class="tabs" role="tablist" aria-orientation="vertical" aria-label="Bereiche · Sections">
-        <button type="button" role="tab" data-tab="drive" aria-selected="true"><span class="de">Fahrt</span><span class="en">Drive</span></button>
-        <button type="button" role="tab" data-tab="aids" aria-selected="false"><span class="de">Hilfen</span><span class="en">Assists</span></button>
-        <button type="button" role="tab" data-tab="view" aria-selected="false"><span class="de">Kamera und Sitz</span><span class="en">Camera and seat</span></button>
-        <button type="button" role="tab" data-tab="keys" aria-selected="false"><span class="de">Tasten</span><span class="en">Controls</span></button>
-        <button type="button" role="tab" data-tab="sound" aria-selected="false"><span class="de">Ton und Sprache</span><span class="en">Sound and language</span></button>
+      <div class="tabs" role="tablist" aria-orientation="vertical" aria-labelledby="setT">
+        <button type="button" role="tab" id="tab-drive" data-tab="drive" aria-controls="panel-drive" aria-selected="true" tabindex="0"><span class="de">Fahren</span><span class="en">Driving</span></button>
+        <button type="button" role="tab" id="tab-aids" data-tab="aids" aria-controls="panel-aids" aria-selected="false" tabindex="-1"><span class="de">Hilfen</span><span class="en">Aids</span></button>
+        <button type="button" role="tab" id="tab-view" data-tab="view" aria-controls="panel-view" aria-selected="false" tabindex="-1"><span class="de">Ansicht</span><span class="en">View</span></button>
+        <button type="button" role="tab" id="tab-keys" data-tab="keys" aria-controls="panel-keys" aria-selected="false" tabindex="-1"><span class="de">Tasten</span><span class="en">Keys</span></button>
+        <button type="button" role="tab" id="tab-sound" data-tab="sound" aria-controls="panel-sound" aria-selected="false" tabindex="-1"><span class="de">Ton</span><span class="en">Sound</span></button>
       </div>
     </div>
     <div class="setPanel">
-    <section class="panel" data-panel="drive">
-      <div class="opts">
-        <label for="oTrans"><span class="lab"><span class="de">Getriebe</span><span class="en">Gearbox</span></span><select id="oTrans"><option value="auto" data-de="Automatik" data-en="Automatic">Automatik</option><option value="manual" data-de="Schaltung mit Kupplung" data-en="Manual with clutch">Schaltung mit Kupplung</option></select></label>
-        <label for="oSteer"><span class="lab"><span class="de">Lenken mit</span><span class="en">Steer with</span></span><select id="oSteer"><option value="keys" data-de="Tastatur" data-en="Keyboard">Tastatur</option><option value="mouse" data-de="Maus" data-en="Mouse">Maus</option></select></label>
-        <label for="oSens"><span class="lab"><span class="de">Lenk-Empfindlichkeit</span><span class="en">Steering sensitivity</span></span><input type="range" id="oSens" min="0.5" max="1.6" step="0.05"></label>
-        <label for="oDens"><span class="lab"><span class="de">Verkehr</span><span class="en">Traffic</span></span><select id="oDens"><option value="zufall" data-de="Zufall" data-en="Random">Zufall</option><option value="0.6" data-de="Wenig" data-en="Light">Wenig</option><option value="1" data-de="Normal" data-en="Normal">Normal</option><option value="1.5" data-de="Dicht" data-en="Heavy">Dicht</option></select></label>
-        <label for="oTime"><span class="lab"><span class="de">Tageszeit</span><span class="en">Time of day</span></span><select id="oTime"><option value="zufall" data-de="Zufall" data-en="Random">Zufall</option><option value="tag" data-de="Tag" data-en="Day">Tag</option><option value="abend" data-de="Abend" data-en="Evening">Abend</option></select></label>
-        <label for="oWeather"><span class="lab"><span class="de">Wetter</span><span class="en">Weather</span></span><select id="oWeather"><option value="zufall" data-de="Zufall" data-en="Random">Zufall</option><option value="klar" data-de="Klar" data-en="Clear">Klar</option><option value="bewoelkt" data-de="Bewölkt" data-en="Cloudy">Bewölkt</option></select></label>
-      </div>
-    </section>
-    <section class="panel" data-panel="aids" hidden>
-      <div class="opts">
-        <label for="oFb"><span class="lab"><span class="de">Fehler beim Üben</span><span class="en">Mistakes while practising</span></span><select id="oFb"><option value="subtle" data-de="Kurz einblenden" data-en="Show briefly">Kurz einblenden</option><option value="pause" data-de="Anhalten und erklären" data-en="Pause and explain">Anhalten und erklären</option><option value="off" data-de="Erst am Ende" data-en="Only at the end">Erst am Ende</option></select></label>
-        <label for="oKeyAssist"><span class="lab"><span class="de">Spurhaltehilfe (geradeaus)</span><span class="en">Lane-keeping assist (straight roads)</span></span><select id="oKeyAssist"><option value="off" data-de="Aus (direktes Lenken)" data-en="Off (direct steering)">Aus (direktes Lenken)</option><option value="light" data-de="Leicht" data-en="Light">Leicht</option><option value="full" data-de="Stark" data-en="Strong">Stark</option></select></label>
-        <label for="oLaneGuide"><span class="lab"><span class="de">Reifenspuren beim Lenken</span><span class="en">Tyre paths while steering</span></span><input type="checkbox" id="oLaneGuide"></label>
-        <label for="oSpeedAssist"><span class="lab"><span class="de">Sanftes Pedal am Tempolimit</span><span class="en">Soft pedal feel near the limit</span></span><input type="checkbox" id="oSpeedAssist"></label>
-      </div>
-      <p class="setSub"><span class="de">In der Prüfung</span><span class="en">In the test</span></p>
-      <div class="opts">
-        <label for="oExFb"><span class="lab"><span class="de">Fehler sofort zeigen</span><span class="en">Show mistakes right away</span></span><input type="checkbox" id="oExFb"></label>
-        <label for="oExamTyrePaths"><span class="lab"><span class="de">Reifenspuren beim Lenken</span><span class="en">Tyre paths while steering</span> <kbd data-code="KeyG"></kbd></span><input type="checkbox" id="oExamTyrePaths"></label>
-      </div>
-    </section>
-    <section class="panel" data-panel="view" hidden>
-      <div class="opts">
-        <label for="oCam"><span class="lab"><span class="de">Kamera-Kopfsteuerung (Schulterblick)</span><span class="en">Camera head tracking (shoulder checks)</span></span><input type="checkbox" id="oCam"></label>
-        <label for="oGain"><span class="lab"><span class="de">Wie weit die Sicht mitdreht</span><span class="en">How far the view turns</span></span><input type="range" id="oGain" min="2" max="7" step="0.25"></label>
-        <label for="oCamView"><span class="lab"><span class="de">Kamerabild beim Fahren zeigen</span><span class="en">Show the camera while driving</span></span><input type="checkbox" id="oCamView"></label>
-        <label for="oHands"><span class="lab"><span class="de">Hände am Lenkrad zeigen</span><span class="en">Show hands on steering wheel</span></span><input type="checkbox" id="oHands"></label>
-        <label for="oSeatH"><span class="lab"><span class="de">Sitzhöhe</span><span class="en">Seat height</span></span><input type="range" id="oSeatH" min="-0.1" max="0.14" step="0.01"></label>
-        <label for="oSeatX"><span class="lab"><span class="de">Sitz vor / zurück</span><span class="en">Seat forward / back</span></span><input type="range" id="oSeatX" min="-0.18" max="0.14" step="0.01"></label>
-        <label for="oFov"><span class="lab"><span class="de">Blickfeld</span><span class="en">Field of view</span></span><input type="range" id="oFov" min="48" max="82" step="1"></label>
-        <label for="oGfx"><span class="lab"><span class="de">Grafikqualität (ab nächster Fahrt)</span><span class="en">Graphics quality (next drive)</span></span><select id="oGfx"><option value="auto" data-de="Automatisch" data-en="Automatic">Automatisch</option><option value="high" data-de="Hoch" data-en="High">Hoch</option><option value="low" data-de="Sparsam (ältere Geräte)" data-en="Low-end (faster FPS)">Sparsam (ältere Geräte)</option></select></label>
-        <label for="oTurnLook"><span class="lab"><span class="de">Beim Abbiegen in die Kurve schauen</span><span class="en">Look into turns automatically</span></span><input type="checkbox" id="oTurnLook"></label>
-      </div>
-      <div class="row"><button class="btn" id="bCal" type="button"><span class="de">Kamera neu einrichten</span><span class="en">Set up the camera again</span></button></div>
-      <p id="camNote" class="note"></p>
-    </section>
-    <section class="panel" data-panel="keys" hidden>
-      <p class="note"><span class="de">Klicke auf eine Taste, um sie zu ändern.</span><span class="en">Click a key to change it.</span></p>
-      <div class="keys" id="keys"></div>
-    </section>
-    <section class="panel" data-panel="sound" hidden>
-      <div class="opts">
-        <label for="oLang"><span class="lab"><span class="de">Sprache</span><span class="en">Language</span></span><select id="oLang"><option value="de">Deutsch</option><option value="en">English</option></select></label>
-        <label for="oSound"><span class="lab"><span class="de">Ton</span><span class="en">Sound</span></span><input type="checkbox" id="oSound"></label>
-        <label for="oVoice"><span class="lab"><span class="de">Prüfer spricht</span><span class="en">Examiner voice</span></span><input type="checkbox" id="oVoice"></label>
-        <label for="oSpatialVoice"><span class="lab"><span class="de">Stimme vom Beifahrersitz</span><span class="en">Voice from passenger seat</span></span><input type="checkbox" id="oSpatialVoice"></label>
-        <label for="oStats" id="oStatsRow" hidden><span class="lab"><span class="de">Anonyme Statistik</span><span class="en">Anonymous statistics</span></span><input type="checkbox" id="oStats"></label>
-      </div>
-      <p class="note"><a href="privacy.html"><span class="de">Datenschutz</span><span class="en">Privacy</span></a></p>
-    </section>
+      <section class="panel" id="panel-drive" data-panel="drive" role="tabpanel" aria-labelledby="tab-drive">
+        <label class="setRow" for="oTrans"><span class="ml"><strong><span class="de">Getriebe</span><span class="en">Gearbox</span></strong></span><select id="oTrans"><option value="auto" data-de="Automatik" data-en="Automatic">Automatik</option><option value="manual" data-de="Schaltung mit Kupplung" data-en="Manual with clutch">Schaltung mit Kupplung</option></select></label>
+        <label class="setRow" for="oSteer"><span class="ml"><strong><span class="de">Lenken mit</span><span class="en">Steer with</span></strong></span><select id="oSteer"><option value="keys" data-de="Tastatur" data-en="Keyboard">Tastatur</option><option value="mouse" data-de="Maus" data-en="Mouse">Maus</option></select></label>
+        <label class="setRow" for="oDens"><span class="ml"><strong><span class="de">Verkehr</span><span class="en">Traffic</span></strong></span><select id="oDens"><option value="zufall" data-de="Zufall" data-en="Random">Zufall</option><option value="0.6" data-de="Wenig" data-en="Light">Wenig</option><option value="1" data-de="Normal" data-en="Normal">Normal</option><option value="1.5" data-de="Dicht" data-en="Heavy">Dicht</option></select></label>
+        <label class="setRow" for="oTime"><span class="ml"><strong><span class="de">Tageszeit</span><span class="en">Time of day</span></strong></span><select id="oTime"><option value="zufall" data-de="Zufall" data-en="Random">Zufall</option><option value="tag" data-de="Tag" data-en="Day">Tag</option><option value="abend" data-de="Abend" data-en="Evening">Abend</option></select></label>
+        <label class="setRow" for="oWeather"><span class="ml"><strong><span class="de">Wetter</span><span class="en">Weather</span></strong></span><select id="oWeather"><option value="zufall" data-de="Zufall" data-en="Random">Zufall</option><option value="klar" data-de="Klar" data-en="Clear">Klar</option><option value="bewoelkt" data-de="Bewölkt" data-en="Cloudy">Bewölkt</option></select></label>
+        <details class="fold"><summary><span class="de">Weitere Einstellungen</span><span class="en">More settings</span></summary>
+          <label class="setRow" for="oSens"><span class="ml"><strong><span class="de">Empfindlichkeit der Lenkung</span><span class="en">Steering sensitivity</span></strong></span><input type="range" id="oSens" min="0.5" max="1.6" step="0.05"><output for="oSens" data-value="oSens"></output></label>
+        </details>
+        <label class="setRow" for="oStats" id="oStatsRow" hidden><span class="ml"><strong><span class="de">Anonyme Statistik</span><span class="en">Anonymous statistics</span></strong></span><input type="checkbox" id="oStats"></label>
+        <p class="setNote"><a href="privacy.html"><span class="de">Datenschutzerklärung</span><span class="en">Privacy policy</span></a></p>
+      </section>
+      <section class="panel" id="panel-aids" data-panel="aids" role="tabpanel" aria-labelledby="tab-aids" hidden>
+        <h2><span class="de">Beim Üben</span><span class="en">While practising</span></h2>
+        <label class="setRow" for="oFb"><span class="ml"><strong><span class="de">Fehler zeigen</span><span class="en">Show faults</span></strong></span><select id="oFb"><option value="subtle" data-de="Kurz einblenden" data-en="Show briefly">Kurz einblenden</option><option value="pause" data-de="Anhalten und erklären" data-en="Pause and explain">Anhalten und erklären</option><option value="off" data-de="Erst am Ende" data-en="Only at the end">Erst am Ende</option></select></label>
+        <label class="setRow" for="oLaneGuide"><span class="ml"><strong><span class="de">Reifenspuren beim Lenken</span><span class="en">Tyre paths while steering</span></strong></span><input type="checkbox" id="oLaneGuide"></label>
+        <h2><span class="de">In der Probeprüfung</span><span class="en">In the mock test</span></h2>
+        <label class="setRow" for="oExFb"><span class="ml"><strong><span class="de">Fehler sofort zeigen</span><span class="en">Show faults right away</span></strong></span><input type="checkbox" id="oExFb"></label>
+        <label class="setRow" for="oExamTyrePaths"><span class="ml"><strong><span class="de">Reifenspuren beim Lenken</span><span class="en">Tyre paths while steering</span> <kbd data-code="KeyG"></kbd></strong></span><input type="checkbox" id="oExamTyrePaths"></label>
+        <h2><span class="de">Immer</span><span class="en">Always</span></h2>
+        <label class="setRow" for="oKeyAssist"><span class="ml"><strong><span class="de">Spurhaltehilfe</span><span class="en">Lane-keeping aid</span></strong><small><span class="de">Nur auf geraden Straßen</span><span class="en">On straight roads only</span></small></span><select id="oKeyAssist"><option value="off" data-de="Aus" data-en="Off">Aus</option><option value="light" data-de="Leicht" data-en="Light">Leicht</option><option value="full" data-de="Stark" data-en="Strong">Stark</option></select></label>
+        <label class="setRow" for="oSpeedAssist"><span class="ml"><strong><span class="de">Sanftes Gaspedal am Tempolimit</span><span class="en">Softer accelerator near the limit</span></strong></span><input type="checkbox" id="oSpeedAssist"></label>
+      </section>
+      <section class="panel" id="panel-view" data-panel="view" role="tabpanel" aria-labelledby="tab-view" hidden>
+        <label class="setRow" for="oCam"><span class="ml"><strong><span class="de">Kamera</span><span class="en">Camera</span></strong><small><span class="de">Du schaust dich mit dem Kopf um statt mit Tasten.</span><span class="en">You look around with your head instead of keys.</span></small></span><input type="checkbox" id="oCam"></label>
+        <label class="setRow" for="oCamView"><span class="ml"><strong><span class="de">Kamerabild beim Fahren zeigen</span><span class="en">Show the camera picture while driving</span></strong></span><input type="checkbox" id="oCamView"></label>
+        <div class="setAct"><button class="btn" id="bCal" type="button"><span class="de">Kamera einrichten</span><span class="en">Set up the camera</span></button><p id="camNote"></p></div>
+        <details class="fold"><summary><span class="de">Weitere Einstellungen</span><span class="en">More settings</span></summary>
+          <label class="setRow" for="oGain"><span class="ml"><strong><span class="de">Wie weit die Sicht mitdreht</span><span class="en">How far the view turns</span></strong></span><input type="range" id="oGain" min="2" max="7" step="0.25"><output for="oGain" data-value="oGain"></output></label>
+          <label class="setRow" for="oSeatH"><span class="ml"><strong><span class="de">Sitzhöhe</span><span class="en">Seat height</span></strong></span><input type="range" id="oSeatH" min="-0.1" max="0.14" step="0.01"><output for="oSeatH" data-value="oSeatH"></output></label>
+          <label class="setRow" for="oSeatX"><span class="ml"><strong><span class="de">Sitz nach vorne</span><span class="en">Seat forward</span></strong></span><input type="range" id="oSeatX" min="-0.18" max="0.14" step="0.01"><output for="oSeatX" data-value="oSeatX"></output></label>
+          <label class="setRow" for="oFov"><span class="ml"><strong><span class="de">Blickfeld</span><span class="en">Field of view</span></strong></span><input type="range" id="oFov" min="48" max="82" step="1"><output for="oFov" data-value="oFov"></output></label>
+          <label class="setRow" for="oGfx"><span class="ml"><strong><span class="de">Grafik</span><span class="en">Graphics</span></strong><small><span class="de">Gilt ab der nächsten Fahrt</span><span class="en">Applies from the next drive</span></small></span><select id="oGfx"><option value="auto" data-de="Automatisch" data-en="Automatic">Automatisch</option><option value="high" data-de="Hoch" data-en="High">Hoch</option><option value="low" data-de="Sparsam" data-en="Low">Sparsam</option></select></label>
+          <label class="setRow" for="oHands"><span class="ml"><strong><span class="de">Hände am Lenkrad</span><span class="en">Hands on the steering wheel</span></strong></span><input type="checkbox" id="oHands"></label>
+          <label class="setRow" for="oTurnLook"><span class="ml"><strong><span class="de">Beim Abbiegen in die Kurve schauen</span><span class="en">Look into turns</span></strong></span><input type="checkbox" id="oTurnLook"></label>
+        </details>
+      </section>
+      <section class="panel" id="panel-keys" data-panel="keys" role="tabpanel" aria-labelledby="tab-keys" hidden>
+        <div id="keys"></div>
+      </section>
+      <section class="panel" id="panel-sound" data-panel="sound" role="tabpanel" aria-labelledby="tab-sound" hidden>
+        <label class="setRow" for="oLang"><span class="ml"><strong><span class="de">Sprache</span><span class="en">Language</span></strong></span><select id="oLang"><option value="de">Deutsch</option><option value="en">English</option></select></label>
+        <label class="setRow" for="oSound"><span class="ml"><strong><span class="de">Ton</span><span class="en">Sound</span></strong></span><input type="checkbox" id="oSound"></label>
+        <label class="setRow" for="oVoice"><span class="ml"><strong><span class="de">Prüfer spricht</span><span class="en">Examiner voice</span></strong></span><input type="checkbox" id="oVoice"></label>
+        <details class="fold"><summary><span class="de">Weitere Einstellungen</span><span class="en">More settings</span></summary>
+          <label class="setRow" for="oSpatialVoice"><span class="ml"><strong><span class="de">Stimme kommt vom Beifahrersitz</span><span class="en">Voice comes from the passenger seat</span></strong></span><input type="checkbox" id="oSpatialVoice"></label>
+        </details>
+      </section>
     </div>
   </main>
 </div>

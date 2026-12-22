@@ -178,3 +178,111 @@ test('the practice list is worked with keys, and its start button fits into 1280
   assert.deepEqual(await g.page.evaluate(() => [SIM.state, SIM.lesson.id]), ['drive', 'rvl']);
   assert.deepEqual(g.errors, []);
 });
+
+test('the city list shows a place before it is chosen, and only Enter or the button chooses it', ONE_TEST, async () => {
+  const g = await game();
+  await g.page.setViewportSize({ width: 1280, height: 720 });
+  await g.page.click('#consentNo');
+  await g.page.click('#bTown');
+  const at = () =>
+    g.page.evaluate(() => ({
+      focus: document.activeElement.dataset.town,
+      checked: [...document.querySelectorAll('#townList [aria-checked="true"]')].map((el) => el.dataset.town),
+      picture: document.getElementById('townView').dataset.pic,
+      saved: SIM.opt.town,
+    }));
+  const box = await g.page.locator('#bTownGo').boundingBox();
+  assert.ok(box.y > 0 && box.y + box.height <= 720, JSON.stringify(box));
+  const first = await at();
+  assert.deepEqual([first.checked, first.focus], [['auto'], 'auto']);
+  await g.page.keyboard.press('ArrowDown');
+  assert.equal((await at()).focus, 'offenbach-city', 'the arrows go round');
+  await g.page.keyboard.press('ArrowDown');
+  assert.deepEqual(await at(), {
+    focus: 'frankfurt-kalbach-city',
+    checked: ['frankfurt-kalbach-city'],
+    picture: './brand/place-frankfurt-kalbach.webp',
+    saved: first.saved,
+  });
+  await g.page.keyboard.press('Escape');
+  assert.deepEqual(await g.page.evaluate(() => [SIM.opt.town, document.activeElement.id]), [first.saved, 'bTown']);
+
+  await g.page.click('#bTown');
+  assert.deepEqual((await at()).checked, first.checked, 'a list that was left shows the real choice again');
+  assert.equal(await g.page.locator('#townMore').getAttribute('open'), '', 'the list with the choice is open');
+  await g.page.click('#townList [data-town="hanau"]');
+  assert.equal((await at()).saved, first.saved, 'a click only selects');
+  await g.page.keyboard.press('Enter');
+  assert.deepEqual(await g.page.evaluate(() => [SIM.opt.town, document.getElementById('town').hidden]), [
+    'hanau',
+    true,
+  ]);
+  assert.deepEqual(g.errors, []);
+});
+
+test('settings have one tab stop for the tabs, show their values and start the camera setup', ONE_TEST, async () => {
+  const g = await game();
+  await g.page.click('#consentNo');
+  await g.page.click('#bSettings');
+  const tab = () =>
+    g.page.evaluate(() => ({
+      focus: document.activeElement.dataset.tab,
+      stops: document.querySelectorAll('#settings [role="tab"][tabindex="0"]').length,
+      open: [...document.querySelectorAll('#settings .panel:not([hidden])')].map((el) => el.dataset.panel),
+    }));
+  assert.deepEqual(await tab(), { focus: 'drive', stops: 1, open: ['drive'] });
+  await g.page.keyboard.press('ArrowUp');
+  assert.deepEqual(await tab(), { focus: 'sound', stops: 1, open: ['sound'] });
+  await g.page.keyboard.press('Home');
+  await g.page.keyboard.press('ArrowDown');
+  await g.page.keyboard.press('ArrowDown');
+  assert.deepEqual(await tab(), { focus: 'view', stops: 1, open: ['view'] });
+
+  await g.page.click('#panel-view summary');
+  await g.page.fill('#oFov', '75');
+  assert.equal(await g.page.locator('output[for="oFov"]').innerText(), '75°');
+  await g.page.click('#oCam');
+  assert.deepEqual(await g.page.evaluate(() => [OB.open, OB.pg, HT.starting]), [true, 'why', false]);
+  await g.page.keyboard.press('Escape');
+  assert.deepEqual(await g.page.evaluate(() => [SIM.state, SIM.opt.cam, document.getElementById('oCam').checked]), [
+    'menu',
+    false,
+    false,
+  ]);
+  assert.deepEqual(g.errors, []);
+});
+
+test('a key that is in use is only swapped after a question', ONE_TEST, async () => {
+  const g = await game();
+  await g.page.click('#consentNo');
+  await g.page.click('#bSettings');
+  await g.page.click('#settings [data-tab="keys"]');
+  const map = () =>
+    g.page.evaluate(() => ['indL', 'indR', 'repeat'].map((id) => INPUT.map[id].filter((k) => /^Key/.test(k))));
+  const before = await map();
+  const row = '#keys .setRow:has(:is([data-remap="indR"], [data-swap="indR"]))';
+
+  await g.page.click('#keys [data-remap="indR"]');
+  assert.match(await g.page.locator(row).innerText(), /Drücke eine Taste für „Blinker rechts“\./);
+  await g.page.keyboard.press('Escape');
+  assert.equal(await g.page.locator('#settings').isVisible(), true, 'Esc only ends the question');
+  assert.deepEqual(await map(), before);
+
+  await g.page.keyboard.press('Enter');
+  await g.page.keyboard.press('KeyQ');
+  assert.match(await g.page.locator(row).innerText(), /Q ist schon für „Blinker links“ belegt\./);
+  assert.deepEqual(await map(), before);
+  await g.page.click('#keys [data-keep="indR"]');
+  assert.deepEqual(await map(), before);
+
+  await g.page.click('#keys [data-remap="indR"]');
+  await g.page.keyboard.press('KeyQ');
+  await g.page.keyboard.press('Enter');
+  assert.deepEqual(await map(), [before[1], before[0], before[2]]);
+  assert.equal(await g.page.evaluate(() => document.activeElement.dataset.remap), 'indR');
+
+  await g.page.click('#keys [data-remap="indR"]');
+  await g.page.click('#bSetBack');
+  assert.equal(await g.page.evaluate(() => SIM.remap), null, 'leaving the page ends the question');
+  assert.deepEqual(g.errors, []);
+});

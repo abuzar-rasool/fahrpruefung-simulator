@@ -1,15 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { CITIES, CITY_GROUPS } from '../../js/data/cities.js';
 import {
   ALL_PLACES,
   CITY_PICK,
-  PLACE_BADGES,
   PLACE_GROUPS,
   PLACE_LINES,
   RECOMMENDED_PLACES,
-  cityAreasOf,
+  cityGroupForPick,
   cityPickForTown,
   cityPickOf,
   placeName,
@@ -29,8 +28,8 @@ test('recommended places stay focused on real test cities with other areas under
     1,
     'multi-center city stays one card in recommended places',
   );
-  assert.equal(cityAreasOf('frankfurt-kalbach-city').length, 3);
-  assert.equal(cityAreasOf(CITY_PICK).length, 0);
+  assert.equal(cityGroupForPick('frankfurt-kalbach-city').areas.length, 3);
+  assert.equal(cityGroupForPick(CITY_PICK).areas.length, 1);
   for (const city of CITIES) {
     assert.equal(cityPickOf(city.pick)?.id, city.id);
     assert.equal(cityPickForTown(city.id, true), city.pick);
@@ -45,11 +44,11 @@ test('recommended places stay focused on real test cities with other areas under
     assert.equal(name.length, 2, key);
     assert.ok(name[0] && name[1], key);
     assert.ok(PLACE_LINES[key] && PLACE_LINES[key].length === 2, key);
-    assert.match(placePic(key), /^\.\/brand\/town-[a-z-]+\.jpg$/);
+    assert.match(placePic(key), /^\.\/brand\/place-[a-z-]+\.webp$/);
+    assert.ok(existsSync(new URL('../../public/' + placePic(key), import.meta.url)), 'picture missing for ' + key);
   }
-  for (const key of RECOMMENDED_PLACES) assert.ok(PLACE_BADGES[key], 'badge missing for ' + key);
-  assert.equal(placePic('auto'), './brand/town-klein.jpg');
-  assert.equal(placePic(CITY_PICK), './brand/town-offenbach.jpg');
+  assert.equal(placePic('auto'), './brand/place-klein.webp');
+  assert.equal(placePic(CITY_PICK), './brand/place-offenbach.webp');
 });
 
 test('index.html exposes calm 1-CTA home without required prep steps, calibration controls, and drivable moods', () => {

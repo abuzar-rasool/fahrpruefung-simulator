@@ -121,7 +121,7 @@ test(
     const g = await game('?onboard=1&mute');
     await g.page.waitForFunction(() => document.documentElement.classList.contains('boot-ready'), null, POLL);
     await g.page.locator('#consentNo').click();
-    assert.equal(await g.page.evaluate(() => document.activeElement.id), 'bContinue');
+    await g.page.waitForFunction(() => document.activeElement.id === 'bContinue', null, POLL);
     await g.page.keyboard.press('Enter');
     const r = await g.page.evaluate(() => ({
       camFree: CAM_FREE,

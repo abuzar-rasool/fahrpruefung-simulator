@@ -4,10 +4,11 @@ import { EX, exSummary } from '../sim/examiner.js';
 import { busEmit, busOn } from '../core/events.js';
 import { bindUiSounds, uiAudioUnlock, uiMusic, uiSfx } from '../audio/uisfx.js';
 import { $, $$, $1, bi, isEn, pick } from './dom.js';
-import { camNoteRender, fillKeys, renderKeys, saveOpt } from './settings.js';
+import { camNoteRender, fillKeys, remapCancel, renderKeys, saveOpt } from './settings.js';
 import { JUDGE_RULE, JUDGE_TITLE, NB, clockText, countText } from './verdict.js';
 import { obOpen } from './onboard.js';
-import { keepSeedOnce, routeMeta, setTownPickedHook, townRefresh } from './seedui.js';
+import { keepSeedOnce, routeMeta, townRefresh } from './seedui.js';
+import { bindTownPicker, openTownPicker } from './town-picker.js';
 import { modeOf } from './modes.js';
 import { bindHome, refreshHome } from './home.js';
 import { bindFreePicker, closeFreePicker, openFreePicker } from './free-picker.js';
@@ -15,6 +16,7 @@ import { APP } from './actions.js';
 import { LAYERS, bindDialogs, focusables, openDialog, syncDialogs } from './dialog.js';
 
 const SUBS = ['settings', 'help', 'town', 'freeSpot'];
+const BOOT_FADE_MS = 650;
 const root = () => document.documentElement;
 
 let subFrom = 'menu';
@@ -69,6 +71,7 @@ export function closeSub() {
     closeFreePicker();
     return;
   }
+  remapCancel();
   for (const s of SUBS) $(s).hidden = true;
   $(subFrom === 'pause' && SIM.state === 'pause' ? 'pause' : 'menu').hidden = false;
   focusMenu();
@@ -79,26 +82,37 @@ function leaveSubFor(open) {
   open();
 }
 
+function pickTab(name) {
+  remapCancel();
+  for (const tab of $$('#settings [role="tab"]')) {
+    const on = tab.dataset.tab === name;
+    tab.setAttribute('aria-selected', String(on));
+    tab.tabIndex = on ? 0 : -1;
+  }
+  for (const panel of $$('#settings .panel')) panel.hidden = panel.dataset.panel !== name;
+  $1('#settings .setPanel').scrollTop = 0;
+}
+
 function bindTabs() {
   const tabs = $$('#settings [role="tab"]');
-  const pick = (tab) => {
-    for (const t of tabs) t.setAttribute('aria-selected', String(t === tab));
-    for (const p of $$('#settings .panel')) p.hidden = p.dataset.panel !== tab.dataset.tab;
-  };
-  for (const t of tabs) t.addEventListener('click', () => pick(t));
-  $('settings')
-    .querySelector('.tabs')
-    .addEventListener('keydown', (ev) => {
-      const fwd = ev.key === 'ArrowDown' || ev.key === 'ArrowRight';
-      if (!fwd && ev.key !== 'ArrowUp' && ev.key !== 'ArrowLeft') return;
-      const i = tabs.indexOf(document.activeElement);
-      if (i < 0) return;
-      ev.preventDefault();
-      const next = tabs[(i + (fwd ? 1 : tabs.length - 1)) % tabs.length];
-      pick(next);
-      next.focus();
-      uiSfx('hover');
-    });
+  for (const tab of tabs) tab.addEventListener('click', () => pickTab(tab.dataset.tab));
+  $1('#settings .tabs').addEventListener('keydown', (ev) => {
+    const at = tabs.indexOf(document.activeElement);
+    const last = tabs.length - 1;
+    const to = {
+      ArrowDown: at === last ? 0 : at + 1,
+      ArrowRight: at === last ? 0 : at + 1,
+      ArrowUp: at ? at - 1 : last,
+      ArrowLeft: at ? at - 1 : last,
+      Home: 0,
+      End: last,
+    }[ev.key];
+    if (at < 0 || to === undefined) return;
+    ev.preventDefault();
+    pickTab(tabs[to].dataset.tab);
+    tabs[to].focus();
+    uiSfx('hover');
+  });
 }
 
 function bindKeys() {
@@ -162,48 +176,21 @@ function bindBoot() {
     setTimeout(() => busEmit('bootDone', { quick: true, skip: true }), 0);
     return;
   }
-  let done = false;
-  const go = () => {
-    if (done || !html.classList.contains('boot-ready')) return;
-    done = true;
+  const ready = () => {
+    if (!html.classList.contains('booting')) return;
     uiAudioUnlock();
     boot.classList.add('out');
     html.classList.remove('booting');
     setTimeout(() => {
       boot.hidden = true;
-    }, 650);
+    }, BOOT_FADE_MS);
     uiSfx('reveal');
-    const quick = html.classList.contains('boot-quick');
-    busEmit('bootDone', { quick, skip: false });
+    busEmit('bootDone', { quick: html.classList.contains('boot-quick'), skip: false });
     if (menuOpen() && $('ob').hidden) uiMusic(true);
     focusMenu();
   };
-  const ready = () => {
-    if (done) return;
-    html.classList.add('boot-ready');
-    $('bootGo').disabled = false;
-    go();
-  };
   window.addEventListener('glowlane:ready', ready);
   if (html.dataset.boot === 'ready') ready();
-  $('bootGo').addEventListener('click', go);
-  boot.addEventListener('pointerdown', (ev) => {
-    if (ev.target instanceof Element && ev.target.closest('.seg')) return;
-    go();
-  });
-  window.addEventListener(
-    'keydown',
-    (ev) => {
-      if (done || boot.hidden) return;
-      if (['Tab', 'Shift', 'Control', 'Alt', 'Meta', 'Escape', 'CapsLock'].includes(ev.key)) return;
-      const t = ev.target;
-      if (t instanceof Element && t.closest('.seg') && (ev.key === 'Enter' || ev.key === ' ')) return;
-      ev.preventDefault();
-      ev.stopPropagation();
-      go();
-    },
-    true,
-  );
   window.addEventListener('glowlane:lang', (ev) => setLang(ev instanceof CustomEvent ? ev.detail : ''));
 }
 
@@ -214,8 +201,6 @@ function bindProgress() {
     saveOpt();
   });
   busOn('reportViewed', (r) => {
-    SIM.opt.lastRun = { mode: r.mode, verdict: r.verdict, at: Date.now() };
-    saveOpt();
     uiSfx(r.verdict === 'pass' ? 'pass' : r.verdict === 'fail' ? 'fail' : 'select');
   });
   busOn('menu', () => {
@@ -237,6 +222,7 @@ function bindProgress() {
     renderKeys();
     camNoteRender();
   });
+  busOn('cameraSetup', () => leaveSubFor(obOpen));
   busOn('townChanged', refreshHome);
   busOn('consentDone', () => {
     refreshHome();
@@ -326,8 +312,7 @@ function padPoll(now) {
   if (fwd.includes(true)) padMove(1);
   if (padPress('ok', held.ok, now)) {
     const el = document.activeElement;
-    if (root().classList.contains('booting') && !$('boot').hidden) $('bootGo').click();
-    else if (el instanceof HTMLElement && el.matches('button, a, input, select, summary')) el.click();
+    if (el instanceof HTMLElement && el.matches('button, a, input, select, summary')) el.click();
     else padMove(0);
   }
   if (padPress('back', held.back, now))
@@ -339,9 +324,7 @@ export function bindScreens() {
   requestAnimationFrame(padPoll);
   refreshHome();
   applyLangText();
-  setTownPickedHook(() => {
-    if (!$('town').hidden) closeSub();
-  });
+  bindTownPicker(closeSub);
   bindHome(focusMenu);
   $('bPauseRestart').addEventListener('click', () => {
     if (SIM.lesson) {
@@ -362,7 +345,10 @@ export function bindScreens() {
   $('bPauseSet').addEventListener('click', () => openSub('settings'));
   $('bSetBack').addEventListener('click', closeSub);
   $('bHelpBack').addEventListener('click', closeSub);
-  $('bTown').addEventListener('click', () => openSub('town'));
+  $('bTown').addEventListener('click', () => {
+    openTownPicker();
+    openSub('town');
+  });
   $('bTownBack').addEventListener('click', closeSub);
   for (const b of $$(':is(#menu, #consent) [data-lang-pick]'))
     b.addEventListener('click', () => setLang(b.dataset.langPick));
@@ -370,7 +356,8 @@ export function bindScreens() {
   $('bHelpKeys').addEventListener('click', () => {
     $('help').hidden = true;
     openSub('settings');
-    $1('#settings [data-tab="keys"]').click();
+    pickTab('keys');
+    $('tab-keys').focus();
   });
   $('helpJudgeT').innerHTML = bi(JUDGE_TITLE[0], JUDGE_TITLE[1]);
   $('helpJudge').innerHTML = bi(JUDGE_RULE[0], JUDGE_RULE[1]);

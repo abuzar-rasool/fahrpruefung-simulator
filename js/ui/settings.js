@@ -2,12 +2,14 @@ import { HELP_LEVELS, SIM } from '../core/state.js';
 import { ACTIONS, INPUT, inputLoadMap } from '../input/controls.js';
 import { HT, htStart, htStop } from '../input/headtrack.js';
 import { audio, speakStop } from '../audio/sound.js';
-import { $, $$, bi, langFromBrowser, tx } from './dom.js';
+import { $, $$, $1, bi, langFromBrowser, tx } from './dom.js';
 import { escHtml } from '../core/util.js';
 import { camViewShow } from './camview.js';
 import { busEmit } from '../core/events.js';
 import { conditionsDefaultOnce } from '../core/conditions.js';
 
+const REMAP = { clash: null, drawing: false };
+const GAIN_NORMAL = 4;
 const LOOK_ACTIONS = ['shL', 'shR', 'mirror'];
 let keyLayout = null;
 export function loadKeyLayout() {
@@ -121,33 +123,124 @@ export function fillKeys() {
   for (const el of $$('[data-keytable]')) el.innerHTML = keyTableHtml();
 }
 
+const actionName = (id) => {
+  const action = ACTIONS.find((a) => a.id === id);
+  return action ? [action.de, action.en] : ['', ''];
+};
+const keyNote = (de, en) => '<small role="status">' + bi(de, en) + '</small>';
+
+function keyRowHtml({ id, de, en }) {
+  const name = '<strong>' + bi(de, en) + '</strong>';
+  if (REMAP.clash?.id === id) {
+    const key = escHtml(keyLabel(REMAP.clash.code));
+    const other = actionName(REMAP.clash.other);
+    return (
+      '<span class="ml">' +
+      name +
+      keyNote(key + ' ist schon für „' + other[0] + '“ belegt.', key + ' is already used for “' + other[1] + '”.') +
+      '</span><span class="keyAsk"><button class="btn" type="button" data-swap="' +
+      id +
+      '">' +
+      bi('Tauschen', 'Swap') +
+      '</button><button class="btn text" type="button" data-keep="' +
+      id +
+      '">' +
+      bi('Abbrechen', 'Cancel') +
+      '</button></span>'
+    );
+  }
+  const waiting = SIM.remap === id;
+  const change = tx('Taste für „' + de + '“ ändern', 'Change the key for “' + en + '”');
+  return (
+    '<span class="ml">' +
+    name +
+    (waiting ? keyNote('Drücke eine Taste für „' + de + '“.', 'Press a key for “' + en + '”.') : '') +
+    '</span><button class="keyBtn' +
+    (waiting ? ' wait' : '') +
+    '" type="button" data-remap="' +
+    id +
+    '" aria-label="' +
+    escHtml(change) +
+    '">' +
+    (waiting ? '…' : actionKeys(id).map(kbd).join('')) +
+    '</button>'
+  );
+}
+
 export function renderKeys() {
   fillKeys();
-  const box = $('keys');
-  box.innerHTML = '';
-  for (const a of usedActions()) {
-    const row = document.createElement('div');
-    const b = document.createElement('button');
-    const name = document.createElement('span');
-    name.textContent = tx(a.de, a.en);
-    row.appendChild(name);
-    b.textContent = INPUT.map[a.id]
-      .filter((c) => !/^(Pad|Touch):/.test(c))
-      .map(keyLabel)
-      .join(' / ');
-    b.title = tx('Neue Taste drücken', 'Press a new key');
-    b.onclick = () => {
-      SIM.remap = a.id;
-      renderKeys();
-    };
-    if (SIM.remap === a.id) {
-      b.textContent = tx('Taste drücken …', 'Press a key …');
-      b.className = 'wait';
-    }
-    row.appendChild(b);
-    box.appendChild(row);
-  }
+  REMAP.drawing = true;
+  $('keys').innerHTML = usedActions()
+    .map((action) => '<div class="setRow">' + keyRowHtml(action) + '</div>')
+    .join('');
+  REMAP.drawing = false;
 }
+
+function keyFocus(selector) {
+  renderKeys();
+  $('keys').querySelector(selector)?.focus({ preventScroll: true });
+}
+
+function assignKey(id, code) {
+  const old = ownKeys(id);
+  for (const other in INPUT.map)
+    if (other !== id && INPUT.map[other].includes(code))
+      INPUT.map[other] = INPUT.map[other].filter((k) => k !== code).concat(old.length ? [old[0]] : []);
+  INPUT.map[id] = [code, 'Pad:' + id, 'Touch:' + id];
+  saveOpt();
+}
+
+export function remapCancel() {
+  if (!SIM.remap && !REMAP.clash) return;
+  SIM.remap = null;
+  REMAP.clash = null;
+  renderKeys();
+}
+
+export function remapKey(code) {
+  const id = SIM.remap;
+  SIM.remap = null;
+  const other = Object.keys(INPUT.map).find((k) => k !== id && INPUT.map[k].includes(code));
+  if (code !== 'Escape' && other) {
+    REMAP.clash = { id, code, other };
+    keyFocus('[data-swap]');
+    return;
+  }
+  if (code !== 'Escape') assignKey(id, code);
+  keyFocus('[data-remap="' + id + '"]');
+}
+
+function bindKeyList() {
+  const box = $('keys');
+  box.addEventListener('click', (ev) => {
+    const button = ev.target instanceof Element ? ev.target.closest('button') : null;
+    if (!button) return;
+    const { remap, swap, keep } = button.dataset;
+    const clash = REMAP.clash;
+    REMAP.clash = null;
+    if (swap && clash) assignKey(clash.id, clash.code);
+    SIM.remap = remap || null;
+    keyFocus('[data-remap="' + (remap || swap || keep) + '"]');
+  });
+  box.addEventListener('focusout', () => {
+    if (!REMAP.drawing && SIM.remap) remapCancel();
+  });
+}
+
+const percent = (v) => Math.round(v * 100) + '\u00a0%';
+const centimetres = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(Math.round(v * 100)) + '\u00a0cm';
+const VALUES = {
+  oSens: percent,
+  oGain: (v) => percent(v / GAIN_NORMAL),
+  oSeatH: centimetres,
+  oSeatX: centimetres,
+  oFov: (v) => v + '°',
+};
+function showValue(id) {
+  const out = $1('[data-value="' + id + '"]');
+  if (out) out.textContent = VALUES[id](+$(id).value);
+}
+
 export function bindOptions() {
   const o = SIM.opt;
   const sel = [
@@ -177,6 +270,7 @@ export function bindOptions() {
     document.documentElement.dataset.lang = o.lang;
   };
   langCls();
+  bindKeyList();
   for (const [id, k] of sel) {
     const el = $(id);
     if (!el) continue;
@@ -196,8 +290,10 @@ export function bindOptions() {
     ['oSens', 'steerSens'],
   ]) {
     $(id).value = o[k];
+    showValue(id);
     $(id).oninput = () => {
       o[k] = +$(id).value;
+      showValue(id);
       if (k === 'fov') o.fovUser = true;
       SIM.aim = true;
       saveOpt();
@@ -209,6 +305,10 @@ export function bindOptions() {
     el.checked = !!o[k];
     el.onchange = () => {
       o[k] = el.checked;
+      if (k === 'cam' && o.cam && o.htSetup !== 'done' && SIM.state === 'menu') {
+        busEmit('cameraSetup');
+        return;
+      }
       if (k === 'cam') o.htSetup = o.cam ? (o.htSetup === 'done' ? 'done' : undefined) : 'skip';
       saveOpt();
       busEmit('settingChanged', k, o[k]);

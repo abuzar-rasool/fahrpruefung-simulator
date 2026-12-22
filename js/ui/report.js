@@ -123,7 +123,7 @@ function topHtml(ranked) {
 }
 
 const fold = (id, title, count, body) =>
-  '<details class="repFold" id="' +
+  '<details class="fold" id="' +
   id +
   '"><summary><span>' +
   title +
