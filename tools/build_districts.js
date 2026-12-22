@@ -1,3 +1,4 @@
+import { streetPoints } from './city_crossings.js';
 import { stationEntrances } from './city_places.js';
 import { FRANKFURT_TREES_ATTRIBUTION, loadFrankfurtTrees } from './city_trees.js';
 import os from 'node:os';
@@ -124,22 +125,6 @@ export function osmPart(way, to) {
   const use = low || t.building === 'industrial' ? 'i' : /^(commercial|retail|office)$/.test(t.building) ? 'c' : 'r';
   const facade = facadeFlags(t['building:min_level'] || t.min_height ? 0 : levels, wallColour(t['building:colour']));
   return { id: way.id, foot, c: box, heightSource, facade, rec: partRecord({ box, use, walls, roofs }) };
-}
-
-export function streetPoints(elements, to, inside) {
-  const points = [];
-  for (const el of elements) {
-    if (el.type !== 'node' || !el.tags) continue;
-    const t = el.tags;
-    const zebra =
-      t.highway === 'crossing' &&
-      t.crossing !== 'traffic_signals' &&
-      (t['crossing:markings'] === 'zebra' || t.crossing === 'zebra');
-    if (!zebra && t.highway !== 'bus_stop') continue;
-    const { x, z } = to(el.lat, el.lon);
-    if (inside(x, z)) points.push([zebra ? 'crossing' : 'bus', Math.round(x * 10) / 10, Math.round(z * 10) / 10]);
-  }
-  return points;
 }
 
 export function tramTracks(elements, to, inside) {

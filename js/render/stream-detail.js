@@ -1,4 +1,5 @@
 import { Poly, TAU, hyp, mulberry32 } from '../core/util.js';
+import { STOP_POLE } from '../core/activities.js';
 import { GROUND } from '../core/tiles.js';
 import { measuredTree, treeKey } from '../core/cover.js';
 import { cutGroundAreas, tunnelCuts } from './tunnel-ground.js';
@@ -357,15 +358,15 @@ function furniture(streets, inTile, put, kerbFree, lamps, footprintFree, R2, rr,
     if (e.bus) {
       const { s, side } = e.bus;
       const offset = e.hw + 3.1 + Math.max(0.9, e.sw - 0.8);
-      const stop = onSide(e, s + 6.6, side, e.hw + 3.55);
+      const stop = onSide(e, s + side * STOP_POLE, side, e.hw + 3.55);
       const opts = { y: streetHeight(e, s) + 0.145 };
       if (here(stop)) put('haltestelle', stop.x, stop.z, stop.ry + Math.PI / 2, opts);
-      const shelter = onSide(e, s - 3.8, side, offset);
+      const shelter = onSide(e, s - side * 3.8, side, offset);
       if (here(shelter) && e.sw >= 1.55 && free(shelter, 1.2)) {
         for (const name of ['shelter', 'shelter_lit', 'shelter_glass'])
           put(name, shelter.x, shelter.z, shelter.ry, opts);
       }
-      const bin = onSide(e, s - 7.5, side, e.hw + 3.64);
+      const bin = onSide(e, s - side * 7.5, side, e.hw + 3.64);
       if (here(bin) && free(bin, 0.4)) put('bin', bin.x, bin.z, bin.ry, opts);
     }
     if (e.kind === 'main') {

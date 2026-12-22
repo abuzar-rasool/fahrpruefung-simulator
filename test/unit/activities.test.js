@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { streetPoints } from '../../tools/build_districts.js';
-import { activitySites, placeMappedStops } from '../../js/core/activities.js';
+import { streetPoints } from '../../tools/city_crossings.js';
+import { STOP_POLE, activitySites, placeMappedStops } from '../../js/core/activities.js';
 import { Poly } from '../../js/core/util.js';
 import { busPassengers, footpaths } from '../../js/render/walkers.js';
 
@@ -19,6 +19,7 @@ test('only mapped zebra crossings and stops inside the district are selected', (
     [
       row({ highway: 'crossing', crossing: 'zebra' }),
       row({ highway: 'crossing', 'crossing:markings': 'zebra', crossing: 'traffic_signals' }),
+      row({ highway: 'crossing', crossing: 'uncontrolled', crossing_ref: 'zebra' }, 46),
       row({ highway: 'crossing', crossing: 'unmarked' }),
       row({ highway: 'bus_stop' }, 1000),
       row({ highway: 'bus_stop' }, 70.34),
@@ -28,27 +29,49 @@ test('only mapped zebra crossings and stops inside the district are selected', (
   );
   assert.deepEqual(points, [
     ['crossing', 45, 0],
+    ['crossing', 46, 0],
     ['bus', 70.3, 0],
   ]);
 });
-test('district projection replaces synthetic stops and excludes junctions and opposite-side bays', () => {
+test('real stops replace invented ones; the pole stands where the map has it, on either side of the street', () => {
   const e = street();
   e.zebra = 64;
   e.bus = { s: 50, side: 1 };
-  placeMappedStops(
+  const nothing = placeMappedStops(
     [e],
     [
-      ['crossing', 7, 0],
+      ['crossing', 3, 0],
       ['crossing', 58, 5],
-      ['bus', 60, -3],
+      ['bus', 60, 0.5],
     ],
   );
   assert.equal(e.zebra, undefined);
   assert.equal(e.bus, undefined);
-  placeMappedStops([e], [['bus', 60, 4]]);
-  assert.deepEqual(e.bus, { s: 60, side: 1 });
-  assert.equal(activitySites([e]).filter((s) => s.tag === 'bus').length, 1);
-  placeMappedStops(
+  assert.deepEqual(nothing.placed, { crossing: 0, bus: 0 });
+  assert.deepEqual(nothing.dropped, { crossing: { junction: 1, 'no street': 1 }, bus: { 'no side': 1 } });
+  for (const [side, s] of [
+    [1, 60 - STOP_POLE],
+    [-1, 60 + STOP_POLE],
+  ]) {
+    placeMappedStops([e], [['bus', 60, 4 * side]]);
+    assert.deepEqual(e.bus, { s, side });
+    const sites = activitySites([e]).filter((site) => site.tag === 'bus');
+    assert.deepEqual(
+      sites.map((site) => site.idx),
+      [side > 0 ? 0 : 1],
+    );
+  }
+});
+test('a crossing at the mouth of a junction moves just far enough for a waiting car, never further than 8 m', () => {
+  const e = street();
+  placeMappedStops([e], [['crossing', 6, 0]]);
+  assert.equal(e.zebra, 13);
+  placeMappedStops([e], [['crossing', 4, 0]]);
+  assert.equal(e.zebra, undefined);
+});
+test('a crossing keeps the bus bay beside it away, and works from both directions', () => {
+  const e = street();
+  const { dropped } = placeMappedStops(
     [e],
     [
       ['crossing', 62, 0],
@@ -56,6 +79,7 @@ test('district projection replaces synthetic stops and excludes junctions and op
     ],
   );
   assert.equal(e.bus, undefined);
+  assert.deepEqual(dropped.bus, { zebra: 1 });
   const sites = activitySites([e]);
   assert.equal(sites.length, 2);
   for (const s of sites) {

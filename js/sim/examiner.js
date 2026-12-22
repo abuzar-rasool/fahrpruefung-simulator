@@ -1405,7 +1405,7 @@ export function slowExcuse() {
   if ((EX.ballEv && !EX.ballEv.done) || e.school || TR.peds.some((p) => p.child)) return 'children';
   if (e.narrow) return 'narrow';
   if (e.rail != null && railClosed() >= 0) return 'rail';
-  if (e.bus && TR.bus && (TR.bus.haz || TR.bus.st !== 'stop')) return 'bus';
+  if (TR.bus?.e === e && (TR.bus.haz || TR.bus.st !== 'stop')) return 'bus';
   if (EX.sir && !EX.sir.done) return 'siren';
   if (env.fog || env.rain || env.snow || env.dark) return 'weather';
   if (EX.task || EX.t - (EX.calmT || -99) < 15) return 'task';
@@ -1802,7 +1802,7 @@ function specialChecks(dt) {
   }
   {
     const b = TR.bus;
-    if (e.bus && b && P.dir === b.idx && (b.st === 'out' || (b.st === 'go' && b.lo > 0.6))) {
+    if (b?.e === e && P.dir === b.idx && (b.st === 'out' || (b.st === 'go' && b.lo > 0.6))) {
       const rel = (P.dir === 0 ? P.es - e.trimA : e.len - e.trimB - P.es) - b.s;
       EX.seen.busout = true;
       if (rel < -(b.len + EX.P.len) / 2 - 2 && rel > -32) {

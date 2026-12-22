@@ -255,7 +255,8 @@ export function discoverSpots(map, start) {
       introDe: 'Zebrastreifen voraus: Bremsbereit bleiben und Fußgänger sicher queren lassen.',
       introEn: 'Zebra crossing ahead: stay ready to brake and let pedestrians cross safely.',
     },
-    pickEdgeSpot(map, (e) => !!e.zebra, used, false),
+    pickEdgeSpot(map, (e) => !!e.zebra && e.zebra > safeS(e, e.len * 0.28) + 25, used, false) ||
+      pickEdgeSpot(map, (e) => !!e.zebra, used, false),
   );
 
   add(

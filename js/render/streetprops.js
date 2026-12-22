@@ -8,15 +8,18 @@ import { roadIndex } from './carriageways.js';
 
 export const CLEAR = 0.6;
 export const INFO =
-  /^(sn:|parkhaus|kinder|wild|bumps|slip|park$|rw24|halt|works|railwarn|signals|danger|peds|bikewarn|walk|narrowR|dir|abd|exit|bake|zebra)/;
+  /^(sn:|hs:|parkhaus|kinder|wild|bumps|slip|park$|rw24|halt|works|railwarn|signals|danger|peds|bikewarn|walk|narrowR|dir|abd|exit|bake|zebra)/;
 export const MUST = /^(stop|yield|noentry|l\d+|z30|z30end|vb|vbend)$/;
 export const PIC_ONLY = /^(parkhaus|wild|bumps|slip|signals|danger|peds|bikewarn|walk|narrowR)$/;
 
 export const signBig = (type) => /^(ort|exit|ab|z30|vb|fstr|dir)/.test(type);
-export const signPlate = (type) => /^(zz|ow_|uml|sn:)/.test(type);
+export const signPlate = (type) => /^(zz|ow_|uml|sn:|hs:)/.test(type);
 export function plateRatio(type) {
   return /^zz1002:/.test(type) ? 0.75 : 0.48;
 }
+
+export const stopPlate = ({ name, lines = [] }) =>
+  'hs:' + name + (lines.length ? '|' + lines.slice(0, 5).join(' · ') : '');
 
 const STREETS = [
   'Lindenstraße',
@@ -295,8 +298,23 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
     else stats.dropped++;
     return q;
   }
+  function besideRoad({ x, z, h }) {
+    const y = groundHeight(M, profiles, x, z);
+    const free = (p) => clear({ x: p.x + Math.cos(h) * 0.05, z: p.z + Math.sin(h) * 0.05, y });
+    if (free({ x, z })) return { x, z };
+    for (let away = 0.1; away <= 1.5; away += 0.1)
+      for (let k = 0; k < 16; k++) {
+        const turn = (k * Math.PI) / 8;
+        const p = { x: x + Math.cos(turn) * away, z: z + Math.sin(turn) * away };
+        if (free(p)) return p;
+      }
+    return { x, z };
+  }
   function placeSigns() {
-    for (const q of closureSigns(M)) addSign(q.type, q.x, q.z, q.h, q.size, q.height, q.noPole);
+    for (const q of closureSigns(M)) {
+      const at = besideRoad(q);
+      addSign(q.type, at.x, at.z, q.h, q.size, q.height, q.noPole);
+    }
     const NR = mulberry32(M.seed * 13 + 5);
     const slots = {};
     const slot = (e, idx, fromEnd) => {
@@ -556,9 +574,9 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
         sd > 0 ? 0 : 1,
         sd > 0 ? e.bus.s - e.trimA + 9 : core.len - (e.bus.s - e.trimA) + 9,
         false,
-        'halt',
+        e.bus.name ? ['halt', stopPlate(e.bus)] : 'halt',
         0.6,
-        2.4,
+        e.bus.name ? 2.1 : 2.4,
         3.6,
       );
     }

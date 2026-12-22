@@ -28,6 +28,7 @@ import {
   loadSigns,
   signCacheComplete,
 } from './mapillary_signs.js';
+import { streetPoints } from './city_crossings.js';
 import { cityMarkings } from './city_markings.js';
 import { packSigns, snapCitySigns } from './city_signs.js';
 
@@ -1275,6 +1276,17 @@ export async function citySignStep(net, proj, log = console.log, cache = default
   return { attribution: MAPILLARY_ATTRIBUTION, ...packed };
 }
 
+export async function cityStreetPoints({ data, region, town, proj }, cache, log = console.log, cachedOnly = false) {
+  const { dx, dz } = town.shift;
+  const ground = await loadGround(cache, region, town, log, null, cachedOnly);
+  const nodes = new Map([...data.elements, ...ground].filter((el) => el.type === 'node').map((el) => [el.id, el]));
+  const to = (lat, lon) => {
+    const p = proj(lat, lon);
+    return { x: p.x + dx, z: p.z + dz };
+  };
+  return streetPoints([...nodes.values()], to, (x, z) => region.inside(x - dx, z - dz));
+}
+
 export const defaultCache = () => path.join(os.homedir(), '.cache', 'glowlane', 'osm-city');
 
 async function main() {
@@ -1289,6 +1301,7 @@ async function main() {
   const out = cityOut(town, read, region, net, site, lone);
   const msigns = await citySignStep(net, proj);
   if (msigns) out.msigns = msigns;
+  out.streetPoints = await cityStreetPoints({ data, region, town, proj }, cache);
   const outArg = process.argv.find((a) => a.startsWith('--out='));
   const dir = path.join(ROOT, 'public/towns', CITY.id, 'v' + CITY.version);
   fs.mkdirSync(dir, { recursive: true });

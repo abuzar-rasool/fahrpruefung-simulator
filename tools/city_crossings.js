@@ -17,6 +17,20 @@ export function crossingKind(tags = {}) {
   return tags['crossing:island'] === 'yes' ? 'island' : null;
 }
 
+const tenth = (v) => Math.round(v * 10) / 10;
+
+export function streetPoints(elements, to, inside) {
+  const points = [];
+  for (const el of elements) {
+    if (el.type !== 'node' || !el.tags) continue;
+    const kind = crossingKind(el.tags) === 'zebra' ? 'crossing' : el.tags.highway === 'bus_stop' ? 'bus' : null;
+    if (!kind) continue;
+    const { x, z } = to(el.lat, el.lon);
+    if (inside(x, z)) points.push([kind, tenth(x), tenth(z)]);
+  }
+  return points;
+}
+
 const onRoads = (e) => e.open && !/^(motorway|ramp)$/.test(e.kind);
 
 export function crossings(index, elements, to) {

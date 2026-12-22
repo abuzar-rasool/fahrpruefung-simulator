@@ -10,6 +10,8 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Pictures of the real place while it loads.** The loading screen shows the place you chose, its name and honest progress, then fades into the live view. If something goes wrong, it says so and offers to load again.
 - **All sources in one place.** *Sources* in the menu now opens a list with the credits for the map, the accident data, the timetable and the traffic counts.
 - **Pavements with real life.** People now stroll, walk in pairs, chat, look into shop windows and wait at the bus shelters. How many there are follows the city's own data: a shopping street or a station is busy, a side street at night or in the rain is quiet.
+- **Offenbach's real zebras and bus stops.** They now lie where they are in the real city, on both sides of the street. Invented ones are gone. The stop sign shows the real name and the bus lines.
+- **Traffic like in the real city.** Main roads such as Berliner Straße are busy, side streets are quiet, and streets with an official traffic count follow it. More people cycle on the bicycle roads and at junctions with many bicycle accidents.
 - **Delivery vans in the second row.** In city streets a van with hazard lights sometimes stands beside the parked cars. Slow down, let oncoming traffic through, check mirrors, indicate, look over your left shoulder and pass with room at the side. Other cars wait for each other too, and after a while somebody lets you through. The examiner now also judges how much room you leave.
 - **People running for the bus.** While a bus waits with its hazard lights on, someone may hurry across the road to catch it. They only step out when a car at a fitting speed can still stop, and the bus keeps its door open for them.
 
@@ -39,6 +41,9 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **The second drive starts smooth.** The browser remembers for a week which picture quality suits this device, and tries a better one after a calm minute.
 
 ### Fixed
+- **The bus is where the stop is.** In a city the bus now serves the next stop ahead of you. Before, most stops stayed empty for the whole drive.
+- **The practice spot for zebras** starts with the crossing in front of the car.
+- A few *Anlieger frei* signs stood at the very edge of a crossing road. They now stand clear of it.
 - **Fair at narrow sections.** Moving off past an obstacle while the next oncoming car is still far away is no longer a fault. The examiner now allows for your car gaining speed.
 - **Waiting while you park is right.** If you stop in the middle of parking to let cars pass, the task goes on. Other cars now also stop for the nose of your car when it stands across their lane, and the demo drive waits for traffic before it reverses.
 - **Parking near the edge of the map.** During the last task the car is no longer put back again and again.

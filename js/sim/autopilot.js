@@ -185,7 +185,7 @@ export function apStep(dt, P) {
       if (bd > -6 && bd < 45) g.v = Math.min(g.v, Math.sqrt(2 * 2 * Math.max(0, bd)));
     }
   }
-  if (TR.bus && TR.bus.haz && g.e.bus && !g.conn) {
+  if (TR.bus?.e === g.e && TR.bus.haz && !g.conn) {
     const es = edgeS(g);
     const ahead = g.idx === 0 ? g.e.bus.s - es : es - g.e.bus.s;
     if (ahead > -8 && ahead < 70) g.v = Math.min(g.v, Math.sqrt(ms(8) ** 2 + 2 * 1.6 * Math.max(0, ahead - 10)));

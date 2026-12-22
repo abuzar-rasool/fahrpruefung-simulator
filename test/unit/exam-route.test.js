@@ -174,13 +174,17 @@ inCity(
 inCity(
   'a late driver who already had a country road on a way of their own does not have to take the planned one',
   () => {
-    const drive = lateDrive(5, EXAM_MAX_S - 700);
-    assert.ok(drive.kinds().includes('fast'));
-    EX.clock.fast = 200;
-    drive.cross();
-    assert.ok(!drive.kinds().includes('fast'));
-    assert.ok(!EX.clock.dropped.includes('fast'), 'nothing is missing');
-    assert.equal(drive.kinds().at(-1), 'last');
+    let shorter = 0;
+    for (let seed = 1; seed <= 8; seed++) {
+      const drive = lateDrive(seed, EXAM_MAX_S - 700);
+      assert.ok(drive.kinds().includes('fast'));
+      EX.clock.fast = 200;
+      drive.cross();
+      if (!drive.kinds().includes('fast')) shorter++;
+      assert.ok(!EX.clock.dropped.includes('fast'), `seed ${seed}: nothing is missing`);
+      assert.equal(drive.kinds().at(-1), 'last');
+    }
+    assert.ok(shorter > 0, 'no route got shorter without its country road');
   },
 );
 

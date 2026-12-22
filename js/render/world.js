@@ -101,7 +101,7 @@ export class Batch extends GeomBatch {
 
 function signCanvas(type) {
   const big = /^(ort|exit|ab|z30|vb|fstr|dir)/.test(type);
-  const plate = /^(zz|ow_|uml|sn:)/.test(type);
+  const plate = /^(zz|ow_|uml|sn:|hs:)/.test(type);
   const S = 256;
   const c = document.createElement('canvas');
   c.width = S;
@@ -1034,6 +1034,20 @@ function signExtra(type, g, m, poly, ring) {
       g.fillText(t, 0, 0);
       g.restore();
     }
+  } else if (/^hs:/.test(type)) {
+    const [name, lines] = type.slice(3).split('|');
+    g.fillStyle = '#fff';
+    g.fillRect(4, 70, 248, 116);
+    g.fillStyle = '#116c42';
+    g.fillRect(4, lines ? 138 : 176, 248, lines ? 48 : 10);
+    g.fillStyle = '#111';
+    g.font = 'bold ' + (name.length > 15 ? 30 : 36) + 'px Arial';
+    g.fillText(name, m, lines ? 105 : 124, 232);
+    if (lines) {
+      g.fillStyle = '#fff';
+      g.font = 'bold 32px Arial';
+      g.fillText(lines, m, 163, 232);
+    }
   } else if (/^zz:/.test(type)) {
     plateBg();
     const lines = type.slice(3).split('|');
@@ -1416,7 +1430,7 @@ export function buildWorld(scene) {
   {
     const names = Object.keys(signs);
     const packed = names.length > 128;
-    const small = (t) => packed && /^sn:/.test(t);
+    const small = (t) => packed && /^(sn|hs):/.test(t);
     const cells = new Map();
     let height;
     let top;
