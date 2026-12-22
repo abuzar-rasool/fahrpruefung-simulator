@@ -75,6 +75,24 @@ test('every theme colour pair used for text meets WCAG AA contrast', () => {
   assert.deepEqual(failing, []);
 });
 
+test('text on the drive display stays readable in front of a white sky', () => {
+  const [r, g, b, a] = read('css/theme.css')
+    .match(/--hud: rgba\(([^)]+)\)/)[1]
+    .split(',')
+    .map(Number);
+  const flat =
+    '#' +
+    [r, g, b]
+      .map((v) =>
+        Math.round(v * a + 255 * (1 - a))
+          .toString(16)
+          .padStart(2, '0'),
+      )
+      .join('');
+  for (const fg of ['ink', 'dim', 'brand-hi', 'minor', 'serious', 'fault-text', 'good', 'warn'])
+    assert.ok(contrast(TOKENS[fg], flat) >= AA_TEXT, fg + ' ' + contrast(TOKENS[fg], flat).toFixed(2));
+});
+
 test('the contrast formula matches the WCAG reference values', () => {
   assert.equal(contrast('#000000', '#ffffff').toFixed(1), '21.0');
   assert.equal(contrast('#777777', '#ffffff').toFixed(2), '4.48');
