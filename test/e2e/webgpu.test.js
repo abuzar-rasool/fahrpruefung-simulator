@@ -30,12 +30,31 @@ test(
 );
 test('WebGL mode renders the same rainy city without the native module', { timeout: 300000 }, async () => {
   const g = await game(route + '&webgpu=0');
-  await g.page.evaluate(() => startDrive('free'));
-  await g.page.waitForFunction(() => window.SIM?.state === 'drive' && SIM.frame > 3, null, { timeout: 200000 });
-  assert.deepEqual(await g.page.evaluate(() => [renderer.domElement.dataset.renderer, renderer.isWebGLRenderer]), [
-    'webgl',
-    true,
-  ]);
+  const drawn = await g.page.evaluate(() => {
+    startDrive('free');
+    render();
+    return {
+      renderer: renderer.domElement.dataset.renderer,
+      webgl: renderer.isWebGLRenderer,
+      state: SIM.state,
+      city: MAP.city,
+      weather: SIM.cond.weather,
+      time: SIM.cond.time,
+      lost: renderer.getContext().isContextLost(),
+      triangles: renderer.info.render.triangles,
+    };
+  });
+  assert.ok(drawn.triangles > 1000, `only ${drawn.triangles} triangles drawn`);
+  delete drawn.triangles;
+  assert.deepEqual(drawn, {
+    renderer: 'webgl',
+    webgl: true,
+    state: 'drive',
+    city: true,
+    weather: 'regen',
+    time: 'nacht',
+    lost: false,
+  });
   assert.ok(!g.requests.some((url) => url.includes('/three-gpu-')));
   assert.deepEqual(g.errors, []);
 });
