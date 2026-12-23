@@ -461,3 +461,19 @@ test('sparse readings showing spare graphics time still protect the picture from
     assert.equal(ladder.level.script, 0);
   }
 });
+
+test('going full screen keeps the running level until the new window proves its own', () => {
+  const graphics = (level) => 23 - 3.5 * level.graphics;
+  const pc = computer({ graphics }).run(seconds(8));
+  const current = pc.ladder.level;
+  assert.equal(current.graphics, 2);
+  const text = levelToRemember(current, 'small', pc.now);
+  const start = rememberedLevel(text, 'large', pc.now);
+  const ladder = pictureLadder({ current, start, remembered: !!start });
+  assert.equal(ladder.level, current);
+  const resized = computer({ ladder, graphics }).run(seconds(8));
+  assert.deepEqual(resized.changes, []);
+  assert.equal(ladder.settled(resized.now), null);
+  const saved = { ...FULL, graphics: 3 };
+  assert.equal(pictureLadder({ current, start: saved, remembered: true }).level, saved);
+});

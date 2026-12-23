@@ -692,7 +692,7 @@ function openLadder() {
   } catch (e) {}
   noted = saved;
   if (!saved) stored = null;
-  ladder = pictureLadder({ ...ladderSteps(), start: saved ?? FULL, remembered: !!saved });
+  ladder = pictureLadder({ ...ladderSteps(), current: level, start: saved, remembered: !!saved });
 }
 function remember(settled) {
   if (!settled || settled === noted) return;

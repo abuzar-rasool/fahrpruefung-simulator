@@ -53,12 +53,12 @@ export function slowSide({ tick, script, graphics, unreliable = false }, budget 
   return graphics >= script ? 'graphics' : 'script';
 }
 
-export function pictureLadder({ graphics = 6, script = 3, start = FULL, remembered = false } = {}) {
+export function pictureLadder({ graphics = 6, script = 3, current = FULL, start = null, remembered = false } = {}) {
   const most = { graphics, script };
   const useless = { free: { graphics: 0, script: 0 }, held: { graphics: 0, script: 0 } };
   const ceiling = { graphics: 0, script: 0, hold: 0 };
   const patience = {};
-  let level = start;
+  let level = start ?? current;
   let carried = remembered ? start : null;
   let recovered = null;
   let span = null;
