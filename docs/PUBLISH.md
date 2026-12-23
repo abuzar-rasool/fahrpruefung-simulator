@@ -8,8 +8,11 @@ never leaves the device.
 
 The game is published at https://abuzar-rasool.github.io/fahrpruefung-simulator/ by the workflow
 `.github/workflows/pages.yml`: pushing a version tag (`v1.4.0`, `v1.4.1`, …) builds this folder with
-`tools/make_dist.sh` and deploys it to GitHub Pages (HTTPS included). Nothing else deploys: merging into `main`,
-publishing a release page or running the workflow by hand does not.
+`tools/make_dist.sh` and deploys it to GitHub Pages (HTTPS included). If the deploy fails, the workflow tries it a
+second time. Merging into `main` or publishing a release page does not deploy.
+
+To put an existing version live again, start the workflow by hand: *Actions › Pages › Run workflow*, branch `main`, and
+the version tag. The tag does not move, and its checks must be green. An older tag brings the older version back.
 
 ## Host it somewhere else
 
