@@ -11,6 +11,10 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ### Fixed
 - **Cars turn in one smooth movement.** In a bend, other cars, buses and bicycles used to swing round in small jerks. They now follow the curve evenly, lean out of a parking space or bus stop without a sudden turn, and keep their direction when they stop in the middle of a turn. Close to your car they are drawn within ten centimetres of where they count as touched. How they drive has not changed.
 - **Mirrors right after a pause.** On slow computers the first pictures after a pause no longer stutter because of extra mirror work, and when you jump to another place every mirror shows the new street at once.
+- **Your answer about statistics counts everywhere at once.** If you withdraw your consent in one tab, the other open tabs stop as well. The switch in the settings always shows your current answer. If you agree in the middle of a drive, the result of that drive is no longer sent either.
+
+### Changed
+- For our own statistics: the value `fps` in `perf_sample` is the average picture rate from this version on. Before, it was the median, so the two must not be compared.
 
 ## 2.1.1 (2026-12-23)
 

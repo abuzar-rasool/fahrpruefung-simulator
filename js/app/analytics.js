@@ -24,6 +24,7 @@ const LOST_EVERY_MS = 60000;
 const ph = { state: 'none', pending: null, loadFailure: '', loadMs: null };
 const drive = {
   on: false,
+  agreed: false,
   wired: false,
   mode: null,
   nextProgress: 120,
@@ -188,15 +189,29 @@ const ready = () => ph.state === 'ready' && !!window.posthog;
 
 export function setConsent(yes, where = 'settings') {
   store(CONSENT_KEY, yes ? 'yes' : 'no');
+  ph.pending = { choice: yes ? 'yes' : 'no', where };
+  followAnswer();
+  if (!ready()) loadPosthog();
+}
+
+function followAnswer() {
+  const yes = consentGiven();
   if (!yes) {
     forget(DRIVES_KEY);
     forget(STATS_KEY);
     drive.on = false;
+    drive.agreed = false;
     stopPerf();
   }
-  ph.pending = { choice: yes ? 'yes' : 'no', where };
+  const box = $('oStats');
+  if (box) box.checked = yes;
   if (ready()) applyConsent();
-  else loadPosthog();
+}
+
+function onOtherTab({ key }) {
+  if (key !== CONSENT_KEY && key !== null) return;
+  ph.pending = null;
+  followAnswer();
 }
 
 function applyConsent() {
@@ -358,6 +373,7 @@ function startDrive(mode) {
   endDrive('restarted');
   Object.assign(drive, {
     on: consentGiven(),
+    agreed: consentGiven(),
     mode,
     nextProgress: 120,
     moved: false,
@@ -504,7 +520,9 @@ function wire() {
     track('instruction_repeated', { mode: drive.mode });
   });
   busOn('tipOpened', (code) => track('tip_opened', { code, mode: drive.mode }));
-  busOn('reportViewed', (r) => track('report_viewed', r));
+  busOn('reportViewed', (r) => {
+    if (drive.agreed) track('report_viewed', r);
+  });
   busOn('settingChanged', (setting, value) => {
     if (setting === 'lang') register({ app_lang: value });
     track('setting_changed', { setting, value });
@@ -516,6 +534,7 @@ function wire() {
   busOn('htFace', onFace);
   busOn('htSetupDone', (d) => track('head_tracking_setup_completed', d));
   busOn('webglLost', () => track('webgl_context_lost', { mode: drive.on ? drive.mode : null }));
+  window.addEventListener('storage', onOtherTab);
   window.addEventListener('pagehide', () => endDrive('closed'));
   window.addEventListener('error', (e) => captureError(e.error || e.message));
   window.addEventListener('unhandledrejection', (e) => captureError(e.reason));

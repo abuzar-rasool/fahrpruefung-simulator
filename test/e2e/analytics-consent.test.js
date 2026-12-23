@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyticsSuite, calls, named, ONE_TEST } from '../helpers/analytics.js';
+import { POLL } from '../helpers/browser.js';
 
 const { game, openGame } = analyticsSuite();
 
@@ -127,6 +128,25 @@ test('analytics: withdrawing consent stops game events, giving it again resumes 
     ],
   );
   assert.equal(g.requests.filter((u) => /array\.js/.test(u)).length, 1, 'PostHog is loaded once');
+  await g.page.context().close();
+});
+
+test('analytics: the box in the settings follows the first answer and an answer in another tab', ONE_TEST, async () => {
+  const g = await game('yes');
+  const box = g.page.locator('#oStats');
+  assert.equal(await box.isChecked(), true);
+  await g.page.evaluate(() => startDrive('exam'));
+  const other = await g.page.context().newPage();
+  await other.goto(new URL('/privacy.html', g.page.url()).href);
+  await other.evaluate(() => localStorage.setItem('fahrsimConsent', 'no'));
+  await g.page.waitForFunction(() => window.posthog.out === true, null, POLL);
+  assert.equal(await box.isChecked(), false);
+  await g.page.evaluate(() => busEmit('examEnd'));
+  assert.deepEqual(await named(g, 'drive_ended'), []);
+  assert.equal(await g.page.evaluate(() => localStorage.getItem('fahrsimDrives')), null);
+  await other.evaluate(() => localStorage.setItem('fahrsimConsent', 'yes'));
+  await g.page.waitForFunction(() => window.posthog.out === false, null, POLL);
+  assert.equal(await box.isChecked(), true);
   await g.page.context().close();
 });
 
