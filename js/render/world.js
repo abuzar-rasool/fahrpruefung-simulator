@@ -10,28 +10,17 @@ import { CRANK, cycleMeshes } from './riding.js';
 import { transitDetails } from './transit.js';
 import { busPassengers, pavementWalkers } from './walkers.js';
 import { heightAt } from '../core/levels.js';
-import { junctionHeight, profileLine, roadProfiles } from './road-height.js';
+import { junctionHeight, roadProfiles } from './road-height.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MODELS } from '../data/models.js';
 import { MODELS_TRAFFIC, MODELS_TRAFFIC_META } from '../data/models_traffic.js';
-import { Poly, TAU, clamp, mulberry32 } from '../core/util.js';
+import { TAU, clamp, mulberry32 } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { MAP, buildMap, realTown, sigState } from '../core/map.js';
 import { CW } from '../core/carriageway.js';
-import {
-  WALK_Y,
-  GeomBatch,
-  dashes,
-  edgeSurface,
-  portalReach,
-  RoadMask,
-  junctionSurface,
-  rectXZ,
-  ribbon,
-  wallStrip,
-  wideOf,
-} from './road-geom.js';
-import { besideCrossing, paintArrows, paintJunction, paintRoadLines, roadGlyph } from './road-markings.js';
+import { WALK_Y, GeomBatch, rectXZ } from './road-geom.js';
+import { roadBatches, roadWorks } from './road-works.js';
+import { ROAD_LAYERS, facingUp, roadTiles, sampleGeometry } from './road-tiles.js';
 import { TR, railClosed } from '../sim/traffic.js';
 import { buildScenery } from './scenery.js';
 import { P } from '../sim/player.js';
@@ -72,27 +61,15 @@ function signFinder(kinds) {
 export class Batch extends GeomBatch {
   mesh(mat, flat) {
     const g = new THREE.BufferGeometry();
-    if (flat)
+    if (flat) {
       for (let i = 0; i < this.n; i++) {
         this.uv[i * 2] = this.pos[i * 3] * 0.22;
         this.uv[i * 2 + 1] = this.pos[i * 3 + 2] * 0.22;
       }
+      facingUp(this);
+    }
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
-    if (flat) {
-      for (let i = 0; i < this.idx.length; i += 3) {
-        const [a, b, c] = [this.idx[i] * 3, this.idx[i + 1] * 3, this.idx[i + 2] * 3];
-        const abx = this.pos[b] - this.pos[a];
-        const abz = this.pos[b + 2] - this.pos[a + 2];
-        const acx = this.pos[c] - this.pos[a];
-        const acz = this.pos[c + 2] - this.pos[a + 2];
-        if (abx * acz > abz * acx) {
-          const second = this.idx[i + 1];
-          this.idx[i + 1] = this.idx[i + 2];
-          this.idx[i + 2] = second;
-        }
-      }
-    }
     g.setIndex(this.idx);
     if (flat) {
       const nn = new Float32Array(this.pos.length);
@@ -1105,199 +1082,150 @@ function gravelTexture() {
   return texture;
 }
 
-function gravelVerge(batch, edge, side) {
-  const inside = edge.core.offset(side * (edge.hw - 0.03)).p;
-  const outside = edge.core.offset(side * (edge.hw + 0.98)).p;
-  const count = Math.min(inside.length, outside.length);
-  for (let i = 0; i < count; i++) {
-    const v = edge.core.cum[i] / 1.65;
-    const a = batch.v(inside[i].x, -0.019, inside[i].z, 0, v);
-    batch.v(outside[i].x, -0.028, outside[i].z, 1, v);
-    if (i && side > 0) batch.quad(a - 2, a - 1, a + 1, a);
-    if (i && side < 0) batch.quad(a - 1, a - 2, a, a + 1);
+function railGates(scene, e) {
+  const p = e.poly.at(e.rail);
+  for (const sg of [1, -1]) {
+    const tx = p.dx * sg;
+    const tz = p.dz * sg;
+    const bx = p.x - tx * 4.6 - tz * (e.hw + 0.9);
+    const bz = p.z - tz * 4.6 + tx * (e.hw + 0.9);
+    const grp = new THREE.Group();
+    grp.position.set(bx, 0, bz);
+    grp.rotation.y = -Math.atan2(tz, tx);
+    const post = new THREE.Mesh(
+      new THREE.BoxGeometry(0.25, 1.3, 0.25),
+      new THREE.MeshLambertMaterial({ color: 0x9aa0a6 }),
+    );
+    post.position.y = 0.65;
+    grp.add(post);
+    const pivot = new THREE.Group();
+    pivot.position.set(0, 1.05, 0);
+    grp.add(pivot);
+    const boom = new THREE.Mesh(
+      new THREE.BoxGeometry(0.09, 0.1, 4.6),
+      new THREE.MeshLambertMaterial({ color: 0xd8262e }),
+    );
+    boom.position.z = -2.3;
+    pivot.add(boom);
+    const wht = new THREE.Mesh(
+      new THREE.BoxGeometry(0.1, 0.11, 0.7),
+      new THREE.MeshLambertMaterial({ color: 0xf2f2f2 }),
+    );
+    wht.position.z = -1.6;
+    pivot.add(wht);
+    const wh2 = wht.clone();
+    wh2.position.z = -3.2;
+    pivot.add(wh2);
+    const lamp = new THREE.Mesh(new THREE.CircleGeometry(0.13, 14), W3.railLamps);
+    lamp.position.set(-0.14, 1.95, 0);
+    lamp.rotation.y = -Math.PI / 2;
+    grp.add(lamp);
+    const lb = new THREE.Mesh(
+      new THREE.BoxGeometry(0.2, 0.42, 0.36),
+      new THREE.MeshLambertMaterial({ color: 0x1b1d20 }),
+    );
+    lb.position.set(0, 1.95, 0);
+    grp.add(lb);
+    const lp = new THREE.Mesh(
+      new THREE.BoxGeometry(0.08, 1.2, 0.08),
+      new THREE.MeshLambertMaterial({ color: 0x9aa0a6 }),
+    );
+    lp.position.set(0, 1.5, 0);
+    grp.add(lp);
+    scene.add(grp);
+    W3.booms.push(pivot);
   }
+}
+
+function sampleMesh(kind, material) {
+  const mesh = new THREE.Mesh(sampleGeometry(kind), material);
+  mesh.name = kind;
+  mesh.receiveShadow = !ROAD_LAYERS[kind].sign;
+  return mesh;
+}
+
+function wholeMesh(kind, batch, material) {
+  const { flat, worn, sign } = ROAD_LAYERS[kind];
+  const mesh = batch.mesh(material, flat);
+  if (worn) mesh.geometry.setAttribute('color', wearColours(batch));
+  mesh.receiveShadow = !sign;
+  return mesh;
+}
+
+function wearColours(batch) {
+  const colors = new Uint8Array(batch.n * 3).fill(255);
+  batch.wear.forEach((value, vertex) => colors.fill(Math.round(value * 255), vertex * 3, vertex * 3 + 3));
+  return new THREE.BufferAttribute(colors, 3, true);
+}
+
+function meadow(material) {
+  const terrain = new THREE.PlaneGeometry(9000, 3600, 240, 96);
+  const positions = terrain.getAttribute('position');
+  const colours = [];
+  for (let vertex = 0; vertex < positions.count; vertex++) {
+    const east = positions.getX(vertex);
+    const north = positions.getY(vertex);
+    const moisture =
+      0.5 + 0.25 * Math.sin(east / 83 + Math.sin(north / 119)) + 0.25 * Math.cos(north / 51 - east / 137);
+    colours.push(1.12 - moisture * 0.34, 0.98 - moisture * 0.12, 0.77 + moisture * 0.13);
+  }
+  terrain.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
+  const ground = new THREE.Mesh(terrain, material);
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.set(1300, -0.06, -200);
+  ground.receiveShadow = true;
+  return ground;
+}
+
+function plateAt(q, u0, v0, u1, v1) {
+  return {
+    box: [Math.min(q[0], q[3]), Math.min(q[2], q[4]), Math.max(q[0], q[3]), Math.max(q[2], q[4])],
+    lay(front, back) {
+      front.quad(
+        front.v(q[0], q[1], q[2], u0, v0),
+        front.v(q[3], q[1], q[4], u1, v0),
+        front.v(q[3], q[5], q[4], u1, v1),
+        front.v(q[0], q[5], q[2], u0, v1),
+      );
+      back.quad(
+        back.v(q[3] + q[6], q[1], q[4] + q[7], u0, v0),
+        back.v(q[0] + q[6], q[1], q[2] + q[7], u1, v0),
+        back.v(q[0] + q[6], q[5], q[2] + q[7], u1, v1),
+        back.v(q[3] + q[6], q[5], q[4] + q[7], u0, v1),
+      );
+    },
+  };
 }
 
 export function buildWorld(scene) {
   const M = buildMap();
-  const mappedPaint = M.info.city && !!realTown()?.markings;
   const lam = (color, o) => new THREE.MeshLambertMaterial(Object.assign({ color, side: THREE.DoubleSide }, o || {}));
   const mark = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 };
-  const B = {
-    asph: new Batch([]),
-    zone: new Batch([]),
-    ab: new Batch(),
-    gravel: new Batch(),
-    white: new Batch(),
-    walk: new Batch(),
-    kerb: new Batch(),
-    kerbV: new Batch(),
-    gutter: new Batch(),
-    iron: new Batch(),
-    red: new Batch(),
-    green: new Batch(),
-    bay: new Batch(),
-    rail: new Batch(),
-  };
+  const city = !!M.info.city;
   const signs = {};
   const poles = [];
   W3.poles = poles;
   W3.signLog = [];
   W3.signStats = { moved: 0, blocked: 0 };
-  const B2 = { ballast: new Batch(), steel: new Batch() };
   W3.booms = [];
   W3.railLamps = new THREE.MeshBasicMaterial({ color: 0x3a0806 });
-  const surf = (e) => (e.vb ? B.bay : e.zone ? B.zone : e.kind === 'ramp' ? B.ab : B.asph);
-  const kerbJobs = [];
-  const K = { walk: new Batch(), kerb: new Batch(), kerbV: new Batch(), bay: new Batch() };
-
-  const profiles = roadProfiles(M);
-  const batches = Object.values(B);
-  const kerbs = Object.values(K);
-  const reach = portalReach(M);
-  const mask = new RoadMask();
-  const nodeJobs = [];
-  for (const edge of M.edgeList) {
-    if (edge.lot) continue;
-    const profile = profiles?.get(edge);
-    const e = profile ? { ...edge, core: profileLine(edge, profile).slice(edge.trimA, edge.len - edge.trimB) } : edge;
-    const edgeHeight = profile ? (x, z) => heightAt(profile, edge.poly.project(x, z).s) : null;
-    if (profiles) for (const batch of batches) batch.height = edgeHeight;
-    const kerbJob = (job) => kerbJobs.push([edgeHeight, job]);
-    const core = e.core;
-    const hw = e.hw;
-    const bat = surf(e);
-    if (e.kind === 'land' && !e.sw) {
-      gravelVerge(B.gravel, e, -1);
-      gravelVerge(B.gravel, e, 1);
+  for (const e of M.edgeList) if (!e.lot && e.rail != null) railGates(scene, e);
+  const works = roadWorks(M, {
+    painted: city && !!realTown()?.markings,
+    tram: realTown()?.tram ?? [],
+    batches: roadBatches((wear) => new Batch(wear)),
+  });
+  const { B, K } = works.batches;
+  const kerbs = [];
+  if (!city) {
+    const corners = [];
+    for (const part of works.parts) {
+      const tree = works.lay(part, (job) => (job.when === 'kerb' ? kerbs : corners).push(job));
+      if (tree) W3.islandTree = tree;
     }
-    edgeSurface(B, K, e, core, bat, kerbJob, () => {}, reach, mask);
-    if (e.kind === 'ramp') {
-      ribbon(B.white, core, -hw + 0.2, -hw + 0.38, 0.02);
-      ribbon(B.white, core, hw - 0.38, hw - 0.2, 0.02);
-      continue;
-    }
-    const bl = e.hw - e.bike;
-    if (e.cs) centreStrip(e);
-    paintRoadLines(B, e, core);
-    if (mappedPaint) paintArrows(e, laneArrow);
-    else if (e.turns && e.lanes) turnArrows(e);
-    if (e.edgeLine) {
-      ribbon(B.white, core, -hw + 0.2, -hw + 0.34, 0.02);
-      ribbon(B.white, core, hw - 0.34, hw - 0.2, 0.02);
-    }
-    if (e.bike) {
-      for (const [a, b] of besideCrossing(e, 0, core.len))
-        for (const o of [bl, -bl]) ribbon(B.white, core.slice(a, b), o - 0.12, o + 0.12, 0.02);
-      const k = Math.min(18, core.len / 3);
-      ribbon(B.red, core.slice(core.len - k, core.len), bl + 0.14, hw - 0.1, 0.012);
-      ribbon(B.red, core.slice(0, k), -hw + 0.1, -bl - 0.14, 0.012);
-      ribbon(B.red, core.slice(0, 6), bl + 0.14, hw - 0.1, 0.012);
-      ribbon(B.red, core.slice(core.len - 6, core.len), -hw + 0.1, -bl - 0.14, 0.012);
-    }
-    paintJunction(B, e, core);
-    if (e.zebra != null) {
-      const z = core.slice(e.zebra - e.trimA - 2, e.zebra - e.trimA + 2);
-      for (let o = -hw + 0.3; o < hw - 0.5; o += 1) ribbon(B.white, z, o, o + 0.5, 0.02);
-    }
-    if (e.bus) {
-      const sd = e.bus.side;
-      const sl = core.slice(e.bus.s - e.trimA - 10, e.bus.s - e.trimA + 10);
-      const o0 = sd * hw;
-      const o1 = sd * (hw + 3.1);
-      const o2 = sd * (hw + 3.1 + e.sw);
-      ribbon(B.bay, sl, Math.min(o0, o1), Math.max(o0, o1), 0.14);
-      ribbon(B.walk, sl, Math.min(o1, o2), Math.max(o1, o2), 0.145);
-    }
-    if (e.rail != null) {
-      const p = e.poly.at(e.rail);
-      const tr = new Poly([
-        { x: p.x - p.dz * -700, z: p.z + p.dx * -700 },
-        { x: p.x - p.dz * 700, z: p.z + p.dx * 700 },
-      ]);
-      ribbon(B2.ballast, tr, -1.9, 1.9, 0.004);
-      ribbon(B2.steel, tr, -0.79, -0.69, 0.035);
-      ribbon(B2.steel, tr, 0.69, 0.79, 0.035);
-      for (const idx of [0, 1]) {
-        const sA = idx === 0 ? e.rail - e.trimA : core.len - (e.rail - e.trimA);
-        const sg = idx === 0 ? 1 : -1;
-        const tx = p.dx * sg;
-        const tz = p.dz * sg;
-        ribbon(
-          B.white,
-          idx === 0 ? core.slice(sA - 5.2, sA - 4.7) : core.slice(core.len - sA + 4.7, core.len - sA + 5.2),
-          sg > 0 ? 0.15 : -e.lw * wideOf(e) + 0.1,
-          sg > 0 ? e.lw * wideOf(e) - 0.1 : -0.15,
-          0.02,
-        );
-        const bx = p.x - tx * 4.6 - tz * (hw + 0.9);
-        const bz = p.z - tz * 4.6 + tx * (hw + 0.9);
-        const grp = new THREE.Group();
-        grp.position.set(bx, 0, bz);
-        grp.rotation.y = -Math.atan2(tz, tx);
-        const post = new THREE.Mesh(
-          new THREE.BoxGeometry(0.25, 1.3, 0.25),
-          new THREE.MeshLambertMaterial({ color: 0x9aa0a6 }),
-        );
-        post.position.y = 0.65;
-        grp.add(post);
-        const pivot = new THREE.Group();
-        pivot.position.set(0, 1.05, 0);
-        grp.add(pivot);
-        const boom = new THREE.Mesh(
-          new THREE.BoxGeometry(0.09, 0.1, 4.6),
-          new THREE.MeshLambertMaterial({ color: 0xd8262e }),
-        );
-        boom.position.z = -2.3;
-        pivot.add(boom);
-        const wht = new THREE.Mesh(
-          new THREE.BoxGeometry(0.1, 0.11, 0.7),
-          new THREE.MeshLambertMaterial({ color: 0xf2f2f2 }),
-        );
-        wht.position.z = -1.6;
-        pivot.add(wht);
-        const wh2 = wht.clone();
-        wh2.position.z = -3.2;
-        pivot.add(wh2);
-        const lamp = new THREE.Mesh(new THREE.CircleGeometry(0.13, 14), W3.railLamps);
-        lamp.position.set(-0.14, 1.95, 0);
-        lamp.rotation.y = -Math.PI / 2;
-        grp.add(lamp);
-        const lb = new THREE.Mesh(
-          new THREE.BoxGeometry(0.2, 0.42, 0.36),
-          new THREE.MeshLambertMaterial({ color: 0x1b1d20 }),
-        );
-        lb.position.set(0, 1.95, 0);
-        grp.add(lb);
-        const lp = new THREE.Mesh(
-          new THREE.BoxGeometry(0.08, 1.2, 0.08),
-          new THREE.MeshLambertMaterial({ color: 0x9aa0a6 }),
-        );
-        lp.position.set(0, 1.5, 0);
-        grp.add(lp);
-        scene.add(grp);
-        W3.booms.push(pivot);
-      }
-    }
+    corners.forEach(works.finish);
+    buildAutobahn(B);
   }
-
-  for (const n of M.nodeList) {
-    if (n.type === 'portal' || n.type === 'rampend') continue;
-    if (profiles) {
-      const h = n.arms.some(({ e }) => profiles.has(e)) ? (x, z) => junctionHeight(n.arms, profiles, x, z) : null;
-      for (const batch of batches) batch.height = h;
-    }
-    const height = profiles ? batches[0].height : null;
-    const tree = junctionSurface(B, n, surf, mask, (job) => nodeJobs.push([height, job]));
-    if (tree) W3.islandTree = tree;
-  }
-  for (const [height, job] of nodeJobs) {
-    if (profiles) for (const batch of batches) batch.height = height;
-    job();
-  }
-
-  if (profiles) for (const batch of batches) batch.height = null;
-  if (!M.info.city) buildAutobahn(B);
   const SP = streetProps(M, { has: (t) => !PIC_ONLY.test(t) || !!SIGN_PICS[t], lampProps: LAMP_PROPS });
   W3.signStats = SP.stats;
   W3.realSigns = SP.real;
@@ -1314,57 +1242,37 @@ export function buildWorld(scene) {
   poles.push(...SP.poles);
   buildSignals();
 
-  const add = (b, mat, flat) => {
-    if (b.n) {
-      const m = b.mesh(mat, flat !== false);
-      if (b.wear) {
-        const colors = new Uint8Array(b.n * 3).fill(255);
-        b.wear.forEach((value, vertex) => colors.fill(Math.round(value * 255), vertex * 3, vertex * 3 + 3));
-        m.geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3, true));
-        mat.vertexColors = true;
-        mat.userData.envWet = 1;
-      }
-      m.receiveShadow = true;
-      scene.add(m);
-      return m;
+  const samples = new THREE.Group();
+  const add = (kind, batch, mat) => {
+    if (city ? !works.kinds.has(kind) : !batch.n) return;
+    if (ROAD_LAYERS[kind].worn) {
+      mat.vertexColors = true;
+      mat.userData.envWet = 1;
     }
+    if (city) samples.add(sampleMesh(kind, mat));
+    else scene.add(wholeMesh(kind, batch, mat));
   };
   const asphT = asphaltTexture();
   const grassT = grassTexture();
   grassT.repeat.set(1400, 560);
-  const terrain = new THREE.PlaneGeometry(9000, 3600, 240, 96);
-  const positions = terrain.getAttribute('position');
-  const meadow = [];
-  for (let vertex = 0; vertex < positions.count; vertex++) {
-    const east = positions.getX(vertex);
-    const north = positions.getY(vertex);
-    const moisture =
-      0.5 + 0.25 * Math.sin(east / 83 + Math.sin(north / 119)) + 0.25 * Math.cos(north / 51 - east / 137);
-    meadow.push(1.12 - moisture * 0.34, 0.98 - moisture * 0.12, 0.77 + moisture * 0.13);
-  }
-  terrain.setAttribute('color', new THREE.Float32BufferAttribute(meadow, 3));
-  const ground = new THREE.Mesh(terrain, lam(0x788d57, { map: grassT, vertexColors: true }));
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.set(1300, -0.06, -200);
-  ground.receiveShadow = true;
-  if (!M.info.city) scene.add(ground);
-  add(B.gravel, lam(0xffffff, { map: gravelTexture(), transparent: true, depthWrite: false }), false);
-  for (const [kind, buffer, color] of [
-    [0, B.asph, 0x45484e],
-    [1, B.zone, 0x52555b],
-    [2, B.ab, 0x3e4147],
+  if (!city) scene.add(meadow(lam(0x788d57, { map: grassT, vertexColors: true })));
+  add('gravel', B.gravel, lam(0xffffff, { map: gravelTexture(), transparent: true, depthWrite: false }));
+  for (const [roadKind, kind, color] of [
+    [0, 'asph', 0x45484e],
+    [1, 'zone', 0x52555b],
+    [2, 'ab', 0x3e4147],
   ]) {
     const material = lam(color, { map: asphT });
-    material.userData.roadKind = kind;
-    add(buffer, material);
+    material.userData.roadKind = roadKind;
+    add(kind, B[kind], material);
   }
   const bayMat = lam(0x63666c, { map: asphT });
   const bikeMat = lam(0x9a4c3d, { map: asphT, ...mark });
   for (const material of [bayMat, bikeMat]) material.userData.envWet = 1;
-  add(B.bay, bayMat);
-  add(B.red, bikeMat);
+  add('bay', B.bay, bayMat);
+  add('red', B.red, bikeMat);
   const paintMaterial = lam(0xe9e8e3, { ...mark, map: roadPaintTexture() });
-  add(B.white, paintMaterial);
+  add('white', B.white, paintMaterial);
   const walkMat = lam(0xa6a29a, { map: pavingTexture() });
   const kerbMat = lam(0x9b9790);
   const kerbVMat = lam(0x7b7871);
@@ -1373,25 +1281,14 @@ export function buildWorld(scene) {
   kerbMat.userData.roadKind = 4;
   kerbVMat.userData.roadKind = 4;
   gutterMat.userData.roadKind = 5;
-  add(B.walk, walkMat);
-  add(B.kerb, kerbMat, true);
-  add(B.kerbV, kerbVMat, false);
-  add(B.gutter, gutterMat, false);
-  add(B.iron, lam(0x3a3e40), false);
-  add(B.green, lam(0x5a7646, { map: grassT }));
-  add(B2.ballast, lam(0x6b6259, Object.assign({ map: asphT }, mark)));
-  const tram = realTown()?.tram;
-  if (tram?.length) {
-    for (const flat of tram) {
-      const pts = [];
-      for (let i = 0; i + 1 < flat.length; i += 2) pts.push({ x: flat[i], z: flat[i + 1] });
-      if (pts.length < 2) continue;
-      const track = new Poly(pts);
-      ribbon(B2.steel, track, -0.75, -0.685, 0.016);
-      ribbon(B2.steel, track, 0.685, 0.75, 0.016);
-    }
-  }
-  add(B2.steel, lam(0xb9bec4, mark));
+  add('walk', B.walk, walkMat);
+  add('kerb', B.kerb, kerbMat);
+  add('kerbV', B.kerbV, kerbVMat);
+  add('gutter', B.gutter, gutterMat);
+  add('iron', B.iron, lam(0x3a3e40));
+  add('green', B.green, lam(0x5a7646, { map: grassT }));
+  add('ballast', B.ballast, lam(0x6b6259, Object.assign({ map: asphT }, mark)));
+  add('steel', B.steel, lam(0xb9bec4, mark));
   W3.train = new THREE.Group();
   {
     const cm = new THREE.MeshLambertMaterial({ color: 0xc8202c });
@@ -1430,7 +1327,7 @@ export function buildWorld(scene) {
       }
     if (heads.n) scene.add(heads.mesh(lam(0x70757b), false));
   }
-  add(B.rail, lam(0xaab0b6), false);
+  add('rail', B.rail, lam(0xaab0b6));
   {
     const names = Object.keys(signs);
     const packed = names.length > 128;
@@ -1455,8 +1352,7 @@ export function buildWorld(scene) {
     ac.width = 2048;
     ac.height = height;
     const ag = ac.getContext('2d');
-    const front = new Batch();
-    const back = new Batch();
+    const plates = [];
     names.forEach((t) => {
       const sg = signs[t];
       const [cx, cy, cw, ch] = cells.get(t);
@@ -1473,18 +1369,7 @@ export function buildWorld(scene) {
         const va = sg.art.plate && !small(t) ? (1 - sg.art.ratio) / 2 : 0;
         const w0 = v0 + (v1 - v0) * va;
         const w1 = v1 - (v1 - v0) * va;
-        front.quad(
-          front.v(q[0], q[1], q[2], u0, w0),
-          front.v(q[3], q[1], q[4], u1, w0),
-          front.v(q[3], q[5], q[4], u1, w1),
-          front.v(q[0], q[5], q[2], u0, w1),
-        );
-        back.quad(
-          back.v(q[3] + q[6], q[1], q[4] + q[7], u0, w0),
-          back.v(q[0] + q[6], q[1], q[2] + q[7], u1, w0),
-          back.v(q[0] + q[6], q[5], q[2] + q[7], u1, w1),
-          back.v(q[3] + q[6], q[5], q[4] + q[7], u0, w1),
-        );
+        plates.push(plateAt(q, u0, w0, u1, w1));
       }
     });
     const tex = new THREE.CanvasTexture(ac);
@@ -1512,10 +1397,18 @@ export function buildWorld(scene) {
     }
     const btex = new THREE.CanvasTexture(bc);
     btex.anisotropy = 8;
-    if (front.n) {
-      scene.add(front.mesh(new THREE.MeshBasicMaterial({ map: tex, alphaTest: 0.5, side: THREE.FrontSide }), false));
-      scene.add(back.mesh(new THREE.MeshLambertMaterial({ map: btex, alphaTest: 0.5, side: THREE.FrontSide }), false));
-    }
+    const faces = {
+      front: new THREE.MeshBasicMaterial({ map: tex, alphaTest: 0.5, side: THREE.FrontSide }),
+      back: new THREE.MeshLambertMaterial({ map: btex, alphaTest: 0.5, side: THREE.FrontSide }),
+    };
+    if (city) W3.roadTiles = roadTiles(works, plates);
+    const batch = { front: new Batch(), back: new Batch() };
+    if (!city) for (const plate of plates) plate.lay(batch.front, batch.back);
+    if (plates.length)
+      for (const side of ['front', 'back']) {
+        if (city) samples.add(sampleMesh(side, faces[side]));
+        else scene.add(wholeMesh(side, batch[side], faces[side]));
+      }
   }
   const poleM = new THREE.InstancedMesh(
     new THREE.CylinderGeometry(0.04, 0.04, 1, 6).translate(0, 0.5, 0),
@@ -1534,93 +1427,19 @@ export function buildWorld(scene) {
   scene.add(poleM);
   if (!M.info.city) buildScenery(scene);
   else if (realTown()) buildPlaces(scene, realTown(), walkMat.map);
-  for (const [height, job] of kerbJobs) {
-    if (profiles) for (const batch of kerbs) batch.height = height;
-    job();
+  if (city) {
+    samples.name = 'roadSamples';
+    samples.visible = false;
+    W3.roadSamples = samples;
+    scene.add(samples);
+  } else {
+    kerbs.forEach(works.finish);
+    add('bay', K.bay, bayMat);
+    add('walk', K.walk, walkMat);
+    add('kerb', K.kerb, kerbMat);
+    add('kerbV', K.kerbV, kerbVMat);
   }
-  add(K.bay, bayMat);
-  add(K.walk, walkMat);
-  add(K.kerb, kerbMat);
-  add(K.kerbV, kerbVMat, false);
 
-  function laneArrow(x, z, fx, fz, kind) {
-    roadGlyph(B.white, x, z, fx, fz, kind);
-  }
-  function turnArrows(e) {
-    e.lanes.forEach((list, idx) => {
-      const spec = e.turns[idx];
-      if (!spec || spec.length !== list.length || spec.every((t) => t === 'S')) return;
-      list.forEach((ln, k) => {
-        for (const d of [6, 24, 48]) {
-          if (d > ln.len - 8 || (d === 48 && ln.len < 90)) continue;
-          const p = ln.at(ln.len - d);
-          laneArrow(p.x, p.z, p.dx, p.dz, spec[k]);
-        }
-      });
-    });
-  }
-  function centreStrip(e) {
-    const core = e.core;
-    const L = core.len;
-    const c2 = e.cs / 2;
-    const y = 0.02;
-    const z0 = [null, null];
-    for (const idx of [0, 1]) {
-      const tl = e.tl[idx];
-      const sg = idx === 0 ? 1 : -1;
-      const o = sg * c2;
-      const S = (a, b2) => (idx === 0 ? core.slice(L - b2, L - a) : core.slice(a, b2));
-      if (!tl) {
-        ribbon(B.white, core.slice(idx === 0 ? L / 2 : 0, idx === 0 ? L : L / 2), o - 0.06, o + 0.06, y);
-        z0[idx] = 0;
-        continue;
-      }
-      const T = tl.len + tl.taper;
-      z0[idx] = T;
-      ribbon(B.white, S(0.8, Math.min(20, tl.len)), o - 0.06, o + 0.06, y);
-      dashes(B.white, S(Math.min(20, tl.len), T), o, 0.12, y, 1.5, 1.5);
-      ribbon(B.white, S(T, L / 2), o - 0.06, o + 0.06, y);
-      ribbon(B.white, S(0.8, T), -o - 0.06, -o + 0.06, y);
-      const n = idx === 0 ? e.nb : e.na;
-      const right = (n.connMap[e.id] || []).some((c) => c.turn === 'right' && !c.bike);
-      for (const d of [5, 21]) {
-        if (mappedPaint) break;
-        if (d > tl.len - 4) continue;
-        const p = core.at(idx === 0 ? L - d - 5 : d + 5);
-        const fx = p.dx * sg;
-        const fz = p.dz * sg;
-        laneArrow(p.x, p.z, fx, fz, 'L');
-        const through = e.nl ? e.nl[idx] : 1;
-        for (let k = 0; k < through; k++) {
-          const w = c2 + e.lw / 2 + e.lw * (wideOf(e) - through + k);
-          laneArrow(p.x - fz * w, p.z + fx * w, fx, fz, right && k === through - 1 ? 'SR' : 'S');
-        }
-      }
-      const c = (n.connMap[e.id] || []).find((q) => q.appr);
-      if (c) dashes(B.white, c.poly, -1.55, 0.12, y, 0.7, 0.9, 1, c.poly.len - 1);
-    }
-    const zb = e.zebra != null ? e.zebra - e.trimA : null;
-    for (let q = z0[1] + 1; q < L - z0[0] - 2; q += 2.4) {
-      if (zb != null && Math.abs(q + 0.8 - zb) < 8.5) continue;
-      const a = core.at(q);
-      const b2 = core.at(q + 1.6);
-      const w = c2 - 0.12;
-      const bt = B.white;
-      bt.quad(
-        bt.v(a.x + a.dz * w, y, a.z - a.dx * w),
-        bt.v(a.x + a.dx * 0.3 + a.dz * w, y, a.z + a.dz * 0.3 - a.dx * w),
-        bt.v(b2.x + b2.dx * 0.3 - b2.dz * w, y, b2.z + b2.dz * 0.3 + b2.dx * w),
-        bt.v(b2.x - b2.dz * w, y, b2.z + b2.dx * w),
-      );
-    }
-    for (const [a, b2] of e.isl) {
-      const sl = core.slice(a - e.trimA, b2 - e.trimA);
-      ribbon(B.kerb, sl, -c2 + 0.25, c2 - 0.25, 0.14);
-      wallStrip(B.kerbV, sl, -c2 + 0.25, 0, 0.14);
-      wallStrip(B.kerbV, sl, c2 - 0.25, 0, 0.14);
-      ribbon(B.walk, sl.slice(0.3, sl.len - 0.3), -c2 + 0.45, c2 - 0.45, 0.145);
-    }
-  }
   function buildSignals() {
     const grp = new THREE.Group();
     grp.name = 'signals_instanced';

@@ -11,6 +11,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **The first drive is ready sooner.** The introduction takes place close to the test centre, where the streets are loaded first.
 - **Faster route planning.** Planning the next mock test takes less work. The routes stay the same.
 - **We can see where it stutters.** If you agreed to statistics, a drive now also sends how often and how long the picture froze, the loading time and the picture quality. If you withdraw your consent, the measuring stops at once and starts again only with the first drive after you agree again.
+- **Cities load faster and take less memory.** The game now builds the roads around you first and the rest while you drive, long before you can see it. Before, it built every road of the whole city before the start.
 
 ### Fixed
 - **Another street from the pause is a clean start.** If you picked another street while the picture was fading at the edge of the map, the car jumped back to the old place. After a short exercise such as pulling out, the examiner stayed silent in the street you had picked.

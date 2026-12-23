@@ -20,6 +20,13 @@ export class GeomBatch {
   quad(a, b, c, d) {
     this.idx.push(a, b, c, a, c, d);
   }
+  clear() {
+    this.pos.length = 0;
+    this.uv.length = 0;
+    this.idx.length = 0;
+    if (this.wear) this.wear.length = 0;
+    this.n = 0;
+  }
 }
 
 export function ribbon(b, poly, oL, oR, y) {

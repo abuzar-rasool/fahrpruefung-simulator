@@ -1,0 +1,114 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { rectDistance, roadStream } from '../../js/render/road-stream.js';
+
+const range = { statics: 500, roads: 900, roadsDrop: 1200 };
+const STEPS = 60;
+
+function setup({ has = () => true, stepMs = 0.1 } = {}) {
+  const log = { placed: [], dropped: [], forgot: 0, now: 0 };
+  const tiles = {
+    has,
+    forget: () => log.forgot++,
+    *build(key) {
+      for (let k = 0; k < STEPS; k++) {
+        log.now += stepMs;
+        yield;
+      }
+      return key;
+    },
+  };
+  const roads = roadStream({
+    tiles,
+    range,
+    place: (key, made) => {
+      assert.equal(made, key);
+      log.placed.push(key);
+    },
+    drop: (key) => log.dropped.push(key),
+    clock: () => log.now,
+  });
+  return { roads, log };
+}
+
+function missing(roads, p, reach) {
+  const out = [];
+  for (let i = -60; i <= 60; i++)
+    for (let j = -60; j <= 60; j++)
+      if (rectDistance(i, j, p.x, p.z) < reach && !roads.built.has(i + ',' + j)) out.push(i + ',' + j);
+  return out;
+}
+
+test('the area in view is complete before the first picture and after every jump', () => {
+  const { roads, log } = setup();
+  for (const p of [
+    { x: 100, z: 100 },
+    { x: 5000, z: -3000 },
+    { x: 5400, z: -3000 },
+    { x: -4000, z: 200 },
+  ]) {
+    assert.equal(roads.arrive(p), true);
+    assert.deepEqual(missing(roads, p, range.statics), []);
+    roads.step(p, p, 1);
+  }
+  assert.equal(new Set(log.placed).size, log.placed.length);
+});
+
+test('at 200 km/h every tile is finished before it can be seen, in small slices', () => {
+  const { roads, log } = setup();
+  const p = { x: 0, z: 0 };
+  roads.arrive(p);
+  let longest = 0;
+  for (let frame = 0; frame < 60 * 180; frame++) {
+    p.x += 200 / 3.6 / 60;
+    p.z += 0.2;
+    assert.equal(roads.arrive(p), false);
+    const before = log.now;
+    roads.step(p, { x: p.x + 135, z: p.z }, 1, frame % 3 > 0);
+    longest = Math.max(longest, log.now - before);
+    if (frame % 20 === 0) assert.deepEqual(missing(roads, p, range.statics), [], 'frame ' + frame);
+  }
+  assert.ok(longest <= 1.11, 'longest slice ' + longest);
+  assert.ok(log.dropped.length > 100);
+  assert.ok(roads.built.size < 100, roads.built.size + ' tiles kept');
+});
+
+test('a tile that would be seen too early gets more time, even in a busy picture', () => {
+  const { roads, log } = setup({ stepMs: 0.5 });
+  const p = { x: 0, z: 0 };
+  roads.arrive(p);
+  while (!roads.idle()) roads.step(p, p, 1);
+  for (let k = 0; k < 12; k++) {
+    p.x += 60;
+    roads.arrive(p);
+  }
+  const before = log.now;
+  roads.step(p, p, 1, true);
+  assert.ok(log.now - before >= 4);
+});
+
+test('nothing is built twice or outside the city, and the helper data goes when all is done', () => {
+  const { roads, log } = setup({ has: (key) => !key.includes('-') });
+  const p = { x: 10, z: 10 };
+  roads.arrive(p);
+  while (!roads.idle()) roads.step(p, p, 1);
+  roads.step(p, p, 1);
+  roads.step(p, p, 1);
+  assert.equal(log.forgot, 1);
+  assert.equal(new Set(log.placed).size, log.placed.length);
+  assert.ok(log.placed.every((key) => !key.includes('-')));
+});
+
+test('a jump in the middle of a tile leaves no half tile behind', () => {
+  const { roads, log } = setup();
+  const p = { x: 0, z: 0 };
+  roads.arrive(p);
+  roads.step(p, p, 1);
+  assert.equal(roads.idle(), false);
+  const placed = log.placed.length;
+  roads.arrive({ x: 90, z: 0 });
+  while (!roads.idle()) roads.step({ x: 90, z: 0 }, { x: 90, z: 0 }, 1);
+  assert.ok(log.placed.length > placed);
+  assert.equal(new Set(log.placed).size, log.placed.length);
+  assert.deepEqual(missing(roads, { x: 90, z: 0 }, range.roads), []);
+});

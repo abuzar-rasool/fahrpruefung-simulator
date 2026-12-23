@@ -27,6 +27,7 @@ import {
   STREAM_RANGE,
   showTileDetail,
   streamAdoptObjects,
+  streamRoads,
   updateTileLayers,
 } from '../../js/render/stream.js';
 import { driveways } from '../../js/render/stream-detail.js';
@@ -407,5 +408,53 @@ test('all fixed tiles of the city hang on one frozen group, so a picture passes 
   } finally {
     STREAM.statics.clear();
     STREAM.city = null;
+  }
+});
+
+test('road tiles join the frozen city, take the current material of their sample and leave it when far away', () => {
+  const scene = new THREE.Scene();
+  const samples = new THREE.Group();
+  const sample = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshLambertMaterial());
+  sample.name = 'asph';
+  sample.receiveShadow = true;
+  samples.add(sample);
+  scene.add(samples);
+  const plane = () => {
+    const geometry = new THREE.PlaneGeometry();
+    geometry.computeBoundingBox();
+    return geometry;
+  };
+  const tiles = {
+    has: () => true,
+    forget() {},
+    *build() {
+      yield;
+      return [{ name: 'asph', geometry: plane() }];
+    },
+  };
+  const eye = { x: 10, z: 10 };
+  try {
+    streamRoads(tiles, samples, eye);
+    const { group, gpu, roads } = STREAM.statics.get('0,0');
+    assert.deepEqual([gpu, roads.length, group.children.length], [true, 1, 1]);
+    assert.equal(roads[0].material, sample.material);
+    assert.equal(roads[0].receiveShadow, true);
+    assert.equal(roads[0].layers.mask, 1 << STREAM_LAYER.far);
+    assert.equal(group.userData.frozen, true);
+    assert.equal(STREAM.statics.has('3,0'), false);
+    sample.material = new THREE.MeshStandardMaterial();
+    while (!STREAM.roads.idle()) STREAM.roads.step(eye, eye, 1);
+    assert.equal(STREAM.statics.get('3,0').roads[0].material, sample.material);
+    const bytes = STREAM.stats.staticBytes;
+    let freed = 0;
+    roads[0].geometry.addEventListener('dispose', () => freed++);
+    STREAM.roads.arrive({ x: 9000, z: 10 });
+    assert.equal(STREAM.statics.has('0,0'), false);
+    assert.deepEqual([freed, group.parent], [1, null]);
+    assert.ok(STREAM.stats.staticBytes < bytes);
+  } finally {
+    STREAM.statics.clear();
+    STREAM.city = STREAM.roads = null;
+    STREAM.stats.staticBytes = 0;
   }
 });

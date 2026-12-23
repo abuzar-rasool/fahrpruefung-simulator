@@ -44,7 +44,7 @@ const NAMES = [
   'sceneryBake',
   'cityStream',
   'streamInit',
-  'streamAdopt',
+  'streamRoads',
   'streamAdoptObjects',
   'mapRoads',
   'warmUp',

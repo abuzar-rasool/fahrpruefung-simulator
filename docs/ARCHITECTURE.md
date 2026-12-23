@@ -230,6 +230,16 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   merged vertex-coloured shell. Near tiles enter layer 2 at 350 m and stay there until 398 m. Wall and roof textures blend into the shell colour between 210 and 315 m. The main camera uses layer 2 and distant shells on
   layer 4 beyond that and on layer 3 for the mirrors; only near buildings cast shadows. The dev page
   `dev/city.html` (`vite.city.config.js`, `node tools/citybench.js`) checks it without the game.
+  The roads of the game itself (asphalt, kerbs, paint, signs) are built in the same 256 m tiles on the main thread.
+  `js/render/road-works.js` cuts the map into parts (one road, one junction, one tram line) that can be laid in any
+  order; `road-tiles.js` collects the triangles whose centre lies in a tile, so all tiles together are exactly the
+  road built in one piece (`test/unit/road-tiles.test.js`). `road-stream.js` decides what is built when: everything
+  within 564 m before a picture is shown at a new place (start, practice, free roam, fade at the map edge), further
+  tiles up to 900 m in slices of about 1 ms per picture, away again beyond 1200 m; road tiles are shown up to 500 m.
+  The hidden group `roadSamples` holds one tiny mesh per layer with the vertex format of the tiles, so every material
+  is patched and compiled during loading; a new tile takes the material its sample has at that moment. Which signs
+  stand where is still decided once for the whole city (`streetprops.js`), because signs make room for each other.
+  Generated towns build the same parts in one piece.
   House fronts are drawn by one material for all buildings of a tile. `js/render/facades.js` holds the style table
   (`FACADES`), the palettes and `facadeLook`, which picks ground floor, upper floors and colour from the survey hash and
   the place, so neighbours differ and a building is the same on all walls. `lod2mesh.js` writes the choice per vertex
