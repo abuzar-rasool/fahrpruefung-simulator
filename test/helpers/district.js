@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { MAP, buildPieceMap, setCityGraph } from '../../js/core/map.js';
 import { readFacts } from '../../js/core/facts.js';
+import { useFitTable } from '../../js/core/kerbs.js';
 import { levelAt } from '../../js/core/levels.js';
 import { SIM } from '../../js/core/state.js';
 import { mulberry32, setRng } from '../../js/core/util.js';
@@ -25,6 +26,7 @@ export function useTown(id, seed = 1) {
   const read = (name) => JSON.parse(fs.readFileSync(path.join(TOWNS, id, 'v1', name), 'utf8'));
   const graph = read('graph.json');
   setCityGraph(graph, readFacts(read('facts.json'), graph));
+  useFitTable(read('fits.json'));
   Object.assign(MAP, { town: id, city: true, cityOnly: true, built: false, seed });
   setRng(mulberry32(seed * 7919));
   buildPieceMap(seed);

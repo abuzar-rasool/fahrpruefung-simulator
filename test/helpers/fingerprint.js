@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { MAP, setCityGraph } from '../../js/core/map.js';
 import { readFacts } from '../../js/core/facts.js';
+import { useFitTable } from '../../js/core/kerbs.js';
 import { SIM } from '../../js/core/state.js';
 import { EX } from '../../js/sim/examiner.js';
 import { AP } from '../../js/sim/autopilot.js';
@@ -26,12 +27,14 @@ export const CITY_GRAPH = path.join(
 );
 
 export const CITY_FACTS = path.join(path.dirname(CITY_GRAPH), 'facts.json');
+const CITY_FITS = path.join(path.dirname(CITY_GRAPH), 'fits.json');
 
 export const AUTOBAHN_SEEDS = [2, 4, 7];
 
 export function useCity(seed, route = 'city') {
-  const graph = JSON.parse(fs.readFileSync(CITY_GRAPH, 'utf8'));
-  setCityGraph(graph, readFacts(JSON.parse(fs.readFileSync(CITY_FACTS, 'utf8')), graph));
+  const graph = readJson(CITY_GRAPH);
+  setCityGraph(graph, readFacts(readJson(CITY_FACTS), graph));
+  useFitTable(readJson(CITY_FITS));
   MAP.town = 'offenbach';
   MAP.city = true;
   MAP.cityOnly = route === 'city';
