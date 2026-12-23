@@ -6,7 +6,7 @@
 
 <p>
   <a href="https://abuzar-rasool.github.io/fahrpruefung-simulator/"><img alt="Play in browser" src="https://img.shields.io/badge/Play_in_browser-2f855a"></a>
-  <img alt="Version 2.1.1" src="https://img.shields.io/badge/version-v2.1.1-2b6cb0">
+  <img alt="Version 2.2.0" src="https://img.shields.io/badge/version-v2.2.0-2b6cb0">
   <a href="LICENSE"><img alt="Source-Available licence" src="https://img.shields.io/badge/licence-Source--Available-4a5568"></a>
 </p>
 
@@ -127,7 +127,7 @@ A webcam is optional. The first start needs an internet connection to load the c
 
 **Can I use a phone or tablet?** Turn a tablet sideways to use the on-screen wheel, pedals and buttons. Phones aren’t supported yet.
 
-**What data do you collect?** Settings and progress stay in your browser. If you decline statistics, Glowlane still counts visits anonymously. It only shares driving statistics such as faults with your consent. You can change your choice in Settings. Read the [privacy notice](https://abuzar-rasool.github.io/fahrpruefung-simulator/privacy.html).
+**What data do you collect?** Settings and progress stay in your browser. If you decline statistics, Glowlane still counts visits anonymously. It only shares driving statistics, such as faults and how smoothly the picture ran, with your consent. You can change your choice in Settings. Read the [privacy notice](https://abuzar-rasool.github.io/fahrpruefung-simulator/privacy.html).
 
 ## For contributors & developers
 

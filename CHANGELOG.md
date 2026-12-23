@@ -4,26 +4,24 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+## 2.2.0 (2026-12-23)
+
 ### Improved
-- **An introduction that waits for you.** The first drive now teaches one thing at a time on a quiet street: picking up speed, steering, braking, the indicator and the look over the shoulder. At the end you put it all together in one left turn. The next step only comes when you have managed the one before, and one short line with one key tells you what to do. A glowing line on the road shows the way, the car takes care of the pace, and at the junction it waits until you have signalled for three seconds and looked. No other cars get in your way and nothing counts as a mistake. If a try goes wrong, you start a little further back, with steering help if you need it. Before, indicator, look and turn came all at once, in a narrow one-way street.
-- **After the introduction you choose.** The result now offers free roam and the mock test side by side, like the home screen.
-- **Free roam: just the map.** When you pick free roam you now see the map, your start and one button. The list of exercises stands under *Practise*, where it belongs.
-- **The first drive is ready sooner.** The introduction takes place close to the test centre, where the streets are loaded first.
-- **Faster route planning.** Planning the next mock test takes less work. The routes stay the same.
-- **We can see where it stutters.** If you agreed to statistics, a drive now also sends how often and how long the picture froze, the loading time and the picture quality. If you withdraw your consent, the measuring stops at once and starts again only with the first drive after you agree again.
+- **An easier introduction.** Your first drive teaches one thing at a time on a quiet street: speed, steering, braking, the indicator and the look over your shoulder, then one left turn with all of it. The next step comes only when you have managed the one before, and nothing counts as a mistake. Afterwards you choose between free roam and the mock test. The introduction is also ready sooner, because it takes place close to the test centre.
+- **Other cars turn smoothly.** Cars, buses and bicycles near you follow a bend in one even movement instead of small jerks.
+- **Free roam: just the map.** You now see the map, your start and one button. The exercises stand under *Practise*.
+- **Faster route planning.** Planning the next mock test takes less work. The routes are as varied as before.
 
 ### Fixed
-- **Another street from the pause is a clean start.** If you picked another street while the picture was fading at the edge of the map, the car jumped back to the old place. After a short exercise such as pulling out, the examiner stayed silent in the street you had picked.
-- **No more swinging out before a sharp right turn.** At Dag-Hammarskjöld-Platz in Offenbach cars first pulled four metres to the left, because the street they turned into was drawn with a loop. It now follows its real line, like one street in each Frankfurt area with the same mistake.
-- **Fair when a cyclist waits beside you.** If a cyclist stopped next to you at a red light and you both moved off, the examiner counted “Passed a cyclist too closely”. At junctions the 1.5 m do not apply to a cyclist who waited beside you (§ 5 (4) StVO), so this no longer counts, unless you steer towards them or stay close beside them. If a cyclist leaves the cycle lane next to you, you now have three seconds to make room.
-- **U-turns across a median go to the left.** At 21 places in Offenbach and Frankfurt where you can turn round across a median, the examiner said “right”, wanted the right indicator, and other cars indicated right too. All of it is now left, and you turn from the left lane.
-- **Cars turn in one smooth movement.** In a bend, other cars, buses and bicycles used to swing round in small jerks. They now follow the curve evenly, lean out of a parking space or bus stop without a sudden turn, and keep their direction when they stop in the middle of a turn. Close to your car they are drawn within ten centimetres of where they count as touched. How they drive has not changed.
-- **Mirrors right after a pause.** On slow computers the first pictures after a pause no longer stutter because of extra mirror work, and when you jump to another place every mirror shows the new street at once.
-- **Your answer about statistics counts everywhere at once.** If you withdraw your consent in one tab, the other open tabs stop as well. The switch in the settings always shows your current answer. If you agree in the middle of a drive, the result of that drive is no longer sent either.
+- **Fair when a cyclist waits beside you.** If a cyclist stopped next to you at a red light and you both moved off, the examiner counted “Passed a cyclist too closely”. At junctions the 1.5 m do not apply then (§ 5 (4) StVO). It still counts if you steer towards the cyclist or stay close beside them. If a cyclist leaves the cycle lane next to you, you have three seconds to make room.
+- **No more swinging out before a sharp right turn.** At Dag-Hammarskjöld-Platz in Offenbach and at one street in each Frankfurt area, cars first pulled to the left before they turned right.
+- **U-turns go to the left.** At 21 places in Offenbach and Frankfurt where you can turn round across a median, the examiner said “right” and wanted the right indicator. It is now left, from the left lane.
+- **Another street from the pause is a clean start.** The car no longer jumps back to the old place, and the examiner no longer stays silent in the new street.
+- **Mirrors after a pause.** They no longer slow down the first pictures on slow computers, and they show the new street at once when you jump to another place.
+- **Your answer about statistics counts everywhere at once.** If you withdraw your consent, measuring stops at once, in other open tabs too, and the switch in the settings always shows your current answer. If you agree in the middle of a drive, that drive is not sent.
 
 ### Changed
-- **New cities with one command.** `npm run city:add -- <id>` builds a city from one record, checks it and only then replaces the published files; `npm run city:check` runs the same check for every city. [docs/CITIES.md](docs/CITIES.md) has the steps.
-- For our own statistics: the value `fps` in `perf_sample` is the average picture rate from this version on. Before, it was the median, so the two must not be compared.
+- **We can see where it stutters.** If you agreed to statistics, a drive now also sends how often and how long the picture froze, the loading time and the picture quality.
 
 ## 2.1.1 (2026-12-23)
 
