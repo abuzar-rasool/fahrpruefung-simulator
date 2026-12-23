@@ -32,6 +32,15 @@ const NO_SHOULDER = { shoulder: false };
 const PUSHY = { givesWay: false };
 const firstTurn = (D) => D.way.conns[0];
 const greenAhead = (D) => lampShows(firstTurn(D), 'g', 9);
+const leftAtLight = (metres) => ({
+  from: 'light.west',
+  to: 'light.north',
+  back: 70,
+  traffic: (D) => {
+    greenAhead(D);
+    car({ on: 'light.east', to: 'light.west', metres, kmh: 48 });
+  },
+});
 const once = (when, then) => {
   let last = null;
   return (D) => {
@@ -682,6 +691,46 @@ export const SCENES = [
     back: 70,
     traffic: () => car({ on: 'yield.east', to: 'yield.west', metres: 120, kmh: 48 }),
     careless: PUSHY,
+  },
+  {
+    fault: 'rowH',
+    when: 'crosses so late that a car on the priority road brakes to a crawl',
+    from: 'yield.south',
+    to: 'yield.north',
+    back: 70,
+    traffic: () => car({ on: 'yield.east', to: 'yield.west', metres: 145, kmh: 48 }),
+    careless: PUSHY,
+  },
+  {
+    fault: 'rowH',
+    when: 'makes a cyclist on the priority road brake',
+    from: 'yield.south',
+    to: 'yield.north',
+    back: 70,
+    traffic: () => cyclist({ on: 'yield.west', to: 'yield.east', metres: 52, kmh: 20 }),
+    careless: PUSHY,
+  },
+  {
+    fault: 'rowH',
+    when: 'makes a car from the right brake where right goes before left',
+    from: 'rightBeforeLeft.south',
+    to: 'rightBeforeLeft.north',
+    back: 70,
+    traffic: () => car({ on: 'rightBeforeLeft.east', to: 'rightBeforeLeft.west', metres: 80, kmh: 28 }),
+    careless: PUSHY,
+  },
+  {
+    fault: 'rowH',
+    when: 'turns left at the light and makes an oncoming car brake',
+    ...leftAtLight(100),
+    careless: PUSHY,
+  },
+  {
+    fault: 'row',
+    when: 'turns left at the light into an oncoming car',
+    ...leftAtLight(90),
+    careless: PUSHY,
+    also: ['crash'],
   },
   {
     fault: 'siren',

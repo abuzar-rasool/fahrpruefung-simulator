@@ -111,6 +111,7 @@ export function exInit(mode, P) {
     back: null,
     task: null,
     lastExit: null,
+    rowTaken: null,
     lead: null,
     leadSince: 0,
     leadGap: 1e9,
@@ -2647,8 +2648,32 @@ function standingStillAt(n) {
 }
 const stopsBeforeLine = (P) => P.acc < 0 && (P.v * P.v) / (-2 * P.acc) < P.apDist;
 const stoodLately = (W) => TR.time - Math.max(W.waitedAt ?? -99, W.stillAt ?? -99) < 6;
-const letLearnerStart = (W, n) =>
-  TR.time - (W.waitedAt || -9) < 2.5 || (EX.rowStill?.n === n && EX.rowStill.ids.has(W.id));
+const rowTaken = (W) => EX.rowTaken?.from === W && EX.t - EX.rowTaken.t < 8;
+const letLearnerStart = (W, n) => TR.time - (W.waitedAt || -9) < 2.5 || stoodWhenLearnerCame(W, n);
+function rowFault(W, n) {
+  const P = EX.P;
+  if (P.jx) P.jx.row = true;
+  if (rowTaken(W) && EX.rowTaken.slight) EX.faults.splice(EX.faults.indexOf(EX.rowTaken.slight), 1);
+  EX.rowTaken = { from: W, t: EX.t };
+  const bike = W.type === 'bike';
+  exFault(
+    'row',
+    3,
+    'VB',
+    bike
+      ? 'Nichtbeachten des Vorrangs eines Radfahrers beim Abbiegen (Gefährdung)'
+      : n.bend
+        ? 'Nichtbeachten der abknickenden Vorfahrt (Zusatzzeichen 1002): Gefährdung eines Vorfahrtberechtigten'
+        : n.quiet
+          ? 'Beim Ausfahren aus dem verkehrsberuhigten Bereich die Vorfahrt nicht beachtet (§ 10 StVO)'
+          : 'Nichtbeachten der Vorfahrt (Gefährdung eines anderen Verkehrsteilnehmers)',
+    bike
+      ? 'Endangered a cyclist while turning (ignored their priority)'
+      : 'Ignored right of way – endangered another vehicle',
+    4,
+    { simCaused: stoodLately(W) },
+  );
+}
 export function rowCheck() {
   const P = EX.P;
   const n = P.jx ? P.jx.node : P.apNode && P.apDist < 2 ? P.apNode : null;
@@ -2681,25 +2706,7 @@ export function rowCheck() {
       const q = poly.at(s);
       const hh = P.h + (P.yawRate || 0) * t * 0.5;
       if (hyp(P.x + Math.cos(hh) * P.v * t - q.x, P.z + Math.sin(hh) * P.v * t - q.z) < lim) {
-        if (P.jx) P.jx.row = true;
-        const bike = W.type === 'bike';
-        exFault(
-          'row',
-          3,
-          'VB',
-          bike
-            ? 'Nichtbeachten des Vorrangs eines Radfahrers beim Abbiegen (Gefährdung)'
-            : n.bend
-              ? 'Nichtbeachten der abknickenden Vorfahrt (Zusatzzeichen 1002): Gefährdung eines Vorfahrtberechtigten'
-              : n.quiet
-                ? 'Beim Ausfahren aus dem verkehrsberuhigten Bereich die Vorfahrt nicht beachtet (§ 10 StVO)'
-                : 'Nichtbeachten der Vorfahrt (Gefährdung eines anderen Verkehrsteilnehmers)',
-          bike
-            ? 'Endangered a cyclist while turning (ignored their priority)'
-            : 'Ignored right of way – endangered another vehicle',
-          4,
-          { simCaused: stoodLately(W) },
-        );
+        rowFault(W, n);
         return;
       }
     }
@@ -2712,6 +2719,22 @@ function amberStop(P) {
   const speed = P.v + gained;
   return P.v + gained / 2 + (speed * speed) / 8;
 }
+const stoodWhenLearnerCame = (W, n) => EX.rowStill?.n === n && EX.rowStill.ids.has(W.id);
+function priorityOver(W) {
+  const { jx, conn } = EX.P;
+  const left = EX.lastExit && EX.t - EX.lastExit.t < 4 ? EX.lastExit : null;
+  const at = jx ? { n: jx.node, conn, ring: jx.ring, jx } : left && { n: left.node, conn: left.conn, ring: left.ring };
+  if (!at?.conn) return null;
+  const { n } = at;
+  if (n.type === 'roundabout' && at.ring && !at.ring.has(W.id)) return null;
+  const its = [W.conn, W.apNode === n ? W.apConn : null, W.lastConn].find((c) => c?.node === n);
+  if (!its) return null;
+  return yieldsTo(at.conn, its) || (n.type === 'roundabout' && n.cr[at.conn.id + '|' + its.id]) ? at : null;
+}
+export const FORCED_TO_BRAKE = [
+  'Vorfahrt nicht beachtet: Ein Vorfahrtberechtigter musste stark bremsen (§ 8, § 9 StVO)',
+  'Forced a road user with right of way to brake hard (§ 8, § 9 StVO)',
+];
 function forcedBrakes() {
   const P = EX.P;
   for (const ev of TR.events) {
@@ -2744,31 +2767,10 @@ function forcedBrakes() {
       (EX.ballEv && !EX.ballEv.done) ||
       (EX.doorEv && !EX.doorEv.done) ||
       TR.peds.some((p) => p.onRoad && hyp(p.x - P.x, p.z - P.z) < 30);
-    const recent = EX.lastExit && EX.t - EX.lastExit.t < 4;
-    const n = hazard ? null : P.jx ? P.jx.node : recent ? EX.lastExit.node : null;
-    if (!n) continue;
-    const pc = P.jx ? P.conn : EX.lastExit.conn;
-    const ringSet = P.jx ? P.jx.ring : EX.lastExit.ring;
-    if (n.type === 'roundabout' && ringSet && !ringSet.has(W.id)) continue;
-    if (letLearnerStart(W, n)) continue;
-    const wc =
-      W.conn && W.conn.node === n
-        ? W.conn
-        : W.apNode === n
-          ? W.apConn
-          : W.lastConn && W.lastConn.node === n
-            ? W.lastConn
-            : null;
-    if (pc && wc && (yieldsTo(pc, wc) || (n.type === 'roundabout' && n.cr[pc.id + '|' + wc.id])))
-      exFault(
-        'rowH',
-        2,
-        'VB',
-        'Vermeidbare Behinderung eines Vorfahrtberechtigten',
-        'Forced a vehicle with right of way to brake hard',
-        6,
-        { simCaused: stoodLately(W) },
-      );
+    const at = hazard ? null : priorityOver(W);
+    if (!at || rowTaken(W) || (ev.crossing ? stoodWhenLearnerCame(W, at.n) : letLearnerStart(W, at.n))) continue;
+    const slight = exFault('rowH', 2, 'VB', ...FORCED_TO_BRAKE, 6, { simCaused: !ev.crossing && stoodLately(W) });
+    if (slight) EX.rowTaken = { from: W, t: EX.t, slight };
   }
 }
 function clearOfCar(p, ch, sh) {
@@ -2890,7 +2892,10 @@ function collisionCheck(frame) {
   for (const i of listNear(obstacles, P.x, P.z, 5, NEAR)) consider(OBST[i], 'wall');
   if (!hit) return;
   const speed = P.v;
+  const at = kind === 'traffic' && speed > 0.8 ? priorityOver(hit) : null;
   if (frame) stopAtImpact(P, frame, time, hit);
+  if (at && (!rowTaken(hit) || EX.rowTaken.slight) && !hit.tookPrio && !hit.runsRed && !stoodWhenLearnerCame(hit, at.n))
+    rowFault(hit, at.n);
   if (kind === 'person')
     exCrash(
       'pedhit',

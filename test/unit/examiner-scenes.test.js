@@ -6,6 +6,7 @@ import { faultCalls } from '../helpers/fault-calls.js';
 import { drive } from '../helpers/scene-driver.js';
 import { doTask } from '../helpers/scene-tasks.js';
 import { useSceneTown } from '../helpers/scene-town.js';
+import { car } from '../helpers/scene-traffic.js';
 
 const MOST_WITHOUT_SCENE = 10;
 const NO_SCENE_YET = {
@@ -79,6 +80,52 @@ for (const crossing of CROSSINGS)
 test('a careful driver gets no fault on any street of the test town', () => {
   for (const from of STREETS) drivesCleanly({ from }, from);
 });
+
+const acrossPriorityRoad = { from: 'yield.south', to: 'yield.north', back: 70 };
+const NOT_TO_BLAME = [
+  {
+    when: 'brakes hard for the next car that follows the learner across',
+    scene: acrossPriorityRoad,
+    others: () => {
+      Object.assign(car({ on: 'yield.south', to: 'yield.north', metres: 79, kmh: 30 }), { commit: true });
+      return car({ on: 'yield.east', to: 'yield.west', metres: 165, kmh: 48 });
+    },
+    brakes: [-9, -6],
+  },
+  {
+    when: 'has room enough and brakes gently',
+    scene: acrossPriorityRoad,
+    others: () => car({ on: 'yield.east', to: 'yield.west', metres: 170, kmh: 48 }),
+    brakes: [-5, -3],
+  },
+  {
+    when: 'comes too fast to the roundabout the learner is in',
+    scene: { from: 'ring.south', to: 'ring.west', back: 70 },
+    others: () => car({ on: 'ring.west', metres: 155, kmh: 30 }),
+    brakes: [-9, -6],
+  },
+  {
+    when: 'comes out of a side street and hits the learner on the priority road',
+    scene: { from: 'yield.west', to: 'yield.east', back: 70, careful: { keepsBack: false } },
+    others: () => Object.assign(car({ on: 'yield.south', to: 'yield.north', metres: 45, kmh: 30 }), { commit: true }),
+    brakes: [-9, -6],
+    faults: ['crash'],
+  },
+];
+
+for (const { when, scene, others, brakes, faults = [] } of NOT_TO_BLAME)
+  test(`the learner gets no right of way fault when another car ${when}`, () => {
+    let other;
+    let hardest = 0;
+    const traffic = () => {
+      other = others();
+    };
+    const act = () => {
+      hardest = Math.min(hardest, other.acc);
+    };
+    assert.deepEqual(play({ ...scene, traffic, act }, { givesWay: false }).faults, faults);
+    assert.ok(hardest >= brakes[0] && hardest <= brakes[1], 'the other car brakes with ' + hardest);
+  });
 
 test('every fault the examiner can give has a scene, or stands in the list of those without one', () => {
   const calls = faultCalls();

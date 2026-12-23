@@ -1,7 +1,7 @@
 import { MAP, limitNow, sigState } from '../core/map.js';
 import { SIM } from '../core/state.js';
 import { clamp, hyp, ms, rand } from '../core/util.js';
-import { EX, exFault } from './examiner.js';
+import { EX, FORCED_TO_BRAKE, exFault } from './examiner.js';
 import { connFrom, crossingPeds, fromLeft, fromRight, opposite, otherArms } from './situations.js';
 import { roomToCross, stoppingRoom } from './street-events.js';
 import { TR, crossingPedStep, endNode, laneOf, mkPed, mkVeh, placeOnLane, setPose } from './traffic.js';
@@ -485,7 +485,7 @@ const FORCED_FAULTS = {
     'Bei Grün in die Kreuzung gefahren, ohne auf ein Auto zu achten, das noch kreuzte (§ 1, § 11 Abs. 3 StVO)',
     'Drove into the junction on green without watching for a car that was still crossing',
   ],
-  rowH: ['Vermeidbare Behinderung eines Vorfahrtberechtigten', 'Forced a vehicle with right of way to brake hard'],
+  rowH: FORCED_TO_BRAKE,
 };
 
 function judgeForced(S) {
