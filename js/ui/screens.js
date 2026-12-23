@@ -11,7 +11,7 @@ import { JUDGE_RULE, JUDGE_TITLE, NB, clockText, countText } from './verdict.js'
 import { obOpen } from './onboard.js';
 import { keepSeedOnce, routeMeta, townRefresh } from './seedui.js';
 import { bindTownPicker, openTownPicker } from './town-picker.js';
-import { modeOf } from './modes.js';
+import { driveName } from './modes.js';
 import { bindHome, refreshHome } from './home.js';
 import { bindFreePicker, closeFreePicker, openFreePicker } from './free-picker.js';
 import { APP } from './actions.js';
@@ -118,10 +118,19 @@ function bindTabs() {
   });
 }
 
+const LIST_STEP = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 };
+function revealFocus() {
+  const shown = root().classList.contains('keyFocus');
+  root().classList.add('keyFocus');
+  return shown;
+}
+
 function bindKeys() {
   window.addEventListener(
     'keydown',
     (ev) => {
+      if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+      const wasShown = revealFocus();
       if (SIM.remap || root().classList.contains('booting')) return;
       if (ev.key === 'Escape' && subOpen()) {
         ev.stopPropagation();
@@ -129,7 +138,7 @@ function bindKeys() {
         closeSub();
         return;
       }
-      if (!listScreen() || (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp')) return;
+      if (!listScreen() || !(ev.key in LIST_STEP)) return;
       const tag = document.activeElement && document.activeElement.tagName;
       if (tag === 'INPUT' || tag === 'SELECT') return;
       const items = menuItems();
@@ -137,7 +146,7 @@ function bindKeys() {
       ev.preventDefault();
       ev.stopPropagation();
       const i = items.indexOf(document.activeElement);
-      const step = ev.key === 'ArrowDown' ? 1 : -1;
+      const step = wasShown ? LIST_STEP[ev.key] : 0;
       items[i < 0 ? 0 : (i + step + items.length) % items.length].focus();
     },
     true,
@@ -249,7 +258,7 @@ function pauseFaults(practice) {
 
 function pauseFill() {
   const practice = SIM.mode === 'train' || SIM.mode === 'free';
-  const name = SIM.lesson ? [SIM.lesson.de, SIM.lesson.en] : modeOf(SIM.mode).name;
+  const name = driveName(SIM);
   const street = placeText(whereabouts(P.e, P.es));
   const place = (street[0] ? street : routeMeta().place).map(escHtml);
   const time = clockText(EX.t) + NB;
@@ -282,7 +291,8 @@ function padMove(step) {
   if (!list.length) return;
   const active = document.activeElement;
   const i = list.findIndex((el) => el === active);
-  const next = list[i < 0 ? 0 : (i + step + list.length) % list.length];
+  const move = revealFocus() ? step : 0;
+  const next = list[i < 0 ? 0 : (i + move + list.length) % list.length];
   next.focus({ preventScroll: true });
   uiSfx('hover');
 }
@@ -309,8 +319,10 @@ function padPoll(now) {
   if (
     padPress('pause', btn(PAD_BUTTONS.pause), now) &&
     (SIM.state === 'drive' || (SIM.state === 'pause' && !subOpen()))
-  )
+  ) {
+    revealFocus();
     APP.togglePause();
+  }
   if (SIM.state === 'drive') return;
   const stickY = gp.axes[1] || 0;
   const stickX = gp.axes[0] || 0;

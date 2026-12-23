@@ -14,6 +14,59 @@ const visibleTexts = (page, selector) =>
     selector,
   );
 
+const returningPlayer = () => {
+  localStorage.setItem('fahrsimConsent', 'no');
+  localStorage.setItem(
+    'fahrsimLearn',
+    JSON.stringify({ v: 1, onboardingDone: true, lastFaultCode: 'sh', lastFaultLesson: 'pull-out' }),
+  );
+};
+
+test('the home screen marks neither free roam nor the mock test, and keys reach every choice', ONE_TEST, async () => {
+  const g = await game('?nointro&seed=7&mute', returningPlayer);
+  const focus = () => g.page.evaluate(() => document.activeElement.id);
+  const look = (id) =>
+    g.page.locator(id).evaluate((el) => {
+      const { width, height } = el.getBoundingClientRect();
+      const { backgroundColor, borderColor, color, font, outlineColor, outlineStyle } = getComputedStyle(el);
+      const ring = outlineStyle !== 'none' && outlineColor !== 'rgba(0, 0, 0, 0)';
+      const title = getComputedStyle(el.querySelector('strong')).font;
+      return { width, height, backgroundColor, borderColor, color, font, title, ring };
+    });
+  const place = (id) => g.page.locator(id).boundingBox();
+
+  await g.page.evaluate(() => toMenu());
+  await g.page.waitForFunction(() => document.activeElement.id === 'bRoam');
+  assert.deepEqual(await look('#bRoam'), await look('#bExam'));
+  assert.equal((await look('#bRoam')).ring, false);
+  assert.equal((await place('#bRoam')).y, (await place('#bExam')).y, 'side by side');
+  assert.ok((await place('#bPractice')).y > (await place('#bExam')).y);
+  assert.deepEqual(await visibleTexts(g.page, '#bContinue, #bSkipOnboard'), []);
+
+  await g.page.keyboard.press('ArrowRight');
+  assert.deepEqual([await focus(), (await look('#bRoam')).ring], ['bRoam', true], 'the first key shows the place');
+  for (const id of ['bExam', 'bPractice', 'bLesson']) {
+    await g.page.keyboard.press('ArrowDown');
+    assert.equal(await focus(), id);
+  }
+
+  await g.page.setViewportSize({ width: 520, height: 760 });
+  const [roam, exam] = [await place('#bRoam'), await place('#bExam')];
+  assert.deepEqual([roam.x, roam.width, roam.height], [exam.x, exam.width, exam.height]);
+  assert.ok(exam.y >= roam.y + roam.height, 'one below the other');
+  assert.ok(roam.x >= 0 && roam.x + roam.width <= 520);
+
+  await g.page.focus('#bExam');
+  await g.page.keyboard.press('Enter');
+  assert.deepEqual(await g.page.evaluate(() => [SIM.state, SIM.mode]), ['drive', 'exam']);
+
+  await g.page.keyboard.press('Escape');
+  await g.page.click('#bMenu');
+  await g.page.waitForFunction(() => document.activeElement.id === 'bRoam');
+  assert.equal((await look('#bRoam')).ring, false, 'back with the mouse, nothing is marked either');
+  assert.deepEqual(g.errors, []);
+});
+
 test('switching to English during a drive leaves no German text in the menus', ONE_TEST, async () => {
   const g = await game();
   const german = /Probeprüfung|Üben|Übung|Straße|Klicke|Fehler|Strecke|Weiter|Zurück/;

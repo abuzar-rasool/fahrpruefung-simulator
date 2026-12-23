@@ -12,11 +12,6 @@ function range(name) {
   return FULL_RANGE;
 }
 
-export function mirrorTurn(frame, count, relaxed) {
-  if (!count || (relaxed && frame % 2)) return -1;
-  return (relaxed ? frame / 2 : frame) % count;
-}
-
 export function instanceSource(mesh) {
   const geo = mesh.geometry;
   if (!geo.boundingSphere) geo.computeBoundingSphere();

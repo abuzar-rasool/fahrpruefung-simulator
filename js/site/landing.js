@@ -67,17 +67,16 @@ function film() {
 }
 
 function sendLink() {
-  const address = location.origin + location.pathname;
+  const address = new URL(root.dataset.drive || location.pathname, location.href).href;
   const send = async (button) => {
-    const say = (html) => (button.innerHTML = html);
     try {
       if (navigator.share) await navigator.share({ title: 'Glowlane', url: address });
       else {
         await navigator.clipboard.writeText(address);
-        say(both(['Link kopiert', 'Link copied']));
+        button.innerHTML = both(['Link kopiert', 'Link copied']);
       }
     } catch (e) {
-      if (e.name !== 'AbortError') say(address.replace('https://', ''));
+      if (e.name !== 'AbortError') button.textContent = address.replace('https://', '');
     }
   };
   for (const button of all('button.send')) button.addEventListener('click', () => send(button));
@@ -240,4 +239,4 @@ situations();
 cars();
 headTurn();
 towns();
-if (root.classList.contains('phone')) countPhoneVisit(root.dataset.lang);
+if (root.classList.contains('phone')) countPhoneVisit(root.dataset.lang, { driveLink: !!root.dataset.drive });

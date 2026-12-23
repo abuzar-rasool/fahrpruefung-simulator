@@ -6,7 +6,7 @@
 
 <p>
   <a href="https://abuzar-rasool.github.io/fahrpruefung-simulator/"><img alt="Play in browser" src="https://img.shields.io/badge/Play_in_browser-2f855a"></a>
-  <img alt="Version 2.1.0" src="https://img.shields.io/badge/version-v2.1.0-2b6cb0">
+  <img alt="Version 2.1.1" src="https://img.shields.io/badge/version-v2.1.1-2b6cb0">
   <a href="LICENSE"><img alt="Source-Available licence" src="https://img.shields.io/badge/licence-Source--Available-4a5568"></a>
 </p>
 
@@ -47,7 +47,7 @@
 
 <table>
   <tr>
-    <td width="33%"><img src="docs/images/story-1-menu.jpg" alt="Main menu with one button that starts the introduction"><br><b>1. Press the main button.</b> It shows your next step, from the first drive to the mock exam (<em>Probeprüfung</em>).</td>
+    <td width="33%"><img src="docs/images/story-1-menu.jpg" alt="Home screen with free roam and the mock test side by side, practice below"><br><b>1. Choose how to drive.</b> Free roam (<em>Frei fahren</em>) or the mock test (<em>Probeprüfung</em>). New drivers start with a short introduction.</td>
     <td width="33%"><img src="docs/images/story-2-drive.jpg" alt="The examiner starts the test and asks you to move off"><br><b>2. Follow directions.</b> “Bitte fahren Sie los” means “Please move off.”</td>
     <td width="33%"><img src="docs/images/story-3-report.jpg" alt="Result page: Bestanden, with one minor fault and a tip"><br><b>3. Read your result.</b> <em>Bestanden</em> means you passed.</td>
   </tr>

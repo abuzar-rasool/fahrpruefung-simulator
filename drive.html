@@ -107,15 +107,6 @@
   </div>
 </div>
 <div id="tRotate"><div><svg viewBox="0 0 64 64" aria-hidden="true"><rect x="20" y="8" width="24" height="44" rx="4" fill="none" stroke="currentColor" stroke-width="3"/><path d="M50 40a18 18 0 0 1-14 14M36 50l0 5 5 0" fill="none" stroke="#8ec5ff" stroke-width="3" stroke-linecap="round"/></svg><p class="bi blk"><span class="de">Bitte das Gerät quer halten</span><span class="en">Please turn your device sideways</span></p></div></div>
-<div class="screen" id="phoneGate" hidden role="dialog" aria-labelledby="phoneGateT">
-  <div class="dlg">
-    <div class="wordmark"><img class="lockup" src="./brand/glowlane-logo-dark.svg" alt="Glowlane – Fahrprüfung-Simulator" width="196" height="52"></div>
-    <h1 id="phoneGateT" class="msg bi blk"><span class="de">Bitte öffne Glowlane auf einem Computer.</span><span class="en">Please open Glowlane on a computer.</span></h1>
-    <p class="bi blk"><span class="de">Auf dem Handy lässt sich der Simulator noch nicht gut bedienen. Kopiere den Link und öffne ihn am Laptop oder PC.</span><span class="en">The simulator is not easy to use on a phone yet. Copy the link and open it on a laptop or PC.</span></p>
-    <button class="btn go" id="phoneCopy" type="button"><span class="bi"><span class="de">Link kopieren</span><span class="en">Copy link</span></span></button>
-    <p id="phoneCopied" class="bi" role="status" hidden><span class="de">Link kopiert</span><span class="en">Link copied</span></p>
-  </div>
-</div>
 <video id="cam" playsinline muted hidden></video>
 <div id="camBox" class="br" hidden><canvas id="camCv" width="400" height="300" aria-label="Webcam mit Trackingpunkten · Webcam with tracking points"></canvas><button id="bCamCorner" type="button" title="In eine andere Ecke · Move to another corner" aria-label="In eine andere Ecke · Move to another corner">⤢</button></div>
 <div id="lookGlow" hidden></div>
@@ -132,12 +123,14 @@
     <h1 class="stageTitle" id="homeT"></h1>
     <p class="lede" id="homeD"></p>
     <nav class="mList" aria-label="Start">
-      <button class="btn go" id="bContinue" type="button" data-sfx="confirm"></button>
+      <button class="btn go" id="bContinue" type="button" hidden data-sfx="confirm"><span class="de">Einführung starten</span><span class="en">Start the intro</span></button>
       <button class="btn text" id="bSkipOnboard" type="button" hidden data-sfx="select"><span class="de">Ich kenne die Steuerung</span><span class="en">I know the controls</span></button>
-      <button class="listRow" id="bRoam" type="button" hidden data-sfx="select"><span class="ml"><strong><span class="de">Frei fahren</span><span class="en">Free roam</span></strong></span><small><span class="de">Startort auf der Karte wählen</span><span class="en">Choose the start on the map</span></small></button>
-      <button class="listRow" id="bExam" type="button" data-sfx="confirm"><span class="ml"><strong><span class="de">Probeprüfung</span><span class="en">Mock test</span></strong></span><small id="homeExamN"></small></button>
-      <button class="listRow" id="bLesson" type="button" hidden data-sfx="confirm"><span class="ml"><strong id="homeLessonT"></strong></span><small id="homeLessonN"></small></button>
+      <div class="choices">
+        <button class="choice" id="bRoam" type="button" data-sfx="select"><strong><span class="de">Frei fahren</span><span class="en">Free roam</span></strong><small id="homeRoamN"></small></button>
+        <button class="choice" id="bExam" type="button" data-sfx="confirm"><strong><span class="de">Probeprüfung</span><span class="en">Mock test</span></strong><small id="homeExamN"></small></button>
+      </div>
       <button class="listRow" id="bPractice" type="button" data-sfx="select"><span class="ml"><strong><span class="de">Üben</span><span class="en">Practise</span></strong></span><small><span class="de">Situation oder Straße wählen</span><span class="en">Choose a situation or a street</span></small></button>
+      <button class="listRow" id="bLesson" type="button" hidden data-sfx="confirm"><span class="ml"><strong id="homeLessonT"></strong></span><small id="homeLessonN"></small></button>
     </nav>
   </main>
   <footer class="stageFoot">
@@ -169,7 +162,7 @@
 <div class="screen sub stage" id="freeSpot" hidden role="dialog" aria-modal="true" aria-labelledby="spotT">
   <header class="stageTop"><div class="wordmark"><img class="lockup" src="./brand/glowlane-logo-dark.svg" alt="Glowlane – Fahrprüfung-Simulator" width="196" height="52"></div><button class="btn text back" id="bSpotBack" type="button"><span class="de">Zurück</span><span class="en">Back</span> <kbd>Esc</kbd></button></header>
   <main class="split">
-    <h1 class="stageTitle" id="spotT"><span class="de">Was möchtest du üben?</span><span class="en">What do you want to practise?</span></h1>
+    <h1 class="stageTitle" id="spotT"></h1>
     <div class="splitList">
       <div class="pickList" id="spotList" role="radiogroup" aria-labelledby="spotT"></div>
       <button class="btn go" id="spotGoBtn" type="button"><span class="de">Übung starten</span><span class="en">Start exercise</span></button>
@@ -289,7 +282,9 @@
     </section>
     <section id="helpSources">
       <h2><span class="de">Quellen und Lizenzen</span><span class="en">Sources and licences</span></h2>
-      <p><span class="de">Kartendaten © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende, ODbL. 3D-Gebäudemodelle LoD2: HVBG Hessen, dl-de/zero-2.0, bearbeitet. Verkehrszeichen: <a href="https://www.mapillary.com" target="_blank" rel="noopener">Mapillary</a>, CC BY-SA 4.0.</span><span class="en">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors, ODbL. 3D building models LoD2: HVBG Hessen, dl-de/zero-2.0, modified. Traffic signs: <a href="https://www.mapillary.com" target="_blank" rel="noopener">Mapillary</a>, CC BY-SA 4.0.</span></p>
+      <p><span class="de">Kartendaten © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende, ODbL. 3D-Gebäudemodelle LoD2: HVBG Hessen, dl-de/zero-2.0, bearbeitet.</span><span class="en">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors, ODbL. 3D building models LoD2: HVBG Hessen, dl-de/zero-2.0, modified.</span></p>
+      <p><span class="de">Verkehrszeichen in Offenbach: aus Straßenfotos erkannt von Mapillary, bearbeitet.</span><span class="en">Traffic signs in Offenbach: detected in street photos by Mapillary, modified.</span></p>
+      <p><a class="sourceLogo" href="https://www.mapillary.com" target="_blank" rel="noopener"><img src="./brand/mapillary-logo.png" alt="Logo von Mapillary · Mapillary logo" width="144" height="48" loading="lazy"></a></p>
       <div id="factSourcesBox" hidden><p><span class="de">Unfälle, Haltestellen und Verkehr:</span><span class="en">Accidents, stops and traffic:</span></p><ul class="sources" id="factSources"></ul></div>
       <p id="disclaimer"><span class="de"><strong>Hinweis:</strong> Diese Simulation beruht auf dem eigenen Lernen und den Erfahrungen des Autors. Die Regeln sind so dargestellt, wie der Autor sie nach bestem Wissen verstanden hat – ohne Gewähr für Richtigkeit und Vollständigkeit. Sie ersetzt keine Fahrstunden bei einer Fahrschule und keine amtliche Prüfung. Maßgeblich sind allein die geltenden Vorschriften (StVO, FeV), deine Fahrlehrerin oder dein Fahrlehrer und die Prüferin oder der Prüfer.</span><span class="en"><strong>Note:</strong> This simulator is based on the author's own learning and experience. The rules are shown as the author understood them, to the best of their knowledge, with no guarantee that they are correct or complete. It does not replace lessons at a driving school or the official test. Only the rules in force (StVO, FeV), your driving instructor and your examiner are authoritative.</span></p>
       <p><a href="privacy.html"><span class="de">Datenschutzerklärung</span><span class="en">Privacy policy</span></a></p>
@@ -305,8 +300,8 @@
     <p class="lede" id="pFaults"></p>
     <nav class="mList" aria-label="Pause">
       <button class="btn go" id="bResume" type="button" data-sfx="confirm"><span class="de">Weiterfahren</span><span class="en">Continue</span></button>
-      <button class="listRow" id="bPauseRestart" type="button"><span class="ml"><strong><span class="de">Übung neu starten</span><span class="en">Restart exercise</span></strong></span></button>
-      <button class="listRow" id="bPauseSpot" type="button"><span class="ml"><strong><span class="de">Andere Übung wählen</span><span class="en">Choose another exercise</span></strong></span></button>
+      <button class="listRow" id="bPauseRestart" type="button"><span class="ml"><strong><span class="de">Neu starten</span><span class="en">Start again</span></strong></span></button>
+      <button class="listRow" id="bPauseSpot" type="button"><span class="ml"><strong><span class="de">Etwas anderes fahren</span><span class="en">Drive something else</span></strong></span></button>
       <button class="listRow" id="bEnd" type="button"><span class="ml"><strong><span class="de">Beenden und auswerten</span><span class="en">End and see result</span></strong><small id="bEndNote"><span class="de">Zählt nicht als Probeprüfung</span><span class="en">Does not count as a mock test</span></small></span></button>
       <button class="listRow" id="bMenu" type="button" data-sfx="back"><span class="ml"><strong><span class="de">Zum Startbildschirm</span><span class="en">Go to home screen</span></strong><small><span class="de">Ohne Auswertung</span><span class="en">Without a result</span></small></span></button>
       <button class="listRow" id="bHtRec" type="button" hidden><span class="ml"><strong><span class="de">Kopfdaten speichern</span><span class="en">Save head data</span></strong></span></button>

@@ -226,28 +226,141 @@ test('the simulation keeps its 60 steps a second and the car moves the same dist
   }
 });
 
-test('a remembered level starts at once and tries one step up after a calm minute', () => {
+test('a low level gets an early trial and goes back quickly on a weak computer, with longer pauses between tries', () => {
   const start = Object.freeze({ graphics: 4, script: 0, hold: false });
   const weak = computer({
     graphics: (level) => 3 + 32 * pixels(level),
     ladder: pictureLadder({ start, remembered: true }),
   });
-  weak.run(seconds(58));
   assert.equal(weak.ladder.level, start);
-  weak.run(seconds(12));
-  assert.deepEqual({ ...weak.ladder.level }, { ...start });
+  weak.run(seconds(10));
+  assert.deepEqual(weak.ladder.level, start);
   assert.equal(weak.changes.length, 2);
+  assert.ok(weak.changes[1] - weak.changes[0] < seconds(2.5));
   weak.run(seconds(150));
-  assert.equal(weak.changes.length, 2);
+  const [first, , second, , third] = weak.changes;
+  assert.ok(second - first >= seconds(20));
+  assert.ok(third - second > second - first);
+});
 
-  const recovered = computer({ ladder: pictureLadder({ start, remembered: true }) }).run(seconds(120));
-  assert.ok(full(recovered.ladder.level));
+test('a fast computer gets every pixel, mirror and frame back soon after a slow start', () => {
+  const start = { graphics: 6, script: 3, hold: true };
+  const pc = computer({ ladder: pictureLadder({ start, remembered: true }) }).run(seconds(15));
+  assert.deepEqual(pc.ladder.level, FULL);
+  assert.equal(pc.changes.length, 10);
+});
 
-  const held = computer({ ladder: pictureLadder({ start: { ...FULL, hold: true }, remembered: true }) });
-  held.run(seconds(58));
-  assert.equal(held.ladder.level.hold, true);
-  held.run(seconds(12));
-  assert.ok(full(held.ladder.level));
+test('work outside the game can delay pictures without lowering them', () => {
+  const pc = computer({ script: 6, graphics: 8 });
+  let frame = 0;
+  pc.jitter = () => (++frame % 3 ? 17 : 0);
+  pc.run(seconds(90));
+  assert.equal(pc.ladder.slow.side, 'other');
+  assert.deepEqual(pc.changes, []);
+});
+
+test('broken or implausibly long graphics samples cannot cause a cut', () => {
+  for (const graphics of [0, -1, NaN, Infinity, 200, 5000]) {
+    const ladder = pictureLadder();
+    for (let frame = 0; frame < 300; frame++) {
+      ladder.tick(frame * 25, { script: 5, graphics });
+      assert.deepEqual(ladder.level, FULL);
+    }
+  }
+});
+
+test('a real spike takes just one step at a time and the full picture returns in ten calm seconds', () => {
+  const pc = computer({ graphics: (level) => 3 + 30 * pixels(level) });
+  for (const step of [0, 1, 2, 3]) {
+    pc.run(step ? seconds(1) : seconds(2.7));
+    assert.equal(pc.ladder.level.graphics, step);
+  }
+  pc.graphics = () => 6;
+  pc.run(seconds(10));
+  assert.deepEqual(pc.ladder.level, FULL);
+  assert.equal(pc.ladder.settled(pc.now), null);
+  assert.equal(pc.changes.length, 6);
+});
+
+test('a cut that saves neither work nor time is undone after one step', () => {
+  const pc = computer({ graphics: 24 });
+  pc.run(seconds(3.5));
+  assert.equal(pc.ladder.level.graphics, 1);
+  pc.run(seconds(1.2));
+  assert.equal(pc.ladder.level.graphics, 0);
+  assert.equal(pc.ladder.level.script, 0);
+});
+
+for (const lane of ['graphics', 'script'])
+  test(`steady ${lane} overload reaches 60, proves the level and starts there next time`, () => {
+    const pc = computer({ [lane]: (level) => 23 - 3.5 * level[lane] });
+    pc.run(seconds(3.5));
+    assert.equal(pc.ladder.level[lane], 1);
+    pc.run(seconds(1.5));
+    assert.equal(pc.ladder.level[lane], 2);
+    assert.ok(even(pc.gaps(pc.now - 500), 1000 / 60) > 0.9);
+    pc.run(seconds(24));
+    assert.equal(pc.ladder.settled(pc.now), null);
+    pc.run(seconds(10));
+    const level = pc.ladder.settled(pc.now);
+    assert.equal(level?.[lane], 2);
+    const text = levelToRemember(level, 'chip', pc.now);
+    const start = rememberedLevel(text, 'chip', pc.now + 100);
+    assert.deepEqual(pictureLadder({ start, remembered: true }).level, level);
+  });
+
+test('an unfinished drive or a background tab cannot prove a low level', () => {
+  const pc = computer({ graphics: (level) => 23 - 3.5 * level.graphics }).run(seconds(15));
+  pc.now += seconds(90);
+  pc.run(seconds(2));
+  assert.equal(pc.ladder.settled(pc.now), null);
+});
+
+test('a level from the previous release is discarded even on the same device', () => {
+  const level = { ...FULL, graphics: 4 };
+  const old = JSON.stringify({ ...level, device: 'chip', v: 1, at: 1000 });
+  assert.equal(rememberedLevel(old, 'chip', 2000), null);
+});
+
+test('automatic and high graphics never inherit one another’s cuts', () => {
+  const level = { ...FULL, graphics: 4 };
+  for (const gfx of ['auto', 'high']) {
+    const text = levelToRemember(level, 'chip', 1000, gfx);
+    assert.deepEqual(rememberedLevel(text, 'chip', 2000, { gfx }), level);
+    assert.equal(rememberedLevel(text, 'chip', 2000, { gfx: gfx === 'auto' ? 'high' : 'auto' }), null);
+  }
+});
+
+test('short drives keep the original expiry and carry progress towards full detail', () => {
+  const low = { graphics: 4, script: 3, hold: false };
+  let text = levelToRemember(low, 'chip', 1000);
+  for (let drive = 1; drive <= 5; drive++) {
+    const now = drive * 60000;
+    const start = rememberedLevel(text, 'chip', now);
+    const pc = computer({ ladder: pictureLadder({ start, remembered: true }) }).run(seconds(5.5));
+    const next = pc.ladder.settled(pc.now);
+    assert.ok(next && next.graphics + next.script < start.graphics + start.script);
+    if (full(next)) return;
+    text = levelToRemember(next, 'chip', now + 5500, 'auto', text);
+    assert.equal(JSON.parse(text).at, 1000);
+  }
+  assert.fail('still blurry');
+});
+
+test('a failed attempt to improve a carried level never extends its week', () => {
+  const start = { ...FULL, graphics: 2 };
+  const text = levelToRemember(start, 'chip', 1000);
+  const pc = computer({
+    graphics: (level) => 23 - 3.5 * level.graphics,
+    ladder: pictureLadder({ start, remembered: true }),
+  }).run(seconds(65));
+  const next = pc.ladder.settled(pc.now);
+  assert.deepEqual(next, start);
+  assert.equal(levelToRemember(next, 'chip', pc.now, 'auto', text), text);
+  const week = seconds(7 * 24 * 3600);
+  assert.equal(levelToRemember(next, 'chip', week + 2000, 'auto', text), text);
+  const lower = levelToRemember({ ...next, graphics: 3 }, 'chip', pc.now, 'auto', text);
+  assert.equal(JSON.parse(lower).at, pc.now);
 });
 
 test('only a level that stood for a while is offered for remembering', () => {
@@ -278,7 +391,7 @@ test('a stored level counts for a week, for this device only, and never when dam
     { script: -1 },
     { hold: 'yes' },
     { at: null },
-    { v: 2 },
+    { v: 3 },
   ])
     assert.equal(read(JSON.stringify({ ...saved, ...damage })), null, JSON.stringify(damage));
   for (const junk of [null, '', '{', 'null', '[]', '7']) assert.equal(read(junk), null);
@@ -301,4 +414,66 @@ test('the slow side is named from script and graphics time', () => {
   assert.equal(slowSide({ tick: 16.7, script: 5, graphics: 5 }), 'other');
   assert.equal(slowSide({ tick: 16.7, script: 5, graphics: null }), 'graphics');
   assert.equal(slowSide({ tick: 16.7, script: 15, graphics: null }), 'script');
+});
+
+test('after a stored cut clears a later spike must prove any new cut all over again', () => {
+  const start = { ...FULL, graphics: 4 };
+  const pc = computer({ ladder: pictureLadder({ start, remembered: true }) }).run(seconds(25));
+  assert.deepEqual(pc.ladder.settled(pc.now), FULL);
+  pc.graphics = (level) => 3 + 30 * pixels(level);
+  pc.run(seconds(5.7));
+  assert.ok(pc.ladder.level.graphics >= 2);
+  pc.graphics = () => 6;
+  for (let second = 0; second < 10; second++) {
+    pc.run(seconds(1));
+    const saved = pc.ladder.settled(pc.now);
+    assert.ok(!saved || full(saved));
+  }
+  assert.deepEqual(pc.ladder.level, FULL);
+});
+
+for (const fps of [8, 10, 12, 15, 20, 30])
+  test(`at ${fps} fps a slow graphics card gets protection with frequent, sparse or missing timer readings`, () => {
+    for (const every of [1, 6, 0]) {
+      const ladder = pictureLadder();
+      const gap = () => {
+        const ratio = pixelRatioAt(ladder.level.graphics, 1.5, 0.75) / 1.5;
+        return Math.max(1000 / 60, 3 + (1000 / fps - 3) * ratio ** 2);
+      };
+      let now = 0;
+      let frame = 0;
+      while (now < seconds(40)) {
+        const elapsed = gap();
+        now += elapsed;
+        ladder.tick(now, { script: 6, graphics: every && frame % every === 0 ? elapsed - 1 : null });
+        frame++;
+      }
+      assert.ok(1000 / gap() >= Math.max(24, fps * 1.5), `timer interval ${every}, reached ${1000 / gap()} fps`);
+      assert.equal(ladder.level.script, 0);
+    }
+  });
+
+test('sparse readings showing spare graphics time still protect the picture from unrelated load', () => {
+  const ladder = pictureLadder();
+  for (let frame = 0; frame < 300; frame++) {
+    ladder.tick(frame * 100, { script: 6, graphics: frame % 6 === 0 ? 5 : null });
+    assert.equal(ladder.level.graphics, 0);
+    assert.equal(ladder.level.script, 0);
+  }
+});
+
+test('going full screen keeps the running level until the new window proves its own', () => {
+  const graphics = (level) => 23 - 3.5 * level.graphics;
+  const pc = computer({ graphics }).run(seconds(8));
+  const current = pc.ladder.level;
+  assert.equal(current.graphics, 2);
+  const text = levelToRemember(current, 'small', pc.now);
+  const start = rememberedLevel(text, 'large', pc.now);
+  const ladder = pictureLadder({ current, start, remembered: !!start });
+  assert.equal(ladder.level, current);
+  const resized = computer({ ladder, graphics }).run(seconds(8));
+  assert.deepEqual(resized.changes, []);
+  assert.equal(ladder.settled(resized.now), null);
+  const saved = { ...FULL, graphics: 3 };
+  assert.equal(pictureLadder({ current, start: saved, remembered: true }).level, saved);
 });
