@@ -53,7 +53,8 @@ async function start() {
   await import('./main.js');
 }
 
-start().catch((error) => {
-  console.error('Loading failed', error);
-  loadFail('download');
-});
+if (!document.documentElement.classList.contains('boot-away'))
+  start().catch((error) => {
+    console.error('Loading failed', error);
+    loadFail('download');
+  });

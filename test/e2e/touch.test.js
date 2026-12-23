@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GAME, serve, browser, POLL } from '../helpers/browser.js';
-import { FAKE } from '../helpers/analytics.js';
 
 const ONE_TEST = { timeout: 240000 };
 let srv;
@@ -152,52 +151,15 @@ test('touch: a desktop with a mouse shows no touch controls', ONE_TEST, async ()
   assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('touch')).display), 'none');
 });
 
-test('phone gate: a phone sees "Please open Glowlane on a computer" and cannot start a drive', ONE_TEST, async () => {
-  const ctx = await br.newContext({
-    viewport: { width: 390, height: 844 },
-    isMobile: true,
-    hasTouch: true,
-    locale: 'de-DE',
-  });
-  contexts.push(ctx);
-  const page = await ctx.newPage();
-  page.setDefaultTimeout(POLL.timeout);
-  await page.route('https://eu-assets.i.posthog.com/**', (r) =>
-    r.fulfill({ contentType: 'text/javascript', body: FAKE }),
-  );
-  await page.goto(srv.url + GAME + '?nointro&seed=7');
-  await page.waitForFunction(() => window.posthog && window.posthog.calls, null, POLL);
-  await page.waitForFunction(() => window.posthog.calls.some((c) => c.e === 'unsupported_device_shown'), null, POLL);
-  const shown = await page.evaluate(() => ({
-    gate: !document.getElementById('phoneGate').hidden,
-    menu: document.getElementById('menu').hidden,
-    consent: document.getElementById('consent').hidden,
-    text: document.getElementById('phoneGateT').textContent,
-    renderer: !!window.renderer,
-    event: window.posthog.calls.find((c) => c.e === 'unsupported_device_shown'),
-    deviceType: window.posthog.props.device_type,
-    cookieless: window.posthog.options.cookieless_mode,
-  }));
-  assert.equal(shown.gate, true);
-  assert.equal(shown.menu, true);
-  assert.equal(shown.consent, true);
-  assert.match(shown.text, /Please open Glowlane on a computer\./);
-  assert.match(shown.text, /Bitte öffne Glowlane auf einem Computer\./);
-  assert.equal(shown.renderer, false);
-  assert.deepEqual(shown.event.p, { device_type: 'mobile' });
-  assert.equal(shown.deviceType, 'mobile');
-  assert.equal(shown.cookieless, 'always');
-  assert.equal(await page.locator('#phoneCopy').isVisible(), true);
-});
-
-test('phone gate: a desktop starts the game as before', ONE_TEST, async () => {
+test('a computer that opens a drive link stays there and starts the game', ONE_TEST, async () => {
   const ctx = await br.newContext({ viewport: { width: 1280, height: 800 }, locale: 'de-DE' });
   contexts.push(ctx);
   const page = await ctx.newPage();
   page.setDefaultTimeout(POLL.timeout);
-  await page.goto(srv.url + GAME + '?nointro&seed=7');
+  const drive = srv.url + GAME + '?nointro&seed=7&mute';
+  await page.goto(drive);
   await page.waitForFunction(() => !!window.renderer, null, { ...POLL, timeout: 120000 });
-  assert.equal(await page.evaluate(() => document.getElementById('phoneGate').hidden), true);
+  assert.equal(page.url(), drive);
   await page.evaluate(() => startDrive('train'));
   await page.waitForFunction(() => SIM.state === 'drive', null, POLL);
 });

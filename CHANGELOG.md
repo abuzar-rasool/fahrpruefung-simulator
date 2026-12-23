@@ -2,6 +2,11 @@
 
 Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the last release go under *Unreleased*.
 
+## Unreleased
+
+### Fixed
+- **Links to a drive work from a phone.** A phone that opened such a link downloaded the whole game only to say that you need a computer, and *Copy link* forgot the route. Now the start page with its four situations opens at once, and *Send the link to your computer* passes on exactly the drive you were sent.
+
 ## 2.1.0 (2026-12-22)
 
 ### Added

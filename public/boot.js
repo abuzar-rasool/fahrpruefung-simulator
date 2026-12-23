@@ -4,6 +4,15 @@
   const BLOCKED_RETRY_MS = 5000;
   const root = document.documentElement;
   const q = location.search;
+  const phone =
+    matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600 && !/[?&]phone\b/.test(q);
+  const startPage = new URL('./' + q, location.href).href;
+  const sentByStartPage = document.referrer === startPage;
+  if (phone && !sentByStartPage) {
+    root.classList.add('boot-away');
+    location.replace(startPage + location.hash);
+    return;
+  }
   let opt = {};
   try {
     opt = JSON.parse(localStorage.getItem('fahrsim') || '{}') || {};

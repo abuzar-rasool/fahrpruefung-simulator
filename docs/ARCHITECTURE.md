@@ -4,8 +4,10 @@ Fahrprüfung Simulator is a static web page: plain ES modules with three.js from
 and served by the Vite dev server while developing (`npm start`); no framework. The code has no comments (see [CONVENTIONS.md](CONVENTIONS.md#no-comments-in-code)):
 this document, the tests and the commit history explain it. `drive.html` is the game and loads `js/app/entry.js`; every other file is reached through imports. `index.html` is the start page: `js/site/` and
 `css/landing.css`, without the game. Old game addresses with a town or a route are sent on to `drive.html` by `public/landing/start.js`.
-The start page counts nothing on a computer; on a phone `countPhoneVisit` (`js/app/usage.js`) counts the visit without cookies
-or storage, the same way as the phone notice of the game does.
+A phone (main pointer is a finger, short side under 600 px, no `?phone` in the address) never loads the game: `start.js` keeps it on
+the start page, `public/boot.js` sends it there from `drive.html`, and *Send the link to your computer* passes on the drive it asked for
+(`<html data-drive>`). The start page counts nothing on a computer; on a phone `countPhoneVisit` (`js/app/usage.js`) counts the visit
+without cookies or storage.
 
 ## Layers
 
@@ -34,7 +36,7 @@ tests import them in Node directly, and a whole exam can run headless (`test/int
 ```
 app/entry.js                                   small first chunk, runs at once
   ├─ download stage    streams the chunks main.js needs (byte counts written in by vite.config.js), then import('./main.js')
-  └─ app/main.js  boot()                       phone gate, settings, analytics, input, the town and route
+  └─ app/main.js  boot()                       settings, analytics, input, the town and route
        └─ app/preload.js  preload(onProgress)
             ├─ models    render/world.js  loadModels(done, onItem)   GLB models and sign images, by data size
             ├─ world     render/view.js   init3D(), then the env textures (render/env.js envTexturesReady)
@@ -48,7 +50,7 @@ Each update goes through `loadProgress` (`app/progress.js`) as `{ stage, label: 
 (`loadProgress`) and as the DOM event `glowlane:load`, because the loading screen in `drive.html` (`public/boot.js`)
 starts before any game code. At the end `loadDone` sets `<html data-boot="ready">`, emits `loaded` with the measured
 times (`{ ms, sincePageStart, stages, failed }`, also as `performance.measure` entries named `preload:<stage>`) and
-dispatches `glowlane:ready`. The phone gate does the same with `{ phoneGate: true }`. Every wait has a time limit and a
+dispatches `glowlane:ready`. Every wait has a time limit and a
 failing stage is only logged, so the game still starts; the frame loop is not started when building the world failed.
 The build puts each `js/data/` file and three.js in its own chunk, so each stays in the browser cache (also in private
 windows) and between releases. Under `npm start` the download stage has no byte count (`total` 0).

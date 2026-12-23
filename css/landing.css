@@ -182,6 +182,7 @@ img {
 .again,
 .returning .first,
 .forPhone,
+.forDrive,
 button.send,
 .phone a.go,
 .phone a.quiet[data-play],
@@ -192,11 +193,13 @@ button.send,
 .returning .again {
   display: inline;
 }
-.phone .forPhone {
+.phone .forPhone,
+.phone[data-drive] .forDrive {
   display: block;
 }
 .phone button.send {
   display: inline-flex;
+  overflow-wrap: anywhere;
 }
 
 .hero {

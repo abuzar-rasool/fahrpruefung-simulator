@@ -42,10 +42,9 @@ import { lessonAgain, openTopicRound } from '../ui/again.js';
 import { newTownGate, seedUiInit } from '../ui/seedui.js';
 import { bindOptions, camApply, loadKeyLayout, loadOpt, renderKeys, saveOpt } from '../ui/settings.js';
 import { bindInput } from './keys.js';
-import { analyticsInit, analyticsPhoneGate } from './analytics.js';
+import { analyticsInit } from './analytics.js';
 import { bindInterrupts } from './interrupts.js';
 import { bindLostPicture, resumeDrive, resumeTown } from './lost-picture.js';
-import { phoneBlocked, showPhoneGate } from './device.js';
 import { preload } from './preload.js';
 import { LOAD_WEIGHTS, loadDone, loadFail, loadProgress } from './progress.js';
 
@@ -249,12 +248,6 @@ function cityProgress(done) {
   loadProgress({ stage: 'city', label: CITY_LABEL, done, total: 2, fraction: share + 0.03 * done });
 }
 function boot() {
-  if (phoneBlocked()) {
-    showPhoneGate();
-    analyticsPhoneGate();
-    loadDone({ phoneGate: true });
-    return;
-  }
   Object.assign(APP, {
     startDrive: (mode) => startDrive(mode),
     startLesson,
