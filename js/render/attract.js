@@ -14,17 +14,21 @@ export const ATTRACT = {
   focus: { x: 0, z: 0 },
   names: [],
   seconds: 12,
+  waiting: false,
 };
 
 const FADE_IN = 0.75;
 const FADE_OUT = 0.45;
+const LONGEST_WAIT = 3;
+const EVEN_GAP = 0.04;
+const EVEN_PICTURES = 6;
 const pos = new THREE.Vector3();
 const aim = new THREE.Vector3();
 let reduced = null;
 let fadeQuad = null;
 let lastNow = 0;
 let shots = [];
-let opened = false;
+const wait = { seconds: 0, even: 0 };
 
 const STILL = 0.62;
 const glide = (share) => 0.25 + share / 2;
@@ -220,13 +224,15 @@ function frameAspect(camera) {
 export function attractJump(index) {
   if (!shots.length) buildShots();
   cutTo(((index % shots.length) + shots.length) % shots.length);
+  ATTRACT.waiting = false;
   ATTRACT.t = ATTRACT.seconds * 0.55;
 }
 
-export function attractStart(view) {
+export function attractStart(view, waiting = false) {
   ATTRACT.on = true;
-  ATTRACT.t = opened ? 0 : FADE_IN;
-  opened = true;
+  ATTRACT.t = 0;
+  ATTRACT.waiting = waiting;
+  Object.assign(wait, { seconds: 0, even: 0 });
   ATTRACT.still = prefersStill();
   lastNow = performance.now();
   buildShots();
@@ -246,7 +252,14 @@ export function attractStop(view) {
   if (fadeQuad) fadeQuad.visible = false;
 }
 
-export function attractCamera(camera, now) {
+function waitBehindTheCurtain(dt, settled) {
+  wait.seconds += dt;
+  wait.even = settled() && dt < EVEN_GAP ? wait.even + 1 : 0;
+  ATTRACT.waiting = wait.even < EVEN_PICTURES && wait.seconds < LONGEST_WAIT;
+  cutTo(ATTRACT.waiting && !ATTRACT.still ? (ATTRACT.shot + 1) % shots.length : 0);
+}
+
+export function attractCamera(camera, now, settled = () => true) {
   const dt = clamp((now - lastNow) / 1000, 0, 0.1);
   lastNow = now;
   if (elsewhere()) {
@@ -254,7 +267,8 @@ export function attractCamera(camera, now) {
     cutTo(Math.min(ATTRACT.shot, shots.length - 1));
   } else followCar(shotNow().reach, dt);
   ATTRACT.still = prefersStill();
-  ATTRACT.t += dt;
+  if (ATTRACT.waiting) waitBehindTheCurtain(dt, settled);
+  else ATTRACT.t += dt;
   if (ATTRACT.still) ATTRACT.t = Math.min(ATTRACT.t, FADE_IN);
   else if (ATTRACT.t >= ATTRACT.seconds) {
     ATTRACT.t -= ATTRACT.seconds;
