@@ -84,7 +84,6 @@ function lessonOfJunction(spot) {
     hud: 'city',
     minutes: 1,
     minDist: 0,
-    needStop: false,
     needInd: false,
     needLook: false,
     icon: 'eye',

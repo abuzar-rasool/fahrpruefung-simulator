@@ -86,6 +86,10 @@ test('switching to English during a drive leaves no German text in the menus', O
     () => document.getElementById('bTown').click(),
     () => {
       document.getElementById('bTownBack').click();
+      APP.openFreePicker({ practise: true });
+    },
+    () => {
+      document.getElementById('bSpotBack').click();
       APP.openFreePicker();
     },
   ]) {
@@ -206,7 +210,7 @@ test('the practice list is worked with keys, and its start button fits into 1280
   const g = await game();
   await g.page.setViewportSize({ width: 1280, height: 720 });
   await g.page.click('#consentNo');
-  await g.page.evaluate(() => APP.openFreePicker());
+  await g.page.evaluate(() => APP.openFreePicker({ practise: true }));
   const box = await g.page.locator('#spotGoBtn').boundingBox();
   assert.ok(box.y > 0 && box.y + box.height <= 720, JSON.stringify(box));
   const at = () =>
@@ -215,7 +219,8 @@ test('the practice list is worked with keys, and its start button fits into 1280
       checked: [...document.querySelectorAll('#spotList [aria-checked="true"]')].map((el) => el.dataset.item),
     }));
   const first = await at();
-  assert.deepEqual(first, { focus: 'spot:roam', checked: ['spot:roam'] });
+  assert.match(first.focus, /^(topic|lesson):/);
+  assert.deepEqual(first.checked, [first.focus]);
   await g.page.keyboard.press('ArrowDown');
   const second = await at();
   assert.notEqual(second.focus, first.focus);
@@ -357,7 +362,7 @@ test('in a narrow window the main button never covers a row of the list', ONE_TE
   await g.page.click('#bTown');
   assert.ok((await gap('#townList .pickRow, #townMore', '#bTownGo')) >= 0);
   await g.page.keyboard.press('Escape');
-  await g.page.evaluate(() => APP.openFreePicker());
+  await g.page.evaluate(() => APP.openFreePicker({ practise: true }));
   assert.ok((await gap('#spotList .pickRow', '#spotGoBtn')) >= 0);
   assert.deepEqual(g.errors, []);
 });
@@ -469,7 +474,7 @@ test('a fault card leaves the inside mirror free in a small window', ONE_TEST, a
 test('a topic leads through several places, ends with an overview and then offers other places', ONE_TEST, async () => {
   const g = await game('?nointro&mute&town=offenbach-city&route=exam');
   await g.page.click('#consentNo');
-  await g.page.evaluate(() => APP.openFreePicker());
+  await g.page.evaluate(() => APP.openFreePicker({ practise: true }));
   const rows = await g.page.locator('#spotList .pickRow').evaluateAll((all) => all.map((row) => row.dataset.item));
   assert.deepEqual(rows.slice(0, 2), ['spot:roam', 'topic:autobahn']);
   assert.ok(rows.indexOf('route') > rows.lastIndexOf('topic:basics'), 'topics are the first group');

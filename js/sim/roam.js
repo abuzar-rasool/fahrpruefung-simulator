@@ -131,6 +131,11 @@ export function roamSpot(map, x, z, { heading = null, precision = Infinity } = {
   return null;
 }
 
+export function roamFromStart(map, start) {
+  const { x, z } = map.edges[start.edge].poly.at(start.s);
+  return roamSpot(map, x, z);
+}
+
 export function turnedSpot(map, spot) {
   return spot.turnable ? startOn(map, map.edges[spot.edgeId], 1 - spot.dir, spot.x, spot.z) : spot;
 }

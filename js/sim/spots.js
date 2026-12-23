@@ -1,5 +1,5 @@
 import { typicalTime } from '../core/conditions.js';
-import { clamp, hyp } from '../core/util.js';
+import { clamp, hyp, wrapPi } from '../core/util.js';
 
 const SKIP_KIND = new Set(['motorway', 'ramp']);
 
@@ -76,31 +76,104 @@ function pickNodeSpot(map, type, distBefore, used, minLen = 52, requireRightArm 
   return null;
 }
 
-function pickStraightSpot(map, used) {
-  const cx = map.centre?.x || 0;
-  const cz = map.centre?.z || 0;
-  const pool = map.edgeList.filter((e) => {
-    if (!edgeDriveable(e) || e.len < 82 || (e.limit || 50) > 35) return false;
+const CALM = {
+  from: 12,
+  run: 175,
+  shortest: 138,
+  withoutTurn: 90,
+  step: 2,
+  bend: 0.12,
+  settle: 10,
+  halfWidth: 3,
+  outHalfWidth: 2.7,
+  outLength: 45,
+  limit: 50,
+  corner: [1, 2],
+  detour: 400,
+};
+const CALM_NODES = ['prio', 'rvl'];
+const NOT_OPEN = ['private', 'cut', 'closed', 'lot', 'narrow', 'temp', 'closure', 'cond', 'vb'];
+const NOT_CALM = [...NOT_OPEN, 'noAI', 'oneway', 'median', 'school'];
+
+const headingOf = (q) => Math.atan2(q.dz, q.dx);
+
+function openRoad(e, halfWidth, flags = NOT_OPEN) {
+  if (SKIP_KIND.has(e.kind) || !e.lane?.[0] || e.hw < halfWidth || (e.limit || 50) > CALM.limit) return false;
+  return !flags.some((flag) => e[flag]) && e.rail == null && !e.levels?.length;
+}
+
+const calmRoad = (e) =>
+  openRoad(e, CALM.halfWidth, NOT_CALM) && !e.tl?.some(Boolean) && !e.lanes?.some((lanes) => lanes?.length > 1);
+
+function simpleLeftTurn(c) {
+  if (c.bike || c.closed || c.far || c.turn !== 'left' || c.node.stop?.includes(c.in.id)) return false;
+  if (!calmRoad(c.in) || !openRoad(c.out, CALM.outHalfWidth) || c.out.len < CALM.outLength) return false;
+  const corner = Math.abs(wrapPi(headingOf(c.poly.at(c.poly.len)) - headingOf(c.poly.at(0))));
+  return corner >= CALM.corner[0] && corner <= CALM.corner[1];
+}
+
+function straightBefore(poly, heading) {
+  for (let s = poly.len; s > 0; s -= CALM.step)
+    if (Math.abs(wrapPi(headingOf(poly.at(s)) - heading)) > CALM.bend) return Math.max(0, poly.len - s - CALM.settle);
+  return poly.len;
+}
+
+function cameFrom(e, dir) {
+  const start = dir === 0 ? e.na : e.nb;
+  if (start.type !== 'pass') return null;
+  return start.conns.find((q) => !q.bike && !q.closed && q.out === e && q.outIdx === dir && q.in !== e) || null;
+}
+
+function calmRunUp(turn) {
+  const way = [{ node: turn.node.id, out: turn.out.id }];
+  let e = turn.in;
+  let dir = turn.inIdx;
+  const heading = headingOf(e.lane[dir].at(e.lane[dir].len));
+  let len = 0;
+  let distractions = 0;
+  for (;;) {
+    const lane = e.lane[dir];
+    const straight = Math.min(straightBefore(lane, heading), CALM.run - len);
+    len += straight;
+    distractions += (e.bus ? 1 : 0) + (e.zebra != null ? 1 : 0);
+    const c = straight < lane.len ? null : cameFrom(e, dir);
+    if (!c || !calmRoad(c.in) || straightBefore(c.poly, heading) < c.poly.len)
+      return { e, dir, s: lane.len - straight, len, way, distractions };
+    way.unshift({ node: c.node.id, out: e.id });
+    len += c.poly.len;
+    e = c.in;
+    dir = c.inIdx;
+  }
+}
+
+function longestStraight(map) {
+  const runs = map.edgeList.filter(edgeDriveable).map((e) => {
     const lane = e.lane[0];
-    if (!lane || lane.len < 76) return false;
-    const a = lane.at(10);
-    const b = lane.at(Math.min(lane.len - 10, 80));
-    const chord = hyp(b.x - a.x, b.z - a.z);
-    return chord > 55;
+    const s = Math.max(CALM.from, lane.len - straightBefore(lane, headingOf(lane.at(lane.len))));
+    return { e, s, len: lane.len - s };
   });
-  const list = pool.length
-    ? pool
-    : map.edgeList.filter((e) => edgeDriveable(e) && e.len >= 70 && (e.limit || 50) <= 50);
-  if (!list.length) return null;
-  list.sort((a, b) => {
-    const ma = a.poly.at(a.len / 2);
-    const mb = b.poly.at(b.len / 2);
-    return (
-      (a.limit === 30 ? -400 : 0) - (b.limit === 30 ? -400 : 0) + hyp(ma.x - cx, ma.z - cz) - hyp(mb.x - cx, mb.z - cz)
-    );
-  });
-  const e = list.find((x) => !used.has(x.id)) || list[0];
-  return poseOnEdge(e, 0, Math.min(18, e.lane[0].len * 0.2));
+  const enough = runs.filter(({ len }) => len >= CALM.withoutTurn).sort((a, b) => b.len - a.len);
+  const best = enough.find(({ e }) => calmRoad(e)) || enough[0];
+  return best ? { ...poseOnEdge(best.e, 0, best.s), way: [] } : null;
+}
+
+function pickCalmSpot(map, from) {
+  const turns = map.nodeList
+    .filter((n) => CALM_NODES.includes(n.type))
+    .map((n) => ({ n, away: hyp(n.x - from.x, n.z - from.z) }))
+    .sort((a, b) => a.away - b.away);
+  let best = null;
+  for (const { n, away } of turns) {
+    if (best && away >= best.cost) break;
+    for (const c of n.conns || []) {
+      if (!simpleLeftTurn(c)) continue;
+      const run = calmRunUp(c);
+      const cost = away + run.distractions * CALM.detour;
+      if (run.len >= CALM.shortest && (!best || cost < best.cost)) best = { ...run, cost };
+    }
+  }
+  if (!best) return longestStraight(map);
+  return { ...poseOnEdge(best.e, best.dir, Math.max(CALM.from, best.s)), way: best.way };
 }
 
 function pickEdgeSpot(map, test, used, preferMid = true) {
@@ -291,7 +364,7 @@ export function discoverSpots(map, start) {
       introDe: 'Sanft anfahren und ruhig wieder anhalten.',
       introEn: 'Pull away gently and brake smoothly to a stop.',
     },
-    pickStraightSpot(map, used),
+    pickCalmSpot(map, startEdge ? startEdge.poly.at(start.s) : map.centre || { x: 0, z: 0 }),
   );
 
   if (cacheKey !== '|') {
@@ -310,12 +383,10 @@ export const isTrainedJunction = (hazard, { at }) =>
 function runUp(map, e, dir) {
   const steps = [];
   let len = e.lane[dir].len;
-  for (;;) {
-    const start = dir === 0 ? e.na : e.nb;
-    if (len >= JUNCTION.before || start.type !== 'pass') break;
-    const c = start.conns.find((q) => !q.bike && !q.closed && q.out === e && q.outIdx === dir && edgeDriveable(q.in));
-    if (!c) break;
-    steps.unshift({ node: start.id, out: e.id });
+  while (len < JUNCTION.before) {
+    const c = cameFrom(e, dir);
+    if (!c || !edgeDriveable(c.in)) break;
+    steps.unshift({ node: c.node.id, out: e.id });
     e = c.in;
     dir = c.inIdx;
     len += c.poly.len + e.lane[dir].len;

@@ -19,11 +19,11 @@ contributors are in [CONTRIBUTING.md](../CONTRIBUTING.md) and [CONVENTIONS.md](C
 | Layer | Folder | Job | Must not touch |
 |---|---|---|---|
 | core | `js/core/` | Shared state (`SIM`, `DT`), math helpers, the event bus, the town generator and the traffic rules (right of way, signals), the learning progress and next-step recommendation (`learning.js`) | DOM, three.js |
-| sim | `js/sim/` | The simulation: the player's car (`P`), AI traffic (`TR`), the examiner (`EX`), the demonstration driver (`AP`), right-of-way situations (`situations.js`), the typical situation at a trained junction (`junction-scene.js`), the queue beyond a junction (`jam.js`), the delivery van in the second row and the person running to the bus (`street-events.js`), the basic tasks at a junction (`basictasks.js`), one drive step (`drive.js`), the practice spots of a town (`spots.js`), the free choice of a start (`roam.js`), the real places of a practice topic (`topic-places.js`) and the judging of one place (`topic-run.js`) | DOM, three.js, input devices |
+| sim | `js/sim/` | The simulation: the player's car (`P`), AI traffic (`TR`), the examiner (`EX`), the demonstration driver (`AP`), right-of-way situations (`situations.js`), the typical situation at a trained junction (`junction-scene.js`), the queue beyond a junction (`jam.js`), the delivery van in the second row and the person running to the bus (`street-events.js`), the basic tasks at a junction (`basictasks.js`), one drive step (`drive.js`), the practice spots of a town (`spots.js`), the free choice of a start (`roam.js`), the real places of a practice topic (`topic-places.js`), the judging of one place (`topic-run.js`) and the introduction (`intro-run.js`) | DOM, three.js, input devices |
 | input | `js/input/` | Keyboard and gamepad (`controls.js`), head tracking (`headtrack.js`), where the driver looks (`look.js`) | rendering, screens |
 | render | `js/render/` | three.js: the town (`world.js`), the scenery (`scenery.js`), the streamed city (`stream.js`), light and weather (`env.js`), the cockpit, the camera (`view.js`) and its glance into a turn (`turn-gaze.js`) | the app layer |
 | audio | `js/audio/` | Engine and effects, the examiner's voice | the app layer |
-| ui | `js/ui/` | Screens: loading gate, menu, pause, settings and help (`screens.js`), first-visit setup and camera gate (`onboard.js`), heads-up display, report, route settings, the place menu (`places.js`), the free-practice spot picker (`free-picker.js`) with its map (`spot-map.js`), guided lessons (`lesson-run.js`) | the app layer |
+| ui | `js/ui/` | Screens: loading gate, menu, pause, settings and help (`screens.js`), first-visit setup and camera gate (`onboard.js`), heads-up display, report, route settings, the place menu (`places.js`), the free-practice spot picker (`free-picker.js`) with its map (`spot-map.js`), guided lessons (`lesson-run.js`) and the texts of the introduction (`intro-text.js`) | the app layer |
 | app | `js/app/` | Start-up (`boot`), the game loop (`frame`, `step`), starting a drive, keyboard shortcuts, what stops a drive from outside: a hidden tab or a tablet turned upright (`interrupts.js`), a lost graphics device and the way back after the reload (`lost-picture.js`) | — |
 | data | `js/data/` | Generated data: 3D models, textures, the voice table, the real towns (made by the scripts in `tools/`); two hand-written registries: the streamed cities and test centres (`cities.js`) and the guided lessons (`lessons.js`); every layer may import it | everything (no imports) |
 | dev | `js/dev/` | Developer tools: the live drive log (`?live`) and test access (`?debug`, automated tests) | — (never imported by the game) |
@@ -134,6 +134,25 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   `discoverSpots` in `js/sim/spots.js`) and its goal. `js/ui/lesson-run.js` places the car, shows the goal line and
   judges the goal in `lessonTick`; `js/core/learning.js` keeps the progress in `localStorage` (`fahrsimLearn`) and
   `recommendNext` picks the next step for the report, using `FAULT_TO_LESSON` for the last fault.
+- **A step of the introduction:** `TASKS` in `js/sim/intro-run.js` lists what a new driver learns, in order. Each task has
+  `done`: the next one starts only when it is true. `introStep` finds the car on the line (`INTRO.now.points`) and says in
+  `INTRO.now.cue` what the player should do right now. `goBack` puts the car back on the line for another try: when it
+  gets lost, when the road ahead is too short, and when it enters the junction without the left indicator or the look.
+  `introPedals` keeps the pace and waits at the junction, and behind it until the indicator is off; `introCurvature`
+  steers along after a failed try. The examiner is silent meanwhile (`EX.quiet`) and the traffic is away.
+  `js/ui/intro-text.js` has one card per task and one prompt per cue, `makeIntroLine` (`js/render/lane-guide.js`) draws
+  the glowing line. It is the only guide on the road: the tyre paths stay hidden, and the screen in the car shows the
+  same way.
+- **The way out of the introduction:** the result, the home screen and a new drive all go through `closeIntro`. Another
+  street picked in the pause is a full `startSimDrive`, not just a jump, so traffic and street life are back as in every
+  drive.
+- **The street of the introduction** comes from `pickCalmSpot` (`js/sim/spots.js`): wide, straight, without traffic
+  lights, near the start and with a left turn at the end. In a town without such a turn it is the longest straight
+  street; the introduction then ends after five steps, and its result does not mention turning (`withoutTurn` in
+  `js/data/lessons.js`). Those steps need 90 m (`CALM.withoutTurn`). In a town without such a street either,
+  `lessonSpotFor` answers with a free-roam start, and `startDrive` begins a normal free drive there. `learnIntro`
+  (`test/helpers/intro-learner.js`) is a simulated beginner who does only what the prompts say;
+  `test/unit/intro-run.test.js` lets it drive in every city.
 - **A free-practice spot:** `discoverSpots` finds each spot once per town; `js/ui/free-picker.js` lists them with a
   map, and `jumpToSpot` (`js/sim/drive.js`) puts the car there. Texts that name a key use an action placeholder such
   as `({shL})`, which `withKeys` in `js/ui/lesson-run.js` turns into the player's key.
@@ -402,14 +421,15 @@ view. Only the picture of the chosen place is downloaded.
 
 `js/ui/screens.js` fades the loading screen out by itself (`bootDone`) and owns the pause, Settings and Help screens,
 keyboard navigation and the language switch (`setLang`, `applyLangText`). `js/ui/home.js` fills the home screen: free
-roam and the mock test as two equal choices (`.choice`), practice below. `js/ui/free-picker.js` is the practice list with
-the map for free roam and `js/ui/town-picker.js` the city list. All menus use one layout, `.stage` in `css/stage.css`;
+roam and the mock test as two equal choices (`.choice`), practice below; the result of the introduction offers the same
+two. `js/ui/free-picker.js` has two faces: only the map with its start button for free roam (`roamOnly`), and the
+practice list beside the map for *Practise* and the pause. `js/ui/town-picker.js` is the city list. All menus use one layout, `.stage` in `css/stage.css`;
 `js/ui/dialog.js` moves the focus into the top screen, keeps it there and gives it back. The home and pause screens show
 the focus ring only after the first key or gamepad press (`keyFocus` on `<html>`), so a page that just opened marks no
 choice. The menu sounds are in `js/audio/uisfx.js`.
 
 A first visit asks for consent (`#consent`, by `app/analytics.js`) and then opens the home screen. Its main button
-starts the first drive at once; free roam and the mock test stand below it.
+starts the introduction at once; free roam and the mock test stand below it.
 
 **The camera is optional.** `js/ui/onboard.js` sets it up. The setup opens from the result of the first drive, from Help
 and from Settings, and has the pages `why`, `load`, `err`, `prev` (face check) and `try` (four looks in the cockpit).

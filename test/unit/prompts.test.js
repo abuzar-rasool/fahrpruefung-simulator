@@ -179,6 +179,7 @@ test('a lesson step comes before the duties and a manual car still gets its hand
   assert.equal(id({ ...START, lesson, manual: true }), 'hand');
   assert.equal(promptDone(lesson, { ...START, lesson }), false);
   assert.equal(promptDone(lesson, { ...START, lesson: null }), true);
+  assert.equal(promptDone(lesson, { ...START, lesson: null, fading: true }), false, 'no tick for a failed try');
 });
 
 test('slowing down for a turn and the task step come after the duties', () => {

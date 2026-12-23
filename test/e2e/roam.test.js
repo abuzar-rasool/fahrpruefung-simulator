@@ -75,14 +75,42 @@ test('free roam asks where to start, and practice asks what to practise', ONE_TE
   await g.page.click('#consentNo');
   await g.page.click('#bSkipOnboard');
   const title = () => g.page.locator('#spotT').innerText();
-  const chosen = () => g.page.locator('#spotList [aria-checked="true"]').getAttribute('data-item');
+  const list = g.page.locator('#spotList');
   await g.page.click('#bRoam');
-  assert.equal(await chosen(), 'spot:roam');
   assert.equal(await title(), 'Wo möchtest du starten?');
+  assert.equal(await list.isVisible(), false, 'nothing to practise beside the map');
+  assert.equal(await g.page.evaluate(() => document.activeElement.id), 'spotGoBtn');
+  assert.equal(await g.page.locator('#spotGoBtn').innerText(), 'Hier losfahren');
   await g.page.click('#bSpotBack');
   await g.page.click('#bPractice');
-  assert.match(await chosen(), /^(topic|lesson):/);
+  assert.match(await list.locator('[aria-checked="true"]').getAttribute('data-item'), /^(topic|lesson):/);
   assert.equal(await title(), 'Was möchtest du üben?');
+  assert.deepEqual(g.errors, []);
+});
+
+test('the map for a free drive is large, and its button fits into every window', ONE_TEST, async () => {
+  const g = await game('?nointro&mute&seed=7');
+  await g.page.click('#consentNo');
+  await g.page.evaluate(() => APP.openFreePicker());
+  for (const [width, height] of [
+    [1280, 720],
+    [1920, 1080],
+    [720, 900],
+    [844, 390],
+  ]) {
+    await g.page.setViewportSize({ width, height });
+    await g.page.waitForTimeout(200);
+    const [map, turn, go] = await Promise.all(
+      ['#spotMap', '#bSpotTurn', '#spotGoBtn'].map((id) => g.page.locator(id).boundingBox()),
+    );
+    const size = width + '×' + height;
+    assert.ok(map.width > width * 0.45 && map.height > height * 0.4, `${size}: the map is ${JSON.stringify(map)}`);
+    for (const box of [map, turn, go]) {
+      assert.ok(box.x >= 0 && box.x + box.width <= width, `${size}: ${JSON.stringify(box)}`);
+      assert.ok(box.y >= 0 && box.y + box.height <= height, `${size}: ${JSON.stringify(box)}`);
+    }
+    assert.ok(turn.x + turn.width <= go.x || turn.y + turn.height <= go.y, size + ': the buttons lie side by side');
+  }
   assert.deepEqual(g.errors, []);
 });
 
@@ -90,7 +118,6 @@ test('after a topic that followed a free drive, "choose another exercise" offers
   const g = await game('?nointro&mute&town=offenbach-city&route=exam');
   await g.page.click('#consentNo');
   await g.page.evaluate(() => APP.openFreePicker());
-  await g.page.click('#spotList [data-item="spot:roam"]');
   await g.page.click('#spotGoBtn');
   await g.page.evaluate(() => {
     APP.startTopic('roundabout');

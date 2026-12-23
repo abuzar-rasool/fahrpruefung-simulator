@@ -36,7 +36,7 @@ test('only the ABS telltale holds text', () => {
 });
 
 test('every icon the page and the HUD code ask for exists', () => {
-  const sources = ['drive.html', 'hud', 'prompts', 'toasts', 'taskhint', 'direction', 'lesson-run'].map((f) =>
+  const sources = ['drive.html', 'hud', 'prompts', 'toasts', 'taskhint', 'direction', 'intro-text'].map((f) =>
     fs.readFileSync(path.join(ROOT, f === 'drive.html' ? f : 'js/ui/' + f + '.js'), 'utf8'),
   );
   const asked = new Set();
