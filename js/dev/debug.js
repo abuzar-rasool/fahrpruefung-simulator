@@ -1,3 +1,4 @@
+import * as core_bays from '../core/bays.js';
 import * as core_carriageway from '../core/carriageway.js';
 import * as core_events from '../core/events.js';
 import * as core_kerbs from '../core/kerbs.js';
@@ -8,6 +9,7 @@ import * as core_util from '../core/util.js';
 import * as sim_accident from '../sim/accident.js';
 import * as sim_autopilot from '../sim/autopilot.js';
 import * as sim_basictasks from '../sim/basictasks.js';
+import * as sim_box_task from '../sim/box-task.js';
 import * as sim_drive from '../sim/drive.js';
 import * as sim_examiner from '../sim/examiner.js';
 import * as sim_intro_run from '../sim/intro-run.js';
@@ -44,6 +46,7 @@ import * as app_keys from '../app/keys.js';
 import * as app_main from '../app/main.js';
 
 const mods = {
+  core_bays,
   core_carriageway,
   core_events,
   core_kerbs,
@@ -54,6 +57,7 @@ const mods = {
   sim_accident,
   sim_autopilot,
   sim_basictasks,
+  sim_box_task,
   sim_drive,
   sim_examiner,
   sim_intro_run,
