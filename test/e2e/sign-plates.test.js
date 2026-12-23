@@ -14,6 +14,10 @@ test(
       renderer.setPixelRatio(1);
       renderer.setSize(480, 300, false);
       renderer.setRenderTarget(null);
+      const clearTheView = () => {
+        const moving = ['pedestrians', 'crowd', 'birds'].map((name) => scene.getObjectByName(name));
+        for (const o of [...VR.list, VR.lamp, VR.flash, VR.plates?.mesh, carGroup, ...moving]) if (o) o.visible = false;
+      };
       const look = (s) => {
         const tx = Math.cos(s.h);
         const tz = Math.sin(s.h);
@@ -59,6 +63,7 @@ test(
         SIM.opt.time = time;
         SIM.opt.weather = weather;
         startDrive('free');
+        clearTheView();
         return { time, weather, plates: W3.signLog.filter((s) => s.type.startsWith('zz1002:')).map(look) };
       });
     });
