@@ -173,3 +173,31 @@ test('another street picked in the pause of the intro is a normal free drive', O
   });
   assert.deepEqual(g.errors, []);
 });
+
+test('in a town whose streets are too short for the intro the player drives freely right away', ONE_TEST, async () => {
+  const g = await game('?nointro&mute&seed=7');
+  const { page } = g;
+  await page.click('#consentNo');
+  await page.evaluate(() => {
+    const last = (lane, metres) =>
+      new Poly(Array.from({ length: 21 }, (_, k) => lane.at(lane.len - metres * (1 - k / 20))));
+    for (const { lane } of MAP.edgeList) if (lane[0].len > 75) lane[0] = last(lane[0], 75);
+    MAP.nodeList = MAP.nodeList.filter(({ type }) => !['prio', 'rvl'].includes(type));
+  });
+  const drive = () =>
+    page.evaluate(() => ({
+      state: SIM.state,
+      hud: document.getElementById('drive').dataset.hud,
+      started: [SIM.lesson, INTRO.now],
+      roam: EX.roam,
+      examinerSpeaks: !EX.quiet && typeof EX.onSay === 'function',
+    }));
+  const free = { state: 'drive', hud: 'city', started: [null, null], roam: true, examinerSpeaks: true };
+  await page.click('#bContinue');
+  assert.deepEqual(await drive(), free);
+  await page.locator('#instr', { hasText: 'Fahr, wohin du möchtest' }).waitFor();
+  await page.evaluate(() => togglePause());
+  await page.click('#bPauseRestart');
+  assert.deepEqual(await drive(), free, 'starting again from the pause');
+  assert.deepEqual(g.errors, []);
+});

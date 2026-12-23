@@ -72,8 +72,8 @@ function goalNow(I) {
 
 export const introCard = (I) => (I.done ? { ...DONE, subDe: '', subEn: '' } : { ...goalNow(I), ...stepText(I) });
 
-export function introAction({ cue, keys }) {
+export function introAction({ cue, keys, task }) {
   if (!cue) return null;
   const words = keys && (cue === 'left' || cue === 'right') ? TAP : null;
-  return { ...PROMPTS[cue], ...words, id: 'lesson-' + cue };
+  return { ...PROMPTS[cue], ...words, id: 'lesson-' + cue, task };
 }

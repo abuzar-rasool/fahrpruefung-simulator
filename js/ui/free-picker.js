@@ -8,7 +8,7 @@ import { EX } from '../sim/examiner.js';
 import { TOPICS } from '../data/topics.js';
 import { enoughPlaces, minutesFor } from '../core/topic-round.js';
 import { placesFor } from '../sim/topic-places.js';
-import { roamSpot, spotStillThere } from '../sim/roam.js';
+import { roamFromStart, spotStillThere } from '../sim/roam.js';
 import { discoverSpots } from '../sim/spots.js';
 import { uiSfx } from '../audio/uisfx.js';
 import { APP } from './actions.js';
@@ -150,10 +150,7 @@ function firstChoice(items, progress, practise) {
 
 function firstStart() {
   const wanted = [SIM.state === 'pause' && SIM.freeSpot?.roam && SIM.freeSpot, LAST_START.get(MAP.town)];
-  const known = wanted.find((spot) => spot && spotStillThere(MAP, spot));
-  if (known) return known;
-  const centre = MAP.edges[START.edge].poly.at(START.s);
-  return roamSpot(MAP, centre.x, centre.z);
+  return wanted.find((spot) => spot && spotStillThere(MAP, spot)) || roamFromStart(MAP, START);
 }
 
 function startAt(spot) {

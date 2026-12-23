@@ -77,6 +77,7 @@ function pickNodeSpot(map, type, distBefore, used, minLen = 52, requireRightArm 
 }
 
 const CALM = {
+  from: 12,
   run: 175,
   shortest: 138,
   withoutTurn: 90,
@@ -148,11 +149,12 @@ function calmRunUp(turn) {
 function longestStraight(map) {
   const runs = map.edgeList.filter(edgeDriveable).map((e) => {
     const lane = e.lane[0];
-    return { e, end: lane.len, len: straightBefore(lane, headingOf(lane.at(lane.len))) };
+    const s = Math.max(CALM.from, lane.len - straightBefore(lane, headingOf(lane.at(lane.len))));
+    return { e, s, len: lane.len - s };
   });
-  runs.sort((a, b) => b.len - a.len);
-  const best = runs.find(({ e, len }) => len >= CALM.withoutTurn && calmRoad(e)) || runs[0];
-  return best ? { ...poseOnEdge(best.e, 0, Math.max(12, best.end - best.len)), way: [] } : null;
+  const enough = runs.filter(({ len }) => len >= CALM.withoutTurn).sort((a, b) => b.len - a.len);
+  const best = enough.find(({ e }) => calmRoad(e)) || enough[0];
+  return best ? { ...poseOnEdge(best.e, 0, best.s), way: [] } : null;
 }
 
 function pickCalmSpot(map, from) {
@@ -171,7 +173,7 @@ function pickCalmSpot(map, from) {
     }
   }
   if (!best) return longestStraight(map);
-  return { ...poseOnEdge(best.e, best.dir, Math.max(12, best.s)), way: best.way };
+  return { ...poseOnEdge(best.e, best.dir, Math.max(CALM.from, best.s)), way: best.way };
 }
 
 function pickEdgeSpot(map, test, used, preferMid = true) {

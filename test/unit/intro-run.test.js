@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAP } from '../../js/core/map.js';
 import { DT, SIM } from '../../js/core/state.js';
-import { hyp, mulberry32, setRng, wrapPi } from '../../js/core/util.js';
+import { Poly, hyp, mulberry32, setRng, wrapPi } from '../../js/core/util.js';
 import { LESSON_BY_ID } from '../../js/data/lessons.js';
 import { driveStep, jumpToSpot, startSimDrive } from '../../js/sim/drive.js';
 import { EX, fadeLevel } from '../../js/sim/examiner.js';
@@ -13,12 +13,14 @@ import { TR } from '../../js/sim/traffic.js';
 import { discoverSpots } from '../../js/sim/spots.js';
 import { introAction, introCard } from '../../js/ui/intro-text.js';
 import { lessonClear, lessonStart } from '../../js/ui/lesson-run.js';
+import { promptDone } from '../../js/ui/prompts.js';
 import { driveVerdict } from '../../js/ui/verdict.js';
 import { DISTRICTS, useTown } from '../helpers/district.js';
 import { town } from '../helpers/game.js';
 import { introSpot, learnIntro, sideOfTheLine, startIntro } from '../helpers/intro-learner.js';
 
 const TASKS = 'gas left right lane stop indL count offL indR offR shL shR turn'.split(' ');
+const STEERING = { steer: 'left', moreL: 'left', moreR: 'right' };
 const tasksOf = (log) => log.map(([, task]) => task);
 
 function boxTown(seed) {
@@ -125,6 +127,17 @@ test('only the brake pedal counts as braking, not the handbrake', () => {
   assert.ok(pedal.I.done, 'driving on and braking with the pedal is still possible');
 });
 
+test('every press of an analogue brake that stops the car counts, however gentle', () => {
+  boxTown(3);
+  for (const brake of [0.03, 0.08, 0.1, 0.3]) {
+    const { I } = learnIntro({ until: ({ task }) => task === 'stop' });
+    let stood = 0;
+    steps(20, { pad: { brake } }, () => (stood += P.v < 0.05 ? DT : 0));
+    assert.ok(stood > 1, `${brake}: the car stops`);
+    assert.deepEqual([I.task, I.again], ['indL', null], `${brake}: and the step is done`);
+  }
+});
+
 test('switching to the other side does not cancel the indicator, and the prompt names the key of the side that is on', () => {
   boxTown(3);
   let switched = false;
@@ -140,6 +153,44 @@ test('switching to the other side does not cancel the indicator, and the prompt 
     },
   });
   assert.deepEqual([I.task, P.ind, [...asked]], ['offL', 1, ['indR']]);
+});
+
+function ticksOf({ each = () => {}, ...options } = {}) {
+  const ticks = [];
+  let shown = null;
+  learnIntro({
+    ...options,
+    each: (I) => {
+      each(I);
+      const lesson = introAction(I);
+      if (promptDone(shown, { lesson, fading: !!EX.fade && EX.fade.at == null }))
+        ticks.push({ id: shown.id.replace('lesson-', ''), drift: I.done ? 0 : Math.abs(I.drift) });
+      shown = lesson;
+    },
+  });
+  return ticks;
+}
+
+test('a prompt gets its tick when the thing is managed, not when another prompt takes its place', () => {
+  boxTown(3);
+  const other = { offL: 'indR', offR: 'indL' };
+  let switched = 0;
+  const flip = (I) => other[I.cue] && switched++ < 4 && playerAction(other[I.cue]);
+  const sides = ticksOf({ ignores: ['offL', 'offR'], seconds: 60, each: flip });
+  assert.ok(switched > 4 && !sides.some(({ id }) => other[id]), 'the indicator is still on');
+
+  const pull = (I) => I.task === 'stop' && P.v > 5 && !P.hand && playerAction('hand');
+  const handbrake = ticksOf({ ignores: ['stop'], heldGas: false, seconds: 60, each: pull });
+  assert.ok(P.hand && !handbrake.some(({ id }) => id === 'stop'), 'the brake was not used');
+
+  const managed = new Set();
+  for (const delay of [0.4, 0.8])
+    for (const { id, drift } of ticksOf({ delay, tap: 0.3 })) {
+      managed.add(id);
+      if (STEERING[id]) assert.ok(drift < 1, `${id}: the car is on the line again`);
+    }
+  for (const id of ['gas', 'left', 'right', 'stop', 'indL', 'offL', 'indR', 'offR', 'shL', 'shR', 'slow', 'steer'])
+    assert.ok(managed.has(id), id);
 });
 
 const SLIPS = {
@@ -172,8 +223,6 @@ for (const [slip, { key, when }] of Object.entries(SLIPS))
     assert.ok(I.done);
     assert.deepEqual(entered, [-1, true], 'the turn that counts had the left indicator and the look before it');
   });
-
-const STEERING = { steer: 'left', moreL: 'left', moreR: 'right' };
 
 test('a steering prompt points to the side the line ahead is on, and never to the side the car is already too far on', () => {
   for (const use of [() => useTown('frankfurt'), () => boxTown(3), () => boxTown(7)])
@@ -368,4 +417,28 @@ test('in a town without a simple left turn the intro ends after five steps and d
     assert.match(result().reason.join(), /abbiegen.*turn/);
     lessonClear();
   }
+});
+
+function townOfShortStreets(metres) {
+  boxTown(3);
+  for (const { lane } of MAP.edgeList) {
+    const [full] = lane;
+    const points = Array.from({ length: 21 }, (_, k) => full.at(full.len - metres * (1 - k / 20)));
+    if (full.len > metres) lane[0] = new Poly(points);
+  }
+  return { ...withoutLeftTurn(), builtKey: 'streets of ' + metres };
+}
+
+test('the intro only starts on a street that is long enough to finish it, otherwise the player drives freely', () => {
+  const long = [50, 75, 88, 96, 104, 120, 150].filter((metres) => {
+    const spot = introSpot(townOfShortStreets(metres));
+    if (startIntro(1, 'auto', spot)) {
+      assert.ok(learnIntro({ spot, delay: 0.7, tap: 0.4, seconds: 90 }).I.done, metres + ' m');
+      return true;
+    }
+    steps(4, { gas: true });
+    assert.deepEqual([EX.roam, EX.quiet, EX.fade, P.v > 3], [true, false, null, true], metres + ' m: a free drive');
+    return false;
+  });
+  assert.deepEqual(long, [104, 120, 150]);
 });

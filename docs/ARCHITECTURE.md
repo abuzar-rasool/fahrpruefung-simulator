@@ -152,8 +152,10 @@ Lower layers never import higher ones. When they need to reach up, they use one 
 - **The street of the introduction** comes from `pickCalmSpot` (`js/sim/spots.js`): wide, straight, without traffic
   lights, near the start and with a left turn at the end. In a town without such a turn it is the longest straight
   street; the introduction then ends after five steps, and its result does not mention turning (`withoutTurn` in
-  `js/data/lessons.js`). `learnIntro` (`test/helpers/intro-learner.js`) is a simulated beginner who does only what the
-  prompts say; `test/unit/intro-run.test.js` lets it drive in every city.
+  `js/data/lessons.js`). Those steps need 90 m (`CALM.withoutTurn`). In a town without such a street either,
+  `lessonSpotFor` answers with a free-roam start, and `startDrive` begins a normal free drive there. `learnIntro`
+  (`test/helpers/intro-learner.js`) is a simulated beginner who does only what the prompts say;
+  `test/unit/intro-run.test.js` lets it drive in every city.
 - **A free-practice spot:** `discoverSpots` finds each spot once per town; `js/ui/free-picker.js` lists them with a
   map, and `jumpToSpot` (`js/sim/drive.js`) puts the car there. Texts that name a key use an action placeholder such
   as `({shL})`, which `withKeys` in `js/ui/lesson-run.js` turns into the player's key.

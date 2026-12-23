@@ -61,8 +61,10 @@ function resultSoon(runId, wait) {
   }, wait);
 }
 
-export function startDrive(mode, practice = false, lesson = null) {
-  if (!practice && !newTownGate(mode, lesson ? lesson.id : '')) return;
+export function startDrive(mode, practice = false, wanted = null) {
+  if (!practice && !newTownGate(mode, wanted ? wanted.id : '')) return;
+  const spot = wanted ? lessonSpotFor(wanted) : mode === 'free' ? SIM.freeSpot || null : null;
+  const lesson = wanted?.onboarding && !spot?.intro ? null : wanted;
   if (finishTimer) {
     clearTimeout(finishTimer);
     finishTimer = null;
@@ -80,8 +82,7 @@ export function startDrive(mode, practice = false, lesson = null) {
   driveEl.dataset.lesson = lesson ? lesson.id : '';
   driveEl.classList.toggle('real', !SIM.help);
   setRng(Math.random);
-  const spot = lesson ? lessonSpotFor(lesson) : mode === 'free' ? SIM.freeSpot || null : null;
-  if (lesson && !lesson.again) SIM.freeSpot = lesson.junction || lesson.onboarding ? null : spot;
+  if (wanted && !wanted.again) SIM.freeSpot = wanted.junction || spot?.intro ? null : spot;
   startSimDrive(mode, practice, spot);
   if (lesson) lessonStart(lesson, EX.dist);
   speakStop();

@@ -2,13 +2,12 @@ import { MAP } from '../core/map.js';
 import { SIM } from '../core/state.js';
 import { clamp, hyp, ms, wrapPi } from '../core/util.js';
 import { EX, connFor } from './examiner.js';
-import { P } from './player.js';
+import { P, isPressed } from './player.js';
 import { TR } from './traffic.js';
 
 const GRID = 0.5;
 const LINE = { after: 40, clear: 7.5 };
 const PACE = { goal: ms(20), rolling: 4.2, moving: 1, stopped: 0.1, spare: 1.4, hold: 0.5 };
-const PEDAL = 0.1;
 const LIMIT = { street: 25, turn: 20 };
 const TAP = { on: 0.25, off: 0.12, far: 0.8 };
 const LANE = { metres: 30, inside: 0.9, ahead: [7, 9], seconds: 1.3, calm: 0.25 };
@@ -274,7 +273,7 @@ export function introPedals(ctl) {
   const I = INTRO.now;
   if (!I) return ctl;
   const own = Math.max(ctl.pad?.brake || 0, ctl.brake ? PACE.hold : 0);
-  if (own > PEDAL && I.rolled) I.braked = true;
+  if (isPressed(own) && I.rolled) I.braked = true;
   const brake = brakeNow(I);
   if (!brake) return P.v < pace(I) ? ctl : { ...ctl, gas: false, pad: ctl.pad && { ...ctl.pad, gas: 0 } };
   return { ...ctl, gas: false, pad: { ...ctl.pad, gas: 0, brake: Math.max(brake, own), clutch: 1 } };

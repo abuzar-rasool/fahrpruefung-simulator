@@ -4,6 +4,7 @@ import { LESSON_BY_ID } from '../data/lessons.js';
 import { ACTIONS, INPUT } from '../input/controls.js';
 import { INTRO, INTRO_STEPS, closeIntro } from '../sim/intro-run.js';
 import { SCENE } from '../sim/junction-scene.js';
+import { roamFromStart } from '../sim/roam.js';
 import { discoverSpots } from '../sim/spots.js';
 import { runInit, runStep } from '../sim/topic-run.js';
 import { uiSfx } from '../audio/uisfx.js';
@@ -62,8 +63,10 @@ export function lessonSpotFor(lesson, map = MAP, start = START) {
   }
   const spots = discoverSpots(map, start);
   if (!spots.length) return null;
+  const own = spots.find((s) => s.id === lesson.spot);
+  if (lesson.onboarding && !own) return roamFromStart(map, start);
   const pick =
-    spots.find((s) => s.id === lesson.spot) ||
+    own ||
     spots.find((s) => s.id === lesson.fallbackSpot) ||
     spots.find((s) => s.id === 'straight') ||
     spots.find((s) => s.id === 'zone30') ||
@@ -72,7 +75,7 @@ export function lessonSpotFor(lesson, map = MAP, start = START) {
   const parked = lesson.id === 'pull-out';
   return {
     ...pick,
-    ...(lesson.onboarding && { intro: !!pick.way, hold: true, typical: INTRO_CONDITIONS }),
+    ...(lesson.onboarding && { intro: true, hold: true, typical: INTRO_CONDITIONS }),
     parked,
     introDe: lesson.goalDe,
     introEn: lesson.goalEn,
