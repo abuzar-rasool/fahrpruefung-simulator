@@ -22,7 +22,7 @@ html[data-lang='en'] .stage .de:not(:only-child) {
   position: relative;
   min-width: 0;
 }
-:is(#menu, #pause, #ob) {
+:is(#menu, #pause, #ob, #safety) {
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--line-hi) transparent;
@@ -514,7 +514,7 @@ html.touch :is(kbd, .keyLegend):not(#keys *) {
   gap: 12px;
   margin-top: 32px;
 }
-body:has(> :is(#menu, #pause, #settings, #help, #town, #freeSpot, #report, #ob):not([hidden])) > #drive {
+body:has(> :is(#menu, #pause, #settings, #help, #town, #freeSpot, #report, #ob, #safety):not([hidden])) > #drive {
   visibility: hidden;
 }
 

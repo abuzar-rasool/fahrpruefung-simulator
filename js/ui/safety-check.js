@@ -4,7 +4,8 @@ import { $, $$, bi } from './dom.js';
 import { uiSfx } from '../audio/uisfx.js';
 
 const ASKED = 2;
-const CHECK = { go: null, questions: [], at: 0, last: [] };
+const BEHIND = ['menu', 'pause', 'report'];
+const CHECK = { go: null, questions: [], at: 0, last: [], behind: [] };
 
 function shuffled(list, roll) {
   const rest = [...list];
@@ -71,6 +72,7 @@ function answer(chosen) {
 function close() {
   const { go } = CHECK;
   CHECK.go = null;
+  for (const id of CHECK.behind) $(id).hidden = false;
   closeDialog($('safety'));
   return go;
 }
@@ -96,6 +98,8 @@ export function safetyCheck(go) {
   CHECK.last = CHECK.questions.map(({ id }) => id);
   showQuestion();
   openDialog($('safety'), $('safetyT'));
+  CHECK.behind = BEHIND.filter((id) => !$(id).hidden);
+  for (const id of CHECK.behind) $(id).hidden = true;
 }
 
 export function bindSafetyCheck() {
