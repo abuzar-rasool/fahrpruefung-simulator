@@ -34,7 +34,7 @@ function measure({ gaps, ticks, script, graphics, invalid }, held) {
   const missed = gaps.filter((gap) => gap > (held ? 45 : 28)).length / gaps.length;
   ticks.sort((a, b) => a - b);
   const gpu = median(graphics);
-  const unreliable = gpu != null ? gpu > mean * 1.5 || graphics.length < 3 : invalid;
+  const unreliable = gpu != null ? gpu > mean * 1.5 : invalid;
   return {
     mean,
     late: recent && (held ? missed > 0.2 : mean > 22),

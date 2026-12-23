@@ -431,3 +431,33 @@ test('after a stored cut clears a later spike must prove any new cut all over ag
   }
   assert.deepEqual(pc.ladder.level, FULL);
 });
+
+for (const fps of [8, 10, 12, 15, 20, 30])
+  test(`at ${fps} fps a slow graphics card gets protection with frequent, sparse or missing timer readings`, () => {
+    for (const every of [1, 6, 0]) {
+      const ladder = pictureLadder();
+      const gap = () => {
+        const ratio = pixelRatioAt(ladder.level.graphics, 1.5, 0.75) / 1.5;
+        return Math.max(1000 / 60, 3 + (1000 / fps - 3) * ratio ** 2);
+      };
+      let now = 0;
+      let frame = 0;
+      while (now < seconds(40)) {
+        const elapsed = gap();
+        now += elapsed;
+        ladder.tick(now, { script: 6, graphics: every && frame % every === 0 ? elapsed - 1 : null });
+        frame++;
+      }
+      assert.ok(1000 / gap() >= Math.max(24, fps * 1.5), `timer interval ${every}, reached ${1000 / gap()} fps`);
+      assert.equal(ladder.level.script, 0);
+    }
+  });
+
+test('sparse readings showing spare graphics time still protect the picture from unrelated load', () => {
+  const ladder = pictureLadder();
+  for (let frame = 0; frame < 300; frame++) {
+    ladder.tick(frame * 100, { script: 6, graphics: frame % 6 === 0 ? 5 : null });
+    assert.equal(ladder.level.graphics, 0);
+    assert.equal(ladder.level.script, 0);
+  }
+});
