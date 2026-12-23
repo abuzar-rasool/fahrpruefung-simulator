@@ -24,7 +24,7 @@ export const ROAD_LAYERS = {
 };
 const TEXTURE_SCALE = 0.22;
 const UP = [0, 127, 0, 0];
-const tileOf = (v) => Math.floor(v / STREAM_TILE);
+export const tileOf = (v) => Math.floor(v / STREAM_TILE);
 
 export function facingUp({ pos, idx }) {
   for (let i = 0; i < idx.length; i += 3) {
@@ -127,7 +127,7 @@ export function sampleGeometry(name) {
   return layer.geometry();
 }
 
-function tileIndex(parts) {
+export function tileIndex(parts) {
   const index = new Map();
   for (const part of parts) {
     const [x0, z0, x1, z1] = part.box;
