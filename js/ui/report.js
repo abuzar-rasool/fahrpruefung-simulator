@@ -27,7 +27,7 @@ import { faultTitle } from './faulttitles.js';
 import { LESSON_RUN, lessonClear } from './lesson-run.js';
 import { judgePlace } from '../sim/topic-run.js';
 import { roundResult } from '../core/topic-round.js';
-import { modeOf } from './modes.js';
+import { driveName } from './modes.js';
 import { obOpen } from './onboard.js';
 import { slowCause } from './slow-cause.js';
 import { pictureReport } from '../render/view.js';
@@ -54,7 +54,7 @@ const LABELS = {
   retry: ['Nochmal üben', 'Practise again'],
   choose: ['Andere Übung wählen', 'Choose another exercise'],
   same: ['Gleiche Strecke nochmal', 'Same route again'],
-  continue: ['Weiter üben', 'Keep practising'],
+  continue: ['Nochmal fahren', 'Drive again'],
   result: ['Zurück zur Auswertung', 'Back to the result'],
 };
 
@@ -393,7 +393,7 @@ export function showReport({ endedEarly = false, lessonCompleted = false } = {})
     ranked,
     result,
     next,
-    name: lesson ? [lesson.de, lesson.en] : modeOf(SIM.mode).name,
+    name: driveName({ ...SIM, lesson }),
     place: placed ? lesson.place.name : routeMeta().place,
     finished,
   };

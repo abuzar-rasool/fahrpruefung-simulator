@@ -402,13 +402,15 @@ in `app/progress.js`) it shows the error and a "Reload" button. The picture is `
 view. Only the picture of the chosen place is downloaded.
 
 `js/ui/screens.js` fades the loading screen out by itself (`bootDone`) and owns the pause, Settings and Help screens,
-keyboard navigation and the language switch (`setLang`, `applyLangText`). `js/ui/home.js` chooses the one next step on
-the home screen, `js/ui/free-picker.js` is the practice list and `js/ui/town-picker.js` the city list. All menus use one
-layout, `.stage` in `css/stage.css`; `js/ui/dialog.js` moves the focus into the top screen, keeps it there and gives it
-back. The menu sounds are in `js/audio/uisfx.js`.
+keyboard navigation and the language switch (`setLang`, `applyLangText`). `js/ui/home.js` fills the home screen: free
+roam and the mock test as two equal choices (`.choice`), practice below. `js/ui/free-picker.js` is the practice list with
+the map for free roam and `js/ui/town-picker.js` the city list. All menus use one layout, `.stage` in `css/stage.css`;
+`js/ui/dialog.js` moves the focus into the top screen, keeps it there and gives it back. The home and pause screens show
+the focus ring only after the first key or gamepad press (`keyFocus` on `<html>`), so a page that just opened marks no
+choice. The menu sounds are in `js/audio/uisfx.js`.
 
 A first visit asks for consent (`#consent`, by `app/analytics.js`) and then opens the home screen. Its main button
-starts the first drive at once.
+starts the first drive at once; free roam and the mock test stand below it.
 
 **The camera is optional.** `js/ui/onboard.js` sets it up. The setup opens from the result of the first drive, from Help
 and from Settings, and has the pages `why`, `load`, `err`, `prev` (face check) and `try` (four looks in the cockpit).

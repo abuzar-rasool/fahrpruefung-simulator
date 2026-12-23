@@ -1,10 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { MODES, OPENING_LINES, PRACTICE_MODES, modeOf, practiceModeOf } from '../../js/ui/modes.js';
+import {
+  MODES,
+  OPENING_LINES,
+  PRACTICE_MODES,
+  ROAM_NAME,
+  driveName,
+  modeOf,
+  practiceModeOf,
+} from '../../js/ui/modes.js';
 
 test('an unknown mode is named and opened as the test', () => {
   assert.equal(modeOf('nonsense'), MODES.exam);
+});
+
+test('a drive is called what the player picked: the lesson, free roam or the mode', () => {
+  const lesson = { de: 'Zone 30', en: '30 zone' };
+  const roam = { roam: true };
+  assert.deepEqual(driveName({ mode: 'free', lesson, freeSpot: roam }), ['Zone 30', '30 zone']);
+  assert.equal(driveName({ mode: 'free', lesson: null, freeSpot: roam }), ROAM_NAME);
+  assert.equal(driveName({ mode: 'free', lesson: null, freeSpot: { id: 'zebra' } }), MODES.free.name);
+  assert.equal(driveName({ mode: 'exam', lesson: null, freeSpot: roam }), MODES.exam.name, 'an earlier start is over');
 });
 
 test('the voice download fetches the opening sentences of exam, learning and practice modes', () => {
