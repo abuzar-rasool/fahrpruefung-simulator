@@ -656,6 +656,32 @@ body:has(> :is(#menu, #pause, #settings, #help, #town, #freeSpot, #report, #ob):
 .mapFoot .btn {
   flex: none;
 }
+.roamOnly .split {
+  grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) auto;
+  gap: 24px 48px;
+}
+.roamOnly .splitView {
+  display: contents;
+}
+.roamOnly .mapBox {
+  grid-row: 2;
+  grid-column: 1 / -1;
+}
+.roamOnly .mapFoot {
+  grid-row: 3;
+  margin: 0;
+}
+.roamOnly .mapFoot p {
+  flex: none;
+}
+.roamOnly .splitList {
+  grid-row: 3;
+  grid-column: 2;
+}
+.roamOnly .splitList > .btn.go {
+  min-width: 280px;
+  margin: 0;
+}
 
 .doc {
   min-height: 0;
@@ -979,6 +1005,20 @@ html.touch .noTouch {
     flex: none;
     height: 320px;
   }
+  .roamOnly .split {
+    grid-template: none / minmax(0, 1fr);
+  }
+  .roamOnly .mapBox {
+    grid-row: 2;
+    height: max(320px, 56vh);
+  }
+  .roamOnly .mapFoot p {
+    flex: 1;
+  }
+  .roamOnly .splitList {
+    grid-row: 4;
+    grid-column: 1;
+  }
   .doc {
     margin: 0;
     padding: 0;
@@ -1080,6 +1120,23 @@ html.touch .noTouch {
     margin-top: 8px;
     font-size: var(--fs-sm);
     line-height: 1.35;
+  }
+  #freeSpot.roamOnly .split {
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) auto;
+    gap: 8px 24px;
+  }
+  .roamOnly .mapBox {
+    grid-row: 1;
+  }
+  .roamOnly .mapFoot,
+  .roamOnly .splitList {
+    grid-row: 2;
+  }
+  .roamOnly .splitList {
+    grid-column: 2;
+  }
+  #freeSpot.roamOnly :is(.mapFoot, .splitList > .btn.go) {
+    margin: 0;
   }
 }
 #boot {

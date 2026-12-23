@@ -258,7 +258,7 @@ function fillList(progress) {
 }
 
 function addJunctions() {
-  if ($('freeSpot').hidden) return;
+  if ($('freeSpot').hidden || $('spotList').hidden) return;
   const { chosen } = PICK;
   const inList = $('spotList').contains(document.activeElement);
   fillList(loadProgress());
@@ -275,7 +275,11 @@ export function openFreePicker({ fromPause = false, practise = false } = {}) {
   PICK.fromPause = fromPause;
   PICK.roamStart = firstStart();
   const progress = loadProgress();
-  fillList(progress);
+  const roamOnly = !fromPause && !practise;
+  if (roamOnly) PICK.items = [{ ...ROAM, spot: PICK.roamStart }];
+  else fillList(progress);
+  $('spotList').hidden = roamOnly;
+  $('freeSpot').classList.toggle('roamOnly', roamOnly);
   openDialog($('freeSpot'));
   openSpotMap();
   $(fromPause ? 'pause' : 'menu').hidden = true;
@@ -285,7 +289,7 @@ export function openFreePicker({ fromPause = false, practise = false } = {}) {
   const ask = first.roam ? ASK_ROAM : ASK;
   $('spotT').innerHTML = bi(ask[0], ask[1]);
   choose(first);
-  const row = $('spotList').querySelector('[aria-checked="true"]');
+  const row = roamOnly ? $('spotGoBtn') : $('spotList').querySelector('[aria-checked="true"]');
   if (row instanceof HTMLElement) row.focus({ preventScroll: true });
   uiSfx('whoosh');
 }

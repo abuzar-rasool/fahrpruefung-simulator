@@ -405,8 +405,9 @@ view. Only the picture of the chosen place is downloaded.
 
 `js/ui/screens.js` fades the loading screen out by itself (`bootDone`) and owns the pause, Settings and Help screens,
 keyboard navigation and the language switch (`setLang`, `applyLangText`). `js/ui/home.js` fills the home screen: free
-roam and the mock test as two equal choices (`.choice`), practice below. `js/ui/free-picker.js` is the practice list with
-the map for free roam and `js/ui/town-picker.js` the city list. All menus use one layout, `.stage` in `css/stage.css`;
+roam and the mock test as two equal choices (`.choice`), practice below. `js/ui/free-picker.js` has two faces: only the
+map with its start button for free roam (`roamOnly`), and the practice list beside the map for *Practise* and the pause.
+`js/ui/town-picker.js` is the city list. All menus use one layout, `.stage` in `css/stage.css`;
 `js/ui/dialog.js` moves the focus into the top screen, keeps it there and gives it back. The home and pause screens show
 the focus ring only after the first key or gamepad press (`keyFocus` on `<html>`), so a page that just opened marks no
 choice. The menu sounds are in `js/audio/uisfx.js`.
