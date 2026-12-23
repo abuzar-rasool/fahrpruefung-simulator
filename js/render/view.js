@@ -166,6 +166,7 @@ async function createRenderer() {
 export async function init3D() {
   renderer = await createRenderer();
   if (native) pipelines = patientPipelines(renderer.backend);
+  graphicsSetting = SIM.opt.gfx;
   lowEnd = pickTier(gpuName(renderer)) === 'low';
   renderer.userData = { ...(renderer.userData || {}), lowEnd };
   if (lowEnd) {
@@ -673,7 +674,8 @@ let ladder = null;
 let clock = null;
 let scriptMs = null;
 let noted = null;
-let stored = false;
+let stored = null;
+let graphicsSetting;
 let heldBack = 0;
 const standing = stillPicture();
 const sharpest = () => Math.min(window.devicePixelRatio || 1, lowEnd ? 1 : 1.5);
@@ -684,24 +686,30 @@ const deviceKey = () =>
     lowEnd ? 'low' : 'standard',
     `${window.innerWidth}x${window.innerHeight}@${window.devicePixelRatio || 1}`,
   ].join('|');
-const ladderSteps = () => ({ graphics: 6, script: lowEnd ? 2 : 3 });
+const ladderSteps = () => ({ graphics: 6, script: lowEnd ? 2 : 3, gfx: graphicsSetting });
 function openLadder() {
   let saved = null;
   try {
-    saved = rememberedLevel(localStorage.getItem(QUALITY_KEY), deviceKey(), Date.now(), ladderSteps());
+    stored = localStorage.getItem(QUALITY_KEY);
+    saved = rememberedLevel(stored, deviceKey(), Date.now(), ladderSteps());
   } catch (e) {}
   noted = saved;
-  stored = !!saved;
-  ladder = pictureLadder({ ...ladderSteps(), start: saved ?? level, remembered: !!saved });
+  if (!saved) stored = null;
+  ladder = pictureLadder({ ...ladderSteps(), start: saved ?? FULL, remembered: !!saved });
 }
 function remember(settled) {
   if (!settled || settled === noted) return;
   noted = settled;
   const lowered = settled.graphics > 0 || settled.script > 0 || settled.hold;
   try {
-    if (lowered) localStorage.setItem(QUALITY_KEY, levelToRemember(settled, deviceKey(), Date.now()));
-    else if (stored) localStorage.removeItem(QUALITY_KEY);
-    stored = lowered;
+    if (lowered) {
+      const text = levelToRemember(settled, deviceKey(), Date.now(), graphicsSetting, stored);
+      if (text !== stored) localStorage.setItem(QUALITY_KEY, text);
+      stored = text;
+    } else if (stored) {
+      localStorage.removeItem(QUALITY_KEY);
+      stored = null;
+    }
   } catch (e) {}
 }
 function applyLevel() {
