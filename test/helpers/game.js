@@ -1,12 +1,33 @@
-import { setRng, mulberry32 } from '../../js/core/util.js';
+import { RNG, setRng, mulberry32 } from '../../js/core/util.js';
 import { MAP, START, buildMap } from '../../js/core/map.js';
 import { TR, trafficInit } from '../../js/sim/traffic.js';
 import { EX, exInit } from '../../js/sim/examiner.js';
 import { P, playerReset } from '../../js/sim/player.js';
 
+export function seedRng(seed, drawn = 0) {
+  const next = mulberry32(seed * 7919);
+  for (let i = 0; i < drawn; i++) next();
+  const counted = () => {
+    counted.drawn++;
+    return next();
+  };
+  counted.drawn = drawn;
+  setRng(counted);
+}
+
+let kept = null;
+export function loadOnce(key, seed, load) {
+  if (kept?.key === key && MAP.built && MAP.edgeList === kept.streets) seedRng(seed, kept.drawn);
+  else {
+    load();
+    kept = { key, streets: MAP.edgeList, drawn: RNG.drawn };
+  }
+  return MAP;
+}
+
 export function town(seed) {
   MAP.seed = seed;
-  setRng(mulberry32(seed * 7919));
+  seedRng(seed);
   buildMap();
   return MAP;
 }

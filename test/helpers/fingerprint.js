@@ -10,7 +10,7 @@ import { AP } from '../../js/sim/autopilot.js';
 import { JAM } from '../../js/sim/jam.js';
 import { P } from '../../js/sim/player.js';
 import { driveStep, startSimDrive } from '../../js/sim/drive.js';
-import { town } from './game.js';
+import { loadOnce, town } from './game.js';
 
 export const FINGERPRINT_DIR = path.join(import.meta.dirname, '..', 'fingerprints');
 export const CITY_DRIVES_FILE = path.join(FINGERPRINT_DIR, 'city-drives.json');
@@ -41,6 +41,9 @@ export function useCity(seed, route = 'city') {
   MAP.built = false;
   return town(seed);
 }
+export const sameCity = (seed, route = 'city') =>
+  loadOnce(`offenbach ${seed} ${route}`, seed, () => useCity(seed, route));
+
 const round = (v) => Math.round(v * 1e6) / 1e6;
 
 export const hash = (text) => crypto.createHash('sha256').update(text).digest('hex').slice(0, 20);

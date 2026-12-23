@@ -5,12 +5,12 @@ import { readFacts } from '../../js/core/facts.js';
 import { useFitTable } from '../../js/core/kerbs.js';
 import { levelAt } from '../../js/core/levels.js';
 import { SIM } from '../../js/core/state.js';
-import { mulberry32, setRng } from '../../js/core/util.js';
 import { EX, exInit, exStep } from '../../js/sim/examiner.js';
 import { JAM } from '../../js/sim/jam.js';
 import { P, playerReset } from '../../js/sim/player.js';
 import { TR, updatePlayerNav } from '../../js/sim/traffic.js';
-import { useCity } from './fingerprint.js';
+import { sameCity } from './fingerprint.js';
+import { loadOnce, seedRng } from './game.js';
 
 export const DT = 1 / 60;
 export const DISTRICTS = ['frankfurt', 'frankfurt-kalbach', 'frankfurt-rebstock'];
@@ -19,16 +19,17 @@ const TOWNS = path.join(import.meta.dirname, '..', '..', 'public', 'towns');
 export function useTown(id, seed = 1) {
   SIM.opt.townStyle = 'auto';
   JAM.drives = 0;
-  if (id === 'offenbach') {
-    useCity(seed);
-    return;
-  }
+  if (id === 'offenbach') sameCity(seed);
+  else loadOnce(`${id} ${seed}`, seed, () => loadDistrict(id, seed));
+}
+
+function loadDistrict(id, seed) {
   const read = (name) => JSON.parse(fs.readFileSync(path.join(TOWNS, id, 'v1', name), 'utf8'));
   const graph = read('graph.json');
   setCityGraph(graph, readFacts(read('facts.json'), graph));
   useFitTable(read('fits.json'));
   Object.assign(MAP, { town: id, city: true, cityOnly: true, built: false, seed });
-  setRng(mulberry32(seed * 7919));
+  seedRng(seed);
   buildPieceMap(seed);
 }
 

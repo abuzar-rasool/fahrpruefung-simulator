@@ -16,16 +16,16 @@ import {
   throughput,
 } from '../../js/sim/local-traffic.js';
 import { stopPlate } from '../../js/render/streetprops.js';
-import { useCity } from '../helpers/fingerprint.js';
+import { sameCity } from '../helpers/fingerprint.js';
 
 const DT = 1 / 60;
 const realPoints = (kind) => CITY.graphs.offenbach.streetPoints.filter((p) => p[0] === kind);
 const nearest = (points, x, z) => Math.min(...points.map((p) => hyp(p[1] - x, p[2] - z)));
 const total = (counts) => Object.values(counts).reduce((sum, n) => sum + n, 0);
 
-for (const seed of [1, 2, 7])
+for (const seed of [7, 2, 1])
   test(`every zebra and every bus stop of Offenbach stands where a real one is, seed ${seed}`, () => {
-    useCity(seed);
+    sameCity(seed);
     const crossings = realPoints('crossing');
     const poles = realPoints('bus');
     const zebras = MAP.edgeList.filter((e) => e.zebra != null);
@@ -50,7 +50,7 @@ for (const seed of [1, 2, 7])
   });
 
 test('a stop carries its real name and its lines, and the sign shows them', () => {
-  useCity(1);
+  sameCity(1);
   const stops = MAP.edgeList.filter((e) => e.bus);
   const named = stops.filter((e) => e.bus.name && e.bus.lines.length);
   assert.ok(named.length > stops.length * 0.8, `${named.length} of ${stops.length} stops have a name and lines`);
@@ -59,7 +59,7 @@ test('a stop carries its real name and its lines, and the sign shows them', () =
 });
 
 test('a counted street carries the traffic that was counted, any other street the traffic of its class', () => {
-  useCity(1);
+  sameCity(1);
   const counted = MAP.edgeList.filter((e) => e.perDay && CARS_PER_KM[e.kind]);
   assert.ok(counted.length > 60, 'counted streets: ' + counted.length);
   const busiest = counted.reduce((a, e) => (e.perDay > a.perDay ? e : a));
@@ -73,14 +73,14 @@ test('a counted street carries the traffic that was counted, any other street th
 });
 
 test('fewer cars head for a light that lets one car through per green, so its queue can clear', () => {
-  useCity(1);
+  sameCity(1);
   const slow = MAP.edgeList.flatMap((e) => [0, 1].filter((idx) => e.lane[idx] && throughput(e, idx) < 1).map(() => e));
   assert.ok(slow.length > 0 && slow.length < 10, 'such lights: ' + slow.length);
   assert.ok(!slow.some((e) => e.street === 'Eberhard-von-Rochow-Straße'), 'its two lights are green together');
 });
 
 test('many people cycle where the real bicycle roads are, but never more than the street can take', () => {
-  useCity(1);
+  sameCity(1);
   const road = MAP.edgeList.filter((e) => e.fstr && e.lane[0]).reduce((a, e) => (e.len > a.len ? e : a));
   const at = road.lane[0].at(road.lane[0].len / 2);
   playerReset(at.x, at.z, Math.atan2(at.dz, at.dx), 0);
@@ -94,7 +94,7 @@ test('many people cycle where the real bicycle roads are, but never more than th
 });
 
 test('a rider among the cars never picks a way that starts in the left lane, where it would block the queue', () => {
-  useCity(1);
+  sameCity(1);
   let seen = 0;
   for (const e of MAP.edgeList)
     for (const idx of [0, 1]) {
@@ -115,7 +115,7 @@ test('a rider among the cars never picks a way that starts in the left lane, whe
 });
 
 test('the bus serves the stop ahead, on the right side of either driving direction, and leaves only with room to do so', () => {
-  useCity(1);
+  sameCity(1);
   for (const side of [1, -1]) {
     const e = MAP.edgeList.find((q) => q.bus?.side === side);
     const lane = e.lane[side > 0 ? 0 : 1];
@@ -146,7 +146,7 @@ test('the bus serves the stop ahead, on the right side of either driving directi
 
 const behind = (q, at) => (q.x - at.x) * at.dx + (q.z - at.z) * at.dz < -100;
 test('no bus stands in a driving lane at its stop, and it leaves into the lane next to the kerb', () => {
-  useCity(1);
+  sameCity(1);
   const side = (bus, lo) => {
     const p = bus.e.lane[bus.idx].at(bus.s0);
     return Math.abs(bus.e.poly.project(p.x - p.dz * lo, p.z + p.dx * lo).d);
@@ -163,7 +163,7 @@ test('no bus stands in a driving lane at its stop, and it leaves into the lane n
   }
 });
 test('a bus that still belongs to a street out of reach makes way for the next one without an error', () => {
-  useCity(1);
+  sameCity(1);
   const near = MAP.edgeList.find((e) => e.bus);
   const at = near.poly.at(near.bus.s);
   playerReset(at.x - at.dx * 60, at.z - at.dz * 60, Math.atan2(at.dz, at.dx), 0);
