@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAP, sigState, yieldsTo } from '../../js/core/map.js';
 import { liesOnOtherRoad } from '../../js/core/shared-lanes.js';
-import { hyp } from '../../js/core/util.js';
+import { clamp, hyp } from '../../js/core/util.js';
 import { P, playerReset } from '../../js/sim/player.js';
 import { SITUATIONS } from '../../js/sim/situations.js';
 import {
@@ -385,6 +385,109 @@ test('a car does not wait for a car with priority that is stuck behind it', () =
   assert.equal(mustWait(waiting, n, c, 0.5, 0), 2);
   behind.lead = waiting;
   assert.equal(mustWait(waiting, n, c, 0.5, 0), 0);
+});
+
+test('a car that turns brakes for a learner who has set off at the same moment and stops in the junction', () => {
+  emptyStreets('offenbach');
+  const mine = connection('q622>q3375');
+  const his = connection('q626>q625');
+  const lane = mine.in.lane[mine.inIdx];
+  for (const back of [0, 0.5, 1, 1.5, 2]) {
+    Object.assign(TR, { veh: [], time: 0 });
+    const v = car(his.in, his.inIdx, 1, his);
+    Object.assign(v, { conn: his, jn: his.node, poly: his.poly, s: 0, v: 3.7, next: null });
+    setPose(v);
+    let s = lane.len - 4;
+    const drive = (speed) => {
+      const q = s < lane.len ? lane.at(s) : mine.poly.at(s - lane.len);
+      Object.assign(P, { x: q.x, z: q.z, h: Math.atan2(q.dz, q.dx), v: speed });
+      updatePlayerNav(P);
+    };
+    playerReset(0, 0, 0, 0);
+    drive(2);
+    TR.player = P;
+    s = lane.len - back;
+    step(5, (t) => {
+      const speed = t < 1.2 ? Math.min(3.2, 2.3 + 2 * t) : Math.max(0, 3.2 - 5 * (t - 1.2));
+      s += speed * DT;
+      drive(speed);
+      assert.ok(overlap(P, v) <= 0, `${back} m before the line: hit at ${v.v.toFixed(1)} m/s after ${t.toFixed(1)} s`);
+    });
+  }
+});
+
+test('a car behind leaves room to reverse while the learner parks or reverses round a corner', () => {
+  const gapBehind = (backsUp) => {
+    emptyStreets('offenbach');
+    const e = MAP.edges.q1372;
+    const lane = e.lane[1];
+    learnerAt(e, e.trimA + lane.len / 2, 1);
+    TR.learnerBacksUp = backsUp;
+    const v = car(e, 1, lane.len - lane.project(P.x, P.z).s + 45);
+    v.v = 8;
+    step(25);
+    assert.ok(v.v < 0.1 && v.lead === P, 'waits behind the learner');
+    return hyp(P.x - v.x, P.z - v.z) - (P.len + v.len) / 2;
+  };
+  const usual = gapBehind(false);
+  const room = gapBehind(true);
+  assert.ok(usual < 5, `${usual.toFixed(1)} m behind a learner who just stands`);
+  assert.ok(room > usual + 5, `only ${room.toFixed(1)} m behind a learner who backs up`);
+});
+
+test('an oncoming car stops before the front of a learner who swings out while backing into a gap', () => {
+  const hitAt = (away) => {
+    emptyStreets('offenbach');
+    const e = MAP.edges.q1384;
+    playerReset(-627.9, 161.2, -1.05, 0);
+    P.e = null;
+    updatePlayerNav(P);
+    TR.player = P;
+    TR.learnerBacksUp = true;
+    const his = e.lane[1 - P.dir];
+    const v = car(e, 1 - P.dir, his.len - his.project(P.x, P.z).s + away);
+    v.v = 7.6;
+    let hit = 0;
+    for (let t = 0; t < 6; t += DT) {
+      const speed = -0.9 * clamp((t - 0.2) / 1.5, 0, 1);
+      const yaw = t < 4 ? (speed / 2.63) * Math.tan(0.61) : 0;
+      const h = P.h + yaw * DT;
+      const rear = 1.3;
+      Object.assign(P, {
+        x: P.x + (Math.cos(h) - Math.cos(P.h)) * rear + Math.cos(h) * speed * DT,
+        z: P.z + (Math.sin(h) - Math.sin(P.h)) * rear + Math.sin(h) * speed * DT,
+      });
+      Object.assign(P, { h, sv: speed, v: -speed, yawRate: yaw, gear: 'R' });
+      updatePlayerNav(P);
+      trafficStep(DT);
+      if (overlap(P, v) > 0) hit = Math.max(hit, v.v);
+    }
+    return hit;
+  };
+  for (const away of [12, 16, 20]) assert.equal(hitAt(away), 0, `${away} m away`);
+});
+
+test('a learner who reversed out of a junction is seen again as soon as the car drives back into it', () => {
+  emptyStreets('offenbach');
+  const back = connection('q1677>q1680');
+  const lane = back.in.lane[back.inIdx];
+  const line = lane.at(lane.len);
+  playerReset(line.x, line.z, Math.atan2(line.dz, line.dx), 0);
+  TR.player = P;
+  const drive = (along, speed) => {
+    const q = along <= lane.len ? lane.at(along) : back.poly.at(along - lane.len);
+    Object.assign(P, { x: q.x, z: q.z, h: Math.atan2(q.dz, q.dx), sv: speed, v: Math.abs(speed) });
+    updatePlayerNav(P);
+  };
+  for (let along = lane.len + 4; along > lane.len - 8; along -= 0.05) drive(along, -0.8);
+  assert.equal(P.jx, null);
+  P.ind = -1;
+  for (let along = lane.len - 8; along < lane.len + 5; along += 0.05) {
+    drive(along, 2);
+    const at = (P.jx && P.jx.node) || P.apNode;
+    assert.equal(at?.id, 'Q1063', `${(along - lane.len).toFixed(2)} m past the line`);
+  }
+  assert.equal(P.conn, back);
 });
 
 test('four cars that block each other in a ring do not stand in front of the learner for minutes', () => {

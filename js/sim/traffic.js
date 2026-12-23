@@ -321,6 +321,20 @@ function learnerSoon(P, seconds) {
   const turned = Math.atan2(then.dz, then.dx) - Math.atan2(now.dz, now.dx);
   return { x: P.x + then.x - now.x, z: P.z + then.z - now.z, h: P.h + turned };
 }
+const BACKING_NEXT = { seconds: [1.5, 3], rearAxle: 1.3 };
+function learnerBackedBy(P, seconds) {
+  const turned = P.yawRate * seconds;
+  const way = P.sv * seconds;
+  const { rearAxle } = BACKING_NEXT;
+  const h = P.h + turned;
+  return {
+    x: P.x - Math.cos(P.h) * rearAxle + Math.cos(P.h + turned / 2) * way + Math.cos(h) * rearAxle,
+    z: P.z - Math.sin(P.h) * rearAxle + Math.sin(P.h + turned / 2) * way + Math.sin(h) * rearAxle,
+    h,
+  };
+}
+const ROOM_TO_BACK_UP = 6;
+const keptClear = (P, k) => (TR.learnerBacksUp && Math.cos(P.h - LS.h[k]) > 0.7 ? ROOM_TO_BACK_UP : 0);
 function playerLead(v, P, n) {
   const room = v.wid / 2 + 0.25;
   const reach = Math.min(90, LS.reach + P.len / 2 + room);
@@ -328,6 +342,8 @@ function playerLead(v, P, n) {
   learnerInPath(P, P, n, room);
   if (learnerTurnsInto(P, v))
     for (const seconds of LEARNER_NEXT.seconds) learnerInPath(P, learnerSoon(P, seconds), n, room);
+  if (TR.learnerBacksUp && P.sv < -0.05)
+    for (const seconds of BACKING_NEXT.seconds) learnerInPath(P, learnerBackedBy(P, seconds), n, room);
 }
 function learnerInPath(P, pose, n, room) {
   const cx = Math.cos(pose.h);
@@ -340,7 +356,7 @@ function learnerInPath(P, pose, n, room) {
     const beyondSide = Math.max(0, Math.abs(z * cx - x * cz) - P.wid / 2);
     if (beyondEnd * beyondEnd + beyondSide * beyondSide >= room * room) continue;
     if (![k - 1, k, k + 1].some((q) => LS.l[clamp(q, 0, n - 1)] === (P.lv || 0))) continue;
-    const g = Math.max(0, LS.d[k] - P.wid / 2 - 0.3);
+    const g = Math.max(0, LS.d[k] - P.wid / 2 - 0.3 - keptClear(P, k));
     if (g < LEAD.gap) {
       LEAD.gap = g;
       LEAD.lv = P.v * Math.max(0, Math.cos(pose.h - LS.h[k]));
@@ -378,13 +394,15 @@ function leadCheck(v, W, n) {
     }
   }
 }
-const SWING = { ahead: [0.6, 1.4, 2.2], seconds: [0, 0.5, 1, 1.5], room: 0.2, near: 18 };
+const SWING = { ahead: [0.6, 1.4, 2.2], seconds: [0, 0.5, 1, 1.5], close: [0, 0.4, 0.8], room: 0.2, near: 18 };
 const comesOutOf = (P, c) =>
   (P.e === c.out && !P.jx && P.dir !== c.outIdx) || (P.conn?.out === c.out && P.conn.outIdx !== c.outIdx);
 function swingsAtLearner(v, P) {
   if (!MAP.info.city || v.isGhost || !v.conn || (v.lv || 0) !== (P.lv || 0)) return false;
-  if (hyp(P.x - v.x, P.z - v.z) > SWING.near || !comesOutOf(P, v.conn)) return false;
-  const path = SWING.seconds.map((t) => ({
+  if (hyp(P.x - v.x, P.z - v.z) > SWING.near) return false;
+  const seconds = comesOutOf(P, v.conn) ? SWING.seconds : P.jx ? SWING.close : null;
+  if (!seconds) return false;
+  const path = seconds.map((t) => ({
     h: P.h,
     len: P.len,
     wid: P.wid,
@@ -1658,6 +1676,7 @@ export function trafficInit(player) {
     TR.veh.push(v);
   }
   TR.siren = null;
+  TR.learnerBacksUp = false;
   TR.parked = [];
   TR.train = { x: -9999, z: 0, on: false, len: 70 };
   for (const e of MAP.edgeList) {
@@ -2466,6 +2485,7 @@ function backAtExit(P, n, loc) {
   const L = P.leftJx;
   if (!MAP.info.city || !L || L.node !== n || L.edge !== loc.e || P.jx) return false;
   const e = loc.e;
+  if (P.sv > 0.2 && Math.cos(P.h) * (n.x - P.x) + Math.sin(P.h) * (n.z - P.z) > 0) return false;
   const depth = n === e.na ? e.trimA - loc.s : loc.s - (e.len - e.trimB);
   return depth < REENTER;
 }

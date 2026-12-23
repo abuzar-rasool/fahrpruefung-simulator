@@ -3103,6 +3103,7 @@ function taskStep(dt) {
     EX.task = { type: 'gb', st: 0, t: EX.t };
   }
   const T = EX.task;
+  TR.learnerBacksUp = T?.type === 'park' || !!T?.corner;
   if (EX.inBay !== EX.wasBay && !EX.inBay && !EX.started) {
     EX.started = true;
     EX.pullOutT = EX.t;
