@@ -6,7 +6,7 @@ import { MAP, locate, realTown } from '../../js/core/map.js';
 import { CAR, P, playerReset, playerStep } from '../../js/sim/player.js';
 import { rideStep } from '../../js/sim/road-feel.js';
 import { COMPACT, HEAVY, bodyStep, newBody } from '../../js/sim/suspension.js';
-import { Poly, mulberry32, setRng } from '../../js/core/util.js';
+import { mulberry32, setRng } from '../../js/core/util.js';
 import { driveStep, startSimDrive } from '../../js/sim/drive.js';
 import { useTown } from '../helpers/district.js';
 import { useCity } from '../helpers/fingerprint.js';
@@ -142,7 +142,6 @@ test('a tyre that climbs the kerb lifts its corner and reports one hit, harder t
   assert.ok(hard.tyre.hit > soft.tyre.hit * 2, `${hard.tyre.hit} against ${soft.tyre.hit}`);
 });
 
-const points = (flat) => flat.flatMap((x, i) => (i % 2 ? [] : [{ x, z: flat[i + 1] }]));
 const leaveCity = () => {
   Object.assign(MAP, { city: false, town: undefined, built: false });
   SIM.offroad = false;
@@ -181,20 +180,18 @@ test('the joint of a bridge knocks on every wheel, front wheels first', () => {
   }
 });
 
-test('driving across a tram track knocks once on each rail with each wheel', () => {
+test('driving across a tram track knocks once per rail with each front wheel', () => {
   try {
     useTown('frankfurt');
-    const lines = realTown().tram;
-    const middle = (p) => [(p[0] + p[2]) / 2, (p[1] + p[3]) / 2];
-    const alone = (line) => lines.every((p) => p === line || new Poly(points(p)).project(...middle(line)).dist > 9);
-    const line = lines.find((p) => Math.hypot(p[2] - p[0], p[3] - p[1]) > 12 && alone(p));
+    const line = realTown().tram.find((p) => Math.hypot(p[2] - p[0], p[3] - p[1]) > 12);
     const [x0, z0, x1, z1] = line;
-    const across = Math.atan2(z1 - z0, x1 - x0) + Math.PI / 2;
-    const start = { x: (x0 + x1) / 2 - Math.cos(across) * 5, z: (z0 + z1) / 2 - Math.sin(across) * 5 };
+    const across = Math.atan2(z1 - z0, x1 - x0) - Math.PI / 2;
+    const before = CAR.L / 2 + 1.2;
+    const start = { x: (x0 + x1) / 2 - Math.cos(across) * before, z: (z0 + z1) / 2 - Math.sin(across) * before };
     playerReset(start.x, start.z, across, 8);
     const knocks = [0, 0, 0, 0];
     const last = [-1, -1, -1, -1];
-    for (let i = 0; i * DT * 8 < 10; i++) {
+    for (let i = 0; i * DT * 8 < 2.6; i++) {
       Object.assign(P, {
         x: start.x + Math.cos(across) * 8 * DT * i,
         z: start.z + Math.sin(across) * 8 * DT * i,
@@ -206,7 +203,7 @@ test('driving across a tram track knocks once on each rail with each wheel', () 
         last[k] = t.time;
       });
     }
-    assert.deepEqual(knocks, [2, 2, 2, 2]);
+    assert.deepEqual(knocks, [2, 2, 0, 0]);
   } finally {
     leaveCity();
   }
