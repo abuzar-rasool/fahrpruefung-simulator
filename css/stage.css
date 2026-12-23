@@ -90,6 +90,9 @@ html[data-lang='en'] .stage .de:not(:only-child) {
 .lede + .lede {
   margin-top: 4px;
 }
+.lede a {
+  color: var(--brand);
+}
 
 :where(button, .btn, select, input, summary, a, [tabindex]):focus-visible {
   outline: 2px solid var(--brand);

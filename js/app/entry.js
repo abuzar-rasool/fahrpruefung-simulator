@@ -2,6 +2,7 @@ import { LOAD_WEIGHTS, loadFail, loadMeasure, loadProgress } from './progress.js
 
 const MAIN_CHUNK = '__MAIN_CHUNK__';
 const LABEL = { de: 'Das Spiel wird heruntergeladen', en: 'Downloading the game' };
+let failure = 'download';
 const SHARE = LOAD_WEIGHTS.download / Object.values(LOAD_WEIGHTS).reduce((total, weight) => total + weight, 0);
 
 function tell(done, total) {
@@ -24,7 +25,7 @@ async function download(files) {
   const state = { done: 0, lastByte: performance.now(), finished: false };
   const stream = async (file) => {
     const response = await fetch(new URL(file.url, import.meta.url));
-    if (!response.ok || !response.body) return;
+    if (!response.ok || !response.body) throw new Error(response.status + ' ' + file.url);
     const reader = response.body.getReader();
     for (;;) {
       const part = await reader.read();
@@ -35,7 +36,9 @@ async function download(files) {
     }
   };
   tell(0, total);
-  const all = Promise.all(files.map((file) => stream(file).catch(() => {})));
+  const all = Promise.allSettled(files.map(stream)).then((results) => {
+    if (results.every((result) => result.status === 'fulfilled')) failure = 'game';
+  });
   await Promise.race([all, stalled(state)]);
   state.finished = true;
   return total;
@@ -56,5 +59,5 @@ async function start() {
 if (!document.documentElement.classList.contains('boot-away'))
   start().catch((error) => {
     console.error('Loading failed', error);
-    loadFail('download');
+    loadFail(failure);
   });
