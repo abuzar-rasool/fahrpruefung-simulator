@@ -83,6 +83,19 @@ function detours() {
     .map((c) => `${c.id} ${Math.round(c.poly.len)} m`);
 }
 
+function swingsLeftBeforeRight() {
+  const SWING = 2;
+  return MAP.nodeList.flatMap(carConns).filter((c) => {
+    if (c.turn !== 'right') return false;
+    const lane = c.appr || c.lead || c.in.lane[c.inIdx];
+    const from = lane.at(lane.len);
+    const to = c.out.lane[c.outIdx].at(0);
+    const toTheRight = (p) => (p.z - from.z) * from.dx - (p.x - from.x) * from.dz;
+    const furthestLeft = Math.min(...c.poly.p.map(toTheRight));
+    return furthestLeft < Math.min(0, toTheRight(to)) - SWING;
+  });
+}
+
 const REAL_HAIRPINS = { offenbach: ['q3084'] };
 
 for (const id of REAL_TOWNS)
@@ -99,6 +112,12 @@ for (const id of REAL_TOWNS)
     });
     await t.test('a way over a junction is about as long as the junction', () => {
       assert.deepEqual(detours(), []);
+    });
+    await t.test('no car swings out to the left before it turns right', () => {
+      assert.deepEqual(
+        swingsLeftBeforeRight().map((c) => c.id),
+        [],
+      );
     });
   });
 

@@ -820,12 +820,17 @@ export function laneEnds(net) {
       const cs = m.gap ? Math.min(12, Math.max(0, m.gap - ((nl[0] + nl[1]) * lw) / 2)) : centreStrip(m, nl);
       const mid = nl[0] !== nl[1] && !cs ? (lw * (nl[1] - nl[0])) / 2 : 0;
       const midR = m.a === id ? mid : -mid;
+      const straight = new Map();
       for (const h of list) {
-        if (h === m || !h.ow || h.name !== m.name || polyLen(h.pts) < 30) continue;
-        const hp = away(h, id);
-        const H = dist(hp[0], hp[1]) || 1;
-        if (((hp[1].x - hp[0].x) * d.x + (hp[1].z - hp[0].z) * d.z) / H > -0.5) continue;
+        if (h === m || !h.ow) continue;
+        const [from, to] = away(h, id);
+        const along = ((to.x - from.x) * d.x + (to.z - from.z) * d.z) / (dist(from, to) || 1);
         const outgoing = (h.a === id) === h.ow > 0;
+        if (along <= Math.min(-0.5, straight.get(outgoing)?.along ?? 0)) straight.set(outgoing, { h, along });
+      }
+      for (const [outgoing, { h }] of straight) {
+        if (h.name !== m.name || polyLen(h.pts) < 30) continue;
+        const hp = away(h, id);
         const k = (m.a === id) === !outgoing ? 0 : 1;
         const side = outgoing ? -1 : 1;
         const off = cs / 2 + (lw * Math.max(1, nl[k])) / 2;

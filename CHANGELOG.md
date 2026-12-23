@@ -4,6 +4,9 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### Fixed
+- **No more swinging out before a sharp right turn.** At Dag-Hammarskjöld-Platz in Offenbach cars first pulled four metres to the left, because the street they turned into was drawn with a loop. It now follows its real line, like one street in each Frankfurt area with the same mistake.
+
 ### Changed
 - **New cities with one command.** `npm run city:add -- <id>` builds a city from one record, checks it and only then replaces the published files; `npm run city:check` runs the same check for every city. [docs/CITIES.md](docs/CITIES.md) has the steps.
 
