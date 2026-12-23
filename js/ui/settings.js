@@ -1,5 +1,5 @@
 import { HELP_LEVELS, SIM } from '../core/state.js';
-import { ACTIONS, INPUT, inputLoadMap, keyUnused } from '../input/controls.js';
+import { ACTIONS, INPUT, inputLoadMap, keyUnused, keyWorks } from '../input/controls.js';
 import { HT, htStart, htStop } from '../input/headtrack.js';
 import { audio, speakStop } from '../audio/sound.js';
 import { $, $$, $1, bi, langFromBrowser, tx } from './dom.js';
@@ -10,7 +10,6 @@ import { conditionsDefaultOnce } from '../core/conditions.js';
 
 const REMAP = { clash: null, drawing: false };
 const GAIN_NORMAL = 4;
-const LOOK_ACTIONS = ['shL', 'shR', 'mirror'];
 let keyLayout = null;
 export function loadKeyLayout() {
   if (navigator.keyboard && navigator.keyboard.getLayoutMap)
@@ -97,7 +96,7 @@ function keyLegendHtml() {
     .join('');
 }
 
-const usedActions = () => ACTIONS.filter((a) => INPUT.lookKeys || !LOOK_ACTIONS.includes(a.id));
+const usedActions = () => ACTIONS.filter((a) => keyWorks(a.id));
 const keyTableHtml = () =>
   usedActions()
     .map(

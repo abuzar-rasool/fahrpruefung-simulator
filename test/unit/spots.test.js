@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { MAP, REAL_TOWNS, START, buildMap } from '../../js/core/map.js';
 import { SIM } from '../../js/core/state.js';
 import { hyp, wrapPi } from '../../js/core/util.js';
+import { TOPICS } from '../../js/data/topics.js';
+import { INPUT } from '../../js/input/controls.js';
 import { discoverSpots } from '../../js/sim/spots.js';
 import { jumpToSpot, startSimDrive } from '../../js/sim/drive.js';
 import { EX } from '../../js/sim/examiner.js';
@@ -59,6 +61,21 @@ test('spot intros name the shoulder-check keys of the current layout instead of 
     }
   }
   assert.equal(withKeys('Schulterblick ({shL})'), 'Schulterblick (Z)');
+});
+
+test('with the camera on, no exercise names a key for a look', () => {
+  buildMap();
+  const intros = discoverSpots(MAP, START).flatMap((s) => [s.introDe, s.introEn]);
+  const goals = TOPICS.flatMap(({ goals }) => Object.values(goals).flat(2));
+  const texts = [...intros, ...goals].filter((text) => /\{(shL|shR|mirror)\}/.test(text));
+  assert.ok(texts.length >= 4, texts.length + ' texts with a look');
+  INPUT.lookKeys = false;
+  try {
+    for (const text of texts) assert.doesNotMatch(withKeys(text), /[{}()]/, text);
+    assert.equal(withKeys('Links blinken ({indL}), Schulterblick ({shL}).'), 'Links blinken (Q), Schulterblick.');
+  } finally {
+    INPUT.lookKeys = true;
+  }
 });
 
 const headingOf = (q) => Math.atan2(q.dz, q.dx);

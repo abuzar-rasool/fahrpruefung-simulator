@@ -8,6 +8,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ### Improved
 - **An easier introduction.** Your first drive teaches one thing at a time on a quiet street: speed, steering, braking, the indicator and the look over your shoulder, then one left turn with all of it. The next step comes only when you have managed the one before, and nothing counts as a mistake. Afterwards you choose between free roam and the mock test. The introduction is also ready sooner, because it takes place close to the test centre.
+- **Look around with your head from the start.** If your computer has a camera, Glowlane now asks you once at the start whether you want to set it up. You then turn your head for mirrors and blind spots, as in the real test, and the picture stays on your device. You can also go on with the keys. As long as the camera is off, the home screen recommends it below your choices. Before, it was offered only once, after the introduction. With the camera on, the exercises no longer name keys for these looks.
 - **Other cars turn smoothly.** Cars, buses and bicycles near you follow a bend in one even movement instead of small jerks.
 - **Free roam: just the map.** You now see the map, your start and one button. The exercises stand under *Practise*.
 - **Faster route planning.** Planning the next mock test takes less work. The routes are as varied as before.
@@ -21,6 +22,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **U-turns go to the left.** At 21 places in Offenbach and Frankfurt where you can turn round across a median, the examiner said “right” and wanted the right indicator. It is now left, from the left lane.
 - **Another street from the pause is a clean start.** The car no longer jumps back to the old place, and the examiner no longer stays silent in the new street.
 - **Mirrors after a pause.** They no longer slow down the first pictures on slow computers, and they show the new street at once when you jump to another place.
+- **The home screen fits small laptops.** In a low window the bottom of the German home screen was cut off on a first visit.
 - **Your answer about statistics counts everywhere at once.** If you withdraw your consent, measuring stops at once, in other open tabs too, and the switch in the settings always shows your current answer. If you agree in the middle of a drive, that drive is not sent.
 
 ### Changed

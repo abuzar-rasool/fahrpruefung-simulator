@@ -30,7 +30,6 @@ import { LESSON_RUN, lessonClear } from './lesson-run.js';
 import { judgePlace } from '../sim/topic-run.js';
 import { roundResult } from '../core/topic-round.js';
 import { MODES, ROAM_NAME, driveName } from './modes.js';
-import { obOpen } from './onboard.js';
 import { slowCause } from './slow-cause.js';
 import { pictureReport } from '../render/view.js';
 import {
@@ -291,17 +290,6 @@ function setChoice(button, id) {
     '<strong>' + escHtml(tx(name[0], name[1])) + '</strong><small>' + escHtml(tx(note[0], note[1])) + '</small>';
 }
 
-function camOffer(lesson, lessonCompleted, prog) {
-  const show = Boolean(lesson?.onboarding && lessonCompleted && !SIM.opt.cam && !prog.camUpsellDismissed);
-  $('repCam').hidden = !show;
-  if (!show) return;
-  saveProgress({ ...prog, camUpsellDismissed: true });
-  $('bRepCam').onclick = () => {
-    $('report').hidden = true;
-    obOpen();
-  };
-}
-
 let lastResult = null;
 const lessonKind = ({ again, junction }) => (again ? 'again' : junction ? 'junction' : 'lesson');
 
@@ -417,7 +405,6 @@ export function showReport({ endedEarly = false, lessonCompleted = false } = {})
   };
   if (!round) lastResult = view;
   paint(view);
-  camOffer(lesson, lessonCompleted, prog);
   guardKeys();
   openDialog($('report'), $('repH'));
   $('report').scrollTop = 0;

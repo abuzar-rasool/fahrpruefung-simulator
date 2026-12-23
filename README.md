@@ -69,7 +69,7 @@
 
 **[Play in your browser](https://abuzar-rasool.github.io/fahrpruefung-simulator/)** on a computer. No installation needed. The start page lets you try four situations at once; *Drive now* opens the simulator. If you’re new, its main button starts the two-minute introduction. To skip the start page, bookmark [the simulator itself](https://abuzar-rasool.github.io/fahrpruefung-simulator/drive.html).
 
-You drive with the keyboard at once. After the first drive, Glowlane offers to set up your camera, so you practise turning your head. Your video stays on your device. You can also find the setup in Help and Settings.
+You drive with the keyboard. If your computer has a camera, your first visit asks once whether you want to set it up, so you practise turning your head as in the real test. That is recommended, but you can go on with the keys. Your video stays on your device. As long as the camera is off, the setup waits on the home screen; you also find it in Help and Settings.
 
 | Action                                    | Default controls                                  |
 | ----------------------------------------- | ------------------------------------------------- |

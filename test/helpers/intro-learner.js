@@ -13,6 +13,7 @@ const STEER = ['left', 'right'];
 const SWITCH = ['indL', 'indR'];
 const LOOK = ['shL', 'shR'];
 const GEARS = { hand: 1.6, first: 2.5, press: 3 };
+const lookByKey = (key) => (LOOK.includes(key) ? [key] : []);
 
 export const introSpot = (map = MAP) => lessonSpotFor(LESSON_BY_ID['first-drive'], map, START);
 
@@ -47,6 +48,7 @@ export function learnIntro({
   trans = 'auto',
   spot = introSpot(),
   ignores = [],
+  look = lookByKey,
   until = () => false,
   each = () => {},
 } = {}) {
@@ -75,7 +77,7 @@ export function learnIntro({
     const left = tapping === 'left' || (looking && side < -slack);
     const right = tapping === 'right' || (looking && side > slack);
     const clutch = trans === 'manual' && shiftGears(t, brake);
-    driveStep(DT, { keySteer: true, gas, brake, clutch, left, right }, () => (LOOK.includes(key) ? [key] : []));
+    driveStep(DT, { keySteer: true, gas, brake, clutch, left, right }, () => look(key));
     each(I, t);
   }
   return { I, seconds: t, log, faults: EX.faults.length };

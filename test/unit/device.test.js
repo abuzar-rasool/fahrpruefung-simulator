@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { deviceType } from '../../js/app/device.js';
+import { deviceType } from '../../js/ui/device.js';
 import { langFromBrowser } from '../../js/ui/dom.js';
 
 const PHONE = { coarse: true, width: 390, height: 844 };

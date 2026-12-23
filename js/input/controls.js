@@ -33,6 +33,8 @@ export const INPUT = {
   lookKeys: true,
   steeredByKeys: true,
 };
+const LOOK_ACTIONS = ['mirror', 'shL', 'shR'];
+export const keyWorks = (act) => INPUT.lookKeys || !LOOK_ACTIONS.includes(act);
 export function inputLoadMap(saved) {
   for (const a of ACTIONS) {
     const own =

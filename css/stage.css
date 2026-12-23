@@ -233,6 +233,17 @@ html[data-lang='en'] .stage .de:not(:only-child) {
   min-width: 280px;
   margin-bottom: 24px;
 }
+#homeIntro {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  width: 100%;
+  margin: 0 0 24px;
+}
+#homeIntro .text {
+  justify-self: start;
+  padding-inline: 20px;
+}
 .listRow {
   display: flex;
   align-items: center;
@@ -326,6 +337,56 @@ html[data-lang='en'] .stage .de:not(:only-child) {
 }
 .choices + .listRow {
   margin-top: 24px;
+}
+.tag {
+  width: max-content;
+  margin: 0 0 12px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--brand) 16%, transparent);
+  color: var(--brand);
+  font: 650 var(--fs-xs) / 1.4 var(--font);
+}
+.camRow {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  margin-top: 24px;
+  padding: 12px 16px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--brand) 8%, transparent);
+  color: var(--ink);
+  font: 400 var(--fs-sm) / 1.45 var(--font);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--t-hide) var(--ease-calm);
+}
+.camRow:hover {
+  background: color-mix(in srgb, var(--brand) 14%, transparent);
+}
+.camRow > .ic {
+  width: 28px;
+  height: 28px;
+  color: var(--brand);
+}
+.camRow .ml {
+  flex: 1;
+}
+.camRow strong {
+  margin-right: 12px;
+  font-size: var(--fs-md);
+  font-weight: 650;
+}
+.camRow small {
+  display: block;
+  color: var(--dim);
+  font-size: var(--fs-sm);
+}
+.camRow .tag {
+  display: inline-block;
+  margin: 0;
 }
 html:not(.keyFocus) .mList :focus-visible {
   outline-color: transparent;
@@ -444,13 +505,6 @@ body:has(> :is(#menu, #pause, #settings, #help, #town, #freeSpot, #report, #ob):
   visibility: hidden;
 }
 
-.mList > .btn.text {
-  min-width: 0;
-  margin: -12px 0 0 -12px;
-}
-.mList > .btn.text:not([hidden]) + .choices {
-  margin-top: 24px;
-}
 .stage .place {
   gap: 8px;
   color: var(--ink);
@@ -742,7 +796,8 @@ body:has(> :is(#menu, #pause, #settings, #help, #town, #freeSpot, #report, #ob):
   color: var(--brand);
 }
 html.camOnly .lookKey,
-html.touch .noTouch {
+html.touch .noTouch,
+html:not(.touch) .onTouch {
   display: none;
 }
 
@@ -750,7 +805,7 @@ html.touch .noTouch {
   z-index: 40;
 }
 #ob .stageMain {
-  width: min(580px, 100%);
+  width: min(640px, 100%);
 }
 #ob.try {
   background: none;
@@ -777,7 +832,8 @@ html.touch .noTouch {
 }
 #obCv {
   display: block;
-  width: min(360px, 100%);
+  width: clamp(240px, calc((100vh - 390px) * 4 / 3), 360px);
+  max-width: 100%;
   height: auto;
   margin-top: 24px;
   border: 1px solid var(--line);
@@ -1039,22 +1095,39 @@ html.touch .noTouch {
     grid-template-columns: 1fr;
   }
   .row .btn,
-  .mList > .btn.go {
+  .mList > .btn {
     width: 100%;
   }
   .choices {
     grid-auto-flow: row;
     grid-auto-rows: 1fr;
   }
+  #homeIntro {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
   .choice {
     padding-block: 16px;
   }
 }
-@media (max-height: 680px) {
-  #pause {
+@media (max-height: 760px) {
+  .stage {
     gap: 16px;
     padding-block: 24px;
   }
+  #menu .mList {
+    margin-top: 24px;
+  }
+  .choice {
+    padding-block: 16px;
+  }
+}
+@media (max-height: 760px) and (min-width: 901px) {
+  #menu .stageTitle {
+    font-size: 44px;
+  }
+}
+@media (max-height: 680px) {
   #pause .keyLegend {
     display: none;
   }
@@ -1066,26 +1139,6 @@ html.touch .noTouch {
   }
   #pause .listRow {
     min-height: 48px;
-  }
-}
-@media (max-height: 640px) {
-  .stage {
-    gap: 16px;
-    padding-block: 24px;
-  }
-  #menu .mList {
-    margin-top: 24px;
-  }
-  #menu .mList > .btn.go {
-    margin-bottom: 16px;
-  }
-  .choice {
-    padding-block: 16px;
-  }
-}
-@media (max-height: 640px) and (min-width: 901px) {
-  #menu .stageTitle {
-    font-size: 44px;
   }
 }
 @media (max-height: 500px) and (min-width: 640px) {
@@ -1610,9 +1663,6 @@ label.setRow {
 }
 .repCol .bonNote {
   margin-top: 12px;
-}
-.repCam {
-  margin-bottom: 32px;
 }
 .fold {
   border-top: 1px solid var(--line);

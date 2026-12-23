@@ -428,11 +428,15 @@ practice list beside the map for *Practise* and the pause. `js/ui/town-picker.js
 the focus ring only after the first key or gamepad press (`keyFocus` on `<html>`), so a page that just opened marks no
 choice. The menu sounds are in `js/audio/uisfx.js`.
 
-A first visit asks for consent (`#consent`, by `app/analytics.js`) and then opens the home screen. Its main button
-starts the introduction at once; free roam and the mock test stand below it.
+A first visit asks for consent (`#consent`, by `app/analytics.js`), then once for the camera, and then opens the home
+screen. Its main button starts the introduction at once; free roam and the mock test stand below it.
 
-**The camera is optional.** `js/ui/onboard.js` sets it up. The setup opens from the result of the first drive, from Help
-and from Settings, and has the pages `why`, `load`, `err`, `prev` (face check) and `try` (four looks in the cockpit).
+**The camera is recommended but optional.** `js/ui/onboard.js` sets it up, with the pages `why`, `load`, `err`, `prev`
+(face check) and `try` (four looks in the cockpit). `js/ui/camrules.js` decides who hears about it: `camAsked` opens
+`why` once for everybody on a computer with a camera who has no `SIM.opt.htSetup` yet and did not come with a link to a
+drive; going on with the keys stores `'skip'`. `camOffered` recommends the camera on the home screen (`#bHomeCam`) as
+long as it is not in use. `js/ui/camera-offer.js` looks for a camera with `enumerateDevices`, which asks for no
+permission. The setup also opens from Help and Settings, and after a failed start with the page `err` right away.
 The camera counts as in use when `SIM.opt.cam` is on and `SIM.opt.htSetup === 'done'` (`camInUse` in
 `js/ui/camrules.js`). Then the head does the looking and the look keys (M, Z, X) rest; without it `INPUT.lookKeys` is
 true. In a mock test with the camera, `faceGuardStep()` switches `SIM.state` to `'look'` when the camera does not see

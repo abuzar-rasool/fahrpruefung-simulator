@@ -58,6 +58,7 @@ test(
         );
       await page.goto(srv.url + '?seed=7&town=hanau&mute');
       await ready();
+      await page.click('#bObNoCam');
       await page.click('#bTown');
       await page.click('#townList [data-town="dorf"]');
       await page.click('#bTownGo');
@@ -67,6 +68,7 @@ test(
       await page.waitForFunction(() => /town=hanau/.test(location.search), null, POLL);
       await ready();
       assert.equal(await page.evaluate(() => sessionStorage.getItem('cameBack')), '1', 'Chrome kept the old page');
+      assert.equal(await page.locator('#ob').isVisible(), false, 'nobody is asked about the camera twice');
       await page.click('#bSettings');
       assert.equal(await page.locator('#settings').isVisible(), true);
     } finally {

@@ -8,7 +8,7 @@ import { pictureReport } from '../render/view.js';
 import { closeDialog, openDialog } from '../ui/dialog.js';
 import { $ } from '../ui/dom.js';
 import { touchOn } from './touch.js';
-import { deviceType } from './device.js';
+import { deviceType } from '../ui/device.js';
 import { frameStats } from './frame-stats.js';
 import { ANALYTICS, ANONYMOUS, APP_VERSION, fromDevelopment, loadLibrary } from './usage.js';
 

@@ -59,6 +59,39 @@ test('the home screen marks neither free roam nor the mock test, and keys reach 
   assert.deepEqual(g.errors, []);
 });
 
+test('the home screen fits the window of a small laptop in both languages, camera included', ONE_TEST, async () => {
+  const g = await game('?onboard=1&mute', () => {
+    localStorage.setItem('fahrsimConsent', 'no');
+    localStorage.setItem('fahrsim', JSON.stringify({ lang: 'de', htSetup: 'skip' }));
+    navigator.mediaDevices.enumerateDevices = async () => [{ kind: 'videoinput' }];
+  });
+  await g.page.setViewportSize({ width: 1366, height: 650 });
+  await g.page.locator('#bHomeCam').waitFor();
+  const home = (learned, lang) =>
+    g.page.evaluate(
+      ([progress, language]) => {
+        localStorage.setItem('fahrsimLearn', JSON.stringify(progress));
+        document.querySelector(`#menu [data-lang-pick="${language}"]`).click();
+        busEmit('menu');
+        const menu = document.getElementById('menu');
+        const camera = document.getElementById('bHomeCam');
+        return {
+          camera: !camera.hidden,
+          icon: camera.querySelector('.ic').getBBox().width > 0,
+          cutOff: menu.scrollHeight - menu.clientHeight,
+        };
+      },
+      [learned, lang],
+    );
+  const last = { v: 1, onboardingDone: true, lastFaultCode: 'sh', lastFaultLesson: 'pull-out' };
+  const good = { camera: true, icon: true, cutOff: 0 };
+  for (const lang of ['de', 'en']) {
+    assert.deepEqual(await home({ v: 1 }, lang), good, 'first visit, ' + lang);
+    assert.deepEqual(await home(last, lang), good, 'after a fault, ' + lang);
+  }
+  assert.deepEqual(g.errors, []);
+});
+
 test('a touch device sees no key names in the menus', ONE_TEST, async () => {
   const g = await game('?nointro&seed=7&phone');
   const keys = () => visibleTexts(g.page, 'kbd, .keyLegend');
