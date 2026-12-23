@@ -272,6 +272,30 @@ test('reverse tyre guide projects behind the rear axle in reverse on layer 0 and
   P.gear = 'D';
 });
 
+test('the intro shows only its glowing line, and the tyre paths are back with the next drive', () => {
+  town(3);
+  const I = startIntro();
+  SIM.help = true;
+  SIM.opt.laneGuide = true;
+  const scene = new Scene();
+  const update = [makeIntroLine(scene), makeLaneGuide(scene)];
+  const shown = () => scene.children.filter((mesh) => mesh.visible).map((mesh) => mesh.name);
+  const guides = {};
+  for (const task of ['gas', 'left', 'right', 'lane', 'stop', 'indL', 'count', 'offL', 'shL', 'shR', 'turn']) {
+    I.task = task;
+    for (let k = 0; k < 120; k++) {
+      EX.t += 1 / 60;
+      for (const draw of update) draw(true);
+    }
+    guides[task] = shown().join();
+  }
+  assert.deepEqual([guides.lane, guides.stop, guides.turn], ['introLine', 'introLine', 'introLine']);
+  assert.ok(!Object.values(guides).join().includes('practiceTyres'), JSON.stringify(guides));
+  closeIntro();
+  for (const draw of update) draw(true);
+  assert.deepEqual(shown(), ['practiceTyres']);
+});
+
 test('the glowing line of the intro lies on the road ahead when there is a line to follow, on both renderers', () => {
   town(3);
   const I = startIntro();

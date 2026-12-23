@@ -2,6 +2,7 @@ import { gridNear, mapGrids } from '../core/grid.js';
 import { CITY, MAP } from '../core/map.js';
 import { partOfTown, streetLabel, streetLabelStep } from '../core/whereabouts.js';
 import { EX } from '../sim/examiner.js';
+import { INTRO } from '../sim/intro-run.js';
 import { CAR, P } from '../sim/player.js';
 import { TR } from '../sim/traffic.js';
 
@@ -22,11 +23,11 @@ function roadMap(s) {
   s.translate(WIDTH / 2, 362);
   s.lineCap = 'round';
   s.lineJoin = 'round';
-  const line = (e, color, width) => {
+  const line = (points, color, width) => {
     s.strokeStyle = color;
     s.lineWidth = width;
     s.beginPath();
-    for (const point of e.poly.p) {
+    for (const point of points) {
       const x = point.x - P.x;
       const z = point.z - P.z;
       s.lineTo((z * c - x * h) * scale, -(x * c + z * h) * scale);
@@ -36,9 +37,10 @@ function roadMap(s) {
   gridNear(boxes, P.x, P.z, 220, nearby);
   for (const i of nearby) {
     const e = boxes.items[i];
-    line(e, e.kind === 'main' ? '#55738a' : '#38505f', Math.max(7, e.hw * scale * 1.65));
+    line(e.poly.p, e.kind === 'main' ? '#55738a' : '#38505f', Math.max(7, e.hw * scale * 1.65));
   }
-  if (P.e) line(P.e, '#27b7fe', 14);
+  const way = INTRO.now?.points || P.e?.poly.p;
+  if (way) line(way, '#27b7fe', 14);
   s.beginPath();
   s.moveTo(0, -45);
   s.lineTo(34, 31);

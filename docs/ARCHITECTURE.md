@@ -142,7 +142,8 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   back on the line when it gets lost and says in `INTRO.now.cue` what the player should do right now. `introPedals`
   keeps the pace and waits at the junction, `introCurvature` steers along after a failed try. The examiner is silent
   meanwhile (`EX.quiet`) and the traffic is away; `closeIntro` brings both back. `js/ui/intro-text.js` has one card per
-  task and one prompt per cue, `makeIntroLine` (`js/render/lane-guide.js`) draws the glowing line. The street comes from
+  task and one prompt per cue, `makeIntroLine` (`js/render/lane-guide.js`) draws the glowing line. It is the only guide
+  on the road: the tyre paths stay hidden, and the screen in the car shows the same way. The street comes from
   `pickCalmSpot` (`js/sim/spots.js`): wide, straight, without traffic lights, near the start and with a left turn at the
   end. `learnIntro` (`test/helpers/intro-learner.js`) is a simulated beginner who follows only the prompts;
   `test/unit/intro-run.test.js` lets it drive in every city.

@@ -193,7 +193,7 @@ export function makeLaneGuide(scene, renderer = null) {
   return (drive) => {
     mesh.visible = false;
     const enabled = SIM.mode === 'exam' ? SIM.opt.examTyrePaths === true : SIM.help && SIM.opt.laneGuide;
-    if (!drive || !enabled || EX.crash || P.gear === 'R' || P.sv < 0) {
+    if (!drive || !enabled || INTRO.now || EX.crash || P.gear === 'R' || P.sv < 0) {
       lastTime = -Infinity;
       warn = 0;
       caution.value = 0;
