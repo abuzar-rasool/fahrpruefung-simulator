@@ -13,46 +13,27 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  group: ci-${{ (github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/wip/')) && github.ref || github.sha }}
   cancel-in-progress: true
 
 jobs:
   plan:
-    name: Plan the jobs
+    name: Lint, types, build and plan
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     outputs:
       logic: ${{ steps.plan.outputs.logic }}
       browser: ${{ steps.plan.outputs.browser }}
+      lanes: ${{ steps.plan.outputs.lanes }}
+      plain: ${{ steps.plan.outputs.plain }}
       matrix: ${{ steps.plan.outputs.matrix }}
+      layout: ${{ steps.plan.outputs.layout }}
+      windows: ${{ steps.plan.outputs.windows }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 2
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-      - id: plan
-        name: Balance the tests by time and pick the browser tests from the changed files
-        env:
-          EVENT: ${{ github.event_name }}
-          HEAD_REF: ${{ github.head_ref }}
-        run: |
-          if [ "$EVENT" = pull_request ] && [ "${HEAD_REF#release/}" = "$HEAD_REF" ]; then
-            git diff --name-only --no-renames HEAD^1 HEAD > "$RUNNER_TEMP/changed.txt"
-            node tools/ci_plan.js changed "$RUNNER_TEMP/changed.txt"
-          else
-            node tools/ci_plan.js all
-          fi
-
-  static:
-    name: Lint, types, audit and build
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -61,20 +42,33 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run build
-      - name: Audit the code that ships to players
-        run: npm audit --omit=dev --audit-level=moderate
-      - name: Audit the developer tools (shown, not blocking)
-        run: npm audit --audit-level=moderate
-        continue-on-error: true
+      - id: plan
+        name: Balance the tests by time and pick the browser tests from the changed files
+        env:
+          EVENT: ${{ github.event_name }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          case "$EVENT:$BRANCH" in
+            pull_request:release/*) mode=all ;;
+            pull_request:* | workflow_dispatch:wip/*) mode=changed ;;
+            *) mode=all ;;
+          esac
+          if [ "$mode" = changed ]; then
+            git diff --name-only --no-renames HEAD^1 HEAD > "$RUNNER_TEMP/changed.txt"
+          fi
+          node tools/ci_plan.js "$mode" "$RUNNER_TEMP/changed.txt"
 
   logic:
     name: Logic tests (${{ matrix.shard }})
     needs: plan
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.logic) }}
+    concurrency:
+      group: ${{ matrix.machine }}
+      queue: max
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -88,34 +82,37 @@ jobs:
         run: >-
           node --test
           --test-reporter=spec --test-reporter-destination=stdout
-          --test-reporter=./tools/slow_tests.js --test-reporter-destination="$GITHUB_STEP_SUMMARY"
+          --test-reporter=./tools/slow_tests.js --test-reporter-destination="$RUNNER_TEMP/times.md"
           $FILES
-
-  city:
-    name: City drives and map fidelity
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run test:city
-      - if: ${{ !cancelled() }}
+      - name: Show the time of each file
+        if: ${{ !cancelled() }}
+        run: tee -a "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/times.md"
+      - name: City drives
+        if: ${{ !cancelled() && matrix.city }}
+        run: npm run test:city
+      - name: Map fidelity
+        if: ${{ !cancelled() && matrix.city }}
         run: npm run fidelity
+      - name: Audit the code that ships to players
+        if: ${{ !cancelled() && matrix.city }}
+        run: npm audit --omit=dev --audit-level=moderate
+      - name: Audit the developer tools (shown, not blocking)
+        if: ${{ !cancelled() && matrix.city }}
+        run: npm audit --audit-level=moderate
+        continue-on-error: true
 
   browser:
     name: Browser tests (${{ matrix.shard }})
     needs: plan
     if: needs.plan.outputs.browser == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    concurrency:
+      group: ${{ matrix.machine }}
+      queue: max
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -126,17 +123,44 @@ jobs:
       - run: npm run build
       - name: Run the browser test files of this job
         env:
+          LANES: ${{ needs.plan.outputs.lanes }}
+          NO_PICTURE: ${{ needs.plan.outputs.plain }}
           FILES: ${{ matrix.files }}
         run: >-
-          node --test --test-concurrency=1 --test-timeout=900000
+          node --test --test-concurrency="$LANES" --test-timeout=900000
           --test-reporter=spec --test-reporter-destination=stdout
-          --test-reporter=./tools/slow_tests.js --test-reporter-destination="$GITHUB_STEP_SUMMARY"
+          --test-reporter=./tools/slow_tests.js --test-reporter-destination="$RUNNER_TEMP/times.md"
           $FILES
+      - name: Show the time of each file
+        if: ${{ !cancelled() }}
+        run: tee -a "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/times.md"
+
+  layout:
+    name: Layout on Windows
+    needs: plan
+    if: needs.plan.outputs.layout == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    concurrency:
+      group: ${{ needs.plan.outputs.windows }}
+      queue: max
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: sh tools/make_dist.sh
+      - run: node tools/layout_tests.js
 
   passed:
     name: All checks passed
     if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
-    needs: [plan, static, logic, city, browser]
+    needs: [plan, logic, browser, layout]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
