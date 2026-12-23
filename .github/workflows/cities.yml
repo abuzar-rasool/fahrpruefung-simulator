@@ -1,0 +1,71 @@
+name: All cities
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches: [main]
+    paths:
+      - public/towns/**
+      - js/data/cities.js
+      - js/data/hotspots.js
+      - tools/cities.json
+      - tools/city_*.js
+      - .github/workflows/cities.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cities-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    name: Read the list of cities
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      cities: ${{ steps.plan.outputs.cities }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - id: plan
+        run: node tools/ci_plan.js cities
+
+  city:
+    name: ${{ matrix.city }}
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix: ${{ fromJSON(needs.plan.outputs.cities) }}
+    concurrency:
+      group: ${{ matrix.machine }}
+      queue: max
+    env:
+      CITY: ${{ matrix.city }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Check the rules of a city
+        run: |
+          set -o pipefail
+          npm run --silent city:check -- "$CITY" | tee "$RUNNER_TEMP/check.txt"
+      - name: Show the result
+        if: ${{ !cancelled() }}
+        run: |
+          {
+            echo '```'
+            head -60 "$RUNNER_TEMP/check.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

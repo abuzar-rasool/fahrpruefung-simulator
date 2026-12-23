@@ -1,18 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { CITIES } from '../../js/data/cities.js';
 import {
-  LOGIC_SHARDS,
-  MAX_SHARDS,
+  SIZES,
+  WIP_MACHINES,
+  browserPlan,
+  cityPlan,
+  deepPlan,
   logicFiles,
-  logicMatrix,
   logicPlan,
   logicTimes,
+  machines,
   matrix,
+  nightPlan,
   planChanges,
 } from '../../tools/ci_plan.js';
-import { e2eFiles, planShards, readTimes } from '../../tools/e2e_shards.js';
+import { e2eFiles } from '../../tools/e2e_shards.js';
+import { LAYOUT_TESTS } from '../../tools/layout_tests.js';
 
-const LONGEST_JOB = 300;
+const LONGEST_JOB = 480;
+const LONGEST_WIP_JOB = 900;
+const wip = (run) => machines({ GITHUB_REF: 'refs/heads/wip/a', GITHUB_RUN_NUMBER: String(run) });
 
 const ALL = e2eFiles();
 const browserFiles = (changed) => planChanges(changed).e2e;
@@ -75,34 +84,91 @@ test('CI: one game file among docs still runs every browser test', () => {
   assert.deepEqual(browserFiles(['README.md', 'test/e2e/touch.test.js', 'js/app/main.js']), ALL);
 });
 
-test('CI: shards are capped, never empty, and cover each picked file once', () => {
-  assert.deepEqual(matrix([]), []);
-  const one = matrix(['touch.test.js']);
-  assert.deepEqual(one, [{ shard: '1/1', files: 'test/e2e/touch.test.js' }]);
-  const all = matrix(ALL);
-  assert.equal(all.length, Math.min(MAX_SHARDS, ALL.length));
-  for (const s of all) assert.ok(s.files.length > 0, s.shard);
-  const files = all.flatMap((s) => s.files.split(' ')).sort();
-  assert.deepEqual(
-    files,
-    ALL.map((f) => 'test/e2e/' + f),
-  );
+test('CI: browser jobs are capped, never empty, and cover each picked file once', () => {
+  assert.deepEqual(browserPlan([]), []);
+  const name = () => 'one';
+  assert.deepEqual(matrix(browserPlan(['touch.test.js']), 'e2e/', name), [
+    { shard: '1/1', files: 'test/e2e/touch.test.js', machine: 'one' },
+  ]);
+  for (const { browser } of Object.values(SIZES)) {
+    const jobs = browserPlan(ALL, { max: browser });
+    assert.equal(jobs.length, Math.min(browser, ALL.length));
+    assert.ok(jobs.every((job) => job.files.length));
+    assert.deepEqual(jobs.flatMap((job) => job.files).sort(), ALL);
+  }
 });
 
 test('CI: every logic test file runs in exactly one job', () => {
-  const planned = logicMatrix().flatMap((s) => s.files.split(' '));
-  assert.equal(logicMatrix().length, LOGIC_SHARDS);
-  assert.deepEqual(
-    planned.sort(),
-    logicFiles()
-      .map((f) => 'test/' + f)
-      .sort(),
-  );
+  for (const { logic } of Object.values(SIZES))
+    assert.deepEqual(
+      logicPlan({ max: logic })
+        .flatMap((job) => job.files)
+        .sort(),
+      logicFiles().sort(),
+    );
+  for (const { logic } of Object.values(SIZES))
+    assert.equal(logicPlan({ max: logic }).filter((job) => job.city).length, 1, 'the city drives run in one job');
   for (const f of Object.keys(logicTimes())) assert.ok(logicFiles().includes(f), `${f} no longer exists`);
 });
 
-test('CI: no job is planned longer than five minutes, so a slow new test has to be split', () => {
-  for (const s of logicPlan()) assert.ok(s.seconds <= LONGEST_JOB, `${Math.round(s.seconds)} s: ${s.files.join(' ')}`);
-  for (const s of planShards(ALL, readTimes(), MAX_SHARDS))
-    assert.ok(s.seconds <= LONGEST_JOB, `${Math.round(s.seconds)} s: ${s.files.join(' ')}`);
+test('CI: no job is planned too long, so a slow new test has to be split', () => {
+  for (const [size, longest] of [
+    ['full', LONGEST_JOB],
+    ['wip', LONGEST_WIP_JOB],
+  ])
+    for (const job of [
+      ...logicPlan({ max: SIZES[size].logic }),
+      ...browserPlan(ALL, { max: SIZES[size].browser, lanes: SIZES[size].lanes }),
+    ])
+      assert.ok(job.seconds <= longest, `${size}, ${Math.round(job.seconds)} s: ${job.files.join(' ')}`);
+});
+
+test('CI: unfinished branches share a few machines, so a release always finds free ones', () => {
+  const used = new Set();
+  for (let run = 1; run <= 30; run++) {
+    const machine = wip(run);
+    const jobs = Array.from({ length: 1 + SIZES.wip.logic + SIZES.wip.browser }, machine);
+    assert.equal(new Set(jobs).size, jobs.length, 'one run never waits for itself');
+    for (const job of jobs) used.add(job);
+  }
+  assert.equal(used.size, WIP_MACHINES);
+  const release = machines({ GITHUB_REF: 'refs/pull/7/merge', GITHUB_RUN_ID: '99' });
+  const jobs = Array.from({ length: 20 }, release);
+  assert.equal(new Set(jobs).size, 20);
+  assert.ok(jobs.every((job) => !used.has(job)));
+});
+
+test('CI: the deep checks drive every seed once', () => {
+  const { drives, bots } = deepPlan(wip(1));
+  const seeds = (jobs, start) =>
+    jobs
+      .flatMap((job) => job.commands.split('\n'))
+      .filter((command) => command.startsWith(start))
+      .map((command) => Number(command.split(' ').at(-1)))
+      .sort((a, b) => a - b);
+  const upTo = (n) => Array.from({ length: n }, (_, i) => i + 1);
+  assert.deepEqual(seeds(drives, 'tools/city_drives.js exam'), upTo(11));
+  assert.deepEqual(seeds(drives, 'tools/city_drives.js city'), upTo(14));
+  assert.deepEqual(seeds(bots, 'tools/botdrive.js'), upTo(10));
+});
+
+test('CI: a night never repeats the drives of another night or of the deep checks', () => {
+  const nights = [0, 1, 2, 365].flatMap((night) => nightPlan(night));
+  assert.equal(new Set(nights).size, nights.length);
+  const fixed = deepPlan(wip(1)).drives.flatMap((job) => job.commands.split('\n'));
+  assert.ok(nights.every((command) => !fixed.includes(command)));
+});
+
+test('CI: every city of the registry gets its own job', () => {
+  assert.deepEqual(
+    cityPlan(CITIES, wip(1)).map(({ city }) => city),
+    CITIES.map(({ id }) => id),
+  );
+});
+
+test('CI: every layout test that also runs on Windows still exists under its name', () => {
+  for (const [file, titles] of Object.entries(LAYOUT_TESTS)) {
+    const source = fs.readFileSync(new URL(`../e2e/${file}`, import.meta.url), 'utf8');
+    for (const title of titles) assert.ok(source.includes(`'${title}'`), `${file}: ${title}`);
+  }
 });
