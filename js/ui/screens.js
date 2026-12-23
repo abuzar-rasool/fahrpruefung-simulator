@@ -9,10 +9,12 @@ import { $, $$, $1, bi, isEn, pick } from './dom.js';
 import { camNoteRender, fillKeys, remapCancel, renderKeys, saveOpt } from './settings.js';
 import { JUDGE_RULE, JUDGE_TITLE, NB, clockText, countText } from './verdict.js';
 import { obOpen } from './onboard.js';
+import { cameraAsked, cameraKnown, lookForCamera } from './camera-offer.js';
 import { keepSeedOnce, routeMeta, townRefresh } from './seedui.js';
 import { bindTownPicker, openTownPicker } from './town-picker.js';
 import { driveName } from './modes.js';
 import { bindHome, refreshHome } from './home.js';
+import { mountIcons } from './icons.js';
 import { bindFreePicker, closeFreePicker, openFreePicker } from './free-picker.js';
 import { APP } from './actions.js';
 import { roundState } from './again.js';
@@ -178,6 +180,14 @@ function setLang(v) {
   busEmit('settingChanged', 'lang', v);
 }
 
+const recommendCamera = () => lookForCamera().then(refreshHome);
+async function askForCamera() {
+  await cameraKnown();
+  const { classList } = root();
+  if (!menuOpen() || classList.contains('booting') || classList.contains('consent-open')) return;
+  if (cameraAsked()) obOpen({ first: true });
+}
+
 function reloadStaleReturn() {
   window.addEventListener('pageshow', (ev) => {
     if (ev.persisted && root().classList.contains('booting')) location.reload();
@@ -224,6 +234,7 @@ function bindProgress() {
   busOn('menu', () => {
     for (const s of SUBS) $(s).hidden = true;
     refreshHome();
+    recommendCamera();
     townRefresh();
     if (!root().classList.contains('booting') && $('ob').hidden) uiMusic(true);
     requestAnimationFrame(focusMenu);
@@ -234,6 +245,7 @@ function bindProgress() {
     else for (const s of SUBS) $(s).hidden = true;
   });
   busOn('settingChanged', (k) => {
+    if (k === 'cam') refreshHome();
     if (k !== 'lang') return;
     applyLangText();
     townRefresh();
@@ -245,7 +257,9 @@ function bindProgress() {
   busOn('consentDone', () => {
     refreshHome();
     requestAnimationFrame(focusMenu);
+    askForCamera();
   });
+  busOn('bootDone', askForCamera);
 }
 
 function pauseFaults(practice) {
@@ -348,9 +362,11 @@ function padPoll(now) {
 }
 
 export function bindScreens() {
+  mountIcons();
   bindUiSounds(document);
   requestAnimationFrame(padPoll);
   refreshHome();
+  recommendCamera();
   applyLangText();
   bindTownPicker(closeSub);
   bindHome(focusMenu);
@@ -385,6 +401,7 @@ export function bindScreens() {
   for (const b of $$(':is(#menu, #consent) [data-lang-pick]'))
     b.addEventListener('click', () => setLang(b.dataset.langPick));
   $('bHelpHt').addEventListener('click', () => leaveSubFor(obOpen));
+  $('bHomeCam').addEventListener('click', () => obOpen());
   $('bHelpKeys').addEventListener('click', () => {
     $('help').hidden = true;
     openSub('settings');

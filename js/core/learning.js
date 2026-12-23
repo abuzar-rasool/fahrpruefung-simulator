@@ -18,7 +18,6 @@ export function defaultProgress() {
     lastFaultCode: null,
     lastFaultLesson: null,
     lastLessonId: null,
-    camUpsellDismissed: false,
     lastRounds: {},
   };
 }
@@ -57,7 +56,6 @@ export function loadProgress() {
       base.lastFaultCode = typeof raw.lastFaultCode === 'string' ? raw.lastFaultCode : null;
       base.lastFaultLesson = typeof raw.lastFaultLesson === 'string' ? raw.lastFaultLesson : null;
       base.lastLessonId = typeof raw.lastLessonId === 'string' ? raw.lastLessonId : null;
-      base.camUpsellDismissed = !!raw.camUpsellDismissed;
       for (const [key, ids] of Object.entries(raw.lastRounds || {})) base.lastRounds[key] = textList(ids);
       if (isOnboardingDone(base)) base.onboardingDone = true;
     }

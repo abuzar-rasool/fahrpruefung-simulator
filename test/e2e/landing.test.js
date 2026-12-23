@@ -33,7 +33,8 @@ async function openStart(options = {}, query = '') {
   return { page, problems, counted, downloaded, close: () => context.close() };
 }
 
-const phone = { viewport: { width: 390, height: 844 }, screen: { width: 390, height: 844 }, hasTouch: true };
+const phoneOf = (width, height) => ({ viewport: { width, height }, screen: { width, height }, hasTouch: true });
+const phone = phoneOf(390, 844);
 
 test('the four situations fill the receipt and end with the way into the car', async () => {
   const { page, problems, close } = await openStart();
@@ -52,6 +53,21 @@ test('the four situations fill the receipt and end with the way into the car', a
   await close();
 });
 
+test('the description of the picture names the cyclist that appears, also after a change of language', async () => {
+  const { page, close } = await openStart();
+  const description = () => page.locator('#scenePic').getAttribute('alt');
+  for (let i = 0; i < 4; i++) {
+    if (i) await page.locator('#nextOne').click();
+    await page.locator('#answers button').first().click();
+  }
+  assert.equal(await description(), 'Neben der Beifahrertür fährt ein Rad');
+  await page.locator('[data-lang-pick="en"]').click();
+  assert.equal(await description(), 'A cyclist is riding next to the passenger door');
+  await page.locator('#askAgain').click();
+  assert.doesNotMatch(await description(), /cyclist/);
+  await close();
+});
+
 test('turning the head to the right finds the cyclist', async () => {
   const { page, problems, close } = await openStart();
   await page.locator('#lookRange').focus();
@@ -65,12 +81,45 @@ test('turning the head to the right finds the cyclist', async () => {
 test('the start page follows the browser language and remembers a choice for the simulator', async () => {
   const { page, close } = await openStart({ locale: 'en-GB' });
   assert.match(await page.locator('h1').innerText(), /Make your mistakes here/);
+  assert.match(await page.title(), /German driving test simulator/);
   await page.locator('[data-lang-pick="de"]').click();
   assert.match(await page.locator('h1').innerText(), /Mach deine Fehler hier/);
+  assert.match(await page.title(), /Fahrprüfung im Browser üben/);
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('fahrsim')).lang), 'de');
   await page.reload();
   assert.match(await page.locator('h1').innerText(), /Mach deine Fehler hier/);
   await close();
+});
+
+const COMPUTER_ONLY = {
+  'de-DE': ['Nicht fürs Handy', 'Spiel es am Laptop oder Computer.', 'Link an den Computer schicken'],
+  'en-GB': ['Not available on phones', 'Play it on a laptop or computer.', 'Send the link to your computer'],
+};
+const TRY_HERE = { 'de-DE': 'Hier vier Situationen testen', 'en-GB': 'Try four situations here' };
+
+const allInView = ({ part, texts }) =>
+  texts.every((text) => {
+    const shown = [...document.querySelectorAll(part + ' span')].find(
+      (e) => e.textContent === text && e.checkVisibility(),
+    );
+    const box = shown?.getBoundingClientRect();
+    return !!box && box.top >= 0 && box.bottom <= innerHeight;
+  });
+
+test('a phone reads without scrolling that the game needs a computer, and again after the situations', async () => {
+  for (const size of [phoneOf(375, 667), phone])
+    for (const [locale, texts] of Object.entries(COMPUTER_ONLY)) {
+      const { page, problems, close } = await openStart({ ...size, locale });
+      assert.ok(await page.evaluate(allInView, { part: '.hero', texts: [...texts, TRY_HERE[locale]] }), locale);
+      await page.getByText(TRY_HERE[locale]).tap();
+      for (let i = 0; i < 4; i++) {
+        await page.locator('#answers button').first().tap();
+        if (i < 3) await page.locator('#nextOne').tap();
+      }
+      await page.waitForFunction(allInView, { part: '#askEnd', texts }, POLL);
+      assert.deepEqual(problems, []);
+      await close();
+    }
 });
 
 test('a phone gets the situations and a link to send, but no way into a drive it cannot run', async () => {
@@ -140,5 +189,6 @@ test('shared simulator links still open the simulator, other links stay on the s
   assert.equal(new URL(page.url()).pathname, '/');
   await page.goto(srv.url + '?town=offenbach&seed=7&mute', { waitUntil: 'commit' });
   await page.waitForURL(srv.url + GAME + '?town=offenbach&seed=7&mute', { waitUntil: 'commit' });
+  await page.waitForFunction(() => /Fahrprüfung im Browser üben/.test(document.title), null, POLL);
   await close();
 });

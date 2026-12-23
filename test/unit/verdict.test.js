@@ -12,9 +12,10 @@ import {
   driveVerdict,
   rankFaults,
 } from '../../js/ui/verdict.js';
+import { faultTitle } from '../../js/ui/faulttitles.js';
 
 const plain = (text) => text.replaceAll(NB, ' ');
-const fault = (sev, i, code = 'c' + sev) => ({ t: i, code, sev, cat: 'VB', de: 'x', en: 'x' });
+const fault = (sev, i, code = 'c' + sev) => ({ t: i, code, sev, cat: 'VB', de: code, en: code });
 
 function examWith(serious, minor, fatal = 0) {
   const saved = [EX.faults, EX.t, EX.dist];
@@ -126,6 +127,22 @@ test('the most important fault is the most serious one, then the most frequent o
       ['z', 1],
       ['b', 2],
       ['a', 1],
+    ],
+  );
+});
+
+test('the result page counts late and missing signals apart, and late ones together wherever they came', () => {
+  const signal = (t, code, de) => ({ t, code, sev: 1, cat: 'KO', de, en: '' });
+  const faults = [
+    signal(1, 'lcInd', 'Fahrstreifenwechsel: unterlassene Fahrtrichtungsanzeige nach links'),
+    signal(2, 'lcInd', 'Fahrstreifenwechsel: zu späte Fahrtrichtungsanzeige nach links'),
+    signal(3, 'ind', 'Zu späte Fahrtrichtungsanzeige nach rechts'),
+  ];
+  assert.deepEqual(
+    rankFaults(faults).map((g) => [g.count, faultTitle(g.fault).en]),
+    [
+      [2, 'Indicated too late'],
+      [1, 'Lane change: no signal'],
     ],
   );
 });

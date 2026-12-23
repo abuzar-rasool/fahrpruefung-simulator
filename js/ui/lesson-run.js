@@ -1,7 +1,7 @@
 import { MAP, START } from '../core/map.js';
 import { SIM } from '../core/state.js';
 import { LESSON_BY_ID } from '../data/lessons.js';
-import { ACTIONS, INPUT } from '../input/controls.js';
+import { ACTIONS, INPUT, keyWorks } from '../input/controls.js';
 import { INTRO, INTRO_STEPS, closeIntro } from '../sim/intro-run.js';
 import { SCENE } from '../sim/junction-scene.js';
 import { roamFromStart } from '../sim/roam.js';
@@ -44,7 +44,10 @@ function actKeyList(act) {
 
 const actKeys = (act) => actKeyList(act).join(' / ');
 
-export const withKeys = (text) => String(text || '').replace(/\{(\w+)\}/g, (m, act) => actKeys(act) || m);
+const withoutIdleKeys = (text) => text.replace(/ \(\{(\w+)\}\)/g, (m, act) => (keyWorks(act) ? m : ''));
+
+export const withKeys = (text) =>
+  withoutIdleKeys(String(text || '')).replace(/\{(\w+)\}/g, (m, act) => actKeys(act) || m);
 
 export function lessonSpotFor(lesson, map = MAP, start = START) {
   if (lesson.again)

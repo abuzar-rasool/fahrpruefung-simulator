@@ -13,6 +13,6 @@ export function pick(text) {
   return isEn() ? text.slice(i + 3) : text.slice(0, i);
 }
 export function langFromBrowser() {
-  const first = (navigator.languages && navigator.languages[0]) || navigator.language || 'de';
+  const first = (navigator.languages && navigator.languages[0]) || navigator.language || 'en';
   return String(first).toLowerCase().startsWith('de') ? 'de' : 'en';
 }

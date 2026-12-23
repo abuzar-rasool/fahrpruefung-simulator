@@ -441,15 +441,21 @@ practice list beside the map for *Practise* and the pause. `js/ui/town-picker.js
 the focus ring only after the first key or gamepad press (`keyFocus` on `<html>`), so a page that just opened marks no
 choice. The menu sounds are in `js/audio/uisfx.js`.
 
-A first visit asks for consent (`#consent`, by `app/analytics.js`) and then opens the home screen. Its main button
-starts the introduction at once; free roam and the mock test stand below it.
+A first visit asks for consent (`#consent`, by `app/analytics.js`), then once for the camera, and then opens the home
+screen. Its main button starts the introduction at once; free roam and the mock test stand below it.
 
-**The camera is optional.** `js/ui/onboard.js` sets it up. The setup opens from the result of the first drive, from Help
-and from Settings, and has the pages `why`, `load`, `err`, `prev` (face check) and `try` (four looks in the cockpit).
-The camera counts as in use when `SIM.opt.cam` is on and `SIM.opt.htSetup === 'done'` (`camInUse` in
-`js/ui/camrules.js`). Then the head does the looking and the look keys (M, Z, X) rest; without it `INPUT.lookKeys` is
-true. In a mock test with the camera, `faceGuardStep()` switches `SIM.state` to `'look'` when the camera does not see
-the face and shows `#faceWait`; the simulation does not step until the face is back or the player goes on with the keys.
+**The camera is recommended but optional.** `js/ui/onboard.js` sets it up, with the pages `why`, `load`, `err`, `prev`
+(face check) and `try` (four looks in the cockpit). `js/ui/camrules.js` decides who hears about it: `camAsked` opens
+`why` once for everybody on a computer with a camera who has no `SIM.opt.htSetup` yet and did not come with a link to a
+drive; going on with the keys stores `'skip'`. `camOffered` recommends the camera on the home screen (`#bHomeCam`) as
+long as it is not in use. `js/ui/camera-offer.js` looks for a camera with `enumerateDevices`, which asks for no
+permission. The setup also opens from Help and Settings, and after a failed start with the page `err` right away.
+The camera counts as in use when `SIM.opt.cam === true` and `SIM.opt.htSetup === 'done'` (`camInUse` in
+`js/ui/camrules.js`). Only then does it start without a click in the setup; `loadOpt()` turns every other stored value
+into off. With the camera in use the head does the looking and the look keys (M, Z, X) rest; without it
+`INPUT.lookKeys` is true. In a mock test with the camera, `faceGuardStep()` switches `SIM.state` to `'look'` when the
+camera does not see the face and shows `#faceWait`; the simulation does not step until the face is back or the player
+goes on with the keys.
 Automated tests (`navigator.webdriver`), `?nointro` and `?debug` skip the loading screen and keep the look keys
 (`CAM_FREE`); `?onboard` switches this off.
 
@@ -464,7 +470,10 @@ drive starts by itself.
 Behind the menu and the setup pages a model drive runs by itself: `app/main.js` starts the demonstration driver on
 the current town (`menuDemoStart`, without the examiner's callbacks, so nothing is spoken, shown or counted) and
 restarts it at the end of the route. In the menu, `js/render/attract.js` replaces the cockpit view with slow camera shots of the car and the town that follow the moving car
-(`attractMode()` in `view.js`, also behind the setup pages except the cockpit practice). The first frame of a drive
+(`attractMode()` in `view.js`, also behind the setup pages except the cockpit practice). The camera hangs on the
+drawn car (`shownCar()`, between two simulation steps) and turns with the street in one soft movement, so it never
+moves in steps or jumps within a shot (`test/unit/attract.test.js`). The menu has its own picture ladder: it starts
+from the level of the last drive and never changes what the ladder of the drives has learned or stored. `pictureWork` in `graphics-clock.js` keeps their measured times apart, also those that arrive late. The first frame of a drive
 returns to the driver camera. The first test drive is coached by `js/ui/coach.js`
 (handbrake, gas, steering, brakes); its step is shown in the action line and never names a judged duty.
 

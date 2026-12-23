@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { clamp, smooth01 } from '../core/util.js';
+import { clamp, smooth01, wrapPi } from '../core/util.js';
 import { MAP } from '../core/map.js';
 import { P } from '../sim/player.js';
 import { TR } from '../sim/traffic.js';
+import { frameLead, trafficPose } from './motion.js';
 
 export const ATTRACT = {
   on: false,
@@ -12,7 +13,7 @@ export const ATTRACT = {
   fade: 0,
   focus: { x: 0, z: 0 },
   names: [],
-  seconds: 9,
+  seconds: 12,
 };
 
 const FADE_IN = 0.75;
@@ -23,10 +24,10 @@ let reduced = null;
 let fadeQuad = null;
 let lastNow = 0;
 let shots = [];
-let anchorKey = '';
 let opened = false;
 
-const ease = (u) => u * 0.45 + smooth01(u) * 0.55;
+const STILL = 0.62;
+const glide = (share) => 0.25 + share / 2;
 const mix = (a, b, u) => a + (b - a) * u;
 
 function prefersStill() {
@@ -34,80 +35,93 @@ function prefersStill() {
   return !!(reduced && reduced.matches);
 }
 
-function roadFrame() {
-  const loc = P.loc;
-  const hx = Math.cos(P.h);
-  const hz = Math.sin(P.h);
-  if (!loc || !loc.e || !loc.e.poly) {
-    const at = (a) => ({ x: P.x + hx * a + hz * 4, z: P.z + hz * a - hx * 4, tx: hx, tz: hz });
-    return { at, carLat: 4, hw: 3, edge: null };
-  }
-  const e = loc.e;
-  const here = e.poly.at(loc.s);
-  const sign = here.dx * hx + here.dz * hz >= 0 ? 1 : -1;
-  const at = (a) => {
-    const s = loc.s + sign * a;
-    const c = e.poly.at(clamp(s, 0, e.poly.len));
-    const over = s < 0 ? s : s > e.poly.len ? s - e.poly.len : 0;
-    return {
-      x: c.x + c.dx * over,
-      z: c.z + c.dz * over,
-      tx: c.dx * sign,
-      tz: c.dz * sign,
-    };
-  };
-  const c0 = at(0);
-  const carLat = (P.x - c0.x) * -c0.tz + (P.z - c0.z) * c0.tx;
-  return { at, carLat, hw: e.hw || 3, edge: e };
+const TELEPORT = 8;
+const FOLLOW = 2.2;
+const REACH = 10;
+const rig = { x: 0, z: 0, angle: 0, spin: 0, seed: null };
+
+export const shownCar = () => trafficPose(attractCar(), TR.time, frameLead());
+
+function streetAngle(car, reach) {
+  const e = P.loc?.e;
+  if (!e?.poly) return car.h;
+  const along = e.poly.project(car.x, car.z).s;
+  const near = e.poly.at(along);
+  const sign = near.dx * Math.cos(car.h) + near.dz * Math.sin(car.h) >= 0 ? 1 : -1;
+  const s = along + (car.x - near.x) * near.dx + (car.z - near.z) * near.dz;
+  const lat = (car.z - near.z) * near.dx - (car.x - near.x) * near.dz;
+  const there = s + sign * reach;
+  const c = e.poly.at(clamp(there, 0, e.poly.len));
+  const over = there - clamp(there, 0, e.poly.len);
+  const dx = c.x + c.dx * over - c.dz * lat - car.x;
+  const dz = c.z + c.dz * over + c.dx * lat - car.z;
+  const chord = Math.atan2(dz * Math.sign(reach), dx * Math.sign(reach));
+  const off = wrapPi(car.h - chord);
+  return chord + off * smooth01((Math.abs(off) - 0.2) / 0.3);
 }
 
-function streetPoint(frame, a, lat, y, out) {
-  const c = frame.at(a);
-  return out.set(c.x - c.tz * lat, y, c.z + c.tx * lat);
+function placeRig(reach) {
+  const car = shownCar();
+  Object.assign(rig, { x: car.x, z: car.z, angle: streetAngle(car, reach), spin: 0, seed: MAP.seed });
 }
 
-function heroShot(frame, alt) {
-  const lat = frame.carLat;
-  const lane = alt ? lat - 1.5 : lat - Math.min(3.8, frame.hw);
+function followCar(reach, dt) {
+  const car = shownCar();
+  const target = streetAngle(car, reach);
+  const off = wrapPi(rig.angle - target);
+  const push = (rig.spin + FOLLOW * off) * dt;
+  const fade = Math.exp(-FOLLOW * dt);
+  rig.angle = target + (off + push) * fade;
+  rig.spin = (rig.spin - FOLLOW * push) * fade;
+  rig.x = car.x;
+  rig.z = car.z;
+}
+
+function besideCar(along, side, y, out) {
+  const c = Math.cos(rig.angle);
+  const s = Math.sin(rig.angle);
+  return out.set(rig.x + c * along - s * side, y, rig.z + s * along + c * side);
+}
+
+function heroShot(hw, alt) {
+  const side = alt ? -1.5 : -Math.min(3.8, hw);
   const lift = alt === 2 ? 2.4 : 0;
   return {
     name: 'hero',
     fov: 26,
-    focus: () => P,
+    reach: -REACH,
+    ahead: 0,
     pose(u, p, t) {
-      streetPoint(frame, mix(-11.5, -8.5, u), mix(lane, lane + 0.5, u), mix(1.05, 1.55, u) + lift, p);
-      streetPoint(frame, mix(-0.8, 0.6, u), lat, 0.74, t);
-      return mix(-0.012, 0.004, u);
+      besideCar(mix(-11.5, -8.5, u), mix(side, side + 0.5, u), mix(1.05, 1.55, u) + lift, p);
+      besideCar(mix(-0.8, 0.6, u), 0, 0.74, t);
     },
   };
 }
 
-function craneShot(frame, alt) {
-  const lat = frame.carLat + (alt ? 1.4 : 0);
+function craneShot(hw, alt) {
+  const side = alt ? 1.4 : 0;
   return {
     name: 'crane',
     fov: 46,
-    focus: () => frame.at(14),
+    reach: -REACH,
+    ahead: 14,
     pose(u, p, t) {
-      const k = smooth01(u);
-      streetPoint(frame, mix(-12, -9, u), mix(lat - 3.2, lat - 2.4, u), mix(2.4, 7.8, k), p);
-      streetPoint(frame, mix(1.2, 2.4, u), lat, 0.65, t);
-      return mix(0.022, 0.004, u);
+      besideCar(mix(-12, -9, u), mix(side - 3.2, side - 2.4, u), mix(2.4, 7.8, u), p);
+      besideCar(mix(1.2, 2.4, u), side, 0.65, t);
     },
   };
 }
 
-function frontShot(frame, alt) {
-  const lat = frame.carLat;
-  const lane = alt ? lat - 1.2 : lat - 3.4;
+function frontShot(hw, alt) {
+  const side = alt ? -1.2 : -3.4;
   return {
     name: 'front',
     fov: 32,
-    focus: () => frame.at(8),
+    reach: REACH,
+    ahead: 8,
     pose(u, p, t) {
-      streetPoint(frame, mix(13, 9.5, u), mix(lane, lane + 0.8, u), mix(1.55, 1.0, u), p);
-      streetPoint(frame, 1.2, lat, 0.82, t);
-      return mix(0.01, -0.006, u);
+      besideCar(mix(13, 9.5, u), mix(side, side + 0.8, u), mix(1.55, 1.0, u), p);
+      besideCar(1.2, 0, 0.82, t);
     },
   };
 }
@@ -140,32 +154,40 @@ function shotBlocked(shot) {
   return false;
 }
 
-function pickShot(factory, frame) {
+function pickShot(factory) {
+  const hw = P.loc?.e?.hw || 3;
   for (const alt of [0, 1, 2]) {
-    const shot = factory(frame, alt);
-    if (shot && !shotBlocked(shot)) return Object.assign(shot, { alt, make: factory });
+    const shot = factory(hw, alt);
+    placeRig(shot.reach);
+    if (!shotBlocked(shot)) return Object.assign(shot, { alt });
   }
   return null;
 }
 
-const MOVING = 0.5;
 function buildShots() {
-  const frame = roadFrame();
-  const kinds = [heroShot, frontShot, craneShot];
-  const free = kinds.map((f) => pickShot(f, frame)).filter(Boolean);
-  shots = free.length ? free : [craneShot(frame, 0)];
+  const free = [heroShot, frontShot, craneShot].map(pickShot).filter(Boolean);
+  shots = free.length ? free : [craneShot(3, 0)];
   if (prefersStill()) shots = [shots.find((s) => s.name === 'hero') || shots[0]];
   ATTRACT.names = shots.map((s) => (s.alt ? s.name + '-alt' : s.name));
-  anchorKey = poseKey();
 }
 
-function followShots() {
-  const frame = roadFrame();
-  shots = shots.map((s) => Object.assign(s.make(frame, s.alt) || s, { alt: s.alt, make: s.make }));
-  anchorKey = poseKey();
+const shotNow = () => shots[Math.min(ATTRACT.shot, shots.length - 1)];
+
+function cutTo(index) {
+  ATTRACT.shot = index;
+  placeRig(shotNow().reach);
 }
 
-const poseKey = () => [P.x, P.z, P.h, MAP.seed].map((v) => Math.round((v || 0) * 10)).join(',');
+function nextShot() {
+  const { name } = shotNow();
+  buildShots();
+  cutTo((shots.findIndex((s) => s.name === name) + 1) % shots.length);
+}
+
+function elsewhere() {
+  const { x, z } = shownCar();
+  return rig.seed !== MAP.seed || Math.hypot(x - rig.x, z - rig.z) > TELEPORT;
+}
 
 function ensureFade(camera) {
   if (fadeQuad) return fadeQuad;
@@ -197,18 +219,18 @@ function frameAspect(camera) {
 
 export function attractJump(index) {
   if (!shots.length) buildShots();
-  ATTRACT.shot = ((index % shots.length) + shots.length) % shots.length;
+  cutTo(((index % shots.length) + shots.length) % shots.length);
   ATTRACT.t = ATTRACT.seconds * 0.55;
 }
 
 export function attractStart(view) {
   ATTRACT.on = true;
-  ATTRACT.shot = 0;
   ATTRACT.t = opened ? 0 : FADE_IN;
   opened = true;
   ATTRACT.still = prefersStill();
   lastNow = performance.now();
   buildShots();
+  cutTo(0);
   view.scene.add(view.camera);
   ensureFade(view.camera).visible = true;
 }
@@ -227,39 +249,28 @@ export function attractStop(view) {
 export function attractCamera(camera, now) {
   const dt = clamp((now - lastNow) / 1000, 0, 0.1);
   lastNow = now;
-  if (poseKey() !== anchorKey) {
-    if (P.v > MOVING && shots.every((s) => s.make)) followShots();
-    else buildShots();
-  }
+  if (elsewhere()) {
+    buildShots();
+    cutTo(Math.min(ATTRACT.shot, shots.length - 1));
+  } else followCar(shotNow().reach, dt);
   ATTRACT.still = prefersStill();
   ATTRACT.t += dt;
   if (ATTRACT.still) ATTRACT.t = Math.min(ATTRACT.t, FADE_IN);
   else if (ATTRACT.t >= ATTRACT.seconds) {
     ATTRACT.t -= ATTRACT.seconds;
-    ATTRACT.shot = (ATTRACT.shot + 1) % shots.length;
-    if (ATTRACT.shot === 0) buildShots();
+    nextShot();
   }
-  const shot = shots[Math.min(ATTRACT.shot, shots.length - 1)];
+  const shot = shotNow();
   const time = ATTRACT.t;
-  const u = ATTRACT.still ? 0.62 : ease(time / ATTRACT.seconds);
-  const roll = shot.pose(u, pos, aim);
-  const clock = now / 1000;
-  if (!ATTRACT.still) {
-    pos.x += Math.sin(clock * 0.53) * 0.035 + Math.sin(clock * 1.31) * 0.012;
-    pos.y += Math.sin(clock * 0.71 + 1.3) * 0.025;
-    pos.z += Math.cos(clock * 0.43 + 0.4) * 0.035;
-    aim.y += Math.sin(clock * 0.37) * 0.03;
-  }
+  shot.pose(ATTRACT.still ? STILL : glide(time / ATTRACT.seconds), pos, aim);
   camera.position.copy(pos);
   camera.up.set(0, 1, 0);
   camera.lookAt(aim);
-  if (!ATTRACT.still) camera.rotateZ(roll + Math.sin(clock * 0.29) * 0.004);
   if (Math.abs(camera.fov - shot.fov) > 0.01) camera.fov = shot.fov;
   frameAspect(camera);
   camera.updateMatrixWorld(true);
-  const f = shot.focus();
-  ATTRACT.focus.x = f.x;
-  ATTRACT.focus.z = f.z;
+  ATTRACT.focus.x = rig.x + Math.cos(rig.angle) * shot.ahead;
+  ATTRACT.focus.z = rig.z + Math.sin(rig.angle) * shot.ahead;
   const fadeIn = 1 - smooth01(time / FADE_IN);
   const fadeOut = ATTRACT.still ? 0 : smooth01((time - (ATTRACT.seconds - FADE_OUT)) / FADE_OUT);
   ATTRACT.fade = Math.max(fadeIn, fadeOut);

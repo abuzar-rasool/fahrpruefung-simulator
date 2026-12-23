@@ -214,16 +214,28 @@ export function exSay(de, en, icon) {
   EX.said = { de, en, icon: icon || '', t: EX.t };
   if (EX.onSay) EX.onSay(de, en, icon || '');
 }
-function laneChangeChecks(side, de, en) {
-  if (!indHeld(side, 1))
+function laneSignalFault(side, what, whatE) {
+  if (signalShown(side))
     exFault(
       'lcInd',
       1,
       'KO',
-      'Fahrstreifenwechsel: unterlassene oder zu späte Fahrtrichtungsanzeige nach ' + de,
-      'Lane change: no timely ' + en + ' indicator',
+      what + ': zu späte Fahrtrichtungsanzeige nach ' + sideDe(side) + ', mindestens 2 Sekunden vorher blinken',
+      whatE + ': indicated ' + sideEn(side) + ' too late, switch it on at least 2 seconds before you move over',
       3,
     );
+  else
+    exFault(
+      'lcInd',
+      1,
+      'KO',
+      what + ': unterlassene Fahrtrichtungsanzeige nach ' + sideDe(side),
+      whatE + ': no ' + sideEn(side) + ' indicator',
+      3,
+    );
+}
+function laneChangeChecks(side, de, en) {
+  if (!indHeld(side, 1)) laneSignalFault(side, 'Fahrstreifenwechsel', 'Lane change');
   const from = latStart(side);
   if (!mirrorOk(side, from))
     exFault(
@@ -384,10 +396,12 @@ export function mirrorOk(side, from) {
       (indT != null && m <= indT && m >= indT - LOOK_WIN.mirBeforeInd && m >= from - LOOK_WIN.mirMax));
   return valid(EX.look.mirror) || EX.mirrorHistory.some(valid);
 }
+const SIGNAL_COUNTS_FOR = { laneChange: 0.6, pullOut: 4 };
+const signalShown = (side, within = SIGNAL_COUNTS_FOR.laneChange) => EX.t - EX.indLast[side < 0 ? 0 : 1] < within;
 function indHeld(side, dur) {
   const k = side < 0 ? 0 : 1;
   if (EX.P.ind === side) return EX.t - EX.indSince >= dur;
-  return EX.prevSide === side && EX.t - EX.indLast[k] < 0.6 && EX.indLast[k] - EX.prevSince >= dur;
+  return EX.prevSide === side && signalShown(side) && EX.indLast[k] - EX.prevSince >= dur;
 }
 export function shJudge(side, from, until = from + LOOK_WIN.shAfter) {
   const H = EX.lookHist || { shL: [], shR: [] };
@@ -2894,15 +2908,7 @@ function abCheck(dt) {
     const en = sideEn(side);
     const what = prev === 'aux' ? 'Einfädeln' : zone === 'aux' ? 'Ausfädeln' : 'Fahrstreifenwechsel';
     const whatE = prev === 'aux' ? 'Merging' : zone === 'aux' ? 'Exiting' : 'Lane change';
-    if (!indHeld(side, 1.2))
-      exFault(
-        'lcInd',
-        1,
-        'KO',
-        what + ': unterlassene oder zu späte Fahrtrichtungsanzeige nach ' + de,
-        whatE + ': no timely ' + en + ' indicator',
-        3,
-      );
+    if (!indHeld(side, 1.2)) laneSignalFault(side, what, whatE);
     const from = latStart(side);
     if (!mirrorOk(side, from))
       exFault('lcMir', 1, 'VB', what + ': unzureichende Verkehrsbeobachtung (Spiegel)', whatE + ': no mirror check', 3);
@@ -3126,16 +3132,25 @@ function taskStep(dt) {
   if (EX.inBay !== EX.wasBay && !EX.inBay && !EX.started) {
     EX.started = true;
     EX.pullOutT = EX.t;
+    const shown = signalShown(-1, SIGNAL_COUNTS_FOR.pullOut);
     const pullIndOk =
-      (P.ind === -1 && EX.t - EX.indSince >= 1) ||
-      (EX.prevSide === -1 && EX.t - EX.indLast[0] < 4 && EX.indLast[0] - EX.prevSince >= 1);
-    if (!pullIndOk)
+      (P.ind === -1 && EX.t - EX.indSince >= 1) || (EX.prevSide === -1 && shown && EX.indLast[0] - EX.prevSince >= 1);
+    if (!pullIndOk && shown)
       exFault(
         'pullInd',
         1,
         'KO',
-        'Unterlassene oder zu späte Fahrtrichtungsanzeige beim Anfahren',
-        'Pulled out without a timely left indicator',
+        'Zu späte Fahrtrichtungsanzeige beim Anfahren: erst links blinken, dann losfahren',
+        'Indicated too late when pulling out: indicate left first, then go',
+        3,
+      );
+    else if (!pullIndOk)
+      exFault(
+        'pullInd',
+        1,
+        'KO',
+        'Unterlassene Fahrtrichtungsanzeige beim Anfahren',
+        'Pulled out without indicating left',
         3,
       );
     const moveOff = Math.min(EX.t, EX.stillT);
@@ -3453,6 +3468,13 @@ function sirenFault(severity) {
     20,
   );
 }
+const PULL_OUT = { moving: 0.3, react: 0.7, brake: 2 };
+function droveUpToPullOut(P, setOffT, gap, closing) {
+  const since = EX.t - setOffT;
+  if (gap < -1 || gap > 4 || closing < 1.5 || since < PULL_OUT.react) return false;
+  const brakesInTime = P.acc < 0 && (closing * closing) / (-2 * P.acc) < gap;
+  return since > PULL_OUT.brake || !brakesInTime;
+}
 function scenarioStep(dt) {
   const P = EX.P;
   const e = P.e;
@@ -3510,7 +3532,9 @@ function scenarioStep(dt) {
     const r = relPos(W);
     const gap = r.dx - (W.len + P.len) / 2;
     const closing = P.v - W.v * Math.cos(W.h - P.h);
-    if (!W.dead && gap > -1 && gap < 4 && closing > 1.5 && Math.abs(r.dy) < 2.6) {
+    if (Q.setOffT == null && W.v > PULL_OUT.moving) Q.setOffT = EX.t;
+    const setOff = Q.setOffT != null;
+    if (!W.dead && setOff && Math.abs(r.dy) < 2.6 && droveUpToPullOut(P, Q.setOffT, gap, closing)) {
       Q.bad = true;
       exFault(
         'pullout',
@@ -3530,7 +3554,7 @@ function scenarioStep(dt) {
       (Q.outT != null && EX.t - Q.outT > 4)
     ) {
       Q.done = true;
-      if (!Q.bad && !EX.crash)
+      if (setOff && !Q.bad && !EX.crash)
         exPraise(
           'pullok',
           'Auf das ausparkende Fahrzeug vorausschauend reagiert',

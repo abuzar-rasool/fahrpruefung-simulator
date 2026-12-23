@@ -39,11 +39,14 @@ test('practice modes cover learning and free practice, defaulting to learning', 
   assert.equal(practiceModeOf(undefined), 'train');
 });
 
-test('the page writes no fixed key letter: keys come from the bindings of this keyboard', () => {
-  const html = readFileSync(new URL('../../drive.html', import.meta.url), 'utf8');
+test('no page writes a fixed key letter: keys come from the bindings of this keyboard', () => {
+  const read = (page) => readFileSync(new URL('../../' + page, import.meta.url), 'utf8');
+  const letters = (text) => text.match(/\([A-Z](?:, [A-Z])*\)|\b[A-Z]\/[A-Z]\/[A-Z]\b/g) || [];
+  const html = read('drive.html');
   const drive = html.slice(html.indexOf('<div id="drive"'), html.indexOf('<div id="tRotate">'));
   assert.ok(drive.length > 500, 'found the drive block');
   const menus = html.replace(drive, '').replace(/<style>[\s\S]*?<\/style>/, '');
   assert.deepEqual(menus.match(/<kbd[^>]*>\s*(?!Esc\b|Enter\b)[^<\s][^<]*<\/kbd>/g) || [], []);
-  assert.deepEqual(menus.replace(/<svg[\s\S]*?<\/svg>/g, '').match(/\([A-Z]\)|\b[A-Z]\/[A-Z]\/[A-Z]\b/g) || [], []);
+  assert.deepEqual(letters(menus.replace(/<svg[\s\S]*?<\/svg>/g, '')), []);
+  for (const page of ['index.html', 'privacy.html']) assert.deepEqual(letters(read(page)), [], page);
 });

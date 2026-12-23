@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { FONTS, useFont } from '../helpers/fonts.js';
 import { gameSuite } from '../helpers/suite.js';
 import { visibleTexts } from '../helpers/visible-texts.js';
 
@@ -56,6 +57,71 @@ test('the home screen marks neither free roam nor the mock test, and keys reach 
   await g.page.click('#bMenu');
   await g.page.waitForFunction(() => document.activeElement.id === 'bRoam');
   assert.equal((await look('#bRoam')).ring, false, 'back with the mouse, nothing is marked either');
+  assert.deepEqual(g.errors, []);
+});
+
+test('the home screen fits the windows of small laptops in both languages, camera included', ONE_TEST, async () => {
+  const g = await game('?onboard=1&mute', () => {
+    localStorage.setItem('fahrsimConsent', 'no');
+    localStorage.setItem('fahrsim', JSON.stringify({ lang: 'de', htSetup: 'skip' }));
+    navigator.mediaDevices.enumerateDevices = async () => [{ kind: 'videoinput' }];
+  });
+  await g.page.locator('#bHomeCam').waitFor();
+  const home = (learned, lang) =>
+    g.page.evaluate(
+      ([progress, language]) => {
+        localStorage.setItem('fahrsimLearn', JSON.stringify(progress));
+        document.querySelector(`#menu [data-lang-pick="${language}"]`).click();
+        busEmit('menu');
+        const menu = document.getElementById('menu');
+        const camera = document.getElementById('bHomeCam');
+        return {
+          camera: !camera.hidden,
+          icon: camera.querySelector('.ic').getBBox().width > 0,
+          cutOff: menu.scrollHeight - menu.clientHeight,
+        };
+      },
+      [learned, lang],
+    );
+  const last = { v: 1, onboardingDone: true, lastFaultCode: 'sh', lastFaultLesson: 'pull-out' };
+  const good = { camera: true, icon: true, cutOff: 0 };
+  for (const [width, height] of [
+    [1366, 650],
+    [1280, 600],
+  ]) {
+    await g.page.setViewportSize({ width, height });
+    for (const font of FONTS) {
+      await useFont(g.page, font);
+      for (const lang of ['de', 'en']) {
+        const where = `${lang}, ${width} × ${height}, ${font}`;
+        assert.deepEqual(await home({ v: 1 }, lang), good, `first visit, ${where}`);
+        assert.deepEqual(await home(last, lang), good, `after a fault, ${where}`);
+      }
+    }
+  }
+  assert.deepEqual(g.errors, []);
+});
+
+test('in a window too low for them, the wheel reaches the end of the home and the pause screen', ONE_TEST, async () => {
+  const g = await game('?nointro&seed=7&mute', returningPlayer);
+  await g.page.setViewportSize({ width: 910, height: 433 });
+  const wheelTo = async (id) => {
+    await g.page.locator(id).waitFor();
+    await g.page.mouse.move(300, 200);
+    await g.page.mouse.wheel(0, 900);
+    await g.page.waitForFunction(
+      (last) => document.querySelector(last).getBoundingClientRect().bottom <= innerHeight,
+      id,
+      { polling: 100, timeout: 10000 },
+    );
+  };
+  await g.page.evaluate(() => toMenu());
+  await wheelTo('#bSettings');
+  await g.page.evaluate(() => {
+    startDrive('free');
+    togglePause();
+  });
+  await wheelTo('#bPauseSet');
   assert.deepEqual(g.errors, []);
 });
 

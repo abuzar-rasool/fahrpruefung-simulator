@@ -17,7 +17,7 @@
   try {
     opt = JSON.parse(localStorage.getItem('fahrsim') || '{}') || {};
   } catch (e) {}
-  const nav = String((navigator.languages && navigator.languages[0]) || navigator.language || 'de').toLowerCase();
+  const nav = String((navigator.languages && navigator.languages[0]) || navigator.language || 'en').toLowerCase();
   const lang = opt.lang === 'de' || opt.lang === 'en' ? opt.lang : nav.startsWith('de') ? 'de' : 'en';
   root.dataset.lang = lang;
   root.lang = lang;
@@ -129,7 +129,9 @@
     const boot = el('boot');
     if (!boot) return;
     const langs = boot.querySelectorAll('[data-lang-pick]');
+    const title = document.querySelector('title');
     const mark = () => {
+      title.textContent = title.dataset[root.dataset.lang];
       el('bootName').textContent = nameNow();
       for (let i = 0; i < langs.length; i++)
         langs[i].setAttribute('aria-pressed', String(langs[i].dataset.langPick === root.dataset.lang));

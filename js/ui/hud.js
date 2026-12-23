@@ -15,7 +15,7 @@ import { tipFor } from './tips.js';
 import { coachShowing, coachTicked, coachUpdate } from './coach.js';
 import { addNote, cardAway, cardBack, cardNow, makeNote } from './direction.js';
 import { toastShow, toastsClear } from './toasts.js';
-import { dirIcon, icon, mountIcons } from './icons.js';
+import { dirIcon, icon } from './icons.js';
 import { capsBind, capsHtml, capsKey, inputKind, onTouch } from './keycaps.js';
 import { LESSON_RUN, lessonAction, lessonCard } from './lesson-run.js';
 import { lookNeed, turnSide } from './lookneed.js';
@@ -111,7 +111,6 @@ export function hudClear() {
 function hudSetup() {
   if (HUD.ready || typeof document === 'undefined' || !$('hud')) return;
   HUD.ready = true;
-  mountIcons();
   relabel();
   capsBind();
   for (const [id, act] of [

@@ -5,26 +5,50 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ## Unreleased
 
 ### Improved
-- **An introduction that waits for you.** The first drive now teaches one thing at a time on a quiet street: picking up speed, steering, braking, the indicator and the look over the shoulder. At the end you put it all together in one left turn. The next step only comes when you have managed the one before, and one short line with one key tells you what to do. A glowing line on the road shows the way, the car takes care of the pace, and at the junction it waits until you have signalled for three seconds and looked. No other cars get in your way and nothing counts as a mistake. If a try goes wrong, you start a little further back, with steering help if you need it. Before, indicator, look and turn came all at once, in a narrow one-way street.
-- **After the introduction you choose.** The result now offers free roam and the mock test side by side, like the home screen.
-- **Free roam: just the map.** When you pick free roam you now see the map, your start and one button. The list of exercises stands under *Practise*, where it belongs.
-- **The first drive is ready sooner.** The introduction takes place close to the test centre, where the streets are loaded first.
-- **Faster route planning.** Planning the next mock test takes less work. The routes stay the same.
-- **We can see where it stutters.** If you agreed to statistics, a drive now also sends how often and how long the picture froze, the loading time and the picture quality. If you withdraw your consent, the measuring stops at once and starts again only with the first drive after you agree again.
-- **Cities load faster and take less memory.** The game now builds the roads around you first and the rest while you drive, long before you can see it. Before, it built every road of the whole city before the start.
+- **A large city loads faster and takes less memory.** The game now builds the roads and signs around you first and the rest while you drive, before you can see it. Before, it built every road of the city before the start. Offenbach gains the most.
+
+## 2.2.0 (2026-12-23)
+
+### In short
+- **Your first drive is easy now.** The introduction teaches one thing at a time on a quiet street.
+- **Look around with your head.** If your computer has a camera, Glowlane asks you at the start whether you want to use it. The view now stands still until you really turn your head, and the picture stays on your device. You can also drive with the keys.
+- **The examiner is fairer.** A late signal is called “Indicated too late”, and a cyclist who waits beside you or a parked car that only signals no longer costs you a mistake.
+- **Everything moves more calmly,** the street behind the menu and the other cars in bends.
+- **On a phone you read at once** that you play Glowlane on a computer, and you can try four situations there.
+- **English is now the default.** If your browser is set to German, Glowlane still starts in German.
+
+### Kurz auf Deutsch
+- **Die erste Fahrt ist jetzt leicht.** Die Einführung zeigt dir auf einer ruhigen Straße eins nach dem anderen.
+- **Schau dich mit dem Kopf um.** Hat dein Computer eine Kamera, fragt Glowlane dich am Start, ob du sie nutzen möchtest. Der Blick bleibt jetzt ruhig, bis du den Kopf wirklich drehst, und das Bild bleibt auf deinem Gerät. Du kannst auch mit den Tasten fahren.
+- **Der Prüfer ist fairer.** Ein später Blinker heißt jetzt „Zu spät geblinkt“. Wartet ein Radfahrer neben dir oder blinkt ein parkendes Auto nur, zählt das nicht mehr als dein Fehler.
+- **Alles bewegt sich ruhiger,** die Straße hinter dem Menü und die anderen Autos in Kurven.
+- **Am Handy liest du sofort,** dass du Glowlane am Computer spielst, und kannst dort vier Situationen ausprobieren.
+- **Englisch ist jetzt die Standardsprache.** Ist dein Browser auf Deutsch gestellt, startet Glowlane weiter auf Deutsch.
+
+### Improved
+- **An easier introduction.** Your first drive teaches one thing at a time on a quiet street: speed, steering, braking, the indicator and the look over your shoulder, then one left turn with all of it. The next step comes only when you have managed the one before, and nothing counts as a mistake. Afterwards you choose between free roam and the mock test. The introduction is also ready sooner, because it takes place close to the test centre.
+- **Look around with your head from the start.** If your computer has a camera, Glowlane now asks you once at the start whether you want to set it up. You then turn your head for mirrors and blind spots, as in the real test, and the picture stays on your device. You can also go on with the keys. As long as the camera is off, the home screen recommends it below your choices. Before, it was offered only once, after the introduction. With the camera on, the exercises no longer name keys for these looks.
+- **The view stands still while you look ahead.** With head tracking, the picture moved a little all the time: when your head drifted, when you shifted on your chair and even when only your eyes moved. Now it stays where it is until you really turn your head, and then it turns as quickly and as far as before. If you sit a little differently after a while, it finds the new middle by itself.
+- **Other cars turn smoothly.** Cars, buses and bicycles near you follow a bend in one even movement instead of small jerks.
+- **Free roam: just the map.** You now see the map, your start and one button. The exercises stand under *Practise*.
+- **Faster route planning.** Planning the next mock test takes less work. The routes are as varied as before.
+- **Phones are told at once.** If you open Glowlane on a phone, you now read directly under the headline that it is not available on phones and that you play it on a laptop or computer. Two buttons follow: send yourself the link, or try four situations right there. The same words come after the four situations and when you open a link to a drive. Before, only a small line at the bottom said so.
 
 ### Fixed
-- **Another street from the pause is a clean start.** If you picked another street while the picture was fading at the edge of the map, the car jumped back to the old place. After a short exercise such as pulling out, the examiner stayed silent in the street you had picked.
-- **No more swinging out before a sharp right turn.** At Dag-Hammarskjöld-Platz in Offenbach cars first pulled four metres to the left, because the street they turned into was drawn with a loop. It now follows its real line, like one street in each Frankfurt area with the same mistake.
-- **Fair when a cyclist waits beside you.** If a cyclist stopped next to you at a red light and you both moved off, the examiner counted “Passed a cyclist too closely”. At junctions the 1.5 m do not apply to a cyclist who waited beside you (§ 5 (4) StVO), so this no longer counts, unless you steer towards them or stay close beside them. If a cyclist leaves the cycle lane next to you, you now have three seconds to make room.
-- **U-turns across a median go to the left.** At 21 places in Offenbach and Frankfurt where you can turn round across a median, the examiner said “right”, wanted the right indicator, and other cars indicated right too. All of it is now left, and you turn from the left lane.
-- **Cars turn in one smooth movement.** In a bend, other cars, buses and bicycles used to swing round in small jerks. They now follow the curve evenly, lean out of a parking space or bus stop without a sudden turn, and keep their direction when they stop in the middle of a turn. Close to your car they are drawn within ten centimetres of where they count as touched. How they drive has not changed.
-- **Mirrors right after a pause.** On slow computers the first pictures after a pause no longer stutter because of extra mirror work, and when you jump to another place every mirror shows the new street at once.
-- **Your answer about statistics counts everywhere at once.** If you withdraw your consent in one tab, the other open tabs stop as well. The switch in the settings always shows your current answer. If you agree in the middle of a drive, the result of that drive is no longer sent either.
+- **Fair when a cyclist waits beside you.** If a cyclist stopped next to you at a red light and you both moved off, the examiner counted “Passed a cyclist too closely”. At junctions the 1.5 m do not apply then (§ 5 (4) StVO). It still counts if you steer towards the cyclist or stay close beside them. If a cyclist leaves the cycle lane next to you, you have three seconds to make room.
+- **Fair at a parked car that signals.** If a parked car signalled and waited for you, the examiner could still count “Not ready to brake” while you passed it. This now counts only once the car has really set off and you do not brake in time.
+- **A late signal is called late.** If you change lanes or pull out and the indicator has been on for less than a second, the card now says “Indicated too late”. Before, it said “no signal”, as if you had not indicated at all. The result page counts late and missing signals in separate lines.
+- **No more swinging out before a sharp right turn.** At Dag-Hammarskjöld-Platz in Offenbach and at one street in each Frankfurt area, cars first pulled to the left before they turned right.
+- **U-turns go to the left.** At 21 places in Offenbach and Frankfurt where you can turn round across a median, the examiner said “right” and wanted the right indicator. It is now left, from the left lane.
+- **Another street from the pause is a clean start.** The car no longer jumps back to the old place, and the examiner no longer stays silent in the new street.
+- **The moving street behind the menu runs evenly.** The camera used to follow the car in small jerks and jumped at bends and junctions. It now glides along with the car in one slow movement per shot, without swaying, and on slow computers the menu lowers its sharpness instead of stuttering.
+- **Mirrors after a pause.** They no longer slow down the first pictures on slow computers, and they show the new street at once when you jump to another place.
+- **Menus fit low windows.** On a small laptop or with the browser zoomed in, the bottom of the home screen was cut off, and the camera setup could push its buttons out of the window. The setup now shows the picture beside the text there. The home screen needs less height, and it scrolls when a window is still too low, just like the pause screen.
+- **Your answer about statistics counts everywhere at once.** If you withdraw your consent, measuring stops at once, in other open tabs too, and the switch in the settings always shows your current answer. If you agree in the middle of a drive, that drive is not sent.
 
 ### Changed
-- **New cities with one command.** `npm run city:add -- <id>` builds a city from one record, checks it and only then replaces the published files; `npm run city:check` runs the same check for every city. [docs/CITIES.md](docs/CITIES.md) has the steps.
-- For our own statistics: the value `fps` in `perf_sample` is the average picture rate from this version on. Before, it was the median, so the two must not be compared.
+- **English unless your browser is German.** A browser set to German still starts in German, every other one in English, now also one that names no language. A shared link shows its preview in English, a link to a drive too. The language you have chosen always counts.
+- **We can see where it stutters.** If you agreed to statistics, a drive now also sends how often and how long the picture froze, the loading time and the picture quality.
 
 ## 2.1.1 (2026-12-23)
 
