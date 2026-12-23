@@ -4,7 +4,6 @@ import { MAP } from '../../js/core/map.js';
 import { INPUT } from '../../js/input/controls.js';
 import { EX, exStep } from '../../js/sim/examiner.js';
 import {
-  JUNCTION_LOOK,
   LOOK_REASONS,
   junctionLookInit,
   junctionLookStep,
@@ -156,7 +155,22 @@ test('a look into the mirror is no look into the side street', () => {
 test('after a long wait the look before the wait no longer counts, after a short one it does', () => {
   const c = sampleOf('giveWay', 'left,right');
   assert.deepEqual(roll(c, BOTH, { wait: 3 }).hints, []);
-  assert.equal(roll(c, BOTH, { wait: JUNCTION_LOOK.seconds + 1 }).hints.length, 1);
+  assert.equal(roll(c, BOTH, { wait: 20 }).hints.length, 1);
+});
+
+test('who leaves a living street looks both ways, and who passes one need not look into it', () => {
+  const living = (e) => !!(e.vb || e.lot || e.private);
+  let leavesPastTheLeft = 0;
+  inEachCity((id) => {
+    for (const n of MAP.nodeList.filter((q) => q.type === 'rvl'))
+      for (const c of n.conns) {
+        const sides = Object.keys(lookSides(c));
+        const others = n.arms.filter((arm) => arm.canIn && arm.e !== c.in);
+        if (living(c.in)) leavesPastTheLeft += sides.includes('left') ? 1 : 0;
+        else if (others.every((arm) => living(arm.e))) assert.deepEqual(sides, [], `${id} ${n.id} ${c.id}`);
+      }
+  });
+  assert.ok(leavesPastTheLeft > 0);
 });
 
 test('the mock test only remembers a missing look: no hint and no fault', () => {
