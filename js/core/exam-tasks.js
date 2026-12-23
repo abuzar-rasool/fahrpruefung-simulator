@@ -7,6 +7,7 @@ import { mulberry32 } from './util.js';
 export const BOX_S = 60;
 export const latestSeconds = () => EXAM.country.latest + BOX_S;
 const ROOMY_S = 23 * 60;
+const TOO_SHORT_S = 10 * 60;
 const NEEDED = 2;
 const CHOICE = 6;
 const TRIES = 30;
@@ -213,7 +214,8 @@ function bestTrip(plan, planned, parking, lists) {
     for (const spendable of [['sight'], ['sight', 'gb']]) {
       const more = moreTasks(plan, draft.route, lists, spendable);
       const secs = plan.secondsOf(more.route);
-      const rank = more.count * EXAM.max - Math.max(secs, ROOMY_S) - Math.max(0, EXAM.shortest - secs);
+      const missing = Math.max(0, EXAM.shortest - secs);
+      const rank = more.count * EXAM.max - Math.max(secs, ROOMY_S) - (missing && TOO_SHORT_S + missing);
       if (rank > best.rank) best = { ...more, rank, ending: draft.place };
       if (best.rank === NEEDED * EXAM.max - ROOMY_S) return best;
       if (more.count >= NEEDED) break;
