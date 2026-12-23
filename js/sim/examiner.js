@@ -3453,6 +3453,13 @@ function sirenFault(severity) {
     20,
   );
 }
+const PULL_OUT = { moving: 0.3, react: 0.7, brake: 2 };
+function droveUpToPullOut(P, setOffT, gap, closing) {
+  const since = EX.t - setOffT;
+  if (gap < -1 || gap > 4 || closing < 1.5 || since < PULL_OUT.react) return false;
+  const brakesInTime = P.acc < 0 && (closing * closing) / (-2 * P.acc) < gap;
+  return since > PULL_OUT.brake || !brakesInTime;
+}
 function scenarioStep(dt) {
   const P = EX.P;
   const e = P.e;
@@ -3510,7 +3517,9 @@ function scenarioStep(dt) {
     const r = relPos(W);
     const gap = r.dx - (W.len + P.len) / 2;
     const closing = P.v - W.v * Math.cos(W.h - P.h);
-    if (!W.dead && gap > -1 && gap < 4 && closing > 1.5 && Math.abs(r.dy) < 2.6) {
+    if (Q.setOffT == null && W.v > PULL_OUT.moving) Q.setOffT = EX.t;
+    const setOff = Q.setOffT != null;
+    if (!W.dead && setOff && Math.abs(r.dy) < 2.6 && droveUpToPullOut(P, Q.setOffT, gap, closing)) {
       Q.bad = true;
       exFault(
         'pullout',
@@ -3530,7 +3539,7 @@ function scenarioStep(dt) {
       (Q.outT != null && EX.t - Q.outT > 4)
     ) {
       Q.done = true;
-      if (!Q.bad && !EX.crash)
+      if (setOff && !Q.bad && !EX.crash)
         exPraise(
           'pullok',
           'Auf das ausparkende Fahrzeug vorausschauend reagiert',

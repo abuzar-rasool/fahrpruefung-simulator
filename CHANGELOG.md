@@ -14,6 +14,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ### Fixed
 - **Fair when a cyclist waits beside you.** If a cyclist stopped next to you at a red light and you both moved off, the examiner counted “Passed a cyclist too closely”. At junctions the 1.5 m do not apply then (§ 5 (4) StVO). It still counts if you steer towards the cyclist or stay close beside them. If a cyclist leaves the cycle lane next to you, you have three seconds to make room.
+- **Fair at a parked car that signals.** If a parked car signalled and waited for you, the examiner could still count “Not ready to brake” while you passed it. This now counts only once the car has really set off and you do not brake in time.
 - **No more swinging out before a sharp right turn.** At Dag-Hammarskjöld-Platz in Offenbach and at one street in each Frankfurt area, cars first pulled to the left before they turned right.
 - **U-turns go to the left.** At 21 places in Offenbach and Frankfurt where you can turn round across a median, the examiner said “right” and wanted the right indicator. It is now left, from the left lane.
 - **Another street from the pause is a clean start.** The car no longer jumps back to the old place, and the examiner no longer stays silent in the new street.
