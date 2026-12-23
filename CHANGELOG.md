@@ -23,7 +23,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Your answer about statistics counts everywhere at once.** If you withdraw your consent, measuring stops at once, in other open tabs too, and the switch in the settings always shows your current answer. If you agree in the middle of a drive, that drive is not sent.
 
 ### Changed
-- **English unless your browser is German.** A browser set to German still starts in German, every other one in English, now also one that names no language. A shared link shows its preview in English. The language you have chosen always counts.
+- **English unless your browser is German.** A browser set to German still starts in German, every other one in English, now also one that names no language. A shared link shows its preview in English, a link to a drive too. The language you have chosen always counts.
 - **We can see where it stutters.** If you agreed to statistics, a drive now also sends how often and how long the picture froze, the loading time and the picture quality.
 
 ## 2.1.1 (2026-12-23)

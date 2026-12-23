@@ -9,7 +9,8 @@ import { cityGraphPath, landingMaps } from '../../tools/landing_map.js';
 const ROOT = path.join(import.meta.dirname, '..', '..');
 const LANDING = path.join(ROOT, 'public', 'landing');
 const page = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-const meta = (name) => page.match(`<meta (?:name|property)="${name}" content="([^"]+)">`)[1];
+const drive = fs.readFileSync(path.join(ROOT, 'drive.html'), 'utf8');
+const meta = (name, html = page) => html.match(`<meta (?:name|property)="${name}" content="([^"]+)">`)?.[1];
 const bothLanguages = (text) => text.length === 2 && text.every((part) => part.trim().length > 1);
 
 test('every situation on the start page has one right answer and texts in both languages', () => {
@@ -46,10 +47,19 @@ test('the start page says everything in German and in English', () => {
 
 test('a shared link says in English what this is and where it runs', () => {
   assert.match(page, /<html lang="en" data-lang="en"/);
-  assert.match(page, /<title>[^<]*German driving test simulator/);
+  assert.match(page, /<title data-de="[^"]*Fahrprüfung im Browser üben" [^>]*>[^<]*German driving test simulator</);
   assert.match(meta('og:title'), /German driving test simulator/);
   assert.match(meta('description'), /^Practise the German practical driving test/);
   assert.equal(meta('og:description'), 'Not available on phones. Play it on a laptop or computer.');
+});
+
+test('a shared link to a drive has the same preview and stands for its own address', () => {
+  const title = (html) => html.match(/<title[\s\S]*?<\/title>/)[0];
+  assert.equal(title(drive), title(page));
+  assert.match(drive, /<html lang="en">/);
+  for (const name of ['description', 'og:type', 'og:title', 'og:description', 'og:image', 'twitter:card'])
+    assert.equal(meta(name, drive), meta(name), name);
+  assert.equal(meta('og:url', drive), undefined);
 });
 
 test('a phone reads the same two lines before the four situations and after them', () => {

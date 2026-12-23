@@ -174,5 +174,6 @@ test('shared simulator links still open the simulator, other links stay on the s
   assert.equal(new URL(page.url()).pathname, '/');
   await page.goto(srv.url + '?town=offenbach&seed=7&mute', { waitUntil: 'commit' });
   await page.waitForURL(srv.url + GAME + '?town=offenbach&seed=7&mute', { waitUntil: 'commit' });
+  await page.waitForFunction(() => /Fahrprüfung im Browser üben/.test(document.title), null, POLL);
   await close();
 });

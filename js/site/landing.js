@@ -12,7 +12,6 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const onPhone = root.classList.contains('phone');
 const both = (text) => `<span class="de">${text[0]}</span><span class="en">${text[1]}</span>`;
 const spoken = (text) => text[root.dataset.lang === 'en' ? 1 : 0];
-const TITLE = ['Glowlane – Mach deine Fehler hier. Fahrprüfung im Browser üben', document.title];
 const lookFrame = (index) => MEDIA + 'look/' + String(index).padStart(2, '0') + '.webp';
 
 function rememberLanguage(lang) {
@@ -24,8 +23,9 @@ function rememberLanguage(lang) {
 
 function language() {
   const buttons = all('[data-lang-pick]');
+  const [title] = all('title');
   const show = () => {
-    document.title = spoken(TITLE);
+    title.textContent = title.dataset[root.dataset.lang];
     for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.langPick === root.dataset.lang));
   };
   for (const b of buttons)

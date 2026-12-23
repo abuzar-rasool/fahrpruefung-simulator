@@ -129,7 +129,9 @@
     const boot = el('boot');
     if (!boot) return;
     const langs = boot.querySelectorAll('[data-lang-pick]');
+    const title = document.querySelector('title');
     const mark = () => {
+      title.textContent = title.dataset[root.dataset.lang];
       el('bootName').textContent = nameNow();
       for (let i = 0; i < langs.length; i++)
         langs[i].setAttribute('aria-pressed', String(langs[i].dataset.langPick === root.dataset.lang));
