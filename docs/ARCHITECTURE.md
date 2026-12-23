@@ -458,7 +458,7 @@ restarts it at the end of the route. In the menu, `js/render/attract.js` replace
 (`attractMode()` in `view.js`, also behind the setup pages except the cockpit practice). The camera hangs on the
 drawn car (`shownCar()`, between two simulation steps) and turns with the street in one soft movement, so it never
 moves in steps or jumps within a shot (`test/unit/attract.test.js`). The menu has its own picture ladder: it starts
-from the level of the last drive and never changes what the ladder of the drives has learned or stored. The first frame of a drive
+from the level of the last drive and never changes what the ladder of the drives has learned or stored. `pictureWork` in `graphics-clock.js` keeps their measured times apart, also those that arrive late. The first frame of a drive
 returns to the driver camera. The first test drive is coached by `js/ui/coach.js`
 (handbrake, gas, steering, brakes); its step is shown in the action line and never names a judged duty.
 

@@ -15,7 +15,7 @@ import {
   rememberedLevel,
   shadowTurn,
 } from './quality.js';
-import { graphicsClock } from './graphics-clock.js';
+import { graphicsClock, pictureWork } from './graphics-clock.js';
 import { stillPicture } from './still.js';
 import { impatient, patientPipelines } from './patient.js';
 import * as THREE from 'three';
@@ -378,7 +378,7 @@ export async function init3D() {
   };
   window.addEventListener('resize', size);
   size();
-  clock = graphicsClock(renderer);
+  work = pictureWork(graphicsClock(renderer));
   busOn('driveStart', () => ladder?.forgetSlow());
   envInit();
   openLadder();
@@ -676,8 +676,7 @@ let level = FULL;
 let driven = FULL;
 let ladder = null;
 let menuLadder = null;
-let clock = null;
-let scriptMs = null;
+let work = null;
 let noted = null;
 let stored = null;
 let graphicsSetting;
@@ -727,27 +726,23 @@ function applyLevel(next) {
 export function drawFrame(now, startedAt) {
   if (!standing.due(SIM.state, now, !$('settings').hidden)) return;
   const driving = SIM.state === 'drive';
-  if (document.hidden || !(driving || menuShown())) {
+  const side = driving ? 'drive' : menuShown() ? 'menu' : 'other';
+  const spent = work.of(side);
+  if (document.hidden || side === 'other') {
     render();
     return;
   }
   if (driving && !ladder) openLadder();
   if (!driving) menuLadder ??= pictureLadder({ graphics: 6, script: 0, current: { ...driven, script: 0 } });
   const steps = driving ? ladder : menuLadder;
-  const due = steps.tick(now, { script: scriptMs, graphics: clock.read() });
+  const due = steps.tick(now, spent);
   if (!due) return;
   if (driving) {
     driven = ladder.level;
     applyLevel(driven);
     remember(ladder.settled(now));
   } else applyLevel({ ...menuLadder.level, script: driven.script });
-  clock.begin();
-  try {
-    render(false, now);
-  } finally {
-    clock.end();
-  }
-  scriptMs = performance.now() - startedAt;
+  work.measure(() => render(false, now), startedAt);
 }
 export function pictureReport() {
   return {
