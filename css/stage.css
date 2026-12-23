@@ -545,6 +545,12 @@ body:has(> :is(#menu, #pause, #settings, #help, #town, #freeSpot, #report, #ob):
 .pickRow:last-child {
   border-bottom: 1px solid var(--line);
 }
+.doc .sourceLogo,
+.doc .sourceLogo img {
+  display: block;
+  width: 144px;
+  height: 48px;
+}
 .doc .sources {
   margin: 0;
   padding-left: 20px;

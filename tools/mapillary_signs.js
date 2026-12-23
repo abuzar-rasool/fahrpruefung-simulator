@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-export const MAPILLARY_ATTRIBUTION = 'Verkehrszeichen: Mapillary, CC BY-SA 4.0';
+export const MAPILLARY_ATTRIBUTION = 'Verkehrszeichen: Mapillary (https://www.mapillary.com), bearbeitet';
 export const SIGN_BOX = { s: 50.0465, w: 8.72, n: 50.139, e: 8.85 };
 const STEP = 0.005;
 const LIMIT = 5000;

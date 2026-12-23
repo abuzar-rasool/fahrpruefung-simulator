@@ -89,14 +89,21 @@ outside those tiles; their position and height are entered by hand as plain fact
 
 ## Real traffic signs of Offenbach (`public/towns/offenbach/v1/graph.json`, key `msigns`)
 
-Verkehrszeichen: Mapillary, CC BY-SA 4.0. The places, types and facing directions of the real traffic signs in the
-whole-city mode come from the Mapillary map features (traffic signs detected in street-level photos), published under
-the Creative Commons Attribution-ShareAlike 4.0 licence (https://creativecommons.org/licenses/by-sa/4.0/).
+Verkehrszeichen: [Mapillary](https://www.mapillary.com), bearbeitet. The places, types and facing directions of the real
+traffic signs in the whole-city mode come from the Mapillary map features: data that Mapillary extracts from street-level
+photos. Section 11 of the [Mapillary Terms of Use](https://www.mapillary.com/terms) (effective 15 February 2024, read on
+23 December 2026) says that an application with such data must visibly show the Mapillary logo and link to the Mapillary
+homepage; Help shows both under "Sources and licences". Section 3 names CC BY-SA for content of other users, such as the
+photos. The terms name no Creative Commons licence for the extracted data, so none is claimed here; this question is open.
 `tools/mapillary_signs.js` fetches them once from the Mapillary API v4 into a local cache outside the repository, and
 `tools/city_signs.js` (run by `tools/build_city.js`) keeps the signs that matter for driving, snaps each one to the
-nearest street and its direction of travel, and drops duplicates (edited). The derived sign list stays under
-CC BY-SA 4.0. The signs are drawn with the sign images listed in [SIGNS.md](SIGNS.md); Help shows the credit next
-to the OpenStreetMap and LoD2 credits.
+nearest street and its direction of travel, and drops duplicates (edited). The signs are drawn with the sign images listed
+in [SIGNS.md](SIGNS.md). The credit text inside the published `graph.json` still has the older wording until the next build.
+
+`public/brand/mapillary-logo.png` is the official Mapillary logo for dark backgrounds, unmodified, from the
+[Mapillary press kit](https://www.mapillary.com/press-kit) (`logos.zip`, v0.0.4). It is a trademark of Mapillary and appears
+only as the attribution that section 11 asks for. The "Logo usage guidelines" in the kit allow no change of colour, spacing,
+typeface or proportions.
 
 ## Town sounds
 
