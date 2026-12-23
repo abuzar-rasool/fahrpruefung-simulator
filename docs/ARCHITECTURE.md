@@ -196,7 +196,7 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   writes `js/data/towns.js`. In `js/core/map.js`, `realLayout` turns it into nodes and edges (`easeBends` rounds corners
   that are tighter than a car can follow), puts the start next to the test centre, links the northernmost exit to the
   same Landstraße and Autobahn as the generated towns, and then reuses the priority rules and `genRoute`.
-  `test/unit/realtown.test.js` checks every new town. The test-centre site of a town is set in its `site` entry: the
+  The test-centre site of a town is set in its `site` entry: the
   yard lane (`drive`, in metres from the test centre, ending at the gate), the street that reaches the gate (`street`,
   OSM way ids, kept even when it is a dead end), the bay and the yard model (`model`: apron, bays, signs, fences, flags
   …). After simplifying, the tool adds these as edges with flags: 8 dead end (no route goes in, no traffic), 16 exit
