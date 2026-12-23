@@ -4,6 +4,9 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### Fixed
+- **The settings fit low windows too.** In a very low window, half of the last tab was cut off, and so was the end of the list beside it. The title now stands next to the logo there, and every tab is in view. If a window is lower still, the tabs scroll.
+
 ## 2.2.0 (2026-12-23)
 
 ### In short
