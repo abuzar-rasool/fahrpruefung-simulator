@@ -65,6 +65,13 @@ test('the reverse gear key stays on screen from stopping at the place until reve
   assert.equal(gear({ type: '', v: 0, gear: 'D' }), null);
 });
 
+test('in the mock test nothing tells the candidate where to stop and reverse into a bay', () => {
+  const box = { out: false, backs: true, moved: false, entered: false, along: 5 };
+  const s = { type: 'box', v: 0, gear: 'D', reversing: false, box };
+  assert.equal(gearStep({ ...s, help: true })?.id, 'reverse');
+  assert.equal(gearStep({ ...s, help: false }), null);
+});
+
 test('parking in a square bay: past it, stop, reverse, look round, steer in, straighten, and further in', () => {
   const box = { out: false, backs: true, moved: false, entered: false, along: -20, angle: 90, road: 3 };
   const s = { type: 'box', v: 3, ind: 0, gear: 'D', around: true, reversing: false, box };

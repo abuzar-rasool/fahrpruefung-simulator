@@ -33,13 +33,16 @@ function watchBrake() {
 }
 
 const wantsBack = () => EX.roam && EX.ab.zone == null && WISH.askedAt != null && EX.t - WISH.askedAt < SHOW_S;
-const parkedBackwards = () => EX.task?.type === 'park' && EX.task.revT != null;
+const taskShowsGear = () => {
+  const { type, phase, revT } = EX.task || {};
+  return type === 'box' ? phase !== 'soon' : type === 'park' && revT != null;
+};
 
 export function gearNeed(helping) {
   watchBrake();
   const standing = P.v <= STANDING;
   if (P.gear !== 'N') WISH.backwards = P.gear === 'D' && standing && EX.task?.revT == null;
   if (P.manual || P.gear !== 'N') return helping && wantsBack() ? selectReverse(P) : null;
-  if (!standing || EX.phase !== 'drive' || parkedBackwards()) return null;
+  if (!standing || EX.phase !== 'drive' || taskShowsGear()) return null;
   return WISH.backwards ? TASK_STEPS.reverseAgain : TASK_STEPS.forwardNeutral;
 }

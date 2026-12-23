@@ -59,8 +59,9 @@ const readyInBox = ({ backs, out, moved, entered, along }) =>
 const readyToReverse = (s) =>
   !s.reversing && s.v <= 0.3 && (s.type === 'box' ? readyInBox(s.box) : s.type === 'corner' ? s.passed : s.toCar <= 3);
 
+export const onYourOwn = (s) => s.type === 'box' && !s.help;
 export function gearStep(s) {
-  return s.type && readyToReverse(s) ? selectReverse(s) : null;
+  return s.type && !onYourOwn(s) && readyToReverse(s) ? selectReverse(s) : null;
 }
 
 function cornerStep(s) {

@@ -1178,8 +1178,27 @@ html:not(.touch) .onTouch {
     min-height: 48px;
   }
 }
+@media (max-height: 680px) {
+  #safetyList {
+    margin-top: 16px;
+  }
+  #safetyList .listRow {
+    min-height: 44px;
+  }
+  #safetyWhy {
+    min-height: 0;
+  }
+  #safety .row {
+    margin-top: 16px;
+  }
+}
+@media (max-height: 680px) and (min-width: 640px) {
+  #safety .stageTitle {
+    font-size: 36px;
+  }
+}
 @media (max-height: 620px) and (min-width: 640px) {
-  :is(#menu, #pause, #ob) {
+  :is(#menu, #pause, #ob, #safety) {
     gap: 8px;
     padding-block: 16px;
   }

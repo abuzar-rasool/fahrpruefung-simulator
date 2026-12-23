@@ -24,7 +24,7 @@ import { gearNeed } from './gearneed.js';
 import { lookNeed, turnSide } from './lookneed.js';
 import { promptDone, promptFor } from './prompts.js';
 import { hotspotHint } from './hotspots.js';
-import { gearStep, taskStep } from './taskhint.js';
+import { gearStep, onYourOwn, taskStep } from './taskhint.js';
 import { hudScale } from './hudscale.js';
 
 const PROMPT_OK_MS = 500;
@@ -346,6 +346,7 @@ function taskState() {
   const s = TASK;
   s.type = EX.phase !== 'drive' ? '' : boxNear(T) ? 'box' : T && T.corner ? 'corner' : parkingNow() ? 'park' : '';
   if (!s.type) return s;
+  s.help = !!SIM.help;
   s.v = P.v;
   s.gear = P.gear;
   s.ind = P.ind || 0;
@@ -417,7 +418,7 @@ function promptSnap() {
   const task = taskState();
   const gear = gearNeed(helping);
   s.gearStep = gearStep(task) || gear;
-  s.lookBackDue = lookBackDue();
+  s.lookBackDue = lookBackDue() && !onYourOwn(task);
   s.lookingBack = task.lookingBack = lookingBack();
   s.task = helping ? taskNow(task, need) : null;
   s.notice = null;

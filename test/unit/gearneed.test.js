@@ -205,6 +205,20 @@ test('neutral ends reverse parking without a word about gears', () => {
   assert.equal(gearNeed(true), null);
 });
 
+test('parking in a bay has its own hints, so neutral adds none there', () => {
+  rollOn(roadTo('prio'), 40);
+  press(2, BRAKE);
+  playerAction('gear');
+  assert.equal(P.gear, 'N');
+  for (const phase of ['in', 'out']) {
+    EX.task = { type: 'box', phase };
+    assert.equal(gearNeed(false), null, phase);
+  }
+  EX.task = { type: 'box', phase: 'soon' };
+  assert.ok(gearNeed(false), 'the bay is not there yet');
+  EX.task = null;
+});
+
 test('a manual car is shown the clutch and the gear key', () => {
   rollOn(roadTo('prio'), 40);
   assert.deepEqual(stopAndBrakeAgain({ ...BRAKE, clutch: true }, MANUAL), ['reverseManual']);
