@@ -11,7 +11,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ### Fixed
 - **Trees with clear, bright leaves again.** The small twigs that came with 2.1.0 made street trees dark and blurred at driving distance. The leaves are back to their size and colour from 2.0.0. Trees far away still look the same as trees near you.
 - **Street lamps shine again at night.** On most computers the lamp heads stayed dark in 2.1.0 although their light fell on the street.
-- **Mirrors that move smoothly again.** Since the right mirror became visible all the time, each mirror was redrawn only 20 times a second. All three are back at 30, and drawing one costs a little less.
+- **Mirrors that move smoothly again.** Since the right mirror became visible all the time, each mirror was redrawn only 20 times a second on most screens. All three now get 30 or more pictures a second. On a computer that cannot keep up they are redrawn less often, but still more often than in 2.1.0.
 - **A sharp picture that stays sharp.** If the computer is busy for a moment, the simulator lowers the picture detail and brings it back sooner than before. A short busy moment no longer makes the next drive start with a blurred picture.
 - **Even turns.** The car body, its lights and your view turn smoothly between driving steps, also when the picture rate changes.
 - **Links to a drive work from a phone.** A phone that opened such a link downloaded the whole game only to say that you need a computer, and *Copy link* forgot the route. Now the start page with its four situations opens at once, and *Send the link to your computer* passes on exactly the drive you were sent.

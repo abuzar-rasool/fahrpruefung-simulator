@@ -1,5 +1,6 @@
 import { buildPlaces } from './places.js';
 import { trafficPose } from './motion.js';
+import { noteInstanceBounds } from './mirror-batches.js';
 import { fleetLevel } from './fleet.js';
 import { crowdStart, drawAdult, drawRider, crowdEnd } from './crowd.js';
 import * as THREE from 'three';
@@ -1757,6 +1758,7 @@ export function packSignals(sigs, meshes, at, reach) {
     if (!mesh) continue;
     mesh.count = count[kind];
     mesh.visible = count[kind] > 0;
+    noteInstanceBounds(mesh);
     mesh.instanceMatrix.clearUpdateRanges();
     mesh.instanceMatrix.addUpdateRange(0, count[kind] * 16);
     mesh.instanceMatrix.needsUpdate = true;

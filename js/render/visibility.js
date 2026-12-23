@@ -12,12 +12,6 @@ function range(name) {
   return FULL_RANGE;
 }
 
-const MIRROR_FRAMES = { even: [0, 1, 1], relaxed: [0, 1, 3] };
-export function mirrorDue(frame, mirror, { relaxed = false, held = false } = {}) {
-  const every = (relaxed ? 4 : 2) / (held ? 2 : 1);
-  return (frame - MIRROR_FRAMES[relaxed ? 'relaxed' : 'even'][mirror]) % every === 0;
-}
-
 export function instanceSource(mesh) {
   const geo = mesh.geometry;
   if (!geo.boundingSphere) geo.computeBoundingSphere();

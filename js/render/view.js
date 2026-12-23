@@ -1,10 +1,11 @@
 import { mirrorBatches } from './mirror-batches.js';
+import { mirrorPace } from './mirror-pace.js';
 import { facadesReady } from './facade-material.js';
 import { surfaceSharpness, surfacesReady } from './surfaces.js';
 import { makeLaneGuide, makeReverseGuide } from './lane-guide.js';
 import { mirrorStrip, sideMirror } from './mirror-strip.js';
 import { turnGazeStep } from './turn-gaze.js';
-import { adapterName, detectGraphicsTier, mirrorDue, warmStandIns, trafficVisibility } from './visibility.js';
+import { adapterName, detectGraphicsTier, warmStandIns, trafficVisibility } from './visibility.js';
 import {
   FULL,
   QUALITY_KEY,
@@ -561,6 +562,7 @@ export async function warmUp(onStep) {
 }
 const onTouch = () => document.documentElement.classList.contains('touch');
 const drawMirror = mirrorBatches();
+const mirrorTurns = mirrorPace();
 const mirrorFrustum = new THREE.Frustum();
 const localViewProjection = new THREE.Matrix4();
 
@@ -729,7 +731,7 @@ export function drawFrame(now, startedAt) {
   remember(ladder.settled(now));
   clock.begin();
   try {
-    render();
+    render(false, now);
   } finally {
     clock.end();
   }
@@ -754,8 +756,8 @@ const SIGNAL_MARGIN = 200;
 const CAMERA_AT = new THREE.Vector3();
 const trafficView = trafficVisibility();
 const mirrorExtras = () => [SIM.birds.mesh, ...Object.values(W3.sigLenses ?? {})];
-export const render = (street = false) => onePicture(() => drawPicture(street));
-function drawPicture(street) {
+export const render = (street = false, shownAt = performance.now()) => onePicture(() => drawPicture(street, shownAt));
+function drawPicture(street, shownAt) {
   placePlayer();
   const now = performance.now();
   const attract = street || attractMode(now);
@@ -796,28 +798,34 @@ function drawPicture(street) {
   camera.updateMatrix();
   localViewProjection.copy(camera.matrix).invert().premultiply(camera.projectionMatrix);
   mirrorFrustum.setFromProjectionMatrix(localViewProjection, camera.coordinateSystem);
-  envMirror(true);
-  const checking = P.lookKey === 'mirror' && SIM.state === 'drive';
-  const opening = cockpit.strip.show(checking);
-  const side = cockpit.side.show(!checking && !HT.on && !onTouch() && Math.abs(P.lookYaw) < 1.25);
-  const active = cockpit.mirrors.filter(
-    (m, i) => checking || (side && i === 2) || mirrorFrustum.intersectsSphere(m.bounds),
-  );
-  const pace = { relaxed: heldBack >= 1, held: level.hold };
-  for (const [i, m] of cockpit.mirrors.entries()) {
-    const visible = active.includes(m);
-    const looking = P.lookAt === m.key || P.lookTgt === m.key;
-    const due = MAP.info?.city ? mirrorDue(SIM.frame, i, pace) : i === 0 || i === 1 + (SIM.frame & 1);
-    if (visible && (opening || !m.inView || looking || due)) {
-      renderer.setRenderTarget(m.rt);
-      const reflect = () => pipelines.draw(() => renderer.render(scene, m.cam));
-      if (MAP.info?.city && STREAM.on && VR.tr) drawMirror(m.cam, VR.list, STREAM.trees.T, reflect, mirrorExtras());
-      else reflect();
-    }
-    m.inView = visible;
-  }
-  envMirror(false);
+  drawMirrors(shownAt);
   (native ? SIM.sun.shadow : renderer.shadowMap).needsUpdate = shadowDue();
   renderer.setRenderTarget(null);
   pipelines.draw(() => renderer.render(scene, camera));
+}
+function drawMirrors(shownAt) {
+  const checking = P.lookKey === 'mirror' && SIM.state === 'drive';
+  const opening = cockpit.strip.show(checking);
+  const side = cockpit.side.show(!checking && !HT.on && !onTouch() && Math.abs(P.lookYaw) < 1.25);
+  const city = MAP.info?.city;
+  mirrorTurns.next(shownAt);
+  envMirror(true);
+  try {
+    for (const [i, m] of cockpit.mirrors.entries()) {
+      const visible = checking || (side && i === 2) || mirrorFrustum.intersectsSphere(m.bounds);
+      const looking = P.lookAt === m.key || P.lookTgt === m.key;
+      const due = city ? mirrorTurns.due(i, SIM.frame, heldBack >= 1) : i === 0 || i === 1 + (SIM.frame & 1);
+      if (visible && (opening || !m.inView || looking || due)) {
+        renderer.setRenderTarget(m.rt);
+        const reflect = () => pipelines.draw(() => renderer.render(scene, m.cam));
+        if (city && STREAM.on && VR.tr) drawMirror(m.cam, VR.list, STREAM.trees.T, reflect, mirrorExtras());
+        else reflect();
+        mirrorTurns.drew(i);
+      }
+      m.inView = visible;
+    }
+  } finally {
+    envMirror(false);
+    renderer.setRenderTarget(null);
+  }
 }

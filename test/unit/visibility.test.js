@@ -18,13 +18,12 @@ import {
   detectGraphicsTier,
   fixedFrustum,
   instanceSource,
-  mirrorDue,
   showProps,
   staticInstanceCells,
   trafficVisibility,
   warmStandIns,
 } from '../../js/render/visibility.js';
-import { mirrorBatches } from '../../js/render/mirror-batches.js';
+import { mirrorBatches, noteInstanceBounds } from '../../js/render/mirror-batches.js';
 import { bindFleetBody } from '../../js/render/fleet.js';
 
 function view(yaw = 0) {
@@ -262,28 +261,7 @@ test('weak computers are recognised from cores, memory and the name of the graph
   assert.equal(detectGraphicsTier({ opt: 'high', cores: 2, memory: 2 }), 'standard');
 });
 
-test('three mirrors at once each get enough new pictures', async () => {
-  const perSecond = (fps, pace) =>
-    [0, 1, 2].map((mirror) => {
-      let drawn = 0;
-      for (let frame = 600; frame < 600 + fps; frame++) if (mirrorDue(frame, mirror, pace)) drawn++;
-      return drawn;
-    });
-  assert.deepEqual(perSecond(60, {}), [30, 30, 30]);
-  assert.deepEqual(perSecond(60, { relaxed: true }), [15, 15, 15]);
-  assert.deepEqual(perSecond(30, { held: true }), [30, 30, 30]);
-  assert.deepEqual(perSecond(30, { held: true, relaxed: true }), [15, 15, 15]);
-});
-
-test('mirror work is spread evenly over the pictures', async () => {
-  const load = (pace) =>
-    [8, 9, 10, 11].map((frame) => [0, 1, 2].filter((mirror) => mirrorDue(frame, mirror, pace)).length);
-  assert.deepEqual(load({}), [1, 2, 1, 2]);
-  assert.deepEqual(load({ relaxed: true }), [1, 1, 0, 1]);
-  assert.deepEqual(load({ held: true }), [3, 3, 3, 3]);
-});
-
-test('a mirror skips signals and birds it cannot show and gives them back', async () => {
+test('a mirror skips signals and birds it cannot show and gives them back', () => {
   const cam = new PerspectiveCamera(40, 2, 0.1, 200);
   const at = (...zs) => {
     const mesh = new InstancedMesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial(), zs.length);
@@ -295,22 +273,51 @@ test('a mirror skips signals and birds it cannot show and gives them back', asyn
   const off = at(-40);
   off.visible = false;
   const draw = mirrorBatches();
-  let seen = null;
-  const look = () => (seen = [behind, partly, off].map((mesh) => mesh.visible));
-  draw(cam, [], { vars: [] }, look, [behind, partly, off, null]);
-  assert.deepEqual(seen, [false, true, false]);
-  assert.deepEqual(look(), [true, true, false]);
+  const seen = () => [behind, partly, off].map((mesh) => mesh.visible);
+  let inMirror = null;
+  draw(cam, [], { vars: [] }, () => (inMirror = seen()), [behind, partly, off, null]);
+  assert.deepEqual(inMirror, [false, true, false]);
+  assert.deepEqual(seen(), [true, true, false]);
   assert.equal(partly.count, 2);
-  assert.throws(() =>
-    draw(
-      cam,
-      [],
-      { vars: [] },
-      () => {
-        throw new Error('lost');
-      },
-      [behind],
-    ),
-  );
-  assert.equal(behind.visible, true);
+  behind.setMatrixAt(0, new Matrix4().makeTranslation(0, 0, -30));
+  noteInstanceBounds(behind);
+  draw(cam, [], { vars: [] }, () => (inMirror = seen()), [behind]);
+  assert.equal(inMirror[0], true);
+});
+
+test('an error while a mirror is prepared or drawn leaves the next picture complete', () => {
+  const cam = new PerspectiveCamera(60, 1, 0.1, 300);
+  const car = instances();
+  const matrices = car.instanceMatrix.array.slice();
+  const colours = car.instanceColor.array.slice();
+  const lamp = instances();
+  lamp.setMatrixAt(1, new Matrix4().makeTranslation(0, 0, 90));
+  lamp.count = 1;
+  lamp.setMatrixAt(0, new Matrix4().makeTranslation(0, 0, 90));
+  const broken = instances();
+  const draw = mirrorBatches();
+  const whole = () => {
+    assert.deepEqual([car.visible, car.count, lamp.visible], [true, 3, true]);
+    assert.deepEqual(car.instanceMatrix.array, matrices);
+    assert.deepEqual(car.instanceColor.array, colours);
+  };
+  broken.getMatrixAt = () => {
+    throw new Error('selection');
+  };
+  let drawn = 0;
+  assert.throws(() => draw(cam, [car, broken], { vars: [] }, () => drawn++, [lamp]), /selection/);
+  assert.equal(drawn, 0);
+  whole();
+  assert.throws(() => draw(cam, [car], { vars: [] }, () => drawn++, [lamp, broken]), /selection/);
+  assert.equal(drawn, 0);
+  whole();
+  const fail = () => {
+    assert.equal(car.count, 1);
+    assert.equal(lamp.visible, false);
+    throw new Error('drawing');
+  };
+  assert.throws(() => draw(cam, [car], { vars: [] }, fail, [lamp]), /drawing/);
+  whole();
+  draw(cam, [car], { vars: [] }, () => assert.equal(car.count, 1), [lamp]);
+  whole();
 });
