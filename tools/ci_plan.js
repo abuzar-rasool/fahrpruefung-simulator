@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { e2eFiles, readTimes, planShards } from './e2e_shards.js';
 
-export const MAX_SHARDS = 10;
+export const MAX_SHARDS = 13;
 export const LOGIC_SHARDS = 4;
 export const LOGIC_LANES = 3;
 
