@@ -136,9 +136,8 @@ function crossMarks(e, wheels, P, time) {
     }
 }
 
-function climbBumps(e, wheels, P, time) {
+function meetBumps(e, wheels, P, time) {
   wheels.forEach((w, i) => {
-    w.base += bumpHeight(e, w.s);
     const height = w.edge === e ? bumpMet(e, w.last, w.s) : 0;
     if (height) strike(P.tyres[i], 'bump', height, P.v, time);
   });
@@ -208,14 +207,15 @@ function standHere(ride, wheels, P) {
   });
 }
 
-const roadUnder = (wheels, tyres, travel) => (part) => {
+const roadUnder = (wheels, tyres, travel, e) => (part) => {
   for (let i = 0; i < 4; i++) {
     const w = wheels[i];
     const f = from[i];
     const x = f.x + (w.x - f.x) * part;
     const z = f.z + (w.z - f.z) * part;
     const rolled = w.rolled + (travel * part) / w.mark.length;
-    const bump = rolled < 1 ? w.mark.height * Math.sin(Math.PI * rolled) : 0;
+    let bump = rolled < 1 ? w.mark.height * Math.sin(Math.PI * rolled) : 0;
+    if (e?.bumps && w.edge === e) bump += bumpHeight(e, w.last + (w.s - w.last) * part);
     heights[i] = f.base + (w.base - f.base) * part + bump + roughness(tyres[i].surface, x, z);
   }
   return heights;
@@ -228,13 +228,13 @@ export function rideStep(dt, P, time, node = null) {
   const placed = moveWheels(wheels, P, loc) > JUMP || fresh;
   if (nearKerb(P, loc)) meetKerbs(wheels, P, node, dt, time);
   else for (const w of wheels) w.over = -1;
-  if (loc?.e.bumps) climbBumps(loc.e, wheels, P, time);
+  if (loc?.e.bumps) meetBumps(loc.e, wheels, P, time);
   if (placed) standHere(ride, wheels, P);
   else meetMarks(wheels, P, loc, time);
   const travel = Math.abs(P.sv) * dt;
   const sideways = clamp(P.sv * P.yawRate, -GRIP, GRIP);
   ride.sideways += (sideways - ride.sideways) * (1 - Math.exp(-dt / TYRE_DELAY));
-  bodyStep(ride.body, dt, clamp(P.acc, -GRIP, GRIP), ride.sideways, COMPACT, roadUnder(wheels, tyres, travel));
+  bodyStep(ride.body, dt, clamp(P.acc, -GRIP, GRIP), ride.sideways, COMPACT, roadUnder(wheels, tyres, travel, loc?.e));
   for (const w of wheels) {
     w.rolled = Math.min(1, w.rolled + travel / w.mark.length);
     w.edge = loc?.e;

@@ -1,10 +1,10 @@
 import { smooth01 } from '../core/util.js';
 
 export const BUMPS = {
-  bump: { height: 0.05, length: 0.5, ramp: 0.25, speed: 3 },
-  hump: { height: 0.08, length: 3.7, ramp: 1.85, speed: 5.5 },
-  table: { height: 0.08, length: 6, ramp: 1, speed: 6.5 },
-  cushion: { height: 0.045, length: 3, ramp: 0.7, speed: 7 },
+  bump: { height: 0.05, length: 0.3, ramp: 0.15, speed: 3 },
+  hump: { height: 0.1, length: 3.6, ramp: 1.8, speed: 5.5 },
+  table: { height: 0.09, length: 6.5, ramp: 0.75, speed: 6 },
+  cushion: { height: 0.05, length: 3, ramp: 0.3, speed: 6 },
 };
 const SLOWING = 3;
 

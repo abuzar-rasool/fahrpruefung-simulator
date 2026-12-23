@@ -160,15 +160,15 @@ test('a speed bump lifts the front and then the rear of the car and is felt hard
   const kinds = Object.entries(BUMPS).map(([kind, { height }]) => ({
     kind,
     height,
-    slow: over(kind, 10),
+    slow: over(kind, 5),
     fast: over(kind, 30),
   }));
   MAP.built = false;
   for (const { kind, height, slow, fast } of kinds) {
     assert.equal(slow.tyre.on, 'bump', kind);
     assert.ok(Math.abs(slow.lift - height) < 0.02, `${kind} lifts ${slow.lift.toFixed(3)} m`);
-    assert.ok(fast.tyre.hit > slow.tyre.hit * 1.5, `${kind}: ${fast.tyre.hit} against ${slow.tyre.hit}`);
-    assert.ok(fast.knock > slow.knock * 1.3, `${kind}: ${fast.knock} against ${slow.knock}`);
+    assert.ok(fast.tyre.hit > slow.tyre.hit * 3, `${kind}: ${fast.tyre.hit} against ${slow.tyre.hit}`);
+    assert.ok(fast.knock > slow.knock * 1.8, `${kind}: ${fast.knock} against ${slow.knock}`);
   }
   const [bump, hump] = kinds;
   assert.ok(Math.abs(bump.slow.gap - CAR.L) < 0.4, `front and rear ${bump.slow.gap.toFixed(2)} m apart`);
