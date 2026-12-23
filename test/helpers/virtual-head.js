@@ -26,7 +26,8 @@ export const rnd = () => {
   seed = (seed * 16807) % 2147483647;
   return seed / 2147483647;
 };
-export const head = { yaw: 0, pitch: 0, noise: 0.012, loseL: 9, loseR: -9, eyeH: 0, eyeV: 0, blink: 0, jaw: 0 };
+const AHEAD = { yaw: 0, pitch: 0, x: 0, z: 60, noise: 0.012, loseL: 9, loseR: -9, eyeH: 0, eyeV: 0, blink: 0, jaw: 0 };
+export const head = { ...AHEAD };
 export function detect() {
   if (head.yaw > head.loseL || head.yaw < head.loseR) return { faceLandmarks: [] };
   const n = () => (rnd() - 0.5) * 2 * head.noise;
@@ -66,7 +67,7 @@ export function detect() {
   return {
     faceLandmarks: [lm],
     facialTransformationMatrixes: [
-      { data: [...rot([1, 0, 0]), 0, ...rot([0, 1, 0]), 0, ...rot([0, 0, 1]), 0, 0, 0, -60, 1] },
+      { data: [...rot([1, 0, 0]), 0, ...rot([0, 1, 0]), 0, ...rot([0, 0, 1]), 0, head.x, 0, -head.z, 1] },
     ],
     faceBlendshapes: [{ categories: Object.entries(cat).map(([categoryName, score]) => ({ categoryName, score })) }],
   };
@@ -96,15 +97,7 @@ export function run(sec, fn) {
 export const ease = (a, b, T) => (t) => a + (b - a) * Math.min(1, 0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, t / T)));
 export const D = Math.PI / 180;
 export function reset() {
-  head.yaw = 0;
-  head.pitch = 0;
-  head.noise = 0.012;
-  head.loseL = 9;
-  head.loseR = -9;
-  head.eyeH = 0;
-  head.eyeV = 0;
-  head.blink = 0;
-  head.jaw = 0;
+  Object.assign(head, AHEAD);
   run(2.5);
   htCalibrate();
   HT.armed = true;
