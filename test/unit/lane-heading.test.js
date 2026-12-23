@@ -10,7 +10,7 @@ import { trafficPose } from '../../js/render/motion.js';
 import { roadProfiles } from '../../js/render/road-height.js';
 import { VR, vehInit, vehSync } from '../../js/render/world.js';
 import { P, playerReset } from '../../js/sim/player.js';
-import { TR, mkVeh, navInfo, placeOnLane, setPose, stepVeh, trafficInit } from '../../js/sim/traffic.js';
+import { TR, endNode, mkVeh, navInfo, placeOnLane, setPose, stepVeh, trafficInit } from '../../js/sim/traffic.js';
 import { realTown } from '../helpers/real-town.js';
 
 const degrees = (a) => (Math.abs(a) * 180) / Math.PI;
@@ -25,10 +25,10 @@ function emptyStreets() {
 
 function before(conn, toLine, type = 'car') {
   const v = mkVeh(type);
-  Object.assign(v, { aggr: false, v0f: 1 });
+  Object.assign(v, { aggr: false, v0f: 1, after: { e: conn.in, idx: conn.inIdx, c: conn } });
+  if (type === 'bike') Object.assign(v, { carLane: true, lo: -0.55 });
   placeOnLane(v, conn.in, conn.inIdx, 0);
-  const line = conn.appr || conn.lead || conn.in.lane[conn.inIdx];
-  Object.assign(v, { next: conn, after: null, poly: line, s: line.len - toLine });
+  v.s = v.poly.len - toLine;
   setPose(v);
   return v;
 }
@@ -65,6 +65,11 @@ function realTurns(wanted) {
   const every = Math.floor(good.length / wanted);
   return good.filter((c, i) => i % every === 0);
 }
+
+const goesOnWithoutTurnLane = ({ out, outIdx }) =>
+  (endNode(out, outIdx).connMap?.[out.id] || []).some(
+    (c) => !c.bike && !c.closed && !c.out.noAI && !c.far && !c.appr && !c.lead,
+  );
 
 function driveThrough(conn, each, { type = 'car', speed = 6 } = {}) {
   const v = before(conn, 5, type);
@@ -128,8 +133,11 @@ test('the drawn car keeps its simulated place and its axles stray no further fro
 for (const type of ['car', 'bike'])
   test(`the direction of a ${type} runs on without a step from one simulation step to the next`, () => {
     emptyStreets();
-    for (const conn of realTurns(20)) {
-      if (type === 'bike' && (conn.in.blane || conn.out.blane)) continue;
+    const turns = realTurns(400).filter(
+      (c) => type === 'car' || (!c.in.blane && !c.out.blane && goesOnWithoutTurnLane(c)),
+    );
+    assert.ok(turns.length > 200);
+    for (const conn of turns) {
       let last = null;
       driveThrough(
         conn,
