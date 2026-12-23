@@ -24,6 +24,7 @@ import {
 import { CAR, P, WHEEL_MAX, gearboxStep, playerReset, playerStep } from './player.js';
 import { kerbGuardFor, laneCurvatureFor, speedHelpOn, turnDragFor, turnLoadFor } from './keyassist.js';
 import { kerbDeflect, kerbResist, liveCorners, onPavement } from './kerb.js';
+import { rideStep } from './road-feel.js';
 import { TR, trafficInit, trafficStep, updatePlayerNav } from './traffic.js';
 import { onYard } from '../core/kerbs.js';
 import { levelAt } from '../core/levels.js';
@@ -222,6 +223,7 @@ export function driveStep(dt, ctl, looks) {
     }
   }
   updatePlayerNav(P);
+  rideStep(dt, P, TR.time, EX.task && EX.task.corner ? EX.task.I.n : null);
   sceneTraffic(dt);
   trafficStep(dt);
   exStep(dt, sweep);
