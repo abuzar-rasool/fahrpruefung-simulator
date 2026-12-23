@@ -68,3 +68,29 @@ for (const [screen, next] of Object.entries(SCREENS))
     assert.ok(seen.speed < 12, `the camera moved ${seen.speed.toFixed(1)} m/s against the car`);
     assert.ok(seen.change < 40, `the camera jerked with ${seen.change.toFixed(1)} m/s²`);
   });
+
+test('beside a standing car the camera only glides: one straight, slow and even movement per shot, without sway', () => {
+  const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 2000);
+  let now = performance.now();
+  attractStart({ scene: new THREE.Scene(), camera });
+  const glides = [];
+  let last = null;
+  for (let i = 0; i < 60 * 40; i++) {
+    now += 1000 / 60;
+    attractCamera(camera, now);
+    const at = {
+      t: ATTRACT.t,
+      eye: camera.position.clone(),
+      up: new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion).y,
+    };
+    assert.ok(Math.abs(at.up) < 1e-9, 'the horizon is tilted');
+    if (last && at.t > last.t) glides.at(-1).push(at.eye.clone().sub(last.eye));
+    else glides.push([]);
+    last = at;
+  }
+  assert.ok(glides.length >= 3);
+  for (const [first, ...steps] of glides) {
+    assert.ok(first.length() * 60 < 0.3, `${(first.length() * 60).toFixed(2)} m/s is too fast`);
+    for (const step of steps) assert.ok(step.distanceTo(first) < 1e-6, 'the camera swayed');
+  }
+});

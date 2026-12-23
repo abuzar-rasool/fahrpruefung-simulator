@@ -13,7 +13,7 @@ export const ATTRACT = {
   fade: 0,
   focus: { x: 0, z: 0 },
   names: [],
-  seconds: 9,
+  seconds: 12,
 };
 
 const FADE_IN = 0.75;
@@ -26,7 +26,8 @@ let lastNow = 0;
 let shots = [];
 let opened = false;
 
-const ease = (u) => u * 0.45 + smooth01(u) * 0.55;
+const STILL = 0.62;
+const glide = (share) => 0.25 + share / 2;
 const mix = (a, b, u) => a + (b - a) * u;
 
 function prefersStill() {
@@ -55,8 +56,8 @@ function streetAngle(car, reach) {
   const dx = c.x + c.dx * over - c.dz * lat - car.x;
   const dz = c.z + c.dz * over + c.dx * lat - car.z;
   const chord = Math.atan2(dz * Math.sign(reach), dx * Math.sign(reach));
-  const off = Math.abs(wrapPi(car.h - Math.atan2(near.dz * sign, near.dx * sign)));
-  return chord + wrapPi(car.h - chord) * smooth01((off - 0.1) / 0.25);
+  const off = wrapPi(car.h - chord);
+  return chord + off * smooth01((Math.abs(off) - 0.2) / 0.3);
 }
 
 function placeRig(reach) {
@@ -93,7 +94,6 @@ function heroShot(hw, alt) {
     pose(u, p, t) {
       besideCar(mix(-11.5, -8.5, u), mix(side, side + 0.5, u), mix(1.05, 1.55, u) + lift, p);
       besideCar(mix(-0.8, 0.6, u), 0, 0.74, t);
-      return mix(-0.012, 0.004, u);
     },
   };
 }
@@ -106,10 +106,8 @@ function craneShot(hw, alt) {
     reach: -REACH,
     ahead: 14,
     pose(u, p, t) {
-      const k = smooth01(u);
-      besideCar(mix(-12, -9, u), mix(side - 3.2, side - 2.4, u), mix(2.4, 7.8, k), p);
+      besideCar(mix(-12, -9, u), mix(side - 3.2, side - 2.4, u), mix(2.4, 7.8, u), p);
       besideCar(mix(1.2, 2.4, u), side, 0.65, t);
-      return mix(0.022, 0.004, u);
     },
   };
 }
@@ -124,7 +122,6 @@ function frontShot(hw, alt) {
     pose(u, p, t) {
       besideCar(mix(13, 9.5, u), mix(side, side + 0.8, u), mix(1.55, 1.0, u), p);
       besideCar(1.2, 0, 0.82, t);
-      return mix(0.01, -0.006, u);
     },
   };
 }
@@ -265,19 +262,10 @@ export function attractCamera(camera, now) {
   }
   const shot = shotNow();
   const time = ATTRACT.t;
-  const u = ATTRACT.still ? 0.62 : ease(time / ATTRACT.seconds);
-  const roll = shot.pose(u, pos, aim);
-  const clock = now / 1000;
-  if (!ATTRACT.still) {
-    pos.x += Math.sin(clock * 0.53) * 0.035 + Math.sin(clock * 1.31) * 0.012;
-    pos.y += Math.sin(clock * 0.71 + 1.3) * 0.025;
-    pos.z += Math.cos(clock * 0.43 + 0.4) * 0.035;
-    aim.y += Math.sin(clock * 0.37) * 0.03;
-  }
+  shot.pose(ATTRACT.still ? STILL : glide(time / ATTRACT.seconds), pos, aim);
   camera.position.copy(pos);
   camera.up.set(0, 1, 0);
   camera.lookAt(aim);
-  if (!ATTRACT.still) camera.rotateZ(roll + Math.sin(clock * 0.29) * 0.004);
   if (Math.abs(camera.fov - shot.fov) > 0.01) camera.fov = shot.fov;
   frameAspect(camera);
   camera.updateMatrixWorld(true);
