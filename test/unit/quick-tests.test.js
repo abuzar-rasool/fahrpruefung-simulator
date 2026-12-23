@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { joinRecords, runFile, setting, whyRun } from '../../tools/logic_tests.js';
+import { bothEnds, joinRecords, runFile, setting, whyRun } from '../../tools/logic_tests.js';
 import { mayStart } from '../../tools/shared_cores.js';
 
 function sandbox(files) {
@@ -105,4 +105,12 @@ test('test runs on one computer share its cores: one alone takes all, two take h
   assert.ok(mayStart(run(3), [run(4, true)], 8));
   assert.ok(!mayStart(run(4), [run(3, true)], 8), 'leaves the free core to the other run');
   assert.ok(mayStart(run(6), [run(1)], 8), 'takes what the other run does not want');
+});
+
+test('quick run: short tests and long drives start side by side, so the first answers do not wait', () => {
+  const next = bothEnds([3, 50, 1, 20].map((cost) => ({ test: `${cost} s`, cost })));
+  assert.deepEqual(
+    [next(), next(), next(), next()].map((job) => job.test),
+    ['50 s', '1 s', '20 s', '3 s'],
+  );
 });

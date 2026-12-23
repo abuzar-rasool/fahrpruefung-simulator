@@ -13,7 +13,9 @@ export function mayStart(own, others, cores) {
   return own.running < share || !others.some((r) => r.waiting);
 }
 
-export function sharedCores(folder, cores = os.availableParallelism()) {
+const wanted = Number(process.env.TEST_CORES) || os.availableParallelism();
+
+export function sharedCores(folder, cores = wanted) {
   fs.mkdirSync(folder, { recursive: true });
   const file = path.join(folder, `${process.pid}.json`);
   const own = { running: 0, waiting: false };

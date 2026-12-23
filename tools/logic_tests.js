@@ -117,6 +117,12 @@ export function runFile(test) {
   });
 }
 
+export function bothEnds(jobs) {
+  const waiting = jobs.toSorted((a, b) => b.cost - a.cost);
+  let long = false;
+  return () => ((long = !long) ? waiting.shift() : waiting.pop());
+}
+
 const seconds = (n) => `${n.toFixed(n < 10 ? 1 : 0)} s`;
 
 async function main() {
@@ -142,7 +148,6 @@ async function main() {
     const why = fresh ? 'asked for' : whyRun(passes, now, read);
     if (why) jobs.push({ test, why, cost: passes[0]?.cpu ?? times[test] ?? 1 });
   }
-  jobs.sort((a, b) => b.cost - a.cost);
   const total = (wanted.length ? wanted : all).length;
   console.log(`${jobs.length} of ${total} logic test files to run, ${total - jobs.length} read nothing that changed`);
   if (command !== 'all') for (const j of jobs) console.log(`  ${j.test}: ${j.why}`);
@@ -151,12 +156,20 @@ async function main() {
   const cores = sharedCores(path.join(folder, 'running'));
   if (cores.others()) console.log(`Sharing the cores with ${cores.others()} other test run(s) on this computer`);
   const slow = [];
+  const next = bothEnds(jobs);
+  let done = 0;
   let failed = 0;
   let cpu = 0;
+  const minute = setTimeout(
+    () => console.log(`After one minute: ${done} of ${jobs.length} files have an answer, ${failed} failed`),
+    60000,
+  );
   await Promise.all(
-    jobs.map(({ test }) =>
+    jobs.map(() =>
       cores.run(async () => {
+        const { test } = next();
         const r = await runFile(test);
+        done++;
         const pass = joinRecords(r.records, now);
         cpu += pass.cpu;
         if (pass.cpu > SLOW_SECONDS) slow.push({ test, cpu: pass.cpu });
@@ -169,6 +182,7 @@ async function main() {
       }),
     ),
   );
+  clearTimeout(minute);
   cores.leave();
   for (const s of slow.sort((a, b) => b.cpu - a.cpu))
     console.log(`Slow: ${s.test} needs ${seconds(s.cpu)}, the limit is ${SLOW_SECONDS} s. Split it or start nearer.`);
