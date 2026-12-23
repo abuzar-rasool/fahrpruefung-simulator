@@ -273,6 +273,11 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   `ways[].on`. `closeMappedTurns` (`js/core/closures.js`) closes the turns in the game and gives them sign 209 or 214
   when one fits. `closeTraps` then closes every way into a street that has no way on, so neither traffic nor a route
   gets stuck there. A mapped stop or give-way sign (last value 1 in `msigns.list`) outranks every guess and photo sign.
+- **Cycle lanes of a city:** `bikes` in `graph.json` lists the streets with a cycle lane and `advisory` the parts that are
+  only advisory (Schutzstreifen, dashed line): `[edge, start, end, sides]`, start and end in 1/10000 of the street, bit 1
+  for the lane along the street and bit 2 for the one against it. `advisoryLanes` (`tools/city_markings.js`) reads them
+  from the OpenStreetMap tags for every city, so a new pack has them too. `isAdvisory` (`js/core/cycle-lanes.js`) is the
+  one question for the line on the road and for the examiner. A lane without a kind in the map counts as a real one.
 - **Real zebras and bus stops of a city:** `streetPoints` in `graph.json` lists the mapped points (`['crossing' | 'bus', x, z]`).
   `streetPoints` in `tools/city_crossings.js` picks them for every city: `tools/build_city.js` writes them for Offenbach
   and `tools/build_districts.js` for the districts. `placeMappedStops` (`js/core/activities.js`) removes every invented
