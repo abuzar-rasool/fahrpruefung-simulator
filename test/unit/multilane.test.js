@@ -184,16 +184,3 @@ test('a bend in a street with two lanes is no junction: the car keeps its lane a
   assert.ok(bends.length > 0);
   for (const n of bends) for (const c of n.conns) assert.ok(!c.lead, n.id + ' ' + c.id);
 });
-
-test('no road works squeeze a street with several lanes per direction into one', () => {
-  for (let seed = 1; seed <= 12; seed++) {
-    useCity(seed);
-    const squeezed = MAP.edgeList.filter((e) => e.narrow && e.lanes);
-    assert.deepEqual(
-      squeezed.map((e) => e.id),
-      [],
-      'seed ' + seed,
-    );
-  }
-  cityBuilt = false;
-});

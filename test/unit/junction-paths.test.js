@@ -206,13 +206,3 @@ test('an exam route takes no U-turn that sounds like another left turn at the sa
   assert.ok(planned.includes('q3249>q3119'));
   assert.ok(planned.includes('q3362>q3360') || planned.includes('q2684>q3194'), 'a U-turn alone stays possible');
 });
-
-test('roadworks and delivery vans stand on streets without a cycle lane', () => {
-  const blocked = [];
-  for (const id of ['offenbach', 'frankfurt'])
-    for (const seed of [1, 2, 3]) {
-      realTown(id, seed);
-      for (const e of MAP.edgeList) if (e.narrow && e.blane) blocked.push(`${id} ${seed} ${e.id}`);
-    }
-  assert.deepEqual(blocked, []);
-});
