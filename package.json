@@ -10,6 +10,7 @@
     "city:add": "node tools/add_city.js",
     "city:check": "node tools/city_check.js",
     "city:cover": "node tools/build_ground_cover.js",
+    "city:bays": "node tools/city_bays.js",
     "city:facts": "node tools/build_street_facts.js",
     "log": "python3 tools/livelog_server.py",
     "lint": "eslint . && prettier --check .",
