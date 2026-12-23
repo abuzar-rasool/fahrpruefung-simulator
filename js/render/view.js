@@ -45,7 +45,7 @@ import {
   streamAdoptObjects,
   streamIdle,
   streamInit,
-  streamRoads,
+  streamSquares,
   streamUpdate,
   warmTiles,
 } from './stream.js';
@@ -434,7 +434,7 @@ function cityStream() {
       setDeliveryPull(streetPull(MAP, shops));
     },
   });
-  streamRoads(W3.roadTiles, W3.roadSamples, P);
+  streamSquares(W3.squares, W3.roadSamples, P);
   if (W3.sigGroup && !W3.sigGroup.userData.instanced) {
     streamAdoptObjects([...W3.sigGroup.children], scene);
     scene.remove(W3.sigGroup);

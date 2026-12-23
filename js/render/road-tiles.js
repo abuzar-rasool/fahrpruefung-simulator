@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GeomBatch } from './road-geom.js';
-import { STREAM_TILE } from './stream-mesh.js';
+import { lineOf, placeOf, squareIndex, touching } from './squares.js';
 
 export const ROAD_LAYERS = {
   gravel: { flat: false },
@@ -24,7 +24,6 @@ export const ROAD_LAYERS = {
 };
 const TEXTURE_SCALE = 0.22;
 const UP = [0, 127, 0, 0];
-export const tileOf = (v) => Math.floor(v / STREAM_TILE);
 
 export function facingUp({ pos, idx }) {
   for (let i = 0; i < idx.length; i += 3) {
@@ -75,8 +74,8 @@ class TileLayer {
       const a = idx[t] * 3;
       const b = idx[t + 1] * 3;
       const c = idx[t + 2] * 3;
-      if (tileOf((at(a) + at(b) + at(c)) / 3) !== this.i) continue;
-      if (tileOf((at(a + 2) + at(b + 2) + at(c + 2)) / 3) !== this.j) continue;
+      if (lineOf((at(a) + at(b) + at(c)) / 3) !== this.i) continue;
+      if (lineOf((at(a + 2) + at(b + 2) + at(c + 2)) / 3) !== this.j) continue;
       ids ??= new Int32Array(batch.n);
       if (!this.flat) normals ??= normalsOf(batch);
       for (let k = t; k < t + 3; k++) {
@@ -127,89 +126,59 @@ export function sampleGeometry(name) {
   return layer.geometry();
 }
 
-export function tileIndex(parts) {
-  const index = new Map();
-  for (const part of parts) {
-    const [x0, z0, x1, z1] = part.box;
-    for (let i = tileOf(x0); i <= tileOf(x1); i++)
-      for (let j = tileOf(z0); j <= tileOf(z1); j++) {
-        const key = i + ',' + j;
-        if (!index.has(key)) index.set(key, []);
-        index.get(key).push(part);
+export function squareLayers(key, sources) {
+  const [i, j] = placeOf(key);
+  const layers = new Map();
+  return {
+    collect() {
+      for (const [name, batch] of sources) {
+        if (!batch.n) continue;
+        if (!layers.has(name)) layers.set(name, new TileLayer(name, i, j));
+        layers.get(name).take(batch);
+        batch.clear();
       }
-  }
-  return index;
+    },
+    made: () =>
+      Object.keys(ROAD_LAYERS)
+        .filter((name) => layers.get(name)?.n)
+        .map((name) => ({ name, geometry: layers.get(name).geometry() })),
+  };
 }
 
-const touches = (a, b) => a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1];
-
-function neighbours(index, box) {
-  const near = new Set();
-  for (let i = tileOf(box[0]); i <= tileOf(box[2]); i++)
-    for (let j = tileOf(box[1]); j <= tileOf(box[3]); j++)
-      for (const part of index.get(i + ',' + j) || []) if (touches(part.box, box)) near.add(part);
-  return near;
-}
-
-export function roadTiles(works, plates = []) {
-  const { parts, batches } = works;
-  const roads = tileIndex(parts);
-  const signs = tileIndex(plates);
-  const front = new GeomBatch();
-  const back = new GeomBatch();
-  const sources = [...Object.entries(batches.B), ...Object.entries(batches.K), ['front', front], ['back', back]];
-
-  function clear() {
-    for (const [, batch] of sources) if (batch.n) batch.clear();
-  }
+export function roadBuilder({ parts, batches, lay, pave, finish, isPaved, forget }) {
+  const index = squareIndex(parts);
+  const sources = [...Object.entries(batches.B), ...Object.entries(batches.K)];
 
   return {
-    has: (key) => roads.has(key) || signs.has(key),
-    keys: () => new Set([...roads.keys(), ...signs.keys()]),
-    forget: works.forget,
+    has: (key) => index.has(key),
+    keys: () => index.keys(),
+    forget,
     *build(key) {
-      const [i, j] = key.split(',').map(Number);
-      const layers = new Map();
-      const collect = () => {
-        for (const [name, batch] of sources) {
-          if (!batch.n) continue;
-          if (!layers.has(name)) layers.set(name, new TileLayer(name, i, j));
-          layers.get(name).take(batch);
-          batch.clear();
-        }
-      };
-      const mine = roads.get(key) || [];
+      const square = squareLayers(key, sources);
       const later = { node: [], kerb: [] };
       const around = new Set();
-      for (const part of mine) {
+      for (const part of index.get(key)) {
         let open = false;
-        works.lay(part, (job) => {
+        lay(part, (job) => {
           later[job.when].push(job);
           open = true;
         });
-        collect();
-        if (open) for (const other of neighbours(roads, part.box)) around.add(other);
+        square.collect();
+        if (open) for (const other of touching(index, part.box)) around.add(other);
         yield;
       }
       for (const part of around) {
-        if (works.isPaved(part)) continue;
-        works.pave(part);
-        clear();
+        if (isPaved(part)) continue;
+        pave(part);
+        for (const [, batch] of sources) if (batch.n) batch.clear();
         yield;
       }
       for (const job of [...later.node, ...later.kerb]) {
-        works.finish(job);
-        collect();
+        finish(job);
+        square.collect();
         yield;
       }
-      for (const plate of signs.get(key) || []) plate.lay(front, back);
-      collect();
-      const made = [];
-      for (const name of Object.keys(ROAD_LAYERS)) {
-        const layer = layers.get(name);
-        if (layer?.n) made.push({ name, geometry: layer.geometry() });
-      }
-      return made;
+      return square.made();
     },
   };
 }

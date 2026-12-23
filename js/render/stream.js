@@ -12,7 +12,8 @@ import { PROP_FIELDS, TREE_FIELDS } from './stream-detail.js';
 import { LAMP_HEADS, propMaterials, propsLoad } from './props.js';
 import { WIND, makeTrees, treeMaterials, treesBake, treesBuild, treesLight, treesUpdate } from './trees.js';
 import { SIM } from '../core/state.js';
-import { rectDistance, roadStream } from './road-stream.js';
+import { squareStream } from './square-stream.js';
+import { keyOf, rectDistance, squareAt } from './squares.js';
 import {
   asphaltTexture,
   curtainWallTile,
@@ -82,10 +83,8 @@ export const STREAM = {
   cover: null,
   city: null,
   statics: new Map(),
-  roads: null,
+  squares: null,
 };
-
-const keyOf = (i, j) => i + ',' + j;
 
 function lambert(o) {
   return new THREE.MeshLambertMaterial(Object.assign({ side: THREE.DoubleSide }, o || {}));
@@ -435,20 +434,20 @@ function dropRoads(key) {
   STREAM.statics.delete(key);
 }
 
-export function streamRoads(tiles, samples, eye) {
+export function streamSquares(builders, samples, eye) {
   for (const sample of samples.children) sample.layers.set(STREAM_LAYER.far);
   freeze(samples);
-  STREAM.roads = roadStream({
-    tiles,
+  STREAM.squares = squareStream({
+    builders,
     range: STREAM_RANGE,
     place: (key, made) => placeRoads(key, made, samples, samples.parent),
     drop: dropRoads,
   });
-  roadsArrive(eye);
+  squaresArrive(eye);
 }
 
-function roadsArrive(eye) {
-  if (!STREAM.roads?.arrive(eye)) return;
+function squaresArrive(eye) {
+  if (!STREAM.squares?.arrive(eye)) return;
   for (const st of STREAM.statics.values())
     if (rectDistance(st.i, st.j, eye.x, eye.z) < STREAM_RANGE.statics) st.gpu = true;
 }
@@ -634,7 +633,7 @@ function upload(renderer, meshes) {
 
 export function streamAdoptObjects(objects, parent) {
   for (const o of objects) {
-    const key = Math.floor(o.position.x / STREAM_TILE) + ',' + Math.floor(o.position.z / STREAM_TILE);
+    const key = squareAt(o.position.x, o.position.z);
     staticGroup(key, parent).add(o);
     const st = STREAM.statics.get(key);
     st.small = st.small || [];
@@ -881,7 +880,7 @@ function streamStep(camera, budgetMs, budgetBytes) {
   const x = p.x + ahead.x * 135;
   const z = p.z + ahead.z * 135;
   STREAM.at = { x: p.x, z: p.z };
-  roadsArrive(p);
+  squaresArrive(p);
   const R = STREAM_RANGE;
   const reach = Math.ceil(R.farDrop / STREAM_TILE) + 1;
   const ci = Math.floor(p.x / STREAM_TILE);
@@ -968,7 +967,7 @@ function streamStep(camera, budgetMs, budgetBytes) {
   treesLight(STREAM.trees.T, SIM.sun, SIM.hemi);
   treesUpdate(STREAM.trees.T, p.x, p.z, false, camera);
   if (SIGNAL_EVERY.n++ % 10 === 0) placeSignals(p);
-  STREAM.roads?.step(p, { x, z }, budgetMs / 2, didHeavy);
+  STREAM.squares?.step(p, { x, z }, budgetMs / 2, didHeavy);
   let nextStatic = null;
   let nextStaticD = Infinity;
   for (const st of STREAM.statics.values()) {
@@ -1182,7 +1181,7 @@ export function streamIdle(shells = STREAM_RANGE.farBuild) {
     (STREAM.jobs.size ||
       STREAM.ready.length ||
       (STREAM.trees && (STREAM.trees.dirty || STREAM.trees.next)) ||
-      STREAM.roads?.idle() === false)
+      STREAM.squares?.idle() === false)
   )
     return false;
   for (const tile of STREAM.tiles.values()) {
@@ -1244,7 +1243,7 @@ function streamDispose() {
   STREAM.city?.removeFromParent();
   STREAM.city = null;
   STREAM.statics.clear();
-  STREAM.roads = null;
+  STREAM.squares = null;
   STREAM.tiles.clear();
   STREAM.group = null;
   STREAM.on = false;

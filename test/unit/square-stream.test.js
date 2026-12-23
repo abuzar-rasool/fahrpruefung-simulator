@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rectDistance, roadStream } from '../../js/render/road-stream.js';
+import { squareStream } from '../../js/render/square-stream.js';
+import { rectDistance } from '../../js/render/squares.js';
 
 const range = { statics: 500, roads: 900, roadsDrop: 1200 };
 const STEPS = 60;
@@ -15,14 +16,14 @@ function setup({ has = () => true, stepMs = 0.1 } = {}) {
         log.now += stepMs;
         yield;
       }
-      return key;
+      return [key];
     },
   };
-  const roads = roadStream({
-    tiles,
+  const roads = squareStream({
+    builders: [tiles],
     range,
     place: (key, made) => {
-      assert.equal(made, key);
+      assert.deepEqual(made, [key]);
       log.placed.push(key);
     },
     drop: (key) => log.dropped.push(key),
@@ -111,4 +112,39 @@ test('a jump in the middle of a tile leaves no half tile behind', () => {
   assert.ok(log.placed.length > placed);
   assert.equal(new Set(log.placed).size, log.placed.length);
   assert.deepEqual(missing(roads, { x: 90, z: 0 }, range.roads), []);
+});
+
+test('every builder of a square gets its turn, and hears when the square goes or is left half built', () => {
+  const heard = [];
+  const builder = (name, has) => ({
+    has,
+    forget: () => heard.push(name + ' forget'),
+    drop: (key) => heard.push(`${name} drop ${key}`),
+    *build(key) {
+      let whole = false;
+      try {
+        yield;
+        whole = true;
+        return [`${name} ${key}`];
+      } finally {
+        if (!whole) heard.push(`${name} left ${key}`);
+      }
+    },
+  });
+  const placed = new Map();
+  const squares = squareStream({
+    builders: [builder('road', () => true), builder('signs', (key) => key === '0,0')],
+    range,
+    place: (key, made) => placed.set(key, made),
+    drop: (key) => placed.delete(key),
+    clock: () => 0,
+  });
+  squares.arrive({ x: 1, z: 1 });
+  assert.deepEqual(placed.get('0,0'), ['road 0,0', 'signs 0,0']);
+  assert.deepEqual(placed.get('1,0'), ['road 1,0']);
+  squares.step({ x: 1, z: 1 }, { x: 1, z: 1 }, -1);
+  squares.arrive({ x: 90000, z: 1 });
+  assert.equal(heard.filter((line) => line.startsWith('road left')).length, 1);
+  assert.ok(heard.includes('road drop 0,0') && heard.includes('signs drop 0,0'));
+  assert.equal(placed.has('0,0'), false);
 });

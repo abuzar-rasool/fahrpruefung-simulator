@@ -27,7 +27,7 @@ import {
   STREAM_RANGE,
   showTileDetail,
   streamAdoptObjects,
-  streamRoads,
+  streamSquares,
   updateTileLayers,
 } from '../../js/render/stream.js';
 import { driveways } from '../../js/render/stream-detail.js';
@@ -434,7 +434,7 @@ test('road tiles join the frozen city, take the current material of their sample
   };
   const eye = { x: 10, z: 10 };
   try {
-    streamRoads(tiles, samples, eye);
+    streamSquares([tiles], samples, eye);
     const { group, gpu, roads } = STREAM.statics.get('0,0');
     assert.deepEqual([gpu, roads.length, group.children.length], [true, 1, 1]);
     assert.equal(roads[0].material, sample.material);
@@ -443,18 +443,18 @@ test('road tiles join the frozen city, take the current material of their sample
     assert.equal(group.userData.frozen, true);
     assert.equal(STREAM.statics.has('3,0'), false);
     sample.material = new THREE.MeshStandardMaterial();
-    while (!STREAM.roads.idle()) STREAM.roads.step(eye, eye, 1);
+    while (!STREAM.squares.idle()) STREAM.squares.step(eye, eye, 1);
     assert.equal(STREAM.statics.get('3,0').roads[0].material, sample.material);
     const bytes = STREAM.stats.staticBytes;
     let freed = 0;
     roads[0].geometry.addEventListener('dispose', () => freed++);
-    STREAM.roads.arrive({ x: 9000, z: 10 });
+    STREAM.squares.arrive({ x: 9000, z: 10 });
     assert.equal(STREAM.statics.has('0,0'), false);
     assert.deepEqual([freed, group.parent], [1, null]);
     assert.ok(STREAM.stats.staticBytes < bytes);
   } finally {
     STREAM.statics.clear();
-    STREAM.city = STREAM.roads = null;
+    STREAM.city = STREAM.squares = null;
     STREAM.stats.staticBytes = 0;
   }
 });

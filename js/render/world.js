@@ -20,7 +20,8 @@ import { MAP, buildMap, realTown, sigState } from '../core/map.js';
 import { CW } from '../core/carriageway.js';
 import { WALK_Y, GeomBatch, rectXZ } from './road-geom.js';
 import { roadBatches, roadWorks } from './road-works.js';
-import { ROAD_LAYERS, facingUp, roadTiles, sampleGeometry } from './road-tiles.js';
+import { ROAD_LAYERS, facingUp, roadBuilder, sampleGeometry } from './road-tiles.js';
+import { plateBuilder } from './sign-tiles.js';
 import { TR, railClosed } from '../sim/traffic.js';
 import { buildScenery } from './scenery.js';
 import { P } from '../sim/player.js';
@@ -1401,7 +1402,7 @@ export function buildWorld(scene) {
       front: new THREE.MeshBasicMaterial({ map: tex, alphaTest: 0.5, side: THREE.FrontSide }),
       back: new THREE.MeshLambertMaterial({ map: btex, alphaTest: 0.5, side: THREE.FrontSide }),
     };
-    if (city) W3.roadTiles = roadTiles(works, plates);
+    if (city) W3.squares = [roadBuilder(works), plateBuilder(plates)];
     const batch = { front: new Batch(), back: new Batch() };
     if (!city) for (const plate of plates) plate.lay(batch.front, batch.back);
     if (plates.length)
