@@ -11,6 +11,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Other cars turn smoothly.** Cars, buses and bicycles near you follow a bend in one even movement instead of small jerks.
 - **Free roam: just the map.** You now see the map, your start and one button. The exercises stand under *Practise*.
 - **Faster route planning.** Planning the next mock test takes less work. The routes are as varied as before.
+- **Phones are told at once.** If you open Glowlane on a phone, you now read directly under the headline that it is not available on phones and that you play it on a laptop or computer. Two buttons follow: send yourself the link, or try four situations right there. The same words come after the four situations and when you open a link to a drive. Before, only a small line at the bottom said so.
 
 ### Fixed
 - **Fair when a cyclist waits beside you.** If a cyclist stopped next to you at a red light and you both moved off, the examiner counted “Passed a cyclist too closely”. At junctions the 1.5 m do not apply then (§ 5 (4) StVO). It still counts if you steer towards the cyclist or stay close beside them. If a cyclist leaves the cycle lane next to you, you have three seconds to make room.
@@ -22,6 +23,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Your answer about statistics counts everywhere at once.** If you withdraw your consent, measuring stops at once, in other open tabs too, and the switch in the settings always shows your current answer. If you agree in the middle of a drive, that drive is not sent.
 
 ### Changed
+- **English unless your browser is German.** A browser set to German still starts in German, every other one in English, now also one that names no language. A shared link shows its preview in English. The language you have chosen always counts.
 - **We can see where it stutters.** If you agreed to statistics, a drive now also sends how often and how long the picture froze, the loading time and the picture quality.
 
 ## 2.1.1 (2026-12-23)

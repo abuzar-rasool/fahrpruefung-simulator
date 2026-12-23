@@ -9,8 +9,10 @@ const GAME = root.dataset.game || './drive.html';
 const MEDIA = './landing/';
 const LOOK_FRAMES = 21;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const onPhone = root.classList.contains('phone');
 const both = (text) => `<span class="de">${text[0]}</span><span class="en">${text[1]}</span>`;
 const spoken = (text) => text[root.dataset.lang === 'en' ? 1 : 0];
+const TITLE = ['Glowlane – Mach deine Fehler hier. Fahrprüfung im Browser üben', document.title];
 const lookFrame = (index) => MEDIA + 'look/' + String(index).padStart(2, '0') + '.webp';
 
 function rememberLanguage(lang) {
@@ -23,6 +25,7 @@ function rememberLanguage(lang) {
 function language() {
   const buttons = all('[data-lang-pick]');
   const show = () => {
+    document.title = spoken(TITLE);
     for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.langPick === root.dataset.lang));
   };
   for (const b of buttons)
@@ -47,7 +50,7 @@ function film() {
   const video = $('heroFilm');
   const stop = $('filmStop');
   const saving = Reflect.get(navigator, 'connection')?.saveData;
-  if (calm || saving || root.classList.contains('phone')) return;
+  if (calm || saving || onPhone) return;
   video.src = video.dataset.src;
   let wanted = true;
   const label = () =>
@@ -73,13 +76,17 @@ function sendLink() {
       if (navigator.share) await navigator.share({ title: 'Glowlane', url: address });
       else {
         await navigator.clipboard.writeText(address);
-        button.innerHTML = both(['Link kopiert', 'Link copied']);
+        button.innerHTML = both(['Link kopiert. Schick ihn dir selbst.', 'Link copied. Send it to yourself.']);
       }
     } catch (e) {
       if (e.name !== 'AbortError') button.textContent = address.replace('https://', '');
     }
   };
   for (const button of all('button.send')) button.addEventListener('click', () => send(button));
+}
+
+function keepInView(id) {
+  if (onPhone) $(id).scrollIntoView({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' });
 }
 
 function receiptLine(situation, right) {
@@ -136,6 +143,7 @@ function situations() {
     $('nextOne').hidden = last;
     $('askEnd').hidden = !last;
     if (!last) $('nextOne').focus({ preventScroll: true });
+    keepInView(last ? 'askEnd' : 'nextOne');
     preload(at + 1);
   };
 
@@ -156,7 +164,9 @@ function situations() {
       return button;
     });
     $('answers').replaceChildren(...buttons);
-    if (focus) $('askT').focus({ preventScroll: true });
+    if (!focus) return;
+    $('askT').focus({ preventScroll: true });
+    keepInView('scene');
   };
 
   $('nextOne').innerHTML = both(['Nächste Situation', 'Next situation']);
@@ -239,4 +249,4 @@ situations();
 cars();
 headTurn();
 towns();
-if (root.classList.contains('phone')) countPhoneVisit(root.dataset.lang, { driveLink: !!root.dataset.drive });
+if (onPhone) countPhoneVisit(root.dataset.lang, { driveLink: !!root.dataset.drive });

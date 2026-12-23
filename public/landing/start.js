@@ -17,7 +17,7 @@
     saved = JSON.parse(localStorage.getItem('fahrsim') || '{}') || {};
     if (localStorage.getItem('fahrsimLearn')) root.classList.add('returning');
   } catch (e) {}
-  const nav = String((navigator.languages && navigator.languages[0]) || navigator.language || 'de').toLowerCase();
+  const nav = String((navigator.languages && navigator.languages[0]) || navigator.language || 'en').toLowerCase();
   const lang = saved.lang === 'de' || saved.lang === 'en' ? saved.lang : nav.startsWith('de') ? 'de' : 'en';
   root.dataset.lang = lang;
   root.lang = lang;

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { deviceType } from '../../js/app/device.js';
+import { langFromBrowser } from '../../js/ui/dom.js';
 
 const PHONE = { coarse: true, width: 390, height: 844 };
 const TABLET = { coarse: true, width: 820, height: 1180 };
@@ -24,7 +25,7 @@ function fakeWindow({ coarse, width, height }) {
   return { matchMedia: matchMedia({ coarse }), screen: { width, height } };
 }
 
-function load(address, referrer, device) {
+function load(address, referrer, device, browser = { language: 'de-DE' }, choice = null) {
   const at = new URL(address);
   const { code, dataset } = HEAD_SCRIPT[at.pathname];
   const classes = new Set();
@@ -46,8 +47,8 @@ function load(address, referrer, device) {
     },
     matchMedia: matchMedia(device),
     screen: { width: device.width, height: device.height },
-    navigator: { language: 'de-DE' },
-    localStorage: { getItem: () => null },
+    navigator: browser,
+    localStorage: { getItem: (key) => (choice && key === 'fahrsim' ? JSON.stringify({ lang: choice }) : null) },
     setTimeout: listen,
     Image: class {},
     URL,
@@ -114,4 +115,29 @@ test('the drive never sends a phone back to a start page that has just sent it t
   const start = SITE + '?' + FRIENDS_DRIVE;
   assert.equal(load(SITE + 'drive.html?' + FRIENDS_DRIVE, start, PHONE).next, null);
   assert.equal(load(SITE + 'drive.html?' + FRIENDS_DRIVE, 'https://chat.test/', PHONE).next, start);
+});
+
+const GERMAN = [{ languages: ['de-AT', 'en-GB'] }, { language: 'de-DE' }];
+const OTHERS = [{}, { languages: [] }, { languages: ['fr-FR', 'de-DE'] }, { language: 'en-GB' }];
+
+test('only a browser set to German starts in German, one that names no language starts in English', (t) => {
+  for (const page of ['', 'drive.html']) {
+    const shown = (browser) => load(SITE + page, '', COMPUTER, browser).root.dataset.lang;
+    assert.deepEqual(GERMAN.map(shown), ['de', 'de'], page);
+    assert.deepEqual(OTHERS.map(shown), ['en', 'en', 'en', 'en'], page);
+  }
+  const own = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  t.after(() => Object.defineProperty(globalThis, 'navigator', own));
+  const inTheGame = (browser) => {
+    Object.defineProperty(globalThis, 'navigator', { value: browser, configurable: true });
+    return langFromBrowser();
+  };
+  assert.deepEqual([...GERMAN, ...OTHERS].map(inTheGame), ['de', 'de', 'en', 'en', 'en', 'en']);
+});
+
+test('a language somebody has chosen beats the one of the browser', () => {
+  for (const page of ['', 'drive.html']) {
+    assert.equal(load(SITE + page, '', COMPUTER, { language: 'de-DE' }, 'en').root.dataset.lang, 'en');
+    assert.equal(load(SITE + page, '', COMPUTER, { language: 'en-GB' }, 'de').root.dataset.lang, 'de');
+  }
 });

@@ -1,15 +1,15 @@
 <!doctype html>
-<html lang="de" data-lang="de" data-game="./drive.html">
+<html lang="en" data-lang="en" data-game="./drive.html">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://eu-assets.i.posthog.com; connect-src 'self' https://eu.i.posthog.com https://eu-assets.i.posthog.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Glowlane – Mach deine Fehler hier. Fahrprüfung im Browser üben</title>
-<meta name="description" content="Die praktische Fahrprüfung der Klasse B im Browser üben: echte Straßen in Offenbach und Frankfurt, ein Prüfer, der deine Fehler mitschreibt. Kostenlos. Practise the German driving test in your browser, for free.">
+<title>Glowlane – Make your mistakes here. German driving test simulator</title>
+<meta name="description" content="Practise the German practical driving test in your browser: real streets in Offenbach and Frankfurt, and an examiner who writes down every mistake. Free. Play it on a laptop or computer. Die praktische Fahrprüfung am Computer üben, kostenlos.">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Glowlane – Mach deine Fehler hier.">
-<meta property="og:description" content="Die praktische Fahrprüfung im Browser üben. Kostenlos, ohne Konto.">
-<meta property="og:image" content="https://abuzar-rasool.github.io/fahrpruefung-simulator/landing/share.jpg">
+<meta property="og:title" content="Glowlane – the free German driving test simulator">
+<meta property="og:description" content="Not available on phones. Play it on a laptop or computer.">
+<meta property="og:image" content="https://abuzar-rasool.github.io/fahrpruefung-simulator/landing/share-en.jpg">
 <meta property="og:url" content="https://abuzar-rasool.github.io/fahrpruefung-simulator/">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="./brand/glowlane-icon.svg" type="image/svg+xml">
@@ -36,15 +36,20 @@
   <video class="heroFilm" id="heroFilm" muted loop playsinline preload="none" poster="./landing/drive.webp" data-src="./landing/drive.mp4" aria-hidden="true" tabindex="-1"></video>
   <div class="heroText">
     <h1><span class="de">Mach deine Fehler hier.</span><span class="en">Make your mistakes here.</span></h1>
-    <p class="lead"><span class="de">Glowlane ist die praktische Fahrprüfung für die Klasse B, zum Üben im Browser. Du fährst durch Offenbach und Frankfurt. Ein Prüfer sagt den Weg an und schreibt jeden Fehler mit.</span><span class="en">Glowlane is the German practical driving test for a car licence, to practise in your browser. You drive through Offenbach and Frankfurt. An examiner tells you where to go and writes down every mistake.</span></p>
+    <div class="onComputer forPhone">
+      <p><span class="de">Nicht fürs Handy</span><span class="en">Not available on phones</span></p>
+      <p class="laptop"><span class="de">Spiel es am Laptop oder Computer.</span><span class="en">Play it on a laptop or computer.</span></p>
+    </div>
+    <p class="about forPhone"><span class="de">Kostenloser Fahrprüfungs-Simulator.</span><span class="en">The free German driving test simulator.</span></p>
+    <p class="about forDrive"><span class="de">Am Computer öffnet der Link direkt diese Fahrt.</span><span class="en">On your computer, the link opens this drive right away.</span></p>
+    <p class="lead forDesk"><span class="de">Glowlane ist die praktische Fahrprüfung für die Klasse B, zum Üben im Browser. Du fährst durch Offenbach und Frankfurt. Ein Prüfer sagt den Weg an und schreibt jeden Fehler mit.</span><span class="en">Glowlane is the German practical driving test for a car licence, to practise in your browser. You drive through Offenbach and Frankfurt. An examiner tells you where to go and writes down every mistake.</span></p>
     <div class="actions">
       <a class="go" href="./drive.html" data-play><span class="first"><span class="de">Kostenlos losfahren</span><span class="en">Drive for free</span></span><span class="again"><span class="de">Weiterfahren</span><span class="en">Keep driving</span></span></a>
       <button class="go send" type="button"><span class="de">Link an den Computer schicken</span><span class="en">Send the link to your computer</span></button>
-      <a class="quiet" href="#situations"><span class="de">Erst vier Situationen testen</span><span class="en">Try four situations first</span></a>
+      <a class="go here forPhone" href="#scene"><span class="de">Hier vier Situationen testen</span><span class="en">Try four situations here</span></a>
+      <a class="quiet forDesk" href="#situations"><span class="de">Erst vier Situationen testen</span><span class="en">Try four situations first</span></a>
     </div>
     <p class="fine forDesk"><span class="de">Kein Konto, keine Installation. Läuft am besten am Laptop oder PC mit Chrome oder Edge.</span><span class="en">No account, nothing to install. Works best on a laptop or PC with Chrome or Edge.</span></p>
-    <p class="fine forPhone"><span class="de">Zum Fahren brauchst du einen Laptop oder PC. Die vier Situationen gehen auch hier.</span><span class="en">You need a laptop or PC to drive. The four situations work right here.</span></p>
-    <p class="fine forDrive"><span class="de">Am Computer öffnet der Link direkt diese Fahrt.</span><span class="en">On your computer, the link opens this drive right away.</span></p>
   </div>
   <button type="button" class="filmStop" id="filmStop" hidden><span class="de">Film anhalten</span><span class="en">Pause film</span></button>
 </section>
@@ -66,6 +71,11 @@
       <div class="askNext">
         <button type="button" class="go" id="nextOne" hidden></button>
         <div id="askEnd" class="askNext" hidden>
+          <p class="about forPhone"><span class="de">Willst du selbst fahren?</span><span class="en">Want to drive it yourself?</span></p>
+          <div class="onComputer forPhone">
+            <p><span class="de">Nicht fürs Handy</span><span class="en">Not available on phones</span></p>
+            <p class="laptop"><span class="de">Spiel es am Laptop oder Computer.</span><span class="en">Play it on a laptop or computer.</span></p>
+          </div>
           <a class="go" href="./drive.html" data-play><span class="de">Jetzt selbst fahren</span><span class="en">Now drive it yourself</span></a>
           <button class="go send" type="button"><span class="de">Link an den Computer schicken</span><span class="en">Send the link to your computer</span></button>
           <button type="button" class="quiet" id="askAgain"><span class="de">Noch einmal</span><span class="en">Start again</span></button>

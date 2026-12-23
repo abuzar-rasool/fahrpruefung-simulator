@@ -17,7 +17,7 @@
   try {
     opt = JSON.parse(localStorage.getItem('fahrsim') || '{}') || {};
   } catch (e) {}
-  const nav = String((navigator.languages && navigator.languages[0]) || navigator.language || 'de').toLowerCase();
+  const nav = String((navigator.languages && navigator.languages[0]) || navigator.language || 'en').toLowerCase();
   const lang = opt.lang === 'de' || opt.lang === 'en' ? opt.lang : nav.startsWith('de') ? 'de' : 'en';
   root.dataset.lang = lang;
   root.lang = lang;
