@@ -19,6 +19,7 @@ async function openStart(options = {}, query = '') {
   const page = await context.newPage();
   const problems = [];
   const counted = [];
+  const sizes = [];
   await page.route(/posthog\.com/, (r) => {
     counted.push(r.request().url());
     return r.fulfill({ contentType: 'text/javascript', body: FAKE });
@@ -26,8 +27,10 @@ async function openStart(options = {}, query = '') {
   page.on('pageerror', (e) => problems.push(String(e)));
   page.on('response', (r) => r.status() >= 400 && problems.push(r.status() + ' ' + r.url()));
   page.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
+  page.on('requestfinished', (r) => sizes.push(r.sizes().then((size) => size.responseBodySize)));
   await page.goto(srv.url + query);
-  return { page, problems, counted, close: () => context.close() };
+  const downloaded = async () => (await Promise.all(sizes)).reduce((sum, size) => sum + size, 0);
+  return { page, problems, counted, downloaded, close: () => context.close() };
 }
 
 const phone = { viewport: { width: 390, height: 844 }, screen: { width: 390, height: 844 }, hasTouch: true };
@@ -81,6 +84,27 @@ test('a phone gets the situations and a link to send, but no way into a drive it
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
   assert.deepEqual(problems, []);
   await close();
+});
+
+test('a phone that opens a drive link downloads no game and sends exactly that drive to the computer', async () => {
+  const drive = '?seed=7&town=offenbach&city=1&route=exam&go=exam&mute';
+  for (const link of [GAME + drive, drive]) {
+    const { page, problems, downloaded, close } = await openStart(phone, link);
+    await page.waitForURL(srv.url + drive, { waitUntil: 'networkidle' });
+    assert.ok((await downloaded()) < 6e5, link + ' loads ' + (await downloaded()) + ' bytes');
+    assert.ok(await page.getByText('Am Computer öffnet der Link direkt diese Fahrt.').isVisible());
+    await page.evaluate(() =>
+      Object.defineProperty(navigator, 'share', { value: async ({ url }) => (document.title = url) }),
+    );
+    await page.locator('.hero button.send').click();
+    assert.equal(await page.title(), srv.url + GAME + drive);
+    assert.deepEqual(await page.evaluate(() => window.posthog.calls.map((c) => c.e)), [
+      '$pageview',
+      'unsupported_device_shown',
+    ]);
+    assert.deepEqual(problems, []);
+    await close();
+  }
 });
 
 test('a phone visit is counted once, without cookies or storage, and the answers are not sent', async () => {

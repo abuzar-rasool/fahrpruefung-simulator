@@ -434,28 +434,6 @@ html.touch :is(kbd, .keyLegend):not(#keys *) {
 #tipLab:is(.s2, .s3) {
   color: var(--fault-text);
 }
-#phoneGate {
-  display: grid;
-  place-items: center;
-  z-index: 80;
-  background: var(--bg);
-  backdrop-filter: none;
-}
-#phoneGate[hidden] {
-  display: none;
-}
-#phoneGate .dlg {
-  max-width: 440px;
-  border: 0;
-  background: transparent;
-}
-#phoneGate h1 {
-  margin: 48px 0 16px;
-}
-#phoneCopy {
-  width: 100%;
-  margin-top: 32px;
-}
 .dlgAct {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1130,7 +1108,7 @@ html.boot-pic #boot::before {
   outline: none;
 }
 html.boot-skip #boot,
-body:has(#phoneGate:not([hidden])) #boot {
+html.boot-away body {
   display: none;
 }
 #boot.out {

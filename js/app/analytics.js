@@ -9,7 +9,7 @@ import { closeDialog, openDialog } from '../ui/dialog.js';
 import { $ } from '../ui/dom.js';
 import { touchOn } from './touch.js';
 import { deviceType } from './device.js';
-import { ANALYTICS, ANONYMOUS, APP_VERSION, countPhoneVisit, fromDevelopment, loadLibrary } from './usage.js';
+import { ANALYTICS, ANONYMOUS, APP_VERSION, fromDevelopment, loadLibrary } from './usage.js';
 
 export { ANALYTICS, APP_VERSION };
 const CONSENT_KEY = 'fahrsimConsent';
@@ -529,10 +529,6 @@ export function analyticsInit() {
   if (drive.wired) return;
   drive.wired = true;
   wire();
-}
-
-export function analyticsPhoneGate() {
-  countPhoneVisit(SIM.opt.lang, { gate: true });
 }
 
 function consentOpen(open) {

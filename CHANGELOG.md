@@ -14,6 +14,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Mirrors that move smoothly again.** Since the right mirror became visible all the time, each mirror was redrawn only 20 times a second. All three are back at 30, and drawing one costs a little less.
 - **A sharp picture that stays sharp.** If the computer is busy for a moment, the simulator lowers the picture detail and brings it back sooner than before. A short busy moment no longer makes the next drive start with a blurred picture.
 - **Even turns.** The car body, its lights and your view turn smoothly between driving steps, also when the picture rate changes.
+- **Links to a drive work from a phone.** A phone that opened such a link downloaded the whole game only to say that you need a computer, and *Copy link* forgot the route. Now the start page with its four situations opens at once, and *Send the link to your computer* passes on exactly the drive you were sent.
 
 ## 2.1.0 (2026-12-22)
 
