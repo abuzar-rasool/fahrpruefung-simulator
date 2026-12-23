@@ -8,26 +8,25 @@ import { placeIn } from './places.js';
 import { placeHasExam, townChoice } from './seedui.js';
 import { NB } from './verdict.js';
 
-const INTRO = {
+const FIRST_VISIT = {
   title: ['Zuerst das Auto kennenlernen', 'First, get to know the car'],
   text: [
     `2${NB}Minuten auf einer ruhigen Straße: Gas, Lenkung, Blinker, Schulterblick, Bremse.`,
     `2${NB}minutes on a quiet road: throttle, steering, signals, shoulder check, brake.`,
   ],
-  main: ['Einführung starten', 'Start the intro'],
 };
-const ROAM = {
-  title: ['Frei fahren', 'Free roam'],
-  text: [
-    'Du wählst auf der Karte, wo du startest und in welche Richtung. Den Weg bestimmst du. Fehler siehst du sofort.',
-    'Choose on the map where you start and which way you face. The route is up to you. You see mistakes straight away.',
-  ],
-  main: ['Startort wählen', 'Choose where to start'],
-};
+const CHOOSE = { title: ['Wie möchtest du fahren?', 'How do you want to drive?'], text: null };
+const ROAM_NOTE = [
+  'Du wählst den Start auf der Karte und fährst, wohin du willst.',
+  'Pick a start on the map and drive wherever you like.',
+];
 
-function examNote(hasExam, where) {
+function examNote(where) {
   const minutes = EXAM.max / 60;
-  return hasExam ? [`Bis zu ${minutes}${NB}Min ${where[0]}`, `Up to ${minutes}${NB}min ${where[1]}`] : null;
+  return [
+    `Bis zu ${minutes}${NB}Min ${where[0]}. Der Prüfer sagt den Weg an.`,
+    `Up to ${minutes}${NB}min ${where[1]}. The examiner gives directions.`,
+  ];
 }
 
 function lastFaultLesson(progress) {
@@ -42,35 +41,42 @@ function lastFaultLesson(progress) {
 }
 
 export function homeView(progress, { hasExam = true, where = ['', ''] } = {}) {
-  const exam = examNote(hasExam, where);
-  if (!isOnboardingDone(progress))
-    return { ...INTRO, kind: 'lesson', lessonId: LESSONS[0].id, roam: true, exam, lesson: null, practice: false };
-  return { ...ROAM, kind: 'roam', lessonId: '', roam: false, exam, lesson: lastFaultLesson(progress), practice: true };
+  const known = isOnboardingDone(progress);
+  return {
+    ...(known ? CHOOSE : FIRST_VISIT),
+    intro: !known,
+    roam: ROAM_NOTE,
+    exam: hasExam ? examNote(where) : null,
+    practice: known,
+    lesson: known ? lastFaultLesson(progress) : null,
+  };
 }
 
-const say = (id, text) => ($(id).innerHTML = bi(text[0], text[1]));
+function show(id, on) {
+  $(id).hidden = !on;
+}
+
+function say(id, text) {
+  show(id, text);
+  if (text) $(id).innerHTML = bi(text[0], text[1]);
+}
 
 export function refreshHome() {
-  const progress = loadProgress();
   const place = townChoice();
-  const view = homeView(progress, { hasExam: placeHasExam(place), where: placeIn(place) });
-  const main = $('bContinue');
-  main.dataset.kind = view.kind;
-  main.dataset.lesson = view.lessonId;
-  say('bContinue', view.main);
+  const view = homeView(loadProgress(), { hasExam: placeHasExam(place), where: placeIn(place) });
   say('homeT', view.title);
   say('homeD', view.text);
-  $('bSkipOnboard').hidden = isOnboardingDone(progress);
-  $('bRoam').hidden = !view.roam;
-  $('bExam').hidden = !view.exam;
-  if (view.exam) say('homeExamN', view.exam);
-  $('bLesson').hidden = !view.lesson;
-  if (view.lesson) {
-    $('bLesson').dataset.lesson = view.lesson.id;
-    say('homeLessonT', view.lesson.title);
-    say('homeLessonN', view.lesson.note);
-  }
-  $('bPractice').hidden = !view.practice;
+  show('bContinue', view.intro);
+  show('bSkipOnboard', view.intro);
+  say('homeRoamN', view.roam);
+  say('homeExamN', view.exam);
+  show('bExam', view.exam);
+  show('bPractice', view.practice);
+  show('bLesson', view.lesson);
+  if (!view.lesson) return;
+  $('bLesson').dataset.lesson = view.lesson.id;
+  say('homeLessonT', view.lesson.title);
+  say('homeLessonN', view.lesson.note);
 }
 
 function startLesson(id) {
@@ -83,17 +89,8 @@ function startExam() {
   APP.startDrive('exam');
 }
 
-function startMain() {
-  const { mode, kind, lesson } = $('bContinue').dataset;
-  if (mode === 'demo') {
-    busEmit('modeSelected', 'demo');
-    APP.startDrive('demo');
-  } else if (kind === 'lesson') startLesson(lesson);
-  else APP.openFreePicker();
-}
-
 export function bindHome(focusMenu) {
-  $('bContinue').addEventListener('click', startMain);
+  $('bContinue').addEventListener('click', () => startLesson(LESSONS[0].id));
   $('bRoam').addEventListener('click', () => APP.openFreePicker());
   $('bExam').addEventListener('click', startExam);
   $('bLesson').addEventListener('click', () => startLesson($('bLesson').dataset.lesson));

@@ -4,6 +4,10 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### Improved
+- **Free roam or mock test: your choice.** The home screen now asks how you want to drive and shows free roam and the mock test side by side, same size and same weight, each with one line on what happens. Before, the only large button said *Choose where to start*, which belongs to free roam alone but looked like the first step for the mock test too. You now choose the start only after you picked free roam. Practice and the exercise for your last mistake stand below.
+- Free roam is now called free roam in the pause and on the result as well, not *Practise*.
+
 ### Fixed
 - **Trees with clear, bright leaves again.** The small twigs that came with 2.1.0 made street trees dark and blurred at driving distance. The leaves are back to their size and colour from 2.0.0. Trees far away still look the same as trees near you.
 - **Street lamps shine again at night.** On most computers the lamp heads stayed dark in 2.1.0 although their light fell on the street.
