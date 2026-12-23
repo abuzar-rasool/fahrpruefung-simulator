@@ -36,6 +36,17 @@ export function demo(seed, route) {
   };
   return { log, run };
 }
+export function startNear(run, step) {
+  run(() => AP.g && AP.mode === 'road');
+  const st = EX.plan[step];
+  const e = MAP.edges[st.out];
+  const q = e.lane[e.a === st.node ? 0 : 1].at(3);
+  EX.teleport = { x: q.x, z: q.z, h: Math.atan2(q.dz, q.dx), v: 0, clear: 40, turned: true };
+  EX.plan = EX.plan.slice(step + 1);
+}
+const STEPS_BEFORE = 5;
+export const startBeforeAutobahn = (run) =>
+  startNear(run, EX.plan.findIndex((st) => st.out === MAP.role.abEntryRamp) - STEPS_BEFORE);
 export const serious = (from = -1, to = Infinity) =>
   EX.faults
     .filter((f) => f.sev >= 2 && f.t >= from && f.t <= to)

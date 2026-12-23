@@ -6,12 +6,13 @@ import { EX } from '../../js/sim/examiner.js';
 import { AP } from '../../js/sim/autopilot.js';
 import { P } from '../../js/sim/player.js';
 import { driveStep } from '../../js/sim/drive.js';
-import { close, demo, serious } from '../helpers/city-edge.js';
+import { close, demo, serious, startBeforeAutobahn } from '../helpers/city-edge.js';
 import { AUTOBAHN_SEEDS } from '../helpers/fingerprint.js';
 
 test('past AS 54 too, the examiner asks for the next exit, then a short fade puts the car on the AS 54 exit ramp and the exam goes on', () => {
   try {
     const { log, run } = demo(AUTOBAHN_SEEDS[0], 'exam');
+    startBeforeAutobahn(run);
     AP.miss.add('main');
     AP.miss.add('detour');
     run(() => log.fades > 0);

@@ -18,6 +18,8 @@ export const properEnd = (r) => {
   assert.equal(r.crash, null, 'crash: ' + r.crash);
   assert.equal(r.phase, 'done', `not finished at ${clock(r.end)}`);
   assert.deepEqual(r.serious, []);
+  assert.equal(r.said.at(-1), 'Danke. Damit ist die Prüfungsfahrt beendet.');
+  assert.ok(!r.said.includes('Bitte wenden Sie, sobald es möglich ist.'), 'asked to turn round');
   assert.ok(r.speedAtEnd < 0.1, `cut off at ${Math.round(r.speedAtEnd * 3.6)} km/h`);
 };
 
