@@ -1,8 +1,8 @@
 const LONGEST_PAUSE = 250;
 const SMOOTHING = 0.1;
-const EVEN = { least: 1, most: 2, ms: 38 };
-const RELAXED = { least: 3, most: 4, ms: 115 };
-const TURNS = { 1: [0, 0, 0], 2: [0, 1, 1], 3: [0, 1, 2], 4: [0, 1, 3] };
+const FLUID = 38;
+const RELAXED = 4;
+const TURNS = { 1: [0, 0, 0], 2: [0, 1, 1], [RELAXED]: [1, 3, 3] };
 
 export function mirrorPace() {
   const drawn = [0, 1, 2].map(() => ({ at: -Infinity, picture: -Infinity }));
@@ -18,10 +18,9 @@ export function mirrorPace() {
       picture++;
     },
     due(mirror, frame, relaxed) {
-      const { least, most, ms } = relaxed ? RELAXED : EVEN;
       const { at, picture: last } = drawn[mirror];
-      if (picture - last >= least && now - at + gap > ms) return true;
-      const every = Math.max(least, Math.min(most, Math.floor(ms / gap)));
+      if (relaxed ? picture - last >= RELAXED : now - at + gap > FLUID) return true;
+      const every = relaxed ? RELAXED : gap * 2 > FLUID ? 1 : 2;
       return (frame - TURNS[every][mirror]) % every === 0;
     },
     drew(mirror) {

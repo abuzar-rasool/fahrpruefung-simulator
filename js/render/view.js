@@ -749,7 +749,8 @@ export function pictureReport() {
 function shadowDue() {
   const base = MAP.info?.city && SIM.state === 'drive' && SIM.shadowEvery === 1 ? 2 : (SIM.shadowEvery ?? 1);
   if (base <= 0) return false;
-  const every = Math.max(base, (lowEnd ? 4 : base) + shadowPause(level.graphics));
+  const seldom = lowEnd || (level.hold && level.script > 0);
+  const every = Math.max(base, (seldom ? 4 : base) + shadowPause(level.graphics));
   return SIM.frame % every === 0;
 }
 const SIGNAL_MARGIN = 200;

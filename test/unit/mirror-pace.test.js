@@ -46,17 +46,11 @@ test('three mirrors at once stay fluid on every screen', () => {
   }
 });
 
-test('a slow processor redraws the mirrors less often, but never less than every fourth picture', () => {
-  for (const [hz, rate] of [
-    [24, 8],
-    [30, 10],
-    [50, 12.5],
-    [60, 15],
-    [120, 30],
-  ]) {
+test('a slow processor redraws each mirror with every fourth picture', () => {
+  for (const hz of [24, 30, 50, 60, 120]) {
     const { drawn } = drive(steady(hz), { relaxed: true });
     for (const times of drawn) {
-      assert.ok(Math.abs(perSecond(times) - rate) < 1.5, `${hz} Hz: ${perSecond(times)}`);
+      assert.ok(Math.abs(perSecond(times) - hz / 4) < 1.5, `${hz} Hz: ${perSecond(times)}`);
       assert.ok(longest(times) < 4000 / hz + 1);
     }
   }
@@ -66,8 +60,8 @@ test('mirror work is spread over the pictures', () => {
   const most = (hz, relaxed) => Math.max(...drive(steady(hz), { relaxed }).load.slice(20));
   assert.equal(most(60, false), 2);
   assert.equal(most(120, false), 2);
-  assert.equal(most(60, true), 1);
-  assert.equal(most(28, true), 1);
+  assert.equal(most(60, true), 2);
+  assert.deepEqual(drive(steady(30), { relaxed: true }).load.slice(20, 28).sort(), [0, 0, 0, 0, 1, 1, 2, 2]);
 });
 
 test('uneven pictures do not make the mirrors stutter', () => {
@@ -91,7 +85,7 @@ test('every mirror is fresh after a pause or a jump in time', () => {
       const before = drive(steady(60, 1), { relaxed });
       const { load } = drive([jump, ...steady(60, 2)], { ...before, from: before.now, relaxed });
       assert.equal(load[0], 3);
-      assert.equal(Math.max(...load.slice(30)), relaxed ? 1 : 2);
+      assert.equal(Math.max(...load.slice(30)), 2);
     }
 });
 
