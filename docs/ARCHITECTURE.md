@@ -474,6 +474,29 @@ in all cities of the registry.
 | `npm run test:bot:traps` | The test bot deliberately takes a closed road and must get the test-ending fault | `tools/botdrive.js`, `tools/testbot.js` |
 | `node tools/ht_e2e.js full <video>` | Head-tracking setup with a camera video as fake webcam | `tools/ht-recordings/` |
 
+The faults of the examiner are tested in a small town that only the tests know (`test/helpers/scene-town.js`). It has the
+format of a city graph and one place of every kind, such as a yield sign, a roundabout or an Autobahn. Streets have names:
+`yield.south` is the south arm of the junction `yield`. To add a place, add one line to `STREETS` or `JUNCTIONS`. The other
+scenes stay the same.
+
+A scene in `test/helpers/examiner-scenes.js` names the expected fault, the start and the end of the drive, and the mistake:
+
+```js
+{
+  fault: 'stop',
+  when: 'rolls past the stop sign',
+  from: 'stop.south',
+  to: 'stop.north',
+  back: 70,
+  careless: { stops: false },
+}
+```
+
+- `scene-driver.js` drives with the pedals and the wheel. `CAREFUL` lists the habits that a scene can change.
+- `scene-tasks.js` parks, reverses and turns round.
+- `scene-traffic.js` places the other road users.
+- `also` names faults that come with the mistake.
+
 Changing the way the demonstration drive goes in the city is never a side effect: rewrite the stored city traces on
 purpose (`node tools/fingerprint.js write-city`) in the same commit and say why. Generated towns and the box towns
 Offenbach and Hanau are hidden and have no stored checks. Frame cost of the city: `node tools/citybench.js game-bench`.

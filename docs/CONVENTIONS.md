@@ -160,6 +160,8 @@ the page, so it runs in Node for the tests. Details: [ARCHITECTURE.md](ARCHITECT
   `'turning left from the straight-on lane is a wrong-lane fault'`.
 - Tests drive the simulation in steps (`exStep`, `driveStep`, `trafficStep` with `1 / 60` s), never with real time.
 - Use the helpers in `test/helpers/` (`town`, `exam`, `emptyTraffic`, `openGame`) instead of building state by hand.
+- Every fault of the examiner has a scene in `test/helpers/examiner-scenes.js`: a careful driver gets no fault, a driver
+  who makes one mistake gets exactly that fault. A new fault code without a scene fails `examiner-scenes.test.js`.
 - Every new rule gets a test; every fixed false fault gets the test that would have caught it.
 - Scripted browsers make no sound: every `chromium.launch` passes `--mute-audio`, and a page opened by a
   tool adds `mute` to the query (`?town=offenbach&mute`). A person who plays

@@ -17,6 +17,7 @@
   "unit/driving-experience.test.js": 5,
   "unit/exam-route.test.js": 153,
   "unit/examiner-city.test.js": 71,
+  "unit/examiner-scenes.test.js": 20,
   "unit/fidelity.test.js": 14,
   "unit/hotspots.test.js": 7,
   "unit/intro-camera.test.js": 9,
