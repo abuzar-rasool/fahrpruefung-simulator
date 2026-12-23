@@ -7,7 +7,8 @@ this document, the tests and the commit history explain it. `drive.html` is the 
 A phone (main pointer is a finger, short side under 600 px, no `?phone` in the address) never loads the game: `start.js` keeps it on
 the start page, `public/boot.js` sends it there from `drive.html`, and *Send the link to your computer* passes on the drive it asked for
 (`<html data-drive>`). The start page counts nothing on a computer; on a phone `countPhoneVisit` (`js/app/usage.js`) counts the visit
-without cookies or storage.
+without cookies or storage. Nothing is counted at `localhost` and `127.0.0.1` (`fromDevelopment`), in the game neither, so a test server
+never shows up in the statistics.
 
 ## Layers
 

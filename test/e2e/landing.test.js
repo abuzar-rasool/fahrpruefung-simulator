@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { serve, browser, GAME, POLL } from '../helpers/browser.js';
+import { serve, browser, publicAddress, GAME, POLL } from '../helpers/browser.js';
 import { FAKE } from '../helpers/analytics.js';
 
 let srv;
@@ -14,7 +14,7 @@ test.after(async () => {
   srv.close();
 });
 
-async function openStart(options = {}, query = '') {
+async function openStart(options = {}, query = '', address = srv.url) {
   const context = await br.newContext({ viewport: { width: 1280, height: 800 }, locale: 'de-DE', ...options });
   const page = await context.newPage();
   const problems = [];
@@ -28,7 +28,7 @@ async function openStart(options = {}, query = '') {
   page.on('response', (r) => r.status() >= 400 && problems.push(r.status() + ' ' + r.url()));
   page.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
   page.on('requestfinished', (r) => sizes.push(r.sizes().then((size) => size.responseBodySize)));
-  await page.goto(srv.url + query);
+  await page.goto(address + query);
   const downloaded = async () => (await Promise.all(sizes)).reduce((sum, size) => sum + size, 0);
   return { page, problems, counted, downloaded, close: () => context.close() };
 }
@@ -138,15 +138,15 @@ test('a phone gets the situations and a link to send, but no way into a drive it
 test('a phone that opens a drive link downloads no game and sends exactly that drive to the computer', async () => {
   const drive = '?seed=7&town=offenbach&city=1&route=exam&go=exam&mute';
   for (const link of [GAME + drive, drive]) {
-    const { page, problems, downloaded, close } = await openStart(phone, link);
-    await page.waitForURL(srv.url + drive, { waitUntil: 'networkidle' });
+    const { page, problems, downloaded, close } = await openStart(phone, link, publicAddress(srv.url));
+    await page.waitForURL(publicAddress(srv.url) + drive, { waitUntil: 'networkidle' });
     assert.ok((await downloaded()) < 6e5, link + ' loads ' + (await downloaded()) + ' bytes');
     assert.ok(await page.getByText('Am Computer öffnet der Link direkt diese Fahrt.').isVisible());
     await page.evaluate(() =>
       Object.defineProperty(navigator, 'share', { value: async ({ url }) => (document.title = url) }),
     );
     await page.locator('.hero button.send').click();
-    assert.equal(await page.title(), srv.url + GAME + drive);
+    assert.equal(await page.title(), publicAddress(srv.url) + GAME + drive);
     assert.deepEqual(await page.evaluate(() => window.posthog.calls.map((c) => c.e)), [
       '$pageview',
       'unsupported_device_shown',
@@ -157,7 +157,7 @@ test('a phone that opens a drive link downloads no game and sends exactly that d
 });
 
 test('a phone visit is counted once, without cookies or storage, and the answers are not sent', async () => {
-  const { page, close } = await openStart(phone);
+  const { page, close } = await openStart(phone, '', publicAddress(srv.url));
   await page.waitForFunction(() => window.posthog?.calls.length, null, POLL);
   await page.locator('#answers button').first().click();
   const { options, props, calls } = await page.evaluate(() => window.posthog);
@@ -171,6 +171,16 @@ test('a phone visit is counted once, without cookies or storage, and the answers
   );
   assert.ok(await page.getByText('Deinen Besuch zählen wir anonym').isVisible());
   await close();
+});
+
+test('a phone visit to a test server on the own computer is not counted', async () => {
+  for (const address of [srv.url, srv.url.replace('127.0.0.1', 'localhost')]) {
+    const { page, counted, close } = await openStart(phone, '', address);
+    await page.waitForLoadState('networkidle');
+    assert.ok(await page.getByText('Deinen Besuch zählen wir anonym').isVisible());
+    assert.deepEqual(counted, []);
+    await close();
+  }
 });
 
 test('a computer visit loads no statistics on the start page, whatever was chosen before', async () => {

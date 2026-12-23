@@ -36,7 +36,7 @@ export function loadLibrary(loaded, failed = () => {}) {
 }
 
 export function countPhoneVisit(lang, { driveLink = false } = {}) {
-  if (!ANALYTICS.key) return;
+  if (!ANALYTICS.key || fromDevelopment()) return;
   loadLibrary((p) => {
     p.init(ANALYTICS.key, { ...ANONYMOUS, cookieless_mode: 'always' });
     p.register({ app_lang: lang, app_version: APP_VERSION, device_type: 'mobile' });
