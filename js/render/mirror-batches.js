@@ -18,6 +18,17 @@ export function mirrorBatches() {
     if (!group.members.length) live.push(group);
     group.members.push(mesh);
   }
+  function hideUnseen(mesh, hidden) {
+    if (!mesh?.visible) return;
+    const g = mesh.geometry;
+    if (!g.boundingSphere) g.computeBoundingSphere();
+    for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, matrix);
+      if (view.intersectsSphere(bound.copy(g.boundingSphere).applyMatrix4(matrix))) return;
+    }
+    mesh.visible = false;
+    hidden.push(mesh);
+  }
   function restrict(attr, indices, count) {
     if (!attr) return;
     const a = attr.array;
@@ -78,7 +89,7 @@ export function mirrorBatches() {
     }
     members.length = 0;
   }
-  return (cam, traffic, trees, render) => {
+  return (cam, traffic, trees, render, extras = []) => {
     cam.updateWorldMatrix(true, false);
     view.setFromProjectionMatrix(
       matrix.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse),
@@ -92,11 +103,14 @@ export function mirrorBatches() {
     }
     if (trees.detail) for (const mesh of trees.detail.meshes) batch(mesh);
     for (const group of live) select(group);
+    const hidden = [];
+    for (const mesh of extras) hideUnseen(mesh, hidden);
     try {
       render();
     } finally {
       for (const group of live) reset(group);
       live.length = 0;
+      for (const mesh of hidden) mesh.visible = true;
     }
   };
 }

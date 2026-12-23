@@ -4,7 +4,7 @@ import { surfaceSharpness, surfacesReady } from './surfaces.js';
 import { makeLaneGuide, makeReverseGuide } from './lane-guide.js';
 import { mirrorStrip, sideMirror } from './mirror-strip.js';
 import { turnGazeStep } from './turn-gaze.js';
-import { adapterName, detectGraphicsTier, mirrorTurn, warmStandIns, trafficVisibility } from './visibility.js';
+import { adapterName, detectGraphicsTier, mirrorDue, warmStandIns, trafficVisibility } from './visibility.js';
 import {
   FULL,
   QUALITY_KEY,
@@ -40,6 +40,7 @@ import { LOOKS } from './lod2mesh.js';
 import {
   STREAM,
   STREAM_RANGE,
+  onePicture,
   streamAdopt,
   streamAdoptObjects,
   streamIdle,
@@ -747,7 +748,9 @@ function shadowDue() {
 const SIGNAL_MARGIN = 200;
 const CAMERA_AT = new THREE.Vector3();
 const trafficView = trafficVisibility();
-export function render(street = false) {
+const mirrorExtras = () => [SIM.birds.mesh, ...Object.values(W3.sigLenses ?? {})];
+export const render = (street = false) => onePicture(() => drawPicture(street));
+function drawPicture(street) {
   placePlayer();
   const now = performance.now();
   const attract = street || attractMode(now);
@@ -795,15 +798,15 @@ export function render(street = false) {
   const active = cockpit.mirrors.filter(
     (m, i) => checking || (side && i === 2) || mirrorFrustum.intersectsSphere(m.bounds),
   );
-  const refresh = active[mirrorTurn(SIM.frame, active.length, heldBack >= 1)];
+  const pace = { relaxed: heldBack >= 1, held: level.hold };
   for (const [i, m] of cockpit.mirrors.entries()) {
     const visible = active.includes(m);
     const looking = P.lookAt === m.key || P.lookTgt === m.key;
-    const due = MAP.info?.city ? refresh === m : i === 0 || i === 1 + (SIM.frame & 1);
+    const due = MAP.info?.city ? mirrorDue(SIM.frame, i, pace) : i === 0 || i === 1 + (SIM.frame & 1);
     if (visible && (opening || !m.inView || looking || due)) {
       renderer.setRenderTarget(m.rt);
       const reflect = () => pipelines.draw(() => renderer.render(scene, m.cam));
-      if (MAP.info?.city && STREAM.on && VR.tr) drawMirror(m.cam, VR.list, STREAM.trees.T, reflect);
+      if (MAP.info?.city && STREAM.on && VR.tr) drawMirror(m.cam, VR.list, STREAM.trees.T, reflect, mirrorExtras());
       else reflect();
     }
     m.inView = visible;

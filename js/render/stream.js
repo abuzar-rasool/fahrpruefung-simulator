@@ -265,6 +265,7 @@ function signalMeshes(heads) {
   );
   for (const m of [pole, box]) {
     m.count = 0;
+    m.visible = heads.length > 0;
     m.castShadow = true;
     m.frustumCulled = false;
   }
@@ -348,7 +349,8 @@ export async function streamInit(scene, opts) {
     scene.matrixWorldAutoUpdate = false;
     const before = scene.onBeforeRender;
     scene.onBeforeRender = function (...args) {
-      updateWorld(scene, false);
+      if (!picture.open || !picture.placed) updateWorld(scene, false);
+      picture.placed = true;
       return before.apply(this, args);
     };
   }
@@ -709,6 +711,16 @@ function freeze(obj) {
   obj.updateMatrixWorld(true);
   obj.matrixWorldAutoUpdate = false;
   obj.userData.frozen = true;
+}
+
+const picture = { open: false, placed: false };
+export function onePicture(draw) {
+  Object.assign(picture, { open: true, placed: false });
+  try {
+    draw();
+  } finally {
+    picture.open = false;
+  }
 }
 
 function updateWorld(o, force) {

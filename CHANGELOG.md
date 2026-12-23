@@ -6,6 +6,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ### Fixed
 - **Trees with clear, bright leaves again.** The small twigs that came with 2.1.0 made street trees dark and blurred at driving distance. The leaves are back to their size and colour from 2.0.0. Trees far away still look the same as trees near you.
+- All three mirrors move smoothly again. Since the right mirror became visible all the time, each one was redrawn only 20 times a second; it is 30 again, and drawing a mirror costs less.
 
 ## 2.1.0 (2026-12-22)
 

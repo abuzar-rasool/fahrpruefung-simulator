@@ -18,6 +18,7 @@ import {
   detectGraphicsTier,
   fixedFrustum,
   instanceSource,
+  mirrorDue,
   showProps,
   staticInstanceCells,
   trafficVisibility,
@@ -261,16 +262,55 @@ test('weak computers are recognised from cores, memory and the name of the graph
   assert.equal(detectGraphicsTier({ opt: 'high', cores: 2, memory: 2 }), 'standard');
 });
 
-test('every mirror in view keeps refreshing, also when the laptop is slow', async () => {
-  const { mirrorTurn } = await import('../../js/render/visibility.js');
-  for (const relaxed of [false, true])
-    for (const count of [1, 2, 3]) {
-      const seen = new Array(count).fill(0);
-      for (let frame = 0; frame < 12; frame++) {
-        const turn = mirrorTurn(frame, count, relaxed);
-        if (turn >= 0) seen[turn]++;
-      }
-      assert.deepEqual(seen, new Array(count).fill((relaxed ? 6 : 12) / count));
-    }
-  assert.equal(mirrorTurn(4, 0, true), -1);
+test('three mirrors at once each get enough new pictures', async () => {
+  const perSecond = (fps, pace) =>
+    [0, 1, 2].map((mirror) => {
+      let drawn = 0;
+      for (let frame = 600; frame < 600 + fps; frame++) if (mirrorDue(frame, mirror, pace)) drawn++;
+      return drawn;
+    });
+  assert.deepEqual(perSecond(60, {}), [30, 30, 30]);
+  assert.deepEqual(perSecond(60, { relaxed: true }), [15, 15, 15]);
+  assert.deepEqual(perSecond(30, { held: true }), [30, 30, 30]);
+  assert.deepEqual(perSecond(30, { held: true, relaxed: true }), [15, 15, 15]);
+});
+
+test('mirror work is spread evenly over the pictures', async () => {
+  const load = (pace) =>
+    [8, 9, 10, 11].map((frame) => [0, 1, 2].filter((mirror) => mirrorDue(frame, mirror, pace)).length);
+  assert.deepEqual(load({}), [1, 2, 1, 2]);
+  assert.deepEqual(load({ relaxed: true }), [1, 1, 0, 1]);
+  assert.deepEqual(load({ held: true }), [3, 3, 3, 3]);
+});
+
+test('a mirror skips signals and birds it cannot show and gives them back', async () => {
+  const cam = new PerspectiveCamera(40, 2, 0.1, 200);
+  const at = (...zs) => {
+    const mesh = new InstancedMesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial(), zs.length);
+    zs.forEach((z, i) => mesh.setMatrixAt(i, new Matrix4().makeTranslation(0, 0, z)));
+    return mesh;
+  };
+  const behind = at(20, 40);
+  const partly = at(20, -40);
+  const off = at(-40);
+  off.visible = false;
+  const draw = mirrorBatches();
+  let seen = null;
+  const look = () => (seen = [behind, partly, off].map((mesh) => mesh.visible));
+  draw(cam, [], { vars: [] }, look, [behind, partly, off, null]);
+  assert.deepEqual(seen, [false, true, false]);
+  assert.deepEqual(look(), [true, true, false]);
+  assert.equal(partly.count, 2);
+  assert.throws(() =>
+    draw(
+      cam,
+      [],
+      { vars: [] },
+      () => {
+        throw new Error('lost');
+      },
+      [behind],
+    ),
+  );
+  assert.equal(behind.visible, true);
 });
