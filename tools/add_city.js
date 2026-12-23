@@ -4,6 +4,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { MAP, buildPieceMap, setCityGraph } from '../js/core/map.js';
 import { CITY_BY_ID } from '../js/data/cities.js';
+import { writeFits } from './build_city_fits.js';
 import { groundCover } from './build_ground_cover.js';
 import { buildSkyline } from './build_skyline.js';
 import { buildFacts } from './build_street_facts.js';
@@ -81,7 +82,7 @@ function describeRegistration(record, dir) {
     profile: graph.areas ? 'exam' : 'district',
     de: name,
     en: name,
-    fits: fs.existsSync(path.join(dir, 'fits.json')),
+    fits: true,
     mockTest: true,
     autobahn: !!MAP.role.abEntry,
   });
@@ -118,6 +119,7 @@ export async function addCity(id, { manifest = RECORDS, out, offline = false, fr
     ],
     ...(aerial ? [['ground', () => groundCover(dir, record, offline)]] : []),
     ['facts', () => buildFacts(record, dir, { offline })],
+    ['kerbs', () => writeFits(dir, id)],
   ]);
   console.log('check');
   const checks = [checkPack(dir, record)];
@@ -136,8 +138,9 @@ export async function addCity(id, { manifest = RECORDS, out, offline = false, fr
   console.log(`Published ${path.relative(ROOT, packDir(id))}${kept ? `, the old files are in ${kept}` : ''}`);
   buildSkyline();
   if (!CITY_BY_ID[id]) describeRegistration(record, dir);
-  console.log('Still to do before npm test passes:');
-  for (const problem of checkRegistration(id).problems) console.log('  ' + problem);
+  const { problems } = checkRegistration(id);
+  console.log(problems.length ? 'Still to do before npm test passes:' : 'Registered completely. Now run npm test');
+  for (const problem of problems) console.log('  ' + problem);
   return true;
 }
 

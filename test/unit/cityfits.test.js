@@ -6,7 +6,7 @@ import { CITIES } from '../../js/data/cities.js';
 import { readFacts } from '../../js/core/facts.js';
 import { MAP, buildPieceMap, setCityGraph } from '../../js/core/map.js';
 import { FIT_TABLE, cornerFits, cornerKerbs, fitCode, fitKey, mouthExt, useFitTable } from '../../js/core/kerbs.js';
-import { useCity } from '../helpers/fingerprint.js';
+import { town } from '../helpers/game.js';
 
 const ROOT = path.join(import.meta.dirname, '..', '..');
 
@@ -20,10 +20,6 @@ const close = () => {
 };
 
 function loadCity(city, seed, route = 'exam') {
-  if (city.profile !== 'district') {
-    useCity(seed, route);
-    return;
-  }
   const dir = cityDir(city);
   const graph = JSON.parse(fs.readFileSync(path.join(dir, 'graph.json'), 'utf8'));
   const factsFile = path.join(dir, 'facts.json');
@@ -31,9 +27,10 @@ function loadCity(city, seed, route = 'exam') {
   setCityGraph(graph, facts ? readFacts(facts, graph) : null);
   MAP.town = city.id;
   MAP.city = true;
-  MAP.cityOnly = true;
+  MAP.cityOnly = city.profile === 'district' || route === 'city';
   MAP.built = false;
-  assert.ok(buildPieceMap(seed), `district map builds for ${city.id}`);
+  if (city.profile === 'district') assert.ok(buildPieceMap(seed), `district map builds for ${city.id}`);
+  else town(seed);
 }
 
 function kerbSignature(n) {

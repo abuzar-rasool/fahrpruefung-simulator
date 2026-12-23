@@ -7,7 +7,7 @@ import { MAP, START, buildMap, buildPieceMap, setCityGraph, sigState, yieldsTo }
 import { DT } from '../js/core/state.js';
 import { ON_ROAD, decodeBuildingTile } from '../js/core/tiles.js';
 import { mulberry32, setRng } from '../js/core/util.js';
-import { CITIES } from '../js/data/cities.js';
+import { CITIES, CITY_BY_ID } from '../js/data/cities.js';
 import { JUNCTIONS } from '../js/data/hotspots.js';
 import { AP } from '../js/sim/autopilot.js';
 import { driveStep, startSimDrive } from '../js/sim/drive.js';
@@ -50,7 +50,7 @@ export function findings() {
 function layOut(pack, seed = 7, cityOnly = true) {
   setCityGraph(pack.graph, pack.facts);
   setRng(mulberry32(seed * 7919));
-  Object.assign(MAP, { town: pack.graph.id, city: true, cityOnly, fullExam: false, seed, built: false, route: [] });
+  Object.assign(MAP, { town: pack.graph.id, city: true, cityOnly, seed, built: false, route: [] });
   if (cityOnly) buildPieceMap(seed);
   else buildMap();
   return MAP;
@@ -286,16 +286,17 @@ export function checkSurroundings(M, pack, out) {
 }
 
 export function checkExam(pack, out) {
-  if (!pack.graph.areas) {
-    out.note('no exam route: it needs a traffic light and a country road or motorway within reach of the start');
+  const { id, areas } = pack.graph;
+  if (CITY_BY_ID[id]?.mockTest === false) {
+    out.note('no mock test: the city is registered with mockTest: false');
     return;
   }
   for (const seed of DRIVE_SEEDS) {
-    const M = layOut(pack, seed, false);
-    if (!M.info.plan || !M.route.length) {
+    const M = layOut(pack, seed, !areas);
+    if ((areas && !M.info.plan) || !M.route.length) {
       out.bad(
         `No exam route for seed ${seed}`,
-        'Remove "areas" from the graph or build the map again with a larger radius',
+        'Build the map again with a larger radius, or register the city with mockTest: false in js/data/cities.js',
       );
       continue;
     }

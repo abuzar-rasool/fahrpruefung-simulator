@@ -5,9 +5,18 @@ import os from 'node:os';
 import path from 'node:path';
 import { CITIES } from '../../js/data/cities.js';
 import { publish, runSteps } from '../../tools/add_city.js';
+import { writeFits } from '../../tools/build_city_fits.js';
 import { blankShare } from '../../tools/build_ground_cover.js';
 import { regionOf } from '../../tools/build_street_facts.js';
-import { STATES, bulkArchives, cityRecord, cityRecords, fallbacks, sourcesOf } from '../../tools/city_sources.js';
+import {
+  STATES,
+  bulkArchives,
+  cityRecord,
+  cityRecords,
+  fallbacks,
+  packDir,
+  sourcesOf,
+} from '../../tools/city_sources.js';
 import { signGrid, signTiles } from '../../tools/mapillary_signs.js';
 
 const folder = (t) => {
@@ -67,6 +76,15 @@ test('publishing never drops finished data: a build without the ground cover cha
   assert.throws(() => publish(from, to, previous), /no cover\.bin, facts\.json/);
   assert.deepEqual(fs.readdirSync(to).sort(), ['cover.bin', 'facts.json', 'graph.json']);
   assert.equal(fs.existsSync(previous), false);
+});
+
+test('the kerb corners of a new city are fitted from the finished build, before it is published or registered', (t) => {
+  const dir = folder(t);
+  const published = packDir('frankfurt-rebstock');
+  for (const name of ['graph.json', 'facts.json']) fs.copyFileSync(path.join(published, name), path.join(dir, name));
+  writeFits(dir, 'musterstadt');
+  const read = (from) => JSON.parse(fs.readFileSync(path.join(from, 'fits.json'), 'utf8'));
+  assert.deepEqual(read(dir), read(published));
 });
 
 test('every registered city has one record with a known way to its sources', () => {

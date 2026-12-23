@@ -2,6 +2,11 @@
 
 Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the last release go under *Unreleased*.
 
+## Unreleased
+
+### Changed
+- **New cities with one command.** `npm run city:add -- <id>` builds a city from one record, checks it and only then replaces the published files; `npm run city:check` runs the same check for every city. [docs/CITIES.md](docs/CITIES.md) has the steps.
+
 ## 2.1.0 (2026-12-22)
 
 ### Added
