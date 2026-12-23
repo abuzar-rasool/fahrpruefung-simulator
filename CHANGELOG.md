@@ -4,6 +4,20 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+## 2.2.1 (2026-12-24)
+
+### In short
+- **Reverse is easy to find.** In free roam, stop and press the brake again: the screen shows the key.
+- **The examiner knows the dashed cycle lane.** You may use it when you need the room, but never close to a cyclist.
+- **Steering wheels and gamepads:** the hints show the pedals and buttons of your device.
+- **The settings fit low windows,** and you read what to do if the game cannot start.
+
+### Kurz auf Deutsch
+- **Den Rückwärtsgang findest du jetzt leicht.** Halte beim freien Fahren an und tritt noch einmal auf die Bremse: Der Bildschirm zeigt dir die Taste.
+- **Der Prüfer kennt den Schutzstreifen.** Auf den gestrichelten Radstreifen darfst du, wenn du den Platz brauchst, aber nie dicht bei einem Radfahrer.
+- **Lenkrad und Gamepad:** Die Hinweise zeigen die Pedale und Knöpfe deines Geräts.
+- **Die Einstellungen passen in niedrige Fenster,** und du liest, was du tun kannst, wenn das Spiel nicht startet.
+
 ### Improved
 - **The key for reverse is easy to find.** In free roam, stop the car and press the brake again. The screen then shows the key for reverse. In neutral, the screen shows the key with “Press once more”. With a gamepad or a steering wheel you see the button of your device.
 
