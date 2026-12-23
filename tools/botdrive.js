@@ -45,32 +45,45 @@ for (let seed = a; seed <= b; seed++) {
         let since = null;
         const around = () =>
           TR.veh
-            .filter((v) => Math.hypot(v.x - P.x, v.z - P.z) < 30)
-            .map((v) =>
+            .map((v) => ({ v, metres: Math.hypot(v.x - P.x, v.z - P.z) }))
+            .filter(({ v, metres }) => metres < 30 || (metres < 150 && v.v < 0.5))
+            .map(({ v, metres }) =>
               [
-                v.type,
-                v.conn?.id || v.e?.id,
+                v.type + v.id,
+                v.conn?.id || v.e?.id + '/' + v.idx,
+                v.s.toFixed(0) + ' of ' + v.poly.len.toFixed(0),
                 'v' + v.v.toFixed(1),
-                Math.hypot(v.x - P.x, v.z - P.z).toFixed(0) + 'm',
-                v.waiting ? 'waits' : '',
-                v.lead === P ? 'behind or held by the bot' : '',
+                metres.toFixed(0) + 'm',
+                'next ' + v.next?.id,
+                'stood ' + (v.stuckT || 0).toFixed(0),
+                v.waiting ? 'waits ' + (v.waitT || 0).toFixed(0) : '',
+                v.lead ? 'for ' + (v.lead === P ? 'the bot' : v.lead.type + v.lead.id) : '',
+                v.jamHold ? 'held in a jam' : '',
               ].join(' '),
             );
         const noteStanding = () => {
           if (P.v > 0.3) since = null;
           else since ??= EX.t;
-          if (since == null || EX.t - since < 100 || stands.at(-1)?.since === since) return;
-          stands.push({
-            since,
-            road: P.e?.id,
-            way: (P.conn || P.apConn)?.id,
-            toLine: P.apDist,
-            gear: P.gear,
-            hand: P.hand,
-            task: EX.task?.type,
-            step: EX.plan[0],
-            around: around(),
-          });
+          if (since == null || EX.t - since < 100 || EX.t - (stands.at(-1)?.at ?? 0) < 100) return;
+          if (stands.length < 4)
+            stands.push({
+              since,
+              at: EX.t,
+              road: P.e?.id,
+              way: (P.conn || P.apConn)?.id,
+              toLine: P.apDist,
+              gear: P.gear,
+              hand: P.hand,
+              task: EX.task?.type,
+              step: EX.plan[0],
+              noRoomFor: BOT.me.roomT,
+              jam: JAM.on && {
+                node: JAM.on.node.id,
+                stood: JAM.on.standT,
+                until: JAM.on.head.jamHold?.until - TR.time,
+              },
+              around: around(),
+            });
         };
         const entered = () => EX.faults.some((f) => f.code === 'closed' || f.code === 'wrongway');
         const until = cond
