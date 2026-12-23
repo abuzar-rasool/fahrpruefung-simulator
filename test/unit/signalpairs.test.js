@@ -1,11 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAP, sigState } from '../../js/core/map.js';
-import { mulberry32, setRng } from '../../js/core/util.js';
+import { hyp, mulberry32, setRng } from '../../js/core/util.js';
 import { TR, laneClear, mkVeh, placeOnLane, trafficInit, trafficStep } from '../../js/sim/traffic.js';
 import { useCity } from '../helpers/fingerprint.js';
 
 const CYCLE = 52;
+const NEAR = 250;
+
+useCity(1);
 
 test.after(() => {
   MAP.town = null;
@@ -19,7 +22,6 @@ const inbound = (n) => n.arms.filter((a) => a.canIn).map((a) => a.e.id);
 const green = (n, id, t) => sigState(n, id, t, 'straight') === 'g';
 
 test('two lights joined by a short median run one program, and the median opens before the cross street and closes after it', () => {
-  useCity(1);
   const list = links();
   assert.ok(list.length >= 30, `only ${list.length} signal pairs kept apart`);
   for (const e of list) {
@@ -65,7 +67,6 @@ const throughBoth = (from, e, to) => {
 };
 
 test('lights a few metres apart are green together, so more than one car gets through both', () => {
-  useCity(1);
   const shares = [];
   for (const e of MAP.edgeList) {
     if (e.na.type !== 'light' || e.nb.type !== 'light') continue;
@@ -88,7 +89,6 @@ test('lights a few metres apart are green together, so more than one car gets th
 });
 
 test('a longer cycle still shows every light in the right order, and never green for both streets', () => {
-  useCity(1);
   const next = { r: 'ry', ry: 'g', g: 'y', y: 'r' };
   const lights = MAP.nodeList.filter((n) => n.sigCycle && !n.paired);
   assert.ok(lights.length > 20, 'coordinated lights: ' + lights.length);
@@ -112,7 +112,6 @@ test('a longer cycle still shows every light in the right order, and never green
 });
 
 test('no car turns back through a median: a car that came into it by turning does not turn the same way out of it', () => {
-  useCity(1);
   setRng(mulberry32(3));
   trafficInit(null);
   const e = links().find((q) => !q.oneway);
@@ -130,7 +129,6 @@ test('no car turns back through a median: a car that came into it by turning doe
 const inMedian = (v) => (v.conn ? v.conn.in.pairLink || v.conn.out.pairLink : !!v.e.pairLink);
 
 function flood(streets, seconds) {
-  useCity(1);
   setRng(mulberry32(1));
   trafficInit(null);
   TR.veh = [];
@@ -147,6 +145,7 @@ function flood(streets, seconds) {
     const t = k * dt;
     if (t >= next) {
       next = t + 2.5;
+      TR.veh = TR.veh.filter((v) => nodes.some((n) => hyp(v.x - n.x, v.z - n.z) < NEAR));
       for (const a of arms) {
         const ln = a.e.lane[a.inIdx];
         const s = Math.max(2, ln.len - 70);
