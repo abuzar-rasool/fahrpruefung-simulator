@@ -810,7 +810,7 @@ html:not(.touch) .onTouch {
   z-index: 40;
 }
 #ob .stageMain {
-  width: min(640px, 100%);
+  width: min(760px, 100%);
 }
 #ob.try {
   background: none;
@@ -1150,6 +1150,12 @@ html:not(.touch) .onTouch {
   :is(#menu, #pause, #ob) {
     gap: 8px;
     padding-block: 16px;
+  }
+  #menu .mList {
+    margin-top: 16px;
+  }
+  #menu .choice {
+    padding-block: 12px;
   }
 }
 @media (max-height: 570px) and (min-width: 640px) {

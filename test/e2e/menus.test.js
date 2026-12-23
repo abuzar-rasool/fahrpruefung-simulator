@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { FONTS, useFont } from '../helpers/fonts.js';
 import { gameSuite } from '../helpers/suite.js';
 import { visibleTexts } from '../helpers/visible-texts.js';
 
@@ -89,9 +90,13 @@ test('the home screen fits the windows of small laptops in both languages, camer
     [1280, 600],
   ]) {
     await g.page.setViewportSize({ width, height });
-    for (const lang of ['de', 'en']) {
-      assert.deepEqual(await home({ v: 1 }, lang), good, `first visit, ${lang}, ${width} × ${height}`);
-      assert.deepEqual(await home(last, lang), good, `after a fault, ${lang}, ${width} × ${height}`);
+    for (const font of FONTS) {
+      await useFont(g.page, font);
+      for (const lang of ['de', 'en']) {
+        const where = `${lang}, ${width} × ${height}, ${font}`;
+        assert.deepEqual(await home({ v: 1 }, lang), good, `first visit, ${where}`);
+        assert.deepEqual(await home(last, lang), good, `after a fault, ${where}`);
+      }
     }
   }
   assert.deepEqual(g.errors, []);

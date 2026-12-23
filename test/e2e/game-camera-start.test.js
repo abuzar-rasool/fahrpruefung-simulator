@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { FONTS, useFont } from '../helpers/fonts.js';
 import { gameSuite } from '../helpers/suite.js';
 import { POLL } from '../helpers/browser.js';
 import { visibleIds } from '../helpers/visible-texts.js';
@@ -103,18 +104,22 @@ test(
     const missing = [];
     const check = async (name, buttons) => {
       await setupPage(page, name);
-      for (const lang of ['de', 'en']) {
-        await page.evaluate((to) => document.querySelector(`#menu [data-lang-pick="${to}"]`).click(), lang);
-        for (const [width, height] of [
-          [1366, 650],
-          [1024, 400],
-          [910, 433],
-        ]) {
-          await page.setViewportSize({ width, height });
-          const there = await inReach();
-          for (const id of buttons) if (!there.includes(id)) missing.push([name, lang, width, height, id].join(' '));
+      for (const font of FONTS)
+        for (const lang of ['de', 'en']) {
+          await useFont(page, font);
+          await page.evaluate((to) => document.querySelector(`#menu [data-lang-pick="${to}"]`).click(), lang);
+          for (const [width, height] of [
+            [1366, 650],
+            [1280, 600],
+            [1024, 400],
+            [910, 433],
+          ]) {
+            await page.setViewportSize({ width, height });
+            const there = await inReach();
+            for (const id of buttons)
+              if (!there.includes(id)) missing.push([name, lang, width, height, font, id].join(' '));
+          }
         }
-      }
     };
     await page.locator('#bObAllow').waitFor();
     await page.evaluate(faceInPicture);
