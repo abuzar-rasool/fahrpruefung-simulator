@@ -46,7 +46,7 @@ test('a learner who misses the last left turn on Frankfurter Straße is warned a
   try {
     const { log, run } = demo(1, 'city');
     run(() => EX.back && EX.t > 120);
-    const e = MAP.edges.q3133;
+    const e = MAP.edges.q3149;
     const q = e.lane[1].at(5);
     EX.teleport = { x: q.x, z: q.z, h: Math.atan2(q.dz, q.dx), v: 0, clear: 40, turned: true };
     for (let s = 0; s < 3; s++) driveStep(1 / 60, {}, null);
@@ -80,7 +80,7 @@ test('a learner who misses the last left turn on Frankfurter Straße is warned a
 test('during the last task on a street that leads out of town the car is not put back, without a task it is', () => {
   try {
     useCity(2, 'exam');
-    const e = MAP.edges.q3162;
+    const e = MAP.edges.q3178;
     const fades = (task) =>
       [0, 1].map((dir) => {
         const at = e.lane[dir].at(e.lane[dir].len * 0.6);
@@ -123,9 +123,9 @@ test('the examiner says nothing about turning round once the test is over', () =
 test('on the way to the last task the examiner does not ask to turn round, although that street leads out of town', () => {
   try {
     useCity(2, 'exam');
-    const n = MAP.nodes.Q1803;
-    const last = { node: 'Q1803', out: 'q3162' };
-    const e = MAP.edges.q2502;
+    const n = MAP.nodes.Q1806;
+    const last = { node: 'Q1806', out: 'q3178' };
+    const e = MAP.edges.q2510;
     const at = { e, dir: e.nb === n ? 0 : 1, es: e.len / 2, jx: null };
     exInit('exam', P);
     EX.astray = false;

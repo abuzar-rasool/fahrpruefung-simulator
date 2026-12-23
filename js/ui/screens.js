@@ -15,6 +15,7 @@ import { modeOf } from './modes.js';
 import { bindHome, refreshHome } from './home.js';
 import { bindFreePicker, closeFreePicker, openFreePicker } from './free-picker.js';
 import { APP } from './actions.js';
+import { roundState } from './again.js';
 import { LAYERS, bindDialogs, focusables, openDialog, syncDialogs } from './dialog.js';
 
 const SUBS = ['settings', 'help', 'town', 'freeSpot'];
@@ -67,7 +68,7 @@ function openSub(id) {
   $(subFrom).hidden = true;
   busEmit('screenOpened', id);
 }
-export function closeSub() {
+function closeSub() {
   if (!subOpen()) return;
   if (!$('freeSpot').hidden) {
     closeFreePicker();
@@ -143,7 +144,7 @@ function bindKeys() {
   );
 }
 
-export function applyLangText() {
+function applyLangText() {
   const en = isEn();
   for (const el of $$('[data-de]')) el.textContent = en ? el.dataset.en : el.dataset.de;
   for (const el of $$('[title*=" · "], [data-bi-title]')) {
@@ -157,7 +158,7 @@ export function applyLangText() {
   root().lang = en ? 'en' : 'de';
   for (const b of $$('[data-lang-pick]')) b.setAttribute('aria-pressed', String(b.dataset.langPick === root().lang));
 }
-export function setLang(v) {
+function setLang(v) {
   if (v !== 'de' && v !== 'en') return;
   SIM.opt.lang = v;
   document.body.className = 'lang-' + v;
@@ -166,6 +167,12 @@ export function setLang(v) {
   applyLangText();
   saveOpt();
   busEmit('settingChanged', 'lang', v);
+}
+
+function reloadStaleReturn() {
+  window.addEventListener('pageshow', (ev) => {
+    if (ev.persisted && root().classList.contains('booting')) location.reload();
+  });
 }
 
 function bindBoot() {
@@ -256,13 +263,13 @@ function pauseFill() {
   $('bPauseRestart').hidden = !practice;
   $('bPauseSpot').hidden = !practice;
   $('bEnd').hidden = SIM.mode === 'demo';
-  $('bEndNote').hidden = SIM.mode !== 'exam';
+  $('bEndNote').hidden = SIM.mode !== 'exam' || EX.phase === 'done';
   fillKeys();
   requestAnimationFrame(focusMenu);
 }
 
 const PAD_LAYERS = [...LAYERS, 'menu'];
-const PAD_BUTTONS = { up: 12, down: 13, left: 14, right: 15, ok: 0, back: 1 };
+const PAD_BUTTONS = { up: 12, down: 13, left: 14, right: 15, ok: 0, back: 1, pause: 8 };
 const pad = { was: {}, repeatAt: 0 };
 
 function padLayer() {
@@ -295,10 +302,16 @@ function padPress(name, pressed, now) {
 }
 function padPoll(now) {
   requestAnimationFrame(padPoll);
-  if (SIM.state === 'drive' || !navigator.getGamepads) return;
+  if (!navigator.getGamepads) return;
   const gp = [...navigator.getGamepads()].find((g) => g && g.connected && g.mapping === 'standard');
   if (!gp) return;
   const btn = (i) => !!(gp.buttons[i] && gp.buttons[i].pressed);
+  if (
+    padPress('pause', btn(PAD_BUTTONS.pause), now) &&
+    (SIM.state === 'drive' || (SIM.state === 'pause' && !subOpen()))
+  )
+    APP.togglePause();
+  if (SIM.state === 'drive') return;
   const stickY = gp.axes[1] || 0;
   const stickX = gp.axes[0] || 0;
   const held = {
@@ -330,6 +343,10 @@ export function bindScreens() {
   bindTownPicker(closeSub);
   bindHome(focusMenu);
   $('bPauseRestart').addEventListener('click', () => {
+    if (SIM.lesson?.again) {
+      APP.startAgain(roundState().at);
+      return;
+    }
     if (SIM.lesson) {
       APP.startLesson(SIM.lesson.id);
       return;
@@ -369,4 +386,5 @@ export function bindScreens() {
   bindKeys();
   bindProgress();
   bindBoot();
+  reloadStaleReturn();
 }

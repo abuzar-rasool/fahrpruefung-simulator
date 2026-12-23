@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { illuminanceToScene } from './light.js';
 import { listGrid, listNear } from '../core/grid.js';
 import { hyp } from '../core/util.js';
+import { photoPending } from './surfaces.js';
 import { barkTexture, leafAtlas } from './textures.js';
 import { wallSeed } from './lod2mesh.js';
 
@@ -79,7 +80,7 @@ export function treeMaterials(T) {
       }),
       0.006,
     );
-    if (T.detailed) foliage(leaf);
+    if (T.detailed) photoPending(foliage(leaf).then(() => T.rebake?.()));
     const sway = leaf.onBeforeCompile;
     if (!treeNodes)
       leaf.onBeforeCompile = (sh) => {
@@ -241,12 +242,22 @@ export function treesLight(T, sun, hemi) {
 
 export function treesBake(renderer, T, geo) {
   if (!T.imp || T.rt) return;
-  const rt = new THREE.RenderTarget(2048, 2048, {
+  T.rt = new THREE.RenderTarget(2048, 2048, {
     minFilter: THREE.LinearMipmapLinearFilter,
     magFilter: THREE.LinearFilter,
     generateMipmaps: true,
   });
-  rt.texture.generateMipmaps = true;
+  T.rt.texture.generateMipmaps = true;
+  T.rebake = () => drawImpostors(renderer, T, geo);
+  T.rebake();
+  T.imp.material.map = T.rt.texture;
+  treeNodes?.impostor(T.imp.material);
+  T.imp.material.needsUpdate = true;
+  T.imp.material.userData.rt = true;
+}
+
+function drawImpostors(renderer, T, geo) {
+  const rt = T.rt;
   const sc = new THREE.Scene();
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
   sc.add(new THREE.HemisphereLight(BAKE.sky, BAKE.ground, illuminanceToScene(BAKE.skyLux)));
@@ -292,11 +303,6 @@ export function treesBake(renderer, T, geo) {
   renderer.toneMapping = old.tm;
   renderer.setClearColor(old.cc, old.ca);
   renderer.autoClear = old.ac;
-  T.imp.material.map = rt.texture;
-  treeNodes?.impostor(T.imp.material);
-  T.imp.material.needsUpdate = true;
-  T.imp.material.userData.rt = true;
-  T.rt = rt;
 }
 
 function treeImpostors(T) {

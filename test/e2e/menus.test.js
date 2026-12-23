@@ -41,7 +41,7 @@ test('switching to English during a drive leaves no German text in the menus', O
     const shown = await g.page.evaluate(() => document.body.innerText);
     assert.doesNotMatch(shown, german, String(open));
   }
-  assert.equal(await g.page.locator('#spotMapTip').innerText(), 'Or click a street.');
+  assert.match(await g.page.locator('#spotMapTip').innerText(), /, heading (north|east|south|west)$/);
   assert.deepEqual(g.errors, []);
 });
 
@@ -162,7 +162,7 @@ test('the practice list is worked with keys, and its start button fits into 1280
       checked: [...document.querySelectorAll('#spotList [aria-checked="true"]')].map((el) => el.dataset.item),
     }));
   const first = await at();
-  assert.deepEqual(first.checked, [first.focus]);
+  assert.deepEqual(first, { focus: 'spot:roam', checked: ['spot:roam'] });
   await g.page.keyboard.press('ArrowDown');
   const second = await at();
   assert.notEqual(second.focus, first.focus);
@@ -171,8 +171,8 @@ test('the practice list is worked with keys, and its start button fits into 1280
   await g.page.click('#spotList [data-item="lesson:rvl"]');
   assert.equal(await g.page.evaluate(() => SIM.state), 'menu', 'a click only selects');
   await g.page.click('#spotMap');
-  assert.match(await g.page.locator('#spotMapTip').innerText(), /^Eigener Startort/);
-  assert.deepEqual((await at()).checked, []);
+  assert.match(await g.page.locator('#spotMapTip').innerText(), /, Richtung /);
+  assert.deepEqual((await at()).checked, ['spot:roam'], 'a click on the map chooses free roam');
   await g.page.focus('#spotList [data-item="lesson:rvl"]');
   await g.page.keyboard.press('Enter');
   assert.deepEqual(await g.page.evaluate(() => [SIM.state, SIM.lesson.id]), ['drive', 'rvl']);
@@ -239,6 +239,7 @@ test('settings have one tab stop for the tabs, show their values and start the c
   assert.deepEqual(await tab(), { focus: 'view', stops: 1, open: ['view'] });
 
   await g.page.click('#panel-view summary');
+  assert.match(await g.page.locator('label[for="oGfx"] small').innerText(), /^Gilt nach dem Neuladen der Seite$/);
   await g.page.fill('#oFov', '75');
   assert.equal(await g.page.locator('output[for="oFov"]').innerText(), '75°');
   await g.page.click('#oCam');
@@ -305,5 +306,141 @@ test('in a narrow window the main button never covers a row of the list', ONE_TE
   await g.page.keyboard.press('Escape');
   await g.page.evaluate(() => APP.openFreePicker());
   assert.ok((await gap('#spotList .pickRow', '#spotGoBtn')) >= 0);
+  assert.deepEqual(g.errors, []);
+});
+
+test('a key the learner has assigned does its new job, not the built-in one', ONE_TEST, async () => {
+  const g = await game();
+  await g.page.click('#consentNo');
+  await g.page.evaluate(() => {
+    INPUT.map.brake = ['KeyC'];
+    INPUT.map.horn = ['KeyP'];
+    INPUT.map.wiper = ['KeyT'];
+    startDrive('free');
+    P.hand = false;
+    P.v = P.sv = 8;
+  });
+  await g.page.waitForFunction(() => EX.t > 0.2, null, { timeout: 90000 });
+  await g.page.keyboard.down('KeyC');
+  assert.deepEqual(await g.page.evaluate(() => [P.cruise, INPUT.held.has('KeyC')]), [false, true]);
+  await g.page.keyboard.up('KeyC');
+  await g.page.keyboard.down('KeyP');
+  await g.page.waitForFunction(() => P.horn, null, { timeout: 5000 });
+  await g.page.keyboard.up('KeyP');
+  await g.page.evaluate(() => exFault('yellow', 2, 'VB', 'Nichtbeachten des Gelblichts', 'Entered on amber'));
+  assert.equal(await g.page.locator('#toasts kbd').count(), 0, 'the card names no key that does something else');
+  await g.page.keyboard.press('KeyT');
+  assert.equal(await g.page.evaluate(() => SIM.state), 'drive');
+  await g.page.keyboard.press('Escape');
+  assert.doesNotMatch(await g.page.locator('#pause .keyLegend').innerText(), /Tempo halten/);
+  assert.deepEqual(g.errors, []);
+});
+
+test('the pause screen fits into a low window and a wide one shows the menus larger', ONE_TEST, async () => {
+  const g = await game();
+  await g.page.click('#consentNo');
+  await g.page.evaluate(() => {
+    startDrive('free');
+    togglePause();
+  });
+  for (const [width, height] of [
+    [1024, 600],
+    [1280, 620],
+    [1366, 650],
+    [1366, 768],
+  ]) {
+    await g.page.setViewportSize({ width, height });
+    const fit = await g.page.evaluate(() => [
+      document.getElementById('pause').scrollHeight,
+      Math.max(
+        ...[...document.querySelectorAll('#pause .stageFoot > *')].map((el) => el.getBoundingClientRect().bottom),
+      ),
+    ]);
+    assert.ok(fit[0] <= height && fit[1] <= height, width + 'x' + height + ' ' + fit);
+  }
+  await g.page.evaluate(() => toMenu());
+  const share = async (width, height) => {
+    await g.page.setViewportSize({ width, height });
+    await g.page.click('#bTown');
+    const r = await g.page.evaluate(() => {
+      const button = document.getElementById('bTownGo').getBoundingClientRect();
+      const list = document.getElementById('townList').getBoundingClientRect();
+      return { size: button.height, gap: button.top - list.bottom, inside: button.bottom <= innerHeight };
+    });
+    await g.page.keyboard.press('Escape');
+    return r;
+  };
+  const laptop = await share(1366, 768);
+  const large = await share(3840, 2160);
+  assert.ok(large.size >= laptop.size * 1.8, JSON.stringify([laptop, large]));
+  assert.ok(large.gap < 60 && large.inside && laptop.inside, JSON.stringify([laptop, large]));
+
+  await g.page.evaluate(() => APP.openFreePicker());
+  const street = async () => (await g.page.locator('#spotMapTip').innerText()).split(',')[0];
+  const streetBesideTheMiddle = async (width, height) => {
+    await g.page.setViewportSize({ width, height });
+    await g.page.waitForTimeout(300);
+    const at = await g.page.evaluate(() => {
+      const map = document.getElementById('spotMap');
+      const box = map.getBoundingClientRect();
+      const zoom = box.width / map.offsetWidth;
+      return [box.x + box.width / 2 + 110 * zoom, box.y + box.height / 2 - 90 * zoom];
+    });
+    await g.page.mouse.click(at[0], at[1]);
+    return street();
+  };
+  const first = await street();
+  const chosen = await streetBesideTheMiddle(1366, 768);
+  assert.notEqual(chosen, first);
+  assert.equal(await streetBesideTheMiddle(3840, 2160), chosen, 'a click on the larger map hits the same street');
+  assert.deepEqual(g.errors, []);
+});
+
+test('a fault card leaves the inside mirror free in a small window', ONE_TEST, async () => {
+  const g = await game();
+  await g.page.click('#consentNo');
+  await g.page.setViewportSize({ width: 1024, height: 600 });
+  await g.page.evaluate(() => {
+    startDrive('exam');
+    exFault('yellow', 2, 'VB', 'Nichtbeachten des Gelblichts', 'Entered on amber');
+  });
+  const box = await g.page.evaluate(() => {
+    const card = document.getElementById('toasts').getBoundingClientRect();
+    const order = document.getElementById('instr').getBoundingClientRect();
+    return { right: card.right, top: card.top, order: order.bottom };
+  });
+  assert.ok(box.right < 512 && box.top > box.order, JSON.stringify(box));
+  assert.deepEqual(g.errors, []);
+});
+
+test('a topic leads through several places, ends with an overview and then offers other places', ONE_TEST, async () => {
+  const g = await game('?nointro&mute&town=offenbach-city&route=exam');
+  await g.page.click('#consentNo');
+  await g.page.evaluate(() => APP.openFreePicker());
+  const rows = await g.page.locator('#spotList .pickRow').evaluateAll((all) => all.map((row) => row.dataset.item));
+  assert.deepEqual(rows.slice(0, 2), ['spot:roam', 'topic:autobahn']);
+  assert.ok(rows.indexOf('route') > rows.lastIndexOf('topic:basics'), 'topics are the first group');
+  await g.page.focus('#spotList [data-item="topic:rvl"]');
+  await g.page.keyboard.press('Enter');
+  const session = () => g.page.evaluate(() => JSON.parse(localStorage.fahrsimLearn).lastRounds['offenbach:rvl']);
+  const first = await session();
+  assert.ok(first.length >= 3);
+  for (let at = 0; at < first.length; at++) {
+    const now = await g.page.evaluate(() => ({ state: SIM.state, id: SIM.lesson.place.id, de: SIM.lesson.de }));
+    assert.deepEqual(now, { state: 'drive', id: now.id, de: `Stelle ${at + 1} von ${first.length}` });
+    assert.ok(first.includes(now.id));
+    await g.page.evaluate(() => {
+      togglePause();
+      document.getElementById('bPauseRestart').click();
+    });
+    assert.equal(await g.page.evaluate(() => SIM.lesson.place.id), now.id, 'a restart keeps the place');
+    await g.page.evaluate(() => showReport({ endedEarly: true }));
+    assert.equal(await g.page.locator('#repRound').count(), at === first.length - 1 ? 1 : 0);
+    if (at < first.length - 1) await g.page.click('#bAgain');
+  }
+  assert.equal(await g.page.locator('#repRound li').count(), first.length);
+  assert.equal(await g.page.locator('#bAgain').innerText(), 'Nochmal mit anderen Stellen');
+  await g.page.click('#bAgain');
+  assert.notDeepEqual((await session()).toSorted(), first.toSorted());
   assert.deepEqual(g.errors, []);
 });

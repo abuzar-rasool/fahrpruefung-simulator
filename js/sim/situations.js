@@ -1,3 +1,6 @@
+import { MAP } from '../core/map.js';
+import { levelAt } from '../core/levels.js';
+import { onCarriageway } from '../core/pavement.js';
 import { RNG, rand } from '../core/util.js';
 import { TR, laneOf, mkPed, mkVeh, placeOnLane, setPose } from './traffic.js';
 
@@ -6,11 +9,12 @@ const laneFree = (e, idx, s, gap) =>
 
 const cross = (a, b) => a.d.x * b.d.z - a.d.z * b.d.x;
 const dot = (a, b) => a.d.x * b.d.x + a.d.z * b.d.z;
-const fromRight = (arm, o) => cross(o, arm) > 0.5;
-const fromLeft = (arm, o) => cross(o, arm) < -0.5;
-const opposite = (arm, o) => dot(o, arm) < -0.7;
-const otherArms = (n, arm) => n.arms.filter((o) => o !== arm && o.canIn && !o.e.noAI && o.e.kind !== 'ramp');
-const connFrom = (n, o, turn) => (n.connMap[o.e.id] || []).find((c) => !c.bike && !c.closed && c.turn === turn) || null;
+export const fromRight = (arm, o) => cross(o, arm) > 0.5;
+export const fromLeft = (arm, o) => cross(o, arm) < -0.5;
+export const opposite = (arm, o) => dot(o, arm) < -0.7;
+export const otherArms = (n, arm) => n.arms.filter((o) => o !== arm && o.canIn && !o.e.noAI && o.e.kind !== 'ramp');
+export const connFrom = (n, o, turn) =>
+  (n.connMap[o.e.id] || []).find((c) => !c.bike && !c.closed && c.turn === turn) || null;
 
 const goes = (n, o, ...turns) => turns.some((t) => !!connFrom(n, o, t));
 
@@ -36,10 +40,24 @@ function arrive(n, o, c, eta, type = 'car', behind = null) {
   return v;
 }
 
+const KERB = { back: 0.9, path: 1.6 };
+const crossingAt = (c) => (c.ao.end === 0 ? c.out.trimA + 4 : c.out.len - c.out.trimB - 4);
+function pavementOnBothSides(c) {
+  const e = c.out;
+  const s = crossingAt(c);
+  const q = e.poly.at(s);
+  return [1, -1].every((side) => {
+    const x = q.x - q.dz * side * (e.hw + KERB.back);
+    const z = q.z + q.dx * side * (e.hw + KERB.back);
+    if (onCarriageway(MAP, x, z, e, levelAt(e, s))) return false;
+    return !c.node.conns.some((o) => !o.bike && o.poly.project(x, z).dist < KERB.path);
+  });
+}
+
 export function crossingPeds(c, eta, count = 2) {
   const e = c.out;
   if (!e.sw) return [];
-  const s = c.ao.end === 0 ? e.trimA + 4 : e.len - e.trimB - 4;
+  const s = crossingAt(c);
   const q = e.poly.at(s);
   const out = [];
   for (let k = 0; k < count; k++) {
@@ -65,6 +83,10 @@ export function crossingPeds(c, eta, count = 2) {
   }
   return out;
 }
+
+const LINE_ROOM = 22;
+const carsAtLine = (e, idx) =>
+  !!e.lane[idx] && TR.veh.some((w) => w.e === e && w.idx === idx && !w.conn && e.lane[idx].len - w.s < LINE_ROOM);
 
 export const SITUATIONS = [
   {
@@ -139,8 +161,9 @@ export const SITUATIONS = [
   },
   {
     id: 'turnPeds',
-    fits: (n, arm, c) => n.type !== 'roundabout' && c.turn !== 'straight' && !!c.out.sw && c.out.zebra == null,
-    stage: (n, arm, c, eta) => crossingPeds(c, eta, 2),
+    fits: (n, arm, c) =>
+      n.type !== 'roundabout' && c.turn !== 'straight' && !!c.out.sw && c.out.zebra == null && pavementOnBothSides(c),
+    stage: (n, arm, c, eta) => (carsAtLine(c.out, 1 - c.outIdx) ? [] : crossingPeds(c, eta, 2)),
     de: 'Beim Abbiegen haben Fußgänger, die die Straße überqueren, in die Sie einbiegen, Vorrang (§ 9 Abs. 3 StVO). Warten Sie, bis sie drüben sind.',
     en: 'When you turn, pedestrians crossing the street you turn into have priority (§ 9 (3) StVO). Wait until they are across.',
   },
@@ -151,10 +174,11 @@ const MAX = { exam: 4, train: 99, free: 99 };
 
 export function maybeStage(book, mode, n, arm, c, eta) {
   if (!c || !arm || n.type === 'pass' || n.type === 'portal' || book.count >= (MAX[mode] || 4)) return null;
+  const wish = book.wish?.node === n.id ? book.wish.ids : null;
   const gap = mode === 'exam' ? 25 : 35;
-  if (book.lastT != null && book.t - book.lastT < gap) return null;
-  const fit = SITUATIONS.filter((s) => s.fits(n, arm, c));
-  if (!fit.length || RNG() >= (CHANCE[mode] || 0.4)) return null;
+  if (!wish && book.lastT != null && book.t - book.lastT < gap) return null;
+  const fit = SITUATIONS.filter((s) => (!wish || wish.includes(s.id)) && s.fits(n, arm, c));
+  if (!fit.length || (!wish && RNG() >= (CHANCE[mode] || 0.4))) return null;
   const sit = fit[Math.floor(RNG() * fit.length)];
   const actors = sit.stage(n, arm, c, eta).filter(Boolean);
   if (!actors.length) return null;

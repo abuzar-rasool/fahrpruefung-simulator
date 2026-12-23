@@ -6,7 +6,7 @@
 
 <p>
   <a href="https://abuzar-rasool.github.io/fahrpruefung-simulator/"><img alt="Play in browser" src="https://img.shields.io/badge/Play_in_browser-2f855a"></a>
-  <img alt="Version 2.0.0" src="https://img.shields.io/badge/version-v2.0.0-2b6cb0">
+  <img alt="Version 2.1.0" src="https://img.shields.io/badge/version-v2.1.0-2b6cb0">
   <a href="LICENSE"><img alt="Source-Available licence" src="https://img.shields.io/badge/licence-Source--Available-4a5568"></a>
 </p>
 
@@ -29,15 +29,18 @@
 ## What you get
 
 - **Learn in six steps.** Follow the Learning Path from First Drive → Moving Off → 30-Zone → Right Before Left → Traffic Lights → Mock Exam.
+- **Drive wherever you like.** Free roam lets you choose the street and the direction on the city map. Nobody tells you the way, but your mistakes are still pointed out.
+- **Practise at real junctions.** At junctions in Offenbach and Frankfurt with many recorded accidents you meet the situation that is typical there, for example a cyclist from the side. The list says what the official statistics record.
 - **Pick a spot on the Practice Map.** Jump straight to a street or choose a type of junction to try again. Your browser saves your progress on this device.
-- **Take a full mock exam in Offenbach am Main.** Follow a route from the TÜV test centre through town, for up to 20 minutes. Every route has a 30 zone, a country road and an emergency stop.
+- **Take a full mock exam in Offenbach am Main.** Start at TÜV Offenbach and follow a new route every time, for up to 30 minutes. Every route has a 30 zone, a country road and an emergency stop, and some take the Autobahn too.
+- **Practise one topic at real places.** Choose Autobahn, left turns, roundabouts, basic tasks or another topic. A session of about 4 to 8 minutes takes you to several places, different ones each time, and tells you after each one how it went.
 - **Drive through a living city.** People walk, wait at the stops and cross the road. Zebra crossings and bus stops in Offenbach lie where they really are, and traffic is busy on main roads and quiet in side streets.
 - **Practise in Frankfurt am Main.** Choose TÜV Kalbach, TÜV Rebstock or Innenstadt.
 - **Recognise the real streets.** Buildings, street trees, lawns and the Frankfurt skyline come from official survey data, aerial photographs and OpenStreetMap.
 - **Build the habit of looking.** With a webcam, turn your head to check mirrors and blind spots. Switch to keyboard checks at any time.
 - **Read the road.** Practise German right-of-way rules with official traffic signs, cars, cyclists and pedestrians. Get feedback on your lane position and how close you drive to the kerb.
 - **Watch your speed.** Practice and exam drives warn you above 3 km/h over the limit. Correct your speed immediately. More than 5 km/h over in town or 10 km/h outside town for longer than three seconds ends the mock test.
-- **Follow the examiner.** Hear directions in German and read along with English subtitles.
+- **Follow the examiner.** Hear directions in German and read along with English subtitles. They come about eight seconds before the junction, and when a lane change would get tight, the examiner asks for the lane first.
 - **Know what to practise next.** Your test-style report shows when each mistake happened and gives you a tip for your next drive.
 
 ## How a drive works
@@ -63,7 +66,7 @@
 
 ## Start driving
 
-**[Play in your browser](https://abuzar-rasool.github.io/fahrpruefung-simulator/)** on a computer. No installation needed. If you’re new, the main button starts a short first drive.
+**[Play in your browser](https://abuzar-rasool.github.io/fahrpruefung-simulator/)** on a computer. No installation needed. The start page lets you try four situations at once; *Drive now* opens the simulator. If you’re new, its main button starts a short first drive. To skip the start page, bookmark [the simulator itself](https://abuzar-rasool.github.io/fahrpruefung-simulator/drive.html).
 
 You drive with the keyboard at once. After the first drive, Glowlane offers to set up your camera, so you practise turning your head. Your video stays on your device. You can also find the setup in Help and Settings.
 

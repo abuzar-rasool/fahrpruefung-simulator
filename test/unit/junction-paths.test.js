@@ -1,0 +1,113 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { MAP, sigState } from '../../js/core/map.js';
+import { hyp } from '../../js/core/util.js';
+import { REAL_TOWNS, realTown } from '../helpers/real-town.js';
+
+const CYCLE = 240;
+const SHORTEST_CONNECTION = 3;
+const LONG_WAY = 30;
+const carConns = (n) => (n.conns || []).filter((c) => !c.bike && !c.in.noAI && !c.out.noAI);
+const signals = (n, c) => Array.from({ length: CYCLE }, (_, t) => sigState(n, c.in.id, t, c.sigTurn || c.turn) === 'g');
+const meetOnGreen = (n, a, b) => {
+  if (n.type !== 'light') return true;
+  const other = signals(n, b);
+  return signals(n, a).some((green, t) => green && other[t]);
+};
+
+function changesSide(a, b) {
+  const sides = new Set();
+  for (let s = 0; s <= a.len; s += 0.25) {
+    const p = a.at(s);
+    const q = b.project(p.x, p.z);
+    if (q.s < 0.3 || q.s > b.len - 0.3 || Math.abs(q.d) <= 0.5) continue;
+    sides.add(Math.sign(q.d));
+  }
+  return sides.size === 2;
+}
+
+function sharpestTurn(line) {
+  let most = 0;
+  for (let s = 0; s + 0.5 <= line.len; s += 0.1) {
+    const a = line.at(s);
+    const b = line.at(s + 0.5);
+    most = Math.max(most, Math.acos(Math.max(-1, Math.min(1, a.dx * b.dx + a.dz * b.dz))));
+  }
+  return (most * 180) / Math.PI;
+}
+
+function pairsThatMeetUnknown() {
+  const unknown = [];
+  for (const n of MAP.nodeList) {
+    if (!n.conns || ['pass', 'roundabout', 'portal'].includes(n.type)) continue;
+    const conns = carConns(n);
+    for (const a of conns)
+      for (const b of conns) {
+        if (a.id >= b.id || a.in === b.in || n.cr[a.id + '|' + b.id] || !changesSide(a.poly, b.poly)) continue;
+        if (meetOnGreen(n, a, b)) unknown.push(`${n.id} ${a.id} ${b.id}`);
+      }
+  }
+  return unknown;
+}
+
+function touchingSplitFlows() {
+  const pairs = [];
+  for (const n of MAP.nodeList)
+    for (const a of n.real ? carConns(n) : [])
+      for (const b of carConns(n)) {
+        const split = a.in === b.out && !a.in.oneway && a.out.oneway && b.in.oneway && a.out !== b.in;
+        if (split && !changesSide(a.poly, b.poly) && !changesSide(b.poly, a.poly)) pairs.push(n.cr[a.id + '|' + b.id]);
+      }
+  return pairs;
+}
+
+function linesThatTurnBack() {
+  const lanes = MAP.edgeList.flatMap((e) =>
+    [...(e.lane || []), ...(e.blane || [])].filter(Boolean).map((line) => ({ name: e.id, line })),
+  );
+  const ways = MAP.nodeList
+    .flatMap((n) => n.conns || [])
+    .filter((c) => c.poly.len >= SHORTEST_CONNECTION)
+    .map((c) => ({ name: c.id, line: c.poly }));
+  return [...lanes, ...ways].filter(({ line }) => sharpestTurn(line) > 125).map(({ name }) => name);
+}
+
+function detours() {
+  return MAP.nodeList
+    .flatMap((n) => carConns(n))
+    .filter((c) => {
+      const a = c.poly.at(0);
+      const b = c.poly.at(c.poly.len);
+      return c.turn !== 'uturn' && c.poly.len > Math.max(LONG_WAY, 1.7 * hyp(b.x - a.x, b.z - a.z));
+    })
+    .map((c) => `${c.id} ${Math.round(c.poly.len)} m`);
+}
+
+const REAL_HAIRPINS = { offenbach: ['q3084'] };
+
+for (const id of REAL_TOWNS)
+  test(`${id}: ways over the junctions`, async (t) => {
+    realTown(id);
+    await t.test('cars whose ways cross with a common green know about each other', () => {
+      assert.deepEqual(pairsThatMeetUnknown(), []);
+    });
+    await t.test('the two directions of a street that splits only touch and do not wait for each other', () => {
+      assert.deepEqual(touchingSplitFlows().filter(Boolean), []);
+    });
+    await t.test('no lane and no way over a junction turns back on itself', () => {
+      assert.deepEqual(linesThatTurnBack(), REAL_HAIRPINS[id] || []);
+    });
+    await t.test('a way over a junction is about as long as the junction', () => {
+      assert.deepEqual(detours(), []);
+    });
+  });
+
+test('roadworks and delivery vans stand on streets without a cycle lane', () => {
+  const blocked = [];
+  for (const id of ['offenbach', 'frankfurt'])
+    for (const seed of [1, 2, 3]) {
+      realTown(id, seed);
+      for (const e of MAP.edgeList) if (e.narrow && e.blane) blocked.push(`${id} ${seed} ${e.id}`);
+    }
+  assert.deepEqual(blocked, []);
+});

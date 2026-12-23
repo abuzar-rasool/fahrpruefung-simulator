@@ -1,378 +1,176 @@
 <!doctype html>
-<html lang="de">
+<html lang="de" data-lang="de" data-game="./drive.html">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://eu-assets.i.posthog.com 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://cdn.jsdelivr.net https://storage.googleapis.com https://eu.i.posthog.com https://eu-assets.i.posthog.com data: blob: http://localhost:8766; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'none'">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Glowlane – Fahrprüfung-Simulator (Klasse B)</title>
-<meta name="description" content="Glowlane: die praktische Fahrprüfung der Klasse B im Browser üben – mit Prüfer, Spiegel- und Schulterblick. Practise the German driving test in your browser.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://eu-assets.i.posthog.com; connect-src 'self' https://eu.i.posthog.com https://eu-assets.i.posthog.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Glowlane – Mach deine Fehler hier. Fahrprüfung im Browser üben</title>
+<meta name="description" content="Die praktische Fahrprüfung der Klasse B im Browser üben: echte Straßen in Offenbach und Frankfurt, ein Prüfer, der deine Fehler mitschreibt. Kostenlos. Practise the German driving test in your browser, for free.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Glowlane – Mach deine Fehler hier.">
+<meta property="og:description" content="Die praktische Fahrprüfung im Browser üben. Kostenlos, ohne Konto.">
+<meta property="og:image" content="https://abuzar-rasool.github.io/fahrpruefung-simulator/landing/share.jpg">
+<meta property="og:url" content="https://abuzar-rasool.github.io/fahrpruefung-simulator/">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="./brand/glowlane-icon.svg" type="image/svg+xml">
 <link rel="icon" href="./brand/glowlane-icon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="./brand/glowlane-icon-180.png">
 <meta name="theme-color" content="#0b1017">
-<script src="./boot.js"></script>
+<script src="./landing/start.js"></script>
+<link rel="preload" href="./landing/D-DINCondensed-Bold.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="./css/theme.css">
-<style>
-  * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font-family: var(--ui); overflow: hidden; }
-  canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
-  [hidden] { display: none !important; }
-  button { font: inherit; color: inherit; cursor: pointer; }
-  body.lang-de .en, body.lang-en .de:not(:only-child), html[data-lang='de'] .en, html[data-lang='en'] .de:not(:only-child) { display: none !important; }
-  .bi .en { font: inherit !important; color: inherit !important; } .bi .en::before { content: " · "; } body.lang-en .bi .en::before, body.lang-de .bi .en::before { content: none; }
-  body.lang-en .bi .en, body.lang-de .bi .en { font: inherit !important; color: inherit !important; }
-  .bi.blk .en::before { content: none; } .bi.blk .en { display: block; }
-  #drive::before { content: ""; position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 45%, transparent 58%, rgba(0, 0, 0, .3) 100%); }
-  #lookGlow { position: fixed; top: 0; bottom: 0; width: 90px; pointer-events: none; z-index: 5; opacity: 0; }
-  #lookGlow.l { left: 0; background: linear-gradient(90deg, color-mix(in srgb, var(--good) 35%, transparent), color-mix(in srgb, var(--good) 0%, transparent)); }
-  #lookGlow.r { right: 0; background: linear-gradient(270deg, color-mix(in srgb, var(--good) 35%, transparent), color-mix(in srgb, var(--good) 0%, transparent)); }
-  #lookGlow.i { left: 0; right: 0; width: auto; height: 70px; bottom: auto; background: linear-gradient(180deg, color-mix(in srgb, var(--good) 30%, transparent), color-mix(in srgb, var(--good) 0%, transparent)); }
-  #lookGlow.go { animation: lookGlow .7s ease-out; }
-  @keyframes lookGlow { 0% { opacity: 0; } 20% { opacity: 1; } 100% { opacity: 0; } }
-  #fade { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; }
-  #camstat { position: fixed; right: 18px; bottom: 136px; font-size: 12px; color: var(--dim); background: var(--panel); padding: 3px 8px; border-radius: 4px; }
-  #touch, #tRotate { display: none; }
-  html.touch #touch { display: block; }
-  #touch button { font: inherit; color: var(--ink); touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
-  #tWheel { position: fixed; left: max(14px, env(safe-area-inset-left)); bottom: 14px; width: 148px; height: 148px; padding: 8px; border-radius: 50%; background: rgba(18, 21, 25, 0.55); border: 1px solid rgba(255, 255, 255, 0.14); color: #d9dde2; touch-action: none; backdrop-filter: blur(4px); }
-  #tWheel svg { width: 100%; height: 100%; display: block; transition: transform .06s linear; }
-  #tWheel.down { background: rgba(18, 21, 25, 0.75); border-color: var(--brand); }
-  #tPedals { position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: 14px; display: flex; gap: 10px; align-items: flex-end; }
-  .tPedal { width: 76px; height: 96px; border-radius: 14px; background: rgba(18, 21, 25, 0.62); border: 1px solid rgba(255, 255, 255, 0.16); font-weight: 700; font-size: 13px; display: grid; place-items: end center; padding-bottom: 10px; backdrop-filter: blur(4px); background-image: repeating-linear-gradient(180deg, transparent 0 9px, rgba(255,255,255,.07) 9px 12px); }
-  #tGas { height: 128px; width: 70px; } #tClutch { width: 66px; }
-  .tPedal.down { background-color: color-mix(in srgb, var(--good) 45%, transparent); border-color: var(--good); } #tBrake.down { background-color: rgba(230, 60, 50, 0.5); border-color: var(--fault); } #tClutch.down { background-color: color-mix(in srgb, var(--accent) 55%, transparent); border-color: #6aa6ff; }
-  .tPedal .en { display: none; } body.lang-en .tPedal .en { display: inline; } body.lang-en .tPedal .de:not(:only-child) { display: none; }
-  #tShift { display: flex; flex-direction: column; gap: 8px; } #tShift button { width: 52px; height: 46px; border-radius: 12px; background: rgba(18, 21, 25, 0.62); border: 1px solid rgba(255, 255, 255, 0.16); font-size: 18px; }
-  #tShift button:active { border-color: var(--brand); }
-  #tTop { position: fixed; top: 12px; left: max(16px, env(safe-area-inset-left)); display: flex; gap: 8px; }
-  #tTop button { width: 44px; height: 44px; border-radius: 50%; background: var(--panel); border: 1px solid var(--line); font-size: 17px; line-height: 1; }
-  #tRotate { position: fixed; inset: 0; z-index: 70; place-items: center; background: rgba(6, 8, 10, 0.86); text-align: center; padding: 24px; }
-  #tRotate svg { width: 72px; height: 72px; color: var(--ink); } #tRotate p { margin: 10px 0 0; font-size: 17px; font-weight: 600; } 
-  @media (orientation: portrait) { html.touch body:has(#drive:not([hidden])) #tRotate { display: grid; } }
-  @media (orientation: portrait) and (max-width: 600px) { html.touch #tRotate { display: grid; } }
-  @media (max-height: 500px) {
-    #tTop { top: 8px; left: max(10px, env(safe-area-inset-left)); }
-    #tWheel { width: 132px; height: 132px; bottom: 10px; } .tPedal { height: 84px; width: 70px; } #tGas { height: 114px; width: 64px; } #tPedals { bottom: 10px; gap: 8px; }
-  }
-  #camBox { position: fixed; z-index: 5; width: 200px; aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); box-shadow: 0 8px 28px rgba(0,0,0,.35); background: var(--surface-2); }
-  #camBox canvas { display: block; width: 100%; height: 100%; }
-  #camBox.br { right: 16px; bottom: 14px; } #camBox.bl { left: 16px; bottom: 14px; } #camBox.tl { left: 16px; top: 16px; } #camBox.tr { right: 16px; top: calc(96px * var(--hud-u, 1)); }
-  #camBox button { position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); font-size: 15px; line-height: 1; cursor: pointer; opacity: .85; }
-  #camBox button:hover { color: var(--brand); opacity: 1; }
-  #camstat { right: 16px; bottom: 14px; display: flex; align-items: center; gap: 7px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 8px; opacity: .9; } #camstat.up { bottom: 174px; }
-  #camstat i { width: 8px; height: 8px; border-radius: 50%; background: #777; flex: none; } #camstat.ok i { background: var(--good); } #camstat.lost i, #camstat.wait i { background: var(--warn); } #camstat.lost { color: var(--ink); border-color: var(--warn); }
-   #camstat button { background: none; border: 0; border-left: 1px solid var(--line); margin-left: 3px; padding: 0 0 0 9px; color: var(--ink); font-size: 12px; } #camstat button:hover { color: var(--brand); }
-</style>
-<link rel="stylesheet" href="./css/ui.css">
-<link rel="stylesheet" href="./css/stage.css">
+<link rel="stylesheet" href="./css/landing.css">
 </head>
 <body>
-<div id="boot" class="stage" role="dialog" aria-modal="true" aria-labelledby="bootName" aria-describedby="bootSay" tabindex="-1">
-  <header class="stageTop">
-    <div class="wordmark"><img class="lockup" src="./brand/glowlane-logo-dark.svg" alt="Glowlane – Fahrprüfung-Simulator" width="196" height="52"></div>
-    <div class="langs" role="group" aria-label="Sprache · Language"><button type="button" data-lang-pick="de" aria-pressed="false">Deutsch</button><button type="button" data-lang-pick="en" aria-pressed="false">English</button></div>
-  </header>
-  <main class="stageMain">
-    <h1 class="stageTitle" id="bootName"></h1>
-    <p class="lede" id="bootSay" role="status"><span class="de">Die Stadt wird geladen</span><span class="en">Loading the city</span></p>
-    <div class="bootBar" aria-hidden="true"><i id="bootFill"></i></div>
-    <p class="lede" id="bootSlow"><span class="de">Das dauert beim ersten Mal etwas länger.</span><span class="en">The first time takes a little longer.</span></p>
-    <div class="row" id="bootRetry" hidden><button class="btn go" id="bBootReload" type="button"><span class="de">Neu laden</span><span class="en">Reload</span></button></div>
-  </main>
-</div>
-<canvas id="view"></canvas>
-<div id="drive" hidden>
-  <div id="fade" aria-hidden="true"></div>
-  <button type="button" id="instr" class="gone"><span id="instrIc"><svg class="ic" aria-hidden="true"><use href="#i-examiner"/></svg></span><span class="lines"><span class="go"><span class="de" id="instrShDe"></span><span class="en" id="instrShEn"></span><b id="instrDist"></b></span><span class="sub"><span class="de" id="instrSubDe"></span><span class="en" id="instrSubEn"></span></span></span></button>
-  <p id="instrSay" aria-live="polite"><span class="de" id="instrDe"></span><span class="en" id="instrEn"></span></p>
-  <div id="topR"><div id="toasts"></div></div>
-  <div id="low">
-    <div id="hint" hidden></div>
-    <div id="looks"><button type="button" id="lkL"><svg class="ic" aria-hidden="true"><use href="#i-shoulder-l"/></svg><span class="de">Links</span><span class="en">Left</span></button><button type="button" id="lkM"><svg class="ic" aria-hidden="true"><use href="#i-mirror"/></svg><span class="de">Spiegel</span><span class="en">Mirror</span></button><button type="button" id="lkR"><svg class="ic" aria-hidden="true"><use href="#i-shoulder-r"/></svg><span class="de">Rechts</span><span class="en">Right</span></button></div>
-    <div id="hud">
-      <div id="spd"><span class="arrow" id="indL" role="img"><svg class="ic" aria-hidden="true"><use href="#i-ind-l"/></svg></span><b id="speed">0</b><span class="unit">km/h</span><span id="limit">30</span><span class="arrow" id="indR" role="img"><svg class="ic" aria-hidden="true"><use href="#i-ind-r"/></svg></span></div>
-      <div id="extra"><span id="gearbox"><b id="gear"></b></span><span id="lpLight" class="lamp" role="img"><svg class="ic" aria-hidden="true"><use href="#i-tt-lights"/></svg></span><span id="lpWip" class="lamp" role="img"><svg class="ic" aria-hidden="true"><use href="#i-tt-wiper"/></svg></span><span id="lpAbs" class="lamp" role="img"><svg class="ic" aria-hidden="true"><use href="#i-tt-abs"/></svg></span><span id="lpHand" class="lamp" role="img"><svg class="ic" aria-hidden="true"><use href="#i-tt-park"/></svg></span><span id="lpStall" class="lamp" role="img"><svg class="ic" aria-hidden="true"><use href="#i-tt-engine"/></svg></span></div>
-    </div>
+<a class="skip" href="#situations"><span class="de">Zum Inhalt</span><span class="en">Skip to content</span></a>
+<header class="top">
+  <a href="#start" class="brand"><img src="./brand/glowlane-logo-dark.svg" alt="Glowlane – Fahrprüfung-Simulator" width="180" height="48"></a>
+  <div class="topRight">
+    <div class="langs" role="group" aria-label="Sprache · Language"><button type="button" data-lang-pick="de" lang="de">Deutsch</button><button type="button" data-lang-pick="en" lang="en">English</button></div>
+    <a class="go small" href="./drive.html" data-play><span class="de">Losfahren</span><span class="en">Drive now</span></a>
   </div>
-  <div id="camstat" hidden></div>
-  <div id="touch">
-    <div id="tWheel" role="slider" aria-label="Lenkrad · Steering wheel" aria-valuemin="-1" aria-valuemax="1" aria-valuenow="0"><svg id="tWheelRim" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="43" fill="none" stroke="currentColor" stroke-width="9"/><circle cx="50" cy="50" r="11" fill="currentColor"/><path d="M50 61v28M39 50H8M61 50h31" stroke="currentColor" stroke-width="8" stroke-linecap="round"/><path d="M50 4v10" stroke="#8ec5ff" stroke-width="7" stroke-linecap="round"/></svg></div>
-    <div id="tPedals">
-      <div id="tShift"><button id="tGearUp" type="button" hidden aria-label="Gang hoch · Shift up">▲</button><button id="tGearDn" type="button" hidden aria-label="Gang runter · Shift down">▼</button></div>
-      <button id="tClutch" class="tPedal" type="button" hidden><span class="bi"><span class="de">Kupplung</span><span class="en">Clutch</span></span></button>
-      <button id="tBrake" class="tPedal" type="button"><span class="bi"><span class="de">Bremse</span><span class="en">Brake</span></span></button>
-      <button id="tGas" class="tPedal" type="button"><span class="bi"><span class="de">Gas</span><span class="en">Gas</span></span></button>
-    </div>
-    <div id="tTop"><button id="tRepeat" type="button" aria-label="Ansage wiederholen · Repeat instruction">↻</button><button id="tPause" type="button" aria-label="Pause">❚❚</button></div>
-  </div>
-</div>
-<div id="tRotate"><div><svg viewBox="0 0 64 64" aria-hidden="true"><rect x="20" y="8" width="24" height="44" rx="4" fill="none" stroke="currentColor" stroke-width="3"/><path d="M50 40a18 18 0 0 1-14 14M36 50l0 5 5 0" fill="none" stroke="#8ec5ff" stroke-width="3" stroke-linecap="round"/></svg><p class="bi blk"><span class="de">Bitte das Handy quer halten</span><span class="en">Please turn your phone sideways</span></p></div></div>
-<div class="screen" id="phoneGate" hidden role="dialog" aria-labelledby="phoneGateT">
-  <div class="dlg">
-    <div class="wordmark"><img class="lockup" src="./brand/glowlane-logo-dark.svg" alt="Glowlane – Fahrprüfung-Simulator" width="196" height="52"></div>
-    <h1 id="phoneGateT" class="msg bi blk"><span class="de">Bitte öffne Glowlane auf einem Computer.</span><span class="en">Please open Glowlane on a computer.</span></h1>
-    <p class="bi blk"><span class="de">Auf dem Handy lässt sich der Simulator noch nicht gut bedienen. Kopiere den Link und öffne ihn am Laptop oder PC.</span><span class="en">The simulator is not easy to use on a phone yet. Copy the link and open it on a laptop or PC.</span></p>
-    <button class="btn go" id="phoneCopy" type="button"><span class="bi"><span class="de">Link kopieren</span><span class="en">Copy link</span></span></button>
-    <p id="phoneCopied" class="bi" role="status" hidden><span class="de">Link kopiert</span><span class="en">Link copied</span></p>
-  </div>
-</div>
-<video id="cam" playsinline muted hidden></video>
-<div id="camBox" class="br" hidden><canvas id="camCv" width="400" height="300" aria-label="Webcam mit Trackingpunkten · Webcam with tracking points"></canvas><button id="bCamCorner" type="button" title="In eine andere Ecke · Move to another corner" aria-label="In eine andere Ecke · Move to another corner">⤢</button></div>
-<div id="lookGlow" hidden></div>
-<div id="faceWait" hidden role="alertdialog" aria-labelledby="fwT" aria-describedby="fwS"><div class="dlg"><h2 id="fwT" tabindex="-1"></h2><p id="fwS"></p><div class="row"><button class="btn go" id="bFwRetry" type="button" hidden><span class="de">Kamera starten</span><span class="en">Start camera</span></button><button class="btn" id="bFwKeys" type="button" hidden><span class="de">Mit Tasten weiterfahren</span><span class="en">Continue with keyboard</span></button><button class="btn" id="bFwMenu" type="button"><span class="de">Zum Startbildschirm</span><span class="en">Go to home screen</span></button></div></div></div>
-<div class="screen stage" id="menu">
-  <header class="stageTop">
-    <div class="wordmark"><img class="lockup" src="./brand/glowlane-logo-dark.svg" alt="Glowlane – Fahrprüfung-Simulator" width="196" height="52"></div>
-    <div class="stageTopR">
-      <button class="mItem place" id="bTown" type="button"><span id="townName"></span><svg class="chev" viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1.5l5 5 5-5"/></svg></button>
-      <div class="langs" role="group" aria-label="Sprache · Language"><button type="button" data-lang-pick="de" lang="de" aria-pressed="false">Deutsch</button><button type="button" data-lang-pick="en" lang="en" aria-pressed="false">English</button></div>
-    </div>
-  </header>
-  <main class="stageMain">
-    <h1 class="stageTitle" id="homeT"></h1>
-    <p class="lede" id="homeD"></p>
-    <nav class="mList" aria-label="Start">
-      <button class="btn go" id="bContinue" type="button" data-sfx="confirm"></button>
-      <button class="btn text" id="bSkipOnboard" type="button" hidden data-sfx="select"><span class="de">Ich kenne die Steuerung</span><span class="en">I know the controls</span></button>
-      <button class="listRow" id="bLesson" type="button" hidden data-sfx="confirm"><span class="ml"><strong id="homeLessonT"></strong></span><small id="homeLessonN"></small></button>
-      <button class="listRow" id="bPractice" type="button" data-sfx="select"><span class="ml"><strong><span class="de">Üben</span><span class="en">Practise</span></strong></span><small><span class="de">Situation oder Straße wählen</span><span class="en">Choose a situation or a street</span></small></button>
-    </nav>
-  </main>
-  <footer class="stageFoot">
-    <nav class="mLinks" aria-label="Mehr · More"><button class="mItem" id="bSettings" type="button"><span class="de">Einstellungen</span><span class="en">Settings</span></button><button class="mItem" id="bHelp" type="button"><span class="de">Hilfe</span><span class="en">Help</span></button></nav>
-    <p class="menuNote"><span><span class="de">Ersetzt keine Fahrschule</span><span class="en">Does not replace a driving school</span></span><a id="menuOsm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" hidden><span class="de">© OpenStreetMap-Mitwirkende</span><span class="en">© OpenStreetMap contributors</span></a><button class="linkish" id="bSources" type="button"><span class="de">Quellen</span><span class="en">Sources</span></button></p>
-  </footer>
-</div>
-<div id="consent" class="consentGate" hidden role="dialog" aria-modal="true" aria-labelledby="consentT" aria-describedby="consentD">
-  <div class="dlg" id="consentCard" tabindex="-1">
-    <div class="langs" role="group" aria-label="Sprache · Language"><button type="button" data-lang-pick="de" lang="de" aria-pressed="false">Deutsch</button><button type="button" data-lang-pick="en" lang="en" aria-pressed="false">English</button></div>
-    <h2 id="consentT"><span class="de">Anonyme Nutzungsstatistik erlauben?</span><span class="en">Allow anonymous usage statistics?</span></h2>
-    <p id="consentD"><span class="de">Bei „Ja“ senden wir Fahrzeit, Fehler und Ladezeit, gespeichert in der EU. Bei „Nein“ zählen wir nur den Besuch, anonym und ohne Speicher. Kamerabilder verlassen nie dein Gerät. Du kannst das jederzeit in den Einstellungen ändern.</span><span class="en">With “Yes” we send drive time, faults and load time, stored in the EU. With “No” we only count the visit, anonymously and with no storage. Camera images never leave your device. You can change this anytime in Settings.</span></p>
-    <p><a href="privacy.html#stats"><span class="de">Datenschutzerklärung</span><span class="en">Privacy policy</span></a></p>
-    <div class="dlgAct"><button class="btn" id="consentYes" type="button" data-sfx="select"><span class="de">Ja, erlauben</span><span class="en">Yes, allow</span></button><button class="btn" id="consentNo" type="button" data-sfx="select"><span class="de">Nein, danke</span><span class="en">No, thanks</span></button></div>
-  </div>
-</div>
-<div class="screen sub stage" id="town" hidden role="dialog" aria-modal="true" aria-labelledby="townT">
-  <header class="stageTop"><div class="wordmark"><img class="lockup" src="./brand/glowlane-logo-dark.svg" alt="Glowlane – Fahrprüfung-Simulator" width="196" height="52"></div><button class="btn text back" id="bTownBack" type="button" data-sfx="back"><span class="de">Zurück</span><span class="en">Back</span> <kbd>Esc</kbd></button></header>
-  <main class="split">
-    <h1 class="stageTitle" id="townT"><span class="de">Wo möchtest du fahren?</span><span class="en">Where do you want to drive?</span></h1>
-    <div class="splitList">
-      <div class="pickList" id="townList" role="radiogroup" aria-labelledby="townT"></div>
-      <button class="btn go" id="bTownGo" type="button"></button>
-    </div>
-    <div class="splitView" id="townView" aria-hidden="true"></div>
-  </main>
-</div>
+</header>
 
-<div class="screen sub stage" id="freeSpot" hidden role="dialog" aria-modal="true" aria-labelledby="spotT">
-  <header class="stageTop"><div class="wordmark"><img class="lockup" src="./brand/glowlane-logo-dark.svg" alt="Glowlane – Fahrprüfung-Simulator" width="196" height="52"></div><button class="btn text back" id="bSpotBack" type="button"><span class="de">Zurück</span><span class="en">Back</span> <kbd>Esc</kbd></button></header>
-  <main class="split">
-    <h1 class="stageTitle" id="spotT"><span class="de">Was möchtest du üben?</span><span class="en">What do you want to practise?</span></h1>
-    <div class="splitList">
-      <div class="pickList" id="spotList" role="radiogroup" aria-labelledby="spotT"></div>
-      <button class="btn go" id="spotGoBtn" type="button"><span class="de">Übung starten</span><span class="en">Start exercise</span></button>
+<main>
+<section class="hero" id="start">
+  <video class="heroFilm" id="heroFilm" muted loop playsinline preload="none" poster="./landing/drive.webp" data-src="./landing/drive.mp4" aria-hidden="true" tabindex="-1"></video>
+  <div class="heroText">
+    <h1><span class="de">Mach deine Fehler hier.</span><span class="en">Make your mistakes here.</span></h1>
+    <p class="lead"><span class="de">Glowlane ist die praktische Fahrprüfung für die Klasse B, zum Üben im Browser. Du fährst durch Offenbach und Frankfurt. Ein Prüfer sagt den Weg an und schreibt jeden Fehler mit.</span><span class="en">Glowlane is the German practical driving test for a car licence, to practise in your browser. You drive through Offenbach and Frankfurt. An examiner tells you where to go and writes down every mistake.</span></p>
+    <div class="actions">
+      <a class="go" href="./drive.html" data-play><span class="first"><span class="de">Kostenlos losfahren</span><span class="en">Drive for free</span></span><span class="again"><span class="de">Weiterfahren</span><span class="en">Keep driving</span></span></a>
+      <button class="go send" type="button"><span class="de">Link an den Computer schicken</span><span class="en">Send the link to your computer</span></button>
+      <a class="quiet" href="#situations"><span class="de">Erst vier Situationen testen</span><span class="en">Try four situations first</span></a>
     </div>
-    <div class="splitView">
-      <canvas id="spotMap" role="img" aria-label="Karte mit den Übungsorten · Map of the exercises"></canvas>
-      <p id="spotMapTip" role="status"></p>
-    </div>
-  </main>
-</div>
+    <p class="fine forDesk"><span class="de">Kein Konto, keine Installation. Läuft am besten am Laptop oder PC mit Chrome oder Edge.</span><span class="en">No account, nothing to install. Works best on a laptop or PC with Chrome or Edge.</span></p>
+    <p class="fine forPhone"><span class="de">Zum Fahren brauchst du einen Laptop oder PC. Die vier Situationen gehen auch hier.</span><span class="en">You need a laptop or PC to drive. The four situations work right here.</span></p>
+  </div>
+  <button type="button" class="filmStop" id="filmStop" hidden><span class="de">Film anhalten</span><span class="en">Pause film</span></button>
+</section>
 
-<div class="screen sub stage" id="settings" hidden role="dialog" aria-modal="true" aria-labelledby="setT">
-  <header class="stageTop"><div class="wordmark"><img class="lockup" src="./brand/glowlane-logo-dark.svg" alt="Glowlane – Fahrprüfung-Simulator" width="196" height="52"></div><button class="btn text back" id="bSetBack" type="button" data-sfx="back"><span class="de">Zurück</span><span class="en">Back</span> <kbd>Esc</kbd></button></header>
-  <main class="setMain">
-    <div class="setNav">
-      <h1 class="stageTitle" id="setT"><span class="de">Einstellungen</span><span class="en">Settings</span></h1>
-      <div class="tabs" role="tablist" aria-orientation="vertical" aria-labelledby="setT">
-        <button type="button" role="tab" id="tab-drive" data-tab="drive" aria-controls="panel-drive" aria-selected="true" tabindex="0"><span class="de">Fahren</span><span class="en">Driving</span></button>
-        <button type="button" role="tab" id="tab-aids" data-tab="aids" aria-controls="panel-aids" aria-selected="false" tabindex="-1"><span class="de">Hilfen</span><span class="en">Aids</span></button>
-        <button type="button" role="tab" id="tab-view" data-tab="view" aria-controls="panel-view" aria-selected="false" tabindex="-1"><span class="de">Ansicht</span><span class="en">View</span></button>
-        <button type="button" role="tab" id="tab-keys" data-tab="keys" aria-controls="panel-keys" aria-selected="false" tabindex="-1"><span class="de">Tasten</span><span class="en">Keys</span></button>
-        <button type="button" role="tab" id="tab-sound" data-tab="sound" aria-controls="panel-sound" aria-selected="false" tabindex="-1"><span class="de">Ton</span><span class="en">Sound</span></button>
+<section class="quiz" id="situations" aria-labelledby="quizT">
+  <div class="quizHead">
+    <h2 id="quizT"><span class="de">Vier Situationen. Was machst du?</span><span class="en">Four situations. What do you do?</span></h2>
+    <p><span class="de">Die Bilder kommen direkt aus dem Simulator. Der Bon rechnet mit.</span><span class="en">The pictures come straight from the simulator. The receipt keeps count.</span></p>
+  </div>
+  <div class="quizMain">
+    <div class="scene" id="scene">
+      <img id="scenePic" src="./landing/stop.webp" width="1280" height="640" alt="" decoding="async">
+      <p class="sceneAt" id="sceneAt"></p>
+    </div>
+    <div class="ask">
+      <h3 id="askT" tabindex="-1"></h3>
+      <div class="answers" id="answers"></div>
+      <div class="verdict" id="verdict" role="status"></div>
+      <div class="askNext">
+        <button type="button" class="go" id="nextOne" hidden></button>
+        <div id="askEnd" class="askNext" hidden>
+          <a class="go" href="./drive.html" data-play><span class="de">Jetzt selbst fahren</span><span class="en">Now drive it yourself</span></a>
+          <button class="go send" type="button"><span class="de">Link an den Computer schicken</span><span class="en">Send the link to your computer</span></button>
+          <button type="button" class="quiet" id="askAgain"><span class="de">Noch einmal</span><span class="en">Start again</span></button>
+        </div>
       </div>
     </div>
-    <div class="setPanel">
-      <section class="panel" id="panel-drive" data-panel="drive" role="tabpanel" aria-labelledby="tab-drive">
-        <label class="setRow" for="oTrans"><span class="ml"><strong><span class="de">Getriebe</span><span class="en">Gearbox</span></strong></span><select id="oTrans"><option value="auto" data-de="Automatik" data-en="Automatic">Automatik</option><option value="manual" data-de="Schaltung mit Kupplung" data-en="Manual with clutch">Schaltung mit Kupplung</option></select></label>
-        <label class="setRow" for="oSteer"><span class="ml"><strong><span class="de">Lenken mit</span><span class="en">Steer with</span></strong></span><select id="oSteer"><option value="keys" data-de="Tastatur" data-en="Keyboard">Tastatur</option><option value="mouse" data-de="Maus" data-en="Mouse">Maus</option></select></label>
-        <label class="setRow" for="oDens"><span class="ml"><strong><span class="de">Verkehr</span><span class="en">Traffic</span></strong></span><select id="oDens"><option value="zufall" data-de="Zufall" data-en="Random">Zufall</option><option value="0.6" data-de="Wenig" data-en="Light">Wenig</option><option value="1" data-de="Normal" data-en="Normal">Normal</option><option value="1.5" data-de="Dicht" data-en="Heavy">Dicht</option></select></label>
-        <label class="setRow" for="oTime"><span class="ml"><strong><span class="de">Tageszeit</span><span class="en">Time of day</span></strong></span><select id="oTime"><option value="zufall" data-de="Zufall" data-en="Random">Zufall</option><option value="tag" data-de="Tag" data-en="Day">Tag</option><option value="abend" data-de="Abend" data-en="Evening">Abend</option></select></label>
-        <label class="setRow" for="oWeather"><span class="ml"><strong><span class="de">Wetter</span><span class="en">Weather</span></strong></span><select id="oWeather"><option value="zufall" data-de="Zufall" data-en="Random">Zufall</option><option value="klar" data-de="Klar" data-en="Clear">Klar</option><option value="bewoelkt" data-de="Bewölkt" data-en="Cloudy">Bewölkt</option></select></label>
-        <details class="fold"><summary><span class="de">Weitere Einstellungen</span><span class="en">More settings</span></summary>
-          <label class="setRow" for="oSens"><span class="ml"><strong><span class="de">Empfindlichkeit der Lenkung</span><span class="en">Steering sensitivity</span></strong></span><input type="range" id="oSens" min="0.5" max="1.6" step="0.05"><output for="oSens" data-value="oSens"></output></label>
-        </details>
-        <label class="setRow" for="oStats" id="oStatsRow" hidden><span class="ml"><strong><span class="de">Anonyme Statistik</span><span class="en">Anonymous statistics</span></strong></span><input type="checkbox" id="oStats"></label>
-        <p class="setNote"><a href="privacy.html"><span class="de">Datenschutzerklärung</span><span class="en">Privacy policy</span></a></p>
-      </section>
-      <section class="panel" id="panel-aids" data-panel="aids" role="tabpanel" aria-labelledby="tab-aids" hidden>
-        <h2><span class="de">Beim Üben</span><span class="en">While practising</span></h2>
-        <label class="setRow" for="oFb"><span class="ml"><strong><span class="de">Fehler zeigen</span><span class="en">Show faults</span></strong></span><select id="oFb"><option value="subtle" data-de="Kurz einblenden" data-en="Show briefly">Kurz einblenden</option><option value="pause" data-de="Anhalten und erklären" data-en="Pause and explain">Anhalten und erklären</option><option value="off" data-de="Erst am Ende" data-en="Only at the end">Erst am Ende</option></select></label>
-        <label class="setRow" for="oLaneGuide"><span class="ml"><strong><span class="de">Reifenspuren beim Lenken</span><span class="en">Tyre paths while steering</span></strong></span><input type="checkbox" id="oLaneGuide"></label>
-        <h2><span class="de">In der Probeprüfung</span><span class="en">In the mock test</span></h2>
-        <label class="setRow" for="oExFb"><span class="ml"><strong><span class="de">Fehler sofort zeigen</span><span class="en">Show faults right away</span></strong></span><input type="checkbox" id="oExFb"></label>
-        <label class="setRow" for="oExamTyrePaths"><span class="ml"><strong><span class="de">Reifenspuren beim Lenken</span><span class="en">Tyre paths while steering</span> <kbd data-code="KeyG"></kbd></strong></span><input type="checkbox" id="oExamTyrePaths"></label>
-        <h2><span class="de">Immer</span><span class="en">Always</span></h2>
-        <label class="setRow" for="oKeyAssist"><span class="ml"><strong><span class="de">Spurhaltehilfe</span><span class="en">Lane-keeping aid</span></strong><small><span class="de">Nur auf geraden Straßen</span><span class="en">On straight roads only</span></small></span><select id="oKeyAssist"><option value="off" data-de="Aus" data-en="Off">Aus</option><option value="light" data-de="Leicht" data-en="Light">Leicht</option><option value="full" data-de="Stark" data-en="Strong">Stark</option></select></label>
-        <label class="setRow" for="oSpeedAssist"><span class="ml"><strong><span class="de">Sanftes Gaspedal am Tempolimit</span><span class="en">Softer accelerator near the limit</span></strong></span><input type="checkbox" id="oSpeedAssist"></label>
-      </section>
-      <section class="panel" id="panel-view" data-panel="view" role="tabpanel" aria-labelledby="tab-view" hidden>
-        <label class="setRow" for="oCam"><span class="ml"><strong><span class="de">Kamera</span><span class="en">Camera</span></strong><small><span class="de">Du schaust dich mit dem Kopf um statt mit Tasten.</span><span class="en">You look around with your head instead of keys.</span></small></span><input type="checkbox" id="oCam"></label>
-        <label class="setRow" for="oCamView"><span class="ml"><strong><span class="de">Kamerabild beim Fahren zeigen</span><span class="en">Show the camera picture while driving</span></strong></span><input type="checkbox" id="oCamView"></label>
-        <div class="setAct"><button class="btn" id="bCal" type="button"><span class="de">Kamera einrichten</span><span class="en">Set up the camera</span></button><p id="camNote"></p></div>
-        <details class="fold"><summary><span class="de">Weitere Einstellungen</span><span class="en">More settings</span></summary>
-          <label class="setRow" for="oGain"><span class="ml"><strong><span class="de">Wie weit die Sicht mitdreht</span><span class="en">How far the view turns</span></strong></span><input type="range" id="oGain" min="2" max="7" step="0.25"><output for="oGain" data-value="oGain"></output></label>
-          <label class="setRow" for="oSeatH"><span class="ml"><strong><span class="de">Sitzhöhe</span><span class="en">Seat height</span></strong></span><input type="range" id="oSeatH" min="-0.1" max="0.14" step="0.01"><output for="oSeatH" data-value="oSeatH"></output></label>
-          <label class="setRow" for="oSeatX"><span class="ml"><strong><span class="de">Sitz nach vorne</span><span class="en">Seat forward</span></strong></span><input type="range" id="oSeatX" min="-0.18" max="0.14" step="0.01"><output for="oSeatX" data-value="oSeatX"></output></label>
-          <label class="setRow" for="oFov"><span class="ml"><strong><span class="de">Blickfeld</span><span class="en">Field of view</span></strong></span><input type="range" id="oFov" min="48" max="82" step="1"><output for="oFov" data-value="oFov"></output></label>
-          <label class="setRow" for="oGfx"><span class="ml"><strong><span class="de">Grafik</span><span class="en">Graphics</span></strong><small><span class="de">Gilt ab der nächsten Fahrt</span><span class="en">Applies from the next drive</span></small></span><select id="oGfx"><option value="auto" data-de="Automatisch" data-en="Automatic">Automatisch</option><option value="high" data-de="Hoch" data-en="High">Hoch</option><option value="low" data-de="Sparsam" data-en="Low">Sparsam</option></select></label>
-          <label class="setRow" for="oHands"><span class="ml"><strong><span class="de">Hände am Lenkrad</span><span class="en">Hands on the steering wheel</span></strong></span><input type="checkbox" id="oHands"></label>
-          <label class="setRow" for="oTurnLook"><span class="ml"><strong><span class="de">Beim Abbiegen in die Kurve schauen</span><span class="en">Look into turns</span></strong></span><input type="checkbox" id="oTurnLook"></label>
-        </details>
-      </section>
-      <section class="panel" id="panel-keys" data-panel="keys" role="tabpanel" aria-labelledby="tab-keys" hidden>
-        <div id="keys"></div>
-      </section>
-      <section class="panel" id="panel-sound" data-panel="sound" role="tabpanel" aria-labelledby="tab-sound" hidden>
-        <label class="setRow" for="oLang"><span class="ml"><strong><span class="de">Sprache</span><span class="en">Language</span></strong></span><select id="oLang"><option value="de">Deutsch</option><option value="en">English</option></select></label>
-        <label class="setRow" for="oSound"><span class="ml"><strong><span class="de">Ton</span><span class="en">Sound</span></strong></span><input type="checkbox" id="oSound"></label>
-        <label class="setRow" for="oVoice"><span class="ml"><strong><span class="de">Prüfer spricht</span><span class="en">Examiner voice</span></strong></span><input type="checkbox" id="oVoice"></label>
-        <details class="fold"><summary><span class="de">Weitere Einstellungen</span><span class="en">More settings</span></summary>
-          <label class="setRow" for="oSpatialVoice"><span class="ml"><strong><span class="de">Stimme kommt vom Beifahrersitz</span><span class="en">Voice comes from the passenger seat</span></strong></span><input type="checkbox" id="oSpatialVoice"></label>
-        </details>
-      </section>
+  </div>
+  <aside class="receiptWrap" aria-label="Kassenbon · Receipt">
+    <div class="receipt" id="receipt">
+      <p class="rName">GLOWLANE</p>
+      <p class="rSub"><span class="de">Fehler zum Üben</span><span class="en">Mistakes to practise</span></p>
+      <ul id="rLines"><li class="rWait"><span class="de">Noch nichts gefahren</span><span class="en">Nothing driven yet</span></li></ul>
+      <p class="rSum"><span class="de">Zu zahlen</span><span class="en">To pay</span><b>0,00 €</b></p>
+      <p class="rEnd" id="rEnd"></p>
     </div>
-  </main>
-</div>
+  </aside>
+  <noscript><p><span class="de">Für die Situationen braucht die Seite JavaScript.</span> <span class="en">The situations need JavaScript.</span></p></noscript>
+</section>
 
-<div class="screen sub stage" id="help" hidden role="dialog" aria-modal="true" aria-labelledby="helpT">
-  <header class="stageTop"><div class="wordmark"><img class="lockup" src="./brand/glowlane-logo-dark.svg" alt="Glowlane – Fahrprüfung-Simulator" width="196" height="52"></div><button class="btn text back" id="bHelpBack" type="button" data-sfx="back"><span class="de">Zurück</span><span class="en">Back</span> <kbd>Esc</kbd></button></header>
-  <main class="doc" id="helpDoc">
-    <h1 class="stageTitle" id="helpT" tabindex="-1"><span class="de">Hilfe</span><span class="en">Help</span></h1>
-    <section>
-      <h2><span class="de">So läuft die Probeprüfung</span><span class="en">How the mock test works</span></h2>
-      <p><span class="de">Der Prüfer sagt nur die Richtung an. Ohne Ansage folgst du der Straße. Die Fahrt dauert bis zu 20&nbsp;Minuten. Am Ende siehst du deine Fehler und was du üben kannst.</span><span class="en">The examiner only gives directions. With no instruction, follow the road. The drive takes up to 20&nbsp;minutes. At the end you see your faults and what you can practise.</span></p>
-    </section>
-    <section>
-      <h2 id="helpJudgeT"></h2>
-      <p id="helpJudge"></p>
-    </section>
-    <section>
-      <h2><span class="de">Vor jedem Abbiegen</span><span class="en">Before every turn</span></h2>
-      <p><span class="de">Spiegel, Blinker, Schulterblick.</span><span class="en">Mirror, signal, shoulder check.</span></p>
-      <ul class="keyRows">
-        <li class="lookKey"><span><span class="de">Spiegel</span><span class="en">Mirror</span></span><span class="legKeys"><kbd data-act="mirror"></kbd></span></li>
-        <li><span><span class="de">Blinker links, rechts</span><span class="en">Signal left, right</span></span><span class="legKeys"><kbd data-act="indL"></kbd><kbd data-act="indR"></kbd></span></li>
-        <li class="lookKey"><span><span class="de">Schulterblick links, rechts</span><span class="en">Shoulder check left, right</span></span><span class="legKeys"><kbd data-act="shL"></kbd><kbd data-act="shR"></kbd></span></li>
+<section class="odds" aria-labelledby="oddsT">
+  <div class="cars" id="cars" role="img" aria-label="37 von 100 Autos sind rot · 37 of 100 cars are red"></div>
+  <div class="oddsText">
+    <h2 id="oddsT"><span class="de">37 von 100 Prüfungen gingen 2025 daneben.</span><span class="en">In 2025, 37 out of 100 tests ended in a fail.</span></h2>
+    <p><span class="de">So steht es in der Statistik zur praktischen Pkw-Prüfung. Am riskantesten sind Kreuzungen und das Geradeausfahren, zu dem auch das Anfahren gehört. Dort ist das Risiko durchzufallen etwa dreimal so hoch wie bei den übrigen Aufgaben.</span><span class="en">That is the official count for the practical car test. Junctions and driving straight on, which includes moving off, are the riskiest parts. There the risk of failing is about three times as high as in the other tasks.</span></p>
+    <p><span class="de">Jeder neue Versuch kostet 129,83 € Prüfgebühr, dazu kommt das Geld für die Fahrschule. Hier kostet er einen Klick.</span><span class="en">Every new attempt costs a €129.83 test fee, plus what the driving school charges. Here it costs one click.</span></p>
+    <p class="fine"><span class="de">Quellen:</span><span class="en">Sources:</span> <a href="https://www.tuev-verband.de/pressemitteilungen/zahl-der-fuehrerscheinpruefungen-auf-neuem-hoechststand" rel="noopener">TÜV-Verband 2026</a>, <a href="https://www.bast.de/DE/Publikationen/BerichteBASt/Fachveroeffentlichungen/Verkehrssicherheit/Downloads/U1-Optimierung-praktische-Fahrerlaubnispruefung.pdf?__blob=publicationFile&amp;v=2" rel="noopener">BASt 2025</a>, <a href="https://www.adac.de/verkehr/rund-um-den-fuehrerschein/erwerb/fuehrerschein-kosten/" rel="noopener">ADAC, <span class="de">Dezember</span><span class="en">December</span> 2026</a></p>
+  </div>
+</section>
+
+<section class="look" aria-labelledby="lookT">
+  <div class="lookView" id="lookView">
+    <img id="lookPic" src="./landing/look/10.webp" width="960" height="480" loading="lazy" alt="">
+    <label class="lookTurn"><span class="srOnly">Kopf drehen · Turn your head</span><input type="range" id="lookRange" min="0" max="20" step="1" value="10"></label>
+    <p class="lookFound" id="lookFound" role="status"></p>
+  </div>
+  <div class="lookText">
+    <h2 id="lookT"><span class="de">Dreh den Kopf. Findest du das Rad?</span><span class="en">Turn your head. Can you find the bike?</span></h2>
+    <p><span class="de">Zieh über das Bild. Beim Fahren machst du das mit Tasten oder mit deinem Kopf: Die Webcam merkt, wohin du schaust, und der Schulterblick zählt nur, wenn du ihn wirklich machst.</span><span class="en">Drag across the picture. When you drive, you do this with keys or with your own head: the webcam notices where you look, and a shoulder check only counts if you really do it.</span></p>
+    <p class="fine"><span class="de">Das Kamerabild bleibt auf deinem Gerät. Ohne Webcam geht es genauso.</span><span class="en">The camera picture stays on your device. It works without a webcam, too.</span></p>
+  </div>
+</section>
+
+<section class="town" aria-labelledby="townT">
+  <div class="townText">
+    <div class="sign"><h2 id="townT">Offenbach am Main</h2><p id="signSub">Glowlane</p></div>
+    <div class="townPick" role="group" aria-label="Stadt · City"><button type="button" data-town="offenbach" aria-pressed="true">Offenbach</button><button type="button" data-town="frankfurt" aria-pressed="false">Frankfurt</button></div>
+    <p data-for="offenbach"><span class="de">Die ganze Stadt: 406 Kilometer Straße und 673 Straßennamen. Die Häuser stehen da, wo sie wirklich stehen, denn ihre Form kommt aus amtlichen Vermessungsdaten.</span><span class="en">The whole city: 406 kilometres of road and 673 street names. The houses stand where they really stand, because their shape comes from official survey data.</span></p>
+    <p data-for="frankfurt" hidden><span class="de">Die Innenstadt zwischen Hochhäusern und Main, dazu die Straßen rund um die Prüfstellen Kalbach und Rebstock. Mit Radstreifen, Einbahnstraßen und viel Verkehr.</span><span class="en">The city centre between the towers and the river, plus the streets around the Kalbach and Rebstock test centres. With cycle lanes, one-way streets and plenty of traffic.</span></p>
+    <a class="quiet" id="townGo" href="./drive.html?town=offenbach&amp;city=1&amp;route=exam"><span class="de">Hier fahren</span><span class="en">Drive here</span></a>
+  </div>
+  <img class="townMap" id="townMap" src="./landing/map-offenbach.svg" width="1000" height="1000" loading="lazy" alt="Straßennetz von Offenbach · Street map of Offenbach">
+</section>
+
+<section class="after" aria-labelledby="afterT">
+  <div class="afterText">
+    <h2 id="afterT"><span class="de">Danach weißt du, woran es lag.</span><span class="en">Afterwards you know what went wrong.</span></h2>
+    <p><span class="de">Eine Probeprüfung dauert bis zu 30 Minuten und führt jedes Mal woanders entlang. Am Ende steht kein „Ungenügend“, sondern der eine Fehler, der dich am meisten kostet, mit Straße, Minute und Erklärung. Ein Klick, und du übst genau das.</span><span class="en">A mock test takes up to 30 minutes and follows a new route each time. At the end you don't just get a grade. You see the one mistake that costs you most, with the street, the minute and an explanation. One click, and you practise exactly that.</span></p>
+  </div>
+  <img src="./landing/report.webp" width="800" height="420" loading="lazy" alt="Auswertung einer Probeprüfung · Result of a mock test">
+</section>
+
+<section class="honest" aria-labelledby="honestT">
+  <h2 id="honestT"><span class="de">Ersetzt keine Fahrschule.</span><span class="en">It does not replace a driving school.</span></h2>
+  <div class="honestCols">
+    <div>
+      <h3><span class="de">Das übst du hier</span><span class="en">What you practise here</span></h3>
+      <ul>
+        <li><span class="de">Spiegel, Blinker, Schulterblick, bis die Reihenfolge sitzt</span><span class="en">Mirror, indicator, shoulder check, until the order is second nature</span></li>
+        <li><span class="de">Vorfahrt erkennen, bevor du an der Kreuzung stehst</span><span class="en">Seeing who has priority before you reach the junction</span></li>
+        <li><span class="de">Die Ansagen des Prüfers verstehen, auf Deutsch</span><span class="en">Understanding the examiner's instructions in German</span></li>
+        <li><span class="de">Ruhig bleiben, wenn jemand mitschreibt</span><span class="en">Staying calm while someone takes notes</span></li>
       </ul>
-    </section>
-    <section class="noTouch">
-      <h2><span class="de">Tasten</span><span class="en">Keys</span></h2>
-      <ul class="keyRows" data-keytable></ul>
-      <button class="linkish" id="bHelpKeys" type="button"><span class="de">Tasten ändern</span><span class="en">Change keys</span></button>
-    </section>
-    <section>
-      <h2><span class="de">Kamera</span><span class="en">Camera</span></h2>
-      <p><span class="de">Mit der Webcam drehst du den Kopf wie im Auto. Das Kamerabild bleibt auf deinem Gerät und wird nicht gespeichert.</span><span class="en">With your webcam you turn your head as in a car. The camera image stays on your device and is not saved.</span></p>
-      <button class="btn" id="bHelpHt" type="button"><span class="de">Kamera einrichten</span><span class="en">Set up the camera</span></button>
-    </section>
-    <section id="helpSources">
-      <h2><span class="de">Quellen und Lizenzen</span><span class="en">Sources and licences</span></h2>
-      <p><span class="de">Kartendaten © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende, ODbL. 3D-Gebäudemodelle LoD2: HVBG Hessen, dl-de/zero-2.0, bearbeitet. Verkehrszeichen: <a href="https://www.mapillary.com" target="_blank" rel="noopener">Mapillary</a>, CC BY-SA 4.0.</span><span class="en">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors, ODbL. 3D building models LoD2: HVBG Hessen, dl-de/zero-2.0, modified. Traffic signs: <a href="https://www.mapillary.com" target="_blank" rel="noopener">Mapillary</a>, CC BY-SA 4.0.</span></p>
-      <div id="factSourcesBox" hidden><p><span class="de">Unfälle, Haltestellen und Verkehr:</span><span class="en">Accidents, stops and traffic:</span></p><ul class="sources" id="factSources"></ul></div>
-      <p id="disclaimer"><span class="de"><strong>Hinweis:</strong> Diese Simulation beruht auf dem eigenen Lernen und den Erfahrungen des Autors. Die Regeln sind so dargestellt, wie der Autor sie nach bestem Wissen verstanden hat – ohne Gewähr für Richtigkeit und Vollständigkeit. Sie ersetzt keine Fahrstunden bei einer Fahrschule und keine amtliche Prüfung. Maßgeblich sind allein die geltenden Vorschriften (StVO, FeV), deine Fahrlehrerin oder dein Fahrlehrer und die Prüferin oder der Prüfer.</span><span class="en"><strong>Note:</strong> This simulator is based on the author's own learning and experience. The rules are shown as the author understood them, to the best of their knowledge, with no guarantee that they are correct or complete. It does not replace lessons at a driving school or the official test. Only the rules in force (StVO, FeV), your driving instructor and your examiner are authoritative.</span></p>
-      <p><a href="privacy.html"><span class="de">Datenschutzerklärung</span><span class="en">Privacy policy</span></a></p>
-    </section>
-  </main>
-</div>
+    </div>
+    <div>
+      <h3><span class="de">Das lernst du nur im Auto</span><span class="en">What only a real car teaches you</span></h3>
+      <ul>
+        <li><span class="de">Das Gefühl für Kupplung und Bremse</span><span class="en">The feel of the clutch and the brake</span></li>
+        <li><span class="de">Abstände und die Größe des Autos</span><span class="en">Distances and the size of the car</span></li>
+        <li><span class="de">Alles, was deine Fahrlehrerin oder dein Fahrlehrer sieht und wir nicht</span><span class="en">Everything your instructor notices and we can't</span></li>
+      </ul>
+    </div>
+  </div>
+</section>
 
-<div class="screen stage" id="pause" hidden role="dialog" aria-modal="true" aria-labelledby="pauseT">
-  <header class="stageTop"><div class="wordmark"><img class="lockup" src="./brand/glowlane-logo-dark.svg" alt="Glowlane – Fahrprüfung-Simulator" width="196" height="52"></div></header>
-  <main class="stageMain">
-    <h1 class="stageTitle" id="pauseT">Pause</h1>
-    <p class="lede" id="pMode"></p>
-    <p class="lede" id="pFaults"></p>
-    <nav class="mList" aria-label="Pause">
-      <button class="btn go" id="bResume" type="button" data-sfx="confirm"><span class="de">Weiterfahren</span><span class="en">Continue</span></button>
-      <button class="listRow" id="bPauseRestart" type="button"><span class="ml"><strong><span class="de">Übung neu starten</span><span class="en">Restart exercise</span></strong></span></button>
-      <button class="listRow" id="bPauseSpot" type="button"><span class="ml"><strong><span class="de">Andere Übung wählen</span><span class="en">Choose another exercise</span></strong></span></button>
-      <button class="listRow" id="bEnd" type="button"><span class="ml"><strong><span class="de">Beenden und auswerten</span><span class="en">End and see result</span></strong><small id="bEndNote"><span class="de">Zählt nicht als Probeprüfung</span><span class="en">Does not count as a mock test</span></small></span></button>
-      <button class="listRow" id="bMenu" type="button" data-sfx="back"><span class="ml"><strong><span class="de">Zum Startbildschirm</span><span class="en">Go to home screen</span></strong><small><span class="de">Ohne Auswertung</span><span class="en">Without a result</span></small></span></button>
-      <button class="listRow" id="bHtRec" type="button" hidden><span class="ml"><strong><span class="de">Kopfdaten speichern</span><span class="en">Save head data</span></strong></span></button>
-    </nav>
-  </main>
-  <footer class="stageFoot"><nav class="mLinks" aria-label="Mehr · More"><button class="mItem" id="bPauseSet" type="button"><span class="de">Einstellungen</span><span class="en">Settings</span></button></nav><ul class="keyLegend" data-legend aria-label="Tasten · Keys"></ul></footer>
-</div>
-<div class="screen" id="tip" hidden role="dialog" aria-modal="true" aria-labelledby="tipT">
-  <div class="dlg">
-    <p id="tipLab" class="pill s1"></p>
-    <h1 id="tipT" tabindex="-1"><span class="de" id="tipDe"></span><span class="en" id="tipEn"></span></h1>
-    <div id="tipHow"><h2><span class="de">So geht es richtig</span><span class="en">How to do it right</span></h2><p><span class="de" id="tipHowDe"></span><span class="en" id="tipHowEn"></span></p></div>
-    <div class="row"><button class="btn go" id="bTip" type="button"><span class="de">Weiterfahren</span><span class="en">Continue</span></button><button class="btn text" id="bTipOff" type="button"><span class="de">Nicht mehr anhalten</span><span class="en">Do not pause again</span></button></div>
+<section class="last">
+  <div class="lastText">
+    <h2><span class="de">Der erste Fehler geht aufs Haus.</span><span class="en">The first mistake is on the house.</span></h2>
+    <p><span class="de">Alle anderen auch.</span><span class="en">So are all the others.</span></p>
+    <a class="go" href="./drive.html" data-play><span class="de">Losfahren</span><span class="en">Drive now</span></a>
+    <button class="go send" type="button"><span class="de">Link an den Computer schicken</span><span class="en">Send the link to your computer</span></button>
   </div>
-</div>
-<div id="ob" class="stage" hidden role="dialog" aria-modal="true" aria-label="Kamera einrichten · Set up the camera">
-  <header class="stageTop"><div class="wordmark"><img class="lockup" src="./brand/glowlane-logo-dark.svg" alt="Glowlane – Fahrprüfung-Simulator" width="196" height="52"></div><button class="btn text back" id="bObBack" type="button"><span class="de">Zurück</span><span class="en">Back</span> <kbd>Esc</kbd></button></header>
-  <main class="stageMain" id="obCard">
-    <section class="pg" data-pg="why" hidden>
-      <h1 class="stageTitle" tabindex="-1"><span class="de">Mit dem Kopf umsehen</span><span class="en">Look around with your head</span></h1>
-      <p class="lede"><span class="de">Das Kamerabild bleibt auf deinem Gerät und wird nicht gespeichert.</span><span class="en">The camera image stays on your device and is not saved.</span></p>
-      <div class="row"><button class="btn go" id="bObAllow" type="button" data-sfx="confirm"><span class="de">Kamera erlauben</span><span class="en">Allow camera</span></button><button class="btn text" id="bObNoCam" type="button"><span class="de">Ohne Kamera weiter</span><span class="en">Continue without camera</span></button></div>
-    </section>
-    <section class="pg" data-pg="load" hidden>
-      <h1 class="stageTitle" tabindex="-1"><span class="de">Mit dem Kopf umsehen</span><span class="en">Look around with your head</span></h1>
-      <p class="lede wait"><i class="spinner" aria-hidden="true"></i><span id="obLoad" role="status"></span></p>
-      <div class="row"><button class="btn text" id="bObLoadNoCam" type="button"><span class="de">Ohne Kamera weiter</span><span class="en">Continue without camera</span></button></div>
-    </section>
-    <section class="pg" data-pg="err" hidden>
-      <h1 class="stageTitle" id="obErrH" tabindex="-1"><span class="de">Die Kamera ist nicht erreichbar</span><span class="en">The camera is not available</span></h1>
-      <div class="lede" id="obErrB"></div>
-      <div class="row"><button class="btn go" id="bObRetry" type="button"><span class="de">Nochmal versuchen</span><span class="en">Try again</span></button><button class="btn text" id="bObNoCam2" type="button"><span class="de">Ohne Kamera weiter</span><span class="en">Continue without camera</span></button></div>
-    </section>
-    <section class="pg" data-pg="prev" hidden>
-      <h1 class="stageTitle" tabindex="-1"><span class="de">Mit dem Kopf umsehen</span><span class="en">Look around with your head</span></h1>
-      <p class="lede"><span class="de">Setz dich so hin, wie du fährst. Dein Gesicht muss ganz im Bild sein.</span><span class="en">Sit the way you drive. Your whole face must be in the picture.</span></p>
-      <canvas id="obCv" width="640" height="480"></canvas>
-      <p id="obHint" role="status"></p>
-      <div class="row"><button class="btn go" id="bObCal" type="button" disabled data-sfx="confirm"><span class="de">Blicke testen</span><span class="en">Test your looks</span></button><button class="btn" id="bObFast" type="button" disabled><span class="de">Ohne Test fertig</span><span class="en">Finish without the test</span></button><button class="btn text" id="bObPrevNoCam" type="button"><span class="de">Ohne Kamera weiter</span><span class="en">Continue without camera</span></button></div>
-    </section>
-  </main>
-  <div id="obStage" hidden>
-    <div id="obTop"><div id="obProg"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="bg" cx="50" cy="50" r="46"/><circle id="obArc" cx="50" cy="50" r="46"/></svg><div class="ic" id="obIc" aria-hidden="true"></div></div><div><div id="obWho"></div><div id="obTxt" role="status"></div>
-      <div id="obGauge" title="Wohin dein Kopf zeigt · Where your head points"><div class="tr"><i class="zone" id="obGz"></i><i class="mid"></i><i class="peak" id="obGp" hidden></i><i class="dot" id="obGd"></i></div></div>
-      <div id="obSub"></div></div></div>
-    <div id="obMark" hidden><div id="obMarkLab"></div></div>
-    <div id="obEdge" hidden></div>
-    <div class="obbar" id="obTryBar" hidden>
-      <div id="obChips"></div>
-      <label for="obGain"><span><span class="de">Empfindlichkeit</span><span class="en">Sensitivity</span></span><input type="range" id="obGain" min="2" max="7" step="0.25"></label>
-      <button class="btn" id="bObRecenter" type="button"><span class="de">Mitte setzen</span><span class="en">Set the centre</span></button>
-      <button class="btn text" id="bObSkipTry" type="button"><span class="de">Überspringen</span><span class="en">Skip</span></button><button class="btn" id="bHtRec2" type="button" hidden><span class="de">Kopfdaten speichern</span><span class="en">Save head data</span></button>
-    </div>
+  <div class="receipt" aria-hidden="true">
+    <p class="rName">GLOWLANE</p>
+    <p class="rSub"><span class="de">Fahrprüfung, 7. Versuch</span><span class="en">Driving test, 7th try</span></p>
+    <ul><li><span><span class="de">1 × Motor abgewürgt</span><span class="en">1 × engine stalled</span></span><span>0,00</span></li><li><span><span class="de">2 × Blinker vergessen</span><span class="en">2 × no indicator</span></span><span>0,00</span></li><li><span><span class="de">3 × Schulterblick fehlt</span><span class="en">3 × no shoulder check</span></span><span>0,00</span></li><li><span><span class="de">1 × zu dicht am Rad</span><span class="en">1 × too close to a bike</span></span><span>0,00</span></li></ul>
+    <p class="rSum"><span class="de">Zu zahlen</span><span class="en">To pay</span><b>0,00 €</b></p>
+    <p class="rEnd"><span class="de">Bis zum 8. Versuch!</span><span class="en">See you for the 8th!</span></p>
   </div>
-</div>
-<div class="screen" id="crash" hidden role="dialog" aria-modal="true" aria-labelledby="crashT" aria-describedby="crashD">
-  <div class="dlg">
-    <h1 id="crashT" tabindex="-1"><span class="de" id="crashDe"></span><span class="en" id="crashEn"></span></h1>
-    <div id="crashD">
-      <p id="crashPractice"><span class="de">In der echten Prüfung wäre die Fahrt hier zu Ende. Beim Üben kannst du weiterfahren.</span><span class="en">In the real test the drive would end here. In practice you can continue.</span></p>
-      <p id="crashExam" hidden><span class="de">Damit ist die Probeprüfung nicht bestanden. Du kannst zum Üben weiterfahren.</span><span class="en">The mock test is not passed. You can continue for practice.</span></p>
-    </div>
-    <div class="row"><button class="btn go" id="bRecover" type="button"></button><button class="btn" id="bCrashEnd" type="button"></button></div>
-  </div>
-</div>
-<div class="screen" id="report" hidden role="dialog" aria-modal="true" aria-labelledby="repH">
-  <main class="repCol">
-    <div id="repSummary"></div>
-    <div class="repActions">
-      <button class="btn go" id="bAgain" type="button" data-sfx="confirm"></button>
-      <button class="btn" id="bRepAlt" type="button" data-sfx="confirm"></button>
-      <button class="btn text" id="bMenu2" type="button" data-sfx="back"><span class="de">Startbildschirm</span><span class="en">Home</span></button>
-    </div>
-    <div class="repCam" id="repCam" hidden><button class="listRow" id="bRepCam" type="button"><span class="ml"><strong><span class="de">Mit der Webcam umsehen</span><span class="en">Look around with your webcam</span></strong><small><span class="de">Du drehst den Kopf wie im Auto.</span><span class="en">You turn your head as in a car.</span></small></span><span class="go" aria-hidden="true">›</span></button></div>
-    <div id="repBody"></div>
-  </main>
-</div>
-<script type="module" src="js/app/entry.js"></script>
+</section>
+</main>
+
+<footer class="foot">
+  <p><span class="de">Glowlane ist ein Hobbyprojekt. Beim Programmieren hat KI geholfen, deshalb kann auch der Prüfer einmal falsch liegen. Dann <a href="https://github.com/abuzar-rasool/fahrpruefung-simulator/issues">sag uns Bescheid</a>.</span><span class="en">Glowlane is a hobby project. AI helped with the programming, so the examiner can be wrong once in a while. If so, <a href="https://github.com/abuzar-rasool/fahrpruefung-simulator/issues">let us know</a>.</span></p>
+  <p><span class="de">Diese Seite speichert nur deine Sprache. <span class="forDesk">Gezählt wird hier nichts. Im Simulator fragen wir dich vorher.</span><span class="forPhone">Deinen Besuch zählen wir anonym, ohne Cookies.</span></span><span class="en">This page only stores your language. <span class="forDesk">It counts nothing. In the simulator we ask you first.</span><span class="forPhone">We count your visit anonymously, without cookies.</span></span></p>
+  <nav><a href="https://github.com/abuzar-rasool/fahrpruefung-simulator"><span class="de">Code auf GitHub</span><span class="en">Code on GitHub</span></a><a href="./privacy.html"><span class="de">Datenschutz</span><span class="en">Privacy</span></a><a href="https://www.openstreetmap.org/copyright"><span class="de">Karten: © OpenStreetMap-Mitwirkende</span><span class="en">Maps: © OpenStreetMap contributors</span></a></nav>
+</footer>
+<script type="module" src="./js/site/landing.js"></script>
 </body>
 </html>

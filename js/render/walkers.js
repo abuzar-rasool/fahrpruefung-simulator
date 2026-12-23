@@ -1,4 +1,5 @@
 import { gridAdd, gridNear, makeGrid, mapGrids } from '../core/grid.js';
+import { roadsOnPavement } from '../core/pavement.js';
 import { crowdMood, peoplePer100m } from '../core/streetlife.js';
 import { mulberry32, smooth01 } from '../core/util.js';
 
@@ -64,7 +65,8 @@ function shoppers(e, side, start, span, rand) {
 
 const usual = (_e, _side) => 2.6;
 
-export function footpaths(e, cars, seed, density = usual) {
+const onlyThisRoad = (_e, _side) => [];
+export function footpaths(e, cars, seed, density = usual, crossed = onlyThisRoad) {
   const paths = [];
   if (!(e.sw >= 1.6) || e.lot || e.dead || e.levels?.length || e.narrow || e.rail != null) return paths;
   const rand = mulberry32(seed);
@@ -73,6 +75,7 @@ export function footpaths(e, cars, seed, density = usual) {
     const per100 = density(e, side);
     const blocks = [];
     for (const [sd, a, b] of e.walkBlocks || []) if (side === sd) blocks.push([a, b]);
+    for (const [a, b] of crossed(e, side)) blocks.push([a, b]);
     if (e.bus?.side === side) blocks.push([e.bus.s - 11, e.bus.s + 11]);
     for (const car of cars) {
       const q = e.poly.project(car.x, car.z);
@@ -92,6 +95,7 @@ export function footpaths(e, cars, seed, density = usual) {
         while (due > 0) {
           const busy = per100 > 5 && rand() < 0.2;
           const group = busy ? shoppers(e, side, start, span, rand) : stroll(e, side, start, span, rand);
+          for (const { person: walker } of group) walker.heightEdge = e;
           paths.push(...group);
           due -= Math.max(1, group.length);
         }
@@ -193,7 +197,7 @@ export function steer(path, others, car, dt) {
   if (threat) path.held = (path.held || 0) + dt;
 }
 
-export function streetObstacles(lists, fields) {
+function streetObstacles(lists, fields) {
   const out = [];
   for (const [name, r] of Object.entries(OBSTACLES))
     for (const list of lists?.[name] || [])
@@ -308,6 +312,7 @@ let before = null;
 function gather(map, parked, x, z, range) {
   const kept = new Map();
   const { boxes } = mapGrids(map);
+  const crossed = (e, side) => roadsOnPavement(map, e, side);
   nearby = [];
   for (const i of gridNear(boxes, x, z, range + 30)) {
     const e = boxes.items[i];
@@ -315,7 +320,9 @@ function gather(map, parked, x, z, range) {
     const cars = parked.get(e);
     const known = settled.get(e);
     const paths =
-      known && known.cars === cars ? known.paths : footpaths(e, cars || [], Math.imul(i + 1, 2654435761), density);
+      known && known.cars === cars
+        ? known.paths
+        : footpaths(e, cars || [], Math.imul(i + 1, 2654435761), density, crossed);
     kept.set(e, { cars, paths });
     nearby.push(...paths);
   }

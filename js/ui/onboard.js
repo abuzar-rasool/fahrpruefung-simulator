@@ -324,8 +324,8 @@ function obMarkAt(pos) {
   const r = $('obMark');
   r.hidden = !pos;
   if (pos) {
-    r.style.left = pos[0] + 'px';
-    r.style.top = pos[1] + 'px';
+    r.style.left = (100 * pos[0]) / window.innerWidth + '%';
+    r.style.top = (100 * pos[1]) / window.innerHeight + '%';
   }
 }
 function obSub(k, de, en) {

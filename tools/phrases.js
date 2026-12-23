@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { MAP, buildMap } from '../js/core/map.js';
-import { describe, followingDirection, nextPossibleTurn } from '../js/sim/examiner.js';
+import { describe, followingDirection, keepSide, nextPossibleTurn } from '../js/sim/examiner.js';
+import { laneAfterTurn, laneSentence } from '../js/sim/lane-call.js';
 import { SITUATIONS } from '../js/sim/situations.js';
 import { trapPhrases } from '../js/sim/signtrap.js';
 import { JAM_SAY } from '../js/sim/jam.js';
@@ -41,7 +42,8 @@ for (const [de, en] of [
   ['links', 'left'],
   ['rechts', 'right'],
 ]) {
-  add(...nextPossibleTurn(en));
+  addDirection(...nextPossibleTurn(en));
+  addDirection(...keepSide(en === 'left' ? -1 : 1));
   add('Bitte biegen Sie die zweite Straße ' + de + ' ab.', 'Take the second road on the ' + en + '.');
   addDirection('Bitte biegen Sie an der Ampel nach ' + de + ' ab.', 'At the traffic lights, turn ' + en + '.');
   addDirection('Bitte biegen Sie am Ende der Straße nach ' + de + ' ab.', 'At the end of the road, turn ' + en + '.');
@@ -91,4 +93,26 @@ for (const { first } of Object.values(MODES)) add(first[0], first[1]);
 for (const sit of SITUATIONS) add(sit.de, sit.en);
 for (const [de, en] of trapPhrases()) add(de, en);
 add(JAM_SAY.de, JAM_SAY.en);
+const addWords = ([de, en]) => add(de, en);
+for (const side of [-1, 1]) {
+  const outer = { side, outer: true };
+  const [de, en] = side < 0 ? ['links', 'left'] : ['rechts', 'right'];
+  const inner = { side, outer: false };
+  addDirection(...nextPossibleTurn(en));
+  addWords(laneSentence(outer, false));
+  addWords(laneSentence(inner, false));
+  addWords(laneAfterTurn(outer, null, false));
+  for (const need of [outer, inner]) {
+    addWords(laneSentence(need, true));
+    addWords(laneAfterTurn(need, null, true));
+  }
+  for (const turn of [
+    nextPossibleTurn(en),
+    ['Bitte biegen Sie an der Ampel nach ' + de + ' ab.', 'At the traffic lights, turn ' + en + '.'],
+    ['Bitte biegen Sie am Ende der Straße nach ' + de + ' ab.', 'At the end of the road, turn ' + en + '.'],
+    ['Bitte biegen Sie an der nächsten Kreuzung nach ' + de + ' ab.', 'At the next junction, turn ' + en + '.'],
+    ['Bitte biegen Sie an der nächsten Einmündung nach ' + de + ' ab.', 'At the next junction, turn ' + en + '.'],
+  ])
+    addWords(laneAfterTurn(outer, turn, false));
+}
 console.log(JSON.stringify([...out]));

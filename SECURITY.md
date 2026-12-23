@@ -14,7 +14,7 @@ Please do **not** report security vulnerabilities in public GitHub issues. Use G
 - **Camera privacy.** Head tracking analyses the camera picture on the device (MediaPipe); the picture is never
   stored or sent. The developer live log (`js/dev/livelog.js`) sends drive data only to `http://localhost:8766`, only
   with `?live`, and it is not part of the public build (`npm run build`).
-- **Content Security Policy** (`index.html`): scripts only from the site itself, the pinned face-tracking library on
+- **Content Security Policy** (`index.html`, `drive.html`): scripts only from the site itself, the pinned face-tracking library on
   `cdn.jsdelivr.net`, and PostHog EU (`eu-assets.i.posthog.com`); the face model from `storage.googleapis.com`;
   no `eval`, no plugins, no forms.
 - **No HTML from data.** Texts that come from settings or faults are escaped (`escHtml` in `js/core/util.js`).

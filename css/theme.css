@@ -1,3 +1,10 @@
+@font-face {
+  font-family: 'D-DIN Condensed';
+  src: url('/landing/D-DINCondensed-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-display: swap;
+}
+
 :root {
   color-scheme: dark;
 
@@ -36,7 +43,8 @@
   --hud: rgba(11, 16, 23, 0.92);
 
   --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --fs-xl: 44px;
+  --fs-xl: 60px;
+  --fs-h2: 30px;
   --fs-lg: 24px;
   --fs-md: 17px;
   --fs-sm: 15px;
@@ -49,9 +57,9 @@
     linear-gradient(
       90deg,
       rgba(11, 16, 23, 0.94) 0%,
-      rgba(11, 16, 23, 0.84) 32%,
-      rgba(11, 16, 23, 0.36) 64%,
-      rgba(11, 16, 23, 0.16) 100%
+      rgba(11, 16, 23, 0.84) 30%,
+      rgba(11, 16, 23, 0.24) 58%,
+      rgba(11, 16, 23, 0) 82%
     ),
     linear-gradient(0deg, rgba(11, 16, 23, 0.78) 0%, rgba(11, 16, 23, 0) 30%),
     linear-gradient(180deg, rgba(11, 16, 23, 0.72) 0%, rgba(11, 16, 23, 0) 24%);
@@ -86,7 +94,5 @@
   --t-out: 180ms;
   --t-pop: 280ms;
 
-  --display: var(--font);
-  --ui: var(--font);
-  --num: var(--font);
+  --display: 'D-DIN Condensed', 'Arial Narrow', 'Roboto Condensed', sans-serif;
 }

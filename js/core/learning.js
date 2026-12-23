@@ -3,6 +3,10 @@ import { FAULT_TO_LESSON, LESSONS, LESSON_BY_ID } from '../data/lessons.js';
 const STORAGE_KEY = 'fahrsimLearn';
 const VERSION = 1;
 const DRIVEN_ENOUGH_M = 500;
+const MOST_IDS = 8;
+
+const textList = (list) => (Array.isArray(list) ? list.filter((id) => typeof id === 'string').slice(0, MOST_IDS) : []);
+export const topicSkill = (topicId) => 'topic:' + topicId;
 
 export function defaultProgress() {
   return {
@@ -15,6 +19,7 @@ export function defaultProgress() {
     lastFaultLesson: null,
     lastLessonId: null,
     camUpsellDismissed: false,
+    lastRounds: {},
   };
 }
 
@@ -53,6 +58,7 @@ export function loadProgress() {
       base.lastFaultLesson = typeof raw.lastFaultLesson === 'string' ? raw.lastFaultLesson : null;
       base.lastLessonId = typeof raw.lastLessonId === 'string' ? raw.lastLessonId : null;
       base.camUpsellDismissed = !!raw.camUpsellDismissed;
+      for (const [key, ids] of Object.entries(raw.lastRounds || {})) base.lastRounds[key] = textList(ids);
       if (isOnboardingDone(base)) base.onboardingDone = true;
     }
   } catch (e) {}
@@ -67,7 +73,7 @@ export function saveProgress(progress) {
 
 export function lessonForFault(code) {
   if (!code) return null;
-  if (FAULT_TO_LESSON[code]) return FAULT_TO_LESSON[code];
+  if (code in FAULT_TO_LESSON) return FAULT_TO_LESSON[code];
   const key = Object.keys(FAULT_TO_LESSON).find((k) => code.startsWith(k));
   return key ? FAULT_TO_LESSON[key] : null;
 }
@@ -119,6 +125,20 @@ export function recordLessonAttempt(
     }
   }
   return next;
+}
+
+const roundKey = (town, topicId) => town + ':' + topicId;
+export const lastRound = (progress, town, topicId) => progress?.lastRounds?.[roundKey(town, topicId)] || [];
+export function rememberRound(progress, town, topicId, ids) {
+  return { ...progress, lastRounds: { ...progress.lastRounds, [roundKey(town, topicId)]: ids } };
+}
+
+export function recordTopicRound(progress, topicId, results) {
+  const count = (...states) => results.filter(({ state }) => states.includes(state)).length;
+  const minor = count('nearly');
+  const serious = results.length - minor - count('done');
+  const { lastLessonId } = progress;
+  return { ...recordLessonAttempt(progress, topicSkill(topicId), { completed: true, serious, minor }), lastLessonId };
 }
 
 export function recordExamOutcome(
@@ -185,10 +205,22 @@ export function nextAfterDrive({
   topFault = null,
   progress = null,
   hasExamRoute = true,
+  places = 0,
+  round = null,
 }) {
   const lesson = (id) => 'lesson:' + id;
   const exam = hasExamRoute ? 'exam' : 'choose';
   const faultLesson = lessonForFault(topFault);
+  if (kind === 'again') {
+    const more = round.at + 1 < round.of ? 'again:' + (round.at + 1) : null;
+    if (round.topic) {
+      const retry = 'again:' + round.at;
+      return more ? { main: more, second: retry } : { main: 'topic:' + round.topic, second: clean ? 'choose' : retry };
+    }
+    if (!clean) return { main: 'again:' + round.at, second: more || 'result' };
+    return { main: more || exam, second: 'result' };
+  }
+  if (kind === 'junction') return { main: 'retry', second: 'choose' };
   if (kind === 'lesson') {
     if (!clean) return { main: 'retry', second: 'choose' };
     if (LESSON_BY_ID[lessonId]?.onboarding) return { main: lesson('pull-out'), second: exam };
@@ -197,16 +229,10 @@ export function nextAfterDrive({
     return hasExamRoute ? { main: 'exam', second: 'choose' } : { main: 'choose', second: 'retry' };
   }
   if (kind === 'exam') {
+    if (!incomplete && verdict !== 'pass' && places) return { main: 'again:0', second: 'exam' };
     if (!incomplete && verdict !== 'pass' && faultLesson) return { main: lesson(faultLesson), second: 'exam' };
-    return { main: 'exam', second: 'same' };
+    return { main: 'exam', second: places ? 'again:0' : 'same' };
   }
+  if (places) return { main: 'continue', second: 'again:0' };
   return { main: 'continue', second: faultLesson ? lesson(faultLesson) : exam };
-}
-
-export function recommendNext(progress, { hasExamRoute = true } = {}) {
-  const first = LESSONS[0];
-  if (!isOnboardingDone(progress))
-    return { kind: 'lesson', lessonId: first.id, minutes: first.minutes, reason: 'first' };
-  if (hasExamRoute) return { kind: 'exam', lessonId: null, minutes: 20, reason: 'exam' };
-  return { kind: 'free', lessonId: null, minutes: 15, reason: 'free' };
 }

@@ -350,7 +350,7 @@ const ENV_GLSL = {
       '}',
     ].join('\n'),
 };
-export function envPatch(m, kind) {
+function envPatch(m, kind) {
   if (m.userData.envP) return;
   m.userData.envP = kind;
   if (renderer.gpuSurfaces) {
@@ -750,10 +750,10 @@ function envReflect() {
       H.meanUp;
     ENV.eSky.material = hm;
   }
-  const rt = ENV.pm.fromScene(ENV.eScene, 0, 0.1, 100);
-  if (ENV.envRT) ENV.envRT.dispose();
-  ENV.envRT = rt;
-  scene.environment = rt.texture;
+  const last = ENV.envRT;
+  ENV.envRT = ENV.pm.fromScene(ENV.eScene, 0, 0.1, 100, { renderTarget: last ?? null });
+  if (last && last !== ENV.envRT) last.dispose();
+  scene.environment = ENV.envRT.texture;
 }
 
 export function envTexturesReady() {
@@ -1844,8 +1844,11 @@ export function envFrame() {
           A.col.setXYZ(gi, k, 0.95 * k, 0.82 * k);
           A.size.setX(gi++, dark ? 0.75 : 0.5);
         } else if (face < -0.05) {
-          const k = Math.pow(-face, 0.6) * (v.brake ? 1.5 : 0.75) * (dark ? 1 : 0.6);
-          A.pos.setXYZ(gi, v.x - vc * hl - vs * hw * sd, ty, v.z - vs * hl + vc * hw * sd);
+          const far = clamp((d2 - 200) / 3400, 0.4, 1);
+          const k = Math.pow(-face, 0.6) * (v.brake ? 1.5 : 0.75) * (dark ? 1 : 0.6) * far;
+          const back = v._tailAt ? 0.04 - v._tailAt.x : hl;
+          const side = (v._tailAt?.z ?? hw) * sd;
+          A.pos.setXYZ(gi, v.x - vc * back - vs * side, v._tailAt?.y ?? ty, v.z - vs * back + vc * side);
           A.col.setXYZ(gi, k, 0.06 * k, 0.03 * k);
           A.size.setX(gi++, v.brake ? 0.6 : 0.42);
         }

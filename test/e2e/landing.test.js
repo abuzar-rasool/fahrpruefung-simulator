@@ -1,0 +1,120 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { serve, browser, GAME, POLL } from '../helpers/browser.js';
+import { FAKE } from '../helpers/analytics.js';
+
+let srv;
+let br;
+test.before(async () => {
+  srv = await serve();
+  br = await browser();
+});
+test.after(async () => {
+  await br.close();
+  srv.close();
+});
+
+async function openStart(options = {}, query = '') {
+  const context = await br.newContext({ viewport: { width: 1280, height: 800 }, locale: 'de-DE', ...options });
+  const page = await context.newPage();
+  const problems = [];
+  const counted = [];
+  await page.route(/posthog\.com/, (r) => {
+    counted.push(r.request().url());
+    return r.fulfill({ contentType: 'text/javascript', body: FAKE });
+  });
+  page.on('pageerror', (e) => problems.push(String(e)));
+  page.on('response', (r) => r.status() >= 400 && problems.push(r.status() + ' ' + r.url()));
+  page.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
+  await page.goto(srv.url + query);
+  return { page, problems, counted, close: () => context.close() };
+}
+
+const phone = { viewport: { width: 390, height: 844 }, screen: { width: 390, height: 844 }, hasTouch: true };
+
+test('the four situations fill the receipt and end with the way into the car', async () => {
+  const { page, problems, close } = await openStart();
+  for (let i = 0; i < 4; i++) {
+    await page.locator('#answers button').first().click();
+    assert.equal(await page.locator('#rLines li').count(), i + 1);
+    assert.match(await page.locator('#verdict').innerText(), /^(Richtig|Das wäre ein Fehler)\./);
+    if (i < 3) await page.locator('#nextOne').click();
+  }
+  assert.match(await page.locator('#rEnd').innerText(), /Vielen Dank für deine Fehler!/);
+  assert.ok(await page.locator('#askEnd a.go').isVisible());
+  await page.locator('#askAgain').click();
+  assert.equal(await page.locator('#rEnd').innerText(), '');
+  assert.equal(await page.locator('#answers button:enabled').count(), 2);
+  assert.deepEqual(problems, []);
+  await close();
+});
+
+test('turning the head to the right finds the cyclist', async () => {
+  const { page, problems, close } = await openStart();
+  await page.locator('#lookRange').focus();
+  await page.keyboard.press('End');
+  assert.match(await page.locator('#lookFound').innerText(), /Da ist es/);
+  assert.match(await page.locator('#lookPic').getAttribute('src'), /look\/20\.webp$/);
+  assert.deepEqual(problems, []);
+  await close();
+});
+
+test('the start page follows the browser language and remembers a choice for the simulator', async () => {
+  const { page, close } = await openStart({ locale: 'en-GB' });
+  assert.match(await page.locator('h1').innerText(), /Make your mistakes here/);
+  await page.locator('[data-lang-pick="de"]').click();
+  assert.match(await page.locator('h1').innerText(), /Mach deine Fehler hier/);
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('fahrsim')).lang), 'de');
+  await page.reload();
+  assert.match(await page.locator('h1').innerText(), /Mach deine Fehler hier/);
+  await close();
+});
+
+test('a phone gets the situations and a link to send, but no way into a drive it cannot run', async () => {
+  const { page, problems, close } = await openStart(phone);
+  assert.ok(await page.locator('.hero button.send').isVisible());
+  await page.locator('#answers button').first().click();
+  const drive = await page.evaluate(
+    () => [...document.querySelectorAll('a[href*="town="], a[data-play]')].filter((a) => a.checkVisibility()).length,
+  );
+  assert.equal(drive, 0);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+  assert.deepEqual(problems, []);
+  await close();
+});
+
+test('a phone visit is counted once, without cookies or storage, and the answers are not sent', async () => {
+  const { page, close } = await openStart(phone);
+  await page.waitForFunction(() => window.posthog?.calls.length, null, POLL);
+  await page.locator('#answers button').first().click();
+  const { options, props, calls } = await page.evaluate(() => window.posthog);
+  assert.equal(options.cookieless_mode, 'always');
+  assert.equal(options.autocapture, false);
+  assert.equal(options.disable_session_recording, true);
+  assert.deepEqual(Object.keys(props).sort(), ['app_lang', 'app_version', 'device_type']);
+  assert.deepEqual(
+    calls.map((c) => c.e),
+    ['$pageview'],
+  );
+  assert.ok(await page.getByText('Deinen Besuch zählen wir anonym').isVisible());
+  await close();
+});
+
+test('a computer visit loads no statistics on the start page, whatever was chosen before', async () => {
+  const { page, counted, close } = await openStart();
+  assert.ok(await page.getByText('Gezählt wird hier nichts.').isVisible());
+  for (const choice of ['yes', 'no']) {
+    await page.evaluate((value) => localStorage.setItem('fahrsimConsent', value), choice);
+    await page.reload({ waitUntil: 'networkidle' });
+  }
+  assert.deepEqual(counted, []);
+  await close();
+});
+
+test('shared simulator links still open the simulator, other links stay on the start page', async () => {
+  const { page, close } = await openStart({}, '?fbclid=abc');
+  assert.equal(new URL(page.url()).pathname, '/');
+  await page.goto(srv.url + '?town=offenbach&seed=7&mute', { waitUntil: 'commit' });
+  await page.waitForURL(srv.url + GAME + '?town=offenbach&seed=7&mute', { waitUntil: 'commit' });
+  await close();
+});

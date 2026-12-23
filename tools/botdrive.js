@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { serve, browser, waitFor } from '../test/helpers/browser.js';
+import { GAME, serve, browser, waitFor } from '../test/helpers/browser.js';
 
 const ROOT = path.join(import.meta.dirname, '..');
 const [range = '1-10', mode = 'exam', pre = '', cond = '', maxS = '3600'] = process.argv.slice(2);
@@ -27,7 +27,7 @@ let faults = 0;
 let clean = 0;
 for (let seed = a; seed <= b; seed++) {
   errs = [];
-  await page.goto(srv.url + '?nointro&mute&seed=' + seed + town);
+  await page.goto(srv.url + GAME + '?nointro&mute&seed=' + seed + town);
   await waitFor(page, () => !!window.renderer, 60000);
   await page.waitForTimeout(1000);
   let r;
@@ -41,6 +41,50 @@ for (let seed = a; seed <= b; seed++) {
         BOT.wrong.trap = followTrap;
         if (pre) eval(pre);
         const out = [];
+        const stands = [];
+        let since = null;
+        const around = () =>
+          TR.veh
+            .map((v) => ({ v, metres: Math.hypot(v.x - P.x, v.z - P.z) }))
+            .filter(({ v, metres }) => metres < 30 || (metres < 150 && v.v < 0.5))
+            .map(({ v, metres }) =>
+              [
+                v.type + v.id,
+                v.conn?.id || v.e?.id + '/' + v.idx,
+                v.s.toFixed(0) + ' of ' + v.poly.len.toFixed(0),
+                'v' + v.v.toFixed(1),
+                metres.toFixed(0) + 'm',
+                'next ' + v.next?.id,
+                'stood ' + (v.stuckT || 0).toFixed(0),
+                v.waiting ? 'waits ' + (v.waitT || 0).toFixed(0) : '',
+                v.lead ? 'for ' + (v.lead === P ? 'the bot' : v.lead.type + v.lead.id) : '',
+                v.jamHold ? 'held in a jam' : '',
+              ].join(' '),
+            );
+        const noteStanding = () => {
+          if (P.v > 0.3) since = null;
+          else since ??= EX.t;
+          if (since == null || EX.t - since < 100 || EX.t - (stands.at(-1)?.at ?? 0) < 100) return;
+          if (stands.length < 4)
+            stands.push({
+              since,
+              at: EX.t,
+              road: P.e?.id,
+              way: (P.conn || P.apConn)?.id,
+              toLine: P.apDist,
+              gear: P.gear,
+              hand: P.hand,
+              task: EX.task?.type,
+              step: EX.plan[0],
+              noRoomFor: BOT.me.roomT,
+              jam: JAM.on && {
+                node: JAM.on.node.id,
+                stood: JAM.on.standT,
+                until: JAM.on.head.jamHold?.until - TR.time,
+              },
+              around: around(),
+            });
+        };
         const entered = () => EX.faults.some((f) => f.code === 'closed' || f.code === 'wrongway');
         const until = cond
           ? eval('(' + cond + ')')
@@ -48,7 +92,7 @@ for (let seed = a; seed <= b; seed++) {
             ? () => EX.phase !== 'drive' || entered()
             : () => EX.phase !== 'drive';
         for (let guard = 0; guard < 30; guard++) {
-          out.push(BOT.run(until, +maxS));
+          out.push(BOT.run(() => noteStanding() || until(), +maxS));
           if (SIM.state === 'crash') {
             out.push('CRASH ' + EX.crash.de + ' @' + (P.e && P.e.id));
             recover();
@@ -70,6 +114,7 @@ for (let seed = a; seed <= b; seed++) {
           signTraps: EX.faults.filter((f) => f.code === 'trapok').length,
           followed: BOT.followed || null,
           entered: entered(),
+          stands,
         };
       },
       [seed, bot, mode, pre, cond, maxS, followTrap],
@@ -106,6 +151,7 @@ for (let seed = a; seed <= b; seed++) {
   for (const f of r.faults) console.log('   F', f);
   if (r.faults.length || r.phase !== 'done') console.log('    ', r.out[r.out.length - 1]);
   for (const o of r.out) if (/CRASH/.test(o)) console.log('    ', o);
+  for (const stand of r.stands) console.log('     STANDS', JSON.stringify(stand));
   if (process.env.V) console.log('   good', r.good.join(','));
   if (process.env.SHOT) await page.screenshot({ path: path.join(process.env.SHOT, 'end_' + seed + '.png') });
 }

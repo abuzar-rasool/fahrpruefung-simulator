@@ -1,9 +1,10 @@
 import { buildPlaces } from './places.js';
 import { fleetLevel } from './fleet.js';
-import { crowdStart, drawAdult, crowdEnd } from './crowd.js';
+import { crowdStart, drawAdult, drawRider, crowdEnd } from './crowd.js';
 import * as THREE from 'three';
 import './light.js';
 import { articulate, peopleMeshes } from './people.js';
+import { CRANK, cycleMeshes } from './riding.js';
 import { transitDetails } from './transit.js';
 import { busPassengers, pavementWalkers } from './walkers.js';
 import { heightAt } from '../core/levels.js';
@@ -35,6 +36,7 @@ import { P } from '../sim/player.js';
 import { MODELS_PROPS } from '../data/models_props.js';
 import { SIGN_IMG } from '../data/signs.js';
 import { asphaltTexture, grassTexture, pavingTexture, roadPaintTexture } from './textures.js';
+import { PLATES } from './plates.js';
 import { PIC_ONLY, plateRatio, streetProps } from './streetprops.js';
 
 const SIGN_PICS = {};
@@ -2197,6 +2199,7 @@ export function vehInit(scene, patch = null, studio = false, gpu = null) {
   VR.meta = MODELS_TRAFFIC_META;
   VR.parts = {};
   VR.fleet = null;
+  VR.plates = null;
   VR.list = [];
   VR.polBlue = VR.meta.police ? VR.meta.police.lamps.filter((l) => l[0] === 'blue') : null;
   const mats = {
@@ -2255,10 +2258,16 @@ export function vehInit(scene, patch = null, studio = false, gpu = null) {
       if (MG.tr[k][p]) add(k, MG.tr[k][p], mats[p], p === 'paint', cap(k), shadow(k, p));
   if (MAP.info?.city) {
     peopleMeshes(add);
+    cycleMeshes(add);
 
     const fleet = (VR.fleet = {});
     if (patch)
-      VR.fleetReady = import('./close-detail.js').then(({ trafficDetail }) => trafficDetail(add, patch, fleet));
+      VR.fleetReady = import('./close-detail.js')
+        .then(({ trafficDetail }) => trafficDetail(add, patch, fleet))
+        .then((plates) => {
+          VR.plates = plates;
+          scene.add(plates.mesh);
+        });
   }
   if ((MAP.info?.city || studio) && MG.tr.bus) transitDetails(add);
   const sign = (k, w, h, d, bg, fg, txt, font) => {
@@ -2589,7 +2598,7 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
   };
 
   const one = (v, sidewalk = false) => {
-    baseY = sidewalk ? WALK_Y : vehicleHeight(v, profiles);
+    baseY = vehicleHeight(v, profiles) + (sidewalk ? WALK_Y : 0);
     ahead = v.type === 'ped' || !(v.v > 0) ? 0 : v.v * lead;
     const dist2 = (v.x - px) ** 2 + (v.z - pz) ** 2;
     if (visible && !visible(v, baseY, dist2)) return;
@@ -2615,6 +2624,7 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
       const detail = VR.fleet?.[model] || VR.fleet?.[v._k];
       if (detail && !v._sign && !v.siren && !v._s && v.len === 4.3) {
         const { bodies, axles, lamps: signals } = detail;
+        v._tailAt = detail.tailAt;
         if (v === hero) {
           put('fsign', v, -0.22, 1.605, 0, 1, 1, 1);
           put('schoolPlate', v, -2.135, 0.79, 0, 1, 1, 1);
@@ -2629,6 +2639,10 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
         head.setColorAt(slot, col.setHex(v.parked ? 0x85898e : dim ? 0xfff7df : 0xe6edf3));
         tail.setColorAt(slot, col.setHex(v.brake ? 0xff281b : dim && !v.parked ? 0xc41008 : 0x720c0a));
         const a = (v._tread = ((v._tread || 0) + (v.v * dt) / axles[0][1]) % (Math.PI * 2));
+        if (v._fleetLevel < 2 && v !== hero) {
+          v._plate ??= Math.floor(vehHash(v, 21) * PLATES);
+          VR.plates.put(place(v, 0, 0, 0, 1, 1, 1), model in VR.fleet ? model : v._k, v._plate, eye);
+        }
         if (wheel)
           for (const [x, y, z] of axles) {
             put(wheel, v, x, y, z, 1, 1, 1, null, z > 0 ? Math.PI : 0, z > 0 ? a : -a);
@@ -2704,9 +2718,17 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
         v._fc = [0x2a3d55, 0x1b1c1e, 0x7a1f24, 0xc9ccd0, 0x3d5a40, 0xe2e2e2][Math.floor(vehHash(v, 5) * 6)];
         v._tc = [0x2c3440, 0x3b4a66, 0x1e1f22, 0x5a5d63][Math.floor(vehHash(v, 6) * 4)];
       }
+      v._cr = ((v._cr || vehHash(v, 7) * 6) + ((v.v * dt) / 0.34) * 0.42) % (Math.PI * 2);
+      v._cw = ((v._cw || 0) + (v.v * dt) / 0.34) % (Math.PI * 2);
+      if (drawRider(v, baseY, time, dist2, v._cr / (Math.PI * 2), ahead)) {
+        put('cycleFrame', v, 0, 0, 0, 1, 1, 1, v._fc);
+        put('cycleGear', v, 0, 0, 0, 1, 1, 1);
+        for (const x of [-0.53, 0.53]) put('cycleWheel', v, x, 0.34, 0, 1, 1, 1, null, 0, -v._cw);
+        put('cyclePedals', v, CRANK.x, CRANK.y, 0, 1, 1, 1, null, 0, -v._cr);
+        return;
+      }
       put('bike', v, 0, 0, 0, 1, 1, 1, v._fc);
       put('rider', v, 0, 0, 0, 1, 1, 1, v.color);
-      v._cr = ((v._cr || vehHash(v, 7) * 6) + ((v.v * dt) / 0.34) * 0.42) % (Math.PI * 2);
       const hx = -0.24;
       const hy = 0.99;
       const L1 = 0.45;
@@ -2750,11 +2772,12 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
       }
     }
   };
+  crowdStart();
+  VR.plates?.start();
   if (hero) one(hero);
   for (const v of TR.veh) one(v);
   for (const v of TR.ab) one(v);
   for (const v of TR.parked) one(v);
-  crowdStart();
   for (const v of TR.peds) one(v);
   if (MAP.info?.city) {
     const sidewalk = (v) => one(v, true);
@@ -2767,6 +2790,7 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
     });
   }
   crowdEnd();
+  VR.plates?.end();
   const update = (attr, n) => {
     attr.clearUpdateRanges();
     attr.addUpdateRange(0, n * attr.itemSize);

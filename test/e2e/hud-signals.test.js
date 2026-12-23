@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { serve, browser, POLL } from '../helpers/browser.js';
+import { GAME, serve, browser, POLL } from '../helpers/browser.js';
 
 const ONE_TEST = { timeout: 300000 };
 const SIZES = [
@@ -28,7 +28,7 @@ async function game(lang) {
   const page = await ctx.newPage();
   page.setDefaultTimeout(POLL.timeout);
   await page.addInitScript(() => localStorage.setItem('fahrsimConsent', 'no'));
-  await page.goto(srv.url + '?town=offenbach&nointro&seed=7&mute');
+  await page.goto(srv.url + GAME + '?town=offenbach&nointro&seed=7&mute');
   await page.waitForFunction(() => !!window.renderer, null, { ...POLL, timeout: 120000 });
   return page;
 }

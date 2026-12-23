@@ -2,7 +2,7 @@ import { mirrorBatches } from './mirror-batches.js';
 import { facadesReady } from './facade-material.js';
 import { surfaceSharpness, surfacesReady } from './surfaces.js';
 import { makeLaneGuide, makeReverseGuide } from './lane-guide.js';
-import { mirrorStrip } from './mirror-strip.js';
+import { mirrorStrip, sideMirror } from './mirror-strip.js';
 import { turnGazeStep } from './turn-gaze.js';
 import { adapterName, detectGraphicsTier, mirrorTurn, warmStandIns, trafficVisibility } from './visibility.js';
 import {
@@ -15,6 +15,8 @@ import {
   shadowPause,
 } from './quality.js';
 import { graphicsClock } from './graphics-clock.js';
+import { stillPicture } from './still.js';
+import { impatient, patientPipelines } from './patient.js';
 import * as THREE from 'three';
 import { loadCrowd, warmCrowd } from './crowd.js';
 import { shopList, stationList, streetPull } from '../core/streetlife.js';
@@ -64,6 +66,7 @@ export let cockpit;
 let laneGuide;
 let reverseGuide;
 let native = false;
+let pipelines = impatient;
 let lowEnd = false;
 const CROWD = { low: { near: 11, range: 75, capacity: 70 }, full: { near: 15, range: 130, capacity: 190 } };
 const CROWD_CUT = { low: { ...CROWD.low, range: 60 }, full: { ...CROWD.full, range: 75 } };
@@ -96,6 +99,7 @@ async function webgpuName() {
     return '';
   }
 }
+export let noGraphics = '';
 async function createRenderer() {
   const canvas = $('view');
   const query = new URLSearchParams(location.search);
@@ -140,20 +144,27 @@ async function createRenderer() {
       native = true;
       return gpu;
     } catch (err) {
-      gpu?.dispose();
+      gpu?.dispose().catch(() => {});
       console.warn('WebGPU unavailable', err);
     }
   }
   canvas.dataset.renderer = 'webgl';
   canvas.addEventListener('webglcontextlost', () => busEmit('webglLost'));
-  return new THREE.WebGLRenderer({
+  noGraphics = 'graphics';
+  canvas.addEventListener('webglcontextcreationerror', (ev) => {
+    if (/blocked/i.test(Reflect.get(ev, 'statusMessage'))) noGraphics = 'graphics_blocked';
+  });
+  const webgl = new THREE.WebGLRenderer({
     canvas,
     antialias: !preLow && query.get('aa') !== '0',
     powerPreference: 'high-performance',
   });
+  noGraphics = '';
+  return webgl;
 }
 export async function init3D() {
   renderer = await createRenderer();
+  if (native) pipelines = patientPipelines(renderer.backend);
   lowEnd = pickTier(gpuName(renderer)) === 'low';
   renderer.userData = { ...(renderer.userData || {}), lowEnd };
   if (lowEnd) {
@@ -349,12 +360,15 @@ export async function init3D() {
   camera.layers.enable(1);
   carGroup.add(camera);
   cockpit.strip = mirrorStrip(camera, cockpit.mirrors, renderer);
+  cockpit.side = sideMirror(camera, cockpit.mirrors[2], renderer);
   sceneryBake(renderer);
   const size = () => {
     ladder = null;
     renderer.setSize(window.innerWidth, window.innerHeight, false);
+    standing.redraw();
     camera.aspect = window.innerWidth / window.innerHeight;
     cockpit.strip.resize(window.innerWidth, window.innerHeight);
+    cockpit.side.resize(window.innerWidth, window.innerHeight);
     camera.updateProjectionMatrix();
   };
   window.addEventListener('resize', size);
@@ -479,6 +493,13 @@ function programsReady(materials, onReady) {
     check();
   });
 }
+async function compileView(target, eye) {
+  SIM.sun.shadow.needsUpdate = true;
+  renderer.setRenderTarget(target);
+  const compiled = renderer.compileAsync(scene, eye);
+  renderer.setRenderTarget(null);
+  await compiled;
+}
 export async function warmUp(onStep) {
   const tiles = cityReady(90000, true);
   await Promise.all([VR.fleetReady, crowdReady]);
@@ -488,15 +509,17 @@ export async function warmUp(onStep) {
     const cool = SIM.cityStream ? warmTiles(camera.getWorldPosition(CAMERA_AT)) : null;
     const clear = warmStandIns(scene);
     try {
-      await renderer.compileAsync(scene, camera);
-      onStep(2, 3);
-      SIM.sun.shadow.needsUpdate = true;
-      warmCrowd(() => render(SIM.state === 'street'));
+      await warmCrowd(async () => {
+        await compileView(null, camera);
+        onStep(2, 3);
+        const [mirror] = cockpit.mirrors;
+        if (mirror) compileView(mirror.rt, mirror.cam).catch(() => {});
+      });
     } finally {
       clear();
       cool?.();
     }
-    render(SIM.state === 'street');
+    await pipelines.drawUntilReady(() => render(SIM.state === 'street'));
     onStep(3, 3);
     return;
   }
@@ -514,7 +537,7 @@ export async function warmUp(onStep) {
   await tiles;
   await Promise.all([surfacesReady(), facadesReady()]);
   if (MAP.info?.city) {
-    warmCrowd(() => {
+    await warmCrowd(() => {
       try {
         if (mirrorView) {
           renderer.setRenderTarget(mirrorView.rt);
@@ -534,6 +557,7 @@ export async function warmUp(onStep) {
   render(SIM.state === 'street');
   onStep(total, total);
 }
+const onTouch = () => document.documentElement.classList.contains('touch');
 const drawMirror = mirrorBatches();
 const mirrorFrustum = new THREE.Frustum();
 const localViewProjection = new THREE.Matrix4();
@@ -554,6 +578,7 @@ const turnGaze = { yaw: 0, fov: 0, last: 0 };
 const reducedMotionQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
 const reducedMotion = () => !!reducedMotionQuery?.matches;
 
+const BACK_VIEW = { eye: new THREE.Vector3(0.4, 1.36, 0), fov: 62 };
 function driverCamera(now) {
   const lean = HT.on && HT.face;
   const o = SIM.opt;
@@ -577,6 +602,7 @@ function driverCamera(now) {
   const ey = CAR.eye[1] + o.seatH;
   const sR = smooth01((-P.lookYaw - 1.25) / 0.55);
   const sL = smooth01((P.lookYaw - 1.15) / 0.45);
+  const sBack = smooth01((-P.lookYaw - 1.9) / 0.8);
   const leanK = 1 - 0.7 * Math.max(sR, sL);
   SIM.shPose = sR || sL ? (sR > sL ? -sR : sL) : 0;
   camera.position.set(
@@ -584,8 +610,10 @@ function driverCamera(now) {
     ey + sR * 0.06 + sL * 0.015,
     CAR.eye[2] - (lean ? HT.leanX * leanK : 0) + sR * 0.28 - sL * 0.1,
   );
+  camera.position.lerp(BACK_VIEW.eye, sBack);
   {
-    const f = o.fov + (reducedMotion() ? 0 : sR * 6 + sL * 4) + gaze.fov;
+    const ahead = o.fov + (reducedMotion() ? 0 : sR * 6 + sL * 4) + gaze.fov;
+    const f = ahead + (BACK_VIEW.fov - ahead) * sBack;
     if (Math.abs(camera.fov - f) > 0.01) {
       camera.fov = f;
       camera.updateProjectionMatrix();
@@ -646,6 +674,7 @@ let scriptMs = null;
 let noted = null;
 let stored = false;
 let heldBack = 0;
+const standing = stillPicture();
 const sharpest = () => Math.min(window.devicePixelRatio || 1, lowEnd ? 1 : 1.5);
 const deviceKey = () =>
   [
@@ -682,6 +711,7 @@ function applyLevel() {
   if (STREAM.props) STREAM.props.reach = heldBack >= 3 ? PROPS_CUT : 1;
 }
 export function drawFrame(now, startedAt) {
+  if (!standing.due(SIM.state, now, !$('settings').hidden)) return;
   if (SIM.state !== 'drive' || document.hidden) {
     render();
     return;
@@ -752,7 +782,7 @@ export function render(street = false) {
   if (attract) {
     (native ? SIM.sun.shadow : renderer.shadowMap).needsUpdate = shadowDue();
     renderer.setRenderTarget(null);
-    renderer.render(scene, camera);
+    pipelines.draw(() => renderer.render(scene, camera));
     return;
   }
   camera.updateMatrix();
@@ -761,7 +791,10 @@ export function render(street = false) {
   envMirror(true);
   const checking = P.lookKey === 'mirror' && SIM.state === 'drive';
   const opening = cockpit.strip.show(checking);
-  const active = checking ? cockpit.mirrors : cockpit.mirrors.filter((m) => mirrorFrustum.intersectsSphere(m.bounds));
+  const side = cockpit.side.show(!checking && !HT.on && !onTouch() && Math.abs(P.lookYaw) < 1.25);
+  const active = cockpit.mirrors.filter(
+    (m, i) => checking || (side && i === 2) || mirrorFrustum.intersectsSphere(m.bounds),
+  );
   const refresh = active[mirrorTurn(SIM.frame, active.length, heldBack >= 1)];
   for (const [i, m] of cockpit.mirrors.entries()) {
     const visible = active.includes(m);
@@ -769,14 +802,14 @@ export function render(street = false) {
     const due = MAP.info?.city ? refresh === m : i === 0 || i === 1 + (SIM.frame & 1);
     if (visible && (opening || !m.inView || looking || due)) {
       renderer.setRenderTarget(m.rt);
-      if (MAP.info?.city && STREAM.on && VR.tr)
-        drawMirror(m.cam, VR.list, STREAM.trees.T, () => renderer.render(scene, m.cam));
-      else renderer.render(scene, m.cam);
+      const reflect = () => pipelines.draw(() => renderer.render(scene, m.cam));
+      if (MAP.info?.city && STREAM.on && VR.tr) drawMirror(m.cam, VR.list, STREAM.trees.T, reflect);
+      else reflect();
     }
     m.inView = visible;
   }
   envMirror(false);
   (native ? SIM.sun.shadow : renderer.shadowMap).needsUpdate = shadowDue();
   renderer.setRenderTarget(null);
-  renderer.render(scene, camera);
+  pipelines.draw(() => renderer.render(scene, camera));
 }

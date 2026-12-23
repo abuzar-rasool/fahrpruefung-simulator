@@ -65,15 +65,14 @@ html[data-lang='en'] .stage .de:not(:only-child) {
 .stageTitle,
 .dlg :is(h1, h2) {
   margin: 0;
-  font-family: var(--font);
+  font-family: var(--display);
   color: var(--ink);
   text-wrap: balance;
 }
 .stageTitle {
   font-size: var(--fs-xl);
   font-weight: 700;
-  line-height: 1.1;
-  letter-spacing: -0.01em;
+  line-height: 1;
 }
 .lede {
   max-width: 44ch;
@@ -314,11 +313,11 @@ kbd {
   display: inline-flex;
   gap: 4px;
 }
-html.touch :is(kbd, .keyLegend) {
+html.touch :is(kbd, .keyLegend):not(#keys *) {
   display: none;
 }
 
-:is(#tip, #crash, #consent, #faceWait) {
+:is(#tip, #crash, #consent, #faceWait, #lost) {
   position: fixed;
   inset: 0;
   display: grid;
@@ -335,6 +334,9 @@ html.touch :is(kbd, .keyLegend) {
 #faceWait {
   z-index: 45;
 }
+#lost {
+  z-index: 110;
+}
 .dlg {
   width: min(560px, 100%);
   padding: 32px;
@@ -345,9 +347,9 @@ html.touch :is(kbd, .keyLegend) {
   font: 400 var(--fs-md) / 1.5 var(--font);
 }
 .dlg :is(h1, h2) {
-  font-size: var(--fs-lg);
+  font-size: var(--fs-h2);
   font-weight: 700;
-  line-height: 1.2;
+  line-height: 1.1;
 }
 .dlg p {
   max-width: none;
@@ -368,6 +370,7 @@ html.touch :is(kbd, .keyLegend) {
   margin-top: 24px;
 }
 #tipHow h2 {
+  font-family: var(--font);
   font-size: var(--fs-sm);
   font-weight: 650;
   color: var(--dim);
@@ -487,7 +490,7 @@ body:has(> :is(#menu, #pause, #settings, #help, #town, #freeSpot, #report, #ob):
   margin-top: 16px;
 }
 .pickList {
-  flex: 1;
+  flex: 0 1 auto;
   min-height: 0;
   overflow-y: auto;
   scrollbar-width: thin;
@@ -522,6 +525,9 @@ body:has(> :is(#menu, #pause, #settings, #help, #town, #freeSpot, #report, #ob):
 }
 .pickGroup {
   padding: 24px 16px 12px;
+}
+.pickGroup:first-child {
+  padding-top: 0;
 }
 .pickGroup strong {
   font-weight: 650;
@@ -569,20 +575,56 @@ body:has(> :is(#menu, #pause, #settings, #help, #town, #freeSpot, #report, #ob):
 .pickRow:focus-visible {
   outline-offset: -2px;
 }
-.splitView canvas {
+.mapBox {
+  position: relative;
   flex: 1;
   min-height: 0;
+}
+.mapBox canvas {
+  position: absolute;
+  inset: 0;
   width: 100%;
+  height: 100%;
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   background: var(--surface);
   cursor: pointer;
+  touch-action: none;
 }
-.splitView p {
-  margin: 16px 0 0;
+.mapZoom {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  gap: 8px;
+}
+.mapZoom .btn {
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  background: var(--surface-2);
+  font-size: var(--fs-lg);
+}
+.mapFoot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 24px;
   min-height: 52px;
+  margin-top: 16px;
+}
+.mapFoot p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
   color: var(--dim);
-  line-height: 52px;
+}
+.mapFoot strong {
+  color: var(--ink);
+  font-weight: 400;
+}
+.mapFoot .btn {
+  flex: none;
 }
 
 .doc {
@@ -598,9 +640,10 @@ body:has(> :is(#menu, #pause, #settings, #help, #town, #freeSpot, #report, #ob):
 }
 .doc h2 {
   margin: 0 0 8px;
-  font-size: var(--fs-lg);
-  font-weight: 650;
-  line-height: 1.2;
+  font-family: var(--display);
+  font-size: var(--fs-h2);
+  font-weight: 700;
+  line-height: 1.1;
 }
 .doc section {
   margin-top: 48px;
@@ -896,7 +939,10 @@ html.touch .noTouch {
     flex: none;
     overflow: visible;
   }
-  .splitView canvas {
+  #freeSpot .splitView {
+    order: -1;
+  }
+  .mapBox {
     flex: none;
     height: 320px;
   }
@@ -918,10 +964,68 @@ html.touch .noTouch {
     width: 100%;
   }
 }
+@media (max-height: 680px) {
+  #pause {
+    gap: 16px;
+    padding-block: 24px;
+  }
+  #pause .keyLegend {
+    display: none;
+  }
+  #pause .mList {
+    margin-top: 16px;
+  }
+  #pause .mList > .btn {
+    margin-bottom: 16px;
+  }
+  #pause .listRow {
+    min-height: 48px;
+  }
+}
 @media (max-height: 640px) {
   .stage {
     gap: 16px;
     padding-block: 24px;
+  }
+}
+@media (max-height: 500px) and (min-width: 640px) {
+  #freeSpot {
+    grid-template-rows: auto minmax(0, 1fr);
+    align-content: stretch;
+    gap: 8px;
+    padding: 12px 24px;
+    overflow: hidden;
+  }
+  #freeSpot .split {
+    grid-template: minmax(0, 1fr) / 300px minmax(0, 1fr);
+    gap: 24px;
+    min-height: 0;
+  }
+  #freeSpot .stageTitle {
+    position: absolute;
+    top: -46px;
+    left: 188px;
+    font-size: 24px;
+  }
+  #freeSpot :is(.splitList, .splitView) {
+    order: 0;
+    min-height: 0;
+  }
+  #freeSpot .pickList {
+    flex: 1;
+    overflow-y: auto;
+  }
+  #freeSpot .splitList > .btn.go {
+    margin-top: 8px;
+  }
+  #freeSpot .mapBox {
+    flex: 1;
+    height: auto;
+  }
+  #freeSpot .mapFoot {
+    margin-top: 8px;
+    font-size: var(--fs-sm);
+    line-height: 1.35;
   }
 }
 #boot {
@@ -1296,11 +1400,10 @@ label.setRow {
 }
 .repCol h1 {
   margin: 8px 0 12px;
-  font-family: var(--font);
+  font-family: var(--display);
   font-size: var(--fs-xl);
   font-weight: 700;
-  line-height: 1.1;
-  letter-spacing: -0.01em;
+  line-height: 1;
   color: var(--ink);
 }
 .repCol h1:focus {
@@ -1316,9 +1419,10 @@ label.setRow {
 }
 .repTop h2 {
   margin: 0 0 4px;
-  font-size: var(--fs-lg);
-  font-weight: 650;
-  line-height: 1.2;
+  font-family: var(--display);
+  font-size: var(--fs-h2);
+  font-weight: 700;
+  line-height: 1.1;
 }
 .repTop .repWhen {
   margin-bottom: 12px;
@@ -1342,6 +1446,9 @@ label.setRow {
   min-height: 48px;
   border-top: 1px solid var(--line);
 }
+#repRound li {
+  padding-block: 8px;
+}
 .repRows li:first-child {
   border-top: 0;
 }
@@ -1364,6 +1471,22 @@ label.setRow {
   align-items: center;
   gap: 12px;
   margin: 32px 0;
+}
+.bon {
+  display: block;
+  width: min(320px, 100%);
+  margin: 4px 0 18px;
+}
+.bonActs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.bonActs [hidden] {
+  display: none;
+}
+.repCol .bonNote {
+  margin-top: 12px;
 }
 .repCam {
   margin-bottom: 32px;
@@ -1434,4 +1557,20 @@ label.setRow {
 .repLog small {
   font-size: var(--fs-sm);
   color: var(--dim);
+}
+
+@media (min-width: 2400px) and (min-height: 1300px) {
+  :is(.stage, .repCol, .dlg) {
+    zoom: 1.35;
+  }
+}
+@media (min-width: 3200px) and (min-height: 1750px) {
+  :is(.stage, .repCol, .dlg) {
+    zoom: 1.75;
+  }
+}
+@media (min-width: 3800px) and (min-height: 2050px) {
+  :is(.stage, .repCol, .dlg) {
+    zoom: 2;
+  }
 }

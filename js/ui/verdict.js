@@ -1,4 +1,6 @@
+import { TOPIC_BY_ID } from '../data/topics.js';
 import { faultTitle } from './faulttitles.js';
+import { junctionVerdict } from './junction-practice.js';
 
 export const NB = '\u00a0';
 export const SHORT_DRIVE_M = 300;
@@ -9,7 +11,7 @@ export const JUDGE_RULE = [
   'Passed: no serious fault and at most 6 minor. Borderline: 1 serious and at most 3 minor. Otherwise not passed. This is Glowlane’s rule. In the real test the examiner decides.',
 ];
 
-export const AREAS = {
+const AREAS = {
   VB: ['Beobachtung', 'Observation'],
   FP: ['Position auf der Straße', 'Position on the road'],
   GA: ['Geschwindigkeit', 'Speed'],
@@ -153,6 +155,70 @@ function lessonVerdict(s, lesson, completed) {
   };
 }
 
+function againVerdict(lesson, completed, repeated) {
+  if (!completed)
+    return {
+      state: 'early',
+      title: ['Vorzeitig beendet', 'Ended early'],
+      reason: ['Fahr bis hinter die Stelle, dann zählt es.', 'Drive past the place, then it counts.'],
+    };
+  if (repeated)
+    return {
+      state: 'nearly',
+      title: ['Noch nicht', 'Not yet'],
+      reason: [lesson.aboutDe + ': wieder passiert.', lesson.aboutEn + ': it happened again.'],
+    };
+  return {
+    state: 'done',
+    title: ['Diesmal richtig', 'Right this time'],
+    reason: [lesson.aboutDe + ': nicht mehr passiert.', lesson.aboutEn + ': did not happen again.'],
+  };
+}
+
+const PLACE_TITLE = {
+  done: ['Geschafft', 'Done'],
+  nearly: ['Fast geschafft', 'Nearly there'],
+  early: ['Vorzeitig beendet', 'Ended early'],
+  other: ['Noch nicht', 'Not yet'],
+};
+const NOT_DONE = {
+  late: ['Zu spät in der richtigen Spur', 'Too late for the right lane'],
+  way: ['Einen anderen Weg gefahren', 'Took another way'],
+  missed: ['Ausfahrt verpasst', 'Missed the exit'],
+  task: ['Die Aufgabe kam nicht zustande', 'The task could not take place'],
+  open: ['Nicht zu Ende gefahren', 'Not driven to the end'],
+};
+
+function placeProblem({ state, fault }, { kind, task }) {
+  if (fault && (state === 'fault' || state === 'nearly')) {
+    const { de, en } = faultTitle(fault);
+    return [de, en];
+  }
+  if (state === 'way' && (kind === 'leave' || kind === 'through')) return NOT_DONE.missed;
+  return NOT_DONE[state === 'open' && task ? 'task' : state];
+}
+
+export function placeOutcome(result, place) {
+  return result.state === 'done' ? ['geschafft', 'done'] : placeProblem(result, place);
+}
+
+export function topicVerdict({ topic, place }, result, endedEarly = false) {
+  const { state } = result;
+  if (state === 'done') {
+    const { goodDe, goodEn } = TOPIC_BY_ID[topic];
+    return { state, title: PLACE_TITLE.done, reason: [goodDe, goodEn] };
+  }
+  const early = state === 'open' && endedEarly;
+  const [de, en] = placeProblem(result, place);
+  return {
+    state: early ? 'early' : 'nearly',
+    title: PLACE_TITLE[early ? 'early' : state] || PLACE_TITLE.other,
+    reason: early
+      ? ['Fahr bis hinter die Stelle, dann zählt es.', 'Drive past the place, then it counts.']
+      : [de + '.', en + '.'],
+  };
+}
+
 function freeVerdict(s) {
   const title = ['Deine Fahrt', 'Your drive'];
   const n = s.light + s.severe + s.fatal;
@@ -173,8 +239,19 @@ function freeVerdict(s) {
   };
 }
 
-export function driveVerdict({ kind, summary, lesson = null, completed = false, incomplete = false, fatal = null }) {
+export function driveVerdict({
+  kind,
+  summary,
+  lesson = null,
+  completed = false,
+  incomplete = false,
+  fatal = null,
+  repeated = false,
+  scene = null,
+}) {
+  if (kind === 'again') return againVerdict(lesson, completed && !fatal, repeated);
   if (kind === 'exam') return examVerdict(summary, incomplete, fatal);
+  if (kind === 'junction') return junctionVerdict(scene, summary);
   if (kind === 'lesson') return lessonVerdict(summary, lesson, completed);
   return freeVerdict(summary);
 }

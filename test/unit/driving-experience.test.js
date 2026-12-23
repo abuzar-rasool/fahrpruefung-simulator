@@ -89,7 +89,7 @@ test('pulling-out car waits while the learner approaches too closely at speed', 
 test('Offenbach narrowing pass nodes taper smoothly without kerb contact on continuing lanes', () => {
   try {
     useCity(1);
-    for (const id of ['Q1571', 'Q1601', 'Q2060']) {
+    for (const id of ['Q1573', 'Q1603', 'Q2065']) {
       const n = MAP.nodes[id];
       assert.ok(n && n.taper, `${id} should be a tapered pass node`);
       const [a, b] = n.arms;

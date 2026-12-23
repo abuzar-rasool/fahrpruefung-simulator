@@ -75,7 +75,7 @@ The menu shows the notes under *Help › Sources* (*Quellen*), next to the map c
 
 | Content | Source | Licence |
 |---|---|---|
-| Accident hotspots 2021–2025 (accidents with injured people that involve a car) | [Unfallatlas](https://unfallatlas.statistikportal.de/), © Statistische Ämter des Bundes und der Länder, files from [Open.NRW](https://www.opengeodata.nrw.de/produkte/transport_verkehr/unfallatlas/), bearbeitet | dl-de/by-2-0 (https://www.govdata.de/dl-de/by-2-0) |
+| Accident hotspots 2021–2025 (accidents with injured people that involve a car), with their usual partner, time of day, light and road surface at the practice junctions | [Unfallatlas](https://unfallatlas.statistikportal.de/), © Statistische Ämter des Bundes und der Länder, files from [Open.NRW](https://www.opengeodata.nrw.de/produkte/transport_verkehr/unfallatlas/), bearbeitet | dl-de/by-2-0 (https://www.govdata.de/dl-de/by-2-0) |
 | Position of the stops, crossings, schools, kindergartens and playgrounds | © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) | ODbL 1.0 |
 | Names, lines and departures of the stops | DELFI e.V. / [GTFS.DE](https://gtfs.de/), bearbeitet | CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) |
 | Vehicles per day on Frankfurt's streets | [Verkehrsmengen 2019–2023](https://geowebdienste.frankfurt.de/Verkehrsmengen?service=WFS&request=GetCapabilities), Stadt Frankfurt am Main, Straßenverkehrsamt, bearbeitet | dl-de/by-2-0 (https://www.govdata.de/dl-de/by-2-0) |
@@ -214,6 +214,14 @@ Additional Poly Haven sources used in the compressed WebP textures are all CC0.
 - Street and facade PBR textures (CC0, Poly Haven, fetched via `tools/fetch_cc0_assets.js`): `asphalt_02`, `road_damaged_clean`, `square_cobblestone`, `square_concrete_pavers`, `red_sandstone_wall`, `plastered_wall_02`, `roof_slates_02`, `leafy_grass`, `water_manhole_cover`.
 - Street 3D models (CC0, Poly Haven, packed as WebP GLBs via `tools/fetch_cc0_assets.js`): `utility_box_01` (`assets/street/utility-box.glb`), `outdoor_table_chair_set_01` (`assets/street/cafe-seating.glb`), `painted_wooden_bench` (`assets/street/park-bench.glb`).
 - Frankfurt am Main districts (`public/towns/frankfurt/v1/`, `public/towns/frankfurt-kalbach/v1/`, `public/towns/frankfurt-rebstock/v1/`): street network and land cover © OpenStreetMap contributors (ODbL 1.0), 3D building models LoD2 © HVBG Hessen (dl-de/zero-2.0, modified), municipal street trees from [Baumkataster Stadt Frankfurt am Main](https://offenedaten.frankfurt.de/dcat/dataset/de-he-frankfurtam-baumkataster_op.html) (dl-de/by-2-0, modified).
+
+## Start page (`public/landing/`)
+
+| File | Source | Licence |
+|---|---|---|
+| `D-DIN.woff2`, `D-DIN-Bold.woff2`, `D-DINCondensed-Bold.woff2` | [D-DIN](https://www.datto.com/fonts/d-din/) by Datto Inc., unmodified | SIL Open Font License 1.1, text in `public/licenses/D-DIN.txt` |
+| `drive.mp4`, all `.webp` pictures and `share.jpg` | recorded in this simulator | same as the project |
+| `map-offenbach.svg`, `map-frankfurt.svg` | drawn by `tools/build_landing_maps.js` from `graph.json`, © OpenStreetMap contributors | ODbL 1.0 |
 
 ## README picture of the camera setup (`docs/images/head-tracking-setup.jpg`)
 

@@ -13,7 +13,7 @@ export const TRAPS = {
   freeGap: 90,
   weights: { noentry: 1, oneway: 1, turnban: 1, works: 1, anlieger: 1 },
 };
-export const CLOSURE_SIGN = { anlieger: 'nokfz', works: 'noveh' };
+const CLOSURE_SIGN = { anlieger: 'nokfz', works: 'noveh' };
 const TURN_SIGN = {
   'right,straight': 'mustSR',
   'left,straight': 'mustSL',
@@ -116,6 +116,32 @@ function undo(conns, e) {
   if (e) {
     e.closure = null;
     e.noAI = false;
+  }
+}
+
+const turnSign = (open) => TURN_SIGN[[...new Set(open.map((c) => c.turn))].sort().join(',')] || null;
+
+export function closeMappedTurns(M, bans) {
+  for (const e of M.edgeList)
+    if (e.noThrough != null)
+      for (const c of (e.noThrough === 0 ? e.na : e.nb).conns) if (c.out === e) closeConn(c, null);
+  const approaches = new Map();
+  for (const [n, from, to] of bans) {
+    const key = 'Q' + n + '|q' + from;
+    approaches.set(key, (approaches.get(key) || new Set()).add('q' + to));
+  }
+  M.turnBans = [];
+  for (const [key, shut] of approaches) {
+    const [node, inEdge] = key.split('|');
+    const conns = M.edges[inEdge] ? plainConns(M.nodes[node], M.edges[inEdge]) : [];
+    const open = conns.filter((c) => !shut.has(c.out.id));
+    if (!open.length) continue;
+    for (const c of conns) if (shut.has(c.out.id)) closeConn(c, null);
+    const sign = turnSign(open);
+    const banned = conns.filter((c) => shut.has(c.out.id) && !open.some((q) => q.turn === c.turn));
+    if (!sign) continue;
+    for (const c of banned) c.closure = { kind: 'turnban', node, inEdge, edge: c.out.id, side: c.turn, sign };
+    if (banned.length) M.turnBans.push({ id: 'ban' + M.turnBans.length, ...banned[0].closure });
   }
 }
 
@@ -222,7 +248,8 @@ function shuffled(R, list) {
 function buildClosures(M) {
   const R = mulberry32((M.seed * 4567 + 88) | 0);
   const used = usedByRoute(M);
-  const list = [];
+  const mapped = M.turnBans || [];
+  const list = [...mapped];
   const traps = {};
   const base = stateGraph(M);
   const need = routeStates(M).filter((k) => base.there.has(k) && base.back.has(k));
@@ -240,15 +267,12 @@ function buildClosures(M) {
       if (edge.closure) return null;
       conns = closeEdge(edge, cl);
     } else if (spec.kind === 'turnban') {
-      const c = plainConns(n, M.edges[spec.inEdge]).find((q) => q.out.id === spec.edge);
-      if (!c || c.closed) return null;
+      const all = plainConns(n, M.edges[spec.inEdge]);
+      const c = all.find((q) => q.out.id === spec.edge);
+      if (!c || c.closed || mapped.some((q) => q.node === n.id && q.inEdge === spec.inEdge)) return null;
       conns = [c];
       closeConn(c, cl);
-      const allowed = plainConns(n, M.edges[spec.inEdge])
-        .filter((q) => !q.closed)
-        .map((q) => q.turn)
-        .sort();
-      cl.sign = TURN_SIGN[[...new Set(allowed)].join(',')] || null;
+      cl.sign = turnSign(all.filter((q) => !q.closed));
       if (!cl.sign) {
         undo(conns, null);
         return null;

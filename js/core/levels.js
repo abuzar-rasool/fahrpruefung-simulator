@@ -22,17 +22,17 @@ function levelSegments(ways) {
     for (let k = 0; k + 3 < w.p.length; k += 2) {
       const a = { x: w.p[k], z: w.p[k + 1] };
       const b = { x: w.p[k + 2], z: w.p[k + 3] };
-      gridAddSegment(g, { a, b, level, family: familyOf(w.c) }, a, b, LEVEL.match);
+      gridAddSegment(g, { a, b, level, family: familyOf(w.c), on: w.on }, a, b, LEVEL.match);
     }
   }
   return g;
 }
 
-function levelHere(g, q, near, family) {
+function levelHere(g, q, near, family, edge) {
   let best = null;
   for (const i of gridNear(g, q.x, q.z, LEVEL.match, near)) {
-    const { a, b, level } = g.items[i];
-    if (g.items[i].family !== family) continue;
+    const { a, b, level, on } = g.items[i];
+    if (g.items[i].family !== family || (on && !on.includes(edge))) continue;
     const ex = b.x - a.x;
     const ez = b.z - a.z;
     const L = hyp(ex, ez) || 1;
@@ -51,7 +51,7 @@ export function levelProfiles(edges, ways) {
   for (const e of edges) {
     const runs = [];
     for (let s = 0; s <= e.poly.len; s += LEVEL.step) {
-      const level = levelHere(g, e.poly.at(s), near, edgeFamily(e));
+      const level = levelHere(g, e.poly.at(s), near, edgeFamily(e), +e.id.slice(1));
       const last = runs[runs.length - 1];
       if (last && last[2] === level) last[1] = s;
       else runs.push([s, s, level]);
@@ -84,4 +84,8 @@ export function heightAt(e, s) {
     if (Math.abs(k) > Math.abs(h)) h = k;
   }
   return h;
+}
+export function laneLevel(e, idx, s) {
+  if (!e || !e.levels) return 0;
+  return levelAt(e, idx === 0 ? e.trimA + s : e.len - e.trimB - s);
 }

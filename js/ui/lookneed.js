@@ -1,11 +1,13 @@
 import { MAP, sigState } from '../core/map.js';
+import { clamp } from '../core/util.js';
+import { onRing, signalSide } from '../core/roundabouts.js';
 import { AP } from '../sim/autopilot.js';
 import { EX, LOOK_WIN, connFor, mirrorOk, shJudge } from '../sim/examiner.js';
 import { P } from '../sim/player.js';
 import { TR } from '../sim/traffic.js';
 
 const MIRROR_FROM = 60;
-const SHOULDER_FROM = 30;
+const SHOULDER = { seconds: 3, nearest: 8, farthest: 30 };
 const STANDING = 0.3;
 
 const mirrorMissing = (side) => !mirrorOk(side, EX.t);
@@ -16,10 +18,8 @@ const need = (side, mirror, shoulder, around = false) => ({ side, mirror, should
 export function turnSide() {
   const n = P.apNode;
   const step = EX.plan[0];
-  if (!n || !P.e || !step || step.node !== n.id || n.type === 'roundabout' || n.type === 'pass') return 0;
-  const c = connFor(n, P.e, step.out);
-  if (!c || c.turn === 'straight') return 0;
-  return c.turn === 'left' ? -1 : 1;
+  if (!n || !P.e || !step?.said || step.node !== n.id) return 0;
+  return signalSide(connFor(n, P.e, step.out));
 }
 
 function beforeReversing() {
@@ -45,5 +45,9 @@ export function lookNeed() {
   if (EX.ab.zone != null) return P.ind ? need(P.ind, mirrorMissing(P.ind), shoulderMissing(P.ind)) : null;
   const side = turnSide();
   if (!side || P.apDist > MIRROR_FROM || atRedSignal(side)) return null;
-  return need(side, mirrorMissing(side), P.apDist < SHOULDER_FROM && shoulderMissing(side));
+  return need(
+    side,
+    !onRing(P.e) && mirrorMissing(side),
+    P.apDist < clamp(P.v * SHOULDER.seconds, SHOULDER.nearest, SHOULDER.farthest) && shoulderMissing(side),
+  );
 }

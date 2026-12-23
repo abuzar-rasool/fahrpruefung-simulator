@@ -379,16 +379,32 @@ test('small steering corrections keep the indicator on, also a 70 degree steer t
   assert.equal(P.ind, -1);
 });
 
-test('a 90 degree turn turns the indicator off when the wheel comes back near the centre', () => {
+test('after a real turn the indicator goes off when the wheel comes back near the centre', () => {
   indicating(1);
-  steerTo(90, 0.8);
+  steerTo(90, 2);
   assert.equal(P.ind, 1, 'the indicator stays on while the wheel is still turned');
   steerTo(5, 0.6);
   assert.equal(P.ind, 0);
   indicating(-1);
-  steerTo(-120, 0.8);
+  steerTo(-120, 1.6);
   steerTo(0, 0.6);
   assert.equal(P.ind, 0);
+});
+
+test('holding the gas key in reverse stays at walking pace, below the 8.5 km/h that the examiner calls too fast', () => {
+  const top = (ctl) => {
+    playerReset(0, 0, 0, 0);
+    Object.assign(P, { gear: 'R', hand: false });
+    let fastest = 0;
+    for (let i = 0; i < 12 / DT; i++) {
+      playerStep(DT, { trans: 'auto' }, ctl);
+      fastest = Math.max(fastest, -P.sv * 3.6);
+    }
+    return fastest;
+  };
+  const key = top({ gas: true });
+  assert.ok(key > 6 && key < 8, key.toFixed(1) + ' km/h with the key');
+  assert.ok(top({ gas: true, kick: true }) > 12, 'full throttle is still faster');
 });
 
 test('steering away from the indicated side does not turn the indicator off', () => {

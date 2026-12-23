@@ -5,7 +5,7 @@ import {
   EXAM,
   TASK_S,
   autobahnSeconds,
-  examBudget,
+  isCountryRoad,
   planSeconds,
   quietStraight,
   reach,
@@ -24,11 +24,12 @@ const LEG_NAMES = {
   turn: ['Umkehren', 'turning round'],
   gb: ['Gefahrbremsung', 'emergency stop'],
   fast: ['Landstraße', 'country road'],
+  autobahn: ['Autobahn', 'Autobahn'],
   last: ['Rückwärtsaufgabe am Schluss', 'the reversing task at the end'],
 };
 
 export function clockInit() {
-  EX.maxT = examBudget(MAP).max;
+  EX.maxT = EXAM.max;
   EX.clock = { driven: 0, fast: 0, apart: 0, dropped: [], late: false, again: false };
 }
 
@@ -88,6 +89,9 @@ function nearerFinish(plan, here, tooMuch) {
   return [...plan.slice(0, first), ...steps];
 }
 
+const autobahnAhead = () => EX.plan.some((st) => st.ab);
+const missingName = (kind) => (kind === 'fast' && autobahnAhead() ? 'autobahn' : kind);
+
 const secondsFrom = (outE, plan) => planSeconds(MAP, outE, outE.len, plan, roadClock());
 
 function fastRunFits(outE) {
@@ -95,18 +99,20 @@ function fastRunFits(outE) {
   return EX.t + secondsFrom(outE, EX.plan.slice(0, last)) * pace() < EX.maxT - HALT.before;
 }
 
+const leftTooShort = (outE, plan) => EX.t + secondsFrom(outE, plan) * pace() < EXAM.shortest;
+
 function shorten(outE, dir, tooMuch) {
   const here = (net) => net.state(outE.id, dir);
   const now = secondsFrom(outE, EX.plan);
-  const fastDone = EX.clock.fast >= EXAM.fast.enough;
+  const fastDone = EX.clock.fast >= EXAM.fast.enough && !autobahnAhead();
   for (const kind of fastDone ? ['fast', ...DROP_ORDER] : DROP_ORDER) {
     const plan = kind === 'nearer' ? nearerFinish(EX.plan, here, tooMuch) : dropLeg(EX.plan, kind, here);
-    if (!plan || now - secondsFrom(outE, plan) < WORTH_S) continue;
+    if (!plan || now - secondsFrom(outE, plan) < WORTH_S || leftTooShort(outE, plan)) continue;
     const spare = tooMuch - now + secondsFrom(outE, plan);
     const giveUpFast = kind === 'fast' && !fastDone;
     if (giveUpFast && fastRunFits(outE)) return;
+    if (LEG_NAMES[kind] && (kind !== 'fast' || !fastDone)) EX.clock.dropped.push(missingName(kind));
     EX.plan = (giveUpFast && nearerFinish(plan, here, spare)) || plan;
-    if (LEG_NAMES[kind] && (kind !== 'fast' || !fastDone)) EX.clock.dropped.push(kind);
     return;
   }
 }
@@ -162,7 +168,7 @@ export function clockExit(n, inE, outE) {
   const C = EX.clock;
   if (EX.mode !== 'exam' || inE === outE) return;
   C.driven += planSeconds(MAP, inE, 0, [{ node: n.id, out: outE.id }], 0);
-  if (inE.kind === 'land' && inE.limit >= EXAM.fast.limit) C.fast += roadSeconds(inE);
+  if (isCountryRoad(inE)) C.fast += roadSeconds(inE);
   const next = EX.plan[0];
   if (EX.task || EX.trap || !next || next.said || next.ab || !EX.plan.some((st) => st.goal)) return;
   const tooMuch = secondsFrom(outE, EX.plan) - (EX.maxT - SPARE_S - EX.t) / pace();
@@ -177,14 +183,17 @@ function safePlaceToStop(P) {
 export const halting = () => !!EX.task && EX.task.type === 'halt';
 
 function leaveOut(plan) {
-  const missing = plan.filter(({ goal, kind }) => goal && LEG_NAMES[kind]).map(({ kind }) => kind);
-  EX.clock.dropped.push(...missing.filter((kind) => kind !== 'fast' || EX.clock.fast < EXAM.fast.enough));
+  EX.clock.dropped.push(
+    ...plan.filter(({ goal, kind }) => goal && LEG_NAMES[kind]).map(({ kind }) => missingName(kind)),
+  );
 }
 export function noteMissing() {
   leaveOut(EX.plan);
+  if (EX.clock.dropped.includes('autobahn') && EX.clock.fast < EXAM.fast.enough) EX.clock.dropped.push('fast');
   const braked = EX.faults.some(({ code }) => code === 'gb' || code === 'gbok');
   const names = [...new Set(EX.clock.dropped)]
     .filter((kind) => kind !== 'gb' || !braked)
+    .filter((kind) => kind !== 'fast' || EX.clock.fast < EXAM.fast.enough)
     .map((kind) => LEG_NAMES[kind]);
   EX.clock.dropped = [];
   if (!names.length) return;
@@ -207,7 +216,7 @@ export function windDown(dt, onAutobahn) {
   if (EX.mode !== 'exam' || EX.phase !== 'drive') return;
   const P = EX.P;
   const T = EX.task;
-  if (T || !EX.started) EX.clock.apart += dt;
+  if (T || !EX.started || onAutobahn) EX.clock.apart += dt;
   if (halting()) {
     T.stillT = P.v < 0.05 ? T.stillT + dt : 0;
     const asked = EX.t - T.t;
@@ -217,8 +226,8 @@ export function windDown(dt, onAutobahn) {
   if (T || P.jx) return;
   const fast = onAutobahn || !P.e || P.e.kind === 'ramp' || P.e.limit > 50;
   if (EX.t >= EX.maxT) {
-    if (fast) EX.clock.late = true;
-    else if (!EX.clock.late || EX.t > EX.maxT + HALT.grace) endOfDrive();
+    if (EX.t > EX.maxT + HALT.grace || !(fast || EX.clock.late)) endOfDrive();
+    else if (fast) EX.clock.late = true;
   }
   const over = EX.t > EX.maxT - HALT.before && EX.t + secondsToFinalTask() > EX.maxT;
   if (EX.phase !== 'drive' || fast || !over || !safePlaceToStop(P)) return;

@@ -42,7 +42,7 @@ function upload(attribute, n) {
   attribute.needsUpdate = true;
 }
 
-export function selectInstances(source, frustum, eye, reach = 1) {
+function selectInstances(source, frustum, eye, reach = 1) {
   const { mesh, bounds, matrices, colors } = source;
   const range = source.range < FULL_RANGE ? source.range * reach : source.range;
   const matrix = mesh.instanceMatrix.array;
@@ -146,16 +146,13 @@ export function warmStandIns(scene) {
     if (!mesh.isMesh || Array.isArray(mesh.material) || mesh.isSkinnedMesh || mesh.morphTargetInfluences?.length)
       return;
     const size = mesh.isInstancedMesh ? mesh.instanceMatrix.count : 0;
-    const kind = `${mesh.material.uuid}|${size}|${!!mesh.instanceColor}|${Object.keys(mesh.geometry.attributes)}`;
-    if (!kinds.has(kind)) kinds.set(kind, mesh);
+    const kind = `${mesh.material.uuid}|${size}|${!!mesh.instanceColor}|${mesh.receiveShadow}|${Object.keys(mesh.geometry.attributes)}`;
+    if (!kinds.has(kind) || mesh.castShadow) kinds.set(kind, mesh);
   });
   const twins = [...kinds.values()].map(standIn);
   if (twins.length) scene.add(...twins);
   for (const twin of twins) twin.updateMatrixWorld(true);
-  return () => {
-    scene.remove(...twins);
-    for (const twin of twins) if (twin.isInstancedMesh) twin.dispose();
-  };
+  return () => scene.remove(...twins);
 }
 
 export function trafficVisibility() {

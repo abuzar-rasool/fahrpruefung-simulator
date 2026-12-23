@@ -5,13 +5,13 @@ import { wrapPi } from '../core/util.js';
 import { EX } from './examiner.js';
 import { P } from './player.js';
 
-export const KEY_ASSIST = {
+const KEY_ASSIST = {
   minSpeed: 3,
   margin: 0.45,
   lookTime: 1.2,
   pull: 0.05,
 };
-export const LANE_HELP = {
+const LANE_HELP = {
   minSpeed: 1.5,
   lookMinSpeed: 1.0,
   capture: 0.9,
@@ -24,7 +24,7 @@ export const LANE_HELP = {
   steerCool: 0.6,
 };
 
-export function helpLevel() {
+function helpLevel() {
   const v = String(SIM.opt.keyAssist);
   if (v === 'false' || v === 'off') return 0;
   return v === 'light' ? 1 : 2;

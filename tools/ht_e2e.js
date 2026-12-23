@@ -2,7 +2,7 @@ import { chromium } from 'playwright';
 const sc = process.argv[2] || 'full';
 const VID = process.argv[3];
 const OUT = process.env.OUT || '/tmp';
-const BASE = process.env.BASE || 'http://localhost:8765/';
+const BASE = process.env.BASE || 'http://localhost:8765/drive.html';
 const res = [];
 const check = (n, ok, info) => {
   res.push(!!ok);

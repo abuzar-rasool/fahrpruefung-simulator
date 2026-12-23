@@ -22,6 +22,7 @@ test('CI: game code, the page, assets, packages, helpers and CI itself run every
     'js/sim/examiner.js',
     'js/render/view.js',
     'index.html',
+    'drive.html',
     'privacy.html',
     'public/audio/x.m4a',
     'assets/sky.jpg',

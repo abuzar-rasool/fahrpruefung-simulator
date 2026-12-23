@@ -27,13 +27,14 @@ export const CITY_GRAPH = path.join(
 
 export const CITY_FACTS = path.join(path.dirname(CITY_GRAPH), 'facts.json');
 
+export const AUTOBAHN_SEEDS = [2, 4, 7];
+
 export function useCity(seed, route = 'city') {
   const graph = JSON.parse(fs.readFileSync(CITY_GRAPH, 'utf8'));
   setCityGraph(graph, readFacts(JSON.parse(fs.readFileSync(CITY_FACTS, 'utf8')), graph));
   MAP.town = 'offenbach';
   MAP.city = true;
   MAP.cityOnly = route === 'city';
-  MAP.fullExam = route === 'full';
   MAP.built = false;
   return town(seed);
 }

@@ -95,7 +95,7 @@ export function coachUpdate() {
   }
 }
 
-export function coachDriveStart(mode) {
+function coachDriveStart(mode) {
   COACH.wasFirst = mode !== 'demo' && !SIM.opt.firstDriveDone;
   COACH.on = coachWanted({
     mode,

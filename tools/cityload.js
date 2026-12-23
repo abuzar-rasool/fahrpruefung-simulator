@@ -156,7 +156,7 @@ async function run(chrome, server, page, query, cold) {
   await cdp.send('Profiler.setSamplingInterval', { interval: 500 });
   await cdp.send('Profiler.start');
   SENT.length = 0;
-  await page.goto(server.url + query);
+  await page.goto(server.url + 'drive.html' + query);
   await page.waitForFunction(() => document.documentElement.dataset.boot === 'ready', null, {
     timeout: 600000,
     polling: 50,

@@ -7,9 +7,11 @@ import { CITY_BY_ID } from '../data/cities.js';
 import { cornerFits, planKerbs } from './kerbs.js';
 import { COUNTRY_AUTOBAHN, CW, noCarriageway, useCarriageway } from './carriageway.js';
 import { realAutobahn } from './autobahn.js';
+import { closeMappedTurns } from './closures.js';
 import { levelAt, levelProfiles } from './levels.js';
-import { autobahnSeconds, planExam } from './exam-route.js';
+import { autobahnSeconds, planExam, roadSeconds } from './exam-route.js';
 import { OpenList } from './open-list.js';
+import { giveRingsTheWay } from './roundabouts.js';
 import { gridAdd, gridAddBox, gridAt, gridBox, gridNear, makeGrid, mapGrids } from './grid.js';
 
 export const TOWN_STYLES = {
@@ -54,8 +56,7 @@ export const CITY = {
     { name: 'Tempelsee', x: 1923, z: 2361 },
     { name: 'Rosenhöhe', x: -314, z: 3189 },
   ],
-  areaReach: 3600,
-  areaRoom: 600,
+  areaReach: 2750,
   examReach: 4500,
   graphs: {},
   facts: {},
@@ -85,8 +86,8 @@ export const MAP = {
   role: {},
   parks: [],
   route: [],
+  turnBans: [],
   info: {},
-  fullExam: false,
   drives: [],
 };
 export const START = { edge: null, s: 0 };
@@ -127,7 +128,7 @@ export function pinTown(search, opt) {
   MAP.styleChoice = opt.townStyle || 'auto';
 }
 
-export function seedFromSearch(search) {
+function seedFromSearch(search) {
   const s = +(((search || '').match(/[?&]seed=(\d+)/) || [])[1] || 0);
   return s > 0 ? s : 1 + Math.floor(Math.random() * 99998);
 }
@@ -143,6 +144,7 @@ function generateMap(seed, attempt) {
   M.parks = [];
   M.role = {};
   M.route = [];
+  M.turnBans = [];
   M.info = {};
   const R = mulberry32((seed * 7919 + (attempt || 0) * 104729 + 13) | 0);
   const rr = (a, b) => a + (b - a) * R();
@@ -657,6 +659,30 @@ function easeBends(pts, minR) {
   return out;
 }
 const splitFlows = (a, b) => a.in === b.out && !a.in.oneway && a.out.oneway && b.in.oneway && a.out !== b.in;
+const STOP_BACK = { most: 8, exit: 8, forExit: 4 };
+const NEEDLE = { reach: 1.5, metres: 45, reaches: [0.4, 0.55, 0.7, 0.85, 1, 1.2] };
+const CROSSES = { side: 0.5, ends: 0.3 };
+function pathsCross(a, b) {
+  let left = false;
+  let right = false;
+  for (let s = 0; s <= a.len; s += 0.25) {
+    const p = a.at(s);
+    const q = b.project(p.x, p.z);
+    if (q.s < CROSSES.ends || q.s > b.len - CROSSES.ends) continue;
+    left ||= q.d < -CROSSES.side;
+    right ||= q.d > CROSSES.side;
+  }
+  return left && right;
+}
+const apartFlows = (a, b) => (splitFlows(a, b) || splitFlows(b, a)) && !pathsCross(a.poly, b.poly);
+function withoutEndCrumbs(line, outerLane) {
+  const p = line.p.slice();
+  const laneRunsBack = (end, next, after) =>
+    outerLane * Math.tan(Math.abs(wrapPi(headingOf(next, after) - headingOf(end, next))) / 2) > gap(end, next);
+  while (p.length > 2 && laneRunsBack(p[0], p[1], p[2])) p.splice(1, 1);
+  while (p.length > 2 && laneRunsBack(p[p.length - 1], p[p.length - 2], p[p.length - 3])) p.splice(p.length - 2, 1);
+  return p.length === line.p.length ? line : new Poly(p);
+}
 function firstLight(M, inc, startP) {
   const lot = M.edgeList.find((e) => e.lot);
   const from = lot ? (M.nodes[lot.a].type === 'deadend' ? lot.b : lot.a) : null;
@@ -704,25 +730,16 @@ function cityPlan(M, inc, startP, seed, attempt) {
   const light = firstLight(M, inc, startP);
   if (!light) return null;
   const V = mulberry32((seed * 69621 + (attempt || 0) * 7883 + 311) | 0);
-  const n = M.nodes[light.node];
+  const near = CITY.areas.filter((a) => hyp(a.x - startP.x, a.z - startP.z) < CITY.areaReach);
   const turns = Object.keys(CITY.turns).filter((t) => light.out[t]);
   const total = turns.reduce((s, t) => s + CITY.turns[t], 0);
   let r = ((((seed * 0.6180339887 + 0.31) % 1) + 1) % 1) * total;
   const turn = turns.find((t) => (r -= CITY.turns[t]) < 0) || turns[turns.length - 1];
-  const sideOf = (x, z) => {
-    const L = hyp(x - n.x, z - n.z) || 1;
-    const d = { x: (x - n.x) / L, z: (z - n.z) / L };
-    return turns.slice().sort((a, b) => dotOf(light.out[b].d, d) - dotOf(light.out[a].d, d))[0];
-  };
-  const near = CITY.areas.filter((a) => hyp(a.x - startP.x, a.z - startP.z) < CITY.areaReach);
-  const side = near.filter((a) => sideOf(a.x, a.z) === turn);
-  const list = side.length ? side : near;
-  const { name, x, z } = list[Math.floor(V() * list.length)];
   return {
     light: light.node,
     out: Object.fromEntries(Object.entries(light.out).map(([t, o]) => [t, { id: o.id, i: o.i }])),
     turn,
-    area: { name, x, z },
+    area: { ...near[Math.floor(V() * near.length)] },
   };
 }
 function incidenceOf(M) {
@@ -770,6 +787,7 @@ function realLayout(T, seed, h) {
     if (f & 128) Object.assign(o, { dead: true, noAI: true, private: true });
     if (f & 256) o.slip = true;
     if (city && f & 512) o.pairLink = true;
+    if (city && f & 1024) o.ring = true;
     if (city && !limit) Object.assign(o, { limit: KIND[kind].limit, noLimit: true });
     if (city && zoneOf) {
       const z = zoneOf.get(i);
@@ -783,6 +801,7 @@ function realLayout(T, seed, h) {
     E(id, 'Q' + a, 'Q' + b, kind, o);
     if (T.walkBlocks?.[id]) M.edges[id].walkBlocks = T.walkBlocks[id];
   });
+  for (const [i, idx] of T.noThrough || []) for (const e of partsOf(i)) e.noThrough = idx;
   let into = null;
   if (!city) {
     const exit = 'Q' + T.exit;
@@ -846,7 +865,7 @@ function realLayout(T, seed, h) {
   if (plan) pickP = plan.area;
   if (city && T.msigns) realSigns(T.msigns, inc);
 
-  const twoWay = (e) => !e.oneway && !e.vb && !e.dead;
+  const twoWay = (e) => !e.oneway && e.noThrough == null && !e.vb && !e.dead;
   const through = (e) => inc(e.a).length > 1 && inc(e.b).length > 1;
   const mapped = mappedStreets(M.edgeList, T.streetPoints || []);
   const plainZ = () =>
@@ -900,8 +919,14 @@ function realLayout(T, seed, h) {
     : null;
   if (schoolE) Object.assign(schoolE, { school: true, limit: 30, zebra: Math.round(mid(schoolE) + 6) });
 
-  const plain = shuf(plainZ().filter((e) => !e.school && shapeLen(e) > 96));
-  const take = () => plain.pop();
+  const multiLane = new Set((T.lanes || []).flatMap(([i]) => partsOf(i)));
+  const plain = shuf(plainZ().filter((e) => !e.school && !multiLane.has(e) && shapeLen(e) > 96));
+  const cycleRoads = new Set((city && T.bikes ? T.bikes : []).flatMap((i) => partsOf(i)));
+  const take = () => {
+    let e = plain.pop();
+    while (e && cycleRoads.has(e)) e = plain.pop();
+    return e;
+  };
   {
     let e = take();
     if (e) e.narrow = { s0: mid(e) - 12, s1: mid(e) + 12, side: ch(0.5) ? 1 : -1 };
@@ -910,32 +935,38 @@ function realLayout(T, seed, h) {
     const towns = shuf(
       M.edgeList.filter(
         (e) =>
-          e.kind === 'town' && twoWay(e) && !e.res && !e.school && !mapped.has(e) && shapeLen(e) > 110 && inRegion(e),
+          e.kind === 'town' &&
+          twoWay(e) &&
+          !multiLane.has(e) &&
+          !e.res &&
+          !e.school &&
+          !mapped.has(e) &&
+          shapeLen(e) > 110 &&
+          inRegion(e),
       ),
     );
     const nSites = 1 + Math.floor(R() * 3);
     for (let i = 0; i < nSites; i++) {
-      e = i === 0 && towns.length ? towns[0] : take();
+      e = (i === 0 && towns.find((q) => !cycleRoads.has(q))) || take();
       if (!e) continue;
       e.narrow = { s0: mid(e) - 13, s1: mid(e) + 13, side: ch(0.5) ? 1 : -1, site: true };
       if (!city && e.kind === 'town') Object.assign(e, { limit: 30, temp: true });
     }
   }
   const mains = city ? [] : inventStops();
-  {
+  if (!city) {
     const sides = [];
     for (const n of Object.values(M.nodes)) {
-      const was = n.guess || n;
-      if (was.type !== 'prio' || !inc(n.id).some((o) => o.kind === 'main') || !inc(n.id).every(inRegion)) continue;
+      if (n.type !== 'prio' || !inc(n.id).some((o) => o.kind === 'main')) continue;
       for (const e of inc(n.id))
-        if (!was.prio.includes(e.id) && e.kind === 'zone' && !e.dead && !(e.oneway && e.a === n.id)) sides.push([n, e]);
+        if (!n.prio.includes(e.id) && e.kind === 'zone' && !e.dead && !(e.oneway && e.a === n.id)) sides.push([n, e]);
     }
     const picks = [];
     for (let i = 0; i < sides.length && picks.length < 2; i++) {
       const q = sides[Math.floor(R() * sides.length)];
       if (!picks.includes(q)) picks.push(q);
     }
-    for (const [n, e] of picks) if (!n.signed) n.stop = (n.stop || []).concat([e.id]);
+    for (const [n, e] of picks) n.stop = (n.stop || []).concat([e.id]);
   }
   for (const e of M.edgeList) if (e.sw) e.pk = e.kind === 'zone' ? rr(0.12, 0.7) : rr(0.1, 0.4);
   M.style = styleChoice() in TOWN_STYLES ? styleChoice() : T.style;
@@ -1096,6 +1127,12 @@ function markPriority(inc, city = false) {
     if (n.type) continue;
     const es = inc(n.id);
     if (es.length < 3) continue;
+    const ring = es.filter((e) => e.ring);
+    if (ring.length === 2) {
+      n.type = 'prio';
+      n.prio = ring.map((e) => e.id);
+      continue;
+    }
     if (city && es.every((e) => e.zone30 || e.vb || e.lot)) continue;
     const top = Math.max(...es.map(rank));
     const T = es.filter((e) => rank(e) === top);
@@ -1122,16 +1159,54 @@ function markPriority(inc, city = false) {
 const dotOf = (a, b) => a.x * b.x + a.z * b.z;
 const SIGN_RANK = (e) => (e.kind === 'main' || e.kind === 'land' ? 3 : e.kind === 'town' ? 2 : e.vb ? 0 : 1);
 const SIGN_ROLE = { yield: 'minor', stop: 'stop', prio: 'major', vorfahrt: 'major' };
+function priorityPair(n, es, minor, major, sure) {
+  const { edges } = MAP;
+  const rest = es.filter((e) => !minor.includes(e.id));
+  const free = (id) => rest.some((e) => e.id === id);
+  if (major.some((id) => minor.includes(id)) || major.length > 2 || rest.length < 2) return null;
+  const guessed = n.type === 'prio' && n.prio.every(free);
+  const facing = (from, list) => {
+    const d = armDir(n, from);
+    return list.filter((e) => e !== from).sort((p, q) => dotOf(armDir(n, p), d) - dotOf(armDir(n, q), d))[0];
+  };
+  let pair = null;
+  if (major.length === 2) pair = major;
+  else if (major.length === 1 && guessed && n.prio.includes(major[0])) pair = n.prio.slice();
+  else if (major.length === 1) {
+    const other = facing(edges[major[0]], rest);
+    pair = other ? [major[0], other.id] : null;
+  } else if (rest.length === 2) pair = rest.map((e) => e.id);
+  else if (guessed) pair = n.prio.slice();
+  else {
+    let bd = 2;
+    for (const p of rest)
+      for (const q of rest) {
+        if (p.id >= q.id) continue;
+        const d = dotOf(armDir(n, p), armDir(n, q));
+        if (d < bd) {
+          bd = d;
+          pair = [p.id, q.id];
+        }
+      }
+  }
+  if (!pair) return null;
+  const photo = minor.filter((id) => !sure.includes(id));
+  const top = Math.max(...pair.map((id) => SIGN_RANK(edges[id])));
+  const name = (id) => edges[id].street || '';
+  const strange = (id) => SIGN_RANK(edges[id]) > top || (name(id) && rest.some((e) => name(e.id) === name(id)));
+  return photo.some(strange) ? null : pair;
+}
 function realSigns(S, inc) {
   const M = MAP;
   const byNode = new Map();
   const stats = { signs: 0, nodes: 0, changed: 0, conflicts: 0, merges: 0 };
-  for (const [t, ei, at, side, dir, node, arm] of S.list) {
+  for (const [t, ei, at, side, dir, node, arm, sure] of S.list) {
     const e = M.edges['q' + ei];
     if (!e) continue;
     const code = S.types[t];
     const m = {
       code,
+      sure: !!sure,
       at: at / 1000,
       side,
       dir,
@@ -1145,72 +1220,45 @@ function realSigns(S, inc) {
     const n = m.node && M.nodes[m.node];
     const a = m.arm && M.edges[m.arm];
     if (!role || !n || !a) continue;
-    if (!byNode.has(n)) byNode.set(n, { minor: new Set(), stop: new Set(), major: new Set(), signs: [] });
+    if (!byNode.has(n))
+      byNode.set(n, { minor: new Set(), stop: new Set(), major: new Set(), sure: new Set(), signs: [] });
     const g = byNode.get(n);
     g[role].add(a.id);
     if (role === 'stop') g.minor.add(a.id);
+    if (sure) g.sure.add(a.id);
     g.signs.push([m, a]);
   }
   for (const [n, g] of byNode) {
     const es = inc(n.id);
     if ((n.type && n.type !== 'prio') || es.length < 3) continue;
-    if (es.some((e) => e.kind === 'motorway' || e.kind === 'ramp') || es.every((e) => e.oneway)) {
+    const merge = es.every((e) => e.oneway) || es.some((e) => e.kind === 'ramp');
+    if (es.some((e) => e.kind === 'motorway') || (merge && !g.sure.size)) {
       stats.merges++;
       continue;
     }
-    const ids = es.map((e) => e.id);
-    const minor = [...g.minor].filter((id) => ids.includes(id));
-    const major = [...g.major].filter((id) => ids.includes(id));
-    const rest = es.filter((e) => !minor.includes(e.id));
-    let pair = null;
-    if (major.some((id) => minor.includes(id)) || major.length > 2 || rest.length < 2) pair = null;
-    else if (major.length === 2) pair = major;
-    else if (
-      major.length === 1 &&
-      n.type === 'prio' &&
-      n.prio.includes(major[0]) &&
-      n.prio.every((id) => rest.some((e) => e.id === id))
-    )
-      pair = n.prio.slice();
-    else if (major.length === 1) {
-      const d = armDir(n, M.edges[major[0]]);
-      const other = rest
-        .filter((e) => e.id !== major[0])
-        .sort((p, q) => dotOf(armDir(n, p), d) - dotOf(armDir(n, q), d))[0];
-      pair = other ? [major[0], other.id] : null;
-    } else if (rest.length === 2) pair = rest.map((e) => e.id);
-    else if (n.type === 'prio' && n.prio.every((id) => rest.some((e) => e.id === id))) pair = n.prio.slice();
-    else {
-      let bd = 2;
-      for (const p of rest)
-        for (const q of rest) {
-          if (p.id >= q.id) continue;
-          const d = dotOf(armDir(n, p), armDir(n, q));
-          if (d < bd) {
-            bd = d;
-            pair = [p.id, q.id];
-          }
-        }
-    }
-    const top = pair ? Math.max(...pair.map((id) => SIGN_RANK(M.edges[id]))) : 0;
-    if (pair && minor.some((id) => SIGN_RANK(M.edges[id]) > top)) pair = null;
-    const name = (id) => M.edges[id].street || '';
-    if (pair && minor.some((id) => name(id) && rest.some((e) => name(e.id) === name(id)))) pair = null;
-    if (!pair) {
+    const known = (set) => [...set].filter((id) => es.some((e) => e.id === id));
+    const sure = known(g.sure);
+    let pair = priorityPair(n, es, known(g.minor), known(g.major), sure);
+    const onlySure = !pair && sure.length > 0;
+    if (onlySure) pair = priorityPair(n, es, sure, [], sure);
+    const ring = es.filter((e) => e.ring);
+    if (!pair || (ring.length === 2 && !ring.every((e) => pair.includes(e.id)))) {
       stats.conflicts++;
       continue;
     }
     const guess = { type: n.type || 'rvl', prio: (n.prio || []).slice().sort(), stop: [] };
     n.type = 'prio';
     n.prio = pair;
-    if (dotOf(armDir(n, M.edges[pair[0]]), armDir(n, M.edges[pair[1]])) > -0.7) n.bend = true;
+    const [p, q] = pair.map((id) => M.edges[id]);
+    if (dotOf(armDir(n, p), armDir(n, q)) > -0.7 && !(p.ring && q.ring)) n.bend = true;
     else delete n.bend;
-    n.stop = [...g.stop].filter((id) => ids.includes(id));
+    n.stop = known(g.stop).filter((id) => !onlySure || g.sure.has(id));
     n.signed = true;
     n.guess = guess;
     stats.nodes++;
     if (guess.type !== 'prio' || guess.prio.join() !== pair.slice().sort().join() || n.stop.length) stats.changed++;
     for (const [m, a] of g.signs) {
+      if (onlySure && !m.sure) continue;
       m.ok = true;
       a.realAt = (a.realAt || []).concat(n.id);
     }
@@ -1315,6 +1363,7 @@ function mapConnected() {
   const inc = {};
   const city = !!M.info.city;
   const ok = (e) => e.kind !== 'ramp' && !e.lot && !(city && (e.dead || e.kind === 'motorway'));
+  const goes = (e, idx) => (idx === 0 || !e.oneway) && e.noThrough !== idx;
   for (const e of M.edgeList) {
     (inc[e.a] = inc[e.a] || []).push(e);
     (inc[e.b] = inc[e.b] || []).push(e);
@@ -1330,15 +1379,15 @@ function mapConnected() {
       const es = inc[n.id] || [];
       if (es.length !== 1 || n.type === 'deadend' || !ok(es[0])) continue;
       const e = es[0];
-      if (e.a === n.id) outs.push(e.id + '>');
-      else if (!e.oneway) outs.push(e.id + '<');
+      const idx = e.a === n.id ? 0 : 1;
+      if (goes(e, idx)) outs.push(e.id + '><'[idx]);
     }
     return outs;
   };
   for (const e of M.edgeList)
     if (ok(e)) {
-      st.push(e.id + '>');
-      if (!e.oneway) st.push(e.id + '<');
+      if (goes(e, 0)) st.push(e.id + '>');
+      if (goes(e, 1)) st.push(e.id + '<');
     }
   for (const s of st) {
     const e = M.edges[s.slice(0, -1)];
@@ -1352,8 +1401,8 @@ function mapConnected() {
     } else
       for (const o of inc[n])
         if (o !== e && ok(o)) {
-          if (o.a === n) out.push(o.id + '>');
-          else if (!o.oneway) out.push(o.id + '<');
+          const idx = o.a === n ? 0 : 1;
+          if (goes(o, idx)) out.push(o.id + '><'[idx]);
         }
     for (const t of out) (rev[t] = rev[t] || []).push(s);
   }
@@ -1499,7 +1548,7 @@ export function buildMap() {
     (styleChoice() || 'auto') +
     '|' +
     (town ? town.id : '') +
-    (M.city ? (M.cityOnly ? '|city' : '|cityab') + (M.fullExam ? '|full' : '') : '');
+    (M.city ? (M.cityOnly ? '|city' : '|cityab') : '');
   if (M.built && M.builtKey === styleKey) return M;
   for (let at = 0; at < 30; at++) {
     if (generateMap(M.seed, at) && buildGraph() && roadsAbove(M) && planRoute(M.seed + at * 1000003)) {
@@ -1519,6 +1568,7 @@ export function buildPieceMap(seed) {
   M.seed = seed;
   M.built = false;
   if (!(generateMap(seed, 0) && buildGraph() && roadsAbove(M))) return null;
+  if (!town.piece && !M.role.plan) openExam(M, seed);
   planKerbs(M, cornerSites(M), START);
   M.builtSeed = M.seed;
   M.builtKey = M.seed + '|' + (styleChoice() || 'auto') + '|' + town.id + (M.cityOnly ? '|city' : '|cityab');
@@ -1651,7 +1701,7 @@ function buildGraph() {
     if (e.zebraNear) e.zebra = Math.round(e.zebraNear === 'a' ? e.trimA + 11 : e.len - e.trimB - 11);
   for (const e of M.edgeList) {
     if (e.len - e.trimA - e.trimB < (e.short ? 0 : 6)) return false;
-    const core = e.poly.slice(e.trimA, e.len - e.trimB);
+    const core = withoutEndCrumbs(e.poly.slice(e.trimA, e.len - e.trimB), e.hw - (e.bike || e.lw) / 2);
     e.core = core;
     if (e.nl) {
       const wide = Math.max(...e.nl);
@@ -1722,10 +1772,12 @@ function buildGraph() {
     n.bconnMap = {};
     n.cr = {};
     if (n.type === 'portal' || n.type === 'rampend' || n.type === 'deadend') continue;
+    const goesOn = (ai, ao) => ao !== ai && ao.canOut && (!n.real || dot(ai.d, ao.d) < 0.75 || slipBend(n, ai, ao));
+    for (const ai of n.arms) if (ai.canIn && n.leftIn) dropNeedlessArrows(n, ai, goesOn);
     for (const ai of n.arms)
       if (ai.canIn)
         for (const ao of n.arms)
-          if (ao !== ai && ao.canOut && (!n.real || dot(ai.d, ao.d) < 0.75 || slipBend(n, ai, ao))) {
+          if (goesOn(ai, ao)) {
             const c = makeConn(n, ai, ao, false);
             n.conns.push(c);
             (n.connMap[ai.e.id] = n.connMap[ai.e.id] || []).push(c);
@@ -1755,7 +1807,7 @@ function buildGraph() {
       for (const b of n.conns) {
         if (a === b) continue;
         if (a.in === b.in && a.bike === b.bike) continue;
-        if (n.real && (splitFlows(a, b) || splitFlows(b, a))) continue;
+        if (n.real && apartFlows(a, b)) continue;
         const lim = a.bike || b.bike ? 1.7 : sharpTurn(a) || sharpTurn(b) ? 3.2 : 2.3;
         let s0 = -1;
         let s1 = -1;
@@ -1783,9 +1835,21 @@ function buildGraph() {
     ])
       if (a > lo && b < hi) e.isl.push([a, b]);
   }
-  if (M.info.city) coordinateLights(M);
+  closeMappedTurns(M, realTown()?.bans || []);
+  if (M.info.city) {
+    giveRingsTheWay(M);
+    coordinateLights(M);
+  }
   return true;
 
+  function dropNeedlessArrows(n, ai, goesOn) {
+    const ways = n.arms.filter((ao) => goesOn(ai, ao));
+    const letters = ai.e.turns?.[ai.inIdx];
+    if (!letters?.some((letter) => letter.includes('L'))) return;
+    if (ways.length !== 1 || dot(ai.d, ways[0].d) > -0.8 || !n.leftIn.includes(ai.e.id)) return;
+    n.leftIn = n.leftIn.filter((id) => id !== ai.e.id);
+    ai.e.turns[ai.inIdx] = null;
+  }
   function makeConn(n, ai, ao, bike, far = null) {
     const li = bike ? ai.e.blane[ai.inIdx] : ai.e.lane[ai.inIdx];
     const lo = bike ? ao.e.blane[ao.outIdx] : ao.e.lane[ao.outIdx];
@@ -1823,10 +1887,13 @@ function buildGraph() {
       vmax = n.rb ? 4.6 : 6;
     } else {
       const X = lineX(p0, fa, p1, fo);
-      if (Math.abs(cr) > 0.15 && X && X.t > 0.2 && X.u < -0.2) pts = bezQ(p0, X, p1, 14);
+      const apart = hyp(p1.x - p0.x, p1.z - p0.z);
+      const needle = !!X && Math.max(X.t, -X.u) > NEEDLE.reach * apart && X.t - X.u > NEEDLE.metres;
+      if (Math.abs(cr) > 0.15 && X && X.t > 0.2 && X.u < -0.2 && !needle) pts = bezQ(p0, X, p1, 14);
       else {
-        const k = hyp(p1.x - p0.x, p1.z - p0.z) * 0.4;
-        pts = bezC(p0, { x: p0.x + fa.x * k, z: p0.z + fa.z * k }, { x: p1.x - fo.x * k, z: p1.z - fo.z * k }, p1, 12);
+        const curve = (a, b) =>
+          bezC(p0, { x: p0.x + fa.x * a, z: p0.z + fa.z * a }, { x: p1.x - fo.x * b, z: p1.z - fo.z * b }, p1, 12);
+        pts = needle && dt < 0 ? roundest(curve, apart) : curve(apart * 0.4, apart * 0.4);
       }
       const th = Math.acos(clamp(dt, -1, 1));
       if (th > 0.2) {
@@ -1863,20 +1930,42 @@ function buildGraph() {
   }
   function stopBack(n, c) {
     const q = c.poly.at(0);
-    const pts = [];
+    const paths = [];
+    const exits = [];
+    const take = (line, upTo, into) => {
+      for (let s = 0; s <= Math.min(upTo, line.len); s += 1) into.push(line.at(s));
+    };
     for (const o of n.conns)
-      if (o.in !== c.in && !o.bike) for (let s = 0; s <= o.poly.len; s += 1) pts.push(o.poly.at(s));
-    const clear = (d) => {
+      if (o.in !== c.in && !o.bike) {
+        take(o.poly, Infinity, paths);
+        take(o.out.lane[o.outIdx], STOP_BACK.exit, exits);
+      }
+    const clear = (d, pts) => {
       let best = Infinity;
       for (const k of [0.5, 2.2, 3.9]) {
         const x = q.x - q.dx * (1.8 + d + k);
         const z = q.z - q.dz * (1.8 + d + k);
         for (const p of pts) best = Math.min(best, hyp(p.x - x, p.z - z));
       }
-      return best;
+      return best >= 2.1;
     };
-    for (let d = 0; d < 8; d += 0.5) if (clear(d) >= 2.1) return d;
-    return 8;
+    for (let d = 0; d <= STOP_BACK.forExit; d += 0.5) if (clear(d, paths) && clear(d, exits)) return d;
+    for (let d = 0; d < STOP_BACK.most; d += 0.5) if (clear(d, paths)) return d;
+    return STOP_BACK.most;
+  }
+  function roundest(curve, apart) {
+    let best = null;
+    let widest = 0;
+    for (const a of NEEDLE.reaches)
+      for (const b of NEEDLE.reaches) {
+        const pts = curve(a * apart, b * apart);
+        const radius = tightest(pts);
+        if (radius > widest * 1.05) {
+          widest = radius;
+          best = pts;
+        }
+      }
+    return best;
   }
   function tightest(pts) {
     let r = Infinity;
@@ -1928,7 +2017,7 @@ function buildGraph() {
     const L = ln.len;
     const slots = e.carSlots?.[idx];
     const d = e.lw * (slots ? slots[k] - slots[0] : k);
-    const end = Math.max(L * 0.5, L - 25);
+    const end = L < 12 ? L : Math.max(L * 0.5, L - 25);
     const start = Math.max(0, Math.min(end - 20, L - 60));
     const pts = [];
     for (let q = 0; ; q += 2) {
@@ -2033,7 +2122,6 @@ export function pickBasicTasks(R, sites) {
 
 function examRoads(M, startAt, withAutobahn) {
   const chain = new Set(withAutobahn ? CW.chain : []);
-  const area = M.role.plan.area;
   const autobahnEnds = withAutobahn ? [M.nodes[M.role.abExit], M.nodes[M.role.abEntry]] : [];
   return Uint8Array.from(M.edgeList, (e) => {
     if (e.private || e.cut || chain.has(e.id) || e.kind === 'motorway' || (e.kind === 'ramp' && !withAutobahn))
@@ -2041,7 +2129,6 @@ function examRoads(M, startAt, withAutobahn) {
     const p = e.poly.at(e.len / 2);
     const from = (q) => hyp(p.x - q.x, p.z - q.z);
     if (from(startAt) < CITY.examReach) return 1;
-    if (from(area) < CITY.picks + CITY.areaRoom) return 1;
     return autobahnEnds.some((n) => from(n) < CITY.region) ? 1 : 0;
   });
 }
@@ -2053,7 +2140,7 @@ function moveParkingBay(M, { edge, side }) {
 function cityExam(M, seed) {
   const began = performance.now();
   const plan = M.role.plan;
-  if (!plan) return false;
+  if (!plan) return openExam(M, seed);
   const withAutobahn = !M.cityOnly && !!M.role.abEntry;
   const first = plan.out[plan.turn];
   const trip = planExam(M, seed, {
@@ -2069,7 +2156,7 @@ function cityExam(M, seed) {
           start: state(M.role.abEntryRamp, 0),
           end: state(M.role.exitRamp, 0),
           steps: [{ node: M.role.abEntry, out: M.role.exitRamp, ab: true }],
-          secs: autobahnSeconds(CW),
+          secs: autobahnSeconds(CW) + roadSeconds(M.edges[M.role.exitRamp]),
           metres: CW.decel[1] - CW.exits[Object.keys(CW.exits)[0]],
         })
       : null,
@@ -2091,13 +2178,39 @@ function cityExam(M, seed) {
         ...new Set(trip.tags),
         ...(nodeTypes.has('light') ? ['lights'] : []),
         ...(nodeTypes.has('roundabout') ? ['roundabout'] : []),
-        trip.fast.ab ? 'autobahn' : 'landstrasse',
+        'landstrasse',
+        ...(trip.fast.ab ? ['autobahn'] : []),
         ...(trip.turn ? ['turn'] : []),
         'gb',
         trip.park ? 'park' : 'rev',
       ],
     },
   });
+  return true;
+}
+function openExam(M, seed) {
+  M.info.openExam = true;
+  const parking = M.edges[M.role.park];
+  const trip = planExam(M, seed, {
+    usable: new Uint8Array(M.edgeList.length).fill(1),
+    start: START.edge,
+    sites: cornerSites(M),
+    open: { parking: parking?.bay?.gap ? [[M.edgeList.indexOf(parking) * 2 + (parking.bay.side > 0 ? 0 : 1)]] : [] },
+  });
+  if (!trip) return true;
+  if (trip.gb != null) M.role.gb = M.edgeList[trip.gb].id;
+  M.role.sites = [trip.turn, trip.rev].filter(Boolean);
+  M.route = trip.steps;
+  M.info.routeDrafts = trip.drafts;
+  M.info.route = {
+    min: +(trip.secs / 60).toFixed(1),
+    km: +(trip.metres / 1000).toFixed(1),
+    tags: [
+      ...new Set(trip.tags),
+      ...(trip.fast ? ['landstrasse'] : []),
+      ...trip.steps.filter((st) => st.task).map((st) => (st.task === 'last' ? 'park' : st.task)),
+    ],
+  };
   return true;
 }
 const planRoute = (seed) => (MAP.info.city ? cityExam(MAP, seed) : genRoute(seed));

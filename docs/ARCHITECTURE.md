@@ -2,7 +2,10 @@
 
 Fahrprüfung Simulator is a static web page: plain ES modules with three.js from npm, built by Vite (`npm run build`)
 and served by the Vite dev server while developing (`npm start`); no framework. The code has no comments (see [CONVENTIONS.md](CONVENTIONS.md#no-comments-in-code)):
-this document, the tests and the commit history explain it. `index.html` loads `js/app/entry.js`; every other file is reached through imports.
+this document, the tests and the commit history explain it. `drive.html` is the game and loads `js/app/entry.js`; every other file is reached through imports. `index.html` is the start page: `js/site/` and
+`css/landing.css`, without the game. Old game addresses with a town or a route are sent on to `drive.html` by `public/landing/start.js`.
+The start page counts nothing on a computer; on a phone `countPhoneVisit` (`js/app/usage.js`) counts the visit without cookies
+or storage, the same way as the phone notice of the game does.
 
 ## Layers
 
@@ -14,12 +17,12 @@ contributors are in [CONTRIBUTING.md](../CONTRIBUTING.md) and [CONVENTIONS.md](C
 | Layer | Folder | Job | Must not touch |
 |---|---|---|---|
 | core | `js/core/` | Shared state (`SIM`, `DT`), math helpers, the event bus, the town generator and the traffic rules (right of way, signals), the learning progress and next-step recommendation (`learning.js`) | DOM, three.js |
-| sim | `js/sim/` | The simulation: the player's car (`P`), AI traffic (`TR`), the examiner (`EX`), the demonstration driver (`AP`), right-of-way situations (`situations.js`), the queue beyond a junction (`jam.js`), the delivery van in the second row and the person running to the bus (`street-events.js`), the basic tasks at a junction (`basictasks.js`), one drive step (`drive.js`), the practice spots of a town (`spots.js`) | DOM, three.js, input devices |
+| sim | `js/sim/` | The simulation: the player's car (`P`), AI traffic (`TR`), the examiner (`EX`), the demonstration driver (`AP`), right-of-way situations (`situations.js`), the typical situation at a trained junction (`junction-scene.js`), the queue beyond a junction (`jam.js`), the delivery van in the second row and the person running to the bus (`street-events.js`), the basic tasks at a junction (`basictasks.js`), one drive step (`drive.js`), the practice spots of a town (`spots.js`), the free choice of a start (`roam.js`), the real places of a practice topic (`topic-places.js`) and the judging of one place (`topic-run.js`) | DOM, three.js, input devices |
 | input | `js/input/` | Keyboard and gamepad (`controls.js`), head tracking (`headtrack.js`), where the driver looks (`look.js`) | rendering, screens |
 | render | `js/render/` | three.js: the town (`world.js`), the scenery (`scenery.js`), the streamed city (`stream.js`), light and weather (`env.js`), the cockpit, the camera (`view.js`) and its glance into a turn (`turn-gaze.js`) | the app layer |
 | audio | `js/audio/` | Engine and effects, the examiner's voice | the app layer |
-| ui | `js/ui/` | Screens: loading gate, menu, pause, settings and help (`screens.js`), first-visit setup and camera gate (`onboard.js`), heads-up display, report, route settings, the place menu (`places.js`), the free-practice spot picker (`free-picker.js`), guided lessons (`lesson-run.js`) | the app layer |
-| app | `js/app/` | Start-up (`boot`), the game loop (`frame`, `step`), starting a drive, keyboard shortcuts | — |
+| ui | `js/ui/` | Screens: loading gate, menu, pause, settings and help (`screens.js`), first-visit setup and camera gate (`onboard.js`), heads-up display, report, route settings, the place menu (`places.js`), the free-practice spot picker (`free-picker.js`) with its map (`spot-map.js`), guided lessons (`lesson-run.js`) | the app layer |
+| app | `js/app/` | Start-up (`boot`), the game loop (`frame`, `step`), starting a drive, keyboard shortcuts, what stops a drive from outside: a hidden tab or a tablet turned upright (`interrupts.js`), a lost graphics device and the way back after the reload (`lost-picture.js`) | — |
 | data | `js/data/` | Generated data: 3D models, textures, the voice table, the real towns (made by the scripts in `tools/`); two hand-written registries: the streamed cities and test centres (`cities.js`) and the guided lessons (`lessons.js`); every layer may import it | everything (no imports) |
 | dev | `js/dev/` | Developer tools: the live drive log (`?live`) and test access (`?debug`, automated tests) | — (never imported by the game) |
 
@@ -42,7 +45,7 @@ app/entry.js                                   small first chunk, runs at once
 
 Each update goes through `loadProgress` (`app/progress.js`) as `{ stage, label: { de, en }, done, total, fraction }`:
 `fraction` runs from 0 to 1 over all stages and never goes back; the shares are `LOAD_WEIGHTS`. It is sent on the bus
-(`loadProgress`) and as the DOM event `glowlane:load`, because the loading screen in `index.html` (`public/boot.js`)
+(`loadProgress`) and as the DOM event `glowlane:load`, because the loading screen in `drive.html` (`public/boot.js`)
 starts before any game code. At the end `loadDone` sets `<html data-boot="ready">`, emits `loaded` with the measured
 times (`{ ms, sincePageStart, stages, failed }`, also as `performance.measure` entries named `preload:<stage>`) and
 dispatches `glowlane:ready`. The phone gate does the same with `{ phoneGate: true }`. Every wait has a time limit and a
@@ -135,6 +138,12 @@ Lower layers never import higher ones. When they need to reach up, they use one 
 - **A free-practice spot:** `discoverSpots` finds each spot once per town; `js/ui/free-picker.js` lists them with a
   map, and `jumpToSpot` (`js/sim/drive.js`) puts the car there. Texts that name a key use an action placeholder such
   as `({shL})`, which `withKeys` in `js/ui/lesson-run.js` turns into the player's key.
+- **A practice topic:** a record in `TOPICS` (`js/data/topics.js`) holds the texts and one goal per kind of place. A finder
+  in `js/sim/topic-places.js` returns every place of the loaded map for it: the start, the plan the examiner announces,
+  the edges on the way, the finish and what to stage there (`stagePlace` in `js/sim/topic-run.js`). `chooseRound`
+  (`js/core/topic-round.js`) takes up to five of them with a seed and never the last set again. The round itself is the
+  one from "drive your mistakes again" (`js/ui/again.js`), with `judgePlace` for the result. A topic appears only in a town
+  with at least three different places. `test/integration/topic-drives-*.test.js` drives each kind of place.
 - **A new examiner rule:** add the check to the right function in `js/sim/examiner.js` (`roadChecks`,
   `speedCheck`, `specialChecks`, `onExit` …) and call `exFault(code, severity, category, german, english,
   cooldownSeconds)`. Add a unit test in `test/unit/examiner.test.js`, and run `npm run test:bot` so a careful
@@ -233,6 +242,18 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   the simulation, so a new pack also changes the stored drives. `useFacts` in `js/ui/hotspots.js` takes them after
   the city is ready, for the real junctions in the practice list (`js/data/hotspots.js`, placed by `junctionSpots` in
   `js/sim/spots.js`), the one hint per junction in practice and the source notes in the help.
+  The table `scenes` belongs to the junctions in `js/data/hotspots.js`: the accidents that match the hint of the
+  junction, who took part, the shortest time of day that holds two thirds of them (`-1` for fewer than four
+  accidents), and how many happened on workdays, in winter, at dusk, in the dark and on a wet road. It is optional and
+  arrives as `hazard.scene`; `typicalTime` in `js/core/conditions.js` picks daylight or a low sun from it.
+- **Mapped driving rules of a city:** `readCity` (`tools/build_city.js`) also reads the OpenStreetMap turn restrictions
+  (loaded once by `loadRestrictions` into the local cache), stop and give-way signs, `maxspeed:type` and roundabouts.
+  `turnBans` (`tools/city_turns.js`) tests every turn of a merged junction on the original streets; `applyTurnBans`
+  leaves an approach open when closing it would cut off a street or the way back to the Autobahn. `graph.json` keeps
+  the closed turns in `bans` (`[node, from edge, to edge]`), two-way streets with one direction that leads out of the
+  map in `noThrough` (`[edge, lane index]`), ring streets as edge flag 1024 and the edges of each bridge and tunnel in
+  `ways[].on`. `closeMappedTurns` (`js/core/closures.js`) closes the turns in the game and gives them sign 209 or 214
+  when one fits; a mapped stop or give-way sign (last value 1 in `msigns.list`) outranks every guess and photo sign.
 - **Real zebras and bus stops of a city:** `streetPoints` in `graph.json` lists the mapped points (`['crossing' | 'bus', x, z]`).
   `streetPoints` in `tools/city_crossings.js` picks them for every city: `tools/build_city.js` writes them for Offenbach
   and `tools/build_districts.js` for the districts. `placeMappedStops` (`js/core/activities.js`) removes every invented
@@ -286,7 +307,24 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   closer than their stopping distance, `JAM.lateAt` marks the junction and the examiner gives no queue fault there.
   Every car obeys the room rule in `mustWait` (`exitFull` in `js/sim/traffic.js`): it waits before the junction
   until the road beyond has room for it. The examiner judges it in `jamCheck`.
+- **The situation at a trained junction:** `ways` in `js/data/hotspots.js` says for each junction which way the learner
+  goes (`go`, `to`), where the other one comes from (`other`: `left`, `right`, `oncoming`, `beside`, `ahead`,
+  `crossing`) and how many more follow. `junctionSpots` picks a way by the number of earlier visits (`VISITS`, `null` is
+  a calm visit) and gives the drive its `plan` and `scene`. `openScene` in `js/sim/junction-scene.js` then places the
+  other road users out of sight, `sceneTraffic` works out again in every step when the learner arrives and sets their
+  pace, and holds the light until the learner is near. They follow the normal traffic rules and brake at the last moment
+  if the learner cuts them off. `sceneJudge` sets `SCENE.now.result` (`met`, `calm`, `missed` with the examiner's fault,
+  or `apart`) behind the junction. `js/ui/junction-practice.js` turns it into the line in the result and runs the
+  practice like a lesson (`SIM.lesson.junction`). `test/helpers/junctions.js` drives every junction with a careful, a
+  slow, a fast and an ignoring driver.
 - **A new junction or road feature:** the generator is `js/core/map.js`; the drawing is in `js/render/world.js`.
+- **Roundabouts of the real cities:** `js/core/roundabouts.js` finds the ring streets (`ringsOf`): edges with
+  `ring: true` in the graph, or, when a graph has none, small round one-way loops. `giveRingsTheWay` gives the ring
+  the right of way at every entry; `signalSide` is the one rule for the indicator in the examiner, the look prompts,
+  the demonstration, traffic and the test bot. Box towns keep their own `roundabout` junction type.
+- **Mock tests and free driving without a stored plan:** `openExam` in `js/core/map.js` plans a district test with the
+  tasks the place allows. `js/core/open-roads.js` (`openRoads`) is the largest set of streets that all lead back; the
+  examiner plans free directions about 400 m ahead only inside it (`planAhead`).
 - **Closed roads and sign traps:** `js/core/closures.js` (`closuresOf(MAP)`) picks, from its own seeded source, the
   streets closed by sign 260 "Anlieger frei" or road works, the banned turns, and the junctions of the exam route
   where the examiner assesses sign awareness (`traps`, keyed `node|inEdge`); the town and route stay unchanged, and
@@ -356,7 +394,7 @@ existing seed fallback (`seedFromSearch`), the time-of-day and weather roll (`co
 
 ## Loading screen, first visit and menus
 
-`index.html` shows `#boot` before any module runs. `public/boot.js` is a small classic script (no module, so it runs
+`drive.html` shows `#boot` before any module runs. `public/boot.js` is a small classic script (no module, so it runs
 first): it picks the language (saved, or from the browser), names the place, loads its picture and draws the progress
 bar from the window event `glowlane:load`. After 12 seconds it adds a note, and on `glowlane:fail` (sent by `loadFail`
 in `app/progress.js`) it shows the error and a "Reload" button. The picture is `public/brand/place-<id>.webp`, made by
@@ -539,13 +577,19 @@ For a reproducibility check, run `node tools/build_city.js --out=/tmp/offenbach-
 
 ### Exam route and time budget
 
-`EXAM` in `js/core/exam-route.js` is the one time budget of the exam in the whole city: `short` is the mock exam of at most 20 minutes, `full` a full-length exam that only `MAP.fullExam` switches on. The planner and the examiner both read it with `examBudget`, and both estimate time with `planSeconds`: driving time per street, a waiting time for each kind of junction and turn, and a usual time per task. The waiting times were measured on demonstration drives. A new kind of junction or task needs its time there.
+`EXAM` in `js/core/exam-route.js` is the one time budget of the mock exam: at most 30 minutes (`EXAM.max`). `EXAM.country` and `EXAM.autobahn` hold the planned length of the two kinds of route. The planner and the examiner both read it, and both estimate time with `planSeconds`: driving time per street, a waiting time for each kind of junction and turn, and a usual time per task. The waiting times were measured on demonstration drives. A new kind of junction or task needs its time there.
 
-`planExam` drafts a town leg, the emergency stop and turning round, a country road, optional sights and a last task, and takes the first draft that fits the time and has enough 30 zone (`EXAM.zone`) and 50 km/h streets (`EXAM.town`). Every step carries its `leg` and `kind`. If no draft fits, `buildMap` tries another town. The Autobahn needs more than 20 minutes with the way there and back, so only the `full` exam has it.
+`planExam` first draws the kind of route from the seed. In Offenbach four in ten exams (`EXAM.autobahnShare`) take the A 3. The way there is about 13 minutes long and already includes a country road, so these routes resemble each other more than the rest. All others visit the district drawn in `cityPlan`, before or after a country road, if the time allows. A draft also has the emergency stop, sometimes turning round, optional sights and a last task. The first draft is taken that fits the time and has enough 30 zone (`EXAM.zone`) and 50 km/h streets (`town`). Every step carries its `leg` and `kind`. If no draft fits, `buildMap` tries another town. The city-only mode (an address without `route=exam`) has no Autobahn. The Frankfurt districts have no Autobahn that can be driven in full, so their route takes the roads the district offers. `node tools/city_routes.js exam 1-40` prints the routes and how much two of them share.
 
 `js/sim/exam-clock.js` compares the drive with the plan after every junction. A driver who is late first loses the optional sights, then gets a nearer last task, then loses turning round, the emergency stop and the country road. A country road already driven on another way counts, so the planned one is left out first. If the last task no longer fits, the examiner asks for a safe stop. The report names what was left out. `test/integration/city-exam-1.test.js` (with `-2` and `-late`) drives whole exams and checks what was reached.
 
 ### Exam cues and replay verification
+
+The examiner times directions in seconds, not in metres. `callDistance` in `js/sim/lane-call.js` asks how far the car gets in `CALL.seconds` (a little more above 50 km/h) with the speed it has and the acceleration it shows (`EX.pace`), and never calls later than `CALL.floor` metres before the junction. A standing car gets nowhere, so a queue delays the call by itself. After a junction or another sentence the examiner waits a moment (`resting`) unless the next turn is close.
+
+Lanes come from `js/core/lane-choice.js`: which lanes the arrows allow for a connection, which lane a car is in after a turn, and the last place where a calm change is still possible before the divider gets solid. The planner, the examiner, the hints and the judgement all use it, so they cannot disagree. `laneNeed` finds the first junction ahead that needs another lane, and `laneDue` decides who speaks: with one lane to change, arrows on the road and enough time it is the learner's task and the turn is only called a little earlier; otherwise the examiner asks for the lane first, together with the turn if both are due. `followUp` adds the lane to a turn that is followed at once by one from another lane. `EX.laneWish` tells the direction card that the lane is still open.
+
+A lane change is hurried when a car pulling away from the last turn, or from a junction it had to cross in another lane, has less than `UNHURRIED` seconds until its last safe start. The route planner adds `RUSHED_S` to such a link and prefers a draft without one (`countRushed`), and free drives avoid it in `chooseWay`. `test/unit/lane-call.test.js` checks the calls and that planned routes have no hurried lane change. A direction or lane call that came too late for the learner to act on is not judged (`IND_TIME.called`, `IND_TIME.missed`, `unfairOut`).
 
 The examiner checks the next connection before giving a direction. A straight route followed by a nearby turn can use the next available turn cue if the first junction has no legal car exit on that side. A valid earlier exit on that side delays the cue until the driver passes it. A long turn pocket adds preparation distance before the taper. Sign awareness is still assessed independently of the voice recording. Projected tyre paths default on in exams. A saved opt-out remains in effect and the practice HUD stays hidden.
 

@@ -18,9 +18,17 @@ export function gameSuite() {
     await ctx.br.close();
     ctx.srv.close();
   });
-  return async function game(query, init = null) {
+  async function game(query, init = null) {
     const g = await openGame(ctx.br, ctx.srv.url, query, init);
     ctx.pages.push(g);
     return g;
+  }
+  game.hasWebGPU = async () => {
+    const page = await ctx.br.newPage();
+    await page.goto(ctx.srv.url + 'privacy.html');
+    const adapter = await page.evaluate(async () => !!(await navigator.gpu?.requestAdapter()));
+    await page.close();
+    return adapter;
   };
+  return game;
 }

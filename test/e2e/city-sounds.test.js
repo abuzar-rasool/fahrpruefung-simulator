@@ -3,17 +3,33 @@ import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { browser, serve } from '../helpers/browser.js';
 
-test('the cockpit plays nearby sounds in stereo and goes quiet when the drive or Sound is off', async (t) => {
-  const server = await serve(fileURLToPath(new URL('../../js/', import.meta.url)));
-  t.after(server.close);
+const TRIES = 3;
+const PATIENCE = 25000;
+
+async function measure(url) {
   const br = await browser();
-  t.after(() => br.close());
+  let timer;
+  const hung = new Promise((resolve) => {
+    timer = setTimeout(resolve, PATIENCE, null);
+  });
+  try {
+    return await Promise.race([
+      hearEverything(br, url).catch((e) => (br.isConnected() ? Promise.reject(e) : null)),
+      hung,
+    ]);
+  } finally {
+    clearTimeout(timer);
+    await br.close();
+  }
+}
+
+async function hearEverything(br, url) {
   const page = await br.newPage();
   await page.route('**/audio-test', (route) =>
     route.fulfill({ contentType: 'text/html', body: '<title>Audio</title>' }),
   );
-  await page.goto(server.url + 'audio-test');
-  const levels = await page.evaluate(async () => {
+  await page.goto(url + 'audio-test');
+  return await page.evaluate(async () => {
     const { cityAmbience } = await import('/audio/city.js');
     async function listen(kind, distance = 5, yaw = 0, active = true, muted = false, daylight = true) {
       const ctx = new OfflineAudioContext(2, 16000, 16000);
@@ -44,11 +60,23 @@ test('the cockpit plays nearby sounds in stereo and goes quiet when the drive or
       night: await listen('birds', 5, 0, true, false, false),
     };
   });
-  for (const [kind, [left, right]] of Object.entries(levels.near)) {
-    assert.ok(right > 0.001, kind + ' is audible');
-    assert.ok(right > left, kind + ' is on the right');
-  }
-  assert.ok(levels.turned[0] > levels.turned[1]);
-  assert.ok(levels.near.bus[1] > levels.distant[1] * 4);
-  for (const name of ['outOfRange', 'stopped', 'muted', 'night']) assert.deepEqual(levels[name], [0, 0], name);
-});
+}
+
+test(
+  'the cockpit plays nearby sounds in stereo and goes quiet when the drive or Sound is off',
+  { timeout: 120000 },
+  async (t) => {
+    const server = await serve(fileURLToPath(new URL('../../js/', import.meta.url)));
+    t.after(server.close);
+    let levels = null;
+    for (let i = 0; i < TRIES && !levels; i++) levels = await measure(server.url);
+    assert.ok(levels, 'the browser renders the sounds');
+    for (const [kind, [left, right]] of Object.entries(levels.near)) {
+      assert.ok(right > 0.001, kind + ' is audible');
+      assert.ok(right > left, kind + ' is on the right');
+    }
+    assert.ok(levels.turned[0] > levels.turned[1]);
+    assert.ok(levels.near.bus[1] > levels.distant[1] * 4);
+    for (const name of ['outOfRange', 'stopped', 'muted', 'night']) assert.deepEqual(levels[name], [0, 0], name);
+  },
+);

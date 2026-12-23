@@ -378,7 +378,7 @@ if (opt('--watch')) {
   }, 300);
 } else {
   if (!file || !fs.existsSync(file)) {
-    console.log('No log yet. Start: python3 tools/livelog_server.py, then open http://localhost:8765/?live');
+    console.log('No log yet. Start: python3 tools/livelog_server.py, then open http://localhost:8765/drive.html?live');
     process.exit(0);
   }
   const faults = readEvents(file).filter(isFault);

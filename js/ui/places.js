@@ -11,7 +11,7 @@ export function cityGroupForPick(key) {
 }
 
 const SHORT_NAMES = {
-  [CITY_PICK]: ['Offenbach – ganze Stadt', 'Offenbach – whole city'],
+  [CITY_PICK]: ['Offenbach · TÜV Offenbach', 'Offenbach · TÜV Offenbach'],
   offenbach: ['Offenbach – kompakt', 'Offenbach – compact'],
   ...Object.fromEntries(CITIES.filter((c) => c.pick !== CITY_PICK).map((c) => [c.pick, [c.de, c.en]])),
 };

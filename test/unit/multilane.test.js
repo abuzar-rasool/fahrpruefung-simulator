@@ -46,7 +46,7 @@ function start(e, idx) {
 }
 
 function driveAlong(path, n, out, onStep) {
-  EX.plan = [{ node: n.id, out: out.id, said: true }];
+  EX.plan = [{ node: n.id, out: out.id, said: true, calledAt: -60 }];
   const q0 = path.at(0);
   playerReset(q0.x, q0.z, Math.atan2(q0.dz, q0.dx), 6);
   P.hand = false;
@@ -124,4 +124,17 @@ test('a bend in a street with two lanes is no junction: the car keeps its lane a
   const bends = MAP.nodeList.filter((n) => n.type === 'pass' && n.arms.some((a) => a.e.lanes));
   assert.ok(bends.length > 0);
   for (const n of bends) for (const c of n.conns) assert.ok(!c.lead, n.id + ' ' + c.id);
+});
+
+test('no road works squeeze a street with several lanes per direction into one', () => {
+  for (let seed = 1; seed <= 12; seed++) {
+    useCity(seed);
+    const squeezed = MAP.edgeList.filter((e) => e.narrow && e.lanes);
+    assert.deepEqual(
+      squeezed.map((e) => e.id),
+      [],
+      'seed ' + seed,
+    );
+  }
+  cityBuilt = false;
 });

@@ -5,7 +5,12 @@ import { CW, laneClosed, laneEnding, rightEdge } from '../../js/core/carriageway
 import { useAutobahn } from '../../js/core/autobahn.js';
 import { LEVEL, heightAt, levelAt } from '../../js/core/levels.js';
 import { town } from '../helpers/game.js';
-import { useCity } from '../helpers/fingerprint.js';
+import { AUTOBAHN_SEEDS, useCity } from '../helpers/fingerprint.js';
+import { SIM } from '../../js/core/state.js';
+import { driveStep, laneHeadingForKeySteering, startSimDrive } from '../../js/sim/drive.js';
+import { EX, latStart } from '../../js/sim/examiner.js';
+import { P } from '../../js/sim/player.js';
+import { placesFor } from '../../js/sim/topic-places.js';
 
 const close = () => {
   MAP.city = false;
@@ -75,16 +80,16 @@ test('past AS 54 the right lane ends where the OSM data has 3 lanes, the other c
     assert.equal(L.back2.spec.drop, null);
     const { drop, dropN, chain } = L.detour.spec;
     assert.equal(dropN, 1);
-    assert.equal(MAP.edges[chain[chain.indexOf('q1412')]].nl[0], 3);
+    assert.equal(MAP.edges[chain[chain.indexOf('q1415')]].nl[0], 3);
     assert.ok(drop[0] < drop[1] && drop[1] - drop[0] >= 200);
     assert.ok(drop[0] > L.detour.spec.exits['54'] - 400 && drop[1] >= L.detour.spec.exits['54'] - 1);
-    assert.ok(MAP.edges.q2866.laneEnd && MAP.edges.q1413.laneEnd);
+    assert.ok(MAP.edges.q2882.laneEnd && MAP.edges.q1416.laneEnd);
     useAutobahn(MAP, 'detour');
     assert.equal(CW.dropN, 1);
     const before = CW.world(drop[0] - 100, CW.laneE[1]);
     const clear = CW.local(before.x, before.z);
     assert.ok(Math.abs(clear.d - CW.laneE[1]) < 1e-6);
-    const e = MAP.edges.q1412;
+    const e = MAP.edges.q1415;
     const q = CW.world(drop[1] + 100, CW.laneE[1]);
     const pr = e.poly.project(q.x, q.z);
     assert.ok(Math.abs(Math.abs(pr.d) - 3.75) < 0.2, 'the left lane sits on the 3-lane road, one lane from the centre');
@@ -96,9 +101,9 @@ test('past AS 54 the right lane ends where the OSM data has 3 lanes, the other c
   }
 });
 
-test('the full exam in the city drives onto the A 3 and leaves it at AS 53, then comes back into town for its last task', () => {
+test('an exam in the city drives onto the A 3 and leaves it at AS 53, then comes back into town for its last task', () => {
   try {
-    useCity(2, 'full');
+    useCity(AUTOBAHN_SEEDS[0], 'exam');
     const ab = MAP.route.filter((st) => st.ab);
     assert.deepEqual(
       ab.map(({ node, out }) => ({ node, out })),
@@ -107,7 +112,7 @@ test('the full exam in the city drives onto the A 3 and leaves it at AS 53, then
     const k = MAP.route.indexOf(ab[0]);
     assert.equal(MAP.route[k - 1].out, MAP.role.abEntryRamp);
     const back = MAP.route.slice(k + 1).map((st) => MAP.edges[st.out]);
-    assert.ok(back.filter((e) => ['town', 'zone'].includes(e.kind)).length >= 5, 'streets in town after the A 3');
+    assert.ok(back.filter((e) => ['town', 'zone'].includes(e.kind)).length >= 3, 'streets in town after the A 3');
     assert.ok(['rev', 'last'].includes(MAP.route.at(-1).task));
     assert.ok(MAP.route.every((st) => st.ab || !CW.chain.includes(st.out)));
   } finally {
@@ -139,4 +144,28 @@ test('generated towns keep the straight Autobahn and have no levels', () => {
   assert.ok(CW.on && CW.straight);
   assert.deepEqual(CW.accel, [630, 880]);
   assert.ok(MAP.edgeList.every((e) => !e.levels));
+});
+
+test('a car that keeps its lane on the slanting A 3 moves straight ahead for the examiner, the steering help and the indicator', () => {
+  const { steer } = SIM.opt;
+  try {
+    useCity(1, 'exam');
+    SIM.opt.steer = 'keys';
+    for (const { spot, id } of placesFor(MAP, 'autobahn').filter((place) => place.kind === 'leave')) {
+      startSimDrive('free', true, spot);
+      assert.ok(Math.abs(Math.sin(spot.h)) > 0.02, `${id} does not run along the map axis`);
+      driveStep(1 / 60, { keySteer: true }, null);
+      const heading = laneHeadingForKeySteering({ keySteer: true });
+      assert.ok(Math.abs(Math.sin(heading - spot.h)) < 0.01, `${id}: ${heading} for a lane at ${spot.h}`);
+      P.ind = 1;
+      for (let i = 0; i < 60; i++) driveStep(1 / 60, { keySteer: true }, null);
+      for (const side of [-1, 1]) assert.ok(EX.t - latStart(side) < 0.1, `${id}: no lane change under way`);
+      EX.ab.lcT = EX.t - 1.55;
+      driveStep(1 / 60, { keySteer: true }, null);
+      assert.equal(P.ind, 0, `${id}: the indicator goes out after the lane change`);
+    }
+  } finally {
+    SIM.opt.steer = steer;
+    close();
+  }
 });

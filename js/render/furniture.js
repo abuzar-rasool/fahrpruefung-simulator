@@ -218,6 +218,60 @@ function stop({ bar, box, finish }) {
   for (let i = 0; i < 14; i++) box(i % 4 ? steel : dark, 0, 1.77 - i * 0.041, 0, 0.365, 0.01, 0.102);
   return finish();
 }
+export function cycleModels() {
+  const kit = workshop();
+  const { box, bar, arc, finish } = kit;
+  const crank = [-0.05, 0.3, 0];
+  const saddle = [-0.215, 0.88, 0];
+  const headTop = [0.392, 0.93, 0];
+  const headLow = [0.436, 0.74, 0];
+  bar(white, 0.019, crank, saddle, 12);
+  bar(white, 0.021, crank, headLow, 12);
+  bar(white, 0.017, [-0.2, 0.83, 0], headTop, 12);
+  bar(white, 0.024, headTop, headLow, 12);
+  for (const sd of [-1, 1]) {
+    const rear = [-0.53, 0.34, sd * 0.055];
+    bar(white, 0.0095, rear, [-0.07, 0.3, sd * 0.03]);
+    bar(white, 0.0085, rear, [-0.2, 0.82, sd * 0.016]);
+    bar(white, 0.013, [0.53, 0.34, sd * 0.05], [0.458, 0.64, sd * 0.045]);
+    bar(white, 0.015, [0.458, 0.64, sd * 0.045], [0.434, 0.72, sd * 0.02]);
+  }
+  const frame = finish();
+  for (const x of [-0.53, 0.53]) arc(dark, 0.017, x, 0.34, 0, 0.366, 0.366, x < 0 ? 0.55 : 0.5, 2.6, 16);
+  bar(steel, 0.014, saddle, [-0.235, 0.95, 0]);
+  bar(rubber, 0.045, [-0.33, 0.968, 0], [-0.13, 0.975, 0], 12);
+  box(rubber, -0.3, 0.965, 0, 0.12, 0.05, 0.16);
+  bar(steel, 0.014, headTop, [0.372, 1.05, 0]);
+  for (const sd of [-1, 1]) {
+    bar(steel, 0.011, [0.372, 1.05, 0], [0.385, 1.07, sd * 0.14]);
+    bar(steel, 0.011, [0.385, 1.07, sd * 0.14], [0.325, 1.06, sd * 0.3]);
+    bar(rubber, 0.017, [0.355, 1.065, sd * 0.2], [0.325, 1.06, sd * 0.31]);
+    bar(steel, 0.006, [0.4, 1.045, sd * 0.13], [0.36, 1.035, sd * 0.26], 5);
+    bar(steel, 0.006, [-0.53, 0.35, sd * 0.06], [-0.5, 0.72, sd * 0.065], 5);
+    bar(steel, 0.006, [-0.72, 0.73, sd * 0.065], [-0.24, 0.73, sd * 0.065], 5);
+  }
+  for (let i = 0; i < 4; i++) bar(steel, 0.005, [-0.3 - i * 0.13, 0.73, -0.065], [-0.3 - i * 0.13, 0.73, 0.065], 5);
+  for (const sd of [-1, 1]) bar(rubber, 0.005, [-0.05, 0.3 + sd * 0.085, 0.055], [-0.53, 0.34 + sd * 0.035, 0.055], 5);
+  box(0xc52023, -0.735, 0.72, 0, 0.022, 0.045, 0.075);
+  bar(white, 0.034, [0.44, 0.92, 0], [0.5, 0.92, 0], 12);
+  const gear = finish();
+  arc(rubber, 0.019, 0, 0, 0, 0.32, 0.32, 0, 2 * pi, 32);
+  arc(steel, 0.01, 0, 0, 0, 0.297, 0.297, 0, 2 * pi, 28);
+  bar(steel, 0.026, [0, 0, -0.05], [0, 0, 0.05], 10);
+  for (let i = 0; i < 18; i++) {
+    const t = (i * pi) / 9;
+    bar(steel, 0.0022, [0, 0, i % 2 ? 0.03 : -0.03], [0.295 * Math.cos(t), 0.295 * Math.sin(t), 0], 3);
+  }
+  for (const t of [0.4, 3.55]) box(amber, 0.21 * Math.cos(t), 0.21 * Math.sin(t), 0, 0.05, 0.05, 0.014);
+  const wheel = finish();
+  arc(steel, 0.008, 0, 0, 0.055, 0.085, 0.085, 0, 2 * pi, 18);
+  for (const sd of [-1, 1]) {
+    bar(steel, 0.011, [0, 0, 0], [0, 0, sd * 0.085]);
+    bar(steel, 0.011, [0, 0, sd * 0.085], [sd * 0.17, 0, sd * 0.085]);
+    box(rubber, sd * 0.17, 0, sd * 0.13, 0.085, 0.022, 0.09);
+  }
+  return { frame, gear, wheel, pedals: finish() };
+}
 export function furnitureModels() {
   const kit = workshop();
   return {

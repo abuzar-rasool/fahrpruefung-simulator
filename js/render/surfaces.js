@@ -15,38 +15,6 @@ if (typeof Image !== 'undefined')
     ),
   );
 
-export function finishMasonry(texture, brick) {
-  const g = texture.image.getContext('2d');
-  const im = brick ? ENV_TEX.img.brick_d : ENV_TEX.img.plas_d;
-  if (!im.naturalWidth) return;
-  g.save();
-  g.beginPath();
-  g.rect(0, 0, 512, 512);
-  for (const x of [0, 256])
-    for (const y of [0, 256]) {
-      const shutter = texture.fx === 'shutter';
-      g.rect(x + (shutter ? 32 : 66), y + 48, shutter ? 192 : 124, 151);
-    }
-  g.clip('evenodd');
-  g.globalCompositeOperation = brick ? 'source-over' : 'multiply';
-  g.globalAlpha = brick ? 1 : 0.72;
-  const size = brick ? 128 : 256;
-  for (let x = 0; x < 512; x += size) for (let y = 0; y < 512; y += size) g.drawImage(im, x, y, size, size);
-  g.restore();
-  for (const x of [0, 256])
-    for (const y of [0, 256]) {
-      const shade = g.createLinearGradient(0, y + 197, 0, y + 219);
-      shade.addColorStop(0, 'rgba(39,29,25,0.42)');
-      shade.addColorStop(1, 'rgba(39,29,25,0)');
-      g.fillStyle = shade;
-      g.fillRect(x + 69, y + 197, 124, 22);
-      g.strokeStyle = 'rgba(38,32,28,0.42)';
-      g.lineWidth = 3;
-      g.strokeRect(x + 71, y + 49, 114, 142);
-    }
-  texture.needsUpdate = true;
-}
-
 export function grainAtStreetLevel(m, grain) {
   m.onBeforeCompile = (sh) => {
     sh.uniforms.streetGrain = { value: grain };
@@ -212,6 +180,12 @@ export function glazing(materials, gpu = null) {
 
 const pendingPhotos = new Set();
 
+export function photoPending(loading) {
+  const ready = loading.catch(() => {});
+  pendingPhotos.add(ready);
+  ready.then(() => pendingPhotos.delete(ready));
+}
+
 export function surfacesReady() {
   return Promise.all(pendingPhotos);
 }
@@ -234,8 +208,7 @@ function photo(url, repeat = false) {
       enabled.value = 1;
     })
     .catch((err) => console.warn('Surface unavailable', url, err));
-  pendingPhotos.add(ready);
-  ready.then(() => pendingPhotos.delete(ready));
+  photoPending(ready);
   return { map, enabled, ready };
 }
 

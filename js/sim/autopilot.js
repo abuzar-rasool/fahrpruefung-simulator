@@ -2,6 +2,7 @@ import { clamp, hyp, ms, wrapPi } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { MAP, START } from '../core/map.js';
 import { CW } from '../core/carriageway.js';
+import { signalSide } from '../core/roundabouts.js';
 import {
   TR,
   carComing,
@@ -19,6 +20,7 @@ import { EX, connFor, doorTip, emergencyStopCommanded, exLook, parkPose, signalW
 import { CAR, WHEEL_MAX } from './player.js';
 import { reverseSteer } from './basictasks.js';
 import { hurryStopRoom } from './street-events.js';
+import { strollerRoom } from './junction-scene.js';
 import { stillPullingOut } from './local-traffic.js';
 
 export const AP = {
@@ -139,6 +141,25 @@ function apAhead(g) {
   g.ahead = (nc && (nc.appr || nc.lead)) || null;
   g.aheadLead = !!(nc && !nc.appr && nc.lead && nc.lead.len < 80);
 }
+const PULL_OUT = { seconds: 5, metres: 12 };
+const carFromBehind = (g) =>
+  TR.veh.some((w) => {
+    if (w.isGhost || w.v < 0.3) return false;
+    const back = (g.x - w.x) * Math.cos(w.h) + (g.z - w.z) * Math.sin(w.h);
+    const aside = Math.abs((g.z - w.z) * Math.cos(w.h) - (g.x - w.x) * Math.sin(w.h));
+    return (
+      Math.cos(w.h - g.h) > 0.7 &&
+      aside < 6 &&
+      back > -PULL_OUT.metres &&
+      back < PULL_OUT.metres + w.v * PULL_OUT.seconds
+    );
+  });
+const SIGNAL_FROM = { told: { lane: 78, turn: 45 }, untold: { lane: 66, turn: 28 } };
+function signalFrom(n, changesLane) {
+  const step = EX.plan[0];
+  const waits = step?.node === n.id && !step.said && step.laneAt == null;
+  return SIGNAL_FROM[waits ? 'untold' : 'told'][changesLane ? 'lane' : 'turn'];
+}
 export function apStep(dt, P) {
   AP.t += dt;
   P.brakeIn = 0;
@@ -164,7 +185,7 @@ export function apStep(dt, P) {
     P.ind = -1;
     if (AP.t > 1) exLook('mirror');
     if (AP.t > 1.6) exLook('shL');
-    if (AP.t < 2.4) return;
+    if (AP.t < 2.4 || (AP.t < PARK_WAIT.longest && carFromBehind(g))) return;
     AP.mode = 'road';
   }
   if (!g.conn) {
@@ -198,7 +219,8 @@ export function apStep(dt, P) {
     const dd = pr.s - g.s - g.len / 2;
     if (pr.dist < 1.85 && dd > -1 && dd < 45) g.v = Math.min(g.v, Math.sqrt(2 * 2.5 * Math.max(0, dd - 3)));
   }
-  const hurryRoom = g.conn ? null : hurryStopRoom(g.poly, g.s, g.len);
+  const personRoom = (find) => (g.conn ? null : find(g.poly, g.s, g.len));
+  const hurryRoom = personRoom(hurryStopRoom) ?? personRoom(strollerRoom);
   if (hurryRoom != null && hurryRoom > 0)
     g.v = Math.min(g.v, Math.max(Math.sqrt(2 * 2.5 * Math.max(0, hurryRoom - 4)), g.v - 5 * dt));
   if (SIM.env) {
@@ -214,18 +236,18 @@ export function apStep(dt, P) {
   if (EX.task?.type === 'gb' && EX.task.st === 1) g.v = Math.min(g.v, ms(30));
   if (g.dead) {
     if (g.e.id === 'r1') joinAutobahn(g);
-    else AP.on = false;
+    else if (!EX.fade) AP.on = false;
     return;
   }
   if (!g.conn && g.next) {
     const n = endNode(g.e, g.idx);
     const c = g.next;
     const front = g.poly.len - g.s - g.len / 2;
-    if (n.type !== 'pass' && n.type !== 'roundabout' && c.turn !== 'straight') {
-      const side = c.turn === 'left' ? -1 : 1;
+    const side = signalSide(c);
+    if (side) {
       const early = c.appr || c.lead;
       const wait = signalWait(g.e, g.idx, g.e.poly.project(g.x, g.z).s, front, c.turn);
-      if (front < (early ? 78 : 45) && !wait) ind = side;
+      if (front < signalFrom(n, !!early) && !wait) ind = side;
       if (front < (early ? 74 : 28)) exLook('mirror');
       if (front < 9 || (early && front < 66 && front > 40)) exLook(side < 0 ? 'shL' : 'shR');
     } else if (n.type !== 'pass' && n.type !== 'roundabout' && c.lead) {
@@ -237,8 +259,8 @@ export function apStep(dt, P) {
     const c = g.conn;
     if (c.node.type === 'roundabout') {
       if (P.jx && c.poly.len - g.s < 15) ind = 1;
-    } else if (c.node.type !== 'pass' && c.turn !== 'straight') {
-      ind = c.turn === 'left' ? -1 : 1;
+    } else if (signalSide(c)) {
+      ind = signalSide(c);
       if (stillStraight(c.poly, g.s)) exLook(ind < 0 ? 'shL' : 'shR');
     } else if (g.aheadLead && g.poly.len - g.s < 30) {
       ind = -1;
@@ -263,7 +285,7 @@ export function apStep(dt, P) {
   }
   if (EX.task && EX.task.type === 'park' && g.e.id === MAP.role.park && !g.conn) {
     const G = parkPose();
-    const dist = G.gu1 + P.len / 2 - 0.3 - G.u;
+    const dist = G.gu1 + P.len / 2 - PARK_TURN.behind + slantedWay(G) - G.u;
     ind = 1;
     exLook('mirror');
     g.v = Math.min(g.v, Math.sqrt(2 * Math.max(0, dist)));
@@ -482,7 +504,7 @@ function apAb(dt, P) {
         c.s - a.s > -8 &&
         c.s - a.s < 30 + Math.max(0, a.v - c.v) * 4
       )
-        v0 = Math.min(v0, c.v + 1.5);
+        v0 = Math.min(v0, c.s > a.s ? c.v : c.v + 1.5);
   }
   const L = lead(a.d);
   if (CW.chain && a.ph === 'cruise')
@@ -523,11 +545,15 @@ function apAb(dt, P) {
 }
 
 const PARK_WAIT = { before: 7, during: 3, longest: 40 };
+const PARK_TURN = { steer: CAR.maxSteer * 0.97, angle: 0.72, kerb: 1.15, early: 0.12, behind: 1.01 };
+const PARK_RADIUS = CAR.L / Math.tan(PARK_TURN.steer);
+const slantedWay = (G) =>
+  Math.max(0, G.kerb - PARK_TURN.kerb - PARK_TURN.early - G.lat - 2 * PARK_RADIUS * (1 - Math.cos(PARK_TURN.angle))) /
+  Math.tan(PARK_TURN.angle);
 
 function apPark(dt, P) {
   const K = AP.pk;
   const G = parkPose();
-  const R = CAR.L / Math.tan(CAR.maxSteer * 0.97);
   K.t += dt;
   let v = 0;
   let d;
@@ -546,11 +572,11 @@ function apPark(dt, P) {
   } else if (K.ph !== 'done' && carComing(P, PARK_WAIT.during) && (K.held = (K.held || 0) + dt) < PARK_WAIT.longest) {
     exLook('shL');
   } else if (K.ph === 'r1' || K.ph === 'r2' || K.ph === 'r3') {
-    const predLat = G.lat - CAR.cRear * Math.sin(G.dh) + R * (1 - Math.cos(G.dh)) + 0.12;
-    const latT = G.kerb - 1.15;
+    const predLat = G.lat - CAR.cRear * Math.sin(G.dh) + PARK_RADIUS * (1 - Math.cos(G.dh)) + PARK_TURN.early;
+    const latT = G.kerb - PARK_TURN.kerb;
     if (K.ph === 'r1') {
-      d = CAR.maxSteer * 0.97;
-      if (G.dh < -0.72 || predLat >= latT) {
+      d = PARK_TURN.steer;
+      if (G.dh < -PARK_TURN.angle || predLat >= latT) {
         K.ph = 'r2';
         K.t = 0;
       }
@@ -561,7 +587,7 @@ function apPark(dt, P) {
         K.t = 0;
       }
     } else {
-      d = -CAR.maxSteer * 0.97;
+      d = -PARK_TURN.steer;
       if (G.dh > -0.01) {
         K.ph = 'done';
         K.t = 0;

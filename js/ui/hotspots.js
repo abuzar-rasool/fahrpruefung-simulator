@@ -1,4 +1,5 @@
 import { busEmit, busOn } from '../core/events.js';
+import { loadProgress } from '../core/learning.js';
 import { MAP, sigState } from '../core/map.js';
 import { SIM } from '../core/state.js';
 import { escHtml } from '../core/util.js';
@@ -28,7 +29,7 @@ export function patternOf({ pattern, clear, count, typeCount, typeBike, typeFoot
   return pattern === 'following' || pattern === 'pedestrian' ? pattern : null;
 }
 
-export function hintsByNode(hazards, junctions, nodes) {
+function hintsByNode(hazards, junctions, nodes) {
   const hints = new Map();
   for (const hazard of hazards) {
     if (hazard.kind !== 'accidents' || !hazard.nodes.length) continue;
@@ -50,7 +51,11 @@ export function useFacts(facts) {
   busEmit('factsReady');
 }
 
-export const practiceJunctions = () => (CITY.facts ? junctionSpots(MAP, CITY.facts.hazards, junctionsHere()) : []);
+export function practiceJunctions() {
+  if (!CITY.facts) return [];
+  const { skills } = loadProgress();
+  return junctionSpots(MAP, CITY.facts.hazards, junctionsHere(), (id) => skills[id]?.attempts || 0);
+}
 
 export const junctionYears = () => CITY.facts?.hazards.find((hazard) => hazard.kind === 'accidents')?.years || null;
 
@@ -60,7 +65,8 @@ export function forgetHints() {
 }
 
 function quiet() {
-  if (!PRACTICE_MODES.includes(SIM.mode) || SIM.lesson || !SIM.opt.hint) return false;
+  if (!PRACTICE_MODES.includes(SIM.mode) || !SIM.opt.hint) return false;
+  if (SIM.lesson && !SIM.lesson.junction) return false;
   if (EX.phase !== 'drive' || EX.task || EX.speedWarning || !P.apNode || P.jx) return false;
   if (EX.said && EX.t - EX.said.t < INSTRUCTION_S) return false;
   return P.apNode.type !== 'light' || sigState(P.apNode, P.e.id, TR.time, P.apConn?.turn) === 'g';

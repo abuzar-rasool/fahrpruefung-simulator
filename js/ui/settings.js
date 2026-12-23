@@ -1,5 +1,5 @@
 import { HELP_LEVELS, SIM } from '../core/state.js';
-import { ACTIONS, INPUT, inputLoadMap } from '../input/controls.js';
+import { ACTIONS, INPUT, inputLoadMap, keyUnused } from '../input/controls.js';
 import { HT, htStart, htStop } from '../input/headtrack.js';
 import { audio, speakStop } from '../audio/sound.js';
 import { $, $$, $1, bi, langFromBrowser, tx } from './dom.js';
@@ -71,12 +71,11 @@ export function keyLabel(code) {
   return code.replace(/^Key|^Digit/, '');
 }
 const ownKeys = (id) => INPUT.map[id].filter((c) => !/^(Pad|Touch):/.test(c));
-const keyFree = (code) => !Object.values(INPUT.map).some((codes) => codes.includes(code));
-export const actionKeys = (id) => [...new Set((INPUT.map[id] ? ownKeys(id) : []).map(keyLabel))];
+const actionKeys = (id) => [...new Set((INPUT.map[id] ? ownKeys(id) : []).map(keyLabel))];
 
 const kbd = (label) => '<kbd>' + escHtml(label) + '</kbd>';
 const firstKeys = (ids) => ids.map((id) => actionKeys(id)[0]).filter(Boolean);
-export function keyLegendHtml() {
+function keyLegendHtml() {
   const manual = SIM.opt.trans === 'manual';
   const rows = [
     [firstKeys(['gas', 'left', 'brake', 'right']), 'Fahren und lenken', 'Drive and steer'],
@@ -89,7 +88,9 @@ export function keyLegendHtml() {
     );
   rows.push([firstKeys(['repeat']), 'Ansage wiederholen', 'Repeat instruction']);
   if (!manual) rows.push([firstKeys(['gear']), 'Rückwärtsgang', 'Reverse']);
-  if (!manual) rows.push([[keyLabel('KeyC')], 'Tempo halten', 'Hold speed']);
+  if (INPUT.lookKeys)
+    rows.push([firstKeys(['shR']), 'Nach hinten schauen (im R-Gang)', 'Look behind you (in reverse)']);
+  if (!manual && keyUnused('KeyC')) rows.push([[keyLabel('KeyC')], 'Tempo halten', 'Hold speed']);
   return rows
     .filter(([keys]) => keys.length)
     .map(([keys, de, en]) => '<li><span class="legKeys">' + keys.map(kbd).join('') + '</span>' + bi(de, en) + '</li>')
@@ -117,7 +118,7 @@ export function fillKeys() {
   }
   for (const el of $$('kbd[data-code]')) {
     el.textContent = keyLabel(el.dataset.code);
-    el.hidden = !keyFree(el.dataset.code);
+    el.hidden = !keyUnused(el.dataset.code);
   }
   for (const el of $$('[data-legend]')) el.innerHTML = keyLegendHtml();
   for (const el of $$('[data-keytable]')) el.innerHTML = keyTableHtml();

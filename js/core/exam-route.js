@@ -1,40 +1,41 @@
+import { countRushed, laneTask, rushed } from './lane-choice.js';
 import { OpenList } from './open-list.js';
+import { loopRoads } from './open-roads.js';
+import { ringsOf } from './roundabouts.js';
+import { liesOnOtherRoad, preferred } from './shared-lanes.js';
 import { hyp, ms, mulberry32 } from './util.js';
 
 export const EXAM = {
-  short: {
-    max: 20 * 60,
-    latest: 16 * 60,
-    target: [13.75 * 60, 15.75 * 60],
-    shortest: 13 * 60,
-    fastBy: 11.5 * 60,
-    sights: 4,
+  max: 30 * 60,
+  shortest: 19 * 60,
+  country: { target: [20.5 * 60, 26 * 60], fastBy: 20 * 60, latest: 26.5 * 60, sights: 6, town: 1950, detours: 0.6 },
+  autobahn: {
+    target: [23.5 * 60, 25.5 * 60],
+    fastBy: 20 * 60,
+    latest: 26.2 * 60,
+    sights: 2,
+    town: 900,
+    straightThere: true,
+    detours: 1.8,
   },
-  full: {
-    max: 55 * 60,
-    latest: 48 * 60,
-    target: [38 * 60, 44 * 60],
-    shortest: 30 * 60,
-    fastBy: 36 * 60,
-    sights: 16,
-    autobahn: true,
-  },
+  autobahnShare: 0.4,
   fast: { limit: 70, enough: 55, plenty: 130 },
   zone: 400,
-  town: 1950,
   gbLength: 110,
   areaReach: 500,
   tries: 40,
+  districtTries: 20,
   choice: 8,
   turnShare: 0.65,
   revShare: 0.45,
 };
-export const examBudget = (M) => (M.fullExam ? EXAM.full : EXAM.short);
 export const TASK_S = { gb: 15, turn: 45, rev: 45, last: 45 };
 const PACE = 0.93;
 const TOP_KMH = 110;
 const HAIRPIN = 1.5;
 const REPEAT_S = 45;
+const RUSHED_S = 600;
+const RUSHED_WORTH = 2000;
 const WAIT_S = {
   pass: { ahead: 1.5, turn: 1.5 },
   light: { ahead: 17, turn: 26 },
@@ -60,13 +61,14 @@ export const roadSeconds = (e, metres = e.len) => metres / (ms(Math.min(e.limit,
 export function roadNet(M) {
   const edges = M.edgeList;
   const index = new Map(edges.map((e, k) => [e, k]));
+  const rings = ringsOf(M);
   const out = Array.from({ length: edges.length * 2 }, () => []);
   const into = Array.from({ length: edges.length * 2 }, () => []);
   for (let k = 0; k < out.length; k++) {
     const e = edges[k >> 1];
     const i = k & 1;
     const n = endOf(e, i);
-    for (const c of n.connMap[e.id] || []) {
+    for (const c of preferred(n.connMap[e.id] || [], (q) => !q.bike && !liesOnOtherRoad(M, q.out, q.outIdx))) {
       const onward = endOf(c.out, c.outIdx).type;
       const leaving = e.exit && c.out.exit && !c.out.private && !c.out.cut;
       if (c.bike || (blocked(c.out) && !leaving) || onward === 'portal' || onward === 'deadend') continue;
@@ -76,10 +78,11 @@ export function roadNet(M) {
         e.core.len >= 36 ||
         e.apart ||
         e.kind === 'ramp' ||
+        rings.has(e) ||
         (n.type === 'light' && e.core.len >= 5 && (c.turn === 'right' || !e.nl || e.nl[i] <= 1));
       if (bending && !roomToLineUp) continue;
       const to = index.get(c.out) * 2 + c.outIdx;
-      const link = { from: k, to, c, secs: junctionWait(n, e, c.turn) + roadSeconds(c.out) };
+      const link = { from: k, to, c, secs: junctionWait(n, e, c.turn) + roadSeconds(c.out), lanes: laneTask(e, i, c) };
       out[k].push(link);
       into[to].push(link);
     }
@@ -93,6 +96,7 @@ export function reach(net, from, { cost = (link) => link.secs, back = false } = 
   const secs = new Float64Array(size).fill(Infinity);
   const via = new Array(size).fill(null);
   const open = new OpenList();
+  const tree = { from, dist, secs, via };
   dist[from] = 0;
   secs[from] = 0;
   open.push({ k: from, d: 0 });
@@ -102,7 +106,7 @@ export function reach(net, from, { cost = (link) => link.secs, back = false } = 
     for (const link of (back ? net.into : net.out)[k]) {
       if (link.c.closed) continue;
       const to = back ? link.from : link.to;
-      const next = d + cost(link);
+      const next = d + cost(link) + (!back && rushed(tree, link) ? RUSHED_S : 0);
       if (next >= dist[to]) continue;
       dist[to] = next;
       secs[to] = secs[k] + link.secs;
@@ -110,7 +114,7 @@ export function reach(net, from, { cost = (link) => link.secs, back = false } = 
       open.push({ k: to, d: next });
     }
   }
-  return { from, dist, secs, via };
+  return tree;
 }
 
 const stepOf = (link) => ({ node: link.c.node.id, out: link.c.out.id });
@@ -141,9 +145,10 @@ export function planSeconds(M, e, metres, plan, abSecs) {
   return secs;
 }
 
+export const isCountryRoad = (e) => e.kind === 'land' && e.limit >= EXAM.fast.limit;
 function fastRuns(net, usable) {
   const { edges, out } = net;
-  const isFast = (k) => usable[k >> 1] && edges[k >> 1].kind === 'land' && edges[k >> 1].limit >= EXAM.fast.limit;
+  const isFast = (k) => usable[k >> 1] && isCountryRoad(edges[k >> 1]);
   const runs = [];
   for (let k = 0; k < out.length; k++) {
     if (!isFast(k) || blocked(edges[k >> 1])) continue;
@@ -175,7 +180,7 @@ export const quietStraight = (e) =>
   e.core.len >= EXAM.gbLength &&
   straightness(e) > 0.97;
 
-function sights(net, usable, area) {
+function sights(net, usable, rings) {
   const { edges, out } = net;
   const lists = {};
   const add = (tag, ...states) => (lists[tag] ??= []).push(states);
@@ -184,8 +189,6 @@ function sights(net, usable, area) {
     const i = k & 1;
     if (!usable[k >> 1] || blocked(e) || !out[k].length) continue;
     const n = endOf(e, i);
-    const middle = e.poly.at(e.len / 2);
-    if (hyp(middle.x - area.x, middle.z - area.z) < EXAM.areaReach) add('district', k);
     if (n.stop.includes(e.id)) add('stop', k);
     if (e.kind === 'zone' && e.oneway && i === 0 && !e.dbl) add('oneway', k);
     if (e.zebra != null) add('zebra', k);
@@ -194,7 +197,7 @@ function sights(net, usable, area) {
     if (e.narrow && i === (e.narrow.side < 0 ? 1 : 0)) add(e.narrow.site ? 'site' : e.narrow.van ? 'van' : 'narrow', k);
     for (const link of out[k]) {
       if (!usable[link.to >> 1]) continue;
-      if (n.type === 'roundabout') add('roundabout', k, link.to);
+      if (n.type === 'roundabout' || (rings?.has(link.c.out) && !rings.has(e))) add('roundabout', k, link.to);
       if (n.arrows && link.c.appr && e.core.len > 80) add('turnlane', k, link.to);
       if (link.c.turn !== 'straight' && link.c.out.zebraNear) {
         const zebraEnd = link.c.out.zebraNear === 'a' ? link.c.out.na : link.c.out.nb;
@@ -203,6 +206,17 @@ function sights(net, usable, area) {
     }
   }
   return Object.entries(lists).map(([tag, places]) => ({ tag, places }));
+}
+
+function streetsAround({ edges, out }, usable, { x, z }) {
+  const places = [];
+  for (let k = 0; k < out.length; k++) {
+    const e = edges[k >> 1];
+    if (!usable[k >> 1] || blocked(e) || !out[k].length) continue;
+    const middle = e.poly.at(e.len / 2);
+    if (hyp(middle.x - x, middle.z - z) < EXAM.areaReach) places.push([k]);
+  }
+  return places;
 }
 
 const shuffled = (R, list) => {
@@ -216,7 +230,7 @@ const shuffled = (R, list) => {
 const oneOf = (R, list) => list[Math.floor(R() * list.length)];
 
 class Trip {
-  constructor(net, usable, wander, from) {
+  constructor(net, usable, wander, from, loop) {
     this.net = net;
     this.usable = usable;
     this.at = from;
@@ -234,7 +248,7 @@ class Trip {
     this.park = null;
     this.drafts = 0;
     this.cost = (link) =>
-      this.usable[link.to >> 1]
+      this.usable[link.to >> 1] && (!loop || loop[link.to])
         ? link.secs * wander[link.to >> 1] + (this.used.get(link.to >> 1) || 0) * REPEAT_S
         : Infinity;
   }
@@ -262,54 +276,69 @@ class Trip {
 }
 
 const TASK_HOP_S = 50;
+const ROAM = { from: 45, to: 200, early: 2, sights: 7, tries: 15 };
 
-export function planExam(M, seed, { usable, start, first, area, sites, autobahn }) {
-  const budget = examBudget(M);
+export function planExam(M, seed, { usable, start, first = null, area = null, sites, autobahn = null, open = null }) {
   const net = roadNet(M);
   const { edges, state } = net;
   const R = mulberry32((seed * 31337 + 7) | 0);
-  const runs = budget.autobahn && autobahn ? [autobahn(state)] : fastRuns(net, usable);
-  const quiet = edges.flatMap((e, k) => (usable[k] && quietStraight(e) ? [[k * 2], [k * 2 + 1]] : []));
+  const loop = open && loopRoads(net);
+  const inside = (...states) => !loop || states.every((k) => loop[k]);
+  const countryRuns = fastRuns(net, usable).filter((run) => inside(run.start, run.end));
+  const quiet = edges
+    .flatMap((e, k) => (usable[k] && quietStraight(e) ? [[k * 2], [k * 2 + 1]] : []))
+    .filter(([k]) => inside(k));
   const corners = sites
     .filter((q) => [q.A, q.B, q.S].every((id) => usable[net.state(id, 0) >> 1]))
-    .map((q) => [state(q.A, q.ai), q]);
-  const things = sights(net, usable, area);
+    .map((q) => [state(q.A, q.ai), q])
+    .filter(([k]) => inside(k, k ^ 1));
+  const things = sights(net, usable, open && ringsOf(M))
+    .map(({ tag, places }) => ({ tag, places: places.filter((states) => inside(...states)) }))
+    .filter(({ places }) => places.length);
+  const district = area && { tag: 'district', places: streetsAround(net, usable, area) };
   const from = state(start, 0);
   const metresOf = (steps, counts) =>
     steps.reduce((sum, st) => sum + (counts(M.edges[st.out]) ? M.edges[st.out].len : 0), 0);
 
-  const draft = () => {
-    const wander = Float64Array.from(edges, () => 0.75 + 0.6 * R());
-    const trip = new Trip(net, usable, wander, from);
+  const draft = (budget, runs, district = null) => {
+    const wander = Float64Array.from(edges, () => 0.75 + budget.detours * R());
+    const trip = new Trip(net, usable, wander, from, loop);
     const target = budget.target[0] + (budget.target[1] - budget.target[0]) * R();
     const fastFirst = R() < 0.5;
-    const ending = R() < EXAM.revShare ? 'rev' : 'last';
-    const waiting = shuffled(R, things).slice(0, budget.sights);
-    const toDo = shuffled(R, R() < EXAM.turnShare ? ['gb', 'turn'] : ['gb']);
-    if (trip.look().dist[first] === Infinity) return null;
-    trip.go('town', first);
+    const wanted = R() < EXAM.revShare ? 'rev' : 'last';
+    const waiting = shuffled(R, things).slice(0, open ? ROAM.sights : budget.sights);
+    const districtFirst = R() < 0.5;
+    const toDo = shuffled(R, R() < EXAM.turnShare ? ['gb', 'turn'] : ['gb']).filter(
+      (task) => !open || (task === 'gb' ? quiet : corners).length,
+    );
+    const ending = open ? openEnding(wanted, toDo) : wanted;
+    if (first != null && !budget.straightThere) {
+      if (trip.look().dist[first] === Infinity) return null;
+      trip.go('town', first);
+    }
 
     const taskSeconds = () => toDo.reduce((sum, t) => sum + TASK_S[t] + TASK_HOP_S, 0);
-    const closing = TASK_S[ending] + TASK_HOP_S * 2;
+    const closing = (TASK_S[ending] || 0) + TASK_HOP_S * 2;
     const onTheWay = trip.look();
     const fits = runs.filter(
       (r) =>
         trip.secs + onTheWay.secs[r.start] + r.secs <= budget.fastBy &&
         trip.secs + onTheWay.secs[r.start] + r.secs + taskSeconds() + closing <= target,
     );
-    if (!fits.length) return null;
-    const street = oneOf(R, [...new Set(fits.map((r) => r.street))]);
+    if (!fits.length && !open) return null;
+    const street = fits.length && oneOf(R, [...new Set(fits.map((r) => r.street))]);
     const run = fits
       .filter((r) => r.street === street)
       .sort((a, b) => onTheWay.dist[a.start] - onTheWay.dist[b.start])[0];
-    const toRun = reach(net, run.start, { cost: trip.cost, back: true });
+    const toRun = run && reach(net, run.start, { cost: trip.cost, back: true });
 
     const closest = (places, room, ahead) => {
       const tree = trip.look();
       const near = new Map();
       for (const p of places) {
         const k = p[0];
-        if (k === tree.from || k >> 1 === trip.gb || (ahead && (k === run.start || p[1] === run.start))) continue;
+        if (k === tree.from || k >> 1 === trip.gb || (run && ahead && (k === run.start || p[1] === run.start)))
+          continue;
         const d = (tree.dist[k] + (ahead ? ahead.dist[k] : 0)) * (1 + 0.8 * R());
         if (tree.secs[k] + (ahead ? ahead.secs[k] : 0) > room) continue;
         if (d < (near.get(k >> 1)?.d ?? Infinity)) near.set(k >> 1, { d, p });
@@ -333,57 +362,130 @@ export function planExam(M, seed, { usable, start, first, area, sites, autobahn 
       }
       return true;
     };
-    const goSight = (room, ahead) => {
-      const { tag, places } = waiting.shift();
+    const goSight = ({ tag, places }, room, ahead) => {
       const place = closest(places, room, ahead);
-      if (!place) return;
+      if (!place) return false;
       const [k, next] = place;
       const link = next == null ? null : net.out[k].find((q) => q.to === next);
       if (link) trip.go('sight', k, {}, [stepOf(link)], next, link.secs);
       else trip.go('sight', k);
       trip.tags.push(tag);
+      return true;
+    };
+    const roam = () => {
+      const { secs } = trip.look();
+      const room = beforeEnd();
+      const places = [];
+      for (let k = 0; k < secs.length; k++)
+        if (secs[k] >= ROAM.from && secs[k] <= ROAM.to && secs[k] + (toEnd?.secs[k] || 0) <= room) places.push(k);
+      const fresh = places.filter((k) => !trip.used.has(k >> 1));
+      if (!places.length) return false;
+      trip.go('sight', oneOf(R, fresh.length ? fresh : places));
+      return true;
     };
     const beforeRun = () =>
       Math.min(budget.fastBy, target - closing - (fastFirst ? taskSeconds() : 0)) - trip.secs - run.secs;
-    const beforeEnd = () => target - closing - trip.secs;
+    const toEnd = ending && finals[ending];
+    const beforeEnd = () => target - (toEnd ? TASK_S[ending] : closing) - trip.secs;
 
-    if (!fastFirst) while (toDo.length) if (!goTask(beforeRun(), toRun)) return null;
-    const early = Math.ceil(waiting.length / 2);
-    while (waiting.length > early) goSight(beforeRun(), toRun);
-    trip.go('fast', run.start, {}, run.steps, run.end, run.secs - (run.ab ? 0 : roadSeconds(edges[run.start >> 1])));
-    trip.fast = run;
-    while (toDo.length) if (!goTask(beforeEnd())) return null;
-    while (waiting.length) goSight(beforeEnd());
+    const early = open && !run ? Math.max(0, waiting.length - ROAM.early) : Math.ceil(waiting.length / 2);
+    if (run) {
+      if (district && districtFirst && !goSight(district, beforeRun(), toRun)) return null;
+      if (!fastFirst) while (toDo.length) if (!goTask(beforeRun(), toRun)) return null;
+      while (waiting.length > early) goSight(waiting.shift(), beforeRun(), toRun);
+      trip.go('fast', run.start, {}, run.steps, run.end, run.secs - (run.ab ? 0 : roadSeconds(edges[run.start >> 1])));
+      trip.fast = run;
+      if (district && !districtFirst && !goSight(district, beforeEnd() - taskSeconds(), toEnd)) return null;
+    } else while (waiting.length > early) goSight(waiting.shift(), beforeEnd(), toEnd);
+    while (toDo.length)
+      if (!goTask(beforeEnd(), toEnd)) {
+        if (!open) return null;
+        toDo.shift();
+      }
+    while (waiting.length) goSight(waiting.shift(), beforeEnd(), toEnd);
+    if (open) while (roam());
+    if (!ending) return finished(trip);
 
+    if (open) trip.tree = reach(net, trip.at, { cost: onStreets });
     const tree = trip.look();
     const wish = target - trip.secs - TASK_S[ending];
     const taken = trip.turn ? [trip.turn.A, trip.turn.B, trip.turn.S] : [];
     const ends =
       ending === 'rev'
         ? corners.filter(([, q]) => q.node !== trip.turn?.node)
-        : quiet.filter(([k]) => k >> 1 !== trip.gb && !taken.includes(edges[k >> 1].id));
+        : open
+          ? open.parking
+          : quiet.filter(([k]) => k >> 1 !== trip.gb && !taken.includes(edges[k >> 1].id));
     const near = ends
       .filter(([k]) => k !== tree.from && tree.secs[k] <= budget.latest - trip.secs - TASK_S[ending])
       .map((p) => [Math.abs(tree.secs[p[0]] - wish), p])
       .sort((a, b) => a[0] - b[0])
       .filter(([, p], at, all) => all.findIndex(([, q]) => q[0] >> 1 === p[0] >> 1) === at)
       .slice(0, 8);
-    if (!near.length) return null;
+    if (!near.length) return open ? finished(trip) : null;
     const [k, site] = oneOf(R, near)[1];
     trip.go('last', k, ending === 'rev' ? { task: 'rev', site } : { task: 'last' });
     if (ending === 'rev') trip.rev = site;
     else trip.park = { edge: edges[k >> 1], side: k & 1 ? -1 : 1 };
-    trip.metres = trip.steps.reduce((sum, st) => sum + M.edges[st.out].len, 0) + (run.metres || 0);
+    return finished(trip);
+  };
+  const finished = (trip) => {
+    trip.metres = trip.steps.reduce((sum, st) => sum + M.edges[st.out].len, 0) + (trip.fast?.metres || 0);
     return trip;
   };
+  const onStreets = (link) => (link.c.out.kind === 'ramp' ? Infinity : link.secs);
+  const wayTo = (ends) => {
+    const trees = ends.map(([k]) => reach(net, k, { cost: onStreets, back: true }));
+    const nearest = (what) =>
+      Float64Array.from(net.out, (_, k) => trees.reduce((least, tree) => Math.min(least, tree[what][k]), Infinity));
+    const way = { dist: nearest('dist'), secs: nearest('secs') };
+    return way.secs.some((secs, k) => loop[k] && secs < Infinity) ? way : null;
+  };
+  const finals = open ? { rev: wayTo(corners), last: wayTo(open.parking) } : {};
+  const openEnding = (wanted, toDo) => {
+    const spare = corners.some(([, q]) => q.node !== corners[0][1].node) || !toDo.includes('turn');
+    const possible = [finals.rev && spare && 'rev', finals.last && 'last'].filter(Boolean);
+    return possible.includes(wanted) ? wanted : possible[0];
+  };
 
-  for (let at = 1; at <= EXAM.tries; at++) {
-    const trip = draft();
-    if (!trip || trip.secs > budget.latest || trip.secs < budget.shortest) continue;
-    if (metresOf(trip.steps, (e) => e.kind === 'zone') < EXAM.zone) continue;
-    if (metresOf(trip.steps, (e) => e.limit === 50) < EXAM.town) continue;
-    trip.drafts = at;
-    return trip;
-  }
-  return null;
+  const countrySeconds = (trip) =>
+    trip.steps.reduce((sum, st) => {
+      const e = M.edges[st.out];
+      return sum + (isCountryRoad(e) ? roadSeconds(e) : 0);
+    }, 0);
+  const complete = (trip, budget) =>
+    trip.secs >= EXAM.shortest &&
+    trip.secs <= budget.latest &&
+    countrySeconds(trip) >= EXAM.fast.enough &&
+    metresOf(trip.steps, (e) => e.kind === 'zone') >= EXAM.zone &&
+    metresOf(trip.steps, (e) => e.limit === 50) >= budget.town &&
+    !countRushed(M, M.edges[start], trip.steps);
+  const firstComplete = (budget, runs, district) => {
+    for (let at = 1; at <= (district ? EXAM.districtTries : EXAM.tries); at++) {
+      const trip = draft(budget, runs, district);
+      if (trip && complete(trip, budget)) return Object.assign(trip, { drafts: at });
+    }
+    return null;
+  };
+  const bestRoaming = () => {
+    let best = null;
+    for (let at = 1; at <= ROAM.tries; at++) {
+      const trip = draft(EXAM.country, countryRuns);
+      if (!trip || trip.secs > EXAM.country.latest) continue;
+      const round = trip.steps.some((st) => ringsOf(M).has(M.edges[st.out]));
+      const worth =
+        trip.steps.filter((st) => st.task).length * 1000 +
+        Math.min(trip.secs, EXAM.shortest) +
+        (round ? 400 : 0) -
+        countRushed(M, M.edges[start], trip.steps) * RUSHED_WORTH;
+      if (worth > (best?.worth ?? -Infinity)) best = Object.assign(trip, { drafts: at, worth });
+    }
+    return best;
+  };
+  if (open) return bestRoaming();
+  return (
+    (autobahn && R() < EXAM.autobahnShare && firstComplete(EXAM.autobahn, [autobahn(state)])) ||
+    firstComplete(EXAM.country, countryRuns, district) ||
+    firstComplete(EXAM.country, countryRuns)
+  );
 }

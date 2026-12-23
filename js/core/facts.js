@@ -25,9 +25,24 @@ const TABLES = {
   places: ['x', 'z', 'edge', 's', 'kind'],
   traffic: ['edge', 'hundredsPerDay', 'counted'],
 };
+const SCENE_TABLE = [
+  'spot',
+  'count',
+  'bike',
+  'foot',
+  'motorbike',
+  'lorry',
+  'from',
+  'to',
+  'workdays',
+  'winter',
+  'dusk',
+  'dark',
+  'wet',
+];
 const LISTS = ['nodes', 'lines'];
 const PATTERNS = [null, 'driving', 'turning', 'crossing', 'pedestrian', 'parked', 'following', 'other'];
-export const TRAFFIC_STEPS = [2500, 7500, 15000, 30000];
+const TRAFFIC_STEPS = [2500, 7500, 15000, 30000];
 
 const edgeId = (i) => (i < 0 ? null : 'q' + i);
 const empty = (problem) => ({
@@ -40,19 +55,25 @@ const empty = (problem) => ({
   stopGrid: makeGrid(),
 });
 
+function tableProblem(name, part, wanted) {
+  const { fields, rows } = part || {};
+  if (!Array.isArray(fields) || !Array.isArray(rows)) return 'no ' + name;
+  if (wanted.some((f) => !fields.includes(f))) return 'fields of ' + name;
+  const fits = (v, k) => {
+    if (LISTS.includes(fields[k])) return Array.isArray(v);
+    return fields[k] === 'name' ? typeof v === 'string' : Number.isInteger(v);
+  };
+  const whole = rows.every((r) => Array.isArray(r) && r.length === fields.length && r.every(fits));
+  return whole ? null : 'rows of ' + name;
+}
+
 function problemOf(raw, graph) {
   if (!raw || typeof raw !== 'object') return 'missing';
   if (raw.version !== VERSION) return 'version ' + raw.version;
   if (!Array.isArray(raw.sources) || !raw.graph) return 'incomplete';
   for (const [name, wanted] of Object.entries(TABLES)) {
-    const { fields, rows } = raw[name] || {};
-    if (!Array.isArray(fields) || !Array.isArray(rows)) return 'no ' + name;
-    if (wanted.some((f) => !fields.includes(f))) return 'fields of ' + name;
-    const fits = (v, k) => {
-      if (LISTS.includes(fields[k])) return Array.isArray(v);
-      return fields[k] === 'name' ? typeof v === 'string' : Number.isInteger(v);
-    };
-    if (!rows.every((r) => Array.isArray(r) && r.length === fields.length && r.every(fits))) return 'rows of ' + name;
+    const problem = tableProblem(name, raw[name], wanted);
+    if (problem) return problem;
   }
   if (!Array.isArray(raw.accidents.years) || !(raw.stops.hours > 0)) return 'incomplete';
   const kindsFit = (part) => Array.isArray(part.kinds) && records(part).every((r) => part.kinds[r.kind]);
@@ -83,6 +104,8 @@ export function readFacts(raw, graph = null) {
     edge: edgeId(edge),
     nodes: nodes.map((n) => 'Q' + n),
   }));
+  if (!tableProblem('scenes', raw.scenes, SCENE_TABLE))
+    for (const { spot, ...scene } of records(raw.scenes)) if (accidents[spot]) accidents[spot].scene = scene;
   const crossings = records(raw.crossings).map(({ kind, edge, ...rest }) => ({
     kind: 'crossing',
     ...rest,

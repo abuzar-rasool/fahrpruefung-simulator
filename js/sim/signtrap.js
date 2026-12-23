@@ -1,7 +1,7 @@
 import { armSide } from '../core/closures.js';
 import { mulberry32 } from '../core/util.js';
 
-export const TRAP_REASON = {
+const TRAP_REASON = {
   anlieger: ['Richtig, dort ist nur für Anlieger frei.', 'Correct, only residents may drive in there.'],
   noentry: ['Richtig, dort ist die Einfahrt verboten.', 'Correct, no entry there.'],
   oneway: ['Richtig, das ist eine Einbahnstraße.', 'Correct, that is a one-way street.'],
@@ -9,7 +9,7 @@ export const TRAP_REASON = {
   turnbanright: ['Richtig, hier ist Rechtsabbiegen verboten.', 'Correct, no right turn here.'],
   works: ['Richtig, die Straße ist wegen einer Baustelle gesperrt.', 'Correct, the road is closed for road works.'],
 };
-export const TRAP_NEXT = {
+const TRAP_NEXT = {
   straight: ['Fahren Sie bitte geradeaus weiter.', 'Please go straight on.'],
   left: ['Biegen Sie bitte hier nach links ab.', 'Please turn left here.'],
   right: ['Biegen Sie bitte hier nach rechts ab.', 'Please turn right here.'],
@@ -72,9 +72,9 @@ export function trapOptions(n, inE, outId) {
     if (!side) continue;
     const c = conns.find((q) => q.out === a.e);
     const wrongWay = !a.canOut && a.canIn && side !== 'straight';
-    if (!wrongWay && !(c && c.closed)) continue;
+    if (!wrongWay && !c?.closure) continue;
     const turn = c ? c.turn : side;
-    if (turn === plan.turn) continue;
+    if (turn === plan.turn || (!wrongWay && turn === 'straight' && c.closure.kind === 'turnban')) continue;
     const kind = wrongWay ? (plan.turn === 'straight' ? 'noentry' : 'oneway') : c.closure.kind;
     out.push({ kind, edge: a.e.id, side: turn, planTurn: plan.turn });
   }

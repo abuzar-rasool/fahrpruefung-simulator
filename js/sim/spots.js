@@ -1,3 +1,4 @@
+import { typicalTime } from '../core/conditions.js';
 import { clamp, hyp } from '../core/util.js';
 
 const SKIP_KIND = new Set(['motorway', 'ramp']);
@@ -300,10 +301,27 @@ export function discoverSpots(map, start) {
   return spots;
 }
 
-const JUNCTION = { reach: 12, before: 130, shortest: 75 };
+const JUNCTION = { reach: 12, before: 130, shortest: 70 };
+const VISITS = [0, 1, null, 1, 0, 0, null, 1];
 
 export const isTrainedJunction = (hazard, { at }) =>
   hazard.kind === 'accidents' && hazard.nodes.length > 0 && hyp(hazard.x - at[0], hazard.z - at[1]) < JUNCTION.reach;
+
+function runUp(map, e, dir) {
+  const steps = [];
+  let len = e.lane[dir].len;
+  for (;;) {
+    const start = dir === 0 ? e.na : e.nb;
+    if (len >= JUNCTION.before || start.type !== 'pass') break;
+    const c = start.conns.find((q) => !q.bike && !q.closed && q.out === e && q.outIdx === dir && edgeDriveable(q.in));
+    if (!c) break;
+    steps.unshift({ node: start.id, out: e.id });
+    e = c.in;
+    dir = c.inIdx;
+    len += c.poly.len + e.lane[dir].len;
+  }
+  return { e, dir, len, steps };
+}
 
 function approachTo(map, nodeIds, street) {
   let best = null;
@@ -317,14 +335,29 @@ function approachTo(map, nodeIds, street) {
   return best;
 }
 
-export function junctionSpots(map, hazards, junctions) {
+const wayOut = (node, e, { go, to }) =>
+  (node.connMap[e.id] || []).find(
+    (c) => !c.bike && !c.closed && !c.far && c.turn === go && (!to || c.out.street === to),
+  );
+
+function sceneFor(map, { hint, ways }, way, nodes, visit) {
+  const kind = VISITS[visit % VISITS.length];
+  const { other, more = 0, ...turn } = ways[(kind ?? visit) % ways.length];
+  const out = wayOut(map.nodes[way.node], way.e, turn);
+  return out ? { hint, other, more, calm: kind == null, node: way.node, from: way.e.id, out: out.out.id, nodes } : null;
+}
+
+export function junctionSpots(map, hazards, junctions, visits = null) {
   return junctions.flatMap((junction) => {
     const { id, from, name, watchDe, watchEn } = junction;
     const hazard = hazards.find((h) => isTrainedJunction(h, junction));
     const way = hazard && approachTo(map, hazard.nodes, from);
-    if (!way) return [];
+    const spotId = 'junction-' + id;
+    const scene = way && sceneFor(map, junction, way, hazard.nodes, visits ? visits(spotId) : 0);
+    if (!scene) return [];
+    const start = runUp(map, way.e, way.dir);
     return {
-      id: 'junction-' + id,
+      id: spotId,
       kind: 'junction',
       parked: false,
       icon: '●',
@@ -332,40 +365,14 @@ export function junctionSpots(map, hazards, junctions) {
       en: name,
       tipDe: watchDe,
       tipEn: watchEn,
-      introDe: 'Vor dir: ' + name,
-      introEn: 'Ahead: ' + name,
       targetNode: way.node,
-      ...poseOnEdge(way.e, way.dir, Math.max(12, way.len - JUNCTION.before)),
+      ...poseOnEdge(start.e, start.dir, Math.max(12, start.len - JUNCTION.before)),
+      plan: [...start.steps, { node: scene.node, out: scene.out }],
+      scene,
+      facts: hazard,
+      typical: { time: typicalTime(hazard.scene) },
     };
   });
-}
-
-export function nearestRoadSpot(map, x, z) {
-  let best = null;
-  for (const e of map.edgeList) {
-    if (!edgeDriveable(e)) continue;
-    const lane = e.lane[0];
-    const pr = lane.project(x, z);
-    if (!best || pr.dist < best.dist) best = { e, pr, dist: pr.dist };
-  }
-  if (!best) return null;
-  const e = best.e;
-  const lane = e.lane[0];
-  const s = clamp(best.pr.s, 8, Math.max(8, lane.len - 12));
-  const pose = poseOnEdge(e, 0, s);
-  return {
-    id: 'custom',
-    kind: 'custom',
-    parked: false,
-    icon: '◎',
-    de: pose.street || 'Gewählte Straße',
-    en: pose.street || 'Selected street',
-    tipDe: 'Tempolimit ' + pose.limit + ' km/h',
-    tipEn: 'Speed limit ' + pose.limit + ' km/h',
-    introDe: (pose.street ? 'Start: ' + pose.street + '. ' : '') + 'Fahr, wohin du möchtest.',
-    introEn: (pose.street ? 'Start: ' + pose.street + '. ' : '') + 'Drive anywhere you like.',
-    ...pose,
-  };
 }
 
 const EDGE_SHARE = 0.02;

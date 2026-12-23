@@ -8,6 +8,7 @@ import {
   conditionFor,
   conditionsDefaultOnce,
   rollConditions,
+  typicalTime,
 } from '../../js/core/conditions.js';
 
 test('a fixed choice is used as it is; random resolves to a real value', () => {
@@ -107,4 +108,28 @@ test('clampMoodOpt resets undrivable moods like rain, fog, dusk and night back t
   const keep = { time: 'abend', weather: 'bewoelkt' };
   clampMoodOpt(keep);
   assert.deepEqual(keep, { time: 'abend', weather: 'bewoelkt' });
+});
+
+const accidents = (change = {}) => ({ count: 8, from: 9, to: 18, dusk: 1, dark: 1, ...change });
+
+test('the usual time of the accidents at a junction decides between daylight and a low sun', () => {
+  assert.equal(typicalTime(accidents()), 'tag');
+  assert.equal(typicalTime(accidents({ from: 6, to: 10 })), 'abend');
+  assert.equal(typicalTime(accidents({ from: 17, to: 21 })), 'abend');
+  assert.equal(typicalTime(accidents({ dusk: 2, dark: 3 })), 'abend');
+  assert.equal(typicalTime(accidents({ from: 3, to: 16 })), null, 'spread over the day');
+  assert.equal(typicalTime(accidents({ count: 2, from: -1, to: -1, dusk: 0, dark: 0 })), 'tag');
+  assert.equal(typicalTime(accidents({ count: 2, from: -1, to: -1, dusk: 0, dark: 2 })), null, 'too few to tell');
+  assert.equal(typicalTime(undefined), null);
+});
+
+test('the usual time counts only while the setting is on automatic', () => {
+  Object.assign(SIM.opt, { time: 'zufall', weather: 'klar', dens: '1' });
+  assert.equal(rollConditions(undefined, { time: 'abend' }).time, 'abend');
+  for (const time of ['tag', 'abend']) {
+    SIM.opt.time = time;
+    assert.equal(rollConditions(undefined, { time: time === 'tag' ? 'abend' : 'tag' }).time, time);
+  }
+  SIM.opt.time = 'zufall';
+  assert.equal(rollConditions(undefined, { time: null }).time, 'tag');
 });

@@ -1,15 +1,15 @@
 import { CITY, MAP } from '../js/core/map.js';
-import { EXAM, roadSeconds } from '../js/core/exam-route.js';
+import { EXAM, isCountryRoad, roadSeconds } from '../js/core/exam-route.js';
 import { useCity } from '../test/helpers/fingerprint.js';
 
-const USAGE = `node tools/city_routes.js [city|exam|full] [from-to]
+const USAGE = `node tools/city_routes.js [city|exam] [from-to]
   plans the exam routes of the whole-city Offenbach for the seeds (default city 1-40) and prints
   the first turn at the first signal, the districts, the task order, the time on a country road, the Autobahn,
   and how much two routes share (length of common streets over the shorter route)`;
 
 const kind = process.argv[2] || 'city';
 const [from, to] = (process.argv[3] || '1-40').split('-').map(Number);
-if (!/^(city|exam|full)$/.test(kind) || !(from <= to)) {
+if (!/^(city|exam)$/.test(kind) || !(from <= to)) {
   console.log(USAGE);
   process.exit(2);
 }
@@ -42,7 +42,7 @@ for (let seed = from; seed <= to; seed++) {
     }
   }
   const tasks = steps.filter((st) => st.task).map((st) => st.task);
-  const fast = steps.map((st) => MAP.edges[st.out]).filter((e) => e.kind === 'land' && e.limit >= EXAM.fast.limit);
+  const fast = steps.map((st) => MAP.edges[st.out]).filter((e) => isCountryRoad(e));
   routes.push({
     seed,
     turn,

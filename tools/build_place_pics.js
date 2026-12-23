@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
-import { browser as launchBrowser, serve, waitFor } from '../test/helpers/browser.js';
+import { GAME, browser as launchBrowser, serve, waitFor } from '../test/helpers/browser.js';
 import { CITIES } from '../js/data/cities.js';
 import { REAL_TOWNS, TOWN_STYLES } from '../js/core/map.js';
 
@@ -49,7 +49,7 @@ async function openPlace(br, url, query) {
     };
   }, RANDOM_SEED);
   page.on('pageerror', (e) => console.warn('page error:', String(e)));
-  await page.goto(`${url}?${query}&time=tag&weather=klar&mute&debug`);
+  await page.goto(`${url}${GAME}?${query}&time=tag&weather=klar&mute&debug`);
   await waitFor(
     page,
     () => globalThis.document.documentElement.dataset.boot === 'ready' && !!globalThis.ATTRACT?.on,

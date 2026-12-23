@@ -58,6 +58,8 @@ test('the clearance needed depends on where the cyclist rides and on the road', 
   assert.equal(bikeGapNeed({ kind: 'town' }, { carLane: true }), BIKE_GAP.town);
   assert.equal(bikeGapNeed({ kind: 'land' }, { carLane: true }), BIKE_GAP.rural);
   assert.equal(bikeGapNeed({ kind: 'land' }, { carLane: false }), BIKE_GAP.lane);
+  assert.equal(bikeGapNeed({ kind: 'town' }, { carLane: true, cycleLo: -2.5, lo: -2.5 }), BIKE_GAP.lane);
+  assert.equal(bikeGapNeed({ kind: 'town' }, { carLane: true, cycleLo: -2.5, lo: -1.2 }), BIKE_GAP.town);
   assert.equal(BIKE_GAP.town, 1.5);
   assert.equal(BIKE_GAP.rural, 2);
 });

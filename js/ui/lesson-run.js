@@ -2,12 +2,16 @@ import { MAP, START } from '../core/map.js';
 import { SIM } from '../core/state.js';
 import { LESSON_BY_ID } from '../data/lessons.js';
 import { ACTIONS, INPUT } from '../input/controls.js';
+import { SCENE } from '../sim/junction-scene.js';
 import { discoverSpots } from '../sim/spots.js';
+import { runInit, runStep } from '../sim/topic-run.js';
 import { uiSfx } from '../audio/uisfx.js';
+import { junctionLesson } from './junction-practice.js';
 import { keyLabel } from './settings.js';
 
 export const LESSON_RUN = {
   lesson: null,
+  place: null,
   runId: 0,
   timer: null,
   phase: 'start',
@@ -47,6 +51,20 @@ const actKeys = (act) => actKeyList(act).join(' / ');
 export const withKeys = (text) => String(text || '').replace(/\{(\w+)\}/g, (m, act) => actKeys(act) || m);
 
 export function lessonSpotFor(lesson, map = MAP, start = START) {
+  if (lesson.again)
+    return {
+      ...lesson.spot,
+      de: `${lesson.de}: ${lesson.aboutDe}`,
+      en: `${lesson.en}: ${lesson.aboutEn}`,
+      introDe: lesson.goalDe,
+      introEn: lesson.goalEn,
+      icon: lesson.icon,
+      task: lesson.task,
+    };
+  if (lesson.junction) {
+    const { goalDe, goalEn, icon, spot } = lesson;
+    return { ...spot, de: goalDe, en: goalEn, introDe: goalDe, introEn: goalEn, icon };
+  }
   const spots = discoverSpots(map, start);
   if (!spots.length) return null;
   const pick =
@@ -82,6 +100,7 @@ export function lessonStart(lesson, exDist = 0) {
   }
   LESSON_RUN.runId += 1;
   LESSON_RUN.lesson = lesson || null;
+  LESSON_RUN.place = lesson?.place ? runInit(lesson.place) : null;
   LESSON_RUN.phase = 'start';
   LESSON_RUN.dist0 = exDist;
   LESSON_RUN.moved = false;
@@ -106,12 +125,13 @@ export function lessonClear() {
   }
   LESSON_RUN.runId += 1;
   LESSON_RUN.lesson = null;
+  LESSON_RUN.place = null;
   LESSON_RUN.done = false;
   SIM.lesson = null;
 }
 
 export function lessonById(id) {
-  return LESSON_BY_ID[id] || null;
+  return LESSON_BY_ID[id] || junctionLesson(id);
 }
 
 const STEPS = ['start', 'steer', 'ind', 'look', 'brake'];
@@ -148,18 +168,29 @@ const stepText = (n, of) => ({ subDe: 'Schritt ' + n + ' von ' + of, subEn: 'Ste
 
 function metresLeft(l, dist) {
   const left = Math.ceil(Math.max(0, l.minDist - dist) / 10) * 10;
-  return left ? { subDe: 'Noch ' + left + ' m', subEn: left + ' m to go' } : { subDe: '', subEn: '' };
+  if (!left) return { subDe: '', subEn: '' };
+  const km = (left / 1000).toFixed(1);
+  const [de, en] = left < 1000 ? [left + ' m', left + ' m'] : [km.replace('.', ',') + ' km', km + ' km'];
+  return { subDe: 'Noch ' + de, subEn: en + ' to go' };
+}
+
+function placeCard({ de, en, task, ...l }, dist) {
+  const { subDe, subEn } = metresLeft(l, dist);
+  const line = (count, left) => [count, left].filter(Boolean).join(' · ');
+  return { de: task.taskDe, en: task.taskEn, subDe: line(de, subDe), subEn: line(en, subEn) };
 }
 
 export function lessonCard(run = LESSON_RUN, dist = 0) {
   const l = run.lesson;
   if (!l) return null;
+  if (l.junction) return { de: l.shortDe, en: l.shortEn, subDe: l.goalDe, subEn: l.goalEn };
   const phase = run.done ? 'done' : run.phase;
   if (l.onboarding || l.needStop) {
     const [de, en] = PHASE_GOALS[phase];
     const at = STEPS.indexOf(phase);
     return { de, en, ...(l.onboarding ? stepText(at < 0 ? STEPS.length : at + 1, STEPS.length) : metresLeft(l, dist)) };
   }
+  if (l.task && !run.done) return placeCard(l, dist);
   const [de, en] = run.done ? PHASE_GOALS.done : GOALS[l.id] || [l.shortDe, l.shortEn];
   if (l.needInd && !(run.sawInd && run.sawLook && run.moved))
     return { de, en, ...stepText(run.sawInd && run.sawLook ? PULL_STEPS : run.sawInd ? 2 : 1, PULL_STEPS) };
@@ -172,6 +203,16 @@ export function lessonAction(run = LESSON_RUN) {
   if (run.phase === 'steer') return run.steerL ? ACTIONS_FOR.right : ACTIONS_FOR.left;
   if (run.phase === 'ind') return run.indL ? ACTIONS_FOR.indR : ACTIONS_FOR.indL;
   return ACTIONS_FOR[run.phase] || null;
+}
+
+const COMPLETE_MS = 900;
+function completeSoon(lesson, runId, onComplete) {
+  LESSON_RUN.timer = setTimeout(() => {
+    LESSON_RUN.timer = null;
+    if (LESSON_RUN.runId !== runId || LESSON_RUN.lesson !== lesson) return;
+    if (SIM.state === 'drive') onComplete(lesson);
+    else completeSoon(lesson, runId, onComplete);
+  }, COMPLETE_MS);
 }
 
 export function lessonTick(P, EX, dt, onComplete) {
@@ -190,7 +231,8 @@ export function lessonTick(P, EX, dt, onComplete) {
 
   let ready;
   const prevPhase = LESSON_RUN.phase;
-  if (l.onboarding) {
+  if (LESSON_RUN.place) ready = runStep(LESSON_RUN.place, P);
+  else if (l.onboarding) {
     const wheel = P.wheel || 0;
     if (LESSON_RUN.phase === 'start' && P.v > 1.2) LESSON_RUN.phase = 'steer';
     if (LESSON_RUN.phase === 'steer') {
@@ -210,6 +252,8 @@ export function lessonTick(P, EX, dt, onComplete) {
     }
     if (LESSON_RUN.phase !== prevPhase && LESSON_RUN.phase !== 'done') uiSfx('toggle');
     ready = LESSON_RUN.stopped;
+  } else if (l.junction) {
+    ready = !!SCENE.now?.result;
   } else if (l.needStop) {
     const brakeAt = l.brakeAt || l.minDist;
     if (LESSON_RUN.phase === 'start' && LESSON_RUN.moved) LESSON_RUN.phase = 'drive';
@@ -228,13 +272,6 @@ export function lessonTick(P, EX, dt, onComplete) {
   if (ready) {
     LESSON_RUN.done = true;
     uiSfx('reveal');
-    const id = LESSON_RUN.runId;
-    if (onComplete) {
-      LESSON_RUN.timer = setTimeout(() => {
-        LESSON_RUN.timer = null;
-        if (SIM.state !== 'drive' || LESSON_RUN.runId !== id || LESSON_RUN.lesson !== l) return;
-        onComplete(l);
-      }, 900);
-    }
+    if (onComplete) completeSoon(l, LESSON_RUN.runId, onComplete);
   }
 }

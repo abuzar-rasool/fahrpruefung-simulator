@@ -31,7 +31,7 @@ test('no comments in Python, shell scripts, workflow files, the page or generate
         .forEach((l, i) => {
           if (/^\s*#/.test(l) && !(i === 0 && l.startsWith('#!'))) bad.push(f + ':' + (i + 1));
         });
-    if (f === 'index.html') {
+    if (f === 'index.html' || f === 'drive.html') {
       const s = read(f);
       if (s.includes('<!--')) bad.push(f + ': <!--');
       for (const m of s.matchAll(/<style>([\s\S]*?)<\/style>/g))
