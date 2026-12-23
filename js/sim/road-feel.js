@@ -34,6 +34,7 @@ const GRIP = 9.6;
 const TYRE_DELAY = 0.1;
 const FULL_BLOW = 0.4;
 const REACH = COMPACT.along[0] + 0.3;
+const KERB_NEAR = 0.3;
 
 const lattice = (i, j) => {
   let n = Math.imul(i, 0x27d4eb2d) ^ Math.imul(j, 0x165667b1);
@@ -161,7 +162,10 @@ function meetKerbs(wheels, P, node, dt, time) {
 
 function nearKerb(P, loc) {
   if (P.jx || !loc) return true;
-  return loc.dist + REACH > loc.e.hw;
+  const road = loc.e.poly.at(loc.s);
+  const ahead = Math.abs(Math.cos(P.h) * road.dx + Math.sin(P.h) * road.dz);
+  const across = Math.sqrt(Math.max(0, 1 - ahead * ahead));
+  return loc.dist + ahead * COMPACT.track + across * COMPACT.along[0] + KERB_NEAR > loc.e.hw;
 }
 
 const heights = [0, 0, 0, 0];
