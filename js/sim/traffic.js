@@ -1,3 +1,4 @@
+import { speedBeforeBump } from './bumps.js';
 import { RNG, clamp, hyp, kmh, ms, mulberry32, pick, rand, wrapPi } from '../core/util.js';
 import { MAP, guessConn, leftish, limitNow, locate, sigState, yieldsTo } from '../core/map.js';
 import { CW, laneEnding } from '../core/carriageway.js';
@@ -1055,6 +1056,7 @@ export function stepVeh(v, dt) {
   );
   let v0 = v.type === 'bike' ? v.vb : v.siren ? Math.min(ms(e.limit > 60 ? 115 : 68), v.sirenCap) : limit * v.v0f;
   if (!v.conn) v0 = Math.min(v0, e.vcap || Infinity, curveAhead(v.poly, v.s, MAP.info.city && v.isGhost ? 1.8 : 2.4));
+  if (e.bumps && !v.conn && v.type !== 'bike') v0 = Math.min(v0, speedBeforeBump(e, edgeS(v), v.idx === 0));
   if (MAP.info.city && v.type !== 'bike') v0 = Math.min(v0, junctionAfterNext(v));
   if (!v.conn) {
     const n = endNode(e, v.idx);

@@ -4,6 +4,8 @@ import { SIM } from '../../js/core/state.js';
 import { KERB } from '../../js/core/kerbs.js';
 import { MAP, locate, realTown } from '../../js/core/map.js';
 import { CAR, P, playerReset, playerStep } from '../../js/sim/player.js';
+import { BUMPS } from '../../js/sim/bumps.js';
+import { TR, mkVeh, placeOnLane, stepVeh } from '../../js/sim/traffic.js';
 import { rideStep } from '../../js/sim/road-feel.js';
 import { COMPACT, HEAVY, bodyStep, newBody } from '../../js/sim/suspension.js';
 import { mulberry32, setRng } from '../../js/core/util.js';
@@ -147,22 +149,50 @@ test('a speed bump lifts the front and then the rear of the car and is felt hard
   MAP.built = false;
   town(3);
   const e = longStreet();
-  const over = (kmh) => {
+  const over = (kind, kmh) => {
     const v = kmh / 3.6;
-    e.bumps = [e.trimA + 30];
-    const seen = roll(e, { speed: v, seconds: 24 / v, from: 12 });
+    e.bumps = [{ kind, s: e.trimA + 30 }];
+    const seen = roll(e, { speed: v, seconds: 30 / v, from: 12 });
     const wheels = [0, 2].map((k) => seen.map((b) => b.wheels[k]));
     const tops = wheels.map((list) => list.indexOf(Math.max(...list)) * DT * v);
     return { gap: tops[1] - tops[0], lift: Math.max(...wheels[0]), tyre: seen.at(-1).tyres[0], knock: knock(seen) };
   };
-  const slow = over(10);
-  const fast = over(30);
+  const kinds = Object.entries(BUMPS).map(([kind, { height }]) => ({
+    kind,
+    height,
+    slow: over(kind, 10),
+    fast: over(kind, 30),
+  }));
   MAP.built = false;
-  assert.equal(slow.tyre.on, 'bump');
-  assert.ok(slow.lift > 0.05, `lifted ${slow.lift.toFixed(3)} m`);
-  assert.ok(Math.abs(slow.gap - CAR.L) < 0.4, `front and rear ${slow.gap.toFixed(2)} m apart`);
-  assert.ok(fast.tyre.hit > slow.tyre.hit * 1.5, `${fast.tyre.hit} against ${slow.tyre.hit}`);
-  assert.ok(fast.knock > slow.knock * 1.4, `${fast.knock} against ${slow.knock}`);
+  for (const { kind, height, slow, fast } of kinds) {
+    assert.equal(slow.tyre.on, 'bump', kind);
+    assert.ok(Math.abs(slow.lift - height) < 0.02, `${kind} lifts ${slow.lift.toFixed(3)} m`);
+    assert.ok(fast.tyre.hit > slow.tyre.hit * 1.5, `${kind}: ${fast.tyre.hit} against ${slow.tyre.hit}`);
+    assert.ok(fast.knock > slow.knock * 1.3, `${kind}: ${fast.knock} against ${slow.knock}`);
+  }
+  const [bump, hump] = kinds;
+  assert.ok(Math.abs(bump.slow.gap - CAR.L) < 0.4, `front and rear ${bump.slow.gap.toFixed(2)} m apart`);
+  assert.ok(bump.fast.tyre.hit > hump.fast.tyre.hit * 2, 'the short one knocks, the long one swings');
+});
+
+test('other cars slow down before a speed bump and speed up again', () => {
+  MAP.built = false;
+  town(3);
+  const e = longStreet();
+  e.bumps = [{ kind: 'hump', s: e.trimA + e.lane[0].len * 0.5 }];
+  TR.veh = [];
+  TR.player = null;
+  const car = { ...mkVeh('car'), v: 11, v0f: 1 };
+  placeOnLane(car, e, 0, 8);
+  const seen = [];
+  for (let i = 0; i < 60 * 30 && car.e === e && !car.conn; i++) {
+    stepVeh(car, DT);
+    seen.push([car.s, car.v]);
+  }
+  MAP.built = false;
+  const speed = (part) => seen.find(([s]) => s > e.lane[0].len * part)[1] * 3.6;
+  assert.ok(speed(0.5) < 24, `${speed(0.5).toFixed(0)} km/h on the hump`);
+  assert.ok(speed(0.2) > 35, `${speed(0.2).toFixed(0)} km/h before it`);
 });
 
 const leaveCity = () => {

@@ -3,6 +3,7 @@ import { MAP, realTown } from '../core/map.js';
 import { clamp, smooth01 } from '../core/util.js';
 import { onYard } from '../core/kerbs.js';
 import { kerbContact } from './kerb.js';
+import { bumpHeight, bumpMet } from './bumps.js';
 import { COMPACT, bodyStep, newBody } from './suspension.js';
 
 export const SURFACES = {
@@ -25,7 +26,6 @@ const MARK = {
   tram: { on: 'rail', height: -0.012, length: 0.22 },
   railway: { on: 'rail', height: 0.018, length: 0.22 },
   joint: { on: 'joint', height: -0.01, length: 0.22 },
-  bump: { on: 'bump', height: 0.07, length: 0.9 },
 };
 const EDGE = 1.5;
 const CLIMB = 0.1;
@@ -67,7 +67,6 @@ function marksOn(e) {
   if (e.rail != null) for (const side of [-1, 1]) marks.push({ s: e.rail + side * RAIL.gauge, mark: MARK.railway });
   for (const [a, b, level] of e.levels || [])
     if (level > 0) for (const s of [a, b]) if (s > EDGE && s < e.len - EDGE) marks.push({ s, mark: MARK.joint });
-  for (const s of e.bumps || []) marks.push({ s, mark: MARK.bump });
   MARKS.set(e, marks);
   return marks;
 }
@@ -135,6 +134,14 @@ function crossMarks(e, wheels, P, time) {
       const w = wheels[i];
       if (w.edge === e && w.last < s !== w.s < s) rollOver(w, P.tyres[i], mark, P.v, time);
     }
+}
+
+function climbBumps(e, wheels, P, time) {
+  wheels.forEach((w, i) => {
+    w.base += bumpHeight(e, w.s);
+    const height = w.edge === e ? bumpMet(e, w.last, w.s) : 0;
+    if (height) strike(P.tyres[i], 'bump', height, P.v, time);
+  });
 }
 
 const offTheMap = (P, loc) => !loc || (!P.jx && loc.dist > loc.e.hw + (loc.e.sw || 0) + 2.8);
@@ -221,6 +228,7 @@ export function rideStep(dt, P, time, node = null) {
   const placed = moveWheels(wheels, P, loc) > JUMP || fresh;
   if (nearKerb(P, loc)) meetKerbs(wheels, P, node, dt, time);
   else for (const w of wheels) w.over = -1;
+  if (loc?.e.bumps) climbBumps(loc.e, wheels, P, time);
   if (placed) standHere(ride, wheels, P);
   else meetMarks(wheels, P, loc, time);
   const travel = Math.abs(P.sv) * dt;

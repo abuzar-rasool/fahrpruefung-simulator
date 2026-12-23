@@ -117,8 +117,10 @@ nothing from it goes back into position, speed, steering or the examiner, so the
 - **`js/sim/road-feel.js`** gives that height. `SURFACES` holds the roughness per surface in the unit of ISO 8608; the
   unevenness is a fixed function of the place, so the same spot always feels the same. `surfaceOf(e)` reads `e.surface`,
   and without it the kind of street, the traffic-calmed area and the mapped "uneven road" sign. Kerbs come from
-  `kerbContact`, tram rails from `graph.tram`, the level crossing from `e.rail`, bridge joints from `e.levels` and speed
-  bumps from `e.bumps` (metres along the street). A new bump is one row in `MARK` and one line in `marksOn`.
+  `kerbContact`, tram rails from `graph.tram`, the level crossing from `e.rail` and bridge joints from `e.levels`.
+- **`js/sim/bumps.js`** holds the speed bumps from `e.bumps`, a list of `{ kind, s }` with `s` in metres along the street.
+  `BUMPS` has the height, length, ramp and passing speed of a `bump`, `hump`, `table` and `cushion`. Traffic slows down
+  before them (`speedBeforeBump`). Without the field nothing changes.
 - **`P.tyres`** is the signal for the sound: four objects (front right, front left, rear right, rear left) with `surface`,
   `hit` (0 to 1), `on` (`kerb`, `rail`, `joint`, `bump`) and `time` (`TR.time` of the last hit, -1 for none).
 - **`js/render/car-lean.js`** is for the picture: the car around the driver moves fully, the head follows 40 % of it, and
