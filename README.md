@@ -38,6 +38,7 @@
 - **Drive through a living city.** People walk, wait at the stops and cross the road. Zebra crossings and bus stops in Offenbach lie where they really are, and traffic is busy on main roads and quiet in side streets.
 - **Practise in Frankfurt am Main.** Choose TÜV Kalbach, TÜV Rebstock or Innenstadt.
 - **Recognise the real streets.** Buildings, street trees, lawns and the Frankfurt skyline come from official survey data, aerial photographs and OpenStreetMap.
+- **Feel the road.** The car dips when you brake, leans in a bend and moves over kerbs, paving and rough streets, like a real small car. You can switch to a calm view.
 - **Build the habit of looking.** With a webcam, turn your head to check mirrors and blind spots. Switch to keyboard checks at any time.
 - **Read the road.** Practise German right-of-way rules with official traffic signs, cars, cyclists and pedestrians. Get feedback on your lane position and how close you drive to the kerb.
 - **Watch your speed.** Practice and exam drives warn you above 3 km/h over the limit. Correct your speed immediately. More than 5 km/h over in town or 10 km/h outside town for longer than three seconds ends the mock test.

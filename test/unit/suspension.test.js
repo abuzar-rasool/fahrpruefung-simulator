@@ -144,6 +144,7 @@ test('a tyre that climbs the kerb lifts its corner and reports one hit, harder t
 });
 
 test('a speed bump lifts the front and then the rear of the car and is felt harder at speed', () => {
+  MAP.built = false;
   town(3);
   const e = longStreet();
   const over = (kmh) => {
@@ -156,6 +157,7 @@ test('a speed bump lifts the front and then the rear of the car and is felt hard
   };
   const slow = over(10);
   const fast = over(30);
+  MAP.built = false;
   assert.equal(slow.tyre.on, 'bump');
   assert.ok(slow.lift > 0.05, `lifted ${slow.lift.toFixed(3)} m`);
   assert.ok(Math.abs(slow.gap - CAR.L) < 0.4, `front and rear ${slow.gap.toFixed(2)} m apart`);

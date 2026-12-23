@@ -4,6 +4,9 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### New
+- **You feel the road.** Your car now rides on four springs, with the values of a normal small car. It dips when you brake, rocks back once when it stops, leans in a bend and lifts over a kerb. Rough streets, paving, tram rails and the joints of a bridge move the car, smooth asphalt hardly does. Cars near you dip and lean, too. The car itself drives and brakes exactly as before. If the movement makes you feel sick, turn off *The view moves with the car* in the settings under *View*.
+
 ## 2.2.0 (2026-12-23)
 
 ### In short
