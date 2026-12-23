@@ -6,7 +6,7 @@
 
 <p>
   <a href="https://abuzar-rasool.github.io/fahrpruefung-simulator/"><img alt="Play in browser" src="https://img.shields.io/badge/Play_in_browser-2f855a"></a>
-  <img alt="Version 2.1.1" src="https://img.shields.io/badge/version-v2.1.1-2b6cb0">
+  <img alt="Version 2.2.0" src="https://img.shields.io/badge/version-v2.2.0-2b6cb0">
   <a href="LICENSE"><img alt="Source-Available licence" src="https://img.shields.io/badge/licence-Source--Available-4a5568"></a>
 </p>
 
@@ -28,6 +28,7 @@
 
 ## What you get
 
+- **Start with one thing at a time.** A two-minute introduction on a quiet street teaches speed, steering, braking, signalling and looking over your shoulder, then one left turn with all of it. The next step comes only when you have managed the one before.
 - **Learn in six steps.** Follow the Learning Path from First Drive → Moving Off → 30-Zone → Right Before Left → Traffic Lights → Mock Exam.
 - **Drive wherever you like.** Free roam lets you choose the street and the direction on the city map. Nobody tells you the way, but your mistakes are still pointed out.
 - **Practise at real junctions.** At junctions in Offenbach and Frankfurt with many recorded accidents you meet the situation that is typical there, for example a cyclist from the side. The list says what the official statistics record.
@@ -66,9 +67,9 @@
 
 ## Start driving
 
-**[Play in your browser](https://abuzar-rasool.github.io/fahrpruefung-simulator/)** on a computer. No installation needed. The start page lets you try four situations at once; *Drive now* opens the simulator. If you’re new, its main button starts a short first drive. To skip the start page, bookmark [the simulator itself](https://abuzar-rasool.github.io/fahrpruefung-simulator/drive.html).
+**[Play in your browser](https://abuzar-rasool.github.io/fahrpruefung-simulator/)** on a computer. No installation needed. The start page lets you try four situations at once; *Drive now* opens the simulator. If you’re new, its main button starts the two-minute introduction. To skip the start page, bookmark [the simulator itself](https://abuzar-rasool.github.io/fahrpruefung-simulator/drive.html).
 
-You drive with the keyboard at once. After the first drive, Glowlane offers to set up your camera, so you practise turning your head. Your video stays on your device. You can also find the setup in Help and Settings.
+You drive with the keyboard. If your computer has a camera, your first visit asks once whether you want to set it up, so you practise turning your head as in the real test. That is recommended, but you can go on with the keys. Your video stays on your device. As long as the camera is off, the setup waits on the home screen; you also find it in Help and Settings.
 
 | Action                                    | Default controls                                  |
 | ----------------------------------------- | ------------------------------------------------- |
@@ -126,7 +127,7 @@ A webcam is optional. The first start needs an internet connection to load the c
 
 **Can I use a phone or tablet?** Turn a tablet sideways to use the on-screen wheel, pedals and buttons. Phones aren’t supported yet.
 
-**What data do you collect?** Settings and progress stay in your browser. If you decline statistics, Glowlane still counts visits anonymously. It only shares driving statistics such as faults with your consent. You can change your choice in Settings. Read the [privacy notice](https://abuzar-rasool.github.io/fahrpruefung-simulator/privacy.html).
+**What data do you collect?** Settings and progress stay in your browser. If you decline statistics, Glowlane still counts visits anonymously. It only shares driving statistics, such as faults and how smoothly the picture ran, with your consent. You can change your choice in Settings. Read the [privacy notice](https://abuzar-rasool.github.io/fahrpruefung-simulator/privacy.html).
 
 ## For contributors & developers
 

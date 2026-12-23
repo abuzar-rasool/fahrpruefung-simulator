@@ -136,6 +136,8 @@ export const FAULT_TITLES = {
   kerbRamp: ['Auf den Gehweg gefahren', 'Drove onto the pavement'],
 };
 
+const TOO_LATE = ['Zu spät geblinkt', 'Indicated too late'];
+
 export const TITLE_VARIANTS = {
   crash: [
     [/Radfahrer/, 'Radfahrer angefahren', 'Hit a cyclist'],
@@ -143,14 +145,16 @@ export const TITLE_VARIANTS = {
   ],
   door: [[/^Gegen/, 'Gegen Autotür gefahren', 'Hit a car door']],
   ind: [
-    [/^Zu späte/, 'Zu spät geblinkt', 'Indicated too late'],
+    [/^Zu späte/, ...TOO_LATE],
     [/wieder aus$/, 'Blinker zu früh aus', 'Indicator off too soon'],
   ],
   kerb: [[/Fahrbahnbegrenzung/, 'Fahrbahnrand überfahren', 'Over the road edge']],
   kerbTouch: [[/Fahrbahnbegrenzung/, 'Fahrbahnrand berührt', 'Touched the road edge']],
+  lcInd: [[/: zu späte/, ...TOO_LATE]],
   parkKerb: [[/berührt/, 'Bordstein berührt', 'Kerb touched']],
   pedhit: [[/^Kind/, 'Kind angefahren', 'Hit a child']],
   pednear: [[/^Kind/, 'Kind gefährdet', 'Endangered a child']],
+  pullInd: [[/^Zu späte/, ...TOO_LATE]],
   rail: [[/leitplanke/i, 'Leitplanke berührt', 'Hit the crash barrier']],
   row: [[/Radfahrer/, 'Radfahrer übersehen', 'Ignored a cyclist']],
   sh: [

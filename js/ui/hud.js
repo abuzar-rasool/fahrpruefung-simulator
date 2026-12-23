@@ -15,7 +15,7 @@ import { tipFor } from './tips.js';
 import { coachShowing, coachTicked, coachUpdate } from './coach.js';
 import { addNote, cardAway, cardBack, cardNow, makeNote } from './direction.js';
 import { toastShow, toastsClear } from './toasts.js';
-import { dirIcon, icon, mountIcons } from './icons.js';
+import { dirIcon, icon } from './icons.js';
 import { capsBind, capsHtml, capsKey, inputKind, onTouch } from './keycaps.js';
 import { LESSON_RUN, lessonAction, lessonCard } from './lesson-run.js';
 import { lookNeed, turnSide } from './lookneed.js';
@@ -111,7 +111,6 @@ export function hudClear() {
 function hudSetup() {
   if (HUD.ready || typeof document === 'undefined' || !$('hud')) return;
   HUD.ready = true;
-  mountIcons();
   relabel();
   capsBind();
   for (const [id, act] of [
@@ -264,12 +263,14 @@ function cardUpdate() {
   const card = cardNow(HUD.notes, s);
   cls('instr', 'gone', !card);
   if (!card) return;
-  HUD.back = cardBack(HUD.back, {
-    v: s.v,
-    junction: s.junction,
-    junctionIn: s.nearIn,
-    fresh: card.start || (!!s.lesson && !LESSON_RUN.moved),
-  });
+  HUD.back =
+    !card.stays &&
+    cardBack(HUD.back, {
+      v: s.v,
+      junction: s.junction,
+      junctionIn: s.nearIn,
+      fresh: card.start || (!!s.lesson && !LESSON_RUN.moved),
+    });
   cls('instr', 'back', HUD.back);
   cls('instr', 'away', cardAway(HUD.back, P.lookYaw || 0));
   put('instrDist', 'text', card.metres == null ? '' : card.metres + ' m');
@@ -353,7 +354,7 @@ function parkSetDue() {
 }
 
 function promptSnap() {
-  const helping = !!SIM.help && !!SIM.opt.hint && EX.phase === 'drive';
+  const helping = !!SIM.help && !!SIM.opt.hint && !EX.quiet && EX.phase === 'drive';
   const parked = !EX.started && !!P.hand;
   const need = helping && !parked ? lookNeed() : null;
   const side = !helping || parked ? 0 : EX.started ? turnSide() : -1;
@@ -361,7 +362,7 @@ function promptSnap() {
   s.demo = SIM.mode === 'demo';
   s.paused = SIM.state !== 'drive';
   s.help = !!SIM.help;
-  s.hints = !!SIM.opt.hint;
+  s.hints = !!SIM.opt.hint && !EX.quiet;
   s.stalled = !!P.stalled;
   s.hand = !!P.hand;
   s.v = P.v;
@@ -380,6 +381,7 @@ function promptSnap() {
   s.coach = coachShowing();
   s.coachOk = coachTicked();
   s.lesson = SIM.lesson ? lessonAction() : null;
+  s.fading = !!EX.fade && EX.fade.at == null;
   s.env = SIM.env || NO_ENV;
   s.turn = side < 0 ? 'left' : side > 0 ? 'right' : null;
   s.turnNear = !!side && (!EX.started || P.apDist < SIGNAL_FROM);

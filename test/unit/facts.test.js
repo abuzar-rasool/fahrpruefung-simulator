@@ -157,7 +157,8 @@ for (const { id } of CITIES)
     assert.equal(raw.graph.stamp, graphStamp(graph), 'the map changed: run node tools/build_street_facts.js');
     assert.equal(readFacts(raw, graph).problem, null);
     for (const source of [SOURCES.accidents, SOURCES.map, SOURCES.timetable]) assert.ok(raw.sources.includes(source));
-    for (const [name, least] of Object.entries(LEAST[id])) assert.ok(raw[name].rows.length >= least, `${id} ${name}`);
+    for (const [name, least] of Object.entries(LEAST[id] || {}))
+      assert.ok(raw[name].rows.length >= least, `${id} ${name}`);
   });
 
 for (const { id } of CITIES)

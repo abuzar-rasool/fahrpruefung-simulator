@@ -145,6 +145,19 @@ export function closeMappedTurns(M, bans) {
   }
 }
 
+export function closeTraps(M) {
+  const open = (c) => !c.bike && !c.closed;
+  const stuck = (c) => {
+    const n = c.outIdx === 0 ? c.out.nb : c.out.na;
+    return !['portal', 'deadend', 'rampend'].includes(n.type) && !n.connMap[c.out.id]?.some(open);
+  };
+  const conns = M.nodeList.flatMap((n) => n.conns.filter((c) => !c.bike));
+  for (let found = conns; found.length;) {
+    found = conns.filter((c) => !c.closed && stuck(c));
+    for (const c of found) closeConn(c, null);
+  }
+}
+
 function usedByRoute(M) {
   const edges = new Set(M.route.map((s) => s.out));
   const nodes = new Set(M.route.map((s) => s.node));

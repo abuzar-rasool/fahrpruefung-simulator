@@ -61,8 +61,10 @@ function resultSoon(runId, wait) {
   }, wait);
 }
 
-export function startDrive(mode, practice = false, lesson = null) {
-  if (!practice && !newTownGate(mode, lesson ? lesson.id : '')) return;
+export function startDrive(mode, practice = false, wanted = null) {
+  if (!practice && !newTownGate(mode, wanted ? wanted.id : '')) return;
+  const spot = wanted ? lessonSpotFor(wanted) : mode === 'free' ? SIM.freeSpot || null : null;
+  const lesson = wanted?.onboarding && !spot?.intro ? null : wanted;
   if (finishTimer) {
     clearTimeout(finishTimer);
     finishTimer = null;
@@ -80,8 +82,7 @@ export function startDrive(mode, practice = false, lesson = null) {
   driveEl.dataset.lesson = lesson ? lesson.id : '';
   driveEl.classList.toggle('real', !SIM.help);
   setRng(Math.random);
-  const spot = lesson ? lessonSpotFor(lesson) : mode === 'free' ? SIM.freeSpot || null : null;
-  if (lesson && !lesson.again) SIM.freeSpot = lesson.junction ? null : spot;
+  if (wanted && !wanted.again) SIM.freeSpot = wanted.junction || spot?.intro ? null : spot;
   startSimDrive(mode, practice, spot);
   if (lesson) lessonStart(lesson, EX.dist);
   speakStop();
@@ -154,13 +155,14 @@ export function startTopic(topicId) {
   startAgain(0);
 }
 export function jumpSpot(spot) {
+  if (!jumpToSpot(spot)) return;
   lessonClear();
+  EX.onSay = showInstr;
   const driveEl = $('drive');
   if (driveEl) {
     driveEl.dataset.hud = 'city';
     driveEl.dataset.lesson = '';
   }
-  if (!jumpToSpot(spot)) return;
   for (const id of ['pause', 'crash', 'tip', 'freeSpot']) if ($(id)) $(id).hidden = true;
   SIM.state = 'drive';
   SIM.acc = 0;
@@ -179,7 +181,7 @@ export function step(dt) {
     sfx('crash');
     crashOpen(EX.crash);
   }
-  if (SIM.state === 'drive') lessonTick(P, EX, dt, () => showReport({ lessonCompleted: true }));
+  if (SIM.state === 'drive') lessonTick(P, EX, () => showReport({ lessonCompleted: true }));
   busEmit('step', dt);
 }
 const MENU_DEMO =
@@ -331,7 +333,12 @@ function boot() {
       requestAnimationFrame(frame);
     })
     .catch((error) => {
-      console.error(MAP.district ? 'District unavailable. Run npm run cities to build it.' : 'Loading failed', error);
+      console.error(
+        MAP.district
+          ? 'District unavailable. Build it with npm run city:generate, see docs/ARCHITECTURE.md.'
+          : 'Loading failed',
+        error,
+      );
       loadFail(failure);
     });
 }

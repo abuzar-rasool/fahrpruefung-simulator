@@ -1,0 +1,79 @@
+[
+  {
+    "id": "offenbach",
+    "name": "Offenbach am Main",
+    "state": "DE-HE",
+    "wholeCity": true,
+    "lod2Bulk": [
+      "Kreisfreie Stadt Offenbach-am-Main/Offenbach_am_Main-LoD2",
+      "Landkreis Offenbach/Heusenstamm-LoD2",
+      "Landkreis Offenbach/Obertshausen-LoD2"
+    ]
+  },
+  {
+    "id": "frankfurt",
+    "name": "Frankfurt am Main – Innenstadt & Mainufer",
+    "state": "DE-HE",
+    "lat": 50.1093,
+    "lon": 8.674,
+    "radius": 900,
+    "seed": 7,
+    "start": {
+      "lat": 50.1042,
+      "lon": 8.66965
+    },
+    "lod2Bulk": [
+      "Kreisfreie Stadt Frankfurt/Frankfurt Bezirk 1-LoD2",
+      "Kreisfreie Stadt Frankfurt/Frankfurt Bezirk 9-LoD2",
+      "Kreisfreie Stadt Frankfurt/Frankfurt Bezirk 10-LoD2",
+      "Kreisfreie Stadt Frankfurt/Frankfurt Bezirk 11-LoD2",
+      "Kreisfreie Stadt Frankfurt/Frankfurt Bezirk 15-LoD2",
+      "Kreisfreie Stadt Frankfurt/Frankfurt Bezirk 30-LoD2",
+      "Kreisfreie Stadt Frankfurt/Frankfurt Bezirk 32-LoD2"
+    ],
+    "trees": "frankfurt"
+  },
+  {
+    "id": "frankfurt-kalbach",
+    "name": "Frankfurt am Main – TÜV Kalbach",
+    "state": "DE-HE",
+    "lat": 50.1889,
+    "lon": 8.6513,
+    "radius": 950,
+    "seed": 7,
+    "start": {
+      "lat": 50.1889,
+      "lon": 8.6513
+    },
+    "lod2Bulk": [
+      "Kreisfreie Stadt Frankfurt/Kalbach-LoD2",
+      "Kreisfreie Stadt Frankfurt/Nieder-Eschbach-LoD2",
+      "Kreisfreie Stadt Frankfurt/Bonames-LoD2",
+      "Kreisfreie Stadt Frankfurt/Niederursel-F.-LoD2",
+      "Kreisfreie Stadt Frankfurt/Niederursel-H.-LoD2"
+    ],
+    "trees": "frankfurt"
+  },
+  {
+    "id": "frankfurt-rebstock",
+    "name": "Frankfurt am Main – TÜV Rebstock",
+    "state": "DE-HE",
+    "lat": 50.107,
+    "lon": 8.6115,
+    "radius": 950,
+    "seed": 7,
+    "start": {
+      "lat": 50.107,
+      "lon": 8.6115
+    },
+    "lod2Bulk": [
+      "Kreisfreie Stadt Frankfurt/Bockenheim-LoD2",
+      "Kreisfreie Stadt Frankfurt/Roedelheim-LoD2",
+      "Kreisfreie Stadt Frankfurt/Griesheim-LoD2",
+      "Kreisfreie Stadt Frankfurt/Frankfurt Bezirk 15-LoD2",
+      "Kreisfreie Stadt Frankfurt/Frankfurt Bezirk 16-LoD2",
+      "Kreisfreie Stadt Frankfurt/Frankfurt Bezirk 17-LoD2"
+    ],
+    "trees": "frankfurt"
+  }
+]

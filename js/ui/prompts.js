@@ -79,6 +79,6 @@ export function promptDone(prompt, s) {
   if (prompt.id === 'wiper') return !!s.wiper;
   if (prompt.id === 'parkhand') return !!s.hand;
   if (prompt.step) return s.coachOk === prompt.step;
-  if (prompt.lesson) return !s.lesson || s.lesson.id !== prompt.id;
+  if (prompt.lesson) return !s.fading && (!s.lesson || s.lesson.task !== prompt.task);
   return false;
 }

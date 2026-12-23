@@ -1,3 +1,4 @@
+import { busEmit } from '../core/events.js';
 import { clamp, smooth01, wrapPi } from '../core/util.js';
 import { TR, parkAround } from './traffic.js';
 
@@ -41,6 +42,7 @@ function wheelThatLeavesTheKerb(guard) {
 
 export const P = { len: CAR.len, wid: CAR.wid, isPlayer: true, navEv: [] };
 export function playerReset(x, z, h, v) {
+  busEmit('carPlaced');
   Object.assign(P, {
     x,
     z,
@@ -277,6 +279,8 @@ function automaticForce(dt, sp, thr, gentle) {
   return P.driveForce;
 }
 
+export const isPressed = (pedal) => pedal > 0.02;
+
 export function playerStep(dt, opt, ctl) {
   P.manual = opt.trans === 'manual';
   if (!P.manual && /^[0-6]$/.test(P.gear)) P.gear = 'D';
@@ -291,8 +295,8 @@ export function playerStep(dt, opt, ctl) {
   const steerIn = (ctl.right ? 1 : 0) - (ctl.left ? 1 : 0);
   let analog = null;
   let direct = null;
-  const brkA = pad && pad.brake != null && pad.brake > 0.02 ? pad.brake : null;
-  const gasA = !brkKey && !brkA && pad && pad.gas > 0.02 ? pad.gas : null;
+  const brkA = isPressed(pad?.brake) ? pad.brake : null;
+  const gasA = !brkKey && !brkA && isPressed(pad?.gas) ? pad.gas : null;
   const padActive = !!(pad && (pad.steer != null || pad.gas != null || pad.brake != null));
   if (pad && pad.steer != null) {
     if (pad.wheel) direct = (((pad.steer * (opt.wheelDeg || 900)) / 2) * Math.PI) / 180;
@@ -360,7 +364,7 @@ export function playerStep(dt, opt, ctl) {
     P.brakeIn = Math.max(0, P.brakeIn - 7 * dt);
   }
   const clA = pad && pad.clutch != null ? pad.clutch : null;
-  if (clA != null && (clA > 0.02 || !ctl.clutch)) P.clutch += clamp(clA - P.clutch, -8 * dt, 8 * dt);
+  if (clA != null && (isPressed(clA) || !ctl.clutch)) P.clutch += clamp(clA - P.clutch, -8 * dt, 8 * dt);
   else if (ctl.clutch) P.clutch = Math.min(1, P.clutch + 7 * dt);
   else P.clutch = Math.max(0, P.clutch - (P.clutch > 0.62 ? 2.2 : P.clutch > 0.25 ? 0.75 : 2.5) * dt);
   if (!P.manual) P.clutch = 0;

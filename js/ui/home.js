@@ -3,6 +3,7 @@ import { EXAM } from '../core/exam-route.js';
 import { isOnboardingDone, loadProgress, saveProgress, skipOnboarding } from '../core/learning.js';
 import { LESSONS, LESSON_BY_ID } from '../data/lessons.js';
 import { APP } from './actions.js';
+import { cameraOffered } from './camera-offer.js';
 import { $, bi } from './dom.js';
 import { placeIn } from './places.js';
 import { placeHasExam, townChoice } from './seedui.js';
@@ -11,17 +12,17 @@ import { NB } from './verdict.js';
 const FIRST_VISIT = {
   title: ['Zuerst das Auto kennenlernen', 'First, get to know the car'],
   text: [
-    `2${NB}Minuten auf einer ruhigen Straße: Gas, Lenkung, Blinker, Schulterblick, Bremse.`,
-    `2${NB}minutes on a quiet road: throttle, steering, signals, shoulder check, brake.`,
+    `2${NB}Minuten auf einer ruhigen Straße, eins nach dem anderen: Gas, Lenkung, Bremse, Blinker, Abbiegen.`,
+    `2${NB}minutes on a quiet road, one thing at a time: gas, steering, brake, signals, turning.`,
   ],
 };
 const CHOOSE = { title: ['Wie möchtest du fahren?', 'How do you want to drive?'], text: null };
-const ROAM_NOTE = [
+export const ROAM_NOTE = [
   'Du wählst den Start auf der Karte und fährst, wohin du willst.',
   'Pick a start on the map and drive wherever you like.',
 ];
 
-function examNote(where) {
+export function examNote(where) {
   const minutes = EXAM.max / 60;
   return [
     `Bis zu ${minutes}${NB}Min ${where[0]}. Der Prüfer sagt den Weg an.`,
@@ -66,13 +67,13 @@ export function refreshHome() {
   const view = homeView(loadProgress(), { hasExam: placeHasExam(place), where: placeIn(place) });
   say('homeT', view.title);
   say('homeD', view.text);
-  show('bContinue', view.intro);
-  show('bSkipOnboard', view.intro);
+  show('homeIntro', view.intro);
   say('homeRoamN', view.roam);
   say('homeExamN', view.exam);
   show('bExam', view.exam);
   show('bPractice', view.practice);
   show('bLesson', view.lesson);
+  show('bHomeCam', cameraOffered());
   if (!view.lesson) return;
   $('bLesson').dataset.lesson = view.lesson.id;
   say('homeLessonT', view.lesson.title);

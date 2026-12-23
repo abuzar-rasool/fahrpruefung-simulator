@@ -9,6 +9,7 @@ const GAME = root.dataset.game || './drive.html';
 const MEDIA = './landing/';
 const LOOK_FRAMES = 21;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const onPhone = root.classList.contains('phone');
 const both = (text) => `<span class="de">${text[0]}</span><span class="en">${text[1]}</span>`;
 const spoken = (text) => text[root.dataset.lang === 'en' ? 1 : 0];
 const lookFrame = (index) => MEDIA + 'look/' + String(index).padStart(2, '0') + '.webp';
@@ -22,7 +23,9 @@ function rememberLanguage(lang) {
 
 function language() {
   const buttons = all('[data-lang-pick]');
+  const [title] = all('title');
   const show = () => {
+    title.textContent = title.dataset[root.dataset.lang];
     for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.langPick === root.dataset.lang));
   };
   for (const b of buttons)
@@ -47,7 +50,7 @@ function film() {
   const video = $('heroFilm');
   const stop = $('filmStop');
   const saving = Reflect.get(navigator, 'connection')?.saveData;
-  if (calm || saving || root.classList.contains('phone')) return;
+  if (calm || saving || onPhone) return;
   video.src = video.dataset.src;
   let wanted = true;
   const label = () =>
@@ -73,13 +76,17 @@ function sendLink() {
       if (navigator.share) await navigator.share({ title: 'Glowlane', url: address });
       else {
         await navigator.clipboard.writeText(address);
-        button.innerHTML = both(['Link kopiert', 'Link copied']);
+        button.innerHTML = both(['Link kopiert. Schick ihn dir selbst.', 'Link copied. Send it to yourself.']);
       }
     } catch (e) {
       if (e.name !== 'AbortError') button.textContent = address.replace('https://', '');
     }
   };
   for (const button of all('button.send')) button.addEventListener('click', () => send(button));
+}
+
+function keepInView(id) {
+  if (onPhone) $(id).scrollIntoView({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' });
 }
 
 function receiptLine(situation, right) {
@@ -93,6 +100,7 @@ function receiptLine(situation, right) {
 function situations() {
   let at = 0;
   let mistakes = 0;
+  let shows = SITUATIONS[0].alt;
   const picture = $('scenePic');
   const lines = $('rLines');
   const empty = lines.innerHTML;
@@ -102,6 +110,11 @@ function situations() {
     if (!next) return;
     new Image().src = MEDIA + next.picture;
     if (next.turns) for (let i = next.turns[0]; i <= next.turns[1]; i++) new Image().src = lookFrame(i);
+  };
+
+  const describe = (text) => {
+    shows = text;
+    picture.alt = spoken(text);
   };
 
   const turnHead = ({ turns: [from, to] }) => {
@@ -130,19 +143,20 @@ function situations() {
       `<p><strong>${both(opening)}</strong> ${both(situation.why)}</p>` +
       `<a class="quiet" data-play href="${GAME + PRACTICE[situation.practice]}">${both(['Genau das im Auto üben', 'Practise exactly this in the car'])}</a>`;
     if (situation.turns) turnHead(situation);
-    if (situation.altAfter) picture.alt = spoken(situation.altAfter);
+    if (situation.altAfter) describe(situation.altAfter);
     const last = at === SITUATIONS.length - 1;
     if (last) $('rEnd').innerHTML = both(closing(mistakes));
     $('nextOne').hidden = last;
     $('askEnd').hidden = !last;
     if (!last) $('nextOne').focus({ preventScroll: true });
+    keepInView(last ? 'askEnd' : 'nextOne');
     preload(at + 1);
   };
 
   const show = (focus) => {
     const situation = SITUATIONS[at];
     picture.src = MEDIA + situation.picture;
-    picture.alt = spoken(situation.alt);
+    describe(situation.alt);
     $('sceneAt').textContent = situation.street;
     $('askT').innerHTML = both(situation.ask);
     $('verdict').textContent = '';
@@ -156,7 +170,9 @@ function situations() {
       return button;
     });
     $('answers').replaceChildren(...buttons);
-    if (focus) $('askT').focus({ preventScroll: true });
+    if (!focus) return;
+    $('askT').focus({ preventScroll: true });
+    keepInView('scene');
   };
 
   $('nextOne').innerHTML = both(['Nächste Situation', 'Next situation']);
@@ -171,7 +187,7 @@ function situations() {
     $('rEnd').textContent = '';
     show(true);
   });
-  addEventListener('site:language', () => (picture.alt = spoken(SITUATIONS[at].alt)));
+  addEventListener('site:language', () => describe(shows));
   show(false);
 }
 
@@ -239,4 +255,4 @@ situations();
 cars();
 headTurn();
 towns();
-if (root.classList.contains('phone')) countPhoneVisit(root.dataset.lang, { driveLink: !!root.dataset.drive });
+if (onPhone) countPhoneVisit(root.dataset.lang, { driveLink: !!root.dataset.drive });

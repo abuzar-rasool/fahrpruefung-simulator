@@ -8,7 +8,7 @@ import { EX } from '../sim/examiner.js';
 import { TOPICS } from '../data/topics.js';
 import { enoughPlaces, minutesFor } from '../core/topic-round.js';
 import { placesFor } from '../sim/topic-places.js';
-import { roamSpot, spotStillThere } from '../sim/roam.js';
+import { roamFromStart, spotStillThere } from '../sim/roam.js';
 import { discoverSpots } from '../sim/spots.js';
 import { uiSfx } from '../audio/uisfx.js';
 import { APP } from './actions.js';
@@ -150,10 +150,7 @@ function firstChoice(items, progress, practise) {
 
 function firstStart() {
   const wanted = [SIM.state === 'pause' && SIM.freeSpot?.roam && SIM.freeSpot, LAST_START.get(MAP.town)];
-  const known = wanted.find((spot) => spot && spotStillThere(MAP, spot));
-  if (known) return known;
-  const centre = MAP.edges[START.edge].poly.at(START.s);
-  return roamSpot(MAP, centre.x, centre.z);
+  return wanted.find((spot) => spot && spotStillThere(MAP, spot)) || roamFromStart(MAP, START);
 }
 
 function startAt(spot) {
@@ -258,7 +255,7 @@ function fillList(progress) {
 }
 
 function addJunctions() {
-  if ($('freeSpot').hidden) return;
+  if ($('freeSpot').hidden || $('spotList').hidden) return;
   const { chosen } = PICK;
   const inList = $('spotList').contains(document.activeElement);
   fillList(loadProgress());
@@ -275,7 +272,11 @@ export function openFreePicker({ fromPause = false, practise = false } = {}) {
   PICK.fromPause = fromPause;
   PICK.roamStart = firstStart();
   const progress = loadProgress();
-  fillList(progress);
+  const roamOnly = !fromPause && !practise;
+  if (roamOnly) PICK.items = [{ ...ROAM, spot: PICK.roamStart }];
+  else fillList(progress);
+  $('spotList').hidden = roamOnly;
+  $('freeSpot').classList.toggle('roamOnly', roamOnly);
   openDialog($('freeSpot'));
   openSpotMap();
   $(fromPause ? 'pause' : 'menu').hidden = true;
@@ -285,7 +286,7 @@ export function openFreePicker({ fromPause = false, practise = false } = {}) {
   const ask = first.roam ? ASK_ROAM : ASK;
   $('spotT').innerHTML = bi(ask[0], ask[1]);
   choose(first);
-  const row = $('spotList').querySelector('[aria-checked="true"]');
+  const row = roamOnly ? $('spotGoBtn') : $('spotList').querySelector('[aria-checked="true"]');
   if (row instanceof HTMLElement) row.focus({ preventScroll: true });
   uiSfx('whoosh');
 }

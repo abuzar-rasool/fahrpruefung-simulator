@@ -7,7 +7,7 @@ import { CITY_BY_ID } from '../data/cities.js';
 import { cornerFits, planKerbs } from './kerbs.js';
 import { COUNTRY_AUTOBAHN, CW, noCarriageway, useCarriageway } from './carriageway.js';
 import { realAutobahn } from './autobahn.js';
-import { closeMappedTurns } from './closures.js';
+import { closeMappedTurns, closeTraps } from './closures.js';
 import { levelAt, levelProfiles } from './levels.js';
 import { autobahnSeconds, planExam, roadSeconds } from './exam-route.js';
 import { OpenList } from './open-list.js';
@@ -37,25 +37,6 @@ export const CITY = {
   region: 3000,
   picks: 1500,
   turns: { left: 0.5, right: 0.35, ahead: 0.15 },
-  areas: [
-    { name: 'Zentrum', x: 262, z: -1188 },
-    { name: 'Mathildenviertel', x: 1296, z: -1114 },
-    { name: 'Westend', x: -598, z: -816 },
-    { name: 'Nordend', x: -562, z: -1569 },
-    { name: 'Kaiserlei', x: -1627, z: -1483 },
-    { name: 'Senefelderquartier', x: 259, z: -258 },
-    { name: 'Lindenfeld', x: 1278, z: -412 },
-    { name: 'Musikerviertel', x: 171, z: 215 },
-    { name: 'Buchhügel', x: 1509, z: 217 },
-    { name: 'Bieberer Berg', x: 3120, z: -158 },
-    { name: 'Offenbach-Ost', x: 2545, z: -1293 },
-    { name: 'Bieber', x: 4297, z: 908 },
-    { name: 'Lauterborn', x: -57, z: 1158 },
-    { name: 'Buchrain', x: -1359, z: 1568 },
-    { name: 'Carl-Ulrich-Siedlung', x: 929, z: 1442 },
-    { name: 'Tempelsee', x: 1923, z: 2361 },
-    { name: 'Rosenhöhe', x: -314, z: 3189 },
-  ],
   areaReach: 2750,
   examReach: 4500,
   graphs: {},
@@ -75,6 +56,7 @@ export const RB = { island: 6, rc: 9.5, outer: 13, trim: 17, delta: 0.5 };
 const RBM = { island: 3.0, rc: 6.7, outer: 9.8, trim: 13.5, delta: 0.55, mini: true };
 const SIG = { cycle: 40, arrows: 48, pair: 52, near: 25, blocked: 30 };
 const HAIRPIN = 1.5;
+const TURN_BACK = { facing: -0.65, beside: 3 };
 
 export const MAP = {
   nodes: {},
@@ -659,7 +641,7 @@ function easeBends(pts, minR) {
   return out;
 }
 const splitFlows = (a, b) => a.in === b.out && !a.in.oneway && a.out.oneway && b.in.oneway && a.out !== b.in;
-const STOP_BACK = { most: 8, exit: 8, forExit: 4 };
+const STOP_BACK = { gap: 2.1, most: 8, exit: 8, forExit: 4 };
 const NEEDLE = { reach: 1.5, metres: 45, reaches: [0.4, 0.55, 0.7, 0.85, 1, 1.2] };
 const CROSSES = { side: 0.5, ends: 0.3 };
 function pathsCross(a, b) {
@@ -683,12 +665,10 @@ function withoutEndCrumbs(line, outerLane) {
   while (p.length > 2 && laneRunsBack(p[p.length - 1], p[p.length - 2], p[p.length - 3])) p.splice(p.length - 2, 1);
   return p.length === line.p.length ? line : new Poly(p);
 }
-function firstLight(M, inc, startP) {
-  const lot = M.edgeList.find((e) => e.lot);
-  const from = lot ? (M.nodes[lot.a].type === 'deadend' ? lot.b : lot.a) : null;
-  if (!from) return null;
+function firstLight(M, inc, startE, startP) {
+  const from = startE.lot && M.nodes[startE.a].type !== 'deadend' ? startE.a : startE.b;
   const dist = new Map([[from, 0]]);
-  const via = new Map();
+  const via = new Map([[from, startE]]);
   const open = [from];
   let best = null;
   while (open.length) {
@@ -701,7 +681,7 @@ function firstLight(M, inc, startP) {
       break;
     }
     for (const e of inc(id)) {
-      if (e.lot || e.dead) continue;
+      if (e === startE || e.lot || e.dead) continue;
       const o = e.a === id ? e.b : e.a;
       const nd = d + shapeLen(e);
       if (nd < (dist.has(o) ? dist.get(o) : Infinity)) {
@@ -726,11 +706,13 @@ function firstLight(M, inc, startP) {
   }
   return { node: best, out, near: hyp(n.x - startP.x, n.z - startP.z) };
 }
-function cityPlan(M, inc, startP, seed, attempt) {
-  const light = firstLight(M, inc, startP);
+function cityPlan(M, inc, startE, startP, seed, attempt, areas) {
+  const near = areas
+    .map(([name, x, z]) => ({ name, x, z }))
+    .filter((a) => hyp(a.x - startP.x, a.z - startP.z) < CITY.areaReach);
+  const light = near.length ? firstLight(M, inc, startE, startP) : null;
   if (!light) return null;
   const V = mulberry32((seed * 69621 + (attempt || 0) * 7883 + 311) | 0);
-  const near = CITY.areas.filter((a) => hyp(a.x - startP.x, a.z - startP.z) < CITY.areaReach);
   const turns = Object.keys(CITY.turns).filter((t) => light.out[t]);
   const total = turns.reduce((s, t) => s + CITY.turns[t], 0);
   let r = ((((seed * 0.6180339887 + 0.31) % 1) + 1) % 1) * total;
@@ -861,21 +843,7 @@ function realLayout(T, seed, h) {
   }
   if (city) pairLights(M);
   markPriority(inc, city);
-  const plan = city ? cityPlan(M, inc, startP, seed, h.attempt) : null;
-  if (plan) pickP = plan.area;
-  if (city && T.msigns) realSigns(T.msigns, inc);
-
   const twoWay = (e) => !e.oneway && e.noThrough == null && !e.vb && !e.dead;
-  const through = (e) => inc(e.a).length > 1 && inc(e.b).length > 1;
-  const mapped = mappedStreets(M.edgeList, T.streetPoints || []);
-  const plainZ = () =>
-    M.edgeList.filter(
-      (e) => e.kind === 'zone' && twoWay(e) && !e.res && !mapped.has(e) && /^q/.test(e.id) && inRegion(e),
-    );
-  if (plan && plainZ().filter((e) => shapeLen(e) > 100 && straightAround(e, shapeLen(e) / 2, 20)).length < 6) {
-    plan.area = { name: 'Rowentastraße', x: startP.x, z: startP.z };
-    pickP = startP;
-  }
   const lot = M.edgeList.find((e) => e.lot);
   const startE =
     lot ||
@@ -884,6 +852,20 @@ function realLayout(T, seed, h) {
       .sort((a, b) => nearestOnShape(a, startP).dist - nearestOnShape(b, startP).dist)[0];
   if (!startE) throw new Error('No starting street longer than 110 m in ' + T.id + '. Increase the district radius.');
   if (!lot && nearestOnShape(startE, startP).side < 0) flipEdge(startE);
+  const plan = T.areas ? cityPlan(M, inc, startE, startP, seed, h.attempt, T.areas) : null;
+  if (plan) pickP = plan.area;
+  if (city && T.msigns) realSigns(T.msigns, inc);
+
+  const through = (e) => inc(e.a).length > 1 && inc(e.b).length > 1;
+  const mapped = mappedStreets(M.edgeList, T.streetPoints || []);
+  const plainZ = () =>
+    M.edgeList.filter(
+      (e) => e.kind === 'zone' && twoWay(e) && !e.res && !mapped.has(e) && /^q/.test(e.id) && inRegion(e),
+    );
+  if (plan && plainZ().filter((e) => shapeLen(e) > 100 && straightAround(e, shapeLen(e) / 2, 20)).length < 6) {
+    plan.area = { name: T.centre, x: startP.x, z: startP.z };
+    pickP = startP;
+  }
   startE.res = 'start';
   startE.centre = true;
   const startS = lot
@@ -1575,6 +1557,21 @@ export function buildPieceMap(seed) {
   return M;
 }
 const CORE_MIN = 6;
+const CROSSING = { step: 0.5, hair: 0.01 };
+function firstTogether(path, along, lim, from, way) {
+  const { step, hair } = CROSSING;
+  for (let k = from; k >= 0 && k * step <= along.len;) {
+    const p = along.at(k * step);
+    const { dist } = path.project(p.x, p.z);
+    if (dist < lim) return k * step;
+    k += way * Math.max(1, Math.ceil((dist - lim - hair) / step));
+  }
+  return -1;
+}
+function metresTogether(path, along, lim) {
+  const first = firstTogether(path, along, lim, 0, 1);
+  return first < 0 ? null : [first, firstTogether(path, along, lim, Math.floor(along.len / CROSSING.step), -1)];
+}
 function fitShortTrims(M) {
   for (const e of M.edgeList) {
     const sum = e.trimA + e.trimB;
@@ -1809,16 +1806,8 @@ function buildGraph() {
         if (a.in === b.in && a.bike === b.bike) continue;
         if (n.real && apartFlows(a, b)) continue;
         const lim = a.bike || b.bike ? 1.7 : sharpTurn(a) || sharpTurn(b) ? 3.2 : 2.3;
-        let s0 = -1;
-        let s1 = -1;
-        for (let s = 0; s <= b.poly.len; s += 0.5) {
-          const p = b.poly.at(s);
-          if (a.poly.project(p.x, p.z).dist < lim) {
-            if (s0 < 0) s0 = s;
-            s1 = s;
-          }
-        }
-        if (s0 >= 0) n.cr[a.id + '|' + b.id] = [s0, s1];
+        const together = metresTogether(a.poly, b.poly, lim);
+        if (together) n.cr[a.id + '|' + b.id] = together;
       }
     if (M.info.city && n.type !== 'pass' && n.type !== 'roundabout')
       for (const c of n.conns) if (!c.bike) c.back = stopBack(n, c);
@@ -1837,6 +1826,7 @@ function buildGraph() {
   }
   closeMappedTurns(M, realTown()?.bans || []);
   if (M.info.city) {
+    closeTraps(M);
     giveRingsTheWay(M);
     coordinateLights(M);
   }
@@ -1859,7 +1849,9 @@ function buildGraph() {
     const fo = { x: p1.dx, z: p1.dz };
     const dt = dot(fa, fo);
     const cr = cross(fa, fo);
-    const turn = dt > 0.8 ? 'straight' : cr > 0 ? 'right' : 'left';
+    const beside = cross(fa, { x: p1.x - p0.x, z: p1.z - p0.z });
+    const turnsBack = dt < TURN_BACK.facing && Math.abs(beside) > TURN_BACK.beside;
+    const turn = dt > 0.8 ? 'straight' : (turnsBack ? beside : cr) > 0 ? 'right' : 'left';
     let pts;
     let vmax = Infinity;
     let appr = null;
@@ -1893,7 +1885,8 @@ function buildGraph() {
       else {
         const curve = (a, b) =>
           bezC(p0, { x: p0.x + fa.x * a, z: p0.z + fa.z * a }, { x: p1.x - fo.x * b, z: p1.z - fo.z * b }, p1, 12);
-        pts = needle && dt < 0 ? roundest(curve, apart) : curve(apart * 0.4, apart * 0.4);
+        pts = curve(apart * 0.4, apart * 0.4);
+        if ((needle && dt < 0) || (turnsBack && tightest(pts) < HAIRPIN)) pts = roundest(curve, apart);
       }
       const th = Math.acos(clamp(dt, -1, 1));
       if (th > 0.2) {
@@ -1921,6 +1914,7 @@ function buildGraph() {
       outIdx: ao.outIdx,
       poly: new Poly(pts),
       turn,
+      ...(turnsBack ? { turnsBack } : {}),
       vmax,
       bike,
       appr,
@@ -1941,13 +1935,12 @@ function buildGraph() {
         take(o.out.lane[o.outIdx], STOP_BACK.exit, exits);
       }
     const clear = (d, pts) => {
-      let best = Infinity;
       for (const k of [0.5, 2.2, 3.9]) {
         const x = q.x - q.dx * (1.8 + d + k);
         const z = q.z - q.dz * (1.8 + d + k);
-        for (const p of pts) best = Math.min(best, hyp(p.x - x, p.z - z));
+        for (const p of pts) if (hyp(p.x - x, p.z - z) < STOP_BACK.gap) return false;
       }
-      return best >= 2.1;
+      return true;
     };
     for (let d = 0; d <= STOP_BACK.forExit; d += 0.5) if (clear(d, paths) && clear(d, exits)) return d;
     for (let d = 0; d < STOP_BACK.most; d += 0.5) if (clear(d, paths)) return d;

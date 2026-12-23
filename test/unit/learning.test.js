@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LESSONS } from '../../js/data/lessons.js';
+import { LESSONS, LESSON_BY_ID } from '../../js/data/lessons.js';
 import {
   defaultProgress,
   isOnboardingDone,
@@ -14,7 +14,11 @@ import {
   skipOnboarding,
 } from '../../js/core/learning.js';
 import { SIM } from '../../js/core/state.js';
+import { EX } from '../../js/sim/examiner.js';
+import { P } from '../../js/sim/player.js';
 import { LESSON_RUN, lessonClear, lessonStart, lessonTick } from '../../js/ui/lesson-run.js';
+import { useTown } from '../helpers/district.js';
+import { learnIntro } from '../helpers/intro-learner.js';
 
 test('new learners get a 2-minute controls intro and can skip it', () => {
   const prog = defaultProgress();
@@ -60,45 +64,40 @@ test('incomplete exams never count as passes and one minor exam fault does not r
   assert.equal(progressSummary(failed).done, LESSONS.length);
 });
 
-test('single-scene 2-minute onboarding walks through gas, steer, blinkers, look and braking cleanly', () => {
+test('the intro is done with its last step, and leaving it at once shows no result', () => {
   const prevState = SIM.state;
+  let results = 0;
   try {
     SIM.state = 'drive';
-    const first = LESSONS[0];
-    lessonStart(first, 0);
-    let completed = false;
-    lessonTick({ v: 0, throttle: 0, brakeIn: 0, wheel: 0, hand: true, ind: 0 }, { dist: 0 }, 0.1, () => {
-      completed = true;
-    });
-    assert.equal(LESSON_RUN.phase, 'start');
-    lessonTick({ v: 3, throttle: 0.4, brakeIn: 0, wheel: 0, hand: false, ind: 0 }, { dist: 10 }, 0.1, () => {
-      completed = true;
-    });
-    assert.equal(LESSON_RUN.phase, 'steer');
-    lessonTick({ v: 4, throttle: 0.3, brakeIn: 0, wheel: -0.3, hand: false, ind: 0 }, { dist: 15 }, 0.1, () => {});
-    lessonTick({ v: 4, throttle: 0.3, brakeIn: 0, wheel: 0.3, hand: false, ind: 0 }, { dist: 20 }, 0.1, () => {});
-    assert.equal(LESSON_RUN.phase, 'ind');
-    lessonTick({ v: 4, throttle: 0.3, brakeIn: 0, wheel: 0, hand: false, ind: -1 }, { dist: 25 }, 0.1, () => {});
-    lessonTick({ v: 4, throttle: 0.3, brakeIn: 0, wheel: 0, hand: false, ind: 1 }, { dist: 30 }, 0.1, () => {});
-    assert.equal(LESSON_RUN.phase, 'look');
-    LESSON_RUN.sawLook = true;
-    lessonTick({ v: 4, throttle: 0.3, brakeIn: 0, wheel: 0, hand: false, ind: 0 }, { dist: 35 }, 0.1, () => {});
-    assert.equal(LESSON_RUN.phase, 'brake');
-    lessonTick({ v: 0.1, throttle: 0, brakeIn: 0.5, wheel: 0, hand: false, ind: 0 }, { dist: 38 }, 0.1, () => {
-      completed = true;
+    useTown('offenbach');
+    lessonStart(LESSONS[0], 0);
+    learnIntro({
+      each: (I) => {
+        lessonTick(P, EX, () => results++);
+        assert.equal(LESSON_RUN.done, I.done, I.task);
+      },
     });
     assert.equal(LESSON_RUN.done, true);
     lessonClear();
-    assert.equal(completed, false);
+    assert.equal(LESSON_RUN.timer, null);
+    assert.equal(results, 0);
+  } finally {
+    lessonClear();
+    SIM.state = prevState;
+  }
+});
 
-    const pull = LESSONS[1];
-    lessonStart(pull, 0);
-    lessonTick({ v: 6, throttle: 0.4, brakeIn: 0, wheel: 0, hand: false, ind: 0 }, { dist: 200 }, 0.1, () => {});
-    assert.equal(LESSON_RUN.done, false, 'pull-out must not pass without indicator and look');
+test('moving off counts only with the indicator and a look over the shoulder', () => {
+  const prevState = SIM.state;
+  const car = (ind) => ({ v: 6, throttle: 0.4, hand: false, ind });
+  try {
+    SIM.state = 'drive';
+    lessonStart(LESSON_BY_ID['pull-out'], 0);
+    lessonTick(car(0), { dist: 200 }, () => {});
+    assert.equal(LESSON_RUN.done, false);
     LESSON_RUN.sawLook = true;
-    lessonTick({ v: 6, throttle: 0.4, brakeIn: 0, wheel: 0, hand: false, ind: -1 }, { dist: 200 }, 0.1, () => {});
+    lessonTick(car(-1), { dist: 200 }, () => {});
     assert.equal(LESSON_RUN.done, true);
-    lessonClear();
   } finally {
     lessonClear();
     SIM.state = prevState;
@@ -111,7 +110,8 @@ const ALL_DONE = LESSONS.reduce(
 );
 
 const AFTER_DRIVE = [
-  ['intro', { kind: 'lesson', lessonId: 'first-drive', clean: true }, 'lesson:pull-out', 'exam'],
+  ['intro', { kind: 'lesson', lessonId: 'first-drive', clean: true }, 'roam', 'exam'],
+  ['intro, ended early', { kind: 'lesson', lessonId: 'first-drive', clean: false }, 'retry', 'roam'],
   ['lesson, clean', { kind: 'lesson', lessonId: 'pull-out', clean: true }, 'lesson:zone30', 'exam'],
   ['lesson, clean, none open', { kind: 'lesson', lessonId: 'rvl', clean: true, progress: ALL_DONE }, 'exam', 'choose'],
   ['lesson, with faults', { kind: 'lesson', lessonId: 'rvl', clean: false, topFault: 'row' }, 'retry', 'choose'],

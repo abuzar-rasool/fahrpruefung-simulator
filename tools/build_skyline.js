@@ -1,10 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { decodeBuildingTile } from '../js/core/tiles.js';
 import { projector } from './build_city.js';
+import { ROOT as root } from './city_sources.js';
 
-const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const towns = path.join(root, 'public', 'towns');
 const TALL = 70;
 const SLIM = 4.5;
@@ -42,11 +41,15 @@ function towers(id) {
   return out;
 }
 
-const list = LANDMARKS.map((l) => [l.lat, l.lon, l.height, l.half, l.half, 0, l.from || 0]);
-for (const id of fs.readdirSync(towns).sort())
-  for (const t of towers(id))
-    if (!list.some((o) => Math.hypot(o[0] - t[0], (o[1] - t[1]) * 0.64) < 0.00007 && o[2] >= t[2])) list.push(t);
-list.sort((a, b) => b[2] - a[2] || a[0] - b[0] || a[1] - b[1]);
-const rows = list.map((t) => '  ' + JSON.stringify(t).replaceAll(',', ', ') + ',').join('\n');
-fs.writeFileSync(path.join(root, 'js', 'data', 'skyline.js'), 'export const SKYLINE = [\n' + rows + '\n];\n');
-console.log(list.length, 'towers', list.slice(0, 8));
+export function buildSkyline() {
+  const list = LANDMARKS.map((l) => [l.lat, l.lon, l.height, l.half, l.half, 0, l.from || 0]);
+  for (const id of fs.readdirSync(towns).sort())
+    for (const t of towers(id))
+      if (!list.some((o) => Math.hypot(o[0] - t[0], (o[1] - t[1]) * 0.64) < 0.00007 && o[2] >= t[2])) list.push(t);
+  list.sort((a, b) => b[2] - a[2] || a[0] - b[0] || a[1] - b[1]);
+  const rows = list.map((t) => '  ' + JSON.stringify(t).replaceAll(',', ', ') + ',').join('\n');
+  fs.writeFileSync(path.join(root, 'js', 'data', 'skyline.js'), 'export const SKYLINE = [\n' + rows + '\n];\n');
+  console.log(list.length, 'towers', list.slice(0, 8));
+}
+
+if (import.meta.url === 'file://' + process.argv[1]) buildSkyline();

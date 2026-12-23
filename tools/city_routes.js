@@ -1,4 +1,4 @@
-import { CITY, MAP } from '../js/core/map.js';
+import { MAP, realTown } from '../js/core/map.js';
 import { EXAM, isCountryRoad, roadSeconds } from '../js/core/exam-route.js';
 import { useCity } from '../test/helpers/fingerprint.js';
 
@@ -16,7 +16,7 @@ if (!/^(city|exam)$/.test(kind) || !(from <= to)) {
 
 const near = (p) => {
   let best = null;
-  for (const { name, x, z } of CITY.areas) {
+  for (const [name, x, z] of realTown().areas) {
     const d = Math.hypot(p.x - x, p.z - z);
     if (d < 1300 && (!best || d < best.d)) best = { name, d };
   }
@@ -87,7 +87,7 @@ const all = new Set(routes.flatMap((r) => [...r.districts]));
 console.log(`\n${routes.length} ${kind} routes`);
 console.log('first turn:', count('turn').join(', '));
 console.log('main district:', count('area').join(', '));
-console.log(`districts driven through: ${all.size} of ${CITY.areas.length} (${[...all].join(', ')})`);
+console.log(`districts driven through: ${all.size} of ${realTown().areas.length} (${[...all].join(', ')})`);
 console.log(`different task orders: ${new Set(routes.map((r) => r.order)).size} of ${routes.length}`);
 console.log(
   `Autobahn ${routes.filter((r) => r.autobahn).length}, country road ${routes.filter((r) => r.fast >= EXAM.fast.enough).length}`,

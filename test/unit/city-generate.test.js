@@ -45,5 +45,5 @@ test('dense shopping areas receive a second smaller sample with overlapping bord
 test('new districts cannot escape preview storage or override full-city inputs', async () => {
   await assert.rejects(generate('../test'), /city id/);
   await assert.rejects(generate('offenbach', { center: '0,0' }), /another id/);
-  await assert.rejects(generate('unknown'), /center/);
+  await assert.rejects(generate('unknown'), /No record/);
 });

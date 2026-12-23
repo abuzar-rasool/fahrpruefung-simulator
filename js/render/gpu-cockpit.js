@@ -86,4 +86,30 @@ export function tyreMaterial(track, opacity, caution = uniform(0)) {
   return mat;
 }
 
+export function glowMaterial(opacity) {
+  const mat = new NodeMaterial();
+  mat.fog = false;
+  mat.transparent = true;
+  mat.depthWrite = false;
+  mat.side = DoubleSide;
+  mat.toneMapped = false;
+  const path = uv();
+  const d = abs(path.x);
+  const aa = clamp(fwidth(path.x), 0.01, 0.2);
+  const core = smoothstep(aa.mul(-0.5).add(0.17), aa.add(0.17), d).oneMinus();
+  const halo = max(0, d.oneMinus()).pow(2.4).mul(0.5);
+  const fade = smoothstep(0, 0.1, path.y).mul(smoothstep(0.62, 1, path.y).oneMinus());
+  const color = mix(vec3(0.1, 0.42, 1), vec3(0.62, 0.86, 1), core)
+    .pow(2.2)
+    .mul(1.6);
+  mat.fragmentNode = vec4(
+    color,
+    opacity
+      .mul(fade)
+      .mul(max(core.mul(0.86), halo))
+      .pow(1.6),
+  );
+  return mat;
+}
+
 export { uniform };

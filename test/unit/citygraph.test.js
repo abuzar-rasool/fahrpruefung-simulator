@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TOWNS } from '../../js/data/towns.js';
 import { Net, clusterClose, tidy } from '../../tools/build_towns.js';
-import { cityAttrs, clipPoint, regionGraph } from '../../tools/build_city.js';
+import { cityAttrs, clipPoint, laneEnds, regionGraph } from '../../tools/build_city.js';
 import { cityEdges, readCity } from '../helpers/fidelity.js';
 
 const city = readCity();
@@ -125,4 +125,26 @@ test('the test-centre gate joins the real Rowentastraße, with no dead copy of t
   const lot = city.edges.find((e) => e[3] & 32);
   const gate = lot[1];
   assert.equal(rowenta.filter((e) => e[0] === gate || e[1] === gate).length, 2, 'the street is split at the gate');
+});
+
+test('a branch that turns off keeps its own line when another street goes straight on', () => {
+  const at = (x, z) => ({ x, z });
+  const nodes = new Map(
+    [
+      ['j', at(0, 0)],
+      ['s', at(0, 60)],
+      ['n', at(0, -25)],
+      ['w', at(-40, -30)],
+    ].map(([id, p]) => [id, { id, ...p }]),
+  );
+  const street = { kind: 'town', limit: 50, name: 'Ring' };
+  const branch = [at(0, 0), at(-10, -8), at(-40, -30)];
+  const edges = [
+    { ...street, a: 's', b: 'j', ow: 0, nl: [1, 1], pts: [at(0, 60), at(0, 0)] },
+    { ...street, a: 'j', b: 'n', ow: 1, nl: [1, 0], pts: [at(0, 0), at(0, -25)] },
+    { ...street, a: 'j', b: 'w', ow: 1, nl: [1, 0], pts: branch },
+  ];
+  const net = new Net(nodes, edges, []);
+  laneEnds(net);
+  assert.deepEqual(net.edges.find((e) => e.b === 'w').pts, branch);
 });

@@ -18,7 +18,6 @@ export function defaultProgress() {
     lastFaultCode: null,
     lastFaultLesson: null,
     lastLessonId: null,
-    camUpsellDismissed: false,
     lastRounds: {},
   };
 }
@@ -57,7 +56,6 @@ export function loadProgress() {
       base.lastFaultCode = typeof raw.lastFaultCode === 'string' ? raw.lastFaultCode : null;
       base.lastFaultLesson = typeof raw.lastFaultLesson === 'string' ? raw.lastFaultLesson : null;
       base.lastLessonId = typeof raw.lastLessonId === 'string' ? raw.lastLessonId : null;
-      base.camUpsellDismissed = !!raw.camUpsellDismissed;
       for (const [key, ids] of Object.entries(raw.lastRounds || {})) base.lastRounds[key] = textList(ids);
       if (isOnboardingDone(base)) base.onboardingDone = true;
     }
@@ -102,7 +100,7 @@ export function recordLessonAttempt(
   const lesson = LESSON_BY_ID[lessonId];
   if (completed) {
     if (lesson?.onboarding) next.onboardingDone = true;
-    if (serious === 0 || lesson?.unfail) {
+    if (serious === 0) {
       rec.completed += 1;
       if (serious === 0 && minor <= 1) rec.clean += 1;
       rec.needsReview = false;
@@ -222,8 +220,9 @@ export function nextAfterDrive({
   }
   if (kind === 'junction') return { main: 'retry', second: 'choose' };
   if (kind === 'lesson') {
-    if (!clean) return { main: 'retry', second: 'choose' };
-    if (LESSON_BY_ID[lessonId]?.onboarding) return { main: lesson('pull-out'), second: exam };
+    const intro = LESSON_BY_ID[lessonId]?.onboarding;
+    if (!clean) return { main: 'retry', second: intro ? 'roam' : 'choose' };
+    if (intro) return { main: 'roam', second: exam };
     const next = nextOpenLesson(progress, lessonId);
     if (next) return { main: lesson(next), second: exam };
     return hasExamRoute ? { main: 'exam', second: 'choose' } : { main: 'choose', second: 'retry' };

@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAP, sigState } from '../../js/core/map.js';
+import { roadNet } from '../../js/core/exam-route.js';
+import { signalSide } from '../../js/core/roundabouts.js';
 import { hyp } from '../../js/core/util.js';
+import { connFor, describe } from '../../js/sim/examiner.js';
 import { REAL_TOWNS, realTown } from '../helpers/real-town.js';
 
 const CYCLE = 240;
@@ -83,6 +86,33 @@ function detours() {
     .map((c) => `${c.id} ${Math.round(c.poly.len)} m`);
 }
 
+function swingsLeftBeforeRight() {
+  const SWING = 2;
+  return MAP.nodeList.flatMap(carConns).filter((c) => {
+    if (c.turn !== 'right') return false;
+    const lane = c.appr || c.lead || c.in.lane[c.inIdx];
+    const from = lane.at(lane.len);
+    const to = c.out.lane[c.outIdx].at(0);
+    const toTheRight = (p) => (p.z - from.z) * from.dx - (p.x - from.x) * from.dz;
+    const furthestLeft = Math.min(...c.poly.p.map(toTheRight));
+    return furthestLeft < Math.min(0, toTheRight(to)) - SWING;
+  });
+}
+
+function sweep(line) {
+  let turned = 0;
+  let a = line.at(0);
+  for (let s = 0.25; s <= line.len; s += 0.25) {
+    const b = line.at(s);
+    turned += Math.atan2(a.dx * b.dz - a.dz * b.dx, a.dx * b.dx + a.dz * b.dz);
+    a = b;
+  }
+  return turned;
+}
+const drivenSide = (c) => (sweep(c.poly) > 0 ? 'right' : 'left');
+const turning = (c) =>
+  c.turn !== 'straight' && c.poly.len >= SHORTEST_CONNECTION && !['pass', 'roundabout'].includes(c.node.type);
+
 const REAL_HAIRPINS = { offenbach: ['q3084'] };
 
 for (const id of REAL_TOWNS)
@@ -100,7 +130,42 @@ for (const id of REAL_TOWNS)
     await t.test('a way over a junction is about as long as the junction', () => {
       assert.deepEqual(detours(), []);
     });
+    await t.test('no car swings out to the left before it turns right', () => {
+      assert.deepEqual(
+        swingsLeftBeforeRight().map((c) => c.id),
+        [],
+      );
+    });
+    await t.test('every turn is named after the side the car turns to, a U-turn across a median too', () => {
+      const turns = MAP.nodeList.flatMap(carConns).filter(turning);
+      assert.ok(turns.some((c) => sweep(c.poly) < -2.6));
+      assert.deepEqual(
+        turns.filter((c) => c.turn !== drivenSide(c)).map((c) => `${c.id} ${c.turn}`),
+        [],
+      );
+    });
   });
+
+test('a U-turn across a median is announced, indicated and driven to the left', () => {
+  realTown('offenbach');
+  const c = connFor(MAP.nodes.Q93, MAP.edges.q3249, 'q156');
+  assert.equal(signalSide(c), -1);
+  assert.match(describe(c.node, c.in, c.out.id)[0], /links/);
+  assert.match(describe(c.node, c.in, c.out.id)[1], /left/);
+  const wide = connFor(MAP.nodes.Q2466, MAP.edges.q3362, 'q3360');
+  assert.equal(signalSide(wide), -1);
+  assert.equal(wide.lead, wide.ai.leads.at(-1), 'starts from the left lane');
+});
+
+test('an exam route takes no U-turn that sounds like another left turn at the same junction', () => {
+  realTown('offenbach');
+  const planned = roadNet(MAP)
+    .out.flat()
+    .map((link) => link.c.id);
+  assert.ok(!planned.includes('q3249>q156'), 'Bieberer Straße is left there too');
+  assert.ok(planned.includes('q3249>q3119'));
+  assert.ok(planned.includes('q3362>q3360') || planned.includes('q2684>q3194'), 'a U-turn alone stays possible');
+});
 
 test('roadworks and delivery vans stand on streets without a cycle lane', () => {
   const blocked = [];

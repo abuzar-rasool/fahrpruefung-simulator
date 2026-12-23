@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { gameSuite } from '../helpers/suite.js';
 import { POLL } from '../helpers/browser.js';
+import { visibleIds } from '../helpers/visible-texts.js';
 
 const ONE_TEST = { timeout: 180000 };
 const game = gameSuite();
@@ -19,19 +20,22 @@ test('camera blocked: the setup explains how to allow it and offers to drive wit
     title: document.querySelector('#obErrH .de').textContent,
     why: document.querySelector('#obErrB .de').textContent,
     steps: document.querySelectorAll('#obErrB .de li').length,
-    buttons: [...document.querySelectorAll('#ob button')].filter((b) => b.offsetParent).map((b) => b.id),
   }));
   assert.equal(r.title, 'Die Kamera ist nicht erreichbar');
   assert.match(r.why, /blockiert/);
   assert.equal(r.steps, 3);
-  assert.deepEqual(r.buttons, ['bObBack', 'bObRetry', 'bObNoCam2']);
+  assert.deepEqual(await visibleIds(g.page, '#ob button'), ['bObBack', 'bObRetry', 'bObNoCam2']);
   assert.deepEqual(g.errors, []);
 });
 
-test('no camera: the setup lets the player go on with the look keys', ONE_TEST, async () => {
-  const g = await game('?onboard=1&mute');
+test('no camera: the home screen stays quiet, and the setup goes on with the look keys', ONE_TEST, async () => {
+  const g = await game('?onboard=1&mute', () => {
+    navigator.mediaDevices.enumerateDevices = async () => [{ kind: 'audioinput' }];
+  });
   await g.page.waitForFunction(() => document.documentElement.classList.contains('boot-ready'), null, POLL);
   await g.page.locator('#consentNo').click();
+  await g.page.waitForFunction(() => document.activeElement.id === 'bContinue', null, POLL);
+  assert.deepEqual(await visibleIds(g.page, '#bHomeCam, #ob'), []);
   await g.page.evaluate(() => {
     navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('none', 'NotFoundError'));
     document.getElementById('bHelpHt').click();

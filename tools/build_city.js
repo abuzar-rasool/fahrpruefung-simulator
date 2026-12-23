@@ -87,9 +87,28 @@ export const CITY = {
     hub: { ref: '54', r: 650 },
     hubRoads: /^(trunk|trunk_link|motorway_link)$/,
   },
+  areas: [
+    ['Zentrum', 262, -1188],
+    ['Mathildenviertel', 1296, -1114],
+    ['Westend', -598, -816],
+    ['Nordend', -562, -1569],
+    ['Kaiserlei', -1627, -1483],
+    ['Senefelderquartier', 259, -258],
+    ['Lindenfeld', 1278, -412],
+    ['Musikerviertel', 171, 215],
+    ['Buchhügel', 1509, 217],
+    ['Bieberer Berg', 3120, -158],
+    ['Offenbach-Ost', 2545, -1293],
+    ['Bieber', 4297, 908],
+    ['Lauterborn', -57, 1158],
+    ['Buchrain', -1359, 1568],
+    ['Carl-Ulrich-Siedlung', 929, 1442],
+    ['Tempelsee', 1923, 2361],
+    ['Rosenhöhe', -314, 3189],
+  ],
 };
 
-export const cityTown = () => TOWNS.find((t) => t.id === CITY.id);
+export const cityTown = () => ({ ...TOWNS.find((t) => t.id === CITY.id), areas: CITY.areas });
 
 export function projector(lat0, lon0) {
   const kx = Math.cos((lat0 * Math.PI) / 180) * 111320;
@@ -128,7 +147,7 @@ export async function overpassCached(query, file, log = console.log, offset = 0,
     }
     if (attempt < 4) await sleep(10000 * 2 ** attempt);
   }
-  throw new Error('Overpass did not answer');
+  throw new Error('The OpenStreetMap servers did not answer. Run the same command again, finished downloads are kept');
 }
 
 export function rings(relation, proj) {
@@ -801,12 +820,17 @@ export function laneEnds(net) {
       const cs = m.gap ? Math.min(12, Math.max(0, m.gap - ((nl[0] + nl[1]) * lw) / 2)) : centreStrip(m, nl);
       const mid = nl[0] !== nl[1] && !cs ? (lw * (nl[1] - nl[0])) / 2 : 0;
       const midR = m.a === id ? mid : -mid;
+      const straight = new Map();
       for (const h of list) {
-        if (h === m || !h.ow || h.name !== m.name || polyLen(h.pts) < 30) continue;
-        const hp = away(h, id);
-        const H = dist(hp[0], hp[1]) || 1;
-        if (((hp[1].x - hp[0].x) * d.x + (hp[1].z - hp[0].z) * d.z) / H > -0.5) continue;
+        if (h === m || !h.ow) continue;
+        const [from, to] = away(h, id);
+        const along = ((to.x - from.x) * d.x + (to.z - from.z) * d.z) / (dist(from, to) || 1);
         const outgoing = (h.a === id) === h.ow > 0;
+        if (along <= Math.min(-0.5, straight.get(outgoing)?.along ?? 0)) straight.set(outgoing, { h, along });
+      }
+      for (const [outgoing, { h }] of straight) {
+        if (h.name !== m.name || polyLen(h.pts) < 30) continue;
+        const hp = away(h, id);
         const k = (m.a === id) === !outgoing ? 0 : 1;
         const side = outgoing ? -1 : 1;
         const off = cs / 2 + (lw * Math.max(1, nl[k])) / 2;
@@ -1291,6 +1315,7 @@ export function cityOut(town, read, region, net, site, lone = [], bans = []) {
     relation: CITY.relation,
     geo: [town.lat, town.lon, dx, dz],
     start: at(site ? site.start : proj0(town)(town.start.lat, town.start.lon)),
+    ...(town.areas ? { areas: town.areas } : {}),
     ...(site ? { gate: at(site.gate), site: siteOut(site, (p) => at(p)) } : {}),
     outline: region.outer.map((ring) => flat(simplify(ring, 2))),
     exits: Object.fromEntries(Object.entries(region.exits).map(([k, p]) => [k, at(p)])),
@@ -1374,12 +1399,16 @@ export function mappedSigns(net, proj, giveWay, log = console.log) {
   return packSigns(signs);
 }
 
-export async function citySignStep(net, proj, log = console.log, cache = defaultSignCache(), giveWay = []) {
-  if (!signCacheComplete(cache) && !(await fetchSigns(cache, log))) {
-    log('  Mapillary sign cache incomplete: the graph is written without real signs');
+export async function citySignStep(
+  net,
+  proj,
+  { log = console.log, cache = defaultSignCache(), giveWay = [], box, offline = false } = {},
+) {
+  if (!signCacheComplete(cache, box) && (offline || !(await fetchSigns(cache, log, box)))) {
+    log('  no complete set of Mapillary signs: add a token (docs/CITIES.md) and build again to get the real signs');
     return null;
   }
-  const { signs, stats } = snapCitySigns([...loadSigns(cache), ...giveWay], proj, net);
+  const { signs, stats } = snapCitySigns([...loadSigns(cache, box), ...giveWay], proj, net);
   const packed = packSigns(signs);
   log(
     `  Mapillary: ${stats.features} features, ${stats.kept} signs on the graph (${stats.far} far from roads, ` +
@@ -1411,7 +1440,7 @@ async function main() {
   console.log(`${read.ways.length} drivable ways, ${read.signals.length} signal nodes`);
   const { net, site, lone, bans } = buildCityNet(read, region.inside, town, data, console.log);
   const out = cityOut(town, read, region, net, site, lone, bans);
-  const msigns = await citySignStep(net, proj, console.log, defaultSignCache(), read.giveWay);
+  const msigns = await citySignStep(net, proj, { giveWay: read.giveWay });
   if (msigns) out.msigns = msigns;
   out.streetPoints = await cityStreetPoints({ data, region, town, proj }, cache);
   const outArg = process.argv.find((a) => a.startsWith('--out='));

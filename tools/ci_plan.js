@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { e2eFiles, readTimes, planShards } from './e2e_shards.js';
 
-export const MAX_SHARDS = 9;
+export const MAX_SHARDS = 13;
 export const LOGIC_SHARDS = 4;
 export const LOGIC_LANES = 3;
 
@@ -38,7 +38,7 @@ const RULES = [
   { match: (f) => f.startsWith('tools/ht-recordings/'), e2e: 'none', why: 'head-tracking recordings' },
   {
     match: (f) =>
-      /^tools\/(botdrive|testbot|drivelog|htreplay|ht_e2e|graphics-bench|build_signs|phrases|fingerprint|views|fidelity|slow_tests)\.js$/.test(
+      /^tools\/(add_city|botdrive|city_check|testbot|drivelog|htreplay|ht_e2e|graphics-bench|build_signs|phrases|fingerprint|views|fidelity|slow_tests)\.js$/.test(
         f,
       ),
 

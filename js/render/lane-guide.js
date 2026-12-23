@@ -2,8 +2,9 @@ import { BufferAttribute, BufferGeometry, DoubleSide, DynamicDrawUsage, Mesh, Sh
 import { MAP } from '../core/map.js';
 import { heightAt } from '../core/levels.js';
 import { SIM } from '../core/state.js';
-import { smooth01 } from '../core/util.js';
+import { clamp, smooth01 } from '../core/util.js';
 import { EX, connFor } from '../sim/examiner.js';
+import { INTRO } from '../sim/intro-run.js';
 import { CAR, P } from '../sim/player.js';
 import { TYRE } from '../sim/kerb.js';
 import { junctionHeight, roadProfiles } from './road-height.js';
@@ -12,6 +13,8 @@ const steps = 32;
 const reverseSteps = 20;
 const half = TYRE.side + 0.18;
 const REVERSE_TINT = 0.25;
+const LINE = { count: 48, from: 3, reach: 40, half: 1, y: 0.041, seconds: 0.35 };
+const LINE_LIGHT = { lane: 1, turn: 1, stop: 0.55 };
 
 export function tyrePaths(p, write, k = p.steeringCurvature) {
   if (p.gear === 'R' || p.sv < 0) return;
@@ -65,7 +68,7 @@ function guideCaution() {
   return Math.max(kerbWarn, speedWarn);
 }
 
-function createStripMesh(count, renderer, name, layer) {
+function stripMesh(count, half, mat, name, layer) {
   const geo = new BufferGeometry();
   const pos = new BufferAttribute(new Float32Array((count + 1) * 6), 3).setUsage(DynamicDrawUsage);
   const uv = new BufferAttribute(new Float32Array((count + 1) * 4), 2);
@@ -79,6 +82,16 @@ function createStripMesh(count, renderer, name, layer) {
   geo.setIndex(idx);
   geo.setAttribute('position', pos);
   geo.setAttribute('uv', uv);
+  mat.forceSinglePass = true;
+  const mesh = new Mesh(geo, mat);
+  mesh.name = name;
+  mesh.layers.set(layer);
+  mesh.frustumCulled = false;
+  mesh.visible = false;
+  return { mesh, pos };
+}
+
+function tyreStrip(count, renderer, name, layer) {
   const native = renderer?.backend?.isWebGPUBackend;
   const opacity = native ? renderer.cockpitNodes.uniform(0) : { value: 0 };
   const caution = native ? renderer.cockpitNodes.uniform(0) : { value: 0 };
@@ -109,17 +122,70 @@ function createStripMesh(count, renderer, name, layer) {
         #include <colorspace_fragment>
       }`,
       });
-  mat.forceSinglePass = true;
-  const mesh = new Mesh(geo, mat);
-  mesh.name = name;
-  mesh.layers.set(layer);
-  mesh.frustumCulled = false;
-  mesh.visible = false;
-  return { mesh, pos, opacity, caution };
+  return { ...stripMesh(count, half, mat, name, layer), opacity, caution };
+}
+
+function glowMaterial(opacity) {
+  return new ShaderMaterial({
+    transparent: true,
+    side: DoubleSide,
+    depthWrite: false,
+    toneMapped: false,
+    uniforms: { opacity },
+    vertexShader: `varying vec2 path;
+      void main(){path=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader: `varying vec2 path;
+      uniform float opacity;
+      void main(){
+        float d=abs(path.x);
+        float aa=clamp(fwidth(path.x),.01,.2);
+        float core=1.-smoothstep(.17-aa*.5,.17+aa,d);
+        float halo=pow(max(0.,1.-d),2.4)*.5;
+        float fade=smoothstep(0.,.1,path.y)*(1.-smoothstep(.62,1.,path.y));
+        vec3 color=mix(vec3(.1,.42,1.),vec3(.62,.86,1.),core);
+        gl_FragColor=vec4(color,opacity*fade*max(core*.86,halo));
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
+function pointOn(points, s) {
+  const at = clamp(s * 2, 0, points.length - 1);
+  const a = points[Math.floor(at)];
+  const b = points[Math.ceil(at)];
+  const t = at % 1;
+  const mix = (key) => a[key] + (b[key] - a[key]) * t;
+  return { x: mix('x'), z: mix('z'), dx: mix('dx'), dz: mix('dz') };
+}
+
+export function makeIntroLine(scene, renderer = null) {
+  const native = renderer?.backend?.isWebGPUBackend;
+  const opacity = native ? renderer.cockpitNodes.uniform(0) : { value: 0 };
+  const mat = native ? renderer.cockpitNodes.glowMaterial(opacity) : glowMaterial(opacity);
+  const { mesh, pos } = stripMesh(LINE.count, LINE.half, mat, 'introLine', 1);
+  scene.add(mesh);
+  let lastTime = 0;
+  return (drive) => {
+    const I = drive ? INTRO.now : null;
+    const dt = clamp(EX.t - lastTime, 0, 0.1);
+    lastTime = EX.t;
+    if (!I) opacity.value = 0;
+    else opacity.value += ((I.done ? 0 : (LINE_LIGHT[I.task] ?? 0)) - opacity.value) * -Math.expm1(-dt / LINE.seconds);
+    mesh.visible = opacity.value > 0.01;
+    if (!mesh.visible) return;
+    const here = pointOn(I.points, I.at);
+    const along = I.at + (P.x - here.x) * here.dx + (P.z - here.z) * here.dz;
+    for (let i = 0; i <= LINE.count; i++) {
+      const q = pointOn(I.points, along + LINE.from + (i / LINE.count) * (LINE.reach - LINE.from));
+      pos.setXYZ(2 * i, q.x + q.dz * LINE.half, LINE.y, q.z - q.dx * LINE.half);
+      pos.setXYZ(2 * i + 1, q.x - q.dz * LINE.half, LINE.y, q.z + q.dx * LINE.half);
+    }
+    pos.needsUpdate = true;
+  };
 }
 
 export function makeLaneGuide(scene, renderer = null) {
-  const { mesh, pos, opacity, caution } = createStripMesh(steps, renderer, 'practiceTyres', 1);
+  const { mesh, pos, opacity, caution } = tyreStrip(steps, renderer, 'practiceTyres', 1);
   scene.add(mesh);
   let lastTime = -Infinity;
   let curvature = 0;
@@ -127,7 +193,7 @@ export function makeLaneGuide(scene, renderer = null) {
   return (drive) => {
     mesh.visible = false;
     const enabled = SIM.mode === 'exam' ? SIM.opt.examTyrePaths === true : SIM.help && SIM.opt.laneGuide;
-    if (!drive || !enabled || EX.crash || P.gear === 'R' || P.sv < 0) {
+    if (!drive || !enabled || INTRO.now || EX.crash || P.gear === 'R' || P.sv < 0) {
       lastTime = -Infinity;
       warn = 0;
       caution.value = 0;
@@ -173,7 +239,7 @@ export function makeLaneGuide(scene, renderer = null) {
 }
 
 export function makeReverseGuide(scene, renderer = null) {
-  const { mesh, pos, opacity, caution } = createStripMesh(reverseSteps, renderer, 'reverseTyres', 0);
+  const { mesh, pos, opacity, caution } = tyreStrip(reverseSteps, renderer, 'reverseTyres', 0);
   scene.add(mesh);
   return (drive) => {
     mesh.visible = false;

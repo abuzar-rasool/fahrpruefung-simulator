@@ -227,7 +227,7 @@ Additional Poly Haven sources used in the compressed WebP textures are all CC0.
 | File | Source | Licence |
 |---|---|---|
 | `D-DIN.woff2`, `D-DIN-Bold.woff2`, `D-DINCondensed-Bold.woff2` | [D-DIN](https://www.datto.com/fonts/d-din/) by Datto Inc., unmodified | SIL Open Font License 1.1, text in `public/licenses/D-DIN.txt` |
-| `drive.mp4`, all `.webp` pictures and `share.jpg` | recorded in this simulator | same as the project |
+| `drive.mp4`, all `.webp` pictures and `share-en.jpg` | recorded in this simulator | same as the project |
 | `map-offenbach.svg`, `map-frankfurt.svg` | drawn by `tools/build_landing_maps.js` from `graph.json`, © OpenStreetMap contributors | ODbL 1.0 |
 
 ## README picture of the camera setup (`docs/images/head-tracking-setup.jpg`)

@@ -3,20 +3,13 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { CITIES } from '../js/data/cities.js';
 import { readFacts } from '../js/core/facts.js';
-import { MAP, buildPieceMap, setCityGraph } from '../js/core/map.js';
+import { MAP, buildMap, buildPieceMap, setCityGraph } from '../js/core/map.js';
 import { fitTable, useFitTable } from '../js/core/kerbs.js';
-import { CITY_GRAPH, useCity } from '../test/helpers/fingerprint.js';
+import { mulberry32, setRng } from '../js/core/util.js';
+import { packDir } from './city_sources.js';
 
-const ROOT = path.join(import.meta.dirname, '..');
-export const CITY_FITS = path.join(path.dirname(CITY_GRAPH), 'fits.json');
-
-export function cityDir(city) {
-  return path.join(ROOT, 'public', 'towns', city.id, 'v' + (city.version || 1));
-}
-
-export function fitsPath(city) {
-  return path.join(cityDir(city), 'fits.json');
-}
+const SEED = 1;
+export const fitsPath = (id) => path.join(packDir(id), 'fits.json');
 
 const USAGE = `node tools/build_city_fits.js [write|check] [cityId ...]
   Lays out every registered city (or the named city IDs) and computes the corner fit of every real junction,
@@ -25,33 +18,37 @@ const USAGE = `node tools/build_city_fits.js [write|check] [cityId ...]
   junction itself when the junction's geometry key differs (a seed pick, or a changed graph or layout).
   check counts how many junctions of each stored file still match the layout. Run write after build_city.js or build_districts.js.`;
 
-function loadCity(city) {
-  if (city.profile !== 'district') {
-    useCity(1);
-    return;
-  }
-  const dir = cityDir(city);
+function layOut(dir, id) {
   const graph = JSON.parse(fs.readFileSync(path.join(dir, 'graph.json'), 'utf8'));
   const factsFile = path.join(dir, 'facts.json');
   const facts = fs.existsSync(factsFile) ? JSON.parse(fs.readFileSync(factsFile, 'utf8')) : null;
   setCityGraph(graph, facts ? readFacts(facts, graph) : null);
-  MAP.town = city.id;
-  MAP.city = true;
-  MAP.cityOnly = true;
-  MAP.built = false;
-  if (!buildPieceMap(1)) throw new Error('Could not build district map: ' + city.id);
+  setRng(mulberry32(SEED * 7919));
+  Object.assign(MAP, { town: id, city: true, cityOnly: true, seed: SEED, built: false });
+  if (graph.areas) buildMap();
+  else if (!buildPieceMap(SEED)) throw new Error('Could not build district map: ' + id);
 }
 
-function build(city) {
+function build(dir, id) {
   useFitTable(null);
   try {
-    loadCity(city);
+    layOut(dir, id);
     return fitTable(MAP.nodeList);
   } finally {
-    MAP.city = false;
-    MAP.town = undefined;
-    MAP.built = false;
+    Object.assign(MAP, { town: undefined, city: false, built: false });
   }
+}
+
+export function writeFits(dir, id) {
+  const t0 = process.cpuUsage();
+  const table = build(dir, id);
+  const text = JSON.stringify(table);
+  const out = path.join(dir, 'fits.json');
+  fs.writeFileSync(out, text + '\n');
+  console.log(
+    `${id}: ${Object.keys(table.fits).length} junctions, ${(text.length / 1024).toFixed(0)} KB, ` +
+      `${Math.round(process.cpuUsage(t0).user / 1000)} ms CPU -> ${path.relative(process.cwd(), out)}`,
+  );
 }
 
 function selectedCities(names) {
@@ -67,28 +64,18 @@ function main() {
   const command = process.argv[2] || 'write';
   const targets = selectedCities(process.argv.slice(3));
   if (command === 'write') {
-    for (const city of targets) {
-      const t0 = process.cpuUsage();
-      const table = build(city);
-      const text = JSON.stringify(table);
-      const out = fitsPath(city);
-      fs.writeFileSync(out, text + '\n');
-      console.log(
-        `${city.id}: ${Object.keys(table.fits).length} junctions, ${(text.length / 1024).toFixed(0)} KB, ` +
-          `${Math.round(process.cpuUsage(t0).user / 1000)} ms CPU -> ${path.relative(process.cwd(), out)}`,
-      );
-    }
+    for (const { id } of targets) writeFits(packDir(id), id);
   } else if (command === 'check') {
     let failed = false;
     for (const city of targets) {
-      const file = fitsPath(city);
+      const file = fitsPath(city.id);
       if (!fs.existsSync(file)) {
         console.log(`${city.id}: missing ${path.relative(process.cwd(), file)}`);
         failed = true;
         continue;
       }
       const stored = JSON.parse(fs.readFileSync(file, 'utf8'));
-      const table = build(city);
+      const table = build(packDir(city.id), city.id);
       let same = 0;
       const off = [];
       for (const [id, row] of Object.entries(table.fits)) {

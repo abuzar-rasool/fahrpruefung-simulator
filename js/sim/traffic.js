@@ -1730,7 +1730,7 @@ export function trafficStep(dt) {
     const usual = Math.round(5 * Math.min(1.4, TR.density));
     const riders = TR.veh.filter((v) => v.rider).length;
     if (bikes - riders < usual) spawnFar('bike');
-    if (MAP.info.big && TR.player && riders < moreRiders(MAP.edgeList, TR.player)) spawnRider(TR.player);
+    if (usual && MAP.info.big && TR.player && riders < moreRiders(MAP.edgeList, TR.player)) spawnRider(TR.player);
   }
   pedStep(dt);
   abStep(dt);

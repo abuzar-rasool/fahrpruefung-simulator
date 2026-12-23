@@ -19,11 +19,11 @@ contributors are in [CONTRIBUTING.md](../CONTRIBUTING.md) and [CONVENTIONS.md](C
 | Layer | Folder | Job | Must not touch |
 |---|---|---|---|
 | core | `js/core/` | Shared state (`SIM`, `DT`), math helpers, the event bus, the town generator and the traffic rules (right of way, signals), the learning progress and next-step recommendation (`learning.js`) | DOM, three.js |
-| sim | `js/sim/` | The simulation: the player's car (`P`), AI traffic (`TR`), the examiner (`EX`), the demonstration driver (`AP`), right-of-way situations (`situations.js`), the typical situation at a trained junction (`junction-scene.js`), the queue beyond a junction (`jam.js`), the delivery van in the second row and the person running to the bus (`street-events.js`), the basic tasks at a junction (`basictasks.js`), one drive step (`drive.js`), the practice spots of a town (`spots.js`), the free choice of a start (`roam.js`), the real places of a practice topic (`topic-places.js`) and the judging of one place (`topic-run.js`) | DOM, three.js, input devices |
+| sim | `js/sim/` | The simulation: the player's car (`P`), AI traffic (`TR`), the examiner (`EX`), the demonstration driver (`AP`), right-of-way situations (`situations.js`), the typical situation at a trained junction (`junction-scene.js`), the queue beyond a junction (`jam.js`), the delivery van in the second row and the person running to the bus (`street-events.js`), the basic tasks at a junction (`basictasks.js`), one drive step (`drive.js`), the practice spots of a town (`spots.js`), the free choice of a start (`roam.js`), the real places of a practice topic (`topic-places.js`), the judging of one place (`topic-run.js`) and the introduction (`intro-run.js`) | DOM, three.js, input devices |
 | input | `js/input/` | Keyboard and gamepad (`controls.js`), head tracking (`headtrack.js`), where the driver looks (`look.js`) | rendering, screens |
 | render | `js/render/` | three.js: the town (`world.js`), the scenery (`scenery.js`), the streamed city (`stream.js`), light and weather (`env.js`), the cockpit, the camera (`view.js`) and its glance into a turn (`turn-gaze.js`) | the app layer |
 | audio | `js/audio/` | Engine and effects, the examiner's voice | the app layer |
-| ui | `js/ui/` | Screens: loading gate, menu, pause, settings and help (`screens.js`), first-visit setup and camera gate (`onboard.js`), heads-up display, report, route settings, the place menu (`places.js`), the free-practice spot picker (`free-picker.js`) with its map (`spot-map.js`), guided lessons (`lesson-run.js`) | the app layer |
+| ui | `js/ui/` | Screens: loading gate, menu, pause, settings and help (`screens.js`), first-visit setup and camera gate (`onboard.js`), heads-up display, report, route settings, the place menu (`places.js`), the free-practice spot picker (`free-picker.js`) with its map (`spot-map.js`), guided lessons (`lesson-run.js`) and the texts of the introduction (`intro-text.js`) | the app layer |
 | app | `js/app/` | Start-up (`boot`), the game loop (`frame`, `step`), starting a drive, keyboard shortcuts, what stops a drive from outside: a hidden tab or a tablet turned upright (`interrupts.js`), a lost graphics device and the way back after the reload (`lost-picture.js`) | — |
 | data | `js/data/` | Generated data: 3D models, textures, the voice table, the real towns (made by the scripts in `tools/`); two hand-written registries: the streamed cities and test centres (`cities.js`) and the guided lessons (`lessons.js`); every layer may import it | everything (no imports) |
 | dev | `js/dev/` | Developer tools: the live drive log (`?live`) and test access (`?debug`, automated tests) | — (never imported by the game) |
@@ -119,24 +119,40 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   `render/world.js` draws the pavement kerbs after the scenery for this reason. Headless there are no driveways;
   tests add them with `addDrive`.
 - **The event bus** (`core/events.js`): `busEmit` / `busOn` with the events `beforeDrive`, `driveStart`, `step`,
-  `fault`, `examEnd`, `menu`, and while loading `loadProgress` and `loaded` (see [Start-up](#start-up)). Optional parts follow the drive this way (the live log); a failing listener never
+  `fault`, `examEnd`, `menu`, `carPlaced` (the learner's car was put somewhere else, so the mirrors start afresh), and while loading `loadProgress` and `loaded` (see [Start-up](#start-up)). Optional parts follow the drive this way (the live log); a failing listener never
   breaks the game.
 - **App actions for screens** (`ui/actions.js`): the menu calls `APP.startDrive(mode)`; `app/main.js` fills `APP`
   in at start-up.
 
 ## Adding things
 
-- **A streamed city or test centre:** build its pack into `public/towns/<id>/v1/` with
-  `npm run cities -- <manifest> --publish` and register it in `CITIES` (`js/data/cities.js`). Then run
-  `npm run city:cover -- <id>` (lawns, paving and tree species), `npm run city:facts -- <id>` (accidents, stops,
-  crossings, traffic) and `node tools/build_skyline.js`, credit the data in [CREDITS.md](CREDITS.md), and
-  make its picture with `npm run place-pics -- --only <id>`.
+- **A streamed city or test centre:** add a record to `tools/cities.json` and run `npm run city:add -- <id>`;
+  [CITIES.md](CITIES.md) has the steps, the check and the sources by federal state.
   `cityGraphUrl` in `js/core/map.js` loads `towns/<id>/v<version>/graph.json` from the
   registry; `profile` `'exam'` has exam routes, `'district'` is city training only. `js/ui/places.js` groups the areas of one city for the menu (`CITY_GROUPS`).
 - **A guided lesson:** a record in `LESSONS` (`js/data/lessons.js`) names its practice spot (an `id` from
   `discoverSpots` in `js/sim/spots.js`) and its goal. `js/ui/lesson-run.js` places the car, shows the goal line and
   judges the goal in `lessonTick`; `js/core/learning.js` keeps the progress in `localStorage` (`fahrsimLearn`) and
   `recommendNext` picks the next step for the report, using `FAULT_TO_LESSON` for the last fault.
+- **A step of the introduction:** `TASKS` in `js/sim/intro-run.js` lists what a new driver learns, in order. Each task has
+  `done`: the next one starts only when it is true. `introStep` finds the car on the line (`INTRO.now.points`) and says in
+  `INTRO.now.cue` what the player should do right now. `goBack` puts the car back on the line for another try: when it
+  gets lost, when the road ahead is too short, and when it enters the junction without the left indicator or the look.
+  `introPedals` keeps the pace and waits at the junction, and behind it until the indicator is off; `introCurvature`
+  steers along after a failed try. The examiner is silent meanwhile (`EX.quiet`) and the traffic is away.
+  `js/ui/intro-text.js` has one card per task and one prompt per cue, `makeIntroLine` (`js/render/lane-guide.js`) draws
+  the glowing line. It is the only guide on the road: the tyre paths stay hidden, and the screen in the car shows the
+  same way.
+- **The way out of the introduction:** the result, the home screen and a new drive all go through `closeIntro`. Another
+  street picked in the pause is a full `startSimDrive`, not just a jump, so traffic and street life are back as in every
+  drive.
+- **The street of the introduction** comes from `pickCalmSpot` (`js/sim/spots.js`): wide, straight, without traffic
+  lights, near the start and with a left turn at the end. In a town without such a turn it is the longest straight
+  street; the introduction then ends after five steps, and its result does not mention turning (`withoutTurn` in
+  `js/data/lessons.js`). Those steps need 90 m (`CALM.withoutTurn`). In a town without such a street either,
+  `lessonSpotFor` answers with a free-roam start, and `startDrive` begins a normal free drive there. `learnIntro`
+  (`test/helpers/intro-learner.js`) is a simulated beginner who does only what the prompts say;
+  `test/unit/intro-run.test.js` lets it drive in every city.
 - **A free-practice spot:** `discoverSpots` finds each spot once per town; `js/ui/free-picker.js` lists them with a
   map, and `jumpToSpot` (`js/sim/drive.js`) puts the car there. Texts that name a key use an action placeholder such
   as `({shL})`, which `withKeys` in `js/ui/lesson-run.js` turns into the player's key.
@@ -236,9 +252,8 @@ Lower layers never import higher ones. When they need to reach up, they use one 
 - **Street facts of a city:** `public/towns/<id>/v1/facts.json` holds accident hotspots, bus and tram stops, crossings,
   schools and playgrounds at the road, and daily traffic of main roads. `tools/build_street_facts.js`
   (`npm run city:facts -- <id>`, with `--offline` from the cache in `~/.cache/street-facts`, with `--report` for the
-  worst junctions) snaps them to the edges and nodes of `graph.json`. Publishing a city replaces its folder and so
-  removes the file: build the facts again after every change of `graph.json`. The pack stores a stamp of the graph and
-  a test fails when it is out of date. `js/core/facts.js` reads it: `loadFacts(factsUrl(graphUrl), graph)`, then
+  worst junctions) snaps them to the edges and nodes of `graph.json`; `npm run city:add` runs it too. The pack stores
+  a stamp of the graph and a test fails when it is out of date. `js/core/facts.js` reads it: `loadFacts(factsUrl(graphUrl), graph)`, then
   `hazardsNear`, `stopsNear` and `trafficOf`. A missing or foreign pack gives empty facts and a `problem`, never an
   error. `setCityGraph(graph, facts)` hands them to the town builder; `useCity` in the tests does the same. They change
   the simulation, so a new pack also changes the stored drives. `useFacts` in `js/ui/hotspots.js` takes them after
@@ -255,7 +270,8 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   the closed turns in `bans` (`[node, from edge, to edge]`), two-way streets with one direction that leads out of the
   map in `noThrough` (`[edge, lane index]`), ring streets as edge flag 1024 and the edges of each bridge and tunnel in
   `ways[].on`. `closeMappedTurns` (`js/core/closures.js`) closes the turns in the game and gives them sign 209 or 214
-  when one fits; a mapped stop or give-way sign (last value 1 in `msigns.list`) outranks every guess and photo sign.
+  when one fits. `closeTraps` then closes every way into a street that has no way on, so neither traffic nor a route
+  gets stuck there. A mapped stop or give-way sign (last value 1 in `msigns.list`) outranks every guess and photo sign.
 - **Real zebras and bus stops of a city:** `streetPoints` in `graph.json` lists the mapped points (`['crossing' | 'bus', x, z]`).
   `streetPoints` in `tools/city_crossings.js` picks them for every city: `tools/build_city.js` writes them for Offenbach
   and `tools/build_districts.js` for the districts. `placeMappedStops` (`js/core/activities.js`) removes every invented
@@ -405,21 +421,28 @@ view. Only the picture of the chosen place is downloaded.
 
 `js/ui/screens.js` fades the loading screen out by itself (`bootDone`) and owns the pause, Settings and Help screens,
 keyboard navigation and the language switch (`setLang`, `applyLangText`). `js/ui/home.js` fills the home screen: free
-roam and the mock test as two equal choices (`.choice`), practice below. `js/ui/free-picker.js` is the practice list with
-the map for free roam and `js/ui/town-picker.js` the city list. All menus use one layout, `.stage` in `css/stage.css`;
+roam and the mock test as two equal choices (`.choice`), practice below; the result of the introduction offers the same
+two. `js/ui/free-picker.js` has two faces: only the map with its start button for free roam (`roamOnly`), and the
+practice list beside the map for *Practise* and the pause. `js/ui/town-picker.js` is the city list. All menus use one layout, `.stage` in `css/stage.css`;
 `js/ui/dialog.js` moves the focus into the top screen, keeps it there and gives it back. The home and pause screens show
 the focus ring only after the first key or gamepad press (`keyFocus` on `<html>`), so a page that just opened marks no
 choice. The menu sounds are in `js/audio/uisfx.js`.
 
-A first visit asks for consent (`#consent`, by `app/analytics.js`) and then opens the home screen. Its main button
-starts the first drive at once; free roam and the mock test stand below it.
+A first visit asks for consent (`#consent`, by `app/analytics.js`), then once for the camera, and then opens the home
+screen. Its main button starts the introduction at once; free roam and the mock test stand below it.
 
-**The camera is optional.** `js/ui/onboard.js` sets it up. The setup opens from the result of the first drive, from Help
-and from Settings, and has the pages `why`, `load`, `err`, `prev` (face check) and `try` (four looks in the cockpit).
-The camera counts as in use when `SIM.opt.cam` is on and `SIM.opt.htSetup === 'done'` (`camInUse` in
-`js/ui/camrules.js`). Then the head does the looking and the look keys (M, Z, X) rest; without it `INPUT.lookKeys` is
-true. In a mock test with the camera, `faceGuardStep()` switches `SIM.state` to `'look'` when the camera does not see
-the face and shows `#faceWait`; the simulation does not step until the face is back or the player goes on with the keys.
+**The camera is recommended but optional.** `js/ui/onboard.js` sets it up, with the pages `why`, `load`, `err`, `prev`
+(face check) and `try` (four looks in the cockpit). `js/ui/camrules.js` decides who hears about it: `camAsked` opens
+`why` once for everybody on a computer with a camera who has no `SIM.opt.htSetup` yet and did not come with a link to a
+drive; going on with the keys stores `'skip'`. `camOffered` recommends the camera on the home screen (`#bHomeCam`) as
+long as it is not in use. `js/ui/camera-offer.js` looks for a camera with `enumerateDevices`, which asks for no
+permission. The setup also opens from Help and Settings, and after a failed start with the page `err` right away.
+The camera counts as in use when `SIM.opt.cam === true` and `SIM.opt.htSetup === 'done'` (`camInUse` in
+`js/ui/camrules.js`). Only then does it start without a click in the setup; `loadOpt()` turns every other stored value
+into off. With the camera in use the head does the looking and the look keys (M, Z, X) rest; without it
+`INPUT.lookKeys` is true. In a mock test with the camera, `faceGuardStep()` switches `SIM.state` to `'look'` when the
+camera does not see the face and shows `#faceWait`; the simulation does not step until the face is back or the player
+goes on with the keys.
 Automated tests (`navigator.webdriver`), `?nointro` and `?debug` skip the loading screen and keep the look keys
 (`CAM_FREE`); `?onboard` switches this off.
 
@@ -434,7 +457,10 @@ drive starts by itself.
 Behind the menu and the setup pages a model drive runs by itself: `app/main.js` starts the demonstration driver on
 the current town (`menuDemoStart`, without the examiner's callbacks, so nothing is spoken, shown or counted) and
 restarts it at the end of the route. In the menu, `js/render/attract.js` replaces the cockpit view with slow camera shots of the car and the town that follow the moving car
-(`attractMode()` in `view.js`, also behind the setup pages except the cockpit practice). The first frame of a drive
+(`attractMode()` in `view.js`, also behind the setup pages except the cockpit practice). The camera hangs on the
+drawn car (`shownCar()`, between two simulation steps) and turns with the street in one soft movement, so it never
+moves in steps or jumps within a shot (`test/unit/attract.test.js`). The menu has its own picture ladder: it starts
+from the level of the last drive and never changes what the ladder of the drives has learned or stored. `pictureWork` in `graphics-clock.js` keeps their measured times apart, also those that arrive late. The first frame of a drive
 returns to the driver camera. The first test drive is coached by `js/ui/coach.js`
 (handbrake, gas, steering, brakes); its step is shown in the action line and never names a judged duty.
 
@@ -450,22 +476,15 @@ Styles: tokens in `css/theme.css`, shared components and the drive display in `c
 
 ## District previews and visual review
 
-Run `npm run cities` and `npm start`. Open the printed simulator URL on the Vite server.
-The default manifest `tools/districts.example.json` builds Offenbach-Zentrum. To process a batch,
-use `npm run cities -- path/to/manifest.json`. Append `--offline` to use only cached or supplied
-extracts. The JSON array accepts one record
-per district with a unique lowercase `id`, a `name`, centre `lat` and `lon`, and `radius` in metres
-(the square's half-width). Optional `files` is a list of Overpass JSON extracts with complete way
-geometry. Optional `lod2` lists compatible Hessen building archives. Paths are relative to the manifest.
-The Offenbach example uses `lod2Bulk` with the archive name from `BULK`. The loader checks
-`~/.cache/glowlane/lod2-bulk` and `.district-cache/lod2-bulk` before fetching a missing archive.
-An offline build requires all requested archives. Omit both LoD2 fields for OSM-only generation.
+A preview of any place stays local, outside the menu:
+`npm run city:generate -- offenbach-zentrum --center=50.1046,8.7645 --state=DE-HE --radius=700`, then `npm start` and
+the printed address. Use the id of a record in `tools/cities.json` without `--center` to preview that city. Append
+`--offline` to use only cached downloads. `--lod2-bulk="Kreisfreie Stadt Offenbach-am-Main/Offenbach_am_Main-LoD2"`
+adds the official buildings; without it OSM building ways are extruded using height, floor count or an estimate.
 
-Without files the builder queries the maps.mail.ru Overpass interpreter in small cells, reuses
-`.district-cache` and deduplicates OSM ids. Set `GLOWLANE_OVERPASS` to your own interpreter URL or
-supply extracts for bulk work. Without LoD2, OSM building ways are extruded using height, floor count
-or an estimate. Inspect `dev/generated/<id>/report.json` for coverage and road proximity flags.
-Generated districts stay local and outside the exam menu. City generation requires no language model.
+The builder queries public Overpass interpreters in small cells, reuses `.district-cache` and deduplicates
+OSM ids. Set `GLOWLANE_OVERPASS` to your own interpreter for bulk work. Inspect `dev/generated/<id>/report.json` for
+coverage and road proximity flags. City generation requires no language model.
 
 The builder validates a playable road graph, places tagged zebra crossings and selects a suitable
 right-side bay for the single simulated bus. It lists available practice activities in the report.
@@ -515,10 +534,8 @@ the same bodies to `assets/people/crowd.bin`.
 
 ## Reproducible district and driving checks
 
-Run `npm run cities -- --center=50.1046,8.7645 --radius=700 --seed=7 --id=offenbach-zentrum --name="Offenbach am Main" --lod2-bulk=Offenbach_am_Main-LoD2`
-to build the Offenbach preview without writing a manifest. Omit the ID to derive one from the coordinates
-and radius. Keep the same ID and add `--offline` to reuse a cached extract. Compare the SHA-256 in
-`report.json` across builds with identical inputs. It covers the road graph, index and building tiles.
+Build a preview twice with `npm run city:generate` (see above) and compare the SHA-256 in `report.json`: identical
+inputs give identical files. It covers the road graph, index and building tiles.
 A fresh OSM download can change the result. [SUMO's OSM tutorial](https://sumo.dlr.de/docs/Tutorials/Import_from_OpenStreetMap.html)
 shows a comparable conversion from map features to a drivable network.
 

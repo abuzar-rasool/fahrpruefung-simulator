@@ -16,7 +16,7 @@ import { camViewShow } from './camview.js';
 import { camera, cockpit } from '../render/view.js';
 import { busEmit, busOn } from '../core/events.js';
 import { coachBind } from './coach.js';
-import { camInUse, faceGuardNext, faceGuardOn, faceSeen } from './camrules.js';
+import { CAM_FREE, camInUse, faceGuardNext, faceGuardOn, faceSeen } from './camrules.js';
 import { EX } from '../sim/examiner.js';
 
 export const OB = {
@@ -32,11 +32,6 @@ export const OB = {
   lostT: 0,
   v: null,
 };
-export const CAM_FREE =
-  typeof navigator !== 'undefined' &&
-  typeof location !== 'undefined' &&
-  (navigator.webdriver || /[?&](nointro|debug)/.test(location.search)) &&
-  !/[?&]onboard/.test(location.search);
 const OB_TRY = [
   {
     want: 'mirror',
@@ -85,6 +80,13 @@ const OB_TRY = [
 ];
 const obBi = bi;
 const STATUS_MS = 2000;
+const WITHOUT_CAMERA = ['bObNoCam', 'bObLoadNoCam', 'bObNoCam2', 'bObPrevNoCam'];
+const GO_ON =
+  '<span class="noTouch">' +
+  bi('Mit Tasten weiter', 'Continue with keys') +
+  '</span><span class="onTouch">' +
+  bi('Ohne Kamera weiter', 'Continue without camera') +
+  '</span>';
 
 export function lookKeysApply() {
   const keys = CAM_FREE || !camInUse(SIM.opt);
@@ -93,13 +95,15 @@ export function lookKeysApply() {
   INPUT.lookKeys = keys;
   renderKeys();
 }
-function obNoCam() {
-  OB.camSeq = (OB.camSeq || 0) + 1;
+function useKeys() {
   SIM.opt.cam = false;
   SIM.opt.htSetup = 'skip';
   saveOpt();
   htStop();
   lookKeysApply();
+}
+function obNoCam() {
+  useKeys();
   uiSfx('confirm');
   obClose();
 }
@@ -128,18 +132,21 @@ function obShow(pg) {
   if (trying) $('bObRecenter').focus({ preventScroll: true });
   else (go || title)?.focus({ preventScroll: true });
 }
-export function obOpen() {
+export function obOpen({ first = false } = {}) {
   OB.open = true;
   SIM.state = 'onboard';
   OB.auto = HT.auto;
   for (const id of ['menu', 'report', 'drive', 'pause', 'settings', 'help']) $(id).hidden = true;
   $('ob').hidden = false;
+  $('bObBack').hidden = first;
   syncDialogs();
   $('obGain').value = SIM.opt.htGain;
   P.lookYaw = 0;
   P.lookPitch = 0;
   uiMusic(true);
-  obShow(HT.on ? 'prev' : 'why');
+  if (HT.on) obShow('prev');
+  else if (HT.err) obErr();
+  else obShow('why');
 }
 function obClose() {
   OB.camSeq = (OB.camSeq || 0) + 1;
@@ -159,11 +166,7 @@ function obClose() {
   busEmit('menu');
 }
 function obCancel() {
-  if (!camInUse(SIM.opt)) {
-    SIM.opt.cam = false;
-    saveOpt();
-    htStop();
-  }
+  if (!camInUse(SIM.opt)) useKeys();
   obClose();
 }
 async function obAllow() {
@@ -176,16 +179,17 @@ async function obAllow() {
   };
   say('');
   await htStart($('cam'), say);
-  if (seq !== OB.camSeq) {
-    htStop();
-    return;
-  }
+  if (seq !== OB.camSeq) return;
   if (!OB.open || OB.pg !== 'load') return;
   if (HT.on) {
     SIM.opt.cam = true;
     saveOpt();
     obShow('prev');
-  } else obErr();
+  } else obFail();
+}
+function obFail() {
+  uiSfx('error');
+  obErr();
 }
 function obErr() {
   const T = {
@@ -223,7 +227,6 @@ function obErr() {
   const t = T[HT.err] || T.nocam;
   $('obErrB').innerHTML =
     '<div class="de"><p>' + t[0] + '</p>' + t[2] + '</div><div class="en"><p>' + t[1] + '</p>' + t[3] + '</div>';
-  uiSfx('error');
   obShow('err');
 }
 
@@ -467,7 +470,7 @@ export function obFrame(dt) {
   else if (OB.pg === 'try') obTry(dt);
   if ((OB.pg === 'prev' || OB.pg === 'try') && !HT.on && !HT.starting) {
     HT.err = HT.err || 'nocam';
-    obErr();
+    obFail();
   }
 }
 
@@ -475,7 +478,7 @@ export function obDriveStart() {
   const o = SIM.opt;
   OB.hudK = '';
   OB.lostT = 0;
-  if (o.cam && !HT.on && !HT.starting) htStart($('cam'), () => {});
+  if (camInUse(o) && !HT.on && !HT.starting) htStart($('cam'), () => {});
   $('camstat').hidden = true;
   camViewShow(!!(o.cam && o.selfView && HT.on));
 }
@@ -582,10 +585,10 @@ export function obBind() {
   window.addEventListener('fahrsim:look', obLookCue);
   $('bObAllow').onclick = obAllow;
   $('bObRetry').onclick = obAllow;
-  $('bObNoCam').onclick = obNoCam;
-  $('bObNoCam2').onclick = obNoCam;
-  if ($('bObLoadNoCam')) $('bObLoadNoCam').onclick = obNoCam;
-  if ($('bObPrevNoCam')) $('bObPrevNoCam').onclick = obNoCam;
+  for (const id of WITHOUT_CAMERA) {
+    $(id).innerHTML = GO_ON;
+    $(id).onclick = obNoCam;
+  }
   if ($('bObFast')) $('bObFast').onclick = obCamFast;
   $('bObCal').onclick = obTryStart;
   if ($('bObRecenter'))
@@ -605,11 +608,7 @@ export function obBind() {
   };
   if ($('bFwKeys'))
     $('bFwKeys').onclick = () => {
-      SIM.opt.cam = false;
-      SIM.opt.htSetup = 'skip';
-      saveOpt();
-      htStop();
-      lookKeysApply();
+      useKeys();
       camApply();
       faceWaitHide();
       SIM.state = 'drive';

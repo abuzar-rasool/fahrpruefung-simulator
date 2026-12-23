@@ -21,7 +21,14 @@ import {
 } from '../../js/render/stream-mesh.js';
 import { BRIDGE, bridgeInstances } from '../../js/render/bridges.js';
 import { cutGround, tunnelCuts } from '../../js/render/tunnel-ground.js';
-import { STREAM_LAYER, STREAM_RANGE, showTileDetail, updateTileLayers } from '../../js/render/stream.js';
+import {
+  STREAM,
+  STREAM_LAYER,
+  STREAM_RANGE,
+  showTileDetail,
+  streamAdoptObjects,
+  updateTileLayers,
+} from '../../js/render/stream.js';
 import { driveways } from '../../js/render/stream-detail.js';
 import { Poly } from '../../js/core/util.js';
 import { buildOffenbach } from '../helpers/fidelity.js';
@@ -379,4 +386,26 @@ test('Marktplatz frontage signs are attached once across the tile boundary', () 
   });
   for (const { shops = [] } of Object.values(marketFrontages))
     for (const [, , name] of shops) assert.equal(names.filter((n) => n === name).length, 1, name);
+});
+
+test('all fixed tiles of the city hang on one frozen group, so a picture passes them in one step', () => {
+  const scene = new THREE.Scene();
+  const places = [0, 1, 2, 3].map((i) => [i * 3 * STREAM_TILE + 10, 2, -i * 2 * STREAM_TILE - 5]);
+  const objects = places.map((at) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+    mesh.position.set(...at);
+    return mesh;
+  });
+  try {
+    streamAdoptObjects(objects, scene);
+    assert.deepEqual([scene.children.length, STREAM.statics.size], [1, places.length]);
+    assert.equal(scene.children[0].userData.frozen, true);
+    assert.deepEqual(
+      objects.map((o) => new THREE.Vector3().setFromMatrixPosition(o.matrixWorld).toArray()),
+      places,
+    );
+  } finally {
+    STREAM.statics.clear();
+    STREAM.city = null;
+  }
 });

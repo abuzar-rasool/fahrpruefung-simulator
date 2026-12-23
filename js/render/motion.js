@@ -1,6 +1,8 @@
 import { DT, SIM } from '../core/state.js';
 import { clamp, wrapPi } from '../core/util.js';
-import { CAR } from '../sim/player.js';
+import { CAR, P } from '../sim/player.js';
+import { followsLane, laneHeading, slant } from './lane-heading.js';
+import { nearOutline } from './near-outline.js';
 
 export const frameLead = () => Math.max(0, Math.min(DT, SIM.acc));
 
@@ -24,9 +26,44 @@ function elapsedSteps(last, clock) {
 }
 const remaining = (lead) => 1 - clamp(lead / DT, 0, 1);
 
+const SETTLE = 1.5;
+const JUMP = 8;
+const LANES = new WeakMap();
+const settled = (from, to, distance) => to + (from - to) * Math.exp(-distance / SETTLE);
+function lanePose(v, clock, lead) {
+  let sample = LANES.get(v);
+  if (!sample) {
+    sample = { x: v.x, z: v.z, h: v.h, slant: slant(v), shown: {} };
+    sample.leaning = sample.slant;
+    LANES.set(v, sample);
+  }
+  const moved = Math.hypot(v.x - sample.x, v.z - sample.z);
+  const shown = sample.shown;
+  if (sample.clock === clock && sample.lead === lead && !moved && sample.h === v.h) {
+    shown.h = nearOutline(v, sample.free, P);
+    return shown;
+  }
+  const before = sample.slant;
+  sample.slant = slant(v);
+  sample.leaning = moved > JUMP ? sample.slant : settled(sample.leaning, before, moved);
+  sample.x = v.x;
+  sample.z = v.z;
+  sample.h = v.h;
+  sample.clock = clock;
+  sample.lead = lead;
+  const ahead = v.v * clamp(lead, 0, DT);
+  shown.x = v.x + Math.cos(v.h) * ahead;
+  shown.z = v.z + Math.sin(v.h) * ahead;
+  sample.free = laneHeading(v, ahead) + settled(sample.leaning, sample.slant, ahead);
+  shown.h = nearOutline(v, sample.free, P);
+  return shown;
+}
+
 export function trafficPose(v, clock, lead) {
+  if (v.type === 'ped') return v;
+  if (followsLane(v)) return lanePose(v, clock, lead);
   const speed = v.sv ?? v.v;
-  if (v.parked || v.type === 'ped') return v;
+  if (v.parked) return v;
   if (!speed) {
     TRAFFIC.delete(v);
     return v;

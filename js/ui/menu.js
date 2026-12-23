@@ -37,10 +37,9 @@ export function bindMenu() {
   $('bCrashEnd').onclick = () => showReport({ endedEarly: true });
 }
 function runNext(act) {
-  if (act === 'choose') {
-    const practise = !SIM.freeSpot?.roam;
+  if (act === 'choose' || act === 'roam') {
     toMenu();
-    APP.openFreePicker({ practise });
+    APP.openFreePicker({ practise: act === 'choose' });
     return;
   }
   if (act === 'result') {

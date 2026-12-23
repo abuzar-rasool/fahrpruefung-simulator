@@ -146,7 +146,7 @@ test('a pause or an explanation right at the end of a place does not swallow its
   try {
     for (const interruption of ['pause', 'tip', 'crash']) {
       let results = 0;
-      const finish = () => lessonTick(car('b', 60), EX, 0.1, () => results++);
+      const finish = () => lessonTick(car('b', 60), EX, () => results++);
       lessonStart(topicLesson('left', target, 0, 4));
       Object.assign(EX, { faults: [], dist: 0, plan: [], phase: 'drive' });
       SIM.state = 'drive';

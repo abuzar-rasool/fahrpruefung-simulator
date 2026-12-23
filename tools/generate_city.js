@@ -3,6 +3,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { district, fromCenter } from './build_districts.js';
+import { CACHE as cache, RECORDS, ROOT as root, cityRecord } from './city_sources.js';
 import { cityStats } from './build_city.js';
 import { buildOffenbach } from './offenbach_source.js';
 import { collectPhotos, matchPhotos } from './shop_references.js';
@@ -12,9 +13,7 @@ import { decodeBuildingTile } from '../js/core/tiles.js';
 import { graphRoads, roadIndex, meshTile, tileParts, STREAM_TILE } from '../js/render/stream-mesh.js';
 import { measureCity, CITY_METRICS, CITY_BASELINE_FILE, worse } from '../test/helpers/fidelity.js';
 
-const root = path.resolve(import.meta.dirname, '..');
 const output = path.join(root, 'dev/generated');
-const cache = path.join(root, '.district-cache');
 const read = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
 const write = (f, v) => fs.writeFileSync(f, JSON.stringify(v) + '\n');
 export function cityDigest(dir) {
@@ -105,26 +104,25 @@ export function inspectTiles(dir, index, graph) {
   };
 }
 
+export async function buildPack(conf, dir, opts = {}) {
+  if (!conf.wholeCity) return district(conf, path.dirname(dir), opts.offline);
+  fs.mkdirSync(dir, { recursive: true });
+  return buildOffenbach(dir, opts);
+}
+
 export async function generate(id, opts = {}) {
   if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) throw new Error('Use a lowercase city id');
-  const full = id === 'offenbach';
-  if (full && (opts.center || opts.config)) throw new Error('Use another id for a custom area');
-  if (!full && !opts.center && !opts.config)
-    throw new Error('Specify --center=latitude,longitude or --config=file.json');
+  const conf = opts.center ? fromCenter(opts.center, { ...opts, id }) : cityRecord(id, opts.config || RECORDS);
+  const full = !!conf.wholeCity;
+  if (opts.center && fs.existsSync(path.join(root, 'public/towns', id)))
+    throw new Error('Use another id for a custom area');
   fs.mkdirSync(cache, { recursive: true });
   fs.mkdirSync(output, { recursive: true });
   const stage = fs.mkdtempSync(path.join(cache, 'generate-'));
   const dir = path.join(stage, id);
   const dest = path.join(output, id);
   try {
-    if (full) {
-      fs.mkdirSync(dir);
-      await buildOffenbach(dir, opts);
-    } else {
-      const conf = opts.config ? read(opts.config).find((c) => c.id === id) : fromCenter(opts.center, { ...opts, id });
-      if (!conf) throw new Error('No matching district in configuration');
-      await district(conf, opts.config ? path.dirname(opts.config) : root, stage, opts.offline);
-    }
+    await buildPack(conf, dir, opts);
     const graph = read(path.join(dir, 'graph.json'));
     const file = path.join(dir, 'index.json');
     const index = read(file);
@@ -200,7 +198,7 @@ export async function generate(id, opts = {}) {
 
 if (import.meta.url === 'file://' + process.argv[1]) {
   const options = Object.fromEntries(
-    ['center', 'config', 'radius', 'name', 'lod2-bulk', 'photos', 'frontages', 'facades'].map((k) => [
+    ['center', 'config', 'state', 'radius', 'name', 'lod2-bulk', 'photos', 'frontages', 'facades'].map((k) => [
       k,
       { type: 'string' },
     ]),
@@ -209,7 +207,8 @@ if (import.meta.url === 'file://' + process.argv[1]) {
     allowPositionals: true,
     options: { ...options, offline: { type: 'boolean' }, references: { type: 'boolean' } },
   });
-  if (positionals.length !== 1) throw new Error('Usage: npm run city:generate -- offenbach');
+  if (positionals.length !== 1)
+    throw new Error('Usage: npm run city:generate -- <id> [--center=lat,lon --state=DE-HE]');
   const report = await generate(positionals[0], values);
   console.log(report);
   console.log('Open http://127.0.0.1:5173' + report.simulator);

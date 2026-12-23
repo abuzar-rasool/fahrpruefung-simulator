@@ -45,16 +45,24 @@ const check = (n, ok, info) => {
     return false;
   };
   const shot = (n) => p.screenshot({ path: OUT + '/ht_' + sc + '_' + n + '.png' });
-  await p.goto(BASE + '?onboard=1');
-  await p.waitForTimeout(2500);
+  const openPage = async () => {
+    await p.goto(BASE + '?onboard=1&mute');
+    return waitFor(() => document.documentElement.classList.contains('boot-ready'), 60000);
+  };
+  check('the city loads', await openPage());
   if (await p.isVisible('#consentNo')) await p.click('#consentNo');
   check(
-    'first visit: the home screen is open, no setup in the way',
-    await waitFor(() => !OB.open && !document.getElementById('menu').hidden, 5000),
+    'first visit: the camera comes first, once',
+    await waitFor(() => OB.pg === 'why' && document.getElementById('bObBack').hidden, 60000),
   );
-  await p.click('#bHelp');
-  await p.click('#bHelpHt');
-  check('the setup opens from Help', await waitFor(() => OB.open && OB.pg === 'why', 3000));
+  await shot('first');
+  await p.click('#bObNoCam');
+  check(
+    'going on with the keys leads to the home screen',
+    await waitFor(() => !OB.open && !document.getElementById('menu').hidden, 3000),
+  );
+  await p.click('#bHomeCam');
+  check('the setup opens from the home screen', await waitFor(() => OB.open && OB.pg === 'why', 3000));
 
   if (fail) {
     await p.click('#bObAllow');
@@ -131,11 +139,13 @@ const check = (n, ok, info) => {
     await p.waitForTimeout(300);
     check('the M key gives no mirror check', await p.evaluate(() => !(P.lookLog || []).some((e) => e.src === 'key')));
     await shot('drive');
-    await p.goto(BASE);
-    await p.waitForTimeout(3000);
+    await openPage();
+    await p.waitForTimeout(1000);
     check(
-      'second visit: no setup, the menu is open',
-      await p.evaluate(() => !OB.open && !document.getElementById('menu').hidden),
+      'second visit: no setup and no recommendation, the menu is open',
+      await p.evaluate(
+        () => !OB.open && !document.getElementById('menu').hidden && document.getElementById('bHomeCam').hidden,
+      ),
     );
   }
   check('no page errors', errs.length === 0, errs.slice(0, 3));

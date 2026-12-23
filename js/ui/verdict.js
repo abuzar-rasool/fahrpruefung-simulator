@@ -57,8 +57,9 @@ export function rankFaults(faults) {
   const groups = new Map();
   for (const f of faults) {
     if (f.sev < 1) continue;
-    const g = groups.get(f.code);
-    if (!g) groups.set(f.code, { fault: f, sev: f.sev, count: 1, t: f.t });
+    const title = faultTitle(f).de;
+    const g = groups.get(title);
+    if (!g) groups.set(title, { fault: f, sev: f.sev, count: 1, t: f.t });
     else {
       g.count++;
       if (f.sev > g.sev) Object.assign(g, { fault: f, sev: f.sev, t: f.t });
@@ -140,8 +141,7 @@ function lessonVerdict(s, lesson, completed) {
       title: ['Vorzeitig beendet', 'Ended early'],
       reason: [lesson.de + ': noch nicht geschafft.', lesson.en + ': not finished yet.'],
     };
-  if (lesson.unfail && !s.fatal)
-    return { state: 'done', title: ['Geschafft', 'Done'], reason: [lesson.doneDe, lesson.doneEn] };
+  if (lesson.onboarding) return { state: 'done', title: ['Geschafft', 'Done'], reason: [lesson.doneDe, lesson.doneEn] };
   if (!n)
     return {
       state: 'done',

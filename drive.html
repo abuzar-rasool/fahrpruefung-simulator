@@ -1,11 +1,16 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://eu-assets.i.posthog.com 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://cdn.jsdelivr.net https://storage.googleapis.com https://eu.i.posthog.com https://eu-assets.i.posthog.com data: blob: http://localhost:8766; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Glowlane – Fahrprüfung-Simulator (Klasse B)</title>
-<meta name="description" content="Glowlane: die praktische Fahrprüfung der Klasse B im Browser üben – mit Prüfer, Spiegel- und Schulterblick. Practise the German driving test in your browser.">
+<title data-de="Glowlane – Mach deine Fehler hier. Fahrprüfung im Browser üben" data-en="Glowlane – Make your mistakes here. German driving test simulator">Glowlane – Make your mistakes here. German driving test simulator</title>
+<meta name="description" content="Practise the German practical driving test in your browser: real streets in Offenbach and Frankfurt, and an examiner who writes down every mistake. Free. Play it on a laptop or computer. Die praktische Fahrprüfung am Computer üben, kostenlos.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Glowlane – the free German driving test simulator">
+<meta property="og:description" content="Not available on phones. Play it on a laptop or computer.">
+<meta property="og:image" content="https://abuzar-rasool.github.io/fahrpruefung-simulator/landing/share-en.jpg">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="./brand/glowlane-icon.svg" type="image/svg+xml">
 <link rel="icon" href="./brand/glowlane-icon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="./brand/glowlane-icon-180.png">
@@ -123,14 +128,14 @@
     <h1 class="stageTitle" id="homeT"></h1>
     <p class="lede" id="homeD"></p>
     <nav class="mList" aria-label="Start">
-      <button class="btn go" id="bContinue" type="button" hidden data-sfx="confirm"><span class="de">Einführung starten</span><span class="en">Start the intro</span></button>
-      <button class="btn text" id="bSkipOnboard" type="button" hidden data-sfx="select"><span class="de">Ich kenne die Steuerung</span><span class="en">I know the controls</span></button>
+      <div class="row" id="homeIntro" hidden><button class="btn go" id="bContinue" type="button" data-sfx="confirm"><span class="de">Einführung starten</span><span class="en">Start the intro</span></button><button class="btn text" id="bSkipOnboard" type="button" data-sfx="select"><span class="de">Ich kenne die Steuerung</span><span class="en">I know the controls</span></button></div>
       <div class="choices">
         <button class="choice" id="bRoam" type="button" data-sfx="select"><strong><span class="de">Frei fahren</span><span class="en">Free roam</span></strong><small id="homeRoamN"></small></button>
         <button class="choice" id="bExam" type="button" data-sfx="confirm"><strong><span class="de">Probeprüfung</span><span class="en">Mock test</span></strong><small id="homeExamN"></small></button>
       </div>
       <button class="listRow" id="bPractice" type="button" data-sfx="select"><span class="ml"><strong><span class="de">Üben</span><span class="en">Practise</span></strong></span><small><span class="de">Situation oder Straße wählen</span><span class="en">Choose a situation or a street</span></small></button>
       <button class="listRow" id="bLesson" type="button" hidden data-sfx="confirm"><span class="ml"><strong id="homeLessonT"></strong></span><small id="homeLessonN"></small></button>
+      <button class="camRow" id="bHomeCam" type="button" hidden data-sfx="select"><svg class="ic" aria-hidden="true"><use href="#i-shoulder-l"/></svg><span class="ml"><strong><span class="de">Mit dem Kopf umsehen</span><span class="en">Look around with your head</span></strong><span class="tag"><span class="de">Empfohlen</span><span class="en">Recommended</span></span><small><span class="de">Mit der Webcam drehst du den Kopf wie in der echten Prüfung.</span><span class="en">With your webcam you turn your head as in the real test.</span></small></span><span class="go" aria-hidden="true">›</span></button>
     </nav>
   </main>
   <footer class="stageFoot">
@@ -177,7 +182,7 @@
       </div>
       <div class="mapFoot">
         <p id="spotMapTip" role="status"></p>
-        <button class="btn" id="bSpotTurn" type="button" hidden><span class="de">Richtung wechseln</span><span class="en">Turn round</span></button>
+        <button class="btn text" id="bSpotTurn" type="button" hidden><span class="de">Richtung wechseln</span><span class="en">Turn round</span></button>
       </div>
     </div>
   </main>
@@ -321,26 +326,27 @@
   <header class="stageTop"><div class="wordmark"><img class="lockup" src="./brand/glowlane-logo-dark.svg" alt="Glowlane – Fahrprüfung-Simulator" width="196" height="52"></div><button class="btn text back" id="bObBack" type="button"><span class="de">Zurück</span><span class="en">Back</span> <kbd>Esc</kbd></button></header>
   <main class="stageMain" id="obCard">
     <section class="pg" data-pg="why" hidden>
+      <p class="tag"><span class="de">Empfohlen</span><span class="en">Recommended</span></p>
       <h1 class="stageTitle" tabindex="-1"><span class="de">Mit dem Kopf umsehen</span><span class="en">Look around with your head</span></h1>
-      <p class="lede"><span class="de">Das Kamerabild bleibt auf deinem Gerät und wird nicht gespeichert.</span><span class="en">The camera image stays on your device and is not saved.</span></p>
-      <div class="row"><button class="btn go" id="bObAllow" type="button" data-sfx="confirm"><span class="de">Kamera erlauben</span><span class="en">Allow camera</span></button><button class="btn text" id="bObNoCam" type="button"><span class="de">Ohne Kamera weiter</span><span class="en">Continue without camera</span></button></div>
+      <p class="lede"><span class="de">Du drehst den Kopf wie in der echten Prüfung.<br>Das Kamerabild bleibt auf deinem Gerät.</span><span class="en">You turn your head as in the real test.<br>The camera picture stays on your device.</span></p>
+      <div class="row"><button class="btn go" id="bObAllow" type="button" data-sfx="confirm"><span class="de">Kamera einrichten</span><span class="en">Set up the camera</span></button><button class="btn" id="bObNoCam" type="button"></button></div>
     </section>
     <section class="pg" data-pg="load" hidden>
       <h1 class="stageTitle" tabindex="-1"><span class="de">Mit dem Kopf umsehen</span><span class="en">Look around with your head</span></h1>
       <p class="lede wait"><i class="spinner" aria-hidden="true"></i><span id="obLoad" role="status"></span></p>
-      <div class="row"><button class="btn text" id="bObLoadNoCam" type="button"><span class="de">Ohne Kamera weiter</span><span class="en">Continue without camera</span></button></div>
+      <div class="row"><button class="btn text" id="bObLoadNoCam" type="button"></button></div>
     </section>
     <section class="pg" data-pg="err" hidden>
       <h1 class="stageTitle" id="obErrH" tabindex="-1"><span class="de">Die Kamera ist nicht erreichbar</span><span class="en">The camera is not available</span></h1>
       <div class="lede" id="obErrB"></div>
-      <div class="row"><button class="btn go" id="bObRetry" type="button"><span class="de">Nochmal versuchen</span><span class="en">Try again</span></button><button class="btn text" id="bObNoCam2" type="button"><span class="de">Ohne Kamera weiter</span><span class="en">Continue without camera</span></button></div>
+      <div class="row"><button class="btn go" id="bObRetry" type="button"><span class="de">Nochmal versuchen</span><span class="en">Try again</span></button><button class="btn text" id="bObNoCam2" type="button"></button></div>
     </section>
     <section class="pg" data-pg="prev" hidden>
       <h1 class="stageTitle" tabindex="-1"><span class="de">Mit dem Kopf umsehen</span><span class="en">Look around with your head</span></h1>
       <p class="lede"><span class="de">Setz dich so hin, wie du fährst. Dein Gesicht muss ganz im Bild sein.</span><span class="en">Sit the way you drive. Your whole face must be in the picture.</span></p>
       <canvas id="obCv" width="640" height="480"></canvas>
       <p id="obHint" role="status"></p>
-      <div class="row"><button class="btn go" id="bObCal" type="button" disabled data-sfx="confirm"><span class="de">Blicke testen</span><span class="en">Test your looks</span></button><button class="btn" id="bObFast" type="button" disabled><span class="de">Ohne Test fertig</span><span class="en">Finish without the test</span></button><button class="btn text" id="bObPrevNoCam" type="button"><span class="de">Ohne Kamera weiter</span><span class="en">Continue without camera</span></button></div>
+      <div class="row"><button class="btn go" id="bObCal" type="button" disabled data-sfx="confirm"><span class="de">Blicke testen</span><span class="en">Test your looks</span></button><button class="btn" id="bObFast" type="button" disabled><span class="de">Ohne Test fertig</span><span class="en">Finish without the test</span></button><button class="btn text" id="bObPrevNoCam" type="button"></button></div>
     </section>
   </main>
   <div id="obStage" hidden>
@@ -381,11 +387,12 @@
   <main class="repCol">
     <div id="repSummary"></div>
     <div class="repActions">
-      <button class="btn go" id="bAgain" type="button" data-sfx="confirm"></button>
-      <button class="btn" id="bRepAlt" type="button" data-sfx="confirm"></button>
+      <div id="repNext">
+        <button class="btn go" id="bAgain" type="button" data-sfx="confirm"></button>
+        <button class="btn" id="bRepAlt" type="button" data-sfx="confirm"></button>
+      </div>
       <button class="btn text" id="bMenu2" type="button" data-sfx="back"><span class="de">Startbildschirm</span><span class="en">Home</span></button>
     </div>
-    <div class="repCam" id="repCam" hidden><button class="listRow" id="bRepCam" type="button"><span class="ml"><strong><span class="de">Mit der Webcam umsehen</span><span class="en">Look around with your webcam</span></strong><small><span class="de">Du drehst den Kopf wie im Auto.</span><span class="en">You turn your head as in a car.</span></small></span><span class="go" aria-hidden="true">›</span></button></div>
     <div id="repBody"></div>
   </main>
 </div>

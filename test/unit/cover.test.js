@@ -6,8 +6,10 @@ import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { decodeCover, encodeCover, greenCell, measuredTree, speciesTable } from '../../js/core/cover.js';
 import { mulberry32 } from '../../js/core/util.js';
+import { CITIES } from '../../js/data/cities.js';
 import { coverWindow } from '../../js/render/ground-cover.js';
 import { smooth, spread } from '../../tools/build_ground_cover.js';
+import { cityRecord, sourcesOf } from '../../tools/city_sources.js';
 import { treeKind } from '../../tools/city_trees.js';
 
 const TOWNS = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'public', 'towns');
@@ -99,20 +101,22 @@ test('a finished ground window waits for a frame without other uploads', () => {
   assert.equal(view.follow(1800, 1500, false), true);
 });
 
-test('every town ships the ground cover its index announces, within the download budget', () => {
-  for (const id of fs.readdirSync(TOWNS)) {
+test('every town with aerial photographs ships its ground cover, within the download budget', () => {
+  for (const { id } of CITIES) {
     const dir = path.join(TOWNS, id, 'v1');
     const index = JSON.parse(fs.readFileSync(path.join(dir, 'index.json'), 'utf8'));
-    assert.ok(index.cover, id);
+    const { aerial, trees } = sourcesOf(cityRecord(id));
+    assert.equal(!!index.cover, !!aerial, `${id}: run npm run city:add -- ${id}`);
+    if (!aerial) continue;
     const bytes = fs.readFileSync(path.join(dir, index.cover.file));
     assert.equal(bytes.length, index.cover.bytes, id);
     assert.ok(zlib.gzipSync(bytes).length < 400_000, id);
-    assert.ok(index.attribution.some((line) => line.includes('DOP20') && line.includes('HVBG')));
+    assert.ok(index.attribution.includes(aerial.credit), id);
     const cover = decodeCover(new Uint8Array(bytes));
     const green = cover.green.reduce((n, byte) => n + byte.toString(2).replaceAll('0', '').length, 0);
     const share = green / (cover.w * cover.h);
     assert.ok(share > 0.08 && share < 0.97, `${id}: ${share.toFixed(2)} green`);
-    if (id.startsWith('frankfurt')) assert.ok(cover.trees.length > 500 * 5, id);
+    if (trees) assert.ok(cover.trees.length > 500 * 5, id);
   }
 });
 

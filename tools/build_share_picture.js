@@ -12,10 +12,10 @@ body { margin: 0; width: 1200px; height: 630px; color: #eef2f7; font: 700 34px/1
   background: linear-gradient(90deg, rgba(11, 16, 23, .92) 20%, rgba(11, 16, 23, .1) 75%), url(${inline('drive.webp', 'image/webp')}) 70% 50% / cover; }
 h1 { margin: 0; padding: 150px 0 24px 72px; font: 700 148px/.92 sign; }
 p { margin: 0 72px; }
-</style><h1>Mach deine<br>Fehler hier.</h1><p>Fahrprüfung im Browser üben.<br>Glowlane, kostenlos.</p>`);
+</style><h1>Make your<br>mistakes here.</h1><p>The free German driving test simulator.<br>Play it on a laptop or computer.</p>`);
 await page.evaluate(() => document.fonts.ready);
 await page.screenshot({
-  path: new URL('share.jpg', FOLDER).pathname,
+  path: new URL('share-en.jpg', FOLDER).pathname,
   type: 'jpeg',
   quality: 82,
 });

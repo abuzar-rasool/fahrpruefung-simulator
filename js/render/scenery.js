@@ -10,6 +10,7 @@ import { discGrid, parkLots, partBoxes, roadsClear } from './placement.js';
 import { P } from '../sim/player.js';
 import { camera, carGroup, renderer, scene } from './view.js';
 import { envShared } from './env.js';
+import { frameLead, trafficPose } from './motion.js';
 import { facadeMaterial } from './facade-material.js';
 import { frontGarden, realFronts } from './fronts.js';
 import { siteModel } from './site.js';
@@ -2953,6 +2954,7 @@ function blobUpdate(px, pz) {
   const B = SCENERY.blob;
   if (!B) return;
   const A = B.instanceMatrix.array;
+  const lead = frameLead();
   let n = 0;
   for (const list of [TR.parked, TR.veh, TR.ab])
     for (const v of list || []) {
@@ -2960,8 +2962,9 @@ function blobUpdate(px, pz) {
       const dx = v.x - px;
       const dz = v.z - pz;
       if (dx * dx + dz * dz > 8100) continue;
-      const c = Math.cos(v.h);
-      const s = Math.sin(v.h);
+      const shown = trafficPose(v, TR.time, lead);
+      const c = Math.cos(shown.h);
+      const s = Math.sin(shown.h);
       const L = v.len * 1.06;
       const W = (v.wid || 1.8) * 1.12;
       const o = n++ * 16;
@@ -2977,9 +2980,9 @@ function blobUpdate(px, pz) {
       A[o + 9] = 0;
       A[o + 10] = c * W;
       A[o + 11] = 0;
-      A[o + 12] = v.x;
+      A[o + 12] = shown.x;
       A[o + 13] = 0.016;
-      A[o + 14] = v.z;
+      A[o + 14] = shown.z;
       A[o + 15] = 1;
     }
   B.count = n;

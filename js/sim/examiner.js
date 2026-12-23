@@ -128,6 +128,7 @@ export function exInit(mode, P) {
     yellow: null,
     nwIn: false,
     bikeLeader: null,
+    bikesNear: new WeakMap(),
     narrowId: 0,
     missN: {},
     calmT: -99,
@@ -155,6 +156,7 @@ export function exInit(mode, P) {
     lookHist: { shL: [], shR: [] },
     sit: null,
     scene: false,
+    quiet: false,
     sitBook: { count: 0, lastT: null, t: 0 },
     indOnAt: [null, null],
     prevSide: 0,
@@ -212,16 +214,28 @@ export function exSay(de, en, icon) {
   EX.said = { de, en, icon: icon || '', t: EX.t };
   if (EX.onSay) EX.onSay(de, en, icon || '');
 }
-function laneChangeChecks(side, de, en) {
-  if (!indHeld(side, 1))
+function laneSignalFault(side, what, whatE) {
+  if (signalShown(side))
     exFault(
       'lcInd',
       1,
       'KO',
-      'Fahrstreifenwechsel: unterlassene oder zu späte Fahrtrichtungsanzeige nach ' + de,
-      'Lane change: no timely ' + en + ' indicator',
+      what + ': zu späte Fahrtrichtungsanzeige nach ' + sideDe(side) + ', mindestens 2 Sekunden vorher blinken',
+      whatE + ': indicated ' + sideEn(side) + ' too late, switch it on at least 2 seconds before you move over',
       3,
     );
+  else
+    exFault(
+      'lcInd',
+      1,
+      'KO',
+      what + ': unterlassene Fahrtrichtungsanzeige nach ' + sideDe(side),
+      whatE + ': no ' + sideEn(side) + ' indicator',
+      3,
+    );
+}
+function laneChangeChecks(side, de, en) {
+  if (!indHeld(side, 1)) laneSignalFault(side, 'Fahrstreifenwechsel', 'Lane change');
   const from = latStart(side);
   if (!mirrorOk(side, from))
     exFault(
@@ -249,14 +263,13 @@ function laneChangeChecks(side, de, en) {
 }
 
 export function exFault(code, sev, cat, de, en, cd, extra) {
-  if (EX.phase !== 'drive') return null;
+  if (EX.phase !== 'drive' || EX.quiet) return null;
   if (sev === 0 && EX.cool[code] > EX.t) return null;
   const previous =
     EX.cool[code] > EX.t
       ? EX.faults.findLast((f) => f.code === code && f.incident === extra?.incident && f.t + (cd ?? 10) > EX.t)
       : null;
   if (previous && previous.sev >= sev) return null;
-  if (SIM.lesson && SIM.lesson.unfail && sev > 0 && sev < 3) return null;
   EX.cool[code] = EX.t + (cd == null ? 10 : cd);
   const f = {
     t: EX.t,
@@ -383,10 +396,12 @@ export function mirrorOk(side, from) {
       (indT != null && m <= indT && m >= indT - LOOK_WIN.mirBeforeInd && m >= from - LOOK_WIN.mirMax));
   return valid(EX.look.mirror) || EX.mirrorHistory.some(valid);
 }
+const SIGNAL_COUNTS_FOR = { laneChange: 0.6, pullOut: 4 };
+const signalShown = (side, within = SIGNAL_COUNTS_FOR.laneChange) => EX.t - EX.indLast[side < 0 ? 0 : 1] < within;
 function indHeld(side, dur) {
   const k = side < 0 ? 0 : 1;
   if (EX.P.ind === side) return EX.t - EX.indSince >= dur;
-  return EX.prevSide === side && EX.t - EX.indLast[k] < 0.6 && EX.indLast[k] - EX.prevSince >= dur;
+  return EX.prevSide === side && signalShown(side) && EX.indLast[k] - EX.prevSince >= dur;
 }
 export function shJudge(side, from, until = from + LOOK_WIN.shAfter) {
   const H = EX.lookHist || { shL: [], shR: [] };
@@ -1020,7 +1035,6 @@ function trapNow(n, inE, st) {
     book.used[key] = true;
     return options.find((o) => o.edge === closure.edge) || null;
   }
-  if (SIM.lesson && SIM.lesson.unfail) return null;
   if (book.lastT != null && EX.t - book.lastT < TRAPS.freeGap) return null;
   if (!book.dice) book.dice = freeTrapDice(MAP.seed || 0);
   if (book.dice() >= TRAPS.free) return null;
@@ -1071,7 +1085,6 @@ function junctionWaitReason(n) {
   return null;
 }
 function trapWatch(dt) {
-  if (SIM.lesson && SIM.lesson.unfail) return;
   const T = EX.trap;
   const P = EX.P;
   if (!T) return;
@@ -2297,9 +2310,27 @@ export const BIKE_GAP = { town: 1.5, rural: 2, lane: 0.7 };
 const outOfTown = (e) => !!e && e.kind === 'land';
 const onCycleLane = (w) => !w.carLane || (w.cycleLo != null && w.lo - w.cycleLo < 0.3);
 export const bikeGapNeed = (e, w) => (onCycleLane(w) ? BIKE_GAP.lane : outOfTown(e) ? BIKE_GAP.rural : BIKE_GAP.town);
-function bikePass(P, w, dy) {
-  const gap = Math.abs(dy) - ((P.wid || 1.8) + (w.wid || 0.6)) / 2;
-  if (gap >= bikeGapNeed(P.e, w)) return;
+const BIKE_FAIR = { still: 0.3, junction: 40, moveOff: 5, closer: 0.2, react: 3 };
+const sideGap = (P, w, dy) => Math.abs(dy) - ((P.wid || 1.8) + (w.wid || 0.6)) / 2;
+function rememberBike(P, w, beside, gap) {
+  const seen = EX.bikesNear.get(w);
+  const b = seen || { leftLaneT: -99, stoodT: -99, stoodGap: 0 };
+  if (!seen) EX.bikesNear.set(w, b);
+  const onLane = onCycleLane(w);
+  if (b.onLane && !onLane) b.leftLaneT = EX.t;
+  b.onLane = onLane;
+  if (!beside) b.stoodT = -99;
+  else if (P.v < BIKE_FAIR.still && w.v < BIKE_FAIR.still && P.apNode && P.apDist < BIKE_FAIR.junction)
+    Object.assign(b, { stoodT: EX.t, stoodGap: gap });
+  return b;
+}
+function fairBikeGap(P, w, b) {
+  const need = bikeGapNeed(P.e, w);
+  if (EX.t - b.stoodT < BIKE_FAIR.moveOff) return Math.min(need, b.stoodGap - BIKE_FAIR.closer);
+  return EX.t - b.leftLaneT < BIKE_FAIR.react ? Math.min(need, BIKE_GAP.lane) : need;
+}
+function bikePass(P, gap, need) {
+  if (gap >= need) return;
   const rural = outOfTown(P.e);
   exFault(
     'bikegap',
@@ -2502,8 +2533,10 @@ export function followCheck(dt) {
     if (dx > 90) return;
     const dy = -(w.x - P.x) * sh + (w.z - P.z) * ch;
     if (w.type === 'bike') {
-      if (Math.abs(dx) < (P.len + (w.len || 1.8)) / 2 && P.sv > w.v + 0.2 && Math.cos(w.h - P.h) > 0.6)
-        bikePass(P, w, dy);
+      const beside = Math.abs(dx) < (P.len + (w.len || 1.8)) / 2 && Math.cos(w.h - P.h) > 0.6;
+      const gap = sideGap(P, w, dy);
+      const b = rememberBike(P, w, beside, gap);
+      if (beside && P.sv > w.v + 0.2) bikePass(P, gap, fairBikeGap(P, w, b));
       return;
     }
     if (dx <= 0 || Math.abs(dy) > 1.3 || Math.cos(w.h - P.h) < 0.6) return;
@@ -2875,15 +2908,7 @@ function abCheck(dt) {
     const en = sideEn(side);
     const what = prev === 'aux' ? 'Einfädeln' : zone === 'aux' ? 'Ausfädeln' : 'Fahrstreifenwechsel';
     const whatE = prev === 'aux' ? 'Merging' : zone === 'aux' ? 'Exiting' : 'Lane change';
-    if (!indHeld(side, 1.2))
-      exFault(
-        'lcInd',
-        1,
-        'KO',
-        what + ': unterlassene oder zu späte Fahrtrichtungsanzeige nach ' + de,
-        whatE + ': no timely ' + en + ' indicator',
-        3,
-      );
+    if (!indHeld(side, 1.2)) laneSignalFault(side, what, whatE);
     const from = latStart(side);
     if (!mirrorOk(side, from))
       exFault('lcMir', 1, 'VB', what + ': unzureichende Verkehrsbeobachtung (Spiegel)', whatE + ': no mirror check', 3);
@@ -3107,16 +3132,25 @@ function taskStep(dt) {
   if (EX.inBay !== EX.wasBay && !EX.inBay && !EX.started) {
     EX.started = true;
     EX.pullOutT = EX.t;
+    const shown = signalShown(-1, SIGNAL_COUNTS_FOR.pullOut);
     const pullIndOk =
-      (P.ind === -1 && EX.t - EX.indSince >= 1) ||
-      (EX.prevSide === -1 && EX.t - EX.indLast[0] < 4 && EX.indLast[0] - EX.prevSince >= 1);
-    if (!pullIndOk)
+      (P.ind === -1 && EX.t - EX.indSince >= 1) || (EX.prevSide === -1 && shown && EX.indLast[0] - EX.prevSince >= 1);
+    if (!pullIndOk && shown)
       exFault(
         'pullInd',
         1,
         'KO',
-        'Unterlassene oder zu späte Fahrtrichtungsanzeige beim Anfahren',
-        'Pulled out without a timely left indicator',
+        'Zu späte Fahrtrichtungsanzeige beim Anfahren: erst links blinken, dann losfahren',
+        'Indicated too late when pulling out: indicate left first, then go',
+        3,
+      );
+    else if (!pullIndOk)
+      exFault(
+        'pullInd',
+        1,
+        'KO',
+        'Unterlassene Fahrtrichtungsanzeige beim Anfahren',
+        'Pulled out without indicating left',
         3,
       );
     const moveOff = Math.min(EX.t, EX.stillT);
@@ -3434,6 +3468,13 @@ function sirenFault(severity) {
     20,
   );
 }
+const PULL_OUT = { moving: 0.3, react: 0.7, brake: 2 };
+function droveUpToPullOut(P, setOffT, gap, closing) {
+  const since = EX.t - setOffT;
+  if (gap < -1 || gap > 4 || closing < 1.5 || since < PULL_OUT.react) return false;
+  const brakesInTime = P.acc < 0 && (closing * closing) / (-2 * P.acc) < gap;
+  return since > PULL_OUT.brake || !brakesInTime;
+}
 function scenarioStep(dt) {
   const P = EX.P;
   const e = P.e;
@@ -3491,7 +3532,9 @@ function scenarioStep(dt) {
     const r = relPos(W);
     const gap = r.dx - (W.len + P.len) / 2;
     const closing = P.v - W.v * Math.cos(W.h - P.h);
-    if (!W.dead && gap > -1 && gap < 4 && closing > 1.5 && Math.abs(r.dy) < 2.6) {
+    if (Q.setOffT == null && W.v > PULL_OUT.moving) Q.setOffT = EX.t;
+    const setOff = Q.setOffT != null;
+    if (!W.dead && setOff && Math.abs(r.dy) < 2.6 && droveUpToPullOut(P, Q.setOffT, gap, closing)) {
       Q.bad = true;
       exFault(
         'pullout',
@@ -3511,7 +3554,7 @@ function scenarioStep(dt) {
       (Q.outT != null && EX.t - Q.outT > 4)
     ) {
       Q.done = true;
-      if (!Q.bad && !EX.crash)
+      if (setOff && !Q.bad && !EX.crash)
         exPraise(
           'pullok',
           'Auf das ausparkende Fahrzeug vorausschauend reagiert',
@@ -4307,11 +4350,13 @@ export function exStep(dt, frame) {
   }
   trapWatch(dt);
   taskStep(dt);
-  randomEvents();
-  streetStage(dt);
+  if (!EX.quiet) {
+    randomEvents();
+    streetStage(dt);
+  }
   softEdge();
   if (abz == null) {
-    scenarioEvents();
+    if (!EX.quiet) scenarioEvents();
     mapEdgeCheck();
   }
   TR.events.length = 0;

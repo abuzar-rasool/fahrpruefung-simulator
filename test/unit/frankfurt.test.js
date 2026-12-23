@@ -20,7 +20,7 @@ test('city registry groups Frankfurt test centers cleanly and routes all Frankfu
   assert.equal(CITY_BY_ID.offenbach.profile, 'exam');
   const ffmGroup = CITY_GROUPS.find((g) => g.id === 'frankfurt');
   assert.ok(ffmGroup);
-  assert.equal(ffmGroup.areas.length, 3);
+  assert.ok(ffmGroup.areas.length >= 3);
   for (const id of ['frankfurt-kalbach', 'frankfurt-rebstock', 'frankfurt']) {
     assert.equal(CITY_BY_ID[id].profile, 'district');
     assert.equal(townFromSearch(`?town=${id}&city=1`), id);
