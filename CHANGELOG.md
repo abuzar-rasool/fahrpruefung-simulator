@@ -7,6 +7,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ### Fixed
 - **The right message when the game cannot start.** If the download worked but the game itself fails, the loading screen no longer sends you to check your connection. It says that the game could not start and what you can do next.
 - **Steering wheel with manual gears: the screen shows your device.** Hints for the clutch and the gears now name the clutch pedal and the buttons of your wheel or gamepad, not the keys of the keyboard. The hint for the headlights does the same. If your wheel has no clutch pedal, you still see the key.
+- **The settings fit low windows too.** In a very low window, half of the last tab was cut off, and so was the end of the list beside it. The title now stands next to the logo there, and every tab is in view. If a window is lower still, the tabs scroll.
 
 ## 2.2.0 (2026-12-23)
 

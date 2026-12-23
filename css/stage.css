@@ -1193,23 +1193,28 @@ html:not(.touch) .onTouch {
   }
 }
 @media (max-height: 500px) and (min-width: 640px) {
+  :is(#freeSpot, #settings) {
+    gap: 8px;
+    padding: 12px 24px;
+  }
+  :is(#freeSpot, #settings) .stageTitle {
+    position: absolute;
+    top: -46px;
+    left: 188px;
+    font-size: 24px;
+  }
+  #settings .tabs {
+    margin-top: 0;
+  }
   #freeSpot {
     grid-template-rows: auto minmax(0, 1fr);
     align-content: stretch;
-    gap: 8px;
-    padding: 12px 24px;
     overflow: hidden;
   }
   #freeSpot .split {
     grid-template: minmax(0, 1fr) / 300px minmax(0, 1fr);
     gap: 24px;
     min-height: 0;
-  }
-  #freeSpot .stageTitle {
-    position: absolute;
-    top: -46px;
-    left: 188px;
-    font-size: 24px;
   }
   #freeSpot :is(.splitList, .splitView) {
     order: 0;
@@ -1389,6 +1394,8 @@ html.camOnly #looks span {
   min-height: 0;
   padding: 0 24px 0 4px;
   overflow-y: auto;
+}
+:is(.setPanel, .setNav .tabs) {
   scrollbar-width: thin;
   scrollbar-color: var(--line-hi) transparent;
 }
@@ -1562,6 +1569,19 @@ label.setRow {
 .keyAsk .btn {
   min-height: 44px;
   padding: 0 14px;
+}
+@media (min-width: 901px) {
+  .setMain {
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .setNav {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .setNav .tabs {
+    overflow-y: auto;
+  }
 }
 @media (max-width: 900px) {
   .setMain {
