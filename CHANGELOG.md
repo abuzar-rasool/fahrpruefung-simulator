@@ -8,7 +8,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ### In short
 - **Your first drive is easy now.** The introduction teaches one thing at a time on a quiet street.
-- **Look around with your head.** If your computer has a camera, Glowlane asks you at the start whether you want to use it. The picture stays on your device. You can also drive with the keys.
+- **Look around with your head.** If your computer has a camera, Glowlane asks you at the start whether you want to use it. The view now stands still until you really turn your head, and the picture stays on your device. You can also drive with the keys.
 - **The examiner is fairer.** A late signal is called “Indicated too late”, and a cyclist who waits beside you or a parked car that only signals no longer costs you a mistake.
 - **Everything moves more calmly,** the street behind the menu and the other cars in bends.
 - **On a phone you read at once** that you play Glowlane on a computer, and you can try four situations there.
@@ -16,7 +16,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ### Kurz auf Deutsch
 - **Die erste Fahrt ist jetzt leicht.** Die Einführung zeigt dir auf einer ruhigen Straße eins nach dem anderen.
-- **Schau dich mit dem Kopf um.** Hat dein Computer eine Kamera, fragt Glowlane dich am Start, ob du sie nutzen möchtest. Das Bild bleibt auf deinem Gerät. Du kannst auch mit den Tasten fahren.
+- **Schau dich mit dem Kopf um.** Hat dein Computer eine Kamera, fragt Glowlane dich am Start, ob du sie nutzen möchtest. Der Blick bleibt jetzt ruhig, bis du den Kopf wirklich drehst, und das Bild bleibt auf deinem Gerät. Du kannst auch mit den Tasten fahren.
 - **Der Prüfer ist fairer.** Ein später Blinker heißt jetzt „Zu spät geblinkt“. Wartet ein Radfahrer neben dir oder blinkt ein parkendes Auto nur, zählt das nicht mehr als dein Fehler.
 - **Alles bewegt sich ruhiger,** die Straße hinter dem Menü und die anderen Autos in Kurven.
 - **Am Handy liest du sofort,** dass du Glowlane am Computer spielst, und kannst dort vier Situationen ausprobieren.
