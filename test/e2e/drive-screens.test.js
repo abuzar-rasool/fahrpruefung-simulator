@@ -1,10 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { gameSuite } from '../helpers/suite.js';
+import { FONTS, useFont } from '../helpers/fonts.js';
 import { visibleTexts } from '../helpers/visible-texts.js';
 
 const ONE_TEST = { timeout: 180000 };
 const game = gameSuite();
+const inEveryLook = async (page, check) => {
+  for (const font of FONTS)
+    for (const lang of ['de', 'en']) {
+      await useFont(page, font);
+      await page.evaluate((to) => document.querySelector(`#menu [data-lang-pick="${to}"]`).click(), lang);
+      await check(`${lang}, ${font}`);
+    }
+  await useFont(page, FONTS[0]);
+};
 
 test('switching to English during a drive leaves no German text in the menus', ONE_TEST, async () => {
   const g = await game();
@@ -141,13 +151,15 @@ test('the pause screen fits into a low window and a wide one shows the menus lar
     [1366, 768],
   ]) {
     await g.page.setViewportSize({ width, height });
-    const fit = await g.page.evaluate(() => [
-      document.getElementById('pause').scrollHeight,
-      Math.max(
-        ...[...document.querySelectorAll('#pause .stageFoot > *')].map((el) => el.getBoundingClientRect().bottom),
-      ),
-    ]);
-    assert.ok(fit[0] <= height && fit[1] <= height, width + 'x' + height + ' ' + fit);
+    await inEveryLook(g.page, async (look) => {
+      const fit = await g.page.evaluate(() => [
+        document.getElementById('pause').scrollHeight,
+        Math.max(
+          ...[...document.querySelectorAll('#pause .stageFoot > *')].map((el) => el.getBoundingClientRect().bottom),
+        ),
+      ]);
+      assert.ok(fit[0] <= height && fit[1] <= height, `${width}x${height}, ${look}: ${fit}`);
+    });
   }
   await g.page.evaluate(() => toMenu());
   const share = async (width, height) => {
@@ -195,12 +207,14 @@ test('a fault card leaves the inside mirror free in a small window', ONE_TEST, a
     startDrive('exam');
     exFault('yellow', 2, 'VB', 'Nichtbeachten des Gelblichts', 'Entered on amber');
   });
-  const box = await g.page.evaluate(() => {
-    const card = document.getElementById('toasts').getBoundingClientRect();
-    const order = document.getElementById('instr').getBoundingClientRect();
-    return { right: card.right, top: card.top, order: order.bottom };
+  await inEveryLook(g.page, async (look) => {
+    const box = await g.page.evaluate(() => {
+      const card = document.getElementById('toasts').getBoundingClientRect();
+      const order = document.getElementById('instr').getBoundingClientRect();
+      return { right: card.right, top: card.top, order: order.bottom };
+    });
+    assert.ok(box.right < 512 && box.top > box.order, `${look}: ${JSON.stringify(box)}`);
   });
-  assert.ok(box.right < 512 && box.top > box.order, JSON.stringify(box));
   assert.deepEqual(g.errors, []);
 });
 
