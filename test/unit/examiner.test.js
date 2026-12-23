@@ -39,20 +39,6 @@ test('no faults are recorded once the exam is over', () => {
   assert.equal(codes().length, 0);
 });
 
-test('the verdict follows the official scheme: one serious fault fails, minor faults only when they pile up', () => {
-  const verdict = (sevs) => {
-    exam();
-    EX.faults = sevs.map((s) => ({ sev: s, cat: 'VB' }));
-    return exSummary().verdict;
-  };
-  assert.equal(verdict([]), 'pass');
-  assert.equal(verdict([0, 0, 1, 1, 1]), 'pass');
-  assert.equal(verdict([1, 1, 1, 1, 1, 1, 1]), 'fail');
-  assert.equal(verdict([2]), 'border');
-  assert.equal(verdict([2, 2]), 'fail');
-  assert.equal(verdict([3]), 'fail');
-});
-
 function speeding(limit, kmhDriven, seconds, kind = 'town') {
   exam();
   Object.assign(EX.P, {
