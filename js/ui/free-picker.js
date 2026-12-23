@@ -16,7 +16,7 @@ import { closeDialog, openDialog } from './dialog.js';
 import { $, $$, bi } from './dom.js';
 import { forgetHints, junctionYears, practiceJunctions } from './hotspots.js';
 import { factsLine } from './junction-practice.js';
-import { MODES } from './modes.js';
+import { MODES, ROAM_NAME } from './modes.js';
 import { keepSeedOnce, newTownGate, startPracticeDrive, townPending } from './seedui.js';
 import { bindSpotMap, openSpotMap, showOnMap } from './spot-map.js';
 import { NB } from './verdict.js';
@@ -46,12 +46,14 @@ const SINGLE_GROUP = { title: ['Einzeln üben', 'One exercise at a time'] };
 const ROAM = {
   id: 'spot:roam',
   roam: true,
-  name: ['Frei fahren', 'Free roam'],
+  name: ROAM_NAME,
   note: [
     'Wähle auf der Karte, wo du startest und in welche Richtung.',
     'Choose on the map where you start and which way.',
   ],
 };
+const ASK = ['Was möchtest du üben?', 'What do you want to practise?'];
+const ASK_ROAM = ['Wo möchtest du starten?', 'Where do you want to start?'];
 const GO = ['Übung starten', 'Start exercise'];
 const GO_ROAM = ['Hier losfahren', 'Start here'];
 
@@ -279,7 +281,10 @@ export function openFreePicker({ fromPause = false, practise = false } = {}) {
   $(fromPause ? 'pause' : 'menu').hidden = true;
   for (const id of ['settings', 'help', 'town']) $(id).hidden = true;
   $('spotList').scrollTop = 0;
-  choose(firstChoice(PICK.items, progress, practise));
+  const first = firstChoice(PICK.items, progress, practise);
+  const ask = first.roam ? ASK_ROAM : ASK;
+  $('spotT').innerHTML = bi(ask[0], ask[1]);
+  choose(first);
   const row = $('spotList').querySelector('[aria-checked="true"]');
   if (row instanceof HTMLElement) row.focus({ preventScroll: true });
   uiSfx('whoosh');

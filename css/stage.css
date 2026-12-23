@@ -62,6 +62,9 @@ html[data-lang='en'] .stage .de:not(:only-child) {
   align-self: center;
   width: min(480px, 100%);
 }
+#menu .stageMain {
+  width: clamp(480px, 44vw, 600px);
+}
 .stageTitle,
 .dlg :is(h1, h2) {
   margin: 0;
@@ -249,12 +252,15 @@ html[data-lang='en'] .stage .de:not(:only-child) {
     background-color var(--t-hide) var(--ease-calm),
     box-shadow var(--t-hide) var(--ease-calm);
 }
-.listRow:last-child {
+.listRow:not(:has(~ .listRow:not([hidden]))) {
   border-bottom: 1px solid var(--line);
 }
 .listRow .ml {
   flex: 1;
   min-width: 0;
+}
+#menu .listRow .ml {
+  flex: 0 1 auto;
 }
 .listRow strong {
   display: block;
@@ -280,6 +286,49 @@ html[data-lang='en'] .stage .de:not(:only-child) {
 }
 .listRow:focus-visible {
   outline-offset: 0;
+}
+.choices {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 16px;
+  width: 100%;
+}
+.choice {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 24px 20px;
+  border: 1px solid var(--line-hi);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--t-hide) var(--ease-calm),
+    border-color var(--t-hide) var(--ease-calm);
+}
+.choice strong {
+  font: 700 var(--fs-h2) / 1.1 var(--display);
+}
+.choice small {
+  color: var(--dim);
+  font: 400 var(--fs-sm) / 1.45 var(--font);
+  text-wrap: pretty;
+}
+.choice:hover {
+  border-color: var(--brand);
+  background: var(--surface-3);
+}
+.choice:active {
+  background: var(--surface);
+}
+.choices + .listRow {
+  margin-top: 24px;
+}
+html:not(.keyFocus) .mList :focus-visible {
+  outline-color: transparent;
 }
 
 kbd {
@@ -398,6 +447,9 @@ body:has(> :is(#menu, #pause, #settings, #help, #town, #freeSpot, #report, #ob):
 .mList > .btn.text {
   min-width: 0;
   margin: -12px 0 0 -12px;
+}
+.mList > .btn.text:not([hidden]) + .choices {
+  margin-top: 24px;
 }
 .stage .place {
   gap: 8px;
@@ -892,6 +944,9 @@ html.touch .noTouch {
     overflow-y: auto;
     background: var(--scrim-full);
   }
+  #menu .stageMain {
+    width: min(600px, 100%);
+  }
   .stageTitle {
     font-size: 36px;
   }
@@ -941,6 +996,13 @@ html.touch .noTouch {
   .mList > .btn.go {
     width: 100%;
   }
+  .choices {
+    grid-auto-flow: row;
+    grid-auto-rows: 1fr;
+  }
+  .choice {
+    padding-block: 16px;
+  }
 }
 @media (max-height: 680px) {
   #pause {
@@ -964,6 +1026,20 @@ html.touch .noTouch {
   .stage {
     gap: 16px;
     padding-block: 24px;
+  }
+  #menu .mList {
+    margin-top: 24px;
+  }
+  #menu .mList > .btn.go {
+    margin-bottom: 16px;
+  }
+  .choice {
+    padding-block: 16px;
+  }
+}
+@media (max-height: 640px) and (min-width: 901px) {
+  #menu .stageTitle {
+    font-size: 44px;
   }
 }
 @media (max-height: 500px) and (min-width: 640px) {

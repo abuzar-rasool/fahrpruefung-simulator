@@ -14,21 +14,29 @@ const ids = (items) => items.map((i) => i.id);
 
 test('a new learner starts with the intro, and free roam and the mock test are open too', () => {
   const view = homeView(defaultProgress(), { where });
-  assert.equal(view.kind, 'lesson');
-  assert.equal(view.lessonId, 'first-drive');
-  assert.deepEqual(view.main, ['Einführung starten', 'Start the intro']);
+  assert.ok(view.intro);
+  assert.ok(view.text, 'one line says what the intro is');
   assert.ok(view.roam && view.exam);
   assert.equal(view.lesson, null);
   assert.equal(view.practice, false);
 });
 
-test('a returning learner gets free roam first, then the mock test, and the lesson of the last fault while it is open', () => {
-  const calm = homeView(seasoned, { where });
-  assert.equal(calm.kind, 'roam');
-  assert.equal(calm.roam, false, 'the main button already leads there');
-  assert.deepEqual(calm.exam, ['Bis zu 30\u00a0Min in Offenbach', 'Up to 30\u00a0min in Offenbach']);
-  assert.equal(calm.lesson, null);
-  assert.ok(calm.practice);
+test('a returning learner chooses between free roam and the mock test, and each says what happens', () => {
+  const view = homeView(seasoned, { where });
+  assert.equal(view.intro, false);
+  assert.deepEqual(view.title, ['Wie möchtest du fahren?', 'How do you want to drive?']);
+  assert.equal(view.text, null, 'nothing above the choices belongs to only one of them');
+  assert.match(view.roam[0], /Karte/);
+  assert.match(view.roam[1], /map/);
+  assert.deepEqual(view.exam, [
+    'Bis zu 30\u00a0Min in Offenbach. Der Prüfer sagt den Weg an.',
+    'Up to 30\u00a0min in Offenbach. The examiner gives directions.',
+  ]);
+  assert.ok(view.practice);
+});
+
+test('the lesson of the last fault is offered while it is open', () => {
+  assert.equal(homeView(seasoned, { where }).lesson, null);
 
   const failed = recordExamOutcome(seasoned, { completed: true, verdict: 'fail', topFaultCode: 'sh', topFaultSev: 2 });
   assert.equal(homeView(failed, { where }).lesson.id, 'pull-out');
@@ -38,8 +46,8 @@ test('a returning learner gets free roam first, then the mock test, and the less
 
 test('a place without a mock test does not offer one', () => {
   const view = homeView(seasoned, { hasExam: false, where });
-  assert.equal(view.kind, 'roam');
   assert.equal(view.exam, null);
+  assert.ok(view.roam && view.practice);
   for (const key of ALL_PLACES) for (const text of placeIn(key)) assert.match(text, /^(in|im) \S/, key);
 });
 

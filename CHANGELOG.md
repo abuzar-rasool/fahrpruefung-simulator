@@ -4,6 +4,10 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### Improved
+- **Free roam or mock test: your choice.** The home screen now asks how you want to drive and shows free roam and the mock test side by side, same size and same weight, each with one line on what happens. Before, the only large button said *Choose where to start*, which belongs to free roam alone but looked like the first step for the mock test too. You now choose the start only after you picked free roam. Practice and the exercise for your last mistake stand below.
+- Free roam is now called free roam in the pause and on the result as well, not *Practise*.
+
 ### Fixed
 - **Links to a drive work from a phone.** A phone that opened such a link downloaded the whole game only to say that you need a computer, and *Copy link* forgot the route. Now the start page with its four situations opens at once, and *Send the link to your computer* passes on exactly the drive you were sent.
 
