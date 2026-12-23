@@ -1,10 +1,6 @@
 import { EX } from '../../js/sim/examiner.js';
-import { AP } from '../../js/sim/autopilot.js';
-import { driveStep, startSimDrive } from '../../js/sim/drive.js';
 import { TR, endNode, mustWait, zebraBusy } from '../../js/sim/traffic.js';
-import { town } from './game.js';
-
-const DT = 1 / 60;
+import { DT } from './demo-drive.js';
 
 function somethingJustAhead(v) {
   const ch = Math.cos(v.h);
@@ -31,13 +27,9 @@ function reasonToStand(v, n) {
   return null;
 }
 
-export function stopsWithoutReason(seed) {
-  town(seed);
-  startSimDrive('demo');
-  const bad = [];
+export function watchPriorityRoads(bad) {
   const idle = new Map();
-  for (let i = 0; i < 60 * 2200 && EX.phase === 'drive' && !EX.crash && AP.on; i++) {
-    driveStep(DT, {}, null);
+  return () => {
     for (const v of TR.veh) {
       if (v.conn || !v.next || v.isGhost || v.pull || v.siren || v.v > 0.3) continue;
       const n = endNode(v.e, v.idx);
@@ -46,6 +38,5 @@ export function stopsWithoutReason(seed) {
       idle.set(v, secondsIdle);
       if (secondsIdle > 1 && secondsIdle - DT <= 1) bad.push(`car ${v.id} at ${n.id}, t ${Math.round(EX.t)} s`);
     }
-  }
-  return bad.slice(0, 5);
+  };
 }
