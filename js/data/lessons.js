@@ -18,6 +18,10 @@ export const LESSONS = [
     goalEn: 'Get to know the car step by step.',
     doneDe: 'Du kannst jetzt lenken, bremsen, blinken und abbiegen.',
     doneEn: 'You can now steer, brake, signal and turn.',
+    withoutTurn: {
+      doneDe: 'Du kannst jetzt lenken, bremsen und blinken.',
+      doneEn: 'You can now steer, brake and signal.',
+    },
   },
   {
     id: 'pull-out',

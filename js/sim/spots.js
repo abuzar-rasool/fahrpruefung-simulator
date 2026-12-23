@@ -79,8 +79,10 @@ function pickNodeSpot(map, type, distBefore, used, minLen = 52, requireRightArm 
 const CALM = {
   run: 175,
   shortest: 138,
+  withoutTurn: 90,
   step: 2,
   bend: 0.12,
+  settle: 10,
   halfWidth: 3,
   outHalfWidth: 2.7,
   outLength: 45,
@@ -111,7 +113,7 @@ function simpleLeftTurn(c) {
 
 function straightBefore(poly, heading) {
   for (let s = poly.len; s > 0; s -= CALM.step)
-    if (Math.abs(wrapPi(headingOf(poly.at(s)) - heading)) > CALM.bend) return poly.len - s;
+    if (Math.abs(wrapPi(headingOf(poly.at(s)) - heading)) > CALM.bend) return Math.max(0, poly.len - s - CALM.settle);
   return poly.len;
 }
 
@@ -143,6 +145,16 @@ function calmRunUp(turn) {
   }
 }
 
+function longestStraight(map) {
+  const runs = map.edgeList.filter(edgeDriveable).map((e) => {
+    const lane = e.lane[0];
+    return { e, end: lane.len, len: straightBefore(lane, headingOf(lane.at(lane.len))) };
+  });
+  runs.sort((a, b) => b.len - a.len);
+  const best = runs.find(({ e, len }) => len >= CALM.withoutTurn && calmRoad(e)) || runs[0];
+  return best ? { ...poseOnEdge(best.e, 0, Math.max(12, best.end - best.len)), way: [] } : null;
+}
+
 function pickCalmSpot(map, from) {
   const turns = map.nodeList
     .filter((n) => CALM_NODES.includes(n.type))
@@ -158,7 +170,8 @@ function pickCalmSpot(map, from) {
       if (run.len >= CALM.shortest && (!best || cost < best.cost)) best = { ...run, cost };
     }
   }
-  return best && { ...poseOnEdge(best.e, best.dir, Math.max(12, best.s)), way: best.way };
+  if (!best) return longestStraight(map);
+  return { ...poseOnEdge(best.e, best.dir, Math.max(12, best.s)), way: best.way };
 }
 
 function pickEdgeSpot(map, test, used, preferMid = true) {

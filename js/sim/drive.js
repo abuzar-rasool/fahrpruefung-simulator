@@ -30,7 +30,7 @@ import { levelAt } from '../core/levels.js';
 import { stagePlace, stageStep } from './topic-run.js';
 import { streetQuiet } from './street-events.js';
 import { closeScene, openScene, sceneJudge, sceneTraffic } from './junction-scene.js';
-import { closeIntro, introCurvature, introPedals, introStep, openIntro } from './intro-run.js';
+import { INTRO, closeIntro, introCurvature, introPedals, introStep, openIntro } from './intro-run.js';
 
 export const OFF_ROAD_SECONDS = 3;
 export const STUCK_SECONDS = 5;
@@ -138,15 +138,15 @@ export function startSimDrive(mode, keepConditions = false, spot = null) {
 }
 
 export function jumpToSpot(spot) {
+  if (INTRO.now) {
+    startSimDrive('free', true, spot);
+    return true;
+  }
   closeScene();
-  closeIntro();
   if (!placeAtSpot(spot)) return false;
   clearAround(P.x, P.z, 40);
-  EX.crash = null;
+  Object.assign(EX, { crash: null, fade: null, teleport: null, plan: [], timers: {}, started: !spot.parked });
   EX.ab.zone = null;
-  EX.plan = [];
-  EX.timers = {};
-  EX.started = !spot.parked;
   exRoam(spot);
   updatePlayerNav(P);
   P.navEv.length = 0;

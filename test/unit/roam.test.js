@@ -117,6 +117,19 @@ test('the way back from the edge of the map ends at the height of the street it 
   assert.equal(backTo({ edgeId: lost.id, dir: 0, s: 10 }, MAP.edges.q3157, 0), -1, 'into an underpass');
 });
 
+test('a street picked while the picture fades at the edge of the map is not left again', () => {
+  useTown('offenbach');
+  const lost = MAP.edgeList.find((e) => e.nb.type === 'portal' && e.lane[0].len > 60 && !e.levels);
+  drivesFree({ edgeId: lost.id, dir: 0, s: 10, roam: true });
+  P.hand = false;
+  for (let k = 0; k < 900 && !EX.fade; k++) driveStep(DT, { gas: true }, null);
+  assert.equal(EX.fade.at, null, 'the picture is still going dark');
+  jumpToSpot(discoverSpots(MAP, START).find((s) => s.id === 'rvl'));
+  const { x, z } = P;
+  for (let k = 0; k < 2 / DT; k++) driveStep(DT, {}, null);
+  assert.ok(hyp(P.x - x, P.z - z) < 6);
+});
+
 test('at the edge of the map the car is moved once, not turned round first, and the demo drives on', () => {
   useTown('frankfurt');
   const lastRoad = { edgeId: 'q521', dir: 0, s: 2 };

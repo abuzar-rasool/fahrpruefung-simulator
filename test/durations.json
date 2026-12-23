@@ -25,7 +25,7 @@
   "unit/driving-experience.test.js": 6,
   "unit/exam-route.test.js": 50,
   "unit/fidelity.test.js": 12,
-  "unit/intro-run.test.js": 18,
+  "unit/intro-run.test.js": 30,
   "unit/jam.test.js": 12,
   "unit/kerbs.test.js": 22,
   "unit/lessoncard.test.js": 6,

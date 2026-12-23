@@ -138,15 +138,22 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   judges the goal in `lessonTick`; `js/core/learning.js` keeps the progress in `localStorage` (`fahrsimLearn`) and
   `recommendNext` picks the next step for the report, using `FAULT_TO_LESSON` for the last fault.
 - **A step of the introduction:** `TASKS` in `js/sim/intro-run.js` lists what a new driver learns, in order. Each task has
-  `done`: the next one starts only when it is true. `introStep` finds the car on the line (`INTRO.now.points`), puts it
-  back on the line when it gets lost and says in `INTRO.now.cue` what the player should do right now. `introPedals`
-  keeps the pace and waits at the junction, `introCurvature` steers along after a failed try. The examiner is silent
-  meanwhile (`EX.quiet`) and the traffic is away; `closeIntro` brings both back. `js/ui/intro-text.js` has one card per
-  task and one prompt per cue, `makeIntroLine` (`js/render/lane-guide.js`) draws the glowing line. It is the only guide
-  on the road: the tyre paths stay hidden, and the screen in the car shows the same way. The street comes from
-  `pickCalmSpot` (`js/sim/spots.js`): wide, straight, without traffic lights, near the start and with a left turn at the
-  end. `learnIntro` (`test/helpers/intro-learner.js`) is a simulated beginner who follows only the prompts;
-  `test/unit/intro-run.test.js` lets it drive in every city.
+  `done`: the next one starts only when it is true. `introStep` finds the car on the line (`INTRO.now.points`) and says in
+  `INTRO.now.cue` what the player should do right now. `goBack` puts the car back on the line for another try: when it
+  gets lost, when the road ahead is too short, and when it enters the junction without the left indicator or the look.
+  `introPedals` keeps the pace and waits at the junction, and behind it until the indicator is off; `introCurvature`
+  steers along after a failed try. The examiner is silent meanwhile (`EX.quiet`) and the traffic is away.
+  `js/ui/intro-text.js` has one card per task and one prompt per cue, `makeIntroLine` (`js/render/lane-guide.js`) draws
+  the glowing line. It is the only guide on the road: the tyre paths stay hidden, and the screen in the car shows the
+  same way.
+- **The way out of the introduction:** the result, the home screen and a new drive all go through `closeIntro`. Another
+  street picked in the pause is a full `startSimDrive`, not just a jump, so traffic and street life are back as in every
+  drive.
+- **The street of the introduction** comes from `pickCalmSpot` (`js/sim/spots.js`): wide, straight, without traffic
+  lights, near the start and with a left turn at the end. In a town without such a turn it is the longest straight
+  street; the introduction then ends after five steps, and its result does not mention turning (`withoutTurn` in
+  `js/data/lessons.js`). `learnIntro` (`test/helpers/intro-learner.js`) is a simulated beginner who does only what the
+  prompts say; `test/unit/intro-run.test.js` lets it drive in every city.
 - **A free-practice spot:** `discoverSpots` finds each spot once per town; `js/ui/free-picker.js` lists them with a
   map, and `jumpToSpot` (`js/sim/drive.js`) puts the car there. Texts that name a key use an action placeholder such
   as `({shL})`, which `withKeys` in `js/ui/lesson-run.js` turns into the player's key.

@@ -5,56 +5,60 @@ import { gameSuite } from '../helpers/suite.js';
 const ONE_TEST = { timeout: 420000 };
 const game = gameSuite();
 
-const player = () => {
-  const KEY = {
-    gas: 'gas',
-    left: 'left',
-    right: 'right',
-    stop: 'brake',
-    slow: 'brake',
-    indL: 'indL',
-    offL: 'indL',
-    cancel: 'indL',
-    indR: 'indR',
-    offR: 'indR',
-    shL: 'shL',
-    shR: 'shR',
+const LONGEST_TASK_S = 60;
+const onScreen = (page) =>
+  page.evaluate(() => ['instr', 'hint'].map((id) => document.getElementById(id).innerText).join(' | '));
+const learner = (seconds) => {
+  const [gas, brake, left, right] = ['gas', 'brake', 'left', 'right'].map((action) => INPUT.map[action][0]);
+  const codes = Object.values(INPUT.map).flat();
+  const hint = document.getElementById('hint');
+  const keyInPrompt = () => {
+    const cap = hint.checkVisibility() && !hint.classList.contains('ok') && hint.querySelector('kbd');
+    return cap ? codes.find((code) => !/^(Pad|Touch):/.test(code) && keyLabel(code) === cap.textContent) : null;
   };
-  const hold = (action, on) => {
-    const code = INPUT.map[action][0];
+  const hold = (code, on) => {
     if (INPUT.held.has(code) === on) return;
     document.body.dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code, key: code, bubbles: true }));
   };
-  let until = 0;
-  let next = 0;
-  let pressed = null;
+  const sideOfTheLine = (I) => {
+    const aim = I.points[Math.min(I.points.length - 1, Math.round((I.at + Math.max(7, P.v * 2)) * 2))];
+    return -(aim.x - P.x) * Math.sin(P.h) + (aim.z - P.z) * Math.cos(P.h);
+  };
+  const tap = { code: null, until: 0, next: 0 };
+  const doWhatThePromptSays = (I) => {
+    const asked = keyInPrompt();
+    if (asked && asked !== gas && asked !== brake && EX.t >= tap.next)
+      Object.assign(tap, { code: asked, until: EX.t + 0.25, next: EX.t + 1.2 });
+    if (tap.code && EX.t >= tap.until) {
+      hold(tap.code, false);
+      tap.code = null;
+    }
+    const side = !tap.code && P.v > 1 ? sideOfTheLine(I) : 0;
+    hold(gas, asked === gas || (asked !== brake && INPUT.held.has(gas)));
+    hold(brake, asked === brake);
+    hold(left, tap.code === left || side < -0.5);
+    hold(right, tap.code === right || side > 0.5);
+    if (tap.code) hold(tap.code, true);
+  };
+  let clock = 0;
   window.driveUntilNextTask = () => {
     const I = INTRO.now;
     const { task } = I;
-    for (let k = 0; k < 60 * 40 && I.task === task && !I.done && SIM.state === 'drive'; k++) {
-      const aim = I.points[Math.min(I.points.length - 1, Math.round((I.at + Math.max(7, P.v * 2)) * 2))];
-      const side = -(aim.x - P.x) * Math.sin(P.h) + (aim.z - P.z) * Math.cos(P.h);
-      const action = KEY[I.cue];
-      if (action && !['gas', 'brake'].includes(action) && EX.t >= next)
-        [pressed, until, next] = [action, EX.t + 0.25, EX.t + 1.2];
-      if (EX.t >= until && pressed) {
-        hold(pressed, false);
-        pressed = null;
-      }
-      const free = !pressed && P.v > 1;
-      hold('gas', action === 'gas' || (action !== 'brake' && INPUT.held.has(INPUT.map.gas[0])));
-      hold('brake', action === 'brake');
-      hold('left', pressed === 'left' || (free && side < -0.5));
-      hold('right', pressed === 'right' || (free && side > 0.5));
-      if (pressed) hold(pressed, true);
+    clock = Math.max(clock, performance.now());
+    performance.now = () => clock;
+    for (let t = 0; t < seconds && I.task === task && !I.done && SIM.state === 'drive'; t += DT) {
+      doWhatThePromptSays(I);
       step(DT);
+      clock += DT * 1000;
+      hudUpdate();
     }
+    delete performance.now;
     return I.done ? 'done' : I.task;
   };
 };
 
 test(
-  'the first visit leads through the intro one thing at a time and ends with free roam and the mock test',
+  'the visible prompts lead through the first visit one thing at a time, up to free roam and the mock test',
   ONE_TEST,
   async () => {
     const g = await game('?nointro&mute', () => {
@@ -62,7 +66,7 @@ test(
       localStorage.setItem('fahrsimLearn', localStorage.getItem('fahrsimLearn') || '{"v":1}');
     });
     const { page } = g;
-    await page.evaluate(player);
+    await page.evaluate(learner, LONGEST_TASK_S);
     await page.click('#bContinue');
     await page.waitForFunction(() => SIM.state === 'drive' && INTRO.now);
     const seen = [];
@@ -76,14 +80,16 @@ test(
           faults: EX.faults.length,
         })),
       );
-      if ((await page.evaluate(() => driveUntilNextTask())) === 'done') break;
+      const next = await page.evaluate(() => driveUntilNextTask());
+      if (next === 'done') break;
+      assert.notEqual(next, seen.at(-1).task, 'the prompts do not lead on: ' + (await onScreen(page)));
     }
     const tasks = seen.map(({ task }) => task);
     assert.equal(tasks.at(-1), 'turn');
     assert.deepEqual([...new Set(tasks)].length, 13, tasks.join());
     assert.match(seen[0].card, /Auf Tempo 20 beschleunigen\s+Schritt 1 von 6/);
     assert.match(seen.at(-1).card, /Schritt 6 von 6/);
-    assert.ok(seen.every(({ keys, faults }) => keys <= 2 && !faults));
+    assert.ok(seen.every(({ keys, faults }) => keys <= 1 && !faults));
 
     await page.waitForFunction(() => SIM.state === 'report');
     const next = page.locator('#repNext .choice');
@@ -133,5 +139,37 @@ test('leaving the intro early offers it again and free roam', ONE_TEST, async ()
     'first-drive',
     'gas',
   ]);
+  assert.deepEqual(g.errors, []);
+});
+
+test('another street picked in the pause of the intro is a normal free drive', ONE_TEST, async () => {
+  const g = await game('?nointro&mute&seed=7');
+  const { page } = g;
+  await page.click('#consentNo');
+  await page.click('#bContinue');
+  await page.waitForFunction(() => SIM.state === 'drive' && INTRO.now);
+  await page.evaluate(() => {
+    for (let k = 0; k < 120; k++) step(DT);
+    togglePause();
+  });
+  await page.click('#bPauseSpot');
+  await page.click('#spotList [data-item="spot:roam"]');
+  await page.click('#spotGoBtn');
+  const drive = await page.evaluate(() => ({
+    state: SIM.state,
+    hud: document.getElementById('drive').dataset.hud,
+    intro: INTRO.now,
+    examinerSpeaks: !EX.quiet && typeof EX.onSay === 'function',
+    traffic: TR.veh.length > 0 && Number.isFinite(TR.abGapE) && Number.isFinite(TR.abGapW),
+    street: STREET.vansLeft > 0 && STREET.hurriesLeft > 0,
+  }));
+  assert.deepEqual(drive, {
+    state: 'drive',
+    hud: 'city',
+    intro: null,
+    examinerSpeaks: true,
+    traffic: true,
+    street: true,
+  });
   assert.deepEqual(g.errors, []);
 });

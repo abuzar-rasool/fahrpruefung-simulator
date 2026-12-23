@@ -1,4 +1,3 @@
-import { INTRO_STEPS } from '../sim/intro-run.js';
 import { roundDistance } from './direction.js';
 
 const card = (icon, de, en) => ({ icon, de, en, stays: true });
@@ -22,8 +21,11 @@ const TURN = {
   now: follow('dir-left'),
   indL: card('ind-l', 'Erst links blinken', 'Signal left first'),
   shL: card('shoulder-l', 'Erst der Schulterblick', 'Shoulder check first'),
+  cancelL: CARDS.offL,
+  cancelR: { ...CARDS.offL, icon: 'ind-r' },
 };
 const AGAIN = {
+  signal: card('ind-l', 'Nochmal: Blinker, Schulterblick', 'Again: signal, shoulder check'),
   helped: card('good', 'Nochmal, mit Lenkhilfe', 'Again, with steering help'),
   calm: card('good', 'Nochmal, ganz in Ruhe', 'Again, take your time'),
   room: card('good', 'Hier geht es weiter', 'Carry on from here'),
@@ -42,7 +44,8 @@ const PROMPTS = {
   slow: prompt('brake', 'speed', 'Auf 10 abbremsen', 'Slow to 10'),
   indL: prompt('indL', 'ind-l', 'Links blinken', 'Signal left'),
   offL: prompt('indL', 'ind-l', 'Nochmal drücken', 'Press again'),
-  cancel: prompt('indL', 'ind-l', 'Blinker aus', 'Signal off'),
+  cancelL: prompt('indL', 'ind-l', 'Blinker aus', 'Signal off'),
+  cancelR: prompt('indR', 'ind-r', 'Blinker aus', 'Signal off'),
   indR: prompt('indR', 'ind-r', 'Rechts blinken', 'Signal right'),
   offR: prompt('indR', 'ind-r', 'Nochmal drücken', 'Press again'),
   shL: prompt('shL', 'shoulder-l', 'Schulterblick links', 'Look left'),
@@ -50,18 +53,18 @@ const PROMPTS = {
 };
 const TAP = { de: 'Kurz antippen', en: 'Tap briefly' };
 
-function stepText({ task, step, held, laneLeft, signalLeft }) {
+function stepText({ task, step, steps, held, laneLeft, signalLeft }) {
   if (held) return { subDe: 'Das Auto wartet auf dich', subEn: 'The car waits for you' };
-  const de = `Schritt ${step} von ${INTRO_STEPS}`;
-  const en = `Step ${step} of ${INTRO_STEPS}`;
+  const de = `Schritt ${step} von ${steps}`;
+  const en = `Step ${step} of ${steps}`;
   if (task !== 'lane' && task !== 'count') return { subDe: de, subEn: en };
   const left = task === 'lane' ? Math.ceil(laneLeft / 10) * 10 + ' m' : Math.ceil(signalLeft) + ' s';
   return { subDe: `${de} · noch ${left}`, subEn: `${en} · ${left} to go` };
 }
 
 function goalNow(I) {
-  if (I.again?.why === 'room') return AGAIN.room;
-  if (I.again && I.again.why !== 'junction') return I.keys ? AGAIN.helped : AGAIN.calm;
+  if (I.again?.why === 'steer') return I.keys ? AGAIN.helped : AGAIN.calm;
+  if (AGAIN[I.again?.why]) return AGAIN[I.again.why];
   if (I.task !== 'turn') return CARDS[I.task];
   if (I.held) return TURN[I.cue] || CARDS.count;
   return I.room > 0 ? { ...TURN.ahead, metres: roundDistance(I.room) } : TURN.now;

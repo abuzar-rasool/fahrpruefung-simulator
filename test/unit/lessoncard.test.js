@@ -59,10 +59,12 @@ test('the intro names one goal and one key at a time, short and in both language
 });
 
 test('a failed try is explained in a few words, and mouse or gamepad players are not told to tap', () => {
-  const again = (why, keys) => introCard({ task: 'lane', step: 2, laneLeft: 30, again: { why }, keys }).en;
+  const again = (why, keys) => introCard({ task: 'turn', step: 6, steps: 6, room: 40, again: { why }, keys }).en;
   assert.equal(again('steer', true), 'Again, with steering help');
   assert.equal(again('steer', false), 'Again, take your time');
   assert.equal(again('room', true), 'Carry on from here');
+  assert.equal(again('signal', true), 'Again: signal, shoulder check');
+  assert.equal(again('junction', true), 'Turn left', 'being moved back for more room is no failed try');
   assert.equal(introAction({ cue: 'left', keys: true }).en, 'Tap briefly');
   assert.equal(introAction({ cue: 'left', keys: false }).en, 'Steer gently');
 });

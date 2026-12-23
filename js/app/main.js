@@ -154,13 +154,14 @@ export function startTopic(topicId) {
   startAgain(0);
 }
 export function jumpSpot(spot) {
+  if (!jumpToSpot(spot)) return;
   lessonClear();
+  EX.onSay = showInstr;
   const driveEl = $('drive');
   if (driveEl) {
     driveEl.dataset.hud = 'city';
     driveEl.dataset.lesson = '';
   }
-  if (!jumpToSpot(spot)) return;
   for (const id of ['pause', 'crash', 'tip', 'freeSpot']) if ($(id)) $(id).hidden = true;
   SIM.state = 'drive';
   SIM.acc = 0;

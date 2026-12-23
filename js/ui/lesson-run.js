@@ -2,7 +2,7 @@ import { MAP, START } from '../core/map.js';
 import { SIM } from '../core/state.js';
 import { LESSON_BY_ID } from '../data/lessons.js';
 import { ACTIONS, INPUT } from '../input/controls.js';
-import { INTRO } from '../sim/intro-run.js';
+import { INTRO, INTRO_STEPS, closeIntro } from '../sim/intro-run.js';
 import { SCENE } from '../sim/junction-scene.js';
 import { discoverSpots } from '../sim/spots.js';
 import { runInit, runStep } from '../sim/topic-run.js';
@@ -80,6 +80,9 @@ export function lessonSpotFor(lesson, map = MAP, start = START) {
   };
 }
 
+const asDriven = (lesson) =>
+  lesson?.onboarding && INTRO.now?.steps < INTRO_STEPS ? { ...lesson, ...lesson.withoutTurn } : lesson || null;
+
 export function lessonStart(lesson, exDist = 0) {
   if (!bound && typeof window !== 'undefined') {
     bound = true;
@@ -94,7 +97,8 @@ export function lessonStart(lesson, exDist = 0) {
     LESSON_RUN.timer = null;
   }
   LESSON_RUN.runId += 1;
-  LESSON_RUN.lesson = lesson || null;
+  SIM.lesson = asDriven(lesson);
+  LESSON_RUN.lesson = SIM.lesson;
   LESSON_RUN.place = lesson?.place ? runInit(lesson.place) : null;
   LESSON_RUN.dist0 = exDist;
   LESSON_RUN.moved = false;
@@ -102,7 +106,6 @@ export function lessonStart(lesson, exDist = 0) {
   LESSON_RUN.sawInd = false;
   LESSON_RUN.sawLook = false;
   LESSON_RUN.done = false;
-  SIM.lesson = lesson || null;
 }
 
 export function lessonClear() {
@@ -115,6 +118,7 @@ export function lessonClear() {
   LESSON_RUN.place = null;
   LESSON_RUN.done = false;
   SIM.lesson = null;
+  closeIntro();
 }
 
 export function lessonById(id) {

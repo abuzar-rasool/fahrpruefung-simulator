@@ -3,16 +3,16 @@ import { SIM } from '../core/state.js';
 import { clamp, hyp, ms, wrapPi } from '../core/util.js';
 import { EX, connFor } from './examiner.js';
 import { P } from './player.js';
-import { streetQuiet } from './street-events.js';
 import { TR } from './traffic.js';
 
 const GRID = 0.5;
 const LINE = { after: 40, clear: 7.5 };
-const PACE = { goal: ms(20), rolling: 4.2, spare: 1.4, hold: 0.5 };
+const PACE = { goal: ms(20), rolling: 4.2, moving: 1, stopped: 0.1, spare: 1.4, hold: 0.5 };
+const PEDAL = 0.1;
 const LIMIT = { street: 25, turn: 20 };
 const TAP = { on: 0.25, off: 0.12, far: 0.8 };
-const LANE = { metres: 30, inside: 0.9, ahead: [3, 9], seconds: 1.3, calm: 0.25 };
-const SIGNAL = { seconds: 3, look: 12 };
+const LANE = { metres: 30, inside: 0.9, ahead: [7, 9], seconds: 1.3, calm: 0.25 };
+const SIGNAL = { seconds: 3, look: 12, grace: 3 };
 const ROOM = { rolling: 45, stopping: 10, turning: 40, junction: 62, again: 45 };
 const TURN = { signal: 50, look: 22, wait: 4, speed: 3, top: 3.3, ease: 0.7, firm: 2.6 };
 const TURNED = { aligned: 0.44, past: 4, side: 1.5 };
@@ -31,79 +31,91 @@ export const INTRO = { now: null };
 
 const signalled = () => (P.ind < 0 ? EX.t - EX.indSince : 0);
 const signalLeft = () => Math.max(0, SIGNAL.seconds - signalled());
-const lookedLeft = () => EX.look.shL > EX.indSince && EX.t - EX.look.shL < SIGNAL.look;
-const ready = () => !signalLeft() && lookedLeft();
+const lookedLeft = (within = SIGNAL.look) => EX.look.shL > EX.indSince && EX.t - EX.look.shL < within;
+const ready = (within) => !signalLeft() && lookedLeft(within);
 
 function tapped(I, side) {
-  if (P.wheel * side > TAP.on) I.tapped = true;
+  if (P.sv > PACE.moving && P.wheel * side > TAP.on) I.tapped = true;
   return I.tapped && (Math.abs(P.wheel) < TAP.off || I.drift * side > TAP.far);
 }
 
-const turned = (I) =>
-  I.at > I.out + TURNED.past && I.off > -TURNED.side && Math.abs(I.skew) < TURNED.aligned && P.ind >= 0;
+const pastTurn = (I) => I.at > I.out + TURNED.past;
+const turned = (I) => pastTurn(I) && I.off > -TURNED.side && Math.abs(I.skew) < TURNED.aligned && !P.ind;
+
+const pointAhead = (I, metres) => I.points[Math.min(I.points.length - 1, Math.round((I.at + metres) / GRID))];
+
+function rightOfLine(I) {
+  const aim = pointAhead(I, clamp(P.v * LANE.seconds, ...LANE.ahead));
+  return (aim.x - P.x) * Math.sin(P.h) - (aim.z - P.z) * Math.cos(P.h);
+}
+
+const steersAlong = (I) => I.helped && I.keys;
 
 function followLine(I) {
   const ahead = Math.max(HELP.ahead, P.v * HELP.seconds);
-  const aim = I.points[Math.min(I.points.length - 1, Math.round((I.at + ahead) / GRID))];
+  const aim = pointAhead(I, ahead);
   return (2 * Math.sin(wrapPi(Math.atan2(aim.z - P.z, aim.x - P.x) - P.h))) / ahead;
 }
 
 const TASKS = [
-  { id: 'gas', step: 1, rolling: true, done: () => P.v >= PACE.goal },
+  { id: 'gas', step: 1, rolling: true, done: () => P.sv >= PACE.goal },
   { id: 'left', step: 2, rolling: true, done: (I) => tapped(I, -1) },
   { id: 'right', step: 2, rolling: true, done: (I) => tapped(I, 1) },
   { id: 'lane', step: 2, rolling: true, done: (I) => I.inside >= LANE.metres },
-  { id: 'stop', step: 3, done: (I) => I.rolled && P.v < 0.1 },
+  { id: 'stop', step: 3, done: (I) => I.braked && P.v < PACE.stopped },
   { id: 'indL', step: 4, standing: true, done: () => P.ind < 0 },
   { id: 'count', step: 4, standing: true, done: () => !signalLeft() },
-  { id: 'offL', step: 4, standing: true, done: () => P.ind >= 0 },
+  { id: 'offL', step: 4, standing: true, done: () => !P.ind },
   { id: 'indR', step: 4, standing: true, done: () => P.ind > 0 },
-  { id: 'offR', step: 4, standing: true, done: () => P.ind <= 0 },
+  { id: 'offR', step: 4, standing: true, done: () => !P.ind },
   { id: 'shL', step: 5, standing: true, done: (I) => EX.look.shL > I.since },
   { id: 'shR', step: 5, standing: true, done: (I) => EX.look.shR > I.since },
   { id: 'turn', step: 6, done: turned },
 ];
 const taskAt = (id) => TASKS.findIndex((task) => task.id === id);
+const lastTask = (I) => !TASKS[I.k + 1] || TASKS[I.k + 1].step > I.steps;
 
-function lineOf({ edgeId, way }) {
+function lineOf({ edgeId, dir, way }) {
   const points = [];
   const add = (poly, from = 0, to = poly.len) => {
     for (let s = from; s < to; s += GRID) points.push(poly.at(s));
+    return points.length * GRID;
   };
+  const from = (lane) => (points.length ? 0 : lane.project(P.x, P.z).s);
   let e = MAP.edges[edgeId];
+  if (!way.length) {
+    const end = add(e.lane[dir], from(e.lane[dir]));
+    return { points, mouth: end, out: end, end };
+  }
   let conn = null;
   let mouth = 0;
-  for (const { node, out } of way) {
-    conn = connFor(MAP.nodes[node], e, out);
+  let out = 0;
+  for (const step of way) {
+    conn = connFor(MAP.nodes[step.node], e, step.out);
     const lane = conn.appr || conn.lead || e.lane[conn.inIdx];
-    add(lane, points.length ? 0 : lane.project(P.x, P.z).s);
-    mouth = points.length * GRID;
-    add(conn.poly);
+    mouth = add(lane, from(lane));
+    out = add(conn.poly);
     e = conn.out;
   }
-  const out = points.length * GRID;
-  add(e.lane[conn.outIdx], 0, Math.min(LINE.after, e.lane[conn.outIdx].len - GRID));
-  return { points, mouth, out, end: points.length * GRID };
+  const lane = e.lane[conn.outIdx];
+  return { points, mouth, out, end: add(lane, 0, Math.min(LINE.after, lane.len - GRID)) };
 }
 
 export function closeIntro() {
   if (!INTRO.now) return;
   INTRO.now = null;
   EX.quiet = false;
-  TR.density = +SIM.cond.dens;
-  TR.pedT = 0;
 }
 
 export function openIntro(spot) {
-  closeIntro();
   const line = lineOf(spot);
   const free = (c) => !line.points.some((q) => hyp(q.x - c.x, q.z - c.z) < LINE.clear);
   TR.parked = TR.parked.filter(free);
   TR.peds = TR.peds.filter(free);
   TR.pedT = Infinity;
-  streetQuiet();
   Object.assign(EX, { quiet: true, roam: true, plan: [] });
-  INTRO.now = { ...line, again: null, offroad: 0, drift: 0, keys: true, done: false };
+  const steps = spot.way.length ? INTRO_STEPS : INTRO_STEPS - 1;
+  INTRO.now = { ...line, steps, again: null, offroad: 0, drift: 0, keys: true, done: false };
   place(INTRO.now);
   begin(INTRO.now, 0);
   return INTRO.now;
@@ -125,8 +137,8 @@ function place(I) {
 }
 
 function begin(I, k) {
-  Object.assign(I, { k, task: TASKS[k].id, step: TASKS[k].step, since: EX.t });
-  Object.assign(I, { cue: null, tapped: false, rolled: P.v > PACE.rolling, inside: 0, helped: false });
+  Object.assign(I, { k, task: TASKS[k].id, step: TASKS[k].step, since: EX.t, cue: null, inside: 0 });
+  Object.assign(I, { tapped: false, rolled: P.sv > PACE.rolling, braked: false, entered: false, helped: false });
 }
 
 function goTo(I, at, why) {
@@ -141,7 +153,7 @@ function goTo(I, at, why) {
 
 function goBack(I, why) {
   const turning = I.task === 'turn';
-  const helped = I.helped || why !== 'room';
+  const helped = I.helped || why === 'steer';
   if (I.task === 'right') begin(I, taskAt('left'));
   else begin(I, I.k);
   I.helped = helped;
@@ -153,13 +165,27 @@ function lost(I, dt) {
   return EX.crash || I.gap > LOST.side || Math.abs(I.skew) > LOST.heading || I.offroad > LOST.offroad;
 }
 
+function careless(I) {
+  if (I.task !== 'turn' || I.room > 0) return false;
+  const entering = !I.entered;
+  I.entered = true;
+  return entering ? !ready(SIGNAL.look + SIGNAL.grace) : I.at < I.out && P.ind > 0;
+}
+
 const limitOf = (I, cue, { from, until }) => (I.cue === cue ? until : from);
 
 function drift(I) {
+  if (steersAlong(I)) return null;
   if (I.drift > limitOf(I, 'moreL', SHOW.drift)) return 'moreL';
   return I.drift < -limitOf(I, 'moreR', SHOW.drift) ? 'moreR' : null;
 }
 
+function inTurn(I) {
+  if (I.drift > limitOf(I, 'steer', SHOW.drift) && !steersAlong(I)) return 'steer';
+  return drift(I);
+}
+
+const cancelCue = () => (P.ind < 0 ? 'cancelL' : P.ind > 0 ? 'cancelR' : null);
 const tooSlow = (I, close = false) => P.v < limitOf(I, 'gas', close ? SHOW.creep : SHOW.gas);
 const tooFast = (I) => P.v > Math.sqrt(TURN.speed ** 2 + 2 * TURN.ease * I.room) + limitOf(I, 'slow', SHOW.slow);
 
@@ -172,9 +198,8 @@ function approachCue(I) {
 
 function turnCue(I) {
   if (I.room >= 0) return approachCue(I);
-  if (tooSlow(I, true)) return 'gas';
-  if (I.at <= I.out && I.toGo >= TURNED.aligned) return 'steer';
-  return drift(I) || (P.ind < 0 ? 'cancel' : null);
+  if (!pastTurn(I)) return tooSlow(I, true) ? 'gas' : I.at < I.out ? inTurn(I) : drift(I);
+  return (P.sv > PACE.moving && drift(I)) || cancelCue() || (tooSlow(I, true) ? 'gas' : null);
 }
 
 function cueNow(I) {
@@ -183,6 +208,7 @@ function cueNow(I) {
   if (id === 'stop') return I.rolled ? 'stop' : 'gas';
   if (rolling && tooSlow(I)) return 'gas';
   if (id === 'lane') return drift(I);
+  if (id === 'offL' || id === 'offR') return P.ind > 0 ? 'offR' : 'offL';
   return id === 'count' ? null : id;
 }
 
@@ -192,7 +218,7 @@ const pace = (I) => (turning(I) ? TURN.speed : ms(I.task === 'turn' ? LIMIT.turn
 function topSpeed(I) {
   const top = pace(I) + PACE.spare;
   if (I.task !== 'turn' || I.done) return top;
-  if (I.waits) return Math.sqrt(2 * TURN.firm * Math.max(0, I.room - TURN.wait));
+  if (I.waits) return Math.min(top, Math.sqrt(2 * TURN.firm * Math.max(0, I.road - TURN.wait)));
   return Math.min(top, Math.sqrt(TURN.top ** 2 + 2 * TURN.firm * Math.max(0, I.room)));
 }
 
@@ -205,12 +231,12 @@ function brakeNow(I) {
 const roadNeeded = (I) => (TASKS[I.k].rolling ? ROOM.rolling : I.task === 'stop' ? ROOM.stopping : -Infinity);
 
 function advance(I, dt) {
-  const task = TASKS[I.k];
-  if (P.v > PACE.rolling) I.rolled = true;
-  if (I.task === 'lane' && Math.abs(I.off) < LANE.inside) I.inside += P.v * dt;
+  if (P.sv > PACE.rolling) I.rolled = true;
+  else if (P.v < PACE.stopped && !I.braked) I.rolled = false;
+  if (I.task === 'lane' && Math.abs(I.off) < LANE.inside) I.inside += Math.max(0, P.sv) * dt;
   if (I.task === 'count' && P.ind >= 0) begin(I, I.k - 1);
-  if (!task.done(I) && !(I.task === 'turn' && I.at >= I.end - GRID * 2)) return;
-  if (I.k === TASKS.length - 1) I.done = true;
+  if (!TASKS[I.k].done(I)) return;
+  if (lastTask(I)) I.done = true;
   else begin(I, I.k + 1);
   if (I.task === 'turn' && !I.done && I.room < ROOM.turning) goTo(I, I.mouth - ROOM.junction - P.len / 2, 'junction');
 }
@@ -220,19 +246,19 @@ export function introStep(dt) {
   if (!I || EX.teleport || (EX.fade && EX.fade.at == null)) return;
   if (!P.manual && P.gear !== 'D' && P.v < 0.4) P.gear = 'D';
   place(I);
+  if (I.task === 'turn' && I.room > 0) P.indTurn = 0;
   if (I.again && EX.t - I.again.t > AGAIN_S) I.again = null;
-  const ahead = clamp(P.v * LANE.seconds, ...LANE.ahead);
-  I.drift += (I.off + Math.sin(I.skew) * ahead - I.drift) * Math.min(1, dt / LANE.calm);
-  const target = I.points.at(-1);
-  I.toGo = Math.abs(wrapPi(Math.atan2(target.dz, target.dx) - P.h));
-  I.waits = I.task === 'turn' && I.room > 0 && I.room < TURN.signal && !ready();
+  I.drift += (rightOfLine(I) - I.drift) * Math.min(1, dt / LANE.calm);
+  I.road = I.room > 0 ? I.room : I.end - I.at - P.len / 2;
+  I.waits = I.task === 'turn' && (I.room > 0 ? I.room < TURN.signal && !ready() : I.at > I.out && !!P.ind);
   if (!I.done) {
-    if (lost(I, dt)) goBack(I, I.task === 'turn' ? 'turn' : 'steer');
+    if (lost(I, dt)) goBack(I, 'steer');
     else if (I.room < roadNeeded(I)) goBack(I, 'room');
+    else if (careless(I)) goBack(I, 'signal');
     else advance(I, dt);
   }
   I.cue = I.done ? null : cueNow(I);
-  I.held = I.waits && P.v < 0.3 && I.room < TURN.wait * 2;
+  I.held = I.waits && P.v < 0.3 && I.road < TURN.wait * 2;
   I.signalLeft = signalLeft();
   I.laneLeft = Math.max(0, LANE.metres - I.inside);
 }
@@ -241,14 +267,15 @@ export function introCurvature(ctl) {
   const I = INTRO.now;
   if (!I) return null;
   I.keys = !!ctl.keySteer && SIM.opt.steer !== 'mouse';
-  return I.helped && I.keys && !ctl.left && !ctl.right && P.sv > 1 ? followLine(I) : null;
+  return steersAlong(I) && !ctl.left && !ctl.right && P.sv > PACE.moving ? followLine(I) : null;
 }
 
 export function introPedals(ctl) {
   const I = INTRO.now;
   if (!I) return ctl;
+  const own = Math.max(ctl.pad?.brake || 0, ctl.brake ? PACE.hold : 0);
+  if (own > PEDAL && I.rolled) I.braked = true;
   const brake = brakeNow(I);
   if (!brake) return P.v < pace(I) ? ctl : { ...ctl, gas: false, pad: ctl.pad && { ...ctl.pad, gas: 0 } };
-  const own = Math.max(ctl.pad?.brake || 0, ctl.brake ? PACE.hold : 0);
   return { ...ctl, gas: false, pad: { ...ctl.pad, gas: 0, brake: Math.max(brake, own), clutch: 1 } };
 }
