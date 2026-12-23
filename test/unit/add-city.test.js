@@ -81,7 +81,10 @@ test('publishing never drops finished data: a build without the ground cover cha
 test('the kerb corners of a new city are fitted from the finished build, before it is published or registered', (t) => {
   const dir = folder(t);
   const published = packDir('frankfurt-rebstock');
-  for (const name of ['graph.json', 'facts.json']) fs.copyFileSync(path.join(published, name), path.join(dir, name));
+  for (const name of ['graph.json', 'facts.json']) {
+    const data = JSON.parse(fs.readFileSync(path.join(published, name), 'utf8'));
+    fs.writeFileSync(path.join(dir, name), JSON.stringify({ ...data, id: 'musterstadt' }));
+  }
   writeFits(dir, 'musterstadt');
   const read = (from) => JSON.parse(fs.readFileSync(path.join(from, 'fits.json'), 'utf8'));
   assert.deepEqual(read(dir), read(published));

@@ -303,7 +303,9 @@ export function checkExam(pack, out) {
     const closed = M.route.filter((step) => {
       const e = M.edges[step.out];
       const conns = Object.values(M.nodes[step.node]?.connMap || {}).flat();
-      return !e || e.dead || e.private || e.cut || (!step.back && !conns.some((c) => c.out === e && !c.closed));
+      return (
+        !e || e.dead || e.private || e.cut || (!step.back && !step.ab && !conns.some((c) => c.out === e && !c.closed))
+      );
     });
     if (closed.length)
       out.bad(
