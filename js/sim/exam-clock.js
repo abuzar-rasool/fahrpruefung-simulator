@@ -6,13 +6,12 @@ import {
   TASK_S,
   autobahnSeconds,
   isCountryRoad,
-  quietStraight,
   reach,
   roadSeconds,
   roadNet,
   stepsTo,
 } from '../core/exam-route.js';
-import { routeSeconds } from '../core/exam-tasks.js';
+import { brakingRoom, routeSeconds } from '../core/exam-tasks.js';
 import { EX, exFault, exFinish, exSay } from './examiner.js';
 
 const SPARE_S = 15;
@@ -161,7 +160,7 @@ function nearestQuietStreet(net, from, goal) {
   const back = reach(net, goal, { back: true });
   let best = null;
   net.edges.forEach((e, j) => {
-    if (e.closure || !quietStraight(e)) return;
+    if (e.closure || !brakingRoom(e)) return;
     for (const k of [j * 2, j * 2 + 1]) {
       const secs = there.secs[k] + back.secs[k];
       if (k !== from && k !== goal && (!best || secs < best.secs)) best = { k, secs };

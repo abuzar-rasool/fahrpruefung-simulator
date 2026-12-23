@@ -11,6 +11,7 @@ const TASK_RESULT = {
   gb: ['gbok', 'gb'],
   turn: ['umkehrok', 'turnHint', 'turnBad'],
   rev: ['revok', 'revMinor', 'revBad'],
+  box: ['boxok', 'boxMinor', 'boxBad'],
   park: ['parkok', 'parkMinor', 'parkBad'],
 };
 

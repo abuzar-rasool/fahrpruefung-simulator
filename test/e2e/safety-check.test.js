@@ -14,6 +14,7 @@ const state = (page) =>
 
 test('the mock test starts with two safety questions that never count, wrong answers included', ONE_TEST, async () => {
   const { page, errors } = await game(QUERY);
+  await page.locator('#consentNo').click();
   await page.evaluate(() => startDrive('exam'));
   assert.deepEqual(await state(page), { state: 'menu', open: true, faults: 0 });
   for (const question of [1, 2]) {
@@ -33,6 +34,7 @@ test('the mock test starts with two safety questions that never count, wrong ans
 
 test('the safety check can be skipped, and going back starts no drive', ONE_TEST, async () => {
   const { page, errors } = await game(QUERY);
+  await page.locator('#consentNo').click();
   await page.evaluate(() => startDrive('exam'));
   await page.keyboard.press('Escape');
   assert.deepEqual(await state(page), { state: 'menu', open: false, faults: 0 });

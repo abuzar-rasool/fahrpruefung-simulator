@@ -102,7 +102,7 @@ function parkedCarSignals(metresAhead, speed) {
   };
   playerReset(0, 0, 0, speed);
   drive(speed, 0);
-  const parked = lane.at(learner.s + 45);
+  const parked = lane.at(learner.s + 45.5);
   const at = { x: parked.x - parked.dz * 3.1, z: parked.z + parked.dx * 3.1, h: Math.atan2(parked.dz, parked.dx) };
   TR.parked.push({ type: 'car', parked: true, ...at, len: 4.3, wid: 1.8, color: 0xd9d9d9 });
   TR.peds.length = 0;

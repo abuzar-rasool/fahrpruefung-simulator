@@ -10,7 +10,7 @@ import { TR, mkPed, mkVeh, navInfo, placeOnLane, setPose, updatePlayerNav } from
 import { exam } from '../helpers/game.js';
 
 const DT = 1 / 60;
-const TOWN = { anlieger: 11, works: 32, turnban: 7, noentry: 34, oneway: 12 };
+const TOWN = { anlieger: 11, works: 30, turnban: 7, noentry: 34, oneway: 12 };
 const signs = [];
 busOn('signTrap', (d) => signs.push(d));
 

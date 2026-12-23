@@ -24,6 +24,7 @@
   "loading.test.js": 181,
   "menus.test.js": 375,
   "roam.test.js": 205,
+  "safety-check.test.js": 80,
   "sign-plates.test.js": 31,
   "touch-screens.test.js": 162,
   "touch.test.js": 155,

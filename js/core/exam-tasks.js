@@ -12,6 +12,7 @@ const CHOICE = 6;
 const TRIES = 30;
 const MANY_LEGS = 20;
 const FIRST_TASK_S = 100;
+const BRAKING_KMH = 30;
 const ON_THE_WAY = ['gb', 'turn', 'box'];
 
 export const routeSeconds = (M, e, metres, plan, abSecs) =>
@@ -72,7 +73,8 @@ const parkingStreet = (e) =>
   !e.bay &&
   e.core.len >= PARKING_ROOM &&
   Math.abs(e.poly.turn(e.len / 2 - 20, e.len / 2 + 20)) < 0.1;
-const brakingStreet = (e) => !e.median && quietStraight({ ...e, oneway: false });
+export const brakingRoom = (e) => !(e.limit < BRAKING_KMH) && quietStraight(e);
+const brakingStreet = (e) => !e.median && brakingRoom({ ...e, oneway: false });
 const bothWays = (edges) => edges.flatMap((e) => (e.oneway ? [1] : [1, -1]).map((side) => ({ e, side })));
 const directed = (net, list) =>
   list.map(({ e, side, ...rest }) => ({ ...rest, e, side, k: net.index.get(e) * 2 + (side > 0 ? 0 : 1) }));
@@ -162,11 +164,11 @@ function insertTask(plan, route, kind, list, spendable) {
 }
 
 function endingAfter(plan, before, places) {
-  const { net, R, latest } = plan;
+  const { ways, R, latest } = plan;
   const used = taskEdges(plan.M, before);
-  const tree = reach(net, plan.stateAfter(before));
+  const tree = reach(ways, plan.stateAfter(before));
   const near = places
-    .filter(({ k }) => !used.has(net.edges[k >> 1].id) && tree.secs[k] < Infinity)
+    .filter(({ e, k }) => plan.inside(k) && !used.has(e.id) && tree.secs[k] < Infinity)
     .sort((a, b) => tree.secs[a.k] - tree.secs[b.k]);
   const spare = (NEEDED - tasksOnTheWay(before)) * BOX_S;
   const least = EXAM.shortest - spare - plan.secondsOf(before);

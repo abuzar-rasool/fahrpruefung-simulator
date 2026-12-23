@@ -1,4 +1,5 @@
-import { autobahnSeconds, isCountryRoad, quietStraight } from '../core/exam-route.js';
+import { autobahnSeconds, isCountryRoad } from '../core/exam-route.js';
+import { brakingRoom } from '../core/exam-tasks.js';
 import { cornerSites } from '../core/map.js';
 import { openRoads } from '../core/open-roads.js';
 import { onRing, ringExit, ringPart } from '../core/roundabouts.js';
@@ -372,7 +373,7 @@ function boxPlace(e) {
 function basicTasks(roads) {
   const { net, loop } = roads;
   const M = net.M;
-  const quiet = onRoads(roads, ({ k, e }) => (quietStraight(e) ? taskPlace(roads, 'gb', k) : []));
+  const quiet = onRoads(roads, ({ k, e }) => (brakingRoom(e) ? taskPlace(roads, 'gb', k) : []));
   const corners = cornerSites(M).flatMap((site) => {
     const k = net.state(site.A, site.ai);
     if (!loop[k] || !loop[k ^ 1]) return [];
