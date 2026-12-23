@@ -20,7 +20,7 @@ contributors are in [CONTRIBUTING.md](../CONTRIBUTING.md) and [CONVENTIONS.md](C
 | Layer | Folder | Job | Must not touch |
 |---|---|---|---|
 | core | `js/core/` | Shared state (`SIM`, `DT`), math helpers, the event bus, the town generator and the traffic rules (right of way, signals), the learning progress and next-step recommendation (`learning.js`) | DOM, three.js |
-| sim | `js/sim/` | The simulation: the player's car (`P`), AI traffic (`TR`), the examiner (`EX`), the demonstration driver (`AP`), right-of-way situations (`situations.js`), the typical situation at a trained junction (`junction-scene.js`), the queue beyond a junction (`jam.js`), the delivery van in the second row and the person running to the bus (`street-events.js`), the basic tasks at a junction (`basictasks.js`), one drive step (`drive.js`), the practice spots of a town (`spots.js`), the free choice of a start (`roam.js`), the real places of a practice topic (`topic-places.js`), the judging of one place (`topic-run.js`) and the introduction (`intro-run.js`) | DOM, three.js, input devices |
+| sim | `js/sim/` | The simulation: the player's car (`P`), AI traffic (`TR`), the examiner (`EX`), the demonstration driver (`AP`), right-of-way situations (`situations.js`), the typical situation at a trained junction (`junction-scene.js`), the look into the side street at a junction (`junction-look.js`), the queue beyond a junction (`jam.js`), the delivery van in the second row and the person running to the bus (`street-events.js`), the basic tasks at a junction (`basictasks.js`), one drive step (`drive.js`), the practice spots of a town (`spots.js`), the free choice of a start (`roam.js`), the real places of a practice topic (`topic-places.js`), the judging of one place (`topic-run.js`) and the introduction (`intro-run.js`) | DOM, three.js, input devices |
 | input | `js/input/` | Keyboard and gamepad (`controls.js`), head tracking (`headtrack.js`), where the driver looks (`look.js`) | rendering, screens |
 | render | `js/render/` | three.js: the town (`world.js`), the scenery (`scenery.js`), the streamed city (`stream.js`), light and weather (`env.js`), the cockpit, the camera (`view.js`) and its glance into a turn (`turn-gaze.js`) | the app layer |
 | audio | `js/audio/` | Engine and effects, the examiner's voice | the app layer |
@@ -424,6 +424,42 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   `drivesAhead` lists the driveways ahead of a lane as right or left turns.
 - **A new setting:** add the default to `SIM.opt` in `js/core/state.js` and the control in `js/ui/settings.js`; a new
   `localStorage` key also goes into `privacy.html`.
+
+## Looks at junctions
+
+`js/sim/junction-look.js` knows where a driver must look left or right before driving on. `lookSides(conn)` returns the
+sides from which somebody comes who goes first and whose way crosses the driver's own. It uses the right-of-way rules
+the traffic uses (`yieldsTo`). `junctionLookStep` runs after each examiner step. When the front of the car reaches the
+way of the others, it asks if the driver looked to that side in the last 10 seconds and 35 metres.
+
+| Kind (`lookKind`) | Look to | Source |
+| --- | --- | --- |
+| `right`: no signs | right | § 8 (1) StVO |
+| `giveWay`, `stop`: signs 205 and 206 | every side somebody comes from | § 8 (2) StVO; task list 4.1.2.1: cross traffic from both directions |
+| `ring`: entering a roundabout | left | § 8 (1a) StVO; task list 5.1.2.1 |
+| `bend`: leaving a bending priority road | the side of the priority road | § 9 (3) StVO |
+| `leave`: out of a living street or a car park | every side somebody comes from | § 10 StVO; task list 4.4.2.1 |
+| green light, priority road, merging | nothing | they go first, or the mirror and shoulder checks apply |
+
+The task list is the official *Fahraufgabenkatalog* for class B. When turning, the look to the side of the turn for
+cyclists and pedestrians (§ 9 (3) StVO) is the shoulder check, which the examiner already judges (`sh`), so it is not
+asked for twice.
+
+What counts as a look comes from `lookStep` (`js/input/look.js`): `P.lookAt` or the turned view `P.lookYaw`.
+
+| Input | What it proves |
+| --- | --- |
+| Look keys, touch buttons, gamepad and wheel buttons | The player turned the view to that side. Mouse players use these keys, because the mouse only steers |
+| Gamepad stick | The view was turned to that side, as far as the outside mirror or further |
+| Camera | The head turned to that side, or the eyes went to the outside mirror |
+
+None of them proves that the player noticed anybody. A look into the street, into the outside mirror and over the
+shoulder of the same side cannot be told apart, so each of them counts. Without a camera the game cannot see a player
+who only moves the eyes on a wide screen. For these reasons a missing look is a hint in practice (`ruleHint`, at most
+one in 30 seconds) and a tip on the result page (`js/ui/look-tip.js`), and never a fault.
+
+`node tools/junction_looks.js [samples] [seeds] [mock tests]` measures how often careful model drivers get a wrong hint
+in all cities of the registry.
 
 ## Tests
 
