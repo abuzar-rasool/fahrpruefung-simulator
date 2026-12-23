@@ -304,8 +304,8 @@ for (const side of [1, -1]) {
   });
   const rLeft = run(0.4);
   check(
-    'forward head with sustained eyes left -> gentle helpful peek without false mirror or shoulder check',
-    absMax(rLeft) > 0.04 && absMax(rLeft) < 0.14 && mir().length === 0 && sh().length === 0,
+    'forward head with eyes left -> no camera movement and no false mirror or shoulder check',
+    absMax(rLeft) < 0.02 && mir().length === 0 && sh().length === 0,
     { max: +absMax(rLeft).toFixed(3), mir: mir().length },
   );
 }
@@ -317,9 +317,9 @@ for (const side of [1, -1]) {
   });
   const rInner = run(0.4);
   check(
-    'forward head with sustained eyes up-right -> gentle shift toward interior mirror without hijacking',
-    rInner.minY < -0.05 && rInner.minY > -0.18 && P.lookPitch > 0.04 && P.lookPitch < 0.14 && sh().length === 0,
-    { minY: +rInner.minY.toFixed(3), pitch: +P.lookPitch.toFixed(3) },
+    'forward head with eyes up-right -> no camera movement and no false mirror or shoulder check',
+    absMax(rInner) < 0.02 && Math.abs(P.lookPitch) < 0.02 && mir().length === 0 && sh().length === 0,
+    { max: +absMax(rInner).toFixed(3), pitch: +P.lookPitch.toFixed(3), mir: mir().length },
   );
 }
 {

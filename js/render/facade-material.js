@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { FACADE_ROWS } from './facades.js';
 import { FACADE_CODE, toGlsl } from './facade-shader.js';
 
-export const FACADE_TABLE = FACADE_ROWS.map((row) => new THREE.Vector4(...row));
+const FACADE_TABLE = FACADE_ROWS.map((row) => new THREE.Vector4(...row));
 
 const CONSTANT = {
   day: { value: 0 },

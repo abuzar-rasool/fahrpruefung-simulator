@@ -80,6 +80,11 @@ test('one atlas bake generates mipmaps after the last species and survives tree 
     TREE_VARS.map((_, i) => i === TREE_VARS.length - 1),
   );
   assert.equal(target, null);
+  updates.length = 0;
+  T.rebake();
+  assert.equal(updates.length, TREE_VARS.length, 'the leaf photo arrived late: every species is drawn again');
+  assert.equal(T.rt, atlas);
+  assert.equal(T.imp.material.map, atlas.texture);
 });
 
 test('distant trees follow the light of the hour, so they do not shine at night', () => {

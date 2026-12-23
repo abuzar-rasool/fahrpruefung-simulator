@@ -3,6 +3,10 @@ export const JUNCTIONS = {
     {
       id: 'bleichstrasse',
       hint: 'crossingBike',
+      ways: [
+        { go: 'straight', other: 'right' },
+        { go: 'straight', other: 'right', more: 1 },
+      ],
       at: [790, -920],
       from: 'Friedrichstraße',
       name: 'Bleichstraße / Friedrichstraße',
@@ -12,6 +16,10 @@ export const JUNCTIONS = {
     {
       id: 'spessartring',
       hint: 'turningFoot',
+      ways: [
+        { go: 'right', other: 'crossing' },
+        { go: 'right', other: 'crossing', more: 1 },
+      ],
       at: [1566, 315],
       from: 'Spessartring',
       name: 'Spessartring / Buchhügelallee',
@@ -21,6 +29,10 @@ export const JUNCTIONS = {
     {
       id: 'taunusring',
       hint: 'following',
+      ways: [
+        { go: 'straight', other: 'ahead' },
+        { go: 'right', other: 'ahead' },
+      ],
       at: [-488, 397],
       from: 'Sprendlinger Landstraße',
       name: 'Sprendlinger Landstraße / Taunusring',
@@ -30,6 +42,10 @@ export const JUNCTIONS = {
     {
       id: 'ollenhauer',
       hint: 'pedestrian',
+      ways: [
+        { go: 'straight', other: 'right' },
+        { go: 'straight', other: 'left' },
+      ],
       at: [2743, 1027],
       from: 'Erich-Ollenhauer-Straße',
       name: 'Erich-Ollenhauer-Straße / Von-Brentano-Straße',
@@ -41,6 +57,9 @@ export const JUNCTIONS = {
     {
       id: 'mainkai',
       hint: 'turningBike',
+      ways: [
+        { go: 'right', other: 'beside' },
+      ],
       at: [127, 201],
       from: 'Mainkai',
       name: 'Mainkai / Neue Mainzer Straße',
@@ -50,6 +69,10 @@ export const JUNCTIONS = {
     {
       id: 'hauptbahnhof',
       hint: 'crossingLight',
+      ways: [
+        { go: 'left', other: 'left' },
+        { go: 'right', other: 'left' },
+      ],
       at: [-711, 136],
       from: 'Taunusstraße',
       name: 'Taunusstraße / Am Hauptbahnhof',
@@ -59,6 +82,9 @@ export const JUNCTIONS = {
     {
       id: 'reuterweg',
       hint: 'following',
+      ways: [
+        { go: 'right', other: 'ahead' },
+      ],
       at: [-215, -816],
       from: 'Bockenheimer Anlage',
       name: 'Bockenheimer Anlage / Reuterweg',
@@ -68,6 +94,10 @@ export const JUNCTIONS = {
     {
       id: 'schweizer',
       hint: 'pedestrian',
+      ways: [
+        { go: 'straight', other: 'left' },
+        { go: 'right', other: 'crossing' },
+      ],
       at: [397, 658],
       from: 'Gartenstraße',
       name: 'Gartenstraße / Schweizer Straße',
@@ -79,6 +109,10 @@ export const JUNCTIONS = {
     {
       id: 'berner',
       hint: 'crossingBike',
+      ways: [
+        { go: 'straight', other: 'left' },
+        { go: 'straight', other: 'right' },
+      ],
       at: [755, -463],
       from: 'Berner Straße',
       name: 'Berner Straße / Ben-Gurion-Ring',
@@ -88,6 +122,10 @@ export const JUNCTIONS = {
     {
       id: 'fleckenbuehl',
       hint: 'turning',
+      ways: [
+        { go: 'left', other: 'oncoming' },
+        { go: 'left', other: 'crossing' },
+      ],
       at: [731, 627],
       from: 'Oberer Kalbacher Weg',
       name: 'Oberer Kalbacher Weg / Fleckenbühlstraße',
@@ -97,6 +135,10 @@ export const JUNCTIONS = {
     {
       id: 'unterer-weg',
       hint: 'following',
+      ways: [
+        { go: 'left', other: 'ahead' },
+        { go: 'right', other: 'ahead' },
+      ],
       at: [611, 797],
       from: 'Fleckenbühlstraße',
       name: 'Fleckenbühlstraße / Unterer Kalbacher Weg',
@@ -108,6 +150,10 @@ export const JUNCTIONS = {
     {
       id: 'waldschul',
       hint: 'following',
+      ways: [
+        { go: 'right', to: 'Mainzer Landstraße', other: 'ahead' },
+        { go: 'left', other: 'ahead' },
+      ],
       at: [-558, 748],
       from: 'Mainzer Landstraße',
       name: 'Mainzer Landstraße / Waldschulstraße',
@@ -117,6 +163,10 @@ export const JUNCTIONS = {
     {
       id: 'oeser',
       hint: 'turning',
+      ways: [
+        { go: 'left', other: 'oncoming' },
+        { go: 'left', other: 'oncoming', more: 1 },
+      ],
       at: [-923, -442],
       from: 'Oeserstraße',
       name: 'Oeserstraße / Am Neufeld',
@@ -126,8 +176,12 @@ export const JUNCTIONS = {
     {
       id: 'max-pruss',
       hint: 'crossingBike',
+      ways: [
+        { go: 'left', other: 'left' },
+        { go: 'left', other: 'right' },
+      ],
       at: [219, -701],
-      from: 'Max-Pruss-Straße',
+      from: 'Bruno-Poelke-Straße',
       name: 'Max-Pruss-Straße / Bruno-Poelke-Straße',
       watchDe: 'Schau links und rechts nach Rädern.',
       watchEn: 'Look left and right for bikes.',

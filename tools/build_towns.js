@@ -590,6 +590,8 @@ export function splitDualJunctions(g) {
   return links;
 }
 
+const allOf = (a = [], b = []) => [...new Set([...a, ...b])];
+
 export function chains(g) {
   const same = (s, t) =>
     s.attr.kind === t.attr.kind &&
@@ -597,6 +599,7 @@ export function chains(g) {
     s.attr.vb === t.attr.vb &&
     s.attr.acc === t.attr.acc &&
     s.attr.link === t.attr.link &&
+    s.attr.ring === t.attr.ring &&
     condKey(s.attr.cond) === condKey(t.attr.cond);
   const ori = (seg, from) => (seg.a === from ? seg.attr.nl : [seg.attr.nl[1], seg.attr.nl[0]]);
   const oriT = (seg, from) =>
@@ -623,9 +626,13 @@ export function chains(g) {
       const spans = new Map();
       let cur = n;
       let s = s0;
+      const ids = new Set();
+      let last;
       let fwd = 0;
       for (;;) {
         done.add(s);
+        last = s;
+        if (s.way != null) ids.add(s.way);
         if (s.attr.z30) spans.set(s.attr.z30, (spans.get(s.attr.z30) || 0) + Math.hypot(s.a.x - s.b.x, s.a.z - s.b.z));
         const nx = s.a === cur ? s.b : s.a;
         if (s.attr.ow) fwd = (s.a === cur) === s.attr.ow > 0 ? 1 : -1;
@@ -641,6 +648,10 @@ export function chains(g) {
         b: cur.id,
         pts: pts.map((p) => ({ x: p.x, z: p.z })),
         ...s0.attr,
+        endsA: [{ at: n.id, way: s0.way, next: pts[1].id }],
+        endsB: [{ at: cur.id, way: last.way, next: pts.at(-2).id }],
+        ways: [...ids],
+        through: pts.slice(1, -1).map((p) => p.id),
         ...(spans.size ? { z30: [...spans].sort((p, q) => q[1] - p[1])[0][0] } : {}),
         ow: fwd,
         nl: ori(s0, n),
@@ -712,6 +723,7 @@ export class Net {
         z: at.reduce((s, p) => s + p.z, 0) / at.length,
         sig: list.some((p) => p.sig),
         edge: list.some((p) => p.edge),
+        was: list.flatMap((p) => p.was || [p.id]),
       };
       nodes.set(r, n);
     }
@@ -719,7 +731,10 @@ export class Net {
     for (const e of this.edges) {
       const a = uf.find(e.a);
       const b = uf.find(e.b);
-      if (a === b && !(this.loops && polyLen(e.pts) > this.loops)) continue;
+      if (a === b && !(this.loops && polyLen(e.pts) > this.loops)) {
+        nodes.get(a).was.push(...(e.through || []));
+        continue;
+      }
       const A = nodes.get(a);
       const B = nodes.get(b);
       const mid = e.pts.slice(1, -1).filter((p) => dist(p, A) > 5 && dist(p, B) > 5);
@@ -761,6 +776,10 @@ export class Net {
         base.dual = base.dual || (!!e.ow && !!base.ow) || e.ow === -base.ow;
         base.nl = [0, 1].map((k) => Math.max(base.nl ? base.nl[k] : 1, e.nl ? e.nl[k] : 1));
         base.tu = undefined;
+        base.endsA = allOf(base.endsA, e.endsA);
+        base.endsB = allOf(base.endsB, e.endsB);
+        base.through = allOf(base.through, e.through);
+        base.ways = allOf(base.ways, e.ways);
       }
       out.push(...kept);
     }
@@ -802,14 +821,23 @@ export class Net {
         if (!!p.ow !== !!q.ow || (p.ow && p.ow !== q.ow) || !!p.dead !== !!q.dead) continue;
         const sameRule = p.kind === q.kind || this.strictLimits;
         if (sameRule && (p.limit !== q.limit || condKey(p.cond) !== condKey(q.cond))) continue;
-        if (p.acc !== q.acc || p.link !== q.link) continue;
+        if (p.acc !== q.acc || p.link !== q.link || p.ring !== q.ring) continue;
         const lp = polyLen(p.pts);
         const lq = polyLen(q.pts);
         const sameLanes = laneKey(p.nl, p.tu) === laneKey(q.nl, q.tu);
         const joinable = this.laneJoin && Math.min(lp, lq) < this.laneJoin && !this.fixed(p) && !this.fixed(q);
         if (!sameLanes && !joinable) continue;
         const main = lp >= lq ? p : q;
-        const joined = { ...main, a: p.a, b: q.b, pts: simplify([...p.pts, ...q.pts.slice(1)], 0.6) };
+        const joined = {
+          ...main,
+          a: p.a,
+          b: q.b,
+          pts: simplify([...p.pts, ...q.pts.slice(1)], 0.6),
+          endsA: p.endsA,
+          endsB: q.endsB,
+          through: [...(p.through || []), ...(this.nodes.get(id).was || [id]), ...(q.through || [])],
+          ways: allOf(p.ways, q.ways),
+        };
         if (!sameLanes) Object.assign(joined, joinLanes(p, q));
         joined.limit = Math.min(p.limit, q.limit);
         if (p.vb !== q.vb) joined.vb = false;
@@ -880,7 +908,7 @@ export class Net {
     if (pairs.length) this.merge(pairs.slice(0, 1));
     return true;
   }
-  strongest() {
+  core(banned = () => false) {
     const inc = this.incidence();
     const states = [];
     for (const e of this.edges) {
@@ -909,7 +937,7 @@ export class Net {
         return out;
       }
       for (const o of list) {
-        if (o === st.e) continue;
+        if (o === st.e || banned(at, st.e, o)) continue;
         const fwd = o.a === at;
         const t = byKey.get(key(o, fwd));
         if (t) out.push(t);
@@ -966,14 +994,18 @@ export class Net {
       }
     }
     const keep = new Set(best);
-    const edges = [];
-    for (const e of this.edges) {
-      const f = keep.has(byKey.get(key(e, true)));
-      const r = keep.has(byKey.get(key(e, false)));
-      if (!f && !r) continue;
-      e.ow = f && r ? 0 : f ? 1 : -1;
-      edges.push(e);
-    }
+    return (e, fwd) => keep.has(byKey.get(key(e, fwd)));
+  }
+  markThrough(banned) {
+    const inCore = this.core(banned);
+    return this.edges.filter((e) => {
+      const [f, r] = [inCore(e, true), inCore(e, false)];
+      if (!e.ow) e.noThrough = f === r ? 0 : f ? -1 : 1;
+      return f || r;
+    });
+  }
+  strongest() {
+    const edges = this.markThrough();
     this.edges = edges;
     const used = new Set(edges.flatMap((e) => [e.a, e.b]));
     for (const id of [...this.nodes.keys()]) if (!used.has(id)) this.nodes.delete(id);
@@ -987,6 +1019,9 @@ export function flip(e) {
     b: e.a,
     pts: e.pts.slice().reverse(),
     ow: -e.ow,
+    noThrough: -e.noThrough || 0,
+    endsA: e.endsB,
+    endsB: e.endsA,
     tA: e.tB,
     tB: e.tA,
     leftA: e.leftB,
@@ -995,6 +1030,9 @@ export function flip(e) {
     tu: e.tu && [e.tu[1], e.tu[0]],
   };
 }
+
+export const noThroughList = (oriented) =>
+  oriented.flatMap((f, i) => (f.noThrough && !f.ow ? [[i, f.noThrough > 0 ? 0 : 1]] : []));
 
 export function clusterClose(net, r, canJoin = () => true) {
   const list = [...net.nodes.values()];
@@ -1251,6 +1289,7 @@ export function build(town, data) {
     names,
     nodes,
     edges,
+    noThrough: noThroughList(net.edges.map((e) => (e.ow < 0 ? flip(e) : e))),
     conds: net.edges.flatMap((e, i) => (e.cond ? [[i, e.cond.v, e.cond.plate, e.cond.late ? 1 : 0]] : [])),
     duals: net.edges.flatMap((e, i) => (!e.ow && e.gap ? [[i, r1(e.gap)]] : [])),
     lanes: net.edges.flatMap((e, i) => {

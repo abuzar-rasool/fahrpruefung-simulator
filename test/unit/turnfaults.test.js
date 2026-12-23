@@ -123,6 +123,30 @@ test('between two junctions a second apart nobody can signal longer than the str
   assert.equal(signalled(1.1, 10), true, 'a long street leaves time enough');
 });
 
+test('a late signal is called late and says when to indicate', () => {
+  const late = drive('right', { indAt: 12 }).find((q) => q.code === 'ind');
+  assert.match(late.de, /3 Sekunden vor dem Abbiegen/);
+  assert.match(late.en, /too late: .*3 seconds before/);
+});
+
+test('with only four and a half seconds between two turns, signalling for half of them is enough', () => {
+  const after = (indDur) => indLate({ indDur, indRun: indDur * 7, fair: { t: 4.5, run: 31 } });
+  assert.equal(after(2.3), false);
+  assert.equal(after(1), true);
+});
+
+test('an indicator that is off again before the turn is not called missing', () => {
+  const off = (from) => (toMouth) => {
+    if (toMouth < from) P.ind = 0;
+  };
+  const early = drive('right', { onStep: off(8) }).filter((q) => q.code === 'ind');
+  assert.deepEqual([early.length, early[0].sev], [1, 2]);
+  assert.match(early[0].de, /wieder aus$/);
+  assert.match(early[0].en, /off again before the turn/);
+  assert.equal(drive('right', { onStep: off(2) }).find((q) => q.code === 'ind').sev, 1);
+  assert.match(drive('right', { ind: 0 }).find((q) => q.code === 'ind').de, /^Unterlassene/);
+});
+
 test('right after another junction, a short signal before the next turn is not called late', () => {
   const f = drive('right', {
     indAt: 12,

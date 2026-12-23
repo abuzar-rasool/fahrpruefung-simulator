@@ -58,8 +58,92 @@ test('the clearance needed depends on where the cyclist rides and on the road', 
   assert.equal(bikeGapNeed({ kind: 'town' }, { carLane: true }), BIKE_GAP.town);
   assert.equal(bikeGapNeed({ kind: 'land' }, { carLane: true }), BIKE_GAP.rural);
   assert.equal(bikeGapNeed({ kind: 'land' }, { carLane: false }), BIKE_GAP.lane);
+  assert.equal(bikeGapNeed({ kind: 'town' }, { carLane: true, cycleLo: -2.5, lo: -2.5 }), BIKE_GAP.lane);
+  assert.equal(bikeGapNeed({ kind: 'town' }, { carLane: true, cycleLo: -2.5, lo: -1.2 }), BIKE_GAP.town);
   assert.equal(BIKE_GAP.town, 1.5);
   assert.equal(BIKE_GAP.rural, 2);
+});
+
+function besideCyclist({ gap, apDist = 0.4, lo = -2.1, v = 0, speed = 0 }) {
+  exam();
+  TR.veh.length = 0;
+  TR.peds.length = 0;
+  const P = EX.P;
+  const node = { id: 'light', type: 'light' };
+  Object.assign(P, {
+    x: 0,
+    z: 0,
+    h: 0,
+    v: speed,
+    sv: speed,
+    e: { kind: 'main', hw: 6 },
+    jx: null,
+    apNode: node,
+    apDist,
+  });
+  const w = mkVeh('bike');
+  Object.assign(w, { x: -0.17, h: 0, v, carLane: true, cycleLo: -2.43, lo });
+  w.z = halfWidths(P, w) + gap;
+  TR.veh.push(w);
+  EX.t = 30;
+  return { P, w };
+}
+
+function drive({ P, w }, seconds, { v = P.v, bikeV = w.v, z = 0 } = {}) {
+  for (let i = 0; i < seconds * 60; i++) {
+    Object.assign(P, { v, sv: v, x: P.x + v * DT, z: P.z + z * DT });
+    Object.assign(w, { v: bikeV, x: w.x + bikeV * DT });
+    EX.t += DT;
+    followCheck(DT);
+  }
+  return codes().filter((c) => c === 'bikegap');
+}
+
+test('moving off from beside a cyclist who waited there at the light is not passing too closely', () => {
+  const side = besideCyclist({ gap: 0.9 });
+  assert.deepEqual(drive(side, 7), []);
+  assert.deepEqual(drive(side, 4, { v: 1.6, bikeV: 0.5 }), []);
+  assert.ok(side.P.x - side.w.x > 3.05, 'the car is past the cyclist');
+});
+
+test('after waiting beside a cyclist, steering towards them or staying close still counts', () => {
+  const towards = besideCyclist({ gap: 0.9 });
+  drive(towards, 2);
+  assert.deepEqual(drive(towards, 1.5, { v: 1.6, bikeV: 0.5, z: 0.4 }), ['bikegap']);
+  const staying = besideCyclist({ gap: 0.9 });
+  drive(staying, 2);
+  assert.deepEqual(drive(staying, 4.5, { v: 3, bikeV: 2.7 }), []);
+  assert.deepEqual(drive(staying, 1, { v: 3, bikeV: 2.7 }), ['bikegap']);
+});
+
+test('pulling up close beside a waiting cyclist counts, and so does passing one who stood away from a junction', () => {
+  const pullUp = besideCyclist({ gap: 0.9 });
+  pullUp.P.x = -8;
+  assert.deepEqual(drive(pullUp, 3, { v: 2 }), ['bikegap']);
+  const midBlock = besideCyclist({ gap: 0.9, apDist: 120 });
+  drive(midBlock, 2);
+  assert.deepEqual(drive(midBlock, 1, { v: 1.6 }), ['bikegap']);
+});
+
+test('a cyclist who leaves the cycle lane beside the car gives the driver a moment to react', () => {
+  const start = () => {
+    const side = besideCyclist({ gap: 0.9, apDist: 120, lo: -2.43, v: 4, speed: 4.3 });
+    assert.deepEqual(drive(side, 1), []);
+    side.w.lo = -2.1;
+    return side;
+  };
+  const back = start();
+  assert.deepEqual(drive(back, 2.8), []);
+  assert.deepEqual(drive(back, 3, { v: 3.5 }), [], 'falling back in time is fine');
+  const staying = start();
+  drive(staying, 2.8);
+  assert.deepEqual(drive(staying, 0.5), ['bikegap'], 'staying close is not');
+  const again = start();
+  drive(again, 6, { v: 2 });
+  assert.deepEqual(drive(again, 5, { v: 7 }), ['bikegap'], 'nor is pulling alongside later');
+  const squeezed = start();
+  squeezed.w.z -= 0.4;
+  assert.deepEqual(drive(squeezed, 0.1), ['bikegap'], 'the distance to a cycle lane is needed all the time');
 });
 
 function straightRoad(extra = {}) {

@@ -39,14 +39,14 @@ test('the A 3 entry ramp is a merge: no fault for coming onto the motorway fast'
 
 test('an exit ramp that ends at a give-way sign on a 70 road is no merge', () => {
   city();
-  assert.equal(fastMerge(MAP.nodes.Q2107, MAP.edges.q2773), false);
-  assert.ok(!MAP.nodes.Q2107.prio.includes('q2773'));
+  assert.equal(fastMerge(MAP.nodes.Q2112, MAP.edges.q2786), false);
+  assert.ok(!MAP.nodes.Q2112.prio.includes('q2786'));
 });
 
 test('a car slows down in time for a give-way at the end of a short ramp piece', () => {
   city();
-  const c1 = connOf('Q2108', 'q2774', 'q2773');
-  const c2 = connOf('Q2107', 'q2773', 'q245');
+  const c1 = connOf('Q2113', 'q2787', 'q2786');
+  const c2 = connOf('Q2112', 'q2786', 'q246');
   assert.ok(c1 && c2, 'ramp conns found');
   const w = mkVeh('car');
   Object.assign(w, { aggr: false, len: 4.5, wid: 1.8, v0f: 1, T: 1.3 });
@@ -75,13 +75,13 @@ test('a car slows down in time for a give-way at the end of a short ramp piece',
 
 test('a car does not drive into a junction when the short piece beyond it ends at a red light and a car is still rolling there', () => {
   city();
-  const c = connOf('Q1441', 'q3304', 'q2165');
+  const c = connOf('Q1442', 'q3321', 'q2171');
   assert.ok(c, 'conn found');
-  const light = MAP.nodes.Q1440;
+  const light = MAP.nodes.Q1441;
   assert.equal(light.type, 'light');
   const phase = (want) => {
     for (let t = 0; t < 200; t += 0.5) {
-      const ok = [0, 1, 2, 3, 4].every((k) => (sigState(light, 'q2165', t + k, 'straight') === 'g') === want);
+      const ok = [0, 1, 2, 3, 4].every((k) => (sigState(light, 'q2171', t + k, 'straight') === 'g') === want);
       if (ok) return t;
     }
     throw new Error('no phase found');
@@ -112,17 +112,24 @@ test('a car does not drive into a junction when the short piece beyond it ends a
 test('the demo car indicates, checks the mirror and looks over the shoulder where its lane runs into the next one', () => {
   SIM.opt.townStyle = 'auto';
   JAM.drives = 0;
-  useCity(2, 'exam');
+  const soonThere = (seed) => {
+    useCity(seed, 'exam');
+    return MAP.route.slice(0, 40).some((st) => st.out === 'q3124');
+  };
+  assert.ok([1, 2, 3, 4, 5, 6, 7, 8].some(soonThere), 'a route that soon takes Waldstraße');
   ready = false;
   startSimDrive('demo');
   let signalled = false;
-  for (let i = 0; i < 60 * 135 && EX.phase === 'drive' && AP.on; i++) {
+  let there = false;
+  const onIt = () => TR.player.e?.id === 'q3124';
+  for (let i = 0; i < 60 * 600 && EX.phase === 'drive' && AP.on && (onIt() || !there); i++) {
     driveStep(DT, {}, null);
-    if (TR.player.e && TR.player.e.id === 'q3108' && TR.player.ind === -1 && TR.player.ln === 0) signalled = true;
+    if (onIt()) there = true;
+    if (onIt() && TR.player.ind === -1 && TR.player.ln === 0) signalled = true;
   }
-  assert.ok(EX.t > 130, 'the demo got to Waldstraße');
+  assert.ok(there, 'the demo got to Waldstraße');
   assert.ok(signalled, 'indicated left before leaving the ending lane');
-  const lane = EX.faults.filter((f) => /^lc/.test(f.code) && f.road === 'q3108');
+  const lane = EX.faults.filter((f) => /^lc/.test(f.code) && f.road === 'q3124');
   assert.deepEqual(
     lane.map((f) => f.code),
     [],
@@ -132,17 +139,17 @@ test('the demo car indicates, checks the mirror and looks over the shoulder wher
 test('a car from the right is seen all the way, also in the moment it leaves the junction before', () => {
   city();
   const n = MAP.nodes.Q838;
-  const before = Object.values(MAP.nodes).find((o) => o.connMap?.q1344?.some((c) => c.out.id === 'q1335'));
-  const from = connOf(before.id, 'q1344', 'q1335');
+  const before = Object.values(MAP.nodes).find((o) => o.connMap?.q1347?.some((c) => c.out.id === 'q1338'));
+  const from = connOf(before.id, 'q1347', 'q1338');
   const fromRight = mkVeh('car');
   Object.assign(fromRight, { aggr: false, v0f: 1, v: 6 });
   const lane = from.in.lane[from.inIdx];
   placeOnLane(fromRight, from.in, from.inIdx, lane.len - 15);
   fromRight.next = from;
-  fromRight.after = { c: connOf('Q838', 'q1335', 'q1336') };
+  fromRight.after = { c: connOf('Q838', 'q1338', 'q1339') };
   const kept = { veh: TR.veh, player: TR.player, spawnT: TR.spawnT, bus: TR.bus };
   Object.assign(TR, { veh: [fromRight], player: null, spawnT: 1e9, bus: null });
-  const across = connOf('Q838', 'q1334', 'q1332');
+  const across = connOf('Q838', 'q1337', 'q1335');
   const waiting = { id: 3, type: 'car', v: 0, len: 4.3, waitT: 0, stopped: true, stopT: 1 };
   try {
     let watched = 0;
@@ -160,18 +167,18 @@ test('a car from the right is seen all the way, also in the moment it leaves the
 
 test('a fast car on the main road is seen early enough, also across two short street sections', () => {
   city();
-  const n = MAP.nodes.Q1846;
+  const n = MAP.nodes.Q1851;
   const fast = mkVeh('car');
   Object.assign(fast, { aggr: false, v0f: 1, v: 14 });
-  const first = connOf('Q1488', 'q3161', 'q2226');
+  const first = connOf('Q1489', 'q3177', 'q2232');
   const lane = first.in.lane[first.inIdx];
   placeOnLane(fast, first.in, first.inIdx, lane.len - 45);
   fast.next = first;
-  fast.after = { e: first.out, idx: first.outIdx, c: connOf('Q1489', 'q2226', 'q2229') };
+  fast.after = { e: first.out, idx: first.outIdx, c: connOf('Q1490', 'q2232', 'q2235') };
   const kept = { veh: TR.veh, player: TR.player, spawnT: TR.spawnT, bus: TR.bus };
   Object.assign(TR, { veh: [fast], player: null, spawnT: 1e9, bus: null });
   const waiting = { id: 3, type: 'car', isGhost: true, v: 0, len: 4.3, waitT: 0, stopped: true, stopT: 1 };
-  const out = connOf('Q1846', 'q2548', 'q2547');
+  const out = connOf('Q1851', 'q2559', 'q2558');
   try {
     const seen = [];
     for (let i = 0; i < 60 * 20 && fast.jn !== n; i++) {
@@ -191,19 +198,19 @@ test('a fast car on the main road is seen early enough, also across two short st
 
 test('where the way straight on swings to the side, everybody slows down for the bend', () => {
   city();
-  const swing = connOf('Q94', 'q158', 'q3108');
+  const swing = connOf('Q94', 'q158', 'q3124');
   assert.equal(swing.turn, 'straight');
   assert.ok(swing.vmax > 4 && swing.vmax < 7, 'speed: ' + swing.vmax);
-  assert.equal(connOf('Q1520', 'q3424', 'q2728').vmax < 14, true);
-  assert.equal(connOf('Q2555', 'q2728', 'q3121').vmax, Infinity, 'a gentle one needs no limit');
+  assert.equal(connOf('Q1521', 'q3441', 'q2741').vmax < 14, true);
+  assert.equal(connOf('Q2563', 'q2741', 'q3137').vmax, Infinity, 'a gentle one needs no limit');
 });
 
 test('a car in a junction on a bridge does not touch the car on the ramp below, but the one behind it sees it', () => {
   SIM.opt.townStyle = 'auto';
-  useCity(1, 'full');
+  useCity(1, 'exam');
   ready = false;
-  const over = connOf('Q891', 'q255', 'q1416');
-  const ramp = MAP.edges.q1414.lane[0];
+  const over = connOf('Q891', 'q256', 'q1419');
+  const ramp = MAP.edges.q1417.lane[0];
   let nearest = null;
   for (let s = 0; s <= over.poly.len; s += 0.5) {
     const at = over.poly.at(s);
@@ -232,7 +239,7 @@ test('a car in a junction on a bridge does not touch the car on the ramp below, 
 
 test('a car that brakes for its own give-way line is not forced to brake by the learner far ahead of it', () => {
   city();
-  const c = connOf('Q1859', 'q2572', 'q2570');
+  const c = connOf('Q1865', 'q2585', 'q2583');
   const lane = c.in.lane[c.inIdx];
   const learnerAt = (metres) => {
     const own = mkVeh('car');
@@ -251,7 +258,7 @@ test('a car that brakes for its own give-way line is not forced to brake by the 
       wid: 1.8,
     };
     const other = mkVeh('car');
-    const main = MAP.nodes.Q1859.conns.find((o) => o.in.id === 'q3165' && MAP.nodes.Q1859.cr[c.id + '|' + o.id]);
+    const main = MAP.nodes.Q1865.conns.find((o) => o.in.id === 'q3181' && MAP.nodes.Q1865.cr[c.id + '|' + o.id]);
     placeOnLane(other, main.in, main.inIdx, main.in.lane[main.inIdx].len - 12);
     Object.assign(other, { v: 8, next: main });
     const kept = { veh: TR.veh, player: TR.player, events: TR.events };
@@ -271,9 +278,9 @@ test('a car that brakes for its own give-way line is not forced to brake by the 
 
 test('a car in a narrow street brakes as soon as the learner is turning into its way', () => {
   city();
-  const turn = MAP.edges.q1345.na.conns
-    .concat(MAP.edges.q1345.nb.conns)
-    .find((c) => c.in.id === 'q1345' && c.out.id === 'q1344');
+  const turn = MAP.edges.q1348.na.conns
+    .concat(MAP.edges.q1348.nb.conns)
+    .find((c) => c.in.id === 'q1348' && c.out.id === 'q1347');
   const learner = { isPlayer: true, type: 'car', x: 807.6, z: 1348.2, h: -0.76, len: 4.3, wid: 1.8 };
   Object.assign(learner, { jx: { node: turn.node }, conn: turn, s: turn.poly.project(807.6, 1348.2).s });
   const leadOf = (speed) => {
@@ -299,12 +306,12 @@ test('a car in a narrow street brakes as soon as the learner is turning into its
 test('at a light the demo car gives way to an oncoming left turner whose path crosses its own left turn', () => {
   city();
   const n = MAP.nodes.Q93;
-  const mine = connOf('Q93', 'q3233', 'q3103');
-  const theirs = connOf('Q93', 'q3312', 'q156');
+  const mine = connOf('Q93', 'q3249', 'q3119');
+  const theirs = connOf('Q93', 'q3329', 'q156');
   assert.ok(n.cr[mine.id + '|' + theirs.id], 'the two left turns cross');
   let green = null;
   for (let t = 0; t < 200 && green == null; t += 0.5)
-    if (sigState(n, 'q3233', t, 'left') === 'g' && sigState(n, 'q3312', t, 'left') === 'g') green = t;
+    if (sigState(n, 'q3249', t, 'left') === 'g' && sigState(n, 'q3329', t, 'left') === 'g') green = t;
   assert.ok(green != null, 'both arms get green together');
   TR.time = green;
   TR.player = null;
@@ -386,8 +393,8 @@ test('a car turning from another arm waits while the learner stands at a stop li
   const pairs = stopLineConflicts();
   assert.ok(pairs.length > 40, 'only ' + pairs.length + ' paths sweep over a stop position');
   assert.ok(
-    pairs.some((p) => p.n.id === 'Q1527' && p.c.in.id === 'q2665'),
-    'the Rembrücker Straße arm at Q1527 is in the list',
+    pairs.some((p) => p.n.id === 'Q1528' && p.c.in.id === 'q2678'),
+    'the Rembrücker Straße arm at Q1528 is in the list',
   );
   const ai = () => ({ id: 2, type: 'car', v: 3, len: 4.5, wid: 1.8, waitT: 0, stopped: true, stopT: 1 });
   const drove = [];
@@ -415,10 +422,10 @@ test('a car turning from another arm waits while the learner stands at a stop li
   assert.deepEqual(drove, []);
 });
 
-test('at Q93 a car turning left into q156 waits before its line while a learner stands at the q3302 stop line', () => {
+test('at Q93 a car turning left into q156 waits before its line while a learner stands at the q3319 stop line', () => {
   city();
   const n = MAP.nodes.Q93;
-  const pair = stopLineConflicts().find((p) => p.n === n && p.c.id === 'q3302>q3312' && p.o.id === 'q3233>q156');
+  const pair = stopLineConflicts().find((p) => p.n === n && p.c.id === 'q3319>q3329' && p.o.id === 'q3249>q156');
   assert.ok(pair, 'a path sweeps over the stop position');
   const { o, W } = pair;
   const ai = mkVeh('car');
@@ -462,9 +469,9 @@ test('at Q93 a car turning left into q156 waits before its line while a learner 
 test('straight traffic yields when the adjacent Waldstraße turn pinches into its path on green', () => {
   city();
   const n = MAP.nodes.Q94;
-  const through = connOf(n.id, 'q3348', 'q157');
-  const left = connOf(n.id, 'q3348', 'q158');
-  const right = connOf(n.id, 'q3348', 'q3108');
+  const through = connOf(n.id, 'q3365', 'q157');
+  const left = connOf(n.id, 'q3365', 'q158');
+  const right = connOf(n.id, 'q3365', 'q3124');
   const at = left.poly.at(14);
   assert.ok(through.poly.project(at.x, at.z).dist < 1.8);
   const car = Object.assign(mkVeh('car'), { aggr: false, v: 4.5 });
@@ -488,17 +495,55 @@ test('straight traffic yields when the adjacent Waldstraße turn pinches into it
 test('AI cars keep off a piece that runs through the middle of another junction, and off the piece that only leads there', () => {
   city();
   const inside = MAP.edgeList.filter((e) => e.inJx).map((e) => e.id);
-  assert.deepEqual(inside.sort(), ['q3066', 'q3067'], 'the loop of Aschaffenburger Straße across Q119');
-  assert.ok(MAP.edges.q3067.noAI && MAP.edges.q3066.noAI);
-  assert.ok(!MAP.edges.q3068.noAI && !MAP.edges.q1513.noAI, 'the arms that end at Q119 stay open');
-  assert.ok(connOf('Q119', 'q1513', 'q3066'), 'the turn into the loop exists');
+  assert.deepEqual(inside.sort(), ['q3082', 'q3083'], 'the loop of Aschaffenburger Straße across Q119');
+  assert.ok(MAP.edges.q3083.noAI && MAP.edges.q3082.noAI);
+  assert.ok(!MAP.edges.q3084.noAI && !MAP.edges.q1516.noAI, 'the arms that end at Q119 stay open');
+  assert.ok(connOf('Q119', 'q1516', 'q3082'), 'the turn into the loop exists');
   const w = mkVeh('car');
   const picked = new Set();
   for (let k = 0; k < 200; k++) {
     w.after = null;
-    placeOnLane(w, MAP.edges.q1513, 0, 0);
+    placeOnLane(w, MAP.edges.q1516, 0, 0);
     picked.add(w.next.out.id);
   }
   assert.ok(picked.size >= 2, 'cars still turn at Q119');
-  assert.ok(!picked.has('q3066'), 'no car turns into the loop');
+  assert.ok(!picked.has('q3082'), 'no car turns into the loop');
+});
+
+function meetsAtTheMouth(carBefore) {
+  const turn = connOf('Q434', 'q695', 'q697');
+  const straight = connOf('Q434', 'q697', 'q696');
+  const lane = straight.in.lane[straight.inIdx];
+  const car = mkVeh('car');
+  Object.assign(car, { aggr: false, len: 4.6, wid: 1.85, v0f: 1, T: 1.3 });
+  placeOnLane(car, turn.in, turn.inIdx, turn.in.lane[turn.inIdx].len - carBefore);
+  Object.assign(car, { next: turn, v: 4 });
+  const learner = { ...mkVeh('car'), isPlayer: true, len: 4.4, wid: 1.8, v: 3, e: straight.in, dir: straight.inIdx };
+  TR.veh = [car];
+  TR.player = learner;
+  const seen = { touched: false, turned: false };
+  try {
+    for (let way = 0; way < lane.len + 40; way += learner.v * DT) {
+      const onto = way > lane.len;
+      const at = onto ? straight.poly.at(Math.min(straight.poly.len, way - lane.len)) : lane.at(way);
+      Object.assign(learner, { x: at.x, z: at.z, h: Math.atan2(at.dz, at.dx), apDist: lane.len - way });
+      Object.assign(learner, onto ? { conn: straight, jx: MAP.nodes.Q434 } : {});
+      if (way > lane.len + straight.poly.len) TR.player = null;
+      if (car.e !== turn.in && !car.conn) seen.turned = true;
+      if (seen.turned && !TR.player) break;
+      if (!seen.turned) navInfo(car);
+      if (!seen.turned) stepVeh(car, DT);
+      if (TR.player && contactTime(learner, car, 0) < Infinity) seen.touched = true;
+    }
+    return seen;
+  } finally {
+    TR.veh = [];
+    TR.player = null;
+  }
+}
+
+test('a car that turns right into a narrow street waits when its nose would swing into the oncoming learner', () => {
+  city();
+  for (let before = 0; before <= 14; before += 1)
+    assert.deepEqual(meetsAtTheMouth(before), { touched: false, turned: true }, `${before} m before the junction`);
 });

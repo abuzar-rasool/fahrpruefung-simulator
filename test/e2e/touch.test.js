@@ -1,36 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { serve, browser, POLL } from '../helpers/browser.js';
-import { FAKE } from '../helpers/analytics.js';
+import { phoneSuite } from '../helpers/phone.js';
+import { POLL } from '../helpers/browser.js';
 
 const ONE_TEST = { timeout: 240000 };
-let srv;
-let br;
-const contexts = [];
-test.before(async () => {
-  srv = await serve();
-  br = await browser();
-});
-test.afterEach(async () => {
-  for (const c of contexts.splice(0)) await c.close().catch(() => {});
-});
-test.after(async () => {
-  await br.close();
-  srv.close();
-});
-
-async function phone(width, height) {
-  const ctx = await br.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true, locale: 'de-DE' });
-  contexts.push(ctx);
-  const page = await ctx.newPage();
-  page.setDefaultTimeout(POLL.timeout);
-  const errors = [];
-  page.on('pageerror', (e) => errors.push(String(e)));
-  await page.addInitScript(() => localStorage.setItem('fahrsimConsent', 'no'));
-  await page.goto(srv.url + '?nointro&seed=7&phone');
-  await page.waitForFunction(() => !!window.renderer, null, { ...POLL, timeout: 120000 });
-  return { page, errors };
-}
+const { phone } = phoneSuite();
 
 const centre = async (page, sel) => {
   const b = await page.locator(sel).boundingBox();
@@ -109,93 +83,3 @@ for (const [device, width, height] of [
       assert.equal(r.inside, true, 'bottom row on ' + width);
     },
   );
-
-const rotateShown = (page) =>
-  page.evaluate(() => {
-    const el = document.getElementById('tRotate');
-    const box = el.getBoundingClientRect();
-    return (
-      getComputedStyle(el).display === 'grid' &&
-      box.width > 100 &&
-      document.elementFromPoint(box.width / 2, box.height / 2)?.closest('#tRotate') === el
-    );
-  });
-
-test('touch: an upright phone asks to turn it sideways on every screen, a sideways one plays', ONE_TEST, async () => {
-  const { page } = await phone(390, 844);
-  assert.equal(await rotateShown(page), true, 'menu on an upright phone');
-  await page.evaluate(() => startDrive('exam'));
-  await page.waitForFunction(() => SIM.state === 'drive', null, POLL);
-  assert.equal(await rotateShown(page), true, 'drive on an upright phone');
-  await page.setViewportSize({ width: 844, height: 390 });
-  assert.equal(await rotateShown(page), false, 'drive on a sideways phone');
-});
-
-test('touch: an upright tablet keeps the menu and asks to turn only for the drive', ONE_TEST, async () => {
-  const { page } = await phone(820, 1180);
-  assert.equal(await rotateShown(page), false, 'menu on an upright tablet');
-  await page.evaluate(() => startDrive('exam'));
-  await page.waitForFunction(() => SIM.state === 'drive', null, POLL);
-  assert.equal(await rotateShown(page), true, 'drive on an upright tablet');
-});
-
-test('touch: a desktop with a mouse shows no touch controls', ONE_TEST, async () => {
-  const ctx = await br.newContext({ viewport: { width: 1280, height: 800 }, locale: 'de-DE' });
-  contexts.push(ctx);
-  const page = await ctx.newPage();
-  page.setDefaultTimeout(POLL.timeout);
-  await page.goto(srv.url + '?nointro&seed=7');
-  await page.waitForFunction(() => !!window.renderer, null, { ...POLL, timeout: 120000 });
-  await page.evaluate(() => startDrive('train'));
-  await page.waitForFunction(() => SIM.state === 'drive', null, POLL);
-  assert.equal(await page.evaluate(() => document.documentElement.classList.contains('touch')), false);
-  assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('touch')).display), 'none');
-});
-
-test('phone gate: a phone sees "Please open Glowlane on a computer" and cannot start a drive', ONE_TEST, async () => {
-  const ctx = await br.newContext({
-    viewport: { width: 390, height: 844 },
-    isMobile: true,
-    hasTouch: true,
-    locale: 'de-DE',
-  });
-  contexts.push(ctx);
-  const page = await ctx.newPage();
-  page.setDefaultTimeout(POLL.timeout);
-  await page.route('https://eu-assets.i.posthog.com/**', (r) =>
-    r.fulfill({ contentType: 'text/javascript', body: FAKE }),
-  );
-  await page.goto(srv.url + '?nointro&seed=7');
-  await page.waitForFunction(() => window.posthog && window.posthog.calls, null, POLL);
-  await page.waitForFunction(() => window.posthog.calls.some((c) => c.e === 'unsupported_device_shown'), null, POLL);
-  const shown = await page.evaluate(() => ({
-    gate: !document.getElementById('phoneGate').hidden,
-    menu: document.getElementById('menu').hidden,
-    consent: document.getElementById('consent').hidden,
-    text: document.getElementById('phoneGateT').textContent,
-    renderer: !!window.renderer,
-    event: window.posthog.calls.find((c) => c.e === 'unsupported_device_shown'),
-    deviceType: window.posthog.props.device_type,
-  }));
-  assert.equal(shown.gate, true);
-  assert.equal(shown.menu, true);
-  assert.equal(shown.consent, true);
-  assert.match(shown.text, /Please open Glowlane on a computer\./);
-  assert.match(shown.text, /Bitte öffne Glowlane auf einem Computer\./);
-  assert.equal(shown.renderer, false);
-  assert.deepEqual(shown.event.p, { device_type: 'mobile' });
-  assert.equal(shown.deviceType, 'mobile');
-  assert.equal(await page.locator('#phoneCopy').isVisible(), true);
-});
-
-test('phone gate: a desktop starts the game as before', ONE_TEST, async () => {
-  const ctx = await br.newContext({ viewport: { width: 1280, height: 800 }, locale: 'de-DE' });
-  contexts.push(ctx);
-  const page = await ctx.newPage();
-  page.setDefaultTimeout(POLL.timeout);
-  await page.goto(srv.url + '?nointro&seed=7');
-  await page.waitForFunction(() => !!window.renderer, null, { ...POLL, timeout: 120000 });
-  assert.equal(await page.evaluate(() => document.getElementById('phoneGate').hidden), true);
-  await page.evaluate(() => startDrive('train'));
-  await page.waitForFunction(() => SIM.state === 'drive', null, POLL);
-});

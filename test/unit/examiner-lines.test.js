@@ -25,6 +25,8 @@ test('STOP needs two stationary ticks at the line and loses credit on retreat', 
     [1, 0.2, false],
     [3.9, 0, false],
     [0.8, 0, true],
+    [1.5, 0, true],
+    [2.4, 0, true],
     [-1, 0, true],
   ]) {
     reset();
@@ -179,7 +181,7 @@ test('emergency braking waits for room at about thirty and missing the command i
     pose(MAP.edges[MAP.role.gb], 0, 55, 0);
     P.apDist = 55;
     P.v = P.sv = k / 3.6;
-    EX.task = { type: 'gb', st: 1, t: -6 };
+    EX.task = { type: 'gb', st: 1, t: -10 };
     if (blocked) TR.veh.push({ ...mkVeh('car'), h: P.h, x: P.x + 15 * Math.cos(P.h), z: P.z + 15 * Math.sin(P.h) });
     exStep(dt);
     assert.equal(EX.task.st === 2, ready);

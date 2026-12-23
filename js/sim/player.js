@@ -1,12 +1,15 @@
+import { busEmit } from '../core/events.js';
 import { clamp, smooth01, wrapPi } from '../core/util.js';
 import { TR, parkAround } from './traffic.js';
 
 export const CAR = { L: 2.63, len: 4.3, wid: 1.8, cRear: 1.3, maxSteer: 0.61, ratio: 14.5, eye: [1.28, 1.24, -0.37] };
 export const WHEEL_MAX = CAR.maxSteer * CAR.ratio;
-export const IND_ARM = Math.PI / 2;
+const IND_ARM = Math.PI / 2;
+const IND_TURNED = (20 * Math.PI) / 180;
 const UNDERSTEER = 0.0028;
-export const yawDelay = (speed) => 0.035 + Math.min(speed, 22) * 0.004;
+const yawDelay = (speed) => 0.035 + Math.min(speed, 22) * 0.004;
 const KEY_STEER = { lateral: 4, rate: 12, calmSpeed: 6.4, rampTime: 0.26, unwind: 4, counter: 4.5 };
+const REVERSE_TOP = { key: 2.2, pedal: 5.5 };
 const DIVE = { stiffness: 90, damping: 9 };
 const STICK = { lateral: 5.5, fastLateral: 4, fastSpeed: 25 };
 const GUARD = { lateral: 1.5, settleTime: 0.8 };
@@ -39,6 +42,7 @@ function wheelThatLeavesTheKerb(guard) {
 
 export const P = { len: CAR.len, wid: CAR.wid, isPlayer: true, navEv: [] };
 export function playerReset(x, z, h, v) {
+  busEmit('carPlaced');
   Object.assign(P, {
     x,
     z,
@@ -64,6 +68,7 @@ export function playerReset(x, z, h, v) {
     laneLocked: false,
     waitT: 0,
     heldAt: -99,
+    level: 0,
     jx: null,
     leftJx: null,
     lastEdge: null,
@@ -75,6 +80,7 @@ export function playerReset(x, z, h, v) {
     jn: null,
     horn: false,
     indArm: false,
+    indTurn: 0,
     rpm: 850,
     gearNo: 1,
     shiftT: 0,
@@ -89,6 +95,7 @@ export function playerReset(x, z, h, v) {
     lookT: {},
     lookKey: null,
     lookKeyT: 0,
+    lookBack: false,
     clutch: 0,
     clEng: 1,
     mg: v ? (v < 9 ? 2 : v < 15 ? 3 : v < 21 ? 4 : v < 28 ? 5 : 6) : 0,
@@ -152,7 +159,10 @@ export function playerAction(act) {
       P.gear = to;
     }
   }
-  if (act === 'indL' || act === 'indR') P.indArm = false;
+  if (act === 'indL' || act === 'indR') {
+    P.indArm = false;
+    P.indTurn = 0;
+  }
 }
 
 const GEAR_TOP = [0, 13, 23, 34, 46, 58, 70, 84];
@@ -255,7 +265,8 @@ function automaticForce(dt, sp, thr, gentle) {
   if (!dir || P.hand || P.autoHold || P.brakeIn > 0.16) return (P.driveForce = 0);
   const phase = P.shiftT && P.shiftDuration ? (Math.PI * P.shiftT) / P.shiftDuration : 0;
   const transfer = 1 - 0.58 * Math.sin(phase) ** 2;
-  const reverse = dir < 0 ? 0.55 * clamp((5.5 - sp) / 1.2, 0, 1) : 1;
+  const reverseTop = gentle ? REVERSE_TOP.key : REVERSE_TOP.pedal;
+  const reverse = dir < 0 ? 0.55 * clamp((reverseTop - sp) / 1.2, 0, 1) : 1;
   const pull = enginePull(sp) * thr * transfer * reverse;
   const creepTop = dir < 0 ? 1.45 : 2.0;
   const creepBase = dir < 0 ? 1.1 : 1.3;
@@ -267,6 +278,8 @@ function automaticForce(dt, sp, thr, gentle) {
   P.driveForce += clamp(target - P.driveForce, -rate * dt, rate * dt);
   return P.driveForce;
 }
+
+export const isPressed = (pedal) => pedal > 0.02;
 
 export function playerStep(dt, opt, ctl) {
   P.manual = opt.trans === 'manual';
@@ -282,8 +295,8 @@ export function playerStep(dt, opt, ctl) {
   const steerIn = (ctl.right ? 1 : 0) - (ctl.left ? 1 : 0);
   let analog = null;
   let direct = null;
-  const brkA = pad && pad.brake != null && pad.brake > 0.02 ? pad.brake : null;
-  const gasA = !brkKey && !brkA && pad && pad.gas > 0.02 ? pad.gas : null;
+  const brkA = isPressed(pad?.brake) ? pad.brake : null;
+  const gasA = !brkKey && !brkA && isPressed(pad?.gas) ? pad.gas : null;
   const padActive = !!(pad && (pad.steer != null || pad.gas != null || pad.brake != null));
   if (pad && pad.steer != null) {
     if (pad.wheel) direct = (((pad.steer * (opt.wheelDeg || 900)) / 2) * Math.PI) / 180;
@@ -351,7 +364,7 @@ export function playerStep(dt, opt, ctl) {
     P.brakeIn = Math.max(0, P.brakeIn - 7 * dt);
   }
   const clA = pad && pad.clutch != null ? pad.clutch : null;
-  if (clA != null && (clA > 0.02 || !ctl.clutch)) P.clutch += clamp(clA - P.clutch, -8 * dt, 8 * dt);
+  if (clA != null && (isPressed(clA) || !ctl.clutch)) P.clutch += clamp(clA - P.clutch, -8 * dt, 8 * dt);
   else if (ctl.clutch) P.clutch = Math.min(1, P.clutch + 7 * dt);
   else P.clutch = Math.max(0, P.clutch - (P.clutch > 0.62 ? 2.2 : P.clutch > 0.25 ? 0.75 : 2.5) * dt);
   if (!P.manual) P.clutch = 0;
@@ -418,8 +431,8 @@ export function playerStep(dt, opt, ctl) {
     if (P.wheel * P.ind >= IND_ARM && (steerIn || direct != null || analog != null || opt.laneCurvature == null))
       P.indArm = true;
     else if (P.indArm && P.wheel * P.ind < 0.25) {
-      P.ind = 0;
       P.indArm = false;
+      if (P.indTurn >= IND_TURNED) P.ind = 0;
     }
   }
 
@@ -473,6 +486,7 @@ export function playerStep(dt, opt, ctl) {
   const rx = P.x - Math.cos(P.h) * CAR.cRear;
   const rz = P.z - Math.sin(P.h) * CAR.cRear;
   P.h = wrapPi(P.h + turn);
+  P.indTurn = P.ind ? Math.max(0, P.indTurn + turn * P.ind * Math.sign(v)) : 0;
   P.x = rx + Math.cos(middle) * travel + Math.cos(P.h) * CAR.cRear;
   P.z = rz + Math.sin(middle) * travel + Math.sin(P.h) * CAR.cRear;
 }

@@ -12,21 +12,31 @@ const spot = (id) => ({ id, de: id, en: id, x: 0, z: 0, h: 0 });
 const ALL_SPOTS = ['start', 'roundabout', 'light', 'rvl', 'zone30', 'main50', 'zebra', 'land'].map(spot);
 const ids = (items) => items.map((i) => i.id);
 
-test('a new learner sees the intro and nothing else to choose', () => {
+test('a new learner starts with the intro, and free roam and the mock test are open too', () => {
   const view = homeView(defaultProgress(), { where });
-  assert.equal(view.kind, 'lesson');
-  assert.equal(view.lessonId, 'first-drive');
-  assert.deepEqual(view.main, ['Einführung starten', 'Start the intro']);
+  assert.ok(view.intro);
+  assert.ok(view.text, 'one line says what the intro is');
+  assert.ok(view.roam && view.exam);
   assert.equal(view.lesson, null);
   assert.equal(view.practice, false);
 });
 
-test('a returning learner gets the mock test, and the lesson of the last fault while it is open', () => {
-  const calm = homeView(seasoned, { where });
-  assert.equal(calm.kind, 'exam');
-  assert.match(calm.text[0], /in Offenbach\. Der Prüfer/);
-  assert.equal(calm.lesson, null);
-  assert.ok(calm.practice);
+test('a returning learner chooses between free roam and the mock test, and each says what happens', () => {
+  const view = homeView(seasoned, { where });
+  assert.equal(view.intro, false);
+  assert.deepEqual(view.title, ['Wie möchtest du fahren?', 'How do you want to drive?']);
+  assert.equal(view.text, null, 'nothing above the choices belongs to only one of them');
+  assert.match(view.roam[0], /Karte/);
+  assert.match(view.roam[1], /map/);
+  assert.deepEqual(view.exam, [
+    'Bis zu 30\u00a0Min in Offenbach. Der Prüfer sagt den Weg an.',
+    'Up to 30\u00a0min in Offenbach. The examiner gives directions.',
+  ]);
+  assert.ok(view.practice);
+});
+
+test('the lesson of the last fault is offered while it is open', () => {
+  assert.equal(homeView(seasoned, { where }).lesson, null);
 
   const failed = recordExamOutcome(seasoned, { completed: true, verdict: 'fail', topFaultCode: 'sh', topFaultSev: 2 });
   assert.equal(homeView(failed, { where }).lesson.id, 'pull-out');
@@ -34,21 +44,17 @@ test('a returning learner gets the mock test, and the lesson of the last fault w
   assert.equal(homeView(practised, { where }).lesson, null);
 });
 
-test('a place without a mock test says so and leads to the practice list', () => {
+test('a place without a mock test does not offer one', () => {
   const view = homeView(seasoned, { hasExam: false, where });
-  assert.equal(view.kind, 'practice');
-  assert.deepEqual(view.text, [
-    'In Offenbach gibt es noch keine Probeprüfung.',
-    'There is no mock test in Offenbach yet.',
-  ]);
-  assert.equal(view.practice, false, 'the main button already leads there');
+  assert.equal(view.exam, null);
+  assert.ok(view.roam && view.practice);
   for (const key of ALL_PLACES) for (const text of placeIn(key)) assert.match(text, /^(in|im) \S/, key);
 });
 
 test('every lesson can be reached from the practice list, with its status', () => {
   const progress = recordLessonAttempt(seasoned, 'zone30', { completed: true, serious: 0, minor: 0 });
   const items = practiceItems({ spots: ALL_SPOTS, hasRoute: true, progress });
-  assert.equal(items[0].id, 'route');
+  assert.deepEqual(ids(items).slice(0, 2), ['spot:roam', 'route']);
   for (const l of LESSONS) assert.ok(ids(items).includes('lesson:' + l.id), l.id);
   assert.deepEqual(ids(items).slice(-4), ['spot:roundabout', 'spot:zebra', 'spot:land', 'lesson:first-drive']);
   const status = (id) => items.find((i) => i.id === id).status;
@@ -58,5 +64,5 @@ test('every lesson can be reached from the practice list, with its status', () =
 
 test('the practice list leaves out what this town does not have', () => {
   const items = practiceItems({ spots: [spot('start'), spot('zone30')], hasRoute: false, progress: seasoned });
-  assert.deepEqual(ids(items), ['lesson:pull-out', 'lesson:zone30', 'lesson:first-drive']);
+  assert.deepEqual(ids(items), ['spot:roam', 'lesson:pull-out', 'lesson:zone30', 'lesson:first-drive']);
 });

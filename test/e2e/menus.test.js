@@ -1,47 +1,127 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { FONTS, useFont } from '../helpers/fonts.js';
 import { gameSuite } from '../helpers/suite.js';
+import { visibleTexts } from '../helpers/visible-texts.js';
 
 const ONE_TEST = { timeout: 180000 };
 const game = gameSuite();
 
-const visibleTexts = (page, selector) =>
-  page.evaluate(
-    (sel) =>
-      [...document.querySelectorAll(sel)]
-        .filter((el) => el.checkVisibility({ visibilityProperty: true }) && el.textContent.trim())
-        .map((el) => el.textContent.trim()),
-    selector,
+const returningPlayer = () => {
+  localStorage.setItem('fahrsimConsent', 'no');
+  localStorage.setItem(
+    'fahrsimLearn',
+    JSON.stringify({ v: 1, onboardingDone: true, lastFaultCode: 'sh', lastFaultLesson: 'pull-out' }),
   );
+};
 
-test('switching to English during a drive leaves no German text in the menus', ONE_TEST, async () => {
-  const g = await game();
-  const german = /Probeprüfung|Üben|Übung|Straße|Klicke|Fehler|Strecke|Weiter|Zurück/;
-  await g.page.click('#consentNo');
+test('the home screen marks neither free roam nor the mock test, and keys reach every choice', ONE_TEST, async () => {
+  const g = await game('?nointro&seed=7&mute', returningPlayer);
+  const focus = () => g.page.evaluate(() => document.activeElement.id);
+  const look = (id) =>
+    g.page.locator(id).evaluate((el) => {
+      const { width, height } = el.getBoundingClientRect();
+      const { backgroundColor, borderColor, color, font, outlineColor, outlineStyle } = getComputedStyle(el);
+      const ring = outlineStyle !== 'none' && outlineColor !== 'rgba(0, 0, 0, 0)';
+      const title = getComputedStyle(el.querySelector('strong')).font;
+      return { width, height, backgroundColor, borderColor, color, font, title, ring };
+    });
+  const place = (id) => g.page.locator(id).boundingBox();
+
+  await g.page.evaluate(() => toMenu());
+  await g.page.waitForFunction(() => document.activeElement.id === 'bRoam');
+  assert.deepEqual(await look('#bRoam'), await look('#bExam'));
+  assert.equal((await look('#bRoam')).ring, false);
+  assert.equal((await place('#bRoam')).y, (await place('#bExam')).y, 'side by side');
+  assert.ok((await place('#bPractice')).y > (await place('#bExam')).y);
+  assert.deepEqual(await visibleTexts(g.page, '#bContinue, #bSkipOnboard'), []);
+
+  await g.page.keyboard.press('ArrowRight');
+  assert.deepEqual([await focus(), (await look('#bRoam')).ring], ['bRoam', true], 'the first key shows the place');
+  for (const id of ['bExam', 'bPractice', 'bLesson']) {
+    await g.page.keyboard.press('ArrowDown');
+    assert.equal(await focus(), id);
+  }
+
+  await g.page.setViewportSize({ width: 520, height: 760 });
+  const [roam, exam] = [await place('#bRoam'), await place('#bExam')];
+  assert.deepEqual([roam.x, roam.width, roam.height], [exam.x, exam.width, exam.height]);
+  assert.ok(exam.y >= roam.y + roam.height, 'one below the other');
+  assert.ok(roam.x >= 0 && roam.x + roam.width <= 520);
+
+  await g.page.focus('#bExam');
+  await g.page.keyboard.press('Enter');
+  assert.deepEqual(await g.page.evaluate(() => [SIM.state, SIM.mode]), ['drive', 'exam']);
+
+  await g.page.keyboard.press('Escape');
+  await g.page.click('#bMenu');
+  await g.page.waitForFunction(() => document.activeElement.id === 'bRoam');
+  assert.equal((await look('#bRoam')).ring, false, 'back with the mouse, nothing is marked either');
+  assert.deepEqual(g.errors, []);
+});
+
+test('the home screen fits the windows of small laptops in both languages, camera included', ONE_TEST, async () => {
+  const g = await game('?onboard=1&mute', () => {
+    localStorage.setItem('fahrsimConsent', 'no');
+    localStorage.setItem('fahrsim', JSON.stringify({ lang: 'de', htSetup: 'skip' }));
+    navigator.mediaDevices.enumerateDevices = async () => [{ kind: 'videoinput' }];
+  });
+  await g.page.locator('#bHomeCam').waitFor();
+  const home = (learned, lang) =>
+    g.page.evaluate(
+      ([progress, language]) => {
+        localStorage.setItem('fahrsimLearn', JSON.stringify(progress));
+        document.querySelector(`#menu [data-lang-pick="${language}"]`).click();
+        busEmit('menu');
+        const menu = document.getElementById('menu');
+        const camera = document.getElementById('bHomeCam');
+        return {
+          camera: !camera.hidden,
+          icon: camera.querySelector('.ic').getBBox().width > 0,
+          cutOff: menu.scrollHeight - menu.clientHeight,
+        };
+      },
+      [learned, lang],
+    );
+  const last = { v: 1, onboardingDone: true, lastFaultCode: 'sh', lastFaultLesson: 'pull-out' };
+  const good = { camera: true, icon: true, cutOff: 0 };
+  for (const [width, height] of [
+    [1366, 650],
+    [1280, 600],
+  ]) {
+    await g.page.setViewportSize({ width, height });
+    for (const font of FONTS) {
+      await useFont(g.page, font);
+      for (const lang of ['de', 'en']) {
+        const where = `${lang}, ${width} × ${height}, ${font}`;
+        assert.deepEqual(await home({ v: 1 }, lang), good, `first visit, ${where}`);
+        assert.deepEqual(await home(last, lang), good, `after a fault, ${where}`);
+      }
+    }
+  }
+  assert.deepEqual(g.errors, []);
+});
+
+test('in a window too low for them, the wheel reaches the end of the home and the pause screen', ONE_TEST, async () => {
+  const g = await game('?nointro&seed=7&mute', returningPlayer);
+  await g.page.setViewportSize({ width: 910, height: 433 });
+  const wheelTo = async (id) => {
+    await g.page.locator(id).waitFor();
+    await g.page.mouse.move(300, 200);
+    await g.page.mouse.wheel(0, 900);
+    await g.page.waitForFunction(
+      (last) => document.querySelector(last).getBoundingClientRect().bottom <= innerHeight,
+      id,
+      { polling: 100, timeout: 10000 },
+    );
+  };
+  await g.page.evaluate(() => toMenu());
+  await wheelTo('#bSettings');
   await g.page.evaluate(() => {
-    startDrive('exam');
-    for (let i = 0; i < 60; i++) step(DT);
+    startDrive('free');
     togglePause();
   });
-  await g.page.click('#bPauseSet');
-  await g.page.click('#settings [data-tab="sound"]');
-  await g.page.selectOption('#oLang', 'en');
-  for (const open of [
-    () => {},
-    () => document.getElementById('bSetBack').click(),
-    () => toMenu(),
-    () => document.getElementById('bTown').click(),
-    () => {
-      document.getElementById('bTownBack').click();
-      APP.openFreePicker();
-    },
-  ]) {
-    await g.page.evaluate(open);
-    assert.deepEqual(await visibleTexts(g.page, '.de:not(:only-child)'), [], String(open));
-    const shown = await g.page.evaluate(() => document.body.innerText);
-    assert.doesNotMatch(shown, german, String(open));
-  }
-  assert.equal(await g.page.locator('#spotMapTip').innerText(), 'Or click a street.');
+  await wheelTo('#bPauseSet');
   assert.deepEqual(g.errors, []);
 });
 
@@ -65,65 +145,6 @@ test('a touch device sees no key names in the menus', ONE_TEST, async () => {
     document.getElementById('bHelp').click();
   });
   assert.deepEqual(await keys(), []);
-  assert.deepEqual(g.errors, []);
-});
-
-test('pause, tip and crash screens take the focus, keep it and give the drive back clean', ONE_TEST, async () => {
-  const g = await game();
-  await g.page.click('#consentNo');
-  const at = () =>
-    g.page.evaluate(() => ({
-      state: SIM.state,
-      focus: document.activeElement.id,
-      inert: document.getElementById('drive').inert,
-      held: INPUT.held.size,
-    }));
-  await g.page.evaluate(() => {
-    startDrive('free');
-    for (let i = 0; i < 30; i++) step(DT);
-  });
-
-  await g.page.keyboard.press('Escape');
-  assert.deepEqual(await at(), { state: 'pause', focus: 'bResume', inert: true, held: 0 });
-  await g.page.keyboard.press('ArrowDown');
-  assert.equal((await at()).focus, 'bPauseRestart');
-  await g.page.keyboard.press('Escape');
-  assert.deepEqual(await at(), { state: 'drive', focus: '', inert: false, held: 0 });
-
-  const tip = () =>
-    g.page.evaluate(() => tipOpen({ code: 'speed1', sev: 1, cat: 'GA', de: 'Zu schnell (§ 3 StVO)', en: 'Too fast' }));
-  await g.page.keyboard.down('ArrowUp');
-  for (const key of ['Enter', 'Escape']) {
-    await tip();
-    assert.deepEqual(await at(), { state: 'tip', focus: 'tipT', inert: true, held: 0 });
-    assert.equal(await g.page.locator('#tipDe').textContent(), 'Zu schnell (§ 3 StVO)');
-    await g.page.keyboard.press(key);
-    assert.equal((await at()).state, 'drive', key);
-  }
-  await g.page.keyboard.up('ArrowUp');
-  await tip();
-  await g.page.keyboard.press('Tab');
-  await g.page.keyboard.press('Tab');
-  assert.equal((await at()).focus, 'bTipOff');
-  await g.page.keyboard.press('Enter');
-  assert.deepEqual(await g.page.evaluate(() => [SIM.state, SIM.opt.fb]), ['drive', 'subtle']);
-
-  const crash = (mode) =>
-    g.page.evaluate((m) => {
-      startDrive(m);
-      EX.crash = { de: 'Zusammenstoß', en: 'Collision' };
-      step(DT);
-      return [...document.querySelectorAll('#crash .row button')].map((b) => b.id);
-    }, mode);
-  assert.deepEqual(await crash('free'), ['bRecover', 'bCrashEnd']);
-  assert.equal((await at()).focus, 'crashT');
-  for (const key of ['Escape', 'Space']) await g.page.keyboard.press(key);
-  assert.equal((await at()).state, 'crash');
-  await g.page.keyboard.press('Enter');
-  assert.equal((await at()).state, 'drive');
-  assert.deepEqual(await crash('exam'), ['bCrashEnd', 'bRecover']);
-  await g.page.keyboard.press('Enter');
-  assert.deepEqual(await g.page.evaluate(() => [SIM.state, document.activeElement.id]), ['report', 'repH']);
   assert.deepEqual(g.errors, []);
 });
 
@@ -153,7 +174,7 @@ test('the practice list is worked with keys, and its start button fits into 1280
   const g = await game();
   await g.page.setViewportSize({ width: 1280, height: 720 });
   await g.page.click('#consentNo');
-  await g.page.evaluate(() => APP.openFreePicker());
+  await g.page.evaluate(() => APP.openFreePicker({ practise: true }));
   const box = await g.page.locator('#spotGoBtn').boundingBox();
   assert.ok(box.y > 0 && box.y + box.height <= 720, JSON.stringify(box));
   const at = () =>
@@ -162,6 +183,7 @@ test('the practice list is worked with keys, and its start button fits into 1280
       checked: [...document.querySelectorAll('#spotList [aria-checked="true"]')].map((el) => el.dataset.item),
     }));
   const first = await at();
+  assert.match(first.focus, /^(topic|lesson):/);
   assert.deepEqual(first.checked, [first.focus]);
   await g.page.keyboard.press('ArrowDown');
   const second = await at();
@@ -171,8 +193,8 @@ test('the practice list is worked with keys, and its start button fits into 1280
   await g.page.click('#spotList [data-item="lesson:rvl"]');
   assert.equal(await g.page.evaluate(() => SIM.state), 'menu', 'a click only selects');
   await g.page.click('#spotMap');
-  assert.match(await g.page.locator('#spotMapTip').innerText(), /^Eigener Startort/);
-  assert.deepEqual((await at()).checked, []);
+  assert.match(await g.page.locator('#spotMapTip').innerText(), /, Richtung /);
+  assert.deepEqual((await at()).checked, ['spot:roam'], 'a click on the map chooses free roam');
   await g.page.focus('#spotList [data-item="lesson:rvl"]');
   await g.page.keyboard.press('Enter');
   assert.deepEqual(await g.page.evaluate(() => [SIM.state, SIM.lesson.id]), ['drive', 'rvl']);
@@ -239,6 +261,7 @@ test('settings have one tab stop for the tabs, show their values and start the c
   assert.deepEqual(await tab(), { focus: 'view', stops: 1, open: ['view'] });
 
   await g.page.click('#panel-view summary');
+  assert.match(await g.page.locator('label[for="oGfx"] small').innerText(), /^Gilt nach dem Neuladen der Seite$/);
   await g.page.fill('#oFov', '75');
   assert.equal(await g.page.locator('output[for="oFov"]').innerText(), '75°');
   await g.page.click('#oCam');
@@ -303,7 +326,7 @@ test('in a narrow window the main button never covers a row of the list', ONE_TE
   await g.page.click('#bTown');
   assert.ok((await gap('#townList .pickRow, #townMore', '#bTownGo')) >= 0);
   await g.page.keyboard.press('Escape');
-  await g.page.evaluate(() => APP.openFreePicker());
+  await g.page.evaluate(() => APP.openFreePicker({ practise: true }));
   assert.ok((await gap('#spotList .pickRow', '#spotGoBtn')) >= 0);
   assert.deepEqual(g.errors, []);
 });

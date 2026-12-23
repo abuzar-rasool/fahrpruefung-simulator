@@ -54,6 +54,7 @@ const seedUrl = (seed, go, lessonId = '') => {
     (/[?&]nointro/.test(location.search) ? '&nointro' : '')
   );
 };
+export const routeLink = () => location.origin + seedUrl(MAP.seed, 'exam');
 let seedDrives = 0;
 let townWanted = false;
 let keepOnce = false;
@@ -193,7 +194,8 @@ export function seedUiInit() {
     setTimeout(() => {
       seedDrives = 0;
       clearLaunchParams();
-      if (go === 'picker' && !navigator.webdriver && APP.openFreePicker) APP.openFreePicker();
+      if (['picker', 'practice'].includes(go) && !navigator.webdriver && APP.openFreePicker)
+        APP.openFreePicker({ practise: go === 'practice' });
       else APP.startDrive(go in MODES ? go : 'exam');
     }, 300);
 }

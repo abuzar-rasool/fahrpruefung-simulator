@@ -1,44 +1,51 @@
 export class OpenList {
   constructor() {
-    this.heap = [];
+    this.items = [];
+    this.far = [];
+    this.seq = [];
     this.count = 0;
+    this.d = 0;
   }
   get size() {
-    return this.heap.length;
+    return this.items.length;
   }
-  before(a, b) {
-    return a.d < b.d || (a.d === b.d && a.seq < b.seq);
-  }
-  push(item) {
-    item.seq = this.count++;
-    const h = this.heap;
-    let k = h.length;
-    h.push(item);
+  push(item, d = item.d) {
+    const { items, far, seq } = this;
+    let k = items.length;
     while (k > 0) {
       const up = (k - 1) >> 1;
-      if (!this.before(h[k], h[up])) break;
-      [h[k], h[up]] = [h[up], h[k]];
+      if (far[up] <= d) break;
+      items[k] = items[up];
+      far[k] = far[up];
+      seq[k] = seq[up];
       k = up;
     }
+    items[k] = item;
+    far[k] = d;
+    seq[k] = this.count++;
   }
   pop() {
-    const h = this.heap;
-    const top = h[0];
-    const last = h.pop();
-    if (h.length) {
-      h[0] = last;
-      let k = 0;
-      for (;;) {
-        const l = 2 * k + 1;
-        const r = l + 1;
-        let m = k;
-        if (l < h.length && this.before(h[l], h[m])) m = l;
-        if (r < h.length && this.before(h[r], h[m])) m = r;
-        if (m === k) break;
-        [h[k], h[m]] = [h[m], h[k]];
-        k = m;
-      }
+    const { items, far, seq } = this;
+    const top = items[0];
+    this.d = far[0];
+    const item = items.pop();
+    const d = far.pop();
+    const mine = seq.pop();
+    const n = items.length;
+    if (!n) return top;
+    let k = 0;
+    for (let m = 1; m < n; m = 2 * k + 1) {
+      const r = m + 1;
+      if (r < n && (far[r] < far[m] || (far[r] === far[m] && seq[r] < seq[m]))) m = r;
+      if (d < far[m] || (d === far[m] && mine < seq[m])) break;
+      items[k] = items[m];
+      far[k] = far[m];
+      seq[k] = seq[m];
+      k = m;
     }
+    items[k] = item;
+    far[k] = d;
+    seq[k] = mine;
     return top;
   }
 }

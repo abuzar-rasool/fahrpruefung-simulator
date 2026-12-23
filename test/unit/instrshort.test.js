@@ -50,6 +50,12 @@ test('a turn at the next junction, at the lights, at the end of the road and the
       'Nächste Möglichkeit links',
       'Next available left turn',
     ],
+    [
+      'Bitte halten Sie sich an der nächsten Gabelung rechts.',
+      'right',
+      'An der Gabelung rechts',
+      'At the fork: keep right',
+    ],
     ['Bitte biegen Sie die zweite Straße links ab.', 'left', 'Zweite Straße links', 'Second road: left'],
   ];
   for (const [de, k, shortDe, shortEn] of cases) {
@@ -60,6 +66,22 @@ test('a turn at the next junction, at the lights, at the end of the road and the
     assert.equal(s.en, shortEn);
     assert.equal(instructionArrow(s), k);
   }
+});
+
+test('a second direction after a fork or a missing street name is short too', () => {
+  const first = 'Bitte biegen Sie am Ende der Straße nach rechts ab. ';
+  const possible = shortInstruction(first + 'Danach biegen Sie bei der nächsten Möglichkeit links ab.', '', '');
+  assert.deepEqual(
+    [possible.kind, possible.subDe, possible.subEn],
+    ['dir', 'Danach nächste Möglichkeit links', 'Then next available left turn'],
+  );
+  const fork = shortInstruction(first + 'Danach halten Sie sich an der nächsten Gabelung links.', '', '');
+  assert.deepEqual([fork.subDe, fork.subEn, fork.thenK], ['Danach links halten', 'Then keep left', 'left']);
+  const alone = shortInstruction('Bitte halten Sie sich an der nächsten Gabelung links.', '', '');
+  assert.deepEqual(
+    [alone.practice.de, alone.practice.en, alone.practice.subDe],
+    ['Links halten', 'Keep left', 'An der Gabelung'],
+  );
 });
 
 test('every roundabout exit becomes the exit number with the number on the arrow', () => {

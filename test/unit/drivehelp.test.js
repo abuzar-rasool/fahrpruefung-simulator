@@ -143,6 +143,26 @@ test('the help steering through a bend does not switch the indicator off; the dr
   }
 });
 
+test('a short steer to keep to the side at walking pace leaves the indicator on; the turn itself switches it off', () => {
+  for (const kmh of [5, 10, 16, 25])
+    for (const side of [-1, 1]) {
+      playerReset(0, 0, 0, kmh / 3.6);
+      Object.assign(P, { gear: 'D', hand: false, ind: side });
+      const steer = (seconds, on) => {
+        for (let i = 0; i < seconds / DT; i++) {
+          P.sv = kmh / 3.6;
+          playerStep(DT, { trans: 'auto' }, { ...KEYS, right: on && side > 0, left: on && side < 0 });
+        }
+      };
+      steer(0.35, true);
+      steer(1.5, false);
+      assert.equal(P.ind, side, kmh + ' km/h, short steer');
+      for (let i = 0; i < 400 && Math.abs(P.h) < 1.4; i++) steer(DT, true);
+      steer(2.5, false);
+      assert.equal(P.ind, 0, kmh + ' km/h, after the turn');
+    }
+});
+
 test('strong help on the Autobahn keeps the car in the lane it is in', () => {
   freshDrive();
   playerReset(1000, CW.laneE[0] + 0.5, 0, 30);

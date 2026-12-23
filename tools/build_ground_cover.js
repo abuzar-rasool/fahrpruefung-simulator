@@ -1,23 +1,21 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { fileURLToPath } from 'node:url';
 import { decodeBuildingTile } from '../js/core/tiles.js';
 import { encodeCover } from '../js/core/cover.js';
 import { graphRoads } from '../js/render/stream-mesh.js';
 import { projector } from './build_city.js';
-import { fetchFrankfurtTreeCsv, readTreeSpecies } from './city_trees.js';
+import { CACHE as cache, cityRecord, packDir, sourcesOf } from './city_sources.js';
+import { fetchTreeCsv, readTreeSpecies } from './city_trees.js';
+import { CITIES } from '../js/data/cities.js';
 
-const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const cache = path.join(root, '.district-cache');
-const WMS = 'https://www.gds-srv.hessen.de/cgi-bin/lika-services/ogc-free-images.ows';
-export const COVER_ATTRIBUTION = 'Ground cover: Digitale Orthophotos DOP20, © HVBG Hessen, bearbeitet';
 const CELL = 2.5;
 const BLOCK = 1024;
 const OVERSAMPLE = 2;
 const CORRIDOR = 75;
 const VEGETATION = 0.12;
 const SKIRT = 1.5;
+const BLANK_SHARE = 0.2;
 
 export function decodePng(file) {
   let at = 8;
@@ -58,7 +56,7 @@ export function decodePng(file) {
   return { w, h, channels, pixels: out, palette };
 }
 
-async function image(name, bbox, size, offline) {
+async function image({ wms, layer }, name, bbox, size, offline) {
   const file = path.join(cache, 'dop20', name + '.png');
   if (!fs.existsSync(file)) {
     if (offline) throw new Error('Missing local aerial image: ' + file);
@@ -66,7 +64,7 @@ async function image(name, bbox, size, offline) {
       SERVICE: 'WMS',
       VERSION: '1.3.0',
       REQUEST: 'GetMap',
-      LAYERS: 'he_dop20_cir',
+      LAYERS: layer,
       STYLES: '',
       CRS: 'EPSG:4326',
       BBOX: bbox.join(','),
@@ -74,7 +72,7 @@ async function image(name, bbox, size, offline) {
       HEIGHT: String(size),
       FORMAT: 'image/png',
     });
-    const res = await fetch(WMS + '?' + query, { headers: { 'User-Agent': 'glowlane-build (ground cover)' } });
+    const res = await fetch(wms + '?' + query, { headers: { 'User-Agent': 'glowlane-build (ground cover)' } });
     const body = Buffer.from(await res.arrayBuffer());
     if (!res.ok || body.readUInt32BE(0) !== 0x89504e47)
       throw new Error('aerial image ' + name + ': ' + body.subarray(0, 300));
@@ -124,8 +122,20 @@ export function smooth(state, w, h) {
   return out;
 }
 
-async function town(id, offline) {
-  const dir = path.join(root, 'public', 'towns', id, 'v1');
+export function blankShare(pixels, channels, cells) {
+  let blank = 0;
+  for (const at of cells) {
+    const [a, b] = [pixels[at * channels], pixels[at * channels + 1]];
+    if (a === b && (a === 0 || a === 255)) blank++;
+  }
+  return blank / Math.max(1, cells.length);
+}
+
+export async function groundCover(dir, record, offline = false) {
+  const { id } = record;
+  const { aerial, trees: register, utmZone, name: stateName } = sourcesOf(record);
+  if (!aerial)
+    throw new Error(`${id}: no aerial photographs for ${record.state}. The game uses the OpenStreetMap areas`);
   const graph = JSON.parse(fs.readFileSync(path.join(dir, 'graph.json'), 'utf8'));
   const index = JSON.parse(fs.readFileSync(path.join(dir, 'index.json'), 'utf8'));
   const [lat0, lon0, dx, dz] = graph.geo;
@@ -165,11 +175,19 @@ async function town(id, offline) {
       const a = latlon(west, north + BLOCK * CELL);
       const b = latlon(west + BLOCK * CELL, north);
       const png = await image(
+        aerial,
         `${id}_${x0}_${z0}_${bi}_${bj}`,
         [a.lat, a.lon, b.lat, b.lon],
         BLOCK * OVERSAMPLE,
         offline,
       );
+      const pixelOf = ([i, j]) => (j - bj * BLOCK) * OVERSAMPLE * png.w + (i - bi * BLOCK) * OVERSAMPLE;
+      const blank = blankShare(png.pixels, png.channels, cells.map(pixelOf));
+      if (blank > BLANK_SHARE)
+        throw new Error(
+          `${id}: ${Math.round(blank * 100)} % of aerial block ${bi},${bj} is empty. ` +
+            `Is the city really in ${stateName}? Check "state" in its record`,
+        );
       for (const [i, j] of cells) {
         let sum = 0;
         for (let v = 0; v < OVERSAMPLE; v++)
@@ -185,12 +203,11 @@ async function town(id, offline) {
     }
   for (let i = 0; i < state.length; i++) if (!wanted[i]) state[i] = 1;
   const raw = state.slice();
-  const species = id.startsWith('frankfurt')
-    ? readTreeSpecies(await fetchFrankfurtTreeCsv(cache, offline), (lat, lon) => {
-        const p = proj.to(lat, lon);
-        return { x: p.x + dx, z: p.z + dz };
-      })
-    : new Map();
+  const placed = (lat, lon) => {
+    const p = proj.to(lat, lon);
+    return { x: p.x + dx, z: p.z + dz };
+  };
+  const species = register ? readTreeSpecies(await fetchTreeCsv(register, cache, offline), placed, utmZone) : new Map();
   const trees = [];
   for (const [i, j] of index.buildings.tiles) {
     const { ground } = decodeBuildingTile(new Uint8Array(fs.readFileSync(path.join(dir, `t_${i}_${j}.bin`))));
@@ -208,7 +225,7 @@ async function town(id, offline) {
   const bytes = encodeCover({ cell: CELL, x0, z0, w, h, green, trees });
   fs.writeFileSync(path.join(dir, 'cover.bin'), bytes);
   index.cover = { file: 'cover.bin', bytes: bytes.length, gzip: zlib.gzipSync(bytes, { level: 9 }).length };
-  index.attribution = [...new Set([...index.attribution, COVER_ATTRIBUTION])];
+  index.attribution = [...new Set([...index.attribution, aerial.credit])];
   fs.writeFileSync(path.join(dir, 'index.json'), JSON.stringify(index) + '\n');
   const share = green.reduce((n, g) => n + g, 0) / green.length;
   console.log(id, w + 'x' + h, 'green', share.toFixed(2), 'trees with a species', trees.length, index.cover);
@@ -252,8 +269,8 @@ if (import.meta.url === 'file://' + process.argv[1]) {
   const args = process.argv.slice(2);
   const ids = args.filter((a) => !a.startsWith('--'));
   const out = args.find((a) => a.startsWith('--preview='))?.slice(10);
-  for (const id of ids.length ? ids : fs.readdirSync(path.join(root, 'public', 'towns'))) {
-    const result = await town(id, args.includes('--offline'));
+  for (const id of ids.length ? ids : CITIES.map((c) => c.id)) {
+    const result = await groundCover(packDir(id), cityRecord(id), args.includes('--offline'));
     if (out) preview(path.join(out, id + '.png'), result);
   }
 }

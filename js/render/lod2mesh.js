@@ -401,7 +401,7 @@ function towerPart(walls, roofs, G, colour, seed, view) {
 export function sitePart(walls, roofs, G, view) {
   hallPart(walls, roofs, G, 0xd2d6d9, 2, 0x55595d, 0xe4e4e2, view);
 }
-export function hallPart(walls, roofs, G, wallColour, ribbons, roofColour, coping, view) {
+function hallPart(walls, roofs, G, wallColour, ribbons, roofColour, coping, view) {
   const detail = view?.detail !== false;
   const g = G.plain;
   for (const w of walls) {

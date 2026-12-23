@@ -6,7 +6,7 @@ import { busEmit, busOn } from '../core/events.js';
 import { TR } from '../sim/traffic.js';
 import { EX, RULE_HINT_S, connFor, fadeLevel, parkPose } from '../sim/examiner.js';
 import { AP } from '../sim/autopilot.js';
-import { INPUT } from '../input/controls.js';
+import { INPUT, keyUnused } from '../input/controls.js';
 import { P, playerAction } from '../sim/player.js';
 import { sfx, speak, speakStop } from '../audio/sound.js';
 import { $, pick, tx } from './dom.js';
@@ -15,17 +15,18 @@ import { tipFor } from './tips.js';
 import { coachShowing, coachTicked, coachUpdate } from './coach.js';
 import { addNote, cardAway, cardBack, cardNow, makeNote } from './direction.js';
 import { toastShow, toastsClear } from './toasts.js';
-import { dirIcon, icon, mountIcons } from './icons.js';
+import { dirIcon, icon } from './icons.js';
 import { capsBind, capsHtml, capsKey, inputKind, onTouch } from './keycaps.js';
 import { LESSON_RUN, lessonAction, lessonCard } from './lesson-run.js';
 import { lookNeed, turnSide } from './lookneed.js';
 import { promptDone, promptFor } from './prompts.js';
 import { hotspotHint } from './hotspots.js';
-import { taskStep } from './taskhint.js';
+import { gearStep, taskStep } from './taskhint.js';
 import { hudScale } from './hudscale.js';
 
 const PROMPT_OK_MS = 500;
 const SIGNAL_FROM = 45;
+const LOOK_BACK_HINT_S = 8;
 const LABELS = [
   ['indL', 'Blinker links', 'Left indicator'],
   ['indR', 'Blinker rechts', 'Right indicator'],
@@ -56,6 +57,8 @@ const HUD = {
   promptOkUntil: 0,
   scale: 0,
   lookGlowAt: -1,
+  reversedAt: null,
+  sawBack: false,
 };
 
 function put(id, prop, value) {
@@ -108,7 +111,6 @@ export function hudClear() {
 function hudSetup() {
   if (HUD.ready || typeof document === 'undefined' || !$('hud')) return;
   HUD.ready = true;
-  mountIcons();
   relabel();
   capsBind();
   for (const [id, act] of [
@@ -163,13 +165,14 @@ export function tipOpen(f) {
   INPUT.held.clear();
   speakStop();
 }
+const explainKey = () => (keyUnused('KeyT') ? keyLabel('KeyT') : '');
 export function toast(f) {
   const mode = SIM.opt.fb;
   if (f.sev > 0) SIM.lastFault = f;
   if (AP.on || EX.crash) return;
   if (!SIM.help) {
     if (!SIM.opt.exFb || f.sev === 0) return;
-    if (!toastShow(f, { key: keyLabel('KeyT'), touch: onTouch(), onClick: () => tipOpen(f) })) return;
+    if (!toastShow(f, { key: explainKey(), touch: onTouch(), onClick: () => tipOpen(f) })) return;
     sfx(f.sev >= 2 ? 'fault' : 'note');
     return;
   }
@@ -184,7 +187,7 @@ export function toast(f) {
     if (performance.now() - (SIM.praiseT || -1e9) < 40000) return;
     SIM.praiseT = performance.now();
   }
-  if (!toastShow(f, praise ? {} : { key: keyLabel('KeyT'), touch: onTouch(), onClick: () => tipOpen(f) })) return;
+  if (!toastShow(f, praise ? {} : { key: explainKey(), touch: onTouch(), onClick: () => tipOpen(f) })) return;
   sfx(f.sev >= 2 ? 'fault' : f.sev === 1 ? 'note' : 'good');
 }
 
@@ -210,6 +213,7 @@ export function repeatInstruction() {
 }
 
 function laneGuide() {
+  if (EX.laneWish) return EX.laneWish;
   const n = P.apNode;
   const e = P.e;
   const st = EX.plan[0];
@@ -217,12 +221,9 @@ function laneGuide() {
   const tl = e.tl[P.dir];
   if (!tl || P.apDist > tl.len + tl.taper + 70) return null;
   const c = connFor(n, e, st.out);
-  if (!c) return null;
-  return {
-    needL: c.turn === 'left',
-    inTL: !!P.inTL,
-    late: P.apDist < Math.min(20, tl.len),
-  };
+  const left = c?.turn === 'left';
+  if (!c || left === !!P.inTL || (left && !st.said)) return null;
+  return { side: left ? -1 : 1, late: P.apDist < Math.min(20, tl.len) };
 }
 
 function parkingNow() {
@@ -249,7 +250,7 @@ function viewState() {
   v.junctionIn = !P.jx && n && step && step.node === n.id ? Math.max(0, P.apDist) : null;
   v.exitIn = v.zone ? Math.max(0, CW.decel[0] - CW.local(P.x, P.z).s) : null;
   v.parkIn = v.task && v.practice ? parkIn() : null;
-  v.lane = v.practice ? laneGuide() : null;
+  v.lane = laneGuide();
   v.lesson = SIM.lesson ? lessonCard(LESSON_RUN, EX.dist - LESSON_RUN.dist0) : null;
   v.v = P.v;
   v.junction = !!P.jx && P.jx.node.type !== 'pass';
@@ -262,12 +263,14 @@ function cardUpdate() {
   const card = cardNow(HUD.notes, s);
   cls('instr', 'gone', !card);
   if (!card) return;
-  HUD.back = cardBack(HUD.back, {
-    v: s.v,
-    junction: s.junction,
-    junctionIn: s.nearIn,
-    fresh: card.start || (!!s.lesson && !LESSON_RUN.moved),
-  });
+  HUD.back =
+    !card.stays &&
+    cardBack(HUD.back, {
+      v: s.v,
+      junction: s.junction,
+      junctionIn: s.nearIn,
+      fresh: card.start || (!!s.lesson && !LESSON_RUN.moved),
+    });
   cls('instr', 'back', HUD.back);
   cls('instr', 'away', cardAway(HUD.back, P.lookYaw || 0));
   put('instrDist', 'text', card.metres == null ? '' : card.metres + ' m');
@@ -302,29 +305,45 @@ function slowTarget() {
   return P.apDist > needed ? 0 : Math.max(5, Math.round(kmh(c.vmax) / 5) * 5);
 }
 
-function taskNow(need) {
+const lookingBack = () => P.gear === 'R' && P.lookAt === 'shR';
+
+function lookBackDue() {
+  if (P.gear !== 'R') {
+    HUD.reversedAt = null;
+    HUD.sawBack = false;
+    return false;
+  }
+  HUD.sawBack ||= lookingBack();
+  if (P.sv < -0.1) HUD.reversedAt ??= EX.t;
+  return !HUD.sawBack && HUD.reversedAt != null && EX.t - HUD.reversedAt < LOOK_BACK_HINT_S;
+}
+
+function taskState() {
   const T = EX.task;
   const s = TASK;
-  s.slow = EX.slowHintT != null && EX.t - EX.slowHintT < 6;
-  s.rule = EX.ruleHint && EX.t - EX.ruleHint.t < RULE_HINT_S ? EX.ruleHint.text : '';
-  s.kerb = EX.kerbGap != null && EX.kerbGap < 0.25 && P.v > 0.5 && !P.jx ? EX.kerbSide || 1 : 0;
-  s.type = T && T.corner ? 'corner' : parkingNow() ? 'park' : '';
-  if (s.type) {
-    s.v = P.v;
-    s.gear = P.gear;
-    s.ind = P.ind || 0;
-    s.manual = !!P.manual;
-    s.around = !!need?.around;
-    s.reversing = T.revT != null;
-    s.passed = !!T.passed;
-    s.revIn = !!T.revIn;
-    s.turnRound = T.type === 'turn';
-  }
+  s.type = EX.phase !== 'drive' ? '' : T && T.corner ? 'corner' : parkingNow() ? 'park' : '';
+  if (!s.type) return s;
+  s.v = P.v;
+  s.gear = P.gear;
+  s.ind = P.ind || 0;
+  s.manual = !!P.manual;
+  s.reversing = T.revT != null;
+  s.passed = !!T.passed;
+  s.revIn = !!T.revIn;
+  s.turnRound = T.type === 'turn';
   if (s.type === 'park') {
     const G = parkPose();
     s.angle = G.dh;
     s.toCar = (G.gu0 + G.gu1) / 2 + 4.5 - G.u;
   }
+  return s;
+}
+
+function taskNow(s, need) {
+  s.slow = EX.slowHintT != null && EX.t - EX.slowHintT < 6;
+  s.rule = EX.ruleHint && EX.t - EX.ruleHint.t < RULE_HINT_S ? EX.ruleHint.text : '';
+  s.kerb = EX.kerbGap != null && EX.kerbGap < 0.25 && P.v > 0.5 && !P.jx ? EX.kerbSide || 1 : 0;
+  s.around = !!need?.around;
   return taskStep(s);
 }
 
@@ -335,7 +354,7 @@ function parkSetDue() {
 }
 
 function promptSnap() {
-  const helping = !!SIM.help && !!SIM.opt.hint && EX.phase === 'drive';
+  const helping = !!SIM.help && !!SIM.opt.hint && !EX.quiet && EX.phase === 'drive';
   const parked = !EX.started && !!P.hand;
   const need = helping && !parked ? lookNeed() : null;
   const side = !helping || parked ? 0 : EX.started ? turnSide() : -1;
@@ -343,7 +362,7 @@ function promptSnap() {
   s.demo = SIM.mode === 'demo';
   s.paused = SIM.state !== 'drive';
   s.help = !!SIM.help;
-  s.hints = !!SIM.opt.hint;
+  s.hints = !!SIM.opt.hint && !EX.quiet;
   s.stalled = !!P.stalled;
   s.hand = !!P.hand;
   s.v = P.v;
@@ -362,6 +381,7 @@ function promptSnap() {
   s.coach = coachShowing();
   s.coachOk = coachTicked();
   s.lesson = SIM.lesson ? lessonAction() : null;
+  s.fading = !!EX.fade && EX.fade.at == null;
   s.env = SIM.env || NO_ENV;
   s.turn = side < 0 ? 'left' : side > 0 ? 'right' : null;
   s.turnNear = !!side && (!EX.started || P.apDist < SIGNAL_FROM);
@@ -370,7 +390,11 @@ function promptSnap() {
   s.mirrorFresh = EX.t - EX.look.mirror < 1;
   s.lookTurn = need?.shoulder ? (need.side < 0 ? 'left' : 'right') : null;
   s.slowTo = helping ? slowTarget() : 0;
-  s.task = helping ? taskNow(need) : null;
+  const task = taskState();
+  s.gearStep = gearStep(task);
+  s.lookBackDue = lookBackDue();
+  s.lookingBack = task.lookingBack = lookingBack();
+  s.task = helping ? taskNow(task, need) : null;
   s.notice = null;
   if (helping) s.notice = hotspotHint(!!promptFor(s));
   return s;

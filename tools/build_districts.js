@@ -1,35 +1,36 @@
 import { streetPoints } from './city_crossings.js';
 import { stationEntrances } from './city_places.js';
-import { FRANKFURT_TREES_ATTRIBUTION, loadFrankfurtTrees } from './city_trees.js';
+import { fetchTreeCsv, municipalTrees } from './city_trees.js';
+import { CACHE as cache, OSM_CREDIT as osm, ROOT as root, bulkArchives, sourcesOf } from './city_sources.js';
+import { signGrid } from './mapillary_signs.js';
 import os from 'node:os';
 import { Color } from 'three';
 import { combineBuildings, roadSurvey, fitBuildings } from './district_geometry.js';
 import { mergeData } from './osm_extract.js';
 import { validateRoads } from './validate_roads.js';
-import { fetchBulk } from './lod2_bulk.js';
 export { mergeData };
-import { MAP, buildPieceMap, setCityGraph } from '../js/core/map.js';
+import { MAP, buildMap, buildPieceMap, setCityGraph } from '../js/core/map.js';
 import { activitySites } from '../js/core/activities.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { buildCityNet, cityOut, cityStats, overpassCached, projector, readCity } from './build_city.js';
 import {
-  BULK,
-  cityGround,
-  cityParts,
-  partRecord,
-  tileGround,
-  tileParts,
-  writeCityTiles,
-} from './build_city_buildings.js';
+  buildCityNet,
+  cityOut,
+  citySignStep,
+  cityStats,
+  loadRestrictions,
+  mappedSigns,
+  overpassCached,
+  projector,
+  readCity,
+} from './build_city.js';
+import { cityGround, cityParts, partRecord, tileGround, tileParts, writeCityTiles } from './build_city_buildings.js';
 import { boxOf } from './build_buildings.js';
 import { BUILDING_TILE, ON_ROAD, facadeFlags, facadeLevels, facadeColour } from '../js/core/tiles.js';
 
-const root = path.join(import.meta.dirname, '..');
-const output = path.join(root, 'dev/generated');
-const cache = path.join(root, '.district-cache');
-const osm = '© OpenStreetMap contributors · ODbL 1.0';
+const PLACES = /^(village|town|suburb|quarter|neighbourhood)$/;
+const EXAM_SEEDS = [1, 2, 3];
 
 export function districtRegion({ id, lat, lon, radius = 700 }) {
   if (typeof id !== 'string' || !/^[a-z0-9][a-z0-9-]*$/.test(id)) throw new Error('Use a lowercase district id');
@@ -62,10 +63,10 @@ function query(proj, x, z, size) {
   return `[out:json][timeout:90][bbox:${bbox}];(way["highway"];way["building"];way["landuse"];way["natural"];way["leisure"];way["barrier"];way["railway"="tram"];way["waterway"~"^(river|riverbank)$"];node["natural"="tree"];node["highway"];node["railway"~"^(station|halt|subway_entrance)$"];nwr["shop"];nwr["amenity"];);out geom;`;
 }
 
-async function source(conf, dir, proj, radius, offline) {
-  if (conf.files) return conf.files.map((f) => JSON.parse(fs.readFileSync(path.resolve(dir, f), 'utf8')));
+const servers = process.env.GLOWLANE_OVERPASS ? [process.env.GLOWLANE_OVERPASS] : undefined;
+
+async function source(conf, proj, radius, offline) {
   const pages = [];
-  const server = process.env.GLOWLANE_OVERPASS || 'https://maps.mail.ru/osm/tools/overpass/api/interpreter';
   const count = Math.ceil(radius / 800);
   const size = (2 * radius) / count;
   for (let i = 0; i < count; i++)
@@ -74,9 +75,57 @@ async function source(conf, dir, proj, radius, offline) {
       const hash = createHash('sha256').update(q).digest('hex');
       const file = path.join(cache, hash + '.json');
       if (offline && !fs.existsSync(file)) throw new Error('Missing local OSM extract for ' + conf.id);
-      pages.push(await overpassCached(q, file, console.log, 0, [server]));
+      pages.push(await overpassCached(q, file, console.log, 0, servers));
     }
+  const key = createHash('sha256')
+    .update(JSON.stringify([conf.lat, conf.lon, radius]))
+    .digest('hex');
+  const file = path.join(cache, 'restrictions-' + key.slice(0, 16) + '.json');
+  if (offline && !fs.existsSync(file)) throw new Error('Missing local OSM turn restrictions for ' + conf.id);
+  pages.push(await loadRestrictions(file, { x0: -radius, x1: radius, z0: -radius, z1: radius }, proj));
   return pages;
+}
+
+function boxAround(proj, radius) {
+  const sw = proj.back(-radius, radius);
+  const ne = proj.back(radius, -radius);
+  return { s: sw.lat, w: sw.lon, n: ne.lat, e: ne.lon };
+}
+
+async function namedPlaces(conf, proj, radius, offline) {
+  const { s, w, n, e } = boxAround(proj, radius);
+  const bbox = [s, w, n, e].map((v) => v.toFixed(6)).join(',');
+  const q = `[out:json][timeout:60][bbox:${bbox}];node["place"~"${PLACES.source}"]["name"];out;`;
+  const file = path.join(cache, 'places-' + createHash('sha256').update(q).digest('hex').slice(0, 16) + '.json');
+  if (offline && !fs.existsSync(file)) return [];
+  const { elements } = await overpassCached(q, file, console.log, 0, servers);
+  return elements
+    .map((el) => ({ name: el.tags.name, ...proj.to(el.lat, el.lon) }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'de'))
+    .map((p) => [p.name, Math.round(p.x), Math.round(p.z)]);
+}
+
+function examAreas(graph, areas) {
+  setCityGraph({ ...graph, areas });
+  const routes = EXAM_SEEDS.map((seed) => {
+    Object.assign(MAP, { town: graph.id, city: true, cityOnly: false, seed, built: false, route: [] });
+    buildMap();
+    return !!MAP.info.plan && MAP.route.length > 0;
+  });
+  return routes.every(Boolean) ? areas : null;
+}
+
+async function officialFiles(conf, buildings, offline) {
+  const files = (conf.lod2 || []).map((f) => path.resolve(root, f));
+  for (const [area, name] of bulkArchives(conf)) {
+    const shared = path.join(os.homedir(), '.cache', 'glowlane', 'lod2-bulk', name + '.zip');
+    const local = path.join(cache, 'lod2-bulk');
+    if (fs.existsSync(shared)) files.push(shared);
+    else if (offline && !fs.existsSync(path.join(local, name + '.zip')))
+      throw new Error('Missing local LoD2 archive ' + name);
+    else files.push(await buildings.fetch(area, name, local));
+  }
+  return files.sort();
 }
 
 function wallColour(tag) {
@@ -155,12 +204,13 @@ export function tramTracks(elements, to, inside) {
   return lines.map((l) => l.flat);
 }
 
-export async function district(conf, dir, target = output, offline = false) {
+export async function district(conf, target, offline = false) {
   const { id, lat, lon, name = id, seed = 7 } = conf;
   if (!Number.isSafeInteger(seed) || seed <= 0) throw new Error('Use a positive integer seed');
+  const { buildings, trees, utmZone, holder } = sourcesOf(conf);
   const region = districtRegion(conf);
   const proj = projector(lat, lon);
-  const pages = await source(conf, dir, proj, region.radius, offline);
+  const pages = await source(conf, proj, region.radius, offline);
   const data = mergeData(pages);
   const town = {
     id,
@@ -174,16 +224,23 @@ export async function district(conf, dir, target = output, offline = false) {
     start: conf.start || { lat, lon },
   };
   const read = readCity(data, proj.to);
-  const { net, site, lone } = buildCityNet(read, region.inside, town, data);
+  const { net, site, lone, bans } = buildCityNet(read, region.inside, town, data, console.log);
   if (!net.edges.length) throw new Error('No drivable road network for ' + id);
-  const graph = cityOut(town, read, region, net, site, lone);
+  const graph = cityOut(town, read, region, net, site, lone, bans);
   delete graph.relation;
+  const box = signGrid(boxAround(proj, region.radius));
+  graph.msigns =
+    (await citySignStep(net, proj.to, { giveWay: read.giveWay, box, offline })) ||
+    mappedSigns(net, proj.to, read.giveWay);
   graph.streetPoints = streetPoints(data.elements, proj.to, region.inside);
   graph.places = stationEntrances(data.elements, proj.to, region.inside);
   const tram = tramTracks(data.elements, proj.to, region.inside);
   if (tram.length) graph.tram = tram;
+  const places = await namedPlaces(conf, proj, region.radius, offline);
+  const areas = examAreas(graph, places.length ? places : [[name, 0, 0]]);
+  if (areas) graph.areas = areas;
   setCityGraph(graph);
-  Object.assign(MAP, { town: id, city: true, cityOnly: true });
+  Object.assign(MAP, { town: id, city: true, cityOnly: true, built: false, route: [] });
   const sim = buildPieceMap(seed);
   const sites = sim && activitySites(sim.edgeList);
   if (!sites?.length) throw new Error('No playable lane for ' + id + '. Increase the radius.');
@@ -193,36 +250,31 @@ export async function district(conf, dir, target = output, offline = false) {
   const keep = (p) => region.inside(p.x, p.z);
   for (const key of ['shops', 'stops', 'trees', 'lamps']) ground[key] = ground[key].filter(keep);
   const sources = [osm];
-  if (conf.baumkataster === 'frankfurt') {
-    const municipalTrees = await loadFrankfurtTrees(cache, proj.to, region.inside, ground.trees, offline, console.log);
-    ground.trees.push(...municipalTrees);
-    sources.push(FRANKFURT_TREES_ATTRIBUTION);
-    graph.attribution += ' · ' + FRANKFURT_TREES_ATTRIBUTION;
+  if (trees) {
+    const file = await fetchTreeCsv(trees, cache, offline);
+    ground.trees.push(...municipalTrees(file, proj.to, region.inside, ground.trees, utmZone));
+    sources.push(trees.credit);
+    graph.attribution += ' · ' + trees.credit;
   }
-  const files = (conf.lod2 || []).map((f) => path.resolve(dir, f));
-  for (const archiveName of conf.lod2Bulk || []) {
-    const found = BULK.find(([, key]) => key === archiveName);
-    const area = found ? found[0] : conf.lod2Area;
-    if (!area) throw new Error('Unknown Hessen LoD2 archive ' + archiveName);
-    const global = path.join(os.homedir(), '.cache', 'glowlane', 'lod2-bulk', archiveName + '.zip');
-    const local = path.join(cache, 'lod2-bulk');
-    if (fs.existsSync(global)) files.push(global);
-    else if (offline && !fs.existsSync(path.join(local, archiveName + '.zip')))
-      throw new Error('Missing local LoD2 archive ' + archiveName);
-    else files.push(await fetchBulk(area, archiveName, local));
-  }
+  const files = buildings ? await officialFiles(conf, buildings, offline) : [];
   const footprints = data.elements.map((w) => osmPart(w, proj.to)).filter((g) => g && keep(g.c));
   const official = files.length
-    ? await cityParts(files.sort(), proj.to, (p) => Math.max(Math.abs(p.x), Math.abs(p.z)) <= region.radius + 250)
+    ? await cityParts(
+        files,
+        proj.to,
+        (p) => Math.max(Math.abs(p.x), Math.abs(p.z)) <= region.radius + 250,
+        undefined,
+        utmZone,
+      )
     : [];
   const fused = combineBuildings(
     footprints,
     official.filter((g) => keep(g.c)),
   );
   if (files.length) {
-    if (!fused.summary.officialParts) throw new Error('No LoD2 coverage in ' + id);
-    sources.push('LoD2 · HVBG Hessen · dl-de/zero-2.0, bearbeitet');
-    graph.attribution += ' · LoD2 HVBG Hessen';
+    if (!fused.summary.officialParts) throw new Error('No LoD2 coverage in ' + id + ': check lod2Bulk in its record');
+    sources.push(buildings.credit);
+    graph.attribution += ' · LoD2 ' + holder;
   }
   if (!fused.parts.length) throw new Error('No usable building footprints for ' + id);
   const survey = roadSurvey(sim.edgeList);
@@ -299,6 +351,7 @@ export function fromCenter(value, options = {}) {
   const id = options.id ?? 'district-' + digest;
   const conf = {
     id,
+    ...(options.state ? { state: options.state } : {}),
     lat,
     lon,
     seed,
@@ -309,41 +362,3 @@ export function fromCenter(value, options = {}) {
   districtRegion(conf);
   return conf;
 }
-
-async function main() {
-  const args = process.argv.slice(2);
-  const input = args.find((x) => !x.startsWith('--')) ?? path.join(import.meta.dirname, 'districts.example.json');
-  const options = Object.fromEntries(
-    args
-      .filter((x) => x.startsWith('--') && x.includes('='))
-      .map((x) => [x.slice(2, x.indexOf('=')), x.slice(x.indexOf('=') + 1)]),
-  );
-  const rows =
-    options.center != null ? [fromCenter(options.center, options)] : JSON.parse(fs.readFileSync(input, 'utf8'));
-  if (!Array.isArray(rows) || !rows.length || new Set(rows.map((r) => r.id)).size !== rows.length)
-    throw new Error('Provide an array with unique district ids');
-  for (const conf of rows) {
-    try {
-      const report = await district(conf, path.dirname(input), output, args.includes('--offline'));
-      if (args.includes('--publish')) {
-        const src = path.join(output, conf.id);
-        const pub = path.join(root, 'public', 'towns', conf.id, 'v1');
-        fs.rmSync(pub, { recursive: true, force: true });
-        fs.mkdirSync(pub, { recursive: true });
-        for (const name of fs.readdirSync(src)) {
-          if (name === 'graph.json' || name === 'index.json' || /^t_-?\d+_-?\d+\.bin$/.test(name)) {
-            fs.copyFileSync(path.join(src, name), path.join(pub, name));
-          }
-        }
-        report.published = 'public/towns/' + conf.id + '/v1/';
-      }
-      console.log(report);
-      console.log('Open http://127.0.0.1:5173' + report.simulator);
-    } catch (error) {
-      console.error(conf.id, error.message);
-      process.exitCode = 1;
-    }
-  }
-}
-
-if (import.meta.url === 'file://' + process.argv[1]) await main();

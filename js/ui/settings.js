@@ -1,16 +1,16 @@
 import { HELP_LEVELS, SIM } from '../core/state.js';
-import { ACTIONS, INPUT, inputLoadMap } from '../input/controls.js';
+import { ACTIONS, INPUT, inputLoadMap, keyUnused, keyWorks } from '../input/controls.js';
 import { HT, htStart, htStop } from '../input/headtrack.js';
 import { audio, speakStop } from '../audio/sound.js';
 import { $, $$, $1, bi, langFromBrowser, tx } from './dom.js';
 import { escHtml } from '../core/util.js';
+import { camInUse } from './camrules.js';
 import { camViewShow } from './camview.js';
 import { busEmit } from '../core/events.js';
 import { conditionsDefaultOnce } from '../core/conditions.js';
 
 const REMAP = { clash: null, drawing: false };
 const GAIN_NORMAL = 4;
-const LOOK_ACTIONS = ['shL', 'shR', 'mirror'];
 let keyLayout = null;
 export function loadKeyLayout() {
   if (navigator.keyboard && navigator.keyboard.getLayoutMap)
@@ -45,6 +45,7 @@ export function loadOpt() {
     SIM.opt.exFbV = 2;
   }
   if (!['auto', 'high', 'low'].includes(SIM.opt.gfx)) SIM.opt.gfx = 'auto';
+  if (!camInUse(SIM.opt)) SIM.opt.cam = false;
   inputLoadMap(SIM.opt.keys);
   if (SIM.opt.fovUser == null) SIM.opt.fovUser = SIM.opt.fov !== 62;
   if (!SIM.opt.fovUser) SIM.opt.fov = window.innerWidth / Math.max(1, window.innerHeight) >= 1.77 ? 70 : 62;
@@ -71,12 +72,11 @@ export function keyLabel(code) {
   return code.replace(/^Key|^Digit/, '');
 }
 const ownKeys = (id) => INPUT.map[id].filter((c) => !/^(Pad|Touch):/.test(c));
-const keyFree = (code) => !Object.values(INPUT.map).some((codes) => codes.includes(code));
-export const actionKeys = (id) => [...new Set((INPUT.map[id] ? ownKeys(id) : []).map(keyLabel))];
+const actionKeys = (id) => [...new Set((INPUT.map[id] ? ownKeys(id) : []).map(keyLabel))];
 
 const kbd = (label) => '<kbd>' + escHtml(label) + '</kbd>';
 const firstKeys = (ids) => ids.map((id) => actionKeys(id)[0]).filter(Boolean);
-export function keyLegendHtml() {
+function keyLegendHtml() {
   const manual = SIM.opt.trans === 'manual';
   const rows = [
     [firstKeys(['gas', 'left', 'brake', 'right']), 'Fahren und lenken', 'Drive and steer'],
@@ -89,14 +89,16 @@ export function keyLegendHtml() {
     );
   rows.push([firstKeys(['repeat']), 'Ansage wiederholen', 'Repeat instruction']);
   if (!manual) rows.push([firstKeys(['gear']), 'Rückwärtsgang', 'Reverse']);
-  if (!manual) rows.push([[keyLabel('KeyC')], 'Tempo halten', 'Hold speed']);
+  if (INPUT.lookKeys)
+    rows.push([firstKeys(['shR']), 'Nach hinten schauen (im R-Gang)', 'Look behind you (in reverse)']);
+  if (!manual && keyUnused('KeyC')) rows.push([[keyLabel('KeyC')], 'Tempo halten', 'Hold speed']);
   return rows
     .filter(([keys]) => keys.length)
     .map(([keys, de, en]) => '<li><span class="legKeys">' + keys.map(kbd).join('') + '</span>' + bi(de, en) + '</li>')
     .join('');
 }
 
-const usedActions = () => ACTIONS.filter((a) => INPUT.lookKeys || !LOOK_ACTIONS.includes(a.id));
+const usedActions = () => ACTIONS.filter((a) => keyWorks(a.id));
 const keyTableHtml = () =>
   usedActions()
     .map(
@@ -117,7 +119,7 @@ export function fillKeys() {
   }
   for (const el of $$('kbd[data-code]')) {
     el.textContent = keyLabel(el.dataset.code);
-    el.hidden = !keyFree(el.dataset.code);
+    el.hidden = !keyUnused(el.dataset.code);
   }
   for (const el of $$('[data-legend]')) el.innerHTML = keyLegendHtml();
   for (const el of $$('[data-keytable]')) el.innerHTML = keyTableHtml();
@@ -309,7 +311,7 @@ export function bindOptions() {
         busEmit('cameraSetup');
         return;
       }
-      if (k === 'cam') o.htSetup = o.cam ? (o.htSetup === 'done' ? 'done' : undefined) : 'skip';
+      if (k === 'cam') o.htSetup = o.cam ? 'done' : 'skip';
       saveOpt();
       busEmit('settingChanged', k, o[k]);
       if (k === 'cam' || k === 'selfView') camApply();
@@ -338,7 +340,7 @@ export function camApply() {
     camNoteState = s;
     camNoteRender();
   };
-  if (o.cam && !HT.on && HT.status === 'off') htStart($('cam'), st);
+  if (camInUse(o) && !HT.on && HT.status === 'off') htStart($('cam'), st);
   else if (!o.cam && (HT.on || HT.starting || HT.stream)) {
     htStop();
     st('aus');

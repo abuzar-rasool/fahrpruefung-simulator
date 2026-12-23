@@ -121,12 +121,18 @@ window.BOT = {
     if (n.type === 'prio' && !n.prio.includes(e.id)) return ms(20);
     return 99;
   },
+  turnsInAgainst(w, e, mine) {
+    if (w.type !== 'car' || (!w.conn && w.apDist >= 35)) return false;
+    const c = w.conn || w.next;
+    return !!c && c.out === e && c.outIdx !== mine;
+  },
   nextJunction(c) {
     const e = c.out;
     const n = c.outIdx === 0 ? e.nb : e.na;
     const ln = e.lane[c.outIdx];
     if (!ln || !n || !n.armOf || !n.armOf[e.id] || ln.len > 40) return null;
-    return { speed: this.entrySpeed(n, e), metres: c.poly.len + ln.len };
+    const halt = n.type === 'light' && /^[ry]/.test(sigState(n, e.id, TR.time, 'straight'));
+    return { speed: halt ? ms(7) : this.entrySpeed(n, e), metres: c.poly.len + ln.len };
   },
   laneHold(pl, pr) {
     const was = this.lastE === P.e && this.lastDir === P.dir ? this.lastPl : null;
@@ -166,11 +172,38 @@ window.BOT = {
     }
     return null;
   },
+  waitingBeside() {
+    return TR.veh.some((w) => Math.cos(w.h - P.h) < 0.5 && hyp(w.x - P.x, w.z - P.z) < 11);
+  },
+  turnsOffAhead() {
+    const from = P.jx ? P.jx.inEdge : P.e;
+    const c = Math.cos(P.h);
+    const s = Math.sin(P.h);
+    let room = 1e9;
+    for (const w of TR.veh) {
+      const ahead = (w.x - P.x) * c + (w.z - P.z) * s;
+      const beside = Math.abs((w.z - P.z) * c - (w.x - P.x) * s);
+      if (w.conn && w.conn.in === from && w.conn.turn !== 'straight' && w.v < 5 && ahead > 0 && beside < 6)
+        room = Math.min(room, ahead - (P.len + w.len) / 2);
+    }
+    return room;
+  },
+  someoneBehind() {
+    const c = Math.cos(P.h);
+    const s = Math.sin(P.h);
+    return TR.veh.some((w) => {
+      const back = -((w.x - P.x) * c + (w.z - P.z) * s) - (P.len + w.len) / 2;
+      return back > -1 && back < 4 && Math.abs((w.z - P.z) * c - (w.x - P.x) * s) < 2.2;
+    });
+  },
   kerbAway() {
     if (!P.e || (!P.e.town && !P.jx)) return 0;
     const { wheels } = kerbContact(P, EX.task && EX.task.corner ? EX.task.I.n : null);
-    const near = (w) => clamp((w.overlap + 0.4) / 0.3, 0, 1.5);
-    return (near(wheels[1]) + near(wheels[3]) - near(wheels[0]) - near(wheels[2])) * 1.5;
+    const turnsRight = (P.conn || P.apConn)?.turn === 'right';
+    const slow = turnsRight ? 0 : clamp((6 - P.v) / 2, 0, 1);
+    const room = this.waitingBeside() ? 0.15 : 0.4 + 0.1 * slow;
+    const near = (w) => clamp((w.overlap + room) / 0.3, 0, 1.5);
+    return (near(wheels[1]) + near(wheels[3]) - near(wheels[0]) - near(wheels[2])) * (1.5 + 2.5 * slow);
   },
   bendCap(pl, nx, s0) {
     let cap = 99;
@@ -212,7 +245,8 @@ window.BOT = {
     };
     const X = this.wrong;
     for (const W of TR.veh)
-      if (!(X.pullout && W.pull) && !(X.bikefollow && W.carLane)) chk(W, W.type === 'bike' ? 1.35 : 1.95 - offR);
+      if (!(X.pullout && W.pull) && !(X.bikefollow && W.carLane))
+        chk(W, W.type === 'bike' ? 1.35 : P.jx && W.v < 0.3 ? 2.15 : 1.95 - offR);
     for (const W of TR.parked) if (!W.bay) chk(W, 1.6);
     for (const W of TR.peds) if (W.onRoad && !(X.ball && (W.ball || W.child))) chk(W, 1.6);
     if (EX.doorEv && EX.doorEv.c.door > 0.02 && !X.door) {
@@ -392,8 +426,12 @@ window.BOT = {
         const ang = wrapPi(Math.atan2(dz, dx) - P.h);
         const sideErr = pr.d - offR - lcOff;
         const drift = EX.started && !inJ && P.e && P.e.town && Math.abs(sideErr) < 0.9 ? sideErr * 2 : 0;
+        const turning = P.jx ? P.conn : inJ && nx && P.apConn;
+        const tightTurn = turning && turning.turn === 'right' && this.tight(turning) && this.waitingBeside();
         const want = clamp(
-          Math.atan((2 * CAR.L * Math.sin(ang)) / Math.hypot(dx, dz)) * CAR.ratio - drift + this.kerbAway(),
+          Math.atan((2 * CAR.L * Math.sin(ang)) / Math.hypot(dx, dz)) * CAR.ratio * (tightTurn ? 1.4 : 1) -
+            drift +
+            this.kerbAway(),
           -WHEEL_MAX,
           WHEEL_MAX,
         );
@@ -434,7 +472,7 @@ window.BOT = {
           if (c && n.type !== 'pass') {
             const me = B.me;
             me.v = P.v;
-            me.waitT = 0;
+            me.waitT = d < 3 && P.v < 0.3 && B.meNode === n ? me.waitT + DT : 0;
             if (B.meNode !== n) {
               B.meNode = n;
               me.stopped = false;
@@ -488,6 +526,7 @@ window.BOT = {
           const safe = ped ? 6 : bike ? 7 + P.v * 0.6 : 4.5 + kmh(P.v) * 0.55;
           vt = Math.min(vt, Math.max(0, L.v + (L.gap - safe) * 0.45), L.gap < safe * 0.5 ? 0 : 99);
         }
+        if (!B.wrong.row) vt = Math.min(vt, need(0, this.turnsOffAhead() - 4));
         for (const p of TR.peds)
           if (
             p.onRoad &&
@@ -563,12 +602,7 @@ window.BOT = {
                   const wd = W.idx === 0 ? a - wes : wes - b;
                   if ((wes > a - 2 && wes < b + 2) || (wd >= -2 && wd < Math.max(26, W.v * 6))) busy = true;
                 }
-              for (const W of TR.veh)
-                if (
-                  W.type === 'car' &&
-                  ((W.conn && W.conn.out === P.e) || (!W.conn && W.next && W.next.out === P.e && W.apDist < 35))
-                )
-                  busy = true;
+              if (TR.veh.some((W) => this.turnsInAgainst(W, P.e, bi))) busy = true;
               if (busy && toE > 0.5 && !B.wrong.narrow) vt = Math.min(vt, toE > 3 ? need(0, toE - 3) * 0.8 : 0);
               if (every && toE < 35 && !B.wrong.narrowInd) {
                 exLook('mirror');
@@ -632,16 +666,17 @@ window.BOT = {
             d < far &&
             st &&
             st.node === n.id &&
+            (st.said || d < 26) &&
             (() => {
               const c = connFor(n, P.e, st.out);
-              return c && c.turn !== 'straight' && n.type !== 'pass' && n.type !== 'roundabout' ? c : null;
+              return signalSide(c) ? c : null;
             })();
           if (!EX.started) {
             if (!B.wrong.pullMir) exLook('mirror');
             if (!B.wrong.pullInd && P.ind !== -1) playerAction('indL');
             if (EX.t > 1.2 && !B.wrong.pullSh) exLook('shL');
           } else if (turnAhead) {
-            const w = turnAhead.turn === 'left' ? -1 : 1;
+            const w = signalSide(turnAhead);
             const sk = (B.wrong.shSide ? -w : w) < 0 ? 'shL' : 'shR';
             const W2 = B.wrong;
             if (!W2.mir) exLook('mirror');
@@ -782,6 +817,7 @@ window.BOT = {
         if (dh > -0.012) set('stop');
       }
       if (Math.abs(P.wheel - wheelT) > 1.2) vt = 0;
+      if (this.someoneBehind()) vt = 0;
       if (G.rear < 0.4) set('stop');
     } else if (K.ph === 'stop') {
       vt = 0;
@@ -840,7 +876,7 @@ window.BOT = {
       vt = W.revFast ? 2.8 : 0.75;
       const r = reverseSteer(I.rev, P.x, P.z, P.h, CAR.L, CAR.cRear);
       wheelT = clamp(r.d * CAR.ratio, -WHEEL_MAX, WHEEL_MAX);
-      if (Math.abs(P.wheel - wheelT) > 1.5) vt = 0;
+      if (Math.abs(P.wheel - wheelT) > 1.5 || this.someoneBehind()) vt = 0;
       if (this.i % 40 === 0 && !W.revLook) exLook('shR');
       if (I.rev.project(P.x, P.z).s >= I.sEnd) set('stop');
     } else if (K.ph === 'stop') {

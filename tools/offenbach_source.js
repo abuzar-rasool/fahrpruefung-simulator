@@ -29,7 +29,7 @@ export async function buildOffenbach(dir, { offline = false, facades } = {}) {
   }
   if (offline) {
     requireFile(facadeFile);
-    for (const key of ['boundary', 'corridor', 'corridor-a661', 'corridor-west', 'corridor-a3east'])
+    for (const key of ['boundary', 'corridor', 'corridor-a661', 'corridor-west', 'corridor-a3east', 'restrictions'])
       requireFile(path.join(osmCache, key + '.json'));
     for (const [, name] of BULK) requireFile(path.join(bulkCache, name + '.zip'));
     if (!signCacheComplete()) throw new Error('Offline Mapillary sign cache incomplete');
@@ -43,9 +43,9 @@ export async function buildOffenbach(dir, { offline = false, facades } = {}) {
   ]);
   const { data, region, town, proj } = await loadCity(osmCache);
   const read = readCity(data, proj);
-  const { net, site, lone } = buildCityNet(read, region.inside, town, data);
-  const graph = cityOut(town, read, region, net, site, lone);
-  const signs = await citySignStep(net, proj);
+  const { net, site, lone, bans } = buildCityNet(read, region.inside, town, data);
+  const graph = cityOut(town, read, region, net, site, lone, bans);
+  const signs = await citySignStep(net, proj, { giveWay: read.giveWay, offline });
   if (signs) graph.msigns = signs;
   graph.streetPoints = await cityStreetPoints({ data, region, town, proj }, osmCache, console.log, offline);
   fs.writeFileSync(path.join(dir, 'graph.json'), JSON.stringify(graph) + '\n');

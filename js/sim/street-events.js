@@ -13,7 +13,7 @@ export const VAN = {
   minHalfWidth: 2.7,
   hint: 45,
 };
-export const COURTESY = { after: 12, lasts: 14 };
+const COURTESY = { after: 12, lasts: 14 };
 export const VAN_GAP = { fault: 0.4, serious: 0.2, seriousSpeed: ms(20) };
 export const HURRY = {
   speed: 2.7,
@@ -128,7 +128,7 @@ export function vanSpots(e, idx, parked) {
   return spots;
 }
 
-export function laneAround(lane, s, shift) {
+function laneAround(lane, s, shift) {
   const pts = [];
   const put = (q) => {
     const w =
@@ -346,7 +346,7 @@ function hiddenByParked(TR, P, e, s, from) {
   });
 }
 
-export function sendHurrying(TR, P, run) {
+function sendHurrying(TR, P, run) {
   const bus = TR.bus;
   const e = bus.e;
   const s = hurryLine(bus);

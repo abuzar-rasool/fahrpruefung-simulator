@@ -149,6 +149,11 @@ export function uiAudioUnlock() {
   }
 }
 
+export function uiAudioSleep(asleep) {
+  if (!context || context.state === 'closed' || (!asleep && !unlocked)) return;
+  (asleep ? context.suspend() : context.resume()).catch(() => {});
+}
+
 function ready() {
   return unlocked && context && context.state !== 'closed' && soundOn();
 }

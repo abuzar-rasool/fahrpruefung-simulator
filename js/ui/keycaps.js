@@ -1,10 +1,11 @@
 import { escHtml } from '../core/util.js';
-import { INPUT } from '../input/controls.js';
+import { INPUT, keyWorks } from '../input/controls.js';
 import { P } from '../sim/player.js';
 import { bi } from './dom.js';
 import { keyLabel } from './settings.js';
 
 const PAD = {
+  pause: 'View',
   hand: 'A',
   gas: 'RT',
   brake: 'LT',
@@ -28,7 +29,6 @@ const WHEEL = {
   shL: 'B8',
   shR: 'B7',
 };
-const LOOKS = ['mirror', 'shL', 'shR'];
 const SEEN = { frame: 0, padT: 0, keyT: 0, kind: 'keys' };
 
 export const onTouch = () => document.documentElement.classList.contains('touch');
@@ -62,12 +62,12 @@ const keyOf = (action) => (FIXED[action] || INPUT.map[action] || []).find((c) =>
 
 export function capsKey(actions, kind) {
   let key = kind;
-  for (const action of actions) key += '|' + (LOOKS.includes(action) && !INPUT.lookKeys ? '' : keyOf(action));
+  for (const action of actions) key += '|' + (keyWorks(action) ? keyOf(action) : '');
   return key;
 }
 
 function capText(action, kind) {
-  if (LOOKS.includes(action) && !INPUT.lookKeys) return '';
+  if (!keyWorks(action)) return '';
   const set = kind === 'pad' ? PAD : kind === 'wheel' ? WHEEL : null;
   const fixed = set && !(kind === 'wheel' && P.manual && /^ind/.test(action)) ? set[action] : null;
   if (Array.isArray(fixed)) return bi(escHtml(fixed[0]), escHtml(fixed[1]));

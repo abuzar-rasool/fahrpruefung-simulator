@@ -35,4 +35,9 @@ export const MODES = {
 export const PRACTICE_MODES = ['train', 'free'];
 export const practiceModeOf = (mode) => (mode === 'free' ? 'free' : 'train');
 export const modeOf = (mode) => MODES[mode] || MODES.exam;
+export const ROAM_NAME = ['Frei fahren', 'Free roam'];
+export function driveName({ mode, lesson, freeSpot = null }) {
+  if (lesson) return [lesson.de, lesson.en];
+  return mode === 'free' && freeSpot?.roam ? ROAM_NAME : modeOf(mode).name;
+}
 export const OPENING_LINES = [MODES.exam.first, MODES.train.first, MODES.free.first];

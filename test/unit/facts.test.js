@@ -5,6 +5,8 @@ import path from 'node:path';
 import { CITIES } from '../../js/data/cities.js';
 import { MAP, buildPieceMap, cityGraphUrl, setCityGraph } from '../../js/core/map.js';
 import { factsUrl, hazardsNear, loadFacts, readFacts, stopsNear, trafficOf } from '../../js/core/facts.js';
+import { JUNCTIONS } from '../../js/data/hotspots.js';
+import { isTrainedJunction } from '../../js/sim/spots.js';
 import { SOURCES, graphStamp } from '../../tools/build_street_facts.js';
 
 const TOWNS = path.join(import.meta.dirname, '..', '..', 'public', 'towns');
@@ -66,6 +68,25 @@ test('hazards near a point come nearest first and name the usual accident patter
     hazardsNear(facts, 10, 0, 100, ['playground']).map((h) => h.kind),
     ['playground'],
   );
+});
+
+const SCENES = {
+  fields: [
+    ...['spot', 'count', 'bike', 'foot', 'motorbike', 'lorry', 'from', 'to'],
+    ...['workdays', 'winter', 'dusk', 'dark', 'wet'],
+  ],
+  rows: [[0, 4, 3, 0, 0, 0, 14, 17, 4, 1, 0, 1, 1]],
+};
+
+test('a trained junction carries its typical accident, and a pack without that table still works', () => {
+  const [junction] = hazardsNear(readFacts(pack({ scenes: SCENES })), 10, 0, 20);
+  assert.deepEqual([junction.scene.count, junction.scene.bike], [4, 3]);
+  assert.deepEqual([junction.scene.from, junction.scene.to], [14, 17]);
+  const [older] = hazardsNear(readFacts(pack()), 10, 0, 20);
+  assert.equal(older.scene, undefined);
+  const broken = readFacts(pack({ scenes: { ...SCENES, rows: [[0]] } }));
+  assert.equal(broken.problem, null);
+  assert.equal(hazardsNear(broken, 10, 0, 20)[0].scene, undefined);
 });
 
 test('a stretch without one main accident pattern says so', () => {
@@ -136,7 +157,8 @@ for (const { id } of CITIES)
     assert.equal(raw.graph.stamp, graphStamp(graph), 'the map changed: run node tools/build_street_facts.js');
     assert.equal(readFacts(raw, graph).problem, null);
     for (const source of [SOURCES.accidents, SOURCES.map, SOURCES.timetable]) assert.ok(raw.sources.includes(source));
-    for (const [name, least] of Object.entries(LEAST[id])) assert.ok(raw[name].rows.length >= least, `${id} ${name}`);
+    for (const [name, least] of Object.entries(LEAST[id] || {}))
+      assert.ok(raw[name].rows.length >= least, `${id} ${name}`);
   });
 
 for (const { id } of CITIES)
@@ -167,4 +189,21 @@ for (const { id } of CITIES)
     } finally {
       Object.assign(MAP, before);
     }
+  });
+
+for (const { id } of CITIES)
+  test(`${id}: every trained junction knows how often, with whom and when its accidents happened`, () => {
+    const { hazards, problem } = readFacts(read(id, 'facts.json'), read(id, 'graph.json'));
+    assert.equal(problem, null);
+    for (const junction of JUNCTIONS[id]) {
+      const hazard = hazards.find((h) => isTrainedJunction(h, junction));
+      const { count, bike, foot, from, to, ...parts } = hazard.scene;
+      assert.ok(count >= 2 && count <= hazard.count, junction.id);
+      if (/Bike$/.test(junction.hint)) assert.equal(bike, count, junction.id);
+      if (/Foot$|^pedestrian$/.test(junction.hint)) assert.equal(foot, count, junction.id);
+      for (const [name, n] of Object.entries(parts)) assert.ok(n >= 0 && n <= count, `${junction.id} ${name}`);
+      assert.equal(from < 0, count < 4, junction.id);
+      assert.ok(from < 0 ? to < 0 : from < to && to <= 24, junction.id);
+    }
+    assert.equal(hazards.filter((h) => h.scene).length, JUNCTIONS[id].length);
   });

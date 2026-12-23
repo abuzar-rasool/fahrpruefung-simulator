@@ -6,7 +6,7 @@
 
 <p>
   <a href="https://abuzar-rasool.github.io/fahrpruefung-simulator/"><img alt="Play in browser" src="https://img.shields.io/badge/Play_in_browser-2f855a"></a>
-  <img alt="Version 2.0.0" src="https://img.shields.io/badge/version-v2.0.0-2b6cb0">
+  <img alt="Version 2.2.0" src="https://img.shields.io/badge/version-v2.2.0-2b6cb0">
   <a href="LICENSE"><img alt="Source-Available licence" src="https://img.shields.io/badge/licence-Source--Available-4a5568"></a>
 </p>
 
@@ -28,23 +28,27 @@
 
 ## What you get
 
+- **Start with one thing at a time.** A two-minute introduction on a quiet street teaches speed, steering, braking, signalling and looking over your shoulder, then one left turn with all of it. The next step comes only when you have managed the one before.
 - **Learn in six steps.** Follow the Learning Path from First Drive → Moving Off → 30-Zone → Right Before Left → Traffic Lights → Mock Exam.
+- **Drive wherever you like.** Free roam lets you choose the street and the direction on the city map. Nobody tells you the way, but your mistakes are still pointed out.
+- **Practise at real junctions.** At junctions in Offenbach and Frankfurt with many recorded accidents you meet the situation that is typical there, for example a cyclist from the side. The list says what the official statistics record.
 - **Pick a spot on the Practice Map.** Jump straight to a street or choose a type of junction to try again. Your browser saves your progress on this device.
-- **Take a full mock exam in Offenbach am Main.** Follow a route from the TÜV test centre through town, for up to 20 minutes. Every route has a 30 zone, a country road and an emergency stop.
+- **Take a full mock exam in Offenbach am Main.** Start at TÜV Offenbach and follow a new route every time, for up to 30 minutes. Every route has a 30 zone, a country road and an emergency stop, and some take the Autobahn too.
+- **Practise one topic at real places.** Choose Autobahn, left turns, roundabouts, basic tasks or another topic. A session of about 4 to 8 minutes takes you to several places, different ones each time, and tells you after each one how it went.
 - **Drive through a living city.** People walk, wait at the stops and cross the road. Zebra crossings and bus stops in Offenbach lie where they really are, and traffic is busy on main roads and quiet in side streets.
 - **Practise in Frankfurt am Main.** Choose TÜV Kalbach, TÜV Rebstock or Innenstadt.
 - **Recognise the real streets.** Buildings, street trees, lawns and the Frankfurt skyline come from official survey data, aerial photographs and OpenStreetMap.
 - **Build the habit of looking.** With a webcam, turn your head to check mirrors and blind spots. Switch to keyboard checks at any time.
 - **Read the road.** Practise German right-of-way rules with official traffic signs, cars, cyclists and pedestrians. Get feedback on your lane position and how close you drive to the kerb.
 - **Watch your speed.** Practice and exam drives warn you above 3 km/h over the limit. Correct your speed immediately. More than 5 km/h over in town or 10 km/h outside town for longer than three seconds ends the mock test.
-- **Follow the examiner.** Hear directions in German and read along with English subtitles.
+- **Follow the examiner.** Hear directions in German and read along with English subtitles. They come about eight seconds before the junction, and when a lane change would get tight, the examiner asks for the lane first.
 - **Know what to practise next.** Your test-style report shows when each mistake happened and gives you a tip for your next drive.
 
 ## How a drive works
 
 <table>
   <tr>
-    <td width="33%"><img src="docs/images/story-1-menu.jpg" alt="Main menu with one button that starts the introduction"><br><b>1. Press the main button.</b> It shows your next step, from the first drive to the mock exam (<em>Probeprüfung</em>).</td>
+    <td width="33%"><img src="docs/images/story-1-menu.jpg" alt="Home screen with free roam and the mock test side by side, practice below"><br><b>1. Choose how to drive.</b> Free roam (<em>Frei fahren</em>) or the mock test (<em>Probeprüfung</em>). New drivers start with a short introduction.</td>
     <td width="33%"><img src="docs/images/story-2-drive.jpg" alt="The examiner starts the test and asks you to move off"><br><b>2. Follow directions.</b> “Bitte fahren Sie los” means “Please move off.”</td>
     <td width="33%"><img src="docs/images/story-3-report.jpg" alt="Result page: Bestanden, with one minor fault and a tip"><br><b>3. Read your result.</b> <em>Bestanden</em> means you passed.</td>
   </tr>
@@ -63,9 +67,9 @@
 
 ## Start driving
 
-**[Play in your browser](https://abuzar-rasool.github.io/fahrpruefung-simulator/)** on a computer. No installation needed. If you’re new, the main button starts a short first drive.
+**[Play in your browser](https://abuzar-rasool.github.io/fahrpruefung-simulator/)** on a computer. No installation needed. The start page lets you try four situations at once; *Drive now* opens the simulator. If you’re new, its main button starts the two-minute introduction. To skip the start page, bookmark [the simulator itself](https://abuzar-rasool.github.io/fahrpruefung-simulator/drive.html).
 
-You drive with the keyboard at once. After the first drive, Glowlane offers to set up your camera, so you practise turning your head. Your video stays on your device. You can also find the setup in Help and Settings.
+You drive with the keyboard. If your computer has a camera, your first visit asks once whether you want to set it up, so you practise turning your head as in the real test. That is recommended, but you can go on with the keys. Your video stays on your device. As long as the camera is off, the setup waits on the home screen; you also find it in Help and Settings.
 
 | Action                                    | Default controls                                  |
 | ----------------------------------------- | ------------------------------------------------- |
@@ -123,7 +127,7 @@ A webcam is optional. The first start needs an internet connection to load the c
 
 **Can I use a phone or tablet?** Turn a tablet sideways to use the on-screen wheel, pedals and buttons. Phones aren’t supported yet.
 
-**What data do you collect?** Settings and progress stay in your browser. If you decline statistics, Glowlane still counts visits anonymously. It only shares driving statistics such as faults with your consent. You can change your choice in Settings. Read the [privacy notice](https://abuzar-rasool.github.io/fahrpruefung-simulator/privacy.html).
+**What data do you collect?** Settings and progress stay in your browser. If you decline statistics, Glowlane still counts visits anonymously. It only shares driving statistics, such as faults and how smoothly the picture ran, with your consent. You can change your choice in Settings. Read the [privacy notice](https://abuzar-rasool.github.io/fahrpruefung-simulator/privacy.html).
 
 ## For contributors & developers
 

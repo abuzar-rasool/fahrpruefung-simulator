@@ -1,17 +1,24 @@
 import { MAP, START } from '../core/map.js';
 import { SIM } from '../core/state.js';
-import { clamp, escHtml } from '../core/util.js';
+import { escHtml } from '../core/util.js';
 import { busEmit, busOn } from '../core/events.js';
-import { loadProgress, nextOpenLesson, skillStatus } from '../core/learning.js';
+import { loadProgress, nextOpenLesson, skillStatus, topicSkill } from '../core/learning.js';
 import { LESSONS } from '../data/lessons.js';
-import { discoverSpots, mapBounds, nearestRoadSpot } from '../sim/spots.js';
+import { EX } from '../sim/examiner.js';
+import { TOPICS } from '../data/topics.js';
+import { enoughPlaces, minutesFor } from '../core/topic-round.js';
+import { placesFor } from '../sim/topic-places.js';
+import { roamFromStart, spotStillThere } from '../sim/roam.js';
+import { discoverSpots } from '../sim/spots.js';
 import { uiSfx } from '../audio/uisfx.js';
 import { APP } from './actions.js';
 import { closeDialog, openDialog } from './dialog.js';
 import { $, $$, bi } from './dom.js';
 import { forgetHints, junctionYears, practiceJunctions } from './hotspots.js';
-import { MODES } from './modes.js';
+import { factsLine } from './junction-practice.js';
+import { MODES, ROAM_NAME } from './modes.js';
 import { keepSeedOnce, newTownGate, startPracticeDrive, townPending } from './seedui.js';
+import { bindSpotMap, openSpotMap, showOnMap } from './spot-map.js';
 import { NB } from './verdict.js';
 
 const EXTRA_SPOTS = ['roundabout', 'zebra', 'land'];
@@ -27,9 +34,62 @@ const ROUTE = {
   note: ['Wie die Probeprüfung, aber mit Hinweisen', 'Like the mock test, but with hints'],
 };
 
-const PICK = { items: [], chosen: null, fromPause: false, bounds: null, tf: null };
+const TOPIC_GROUP = {
+  title: ['Nach Thema', 'By topic'],
+  note: [
+    'Du fährst mehrere echte Stellen nacheinander, jedes Mal andere.',
+    'You drive several real places one after the other, different ones each time.',
+  ],
+};
+const SINGLE_GROUP = { title: ['Einzeln üben', 'One exercise at a time'] };
 
-export function practiceItems({ spots, junctions = [], hasRoute, progress }) {
+const ROAM = {
+  id: 'spot:roam',
+  roam: true,
+  name: ROAM_NAME,
+  note: [
+    'Wähle auf der Karte, wo du startest und in welche Richtung.',
+    'Choose on the map where you start and which way.',
+  ],
+};
+const ASK = ['Was möchtest du üben?', 'What do you want to practise?'];
+const ASK_ROAM = ['Wo möchtest du starten?', 'Where do you want to start?'];
+const GO = ['Übung starten', 'Start exercise'];
+const GO_ROAM = ['Hier losfahren', 'Start here'];
+
+const PICK = { items: [], chosen: null, fromPause: false, roamStart: null };
+const LAST_START = new Map();
+
+function topicRow({ id, de, en, noteDe, noteEn }, places, progress) {
+  return {
+    id: 'topic:' + id,
+    topicId: id,
+    name: [de, en],
+    minutes: minutesFor(places),
+    note: [noteDe, noteEn],
+    status: STATUS[skillStatus(progress, topicSkill(id))] || null,
+    places,
+  };
+}
+
+const grouped = (items, group) => items.map((item, i) => (i ? item : { ...item, group }));
+
+function junctionGroup() {
+  const [from, to] = junctionYears();
+  return {
+    title: ['Echte Kreuzungen', 'Real junctions'],
+    note: [
+      `Hier gab es ${from} bis ${to} Unfälle mit Verletzten. Du übst die typische Situation, keinen bestimmten Unfall.`,
+      `People were injured in accidents here between ${from} and ${to}. You practise the typical situation, not one particular accident.`,
+    ],
+  };
+}
+
+export function practiceItems({ roamStart = null, spots, junctions = [], topicPlaces = {}, hasRoute, progress }) {
+  const topics = TOPICS.flatMap((topic) => {
+    const places = topicPlaces[topic.id] || [];
+    return enoughPlaces(places) ? [topicRow(topic, places, progress)] : [];
+  });
   const spotOf = (id) => spots.find((s) => s.id === id) || null;
   const lessons = LESSONS.filter((l) => ANYWHERE.includes(l.id) || spotOf(l.spot)).map((l) => ({
     id: 'lesson:' + l.id,
@@ -43,102 +103,71 @@ export function practiceItems({ spots, junctions = [], hasRoute, progress }) {
   const extra = EXTRA_SPOTS.map(spotOf)
     .filter(Boolean)
     .map((s) => ({ id: 'spot:' + s.id, name: [s.de, s.en], spot: s }));
-  return [
+  const single = [
     ...(hasRoute ? [{ ...ROUTE, spot: spotOf('start') }] : []),
     ...lessons.filter((l) => !l.last),
     ...extra,
     ...lessons.filter((l) => l.last),
-    ...junctions.map((s, i) => ({
-      id: 'spot:' + s.id,
-      name: [s.de, s.en],
-      note: [s.tipDe, s.tipEn],
-      spot: s,
-      opensGroup: i === 0,
-    })),
+  ];
+  const real = junctions.map((s) => ({
+    id: 'lesson:' + s.id,
+    lessonId: s.id,
+    name: [s.de, s.en],
+    note: factsLine(s.facts, s.scene.hint),
+    status: STATUS[skillStatus(progress, s.id)] || null,
+    spot: s,
+  }));
+  return [
+    { ...ROAM, spot: roamStart },
+    ...grouped(topics, TOPIC_GROUP),
+    ...(topics.length ? grouped(single, SINGLE_GROUP) : single),
+    ...(real.length ? grouped(real, junctionGroup()) : []),
   ];
 }
 
-function firstChoice(items, progress) {
-  const wanted = [
-    SIM.state === 'pause' && SIM.lesson && 'lesson:' + SIM.lesson.id,
-    SIM.state === 'pause' && SIM.freeSpot && 'spot:' + SIM.freeSpot.id,
-    progress.lastFaultLesson && 'lesson:' + progress.lastFaultLesson,
-    'lesson:' + nextOpenLesson(progress),
-  ];
+const currentDrive = () => [
+  SIM.lesson?.topic && 'topic:' + SIM.lesson.topic,
+  SIM.lesson && 'lesson:' + SIM.lesson.id,
+  SIM.freeSpot && 'spot:' + SIM.freeSpot.id,
+  SIM.mode === 'train' && ROUTE.id,
+];
+
+const nextPractice = (items, progress) => [
+  progress.lastFaultLesson && 'lesson:' + progress.lastFaultLesson,
+  items.find((item) => item.topicId && !item.status)?.id,
+  'lesson:' + nextOpenLesson(progress),
+  items.find((item) => !item.roam)?.id,
+];
+
+function firstChoice(items, progress, practise) {
+  const wanted = SIM.state === 'pause' ? currentDrive() : practise ? nextPractice(items, progress) : [];
   for (const id of wanted) {
     const item = items.find((i) => i.id === id);
     if (item) return item;
   }
-  return items[0] || null;
+  return items.find((i) => i.id === ROAM.id);
 }
 
-const token = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-
-function mapView(cv) {
-  const box = cv.getBoundingClientRect();
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
-  const w = Math.max(1, Math.round(box.width));
-  const h = Math.max(1, Math.round(box.height));
-  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
-    cv.width = Math.round(w * dpr);
-    cv.height = Math.round(h * dpr);
-  }
-  const b = PICK.bounds || (PICK.bounds = mapBounds(MAP));
-  const scale = Math.min(w / Math.max(1, b.maxX - b.minX), h / Math.max(1, b.maxZ - b.minZ));
-  PICK.tf = {
-    scale,
-    ox: w / 2 - ((b.minX + b.maxX) / 2) * scale,
-    oy: h / 2 - ((b.minZ + b.maxZ) / 2) * scale,
-  };
-  return { w, h, dpr, ...PICK.tf };
+function firstStart() {
+  const wanted = [SIM.state === 'pause' && SIM.freeSpot?.roam && SIM.freeSpot, LAST_START.get(MAP.town)];
+  return wanted.find((spot) => spot && spotStillThere(MAP, spot)) || roamFromStart(MAP, START);
 }
 
-function drawRoads(g, view, major) {
-  g.beginPath();
-  for (const e of MAP.edgeList) {
-    if (e.kind === 'motorway' || e.kind === 'ramp' || !e.poly || e.poly.p.length < 2) continue;
-    if ((e.kind === 'main' || e.kind === 'land') !== major) continue;
-    e.poly.p.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](p.x * view.scale + view.ox, p.z * view.scale + view.oy));
-  }
-  g.strokeStyle = token(major ? '--map-main' : '--map-street');
-  g.lineWidth = major ? clamp(view.scale * 9, 2, 6) : clamp(view.scale * 6, 1, 4);
-  g.stroke();
+function startAt(spot) {
+  PICK.roamStart = spot;
+  LAST_START.set(MAP.town, spot);
+  const item = PICK.items.find((i) => i.id === ROAM.id);
+  item.spot = spot;
+  choose(item);
 }
 
-function drawPlace(g, view, spot, active) {
-  const x = spot.x * view.scale + view.ox;
-  const y = spot.z * view.scale + view.oy;
-  g.beginPath();
-  if (active) {
-    const c = Math.cos(spot.h);
-    const s = Math.sin(spot.h);
-    const at = (along, right) => [x + c * along - s * right, y + s * along + c * right];
-    g.moveTo(...at(15, 0));
-    g.lineTo(...at(-10, 9));
-    g.lineTo(...at(-5, 0));
-    g.lineTo(...at(-10, -9));
-    g.closePath();
-  } else g.arc(x, y, 5, 0, Math.PI * 2);
-  g.fillStyle = token(active ? '--brand' : '--surface');
-  g.strokeStyle = token(active ? '--bg' : '--ink');
-  g.lineWidth = active ? 3 : 2;
-  g.stroke();
-  g.fill();
-}
-
-function drawMap() {
-  const cv = $('spotMap');
-  if ($('freeSpot').hidden) return;
-  const g = cv.getContext('2d');
-  const view = mapView(cv);
-  g.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
-  g.clearRect(0, 0, view.w, view.h);
-  g.lineCap = 'round';
-  g.lineJoin = 'round';
-  drawRoads(g, view, false);
-  drawRoads(g, view, true);
-  for (const item of PICK.items) if (item.spot && item !== PICK.chosen) drawPlace(g, view, item.spot, false);
-  if (PICK.chosen?.spot) drawPlace(g, view, PICK.chosen.spot, true);
+function mapNote(item) {
+  if (!item?.roam) return ['Oder tippe auf eine Straße, um frei zu fahren.', 'Or pick a street for a free drive.'];
+  const { de, en, oneway, turnable } = item.spot;
+  if (turnable) return [de, en];
+  return oneway
+    ? [de + '. Einbahnstraße, nur diese Richtung.', en + '. One-way street, this direction only.']
+    : [de + '. Andersherum geht es nicht weiter.', en + '. The road does not go on the other way.'];
 }
 
 function choose(item) {
@@ -150,14 +179,19 @@ function choose(item) {
     row.tabIndex = row === (checked || rows[0]) ? 0 : -1;
   }
   if (checked) checked.scrollIntoView({ block: 'nearest' });
-  const street = item?.own ? escHtml(item.spot.street) : '';
-  $('spotMapTip').innerHTML = !item?.own
-    ? bi('Oder klicke auf eine Straße.', 'Or click a street.')
-    : street
-      ? bi('Eigener Startort: ' + street, 'Your start: ' + street)
-      : bi('Eigener Startort', 'Your own start');
+  const [noteDe, noteEn] = mapNote(item).map(escHtml);
+  $('spotMapTip').innerHTML = item?.roam ? `<strong>${bi(noteDe, noteEn)}</strong>` : bi(noteDe, noteEn);
+  $('bSpotTurn').hidden = !item?.roam || !item.spot.turnable;
+  const go = item?.roam ? GO_ROAM : GO;
+  $('spotGoBtn').innerHTML = bi(go[0], go[1]);
   $('spotGoBtn').disabled = !item;
-  drawMap();
+  const others = PICK.items.flatMap((i) => (i.spot && i !== item && !i.roam ? i.spot : []));
+  showOnMap({
+    places: item?.places || (item?.roam ? [] : others),
+    spot: item?.places ? null : item?.spot,
+    roam: !!item?.roam,
+    autobahn: !!item?.roam || item?.topicId === 'autobahn',
+  });
 }
 
 function launch() {
@@ -168,12 +202,15 @@ function launch() {
   if (item.id === ROUTE.id) {
     SIM.freeSpot = null;
     startPracticeDrive('train');
+  } else if (item.topicId) {
+    busEmit('modeSelected', 'topic');
+    APP.startTopic(item.topicId);
   } else if (item.lessonId) {
     busEmit('modeSelected', 'lesson');
     APP.startLesson(item.lessonId);
   } else {
     SIM.freeSpot = item.spot;
-    if (PICK.fromPause) {
+    if (PICK.fromPause && EX.phase !== 'done' && (!item.roam || SIM.mode === 'free')) {
       forgetHints();
       APP.jumpSpot(item.spot);
       return;
@@ -183,19 +220,10 @@ function launch() {
   }
 }
 
-function groupHtml() {
-  const [from, to] = junctionYears();
-  return (
-    '<div class="pickGroup" role="presentation"><strong>' +
-    bi('Echte Kreuzungen', 'Real junctions') +
-    '</strong><small>' +
-    bi(
-      `Hier gab es ${from} bis ${to} Unfälle mit Verletzten.`,
-      `People were injured in accidents here between ${from} and ${to}.`,
-    ) +
-    '</small></div>'
-  );
-}
+const groupHtml = ({ title, note }) =>
+  `<div class="pickGroup" role="presentation"><strong>${bi(title[0], title[1])}</strong>` +
+  (note ? `<small>${bi(note[0], note[1])}</small>` : '') +
+  '</div>';
 
 function rowHtml(item) {
   const minutes = item.minutes
@@ -203,7 +231,7 @@ function rowHtml(item) {
     : ['', ''];
   const name = item.name.map((text, i) => escHtml(text) + minutes[i]);
   return (
-    (item.opensGroup ? groupHtml() : '') +
+    (item.group ? groupHtml(item.group) : '') +
     `<button class="pickRow" type="button" role="radio" aria-checked="false" data-item="${escHtml(item.id)}">` +
     `<span class="ml"><strong>${bi(name[0], name[1])}</strong>` +
     (item.note ? `<small>${bi(item.note[0], item.note[1])}</small>` : '') +
@@ -215,35 +243,50 @@ function rowHtml(item) {
 
 function fillList(progress) {
   const spots = discoverSpots(MAP, START).filter((s) => !s.hidden);
-  PICK.items = practiceItems({ spots, junctions: practiceJunctions(), hasRoute: !!MAP.route?.length, progress });
+  PICK.items = practiceItems({
+    roamStart: PICK.roamStart,
+    spots,
+    junctions: practiceJunctions(),
+    topicPlaces: Object.fromEntries(TOPICS.map(({ id }) => [id, placesFor(MAP, id, START)])),
+    hasRoute: !!MAP.route?.length,
+    progress,
+  });
   $('spotList').innerHTML = PICK.items.map(rowHtml).join('');
 }
 
 function addJunctions() {
-  if ($('freeSpot').hidden) return;
+  if ($('freeSpot').hidden || $('spotList').hidden) return;
   const { chosen } = PICK;
   const inList = $('spotList').contains(document.activeElement);
   fillList(loadProgress());
-  choose(chosen?.own ? chosen : PICK.items.find((item) => item.id === chosen?.id) || null);
+  choose(PICK.items.find((item) => item.id === chosen?.id) || null);
   const row = inList && $('spotList').querySelector('[aria-checked="true"]');
   if (row instanceof HTMLElement) row.focus({ preventScroll: true });
 }
 
-export function openFreePicker({ fromPause = false } = {}) {
+export function openFreePicker({ fromPause = false, practise = false } = {}) {
   if (!fromPause && townPending()) {
-    newTownGate('picker');
+    newTownGate(practise ? 'practice' : 'picker');
     return;
   }
   PICK.fromPause = fromPause;
-  PICK.bounds = null;
+  PICK.roamStart = firstStart();
   const progress = loadProgress();
-  fillList(progress);
+  const roamOnly = !fromPause && !practise;
+  if (roamOnly) PICK.items = [{ ...ROAM, spot: PICK.roamStart }];
+  else fillList(progress);
+  $('spotList').hidden = roamOnly;
+  $('freeSpot').classList.toggle('roamOnly', roamOnly);
   openDialog($('freeSpot'));
+  openSpotMap();
   $(fromPause ? 'pause' : 'menu').hidden = true;
   for (const id of ['settings', 'help', 'town']) $(id).hidden = true;
   $('spotList').scrollTop = 0;
-  choose(firstChoice(PICK.items, progress));
-  const row = $('spotList').querySelector('[aria-checked="true"]');
+  const first = firstChoice(PICK.items, progress, practise);
+  const ask = first.roam ? ASK_ROAM : ASK;
+  $('spotT').innerHTML = bi(ask[0], ask[1]);
+  choose(first);
+  const row = roamOnly ? $('spotGoBtn') : $('spotList').querySelector('[aria-checked="true"]');
   if (row instanceof HTMLElement) row.focus({ preventScroll: true });
   uiSfx('whoosh');
 }
@@ -275,19 +318,8 @@ function listKey(ev) {
 }
 
 export function bindFreePicker() {
-  const cv = $('spotMap');
-  cv.addEventListener('click', (ev) => {
-    if (!PICK.tf) return;
-    const r = cv.getBoundingClientRect();
-    const x = (ev.clientX - r.left - PICK.tf.ox) / PICK.tf.scale;
-    const z = (ev.clientY - r.top - PICK.tf.oy) / PICK.tf.scale;
-    const spot = nearestRoadSpot(MAP, x, z);
-    if (!spot) return;
-    uiSfx('select');
-    choose({ id: 'own', own: true, name: [spot.de, spot.en], spot });
-  });
+  bindSpotMap(startAt);
   busOn('factsReady', addJunctions);
-  new ResizeObserver(drawMap).observe(cv);
   $('spotList').addEventListener('keydown', listKey);
   $('spotList').addEventListener('click', (ev) => {
     const row = ev.target instanceof Element ? ev.target.closest('.pickRow') : null;

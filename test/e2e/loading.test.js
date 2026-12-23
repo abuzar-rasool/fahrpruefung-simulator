@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { POLL, browser, serve } from '../helpers/browser.js';
+import { visitor } from '../helpers/interruptions.js';
 import { gameSuite } from '../helpers/suite.js';
 
 const ONE_TEST = { timeout: 180000 };
@@ -38,3 +40,40 @@ test('a city that cannot be loaded says so and offers to load again', ONE_TEST, 
   assert.equal(at.text, 'Die Stadt konnte nicht geladen werden. Prüfe deine Verbindung.');
   assert.deepEqual([at.bar, at.retry, at.focus], [false, true, 'bBootReload']);
 });
+
+test(
+  'the back button after changing the city shows a working menu, not an endless loading screen',
+  ONE_TEST,
+  async () => {
+    const srv = await serve(undefined, 'no-cache');
+    const br = await browser({ ignoreDefaultArgs: ['--disable-back-forward-cache'] });
+    try {
+      const page = await (await br.newContext({ viewport: { width: 1280, height: 800 }, locale: 'de-DE' })).newPage();
+      await page.addInitScript(visitor);
+      const ready = () =>
+        page.waitForFunction(
+          () => document.documentElement.dataset.boot === 'ready' && document.getElementById('boot').hidden,
+          null,
+          POLL,
+        );
+      await page.goto(srv.url + '?seed=7&town=hanau&mute');
+      await ready();
+      await page.click('#bObNoCam');
+      await page.click('#bTown');
+      await page.click('#townList [data-town="dorf"]');
+      await page.click('#bTownGo');
+      await page.waitForFunction(() => !/town=hanau/.test(location.search), null, POLL);
+      await ready();
+      await page.goBack({ waitUntil: 'commit' }).catch(() => {});
+      await page.waitForFunction(() => /town=hanau/.test(location.search), null, POLL);
+      await ready();
+      assert.equal(await page.evaluate(() => sessionStorage.getItem('cameBack')), '1', 'Chrome kept the old page');
+      assert.equal(await page.locator('#ob').isVisible(), false, 'nobody is asked about the camera twice');
+      await page.click('#bSettings');
+      assert.equal(await page.locator('#settings').isVisible(), true);
+    } finally {
+      await br.close();
+      srv.close();
+    }
+  },
+);

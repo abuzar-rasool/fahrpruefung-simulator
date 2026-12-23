@@ -1,11 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { SIM } from '../../js/core/state.js';
 import { INPUT, inputLoadMap } from '../../js/input/controls.js';
 import { lookStep } from '../../js/input/look.js';
 import { P } from '../../js/sim/player.js';
 import { EX, exFinish } from '../../js/sim/examiner.js';
 import { startSimDrive } from '../../js/sim/drive.js';
-import { FACE_LOST_MS, FACE_TURNED_MS, camInUse, faceGuardNext, faceGuardOn, faceSeen } from '../../js/ui/camrules.js';
+import {
+  FACE_LOST_MS,
+  FACE_TURNED_MS,
+  camAsked,
+  camInUse,
+  camOffered,
+  faceGuardNext,
+  faceGuardOn,
+  faceSeen,
+} from '../../js/ui/camrules.js';
+import { loadOpt } from '../../js/ui/settings.js';
 
 test('the camera replaces the look keys only after it has been set up', () => {
   assert.equal(camInUse({ cam: false }), false, 'a first visit');
@@ -13,6 +24,61 @@ test('the camera replaces the look keys only after it has been set up', () => {
   assert.equal(camInUse({ cam: false, htSetup: 'done' }), false, 'set up, switched off');
   assert.equal(camInUse({ cam: false, htSetup: 'skip' }), false);
   assert.equal(camInUse({ cam: true, htSetup: 'done' }), true);
+});
+
+test('stored settings switch the camera on only when they say exactly that it is on and set up', (t) => {
+  const { localStorage, window } = globalThis;
+  const opt = { ...SIM.opt };
+  t.after(() => {
+    Object.assign(globalThis, { localStorage, window });
+    Object.assign(SIM.opt, { htSetup: undefined }, opt);
+  });
+  globalThis.window = { innerWidth: 1366, innerHeight: 650 };
+  const camera = (saved) => {
+    SIM.opt.htSetup = undefined;
+    globalThis.localStorage = { getItem: () => JSON.stringify(saved), setItem() {} };
+    loadOpt();
+    return SIM.opt.cam;
+  };
+  assert.equal(camera({ cam: true, htSetup: 'done' }), true);
+  for (const saved of [
+    { cam: 'false', htSetup: 'skip' },
+    { cam: 'false', htSetup: 'done' },
+    { cam: 1, htSetup: 'done' },
+    { cam: true, htSetup: 'skip' },
+    { cam: true },
+  ])
+    assert.equal(camera(saved), false, JSON.stringify(saved));
+});
+
+const FIRST_VISIT = { camFree: false, device: 'desktop', there: true, opt: { cam: false }, search: '' };
+const ASKED = { asked: true, offered: true };
+const RECOMMENDED = { asked: false, offered: true };
+const NOTHING = { asked: false, offered: false };
+function visit(more = {}) {
+  const at = { ...FIRST_VISIT, ...more };
+  const offered = camOffered(at);
+  return { asked: camAsked({ ...at, offered }), offered };
+}
+
+test('whoever has not decided about the camera is asked once, the others only see the recommendation', () => {
+  assert.deepEqual(visit(), ASKED, 'a first visit');
+  assert.deepEqual(visit({ opt: { cam: false, lastMode: 'exam' } }), ASKED, 'a returning player who was never asked');
+  assert.deepEqual(visit({ opt: { cam: false, htSetup: 'skip' } }), RECOMMENDED, 'went on with the keys');
+  assert.deepEqual(visit({ opt: { cam: false, htSetup: 'done' } }), RECOMMENDED, 'switched the camera off again');
+  assert.deepEqual(visit({ opt: { cam: true } }), RECOMMENDED, 'allowed the camera and left before the end');
+  assert.deepEqual(visit({ opt: { cam: true, htSetup: 'done' } }), NOTHING, 'already looks with the head');
+});
+
+test('a phone, a tablet, a computer without a camera and a scripted browser never hear of the camera', () => {
+  for (const at of [{ device: 'mobile' }, { device: 'tablet' }, { there: false }, { camFree: true }])
+    assert.deepEqual(visit(at), NOTHING, JSON.stringify(at));
+});
+
+test('a link to a drive or a lesson starts without the question', () => {
+  for (const search of ['?go=free', '?lang=en&go=exam', '?lesson=first-drive'])
+    assert.deepEqual(visit({ search }), RECOMMENDED, search);
+  for (const search of ['?town=offenbach', '?lang=en', '?mango=1']) assert.deepEqual(visit({ search }), ASKED, search);
 });
 
 test('a player without a camera is never stopped for a missing face', () => {

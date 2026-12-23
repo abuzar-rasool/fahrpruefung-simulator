@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
-import { serve, POLL } from '../test/helpers/browser.js';
+import { GAME, serve, POLL } from '../test/helpers/browser.js';
 
 if (!process.argv[2]) throw new Error('Pass the built baseline directory as the first argument');
 const before = await serve(path.resolve(process.argv[2]));
@@ -48,7 +48,7 @@ try {
         if (message.type() === 'error' && /THREE|WebGL|shader/i.test(message.text())) errors.push(message.text());
       });
       const server = variant === 'before' ? before : after;
-      await page.goto(`${server.url}?debug&nointro&seed=7&time=${time}&weather=${weather}`);
+      await page.goto(`${server.url}${GAME}?debug&nointro&seed=7&time=${time}&weather=${weather}`);
       await page.waitForFunction(() => !!window.renderer, null, POLL);
       await page.bringToFront();
       const gpu = await page.evaluate(() => {

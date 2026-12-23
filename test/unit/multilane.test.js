@@ -5,6 +5,7 @@ import { Poly, bezQ, hyp } from '../../js/core/util.js';
 import { EX, exInit, exLook, exStep } from '../../js/sim/examiner.js';
 import { P, playerReset } from '../../js/sim/player.js';
 import { TR, trafficInit, updatePlayerNav } from '../../js/sim/traffic.js';
+import { faultLabel, faultTitle } from '../../js/ui/faulttitles.js';
 import { useCity } from '../helpers/fingerprint.js';
 
 let cityBuilt = false;
@@ -46,7 +47,7 @@ function start(e, idx) {
 }
 
 function driveAlong(path, n, out, onStep) {
-  EX.plan = [{ node: n.id, out: out.id, said: true }];
+  EX.plan = [{ node: n.id, out: out.id, said: true, calledAt: -60 }];
   const q0 = path.at(0);
   playerReset(q0.x, q0.z, Math.atan2(q0.dz, q0.dx), 6);
   P.hand = false;
@@ -97,19 +98,20 @@ test('on a street with two lanes, turning left from the left-hand lane is no Ein
   assert.ok(!driveAlong(turnPath(lanes[lanes.length - 1], c, 50), n, c.out).includes('einordnen'));
 });
 
-test('changing lanes on a multi-lane street without indicator, mirror and shoulder check is a fault each', () => {
+function intoTheLeftLane(onStep) {
   const { n, e, a, c } = multiLaneTurns().find((t) => t.c.turn === 'left' && !t.c.appr && t.lanes.length === 2);
   start(e, a.inIdx);
   const lead = c.lead;
-  const faults = driveAlong(new Poly(lead.p.slice(0, Math.max(3, lead.p.length - 2))), n, c.out);
+  return driveAlong(new Poly(lead.p.slice(0, Math.max(3, lead.p.length - 2))), n, c.out, onStep);
+}
+
+test('changing lanes on a multi-lane street without indicator, mirror and shoulder check is a fault each', () => {
+  const faults = intoTheLeftLane();
   for (const code of ['lcInd', 'lcMir', 'lcSh']) assert.ok(faults.includes(code), code + ' missing in ' + faults);
 });
 
 test('changing lanes with indicator, mirror and shoulder check in time is no fault', () => {
-  const { n, e, a, c } = multiLaneTurns().find((t) => t.c.turn === 'left' && !t.c.appr && t.lanes.length === 2);
-  start(e, a.inIdx);
-  const lead = c.lead;
-  const faults = driveAlong(new Poly(lead.p.slice(0, Math.max(3, lead.p.length - 2))), n, c.out, (s) => {
+  const faults = intoTheLeftLane((s) => {
     P.ind = -1;
     if (Math.round(s * 10) % 20 === 0) {
       exLook('mirror');
@@ -119,9 +121,44 @@ test('changing lanes with indicator, mirror and shoulder check in time is no fau
   for (const code of ['lcInd', 'lcMir', 'lcSh']) assert.ok(!faults.includes(code), code + ' in ' + faults);
 });
 
+test('a signal that comes less than a second before the lane change is late, only one that is off is missing', () => {
+  let changedAt = 0;
+  let lane = 0;
+  intoTheLeftLane((s) => {
+    if (P.ln > lane) changedAt = s;
+    lane = P.ln;
+  });
+  assert.ok(changedAt > 20);
+  const card = (from, until = 0) => {
+    intoTheLeftLane((s) => (P.ind = s > changedAt - 6 * from && (!until || s <= changedAt - 6 * until) ? -1 : 0));
+    const fault = EX.faults.find((f) => f.code === 'lcInd');
+    return fault && [faultLabel(fault).en, faultTitle(fault).en, faultTitle(fault).de];
+  };
+  const missing = ['Minor fault', 'Lane change: no signal', 'Spurwechsel ohne Blinker'];
+  const late = ['Minor fault', 'Indicated too late', 'Zu spät geblinkt'];
+  assert.deepEqual(card(0), missing);
+  assert.deepEqual(card(0.9), late);
+  assert.equal(card(1.1), undefined);
+  assert.deepEqual(card(1.1, 0.3), late, 'on for 0.8 s, just switched off');
+  assert.deepEqual(card(3, 1.5), missing, 'off again long before the lane change');
+});
+
 test('a bend in a street with two lanes is no junction: the car keeps its lane and needs no lane change', () => {
   wholeCity();
   const bends = MAP.nodeList.filter((n) => n.type === 'pass' && n.arms.some((a) => a.e.lanes));
   assert.ok(bends.length > 0);
   for (const n of bends) for (const c of n.conns) assert.ok(!c.lead, n.id + ' ' + c.id);
+});
+
+test('no road works squeeze a street with several lanes per direction into one', () => {
+  for (let seed = 1; seed <= 12; seed++) {
+    useCity(seed);
+    const squeezed = MAP.edgeList.filter((e) => e.narrow && e.lanes);
+    assert.deepEqual(
+      squeezed.map((e) => e.id),
+      [],
+      'seed ' + seed,
+    );
+  }
+  cityBuilt = false;
 });

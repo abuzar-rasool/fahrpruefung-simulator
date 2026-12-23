@@ -1,7 +1,7 @@
 const row = (window, trim, wall, room) => [window, trim, wall, room];
 
-export const FINISH = { plaster: 0, brick: 1, smooth: 2, sheet: 3 };
-export const RELIEF = { none: 0, joints: 1, historic: 2, panels: 3, spandrel: 4 };
+const FINISH = { plaster: 0, brick: 1, smooth: 2, sheet: 3 };
+const RELIEF = { none: 0, joints: 1, historic: 2, panels: 3, spandrel: 4 };
 export const ROOM = { home: 0, office: 1, lobby: 2, door: 3 };
 
 const { plaster, brick, smooth, sheet } = FINISH;
@@ -44,23 +44,23 @@ export const PLASTER = [
   0xdcd6c6, 0xbfae97, 0xe8dcc0, 0xc3cdb9, 0xd9c3a6, 0xb3b1ab, 0xe5c4b0, 0xddbd78, 0xe4e3de, 0xa9907c, 0xdccba2,
   0x9fabb0,
 ];
-export const PERIOD = [
+const PERIOD = [
   0xe2cfa4, 0xc9947c, 0xd9d2c1, 0xc99f5c, 0xb4b99f, 0xe9dfc6, 0xb8a183, 0xd8ac95, 0xcfc7b4, 0xdcc083, 0xa9b0ab,
   0xe3d6b8, 0xb98468, 0xcdb68c, 0xe8e2d4, 0xa7a28c, 0xdfc6b0,
 ];
-export const CONTEMPORARY = [
+const CONTEMPORARY = [
   0xeceae4, 0x8d8b86, 0xd8cfbf, 0xb5a390, 0xe3e1da, 0x73777a, 0xcfd2cf, 0xc7b79d, 0xa3a9a6, 0xe9e0cd, 0x9a7f6b,
 ];
-export const CLINKER = [0x86492f, 0x6f4032, 0x985840, 0x7d5442, 0x914c3a, 0x64423a, 0xa06d4d];
-export const OFFICE = [
+const CLINKER = [0x86492f, 0x6f4032, 0x985840, 0x7d5442, 0x914c3a, 0x64423a, 0xa06d4d];
+const OFFICE = [
   0xb7b6af, 0x7d8488, 0xcfc9bb, 0x9c9384, 0xdad8d1, 0x666b6e, 0xb3a58d, 0xa3aaac, 0x8a7567, 0xc4c6c3, 0x54595d,
 ];
-export const HALL = [0xb9bdbd, 0x8f989c, 0xcbc6b8, 0x7f8f98, 0xa3a59c, 0xd2d3cf, 0x6f7a80, 0x9aa390, 0xb2a790];
+const HALL = [0xb9bdbd, 0x8f989c, 0xcbc6b8, 0x7f8f98, 0xa3a59c, 0xd2d3cf, 0x6f7a80, 0x9aa390, 0xb2a790];
 export const TILED = [
   0x8a4433, 0x5b4136, 0x3b3f44, 0x9c5038, 0x6e4132, 0x4a4643, 0x7c3a2d, 0x50545a, 0x945a41, 0x33363b, 0x6b4a3b,
 ];
-export const NEUTRAL = [0xd6d1c4, 0xcdc8bb, 0xdcd8ce];
-export const TIMBER = [0x86715c, 0x6c5e50, 0x968c7e, 0x7a6a5c];
+const NEUTRAL = [0xd6d1c4, 0xcdc8bb, 0xdcd8ce];
+const TIMBER = [0x86715c, 0x6c5e50, 0x968c7e, 0x7a6a5c];
 export const FLAT = [0x77797b, 0x6d7074, 0x85878a, 0x7c7b76];
 
 const wrap = (v, n) => ((v % n) + n) % n;
@@ -150,8 +150,8 @@ function bigBuilding(use, top, pick, paint) {
   return look('punched', 'lobby', paint(CONTEMPORARY));
 }
 
-export const GABLE = 64;
-export const ATTIC = 128;
+const GABLE = 64;
+const ATTIC = 128;
 
 export function facadeBytes(style, floors, bays, { gable = false, attic = false } = {}) {
   const storeys = Math.min(63, floors) + (gable ? GABLE : 0) + (attic ? ATTIC : 0);

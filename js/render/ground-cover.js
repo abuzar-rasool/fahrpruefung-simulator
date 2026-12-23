@@ -90,9 +90,12 @@ export function coverGround(material, view, paving, renderer = null) {
           float ragged = (diffuseColor.g / max(ground.g, .001) - .3) * .5;
           float lawn = smoothstep(.36, .58, texture2D(coverMap, (coverPoint - coverAt.xy) * coverAt.z).r + ragged);
           vec2 paverDx = dFdx(coverPoint), paverDy = dFdy(coverPoint);
+          float worn = ${plain ? '.35' : 'textureGrad(coverPavers, coverPoint * .017, paverDx * .017, paverDy * .017).g'};
+          vec2 patchy = coverPoint * .11 + sin(coverPoint.yx * vec2(.07, .05)) * 1.9;
+          float dry = sin(patchy.x) * sin(patchy.y * 1.2) * .35 + sin(patchy.x * 3.7 + patchy.y * 2.9) * .15 + .5;
+          diffuseColor.rgb *= mix(vec3(.72, .84, .72), vec3(1.16, 1.08, .94), dry);
           if (lawn < .99) {
             float slab = dot(textureGrad(coverPavers, coverPoint * .31, paverDx * .31, paverDy * .31).rgb, vec3(.3, .59, .11));
-            float worn = ${plain ? '.35' : 'textureGrad(coverPavers, coverPoint * .017, paverDx * .017, paverDy * .017).g'};
             diffuseColor.rgb = mix(vec3(.86, .84, .79) * slab * (.72 + worn * .8), diffuseColor.rgb, lawn);
           }
         }

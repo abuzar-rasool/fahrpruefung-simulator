@@ -4,16 +4,18 @@ import { MAP } from '../../js/core/map.js';
 import { SIM } from '../../js/core/state.js';
 import { AP } from '../../js/sim/autopilot.js';
 import { driveStep, startSimDrive } from '../../js/sim/drive.js';
-import { EX, exStep } from '../../js/sim/examiner.js';
+import { EX, exStep, parkPose } from '../../js/sim/examiner.js';
 import { P } from '../../js/sim/player.js';
 import { TR, mkVeh, placeOnLane, trafficStep, updatePlayerNav } from '../../js/sim/traffic.js';
+import { closeCity } from '../helpers/exam-drive.js';
+import { useCity } from '../helpers/fingerprint.js';
 import { town } from '../helpers/game.js';
 
 const DT = 1 / 60;
 
-function atParkingStreet() {
+function atParkingStreet(open = () => town(3)) {
   SIM.opt.townStyle = 'auto';
-  town(3);
+  open();
   startSimDrive('demo');
   driveStep(DT, {}, null);
   const e = MAP.edges[MAP.role.park];
@@ -98,4 +100,17 @@ test('waiting for passing cars in the middle of parking does not end the task', 
   TR.veh.length = 0;
   for (let i = 0; i < 60 * 8; i++) exStep(DT);
   assert.equal(EX.phase, 'done');
+});
+
+test('on a wide street the demonstration driver stops further ahead and still ends inside the space', () => {
+  try {
+    const { e } = atParkingStreet(() => useCity(12, 'exam'));
+    assert.ok(e.hw > 4, `${e.street} is ${e.hw * 2} m wide`);
+    while (AP.pk?.ph !== 'done' && !EX.crash) driveStep(DT, {}, null);
+    assert.equal(EX.crash, null);
+    const { inGap, front, rear } = parkPose();
+    assert.ok(inGap && front > 0.4 && rear > 0.4, `${front.toFixed(2)} m in front, ${rear.toFixed(2)} m behind`);
+  } finally {
+    closeCity();
+  }
 });

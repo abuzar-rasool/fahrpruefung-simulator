@@ -10,6 +10,7 @@ import { discGrid, parkLots, partBoxes, roadsClear } from './placement.js';
 import { P } from '../sim/player.js';
 import { camera, carGroup, renderer, scene } from './view.js';
 import { envShared } from './env.js';
+import { frameLead, trafficPose } from './motion.js';
 import { facadeMaterial } from './facade-material.js';
 import { frontGarden, realFronts } from './fronts.js';
 import { siteModel } from './site.js';
@@ -2953,6 +2954,7 @@ function blobUpdate(px, pz) {
   const B = SCENERY.blob;
   if (!B) return;
   const A = B.instanceMatrix.array;
+  const lead = frameLead();
   let n = 0;
   for (const list of [TR.parked, TR.veh, TR.ab])
     for (const v of list || []) {
@@ -2960,8 +2962,9 @@ function blobUpdate(px, pz) {
       const dx = v.x - px;
       const dz = v.z - pz;
       if (dx * dx + dz * dz > 8100) continue;
-      const c = Math.cos(v.h);
-      const s = Math.sin(v.h);
+      const shown = trafficPose(v, TR.time, lead);
+      const c = Math.cos(shown.h);
+      const s = Math.sin(shown.h);
       const L = v.len * 1.06;
       const W = (v.wid || 1.8) * 1.12;
       const o = n++ * 16;
@@ -2977,9 +2980,9 @@ function blobUpdate(px, pz) {
       A[o + 9] = 0;
       A[o + 10] = c * W;
       A[o + 11] = 0;
-      A[o + 12] = v.x;
+      A[o + 12] = shown.x;
       A[o + 13] = 0.016;
-      A[o + 14] = v.z;
+      A[o + 14] = shown.z;
       A[o + 15] = 1;
     }
   B.count = n;
@@ -3106,27 +3109,41 @@ function occFind(P, m, keep) {
     }
   return null;
 }
+function plainPositions(p) {
+  if (p.itemSize === 3 && !p.normalized && !p.isInterleavedBufferAttribute) return p.array;
+  const flat = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) flat.set([p.getX(i), p.getY(i), p.getZ(i)], i * 3);
+  return flat;
+}
 function occLowBox(g) {
   let b = OCC.low.get(g);
   if (b) return b;
   const p = g.attributes && g.attributes.position;
-  b = { x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9, y0: 1e9, y1: -1e9 };
-  if (p)
-    for (let i = 0; i < p.count; i++) {
-      const y = p.getY(i);
-      if (y < b.y0) b.y0 = y;
-      if (y > b.y1) b.y1 = y;
+  let x0 = 1e9;
+  let x1 = -1e9;
+  let z0 = 1e9;
+  let z1 = -1e9;
+  let y0 = 1e9;
+  let y1 = -1e9;
+  if (p) {
+    const at = plainPositions(p);
+    const end = p.count * 3;
+    for (let i = 1; i < end; i += 3) {
+      const y = at[i];
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
     }
-  if (p)
-    for (let i = 0; i < p.count; i++) {
-      if (p.getY(i) > b.y0 + 2.2) continue;
-      const x = p.getX(i);
-      const z = p.getZ(i);
-      if (x < b.x0) b.x0 = x;
-      if (x > b.x1) b.x1 = x;
-      if (z < b.z0) b.z0 = z;
-      if (z > b.z1) b.z1 = z;
+    for (let i = 0; i < end; i += 3) {
+      if (at[i + 1] > y0 + 2.2) continue;
+      const x = at[i];
+      const z = at[i + 2];
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (z < z0) z0 = z;
+      if (z > z1) z1 = z;
     }
+  }
+  b = { x0, x1, z0, z1, y0, y1 };
   OCC.low.set(g, b);
   return b;
 }

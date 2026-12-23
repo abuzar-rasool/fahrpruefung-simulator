@@ -77,6 +77,7 @@ export const STREAM = {
   },
   opts: null,
   cover: null,
+  city: null,
   statics: new Map(),
 };
 
@@ -265,6 +266,7 @@ function signalMeshes(heads) {
   );
   for (const m of [pole, box]) {
     m.count = 0;
+    m.visible = heads.length > 0;
     m.castShadow = true;
     m.frustumCulled = false;
   }
@@ -348,7 +350,8 @@ export async function streamInit(scene, opts) {
     scene.matrixWorldAutoUpdate = false;
     const before = scene.onBeforeRender;
     scene.onBeforeRender = function (...args) {
-      updateWorld(scene, false);
+      if (!picture.open || !picture.placed) updateWorld(scene, false);
+      picture.placed = true;
       return before.apply(this, args);
     };
   }
@@ -440,6 +443,11 @@ export function streamAdopt(meshes) {
     }
   }
   const toDispose = new Set();
+  const remaps = new Map();
+  const remapOf = (g) => {
+    if (!remaps.has(g)) remaps.set(g, new Uint32Array(g.attributes.position.count));
+    return remaps.get(g);
+  };
   for (const { key, template, sources } of buckets.values()) {
     const attrNames = Object.keys(template.geometry.attributes);
     const totalTris = sources.reduce((s, q) => s + q.tris.length, 0);
@@ -450,16 +458,17 @@ export function streamAdopt(meshes) {
     for (const { mesh, tris } of sources) {
       const g = mesh.geometry;
       const idx = g.index.array;
-      const remap = new Int32Array(g.attributes.position.count).fill(-1);
+      const remap = remapOf(g);
       const used = [];
       for (const t of tris) {
         for (let q = 0; q < 3; q++) {
           const v = idx[t + q];
-          if (remap[v] < 0) remap[v] = used.push(v) - 1;
-          index[outT * 3 + q] = totalVerts + remap[v];
+          if (!remap[v]) remap[v] = used.push(v);
+          index[outT * 3 + q] = totalVerts + remap[v] - 1;
         }
         outT++;
       }
+      for (const v of used) remap[v] = 0;
       chunks.push({ g, used, base: totalVerts });
       totalVerts += used.length;
       toDispose.add(mesh);
@@ -643,12 +652,22 @@ function shadowPass(renderer, scene, camera, lights, temp, tri) {
   variants.dispose();
 }
 
+function cityGroup(parent) {
+  if (!STREAM.city) {
+    STREAM.city = new THREE.Group();
+    STREAM.city.name = 'city';
+    parent.add(STREAM.city);
+    freeze(STREAM.city);
+  }
+  return STREAM.city;
+}
+
 function staticGroup(key, parent) {
   if (!STREAM.statics.has(key)) {
     const [i, j] = key.split(',').map(Number);
     const group = new THREE.Group();
     group.name = 'static_' + key;
-    parent.add(group);
+    cityGroup(parent).add(group);
     STREAM.statics.set(key, { i, j, group, roads: [] });
   }
   return STREAM.statics.get(key).group;
@@ -703,6 +722,16 @@ function freeze(obj) {
   obj.updateMatrixWorld(true);
   obj.matrixWorldAutoUpdate = false;
   obj.userData.frozen = true;
+}
+
+const picture = { open: false, placed: false };
+export function onePicture(draw) {
+  Object.assign(picture, { open: true, placed: false });
+  try {
+    draw();
+  } finally {
+    picture.open = false;
+  }
 }
 
 function updateWorld(o, force) {
@@ -1244,7 +1273,7 @@ export function streamStats() {
   };
 }
 
-export function streamDispose() {
+function streamDispose() {
   for (const w of STREAM.workers) w.terminate();
   STREAM.workers = [];
   STREAM.busy = [];
@@ -1270,6 +1299,8 @@ export function streamDispose() {
   STREAM.cover?.map.dispose();
   STREAM.cover = null;
   STREAM.fixed = [];
+  STREAM.city?.removeFromParent();
+  STREAM.city = null;
   STREAM.statics.clear();
   STREAM.tiles.clear();
   STREAM.group = null;

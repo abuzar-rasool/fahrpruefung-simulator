@@ -1,5 +1,8 @@
 import { gridNear, mapGrids } from '../core/grid.js';
-import { MAP } from '../core/map.js';
+import { MAP, realTown } from '../core/map.js';
+import { partOfTown, streetLabel, streetLabelStep } from '../core/whereabouts.js';
+import { EX } from '../sim/examiner.js';
+import { INTRO } from '../sim/intro-run.js';
 import { CAR, P } from '../sim/player.js';
 import { TR } from '../sim/traffic.js';
 
@@ -20,11 +23,11 @@ function roadMap(s) {
   s.translate(WIDTH / 2, 362);
   s.lineCap = 'round';
   s.lineJoin = 'round';
-  const line = (e, color, width) => {
+  const line = (points, color, width) => {
     s.strokeStyle = color;
     s.lineWidth = width;
     s.beginPath();
-    for (const point of e.poly.p) {
+    for (const point of points) {
       const x = point.x - P.x;
       const z = point.z - P.z;
       s.lineTo((z * c - x * h) * scale, -(x * c + z * h) * scale);
@@ -34,9 +37,10 @@ function roadMap(s) {
   gridNear(boxes, P.x, P.z, 220, nearby);
   for (const i of nearby) {
     const e = boxes.items[i];
-    line(e, e.kind === 'main' ? '#55738a' : '#38505f', Math.max(7, e.hw * scale * 1.65));
+    line(e.poly.p, e.kind === 'main' ? '#55738a' : '#38505f', Math.max(7, e.hw * scale * 1.65));
   }
-  if (P.e) line(P.e, '#27b7fe', 14);
+  const way = INTRO.now?.points || P.e?.poly.p;
+  if (way) line(way, '#27b7fe', 14);
   s.beginPath();
   s.moveTo(0, -45);
   s.lineTo(34, 31);
@@ -104,22 +108,37 @@ function parking(s) {
   s.restore();
 }
 
+const LABEL = streetLabel();
+function streetNow() {
+  if (P.jx) return LABEL;
+  const area = partOfTown(realTown()?.areas || [], P.x, P.z);
+  return streetLabelStep(LABEL, P.e?.street || '', area, EX.t);
+}
+export function streetBar(s, middle, wide = false) {
+  const { street, area } = streetNow();
+  if (!street) return;
+  const text = street + (area ? ' · ' + area : '');
+  s.save();
+  s.font = '600 54px Arial';
+  s.textBaseline = 'middle';
+  s.textAlign = 'center';
+  const width = wide ? WIDTH : Math.min(WIDTH - 24, s.measureText(text).width + 60);
+  s.fillStyle = '#081422';
+  s.beginPath();
+  s.roundRect((WIDTH - width) / 2, middle - 43, width, 86, wide ? 0 : 25);
+  s.fill();
+  s.fillStyle = '#f0f9ff';
+  s.fillText(text, WIDTH / 2, middle + 3, width - 40);
+  s.restore();
+}
+
 export function driveScreen(s) {
   s.save();
   s.scale(s.canvas.width / WIDTH, s.canvas.height / HEIGHT);
-  const street = P.gear === 'R' ? '' : P.e?.street || '';
   if (P.gear === 'R') parking(s);
-  else roadMap(s);
-  if (street) {
-    s.fillStyle = '#081422ec';
-    s.beginPath();
-    s.roundRect(WIDTH / 2 - 294, 22, 588, 92, 25);
-    s.fill();
-    s.textBaseline = 'middle';
-    s.textAlign = 'center';
-    s.font = '600 46px Arial';
-    s.fillStyle = '#f0f9ff';
-    s.fillText(street, WIDTH / 2, 71, 544);
+  else {
+    roadMap(s);
+    streetBar(s, 65);
   }
   s.restore();
 }

@@ -40,7 +40,7 @@ export function unpackBodies(buffer) {
   );
 }
 
-export function sheetCell(body, part) {
+function sheetCell(body, part) {
   if (part === 0) return [(body % 4) * CELL, Math.floor(body / 4) * CELL, CELL];
   if (part === 1) return [2 * CELL + (body % 4) * HALF, CELL + Math.floor(body / 4) * HALF, HALF];
   return [body * HALF, 2 * CELL, HALF];
@@ -78,7 +78,7 @@ export function layoutBody(meshes, parts, body) {
   return { corners, index: new Uint16Array(index), uv: new Float32Array(uv) };
 }
 
-export function bakePose(scene, { corners }) {
+function bakePose(scene, { corners }) {
   scene.updateMatrixWorld(true);
   const position = new Float32Array(corners.length * 3);
   const normal = new Float32Array(corners.length * 3);

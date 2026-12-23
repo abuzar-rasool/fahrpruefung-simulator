@@ -258,16 +258,26 @@ function basicColour(environment, retro) {
 }
 
 export function streetLit(m, kind, environment) {
-  if (kind === 'basic') m.colorNode ??= basicColour(environment, m.userData.envRetro || 0);
-  else {
-    const nodes = litNodes(environment, {
+  const own = m.customProgramCacheKey;
+  let variant;
+  if (kind === 'basic') {
+    const retro = m.userData.envRetro || 0;
+    variant = 'basic' + retro;
+    m.colorNode ??= basicColour(environment, retro);
+  } else {
+    const look = {
       damp: m.userData.envWet ?? 0.2,
       leafy: m.alphaTest > 0,
       glows: !!m.userData.envGlow,
       sign: m.userData.envWin === 'sign',
-    });
+    };
+    variant = Object.values(look).join();
+    const nodes = litNodes(environment, look);
     m.colorNode ??= nodes.colour;
     m.emissiveNode ??= nodes.glow;
   }
+  m.customProgramCacheKey = function () {
+    return own.call(this) + ':street:' + variant;
+  };
   m.needsUpdate = true;
 }

@@ -4,6 +4,114 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+## 2.2.0 (2026-12-23)
+
+### In short
+- **Your first drive is easy now.** The introduction teaches one thing at a time on a quiet street.
+- **Look around with your head.** If your computer has a camera, Glowlane asks you at the start whether you want to use it. The view now stands still until you really turn your head, and the picture stays on your device. You can also drive with the keys.
+- **The examiner is fairer.** A late signal is called “Indicated too late”, and a cyclist who waits beside you or a parked car that only signals no longer costs you a mistake.
+- **Everything moves more calmly,** the street behind the menu and the other cars in bends.
+- **On a phone you read at once** that you play Glowlane on a computer, and you can try four situations there.
+- **English is now the default.** If your browser is set to German, Glowlane still starts in German.
+
+### Kurz auf Deutsch
+- **Die erste Fahrt ist jetzt leicht.** Die Einführung zeigt dir auf einer ruhigen Straße eins nach dem anderen.
+- **Schau dich mit dem Kopf um.** Hat dein Computer eine Kamera, fragt Glowlane dich am Start, ob du sie nutzen möchtest. Der Blick bleibt jetzt ruhig, bis du den Kopf wirklich drehst, und das Bild bleibt auf deinem Gerät. Du kannst auch mit den Tasten fahren.
+- **Der Prüfer ist fairer.** Ein später Blinker heißt jetzt „Zu spät geblinkt“. Wartet ein Radfahrer neben dir oder blinkt ein parkendes Auto nur, zählt das nicht mehr als dein Fehler.
+- **Alles bewegt sich ruhiger,** die Straße hinter dem Menü und die anderen Autos in Kurven.
+- **Am Handy liest du sofort,** dass du Glowlane am Computer spielst, und kannst dort vier Situationen ausprobieren.
+- **Englisch ist jetzt die Standardsprache.** Ist dein Browser auf Deutsch gestellt, startet Glowlane weiter auf Deutsch.
+
+### Improved
+- **An easier introduction.** Your first drive teaches one thing at a time on a quiet street: speed, steering, braking, the indicator and the look over your shoulder, then one left turn with all of it. The next step comes only when you have managed the one before, and nothing counts as a mistake. Afterwards you choose between free roam and the mock test. The introduction is also ready sooner, because it takes place close to the test centre.
+- **Look around with your head from the start.** If your computer has a camera, Glowlane now asks you once at the start whether you want to set it up. You then turn your head for mirrors and blind spots, as in the real test, and the picture stays on your device. You can also go on with the keys. As long as the camera is off, the home screen recommends it below your choices. Before, it was offered only once, after the introduction. With the camera on, the exercises no longer name keys for these looks.
+- **The view stands still while you look ahead.** With head tracking, the picture moved a little all the time: when your head drifted, when you shifted on your chair and even when only your eyes moved. Now it stays where it is until you really turn your head, and then it turns as quickly and as far as before. If you sit a little differently after a while, it finds the new middle by itself.
+- **Other cars turn smoothly.** Cars, buses and bicycles near you follow a bend in one even movement instead of small jerks.
+- **Free roam: just the map.** You now see the map, your start and one button. The exercises stand under *Practise*.
+- **Faster route planning.** Planning the next mock test takes less work. The routes are as varied as before.
+- **Phones are told at once.** If you open Glowlane on a phone, you now read directly under the headline that it is not available on phones and that you play it on a laptop or computer. Two buttons follow: send yourself the link, or try four situations right there. The same words come after the four situations and when you open a link to a drive. Before, only a small line at the bottom said so.
+
+### Fixed
+- **Fair when a cyclist waits beside you.** If a cyclist stopped next to you at a red light and you both moved off, the examiner counted “Passed a cyclist too closely”. At junctions the 1.5 m do not apply then (§ 5 (4) StVO). It still counts if you steer towards the cyclist or stay close beside them. If a cyclist leaves the cycle lane next to you, you have three seconds to make room.
+- **Fair at a parked car that signals.** If a parked car signalled and waited for you, the examiner could still count “Not ready to brake” while you passed it. This now counts only once the car has really set off and you do not brake in time.
+- **A late signal is called late.** If you change lanes or pull out and the indicator has been on for less than a second, the card now says “Indicated too late”. Before, it said “no signal”, as if you had not indicated at all. The result page counts late and missing signals in separate lines.
+- **No more swinging out before a sharp right turn.** At Dag-Hammarskjöld-Platz in Offenbach and at one street in each Frankfurt area, cars first pulled to the left before they turned right.
+- **U-turns go to the left.** At 21 places in Offenbach and Frankfurt where you can turn round across a median, the examiner said “right” and wanted the right indicator. It is now left, from the left lane.
+- **Another street from the pause is a clean start.** The car no longer jumps back to the old place, and the examiner no longer stays silent in the new street.
+- **The moving street behind the menu runs evenly.** The camera used to follow the car in small jerks and jumped at bends and junctions. It now glides along with the car in one slow movement per shot, without swaying, and on slow computers the menu lowers its sharpness instead of stuttering.
+- **Mirrors after a pause.** They no longer slow down the first pictures on slow computers, and they show the new street at once when you jump to another place.
+- **Menus fit low windows.** On a small laptop or with the browser zoomed in, the bottom of the home screen was cut off, and the camera setup could push its buttons out of the window. The setup now shows the picture beside the text there. The home screen needs less height, and it scrolls when a window is still too low, just like the pause screen.
+- **Your answer about statistics counts everywhere at once.** If you withdraw your consent, measuring stops at once, in other open tabs too, and the switch in the settings always shows your current answer. If you agree in the middle of a drive, that drive is not sent.
+
+### Changed
+- **English unless your browser is German.** A browser set to German still starts in German, every other one in English, now also one that names no language. A shared link shows its preview in English, a link to a drive too. The language you have chosen always counts.
+- **We can see where it stutters.** If you agreed to statistics, a drive now also sends how often and how long the picture froze, the loading time and the picture quality.
+
+## 2.1.1 (2026-12-23)
+
+### Improved
+- **Free roam or mock test: your choice.** The home screen now asks how you want to drive and shows free roam and the mock test side by side, same size and same weight, each with one line on what happens. Before, the only large button said *Choose where to start*, which belongs to free roam alone but looked like the first step for the mock test too. You now choose the start only after you picked free roam. Practice and the exercise for your last mistake stand below.
+- Free roam is now called free roam in the pause and on the result as well, not *Practise*.
+
+### Fixed
+- **Trees with clear, bright leaves again.** The small twigs that came with 2.1.0 made street trees dark and blurred at driving distance. The leaves are back to their size and colour from 2.0.0. Trees far away still look the same as trees near you.
+- **Street lamps shine again at night.** On most computers the lamp heads stayed dark in 2.1.0 although their light fell on the street.
+- **Mirrors that move smoothly again.** Since the right mirror became visible all the time, each mirror was redrawn only 20 times a second on most screens. All three now get 30 or more pictures a second. On a computer that cannot keep up they are redrawn less often, but still more often than in 2.1.0.
+- **A sharp picture that stays sharp.** If the computer is busy for a moment, the simulator lowers the picture detail and brings it back sooner than before. A short busy moment no longer makes the next drive start with a blurred picture. On slow computers, moving shadows are redrawn a little less often, so the picture stays sharp and just as fluid.
+- **Even turns.** The car body, its lights and your view turn smoothly between driving steps, also when the picture rate changes.
+- **Links to a drive work from a phone.** A phone that opened such a link downloaded the whole game only to say that you need a computer, and *Copy link* forgot the route. Now the start page with its four situations opens at once, and *Send the link to your computer* passes on exactly the drive you were sent.
+- **Sources shown properly.** Help now shows the logo of Mapillary with a link, because the real traffic signs in Offenbach come from there.
+
+## 2.1.0 (2026-12-22)
+
+### Added
+- **Free roam.** The practice list now starts with *Free roam*: pick a street on the city map, choose which way you want to go and drive wherever you like. You can zoom and move the map, street names and one-way streets are shown, and the text below says where you are heading. Nobody gives you directions, but mistakes are pointed out as in every practice drive.
+- **A start page you can play.** Before anything is loaded, four situations from the simulator ask what you would do. A receipt adds up your mistakes: they cost nothing here. The page also shows the official failure rate with its sources, both city maps, and says what only a real car can teach you. The simulator itself is one click further, at `drive.html`; links you saved with a town or a route still open the drive directly. On a phone you can play the four situations and send yourself the link; the visit is counted anonymously, with nothing stored on the phone.
+- **The typical situation at real junctions.** The practice list already named junctions in Offenbach and Frankfurt where people were injured in accidents. Now the situation those accidents have in common really happens while you arrive: a cyclist crosses the bicycle road, people step onto the street you turn into, a car comes towards you as you turn left, or the car in front brakes. It fits your own speed, and whoever looks and drives carefully gets through. The next visit is a little different, and now and then nobody comes, so you have to look every time. Afterwards one line tells you whether you let the other one go, and you can do it again. The list says what the official statistics record: how many accidents, with whom and at what time of day. If time and weather are on automatic, the drive takes place at that time.
+- **Practise by topic.** The practice list starts with topics such as Autobahn joining and leaving, left turns across oncoming traffic, priority from the right, roundabouts, traffic lights with lanes, narrow places, country roads and the basic tasks. Each session takes you to three to five real places in Offenbach or Frankfurt, one after the other, and to other places next time. You start a little before each place, hear the examiner’s directions and read in one line how it went. At the end you see all places at a glance. A town only offers the topics it has enough places for.
+- **Drive your mistakes again.** After a mock test, one button takes you back to the places where something went wrong, one after the other: about 100 metres before each, with the same way ahead. If you pass without the same mistake, the place is done.
+- **A receipt for your drive.** The result of a mock test has a receipt with all your mistakes, to save or share. A link lets somebody else drive the same route. The picture is made on your device and is not sent anywhere.
+- **Where you are.** The screen in the car names the street you are on, now in the mock test too and in larger letters. In Offenbach it adds the part of town.
+
+### Improved
+- **A mock test like the real one.** It now lasts up to 30 minutes and takes another way each time. In Offenbach every test has a town part, a 30 zone and a country road, and about four in ten also take the A 3 with joining, driving and leaving. Before, all tests used the same country road and most of them the same streets.
+- **Cyclists look like people.** Cyclists near you are now real figures who hold the handlebar and turn the pedals, on a proper city bicycle with spokes, lights and mudguards.
+- **Cars you follow look like cars.** Traffic has German number plates and rear lamps with a visible light pattern instead of plain red boxes. In the dark the glow sits on the lamps themselves, so you see at once when somebody brakes.
+- **Livelier parks.** Lawns have lighter and darker patches instead of one flat green.
+- **Trees with leaves of a natural size.** Street trees had leaves as large as a car door and a glaring green. They are now made of small twigs in several layers and calmer colours, and a tree looks the same from far away as from near.
+- **One look for menus, directions and the start page.** Headlines, the examiner's directions and the speed now use the lettering of German road signs, so a direction is read at a glance. The street behind the menu is no longer so dark.
+- **Test centres by their name.** Offenbach is now listed as *TÜV Offenbach*, like *TÜV Kalbach* and *TÜV Rebstock* in Frankfurt.
+- **Directions at the right moment.** The examiner now announces a turn about eight seconds before the junction, however fast you drive: later in a 30 zone, earlier on a country road, and not at all while you still stand far back in a queue. Before, the call came at least 120 metres ahead, often twice as early as in a real test.
+- **The examiner tells you the lane when time is short.** "Bitte ordnen Sie sich links ein" (please move into the left lane) now comes as its own call, early enough to look, indicate and move over calmly. If the next turn follows at once from another lane, you hear both together. Where there is time and the arrows on the road are clear, choosing the lane stays your task. A direction or a lane that was called too late no longer counts against you.
+- **A home screen that starts where you are.** New drivers find the short introduction first. After that the first choice is free roam, followed by the mock test and the practice that suits your progress.
+- **Real driving rules in the cities.** Offenbach and the Frankfurt areas now follow the mapped turn bans, stop and give-way signs, speed limits and roundabouts. Before, the examiner could send you round a corner where turning is forbidden, some stop signs were invented and a few limits were wrong. Frankfurt has many more of its real zebras.
+- **A real mock test in the Frankfurt areas.** Kalbach and Rebstock had only part of a test. They now have a full route with tasks.
+- **Traffic that keeps moving.** Cars no longer push into full streets and block whole streets for minutes. Nobody appears or vanishes in front of you, cyclists ride on when their lane ends, and people walk on along the pavement after they have crossed. At a few junctions two cars or a cyclist waited for each other for minutes; that is gone, and cars turning left finish their turn while the light is yellow.
+- **Others look out for you.** If you and a turning car set off at the same moment, it now brakes for you in the junction. While you park or reverse round a corner, cars behind you leave room, and an oncoming car waits while the front of your car swings out. People who cross a road walk round a car that stands in their way, yours too.
+- **Routes without hurried lane changes.** A mock test no longer sends you round a corner and straight across several lanes. The direction card and the hints also keep a turn to themselves until the examiner has said it.
+
+### Fixed
+- **A drive starts without freezing.** Starting, repeating or changing a drive stopped the picture for up to a second, and the first drive after an update did so several times. The game now prepares everything while it loads and keeps it for the next drive.
+- **Frankfurt loads faster.** The shape of every street corner is now stored with the city, as in Offenbach, and no longer worked out again on each visit.
+- **The indicator stays on until you have really turned.** Below about 25 km/h a short steer, for example to keep to the right before a right turn, switched it off without notice, and the examiner then said "no indicator" or "too late". It now goes off only after the car has turned.
+- **Reversing at walking pace with the keyboard.** Holding the gas key in reverse went up to almost 20 km/h, which the examiner calls too fast. It now stays below 8 km/h.
+- **Look out of the rear window while reversing.** In reverse, the key for the right shoulder check now turns you round to the rear window, and you stay turned until you press it again. Turning your head or the gamepad stick to the right does the same. Before, you only saw the passenger window. The key appears when you start to reverse without looking.
+- **The right mirror is always in view.** It lies outside the window at every usual size. A small picture of it now stands in the bottom right corner until you look at the real one. With head tracking you still turn your head to it.
+- **The key for reverse is there when you need it.** When a task asks you to reverse, the key stays on screen from the moment you stop until reverse gear is in, now in the mock test too. Before, the mock test showed no key at all, and in practice it disappeared again after a few seconds.
+- **Fairer timing before a turn.** Indicating about 3 seconds before the turn is enough, also when two turns follow each other closely. A late signal now says that it was too late and when to indicate, and a signal that was off again before the turn is no longer called missing. The hint for the shoulder check comes when it counts, so following it no longer leads to a "too early" fault.
+- **Right of way in roundabouts.** Cars that enter now wait for you when you drive in the ring. In a few roundabouts it was the other way round. Where a road forks, the examiner now says so instead of announcing a turn.
+- **Other cars look before they move over.** A car whose lane ends on the Autobahn waits for a gap instead of driving into you, and a car that turns into a narrow street waits when it would swing into you.
+- **Fairer to careful drivers.** Stopping up to three metres before a stop line counts as stopping, a person who is already past your car no longer ends the test, and staying in the middle of your lane is never a kerb fault. Holding up an emergency vehicle now is a small fault when there was room to pull over.
+- **Streets at their right height.** Under and over bridges the car stays on its own road, also when a drive starts there or the car is put back.
+- **Pauses that keep your place.** The drive pauses when you switch to another tab, a gamepad can pause it, and a result is no longer lost when you pause right after the end.
+- A car with right of way that only just started from standing no longer gives you a fault when it has to brake for you, because you could not know that it would drive.
+- *Restart exercise* in the pause now also works while you drive your mistakes again.
+- The demonstration drive no longer creeps past slower cars on the right on the Autobahn.
+- A basic task in free practice no longer ends with the examiner saying that the test is over.
+- People on the pavement of a bridge ramp no longer sink into it up to their heads.
+- The privacy page and the question about statistics now say exactly what stays in your browser after a "No": only the "No" itself, and no ID.
+- **A true message when 3D graphics are gone.** After a graphics error, Chrome and similar browsers can block 3D for a page for about two minutes. The loading screen used to blame your connection and offered a button that could not help during that time. It now says what helps, watches for the end of the block and then offers to reload.
+
 ## 2.0.0 (2026-12-22)
 
 ### Added

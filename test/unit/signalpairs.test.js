@@ -84,7 +84,7 @@ test('lights a few metres apart are green together, so more than one car gets th
   assert.deepEqual(never, [], 'never green together');
   const mean = shares.reduce((sum, q) => sum + q.share, 0) / shares.length;
   assert.ok(mean > 0.8, 'shared green: ' + mean.toFixed(2));
-  assert.ok(shares.find((q) => q.id === 'q2277').share > 0.8, 'Eberhard-von-Rochow-Straße');
+  assert.ok(shares.find((q) => q.id === 'q2283').share > 0.8, 'Eberhard-von-Rochow-Straße');
 });
 
 test('a longer cycle still shows every light in the right order, and never green for both streets', () => {

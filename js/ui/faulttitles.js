@@ -92,6 +92,7 @@ export const FAULT_TITLES = {
   revok: ['Gut rückwärts gefahren', 'Reversed well'],
   row: ['Vorfahrt missachtet', 'Ignored right of way'],
   rowH: ['Vorfahrt behindert', 'Made priority car brake'],
+  lookout: ['Querverkehr übersehen', 'Missed crossing traffic'],
   prioyield: ['Vorfahrt aufgegeben', 'Gave up priority'],
   rvlfast: ['Zu schnell an Kreuzung', 'Too fast at junction'],
   sh: ['Schulterblick vergessen', 'Missed shoulder check'],
@@ -135,18 +136,25 @@ export const FAULT_TITLES = {
   kerbRamp: ['Auf den Gehweg gefahren', 'Drove onto the pavement'],
 };
 
+const TOO_LATE = ['Zu spät geblinkt', 'Indicated too late'];
+
 export const TITLE_VARIANTS = {
   crash: [
     [/Radfahrer/, 'Radfahrer angefahren', 'Hit a cyclist'],
     [/^Haltendes/, 'Parkendes Auto gerammt', 'Hit a parked car'],
   ],
   door: [[/^Gegen/, 'Gegen Autotür gefahren', 'Hit a car door']],
-  ind: [[/^Zu späte/, 'Zu spät geblinkt', 'Indicated too late']],
+  ind: [
+    [/^Zu späte/, ...TOO_LATE],
+    [/wieder aus$/, 'Blinker zu früh aus', 'Indicator off too soon'],
+  ],
   kerb: [[/Fahrbahnbegrenzung/, 'Fahrbahnrand überfahren', 'Over the road edge']],
   kerbTouch: [[/Fahrbahnbegrenzung/, 'Fahrbahnrand berührt', 'Touched the road edge']],
+  lcInd: [[/: zu späte/, ...TOO_LATE]],
   parkKerb: [[/berührt/, 'Bordstein berührt', 'Kerb touched']],
   pedhit: [[/^Kind/, 'Kind angefahren', 'Hit a child']],
   pednear: [[/^Kind/, 'Kind gefährdet', 'Endangered a child']],
+  pullInd: [[/^Zu späte/, ...TOO_LATE]],
   rail: [[/leitplanke/i, 'Leitplanke berührt', 'Hit the crash barrier']],
   row: [[/Radfahrer/, 'Radfahrer übersehen', 'Ignored a cyclist']],
   sh: [
@@ -196,6 +204,7 @@ const ICON_CODES = {
   priority: [
     'row',
     'rowH',
+    'lookout',
     'prioyield',
     'narrow',
     'narrowok',
@@ -263,7 +272,7 @@ export const ICON_VARIANTS = {
 
 const AREA_ICON = { VB: 'eye', FP: 'lane', GA: 'speed', KO: 'indicator', FB: 'gear' };
 
-export const NOTE_CODES = ['nav', 'turnHint', 'abfast', 'timeout'];
+const NOTE_CODES = ['nav', 'turnHint', 'abfast', 'timeout'];
 
 const SEVERITY = {
   good: ['Gut gemacht', 'Well done'],
@@ -287,7 +296,7 @@ export function faultTitle(f) {
   return { de: firstClause(f.de), en: firstClause(f.en) };
 }
 
-export function faultKind(f) {
+function faultKind(f) {
   if (f.sev === 0) return NOTE_CODES.includes(f.code) ? 'note' : 'good';
   return ['good', 'minor', 'serious', 'fail'][Math.min(3, f.sev)];
 }

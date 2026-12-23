@@ -22,6 +22,11 @@ html[data-lang='en'] .stage .de:not(:only-child) {
   position: relative;
   min-width: 0;
 }
+:is(#menu, #pause, #ob) {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-hi) transparent;
+}
 @keyframes appear {
   from {
     opacity: 0;
@@ -62,18 +67,20 @@ html[data-lang='en'] .stage .de:not(:only-child) {
   align-self: center;
   width: min(480px, 100%);
 }
+#menu .stageMain {
+  width: clamp(480px, 44vw, 600px);
+}
 .stageTitle,
 .dlg :is(h1, h2) {
   margin: 0;
-  font-family: var(--font);
+  font-family: var(--display);
   color: var(--ink);
   text-wrap: balance;
 }
 .stageTitle {
   font-size: var(--fs-xl);
   font-weight: 700;
-  line-height: 1.1;
-  letter-spacing: -0.01em;
+  line-height: 1;
 }
 .lede {
   max-width: 44ch;
@@ -231,6 +238,17 @@ html[data-lang='en'] .stage .de:not(:only-child) {
   min-width: 280px;
   margin-bottom: 24px;
 }
+#homeIntro {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  width: 100%;
+  margin: 0 0 24px;
+}
+#homeIntro .text {
+  justify-self: start;
+  padding-inline: 20px;
+}
 .listRow {
   display: flex;
   align-items: center;
@@ -250,12 +268,15 @@ html[data-lang='en'] .stage .de:not(:only-child) {
     background-color var(--t-hide) var(--ease-calm),
     box-shadow var(--t-hide) var(--ease-calm);
 }
-.listRow:last-child {
+.listRow:not(:has(~ .listRow:not([hidden]))) {
   border-bottom: 1px solid var(--line);
 }
 .listRow .ml {
   flex: 1;
   min-width: 0;
+}
+#menu .listRow .ml {
+  flex: 0 1 auto;
 }
 .listRow strong {
   display: block;
@@ -281,6 +302,99 @@ html[data-lang='en'] .stage .de:not(:only-child) {
 }
 .listRow:focus-visible {
   outline-offset: 0;
+}
+.choices {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 16px;
+  width: 100%;
+}
+.choice {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 24px 20px;
+  border: 1px solid var(--line-hi);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--t-hide) var(--ease-calm),
+    border-color var(--t-hide) var(--ease-calm);
+}
+.choice strong {
+  font: 700 var(--fs-h2) / 1.1 var(--display);
+}
+.choice small {
+  color: var(--dim);
+  font: 400 var(--fs-sm) / 1.45 var(--font);
+  text-wrap: pretty;
+}
+.choice:hover {
+  border-color: var(--brand);
+  background: var(--surface-3);
+}
+.choice:active {
+  background: var(--surface);
+}
+.choices + .listRow {
+  margin-top: 24px;
+}
+.tag {
+  width: max-content;
+  margin: 0 0 12px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--brand) 16%, transparent);
+  color: var(--brand);
+  font: 650 var(--fs-xs) / 1.4 var(--font);
+}
+.camRow {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  margin-top: 24px;
+  padding: 12px 16px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--brand) 8%, transparent);
+  color: var(--ink);
+  font: 400 var(--fs-sm) / 1.45 var(--font);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--t-hide) var(--ease-calm);
+}
+.camRow:hover {
+  background: color-mix(in srgb, var(--brand) 14%, transparent);
+}
+.camRow > .ic {
+  width: 28px;
+  height: 28px;
+  color: var(--brand);
+}
+.camRow .ml {
+  flex: 1;
+}
+.camRow strong {
+  margin-right: 12px;
+  font-size: var(--fs-md);
+  font-weight: 650;
+}
+.camRow small {
+  display: block;
+  color: var(--dim);
+  font-size: var(--fs-sm);
+}
+.camRow .tag {
+  display: inline-block;
+  margin: 0;
+}
+html:not(.keyFocus) .mList :focus-visible {
+  outline-color: transparent;
 }
 
 kbd {
@@ -314,11 +428,11 @@ kbd {
   display: inline-flex;
   gap: 4px;
 }
-html.touch :is(kbd, .keyLegend) {
+html.touch :is(kbd, .keyLegend):not(#keys *) {
   display: none;
 }
 
-:is(#tip, #crash, #consent, #faceWait) {
+:is(#tip, #crash, #consent, #faceWait, #lost) {
   position: fixed;
   inset: 0;
   display: grid;
@@ -335,6 +449,9 @@ html.touch :is(kbd, .keyLegend) {
 #faceWait {
   z-index: 45;
 }
+#lost {
+  z-index: 110;
+}
 .dlg {
   width: min(560px, 100%);
   padding: 32px;
@@ -345,9 +462,9 @@ html.touch :is(kbd, .keyLegend) {
   font: 400 var(--fs-md) / 1.5 var(--font);
 }
 .dlg :is(h1, h2) {
-  font-size: var(--fs-lg);
+  font-size: var(--fs-h2);
   font-weight: 700;
-  line-height: 1.2;
+  line-height: 1.1;
 }
 .dlg p {
   max-width: none;
@@ -368,6 +485,7 @@ html.touch :is(kbd, .keyLegend) {
   margin-top: 24px;
 }
 #tipHow h2 {
+  font-family: var(--font);
   font-size: var(--fs-sm);
   font-weight: 650;
   color: var(--dim);
@@ -382,28 +500,6 @@ html.touch :is(kbd, .keyLegend) {
 #tipLab:is(.s2, .s3) {
   color: var(--fault-text);
 }
-#phoneGate {
-  display: grid;
-  place-items: center;
-  z-index: 80;
-  background: var(--bg);
-  backdrop-filter: none;
-}
-#phoneGate[hidden] {
-  display: none;
-}
-#phoneGate .dlg {
-  max-width: 440px;
-  border: 0;
-  background: transparent;
-}
-#phoneGate h1 {
-  margin: 48px 0 16px;
-}
-#phoneCopy {
-  width: 100%;
-  margin-top: 32px;
-}
 .dlgAct {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -414,10 +510,6 @@ body:has(> :is(#menu, #pause, #settings, #help, #town, #freeSpot, #report, #ob):
   visibility: hidden;
 }
 
-.mList > .btn.text {
-  min-width: 0;
-  margin: -12px 0 0 -12px;
-}
 .stage .place {
   gap: 8px;
   color: var(--ink);
@@ -487,7 +579,7 @@ body:has(> :is(#menu, #pause, #settings, #help, #town, #freeSpot, #report, #ob):
   margin-top: 16px;
 }
 .pickList {
-  flex: 1;
+  flex: 0 1 auto;
   min-height: 0;
   overflow-y: auto;
   scrollbar-width: thin;
@@ -512,6 +604,12 @@ body:has(> :is(#menu, #pause, #settings, #help, #town, #freeSpot, #report, #ob):
 .pickRow:last-child {
   border-bottom: 1px solid var(--line);
 }
+.doc .sourceLogo,
+.doc .sourceLogo img {
+  display: block;
+  width: 144px;
+  height: 48px;
+}
 .doc .sources {
   margin: 0;
   padding-left: 20px;
@@ -522,6 +620,9 @@ body:has(> :is(#menu, #pause, #settings, #help, #town, #freeSpot, #report, #ob):
 }
 .pickGroup {
   padding: 24px 16px 12px;
+}
+.pickGroup:first-child {
+  padding-top: 0;
 }
 .pickGroup strong {
   font-weight: 650;
@@ -569,20 +670,82 @@ body:has(> :is(#menu, #pause, #settings, #help, #town, #freeSpot, #report, #ob):
 .pickRow:focus-visible {
   outline-offset: -2px;
 }
-.splitView canvas {
+.mapBox {
+  position: relative;
   flex: 1;
   min-height: 0;
+}
+.mapBox canvas {
+  position: absolute;
+  inset: 0;
   width: 100%;
+  height: 100%;
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   background: var(--surface);
   cursor: pointer;
+  touch-action: none;
 }
-.splitView p {
-  margin: 16px 0 0;
+.mapZoom {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  gap: 8px;
+}
+.mapZoom .btn {
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  background: var(--surface-2);
+  font-size: var(--fs-lg);
+}
+.mapFoot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 24px;
   min-height: 52px;
+  margin-top: 16px;
+}
+.mapFoot p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
   color: var(--dim);
-  line-height: 52px;
+}
+.mapFoot strong {
+  color: var(--ink);
+  font-weight: 400;
+}
+.mapFoot .btn {
+  flex: none;
+}
+.roamOnly .split {
+  grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) auto;
+  gap: 24px 48px;
+}
+.roamOnly .splitView {
+  display: contents;
+}
+.roamOnly .mapBox {
+  grid-row: 2;
+  grid-column: 1 / -1;
+}
+.roamOnly .mapFoot {
+  grid-row: 3;
+  margin: 0;
+}
+.roamOnly .mapFoot p {
+  flex: none;
+}
+.roamOnly .splitList {
+  grid-row: 3;
+  grid-column: 2;
+}
+.roamOnly .splitList > .btn.go {
+  min-width: 280px;
+  margin: 0;
 }
 
 .doc {
@@ -598,9 +761,10 @@ body:has(> :is(#menu, #pause, #settings, #help, #town, #freeSpot, #report, #ob):
 }
 .doc h2 {
   margin: 0 0 8px;
-  font-size: var(--fs-lg);
-  font-weight: 650;
-  line-height: 1.2;
+  font-family: var(--display);
+  font-size: var(--fs-h2);
+  font-weight: 700;
+  line-height: 1.1;
 }
 .doc section {
   margin-top: 48px;
@@ -637,7 +801,8 @@ body:has(> :is(#menu, #pause, #settings, #help, #town, #freeSpot, #report, #ob):
   color: var(--brand);
 }
 html.camOnly .lookKey,
-html.touch .noTouch {
+html.touch .noTouch,
+html:not(.touch) .onTouch {
   display: none;
 }
 
@@ -645,7 +810,7 @@ html.touch .noTouch {
   z-index: 40;
 }
 #ob .stageMain {
-  width: min(580px, 100%);
+  width: min(760px, 100%);
 }
 #ob.try {
   background: none;
@@ -672,7 +837,8 @@ html.touch .noTouch {
 }
 #obCv {
   display: block;
-  width: min(360px, 100%);
+  width: clamp(240px, calc((100vh - 390px) * 4 / 3), 360px);
+  max-width: 100%;
   height: auto;
   margin-top: 24px;
   border: 1px solid var(--line);
@@ -871,6 +1037,9 @@ html.touch .noTouch {
     overflow-y: auto;
     background: var(--scrim-full);
   }
+  #menu .stageMain {
+    width: min(600px, 100%);
+  }
   .stageTitle {
     font-size: 36px;
   }
@@ -896,9 +1065,26 @@ html.touch .noTouch {
     flex: none;
     overflow: visible;
   }
-  .splitView canvas {
+  #freeSpot .splitView {
+    order: -1;
+  }
+  .mapBox {
     flex: none;
     height: 320px;
+  }
+  .roamOnly .split {
+    grid-template: none / minmax(0, 1fr);
+  }
+  .roamOnly .mapBox {
+    grid-row: 2;
+    height: max(320px, 56vh);
+  }
+  .roamOnly .mapFoot p {
+    flex: 1;
+  }
+  .roamOnly .splitList {
+    grid-row: 4;
+    grid-column: 1;
   }
   .doc {
     margin: 0;
@@ -914,14 +1100,150 @@ html.touch .noTouch {
     grid-template-columns: 1fr;
   }
   .row .btn,
-  .mList > .btn.go {
+  .mList > .btn {
     width: 100%;
   }
+  .choices {
+    grid-auto-flow: row;
+    grid-auto-rows: 1fr;
+  }
+  #homeIntro {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .choice {
+    padding-block: 16px;
+  }
 }
-@media (max-height: 640px) {
+@media (max-height: 760px) {
   .stage {
     gap: 16px;
     padding-block: 24px;
+  }
+  #menu .mList {
+    margin-top: 24px;
+  }
+  .choice {
+    padding-block: 16px;
+  }
+}
+@media (max-height: 760px) and (min-width: 901px) {
+  #menu .stageTitle {
+    font-size: 44px;
+  }
+}
+@media (max-height: 680px) {
+  #pause .keyLegend {
+    display: none;
+  }
+  #pause .mList {
+    margin-top: 16px;
+  }
+  #pause .mList > .btn {
+    margin-bottom: 16px;
+  }
+  #pause .listRow {
+    min-height: 48px;
+  }
+}
+@media (max-height: 620px) and (min-width: 640px) {
+  :is(#menu, #pause, #ob) {
+    gap: 8px;
+    padding-block: 16px;
+  }
+  #menu .mList {
+    margin-top: 16px;
+  }
+  #menu .choice {
+    padding-block: 12px;
+  }
+}
+@media (max-height: 570px) and (min-width: 640px) {
+  #ob:has([data-pg='prev']:not([hidden])) {
+    background: var(--scrim-full);
+  }
+  #ob .stageMain {
+    width: min(880px, 100%);
+  }
+  #ob .stageTitle {
+    font-size: 36px;
+  }
+  #ob .row {
+    margin-top: 16px;
+  }
+  #obCard [data-pg='prev']:not([hidden]) {
+    display: grid;
+    grid-template-columns: 240px minmax(0, 1fr);
+    column-gap: 24px;
+  }
+  #obCard [data-pg='prev'] > :not(#obCv) {
+    grid-column: 2;
+    max-width: none;
+  }
+  #bObPrevNoCam {
+    margin-left: -12px;
+  }
+  #obCv {
+    grid-area: 1 / 1 / span 4;
+    width: 100%;
+    margin-top: 0;
+  }
+}
+@media (max-height: 500px) and (min-width: 640px) {
+  #freeSpot {
+    grid-template-rows: auto minmax(0, 1fr);
+    align-content: stretch;
+    gap: 8px;
+    padding: 12px 24px;
+    overflow: hidden;
+  }
+  #freeSpot .split {
+    grid-template: minmax(0, 1fr) / 300px minmax(0, 1fr);
+    gap: 24px;
+    min-height: 0;
+  }
+  #freeSpot .stageTitle {
+    position: absolute;
+    top: -46px;
+    left: 188px;
+    font-size: 24px;
+  }
+  #freeSpot :is(.splitList, .splitView) {
+    order: 0;
+    min-height: 0;
+  }
+  #freeSpot .pickList {
+    flex: 1;
+    overflow-y: auto;
+  }
+  #freeSpot .splitList > .btn.go {
+    margin-top: 8px;
+  }
+  #freeSpot .mapBox {
+    flex: 1;
+    height: auto;
+  }
+  #freeSpot .mapFoot {
+    margin-top: 8px;
+    font-size: var(--fs-sm);
+    line-height: 1.35;
+  }
+  #freeSpot.roamOnly .split {
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) auto;
+    gap: 8px 24px;
+  }
+  .roamOnly .mapBox {
+    grid-row: 1;
+  }
+  .roamOnly .mapFoot,
+  .roamOnly .splitList {
+    grid-row: 2;
+  }
+  .roamOnly .splitList {
+    grid-column: 2;
+  }
+  #freeSpot.roamOnly :is(.mapFoot, .splitList > .btn.go) {
+    margin: 0;
   }
 }
 #boot {
@@ -950,7 +1272,7 @@ html.boot-pic #boot::before {
   outline: none;
 }
 html.boot-skip #boot,
-body:has(#phoneGate:not([hidden])) #boot {
+html.boot-away body {
   display: none;
 }
 #boot.out {
@@ -1296,11 +1618,10 @@ label.setRow {
 }
 .repCol h1 {
   margin: 8px 0 12px;
-  font-family: var(--font);
+  font-family: var(--display);
   font-size: var(--fs-xl);
   font-weight: 700;
-  line-height: 1.1;
-  letter-spacing: -0.01em;
+  line-height: 1;
   color: var(--ink);
 }
 .repCol h1:focus {
@@ -1316,9 +1637,10 @@ label.setRow {
 }
 .repTop h2 {
   margin: 0 0 4px;
-  font-size: var(--fs-lg);
-  font-weight: 650;
-  line-height: 1.2;
+  font-family: var(--display);
+  font-size: var(--fs-h2);
+  font-weight: 700;
+  line-height: 1.1;
 }
 .repTop .repWhen {
   margin-bottom: 12px;
@@ -1341,6 +1663,9 @@ label.setRow {
   gap: 24px;
   min-height: 48px;
   border-top: 1px solid var(--line);
+}
+#repRound li {
+  padding-block: 8px;
 }
 .repRows li:first-child {
   border-top: 0;
@@ -1365,8 +1690,27 @@ label.setRow {
   gap: 12px;
   margin: 32px 0;
 }
-.repCam {
-  margin-bottom: 32px;
+#repNext:not(.choices) {
+  display: contents;
+}
+#repNext.choices + .btn {
+  margin-left: -12px;
+}
+.bon {
+  display: block;
+  width: min(320px, 100%);
+  margin: 4px 0 18px;
+}
+.bonActs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.bonActs [hidden] {
+  display: none;
+}
+.repCol .bonNote {
+  margin-top: 12px;
 }
 .fold {
   border-top: 1px solid var(--line);
@@ -1434,4 +1778,20 @@ label.setRow {
 .repLog small {
   font-size: var(--fs-sm);
   color: var(--dim);
+}
+
+@media (min-width: 2400px) and (min-height: 1300px) {
+  :is(.stage, .repCol, .dlg) {
+    zoom: 1.35;
+  }
+}
+@media (min-width: 3200px) and (min-height: 1750px) {
+  :is(.stage, .repCol, .dlg) {
+    zoom: 1.75;
+  }
+}
+@media (min-width: 3800px) and (min-height: 2050px) {
+  :is(.stage, .repCol, .dlg) {
+    zoom: 2;
+  }
 }

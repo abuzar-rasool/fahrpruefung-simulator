@@ -31,7 +31,18 @@ const strict = {
 };
 
 export default [
-  { ignores: ['js/data/**', 'dist/**', 'dist-dev/**', 'node_modules/**', 'coverage/**', 'logs/**', 'private/**'] },
+  {
+    ignores: [
+      '.claude/**',
+      'js/data/**',
+      'dist/**',
+      'dist-dev/**',
+      'node_modules/**',
+      'coverage/**',
+      'logs/**',
+      'private/**',
+    ],
+  },
   js.configs.recommended,
   { files: ['**/*.js'], plugins: { house }, rules: { 'house/no-comments': 'error' } },
   {
@@ -50,6 +61,9 @@ export default [
       'test/helpers/browser.js',
       'test/helpers/analytics.js',
       'test/helpers/lighting.js',
+      'test/helpers/interruptions.js',
+      'test/helpers/phone.js',
+      'test/helpers/visible-texts.js',
       'tools/ht_e2e.js',
       'tools/lighting-review.js',
       'tools/lighting-benchmark.js',
@@ -57,12 +71,13 @@ export default [
       'tools/cityload.js',
       'tools/botdrive.js',
       'tools/build_signs.js',
+      'tools/build_share_picture.js',
     ],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
     rules: { 'no-undef': 'off' },
   },
   {
-    files: ['public/boot.js'],
+    files: ['public/boot.js', 'public/landing/start.js'],
     languageOptions: { ecmaVersion: 2022, sourceType: 'script', globals: { ...globals.browser } },
     rules: strict,
   },

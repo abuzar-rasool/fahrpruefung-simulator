@@ -30,16 +30,34 @@ test('a mock test repeats the sentence of the examiner without metres', () => {
 });
 
 test('in the wrong lane the second line names the lane to take', () => {
-  const wrong = { ...base, lane: { needL: true, inTL: false, late: false } };
-  assert.equal(cardNow([route()], wrong).subDe, 'Linken Streifen nehmen');
-  const back = cardNow([], { ...base, lane: { needL: false, inTL: true, late: false } });
-  assert.deepEqual([back.de, back.subDe], ['Geradeaus fahren', 'Rechten Streifen nehmen']);
+  const wrong = { ...base, lane: { side: -1 } };
+  assert.equal(cardNow([route()], wrong).subDe, 'Links einordnen');
+  const back = cardNow([], { ...base, lane: { side: 1 } });
+  assert.deepEqual([back.arrow, back.de, back.metres], ['laneR', 'Rechts einordnen', null]);
   assert.equal(cardNow([], { ...wrong, practice: false }), null);
 });
 
+const LANE = 'Bitte ordnen Sie sich links ein.';
+const laneNote = () =>
+  makeNote({ de: LANE, en: 'Please move into the left lane.', icon: '⇖', said: { until: step, lane: true }, t: 0 });
+
+test('a lane call shows the lane arrow and nothing about the turn, in a mock test and in practice', () => {
+  for (const practice of [false, true]) {
+    const s = { ...base, practice, lane: { side: -1 } };
+    const card = cardNow([laneNote()], s);
+    assert.deepEqual([card.arrow, card.de, card.metres], ['laneL', 'Links einordnen', null]);
+    assert.doesNotMatch([card.de, card.subDe, card.en, card.subEn].join(), /abbiegen|turn/);
+  }
+});
+
+test('the lane call leaves the card once the car is in its lane, and the turn call replaces it', () => {
+  assert.equal(cardNow([laneNote()], { ...base, lane: null }), null);
+  assert.equal(cardNow([laneNote(), route()], { ...base, lane: { side: -1 } }).de, 'Links abbiegen');
+});
+
 test('too late to change lanes, the card follows the lane the car is in', () => {
-  const card = cardNow([route()], { ...base, lane: { needL: true, inTL: false, late: true } });
-  assert.deepEqual([card.arrow, card.de, card.subEn], ['straight', 'Geradeaus fahren', 'Stay in this lane']);
+  const card = cardNow([route()], { ...base, lane: { side: -1, late: true } });
+  assert.deepEqual([card.arrow, card.de, card.en], ['straight', 'In dieser Spur bleiben', 'Stay in this lane']);
 });
 
 test('a short announcement shows over the turn and then gives the card back', () => {

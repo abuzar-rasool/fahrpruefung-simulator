@@ -1,7 +1,19 @@
 export const FACE_LOST_MS = 1500;
 export const FACE_TURNED_MS = 4500;
 
-export const camInUse = (opt) => !!opt.cam && opt.htSetup === 'done';
+export const CAM_FREE =
+  typeof navigator !== 'undefined' &&
+  typeof location !== 'undefined' &&
+  (navigator.webdriver || /[?&](nointro|debug)/.test(location.search)) &&
+  !/[?&]onboard/.test(location.search);
+
+export const camInUse = (opt) => opt.cam === true && opt.htSetup === 'done';
+
+export const camOffered = ({ camFree, device, there, opt }) =>
+  !camFree && device === 'desktop' && there && !camInUse(opt);
+
+const opensDrive = (search) => /[?&](go|lesson)=/.test(search);
+export const camAsked = ({ offered, opt, search }) => offered && !opt.cam && !opt.htSetup && !opensDrive(search);
 
 export function faceSeen(ht, now) {
   if (ht.on && ht.face) return 'ok';

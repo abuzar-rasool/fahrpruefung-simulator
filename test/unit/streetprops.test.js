@@ -127,3 +127,24 @@ test('generated towns keep signs, signals and lamps off the carriageway too', ()
     assert.equal(bad.length, 0, `seed ${seed}\n` + bad.slice(0, 10).map(where).join('\n'));
   }
 });
+
+test('every street into a mapped roundabout shows the roundabout sign, and the ring itself no priority sign', () => {
+  const SP = city();
+  const poles = new Map();
+  for (const p of SP.poles) if (p.kind === 'sign' && !p.real) poles.set(`${p.type} ${p.node} ${p.edge}`, p);
+  const round = SP.signs.filter((q) => q.type === 'round');
+  let entries = 0;
+  for (const n of MAP.nodeList) {
+    const ring = n.arms.filter((a) => a.e.ring);
+    if (n.type !== 'prio' || ring.length !== 2 || n.arms.length < 3) continue;
+    for (const { e } of ring) assert.ok(!poles.has(`prio ${n.id} ${e.id}`), `${n.id} ${e.id}`);
+    for (const { e } of n.arms) {
+      const pole = !e.ring && poles.get(`yield ${n.id} ${e.id}`);
+      if (!pole) continue;
+      const near = round.some((q) => Math.hypot(q.x - pole.x, q.z - pole.z) < 0.2);
+      assert.ok(near, `${n.id} ${e.id}`);
+      entries++;
+    }
+  }
+  assert.ok(entries >= 8, `${entries} entries`);
+});

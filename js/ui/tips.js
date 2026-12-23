@@ -32,8 +32,8 @@ const TIPS = {
     'Indicate right before your exit, as soon as you have passed the exit before it.',
   ],
   ind: [
-    'Reihenfolge beim Abbiegen: Innenspiegel, Außenspiegel, blinken (etwa 30 m vorher), Schulterblick, dann abbiegen.',
-    'Order for turning: interior mirror, door mirror, indicate (about 30 m before), shoulder check, then turn.',
+    'Reihenfolge beim Abbiegen: Innenspiegel, Außenspiegel, blinken (mindestens 3 Sekunden oder etwa 30 m vorher), Schulterblick, dann abbiegen.',
+    'Order for turning: interior mirror, door mirror, indicate (at least 3 seconds or about 30 m before), shoulder check, then turn.',
   ],
   mir: [
     'Vor jedem Abbiegen, Bremsen und Spurwechsel in Innen- und Außenspiegel schauen.',
@@ -130,6 +130,10 @@ const TIPS = {
   rowH: [
     'Fahre nur ein, wenn der andere weder bremsen noch ausweichen muss. Die Lücke muss groß genug sein.',
     'Only pull out if the other driver need not brake or swerve. The gap must be big enough.',
+  ],
+  lookout: [
+    'Grün heißt nicht, dass die Kreuzung leer ist. Schau vor dem Losfahren links und rechts, ob noch jemand kreuzt.',
+    'Green does not mean the junction is empty. Before you go, look left and right for anyone still crossing.',
   ],
   abcut: [
     'Auf der Autobahn hat der durchgehende Verkehr Vorfahrt. Lücke im Spiegel suchen, Schulterblick, dann zügig einfädeln.',

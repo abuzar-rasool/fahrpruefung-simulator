@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import * as THREE from 'three';
-import { bindFleetBody, decodeFleet, fleetLevel, fleetParts } from '../../js/render/fleet.js';
+import { bindFleetBody, decodeFleet, fleetLevel, fleetParts, tailCentre } from '../../js/render/fleet.js';
 import { VR, vehSync } from '../../js/render/world.js';
 import { TR } from '../../js/sim/traffic.js';
 import { selectSpecimens } from '../../js/render/trees.js';
@@ -150,4 +150,14 @@ test('distance hysteresis and tree selection stay stable across tile reloads', (
   assert.equal(ids.length, 2);
   assert.ok(tilePriority(375, 240, true) < tilePriority(325, 390, true));
   assert.ok(tilePriority(40, 100, true) < tilePriority(100, 0, false));
+});
+
+test('the night glow of every car sits inside its main rear lamps, above the reflectors in the bumper', () => {
+  for (const [key, { levels }] of Object.entries(loadPack())) {
+    const tail = levels[0].find(([part]) => part === 'tail')[1];
+    const { x, y, z } = tailCentre(tail);
+    assert.ok(x < -1.9 && x > -2.2, key);
+    assert.ok(y > 0.7 && y < 1.1, key + ' ' + y);
+    assert.ok(z > 0.5 && z < 0.85, key + ' ' + z);
+  }
 });

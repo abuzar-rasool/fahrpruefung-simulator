@@ -86,10 +86,93 @@ test('pulling-out car waits while the learner approaches too closely at speed', 
   assert.equal(v.ind, -1, 'indicator stayed on while waiting for gap');
 });
 
+function parkedCarSignals(metresAhead, speed) {
+  exam();
+  const e = MAP.edgeList.find((x) => x.sw && !x.oneway && !x.narrow && !x.bike && x.core.len > 170);
+  const lane = e.lane[0];
+  const learner = { s: 20, side: 0.55 };
+  const drive = (v, dt) => {
+    learner.s += v * dt;
+    const q = lane.at(learner.s);
+    const acc = dt ? (v - P.v) / dt : 0;
+    const x = q.x - q.dz * learner.side;
+    const z = q.z + q.dx * learner.side;
+    Object.assign(P, { x, z, h: Math.atan2(q.dz, q.dx), v, sv: v, acc });
+    updatePlayerNav(P);
+  };
+  playerReset(0, 0, 0, speed);
+  drive(speed, 0);
+  const parked = lane.at(learner.s + 45);
+  const at = { x: parked.x - parked.dz * 3.1, z: parked.z + parked.dx * 3.1, h: Math.atan2(parked.dz, parked.dx) };
+  TR.parked.push({ type: 'car', parked: true, ...at, len: 4.3, wid: 1.8, color: 0xd9d9d9 });
+  TR.peds.length = 0;
+  const car = spawnPullOut(P);
+  assert.ok(car, 'a parked car signals');
+  learner.s = car.s - metresAhead;
+  drive(speed, 0);
+  Object.assign(EX, { started: true, inBay: false, pullEv: { v: car, t0: EX.t } });
+  let setOffT = null;
+  const run = (seconds, speedAt) => {
+    for (let i = 0; i < seconds * 60; i++) {
+      if (setOffT == null && car.v > 0) setOffT = EX.t;
+      drive(Math.max(0, speedAt(setOffT == null ? null : EX.t - setOffT, P.v)), DT);
+      stepVeh(car, DT);
+      exStep(DT);
+    }
+    return EX.faults.map((f) => f.code).filter((c) => c === 'pullout' || c === 'pullok');
+  };
+  return { car, learner, run };
+}
+
+test('passing a parked car that signals and waits is neither a fault nor worth a praise', () => {
+  const { car, learner, run } = parkedCarSignals(32, 15);
+  const codes = run(3.8, (_, v) => Math.max(7.8, v - 4 * DT));
+  assert.equal(car.v, 0, 'the car waited');
+  assert.ok(learner.s > car.s + 2, 'the learner is past it');
+  assert.deepEqual(codes, []);
+  assert.equal(EX.pullEv.done, true);
+});
+
+test('driving up to a car that has pulled out without braking still counts, also when it set off just before', () => {
+  for (const [metres, speed] of [
+    [42, 8],
+    [38, 8],
+    [32, 6.8],
+    [64, 13],
+  ]) {
+    const { car, run } = parkedCarSignals(metres, speed);
+    assert.deepEqual(
+      run(8, () => speed),
+      ['pullout'],
+      `${metres} m at ${speed} m/s`,
+    );
+    assert.ok(car.v > 0, 'the car pulled out');
+  }
+});
+
+test('braking within a second after the car set off is praised, even if it gets close', () => {
+  for (const [metres, speed] of [
+    [38, 8],
+    [32, 6.8],
+    [64, 13],
+  ]) {
+    const { run } = parkedCarSignals(metres, speed);
+    const brakes = (since, v) => (since > 1 && v > 2 ? v - 5 * DT : v);
+    assert.deepEqual(run(12, brakes), ['pullok'], `${metres} m at ${speed} m/s`);
+  }
+});
+
+test('a car that pulls out right beside a slow learner is not the fault of the learner', () => {
+  const { car, run } = parkedCarSignals(14, 2.4);
+  const codes = run(6, () => 2.4);
+  assert.ok(car.v > 0, 'the car pulled out');
+  assert.ok(!codes.includes('pullout'));
+});
+
 test('Offenbach narrowing pass nodes taper smoothly without kerb contact on continuing lanes', () => {
   try {
     useCity(1);
-    for (const id of ['Q1571', 'Q1601', 'Q2060']) {
+    for (const id of ['Q1573', 'Q1603', 'Q2065']) {
       const n = MAP.nodes[id];
       assert.ok(n && n.taper, `${id} should be a tapered pass node`);
       const [a, b] = n.arms;

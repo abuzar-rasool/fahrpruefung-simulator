@@ -1,9 +1,12 @@
 import { buildPlaces } from './places.js';
+import { trafficPose } from './motion.js';
+import { noteInstanceBounds } from './mirror-batches.js';
 import { fleetLevel } from './fleet.js';
-import { crowdStart, drawAdult, crowdEnd } from './crowd.js';
+import { crowdStart, drawAdult, drawRider, crowdEnd } from './crowd.js';
 import * as THREE from 'three';
 import './light.js';
 import { articulate, peopleMeshes } from './people.js';
+import { CRANK, cycleMeshes } from './riding.js';
 import { transitDetails } from './transit.js';
 import { busPassengers, pavementWalkers } from './walkers.js';
 import { heightAt } from '../core/levels.js';
@@ -35,6 +38,7 @@ import { P } from '../sim/player.js';
 import { MODELS_PROPS } from '../data/models_props.js';
 import { SIGN_IMG } from '../data/signs.js';
 import { asphaltTexture, grassTexture, pavingTexture, roadPaintTexture } from './textures.js';
+import { PLATES } from './plates.js';
 import { PIC_ONLY, plateRatio, streetProps } from './streetprops.js';
 
 const SIGN_PICS = {};
@@ -1754,6 +1758,7 @@ export function packSignals(sigs, meshes, at, reach) {
     if (!mesh) continue;
     mesh.count = count[kind];
     mesh.visible = count[kind] > 0;
+    noteInstanceBounds(mesh);
     mesh.instanceMatrix.clearUpdateRanges();
     mesh.instanceMatrix.addUpdateRange(0, count[kind] * 16);
     mesh.instanceMatrix.needsUpdate = true;
@@ -2060,21 +2065,23 @@ function vehInitBox(scene) {
     if (m !== VR.glass && m !== VR.wheel) for (let i = 0; i < m.count; i++) m.setColorAt(i, VR.col);
   }
 }
-function vehicleHeight(v, profiles, x = v.x, z = v.z) {
+function vehicleHeight(v, profiles, x, z) {
   if (!profiles) return 0;
   if (v.conn?.node) return junctionHeight(v.conn.node.arms, profiles, x, z);
   const e = v.ab ? CW.edgeAt?.(v.s) : v.e || v.heightEdge;
   const profile = profiles.get(e);
   return profile ? heightAt(profile, e.poly.project(x, z).s) : 0;
 }
-function vehiclePitch(v, profiles, y) {
+function vehiclePitch(v, profiles, y, { x, z, h }) {
   if (!y) return 0;
-  const c = Math.cos(v.h) * 1.5;
-  const s = Math.sin(v.h) * 1.5;
-  return Math.atan2(vehicleHeight(v, profiles, v.x + c, v.z + s) - vehicleHeight(v, profiles, v.x - c, v.z - s), 3);
+  const c = Math.cos(h) * 1.5;
+  const s = Math.sin(h) * 1.5;
+  return Math.atan2(vehicleHeight(v, profiles, x + c, z + s) - vehicleHeight(v, profiles, x - c, z - s), 3);
 }
 
-function vehSyncBox(time, hero) {
+function vehSyncBox(clock, lead, hero) {
+  const time = clock + lead;
+  let shown;
   const profiles = roadProfiles(MAP);
   let baseY = 0;
   let pitch = 0;
@@ -2083,12 +2090,12 @@ function vehSyncBox(time, hero) {
   const n = { body: 0, box: 0, lamp: 0, wheel: 0 };
   const blink = (time * 1.5) % 1 < 0.5;
   const part = (mesh, i, v, ox, oy, oz, sx, sy, sz, hex) => {
-    const c = Math.cos(v.h);
-    const s = Math.sin(v.h);
+    const c = Math.cos(shown.h);
+    const s = Math.sin(shown.h);
     const lx = ox * Math.cos(pitch) - oy * Math.sin(pitch);
     const ly = ox * Math.sin(pitch) + oy * Math.cos(pitch);
-    d.position.set(v.x + c * lx - s * oz, ly + baseY, v.z + s * lx + c * oz);
-    d.rotation.set(0, -v.h, pitch);
+    d.position.set(shown.x + c * lx - s * oz, ly + baseY, shown.z + s * lx + c * oz);
+    d.rotation.set(0, -shown.h, pitch);
     d.scale.set(sx, sy, sz);
     d.updateMatrix();
     mesh.setMatrixAt(i, d.matrix);
@@ -2100,8 +2107,9 @@ function vehSyncBox(time, hero) {
         part(VR.wheel, n.wheel++, v, x, r, sd * (v.wid / 2 - w / 2 - (v.type === 'car' ? 0.015 : 0)), r * 2, r * 2, w);
   };
   const one = (v) => {
-    baseY = vehicleHeight(v, profiles);
-    pitch = vehiclePitch(v, profiles, baseY);
+    shown = trafficPose(v, clock, lead);
+    baseY = vehicleHeight(v, profiles, shown.x, shown.z);
+    pitch = vehiclePitch(v, profiles, baseY, shown);
     if (n.body >= VR.max || n.box >= VR.max * 3 - 8 || n.lamp >= VR.max * 8 - 10 || n.wheel >= VR.max * 6 - 8) return;
     const L = v.len;
     const Wd = v.wid;
@@ -2197,6 +2205,7 @@ export function vehInit(scene, patch = null, studio = false, gpu = null) {
   VR.meta = MODELS_TRAFFIC_META;
   VR.parts = {};
   VR.fleet = null;
+  VR.plates = null;
   VR.list = [];
   VR.polBlue = VR.meta.police ? VR.meta.police.lamps.filter((l) => l[0] === 'blue') : null;
   const mats = {
@@ -2255,10 +2264,16 @@ export function vehInit(scene, patch = null, studio = false, gpu = null) {
       if (MG.tr[k][p]) add(k, MG.tr[k][p], mats[p], p === 'paint', cap(k), shadow(k, p));
   if (MAP.info?.city) {
     peopleMeshes(add);
+    cycleMeshes(add);
 
     const fleet = (VR.fleet = {});
     if (patch)
-      VR.fleetReady = import('./close-detail.js').then(({ trafficDetail }) => trafficDetail(add, patch, fleet));
+      VR.fleetReady = import('./close-detail.js')
+        .then(({ trafficDetail }) => trafficDetail(add, patch, fleet))
+        .then((plates) => {
+          VR.plates = plates;
+          scene.add(plates.mesh);
+        });
   }
   if ((MAP.info?.city || studio) && MG.tr.bus) transitDetails(add);
   const sign = (k, w, h, d, bg, fg, txt, font) => {
@@ -2463,13 +2478,13 @@ export function vehStyle(v) {
 export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, crowd = null) {
   const time = clock + lead;
   if (!VR.tr) {
-    vehSyncBox(time, hero);
+    vehSyncBox(clock, lead, hero);
     return;
   }
   const profiles = roadProfiles(MAP);
   let baseY = 0;
   let pitch = 0;
-  let ahead = 0;
+  let shown;
   const d = VR.d;
   const col = VR.col;
   const M = VR.meta;
@@ -2487,12 +2502,12 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
   const FC = flash.attributes.glareColor || flash.attributes.color;
   const dim = SIM.env && (SIM.env.dark || SIM.env.rain || SIM.env.fog);
   const place = (v, ox, oy, oz, sx, sy, sz, ry, rz) => {
-    const c = Math.cos(v.h);
-    const s = Math.sin(v.h);
+    const c = Math.cos(shown.h);
+    const s = Math.sin(shown.h);
     const lx = ox * Math.cos(pitch) - oy * Math.sin(pitch);
     const ly = ox * Math.sin(pitch) + oy * Math.cos(pitch);
-    d.position.set(v.x + c * (lx + ahead) - s * oz, ly + baseY, v.z + s * (lx + ahead) + c * oz);
-    d.rotation.set(0, -v.h + (ry || 0), (rz || 0) + Math.cos(ry || 0) * pitch);
+    d.position.set(shown.x + c * lx - s * oz, ly + baseY, shown.z + s * lx + c * oz);
+    d.rotation.set(0, -shown.h + (ry || 0), (rz || 0) + Math.cos(ry || 0) * pitch);
     d.scale.set(sx, sy, sz);
     d.updateMatrix();
     return d.matrix;
@@ -2589,11 +2604,12 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
   };
 
   const one = (v, sidewalk = false) => {
-    baseY = sidewalk ? WALK_Y : vehicleHeight(v, profiles);
-    ahead = v.type === 'ped' || !(v.v > 0) ? 0 : v.v * lead;
+    const lift = sidewalk ? WALK_Y : 0;
     const dist2 = (v.x - px) ** 2 + (v.z - pz) ** 2;
-    if (visible && !visible(v, baseY, dist2)) return;
-    pitch = sidewalk ? 0 : vehiclePitch(v, profiles, baseY);
+    if (visible && !visible(v, vehicleHeight(v, profiles, v.x, v.z) + lift, dist2)) return;
+    shown = trafficPose(v, clock, lead);
+    baseY = vehicleHeight(v, profiles, shown.x, shown.z) + lift;
+    pitch = sidewalk ? 0 : vehiclePitch(v, profiles, baseY, shown);
     if (v.onPavement && VR.parts.contact) baseY += WALK_Y;
     if (v.type === 'bus' && v.lo0 > v.lane) baseY += 0.14 * ((v.lo - v.lane) / (v.lo0 - v.lane));
     const far = dist2 > VEH_LOD2;
@@ -2615,6 +2631,7 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
       const detail = VR.fleet?.[model] || VR.fleet?.[v._k];
       if (detail && !v._sign && !v.siren && !v._s && v.len === 4.3) {
         const { bodies, axles, lamps: signals } = detail;
+        v._tailAt = detail.tailAt;
         if (v === hero) {
           put('fsign', v, -0.22, 1.605, 0, 1, 1, 1);
           put('schoolPlate', v, -2.135, 0.79, 0, 1, 1, 1);
@@ -2629,6 +2646,10 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
         head.setColorAt(slot, col.setHex(v.parked ? 0x85898e : dim ? 0xfff7df : 0xe6edf3));
         tail.setColorAt(slot, col.setHex(v.brake ? 0xff281b : dim && !v.parked ? 0xc41008 : 0x720c0a));
         const a = (v._tread = ((v._tread || 0) + (v.v * dt) / axles[0][1]) % (Math.PI * 2));
+        if (v._fleetLevel < 2 && v !== hero) {
+          v._plate ??= Math.floor(vehHash(v, 21) * PLATES);
+          VR.plates.put(place(v, 0, 0, 0, 1, 1, 1), model in VR.fleet ? model : v._k, v._plate, eye);
+        }
         if (wheel)
           for (const [x, y, z] of axles) {
             put(wheel, v, x, y, z, 1, 1, 1, null, z > 0 ? Math.PI : 0, z > 0 ? a : -a);
@@ -2704,9 +2725,17 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
         v._fc = [0x2a3d55, 0x1b1c1e, 0x7a1f24, 0xc9ccd0, 0x3d5a40, 0xe2e2e2][Math.floor(vehHash(v, 5) * 6)];
         v._tc = [0x2c3440, 0x3b4a66, 0x1e1f22, 0x5a5d63][Math.floor(vehHash(v, 6) * 4)];
       }
+      v._cr = ((v._cr || vehHash(v, 7) * 6) + ((v.v * dt) / 0.34) * 0.42) % (Math.PI * 2);
+      v._cw = ((v._cw || 0) + (v.v * dt) / 0.34) % (Math.PI * 2);
+      if (drawRider(v, baseY, time, dist2, v._cr / (Math.PI * 2), shown)) {
+        put('cycleFrame', v, 0, 0, 0, 1, 1, 1, v._fc);
+        put('cycleGear', v, 0, 0, 0, 1, 1, 1);
+        for (const x of [-0.53, 0.53]) put('cycleWheel', v, x, 0.34, 0, 1, 1, 1, null, 0, -v._cw);
+        put('cyclePedals', v, CRANK.x, CRANK.y, 0, 1, 1, 1, null, 0, -v._cr);
+        return;
+      }
       put('bike', v, 0, 0, 0, 1, 1, 1, v._fc);
       put('rider', v, 0, 0, 0, 1, 1, 1, v.color);
-      v._cr = ((v._cr || vehHash(v, 7) * 6) + ((v.v * dt) / 0.34) * 0.42) % (Math.PI * 2);
       const hx = -0.24;
       const hy = 0.99;
       const L1 = 0.45;
@@ -2750,11 +2779,12 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
       }
     }
   };
+  crowdStart();
+  VR.plates?.start();
   if (hero) one(hero);
   for (const v of TR.veh) one(v);
   for (const v of TR.ab) one(v);
   for (const v of TR.parked) one(v);
-  crowdStart();
   for (const v of TR.peds) one(v);
   if (MAP.info?.city) {
     const sidewalk = (v) => one(v, true);
@@ -2767,6 +2797,7 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
     });
   }
   crowdEnd();
+  VR.plates?.end();
   const update = (attr, n) => {
     attr.clearUpdateRanges();
     attr.addUpdateRange(0, n * attr.itemSize);

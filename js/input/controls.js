@@ -33,6 +33,8 @@ export const INPUT = {
   lookKeys: true,
   steeredByKeys: true,
 };
+const LOOK_ACTIONS = ['mirror', 'shL', 'shR'];
+export const keyWorks = (act) => INPUT.lookKeys || !LOOK_ACTIONS.includes(act);
 export function inputLoadMap(saved) {
   for (const a of ACTIONS) {
     const own =
@@ -42,9 +44,20 @@ export function inputLoadMap(saved) {
     INPUT.map[a.id] = (own && own.length ? own : a.keys).concat(['Pad:' + a.id, 'Touch:' + a.id]);
   }
 }
+export const keyUnused = (code) =>
+  !Object.entries(INPUT.map).some(
+    ([act, codes]) => codes.includes(code) && (act !== 'clutch' || SIM.opt.trans === 'manual'),
+  );
 export const down = (act) => INPUT.map[act].some((c) => INPUT.held.has(c));
 
+let padSettling = false;
+export function padSettle() {
+  padSettling = true;
+}
+
 function padRead() {
+  const settling = padSettling;
+  padSettling = false;
   const pads = navigator.getGamepads
     ? [...navigator.getGamepads()].filter((g) => g && g.connected && g.axes.length >= 1)
     : [];
@@ -101,7 +114,7 @@ function padRead() {
     for (const { button: i, act } of pr) {
       const b = btn(i);
       if (['mirror', 'shL', 'shR', 'horn'].includes(act)) hold(act, b);
-      else if (b && !st.was[i]) playerAction(act);
+      else if (b && !st.was[i] && !settling) playerAction(act);
       st.was[i] = b;
     }
   } else {
@@ -122,7 +135,7 @@ function padRead() {
       [9, 'lights'],
     ]) {
       const b = btn(i);
-      if (b && !st.was[i]) playerAction(act);
+      if (b && !st.was[i] && !settling) playerAction(act);
       st.was[i] = b;
     }
     hold('mirror', btn(1));

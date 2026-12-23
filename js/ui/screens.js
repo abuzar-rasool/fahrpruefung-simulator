@@ -9,12 +9,15 @@ import { $, $$, $1, bi, isEn, pick } from './dom.js';
 import { camNoteRender, fillKeys, remapCancel, renderKeys, saveOpt } from './settings.js';
 import { JUDGE_RULE, JUDGE_TITLE, NB, clockText, countText } from './verdict.js';
 import { obOpen } from './onboard.js';
+import { cameraAsked, cameraKnown, lookForCamera } from './camera-offer.js';
 import { keepSeedOnce, routeMeta, townRefresh } from './seedui.js';
 import { bindTownPicker, openTownPicker } from './town-picker.js';
-import { modeOf } from './modes.js';
+import { driveName } from './modes.js';
 import { bindHome, refreshHome } from './home.js';
+import { mountIcons } from './icons.js';
 import { bindFreePicker, closeFreePicker, openFreePicker } from './free-picker.js';
 import { APP } from './actions.js';
+import { roundState } from './again.js';
 import { LAYERS, bindDialogs, focusables, openDialog, syncDialogs } from './dialog.js';
 
 const SUBS = ['settings', 'help', 'town', 'freeSpot'];
@@ -67,7 +70,7 @@ function openSub(id) {
   $(subFrom).hidden = true;
   busEmit('screenOpened', id);
 }
-export function closeSub() {
+function closeSub() {
   if (!subOpen()) return;
   if (!$('freeSpot').hidden) {
     closeFreePicker();
@@ -117,10 +120,19 @@ function bindTabs() {
   });
 }
 
+const LIST_STEP = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 };
+function revealFocus() {
+  const shown = root().classList.contains('keyFocus');
+  root().classList.add('keyFocus');
+  return shown;
+}
+
 function bindKeys() {
   window.addEventListener(
     'keydown',
     (ev) => {
+      if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+      const wasShown = revealFocus();
       if (SIM.remap || root().classList.contains('booting')) return;
       if (ev.key === 'Escape' && subOpen()) {
         ev.stopPropagation();
@@ -128,7 +140,7 @@ function bindKeys() {
         closeSub();
         return;
       }
-      if (!listScreen() || (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp')) return;
+      if (!listScreen() || !(ev.key in LIST_STEP)) return;
       const tag = document.activeElement && document.activeElement.tagName;
       if (tag === 'INPUT' || tag === 'SELECT') return;
       const items = menuItems();
@@ -136,14 +148,14 @@ function bindKeys() {
       ev.preventDefault();
       ev.stopPropagation();
       const i = items.indexOf(document.activeElement);
-      const step = ev.key === 'ArrowDown' ? 1 : -1;
+      const step = wasShown ? LIST_STEP[ev.key] : 0;
       items[i < 0 ? 0 : (i + step + items.length) % items.length].focus();
     },
     true,
   );
 }
 
-export function applyLangText() {
+function applyLangText() {
   const en = isEn();
   for (const el of $$('[data-de]')) el.textContent = en ? el.dataset.en : el.dataset.de;
   for (const el of $$('[title*=" · "], [data-bi-title]')) {
@@ -157,7 +169,7 @@ export function applyLangText() {
   root().lang = en ? 'en' : 'de';
   for (const b of $$('[data-lang-pick]')) b.setAttribute('aria-pressed', String(b.dataset.langPick === root().lang));
 }
-export function setLang(v) {
+function setLang(v) {
   if (v !== 'de' && v !== 'en') return;
   SIM.opt.lang = v;
   document.body.className = 'lang-' + v;
@@ -166,6 +178,20 @@ export function setLang(v) {
   applyLangText();
   saveOpt();
   busEmit('settingChanged', 'lang', v);
+}
+
+const recommendCamera = () => lookForCamera().then(refreshHome);
+async function askForCamera() {
+  await cameraKnown();
+  const { classList } = root();
+  if (!menuOpen() || classList.contains('booting') || classList.contains('consent-open')) return;
+  if (cameraAsked()) obOpen({ first: true });
+}
+
+function reloadStaleReturn() {
+  window.addEventListener('pageshow', (ev) => {
+    if (ev.persisted && root().classList.contains('booting')) location.reload();
+  });
 }
 
 function bindBoot() {
@@ -208,6 +234,7 @@ function bindProgress() {
   busOn('menu', () => {
     for (const s of SUBS) $(s).hidden = true;
     refreshHome();
+    recommendCamera();
     townRefresh();
     if (!root().classList.contains('booting') && $('ob').hidden) uiMusic(true);
     requestAnimationFrame(focusMenu);
@@ -218,6 +245,7 @@ function bindProgress() {
     else for (const s of SUBS) $(s).hidden = true;
   });
   busOn('settingChanged', (k) => {
+    if (k === 'cam') refreshHome();
     if (k !== 'lang') return;
     applyLangText();
     townRefresh();
@@ -229,7 +257,9 @@ function bindProgress() {
   busOn('consentDone', () => {
     refreshHome();
     requestAnimationFrame(focusMenu);
+    askForCamera();
   });
+  busOn('bootDone', askForCamera);
 }
 
 function pauseFaults(practice) {
@@ -242,7 +272,7 @@ function pauseFaults(practice) {
 
 function pauseFill() {
   const practice = SIM.mode === 'train' || SIM.mode === 'free';
-  const name = SIM.lesson ? [SIM.lesson.de, SIM.lesson.en] : modeOf(SIM.mode).name;
+  const name = driveName(SIM);
   const street = placeText(whereabouts(P.e, P.es));
   const place = (street[0] ? street : routeMeta().place).map(escHtml);
   const time = clockText(EX.t) + NB;
@@ -256,13 +286,13 @@ function pauseFill() {
   $('bPauseRestart').hidden = !practice;
   $('bPauseSpot').hidden = !practice;
   $('bEnd').hidden = SIM.mode === 'demo';
-  $('bEndNote').hidden = SIM.mode !== 'exam';
+  $('bEndNote').hidden = SIM.mode !== 'exam' || EX.phase === 'done';
   fillKeys();
   requestAnimationFrame(focusMenu);
 }
 
 const PAD_LAYERS = [...LAYERS, 'menu'];
-const PAD_BUTTONS = { up: 12, down: 13, left: 14, right: 15, ok: 0, back: 1 };
+const PAD_BUTTONS = { up: 12, down: 13, left: 14, right: 15, ok: 0, back: 1, pause: 8 };
 const pad = { was: {}, repeatAt: 0 };
 
 function padLayer() {
@@ -275,7 +305,8 @@ function padMove(step) {
   if (!list.length) return;
   const active = document.activeElement;
   const i = list.findIndex((el) => el === active);
-  const next = list[i < 0 ? 0 : (i + step + list.length) % list.length];
+  const move = revealFocus() ? step : 0;
+  const next = list[i < 0 ? 0 : (i + move + list.length) % list.length];
   next.focus({ preventScroll: true });
   uiSfx('hover');
 }
@@ -295,10 +326,18 @@ function padPress(name, pressed, now) {
 }
 function padPoll(now) {
   requestAnimationFrame(padPoll);
-  if (SIM.state === 'drive' || !navigator.getGamepads) return;
+  if (!navigator.getGamepads) return;
   const gp = [...navigator.getGamepads()].find((g) => g && g.connected && g.mapping === 'standard');
   if (!gp) return;
   const btn = (i) => !!(gp.buttons[i] && gp.buttons[i].pressed);
+  if (
+    padPress('pause', btn(PAD_BUTTONS.pause), now) &&
+    (SIM.state === 'drive' || (SIM.state === 'pause' && !subOpen()))
+  ) {
+    revealFocus();
+    APP.togglePause();
+  }
+  if (SIM.state === 'drive') return;
   const stickY = gp.axes[1] || 0;
   const stickX = gp.axes[0] || 0;
   const held = {
@@ -323,13 +362,19 @@ function padPoll(now) {
 }
 
 export function bindScreens() {
+  mountIcons();
   bindUiSounds(document);
   requestAnimationFrame(padPoll);
   refreshHome();
+  recommendCamera();
   applyLangText();
   bindTownPicker(closeSub);
   bindHome(focusMenu);
   $('bPauseRestart').addEventListener('click', () => {
+    if (SIM.lesson?.again) {
+      APP.startAgain(roundState().at);
+      return;
+    }
     if (SIM.lesson) {
       APP.startLesson(SIM.lesson.id);
       return;
@@ -356,6 +401,7 @@ export function bindScreens() {
   for (const b of $$(':is(#menu, #consent) [data-lang-pick]'))
     b.addEventListener('click', () => setLang(b.dataset.langPick));
   $('bHelpHt').addEventListener('click', () => leaveSubFor(obOpen));
+  $('bHomeCam').addEventListener('click', () => obOpen());
   $('bHelpKeys').addEventListener('click', () => {
     $('help').hidden = true;
     openSub('settings');
@@ -369,4 +415,5 @@ export function bindScreens() {
   bindKeys();
   bindProgress();
   bindBoot();
+  reloadStaleReturn();
 }

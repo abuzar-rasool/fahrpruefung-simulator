@@ -1,6 +1,6 @@
 import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from 'three';
 
-export function drawCell(g, image, i, x, y, size) {
+function drawCell(g, image, i, x, y, size) {
   const w = image.width / 2;
   const h = image.height / 2;
   g.drawImage(image, (i % 2) * w + 3, Math.floor(i / 2) * h + 3, w - 6, h - 6, x, y, size, size);
@@ -33,7 +33,8 @@ export function fabrics() {
 
 export function foliage(leaf) {
   const image = new Image();
-  image.onload = () => {
+  image.src = new URL('../../assets/textures/foliage.webp', import.meta.url).href;
+  return image.decode().then(() => {
     const canvas = document.createElement('canvas');
     canvas.width = 2048;
     canvas.height = 1024;
@@ -45,6 +46,5 @@ export function foliage(leaf) {
     atlas.anisotropy = 4;
     leaf.map.dispose();
     leaf.map = atlas;
-  };
-  image.src = new URL('../../assets/textures/foliage.webp', import.meta.url).href;
+  });
 }

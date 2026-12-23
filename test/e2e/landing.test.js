@@ -1,0 +1,194 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { serve, browser, GAME, POLL } from '../helpers/browser.js';
+import { FAKE } from '../helpers/analytics.js';
+
+let srv;
+let br;
+test.before(async () => {
+  srv = await serve();
+  br = await browser();
+});
+test.after(async () => {
+  await br.close();
+  srv.close();
+});
+
+async function openStart(options = {}, query = '') {
+  const context = await br.newContext({ viewport: { width: 1280, height: 800 }, locale: 'de-DE', ...options });
+  const page = await context.newPage();
+  const problems = [];
+  const counted = [];
+  const sizes = [];
+  await page.route(/posthog\.com/, (r) => {
+    counted.push(r.request().url());
+    return r.fulfill({ contentType: 'text/javascript', body: FAKE });
+  });
+  page.on('pageerror', (e) => problems.push(String(e)));
+  page.on('response', (r) => r.status() >= 400 && problems.push(r.status() + ' ' + r.url()));
+  page.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
+  page.on('requestfinished', (r) => sizes.push(r.sizes().then((size) => size.responseBodySize)));
+  await page.goto(srv.url + query);
+  const downloaded = async () => (await Promise.all(sizes)).reduce((sum, size) => sum + size, 0);
+  return { page, problems, counted, downloaded, close: () => context.close() };
+}
+
+const phoneOf = (width, height) => ({ viewport: { width, height }, screen: { width, height }, hasTouch: true });
+const phone = phoneOf(390, 844);
+
+test('the four situations fill the receipt and end with the way into the car', async () => {
+  const { page, problems, close } = await openStart();
+  for (let i = 0; i < 4; i++) {
+    await page.locator('#answers button').first().click();
+    assert.equal(await page.locator('#rLines li').count(), i + 1);
+    assert.match(await page.locator('#verdict').innerText(), /^(Richtig|Das wäre ein Fehler)\./);
+    if (i < 3) await page.locator('#nextOne').click();
+  }
+  assert.match(await page.locator('#rEnd').innerText(), /Vielen Dank für deine Fehler!/);
+  assert.ok(await page.locator('#askEnd a.go').isVisible());
+  await page.locator('#askAgain').click();
+  assert.equal(await page.locator('#rEnd').innerText(), '');
+  assert.equal(await page.locator('#answers button:enabled').count(), 2);
+  assert.deepEqual(problems, []);
+  await close();
+});
+
+test('the description of the picture names the cyclist that appears, also after a change of language', async () => {
+  const { page, close } = await openStart();
+  const description = () => page.locator('#scenePic').getAttribute('alt');
+  for (let i = 0; i < 4; i++) {
+    if (i) await page.locator('#nextOne').click();
+    await page.locator('#answers button').first().click();
+  }
+  assert.equal(await description(), 'Neben der Beifahrertür fährt ein Rad');
+  await page.locator('[data-lang-pick="en"]').click();
+  assert.equal(await description(), 'A cyclist is riding next to the passenger door');
+  await page.locator('#askAgain').click();
+  assert.doesNotMatch(await description(), /cyclist/);
+  await close();
+});
+
+test('turning the head to the right finds the cyclist', async () => {
+  const { page, problems, close } = await openStart();
+  await page.locator('#lookRange').focus();
+  await page.keyboard.press('End');
+  assert.match(await page.locator('#lookFound').innerText(), /Da ist es/);
+  assert.match(await page.locator('#lookPic').getAttribute('src'), /look\/20\.webp$/);
+  assert.deepEqual(problems, []);
+  await close();
+});
+
+test('the start page follows the browser language and remembers a choice for the simulator', async () => {
+  const { page, close } = await openStart({ locale: 'en-GB' });
+  assert.match(await page.locator('h1').innerText(), /Make your mistakes here/);
+  assert.match(await page.title(), /German driving test simulator/);
+  await page.locator('[data-lang-pick="de"]').click();
+  assert.match(await page.locator('h1').innerText(), /Mach deine Fehler hier/);
+  assert.match(await page.title(), /Fahrprüfung im Browser üben/);
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('fahrsim')).lang), 'de');
+  await page.reload();
+  assert.match(await page.locator('h1').innerText(), /Mach deine Fehler hier/);
+  await close();
+});
+
+const COMPUTER_ONLY = {
+  'de-DE': ['Nicht fürs Handy', 'Spiel es am Laptop oder Computer.', 'Link an den Computer schicken'],
+  'en-GB': ['Not available on phones', 'Play it on a laptop or computer.', 'Send the link to your computer'],
+};
+const TRY_HERE = { 'de-DE': 'Hier vier Situationen testen', 'en-GB': 'Try four situations here' };
+
+const allInView = ({ part, texts }) =>
+  texts.every((text) => {
+    const shown = [...document.querySelectorAll(part + ' span')].find(
+      (e) => e.textContent === text && e.checkVisibility(),
+    );
+    const box = shown?.getBoundingClientRect();
+    return !!box && box.top >= 0 && box.bottom <= innerHeight;
+  });
+
+test('a phone reads without scrolling that the game needs a computer, and again after the situations', async () => {
+  for (const size of [phoneOf(375, 667), phone])
+    for (const [locale, texts] of Object.entries(COMPUTER_ONLY)) {
+      const { page, problems, close } = await openStart({ ...size, locale });
+      assert.ok(await page.evaluate(allInView, { part: '.hero', texts: [...texts, TRY_HERE[locale]] }), locale);
+      await page.getByText(TRY_HERE[locale]).tap();
+      for (let i = 0; i < 4; i++) {
+        await page.locator('#answers button').first().tap();
+        if (i < 3) await page.locator('#nextOne').tap();
+      }
+      await page.waitForFunction(allInView, { part: '#askEnd', texts }, POLL);
+      assert.deepEqual(problems, []);
+      await close();
+    }
+});
+
+test('a phone gets the situations and a link to send, but no way into a drive it cannot run', async () => {
+  const { page, problems, close } = await openStart(phone);
+  assert.ok(await page.locator('.hero button.send').isVisible());
+  await page.locator('#answers button').first().click();
+  const drive = await page.evaluate(
+    () => [...document.querySelectorAll('a[href*="town="], a[data-play]')].filter((a) => a.checkVisibility()).length,
+  );
+  assert.equal(drive, 0);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+  assert.deepEqual(problems, []);
+  await close();
+});
+
+test('a phone that opens a drive link downloads no game and sends exactly that drive to the computer', async () => {
+  const drive = '?seed=7&town=offenbach&city=1&route=exam&go=exam&mute';
+  for (const link of [GAME + drive, drive]) {
+    const { page, problems, downloaded, close } = await openStart(phone, link);
+    await page.waitForURL(srv.url + drive, { waitUntil: 'networkidle' });
+    assert.ok((await downloaded()) < 6e5, link + ' loads ' + (await downloaded()) + ' bytes');
+    assert.ok(await page.getByText('Am Computer öffnet der Link direkt diese Fahrt.').isVisible());
+    await page.evaluate(() =>
+      Object.defineProperty(navigator, 'share', { value: async ({ url }) => (document.title = url) }),
+    );
+    await page.locator('.hero button.send').click();
+    assert.equal(await page.title(), srv.url + GAME + drive);
+    assert.deepEqual(await page.evaluate(() => window.posthog.calls.map((c) => c.e)), [
+      '$pageview',
+      'unsupported_device_shown',
+    ]);
+    assert.deepEqual(problems, []);
+    await close();
+  }
+});
+
+test('a phone visit is counted once, without cookies or storage, and the answers are not sent', async () => {
+  const { page, close } = await openStart(phone);
+  await page.waitForFunction(() => window.posthog?.calls.length, null, POLL);
+  await page.locator('#answers button').first().click();
+  const { options, props, calls } = await page.evaluate(() => window.posthog);
+  assert.equal(options.cookieless_mode, 'always');
+  assert.equal(options.autocapture, false);
+  assert.equal(options.disable_session_recording, true);
+  assert.deepEqual(Object.keys(props).sort(), ['app_lang', 'app_version', 'device_type']);
+  assert.deepEqual(
+    calls.map((c) => c.e),
+    ['$pageview'],
+  );
+  assert.ok(await page.getByText('Deinen Besuch zählen wir anonym').isVisible());
+  await close();
+});
+
+test('a computer visit loads no statistics on the start page, whatever was chosen before', async () => {
+  const { page, counted, close } = await openStart();
+  assert.ok(await page.getByText('Gezählt wird hier nichts.').isVisible());
+  for (const choice of ['yes', 'no']) {
+    await page.evaluate((value) => localStorage.setItem('fahrsimConsent', value), choice);
+    await page.reload({ waitUntil: 'networkidle' });
+  }
+  assert.deepEqual(counted, []);
+  await close();
+});
+
+test('shared simulator links still open the simulator, other links stay on the start page', async () => {
+  const { page, close } = await openStart({}, '?fbclid=abc');
+  assert.equal(new URL(page.url()).pathname, '/');
+  await page.goto(srv.url + '?town=offenbach&seed=7&mute', { waitUntil: 'commit' });
+  await page.waitForURL(srv.url + GAME + '?town=offenbach&seed=7&mute', { waitUntil: 'commit' });
+  await page.waitForFunction(() => /Fahrprüfung im Browser üben/.test(document.title), null, POLL);
+  await close();
+});

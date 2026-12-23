@@ -2,13 +2,16 @@ import * as core_carriageway from '../core/carriageway.js';
 import * as core_events from '../core/events.js';
 import * as core_kerbs from '../core/kerbs.js';
 import * as core_map from '../core/map.js';
+import * as core_roundabouts from '../core/roundabouts.js';
 import * as core_state from '../core/state.js';
 import * as core_util from '../core/util.js';
 import * as sim_autopilot from '../sim/autopilot.js';
 import * as sim_basictasks from '../sim/basictasks.js';
 import * as sim_drive from '../sim/drive.js';
 import * as sim_examiner from '../sim/examiner.js';
+import * as sim_intro_run from '../sim/intro-run.js';
 import * as sim_jam from '../sim/jam.js';
+import * as sim_junction_scene from '../sim/junction-scene.js';
 import * as sim_kerb from '../sim/kerb.js';
 import * as sim_player from '../sim/player.js';
 import * as sim_situations from '../sim/situations.js';
@@ -43,13 +46,16 @@ const mods = {
   core_events,
   core_kerbs,
   core_map,
+  core_roundabouts,
   core_state,
   core_util,
   sim_autopilot,
   sim_basictasks,
   sim_drive,
   sim_examiner,
+  sim_intro_run,
   sim_jam,
+  sim_junction_scene,
   sim_kerb,
   sim_player,
   sim_situations,

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { frameLead, trafficPose } from './motion.js';
 import { LAMP_LIMIT } from './tone.js';
 import { CLEAR_DAY, illuminanceToScene, skyOutput } from './light.js';
 import { upholsteryWeave } from './cabin-detail.js';
@@ -350,7 +351,7 @@ const ENV_GLSL = {
       '}',
     ].join('\n'),
 };
-export function envPatch(m, kind) {
+function envPatch(m, kind) {
   if (m.userData.envP) return;
   m.userData.envP = kind;
   if (renderer.gpuSurfaces) {
@@ -750,10 +751,10 @@ function envReflect() {
       H.meanUp;
     ENV.eSky.material = hm;
   }
-  const rt = ENV.pm.fromScene(ENV.eScene, 0, 0.1, 100);
-  if (ENV.envRT) ENV.envRT.dispose();
-  ENV.envRT = rt;
-  scene.environment = rt.texture;
+  const last = ENV.envRT;
+  ENV.envRT = ENV.pm.fromScene(ENV.eScene, 0, 0.1, 100, { renderTarget: last ?? null });
+  if (last && last !== ENV.envRT) last.dispose();
+  scene.environment = ENV.envRT.texture;
 }
 
 export function envTexturesReady() {
@@ -1811,55 +1812,12 @@ export function envFrame() {
   rm.uHD.value.set(c, s);
   const A = ENV.gA;
   const n0 = ENV.lamps.length;
-  const cand = [];
   let gi = 0;
   if (lit) {
     const cam = ENV.camW || (ENV.camW = new THREE.Vector3());
     carGroup.updateMatrixWorld(true);
     camera.getWorldPosition(cam);
-    const one = (v) => {
-      if (v.parked || v.type === 'ped' || v.ball || !(v.len > 1)) return;
-      const dx = v.x - P.x;
-      const dz = v.z - P.z;
-      const d2 = dx * dx + dz * dz;
-      if (d2 > 90000) return;
-      const vc = Math.cos(v.h);
-      const vs = Math.sin(v.h);
-      const big = v.type === 'truck' || v.type === 'bus';
-      const bike = v.type === 'bike';
-      const hy = big ? 0.9 : bike ? 0.95 : 0.68;
-      const ty = big ? 1.05 : bike ? 0.8 : 0.9;
-      const hl = v.len / 2 + 0.06;
-      const hw = bike ? 0 : v.wid / 2 - 0.28;
-      const tcx = cam.x - v.x;
-      const tcz = cam.z - v.z;
-      const dl = Math.hypot(tcx, tcz) || 1;
-      const face = (tcx * vc + tcz * vs) / dl;
-      if (d2 < 19600 && face > -0.2 && !bike) cand.push([d2, v, vc, vs, hl, hy]);
-      for (const sd of bike ? [0] : [-1, 1]) {
-        if (gi + 2 > 320) return;
-        if (face > 0.05) {
-          const k = Math.pow(face, 0.6) * (bike ? 0.5 : 1) * hk;
-          A.pos.setXYZ(gi, v.x + vc * hl - vs * hw * sd, hy, v.z + vs * hl + vc * hw * sd);
-          A.col.setXYZ(gi, k, 0.95 * k, 0.82 * k);
-          A.size.setX(gi++, dark ? 0.75 : 0.5);
-        } else if (face < -0.05) {
-          const k = Math.pow(-face, 0.6) * (v.brake ? 1.5 : 0.75) * (dark ? 1 : 0.6);
-          A.pos.setXYZ(gi, v.x - vc * hl - vs * hw * sd, ty, v.z - vs * hl + vc * hw * sd);
-          A.col.setXYZ(gi, k, 0.06 * k, 0.03 * k);
-          A.size.setX(gi++, v.brake ? 0.6 : 0.42);
-        }
-      }
-    };
-    for (const v of TR.veh) one(v);
-    for (const v of TR.ab) one(v);
-    cand.sort((a, b) => a[0] - b[0]);
-    for (const q of cand) {
-      if (ns >= ENV.NS) break;
-      const v = q[1];
-      Sv[ns].set(v.x + q[2] * q[4], q[5], v.z + q[3] * q[4], 4200 * hk);
-      SD[ns++].set(q[2], q[3]);
-    }
+    ({ ns, gi } = trafficLights(cam, dark, A, Sv, SD, ns));
   }
   for (let i = ns; i < ENV.NS; i++) Sv[i].w = 0;
   if (ENV.glow.visible) {
@@ -1889,4 +1847,59 @@ export function envFrame() {
       rm.uVel.value.set(c * P.v, 0, s * P.v);
     }
   }
+}
+
+export function trafficLights(cam, dark, A, Sv, SD, ns) {
+  const lead = frameLead();
+  const hk = dark ? 1 : 0.35;
+  const cand = [];
+  let gi = 0;
+  const one = (v) => {
+    if (v.parked || v.type === 'ped' || v.ball || !(v.len > 1)) return;
+    const dx = v.x - P.x;
+    const dz = v.z - P.z;
+    const d2 = dx * dx + dz * dz;
+    if (d2 > 90000) return;
+    const shown = trafficPose(v, TR.time, lead);
+    const vc = Math.cos(shown.h);
+    const vs = Math.sin(shown.h);
+    const big = v.type === 'truck' || v.type === 'bus';
+    const bike = v.type === 'bike';
+    const hy = big ? 0.9 : bike ? 0.95 : 0.68;
+    const ty = big ? 1.05 : bike ? 0.8 : 0.9;
+    const hl = v.len / 2 + 0.06;
+    const hw = bike ? 0 : v.wid / 2 - 0.28;
+    const tcx = cam.x - shown.x;
+    const tcz = cam.z - shown.z;
+    const dl = Math.hypot(tcx, tcz) || 1;
+    const face = (tcx * vc + tcz * vs) / dl;
+    if (d2 < 19600 && face > -0.2 && !bike) cand.push([d2, shown, vc, vs, hl, hy]);
+    for (const sd of bike ? [0] : [-1, 1]) {
+      if (gi + 2 > 320) return;
+      if (face > 0.05) {
+        const k = Math.pow(face, 0.6) * (bike ? 0.5 : 1) * hk;
+        A.pos.setXYZ(gi, shown.x + vc * hl - vs * hw * sd, hy, shown.z + vs * hl + vc * hw * sd);
+        A.col.setXYZ(gi, k, 0.95 * k, 0.82 * k);
+        A.size.setX(gi++, dark ? 0.75 : 0.5);
+      } else if (face < -0.05) {
+        const far = clamp((d2 - 200) / 3400, 0.4, 1);
+        const k = Math.pow(-face, 0.6) * (v.brake ? 1.5 : 0.75) * (dark ? 1 : 0.6) * far;
+        const back = v._tailAt ? 0.04 - v._tailAt.x : hl;
+        const side = (v._tailAt?.z ?? hw) * sd;
+        A.pos.setXYZ(gi, shown.x - vc * back - vs * side, v._tailAt?.y ?? ty, shown.z - vs * back + vc * side);
+        A.col.setXYZ(gi, k, 0.06 * k, 0.03 * k);
+        A.size.setX(gi++, v.brake ? 0.6 : 0.42);
+      }
+    }
+  };
+  for (const v of TR.veh) one(v);
+  for (const v of TR.ab) one(v);
+  cand.sort((a, b) => a[0] - b[0]);
+  for (const q of cand) {
+    if (ns >= Sv.length) break;
+    const shown = q[1];
+    Sv[ns].set(shown.x + q[2] * q[4], q[5], shown.z + q[3] * q[4], 4200 * hk);
+    SD[ns++].set(q[2], q[3]);
+  }
+  return { ns, gi };
 }

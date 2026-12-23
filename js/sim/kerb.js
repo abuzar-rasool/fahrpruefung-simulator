@@ -3,7 +3,7 @@ import { wrapPi } from '../core/util.js';
 import { CAR } from './player.js';
 
 export const TYRE = { side: 0.8, touch: 0.05, over: 0.5 };
-export const KERB_PUSH = { high: 2.4, lowered: 0.3 };
+const KERB_PUSH = { high: 2.4, lowered: 0.3 };
 const WHEELS = [
   [CAR.L - CAR.cRear, 1],
   [CAR.L - CAR.cRear, -1],
@@ -76,26 +76,47 @@ function wheelContact(edges, streets, corners, w) {
   return best || NONE;
 }
 
-function lineClearance(n, c) {
-  let most = -Infinity;
+function boxAround({ p }, pad) {
+  const xs = p.map((q) => q.x);
+  const zs = p.map((q) => q.z);
+  return {
+    x0: Math.min(...xs) - pad,
+    x1: Math.max(...xs) + pad,
+    z0: Math.min(...zs) - pad,
+    z1: Math.max(...zs) + pad,
+  };
+}
+const inBox = ({ x0, x1, z0, z1 }, { x, z }) => x >= x0 && x <= x1 && z >= z0 && z <= z1;
+
+function wheelLines(n) {
+  const lines = [];
   for (const from in n.connMap)
     for (const k of n.connMap[from]) {
       if (k.bike) continue;
       for (let s = 0; s <= k.poly.len; s += 0.25) {
         const p = k.poly.at(s);
         const h = Math.atan2(p.dz, p.dx);
-        for (let i = 0; i < WHEELS.length; i++) {
-          const w = wheelAt(p.x + Math.cos(h) * CAR.cRear, p.z + Math.sin(h) * CAR.cRear, h, i);
-          const pr = c.poly.project(w.x, w.z);
-          if (pr.s >= 0.05 && pr.s <= c.poly.len - 0.05 && pr.dist <= REACH) most = Math.max(most, pr.d * c.out);
-        }
+        for (let i = 0; i < WHEELS.length; i++)
+          lines.push(wheelAt(p.x + Math.cos(h) * CAR.cRear, p.z + Math.sin(h) * CAR.cRear, h, i));
       }
     }
-  return most;
+  return lines;
+}
+
+function reachedByCars(c, lines) {
+  const box = boxAround(c.poly, REACH);
+  return lines.some((w) => {
+    if (!inBox(box, w)) return false;
+    const pr = c.poly.project(w.x, w.z);
+    return pr.s >= 0.05 && pr.s <= c.poly.len - 0.05 && pr.dist <= REACH && pr.d * c.out > LINE_CLEAR;
+  });
 }
 
 export function liveCorners(n) {
-  if (!n.kerbsLive) n.kerbsLive = cornerKerbs(n).filter((c) => lineClearance(n, c) <= LINE_CLEAR);
+  if (!n.kerbsLive) {
+    const lines = wheelLines(n);
+    n.kerbsLive = cornerKerbs(n).filter((c) => !reachedByCars(c, lines));
+  }
   return n.kerbsLive;
 }
 
@@ -167,7 +188,7 @@ export function driveEntry(P, r, held) {
   return Math.max(roadAngle(w, P.h), roadAngle(w, steer)) >= DRIVE_ENTRY ? w.k : held;
 }
 
-export function travelDir(P) {
+function travelDir(P) {
   if (Math.abs(P.sv) > 0.01) return Math.sign(P.sv);
   if (P.gear === 'R' || P.mg === -1) return -1;
   return P.gear === 'N' ? 0 : 1;
