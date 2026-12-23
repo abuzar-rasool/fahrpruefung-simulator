@@ -1,5 +1,5 @@
 import { mirrorBatches } from './mirror-batches.js';
-import { mirrorPace } from './mirror-pace.js';
+import { mirrorPace, mirrorRound } from './mirror-pace.js';
 import { facadesReady } from './facade-material.js';
 import { surfaceSharpness, surfacesReady } from './surfaces.js';
 import { makeLaneGuide, makeReverseGuide } from './lane-guide.js';
@@ -13,7 +13,7 @@ import {
   pictureLadder,
   pixelRatioAt,
   rememberedLevel,
-  shadowPause,
+  shadowTurn,
 } from './quality.js';
 import { graphicsClock } from './graphics-clock.js';
 import { stillPicture } from './still.js';
@@ -755,9 +755,7 @@ export function pictureReport() {
 function shadowDue() {
   const base = MAP.info?.city && SIM.state === 'drive' && SIM.shadowEvery === 1 ? 2 : (SIM.shadowEvery ?? 1);
   if (base <= 0) return false;
-  const seldom = lowEnd || (level.hold && level.script > 0);
-  const every = Math.max(base, (seldom ? 4 : base) + shadowPause(level.graphics));
-  return SIM.frame % every === 0;
+  return SIM.frame % shadowTurn(base, level, lowEnd) === 0;
 }
 const SIGNAL_MARGIN = 200;
 const CAMERA_AT = new THREE.Vector3();
@@ -815,24 +813,21 @@ function drawMirrors(shownAt) {
   const opening = cockpit.strip.show(checking);
   const side = cockpit.side.show(!checking && !HT.on && !onTouch() && Math.abs(P.lookYaw) < 1.25);
   const city = MAP.info?.city;
-  mirrorTurns.next(shownAt);
-  envMirror(true);
-  try {
-    for (const [i, m] of cockpit.mirrors.entries()) {
-      const visible = checking || (side && i === 2) || mirrorFrustum.intersectsSphere(m.bounds);
-      const looking = P.lookAt === m.key || P.lookTgt === m.key;
-      const due = city ? mirrorTurns.due(i, SIM.frame, heldBack >= 1) : i === 0 || i === 1 + (SIM.frame & 1);
-      if (visible && (opening || !m.inView || looking || due)) {
-        renderer.setRenderTarget(m.rt);
-        const reflect = () => pipelines.draw(() => renderer.render(scene, m.cam));
-        if (city && STREAM.on && VR.tr) drawMirror(m.cam, VR.list, STREAM.trees.T, reflect, mirrorExtras());
-        else reflect();
-        mirrorTurns.drew(i);
-      }
-      m.inView = visible;
-    }
-  } finally {
-    envMirror(false);
-    renderer.setRenderTarget(null);
-  }
+  mirrorTurns.next(shownAt, P);
+  mirrorRound(cockpit.mirrors, {
+    renderer,
+    glow: envMirror,
+    pace: mirrorTurns,
+    visible: (m, i) => checking || (side && i === 2) || mirrorFrustum.intersectsSphere(m.bounds),
+    due: (m, i) =>
+      opening ||
+      P.lookAt === m.key ||
+      P.lookTgt === m.key ||
+      (city ? mirrorTurns.due(i, SIM.frame, heldBack >= 1) : i === 0 || i === 1 + (SIM.frame & 1)),
+    draw(m) {
+      const reflect = () => pipelines.draw(() => renderer.render(scene, m.cam));
+      if (city && STREAM.on && VR.tr) drawMirror(m.cam, VR.list, STREAM.trees.T, reflect, mirrorExtras());
+      else reflect();
+    },
+  });
 }
