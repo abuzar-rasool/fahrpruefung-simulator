@@ -28,7 +28,7 @@ import { SIM } from '../core/state.js';
 import { makeSkyline } from './skyline.js';
 import { makeBirds } from './birds.js';
 import { streetLook } from './tone.js';
-import { frameLead, leadPose } from './motion.js';
+import { frameLead, leadPose, shownLook } from './motion.js';
 import { TR } from '../sim/traffic.js';
 import { W3, VR, buildWorld, updateSignals, vehInit, vehSync } from './world.js';
 import { sceneryBake, sceneryUpdate } from './scenery.js';
@@ -582,6 +582,7 @@ const reducedMotion = () => !!reducedMotionQuery?.matches;
 
 const BACK_VIEW = { eye: new THREE.Vector3(0.4, 1.36, 0), fov: 62 };
 function driverCamera(now) {
+  const { lookYaw, lookPitch } = SIM.state === 'drive' ? shownLook(P, TR.time, frameLead()) : P;
   const lean = HT.on && HT.face;
   const o = SIM.opt;
   const dt = turnGaze.last ? Math.min(0.1, (now - turnGaze.last) / 1000) : 1 / 60;
@@ -592,7 +593,7 @@ function driverCamera(now) {
       enabled: o.turnLook !== false && SIM.state === 'drive',
       reducedMotion: reducedMotion(),
       headTracking: lean,
-      manualLook: !!(P.lookKey || P.apLook || P.padLook != null || Math.abs(P.lookYaw) > 0.15),
+      manualLook: !!(P.lookKey || P.apLook || P.padLook != null || Math.abs(lookYaw) > 0.15),
       reversing: P.gear === 'R' || P.sv < -0.05,
       sv: P.sv,
       yawRate: P.yawRate,
@@ -602,9 +603,9 @@ function driverCamera(now) {
   );
   const ex = CAR.eye[0] + o.seatX;
   const ey = CAR.eye[1] + o.seatH;
-  const sR = smooth01((-P.lookYaw - 1.25) / 0.55);
-  const sL = smooth01((P.lookYaw - 1.15) / 0.45);
-  const sBack = smooth01((-P.lookYaw - 1.9) / 0.8);
+  const sR = smooth01((-lookYaw - 1.25) / 0.55);
+  const sL = smooth01((lookYaw - 1.15) / 0.45);
+  const sBack = smooth01((-lookYaw - 1.9) / 0.8);
   const leanK = 1 - 0.7 * Math.max(sR, sL);
   SIM.shPose = sR || sL ? (sR > sL ? -sR : sL) : 0;
   camera.position.set(
@@ -632,14 +633,10 @@ function driverCamera(now) {
   }
   const mirLean = lean && Math.abs(HT.leanX) > 0.02 ? Math.sign(HT.leanX) * (Math.abs(HT.leanX) - 0.02) * 0.3 : 0;
   for (const m of cockpit.mirrors) m.cam.rotation.y = Math.PI / 2 + m.yaw + mirLean;
-  camera.rotation.y = -Math.PI / 2 + P.lookYaw + gaze.yaw;
+  camera.rotation.y = -Math.PI / 2 + lookYaw + gaze.yaw;
   camera.rotation.x =
-    P.lookPitch +
-    (P.pitch || 0) * Math.cos(P.lookYaw) -
-    0.07 * Math.max(0, 1 - Math.abs(P.lookYaw)) -
-    0.1 * sR -
-    0.05 * sL;
-  camera.rotation.z = (P.roll || 0) * Math.cos(P.lookYaw);
+    lookPitch + (P.pitch || 0) * Math.cos(lookYaw) - 0.07 * Math.max(0, 1 - Math.abs(lookYaw)) - 0.1 * sR - 0.05 * sL;
+  camera.rotation.z = (P.roll || 0) * Math.cos(lookYaw);
   cockpit.spin.rotation.z = -P.wheel;
 }
 function centreOn(fx, fz) {

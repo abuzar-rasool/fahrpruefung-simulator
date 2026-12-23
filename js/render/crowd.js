@@ -198,7 +198,7 @@ export function drawAdult(v, y, time, distanceSquared = 0) {
   return true;
 }
 
-export function drawRider(v, y, time, distanceSquared, turn, ahead) {
+export function drawRider(v, y, time, distanceSquared, turn, shown) {
   v._close = distanceSquared < (v._close ? near + 3 : near) ** 2;
   const style = pickPedestrianStyle(v.id);
   const model = pool?.[style];
@@ -206,10 +206,10 @@ export function drawRider(v, y, time, distanceSquared, turn, ahead) {
   const slot = (model.slots[model.active++] ??= model.create());
   const { body, bounds, head, mixer, action, idle, pedal, base } = slot;
   body.visible = true;
-  body.position.set(v.x + Math.cos(v.h) * ahead, y, v.z + Math.sin(v.h) * ahead);
+  body.position.set(shown.x, y, shown.z);
   bounds.center.set(body.position.x, y + 0.95, body.position.z);
   bounds.radius = 1.65;
-  body.rotation.y = Math.PI / 2 - v.h;
+  body.rotation.y = Math.PI / 2 - shown.h;
   body.scale.setScalar(1);
   slot.poseTime = -1;
   body.userData.personId = null;
