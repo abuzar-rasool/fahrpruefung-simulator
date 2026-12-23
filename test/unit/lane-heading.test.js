@@ -1,10 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as THREE from 'three';
 import { polyFrame } from '../../js/core/carriageway.js';
+import { heightAt } from '../../js/core/levels.js';
 import { MAP } from '../../js/core/map.js';
 import { DT } from '../../js/core/state.js';
 import { Poly, wrapPi } from '../../js/core/util.js';
 import { trafficPose } from '../../js/render/motion.js';
+import { roadProfiles } from '../../js/render/road-height.js';
+import { VR, vehInit, vehSync } from '../../js/render/world.js';
 import { P, playerReset } from '../../js/sim/player.js';
 import { TR, mkVeh, navInfo, placeOnLane, setPose, stepVeh, trafficInit } from '../../js/sim/traffic.js';
 import { realTown } from '../helpers/real-town.js';
@@ -190,7 +194,18 @@ test('a bus leaves its stop smoothly and is moved between driving steps like the
     { x: 0, z: 0 },
     { x: 200, z: 0 },
   ]);
-  const bus = { type: 'bus', parked: true, st: 'stop', e: { lane: [lane] }, idx: 0, s: 40, len: 11.5, v: 0, lo: 3 };
+  const bus = {
+    type: 'bus',
+    parked: true,
+    st: 'stop',
+    e: { lane: [lane] },
+    idx: 0,
+    s: 40,
+    len: 11.5,
+    wid: 2.5,
+    v: 0,
+    lo: 3,
+  };
   Object.assign(bus, { x: 40, z: 3, h: 0 });
   assert.equal(trafficPose(bus, 0, 0).h, 0);
   Object.assign(bus, { st: 'go', v: 3, h: -0.16 });
@@ -213,7 +228,17 @@ test('a lorry on a motorway bend turns evenly in both directions', () => {
   );
   for (const dir of [1, -1]) {
     const cw = polyFrame(bend, 0);
-    const lorry = { type: 'truck', ab: true, old: { cw, dir }, dir: 0, d: 3, s: dir > 0 ? 100 : 900, len: 12, v: 25 };
+    const lorry = {
+      type: 'truck',
+      ab: true,
+      old: { cw, dir },
+      dir: 0,
+      d: 3,
+      s: dir > 0 ? 100 : 900,
+      len: 12,
+      wid: 2.5,
+      v: 25,
+    };
     const drawn = [];
     const driven = [];
     for (let clock = 0; clock < 20; clock += DT) {
@@ -244,4 +269,25 @@ test('parked cars, people and cars moved to another street never borrow a direct
   v.loH = 0;
   setPose(v);
   assert.ok(degrees(wrapPi(trafficPose(v, DT, 0).h - v.h)) < 1e-6);
+});
+
+test('on a slope the car stands on the road at the place where it is drawn', () => {
+  emptyStreets();
+  vehInit(new THREE.Scene());
+  const profiles = roadProfiles(MAP);
+  const rise = (e, s) => heightAt(profiles.get(e), s + 0.25) - heightAt(profiles.get(e), s);
+  const e = MAP.edgeList.find(
+    (q) => profiles.get(q) && !q.noAI && q.lane[0]?.len > 60 && rise(q, q.trimA + 30) > 0.008,
+  );
+  const v = mkVeh('car');
+  placeOnLane(v, e, 0, 30);
+  v.v = 14;
+  TR.veh.push(v);
+  vehSync(0, P, null, null, DT);
+  const body = new THREE.Matrix4();
+  VR.body.getMatrixAt(0, body);
+  const [x, y, z] = body.elements.slice(12, 15);
+  const height = (px, pz) => heightAt(profiles.get(e), e.poly.project(px, pz).s);
+  assert.ok(Math.abs(height(x, z) - height(v.x, v.z)) > 0.005);
+  assert.ok(Math.abs(y - height(x, z)) < 1e-4, `${y} instead of ${height(x, z)}`);
 });

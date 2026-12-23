@@ -6,10 +6,10 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ### Improved
 - **Faster route planning.** Planning the next mock test takes less work. The routes stay the same.
-- **We can see where it stutters.** If you agreed to statistics, a drive now also sends how often and how long the picture froze, the loading time and the picture quality. Nothing is sent without your consent.
+- **We can see where it stutters.** If you agreed to statistics, a drive now also sends how often and how long the picture froze, the loading time and the picture quality. If you withdraw your consent, the measuring stops at once and starts again only with the first drive after you agree again.
 
 ### Fixed
-- **Cars turn in one smooth movement.** In a bend, other cars, buses and bicycles used to swing round in small jerks. They now follow the curve evenly, lean out of a parking space or bus stop without a sudden turn, and keep their direction when they stop in the middle of a turn. How they drive has not changed.
+- **Cars turn in one smooth movement.** In a bend, other cars, buses and bicycles used to swing round in small jerks. They now follow the curve evenly, lean out of a parking space or bus stop without a sudden turn, and keep their direction when they stop in the middle of a turn. Close to your car they are drawn within ten centimetres of where they count as touched. How they drive has not changed.
 - **Mirrors right after a pause.** On slow computers the first pictures after a pause no longer stutter because of extra mirror work, and when you jump to another place every mirror shows the new street at once.
 
 ## 2.1.1 (2026-12-23)

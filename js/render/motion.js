@@ -1,7 +1,8 @@
 import { DT, SIM } from '../core/state.js';
 import { clamp, wrapPi } from '../core/util.js';
-import { CAR } from '../sim/player.js';
+import { CAR, P } from '../sim/player.js';
 import { followsLane, laneHeading, slant } from './lane-heading.js';
+import { nearOutline } from './near-outline.js';
 
 export const frameLead = () => Math.max(0, Math.min(DT, SIM.acc));
 
@@ -37,7 +38,11 @@ function lanePose(v, clock, lead) {
     LANES.set(v, sample);
   }
   const moved = Math.hypot(v.x - sample.x, v.z - sample.z);
-  if (sample.clock === clock && sample.lead === lead && !moved && sample.h === v.h) return sample.shown;
+  const shown = sample.shown;
+  if (sample.clock === clock && sample.lead === lead && !moved && sample.h === v.h) {
+    shown.h = nearOutline(v, sample.free, P);
+    return shown;
+  }
   const before = sample.slant;
   sample.slant = slant(v);
   sample.leaning = moved > JUMP ? sample.slant : settled(sample.leaning, before, moved);
@@ -47,10 +52,10 @@ function lanePose(v, clock, lead) {
   sample.clock = clock;
   sample.lead = lead;
   const ahead = v.v * clamp(lead, 0, DT);
-  const shown = sample.shown;
   shown.x = v.x + Math.cos(v.h) * ahead;
   shown.z = v.z + Math.sin(v.h) * ahead;
-  shown.h = laneHeading(v, ahead) + settled(sample.leaning, sample.slant, ahead);
+  sample.free = laneHeading(v, ahead) + settled(sample.leaning, sample.slant, ahead);
+  shown.h = nearOutline(v, sample.free, P);
   return shown;
 }
 

@@ -1,9 +1,11 @@
 import { CW } from '../core/carriageway.js';
-import { wrapPi } from '../core/util.js';
+import { clamp, wrapPi } from '../core/util.js';
 import { laneOf } from '../sim/traffic.js';
 
 const AXLES = { share: 0.6, least: 2.6 };
 const JOINT = 0.5;
+const front = { x: 0, z: 0 };
+const rear = { x: 0, z: 0 };
 
 const drivenLane = (v) => v.poly ?? v.e?.lane?.[v.idx];
 export const followsLane = (v) =>
@@ -20,31 +22,45 @@ function lineAfter(v) {
   if (!c) return v.next?.poly;
   return (v.aheadFor === c && v.ahead) || laneOf(v, c.out, c.outIdx);
 }
-const meet = (a, b) => Math.hypot(a.x - b.x, a.z - b.z) < JOINT;
+const meet = (a, b) => {
+  const end = a.p[a.p.length - 1];
+  return Math.hypot(end.x - b.p[0].x, end.z - b.p[0].z) < JOINT;
+};
 
-function lanePoint(v, line, s) {
+function put(at, line, s) {
+  const i = line.seg(clamp(s, 0, line.len));
+  const a = line.p[i];
+  const b = line.p[i + 1];
+  const share = (s - line.cum[i]) / (line.cum[i + 1] - line.cum[i]);
+  at.x = a.x + (b.x - a.x) * share;
+  at.z = a.z + (b.z - a.z) * share;
+}
+
+function putOnLane(at, v, line, s) {
   if (s < 0) {
     const before = lineBefore(v);
-    if (before && meet(before.at(before.len), line.at(0))) return before.at(before.len + s);
+    if (before && meet(before, line)) return put(at, before, before.len + s);
   } else if (s > line.len) {
     const after = lineAfter(v);
-    if (after && meet(after.at(0), line.at(line.len))) return after.at(s - line.len);
+    if (after && meet(line, after)) return put(at, after, s - line.len);
   }
-  return line.at(s);
+  return put(at, line, s);
 }
+
+const direction = (from, to) => Math.atan2(to.z - from.z, to.x - from.x);
 
 export function laneHeading(v, ahead = 0) {
   const half = Math.max(AXLES.least, AXLES.share * v.len) / 2;
   if (v.ab) {
     const { cw, dir } = v.old ?? { cw: CW, dir: v.dir };
-    const front = cw.world(v.s + dir * (ahead + half), v.d ?? 0);
-    const rear = cw.world(v.s + dir * (ahead - half), v.d ?? 0);
-    return Math.atan2(front.z - rear.z, front.x - rear.x);
+    if (cw.straight) return v.h;
+    const d = v.d ?? 0;
+    return direction(cw.world(v.s + dir * (ahead - half), d), cw.world(v.s + dir * (ahead + half), d));
   }
   const line = drivenLane(v);
-  const front = lanePoint(v, line, v.s + ahead + half);
-  const rear = lanePoint(v, line, v.s + ahead - half);
-  return Math.atan2(front.z - rear.z, front.x - rear.x);
+  putOnLane(front, v, line, v.s + ahead + half);
+  putOnLane(rear, v, line, v.s + ahead - half);
+  return direction(rear, front);
 }
 
 export const slant = (v) => (v.ab ? 0 : (v.loH ?? wrapPi(v.h - drivenLane(v).heading(v.s))));
