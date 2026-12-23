@@ -813,7 +813,7 @@ function drawMirrors(shownAt) {
   const opening = cockpit.strip.show(checking);
   const side = cockpit.side.show(!checking && !HT.on && !onTouch() && Math.abs(P.lookYaw) < 1.25);
   const city = MAP.info?.city;
-  mirrorTurns.next(shownAt, P);
+  mirrorTurns.next(shownAt);
   mirrorRound(cockpit.mirrors, {
     renderer,
     glow: envMirror,

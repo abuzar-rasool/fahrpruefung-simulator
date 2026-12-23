@@ -1,19 +1,14 @@
-import { wrapPi } from '../core/util.js';
+import { busOn } from '../core/events.js';
 
 const LONGEST_PAUSE = 250;
 const LONGEST_COUNTED = 100;
-const SMOOTHING = 0.1;
 const FLUID = 38;
+const SLOWER = 0.1;
+const FASTER = 0.3;
 const RELAXED = 4;
 const TURNS = { 1: [0, 0, 0], 2: [0, 1, 1], [RELAXED]: [1, 3, 3] };
-const JUMP = { metres: 3, turn: 0.8 };
 
-const middle = (three) => three.toSorted((a, b) => a - b)[1];
-
-function jumped(from, car, ms) {
-  const reach = JUMP.metres + (2 * Math.max(Math.abs(from.v), Math.abs(car.v)) * ms) / 1000;
-  return Math.hypot(car.x - from.x, car.z - from.z) > reach || Math.abs(wrapPi(car.h - from.h)) > JUMP.turn;
-}
+const middle = (a, b, c) => Math.max(Math.min(a, b), Math.min(Math.max(a, b), c));
 
 export function mirrorPace() {
   const drawn = [0, 1, 2].map(() => ({ at: -Infinity, picture: -Infinity }));
@@ -22,17 +17,19 @@ export function mirrorPace() {
   let picture = 0;
   let now = -Infinity;
   let gap = usual;
-  let place = null;
+  const forget = () => {
+    for (const d of drawn) d.at = d.picture = -Infinity;
+  };
+  busOn('carPlaced', forget);
   return {
-    next(time, car = null) {
+    next(time) {
       const step = time - now;
-      const kept = step >= 0 && step <= LONGEST_PAUSE;
-      if (!kept || (car && place && jumped(place, car, step))) for (const d of drawn) d.at = d.picture = -Infinity;
+      if (!(step >= 0 && step <= LONGEST_PAUSE)) forget();
       if (step > 0 && step <= LONGEST_COUNTED) {
-        steps[picture % 3] = step;
-        gap += (middle(steps) - gap) * SMOOTHING;
+        steps[picture % 3] = Math.min(step, FLUID);
+        const likely = middle(steps[0], steps[1], steps[2]);
+        gap += (likely - gap) * (likely < gap ? FASTER : SLOWER);
       }
-      if (car) place = { x: car.x, z: car.z, h: car.h, v: car.v };
       now = time;
       picture++;
     },
@@ -42,6 +39,7 @@ export function mirrorPace() {
       const every = relaxed ? RELAXED : gap * 2 > FLUID ? 1 : 2;
       return (frame - TURNS[every][mirror]) % every === 0;
     },
+    missing: (mirror) => drawn[mirror].at === -Infinity,
     drew(mirror) {
       drawn[mirror].at = now;
       drawn[mirror].picture = picture;
@@ -54,7 +52,7 @@ export function mirrorRound(mirrors, { renderer, glow, pace, visible, due, draw 
   try {
     for (const [i, mirror] of mirrors.entries()) {
       const shown = visible(mirror, i);
-      if (shown && (!mirror.inView || due(mirror, i))) {
+      if (shown && (!mirror.inView || pace.missing(i) || due(mirror, i))) {
         renderer.setRenderTarget(mirror.rt);
         draw(mirror);
         pace.drew(i);

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mirrorPace, mirrorRound } from '../../js/render/mirror-pace.js';
+import { P, playerReset } from '../../js/sim/player.js';
 import { stillPicture } from '../../js/render/still.js';
 
 function drive(gaps, { relaxed = false, pace = mirrorPace(), from = 1000, frame = 0 } = {}) {
@@ -152,37 +153,29 @@ test('mirrors keep moving while a computer switches between full and lowered qua
   assert.ok(load.filter((n) => n === 3).length <= 2, String(load.filter((n) => n === 3).length));
 });
 
-test('every mirror shows the new place at once when the car is moved, and driving never counts as moving it', () => {
+test('every mirror shows the new place at once when the car is put elsewhere, however near', () => {
   for (const relaxed of [false, true]) {
-    const pace = mirrorPace();
-    const car = { x: 0, z: 0, h: 3, v: 55 };
-    let frame = 0;
-    let now = 0;
-    const picture = (ms, change) => {
-      Object.assign(car, change);
-      now += ms;
-      frame++;
-      pace.next(now, car);
-      const due = [0, 1, 2].filter((i) => pace.due(i, frame, relaxed));
-      for (const i of due) pace.drew(i);
-      return due.length;
-    };
-    for (let i = 0; i < 60; i++) picture(1000 / 60, { x: car.x + 55 / 60, h: car.h + 0.01 });
-    const moving = Array.from({ length: 20 }, () => picture(1000 / 60, { x: car.x + 55 / 60 }));
-    assert.ok(Math.max(...moving) < 3, String(moving));
-    assert.equal(picture(1000 / 60, { x: car.x + 40, v: 0 }), 3);
-    assert.ok(picture(1000 / 60, {}) < 3);
-    assert.equal(picture(1000 / 60, { h: car.h + 2 }), 3);
+    const before = drive(steady(60, 1), { relaxed });
+    playerReset(P.x + 2, P.z, P.h, 0);
+    const { load } = drive(steady(60, 1), { ...before, from: before.now, relaxed });
+    assert.equal(load[0], 3);
+    assert.ok(Math.max(...load.slice(1)) < 3, String(load));
   }
 });
 
-function round(draw, { visible = () => true, due = () => true } = {}) {
+test('back from ten to sixty pictures a second the mirrors soon take turns again', () => {
+  const slow = drive(steady(10));
+  const { load } = drive(steady(60), { ...slow, from: slow.now });
+  assert.ok(load.lastIndexOf(3) < 10, `all three until picture ${load.lastIndexOf(3)}`);
+});
+
+function round(draw, { visible = () => true, due = () => true, missing = new Set() } = {}) {
   const state = { glow: null, target: 'screen', drew: [] };
   const mirrors = ['inside', 'left', 'right'].map((rt) => ({ rt, inView: true }));
   const tools = {
     renderer: { setRenderTarget: (rt) => (state.target = rt) },
     glow: (on) => (state.glow = on),
-    pace: { drew: (i) => state.drew.push(i) },
+    pace: { drew: (i) => state.drew.push(i), missing: (i) => missing.has(i) },
     visible,
     due,
     draw: (m) => draw(m, state),
@@ -217,4 +210,14 @@ test('a mirror coming into view is drawn although it is not its turn, a hidden o
   run();
   run();
   assert.deepEqual(drawn, ['left']);
+});
+
+test('outside the cities, too, a mirror without a picture of this place is drawn at once', () => {
+  const drawn = [];
+  const missing = new Set([1, 2]);
+  const { run } = round((m) => drawn.push(m.rt), { due: () => false, missing });
+  run();
+  missing.clear();
+  run();
+  assert.deepEqual(drawn, ['left', 'right']);
 });
