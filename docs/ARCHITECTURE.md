@@ -455,7 +455,10 @@ drive starts by itself.
 Behind the menu and the setup pages a model drive runs by itself: `app/main.js` starts the demonstration driver on
 the current town (`menuDemoStart`, without the examiner's callbacks, so nothing is spoken, shown or counted) and
 restarts it at the end of the route. In the menu, `js/render/attract.js` replaces the cockpit view with slow camera shots of the car and the town that follow the moving car
-(`attractMode()` in `view.js`, also behind the setup pages except the cockpit practice). The first frame of a drive
+(`attractMode()` in `view.js`, also behind the setup pages except the cockpit practice). The camera hangs on the
+drawn car (`shownCar()`, between two simulation steps) and turns with the street in one soft movement, so it never
+moves in steps or jumps within a shot (`test/unit/attract.test.js`). The menu has its own picture ladder: it starts
+from the level of the last drive and never changes what the ladder of the drives has learned or stored. The first frame of a drive
 returns to the driver camera. The first test drive is coached by `js/ui/coach.js`
 (handbrake, gas, steering, brakes); its step is shown in the action line and never names a judged duty.
 

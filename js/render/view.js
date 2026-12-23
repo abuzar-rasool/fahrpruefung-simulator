@@ -368,7 +368,7 @@ export async function init3D() {
   cockpit.side = sideMirror(camera, cockpit.mirrors[2], renderer);
   sceneryBake(renderer);
   const size = () => {
-    ladder = null;
+    ladder = menuLadder = null;
     renderer.setSize(window.innerWidth, window.innerHeight, false);
     standing.redraw();
     camera.aspect = window.innerWidth / window.innerHeight;
@@ -382,7 +382,8 @@ export async function init3D() {
   busOn('driveStart', () => ladder?.forgetSlow());
   envInit();
   openLadder();
-  applyLevel();
+  driven = ladder.level;
+  applyLevel(driven);
   if (MAP.info.big) SIM.cityStream = cityStream();
 }
 function lightShadowTarget(light) {
@@ -568,9 +569,10 @@ const mirrorTurns = mirrorPace();
 const mirrorFrustum = new THREE.Frustum();
 const localViewProjection = new THREE.Matrix4();
 
+const menuShown = () => SIM.state === 'menu' || (SIM.state === 'onboard' && !!SIM.obStage);
 function attractMode(now) {
   const view = { scene, camera, carGroup };
-  const wanted = SIM.state === 'menu' || (SIM.state === 'onboard' && !!SIM.obStage);
+  const wanted = menuShown();
   if (wanted && !ATTRACT.on) attractStart(view);
   if (!wanted && ATTRACT.on) {
     attractStop(view);
@@ -671,7 +673,9 @@ function centreOn(fx, fz) {
   }
 }
 let level = FULL;
+let driven = FULL;
 let ladder = null;
+let menuLadder = null;
 let clock = null;
 let scriptMs = null;
 let noted = null;
@@ -696,7 +700,7 @@ function openLadder() {
   } catch (e) {}
   noted = saved;
   if (!saved) stored = null;
-  ladder = pictureLadder({ ...ladderSteps(), current: level, start: saved, remembered: !!saved });
+  ladder = pictureLadder({ ...ladderSteps(), current: driven, start: saved, remembered: !!saved });
 }
 function remember(settled) {
   if (!settled || settled === noted) return;
@@ -713,8 +717,8 @@ function remember(settled) {
     }
   } catch (e) {}
 }
-function applyLevel() {
-  level = ladder.level;
+function applyLevel(next) {
+  level = next;
   const ratio = pixelRatioAt(level.graphics, sharpest(), lowEnd ? 0.65 : 0.75);
   if (Math.abs(ratio - renderer.getPixelRatio()) > 0.001) renderer.setPixelRatio(ratio);
   heldBack = level.script + (lowEnd ? 1 : 0);
@@ -722,15 +726,21 @@ function applyLevel() {
 }
 export function drawFrame(now, startedAt) {
   if (!standing.due(SIM.state, now, !$('settings').hidden)) return;
-  if (SIM.state !== 'drive' || document.hidden) {
+  const driving = SIM.state === 'drive';
+  if (document.hidden || !(driving || menuShown())) {
     render();
     return;
   }
-  if (!ladder) openLadder();
-  const due = ladder.tick(now, { script: scriptMs, graphics: clock.read() });
+  if (driving && !ladder) openLadder();
+  if (!driving) menuLadder ??= pictureLadder({ graphics: 6, script: 0, current: { ...driven, script: 0 } });
+  const steps = driving ? ladder : menuLadder;
+  const due = steps.tick(now, { script: scriptMs, graphics: clock.read() });
   if (!due) return;
-  applyLevel();
-  remember(ladder.settled(now));
+  if (driving) {
+    driven = ladder.level;
+    applyLevel(driven);
+    remember(ladder.settled(now));
+  } else applyLevel({ ...menuLadder.level, script: driven.script });
   clock.begin();
   try {
     render(false, now);
@@ -748,9 +758,9 @@ export function pictureReport() {
     slowSide: ladder?.slow.side ?? null,
     picture: {
       picture_low: lowEnd,
-      picture_graphics_step: level.graphics,
-      picture_script_step: level.script,
-      picture_half_rate: level.hold,
+      picture_graphics_step: driven.graphics,
+      picture_script_step: driven.script,
+      picture_half_rate: driven.hold,
     },
   };
 }
@@ -767,7 +777,7 @@ export const render = (street = false, shownAt = performance.now()) => onePictur
 function drawPicture(street, shownAt) {
   placePlayer();
   const now = performance.now();
-  const attract = street || attractMode(now);
+  const attract = street || attractMode(shownAt);
   if (street) centreOn(camera.position.x, camera.position.z);
   else if (attract) centreOn(ATTRACT.focus.x, ATTRACT.focus.z);
   else {

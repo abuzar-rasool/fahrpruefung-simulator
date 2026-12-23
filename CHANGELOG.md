@@ -21,6 +21,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **No more swinging out before a sharp right turn.** At Dag-Hammarskjöld-Platz in Offenbach and at one street in each Frankfurt area, cars first pulled to the left before they turned right.
 - **U-turns go to the left.** At 21 places in Offenbach and Frankfurt where you can turn round across a median, the examiner said “right” and wanted the right indicator. It is now left, from the left lane.
 - **Another street from the pause is a clean start.** The car no longer jumps back to the old place, and the examiner no longer stays silent in the new street.
+- **The moving street behind the menu runs evenly.** The camera used to follow the car in small jerks and jumped at bends and junctions. It now glides along with the car, and on slow computers the menu lowers its sharpness instead of stuttering.
 - **Mirrors after a pause.** They no longer slow down the first pictures on slow computers, and they show the new street at once when you jump to another place.
 - **The home screen fits small laptops.** In a low window the bottom of the German home screen was cut off on a first visit.
 - **Your answer about statistics counts everywhere at once.** If you withdraw your consent, measuring stops at once, in other open tabs too, and the switch in the settings always shows your current answer. If you agree in the middle of a drive, that drive is not sent.
