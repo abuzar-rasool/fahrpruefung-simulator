@@ -2,6 +2,21 @@
 
 Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the last release go under *Unreleased*.
 
+## 2.1.1 (2026-12-23)
+
+### Improved
+- **Free roam or mock test: your choice.** The home screen now asks how you want to drive and shows free roam and the mock test side by side, same size and same weight, each with one line on what happens. Before, the only large button said *Choose where to start*, which belongs to free roam alone but looked like the first step for the mock test too. You now choose the start only after you picked free roam. Practice and the exercise for your last mistake stand below.
+- Free roam is now called free roam in the pause and on the result as well, not *Practise*.
+
+### Fixed
+- **Trees with clear, bright leaves again.** The small twigs that came with 2.1.0 made street trees dark and blurred at driving distance. The leaves are back to their size and colour from 2.0.0. Trees far away still look the same as trees near you.
+- **Street lamps shine again at night.** On most computers the lamp heads stayed dark in 2.1.0 although their light fell on the street.
+- **Mirrors that move smoothly again.** Since the right mirror became visible all the time, each mirror was redrawn only 20 times a second on most screens. All three now get 30 or more pictures a second. On a computer that cannot keep up they are redrawn less often, but still more often than in 2.1.0.
+- **A sharp picture that stays sharp.** If the computer is busy for a moment, the simulator lowers the picture detail and brings it back sooner than before. A short busy moment no longer makes the next drive start with a blurred picture. On slow computers, moving shadows are redrawn a little less often, so the picture stays sharp and just as fluid.
+- **Even turns.** The car body, its lights and your view turn smoothly between driving steps, also when the picture rate changes.
+- **Links to a drive work from a phone.** A phone that opened such a link downloaded the whole game only to say that you need a computer, and *Copy link* forgot the route. Now the start page with its four situations opens at once, and *Send the link to your computer* passes on exactly the drive you were sent.
+- **Sources shown properly.** Help now shows the logo of Mapillary with a link, because the real traffic signs in Offenbach come from there.
+
 ## 2.1.0 (2026-12-22)
 
 ### Added

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { TAU } from '../core/util.js';
+import { noteInstanceBounds } from './mirror-batches.js';
 
 const FLOCK = 14;
 const RING = 34;
@@ -55,6 +56,7 @@ export function makeBirds() {
       mesh.setMatrixAt(i, place.matrix);
     }
     mesh.instanceMatrix.needsUpdate = true;
+    noteInstanceBounds(mesh);
   };
   return { mesh, update };
 }

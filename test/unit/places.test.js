@@ -51,7 +51,7 @@ test('recommended places stay focused on real test cities with other areas under
   assert.equal(placePic(CITY_PICK), './brand/place-offenbach.webp');
 });
 
-test('the game page exposes calm 1-CTA home without required prep steps, calibration controls, and drivable moods', () => {
+test('the game page has a calm home screen without required prep steps, the calibration controls and drivable moods', () => {
   for (const id of [
     'bContinue',
     'bRoam',

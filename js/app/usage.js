@@ -4,7 +4,7 @@ export const ANALYTICS = {
   assets: 'https://eu-assets.i.posthog.com',
 };
 const LIVE_KEY = ANALYTICS.key;
-export const APP_VERSION = '2.1.0';
+export const APP_VERSION = '2.1.1';
 
 export const ANONYMOUS = {
   api_host: ANALYTICS.host,
@@ -35,12 +35,12 @@ export function loadLibrary(loaded, failed = () => {}) {
   document.head.appendChild(script);
 }
 
-export function countPhoneVisit(lang, { gate = false } = {}) {
+export function countPhoneVisit(lang, { driveLink = false } = {}) {
   if (!ANALYTICS.key) return;
   loadLibrary((p) => {
     p.init(ANALYTICS.key, { ...ANONYMOUS, cookieless_mode: 'always' });
     p.register({ app_lang: lang, app_version: APP_VERSION, device_type: 'mobile' });
     p.capture('$pageview');
-    if (gate) p.capture('unsupported_device_shown', { device_type: 'mobile' });
+    if (driveLink) p.capture('unsupported_device_shown', { device_type: 'mobile' });
   });
 }

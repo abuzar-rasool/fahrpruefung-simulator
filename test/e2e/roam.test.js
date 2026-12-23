@@ -47,10 +47,9 @@ test('free roam starts where the map says, in the chosen direction, and again af
   assert.deepEqual(start.place, start.wanted);
   assert.ok(chosen.startsWith(start.text), chosen);
 
-  await g.page.evaluate(() => {
-    togglePause();
-    document.getElementById('bPauseRestart').click();
-  });
+  await g.page.evaluate(() => togglePause());
+  assert.match(await g.page.locator('#pMode').innerText(), /^Frei fahren · /);
+  await g.page.click('#bPauseRestart');
   assert.deepEqual((await at()).place, start.place, 'restarting keeps place and direction');
   await g.page.evaluate(() => {
     togglePause();
@@ -64,22 +63,26 @@ test('free roam starts where the map says, in the chosen direction, and again af
     document.getElementById('bEnd').click();
   });
   await g.page.waitForTimeout(1000);
+  assert.match(await g.page.locator('#repSummary').innerText(), /^Frei fahren · /);
   const before = (await at()).wanted;
   await g.page.click('#bAgain');
   assert.deepEqual((await at()).place, before, 'the next drive starts at the same place again');
   assert.deepEqual(g.errors, []);
 });
 
-test('the home screen leads to free roam, and its practice button to an exercise', ONE_TEST, async () => {
+test('free roam asks where to start, and practice asks what to practise', ONE_TEST, async () => {
   const g = await game('?nointro&mute&town=offenbach-city&route=exam');
   await g.page.click('#consentNo');
-  await g.page.evaluate(() => document.getElementById('bSkipOnboard').click());
+  await g.page.click('#bSkipOnboard');
+  const title = () => g.page.locator('#spotT').innerText();
   const chosen = () => g.page.locator('#spotList [aria-checked="true"]').getAttribute('data-item');
-  await g.page.click('#bContinue');
+  await g.page.click('#bRoam');
   assert.equal(await chosen(), 'spot:roam');
+  assert.equal(await title(), 'Wo möchtest du starten?');
   await g.page.click('#bSpotBack');
   await g.page.click('#bPractice');
   assert.match(await chosen(), /^(topic|lesson):/);
+  assert.equal(await title(), 'Was möchtest du üben?');
   assert.deepEqual(g.errors, []);
 });
 

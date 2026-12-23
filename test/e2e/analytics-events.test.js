@@ -27,9 +27,8 @@ test('analytics: "yes" sets super properties, person properties and drive events
   assert.equal(o.disable_session_recording, true);
   assert.equal(o.session_recording, undefined);
   await g.page.evaluate(() => {
-    const start = document.getElementById('bContinue');
-    start.dataset.mode = 'demo';
-    start.click();
+    busEmit('modeSelected', 'demo');
+    startDrive('demo');
     for (let i = 0; i < 60 * 130; i++) step(DT);
   });
   assert.deepEqual(
