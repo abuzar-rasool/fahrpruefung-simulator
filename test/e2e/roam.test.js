@@ -88,6 +88,42 @@ test('free roam asks where to start, and practice asks what to practise', ONE_TE
   assert.deepEqual(g.errors, []);
 });
 
+test('who brakes again while standing sees the key for reverse, and once more in neutral', ONE_TEST, async () => {
+  const g = await game('?nointro&mute&seed=7');
+  await g.page.click('#consentNo');
+  await g.page.evaluate(() => APP.openFreePicker());
+  await g.page.click('#spotGoBtn');
+  const shown = await g.page.evaluate(() => {
+    const hint = document.getElementById('hint');
+    const hold = (keys, seconds) => {
+      for (let i = 0; i < seconds * 60; i++) {
+        TR.veh.length = 0;
+        driveStep(DT, keys, null);
+        hudUpdate();
+      }
+      return hint.hidden ? '' : hint.innerText.replace(/\s+/g, ' ');
+    };
+    P.hand = false;
+    hold({ gas: true }, 2);
+    const steps = { stopped: hold({ brake: true }, 4), again: (hold({}, 0.3), hold({ brake: true }, 0.3)) };
+    playerAction('gear');
+    steps.neutral = hold({}, 0.3);
+    playerAction('gear');
+    steps.reverse = hold({ brake: true }, 0.3);
+    steps.rolling = hold({}, 1);
+    return { ...steps, gear: P.gear };
+  });
+  assert.deepEqual(shown, {
+    stopped: '',
+    again: 'R Rückwärtsgang einlegen',
+    neutral: 'R Noch einmal drücken',
+    reverse: '',
+    rolling: 'X Nach hinten schauen',
+    gear: 'R',
+  });
+  assert.deepEqual(g.errors, []);
+});
+
 test('the map for a free drive is large, and its button fits into every window', ONE_TEST, async () => {
   const g = await game('?nointro&mute&seed=7');
   await g.page.click('#consentNo');

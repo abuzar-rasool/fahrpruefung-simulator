@@ -468,7 +468,8 @@ The drive display (`js/ui/hud.js`) shows each fact once: one direction card at t
 what it says, how long, and when it steps back so that it never covers a traffic light), one action line
 (`js/ui/prompts.js`, task steps in `js/ui/taskhint.js`, key caps in `js/ui/keycaps.js`), the speed, and one fault card
 (`js/ui/toasts.js`). `js/ui/lookneed.js` asks the examiner's own `mirrorOk` and `shJudge`, so a hint and a fault cannot
-disagree. The HUD compares before it writes: on a straight road only the speed number changes. In practice the in-car
+disagree. `js/ui/gearneed.js` shows the gear key outside a task: in neutral, and in free roam when the driver stands and
+brakes again. The HUD compares before it writes: on a straight road only the speed number changes. In practice the in-car
 tablet shows the map (`js/render/drive-screen.js`).
 
 Styles: tokens in `css/theme.css`, shared components and the drive display in `css/ui.css`, the full-screen screens in

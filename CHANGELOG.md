@@ -4,6 +4,12 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### Improved
+- **The key for reverse is easy to find.** In free roam, stop the car and press the brake again. The screen then shows the key for reverse. In neutral, the screen shows the key with “Press once more”. With a gamepad or a steering wheel you see the button of your device.
+
+### Fixed
+- **Manual gears: the screen asks for the right gear.** If you must park backwards and you are in neutral, the screen now asks for reverse. Before, it asked for first gear.
+
 ## 2.2.0 (2026-12-23)
 
 ### In short

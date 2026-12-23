@@ -14,6 +14,10 @@ const PAD = {
   indL: 'LB',
   indR: 'RB',
   mirror: 'B',
+  gear: 'Y',
+  gearUp: 'D-Pad ▲',
+  gearDn: 'D-Pad ▼',
+  clutch: ['L-Stick drücken', 'Press L-Stick'],
   shL: 'D-Pad ◀',
   shR: 'D-Pad ▶',
 };
@@ -26,6 +30,7 @@ const WHEEL = {
   indL: 'B6',
   indR: 'B5',
   mirror: 'B2',
+  gear: 'B4',
   shL: 'B8',
   shR: 'B7',
 };
