@@ -191,6 +191,8 @@ export function setConsent(yes, where = 'settings') {
   if (!yes) {
     forget(DRIVES_KEY);
     forget(STATS_KEY);
+    drive.on = false;
+    stopPerf();
   }
   ph.pending = { choice: yes ? 'yes' : 'no', where };
   if (ready()) applyConsent();
@@ -289,18 +291,21 @@ function startPerf() {
   };
   if (!perf.sent) requestAnimationFrame(tick);
 }
-function sendPerf() {
+function stopPerf() {
+  perf.id++;
   perf.sent = true;
+  perf.frames = [];
+}
+function sendPerf() {
   const { chip, renderer, picture } = pictureReport();
   track('perf_sample', {
-    mode: drive.mode,
-    town_style: MAP.style,
     ...frameStats(perf.frames),
     gpu: chip || 'unknown',
     renderer,
     ...picture,
     load_ms: ph.loadMs,
   });
+  stopPerf();
 }
 
 function routeProgress() {
@@ -352,7 +357,7 @@ function endDrive(reason) {
 function startDrive(mode) {
   endDrive('restarted');
   Object.assign(drive, {
-    on: true,
+    on: consentGiven(),
     mode,
     nextProgress: 120,
     moved: false,

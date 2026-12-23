@@ -17,23 +17,19 @@ test('analytics: one performance sample per drive after 60 s', ONE_TEST, async (
   assert.equal(s.length, 1);
   assert.deepEqual(keys(s[0].p), [
     'fps',
-    'frame_ms',
-    'frames',
     'freezes',
     'gpu',
     'load_ms',
-    'longest_frame_ms',
-    'mode',
+    'longest_freeze_ms',
     'picture_graphics_step',
     'picture_half_rate',
     'picture_low',
     'picture_script_step',
     'renderer',
     'slow_frames_pct',
-    'town_style',
   ]);
-  assert.ok(s[0].p.frames > 0 && s[0].p.fps > 0);
-  assert.ok(s[0].p.longest_frame_ms >= Math.floor(s[0].p.frame_ms));
+  assert.ok(s[0].p.fps > 0);
+  assert.equal(s[0].p.longest_freeze_ms === null, s[0].p.freezes === 0);
   assert.match(s[0].p.renderer, /^web(gpu|gl)$/);
   assert.equal(typeof s[0].p.gpu, 'string');
   await g.page.context().close();
@@ -57,8 +53,8 @@ test(
     await g.page.evaluate(() => toMenu());
     const s = await named(g, 'perf_sample');
     assert.equal(s.length, 1);
-    assert.ok(s[0].p.frames >= 60);
-    assert.ok(s[0].p.longest_frame_ms < 3000, 'pause counted as a freeze: ' + s[0].p.longest_frame_ms);
+    assert.ok(s[0].p.fps > 0);
+    assert.ok((s[0].p.longest_freeze_ms ?? 0) < 3000, 'pause counted as a freeze: ' + s[0].p.longest_freeze_ms);
     await g.page.context().close();
   },
 );
