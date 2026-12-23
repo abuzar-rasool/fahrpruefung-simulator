@@ -18,6 +18,8 @@
     "test": "node --test test/unit/*.test.js test/integration/*.test.js",
     "test:unit": "node --test test/unit/*.test.js",
     "test:e2e": "npm run build && node --test --test-concurrency=1 --test-timeout=900000 test/e2e/*.test.js",
+    "test:layout": "npm run build && node tools/layout_tests.js",
+    "test:online": "node tools/test_online.js",
     "test:bot": "npm run build && node tools/botdrive.js 1-10",
     "test:city": "node tools/fingerprint.js check-city",
     "fidelity": "node tools/fidelity.js city",
@@ -33,11 +35,11 @@
     "@eslint/js": "10.0.1",
     "eslint": "10.17.0",
     "globals": "17.15.0",
-    "playwright": "1.66.0",
+    "playwright": "1.66.1",
     "polygon-clipping": "0.15.7",
-    "prettier": "3.10.2",
-    "typescript": "7.0.2",
-    "vite": "8.4.2"
+    "prettier": "3.10.3",
+    "typescript": "7.1.2",
+    "vite": "8.4.4"
   },
   "engines": {
     "node": ">=20"

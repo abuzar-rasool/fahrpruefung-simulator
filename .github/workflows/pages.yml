@@ -3,11 +3,20 @@ name: Pages
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag to put live, for example v2.2.0
+        required: true
+        type: string
 
 permissions:
   contents: read
   pages: write
   id-token: write
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
 
 concurrency:
   group: pages
@@ -21,13 +30,15 @@ jobs:
     permissions:
       actions: read
       checks: read
+      contents: read
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
       - run: |
+          commit=$(gh api "repos/$GH_REPO/commits/refs/tags/$TAG" --jq .sha)
           for attempt in 1 2 3 4 5 6 7 8; do
-            run=$(gh run list --workflow ci.yml --commit "$GITHUB_SHA" --limit 1 --json databaseId --jq '.[0].databaseId // ""')
+            run=$(gh run list --workflow ci.yml --commit "$commit" --limit 1 --json databaseId --jq '.[0].databaseId // ""')
             [ -n "$run" ] && break
             sleep 15
           done
@@ -41,12 +52,14 @@ jobs:
     name: Build and deploy the game
     needs: tested
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.second_try.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ env.TAG }}
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -58,7 +71,18 @@ jobs:
         with:
           name: github-pages-${{ github.run_attempt }}
           path: dist
+      - name: Give GitHub time to list the upload
+        run: sleep 20
       - id: deployment
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
+      - name: Wait before the second try
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 45
+      - id: second_try
+        if: steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@v5
         with:
           artifact_name: github-pages-${{ github.run_attempt }}
@@ -73,8 +97,10 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
-      - run: node tools/release_notes.js "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
+        with:
+          ref: refs/tags/${{ env.TAG }}
+      - run: node tools/release_notes.js "$TAG" > "$RUNNER_TEMP/notes.md"
       - run: >-
-          gh release view "$GITHUB_REF_NAME" ||
-          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Glowlane $GITHUB_REF_NAME"
+          gh release view "$TAG" ||
+          gh release create "$TAG" --verify-tag --title "Glowlane $TAG"
           --notes-file "$RUNNER_TEMP/notes.md"

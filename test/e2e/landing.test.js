@@ -19,7 +19,7 @@ async function openStart(options = {}, query = '') {
   const page = await context.newPage();
   const problems = [];
   const counted = [];
-  const sizes = [];
+  const finished = [];
   await page.route(/posthog\.com/, (r) => {
     counted.push(r.request().url());
     return r.fulfill({ contentType: 'text/javascript', body: FAKE });
@@ -27,9 +27,10 @@ async function openStart(options = {}, query = '') {
   page.on('pageerror', (e) => problems.push(String(e)));
   page.on('response', (r) => r.status() >= 400 && problems.push(r.status() + ' ' + r.url()));
   page.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
-  page.on('requestfinished', (r) => sizes.push(r.sizes().then((size) => size.responseBodySize)));
+  page.on('requestfinished', (r) => finished.push(r));
   await page.goto(srv.url + query);
-  const downloaded = async () => (await Promise.all(sizes)).reduce((sum, size) => sum + size, 0);
+  const downloaded = async () =>
+    (await Promise.all(finished.map((r) => r.sizes()))).reduce((sum, size) => sum + size.responseBodySize, 0);
   return { page, problems, counted, downloaded, close: () => context.close() };
 }
 
