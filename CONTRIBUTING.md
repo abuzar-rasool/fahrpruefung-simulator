@@ -117,7 +117,8 @@ npm run test:bot    # the test bot drives 10 full exams with real car physics (a
   copy new times from there. A logic test fails when a job is planned longer than 5 minutes: then split the slowest
   file, or raise `LOGIC_SHARDS` or `MAX_SHARDS` in `tools/ci_plan.js`. GitHub runs at most 20 jobs at once.
 - **Deploys.** GitHub Pages is deployed when a version tag (`vX.Y.Z`) is pushed, and only after CI has passed for that
-  commit. A push to `main` does not deploy.
+  commit. A push to `main` does not deploy. An existing tag can be deployed again by hand
+  ([docs/PUBLISH.md](docs/PUBLISH.md#where-it-is-hosted)).
 
 ## Commits and pull requests
 
