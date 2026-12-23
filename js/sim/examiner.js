@@ -73,6 +73,8 @@ export const OBST = [];
 export const EX = { onSay: null, onFault: null, onFinish: null };
 
 export const EXAM_MAX_S = EXAM.max;
+export const CALM_START_S = 60;
+export const calmStart = () => EX.mode === 'exam' && (!EX.started || EX.t < EX.pullOutT + CALM_START_S);
 const manoeuvring = () => !!EX.task && (!!EX.task.corner || EX.task.type === 'box');
 export const emergencyStopCommanded = () => !!EX.task && EX.task.type === 'gb' && EX.task.st === 2;
 
@@ -3783,7 +3785,7 @@ function scenarioStep(dt) {
 function scenarioEvents() {
   const P = EX.P;
   const e = P.e;
-  if (!e || P.jx || EX.task || EX.inBay || !EX.started) return;
+  if (!e || P.jx || EX.task || EX.inBay || !EX.started || calmStart()) return;
   if (
     !EX.sirDone &&
     !TR.siren &&
@@ -3917,7 +3919,7 @@ const HURRY_REST = 25;
 function streetStage(dt) {
   if (SIM.lesson) return;
   const P = EX.P;
-  const calm = EX.started && !EX.task && !EX.inBay && EX.ab.zone == null;
+  const calm = EX.started && !EX.task && !EX.inBay && EX.ab.zone == null && !calmStart();
   const cool = EX.hazardCoolT || 0;
   const queued = (e) => JAM.on?.conn.out === e || JAM.step?.out === e.id;
   vanStep(dt, TR, P, EX.plan, calm && EX.t >= cool, queued);
@@ -3976,7 +3978,7 @@ export function exFinish() {
 function randomEvents() {
   const P = EX.P;
   const e = P.e;
-  if (!e || P.jx || EX.task) return;
+  if (!e || P.jx || EX.task || calmStart()) return;
   const childCap = EX.mode === 'exam' ? 1 : 2;
   if (
     e.zone &&
