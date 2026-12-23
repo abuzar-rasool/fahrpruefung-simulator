@@ -8,6 +8,9 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Faster route planning.** Planning the next mock test takes less work. The routes stay the same.
 - **We can see where it stutters.** If you agreed to statistics, a drive now also sends how often and how long the picture froze, the loading time and the picture quality. Nothing is sent without your consent.
 
+### Fixed
+- **Cars turn in one smooth movement.** In a bend, other cars, buses and bicycles used to swing round in small jerks. They now follow the curve evenly, lean out of a parking space or bus stop without a sudden turn, and keep their direction when they stop in the middle of a turn. How they drive has not changed.
+
 ## 2.1.1 (2026-12-23)
 
 ### Improved
