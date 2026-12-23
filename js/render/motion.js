@@ -17,21 +17,30 @@ export function leadPose(car, lead) {
 }
 
 const TRAFFIC = new WeakMap();
-const consecutive = (last, clock) => Math.abs(clock - last - DT) < 1e-6;
+function elapsedSteps(last, clock) {
+  const elapsed = clock - last;
+  const steps = Math.round(elapsed / DT);
+  return steps >= 1 && steps <= 4 && Math.abs(elapsed - steps * DT) < 1e-6 ? steps : 0;
+}
 const remaining = (lead) => 1 - clamp(lead / DT, 0, 1);
 
 export function trafficPose(v, clock, lead) {
   const speed = v.sv ?? v.v;
-  if (v.parked || v.type === 'ped' || !speed) return v;
+  if (v.parked || v.type === 'ped') return v;
+  if (!speed) {
+    TRAFFIC.delete(v);
+    return v;
+  }
   let sample = TRAFFIC.get(v);
   if (!sample) {
     sample = { clock: -Infinity, shown: {} };
     TRAFFIC.set(v, sample);
   }
   if (sample.clock !== clock || sample.x !== v.x || sample.z !== v.z || sample.h !== v.h || sample.speed !== speed) {
-    const near = (sample.x - v.x) ** 2 + (sample.z - v.z) ** 2 <= (Math.abs(speed) * DT + 0.25) ** 2;
-    const turn = consecutive(sample.clock, clock) && near && sample.speed * speed > 0 ? wrapPi(v.h - sample.h) : 0;
-    sample.turn = Math.abs(turn) < 0.5 ? turn : 0;
+    const steps = elapsedSteps(sample.clock, clock);
+    const near = (sample.x - v.x) ** 2 + (sample.z - v.z) ** 2 <= (Math.abs(speed) * DT * steps + 0.25) ** 2;
+    const turn = steps && near && sample.speed * speed > 0 ? wrapPi(v.h - sample.h) : 0;
+    sample.turn = steps && Math.abs(turn) < 0.5 ? turn / steps : 0;
     sample.clock = clock;
     sample.x = v.x;
     sample.z = v.z;
@@ -58,8 +67,9 @@ export function shownLook(driver, clock, lead) {
     look.yaw !== lookYaw ||
     look.pitch !== lookPitch
   ) {
-    const smooth =
-      look?.driver === driver && consecutive(look.clock, clock) && (x - look.x) ** 2 + (z - look.z) ** 2 < 4;
+    const steps = look?.driver === driver ? elapsedSteps(look.clock, clock) : 0;
+    const reach = Math.max(2, Math.abs(driver.sv ?? driver.v ?? 0) * DT * steps + 0.25);
+    const smooth = steps && (x - look.x) ** 2 + (z - look.z) ** 2 < reach ** 2;
     look = {
       driver,
       clock,
@@ -67,8 +77,8 @@ export function shownLook(driver, clock, lead) {
       z,
       yaw: lookYaw,
       pitch: lookPitch,
-      turn: smooth ? lookYaw - look.yaw : 0,
-      tilt: smooth ? lookPitch - look.pitch : 0,
+      turn: smooth ? (lookYaw - look.yaw) / steps : 0,
+      tilt: smooth ? (lookPitch - look.pitch) / steps : 0,
     };
   }
   const left = remaining(lead);

@@ -225,23 +225,45 @@ test('the drawn shoulder check eases between steps without changing the directio
   assert.equal(shownLook(driver, 3 * DT, DT / 2).lookYaw, 0);
 });
 
-test('on a 144 Hz screen the traffic heading and the view move on every frame of a steady turn', () => {
-  const car = { type: 'car', x: 0, z: 0, v: 10, h: 0 };
-  const driver = { x: 0, z: 0, lookYaw: 0, lookPitch: 0 };
-  let clock = 0;
-  let left = 0;
-  for (let frame = 0; frame < 144; frame++) {
-    while (left >= DT) {
-      clock += DT;
-      left -= DT;
-      car.x += Math.cos(car.h) * car.v * DT;
-      car.z += Math.sin(car.h) * car.v * DT;
-      car.h += DT;
-      driver.lookYaw -= 2 * DT;
+for (const fps of [15, 40, 50, 59, 144])
+  test(`at ${fps} fps the traffic heading and view move evenly through a steady turn`, () => {
+    const car = { type: 'car', x: 0, z: 0, v: 10, h: 0 };
+    const driver = { x: 0, z: 0, lookYaw: 0, lookPitch: 0 };
+    let clock = 0;
+    let left = 0;
+    for (let frame = 0; frame < 2 * fps; frame++) {
+      while (left >= DT) {
+        clock += DT;
+        left -= DT;
+        car.x += Math.cos(car.h) * car.v * DT;
+        car.z += Math.sin(car.h) * car.v * DT;
+        car.h += DT;
+        driver.lookYaw -= DT;
+        driver.lookPitch += 0.1 * DT;
+      }
+      const turn = Math.max(0, frame / fps - DT);
+      assert.ok(Math.abs(trafficPose(car, clock, left).h - turn) < 1e-8);
+      const { lookYaw, lookPitch } = shownLook(driver, clock, left);
+      assert.ok(Math.abs(lookYaw + turn) < 1e-8);
+      assert.ok(Math.abs(lookPitch - 0.1 * turn) < 1e-8);
+      left += 1 / fps;
     }
-    const turn = Math.max(0, frame / 144 - DT);
-    assert.ok(Math.abs(trafficPose(car, clock, left).h - turn) < 1e-8);
-    assert.ok(Math.abs(shownLook(driver, clock, left).lookYaw + 2 * turn) < 1e-8);
-    left += 1 / 144;
-  }
+  });
+
+test('stops, jumps and long gaps break a turn even when the last picture was several steps ago', () => {
+  const car = { type: 'car', x: 0, z: 0, h: 0, v: 10 };
+  const driver = { x: 0, z: 0, lookYaw: 0, lookPitch: 0 };
+  trafficPose(car, 0, 0);
+  shownLook(driver, 0, 0);
+  car.v = 0;
+  trafficPose(car, DT, 0);
+  Object.assign(car, { v: 10, h: 0.1 });
+  assert.equal(trafficPose(car, 2 * DT, DT / 2).h, car.h);
+  car.x = driver.x = 40;
+  car.h = driver.lookYaw = 0.2;
+  assert.equal(trafficPose(car, 4 * DT, DT / 2).h, car.h);
+  assert.equal(shownLook(driver, 4 * DT, DT / 2).lookYaw, driver.lookYaw);
+  car.h = driver.lookYaw = 0.3;
+  assert.equal(trafficPose(car, 9 * DT, DT / 2).h, car.h);
+  assert.equal(shownLook(driver, 9 * DT, DT / 2).lookYaw, driver.lookYaw);
 });
