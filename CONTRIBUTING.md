@@ -127,7 +127,8 @@ npm run test:online # all of this on the computers of GitHub
   times from a finished run. A logic test fails when a job is planned too long: then split the slowest file, or raise
   the number of jobs in `SIZES` in `tools/ci_plan.js`.
 - **Deploys.** GitHub Pages is deployed when a version tag (`vX.Y.Z`) is pushed, and only after CI has passed for that
-  commit. A push to `main` does not deploy.
+  commit. A push to `main` does not deploy. An existing tag can be deployed again by hand
+  ([docs/PUBLISH.md](docs/PUBLISH.md#where-it-is-hosted)).
 
 ## Heavy work runs on GitHub
 
