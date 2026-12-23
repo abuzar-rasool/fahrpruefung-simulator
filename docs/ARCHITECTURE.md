@@ -437,10 +437,12 @@ screen. Its main button starts the introduction at once; free roam and the mock 
 drive; going on with the keys stores `'skip'`. `camOffered` recommends the camera on the home screen (`#bHomeCam`) as
 long as it is not in use. `js/ui/camera-offer.js` looks for a camera with `enumerateDevices`, which asks for no
 permission. The setup also opens from Help and Settings, and after a failed start with the page `err` right away.
-The camera counts as in use when `SIM.opt.cam` is on and `SIM.opt.htSetup === 'done'` (`camInUse` in
-`js/ui/camrules.js`). Then the head does the looking and the look keys (M, Z, X) rest; without it `INPUT.lookKeys` is
-true. In a mock test with the camera, `faceGuardStep()` switches `SIM.state` to `'look'` when the camera does not see
-the face and shows `#faceWait`; the simulation does not step until the face is back or the player goes on with the keys.
+The camera counts as in use when `SIM.opt.cam === true` and `SIM.opt.htSetup === 'done'` (`camInUse` in
+`js/ui/camrules.js`). Only then does it start without a click in the setup; `loadOpt()` turns every other stored value
+into off. With the camera in use the head does the looking and the look keys (M, Z, X) rest; without it
+`INPUT.lookKeys` is true. In a mock test with the camera, `faceGuardStep()` switches `SIM.state` to `'look'` when the
+camera does not see the face and shows `#faceWait`; the simulation does not step until the face is back or the player
+goes on with the keys.
 Automated tests (`navigator.webdriver`), `?nointro` and `?debug` skip the loading screen and keep the look keys
 (`CAM_FREE`); `?onboard` switches this off.
 

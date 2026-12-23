@@ -59,13 +59,12 @@ test('the home screen marks neither free roam nor the mock test, and keys reach 
   assert.deepEqual(g.errors, []);
 });
 
-test('the home screen fits the window of a small laptop in both languages, camera included', ONE_TEST, async () => {
+test('the home screen fits the windows of small laptops in both languages, camera included', ONE_TEST, async () => {
   const g = await game('?onboard=1&mute', () => {
     localStorage.setItem('fahrsimConsent', 'no');
     localStorage.setItem('fahrsim', JSON.stringify({ lang: 'de', htSetup: 'skip' }));
     navigator.mediaDevices.enumerateDevices = async () => [{ kind: 'videoinput' }];
   });
-  await g.page.setViewportSize({ width: 1366, height: 650 });
   await g.page.locator('#bHomeCam').waitFor();
   const home = (learned, lang) =>
     g.page.evaluate(
@@ -85,10 +84,39 @@ test('the home screen fits the window of a small laptop in both languages, camer
     );
   const last = { v: 1, onboardingDone: true, lastFaultCode: 'sh', lastFaultLesson: 'pull-out' };
   const good = { camera: true, icon: true, cutOff: 0 };
-  for (const lang of ['de', 'en']) {
-    assert.deepEqual(await home({ v: 1 }, lang), good, 'first visit, ' + lang);
-    assert.deepEqual(await home(last, lang), good, 'after a fault, ' + lang);
+  for (const [width, height] of [
+    [1366, 650],
+    [1280, 600],
+  ]) {
+    await g.page.setViewportSize({ width, height });
+    for (const lang of ['de', 'en']) {
+      assert.deepEqual(await home({ v: 1 }, lang), good, `first visit, ${lang}, ${width} × ${height}`);
+      assert.deepEqual(await home(last, lang), good, `after a fault, ${lang}, ${width} × ${height}`);
+    }
   }
+  assert.deepEqual(g.errors, []);
+});
+
+test('in a window too low for them, the wheel reaches the end of the home and the pause screen', ONE_TEST, async () => {
+  const g = await game('?nointro&seed=7&mute', returningPlayer);
+  await g.page.setViewportSize({ width: 910, height: 433 });
+  const wheelTo = async (id) => {
+    await g.page.locator(id).waitFor();
+    await g.page.mouse.move(300, 200);
+    await g.page.mouse.wheel(0, 900);
+    await g.page.waitForFunction(
+      (last) => document.querySelector(last).getBoundingClientRect().bottom <= innerHeight,
+      id,
+      { polling: 100, timeout: 10000 },
+    );
+  };
+  await g.page.evaluate(() => toMenu());
+  await wheelTo('#bSettings');
+  await g.page.evaluate(() => {
+    startDrive('free');
+    togglePause();
+  });
+  await wheelTo('#bPauseSet');
   assert.deepEqual(g.errors, []);
 });
 

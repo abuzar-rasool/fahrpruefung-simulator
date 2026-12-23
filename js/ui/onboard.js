@@ -179,10 +179,7 @@ async function obAllow() {
   };
   say('');
   await htStart($('cam'), say);
-  if (seq !== OB.camSeq) {
-    htStop();
-    return;
-  }
+  if (seq !== OB.camSeq) return;
   if (!OB.open || OB.pg !== 'load') return;
   if (HT.on) {
     SIM.opt.cam = true;
@@ -481,7 +478,7 @@ export function obDriveStart() {
   const o = SIM.opt;
   OB.hudK = '';
   OB.lostT = 0;
-  if (o.cam && !HT.on && !HT.starting) htStart($('cam'), () => {});
+  if (camInUse(o) && !HT.on && !HT.starting) htStart($('cam'), () => {});
   $('camstat').hidden = true;
   camViewShow(!!(o.cam && o.selfView && HT.on));
 }

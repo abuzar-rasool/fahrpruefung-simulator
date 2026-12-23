@@ -100,6 +100,7 @@ function receiptLine(situation, right) {
 function situations() {
   let at = 0;
   let mistakes = 0;
+  let shows = SITUATIONS[0].alt;
   const picture = $('scenePic');
   const lines = $('rLines');
   const empty = lines.innerHTML;
@@ -109,6 +110,11 @@ function situations() {
     if (!next) return;
     new Image().src = MEDIA + next.picture;
     if (next.turns) for (let i = next.turns[0]; i <= next.turns[1]; i++) new Image().src = lookFrame(i);
+  };
+
+  const describe = (text) => {
+    shows = text;
+    picture.alt = spoken(text);
   };
 
   const turnHead = ({ turns: [from, to] }) => {
@@ -137,7 +143,7 @@ function situations() {
       `<p><strong>${both(opening)}</strong> ${both(situation.why)}</p>` +
       `<a class="quiet" data-play href="${GAME + PRACTICE[situation.practice]}">${both(['Genau das im Auto üben', 'Practise exactly this in the car'])}</a>`;
     if (situation.turns) turnHead(situation);
-    if (situation.altAfter) picture.alt = spoken(situation.altAfter);
+    if (situation.altAfter) describe(situation.altAfter);
     const last = at === SITUATIONS.length - 1;
     if (last) $('rEnd').innerHTML = both(closing(mistakes));
     $('nextOne').hidden = last;
@@ -150,7 +156,7 @@ function situations() {
   const show = (focus) => {
     const situation = SITUATIONS[at];
     picture.src = MEDIA + situation.picture;
-    picture.alt = spoken(situation.alt);
+    describe(situation.alt);
     $('sceneAt').textContent = situation.street;
     $('askT').innerHTML = both(situation.ask);
     $('verdict').textContent = '';
@@ -181,7 +187,7 @@ function situations() {
     $('rEnd').textContent = '';
     show(true);
   });
-  addEventListener('site:language', () => (picture.alt = spoken(SITUATIONS[at].alt)));
+  addEventListener('site:language', () => describe(shows));
   show(false);
 }
 

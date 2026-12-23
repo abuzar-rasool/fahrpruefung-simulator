@@ -396,7 +396,8 @@ export function mirrorOk(side, from) {
       (indT != null && m <= indT && m >= indT - LOOK_WIN.mirBeforeInd && m >= from - LOOK_WIN.mirMax));
   return valid(EX.look.mirror) || EX.mirrorHistory.some(valid);
 }
-const signalShown = (side) => EX.t - EX.indLast[side < 0 ? 0 : 1] < 0.6;
+const SIGNAL_COUNTS_FOR = { laneChange: 0.6, pullOut: 4 };
+const signalShown = (side, within = SIGNAL_COUNTS_FOR.laneChange) => EX.t - EX.indLast[side < 0 ? 0 : 1] < within;
 function indHeld(side, dur) {
   const k = side < 0 ? 0 : 1;
   if (EX.P.ind === side) return EX.t - EX.indSince >= dur;
@@ -3131,10 +3132,10 @@ function taskStep(dt) {
   if (EX.inBay !== EX.wasBay && !EX.inBay && !EX.started) {
     EX.started = true;
     EX.pullOutT = EX.t;
+    const shown = signalShown(-1, SIGNAL_COUNTS_FOR.pullOut);
     const pullIndOk =
-      (P.ind === -1 && EX.t - EX.indSince >= 1) ||
-      (EX.prevSide === -1 && EX.t - EX.indLast[0] < 4 && EX.indLast[0] - EX.prevSince >= 1);
-    if (!pullIndOk && signalShown(-1))
+      (P.ind === -1 && EX.t - EX.indSince >= 1) || (EX.prevSide === -1 && shown && EX.indLast[0] - EX.prevSince >= 1);
+    if (!pullIndOk && shown)
       exFault(
         'pullInd',
         1,

@@ -684,16 +684,17 @@ test('cooldown upgrades danger immediately and preserves distinct encounters', (
   assert.equal(exSummary().verdict, 'fail');
 });
 
-test('a signal that comes less than a second before pulling out is late, only one that is off is missing', () => {
-  const card = (seconds) => {
+test('a signal shown for less than a second before pulling out is late, only one that is off is missing', () => {
+  const leavesAt = 8;
+  const card = (from, until = 0) => {
     exam();
     const { P } = EX;
     const step = () => {
       updatePlayerNav(P);
       exStep(DT);
     };
-    while (EX.t < 3) {
-      P.ind = EX.t > 3 - seconds ? -1 : 0;
+    while (EX.t < leavesAt) {
+      P.ind = EX.t > leavesAt - from && EX.t <= leavesAt - until ? -1 : 0;
       step();
     }
     const road = MAP.edges[START.edge];
@@ -704,7 +705,12 @@ test('a signal that comes less than a second before pulling out is late, only on
     assert.equal(EX.started, true);
     return fault && [faultLabel(fault).en, faultTitle(fault).en, faultTitle(fault).de];
   };
-  assert.deepEqual(card(0), ['Minor fault', 'Pulled out, no indicator', 'Anfahren ohne Blinker']);
-  assert.deepEqual(card(0.9), ['Minor fault', 'Indicated too late', 'Zu spät geblinkt']);
+  const missing = ['Minor fault', 'Pulled out, no indicator', 'Anfahren ohne Blinker'];
+  const late = ['Minor fault', 'Indicated too late', 'Zu spät geblinkt'];
+  assert.deepEqual(card(0), missing);
+  assert.deepEqual(card(0.9), late);
   assert.equal(card(1.1), undefined);
+  assert.deepEqual(card(1.8, 1), late, 'on for 0.8 s, off a second before leaving');
+  assert.equal(card(2.5, 1), undefined, 'on for 1.5 s, off a second before leaving');
+  assert.deepEqual(card(6, 4.5), missing, 'off for so long that it no longer counts');
 });

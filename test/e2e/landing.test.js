@@ -53,6 +53,21 @@ test('the four situations fill the receipt and end with the way into the car', a
   await close();
 });
 
+test('the description of the picture names the cyclist that appears, also after a change of language', async () => {
+  const { page, close } = await openStart();
+  const description = () => page.locator('#scenePic').getAttribute('alt');
+  for (let i = 0; i < 4; i++) {
+    if (i) await page.locator('#nextOne').click();
+    await page.locator('#answers button').first().click();
+  }
+  assert.equal(await description(), 'Neben der Beifahrertür fährt ein Rad');
+  await page.locator('[data-lang-pick="en"]').click();
+  assert.equal(await description(), 'A cyclist is riding next to the passenger door');
+  await page.locator('#askAgain').click();
+  assert.doesNotMatch(await description(), /cyclist/);
+  await close();
+});
+
 test('turning the head to the right finds the cyclist', async () => {
   const { page, problems, close } = await openStart();
   await page.locator('#lookRange').focus();

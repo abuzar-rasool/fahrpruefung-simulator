@@ -17,13 +17,13 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ### Fixed
 - **Fair when a cyclist waits beside you.** If a cyclist stopped next to you at a red light and you both moved off, the examiner counted “Passed a cyclist too closely”. At junctions the 1.5 m do not apply then (§ 5 (4) StVO). It still counts if you steer towards the cyclist or stay close beside them. If a cyclist leaves the cycle lane next to you, you have three seconds to make room.
 - **Fair at a parked car that signals.** If a parked car signalled and waited for you, the examiner could still count “Not ready to brake” while you passed it. This now counts only once the car has really set off and you do not brake in time.
-- **A late signal is called late.** If you change lanes or pull out and the indicator has been on for less than a second, the card now says “Indicated too late”. Before, it said “no signal”, as if you had not indicated at all.
+- **A late signal is called late.** If you change lanes or pull out and the indicator has been on for less than a second, the card now says “Indicated too late”. Before, it said “no signal”, as if you had not indicated at all. The result page counts late and missing signals in separate lines.
 - **No more swinging out before a sharp right turn.** At Dag-Hammarskjöld-Platz in Offenbach and at one street in each Frankfurt area, cars first pulled to the left before they turned right.
 - **U-turns go to the left.** At 21 places in Offenbach and Frankfurt where you can turn round across a median, the examiner said “right” and wanted the right indicator. It is now left, from the left lane.
 - **Another street from the pause is a clean start.** The car no longer jumps back to the old place, and the examiner no longer stays silent in the new street.
 - **The moving street behind the menu runs evenly.** The camera used to follow the car in small jerks and jumped at bends and junctions. It now glides along with the car in one slow movement per shot, without swaying, and on slow computers the menu lowers its sharpness instead of stuttering.
 - **Mirrors after a pause.** They no longer slow down the first pictures on slow computers, and they show the new street at once when you jump to another place.
-- **The home screen fits small laptops.** In a low window the bottom of the German home screen was cut off on a first visit.
+- **Menus fit low windows.** On a small laptop or with the browser zoomed in, the bottom of the home screen was cut off, and the camera setup could push its buttons out of the window. The setup now shows the picture beside the text there. The home screen needs less height, and it scrolls when a window is still too low, just like the pause screen.
 - **Your answer about statistics counts everywhere at once.** If you withdraw your consent, measuring stops at once, in other open tabs too, and the switch in the settings always shows your current answer. If you agree in the middle of a drive, that drive is not sent.
 
 ### Changed

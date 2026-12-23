@@ -22,6 +22,11 @@ html[data-lang='en'] .stage .de:not(:only-child) {
   position: relative;
   min-width: 0;
 }
+:is(#menu, #pause, #ob) {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-hi) transparent;
+}
 @keyframes appear {
   from {
     opacity: 0;
@@ -1139,6 +1144,43 @@ html:not(.touch) .onTouch {
   }
   #pause .listRow {
     min-height: 48px;
+  }
+}
+@media (max-height: 620px) and (min-width: 640px) {
+  :is(#menu, #pause, #ob) {
+    gap: 8px;
+    padding-block: 16px;
+  }
+}
+@media (max-height: 570px) and (min-width: 640px) {
+  #ob:has([data-pg='prev']:not([hidden])) {
+    background: var(--scrim-full);
+  }
+  #ob .stageMain {
+    width: min(880px, 100%);
+  }
+  #ob .stageTitle {
+    font-size: 36px;
+  }
+  #ob .row {
+    margin-top: 16px;
+  }
+  #obCard [data-pg='prev']:not([hidden]) {
+    display: grid;
+    grid-template-columns: 240px minmax(0, 1fr);
+    column-gap: 24px;
+  }
+  #obCard [data-pg='prev'] > :not(#obCv) {
+    grid-column: 2;
+    max-width: none;
+  }
+  #bObPrevNoCam {
+    margin-left: -12px;
+  }
+  #obCv {
+    grid-area: 1 / 1 / span 4;
+    width: 100%;
+    margin-top: 0;
   }
 }
 @media (max-height: 500px) and (min-width: 640px) {

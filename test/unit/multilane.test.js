@@ -129,14 +129,18 @@ test('a signal that comes less than a second before the lane change is late, onl
     lane = P.ln;
   });
   assert.ok(changedAt > 20);
-  const card = (seconds) => {
-    intoTheLeftLane((s) => (P.ind = s > changedAt - 6 * seconds ? -1 : 0));
+  const card = (from, until = 0) => {
+    intoTheLeftLane((s) => (P.ind = s > changedAt - 6 * from && (!until || s <= changedAt - 6 * until) ? -1 : 0));
     const fault = EX.faults.find((f) => f.code === 'lcInd');
     return fault && [faultLabel(fault).en, faultTitle(fault).en, faultTitle(fault).de];
   };
-  assert.deepEqual(card(0), ['Minor fault', 'Lane change: no signal', 'Spurwechsel ohne Blinker']);
-  assert.deepEqual(card(0.9), ['Minor fault', 'Indicated too late', 'Zu spät geblinkt']);
+  const missing = ['Minor fault', 'Lane change: no signal', 'Spurwechsel ohne Blinker'];
+  const late = ['Minor fault', 'Indicated too late', 'Zu spät geblinkt'];
+  assert.deepEqual(card(0), missing);
+  assert.deepEqual(card(0.9), late);
   assert.equal(card(1.1), undefined);
+  assert.deepEqual(card(1.1, 0.3), late, 'on for 0.8 s, just switched off');
+  assert.deepEqual(card(3, 1.5), missing, 'off again long before the lane change');
 });
 
 test('a bend in a street with two lanes is no junction: the car keeps its lane and needs no lane change', () => {

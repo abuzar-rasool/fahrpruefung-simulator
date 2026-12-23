@@ -7,7 +7,7 @@ export const CAM_FREE =
   (navigator.webdriver || /[?&](nointro|debug)/.test(location.search)) &&
   !/[?&]onboard/.test(location.search);
 
-export const camInUse = (opt) => !!opt.cam && opt.htSetup === 'done';
+export const camInUse = (opt) => opt.cam === true && opt.htSetup === 'done';
 
 export const camOffered = ({ camFree, device, there, opt }) =>
   !camFree && device === 'desktop' && there && !camInUse(opt);

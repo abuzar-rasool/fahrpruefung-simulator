@@ -17,6 +17,37 @@ const refusedCamera = () => {
   };
 };
 
+const cameraToAnswer = () => {
+  localStorage.setItem('fahrsimConsent', 'no');
+  window.cameraAsked = [];
+  const newPicture = () => {
+    const canvas = document.createElement('canvas');
+    const paint = canvas.getContext('2d');
+    setInterval(() => paint.fillRect(0, 0, canvas.width, canvas.height), 50);
+    return canvas.captureStream();
+  };
+  navigator.mediaDevices.enumerateDevices = async () => [{ kind: 'videoinput' }];
+  navigator.mediaDevices.getUserMedia = () =>
+    new Promise((resolve, reject) => {
+      const request = {
+        allow: () => resolve((request.stream = newPicture())),
+        refuse: () => reject(new DOMException('denied', 'NotAllowedError')),
+      };
+      window.cameraAsked.push(request);
+    });
+};
+const faceInPicture = () => {
+  const lm = Array.from({ length: 478 }, () => ({ x: 0.5, y: 0.5, z: 0 }));
+  Object.assign(lm[234], { x: 0.38 });
+  Object.assign(lm[454], { x: 0.62 });
+  Object.assign(lm[10], { y: 0.3 });
+  Object.assign(lm[152], { y: 0.72 });
+  const straightAhead = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -60, 1];
+  const found = { faceLandmarks: [lm], facialTransformationMatrixes: [{ data: straightAhead }] };
+  HT.fl = { detectForVideo: () => found };
+};
+const setupPage = (page, name) => page.waitForFunction((pg) => OB.pg === pg, name, POLL);
+
 test('a first visit is asked about the camera once and goes on with the keys into the intro', FULL_START, async () => {
   const { page, errors } = await game('?onboard=1&mute', refusedCamera);
   const focus = (id) => page.waitForFunction((want) => document.activeElement.id === want, id, POLL);
@@ -51,6 +82,97 @@ test('a first visit is asked about the camera once and goes on with the keys int
     camOnly: document.documentElement.classList.contains('camOnly'),
   }));
   assert.deepEqual(drive, { state: 'drive', lesson: 'first-drive', lookKeys: true, camOnly: false });
+  assert.deepEqual(errors, []);
+});
+
+test(
+  'every page of the camera setup keeps its buttons in reach in a low window, in both languages',
+  FULL_START,
+  async () => {
+    const { page, errors } = await game('?onboard=1&mute', cameraToAnswer);
+    const inReach = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll('#ob button')]
+          .filter((button) => {
+            const { left, right, top, bottom } = button.getBoundingClientRect();
+            const inside = left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight;
+            return inside && button.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2));
+          })
+          .map((button) => button.id),
+      );
+    const missing = [];
+    const check = async (name, buttons) => {
+      await setupPage(page, name);
+      for (const lang of ['de', 'en']) {
+        await page.evaluate((to) => document.querySelector(`#menu [data-lang-pick="${to}"]`).click(), lang);
+        for (const [width, height] of [
+          [1366, 650],
+          [1024, 400],
+          [910, 433],
+        ]) {
+          await page.setViewportSize({ width, height });
+          const there = await inReach();
+          for (const id of buttons) if (!there.includes(id)) missing.push([name, lang, width, height, id].join(' '));
+        }
+      }
+    };
+    await page.locator('#bObAllow').waitFor();
+    await page.evaluate(faceInPicture);
+    await page.locator('#bObNoCam').click();
+    await page.locator('#bHomeCam').click();
+    await check('why', ['bObBack', 'bObAllow', 'bObNoCam']);
+    await page.locator('#bObAllow').click();
+    await check('load', ['bObBack', 'bObLoadNoCam']);
+    await page.evaluate(() => cameraAsked[0].refuse());
+    await check('err', ['bObBack', 'bObRetry', 'bObNoCam2']);
+    await page.locator('#bObRetry').click();
+    await page.evaluate(() => cameraAsked[1].allow());
+    await check('prev', ['bObBack', 'bObCal', 'bObFast', 'bObPrevNoCam']);
+    await page.locator('#bObCal').click();
+    await check('try', ['bObRecenter', 'bObSkipTry']);
+    assert.deepEqual(missing, []);
+    assert.deepEqual(errors, []);
+  },
+);
+
+test('a camera request that was given up stops its own picture and leaves the next try alone', FULL_START, async () => {
+  const { page, errors } = await game('?onboard=1&mute', cameraToAnswer);
+  const giveUpAndTryAgain = async () => {
+    await page.locator('#bObAllow').click();
+    await page.locator('#bObLoadNoCam').click();
+    await page.locator('#bHomeCam').click();
+    await page.locator('#bObAllow').click();
+  };
+  const allow = (n) => page.evaluate((i) => cameraAsked[i].allow(), n);
+  const stopped = (n) =>
+    page.waitForFunction((i) => cameraAsked[i].stream.getTracks()[0].readyState === 'ended', n, POLL);
+  const now = () =>
+    page.evaluate(() => ({
+      pictures: cameraAsked.map(({ stream }) => stream?.getTracks()[0].readyState),
+      on: HT.on,
+      saved: SIM.opt.cam,
+      page: OB.pg,
+    }));
+  await page.locator('#bObAllow').waitFor();
+  await page.evaluate(faceInPicture);
+
+  await giveUpAndTryAgain();
+  await allow(0);
+  await stopped(0);
+  await allow(1);
+  await page.waitForFunction(() => OB.pg !== 'load', null, POLL);
+  assert.deepEqual(await now(), { pictures: ['ended', 'live'], on: true, saved: true, page: 'prev' });
+  await page.locator('#bObPrevNoCam').click();
+  assert.deepEqual(await now(), { pictures: ['ended', 'ended'], on: false, saved: false, page: '' });
+
+  await page.locator('#bHomeCam').click();
+  await giveUpAndTryAgain();
+  await allow(3);
+  await setupPage(page, 'prev');
+  await allow(2);
+  await stopped(2);
+  assert.deepEqual((await now()).pictures, ['ended', 'ended', 'ended', 'live'], 'the given up one answers last');
+  await page.locator('#bObFast:enabled').waitFor();
   assert.deepEqual(errors, []);
 });
 

@@ -57,8 +57,9 @@ export function rankFaults(faults) {
   const groups = new Map();
   for (const f of faults) {
     if (f.sev < 1) continue;
-    const g = groups.get(f.code);
-    if (!g) groups.set(f.code, { fault: f, sev: f.sev, count: 1, t: f.t });
+    const title = faultTitle(f).de;
+    const g = groups.get(title);
+    if (!g) groups.set(title, { fault: f, sev: f.sev, count: 1, t: f.t });
     else {
       g.count++;
       if (f.sev > g.sev) Object.assign(g, { fault: f, sev: f.sev, t: f.t });

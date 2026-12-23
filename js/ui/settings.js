@@ -4,6 +4,7 @@ import { HT, htStart, htStop } from '../input/headtrack.js';
 import { audio, speakStop } from '../audio/sound.js';
 import { $, $$, $1, bi, langFromBrowser, tx } from './dom.js';
 import { escHtml } from '../core/util.js';
+import { camInUse } from './camrules.js';
 import { camViewShow } from './camview.js';
 import { busEmit } from '../core/events.js';
 import { conditionsDefaultOnce } from '../core/conditions.js';
@@ -44,6 +45,7 @@ export function loadOpt() {
     SIM.opt.exFbV = 2;
   }
   if (!['auto', 'high', 'low'].includes(SIM.opt.gfx)) SIM.opt.gfx = 'auto';
+  if (!camInUse(SIM.opt)) SIM.opt.cam = false;
   inputLoadMap(SIM.opt.keys);
   if (SIM.opt.fovUser == null) SIM.opt.fovUser = SIM.opt.fov !== 62;
   if (!SIM.opt.fovUser) SIM.opt.fov = window.innerWidth / Math.max(1, window.innerHeight) >= 1.77 ? 70 : 62;
@@ -309,7 +311,7 @@ export function bindOptions() {
         busEmit('cameraSetup');
         return;
       }
-      if (k === 'cam') o.htSetup = o.cam ? (o.htSetup === 'done' ? 'done' : undefined) : 'skip';
+      if (k === 'cam') o.htSetup = o.cam ? 'done' : 'skip';
       saveOpt();
       busEmit('settingChanged', k, o[k]);
       if (k === 'cam' || k === 'selfView') camApply();
@@ -338,7 +340,7 @@ export function camApply() {
     camNoteState = s;
     camNoteRender();
   };
-  if (o.cam && !HT.on && HT.status === 'off') htStart($('cam'), st);
+  if (camInUse(o) && !HT.on && HT.status === 'off') htStart($('cam'), st);
   else if (!o.cam && (HT.on || HT.starting || HT.stream)) {
     htStop();
     st('aus');
