@@ -6,6 +6,22 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## 2.2.0 (2026-12-23)
 
+### In short
+- **Your first drive is easy now.** The introduction teaches one thing at a time on a quiet street.
+- **Look around with your head.** If your computer has a camera, Glowlane asks you at the start whether you want to use it. The picture stays on your device. You can also drive with the keys.
+- **The examiner is fairer.** A late signal is called “Indicated too late”, and a cyclist who waits beside you or a parked car that only signals no longer costs you a mistake.
+- **Everything moves more calmly,** the street behind the menu and the other cars in bends.
+- **On a phone you read at once** that you play Glowlane on a computer, and you can try four situations there.
+- **English is now the default.** If your browser is set to German, Glowlane still starts in German.
+
+### Kurz auf Deutsch
+- **Die erste Fahrt ist jetzt leicht.** Die Einführung zeigt dir auf einer ruhigen Straße eins nach dem anderen.
+- **Schau dich mit dem Kopf um.** Hat dein Computer eine Kamera, fragt Glowlane dich am Start, ob du sie nutzen möchtest. Das Bild bleibt auf deinem Gerät. Du kannst auch mit den Tasten fahren.
+- **Der Prüfer ist fairer.** Ein später Blinker heißt jetzt „Zu spät geblinkt“. Wartet ein Radfahrer neben dir oder blinkt ein parkendes Auto nur, zählt das nicht mehr als dein Fehler.
+- **Alles bewegt sich ruhiger,** die Straße hinter dem Menü und die anderen Autos in Kurven.
+- **Am Handy liest du sofort,** dass du Glowlane am Computer spielst, und kannst dort vier Situationen ausprobieren.
+- **Englisch ist jetzt die Standardsprache.** Ist dein Browser auf Deutsch gestellt, startet Glowlane weiter auf Deutsch.
+
 ### Improved
 - **An easier introduction.** Your first drive teaches one thing at a time on a quiet street: speed, steering, braking, the indicator and the look over your shoulder, then one left turn with all of it. The next step comes only when you have managed the one before, and nothing counts as a mistake. Afterwards you choose between free roam and the mock test. The introduction is also ready sooner, because it takes place close to the test centre.
 - **Look around with your head from the start.** If your computer has a camera, Glowlane now asks you once at the start whether you want to set it up. You then turn your head for mirrors and blind spots, as in the real test, and the picture stays on your device. You can also go on with the keys. As long as the camera is off, the home screen recommends it below your choices. Before, it was offered only once, after the introduction. With the camera on, the exercises no longer name keys for these looks.
