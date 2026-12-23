@@ -821,11 +821,12 @@ html:not(.touch) .onTouch {
   margin: 24px 0 0;
 }
 #safetyList .listRow:disabled {
+  background: transparent;
+  box-shadow: none;
   cursor: default;
-  color: var(--dim);
 }
-#safetyList [data-result] {
-  color: var(--ink);
+#safetyList .listRow:disabled:not([data-result='right']) strong {
+  color: var(--dim);
 }
 #safetyList [data-result='right'] small {
   color: var(--good);
