@@ -814,6 +814,29 @@ html:not(.touch) .onTouch {
   display: none;
 }
 
+#safety .stageMain {
+  width: min(640px, 100%);
+}
+#safetyList {
+  margin: 24px 0 0;
+}
+#safetyList .listRow:disabled {
+  cursor: default;
+  color: var(--dim);
+}
+#safetyList [data-result] {
+  color: var(--ink);
+}
+#safetyList [data-result='right'] small {
+  color: var(--good);
+}
+#safetyList [data-result='wrong'] small {
+  color: var(--warn);
+}
+#safetyWhy {
+  min-height: 3em;
+  color: var(--ink);
+}
 #ob {
   z-index: 40;
 }

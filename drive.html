@@ -315,6 +315,18 @@
   </main>
   <footer class="stageFoot"><nav class="mLinks" aria-label="Mehr · More"><button class="mItem" id="bPauseSet" type="button"><span class="de">Einstellungen</span><span class="en">Settings</span></button></nav><ul class="keyLegend" data-legend aria-label="Tasten · Keys"></ul></footer>
 </div>
+<div class="screen stage" id="safety" hidden role="dialog" aria-modal="true" aria-labelledby="safetyT">
+  <header class="stageTop"><div class="wordmark"><img class="lockup" src="./brand/glowlane-logo-dark.svg" alt="Glowlane – Fahrprüfung-Simulator" width="196" height="52"></div><button class="btn text back" id="bSafetyBack" type="button" data-sfx="back"><span class="de">Zurück</span><span class="en">Back</span> <kbd>Esc</kbd></button></header>
+  <main class="stageMain">
+    <p class="tag" id="safetyTag"></p>
+    <h1 class="stageTitle" id="safetyT" tabindex="-1"></h1>
+    <p class="lede"><span class="de">Kurze Sicherheitskontrolle vor der Fahrt, wie in der echten Prüfung. Sie zählt hier nicht.</span><span class="en">A short safety check before the drive, as in the real test. It does not count here.</span></p>
+    <div class="mList" id="safetyList"></div>
+    <p class="lede" id="safetyWhy" role="status"></p>
+    <div class="row"><button class="btn go" id="bSafetyNext" type="button" data-sfx="confirm" hidden></button><button class="btn text" id="bSafetySkip" type="button"><span class="de">Überspringen und losfahren</span><span class="en">Skip and drive</span></button></div>
+  </main>
+  <footer class="stageFoot"><span></span><ul class="keyLegend" data-legend aria-label="Tasten · Keys"></ul></footer>
+</div>
 <div class="screen" id="tip" hidden role="dialog" aria-modal="true" aria-labelledby="tipT">
   <div class="dlg">
     <p id="tipLab" class="pill s1"></p>

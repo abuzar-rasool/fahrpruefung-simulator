@@ -42,6 +42,7 @@ import { shortInstruction } from '../ui/instrshort.js';
 import { lessonById, lessonClear, lessonSpotFor, lessonStart, lessonTick, withKeys } from '../ui/lesson-run.js';
 import { showReport } from '../ui/report.js';
 import { lessonAgain, openTopicRound } from '../ui/again.js';
+import { safetyCheck } from '../ui/safety-check.js';
 import { newTownGate, seedUiInit } from '../ui/seedui.js';
 import { bindOptions, camApply, loadKeyLayout, loadOpt, renderKeys, saveOpt } from '../ui/settings.js';
 import { bindInput } from './keys.js';
@@ -66,6 +67,10 @@ function resultSoon(runId, wait) {
 
 export function startDrive(mode, practice = false, wanted = null) {
   if (!practice && !newTownGate(mode, wanted ? wanted.id : '')) return;
+  if (mode === 'exam' && !practice) safetyCheck(() => beginDrive(mode, practice, wanted));
+  else beginDrive(mode, practice, wanted);
+}
+function beginDrive(mode, practice, wanted) {
   const spot = wanted ? lessonSpotFor(wanted) : mode === 'free' ? SIM.freeSpot || null : null;
   const lesson = wanted?.onboarding && !spot?.intro ? null : wanted;
   if (finishTimer) {
