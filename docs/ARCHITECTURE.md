@@ -430,7 +430,8 @@ Lower layers never import higher ones. When they need to reach up, they use one 
 `js/sim/junction-look.js` knows where a driver must look left or right before driving on. `lookSides(conn)` returns the
 sides from which somebody comes who goes first and whose way crosses the driver's own. It uses the right-of-way rules
 the traffic uses (`yieldsTo`). `junctionLookStep` runs after each examiner step. When the front of the car reaches the
-way of the others, it asks if the driver looked to that side in the last 10 seconds and 35 metres.
+way of the others, it asks if the driver looked to that side in the last 15 seconds and 35 metres. 15 seconds is
+long enough for a look 18 metres before the junction at walking pace.
 
 | Kind (`lookKind`) | Look to | Source |
 | --- | --- | --- |
@@ -438,7 +439,7 @@ way of the others, it asks if the driver looked to that side in the last 10 seco
 | `giveWay`, `stop`: signs 205 and 206 | every side somebody comes from | § 8 (2) StVO; task list 4.1.2.1: cross traffic from both directions |
 | `ring`: entering a roundabout | left | § 8 (1a) StVO; task list 5.1.2.1 |
 | `bend`: leaving a bending priority road | the side of the priority road | § 9 (3) StVO |
-| `leave`: out of a living street or a car park | every side somebody comes from | § 10 StVO; task list 4.4.2.1 |
+| `leave`: out of a living street or a car park without a priority sign | every side somebody comes from | § 10 StVO; task list 4.4.2.1 |
 | green light, priority road, merging | nothing | they go first, or the mirror and shoulder checks apply |
 
 The task list is the official *Fahraufgabenkatalog* for class B. When turning, the look to the side of the turn for

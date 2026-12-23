@@ -24,9 +24,13 @@ before(() => useTown(CITY_IDS.at(-1), 1));
 const SPEED = 4;
 const BEFORE = 20;
 
-function roll(c, looks = [], { input = INPUTS.keys, mode = 'free', wait = 0, waitAt = 2, from = BEFORE } = {}) {
+function roll(
+  c,
+  looks = [],
+  { input = INPUTS.keys, mode = 'free', wait = 0, waitAt = 2, from = BEFORE, speed = SPEED } = {},
+) {
   const lane = c.in.lane[c.inIdx];
-  putCar(c.in, c.inIdx, from, SPEED, mode);
+  putCar(c.in, c.inIdx, from, speed, mode);
   junctionLookInit();
   atRest();
   const path = lane.len + c.poly.len - 0.5;
@@ -39,9 +43,9 @@ function roll(c, looks = [], { input = INPUTS.keys, mode = 'free', wait = 0, wai
     const front = lane.len - s - P.len / 2;
     const waits = front <= waitAt && stood < wait;
     if (waits) stood += DT;
-    else s += SPEED * DT;
-    if (s <= lane.len) moveTo(lane, s, waits ? 0 : SPEED);
-    else moveTo(c.poly, s - lane.len, SPEED);
+    else s += speed * DT;
+    if (s <= lane.len) moveTo(lane, s, waits ? 0 : speed);
+    else moveTo(c.poly, s - lane.len, speed);
     P.wantOut = c.node.id + '>' + c.out.id;
     P.ind = c.turn === 'left' ? -1 : c.turn === 'right' ? 1 : 0;
     const last = side;
@@ -125,8 +129,7 @@ test('the sides follow the rule: right before left asks for the right only, a li
         const where = `${id} ${n.id} ${c.id} ${sides}`;
         if (kind === 'right') assert.ok(!sides.includes('left'), where);
         if (n.type === 'light' || n.type === 'pass') assert.deepEqual([kind, sides], [null, []], where);
-        if (n.type === 'prio' && n.prio.includes(c.in.id) && !n.bend && kind !== 'leave')
-          assert.deepEqual(sides, [], where);
+        if (n.type === 'prio' && n.prio.includes(c.in.id) && !n.bend) assert.deepEqual(sides, [], where);
       }
   });
 });
@@ -156,6 +159,16 @@ test('after a long wait the look before the wait no longer counts, after a short
   const c = sampleOf('giveWay', 'left,right');
   assert.deepEqual(roll(c, BOTH, { wait: 3 }).hints, []);
   assert.equal(roll(c, BOTH, { wait: 20 }).hints.length, 1);
+});
+
+test('at walking pace out of a living street a look 17 metres before the junction still counts', () => {
+  const early = BOTH.map(({ side }, k) => ({ side, at: 17 - 2 * k }));
+  inEachCity((id) => {
+    const sample = samples().find(({ kind, sides }) => kind === 'leave' && sides.length);
+    assert.ok(sample, id);
+    assert.deepEqual(roll(sample.conn, early, { speed: 1.6 }).hints, [], name(id, sample));
+    assert.equal(roll(sample.conn, [], { speed: 1.6 }).hints.length, 1, name(id, sample));
+  });
 });
 
 test('who leaves a living street looks both ways, and who passes one need not look into it', () => {

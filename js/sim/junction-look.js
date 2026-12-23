@@ -4,7 +4,7 @@ import { EX, fastMerge, ruleHint } from './examiner.js';
 import { P } from './player.js';
 
 export const JUNCTION_LOOK = {
-  seconds: 10,
+  seconds: 15,
   metres: 35,
   over: 1,
   moving: 0.3,
@@ -33,13 +33,16 @@ export function junctionLookInit() {
 }
 
 const besideStreet = (e) => !!(e.vb || e.lot || e.private);
+const hasPriority = (n, e) => n.type === 'prio' && n.prio.includes(e.id);
+const comesOut = (c) => !!(c.in.vb || c.in.lot) && !hasPriority(c.node, c.in);
 const isRing = (n) => n.type === 'roundabout' || n.prio?.some((id) => onRing(MAP.edges[id]));
 
 function goesFirst(o, c) {
   const n = c.node;
   if (o.in === c.in || o.closed || !n.cr[o.id + '|' + c.id]) return false;
   if (n.type === 'roundabout') return true;
-  if (besideStreet(c.in) !== besideStreet(o.in)) return besideStreet(c.in);
+  if (comesOut(c) && !besideStreet(o.in)) return true;
+  if (besideStreet(o.in) && !besideStreet(c.in)) return false;
   return yieldsTo(c, o);
 }
 
@@ -54,7 +57,7 @@ function sideOf(o, c) {
 export function lookKind(c) {
   const n = c.node;
   if (n.type === 'light' || n.type === 'pass' || fastMerge(n, c.in)) return null;
-  if (besideStreet(c.in) && n.arms.some((arm) => !besideStreet(arm.e))) return 'leave';
+  if (comesOut(c) && n.arms.some((arm) => !besideStreet(arm.e))) return 'leave';
   if (n.type === 'rvl') return 'right';
   if (n.stop.includes(c.in.id)) return 'stop';
   if (n.prio.includes(c.in.id)) return 'bend';
