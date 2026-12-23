@@ -4,7 +4,7 @@ import { MAP, sigState, yieldsTo } from '../../js/core/map.js';
 import { liesOnOtherRoad } from '../../js/core/shared-lanes.js';
 import { clamp, hyp } from '../../js/core/util.js';
 import { P, playerReset } from '../../js/sim/player.js';
-import { SITUATIONS } from '../../js/sim/situations.js';
+import { SITUATIONS, crossingPeds } from '../../js/sim/situations.js';
 import {
   TR,
   boxGap,
@@ -488,6 +488,45 @@ test('a learner who reversed out of a junction is seen again as soon as the car 
     assert.equal(at?.id, 'Q1063', `${(along - lane.len).toFixed(2)} m past the line`);
   }
   assert.equal(P.conn, back);
+});
+
+test('people who cross walk round the front of a standing car instead of waiting for each other for good', () => {
+  const crossedAfter = (toLine, learner) => {
+    emptyStreets('offenbach');
+    const turn = connection('q1746>q1748');
+    const e = turn.out;
+    if (learner) {
+      const q = e.lane[1].at(e.lane[1].len - toLine);
+      playerReset(q.x, q.z, Math.atan2(q.dz, q.dx), 0);
+      updatePlayerNav(P);
+      TR.player = P;
+    } else {
+      car(e, 1, toLine);
+      car(e, 1, toLine + 8);
+    }
+    const standing = learner ? P : TR.veh[0];
+    const people = crossingPeds(turn, 0);
+    for (const p of people) {
+      const back = (p.x - p.cx) * p.dirX + (p.z - p.cz) * p.dirZ + e.hw - 0.3;
+      Object.assign(p, { state: 'cross', delay: 0, x: p.x - p.dirX * back, z: p.z - p.dirZ * back });
+    }
+    let after = 0;
+    let last = people.map((p) => [p.x, p.z]);
+    for (; after < 60 && people.some((p) => p.state === 'cross'); after += DT) {
+      trafficStep(DT);
+      people.forEach((p, i) => {
+        assert.ok(boxGap(standing, p.x, p.z) > 0, `walks through the car ${toLine} m before the line`);
+        assert.ok(hyp(p.x - last[i][0], p.z - last[i][1]) < 0.06, 'nobody jumps');
+      });
+      last = people.map((p) => [p.x, p.z]);
+    }
+    return after;
+  };
+  for (const learner of [false, true])
+    for (const toLine of [2.5, 4, 5, 6, 7, 8]) {
+      const after = crossedAfter(toLine, learner);
+      assert.ok(after < 30, `${learner ? 'learner' : 'car'} ${toLine} m before the line: still on the road`);
+    }
 });
 
 test('four cars that block each other in a ring do not stand in front of the learner for minutes', () => {

@@ -2036,7 +2036,8 @@ function freeWalk(e, side, s, dir) {
   for (const [a, b] of roadsOnPavement(MAP, e, side)) upTo(a, b);
   return clamp(free, 0, WALK_OFF.look);
 }
-function walkOff(p, e, s) {
+function walkOff(p, e, crossedAt) {
+  const s = p.besideLine ? e.poly.project(p.x, p.z).s : crossedAt;
   const q = e.poly.at(s);
   const side = Math.sign(p.dirZ * q.dx - p.dirX * q.dz) || 1;
   const ways = [1, -1].map((dir) => ({ dir, free: freeWalk(e, side, s, dir) }));
@@ -2058,16 +2059,45 @@ function walkOffStep(p, dt) {
   if (!TR.player || unseen(TR.player, p.x, p.z)) p.dead = true;
 }
 const STEP_AHEAD = { reach: 0.9, room: 0.25 };
-function vehicleInWay(p) {
-  const x = p.x + p.dirX * STEP_AHEAD.reach;
-  const z = p.z + p.dirZ * STEP_AHEAD.reach;
-  const blocks = (W) => (W.lv || 0) === (p.lv || 0) && boxGap(W, x, z) < STEP_AHEAD.room && boxGap(W, p.x, p.z) > 0;
-  for (const i of vehiclesNear(p.x, p.z, 12)) if (blocks(TR.veh[i])) return true;
-  return !!TR.player && TR.player.wid > 0 && blocks(TR.player);
+function vehicleInWay(p, aside = 0) {
+  const fromX = p.x - p.dirZ * aside;
+  const fromZ = p.z + p.dirX * aside;
+  const x = fromX + p.dirX * STEP_AHEAD.reach;
+  const z = fromZ + p.dirZ * STEP_AHEAD.reach;
+  const blocks = (W) => (W.lv || 0) === (p.lv || 0) && boxGap(W, x, z) < STEP_AHEAD.room && boxGap(W, fromX, fromZ) > 0;
+  for (const i of vehiclesNear(p.x, p.z, 12)) if (blocks(TR.veh[i])) return TR.veh[i];
+  return TR.player && TR.player.wid > 0 && blocks(TR.player) ? TR.player : null;
 }
-function childStep(p) {
+const WALK_ROUND = { after: 1.5, pace: 1.1, most: 6, step: 0.2 };
+function shorterWayRound(p) {
+  for (let aside = WALK_ROUND.step; aside <= WALK_ROUND.most; aside += WALK_ROUND.step)
+    for (const way of [1, -1]) if (!vehicleInWay(p, way * aside)) return way;
+  return 0;
+}
+function crossOn(p, pace, dt) {
+  const W = vehicleInWay(p);
+  if (!W) {
+    if (p.wayRound) p.h = Math.atan2(p.dirZ, p.dirX);
+    p.wayRound = 0;
+    p.blockedT = 0;
+    return pace;
+  }
+  p.blockedT = W.v < 0.3 ? (p.blockedT || 0) + dt : 0;
+  if (p.blockedT < WALK_ROUND.after) return 0;
+  p.wayRound ||= shorterWayRound(p);
+  if (!p.wayRound) return 0;
+  p.besideLine = true;
+  const step = WALK_ROUND.pace * dt;
+  const acrossX = -p.dirZ * p.wayRound;
+  const acrossZ = p.dirX * p.wayRound;
+  p.x += (acrossX - p.dirX) * step;
+  p.z += (acrossZ - p.dirZ) * step;
+  p.h = Math.atan2(acrossZ, acrossX);
+  return WALK_ROUND.pace;
+}
+function childStep(p, dt) {
   const wait = p.delay || 0.3;
-  p.v = p.t < wait || vehicleInWay(p) ? 0 : 3.2;
+  p.v = p.t < wait ? 0 : crossOn(p, 3.2, dt);
   p.onRoad = p.t >= wait - 0.2;
   const { e, cx, cz, s } = p.path;
   if ((p.x - cx) * p.dirX + (p.z - cz) * p.dirZ >= walkOffAt(e)) walkOff(p, e, s);
@@ -2117,7 +2147,7 @@ function pedStep(dt) {
         if (P && near(P)) safe = false;
         if (safe) p.state = 'cross';
       } else if (p.state === 'cross') {
-        p.v = vehicleInWay(p) ? 0 : 1.4;
+        p.v = crossOn(p, 1.4, dt);
         p.onRoad = dC > -e.hw - 0.3;
         if (dC < -e.hw - 0.6) {
           p.state = 'leave';
@@ -2135,7 +2165,7 @@ function pedStep(dt) {
     } else if (p.hurry) {
       hurryPersonStep(p, dt, TR, !!SIM.env?.wet);
     } else if (p.child) {
-      childStep(p);
+      childStep(p, dt);
     } else if (p.ball) {
       ballStep(p, dt);
     }
@@ -2198,7 +2228,7 @@ export function crossingPedStep(p, dt) {
       p.h = Math.atan2(p.dirZ, p.dirX);
     } else walkAroundStandingCar(p, allStill, dt);
   } else if (p.state === 'cross') {
-    p.v = vehicleInWay(p) ? 0 : 1.35;
+    p.v = crossOn(p, 1.35, dt);
     p.onRoad = dC > -e.hw - 0.3;
     if (dC < -e.hw - 0.6) {
       p.state = 'leave';
