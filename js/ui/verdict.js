@@ -140,8 +140,7 @@ function lessonVerdict(s, lesson, completed) {
       title: ['Vorzeitig beendet', 'Ended early'],
       reason: [lesson.de + ': noch nicht geschafft.', lesson.en + ': not finished yet.'],
     };
-  if (lesson.unfail && !s.fatal)
-    return { state: 'done', title: ['Geschafft', 'Done'], reason: [lesson.doneDe, lesson.doneEn] };
+  if (lesson.onboarding) return { state: 'done', title: ['Geschafft', 'Done'], reason: [lesson.doneDe, lesson.doneEn] };
   if (!n)
     return {
       state: 'done',

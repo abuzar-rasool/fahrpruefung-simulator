@@ -1,7 +1,7 @@
 import { mirrorBatches } from './mirror-batches.js';
 import { facadesReady } from './facade-material.js';
 import { surfaceSharpness, surfacesReady } from './surfaces.js';
-import { makeLaneGuide, makeReverseGuide } from './lane-guide.js';
+import { makeIntroLine, makeLaneGuide, makeReverseGuide } from './lane-guide.js';
 import { mirrorStrip, sideMirror } from './mirror-strip.js';
 import { turnGazeStep } from './turn-gaze.js';
 import { adapterName, detectGraphicsTier, mirrorTurn, warmStandIns, trafficVisibility } from './visibility.js';
@@ -64,6 +64,7 @@ export let camera;
 export let carGroup;
 export let cockpit;
 let laneGuide;
+let introLine;
 let reverseGuide;
 let native = false;
 let pipelines = impatient;
@@ -192,6 +193,7 @@ export async function init3D() {
     renderer.toneMappingExposure = CLEAR_DAY.exp;
   }
   scene = new THREE.Scene();
+  introLine = makeIntroLine(scene, renderer);
   laneGuide = makeLaneGuide(scene, renderer);
   reverseGuide = makeReverseGuide(scene, renderer);
   scene.background = new THREE.Color(0xcfe2f0);
@@ -776,6 +778,7 @@ export function render(street = false) {
   );
   envFrame();
   carGroup.visible = !attract;
+  introLine(!attract);
   laneGuide(!attract);
   reverseGuide(!attract);
   SIM.frame++;

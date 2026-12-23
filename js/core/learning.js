@@ -102,7 +102,7 @@ export function recordLessonAttempt(
   const lesson = LESSON_BY_ID[lessonId];
   if (completed) {
     if (lesson?.onboarding) next.onboardingDone = true;
-    if (serious === 0 || lesson?.unfail) {
+    if (serious === 0) {
       rec.completed += 1;
       if (serious === 0 && minor <= 1) rec.clean += 1;
       rec.needsReview = false;
@@ -222,8 +222,9 @@ export function nextAfterDrive({
   }
   if (kind === 'junction') return { main: 'retry', second: 'choose' };
   if (kind === 'lesson') {
-    if (!clean) return { main: 'retry', second: 'choose' };
-    if (LESSON_BY_ID[lessonId]?.onboarding) return { main: lesson('pull-out'), second: exam };
+    const intro = LESSON_BY_ID[lessonId]?.onboarding;
+    if (!clean) return { main: 'retry', second: intro ? 'roam' : 'choose' };
+    if (intro) return { main: 'roam', second: exam };
     const next = nextOpenLesson(progress, lessonId);
     if (next) return { main: lesson(next), second: exam };
     return hasExamRoute ? { main: 'exam', second: 'choose' } : { main: 'choose', second: 'retry' };

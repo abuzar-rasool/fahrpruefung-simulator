@@ -1583,6 +1583,12 @@ label.setRow {
   gap: 12px;
   margin: 32px 0;
 }
+#repNext:not(.choices) {
+  display: contents;
+}
+#repNext.choices + .btn {
+  margin-left: -12px;
+}
 .bon {
   display: block;
   width: min(320px, 100%);

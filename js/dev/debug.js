@@ -9,6 +9,7 @@ import * as sim_autopilot from '../sim/autopilot.js';
 import * as sim_basictasks from '../sim/basictasks.js';
 import * as sim_drive from '../sim/drive.js';
 import * as sim_examiner from '../sim/examiner.js';
+import * as sim_intro_run from '../sim/intro-run.js';
 import * as sim_jam from '../sim/jam.js';
 import * as sim_junction_scene from '../sim/junction-scene.js';
 import * as sim_kerb from '../sim/kerb.js';
@@ -52,6 +53,7 @@ const mods = {
   sim_basictasks,
   sim_drive,
   sim_examiner,
+  sim_intro_run,
   sim_jam,
   sim_junction_scene,
   sim_kerb,

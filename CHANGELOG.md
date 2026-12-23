@@ -5,7 +5,10 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ## Unreleased
 
 ### Improved
+- **An introduction that waits for you.** The first drive now teaches one thing at a time on a quiet street: picking up speed, steering, braking, the indicator and the look over the shoulder. At the end you put it all together in one left turn. The next step only comes when you have managed the one before, and one short line with one key tells you what to do. A glowing line on the road shows the way, the car takes care of the pace, and at the junction it waits until you have signalled for three seconds and looked. No other cars get in your way and nothing counts as a mistake. If a try goes wrong, you start a little further back, with steering help if you need it. Before, indicator, look and turn came all at once, in a narrow one-way street.
+- **After the introduction you choose.** The result now offers free roam and the mock test side by side, like the home screen.
 - **Free roam: just the map.** When you pick free roam you now see the map, your start and one button. The list of exercises stands under *Practise*, where it belongs.
+- **The first drive is ready sooner.** The introduction takes place close to the test centre, where the streets are loaded first.
 - **Free roam or mock test: your choice.** The home screen now asks how you want to drive and shows free roam and the mock test side by side, same size and same weight, each with one line on what happens. Before, the only large button said *Choose where to start*, which belongs to free roam alone but looked like the first step for the mock test too. You now choose the start only after you picked free roam. Practice and the exercise for your last mistake stand below.
 - Free roam is now called free roam in the pause and on the result as well, not *Practise*.
 

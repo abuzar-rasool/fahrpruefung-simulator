@@ -28,6 +28,7 @@
 
 ## What you get
 
+- **Start with one thing at a time.** A two-minute introduction on a quiet street teaches speed, steering, braking, signalling and looking over your shoulder, then one left turn with all of it. The next step comes only when you have managed the one before.
 - **Learn in six steps.** Follow the Learning Path from First Drive → Moving Off → 30-Zone → Right Before Left → Traffic Lights → Mock Exam.
 - **Drive wherever you like.** Free roam lets you choose the street and the direction on the city map. Nobody tells you the way, but your mistakes are still pointed out.
 - **Practise at real junctions.** At junctions in Offenbach and Frankfurt with many recorded accidents you meet the situation that is typical there, for example a cyclist from the side. The list says what the official statistics record.
@@ -66,7 +67,7 @@
 
 ## Start driving
 
-**[Play in your browser](https://abuzar-rasool.github.io/fahrpruefung-simulator/)** on a computer. No installation needed. The start page lets you try four situations at once; *Drive now* opens the simulator. If you’re new, its main button starts a short first drive. To skip the start page, bookmark [the simulator itself](https://abuzar-rasool.github.io/fahrpruefung-simulator/drive.html).
+**[Play in your browser](https://abuzar-rasool.github.io/fahrpruefung-simulator/)** on a computer. No installation needed. The start page lets you try four situations at once; *Drive now* opens the simulator. If you’re new, its main button starts the two-minute introduction. To skip the start page, bookmark [the simulator itself](https://abuzar-rasool.github.io/fahrpruefung-simulator/drive.html).
 
 You drive with the keyboard at once. After the first drive, Glowlane offers to set up your camera, so you practise turning your head. Your video stays on your device. You can also find the setup in Help and Settings.
 

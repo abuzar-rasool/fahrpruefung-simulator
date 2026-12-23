@@ -14,6 +14,7 @@
   "game-world.test.js": 114,
   "hud-signals.test.js": 60,
   "interruptions.test.js": 120,
+  "intro.test.js": 75,
   "junctions.test.js": 45,
   "landing.test.js": 12,
   "lighting-clear.test.js": 90,

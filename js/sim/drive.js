@@ -30,6 +30,7 @@ import { levelAt } from '../core/levels.js';
 import { stagePlace, stageStep } from './topic-run.js';
 import { streetQuiet } from './street-events.js';
 import { closeScene, openScene, sceneJudge, sceneTraffic } from './junction-scene.js';
+import { closeIntro, introCurvature, introPedals, introStep, openIntro } from './intro-run.js';
 
 export const OFF_ROAD_SECONDS = 3;
 export const STUCK_SECONDS = 5;
@@ -101,12 +102,13 @@ function followPlan({ plan, stage }) {
 
 export function startSimDrive(mode, keepConditions = false, spot = null) {
   closeScene();
+  closeIntro();
   stagePlace(null);
   buildMap();
   if (MAP.ab) useAutobahn(MAP, spot?.ab || 'main');
   if (MAP.info.city) for (const st of MAP.route) if (MAP.nodes[st.node]) liveCorners(MAP.nodes[st.node]);
   if (!keepConditions) rollConditions(undefined, spot?.typical);
-  TR.density = +SIM.cond.dens * (spot?.scene ? SCENE_TRAFFIC : 1);
+  TR.density = spot?.intro ? 0 : +SIM.cond.dens * (spot?.scene ? SCENE_TRAFFIC : 1);
   P.lookYaw = 0;
   P.lookPitch = 0;
   resetWatch();
@@ -132,10 +134,12 @@ export function startSimDrive(mode, keepConditions = false, spot = null) {
   updatePlayerNav(P);
   P.navEv.length = 0;
   if (custom && spot.scene) openScene(spot.scene);
+  if (custom && spot.intro) openIntro(spot);
 }
 
 export function jumpToSpot(spot) {
   closeScene();
+  closeIntro();
   if (!placeAtSpot(spot)) return false;
   clearAround(P.x, P.z, 40);
   EX.crash = null;
@@ -195,7 +199,7 @@ export function driveStep(dt, ctl, looks) {
         kerbGuard: kerbGuardFor(ctl),
         turnLoad: turnLoadFor(ctl),
         turnDrag: turnDragFor(ctl),
-        laneCurvature: laneCurvatureFor(ctl),
+        laneCurvature: introCurvature(ctl) ?? laneCurvatureFor(ctl),
         inTask: !!EX.task,
         speedHelp: speedHelpOn(),
         speedLimit: SIM.opt.speedAssist && !SIM.offroad && !emergencyStop ? EX.limitNow : null,
@@ -204,7 +208,7 @@ export function driveStep(dt, ctl, looks) {
         wet: !!(SIM.env && SIM.env.wet),
         wheelDeg: SIM.opt.wheelDeg,
       },
-      ctl,
+      introPedals(ctl),
     );
   }
   P.waitT = P.v < 0.3 ? P.waitT + dt : 0;
@@ -222,6 +226,7 @@ export function driveStep(dt, ctl, looks) {
   trafficStep(dt);
   exStep(dt, sweep);
   sceneJudge();
+  introStep(dt);
   trailStep(P, EX);
   stageStep(P);
   watchOffRoad(dt);

@@ -18,16 +18,18 @@ import { tipFor } from './tips.js';
 import { speakStop } from '../audio/sound.js';
 import { openDialog } from './dialog.js';
 import { $, tx } from './dom.js';
-import { placeHasExam, routeMeta } from './seedui.js';
+import { placeIn } from './places.js';
+import { placeHasExam, routeMeta, townChoice } from './seedui.js';
 import { noteResult, openRound, recordRound, roundState } from './again.js';
 import { bindReceipt, receiptHtml } from './receipt.js';
 import { busEmit } from '../core/events.js';
 import { coachDriveEnd } from './coach.js';
 import { faultTitle } from './faulttitles.js';
+import { ROAM_NOTE, examNote } from './home.js';
 import { LESSON_RUN, lessonClear } from './lesson-run.js';
 import { judgePlace } from '../sim/topic-run.js';
 import { roundResult } from '../core/topic-round.js';
-import { driveName } from './modes.js';
+import { MODES, ROAM_NAME, driveName } from './modes.js';
 import { obOpen } from './onboard.js';
 import { slowCause } from './slow-cause.js';
 import { pictureReport } from '../render/view.js';
@@ -56,6 +58,7 @@ const LABELS = {
   same: ['Gleiche Strecke nochmal', 'Same route again'],
   continue: ['Nochmal fahren', 'Drive again'],
   result: ['Zurück zur Auswertung', 'Back to the result'],
+  roam: ROAM_NAME,
 };
 
 function againLabel(at, kind) {
@@ -67,7 +70,7 @@ function againLabel(at, kind) {
   return at === round.at ? ['Nochmal versuchen', 'Try again'] : ['Nächste Stelle', 'Next place'];
 }
 
-function actionLabel(id, kind, lesson, main) {
+function actionLabel(id, kind, main) {
   if (id === 'exam')
     return kind === 'exam' ? ['Neue Probeprüfung', 'New mock test'] : ['Probeprüfung starten', 'Start mock test'];
   if (LABELS[id]) return LABELS[id];
@@ -75,7 +78,6 @@ function actionLabel(id, kind, lesson, main) {
   if (id.startsWith('again:')) return againLabel(Number(id.slice('again:'.length)), kind);
   const l = LESSON_BY_ID[id.slice('lesson:'.length)];
   const time = main ? [' · ' + l.minutes + NB + 'Min', ' · ' + l.minutes + NB + 'min'] : ['', ''];
-  if (lesson?.onboarding) return [l.shortDe + ' üben' + time[0], 'Practise ' + l.shortEn.toLowerCase() + time[1]];
   return [l.de + ' üben' + time[0], 'Practise: ' + l.en + time[1]];
 }
 
@@ -269,9 +271,24 @@ function record({ lesson, lessonCompleted, incomplete, s, top, finished }) {
 }
 
 function setAction(button, id, kind, lesson, main) {
-  const label = actionLabel(id, kind, lesson, main);
+  const label = actionLabel(id, kind, main);
+  button.className = main ? 'btn go' : 'btn';
   button.dataset.act = id === 'retry' ? 'lesson:' + lesson.id : id;
   button.textContent = tx(label[0], label[1]);
+}
+
+const CHOICES = {
+  roam: () => [ROAM_NAME, ROAM_NOTE],
+  exam: () => [MODES.exam.name, examNote(placeIn(townChoice()))],
+  choose: () => [MODES.free.name, ['Situation oder Straße wählen', 'Choose a situation or a street']],
+};
+
+function setChoice(button, id) {
+  const [name, note] = CHOICES[id]();
+  button.className = 'choice';
+  button.dataset.act = id;
+  button.innerHTML =
+    '<strong>' + escHtml(tx(name[0], name[1])) + '</strong><small>' + escHtml(tx(note[0], note[1])) + '</small>';
 }
 
 function camOffer(lesson, lessonCompleted, prog) {
@@ -305,15 +322,16 @@ function paint({ kind, lesson, summary, incomplete, faults, praise, ranked, resu
     '</p>' +
     topHtml(ranked, !lesson?.topic) +
     (finished ? roundHtml(finished) : '');
-  setAction($('bAgain'), next.main, kind, lesson, true);
-  setAction($('bRepAlt'), next.second, kind, lesson, false);
-  if (lesson?.onboarding && next.main === 'lesson:pull-out') {
-    const { minutes } = LESSON_BY_ID['pull-out'];
-    $('bAgain').textContent = tx(
-      'Anfahren üben · ' + minutes + NB + 'Min',
-      'Practise moving off · ' + minutes + NB + 'min',
-    );
+  const introDone = !!lesson?.onboarding && next.main === 'roam';
+  $('repNext').classList.toggle('choices', introDone);
+  if (introDone) {
+    setChoice($('bAgain'), next.main);
+    setChoice($('bRepAlt'), next.second);
+  } else {
+    setAction($('bAgain'), next.main, kind, lesson, true);
+    setAction($('bRepAlt'), next.second, kind, lesson, false);
   }
+  $('repBody').hidden = !!lesson?.onboarding;
   const receipt = kind === 'exam' && !incomplete;
   $('repBody').innerHTML =
     (receipt ? fold('repBon', tx('Dein Kassenbon', 'Your receipt'), null, receiptHtml()) : '') +

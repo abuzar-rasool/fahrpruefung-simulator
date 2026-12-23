@@ -11,17 +11,17 @@ import { NB } from './verdict.js';
 const FIRST_VISIT = {
   title: ['Zuerst das Auto kennenlernen', 'First, get to know the car'],
   text: [
-    `2${NB}Minuten auf einer ruhigen Straße: Gas, Lenkung, Blinker, Schulterblick, Bremse.`,
-    `2${NB}minutes on a quiet road: throttle, steering, signals, shoulder check, brake.`,
+    `2${NB}Minuten auf einer ruhigen Straße, eins nach dem anderen: Gas, Lenkung, Bremse, Blinker, Abbiegen.`,
+    `2${NB}minutes on a quiet road, one thing at a time: gas, steering, brake, signals, turning.`,
   ],
 };
 const CHOOSE = { title: ['Wie möchtest du fahren?', 'How do you want to drive?'], text: null };
-const ROAM_NOTE = [
+export const ROAM_NOTE = [
   'Du wählst den Start auf der Karte und fährst, wohin du willst.',
   'Pick a start on the map and drive wherever you like.',
 ];
 
-function examNote(where) {
+export function examNote(where) {
   const minutes = EXAM.max / 60;
   return [
     `Bis zu ${minutes}${NB}Min ${where[0]}. Der Prüfer sagt den Weg an.`,

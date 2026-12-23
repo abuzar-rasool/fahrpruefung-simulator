@@ -6,7 +6,16 @@ import { CAR, P, playerReset, playerStep } from '../../js/sim/player.js';
 import { EX } from '../../js/sim/examiner.js';
 import { SIM } from '../../js/core/state.js';
 import { TYRE } from '../../js/sim/kerb.js';
-import { makeLaneGuide, makeReverseGuide, reverseTyrePaths, tyrePaths } from '../../js/render/lane-guide.js';
+import { INTRO, closeIntro } from '../../js/sim/intro-run.js';
+import {
+  makeIntroLine,
+  makeLaneGuide,
+  makeReverseGuide,
+  reverseTyrePaths,
+  tyrePaths,
+} from '../../js/render/lane-guide.js';
+import { town } from '../helpers/game.js';
+import { startIntro } from '../helpers/intro-learner.js';
 
 function paths(k, opts = {}) {
   const points = [];
@@ -261,4 +270,36 @@ test('reverse tyre guide projects behind the rear axle in reverse on layer 0 and
   update(true);
   assert.equal(mesh.visible, true);
   P.gear = 'D';
+});
+
+test('the glowing line of the intro lies on the road ahead when there is a line to follow, on both renderers', () => {
+  town(3);
+  const I = startIntro();
+  const flat = new Scene();
+  const native = new Scene();
+  const update = [makeIntroLine(flat), makeIntroLine(native, { backend: { isWebGPUBackend: true }, cockpitNodes })];
+  const line = flat.getObjectByName('introLine');
+  const show = (seconds) => {
+    for (let t = 0; t < seconds; t += 1 / 60) {
+      EX.t += 1 / 60;
+      for (const draw of update) draw(true);
+    }
+  };
+  show(1);
+  assert.equal(line.visible, false, 'nothing to follow while the player learns the pedal');
+  I.task = 'lane';
+  show(1.5);
+  assert.equal(line.visible, true);
+  const { array, count } = line.geometry.attributes.position;
+  for (let i = 0; i < count; i += 2) {
+    const x = (array[3 * i] + array[3 * i + 3]) / 2;
+    const z = (array[3 * i + 2] + array[3 * i + 5]) / 2;
+    const off = Math.min(...I.points.map((q) => Math.hypot(q.x - x, q.z - z)));
+    assert.ok(off < 0.3, `${off.toFixed(2)} m beside the line`);
+  }
+  assert.deepEqual(native.getObjectByName('introLine').geometry.attributes.position.array, array);
+  closeIntro();
+  update[0](true);
+  assert.equal(INTRO.now, null);
+  assert.equal(line.visible, false);
 });

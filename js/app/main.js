@@ -81,7 +81,7 @@ export function startDrive(mode, practice = false, lesson = null) {
   driveEl.classList.toggle('real', !SIM.help);
   setRng(Math.random);
   const spot = lesson ? lessonSpotFor(lesson) : mode === 'free' ? SIM.freeSpot || null : null;
-  if (lesson && !lesson.again) SIM.freeSpot = lesson.junction ? null : spot;
+  if (lesson && !lesson.again) SIM.freeSpot = lesson.junction || lesson.onboarding ? null : spot;
   startSimDrive(mode, practice, spot);
   if (lesson) lessonStart(lesson, EX.dist);
   speakStop();
@@ -179,7 +179,7 @@ export function step(dt) {
     sfx('crash');
     crashOpen(EX.crash);
   }
-  if (SIM.state === 'drive') lessonTick(P, EX, dt, () => showReport({ lessonCompleted: true }));
+  if (SIM.state === 'drive') lessonTick(P, EX, () => showReport({ lessonCompleted: true }));
   busEmit('step', dt);
 }
 const MENU_DEMO =

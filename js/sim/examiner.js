@@ -155,6 +155,7 @@ export function exInit(mode, P) {
     lookHist: { shL: [], shR: [] },
     sit: null,
     scene: false,
+    quiet: false,
     sitBook: { count: 0, lastT: null, t: 0 },
     indOnAt: [null, null],
     prevSide: 0,
@@ -249,14 +250,13 @@ function laneChangeChecks(side, de, en) {
 }
 
 export function exFault(code, sev, cat, de, en, cd, extra) {
-  if (EX.phase !== 'drive') return null;
+  if (EX.phase !== 'drive' || EX.quiet) return null;
   if (sev === 0 && EX.cool[code] > EX.t) return null;
   const previous =
     EX.cool[code] > EX.t
       ? EX.faults.findLast((f) => f.code === code && f.incident === extra?.incident && f.t + (cd ?? 10) > EX.t)
       : null;
   if (previous && previous.sev >= sev) return null;
-  if (SIM.lesson && SIM.lesson.unfail && sev > 0 && sev < 3) return null;
   EX.cool[code] = EX.t + (cd == null ? 10 : cd);
   const f = {
     t: EX.t,
@@ -1020,7 +1020,6 @@ function trapNow(n, inE, st) {
     book.used[key] = true;
     return options.find((o) => o.edge === closure.edge) || null;
   }
-  if (SIM.lesson && SIM.lesson.unfail) return null;
   if (book.lastT != null && EX.t - book.lastT < TRAPS.freeGap) return null;
   if (!book.dice) book.dice = freeTrapDice(MAP.seed || 0);
   if (book.dice() >= TRAPS.free) return null;
@@ -1071,7 +1070,6 @@ function junctionWaitReason(n) {
   return null;
 }
 function trapWatch(dt) {
-  if (SIM.lesson && SIM.lesson.unfail) return;
   const T = EX.trap;
   const P = EX.P;
   if (!T) return;
@@ -4307,11 +4305,13 @@ export function exStep(dt, frame) {
   }
   trapWatch(dt);
   taskStep(dt);
-  randomEvents();
-  streetStage(dt);
+  if (!EX.quiet) {
+    randomEvents();
+    streetStage(dt);
+  }
   softEdge();
   if (abz == null) {
-    scenarioEvents();
+    if (!EX.quiet) scenarioEvents();
     mapEdgeCheck();
   }
   TR.events.length = 0;

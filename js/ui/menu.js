@@ -37,9 +37,9 @@ export function bindMenu() {
   $('bCrashEnd').onclick = () => showReport({ endedEarly: true });
 }
 function runNext(act) {
-  if (act === 'choose') {
+  if (act === 'choose' || act === 'roam') {
     toMenu();
-    APP.openFreePicker({ practise: true });
+    APP.openFreePicker({ practise: act === 'choose' });
     return;
   }
   if (act === 'result') {

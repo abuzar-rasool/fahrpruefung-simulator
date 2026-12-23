@@ -41,7 +41,6 @@ function roundLesson(at, of, about) {
     mode: 'free',
     hud: 'city',
     minutes: 1,
-    needStop: false,
     needInd: false,
     needLook: false,
     icon: '↺',
