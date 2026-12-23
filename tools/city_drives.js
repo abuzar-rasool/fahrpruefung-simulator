@@ -20,7 +20,7 @@ if (!/^(city|exam|full)$/.test(kind || '') || !list.length || list.some((s) => !
   process.exit(2);
 }
 
-let bad = 0;
+const bad = [];
 for (const seed of list) {
   SIM.opt.townStyle = 'auto';
   JAM.drives = 0;
@@ -40,7 +40,7 @@ for (const seed of list) {
   const serious = EX.faults.filter((f) => f.sev >= 2).map((f) => `${f.code}${f.sev}@${Math.round(f.t)} ${f.road}`);
   const minor = EX.faults.filter((f) => f.sev === 1).map((f) => f.code);
   const ok = EX.phase === 'done' && !EX.crash && !serious.length && !edge.length;
-  if (!ok) bad++;
+  if (!ok) bad.push(`node tools/city_drives.js ${kind} ${seed}`);
   console.log(
     `${ok ? 'ok  ' : 'FAIL'} ${kind} ${seed}: ${plan.turn}/${plan.area} phase ${EX.phase}${EX.crash ? ' crash' : ''}, ${(EX.t / 60).toFixed(1)} min, ` +
       `serious [${serious.join(', ')}], minor ${minor.length} [${minor.join(' ')}], ` +
@@ -48,4 +48,5 @@ for (const seed of list) {
       `${Math.round(process.cpuUsage(t0).user / 1e6)} s CPU`,
   );
 }
-process.exitCode = bad ? 1 : 0;
+for (const command of bad) console.log(`${process.env.GITHUB_ACTIONS ? '::warning::' : ''}Drive it again: ${command}`);
+process.exitCode = bad.length ? 1 : 0;

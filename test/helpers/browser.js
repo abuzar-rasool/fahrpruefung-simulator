@@ -45,20 +45,49 @@ const CHROME = [
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   '/usr/bin/google-chrome',
   '/usr/bin/google-chrome-stable',
+  'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
 ].find((p) => fs.existsSync(p));
 
+export const LOOK_AT_THE_PICTURE = [
+  'graphics-loss.test.js',
+  'lighting-clear.test.js',
+  'lighting-weather.test.js',
+  'sign-plates.test.js',
+  'webgpu.test.js',
+];
+
+function drawNothing() {
+  Object.defineProperty(Navigator.prototype, 'gpu', { get: () => undefined });
+  for (const name of Object.getOwnPropertyNames(WebGL2RenderingContext.prototype))
+    if (/^(draw(Arrays|Elements|Range)|clear$)/.test(name)) WebGL2RenderingContext.prototype[name] = () => {};
+}
+
+function withoutPictures(br) {
+  const newContext = br.newContext.bind(br);
+  br.newContext = async (options) => {
+    const context = await newContext(options);
+    await context.addInitScript(drawNothing);
+    return context;
+  };
+  return br;
+}
+
+const ANGLE = { darwin: 'metal', win32: 'd3d11-warp' };
+
 export async function browser({ ignoreDefaultArgs = [] } = {}) {
-  return chromium.launch({
+  const br = await chromium.launch({
     headless: true,
     ignoreDefaultArgs,
     executablePath: process.env.CHROME_PATH || CHROME,
     args: [
-      '--use-angle=' + (process.platform === 'darwin' ? 'metal' : 'swiftshader'),
+      '--use-angle=' + (ANGLE[process.platform] || 'swiftshader'),
       '--enable-unsafe-swiftshader',
       '--ignore-gpu-blocklist',
       '--mute-audio',
     ],
   });
+  const plain = process.env.NO_PICTURE && !LOOK_AT_THE_PICTURE.includes(path.basename(process.argv[1] || ''));
+  return plain ? withoutPictures(br) : br;
 }
 
 export async function waitFor(page, fn, ms = 30000) {
