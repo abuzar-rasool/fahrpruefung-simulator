@@ -25,6 +25,8 @@ import {
 } from '../../js/render/visibility.js';
 import { mirrorBatches, noteInstanceBounds } from '../../js/render/mirror-batches.js';
 import { bindFleetBody } from '../../js/render/fleet.js';
+import { makeBirds } from '../../js/render/birds.js';
+import { packSignals } from '../../js/render/world.js';
 
 function view(yaw = 0) {
   const cam = new PerspectiveCamera(60, 1, 0.1, 1000);
@@ -320,4 +322,41 @@ test('an error while a mirror is prepared or drawn leaves the next picture compl
   whole();
   draw(cam, [car], { vars: [] }, () => assert.equal(car.count, 1), [lamp]);
   whole();
+});
+
+test('signals and birds that moved since the last mirror are found again at their new place', () => {
+  const cam = new PerspectiveCamera(40, 2, 0.1, 400);
+  const draw = mirrorBatches();
+  const seenBy = (mesh, yaw, from = [0, 3, 0]) => {
+    cam.position.set(...from);
+    cam.rotation.y = yaw;
+    let seen = null;
+    draw(cam, [], { vars: [] }, () => (seen = mesh.visible), [mesh]);
+    assert.equal(mesh.visible, true);
+    return seen;
+  };
+  const junction = (z) => ({
+    n: { x: 0, z },
+    prev: {},
+    first: null,
+    parts: { round: [new Matrix4().makeTranslation(0, 3, z)] },
+  });
+  const round = new InstancedMesh(new BoxGeometry(0.3, 0.3, 0.3), new MeshBasicMaterial(), 2);
+  const signals = [junction(-60), junction(560)];
+  packSignals(signals, { round }, { x: 0, z: 0 }, 200);
+  assert.deepEqual([seenBy(round, 0), seenBy(round, Math.PI)], [true, false]);
+  packSignals(signals, { round }, { x: 0, z: 500 }, 200);
+  assert.deepEqual([seenBy(round, 0, [0, 3, 500]), seenBy(round, Math.PI, [0, 3, 500])], [false, true]);
+
+  const birds = makeBirds();
+  birds.update(0, 0, 0, true);
+  const above = (x, z) => {
+    birds.mesh.updateMatrixWorld();
+    cam.position.set(x, 28, z);
+    return [0, 1, 2, 3, 4, 5, 6, 7].some((i) => seenBy(birds.mesh, (i * Math.PI) / 4, [x, 28, z]));
+  };
+  assert.equal(above(0, 0), true);
+  birds.update(5000, 5000, 1, true);
+  assert.equal(above(0, 0), false);
+  assert.equal(above(5000, 5000), true);
 });

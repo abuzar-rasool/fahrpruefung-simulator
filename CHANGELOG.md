@@ -9,14 +9,20 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **After the introduction you choose.** The result now offers free roam and the mock test side by side, like the home screen.
 - **Free roam: just the map.** When you pick free roam you now see the map, your start and one button. The list of exercises stands under *Practise*, where it belongs.
 - **The first drive is ready sooner.** The introduction takes place close to the test centre, where the streets are loaded first.
+- **Faster route planning.** Planning the next mock test takes less work. The routes stay the same.
+- **We can see where it stutters.** If you agreed to statistics, a drive now also sends how often and how long the picture froze, the loading time and the picture quality. If you withdraw your consent, the measuring stops at once and starts again only with the first drive after you agree again.
 
 ### Fixed
 - **Another street from the pause is a clean start.** If you picked another street while the picture was fading at the edge of the map, the car jumped back to the old place. After a short exercise such as pulling out, the examiner stayed silent in the street you had picked.
 - **No more swinging out before a sharp right turn.** At Dag-Hammarskjöld-Platz in Offenbach cars first pulled four metres to the left, because the street they turned into was drawn with a loop. It now follows its real line, like one street in each Frankfurt area with the same mistake.
 - **U-turns across a median go to the left.** At 21 places in Offenbach and Frankfurt where you can turn round across a median, the examiner said “right”, wanted the right indicator, and other cars indicated right too. All of it is now left, and you turn from the left lane.
+- **Cars turn in one smooth movement.** In a bend, other cars, buses and bicycles used to swing round in small jerks. They now follow the curve evenly, lean out of a parking space or bus stop without a sudden turn, and keep their direction when they stop in the middle of a turn. Close to your car they are drawn within ten centimetres of where they count as touched. How they drive has not changed.
+- **Mirrors right after a pause.** On slow computers the first pictures after a pause no longer stutter because of extra mirror work, and when you jump to another place every mirror shows the new street at once.
+- **Your answer about statistics counts everywhere at once.** If you withdraw your consent in one tab, the other open tabs stop as well. The switch in the settings always shows your current answer. If you agree in the middle of a drive, the result of that drive is no longer sent either.
 
 ### Changed
 - **New cities with one command.** `npm run city:add -- <id>` builds a city from one record, checks it and only then replaces the published files; `npm run city:check` runs the same check for every city. [docs/CITIES.md](docs/CITIES.md) has the steps.
+- For our own statistics: the value `fps` in `perf_sample` is the average picture rate from this version on. Before, it was the median, so the two must not be compared.
 
 ## 2.1.1 (2026-12-23)
 

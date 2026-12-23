@@ -109,6 +109,9 @@ npm run test:bot    # the test bot drives 10 full exams with real car physics (a
   - docs, logic tests, lint settings and developer tools (`tools/*.py`, the test bot): **no** browser tests.
 
   The job summary of "Plan the jobs" lists each changed file and why it did or did not start browser tests.
+- **Keep the limits of work.** `test/unit/speed-limits.test.js` counts the work to load a town and to drive, so it gives the
+  same answer on a busy computer. If it fails, make your change cheaper. Raise a limit only on purpose and give the reason
+  in the commit message.
 - **Keep CI quick.** The jobs are balanced by the time of each test file: `test/durations.json` (logic tests from about
   5 seconds) and `test/e2e/durations.json` (every browser test file). Each job lists its slowest files in its summary;
   copy new times from there. A logic test fails when a job is planned longer than 5 minutes: then split the slowest

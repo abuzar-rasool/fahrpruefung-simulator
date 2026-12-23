@@ -4,11 +4,12 @@ import { MAP } from '../core/map.js';
 import { EX, exSummary } from '../sim/examiner.js';
 import { P } from '../sim/player.js';
 import { HT } from '../input/headtrack.js';
-import { renderer } from '../render/view.js';
+import { pictureReport } from '../render/view.js';
 import { closeDialog, openDialog } from '../ui/dialog.js';
 import { $ } from '../ui/dom.js';
 import { touchOn } from './touch.js';
 import { deviceType } from './device.js';
+import { frameStats } from './frame-stats.js';
 import { ANALYTICS, ANONYMOUS, APP_VERSION, fromDevelopment, loadLibrary } from './usage.js';
 
 export { ANALYTICS, APP_VERSION };
@@ -20,9 +21,10 @@ const VERDICT_RANK = { fail: 1, border: 2, pass: 3 };
 const LOST_MIN_S = 2;
 const LOST_EVERY_MS = 60000;
 
-const ph = { state: 'none', pending: null, loadFailure: '' };
+const ph = { state: 'none', pending: null, loadFailure: '', loadMs: null };
 const drive = {
   on: false,
+  agreed: false,
   wired: false,
   mode: null,
   nextProgress: 120,
@@ -37,6 +39,7 @@ const drive = {
 const perf = { id: 0, frames: [], last: 0, drawn: -1, sent: true };
 const sum = {};
 const KERB = /^kerb/;
+const SHORT_DRIVE_FRAMES = 60;
 const HARD_BRAKE = 4;
 const SWERVE_MS = 2;
 const ht = { t0: 0, found: false, lostAt: 0, lastLost: -LOST_EVERY_MS };
@@ -186,13 +189,29 @@ const ready = () => ph.state === 'ready' && !!window.posthog;
 
 export function setConsent(yes, where = 'settings') {
   store(CONSENT_KEY, yes ? 'yes' : 'no');
+  ph.pending = { choice: yes ? 'yes' : 'no', where };
+  followAnswer();
+  if (!ready()) loadPosthog();
+}
+
+function followAnswer() {
+  const yes = consentGiven();
   if (!yes) {
     forget(DRIVES_KEY);
     forget(STATS_KEY);
+    drive.on = false;
+    drive.agreed = false;
+    stopPerf();
   }
-  ph.pending = { choice: yes ? 'yes' : 'no', where };
+  const box = $('oStats');
+  if (box) box.checked = yes;
   if (ready()) applyConsent();
-  else loadPosthog();
+}
+
+function onOtherTab({ key }) {
+  if (key !== CONSENT_KEY && key !== null) return;
+  ph.pending = null;
+  followAnswer();
 }
 
 function applyConsent() {
@@ -270,22 +289,16 @@ function inputDevice() {
   return SIM.opt.steer === 'mouse' ? 'mouse' : 'keyboard';
 }
 
-function gpuName() {
-  if (renderer?.isWebGPURenderer) return renderer.adapterName || 'unknown';
-  try {
-    const gl = renderer && renderer.getContext();
-    const ext = gl && gl.getExtension('WEBGL_debug_renderer_info');
-    return ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : 'unknown';
-  } catch (e) {
-    return 'unknown';
-  }
-}
 function startPerf() {
   const id = ++perf.id;
   Object.assign(perf, { frames: [], last: 0, drawn: -1, sent: !consentGiven() });
   const tick = (now) => {
     if (id !== perf.id || perf.sent || !drive.on) return;
     requestAnimationFrame(tick);
+    if (SIM.state !== 'drive') {
+      perf.last = 0;
+      return;
+    }
     if (SIM.frame === perf.drawn) return;
     perf.drawn = SIM.frame;
     if (perf.last) perf.frames.push(now - perf.last);
@@ -293,18 +306,21 @@ function startPerf() {
   };
   if (!perf.sent) requestAnimationFrame(tick);
 }
-function sendPerf() {
+function stopPerf() {
+  perf.id++;
   perf.sent = true;
-  const f = perf.frames.slice().sort((a, b) => a - b);
-  const median = f.length ? f[Math.floor(f.length / 2)] : null;
+  perf.frames = [];
+}
+function sendPerf() {
+  const { chip, renderer, picture } = pictureReport();
   track('perf_sample', {
-    mode: drive.mode,
-    town_style: MAP.style,
-    frame_ms: median === null ? null : round1(median),
-    fps: median ? Math.round(10000 / median) / 10 : null,
-    frames: f.length,
-    gpu: gpuName(),
+    ...frameStats(perf.frames),
+    gpu: chip || 'unknown',
+    renderer,
+    ...picture,
+    load_ms: ph.loadMs,
   });
+  stopPerf();
 }
 
 function routeProgress() {
@@ -323,6 +339,7 @@ function driveProps() {
 }
 function endDrive(reason) {
   if (!drive.on) return;
+  if (!perf.sent && perf.frames.length >= SHORT_DRIVE_FRAMES) sendPerf();
   drive.on = false;
   const s = exSummary();
   const set = {};
@@ -355,7 +372,8 @@ function endDrive(reason) {
 function startDrive(mode) {
   endDrive('restarted');
   Object.assign(drive, {
-    on: true,
+    on: consentGiven(),
+    agreed: consentGiven(),
     mode,
     nextProgress: 120,
     moved: false,
@@ -479,6 +497,9 @@ function wire() {
     ph.loadFailure = reason;
     sendLoadFailure();
   });
+  busOn('loaded', () => {
+    ph.loadMs = Math.round(performance.now());
+  });
   busOn('driveStart', startDrive);
   busOn('fault', onFault);
   busOn('slowJudged', onSlowJudged);
@@ -499,7 +520,9 @@ function wire() {
     track('instruction_repeated', { mode: drive.mode });
   });
   busOn('tipOpened', (code) => track('tip_opened', { code, mode: drive.mode }));
-  busOn('reportViewed', (r) => track('report_viewed', r));
+  busOn('reportViewed', (r) => {
+    if (drive.agreed) track('report_viewed', r);
+  });
   busOn('settingChanged', (setting, value) => {
     if (setting === 'lang') register({ app_lang: value });
     track('setting_changed', { setting, value });
@@ -511,6 +534,7 @@ function wire() {
   busOn('htFace', onFace);
   busOn('htSetupDone', (d) => track('head_tracking_setup_completed', d));
   busOn('webglLost', () => track('webgl_context_lost', { mode: drive.on ? drive.mode : null }));
+  window.addEventListener('storage', onOtherTab);
   window.addEventListener('pagehide', () => endDrive('closed'));
   window.addEventListener('error', (e) => captureError(e.error || e.message));
   window.addEventListener('unhandledrejection', (e) => captureError(e.reason));

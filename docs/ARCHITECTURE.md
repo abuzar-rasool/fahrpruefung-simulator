@@ -119,7 +119,7 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   `render/world.js` draws the pavement kerbs after the scenery for this reason. Headless there are no driveways;
   tests add them with `addDrive`.
 - **The event bus** (`core/events.js`): `busEmit` / `busOn` with the events `beforeDrive`, `driveStart`, `step`,
-  `fault`, `examEnd`, `menu`, and while loading `loadProgress` and `loaded` (see [Start-up](#start-up)). Optional parts follow the drive this way (the live log); a failing listener never
+  `fault`, `examEnd`, `menu`, `carPlaced` (the learner's car was put somewhere else, so the mirrors start afresh), and while loading `loadProgress` and `loaded` (see [Start-up](#start-up)). Optional parts follow the drive this way (the live log); a failing listener never
   breaks the game.
 - **App actions for screens** (`ui/actions.js`): the menu calls `APP.startDrive(mode)`; `app/main.js` fills `APP`
   in at start-up.

@@ -64,7 +64,12 @@ const behindAnotherTurn = (c, ways) =>
   c.in.street === c.out.street &&
   ways.some((q) => q.turn === c.turn && !q.closed && !q.bike && facing(q) < facing(c));
 
+const NETS = new WeakMap();
 export function roadNet(M) {
+  if (!NETS.has(M.edgeList)) NETS.set(M.edgeList, buildNet(M));
+  return NETS.get(M.edgeList);
+}
+function buildNet(M) {
   const edges = M.edgeList;
   const index = new Map(edges.map((e, k) => [e, k]));
   const rings = ringsOf(M);
@@ -88,7 +93,14 @@ export function roadNet(M) {
         (n.type === 'light' && e.core.len >= 5 && (c.turn === 'right' || !e.nl || e.nl[i] <= 1));
       if (bending && !roomToLineUp) continue;
       const to = index.get(c.out) * 2 + c.outIdx;
-      const link = { from: k, to, c, secs: junctionWait(n, e, c.turn) + roadSeconds(c.out), lanes: laneTask(e, i, c) };
+      const link = {
+        from: k,
+        to,
+        c,
+        secs: junctionWait(n, e, c.turn) + roadSeconds(c.out),
+        lanes: laneTask(e, i, c),
+        forks: (n.connMap[e.id] || []).some((q) => q.far && q.out === c.out),
+      };
       out[k].push(link);
       into[to].push(link);
     }
@@ -96,7 +108,7 @@ export function roadNet(M) {
   return { M, edges, index, out, into, state: (id, i) => index.get(M.edges[id]) * 2 + i };
 }
 
-export function reach(net, from, { cost = (link) => link.secs, back = false } = {}) {
+export function reach(net, from, { cost = (link) => link.secs, back = false, until = -1 } = {}) {
   const size = net.edges.length * 2;
   const dist = new Float64Array(size).fill(Infinity);
   const secs = new Float64Array(size).fill(Infinity);
@@ -105,19 +117,24 @@ export function reach(net, from, { cost = (link) => link.secs, back = false } = 
   const tree = { from, dist, secs, via };
   dist[from] = 0;
   secs[from] = 0;
-  open.push({ k: from, d: 0 });
+  open.push(from, 0);
   while (open.size) {
-    const { k, d } = open.pop();
+    const k = open.pop();
+    const { d } = open;
+    if (k === until) break;
     if (d > dist[k]) continue;
+    const forked = !back && !!via[k]?.forks;
     for (const link of (back ? net.into : net.out)[k]) {
       if (link.c.closed) continue;
       const to = back ? link.from : link.to;
-      const next = d + cost(link) + (!back && rushed(tree, link) ? RUSHED_S : 0);
+      const least = d + cost(link);
+      if (least >= dist[to]) continue;
+      const next = !back && (link.lanes || forked) && rushed(tree, link) ? least + RUSHED_S : least;
       if (next >= dist[to]) continue;
       dist[to] = next;
       secs[to] = secs[k] + link.secs;
       via[to] = link;
-      open.push({ k: to, d: next });
+      open.push(to, next);
     }
   }
   return tree;
@@ -236,15 +253,15 @@ const shuffled = (R, list) => {
 const oneOf = (R, list) => list[Math.floor(R() * list.length)];
 
 class Trip {
-  constructor(net, usable, wander, from, loop) {
+  constructor(net, ways, wander, from) {
     this.net = net;
-    this.usable = usable;
+    this.ways = ways;
     this.at = from;
     this.secs = 0;
     this.metres = 0;
     this.steps = [];
     this.legs = 0;
-    this.used = new Map();
+    this.used = new Uint16Array(net.edges.length);
     this.tags = [];
     this.tree = null;
     this.fast = null;
@@ -253,19 +270,16 @@ class Trip {
     this.rev = null;
     this.park = null;
     this.drafts = 0;
-    this.cost = (link) =>
-      this.usable[link.to >> 1] && (!loop || loop[link.to])
-        ? link.secs * wander[link.to >> 1] + (this.used.get(link.to >> 1) || 0) * REPEAT_S
-        : Infinity;
+    this.cost = (link) => link.secs * wander[link.to >> 1] + this.used[link.to >> 1] * REPEAT_S;
   }
-  look() {
-    this.tree ??= reach(this.net, this.at, { cost: this.cost });
+  look(until = -1) {
+    this.tree ??= reach(this.ways, this.at, { cost: this.cost, until });
     return this.tree;
   }
   push(steps, kind) {
     for (const st of steps) {
       const k = this.net.index.get(this.net.M.edges[st.out]);
-      this.used.set(k, (this.used.get(k) || 0) + 1);
+      this.used[k]++;
       this.steps.push({ ...st, leg: this.legs, kind });
     }
   }
@@ -289,6 +303,8 @@ export function planExam(M, seed, { usable, start, first = null, area = null, si
   const { edges, state } = net;
   const R = mulberry32((seed * 31337 + 7) | 0);
   const loop = open && loopRoads(net);
+  const allowed = (link) => usable[link.to >> 1] && (!loop || loop[link.to]);
+  const ways = { edges, out: net.out.map((l) => l.filter(allowed)), into: net.into.map((l) => l.filter(allowed)) };
   const inside = (...states) => !loop || states.every((k) => loop[k]);
   const countryRuns = fastRuns(net, usable).filter((run) => inside(run.start, run.end));
   const quiet = edges
@@ -308,7 +324,7 @@ export function planExam(M, seed, { usable, start, first = null, area = null, si
 
   const draft = (budget, runs, district = null) => {
     const wander = Float64Array.from(edges, () => 0.75 + budget.detours * R());
-    const trip = new Trip(net, usable, wander, from, loop);
+    const trip = new Trip(net, ways, wander, from);
     const target = budget.target[0] + (budget.target[1] - budget.target[0]) * R();
     const fastFirst = R() < 0.5;
     const wanted = R() < EXAM.revShare ? 'rev' : 'last';
@@ -319,7 +335,7 @@ export function planExam(M, seed, { usable, start, first = null, area = null, si
     );
     const ending = open ? openEnding(wanted, toDo) : wanted;
     if (first != null && !budget.straightThere) {
-      if (trip.look().dist[first] === Infinity) return null;
+      if (trip.look(first).dist[first] === Infinity) return null;
       trip.go('town', first);
     }
 
@@ -336,7 +352,7 @@ export function planExam(M, seed, { usable, start, first = null, area = null, si
     const run = fits
       .filter((r) => r.street === street)
       .sort((a, b) => onTheWay.dist[a.start] - onTheWay.dist[b.start])[0];
-    const toRun = run && reach(net, run.start, { cost: trip.cost, back: true });
+    const toRun = run && reach(ways, run.start, { cost: trip.cost, back: true });
 
     const closest = (places, room, ahead) => {
       const tree = trip.look();
@@ -384,7 +400,7 @@ export function planExam(M, seed, { usable, start, first = null, area = null, si
       const places = [];
       for (let k = 0; k < secs.length; k++)
         if (secs[k] >= ROAM.from && secs[k] <= ROAM.to && secs[k] + (toEnd?.secs[k] || 0) <= room) places.push(k);
-      const fresh = places.filter((k) => !trip.used.has(k >> 1));
+      const fresh = places.filter((k) => !trip.used[k >> 1]);
       if (!places.length) return false;
       trip.go('sight', oneOf(R, fresh.length ? fresh : places));
       return true;

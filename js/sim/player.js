@@ -1,3 +1,4 @@
+import { busEmit } from '../core/events.js';
 import { clamp, smooth01, wrapPi } from '../core/util.js';
 import { TR, parkAround } from './traffic.js';
 
@@ -41,6 +42,7 @@ function wheelThatLeavesTheKerb(guard) {
 
 export const P = { len: CAR.len, wid: CAR.wid, isPlayer: true, navEv: [] };
 export function playerReset(x, z, h, v) {
+  busEmit('carPlaced');
   Object.assign(P, {
     x,
     z,

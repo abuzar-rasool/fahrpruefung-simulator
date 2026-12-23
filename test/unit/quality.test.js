@@ -8,6 +8,7 @@ import {
   pixelRatioAt,
   rememberedLevel,
   shadowPause,
+  shadowTurn,
   slowSide,
 } from '../../js/render/quality.js';
 
@@ -404,6 +405,19 @@ test('resolution goes down to its floor first, shadows rest only after that', ()
   );
   assert.equal(pixelRatioAt(4, 0.5, 0.65), 0.5);
   assert.deepEqual([0, 4, 5, 6].map(shadowPause), [0, 0, 2, 4]);
+});
+
+test('shadows rest longer in an even 30 only while that spares the processor, never longer than for the graphics card alone', () => {
+  const turns = (base, { script = 0, hold = false, lowEnd = false } = {}) =>
+    [0, 1, 2, 3, 4, 5, 6].map((graphics) => shadowTurn(base, { graphics, script, hold }, lowEnd));
+  assert.deepEqual(turns(1), [1, 1, 1, 1, 1, 3, 5]);
+  assert.deepEqual(turns(2), [2, 2, 2, 2, 2, 4, 6]);
+  assert.deepEqual(turns(2, { script: 3 }), turns(2));
+  assert.deepEqual(turns(2, { hold: true }), turns(2));
+  assert.deepEqual(turns(2, { script: 1, hold: true }), [4, 4, 4, 4, 4, 4, 6]);
+  assert.deepEqual(turns(3, { script: 3, hold: true }), [4, 4, 4, 4, 4, 5, 7]);
+  assert.deepEqual(turns(2, { lowEnd: true }), [4, 4, 4, 4, 4, 6, 8]);
+  assert.deepEqual(turns(2, { lowEnd: true, script: 3, hold: true }), turns(2, { lowEnd: true }));
 });
 
 test('the slow side is named from script and graphics time', () => {

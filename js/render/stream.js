@@ -77,6 +77,7 @@ export const STREAM = {
   },
   opts: null,
   cover: null,
+  city: null,
   statics: new Map(),
 };
 
@@ -651,12 +652,22 @@ function shadowPass(renderer, scene, camera, lights, temp, tri) {
   variants.dispose();
 }
 
+function cityGroup(parent) {
+  if (!STREAM.city) {
+    STREAM.city = new THREE.Group();
+    STREAM.city.name = 'city';
+    parent.add(STREAM.city);
+    freeze(STREAM.city);
+  }
+  return STREAM.city;
+}
+
 function staticGroup(key, parent) {
   if (!STREAM.statics.has(key)) {
     const [i, j] = key.split(',').map(Number);
     const group = new THREE.Group();
     group.name = 'static_' + key;
-    parent.add(group);
+    cityGroup(parent).add(group);
     STREAM.statics.set(key, { i, j, group, roads: [] });
   }
   return STREAM.statics.get(key).group;
@@ -1288,6 +1299,8 @@ function streamDispose() {
   STREAM.cover?.map.dispose();
   STREAM.cover = null;
   STREAM.fixed = [];
+  STREAM.city?.removeFromParent();
+  STREAM.city = null;
   STREAM.statics.clear();
   STREAM.tiles.clear();
   STREAM.group = null;

@@ -2065,18 +2065,18 @@ function vehInitBox(scene) {
     if (m !== VR.glass && m !== VR.wheel) for (let i = 0; i < m.count; i++) m.setColorAt(i, VR.col);
   }
 }
-function vehicleHeight(v, profiles, x = v.x, z = v.z) {
+function vehicleHeight(v, profiles, x, z) {
   if (!profiles) return 0;
   if (v.conn?.node) return junctionHeight(v.conn.node.arms, profiles, x, z);
   const e = v.ab ? CW.edgeAt?.(v.s) : v.e || v.heightEdge;
   const profile = profiles.get(e);
   return profile ? heightAt(profile, e.poly.project(x, z).s) : 0;
 }
-function vehiclePitch(v, profiles, y) {
+function vehiclePitch(v, profiles, y, { x, z, h }) {
   if (!y) return 0;
-  const c = Math.cos(v.h) * 1.5;
-  const s = Math.sin(v.h) * 1.5;
-  return Math.atan2(vehicleHeight(v, profiles, v.x + c, v.z + s) - vehicleHeight(v, profiles, v.x - c, v.z - s), 3);
+  const c = Math.cos(h) * 1.5;
+  const s = Math.sin(h) * 1.5;
+  return Math.atan2(vehicleHeight(v, profiles, x + c, z + s) - vehicleHeight(v, profiles, x - c, z - s), 3);
 }
 
 function vehSyncBox(clock, lead, hero) {
@@ -2107,10 +2107,10 @@ function vehSyncBox(clock, lead, hero) {
         part(VR.wheel, n.wheel++, v, x, r, sd * (v.wid / 2 - w / 2 - (v.type === 'car' ? 0.015 : 0)), r * 2, r * 2, w);
   };
   const one = (v) => {
-    baseY = vehicleHeight(v, profiles);
-    pitch = vehiclePitch(v, profiles, baseY);
-    if (n.body >= VR.max || n.box >= VR.max * 3 - 8 || n.lamp >= VR.max * 8 - 10 || n.wheel >= VR.max * 6 - 8) return;
     shown = trafficPose(v, clock, lead);
+    baseY = vehicleHeight(v, profiles, shown.x, shown.z);
+    pitch = vehiclePitch(v, profiles, baseY, shown);
+    if (n.body >= VR.max || n.box >= VR.max * 3 - 8 || n.lamp >= VR.max * 8 - 10 || n.wheel >= VR.max * 6 - 8) return;
     const L = v.len;
     const Wd = v.wid;
     if (v.type === 'car') {
@@ -2604,11 +2604,12 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
   };
 
   const one = (v, sidewalk = false) => {
-    baseY = vehicleHeight(v, profiles) + (sidewalk ? WALK_Y : 0);
+    const lift = sidewalk ? WALK_Y : 0;
     const dist2 = (v.x - px) ** 2 + (v.z - pz) ** 2;
-    if (visible && !visible(v, baseY, dist2)) return;
+    if (visible && !visible(v, vehicleHeight(v, profiles, v.x, v.z) + lift, dist2)) return;
     shown = trafficPose(v, clock, lead);
-    pitch = sidewalk ? 0 : vehiclePitch(v, profiles, baseY);
+    baseY = vehicleHeight(v, profiles, shown.x, shown.z) + lift;
+    pitch = sidewalk ? 0 : vehiclePitch(v, profiles, baseY, shown);
     if (v.onPavement && VR.parts.contact) baseY += WALK_Y;
     if (v.type === 'bus' && v.lo0 > v.lane) baseY += 0.14 * ((v.lo - v.lane) / (v.lo0 - v.lane));
     const far = dist2 > VEH_LOD2;
