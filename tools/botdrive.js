@@ -41,6 +41,37 @@ for (let seed = a; seed <= b; seed++) {
         BOT.wrong.trap = followTrap;
         if (pre) eval(pre);
         const out = [];
+        const stands = [];
+        let since = null;
+        const around = () =>
+          TR.veh
+            .filter((v) => Math.hypot(v.x - P.x, v.z - P.z) < 30)
+            .map((v) =>
+              [
+                v.type,
+                v.conn?.id || v.e?.id,
+                'v' + v.v.toFixed(1),
+                Math.hypot(v.x - P.x, v.z - P.z).toFixed(0) + 'm',
+                v.waiting ? 'waits' : '',
+                v.lead === P ? 'behind or held by the bot' : '',
+              ].join(' '),
+            );
+        const noteStanding = () => {
+          if (P.v > 0.3) since = null;
+          else since ??= EX.t;
+          if (since == null || EX.t - since < 100 || stands.at(-1)?.since === since) return;
+          stands.push({
+            since,
+            road: P.e?.id,
+            way: (P.conn || P.apConn)?.id,
+            toLine: P.apDist,
+            gear: P.gear,
+            hand: P.hand,
+            task: EX.task?.type,
+            step: EX.plan[0],
+            around: around(),
+          });
+        };
         const entered = () => EX.faults.some((f) => f.code === 'closed' || f.code === 'wrongway');
         const until = cond
           ? eval('(' + cond + ')')
@@ -48,7 +79,7 @@ for (let seed = a; seed <= b; seed++) {
             ? () => EX.phase !== 'drive' || entered()
             : () => EX.phase !== 'drive';
         for (let guard = 0; guard < 30; guard++) {
-          out.push(BOT.run(until, +maxS));
+          out.push(BOT.run(() => noteStanding() || until(), +maxS));
           if (SIM.state === 'crash') {
             out.push('CRASH ' + EX.crash.de + ' @' + (P.e && P.e.id));
             recover();
@@ -70,6 +101,7 @@ for (let seed = a; seed <= b; seed++) {
           signTraps: EX.faults.filter((f) => f.code === 'trapok').length,
           followed: BOT.followed || null,
           entered: entered(),
+          stands,
         };
       },
       [seed, bot, mode, pre, cond, maxS, followTrap],
@@ -106,6 +138,7 @@ for (let seed = a; seed <= b; seed++) {
   for (const f of r.faults) console.log('   F', f);
   if (r.faults.length || r.phase !== 'done') console.log('    ', r.out[r.out.length - 1]);
   for (const o of r.out) if (/CRASH/.test(o)) console.log('    ', o);
+  for (const stand of r.stands) console.log('     STANDS', JSON.stringify(stand));
   if (process.env.V) console.log('   good', r.good.join(','));
   if (process.env.SHOT) await page.screenshot({ path: path.join(process.env.SHOT, 'end_' + seed + '.png') });
 }

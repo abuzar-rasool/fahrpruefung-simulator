@@ -504,7 +504,13 @@ test('the test bot steers firmly away from a kerb at walking pace and gently at 
   const clear = { overlap: -2 };
   const steer = (gap, v) => {
     const wheels = [clear, { overlap: -gap }, clear, clear];
-    const bot = testBot({ P: { v, e: { town: true } }, EX: { task: null }, clamp, kerbContact: () => ({ wheels }) });
+    const bot = testBot({
+      P: { v, e: { town: true } },
+      TR: { veh: [] },
+      EX: { task: null },
+      clamp,
+      kerbContact: () => ({ wheels }),
+    });
     return Math.abs(bot.kerbAway());
   };
   assert.equal(steer(0.55, 3), 0);
