@@ -60,12 +60,21 @@ and where to add a city, a lesson, a rule, a sign, a task or a setting.
 - Releases are tagged `vX.Y.Z` (first release: v1.0.0). New entries go under *Unreleased* in the CHANGELOG; a release
   renames that section to the version and date. To release:
   1. On a branch `release/vX.Y.Z` from `main`, bump the version (`npm version X.Y.Z --no-git-tag-version` and
-     `APP_VERSION` in `js/app/usage.js`), rename *Unreleased* in the CHANGELOG, and update the README release
-     and test-count badges.
+     `APP_VERSION` in `js/app/usage.js`), rename *Unreleased* in the CHANGELOG, and update the version badge
+     in the README. Then go through the list *In every release* below.
   2. Open the pull request "Release vX.Y.Z". CI runs every browser test and the
      deep checks on it. Squash-merge it when it is green.
   3. Tag the merge commit `vX.Y.Z` and push the tag: that deploys the game to GitHub Pages and then publishes
      a GitHub release with that CHANGELOG section.
+
+  In every release:
+  - [ ] Read the README, the CHANGELOG, the guides in `docs/`, the credits and the privacy page again
+  - [ ] Take new pictures when a screen looks different
+  - [ ] Update the short description of the project on GitHub
+  - [ ] Update the roadmap and close the issues that are done
+
+  `test/unit/documents.test.js` finds a wrong version, dead links, file names and commands, missing cities and unused
+  pictures. It cannot tell whether a text is still true, so a person reads them.
 
 ## Coding conventions
 
