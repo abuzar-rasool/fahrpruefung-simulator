@@ -4,6 +4,9 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### Fixed
+- **No mistake for a queue you could not see coming.** When the cars beyond a junction stop only after you can no longer stop before it, waiting in the junction no longer counts as a mistake. Driving in although there is no room beyond it still does.
+
 ## 2.2.0 (2026-12-23)
 
 ### In short
