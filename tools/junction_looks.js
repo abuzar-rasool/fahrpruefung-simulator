@@ -1,4 +1,3 @@
-import { MAP } from '../js/core/map.js';
 import { CITIES } from '../js/data/cities.js';
 import { mulberry32 } from '../js/core/util.js';
 import { closeCity } from '../test/helpers/exam-drive.js';
@@ -15,9 +14,9 @@ import {
   straightAhead,
 } from '../test/helpers/junction-look.js';
 
-const [each = '3', seeds = '2', exams = '1'] = process.argv.slice(2).map(Number);
+const [each = 3, seeds = 2, exams = 1] = process.argv.slice(2).map(Number);
 const inputs = Object.keys(INPUTS);
-const tables = { careful: {}, careless: {}, exams: {} };
+const tables = { careful: {}, careless: {}, 'careful mock tests': {}, 'careless mock tests': {} };
 
 function count(table, keys, asked, hinted) {
   for (const key of ['all', ...keys]) {
@@ -66,22 +65,22 @@ function measureJunctions(city) {
     }
 }
 
-function measureMockTests({ id, mockTest }) {
-  for (let seed = 1; mockTest && seed <= exams; seed++) {
-    if (id === 'offenbach') useCity(seed, 'exam');
-    else useTown(id, seed);
-    const habit = HABIT_NAMES[seed % HABIT_NAMES.length];
-    let k = seed * 1000;
-    const { passes, seconds } = passMockTest(
-      mindsSigns(() => carefulDriver(k++, habit)),
-      INPUTS[inputs[seed % inputs.length]],
-    );
-    for (const pass of passes) {
-      count('exams', [id, pass.kind, habit], true, pass.missed.length);
-      if (pass.missed.length) console.log('exam', id, seed, habit, pass, MAP.nodes[pass.key.split('<')[0]].type);
+function measureMockTests({ id, mockTest, profile }) {
+  for (let seed = 1; mockTest && seed <= exams; seed++)
+    for (const name of ['careful', 'careless']) {
+      if (profile === 'exam') useCity(seed, 'exam');
+      else useTown(id, seed);
+      const habit = HABIT_NAMES[seed % HABIT_NAMES.length];
+      const input = inputs[seed % inputs.length];
+      let k = seed * 1000;
+      const eyes = name === 'careful' ? mindsSigns(() => carefulDriver(k++, habit)) : straightAhead;
+      const { passes, hints, seconds } = passMockTest(eyes, INPUTS[input]);
+      for (const pass of passes) {
+        count(name + ' mock tests', [id, pass.kind, habit, input], true, pass.missed.length);
+        if (pass.missed.length && name === 'careful') console.log('wrong hint', id, seed, habit, input, pass);
+      }
+      console.log(name, 'mock test', id, seed, Math.round(seconds), 's', passes.length, 'junctions', hints, 'hints');
     }
-    console.log('exam', id, seed, Math.round(seconds), 's', passes.length, 'junctions');
-  }
 }
 
 for (const city of CITIES) {

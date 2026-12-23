@@ -7,7 +7,7 @@ import { lookStep } from '../../js/input/look.js';
 import { AP } from '../../js/sim/autopilot.js';
 import { driveStep, startSimDrive } from '../../js/sim/drive.js';
 import { EX } from '../../js/sim/examiner.js';
-import { junctionLookStep, junctionLooks, lookKind, lookSides } from '../../js/sim/junction-look.js';
+import { JUNCTION_LOOK, junctionLookStep, junctionLooks, lookKind, lookSides } from '../../js/sim/junction-look.js';
 import { P } from '../../js/sim/player.js';
 import { DT } from './district.js';
 import { demoFrom } from './topic-drive.js';
@@ -188,10 +188,21 @@ export function passJunction(
 export function passMockTest(eyes, input) {
   startSimDrive('demo');
   const step = lookingDriver(eyes, input);
-  while (EX.phase === 'drive' && AP.on && !EX.crash && EX.t < 33 * 60) step();
+  const missed = () => junctionLooks().reduce((sum, pass) => sum + pass.missed.length, 0);
+  let known = 0;
+  let last = -Infinity;
+  let hints = 0;
+  while (EX.phase === 'drive' && AP.on && !EX.crash && EX.t < 33 * 60) {
+    step();
+    if (missed() > known && EX.t - last >= JUNCTION_LOOK.hintGap) {
+      hints++;
+      last = EX.t;
+    }
+    known = missed();
+  }
   AP.on = false;
   atRest();
-  return { passes: junctionLooks(), seconds: EX.t };
+  return { passes: junctionLooks(), hints, seconds: EX.t };
 }
 
 export function junctionSamples(each = 1, seed = 1) {
