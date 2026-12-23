@@ -58,6 +58,12 @@ function junctionWait(n, inE, turn) {
 }
 export const roadSeconds = (e, metres = e.len) => metres / (ms(Math.min(e.limit, TOP_KMH)) * PACE);
 
+const facing = (c) => c.ai.d.x * c.ao.d.x + c.ai.d.z * c.ao.d.z;
+const behindAnotherTurn = (c, ways) =>
+  c.turnsBack &&
+  c.in.street === c.out.street &&
+  ways.some((q) => q.turn === c.turn && !q.closed && !q.bike && facing(q) < facing(c));
+
 export function roadNet(M) {
   const edges = M.edgeList;
   const index = new Map(edges.map((e, k) => [e, k]));
@@ -73,7 +79,7 @@ export function roadNet(M) {
       const leaving = e.exit && c.out.exit && !c.out.private && !c.out.cut;
       if (c.bike || (blocked(c.out) && !leaving) || onward === 'portal' || onward === 'deadend') continue;
       const bending = c.turn !== 'straight' && n.type !== 'pass';
-      if (bending && c.rmin < HAIRPIN) continue;
+      if (bending && (c.rmin < HAIRPIN || behindAnotherTurn(c, n.connMap[e.id]))) continue;
       const roomToLineUp =
         e.core.len >= 36 ||
         e.apart ||

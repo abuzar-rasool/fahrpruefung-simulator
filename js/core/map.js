@@ -56,6 +56,7 @@ export const RB = { island: 6, rc: 9.5, outer: 13, trim: 17, delta: 0.5 };
 const RBM = { island: 3.0, rc: 6.7, outer: 9.8, trim: 13.5, delta: 0.55, mini: true };
 const SIG = { cycle: 40, arrows: 48, pair: 52, near: 25, blocked: 30 };
 const HAIRPIN = 1.5;
+const TURN_BACK = { facing: -0.65, beside: 3 };
 
 export const MAP = {
   nodes: {},
@@ -1841,7 +1842,9 @@ function buildGraph() {
     const fo = { x: p1.dx, z: p1.dz };
     const dt = dot(fa, fo);
     const cr = cross(fa, fo);
-    const turn = dt > 0.8 ? 'straight' : cr > 0 ? 'right' : 'left';
+    const beside = cross(fa, { x: p1.x - p0.x, z: p1.z - p0.z });
+    const turnsBack = dt < TURN_BACK.facing && Math.abs(beside) > TURN_BACK.beside;
+    const turn = dt > 0.8 ? 'straight' : (turnsBack ? beside : cr) > 0 ? 'right' : 'left';
     let pts;
     let vmax = Infinity;
     let appr = null;
@@ -1875,7 +1878,8 @@ function buildGraph() {
       else {
         const curve = (a, b) =>
           bezC(p0, { x: p0.x + fa.x * a, z: p0.z + fa.z * a }, { x: p1.x - fo.x * b, z: p1.z - fo.z * b }, p1, 12);
-        pts = needle && dt < 0 ? roundest(curve, apart) : curve(apart * 0.4, apart * 0.4);
+        pts = curve(apart * 0.4, apart * 0.4);
+        if ((needle && dt < 0) || (turnsBack && tightest(pts) < HAIRPIN)) pts = roundest(curve, apart);
       }
       const th = Math.acos(clamp(dt, -1, 1));
       if (th > 0.2) {
@@ -1903,6 +1907,7 @@ function buildGraph() {
       outIdx: ao.outIdx,
       poly: new Poly(pts),
       turn,
+      ...(turnsBack ? { turnsBack } : {}),
       vmax,
       bike,
       appr,

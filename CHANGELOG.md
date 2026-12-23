@@ -6,6 +6,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ### Fixed
 - **No more swinging out before a sharp right turn.** At Dag-Hammarskjöld-Platz in Offenbach cars first pulled four metres to the left, because the street they turned into was drawn with a loop. It now follows its real line, like one street in each Frankfurt area with the same mistake.
+- **U-turns across a median go to the left.** At 21 places in Offenbach and Frankfurt where you can turn round across a median, the examiner said “right”, wanted the right indicator, and other cars indicated right too. All of it is now left, and you turn from the left lane.
 
 ### Changed
 - **New cities with one command.** `npm run city:add -- <id>` builds a city from one record, checks it and only then replaces the published files; `npm run city:check` runs the same check for every city. [docs/CITIES.md](docs/CITIES.md) has the steps.
