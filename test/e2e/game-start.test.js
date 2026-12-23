@@ -30,6 +30,26 @@ test('the menu loads with no errors and no missing files', ONE_TEST, async () =>
     });
   });
   assert.ok(frames.length > 0 && frames.every(Boolean));
+  const unseen = await g.page.evaluate(() =>
+    ATTRACT.names.map((name, i) => {
+      attractJump(i);
+      render();
+      const at = camera.position.clone();
+      let behind = 0;
+      for (const { instanceMatrix, count } of VR.list)
+        for (let n = 0; n < count; n++) {
+          at.fromArray(instanceMatrix.array, n * 16 + 12);
+          const far = Math.hypot(at.x - P.x, at.z - P.z) > 60;
+          if (far && at.applyMatrix4(camera.matrixWorldInverse).z > 10) behind++;
+        }
+      return [name, behind];
+    }),
+  );
+  assert.deepEqual(
+    unseen.filter(([, behind]) => behind),
+    [],
+    'the menu draws vehicles that nobody can see',
+  );
   assert.deepEqual(g.errors, []);
   assert.deepEqual(g.failed, []);
   await g.page.context().close();

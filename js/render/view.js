@@ -32,7 +32,7 @@ import { streetLook } from './tone.js';
 import { frameLead, leadPose, shownLook } from './motion.js';
 import { TR } from '../sim/traffic.js';
 import { W3, VR, buildWorld, updateSignals, vehInit, vehSync } from './world.js';
-import { sceneryBake, sceneryUpdate } from './scenery.js';
+import { findKerbObstacles, sceneryBake, sceneryUpdate } from './scenery.js';
 import { envCityPatch, envFrame, envInit, envMirror, envShared, envStreamLamps } from './env.js';
 import { heightAt } from '../core/levels.js';
 import { roadProfiles, junctionHeight } from './road-height.js';
@@ -70,6 +70,7 @@ let introLine;
 let reverseGuide;
 let native = false;
 let pipelines = impatient;
+let mirrorsReady = true;
 let lowEnd = false;
 const CROWD = { low: { near: 11, range: 75, capacity: 70 }, full: { near: 15, range: 130, capacity: 190 } };
 const CROWD_CUT = { low: { ...CROWD.low, range: 60 }, full: { ...CROWD.full, range: 75 } };
@@ -519,7 +520,11 @@ export async function warmUp(onStep) {
         await compileView(null, camera);
         onStep(2, 3);
         const [mirror] = cockpit.mirrors;
-        if (mirror) compileView(mirror.rt, mirror.cam).catch(() => {});
+        if (!mirror) return;
+        mirrorsReady = false;
+        compileView(mirror.rt, mirror.cam)
+          .catch(() => {})
+          .then(() => (mirrorsReady = true));
       });
     } finally {
       clear();
@@ -570,16 +575,25 @@ const mirrorFrustum = new THREE.Frustum();
 const localViewProjection = new THREE.Matrix4();
 
 const menuShown = () => SIM.state === 'menu' || (SIM.state === 'onboard' && !!SIM.obStage);
+let streetShown = false;
+function streetSettled() {
+  if (!mirrorsReady || !streamIdle()) return false;
+  findKerbObstacles();
+  return true;
+}
 function attractMode(now) {
   const view = { scene, camera, carGroup };
   const wanted = menuShown();
-  if (wanted && !ATTRACT.on) attractStart(view);
+  if (wanted && !ATTRACT.on) {
+    attractStart(view, !streetShown);
+    streetShown = true;
+  }
   if (!wanted && ATTRACT.on) {
     attractStop(view);
     for (const m of cockpit.mirrors) m.inView = false;
     sceneryUpdate(P.x, P.z, true);
   }
-  if (wanted) attractCamera(camera, now);
+  if (wanted) attractCamera(camera, now, streetSettled);
   return wanted;
 }
 const turnGaze = { yaw: 0, fov: 0, last: 0 };
@@ -784,10 +798,9 @@ function drawPicture(street, shownAt) {
   const signalReach = MAP.info?.city ? (lowEnd ? 300 : 420) : camera.far + SIGNAL_MARGIN;
   updateSignals(TR.time, camera.getWorldPosition(CAMERA_AT), signalReach);
   const cutTraffic = heldBack >= 2 && !attract;
-  const visible =
-    MAP.info?.city && (!attract || street)
-      ? trafficView(camera, street ? null : cockpit.mirrors, cutTraffic ? TRAFFIC_CUT : null)
-      : null;
+  const visible = MAP.info?.city
+    ? trafficView(camera, attract ? null : cockpit.mirrors, cutTraffic ? TRAFFIC_CUT : null)
+    : null;
   vehSync(
     TR.time,
     street ? camera.position : P,
