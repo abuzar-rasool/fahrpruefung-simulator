@@ -31,6 +31,7 @@ import { levelAt } from '../core/levels.js';
 import { stagePlace, stageStep } from './topic-run.js';
 import { streetQuiet } from './street-events.js';
 import { closeScene, openScene, sceneJudge, sceneTraffic } from './junction-scene.js';
+import { junctionLookInit, junctionLookStep } from './junction-look.js';
 import { INTRO, closeIntro, introCurvature, introPedals, introStep, openIntro } from './intro-run.js';
 
 export const OFF_ROAD_SECONDS = 3;
@@ -123,6 +124,7 @@ export function startSimDrive(mode, keepConditions = false, spot = null) {
   trafficInit(P);
   if (custom) clearAround(P.x, P.z, 36);
   exInit(mode === 'free' ? 'free' : 'exam', P);
+  junctionLookInit();
   if (custom && !spot.parked) EX.started = true;
   if (custom) exRoam(spot);
   if (custom && spot.plan) followPlan(spot);
@@ -227,6 +229,7 @@ export function driveStep(dt, ctl, looks) {
   sceneTraffic(dt);
   trafficStep(dt);
   exStep(dt, sweep);
+  if (!AP.on) junctionLookStep();
   sceneJudge();
   introStep(dt);
   trailStep(P, EX);

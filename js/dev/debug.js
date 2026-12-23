@@ -11,6 +11,7 @@ import * as sim_drive from '../sim/drive.js';
 import * as sim_examiner from '../sim/examiner.js';
 import * as sim_intro_run from '../sim/intro-run.js';
 import * as sim_jam from '../sim/jam.js';
+import * as sim_junction_look from '../sim/junction-look.js';
 import * as sim_junction_scene from '../sim/junction-scene.js';
 import * as sim_kerb from '../sim/kerb.js';
 import * as sim_player from '../sim/player.js';
@@ -55,6 +56,7 @@ const mods = {
   sim_examiner,
   sim_intro_run,
   sim_jam,
+  sim_junction_look,
   sim_junction_scene,
   sim_kerb,
   sim_player,

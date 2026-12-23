@@ -142,6 +142,35 @@ test('the exam report opens with the faults of the drive, in the chosen language
   await g.page.context().close();
 });
 
+test(
+  'a missing look is a calm hint with the own key in practice and only a tip after the mock test',
+  ONE_TEST,
+  async () => {
+    const g = await game();
+    const seen = await g.page.evaluate(() => {
+      SIM.opt.lang = 'en';
+      document.body.className = 'lang-en';
+      INPUT.map.shR = ['KeyB', 'Pad:shR', 'Touch:shR'];
+      startDrive('free');
+      Object.assign(EX, { started: true, plan: [] });
+      Object.assign(P, { hand: false, v: 4, lights: true, wiper: true });
+      ruleHint('Rechts schauen: rechts vor links', 'Look right: traffic from the right goes first');
+      hudUpdate();
+      const hint = document.getElementById('hint').innerText;
+      startDrive('exam');
+      junctionLooks().push({ key: 'a', kind: 'right', judged: ['right'], missed: ['right'] });
+      showReport();
+      return { hint, tip: document.getElementById('repLook')?.innerText, faults: EX.faults.length };
+    });
+    assert.match(seen.hint, /Look right/);
+    assert.match(seen.hint, /B/);
+    assert.match(seen.tip, /look right[\s\S]*At 1 of 1 junction[\s\S]*not count as a fault[\s\S]*B/i);
+    assert.equal(seen.faults, 0);
+    assert.deepEqual(g.errors, []);
+    await g.page.context().close();
+  },
+);
+
 test('the result opens at the top with focus on the verdict, also after a scrolled one', ONE_TEST, async () => {
   const g = await game();
   await g.page.click('#consentNo');

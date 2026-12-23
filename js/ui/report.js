@@ -14,6 +14,9 @@ import { INPUT } from '../input/controls.js';
 import { EX, exSummary } from '../sim/examiner.js';
 import { SCENE } from '../sim/junction-scene.js';
 import { placeText, whereabouts } from '../core/whereabouts.js';
+import { junctionLooks } from '../sim/junction-look.js';
+import { capsHtml, inputKind } from './keycaps.js';
+import { lookTip } from './look-tip.js';
 import { tipFor } from './tips.js';
 import { speakStop } from '../audio/sound.js';
 import { openDialog } from './dialog.js';
@@ -145,6 +148,22 @@ function topHtml(ranked, named) {
     h += '</ul>';
   }
   return h;
+}
+
+function lookHtml(tip) {
+  if (!tip) return '';
+  const caps = capsHtml(
+    tip.sides.map((side) => (side === 'left' ? 'shL' : 'shR')),
+    inputKind(),
+  );
+  return (
+    '<section class="repTop" id="repLook"><h2>' +
+    tx(tip.title[0], tip.title[1]) +
+    '</h2><p>' +
+    tx(tip.text[0], tip.text[1]) +
+    (caps ? ' ' + caps : '') +
+    '</p></section>'
+  );
 }
 
 function roundHtml({ results }) {
@@ -293,7 +312,8 @@ function setChoice(button, id) {
 let lastResult = null;
 const lessonKind = ({ again, junction }) => (again ? 'again' : junction ? 'junction' : 'lesson');
 
-function paint({ kind, lesson, summary, incomplete, faults, praise, ranked, result, next, name, place, finished }) {
+function paint(view) {
+  const { kind, lesson, summary, incomplete, faults, praise, ranked, result, next, name, place, finished, look } = view;
   $('repSummary').innerHTML =
     '<p class="repCtx">' +
     [
@@ -309,6 +329,7 @@ function paint({ kind, lesson, summary, incomplete, faults, praise, ranked, resu
     escHtml(tx(result.reason[0], result.reason[1])) +
     '</p>' +
     topHtml(ranked, !lesson?.topic) +
+    lookHtml(look) +
     (finished ? roundHtml(finished) : '');
   const introDone = !!lesson?.onboarding && next.main === 'roam';
   $('repNext').classList.toggle('choices', introDone);
@@ -402,6 +423,7 @@ export function showReport({ endedEarly = false, lessonCompleted = false } = {})
     name: driveName({ ...SIM, lesson }),
     place: placed ? lesson.place.name : routeMeta().place,
     finished,
+    look: lookTip(junctionLooks()),
   };
   if (!round) lastResult = view;
   paint(view);

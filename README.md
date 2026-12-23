@@ -78,8 +78,8 @@ You drive with the keyboard. If your computer has a camera, your first visit ask
 | Steer left / right                        | ← / → or `A` / `D`                                |
 | Signal left / right                       | `Q` / `E`                                         |
 | Check the mirror                          | Look towards the mirror or press `M`              |
-| Check over your left shoulder             | Turn left or press `Z` (`Y` on a German keyboard) |
-| Check over your right shoulder            | Turn right or press `X`                           |
+| Look left or over your left shoulder      | Turn left or press `Z` (`Y` on a German keyboard) |
+| Look right or over your right shoulder    | Turn right or press `X`                           |
 | Re-centre head tracking                   | Face forward and press `K`                        |
 | Handbrake                                 | Space                                             |
 | Switch between drive, neutral and reverse | `R`                                               |

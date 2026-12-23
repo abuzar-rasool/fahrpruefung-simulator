@@ -11,6 +11,9 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **A large city loads faster and takes less memory.** The game now builds the roads and signs around you first and the rest while you drive, before you can see it. Before, it built every road of the city before the start. Offenbach gains the most.
 - **The road is there when you change the place.** When you started an exercise or picked another street, the car stood without a road for a moment. The road at the car is now there from the first picture.
 
+### Added
+- **Look left and right before you drive on.** Too little looking at junctions is the main reason to fail the real test. In practice, Glowlane now says calmly “Look left”, “Look right” or “Look both ways” when you drive into a junction where others go first and you did not look their way: priority from the right, give way, stop, roundabouts, a bending priority road and leaving a living street. At a green light or on a priority road nothing is asked. The keys for the shoulder check also look into the side street; mouse, touch, gamepad and camera work too. It is a hint, never a fault. The mock test stays silent, and the result page then gives you a tip.
+
 ## 2.2.1 (2026-12-24)
 
 ### In short

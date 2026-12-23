@@ -3,6 +3,9 @@ const step = (id, keys, icon, de, en) => ({ id, keys, icon, de, en });
 export const TASK_STEPS = {
   faster: step('faster', ['gas'], 'speed', 'Schneller fahren', 'Drive faster'),
   priority: step('priority', ['gas'], 'priority', 'Sie haben Vorfahrt', 'You have priority'),
+  lookLeft: step('lookLeft', ['shL'], 'shoulder-l', 'Links schauen', 'Look left'),
+  lookRight: step('lookRight', ['shR'], 'shoulder-r', 'Rechts schauen', 'Look right'),
+  lookBoth: step('lookBoth', ['shL', 'shR'], 'eye', 'Links, rechts schauen', 'Look both ways'),
   kerbRight: step('kerbRight', ['right'], 'kerb', 'Etwas nach rechts', 'A little right'),
   kerbLeft: step('kerbLeft', ['left'], 'kerb', 'Etwas nach links', 'A little left'),
   signalLeft: step('signalLeft', ['indL'], 'ind-l', 'Links blinken', 'Signal left'),
@@ -30,6 +33,9 @@ const S = TASK_STEPS;
 export function ruleStep(text) {
   const gap = /mindestens ([\d,]+) m\b/.exec(text);
   if (gap) return step('gap', [], 'distance', gap[1] + ' m Abstand', 'Leave ' + gap[1].replace(',', '.') + ' m');
+  if (/^Links und rechts schauen/.test(text)) return S.lookBoth;
+  if (/^Links schauen/.test(text)) return S.lookLeft;
+  if (/^Rechts schauen/.test(text)) return S.lookRight;
   return /^Sie haben Vorfahrt/.test(text) ? S.priority : null;
 }
 
