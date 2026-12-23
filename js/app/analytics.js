@@ -4,11 +4,12 @@ import { MAP } from '../core/map.js';
 import { EX, exSummary } from '../sim/examiner.js';
 import { P } from '../sim/player.js';
 import { HT } from '../input/headtrack.js';
-import { renderer } from '../render/view.js';
+import { pictureReport } from '../render/view.js';
 import { closeDialog, openDialog } from '../ui/dialog.js';
 import { $ } from '../ui/dom.js';
 import { touchOn } from './touch.js';
 import { deviceType } from './device.js';
+import { frameStats } from './frame-stats.js';
 import { ANALYTICS, ANONYMOUS, APP_VERSION, fromDevelopment, loadLibrary } from './usage.js';
 
 export { ANALYTICS, APP_VERSION };
@@ -20,7 +21,7 @@ const VERDICT_RANK = { fail: 1, border: 2, pass: 3 };
 const LOST_MIN_S = 2;
 const LOST_EVERY_MS = 60000;
 
-const ph = { state: 'none', pending: null, loadFailure: '' };
+const ph = { state: 'none', pending: null, loadFailure: '', loadMs: null };
 const drive = {
   on: false,
   wired: false,
@@ -37,6 +38,7 @@ const drive = {
 const perf = { id: 0, frames: [], last: 0, drawn: -1, sent: true };
 const sum = {};
 const KERB = /^kerb/;
+const SHORT_DRIVE_FRAMES = 60;
 const HARD_BRAKE = 4;
 const SWERVE_MS = 2;
 const ht = { t0: 0, found: false, lostAt: 0, lastLost: -LOST_EVERY_MS };
@@ -270,22 +272,16 @@ function inputDevice() {
   return SIM.opt.steer === 'mouse' ? 'mouse' : 'keyboard';
 }
 
-function gpuName() {
-  if (renderer?.isWebGPURenderer) return renderer.adapterName || 'unknown';
-  try {
-    const gl = renderer && renderer.getContext();
-    const ext = gl && gl.getExtension('WEBGL_debug_renderer_info');
-    return ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : 'unknown';
-  } catch (e) {
-    return 'unknown';
-  }
-}
 function startPerf() {
   const id = ++perf.id;
   Object.assign(perf, { frames: [], last: 0, drawn: -1, sent: !consentGiven() });
   const tick = (now) => {
     if (id !== perf.id || perf.sent || !drive.on) return;
     requestAnimationFrame(tick);
+    if (SIM.state !== 'drive') {
+      perf.last = 0;
+      return;
+    }
     if (SIM.frame === perf.drawn) return;
     perf.drawn = SIM.frame;
     if (perf.last) perf.frames.push(now - perf.last);
@@ -295,15 +291,15 @@ function startPerf() {
 }
 function sendPerf() {
   perf.sent = true;
-  const f = perf.frames.slice().sort((a, b) => a - b);
-  const median = f.length ? f[Math.floor(f.length / 2)] : null;
+  const { chip, renderer, picture } = pictureReport();
   track('perf_sample', {
     mode: drive.mode,
     town_style: MAP.style,
-    frame_ms: median === null ? null : round1(median),
-    fps: median ? Math.round(10000 / median) / 10 : null,
-    frames: f.length,
-    gpu: gpuName(),
+    ...frameStats(perf.frames),
+    gpu: chip || 'unknown',
+    renderer,
+    ...picture,
+    load_ms: ph.loadMs,
   });
 }
 
@@ -323,6 +319,7 @@ function driveProps() {
 }
 function endDrive(reason) {
   if (!drive.on) return;
+  if (!perf.sent && perf.frames.length >= SHORT_DRIVE_FRAMES) sendPerf();
   drive.on = false;
   const s = exSummary();
   const set = {};
@@ -478,6 +475,9 @@ function wire() {
   busOn('loadFailed', (reason) => {
     ph.loadFailure = reason;
     sendLoadFailure();
+  });
+  busOn('loaded', () => {
+    ph.loadMs = Math.round(performance.now());
   });
   busOn('driveStart', startDrive);
   busOn('fault', onFault);

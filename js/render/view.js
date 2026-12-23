@@ -744,6 +744,12 @@ export function pictureReport() {
     chip: gpuName(renderer),
     slowSeconds: (ladder?.slow.ms ?? 0) / 1000,
     slowSide: ladder?.slow.side ?? null,
+    picture: {
+      picture_low: lowEnd,
+      picture_graphics_step: level.graphics,
+      picture_script_step: level.script,
+      picture_half_rate: level.hold,
+    },
   };
 }
 function shadowDue() {

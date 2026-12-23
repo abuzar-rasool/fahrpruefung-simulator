@@ -2,6 +2,12 @@
 
 Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the last release go under *Unreleased*.
 
+## Unreleased
+
+### Improved
+- **Faster route planning.** Planning the next mock test takes less work. The routes stay the same.
+- **We can see where it stutters.** If you agreed to statistics, a drive now also sends how often and how long the picture froze, the loading time and the picture quality. Nothing is sent without your consent.
+
 ## 2.1.1 (2026-12-23)
 
 ### Improved
