@@ -6,7 +6,7 @@
 
 <p>
   <a href="https://abuzar-rasool.github.io/fahrpruefung-simulator/"><img alt="Play in browser" src="https://img.shields.io/badge/Play_in_browser-2f855a"></a>
-  <img alt="Version 2.1.0" src="https://img.shields.io/badge/version-v2.1.0-2b6cb0">
+  <img alt="Version 2.1.1" src="https://img.shields.io/badge/version-v2.1.1-2b6cb0">
   <a href="LICENSE"><img alt="Source-Available licence" src="https://img.shields.io/badge/licence-Source--Available-4a5568"></a>
 </p>
 
