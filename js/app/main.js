@@ -11,6 +11,7 @@ import {
 } from '../core/map.js';
 import { CITY_BY_ID } from '../data/cities.js';
 import { factsUrl, loadFacts } from '../core/facts.js';
+import { loadBays } from '../core/bays.js';
 import { useFitTable } from '../core/kerbs.js';
 import { DT, SIM } from '../core/state.js';
 import { mulberry32, setRng } from '../core/util.js';
@@ -323,6 +324,7 @@ function boot() {
         fetch(factsUrl(cityGraphUrl(MAP.town)))
           .then((r) => (r.ok ? r.json() : null))
           .catch(() => null),
+        loadBays(cityGraphUrl(MAP.town)),
       ]).then(async ([graph, fits, facts]) => {
         failure = 'game';
         useFitTable(fits);

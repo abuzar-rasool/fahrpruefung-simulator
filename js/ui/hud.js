@@ -1,10 +1,12 @@
 import { clamp, escHtml, kmh } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { MAP } from '../core/map.js';
+import { squareBay } from '../core/bays.js';
 import { CW } from '../core/carriageway.js';
 import { busEmit, busOn } from '../core/events.js';
 import { TR } from '../sim/traffic.js';
 import { EX, RULE_HINT_S, connFor, fadeLevel, parkPose } from '../sim/examiner.js';
+import { boxNow } from '../sim/box-task.js';
 import { AP } from '../sim/autopilot.js';
 import { INPUT, keyUnused } from '../input/controls.js';
 import { P, playerAction } from '../sim/player.js';
@@ -233,6 +235,8 @@ function parkingNow() {
 }
 
 function parkIn() {
+  if (EX.task?.type === 'box')
+    return EX.task.phase === 'in' ? Math.max(0, -boxNow(MAP.edges[EX.task.edge]).along) : null;
   if (!parkingNow()) return null;
   const G = parkPose();
   return Math.max(0, (G.gu0 + G.gu1) / 2 - G.u);
@@ -319,10 +323,28 @@ function lookBackDue() {
   return !HUD.sawBack && HUD.reversedAt != null && EX.t - HUD.reversedAt < LOOK_BACK_HINT_S;
 }
 
+const BOX_NEAR = 45;
+const boxNear = (T) =>
+  T?.type === 'box' && T.phase !== 'soon' && !P.jx && P.e?.id === T.edge && boxNow(P.e).away < BOX_NEAR;
+function boxState(T) {
+  const e = MAP.edges[T.edge];
+  const G = boxNow(e);
+  const out = T.phase === 'out';
+  return {
+    out,
+    backs: out ? Math.abs(G.turned) < Math.PI / 2 : T.first ? T.first < 0 : squareBay(e.bay),
+    moved: T.moved,
+    entered: !!T.first,
+    along: G.along,
+    angle: G.angle,
+    road: G.road,
+  };
+}
+
 function taskState() {
   const T = EX.task;
   const s = TASK;
-  s.type = EX.phase !== 'drive' ? '' : T && T.corner ? 'corner' : parkingNow() ? 'park' : '';
+  s.type = EX.phase !== 'drive' ? '' : boxNear(T) ? 'box' : T && T.corner ? 'corner' : parkingNow() ? 'park' : '';
   if (!s.type) return s;
   s.v = P.v;
   s.gear = P.gear;
@@ -332,6 +354,7 @@ function taskState() {
   s.passed = !!T.passed;
   s.revIn = !!T.revIn;
   s.turnRound = T.type === 'turn';
+  if (s.type === 'box') s.box = boxState(T);
   if (s.type === 'park') {
     const G = parkPose();
     s.angle = G.dh;

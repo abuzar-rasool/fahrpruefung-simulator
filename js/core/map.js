@@ -11,6 +11,7 @@ import { COUNTRY_AUTOBAHN, CW, noCarriageway, useCarriageway } from './carriagew
 import { realAutobahn } from './autobahn.js';
 import { closeMappedTurns, closeTraps } from './closures.js';
 import { levelAt, levelProfiles } from './levels.js';
+import { completeTasks } from './exam-tasks.js';
 import { autobahnSeconds, planExam, roadSeconds } from './exam-route.js';
 import { OpenList } from './open-list.js';
 import { giveRingsTheWay } from './roundabouts.js';
@@ -1553,7 +1554,7 @@ export function buildPieceMap(seed) {
   M.seed = seed;
   M.built = false;
   if (!(generateMap(seed, 0) && buildGraph() && roadsAbove(M))) return null;
-  if (!town.piece && !M.role.plan) openExam(M, seed);
+  if (!town.piece) withAllTasks(M, seed, !!M.role.plan || openExam(M, seed));
   planKerbs(M, cornerSites(M), START);
   M.builtSeed = M.seed;
   M.builtKey = M.seed + '|' + (styleChoice() || 'auto') + '|' + town.id + (M.cityOnly ? '|city' : '|cityab');
@@ -2130,7 +2131,7 @@ function examRoads(M, startAt, withAutobahn) {
   });
 }
 function moveParkingBay(M, { edge, side }) {
-  M.edges[M.role.park].bay = undefined;
+  if (M.edges[M.role.park]) M.edges[M.role.park].bay = undefined;
   edge.bay = parkingBay(edge.len / 2 - 10, side);
   M.role.park = edge.id;
 }
@@ -2210,7 +2211,22 @@ function openExam(M, seed) {
   };
   return true;
 }
-const planRoute = (seed) => (MAP.info.city ? cityExam(MAP, seed) : genRoute(seed));
+function withAllTasks(M, seed, planned) {
+  if (!planned) return false;
+  const near = M.info.city && !M.info.openExam && M.route.length;
+  const autobahn = near && !M.cityOnly && !!M.role.abEntry;
+  completeTasks(M, seed, {
+    start: START.edge,
+    usable: near
+      ? examRoads(M, M.edges[START.edge].poly.at(START.s), autobahn)
+      : new Uint8Array(M.edgeList.length).fill(1),
+    inLoop: !!M.info.openExam,
+    abSecs: autobahn ? autobahnSeconds(CW) : 0,
+    moveParking: (edge, side) => moveParkingBay(M, { edge, side }),
+  });
+  return true;
+}
+const planRoute = (seed) => withAllTasks(MAP, seed, MAP.info.city ? cityExam(MAP, seed) : genRoute(seed));
 function genRoute(seed) {
   const M = MAP;
   const R = mulberry32((seed * 31337 + 7) | 0);

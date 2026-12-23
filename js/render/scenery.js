@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { TAU, hyp, mulberry32 } from '../core/util.js';
+import { bayDepth } from '../core/bays.js';
 import { MAP, kerbFree, realTown } from '../core/map.js';
 import { CW } from '../core/carriageway.js';
 import { addDrive } from '../core/kerbs.js';
@@ -333,7 +334,11 @@ export function buildScenery(scene) {
             (e.bus && e.bus.side === side && s + w + 3 > e.bus.s - 26 && s < e.bus.s + 26);
           const close = lk.front < 0.5;
           const p = e.poly.at(s + w / 2);
-          const front = e.hw + e.sw + (urban || close ? wr(0.4, 1.2) : wr(3, 6) * lk.front) + (bay ? 3.4 : 0);
+          const front =
+            e.hw +
+            e.sw +
+            (urban || close ? wr(0.4, 1.2) : wr(3, 6) * lk.front) +
+            (bay ? (e.bay?.side === side ? bayDepth(e.bay) : 2.5) + 0.9 : 0);
           const set = front + dp / 2;
           const x = p.x - p.dz * side * set;
           const z = p.z + p.dx * side * set;
@@ -1488,7 +1493,7 @@ export function buildScenery(scene) {
       for (let k = 0; k < 4; k++) occAdd([pts[k], pts[k + 1], pts[8 - k], pts[9 - k]], 'zone', 'zone');
     };
     if (e.bus) zone(e.bus.s - 15, e.bus.s + 15, e.bus.side, e.hw - 0.5, e.hw + 3);
-    if (e.bay) zone(e.bay.s0, e.bay.s1, e.bay.side, e.hw - 0.5, e.hw + 2.6);
+    if (e.bay) zone(e.bay.s0, e.bay.s1, e.bay.side, e.hw - 0.5, e.hw + bayDepth(e.bay) + 0.1);
     if (e.zebra != null) for (const sd of [1, -1]) zone(e.zebra - 5, e.zebra + 5, sd, e.hw - 0.5, e.hw + (e.sw || 0.5));
   }
 
@@ -2544,7 +2549,7 @@ function buildClutter(scene, M, rows, PL, put, parkTrees) {
     const s0 = e.trimA + 8;
     const s1 = e.len - e.trimB - 8;
     if (e.bay) {
-      const F = side(e, e.bay.s1 + 1.5, e.bay.side, e.hw + 2.5 + 0.5);
+      const F = side(e, e.bay.s1 + 1.5, e.bay.side, e.hw + bayDepth(e.bay) + 0.5);
       box(F, 0x4a5560, -0.2, 0.2, -0.15, 0.15, 0, 1.5);
       box(F, 0x20252a, -0.24, 0.24, -0.2, 0.2, 1.5, 1.56);
       box(F, 0x1b2a44, -0.22, 0.22, -0.16, 0.16, 1.7, 1.73);

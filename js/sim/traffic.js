@@ -1,5 +1,6 @@
 import { speedBeforeBump } from './bumps.js';
 import { RNG, clamp, hyp, kmh, ms, mulberry32, pick, rand, wrapPi } from '../core/util.js';
+import { BOX, boxAlong, rowFrame, rowPoint } from '../core/bays.js';
 import { MAP, guessConn, leftish, limitNow, locate, sigState, yieldsTo } from '../core/map.js';
 import { CW, laneEnding } from '../core/carriageway.js';
 import { useAutobahn } from '../core/autobahn.js';
@@ -339,8 +340,13 @@ function learnerBackedBy(P, seconds) {
 }
 const ROOM_TO_BACK_UP = 6;
 const keptClear = (P, k) => (TR.learnerBacksUp && Math.cos(P.h - LS.h[k]) > 0.7 ? ROOM_TO_BACK_UP : 0);
+function insideArea(v, { x, z, h, len }) {
+  return Math.abs((v.x - x) * Math.cos(h) + (v.z - z) * Math.sin(h)) < (len + v.len) / 2 + 1;
+}
 function playerLead(v, P, n) {
   const room = v.wid / 2 + 0.25;
+  const area = TR.keepClear;
+  if (area && !insideArea(v, area)) learnerInPath(area, area, n, room);
   const reach = Math.min(90, LS.reach + P.len / 2 + room);
   if (hyp(P.x - v.x, P.z - v.z) > reach) return;
   learnerInPath(P, P, n, room);
@@ -364,7 +370,7 @@ function learnerInPath(P, pose, n, room) {
     if (g < LEAD.gap) {
       LEAD.gap = g;
       LEAD.lv = P.v * Math.max(0, Math.cos(pose.h - LS.h[k]));
-      LEAD.w = P;
+      LEAD.w = TR.player;
     }
     return;
   }
@@ -1499,7 +1505,7 @@ function parkSeed(e) {
 }
 const busRoll = (e, asked) => mulberry32((parkSeed(e) ^ Math.imul(MAP.seed * 97 + asked, 2654435761)) >>> 0)();
 const parksAlong = (e) => e.sw && !e.bike && !e.dead;
-const hasFeatures = (e) => parksAlong(e) || !!e.narrow || !!(e.bay && e.bay.gap) || !!e.bus;
+const hasFeatures = (e) => parksAlong(e) || !!e.narrow || !!(e.bay && (e.bay.gap || e.bay.boxes)) || !!e.bus;
 function parkStep(P, dt) {
   const B = TR.parkBubble;
   B.t -= dt;
@@ -1614,6 +1620,27 @@ function parkAlong(e, R) {
     }
   return out;
 }
+function parkInBoxes(e, R) {
+  const F = rowFrame(e);
+  const { bay } = e;
+  for (let k = 0; k < bay.boxes; k++) {
+    if (k === BOX.free) continue;
+    const q = rowPoint(F, boxAlong(bay, k, bay.depth / 2), bay.depth / 2);
+    TR.parked.push({
+      type: 'car',
+      parked: true,
+      bay: true,
+      ...q,
+      h: F.h + bay.angle + (bay.angle > 1.5 && R() < 0.4 ? Math.PI : 0),
+      v: 0,
+      len: 4.3,
+      wid: 1.8,
+      ind: 0,
+      brake: false,
+      color: CAR_COLORS[Math.floor(R() * CAR_COLORS.length)],
+    });
+  }
+}
 function edgeFeatures(e, R) {
   const from = TR.parked.length;
   if (e.narrow && e.narrow.site) {
@@ -1701,6 +1728,7 @@ function edgeFeatures(e, R) {
         color: CAR_COLORS[Math.floor(R() * CAR_COLORS.length)],
       });
     }
+  if (e.bay?.boxes) parkInBoxes(e, R);
   if (e.bus && !MAP.info.big) parkBus(TR, e);
   const parked = TR.parked.slice(from);
   if (MAP.info.city) for (const v of parked) v.heightEdge = e;
@@ -1762,6 +1790,7 @@ export function trafficInit(player) {
   }
   TR.siren = null;
   TR.learnerBacksUp = false;
+  TR.keepClear = null;
   TR.parked = [];
   TR.train = { x: -9999, z: 0, on: false, len: 70 };
   for (const e of MAP.edgeList) {

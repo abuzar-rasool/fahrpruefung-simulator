@@ -64,6 +64,8 @@ import {
 } from './traffic.js';
 import { stillPullingOut } from './local-traffic.js';
 import { CAR } from './player.js';
+import { boxStep, startBox } from './box-task.js';
+import { bayDepth } from '../core/bays.js';
 import { TYRE, driveEntry, kerbContact, kerbState } from './kerb.js';
 import { driveAt, driveDepth, drivesAhead, onYard } from '../core/kerbs.js';
 
@@ -71,6 +73,7 @@ export const OBST = [];
 export const EX = { onSay: null, onFault: null, onFinish: null };
 
 export const EXAM_MAX_S = EXAM.max;
+const manoeuvring = () => !!EX.task && (!!EX.task.corner || EX.task.type === 'box');
 export const emergencyStopCommanded = () => !!EX.task && EX.task.type === 'gb' && EX.task.st === 2;
 
 export function exInit(mode, P) {
@@ -634,6 +637,7 @@ function routeOnExit(n, inE, outE, quiet) {
     keepBack(n, outE);
     if (st.task === 'gb') EX.task = { type: 'gb', st: 0, t: EX.t, edge: outE.id };
     if (st.task === 'turn' || st.task === 'rev') startCornerTask(st.task, st.site);
+    if (st.task === 'box') startBox(outE);
     if (st.second) st.second = false;
     if (st.task === 'last') {
       EX.task = { type: 'park', prev: inE, moves: 0, lastDir: 0, revT: null, stillT: 0, t: EX.t };
@@ -901,7 +905,7 @@ function routeStep(dt) {
       if (c.out.id === entryRampId()) EX.plan.push(abStepOf());
     }
   }
-  if (halting() || (EX.task && EX.task.corner)) {
+  if (halting() || manoeuvring()) {
     tm('mis', false, dt);
     return;
   }
@@ -2002,7 +2006,7 @@ export function roadChecks(dt) {
     kerbChecks(dt);
     return;
   }
-  if (far > (bay ? 2.8 : offRoadMargin(e, loc)) && !onYard(P.x, P.z)) {
+  if (far > (bay ? bayDepth(e.bay) + 0.3 : offRoadMargin(e, loc)) && !onYard(P.x, P.z)) {
     exLeftRoad();
     return;
   }
@@ -2085,13 +2089,7 @@ export function roadChecks(dt) {
     EX.tlPrev = st;
   } else EX.tlPrev = null;
   if (e.lot) EX.timers.wrong = -dt;
-  if (
-    tm(
-      'wrong',
-      lat + c2 < (e.zone ? -1 : -0.45) && P.v > 1 && !bikeAhead && !bay && !inNw && !(EX.task && EX.task.corner),
-      dt,
-    ) > 2
-  )
+  if (tm('wrong', lat + c2 < (e.zone ? -1 : -0.45) && P.v > 1 && !bikeAhead && !bay && !inNw && !manoeuvring(), dt) > 2)
     exFault(
       'wrong',
       2,
@@ -3199,7 +3197,8 @@ function taskStep(dt) {
     EX.task = { type: 'gb', st: 0, t: EX.t };
   }
   const T = EX.task;
-  TR.learnerBacksUp = T?.type === 'park' || !!T?.corner;
+  TR.learnerBacksUp = T?.type === 'park' || manoeuvring();
+  if (T?.type !== 'box') TR.keepClear = null;
   if (EX.inBay !== EX.wasBay && !EX.inBay && !EX.started) {
     EX.started = true;
     EX.pullOutT = EX.t;
@@ -3327,6 +3326,7 @@ function taskStep(dt) {
       }
     }
   } else if (T.type === 'park') parkStep(dt, T);
+  else if (T.type === 'box') boxStep(dt, T);
   else if (T.corner) cornerStep(dt, T);
 }
 export function parkPose() {

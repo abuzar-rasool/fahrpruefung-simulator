@@ -1,5 +1,6 @@
 import { ShapeUtils, Vector2 } from 'three';
 import { Poly, TAU, bezC, bezQ } from '../core/util.js';
+import { bayDepth, boxAlong, rowFrame, rowPoint } from '../core/bays.js';
 import { RB as STANDARD_RING } from '../core/map.js';
 import { KERB, armKerb, cornerCurve, cornerFits, hasCorner, mouthExt } from '../core/kerbs.js';
 
@@ -400,6 +401,17 @@ export function portalReach(M) {
   return out;
 }
 
+function boxLines(b, e) {
+  const F = rowFrame(e);
+  for (let k = 0; k <= e.bay.boxes; k++) {
+    const at = (right, half) => rowPoint(F, boxAlong(e.bay, k - 0.5, right) + half, right);
+    const ends = [0.05, bayDepth(e.bay) - 0.25].flatMap((right, i) => [
+      at(right, i ? -0.06 : 0.06),
+      at(right, i ? 0.06 : -0.06),
+    ]);
+    b.quad(...ends.map((q) => b.v(q.x, 0.02, q.z)));
+  }
+}
 export function edgeSurface(B, K, e, core, bat, kerbJob, onBay, reach = null, mask = null) {
   const hw = e.hw;
   const roads = [B.asph, B.zone, B.ab, B.bay];
@@ -473,13 +485,14 @@ export function edgeSurface(B, K, e, core, bat, kerbJob, onBay, reach = null, ma
       }
       const a = bay.s0 - e.trimA;
       const b = bay.s1 - e.trimA;
-      const bw = 2.5 * side;
+      const bw = bayDepth(bay) * side;
       kerbJob(() => baySideKerbs(K, e, core, side, hw, lo, hi, 0, a));
       kerbJob(() => baySideKerbs(K, e, core, side, hw, lo, hi, b, core.len));
       const mid = core.slice(a, b);
       ribbon(B.bay, mid, Math.min(o0, o0 + bw), Math.max(o0, o0 + bw), 0.004);
       ribbon(B.walk, mid, Math.min(o0 + bw, o1 + bw), Math.max(o0 + bw, o1 + bw), 0.13);
-      dashes(B.white, mid, o0, 0.12, 0.02, 1, 1);
+      if (bay.boxes) boxLines(B.white, e);
+      else dashes(B.white, mid, o0, 0.12, 0.02, 1, 1);
       ribbon(B.walk, core.slice(a - 0.3, a), Math.min(o0, o1 + bw), Math.max(o0, o1 + bw), 0.13);
       ribbon(B.walk, core.slice(b, b + 0.3), Math.min(o0, o1 + bw), Math.max(o0, o1 + bw), 0.13);
       onBay(mid.at(mid.len / 2), side);

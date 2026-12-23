@@ -3,12 +3,15 @@ import { clamp } from '../core/util.js';
 import { onRing, signalSide } from '../core/roundabouts.js';
 import { AP } from '../sim/autopilot.js';
 import { EX, LOOK_WIN, connFor, mirrorOk, shJudge } from '../sim/examiner.js';
+import { boxNow } from '../sim/box-task.js';
+import { squareBay } from '../core/bays.js';
 import { P } from '../sim/player.js';
 import { TR } from '../sim/traffic.js';
 
 const MIRROR_FROM = 60;
 const SHOULDER = { seconds: 3, nearest: 8, farthest: 30 };
 const STANDING = 0.3;
+const BESIDE = -12;
 
 const mirrorMissing = (side) => !mirrorOk(side, EX.t);
 const shoulderMissing = (side) => shJudge(side, EX.t, EX.t) !== null;
@@ -22,9 +25,17 @@ export function turnSide() {
   return signalSide(connFor(n, P.e, step.out));
 }
 
+function beforeBox(task) {
+  if (task.phase === 'out') return !task.moved;
+  if (task.phase !== 'in' || task.first || P.e?.id !== task.edge) return false;
+  const { along } = boxNow(P.e);
+  return squareBay(P.e.bay) ? P.v < STANDING && along > 0 : along > BESIDE;
+}
+
 function beforeReversing() {
   const task = EX.task;
-  if (!task || task.revT != null || P.v >= STANDING) return false;
+  if (!task || task.revT != null || (P.v >= STANDING && task.type !== 'box')) return false;
+  if (task.type === 'box') return beforeBox(task);
   return task.corner ? !!task.passed : task.type === 'park' && P.e?.id === MAP.role.park;
 }
 

@@ -14,9 +14,9 @@ import { useCity } from '../helpers/fingerprint.js';
 const EVERY = TOPICS.map(({ id }) => id);
 const OFFERED = {
   offenbach: EVERY,
-  frankfurt: ['left', 'right', 'giveway', 'zebra'],
+  frankfurt: ['left', 'right', 'giveway', 'zebra', 'basics'],
   'frankfurt-kalbach': ['left', 'right', 'rvl', 'roundabout', 'giveway', 'narrow', 'zebra', 'basics'],
-  'frankfurt-rebstock': ['left', 'right', 'narrow'],
+  'frankfurt-rebstock': ['left', 'right', 'narrow', 'basics'],
 };
 const use = (town) => (town === 'offenbach' ? useCity(1, 'exam') : useTown(town, 1));
 

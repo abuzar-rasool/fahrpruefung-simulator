@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { useBayTable } from '../../js/core/bays.js';
 import { MAP, setCityGraph } from '../../js/core/map.js';
 import { readFacts } from '../../js/core/facts.js';
 import { useFitTable } from '../../js/core/kerbs.js';
@@ -35,6 +36,7 @@ export function useCity(seed, route = 'city') {
   const graph = readJson(CITY_GRAPH);
   setCityGraph(graph, readFacts(readJson(CITY_FACTS), graph));
   useFitTable(readJson(CITY_FITS));
+  useBayTable(readJson(path.join(path.dirname(CITY_GRAPH), 'bays.json')));
   MAP.town = 'offenbach';
   MAP.city = true;
   MAP.cityOnly = route === 'city';

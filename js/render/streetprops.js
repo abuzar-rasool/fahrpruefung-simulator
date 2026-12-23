@@ -1,4 +1,5 @@
 import { clamp, mulberry32 } from '../core/util.js';
+import { bayDepth } from '../core/bays.js';
 import { heightAt } from '../core/levels.js';
 import { RB, leftArrow } from '../core/map.js';
 import { CW } from '../core/carriageway.js';
@@ -566,8 +567,8 @@ export function streetProps(M, { has = (type) => !PIC_ONLY.test(type), lampProps
         const q = mid.at(mid.len / 2);
         addSign(
           'park',
-          q.x - q.dz * side * (hw + 2.5 + 0.7),
-          q.z + q.dx * side * (hw + 2.5 + 0.7),
+          q.x - q.dz * side * (hw + bayDepth(bay) + 0.7),
+          q.z + q.dx * side * (hw + bayDepth(bay) + 0.7),
           Math.atan2(q.dz * side, q.dx * side),
           0.6,
           2.1,

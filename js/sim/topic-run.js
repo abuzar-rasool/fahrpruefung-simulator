@@ -1,4 +1,5 @@
 import { MAP } from '../core/map.js';
+import { boxSoon } from './box-task.js';
 import { EX } from './examiner.js';
 import { parkVan } from './street-events.js';
 import { TR, spawnZebraPed } from './traffic.js';
@@ -10,6 +11,7 @@ const TASK_DONE = {
   turn: ['umkehrok', 'turnHint', 'turnBad'],
   rev: ['revok', 'revMinor', 'revBad'],
   park: ['parkok', 'parkMinor', 'parkBad'],
+  box: ['boxok', 'boxMinor', 'boxBad'],
 };
 const TASK_REST = 3;
 
@@ -22,6 +24,7 @@ function stageVan({ edge, dir, s }) {
 export function stagePlace(stage) {
   STAGE.walker = null;
   if (!stage) return;
+  if (stage.box) boxSoon(MAP.edges[stage.box]);
   if (stage.node) EX.sitBook.wish = { node: stage.node, ids: stage.ids };
   if (stage.van) stageVan(stage.van);
   if (stage.zebra) {

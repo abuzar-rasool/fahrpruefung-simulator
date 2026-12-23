@@ -128,7 +128,7 @@ export function mapRoads(M) {
       trimB: e.trimB || 0,
       bus: e.bus || null,
       zebra: e.zebra,
-      bay: e.bay ? { s0: e.bay.s0, s1: e.bay.s1, side: e.bay.side } : null,
+      bay: e.bay ? { ...e.bay } : null,
       laneEnd: e.laneEnd || null,
     };
   });

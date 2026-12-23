@@ -29,6 +29,7 @@ import {
 } from './examiner.js';
 import { CAR, WHEEL_MAX } from './player.js';
 import { reverseSteer } from './basictasks.js';
+import { boxWay } from './box-task.js';
 import { hurryStopRoom } from './street-events.js';
 import { strollerRoom } from './junction-scene.js';
 import { stillPullingOut } from './local-traffic.js';
@@ -61,6 +62,7 @@ export function apStart() {
   AP.wheel = null;
   AP.lc = null;
   AP.lastPoly = null;
+  AP.box = null;
   AP.miss = new Set();
   AP.astray = false;
   Object.assign(GAZE, { queue: [], cur: null, t: 0, gap: 0, last: {}, seen: {} });
@@ -201,6 +203,7 @@ export function apStep(dt, P) {
   if (AP.mode === 'ab') return apAb(dt, P);
   if (AP.mode === 'park') return apPark(dt, P);
   if (AP.mode === 'corner') return apCorner(dt, P);
+  if (AP.mode === 'box') return apBox(dt, P);
   if (!AP.g) {
     const e = MAP.edges[START.edge];
     const ln = e.lane[0];
@@ -343,6 +346,10 @@ export function apStep(dt, P) {
       AP.ck = { ph: 'look', t: 0 };
     }
   }
+  if (EX.task?.type === 'box' && EX.task.phase === 'in' && g.e.id === EX.task.edge && !g.conn) {
+    off = toBox(g, P);
+    ind = 1;
+  } else if (AP.box?.left && !g.conn) off = fromBox(g);
   if (EX.task && EX.task.type === 'halt' && !g.conn) {
     ind = 1;
     exLook('mirror');
@@ -722,4 +729,104 @@ function apCorner(dt, P) {
   }
   AP.wheel = AP.mode === 'corner' ? d * CAR.ratio : null;
   P.v = Math.abs(v);
+}
+
+const WAY_OUT = { room: 0.4, next: [0.4, 1, 1.6] };
+const BOX_LANE = { ease: 14, back: 12, speed: 0.8 };
+function besideLane(e, way) {
+  const lane = e.lane[e.bay.side > 0 ? 0 : 1];
+  const q = lane.at(lane.len / 2);
+  return way.lat + e.hw - e.poly.project(q.x, q.z).dist;
+}
+
+function toBox(g, P) {
+  AP.box ??= { way: boxWay(g.e), phase: 'look', t: 0, u: 0 };
+  const { way } = AP.box;
+  const start = way.at(0);
+  const dist = (start.x - P.x) * Math.cos(start.h) + (start.z - P.z) * Math.sin(start.h);
+  exLook('mirror');
+  g.v = Math.min(g.v, Math.sqrt(2 * Math.max(0, dist)));
+  if (dist < 0.05) {
+    g.v = 0;
+    AP.mode = 'box';
+  }
+  return besideLane(g.e, way) * smooth(clamp((BOX_LANE.ease - dist) / BOX_LANE.back, 0, 1));
+}
+
+function fromBox(g) {
+  const { left, way } = AP.box;
+  const k = clamp((g.s - left) / BOX_LANE.back, 0, 1);
+  if (k === 1) AP.box = null;
+  return besideLane(g.e, way) * (1 - smooth(k));
+}
+
+function inTheWay({ x, z, h }) {
+  const { len, wid } = EX.P;
+  return TR.veh.some((v) => {
+    const c = Math.cos(h);
+    const s = Math.sin(h);
+    const dx = v.x - x;
+    const dz = v.z - z;
+    const along = Math.abs(Math.cos(v.h - h));
+    const across = Math.abs(Math.sin(v.h - h));
+    return (
+      Math.abs(dx * c + dz * s) < (len + along * v.len + across * v.wid) / 2 + WAY_OUT.room &&
+      Math.abs(dz * c - dx * s) < (wid + along * v.wid + across * v.len) / 2 + WAY_OUT.room
+    );
+  });
+}
+const swingBlocked = ({ way, u }, sign) => WAY_OUT.next.some((m) => inTheWay(way.at(clamp(u + sign * m, 0, way.len))));
+const wayOutBlocked = (K) =>
+  K.u > K.way.arc ? [0, K.way.arc / 2].some((u) => inTheWay(K.way.at(u))) : swingBlocked(K, -1);
+
+function boxLook(K, backwards, next) {
+  if (K.t > 0.4) exLook('mirror');
+  if (K.t > 0.9) exLook('shR');
+  if (K.t > 1.5) exLook('shL');
+  const free = K.t > PARK_WAIT.longest || !carComing(EX.P, PARK_WAIT.before);
+  if (K.t > 2.2 && free && !(next === 'out' && wayOutBlocked(K))) Object.assign(K, { phase: next, t: 0 });
+  EX.P.gear = backwards ? 'R' : 'D';
+}
+
+function apBox(dt, P) {
+  const K = AP.box;
+  const { way } = K;
+  K.t += dt;
+  let v = 0;
+  AP.rev = false;
+  P.ind = K.phase === 'look' || K.phase === 'in' ? 1 : 0;
+  if (K.phase === 'look') boxLook(K, way.backwards, 'in');
+  else if (K.phase === 'stand') {
+    P.gear = 'N';
+    if (EX.task?.phase !== 'in' && K.t > 1) Object.assign(K, { phase: 'lookOut', t: 0 });
+  } else if (K.phase === 'lookOut') boxLook(K, !way.backwards, 'out');
+  else if (K.phase === 'out' ? wayOutBlocked(K) : K.phase === 'in' && swingBlocked(K, 1)) exLook('shL');
+  else if (carComing(P, PARK_WAIT.during) && K.u < way.arc && (K.held = (K.held || 0) + dt) < PARK_WAIT.longest)
+    exLook('shL');
+  else {
+    const into = K.phase === 'in';
+    const sign = into ? way.sign : -way.sign;
+    v = sign * BOX_LANE.speed * clamp(K.t / 0.8, 0.2, 1);
+    K.u = clamp(K.u + (into ? 1 : -1) * Math.abs(v) * dt, 0, way.len);
+    exLook('mirror');
+    exLook(Math.floor(K.t) % 2 ? 'shR' : 'shL');
+    AP.rev = sign < 0;
+    if (into && K.u >= way.len) Object.assign(K, { phase: 'stand', t: 0, held: 0 });
+  }
+  const q = way.at(K.u);
+  P.yawRate = wrapPi(q.h - P.h) / dt;
+  Object.assign(P, { x: q.x, z: q.z, h: q.h, v: Math.abs(v) });
+  AP.wheel = K.u < way.arc && K.u > 0 ? way.steer * CAR.ratio : 0;
+  if (K.phase !== 'out' || K.u > 0) return;
+  const g = AP.g;
+  g.dead = false;
+  const idx = g.e.bay.side > 0 ? 0 : 1;
+  placeOnLane(g, g.e, idx, laneOf(g, g.e, idx).project(P.x, P.z).s);
+  g.v = P.v;
+  P.gear = 'D';
+  K.left = g.s;
+  AP.prevOff = besideLane(g.e, way);
+  AP.mode = 'road';
+  AP.rev = false;
+  AP.wheel = null;
 }

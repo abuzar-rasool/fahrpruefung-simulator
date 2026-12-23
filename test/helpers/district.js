@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { useBayTable } from '../../js/core/bays.js';
 import { MAP, buildPieceMap, setCityGraph } from '../../js/core/map.js';
 import { readFacts } from '../../js/core/facts.js';
 import { useFitTable } from '../../js/core/kerbs.js';
@@ -28,6 +29,7 @@ function loadDistrict(id, seed) {
   const graph = read('graph.json');
   setCityGraph(graph, readFacts(read('facts.json'), graph));
   useFitTable(read('fits.json'));
+  useBayTable(read('bays.json'));
   Object.assign(MAP, { town: id, city: true, cityOnly: true, built: false, seed });
   seedRng(seed);
   buildPieceMap(seed);

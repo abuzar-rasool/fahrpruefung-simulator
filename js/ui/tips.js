@@ -268,6 +268,10 @@ const TIPS = {
     'Rückwärts längs einparken: rechts blinken, neben dem vorderen Auto anhalten (etwa 50 cm Seitenabstand, Heck an Heck). Rundumblick, Rückwärtsgang. Langsam zurück, Lenkrad ganz nach rechts, bis das Auto etwa 45° steht. Lenkrad gerade, weiter zurück, bis die rechte vordere Ecke am Heck des Vordermanns vorbei ist. Dann ganz nach links einschlagen, bis das Auto parallel steht. Höchstens zwei Korrekturzüge, nicht an den Bordstein stoßen, Handbremse anziehen.',
     'Reverse parallel parking: indicate right, stop beside the front car (about 50 cm apart, rear ends level). Look all round, select reverse. Back slowly on full right lock until the car is at about 45°. Straighten the wheel and keep backing until your front right corner clears the car ahead. Then full left lock until you are parallel. Two corrections at most, do not touch the kerb, apply the handbrake.',
   ],
+  box: [
+    'In eine Parklücke quer zur Straße: rechts blinken, mit etwa 1,5 m Abstand vorbeifahren, bis das Heck an der Lücke vorbei ist, anhalten. Rundumblick, Rückwärtsgang, langsam zurück und voll nach rechts lenken, bis das Auto gerade zwischen den Linien steht. Dann gerade zurück, bis nichts mehr in die Fahrbahn ragt. Steht die Lücke schräg, fahre vorwärts hinein: Schulterblick nach rechts, dann einlenken. Höchstens zwei Korrekturzüge.',
+    'Into a bay at a right angle to the road: indicate right, drive past about 1.5 m away until your rear end has cleared the space, and stop. Look all round, select reverse, go back slowly on full right lock until the car is straight between the lines. Then straight back until nothing sticks out into the road. If the bay is slanted, drive in forwards: look over your right shoulder, then steer in. Two corrections at most.',
+  ],
   umkehr: [
     'Umkehren, am besten so: an der Einmündung rechts vorbeifahren, rechts blinken, etwa eine Wagenlänge dahinter anhalten. Rundumblick, Rückwärtsgang, langsam rückwärts rechts um die Ecke, dicht am Bordstein. Dann links blinken und vorwärts heraus. Vorwärts hinein und rückwärts heraus ist erlaubt, aber schlechter: du fährst rückwärts in den Verkehr.',
     'Turning round, best like this: drive past the side street on the right, indicate right, stop about a car length beyond it. Look all round, reverse gear, slowly back round the corner to the right, close to the kerb. Then indicate left and drive out forwards. Forwards in and reversing out is allowed but worse: you reverse into traffic.',
@@ -344,10 +348,12 @@ export function tipFor(code) {
               ? 'kerb'
               : /^park/.test(code)
                 ? 'park'
-                : /^turn(Bad|Moves|Hint)$|^umkehr/.test(code)
-                  ? 'umkehr'
-                  : /^rev(Bad|Minor|ok)$/.test(code)
-                    ? 'rev'
-                    : null;
+                : /^box/.test(code)
+                  ? 'box'
+                  : /^turn(Bad|Moves|Hint)$|^umkehr/.test(code)
+                    ? 'umkehr'
+                    : /^rev(Bad|Minor|ok)$/.test(code)
+                      ? 'rev'
+                      : null;
   return k ? TIPS[k] : null;
 }

@@ -1,5 +1,6 @@
 import { beginSweep } from './contact.js';
 import { busEmit } from '../core/events.js';
+import { bayDepth } from '../core/bays.js';
 import { MAP, START, buildMap } from '../core/map.js';
 import { CW, entryS } from '../core/carriageway.js';
 import { useAutobahn } from '../core/autobahn.js';
@@ -263,7 +264,10 @@ function offRoadGap() {
   const loc = P.loc;
   if (!loc) return Infinity;
   if (onYard(P.x, P.z)) return -1;
-  const gap = loc.dist - loc.e.hw - (EX.inBay ? Math.max(2.8, offRoadMargin(loc.e, loc)) : offRoadMargin(loc.e, loc));
+  const gap =
+    loc.dist -
+    loc.e.hw -
+    (EX.inBay ? Math.max(bayDepth(loc.e.bay) + 0.3, offRoadMargin(loc.e, loc)) : offRoadMargin(loc.e, loc));
   if (gap <= 0 || !P.jx) return gap;
   let nearest = Infinity;
   for (const c of P.jx.node.conns) nearest = Math.min(nearest, c.poly.project(P.x, P.z).dist);

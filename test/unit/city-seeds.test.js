@@ -1,7 +1,8 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { MAP, START } from '../../js/core/map.js';
-import { EXAM, autobahnSeconds, isCountryRoad, planSeconds, roadSeconds } from '../../js/core/exam-route.js';
+import { EXAM, autobahnSeconds, isCountryRoad, roadSeconds } from '../../js/core/exam-route.js';
+import { latestSeconds, routeSeconds } from '../../js/core/exam-tasks.js';
 import { CW } from '../../js/core/carriageway.js';
 import { AUTOBAHN_SEEDS, useCity } from '../helpers/fingerprint.js';
 import { closeCity } from '../helpers/exam-drive.js';
@@ -24,9 +25,9 @@ function checkExam(label) {
   const { route, info } = MAP;
   assert.equal(info.attempt, 0, `${label}: the first town already has a route`);
   assertDrivable(MAP.edges[START.edge], route, label);
-  const planned = planSeconds(MAP, MAP.edges[START.edge], 0, route, autobahnSeconds(CW));
+  const planned = routeSeconds(MAP, MAP.edges[START.edge], 0, route, autobahnSeconds(CW));
   assert.ok(Math.abs(planned - info.route.min * 60) < 5, `${label}: ${planned} s against ${info.route.min} min`);
-  assert.ok(planned <= EXAM.country.latest && planned >= EXAM.shortest, `${label}: ${planned} s`);
+  assert.ok(planned <= latestSeconds() && planned >= EXAM.shortest, `${label}: ${planned} s`);
   const streets = route.map(edgeOf);
   assert.ok(sum(streets.filter(isCountryRoad), roadSeconds) >= EXAM.fast.enough, `${label}: country road`);
   const zone = streets.filter((e) => e.kind === 'zone');

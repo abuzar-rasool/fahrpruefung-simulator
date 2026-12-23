@@ -205,8 +205,8 @@ export const TOPICS = [
     id: 'basics',
     de: 'Grundfahraufgaben',
     en: 'Basic driving tasks',
-    noteDe: 'Gefahrbremsung, umkehren, rückwärts um die Ecke, einparken',
-    noteEn: 'Emergency stop, turning round, reversing round a corner, parking',
+    noteDe: 'Gefahrbremsung, umkehren, rückwärts um die Ecke, längs und quer einparken',
+    noteEn: 'Emergency stop, turning round, reversing round a corner, parallel and bay parking',
     goodDe: 'Die Aufgabe ist geschafft.',
     goodEn: 'You did the task.',
     goals: {
@@ -225,6 +225,10 @@ export const TOPICS = [
       park: [
         ['Rückwärts einparken', 'Der Prüfer sagt dir, wo.'],
         ['Reverse into a parking space', 'The examiner tells you where.'],
+      ],
+      box: [
+        ['In eine Parklücke einfahren', 'Quer oder schräg zur Straße, vorwärts oder rückwärts.'],
+        ['Park in a bay', 'At a right angle or slanted, forwards or backwards.'],
       ],
     },
   },

@@ -14,6 +14,7 @@ const AFTER = { junction: 60, zebra: 45, narrow: 45, country: 60 };
 const ONWARD = 330;
 const QUIET = 100;
 const COUNTRY = { limit: 70, run: 320, runUp: 240 };
+const BOX_RUN_UP = 65;
 const LANE_ROOM = 110;
 const CRAMPED = 30;
 const LANE_CHANGE = { before: 60, speed: 12 };
@@ -22,7 +23,7 @@ const SPREAD = 140;
 const MOST = 24;
 const PACE = { town: 7, country: 14 };
 const WAITS = 15;
-const TASK_S = { gb: 25, turn: 60, rev: 60, park: 60 };
+const TASK_S = { gb: 25, turn: 60, rev: 60, park: 60, box: 75 };
 const AB = { rampRun: 440, mainRun: 1170, merged: 250, left: 90, rampSpeed: 60 / 3.6, speed: 105 / 3.6, mean: 27 };
 
 const laneOf = (net, k) => net.edges[k >> 1].lane[k & 1];
@@ -344,6 +345,30 @@ function taskPlace(roads, kind, k, step, more = {}) {
   };
 }
 
+function boxPlace(e) {
+  if (!e.street || !drivable(e)) return [];
+  const { side, s0, s1 } = e.bay;
+  const dir = side > 0 ? 0 : 1;
+  const middle = e.poly.at((s0 + s1) / 2);
+  const lane = e.lane[dir];
+  const s = Math.max(RUN_UP.edge, lane.project(middle.x, middle.z).s - BOX_RUN_UP);
+  const q = lane.at(s);
+  return {
+    kind: 'box',
+    site: e.id,
+    x: middle.x,
+    z: middle.z,
+    name: roadName(e, (s0 + s1) / 2),
+    spot: { edgeId: e.id, dir, s, x: q.x, z: q.z, h: Math.atan2(q.dz, q.dx), street: e.street, plan: [] },
+    stage: { box: e.id },
+    metres: 0,
+    task: 'box',
+    way: [e.id],
+    finish: { edge: e.id, dir, s },
+    quiet: ONWARD,
+  };
+}
+
 function basicTasks(roads) {
   const { net, loop } = roads;
   const M = net.M;
@@ -360,7 +385,8 @@ function basicTasks(roads) {
   const parking = bay?.gap
     ? taskPlace(roads, 'park', net.state(M.role.park, bay.side > 0 ? 0 : 1), {}, { then: [] })
     : [];
-  return [...quiet, ...corners, ...[parking].flat()];
+  const boxes = (M.role.boxes || []).flatMap((id) => boxPlace(M.edges[id]));
+  return [...quiet, ...corners, ...[parking].flat(), ...boxes];
 }
 
 function exitName(M, ref) {
