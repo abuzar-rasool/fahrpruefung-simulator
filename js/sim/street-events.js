@@ -188,7 +188,7 @@ export function parkVan(TR, { e, idx, s }) {
 }
 
 function reopenLane(van) {
-  delete van.e.narrow;
+  van.e.narrow = undefined;
   van.e.lane[van.idx] = van.lane;
 }
 

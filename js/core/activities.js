@@ -43,9 +43,9 @@ function siteFor(kind, { e, q }) {
 export function placeMappedStops(edges, points) {
   const grid = makeGrid(40);
   for (const e of edges) {
-    delete e.zebra;
-    delete e.zebraNear;
-    delete e.bus;
+    e.zebra = undefined;
+    e.zebraNear = undefined;
+    e.bus = undefined;
     if (!carriesStops(e)) continue;
     for (let i = 1; i < e.poly.p.length; i++) gridAddSegment(grid, e, e.poly.p[i - 1], e.poly.p[i], 12);
   }

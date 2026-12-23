@@ -1,4 +1,5 @@
 import { busEmit } from '../core/events.js';
+import { PLAYER_FIELDS, withFields } from '../core/fields.js';
 import { clamp, smooth01, wrapPi } from '../core/util.js';
 import { newRide, newTyres } from './suspension.js';
 import { TR, parkAround } from './traffic.js';
@@ -40,7 +41,7 @@ function wheelThatLeavesTheKerb(guard) {
   return clamp(wheelForCurvature(error / (P.sv * GUARD.settleTime), P.sv), -limit, limit);
 }
 
-export const P = { len: CAR.len, wid: CAR.wid, isPlayer: true, navEv: [] };
+export const P = withFields(PLAYER_FIELDS, { len: CAR.len, wid: CAR.wid, isPlayer: true, navEv: [] });
 export function playerReset(x, z, h, v) {
   busEmit('carPlaced');
   Object.assign(P, {

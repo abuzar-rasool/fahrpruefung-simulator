@@ -32,6 +32,10 @@ contributors are in [CONTRIBUTING.md](../CONTRIBUTING.md) and [CONVENTIONS.md](C
 The **simulation runs without a browser.** `core`, `sim` and `input` import nothing from `render`, `ui` or `app`, so the
 tests import them in Node directly, and a whole exam can run headless (`test/integration/demo-drive.test.js`).
 
+Every street, junction, way over a junction, vehicle and the player's car starts with all the fields it can ever have
+(`js/core/fields.js`). Objects of one kind then have one shape, and the browser reads them about twice as fast. Name a
+new field there, and set a field to `undefined` instead of deleting it; `test/unit/fields.test.js` checks both.
+
 ## Start-up
 
 ```

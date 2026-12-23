@@ -41,6 +41,18 @@ export function gridAt(g, x, z) {
   return g.cells.get(keyOf(Math.floor(x / g.cell), Math.floor(z / g.cell))) || [];
 }
 
+const MANY = 24;
+function ascending(list) {
+  if (list.length > MANY) return list.sort((p, q) => p - q);
+  for (let i = 1; i < list.length; i++) {
+    const v = list[i];
+    let k = i - 1;
+    for (; k >= 0 && list[k] > v; k--) list[k + 1] = list[k];
+    list[k + 1] = v;
+  }
+  return list;
+}
+
 export function gridNear(g, x, z, r, out = []) {
   return gridBox(g, x - r, x + r, z - r, z + r, out);
 }
@@ -62,7 +74,7 @@ export function gridBox(g, x0, x1, z0, z1, out = []) {
           out.push(i);
         }
     }
-  return out.sort((p, q) => p - q);
+  return ascending(out);
 }
 
 const MAP_GRIDS = new WeakMap();

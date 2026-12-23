@@ -7,6 +7,7 @@ import { laneLevel, levelAt } from '../core/levels.js';
 import { signalSide } from '../core/roundabouts.js';
 import { gridAdd, gridNear, listGrid, listNear, makeGrid, mapGrids } from '../core/grid.js';
 import { SIM } from '../core/state.js';
+import { VEHICLE_FIELDS, withFields } from '../core/fields.js';
 import { closureProps, closuresOf } from '../core/closures.js';
 import { loweredFree } from '../core/kerbs.js';
 import { roadsOnPavement } from '../core/pavement.js';
@@ -45,7 +46,7 @@ const CAR_COLORS = [0xd9d9d9, 0x2b2b2e, 0x8a8f96, 0xf2f2f2, 0x1f3a5f, 0x7a1f1f, 
 
 export function mkVeh(type) {
   const bike = type === 'bike';
-  return {
+  return withFields(VEHICLE_FIELDS, {
     id: TR.nextId++,
     type,
     len: bike ? 1.8 : 4.3,
@@ -92,7 +93,7 @@ export function mkVeh(type) {
     passUntil: 0,
     trail: null,
     cycleLo: null,
-  };
+  });
 }
 export const laneOf = (v, e, idx) => (v.type === 'bike' && !v.carLane && e.blane ? e.blane[idx] : e.lane[idx]);
 export const endNode = (e, idx) => (idx === 0 ? e.nb : e.na);
@@ -621,7 +622,8 @@ function exitRoom(c, v) {
   const ln = c.out.lane[c.outIdx];
   const held = pairHeld(c) || (MAP.info.city && !(v && v.isPlayer) && redBeyond(c));
   let room = 1e9;
-  for (const W of TR.veh) if (W !== v) room = Math.min(room, exitRoomFrom(c, W, ln, held));
+  for (const W of TR.veh)
+    if (W !== v && (W.conn ? W.conn.out : W.e) === c.out) room = Math.min(room, exitRoomFrom(c, W, ln, held));
   const P = TR.player;
   if (P && P !== v && !v.isGhost) room = Math.min(room, exitRoomFrom(c, P, ln, held));
   return room;
@@ -961,7 +963,7 @@ export function mustWait(v, n, c, front, dt, room = true) {
     }
     return true;
   };
-  for (const W of TR.veh) if (check(W)) return 2;
+  for (const W of TR.veh) if ((W.jn === n || W.apNode === n || wayTo(W, n)) && check(W)) return 2;
   if (TR.player && !v.isGhost && check(TR.player)) return 2;
   return 0;
 }
@@ -2322,6 +2324,11 @@ function mkAb(dir, s, lane) {
     brake: false,
     polite: RNG() < 0.55,
     lcT: rand(0, 2),
+    lcIntent: null,
+    old: null,
+    dead: false,
+    lv: 0,
+    d: 0,
     color: truck ? pick([0xe8e8e8, 0x2c4a7c, 0x8c2f2f, 0x3f6b3f]) : pick(CAR_COLORS),
   };
   if ((fast || laneEnding(s)) && dir > 0) c.ln = Math.max(c.ln, 1, CW.dropN || 0);

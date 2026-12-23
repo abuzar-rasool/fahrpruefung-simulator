@@ -11,7 +11,15 @@ export const wrapPi = (a) => {
 };
 export const kmh = (v) => v * 3.6;
 export const ms = (k) => k / 3.6;
-export const hyp = Math.hypot;
+export const hyp = (x, z) => {
+  const a = Math.abs(x);
+  const b = Math.abs(z);
+  const most = Math.max(a, b);
+  if (!(most > 0 && most < Infinity)) return Math.hypot(x, z);
+  const p = a / most;
+  const q = b / most;
+  return Math.sqrt(p * p + q * q) * most;
+};
 export const escHtml = (t) =>
   String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
