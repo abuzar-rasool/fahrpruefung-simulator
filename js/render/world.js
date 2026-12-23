@@ -2604,10 +2604,11 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
   };
 
   const one = (v, sidewalk = false) => {
-    shown = trafficPose(v, clock, lead);
-    baseY = vehicleHeight(v, profiles, shown.x, shown.z) + (sidewalk ? WALK_Y : 0);
+    const lift = sidewalk ? WALK_Y : 0;
     const dist2 = (v.x - px) ** 2 + (v.z - pz) ** 2;
-    if (visible && !visible(v, baseY, dist2)) return;
+    if (visible && !visible(v, vehicleHeight(v, profiles, v.x, v.z) + lift, dist2)) return;
+    shown = trafficPose(v, clock, lead);
+    baseY = vehicleHeight(v, profiles, shown.x, shown.z) + lift;
     pitch = sidewalk ? 0 : vehiclePitch(v, profiles, baseY, shown);
     if (v.onPavement && VR.parts.contact) baseY += WALK_Y;
     if (v.type === 'bus' && v.lo0 > v.lane) baseY += 0.14 * ((v.lo - v.lane) / (v.lo0 - v.lane));

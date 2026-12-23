@@ -60,9 +60,10 @@ function lanePose(v, clock, lead) {
 }
 
 export function trafficPose(v, clock, lead) {
+  if (v.type === 'ped') return v;
   if (followsLane(v)) return lanePose(v, clock, lead);
   const speed = v.sv ?? v.v;
-  if (v.parked || v.type === 'ped') return v;
+  if (v.parked) return v;
   if (!speed) {
     TRAFFIC.delete(v);
     return v;
