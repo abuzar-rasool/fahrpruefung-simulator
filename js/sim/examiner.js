@@ -128,6 +128,7 @@ export function exInit(mode, P) {
     yellow: null,
     nwIn: false,
     bikeLeader: null,
+    bikesNear: new WeakMap(),
     narrowId: 0,
     missN: {},
     calmT: -99,
@@ -2295,9 +2296,27 @@ export const BIKE_GAP = { town: 1.5, rural: 2, lane: 0.7 };
 const outOfTown = (e) => !!e && e.kind === 'land';
 const onCycleLane = (w) => !w.carLane || (w.cycleLo != null && w.lo - w.cycleLo < 0.3);
 export const bikeGapNeed = (e, w) => (onCycleLane(w) ? BIKE_GAP.lane : outOfTown(e) ? BIKE_GAP.rural : BIKE_GAP.town);
-function bikePass(P, w, dy) {
-  const gap = Math.abs(dy) - ((P.wid || 1.8) + (w.wid || 0.6)) / 2;
-  if (gap >= bikeGapNeed(P.e, w)) return;
+const BIKE_FAIR = { still: 0.3, junction: 40, moveOff: 5, closer: 0.2, react: 3 };
+const sideGap = (P, w, dy) => Math.abs(dy) - ((P.wid || 1.8) + (w.wid || 0.6)) / 2;
+function rememberBike(P, w, beside, gap) {
+  const seen = EX.bikesNear.get(w);
+  const b = seen || { leftLaneT: -99, stoodT: -99, stoodGap: 0 };
+  if (!seen) EX.bikesNear.set(w, b);
+  const onLane = onCycleLane(w);
+  if (b.onLane && !onLane) b.leftLaneT = EX.t;
+  b.onLane = onLane;
+  if (!beside) b.stoodT = -99;
+  else if (P.v < BIKE_FAIR.still && w.v < BIKE_FAIR.still && P.apNode && P.apDist < BIKE_FAIR.junction)
+    Object.assign(b, { stoodT: EX.t, stoodGap: gap });
+  return b;
+}
+function fairBikeGap(P, w, b) {
+  const need = bikeGapNeed(P.e, w);
+  if (EX.t - b.stoodT < BIKE_FAIR.moveOff) return Math.min(need, b.stoodGap - BIKE_FAIR.closer);
+  return EX.t - b.leftLaneT < BIKE_FAIR.react ? Math.min(need, BIKE_GAP.lane) : need;
+}
+function bikePass(P, gap, need) {
+  if (gap >= need) return;
   const rural = outOfTown(P.e);
   exFault(
     'bikegap',
@@ -2500,8 +2519,10 @@ export function followCheck(dt) {
     if (dx > 90) return;
     const dy = -(w.x - P.x) * sh + (w.z - P.z) * ch;
     if (w.type === 'bike') {
-      if (Math.abs(dx) < (P.len + (w.len || 1.8)) / 2 && P.sv > w.v + 0.2 && Math.cos(w.h - P.h) > 0.6)
-        bikePass(P, w, dy);
+      const beside = Math.abs(dx) < (P.len + (w.len || 1.8)) / 2 && Math.cos(w.h - P.h) > 0.6;
+      const gap = sideGap(P, w, dy);
+      const b = rememberBike(P, w, beside, gap);
+      if (beside && P.sv > w.v + 0.2) bikePass(P, gap, fairBikeGap(P, w, b));
       return;
     }
     if (dx <= 0 || Math.abs(dy) > 1.3 || Math.cos(w.h - P.h) < 0.6) return;
