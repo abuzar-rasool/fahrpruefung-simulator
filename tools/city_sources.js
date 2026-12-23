@@ -32,6 +32,7 @@ export const STATES = {
         'https://geowebdienste.frankfurt.de/Verkehrsmengen?service=WFS&version=1.1.0&request=GetFeature' +
         '&typeName=opendata_zaehlstellen:zs_kfz24&outputFormat=application/json',
       file: 'frankfurt/zs_kfz24.json',
+      licence: 'dl-de/by-2-0',
       credit:
         'Verkehrsmengen 2019–2023 · Stadt Frankfurt am Main, Straßenverkehrsamt · dl-de/by-2-0 (https://www.govdata.de/dl-de/by-2-0), bearbeitet · ' +
         'https://geowebdienste.frankfurt.de/Verkehrsmengen',

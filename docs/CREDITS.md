@@ -67,19 +67,22 @@ into the tree shapes of the game.
 
 `tools/build_street_facts.js` cuts the areas of the cities out of the sources below, snaps them to the streets of the
 game and counts them per junction, street or stop (edited). Each pack repeats the source notes in its key `sources`.
-The packs are databases derived from OpenStreetMap and stay under the ODbL; the notes of the other sources remain.
-The game uses them for the traffic on each street, the cyclists, and the names, lines and buses of the stops. The places
-of the zebras and stops themselves are the `streetPoints` of `graph.json` (© OpenStreetMap contributors, ODbL 1.0);
+The file is a collection of separate tables. **Each table keeps the licence of its own source** and names it in its key
+`licences`. The columns `edge`, `s`, `side` and `nodes` only point to a street of the map (`graph.json`, ODbL 1.0).
+Only `stops` joins two sources: place and name come from the stop pole in OpenStreetMap where one is near, otherwise from
+the timetable; lines and departures always come from the timetable. So both licences hold for this table.
+The game uses the tables for the traffic on each street, the cyclists, and the names, lines and buses of the stops. The
+zebras and stops that the game draws stand at the `streetPoints` of `graph.json` (© OpenStreetMap contributors, ODbL 1.0);
 points on streets that cannot carry them are left out.
 The menu shows the notes under *Help › Sources* (*Quellen*), next to the map credits.
 
 | Content | Source | Licence |
 |---|---|---|
-| Accident hotspots 2021–2025 (accidents with injured people that involve a car), with their usual partner, time of day, light and road surface at the practice junctions | [Unfallatlas](https://unfallatlas.statistikportal.de/), © Statistische Ämter des Bundes und der Länder, files from [Open.NRW](https://www.opengeodata.nrw.de/produkte/transport_verkehr/unfallatlas/), bearbeitet | dl-de/by-2-0 (https://www.govdata.de/dl-de/by-2-0) |
-| Position of the stops, crossings, schools, kindergartens and playgrounds | © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) | ODbL 1.0 |
-| Names, lines and departures of the stops | DELFI e.V. / [GTFS.DE](https://gtfs.de/), bearbeitet | CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) |
-| Vehicles per day on Frankfurt's streets | [Verkehrsmengen 2019–2023](https://geowebdienste.frankfurt.de/Verkehrsmengen?service=WFS&request=GetCapabilities), Stadt Frankfurt am Main, Straßenverkehrsamt, bearbeitet | dl-de/by-2-0 (https://www.govdata.de/dl-de/by-2-0) |
-| Vehicles per day on motorways and federal roads | Dauerzählstellen 2024 and 2025, [Bundesanstalt für Straßen- und Verkehrswesen (BASt)](https://www.bast.de/), bearbeitet | CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) |
+| `accidents`, `scenes`: accident hotspots 2021–2025 (accidents with injured people that involve a car), with their usual partner, time of day, light and road surface at the practice junctions | [Unfallatlas](https://unfallatlas.statistikportal.de/), © Statistische Ämter des Bundes und der Länder, files from [Open.NRW](https://www.opengeodata.nrw.de/produkte/transport_verkehr/unfallatlas/), bearbeitet | dl-de/by-2-0 (https://www.govdata.de/dl-de/by-2-0) |
+| `stops`: position and name of the stops; `crossings`, `places`: position of the crossings, schools, kindergartens and playgrounds | © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) | ODbL 1.0 |
+| `stops`: lines and departures of the stops, position and name where the map has no pole | DELFI e.V. / [GTFS.DE](https://gtfs.de/), bearbeitet | CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) |
+| `traffic`: vehicles per day on Frankfurt's streets | [Verkehrsmengen 2019–2023](https://geowebdienste.frankfurt.de/Verkehrsmengen?service=WFS&request=GetCapabilities), Stadt Frankfurt am Main, Straßenverkehrsamt, bearbeitet | dl-de/by-2-0 (https://www.govdata.de/dl-de/by-2-0) |
+| `traffic`: vehicles per day on motorways and federal roads | Dauerzählstellen 2024 and 2025, [Bundesanstalt für Straßen- und Verkehrswesen (BASt)](https://www.bast.de/), bearbeitet | CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) |
 
 ## Frankfurt skyline (`js/data/skyline.js`)
 
