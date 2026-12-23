@@ -28,6 +28,7 @@ export const SIM = {
     telemetryHud: false,
     speedAssist: true,
     turnLook: true,
+    carMotion: true,
     spatialVoice: true,
     htCal: null,
     htMode: 'direct',

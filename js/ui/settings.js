@@ -262,6 +262,7 @@ export function bindOptions() {
     ['oExamTyrePaths', 'examTyrePaths'],
     ['oSpeedAssist', 'speedAssist'],
     ['oTurnLook', 'turnLook'],
+    ['oCarMotion', 'carMotion'],
     ['oSound', 'sound'],
     ['oCam', 'cam'],
     ['oCamView', 'selfView'],

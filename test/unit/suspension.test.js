@@ -101,6 +101,7 @@ function roll(e, { speed, seconds, from = e.trimA + 12, off = 0, drift = 0 }) {
   return seen;
 }
 const shake = (seen) => Math.sqrt(seen.reduce((sum, b, i) => sum + (i ? (b.rate - seen[i - 1].rate) ** 2 : 0), 0));
+const knock = (seen) => Math.max(...seen.map((b, i) => (i ? Math.abs(b.rate - seen[i - 1].rate) : 0)));
 
 test('cobbles shake the car much more than paving, and paving more than asphalt', () => {
   town(3);
@@ -140,6 +141,26 @@ test('a tyre that climbs the kerb lifts its corner and reports one hit, harder t
   assert.equal(soft.tyre.surface, 'pavement');
   assert.ok(soft.lift > KERB.high * 0.8, `lifted ${soft.lift.toFixed(3)} m`);
   assert.ok(hard.tyre.hit > soft.tyre.hit * 2, `${hard.tyre.hit} against ${soft.tyre.hit}`);
+});
+
+test('a speed bump lifts the front and then the rear of the car and is felt harder at speed', () => {
+  town(3);
+  const e = longStreet();
+  const over = (kmh) => {
+    const v = kmh / 3.6;
+    e.bumps = [e.trimA + 30];
+    const seen = roll(e, { speed: v, seconds: 24 / v, from: 12 });
+    const wheels = [0, 2].map((k) => seen.map((b) => b.wheels[k]));
+    const tops = wheels.map((list) => list.indexOf(Math.max(...list)) * DT * v);
+    return { gap: tops[1] - tops[0], lift: Math.max(...wheels[0]), tyre: seen.at(-1).tyres[0], knock: knock(seen) };
+  };
+  const slow = over(10);
+  const fast = over(30);
+  assert.equal(slow.tyre.on, 'bump');
+  assert.ok(slow.lift > 0.05, `lifted ${slow.lift.toFixed(3)} m`);
+  assert.ok(Math.abs(slow.gap - CAR.L) < 0.4, `front and rear ${slow.gap.toFixed(2)} m apart`);
+  assert.ok(fast.tyre.hit > slow.tyre.hit * 1.5, `${fast.tyre.hit} against ${slow.tyre.hit}`);
+  assert.ok(fast.knock > slow.knock * 1.4, `${fast.knock} against ${slow.knock}`);
 });
 
 const leaveCity = () => {

@@ -20,11 +20,15 @@ const WAVES = [0.8, 2, 5, 12.5].map((length) => ({ length, height: 2.2 * Math.sq
 const STONE = 0.24;
 const COBBLE_STRIP = { from: 1.4, to: 5.4, street: 30 };
 
-const RAIL = { gauge: 0.7175, tram: -0.012, railway: 0.018 };
-const JOINT = -0.01;
+const RAIL = { gauge: 0.7175 };
+const MARK = {
+  tram: { on: 'rail', height: -0.012, length: 0.22 },
+  railway: { on: 'rail', height: 0.018, length: 0.22 },
+  joint: { on: 'joint', height: -0.01, length: 0.22 },
+  bump: { on: 'bump', height: 0.07, length: 0.9 },
+};
 const EDGE = 1.5;
 const CLIMB = 0.1;
-const CONTACT = 0.22;
 const JUMP = 3;
 const GRIP = 9.6;
 const TYRE_DELAY = 0.1;
@@ -60,11 +64,10 @@ function marksOn(e) {
   let marks = MARKS.get(e);
   if (marks) return marks;
   marks = [];
-  if (e.rail != null)
-    for (const side of [-1, 1]) marks.push({ s: e.rail + side * RAIL.gauge, on: 'rail', height: RAIL.railway });
+  if (e.rail != null) for (const side of [-1, 1]) marks.push({ s: e.rail + side * RAIL.gauge, mark: MARK.railway });
   for (const [a, b, level] of e.levels || [])
-    if (level > 0)
-      for (const s of [a, b]) if (s > EDGE && s < e.len - EDGE) marks.push({ s, on: 'joint', height: JOINT });
+    if (level > 0) for (const s of [a, b]) if (s > EDGE && s < e.len - EDGE) marks.push({ s, mark: MARK.joint });
+  for (const s of e.bumps || []) marks.push({ s, mark: MARK.bump });
   MARKS.set(e, marks);
   return marks;
 }
@@ -95,7 +98,7 @@ function surfaceAt(e, s) {
   return strip && k > COBBLE_STRIP.from && k < COBBLE_STRIP.to ? 'cobbles' : surfaceOf(e);
 }
 
-const newWheel = () => ({ x: 0, z: 0, s: 0, base: 0, over: -1, bump: 0, since: CONTACT });
+const newWheel = () => ({ x: 0, z: 0, s: 0, base: 0, over: -1, mark: MARK.joint, rolled: 1 });
 
 function strike(tyre, on, height, speed, time) {
   tyre.hit = Math.min(1, (Math.abs(height) * speed) / FULL_BLOW);
@@ -103,10 +106,10 @@ function strike(tyre, on, height, speed, time) {
   tyre.time = time;
 }
 
-function bumpOver(wheel, tyre, on, height, speed, time) {
-  wheel.bump = height;
-  wheel.since = 0;
-  strike(tyre, on, height, speed, time);
+function rollOver(wheel, tyre, mark, speed, time) {
+  wheel.mark = mark;
+  wheel.rolled = 0;
+  strike(tyre, mark.on, mark.height, speed, time);
 }
 
 const near = [];
@@ -121,17 +124,16 @@ function crossTracks(lines, wheels, before, P, time) {
       if (along < 0 || along >= length) continue;
       const now = (w.z - a.z) * dx - (w.x - a.x) * dz;
       const last = (before[i].z - a.z) * dx - (before[i].x - a.x) * dz;
-      if (Math.abs(now) < RAIL.gauge !== Math.abs(last) < RAIL.gauge)
-        bumpOver(w, P.tyres[i], 'rail', RAIL.tram, P.v, time);
+      if (Math.abs(now) < RAIL.gauge !== Math.abs(last) < RAIL.gauge) rollOver(w, P.tyres[i], MARK.tram, P.v, time);
     }
   }
 }
 
 function crossMarks(e, wheels, P, time) {
-  for (const mark of marksOn(e))
+  for (const { s, mark } of marksOn(e))
     for (let i = 0; i < 4; i++) {
       const w = wheels[i];
-      if (w.edge === e && w.last < mark.s !== w.s < mark.s) bumpOver(w, P.tyres[i], mark.on, mark.height, P.v, time);
+      if (w.edge === e && w.last < s !== w.s < s) rollOver(w, P.tyres[i], mark, P.v, time);
     }
 }
 
@@ -205,8 +207,8 @@ const roadUnder = (wheels, tyres, travel) => (part) => {
     const f = from[i];
     const x = f.x + (w.x - f.x) * part;
     const z = f.z + (w.z - f.z) * part;
-    const rolled = (w.since + travel * part) / CONTACT;
-    const bump = rolled < 1 ? w.bump * Math.sin(Math.PI * rolled) : 0;
+    const rolled = w.rolled + (travel * part) / w.mark.length;
+    const bump = rolled < 1 ? w.mark.height * Math.sin(Math.PI * rolled) : 0;
     heights[i] = f.base + (w.base - f.base) * part + bump + roughness(tyres[i].surface, x, z);
   }
   return heights;
@@ -226,7 +228,7 @@ export function rideStep(dt, P, time, node = null) {
   ride.sideways += (sideways - ride.sideways) * (1 - Math.exp(-dt / TYRE_DELAY));
   bodyStep(ride.body, dt, clamp(P.acc, -GRIP, GRIP), ride.sideways, COMPACT, roadUnder(wheels, tyres, travel));
   for (const w of wheels) {
-    w.since = Math.min(CONTACT, w.since + travel);
+    w.rolled = Math.min(1, w.rolled + travel / w.mark.length);
     w.edge = loc?.e;
   }
   P.pitch = ride.body.pitch;
