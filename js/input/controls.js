@@ -100,6 +100,7 @@ function padRead() {
     out.gas = pedal(gi);
     out.brake = pedal(bi);
     out.clutch = pedal(ci);
+    st.clutchPedal = out.clutch != null;
     const pr = [
       { button: 4, act: P.manual ? 'gearUp' : 'indR' },
       { button: 5, act: P.manual ? 'gearDn' : 'indL' },
