@@ -1,4 +1,5 @@
 import { applyPaintLayout } from './road-paint.js';
+import { readAdvisory } from './cycle-lanes.js';
 import { applyStreetFacts, placeMappedStops } from './activities.js';
 import { Poly, TAU, bezC, bezQ, clamp, hyp, lineX, mulberry32, wrapPi } from './util.js';
 import { SIM } from './state.js';
@@ -1013,6 +1014,7 @@ function realLayout(T, seed, h) {
     }
   if (city) {
     const bikes = new Set((T.bikes || []).flatMap((i) => partsOf(i).map((e) => e.id)));
+    for (const row of T.advisory || []) for (const e of partsOf(row[0])) (e.advisory ??= []).push(readAdvisory(row));
     for (const e of M.edgeList) {
       if (!e.dual && !e.oneway) e.cs = 0;
       if (T.bikes) e.bike = bikes.has(e.id) ? KIND[e.kind].bike || 1.85 : 0;

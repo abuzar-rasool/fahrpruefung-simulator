@@ -4,6 +4,9 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### Fixed
+- **Advisory cycle lanes have their own rule.** A cycle lane with a dashed line (Schutzstreifen) is part of the road: you may use it when you need the room, for example for an oncoming car. The examiner counted this as a mistake, as on a real cycle lane with a solid line. It now counts only if you stay on it without need or drive next to or close behind a cyclist there. The line on the road is dashed where the real one is, in every city.
+
 ## 2.2.0 (2026-12-23)
 
 ### In short

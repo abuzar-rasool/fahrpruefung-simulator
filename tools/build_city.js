@@ -30,7 +30,7 @@ import {
   signCacheComplete,
 } from './mapillary_signs.js';
 import { streetPoints } from './city_crossings.js';
-import { cityMarkings } from './city_markings.js';
+import { advisoryLanes, cityMarkings } from './city_markings.js';
 import { giveWaySigns, packSigns, snapCitySigns } from './city_signs.js';
 import { restrictionQuery, turnBans, turnRules } from './city_turns.js';
 
@@ -1304,6 +1304,7 @@ export function cityOut(town, read, region, net, site, lone = [], bans = []) {
     filletCorners(keepEnds(f, net.edges[i]), ARC[f.kind]).slice(1, -1).flatMap(at),
   ]);
   const tag = (t, k) => t[k] || undefined;
+  const bikes = oriented.flatMap((f, i) => (f.bl && !f.ow ? [i] : []));
   return {
     id: town.id,
     version: CITY.version,
@@ -1341,7 +1342,8 @@ export function cityOut(town, read, region, net, site, lone = [], bans = []) {
       const own = (k) => !!(f.tu && f.tu[k] && f.tu[k].includes('L'));
       return [own(0) ? [i, 0] : null, !f.ow && own(1) ? [i, 1] : null].filter(Boolean);
     }),
-    bikes: oriented.flatMap((f, i) => (f.bl && !f.ow ? [i] : [])),
+    bikes,
+    advisory: advisoryLanes(read.ways, oriented, bikes),
     markings: cityMarkings(read.ways, oriented),
     turns: oriented.flatMap((f, i) => {
       const nl = f.nl || [1, 1];
