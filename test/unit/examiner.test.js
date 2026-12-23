@@ -15,9 +15,10 @@ import {
 } from '../../js/sim/examiner.js';
 import { TR, mkVeh, placeOnLane, updatePlayerNav } from '../../js/sim/traffic.js';
 import { exam } from '../helpers/game.js';
-import { MAP, limitNow, yieldsTo } from '../../js/core/map.js';
+import { MAP, START, limitNow, yieldsTo } from '../../js/core/map.js';
 import { SIM } from '../../js/core/state.js';
 import { busOn } from '../../js/core/events.js';
+import { faultLabel, faultTitle } from '../../js/ui/faulttitles.js';
 
 const DT = 1 / 60;
 const codes = () => EX.faults.map((f) => f.code);
@@ -681,4 +682,29 @@ test('cooldown upgrades danger immediately and preserves distinct encounters', (
     [3, 2],
   );
   assert.equal(exSummary().verdict, 'fail');
+});
+
+test('a signal that comes less than a second before pulling out is late, only one that is off is missing', () => {
+  const card = (seconds) => {
+    exam();
+    const { P } = EX;
+    const step = () => {
+      updatePlayerNav(P);
+      exStep(DT);
+    };
+    while (EX.t < 3) {
+      P.ind = EX.t > 3 - seconds ? -1 : 0;
+      step();
+    }
+    const road = MAP.edges[START.edge];
+    const { x, z } = road.lane[0].at(road.lane[0].project(P.x, P.z).s);
+    Object.assign(P, { x, z });
+    step();
+    const fault = EX.faults.find((f) => f.code === 'pullInd');
+    assert.equal(EX.started, true);
+    return fault && [faultLabel(fault).en, faultTitle(fault).en, faultTitle(fault).de];
+  };
+  assert.deepEqual(card(0), ['Minor fault', 'Pulled out, no indicator', 'Anfahren ohne Blinker']);
+  assert.deepEqual(card(0.9), ['Minor fault', 'Indicated too late', 'Zu spät geblinkt']);
+  assert.equal(card(1.1), undefined);
 });

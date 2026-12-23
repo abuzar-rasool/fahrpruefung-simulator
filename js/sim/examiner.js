@@ -214,16 +214,28 @@ export function exSay(de, en, icon) {
   EX.said = { de, en, icon: icon || '', t: EX.t };
   if (EX.onSay) EX.onSay(de, en, icon || '');
 }
-function laneChangeChecks(side, de, en) {
-  if (!indHeld(side, 1))
+function laneSignalFault(side, what, whatE) {
+  if (signalShown(side))
     exFault(
       'lcInd',
       1,
       'KO',
-      'Fahrstreifenwechsel: unterlassene oder zu späte Fahrtrichtungsanzeige nach ' + de,
-      'Lane change: no timely ' + en + ' indicator',
+      what + ': zu späte Fahrtrichtungsanzeige nach ' + sideDe(side) + ', mindestens 2 Sekunden vorher blinken',
+      whatE + ': indicated ' + sideEn(side) + ' too late, switch it on at least 2 seconds before you move over',
       3,
     );
+  else
+    exFault(
+      'lcInd',
+      1,
+      'KO',
+      what + ': unterlassene Fahrtrichtungsanzeige nach ' + sideDe(side),
+      whatE + ': no ' + sideEn(side) + ' indicator',
+      3,
+    );
+}
+function laneChangeChecks(side, de, en) {
+  if (!indHeld(side, 1)) laneSignalFault(side, 'Fahrstreifenwechsel', 'Lane change');
   const from = latStart(side);
   if (!mirrorOk(side, from))
     exFault(
@@ -384,10 +396,11 @@ export function mirrorOk(side, from) {
       (indT != null && m <= indT && m >= indT - LOOK_WIN.mirBeforeInd && m >= from - LOOK_WIN.mirMax));
   return valid(EX.look.mirror) || EX.mirrorHistory.some(valid);
 }
+const signalShown = (side) => EX.t - EX.indLast[side < 0 ? 0 : 1] < 0.6;
 function indHeld(side, dur) {
   const k = side < 0 ? 0 : 1;
   if (EX.P.ind === side) return EX.t - EX.indSince >= dur;
-  return EX.prevSide === side && EX.t - EX.indLast[k] < 0.6 && EX.indLast[k] - EX.prevSince >= dur;
+  return EX.prevSide === side && signalShown(side) && EX.indLast[k] - EX.prevSince >= dur;
 }
 export function shJudge(side, from, until = from + LOOK_WIN.shAfter) {
   const H = EX.lookHist || { shL: [], shR: [] };
@@ -2894,15 +2907,7 @@ function abCheck(dt) {
     const en = sideEn(side);
     const what = prev === 'aux' ? 'Einfädeln' : zone === 'aux' ? 'Ausfädeln' : 'Fahrstreifenwechsel';
     const whatE = prev === 'aux' ? 'Merging' : zone === 'aux' ? 'Exiting' : 'Lane change';
-    if (!indHeld(side, 1.2))
-      exFault(
-        'lcInd',
-        1,
-        'KO',
-        what + ': unterlassene oder zu späte Fahrtrichtungsanzeige nach ' + de,
-        whatE + ': no timely ' + en + ' indicator',
-        3,
-      );
+    if (!indHeld(side, 1.2)) laneSignalFault(side, what, whatE);
     const from = latStart(side);
     if (!mirrorOk(side, from))
       exFault('lcMir', 1, 'VB', what + ': unzureichende Verkehrsbeobachtung (Spiegel)', whatE + ': no mirror check', 3);
@@ -3129,13 +3134,22 @@ function taskStep(dt) {
     const pullIndOk =
       (P.ind === -1 && EX.t - EX.indSince >= 1) ||
       (EX.prevSide === -1 && EX.t - EX.indLast[0] < 4 && EX.indLast[0] - EX.prevSince >= 1);
-    if (!pullIndOk)
+    if (!pullIndOk && signalShown(-1))
       exFault(
         'pullInd',
         1,
         'KO',
-        'Unterlassene oder zu späte Fahrtrichtungsanzeige beim Anfahren',
-        'Pulled out without a timely left indicator',
+        'Zu späte Fahrtrichtungsanzeige beim Anfahren: erst links blinken, dann losfahren',
+        'Indicated too late when pulling out: indicate left first, then go',
+        3,
+      );
+    else if (!pullIndOk)
+      exFault(
+        'pullInd',
+        1,
+        'KO',
+        'Unterlassene Fahrtrichtungsanzeige beim Anfahren',
+        'Pulled out without indicating left',
         3,
       );
     const moveOff = Math.min(EX.t, EX.stillT);
