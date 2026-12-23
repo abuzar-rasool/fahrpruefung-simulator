@@ -4547,7 +4547,7 @@ function jamBlockCheck(n, c, dt) {
     P.v < 0.3 &&
     TR.veh.some((W) => {
       const wc = W.apNode === n ? W.apConn : null;
-      if (!wc || !W.waiting || W.v > 0.5 || W.apDist > 3 || wc.in === c.in) return false;
+      if (!wc || !(W.waiting || W.lead === P) || W.v > 0.5 || W.apDist > 3 || wc.in === c.in) return false;
       const r = n.cr[wc.id + '|' + c.id];
       if (!r || P.s + P.len / 2 < r[0] - 1 || P.s - P.len / 2 > r[1]) return false;
       if (n.type === 'light' && sigState(n, wc.in.id, TR.time, wc.turn) !== 'g') return false;
