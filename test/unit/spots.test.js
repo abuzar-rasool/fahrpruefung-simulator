@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAP, REAL_TOWNS, START, buildMap } from '../../js/core/map.js';
 import { SIM } from '../../js/core/state.js';
-import { hyp, wrapPi } from '../../js/core/util.js';
+import { hyp, mulberry32, setRng, wrapPi } from '../../js/core/util.js';
 import { TOPICS } from '../../js/data/topics.js';
 import { INPUT } from '../../js/input/controls.js';
 import { discoverSpots } from '../../js/sim/spots.js';
@@ -37,6 +37,7 @@ test('startSimDrive and jumpToSpot place the car directly on the chosen free-dri
   const spots = discoverSpots(MAP, START);
   const rb = spots.find((s) => s.id === 'roundabout');
   assert.ok(rb);
+  setRng(mulberry32(7919));
   startSimDrive('free', true, rb);
   assert.equal(P.e.id, rb.edgeId);
   assert.equal(P.hand, false);

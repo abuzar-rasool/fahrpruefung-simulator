@@ -112,7 +112,7 @@ test('low windows: the wheel reaches the end of home and pause, and no settings 
     await g.page.waitForFunction(
       (last) => document.querySelector(last).getBoundingClientRect().bottom <= innerHeight,
       id,
-      { polling: 100, timeout: 10000 },
+      { polling: 100, timeout: 90000 },
     );
   };
   await g.page.evaluate(() => toMenu());

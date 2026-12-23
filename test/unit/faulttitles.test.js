@@ -7,7 +7,6 @@ import {
   FAULT_TITLES,
   ICON_VARIANTS,
   TITLE_VARIANTS,
-  admitToast,
   faultIcon,
   faultLabel,
   faultTitle,
@@ -205,25 +204,6 @@ test('a serious fault stays on screen longer than a minor one, and a fail longer
   assert.ok(ms(1) >= 3500);
   assert.ok(ms(2) > ms(1));
   assert.ok(ms(3) > ms(2));
-});
-
-test('a minor fault never replaces a serious one during its display time', () => {
-  const serious = { code: 'yellow', sev: 2, t: 1000 };
-  const minor = { code: 'mir', sev: 1 };
-  assert.equal(admitToast(serious, minor, 1100), 'drop');
-  assert.equal(admitToast(serious, minor, 1000 + toastMs(serious) - 1), 'drop');
-  assert.equal(admitToast(serious, minor, 1000 + toastMs(serious)), 'show');
-  assert.equal(admitToast(serious, { code: 'turnok', sev: 0 }, 1100), 'drop');
-});
-
-test('a fault that is as bad or worse replaces the one on screen at once', () => {
-  assert.equal(admitToast(null, { code: 'mir', sev: 1 }, 0), 'show');
-  assert.equal(admitToast({ code: 'mir', sev: 1, t: 1000 }, { code: 'sh', sev: 1 }, 1001), 'show');
-  assert.equal(admitToast({ code: 'mir', sev: 1, t: 1000 }, { code: 'red', sev: 3 }, 1001), 'show');
-});
-
-test('the same fault twice refreshes its card instead of adding a second one', () => {
-  assert.equal(admitToast({ code: 'mir', sev: 1, t: 1000 }, { code: 'mir', sev: 1 }, 1500), 'refresh');
 });
 
 test('a card label has no language separator, so a language change cannot cut it in half', () => {

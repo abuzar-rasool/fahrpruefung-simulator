@@ -1,11 +1,15 @@
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { CITIES } from '../../js/data/cities.js';
 import { MAP, REAL_TOWNS, TOWN_STYLES, buildMap, defaultToCity, pinTown, realTown } from '../../js/core/map.js';
 import { SIM } from '../../js/core/state.js';
+import { mulberry32, setRng } from '../../js/core/util.js';
 import { startSimDrive } from '../../js/sim/drive.js';
 import { CITY_PICK, MENU_TOWNS, TOWN_LINES, townNeedsBuild, townPending } from '../../js/ui/seedui.js';
+
+mock.method(Math, 'random', mulberry32(1));
+setRng(mulberry32(1));
 
 const built = (builtTown, builtStyle) => ({ builtTown, builtStyle, wantNew: false });
 

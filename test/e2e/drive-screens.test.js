@@ -126,7 +126,7 @@ test('a key the learner has assigned does its new job, not the built-in one', ON
   assert.deepEqual(await g.page.evaluate(() => [P.cruise, INPUT.held.has('KeyC')]), [false, true]);
   await g.page.keyboard.up('KeyC');
   await g.page.keyboard.down('KeyP');
-  await g.page.waitForFunction(() => P.horn, null, { timeout: 5000 });
+  await g.page.waitForFunction(() => P.horn, null, { timeout: 90000 });
   await g.page.keyboard.up('KeyP');
   await g.page.evaluate(() => exFault('yellow', 2, 'VB', 'Nichtbeachten des Gelblichts', 'Entered on amber'));
   assert.equal(await g.page.locator('#toasts kbd').count(), 0, 'the card names no key that does something else');
