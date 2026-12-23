@@ -5,7 +5,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ## Unreleased
 
 ### Fixed
-- **The street behind the menu no longer stutters.** After loading, the menu drew every car in the area in each picture, also those behind the camera, and finished the last parts of the city while the street was already in view. It now draws only what you can see, which takes about 40 % less work, and the street fades in when everything is ready, usually after less than a second. You can use the menu at once.
+- **The street behind the menu runs smoothly.** Before, it could stutter, most of all right after loading and on a busy computer. After loading, the menu drew every car in the area in each picture, also those behind the camera, and finished the last parts of the city while the street was already in view. It now draws only what you can see, which takes about 40 % less work, and the street fades in when everything is ready, usually after less than a second. You can use the menu at once.
 
 ## 2.2.0 (2026-12-23)
 
