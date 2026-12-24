@@ -4,7 +4,7 @@ export const ANALYTICS = {
   assets: 'https://eu-assets.i.posthog.com',
 };
 const LIVE_KEY = ANALYTICS.key;
-export const APP_VERSION = '2.2.1';
+export const APP_VERSION = '2.3.0';
 
 export const ANONYMOUS = {
   api_host: ANALYTICS.host,
