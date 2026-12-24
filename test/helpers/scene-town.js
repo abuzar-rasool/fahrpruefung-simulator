@@ -1,4 +1,5 @@
 import { useAutobahn } from '../../js/core/autobahn.js';
+import { placeBoxes } from '../../js/core/bays.js';
 import { closuresOf } from '../../js/core/closures.js';
 import { MAP, buildPieceMap, setCityGraph } from '../../js/core/map.js';
 import { SIM } from '../../js/core/state.js';
@@ -58,6 +59,7 @@ const STREETS = {
   townStreet: town,
   deadEnd: { arms: { west: quiet, east: quiet, south: { ...quiet, dead: true, long: 120 } } },
   advisoryLane: { ...town, bike: true, advisory: true },
+  bay: quiet,
 };
 
 const COUNTRY = { country: land, countrySeventy: { ...land, limit: 70 } };
@@ -219,6 +221,11 @@ export const streetId = (name) => {
 };
 export const streetOf = (name) => MAP.edges[streetId(name)];
 
+function drawBay() {
+  const e = streetOf('bay');
+  placeBoxes({ e, s: e.len / 2, side: 1, angle: 90 });
+}
+
 function undoRandomPlaces() {
   const closures = closuresOf(MAP);
   for (const c of MAP.nodeList.flatMap((n) => n.conns))
@@ -241,6 +248,7 @@ export function useSceneTown() {
   if (!buildPieceMap(SEED)) throw new Error('The test town could not be built');
   Object.assign(TOWN, { index, built: MAP.edges });
   undoRandomPlaces();
+  drawBay();
   for (const e of MAP.edgeList) {
     e.pk = 0;
     if (e.kind === 'motorway') e.noAI = false;

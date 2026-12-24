@@ -1,6 +1,7 @@
 import { DT } from '../../js/core/state.js';
 import { AP } from '../../js/sim/autopilot.js';
 import { startCornerTask } from '../../js/sim/basictasks.js';
+import { startBox } from '../../js/sim/box-task.js';
 import { driveStep } from '../../js/sim/drive.js';
 import { EX, exLook, exStep } from '../../js/sim/examiner.js';
 import { P } from '../../js/sim/player.js';
@@ -11,6 +12,7 @@ import { demoFrom } from './topic-drive.js';
 
 const LONGEST = 120;
 const DRIVE_ON = 3;
+const LONGER_THAN_A_LOOK = 6;
 const LOOKS = ['mirror', 'shL', 'shR'];
 
 const cornerSite = () => ({
@@ -37,6 +39,7 @@ const TASKS = {
     },
   },
   reverse: { on: 'rightBeforeLeft.west', at: 180, order: () => startCornerTask('rev', cornerSite()) },
+  bay: { on: 'bay', at: 165, order: () => startBox(streetOf('bay')) },
 };
 
 function begin({ on, at, order }, seed) {
@@ -98,6 +101,12 @@ export const lastBack = (frames) => frames.findLastIndex(isBack);
 export const without = (what) => (frames) => frames.map((f) => ({ ...f, ...what }));
 export const withoutShoulderChecks = (frames) =>
   frames.map((f) => ({ ...f, looks: f.looks.filter((look) => look === 'mirror') }));
+
+export const leavingWithoutLook = (frames) => {
+  const at = frames.findLastIndex((f) => f.gear === 'N');
+  const parked = Array.from({ length: LONGER_THAN_A_LOOK / DT }, () => ({ ...frames[at], looks: [] }));
+  return [...frames.slice(0, at), ...parked, ...withoutShoulderChecks(frames.slice(at))];
+};
 
 export const backwardsTimes = (times) => (frames) =>
   frames.filter((f, k) => !isBack(f) || k % times === 0).map((f) => (isBack(f) ? { ...f, sv: f.sv * times } : f));

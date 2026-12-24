@@ -8,8 +8,13 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **You feel the road.** The car dips when you brake, leans in bends and moves over bumps. You can turn this off in the settings under *View*.
 - **Accidents look serious.** You see the impact and the damage for about two seconds. Then you read how fast you were. No injured people are shown.
 - **Look left and right.** In practice, a hint reminds you to look at junctions where others go first. The mock test gives you a tip at the end.
+- **Park in a bay.** You park between other cars, forwards or backwards, then drive out again. You can practise it in every city.
+- **Safety check.** The mock test starts with two short questions about the car. They do not count, and you can skip them.
 
 ### Better
+- **Three basic exercises.** Every mock test now has three, as in the real test for class B.
+- **Calm start.** In the first minute of the mock test nothing special happens, so you can get used to the car.
+- **More places to practise.** All areas of Frankfurt now have enough places for the basic exercises.
 - **Large cities load faster.** They also need less memory.
 - **The road is there at once.** You see it from the first picture when you change the place.
 - **Mock test.** A collision ends it. In practice you can drive on.
@@ -25,6 +30,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Stop line.** One stop beyond the line counts as one mistake.
 - **Demo drive.** It signals in time, keeps its distance from cyclists and keeps junctions free.
 - **Other cars.** They let you go first where no rule decides.
+- **Short middle between two lights.** Cars that turn left no longer block each other there.
 
 ## 2.2.1 (2026-12-24)
 

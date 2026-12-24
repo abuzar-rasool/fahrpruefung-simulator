@@ -128,8 +128,9 @@ Lower layers never import higher ones. They use one of these:
   is true. See [The introduction](#the-introduction).
 - **A basic task (Grundfahraufgabe):**
   1. Generated towns: `pickBasicTasks` and `genRoute` in `js/core/map.js`. Whole city: `planExam` in `js/core/exam-route.js`, with the usual time in
-     `TASK_S`.
-  2. The examiner starts it in `routeOnExit` and runs it in `taskStep`. Tasks at a junction are in `js/sim/basictasks.js`.
+     `TASK_S`. `completeTasks` (`js/core/exam-tasks.js`) adds what is missing.
+  2. The examiner starts it in `routeOnExit` and runs it in `taskStep`. Tasks at a junction are in `js/sim/basictasks.js`, parking in a bay in
+     `js/sim/box-task.js`.
   3. Teach it to the demo driver (`js/sim/autopilot.js`) and the test bot (`tools/testbot.js`).
 - **A situation at a junction:** `SITUATIONS` in `js/sim/situations.js`.
 - **A street event:** `js/sim/street-events.js`. See [Traffic and situations](#traffic-and-situations).
@@ -186,9 +187,16 @@ time for each kind of junction, and a usual time for each task. A new kind of ju
 
 - `planExam` draws the kind of route from the seed. In Offenbach four in ten tests take the A 3 (`EXAM.autobahnShare`). All others visit a part of
   town and, if the time allows, a country road. It takes the first draft that fits the time and has enough 30 zone and 50 km/h streets.
+- **Three basic exercises.** `completeTasks` (`js/core/exam-tasks.js`) runs after every planner. It adds emergency stop, turning round or a bay until
+  the route has two different ones. The third is parking or reversing at the end (Annex 7 no. 2.1.4.2 FeV).
+- **Bays.** `boxPlaces` (`js/core/bays.js`) reads the places from `bays.json`; without the file it finds some by the shape of the streets.
+- **Calm start.** `calmStart()` (`js/sim/examiner.js`) is true until 60 seconds after pulling out. Ask it before you stage a situation.
+- **Safety check.** `js/ui/safety-check.js` asks two questions from `js/data/safety-check.js` before the drive. Scripted browsers skip them; `?safety`
+  shows them.
 - The Frankfurt districts have no complete Autobahn, so their route uses what the area offers.
 - `js/sim/exam-clock.js` compares drive and plan after each junction. A late driver first loses optional sights, then gets a nearer last task, then
-  loses turning round, the emergency stop and the country road. If nothing fits, the examiner asks for a safe stop. The report names what was left out.
+  loses the country road. The basic exercises go only if even a drive without delays takes too long. If nothing fits, the examiner asks for a safe
+  stop. The report names what was left out.
 - `node tools/city_routes.js exam 1-40` prints routes and how much they share.
 
 ### Directions and lanes
@@ -273,6 +281,7 @@ A city is the folder `public/towns/<id>/v<version>/`. `npm run city:add` builds 
 | `cover.bin` | green or paved for each 2.5 m, trees with a known species | `js/core/cover.js` |
 | `facts.json` | accidents, stops, crossings, schools, traffic counts | `js/core/facts.js` |
 | `fits.json` | kerb corners that are already worked out | `js/core/kerbs.js` |
+| `bays.json` | places for parking in a bay | `js/core/bays.js` |
 
 - **Facts change the simulation.** `setCityGraph(graph, facts)` gives them to the town builder, so new facts also change the stored drives. The file has
   a stamp of its graph; a test fails when it is old. A missing file gives empty facts, never an error. The table `scenes` belongs to the junctions in

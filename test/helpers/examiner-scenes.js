@@ -16,6 +16,7 @@ import {
   backwardsTimes,
   beside,
   drivingOn,
+  leavingWithoutLook,
   rocking,
   stoppingEarly,
   without,
@@ -862,6 +863,14 @@ export const SCENES = [
   { task: 'park', fault: 'parkKerb', when: 'touches the kerb while parking', careless: beside(0.6) },
   { task: 'park', fault: 'parkMinor', when: 'parks at a slight angle', careless: stoppingEarly(0.9) },
   { task: 'park', fault: 'parkBad', when: 'stops half inside the parking place', careless: stoppingEarly(0.5) },
+  { task: 'bay', fault: 'boxMinor', when: 'parks in the bay a little over the line', careless: beside(-0.6) },
+  { task: 'bay', fault: 'boxBad', when: 'drives past the free bay', careless: drivingOn(20) },
+  {
+    task: 'bay',
+    fault: 'boxOut',
+    when: 'drives out of the bay without a look round',
+    careless: leavingWithoutLook,
+  },
   { task: 'turn', fault: 'revLook', when: 'turns round without a look back', careless: withoutShoulderChecks },
   { task: 'reverse', fault: 'revFast', when: 'reverses round the corner too fast', careless: backwardsTimes(4) },
   {

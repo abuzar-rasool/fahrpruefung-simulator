@@ -17,7 +17,7 @@ One record describes a city. One command builds and checks it. Nothing in `publi
    | `trees` | name of a city's tree list from the source table |
 
 2. Try it: `npm run city:add -- <id> --out=<folder>`. The folder must be outside `public/`.
-3. Build it: `npm run city:add -- <id>`. It builds the map, the ground, the street facts and the kerb corners in
+3. Build it: `npm run city:add -- <id>`. It builds the map, the ground, the street facts, the kerb corners and the parking bays in
    `.district-cache/build/<id>/` and checks them. Then it replaces `public/towns/<id>/v1/` in one step. The old folder moves to
    `.district-cache/previous/`. The command refuses a build that lacks a file of the published city.
 4. Register the city. The command prints the record and the junctions with the most accidents:
@@ -31,6 +31,8 @@ One record describes a city. One command builds and checks it. Nothing in `publi
 
 If a build stops, run the same command again: it goes on where it stopped. It starts again from the beginning if the record or a tool
 changed, or with `--fresh`. With `--offline` it uses only files that it has downloaded before.
+
+`npm run city:bays -- <id>` finds only the parking bays again (`bays.json`). A bay stands where no building, tree or fence is in the way.
 
 Offenbach is the only whole city (`wholeCity`). `tools/build_city.js` gives it its own outline and the Autobahn. After a
 new build of Offenbach also run `npm run fidelity` and `npm run test:city`.
