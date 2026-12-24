@@ -83,6 +83,13 @@ writes its time and the peak memory so far.
 
 If a build stops, run the same command again: it goes on where it stopped. It starts again from the beginning if the record or a tool
 changed, or with `--fresh`. With `--offline` it uses only files that it has downloaded before.
+The build notes which raw files it really reads. When one of them changes, the steps that need it run again. `tools/inputs/<id>.json` keeps
+the list of the published city: address, day, size and checksum of each group. With `--same` the build stops when the raw data differ from that list.
+
+**Build on GitHub.** `npm run test:online -- build bamberg` builds a city there, without your computer, and keeps the finished files for three days.
+Raw data are never offered for download. `build bamberg bamberg` builds it twice on two computers and compares every file. Build a city for a release
+always there: another kind of processor can round the last digit of a number in another way. `extractDate` in the record (for example `261201`)
+takes the street map of a fixed day. Geofabrik keeps the first day of a month for about three months.
 
 ## Whole city or district
 

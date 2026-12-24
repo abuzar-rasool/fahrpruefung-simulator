@@ -9,6 +9,9 @@ export const RECORDS = path.join(import.meta.dirname, 'cities.json');
 export const CACHE = path.join(ROOT, '.district-cache');
 export const OSM_CREDIT = '© OpenStreetMap contributors · ODbL 1.0';
 export const packDir = (id) => path.join(ROOT, 'public', 'towns', id, 'v' + (CITY_BY_ID[id]?.version || 1));
+export const TILE = /^t_-?\d+_-?\d+\.bin$|^facts_-?\d+_-?\d+\.json$/;
+const PACK = /^(graph|index|facts|fits|bays|fronts|houses|old-places|shop-names)\.json$|^cover\.bin$/;
+export const isPackFile = (name) => PACK.test(name) || TILE.test(name);
 
 const BAVARIA =
   'Bayerische Vermessungsverwaltung – www.geodaten.bayern.de · CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), bearbeitet';
@@ -154,8 +157,8 @@ export const STATES = {
 };
 
 const WHOLE_STATES = path.join(os.homedir(), '.cache', 'glowlane');
-export const extractFile = (record) =>
-  path.join(WHOLE_STATES, 'osm-extract', path.basename(record.extract) + '.osm.pbf');
+export const extractFile = ({ extract, extractDate }) =>
+  path.join(WHOLE_STATES, 'osm-extract', [path.basename(extract), extractDate].filter(Boolean).join('-') + '.osm.pbf');
 export const tileFolder = (record) => path.join(WHOLE_STATES, 'lod2-tiles', record.state);
 
 export async function fetchExtract(record, offline = false, log = console.log) {
@@ -163,7 +166,11 @@ export async function fetchExtract(record, offline = false, log = console.log) {
   if (fs.existsSync(file)) return file;
   if (offline) throw new Error('Missing local OpenStreetMap extract: ' + file);
   log(`  downloading the OpenStreetMap extract ${record.extract}`);
-  return download(`https://download.geofabrik.de/${record.extract}-latest.osm.pbf`, file, log);
+  return download(
+    `https://download.geofabrik.de/${record.extract}-${record.extractDate || 'latest'}.osm.pbf`,
+    file,
+    log,
+  );
 }
 
 export const findsPhotoTrees = ({ aerial, trees, buildings }) =>

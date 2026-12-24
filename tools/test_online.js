@@ -4,11 +4,12 @@ import { Stop, branchFor, gitIn, snapshot } from './online_upload.js';
 const USAGE = `npm run test:online              all tests on GitHub
 npm run test:online -- deep      the long drives and the bot exams
 npm run test:online -- cities    the check of every city
+npm run test:online -- build bamberg   build cities on GitHub; the same id twice compares two builds
 npm run test:online -- check     only show what would be uploaded
 npm run test:online -- clean     remove the upload branch, for example after you stopped the command
 GitHub gets one snapshot of your last commit, without history, on the branch wip/<your branch>.`;
 
-const KINDS = { ci: 'ci.yml', deep: 'deep.yml', cities: 'cities.yml' };
+const KINDS = { ci: 'ci.yml', deep: 'deep.yml', cities: 'cities.yml', build: 'cities.yml' };
 const LOOK_EVERY = 30;
 const git = gitIn(process.cwd());
 const pause = (seconds) => new Promise((done) => setTimeout(done, seconds * 1000));
@@ -124,7 +125,7 @@ function removeBranch(remote, ref, commit) {
 }
 
 async function main([mode = 'ci', ...rest]) {
-  if (rest.length || (!KINDS[mode] && !['check', 'clean'].includes(mode))) {
+  if ((mode === 'build') !== rest.length > 0 || (!KINDS[mode] && !['check', 'clean'].includes(mode))) {
     console.log(USAGE);
     process.exitCode = 2;
     return;
@@ -147,7 +148,8 @@ async function main([mode = 'ci', ...rest]) {
   git(['push', '-q', '--force', remote, `${commit}:refs/heads/${ref}`]);
   let finished = false;
   try {
-    gh(['workflow', 'run', KINDS[mode], '-R', target, '--ref', ref]);
+    const wanted = mode === 'build' ? ['-f', `build=${rest.join(' ')}`] : [];
+    gh(['workflow', 'run', KINDS[mode], '-R', target, '--ref', ref, ...wanted]);
     const run = await findRun(target, KINDS[mode], commit);
     const result = await follow(target, run);
     report(target, run, result);

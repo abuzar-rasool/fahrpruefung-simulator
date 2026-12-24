@@ -12,6 +12,11 @@ on:
       - tools/city_*.js
       - .github/workflows/cities.yml
   workflow_dispatch:
+    inputs:
+      build:
+        description: Build these cities instead of checking all, for example "bamberg". The same id twice compares two builds
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -23,7 +28,7 @@ concurrency:
 jobs:
   plan:
     name: Read the list of cities
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    if: ${{ !inputs.build && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -70,3 +75,108 @@ jobs:
             head -60 "$RUNNER_TEMP/check.txt"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+  list:
+    name: Read the cities to build
+    if: ${{ inputs.build }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      builds: ${{ steps.list.outputs.builds }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - id: list
+        env:
+          BUILD: ${{ inputs.build }}
+        run: node tools/city_builds.js list
+
+  build:
+    name: Build ${{ matrix.city }} (${{ matrix.copy }})
+    needs: list
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include: ${{ fromJSON(needs.list.outputs.builds) }}
+    env:
+      CITY: ${{ matrix.city }}
+      RAW: |
+        ~/.cache/glowlane
+        ~/.cache/street-facts
+        .district-cache
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.21.0
+      - run: npm ci --ignore-scripts
+      - name: Take the raw data of an earlier run
+        if: matrix.copy == 1
+        id: raw
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ env.RAW }}
+          key: city-raw-${{ matrix.city }}-none
+          restore-keys: city-raw-${{ matrix.city }}-
+      - name: Build and check
+        env:
+          NODE_OPTIONS: --max-old-space-size=13000
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/result"
+          (while sleep 5; do
+            echo "$(date +%T) $(free -m | awk '/^Mem/ {print $3}') MB used, $(df -m --output=avail . | tail -1 | tr -d ' ') MB of disk free"
+          done > "$RUNNER_TEMP/result/memory.log") &
+          watcher=$!
+          trap 'kill $watcher' EXIT
+          npm run --silent city:add -- "$CITY" --out="$RUNNER_TEMP/build" 2>&1 |
+            while IFS= read -r line; do echo "$(date +%T) $line"; done | tee "$RUNNER_TEMP/result/build.log"
+      - name: Collect the finished city
+        if: ${{ !cancelled() }}
+        run: |
+          cp "$RUNNER_TEMP/build/inputs.json" "$RUNNER_TEMP/result/" 2>/dev/null || true
+          node tools/city_builds.js collect "$RUNNER_TEMP/build/$CITY" "$RUNNER_TEMP/result"
+          {
+            echo "## $CITY"
+            echo "Most memory: $(sort -k2 -n "$RUNNER_TEMP/result/memory.log" | tail -1)"
+            echo
+            echo "Least free disk: $(sort -k5 -n "$RUNNER_TEMP/result/memory.log" | head -1)"
+            echo
+            echo '```'
+            grep -E ' (PROBLEM|note) |all checks passed|Error| s, peak ' "$RUNNER_TEMP/result/build.log" | head -60 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the finished city for three days, without raw data
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: city-${{ matrix.city }}-${{ matrix.copy }}
+          path: ${{ runner.temp }}/result
+          retention-days: 3
+      - name: Keep the raw data for the next run of this branch
+        if: ${{ !cancelled() && matrix.copy == 1 && !steps.raw.outputs.cache-matched-key }}
+        uses: actions/cache/save@v5
+        with:
+          path: ${{ env.RAW }}
+          key: city-raw-${{ matrix.city }}-${{ github.run_id }}
+
+  compare:
+    name: Compare builds of the same city
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: city-*
+          path: builds
+      - run: node tools/city_builds.js compare builds | tee -a "$GITHUB_STEP_SUMMARY"
