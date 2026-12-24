@@ -64,5 +64,9 @@
   "unit/junction-look.test.js": 30,
   "integration/junction-look.test.js": 35,
   "unit/accident.test.js": 1,
-  "unit/knocks.test.js": 1
+  "unit/knocks.test.js": 1,
+  "unit/box-task.test.js": 10,
+  "unit/calm-start.test.js": 62,
+  "unit/exam-tasks.test.js": 39,
+  "integration/bay-parking.test.js": 60
 }

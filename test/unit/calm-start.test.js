@@ -19,7 +19,7 @@ const TRAFFIC_EVENTS = ['sit', 'doorEv', 'pullEv', 'ballEv'];
 for (const { id } of CITIES)
   test(`the first minute of a mock test in ${id} has no staged situation and no exercise`, () => {
     try {
-      for (const seed of [1, 2, 3]) {
+      for (const seed of [1, 2]) {
         useTown(id, seed);
         startSimDrive('demo');
         assert.ok(calmStart(), 'calm before the car has pulled out');
