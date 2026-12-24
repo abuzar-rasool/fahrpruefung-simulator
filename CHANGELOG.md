@@ -6,13 +6,11 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ### New
 - **You feel the road.** Your car now rides on four springs, with the values of a normal small car. It dips when you brake, rocks back once when it stops, leans in a bend and lifts over a kerb. Rough streets, paving, tram rails and the joints of a bridge move the car, smooth asphalt hardly does. Cars near you dip and lean, too. The car itself drives and brakes exactly as before. If the movement makes you feel sick, turn off *The view moves with the car* in the settings under *View*.
+- **Look left and right before you drive on.** Too little looking at junctions is the main reason to fail the real test. In practice, Glowlane now says calmly “Look left”, “Look right” or “Look both ways” when you drive into a junction where others go first and you did not look their way: priority from the right, give way, stop, roundabouts, a bending priority road and leaving a living street. At a green light or on a priority road nothing is asked. The keys for the shoulder check also look into the side street; mouse, touch, gamepad and camera work too. It is a hint, never a fault. The mock test stays silent, and the result page then gives you a tip.
 
 ### Improved
 - **A large city loads faster and takes less memory.** The game now builds the roads and signs around you first and the rest while you drive, before you can see it. Before, it built every road of the city before the start. Offenbach gains the most.
 - **The road is there when you change the place.** When you started an exercise or picked another street, the car stood without a road for a moment. The road at the car is now there from the first picture.
-
-### Added
-- **Look left and right before you drive on.** Too little looking at junctions is the main reason to fail the real test. In practice, Glowlane now says calmly “Look left”, “Look right” or “Look both ways” when you drive into a junction where others go first and you did not look their way: priority from the right, give way, stop, roundabouts, a bending priority road and leaving a living street. At a green light or on a priority road nothing is asked. The keys for the shoulder check also look into the side street; mouse, touch, gamepad and camera work too. It is a hint, never a fault. The mock test stays silent, and the result page then gives you a tip.
 
 ## 2.2.1 (2026-12-24)
 
