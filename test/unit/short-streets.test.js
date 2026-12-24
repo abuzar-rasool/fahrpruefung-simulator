@@ -11,6 +11,7 @@ const TIGHTEST = { mapEdge: 2.4, betweenJunctions: 0.8 };
 
 test.after(() => Object.assign(MAP, { town: null, city: false, cityOnly: false, built: false }));
 
+const hasLights = (e) => e.na.type === 'light' || e.nb.type === 'light';
 const atShortStreet = (c) => c.in.short || c.out.short;
 const endsAtMapEdge = (e) => e.short && (e.na.type === 'portal' || e.nb.type === 'portal');
 const junctions = () => MAP.nodeList.filter((n) => n.type !== 'roundabout' && n.type !== 'pass');
@@ -69,12 +70,12 @@ for (const { id } of CITIES) {
     assert.deepEqual(tight, []);
   });
 
-  test(`${id}: a turn into or out of a short street is a curve and not a corner`, () => {
+  test(`${id}: a turn into or out of a short street without lights is a curve and not a corner`, () => {
     useTown(id);
     const corners = junctions()
-      .filter((n) => n.type !== 'light')
       .flatMap(carWays)
       .filter((c) => atShortStreet(c) && c.turn !== 'straight')
+      .filter((c) => ![c.in, c.out].some((e) => e.short && hasLights(e)))
       .filter((c) => {
         const edge = endsAtMapEdge(c.in) || endsAtMapEdge(c.out);
         return c.rmin < (edge ? TIGHTEST.mapEdge : TIGHTEST.betweenJunctions);

@@ -1747,6 +1747,7 @@ function lengthenAtMapEdge(M) {
     const missing = e.trimA + e.trimB + CORE_MIN - e.len;
     if (missing <= 0 || (e.na.type === 'portal' && e.nb.type === 'portal')) continue;
     moveEnd(n, e, missing);
+    e.short = true;
   }
 }
 function leastTrim(n, arm) {

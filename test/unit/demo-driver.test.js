@@ -338,7 +338,7 @@ test('the demo drive does not roll over the line when there is room beyond the j
     useTown(id);
     for (const [c, beyond] of evenly(beforeShortStreets(), PER_CITY)) {
       const fills = mkVeh('car');
-      placeOnLane(fills, c.out, c.outIdx, 2.5);
+      placeOnLane(fills, c.out, c.outIdx, Math.min(2.5, c.out.lane[c.outIdx].len - 0.5));
       Object.assign(fills, { next: beyond, v: 0, v0f: 0, situation: true });
       let from = null;
       const each = () => {

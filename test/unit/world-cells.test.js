@@ -163,6 +163,28 @@ test('a cell loaded alone has the same road lines as the whole town', () => {
   assert.deepEqual([...seen].sort(), ['crossing', 'gap for a way', 'lane', 'solid lane line']);
 });
 
+test('a cell has the same streets and turns as the whole town where a short street ends at the map edge', () => {
+  const graph = gridTown();
+  const last = graph.nodes.length;
+  graph.nodes.push([-66, -21, 0], [1146, 565, 0]);
+  graph.edges.push([0, last, 'town', 0, 50, 0, [-63, -19]], [last + 1, 44, 'town', 0, 50, 0, [1143, 562]]);
+  const { world, records } = bakeWorld(graph);
+  const finish = (job) => runSlice(job, () => true).value;
+  const lengthened = new Set();
+  for (const key of world.keys) {
+    const cell = finish(decodeCell(key, cellText(records, key)));
+    const view = finish(prepareView(world, null, new Map([[key, cell]])))();
+    for (const e of view.edgeList) {
+      assert.deepEqual(geometry(e), geometry(MAP.edges[e.id]), `${key} ${e.id}`);
+      if (e.short) lengthened.add(e.id);
+    }
+    for (const n of view.nodeList) if (!n.rim) assert.deepEqual(turns(n), turns(MAP.nodes[n.id]), `${key} ${n.id}`);
+  }
+  const added = MAP.edgeList.slice(-2);
+  assert.deepEqual([...lengthened].sort(), added.map((e) => e.id).sort());
+  for (const e of added) assert.ok(e.len > 10, `${e.id} is ${e.len} m long`);
+});
+
 test('a late or truncated download cannot publish half a junction', () => {
   assert.throws(
     () =>
