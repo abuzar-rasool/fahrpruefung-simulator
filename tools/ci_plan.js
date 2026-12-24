@@ -1,10 +1,21 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { CITIES } from '../js/data/cities.js';
+import { LAYOUT_TESTS } from './layout_tests.js';
 import { e2eFiles, readTimes, planShards } from './e2e_shards.js';
 
-export const MAX_SHARDS = 13;
-export const LOGIC_SHARDS = 4;
 export const LOGIC_LANES = 3;
+export const SIZES = {
+  full: { logic: 4, browser: 12, lanes: 1 },
+  wip: { logic: 2, browser: 3, lanes: 2 },
+};
+export const WIP_MACHINES = 15;
+const OTHER_JOBS = 1;
+const CITY_CHECKS = 'city checks';
+const CITY_SECONDS = 85;
+const WIP_BRANCH = 'refs/heads/wip/';
+const DEEP_JOBS = { drives: 1, bots: 1 };
+const NIGHT = { first: 1000, exam: 20, city: 20 };
 
 const ROOT = path.join(import.meta.dirname, '..');
 const LOGIC_TIMES = path.join(ROOT, 'test', 'durations.json');
@@ -38,7 +49,7 @@ const RULES = [
   { match: (f) => f.startsWith('tools/ht-recordings/'), e2e: 'none', why: 'head-tracking recordings' },
   {
     match: (f) =>
-      /^tools\/(add_city|botdrive|city_check|testbot|drivelog|htreplay|ht_e2e|graphics-bench|build_signs|phrases|fingerprint|views|fidelity|slow_tests)\.js$/.test(
+      /^tools\/(add_city|botdrive|city_check|testbot|drivelog|htreplay|ht_e2e|graphics-bench|build_signs|phrases|fingerprint|views|fidelity|slow_tests|online_upload|test_online|test_times)\.js$/.test(
         f,
       ),
 
@@ -72,12 +83,16 @@ export function fullPlan(all = e2eFiles()) {
   return { e2e: all, everything: true, reasons: [] };
 }
 
-export function matrix(files, times = readTimes(), max = MAX_SHARDS) {
+const cost = (files, times, lanes, guess) =>
+  Math.max(...files.map((f) => times[f] ?? guess), files.reduce((sum, f) => sum + (times[f] ?? guess), 0) / lanes);
+
+export function browserPlan(files, { times = readTimes(), max = SIZES.full.browser, lanes = SIZES.full.lanes } = {}) {
   const count = Math.min(max, files.length);
   if (!count) return [];
-  return planShards(files, times, count).map((s, i) => ({
-    shard: `${i + 1}/${count}`,
-    files: s.files.map((f) => `test/e2e/${f}`).join(' '),
+  const guess = Math.max(...Object.values(times));
+  return planShards(files, times, count).map((s) => ({
+    files: s.files,
+    seconds: cost(s.files, times, lanes, guess),
   }));
 }
 
@@ -93,19 +108,32 @@ export function logicFiles() {
 
 export const logicTimes = () => JSON.parse(fs.readFileSync(LOGIC_TIMES, 'utf8'));
 
-export function logicPlan(files = logicFiles(), times = logicTimes()) {
-  return planShards(files, times, LOGIC_SHARDS, QUICK_FILE).map((s) => {
-    const longest = Math.max(...s.files.map((f) => times[f] ?? QUICK_FILE));
-    return { files: s.files, seconds: Math.max(longest, s.seconds / LOGIC_LANES) };
-  });
-}
-
-export function logicMatrix() {
-  return logicPlan().map((s, i) => ({
-    shard: `${i + 1}/${LOGIC_SHARDS}`,
-    files: s.files.map((f) => `test/${f}`).join(' '),
+export function logicPlan({ files = logicFiles(), times = logicTimes(), max = SIZES.full.logic } = {}) {
+  const all = { ...times, [CITY_CHECKS]: CITY_SECONDS * LOGIC_LANES };
+  return planShards([...files, CITY_CHECKS], all, max, QUICK_FILE).map((s) => ({
+    files: s.files.filter((f) => f !== CITY_CHECKS),
+    city: s.files.includes(CITY_CHECKS),
+    seconds: cost(s.files, all, LOGIC_LANES, QUICK_FILE),
   }));
 }
+
+export function machines({ GITHUB_REF = '', GITHUB_RUN_ID = '0', GITHUB_RUN_NUMBER = '0' } = {}) {
+  const wip = GITHUB_REF.startsWith(WIP_BRANCH);
+  const jobs = OTHER_JOBS + SIZES.wip.logic + SIZES.wip.browser;
+  let taken = 0;
+  return () => {
+    const n = taken++;
+    return wip ? `wip-${(Number(GITHUB_RUN_NUMBER) * jobs + n) % WIP_MACHINES}` : `run-${GITHUB_RUN_ID}-${n}`;
+  };
+}
+
+export const matrix = (shards, folder, machine) =>
+  shards.map(({ files, city }, i) => ({
+    shard: `${i + 1}/${shards.length}`,
+    files: files.map((f) => `test/${folder}${f}`).join(' '),
+    machine: machine(),
+    ...(city && { city }),
+  }));
 
 function summary(plan, why) {
   const lines = [`### Browser tests in this run`, '', why, ''];
@@ -119,24 +147,43 @@ function summary(plan, why) {
   return lines.join('\n') + '\n';
 }
 
-function main() {
-  const [mode, listFile] = process.argv.slice(2);
-  let plan;
-  let why;
-  if (mode === 'changed' && listFile) {
-    const changed = fs.readFileSync(listFile, 'utf8').split('\n').filter(Boolean);
-    plan = planChanges(changed);
-    why = `Pull request: picked from the ${changed.length} changed files.`;
-  } else {
-    plan = fullPlan();
-    why = 'Push to main, release pull request or started by hand: everything runs.';
-  }
-  const out = {
-    browser: String(plan.e2e.length > 0),
-    matrix: JSON.stringify({ include: matrix(plan.e2e) }),
-    logic: JSON.stringify({ include: logicMatrix() }),
+const range = (from, count) => Array.from({ length: count }, (_, i) => from + i);
+const spread = (list, jobs) => range(0, jobs).map((j) => list.filter((_, i) => i % jobs === j));
+
+export function deepPlan(machine) {
+  const drives = [
+    'tools/city_routes.js city 1-40',
+    ...range(1, 11).map((seed) => `tools/city_drives.js exam ${seed}`),
+    ...range(1, 14).map((seed) => `tools/city_drives.js city ${seed}`),
+    'tools/city_routes.js exam 1-10',
+  ];
+  const jobs = (list, count) =>
+    spread(list, count).map((part, i) => ({
+      part: `${i + 1}/${count}`,
+      commands: part.join('\n'),
+      machine: machine(),
+    }));
+  return {
+    drives: jobs(drives, DEEP_JOBS.drives),
+    bots: jobs(
+      range(1, 10).map((seed) => `tools/botdrive.js ${seed}`),
+      DEEP_JOBS.bots,
+    ),
   };
-  const text = summary(plan, why);
+}
+
+export function nightPlan(night) {
+  const from = (count) => NIGHT.first + night * count;
+  return ['exam', 'city'].flatMap((kind) =>
+    range(from(NIGHT[kind]), NIGHT[kind]).map((seed) => `tools/city_drives.js ${kind} ${seed}`),
+  );
+}
+
+export const cityPlan = (cities, machine) => cities.map(({ id }) => ({ city: id, machine: machine() }));
+
+const include = (list) => JSON.stringify({ include: list });
+
+function write(out, text) {
   console.log(text);
   console.log(out);
   if (process.env.GITHUB_OUTPUT)
@@ -147,6 +194,44 @@ function main() {
         .join(''),
     );
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, text);
+}
+
+function main() {
+  const [mode, listFile] = process.argv.slice(2);
+  const machine = machines(process.env);
+  if (mode === 'deep') {
+    const { drives, bots } = deepPlan(machine);
+    write({ drives: include(drives), bots: include(bots) }, '');
+    return;
+  }
+  if (mode === 'night') {
+    console.log(nightPlan(Number(process.env.GITHUB_RUN_NUMBER)).join('\n'));
+    return;
+  }
+  if (mode === 'cities') {
+    write({ cities: include(cityPlan(CITIES, machine)) }, '');
+    return;
+  }
+  let plan = fullPlan();
+  let why = 'Push to main, release pull request or started by hand: everything runs.';
+  if (mode === 'changed' && listFile) {
+    const changed = fs.readFileSync(listFile, 'utf8').split('\n').filter(Boolean);
+    plan = planChanges(changed);
+    why = `Picked from the ${changed.length} files that are different from main.`;
+  }
+  const size = (process.env.GITHUB_REF || '').startsWith(WIP_BRANCH) ? SIZES.wip : SIZES.full;
+  write(
+    {
+      logic: include(matrix(logicPlan({ max: size.logic }), '', machine)),
+      browser: String(plan.e2e.length > 0),
+      lanes: String(size.lanes),
+      plain: size === SIZES.wip ? '1' : '',
+      layout: String(plan.e2e.some((file) => file in LAYOUT_TESTS)),
+      windows: machine(),
+      matrix: include(matrix(browserPlan(plan.e2e, { max: size.browser, lanes: size.lanes }), 'e2e/', machine)),
+    },
+    summary(plan, why),
+  );
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) main();
