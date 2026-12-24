@@ -49,7 +49,7 @@ import { clearOfTracks, keepsTramsMoving, tramways } from '../core/tramways.js';
 import { tramGap, tramHasWay, tramStopRule, tramsInit, tramsStep } from './trams.js';
 import { STREET, busDoorStep, courtesyStep, hurryPersonStep, streetReset } from './street-events.js';
 import { calmBrake, offsetAhead, overtakeStep } from './overtaking.js';
-import { BIKE_GAP, makeRoom, staysBehindRider } from './cyclist-room.js';
+import { BIKE_GAP, besideQueue, makeRoom, outermost, staysBehindRider } from './cyclist-room.js';
 
 export const TR = {
   parked: [],
@@ -123,6 +123,7 @@ export function mkVeh(type) {
     passUntil: 0,
     trail: null,
     cycleLo: null,
+    rollUp: null,
   });
 }
 export const laneOf = (v, e, idx) => (v.type === 'bike' && !v.carLane && e.blane ? e.blane[idx] : e.lane[idx]);
@@ -251,6 +252,8 @@ function pickNext(v, e, idx, last) {
 }
 const TRAIL = 4;
 export const RIDER = { lane: -0.55, ease: 32, rate: 0.09, stop: 5, patience: 3, beside: 0.4, behind: 6, seconds: 2.5 };
+const ROLL_UP = { from: 45, queue: 28, stands: 1.5, pace: 2.6, swing: 4.5, rate: 0.2, gap: 6, behind: 1.5 };
+const rolledUp = (W) => W.rollUp?.lo < RIDER.lane;
 const cycleLaneGoesOn = (e, idx) => {
   const n = endNode(e, idx);
   return n.type === 'portal' || !!n.bconnMap?.[e.id];
@@ -362,6 +365,9 @@ function secondTurn(v, e, idx) {
   const c = v.isGhost ? v.yc : v.after?.c;
   return MAP.info.city && c?.in === e && c.inIdx === idx ? c : null;
 }
+function sideAhead({ lo, rollUp }, d) {
+  return rollUp?.on ? lo + (rollUp.lo - lo) * Math.min(1, d / ROLL_UP.swing) : lo || 0;
+}
 function pathAhead(v, least = 0) {
   let n = 0;
   let d = 0;
@@ -371,6 +377,7 @@ function pathAhead(v, least = 0) {
   let across = v.conn;
   let le = v.conn ? null : v.e;
   let li = v.idx;
+  const last = rolledUp(v) ? 2 : 0;
   const range = Math.max(clamp(v.v * 3 + 12, 14, 80), Math.min(least, 80));
   LS.reach = range + v.len / 2 + 1.5 + 2 * Math.abs(v.over?.want || v.lo || 0);
   while (d < range && n < 64) {
@@ -411,7 +418,7 @@ function pathAhead(v, least = 0) {
       continue;
     }
     const p = poly.at(s);
-    const lo = v.over ? offsetAhead(v, d) : stage === 0 ? v.lo || 0 : 0;
+    const lo = v.over ? offsetAhead(v, d) : stage <= last ? sideAhead(v, d) : 0;
     LS.x[n] = leftX(p, lo);
     LS.z[n] = leftZ(p, lo);
     LS.d[n] = d;
@@ -425,7 +432,9 @@ function pathAhead(v, least = 0) {
 }
 const LEAD = { gap: 1e9, lv: 0, w: null };
 const heldByMe = (v, W) => MAP.info.city && v.isGhost && !!v.conn && W.v < 0.3 && W.lead === TR.player;
-const apartFrom = (v, W) => (heldByMe(v, W) ? 0.05 : staysBehindRider(v, W) ? BIKE_GAP.town : 0.25);
+const waitsFor = (W, v) => W.v < 0.3 && (W.lead === v || (!!v.isGhost && !!W.lead?.isPlayer));
+const ridesAhead = (v, W) => rolledUp(W) && !W.rollUp.on && !waitsFor(W, v);
+const apartFrom = (v, W) => (heldByMe(v, W) ? 0.05 : staysBehindRider(v, W) || ridesAhead(v, W) ? BIKE_GAP.town : 0.25);
 const LEARNER_NEXT = { seconds: [1, 2], least: 0.8 };
 const learnerTurnsInto = (P, v) =>
   MAP.info.city && !!P.jx && !!P.conn && !v.conn && P.conn.out === v.e && P.v >= LEARNER_NEXT.least;
@@ -1276,7 +1285,7 @@ export function mustWait(v, n, c, front, dt, room = true) {
     if (W.runsRed && W.apNode === n && W.apDist < 45 && n.cr[c.id + '|' + W.apConn?.id]) return true;
     let apC = W.apNode === n ? W.apConn : null;
     if (apC && apC.in === c.in && apC !== c && besideGoesFirst(v, c, front, W, dt)) return true;
-    if (apC && !W.isPlayer && sameExit(c, apC)) {
+    if (apC && !W.isPlayer && !rolledUp(v) && sameExit(c, apC)) {
       if (v.isGhost && !W.commit && ((W.waitsForLearner && W.v < 0.3) || W.apDist > front + BESIDE.level)) return false;
       if (!v.isGhost && cameFirst(W, v)) return true;
       if (!v.isGhost && cameFirst(v, W)) return false;
@@ -1304,7 +1313,8 @@ export function mustWait(v, n, c, front, dt, room = true) {
     }
     const learnerFirst = !!apC && !!W.isPlayer && noRule(c, apC);
     const leftComes = !!apC && leftsCross(c, apC, v) && !stopsAtLight(W, n, apC, apD);
-    if (!apC || !(yieldsTo(c, apC) || leftComes || mouthYield(c, apC) || learnerFirst)) return false;
+    const beside = !!apC && rolledUp(W) && turnsAcross(c, apC);
+    if (!apC || !(yieldsTo(c, apC) || beside || leftComes || mouthYield(c, apC) || learnerFirst)) return false;
     const rolling = apD / Math.max(v.isGhost ? speedSoon(W) : W.v, 1);
     const tta = v.isGhost && pullsAway(W, apD) ? secondsPullingAway(W, apD) : rolling;
     const clears = secondsToClear(v, c, front, apC);
@@ -1437,9 +1447,10 @@ function besideFree(v, shift) {
     const along = dx * c + dz * s;
     const left = dx * s - dz * c;
     if (left < -0.5 || left > shift + (W.wid + v.wid) / 2 + RIDER.beside || W.h == null) return false;
-    const behind = W.v < 0.3 && v.v < 0.3 ? 0.5 : RIDER.behind;
+    const lets = rolledUp(v) && W.v < v.v ? ROLL_UP.behind : RIDER.behind;
+    const behind = W.v < 0.3 && v.v < 0.3 ? 0.5 : lets;
     const back = W.len / 2 + behind + Math.max(0, W.v - v.v) * RIDER.seconds;
-    const ahead = v.conn ? Math.max(0, v.v - W.v) * RIDER.seconds : 0;
+    const ahead = (v.conn ? Math.max(0, v.v - W.v) * RIDER.seconds : 0) + (rolledUp(v) ? ROLL_UP.gap : 0);
     return along > -back && along < (W.len + v.len) / 2 + ahead;
   };
   for (const i of vehiclesNear(v.x, v.z, 40)) if (TR.veh[i] !== v && blocks(TR.veh[i])) return false;
@@ -1464,24 +1475,45 @@ function staysRight(v) {
   if (next) Object.assign(v, { next, after: null });
   return !!next;
 }
+function mayRollUp({ e, next, lead, leadGap }, n, left) {
+  if (left > ROLL_UP.from || next?.turn !== 'straight' || n.type !== 'light' || e.narrow || e.bus) return false;
+  return (lead?.isPlayer || lead?.type === 'car') && lead.v < ROLL_UP.stands && leadGap < ROLL_UP.queue;
+}
+function rollsPast(v, left) {
+  if (v.conn || v.situation || v.cycleLo != null) return false;
+  const { e, next } = v;
+  const n = endNode(e, v.idx);
+  if (v.rollUp?.n !== n && mayRollUp(v, n, left))
+    v.rollUp = { n, lo: besideQueue(v) ?? RIDER.lane, from: v.s + v.leadGap };
+  if (v.rollUp?.n !== n || !rolledUp(v)) return false;
+  return sigState(n, e.id, TR.time + left / ROLL_UP.pace, next.sigTurn || next.turn) !== 'g';
+}
+const paceBesideQueue = ({ rollUp, s }) =>
+  rollUp?.on ? Math.sqrt(ROLL_UP.pace ** 2 + 2 * Math.max(0, rollUp.from - s)) : Infinity;
+const tooFarRight = ({ conn: c, lo }) => !!c && lo < outermost({ e: c.out, idx: c.outIdx, poly: c.out.lane[c.outIdx] });
 function riderDrift(v, dt) {
   v.loH = 0;
   const left = v.poly.len - v.s;
+  const rolls = rollsPast(v, left);
+  if (v.rollUp) v.rollUp.on = rolls;
   const onCycleLane = !v.conn && v.cycleLo != null && !v.situation;
   const goesOn = onCycleLane && cycleLaneGoesOn(v.e, v.idx);
-  const want = onCycleLane && (goesOn || left > RIDER.ease) ? v.cycleLo : RIDER.lane;
+  const want = rolls ? v.rollUp.lo : onCycleLane && (goesOn || left > RIDER.ease) ? v.cycleLo : RIDER.lane;
   const gap = want - v.lo;
   if (Math.abs(gap) < 0.05) {
     if (goesOn && left > RIDER.stop) backOnCycleLane(v);
+    if (want === RIDER.lane && rolledUp(v)) v.rollUp = null;
     return 1e9;
   }
   if (gap > 0 && !besideFree(v, gap)) {
+    if (rolledUp(v) && tooFarRight(v)) return Math.max(0.1, left - 1);
     if (v.next?.turn !== 'left') return 1e9;
     v.noGapT = left < RIDER.stop + 1 ? (v.noGapT || 0) + dt : 0;
     return v.noGapT > RIDER.patience && staysRight(v) ? 1e9 : Math.max(0.1, left - RIDER.stop);
   }
   v.noGapT = 0;
-  const d = clamp(gap, -RIDER.rate * v.v * dt, RIDER.rate * v.v * dt);
+  const most = (rolls || (rolledUp(v) && tooFarRight(v)) ? ROLL_UP.rate : RIDER.rate) * v.v * dt;
+  const d = clamp(gap, -most, most);
   v.lo += d;
   v.loH = -Math.atan2(d, Math.max(v.v * dt, 1e-3));
   return 1e9;
@@ -1640,7 +1672,10 @@ export function stepVeh(v, dt) {
     }
   }
   if (v.wentFirst) stopGap = Math.min(stopGap, yieldBackGap(v));
-  if (v.carLane && MAP.info.city) stopGap = Math.min(stopGap, riderDrift(v, dt));
+  if (v.carLane && MAP.info.city) {
+    stopGap = Math.min(stopGap, riderDrift(v, dt));
+    v0 = Math.min(v0, paceBesideQueue(v));
+  }
   if (v.sb > 0) {
     v.sb -= dt;
     v0 = Math.min(v0, 1.2);
