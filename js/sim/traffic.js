@@ -583,6 +583,7 @@ const learnerStandsShortOfPath = (W, r) => W.v < 1 && W.s + W.len / 2 + W.v * 2 
 const ROOM_SLOW = 2.5;
 const ROOM_PATIENCE = 25;
 const SHORT_ROOM = 12;
+const SURE_ROOM = 1.5;
 const LAST_PATIENCE = 120;
 
 function exitRoomFrom(c, W, ln, held) {
@@ -618,12 +619,15 @@ function redBeyond(c) {
   if (n.type !== 'light' || c.out.lane[c.outIdx].len > SHORT_EXIT) return false;
   return sigState(n, c.out.id, TR.time + PAIR_CLEAR, 'straight') !== 'g';
 }
+const RESTS = { below: 6, brakes: -0.3 };
+const comesToRest = (W, v) => MAP.info.city && !!v?.isGhost && W.v < RESTS.below && W.acc < RESTS.brakes;
 function exitRoom(c, v) {
   const ln = c.out.lane[c.outIdx];
   const held = pairHeld(c) || (MAP.info.city && !(v && v.isPlayer) && redBeyond(c));
   let room = 1e9;
   for (const W of TR.veh)
-    if (W !== v && (W.conn ? W.conn.out : W.e) === c.out) room = Math.min(room, exitRoomFrom(c, W, ln, held));
+    if (W !== v && (W.conn ? W.conn.out : W.e) === c.out)
+      room = Math.min(room, exitRoomFrom(c, W, ln, held || comesToRest(W, v)));
   const P = TR.player;
   if (P && P !== v && !v.isGhost) room = Math.min(room, exitRoomFrom(c, P, ln, held));
   return room;
@@ -649,12 +653,17 @@ const pairLeftAhead = (c) =>
   TR.veh.some(
     (U) => U.e === c.out && !U.conn && U.idx !== c.outIdx && U.next && U.next.turn === 'left' && U.next.node === c.node,
   );
+function stillUnsure(v, dt) {
+  v.unsureT = v.v < 0.5 ? Math.max(0, (v.unsureT || 0) - dt) : 0;
+  return v.unsureT > 0;
+}
 function waitForRoom(v, c, dt) {
   if (v.type !== 'bike' && pairLeftAhead(c)) return true;
   if (v.type === 'bike' || !exitFull(v, c)) {
     v.roomT = 0;
-    return false;
+    return v.isGhost && stillUnsure(v, dt);
   }
+  v.unsureT = MAP.info.city ? SURE_ROOM : 0;
   v.roomT = heldQueueOn(c) ? 0 : (v.roomT || 0) + dt;
   if (v.isGhost || !!c.out.pairLink || v.roomT < ROOM_PATIENCE) return true;
   return c.out.lane[c.outIdx].len < SHORT_ROOM && (takeOtherWay(v, c) || v.roomT < LAST_PATIENCE);
@@ -855,6 +864,12 @@ const leftsCross = (c, o, v) =>
   o.turn === 'left' &&
   c.in !== o.in &&
   !!c.node.cr[c.id + '|' + o.id];
+const noRule = (c, o) =>
+  MAP.info.city &&
+  (c.node.type === 'prio' || c.node.type === 'rvl') &&
+  c.in !== o.in &&
+  !!c.node.cr[c.id + '|' + o.id] &&
+  !yieldsTo(o, c);
 const LOOK_BACK = { sections: 3, metres: 140 };
 export function wayTo(W, n) {
   if (!W.conn && !(MAP.info.city && W.v > 1 && W.apNode && W.apNode !== n)) return null;
@@ -933,7 +948,8 @@ export function mustWait(v, n, c, front, dt, room = true) {
         apC = (n.connMap[way.e.id] || []).find((x) => yieldsTo(c, x)) || null;
       }
     }
-    if (!apC || !(yieldsTo(c, apC) || leftsCross(c, apC, v) || mouthYield(c, apC))) return false;
+    const learnerFirst = !!apC && !!W.isPlayer && noRule(c, apC);
+    if (!apC || !(yieldsTo(c, apC) || leftsCross(c, apC, v) || mouthYield(c, apC) || learnerFirst)) return false;
     const tta = apD / Math.max(W.v, 1);
     if (
       apD > 7 &&

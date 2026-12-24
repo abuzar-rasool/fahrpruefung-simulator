@@ -30,7 +30,7 @@ export const VEHICLE_FIELDS = blank(
     'id type len wid x z h v acc e idx conn poly s next ind brake aggr v0f vb waitT waiting stopped stopT commit',
     'tookPrio wentFirst sb color apNode apConn apDist jn dead lo loH lead leadGap stuckT roomT lockT besideT passing',
     'passUntil trail cycleLo isGhost T after ahead aheadFor aheadLead yc lv carLane rider held waitedAt stillAt',
-    'lastConn situation sitT path released runsRed siren sirenCap sty pull jam jamHold noGapT',
+    'lastConn situation sitT path released runsRed siren sirenCap sty pull jam jamHold noGapT unsureT',
   ].join(' '),
 );
 

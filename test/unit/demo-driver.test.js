@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MAP } from '../../js/core/map.js';
+import { MAP, yieldsTo } from '../../js/core/map.js';
 import { signalSide } from '../../js/core/roundabouts.js';
 import { hyp } from '../../js/core/util.js';
 import { CITIES } from '../../js/data/cities.js';
@@ -107,6 +107,79 @@ test('the demo drive stops behind a queue in the lane that it takes after a shor
     }
   }
   assert.ok(driven > 0, 'no such place');
+});
+
+const beforeShortStreets = () =>
+  turnsOf(MAP)
+    .filter((c) => (c.node.type === 'prio' || c.node.type === 'rvl') && c.turn === 'straight' && !c.lead && !c.appr)
+    .filter((c) => c.out.lane[c.outIdx].len < 12 && lengthOf(c) > 60 && !c.in.noAI)
+    .flatMap((c) =>
+      turnsOf(MAP)
+        .filter((q) => q.in === c.out && q.inIdx === c.outIdx && q.turn === 'straight' && q.node.type !== 'pass')
+        .map((q) => [c, q]),
+    );
+
+test('the demo drive waits before a junction when the car in front comes to rest right behind it', () => {
+  let driven = 0;
+  for (const { id } of CITIES) {
+    useTown(id);
+    for (const [c, beyond] of evenly(beforeShortStreets(), PER_CITY)) {
+      driven++;
+      const [ahead, stands] = [mkVeh('car'), mkVeh('car')];
+      placeOnLane(ahead, c.in, c.inIdx, lengthOf(c) - 27);
+      Object.assign(ahead, { next: c, after: { e: beyond.in, idx: beyond.inIdx, c: beyond }, v: 7, situation: true });
+      placeOnLane(stands, beyond.out, beyond.outIdx, 3);
+      Object.assign(stands, { v: 0, v0f: 0, situation: true });
+      let inside = 0;
+      const each = () => (inside += P.jx?.node === c.node && P.v < 0.3 ? DT : 0);
+      const faults = showTheWay([c, beyond], { v: 7, seconds: 25, others: [ahead, stands], each });
+      assert.ok(inside < 1 && !faults.includes('jam'), `${id} ${c.id}: ${inside.toFixed(1)} s inside, ${faults}`);
+    }
+  }
+  assert.ok(driven >= CITIES.length, `only ${driven} places`);
+});
+
+test('the demo drive does not roll over the line when there is room beyond the junction only for a moment', () => {
+  for (const { id } of CITIES) {
+    useTown(id);
+    for (const [c, beyond] of evenly(beforeShortStreets(), PER_CITY)) {
+      const fills = mkVeh('car');
+      placeOnLane(fills, c.out, c.outIdx, 2.5);
+      Object.assign(fills, { next: beyond, v: 0, v0f: 0, situation: true });
+      let from = null;
+      const each = () => {
+        const gone = EX.t > 4 && EX.t < 4.8;
+        if (gone === TR.veh.includes(fills)) TR.veh = gone ? TR.veh.filter((w) => w !== fills) : [...TR.veh, fills];
+        if (EX.t < 4) from = { x: P.x, z: P.z };
+      };
+      showTheWay([c, beyond], { v: 0, front: 1, seconds: 8, others: [fills], each });
+      const rolled = hyp(P.x - from.x, P.z - from.z);
+      assert.ok(rolled < 0.2, `${id} ${c.id}: rolls ${rolled.toFixed(1)} m`);
+    }
+  }
+});
+
+test('another car lets the learner go first where two ways cross and no rule decides', () => {
+  let driven = 0;
+  const open = (a, b) => a.in !== b.in && !!a.node.cr[a.id + '|' + b.id] && !yieldsTo(a, b) && !yieldsTo(b, a);
+  for (const { id } of CITIES) {
+    useTown(id);
+    const places = MAP.nodeList
+      .filter((n) => n.type === 'prio' || n.type === 'rvl')
+      .flatMap((n) => {
+        const ways = n.conns.filter((c) => !c.bike && !c.closed && lengthOf(c) > 20 && !c.in.noAI);
+        return ways.flatMap((a) => ways.filter((b) => a.turn === 'left' && open(a, b)).map((b) => [a, b]));
+      });
+    for (const [a, b] of evenly(places, PER_CITY * 2)) {
+      driven++;
+      const other = mkVeh('car');
+      placeOnLane(other, b.in, b.inIdx, lengthOf(b) - other.len / 2 - 0.4);
+      Object.assign(other, { next: b, v: 0, aggr: false, situation: true });
+      const faults = showTheWay([a], { v: 0, front: 1, seconds: 14, others: [other] });
+      assert.ok(!EX.crash && !faults.includes('crash'), `${id} ${a.id} and ${b.id}: ${faults}`);
+    }
+  }
+  assert.ok(driven >= CITIES.length, `only ${driven} places`);
 });
 
 test('the demo drive stays behind a cyclist it cannot pass with enough room', () => {

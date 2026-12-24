@@ -18,6 +18,8 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Lane change with a stop.** If you must wait in the middle of a lane change, you do not need to look again.
 - **Kerbs.** The examiner sees a mistake only if a wheel really is on the kerb.
 - **Stop line.** One stop beyond the line counts as one mistake.
+- **Demo drive.** It signals in time, keeps its distance from cyclists and keeps junctions free.
+- **Other cars.** They let you go first where no rule decides.
 
 ## 2.2.1 (2026-12-24)
 
