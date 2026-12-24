@@ -105,7 +105,7 @@ class TileLayer {
     }
     if (this.worn) {
       const shade = Math.round((wear?.[v] ?? 1) * 255);
-      this.col.push(shade, shade, shade);
+      this.col.push(shade, shade, shade, 255);
     }
     this.n++;
   }
@@ -114,7 +114,7 @@ class TileLayer {
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(this.nrm), 4, true));
-    if (this.worn) g.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(this.col), 3, true));
+    if (this.worn) g.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(this.col), 4, true));
     g.setIndex(new THREE.BufferAttribute(this.n > 65535 ? new Uint32Array(this.idx) : new Uint16Array(this.idx), 1));
     g.computeBoundingBox();
     g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere());
