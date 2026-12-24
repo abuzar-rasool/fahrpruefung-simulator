@@ -32,7 +32,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Lane change with a stop.** If you must wait in the middle of a lane change, you do not need to look again.
 - **Kerbs.** The examiner sees a mistake only if a wheel really is on the kerb.
 - **Stop line.** One stop beyond the line counts as one mistake.
-- **Demo drive.** It signals in time, keeps its distance from cyclists and keeps junctions free.
+- **Demo drive.** It signals in time, keeps its distance from cyclists and keeps junctions free. It also waits for a car that speeds up.
 - **Other cars.** They let you go first where no rule decides.
 - **Short middle between two lights.** Cars that turn left no longer block each other there.
 - **Other cars and buses.** They brake to a stop and no longer stand still at once. They brake hard only if they must.
@@ -41,6 +41,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Cars behind you.** They see you in time, also behind a short street, and no longer drive into your car.
 - **Cars that give way.** They decide in time. They are through before the other car comes, or they stop before the line.
 - **Emergency vehicles.** They no longer steer back into your car when somebody comes the other way.
+- **Streets with an island.** Where a street splits in two, turning cars no longer touch your car.
 - **Opening doors.** A car door opens only where you can still stop, also in the rain.
 - **Emergency stop.** Other cars keep its street free, so it takes place more often.
 

@@ -545,3 +545,31 @@ test('a car that turns right into a narrow street waits when its nose would swin
   for (let before = 0; before <= 14; before += 1)
     assert.deepEqual(meetsAtTheMouth(before), { touched: false, turned: true }, `${before} m before the junction`);
 });
+
+const carsOn = (c) =>
+  Array.from({ length: Math.floor(c.poly.len * 2) }, (_, i) => {
+    const v = mkVeh('car');
+    Object.assign(v, { conn: c, jn: c.node, poly: c.poly, s: i / 2 });
+    setPose(v);
+    return v;
+  });
+const halves = (into, out) => into.in === out.out && !into.in.oneway && into.out.oneway && out.in.oneway;
+
+test('where a street splits into two halves, the demo car waits for a car whose turn would touch it', () => {
+  city();
+  let places = 0;
+  for (const n of MAP.nodeList.filter(({ type }) => type === 'prio' || type === 'rvl'))
+    for (const [into, out] of n.conns.flatMap((a) => n.conns.map((b) => [a, b]))) {
+      if (into.bike || out.bike || !halves(into, out)) continue;
+      const demo = carsOn(out);
+      const other = carsOn(into).find((v) => demo.some((w) => contactTime(v, w) < Infinity));
+      if (!other) continue;
+      places++;
+      const waits = () => mustWait({ isGhost: true, v: 3, len: 4.3, waitT: 0, stopped: true }, n, out, 3, DT, false);
+      Object.assign(TR, { player: null, peds: [], veh: [other] });
+      assert.equal(waits(), 2, `${out.id} beside ${into.id}`);
+      TR.veh = [];
+      assert.equal(waits(), 0, `${out.id} alone`);
+    }
+  assert.ok(places > 5, `${places} places`);
+});

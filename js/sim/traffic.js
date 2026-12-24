@@ -1,7 +1,7 @@
 import { speedBeforeBump } from './bumps.js';
 import { RNG, clamp, hyp, kmh, ms, mulberry32, pick, rand, wrapPi } from '../core/util.js';
 import { BOX, boxAlong, rowFrame, rowPoint } from '../core/bays.js';
-import { MAP, guessConn, leftish, limitNow, locate, sigState, yieldsTo } from '../core/map.js';
+import { MAP, guessConn, leftish, limitNow, locate, sigState, splitFlows, yieldsTo } from '../core/map.js';
 import { CW, laneEnding } from '../core/carriageway.js';
 import { useAutobahn } from '../core/autobahn.js';
 import { laneLevel, levelAt } from '../core/levels.js';
@@ -27,6 +27,7 @@ import {
   throughput,
   wayOutFree,
 } from './local-traffic.js';
+import { contactTime } from './contact.js';
 import { STREET, busDoorStep, courtesyStep, hurryPersonStep, streetReset } from './street-events.js';
 
 export const TR = {
@@ -559,6 +560,8 @@ export const carComing = (P, seconds) =>
     return nearing && hyp(x, z) < COMING_NEAR + w.v * seconds;
   });
 const canStopBefore = (w, room) => room > (w.v * w.v) / 5 + w.len / 2 + 1;
+const turnsInAt = ({ s, conn: { poly, out: e, outIdx } }) =>
+  outIdx === 0 ? e.trimA - poly.len + s : e.len - e.trimB + poly.len - s;
 function narrowGap(v, e) {
   const nw = e.narrow;
   const bi = nw.side < 0 ? 1 : 0;
@@ -582,7 +585,11 @@ function narrowGap(v, e) {
     const reach = Math.max(22, W.v * 5) + (MAP.info.city && v.isGhost ? v.v * 3 : 0);
     if (wd >= 0 && wd < reach && (W.v > 0.5 || wd < 8)) wait = true;
   };
-  for (const W of TR.veh) if (W !== v && W.e === e && !W.conn && (W.type === 'car' || nw.live)) chk(W, W.idx, edgeS(W));
+  for (const W of TR.veh) {
+    if (W === v || !(W.type === 'car' || nw.live)) continue;
+    if (!W.conn && W.e === e) chk(W, W.idx, edgeS(W));
+    else if (v.isGhost && W.conn?.out === e) chk(W, W.conn.outIdx, turnsInAt(W));
+  }
   const P = TR.player;
   if (P && !v.isGhost && P.e === e && !P.jx) chk(P, P.dir, P.es);
   return wait ? Math.max(0, dist - v.len / 2 - 2) : 1e9;
@@ -864,6 +871,23 @@ function pastConverging(c, W) {
   }
   return W.s - W.len / 2 > memo.get(c);
 }
+const SPLIT = { step: 0.5, len: 4.5, wid: 2 };
+const splitPair = (c, o) => MAP.info.city && (splitFlows(c, o) || splitFlows(o, c));
+function carsAlong({ poly }) {
+  const cars = [];
+  for (let s = 0; s <= poly.len; s += SPLIT.step)
+    cars.push({ ...poly.at(s), h: poly.heading(s), len: SPLIT.len, wid: SPLIT.wid });
+  return cars;
+}
+function lastTouch(o, c) {
+  const memo = o.touches || (o.touches = new Map());
+  if (!memo.has(c)) {
+    const mine = carsAlong(c);
+    const last = carsAlong(o).findLastIndex((car) => mine.some((other) => contactTime(car, other) < Infinity));
+    memo.set(c, last * SPLIT.step);
+  }
+  return memo.get(c);
+}
 const mouthYield = (c, o) =>
   MAP.info.city &&
   c.node.type === 'prio' &&
@@ -995,6 +1019,7 @@ export function mustWait(v, n, c, front, dt, room = true) {
       if (W.isPlayer && !n.cr[c.id + '|' + W.conn.id] && W.conn.in === c.out && tightPair(c, W.conn))
         return W.s - W.len / 2 < W.conn.poly.len * 0.6;
       const r = n.cr[c.id + '|' + W.conn.id];
+      if (!r && (v.isGhost || W.isPlayer) && splitPair(c, W.conn)) return W.s < lastTouch(W.conn, c);
       if (!r || W.s - W.len / 2 > r[1]) return false;
       if (W.isPlayer && learnerStandsShortOfPath(W, r)) return false;
       if (n.type === 'roundabout' && (r[0] - W.s) / Math.max(W.v, 2) > (v.v < 2.5 ? 5.5 : 3.8) + (v.isGhost ? 2 : 0))
@@ -1022,7 +1047,7 @@ export function mustWait(v, n, c, front, dt, room = true) {
     }
     const learnerFirst = !!apC && !!W.isPlayer && noRule(c, apC);
     if (!apC || !(yieldsTo(c, apC) || leftsCross(c, apC, v) || mouthYield(c, apC) || learnerFirst)) return false;
-    const tta = apD / Math.max(W.v, 1);
+    const tta = apD / Math.max(v.isGhost ? speedSoon(W) : W.v, 1);
     const clears = rollsUp(v) ? secondsToClear(v, c, front, apC) : 0;
     const tooLate = clears && cannotStop(v, front - WAITS_BEFORE - (c.back || 0));
     if (tooLate && apD / Math.max(speedSoon(W), 1) > clears + CLEARS.late) return false;

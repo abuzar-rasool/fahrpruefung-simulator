@@ -61,6 +61,18 @@ test('right before left: a far-away car does not make anyone wait', () => {
   assert.equal(mustWait(car({ id: 1 }), n, a, 10, DT), 0);
 });
 
+test('the demo car waits for a car that is still slow but just speeding up', () => {
+  const { n, a, b } = rvlJunction();
+  for (const [acc, answer] of [
+    [0, 0],
+    [1.7, 2],
+  ]) {
+    TR.veh = [Object.assign(coming(n, b, 27, 3), { acc })];
+    assert.equal(mustWait(car({ isGhost: true, v: 6 }), n, a, 9, DT), answer, `${acc} m/s² faster`);
+  }
+  TR.veh = [];
+});
+
 test('traffic light: a car waits at red and goes at green', () => {
   emptyTraffic(7);
   const a = MAP.nodeList

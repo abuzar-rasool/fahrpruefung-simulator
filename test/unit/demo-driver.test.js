@@ -79,6 +79,35 @@ test('the demo drive signals its turn in time when the road is narrow shortly be
   assert.ok(driven >= CITIES.length, `only ${driven} places`);
 });
 
+test('the demo drive waits before a narrow place for a car that is still turning into the street', () => {
+  let driven = 0;
+  const NARROW = { len: 24, fromEnd: 8, waitsBefore: 10 };
+  const plain = (e) => !e.oneway && !e.noAI && !e.narrow && !e.bus && !e.lanes && e.zebra == null && !e.levels;
+  const turnsIn = (c) =>
+    c.node.conns.find((o) => !o.bike && !o.closed && o.out === c.in && o.outIdx !== c.inIdx && o.poly.len > 6);
+  for (const { id } of CITIES) {
+    useTown(id);
+    const places = turnsOf(MAP)
+      .filter((c) => c.node.type !== 'pass' && !c.lead && !c.appr && !c.closed && plain(c.in))
+      .filter((c) => lengthOf(c) > 60 && lengthOf(c) < 115)
+      .map((c) => [c, turnsIn(c)])
+      .filter(([, o]) => o);
+    for (const [c, o] of evenly(places, PER_CITY)) {
+      driven++;
+      const { in: e, inIdx } = c;
+      const s0 = inIdx === 0 ? e.len - e.trimB - NARROW.fromEnd - NARROW.len : e.trimA + NARROW.fromEnd;
+      e.narrow = { s0, s1: s0 + NARROW.len, side: inIdx === 0 ? 1 : -1 };
+      const other = Object.assign(mkVeh('car'), { conn: o, poly: o.poly, v: 4, v0f: 0.6, aggr: false });
+      Object.assign(other, { s: o.poly.len - 6, situation: true, ...o.poly.at(o.poly.len - 6) });
+      const front = NARROW.fromEnd + NARROW.len + NARROW.waitsBefore + 10;
+      const faults = showTheWay([c], { v: 7, front, seconds: 30, others: [other] });
+      delete e.narrow;
+      assert.ok(!faults.includes('narrow'), `${id} ${c.id}: ${faults}`);
+    }
+  }
+  assert.ok(driven >= CITIES.length, `only ${driven} places`);
+});
+
 test('the demo drive slows down before a sharp swerve into the next lane', () => {
   let driven = 0;
   const swerve = ({ lead }) => {

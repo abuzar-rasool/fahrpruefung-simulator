@@ -647,7 +647,7 @@ function easeBends(pts, minR) {
   out.push(p[p.length - 1]);
   return out;
 }
-const splitFlows = (a, b) => a.in === b.out && !a.in.oneway && a.out.oneway && b.in.oneway && a.out !== b.in;
+export const splitFlows = (a, b) => a.in === b.out && !a.in.oneway && a.out.oneway && b.in.oneway && a.out !== b.in;
 const STOP_BACK = { gap: 2.1, most: 8, exit: 8, forExit: 4 };
 const NEEDLE = { reach: 1.5, metres: 45, reaches: [0.4, 0.55, 0.7, 0.85, 1, 1.2] };
 const CROSSES = { side: 0.5, ends: 0.3 };

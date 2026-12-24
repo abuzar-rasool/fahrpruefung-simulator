@@ -21,7 +21,7 @@ export const JUNCTION_FIELDS = blank(
 export const WAY_FIELDS = blank(
   [
     'id node in out ai ao inIdx outIdx poly turn vmax bike appr lead rmin sigTurn far turnsBack pturn back closed',
-    'closure tight leaves laneNear',
+    'closure tight leaves laneNear touches',
   ].join(' '),
 );
 
