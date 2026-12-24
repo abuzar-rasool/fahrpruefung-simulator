@@ -12,6 +12,7 @@ import { propsLoad } from '../../js/render/props.js';
 import { buildingTilesFor, mapRoads, meshTile, roadIndex } from '../../js/render/stream-mesh.js';
 import { streetProps } from '../../js/render/streetprops.js';
 import { realTown, townDir } from '../helpers/real-town.js';
+import '../helpers/models.js';
 
 test('the rule knows the full height of each lamp', () => {
   const models = propsLoad();

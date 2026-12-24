@@ -1,8 +1,9 @@
+import { CITY_PICTURES } from './city-pictures.js';
 import { CITY_TOWN, cityGraphUrl } from '../core/map.js';
 import { cityDetails } from './city-details.js';
 import { fixedFrustum, staticInstanceCells, instanceSource, showProps } from './visibility.js';
 import * as THREE from 'three';
-import { ENV_TEX, blendFacade, glazing, grainAtStreetLevel, paverPhoto } from './surfaces.js';
+import { blendFacade, glazing, grainAtStreetLevel, loadPictures, paverPhoto } from './surfaces.js';
 import { facadeMaterial, facadePhotos } from './facade-material.js';
 import { coverGround, loadCover, worldCover } from './ground-cover.js';
 import { shellWindows } from './shell-windows.js';
@@ -141,10 +142,7 @@ function materials(opts, detailed) {
     tex.shop = displayWindows(tex.shop, false);
     glow.shop = displayWindows(glow.shop, true);
   }
-  const roofNorm =
-    detailed && !simple
-      ? loadNormal(new URL('../../assets/textures/roof_slate_normal.webp', import.meta.url).href, 1.5)
-      : null;
+  const roofNorm = detailed && !simple ? loadNormal(CITY_PICTURES.roofNormal, 1.5) : null;
   const mats = {};
   for (const k of ['shop', 'roof', 'glass']) {
     tex[k].colorSpace = THREE.SRGBColorSpace;
@@ -254,7 +252,7 @@ function terrain(opts, roads, detailed) {
       grass.needsUpdate = true;
       mesh.material.color.setRGB(0.62, 0.66, 0.56);
     };
-    img.src = new URL('../../assets/textures/grass_central_albedo.webp', import.meta.url).href;
+    img.src = CITY_PICTURES.grass;
   }
   mesh.renderOrder = 0.5;
   if (STREAM.cover) coverGround(mesh.material, STREAM.cover, paverPhoto(), opts.renderer);
@@ -425,24 +423,26 @@ export async function streamInit(scene, opts) {
   }
   opts.setStorefronts?.(shops);
   const detailed = shops != null;
-  if (detailed) await ENV_TEX.ready;
+  if (detailed) await loadPictures();
   STREAM.mats = materials(opts, detailed);
   STREAM.fixed = opts.poles ? [staticInstanceCells(opts.poles, STREAM_RANGE.poles)] : [];
   bridgeSupports(roads);
   STREAM.props = { geo: propsLoad(), mats: propMaterials() };
   for (const m of new Set(Object.values(STREAM.props.mats))) if (opts.patch) opts.patch(m);
+  let near = null;
   STREAM.trees = { T: makeTrees(detailed), dirty: false, at: -1e9, rt: null, count: 0 };
   if (detailed && opts.patch && !opts.renderer?.userData?.lowEnd) {
     const group = STREAM.group;
     const trees = STREAM.trees.T;
     const props = STREAM.props;
-    import('./close-detail.js').then(({ treeDetail, streetPropDetail }) => {
+    near = import('./close-detail.js').then(({ treeDetail, streetPropDetail }) => {
       treeDetail(group, trees, opts.patch);
       streetPropDetail(group, props, opts.patch);
     });
   }
   for (const m of Object.values(treeMaterials(STREAM.trees.T))) if (opts.patch) opts.patch(m);
   STREAM.cover = await cover;
+  await near;
   STREAM.terrain = terrain(opts, roads, detailed);
   STREAM.group.add(STREAM.terrain);
   STREAM.heads = opts.skipRoads ? [] : signalHeads(roads, nodes);

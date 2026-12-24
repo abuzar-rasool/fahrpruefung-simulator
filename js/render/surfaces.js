@@ -1,19 +1,44 @@
+import { CITY_PICTURES } from './city-pictures.js';
 import * as THREE from 'three';
-import { MODELS_TEX } from '../data/models_tex.js';
+import { MAP } from '../core/map.js';
+
+const PICTURES = {
+  asph_d: CITY_PICTURES.asphalt,
+  pave_d: CITY_PICTURES.pavement,
+  gran_d: CITY_PICTURES.granite,
+  gran_n: CITY_PICTURES.graniteNormal,
+  leat_n: CITY_PICTURES.leather,
+};
+const SMALL_TOWN_PICTURES = {
+  asph_n: new URL('../../assets/textures/clean_asphalt_normal_gl.jpg', import.meta.url).href,
+  pave_n: new URL('../../assets/textures/patterned_concrete_pavers_normal_gl.jpg', import.meta.url).href,
+  plas_d: new URL('../../assets/textures/white_plaster_02_detail.jpg', import.meta.url).href,
+  plas_n: new URL('../../assets/textures/white_plaster_02_normal_gl.jpg', import.meta.url).href,
+  brick_d: new URL('../../assets/textures/brick_wall_001_albedo.jpg', import.meta.url).href,
+  brick_n: new URL('../../assets/textures/brick_wall_001_normal_gl.jpg', import.meta.url).href,
+  roof_d: new URL('../../assets/textures/clay_roof_tiles_02_detail.jpg', import.meta.url).href,
+  roof_n: new URL('../../assets/textures/clay_roof_tiles_02_normal_gl.jpg', import.meta.url).href,
+  cob_d: new URL('../../assets/textures/cobblestone_floor_08_albedo.jpg', import.meta.url).href,
+  bark_d: new URL('../../assets/textures/bark_brown_02_albedo.jpg', import.meta.url).href,
+  bark_n: new URL('../../assets/textures/bark_brown_02_normal_gl.jpg', import.meta.url).href,
+};
 
 export const ENV_TEX = { img: {}, ready: null, surf: [] };
-if (typeof Image !== 'undefined')
-  ENV_TEX.ready = Promise.all(
-    Object.keys(MODELS_TEX).map(
-      (k) =>
+
+export function loadPictures() {
+  if (typeof Image === 'undefined') return null;
+  return (ENV_TEX.ready ??= Promise.all(
+    Object.entries(MAP.info?.city ? PICTURES : { ...PICTURES, ...SMALL_TOWN_PICTURES }).map(
+      ([name, href]) =>
         new Promise((ok) => {
-          const im = new Image();
-          im.onload = im.onerror = () => ok(im);
-          im.src = MODELS_TEX[k];
-          ENV_TEX.img[k] = im;
+          const image = new Image();
+          image.onload = image.onerror = () => ok(image);
+          image.src = href;
+          ENV_TEX.img[name] = image;
         }),
     ),
-  );
+  ));
+}
 
 export function grainAtStreetLevel(m, grain) {
   m.onBeforeCompile = (sh) => {
@@ -65,10 +90,10 @@ export function blendFacade(material, reach) {
 }
 
 export function glazing(materials, gpu = null) {
-  const panorama = photo(new URL('../../assets/textures/shop-panoramas.webp', import.meta.url).href, true);
-  const stores = photo(new URL('../../assets/textures/shop-interiors.webp', import.meta.url).href);
-  const homes = photo(new URL('../../assets/textures/apartments.webp', import.meta.url).href);
-  const walls = photo(new URL('../../assets/textures/walls.webp', import.meta.url).href);
+  const panorama = photo(CITY_PICTURES.shopWindows, true);
+  const stores = photo(CITY_PICTURES.shopRooms);
+  const homes = photo(CITY_PICTURES.homes);
+  const walls = photo(CITY_PICTURES.walls);
   for (const mat of materials) {
     const shop = mat.userData.envWin === 'shop';
     const finish = mat.map.fx;
@@ -215,7 +240,7 @@ function photo(url, repeat = false) {
 let sharedPavers = null;
 export function paverPhoto() {
   if (sharedPavers) return sharedPavers;
-  sharedPavers = photo(new URL('../../assets/textures/pavers_gehweg_albedo.webp', import.meta.url).href, true);
+  sharedPavers = photo(CITY_PICTURES.pavers, true);
   sharedPavers.ready.then(() => {
     if (sharedPavers.map.value) sharedPavers.map.value.wrapT = THREE.RepeatWrapping;
   });
@@ -223,8 +248,8 @@ export function paverPhoto() {
 }
 
 export function roadFinish(gpu = null) {
-  const image = photo(new URL('../../assets/textures/roads.webp', import.meta.url).href);
-  const damage = photo(new URL('../../assets/textures/asphalt_damage_mask.webp', import.meta.url).href, true);
+  const image = photo(CITY_PICTURES.roads);
+  const damage = photo(CITY_PICTURES.roadDamage, true);
   const pavers = paverPhoto();
   damage.ready.then(() => {
     if (damage.map.value) damage.map.value.wrapT = THREE.RepeatWrapping;

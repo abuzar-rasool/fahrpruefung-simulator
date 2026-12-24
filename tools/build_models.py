@@ -1,4 +1,4 @@
-import bpy, bmesh, math, os, base64, random
+import bpy, bmesh, math, os, random, shutil
 from mathutils import Vector, Matrix
 from mathutils.bvhtree import BVHTree
 
@@ -135,9 +135,6 @@ def build_car():
 
 os.makedirs(os.path.join(ROOT, 'models'), exist_ok=True)
 build_cockpit(); build_car()
-out = {}
 for n in ('cockpit', 'car'):
-    with open(os.path.join(ROOT, 'models', n + '.glb'), 'rb') as f: out[n] = base64.b64encode(f.read()).decode()
-with open(os.path.join(ROOT, 'js', 'data', 'models.js'), 'w') as f:
-    f.write("export const MODELS = {\n" + ''.join("  %s: '%s',\n" % (k, v) for k, v in out.items()) + "};\n")
-print('MODELS', {k: len(v) for k, v in out.items()})
+    shutil.copyfile(os.path.join(ROOT, 'models', n + '.glb'), os.path.join(ROOT, 'tools', 'glb', n + '.glb'))
+print('Now run: node tools/pack_models.js')

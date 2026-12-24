@@ -3,6 +3,7 @@ import { streetAsset } from './street-assets.js';
 
 import { bindFleetBody, fleetParts, lensMap, preloadFleet, tailCentre } from './fleet.js';
 import { MAP } from '../core/map.js';
+import { STREET } from './street-parts.js';
 import { platesOf } from '../data/cities.js';
 import { plateBatch, plateTexture } from './plates.js';
 const styles = ['plane-tree', 'european-beech', 'silver-birch', 'silver-birch', 'horse-chestnut', 'european-beech'];
@@ -98,8 +99,8 @@ export function treeDetail(group, T, patch) {
     },
   };
   for (const name of new Set(styles)) {
-    streetAsset(name)
-      .then(({ scene }) => {
+    STREET.later(() =>
+      streetAsset(name).then(({ scene }) => {
         const height = new THREE.Box3().setFromObject(scene).max.y;
         const parts = [];
         scene.traverse((o) => {
@@ -116,8 +117,8 @@ export function treeDetail(group, T, patch) {
         });
         entries.set(name, { parts, height, used: 0, rows: [] });
         T.lastX = 1e9;
-      })
-      .catch((err) => console.warn('Tree unavailable', name, err));
+      }),
+    );
   }
 }
 
@@ -196,8 +197,8 @@ export function streetPropDetail(group, props, patch) {
     },
   };
   for (const [key, slug, cap, range, scale, castShadow] of RICH_PROPS) {
-    streetAsset(slug)
-      .then(({ scene }) => {
+    STREET.later(() =>
+      streetAsset(slug).then(({ scene }) => {
         scene.updateMatrixWorld(true);
         const minY = new THREE.Box3().setFromObject(scene).min.y;
         const parts = [];
@@ -215,7 +216,7 @@ export function streetPropDetail(group, props, patch) {
         });
         entries.set(key, { parts, cap, range, scale, minY });
         force = true;
-      })
-      .catch((err) => console.warn('Street prop unavailable', slug, err));
+      }),
+    );
   }
 }

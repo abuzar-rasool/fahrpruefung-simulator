@@ -5,7 +5,7 @@ import { gait } from './gait.js';
 import { rideClip } from './riding.js';
 import { smooth01 } from '../core/util.js';
 
-let pool;
+let pool = null;
 let near = Infinity;
 let far = null;
 export const residents = ['leon', 'sara', 'paul', 'nina', 'jonas', 'lara'];
@@ -26,10 +26,14 @@ function clothTint(id) {
   return tints[(Math.imul(id | 0, 1597334677) >>> 8) % tints.length];
 }
 
-export function loadCrowd(scene, patch, { studio = false, reach = Infinity, capacity = 160, shadow = true } = {}) {
+export function loadCrowd(
+  scene,
+  patch,
+  { studio = false, reach = Infinity, capacity = 160, shadow = true, onPerson = () => {} } = {},
+) {
   near = reach;
   far = null;
-  const cloth = fabrics();
+  const cloth = studio ? fabrics() : [];
   const group = new Group();
   group.name = 'pedestrians';
   group.userData.frozen = true;
@@ -113,6 +117,7 @@ export function loadCrowd(scene, patch, { studio = false, reach = Infinity, capa
               slot.body.visible = false;
               models[i].slots.push(slot);
               light[i - 6] = { scene: clone(source), walk, stand };
+              onPerson();
             }
           } catch (err) {
             console.warn('Pedestrian unavailable', costumes[i], err);

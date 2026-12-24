@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { busEmit } from '../../js/core/events.js';
 import { SIM } from '../../js/core/state.js';
+import { STREET } from '../../js/render/street-parts.js';
 import { EX, exFault, exFinish } from '../../js/sim/examiner.js';
 import { exam } from '../helpers/game.js';
 
@@ -37,7 +38,7 @@ Object.assign(globalThis, {
   },
 });
 
-const { analyticsInit, setConsent } = await import('../../js/app/analytics.js');
+const { analyticsInit, loadTimes, setConsent } = await import('../../js/app/analytics.js');
 analyticsInit();
 
 let now = 0;
@@ -65,7 +66,21 @@ function answerInOtherTab(answer) {
 }
 const samples = () => sent.filter(({ event }) => event === 'perf_sample').map(({ props }) => props);
 
+test('the parts of the loading time are the download, the town and the graphics, and hidden time stands alone', () => {
+  const stages = { download: 900, models: 100, world: 1300, shaders: 3000, pictures: 1200, audio: 0 };
+  assert.deepEqual(loadTimes({ ms: 4400, stages }, 6400, 2500), {
+    load_ms: 6400,
+    load_hidden_ms: 2500,
+    load_download_ms: 3300,
+    load_town_ms: 1300,
+    load_graphics_ms: 1800,
+  });
+});
+
 test('a drive sends one sample with the approved values and nothing else', () => {
+  STREET.state.whole = true;
+  busEmit('streetPart');
+  busEmit('loaded', { ms: 5, stages: {} });
   startDrive();
   pictures(100, 20);
   endDrive();
@@ -74,7 +89,12 @@ test('a drive sends one sample with the approved values and nothing else', () =>
     'fps',
     'freezes',
     'gpu',
+    'load_download_ms',
+    'load_graphics_ms',
+    'load_hidden_ms',
     'load_ms',
+    'load_street_ms',
+    'load_town_ms',
     'longest_freeze_ms',
     'picture_graphics_step',
     'picture_half_rate',

@@ -274,7 +274,7 @@ test('a banned turn gets the mandatory direction sign that shows the allowed way
 
 test('the new signs are the official drawings: sign 260 and the mandatory directions 209 and 214', () => {
   for (const k of ['nokfz', 'mustR', 'mustL', 'mustS', 'mustSR', 'mustSL', 'zz:Anlieger frei'])
-    assert.match(SIGN_IMG[k] || '', /^data:image\/png;base64,/, k);
+    assert.match(SIGN_IMG[k] || '', /^data:image\/webp;base64,/, k);
 });
 
 test('the side of a road at a junction is read the same way as the turn into it', () => {

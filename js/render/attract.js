@@ -4,6 +4,8 @@ import { MAP } from '../core/map.js';
 import { P } from '../sim/player.js';
 import { TR } from '../sim/traffic.js';
 import { frameLead, trafficPose } from './motion.js';
+import { STREET } from './street-parts.js';
+import { busEmit } from '../core/events.js';
 
 export const ATTRACT = {
   on: false,
@@ -253,10 +255,12 @@ export function attractStop(view) {
 }
 
 function waitBehindTheCurtain(dt, settled) {
+  if (!STREET.state.whole) return;
   wait.seconds += dt;
   wait.even = settled() && dt < EVEN_GAP ? wait.even + 1 : 0;
   ATTRACT.waiting = wait.even < EVEN_PICTURES && wait.seconds < LONGEST_WAIT;
   cutTo(ATTRACT.waiting && !ATTRACT.still ? (ATTRACT.shot + 1) % shots.length : 0);
+  if (!ATTRACT.waiting) busEmit('streetShown');
 }
 
 export function attractCamera(camera, now, settled = () => true) {

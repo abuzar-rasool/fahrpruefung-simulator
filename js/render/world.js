@@ -20,8 +20,7 @@ import { signAtlas } from './sign-atlas.js';
 import { heightAt } from '../core/levels.js';
 import { junctionHeight, roadProfiles } from './road-height.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { MODELS } from '../data/models.js';
-import { MODELS_TRAFFIC, MODELS_TRAFFIC_META } from '../data/models_traffic.js';
+import { TRAFFIC_META } from '../data/traffic_meta.js';
 import { TAU, clamp, mulberry32, addAll } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { platesOf } from '../data/cities.js';
@@ -35,7 +34,8 @@ import { TR, railClosed } from '../sim/traffic.js';
 import { buildScenery } from './scenery.js';
 import { walkerNear } from '../sim/accident.js';
 import { P } from '../sim/player.js';
-import { MODELS_PROPS } from '../data/models_props.js';
+import { fetchModels, modelFile, modelNames } from './model-files.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { SIGN_IMG } from '../data/signs.js';
 import { asphaltTexture, grassTexture, pavingTexture, railTexture, roadPaintTexture } from './textures.js';
 import { PLATES } from './plates.js';
@@ -51,8 +51,6 @@ function loadSignImage(code, done) {
   im.onerror = () => done();
   im.src = SIGN_IMG[code];
 }
-
-const LAMP_PROPS = !!MODELS_PROPS.street;
 
 export const W3 = { sig: null, wrng: mulberry32(20261110), lod2: null };
 const REAL_BUILDINGS = {
@@ -1273,7 +1271,7 @@ export function buildWorld(scene) {
   }
   const SP = M.world
     ? { signs: [], poles: [], stats: {}, real: {}, lights: M.world.props.lights }
-    : streetProps(M, { has: (t) => !PIC_ONLY.test(t) || !!SIGN_PICS[t], lampProps: LAMP_PROPS });
+    : streetProps(M, { has: (t) => !PIC_ONLY.test(t) || !!SIGN_PICS[t], lampProps: true });
   W3.signStats = SP.stats;
   W3.realSigns = SP.real;
   if (M.world) for (const type of M.world.manifest.kinds) signs[type] = { art: signCanvas(type), q: [] };
@@ -1357,11 +1355,9 @@ export function buildWorld(scene) {
   W3.train.visible = false;
   scene.add(W3.train);
   W3.lamps = poles.filter((p) => p.lamp != null).map((p) => ({ x: p.x, z: p.z, y: p.y, h: p.lamp }));
-  if (LAMP_PROPS) {
-    const plain = poles.filter((p) => p.lamp == null);
-    poles.length = 0;
-    addAll(poles, plain);
-  }
+  const plain = poles.filter((p) => p.lamp == null);
+  poles.length = 0;
+  addAll(poles, plain);
   {
     const heads = new Batch();
     for (const p of poles)
@@ -1770,14 +1766,9 @@ function buildAutobahn(B) {
 }
 
 export const MG = { cockpit: null, carPaint: null, carGlass: null, tr: null };
-export function loadModels(done, onItem) {
-  const L = new GLTFLoader();
-  const buf = (b64) => {
-    const s = atob(b64);
-    const u = new Uint8Array(s.length);
-    for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
-    return u.buffer;
-  };
+export async function loadModels(onItem) {
+  await fetchModels();
+  const L = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const rgb = (g) => {
     const c = g.attributes.color;
     if (c) {
@@ -1789,46 +1780,42 @@ export function loadModels(done, onItem) {
     }
     return g;
   };
-  const glb = (data, use) => (fin) =>
-    L.parse(
-      buf(data),
-      '',
-      (g) => {
-        use(g);
-        fin();
-      },
-      () => fin(),
-    );
+  const glb = (name, use) => ({
+    size: modelFile(name).byteLength,
+    run: (fin) =>
+      L.parse(
+        modelFile(name),
+        '',
+        (g) => {
+          use(g);
+          fin();
+        },
+        () => fin(),
+      ),
+  });
   const jobs = [
     ...Object.keys(SIGN_IMG).map((k) => ({ size: SIGN_IMG[k].length, run: (fin) => loadSignImage(k, fin) })),
-    {
-      size: MODELS.cockpit.length,
-      run: glb(MODELS.cockpit, (g) => {
-        MG.cockpit = g.scene;
-      }),
-    },
-    {
-      size: MODELS.car.length,
-      run: glb(MODELS.car, (g) => {
-        g.scene.traverse((o) => {
-          if (o.isMesh) {
-            if (/Glass/.test(o.material.name)) MG.carGlass = o.geometry;
-            else MG.carPaint = o.geometry;
-          }
-        });
-        if (!MG.carGlass) MG.carPaint = null;
-      }),
-    },
-    ...Object.keys(MODELS_TRAFFIC).map((k) => ({
-      size: MODELS_TRAFFIC[k].length,
-      run: glb(MODELS_TRAFFIC[k], (g) => {
+    glb('cockpit', (g) => {
+      MG.cockpit = g.scene;
+    }),
+    glb('car', (g) => {
+      g.scene.traverse((o) => {
+        if (o.isMesh) {
+          if (/Glass/.test(o.material.name)) MG.carGlass = o.geometry;
+          else MG.carPaint = o.geometry;
+        }
+      });
+      if (!MG.carGlass) MG.carPaint = null;
+    }),
+    ...modelNames('traffic_').map((name) =>
+      glb(name, (g) => {
         const m = {};
         g.scene.traverse((o) => {
           if (o.isMesh) m[o.name] = rgb(o.geometry);
         });
-        (MG.tr = MG.tr || {})[k] = m;
+        (MG.tr = MG.tr || {})[name.slice(8)] = m;
       }),
-    })),
+    ),
   ];
   const town = realTown();
   if (town && REAL_BUILDINGS[town.id] && !MAP.city)
@@ -1843,32 +1830,24 @@ export function loadModels(done, onItem) {
           .finally(fin),
     });
   const total = jobs.reduce((sum, job) => sum + job.size, 0);
-  let left = jobs.length;
   let loaded = 0;
-  const finisher = (job) => {
-    let called = false;
-    return () => {
-      if (called) return;
-      called = true;
-      loaded += job.size;
-      if (onItem) onItem(loaded, total);
-      if (--left === 0) done();
-    };
-  };
-  const start = (first) => {
-    const t0 = performance.now();
-    let i = first;
-    while (i < jobs.length && performance.now() - t0 < 12) {
-      const fin = finisher(jobs[i++]);
+  const run = (job) =>
+    new Promise((ok) => {
       try {
-        jobs[i - 1].run(fin);
+        job.run(ok);
       } catch (e) {
-        fin();
+        ok(null);
       }
-    }
-    if (i < jobs.length) setTimeout(() => start(i), 0);
-  };
-  start(0);
+    }).then(() => onItem?.((loaded += job.size), total));
+  const running = [];
+  let since = performance.now();
+  for (const job of jobs) {
+    running.push(run(job));
+    if (performance.now() - since < 12) continue;
+    await new Promise((ok) => setTimeout(ok, 0));
+    since = performance.now();
+  }
+  await Promise.all(running);
 }
 export const VR = { max: 340, d: null, col: null };
 function carShape(pts, depth) {
@@ -2090,7 +2069,7 @@ export function vehInit(scene, patch = null, studio = false, gpu = null) {
     return;
   }
   VR.tr = true;
-  VR.meta = MODELS_TRAFFIC_META;
+  VR.meta = TRAFFIC_META;
   VR.parts = {};
   VR.fleet = null;
   VR.plates = null;

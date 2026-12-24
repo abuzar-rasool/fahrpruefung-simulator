@@ -25,7 +25,6 @@ import { WORLD_SIZE, WORLD_VERSION, cellFile, testFile, worldKey, namePlate } fr
 import { roadProfiles } from '../js/render/road-height.js';
 import { PIC_ONLY, streetProps } from '../js/render/streetprops.js';
 import { SIGN_IMG } from '../js/data/signs.js';
-import { MODELS_PROPS } from '../js/data/models_props.js';
 
 function without(row, fields) {
   const rest = { ...row };
@@ -233,7 +232,7 @@ export function bakeWorld(
   stage?.('blind roads');
   const profiles = heights(M);
   stage?.('height profiles');
-  const props = streetProps(M, { has: (t) => !PIC_ONLY.test(t) || t in SIGN_IMG, lampProps: !!MODELS_PROPS.street });
+  const props = streetProps(M, { has: (t) => !PIC_ONLY.test(t) || t in SIGN_IMG, lampProps: true });
   props.poles = props.poles.map((p) => (p.shared ? without(p, ['shared']) : p));
   stage?.('signs and lamps');
   const cells = new Map();

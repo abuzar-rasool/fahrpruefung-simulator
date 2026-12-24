@@ -1,5 +1,5 @@
 """Bake the Poly Haven potted_plant_01 glTF into one instanced prop."""
-import base64
+import shutil
 from pathlib import Path
 import sys
 import tempfile
@@ -55,8 +55,8 @@ def build(path):
         glb = Path(td) / 'plant.glb'
         export(str(glb), [obj])
         compact_glb(str(glb), lambda name: False)
-        data = base64.b64encode(glb.read_bytes()).decode('ascii')
-        (Path(ROOT) / 'js/data/planter.js').write_text(f"export const PLANTER = '{data}';\n")
+        shutil.copyfile(glb, Path(ROOT) / 'tools/glb/props_planter.glb')
+        print('Now run: node tools/pack_models.js')
 
 
 build(Path(sys.argv[-1]).resolve())

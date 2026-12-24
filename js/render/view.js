@@ -25,7 +25,8 @@ import { graphicsClock, pictureWork } from './graphics-clock.js';
 import { stillPicture } from './still.js';
 import { impatient, patientPipelines, wholeShaders } from './patient.js';
 import * as THREE from 'three';
-import { loadCrowd, warmCrowd } from './crowd.js';
+import { loadCrowd, residents, warmCrowd } from './crowd.js';
+import { STREET } from './street-parts.js';
 import { shopList, stationList, streetPull } from '../core/streetlife.js';
 import { setStreetProps, setStreetPull } from './walkers.js';
 import { setDeliveryPull } from '../sim/street-events.js';
@@ -67,7 +68,6 @@ import { ATTRACT, attractCamera, attractCar, attractStart, attractStop } from '.
 
 export { ATTRACT, attractJump } from './attract.js';
 
-let crowdReady;
 export let renderer;
 export let scene;
 export let camera;
@@ -349,7 +349,10 @@ export async function init3D() {
   vehInit(scene, envCityPatch, false, renderer.gpuEnv);
   if (MAP.info?.city) {
     const { near, capacity } = CROWD[lowEnd ? 'low' : 'full'];
-    crowdReady = loadCrowd(scene, envCityPatch, { reach: near, capacity, shadow: !lowEnd });
+    STREET.later(
+      (onPerson) => loadCrowd(scene, envCityPatch, { reach: near, capacity, shadow: !lowEnd, onPerson }),
+      residents.length + 1,
+    );
   }
   carGroup = new THREE.Group();
   scene.add(carGroup);
@@ -559,25 +562,48 @@ async function picturesReady() {
   await Promise.all([surfacesReady(), facadesReady()]);
   if (walls) renderer.initTexture(walls);
 }
+function compileMirror() {
+  const [mirror] = cockpit.mirrors;
+  if (!mirror) return;
+  mirrorsReady = false;
+  compileView(mirror.rt, mirror.cam)
+    .catch(() => {})
+    .then(() => (mirrorsReady = true));
+}
+export const completeStreet = () =>
+  STREET.finish(async () => {
+    if (!MAP.info?.city) return;
+    if (native) {
+      const clear = warmStandIns(STREAM.group);
+      try {
+        await warmCrowd(async () => {
+          await compileView(sceneTarget(), camera);
+          compileMirror();
+        });
+      } finally {
+        clear();
+      }
+      return;
+    }
+    await programsReady(renderer.compile(scene, camera), () => {});
+    await warmCrowd(drawOnePoint);
+  });
 export async function warmUp(onStep) {
+  const start = performance.now();
+  let filesReady;
   const tiles = cityReady(90000, true);
-  await Promise.all([VR.fleetReady, crowdReady]);
+  await VR.fleetReady;
   if (native) {
     await Promise.all([tiles, picturesReady()]);
+    filesReady = performance.now() - start;
+    STREET.start();
     onStep(1, 3);
     const cool = SIM.cityStream ? warmTiles(camera.getWorldPosition(CAMERA_AT)) : null;
     const clear = warmStandIns(scene);
     try {
-      await warmCrowd(async () => {
-        await compileView(sceneTarget(), camera);
-        onStep(2, 3);
-        const [mirror] = cockpit.mirrors;
-        if (!mirror) return;
-        mirrorsReady = false;
-        compileView(mirror.rt, mirror.cam)
-          .catch(() => {})
-          .then(() => (mirrorsReady = true));
-      });
+      await compileView(sceneTarget(), camera);
+      onStep(2, 3);
+      compileMirror();
     } finally {
       clear();
       cool?.();
@@ -589,7 +615,7 @@ export async function warmUp(onStep) {
       await pipelines.drawUntilReady(() => ['plain', 'day', 'night'].forEach((kind) => drawMain(kind)));
     render(SIM.state === 'street');
     onStep(3, 3);
-    return;
+    return filesReady;
   }
   const main = renderer.compile(scene, camera);
   const count = main.size;
@@ -602,17 +628,19 @@ export async function warmUp(onStep) {
     renderer.setRenderTarget(null);
     await programsReady(mirror, (ready) => onStep(count + ready, total));
   }
+  const compiled = performance.now();
   await tiles;
   await picturesReady();
-  if (MAP.info?.city) {
-    await warmCrowd(drawOnePoint);
-  }
+  filesReady = performance.now() - compiled;
+  STREET.start();
+  if (MAP.info?.city) drawOnePoint();
   await practiseCrash(fleetCars(), VR.list ?? [], () => {
     renderer.shadowMap.needsUpdate = true;
     drawOnePoint();
   });
   render(SIM.state === 'street');
   onStep(total, total);
+  return filesReady;
 }
 const onTouch = () => document.documentElement.classList.contains('touch');
 const drawMirror = mirrorBatches();

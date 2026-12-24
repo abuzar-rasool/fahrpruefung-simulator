@@ -1233,6 +1233,25 @@ html:not(.touch) .onTouch {
 html.boot-pic #boot::before {
   opacity: 1;
 }
+#curtain {
+  position: fixed;
+  inset: 0;
+  background: var(--bg);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 600ms var(--ease-calm),
+    visibility 0s linear 600ms;
+}
+#curtain.withPlace {
+  background: var(--bg) var(--place-pic, none) 70% 50% / cover;
+}
+html.street-coming #curtain {
+  opacity: 1;
+  visibility: visible;
+  transition: none;
+}
 #boot:focus-visible {
   outline: none;
 }
@@ -1271,6 +1290,7 @@ html.boot-fail :is(#bootSlow, .bootBar) {
 @media (prefers-reduced-motion: reduce) {
   #boot,
   #boot::before,
+  #curtain,
   .bootBar i {
     transition: none;
   }

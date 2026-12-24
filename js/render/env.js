@@ -1,16 +1,17 @@
+import { CITY_PICTURES } from './city-pictures.js';
 import * as THREE from 'three';
 import { frameLead, trafficPose } from './motion.js';
 import { LAMP_LIMIT } from './tone.js';
 import { CLEAR_DAY, illuminanceToScene, skyOutput } from './light.js';
 import { upholsteryWeave } from './cabin-detail.js';
 import { signalHousingGeometry } from './street-detail.js';
-import { ENV_TEX, roadFinish } from './surfaces.js';
+import { ENV_TEX, loadPictures, roadFinish } from './surfaces.js';
 import { TEXTURE_SCALE } from './road-geom.js';
-import { MODELS_HDR } from '../data/models_tex.js';
 import { clamp, hyp, mulberry32 } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { clampMoodOpt, rollConditions } from '../core/conditions.js';
 import { busOn } from '../core/events.js';
+import { STREET } from './street-parts.js';
 import { TR } from '../sim/traffic.js';
 import { MAP } from '../core/map.js';
 import { AP } from '../sim/autopilot.js';
@@ -635,24 +636,54 @@ if (typeof THREE !== 'undefined' && THREE.ShaderChunk.fog_fragment.indexOf('airF
       'gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, airFog );',
     ].join('\n'),
   );
+const SKY = {
+  day: {
+    href: new URL('../../assets/hdri/german_town_street_512.rgbe', import.meta.url).href,
+    sunU: 0.5996,
+    meanUp: 1.2569,
+  },
+  cloud: {
+    href: new URL('../../assets/hdri/dresden_square_512.rgbe', import.meta.url).href,
+    sunU: 0.0127,
+    meanUp: 2.3343,
+  },
+  dusk: {
+    href: new URL('../../assets/hdri/stuttgart_suburbs_512.rgbe', import.meta.url).href,
+    sunU: 0.5996,
+    meanUp: 1.0471,
+  },
+};
+const SKY_WIDTH = 512;
+const SKY_HEIGHT = 256;
+function loadSky(name) {
+  return (SKY[name].ready ??= fetch(SKY[name].href)
+    .then((answer) => (answer.ok ? answer.arrayBuffer() : Promise.reject(new Error('Sky ' + answer.status))))
+    .then((buffer) => {
+      SKY[name].pixels = new Uint8Array(buffer);
+      if (ENV.missingSky === name) envReflect();
+    })
+    .catch((error) => {
+      SKY[name].ready = null;
+      console.warn('Sky picture not loaded', error);
+    }));
+}
 function envHdrMat(k) {
   ENV.hdr = ENV.hdr || {};
   if (k in ENV.hdr) return ENV.hdr[k];
-  if (!MODELS_HDR[k]) return (ENV.hdr[k] = null);
-  const H = MODELS_HDR[k];
-  const w = H.meta.w;
-  const h = H.meta.h;
-  const s = atob(H.rgbe);
+  const s = SKY[k].pixels;
+  if (!s) return null;
+  const w = SKY_WIDTH;
+  const h = SKY_HEIGHT;
   const f = new Float32Array(w * h * 4);
   for (let r = 0; r < h; r++)
     for (let c = 0; c < w; c++) {
       const i = (r * w + c) * 4;
       const o = ((h - 1 - r) * w + c) * 4;
-      const e = s.charCodeAt(i + 3);
+      const e = s[i + 3];
       const q = e ? Math.pow(2, e - 136) : 0;
-      f[o] = s.charCodeAt(i) * q;
-      f[o + 1] = s.charCodeAt(i + 1) * q;
-      f[o + 2] = s.charCodeAt(i + 2) * q;
+      f[o] = s[i] * q;
+      f[o + 1] = s[i + 1] * q;
+      f[o + 2] = s[i + 2] * q;
       f[o + 3] = 1;
     }
   const t = new THREE.DataTexture(f, w, h, THREE.RGBAFormat, THREE.FloatType);
@@ -740,9 +771,11 @@ function envReflect() {
           : 'cloud'
         : null;
   const hm = hk && envHdrMat(hk);
+  ENV.missingSky = hm ? null : hk;
+  if (ENV.missingSky) loadSky(hk);
   ENV.eBand.visible = ENV.eGround.visible = !hm;
   if (hm) {
-    const H = MODELS_HDR[hk].meta;
+    const H = SKY[hk];
     const U = hm.uniforms;
     const so = SIM.sunOff || new THREE.Vector3(-100, 124, 70);
     U.uRot.value = Math.atan2(so.z, so.x) - (H.sunU - 0.5) * 2 * Math.PI;
@@ -760,7 +793,7 @@ function envReflect() {
 }
 
 export function envTexturesReady() {
-  return ENV_TEX.ready;
+  return Promise.all([loadPictures(), ENV.missingSky && loadSky(ENV.missingSky)]);
 }
 function surfaceData(m) {
   const data = { ...m.userData };
@@ -769,8 +802,8 @@ function surfaceData(m) {
 }
 const STONE_PHOTOS = {
   gutter: {
-    d: new URL('../../assets/textures/gutter_cobble_albedo.webp', import.meta.url).href,
-    n: new URL('../../assets/textures/gutter_cobble_normal.webp', import.meta.url).href,
+    d: CITY_PICTURES.gutter,
+    n: CITY_PICTURES.gutterNormal,
   },
   setts: {
     d: new URL('../../assets/textures/road_setts_albedo.webp', import.meta.url).href,
@@ -783,8 +816,8 @@ const STONE_PHOTOS = {
 };
 const STONE_LAYERS = { 5: ['gutter', 1.09], 6: ['setts', 2.5], 7: ['blocks', 1.92] };
 function envSurfaces() {
-  if (!ENV_TEX.ready) return;
-  ENV_TEX.ready.then(() => {
+  for (const name of Object.keys(SKY)) STREET.later(() => loadSky(name));
+  loadPictures()?.then(() => {
     const aniso = Math.min(16, renderer.capabilities.getMaxAnisotropy());
     const tex = (k, srgb, tile) => {
       const t = new THREE.Texture(ENV_TEX.img[k]);
@@ -808,22 +841,14 @@ function envSurfaces() {
     const set = {
       0.16: {
         d: tex('asph_d', 1, 2.1),
-        n: MAP.info?.city
-          ? webTex(
-              new URL('../../assets/textures/asphalt_weathered_normal.webp', import.meta.url).href,
-              false,
-              1 / 0.55,
-            )
-          : tex('asph_n', 0, 2.1),
+        n: MAP.info?.city ? webTex(CITY_PICTURES.asphaltNormal, false, 1 / 0.55) : tex('asph_n', 0, 2.1),
         ns: 1.35,
         rough: 0.84,
         tone: [0.37, 2.4],
       },
       0.1: {
         d: tex('pave_d', 1, 1.8),
-        n: MAP.info?.city
-          ? webTex(new URL('../../assets/textures/pavers_gehweg_normal.webp', import.meta.url).href, false, 1 / 0.42)
-          : tex('pave_n', 0, 1.8),
+        n: MAP.info?.city ? webTex(CITY_PICTURES.paversNormal, false, 1 / 0.42) : tex('pave_n', 0, 1.8),
         ns: 1.35,
         rough: 0.9,
         tone: [0.42, 1.3],
@@ -968,10 +993,10 @@ export function envCityPatch(m) {
   if (m.isMeshLambertMaterial && (fx === 'plain' || fx === 'shutter' || fx === 'brick')) envGround(m);
 }
 function envDetail() {
-  if (!ENV_TEX.ready) return;
-  ENV_TEX.ready.then(() => {
+  loadPictures()?.then(() => {
     const I = ENV_TEX.img;
-    if (!I.plas_n || !I.plas_n.width) return;
+    if (!I.gran_n?.width) return;
+    const smallTown = !!I.plas_n?.width;
     const an = Math.min(16, renderer.capabilities.getMaxAnisotropy());
     const canvasTex = (c) => {
       const t = new THREE.CanvasTexture(c);
@@ -1124,7 +1149,7 @@ function envDetail() {
       if (!o.isMesh || !o.material || Array.isArray(o.material)) return;
       const m = o.material;
       const fx = m.map && m.map.fx;
-      if (m.isMeshLambertMaterial && (fx === 'plain' || fx === 'shutter' || fx === 'brick')) {
+      if (smallTown && m.isMeshLambertMaterial && (fx === 'plain' || fx === 'shutter' || fx === 'brick')) {
         swap(o, () => {
           const F = facade(m.map, fx);
           const n = phys(m, { normalMap: F.nt, roughnessMap: F.rt, envMapIntensity: 0.22 });
@@ -1132,14 +1157,14 @@ function envDetail() {
           return n;
         });
         envGround(o.material);
-      } else if (m.isMeshLambertMaterial && fx === 'roof')
+      } else if (smallTown && m.isMeshLambertMaterial && fx === 'roof')
         swap(o, () => {
           if (!roofT) {
             roofT = { d: imgTex('roof_d', true), n: imgTex('roof_n') };
           }
           return phys(m, { map: roofT.d, normalMap: roofT.n, color: m.color.clone().multiplyScalar(1.12) });
         });
-      else if (m.isMeshLambertMaterial && fx === 'bark')
+      else if (smallTown && m.isMeshLambertMaterial && fx === 'bark')
         swap(o, () => {
           if (!barkT) {
             barkT = { d: imgTex('bark_d', true), n: imgTex('bark_n') };
@@ -1560,7 +1585,7 @@ export function envInit() {
   ENV.skyU = envSkyUniforms();
   if (renderer.gpuEnv) scene.fogNode = renderer.gpuEnv.airFog(scene.fog, ENV.skyU);
   if (MAP.info?.city) {
-    new THREE.TextureLoader().load(new URL('../../assets/hdri/kloofendal-sky.webp', import.meta.url).href, (tex) => {
+    new THREE.TextureLoader().load(CITY_PICTURES.daySky, (tex) => {
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.wrapS = THREE.RepeatWrapping;
       tex.generateMipmaps = false;

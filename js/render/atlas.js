@@ -1,10 +1,12 @@
+import { CITY_PICTURES } from './city-pictures.js';
 import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from 'three';
 import { mulberry32 } from '../core/util.js';
 
 function drawCell(g, image, i, x, y, size) {
   const w = image.width / 2;
   const h = image.height / 2;
-  g.drawImage(image, (i % 2) * w + 3, Math.floor(i / 2) * h + 3, w - 6, h - 6, x, y, size, size);
+  const edge = w * 0.005;
+  g.drawImage(image, (i % 2) * w + edge, Math.floor(i / 2) * h + edge, w - 2 * edge, h - 2 * edge, x, y, size, size);
 }
 
 export const LEAF_SCALE = [0.25, 0.4, 0.35, 0.45];
@@ -71,7 +73,7 @@ export function fabrics() {
 
 export function foliage(leaf) {
   const image = new Image();
-  image.src = new URL('../../assets/textures/foliage.webp', import.meta.url).href;
+  image.src = CITY_PICTURES.foliage;
   return image.decode().then(() => {
     const canvas = document.createElement('canvas');
     canvas.width = 2048;

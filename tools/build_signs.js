@@ -1,7 +1,7 @@
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { browser } from '../test/helpers/browser.js';
 
 const ROOT = path.join(import.meta.dirname, '..');
@@ -115,6 +115,12 @@ export function cleanSvg(svg) {
   return [s, out];
 }
 
+const webp = (png) =>
+  'data:image/webp;base64,' +
+  execFileSync('cwebp', ['-quiet', '-lossless', '-exact', '-q', '100', '-m', '6', '-o', '-', '--', '-'], {
+    input: Buffer.from(png.slice(png.indexOf(',') + 1), 'base64'),
+  }).toString('base64');
+
 async function main(only) {
   const dir = path.join(os.tmpdir(), 'fahrsim-signs-download');
   fs.mkdirSync(dir, { recursive: true });
@@ -190,8 +196,8 @@ async function main(only) {
       },
       [Buffer.from(svg).toString('base64'), PLATE(code)],
     );
-    out[code] = png;
-    I.bytes = png.length;
+    out[code] = webp(png);
+    I.bytes = out[code].length;
   }
   await br.close();
   const js =
