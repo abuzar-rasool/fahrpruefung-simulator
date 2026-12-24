@@ -237,6 +237,9 @@ const firstWaitsForRoom = (J) =>
       exitFull(W, W.apConn),
   );
 
+const nobodyAhead = (P) =>
+  !TR.veh.some((W) => W.type !== 'bike' && !W.conn && W.e === P.e && W.idx === P.dir && W.apDist < P.apDist);
+
 function releaseCheck(dt, P, plan) {
   const J = JAM.on;
   const n = J.node;
@@ -251,7 +254,7 @@ function releaseCheck(dt, P, plan) {
     !P.jx &&
     P.apNode === n &&
     P.apDist > -3 &&
-    (P.apDist < AT_LINE || (P.apDist < BEHIND_WAITING && firstWaitsForRoom(J)));
+    (P.apDist < AT_LINE || (P.apDist < BEHIND_WAITING && (nobodyAhead(P) || firstWaitsForRoom(J))));
   J.standT = before && P.v < 0.5 ? J.standT + dt : before ? J.standT : 0;
   const greenSoon =
     n.type !== 'light' || (!!P.e && ROOM_OPENS.every((t) => sigState(n, P.e.id, TR.time + t, J.conn.turn) === 'g'));
