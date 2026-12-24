@@ -10,6 +10,7 @@ import {
   placeOnLane,
   sirenAlongside,
   spawnRoadBike,
+  spawnSiren,
   stepVeh,
   trafficInit,
   trafficStep,
@@ -358,6 +359,26 @@ function sirenOn(e, s, v) {
   TR.veh = [w];
   return w;
 }
+
+test('an emergency vehicle comes only when nobody drives between it and the learner', () => {
+  const e = landRoad();
+  const learner = learnerOnLane(e, 200, 20);
+  const comesWith = (other) => {
+    TR.veh = other ? [other] : [];
+    return !!spawnSiren(learner);
+  };
+  const on = (idx, s) => {
+    const w = mkVeh('car');
+    placeOnLane(w, e, idx, s);
+    return w;
+  };
+  assert.ok(comesWith(null));
+  assert.ok(!comesWith(on(0, 150)), 'a car behind the learner');
+  assert.ok(!comesWith(on(0, 72)), 'a car where it starts');
+  assert.ok(comesWith(on(0, 240)), 'a car ahead of the learner');
+  assert.ok(comesWith(on(1, e.lane[1].len - 150)), 'a car that comes the other way');
+  Object.assign(TR, { veh: [], siren: null });
+});
 
 test('an emergency vehicle that cannot finish passing before the junction drops back and never steers into the learner', () => {
   const e = landRoad();

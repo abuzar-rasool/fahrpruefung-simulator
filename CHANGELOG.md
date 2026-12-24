@@ -40,7 +40,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Buses that leave a stop.** They wait until their whole way is free, stay in their lane and no longer touch other cars.
 - **Cars behind you.** They see you in time, also behind a short street, and no longer drive into your car.
 - **Cars that give way.** They decide in time. They are through before the other car comes, or they stop before the line.
-- **Emergency vehicles.** They no longer steer back into your car when somebody comes the other way.
+- **Emergency vehicles.** They start only when the way to you is free. They no longer steer back into your car when somebody comes the other way.
 - **Streets with an island.** Where a street splits in two, turning cars no longer touch your car.
 - **Opening doors.** A car door opens only where you can still stop, also in the rain.
 - **Emergency stop.** Other cars keep its street free, so it takes place more often.

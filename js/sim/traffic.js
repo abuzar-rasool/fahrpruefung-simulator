@@ -2086,14 +2086,19 @@ function sirenStep(v, P, dt) {
   v.loH = Math.atan2(-d, Math.max(v.v * dt, 1e-3)) * 0.6;
   if (P && hyp(P.x - v.x, P.z - v.z) > 420) v.dead = true;
 }
+const SIREN_BACK = { metres: 125, room: 10 };
 export function spawnSiren(P) {
   const e = P.e;
   if (!e || P.jx || e.oneway) return null;
   const ps = laneS(e, P.dir, P.es);
   if (ps < 140) return null;
+  const from = ps - SIREN_BACK.metres;
+  const between = (w) =>
+    w.e === e && w.idx === P.dir && !w.conn && !w.isGhost && w.s > from - SIREN_BACK.room && w.s < ps;
+  if (TR.veh.some(between)) return null;
   const v = mkVeh('car');
   Object.assign(v, { siren: true, sty: 5, aggr: false, len: 4.7, wid: 1.85, color: 0xffffff, v0f: 1, T: 0.9 });
-  placeOnLane(v, e, P.dir, ps - 125);
+  placeOnLane(v, e, P.dir, from);
   v.v = Math.min(ms(e.limit > 60 ? 105 : 60), P.v + 9);
   TR.veh.push(v);
   TR.siren = v;
