@@ -25,6 +25,7 @@ import {
   updatePlayerNav,
 } from '../../js/sim/traffic.js';
 import { useRoute } from '../helpers/mock-test.js';
+import { openOneWays } from '../helpers/one-way.js';
 import { driveAgain, driveWithCare, driveWithoutLooking, placesOnMap, tryPlace } from '../helpers/planned-place.js';
 
 const TRIES = 3;
@@ -47,6 +48,7 @@ test('a careful driver meets each kind of situation without a fault, one who ign
   for (const city of cities)
     await t.test(city.id, () => {
       useRoute(city, 1);
+      openOneWays();
       for (const { id } of SITUATIONS) if (meetsOne(id)) neverMet.delete(id);
     });
   assert.deepEqual([...neverMet], []);
@@ -347,6 +349,7 @@ test('people cross in front of a car that waits behind the crossing, not through
 
 test('who drives a mistake again meets the same situation at the same place', () => {
   useRoute(cities.at(-1), 1);
+  openOneWays();
   const repeated = [];
   for (const { id } of SITUATIONS) {
     const [planned] = placesOnMap(id);

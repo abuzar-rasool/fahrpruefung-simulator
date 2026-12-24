@@ -57,9 +57,9 @@ const KEEP = {
   sign: { before: 80, after: 40 },
   siren: { after: 40 },
 };
-const MIX = { rvl: [4, 2], left: [5, 2], side: [3], turn: [2], rider: [3] };
+const MIX = { rvl: [4, 2], left: [5, 2], side: [3], turn: [2], rider: [3], meet: [3] };
 const MOST = 6;
-const RIDER_COMES = 0.6;
+const COMES = { rider: 0.6, meet: 0.5 };
 const TRIES = 200;
 
 export function stretches(M, route) {
@@ -166,8 +166,9 @@ function drawn(places, share, need, rng) {
 
 export function planRoute(M, route, share = 1, need = () => 1) {
   const rng = mulberry32((M.seed * 7927 + 11) | 0);
-  const rides = share > 1 || rng() < RIDER_COMES;
-  const places = fairPlaces(M, route).filter(({ kind }) => rides || kind !== 'rider');
+  const rides = share > 1 || rng() < COMES.rider;
+  const meets = share > 1 || mulberry32((M.seed * 7927 + 12) | 0)() < COMES.meet;
+  const places = fairPlaces(M, route).filter(({ kind }) => ({ rider: rides, meet: meets })[kind] ?? true);
   let best = { set: [], worth: 0 };
   for (let k = 0; k < TRIES; k++) {
     const next = drawn(places, share, need, rng);

@@ -20,6 +20,7 @@ import {
   learnerAside,
   onAdvisoryLane,
   outOfTown,
+  ridesAgainstOneWay,
 } from './cyclist-room.js';
 import { RNG, clamp, hyp, kmh, ms, pick, rand, wrapPi } from '../core/util.js';
 import { SIM } from '../core/state.js';
@@ -65,6 +66,7 @@ import { surpriseCame, surpriseDue, surpriseInit } from './surprises.js';
 import {
   TR,
   abSwitch,
+  boxGap,
   carComing,
   edgeS,
   endNode,
@@ -74,6 +76,7 @@ import {
   laneS,
   letsOthersThrough,
   meetAtZebra,
+  meetsInMouth,
   mustWait,
   railClosed,
   spawnBall,
@@ -2551,6 +2554,18 @@ function bikePass(P, w, gap, need) {
   const [de, en] = TOO_CLOSE[outOfTown(P.e) ? 'rural' : advisory ? 'advisory' : 'town'];
   exFault('bikegap', advisory && gap >= NOT_FAR_OFF ? 1 : 2, 'FP', de, en, 8);
 }
+const MEETING_SECONDS = 0.07;
+function bikeMeeting(P, w) {
+  if (boxGap(P, w.x, w.z) - w.wid / 2 >= P.v * MEETING_SECONDS) return;
+  exFault(
+    'bikegap',
+    1,
+    'FP',
+    'Zu schnell und zu dicht an einem Radfahrer vorbeigefahren, der in der Einbahnstraße entgegenkommen darf (§ 1 Abs. 2 StVO)',
+    'Passed a cyclist who may come towards you in the one-way street too fast and too closely',
+    8,
+  );
+}
 export function ruleHint(de, en) {
   EX.ruleHint = { t: EX.t, text: de + ' · ' + en };
 }
@@ -2671,7 +2686,13 @@ export function bikeLookCheck(dt) {
 const ADVISORY_HINT = 3;
 function bikeHint(P) {
   if (EX.task || P.jx) return;
-  if (P.v > ADVISORY_HINT && learnerAside(P, TR.veh) > 0)
+  const aside = learnerAside(P, TR.veh);
+  if (P.v > ADVISORY_HINT && aside < 0)
+    ruleHint(
+      'Radfahrer dürfen in dieser Einbahnstraße entgegenkommen: rechts halten und langsam vorbeifahren',
+      'Cyclists may come towards you in this one-way street: keep right and pass slowly',
+    );
+  if (P.v > ADVISORY_HINT && aside > 0)
     ruleHint(
       'Radfahrer auf dem Schutzstreifen: auch hier mindestens 1,5 m Abstand – etwas weiter links fahren oder dahinter bleiben',
       'Cyclist on the advisory cycle lane: at least 1.5 m clearance here, too – drive a little further left or stay behind',
@@ -2763,6 +2784,7 @@ export function followCheck(dt) {
     if (dx > 90) return;
     const dy = -(w.x - P.x) * sh + (w.z - P.z) * ch;
     if (w.type === 'bike') {
+      if (w.e === P.e && ridesAgainstOneWay(w)) bikeMeeting(P, w);
       const beside = Math.abs(dx) < (P.len + (w.len || 1.8)) / 2 && Math.cos(w.h - P.h) > 0.6;
       const gap = sideGap(P, w, dy);
       const b = rememberBike(P, w, beside, gap, dx);
@@ -2888,7 +2910,7 @@ export function rowCheck() {
     let wc = null;
     if (W.jn === n && W.conn) wc = W.conn;
     else if (W.apNode === n && W.apConn && W.apDist < 35) wc = W.apConn;
-    if (!wc || turnsBeforeBike(W, wc, pc)) continue;
+    if (!wc || meetsInMouth(pc, wc) || turnsBeforeBike(W, wc, pc)) continue;
     if (W.v < 1.5 || W.tookPrio || letLearnerStart(W, n)) continue;
     if (n.type === 'roundabout' && P.jx && P.jx.ring && !P.jx.ring.has(W.id)) continue;
     let must = goesFirst(W, wc, pc);
@@ -3007,6 +3029,7 @@ function forcedBrakes() {
   const hazard = onTheRoadAhead(P);
   noteForced(P, (W) => hazard || letsLearnerGo(W) || stopsForPriority(P, W));
   for (const W of TR.veh) {
+    if (!P.jx && W.e === P.e && ridesAgainstOneWay(W)) continue;
     if ((brakesHardFor(W, P) && cutIn(W)) || !hadToBrake(W)) continue;
     if (rowTaken(W)) {
       EX.rowTaken.t = EX.t;

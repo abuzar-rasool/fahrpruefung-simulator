@@ -18,6 +18,7 @@ import {
 } from '../core/map.js';
 import { BEND, paceBeforeBends } from '../core/bends.js';
 import { CW, laneEnding } from '../core/carriageway.js';
+import { counterLane, counterWays } from '../core/counter-lane.js';
 import { useAutobahn } from '../core/autobahn.js';
 import { laneLevel, levelAt } from '../core/levels.js';
 import { signalSide } from '../core/roundabouts.js';
@@ -49,7 +50,15 @@ import { clearOfTracks, keepsTramsMoving, tramways } from '../core/tramways.js';
 import { tramGap, tramHasWay, tramStopRule, tramsInit, tramsStep } from './trams.js';
 import { STREET, busDoorStep, courtesyStep, hurryPersonStep, streetReset } from './street-events.js';
 import { calmBrake, offsetAhead, overtakeStep } from './overtaking.js';
-import { BIKE_GAP, besideQueue, makeRoom, outermost, staysBehindRider } from './cyclist-room.js';
+import {
+  BIKE_GAP,
+  besideQueue,
+  makeRoom,
+  meetsCyclist,
+  outermost,
+  ridesAgainstOneWay,
+  staysBehindRider,
+} from './cyclist-room.js';
 
 export const TR = {
   parked: [],
@@ -126,7 +135,8 @@ export function mkVeh(type) {
     rollUp: null,
   });
 }
-export const laneOf = (v, e, idx) => (v.type === 'bike' && !v.carLane && e.blane ? e.blane[idx] : e.lane[idx]);
+export const laneOf = (v, e, idx) =>
+  v.type === 'bike' && !v.carLane && e.blane ? e.blane[idx] : e.lane[idx] || counterLane(e);
 export const endNode = (e, idx) => (idx === 0 ? e.nb : e.na);
 
 const freeMotorway = (e) => MAP.world && MAP.cityOnly && e.kind === 'motorway' && !e.closed && !e.dead && !e.cut;
@@ -186,8 +196,8 @@ export function leadsOn(e, idx) {
   if (blindLanes.edges !== MAP.edgeList) findBlindLanes(MAP.edgeList);
   return !blindLanes.lanes.get(e)?.[idx];
 }
-export const sharesRoad = (e, idx) => !!MAP.info.city && liesOnOtherRoad(MAP, e, idx);
-const waysOn = (e, idx) => (endNode(e, idx).connMap?.[e.id] || []).filter(carTurn);
+export const sharesRoad = (e, idx) => !!MAP.info.city && !!e.lane[idx] && liesOnOtherRoad(MAP, e, idx);
+const waysOn = (e, idx) => (e.lane[idx] ? endNode(e, idx).connMap?.[e.id] || [] : counterWays(e)).filter(carTurn);
 const COMES_BACK = { metres: 15, facing: -0.87 };
 function comesBack({ in: e, inIdx, out: o, outIdx }, last) {
   const own = e.lane[inIdx];
@@ -289,7 +299,7 @@ function mayStillChoose(v) {
   if (v.conn) return false;
   if (unseen(TR.player, v.x, v.z)) return true;
   const here = v.poly.at(v.s);
-  const starts = waysOn(v.e, v.idx).map((c) => (c.appr || c.lead || v.e.lane[v.idx]).at(v.s));
+  const starts = waysOn(v.e, v.idx).map((c) => (c.appr || c.lead || laneOf(v, v.e, v.idx)).at(v.s));
   return v.poly.len - v.s > CHOOSES_BEFORE && starts.every(({ x, z }) => hyp(x - here.x, z - here.z) < 0.1);
 }
 export function leaveToLearner(way) {
@@ -434,7 +444,11 @@ const LEAD = { gap: 1e9, lv: 0, w: null };
 const heldByMe = (v, W) => MAP.info.city && v.isGhost && !!v.conn && W.v < 0.3 && W.lead === TR.player;
 const waitsFor = (W, v) => W.v < 0.3 && (W.lead === v || (!!v.isGhost && !!W.lead?.isPlayer));
 const ridesAhead = (v, W) => rolledUp(W) && !W.rollUp.on && !waitsFor(W, v);
-const apartFrom = (v, W) => (heldByMe(v, W) ? 0.05 : staysBehindRider(v, W) || ridesAhead(v, W) ? BIKE_GAP.town : 0.25);
+const squeezesPast = (v, W) => v.type !== W.type && (meetsCyclist(v, W) || meetsCyclist(W, v));
+function apartFrom(v, W) {
+  if (heldByMe(v, W) || squeezesPast(v, W)) return 0.05;
+  return staysBehindRider(v, W) || ridesAhead(v, W) ? BIKE_GAP.town : 0.25;
+}
 const LEARNER_NEXT = { seconds: [1, 2], least: 0.8 };
 const learnerTurnsInto = (P, v) =>
   MAP.info.city && !!P.jx && !!P.conn && !v.conn && P.conn.out === v.e && P.v >= LEARNER_NEXT.least;
@@ -463,7 +477,7 @@ function insideArea(v, { x, z, h, len }) {
   return Math.abs((v.x - x) * Math.cos(h) + (v.z - z) * Math.sin(h)) < (len + v.len) / 2 + 1;
 }
 function playerLead(v, P, n) {
-  const room = v.wid / 2 + 0.25;
+  const room = v.wid / 2 + (P.v < 1 && ridesAgainstOneWay(v) ? 0.05 : 0.25);
   const area = TR.keepClear;
   if (area && !insideArea(v, area)) learnerInPath(area, area, n, room);
   const reach = Math.min(90, LS.reach + P.len / 2 + room);
@@ -1212,6 +1226,8 @@ const CLEARS = { rolls: 2.5, spare: 1.5, late: 0.5 };
 const speedSoon = (W) => (W.acc > SPEEDS_UP.from ? W.v + W.acc * SPEEDS_UP.seconds : W.v);
 const cannotStop = (v, room) => room < Math.max(0, (v.v * v.v) / (2 * LAST_STOP.brake));
 const comesRoundLater = (v, W, metres) => metres / Math.max(W.v, 2) > (v.v < 2.5 ? 5.5 : 3.8) + (v.isGhost ? 2 : 0);
+const MOUTH = 12;
+export const meetsInMouth = (c, other) => !!c.out.oneway && other.in === c.out;
 const PULLS_AWAY = { from: 0.5, within: 25, acc: 1.8 };
 const pullsAway = (W, d) => !!W.conn && W.v > PULLS_AWAY.from && d < PULLS_AWAY.within;
 function secondsPullingAway(W, d, top = Infinity) {
@@ -1295,6 +1311,7 @@ export function mustWait(v, n, c, front, dt, room = true) {
     let apD = W.apDist;
     if (clearing && apC && stopsAtLight(W, n, apC, apD)) return false;
     if (n.paired && apC && heldAtPair(W, n, apC, apD)) return false;
+    if (apC && meetsInMouth(c, apC) && apD > MOUTH) return false;
     const letsPairClear = !W.commit && !W.isPlayer && (!v.isGhost || W.waiting);
     if (n.paired && apC && c.in.pairLink && c.turn === 'left' && apC.out === c.in) {
       if (letsPairClear) return false;
@@ -1332,6 +1349,7 @@ export function mustWait(v, n, c, front, dt, room = true) {
     const heldByLearner = MAP.info.city && v.isGhost && W.lead === TR.player;
     if (
       !learnerKeepsWay &&
+      !ridesAgainstOneWay(W) &&
       W.v < 0.3 &&
       (heldByLearner || ((W.waiting || W.isPlayer) && W.waitT > 1.5)) &&
       v.waitT > 2.5 + (v.id % 7) * 0.6 &&
@@ -1681,7 +1699,7 @@ export function stepVeh(v, dt) {
     v0 = Math.min(v0, 1.2);
   }
   v0 = overtakeStep(TR, v, v0, dt);
-  makeRoom(v, TR.veh, dt);
+  v0 = makeRoom(v, TR.veh, v0, dt);
   const L = leader(v);
   v.lead = L.w;
   v.leadGap = L.gap;

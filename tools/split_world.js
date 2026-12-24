@@ -51,6 +51,7 @@ function packEdge(e, k, roads, profile, ring, blind, original) {
     'vcap',
     'a',
     'b',
+    'counterLane',
   ]);
   for (const [name, v] of Object.entries(KIND[e.kind])) if (data[name] === v) delete data[name];
   for (const name of ['drives', 'isl', 'lowered']) if (!data[name]?.length) delete data[name];
