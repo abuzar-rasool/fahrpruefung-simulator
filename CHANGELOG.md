@@ -22,6 +22,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ### Improved
 - **The key for reverse is easy to find.** In free roam, stop the car and press the brake again. The screen then shows the key for reverse. In neutral, the screen shows the key with “Press once more”. With a gamepad or a steering wheel you see the button of your device.
+- **The sources are clearer.** Under *Help › Sources* you now read which data comes from which source, each with its own licence.
 
 ### Fixed
 - **A sharp left turn no longer ends your mock test.** In Waldschulstraße in Frankfurt (Rebstock) the examiner sent you left into a one-way street. While you were still turning, the game counted this as driving against the one-way street. The same error is repaired at 14 more sharp turns in Offenbach and Frankfurt.
