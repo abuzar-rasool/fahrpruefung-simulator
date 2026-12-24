@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAP, sigState } from '../../js/core/map.js';
+import { TRAM } from '../../js/core/tramways.js';
 import { ms } from '../../js/core/util.js';
-import { boxGap, mustWait, trafficInit, waitingPoint } from '../../js/sim/traffic.js';
+import { boxGap, endNode, mustWait, trafficInit, waitingPoint } from '../../js/sim/traffic.js';
+import { driveStep } from '../../js/sim/drive.js';
 import { makeRoomOnTracks } from '../../js/sim/trams.js';
 import {
   DT,
@@ -14,6 +16,7 @@ import {
   careless,
   clockForTram,
   meetingPlaces,
+  openLines,
   passBeside,
   quietDrive,
   sampleOf,
@@ -27,6 +30,7 @@ import {
   useTown,
   widePassages,
 } from '../helpers/trams.js';
+import { demoFrom } from '../helpers/topic-drive.js';
 
 const cities = tramCities();
 const DISTANCES = [30, 60, 80];
@@ -255,4 +259,64 @@ test('a car that a situation puts on the tracks takes the place of a tram that n
   assert.equal(staysWhen({ learner: 900, car: 0 }), false);
   assert.equal(staysWhen({ learner: 900, car: 200 }), true);
   assert.equal(staysWhen({ learner: 20, car: 0 }), true);
+});
+
+const LONG_TRAM = 7 * TRAM.module;
+function* crossingsInARow() {
+  for (const line of openLines())
+    for (const [k, zone] of line.zones.entries()) {
+      const later = line.zones.slice(k + 1).map((next) => ({ next, gap: next.hold - zone.s1 }));
+      const rest = line.poly.len - zone.s1;
+      for (const on of line.next.filter((q) => !q.closed))
+        later.push(...on.zones.map((next) => ({ next, gap: rest + next.hold })));
+      for (const { next, gap } of later) if (gap < LONG_TRAM) yield { line, zone, next };
+    }
+}
+const redAt = (c, t) => /^r/.test(sigState(c.node, c.in.id, t, c.sigTurn || c.turn));
+const steps = Array.from({ length: 240 }, (_, i) => i / 2);
+function waysOverBoth({ zone, next }) {
+  const atTheLine = next.meets.filter((m) => !m.conn && m.p1 > m.e.lane[m.idx].len - 5);
+  const crosses = (c) => zone.byPath.has(c.poly) || zone.byPath.get(c.out.lane[c.outIdx])?.p0 < 10;
+  return atTheLine
+    .flatMap(({ e, idx }) => (endNode(e, idx).connMap?.[e.id] || []).filter((c) => c.inIdx === idx))
+    .filter((c) => !c.bike && !c.closed && c.node.type === 'light' && crosses(c));
+}
+function tramOver({ line, zone, next }, metres) {
+  for (let k = 0; k < 20; k++) {
+    TRAMS.list = [];
+    const t = sendTram(line, zone.hold, metres, 0);
+    if (t && [zone, next].every((z) => t.zones.some((q) => q.zone === z))) return t;
+  }
+  return null;
+}
+
+test('two crossings in a row: a tram does not block the way of the learner who stands on its track at a red light', () => {
+  let places = 0;
+  for (const id of cities) {
+    useTown(id);
+    for (const row of crossingsInARow())
+      for (const c of waysOverBoth(row)) {
+        const lane = c.in.lane[c.inIdx];
+        const spot = quietDrive(c.in, c.inIdx, lane.len - 0.5 - P.len / 2, {
+          v: 0,
+          plan: [{ node: c.node.id, out: c.out.id }],
+        });
+        demoFrom(spot);
+        TR.time = steps.find((t) => [0, 10].every((s) => redAt(c, t + s)));
+        const tram = tramOver(row, 2);
+        if (!tram) continue;
+        places++;
+        tram.waited = 38;
+        const drive = (seconds, done) => {
+          let t = 0;
+          for (; t < seconds && !done(); t += DT) driveStep(DT, { keySteer: false }, null);
+          return t;
+        };
+        const stood = drive(120, () => P.e === c.out && !P.jx);
+        assert.ok(stood < 90, `${id} ${c.id}: the learner stood for good`);
+        const { u } = tram;
+        assert.ok(drive(180, () => tram.u > u + 20) < 180, `${id} ${c.id}: the tram stood for good`);
+      }
+  }
+  assert.ok(places > 0, 'no such place');
 });
