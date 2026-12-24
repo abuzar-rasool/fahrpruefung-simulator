@@ -22,7 +22,7 @@ test('mirrors include local plates, supports and sign poles until their square i
       return [
         { name: 'front', material, geometry },
         { name: 'signPoles', poles: [{ x: 100, z: 110, h: 2.5 }] },
-        { name: 'bridgeSupports', boxes: [[110, 1, 100, 0, 2, 2, 2, 0xffffff]] },
+        { name: 'bridgeSupports', boxes: [[110, 1, 100, 0, 2, 2, 2, 0xffffff]], order: -2 },
       ];
     },
   };
@@ -43,6 +43,7 @@ test('mirrors include local plates, supports and sign poles until their square i
   }
   const pole = new THREE.Matrix4();
   st.roads[1].getMatrixAt(0, pole);
+  assert.deepEqual([st.roads[2].renderOrder, st.roads[2].castShadow], [-2, false], 'drawn before the street over it');
   assert.deepEqual(new THREE.Vector3().setFromMatrixPosition(pole).toArray(), [100, 0, 110]);
   STREAM.squares.arrive({ x: 3000, z: 100 });
   assert.equal(STREAM.statics.size, 0);
