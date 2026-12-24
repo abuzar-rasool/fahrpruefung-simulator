@@ -349,12 +349,14 @@ test('a driver who follows the queue into the junction as soon as it starts to m
   }
 });
 
-test('a driver who stops 20 m before the junction with nobody ahead also counts as waiting, so the queue drives off', () => {
-  const { n, c } = junction('prio');
-  heldQueue(n, c, 4);
-  waitUntilReleased(n, c, -20);
-  assert.ok(!JAM.on, 'the queue stayed for its whole hold');
-  assert.deepEqual(jamCodes(), []);
+test('a driver who stops 20 m or 40 m before the junction with nobody ahead also counts as waiting, so the queue drives off', () => {
+  for (const metres of [20, 40]) {
+    const { n, c } = junction('prio');
+    heldQueue(n, c, 4);
+    waitUntilReleased(n, c, -metres);
+    assert.ok(!JAM.on, `${metres} m: the queue stayed for its whole hold`);
+    assert.deepEqual(jamCodes(), []);
+  }
 });
 
 test('traffic that stops beyond the junction when the driver can no longer stop before it gives no fault', () => {
