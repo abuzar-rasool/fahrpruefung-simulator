@@ -1,7 +1,7 @@
 import { MAP, cityFacts, realTown } from '../core/map.js';
 import { TRAM, findZones, hasLight, hasTracks, paceOn, pathOf, redFor, tramways, zonesOn } from '../core/tramways.js';
 import { clamp, hyp, ms, mulberry32 } from '../core/util.js';
-import { boxGap, laneS, unseen } from './traffic.js';
+import { boxGap, endNode, laneS, unseen } from './traffic.js';
 import { callPassengers, letPassengersOut, passengersBusy, passengersGiveUp, stepOut } from './tram-passengers.js';
 
 export const TRAMS = { net: null, rng: null, drives: 0, list: [], lookT: 0, nextId: 0, job: null };
@@ -221,13 +221,23 @@ function mayEnter(t, group, TR) {
     }),
   );
 }
+const FIRST_CAR = 6;
+function carsLeaveOver(behind, ahead) {
+  const ways = ahead.meets.flatMap(({ conn, e, idx, p1 }) => {
+    if (conn) return [conn];
+    if (p1 < e.lane[idx].len - FIRST_CAR) return [];
+    return (endNode(e, idx).connMap?.[e.id] || []).filter((c) => c.inIdx === idx && !c.bike && !c.closed);
+  });
+  return ways.some((c) => behind.byPath.has(c.poly) || behind.byPath.get(c.out.lane[c.outIdx])?.p0 < SHORT_OF_MOUTH);
+}
 function groupFrom(t, k) {
   const group = [t.zones[k]];
-  const long = t.waited < PATIENCE.tail ? lengthOf(t) + 1 : TOGETHER;
   while (group.length < 5 && t.zones[k + group.length]) {
+    const last = group.at(-1);
     const next = t.zones[k + group.length];
-    const gap = next.hold - group.at(-1).u1;
-    if (gap > (group.length < 3 ? long : TOGETHER)) break;
+    const gap = next.hold - last.u1;
+    const tailClears = group.length < 3 && (t.waited < PATIENCE.tail || carsLeaveOver(last.zone, next.zone));
+    if (gap > (tailClears ? lengthOf(t) + 1 : TOGETHER)) break;
     const between = t.stops.find((q) => stopFront(t, q) > group.at(-1).u1 && stopFront(t, q) < next.u0);
     if (between) break;
     group.push(next);
