@@ -4524,7 +4524,8 @@ export function exStep(dt, frame) {
         );
     } else tm('dawdle', false, dt);
     const lamp = n.type === 'light' ? sigState(n, P.e.id, TR.time, myTurn) : null;
-    EX.approach.wentAt = overrun ? EX.approach.wentAt || lamp : null;
+    const overOnGreen = lamp === 'y' && EX.line?.lamp === 'g';
+    EX.approach.wentAt = overrun ? EX.approach.wentAt || (overOnGreen ? 'g' : lamp) : null;
     const wrongly = isRed(lamp) && EX.approach.wentAt !== 'g';
     if (EX.stopTicks >= 2 && overrun && P.apDist > -3 && wrongly && firstOverLine())
       exFault(
@@ -4542,7 +4543,7 @@ export function exStep(dt, frame) {
         EX.yellow.could = false;
     } else EX.yellow = null;
     if (n.type === 'light' && P.apDist <= 0)
-      EX.line ??= { node: n, edge: P.e, time: TR.time, left: myTurn === 'left', could: !!EX.yellow?.could };
+      EX.line ??= { node: n, edge: P.e, time: TR.time, lamp, left: myTurn === 'left', could: !!EX.yellow?.could };
     else EX.line = null;
     if (EX.line && EX.stopTicks >= 2) EX.line.stopped = true;
   } else {
