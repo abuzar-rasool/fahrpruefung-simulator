@@ -101,7 +101,7 @@ const NOT_TO_BLAME = [
   {
     when: 'comes too fast to the roundabout the learner is in',
     scene: { from: 'ring.south', to: 'ring.west', back: 70 },
-    others: () => car({ on: 'ring.west', metres: 155, kmh: 30 }),
+    others: () => car({ on: 'ring.west', metres: 212, kmh: 40 }),
     brakes: [-9, -6],
   },
   {

@@ -931,6 +931,17 @@ export function wayTo(W, n) {
   }
   return null;
 }
+const WAITS_BEFORE = 1.8;
+const LAST_STOP = { brake: 4, behind: 8 };
+const SPEEDS_UP = { from: 0.5, seconds: 2 };
+const CLEARS = { rolls: 2.5, spare: 1.5, late: 0.5 };
+const speedSoon = (W) => (W.acc > SPEEDS_UP.from ? W.v + W.acc * SPEEDS_UP.seconds : W.v);
+const cannotStop = (v, room) => room < Math.max(0, (v.v * v.v) / (2 * LAST_STOP.brake));
+const rollsUp = (v) => MAP.info.city && v.type === 'car' && !v.isGhost && v.v > CLEARS.rolls;
+function secondsToClear(v, c, front, o) {
+  const end = c.node.cr[o.id + '|' + c.id]?.[1] ?? c.poly.len;
+  return front / v.v + (end + v.len) / Math.min(v.v, c.vmax);
+}
 export function mustWait(v, n, c, front, dt, room = true) {
   v.waitsForLearner = false;
   if (TR.hold && TR.hold.node === n && TR.hold.on && !v.isGhost && c.in !== TR.hold.free) return 1;
@@ -997,15 +1008,15 @@ export function mustWait(v, n, c, front, dt, room = true) {
     const learnerFirst = !!apC && !!W.isPlayer && noRule(c, apC);
     if (!apC || !(yieldsTo(c, apC) || leftsCross(c, apC, v) || mouthYield(c, apC) || learnerFirst)) return false;
     const tta = apD / Math.max(W.v, 1);
-    if (
-      apD > 7 &&
-      tta >
-        (W.v > 15 ? 8.5 : 5.5) +
-          (c.turn === 'left' ? 1.5 : 0) +
-          (v.v < 2.5 ? 1.5 : 0) +
-          (v.isGhost && v.waitT < 20 ? 2.5 : 0)
-    )
-      return false;
+    const clears = rollsUp(v) ? secondsToClear(v, c, front, apC) : 0;
+    const tooLate = clears && cannotStop(v, front - WAITS_BEFORE - (c.back || 0));
+    if (tooLate && apD / Math.max(speedSoon(W), 1) > clears + CLEARS.late) return false;
+    const usual =
+      (W.v > 15 ? 8.5 : 5.5) +
+      (c.turn === 'left' ? 1.5 : 0) +
+      (v.v < 2.5 ? 1.5 : 0) +
+      (v.isGhost && v.waitT < 20 ? 2.5 : 0);
+    if (apD > 7 && tta > Math.max(usual, clears && clears + CLEARS.spare)) return false;
     if (apC.bike && apC.in === c.in && (apD - front) / Math.max(W.v, 1) > 5.5) return false;
     const learnerKeepsWay = W.isPlayer && W.v < 0.3 && (learnerHeld || learnerStarting(W));
     const heldByLearner = MAP.info.city && v.isGhost && W.lead === TR.player;
@@ -1037,7 +1048,6 @@ function crossBlocked(v, front, c) {
   return W.conn ? W.conn !== c && W.conn.out !== c.out : W.e !== c.out;
 }
 const JUNCTION_LOOK = 120;
-const WAITS_BEFORE = 1.8;
 const bendSpeeds = new WeakMap();
 export function bendSpeed(c) {
   if (c.node.type !== 'pass' || c.bike) return Infinity;
@@ -1119,9 +1129,8 @@ function riderDrift(v, dt) {
   v.loH = -Math.atan2(d, Math.max(v.v * dt, 1e-3));
   return 1e9;
 }
-const LAST_STOP = { brake: 4, behind: 8 };
 function decidesHere(v, front, c) {
-  if (!MAP.info.city || !v.isGhost || front >= Math.max(0, (v.v * v.v) / (2 * LAST_STOP.brake))) return false;
+  if (!MAP.info.city || !v.isGhost || !cannotStop(v, front)) return false;
   return !v.lead || v.leadGap > front + c.poly.len + LAST_STOP.behind;
 }
 const HARD_BRAKE = -6;
