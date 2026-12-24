@@ -15,6 +15,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Endless traffic jams.** Cars no longer turn back round a traffic island into their queue. They keep junctions free, and one starts when all wait for each other.
 - **Trams in Frankfurt.** A tram no longer blocks the junction when you stand on its track at a red light. Before, a drive could stop there for good.
 - **Queue behind a junction.** It now also moves on when you wait further back, for example before tram tracks.
+- **People at a red light.** They also wait when you stand on the stop line, and cross when your light turns green.
 
 ### Kurz auf Deutsch
 - **Jedes Anfahren zählt.** Der Prüfer erwartet Blinker, Spiegel und Schulterblick bei jedem Anfahren vom Fahrbahnrand, auch nach einem Halt und nach der Gefahrbremsung. *Mit Hinweisen* erinnert dich daran.
