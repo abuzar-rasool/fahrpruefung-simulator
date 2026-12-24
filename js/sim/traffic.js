@@ -1239,19 +1239,33 @@ function frontSwingsInto(c, { len, wid }, { x, z, h }) {
   const learner = { x, z, h, len: len + SWINGS_OUT.spare, wid: wid + SWINGS_OUT.spare };
   return outlineOf(c).some((car) => contactTime(car, learner) < Infinity);
 }
+function learnerOnLine(W) {
+  const { apConn: c, len, wid } = W;
+  const lane = c.appr || c.lead || c.in.lane[c.inIdx];
+  const beside = lane.at(lane.project(W.x, W.z).s);
+  const line = c.poly.at(0);
+  return {
+    x: line.x - (line.dx * len) / 2 + W.x - beside.x,
+    z: line.z - (line.dz * len) / 2 + W.z - beside.z,
+    h: Math.atan2(line.dz, line.dx),
+    len,
+    wid,
+  };
+}
 const ROLLS_UP = 4;
 function learnerAtLineOnPath(v, n, c, front) {
   const W = TR.player;
   if (!MAP.info.city || v.isGhost || !W || W.jn || W.apNode !== n || !W.apConn || W.apConn.in === c.in) return false;
   if (W.apDist > 8 || W.x == null) return false;
   const stands = TR.time - W.movedAt > ROLLS_UP;
-  const ext = stands || cannotStop(v, front) ? 0 : Math.max(0, W.apDist);
+  const rollsUpToLine = W.apDist > 0 && !stands && !cannotStop(v, front);
+  const places = rollsUpToLine ? [W, learnerOnLine(W)] : [W];
   for (let s = 0; s <= c.poly.len; s += 0.5) {
     const p = c.poly.at(s);
-    if (boxGap(W, p.x, p.z, ext) < STOP_ROOM) return true;
+    if (places.some((place) => boxGap(place, p.x, p.z) < STOP_ROOM)) return true;
   }
   if (v.type === 'bike') return false;
-  const learner = ext ? learnerAtLine(W, v) : W.apDist < SWINGS_OUT.near && W;
+  const learner = rollsUpToLine ? learnerAtLine(W, v) : W.apDist < SWINGS_OUT.near && W;
   return !!learner && frontSwingsInto(c, W, learner);
 }
 const leftsCross = (c, o, v) =>
