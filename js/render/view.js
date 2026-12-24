@@ -140,6 +140,7 @@ async function createRenderer() {
       gpu.gpuTone = tone.streetTone;
       gpu.gpuSurfaces = { ...surfaces, ...facades, streetLit: light.streetLit };
       gpu.finishedPicture = finish.finishedPicture;
+      gpu.finishTier = finish.finishTier;
       gpu.capabilities = gpu.backend.capabilities;
       gpu.cockpitNodes = cockpitNodes;
       const deviceLost = gpu.onDeviceLost.bind(gpu);
@@ -827,8 +828,18 @@ function updateSunGlare() {
   finish.sunTint.value.set(SIM.sun.color.r, SIM.sun.color.g, SIM.sun.color.b);
 }
 function drawMain() {
-  if (native && !lowEnd && level.graphics < 2 && renderer.finishedPicture) {
-    finish ??= renderer.finishedPicture(renderer, scene, camera);
+  const wanted = renderer.finishTier
+    ? renderer.finishTier({ native, lowEnd, graphics: level.graphics, hasPipeline: !!renderer.finishedPicture })
+    : 'off';
+  if (finish && finish.tier !== wanted) {
+    finish.dispose();
+    finish = null;
+  }
+  if (W3.sigLenses?.round?.material) {
+    W3.sigLenses.round.material.color.setScalar(wanted === 'off' ? 1 : 1.38);
+  }
+  if (wanted !== 'off') {
+    finish ??= renderer.finishedPicture(renderer, scene, camera, wanted);
     finish.strength.value = SIM.env?.dark ? 0.34 : SIM.env?.rain ? 0.24 : 0.19;
     finish.ssrMix.value = SIM.env?.wet ? 0.78 : 0.3;
     finish.aoMix.value = SIM.env?.dark ? 0.55 : 0.72;

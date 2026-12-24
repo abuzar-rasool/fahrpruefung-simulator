@@ -134,7 +134,7 @@ export function masonry(m, table, photos, environment, reach) {
     .add(glow)
     .mul(mask)
     .add(streetGlow(environment, wall.mul(mask.oneMinus())));
-  const vertical = abs(out.y).oneMinus().clamp(0, 1);
+  const vertical = smoothstep(0.15, 0.02, abs(out.y));
   const reliefHeight = dot(stone, vec3(0.3, 0.59, 0.11))
     .mul(0.6)
     .add(cover.x.mul(0.1));

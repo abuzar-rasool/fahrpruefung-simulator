@@ -5,6 +5,7 @@ import { illuminanceToScene } from '../../js/render/light.js';
 import { streetLit } from '../../js/render/gpu-light.js';
 import { bakeCabinAO, pebbleRoughness } from '../../js/render/cabin-detail.js';
 import { signalHousingGeometry } from '../../js/render/street-detail.js';
+import { finishTier } from '../../js/render/gpu-finish.js';
 
 test('sRGB paint enters the linear working space exactly once', () => {
   assert.ok(Math.abs(new THREE.Color(0x808080).r - 0.2158605) < 0.000001);
@@ -77,4 +78,12 @@ test('3D signal housing geometry extends curved sun visors forward in front of t
   for (let i = 0; i < pos.count; i++) minX = Math.min(minX, pos.getX(i));
   assert.ok(minX < -0.32, `expected visors extending past -0.32, got ${minX}`);
   geo.dispose();
+});
+
+test('post-processing scales down cleanly across strong, mid-range, low-end and WebGL devices', () => {
+  assert.equal(finishTier({ native: true, lowEnd: false, graphics: 0 }), 'full');
+  assert.equal(finishTier({ native: true, lowEnd: false, graphics: 1 }), 'lite');
+  assert.equal(finishTier({ native: true, lowEnd: false, graphics: 2 }), 'off');
+  assert.equal(finishTier({ native: true, lowEnd: true, graphics: 0 }), 'off');
+  assert.equal(finishTier({ native: false, lowEnd: false, graphics: 0 }), 'off');
 });

@@ -1567,7 +1567,7 @@ export function envInit() {
   envGlowBuild();
   envRainBuild();
   envScreenBuild();
-  if (renderer.finishedPicture && W3.sigLenses?.round?.material) {
+  if (renderer.finishedPicture && !renderer.userData?.lowEnd && W3.sigLenses?.round?.material) {
     W3.sigLenses.round.material.color.setScalar(1.38);
   }
   if (W3.sigLenses?.box) {

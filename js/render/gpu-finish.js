@@ -27,51 +27,19 @@ import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { ssr } from 'three/addons/tsl/display/SSRNode.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 
-export function finishedPicture(renderer, scene, camera) {
+export function finishTier({ native, lowEnd, graphics = 0, hasPipeline = true }) {
+  if (!native || lowEnd || !hasPipeline || graphics >= 2) return 'off';
+  return graphics === 0 ? 'full' : 'lite';
+}
+
+export function finishedPicture(renderer, scene, camera, tier = 'full') {
+  const full = tier === 'full';
   const pipeline = new RenderPipeline(renderer);
   const drawn = pass(scene, camera, { samples: 4 });
-  drawn.setMRT(mrt({ output, normal: normalView, metalrough: vec2(metalness, roughness) }));
+  if (full) drawn.setMRT(mrt({ output, normal: normalView, metalrough: vec2(metalness, roughness) }));
   const colour = drawn.getTextureNode('output');
-  const depth = drawn.getTextureNode('depth');
-  const normal = drawn.getTextureNode('normal');
-  const metalrough = drawn.getTextureNode('metalrough');
-  const safeRough = metalrough.y.lessThan(0.015).select(float(1), metalrough.y);
-  const corners = ao(depth, null, camera);
-  corners.resolutionScale = 0.5;
-  corners.samples.value = 6;
-  corners.radius.value = 0.45;
-  corners.distanceExponent.value = 1.8;
-  corners.scale.value = 1.18;
-  corners.thickness.value = 0.45;
-  const aoTex = corners.getTextureNode();
-  const reflections = ssr(colour, depth, normal, {
-    roughnessNode: safeRough,
-    metalnessNode: metalrough.x,
-    reflectNonMetals: true,
-    camera,
-  });
-  reflections.resolutionScale = 0.5;
-  reflections.quality.value = 0.26;
-  reflections.maxDistance.value = 48;
-  reflections.thickness.value = 0.35;
-  const ssrMix = uniform(0.35);
-  const aoMix = uniform(0.68);
   const glow = bloom(colour, 0.2, 0.52, 1.04);
-  const viewDist = perspectiveDepthToViewZ(depth, camera.near, camera.far).negate().toVar();
   const step = screenSize.reciprocal().toVar();
-  const aoStep = step.mul(2.5);
-  const tapAO = (dx, dy) => {
-    const uvAt = screenUV.add(vec2(aoStep.x.mul(dx), aoStep.y.mul(dy)));
-    const z = perspectiveDepthToViewZ(depth.sample(uvAt), camera.near, camera.far).negate();
-    const w = exp(abs(z.sub(viewDist)).mul(-1.6));
-    return vec2(aoTex.sample(uvAt).r.mul(w), w);
-  };
-  const a0 = vec2(aoTex.r, float(1));
-  const aSum = a0.add(tapAO(1, 1)).add(tapAO(-1, 1)).add(tapAO(1, -1)).add(tapAO(-1, -1));
-  const smoothAO = aSum.x.div(aSum.y);
-  const aoFade = smoothstep(1.2, 2.8, viewDist).mul(smoothstep(95, 35, viewDist));
-  const glossMask = smoothstep(0.42, 0.08, safeRough);
-  const ssrFade = smoothstep(1.3, 2.1, viewDist).max(metalrough.x).mul(glossMask);
   const c = colour.rgb.toVar();
   const n = colour.sample(screenUV.add(vec2(0, step.y))).rgb;
   const s = colour.sample(screenUV.sub(vec2(0, step.y))).rgb;
@@ -82,8 +50,51 @@ export function finishedPicture(renderer, scene, camera) {
   const avg = n.add(s).add(e).add(w).mul(0.25);
   const damp = float(1).div(mx.sub(mn).add(0.28)).clamp(0, 1);
   const sharp = c.add(c.sub(avg).mul(damp).mul(0.28)).clamp(mn.mul(0.94), mx.mul(1.06)).toVar();
-  const occluded = sharp.mul(mix(float(1), smoothAO, aoMix.mul(aoFade)));
-  const reflected = mix(occluded, reflections.rgb, reflections.a.mul(ssrMix).mul(ssrFade).clamp(0, 0.85));
+  const ssrMix = uniform(0.35);
+  const aoMix = uniform(0.68);
+  let base = sharp;
+  let corners = null;
+  let reflections = null;
+  if (full) {
+    const depth = drawn.getTextureNode('depth');
+    const normal = drawn.getTextureNode('normal');
+    const metalrough = drawn.getTextureNode('metalrough');
+    const safeRough = metalrough.y.lessThan(0.015).select(float(1), metalrough.y);
+    corners = ao(depth, null, camera);
+    corners.resolutionScale = 0.5;
+    corners.samples.value = 6;
+    corners.radius.value = 0.45;
+    corners.distanceExponent.value = 1.8;
+    corners.scale.value = 1.18;
+    corners.thickness.value = 0.45;
+    const aoTex = corners.getTextureNode();
+    reflections = ssr(colour, depth, normal, {
+      roughnessNode: safeRough,
+      metalnessNode: metalrough.x,
+      reflectNonMetals: true,
+      camera,
+    });
+    reflections.resolutionScale = 0.5;
+    reflections.quality.value = 0.26;
+    reflections.maxDistance.value = 48;
+    reflections.thickness.value = 0.35;
+    const viewDist = perspectiveDepthToViewZ(depth, camera.near, camera.far).negate().toVar();
+    const aoStep = step.mul(2.5);
+    const tapAO = (dx, dy) => {
+      const uvAt = screenUV.add(vec2(aoStep.x.mul(dx), aoStep.y.mul(dy)));
+      const z = perspectiveDepthToViewZ(depth.sample(uvAt), camera.near, camera.far).negate();
+      const weight = exp(abs(z.sub(viewDist)).mul(-1.6));
+      return vec2(aoTex.sample(uvAt).r.mul(weight), weight);
+    };
+    const a0 = vec2(aoTex.r, float(1));
+    const aSum = a0.add(tapAO(1, 1)).add(tapAO(-1, 1)).add(tapAO(1, -1)).add(tapAO(-1, -1));
+    const smoothAO = aSum.x.div(aSum.y);
+    const aoFade = smoothstep(1.2, 2.8, viewDist).mul(smoothstep(95, 35, viewDist));
+    const glossMask = smoothstep(0.42, 0.08, safeRough);
+    const ssrFade = smoothstep(1.3, 2.1, viewDist).max(metalrough.x).mul(glossMask);
+    const occluded = sharp.mul(mix(float(1), smoothAO, aoMix.mul(aoFade)));
+    base = mix(occluded, reflections.rgb, reflections.a.mul(ssrMix).mul(ssrFade).clamp(0, 0.85));
+  }
   const sunScreen = uniform(new Vector4(0.5, 0.2, 0, 1.6));
   const sunTint = uniform(new Vector3(1, 0.9, 0.72));
   const dSun = screenUV.sub(sunScreen.xy).mul(vec2(sunScreen.w, 1));
@@ -95,7 +106,7 @@ export function finishedPicture(renderer, scene, camera) {
     .mul(exp(dSun.x.abs().mul(-2.4)))
     .mul(0.12);
   const glare = sunTint.mul(veil.add(streak)).mul(sunScreen.z);
-  const lit = reflected.add(glow.rgb).add(glare).toVar();
+  const lit = base.add(glow.rgb).add(glare).toVar();
   const lum = dot(lit, vec3(0.2126, 0.7152, 0.0722));
   const shadowW = smoothstep(0.02, 0.3, lum).oneMinus();
   const hiW = smoothstep(0.35, 1.15, lum);
@@ -105,5 +116,11 @@ export function finishedPicture(renderer, scene, camera) {
   const edge = length(screenUV.sub(0.5).mul(vec2(1.15, 1)));
   const vignette = mix(float(1), smoothstep(0.95, 0.36, edge), 0.16);
   pipeline.outputNode = vec4(lit.mul(split).mul(vignette), 1);
-  return { pipeline, strength: glow.strength, ssrMix, aoMix, sunScreen, sunTint };
+  const dispose = () => {
+    drawn.dispose();
+    glow.dispose();
+    corners?.dispose();
+    reflections?.dispose();
+  };
+  return { tier, pipeline, strength: glow.strength, ssrMix, aoMix, sunScreen, sunTint, dispose };
 }
