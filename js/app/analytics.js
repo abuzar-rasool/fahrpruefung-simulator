@@ -40,6 +40,7 @@ const drive = {
   repeats: 0,
   n: 0,
 };
+const rest = { on: false };
 const perf = { id: 0, frames: [], last: 0, drawn: -1, sent: true };
 const sum = {};
 const KERB = /^kerb/;
@@ -205,6 +206,7 @@ function followAnswer() {
     forget(STATS_KEY);
     drive.on = false;
     drive.agreed = false;
+    rest.on = false;
     stopPerf();
   }
   const box = $('oStats');
@@ -333,17 +335,33 @@ function routeProgress() {
   const total = MAP.route.length;
   return total && EX.mode === 'exam' ? Math.round((1 - EX.plan.length / total) * 100) : null;
 }
+function howFar() {
+  const { time, dist } = exSummary();
+  return { minutes: round1(time / 60), km: round1(dist / 1000), route_progress_pct: routeProgress() };
+}
 function driveProps() {
-  return {
-    mode: drive.mode,
-    town: MAP.seed,
-    town_style: MAP.style,
-    minutes: round1(EX.t / 60),
-    km: round1(EX.dist / 1000),
-    route_progress_pct: routeProgress(),
-  };
+  return { mode: drive.mode, town: MAP.seed, town_style: MAP.style, ...howFar() };
+}
+function examOutcome(reason, verdict) {
+  if (drive.mode !== 'exam') return {};
+  const { code = null, crash = false } = EX.stopped || {};
+  const atEnd = { pass: 'passed', border: 'almost_passed', fail: 'failed' };
+  const early = crash ? 'crashed' : code ? 'stopped' : null;
+  return { outcome: early || (reason === 'finished' ? atEnd[verdict] : 'ended_by_player'), stop_code: code };
+}
+function keptDriving(code) {
+  endDrive('ended');
+  rest.on = drive.agreed;
+  if (rest.on) track('kept_driving', { stop_code: code, ...howFar() });
+}
+function endRest(reason) {
+  if (!rest.on) return;
+  rest.on = false;
+  const { severe, fatal, light } = exSummary();
+  track('kept_driving_ended', { reason, minor: light, serious: severe + fatal, ...howFar() });
 }
 function endDrive(reason) {
+  endRest(reason);
   if (!drive.on) return;
   if (!perf.sent && perf.frames.length >= SHORT_DRIVE_FRAMES) sendPerf();
   drive.on = false;
@@ -362,6 +380,7 @@ function endDrive(reason) {
     'drive_ended',
     Object.assign(driveProps(), {
       reason,
+      ...examOutcome(reason, s.verdict),
       verdict: s.verdict,
       minor: s.light,
       serious: s.severe,
@@ -376,7 +395,6 @@ function endDrive(reason) {
 }
 
 function startDrive(mode) {
-  endDrive('restarted');
   Object.assign(drive, {
     on: consentGiven(),
     agreed: consentGiven(),
@@ -515,7 +533,9 @@ function wire() {
   busOn('loaded', () => {
     ph.loadMs = Math.round(performance.now());
   });
+  busOn('beforeDrive', () => endDrive('restarted'));
   busOn('driveStart', startDrive);
+  busOn('keptDriving', keptDriving);
   busOn('fault', onFault);
   busOn('slowJudged', onSlowJudged);
   busOn('signTrap', (d) => {
@@ -537,6 +557,7 @@ function wire() {
   });
   busOn('tipOpened', (code) => track('tip_opened', { code, mode: drive.mode }));
   busOn('reportViewed', (r) => {
+    if (drive.mode === 'exam') endDrive('ended');
     if (drive.agreed) track('report_viewed', r);
   });
   busOn('settingChanged', (setting, value) => {

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { busEmit } from '../../js/core/events.js';
 import { SIM } from '../../js/core/state.js';
+import { EX, exFault, exFinish } from '../../js/sim/examiner.js';
 import { exam } from '../helpers/game.js';
 
 const AGREED = 'yes-place';
@@ -183,4 +184,79 @@ test('the box in the settings always shows the stored answer', () => {
     setConsent(yes, 'banner');
     assert.equal(box.checked, yes);
   }
+});
+
+function mockTest() {
+  busEmit('beforeDrive', 'exam');
+  sent.length = 0;
+  exam();
+  Object.assign(EX, { t: 300, dist: 2000 });
+  busEmit('driveStart', 'exam');
+}
+const mistake = (sev, code) => exFault(code, sev, 'VB', code, code, 0);
+const stopAs = (stopped) => Object.assign(EX, { stopped });
+const seeResult = () => busEmit('reportViewed', { mode: 'exam' });
+const eventsOf = (name) => sent.filter(({ event }) => event === name).map(({ props }) => props);
+const endings = () => eventsOf('drive_ended').map(({ reason, outcome, stop_code: code }) => [reason, outcome, code]);
+
+for (const [name, end, expected] of [
+  ['passed', () => exFinish(), ['finished', 'passed', null]],
+  ['almost passed', () => (mistake(2, 'red'), exFinish()), ['finished', 'almost_passed', null]],
+  ['failed at the end', () => (mistake(3, 'red'), exFinish()), ['finished', 'failed', null]],
+  ['stopped for speed', () => (stopAs({ code: 'speed3' }), exFinish()), ['finished', 'stopped', 'speed3']],
+  ['ended by a crash', () => stopAs({ code: 'wall', crash: true }), ['ended', 'crashed', 'wall']],
+  ['ended with "End and see result"', () => {}, ['ended', 'ended_by_player', null]],
+])
+  test(`a mock test is counted once and with its ending: ${name}`, () => {
+    setConsent(true);
+    mockTest();
+    end();
+    seeResult();
+    busEmit('menu');
+    assert.deepEqual(endings(), [expected]);
+  });
+
+test('a new mock test does not change the numbers of the one before', () => {
+  setConsent(true);
+  mockTest();
+  Object.assign(EX, { t: 600, dist: 5000 });
+  busEmit('beforeDrive', 'exam');
+  exam();
+  busEmit('driveStart', 'exam');
+  const [{ reason, minutes, km }] = eventsOf('drive_ended');
+  assert.deepEqual([reason, minutes, km], ['restarted', 10, 5]);
+});
+
+for (const [name, leave, reason] of [
+  ['the end of the route', () => exFinish(), 'finished'],
+  ['the result', seeResult, 'ended'],
+  ['the home screen', () => busEmit('menu'), 'left'],
+])
+  test(`the drive after a failed mock test is counted apart and once, up to ${name}`, () => {
+    setConsent(true);
+    mockTest();
+    stopAs({ code: 'wall', crash: true });
+    busEmit('keptDriving', 'wall');
+    Object.assign(EX, { test: { faults: [], summary: { time: 300, dist: 2000 } }, stopped: null, t: 900, dist: 6000 });
+    leave();
+    busEmit('menu');
+    assert.deepEqual(endings(), [['ended', 'crashed', 'wall']]);
+    const [begun] = eventsOf('kept_driving');
+    assert.deepEqual([begun.stop_code, begun.minutes, begun.km], ['wall', 5, 2]);
+    const ends = eventsOf('kept_driving_ended');
+    assert.deepEqual(
+      ends.map((q) => [q.reason, q.minutes, q.km]),
+      [[reason, 10, 4]],
+    );
+  });
+
+test('without consent the drive after a failed mock test sends nothing', () => {
+  setConsent(false);
+  mockTest();
+  stopAs({ code: 'speed3' });
+  exFinish();
+  busEmit('keptDriving', 'speed3');
+  busEmit('menu');
+  assert.deepEqual(sent, []);
+  setConsent(true);
 });
