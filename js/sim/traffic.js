@@ -1095,7 +1095,7 @@ export function stepVeh(v, dt) {
   const calm = MAP.info.city && v.isGhost;
   if (!v.conn) v0 = Math.min(v0, e.vcap || Infinity, calm ? calmPace(v.poly, v.s) : curveAhead(v.poly, v.s, 2.4));
   if (calm) v0 = Math.min(v0, paceBeyond(v));
-  if (e.bumps && !v.conn && v.type !== 'bike') v0 = Math.min(v0, speedBeforeBump(e, edgeS(v), v.idx === 0));
+  if (!v.conn && e.bumps && v.type !== 'bike') v0 = Math.min(v0, speedBeforeBump(e, edgeS(v), v.idx === 0));
   if (MAP.info.city && v.type !== 'bike') v0 = Math.min(v0, junctionAfterNext(v));
   if (!v.conn) {
     const n = endNode(e, v.idx);
