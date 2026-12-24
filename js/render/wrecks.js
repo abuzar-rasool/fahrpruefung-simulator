@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { busOn } from '../core/events.js';
+import { clamp } from '../core/util.js';
 import { dentMesh } from './dents.js';
 
 const WRECKS = new Map();
@@ -7,7 +8,7 @@ const matrix = new THREE.Matrix4();
 const colour = new THREE.Color();
 const SMALL = new Set(['glass', 'head', 'tail']);
 const nowhere = new THREE.Matrix4().makeScale(0, 0, 0);
-const OWN = { parts: [], shown: 0, body: null };
+const OWN = { parts: [], shown: 0, body: null, gloss: null };
 let busy = false;
 let picture = 0;
 
@@ -82,6 +83,7 @@ export function drawWreck(body, source, at, hex) {
 }
 
 const BONNET = /^(BodyPaint|Paint)$/;
+const DULL = { depth: 0.2, paint: { roughness: 1, metalness: 0, envMapIntensity: 0.2 } };
 export function wrecksInit(cabin) {
   cabin.traverse((o) => {
     if (o.isMesh && BONNET.test(o.material.name)) OWN.parts.push({ mesh: o, whole: o.geometry });
@@ -129,9 +131,15 @@ export function dentOwnCar(body, rearAxle) {
   if (dents.length === OWN.shown || wait) return;
   OWN.shown = dents.length;
   const moved = dents.map((d) => ({ ...d, x: d.x + rearAxle }));
+  const worn = clamp(Math.max(0, ...dents.map((d) => d.depth)) / DULL.depth, 0, 1);
+  const paints = new Set(OWN.parts.map(({ mesh }) => mesh.material));
+  OWN.gloss ??= [...paints].map((m) => [m, Object.keys(DULL.paint).map((name) => [name, m[name]])]);
+  for (const [paint, values] of OWN.gloss)
+    for (const [name, value] of values) paint[name] = value + (DULL.paint[name] - value) * worn;
+  if (!dents.length) OWN.gloss = null;
   for (const { mesh, whole } of OWN.parts) {
     if (mesh.geometry !== whole) mesh.geometry.dispose();
-    mesh.geometry = moved.length ? dented(whole, moved, { part: 'paint' }) : whole;
+    mesh.geometry = moved.length ? dented(whole, moved, { sharp: true }) : whole;
   }
 }
 

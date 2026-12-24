@@ -141,9 +141,10 @@ export function refine(attributes, index, dents, edge = EDGE) {
 const LAMP_BREAKS = 0.03;
 const GLASS_BREAKS = 0.05;
 const SHARDS = 0.55;
+const FOLD = Math.cos(0.4);
 const p = [0, 0, 0];
 
-export function dentMesh(attributes, index, dents, { part = 'paint', scale = 1 } = {}) {
+export function dentMesh(attributes, index, dents, { part = 'paint', scale = 1, sharp = false } = {}) {
   const local = scale === 1 ? dents : dents.map((d) => shrink(d, scale));
   const fine = part !== 'head' && part !== 'tail';
   const mesh = fine ? refine(attributes, index, local) : copy(attributes, index);
@@ -169,6 +170,7 @@ export function dentMesh(attributes, index, dents, { part = 'paint', scale = 1 }
       for (let k = 0; k < 3; k++) color.array[i * color.itemSize + k] = left ? 0.28 : 0.015;
     }
   if (part === 'head' || part === 'tail') mesh.index = keptLamps(mesh.index, hurt);
+  if (sharp) return withFolds(mesh, hurt);
   if (normal) turnNormals(at, normal, mesh.index, hurt);
   return mesh;
 }
@@ -187,18 +189,68 @@ function keptLamps(index, hurt) {
   return index.constructor.from(kept);
 }
 
+function faceNormal(at, a, b, c) {
+  const ux = at[b] - at[a];
+  const uy = at[b + 1] - at[a + 1];
+  const uz = at[b + 2] - at[a + 2];
+  const vx = at[c] - at[a];
+  const vy = at[c + 1] - at[a + 1];
+  const vz = at[c + 2] - at[a + 2];
+  return [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+}
+
+function withFolds({ attributes, index }, hurt) {
+  const at = attributes.position.array;
+  const sides = new Map();
+  const from = [...hurt.keys()];
+  const corners = Array.from(index);
+  for (let i = 0; i < corners.length; i += 3) {
+    const face = faceNormal(at, corners[i] * 3, corners[i + 1] * 3, corners[i + 2] * 3);
+    const length = Math.hypot(...face);
+    if (!length) continue;
+    for (let k = i; k < i + 3; k++) {
+      const v = corners[k];
+      if (!hurt[v]) continue;
+      if (!sides.has(v)) sides.set(v, []);
+      const known = sides.get(v);
+      let side = known.find(
+        ({ n }) => (n[0] * face[0] + n[1] * face[1] + n[2] * face[2]) / length / Math.hypot(...n) > FOLD,
+      );
+      if (!side) {
+        side = { n: face, v: known.length ? from.push(v) - 1 : v };
+        known.push(side);
+      }
+      corners[k] = side.v;
+    }
+  }
+  const more = Object.entries(attributes).map(([name, a]) => {
+    const array = new a.array.constructor(from.length * a.itemSize);
+    from.forEach((v, i) => {
+      for (let k = 0; k < a.itemSize; k++) array[i * a.itemSize + k] = a.array[v * a.itemSize + k];
+    });
+    return [name, { ...a, array }];
+  });
+  const mesh = {
+    attributes: Object.fromEntries(more),
+    index: from.length > 65535 ? new Uint32Array(corners) : new Uint16Array(corners),
+  };
+  const { position, normal } = mesh.attributes;
+  if (normal)
+    turnNormals(
+      position.array,
+      normal,
+      mesh.index,
+      from.map((v) => hurt[v]),
+    );
+  return mesh;
+}
+
 function turnNormals(at, normal, index, hurt) {
   const sum = new Float32Array(at.length);
   for (let i = 0; i < index.length; i += 3) {
     const [a, b, c] = [index[i] * 3, index[i + 1] * 3, index[i + 2] * 3];
     if (!hurt[a / 3] && !hurt[b / 3] && !hurt[c / 3]) continue;
-    const ux = at[b] - at[a];
-    const uy = at[b + 1] - at[a + 1];
-    const uz = at[b + 2] - at[a + 2];
-    const vx = at[c] - at[a];
-    const vy = at[c + 1] - at[a + 1];
-    const vz = at[c + 2] - at[a + 2];
-    const n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+    const n = faceNormal(at, a, b, c);
     for (const q of [a, b, c]) for (let k = 0; k < 3; k++) sum[q + k] += n[k];
   }
   const full = normal.array instanceof Int8Array ? 127 : 1;

@@ -276,6 +276,21 @@ test('a dent is deepest at the contact, runs out softly and has no jagged edges'
   assert.ok(near > 0.25 && near < 0.42 && far < 0.03, `${near} and ${far}`);
 });
 
+test('the folds in the bonnet have a few sharp edges, and the metal has no gap there', () => {
+  const [{ position }, index] = bonnet();
+  const count = position.array.length / 3;
+  const normal = { array: new Float32Array(count * 3).map((_, i) => Number(i % 3 === 1)), itemSize: 3 };
+  const dents = [{ x: 2.15, z: 0, nx: -1, nz: 0, depth: 0.35, width: 1.8 }];
+  const soft = dentMesh({ position, normal }, index, dents);
+  const sharp = dentMesh({ position, normal }, index, dents, { sharp: true });
+  const places = ({ attributes: { position: p }, index: order }) =>
+    Array.from(order, (v) => p.array.slice(v * 3, v * 3 + 3).join());
+  assert.deepEqual(places(sharp), places(soft), 'every triangle stays where it was');
+  const [few, more] = [soft, sharp].map((m) => m.attributes.position.array.length / 3);
+  assert.ok(more > few && more < few * 2, `${few} and ${more} corners`);
+  assert.ok(sharp.attributes.normal.array.every(Number.isFinite));
+});
+
 test('the page says the speed and what ten less would have changed', () => {
   assert.equal(crashFacts(0.1), null);
   const { de, en } = crashFacts(50 / 3.6);
