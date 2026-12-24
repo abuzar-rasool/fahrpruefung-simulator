@@ -1,6 +1,7 @@
 import test from 'node:test';
 import { serve, browser, openGame as open, POLL } from './browser.js';
 
+export const AGREED = 'yes-place';
 export const ONE_TEST = { timeout: 180000 };
 export const FAKE = `window.posthog = {
   calls: [], options: null, props: {}, out: null, errors: [], configs: [], flagsReloaded: 0,

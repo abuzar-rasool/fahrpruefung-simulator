@@ -4,6 +4,9 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### Changed
+- **Statistics.** The question at the start and the privacy page now say that “Yes” also stores your approximate place. Players who said yes before are asked once more.
+
 ## 2.4.0 (2026-12-24)
 
 ### New

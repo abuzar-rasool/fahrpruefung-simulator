@@ -4,7 +4,8 @@ import { busEmit } from '../../js/core/events.js';
 import { SIM } from '../../js/core/state.js';
 import { exam } from '../helpers/game.js';
 
-const kept = new Map([['fahrsimConsent', 'yes']]);
+const AGREED = 'yes-place';
+const kept = new Map([['fahrsimConsent', AGREED]]);
 const waiting = [];
 const sent = [];
 const heard = {};
@@ -56,7 +57,7 @@ const endDrive = () => busEmit('menu');
 const aboutDrives = () => sent.map(({ event }) => event).filter((event) => event.startsWith('drive_'));
 const reports = () => sent.filter(({ event }) => event === 'report_viewed').length;
 function answerInOtherTab(answer) {
-  if (answer === 'yes') kept.set('fahrsimConsent', answer);
+  if (answer === 'yes') kept.set('fahrsimConsent', AGREED);
   else for (const key of [...kept.keys()]) kept.delete(key);
   if (answer === 'no') kept.set('fahrsimConsent', answer);
   heard.storage({ key: answer ? 'fahrsimConsent' : null });
