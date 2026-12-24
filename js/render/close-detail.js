@@ -171,6 +171,8 @@ export function streetPropDetail(group, props, patch) {
               dummy.rotation.set(0, arr[o + 2], 0);
               dummy.scale.set(arr[o + 4] * item.scale, arr[o + 5] * item.scale, arr[o + 6] * item.scale);
               dummy.updateMatrix();
+              const move = props.fallen?.get(arr)?.get(o);
+              if (move) dummy.matrix.premultiply(move);
               for (const { mesh, local } of item.parts) {
                 mesh.setMatrixAt(used, matrix.multiplyMatrices(dummy.matrix, local));
               }

@@ -62,5 +62,7 @@
   "unit/examiner-scenes.test.js": 20,
   "unit/junction-look-camera.test.js": 1,
   "unit/junction-look.test.js": 30,
-  "integration/junction-look.test.js": 35
+  "integration/junction-look.test.js": 35,
+  "unit/accident.test.js": 1,
+  "unit/knocks.test.js": 1
 }

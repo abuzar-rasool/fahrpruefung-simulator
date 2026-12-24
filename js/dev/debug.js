@@ -5,6 +5,7 @@ import * as core_map from '../core/map.js';
 import * as core_roundabouts from '../core/roundabouts.js';
 import * as core_state from '../core/state.js';
 import * as core_util from '../core/util.js';
+import * as sim_accident from '../sim/accident.js';
 import * as sim_autopilot from '../sim/autopilot.js';
 import * as sim_basictasks from '../sim/basictasks.js';
 import * as sim_drive from '../sim/drive.js';
@@ -50,6 +51,7 @@ const mods = {
   core_roundabouts,
   core_state,
   core_util,
+  sim_accident,
   sim_autopilot,
   sim_basictasks,
   sim_drive,

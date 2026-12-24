@@ -1068,6 +1068,8 @@ function rebuildProps() {
         d.rotation.set(0, arr[o + 2], 0);
         d.scale.set(arr[o + 4], arr[o + 5], arr[o + 6]);
         d.updateMatrix();
+        const move = STREAM.props.fallen?.get(arr)?.get(o);
+        if (move) d.matrix.premultiply(move);
         im.setMatrixAt(k, d.matrix);
         im.setColorAt(k, col.setHex(arr[o + 7]));
       }

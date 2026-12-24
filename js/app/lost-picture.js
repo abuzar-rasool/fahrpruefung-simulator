@@ -12,7 +12,7 @@ import { $, bi } from '../ui/dom.js';
 import { lessonById } from '../ui/lesson-run.js';
 import { MODES } from '../ui/modes.js';
 
-const ON_THE_ROAD = ['drive', 'pause', 'tip', 'crash', 'look'];
+const ON_THE_ROAD = ['drive', 'pause', 'tip', 'accident', 'crash', 'look'];
 const TOWN_KEYS = ['seed', 'town', 'city', 'cityOnly', 'styleChoice'];
 const BEFORE_JUNCTION_M = 5;
 const RESUME_KEY = 'fahrsimResume';

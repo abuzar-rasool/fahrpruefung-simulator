@@ -446,6 +446,11 @@ html.touch :is(kbd, .keyLegend):not(#keys *) {
   backdrop-filter: none;
   animation: appear var(--t-show) var(--ease-calm);
 }
+#accidentDark {
+  position: fixed;
+  inset: 0;
+  background: #000;
+}
 #consent {
   z-index: 50;
 }

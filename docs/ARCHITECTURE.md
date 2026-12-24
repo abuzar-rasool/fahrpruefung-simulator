@@ -75,6 +75,7 @@ app/main.js  frame(now)
   │    │    ├─ sim/traffic.js   trafficStep
   │    │    ├─ sim/examiner.js  exStep         → faults, directions
   │    │    └─ sim/road-feel.js rideStep       → body and tyres, after the car has moved
+  │    ├─ sim/accident.js accidentStep   → instead of driveStep during an accident
   │    └─ busEmit('step')                      → dev/livelog.js (only with ?live)
   ├─ ui/hud.js  hudUpdate()
   ├─ audio/sound.js  audioUpdate()
@@ -83,6 +84,19 @@ app/main.js  frame(now)
 
 The screen can be faster than 60 pictures a second. `js/render/motion.js` therefore draws the car and traffic a little ahead, by the time
 left in `SIM.acc`. Only the picture uses this, never the simulation.
+
+### An accident
+
+The examiner gives the verdict as before and stores who was hit in `EX.crash.impact`. The app then sets `SIM.state` to `accident`, runs
+`accidentStep` for about two seconds and opens the page. A crash without `impact` opens the page at once.
+
+- **`js/sim/impact.js`:** the physics of a push on flat ground: mass, speed, turning, friction and the depth of a dent.
+- **`js/sim/accident.js`:** the cars in the accident (`ACC.now`), the airbag, the stopped engine. For a person or a cyclist only `dark` is set.
+  Each push sends `impact` on the event bus. `endAccident` makes all cars whole and puts parked cars back.
+- **`js/render/dents.js`** bends the metal. **`js/render/wrecks.js`** makes a copy of the mesh for a damaged car, one part per picture.
+  `practiseCrash` draws everything once at the end of loading, so the first accident does not stop the picture.
+- **`js/render/crash-scene.js`:** chips, dust, steam, cracked glass and airbags. **`js/render/knocks.js`:** signs, bins and fences that fall.
+- **`js/audio/crash-sounds.js`:** how loud each push is and what it sounds like.
 
 ## How the layers talk upwards
 

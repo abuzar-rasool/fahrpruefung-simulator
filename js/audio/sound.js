@@ -165,6 +165,10 @@ export function audioInit() {
     bellT: 0,
   };
 }
+export function impact(strength, material, from = null) {
+  if (material !== 'glass') sfx('crash', from);
+}
+
 export function sfx(kind, from) {
   if (!audio) return;
   const c = audio.ctx;
@@ -200,9 +204,13 @@ export function sfx(kind, from) {
     blip(1240, 0.28, 0.05, 'sine');
     blip(1870, 0.2, 0.025, 'sine');
   } else if (kind === 'crash') {
-    blip(70, 0.5, 0.5, 'sawtooth');
-    blip(45, 0.7, 0.5, 'square');
-    blip(900, 0.08, 0.2, 'square');
+    const force = from?.speed == null ? 1 : clamp(from.speed / 12, 0.12, 1);
+    const hard = clamp((force - 0.3) / 0.7, 0, 1);
+    blip(from?.what === 'barrier' ? 210 : 70, 0.14 + 0.36 * force, 0.5 * force, 'sawtooth');
+    blip(45, 0.18 + 0.52 * force, 0.5 * force, 'square');
+    blip(900, 0.08, 0.2 * force, 'square');
+    if (hard && from)
+      for (let i = 0; i < 7; i++) blip(2300 + ((i * 977) % 2600), 0.09, 0.035 * hard, 'triangle', 0.05 + i * 0.045);
   } else if (kind === 'note') blip(440, 0.1, 0.03, 'sine');
   else if (kind === 'good') {
     blip(660, 0.12, 0.045, 'sine');
