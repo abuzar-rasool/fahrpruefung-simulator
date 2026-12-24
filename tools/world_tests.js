@@ -39,6 +39,24 @@ function keepBays(M, bays, used) {
 const bayInTheWay = (M, bays, tests) =>
   tests.flatMap(quietStreets).some((id) => M.edges[id].bay && M.edges[id].bay !== bays.get(M.edges[id]));
 
+const ROUNDS = 4;
+
+const standsInTheWayOf = (M, bays, test) =>
+  bayInTheWay(M, bays, [test]) || quietStreets(M).some((id) => usedBays(test).has(id));
+
+export function withoutBlockers(count, plan) {
+  const skip = new Set();
+  let best = null;
+  for (let round = 0; round < ROUNDS; round++) {
+    const now = plan(skip);
+    if (!best || now.tests.length > best.tests.length) best = now;
+    const [worst] = [...now.blocked].sort((a, b) => b[1] - a[1]);
+    if (now.tests.length >= count || !worst) break;
+    skip.add(worst[0]);
+  }
+  return best;
+}
+
 export function planTests(M, graph, count, stage) {
   if (!graph.areas?.length) return [];
   const starts = graph.starts?.filter((s) => s.exam) ?? [{ id: graph.id }];
@@ -57,39 +75,52 @@ export function planTests(M, graph, count, stage) {
     noCarriageway();
     M.cityOnly = !realAutobahn(M, town);
     const roads = M.cityOnly ? null : motorway(M.ab);
-    const seen = new Set();
-    for (let attempt = 0; seen.size < count && attempt < count * SEEDS_PER_TEST; attempt++) {
-      const seed = M.seed + attempt;
-      M.role = { ...base };
-      M.info = { ...info };
-      M.route = [];
-      const bays = allBays(M);
-      const planned = planCityTest(M, town, seed);
-      stage?.('plan test ' + id + ' seed ' + seed);
-      const key = M.route.map((st) => st.out).join();
-      const used = planned && !seen.has(key) ? usedBays(M) : new Set();
-      keepBays(M, bays, used);
-      if (!used.size) continue;
-      if (bayInTheWay(M, mapped, [...tests, M])) {
-        keepBays(M, bays, new Set());
-        continue;
+    const empty = allBays(M);
+    const testsFrom = (skip) => {
+      keepBays(M, empty, new Set());
+      const found = [];
+      const seen = new Set();
+      const blocked = new Map();
+      for (let attempt = 0; seen.size < count && attempt < count * SEEDS_PER_TEST; attempt++) {
+        const seed = M.seed + attempt;
+        if (skip.has(seed)) continue;
+        M.role = { ...base };
+        M.info = { ...info };
+        M.route = [];
+        const bays = allBays(M);
+        const fits = planCityTest(M, town, seed);
+        stage?.('plan test ' + id + ' seed ' + seed);
+        const key = M.route.map((st) => st.out).join();
+        const used = fits && !seen.has(key) ? usedBays(M) : new Set();
+        keepBays(M, bays, used);
+        if (!used.size) continue;
+        if (bayInTheWay(M, mapped, [...tests, ...found, M])) {
+          for (const test of found)
+            if (standsInTheWayOf(M, mapped, test)) blocked.set(test.seed, (blocked.get(test.seed) || 0) + 1);
+          keepBays(M, bays, new Set());
+          continue;
+        }
+        seen.add(key);
+        const { route, plan, routeDrafts, openExam } = M.info;
+        found.push({
+          id,
+          number: seen.size,
+          seed,
+          start,
+          centre,
+          role: { ...M.role, boxes: undefined },
+          route: M.route,
+          traps: [],
+          info: { route, plan, routeDrafts, openExam },
+          motorway: route.tags.includes('autobahn') ? roads : null,
+        });
       }
-      seen.add(key);
-      const { route, plan, routeDrafts, openExam } = M.info;
-      tests.push({
-        id,
-        number: seen.size,
-        seed,
-        start,
-        centre,
-        role: { ...M.role, boxes: undefined },
-        route: M.route,
-        traps: [],
-        info: { route, plan, routeDrafts, openExam },
-        motorway: route.tags.includes('autobahn') ? roads : null,
-      });
-    }
-    if (!seen.size) throw new Error('No test route from ' + id);
+      return { tests: found, blocked, bays: allBays(M) };
+    };
+    const planned = withoutBlockers(count, testsFrom);
+    keepBays(M, planned.bays, new Set());
+    if (!planned.tests.length) throw new Error('No test route from ' + id);
+    for (const test of planned.tests) tests.push(test);
   }
   Object.assign(M, { role, info, route, cityOnly, ab });
   Object.assign(START, home);
