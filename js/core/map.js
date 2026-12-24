@@ -2332,9 +2332,21 @@ export function examRoads(M, startAt, withAutobahn) {
     return autobahnEnds.some((n) => from(n) < CITY.region) ? 1 : 0;
   });
 }
+const BAY_ROOM = { straight: 20, step: 5, toEnd: 45 };
+export function straightNearMiddle(e) {
+  const middle = e.len / 2;
+  const isStraight = (s) => {
+    for (let d = -BAY_ROOM.straight; d <= BAY_ROOM.straight; d += 2)
+      if (Math.abs(e.poly.turn(s - BAY_ROOM.straight, s + d)) > 0.1) return false;
+    return true;
+  };
+  for (let off = 0; off <= middle - BAY_ROOM.toEnd; off += BAY_ROOM.step)
+    for (const s of [middle - off, middle + off]) if (isStraight(s)) return s;
+  return middle;
+}
 function moveParkingBay(M, { edge, side }) {
   if (!M.info.worldBake && M.edges[M.role.park]) M.edges[M.role.park].bay = undefined;
-  edge.bay = parkingBay(edge.len / 2 - 10, side);
+  edge.bay = parkingBay(straightNearMiddle(edge) - 10, side);
   M.role.park = edge.id;
 }
 export function planCityTest(M, town, seed) {
