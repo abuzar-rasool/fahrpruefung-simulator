@@ -135,6 +135,7 @@ svg.ic.lg {
 #hud,
 #hint,
 .toast,
+#keptTag,
 #camstat {
   background: var(--hud);
   border: 1px solid var(--line);
@@ -272,6 +273,18 @@ svg.ic.lg {
   top: calc(10px * var(--hud-u));
   right: 16px;
   pointer-events: none;
+}
+
+#keptTag {
+  width: max-content;
+  margin: 0 0 calc(8px * var(--hud-u)) auto;
+  padding: calc(6px * var(--hud-u)) calc(12px * var(--hud-u));
+  font-size: calc(15px * var(--hud-u));
+  font-weight: 650;
+}
+
+#keptTag[hidden] {
+  display: none;
 }
 
 #toasts {

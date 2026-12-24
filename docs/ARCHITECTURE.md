@@ -106,7 +106,7 @@ Lower layers never import higher ones. They use one of these:
 - **Registered hooks.** The scenery knows where a parked car may stand and gives `setKerbCheck(kerbBlocked)` to the traffic.
 - **Driveways.** The scenery places the garages and calls `addDrive` (`core/kerbs.js`) for each, which lowers the kerb. So the kerbs are drawn
   after the scenery. Without a browser there are no driveways; tests add them with `addDrive`.
-- **Event bus** (`core/events.js`): `busEmit` and `busOn` with `beforeDrive`, `driveStart`, `step`, `fault`, `examEnd`, `menu`, `carPlaced`,
+- **Event bus** (`core/events.js`): `busEmit` and `busOn` with `beforeDrive`, `driveStart`, `keptDriving`, `step`, `fault`, `examEnd`, `menu`, `carPlaced`,
   `loadProgress` and `loaded`. A failing listener never breaks the game.
 - **App actions** (`ui/actions.js`): the menu calls `APP.startDrive(mode)`; `app/main.js` fills in `APP`.
 
@@ -194,6 +194,8 @@ time for each kind of junction, and a usual time for each task. A new kind of ju
   the route has two different ones. The third is parking or reversing at the end (Annex 7 no. 2.1.4.2 FeV).
 - **Bays.** `boxPlaces` (`js/core/bays.js`) reads the places from `bays.json`; without the file it finds some by the shape of the streets.
 - **Calm start.** `calmStart()` (`js/sim/examiner.js`) is true until 60 seconds after pulling out. Ask it before you stage a situation.
+- **Keep driving.** `EX.stopped` names the fault that ended a mock test early. `keepDriving()` (`js/sim/drive.js`) keeps the test in `EX.test`,
+  empties `EX.faults` and puts the car back on its lane with free road. The mode is then `train`, so nothing changes the result.
 - The Frankfurt districts have no complete Autobahn, so their route uses what the area offers.
 - `js/sim/exam-clock.js` compares drive and plan after each junction. A late driver first loses optional sights, then gets a nearer last task, then
   loses the country road. The basic exercises go only if even a drive without delays takes too long. If nothing fits, the examiner asks for a safe

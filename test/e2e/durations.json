@@ -21,6 +21,7 @@
   "interruptions.test.js": 202,
   "intro.test.js": 340,
   "junctions.test.js": 41,
+  "keep-driving.test.js": 60,
   "landing.test.js": 17,
   "lighting-clear.test.js": 45,
   "lighting-weather.test.js": 49,

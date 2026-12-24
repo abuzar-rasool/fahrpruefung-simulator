@@ -134,6 +134,12 @@ for (const [name, drive, main, second] of AFTER_DRIVE)
     assert.deepEqual(nextAfterDrive({ progress: defaultProgress(), ...drive }), { main, second });
   });
 
+test('after the examiner stopped a mock test the learner can keep driving first', () => {
+  const stopped = { kind: 'exam', verdict: 'fail', topFault: 'speed3', canGoOn: true, progress: defaultProgress() };
+  assert.deepEqual(nextAfterDrive(stopped), { main: 'driveOn', second: 'exam' });
+  assert.deepEqual(nextAfterDrive({ ...stopped, places: 2 }), { main: 'driveOn', second: 'again:0' });
+});
+
 test('no drive other than the intro ever leads back to the intro', () => {
   for (const [name, drive] of AFTER_DRIVE) {
     const next = nextAfterDrive({ progress: defaultProgress(), ...drive });

@@ -6,6 +6,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ### New
 - **Your first drive.** New players start with two minutes on an empty road: signal, mirror, shoulder check, then go. After it, a mock test *With hints* is one click away.
+- **Keep driving after a failed mock test.** When the examiner stops the test, or after a crash, you can drive the rest of the route as practice. The test still counts as failed. At the end you see the mistakes of both parts.
 
 ### Better
 - **First mock test.** For new players *With hints* is on the first time. You can switch it off.
@@ -17,6 +18,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ### Kurz auf Deutsch
 - **Deine erste Fahrt.** Neue Spieler beginnen mit zwei Minuten auf einer leeren Straße: Blinker, Spiegel, Schulterblick, dann los. Danach führt ein Klick zur Probeprüfung *Mit Hinweisen*. Sie sind beim ersten Mal an und lassen sich ausschalten.
+- **Nach einer nicht bestandenen Probeprüfung weiterfahren.** Beendet der Prüfer die Probeprüfung oder gibt es einen Unfall, fährst du den Rest der Strecke als Übung. Das Ergebnis bleibt. Am Ende siehst du die Fehler beider Teile.
 - **Schönere Grafik.** Nasse Straßen glänzen, und Regentropfen ziehen Ringe in Pfützen. Lichter leuchten nachts, Ampeln haben echte Blenden, Cockpit und Autolack haben mehr Details. Langsamere Computer lassen die Extras weg.
 - **Straße suchen.** Die Fahrt beginnt auf der gewählten Straße. Geht das dort nicht, sagt der Knopf, dass du in der Nähe startest.
 

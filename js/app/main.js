@@ -21,7 +21,7 @@ import { mulberry32, setRng } from '../core/util.js';
 import { chooseRound, enoughPlaces } from '../core/topic-round.js';
 import { lastRound, loadProgress as learned, rememberRound, saveProgress } from '../core/learning.js';
 import { AP, apStart } from '../sim/autopilot.js';
-import { driveStep, jumpToSpot, recoverCar, startSimDrive } from '../sim/drive.js';
+import { canKeepDriving, driveStep, jumpToSpot, keepDriving, recoverCar, startSimDrive } from '../sim/drive.js';
 import { EX } from '../sim/examiner.js';
 import { ACC, accidentStep, startAccident } from '../sim/accident.js';
 import { P } from '../sim/player.js';
@@ -43,7 +43,7 @@ import { useFacts } from '../ui/hotspots.js';
 import { modeOf } from '../ui/modes.js';
 import { shortInstruction } from '../ui/instrshort.js';
 import { lessonById, lessonClear, lessonSpotFor, lessonStart, lessonTick, withKeys } from '../ui/lesson-run.js';
-import { showReport } from '../ui/report.js';
+import { recordTest, showReport } from '../ui/report.js';
 import { lessonAgain, openTopicRound } from '../ui/again.js';
 import { refreshHome } from '../ui/home.js';
 import { currentPlace, newTownGate, seedUiInit, wantedWorld } from '../ui/seedui.js';
@@ -97,15 +97,7 @@ function beginDrive(mode, practice, wanted, spot) {
   menuDemo = false;
   if (!lesson) lessonClear();
   busEmit('beforeDrive', mode);
-  SIM.runId = (SIM.runId || 0) + 1;
-  const runId = SIM.runId;
-  SIM.mode = mode;
-  SIM.help = mode !== 'exam';
-  const driveEl = $('drive');
-  driveEl.dataset.mode = mode;
-  driveEl.dataset.hud = lesson ? lesson.hud : mode === 'exam' ? 'exam' : 'city';
-  driveEl.dataset.lesson = lesson ? lesson.id : '';
-  driveEl.classList.toggle('real', !SIM.help);
+  useMode(mode, lesson);
   setRng(connected() ? mulberry32(MAP.seed) : Math.random);
   if (wanted && !wanted.again) SIM.freeSpot = wanted.junction || spot?.intro ? null : spot;
   SIM.learned = learned();
@@ -113,17 +105,7 @@ function beginDrive(mode, practice, wanted, spot) {
   if (lesson) lessonStart(lesson, EX.dist);
   speakStop();
   EX.onSay = lesson && lesson.hud === 'lesson' ? null : showInstr;
-  EX.onFault = toast;
-  EX.onFinish = () => resultSoon(runId, RESULT_DELAY_MS);
-  SIM.exList = [];
-  SIM.lastFault = null;
-  SIM.praiseT = -1e9;
-  for (const id of ['menu', 'pause', 'crash', 'report', 'tip', 'faceWait', 'start', 'freeSpot'])
-    if ($(id)) $(id).hidden = true;
-  $('drive').hidden = false;
-  SIM.state = 'drive';
-  SIM.acc = 0;
-  obDriveStart();
+  showDrive();
   audioInit();
   if (audio && audio.ctx.state === 'suspended') audio.ctx.resume();
   const opening = modeOf(mode);
@@ -135,6 +117,42 @@ function beginDrive(mode, practice, wanted, spot) {
     showInstr(opening.first[0], opening.first[1], opening.icon);
   }
   busEmit('driveStart', mode);
+}
+function useMode(mode, lesson = null) {
+  SIM.runId = (SIM.runId || 0) + 1;
+  SIM.mode = mode;
+  SIM.help = mode !== 'exam';
+  const driveEl = $('drive');
+  driveEl.dataset.mode = mode;
+  driveEl.dataset.hud = lesson ? lesson.hud : mode === 'exam' ? 'exam' : 'city';
+  driveEl.dataset.lesson = lesson ? lesson.id : '';
+  driveEl.classList.toggle('real', !SIM.help);
+}
+function showDrive() {
+  const { runId } = SIM;
+  EX.onFault = toast;
+  EX.onFinish = () => resultSoon(runId, RESULT_DELAY_MS);
+  SIM.exList = [];
+  SIM.lastFault = null;
+  SIM.praiseT = -1e9;
+  for (const id of ['menu', 'pause', 'crash', 'report', 'tip', 'faceWait', 'start', 'freeSpot'])
+    if ($(id)) $(id).hidden = true;
+  $('keptTag').hidden = !EX.test;
+  $('drive').hidden = false;
+  SIM.state = 'drive';
+  SIM.acc = 0;
+  obDriveStart();
+}
+export function driveOn() {
+  if (!canKeepDriving()) return;
+  speakStop();
+  hudClear();
+  recordTest();
+  busEmit('keptDriving', EX.stopped.code);
+  useMode('train');
+  EX.onSay = showInstr;
+  keepDriving();
+  showDrive();
 }
 function showSpot(spot, fallbackIcon) {
   const start = shortInstruction('Freies Fahren.', '');
@@ -320,6 +338,7 @@ function boot() {
     startAgain,
     startTopic,
     recover,
+    driveOn,
     jumpSpot,
     togglePause,
   });

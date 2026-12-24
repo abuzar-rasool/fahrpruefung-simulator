@@ -2,9 +2,8 @@ import { busOn } from '../core/events.js';
 import { loadProgress, recordDrive, saveProgress } from '../core/learning.js';
 import { MAP } from '../core/map.js';
 import { SIM } from '../core/state.js';
-import { jumpToSpot } from '../sim/drive.js';
+import { jumpToSpot, placeOnRoad } from '../sim/drive.js';
 import { EX } from '../sim/examiner.js';
-import { P } from '../sim/player.js';
 import { RUN } from '../sim/situation-plan.js';
 import { INPUT } from '../input/controls.js';
 import { speakStop } from '../audio/sound.js';
@@ -15,7 +14,6 @@ import { MODES } from '../ui/modes.js';
 
 const ON_THE_ROAD = ['drive', 'pause', 'tip', 'accident', 'crash', 'look'];
 const TOWN_KEYS = ['seed', 'town', 'city', 'cityOnly', 'styleChoice'];
-const BEFORE_JUNCTION_M = 5;
 const RESUME_KEY = 'fahrsimResume';
 const AFTER = {
   lesson: ['Nach dem Neuladen beginnt die Übung von vorn.', 'After reloading, the exercise starts again.'],
@@ -33,18 +31,6 @@ export function stepsLeft(plan, route) {
   let left = 0;
   while (left < plan.length && left < route.length && same(plan.at(-1 - left), route.at(-1 - left))) left++;
   return left;
-}
-
-export function placeOnRoad(car = P) {
-  const { jx } = car;
-  const e = jx ? jx.inEdge : car.e || car.lastEdge;
-  if (!e) return null;
-  const towardsEnd = jx ? e.nb === jx.node : !car.dir;
-  const dir = e.oneway || towardsEnd ? 0 : 1;
-  const lane = e.lane[dir] || e.lane[0];
-  const mouth = lane.len - ((dir ? e.trimA : e.trimB) || 0) - BEFORE_JUNCTION_M;
-  const s = jx ? mouth : Math.min(lane.project(car.x, car.z).s, mouth);
-  return { edgeId: e.id, dir, s, hold: true };
 }
 
 export function resumePoint() {

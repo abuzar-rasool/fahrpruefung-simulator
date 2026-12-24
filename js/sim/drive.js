@@ -1,4 +1,4 @@
-import { beginSweep } from './contact.js';
+import { beginSweep, contactTime } from './contact.js';
 import { busEmit } from '../core/events.js';
 import { bayDepth } from '../core/bays.js';
 import { MAP, START, buildMap } from '../core/map.js';
@@ -12,6 +12,7 @@ import { clamp, hyp, ms } from '../core/util.js';
 import { AP, apGaze, apStart, apStep, apTurned } from './autopilot.js';
 import {
   EX,
+  OBST,
   UNSAID,
   emergencyStopCommanded,
   exInit,
@@ -20,9 +21,11 @@ import {
   exRoam,
   exSay,
   exStep,
+  exSummary,
   lateralSpeed,
   offRoadMargin,
   onGore,
+  reroute,
 } from './examiner.js';
 import { CAR, P, WHEEL_MAX, gearboxStep, playerReset, playerStep } from './player.js';
 import { kerbGuardFor, laneCurvatureFor, speedHelpOn, turnDragFor, turnLoadFor } from './keyassist.js';
@@ -33,6 +36,7 @@ import { clearTrams } from './trams.js';
 import { onYard } from '../core/kerbs.js';
 import { levelAt } from '../core/levels.js';
 import { stagePlace } from './topic-run.js';
+import { dropTask } from './basictasks.js';
 import { streetQuiet } from './street-events.js';
 import { closeScene, openScene, sceneJudge, sceneTraffic } from './junction-scene.js';
 import { junctionLookInit, junctionLookStep } from './junction-look.js';
@@ -43,6 +47,8 @@ import { INTRO, closeIntro, introCurvature, introPedals, introStep, openIntro } 
 export const OFF_ROAD_SECONDS = 3;
 export const STUCK_SECONDS = 5;
 const SCENE_TRAFFIC = 0.6;
+const BEFORE_JUNCTION_M = 5;
+const ROOM = { step: 4, ahead: 12, mark: 16, least: 40, brake: 3, short: 15 };
 const RESET = { offT: 0, stuckT: 0 };
 
 function resetWatch() {
@@ -103,6 +109,18 @@ function placeAtSpot(spot) {
   return true;
 }
 
+export function placeOnRoad(car = P) {
+  const { jx } = car;
+  const e = jx ? jx.inEdge : car.e || car.lastEdge;
+  if (!e) return null;
+  const towardsEnd = jx ? e.nb === jx.node : !car.dir;
+  const dir = e.oneway || towardsEnd ? 0 : 1;
+  const lane = e.lane[dir] || e.lane[0];
+  const mouth = lane.len - ((dir ? e.trimA : e.trimB) || 0) - BEFORE_JUNCTION_M;
+  const s = jx ? mouth : Math.min(lane.project(car.x, car.z).s, mouth);
+  return { edgeId: e.id, dir, s, hold: true };
+}
+
 function followPlan({ plan, stage }) {
   EX.plan = plan.map((step) => ({ ...step }));
   stagePlace(stage);
@@ -155,7 +173,15 @@ export function jumpToSpot(spot) {
   closeScene();
   if (!placeAtSpot(spot)) return false;
   clearAround(P.x, P.z, 40);
-  Object.assign(EX, { crash: null, fade: null, teleport: null, plan: [], timers: {}, started: !spot.parked });
+  Object.assign(EX, {
+    crash: null,
+    stopped: null,
+    fade: null,
+    teleport: null,
+    plan: [],
+    timers: {},
+    started: !spot.parked,
+  });
   EX.ab.zone = null;
   exRoam(spot);
   startRun('free', false, RUN.done);
@@ -239,6 +265,7 @@ export function driveStep(dt, ctl, looks) {
   runTraffic(dt);
   trafficStep(dt);
   exStep(dt, sweep);
+  if (EX.stopped && !EX.stopped.place) EX.stopped.place = placeToGoOn();
   if (!AP.on) junctionLookStep();
   sceneJudge();
   runJudge(dt);
@@ -323,13 +350,82 @@ function putBackOnRoad() {
     P.hand = false;
     clearAround(c.x, c.z, 28);
   }
-  EX.crash = null;
+  EX.crash = EX.stopped = null;
+  findWayAgain();
+}
+
+function findWayAgain() {
   EX.ab.zone = null;
+  EX.prioArm = null;
   EX.timers = {};
   for (const st of EX.plan.slice(0, 2)) Object.assign(st, UNSAID);
   updatePlayerNav(P);
   P.navEv.length = 0;
   resetWatch();
+}
+
+function placeToGoOn() {
+  if (!nearAutobahn()) return placeOnRoad();
+  return { at: CW.local(P.x, P.z).s - 15, v: ms(Math.min(90, EX.limitNow)) };
+}
+
+function roomAt(e, lane, s) {
+  for (let ahead = 0; ahead <= ROOM.ahead; ahead += ROOM.step) {
+    const q = lane.at(Math.min(s + ahead, lane.len));
+    const along = e.poly.project(q.x, q.z).s;
+    if ([e.rail, e.zebra].some((mark) => mark != null && Math.abs(along - mark) < ROOM.mark)) return false;
+    if (e.narrow && along > e.narrow.s0 - P.len && along < e.narrow.s1 + P.len) return false;
+    const car = { x: q.x, z: q.z, h: Math.atan2(q.dz, q.dx), len: P.len, wid: P.wid, lv: levelAt(e, along) };
+    if ([...OBST, ...TR.parked].some((other) => contactTime(car, other) < Infinity)) return false;
+  }
+  return true;
+}
+function roadInto(e, dir) {
+  const n = dir ? e.nb : e.na;
+  const bend = ({ poly }) => Math.abs(poly.turn(0, poly.len));
+  const ways = Object.values(n.connMap || {})
+    .flat()
+    .filter((c) => c.out === e && c.outIdx === dir && c.in !== e && !c.bike && !c.far)
+    .sort((a, b) => bend(a) - bend(b));
+  return ways[0] && { edgeId: ways[0].in.id, dir: ways[0].inIdx, s: ways[0].in.lane[ways[0].inIdx].len, hold: true };
+}
+function withRoom(place, back = 3) {
+  const e = MAP.edges[place.edgeId];
+  const lane = e.lane[place.dir] || e.lane[0];
+  const before = back && lane.len <= ROOM.short && roadInto(e, place.dir);
+  if (before) return withRoom(before, back - 1);
+  const mouth = lane.len - ((place.dir ? e.trimA : e.trimB) || 0) - BEFORE_JUNCTION_M;
+  for (let s = Math.min(place.s, mouth); s >= ROOM.step; s -= ROOM.step) if (roomAt(e, lane, s)) return { ...place, s };
+  return place;
+}
+const clearRoom = (v) => Math.max(ROOM.least, v + (v * v) / (2 * ROOM.brake));
+
+export const canKeepDriving = () => SIM.mode === 'exam' && !!EX.stopped?.place && EX.plan.length > 0;
+
+export function keepDriving() {
+  const { place } = EX.stopped;
+  Object.assign(EX, {
+    test: { faults: EX.faults, summary: exSummary() },
+    faults: [],
+    cool: {},
+    phase: 'drive',
+    stopped: null,
+    crash: null,
+    fade: null,
+    teleport: null,
+    speedIncident: null,
+    speedWarning: false,
+    started: true,
+  });
+  RUN.done = [];
+  const street = place.edgeId && MAP.edges[place.edgeId];
+  placeAtSpot(street ? withRoom(place) : place);
+  clearAround(P.x, P.z, clearRoom(ms(street ? street.limit : 100)));
+  findWayAgain();
+  dropTask();
+  const [next] = EX.plan;
+  if (next && !next.ab && P.apNode && P.apNode.id !== next.node) reroute(P.e, P.dir);
+  sayDriveOn('›');
 }
 
 function sayDriveOn(icon) {

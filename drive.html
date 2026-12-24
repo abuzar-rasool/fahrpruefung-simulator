@@ -91,7 +91,7 @@
   <div id="fade" aria-hidden="true"></div>
   <button type="button" id="instr" class="gone"><span id="instrIc"><svg class="ic" aria-hidden="true"><use href="#i-examiner"/></svg></span><span class="lines"><span class="go"><span class="de" id="instrShDe"></span><span class="en" id="instrShEn"></span><b id="instrDist"></b></span><span class="sub"><span class="de" id="instrSubDe"></span><span class="en" id="instrSubEn"></span></span></span></button>
   <p id="instrSay" aria-live="polite"><span class="de" id="instrDe"></span><span class="en" id="instrEn"></span></p>
-  <div id="topR"><div id="toasts"></div></div>
+  <div id="topR"><p id="keptTag" hidden><span class="de">Übung · Nicht bestanden</span><span class="en">Practice · Not passed</span></p><div id="toasts"></div></div>
   <p id="placeName" role="status" hidden><strong id="placeMain"></strong><span id="placeSub"></span></p>
   <div id="low">
     <div id="hint" hidden></div>
@@ -389,8 +389,9 @@
       <p id="crashFacts" hidden></p>
       <p id="crashPractice"><span class="de">In der echten Prüfung wäre die Fahrt hier zu Ende. Beim Üben kannst du weiterfahren.</span><span class="en">In the real test the drive would end here. In practice you can continue.</span></p>
       <p id="crashExam" hidden><span class="de">Damit ist die Probeprüfung zu Ende und nicht bestanden.</span><span class="en">The mock test is over and not passed.</span></p>
+      <p id="crashGoOn" hidden><span class="de">Du kannst den Rest der Strecke als Übung fahren. Das Ergebnis bleibt.</span><span class="en">You can drive the rest of the route as practice. The result stays.</span></p>
     </div>
-    <div class="row"><button class="btn go" id="bRecover" type="button"><span class="de">Weiterfahren</span><span class="en">Continue</span></button><button class="btn" id="bCrashEnd" type="button"></button></div>
+    <div class="row"><button class="btn go" id="bRecover" type="button"><span class="de">Weiterfahren</span><span class="en">Keep driving</span></button><button class="btn" id="bCrashEnd" type="button"></button></div>
   </div>
 </div>
 <div class="screen" id="lost" hidden role="alertdialog" aria-modal="true" aria-labelledby="lostT" aria-describedby="lostD">
