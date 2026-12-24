@@ -9,7 +9,7 @@ import { CITIES } from '../../js/data/cities.js';
 import { roamSpot } from '../../js/sim/roam.js';
 import { publish, runSteps } from '../../tools/add_city.js';
 import { writeFits } from '../../tools/build_city_fits.js';
-import { blankShare } from '../../tools/build_ground_cover.js';
+import { blankShare, checkPhotographs } from '../../tools/build_ground_cover.js';
 import { regionOf } from '../../tools/build_street_facts.js';
 import {
   STATES,
@@ -131,6 +131,15 @@ test('an empty aerial photograph is noticed instead of turning a city into pavin
   const cells = Array.from({ length: 100 }, (_, i) => i);
   assert.equal(blankShare(white, 3, cells), 1);
   assert.ok(blankShare(photo, 3, cells) < 0.05);
+});
+
+test('a block at the border of a state may be empty, a whole city may not', () => {
+  const border = [
+    { name: '0,0', cells: 1000, share: 0.6 },
+    { name: '1,0', cells: 9000, share: 0 },
+  ];
+  assert.equal(checkPhotographs('x', 'Berlin', border).length, 1);
+  assert.throws(() => checkPhotographs('x', 'Berlin', [{ name: '0,0', cells: 10, share: 1 }]), /really in Berlin/);
 });
 
 test('real signs are fetched in tiles that neighbouring areas share', () => {
