@@ -152,7 +152,7 @@ the page, so it runs in Node for the tests. Details: [ARCHITECTURE.md](ARCHITECT
 - Use the helpers in `test/helpers/` (`town`, `exam`, `emptyTraffic`, `openGame`) instead of building state by hand.
 - Every new rule gets a test; every fixed false fault gets the test that would have caught it.
 - Scripted browsers make no sound: every `chromium.launch` passes `--mute-audio`, and a page opened by a
-  tool adds `mute` to the query (`?town=offenbach&mute`). A person who plays
+  tool adds `mute` to the query (`?town=offenbach&city=1&mute`). A person who plays
   leaves it out.
 
 ## Safety and generated files

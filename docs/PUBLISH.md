@@ -32,7 +32,8 @@ your own web server). HTTPS is required: browsers allow the camera (head trackin
 
 ## Address options
 
-- `?seed=123` — a fixed town and route (the same number always gives the same town).
+- `?town=offenbach&city=1&route=exam&seed=123` — a fixed route in Offenbach. `seed` without a town opens a made-up
+  practice town.
 - `?nointro` — skip the first-visit introduction.
 
 ## Browsers
