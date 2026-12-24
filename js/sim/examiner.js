@@ -4526,8 +4526,9 @@ export function exStep(dt, frame) {
         );
     } else tm('dawdle', false, dt);
     const lamp = n.type === 'light' ? sigState(n, P.e.id, TR.time, myTurn) : null;
-    const overOnGreen = lamp === 'y' && EX.line?.lamp === 'g';
-    EX.approach.wentAt = overrun ? EX.approach.wentAt || (overOnGreen ? 'g' : lamp) : null;
+    const { lamp: atBumper, could } = EX.line || {};
+    const rightlyOver = lamp === 'y' && (atBumper === 'g' || (atBumper === 'y' && !could));
+    EX.approach.wentAt = overrun ? EX.approach.wentAt || (rightlyOver ? 'g' : lamp) : null;
     const wrongly = isRed(lamp) && EX.approach.wentAt !== 'g';
     if (EX.stopTicks >= 2 && overrun && P.apDist > -3 && wrongly && firstOverLine())
       exFault(

@@ -94,6 +94,22 @@ test('a car whose bumper is over the line on green may roll on at amber, but not
     assert.equal(grade('stopline'), sev, `front wheels over the line at ${shown}`);
   }
 });
+test('stopping over the line is no fault for a car that could not stop any more when amber came', () => {
+  for (const [bumper, v, sev] of [
+    [0.3, 2.2, undefined],
+    [9, 4, 1],
+  ]) {
+    reset();
+    const e = MAP.edges.h02;
+    const lamp = () => sigState(MAP.nodes.K12, e.id, TR.time, 'straight');
+    while (lamp() !== 'g') TR.time += dt;
+    while (lamp() !== 'y') TR.time += dt;
+    for (const d of [bumper, -0.3, -1.6]) pose(e, 0, d, v);
+    while (lamp() !== 'r') TR.time += dt;
+    for (let j = 0; j < 3; j++) pose(e, 0, -1.6, 0);
+    assert.equal(grade('stopline'), sev, `amber came ${bumper} m before the line`);
+  }
+});
 test('amber at the bumper stays amber when the centre reaches the junction on red', () => {
   for (const [begin, offset, code] of [
     [-180, 6, 'yellow'],
