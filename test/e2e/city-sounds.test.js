@@ -5,6 +5,7 @@ import { browser, serve } from '../helpers/browser.js';
 
 const TRIES = 3;
 const PATIENCE = 25000;
+const HRTF_LOADS = 1000;
 
 async function measure(url) {
   const br = await browser();
@@ -29,7 +30,10 @@ async function hearEverything(br, url) {
     route.fulfill({ contentType: 'text/html', body: '<title>Audio</title>' }),
   );
   await page.goto(url + 'audio-test');
-  return await page.evaluate(async () => {
+  return await page.evaluate(async (hrtfLoads) => {
+    window.keepsHrtfLoaded = new OfflineAudioContext(2, 16000, 16000);
+    window.keepsHrtfLoaded.createPanner().panningModel = 'HRTF';
+    await new Promise((loaded) => setTimeout(loaded, hrtfLoads));
     const { cityAmbience } = await import('/audio/city.js');
     async function listen(kind, distance = 5, yaw = 0, active = true, muted = false, daylight = true) {
       const ctx = new OfflineAudioContext(2, 16000, 16000);
@@ -59,7 +63,7 @@ async function hearEverything(br, url) {
       muted: await listen('birds', 5, 0, true, true),
       night: await listen('birds', 5, 0, true, false, false),
     };
-  });
+  }, HRTF_LOADS);
 }
 
 test(
