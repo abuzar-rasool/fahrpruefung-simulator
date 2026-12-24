@@ -133,13 +133,26 @@ export function smooth(state, w, h) {
   return out;
 }
 
-export function blankShare(pixels, channels, cells) {
-  let blank = 0;
-  for (const at of cells) {
-    const [a, b] = [pixels[at * channels], pixels[at * channels + 1]];
-    if (a === b && (a === 0 || a === 255)) blank++;
-  }
-  return blank / Math.max(1, cells.length);
+const isBlank = (pixels, channels, at) => {
+  const [a, b] = [pixels[at * channels], pixels[at * channels + 1]];
+  return a === b && (a === 0 || a === 255);
+};
+export const blankShare = (pixels, channels, cells) =>
+  cells.filter((at) => isBlank(pixels, channels, at)).length / Math.max(1, cells.length);
+
+export function checkPhotographs(id, stateName, blocks) {
+  const all = blocks.reduce((sum, { cells }) => sum + cells, 0);
+  const blank = blocks.reduce((sum, { cells, share }) => sum + cells * share, 0) / Math.max(1, all);
+  if (blank > BLANK_SHARE)
+    throw new Error(
+      `${id}: ${Math.round(blank * 100)} % of the aerial photographs are empty. ` +
+        `Is the city really in ${stateName}? Check "state" in its record`,
+    );
+  return blocks
+    .filter(({ share }) => share > BLANK_SHARE)
+    .map(
+      ({ name, share }) => `${Math.round(share * 100)} % of aerial block ${name} is empty, as at the border of a state`,
+    );
 }
 
 export function cityMap(dir, graph, seed = 7) {
@@ -204,6 +217,7 @@ export async function groundCover(dir, record, offline = false) {
   }
   if (photo) along(40, (x, z) => season.summer(x, z) && photo.want(x, z, sheetReach));
   const state = new Uint8Array(w * h).fill(2);
+  const blocks = [];
   for (let bj = 0; bj * BLOCK < h; bj++)
     for (let bi = 0; bi * BLOCK < w; bi++) {
       const cells = [];
@@ -223,12 +237,9 @@ export async function groundCover(dir, record, offline = false) {
       );
       const pixelOf = ([i, j]) => (j - bj * BLOCK) * OVERSAMPLE * png.w + (i - bi * BLOCK) * OVERSAMPLE;
       const blank = blankShare(png.pixels, png.channels, cells.map(pixelOf));
-      if (blank > BLANK_SHARE)
-        throw new Error(
-          `${id}: ${Math.round(blank * 100)} % of aerial block ${bi},${bj} is empty. ` +
-            `Is the city really in ${stateName}? Check "state" in its record`,
-        );
+      blocks.push({ name: `${bi},${bj}`, cells: cells.length, share: blank });
       for (const [i, j] of cells) {
+        if (blank > BLANK_SHARE && isBlank(png.pixels, png.channels, pixelOf([i, j]))) continue;
         let sum = 0;
         for (let v = 0; v < OVERSAMPLE; v++)
           for (let u = 0; u < OVERSAMPLE; u++) {
@@ -242,6 +253,7 @@ export async function groundCover(dir, record, offline = false) {
       photo?.fill(png, bi * BLOCK * OVERSAMPLE, bj * BLOCK * OVERSAMPLE);
       console.log(`  ${id}: aerial block ${bi},${bj}, ${cells.length} cells`);
     }
+  for (const text of checkPhotographs(id, stateName, blocks)) console.log(`  note     ${text}`);
   for (let i = 0; i < state.length; i++) if (!wanted[i]) state[i] = 1;
   const raw = state.slice();
   const placed = (lat, lon) => {
