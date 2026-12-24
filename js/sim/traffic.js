@@ -942,8 +942,8 @@ export function mustWait(v, n, c, front, dt, room = true) {
     let apD = W.apDist;
     if (clearing && apC && stopsAtLight(W, n, apC, apD)) return false;
     if (n.paired && apC && heldAtPair(W, n, apC, apD)) return false;
-    if (n.paired && apC && c.in.pairLink && c.turn === 'left' && apC.out === c.in && !W.commit && !W.isPlayer)
-      return false;
+    const letsPairClear = !W.commit && !W.isPlayer && (!v.isGhost || W.waiting);
+    if (n.paired && apC && c.in.pairLink && c.turn === 'left' && apC.out === c.in && letsPairClear) return false;
     if (!apC) {
       const way = wayTo(W, n);
       if (way) {
