@@ -156,6 +156,40 @@ test('the automatic driver in a median lets an oncoming car pass and only goes f
   assert.ok(meetings.length >= 5, 'found ' + meetings.length);
 });
 
+test('two left-turning cars that meet in a short median get out of it, also with a car behind each of them', () => {
+  useCity(1);
+  setRng(mulberry32(1));
+  trafficInit(null);
+  TR.veh = [];
+  const e = MAP.edges.q3088;
+  const from = [
+    [e.na, 0],
+    [e.nb, 1],
+  ].map(([n, idx]) => ({ idx, into: n.conns.find((c) => c.out === e && c.outIdx === idx && c.turn === 'straight') }));
+  const ends = [e.nb, e.na].map((n) => n.connMap[e.id].find((c) => c.turn === 'left' && !c.bike));
+  const cars = from.flatMap(({ idx, into }) =>
+    [0, 1].map((behind) => {
+      const v = mkVeh('car');
+      const [on, side] = [into.in, into.inIdx];
+      placeOnLane(v, on, side, on.lane[side].len - 3 - behind * 7);
+      v.next = into;
+      v.after = { e, idx, c: ends[idx] };
+      v.v = 6;
+      return v;
+    }),
+  );
+  TR.veh.push(...cars);
+  TR.time = 0;
+  while (!from.every(({ into }) => green(into.node, into.in.id, TR.time))) TR.time += 0.5;
+  const out = new Set();
+  for (let k = 0; k < 30 * CYCLE; k++) {
+    trafficStep(1 / 30);
+    for (const v of cars)
+      if (TR.veh.includes(v) && !v.conn && v.e !== e && !from.some(({ into }) => into.in === v.e)) out.add(v);
+  }
+  assert.equal(out.size, 4, `${out.size} of 4 cars came out of the median within one cycle`);
+});
+
 const inMedian = (v) => (v.conn ? v.conn.in.pairLink || v.conn.out.pairLink : !!v.e.pairLink);
 
 function flood(streets, seconds) {

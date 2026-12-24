@@ -657,11 +657,15 @@ export function exitFull(v, c) {
   return room < len + (MAP.info.city ? 3.5 : 1.5) || standsOnZebra(c, room, len);
 }
 
-const pairLeftAhead = (c) =>
-  !!c.out.pairLink &&
-  TR.veh.some(
-    (U) => U.e === c.out && !U.conn && U.idx !== c.outIdx && U.next && U.next.turn === 'left' && U.next.node === c.node,
-  );
+const inOrInto = (U, e) =>
+  U.conn ? U.conn.out === e && U.after?.e === e && [U.after.idx, U.after.c] : U.e === e && [U.idx, U.next];
+function pairLeftAhead(c) {
+  if (!c.out.pairLink) return false;
+  return TR.veh.some((U) => {
+    const [idx, next] = inOrInto(U, c.out) || [];
+    return !!next && idx !== c.outIdx && next.turn === 'left' && next.node === c.node;
+  });
+}
 function stillUnsure(v, dt) {
   v.unsureT = v.v < 0.5 ? Math.max(0, (v.unsureT || 0) - dt) : 0;
   return v.unsureT > 0;
