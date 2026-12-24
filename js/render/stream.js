@@ -423,10 +423,14 @@ function placeRoads(key, made, samples, parent) {
   freeze(group);
 }
 
+const forgetDrawn = (mesh) => mesh.dispatchEvent({ type: 'dispose' });
+
 function dropRoads(key) {
   const st = STREAM.statics.get(key);
   if (!st) return;
-  for (const { geometry } of st.roads) {
+  for (const mesh of st.roads) {
+    const { geometry } = mesh;
+    forgetDrawn(mesh);
     STREAM.stats.staticBytes -= geometry.userData.bytes;
     geometry.dispose();
   }
@@ -783,7 +787,7 @@ function place(key, result) {
   return bytes;
 }
 
-function dropPart(tile, part) {
+export function dropPart(tile, part) {
   const obj = tile[part];
   if (!obj) return;
   obj.traverse((o) => {
@@ -795,6 +799,7 @@ function dropPart(tile, part) {
       const bytes = geometryBytes(o.geometry);
       STREAM.stats.bytes -= bytes;
       tile.bytes -= bytes;
+      forgetDrawn(o);
       o.geometry.dispose();
     }
   });
