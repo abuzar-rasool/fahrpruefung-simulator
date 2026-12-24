@@ -1,4 +1,4 @@
-import bpy, math, os, base64, json, struct, random
+import bpy, math, os, json, shutil, struct, random
 from mathutils import Vector, Matrix
 from mathutils.bvhtree import BVHTree
 
@@ -1011,11 +1011,9 @@ _, META['pedA'] = build_ped('pedA', SKIN[0], 0x3b2a1e); _, META['pedB'] = build_
 _, META['pedC'] = build_ped('pedC', SKIN[2], 0x161210); _, META['pedD'] = build_ped('pedD', SKIN[1], 0x2a1d16, female=True, hat=0x7a2a30)
 build_leg(); build_arm(); build_bike(); build_rider(); build_limbs()
 
-out = {}
 for fn in sorted(os.listdir(os.path.join(ROOT, 'models'))):
     if fn.startswith('traffic_') and fn.endswith('.glb'):
-        with open(os.path.join(ROOT, 'models', fn), 'rb') as f: out[fn[8:-4]] = base64.b64encode(f.read()).decode()
-with open(os.path.join(ROOT, 'js', 'data', 'models_traffic.js'), 'w') as f:
-    f.write("export const MODELS_TRAFFIC = {\n" + ''.join("  %s: '%s',\n" % (k, v) for k, v in out.items()) + "};\n")
-    f.write("export const MODELS_TRAFFIC_META = " + json.dumps(META, separators=(',', ':')) + ";\n")
-print('TOTAL base64 bytes', sum(len(v) for v in out.values()))
+        shutil.copyfile(os.path.join(ROOT, 'models', fn), os.path.join(ROOT, 'tools', 'glb', fn))
+with open(os.path.join(ROOT, 'js', 'data', 'traffic_meta.js'), 'w') as f:
+    f.write("export const TRAFFIC_META = " + json.dumps(META, separators=(',', ':')) + ";\n")
+print('Now run: node tools/pack_models.js')

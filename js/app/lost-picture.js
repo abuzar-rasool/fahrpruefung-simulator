@@ -59,6 +59,8 @@ export function resumeTown() {
   if (picture.point) for (const key of TOWN_KEYS) MAP[key] = picture.point.town[key];
 }
 
+export const resumes = () => !!picture.point;
+
 export function resumeDrive(startDrive) {
   const { point } = picture;
   if (!point) return false;

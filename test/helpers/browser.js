@@ -125,7 +125,8 @@ export async function openGame(br, url, query = '?nointro&seed=7', init = null) 
   const requests = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => {
-    if (m.type() === 'error' || (m.type() === 'warning' && GRAPHICS_FAULT.test(m.text()))) errors.push(m.text());
+    if (m.type() === 'error' || (m.type() === 'warning' && GRAPHICS_FAULT.test(m.text())))
+      errors.push(m.text().startsWith('Failed to load resource') ? `${m.text()}: ${m.location().url}` : m.text());
   });
   page.on('requestfailed', (r) => failed.push(r.url()));
   page.on('response', (r) => {
@@ -134,5 +135,6 @@ export async function openGame(br, url, query = '?nointro&seed=7', init = null) 
   page.on('request', (r) => requests.push(r.url()));
   await page.goto(url + GAME + query);
   await waitFor(page, () => !!window.renderer && document.documentElement.dataset.boot === 'ready', 120000);
+  await waitFor(page, () => document.documentElement.dataset.street === 'complete', 120000);
   return { page, errors, failed, requests };
 }

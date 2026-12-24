@@ -1,6 +1,9 @@
 import test, { after, before, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { POLL, browser, serve } from '../helpers/browser.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import { GAME, POLL, browser, serve } from '../helpers/browser.js';
 import { visitor } from '../helpers/interruptions.js';
 import { gameSuite } from '../helpers/suite.js';
 
@@ -170,4 +173,74 @@ describe('a place in another city loads that city and starts the chosen drive th
     assert.match(await pauseIn('frankfurt'), /^Frei fahren · .*Barckhausstraße/);
     assert.deepEqual(errors, []);
   });
+});
+
+async function visit(cache, before = async (page) => {}) {
+  const srv = await serve(undefined, cache);
+  const br = await browser({ picture: false });
+  const page = await (await br.newContext({ viewport: { width: 1280, height: 800 }, locale: 'de-DE' })).newPage();
+  page.setDefaultTimeout(POLL.timeout);
+  await page.addInitScript(visitor);
+  await before(page);
+  await page.goto(srv.url + GAME + '?town=offenbach&city=1&mute');
+  await page.waitForFunction(() => document.getElementById('boot').hidden, null, POLL);
+  const close = async () => {
+    await br.close();
+    srv.close();
+  };
+  return { page, close };
+}
+
+test(
+  'a drive that starts early waits under the loading screen until people and trees are there',
+  ONE_TEST,
+  async () => {
+    let release;
+    const held = new Promise((ok) => (release = ok));
+    const { page, close } = await visit('no-store', (page) =>
+      page.route(/lara-[^/]+\.glb/, async (route) => {
+        await held;
+        await route.continue();
+      }),
+    );
+    try {
+      await page.click('#bObNoCam');
+      await page.click('#bExam');
+      await page.click('#bStartGo');
+      await page.waitForFunction(() => document.getElementById('boot').checkVisibility(), null, POLL);
+      const at = await screen(page);
+      assert.equal(at.text, 'Die Straße wird fertig geladen');
+      assert.deepEqual([at.bar, await page.locator('#drive').isVisible()], [true, false]);
+      release();
+      await page.waitForFunction(() => document.getElementById('drive').checkVisibility(), null, POLL);
+      assert.equal(await page.evaluate(() => document.documentElement.dataset.street), 'complete');
+      await page.waitForFunction(() => document.getElementById('boot').hidden, null, POLL);
+    } finally {
+      release();
+      await close();
+    }
+  },
+);
+
+const FIRST_DOWNLOAD = 9_300_000;
+
+test('the menu needs only a small download, and no file comes twice', ONE_TEST, async () => {
+  const { page, close } = await visit('max-age=3600');
+  try {
+    await page.waitForFunction(() => document.documentElement.dataset.street === 'complete', null, POLL);
+    const files = await page.evaluate(() => {
+      const first = performance.getEntriesByName('street-parts')[0].startTime;
+      return performance
+        .getEntriesByType('resource')
+        .filter(({ name, transferSize }) => name.startsWith(location.origin) && transferSize > 0)
+        .map(({ name, startTime }) => ({ file: new URL(name).pathname, first: startTime < first }));
+    });
+    const size = ({ file }) => zlib.gzipSync(fs.readFileSync(path.join('dist', file)), { level: 6 }).length;
+    const bytes = files.filter(({ first }) => first).reduce((sum, file) => sum + size(file), 0);
+    assert.ok(bytes < FIRST_DOWNLOAD, `the first download has ${(bytes / 1e6).toFixed(2)} MB`);
+    const names = files.map(({ file }) => file);
+    assert.deepEqual([...new Set(names.filter((name, i) => names.indexOf(name) !== i))], []);
+  } finally {
+    await close();
+  }
 });

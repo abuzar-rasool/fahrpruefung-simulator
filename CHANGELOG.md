@@ -15,6 +15,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Richer graphics.** Wet roads shine and raindrops make rings in puddles. Lights glow at night, traffic lights have real visors, and the cockpit and car paint have more detail. Slower computers leave out the extra effects.
 - **Railings on bridges.** Bridges at street level have a railing now, for example the Untere Brücke in Bamberg.
 - **Real rivers.** The water lies below the street, with quay walls in town and green banks outside. It has waves and mirrors the sky, the sun and the lamps.
+- **Starts faster, drives smoother.** The menu needs less than half of the download from before. People and trees come while you read it. Each picture of the drive takes less work.
 
 ### Fixed
 - **Search for a street.** The drive starts on the street you chose. If you cannot start there, the button says that you start nearby.
@@ -26,6 +27,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Geländer an Brücken.** Auch Brücken auf Straßenhöhe haben jetzt ein Geländer, zum Beispiel die Untere Brücke in Bamberg.
 - **Echte Flüsse.** Das Wasser liegt unter der Straße, mit Kaimauern in der Stadt und grünen Ufern draußen. Es hat Wellen und spiegelt Himmel, Sonne und Lampen.
 - **Leichter lenken mit der Tastatur.** Kurzes Drücken wirkt früher, und das Lenkrad kommt schneller zurück. Du bleibst leichter in deiner Spur.
+- **Startet schneller, fährt flüssiger.** Das Menü braucht weniger als die Hälfte des Downloads von vorher. Menschen und Bäume kommen, während du es liest. Jedes Bild der Fahrt braucht weniger Rechenzeit.
 - **Straße suchen.** Die Fahrt beginnt auf der gewählten Straße. Geht das dort nicht, sagt der Knopf, dass du in der Nähe startest.
 
 ## 2.4.1 (2026-12-24)

@@ -29,7 +29,7 @@ test(
         cam.lookAt(s.x, s.height, s.z);
         cam.updateProjectionMatrix();
         renderer.render(scene, cam);
-        const light = (right, up) => {
+        const lightAt = (right, up) => {
           const p = cam.position
             .clone()
             .set(s.x - tz * right * s.w, s.height + up * s.w, s.z + tx * right * s.w)
@@ -47,12 +47,29 @@ test(
           );
           return (px[0] + px[1] + px[2]) / 3;
         };
+        const contrast = () => {
+          renderer.render(scene, cam);
+          const corners = [lightAt(-0.21, 0.17), lightAt(0.21, 0.17), lightAt(-0.21, -0.17), lightAt(0.21, -0.17)];
+          return Math.min(...corners) - lightAt(0, 0);
+        };
+        const inFront = () =>
+          scene.children
+            .filter((o) => {
+              if (!o.visible) return false;
+              o.visible = false;
+              const clear = contrast() > 50;
+              o.visible = true;
+              return clear;
+            })
+            .map((o) => o.name || o.type);
         const sign = W3.signLog.find((o) => o.pole && o.x === s.x && o.z === s.z);
         return {
           sign: sign && sign.type,
-          line: light(0, 0),
-          frame: Math.max(light(0.3, 0.353), light(0.3, -0.353)),
-          plate: Math.min(light(-0.21, 0.17), light(0.21, 0.17), light(-0.21, -0.17), light(0.21, -0.17)),
+          where: [s.x, s.z].map(Math.round).join(),
+          line: lightAt(0, 0),
+          frame: Math.max(lightAt(0.3, 0.353), lightAt(0.3, -0.353)),
+          plate: Math.min(lightAt(-0.21, 0.17), lightAt(0.21, 0.17), lightAt(-0.21, -0.17), lightAt(0.21, -0.17)),
+          hiddenBy: contrast() > 50 ? [] : inFront(),
         };
       };
       return [
@@ -71,8 +88,11 @@ test(
       assert.ok(plates.length > 0, 'seed 7 has no junction where the priority road turns');
       for (const p of plates) {
         assert.ok(['prio', 'yield', 'stop'].includes(p.sign), `plate hangs under ${p.sign}`);
-        assert.ok(p.plate - p.line > 50, `${time} ${weather}: the plate under ${p.sign} is hidden or blurred`);
-        assert.ok(p.plate - p.frame > 50, `${time} ${weather}: the plate under ${p.sign} is cut at the top or bottom`);
+        assert.ok(p.plate - p.line > 50, `${time} ${weather}: the plate is hidden or blurred: ${JSON.stringify(p)}`);
+        assert.ok(
+          p.plate - p.frame > 50,
+          `${time} ${weather}: the plate is cut at the top or bottom: ${JSON.stringify(p)}`,
+        );
       }
     }
     assert.deepEqual(g.errors, []);

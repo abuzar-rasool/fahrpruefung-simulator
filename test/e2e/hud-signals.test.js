@@ -29,7 +29,10 @@ async function game(lang) {
   page.setDefaultTimeout(POLL.timeout);
   await page.addInitScript(() => localStorage.setItem('fahrsimConsent', 'no'));
   await page.goto(srv.url + GAME + '?town=offenbach&nointro&seed=7&mute');
-  await page.waitForFunction(() => !!window.renderer, null, { ...POLL, timeout: 120000 });
+  await page.waitForFunction(() => document.documentElement.dataset.street === 'complete', null, {
+    ...POLL,
+    timeout: 120000,
+  });
   return page;
 }
 

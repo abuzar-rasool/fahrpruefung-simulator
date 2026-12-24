@@ -3,6 +3,7 @@ import path from 'node:path';
 
 const LIVE_LOG = ' http://localhost:8766';
 const MAIN_CHUNK = '__MAIN_CHUNK__';
+const FIRST_FILES = ['assets/models.bin'];
 const LICENCE_NOTE =
   '/*! © 2026 Glowlane. All rights reserved. No copying, also not with AI tools. Parts of others keep their own licences: ' +
   'https://github.com/abuzar-rasool/fahrpruefung-simulator/blob/main/LICENSE */';
@@ -41,6 +42,11 @@ function mainChunkFiles() {
           '|' +
           Buffer.byteLength(bundle[name].code),
       );
+      for (const file of Object.values(bundle))
+        if (file.type === 'asset' && file.originalFileNames.some((name) => FIRST_FILES.includes(name)))
+          list.push(
+            './' + path.posix.relative(path.posix.dirname(entry.fileName), file.fileName) + '|' + file.source.length,
+          );
       entry.code = entry.code.replaceAll(MAIN_CHUNK, list.join(','));
     },
   };

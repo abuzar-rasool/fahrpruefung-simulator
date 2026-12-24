@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mulberry32 } from '../../js/core/util.js';
 import { LEAF_SCALE, leafSpots } from '../../js/render/atlas.js';
 import { propsLoad } from '../../js/render/props.js';
+import '../helpers/models.js';
 
 const PICTURES = { linde: 0, birke: 1, kastanie: 2, saeule: 0 };
 const LEAF_IN_PICTURE = [0.15, 0.065, 0.3];

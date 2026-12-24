@@ -1,8 +1,10 @@
+import './hidden-time.js';
 import { LOAD_WEIGHTS, loadFail, loadMeasure, loadProgress } from './progress.js';
 
 const MAIN_CHUNK = '__MAIN_CHUNK__';
 const LABEL = { de: 'Das Spiel wird heruntergeladen', en: 'Downloading the game' };
 let failure = 'download';
+performance.setResourceTimingBufferSize(1000);
 const SHARE = LOAD_WEIGHTS.download / Object.values(LOAD_WEIGHTS).reduce((total, weight) => total + weight, 0);
 
 function tell(done, total) {
