@@ -12,7 +12,6 @@ import {
   driveOther,
   due,
   faultFrom,
-  judgeForced,
   leftOver,
   letWalk,
   nearJunction,
@@ -23,6 +22,7 @@ import {
   stageCrossing,
   toLine,
 } from './meeting.js';
+import { whoAndWhere } from './right-of-way.js';
 import {
   BIKE,
   CAR,
@@ -295,6 +295,20 @@ function noteNobodyLeft(S) {
   if (S.calm || gone) S.clearT ??= EX.t;
 }
 
+function judgeLookout(S) {
+  if (!S.forced || !S.runs || S.said) return;
+  S.said = true;
+  const [de, en] = whoAndWhere(S.forced, S.forced.path, S.conn);
+  exFault(
+    'lookout',
+    2,
+    'VB',
+    `Bei Grün in die Kreuzung gefahren, ohne auf den Querverkehr zu achten: ${de} musste stark bremsen (§ 1, § 11 Abs. 3 StVO)`,
+    `Drove into the junction on green without a look at crossing traffic: ${en} had to brake hard`,
+    6,
+  );
+}
+
 function judgeStroller(S) {
   const p = S.person;
   if (!p || p.judged || p.dead) return;
@@ -382,7 +396,7 @@ export function sceneJudge() {
   if (!S || S.result) return;
   noteMeeting(S);
   noteNobodyLeft(S);
-  judgeForced(S);
+  judgeLookout(S);
   judgeStroller(S);
   if (!S.left && EX.lastExit?.node === S.node) S.left = EX.t;
   if (EX.crash || (S.left && EX.t - S.left > LEAVE)) S.result = outcome(S);

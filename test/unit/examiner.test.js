@@ -334,7 +334,7 @@ function rowScene() {
       const q = wc.poly.at(sx);
       const qp = pc.poly.at(pc.poly.project(q.x, q.z).s);
       Object.assign(ex.P, { x: q.x, z: q.z, h: Math.atan2(qp.dz, qp.dx), v: 0, yawRate: 0 });
-      Object.assign(ex.P, { jx: { node: n, inEdge: pc.in }, conn: pc, apNode: null });
+      Object.assign(ex.P, { jx: { node: n, inEdge: pc.in }, conn: pc, s: pc.poly.project(q.x, q.z).s, apNode: null });
       const W = mkVeh('car');
       Object.assign(W, { jn: n, conn: wc, poly: wc.poly, s: sx - 4, v: 0, apNode: null });
       TR.veh.push(W);
@@ -380,9 +380,8 @@ test('priority: a fault right after the other car stood still is marked as cause
 test('priority: a car that waited until just now and has to brake for the learner gives no fault either', () => {
   const braked = (waitedAt) => {
     const { P, W } = rowScene();
-    Object.assign(W, { s: 0, v: 2, waitedAt });
+    Object.assign(W, { s: -8, v: 3.2, acc: -5, brakesFor: P, waitedAt });
     P.v = 1;
-    TR.events = [{ type: 'forcedBrake', veh: W, acc: -4 }];
     exStep(DT);
     return rowFaults().map((f) => f.code);
   };

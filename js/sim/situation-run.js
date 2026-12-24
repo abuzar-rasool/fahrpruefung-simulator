@@ -15,7 +15,6 @@ import {
   cutOff,
   driveOther,
   faultFrom,
-  judgeForced,
   junctionsAhead,
   letWalk,
   notePace,
@@ -287,7 +286,6 @@ export function runJudge(dt) {
   if (!S) return;
   if (!S.left) followWay(S);
   notePassing(S);
-  judgeForced(S);
   if (S.met && !S.told) {
     S.told = true;
     EX.sit = { node: S.node, de: S.sit.de, en: S.sit.en };

@@ -408,7 +408,7 @@ function drive(t, dt, TR) {
   let acc = Math.min(plan, seen);
   if (t.at) acc = -BRAKE.soft;
   t.acc = clamp(acc, -BRAKE.hard, ACC);
-  t.brakesFor = t.v > 1 && seen < -1.3 && seen <= plan + 0.1 ? t.lead : null;
+  t.brakesFor = seen < 0 && seen <= plan + 0.1 ? t.lead : null;
   const v = Math.max(0, t.v + t.acc * dt);
   t.v = v < 0.05 && t.acc <= 0 ? 0 : v;
   t.u += t.v * dt;

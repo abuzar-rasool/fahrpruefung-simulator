@@ -59,6 +59,7 @@ import {
   trackVan,
   vanStep,
 } from './street-events.js';
+import { range } from './situations.js';
 import { RUN, isPlanned, onSituation, somethingWithin } from './situation-plan.js';
 import { surpriseCame, surpriseDue, surpriseInit } from './surprises.js';
 import {
@@ -84,6 +85,7 @@ import {
   unseen,
   zebraHidden,
 } from './traffic.js';
+import { brakesHardFor, hadToBrake, noteForced, whoAndWhere } from './right-of-way.js';
 import { mayPassTramLeft, tramBoarding, tramCheck, tramNear } from './tram-rules.js';
 import { stillPullingOut } from './local-traffic.js';
 import { CAR } from './player.js';
@@ -2773,11 +2775,19 @@ export function followCheck(dt) {
       12,
     );
 }
-function standingStillAt(n) {
-  const ids = new Set();
-  for (const W of TR.veh)
-    if ((W.jn === n || (W.apNode === n && W.apDist < 35)) && (W.v < 1.5 || W.waiting)) ids.add(W.id);
-  return ids;
+const seesRed = ({ apConn: c }, n) =>
+  n.type === 'light' && !!c && sigState(n, c.in.id, TR.time, c.sigTurn || c.turn) !== 'g';
+const waitsForOthers = (W) => W.waiting && !W.waitsForLearner && W.v < 3;
+const justLeft = () => (EX.lastExit && EX.t - EX.lastExit.t < 4 ? EX.lastExit : null);
+const SET_OFF_TOGETHER = 0.5;
+function noteStanding(n) {
+  const since = EX.rowStill?.n === n ? EX.rowStill.since : new Map();
+  for (const W of TR.veh) {
+    const near = W.jn === n || (W.apNode === n && W.apDist < 35 && !seesRed(W, n));
+    if (near && (W.v < 1.5 || waitsForOthers(W))) since.set(W.id, EX.t);
+    else if (EX.t - since.get(W.id) > SET_OFF_TOGETHER) since.delete(W.id);
+  }
+  EX.rowStill = { n, since };
 }
 const stopsBeforeLine = (P) => P.acc < 0 && (P.v * P.v) / (-2 * P.acc) < P.apDist;
 function wayIn(P, t) {
@@ -2820,10 +2830,10 @@ export function rowCheck() {
   const P = EX.P;
   const n = P.jx ? P.jx.node : P.apNode && P.apDist < 2 ? P.apNode : null;
   if (!n) {
-    EX.rowStill = null;
+    if (!justLeft()) EX.rowStill = null;
     return;
   }
-  if (!EX.rowStill || EX.rowStill.n !== n || P.v < 0.8) EX.rowStill = { n, ids: standingStillAt(n) };
+  if (EX.rowStill?.n !== n || P.v < 0.8) noteStanding(n);
   if (P.v < 0.8 || (!P.jx && stopsBeforeLine(P))) return;
   const pc = P.jx ? P.conn : P.apConn;
   if (!pc || (P.jx && P.jx.row)) return;
@@ -2860,7 +2870,7 @@ function amberStop(P) {
   const speed = P.v + gained;
   return P.v + gained / 2 + (speed * speed) / 8;
 }
-const stoodWhenLearnerCame = (W, n) => EX.rowStill?.n === n && EX.rowStill.ids.has(W.id);
+const stoodWhenLearnerCame = (W, n) => EX.rowStill?.n === n && EX.rowStill.since.has(W.id);
 const TURN_AHEAD = 20;
 function turnsInFrontOf(W) {
   const { jx, apNode: n, apConn: conn, apDist } = EX.P;
@@ -2869,7 +2879,7 @@ function turnsInFrontOf(W) {
 }
 function priorityOver(W) {
   const { jx, conn } = EX.P;
-  const left = EX.lastExit && EX.t - EX.lastExit.t < 4 ? EX.lastExit : null;
+  const left = justLeft();
   const at = jx
     ? { n: jx.node, conn, ring: jx.ring, jx }
     : turnsInFrontOf(W) || (left && { n: left.node, conn: left.conn, ring: left.ring });
@@ -2878,47 +2888,65 @@ function priorityOver(W) {
   if (n.type === 'roundabout' && at.ring && !at.ring.has(W.id)) return null;
   const its = [W.conn, W.apNode === n ? W.apConn : null, W.lastConn].find((c) => c?.node === n);
   if (!its) return null;
-  return goesFirst(W, its, at.conn) || (n.type === 'roundabout' && n.cr[at.conn.id + '|' + its.id]) ? at : null;
+  return goesFirst(W, its, at.conn) || (n.type === 'roundabout' && n.cr[at.conn.id + '|' + its.id])
+    ? { ...at, its }
+    : null;
 }
-export const FORCED_TO_BRAKE = [
-  'Vorfahrt nicht beachtet: Ein Vorfahrtberechtigter musste stark bremsen (§ 8, § 9 StVO)',
-  'Forced a road user with right of way to brake hard (§ 8, § 9 StVO)',
-];
+const onTheRoadAhead = (P) =>
+  (EX.ballEv && !EX.ballEv.done) ||
+  (EX.doorEv && !EX.doorEv.done) ||
+  TR.peds.some((p) => p.onRoad && hyp(p.x - P.x, p.z - P.z) < 30);
+const LATEST_STOP = { brake: 5, reacts: 0.2 };
+function takesWayOf(its, own) {
+  const P = EX.P;
+  const way = range(its, own);
+  if (!way || (P.jx?.node !== own.node && P.apNode !== own.node)) return true;
+  const front = P.jx ? P.s + P.len / 2 : -P.apDist;
+  return front + P.v * LATEST_STOP.reacts + (P.v * P.v) / (2 * LATEST_STOP.brake) > way[0];
+}
+const onlyBehind = (W, its, own) => its.in === own.in && W.type !== 'bike' && !W.forced.inside;
+export const forcedByLearner = (W, its, own) => hadToBrake(W) && !onlyBehind(W, its, own) && takesWayOf(its, own);
+const letsLearnerGo = (W) =>
+  !!EX.rowStill?.since.has(W.id) || (!W.waitsForLearner && TR.time - (W.waitedAt ?? -9) < 2.5);
+function cutIn(W) {
+  if (EX.t - EX.offKerbT >= PULL_OUT_S && !movesOffKerb()) return false;
+  exFault(
+    'pullcut',
+    2,
+    'VB',
+    'Vermeidbare Behinderung des fließenden Verkehrs beim Anfahren',
+    'Pulled out into the path of moving traffic',
+    8,
+  );
+  return true;
+}
 function forcedBrakes() {
   const P = EX.P;
-  for (const ev of TR.events) {
-    if (ev.type !== 'forcedBrake' || ev.veh.tookPrio) continue;
-    const W = ev.veh;
-    if (ev.ab) {
-      if (EX.t - EX.ab.moveT < 3 || EX.t - EX.ab.lcT < 4)
-        exFault(
-          'abcut',
-          2,
-          'VB',
-          'Vermeidbare Behinderung des nachfolgenden Verkehrs beim Einfädeln oder Fahrstreifenwechsel',
-          'Cut in front of traffic when merging or changing lanes',
-          8,
-        );
-      continue;
-    }
-    if (EX.t - EX.offKerbT < PULL_OUT_S || movesOffKerb()) {
-      exFault(
-        'pullcut',
-        2,
-        'VB',
-        'Vermeidbare Behinderung des fließenden Verkehrs beim Anfahren',
-        'Pulled out into the path of moving traffic',
-        8,
-      );
-      continue;
-    }
-    const hazard =
-      (EX.ballEv && !EX.ballEv.done) ||
-      (EX.doorEv && !EX.doorEv.done) ||
-      TR.peds.some((p) => p.onRoad && hyp(p.x - P.x, p.z - P.z) < 30);
-    const at = hazard ? null : priorityOver(W);
-    if (!at || rowTaken(W) || (ev.crossing ? stoodWhenLearnerCame(W, at.n) : letLearnerStart(W, at.n))) continue;
-    const slight = exFault('rowH', 2, 'VB', ...FORCED_TO_BRAKE, 6, { simCaused: !ev.crossing && stoodLately(W) });
+  if (TR.events.some(({ type }) => type === 'forcedBrake') && (EX.t - EX.ab.moveT < 3 || EX.t - EX.ab.lcT < 4))
+    exFault(
+      'abcut',
+      2,
+      'VB',
+      'Vermeidbare Behinderung des nachfolgenden Verkehrs beim Einfädeln oder Fahrstreifenwechsel',
+      'Cut in front of traffic when merging or changing lanes',
+      8,
+    );
+  const hazard = onTheRoadAhead(P);
+  noteForced(P, (W) => hazard || letsLearnerGo(W));
+  for (const W of TR.veh) {
+    if ((brakesHardFor(W, P) && cutIn(W)) || !hadToBrake(W)) continue;
+    const at = priorityOver(W);
+    if (!at || rowTaken(W) || !forcedByLearner(W, at.its, at.conn)) continue;
+    const [de, en] = whoAndWhere(W, at.its, at.conn);
+    const slight = exFault(
+      'rowH',
+      2,
+      'VB',
+      `Vorfahrt nicht beachtet: ${de} musste stark bremsen (§ 8, § 9 StVO)`,
+      `Did not give way: ${en} had to brake hard (§ 8, § 9 StVO)`,
+      6,
+      { simCaused: !W.forced.atLine && stoodLately(W) },
+    );
     if (slight) EX.rowTaken = { from: W, t: EX.t, slight };
   }
 }
