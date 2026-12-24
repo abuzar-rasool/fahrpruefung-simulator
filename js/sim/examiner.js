@@ -635,9 +635,10 @@ function findPath(e0, idx0, goal, streets) {
     };
     if (n.type === 'portal' && MAP.info.city) continue;
     if (n.type === 'portal' || n.type === 'deadend') push(s.e, 1 - s.idx, { node: n.id, out: s.e.id, uturn: true });
-    else if (n.id === abStepOf().node && (!MAP.role.abEntry || s.e.id === MAP.role.abEntryRamp))
-      push(MAP.edges[abStepOf().out], 0, abStepOf());
-    else
+    else if (n.id === abStepOf().node && (!MAP.role.abEntry || s.e.id === MAP.role.abEntryRamp)) {
+      const exitRamp = MAP.edges[abStepOf().out];
+      if (exitRamp) push(exitRamp, 0, abStepOf());
+    } else
       for (const c of n.connMap[s.e.id] || [])
         if (!c.closed && !(streets && fastRoad(c.out))) push(c.out, c.outIdx, { node: n.id, out: c.out.id });
   }
