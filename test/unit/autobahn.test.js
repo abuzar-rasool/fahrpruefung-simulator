@@ -178,7 +178,7 @@ test('a car that keeps its lane on the slanting A 3 moves straight ahead for the
 });
 
 test('an exam in the city drives onto the A 3 and leaves it at AS 53, then comes back into town for its last task', () => {
-  sameCity(AUTOBAHN_SEEDS[0], 'exam');
+  sameCity(AUTOBAHN_SEEDS[1], 'exam');
   const ab = MAP.route.filter((st) => st.ab);
   assert.deepEqual(
     ab.map(({ node, out }) => ({ node, out })),
