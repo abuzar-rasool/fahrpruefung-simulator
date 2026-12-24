@@ -4,8 +4,13 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+## 2.4.1 (2026-12-24)
+
 ### Changed
 - **Statistics.** The question at the start and the privacy page now say that “Yes” also stores your approximate place. Players who said yes before are asked once more.
+
+### Fixed
+- **People at the kerb.** When you turn, they wait there until they may cross. Before, they walked on in front of you and other cars.
 
 ## 2.4.0 (2026-12-24)
 
