@@ -30,6 +30,7 @@ models/
 
 # Large maps come from a GitHub release (npm run maps)
 public/worlds/
+public/towns/rhein-main/
 .maps-*/
 
 # Local OSM downloads and district previews
