@@ -120,17 +120,19 @@ async function createRenderer() {
     const target = canvas.cloneNode(false);
     let gpu;
     try {
-      const [chip, { WebGPURenderer }, env, trees, surfaces, cockpitNodes, tone, facades, light] = await Promise.all([
-        webgpuName(),
-        import('three/webgpu'),
-        import('./gpu-env.js'),
-        import('./gpu-trees.js'),
-        import('./gpu-surfaces.js'),
-        import('./gpu-cockpit.js'),
-        import('./gpu-tone.js'),
-        import('./gpu-facades.js'),
-        import('./gpu-light.js'),
-      ]);
+      const [chip, { WebGPURenderer }, env, trees, surfaces, cockpitNodes, tone, facades, light, finish] =
+        await Promise.all([
+          webgpuName(),
+          import('three/webgpu'),
+          import('./gpu-env.js'),
+          import('./gpu-trees.js'),
+          import('./gpu-surfaces.js'),
+          import('./gpu-cockpit.js'),
+          import('./gpu-tone.js'),
+          import('./gpu-facades.js'),
+          import('./gpu-light.js'),
+          import('./gpu-finish.js'),
+        ]);
       gpu = new WebGPURenderer({
         canvas: target,
         antialias: pickTier(chip) !== 'low' && query.get('aa') !== '0',
@@ -143,6 +145,8 @@ async function createRenderer() {
       gpu.gpuEnv = env;
       gpu.gpuTone = tone.streetTone;
       gpu.gpuSurfaces = { ...surfaces, ...facades, streetLit: light.streetLit };
+      gpu.finishedPicture = finish.finishedPicture;
+      gpu.richPicture = finish.richPicture;
       gpu.capabilities = gpu.backend.capabilities;
       gpu.cockpitNodes = cockpitNodes;
       const deviceLost = gpu.onDeviceLost.bind(gpu);
@@ -563,7 +567,7 @@ export async function warmUp(onStep) {
     const clear = warmStandIns(scene);
     try {
       await warmCrowd(async () => {
-        await compileView(null, camera);
+        await compileView(sceneTarget(), camera);
         onStep(2, 3);
         const [mirror] = cockpit.mirrors;
         if (!mirror) return;
@@ -579,6 +583,8 @@ export async function warmUp(onStep) {
     await practiseCrash(fleetCars(), VR.list ?? [], () =>
       pipelines.drawUntilReady(() => render(SIM.state === 'street')),
     );
+    if (sceneTarget())
+      await pipelines.drawUntilReady(() => ['plain', 'day', 'night'].forEach((kind) => drawMain(kind)));
     render(SIM.state === 'street');
     onStep(3, 3);
     return;
@@ -825,6 +831,50 @@ const CAMERA_AT = new THREE.Vector3();
 const trafficView = trafficVisibility();
 const mirrorExtras = () => [SIM.birds.mesh, ...Object.values(W3.sigLenses ?? {})];
 export const render = (street = false, shownAt = performance.now()) => onePicture(() => drawPicture(street, shownAt));
+let finish = null;
+const SUN_DIR = new THREE.Vector3();
+const SUN_POS = new THREE.Vector3();
+const CAM_FWD = new THREE.Vector3();
+function updateSunGlare() {
+  const aspect = Math.max(0.5, camera.aspect || 1.6);
+  if (SIM.env?.fog || !SIM.sunOff) {
+    finish.sunScreen.value.set(0.5, 0.2, 0, aspect);
+    return;
+  }
+  SUN_DIR.copy(SIM.sunOff).normalize();
+  camera.getWorldDirection(CAM_FWD);
+  const facing = CAM_FWD.dot(SUN_DIR);
+  if (facing <= 0.2) {
+    finish.sunScreen.value.set(0.5, 0.2, 0, aspect);
+    return;
+  }
+  camera.getWorldPosition(SUN_POS).addScaledVector(SUN_DIR, 200).project(camera);
+  const u = SUN_POS.x * 0.5 + 0.5;
+  const v = 0.5 - SUN_POS.y * 0.5;
+  const intensity = Math.min(1, ((facing - 0.2) / 0.8) ** 1.6) * (SIM.cond?.weather === 'bewoelkt' ? 0.18 : 0.72);
+  finish.sunScreen.value.set(u, v, intensity, aspect);
+  finish.sunTint.value.set(SIM.sun.color.r, SIM.sun.color.g, SIM.sun.color.b);
+}
+const SIGNAL_GLOW = 1.38;
+function sceneTarget() {
+  if (!renderer.finishedPicture || lowEnd) return null;
+  finish ??= renderer.finishedPicture(renderer);
+  return finish.fit();
+}
+const finishFor = (graphics) =>
+  !renderer.richPicture(graphics) ? 'plain' : SIM.env?.dark || SIM.env?.rain ? 'night' : 'day';
+function drawMain(kind = null) {
+  const target = sceneTarget();
+  const look = target && (kind ?? finishFor(level.graphics));
+  if (target) W3.sigLenses?.round?.material.color.setScalar(look === 'plain' ? 1 : SIGNAL_GLOW);
+  renderer.setRenderTarget(target);
+  renderer.render(scene, camera);
+  if (!target) return;
+  renderer.setRenderTarget(null);
+  if (look === 'night') finish.strength.value = SIM.env?.dark ? 0.34 : 0.24;
+  if (look === 'day') updateSunGlare();
+  finish[look].render();
+}
 function drawPicture(street, shownAt) {
   placePlayer();
   const now = performance.now();
@@ -863,7 +913,7 @@ function drawPicture(street, shownAt) {
   if (attract) {
     (native ? SIM.sun.shadow : renderer.shadowMap).needsUpdate = shadowDue();
     renderer.setRenderTarget(null);
-    pipelines.draw(() => renderer.render(scene, camera));
+    pipelines.draw(() => drawMain());
     return;
   }
   camera.updateMatrix();
@@ -872,7 +922,7 @@ function drawPicture(street, shownAt) {
   drawMirrors(shownAt);
   (native ? SIM.sun.shadow : renderer.shadowMap).needsUpdate = shadowDue();
   renderer.setRenderTarget(null);
-  pipelines.draw(() => renderer.render(scene, camera));
+  pipelines.draw(() => drawMain());
 }
 function drawMirrors(shownAt) {
   const checking = P.lookKey === 'mirror' && SIM.state === 'drive';

@@ -30,6 +30,48 @@ export function upholsteryWeave() {
   return map;
 }
 
+export function bakeCabinAO(root) {
+  root.updateMatrixWorld(true);
+  const invRoot = root.matrixWorld.clone().invert();
+  const toCabin = new THREE.Matrix4();
+  const pt = new THREE.Vector3();
+  const step = (a, b, x) => THREE.MathUtils.smoothstep(x, a, b);
+  const skip = /Paint|Glass|Frit|Screen|Lens|Hands|Skin|Cuff|Sleeve/i;
+  root.traverse((o) => {
+    if (!o.isMesh || !o.geometry || !o.material || Array.isArray(o.material)) return;
+    if (o.material.transparent || skip.test(o.name) || skip.test(o.material.name || '')) return;
+    const pos = o.geometry.getAttribute('position');
+    if (!pos) return;
+    toCabin.multiplyMatrices(invRoot, o.matrixWorld);
+    const existing = o.geometry.getAttribute('color');
+    const col = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      pt.fromBufferAttribute(pos, i).applyMatrix4(toCabin);
+      const glassCrevice = 1 - 0.34 * step(2.1, 2.38, pt.x) * (1 - step(0.95, 1.12, pt.y));
+      const footwell = 0.62 + 0.38 * step(0.62, 0.94, pt.y);
+      const corner = 1 - 0.22 * step(0.58, 0.78, Math.abs(pt.z)) * (1 - step(0.92, 1.14, pt.y));
+      const hood =
+        1 -
+        0.2 *
+          (1 - step(0.06, 0.24, Math.abs(pt.z + 0.37))) *
+          step(1.72, 1.94, pt.x) *
+          (1 - step(1.98, 2.12, pt.x)) *
+          (1 - step(1.0, 1.12, pt.y));
+      const ao = THREE.MathUtils.clamp(glassCrevice * footwell * corner * hood, 0.48, 1);
+      if (existing) {
+        col[i * 3] = existing.getX(i) * ao;
+        col[i * 3 + 1] = existing.getY(i) * ao;
+        col[i * 3 + 2] = existing.getZ(i) * ao;
+      } else {
+        col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = ao;
+      }
+    }
+    o.geometry.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    o.material.vertexColors = true;
+    o.material.needsUpdate = true;
+  });
+}
+
 export function wheelLacing() {
   const count = 144;
   const thread = new THREE.InstancedMesh(
@@ -173,4 +215,14 @@ export function wheelControls() {
   const controls = new THREE.Mesh(geometry, material);
   controls.receiveShadow = true;
   return controls;
+}
+
+export function wheelHubRing() {
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(0.056, 0.0032, 10, 32),
+    new THREE.MeshStandardMaterial({ color: 0xcbd1d8, metalness: 0.88, roughness: 0.22, envMapIntensity: 1.35 }),
+  );
+  ring.position.set(0, -0.004, 0.021);
+  ring.receiveShadow = true;
+  return ring;
 }

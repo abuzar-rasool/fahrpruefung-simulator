@@ -1,9 +1,20 @@
-import { NodeMaterial, BackSide, DoubleSide, AdditiveBlending, CustomBlending, OneFactor, Vector3 } from 'three/webgpu';
 import {
+  NodeMaterial,
+  BackSide,
+  DoubleSide,
+  AdditiveBlending,
+  CustomBlending,
+  OneFactor,
+  Vector2,
+  Vector3,
+  Vector4,
+} from 'three/webgpu';
+import {
+  Fn,
+  If,
   attribute,
   output,
   positionView,
-  reference,
   renderGroup,
   positionGeometry,
   cameraProjectionMatrix,
@@ -162,25 +173,43 @@ export function sky(u) {
   return m;
 }
 
-export function airFog(fog) {
+export function airFog(fog, sky) {
   const shown = new Vector3();
+  const reach = new Vector2(fog.near, fog.far);
+  const sunInView = new Vector4(0, 1, 0, 1);
+  const towardsSun = new Vector3();
   const colour = uniform(shown)
     .setGroup(renderGroup)
-    .onRenderUpdate(({ renderer }) => {
+    .onRenderUpdate(({ renderer, camera }) => {
       const { x, y, z } = untone(fog.color, renderer.toneMappingExposure, shown);
       shown.set(x ** (1 / 2.2), y ** (1 / 2.2), z ** (1 / 2.2));
+      reach.set(fog.near, fog.far);
+      towardsSun.copy(sky.uSun.value).transformDirection(camera.matrixWorldInverse);
+      sunInView.set(towardsSun.x, towardsSun.y, towardsSun.z, 1 - sky.uFogK.value);
     });
-  const near = reference('near', 'float', fog).setGroup(renderGroup);
-  const far = reference('far', 'float', fog).setGroup(renderGroup);
-  const depth = positionView.z.negate();
-  const plain = vec3(smoothstep(near, far, depth));
-  const air = exp(
-    max(depth.sub(near), 0)
-      .div(far.sub(near))
-      .mul(vec3(-1.1, -1.45, -1.95)),
-  ).oneMinus();
-  const amount = mix(plain, max(air, plain), smoothstep(40, 110, near));
-  return vec4(mix(output.rgb.max(0).pow(1 / 2.2), colour, amount).pow(2.2), output.a);
+  const { x: near, y: far } = uniform(reach).setGroup(renderGroup);
+  const sun = uniform(sunInView).setGroup(renderGroup);
+  const sunGlow = uniform(sky.uGlow.value).setGroup(renderGroup);
+  return Fn(() => {
+    const seen = output.toVar();
+    const depth = positionView.z.negate().toVar();
+    If(depth.greaterThan(near), () => {
+      const plain = vec3(smoothstep(near, far, depth));
+      const air = exp(
+        depth
+          .sub(near)
+          .div(far.sub(near))
+          .mul(vec3(-1.1, -1.45, -1.95)),
+      ).oneMinus();
+      const clearAir = smoothstep(40, 110, near);
+      const align = max(dot(positionView.normalize(), sun.xyz), 0);
+      const scattered = align.pow(4).mul(0.4).mul(clearAir).mul(sun.w);
+      const haze = mix(colour, max(colour, sunGlow), scattered);
+      const amount = mix(plain, max(air, plain), clearAir);
+      seen.rgb.assign(mix(seen.rgb.max(0).pow(1 / 2.2), haze, amount).pow(2.2));
+    });
+    return seen;
+  })();
 }
 
 export function hdr(t) {
@@ -228,17 +257,10 @@ export function glow(u) {
   m.vertexNode = cameraProjectionMatrix.mul(mv.add(vec4(positionGeometry.xy.mul(sz), 0, 0)));
   const col = varying(attribute('iCol', 'vec3').mul(smoothstep(b.uFog.x, b.uFog.y, dist).mul(0.92).oneMinus()));
   const r = length(positionGeometry.xy);
-  const halo = exp(r.mul(-4.5))
-    .mul(b.uHalo)
-    .mul(smoothstep(0.7, 1, r).oneMinus());
-  m.fragmentNode = vec4(
-    col
-      .mul(halo.add(exp(r.mul(r).mul(-22)).mul(1.3)))
-      .mul(b.uI)
-      .max(0)
-      .pow(2.2),
-    1,
-  );
+  const edge = clamp(r.oneMinus(), 0, 1);
+  const halo = exp(r.mul(-3.6)).mul(b.uHalo).mul(0.55).mul(edge.mul(edge));
+  const core = exp(r.mul(r).mul(-18)).mul(1.1);
+  m.fragmentNode = vec4(col.max(0).pow(2.2).mul(core.add(halo)).mul(b.uI), 1);
   return m;
 }
 export function rain(u) {
@@ -267,9 +289,11 @@ export function rain(u) {
   );
   const dh = length(rel.xz);
   const a = varying(smoothstep(2, 3.2, dh).mul(smoothstep(10, 15, dh).oneMinus()));
-  const end = p.add(fall.sub(b.uVel).mul(attribute('aEnd', 'float')).mul(0.028));
+  const along = varying(attribute('aEnd', 'float'));
+  const end = p.add(fall.sub(b.uVel).mul(attribute('aEnd', 'float')).mul(0.026));
+  const taper = along.mul(along.oneMinus()).mul(4);
   m.vertexNode = cameraProjectionMatrix.mul(cameraViewMatrix).mul(vec4(end, 1));
-  m.fragmentNode = vec4(b.uCol.mul(light.add(1)).pow(2.2), b.uA.mul(a).mul(light.add(0.6).min(1)));
+  m.fragmentNode = vec4(b.uCol.mul(light.add(1)).pow(2.2), b.uA.mul(a).mul(taper).mul(0.78).mul(light.add(0.6).min(1)));
   return m;
 }
 const wetGlass = wgslFn(`

@@ -1,4 +1,6 @@
 import {
+  Fn,
+  If,
   abs,
   atan,
   attribute,
@@ -9,7 +11,9 @@ import {
   diffuseColor,
   dot,
   float,
+  floor,
   fract,
+  length,
   materialColor,
   materialNormal,
   materialRoughness,
@@ -17,8 +21,8 @@ import {
   normalViewGeometry,
   normalWorld,
   positionWorld,
-  reference,
   reflect,
+  sin,
   smoothstep,
   step,
   texture,
@@ -28,7 +32,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
-import { puddlesOn, streetGlow } from './gpu-light.js';
+import { live, puddlesOn, streetGlow } from './gpu-light.js';
 
 export function facades(m, rooms, panorama, walls, environment) {
   const shop = m.userData.envWin === 'shop';
@@ -168,14 +172,21 @@ export function cover(m, view, pavers, plain = false) {
   const age = worn.mul(0.8).add(0.72);
   const patchy = point.mul(0.11).add(point.yx.mul(vec2(0.07, 0.05)).sin().mul(1.9));
   const broad = patchy.x.sin().mul(patchy.y.mul(1.2).sin()).mul(0.35);
-  const fine = patchy.x.mul(3.7).add(patchy.y.mul(2.9)).sin().mul(0.15);
-  const turf = grass.mul(mix(vec3(0.72, 0.84, 0.72), vec3(1.16, 1.08, 0.94), broad.add(fine).add(0.5)));
+  const fine = patchy.x.mul(3.7).add(patchy.y.mul(2.9)).sin().mul(0.18);
+  const blades = point.x
+    .mul(1.7)
+    .add(point.y.mul(2.3))
+    .sin()
+    .mul(point.x.mul(3.1).sub(point.y.mul(1.9)).cos())
+    .mul(0.12);
+  const meadow = mix(vec3(0.58, 0.72, 0.56), vec3(1.12, 1.05, 0.86), broad.add(fine).add(blades).add(0.5).clamp(0, 1));
+  const turf = grass.mul(meadow);
   m.colorNode = vec4(mix(vec3(0.86, 0.84, 0.79).mul(slab).mul(age), turf, lawn), materialColor.a);
   m.needsUpdate = true;
 }
 
 export function road(m, kind, image, environment, damage = null, pavers = null) {
-  const wet = reference('value', 'float', environment.envWet);
+  const wet = live(environment.envWet);
   const st = uv().mul(uniform(m.map.repeat));
   const scaled = st.mul(kind === 3 ? 0.56 : 0.32);
   const cell = scaled.floor();
@@ -195,14 +206,48 @@ export function road(m, kind, image, environment, damage = null, pavers = null) 
     kind === 3
       ? mix(materialColor.rgb, vec3(0.93, 0.92, 0.89).mul(dot(stones, vec3(0.3, 0.59, 0.11)).mul(1.12)), 0.8)
       : materialColor.rgb
-          .mul(vec3(1.05, 1, 0.93))
-          .mul(mix(1, wear, 0.5))
+          .mul(vec3(1.04, 1, 0.95))
+          .mul(mix(1, wear, 0.72))
           .mul(patchTone);
   const puddles = kind === 3 ? null : puddlesOn(environment, m.vertexColors).toVar();
-  const dryRough = kind === 3 ? materialRoughness : 0.88;
-  m.colorNode = vec4(color.mul(wet.mul(puddles ? puddles.mul(0.2).add(0.5) : 0.38).oneMinus()), materialColor.a);
-  m.roughnessNode = mix(dryRough, puddles ? mix(0.3, 0.04, puddles) : 0.35, wet);
-  if (puddles) m.normalNode = mix(materialNormal, normalViewGeometry, puddles.mul(wet)).normalize();
+  const toEye = cameraPosition.sub(positionWorld);
+  const viewDist = length(toEye);
+  const dryRough = kind === 3 ? materialRoughness : mix(0.76, 0.92, grain.r);
+  const wetRim = puddles ? puddles.mul(puddles.oneMinus()).mul(0.55) : float(0);
+  m.colorNode = vec4(
+    color.mul(wet.mul(puddles ? puddles.mul(0.24).add(wetRim).add(0.46) : 0.38).oneMinus()),
+    materialColor.a,
+  );
+  m.roughnessNode = mix(dryRough, puddles ? mix(0.22, 0.022, puddles) : 0.32, wet);
+  if (puddles) {
+    const rain = live(environment.envRain);
+    const time = live(environment.envT);
+    const nearRain = puddles.mul(rain).mul(smoothstep(48, 12, viewDist));
+    const rippleLayer = (scale, speed, shift) => {
+      const grid = positionWorld.xz.mul(scale).add(shift);
+      const cell = floor(grid);
+      const h1 = fract(sin(dot(cell, vec2(127.1, 311.7))).mul(43758.5453));
+      const h2 = fract(sin(dot(cell, vec2(269.5, 183.3))).mul(43758.5453));
+      const age = fract(h1.add(time.mul(speed.add(h2.mul(0.45)))));
+      const offset = fract(grid).sub(vec2(0.25).add(vec2(h1, h2).mul(0.5)));
+      const d = length(offset);
+      const ring = sin(d.sub(age.mul(0.42)).mul(48))
+        .mul(smoothstep(0.44, 0.04, d))
+        .mul(age.oneMinus());
+      const pulse = smoothstep(0, 0.08, d).mul(smoothstep(0.45, 0.05, abs(d.sub(age.mul(0.42)))));
+      return offset.div(d.max(0.01)).mul(ring.mul(pulse));
+    };
+    const rippleNormal = Fn(() => {
+      const rip = vec2(0).toVar();
+      If(nearRain.greaterThan(0.001), () => {
+        rip.assign(
+          rippleLayer(1.7, float(0.75), vec2(0, 0)).add(rippleLayer(2.9, float(1.05), vec2(4.7, 2.3)).mul(0.65)),
+        );
+      });
+      return normalViewGeometry.add(vec3(rip.x, rip.y, 0).mul(nearRain.mul(0.14))).normalize();
+    })();
+    m.normalNode = mix(materialNormal, rippleNormal, puddles.mul(wet)).normalize();
+  }
   m.emissiveNode = streetGlow(environment, diffuseColor.rgb, puddles && wet, puddles);
   m.needsUpdate = true;
 }

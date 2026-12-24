@@ -3,6 +3,7 @@ import { frameLead, trafficPose } from './motion.js';
 import { LAMP_LIMIT } from './tone.js';
 import { CLEAR_DAY, illuminanceToScene, skyOutput } from './light.js';
 import { upholsteryWeave } from './cabin-detail.js';
+import { signalHousingGeometry } from './street-detail.js';
 import { ENV_TEX, roadFinish } from './surfaces.js';
 import { TEXTURE_SCALE } from './road-geom.js';
 import { MODELS_HDR } from '../data/models_tex.js';
@@ -814,7 +815,7 @@ function envSurfaces() {
               1 / 0.55,
             )
           : tex('asph_n', 0, 2.1),
-        ns: 0.95,
+        ns: 1.35,
         rough: 0.84,
         tone: [0.37, 2.4],
       },
@@ -823,7 +824,7 @@ function envSurfaces() {
         n: MAP.info?.city
           ? webTex(new URL('../../assets/textures/pavers_gehweg_normal.webp', import.meta.url).href, false, 1 / 0.42)
           : tex('pave_n', 0, 1.8),
-        ns: 1.0,
+        ns: 1.35,
         rough: 0.9,
         tone: [0.42, 1.3],
       },
@@ -895,9 +896,9 @@ function envSurfaces() {
           normalMap: S.n,
           roughness: S.rough,
           metalness: 0,
-          reflectivity: 0.2,
+          reflectivity: 0.5,
           normalScale: new THREE.Vector2(S.ns, S.ns),
-          envMapIntensity: 0.12,
+          envMapIntensity: 0.32,
           side: m.side,
           polygonOffset: m.polygonOffset,
           polygonOffsetFactor: m.polygonOffsetFactor,
@@ -911,7 +912,7 @@ function envSurfaces() {
         envPatina(n, S.tone);
         if (finish && m.userData.roadKind != null) finish(n, m.userData.roadKind);
         swap.set(m, n);
-        if (ENV.cur) n.envMapIntensity = 0.12 + 0.25 * ENV.cur.W.wet;
+        if (ENV.cur) n.envMapIntensity = 0.32 + 0.92 * ENV.cur.W.wet;
         ENV_TEX.surf.push(n);
       }
       o.material = n;
@@ -1194,14 +1195,14 @@ function envDetail() {
     const weave = upholsteryWeave();
     weave.anisotropy = an;
     const grain = {
-      Liner: [weave, 150, 0.3],
-      SeatFabric: [weave, 70, 0.85],
+      Liner: [weave, 110, 0.38],
+      SeatFabric: [weave, 60, 0.85],
       Sleeve: [weave, 12, 0.6],
-      WheelLeather: [leat, 12, 0.7],
-      SoftTopW: [leat, 14, 0.45],
-      SoftTop: [leat, 70, 0.35],
-      Trim: [leat, 80, 0.3],
-      SeatSide: [leat, 45, 0.5],
+      WheelLeather: [leat, 14, 0.85],
+      SoftTopW: [leat, 16, 0.6],
+      SoftTop: [leat, 32, 0.58],
+      Trim: [leat, 36, 0.48],
+      SeatSide: [leat, 38, 0.55],
     };
     carGroup.traverse((o) => {
       if (!o.isMesh) return;
@@ -1377,7 +1378,7 @@ function envGlowBuild() {
 }
 
 function envRainBuild() {
-  const N = 9000;
+  const N = 5500;
   const pos = new Float32Array(N * 6);
   const end = new Float32Array(N * 2);
   const spd = new Float32Array(N * 2);
@@ -1429,6 +1430,7 @@ function envRainBuild() {
   ls.frustumCulled = false;
   ls.visible = false;
   ls.renderOrder = 6;
+  ls.layers.set(1);
   ls.userData.envSkip = true;
   scene.add(ls);
 }
@@ -1529,7 +1531,6 @@ export function envInit() {
   });
   envUniforms();
   if (renderer.gpuSurfaces) renderer.gpuSurfaces.uniforms = ENV.U;
-  if (renderer.gpuEnv) scene.fogNode = renderer.gpuEnv.airFog(scene.fog);
   const hemi = scene.children.find((o) => o.isHemisphereLight);
   const sun = SIM.sun;
   const hill = SIM.sky.children[0];
@@ -1557,6 +1558,7 @@ export function envInit() {
       ? SCENERY.lamps
       : (W3.lamps || []).map((l) => ({ x: l.x + Math.cos(l.h) * 0.9, y: 7.4, z: l.z + Math.sin(l.h) * 0.9, kind: 0 }));
   ENV.skyU = envSkyUniforms();
+  if (renderer.gpuEnv) scene.fogNode = renderer.gpuEnv.airFog(scene.fog, ENV.skyU);
   if (MAP.info?.city) {
     new THREE.TextureLoader().load(new URL('../../assets/hdri/kloofendal-sky.webp', import.meta.url).href, (tex) => {
       tex.colorSpace = THREE.SRGBColorSpace;
@@ -1574,17 +1576,46 @@ export function envInit() {
   envGlowBuild();
   envRainBuild();
   envScreenBuild();
+  if (W3.sigLenses?.box) {
+    W3.sigLenses.box.geometry.dispose();
+    W3.sigLenses.box.geometry = signalHousingGeometry();
+    const housingMat = new THREE.MeshStandardMaterial({
+      color: 0x1b1e22,
+      roughness: 0.44,
+      metalness: 0.35,
+      envMapIntensity: 0.85,
+    });
+    W3.sigLenses.box.material = housingMat;
+    if (W3.sigLenses.bracket) W3.sigLenses.bracket.material = housingMat;
+  }
+  scene.traverse((o) => {
+    if (!o.isInstancedMesh || !o.material?.isMeshPhysicalMaterial || o.material.clearcoat < 0.5) return;
+    o.material.metalness = Math.max(o.material.metalness, 0.18);
+    o.material.clearcoatRoughness = Math.min(o.material.clearcoatRoughness, 0.04);
+    o.material.envMapIntensity = Math.max(o.material.envMapIntensity, 1.5);
+  });
   carGroup.traverse((o) => {
-    if (o.isMesh)
-      for (const m of [].concat(o.material))
-        if (m.isMeshStandardMaterial && m.userData.envK == null) {
-          m.userData.envK = 1;
-          m.envMapIntensity = /Paint/.test(m.name) ? 1 : /Glass|Piano|Lens/.test(m.name) ? 0.5 : 0.3;
-          if (m.map && !m.emissiveMap && !m.transparent && m.emissive.getHex() === 0 && !/Paint|Tyre/.test(m.name)) {
-            m.emissiveMap = m.map;
-            ENV.cabin.push(m);
-          }
+    if (!o.isMesh) return;
+    if (renderer.gpuEnv) for (const m of [].concat(o.material)) m.fog = false;
+    for (const m of [].concat(o.material))
+      if (m.isMeshStandardMaterial && m.userData.envK == null) {
+        m.userData.envK = 1;
+        if (/^(SoftTop|SoftTopW|Trim)$/.test(m.name)) m.color.multiplyScalar(0.76);
+        if (m.name === 'WheelLeather') m.roughness = 0.44;
+        m.envMapIntensity = /Paint/.test(m.name)
+          ? 1
+          : /Decor|Satin/.test(m.name)
+            ? 1.25
+            : /Glass|Piano|Lens/.test(m.name)
+              ? 0.95
+              : /WheelLeather/.test(m.name)
+                ? 0.72
+                : 0.45;
+        if (m.map && !m.emissiveMap && !m.transparent && m.emissive.getHex() === 0 && !/Paint|Tyre/.test(m.name)) {
+          m.emissiveMap = m.map;
+          ENV.cabin.push(m);
         }
+      }
   });
   envSurfaces();
   envDetail();
@@ -1613,7 +1644,10 @@ export function envApply() {
   const moon = time === 'nacht';
   sun.shadow.intensity = moon ? 0 : 1;
   SIM.shadowEvery = moon ? 0 : W.rain > 0 || W.skyFog >= 1 ? 3 : 1;
-  for (const m of ENV.cabin) m.emissive.setRGB(0.8, 0.9, 1).multiplyScalar(T.cabin || 0);
+  for (const m of ENV.cabin) {
+    const lift = /Liner/.test(m.name) ? 0.38 : 1;
+    m.emissive.setRGB(0.84, 0.9, 1).multiplyScalar((T.cabin || 0) * lift);
+  }
   ENV.on = !def;
   ENV.lx = 1e9;
   for (const c of ENV.clouds) c.visible = W.cloud === 0;
@@ -1635,11 +1669,11 @@ export function envApply() {
     if (SIM.cloudMat) SIM.cloudMat.color.copy(B.cloud);
     SIM.sunOff = MAP.info?.city ? new THREE.Vector3(-104, 104, -82) : new THREE.Vector3(-100, 124, 70);
     if (MAP.info?.city) {
-      sun.intensity *= 0.78;
-      hemi.intensity *= 0.9;
-      sun.color.setHex(0xffedce);
-      hemi.groundColor.setHex(0xb8a594);
-      hemi.color.setHex(0xc3d9ff);
+      sun.intensity *= 1.18;
+      hemi.intensity *= 0.58;
+      sun.color.setHex(0xfff1d6);
+      hemi.groundColor.setHex(0x7c7166);
+      hemi.color.setHex(0xa6caf7);
       scene.fog.near = 95;
       scene.fog.far = 1080;
       renderer.toneMappingExposure *= 0.94;
@@ -1651,7 +1685,7 @@ export function envApply() {
     U.envLampEm.value = 0;
     U.envPoolK.value = 0;
     U.envRain.value = 0;
-    for (const m of ENV_TEX.surf) m.envMapIntensity = 0.12;
+    for (const m of ENV_TEX.surf) m.envMapIntensity = 0.32;
     U.envWinOn.value.set(0, 0, 0);
     U.envBas.value.set(1, 1, 1);
     for (const v of U.envL.value) v.w = 0;
@@ -1707,7 +1741,7 @@ export function envApply() {
   U.envLampEm.value = T.lamps * 2.6;
   U.envPoolK.value = (T.lamps * T.adaptation) / 1000;
   U.envRain.value = W.rain;
-  for (const m of ENV_TEX.surf) m.envMapIntensity = 0.12 + 0.25 * W.wet;
+  for (const m of ENV_TEX.surf) m.envMapIntensity = 0.32 + 0.92 * W.wet;
   U.envWinOn.value.fromArray(T.win);
   U.envBas.value.set(T.bas[0] * amb, T.bas[1] * amb, T.bas[2] * amb);
   U.envSkyR.value
@@ -1909,6 +1943,41 @@ export function trafficLights(cam, dark, A, Sv, SD, ns) {
   };
   for (const v of TR.veh) one(v);
   for (const v of TR.ab) one(v);
+  const lenses = W3.sigLenses;
+  if (lenses) {
+    for (const kind of ['round', 'left', 'right']) {
+      const mesh = lenses[kind];
+      if (!mesh || !mesh.visible || !mesh.count || !mesh.instanceColor) continue;
+      const ma = mesh.instanceMatrix.array;
+      const ca = mesh.instanceColor.array;
+      for (let i = 0; i < mesh.count && gi < 320; i++) {
+        const ci = i * 3;
+        const r = ca[ci];
+        const g = ca[ci + 1];
+        const b = ca[ci + 2];
+        if (r < 0.25 && g < 0.25 && b < 0.25) continue;
+        const mi = i * 16;
+        const lx = ma[mi + 12];
+        const ly = ma[mi + 13];
+        const lz = ma[mi + 14];
+        const dx = cam.x - lx;
+        const dz = cam.z - lz;
+        const d2 = dx * dx + dz * dz;
+        if (d2 > 14400) continue;
+        const nx = ma[mi + 8];
+        const nz = ma[mi + 10];
+        const nLen = Math.hypot(nx, nz) || 1;
+        const dLen = Math.hypot(dx, dz) || 1;
+        const face = (nx * dx + nz * dz) / (nLen * dLen);
+        if (face <= 0.12) continue;
+        const k = Math.pow(face, 0.5) * (dark ? 0.68 : 0.32);
+        const out = 0.08 / nLen;
+        A.pos.setXYZ(gi, lx + nx * out, ly, lz + nz * out);
+        A.col.setXYZ(gi, r * k, g * k, b * k);
+        A.size.setX(gi++, dark ? 0.42 : 0.3);
+      }
+    }
+  }
   cand.sort((a, b) => a[0] - b[0]);
   for (const q of cand) {
     if (ns >= Sv.length) break;
