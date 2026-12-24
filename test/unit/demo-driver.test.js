@@ -7,7 +7,7 @@ import { hyp } from '../../js/core/util.js';
 import { CITIES } from '../../js/data/cities.js';
 import { AP } from '../../js/sim/autopilot.js';
 import { driveStep, startSimDrive } from '../../js/sim/drive.js';
-import { EX } from '../../js/sim/examiner.js';
+import { EX, bikeGapNeed } from '../../js/sim/examiner.js';
 import { P } from '../../js/sim/player.js';
 import { TR, mkVeh, placeOnLane, stepVeh } from '../../js/sim/traffic.js';
 import { DT, putCar, useTown } from '../helpers/district.js';
@@ -278,6 +278,35 @@ test('the demo drive stays behind a cyclist it cannot pass with enough room', ()
     };
     const faults = showTheWay([way], { v: 4, front: 160, seconds: 12, others: [rider], each });
     assert.deepEqual([passed, faults.includes('bikegap')], [false, false], `${id} ${way.id}: ${faults}`);
+  }
+});
+
+test('the demo drive stays behind a cyclist over two junctions close together', () => {
+  for (const { id } of CITIES) {
+    useTown(id);
+    const places = turnsOf(MAP)
+      .filter((c) => c.turn === 'straight' && lengthOf(c) < 14 && !c.out.noAI)
+      .flatMap((c) => waysInto(c).map((q) => [q, c]))
+      .filter(([q]) => q.turn === 'straight' && lengthOf(q) > 60 && !q.in.noAI && !q.in.blane);
+    assert.ok(places.length, `${id}: no such place`);
+    for (const [first, second] of evenly(places, PER_CITY)) {
+      const rider = Object.assign(mkVeh('bike'), { carLane: true, v: 4, vb: 4 });
+      placeOnLane(rider, first.in, first.inIdx, lengthOf(first) - 32);
+      const { out: e, outIdx: idx } = first;
+      Object.assign(rider, { carLane: true, lo: -2, next: first, aheadFor: first, ahead: second.appr || null });
+      Object.assign(rider, { after: { e, idx, c: second } });
+      let close = 0;
+      const each = () => {
+        const along = (rider.x - P.x) * Math.cos(P.h) + (rider.z - P.z) * Math.sin(P.h);
+        const aside = (rider.z - P.z) * Math.cos(P.h) - (rider.x - P.x) * Math.sin(P.h);
+        const beside = Math.abs(along) < (rider.len + P.len) / 2 && !rider.dead;
+        if (beside && Math.abs(aside) - (rider.wid + P.wid) / 2 < bikeGapNeed(P.e, rider)) close += DT;
+      };
+      const faults = showTheWay([first, second], { v: 7, front: 45, others: [rider], each });
+      const name = `${id} ${first.id}, ${second.id}`;
+      assert.equal(close, 0, `${name}: too close beside the cyclist for ${close.toFixed(1)} s`);
+      assert.ok(!faults.some((code) => code.startsWith('bikegap')), `${name}: ${faults}`);
+    }
   }
 });
 

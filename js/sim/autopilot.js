@@ -163,15 +163,31 @@ const carFromBehind = (g) =>
       back < PULL_OUT.metres + w.v * PULL_OUT.seconds
     );
   });
-const BEHIND_BIKE = { reach: 30, room: 2, ease: 0.5, brake: 4 };
+function wayAhead(g) {
+  const c = g.conn || g.next;
+  if (!c) return [g.poly];
+  const lane = (g.aheadFor === c && g.ahead) || laneOf(g, c.out, c.outIdx);
+  const beyond = g.yc?.in === c.out ? [g.yc.poly, laneOf(g, g.yc.out, g.yc.outIdx)] : [];
+  return [g.poly, ...(g.conn ? [] : [c.poly]), lane, ...beyond];
+}
+function onWayAhead(g, w) {
+  const way = wayAhead(g);
+  let from = -g.s;
+  for (const poly of way) {
+    const { s, dist } = poly.project(w.x, w.z);
+    if (s < poly.len || poly === way.at(-1)) return { ahead: from + s, dist };
+    from += poly.len;
+  }
+}
+const BEHIND_BIKE = { reach: 30, room: 2, seconds: 0.5, ease: 0.5, brake: 4 };
 function stayBehindBikes(g, dt) {
   for (const w of TR.veh) {
     if (w.type !== 'bike' || hyp(w.x - g.x, w.z - g.z) > BEHIND_BIKE.reach || Math.cos(w.h - g.h) < 0.6) continue;
-    const at = g.poly.project(w.x, w.z);
-    const room = at.s - g.s - (g.len + w.len) / 2;
-    const beside = at.dist - (g.wid + w.wid) / 2;
-    if (room < -1 || beside >= bikeGapNeed(g.e, w)) continue;
-    const pace = w.v + Math.max(0, room - BEHIND_BIKE.room) * BEHIND_BIKE.ease;
+    const { ahead, dist } = onWayAhead(g, w);
+    const room = ahead - (g.len + w.len) / 2;
+    if (room < -1 || dist - (g.wid + w.wid) / 2 >= bikeGapNeed(g.e, w)) continue;
+    const spare = room - BEHIND_BIKE.room - BEHIND_BIKE.seconds * w.v;
+    const pace = Math.max(0, w.v + spare * BEHIND_BIKE.ease);
     g.v = Math.max(Math.min(g.v, pace), g.v - BEHIND_BIKE.brake * dt);
   }
 }
