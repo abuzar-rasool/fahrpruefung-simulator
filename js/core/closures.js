@@ -1,5 +1,5 @@
 import { featureOrder, featureRng } from './world-format.js';
-import { addAll, lineX, mulberry32 } from './util.js';
+import { addAll, hyp, lineX, mulberry32 } from './util.js';
 
 export const TRAPS = {
   anliegerFirst: 0.5,
@@ -24,6 +24,7 @@ const TURN_SIGN = {
 const MEMO = new WeakMap();
 const CORNER_SIGN = 0.85;
 const CORNER_AT = 0.75;
+const TRAINED_NEAR = 25;
 
 const endOf = (e, idx) => (idx === 0 ? e.nb : e.na);
 const plainConns = (n, e) => (n.connMap[e.id] || []).filter((c) => !c.bike);
@@ -159,6 +160,11 @@ export function closeTraps(M) {
   }
 }
 
+function trainedNodes(M) {
+  const places = M.trained || [];
+  return M.nodeList.filter((n) => places.some(([x, z]) => hyp(n.x - x, n.z - z) < TRAINED_NEAR)).map((n) => n.id);
+}
+
 function usedByRoute(M) {
   const edges = new Set(M.route.map((s) => s.out));
   const nodes = new Set(M.route.map((s) => s.node));
@@ -166,10 +172,10 @@ function usedByRoute(M) {
   for (const id of [R.start, R.park, R.gb, R.siren, R.oneway, R.exitIn && R.exitIn.id]) if (id) edges.add(id);
   for (const q of R.sites || []) for (const id of [q.A, q.B, q.S]) edges.add(id);
   const s = M.edges[R.start];
-  const startNodes = s ? [s.a, s.b] : [];
+  const keepOpen = [...(s ? [s.a, s.b] : []), ...trainedNodes(M)];
   const turns = new Set();
   for (let k = 1; k < M.route.length; k++) turns.add(M.route[k].node + '|' + M.route[k - 1].out + '|' + M.route[k].out);
-  return { edges, nodes, startNodes, turns };
+  return { edges, nodes, keepOpen, turns };
 }
 
 function acuteFork(n, e) {
@@ -198,7 +204,7 @@ function closable(e, used) {
     e.core.len >= 45 &&
     e.core.len <= 260 &&
     !used.edges.has(e.id) &&
-    [e.na, e.nb].every((n) => junction(n) && !used.startNodes.includes(n.id) && !acuteFork(n, e))
+    [e.na, e.nb].every((n) => junction(n) && !used.keepOpen.includes(n.id) && !acuteFork(n, e))
   );
 }
 
@@ -218,7 +224,7 @@ function routeSlots(M, used) {
     if (k < 2 || near(k)) continue;
     const st = R[k];
     const n = M.nodes[st.node];
-    if (!n || !junction(n)) continue;
+    if (!n || !junction(n) || used.keepOpen.includes(n.id)) continue;
     const inE = M.edges[R[k - 1].out];
     const outE = M.edges[st.out];
     const ai = n.armOf[inE.id];
@@ -266,8 +272,8 @@ function buildClosures(M, tests) {
   for (const route of routes) {
     const more = usedByRoute(route);
     for (const key of ['edges', 'nodes', 'turns']) for (const id of more[key]) used[key].add(id);
-    addAll(used.startNodes, more.startNodes);
-    for (const step of route.route) if (step.site) used.startNodes.push(step.site.node);
+    addAll(used.keepOpen, more.keepOpen);
+    for (const step of route.route) if (step.site) used.keepOpen.push(step.site.node);
   }
   const mapped = M.turnBans || [];
   const list = [...mapped];
@@ -328,7 +334,7 @@ function buildClosures(M, tests) {
     const slots = routeSlots(route, used);
     const setTrap = (order) => {
       for (const s of order) {
-        if (tests.length && (traps[s.node + '|' + s.inEdge] || used.startNodes.includes(s.node))) continue;
+        if (tests.length && traps[s.node + '|' + s.inEdge]) continue;
         const cl = apply({ ...s, trap: true });
         if (cl) {
           traps[s.node + '|' + s.inEdge] = cl;
@@ -375,11 +381,16 @@ function buildClosures(M, tests) {
   if (draw('turn') < TRAPS.turnban) {
     const opts = [];
     for (const n of M.nodeList) {
-      if (!junction(n) || used.startNodes.includes(n.id)) continue;
+      if (!junction(n) || used.keepOpen.includes(n.id)) continue;
       for (const ai of n.arms) {
         if (!ai.canIn || ai.e.tl[ai.inIdx] || ai.e.core.len < 60 || ai.e.kind === 'ramp') continue;
         for (const c of plainConns(n, ai.e))
-          if (c.turn === 'left' && !c.closed && !used.turns.has(n.id + '|' + ai.e.id + '|' + c.out.id))
+          if (
+            c.turn === 'left' &&
+            !c.closed &&
+            !used.keepOpen.includes(endOf(c.out, c.outIdx).id) &&
+            !used.turns.has(n.id + '|' + ai.e.id + '|' + c.out.id)
+          )
             opts.push({ kind: 'turnban', node: n.id, inEdge: ai.e.id, edge: c.out.id, side: 'left', trap: false });
       }
     }

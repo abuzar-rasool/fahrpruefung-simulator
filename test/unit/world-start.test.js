@@ -144,6 +144,25 @@ test('the practice junctions of each city are on the joined map', async () => {
   delete JUNCTIONS['small-map'];
 });
 
+test('no street is closed by chance at a practice junction of a joined map', async () => {
+  const closedStreets = async (graph) => {
+    await openJoined('tuev-offenbach', graph);
+    return MAP.world.closures.list.filter((cl) => cl.kind === 'anlieger').map(({ edge }) => MAP.edges[edge]);
+  };
+  const [closed] = await closedStreets(joinedCities());
+  const corner = closed.na;
+  const graph = joinedCities();
+  Object.assign(graph.starts[0], { pack: 'small-map', geo: [50.01, 8.7, 0, 0] });
+  JUNCTIONS['small-map'] = [{ ...JUNCTIONS.offenbach[1], id: 'trial', at: [corner.x, corner.z + 1105.4] }];
+  const stillClosed = await closedStreets(graph);
+  delete JUNCTIONS['small-map'];
+  assert.ok(stillClosed.length);
+  assert.deepEqual(
+    stillClosed.filter((e) => [e.a, e.b].includes(corner.id)).map((e) => e.id),
+    [],
+  );
+});
+
 test('the map to choose a street holds the chosen city only', () => {
   const graph = joinedCities();
   const map = streetMap(graph);
