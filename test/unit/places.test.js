@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { MAP, START, buildPieceMap, setCityGraph } from '../../js/core/map.js';
 import { pointAt } from '../../js/core/geo.js';
+import { mapVersion } from '../../js/core/place-maps.js';
 import { hyp } from '../../js/core/util.js';
 import { SIM } from '../../js/core/state.js';
 import { CITIES, CITY_BY_ID, WORLD_BY_ID } from '../../js/data/cities.js';
@@ -141,12 +142,13 @@ test('the mock test starts at the last test centre of the city, or at its first'
 });
 
 test('free roam goes on where the last one ended, as long as that map still exists', () => {
-  const stop = { pack: 'frankfurt-kalbach', version: CITY_BY_ID['frankfurt-kalbach'].version, at: [120, -40, 90] };
+  const stop = { pack: 'rhein-main', version: mapVersion('rhein-main'), at: [120, -40, 90] };
   assert.equal(lastStop('frankfurt', { frankfurt: stop }), stop);
   assert.equal(lastStop('offenbach', { frankfurt: stop }), null);
   for (const broken of [
     { ...stop, version: 0 },
     { ...stop, pack: 'gone' },
+    { ...stop, pack: 'frankfurt-kalbach' },
     { ...stop, at: [1, 2] },
     { ...stop, at: ['1', 2, 3] },
   ])

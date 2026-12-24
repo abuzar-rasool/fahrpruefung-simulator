@@ -71,6 +71,7 @@ test(
     await focus('bContinue');
     assert.deepEqual(await setup(), [], 'one question at a time');
     await page.keyboard.press('Enter');
+    await page.waitForFunction(() => SIM.state === 'drive', null, POLL);
     assert.deepEqual(await driving(), INTO_FIRST_DRIVE);
     await page.evaluate(() => {
       EX.dist = 600;
@@ -223,10 +224,11 @@ test(
   ONE_TEST,
   async () => {
     const g = await game('?onboard=1');
+    await g.page.evaluate(() => startDrive('exam'));
+    await g.page.waitForFunction(() => SIM.state === 'drive', null, POLL);
     const r = await g.page.evaluate(() => {
       const saved = { ht: { on: HT.on, face: HT.face, seen: HT.seen, starting: HT.starting }, cam: SIM.opt.cam };
       const wait = () => !document.getElementById('faceWait').hidden;
-      startDrive('exam');
       SIM.opt.cam = true;
       Object.assign(HT, { on: true, face: true, starting: false, seen: performance.now() });
       const seen = { paused: faceGuardStep(), state: SIM.state, wait: wait() };

@@ -1,4 +1,6 @@
 import { countPhoneVisit } from '../app/usage.js';
+import { mapOf } from '../core/place-maps.js';
+import { PLACES } from '../data/places.js';
 import { PRACTICE, SITUATIONS, closing } from './situations.js';
 
 const page = Object(document);
@@ -232,6 +234,12 @@ function headTurn() {
   });
 }
 
+function driveIn(cityId) {
+  const place = PLACES.find(({ city, start }) => start && city === cityId);
+  const map = mapOf(place);
+  return map === place.pack ? '?town=' + map + '&city=1&route=exam' : '?world=' + map + '&place=' + place.id;
+}
+
 function towns() {
   const names = {
     offenbach: 'Offenbach am Main',
@@ -248,7 +256,7 @@ function towns() {
       $('townT').textContent = names[id];
       $('townMap').src = MEDIA + 'map-' + id + '.svg';
       $('townMap').alt = spoken(['Straßennetz von ' + names[id], 'Street map of ' + names[id]]);
-      $('townGo').href = GAME + '?town=' + id + '&city=1&route=exam';
+      $('townGo').href = GAME + driveIn(id);
     });
 }
 
