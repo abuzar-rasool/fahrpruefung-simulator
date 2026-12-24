@@ -239,13 +239,16 @@ export function navInfo(v) {
 }
 
 const FULL_BRAKE = 9;
+const PULLS = 1.8;
+const BRAKES = 2.2;
+const TIME_GAP = 1.3;
+const EASE = 2 * Math.sqrt(PULLS * BRAKES);
+const calmBefore = (gap) => (EASE / 2) * (Math.sqrt(TIME_GAP * TIME_GAP + (4 * Math.max(0, gap)) / EASE) - TIME_GAP);
 export function idm(v, v0, gap, lv, s0, T) {
-  const a = 1.8;
-  const b = 2.2;
   if (v0 < 0.05) return v > 0 ? -2.5 : 0;
-  const ss = s0 + Math.max(0, v * (T || 1.3) + (v * (v - lv)) / (2 * Math.sqrt(a * b)));
+  const ss = s0 + Math.max(0, v * (T || TIME_GAP) + (v * (v - lv)) / EASE);
   const g = Math.max(gap, 0.05);
-  return Math.max(-FULL_BRAKE, a * (Math.max(-1.2, 1 - Math.pow(v / v0, 4)) - (ss / g) * (ss / g)));
+  return Math.max(-FULL_BRAKE, PULLS * (Math.max(-1.2, 1 - Math.pow(v / v0, 4)) - (ss / g) * (ss / g)));
 }
 
 const LS = {
@@ -996,6 +999,7 @@ function crossBlocked(v, front, c) {
   return W.conn ? W.conn !== c && W.conn.out !== c.out : W.e !== c.out;
 }
 const JUNCTION_LOOK = 120;
+const WAITS_BEFORE = 1.8;
 const bendSpeeds = new WeakMap();
 export function bendSpeed(c) {
   if (c.node.type !== 'pass' || c.bike) return Infinity;
@@ -1020,6 +1024,8 @@ function junctionAfterNext(v) {
   if (isFinite(vmax)) cap = Math.sqrt(vmax * vmax + 3 * Math.max(0, d));
   const yields = n2.type === 'rvl' || n2.type === 'roundabout' || (n2.type === 'prio' && !n2.prio.includes(e2.id));
   if (yields) cap = Math.min(cap, Math.sqrt(30 + 3 * Math.max(0, d)));
+  if (!v.isGhost && n2.type === 'light' && sigState(n2, e2.id, TR.time, c2.sigTurn || c2.turn) !== 'g')
+    cap = Math.min(cap, calmBefore(d - v.v / 2 - clamp(lane.len - v.len, 0, WAITS_BEFORE + (c2.back || 0))));
   return cap;
 }
 function besideFree(v, shift) {
@@ -1148,7 +1154,9 @@ export function stepVeh(v, dt) {
           if (why) {
             stopGap =
               front -
-              (MAP.info.city && !v.isGhost && (n.type === 'light' || v.type !== 'bike') ? 1.8 + (c.back || 0) : 0.4);
+              (MAP.info.city && !v.isGhost && (n.type === 'light' || v.type !== 'bike')
+                ? WAITS_BEFORE + (c.back || 0)
+                : 0.4);
             v.waiting = true;
             v.waitedAt = TR.time;
             if (v.waitsForLearner) learnerGap = stopGap;

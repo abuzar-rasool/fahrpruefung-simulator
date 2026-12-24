@@ -746,3 +746,53 @@ test('a bus that finds a car close ahead brakes instead of standing still at onc
   assert.ok(hardest <= FULL_BRAKE + 1e-6, `${hardest.toFixed(0)} m/s² in one step`);
   assert.ok(front.s - bus.s > (front.len + bus.len) / 2, 'the bus ran into the car');
 });
+
+const SHORT_STREET = 20;
+const redFor = (n, c, from, seconds) =>
+  Array.from({ length: seconds * 2 }, (_, k) => sigState(n, c.in.id, from + k / 2, c.sigTurn || c.turn)).every(
+    (x) => x === 'r',
+  );
+const greenFor = (n, c, from, seconds) =>
+  n.type !== 'light' ||
+  Array.from({ length: seconds * 2 }, (_, k) => sigState(n, c.in.id, from + k / 2, c.sigTurn || c.turn)).every(
+    (x) => x === 'g',
+  );
+function redBehindJunction() {
+  const found = [];
+  for (const n of MAP.nodeList) {
+    if (!['light', 'prio'].includes(n.type)) continue;
+    for (const c of n.conns) {
+      if (c.bike || c.closed || c.turn !== 'straight' || c.out.lane[c.outIdx].len > SHORT_STREET) continue;
+      if (c.in.lane[c.inIdx].len < 45 || (n.type === 'prio' && !n.prio.includes(c.in.id))) continue;
+      const next = endNode(c.out, c.outIdx);
+      const then = next.type === 'light' && usable(c.out, c.outIdx)[0];
+      if (!then) continue;
+      const time = Array.from({ length: 200 }, (_, k) => k / 2).find(
+        (t) => greenFor(n, c, t, 7) && redFor(next, then, t, 14),
+      );
+      if (time != null) found.push({ c, then, time });
+    }
+  }
+  return found;
+}
+
+for (const id of REAL_TOWNS)
+  test(`${id}: a car sees the red light on a short street behind the junction in time`, (t) => {
+    emptyStreets(id);
+    const places = redBehindJunction();
+    if (!places.length) return t.skip('no such place in this city');
+    for (const { c, then, time } of places) {
+      Object.assign(TR, { veh: [], time });
+      const v = car(c.in, c.inIdx, 40, c);
+      Object.assign(v, { v: 11, after: { e: c.out, idx: c.outIdx, c: then } });
+      let hardest = 0;
+      let before = v.v;
+      step(14, () => {
+        if (before > 2) hardest = Math.max(hardest, lossPerSecond(before, v.v));
+        before = v.v;
+      });
+      const place = `${c.id} at ${c.node.id}, then ${c.out.lane[c.outIdx].len.toFixed(0)} m to ${then.node.id}`;
+      assert.ok(v.e === c.out && !v.conn && v.apDist > 0, `${place}: did not stop at the red light`);
+      assert.ok(hardest < 4, `${place}: brakes with ${hardest.toFixed(1)} m/s²`);
+    }
+  });
