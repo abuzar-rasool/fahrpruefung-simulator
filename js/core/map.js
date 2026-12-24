@@ -2782,22 +2782,23 @@ export function fastMerge(n, e) {
     return !!a && (a.kind === 'motorway' || (a.kind !== 'ramp' && a.limit >= 100));
   });
 }
+const oncoming = (a, b) => dot(a.ai.d, b.ai.d) < -0.7;
+const isRightOf = (b, a) => cross(b.ai.d, a.ai.d) > 0.5;
+const isStraightAheadOf = (b, a) =>
+  a.node.arms.every((arm) => arm === a.ai || dot(arm.d, a.ai.d) >= dot(b.ai.d, a.ai.d));
+const turnsBefore = (a, b) => a.turn === 'left' && b.turn !== 'left' && oncoming(a, b);
+const leftWaits = (a, b) => turnsBefore(a, b) && !(isRightOf(a, b) && (a.out === b.in || !isStraightAheadOf(a, b)));
 export function yieldsTo(a, b) {
   const n = a.node;
   if (a.in === b.in) return (!!b.bike && !a.bike && a.turn === 'right') || (!!a.far && !b.far && a.out === b.out);
   if (!n.cr[a.id + '|' + b.id]) return false;
   if (n.type === 'roundabout' || n.type === 'pass') return false;
-  const fa = { x: -a.ai.d.x, z: -a.ai.d.z };
-  const db = b.ai.d;
-  const fromRight = db.x * -fa.z + db.z * fa.x > 0.5;
-  const oncoming = db.x * fa.x + db.z * fa.z > 0.7;
-  const leftRule = a.turn === 'left' && oncoming && b.turn !== 'left';
   if (n.type === 'light') {
     const g = groupOf(n, a.in.id);
     if (g !== groupOf(n, b.in.id)) return false;
     const ownArrow = a.turn !== 'left' || (leftArrow(n, a.in.id) && b.sigTurn !== 'left');
     if (n.arrows && !n.paired && !g && ownArrow) return false;
-    return leftRule || (!oncoming && fromRight);
+    return turnsBefore(a, b) || (isRightOf(b, a) && !oncoming(a, b));
   }
   if (n.type === 'prio') {
     const pa = n.prio.includes(a.in.id);
@@ -2805,9 +2806,8 @@ export function yieldsTo(a, b) {
     if (pb && !pa) return true;
     if (pa && !pb) return false;
     if (pa) return a.pturn === 'left' && b.pturn !== 'left';
-    return fromRight || leftRule;
   }
-  return fromRight || leftRule;
+  return leftWaits(a, b) || (isRightOf(b, a) && !leftWaits(b, a));
 }
 
 const LOCATE = { reach: 60, pad: 1, against: 8, beyond: 3, stay: 4, end: 0.01, near: [], seen: new Set() };
