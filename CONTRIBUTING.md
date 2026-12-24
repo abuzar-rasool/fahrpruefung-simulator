@@ -86,6 +86,7 @@ is still true.
 | `npm run test:e2e` | the real page in headless Chrome |
 | `npm run test:layout` | the browser tests that find a text that does not fit |
 | `npm run test:bot` | a test bot drives 10 full mock tests (about 15 minutes) |
+| `npm run test:speed` | is the game slower than the last release? (about 3 minutes) |
 | `npm run test:online` | all tests on the computers of GitHub |
 
 1. On your computer, run format, lint, typecheck and `npm run test:quick`. The first quick run takes longer: it skips only tests that

@@ -534,6 +534,9 @@ Then run `npm start` and open the address that is printed, on port 8765. The pre
   `activity=street|crossing|cycle|bus|signal` and `spot=<number>`. Keys 1 to 4 choose day, sunset, night and rain.
 - **A model:** `/dev/models.html#leon`. It also opens your own GLB files.
 - **The city without the game:** `dev/city.html`. Measure it with `node tools/citybench.js`; the game with `node tools/citybench.js game-bench`.
+- **Slower than the last release?** `npm run test:speed` builds both versions and lets them take turns on your computer: start, driving, and the
+  mirrors on a slow computer. Close other programs first. `-- drive` measures only one part, `-- against=<tag, commit or dist folder>` takes
+  another version. It needs a real graphics card, so it does not run on GitHub. The limits are in `LIMITS` (`tools/speed_test.js`).
 
 ### Build models again
 

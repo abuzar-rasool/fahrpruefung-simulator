@@ -24,7 +24,7 @@ const USAGE = `node tools/citybench.js <command>
   game-plates        close-ups of a street-name plate and a supplementary plate at 8 m and 15 m, box and city
   game-bench [secs]  the real game in city mode and box mode: the demonstration driver drives the exam route
                      with traffic, cockpit, mirrors and sky; calls and triangles of the main view and each mirror,
-                     frame times with GPU sync`;
+                     frame times with GPU sync; always with WebGL (compare versions with npm run test:speed)`;
 
 function launch() {
   return chromium.launch({
@@ -471,7 +471,7 @@ async function gameBench(secs, range = {}) {
   const chrome = await launch();
   try {
     for (const city of [true, false]) {
-      const game = await gamePage(chrome, dist.url, city, !!range.gpu);
+      const game = await gamePage(chrome, dist.url, city, !!range.gpu, '&webgpu=0');
       const cdp = range.profile ? await game.page.context().newCDPSession(game.page) : null;
       if (cdp) {
         await cdp.send('Profiler.enable');
