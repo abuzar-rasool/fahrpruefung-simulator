@@ -7,7 +7,7 @@ export const STREET_FIELDS = blank(
     'nb poly len band hw tl bb vcap trimA trimB core lanes lane blane isl lowered drives msigns perDay levels short',
     'pk turns markings zebra zebraNear median slip bus dead realAt mid cut sign30 ring vb carSlots fstr private',
     'riders cond noThrough closure narrow res laneEnd bay inJx exit lot centre bikeStreet cf school temp rail walkBlocks dbl',
-    'advisory solids gaps outside maybeOutside surface bumps',
+    'advisory solids gaps outside maybeOutside lit surface bumps',
   ].join(' '),
 );
 

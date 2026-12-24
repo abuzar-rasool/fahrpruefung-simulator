@@ -1,0 +1,187 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { MAP } from '../../js/core/map.js';
+import { bayDepth } from '../../js/core/bays.js';
+import { decodeBuildingTile } from '../../js/core/tiles.js';
+import { isLit } from '../../js/core/town-limits.js';
+import { decodeCell, prepareView, runSlice } from '../../js/core/world-cells.js';
+import { LAMP_TOPS, PROP_FIELDS } from '../../js/render/stream-detail.js';
+import { buildingTilesFor, mapRoads, meshTile, roadIndex, tileParts } from '../../js/render/stream-mesh.js';
+import { streetProps } from '../../js/render/streetprops.js';
+import { workerDetail } from '../../js/render/world-detail.js';
+import { bakeWorld, cellText } from '../../tools/split_world.js';
+import { realTown, townDir } from '../helpers/real-town.js';
+import { gridTown } from '../helpers/world.js';
+
+const finish = (job) => runSlice(job, () => true).value;
+
+test('the map decides which street has lamps; without data the town is lit and the country is dark', () => {
+  const lit = [
+    { kind: 'zone' },
+    { kind: 'town' },
+    { kind: 'main' },
+    { kind: 'zone', sw: 0, vb: true },
+    { kind: 'main', slip: true },
+    { kind: 'land', outside: false },
+    { kind: 'land', lit: true },
+    { kind: 'ramp', lit: true },
+    { kind: 'town', outside: true, lit: true },
+  ];
+  const dark = [
+    { kind: 'land' },
+    { kind: 'town', outside: true },
+    { kind: 'main', outside: true },
+    { kind: 'motorway' },
+    { kind: 'motorway', outside: false },
+    { kind: 'ramp', outside: false },
+    { kind: 'main', lit: false },
+    { kind: 'zone', lit: false },
+    { kind: 'land', outside: false, lit: false },
+  ];
+  for (const e of lit) assert.equal(isLit(e), true, JSON.stringify(e));
+  for (const e of dark) assert.equal(isLit(e), false, JSON.stringify(e));
+});
+
+const files = new Map();
+function buildings(id, [a, b]) {
+  const file = path.join(townDir(id), `t_${a}_${b}.bin`);
+  if (!files.has(file))
+    files.set(
+      file,
+      fs.existsSync(file) ? decodeBuildingTile(new Uint8Array(fs.readFileSync(file))) : { parts: [], flags: [] },
+    );
+  return files.get(file);
+}
+
+function lampsIn(id, wanted) {
+  const { roads, nodes } = mapRoads(MAP);
+  const worldLamps = streetProps(MAP, { lampProps: true })
+    .poles.filter((p) => p.lamp != null)
+    .map((p) => ({ x: p.x, z: p.z, y: p.y, h: p.lamp }));
+  const lamps = [];
+  for (const [key, keys] of roadIndex(roads, nodes)) {
+    if (![...keys.roads].some((ri) => wanted.has(MAP.edgeList[ri]))) continue;
+    const [i, j] = key.split(',').map(Number);
+    const decoded = buildingTilesFor(i, j).map((at) => buildings(id, at));
+    const parts = tileParts(decoded, i, j);
+    const { props } = meshTile({ i, j, parts, roads, nodes, keys, detail: true, skipRoads: true, decoded, worldLamps });
+    for (const name of Object.keys(LAMP_TOPS))
+      for (let k = 0; k < (props[name]?.length || 0); k += PROP_FIELDS)
+        lamps.push({ name, x: props[name][k], z: props[name][k + 1], y: props[name][k + 3], decoded });
+  }
+  return lamps;
+}
+
+const beside = (e, lamps) =>
+  lamps.filter((l) => {
+    const at = e.poly.project(l.x, l.z);
+    return at.s > e.trimA && at.s < e.len - e.trimB && at.dist < e.hw + 1.2;
+  });
+
+const longest = (count, fits) =>
+  MAP.edgeList
+    .filter((e) => !e.lot && e.len > 120 && fits(e))
+    .sort((a, b) => b.len - a.len)
+    .slice(0, count);
+
+test('Offenbach: living streets have lamps, slip roads of the Autobahn and country roads have none', () => {
+  realTown('offenbach');
+  const living = longest(12, (e) => e.vb);
+  const country = longest(4, (e) => e.kind === 'land' || e.kind === 'ramp');
+  const lamps = lampsIn('offenbach', new Set([...living, ...country]));
+  for (const e of living) {
+    const n = beside(e, lamps).length;
+    assert.ok(n >= Math.floor(e.len / 90), `${e.street} ${e.id}: ${n} lamps on ${Math.round(e.len)} m`);
+  }
+  const own = country.map((e) => [e, beside(e, lamps)]);
+  for (const [e, here] of own) {
+    const others = MAP.edgeList.filter((o) => o !== e && isLit(o));
+    const stray = here.filter((l) => !others.some((o) => o.poly.project(l.x, l.z).dist < o.hw + 1.2));
+    assert.deepEqual(stray, [], `${e.street} ${e.id} stays dark`);
+  }
+});
+
+test('Paderborn: the field e.lit of a street wins over the simple rule', () => {
+  realTown('paderborn');
+  const living = longest(3, (e) => e.vb);
+  const main = longest(3, (e) => e.kind === 'main' && !e.outside);
+  const country = longest(3, (e) => e.outside && !e.levels);
+  const ramps = longest(3, (e) => e.kind === 'ramp');
+  const before = lampsIn('paderborn', new Set([...living, ...main]));
+  for (const e of [...living, ...main]) assert.ok(beside(e, before).length > 1, `${e.street} ${e.id} is lit`);
+  for (const e of [...living, ...main]) e.lit = false;
+  for (const e of [...country, ...ramps]) e.lit = true;
+  const after = lampsIn('paderborn', new Set([...living, ...main, ...country, ...ramps]));
+  for (const e of [...living, ...main])
+    assert.ok(beside(e, after).length < beside(e, before).length / 2, `${e.street} ${e.id} is dark`);
+  for (const e of [...country, ...ramps])
+    assert.ok(beside(e, after).length >= e.len / 90, `${e.street} ${e.id} ${e.kind}: ${beside(e, after).length} lamps`);
+});
+
+test('no lamp of a street without pavement stands on a road, in a house, on a driveway or in a parking bay', () => {
+  realTown('paderborn');
+  const streets = new Set(longest(150, (e) => !e.sw && isLit(e)));
+  const near = lampsIn('paderborn', streets);
+  const wrong = [];
+  let seen = 0;
+  for (const e of streets)
+    for (const l of beside(e, near)) {
+      if (Math.abs(e.poly.project(l.x, l.z).dist - e.hw - 0.9) > 0.01) continue;
+      seen++;
+      const where = `${e.street} ${Math.round(l.x)},${Math.round(l.z)}`;
+      for (const o of MAP.edgeList) {
+        const [x0, x1, z0, z1] = o.bb;
+        if (l.x < x0 - 12 || l.x > x1 + 12 || l.z < z0 - 12 || l.z > z1 + 12 || o.levels) continue;
+        const at = o.poly.project(l.x, l.z);
+        if (at.dist < o.hw + 0.3) wrong.push('road ' + where);
+        const { bay } = o;
+        if (bay && at.d * bay.side > 0 && at.s > bay.s0 && at.s < bay.s1 && at.dist < o.hw + bayDepth(bay))
+          wrong.push('bay ' + where);
+      }
+      for (const { parts, ground } of l.decoded) {
+        for (const [, [x, z, hl, hw, turn]] of parts) {
+          const [dx, dz, c, s] = [l.x - x, l.z - z, Math.cos(turn), Math.sin(turn)];
+          if (Math.abs(dx * c + dz * s) < hl && Math.abs(dz * c - dx * s) < hw) wrong.push('house ' + where);
+        }
+        for (const [kind, width] of [
+          ['service', 4.6],
+          ['lane', 3.2],
+        ])
+          for (const line of ground?.[kind] || [])
+            for (let k = 0; k + 3 < line.length; k += 2) {
+              const [ax, az, bx, bz] = line.slice(k, k + 4);
+              const [ex, ez] = [bx - ax, bz - az];
+              const t = Math.min(1, Math.max(0, ((l.x - ax) * ex + (l.z - az) * ez) / (ex * ex + ez * ez || 1)));
+              if (Math.hypot(ax + ex * t - l.x, az + ez * t - l.z) < width / 2) wrong.push('driveway ' + where);
+            }
+      }
+    }
+  assert.ok(seen > 200, `${seen} lamps`);
+  assert.deepEqual(wrong, []);
+});
+
+test('a joined map stores lamps by the same rule as a whole city', () => {
+  const town = gridTown();
+  const main = town.edges.flatMap(([, , kind], i) => (kind === 'main' ? [i] : []));
+  const lampsOf = (limits) => {
+    const { world, records } = bakeWorld({ ...town, limits });
+    const stored = new Set();
+    const roads = new Map();
+    for (const key of world.keys) {
+      const text = cellText(records, key);
+      const M = finish(prepareView(world, null, new Map([[key, finish(decodeCell(key, text))]])))();
+      for (const p of M.world.props.poles) if (p.lamp != null) stored.add(p.edge);
+      if (world.detail.includes(key)) for (const r of workerDetail(key, text).roads) roads.set(`${r.i}`, r.lit);
+    }
+    return { stored, roads };
+  };
+  const all = lampsOf({ outside: [], unsure: [] });
+  const [gone, ...kept] = main;
+  const some = lampsOf({ outside: [gone], unsure: [] });
+  assert.ok(all.stored.has('q' + gone) && all.roads.get(`${gone}`));
+  assert.ok(!some.stored.has('q' + gone));
+  assert.equal(some.roads.get(`${gone}`), false);
+  for (const i of kept) assert.equal(some.stored.has('q' + i), all.stored.has('q' + i));
+});

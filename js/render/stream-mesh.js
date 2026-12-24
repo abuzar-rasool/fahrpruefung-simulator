@@ -1,6 +1,7 @@
 import { Color, DataUtils } from 'three';
 import { heightAt } from '../core/levels.js';
 import { stonesOf } from '../core/paving.js';
+import { isLit } from '../core/town-limits.js';
 import { bridgeFaces, bridgeSections, embankments } from './bridges.js';
 import { profileLine, roadProfiles } from './road-height.js';
 import { BUILDING_TILE, ON_ROAD } from '../core/tiles.js';
@@ -62,6 +63,7 @@ export function graphRoads(graph) {
       vb,
       lot: !!(f & 32),
       dead: !!(f & 8),
+      lit: isLit({ kind }),
       surface: vb ? 'zone' : SURFACE[kind] || 'asph',
       center: !oneway && !vb && kind !== 'zone' && kind !== 'ramp' && kind !== 'motorway',
       edgeLine: kind === 'land' || kind === 'ramp' || kind === 'motorway',
@@ -114,6 +116,7 @@ export function mappedRoad(e, i, a, b, profile) {
     vb,
     lot: !!e.lot,
     dead: !!e.dead,
+    lit: isLit(e),
     surface: vb ? 'zone' : SURFACE[kind] || 'asph',
     stones: stonesOf(e),
     center: !!e.center,
@@ -529,6 +532,7 @@ export function meshTile(job) {
         look,
         site: job.site,
         worldLamps: job.worldLamps,
+        houses: decoded.flatMap((tile) => tile.parts),
       })
     : { props: {}, trees: new Float32Array(0), drives: [] };
   const start = G.plain.n;

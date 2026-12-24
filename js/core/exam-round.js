@@ -1,4 +1,5 @@
-import { EXAM, TASK_S, Trip, isOutside, outsideSeconds, reach, roadSeconds, stepOf, stepsTo } from './exam-route.js';
+import { EXAM, TASK_S, Trip, outsideSeconds, reach, roadSeconds, stepOf, stepsTo } from './exam-route.js';
+import { isOutside } from './town-limits.js';
 import { boxPlaces } from './bays.js';
 import { countRushed } from './lane-choice.js';
 import { addAll, hyp } from './util.js';
