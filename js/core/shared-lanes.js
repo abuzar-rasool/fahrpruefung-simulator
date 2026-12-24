@@ -31,12 +31,15 @@ function runsAgainstOthers(M, e, idx) {
   const metres = new Map();
   const from = new Map();
   let roads = [];
-  let seen = '';
+  const seen = [NaN, NaN, NaN, NaN];
   for (let d = SHARED.step / 2; d < lane.len; d += SHARED.step) {
     const p = lane.at(d);
-    const cells = [p.x - REACH, p.x + REACH, p.z - REACH, p.z + REACH].map((v) => Math.floor(v / segs.cell)).join();
-    if (cells !== seen) {
-      seen = cells;
+    const x0 = Math.floor((p.x - REACH) / segs.cell);
+    const x1 = Math.floor((p.x + REACH) / segs.cell);
+    const z0 = Math.floor((p.z - REACH) / segs.cell);
+    const z1 = Math.floor((p.z + REACH) / segs.cell);
+    if (x0 !== seen[0] || x1 !== seen[1] || z0 !== seen[2] || z1 !== seen[3]) {
+      seen.splice(0, 4, x0, x1, z0, z1);
       const near = new Set(gridNear(segs, p.x, p.z, REACH, NEAR_LANE).map((i) => segs.items[i].e));
       roads = [...near].filter((o) => o !== e && !o.noAI && !o.lot);
     }
