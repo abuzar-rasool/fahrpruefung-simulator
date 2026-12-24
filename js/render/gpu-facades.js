@@ -1,6 +1,7 @@
 import {
   abs,
   attribute,
+  bumpMap,
   cameraPosition,
   dFdx,
   dFdy,
@@ -96,8 +97,10 @@ export function masonry(m, table, photos, environment, reach) {
   const cover = front.element(3);
   const near = smoothstep(reach * 0.6, reach * 0.9, far).oneMinus();
   const stone = photos ? mix(plasterOrBrick(photos.walls.map.value, along, relief.w), vec3(1), cover.x) : vec3(1);
-  const wet = reference('value', 'float', environment.envWet).mul(0.1).oneMinus();
-  const wall = mix(paint.mul(0.86), surface.rgb.mul(stone), near).mul(wet).toVar();
+  const wet = reference('value', 'float', environment.envWet).mul(0.14).oneMinus();
+  const footing = smoothstep(0, 2.6, positionWorld.y).mul(0.28).add(0.72);
+  const heightLift = smoothstep(2, 14, positionWorld.y).mul(0.08).add(0.95);
+  const wall = mix(paint.mul(0.86), surface.rgb.mul(stone), near).mul(wet).mul(footing).mul(heightLift).toVar();
   const mask = surface.a.mul(near);
   let inside = interior.rgb;
   if (photos) {
@@ -114,7 +117,7 @@ export function masonry(m, table, photos, environment, reach) {
     reference('value', 'float', environment.envOn),
   );
   const grazing = abs(dot(out, eye)).oneMinus();
-  const mirror = grazing.pow(3).mul(0.6).add(0.17);
+  const mirror = grazing.pow(3).mul(0.68).add(0.2);
   const street = reflection(reflect(eye.negate(), out), view.w);
   const pane = mix(inside.mul(0.72), street, mirror).mul(daylight);
   const evening = view.w;
@@ -131,7 +134,12 @@ export function masonry(m, table, photos, environment, reach) {
     .add(glow)
     .mul(mask)
     .add(streetGlow(environment, wall.mul(mask.oneMinus())));
-  m.roughnessNode = float(0.9);
+  const vertical = abs(out.y).oneMinus().clamp(0, 1);
+  const reliefHeight = dot(stone, vec3(0.3, 0.59, 0.11))
+    .mul(0.6)
+    .add(cover.x.mul(0.1));
+  m.normalNode = bumpMap(reliefHeight, float(0.45).mul(near).mul(vertical).mul(mask.oneMinus()));
+  m.roughnessNode = mix(float(0.9), float(0.08), mask);
   m.needsUpdate = true;
 }
 

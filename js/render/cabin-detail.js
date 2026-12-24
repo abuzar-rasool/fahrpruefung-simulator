@@ -30,6 +30,81 @@ export function upholsteryWeave() {
   return map;
 }
 
+export function pebbleRoughness() {
+  const size = 64;
+  const pixels = new Uint8Array(size * size * 4);
+  const cell = (x, y) => {
+    const u = ((x % size) + size) % size;
+    const v = ((y % size) + size) % size;
+    const n = Math.sin(u * 12.9898 + v * 78.233) * 43758.5453;
+    return n - Math.floor(n);
+  };
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const fine = cell(x, y);
+      const broad =
+        (cell(x >> 1, y >> 1) +
+          cell((x + 2) >> 1, y >> 1) +
+          cell(x >> 1, (y + 2) >> 1) +
+          cell((x + 2) >> 1, (y + 2) >> 1)) *
+        0.25;
+      const g = Math.round(196 + fine * 30 + broad * 24);
+      const i = 4 * (y * size + x);
+      pixels[i] = pixels[i + 1] = pixels[i + 2] = g;
+      pixels[i + 3] = 255;
+    }
+  }
+  const map = new THREE.DataTexture(pixels, size, size);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.generateMipmaps = true;
+  map.minFilter = THREE.LinearMipmapLinearFilter;
+  map.magFilter = THREE.LinearFilter;
+  map.needsUpdate = true;
+  return map;
+}
+
+export function bakeCabinAO(root) {
+  root.updateMatrixWorld(true);
+  const invRoot = root.matrixWorld.clone().invert();
+  const toCabin = new THREE.Matrix4();
+  const pt = new THREE.Vector3();
+  const step = (a, b, x) => THREE.MathUtils.smoothstep(x, a, b);
+  const skip = /Paint|Glass|Frit|Screen|Lens|Hands|Skin|Cuff|Sleeve/i;
+  root.traverse((o) => {
+    if (!o.isMesh || !o.geometry || !o.material || Array.isArray(o.material)) return;
+    if (o.material.transparent || skip.test(o.name) || skip.test(o.material.name || '')) return;
+    const pos = o.geometry.getAttribute('position');
+    if (!pos) return;
+    toCabin.multiplyMatrices(invRoot, o.matrixWorld);
+    const existing = o.geometry.getAttribute('color');
+    const col = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      pt.fromBufferAttribute(pos, i).applyMatrix4(toCabin);
+      const glassCrevice = 1 - 0.34 * step(2.1, 2.38, pt.x) * (1 - step(0.95, 1.12, pt.y));
+      const footwell = 0.62 + 0.38 * step(0.62, 0.94, pt.y);
+      const corner = 1 - 0.22 * step(0.58, 0.78, Math.abs(pt.z)) * (1 - step(0.92, 1.14, pt.y));
+      const hood =
+        1 -
+        0.2 *
+          (1 - step(0.06, 0.24, Math.abs(pt.z + 0.37))) *
+          step(1.72, 1.94, pt.x) *
+          (1 - step(1.98, 2.12, pt.x)) *
+          (1 - step(1.0, 1.12, pt.y));
+      const ao = THREE.MathUtils.clamp(glassCrevice * footwell * corner * hood, 0.48, 1);
+      if (existing) {
+        col[i * 3] = existing.getX(i) * ao;
+        col[i * 3 + 1] = existing.getY(i) * ao;
+        col[i * 3 + 2] = existing.getZ(i) * ao;
+      } else {
+        col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = ao;
+      }
+    }
+    o.geometry.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    o.material.vertexColors = true;
+    o.material.needsUpdate = true;
+  });
+}
+
 export function wheelLacing() {
   const count = 144;
   const thread = new THREE.InstancedMesh(
@@ -173,4 +248,44 @@ export function wheelControls() {
   const controls = new THREE.Mesh(geometry, material);
   controls.receiveShadow = true;
   return controls;
+}
+
+export function wheelHubRing() {
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(0.056, 0.0032, 10, 32),
+    new THREE.MeshStandardMaterial({ color: 0xcbd1d8, metalness: 0.88, roughness: 0.22, envMapIntensity: 1.35 }),
+  );
+  ring.position.set(0, -0.004, 0.021);
+  ring.receiveShadow = true;
+  return ring;
+}
+
+export function sunBand() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 16;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  const grad = ctx.createLinearGradient(0, 0, 0, 64);
+  grad.addColorStop(0, 'rgba(6, 12, 18, 0.42)');
+  grad.addColorStop(0.45, 'rgba(8, 16, 24, 0.16)');
+  grad.addColorStop(0.85, 'rgba(8, 16, 24, 0)');
+  grad.addColorStop(1, 'rgba(8, 16, 24, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 16, 64);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const geo = new THREE.BufferGeometry();
+  const w = 0.82;
+  geo.setAttribute(
+    'position',
+    new THREE.Float32BufferAttribute([1.63, 1.56, -w, 1.63, 1.56, w, 1.79, 1.43, w, 1.79, 1.43, -w], 3),
+  );
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute([0, 1, 1, 1, 1, 0, 0, 0], 2));
+  geo.setIndex([0, 1, 2, 0, 2, 3]);
+  const mesh = new THREE.Mesh(
+    geo,
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide }),
+  );
+  mesh.renderOrder = 3;
+  return mesh;
 }

@@ -3,25 +3,36 @@ import {
   attribute,
   cameraPosition,
   diffuseColor,
+  dot,
+  fract,
   materialReference,
+  mix,
   normalViewGeometry,
   positionGeometry,
   positionLocal,
   positionViewDirection,
   reference,
   referenceAttribute,
+  sin,
+  smoothstep,
   texture,
   uv,
   vec2,
   vec3,
+  vec4,
 } from 'three/tsl';
 import { installTreeNodes, WIND } from './trees.js';
 
 class LeafLighting extends PhongLightingModel {
   direct({ lightDirection, lightColor, reflectedLight }) {
-    const wrapped = normalViewGeometry.dot(lightDirection).add(0.3).div(1.3).clamp();
-    const back = positionViewDirection.negate().dot(lightDirection).clamp().pow(3);
-    const irradiance = vec3(0.5, 0.5, 0.25).mul(back).add(wrapped).mul(lightColor);
+    const wrapped = normalViewGeometry.dot(lightDirection).add(0.34).div(1.34).clamp();
+    const back = positionViewDirection.negate().dot(lightDirection).clamp().pow(2.6);
+    const crown = smoothstep(1.6, 8.5, positionGeometry.y);
+    const ao = mix(0.58, 1.12, crown);
+    const trans = vec3(0.62, 0.66, 0.26)
+      .mul(back)
+      .mul(mix(0.55, 1.2, crown));
+    const irradiance = trans.add(wrapped.mul(ao)).mul(lightColor);
     reflectedLight.directDiffuse.addAssign(irradiance.mul(diffuseColor.rgb).div(Math.PI));
   }
 }
@@ -50,7 +61,10 @@ function impostor(mat) {
   mat.positionNode = vec3(facing.x, positionLocal.y, facing.y);
   const cell = attribute('iCell', 'vec2');
   const coord = uv().flipY().mul(0.98).add(vec2(0.01, 0.02)).add(cell).mul(0.25);
-  mat.colorNode = texture(mat.map, coord).mul(materialReference('color', 'color'));
+  const vary = fract(sin(dot(centre, vec2(12.9898, 78.233))).mul(43758.5453));
+  const tint = mix(vec3(0.86, 0.91, 0.84), vec3(1.08, 1.04, 0.92), vary);
+  const tex = texture(mat.map, coord);
+  mat.colorNode = vec4(tex.rgb.mul(materialReference('color', 'color')).mul(tint), tex.a);
 }
 
 export function enableTreeNodes() {

@@ -6,7 +6,7 @@ import { TAU, clamp, kmh } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { TR } from '../sim/traffic.js';
 import { EX } from '../sim/examiner.js';
-import { demisterVents, wheelControls, wheelLacing } from './cabin-detail.js';
+import { bakeCabinAO, demisterVents, sunBand, wheelControls, wheelHubRing, wheelLacing } from './cabin-detail.js';
 import { MG } from './world.js';
 import { CAR, P } from '../sim/player.js';
 
@@ -78,9 +78,10 @@ export function buildCockpit(car, renderer) {
         o.castShadow = /^(Liner|Pillar)$/.test(o.material.name);
       }
     });
-    g.add(model, demisterVents());
+    bakeCabinAO(model);
+    g.add(model, demisterVents(), sunBand());
     const w = part('Wheel');
-    if (w) spin.add(w, wheelLacing(), wheelControls());
+    if (w) spin.add(w, wheelLacing(), wheelControls(), wheelHubRing());
     const col = part('Column');
     if (col) yawG.add(col);
     const hm = part('Hands');
@@ -185,7 +186,7 @@ export function buildCockpit(car, renderer) {
       generateMipmaps: !native && !lowEnd,
       minFilter: native || lowEnd ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter,
     });
-    const cam = new THREE.PerspectiveCamera(fov, w / h, 0.3, lowEnd ? 260 : 420);
+    const cam = new THREE.PerspectiveCamera(fov, w / h, 0.3, lowEnd ? 240 : 340);
     cam.position.copy(at);
     cam.rotation.order = 'YXZ';
     cam.rotation.y = Math.PI / 2 + yaw;
@@ -286,9 +287,9 @@ export function buildCockpit(car, renderer) {
     const o = part(n);
     return o ? o.position.clone() : new THREE.Vector3(...d);
   };
-  mirror(0.25, 0.064, anchor('MirrorI', [1.83, 1.43, 0]), 0, 12.5, 768, 192, 'inside', 1);
-  mirror(0.185, 0.115, anchor('MirrorL', [2.0, 1.03, -0.99]), -0.16, 15, 512, 256, 'door', -1);
-  mirror(0.185, 0.115, anchor('MirrorR', [2.0, 1.03, 0.99]), 0.16, 15, 512, 256, 'door', 1);
+  mirror(0.25, 0.064, anchor('MirrorI', [1.83, 1.43, 0]), 0, 12.5, 512, 128, 'inside', 1);
+  mirror(0.185, 0.115, anchor('MirrorL', [2.0, 1.03, -0.99]), -0.16, 15, 384, 192, 'door', -1);
+  mirror(0.185, 0.115, anchor('MirrorR', [2.0, 1.03, 0.99]), 0.16, 15, 384, 192, 'door', 1);
   if (!model) {
     box(dark, 0.05, 0.05, 0.1, 2.02, 1.0, -0.92);
     box(dark, 0.05, 0.05, 0.1, 2.02, 1.0, 0.92);

@@ -108,9 +108,26 @@ export function streetGlow(environment, colour, gloss = null, puddles = null) {
         .toVar();
       const light = pooled(nodes).mul(ground).toVar();
       const shine = vec3(0).toVar();
-      const sharp = mix(70, 420, pond).toVar();
-      const mirrored = (toLight) => max(dot(facing, toLight.add(eye).normalize()), 0).pow(sharp);
+      let mirrored = null;
+      if (film) {
+        const sharp = mix(-45, -180, pond).toVar();
+        const flat = vec2(eye.x, eye.z);
+        const fwd = flat.div(max(flat.length(), 0.001)).toVar();
+        const side = vec2(fwd.y.negate(), fwd.x).toVar();
+        const stretch = mix(0.42, 0.22, pond).toVar();
+        const ripple = sin(positionWorld.x.mul(13.7).add(positionWorld.z.mul(9.3)))
+          .mul(mix(0.022, 0.009, pond))
+          .toVar();
+        mirrored = (toLight) => {
+          const half = toLight.add(eye).toVar();
+          const invH = float(1).div(max(half.y, 0.05));
+          const across = dot(half.xz, side).mul(1.35).mul(invH).add(ripple);
+          const along = dot(half.xz, fwd).mul(stretch).mul(invH);
+          return exp(across.mul(across).add(along.mul(along)).mul(sharp));
+        };
+      }
       const needed = ground.lessThan(0.995);
+      const lampReach = film ? 3025 : 900;
       If(film ? needed.or(film.greaterThan(0)) : needed, () => {
         Loop(nodes.lampCount, ({ i }) => {
           const lamp = nodes.lampAt.element(i).toVar();
@@ -119,45 +136,60 @@ export function streetGlow(environment, colour, gloss = null, puddles = null) {
           });
           const away = lamp.xyz.sub(positionWorld).toVar();
           const r2 = dot(away, away).toVar();
-          const r = r2.sqrt().toVar();
-          const towards = away.div(max(r, 0.001)).toVar();
-          const tint = nodes.lampColour.element(i).xyz;
-          light.addAssign(
-            tint.mul(
-              ground
-                .oneMinus()
-                .mul(lamp.w)
-                .div(max(r2, 1))
-                .mul(smoothstep(9, 30, r).oneMinus())
-                .mul(smoothstep(0.02, 0.45, towards.y))
-                .mul(max(dot(facing, towards), 0)),
-            ),
-          );
-          if (film) shine.addAssign(tint.mul(lamp.w.mul(0.55).mul(mirrored(towards)).div(max(r2, 1))));
+          If(r2.lessThan(lampReach), () => {
+            const r = r2.sqrt().toVar();
+            const towards = away.div(max(r, 0.001)).toVar();
+            const tint = nodes.lampColour.element(i).xyz;
+            light.addAssign(
+              tint.mul(
+                ground
+                  .oneMinus()
+                  .mul(lamp.w)
+                  .div(max(r2, 1))
+                  .mul(smoothstep(9, 30, r).oneMinus())
+                  .mul(smoothstep(0.02, 0.45, towards.y))
+                  .mul(max(dot(facing, towards), 0)),
+              ),
+            );
+            if (mirrored)
+              shine.addAssign(
+                tint.mul(
+                  lamp.w
+                    .mul(0.8)
+                    .mul(mirrored(towards))
+                    .div(max(r2, 1))
+                    .mul(smoothstep(22, 55, r).oneMinus()),
+                ),
+              );
+          });
         });
       });
       const peak = max(light.r, max(light.g, light.b)).div(LAMP_LIMIT).toVar();
       light.divAssign(peak.mul(peak).add(1).sqrt());
       Loop(nodes.beamCount, ({ i }) => {
         const source = nodes.beamAt.element(i).toVar();
-        If(source.w.greaterThan(0), () => {
+        If(source.w.lessThanEqual(0), () => {
+          Break();
+        });
+        const delta = positionWorld.sub(source.xyz);
+        const r2 = dot(delta, delta).toVar();
+        If(r2.lessThan(5625), () => {
           const { away, energy } = beam(positionWorld, source, nodes.beamAim.element(i).xy);
           const strong = energy.toVar();
-          const r2 = dot(away, away).toVar();
           const towards = away.div(r2.add(0.0001).sqrt()).negate().toVar();
           const q = strong
             .mul(max(dot(facing, towards), 0).add(0.035))
             .div(r2.add(1))
             .toVar();
           light.addAssign(vec3(1, 0.94, 0.84).mul(q.div(q.mul(0.6).add(1))));
-          if (film) shine.addAssign(vec3(1, 0.95, 0.86).mul(strong.mul(0.0009).mul(mirrored(towards))));
+          if (mirrored) shine.addAssign(vec3(1, 0.95, 0.86).mul(strong.mul(0.0011).mul(mirrored(towards))));
         });
       });
       sum.assign(paint.mul(light));
       if (film) {
-        const rim = max(dot(facing, eye), 0).oneMinus().pow(5).mul(0.98).add(0.02);
-        shine.mulAssign(pond.mul(0.6).add(0.4));
-        shine.addAssign(nodes.sky.mul(rim).mul(pond.mul(0.66).add(0.34)));
+        const rim = max(dot(facing, eye), 0).oneMinus().pow(4.5).mul(0.98).add(0.02);
+        shine.mulAssign(pond.mul(0.65).add(0.35));
+        shine.addAssign(nodes.sky.mul(rim).mul(pond.mul(0.75).add(0.25)));
         sum.addAssign(shine.mul(film));
       }
     });

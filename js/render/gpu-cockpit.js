@@ -32,7 +32,7 @@ export function mirrorGlass(map) {
   const st = uv();
   const edge = smoothstep(vec2(0), vec2(0.08), min(st, st.oneMinus()));
   const shade = mix(0.92, 1, edge.x.mul(edge.y));
-  mat.fragmentNode = vec4(
+  mat.outputNode = vec4(
     filteredMirror(map, st)
       .mul(vec3(0.89, 0.92, 0.93))
       .mul(shade),
@@ -59,6 +59,20 @@ export function mirrorPanel(map, rect, extent) {
   const glass = filteredMirror(map, st).mul(vec3(0.94, 0.97, 0.99));
   const frame = mix(vec3(0.008, 0.012, 0.019), vec3(0.2, 0.25, 0.31), smoothstep(-1.6, -0.5, d));
   mat.fragmentNode = vec4(mix(glass, frame, smoothstep(-3.4, -2.5, d)), smoothstep(-1, 0, d).oneMinus());
+  const ownSetup = mat.setup.bind(mat);
+  mat.setup = (builder) => {
+    if (builder.renderer.getMRT()) {
+      const saved = mat.fragmentNode;
+      mat.outputNode = saved;
+      mat.fragmentNode = null;
+      try {
+        return ownSetup(builder);
+      } finally {
+        mat.fragmentNode = saved;
+      }
+    }
+    return ownSetup(builder);
+  };
   return mat;
 }
 
@@ -82,7 +96,7 @@ export function tyreMaterial(track, opacity, caution = uniform(0)) {
     .pow(2.2)
     .mul(1.6);
   const color = mix(paper, mix(vec3(0.016), paper, ink), rim);
-  mat.fragmentNode = vec4(color, opacity.mul(fade).mul(max(fill, edge)).pow(1.6));
+  mat.outputNode = vec4(color, opacity.mul(fade).mul(max(fill, edge)).pow(1.6));
   return mat;
 }
 
@@ -102,7 +116,7 @@ export function glowMaterial(opacity) {
   const color = mix(vec3(0.1, 0.42, 1), vec3(0.62, 0.86, 1), core)
     .pow(2.2)
     .mul(1.6);
-  mat.fragmentNode = vec4(
+  mat.outputNode = vec4(
     color,
     opacity
       .mul(fade)
