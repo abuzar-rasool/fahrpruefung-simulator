@@ -1069,6 +1069,11 @@ function riderDrift(v, dt) {
   v.loH = -Math.atan2(d, Math.max(v.v * dt, 1e-3));
   return 1e9;
 }
+const LAST_STOP = { brake: 4, behind: 8 };
+function decidesHere(v, front, c) {
+  if (!MAP.info.city || !v.isGhost || front >= Math.max(0, (v.v * v.v) / (2 * LAST_STOP.brake))) return false;
+  return !v.lead || v.leadGap > front + c.poly.len + LAST_STOP.behind;
+}
 export function stepVeh(v, dt) {
   if (v.jamHold && holdQueueHead(v)) return;
   const e = v.e;
@@ -1141,7 +1146,11 @@ export function stepVeh(v, dt) {
             if (why === 2 && v.v < 0.5) v.waitT += dt;
           } else {
             v.waiting = false;
-            if (front < (v.isGhost && n.type === 'light' ? -0.8 : 1) && !(v.tookPrio && v.v < 2.5)) v.commit = true;
+            if (
+              decidesHere(v, front, c) ||
+              (front < (v.isGhost && n.type === 'light' ? -0.8 : 1) && !(v.tookPrio && v.v < 2.5))
+            )
+              v.commit = true;
           }
         }
       }

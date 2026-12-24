@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MAP, yieldsTo } from '../../js/core/map.js';
+import { MAP, sigState, yieldsTo } from '../../js/core/map.js';
 import { signalSide } from '../../js/core/roundabouts.js';
 import { hyp } from '../../js/core/util.js';
 import { CITIES } from '../../js/data/cities.js';
@@ -21,6 +21,7 @@ const turnsOf = (map) => map.nodeList.flatMap((n) => Object.values(n.connMap || 
 const lengthOf = (c) => c.in.lane[c.inIdx].len;
 const startOf = (c) => (c.inIdx === 0 ? c.in.na : c.in.nb);
 const waysInto = (c) => (startOf(c).conns || []).filter((q) => !q.bike && q.out === c.in && q.outIdx === c.inIdx);
+const crossesLate = (c, o) => c.node.cr[c.id + '|' + o.id]?.[0] > 8;
 const evenly = (list, count) => list.filter((_, i) => i % Math.ceil(list.length / count) === 0);
 
 function showTheWay(ways, { v = 8, front = 45, seconds = 40, others = [], each = () => {} } = {}) {
@@ -157,6 +158,36 @@ test('the demo drive does not roll over the line when there is room beyond the j
       assert.ok(rolled < 0.2, `${id} ${c.id}: rolls ${rolled.toFixed(1)} m`);
     }
   }
+});
+
+test('the demo drive does not stop dead behind the stop line when somebody stands in the junction', () => {
+  let driven = 0;
+  const green = (c, t) => [0, 4, 8, 12].every((k) => sigState(c.node, c.in.id, t + k, c.turn) === 'g');
+  const steps = Array.from({ length: 240 }, (_, i) => i / 2);
+  for (const { id } of CITIES) {
+    useTown(id);
+    const places = turnsOf(MAP)
+      .filter((c) => c.node.type === 'light' && c.turn === 'straight' && lengthOf(c) > 50 && c.poly.len > 16)
+      .filter((c) => !c.lead && !c.appr && !c.in.noAI && steps.some((t) => green(c, t)))
+      .map((c) => [c, c.node.conns.find((o) => !o.bike && o.in !== c.in && o.out !== c.out && crossesLate(c, o))])
+      .filter(([, o]) => o);
+    for (const [c, o] of evenly(places, PER_CITY)) {
+      driven++;
+      const [from, to] = c.node.cr[o.id + '|' + c.id];
+      const stands = Object.assign(mkVeh('car'), { conn: o, poly: o.poly, s: (from + to) / 2, v: 0, v0f: 0 });
+      Object.assign(stands, o.poly.at(stands.s), { situation: true });
+      let [before, drop] = [7, 0];
+      const each = () => {
+        if (P.apNode === c.node && !P.jx && P.apDist < -0.1 && !TR.veh.includes(stands)) TR.veh.push(stands);
+        drop = Math.max(drop, before - P.v);
+        before = P.v;
+      };
+      TR.time = steps.find((t) => green(c, t));
+      showTheWay([c], { v: 7, front: 14, seconds: 6, each });
+      assert.ok(drop < 0.2, `${id} ${c.id} and ${o.id}: ${(drop * 3.6).toFixed(0)} km/h slower in one step`);
+    }
+  }
+  assert.ok(driven >= CITIES.length, `only ${driven} places`);
 });
 
 test('another car lets the learner go first where two ways cross and no rule decides', () => {
