@@ -1,10 +1,10 @@
 # Traffic sign images
 
-The traffic signs in the simulator are the official drawings of the German Verkehrszeichenkatalog, as SVG files
-from Wikimedia Commons. Official traffic signs are works of the authorities and in the public domain in Germany
-(§ 5 Abs. 1 UrhG); Commons marks them with the licence shown below. `tools/build_signs.js` downloads them, removes
-anything that is not a drawing and rasterises them to `js/data/signs.js`. Signs with a free text (town names,
-direction signs, most additional plates) are still drawn by the game (`js/render/world.js`).
+The traffic signs are the official drawings of the German Verkehrszeichenkatalog, as SVG files from Wikimedia Commons.
+They are in the public domain in Germany (§ 5 Abs. 1 UrhG). The table shows the licence that Commons gives.
+
+`tools/build_signs.js` downloads the drawings and writes `js/data/signs.js` and this page. The game itself draws signs with
+free text, such as town names and direction signs (`js/render/world.js`).
 
 | Game code | Sign | Licence | Source |
 |---|---|---|---|
