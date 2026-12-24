@@ -93,6 +93,7 @@ The richer graphics, rivers, railings and street lamps are by [FaazAbidi](https:
 
 ### Fixed
 - **Turning left into the same street.** An oncoming car no longer brakes when you wait in the junction for it, and you get no wrong mistake.
+- **Demo drive at red.** It waits for the next green when it still stands before the junction. Before, it could start on red to turn left.
 
 ### Kurz auf Deutsch
 - **Deine erste Fahrt.** Neue Spieler beginnen mit zwei Minuten auf einer leeren Straße: Blinker, Spiegel, Schulterblick, dann los. Danach führt ein Klick zur Probeprüfung *Mit Hinweisen*. Sie sind beim ersten Mal an und lassen sich ausschalten.

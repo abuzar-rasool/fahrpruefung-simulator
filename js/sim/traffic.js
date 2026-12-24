@@ -1080,8 +1080,13 @@ const crossingComes = (v, n, c) =>
       !!n.cr[c.id + '|' + W.apConn.id] &&
       sigState(n, W.apConn.in.id, TR.time, W.apConn.sigTurn || W.apConn.turn) === 'g',
   );
+const OVER_LINE = { wheels: 0.8, brake: 6, yellow: 1.5 };
+const shortStop = ({ v }) => (v * v) / (2 * OVER_LINE.brake);
+const stillYellow = (n, c) => sigState(n, c.in.id, TR.time + OVER_LINE.yellow, c.sigTurn || c.turn) === 'y';
+const mayClear = (v, n, c, front) =>
+  !!v.conn || (front + OVER_LINE.wheels < shortStop(v) && (stillYellow(n, c) || front + v.len / 2 < shortStop(v)));
 const leftTurnerClears = (v, n, c, front) =>
-  v.inside && front < 0
+  v.inside && mayClear(v, n, c, front)
     ? sigState(n, c.in.id, TR.time, c.sigTurn || c.turn) !== 'g' && !crossingComes(v, n, c)
     : clearsFromLine(v, n, c, front);
 const clearsFromLine = (v, n, c, front) =>
@@ -1717,7 +1722,7 @@ export function stepVeh(v, dt) {
                 : 0.4);
             if (v.isGhost && waitingPoint(c) > 0 && (why === 2 || v.inside)) {
               v.inside = true;
-              stopGap = front + waitingPoint(c);
+              stopGap = why === 1 ? (v.v < 0.5 ? 0 : shortStop(v)) : front + waitingPoint(c);
             }
             v.waiting = true;
             v.waitedAt = TR.time;
