@@ -15,6 +15,8 @@ import { ANALYTICS, ANONYMOUS, APP_VERSION, fromDevelopment, loadLibrary } from 
 
 export { ANALYTICS, APP_VERSION };
 const CONSENT_KEY = 'fahrsimConsent';
+const YES = 'yes-place';
+const NO = 'no';
 const DRIVES_KEY = 'fahrsimDrives';
 const STATS_KEY = 'fahrsimStats';
 const TASK_CODE =
@@ -185,12 +187,12 @@ function summaryProps(reason) {
 }
 
 const analyticsEnabled = () => !!ANALYTICS.key;
-const consentGiven = () => stored(CONSENT_KEY) === 'yes';
-const consentAsked = () => stored(CONSENT_KEY) === 'yes' || stored(CONSENT_KEY) === 'no';
+const consentGiven = () => stored(CONSENT_KEY) === YES;
+const consentAsked = () => [YES, NO].includes(stored(CONSENT_KEY));
 const ready = () => ph.state === 'ready' && !!window.posthog;
 
 export function setConsent(yes, where = 'settings') {
-  store(CONSENT_KEY, yes ? 'yes' : 'no');
+  store(CONSENT_KEY, yes ? YES : NO);
   ph.pending = { choice: yes ? 'yes' : 'no', where };
   followAnswer();
   if (!ready()) loadPosthog();
@@ -214,6 +216,9 @@ function onOtherTab({ key }) {
   if (key !== CONSENT_KEY && key !== null) return;
   ph.pending = null;
   followAnswer();
+  if (!consentAsked()) return;
+  closeConsent();
+  if (!ready()) loadPosthog();
 }
 
 function applyConsent() {
@@ -575,12 +580,18 @@ function showConsent() {
   consentOpen(true);
   openDialog(el, $('consentCard'));
   busEmit('consentAsk');
-  const close = (yes) => {
+  const answer = (yes) => {
     setConsent(yes, 'banner');
-    consentOpen(false);
-    closeDialog(el);
-    busEmit('consentDone', yes);
+    closeConsent();
   };
-  $('consentYes').onclick = () => close(true);
-  $('consentNo').onclick = () => close(false);
+  $('consentYes').onclick = () => answer(true);
+  $('consentNo').onclick = () => answer(false);
+}
+
+function closeConsent() {
+  const el = $('consent');
+  if (!el || el.hidden) return;
+  consentOpen(false);
+  closeDialog(el);
+  busEmit('consentDone', consentGiven());
 }

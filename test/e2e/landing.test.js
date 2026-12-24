@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { serve, browser, publicAddress, GAME, POLL } from '../helpers/browser.js';
-import { FAKE } from '../helpers/analytics.js';
+import { AGREED, FAKE } from '../helpers/analytics.js';
 
 let srv;
 let br;
@@ -187,7 +187,7 @@ test('a phone visit to a test server on the own computer is not counted', async 
 test('a computer visit loads no statistics on the start page, whatever was chosen before', async () => {
   const { page, counted, close } = await openStart();
   assert.ok(await page.getByText('Gezählt wird hier nichts.').isVisible());
-  for (const choice of ['yes', 'no']) {
+  for (const choice of [AGREED, 'no']) {
     await page.evaluate((value) => localStorage.setItem('fahrsimConsent', value), choice);
     await page.reload({ waitUntil: 'networkidle' });
   }

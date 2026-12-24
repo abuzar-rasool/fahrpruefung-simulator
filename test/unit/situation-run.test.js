@@ -178,6 +178,24 @@ test('people step onto the road only as long as the learner can still stop', () 
   }
 });
 
+const pastTheKerb = ({ x, z, cx, cz, dirX, dirZ, e }) => (x - cx) * dirX + (z - cz) * dirZ + e.hw;
+for (const city of cities)
+  test(`${city.id}: people who have to wait for the learner stand at the kerb and not on the road`, () => {
+    useRoute(city, 1);
+    for (const planned of placesOnMap('turnPeds').take(TRIES)) {
+      let waited = 0;
+      const watch = () => {
+        for (const p of RUN.now?.crossers || []) {
+          if (p.state !== 'kerb') continue;
+          waited += DT;
+          assert.ok(pastTheKerb(p) < 0, `${planned.conn.id}: ${pastTheKerb(p).toFixed(1)} m on the road`);
+        }
+      };
+      driveWithCare(planned, { watch });
+      assert.ok(waited > 0, planned.conn.id);
+    }
+  });
+
 test('whoever drives on while people cross gets a fault, also when they just manage to run off the road', () => {
   const { conn } = peopleAtATurn();
   const S = { conn, node: conn.node };

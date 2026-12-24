@@ -330,7 +330,10 @@ function carKeepsComing(p) {
 
 function crossWithCare(p, dt) {
   const walks = p.state === 'cross';
-  if (p.state === 'kerb' && (p.holds || tooCloseToStop(p))) return;
+  if (p.state === 'kerb' && (p.holds || tooCloseToStop(p))) {
+    p.v = 0;
+    return;
+  }
   crossingPedStep(p, dt);
   if (!walks || !carKeepsComing(p)) return;
   const { wid } = TR.player;
