@@ -1722,7 +1722,7 @@ export function metresTogether(path, along, lim) {
   const first = firstTogether(path, along, lim, 0, 1);
   return first < 0 ? null : [first, firstTogether(path, along, lim, Math.floor(along.len / CROSSING.step), -1)];
 }
-const MOUTH = { corner: 5, zoneCorner: 3.5, least: 2, core: 1.5 };
+const MOUTH = { corner: 5, zoneCorner: 3.5, least: 2, core: 1.5, sideBySide: 0.7 };
 const cornerRoom = (e) => (e.zone || e.vb ? MOUTH.zoneCorner : MOUTH.corner);
 function setTrim(arm, trim) {
   arm.trim = trim;
@@ -1750,9 +1750,16 @@ function lengthenAtMapEdge(M) {
     e.short = true;
   }
 }
+function kerbsMeet(arm, other) {
+  const apart = Math.abs(cross(arm.d, other.d));
+  const along = dot(arm.d, other.d);
+  if (along > MOUTH.sideBySide || apart <= 0.3) return 0;
+  return Math.max(0, (other.e.hw + arm.e.hw * along) / apart);
+}
 function leastTrim(n, arm) {
   if (n.type !== 'rvl' && n.type !== 'prio') return 0;
-  return arm.trim - cornerRoom(arm.e) + MOUTH.least;
+  const corners = n.arms.filter((o) => o !== arm).map((o) => kerbsMeet(arm, o));
+  return Math.min(arm.trim, Math.max(...corners) + MOUTH.least);
 }
 function fitShortTrims(M) {
   for (const e of M.edgeList) {
@@ -2188,12 +2195,19 @@ export function makeConn(n, ai, ao, bike, far = null, saved = null) {
 }
 function widestInCorner(line, p0, X, p1) {
   const towards = (p, share) => ({ x: p.x + (X.x - p.x) * share, z: p.z + (X.z - p.z) * share });
+  const [before, after] = [p0, p1].map((p) => hyp(X.x - p.x, X.z - p.z));
+  const even = Math.min(before, after);
+  const [from, to] = [towards(p0, 1 - even / before), towards(p1, 1 - even / after)];
   let best = line;
+  const compare = (pts) => {
+    if (tightest(pts) > tightest(best) * 1.02) best = pts;
+  };
   for (const a of CORNER_REACHES)
-    for (const b of CORNER_REACHES) {
-      const pts = bezC(p0, towards(p0, a), towards(p1, b), p1, 14);
-      if (tightest(pts) > tightest(best) * 1.02) best = pts;
-    }
+    for (const b of CORNER_REACHES) compare(bezC(p0, towards(p0, a), towards(p1, b), p1, 14));
+  for (const a of CORNER_REACHES) {
+    const bend = bezC(from, towards(from, a), towards(to, a), to, 14);
+    compare([...(before > even ? [p0] : []), ...bend, ...(after > even ? [p1] : [])]);
+  }
   return best;
 }
 function roundest(curve, apart) {
