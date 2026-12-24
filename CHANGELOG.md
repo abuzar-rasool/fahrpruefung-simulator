@@ -45,6 +45,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Tram tracks.** Cars and the demo drive wait before the tracks until there is room behind them.
 - **Demo drive beside a cyclist.** It now keeps 1.5 m inside a junction too. When it must stop while it overtakes, it goes back into its lane.
 - **Pulling out near a junction.** A car that comes out of another street no longer counts as "pulled out in front of traffic". There only the right of way counts.
+- **Indicator.** If it jumps to the wrong side for a moment, the examiner still counts it from its start.
 
 ### Kurz auf Deutsch
 - **Jedes Anfahren zählt.** Der Prüfer erwartet Blinker, Spiegel und Schulterblick bei jedem Anfahren vom Fahrbahnrand, auch nach einem Halt und nach der Gefahrbremsung. *Mit Hinweisen* erinnert dich daran.

@@ -4441,12 +4441,13 @@ export function exStep(dt, frame) {
   manoeuvreTrack(P);
   if (P.ind !== EX.lastInd) {
     const blip = P.ind && P.ind === EX.prevSide && EX.t - EX.indLast[P.ind < 0 ? 0 : 1] < 0.7;
+    const since = blip ? EX.prevSince : EX.t;
     if (EX.lastInd) {
       EX.prevSide = EX.lastInd;
       EX.prevSince = EX.indSince;
     }
     EX.lastInd = P.ind;
-    EX.indSince = blip ? EX.prevSince : EX.t;
+    EX.indSince = since;
     if (P.ind) (EX.indOnAt || (EX.indOnAt = [null, null]))[P.ind < 0 ? 0 : 1] = EX.indSince;
   }
   if (P.ind) EX.indLast[P.ind < 0 ? 0 : 1] = EX.t;
