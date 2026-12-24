@@ -238,13 +238,14 @@ export function navInfo(v) {
   }
 }
 
+const FULL_BRAKE = 9;
 export function idm(v, v0, gap, lv, s0, T) {
   const a = 1.8;
   const b = 2.2;
   if (v0 < 0.05) return v > 0 ? -2.5 : 0;
   const ss = s0 + Math.max(0, v * (T || 1.3) + (v * (v - lv)) / (2 * Math.sqrt(a * b)));
   const g = Math.max(gap, 0.05);
-  return Math.max(-9, a * (Math.max(-1.2, 1 - Math.pow(v / v0, 4)) - (ss / g) * (ss / g)));
+  return Math.max(-FULL_BRAKE, a * (Math.max(-1.2, 1 - Math.pow(v / v0, 4)) - (ss / g) * (ss / g)));
 }
 
 const LS = {
@@ -1225,8 +1226,8 @@ export function stepVeh(v, dt) {
   if (v.sb > 0) acc = Math.min(acc, -4.6);
   v.acc = acc;
   v.brake = acc < -0.7 || v.v < 0.1;
-  v.v = Math.max(0, v.v + acc * dt);
-  if (MAP.info.city && v.waiting && !v.conn && stopGap <= 0) v.v = 0;
+  const pastStop = MAP.info.city && v.waiting && !v.conn && stopGap <= 0;
+  v.v = pastStop && (v.isGhost || v.v <= FULL_BRAKE * dt) ? 0 : Math.max(0, v.v + acc * dt);
   if (v.v < 0.3) v.stillAt = TR.time;
   v.s += v.v * dt;
   v.stuckT = (v.conn || (inNarrow(v, e) && stopGap > 1e8)) && v.v < 0.2 ? (v.stuckT || 0) + dt : 0;
@@ -1872,7 +1873,7 @@ function busStep(dt) {
     for (const W of TR.veh) if (W.conn && W.conn.in === e && W.conn.inIdx === b.idx) ahead(ln.len + W.s, W.len);
     if (P && P.e === e && !P.jx && P.dir === b.idx) ahead(laneS(e, b.idx, P.es), P.len);
     if (P && P.jx && P.jx.inEdge === e) ahead(ln.len + 1, P.len);
-    b.v = Math.min(b.v + 1.1 * dt, 8.5, Math.max(0, (gap - 3) * 0.7));
+    b.v = Math.max(b.v - FULL_BRAKE * dt, Math.min(b.v + 1.1 * dt, 8.5, Math.max(0, (gap - 3) * 0.7)));
     b.s += b.v * dt;
     b.lo = Math.max(b.lane, b.lo - b.v * dt * 0.2);
     if (b.lo - b.lane < 0.05) b.ind = 0;

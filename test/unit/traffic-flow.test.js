@@ -693,3 +693,56 @@ for (const [town, id] of [
       assert.deepEqual(wrong, [], `seed ${seed}`);
     }
   });
+
+const FULL_BRAKE = 9;
+const lossPerSecond = (before, after) => (before - after) / DT;
+
+for (const id of REAL_TOWNS)
+  test(`${id}: a car told late to wait brakes to a stop before the line instead of standing still at once`, () => {
+    emptyStreets(id);
+    for (const type of ['light', 'prio', 'rvl']) {
+      const ways = MAP.nodeList
+        .filter((n) => n.type === type)
+        .flatMap((n) => n.conns.filter((c) => !c.bike && !c.closed && c.in.lane[c.inIdx].len > 40))
+        .slice(0, 8);
+      assert.ok(ways.length, `no ${type} junction to look at`);
+      for (const c of ways) {
+        TR.veh = [];
+        const v = car(c.in, c.inIdx, 2.15 + 1.7, c);
+        v.v = 4;
+        TR.hold = { node: c.node, on: true, free: null };
+        let hardest = 0;
+        let before = v.v;
+        const stood = [];
+        step(6, (t) => {
+          hardest = Math.max(hardest, lossPerSecond(before, v.v));
+          before = v.v;
+          if (t > 2) stood.push(v.s);
+        });
+        TR.hold = null;
+        assert.ok(hardest <= FULL_BRAKE + 1e-6, `${c.id}: ${hardest.toFixed(0)} m/s² in one step`);
+        assert.equal(v.conn, null, `${c.id}: drove into the junction`);
+        assert.ok(v.apDist > 0, `${c.id}: stands ${(-v.apDist).toFixed(1)} m past the line`);
+        assert.ok(stood.at(-1) - stood[0] < 0.01, `${c.id}: creeps on while it waits`);
+      }
+    }
+  });
+
+test('a bus that finds a car close ahead brakes instead of standing still at once', () => {
+  emptyStreets('offenbach');
+  const e = MAP.edgeList.find((x) => x.lane[0]?.len > 150 && !x.oneway && x.lane[0].turn(0, x.lane[0].len) < 0.05);
+  const front = car(e, 0, e.lane[0].len - 60);
+  const bus = { type: 'bus', e, idx: 0, s: 45, lo: 0, lane: 0, len: 12, wid: 2.5, v: 7, st: 'go', t: 0 };
+  TR.bus = bus;
+  let hardest = 0;
+  for (let i = 0; i < 240; i++) {
+    const before = bus.v;
+    front.v = 0;
+    front.s = 60;
+    trafficStep(DT);
+    hardest = Math.max(hardest, lossPerSecond(before, bus.v));
+  }
+  TR.bus = null;
+  assert.ok(hardest <= FULL_BRAKE + 1e-6, `${hardest.toFixed(0)} m/s² in one step`);
+  assert.ok(front.s - bus.s > (front.len + bus.len) / 2, 'the bus ran into the car');
+});

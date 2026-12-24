@@ -23,6 +23,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Stop line.** One stop beyond the line counts as one mistake.
 - **Demo drive.** It signals in time, keeps its distance from cyclists and keeps junctions free.
 - **Other cars.** They let you go first where no rule decides.
+- **Other cars and buses.** They brake to a stop. They no longer stand still at once.
 
 ## 2.2.1 (2026-12-24)
 
