@@ -1,4 +1,5 @@
 import { CITIES } from '../../js/data/cities.js';
+import { closuresOf } from '../../js/core/closures.js';
 import { MAP } from '../../js/core/map.js';
 import { SIM } from '../../js/core/state.js';
 import { mulberry32, setRng } from '../../js/core/util.js';
@@ -206,6 +207,7 @@ export function passMockTest(eyes, input) {
 }
 
 export function junctionSamples(each = 1, seed = 1) {
+  closuresOf(MAP);
   const groups = new Map();
   for (const n of MAP.nodeList)
     for (const c of n.conns || []) {
