@@ -90,6 +90,7 @@ export function bezC(p0, c0, c1, p1, n) {
   return out;
 }
 
+const BOX = 8;
 export class Poly {
   constructor(pts) {
     const p = [pts[0]];
@@ -132,12 +133,33 @@ export class Poly {
   turn(s0, s1) {
     return wrapPi(this.heading(s1) - this.heading(s0));
   }
-  project(x, z) {
-    let best = 1e18;
+  boxes() {
+    const { p } = this;
+    const out = new Float64Array(Math.ceil((p.length - 1) / BOX) * 4);
+    for (let k = 0; k < out.length; k += 4) {
+      const part = p.slice(k * (BOX / 4), k * (BOX / 4) + BOX + 1);
+      out[k] = Math.min(...part.map((q) => q.x));
+      out[k + 1] = Math.max(...part.map((q) => q.x));
+      out[k + 2] = Math.min(...part.map((q) => q.z));
+      out[k + 3] = Math.max(...part.map((q) => q.z));
+    }
+    return out;
+  }
+  project(x, z, boxes = null, most = 1e9) {
+    let best = most * most;
     let bs = 0;
     let bd = 0;
     const p = this.p;
     for (let i = 0; i < p.length - 1; i++) {
+      if (boxes && i % BOX === 0) {
+        const k = i * (4 / BOX);
+        const dx = Math.max(boxes[k] - x, 0, x - boxes[k + 1]);
+        const dz = Math.max(boxes[k + 2] - z, 0, z - boxes[k + 3]);
+        if (dx * dx + dz * dz > best * (1 + 1e-9) + 1e-6) {
+          i += BOX - 1;
+          continue;
+        }
+      }
       const a = p[i];
       const b = p[i + 1];
       const ex = b.x - a.x;
