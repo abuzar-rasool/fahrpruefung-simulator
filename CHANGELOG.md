@@ -99,6 +99,7 @@ The richer graphics, rivers, railings and street lamps are by [FaazAbidi](https:
 - **Oncoming cars keep going.** At a junction they no longer stop for you while you wait in your own lane. Before, some stopped, started again with you and had to brake hard.
 - **Police car beside you.** When it cannot pass you before a junction, it now brakes and drives behind you. Before, it could drive into your lane and hit you.
 - **Practice junctions.** No street at a practice junction is closed by chance any more. Before, the lesson could not happen then.
+- **Turns into short streets.** These turns are now real curves with enough room. Two cars that turn past each other no longer touch.
 
 ### Kurz auf Deutsch
 - **Deine erste Fahrt.** Neue Spieler beginnen mit zwei Minuten auf einer leeren Straße: Blinker, Spiegel, Schulterblick, dann los. Danach führt ein Klick zur Probeprüfung *Mit Hinweisen*. Sie sind beim ersten Mal an und lassen sich ausschalten.
