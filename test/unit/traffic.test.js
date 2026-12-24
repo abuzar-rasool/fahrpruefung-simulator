@@ -85,10 +85,12 @@ test('stop sign: a car must stand still at the line for a moment before it may g
     if (!c) continue;
     const v = car({ v: 0 });
     assert.equal(mustWait(v, c.node, c, 1.5, DT), 1, 'just arrived: must stop first');
-    for (let i = 0; i < 60; i++) mustWait(v, c.node, c, 1.5, DT);
-    assert.equal(v.stopped, true);
-    const rolling = car({ v: 6 });
-    for (let i = 0; i < 120; i++) mustWait(rolling, c.node, c, 10, DT);
+    for (let i = 0; i < 30; i++) mustWait(v, c.node, c, 1.5, DT);
+    assert.equal(v.stopped, false, 'half a second is too short');
+    for (let i = 0; i < 30; i++) mustWait(v, c.node, c, 1.5, DT);
+    assert.equal(v.stopped, true, 'one second is enough');
+    const rolling = car({ v: 1 });
+    for (let i = 0; i < 120; i++) mustWait(rolling, c.node, c, 1.5, DT);
     assert.equal(rolling.stopped, false, 'rolling through never counts as a stop');
     return;
   }
