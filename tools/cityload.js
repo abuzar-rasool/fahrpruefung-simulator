@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 
 const ROOT = path.resolve(process.env.GLOWLANE_DIST || path.join(import.meta.dirname, '..', 'dist'));
@@ -60,11 +61,11 @@ const NAMES = [
 ];
 
 const SENT = [];
-function serve(cache) {
+export function serve(cache, root = ROOT) {
   const server = http.createServer((req, res) => {
     const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-    const file = path.join(ROOT, rel === '/' ? 'index.html' : rel);
-    if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+    const file = path.join(root, rel === '/' ? 'index.html' : rel);
+    if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
       res.writeHead(404);
       res.end();
       return;
@@ -142,26 +143,13 @@ const kind = (url) => {
   return 'other';
 };
 
-async function run(chrome, server, page, query, cold) {
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Network.enable');
-  if (cold) await cdp.send('Network.clearBrowserCache');
-  const reqs = new Map();
-  let doc = 0;
-  cdp.on('Network.requestWillBeSent', (e) => {
-    reqs.set(e.requestId, e.request.url);
-    if (!doc && e.type === 'Document') doc = e.timestamp;
-  });
-  await cdp.send('Profiler.enable');
-  await cdp.send('Profiler.setSamplingInterval', { interval: 500 });
-  await cdp.send('Profiler.start');
-  SENT.length = 0;
-  await page.goto(server.url + 'drive.html' + query);
+export async function openAndStart(page, address) {
+  await page.goto(address);
   await page.waitForFunction(() => document.documentElement.dataset.boot === 'ready', null, {
     timeout: 600000,
     polling: 50,
   });
-  const marks = await page.evaluate(async () => {
+  return page.evaluate(async () => {
     const ready = performance.now();
     document.getElementById('consentNo')?.click();
     const t0 = performance.now();
@@ -182,6 +170,23 @@ async function run(chrome, server, page, query, cold) {
       timeOrigin: performance.timeOrigin,
     };
   });
+}
+
+async function run(chrome, server, page, query, cold) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Network.enable');
+  if (cold) await cdp.send('Network.clearBrowserCache');
+  const reqs = new Map();
+  let doc = 0;
+  cdp.on('Network.requestWillBeSent', (e) => {
+    reqs.set(e.requestId, e.request.url);
+    if (!doc && e.type === 'Document') doc = e.timestamp;
+  });
+  await cdp.send('Profiler.enable');
+  await cdp.send('Profiler.setSamplingInterval', { interval: 500 });
+  await cdp.send('Profiler.start');
+  SENT.length = 0;
+  const marks = await openAndStart(page, server.url + 'drive.html' + query);
   const drive = await page.evaluate(async () => {
     const { AP, apStart, P, SIM } = globalThis;
     if (!AP.on) apStart();
@@ -286,37 +291,40 @@ function print(label, r) {
   console.log('drive 30 s:', JSON.stringify(r.drive));
 }
 
-const args = process.argv.slice(2);
-if (args[0] === 'help') {
-  console.log(USAGE);
-  process.exit(0);
-}
-const runs = +(args[0] || 1);
-const seed = +(args[1] || 7);
-const query = args[2] || `?nointro&town=offenbach&city=1&route=exam&seed=${seed}&time=tag&weather=klar`;
-const server = await serve(true);
-const chrome = await chromium.launch({
-  headless: true,
-  executablePath: process.env.CHROME_PATH || CHROME,
-  args: [
-    '--use-angle=' + (process.platform === 'darwin' ? 'metal' : 'swiftshader'),
-    '--enable-unsafe-swiftshader',
-    '--ignore-gpu-blocklist',
-    '--mute-audio',
-  ],
-});
-try {
-  for (let i = 0; i < runs; i++) {
-    const ctx = await chrome.newContext({ viewport: { width: 1280, height: 800 }, locale: 'de-DE' });
-    const page = await ctx.newPage();
-    const errors = [];
-    page.on('pageerror', (e) => errors.push(String(e)));
-    print(`run ${i + 1} cold`, await run(chrome, server, page, query, true));
-    print(`run ${i + 1} warm`, await run(chrome, server, page, query, false));
-    if (errors.length) console.log('errors:', errors.slice(0, 5).join('\n'));
-    await ctx.close();
+async function main(args) {
+  if (args[0] === 'help') {
+    console.log(USAGE);
+    return;
   }
-} finally {
-  await chrome.close();
-  server.close();
+  const runs = +(args[0] || 1);
+  const seed = +(args[1] || 7);
+  const query = args[2] || `?nointro&town=offenbach&city=1&route=exam&seed=${seed}&time=tag&weather=klar`;
+  const server = await serve(true);
+  const chrome = await chromium.launch({
+    headless: true,
+    executablePath: process.env.CHROME_PATH || CHROME,
+    args: [
+      '--use-angle=' + (process.platform === 'darwin' ? 'metal' : 'swiftshader'),
+      '--enable-unsafe-swiftshader',
+      '--ignore-gpu-blocklist',
+      '--mute-audio',
+    ],
+  });
+  try {
+    for (let i = 0; i < runs; i++) {
+      const ctx = await chrome.newContext({ viewport: { width: 1280, height: 800 }, locale: 'de-DE' });
+      const page = await ctx.newPage();
+      const errors = [];
+      page.on('pageerror', (e) => errors.push(String(e)));
+      print(`run ${i + 1} cold`, await run(chrome, server, page, query, true));
+      print(`run ${i + 1} warm`, await run(chrome, server, page, query, false));
+      if (errors.length) console.log('errors:', errors.slice(0, 5).join('\n'));
+      await ctx.close();
+    }
+  } finally {
+    await chrome.close();
+    server.close();
+  }
 }
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main(process.argv.slice(2));
