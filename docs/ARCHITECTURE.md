@@ -377,6 +377,8 @@ part. Unclear matches stay without data. Everything else on a front is an estima
   until 398 m, so they do not flicker. Farther away there is one simple shell per tile. Only near buildings cast shadows.
 - **Roads** are built on the main thread. `road-works.js` cuts the map into parts, and `road-tiles.js` puts each triangle into one square. All squares
   together are exactly the road built in one piece (`test/unit/road-tiles.test.js`).
+- **One draw for each road layer** (`road-sheets.js`): the driver's view shows all squares in range as one mesh per layer. A square that comes or goes
+  changes only its own part of the buffers. The mirrors still draw the near squares one by one.
 - **When squares are built** (`square-stream.js`): everything within 564 m while the game loads, up to 900 m in slices of about 1 ms per picture, away
   again beyond 1200 m. After a jump the first picture has every square within 100 m.
 - **A new builder** in `W3.squares` has `has(key)` and `*build(key)` with a `yield` after each small step. It returns `[{ name, geometry }]` with a layer

@@ -500,7 +500,7 @@ test('road tiles join the frozen city, take the current material of their sample
     assert.deepEqual([gpu, roads.length, group.children.length], [true, 1, 1]);
     assert.equal(roads[0].material, sample.material);
     assert.equal(roads[0].receiveShadow, true);
-    assert.equal(roads[0].layers.mask, 1 << STREAM_LAYER.far);
+    assert.deepEqual([roads[0].layers.mask, roads[0].userData.sheet], [0, true]);
     assert.equal(group.userData.frozen, true);
     assert.equal(STREAM.statics.has('3,0'), false);
     sample.material = new THREE.MeshStandardMaterial();
