@@ -57,8 +57,8 @@ export function startPlace(type, arm, conn, back) {
   const cycle = type === 'bike' && !!conn.bike && !!arm.e.blane;
   const last = (!cycle && (conn.appr || conn.lead)) || laneFor(arm.e, conn.inIdx, cycle);
   const from = upstream(arm.e, conn.inIdx, back, { len: last.len, cycle });
-  const s = Math.max(LANE_START, from.len - back);
   const lane = from.chain.length ? laneFor(from.e, from.idx, cycle) : last;
+  const s = Math.max(LANE_START, Math.min(from.len - back, lane.len - LANE_START));
   return { ...from, s, back: from.len - s, lane };
 }
 

@@ -294,6 +294,63 @@ test('an oncoming car that waited for others and starts together with the learne
   }
 });
 
+test('a learner who sets off while the oncoming car stands at its own line did not force it to brake', () => {
+  const { conn, spot, place } = placesOnMap('leftOncoming').next().value;
+  startSimDrive('free', true, spot);
+  const [found] = startPlaces(castOf(situationOf(place.id), conn), () => true, 10, Infinity);
+  const S = { node: conn.node, conn };
+  const other = aimAt(
+    S,
+    approach('car', found.conn, found.start, () => true),
+    0,
+  );
+  Object.assign(P, { conn, jx: { node: conn.node }, s: 2, v: 3 });
+  for (const stood of [false, true]) {
+    EX.rowStill = { n: conn.node, ids: new Set(stood ? [other.id] : []) };
+    S.forced = false;
+    S.actors = [Object.assign(other, { lead: P, acc: -6, brakedT: null })];
+    notePassing(S);
+    assert.equal(S.forced, !stood);
+  }
+});
+
+test('on a way round the block nobody comes to the junction before the learner has left it for the first time', () => {
+  const metresRound = ({ conn, spot: { plan } }) => {
+    const from = plan.findIndex(({ node }) => node === conn.node.id);
+    return plan.slice(from, -1).reduce((metres, { out }) => metres + MAP.edges[out].len, 0);
+  };
+  const round = cities.flatMap((city) => {
+    useRoute(city, 1);
+    return [...placesOnMap('sideRoadBothWays')]
+      .filter((planned) => metresRound(planned) > 0 && metresRound(planned) < 280)
+      .map((planned) => {
+        let wasThere = false;
+        let tooEarly = false;
+        const watch = () => {
+          wasThere ||= EX.lastExit?.node === planned.conn.node;
+          tooEarly ||= !!RUN.now && !wasThere;
+        };
+        const { codes } = driveWithCare(planned, { watch });
+        return { name: `${city.id} ${planned.conn.id}`, tooEarly, codes };
+      });
+  });
+  assert.ok(round.length > 0);
+  assert.deepEqual(
+    round.filter(({ tooEarly }) => tooEarly),
+    [],
+  );
+});
+
+test('everybody who comes to a junction starts on a street, not beyond its end', () => {
+  useRoute(cities[0], 1);
+  const beyond = carWays()
+    .flatMap((c) => SITUATIONS.flatMap((sit) => castOf(sit, c)?.actors ?? []))
+    .flatMap(({ starts }) => starts)
+    .filter(({ s, lane }) => s > lane.len)
+    .map(({ e, s, lane }) => `${e.id}: ${s.toFixed(1)} of ${lane.len.toFixed(1)} m`);
+  assert.deepEqual([...new Set(beyond)], []);
+});
+
 test('people cross in front of a car that waits behind the crossing, not through one that stands on it', () => {
   const planned = peopleAtATurn();
   for (const [behind, state] of [

@@ -1,7 +1,7 @@
 import { guessConn, limitNow, sigState } from '../core/map.js';
 import { SIM } from '../core/state.js';
 import { clamp, hyp, ms } from '../core/util.js';
-import { EX, FORCED_TO_BRAKE, exFault } from './examiner.js';
+import { EX, FORCED_TO_BRAKE, exFault, letLearnerStart } from './examiner.js';
 import { BIKE, CAR, SLOWEST, carPace, crossingPeds, givesWay, range, usualPace } from './situations.js';
 import { stoppingRoom } from './street-events.js';
 import { RIDER, TR, crossingPedStep, endNode, laneOf, mkVeh, placeOnLane } from './traffic.js';
@@ -259,7 +259,7 @@ const othersInTheWay = (S, v) => TR.veh.some((w) => w !== v && w.conn?.node === 
 function hadToBrake(S, v) {
   const P = EX.P;
   if (P.v < 1) v.brakedT = -FAR;
-  if (v.passed || v.tookPrio || P.v < 1 || P.jx?.node !== S.node) return false;
+  if (v.passed || v.tookPrio || P.v < 1 || P.jx?.node !== S.node || letLearnerStart(v, S.node)) return false;
   const hard = v.acc <= FORCED.acc;
   if (hard && !v.lead && signalOf(S, v) === 'g' && !othersInTheWay(S, v)) v.brakedT = EX.t;
   const forUs = EX.t - (v.brakedT ?? -FAR) < FORCED.within;

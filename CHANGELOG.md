@@ -26,7 +26,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **The examiner sees more.** Examples: a late Autobahn exit, a wrong way in a one-way street, a missing shoulder check before you pass a cyclist, and too little room beside a dashed cycle lane.
 
 ### Fixed
-- **Fewer wrong mistakes.** This helps when you wait to turn left, miss a turn, wait beyond the stop line after green, start at roadworks when a car lets you go, or join the Autobahn from a stop.
+- **Fewer wrong mistakes.** This helps when you wait to turn left, set off while the other car stands, miss a turn, wait beyond the stop line after green, start at roadworks when a car lets you go, or join the Autobahn from a stop.
 - **Long waits.** Cars take turns at lights close together, at roadworks and in bends that a bus needs. You wait for fewer red lights.
 - **Traffic lights.** Streets whose ways cross no longer have green together. Other cars also stop at a red light behind very short streets.
 - **Other cars.** They brake early where they give way. They no longer cross a solid line beside a cyclist, or stand in a junction between two lights. On the Autobahn they stay in the left lane while you join.

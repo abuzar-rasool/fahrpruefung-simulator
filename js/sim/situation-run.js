@@ -203,13 +203,15 @@ function comeAsWished(list) {
   }
 }
 
+const passedBefore = (at, list) => at.n === EX.P.jx?.node || list.find(({ n }) => n === at.n) !== at;
+
 function look() {
   const list = junctionsAhead();
   if (RUN.wish) return comeAsWished(list);
   if (RUN.mode === 'place') return;
   for (const at of list) {
     if (jammed(at) || at.step?.task) return;
-    if (at.metres < LOOK.near || at.n.type === 'pass') continue;
+    if (at.metres < LOOK.near || at.n.type === 'pass' || passedBefore(at, list)) continue;
     const place = RUN.mode === 'free' ? freePlace(at, list) : plannedPlace(at, list);
     if (!place || at.metres > looksFrom(place.sit)) continue;
     const S = sceneAt(at, place);
