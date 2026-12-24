@@ -60,7 +60,8 @@ Tools and tests check most of these. Fix the code, never the check.
 5. **Never write a key letter into a text.** Players change their keys. Use `keyLabel(code)` (`js/ui/settings.js`). Below
    the UI layer write a placeholder such as `({shL})`; `withKeys(text)` (`js/ui/lesson-run.js`) fills it in.
 6. **Scripted browsers are silent.** Pass `'--mute-audio'` to every `chromium.launch`, and add `mute` to every address:
-   `http://localhost:8765/drive.html?town=offenbach&nointro&mute`.
+   `http://localhost:8765/drive.html?town=offenbach&city=1&route=exam&nointro&mute`. Without `city=1` the small practice
+   town opens, without `route=exam` the Autobahn is missing.
 7. **Never edit generated files.** These are `public/towns/*/v1/*`, `test/fingerprints/city-drives.json` and most of
    `js/data/`. Change the tool in `tools/` and run it again. Written by hand: `cities.js`, `hotspots.js`, `lessons.js`,
    `topics.js`, `offenbach-frontages.js` and `offenbach-places.js`.

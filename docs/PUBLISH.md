@@ -29,7 +29,8 @@ You need written permission first: see the licence. Then run `npm run build` and
 
 ## Address options
 
-- `?seed=123`: a fixed route. The same number always gives the same route.
+- `?town=offenbach&city=1&route=exam&seed=123`: a fixed route in Offenbach. `seed` without a town opens a made-up
+  practice town.
 - `?nointro`: no introduction on the first visit.
 
 ## Browsers

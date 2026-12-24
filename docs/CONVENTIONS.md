@@ -141,7 +141,8 @@ the check: [ARCHITECTURE.md](ARCHITECTURE.md#layers).
 - A test name is a sentence that a driver understands: `'turning left from the straight-on lane is a wrong-lane fault'`.
 - Drive the simulation in steps (`exStep`, `driveStep`, `trafficStep` with `1 / 60` s), never in real time.
 - Use the helpers in `test/helpers/` (`town`, `exam`, `emptyTraffic`, `openGame`); do not build state by hand.
-- Scripted browsers are silent: `--mute-audio` for every `chromium.launch`, and `mute` in the address.
+- Scripted browsers are silent: `--mute-audio` for every `chromium.launch`, and `mute` in the address
+  (`?town=offenbach&city=1&mute`).
 - Every fault of the examiner has a scene in `test/helpers/examiner-scenes.js`: a careful driver gets no fault, a driver
   who makes one mistake gets exactly that fault. A new fault code without a scene fails `examiner-scenes.test.js`.
 

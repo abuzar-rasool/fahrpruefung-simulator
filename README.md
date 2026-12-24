@@ -11,7 +11,7 @@
   <a href="LICENSE"><img alt="Source-Available licence" src="https://img.shields.io/badge/licence-Source--Available-4a5568"></a>
 </p>
 
-<a href="https://abuzar-rasool.github.io/fahrpruefung-simulator/"><img src="docs/images/drive.jpg" alt="View from the driver’s seat as the examiner asks you to turn left at the end of the road" width="100%"></a>
+<a href="https://abuzar-rasool.github.io/fahrpruefung-simulator/"><img src="docs/images/drive.webp" alt="Moving picture from the driver’s seat: the examiner asks for a left turn, the car signals, the driver looks over the shoulder and turns" width="100%"></a>
 
 </div>
 
