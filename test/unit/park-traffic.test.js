@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MAP } from '../../js/core/map.js';
+import { quietStraight } from '../../js/core/exam-route.js';
+import { MAP, moveParkingBay } from '../../js/core/map.js';
 import { SIM } from '../../js/core/state.js';
 import { AP } from '../../js/sim/autopilot.js';
 import { driveStep, startSimDrive } from '../../js/sim/drive.js';
@@ -142,16 +143,25 @@ test('a stop of five seconds while the car turns into the space does no harm', (
   );
 });
 
-test('a test puts the parking space on a straight part of a street with a bend in the middle', () => {
+test('the demonstration driver finds enough room in streets that have a bend in the middle', () => {
+  let parked = 0;
   try {
-    useTown('offenbach', 9);
-    const e = MAP.edges[MAP.role.park];
-    const bend = (s) => Math.abs(e.poly.turn(s - 20, s + 20));
-    assert.equal(MAP.route.at(-1).task, 'last');
-    assert.ok(bend(e.len / 2) > 0.1, 'the middle of this street has no bend');
-    assert.ok(bend(e.bay.s0 + 10) < 0.02, `${e.street} bends by ${bend(e.bay.s0 + 10).toFixed(2)} at the space`);
-    assert.ok(e.bay.s0 > 30 && e.bay.s1 < e.len - 30);
+    for (const id of ['offenbach', 'paderborn']) {
+      useTown(id);
+      const bend = (e) => Math.abs(e.poly.turn(e.len / 2 - 6, e.len / 2 + 6));
+      for (const edge of MAP.edgeList.filter((e) => quietStraight(e) && bend(e) > 0.1))
+        for (const side of [1, -1]) {
+          atParkingStreet(() => moveParkingBay(MAP, { edge, side }));
+          for (let i = 0; i < 60 * 90 && AP.pk?.ph !== 'done' && !EX.crash; i++) driveStep(DT, {}, null);
+          const { inGap, front, rear } = parkPose();
+          const where = `${id} ${edge.street} ${edge.id} side ${side}`;
+          assert.equal(EX.crash, null, where);
+          assert.ok(inGap && Math.min(front, rear) > 0.3, `${where}: ${front.toFixed(2)} and ${rear.toFixed(2)} m`);
+          parked++;
+        }
+    }
   } finally {
     closeCity();
   }
+  assert.ok(parked >= 6, `only ${parked} places`);
 });
