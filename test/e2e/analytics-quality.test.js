@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyticsSuite, FAKE, named, keys, ONE_TEST } from '../helpers/analytics.js';
-import { POLL, browser, serve } from '../helpers/browser.js';
+import { POLL, browser, publicAddress, serve } from '../helpers/browser.js';
 
-const { game } = analyticsSuite();
+const { game, openGame } = analyticsSuite();
 
 test(
   'analytics: errors are sent as exceptions with fingerprint and version, only after consent',
@@ -104,7 +104,7 @@ test('analytics: drive_summary once per drive, with plausible numbers for a demo
   await g.page.context().close();
 });
 
-const failedLoad = async (choice, prepare, host = 'glowlane.localhost') => {
+const failedLoad = async (choice, prepare) => {
   const srv = await serve();
   const br = await browser();
   try {
@@ -112,7 +112,7 @@ const failedLoad = async (choice, prepare, host = 'glowlane.localhost') => {
     await page.route(/posthog\.com/, (r) => r.fulfill({ contentType: 'text/javascript', body: FAKE }));
     await page.addInitScript((c) => localStorage.setItem('fahrsimConsent', c), choice);
     await prepare(page);
-    await page.goto(srv.url.replace('127.0.0.1', host) + 'drive.html?nointro&town=frankfurt&city=1&seed=7&mute');
+    await page.goto(publicAddress(srv.url) + 'drive.html?nointro&town=frankfurt&city=1&seed=7&mute');
     await page.waitForSelector('html.boot-fail', { timeout: 90000 });
     await page.waitForFunction(() => window.posthog?.calls.some((c) => c.e === '$pageview'), null, POLL);
     await page.evaluate(() => Promise.reject(new Error('rejected boom')) && null);
@@ -158,6 +158,21 @@ test('analytics: a failed start is not sent without consent', ONE_TEST, async ()
   assert.deepEqual(await failedLoad('no', withoutCity), { failures: [], errors: [] });
 });
 
-test('analytics: errors on a developer computer do not reach the real project', ONE_TEST, async () => {
-  assert.deepEqual(await failedLoad('yes', withoutCity, '127.0.0.1'), { failures: [], errors: [] });
+test('analytics: a visit from the own computer sends nothing, whatever was answered', ONE_TEST, async () => {
+  for (const host of ['127.0.0.1', 'localhost'])
+    for (const choice of ['yes', 'no']) {
+      const g = await openGame();
+      const sent = [];
+      await g.page.route(/posthog\.com/, (r) => {
+        sent.push(r.request().url());
+        return r.fulfill({ contentType: 'text/javascript', body: FAKE });
+      });
+      await g.page.addInitScript((c) => localStorage.setItem('fahrsimConsent', c), choice);
+      await g.page.goto(g.page.url().replace('127.0.0.1', host));
+      await g.page.waitForFunction(() => document.documentElement.dataset.boot === 'ready', null, POLL);
+      await g.page.evaluate(() => Promise.reject(new Error('rejected boom')) && null);
+      await g.page.waitForTimeout(300);
+      assert.deepEqual(sent, [], host + ' ' + choice);
+      await g.page.context().close();
+    }
 });

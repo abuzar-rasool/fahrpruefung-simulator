@@ -434,9 +434,9 @@ test('standing at the start for half a minute is no fault in any town', () => {
   }
 });
 
-test('driving along the cycle lane is still a fault', () => {
+test('driving along a real cycle lane is still a fault', () => {
   useTown('frankfurt');
-  const e = MAP.edgeList.find((q) => q.bike && q.core.len > 100 && !q.lanes && !q.lot);
+  const e = MAP.edgeList.find((q) => q.bike && !q.advisory && q.core.len > 100 && !q.lanes && !q.lot);
   putCar(e, 0, 80, 5);
   EX.t = 60;
   const lane = e.lane[0];

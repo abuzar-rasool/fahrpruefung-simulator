@@ -4,6 +4,16 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### Improved
+- **The key for reverse is easy to find.** In free roam, stop the car and press the brake again. The screen then shows the key for reverse. In neutral, the screen shows the key with “Press once more”. With a gamepad or a steering wheel you see the button of your device.
+
+### Fixed
+- **The right message when the game cannot start.** If the download worked but the game itself fails, the loading screen no longer sends you to check your connection. It says that the game could not start and what you can do next.
+- **Steering wheel with manual gears: the screen shows your device.** Hints for the clutch and the gears now name the clutch pedal and the buttons of your wheel or gamepad, not the keys of the keyboard. The hint for the headlights does the same. If your wheel has no clutch pedal, you still see the key.
+- **The settings fit low windows too.** In a very low window, half of the last tab was cut off, and so was the end of the list beside it. The title now stands next to the logo there, and every tab is in view. If a window is lower still, the tabs scroll.
+- **Manual gears: the screen asks for the right gear.** If you must park backwards and you are in neutral, the screen now asks for reverse. Before, it asked for first gear.
+- **Advisory cycle lanes have their own rule.** A cycle lane with a dashed line (Schutzstreifen) is part of the road: you may use it when you need the room, for example for an oncoming car. The examiner counted this as a mistake, as on a real cycle lane with a solid line. It now counts only if you stay on it without need or drive next to or close behind a cyclist there. The line on the road is dashed where the real one is, in every city.
+
 ## 2.2.0 (2026-12-23)
 
 ### In short

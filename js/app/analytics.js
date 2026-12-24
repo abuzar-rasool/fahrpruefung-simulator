@@ -230,7 +230,7 @@ function applyConsent() {
 }
 
 function loadPosthog() {
-  if (!analyticsEnabled() || ph.state === 'loading' || ph.state === 'ready') return;
+  if (!analyticsEnabled() || fromDevelopment() || ph.state === 'loading' || ph.state === 'ready') return;
   ph.state = 'loading';
   const failed = () => {
     ph.state = 'none';
@@ -269,12 +269,11 @@ function register(props) {
 
 function sendLoadFailure() {
   if (!ready() || !ph.loadFailure) return;
-  if (!fromDevelopment()) track('load_failed', { reason: ph.loadFailure });
+  track('load_failed', { reason: ph.loadFailure });
   ph.loadFailure = '';
 }
 
 function captureError(err) {
-  if (fromDevelopment()) return;
   if (!analyticsEnabled() || !consentGiven() || !ready() || !window.posthog.captureException) return;
   const e = err instanceof Error ? err : new Error(String(err));
   window.posthog.captureException(e, { $exception_fingerprint: e.name + ': ' + e.message, app_version: APP_VERSION });

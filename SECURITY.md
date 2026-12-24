@@ -19,7 +19,7 @@ Please do **not** report security vulnerabilities in public GitHub issues. Use G
   no `eval`, no plugins, no forms.
 - **No HTML from data.** Texts that come from settings or faults are escaped (`escHtml` in `js/core/util.js`).
 - **Stored settings are checked** (`js/ui/settings.js`): only a plain object, no prototype keys, key bindings only as
-  key codes. A browser test tries a crafted entry (`test/e2e/game.test.js`).
+  key codes. A browser test tries a crafted entry (`test/e2e/game-safety.test.js`).
 - **Local servers bind to 127.0.0.1 only** (the Vite dev server, `tools/livelog_server.py`); the log server accepts
   requests only from the game's local address and limits the request size.
 - **Dependencies:** `three` is the sole runtime dependency; all other packages are development/test tools (Vite,
