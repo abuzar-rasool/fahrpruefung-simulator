@@ -137,19 +137,16 @@ function apRoute(g) {
   const T = EX.task;
   if (T && T.corner && !T.passed && g.e === T.I.A && g.idx === T.I.ai) g.next = T.I.approach;
   if (!g.conn) g.poly = (g.next && (g.next.appr || g.next.lead)) || laneOf(g, g.e, g.idx);
-  g.yc = MAP.info.city && g.next ? planConn(g.next) : null;
+  laneBeyond(g, g.next);
+}
+function laneBeyond(g, c) {
+  const nc = MAP.info.city && c ? planConn(c) : null;
+  Object.assign(g, { yc: nc, aheadFor: c, ahead: nc?.appr || nc?.lead || null });
 }
 function apAhead(g) {
-  g.ahead = null;
-  g.aheadLead = false;
-  if (!MAP.info.city) return;
-  const c = g.conn;
-  g.aheadFor = c;
-  const nc = planConn(c);
-  g.yc = nc;
-  if (!nc) return;
-  g.ahead = (nc && (nc.appr || nc.lead)) || null;
-  g.aheadLead = !!(nc && !nc.appr && nc.lead && nc.lead.len < 80);
+  laneBeyond(g, g.conn);
+  const { yc } = g;
+  g.aheadLead = !!yc?.lead && !yc.appr && yc.lead.len < 80;
 }
 const PULL_OUT = { seconds: 5, metres: 12 };
 const carFromBehind = (g) =>

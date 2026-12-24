@@ -13,6 +13,7 @@ import { DT, putCar, useTown } from '../helpers/district.js';
 import { demoFrom } from '../helpers/topic-drive.js';
 
 const PER_CITY = 3;
+const QUEUE = 8;
 
 test.after(() => Object.assign(MAP, { town: null, city: false, cityOnly: false, built: false }));
 
@@ -71,6 +72,38 @@ test('the demo drive slows down before a sharp swerve into the next lane', () =>
       driven++;
       const faults = showTheWay(ways);
       assert.ok(!faults.includes('lat'), `${id} ${ways.map((c) => c.id)}: ${faults}`);
+    }
+  }
+  assert.ok(driven > 0, 'no such place');
+});
+
+test('the demo drive stops behind a queue in the lane that it takes after a short street', () => {
+  let driven = 0;
+  const besideTheLane = ({ lead, in: e, inIdx }) => {
+    const { x, z } = lead.at(QUEUE - 1.4);
+    return e.lane[inIdx].project(x, z).dist > 2.1;
+  };
+  for (const { id } of CITIES) {
+    useTown(id);
+    const places = turnsOf(MAP)
+      .filter((c) => c.lead && startOf(c).type === 'pass' && c.lead.len > QUEUE + 3 && besideTheLane(c))
+      .flatMap((c) => waysInto(c).map((q) => [q, c]))
+      .filter(([q]) => lengthOf(q) > 50 && !q.in.noAI);
+    for (const ways of evenly(places, PER_CITY)) {
+      const [, c] = ways;
+      const waits = mkVeh('car');
+      placeOnLane(waits, c.in, c.inIdx, QUEUE);
+      Object.assign(waits, { next: c, after: null, poly: c.lead, s: QUEUE, situation: true, v: 0, v0f: 0 });
+      let hardest = 0;
+      let asPlanned = true;
+      const each = () => {
+        hardest = Math.min(hardest, AP.g?.acc ?? 0);
+        asPlanned &&= EX.plan.some(({ out }) => out === c.out.id);
+      };
+      showTheWay(ways, { v: 11, front: 60, seconds: 12, others: [waits], each });
+      if (!asPlanned) continue;
+      driven++;
+      assert.ok(hardest > -5 && !EX.crash, `${id} ${ways.map((q) => q.id)}: brakes with ${hardest.toFixed(1)} m/s²`);
     }
   }
   assert.ok(driven > 0, 'no such place');
