@@ -71,6 +71,7 @@ export function parkBus(TR, e) {
     s: beside.s,
     lo0: beside.d,
     lo: beside.d,
+    loH: 0,
     lane: nearestLaneTo(e, beside.d),
   };
   TR.bus = bus;
@@ -80,6 +81,53 @@ export function parkBus(TR, e) {
 
 export const stillPullingOut = (bus) => bus.lo - bus.lane > 0.6;
 export const canPullOut = (bus) => bus.e.lane[bus.idx].len - bus.s0 >= BUS_SERVICE.runway;
+
+const BUS_OUT = { speedUp: 1.1, turn: 0.16, steer: 0.03, shift: 1.25, axle: 3.2, curve: 8, inLane: 0.3 };
+const BUS_NEEDS = { moving: 0.8, room: 1, standing: 0.3, behind: 16, seconds: 2.5 };
+export function placeBus(bus) {
+  const lane = bus.e.lane[bus.idx];
+  const rear = lane.at(Math.max(0, bus.s - BUS_OUT.axle));
+  const front = lane.at(Math.min(lane.len, bus.s + BUS_OUT.axle));
+  const h = Math.atan2(front.z - rear.z, front.x - rear.x);
+  bus.x = (rear.x + front.x) / 2 - Math.sin(h) * bus.lo;
+  bus.z = (rear.z + front.z) / 2 + Math.cos(h) * bus.lo;
+  bus.h = h - (bus.loH || 0);
+}
+export function driveBus(bus, dt, fastest) {
+  bus.v = Math.min(bus.v + BUS_OUT.speedUp * dt, fastest);
+  const metres = bus.v * dt;
+  const left = bus.lo - bus.lane;
+  bus.s += metres;
+  bus.loH = Math.min(BUS_OUT.turn, (bus.loH || 0) + BUS_OUT.steer * metres, (2 * left) / bus.len);
+  bus.lo = left < 0.02 ? bus.lane : bus.lo - BUS_OUT.shift * bus.loH * metres;
+  if (left < BUS_OUT.inLane) bus.ind = 0;
+  placeBus(bus);
+}
+function seenFromBus(bus, W) {
+  const turn = W.isPlayer && !W.jx ? null : W.conn;
+  if ((turn ? turn.out : !W.jx && W.e) !== bus.e) return null;
+  const rest = turn ? turn.poly.len - W.s : 0;
+  const { x, z } = turn ? turn.poly.at(turn.poly.len) : W;
+  const same = (turn ? turn.outIdx : W.isPlayer ? W.dir : W.idx) === bus.idx;
+  const { s, d } = bus.e.lane[bus.idx].project(x, z);
+  return { same, along: s - bus.s + (same ? -rest : rest), side: d };
+}
+function inTheWay(bus, W, metres, seconds) {
+  const at = seenFromBus(bus, W);
+  if (!at) return false;
+  const moves = W.v > BUS_NEEDS.moving;
+  const long = (bus.len + W.len) / 2;
+  const wide = (bus.wid + W.wid) / 2;
+  if (at.side < bus.lane - wide - (moves ? BUS_NEEDS.room : BUS_NEEDS.standing)) return false;
+  if (!at.same) return at.along > -long && at.along < long + metres + W.v * seconds;
+  const behind = moves ? BUS_NEEDS.behind + W.v * BUS_NEEDS.seconds : long;
+  return at.side < bus.lo + wide && at.along > -behind && at.along < long;
+}
+export function wayOutFree(bus, others) {
+  const metres = (bus.lo - bus.lane) / (BUS_OUT.shift * BUS_OUT.turn) + BUS_OUT.curve;
+  const seconds = Math.sqrt((2 * metres) / BUS_OUT.speedUp);
+  return !others.some((W) => inTheWay(bus, W, metres, seconds));
+}
 
 function stopSeenFrom(P, e) {
   const q = e.poly.at(e.bus.s);

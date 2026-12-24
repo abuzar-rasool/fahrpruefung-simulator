@@ -16,12 +16,16 @@ import { liesOnOtherRoad, preferred } from '../core/shared-lanes.js';
 import {
   canPullOut,
   carsPerKm,
+  driveBus,
   moreRiders,
   parkBus,
+  placeBus,
   riderPlace,
   roadPull,
   serveStops,
+  stillPullingOut,
   throughput,
+  wayOutFree,
 } from './local-traffic.js';
 import { STREET, busDoorStep, courtesyStep, hurryPersonStep, streetReset } from './street-events.js';
 
@@ -482,6 +486,11 @@ function freeHeadLock(v, dt) {
   if (v.lockT < HEAD_LOCK.after || passesBy(W, v) || (W.conn && !v.conn)) return;
   Object.assign(v, { passing: W, passUntil: TR.time + HEAD_LOCK.passes, lockT: 0 });
 }
+function letBusOut(v, b) {
+  if (v.conn || v.e !== b.e || v.idx !== b.idx || v.type !== 'car' || !stillPullingOut(b)) return;
+  const gap = b.s - v.s - (b.len + v.len) / 2;
+  if (gap > 0 && gap < LEAD.gap) Object.assign(LEAD, { gap, lv: b.v, w: b });
+}
 function leader(v, least = 0) {
   const n = pathAhead(v, least);
   LEAD.gap = 1e9;
@@ -494,7 +503,10 @@ function leader(v, least = 0) {
   for (const W of TR.peds) if (W.onRoad) leadCheck(v, W, n);
   if (TR.player && !v.isGhost) playerLead(v, TR.player, n);
   if (TR.player && swingsAtLearner(v, TR.player)) Object.assign(LEAD, { gap: 0, lv: 0, w: TR.player });
-  if (TR.bus && TR.bus.st === 'go') leadCheck(v, TR.bus, n);
+  if (TR.bus && TR.bus.st === 'go') {
+    leadCheck(v, TR.bus, n);
+    letBusOut(v, TR.bus);
+  }
   if (MAP.info.city && v.conn) {
     for (const i of vehiclesNear(v.x, v.z, 40)) sameMouth(v, TR.veh[i]);
     if (TR.player && !v.isGhost && TR.player.jx) sameMouth(v, TR.player);
@@ -1878,12 +1890,6 @@ function busStep(dt) {
   const tc = (TR.time + 12 + (b.shift || 0)) % 64;
   const P = TR.player;
   const ln = e.lane[b.idx];
-  const pose = () => {
-    const p = ln.at(b.s);
-    b.x = p.x - p.dz * b.lo;
-    b.z = p.z + p.dx * b.lo;
-    b.h = Math.atan2(p.dz, p.dx) - (b.st === 'go' && b.lo - b.lane > 0.05 ? 0.16 : 0);
-  };
   busDoorStep(b, dt);
   if (b.st === 'stop') {
     b.haz = tc < 26;
@@ -1898,15 +1904,8 @@ function busStep(dt) {
     b.hazT = 0;
     b.ind = -1;
     b.t += dt;
-    let clear = b.t > 2.5;
-    const chk = (W, ws) => {
-      const d = b.s - ws;
-      if (d > -9 && d < 16 + W.v * 2.5 && W.v > 0.8) clear = false;
-    };
-    for (const W of TR.veh) if (W.e === e && W.idx === b.idx && !W.conn && (W.type === 'car' || e.bike)) chk(W, W.s);
-    if (P && P.e === e && !P.jx && P.dir === b.idx) chk(P, laneS(e, b.idx, P.es));
-    if (clear) b.st = 'go';
-    else if (b.t > 10) b.st = 'stop';
+    if (b.t > 2.5 && wayOutFree(b, P ? [...TR.veh, P] : TR.veh)) b.st = 'go';
+    else if (b.t > 12) b.st = 'stop';
   } else if (b.st === 'go') {
     let gap = 1e9;
     const ahead = (ws, len) => {
@@ -1917,23 +1916,21 @@ function busStep(dt) {
     for (const W of TR.veh) if (W.conn && W.conn.in === e && W.conn.inIdx === b.idx) ahead(ln.len + W.s, W.len);
     if (P && P.e === e && !P.jx && P.dir === b.idx) ahead(laneS(e, b.idx, P.es), P.len);
     if (P && P.jx && P.jx.inEdge === e) ahead(ln.len + 1, P.len);
-    b.v = Math.max(b.v - FULL_BRAKE * dt, Math.min(b.v + 1.1 * dt, 8.5, Math.max(0, (gap - 3) * 0.7)));
-    b.s += b.v * dt;
-    b.lo = Math.max(b.lane, b.lo - b.v * dt * 0.2);
-    if (b.lo - b.lane < 0.05) b.ind = 0;
+    driveBus(b, dt, Math.max(b.v - FULL_BRAKE * dt, Math.min(8.5, Math.max(0, (gap - 3) * 0.7))));
     if (b.s > ln.len - 5) {
       b.st = 'away';
       b.v = 0;
       b.x = -9999;
-    } else pose();
+    }
   } else if (tc < 1.5) {
     const p = e.poly.at(e.bus.s);
     if (!P || hyp(P.x - p.x, P.z - p.z) > 60) {
       b.st = 'stop';
       b.s = b.s0;
       b.lo = b.lo0;
+      b.loH = 0;
       b.ind = 0;
-      pose();
+      placeBus(b);
     }
   }
 }

@@ -240,7 +240,7 @@ export function apStep(dt, P) {
     const b = TR.bus;
     if (b && (b.st === 'out' || (b.st === 'go' && stillPullingOut(b))) && !g.conn && g.e === b.e && g.idx === b.idx) {
       const bd = b.s - g.s - 12;
-      if (bd > -6 && bd < 45) g.v = Math.min(g.v, Math.sqrt(2 * 2 * Math.max(0, bd)));
+      if (bd > -4 && bd < 45) g.v = Math.min(g.v, Math.sqrt(2 * 2 * Math.max(0, bd)));
     }
   }
   if (TR.bus?.e === g.e && TR.bus.haz && !g.conn) {

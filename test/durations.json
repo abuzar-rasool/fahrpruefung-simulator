@@ -2,6 +2,7 @@
   "unit/attract.test.js": 31,
   "unit/autobahn.test.js": 5,
   "unit/bubble.test.js": 5,
+  "unit/bus-stop.test.js": 16,
   "unit/city-check.test.js": 21,
   "unit/city-seeds.test.js": 24,
   "unit/city.test.js": 23,
