@@ -1841,6 +1841,7 @@ export function stepVeh(v, dt) {
     acc = Math.min(acc, -4.6);
     v.brakesFor = v.cutOff ? TR.player : null;
   }
+  if (v.siren && v.v > v.sirenCap) acc = Math.min(acc, Math.max(-DROPS_BACK.brake, v.sirenCap - v.v));
   v.acc = acc;
   v.brake = acc < -0.7 || v.v < 0.1;
   const pastStop = MAP.info.city && v.waiting && !v.conn && stopGap <= 0;
@@ -2579,6 +2580,13 @@ export function sirenAlongside(v, P) {
   const half = (v.len + P.len) / 2;
   return side < 5.5 && along > -half - 2 && along < half + 3;
 }
+const DROPS_BACK = { slower: 3, steady: 1, sideways: 1.7, spare: 1, least: 0.5, room: 3, brake: 6 };
+function dropsBackBy(v, P) {
+  const behind = (P.x - v.x) * Math.cos(v.h) + (P.z - v.z) * Math.sin(v.h) - (v.len + P.len) / 2;
+  const seconds = v.apDist / Math.max(v.v, 1) - v.lo / DROPS_BACK.sideways - DROPS_BACK.spare;
+  const needed = (2 * Math.max(0, DROPS_BACK.room - behind)) / Math.max(DROPS_BACK.least, seconds);
+  return Math.max(DROPS_BACK.slower, needed);
+}
 const OVERTAKES = { clear: 160, seconds: 6, spare: 140, firm: 4, gap: 3 };
 function oncomingClear(v, e, seconds) {
   for (const W of TR.veh)
@@ -2593,6 +2601,7 @@ function sirenStep(v, P, dt) {
   const e = v.e;
   const out = v.lo > 0.5;
   let want = 0;
+  let behind = false;
   let tooClose = false;
   v.sirenCap = Infinity;
   if (P && !v.conn && P.e === e && !P.jx && P.dir === v.idx) {
@@ -2601,6 +2610,7 @@ function sirenStep(v, P, dt) {
     const pullIn = half + 1.8 * P.v + 8;
     const faster = Math.max(0, v.v - P.v);
     v.outT = out ? (v.outT || 0) + dt : 0;
+    behind = ds > half;
     tooClose = ds > 0 && ds - half < OVERTAKES.gap + (faster * faster) / (2 * OVERTAKES.firm);
     if (ds > -pullIn && ds < 45) {
       const canFinish = v.apDist > ds + pullIn + 30 && v.outT < 12;
@@ -2610,9 +2620,9 @@ function sirenStep(v, P, dt) {
   }
   if (want === 0 && out && P && (tooClose || sirenAlongside(v, P))) {
     want = v.conn ? v.lo : e.lw;
-    v.sirenCap = Math.max(0, P.v - 3);
-  }
-  const rate = 1.7 * clamp(v.v / 4, 0, 1) * dt;
+    v.sirenCap = Math.max(0, P.v - dropsBackBy(v, P));
+  } else if (want === 0 && out && behind) v.sirenCap = Math.max(0, P.v - DROPS_BACK.steady);
+  const rate = DROPS_BACK.sideways * clamp(v.v / 4, 0, 1) * dt;
   const d = clamp(want - (v.lo || 0), -rate, rate);
   v.lo = (v.lo || 0) + d;
   v.loH = Math.atan2(-d, Math.max(v.v * dt, 1e-3)) * 0.6;

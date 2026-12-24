@@ -418,6 +418,31 @@ test('an emergency vehicle that cannot finish passing before the junction drops 
   TR.player = null;
 });
 
+test('an emergency vehicle beside the learner is behind them before a junction where both have to brake', () => {
+  const e = landRoad();
+  const lane = e.lane[0];
+  for (const metres of [90, 120, 150])
+    for (const ahead of [-3, 0, 3]) {
+      const name = `${metres} m before the junction, ${ahead} m ahead of the learner`;
+      let ps = lane.len - metres;
+      let pv = 22;
+      const w = sirenOn(e, ps + ahead, 24.5);
+      w.outT = 12;
+      while (ps < lane.len) {
+        TR.player = learnerOnLane(e, ps, pv);
+        navInfo(w);
+        stepVeh(w, DT);
+        assert.ok(!w.conn, `${name}: it drives into the junction beside the learner`);
+        pv = Math.min(pv, Math.sqrt(11 * 11 + 2 * 2 * (lane.len - ps)));
+        ps += pv * DT;
+      }
+      assert.ok(w.lo < 0.5, `${name}: still in the oncoming lane, ${w.lo.toFixed(2)}`);
+      assert.ok(w.s < ps - 5, `${name}: not behind the learner`);
+    }
+  TR.veh = [];
+  TR.player = null;
+});
+
 test('an emergency vehicle standing next to the learner does not slide or turn on the spot', () => {
   const e = landRoad();
   const s = e.lane[0].len - 40;
