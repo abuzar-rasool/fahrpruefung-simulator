@@ -92,5 +92,6 @@
   "unit/joined-city.test.js": 20,
   "unit/tramways.test.js": 24,
   "integration/trams.test.js": 38,
-  "unit/world-trams.test.js": 15
+  "unit/world-trams.test.js": 15,
+  "integration/testbot-turns.test.js": 40
 }

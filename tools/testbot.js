@@ -172,9 +172,6 @@ window.BOT = {
     }
     return null;
   },
-  waitingBeside() {
-    return TR.veh.some((w) => Math.cos(w.h - P.h) < 0.5 && hyp(w.x - P.x, w.z - P.z) < 11);
-  },
   turnsOffAhead() {
     const from = P.jx ? P.jx.inEdge : P.e;
     const c = Math.cos(P.h);
@@ -196,13 +193,139 @@ window.BOT = {
       return back > -1 && back < 4 && Math.abs((w.z - P.z) * c - (w.x - P.x) * s) < 2.2;
     });
   },
+  turnLines(c) {
+    if (c.turnLines) return c.turnLines;
+    const before = c.appr || c.in.lane[c.inIdx];
+    const after = c.out.lane[c.outIdx];
+    const near = 14;
+    const first = c.poly.at(0);
+    const last = before.at(before.len);
+    const pts = [];
+    for (let s = Math.max(0, before.len - near); s < before.len; s += 0.5) {
+      const q = before.at(s);
+      pts.push({ x: q.x + first.x - last.x, z: q.z + first.z - last.z });
+    }
+    for (let s = 0; s < c.poly.len; s += 0.5) pts.push(c.poly.at(s));
+    for (let s = 0; s <= Math.min(after.len, near); s += 0.5) pts.push(after.at(s));
+    const lane = new Poly(pts.map((q) => ({ x: q.x, z: q.z })));
+    const start = Math.min(before.len, near);
+    const outside = -Math.sign(c.poly.turn(0, c.poly.len));
+    c.turnLines = [
+      [0.5, 0],
+      [0.5, 0.5],
+      [2, 0],
+      [3, 0],
+      [4, 0],
+      [5, 0],
+      [7, 0],
+      [2, 0.5],
+    ].map(([blur, out]) => this.blurred(lane, blur, out * outside, start, start + c.poly.len));
+    return c.turnLines;
+  },
+  blurred(lane, blur, off, start, end) {
+    const line = [];
+    for (let s = 0; s <= lane.len; s += 0.5) {
+      const reach = Math.min(blur, s, lane.len - s);
+      const here = lane.at(s);
+      let dx = 0;
+      let dz = 0;
+      for (let k = -4; k <= 4; k++) {
+        const q = lane.at(s + (k / 4) * reach);
+        dx += (q.x - here.x) / 9;
+        dz += (q.z - here.z) / 9;
+      }
+      const most = 0.45 + 0.8 * Math.max(0, Math.min(s - start, end - s));
+      const keep = Math.min(1, most / (hyp(dx, dz) || 1));
+      const aside = off * clamp(Math.min(s - start + 5, end + 5 - s) / 5, 0, 1);
+      line.push({ x: here.x + dx * keep - here.dz * aside, z: here.z + dz * keep + here.dx * aside });
+    }
+    return new Poly(line);
+  },
+  wheelAlong(line, x, z, h) {
+    const s = line.project(x, z).s;
+    const here = line.at(s);
+    const next = line.at(s + 1);
+    const bend = line.turn(s + 0.55, s + 2.05) / 1.5;
+    const side = (z - here.z) * here.dx - (x - here.x) * here.dz;
+    const curve = bend + wrapPi(Math.atan2(next.dz, next.dx) - h) - 0.3 * side;
+    return clamp(Math.atan(CAR.L * curve) * CAR.ratio, -WHEEL_MAX, WHEEL_MAX);
+  },
+  overKerb(w, own) {
+    return w.s != null && w.overlap <= 0 && !own.includes(w.e) ? -Infinity : w.overlap;
+  },
+  kerbRoom(c, line, x, z, enough) {
+    const own = [c.in, c.out];
+    const loc = { e: c.in, s: c.in.na === c.node ? 0 : c.in.len };
+    const step = 0.25;
+    const wheelStep = (11 * step) / Math.max(P.v, ms(6));
+    let h = P.h;
+    let wheel = P.wheel;
+    let room = 1;
+    const over = this.carsComeFrom(c) ? 0.1 : Infinity;
+    for (let gone = 0; gone < 24 && room >= enough; gone += step) {
+      wheel += clamp(this.wheelAlong(line, x, z, h) - wheel, -wheelStep, wheelStep);
+      h += (step * Math.tan(wheel / CAR.ratio)) / CAR.L;
+      x += Math.cos(h) * step;
+      z += Math.sin(h) * step;
+      if (line.project(x, z).s > line.len - 4) break;
+      const car = { x: x + Math.cos(h) * CAR.cRear, z: z + Math.sin(h) * CAR.cRear, h, e: c.out, loc };
+      for (const w of kerbContact(car, null).wheels) room = Math.min(room, -this.overKerb(w, own));
+      room = Math.min(
+        room,
+        this.keepsRight(c, x, z, over),
+        this.keepsRight(c, x + Math.cos(h) * CAR.L, z + Math.sin(h) * CAR.L, over),
+      );
+    }
+    return room;
+  },
+  carsComeFrom(c) {
+    const heads = [
+      [c.in, 1 - c.inIdx],
+      [c.out, 1 - c.outIdx],
+    ];
+    return TR.veh.some(
+      (w) =>
+        w.type !== 'bike' &&
+        hyp(w.x - P.x, w.z - P.z) < 30 &&
+        heads.some(([e, idx]) => (w.conn ? w.conn.out === e : w.e === e && w.idx === idx)),
+    );
+  },
+  keepsRight(c, x, z, over) {
+    let room = 1;
+    for (const [e, idx] of [
+      [c.in, c.inIdx],
+      [c.out, c.outIdx],
+    ]) {
+      if (e.oneway) continue;
+      const g = e.poly.project(x, z);
+      if (g.s > e.trimA && g.s < e.len - e.trimB) room = Math.min(room, (idx === 0 ? g.d : -g.d) - 0.8 + over);
+    }
+    return room;
+  },
+  stillTurning(c, x, z) {
+    return this.plan?.c === c && this.plan.line.project(x, z).s < this.plan.line.len - 5;
+  },
+  turnWheel(c, x, z) {
+    const was = this.plan;
+    if (was?.c !== c || EX.t < was.t || EX.t > was.t + 0.3) {
+      const plan = { c, t: EX.t, line: null, room: -Infinity };
+      for (const line of was?.c === c ? [was.line, ...this.turnLines(c)] : this.turnLines(c)) {
+        const room = this.kerbRoom(c, line, x, z, plan.room);
+        if (!plan.line || room > plan.room + 0.02) Object.assign(plan, { line, room });
+        if (room >= 0.35) break;
+      }
+      this.plan = plan;
+    }
+    return this.wheelAlong(this.plan.line, x, z, P.h);
+  },
   kerbAway() {
     if (!P.e || (!P.e.town && !P.jx)) return 0;
     const { wheels } = kerbContact(P, EX.task && EX.task.corner ? EX.task.I.n : null);
     const turnsRight = (P.conn || P.apConn)?.turn === 'right';
     const slow = turnsRight ? 0 : clamp((6 - P.v) / 2, 0, 1);
-    const room = this.waitingBeside() ? 0.15 : 0.4 + 0.1 * slow;
-    const near = (w) => clamp((w.overlap + room) / 0.3, 0, 1.5);
+    const room = 0.4 + 0.1 * slow;
+    const own = P.jx ? [P.jx.inEdge, P.conn?.out] : [P.e, P.apConn?.out];
+    const near = (w) => clamp((this.overKerb(w, own) + room) / 0.3, 0, 1.5);
     return (near(wheels[1]) + near(wheels[3]) - near(wheels[0]) - near(wheels[2])) * (1.5 + 2.5 * slow);
   },
   bendCap(pl, nx, s0) {
@@ -255,6 +378,21 @@ window.BOT = {
       chk({ x: q.x, z: q.z, h: P.h, len: 0.3, wid: 0.3, v: 0, type: 'door' }, 1.85);
     }
     return best;
+  },
+  behindBikes(pl, nx, s) {
+    let pace = Infinity;
+    for (const w of TR.veh) {
+      if (w.type !== 'bike' || this.wrong.bikefollow || Math.cos(w.h - P.h) < 0.6) continue;
+      if (hyp(w.x - P.x, w.z - P.z) > 30) continue;
+      const here = pl.project(w.x, w.z);
+      const beyond = here.s >= pl.len && nx ? nx.project(w.x, w.z) : null;
+      const room = (beyond ? pl.len + beyond.s : here.s) - s - (P.len + w.len) / 2;
+      const aside = beyond || P.jx ? 0 : learnerAside(P, [w]);
+      const gap = Math.abs((beyond || here).d + aside) - (P.wid + w.wid) / 2;
+      if (room < -1 || gap >= bikeGapNeed(P.e, w)) continue;
+      pace = Math.min(pace, Math.max(0, w.v + (room - 3 - w.v * 0.5) * 0.4));
+    }
+    return pace;
   },
   run(cond, maxS) {
     const H = INPUT.held;
@@ -432,12 +570,14 @@ window.BOT = {
         const ang = wrapPi(Math.atan2(dz, dx) - P.h);
         const sideErr = pr.d - offR - lcOff;
         const drift = EX.started && !inJ && P.e && P.e.town && Math.abs(sideErr) < 0.9 ? sideErr * 2 : 0;
-        const turning = P.jx ? P.conn : inJ && nx && P.apConn;
-        const tightTurn = turning && turning.turn === 'right' && this.tight(turning) && this.waitingBeside();
+        const left = EX.lastExit;
+        const leaving = !P.jx && left && P.e === left.conn?.out && this.stillTurning(left.conn, rx, rz) && left.conn;
+        const bend = P.conn || (nx && P.apDist < 7 && P.apConn) || leaving;
+        const turns = !!bend && bend.turn !== 'straight' && bend.node.type !== 'roundabout';
         const want = clamp(
-          Math.atan((2 * CAR.L * Math.sin(ang)) / Math.hypot(dx, dz)) * CAR.ratio * (tightTurn ? 1.4 : 1) -
-            drift +
-            this.kerbAway(),
+          turns
+            ? this.turnWheel(bend, rx, rz)
+            : Math.atan((2 * CAR.L * Math.sin(ang)) / hyp(dx, dz)) * CAR.ratio - drift + this.kerbAway(),
           -WHEEL_MAX,
           WHEEL_MAX,
         );
@@ -456,6 +596,7 @@ window.BOT = {
         );
         if (!P.jx || MAP.info.city) vt = Math.min(vt, this.bendCap(pl, nx, pr.s));
         if (lcQ) vt = Math.min(vt, ms(30));
+        if (leaving && this.tight(leaving) && Math.abs(P.wheel) > 2) vt = Math.min(vt, ms(7));
         const st = this.step0();
         const n = P.apNode;
         const d = P.apDist + (B.wrong.stopline && P.apNode && P.apNode.stop.includes(P.e.id) ? 1.7 : 0);
@@ -524,6 +665,7 @@ window.BOT = {
           }
           if (vc > 0) vt = Math.min(vt, need(vc, d - 3));
         }
+        vt = Math.min(vt, this.behindBikes(pl, nx, pr.s));
         const pts = this.ahead(pl, nx, pr.s, Math.max(24, P.v * 4.5));
         const L = this.lead(pts, offR);
         if (L.w) {
