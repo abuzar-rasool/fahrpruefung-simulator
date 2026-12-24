@@ -2778,7 +2778,7 @@ function wayIn(P, t) {
 }
 const stoodLately = (W) => TR.time - Math.max(W.waitedAt ?? -99, W.stillAt ?? -99) < 6;
 const rowTaken = (W) => EX.rowTaken?.from === W && EX.t - EX.rowTaken.t < 8;
-export const letLearnerStart = (W, n) => TR.time - (W.waitedAt || -9) < 2.5 || stoodWhenLearnerCame(W, n);
+const letLearnerStart = (W, n) => TR.time - (W.waitedAt || -9) < 2.5 || stoodWhenLearnerCame(W, n);
 function rowFault(W, n) {
   const P = EX.P;
   if (P.jx) P.jx.row = true;

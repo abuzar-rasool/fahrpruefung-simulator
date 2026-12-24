@@ -3,7 +3,7 @@ import { levelAt } from '../core/levels.js';
 import { onCarriageway } from '../core/pavement.js';
 import { preferred } from '../core/shared-lanes.js';
 import { SIM } from '../core/state.js';
-import { addAll, ms } from '../core/util.js';
+import { addAll, clamp, ms } from '../core/util.js';
 import { RIDER, TR, leadsOn, mkPed, sharesRoad, turnsAcross } from './traffic.js';
 
 const cross = (a, b) => a.d.x * b.d.z - a.d.z * b.d.x;
@@ -56,10 +56,14 @@ export const LANE_START = 3;
 export function startPlace(type, arm, conn, back) {
   const cycle = type === 'bike' && !!conn.bike && !!arm.e.blane;
   const last = (!cycle && (conn.appr || conn.lead)) || laneFor(arm.e, conn.inIdx, cycle);
-  const from = upstream(arm.e, conn.inIdx, back, { len: last.len, cycle });
-  const lane = from.chain.length ? laneFor(from.e, from.idx, cycle) : last;
-  const s = Math.max(LANE_START, Math.min(from.len - back, lane.len - LANE_START));
-  return { ...from, s, back: from.len - s, lane };
+  const place = (from) => ({ ...from, lane: from.chain.length ? laneFor(from.e, from.idx, cycle) : last });
+  let from = place(upstream(arm.e, conn.inIdx, back, { len: last.len, cycle }));
+  const [c, ...chain] = from.chain;
+  const beyond = from.len - back - from.lane.len;
+  if (c && beyond > c.poly.len / 2)
+    from = place({ e: c.out, idx: c.outIdx, chain, len: from.len - from.lane.len - c.poly.len });
+  const s = clamp(from.len - back, LANE_START, from.lane.len - LANE_START);
+  return { ...from, s, back: from.len - s };
 }
 
 const WAIT = { back: 1.2, apart: 0.9, path: 1.6 };

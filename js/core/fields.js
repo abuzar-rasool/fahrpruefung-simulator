@@ -37,7 +37,7 @@ export const VEHICLE_FIELDS = blank(
     'tookPrio wentFirst inside sb color apNode apConn apDist jn dead lo loH lead leadGap stuckT roomT lockT besideT passing',
     'passUntil trail cycleLo isGhost T after ahead aheadFor aheadLead beyond yc lv carLane rider held waitedAt stillAt',
     'lastConn situation sitT path released runsRed siren sirenCap sty pull jam jamHold noGapT unsureT own way mine',
-    'theirs late fresh locked apart yields brakedT passed cutOff waitsForLearner haz wreck over overT pairT pairIdle lineT',
+    'theirs late fresh locked apart yields brakedT stoodToo passed cutOff waitsForLearner haz wreck over overT pairT pairIdle lineT',
     'aside',
   ].join(' '),
 );

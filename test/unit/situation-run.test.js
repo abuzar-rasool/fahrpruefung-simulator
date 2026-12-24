@@ -294,7 +294,7 @@ test('an oncoming car that waited for others and starts together with the learne
   }
 });
 
-test('a learner who sets off while the oncoming car stands at its own line did not force it to brake', () => {
+test('a learner who stood at the line together with the oncoming car did not force it to brake', () => {
   const { conn, spot, place } = placesOnMap('leftOncoming').next().value;
   startSimDrive('free', true, spot);
   const [found] = startPlaces(castOf(situationOf(place.id), conn), () => true, 10, Infinity);
@@ -304,13 +304,20 @@ test('a learner who sets off while the oncoming car stands at its own line did n
     approach('car', found.conn, found.start, () => true),
     0,
   );
-  Object.assign(P, { conn, jx: { node: conn.node }, s: 2, v: 3 });
-  for (const stood of [false, true]) {
-    EX.rowStill = { n: conn.node, ids: new Set(stood ? [other.id] : []) };
+  Object.assign(P, { conn, jx: { node: conn.node }, s: 2 });
+  for (const [learner, car, forced] of [
+    [0, 0, false],
+    [0, 5, true],
+    [3, 0, true],
+  ]) {
     S.forced = false;
-    S.actors = [Object.assign(other, { lead: P, acc: -6, brakedT: null })];
+    S.actors = [Object.assign(other, { v: car, lead: null, acc: 0, brakedT: null, stoodToo: false })];
+    P.v = learner;
     notePassing(S);
-    assert.equal(S.forced, !stood);
+    P.v = 3;
+    Object.assign(other, { lead: P, acc: -6 });
+    notePassing(S);
+    assert.equal(S.forced, forced, `learner ${learner} m/s, car ${car} m/s`);
   }
 });
 
