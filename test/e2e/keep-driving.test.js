@@ -20,11 +20,10 @@ function tooFast() {
     step(DT);
   }
 }
-function intoAWall() {
+async function intoAWall() {
   OBST.push({ x: P.x, z: P.z, c: Math.cos(P.h), s: Math.sin(P.h), hl: 0.3, hw: 0.3 });
-  step(DT);
+  while (SIM.state === 'drive') await new Promise(requestAnimationFrame);
   OBST.pop();
-  while (SIM.state === 'accident') step(DT);
 }
 const look = () => {
   const text = (id) =>
@@ -118,7 +117,9 @@ test(
     const { page, errors } = await game('?nointro&seed=7&mute', ANSWERED);
     await page.evaluate(onTheWay);
     await page.evaluate(intoAWall);
-    assert.equal((await page.evaluate(look)).state, 'crash');
+    await page.waitForFunction(() => SIM.state === 'crash', null, POLL);
+    const shown = await page.evaluate(() => [document.getElementById('speed').textContent, P.v]);
+    assert.deepEqual(shown, ['0', 0], 'the speed on the screen is the speed of the car, which stands now');
     assert.equal(await page.locator('#crashGoOn').isVisible(), true);
     await page.click('#bRecover');
     const drive = await page.evaluate(look);
