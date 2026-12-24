@@ -3,9 +3,12 @@ import assert from 'node:assert/strict';
 import { isAdvisory } from '../../js/core/cycle-lanes.js';
 import { MAP } from '../../js/core/map.js';
 import { CITIES } from '../../js/data/cities.js';
+import { SIM } from '../../js/core/state.js';
+import { needsWholeStreet } from '../../js/sim/cyclist-room.js';
+import { driveStep } from '../../js/sim/drive.js';
 import { EX, exLook, exStep } from '../../js/sim/examiner.js';
 import { P } from '../../js/sim/player.js';
-import { TR, mkVeh, updatePlayerNav } from '../../js/sim/traffic.js';
+import { TR, mkVeh, placeOnLane, setPose, stepVeh, updatePlayerNav } from '../../js/sim/traffic.js';
 import { GeomBatch } from '../../js/render/road-geom.js';
 import { paintCycleLanes } from '../../js/render/road-markings.js';
 import { roadWorks } from '../../js/render/road-works.js';
@@ -38,7 +41,7 @@ function place(w, poly, s, lat, turned = false) {
   Object.assign(w, { x: q.x - q.dz * lat, z: q.z + q.dx * lat, h: Math.atan2(q.dz, q.dx) + (turned ? Math.PI : 0) });
 }
 
-function driveOverTheLine(e, idx, { seconds = 5, others = () => {}, ind = 0 } = {}) {
+function driveOverTheLine(e, idx, { seconds = 5, others = () => {}, ind = 0, lat = e.hw - e.bike - 0.4 } = {}) {
   putCar(e, idx, 60, V);
   Object.assign(EX, { t: 60, stillT: 0, turnExitT: 0 });
   P.ind = ind;
@@ -47,7 +50,7 @@ function driveOverTheLine(e, idx, { seconds = 5, others = () => {}, ind = 0 } = 
   for (let i = 0; i < seconds * 60; i++) {
     if (i % 20 === 0) for (const look of ['mirror', 'shR']) exLook(look);
     const s = from + i * V * DT;
-    place(P, road, s, e.hw - e.bike - 0.4);
+    place(P, road, s, lat);
     Object.assign(P, { v: V, sv: V });
     others(road, s);
     updatePlayerNav(P);
@@ -93,12 +96,125 @@ for (const { id } of CITIES)
     }
   });
 
+function riderOnTheLane(e, idx, metres, v = 3) {
+  const w = mkVeh('bike');
+  placeOnLane(w, e, idx, START + metres);
+  Object.assign(w, { v, vb: v });
+  return w;
+}
+function besideTo(w, car = P) {
+  const along = (w.x - car.x) * Math.cos(car.h) + (w.z - car.z) * Math.sin(car.h);
+  const aside = (w.z - car.z) * Math.cos(car.h) - (w.x - car.x) * Math.sin(car.h);
+  return { along, gap: Math.abs(aside) - (w.wid + car.wid) / 2, beside: Math.abs(along) < (w.len + car.len) / 2 };
+}
+const tooNarrow = (e, idx) => needsWholeStreet(riderOnTheLane(e, idx, 14));
+
+function passRider(e, idx, gap) {
+  const w = riderOnTheLane(e, idx, 14);
+  const others = () => {
+    TR.veh = [w];
+    w.s += w.v * DT;
+    setPose(w);
+  };
+  const lat = e.hw - e.bike / 2 - (w.wid + P.wid) / 2 - gap;
+  const faults = driveOverTheLine(e, idx, { seconds: 9, others, lat });
+  assert.ok(besideTo(w).along < -3, `${e.id}: the cyclist is behind`);
+  return faults;
+}
+
+for (const { id } of CITIES)
+  test(`${id}: a car passes a cyclist with 1.5 m also when they ride on an advisory cycle lane`, () => {
+    useTown(id);
+    for (const [e, idx] of straightLanes(true)) {
+      assert.deepEqual(passRider(e, idx, 1.6), [], e.id);
+      assert.deepEqual(passRider(e, idx, 1.9), [], e.id);
+      assert.ok(passRider(e, idx, 1.3).includes('bikegap1'), e.id);
+      assert.ok(passRider(e, idx, 0.9).includes('bikegap2'), e.id);
+    }
+    for (const [e, idx] of straightLanes(false))
+      assert.ok(!passRider(e, idx, 0.9).some((code) => code.startsWith('bikegap')), e.id);
+  });
+
+function stepCars() {
+  TR.time += DT;
+  for (const v of TR.veh) stepVeh(v, DT);
+}
+function lanePair(e, idx) {
+  const car = mkVeh('car');
+  placeOnLane(car, e, idx, START);
+  Object.assign(car, { v: V, v0f: V / (e.limit / 3.6) });
+  const rider = riderOnTheLane(e, idx, 14);
+  Object.assign(TR, { veh: [car, rider], player: null, bus: null });
+  return { car, rider };
+}
+
+for (const { id } of CITIES)
+  test(`${id}: other cars and the lane help of the keyboard make room for a cyclist on an advisory lane`, () => {
+    useTown(id);
+    const settings = { keyAssist: SIM.opt.keyAssist, steer: SIM.opt.steer };
+    Object.assign(SIM.opt, { keyAssist: 'full', steer: 'keys' });
+    for (const [e, idx] of straightLanes(true)) {
+      putCar(e, idx, e.lane[idx].len - START - P.len, V);
+      const w = riderOnTheLane(e, idx, 14);
+      TR.veh = [w];
+      let least = Infinity;
+      for (let i = 0; i < 10 * 60; i++) {
+        P.throttle = P.v < V ? 0.3 : 0;
+        driveStep(DT, { keySteer: true }, null);
+        const { beside, gap } = besideTo(w);
+        if (beside) least = Math.min(least, gap);
+      }
+      assert.ok(least >= 1.5 && least < 2, `${e.id}: the learner passes with ${least.toFixed(2)} m`);
+      if (tooNarrow(e, idx)) continue;
+      const { car, rider } = lanePair(e, idx);
+      least = Infinity;
+      for (let i = 0; i < 10 * 60; i++) {
+        stepCars();
+        const { beside, gap } = besideTo(rider, car);
+        if (beside) least = Math.min(least, gap);
+      }
+      assert.ok(least >= 1.5 && least < 2, `${e.id}: another car passes with ${least.toFixed(2)} m`);
+      assert.ok(Math.abs(car.lo) < 0.05, `${e.id}: it goes back to the middle of its lane`);
+    }
+    Object.assign(SIM.opt, settings);
+  });
+
+for (const { id } of CITIES)
+  test(`${id}: where half the street is too narrow for 1.5 m, a car stays behind the cyclist until nobody comes`, () => {
+    useTown(id);
+    const long = MAP.edgeList.flatMap((e) =>
+      [0, 1]
+        .filter((idx) => e.blane?.[idx] && !e.fstr && e.lane[idx].len > 200 && tooNarrow(e, idx))
+        .map((idx) => [e, idx]),
+    );
+    for (const [e, idx] of long) {
+      const { car, rider } = lanePair(e, idx);
+      const other = mkVeh('car');
+      placeOnLane(other, e, 1 - idx, e.lane[1 - idx].len - START - 100);
+      Object.assign(other, { v: V, v0f: V / (e.limit / 3.6) });
+      TR.veh.push(other);
+      let least = Infinity;
+      for (let i = 0; i < 25 * 60 && besideTo(rider, car).along > -5; i++) {
+        stepCars();
+        const { beside, gap } = besideTo(rider, car);
+        if (beside) least = Math.min(least, gap);
+        if (besideTo(other, car).along > 0) assert.ok(car.lo < 0.05 && !beside, `${e.id}: waits for the other car`);
+      }
+      assert.ok(least >= 1.5 && least < 2.2, `${e.id}: then it passes with ${least.toFixed(2)} m`);
+    }
+  });
+
 test('the examples above cover both kinds of cycle lane in more than one city', () => {
   const kinds = CITIES.map(({ id }) => {
     useTown(id);
     return [straightLanes(true).length > 0, straightLanes(false).length > 0];
   });
   for (const k of [0, 1]) assert.ok(kinds.filter((found) => found[k]).length > 1);
+  const narrow = CITIES.map(({ id }) => {
+    useTown(id);
+    return MAP.edgeList.filter((e) => e.blane?.[0] && !e.fstr && e.lane[0].len > 200 && tooNarrow(e, 0)).length;
+  });
+  assert.ok(narrow.some((n) => n > 0));
 });
 
 test('the road that the game builds has the dashed line where the cycle lane is advisory', () => {

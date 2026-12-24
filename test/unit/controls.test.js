@@ -76,3 +76,14 @@ test('a built-in key is free only while no usable action has it', () => {
   SIM.opt.trans = gearbox;
   fresh();
 });
+
+test('a new action does not take a key that the player already uses for something else', () => {
+  inputLoadMap({ horn: ['Enter'] });
+  assert.deepEqual(INPUT.map.horn.slice(0, -2), ['Enter']);
+  assert.deepEqual(INPUT.map.test, ['Pad:test', 'Touch:test']);
+  assert.ok(INPUT.map.gas.includes('ArrowUp'));
+  inputLoadMap({ test: ['KeyB'] });
+  assert.equal(INPUT.map.test[0], 'KeyB');
+  fresh();
+  assert.equal(INPUT.map.test[0], 'Enter');
+});

@@ -2,8 +2,11 @@ import { crashFrame, crashSceneInit, headThrow, practiseCrash } from './crash-sc
 import { mirrorBatches } from './mirror-batches.js';
 import { mirrorPace, mirrorRound } from './mirror-pace.js';
 import { facadesReady } from './facade-material.js';
+import { placeWalls } from './places.js';
 import { surfaceSharpness, surfacesReady } from './surfaces.js';
 import { makeIntroLine, makeLaneGuide, makeReverseGuide } from './lane-guide.js';
+import { makeTestMark } from './test-mark.js';
+import { reachTrees } from './trees.js';
 import { mirrorStrip, sideMirror } from './mirror-strip.js';
 import { turnGazeStep } from './turn-gaze.js';
 import { adapterName, detectGraphicsTier, warmStandIns, trafficVisibility } from './visibility.js';
@@ -15,10 +18,11 @@ import {
   pixelRatioAt,
   rememberedLevel,
   shadowTurn,
+  treeReach,
 } from './quality.js';
 import { graphicsClock, pictureWork } from './graphics-clock.js';
 import { stillPicture } from './still.js';
-import { impatient, patientPipelines } from './patient.js';
+import { impatient, patientPipelines, wholeShaders } from './patient.js';
 import * as THREE from 'three';
 import { loadCrowd, warmCrowd } from './crowd.js';
 import { shopList, stationList, streetPull } from '../core/streetlife.js';
@@ -52,6 +56,7 @@ import {
   warmTiles,
 } from './stream.js';
 import { mapRoads } from './stream-mesh.js';
+import { cabinFrame, calmCabin } from './cabin-light.js';
 import { buildCockpit, dashDraw } from './cockpit.js';
 import { CAR, P } from '../sim/player.js';
 import { HT } from '../input/headtrack.js';
@@ -69,6 +74,7 @@ export let carGroup;
 export let cockpit;
 let laneGuide;
 let introLine;
+let testMark;
 let reverseGuide;
 let native = false;
 let pipelines = impatient;
@@ -170,7 +176,10 @@ async function createRenderer() {
 }
 export async function init3D() {
   renderer = await createRenderer();
-  if (native) pipelines = patientPipelines(renderer.backend);
+  if (native) {
+    pipelines = patientPipelines(renderer.backend);
+    wholeShaders(renderer._nodes);
+  }
   graphicsSetting = SIM.opt.gfx;
   lowEnd = pickTier(gpuName(renderer)) === 'low';
   renderer.userData = { ...(renderer.userData || {}), lowEnd };
@@ -202,6 +211,7 @@ export async function init3D() {
   }
   scene = new THREE.Scene();
   introLine = makeIntroLine(scene, renderer);
+  testMark = makeTestMark(scene, renderer);
   laneGuide = makeLaneGuide(scene, renderer);
   reverseGuide = makeReverseGuide(scene, renderer);
   scene.background = new THREE.Color(0xcfe2f0);
@@ -291,7 +301,7 @@ export async function init3D() {
   }
   if (MAP.info?.city) {
     SIM.sky.children[0].scale.y = 0.55;
-    SIM.skyline = makeSkyline(realTown().geo);
+    SIM.skyline = makeSkyline(realTown());
     SIM.sky.add(SIM.skyline.mesh);
   }
   SIM.sky.renderOrder = 1;
@@ -339,6 +349,7 @@ export async function init3D() {
   carGroup = new THREE.Group();
   scene.add(carGroup);
   cockpit = buildCockpit(carGroup, renderer);
+  calmCabin(carGroup, SIM.sun, native && renderer.cockpitNodes);
   crashSceneInit(scene, cockpit, renderer);
   {
     const seen = new Set();
@@ -424,9 +435,10 @@ function cityStream() {
     shadows: [SIM.sun],
     base: cityGraphUrl(MAP.town).replace(/graph\.json$/, ''),
     graph: realTown(),
-    roads: mapRoads(MAP),
+    world: MAP.world ? () => MAP.world : null,
+    roads: MAP.world ? { roads: [], nodes: [] } : mapRoads(MAP),
     skipRoads: true,
-    worldLamps: W3.lamps || [],
+    worldLamps: MAP.world ? [] : W3.lamps || [],
     poles: W3.cityPoles,
     look: { ...(LOOKS[MAP.style] || LOOKS.vorstadt), walls: null, roofs: null },
     patch: envCityPatch,
@@ -434,6 +446,15 @@ function cityStream() {
     setLamps: envStreamLamps,
     setProps: setStreetProps,
     setStorefronts: (storefronts) => {
+      if (MAP.world) {
+        const refresh = () => {
+          setStreetPull(MAP.world.walk);
+          setDeliveryPull(MAP.world.delivery);
+        };
+        busOn('worldChange', refresh);
+        refresh();
+        return;
+      }
       const shops = shopList(storefronts);
       setStreetPull(streetPull(MAP, [...shops, ...stationList(realTown()?.places)]));
       setDeliveryPull(streetPull(MAP, shops));
@@ -527,11 +548,16 @@ function drawOnePoint() {
   }
 }
 const fleetCars = () => Object.values(VR.fleet ?? {}).flatMap(({ bodies }) => bodies?.slice(0, 1) ?? []);
+async function picturesReady() {
+  const walls = MAP.world ? placeWalls() : null;
+  await Promise.all([surfacesReady(), facadesReady()]);
+  if (walls) renderer.initTexture(walls);
+}
 export async function warmUp(onStep) {
   const tiles = cityReady(90000, true);
   await Promise.all([VR.fleetReady, crowdReady]);
   if (native) {
-    await Promise.all([tiles, surfacesReady(), facadesReady()]);
+    await Promise.all([tiles, picturesReady()]);
     onStep(1, 3);
     const cool = SIM.cityStream ? warmTiles(camera.getWorldPosition(CAMERA_AT)) : null;
     const clear = warmStandIns(scene);
@@ -569,7 +595,7 @@ export async function warmUp(onStep) {
     await programsReady(mirror, (ready) => onStep(count + ready, total));
   }
   await tiles;
-  await Promise.all([surfacesReady(), facadesReady()]);
+  await picturesReady();
   if (MAP.info?.city) {
     await warmCrowd(drawOnePoint);
   }
@@ -750,6 +776,7 @@ function applyLevel(next) {
   if (Math.abs(ratio - renderer.getPixelRatio()) > 0.001) renderer.setPixelRatio(ratio);
   heldBack = level.script + (lowEnd ? 1 : 0);
   if (STREAM.props) STREAM.props.reach = heldBack >= 3 ? PROPS_CUT : 1;
+  if (STREAM.trees) reachTrees(STREAM.trees.T, treeReach(level, lowEnd));
 }
 export function drawFrame(now, startedAt) {
   if (!standing.due(SIM.state, now, !$('settings').hidden)) return;
@@ -807,6 +834,7 @@ function drawPicture(street, shownAt) {
   else {
     driverCamera(now);
     centreOn(P.x, P.z);
+    cabinFrame(carGroup, SIM.sunOff);
   }
   if (STREAM.on) streamUpdate(camera, 0);
   if (!attract && SIM.frame % 3 === 0) dashDraw(cockpit.dash, (TR.time * 1.5) % 1 < 0.5);
@@ -828,6 +856,7 @@ function drawPicture(street, shownAt) {
   if (!attract) crashFrame(camera, carGroup.position.y, frameLead());
   carGroup.visible = !attract;
   introLine(!attract);
+  testMark(!attract);
   laneGuide(!attract);
   reverseGuide(!attract);
   SIM.frame++;

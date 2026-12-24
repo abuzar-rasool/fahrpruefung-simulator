@@ -363,6 +363,11 @@ export const CITY_METRICS = {
     better: 'higher',
     what: 'real zebra crossings of the city that lie on a street of the game graph (within 3 m)',
   },
+  'crossings.signals': {
+    unit: 'points',
+    better: 'higher',
+    what: 'real pedestrian crossings with traffic lights that lie on a street of the game graph (within 3 m)',
+  },
   'stops.atStreet': {
     unit: 'points',
     better: 'higher',
@@ -556,6 +561,7 @@ export function measureCity(C = readCity(), ref = readRef(), dir = CITY_DIR) {
       'lanes.structure': pct(visOk, visAll),
       'signs.priorityAtJunction': signsAtJunction(C),
       'crossings.atStreet': pointsAtStreet(C, 'crossing', nearestGame, 3),
+      'crossings.signals': (C.signalCrossings || []).filter(([x, z]) => nearestGame(x, z, 3)).length,
       'stops.atStreet': pointsAtStreet(C, 'bus', nearestGame, 12),
       'lanes.advisory': advisoryMetres(C, edges),
       'turns.banned': (C.bans || []).length,

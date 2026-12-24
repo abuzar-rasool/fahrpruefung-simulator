@@ -391,7 +391,9 @@ function basicTasks(roads) {
 }
 
 function exitName(M, ref) {
-  return M.ab.T.junctions?.find((q) => q[2] === ref)?.[3] || '';
+  const { exits, junctions = [] } = M.ab.T;
+  const away = ([x, z]) => hyp(x - exits[ref][0], z - exits[ref][1]);
+  return junctions.filter((q) => q[2] === ref).sort((p, q) => away(p) - away(q))[0]?.[3] || '';
 }
 function rampLegs(net, C) {
   const legs = [];
@@ -454,7 +456,7 @@ function autobahn(roads) {
         site: 'out' + exit.id,
         x: exit.x,
         z: exit.z,
-        name: [`A 3, Ausfahrt ${outName}`, `A 3, exit ${outName}`],
+        name: [`${M.ab.ref}, Ausfahrt ${outName}`, `${M.ab.ref}, exit ${outName}`],
         spot: {
           ab: name,
           at: onMain,
@@ -462,7 +464,7 @@ function autobahn(roads) {
           x: q.x,
           z: q.z,
           h: C.frame.worldHeading(onMain, 0),
-          street: 'A 3',
+          street: M.ab.ref,
           plan: [abStep],
         },
         way: leaving,
@@ -484,7 +486,7 @@ function autobahn(roads) {
         x: p.x,
         z: p.z,
         h: Math.atan2(p.dz, p.dx),
-        street: 'A 3',
+        street: M.ab.ref,
         plan: [...legs.slice(1).map((leg) => stepOf(leg.via)), abStep],
       };
       const ramps = legs.map((leg) => net.edges[leg.k >> 1].id);
@@ -496,7 +498,7 @@ function autobahn(roads) {
           ...place,
           kind: 'join',
           site: 'in' + entry.id + '|' + side,
-          name: [`A 3, Auffahrt ${inName}`, `A 3, joining at ${inName}`],
+          name: [`${M.ab.ref}, Auffahrt ${inName}`, `${M.ab.ref}, joining at ${inName}`],
           way: [...ramps, ...chainTo(M, C, merged)],
           finish: { ...onChain(M, C, merged), lane: true },
           metres: Math.round(metres - s + merged - sIn),
@@ -507,7 +509,7 @@ function autobahn(roads) {
           ...place,
           kind: 'through',
           site: 'through' + entry.id,
-          name: [`A 3, von ${inName} bis ${outName}`, `A 3, from ${inName} to ${outName}`],
+          name: [`${M.ab.ref}, von ${inName} bis ${outName}`, `${M.ab.ref}, from ${inName} to ${outName}`],
           way: [...ramps, ...leaving],
           finish: outEnd,
           metres: Math.round(metres - s + sOut - sIn + AB.left),
@@ -569,6 +571,7 @@ export function placesFor(M, topic, start = null) {
   if (!KNOWN.has(M.edges)) KNOWN.set(M.edges, {});
   const known = KNOWN.get(M.edges);
   const home = M.edges[start?.edge]?.poly.at(start.s) || M.centre || { x: 0, z: 0 };
-  known[topic] ??= findPlaces(M, topic, home);
-  return known[topic];
+  const key = [topic, Math.round(home.x), Math.round(home.z)].join('|');
+  known[key] ??= findPlaces(M, topic, home);
+  return known[key];
 }

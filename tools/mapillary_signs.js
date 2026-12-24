@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { addAll } from '../js/core/util.js';
 
 export const MAPILLARY_ATTRIBUTION = 'Verkehrszeichen: Mapillary (https://www.mapillary.com), bearbeitet';
 export const SIGN_BOX = { s: 50.0465, w: 8.72, n: 50.139, e: 8.85 };
@@ -84,7 +85,7 @@ async function boxData(box, token, log, depth = 0) {
     { s: ms, w: mw, n: box.n, e: box.e },
   ];
   const out = [];
-  for (const p of parts) out.push(...(await boxData(p, token, log, depth + 1)));
+  for (const p of parts) addAll(out, await boxData(p, token, log, depth + 1));
   return out;
 }
 

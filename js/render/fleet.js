@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { addAll } from '../core/util.js';
 
 export function decodeFleet(buffer) {
   const size = new DataView(buffer).getUint32(0, true);
@@ -147,7 +148,7 @@ function wheelDisc(source, radius, far) {
       const x = Math.cos(angle);
       const y = Math.sin(angle);
       pos.push(r * x, r * y, z);
-      nrm.push(...(barrel ? [Math.round(x * 127), Math.round(y * 127), 0] : [0, 0, -127]));
+      addAll(nrm, barrel ? [Math.round(x * 127), Math.round(y * 127), 0] : [0, 0, -127]);
       const c = shade === 0 ? (i % 2 ? 0.13 : 0.58) : shade;
       color.push(c, c, c);
     }

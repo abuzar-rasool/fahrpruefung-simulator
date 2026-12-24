@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { CITIES, CITY_BY_ID, CITY_GROUPS } from '../../js/data/cities.js';
+import { CITIES, CITY_BY_ID } from '../../js/data/cities.js';
 import { MAP, START, buildPieceMap, cityGraphUrl, pinTown, setCityGraph, townFromSearch } from '../../js/core/map.js';
 import { activitySites } from '../../js/core/activities.js';
 import { discoverSpots } from '../../js/sim/spots.js';
@@ -18,9 +18,7 @@ const PACKS = [
 test('city registry groups Frankfurt test centers cleanly and routes all Frankfurt URLs to district mode', () => {
   assert.ok(CITIES.length >= 4);
   assert.equal(CITY_BY_ID.offenbach.profile, 'exam');
-  const ffmGroup = CITY_GROUPS.find((g) => g.id === 'frankfurt');
-  assert.ok(ffmGroup);
-  assert.ok(ffmGroup.areas.length >= 3);
+  assert.ok(CITIES.filter((city) => city.city === 'frankfurt').length >= 3);
   for (const id of ['frankfurt-kalbach', 'frankfurt-rebstock', 'frankfurt']) {
     assert.equal(CITY_BY_ID[id].profile, 'district');
     assert.equal(townFromSearch(`?town=${id}&city=1`), id);

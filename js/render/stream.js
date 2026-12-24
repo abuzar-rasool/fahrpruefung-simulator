@@ -1,13 +1,16 @@
+import { CITY_TOWN, cityGraphUrl } from '../core/map.js';
+import { cityDetails } from './city-details.js';
 import { fixedFrustum, staticInstanceCells, instanceSource, showProps } from './visibility.js';
 import * as THREE from 'three';
 import { ENV_TEX, blendFacade, glazing, grainAtStreetLevel, paverPhoto } from './surfaces.js';
 import { facadeMaterial, facadePhotos } from './facade-material.js';
-import { coverGround, loadCover } from './ground-cover.js';
+import { coverGround, loadCover, worldCover } from './ground-cover.js';
 import { shellWindows } from './shell-windows.js';
-import { cityGround, tunnelCuts } from './tunnel-ground.js';
+import { cityGround, cutsNear, tunnelCuts } from './tunnel-ground.js';
 import { bridgeInstances } from './bridges.js';
 import { GLOW_KINDS, LOD2_KINDS } from './lod2mesh.js';
 import { ROAD_COLOURS, STREAM_TILE, graphRoads, roadIndex, signalHeads } from './stream-mesh.js';
+import { ROAD_LAYERS } from './road-tiles.js';
 import { PROP_FIELDS, TREE_FIELDS } from './stream-detail.js';
 import { LAMP_HEADS, propMaterials, propsLoad } from './props.js';
 import { WIND, makeTrees, treeMaterials, treesBake, treesBuild, treesLight, treesUpdate } from './trees.js';
@@ -177,7 +180,7 @@ function materials(opts, detailed) {
   mats.support = lambert({ color: 0xffffff });
   mats.white = lambert({ color: ROAD_COLOURS.white, map: roadPaintTexture(), ...mark });
   mats.shell = lambert({ vertexColors: true });
-  for (const k of ['asph', 'zone', 'ab']) mats[k].userData.envWet = 1;
+  for (const [k, { wet }] of Object.entries(ROAD_LAYERS)) if (wet && mats[k]) mats[k].userData.envWet = 1;
   mats.walk.userData.envWet = 0.75;
   for (const m of Object.values(mats)) if (opts.patch) opts.patch(m);
   const gpu = opts.renderer?.gpuSurfaces;
@@ -200,11 +203,9 @@ function materials(opts, detailed) {
   return mats;
 }
 
-function terrain(opts, roads, detailed) {
-  const grass = grassTexture();
+function terrainShape(roads, cuts, grass) {
   const size = 3600;
   grass.repeat.set(size / 6.43, size / 6.43);
-  const cuts = tunnelCuts(roads);
   let geo;
   if (cuts.length) {
     const { pos, uv, idx } = cityGround(roads, cuts);
@@ -215,6 +216,13 @@ function terrain(opts, roads, detailed) {
     geo.setIndex(idx);
     geo.computeVertexNormals();
   } else geo = new THREE.PlaneGeometry(size, size, 1, 1);
+  return geo;
+}
+
+function terrain(opts, roads, detailed) {
+  const grass = grassTexture();
+  const cuts = tunnelCuts(roads);
+  const geo = terrainShape(roads, cuts, grass);
   const mesh = new THREE.Mesh(
     geo,
     lambert({ color: 0x6c725a, map: grass, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8 }),
@@ -302,23 +310,8 @@ function onWorker(k, data) {
 function bridgeSupports(roads) {
   if (!roads.some((r) => r.sections)) return;
   const groups = bridgeInstances(roads, roadIndex(roads, [], STREAM_TILE), STREAM_TILE);
-  const geometry = new THREE.BoxGeometry();
-  const transform = new THREE.Object3D();
   if (groups.size) {
-    const boxes = [...groups.values()].flat();
-    const mesh = new THREE.InstancedMesh(geometry, STREAM.mats.support, boxes.length);
-    const colour = new THREE.Color();
-    boxes.forEach(([x, y, z, angle, length, height, width, hex], i) => {
-      transform.position.set(x, y, z);
-      transform.rotation.y = angle;
-      transform.scale.set(length, height, width);
-      transform.updateMatrix();
-      mesh.setMatrixAt(i, transform.matrix);
-      mesh.setColorAt(i, colour.setHex(hex));
-    });
-    mesh.name = 'bridgeSupports';
-    mesh.receiveShadow = true;
-    mesh.castShadow = true;
+    const mesh = supportMesh([...groups.values()].flat(), STREAM.mats.support);
     STREAM.fixed.push(staticInstanceCells(mesh, STREAM_RANGE.far));
     STREAM.group.add(mesh);
     freeze(mesh);
@@ -326,14 +319,72 @@ function bridgeSupports(roads) {
   }
 }
 
+function supportMesh(boxes, material) {
+  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(), material, boxes.length);
+  const transform = new THREE.Object3D();
+  const colour = new THREE.Color();
+  boxes.forEach(([x, y, z, angle, length, height, width, hex], i) => {
+    transform.position.set(x, y, z);
+    transform.rotation.y = angle;
+    transform.scale.set(length, height, width);
+    transform.updateMatrix();
+    mesh.setMatrixAt(i, transform.matrix);
+    mesh.setColorAt(i, colour.setHex(hex));
+  });
+  mesh.name = 'bridgeSupports';
+  mesh.receiveShadow = true;
+  mesh.castShadow = true;
+  return mesh;
+}
+
+function poleMesh(poles, sample) {
+  const mesh = new THREE.InstancedMesh(sample.geometry.clone(), sample.material, poles.length);
+  const d = new THREE.Object3D();
+  poles.forEach((p, i) => {
+    d.position.set(p.x, p.y || 0, p.z);
+    d.scale.set(p.r || 1, p.h, p.r || 1);
+    d.updateMatrix();
+    mesh.setMatrixAt(i, d.matrix);
+  });
+  mesh.name = 'signPoles';
+  return mesh;
+}
+
+export async function loadFronts(base, { fronts, frontages }) {
+  if (!fronts) return frontages;
+  try {
+    const res = await fetch(base + fronts.file);
+    if (!res.ok) throw new Error(String(res.status));
+    return (await res.json()).fronts;
+  } catch (err) {
+    console.warn('House fronts unavailable', err);
+    return undefined;
+  }
+}
+
+async function loadPlaces(base, { oldPlaces }) {
+  if (!oldPlaces) return null;
+  const res = await fetch(base + oldPlaces.file).catch(() => null);
+  return res?.ok ? (await res.json()).places : [];
+}
+
+async function loadShops(base, { storefronts, shopNames }) {
+  if (!shopNames) return storefronts;
+  const res = await fetch(base + shopNames.file).catch(() => null);
+  return res?.ok ? (await res.json()).shops : [];
+}
+
 export async function streamInit(scene, opts) {
   streamDispose();
   STREAM.opts = opts;
   STREAM.scene = scene;
-  const base = opts.base || 'towns/offenbach/v1/';
+  const base = opts.base || cityGraphUrl(opts.graph?.id || CITY_TOWN).replace(/graph\.json$/, '');
   const graph = opts.graph || (await (await fetch(base + 'graph.json')).json());
   const index = opts.index || (await (await fetch(base + 'index.json')).json());
-  const cover = loadCover(base, index.cover);
+  const world = opts.world?.().manifest;
+  const cover = world ? world.cover && worldCover(world.cover, opts.world) : loadCover(base, index.cover);
+  const fronts = world?.fronts ? null : loadFronts(base, index);
+  const [shops, oldPlaces] = await Promise.all([loadShops(base, index), loadPlaces(base, index)]);
   const { roads, nodes } = opts.roads || graphRoads(graph);
   STREAM.group = new THREE.Group();
   STREAM.group.name = 'stream';
@@ -350,8 +401,8 @@ export async function streamInit(scene, opts) {
       return before.apply(this, args);
     };
   }
-  opts.setStorefronts?.(index.storefronts);
-  const detailed = index.storefronts != null;
+  opts.setStorefronts?.(shops);
+  const detailed = shops != null;
   if (detailed) await ENV_TEX.ready;
   STREAM.mats = materials(opts, detailed);
   STREAM.fixed = opts.poles ? [staticInstanceCells(opts.poles, STREAM_RANGE.poles)] : [];
@@ -382,13 +433,16 @@ export async function streamInit(scene, opts) {
   for (const m of opts.mirrors || []) m.layers.enable(STREAM_LAYER.mirror);
   for (const light of opts.shadows || []) light.shadow.camera.layers.enable(STREAM_LAYER.detail);
   const have = index.buildings.tiles.map(([i, j]) => keyOf(i, j));
+  const { frontages, forecourtTrees } = cityDetails(graph, index);
   startWorkers(opts, {
     type: 'init',
+    world: world && { base: new URL(world.base, location.href).href, keys: world.detail, revision: world.revision },
     base: new URL(base, location.href).href,
     have,
-    storefronts: index.storefronts,
-    frontages: index.frontages,
-    forecourtTrees: index.forecourtTrees,
+    storefronts: shops,
+    oldPlaces,
+    frontages: world?.fronts ? undefined : ((await fronts) ?? frontages),
+    forecourtTrees,
     detailed,
     paved: !!STREAM.cover,
     trees: STREAM.cover?.cover.trees,
@@ -408,12 +462,18 @@ export async function streamInit(scene, opts) {
 function placeRoads(key, made, samples, parent) {
   const group = staticGroup(key, parent);
   const { roads } = STREAM.statics.get(key);
-  for (const { name, geometry } of made) {
+  for (const { name, geometry: geo, material, poles, boxes } of made) {
     const sample = samples.getObjectByName(name);
-    const mesh = new THREE.Mesh(geometry, sample.material);
+    const mesh = poles
+      ? poleMesh(poles, sample)
+      : boxes
+        ? supportMesh(boxes, sample.material)
+        : new THREE.Mesh(geo, material || sample.material);
+    const geometry = mesh.geometry;
+    if (material) mesh.userData.ownMaterial = true;
     geometry.userData.bytes = geometryBytes(geometry);
     STREAM.stats.staticBytes = (STREAM.stats.staticBytes || 0) + geometry.userData.bytes;
-    fixedFrustum(mesh, geometry.boundingBox);
+    if (geo) fixedFrustum(mesh, geometry.boundingBox);
     mesh.receiveShadow = sample.receiveShadow;
     mesh.layers.set(STREAM_LAYER.far);
     mesh.matrixAutoUpdate = false;
@@ -430,7 +490,12 @@ function dropRoads(key) {
   if (!st) return;
   for (const mesh of st.roads) {
     const { geometry } = mesh;
-    forgetDrawn(mesh);
+    if (mesh.userData.ownMaterial) {
+      mesh.material.map.dispose();
+      mesh.material.dispose();
+    }
+    if (mesh.dispose) mesh.dispose();
+    else forgetDrawn(mesh);
     STREAM.stats.staticBytes -= geometry.userData.bytes;
     geometry.dispose();
   }
@@ -1129,6 +1194,7 @@ function rebuildTrees() {
           sat: a[k + 6],
           lum: a[k + 7],
           width: a[k + 8],
+          plain: a[k + 9] === 1,
         });
       cache.set(a, rows);
     }
@@ -1151,6 +1217,25 @@ function rebuildTrees() {
 function followTerrain(p, busy) {
   const t = STREAM.terrain;
   STREAM.cover?.follow(p.x, p.z, busy);
+  const cells = STREAM.opts.world?.().cells;
+  if (cells && cells !== t.userData.cells) {
+    t.userData.cells = cells;
+    const cuts = cutsNear(cells, p);
+    const old = t.userData.cuts || [];
+    if (old.length !== cuts.length || cuts.some((c, i) => old[i] !== c)) {
+      t.userData.cuts = cuts;
+      t.geometry.dispose();
+      t.geometry = terrainShape(
+        cuts.map((c) => ({ pts: [{ x: c.p[0][0], z: c.p[0][1] }] })),
+        cuts,
+        t.material.map,
+      );
+      t.position.set(0, cuts.length ? 0 : -0.06, 0);
+      t.rotation.x = cuts.length ? 0 : -Math.PI / 2;
+      t.material.map.offset.set(0, 0);
+      t.userData.tileRepeat = cuts.length ? 0 : 6.43;
+    }
+  }
   if (!t.userData.tileRepeat) return;
   const snap = 64;
   const x = Math.round(p.x / snap) * snap;
@@ -1241,6 +1326,7 @@ function streamDispose() {
     }
     STREAM.scene.remove(STREAM.group);
   }
+  if (STREAM.squares) for (const key of STREAM.statics.keys()) dropRoads(key);
   for (const st of STREAM.statics.values()) {
     st.group.traverse((o) => {
       if (o.geometry && o.geometry.userData.bytes !== undefined) o.geometry.dispose();

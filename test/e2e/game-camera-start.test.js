@@ -76,6 +76,7 @@ test('a first visit is asked about the camera once and goes on with the keys int
 
   await focus('bContinue');
   await page.keyboard.press('Enter');
+  await page.waitForFunction(() => SIM.state === 'drive', null, POLL);
   const drive = await page.evaluate(() => ({
     state: SIM.state,
     lesson: SIM.lesson?.id,
@@ -206,10 +207,11 @@ test(
   ONE_TEST,
   async () => {
     const g = await game('?onboard=1');
+    await g.page.evaluate(() => startDrive('exam'));
+    await g.page.waitForFunction(() => SIM.state === 'drive', null, POLL);
     const r = await g.page.evaluate(() => {
       const saved = { ht: { on: HT.on, face: HT.face, seen: HT.seen, starting: HT.starting }, cam: SIM.opt.cam };
       const wait = () => !document.getElementById('faceWait').hidden;
-      startDrive('exam');
       SIM.opt.cam = true;
       Object.assign(HT, { on: true, face: true, starting: false, seen: performance.now() });
       const seen = { paused: faceGuardStep(), state: SIM.state, wait: wait() };

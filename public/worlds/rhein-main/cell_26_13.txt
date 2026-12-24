@@ -1,0 +1,5 @@
+{"version":6,"revision":"dd05a9657441b5c446f77436","key":"26,13","signs":[],"poles":[],"lights":[],"hazards":[],"stops":[],"closures":[],"crosses":[],"cover":"R0NWMQAAIEBJNAAAQScAAM0AAADNAAAABAAAAAAAAAAAqcgC","tram":[]}
+{"id":"q20517","kind":"land","limit":70,"cs":0,"street":"","zone30":false,"pairLink":false,"trimA":0,"trimB":0,"levels":[[8,70,1]],"outside":true,"path":[],"profile":{"levels":[[-8,-8,1],[90.74451779143257,90.74451779143257,1],[8,70,1]],"spans":[[8,70,1]],"over":[]},"onward":[[],[]],"loop":[0,0],"steps":[null,null],"ends":[["Q13172",13007.4,7338.7,"portal"],["Q19663",13066.1,7283.8,"portal"]]}
+{"id":"Q13172","real":true,"prio":[],"stop":[],"rad":0,"fits":[null],"arms":[["q20517",0]],"conns":[],"conflicts":[]}
+{"id":"Q19663","real":true,"prio":[],"stop":[],"rad":0,"fits":[null],"arms":[["q20517",1]],"conns":[],"conflicts":[]}
+{"end":"26,13"}

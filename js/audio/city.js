@@ -1,9 +1,11 @@
 import { CAR } from '../sim/player.js';
 import { cityClip } from './city-clips.js';
 import { loopClip } from './clips.js';
+import { doppler } from './hearing.js';
 import { listGrid, listNear } from '../core/grid.js';
 
 const CLIP_LEVEL = { church: 1, bus: 3, tram: 2.4, birds: 0.9 };
+const BESIDE_TRAM = 20;
 const ranges = { church: 400, bus: 65, tram: 150, birds: 58 };
 
 export function townSoundSites(map) {
@@ -37,6 +39,18 @@ function nearby(points, listener, range) {
   return closest;
 }
 
+export function nearestMoving(list, listener) {
+  let closest = null;
+  let best = Infinity;
+  for (const m of list || []) {
+    const distance = Math.hypot(m.x - listener.x, m.z - listener.z);
+    if (m.v < 0.3 || distance >= best) continue;
+    best = distance;
+    closest = m;
+  }
+  return closest;
+}
+
 export function hourStrike(now) {
   const clock = new Date(now);
   const seconds = clock.getSeconds();
@@ -58,6 +72,8 @@ export function cityAmbience(ctx, master, sites, clips = new Map()) {
   const live = new Set();
   const next = new Map();
   let lastStrike = null;
+  let ownBus = true;
+  const track = { of: null, x: 0, z: 0, t: 0, shift: 1 };
 
   function play(kind, point, loop = false) {
     const recorded = clips.get(kind);
@@ -122,6 +138,23 @@ export function cityAmbience(ctx, master, sites, clips = new Map()) {
     voice.source.playbackRate.setTargetAtTime(rate, ctx.currentTime, 0.08);
   }
 
+  function railShift(tram, listener) {
+    const t = ctx.currentTime;
+    const dt = t - track.t;
+    if (dt < 0.05) return track.shift;
+    const { of, x, z } = track;
+    Object.assign(track, { of: tram, x: tram.x, z: tram.z, t });
+    if (dt >= 0.5) track.shift = 1;
+    else if (of === tram) {
+      const { h, sv = 0 } = listener;
+      const dx = tram.x - listener.x;
+      const dz = tram.z - listener.z;
+      const shift = doppler(dx, dz, Math.cos(h) * sv, Math.sin(h) * sv, (tram.x - x) / dt, (tram.z - z) / dt);
+      track.shift = 1 + (shift - 1) * Math.min(1, Math.hypot(dx, dz) / BESIDE_TRAM);
+    }
+    return track.shift;
+  }
+
   function phrase(kind, listener, interval) {
     const t = ctx.currentTime;
     if (t < (next.get(kind) || 0)) return;
@@ -141,8 +174,9 @@ export function cityAmbience(ctx, master, sites, clips = new Map()) {
     ctx.listener.setPosition(player.x, CAR.eye[1], player.z);
     ctx.listener.setOrientation(Math.cos(heading), 0, Math.sin(heading), 0, 1, 0);
     const bus = traffic.bus;
-    transit('bus', bus?.st !== 'away' && bus, player, 1 + (bus?.v || 0) * 0.08);
-    transit('tram', traffic.train.on && traffic.train, player, 1);
+    transit('bus', ownBus && bus?.st !== 'away' && bus, player, 1 + (bus?.v || 0) * 0.08);
+    const tram = nearestMoving(traffic.trams, player) || (traffic.train.on && traffic.train);
+    transit('tram', tram, player, tram ? railShift(tram, player) : 1);
     if (daylight) phrase('birds', player, 2.3);
     const strike = hourStrike(now);
     if (strike !== null && strike !== lastStrike) {
@@ -155,6 +189,10 @@ export function cityAmbience(ctx, master, sites, clips = new Map()) {
     stopAll();
     next.clear();
     sites = fresh;
+  };
+  update.busHeardElsewhere = () => {
+    ownBus = false;
+    stop('bus');
   };
   return update;
 }

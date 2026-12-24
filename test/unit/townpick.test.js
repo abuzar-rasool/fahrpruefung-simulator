@@ -6,7 +6,8 @@ import { MAP, REAL_TOWNS, TOWN_STYLES, buildMap, defaultToCity, pinTown, realTow
 import { SIM } from '../../js/core/state.js';
 import { mulberry32, setRng } from '../../js/core/util.js';
 import { startSimDrive } from '../../js/sim/drive.js';
-import { CITY_PICK, MENU_TOWNS, TOWN_LINES, townNeedsBuild, townPending } from '../../js/ui/seedui.js';
+import { CITY_PICK, MORE_LINES, MORE_PLACES } from '../../js/ui/places.js';
+import { currentPlace, launchStart, townChoice, townNeedsBuild, townPending } from '../../js/ui/seedui.js';
 
 mock.method(Math, 'random', mulberry32(1));
 setRng(mulberry32(1));
@@ -116,9 +117,9 @@ const bootList = (name) => {
 };
 
 for (const town of REAL_TOWNS)
-  test(`${town.de} shows in the town picker with its picture and line, and on the loading screen with its name`, () => {
-    assert.ok(TOWN_LINES[town.id], 'add a line to PLACE_LINES in js/ui/places.js');
-    assert.equal(TOWN_LINES[town.id].length, 2, 'German and English');
+  test(`${town.de} shows under more places with its picture and line, and on the loading screen with its name`, () => {
+    assert.ok(MORE_PLACES.includes(town.id), 'add it to MORE_PLACES in js/ui/places.js');
+    assert.equal(MORE_LINES[town.id]?.length, 2, 'add a German and an English line to MORE_LINES');
     assert.ok(
       existsSync(new URL('../../public/brand/place-' + town.id + '.webp', import.meta.url)),
       'add public/brand/place-' + town.id + '.webp',
@@ -146,17 +147,36 @@ test('the loading screen names the same town styles as the game', () => {
     assert.ok(existsSync(new URL('../../public/brand/place-' + id + '.webp', import.meta.url)), id);
 });
 
-test('the town menu offers recommended places, a random town, and all town styles', () => {
-  assert.ok(MENU_TOWNS.includes(CITY_PICK));
-  assert.ok(MENU_TOWNS.includes('auto'));
-  assert.ok(MENU_TOWNS.includes('dorf'));
-  assert.ok(MENU_TOWNS.includes('alt'));
-  assert.ok(MENU_TOWNS.includes('hanau'));
-  assert.ok(MENU_TOWNS.includes('klein'));
-  assert.ok(MENU_TOWNS.includes('vorstadt'));
-  assert.ok(MENU_TOWNS.includes('offenbach'));
+test('another pack of the same city needs a new build, a second start in the same pack does not', () => {
   assert.equal(townNeedsBuild({ pick: 'frankfurt-city', ...built(CITY_PICK, 'vorstadt') }), true);
   assert.equal(townNeedsBuild({ pick: 'frankfurt-city', ...built('frankfurt-city', 'vorstadt') }), false);
+});
+
+test('settings saved before there were places still lead to a place in the saved city', () => {
+  const before = { ...SIM.opt };
+  for (const [town, place, expected] of [
+    ['offenbach', '', 'tuev-offenbach'],
+    ['frankfurt', '', 'frankfurt-start'],
+    ['frankfurt-kalbach', 'offenbach-start', 'tuev-kalbach'],
+    ['offenbach', 'offenbach-start', 'offenbach-start'],
+    ['offenbach', 'no-such-place', 'tuev-offenbach'],
+  ]) {
+    Object.assign(SIM.opt, { town, city: true, place });
+    assert.equal(currentPlace().id, expected, town + ' ' + place);
+  }
+  Object.assign(SIM.opt, { town: 'hanau', city: false });
+  assert.equal(currentPlace(), null);
+  assert.equal(townChoice(), 'hanau');
+  Object.assign(SIM.opt, before);
+});
+
+test('an address carries a place or a street only into the town it belongs to', () => {
+  assert.equal(launchStart('?town=offenbach&city=1&place=offenbach-start', 'offenbach').place.id, 'offenbach-start');
+  assert.equal(launchStart('?town=frankfurt&city=1&place=offenbach-start', 'frankfurt').place, null);
+  assert.deepEqual(launchStart('?go=roam&at=-120_45', 'frankfurt').at, { x: -120, z: 45, h: null });
+  assert.deepEqual(launchStart('?go=roam&at=-120_45_-90', 'frankfurt').at, { x: -120, z: 45, h: -Math.PI / 2 });
+  for (const search of ['?at=1', '?at=a_b', '?at=99999999_1', '?seed=7&go=exam&route=exam'])
+    assert.deepEqual(launchStart(search, 'offenbach'), { place: null, at: null }, search);
 });
 
 test('a plain address and a saved older choice both start in the whole city', () => {

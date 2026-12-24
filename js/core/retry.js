@@ -65,6 +65,7 @@ export function retrySpot(back) {
     s: back.s,
     dir: back.dir,
     plan: back.plan.map((step) => ({ ...step })),
+    stage: back.stage,
     goal: back.ahead + AFTER_M,
   };
 }

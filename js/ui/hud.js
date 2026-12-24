@@ -26,6 +26,9 @@ import { promptDone, promptFor } from './prompts.js';
 import { hotspotHint } from './hotspots.js';
 import { gearStep, onYourOwn, taskStep } from './taskhint.js';
 import { hudScale } from './hudscale.js';
+import { placeNameUpdate } from './place-name.js';
+import { testStartHere } from '../sim/place-spots.js';
+import { testFromHere } from './test-here.js';
 
 const PROMPT_OK_MS = 500;
 const SIGNAL_FROM = 45;
@@ -128,6 +131,9 @@ function hudSetup() {
     if (SIM.state !== 'drive' || AP.on || P.manual || P.gear !== 'D') return;
     playerAction('cruise');
     sfx('click');
+  });
+  $('hint').addEventListener('click', (ev) => {
+    if (ev.target instanceof Element && ev.target.closest('button')) testFromHere();
   });
   scaleApply();
   window.addEventListener('resize', scaleApply);
@@ -421,6 +427,7 @@ function promptSnap() {
   s.lookBackDue = lookBackDue() && !onYourOwn(task);
   s.lookingBack = task.lookingBack = lookingBack();
   s.task = helping ? taskNow(task, need) : null;
+  s.test = testStartHere();
   s.notice = null;
   if (helping) s.notice = hotspotHint(!!promptFor(s));
   return s;
@@ -449,8 +456,9 @@ function promptUpdate(snap) {
   if (!next) return;
   el.className = '';
   el.dataset.id = next.id;
-  el.innerHTML =
+  const inner =
     icon(next.icon) + capsHtml(next.keys, kind) + '<span class="pt">' + escHtml(tx(next.de, next.en)) + '</span>';
+  el.innerHTML = next.press ? '<button type="button">' + inner + '</button>' : inner;
 }
 
 function gearText() {
@@ -506,4 +514,5 @@ export function hudUpdate() {
   cardUpdate();
   promptUpdate(promptSnap());
   coachUpdate();
+  placeNameUpdate();
 }

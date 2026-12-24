@@ -1,0 +1,258 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { MAP, sigState } from '../../js/core/map.js';
+import { ms } from '../../js/core/util.js';
+import { boxGap, mustWait, trafficInit, waitingPoint } from '../../js/sim/traffic.js';
+import { makeRoomOnTracks } from '../../js/sim/trams.js';
+import {
+  DT,
+  P,
+  TR,
+  TRAMS,
+  careful,
+  carefulBehind,
+  careless,
+  clockForTram,
+  meetingPlaces,
+  passBeside,
+  quietDrive,
+  sampleOf,
+  sendTram,
+  stepAll,
+  stepTraffic,
+  streetStops,
+  tracks,
+  tramAtStop,
+  tramCities,
+  useTown,
+  widePassages,
+} from '../helpers/trams.js';
+
+const cities = tramCities();
+const DISTANCES = [30, 60, 80];
+const TRAM_CODES = /^tram/;
+const about = (faults) => faults.filter((f) => TRAM_CODES.test(f));
+const kinds = new Set();
+
+for (const id of cities)
+  test(`${id}: a careful driver meets a tram at every kind of place without a fault`, () => {
+    useTown(id);
+    for (const place of sampleOf(meetingPlaces(), 1)) {
+      kinds.add(place.kind);
+      for (const metres of DISTANCES) {
+        const seen = careful(place, metres, { seconds: 90 });
+        const name = `${place.kind} at ${place.key}, tram ${metres} m away`;
+        assert.ok(seen.tram, name);
+        assert.equal(seen.crash, null, name);
+        assert.deepEqual(
+          seen.faults.filter((f) => !f.endsWith('1')),
+          [],
+          name,
+        );
+        assert.ok(seen.passed, `${name}: gets past`);
+      }
+    }
+  });
+
+const NEAR = 1;
+const isCaught = (run) => about(run.faults).some((f) => /^tramrow[23]$/.test(f)) || !!run.crash;
+function judge(place, name) {
+  const runs = [40, 50, 60, 70, 80].map((metres) => careless(place, metres, { clock: clockForTram(place) }));
+  const near = runs.filter((run) => run.taken && run.eta < NEAR);
+  for (const run of near) assert.ok(isCaught(run), `${name}: ${run.eta} s before the tram, ${run.faults}`);
+  for (const run of runs) if (!run.taken) assert.deepEqual(about(run.faults), [], name);
+  return near.length > 0;
+}
+
+for (const id of cities)
+  test(`${id}: who drives on in front of a tram that has the right of way gets the fault`, () => {
+    useTown(id);
+    const taken = new Map();
+    for (const place of sampleOf(meetingPlaces(), 3)) {
+      const name = `${place.kind} at ${place.key}`;
+      if (place.m.rule) taken.set(place.kind, judge(place, name) || taken.get(place.kind));
+      else
+        for (const metres of [40, 60, 80]) {
+          const run = careless(place, metres, { clock: clockForTram(place) });
+          assert.deepEqual([about(run.faults), run.crash], [[], null], `${name}: the tram waits`);
+        }
+    }
+    for (const [kind, had] of taken) assert.ok(had, `${kind}: a tram has the right of way somewhere`);
+  });
+
+test('the places cover turning, priority roads, lights and plain crossings', () => {
+  for (const kind of ['prio', 'turn at a light', 'turn without a light', 'no priority sign', 'track across a street'])
+    assert.ok(kinds.has(kind), kind);
+});
+
+test("a St Andrew's cross on the map gives the tram the right of way", () => {
+  let taken = 0;
+  for (const id of cities) {
+    useTown(id);
+    for (const place of sampleOf(meetingPlaces(), 2).filter((q) => !q.m.rule)) {
+      place.m.rule = 'cross';
+      if (judge(place, `${id} ${place.key}`)) taken++;
+      for (const metres of DISTANCES)
+        assert.deepEqual(about(careful(place, metres).faults), [], `${id} ${place.key}, tram ${metres} m away`);
+      place.m.rule = null;
+    }
+  }
+  assert.ok(taken > 0);
+});
+
+for (const id of cities)
+  test(`${id}: people get on and off in the street and the driver lets them`, () => {
+    useTown(id);
+    for (const q of streetStops()) {
+      const seen = carefulBehind(q);
+      assert.equal(seen.crash, null, q.stop.name);
+      assert.ok(seen.crossed > 1, `${q.stop.name}: somebody crosses`);
+      assert.ok(seen.passed, `${q.stop.name}: gets past`);
+      assert.ok(seen.fastest < ms(10), `${q.stop.name}: ${seen.fastest} m/s beside people`);
+      assert.deepEqual(about(seen.faults), [], q.stop.name);
+      const at = { line: q.line, s: q.stop.s, e: q.e, room: q.room };
+      const codes = [ms(6), ms(16), ms(30)].map((v) => {
+        quietDrive(q.e, 0, q.e.len / 2, { v: 0 });
+        tramAtStop(q, 3.2);
+        return about(passBeside(at, { v, from: 22, metres: v < 2 ? 18 : 45 }).faults);
+      });
+      assert.deepEqual(codes, [[], ['tramstop2'], ['tramstop3']], q.stop.name);
+    }
+  });
+
+for (const id of cities)
+  test(`${id}: a tram is overtaken on the right`, () => {
+    useTown(id);
+    for (const w of widePassages()) {
+      const pass = (side) => {
+        quietDrive(w.e, 0, w.e.len / 2, { v: 0 });
+        assert.ok(sendTram(w.line, w.s + 10, 0, 3));
+        const { crash, faults } = passBeside(w, { side, v: ms(43), from: 45, metres: 75 });
+        assert.equal(crash, null);
+        return about(faults);
+      };
+      assert.deepEqual(pass(null), [], `${w.e.id} on the right`);
+      assert.deepEqual(pass(-2.7), ['tramleft2'], `${w.e.id} on the left`);
+    }
+  });
+
+for (const id of cities)
+  test(`${id}: standing on the tracks in a queue holds up the tram`, () => {
+    useTown(id);
+    const place = meetingPlaces().find((q) => q.m.conn && q.m.rule && !q.m.signals.length);
+    if (!place) return;
+    const { m, line } = place;
+    const stand = (queue) => {
+      quietDrive(m.conn.in, m.conn.inIdx, place.from - 4, { v: 0 });
+      const t = sendTram(line, m.s0, 60, 6);
+      return stepAll(20, (k) => {
+        const middle = (m.p0 + m.p1) / 2;
+        const q = m.path.at(Math.min(middle, k * DT * 4));
+        Object.assign(P, { x: q.x, z: q.z, h: Math.atan2(q.dz, q.dx), v: k * DT * 4 < middle ? 4 : 0, ind: 0 });
+        const c = Math.cos(P.h);
+        const s = Math.sin(P.h);
+        const ahead = { id: 7, type: 'car', x: P.x + c * 7, z: P.z + s * 7, h: P.h, v: 0, len: 4.3, wid: 1.8 };
+        return { t, lead: queue ? ahead : null };
+      });
+    };
+    assert.ok(stand(true).faults.includes('tramblock2'), 'a queue is no reason to stop on the tracks');
+    assert.ok(!stand(false).faults.includes('tramblock2'));
+  });
+
+function watch(seconds, each) {
+  for (let k = 0; k < seconds / DT; k++) each(k);
+}
+
+for (const id of cities)
+  test(`${id}: trams run by themselves, wait for red paths and never touch a car`, () => {
+    const run = (seed) => {
+      useTown(id, seed);
+      const line = tracks().lines.reduce((a, b) => (a.poly.len > b.poly.len ? a : b));
+      const p = line.poly.at(line.poly.len / 2);
+      Object.assign(P, { x: p.x + 14, z: p.z + 14, v: 0, sv: 0, isPlayer: true, e: null, jx: null, conn: null });
+      Object.assign(P, { apNode: null, apConn: null, apDist: 1e9 });
+      TR.density = 1;
+      TRAMS.drives = seed;
+      trafficInit(P);
+      const start = new Map();
+      const way = [];
+      let most = 0;
+      watch(100, (k) => {
+        stepTraffic();
+        if (k % 15) return;
+        most = Math.max(most, TRAMS.list.length);
+        for (const t of TRAMS.list) {
+          if (!start.has(t.id)) start.set(t.id, t.u);
+          assert.ok(t.v <= ms(50) + 0.01);
+          for (const m of t.mods)
+            for (const W of TR.veh)
+              if ((W.lv || 0) === m.lv) assert.ok(boxGap(m, W.x, W.z) > 0, `tram ${t.id} touches car ${W.id}`);
+          for (const z of t.zones)
+            if (z.claimed && z.u0 > t.u && z.u0 - t.u < 1 && t.v > 3)
+              for (const m of z.zone.meets)
+                if (!m.rule && m.conn && m.signals.length === 1 && k % 60 === 0)
+                  assert.match(
+                    sigState(m.conn.node, m.conn.in.id, TR.time, m.conn.sigTurn || m.conn.turn),
+                    /^r|y/,
+                    'the crossing road has no green',
+                  );
+        }
+        way.push(TRAMS.list.map((t) => t.u.toFixed(3)).join());
+      });
+      const moved = TRAMS.list.some((t) => t.u - start.get(t.id) > 60);
+      return { most, moved, way: way.join(' ') };
+    };
+    const first = run(2);
+    assert.ok(first.most >= 1 && first.most <= 4);
+    assert.ok(first.moved, 'a tram gets on');
+    assert.equal(run(2).way, first.way, 'the same seed gives the same trams');
+  });
+
+test('a tram that has taken a crossing keeps other cars out of it', () => {
+  const free = (q) => q.kind === 'turn without a light' || q.kind === 'prio';
+  useTown(cities.find((id) => (useTown(id), meetingPlaces().some(free))));
+  const place = meetingPlaces().find(free);
+  const { conn } = place.m;
+  quietDrive(conn.in, conn.inIdx, 10, { v: 0 });
+  const car = { v: 6, stopped: true, stopT: 0, waitT: 0, id: 1, len: 4.3, isGhost: true };
+  assert.equal(mustWait(car, conn.node, conn, 12, DT), 0);
+  const t = sendTram(place.line, place.m.s0, 25, 7);
+  stepAll(0.5, () => ({ t }));
+  assert.ok(t.zones.some((z) => z.zone === place.zone && z.claimed));
+  assert.equal(mustWait(car, conn.node, conn, 12, DT), 2);
+});
+
+test('the demo drive waits for its left turn in front of the tracks, never on them', () => {
+  let waits = 0;
+  for (const id of cities) {
+    useTown(id);
+    const lines = tracks().lines.map((line) => line.poly);
+    for (const c of MAP.nodeList.filter((n) => n.type === 'light').flatMap((n) => n.conns)) {
+      const metres = waitingPoint(c);
+      if (!metres) continue;
+      waits++;
+      const { x, z } = c.poly.at(metres);
+      const room = Math.min(...lines.map((line) => line.project(x, z).dist));
+      assert.ok(room > 2.2, `${id} ${c.id}: ${room.toFixed(1)} m beside the track`);
+    }
+  }
+  assert.ok(waits > 20, `only ${waits} places`);
+});
+
+test('a car that a situation puts on the tracks takes the place of a tram that nobody sees', () => {
+  const atTurn = (q) => !!q.m.conn;
+  useTown(cities.find((id) => (useTown(id), meetingPlaces().some(atTurn))));
+  const place = meetingPlaces().find(atTurn);
+  const { conn } = place.m;
+  const staysWhen = ({ learner, car }) => {
+    quietDrive(conn.in, conn.inIdx, 10, { v: 0 });
+    assert.ok(sendTram(place.line, place.zone.hold, 0, 0));
+    const [{ x, z }] = TR.trams;
+    Object.assign(P, { x: x + learner, z });
+    makeRoomOnTracks(TR, { x: x + car, z });
+    return TR.trams.length > 0;
+  };
+  assert.equal(staysWhen({ learner: 900, car: 0 }), false);
+  assert.equal(staysWhen({ learner: 900, car: 200 }), true);
+  assert.equal(staysWhen({ learner: 20, car: 0 }), true);
+});

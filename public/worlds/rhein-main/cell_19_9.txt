@@ -1,0 +1,5 @@
+{"version":6,"revision":"dd05a9657441b5c446f77436","key":"19,9","signs":[],"poles":[],"lights":[],"hazards":[],"stops":[],"closures":[],"crosses":[],"cover":"R0NWMQAAIECvLgAADiQAAM0AAADMAAAABAAAAAAAAAAA3MYC","tram":[]}
+{"id":"q22901","kind":"town","cs":0,"street":"Daimlerstraße","zone30":false,"pairLink":false,"trimA":0,"trimB":0,"levels":[[10,66,1]],"pk":0.0731182457320392,"outside":false,"path":[],"profile":{"levels":[[-10,-10,1],[87.5782536689363,87.5782536689363,1],[10,66,1]],"spans":[[10,66,1]],"over":[]},"onward":[[],[]],"loop":[0,0],"steps":[null,null],"ends":[["Q15715",9891.9,4127.3,"portal"],["Q21188",9913.8,4053.7,"portal"]]}
+{"id":"Q15715","real":true,"prio":[],"stop":[],"rad":0,"fits":[null],"arms":[["q22901",0]],"conns":[],"conflicts":[]}
+{"id":"Q21188","real":true,"prio":[],"stop":[],"rad":0,"fits":[null],"arms":[["q22901",1]],"conns":[],"conflicts":[]}
+{"end":"19,9"}

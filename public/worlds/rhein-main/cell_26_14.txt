@@ -1,0 +1,9 @@
+{"version":6,"revision":"dd05a9657441b5c446f77436","key":"26,14","signs":[],"poles":[],"lights":[],"hazards":[],"stops":[],"closures":[],"crosses":[],"detail":{"roads":[["q25234",25234,20715,18610]],"nodes":[]},"cover":"R0NWMQAAIEBJNAAADigAAM0AAADMAAAABAAAAAAAAAAA3MYC","tram":[]}
+{"id":"q25234","kind":"motorway","cs":0,"street":"","noLimit":true,"zone30":false,"pairLink":false,"nl":[3,1],"trimA":0,"trimB":2.8125,"outside":true,"shifts":[[0,0,false,false]],"path":[13284.1,7691.8,13227.5,7619.6,13173.1,7541.3,13123,7460.6],"onward":[[0],[]],"loop":[0,0],"steps":[22,null],"ends":[["Q20715",13309.7,7721.7,"portal"],["Q18610",13077.5,7377.9,"pass"]],"reachA":500}
+{"id":"q19131","kind":"motorway","cs":0,"street":"","noLimit":true,"zone30":false,"pairLink":false,"nl":[4,1],"trimA":12.1875,"trimB":7.104909182608816,"outside":true,"shifts":[[-1.875,0,false,false]],"path":[13033.1,7283.6,13007,7221.5],"onward":[[0],[]],"loop":[0,0],"steps":[21,null],"ends":[["Q18610",13077.5,7377.9,"pass"],["Q12077",12983.7,7159.9,"prio"]]}
+{"id":"q20517","kind":"land","limit":70,"cs":0,"street":"","zone30":false,"pairLink":false,"trimA":0,"trimB":0,"levels":[[8,70,1]],"outside":true,"path":[],"profile":{"levels":[[-8,-8,1],[90.74451779143257,90.74451779143257,1],[8,70,1]],"spans":[[8,70,1]],"over":[]},"onward":[[],[]],"loop":[0,0],"steps":[null,null],"ends":[["Q13172",13007.4,7338.7,"portal"],["Q19663",13066.1,7283.8,"portal"]]}
+{"id":"Q20715","real":true,"prio":[],"stop":[],"rad":0,"fits":[null],"arms":[["q25234",0]],"conns":[],"conflicts":[]}
+{"id":"Q18610","real":true,"prio":[],"stop":[],"rad":12.1875,"taper":true,"fits":[null,null],"arms":[["q19131",0],["q25234",1]],"conns":[[1,0,0,0,{}]],"conflicts":[]}
+{"id":"Q13172","real":true,"prio":[],"stop":[],"rad":0,"fits":[null],"arms":[["q20517",0]],"conns":[],"conflicts":[]}
+{"id":"Q19663","real":true,"prio":[],"stop":[],"rad":0,"fits":[null],"arms":[["q20517",1]],"conns":[],"conflicts":[]}
+{"end":"26,14"}

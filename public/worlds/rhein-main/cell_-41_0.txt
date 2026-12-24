@@ -1,0 +1,6 @@
+{"version":6,"revision":"dd05a9657441b5c446f77436","key":"-41,0","signs":[],"poles":[],"lights":[],"hazards":[],"stops":[],"closures":[],"crosses":[],"cover":"R0NWMQAAIECv/v//2hwAAM0AAADNAAAABAAAAAAAAAAAqcgC","tram":[]}
+{"id":"q22692","kind":"main","bike":0,"cs":0,"street":"Hofheimer Straße","zone30":false,"pairLink":false,"trimA":0.5,"trimB":8.502263643538196,"lowered":[{"s0":1.158211283059586,"s1":4.158211283059586,"side":1,"kind":"ped","h":0.03},{"s0":1.158211283059586,"s1":4.158211283059586,"side":-1,"kind":"ped","h":0.03}],"pk":0.21740439486224208,"outside":true,"path":[],"onward":[[1],[0]],"loop":[0,0],"steps":[2,null],"ends":[["Q15450",-19945.9,-37.8,"pass"],["Q15451",-19932.9,-45.6,"prio"]]}
+{"id":"q22693","kind":"land","limit":70,"cs":0,"street":"Elisabethenstraße","zone30":false,"pairLink":false,"trimA":0.5,"trimB":0,"outside":true,"path":[],"onward":[[],[0]],"loop":[0,0],"steps":[null,3],"ends":[["Q15450",-19945.9,-37.8,"pass"],["Q20881",-20073.9,33.6,"portal"]],"reachB":500}
+{"id":"Q15450","real":true,"prio":[],"stop":[],"rad":0.5,"fits":[null,null],"arms":[["q22692",0],["q22693",0]],"conns":[[0,1,0,0,{}],[1,0,0,0,{}]],"conflicts":[]}
+{"id":"Q20881","real":true,"prio":[],"stop":[],"rad":0,"fits":[null],"arms":[["q22693",1]],"conns":[],"conflicts":[]}
+{"end":"-41,0"}

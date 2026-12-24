@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { CW } from '../../js/core/carriageway.js';
 import { EXAM, autobahnSeconds } from '../../js/core/exam-route.js';
 import { latestSeconds, routeSeconds } from '../../js/core/exam-tasks.js';
+import { ROUND } from '../../js/core/exam-round.js';
 import { MAP, START } from '../../js/core/map.js';
 import { CITIES } from '../../js/data/cities.js';
 import { closeCity } from '../helpers/exam-drive.js';
@@ -11,6 +12,10 @@ import { useTown } from '../helpers/district.js';
 const ON_THE_WAY = ['gb', 'turn', 'box'];
 const AT_THE_END = ['last', 'rev'];
 const seedsOf = ({ profile }) => (profile === 'district' ? 25 : 6);
+
+test('a round trip out of town is never planned longer than a mock test may be', () => {
+  assert.ok(ROUND.latest <= latestSeconds());
+});
 
 function assertDrivable(route, label) {
   let at = MAP.edges[START.edge];

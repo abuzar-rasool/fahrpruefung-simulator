@@ -22,7 +22,7 @@ html[data-lang='en'] .stage .de:not(:only-child) {
   position: relative;
   min-width: 0;
 }
-:is(#menu, #pause, #ob, #safety) {
+:is(#menu, #pause, #ob) {
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--line-hi) transparent;
@@ -223,6 +223,24 @@ html[data-lang='en'] .stage .de:not(:only-child) {
   text-decoration-color: var(--brand);
   text-decoration-thickness: 2px;
   text-underline-offset: 8px;
+}
+.mItem.place {
+  gap: 8px;
+  min-width: 0;
+  color: var(--ink);
+}
+#townName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chev {
+  flex: none;
+  width: 12px;
+  height: 8px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
 }
 .mLinks {
   display: flex;
@@ -514,21 +532,10 @@ html.touch :is(kbd, .keyLegend):not(#keys *) {
   gap: 12px;
   margin-top: 32px;
 }
-body:has(> :is(#menu, #pause, #settings, #help, #town, #freeSpot, #report, #ob, #safety):not([hidden])) > #drive {
+body:has(> :is(#menu, #pause, #settings, #help, #start, #freeSpot, #report, #ob):not([hidden])) > #drive {
   visibility: hidden;
 }
 
-.stage .place {
-  gap: 8px;
-  color: var(--ink);
-}
-.chev {
-  width: 12px;
-  height: 8px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.6;
-}
 .menuNote {
   display: flex;
   flex-wrap: wrap;
@@ -572,8 +579,15 @@ body:has(> :is(#menu, #pause, #settings, #help, #town, #freeSpot, #report, #ob, 
   gap: 24px 48px;
   min-height: 0;
 }
-.split > .stageTitle {
+.spotHead {
   grid-column: 1 / -1;
+}
+.spotHead p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 8px 0 0;
+  color: var(--dim);
 }
 .splitList,
 .splitView {
@@ -708,53 +722,6 @@ body:has(> :is(#menu, #pause, #settings, #help, #town, #freeSpot, #report, #ob, 
   background: var(--surface-2);
   font-size: var(--fs-lg);
 }
-.mapFoot {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 24px;
-  min-height: 52px;
-  margin-top: 16px;
-}
-.mapFoot p {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  color: var(--dim);
-}
-.mapFoot strong {
-  color: var(--ink);
-  font-weight: 400;
-}
-.mapFoot .btn {
-  flex: none;
-}
-.roamOnly .split {
-  grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) auto;
-  gap: 24px 48px;
-}
-.roamOnly .splitView {
-  display: contents;
-}
-.roamOnly .mapBox {
-  grid-row: 2;
-  grid-column: 1 / -1;
-}
-.roamOnly .mapFoot {
-  grid-row: 3;
-  margin: 0;
-}
-.roamOnly .mapFoot p {
-  flex: none;
-}
-.roamOnly .splitList {
-  grid-row: 3;
-  grid-column: 2;
-}
-.roamOnly .splitList > .btn.go {
-  min-width: 280px;
-  margin: 0;
-}
 
 .doc {
   min-height: 0;
@@ -814,30 +781,6 @@ html:not(.touch) .onTouch {
   display: none;
 }
 
-#safety .stageMain {
-  width: min(640px, 100%);
-}
-#safetyList {
-  margin: 24px 0 0;
-}
-#safetyList .listRow:disabled {
-  background: transparent;
-  box-shadow: none;
-  cursor: default;
-}
-#safetyList .listRow:disabled:not([data-result='right']) strong {
-  color: var(--dim);
-}
-#safetyList [data-result='right'] small {
-  color: var(--good);
-}
-#safetyList [data-result='wrong'] small {
-  color: var(--warn);
-}
-#safetyWhy {
-  min-height: 3em;
-  color: var(--ink);
-}
 #ob {
   z-index: 40;
 }
@@ -1086,7 +1029,7 @@ html:not(.touch) .onTouch {
     grid-template: none / minmax(0, 1fr);
     min-height: auto;
   }
-  .split > .stageTitle {
+  .spotHead {
     order: -1;
   }
   .splitList,
@@ -1104,20 +1047,6 @@ html:not(.touch) .onTouch {
     flex: none;
     height: 320px;
   }
-  .roamOnly .split {
-    grid-template: none / minmax(0, 1fr);
-  }
-  .roamOnly .mapBox {
-    grid-row: 2;
-    height: max(320px, 56vh);
-  }
-  .roamOnly .mapFoot p {
-    flex: 1;
-  }
-  .roamOnly .splitList {
-    grid-row: 4;
-    grid-column: 1;
-  }
   .doc {
     margin: 0;
     padding: 0;
@@ -1125,6 +1054,15 @@ html:not(.touch) .onTouch {
   }
 }
 @media (max-width: 560px) {
+  #menu .stageTop {
+    display: grid;
+    gap: 0;
+    min-height: auto;
+  }
+  #menu .stageTopR {
+    min-width: 0;
+    margin-left: -12px;
+  }
   .dlg {
     padding: 24px;
   }
@@ -1178,27 +1116,8 @@ html:not(.touch) .onTouch {
     min-height: 48px;
   }
 }
-@media (max-height: 680px) {
-  #safetyList {
-    margin-top: 16px;
-  }
-  #safetyList .listRow {
-    min-height: 44px;
-  }
-  #safetyWhy {
-    min-height: 0;
-  }
-  #safety .row {
-    margin-top: 16px;
-  }
-}
-@media (max-height: 680px) and (min-width: 640px) {
-  #safety .stageTitle {
-    font-size: 36px;
-  }
-}
 @media (max-height: 620px) and (min-width: 640px) {
-  :is(#menu, #pause, #ob, #safety) {
+  :is(#menu, #pause, #ob) {
     gap: 8px;
     padding-block: 16px;
   }
@@ -1245,7 +1164,7 @@ html:not(.touch) .onTouch {
     gap: 8px;
     padding: 12px 24px;
   }
-  :is(#freeSpot, #settings) .stageTitle {
+  #settings .stageTitle {
     position: absolute;
     top: -46px;
     left: 188px;
@@ -1264,6 +1183,18 @@ html:not(.touch) .onTouch {
     gap: 24px;
     min-height: 0;
   }
+  #freeSpot .spotHead {
+    position: absolute;
+    top: -52px;
+    left: 188px;
+  }
+  #freeSpot .stageTitle {
+    font-size: 24px;
+  }
+  #freeSpot .spotHead p {
+    margin: 0;
+    font-size: var(--fs-sm);
+  }
   #freeSpot :is(.splitList, .splitView) {
     order: 0;
     min-height: 0;
@@ -1278,28 +1209,6 @@ html:not(.touch) .onTouch {
   #freeSpot .mapBox {
     flex: 1;
     height: auto;
-  }
-  #freeSpot .mapFoot {
-    margin-top: 8px;
-    font-size: var(--fs-sm);
-    line-height: 1.35;
-  }
-  #freeSpot.roamOnly .split {
-    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) auto;
-    gap: 8px 24px;
-  }
-  .roamOnly .mapBox {
-    grid-row: 1;
-  }
-  .roamOnly .mapFoot,
-  .roamOnly .splitList {
-    grid-row: 2;
-  }
-  .roamOnly .splitList {
-    grid-column: 2;
-  }
-  #freeSpot.roamOnly :is(.mapFoot, .splitList > .btn.go) {
-    margin: 0;
   }
 }
 #boot {
@@ -1374,30 +1283,461 @@ html.camOnly #looks span {
   pointer-events: none;
 }
 
-#townList h2 {
-  margin: 20px 0 8px;
-  font: 650 var(--fs-sm) / 1.45 var(--font);
+#start {
+  grid-template-rows: auto minmax(0, 1fr);
+  background: var(--bg);
+}
+#start > .stageTop {
+  z-index: 2;
+  pointer-events: none;
+}
+#start > .stageTop > * {
+  pointer-events: auto;
+}
+#startMain {
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-self: start;
+  box-sizing: border-box;
+  padding-top: clamp(0px, 12vh - 40px, 120px);
+  width: 420px;
+  max-height: 100%;
+  min-height: 0;
+}
+#start .stageTitle {
+  font-size: 42px;
+}
+#startList {
+  margin-top: 24px;
+}
+#startList .fold {
+  margin-top: 16px;
+}
+#startList .none {
+  margin: 4px 0;
   color: var(--dim);
 }
-#townList h2:first-child {
-  margin-top: 0;
+#startList .cityLamp {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--night-town);
 }
-#townList .fold {
+#startList .cityLamp.on {
+  background: var(--lamp);
+  box-shadow: 0 0 10px 3px var(--lamp-glow);
+}
+.search {
+  position: relative;
+  display: block;
+  flex: none;
   margin-top: 20px;
 }
-#townView {
-  position: relative;
-  overflow: hidden;
-  border-radius: var(--r-md);
-  background: var(--surface);
-}
-#townView img {
+.search svg {
   position: absolute;
+  top: 50%;
+  left: 16px;
+  width: 20px;
+  height: 20px;
+  transform: translateY(-50%);
+  fill: none;
+  stroke: var(--dim);
+  stroke-width: 2;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+.search input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 16px 0 48px;
+  border: 1px solid var(--line-hi);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font: 400 var(--fs-md) / 1.25 var(--font);
+}
+.search input::placeholder {
+  color: var(--dim);
+  opacity: 1;
+}
+.search input:focus-visible {
+  outline-offset: 0;
+}
+#startNote {
+  flex: none;
+  margin: 16px 0 0;
+  color: var(--dim);
+  font-size: var(--fs-sm);
+}
+#startNote + #bStartGo {
+  margin-top: 16px;
+}
+#bStartAside {
+  flex: none;
+  margin-top: 8px;
+}
+#startGermany {
+  position: absolute;
+  inset: 84px 64px 28px calc(max(32px, 4vw) + 452px);
+  container-type: size;
+  display: grid;
+  place-items: center;
+  overflow: visible;
+}
+.gLand {
+  position: relative;
+  width: min(100cqw, 74.5cqh);
+}
+.gLand svg {
+  display: block;
   width: 100%;
   height: 100%;
+  overflow: visible;
+}
+.gGround {
+  fill: var(--night-land);
+  stroke: var(--night-edge);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.gDots {
+  fill: none;
+  stroke: var(--night-town);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  opacity: 0.75;
+  vector-effect: non-scaling-stroke;
+}
+.gDots.big {
+  stroke-width: 3.4;
+  opacity: 1;
+}
+.gLand.drawn :is(.gGround, .gDots) {
+  animation: appear 420ms var(--ease-calm);
+}
+.gPins {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.gPin,
+.gHint {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+.gPin i {
+  position: absolute;
+  top: -5px;
+  left: -5px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.gPin.lit i {
+  background: var(--lamp);
+}
+.gPin.lit i::before {
+  content: '';
+  position: absolute;
+  inset: -17px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--lamp-glow), var(--lamp-far));
+}
+.gLand.lights .gPin.lit i {
+  animation: lamp-on 520ms var(--ease-calm) var(--wait) backwards;
+}
+@keyframes lamp-on {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+}
+.gPin.dark i {
+  border: 2px solid var(--brand);
+  background: var(--bg);
+  box-sizing: border-box;
+}
+.gPin.on i::after {
+  content: '';
+  position: absolute;
+  inset: -7px;
+  border: 2px solid var(--brand);
+  border-radius: 50%;
+}
+.gPin.dark i::after {
+  inset: -8px;
+}
+.gPin b,
+.gHint {
+  color: var(--dim);
+  font: 500 var(--fs-sm) / 1 var(--font);
+  white-space: nowrap;
+  text-shadow:
+    0 0 3px var(--bg),
+    0 0 6px var(--bg);
+}
+.gPin b {
+  position: absolute;
+  top: -8px;
+  left: 18px;
+}
+.gPin[data-side='left'] b {
+  right: 18px;
+  left: auto;
+}
+.gPin[data-side='none'] b {
+  display: none;
+}
+.gPin.on b {
+  color: var(--ink);
+  font-weight: 650;
+}
+.gHint {
+  transform: translate(12px, -8px);
+  color: var(--ink);
+  pointer-events: none;
+}
+.gWay {
+  stroke: var(--brand);
+  stroke-width: 2;
+  stroke-dasharray: 2 7;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.gWay[hidden] {
+  display: none;
+}
+#startHintsRow {
+  flex: none;
+  margin-top: 16px;
+}
+#bStartGo {
+  flex: none;
+  margin-top: 16px;
+}
+#start > #startView {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+#startView::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--scrim-map);
+  pointer-events: none;
+}
+#start[data-view='picture'] .back {
+  color: var(--ink);
+}
+#start[data-view='picture'] #startView::after {
+  background: var(--scrim);
+}
+#startMap,
+#startPic,
+#startPic img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#startMap {
+  cursor: grab;
+  touch-action: none;
+}
+#start[data-view='city'] #startMap,
+#start[data-view='town'] #startMap {
+  cursor: pointer;
+}
+#startMap:focus-visible {
+  outline-offset: -4px;
+}
+#startPic img {
   object-fit: cover;
   object-position: 70% 50%;
   animation: appear var(--t-show) var(--ease-calm);
+}
+#start:not([data-view='picture']) #startPic,
+#start[data-view='picture'] :is(#startMap, .mapZoom, #startFoot, #startOsm),
+#start[data-view='town'] #startOsm,
+#start[data-view='germany'] :is(#startMap, .mapZoom, #startFoot, #startOsm, #startPic),
+#start:not([data-view='germany']) #startGermany {
+  display: none;
+}
+#startView .mapZoom {
+  top: auto;
+  right: 64px;
+  bottom: 72px;
+  z-index: 1;
+}
+#startFoot {
+  position: absolute;
+  right: 140px;
+  bottom: 36px;
+  left: 516px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  min-height: 52px;
+  pointer-events: none;
+}
+#startFoot > .btn {
+  color: var(--ink);
+  flex: none;
+  pointer-events: auto;
+}
+#startTip {
+  margin: 0;
+  padding: 4px 10px;
+  border-radius: var(--r-sm);
+  background: var(--panel);
+  color: var(--dim);
+}
+#startTip strong {
+  color: var(--ink);
+  font-weight: 400;
+}
+#startOsm {
+  position: absolute;
+  right: 64px;
+  bottom: 36px;
+  z-index: 1;
+  color: var(--dim);
+  font-size: var(--fs-xs);
+}
+@media (max-width: 900px) {
+  #start {
+    grid-template-rows: auto minmax(200px, 1fr) auto;
+    align-content: stretch;
+    background: var(--bg);
+  }
+  #start > #startView {
+    position: relative;
+    inset: auto;
+    order: 1;
+    overflow: hidden;
+    border-radius: var(--r-md);
+  }
+  #startMain {
+    order: 2;
+    align-self: end;
+    width: 100%;
+    padding-top: 0;
+  }
+  #startView::after {
+    display: none;
+  }
+  #startGermany {
+    inset: 8px;
+  }
+  #startView .mapZoom {
+    top: 12px;
+    right: 12px;
+    bottom: auto;
+  }
+  #startFoot {
+    right: 12px;
+    bottom: 20px;
+    left: 12px;
+    min-height: 0;
+  }
+  #startOsm {
+    right: 12px;
+    bottom: 4px;
+  }
+  #startList {
+    max-height: max(200px, 34vh);
+    overflow-y: auto;
+  }
+}
+@media (max-width: 560px) {
+  #start {
+    grid-template-rows: auto clamp(180px, 32vh, 250px) minmax(0, 1fr);
+    gap: 16px;
+  }
+  #startList {
+    flex: 0 1 auto;
+    max-height: none;
+  }
+}
+@media (max-width: 560px), (max-width: 760px) and (max-height: 500px) {
+  #startFoot {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+}
+@media (max-height: 760px) and (min-width: 901px) {
+  #freeSpot .stageTitle {
+    font-size: 44px;
+  }
+  #startList {
+    margin-top: 16px;
+  }
+  #startList .pickRow {
+    padding-block: 5px;
+  }
+  #startList .fold {
+    margin-top: 8px;
+  }
+}
+@media (max-height: 500px) and (min-width: 640px) {
+  #start {
+    grid-template-rows: auto minmax(0, 1fr);
+    align-content: stretch;
+    gap: 8px;
+    padding: 12px 24px;
+    overflow: hidden;
+  }
+  #start > #startView {
+    position: absolute;
+    inset: 0;
+    height: auto;
+    border-radius: 0;
+  }
+  #startView::after {
+    left: -150px;
+    display: block;
+  }
+  #startMain {
+    align-self: start;
+    width: 320px;
+    max-height: 100%;
+    padding-top: 0;
+  }
+  #start .stageTitle {
+    font-size: 24px;
+  }
+  #startList {
+    flex: 0 1 auto;
+    max-height: none;
+    margin-top: 8px;
+  }
+  #startGermany {
+    inset: 56px 24px 16px 372px;
+  }
+  .search {
+    margin-top: 8px;
+  }
+  .search input {
+    min-height: 44px;
+  }
+  #startView .mapZoom {
+    top: auto;
+    right: 24px;
+    bottom: 48px;
+  }
+  #startFoot {
+    right: 90px;
+    left: 360px;
+    min-height: 0;
+  }
 }
 
 .setMain {
@@ -1641,11 +1981,6 @@ label.setRow {
   .setPanel {
     padding: 0;
     overflow: visible;
-  }
-  #townView {
-    flex: none;
-    height: 260px;
-    order: -1;
   }
 }
 @media (max-width: 560px) {

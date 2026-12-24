@@ -1,4 +1,4 @@
-import { clamp } from '../core/util.js';
+import { clamp, addAll } from '../core/util.js';
 import { MAP, cornerSites } from '../core/map.js';
 import { CW } from '../core/carriageway.js';
 import {
@@ -190,8 +190,9 @@ function safePlaceToStop(P) {
 export const halting = () => !!EX.task && EX.task.type === 'halt';
 
 function leaveOut(plan) {
-  EX.clock.dropped.push(
-    ...plan.filter(({ goal, kind }) => goal && LEG_NAMES[kind]).map(({ kind }) => missingName(kind)),
+  addAll(
+    EX.clock.dropped,
+    plan.filter(({ goal, kind }) => goal && LEG_NAMES[kind]).map(({ kind }) => missingName(kind)),
   );
 }
 export function noteMissing() {

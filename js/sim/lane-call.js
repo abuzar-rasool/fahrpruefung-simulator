@@ -23,7 +23,7 @@ export const CALL = {
   apart: 3.5,
   longest: 60,
 };
-export const LANE_CALL = { near: 15, help: 4.5, easy: 6.5, withTurn: 3, afterTurn: 2, together: 130, fair: 5 };
+export const LANE_CALL = { near: 15, help: 4.5, easy: 6.5, withTurn: 5, afterTurn: 2, together: 130, fair: 5 };
 const PACE = { top: 0.93, gain: 1.5, smooth: 0.7, jump: 1, least: 0.6 };
 
 export function paceStep(pace, v, dt) {

@@ -19,9 +19,21 @@ const TYPES = {
 export const GAME = 'drive.html';
 export const POLL = { polling: 100, timeout: 90000 };
 
-export function serve(root = ROOT, cache = 'no-store') {
+export const mapDrawn = () =>
+  new Promise((done) => {
+    let frames = 0;
+    const next = () => (++frames > 4 ? done(frames) : requestAnimationFrame(next));
+    requestAnimationFrame(next);
+  });
+
+export function serve(root = ROOT, cache = 'no-store', made = new Map(), port = 0) {
   const server = http.createServer((req, res) => {
     const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    if (made.has(rel)) {
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': cache });
+      res.end(made.get(rel));
+      return;
+    }
     const file = path.join(root, rel === '/' ? 'index.html' : rel);
     if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
       res.writeHead(404);
@@ -34,11 +46,12 @@ export function serve(root = ROOT, cache = 'no-store') {
     });
     fs.createReadStream(file).pipe(res);
   });
-  return new Promise((ok) =>
-    server.listen(0, '127.0.0.1', () =>
+  return new Promise((ok, failed) => {
+    server.once('error', failed);
+    server.listen(port, '127.0.0.1', () =>
       ok({ url: `http://127.0.0.1:${server.address().port}/`, close: () => server.close() }),
-    ),
-  );
+    );
+  });
 }
 
 export const publicAddress = (url) => url.replace('127.0.0.1', 'glowlane.localhost');
@@ -101,6 +114,8 @@ export async function waitFor(page, fn, ms = 30000) {
   throw new Error('timed out waiting for ' + fn);
 }
 
+const GRAPHICS_FAULT = /THREE\.(WebGPURenderer|TSL)(?!.*WebGPU is not available)|WGSL|ShaderModule|RenderPipeline/;
+
 export async function openGame(br, url, query = '?nointro&seed=7', init = null) {
   const page = await (await br.newContext({ viewport: { width: 1280, height: 800 }, locale: 'de-DE' })).newPage();
   if (init) await page.addInitScript(init);
@@ -110,7 +125,7 @@ export async function openGame(br, url, query = '?nointro&seed=7', init = null) 
   const requests = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(m.text());
+    if (m.type() === 'error' || (m.type() === 'warning' && GRAPHICS_FAULT.test(m.text()))) errors.push(m.text());
   });
   page.on('requestfailed', (r) => failed.push(r.url()));
   page.on('response', (r) => {

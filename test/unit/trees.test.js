@@ -1,7 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { TREE_VARS, makeTrees, treesBake, treesBuild, treesLight, treesUpdate } from '../../js/render/trees.js';
+import {
+  TREE_VARS,
+  makeTrees,
+  reachTrees,
+  selectSpecimens,
+  treesBake,
+  treesBuild,
+  treesLight,
+  treesUpdate,
+} from '../../js/render/trees.js';
 
 function grove() {
   const scene = new THREE.Group();
@@ -100,4 +109,27 @@ test('distant trees follow the light of the hour, so they do not shine at night'
   hemi.intensity = 0.4;
   treesLight(T, sun, hemi);
   for (const c of color.toArray()) assert.ok(c > 0.01 && c < 0.25, `night tint ${c}`);
+});
+
+test('a tree from the air photo never takes the detailed model and leaves it to the mapped tree beside it', () => {
+  const photo = { ...row(23), z: 23, plain: true };
+  const mapped = { ...row(5), z: 5 };
+  selectSpecimens([photo, mapped, { ...photo, x: 70 }]);
+  assert.deepEqual([photo.specimen, mapped.specimen], [false, true]);
+});
+
+test('with half the reach a far tree becomes a flat picture at once, and none is lost', () => {
+  const { T, build } = grove();
+  build([row(10), row(120)]);
+  T.imp.material.map = new THREE.Texture();
+  const shown = () => {
+    treesUpdate(T, 0, 0, false);
+    return [T.vars[0].leaf.count, T.imp.count];
+  };
+  T.lastX = 1e9;
+  assert.deepEqual(shown(), [2, 0]);
+  reachTrees(T, 0.5);
+  assert.deepEqual(shown(), [1, 1]);
+  reachTrees(T, 1);
+  assert.deepEqual(shown(), [2, 0]);
 });

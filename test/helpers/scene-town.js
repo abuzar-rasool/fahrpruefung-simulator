@@ -1,10 +1,13 @@
 import { useAutobahn } from '../../js/core/autobahn.js';
 import { placeBoxes } from '../../js/core/bays.js';
 import { closuresOf } from '../../js/core/closures.js';
+import { addDrive } from '../../js/core/kerbs.js';
 import { MAP, buildPieceMap, setCityGraph } from '../../js/core/map.js';
 import { SIM } from '../../js/core/state.js';
 import { mulberry32, setRng } from '../../js/core/util.js';
 import { OBST } from '../../js/sim/examiner.js';
+import { TR } from '../../js/sim/traffic.js';
+import { TRAMS } from '../../js/sim/trams.js';
 
 export const SCENE_TOWN = 'scene-town';
 const SEED = 1;
@@ -14,6 +17,7 @@ const ZONE = { 30: 1, cycle: 3 };
 const WAYS = { west: [-1, 0], east: [1, 0], north: [0, -1], south: [0, 1] };
 const STOP_POLE = 6.6;
 const BOTH_SIDES = 3;
+const DICE_FOR_A_LONG_TRAM = 1;
 
 const quiet = { kind: 'zone', limit: 30, zone: ZONE[30] };
 const town = { kind: 'town', limit: 50 };
@@ -43,6 +47,11 @@ const JUNCTIONS = {
   twoLanes: { arms: { ...all(main), west: { ...main, lanes: [2, 2] } }, light: true },
   leftArrow: { arms: { ...all(town), west: { ...main, dual: 6.5, left: true } }, light: true },
   ring: { arms: all(town), ring: 20 },
+  tramRoad: {
+    arms: { west: main, east: main, north: quiet, south: quiet },
+    signs: { north: 'yield', south: 'yield' },
+    tram: 1.8,
+  },
 };
 
 const STREETS = {
@@ -58,7 +67,12 @@ const STREETS = {
   deadEnd: { arms: { west: quiet, east: quiet, south: { ...quiet, dead: true, long: 120 } } },
   advisoryLane: { ...town, bike: true, advisory: true },
   bay: quiet,
+  tramMain: { ...main, tram: 1.8 },
+  tramStreet: { ...main, lanes: [2, 2], tram: 1.8 },
+  narrowAdvisoryLane: { ...quiet, bike: true, advisory: true },
 };
+
+const DRIVEWAYS = { quietStreet: 200, 'rightBeforeLeft.west': 45 };
 
 const COUNTRY = { country: land, countrySeventy: { ...land, limit: 70 } };
 
@@ -85,6 +99,7 @@ function drawing() {
     markings: [],
     streetPoints: [],
     ways: [],
+    tram: [],
     exits: {},
   };
   const signs = [];
@@ -110,7 +125,11 @@ function drawing() {
   return { nodes, edges, index, facts, signs, node, street };
 }
 
-function drawJunction(D, name, { arms, light, ring, signs = {} }, x, z, half) {
+function drawTracks(D, aside, x, z, half) {
+  D.facts.tram.push([x - half, z + aside, x + half, z + aside], [x + half, z - aside, x - half, z - aside]);
+}
+
+function drawJunction(D, name, { arms, light, ring, signs = {}, tram }, x, z, half) {
   const middle = ring ? null : D.node(x, z, light ? NODE.light : 0);
   const mouths = {};
   for (const [way, about] of Object.entries(arms)) {
@@ -124,6 +143,7 @@ function drawJunction(D, name, { arms, light, ring, signs = {} }, x, z, half) {
     if (signs[way]) D.signs.push([signs[way], i, mouth]);
   }
   if (ring) drawRing(D, name, mouths, ring, x, z);
+  if (tram) drawTracks(D, tram, x, z, half);
 }
 
 function drawRing(D, name, mouths, radius, x, z) {
@@ -146,6 +166,7 @@ function drawRing(D, name, mouths, radius, x, z) {
 function drawStreet(D, name, about, x, z, half) {
   D.street(name, D.node(x - half, z), D.node(x + half, z), about);
   if (about.crossing) D.facts.streetPoints.push(['crossing', x, z]);
+  if (about.tram) drawTracks(D, about.tram, x, z, half);
   if (about.bus) D.facts.streetPoints.push(['bus', x + STOP_POLE, z + 5]);
 }
 
@@ -175,7 +196,7 @@ function drawAutobahn(D) {
   D.street('autobahn.after', off, end, road(2));
   const slip = { kind: 'ramp', limit: 60, oneway: true };
   D.street('autobahn.on', D.node(entry - ramp, z + 60), onto, slip, [entry - ramp / 2, z + 14]);
-  D.street('autobahn.off', off, D.node(exit + ramp, z + 60), slip, [exit + ramp / 2, z + 14]);
+  D.street('autobahn.off', off, D.node(exit + ramp, z + 60), slip, [exit + 60, z + 11, exit + 160, z + 30]);
   D.facts.exits = { 52: [entry, z], 53: [exit, z] };
 }
 
@@ -224,6 +245,14 @@ function drawBay() {
   placeBoxes({ e, s: e.len / 2, side: 1, angle: 90 });
 }
 
+function drawDriveways() {
+  const drawn = Object.entries(DRIVEWAYS).map(([name, beforeEnd]) => {
+    const e = streetOf(name);
+    return addDrive(MAP, e, e.len - e.trimB - beforeEnd, 1);
+  });
+  if (!drawn.every(Boolean)) throw new Error('No room for a driveway in the test town');
+}
+
 function undoRandomPlaces() {
   const closures = closuresOf(MAP);
   for (const c of MAP.nodeList.flatMap((n) => n.conns))
@@ -231,12 +260,30 @@ function undoRandomPlaces() {
   for (const e of MAP.edgeList) if (e.closure) Object.assign(e, { closure: null, noAI: false });
   Object.assign(closures, { list: [], traps: {} });
   streetOf('parking').bay.side = 1;
+  for (const e of MAP.edgeList) e.rail = null;
+}
+
+export function layRails(name) {
+  const e = streetOf(name);
+  e.rail = e.len / 2;
+  const { x, z } = e.poly.at(e.rail);
+  Object.assign(TR.train, { cx: x, z });
+}
+
+export function closeRoad(name) {
+  const e = streetOf(name);
+  for (const c of MAP.nodeList.flatMap((n) => n.conns))
+    if (c.out === e) Object.assign(c, { closed: true, closure: { kind: 'works', edge: e.id } });
 }
 
 export function useSceneTown() {
   SIM.opt.townStyle = 'auto';
   OBST.length = 0;
-  if (TOWN.built && MAP.edges === TOWN.built) return useAutobahn(MAP, 'main');
+  TRAMS.drives = DICE_FOR_A_LONG_TRAM;
+  if (TOWN.built && MAP.edges === TOWN.built) {
+    undoRandomPlaces();
+    return useAutobahn(MAP, 'main');
+  }
   const { graph, index } = sceneTownGraph();
   setCityGraph(graph);
   Object.assign(MAP, { town: SCENE_TOWN, city: true, cityOnly: false, built: false, seed: SEED });
@@ -245,6 +292,7 @@ export function useSceneTown() {
   Object.assign(TOWN, { index, built: MAP.edges });
   undoRandomPlaces();
   drawBay();
+  drawDriveways();
   for (const e of MAP.edgeList) {
     e.pk = 0;
     if (e.kind === 'motorway') e.noAI = false;

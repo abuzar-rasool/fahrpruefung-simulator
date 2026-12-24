@@ -1,4 +1,4 @@
-import { Poly, bezC, bezQ, clamp, hyp, lineX, wrapPi } from './util.js';
+import { Poly, bezC, bezQ, clamp, hyp, lineX, wrapPi, addAll } from './util.js';
 import { realTown } from './map.js';
 
 export const KERB = { high: 0.13, drive: 0.04, ped: 0.03, zebra: 0.03, bike: 0, ramp: 0.5 };
@@ -220,7 +220,7 @@ function sweepLine(c, out) {
   const lo = c.out.lane[c.outIdx];
   const pts = [];
   for (let s = Math.max(0, li.len - SWEEP.before); s < li.len; s += 0.5) pts.push(li.at(s));
-  pts.push(...c.poly.p);
+  addAll(pts, c.poly.p);
   for (let s = 0.5; s <= Math.min(lo.len, SWEEP.after); s += 0.5) pts.push(lo.at(s));
   const ref = new Poly(pts.map((q) => ({ x: q.x, z: q.z })));
   for (let s = 0; s <= ref.len; s += SWEEP.every) {
@@ -379,7 +379,7 @@ function cornerWheels(n, i, tries, wheels) {
   const a = n.arms[i];
   const b = n.arms[(i + 1) % K];
   const pts = [];
-  for (const f of [NO_FIT, ...tries]) pts.push(...cornerCurve(a, b, a.e.hw, b.e.hw, 16, f));
+  for (const f of [NO_FIT, ...tries]) addAll(pts, cornerCurve(a, b, a.e.hw, b.e.hw, 16, f));
   const h = hullOf(pts);
   const sides = [
     [i, a, armSide(a, true)],
@@ -488,7 +488,12 @@ function fitsFromTable(n) {
   }
   return fits;
 }
+export function applyArmFits(arms, fits) {
+  arms.forEach((arm, i) => ARM_FIT.set(arm, fits[i]));
+}
+
 export function cornerFits(n) {
+  if (n.fits) return n.fits;
   let fits = FITS.get(n);
   if (fits) return fits;
   fits = fitsFromTable(n);
@@ -527,6 +532,14 @@ export function cornerFits(n) {
     }
   }
   return fits;
+}
+
+export function junctionOutline(n, fits = cornerFits(n)) {
+  return n.arms.map((a, i) => {
+    const b = n.arms[(i + 1) % n.arms.length];
+    const { x, z } = armKerb(a, a.e.hw, -1);
+    return [{ x, z }, ...cornerCurve(a, b, a.e.hw, b.e.hw, 8, fits[i])];
+  });
 }
 
 export function mouthExt(e, end, side) {

@@ -1,10 +1,11 @@
 import { busOn } from '../core/events.js';
-import { loadProgress, recordDistance, saveProgress } from '../core/learning.js';
+import { loadProgress, recordDrive, saveProgress } from '../core/learning.js';
 import { MAP } from '../core/map.js';
 import { SIM } from '../core/state.js';
 import { jumpToSpot } from '../sim/drive.js';
 import { EX } from '../sim/examiner.js';
 import { P } from '../sim/player.js';
+import { RUN } from '../sim/situation-plan.js';
 import { INPUT } from '../input/controls.js';
 import { speakStop } from '../audio/sound.js';
 import { openDialog } from '../ui/dialog.js';
@@ -90,7 +91,7 @@ export function resumeDrive(startDrive) {
 
 function reload(point) {
   if (point) {
-    saveProgress(recordDistance(loadProgress(), EX.dist));
+    saveProgress(recordDrive(loadProgress(), EX.dist, RUN.done));
     try {
       sessionStorage.setItem(RESUME_KEY, JSON.stringify(point));
     } catch (e) {}

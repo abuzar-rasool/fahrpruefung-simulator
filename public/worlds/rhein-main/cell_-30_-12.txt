@@ -1,0 +1,5 @@
+{"version":6,"revision":"dd05a9657441b5c446f77436","key":"-30,-12","signs":[],"poles":[],"lights":[],"hazards":[],"stops":[],"closures":[],"crosses":[],"cover":"R0NWMQAAIEB8BwAAQRMAAM0AAADNAAAABAAAAAAAAAAAqcgC","tram":[]}
+{"id":"q17524","kind":"zone","cs":0,"street":"Rheinstraße","zone30":false,"pairLink":false,"trimA":0,"trimB":0,"pk":0.4377485580295324,"outside":false,"path":[-14433,-6325.3,-14430.6,-6327.5,-14428.8,-6329.7,-14427.6,-6331.9,-14426.9,-6334.2,-14426.9,-6336.4,-14427.5,-6338.6,-14428.7,-6340.9,-14430.5,-6343.1,-14432.9,-6345.4,-14440,-6351.3,-14441.9,-6352.6,-14443.7,-6353.5,-14445.6,-6354,-14447.6,-6354,-14449.5,-6353.7,-14451.4,-6352.9,-14453.4,-6351.6],"onward":[[],[]],"loop":[0,0],"steps":[null,null],"ends":[["Q10973",-14466.8,-6297.9,"portal"],["Q10974",-14484.8,-6328.2,"portal"]],"reachA":500,"reachB":500}
+{"id":"Q10973","real":true,"prio":[],"stop":[],"rad":0,"fits":[null],"arms":[["q17524",0]],"conns":[],"conflicts":[]}
+{"id":"Q10974","real":true,"prio":[],"stop":[],"rad":0,"fits":[null],"arms":[["q17524",1]],"conns":[],"conflicts":[]}
+{"end":"-30,-12"}

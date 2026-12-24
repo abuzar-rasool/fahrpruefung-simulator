@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { markSolids, solidLines } from '../../js/core/road-lines.js';
 import { MAP } from '../../js/core/map.js';
 import { ms } from '../../js/core/util.js';
 import { CITIES } from '../../js/data/cities.js';
@@ -7,11 +8,13 @@ import { AP } from '../../js/sim/autopilot.js';
 import { driveStep } from '../../js/sim/drive.js';
 import { EX } from '../../js/sim/examiner.js';
 import { P } from '../../js/sim/player.js';
+import { TRAMS } from '../../js/sim/trams.js';
 import { TR, mkVeh, navInfo, placeOnLane, stepVeh } from '../../js/sim/traffic.js';
 import { DT, moveTo, putCar, useTown } from '../helpers/district.js';
+import { seedRng } from '../helpers/game.js';
 import { drive } from '../helpers/scene-driver.js';
 import { streetOf, useSceneTown } from '../helpers/scene-town.js';
-import { cyclist } from '../helpers/scene-traffic.js';
+import { cyclist, tramOn } from '../helpers/scene-traffic.js';
 import { demoFrom } from '../helpers/topic-drive.js';
 
 const KINDS = ['zone', 'town', 'main', 'land'];
@@ -26,6 +29,7 @@ test.after(() => Object.assign(MAP, { town: null, city: false, cityOnly: false, 
 
 const evenly = (list, count) => list.filter((_, i) => i % Math.ceil(list.length / count) === 0);
 const twoWay = (e) => !e.oneway && !e.noAI && !e.blane && e.lane[0].len > 170;
+const withoutStop = (e) => twoWay(e) && !e.bus;
 const roomNeeded = (e) => (e.kind === 'land' ? 2 : 1.5);
 
 function clearRoad() {
@@ -73,6 +77,7 @@ function watchPass({ rider, car }) {
   const side = (car.wid + rider.wid) / 2;
   const seen = {
     overtakes: false,
+    ahead: false,
     passed: false,
     moved: 0,
     room: Infinity,
@@ -96,10 +101,10 @@ function watchPass({ rider, car }) {
       if (Math.abs(along) < reach) seen.room = Math.min(seen.room, left - side);
       if (along > reach && left < side + 0.3) seen.cutIn = Math.min(seen.cutIn, along - reach);
       if (!car.conn && car.e.poly.project(car.x, car.z).dist + car.wid / 2 > car.e.hw) seen.offRoad = true;
-      const ahead = along > reach && Math.abs(out) < 0.15;
-      seen.passed = ahead && seen.overtakes;
+      seen.ahead = along > reach && Math.abs(out) < 0.15;
+      seen.passed = seen.ahead && seen.overtakes;
       if (seen.passed) seen.line = lineAhead(car);
-      return ahead;
+      return seen.ahead;
     },
   };
 }
@@ -123,7 +128,8 @@ function sharpBend(lane) {
   return null;
 }
 
-function demoBehindRider(e, idx, oncoming) {
+function putDemoBehindRider(e, idx) {
+  seedRng(1);
   TR.density = 0;
   putCar(e, idx, e.lane[idx].len - 10, 7);
   const out = (idx === 0 ? e.nb : e.na).connMap[e.id]?.find((c) => !c.bike && !c.closed);
@@ -131,6 +137,11 @@ function demoBehindRider(e, idx, oncoming) {
   demoFrom({ dir: idx, s: 8, v: 7 });
   const rider = onLane('bike', e, idx, 32, RIDES);
   rider.lo = EDGE;
+  return rider;
+}
+
+function demoBehindRider(e, idx, oncoming) {
+  const rider = putDemoBehindRider(e, idx);
   if (oncoming) onLane('car', e, 1 - idx, Math.max(5, e.lane[1 - idx].len - 8 - oncoming), DRIVES);
   const seen = { passed: false, room: Infinity };
   for (let t = 0; t < 40 && !seen.passed && !EX.crash && P.e === e && !P.jx; t += DT) {
@@ -141,6 +152,20 @@ function demoBehindRider(e, idx, oncoming) {
   }
   AP.on = false;
   return { ...seen, crash: EX.crash, faults: EX.faults.filter((f) => f.sev > 0).map((f) => f.code) };
+}
+
+function askedToStopWhileOvertaking(e) {
+  putDemoBehindRider(e, 0);
+  let asked = false;
+  for (let t = 0; t < (asked ? 90 : 40) && !EX.crash && !(asked && P.v < 0.05); t += DT) {
+    driveStep(DT, { keySteer: false }, null);
+    if (asked || AP.g.over?.st !== 'out' || AP.g.lo < 1) continue;
+    asked = true;
+    EX.plan = [];
+    EX.task = { type: 'halt', t: EX.t, stillT: 0 };
+  }
+  AP.on = false;
+  return { asked, stands: P.v < 0.05, aside: AP.g.poly.project(P.x, P.z).dist, crash: EX.crash };
 }
 
 const START = 30;
@@ -169,7 +194,9 @@ for (const { id } of CITIES) {
       const { seen, look } = watchPass(scene);
       run(45, () => look() || scene.car.dead || scene.rider.dead);
       const where = `${id} ${e.id}/${idx} from metre ${at.toFixed(0)}`;
-      if (!seen.passed) assert.ok(seen.moved < 0.3 || scene.car.over, `${where}: moves out and does not pass`);
+      const drivesBy = seen.ahead && seen.room >= roomNeeded(e);
+      if (!seen.passed)
+        assert.ok(seen.moved < 0.3 || scene.car.over || drivesBy, `${where}: moves out and does not pass`);
       if (!seen.passed) continue;
       passes[ends ? 'overPieces' : 'atStart']++;
       goodPass(seen, roomNeeded(e), where);
@@ -195,7 +222,7 @@ for (const { id } of CITIES) {
 
   test(`the demo drive in ${id} overtakes a cyclist without a mistake, and waits for oncoming traffic`, () => {
     useTown(id);
-    const streets = MAP.edgeList.filter((e) => ['town', 'main', 'land'].includes(e.kind) && twoWay(e));
+    const streets = MAP.edgeList.filter((e) => ['town', 'main', 'land'].includes(e.kind) && withoutStop(e));
     let overtakes = 0;
     for (const e of evenly(streets, 4))
       for (const oncoming of [null, 90, 160]) {
@@ -208,7 +235,51 @@ for (const { id } of CITIES) {
       }
     assert.ok(overtakes > 0, `the demo drive in ${id} never overtakes`);
   });
+
+  test(`the demo drive in ${id} is back in its lane before it stops for the end of the test`, () => {
+    useTown(id);
+    const streets = MAP.edgeList.filter((e) => ['town', 'main'].includes(e.kind) && withoutStop(e));
+    const stops = evenly(streets, 6)
+      .map((e) => ({ id: e.id, ...askedToStopWhileOvertaking(e) }))
+      .filter(({ asked }) => asked);
+    assert.ok(stops.length, `the demo drive in ${id} never overtakes`);
+    for (const { id: street, stands, aside, crash } of stops) {
+      assert.deepEqual([stands, crash], [true, null], street);
+      assert.ok(aside < 0.5, `${street}: stands ${aside.toFixed(1)} m beside its lane`);
+    }
+  });
 }
+
+const fromMiddle = (e, idx, { x, z }) => e.core.project(x, z).d * (idx === 0 ? 1 : -1);
+const bendsToMiddle = ({ e, idx }) => {
+  const lane = e.lane[idx];
+  return fromMiddle(e, idx, lane.at(lane.len / 2)) - fromMiddle(e, idx, lane.at(lane.len)) > 1;
+};
+
+test('in every city a car that overtakes a cyclist never crosses the solid middle line where its lane bends to the middle', () => {
+  let driven = 0;
+  for (const { id } of CITIES) {
+    useTown(id);
+    const places = MAP.edgeList
+      .filter((e) => !e.oneway && !e.noAI && solidLines(e).some(({ kind }) => kind === 'centre'))
+      .flatMap((e) => [0, 1].map((idx) => ({ e, idx })))
+      .filter(({ e, idx }) => e.nl?.[idx] > 1 && e.lane[idx].len > 60 && bendsToMiddle({ e, idx }));
+    for (const { e, idx } of evenly(places, 6))
+      for (const toEnd of [30, 50, 70]) {
+        if (e.lane[idx].len - toEnd < BEHIND + 5) continue;
+        clearRoad();
+        const scene = riderAndCar(e, idx, e.lane[idx].len - toEnd);
+        let closest = Infinity;
+        run(15, () => {
+          if (scene.car.e === e && !scene.car.conn) closest = Math.min(closest, fromMiddle(e, idx, scene.car));
+          return scene.car.dead || (scene.car.e !== e && !scene.car.over);
+        });
+        driven++;
+        assert.ok(closest > 0, `${id} ${e.id}/${idx}, ${toEnd} m before the end: ${closest.toFixed(1)} m`);
+      }
+  }
+  assert.ok(driven > CITIES.length, `only ${driven} places`);
+});
 
 test('a car goes on overtaking where one piece of a street ends and the next begins', () => {
   assert.ok(passes.overPieces > 0);
@@ -277,6 +348,7 @@ for (const { where, on = 'townStreet', at = 130, change = {}, others } of STAYS)
     const e = streetOf(on);
     const before = Object.fromEntries(Object.keys(change).map((key) => [key, e[key]]));
     Object.assign(e, change);
+    markSolids([e]);
     try {
       clearRoad();
       others?.(e);
@@ -284,6 +356,7 @@ for (const { where, on = 'townStreet', at = 130, change = {}, others } of STAYS)
       assert.ok(!passed && moved < 0.3, `moves out by ${moved.toFixed(1)} m`);
     } finally {
       Object.assign(e, before);
+      markSolids([e]);
     }
   });
 
@@ -364,7 +437,7 @@ test('two cars overtake a cyclist one after the other', () => {
   useSceneTown();
   clearRoad();
   const e = streetOf('country');
-  const { rider, car } = riderAndCar(e, 0, 60);
+  const { rider, car } = riderAndCar(e, 0, 110);
   const second = onLane('car', e, 0, 20, DRIVES);
   let least = Infinity;
   run(60, () => {
@@ -391,4 +464,23 @@ test('a learner may stay left until the cyclist is a good distance behind, but n
     }).faults;
   assert.deepEqual(passAndReturn(131), []);
   assert.deepEqual(passAndReturn(190), ['wrong']);
+});
+
+test('a car stays behind a cyclist while a tram comes, or follows close behind', () => {
+  useSceneTown();
+  const e = streetOf('tramMain');
+  const movesOut = (tram) => {
+    clearRoad();
+    const { car } = riderAndCar(e, 0, 110);
+    TRAMS.list = [];
+    TR.trams = [];
+    if (tram) assert.ok(tramOn({ on: 'tramMain', kmh: 40, ...tram }));
+    run(3, () => !!car.over);
+    TRAMS.list = [];
+    TR.trams = [];
+    return !!car.over;
+  };
+  assert.equal(movesOut(null), true);
+  assert.equal(movesOut({ at: 290, dir: 1 }), false);
+  assert.equal(movesOut({ at: 76, dir: 0 }), false);
 });

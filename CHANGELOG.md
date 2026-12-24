@@ -4,6 +4,50 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+## 2.4.0 (2026-12-24)
+
+### New
+- **Paderborn and Bamberg.** You can drive in the whole city and start a mock test at the TÜV.
+- **Offenbach and Frankfurt are one map.** You can drive from one city to the other. The map loads around your car.
+- **Trams.** They drive in every city that has tracks. The examiner sees if you do not let them go first, or do not wait for people at a stop.
+- **Real sounds.** You hear your engine, brakes and tyres, and the cars around you from the right side.
+- **Free roam fits you.** Situations that went wrong, or that you never met, come more often. Only your device keeps this.
+- **Repeat a mistake.** When you drive the place again, the same traffic comes again.
+- **Cyclist at a right turn.** About three of ten mock tests bring one who goes straight on. Let them go first.
+
+### Better
+- **Start at once.** The mock test begins without questions about the car.
+- **Choose your city.** Find it on a map of Germany or search for it. One more click starts the drive. If your city is missing, you can ask for it.
+- **Free drive.** You start in a calm street, where you stopped last time, or at a street or district that you choose.
+- **Mock test.** You choose the test centre and see the area of the test. You can also stop there in a free drive and start the test. *With hints* gives you hints on the whole route.
+- **Change the place in the pause.** This works in every drive.
+- **Houses look their age.** Old and new houses have their own fronts. Churches, palaces and old town halls look special. One street in Offenbach has its real fronts.
+- **Real trees and cobbles.** Street trees stand where real trees stand. Streets with cobbles look and feel like that.
+- **Lines on the road.** Lane lines are solid before a stop line, in bends outside town and in the middle of wide roads. You may cross a solid line only to pass something that blocks your lane.
+- **The examiner sees more.** Examples: a late Autobahn exit, a wrong way in a one-way street, a missing shoulder check before you pass a cyclist, and too little room beside a dashed cycle lane.
+
+### Fixed
+- **Fewer wrong mistakes.** This helps when you wait to turn left, miss a turn, wait beyond the stop line after green, start at roadworks when a car lets you go, or join the Autobahn from a stop.
+- **Long waits.** Cars take turns at lights close together, at roadworks and in bends that a bus needs. You wait for fewer red lights.
+- **Traffic lights.** Streets whose ways cross no longer have green together. Other cars also stop at a red light behind very short streets.
+- **Other cars.** They brake early where they give way. They no longer cross a solid line beside a cyclist, or stand in a junction between two lights. On the Autobahn they stay in the left lane while you join.
+- **Bridges.** No houses stand on a bridge, and no street lamps come up through the road.
+- **Picture.** Nothing is missing in the first seconds. The dashboard no longer flickers under trees.
+- **Demo drive.** It brakes early, waits behind queues and slow cars, and stops before an entry lane ends. It does not overtake a cyclist when it must park soon.
+
+### Changed
+- **City button.** It opens the new map of Germany. The invented towns, Hanau and the small Offenbach are there under *More places*.
+- **Practise in Frankfurt.** You choose one of three areas.
+- **Clear licence.** Nobody may copy Glowlane, also not with AI tools, or train AI with it.
+
+### Kurz auf Deutsch
+- **Neue Städte.** Paderborn und Bamberg sind ganz befahrbar. Offenbach und Frankfurt sind jetzt eine gemeinsame Karte.
+- **Straßenbahnen und echte Geräusche.** Du hörst dein Auto und den Verkehr um dich herum.
+- **Einfacher Start.** Du wählst deine Stadt auf der Deutschlandkarte. Die Prüfung beginnt sofort, ohne Fragen zum Auto.
+- **Schönere Straßen.** Häuser passen zu ihrem Alter, und Bäume stehen dort, wo echte Bäume stehen.
+- **Freies Fahren.** Situationen, die schiefgingen, kommen öfter wieder.
+- **Fairerer Prüfer.** Er sieht mehr echte Fehler und gibt weniger falsche.
+
 ## 2.3.0 (2026-12-24)
 
 ### New

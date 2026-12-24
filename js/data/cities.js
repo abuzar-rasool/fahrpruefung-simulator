@@ -5,16 +5,13 @@ export const CITIES = [
     pick: 'offenbach-city',
     version: 1,
     profile: 'exam',
-    defaultArea: true,
+    scenery: 'market',
     de: 'Offenbach · TÜV Offenbach',
     en: 'Offenbach · TÜV Offenbach',
-    areaDe: 'TÜV Offenbach',
-    areaEn: 'TÜV Offenbach',
-    lineDe: 'Ganze Stadt, Landstraßen und die A 3',
-    lineEn: 'Whole city, country roads and the A 3',
     fits: true,
     mockTest: true,
     autobahn: true,
+    plates: ['OF', 'F', 'HU', 'DA', 'GG', 'MTK', 'HG', 'AB'],
   },
   {
     id: 'frankfurt-kalbach',
@@ -22,16 +19,12 @@ export const CITIES = [
     pick: 'frankfurt-kalbach-city',
     version: 1,
     profile: 'district',
-    defaultArea: true,
     de: 'Frankfurt · TÜV Kalbach',
     en: 'Frankfurt · TÜV Kalbach',
-    areaDe: 'TÜV Kalbach',
-    areaEn: 'TÜV Kalbach',
-    lineDe: 'Kreisverkehre, Tempo 30, Ausfallstraßen',
-    lineEn: 'Roundabouts, 30 zones, roads out of town',
     fits: true,
     mockTest: true,
     autobahn: false,
+    plates: ['F', 'OF', 'MTK', 'HG', 'GG', 'FB', 'HU', 'DA', 'WI', 'MZ'],
   },
   {
     id: 'frankfurt-rebstock',
@@ -39,15 +32,12 @@ export const CITIES = [
     pick: 'frankfurt-rebstock-city',
     version: 1,
     profile: 'district',
-    de: 'Frankfurt · TÜV Rebstock',
-    en: 'Frankfurt · TÜV Rebstock',
-    areaDe: 'TÜV Rebstock',
-    areaEn: 'TÜV Rebstock',
-    lineDe: 'Am Römerhof, Bockenheim, große Hauptstraßen',
-    lineEn: 'Am Römerhof, Bockenheim, wide main roads',
+    de: 'Frankfurt · Rebstock',
+    en: 'Frankfurt · Rebstock',
     fits: true,
     mockTest: true,
     autobahn: false,
+    plates: ['F', 'OF', 'MTK', 'HG', 'GG', 'FB', 'HU', 'DA', 'WI', 'MZ'],
   },
   {
     id: 'frankfurt',
@@ -57,43 +47,59 @@ export const CITIES = [
     profile: 'district',
     de: 'Frankfurt · Innenstadt',
     en: 'Frankfurt · City centre',
-    areaDe: 'Innenstadt',
-    areaEn: 'City centre',
-    lineDe: 'Hochhäuser, Mainufer, Straßenbahnen',
-    lineEn: 'Towers, riverside, trams',
     fits: true,
     mockTest: true,
     autobahn: false,
+    plates: ['F', 'OF', 'MTK', 'HG', 'GG', 'FB', 'HU', 'DA', 'WI', 'MZ'],
+  },
+  {
+    id: 'paderborn',
+    city: 'paderborn',
+    pick: 'paderborn-city',
+    version: 1,
+    profile: 'exam',
+    de: 'Paderborn',
+    en: 'Paderborn',
+    fits: true,
+    mockTest: true,
+    autobahn: true,
+    plates: ['PB', 'HX', 'LIP', 'GT', 'HSK', 'SO'],
+  },
+  {
+    id: 'bamberg',
+    city: 'bamberg',
+    pick: 'bamberg-city',
+    version: 1,
+    profile: 'exam',
+    de: 'Bamberg',
+    en: 'Bamberg',
+    fits: true,
+    houses: true,
+    mockTest: true,
+    autobahn: true,
+    plates: ['BA', 'FO', 'HAS', 'LIF', 'STE', 'ERH', 'CO', 'NEC', 'NEA', 'BT'],
   },
 ];
 
+export const WORLDS = [
+  {
+    id: 'rhein-main',
+    version: 1,
+    de: 'Frankfurt und Offenbach',
+    en: 'Frankfurt and Offenbach',
+    plates: ['F', 'OF', 'MTK', 'HG', 'HU', 'GG', 'DA', 'FB', 'WI', 'MZ'],
+  },
+  {
+    id: 'muenchen',
+    version: 1,
+    de: 'München',
+    en: 'Munich',
+    plates: ['M', 'DAH', 'FFB', 'STA', 'EBE', 'ED', 'FS'],
+  },
+];
+
+export const WORLD_BY_ID = Object.fromEntries(WORLDS.map((w) => [w.id, w]));
 export const CITY_BY_ID = Object.fromEntries(CITIES.map((c) => [c.id, c]));
-
-const GROUP_META = {
-  offenbach: {
-    shortDe: 'Offenbach',
-    shortEn: 'Offenbach',
-    de: 'Offenbach am Main',
-    en: 'Offenbach am Main',
-  },
-  frankfurt: {
-    shortDe: 'Frankfurt',
-    shortEn: 'Frankfurt',
-    de: 'Frankfurt am Main',
-    en: 'Frankfurt am Main',
-  },
-};
-
-export const CITY_GROUPS = [...new Set(CITIES.map((c) => c.city))].map((cityId) => {
-  const areas = CITIES.filter((c) => c.city === cityId);
-  const lead = areas.find((c) => c.defaultArea) || areas[0];
-  const meta = GROUP_META[cityId] || {
-    shortDe: lead.de,
-    shortEn: lead.en,
-    de: lead.de,
-    en: lead.en,
-  };
-  return { id: cityId, defaultPick: lead.pick, areas, ...meta };
-});
-
-export const CITY_GROUP_BY_ID = Object.fromEntries(CITY_GROUPS.map((g) => [g.id, g]));
+const cityOfStart = (graph) => graph && CITIES.find((c) => c.city === graph.city);
+export const platesOf = (town, graph) =>
+  (CITY_BY_ID[town] || cityOfStart(graph) || WORLD_BY_ID[town] || CITIES[0]).plates;

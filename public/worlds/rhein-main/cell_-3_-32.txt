@@ -1,0 +1,6 @@
+{"version":6,"revision":"dd05a9657441b5c446f77436","key":"-3,-32","signs":[],"poles":[],"lights":[],"hazards":[],"stops":[],"closures":[],"crosses":[],"cover":"R0NWMQAAIEAWHQAAQQMAAMwAAADNAAAABAAAAAAAAAAA3MYC","tram":[]}
+{"id":"q7933","kind":"town","cs":0,"street":"","zone30":false,"pairLink":false,"trimA":1.5,"trimB":0.5,"lowered":[{"s0":53.43037943678342,"s1":56.43037943678342,"side":1,"kind":"ped","h":0.03},{"s0":53.43037943678342,"s1":56.43037943678342,"side":-1,"kind":"ped","h":0.03}],"pk":0.1321477986080572,"bus":{"s":42.93037943678342,"side":1,"name":"Fuchslöcher","lines":["FB-73"],"perHour":1.5833333333333333},"outside":false,"path":[],"onward":[[0],[0]],"loop":[0,0],"steps":[5,null],"ends":[["Q4730",-2184.7,-16167.3,"pass"],["Q20992",-2242.6,-16180.7,"prio"]]}
+{"id":"q7932","kind":"land","limit":70,"cs":0,"street":"","zone30":false,"pairLink":false,"trimA":5,"trimB":0,"outside":true,"path":[-2033.3,-16134.6],"onward":[[],[0]],"loop":[0,0],"steps":[null,6],"ends":[["Q4730",-2184.7,-16167.3,"pass"],["Q4731",-2019,-16132.9,"portal"]],"reachB":500}
+{"id":"Q4730","real":true,"prio":[],"stop":[],"rad":5,"taper":true,"fits":[null,null],"arms":[["q7933",0],["q7932",0]],"conns":[[0,1,0,0,{}],[1,0,0,0,{}]],"conflicts":[]}
+{"id":"Q4731","real":true,"prio":[],"stop":[],"rad":0,"fits":[null],"arms":[["q7932",1]],"conns":[],"conflicts":[]}
+{"end":"-3,-32"}

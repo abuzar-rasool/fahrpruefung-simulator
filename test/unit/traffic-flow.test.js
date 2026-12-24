@@ -296,6 +296,15 @@ test('a car that hangs in front of the learner does not dissolve, one out of sig
   }
 });
 
+test('a planned car that waits in a narrow street for the learner is still there when they come', () => {
+  emptyStreets('frankfurt-kalbach');
+  const narrow = MAP.edgeList.find((e) => e.narrow && !e.oneway && e.lane[0].len > 60);
+  const v = Object.assign(car(narrow, 0, 40), { v0f: 0, situation: true });
+  TR.player = P;
+  for (let t = 0; t < 20; t += DT) trafficStep(DT);
+  assert.ok(TR.veh.includes(v));
+});
+
 const RING = { into: 'q76>q207', other: 'q76>q244' };
 const roomWait = (v, c, seconds) => {
   let waits = 0;
@@ -809,3 +818,49 @@ for (const id of REAL_TOWNS)
       assert.ok(hardest < 4, `${place}: brakes with ${hardest.toFixed(1)} m/s²`);
     }
   });
+
+const SHORT_PIECES = { metres: 45, start: 25 };
+const startNode = (c) => (c.inIdx === 0 ? c.in.na : c.in.nb);
+const lengthOf = (c) => c.in.lane[c.inIdx].len;
+const goesFirst = (c) => c.node.type === 'pass' || (c.node.type === 'prio' && c.node.prio.includes(c.in.id));
+const wayInto = (c) =>
+  startNode(c).conns.find(
+    (q) => !q.bike && q.out === c.in && q.outIdx === c.inIdx && q.turn === 'straight' && goesFirst(q),
+  );
+function redBehindShortPieces() {
+  const found = [];
+  for (const n of MAP.nodeList.filter((x) => x.type === 'light'))
+    for (const c of n.conns.filter((x) => !x.bike && !x.closed && !x.appr && !x.lead)) {
+      const time = Array.from({ length: 200 }, (_, k) => k / 2).find((t) => redFor(n, c, t, 10));
+      const ways = [c];
+      let metres = lengthOf(c);
+      while (metres < SHORT_PIECES.metres && wayInto(ways[0])) {
+        ways.unshift(wayInto(ways[0]));
+        if (lengthOf(ways[0]) > SHORT_PIECES.start) break;
+        metres += lengthOf(ways[0]);
+      }
+      if (time != null && ways.length > 2 && lengthOf(ways[0]) > SHORT_PIECES.start) found.push({ ways, c, time });
+    }
+  return found;
+}
+
+test('in every city a car stops at a red light behind several very short pieces of its street', () => {
+  let driven = 0;
+  for (const { id } of CITIES) {
+    emptyStreets(id);
+    for (const { ways, c, time } of redBehindShortPieces()) {
+      const [first, second] = ways;
+      Object.assign(TR, { veh: [], time });
+      const v = car(first.in, first.inIdx, Math.min(60, lengthOf(first) - 3), first);
+      Object.assign(v, { v: 13, after: { e: first.out, idx: first.outIdx, c: second } });
+      let ran = false;
+      step(9, () => {
+        if (v.conn?.node === c.node && v.s < 1)
+          ran ||= sigState(c.node, c.in.id, TR.time, v.conn.sigTurn || v.conn.turn) === 'r';
+      });
+      driven++;
+      assert.ok(!ran, `${id} ${ways.map((q) => q.id)}: drives through the red light at ${c.node.id}`);
+    }
+  }
+  assert.ok(driven > 0, 'no such place in any city');
+});

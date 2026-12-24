@@ -42,6 +42,7 @@ function circular(loop) {
 }
 
 export function ringsOf(M) {
+  if (M.world) return M.world.rings;
   const known = KNOWN.get(M.edges);
   if (known) return known;
   const marked = M.edgeList.filter((e) => e.ring);

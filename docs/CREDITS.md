@@ -39,6 +39,21 @@ gets them once from the Overpass API and simplifies them: it joins dual carriage
 The result stays under the ODbL. The home screen names OpenStreetMap when a real town is chosen. Help shows the full
 credit under "Sources and licences".
 
+## Towns and outline of Germany (`js/data/german-towns.js`, `js/data/germany-outline.js`)
+
+The city selection knows all 2,060 German towns with their federal state, their geographic centre and their order by
+population. They are an extract of the municipality register (Gemeindeverzeichnis, 31 December 2025) of the German
+statistical offices: © Statistisches Bundesamt (Destatis), 2026. The cover sheet of the
+[register file](https://www.destatis.de/DE/Themen/Laender-Regionen/Regionales/Gemeindeverzeichnis/Administrativ/Archiv/GVAuszugJ/31122025_Auszug_GV.xlsx?__blob=publicationFile)
+gives the permission for the whole file, centre coordinates included: "Vervielfältigung und Verbreitung, auch
+auszugsweise, mit Quellenangabe gestattet." (copying and distribution, also of extracts, allowed when the source is
+named). Titles such as "Stadt" are left out of the names and coordinates are rounded to 0.01 degrees. Help names the source under "Sources and
+licences". The foreign names of towns in `js/data/town-names.js` are written by hand.
+
+The outline comes from [Natural Earth](https://github.com/nvkelso/natural-earth-vector/blob/v5.1.2/LICENSE.md) 5.1.2
+(1:10m countries), public domain, simplified to about 600 m. `tools/build_germany.js` makes both files and stops if the
+register no longer states its permission.
+
 ## Real buildings (`js/data/buildings_offenbach.js`, `js/data/buildings_hanau.js`)
 
 3D-Gebäudemodelle LoD2: HVBG Hessen, dl-de/zero-2.0, bearbeitet. The measured building shapes (walls, flat, gable
@@ -65,6 +80,24 @@ Species, height and crown width of Frankfurt's street trees come from the
 dl-de/by-2-0 (https://www.govdata.de/dl-de/by-2-0), bearbeitet: matched to the trees already in the city data and grouped
 into the tree shapes of the game.
 
+The other cities use the same steps with the services of their state. Berlin and Nordrhein-Westfalen ask for no credit; the game names
+them all the same. Bavaria asks for the words in the table
+([terms of use](https://www.geodaten.bayern.de/odd/m/3/html/nutzungsbedingungen.html)). Help shows the sources of every city in the game
+under "Sources and licences".
+
+| City | Data | Source | Licence |
+|---|---|---|---|
+| Berlin | 3D building models LoD2 | [Geoportal Berlin](https://gdi.berlin.de/data/a_lod2/atom/0.atom), bearbeitet | dl-de/zero-2.0 (https://www.govdata.de/dl-de/zero-2-0) |
+| Berlin | Digitale TrueOrthophotos 2025, colour infrared | [Geoportal Berlin](https://gdi.berlin.de/services/wms/truedop_2025_sommer), bearbeitet | dl-de/zero-2.0 |
+| Berlin | Baumbestand: place, species, height and crown of street and park trees | [Geoportal Berlin](https://gdi.berlin.de/services/wfs/baumbestand), bearbeitet | dl-de/zero-2.0 |
+| Paderborn | 3D building models LoD2 | [Geobasis NRW](https://www.opengeodata.nrw.de/produkte/geobasis/3dg/lod2_gml/lod2_gml/), bearbeitet | dl-de/zero-2.0 |
+| Paderborn | Digitale Orthophotos, colour infrared | [Geobasis NRW](https://www.wms.nrw.de/geobasis/wms_nw_dop), bearbeitet | dl-de/zero-2.0 |
+| Bamberg | 3D building models LoD2 | Bayerische Vermessungsverwaltung – [www.geodaten.bayern.de](https://www.geodaten.bayern.de), bearbeitet | CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) |
+| Bamberg | Digitale Orthophotos DOP20, colour infrared | Bayerische Vermessungsverwaltung – [www.geodaten.bayern.de](https://www.geodaten.bayern.de), bearbeitet | CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) |
+
+Their street map comes from the [Geofabrik](https://download.geofabrik.de/) extracts of OpenStreetMap
+(© OpenStreetMap contributors, ODbL 1.0).
+
 ## Street facts of the cities (`public/towns/*/v1/facts.json`)
 
 `tools/build_street_facts.js` takes the area of each city from the sources below, moves the data to the streets of the
@@ -73,8 +106,11 @@ game and counts it for each junction, street or stop (edited).
 - **Each table keeps the licence of its own source** and names it in the key `licences`. The file is a collection of separate
   tables. Its key `sources` repeats the source notes.
 - The columns `edge`, `s`, `side` and `nodes` only point to a street of the map (`graph.json`, ODbL 1.0).
-- Only `stops` joins two sources, so both licences hold for it. Place and name come from the stop pole in OpenStreetMap where one
-  is near, otherwise from the timetable. Lines and departures always come from the timetable.
+- No table mixes OpenStreetMap with another source. `stops` comes from the timetable alone.
+- To shorten the name of a stop, the tool compares it with the name of the municipality where the stop stands. The borders and names come from
+  *Verwaltungsgebiete 1:250 000 (VG250)*: © [BKG](https://www.bkg.bund.de) (2026) dl-de/by-2-0
+  (https://www.govdata.de/dl-de/by-2-0), [Datenquellen](https://sg.geodatenzentrum.de/web_public/gdz/datenquellen/datenquellen_vg_nuts.pdf).
+  Nothing of them is in the packs.
 - The game uses the tables for the traffic on each street, the cyclists, and the names, lines and buses of the stops.
 - The zebras and stops that the game draws stand at the `streetPoints` of `graph.json` (© OpenStreetMap contributors, ODbL 1.0).
   Points on streets that cannot carry them are left out.
@@ -83,16 +119,17 @@ game and counts it for each junction, street or stop (edited).
 | Content | Source | Licence |
 |---|---|---|
 | `accidents`, `scenes`: accident hotspots 2021–2025 (accidents with injured people that involve a car), with their usual partner, time of day, light and road surface at the practice junctions | [Unfallatlas](https://unfallatlas.statistikportal.de/), © Statistische Ämter des Bundes und der Länder, files from [Open.NRW](https://www.opengeodata.nrw.de/produkte/transport_verkehr/unfallatlas/), bearbeitet | dl-de/by-2-0 (https://www.govdata.de/dl-de/by-2-0) |
-| `stops`: position and name of the stops; `crossings`, `places`: position of the crossings, schools, kindergartens and playgrounds | © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) | ODbL 1.0 |
-| `stops`: lines and departures of the stops, position and name where the map has no pole | DELFI e.V. / [GTFS.DE](https://gtfs.de/), bearbeitet | CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) |
+| `crossings`, `places`: position of the crossings, schools, kindergartens and playgrounds | © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) | ODbL 1.0 |
+| `stops`: position, name, lines and departures of the stops | DELFI e.V. / [GTFS.DE](https://gtfs.de/), bearbeitet | CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) |
 | `traffic`: vehicles per day on Frankfurt's streets | [Verkehrsmengen 2019–2023](https://geowebdienste.frankfurt.de/Verkehrsmengen?service=WFS&request=GetCapabilities), Stadt Frankfurt am Main, Straßenverkehrsamt, bearbeitet | dl-de/by-2-0 (https://www.govdata.de/dl-de/by-2-0) |
+| `traffic`: vehicles per working day (DTVw) on Berlin's streets | [Verkehrsmengen 2023](https://gdi.berlin.de/services/wfs/verkehrsmengen_2023?SERVICE=WFS&REQUEST=GetCapabilities), Geoportal Berlin, bearbeitet | dl-de/zero-2.0 (https://www.govdata.de/dl-de/zero-2-0) |
 | `traffic`: vehicles per day on motorways and federal roads | Dauerzählstellen 2024 and 2025, [Bundesanstalt für Straßen- und Verkehrswesen (BASt)](https://www.bast.de/), bearbeitet | CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) |
 
 ## Places for parking in a bay (`public/towns/*/v1/bays.json`)
 
 `tools/city_bays.js` finds straight, quiet streets with room beside them (edited).
 
-- **Sources:** streets, parking areas, trees and fences © OpenStreetMap contributors, ODbL 1.0; buildings HVBG Hessen, LoD2, dl-de/zero-2.0.
+- **Sources:** streets, parking areas, trees and fences © OpenStreetMap contributors, ODbL 1.0; buildings: LoD2 of the state office that is named above for the city.
 - **Licence of the file:** ODbL 1.0.
 
 ## Frankfurt skyline (`js/data/skyline.js`)
@@ -122,11 +159,39 @@ traffic signs in the whole city come from the Mapillary map features: data that 
 only as the attribution that section 11 asks for. The "Logo usage guidelines" in the kit allow no change of colour, spacing,
 typeface or proportions.
 
+## Building age (`public/towns/*/v*/t_*.bin`)
+
+Zensus 2022, *Gebäude nach Baujahr (Jahrzehnte)* in 100 m cells, © Statistische Ämter des Bundes und der Länder, 2024,
+[dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0), modified: the counts of a cell are shared out among its houses.
+Download: https://www.destatis.de/static/DE/zensus/gitterdaten/Gebaeude_nach_Baujahr_Jahrzehnte.zip. Churches, palaces and
+other old buildings are from © OpenStreetMap contributors, ODbL 1.0.
+
+## House fronts of Waldstraße, Offenbach (`tools/house-fronts/`, `public/towns/offenbach/v1/fronts.json`)
+
+Colours, floors, windows, doors, gables and shop names of 40 buildings were noted by hand while looking at street photos of
+[robffm](https://www.mapillary.com/app/user/robffm) on [Mapillary](https://www.mapillary.com) from 2022 to 2025. The number of every
+photo stands next to its house in `tools/house-fronts/offenbach-waldstrasse.json`; open it with
+`https://www.mapillary.com/app/?pKey=<number>`. Some shop names and places also come from OpenStreetMap (© OpenStreetMap contributors).
+No photo is part of the repository or the game. Nothing about people, number plates or residents was noted.
+
+These facts are published under the [Open Data Commons Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+The Mapillary help page
+[OpenStreetMap compatibility](https://help.mapillary.com/hc/en-us/articles/115001777705-OpenStreetMap-compatibility)
+(updated 10 December 2024, read on 23 December 2026) counts "building descriptions" as derived metadata and says: "Derived metadata may
+be published elsewhere for the community to use if it is publicly accessible and licensed under the Open Data Commons Open Database
+License (ODbL)." The photos themselves are CC BY-SA. `fronts.json` also holds the older Marktplatz observations, which stay under
+CC BY-SA 4.0 (see *Marktplatz storefront study*).
+
 ## Town sounds
 
 When the recordings below cannot load, the game makes the church bells, tram, bus and birds itself with Web
 Audio. These sounds in `js/audio/city-clips.js` are original project code and have the same licence as the project. There are
 no voices outside shops or at the school.
+
+## Engine, tyre and traffic sounds
+
+The browser calculates the sounds of all engines, roads, levers, wipers, brakes and impacts, in `js/audio/engine-synth.js` and
+`js/audio/effect-synth.js`. They contain no recordings. They are original project code and have the same licence as the project.
 
 ## Audio generated with ElevenLabs (`public/audio/ui.bin`)
 
@@ -235,9 +300,12 @@ More Poly Haven sources, used in the compressed WebP textures. All are CC0.
 - [Kloofendal 48d Partly Cloudy Pure Sky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) by Greg Zaal and Jarod Guest, cropped to the upper hemisphere for the moving sky.
 - [Aerial Grass Rock](https://polyhaven.com/a/aerial_grass_rock) by Rob Tuytel for terrain.
 - [Comfy Cafe](https://polyhaven.com/a/comfy_cafe) and [Decor Shop](https://polyhaven.com/a/decor_shop) by Sergej Majboroda, plus [Cloudy Netted Nursery](https://polyhaven.com/a/cloudy_netted_nursery) by Dimitrios Savva and Jarod Guest, combined with Dresden Square in the shop panorama atlas.
-- Street and facade PBR textures (CC0, Poly Haven, fetched via `tools/fetch_cc0_assets.js`): `asphalt_02`, `road_damaged_clean`, `square_cobblestone`, `square_concrete_pavers`, `red_sandstone_wall`, `plastered_wall_02`, `roof_slates_02`, `leafy_grass`, `water_manhole_cover`.
+- Street and facade PBR textures (CC0, Poly Haven, fetched via `tools/fetch_cc0_assets.js`): `asphalt_02`, `road_damaged_clean`, `square_cobblestone`, `cobblestone_pavement`, `concrete_pavers`, `square_concrete_pavers`, `red_sandstone_wall`, `plastered_wall_02`, `roof_slates_02`, `leafy_grass`, `water_manhole_cover`.
 - Street 3D models (CC0, Poly Haven, packed as WebP GLBs via `tools/fetch_cc0_assets.js`): `utility_box_01` (`assets/street/utility-box.glb`), `outdoor_table_chair_set_01` (`assets/street/cafe-seating.glb`), `painted_wooden_bench` (`assets/street/park-bench.glb`).
 - Frankfurt am Main districts (`public/towns/frankfurt/v1/`, `public/towns/frankfurt-kalbach/v1/`, `public/towns/frankfurt-rebstock/v1/`): street network and land cover © OpenStreetMap contributors (ODbL 1.0), 3D building models LoD2 © HVBG Hessen (dl-de/zero-2.0, modified), municipal street trees from [Baumkataster Stadt Frankfurt am Main](https://offenedaten.frankfurt.de/dcat/dataset/de-he-frankfurtam-baumkataster_op.html) (dl-de/by-2-0, modified).
+- Frankfurt and Offenbach as one map (record `rhein-main` in `tools/cities.json`, built with `npm run city:add`; `public/towns/rhein-main/v1/` and `public/worlds/rhein-main/`): streets, city limits, city-limit signs, well-known places and land cover © OpenStreetMap contributors (ODbL 1.0), read from the [Geofabrik](https://download.geofabrik.de/europe/germany/hessen.html) extract of Hessen; 3D building models LoD2 © HVBG Hessen (dl-de/zero-2.0, modified); street trees of Frankfurt from the Baumkataster (dl-de/by-2-0, modified); ground cover from the aerial photographs of the HVBG; street facts as for the single cities; around Offenbach also the real traffic signs from Mapillary and the observations of robffm named in this file. The files name all of them in `index.json` and `graph.json`.
+- Paderborn (`public/towns/paderborn/v1/`): street network and land cover © OpenStreetMap contributors (ODbL 1.0). LoD2 · Geobasis NRW · dl-de/zero-2.0, bearbeitet. Ground cover: Digitale Orthophotos, Geobasis NRW, dl-de/zero-2.0, bearbeitet.
+- Bamberg (`public/towns/bamberg/v1/`): street network and land cover © OpenStreetMap contributors (ODbL 1.0). LoD2 · Bayerische Vermessungsverwaltung – www.geodaten.bayern.de · CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), bearbeitet. Ground cover: Digitale Orthophotos DOP20, Bayerische Vermessungsverwaltung – www.geodaten.bayern.de · CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), bearbeitet.
 
 ## Start page (`public/landing/`)
 
@@ -245,7 +313,7 @@ More Poly Haven sources, used in the compressed WebP textures. All are CC0.
 |---|---|---|
 | `D-DIN.woff2`, `D-DIN-Bold.woff2`, `D-DINCondensed-Bold.woff2` | [D-DIN](https://www.datto.com/fonts/d-din/) by Datto Inc., unmodified | SIL Open Font License 1.1, text in `public/licenses/D-DIN.txt` |
 | `drive.mp4`, all `.webp` pictures and `share-en.jpg` | recorded in this simulator | same as the project |
-| `map-offenbach.svg`, `map-frankfurt.svg` | drawn by `tools/build_landing_maps.js` from `graph.json`, © OpenStreetMap contributors | ODbL 1.0 |
+| `map-offenbach.svg`, `map-frankfurt.svg`, `map-paderborn.svg`, `map-bamberg.svg` | drawn by `tools/build_landing_maps.js` from `graph.json`, © OpenStreetMap contributors | ODbL 1.0 |
 
 ## Marktplatz storefront study
 

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { CITIES, WORLDS, platesOf } from '../../js/data/cities.js';
 import { PLATES, plateBatch, plateSpot, plateTexts } from '../../js/render/plates.js';
 
 const MODELS = ['sedan', 'gt', 'hatch', 'estate', 'suv', 'van', 'vanp'];
@@ -51,10 +52,44 @@ test('plates sit on the outside of the body at a real height', () => {
 });
 
 test('no plate can belong to a real car, because real numbers never begin with a zero', () => {
-  const texts = plateTexts();
-  assert.equal(texts.length, PLATES);
+  const texts = CITIES.flatMap(({ plates }) => plateTexts(plates));
+  assert.equal(texts.length, PLATES * CITIES.length);
   for (const [district, number] of texts) {
-    assert.match(district, /^[A-Z]{1,3}$/);
+    assert.match(district, /^[A-ZÄÖÜ]{1,3}$/);
     assert.match(number, /^[A-Z]{2} 0\d\d$/);
   }
+});
+
+test('most cars carry the letters of their city, some those of the areas around it', () => {
+  for (const { id, plates } of CITIES) {
+    const letters = plateTexts(plates).map(([district]) => district);
+    assert.ok(letters.filter((d) => d === plates[0]).length > PLATES / 2, id);
+    assert.ok(new Set(letters).size > 2, id);
+    assert.ok(
+      letters.every((d) => plates.includes(d)),
+      id,
+    );
+  }
+  assert.deepEqual(new Set(plateTexts(['B']).map(([district]) => district)), new Set(['B']));
+});
+
+test('every city has its own letters first, all areas of one city the same, and a town from a number has some too', () => {
+  for (const { id, plates } of [...CITIES, ...WORLDS]) {
+    assert.ok(plates?.length, `${id} needs "plates" in js/data/cities.js`);
+    for (const letters of plates) assert.match(letters, /^[A-ZÄÖÜ]{1,3}$/, id);
+    assert.equal(new Set(plates).size, plates.length, id);
+  }
+  for (const { id, city, plates } of CITIES)
+    assert.equal(plates[0], CITIES.find((other) => other.city === city).plates[0], id);
+  assert.equal(platesOf('offenbach')[0], 'OF');
+  assert.equal(platesOf('frankfurt-rebstock')[0], 'F');
+  assert.ok(platesOf('auto').length);
+});
+
+test('on a joined map the letters follow the city of the start', () => {
+  const letters = (id, city) => platesOf(id, { id, city })[0];
+  assert.equal(letters('rhein-main', 'offenbach'), 'OF');
+  assert.equal(letters('rhein-main', 'frankfurt'), 'F');
+  assert.equal(letters('rhein-main'), 'F');
+  assert.equal(letters('muenchen', 'muenchen'), 'M');
 });

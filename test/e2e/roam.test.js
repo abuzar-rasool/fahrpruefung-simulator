@@ -1,38 +1,52 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { POLL } from '../helpers/browser.js';
 import { gameSuite } from '../helpers/suite.js';
 
 const ONE_TEST = { timeout: 180000 };
+const JOINED = '?nointro&mute&world=rhein-main&place=';
 const game = gameSuite();
+const driving = (page) => page.waitForFunction(() => SIM.state === 'drive', null, POLL);
 
 test('free roam starts where the map says, in the chosen direction, and again after a break', ONE_TEST, async () => {
-  const g = await game('?nointro&mute&town=offenbach-city&route=exam');
+  const g = await game(JOINED + 'offenbach-start');
   await g.page.click('#consentNo');
-  await g.page.evaluate(() => APP.openFreePicker());
-  const tip = () => g.page.locator('#spotMapTip').innerText();
-  const map = await g.page.locator('#spotMap').boundingBox();
-  const [x, y] = [map.x + map.width / 2, map.y + map.height / 2];
-  const turn = g.page.locator('#bSpotTurn');
+  await g.page.evaluate(() => APP.openStart('roam'));
+  assert.equal(await g.page.locator('#startList [aria-checked="true"]').getAttribute('data-start'), 'city:offenbach');
+  await g.page.click('#bStartAside');
+  const tip = () => g.page.locator('#startTip').innerText();
+  const map = await g.page.locator('#startMap').boundingBox();
+  const list = await g.page.locator('#startMain').boundingBox();
+  const [x, y] = [(list.x + list.width + map.width) / 2, map.y + map.height / 2];
+  const turn = g.page.locator('#bStartTurn');
 
+  assert.equal(await tip(), 'Klicke auf einen Namen oder eine Straße.');
+  for (let i = 0; i < 4; i++) await g.page.click('#bStartIn');
+  assert.equal(await turn.isVisible(), true, 'the first start can be turned round too');
+  for (let i = 0; i < 12; i++) {
+    await g.page.mouse.click(x - 160 + (i % 4) * 90, y - 150 + Math.floor(i / 4) * 80);
+    if (await turn.isVisible()) break;
+  }
   const first = await tip();
   await turn.click();
   const turned = await tip();
   assert.notEqual(turned, first);
   assert.equal(turned.split(',')[0], first.split(',')[0], 'the same street');
-  await g.page.mouse.click(x, y);
-  assert.equal(await tip(), first, 'a tap on the arrow turns it as well');
+  await turn.click();
+  assert.equal(await tip(), first);
 
   await g.page.mouse.move(x + 100, y - 100);
   await g.page.mouse.down();
   await g.page.mouse.move(x - 100, y + 50, { steps: 4 });
   await g.page.mouse.up();
   assert.equal(await tip(), first, 'dragging the map does not move the start');
-  await g.page.mouse.click(map.x + 200, map.y + 150);
+  await g.page.mouse.click(x + 150, y + 150);
   assert.notEqual(await tip(), first, 'a click on another street does');
   if (await turn.isVisible()) await turn.click();
   const chosen = await tip();
 
-  await g.page.click('#spotGoBtn');
+  await g.page.click('#bStartGo');
+  await driving(g.page);
   const at = () =>
     g.page.evaluate(() => ({
       state: SIM.state,
@@ -50,13 +64,16 @@ test('free roam starts where the map says, in the chosen direction, and again af
   await g.page.evaluate(() => togglePause());
   assert.match(await g.page.locator('#pMode').innerText(), /^Frei fahren · /);
   await g.page.click('#bPauseRestart');
+  await driving(g.page);
   assert.deepEqual((await at()).place, start.place, 'restarting keeps place and direction');
   await g.page.evaluate(() => {
     togglePause();
     document.getElementById('bPauseSpot').click();
+    document.getElementById('bStartAside').click();
   });
   assert.equal(await tip(), chosen, 'the pause shows the start of this drive');
-  await g.page.locator('#spotGoBtn').click();
+  await g.page.locator('#bStartGo').click();
+  await driving(g.page);
   assert.deepEqual([(await at()).state, (await at()).roam], ['drive', true]);
   await g.page.evaluate(() => {
     togglePause();
@@ -66,33 +83,16 @@ test('free roam starts where the map says, in the chosen direction, and again af
   assert.match(await g.page.locator('#repSummary').innerText(), /^Frei fahren · /);
   const before = (await at()).wanted;
   await g.page.click('#bAgain');
+  await driving(g.page);
   assert.deepEqual((await at()).place, before, 'the next drive starts at the same place again');
-  assert.deepEqual(g.errors, []);
-});
-
-test('free roam asks where to start, and practice asks what to practise', ONE_TEST, async () => {
-  const g = await game('?nointro&mute&town=offenbach-city&route=exam');
-  await g.page.click('#consentNo');
-  await g.page.click('#bSkipOnboard');
-  const title = () => g.page.locator('#spotT').innerText();
-  const list = g.page.locator('#spotList');
-  await g.page.click('#bRoam');
-  assert.equal(await title(), 'Wo möchtest du starten?');
-  assert.equal(await list.isVisible(), false, 'nothing to practise beside the map');
-  assert.equal(await g.page.evaluate(() => document.activeElement.id), 'spotGoBtn');
-  assert.equal(await g.page.locator('#spotGoBtn').innerText(), 'Hier losfahren');
-  await g.page.click('#bSpotBack');
-  await g.page.click('#bPractice');
-  assert.match(await list.locator('[aria-checked="true"]').getAttribute('data-item'), /^(topic|lesson):/);
-  assert.equal(await title(), 'Was möchtest du üben?');
   assert.deepEqual(g.errors, []);
 });
 
 test('who brakes again while standing sees the key for reverse, and once more in neutral', ONE_TEST, async () => {
   const g = await game('?nointro&mute&seed=7');
   await g.page.click('#consentNo');
-  await g.page.evaluate(() => APP.openFreePicker());
-  await g.page.click('#spotGoBtn');
+  await g.page.evaluate(() => APP.openStart('roam'));
+  await g.page.click('#bStartGo');
   const shown = await g.page.evaluate(() => {
     const hint = document.getElementById('hint');
     const hold = (keys, seconds) => {
@@ -124,45 +124,84 @@ test('who brakes again while standing sees the key for reverse, and once more in
   assert.deepEqual(g.errors, []);
 });
 
-test('the map for a free drive is large, and its button fits into every window', ONE_TEST, async () => {
-  const g = await game('?nointro&mute&seed=7');
+test('home, city, drive: two clicks for each choice, and the hints keep it from counting', ONE_TEST, async () => {
+  const g = await game(JOINED + 'tuev-offenbach');
   await g.page.click('#consentNo');
-  await g.page.evaluate(() => APP.openFreePicker());
-  for (const [width, height] of [
-    [1280, 720],
-    [1920, 1080],
-    [720, 900],
-    [844, 390],
-  ]) {
-    await g.page.setViewportSize({ width, height });
-    await g.page.waitForTimeout(200);
-    const [map, turn, go] = await Promise.all(
-      ['#spotMap', '#bSpotTurn', '#spotGoBtn'].map((id) => g.page.locator(id).boundingBox()),
-    );
-    const size = width + '×' + height;
-    assert.ok(map.width > width * 0.45 && map.height > height * 0.4, `${size}: the map is ${JSON.stringify(map)}`);
-    for (const box of [map, turn, go]) {
-      assert.ok(box.x >= 0 && box.x + box.width <= width, `${size}: ${JSON.stringify(box)}`);
-      assert.ok(box.y >= 0 && box.y + box.height <= height, `${size}: ${JSON.stringify(box)}`);
-    }
-    assert.ok(turn.x + turn.width <= go.x || turn.y + turn.height <= go.y, size + ': the buttons lie side by side');
-  }
+  await g.page.click('#bSkipOnboard');
+  const now = () => g.page.evaluate(() => [SIM.state, SIM.mode, SIM.opt.place]);
+  await g.page.click('#bExam');
+  await g.page.click('#bStartGo');
+  await driving(g.page);
+  assert.deepEqual(await now(), ['drive', 'exam', 'tuev-offenbach']);
+  await g.page.evaluate(() => toMenu());
+  await g.page.click('#bExam');
+  await g.page.click('#startHints');
+  await g.page.click('#bStartGo');
+  await driving(g.page);
+  assert.deepEqual(await now(), ['drive', 'train', 'tuev-offenbach']);
+  await g.page.evaluate(() => toMenu());
+  await g.page.click('#bRoam');
+  assert.equal(await g.page.locator('#startNote').isVisible(), false);
+  await g.page.click('#bStartGo');
+  await driving(g.page);
+  assert.deepEqual(await now(), ['drive', 'free', 'offenbach-start']);
+  assert.equal(await g.page.evaluate(() => P.e.street), 'Luisenstraße', 'the calm start of the city');
+  await g.page.evaluate(() => {
+    const spot = roamSpot(MAP, P.x + 700, P.z);
+    window.stopped = spot.edgeId;
+    toMenu();
+    APP.jumpSpot(spot);
+  });
+  await driving(g.page);
+  await g.page.evaluate(() => togglePause());
+  assert.equal(await g.page.locator('#bPauseSpot').innerText(), 'Woanders starten');
+  await g.page.click('#bPauseSpot');
+  assert.equal(await g.page.evaluate(() => document.activeElement.dataset.start), 'city:offenbach');
+  await g.page.keyboard.press('Escape');
+  assert.equal(await g.page.locator('#pause').isVisible(), true);
+  await g.page.evaluate(() => toMenu());
+  await g.page.click('#bRoam');
+  assert.equal(await g.page.locator('#startNote').innerText(), 'Du startest dort, wo du zuletzt gefahren bist.');
+  await g.page.click('#bStartGo');
+  await driving(g.page);
+  assert.deepEqual(await g.page.evaluate(() => [SIM.state, P.e.id === window.stopped]), ['drive', true]);
   assert.deepEqual(g.errors, []);
 });
 
-test('after a topic that followed a free drive, "choose another exercise" offers an exercise', ONE_TEST, async () => {
-  const g = await game('?nointro&mute&town=offenbach-city&route=exam');
-  await g.page.click('#consentNo');
-  await g.page.evaluate(() => APP.openFreePicker());
-  await g.page.click('#spotGoBtn');
-  await g.page.evaluate(() => {
-    APP.startTopic('roundabout');
-    togglePause();
-    document.getElementById('bEnd').click();
-    document.getElementById('bRepAlt').dataset.act = 'choose';
-  });
-  await g.page.waitForTimeout(1000);
-  await g.page.click('#bRepAlt');
-  assert.match(await g.page.locator('#spotList [aria-checked="true"]').getAttribute('data-item'), /^(topic|lesson):/);
-  assert.deepEqual(g.errors, []);
-});
+test(
+  'a player who stops at the test centre in free roam starts the mock test there with their own key',
+  ONE_TEST,
+  async () => {
+    const g = await game('?nointro&mute&town=offenbach-city&route=exam');
+    await g.page.click('#consentNo');
+    await g.page.click('#bSkipOnboard');
+    const centre = await g.page.evaluate(() => {
+      inputLoadMap({ test: ['KeyB'] });
+      const [start] = testStarts();
+      APP.driveFrom({ at: start });
+      playerReset(start.x, start.z, Math.atan2(start.dz, start.dx), 0);
+      EX.dist = 500;
+      P.waitT = 5;
+      return start.place.id;
+    });
+    const now = () => g.page.evaluate(() => [SIM.state, SIM.mode, SIM.opt.place]);
+    const line = g.page.locator('#hint button');
+    await line.waitFor();
+    assert.deepEqual((await line.innerText()).split(/\s*\n\s*/), ['B', 'Probeprüfung hier starten']);
+    await g.page.keyboard.press('Enter');
+    assert.equal((await now())[1], 'free', 'only the key on the line');
+    const tapped = await g.page.evaluate(() => {
+      const { startDrive } = APP;
+      const begun = [];
+      APP.startDrive = (mode) => begun.push(mode);
+      document.querySelector('#hint button').click();
+      APP.startDrive = startDrive;
+      return begun;
+    });
+    assert.deepEqual(tapped, ['exam'], 'a click or a tap on the line does the same');
+    await g.page.keyboard.press('b');
+    assert.deepEqual(await now(), ['drive', 'exam', centre]);
+    await line.waitFor({ state: 'detached' });
+    assert.deepEqual(g.errors, []);
+  },
+);

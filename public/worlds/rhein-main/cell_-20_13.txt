@@ -1,0 +1,5 @@
+{"version":6,"revision":"dd05a9657441b5c446f77436","key":"-20,13","signs":[],"poles":[],"lights":[],"hazards":[],"stops":[],"closures":[],"crosses":[],"cover":"R0NWMQAAIEB8DwAAQScAAM0AAADNAAAABAAAAAAAAAAAqcgC","tram":[]}
+{"id":"q21973","kind":"zone","cs":0,"street":"Admiral-Rosendahl-Straße","zone30":false,"pairLink":false,"trimA":0,"trimB":0,"pk":0.32894753904500973,"outside":false,"path":[-10718.4,6206.3,-10720.5,6205.4,-10722.7,6204.8,-10725.1,6204.7,-10727.1,6204.8,-10728,6204.9,-10728.8,6205.2,-10729.5,6205.6,-10730.2,6206.2,-10732.4,6208.6,-10733.1,6209.4,-10733.8,6210.3,-10734.4,6211.3],"onward":[[],[]],"loop":[0,0],"steps":[null,null],"ends":[["Q14580",-10675.3,6230.9,"portal"],["Q21174",-10786,6306.3,"portal"]],"reachA":500,"reachB":500}
+{"id":"Q14580","real":true,"prio":[],"stop":[],"rad":0,"fits":[null],"arms":[["q21973",0]],"conns":[],"conflicts":[]}
+{"id":"Q21174","real":true,"prio":[],"stop":[],"rad":0,"fits":[null],"arms":[["q21973",1]],"conns":[],"conflicts":[]}
+{"end":"-20,13"}

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { CITIES } from '../js/data/cities.js';
-import { readFacts } from '../js/core/facts.js';
+import { openFacts } from './facts_files.js';
 import { MAP, buildMap, buildPieceMap, setCityGraph } from '../js/core/map.js';
 import { fitTable, useFitTable } from '../js/core/kerbs.js';
 import { mulberry32, setRng } from '../js/core/util.js';
@@ -20,9 +20,7 @@ const USAGE = `node tools/build_city_fits.js [write|check] [cityId ...]
 
 export function layOut(dir, id) {
   const graph = JSON.parse(fs.readFileSync(path.join(dir, 'graph.json'), 'utf8'));
-  const factsFile = path.join(dir, 'facts.json');
-  const facts = fs.existsSync(factsFile) ? JSON.parse(fs.readFileSync(factsFile, 'utf8')) : null;
-  setCityGraph(graph, facts ? readFacts(facts, graph) : null);
+  setCityGraph(graph, fs.existsSync(path.join(dir, 'facts.json')) ? openFacts(dir, graph) : null);
   setRng(mulberry32(SEED * 7919));
   Object.assign(MAP, { town: id, city: true, cityOnly: true, seed: SEED, built: false });
   if (graph.areas) buildMap();

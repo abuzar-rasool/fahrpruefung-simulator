@@ -16,7 +16,26 @@ const noComments = {
     },
   }),
 };
-const house = { rules: { 'no-comments': noComments } };
+const GROWING_CALLS = new Set(['push', 'unshift', 'splice', 'concat']);
+const isShort = (list) =>
+  list.type === 'ArrayExpression' && list.elements.every((item) => item?.type !== 'SpreadElement');
+const noSpreadLists = {
+  meta: {
+    type: 'problem',
+    messages: {
+      spread:
+        'A list that grows with the map runs out of stack when each item is an argument: use addAll from js/core/util.js.',
+    },
+  },
+  create: (context) => ({
+    CallExpression({ callee, arguments: args }) {
+      if (callee.type !== 'MemberExpression' || !GROWING_CALLS.has(callee.property.name)) return;
+      for (const arg of args)
+        if (arg.type === 'SpreadElement' && !isShort(arg.argument)) context.report({ node: arg, messageId: 'spread' });
+    },
+  }),
+};
+const house = { rules: { 'no-comments': noComments, 'no-spread-lists': noSpreadLists } };
 
 const strict = {
   'no-unused-vars': ['error', { vars: 'all', args: 'none', caughtErrors: 'none' }],
@@ -45,6 +64,7 @@ export default [
   },
   js.configs.recommended,
   { files: ['**/*.js'], plugins: { house }, rules: { 'house/no-comments': 'error' } },
+  { files: ['js/**/*.js', 'tools/**/*.js'], rules: { 'house/no-spread-lists': 'error' } },
   {
     files: ['js/**/*.js'],
     languageOptions: { ecmaVersion: 2022, sourceType: 'module', globals: { ...globals.browser } },

@@ -1,0 +1,5 @@
+{"version":6,"revision":"dd05a9657441b5c446f77436","key":"17,8","signs":[],"poles":[],"lights":[],"hazards":[],"stops":[],"closures":[],"crosses":[],"cover":"R0NWMQAAIEAWLQAAQSMAAMwAAADNAAAABAAAAAAAAAAA3MYC","tram":[]}
+{"id":"q19016","kind":"zone","limit":10,"cs":0,"street":"Hauptstraße","zone30":false,"pairLink":false,"trimA":0,"trimB":0,"levels":[[34,112,1]],"pk":0.27983011821797116,"outside":false,"path":[9106.9,3914],"profile":{"levels":[[-34,-34,1],[163.29901454940648,163.29901454940648,1],[34,112,1]],"spans":[[34,112,1]],"over":[]},"onward":[[],[]],"loop":[0,0],"steps":[null,null],"ends":[["Q11997",9109,4022.7,"portal"],["Q12066",9108.2,3885.1,"portal"]]}
+{"id":"Q11997","real":true,"prio":[],"stop":[],"rad":0,"fits":[null],"arms":[["q19016",0]],"conns":[],"conflicts":[]}
+{"id":"Q12066","real":true,"prio":[],"stop":[],"rad":0,"fits":[null],"arms":[["q19016",1]],"conns":[],"conflicts":[]}
+{"end":"17,8"}

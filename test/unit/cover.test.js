@@ -3,11 +3,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { graphRoads } from '../../js/render/stream-mesh.js';
 import { fileURLToPath } from 'node:url';
-import { decodeCover, encodeCover, greenCell, measuredTree, speciesTable } from '../../js/core/cover.js';
-import { mulberry32 } from '../../js/core/util.js';
+import { decodeCover, encodeCover, greenCell, measuredTree, rowModel, speciesTable } from '../../js/core/cover.js';
+import { Poly, mulberry32 } from '../../js/core/util.js';
 import { CITIES } from '../../js/data/cities.js';
 import { coverWindow } from '../../js/render/ground-cover.js';
+import { rowOf } from '../../js/render/stream-detail.js';
 import { smooth, spread } from '../../tools/build_ground_cover.js';
 import { cityRecord, sourcesOf } from '../../tools/city_sources.js';
 import { treeKind } from '../../tools/city_trees.js';
@@ -101,6 +103,23 @@ test('a finished ground window waits for a frame without other uploads', () => {
   assert.equal(view.follow(1800, 1500, false), true);
 });
 
+const COVER_BUDGET = { base: 40_000, perKm2: 10_000 };
+const SQUARE = 100;
+
+function streetArea(graph) {
+  const squares = new Set();
+  for (const { pts } of graphRoads(graph).roads)
+    for (let k = 1; k < pts.length; k++) {
+      const [a, b] = [pts[k - 1], pts[k]];
+      const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 40));
+      for (let q = 0; q <= steps; q++) {
+        const at = (from, to) => Math.floor((from + ((to - from) * q) / steps) / SQUARE);
+        squares.add(at(a.x, b.x) + ',' + at(a.z, b.z));
+      }
+    }
+  return (squares.size * SQUARE ** 2) / 1e6;
+}
+
 test('every town with aerial photographs ships its ground cover, within the download budget', () => {
   for (const { id } of CITIES) {
     const dir = path.join(TOWNS, id, 'v1');
@@ -110,7 +129,10 @@ test('every town with aerial photographs ships its ground cover, within the down
     if (!aerial) continue;
     const bytes = fs.readFileSync(path.join(dir, index.cover.file));
     assert.equal(bytes.length, index.cover.bytes, id);
-    assert.ok(zlib.gzipSync(bytes).length < 400_000, id);
+    const size = zlib.gzipSync(bytes).length;
+    const area = streetArea(JSON.parse(fs.readFileSync(path.join(dir, 'graph.json'), 'utf8')));
+    const limit = COVER_BUDGET.base + COVER_BUDGET.perKm2 * area;
+    assert.ok(size < limit, `${id}: ${size} bytes for ${area.toFixed(1)} km², the limit is ${Math.round(limit)}`);
     assert.ok(index.attribution.includes(aerial.credit), id);
     const cover = decodeCover(new Uint8Array(bytes));
     const green = cover.green.reduce((n, byte) => n + byte.toString(2).replaceAll('0', '').length, 0);
@@ -139,4 +161,24 @@ test('a tree from the cadastre keeps its height and crown, and its kind follows 
   const large = measuredTree(4, 220, 160, false);
   assert.ok(large.k > small.k * 2);
   assert.ok(measuredTree(4, 150, 200, false).width > measuredTree(4, 150, 60, false).width);
+});
+
+test('the trees of one street are one kind, and streets differ', () => {
+  const streets = ['Ahornweg', 'Tulpenhofstraße', 'Buchrainweg', 'Waldstraße', 'Friedensstraße', 'Bachstraße', ''];
+  const models = streets.map(rowModel);
+  assert.deepEqual(models, streets.map(rowModel));
+  assert.ok(new Set(models).size > 2, models.join());
+  const row = (street, z) => ({
+    street,
+    hw: 3,
+    bb: [0, 100, z, z],
+    poly: new Poly([
+      { x: 0, z },
+      { x: 100, z },
+    ]),
+  });
+  const model = rowOf([row('Tulpenhofstraße', 0), row('Buchrainweg', 40)]);
+  for (const x of [5, 40, 90]) for (const z of [-5, 4, 8]) assert.equal(model(x, z), rowModel('Tulpenhofstraße'));
+  assert.equal(model(50, 35), rowModel('Buchrainweg'));
+  assert.equal(model(50, 20), null);
 });

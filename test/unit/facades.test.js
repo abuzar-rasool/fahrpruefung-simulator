@@ -39,6 +39,7 @@ function lab(hex) {
   const z = f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883);
   return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
 }
+const DORMER = 40;
 const contrast = (a, b) => Math.hypot(...lab(a).map((v, i) => v - lab(b)[i]));
 
 function streetSides(town, from, to) {
@@ -96,6 +97,7 @@ test('a building looks the same every time and has one style, one colour and one
     seen++;
     const first = JSON.stringify([G.win.st.slice(0, 2), G.win.col.slice(0, 3), G.win.sd[0]]);
     for (let v = 1; v < G.win.n; v++) {
+      if (G.win.st[v * 4 + 2] === DORMER) continue;
       const other = [G.win.st.slice(v * 4, v * 4 + 2), G.win.col.slice(v * 3, v * 3 + 3), G.win.sd[v]];
       assert.equal(JSON.stringify(other), first);
     }

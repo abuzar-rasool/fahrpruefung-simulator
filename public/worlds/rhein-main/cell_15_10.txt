@@ -1,0 +1,6 @@
+{"version":6,"revision":"dd05a9657441b5c446f77436","key":"15,10","signs":[],"poles":[],"lights":[],"hazards":[],"stops":[],"closures":[],"crosses":[],"cover":"R0NWMQAAIEB8KwAA2iQAAM0AAADNAAAABAAAAAAAAAAAqcgC","tram":[]}
+{"id":"q24413","kind":"main","bike":0,"cs":0,"street":"Hainhäuser Straße","zone30":false,"pairLink":false,"trimA":0.5,"trimB":0.5,"pk":0.25561622700421144,"outside":true,"path":[],"onward":[[0],[0]],"loop":[0,0],"steps":[null,3],"ends":[["Q17289",7042,5457.8,"pass"],["Q17290",7065.8,5465.8,"pass"]]}
+{"id":"q24414","kind":"land","limit":70,"cs":0,"street":"Offenbacher Landstraße","zone30":false,"pairLink":false,"trimA":0.5,"trimB":0,"outside":true,"path":[7200.5,5509.1],"onward":[[],[0]],"loop":[0,0],"steps":[null,4],"ends":[["Q17290",7065.8,5465.8,"pass"],["Q19829",7443.6,5589.8,"portal"]],"reachB":500}
+{"id":"Q17290","real":true,"prio":[],"stop":[],"rad":0.5,"fits":[null,null],"arms":[["q24413",1],["q24414",0]],"conns":[[0,1,0,0,{}],[1,0,0,0,{}]],"conflicts":[]}
+{"id":"Q19829","real":true,"prio":[],"stop":[],"rad":0,"fits":[null],"arms":[["q24414",1]],"conns":[],"conflicts":[]}
+{"end":"15,10"}

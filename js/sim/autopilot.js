@@ -16,23 +16,14 @@ import {
   placeOnLane,
   stepVeh,
 } from './traffic.js';
-import {
-  EX,
-  bikeGapNeed,
-  connFor,
-  doorTip,
-  emergencyStopCommanded,
-  exLook,
-  parkPose,
-  signalWait,
-  straightOn,
-} from './examiner.js';
+import { EX, connFor, doorTip, emergencyStopCommanded, exLook, parkPose, signalWait, straightOn } from './examiner.js';
 import { CAR, WHEEL_MAX } from './player.js';
 import { reverseSteer } from './basictasks.js';
 import { boxWay } from './box-task.js';
 import { hurryStopRoom } from './street-events.js';
 import { strollerRoom } from './junction-scene.js';
 import { stillPullingOut } from './local-traffic.js';
+import { bikeGapNeed, onAdvisoryLane, roomForCyclists } from './cyclist-room.js';
 
 export const AP = {
   on: false,
@@ -47,6 +38,8 @@ export const AP = {
   astray: false,
 };
 const smooth = (t) => t * t * (3 - 2 * t);
+const PASS_LATER = 1;
+const mustStopSoon = () => !!EX.task && EX.task.type !== 'gb';
 
 export function apStart() {
   AP.on = true;
@@ -75,6 +68,7 @@ export function apTurned(P) {
   const idx = P.e.oneway ? 0 : P.dir;
   Object.assign(g, { dead: false, lo: 0, loH: 0, v: 0 });
   placeOnLane(g, P.e, idx, laneOf(g, P.e, idx).project(P.x, P.z).s);
+  P.hand = false;
   AP.off = 0;
   AP.prevOff = 0;
   AP.wheel = null;
@@ -116,12 +110,13 @@ export function apGaze(dt) {
   }
   return GAZE.cur;
 }
+const SETS_OFF = 1.5;
 function stillStraight(poly, s) {
   return Math.abs(poly.turn(0, Math.min(poly.len, s + 6))) < 0.35;
 }
-function planConn(c) {
+function planConn(c, from = 0) {
   const n = endNode(c.out, c.outIdx);
-  const st = EX.plan.slice(0, 4).find((s) => s.node === n.id && !s.ab);
+  const st = EX.plan.slice(from, from + 4).find((s) => s.node === n.id && !s.ab);
   if (!st) return null;
   const after = EX.plan[EX.plan.indexOf(st) + 1];
   return connFor(n, c.out, st.out, after ? after.out : null) || null;
@@ -141,9 +136,21 @@ function apRoute(g) {
   if (!g.conn) g.poly = (g.next && (g.next.appr || g.next.lead)) || laneOf(g, g.e, g.idx);
   laneBeyond(g, g.next);
 }
+const WAYS_BEYOND = 400;
+function waysBeyond(c) {
+  const ways = [];
+  let metres = 0;
+  while (c && metres < WAYS_BEYOND) {
+    c = planConn(c, ways.length);
+    if (c) ways.push(c);
+    metres += c ? c.in.lane[c.inIdx].len + c.poly.len : 0;
+  }
+  return ways;
+}
 function laneBeyond(g, c) {
-  const nc = MAP.info.city && c ? planConn(c) : null;
-  Object.assign(g, { yc: nc, aheadFor: c, ahead: nc?.appr || nc?.lead || null });
+  const beyond = MAP.info.city && c ? waysBeyond(c) : [];
+  const nc = beyond[0] || null;
+  Object.assign(g, { beyond, yc: nc, aheadFor: c, ahead: nc?.appr || nc?.lead || null });
 }
 function apAhead(g) {
   laneBeyond(g, g.conn);
@@ -180,12 +187,17 @@ function onWayAhead(g, w) {
   }
 }
 const BEHIND_BIKE = { reach: 30, room: 2, seconds: 0.5, ease: 0.5, brake: 4 };
+function sidewaysTo(g, w, room, d, dist) {
+  if (g.over) return Math.abs(d + g.lo);
+  if (!onAdvisoryLane(w)) return dist;
+  return Math.abs(d + (room > BEHIND_BIKE.room ? roomForCyclists(g, [w]) : g.lo));
+}
 function stayBehindBikes(g, dt) {
   for (const w of TR.veh) {
     if (w.type !== 'bike' || hyp(w.x - g.x, w.z - g.z) > BEHIND_BIKE.reach || Math.cos(w.h - g.h) < 0.6) continue;
     const { ahead, d, dist } = onWayAhead(g, w);
     const room = ahead - (g.len + w.len) / 2;
-    const beside = (g.over ? Math.abs(d + g.lo) : dist) - (g.wid + w.wid) / 2;
+    const beside = sidewaysTo(g, w, room, d, dist) - (g.wid + w.wid) / 2;
     if (room < -1 || beside >= bikeGapNeed(g.e, w)) continue;
     const spare = room - BEHIND_BIKE.room - BEHIND_BIKE.seconds * w.v;
     const pace = Math.max(0, w.v + spare * BEHIND_BIKE.ease);
@@ -286,6 +298,7 @@ export function apStep(dt, P) {
     return;
   }
   navInfo(g);
+  if (mustStopSoon() && !g.over) g.overT = TR.time + PASS_LATER;
   const crossing = g.conn;
   stepVeh(g, dt);
   if (crossing && !g.conn && !g.dead) apRoute(g);
@@ -318,7 +331,9 @@ export function apStep(dt, P) {
       if (P.jx && c.poly.len - g.s < 15) ind = 1;
     } else if (signalSide(c)) {
       ind = signalSide(c);
-      if (stillStraight(c.poly, g.s)) exLook(ind < 0 ? 'shL' : 'shR');
+      const standing = g.v < SETS_OFF;
+      if (standing) exLook('mirror');
+      if (standing || stillStraight(c.poly, g.s)) exLook(ind < 0 ? 'shL' : 'shR');
     } else if (g.aheadLead && g.poly.len - g.s < 30) {
       ind = -1;
       exLook('mirror');
@@ -367,7 +382,7 @@ export function apStep(dt, P) {
     off = toBox(g, P);
     ind = 1;
   } else if (AP.box?.left && !g.conn) off = fromBox(g);
-  if (EX.task && EX.task.type === 'halt' && !g.conn) {
+  if (EX.task && EX.task.type === 'halt' && !g.conn && !g.over) {
     ind = 1;
     exLook('mirror');
     AP.haltV = Math.max(0, Math.min(AP.haltV ?? g.v, g.v) - 1.5 * dt);
@@ -486,6 +501,7 @@ function joinAutobahn(g) {
     ? { s: f.s, d: f.d, v: g.v, ph: 'acc', td: CW.dAux, hold: 0 }
     : { s: f.s, d: f.d, v: g.v, ph: 'cruise', td: CW.laneE[0], hold: 0 };
 }
+const LANE_ENDS = { stops: 15, slowly: 80 };
 function apAb(dt, P) {
   const a = AP.ab;
   let ind = 0;
@@ -519,7 +535,7 @@ function apAb(dt, P) {
     if (a.s > CW.accel[0] + 30) {
       exLook('mirror');
       exLook('shL');
-      if ((a.v > ms(74) || a.s > CW.accel[1] - 20) && free(CW.laneE[0])) {
+      if ((a.v > ms(74) || a.s > CW.accel[1] - LANE_ENDS.slowly) && free(CW.laneE[0])) {
         a.ph = 'cruise';
         a.td = CW.laneE[0];
         a.hold = 3.5;
@@ -539,7 +555,7 @@ function apAb(dt, P) {
         const left = (CW.accel[1] - 30 - a.s) / Math.max(a.v, 1);
         v0 = need < left ? ms(115) : Math.max(ms(62), al.v - ms(24));
       } else if (a.s > CW.accel[1] - 120) v0 = ms(85);
-      a.v = Math.min(a.v, Math.sqrt(8 * Math.max(0, CW.accel[1] + 35 - a.s)));
+      a.v = Math.min(a.v, Math.sqrt(8 * Math.max(0, CW.accel[1] - LANE_ENDS.stops - a.s)));
     }
     if (a.v < Math.min(v0, ms(100))) a.v += (CW.chain ? 2 : 0.9) * dt;
   } else if (a.ph === 'cruise') {

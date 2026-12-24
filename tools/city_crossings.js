@@ -19,16 +19,37 @@ export function crossingKind(tags = {}) {
 
 const tenth = (v) => Math.round(v * 10) / 10;
 
-export function streetPoints(elements, to, inside) {
+function besideStreets(elements, isRoad) {
+  const street = new Set();
+  const other = new Set();
+  for (const el of elements)
+    if (el.type === 'way' && el.tags?.highway)
+      for (const id of el.nodes || []) (isRoad(el.tags) ? street : other).add(id);
+  return (id) => other.has(id) && !street.has(id);
+}
+
+const POINT = { zebra: 'crossing', signals: 'signals' };
+
+function mappedPoints(elements, to, inside, isRoad) {
   const points = [];
+  const beside = besideStreets(elements, isRoad);
   for (const el of elements) {
     if (el.type !== 'node' || !el.tags) continue;
-    const kind = crossingKind(el.tags) === 'zebra' ? 'crossing' : el.tags.highway === 'bus_stop' ? 'bus' : null;
+    const crossing = beside(el.id) ? null : POINT[crossingKind(el.tags)];
+    const kind = crossing || (el.tags.highway === 'bus_stop' ? 'bus' : null);
     if (!kind) continue;
     const { x, z } = to(el.lat, el.lon);
     if (inside(x, z)) points.push([kind, tenth(x), tenth(z)]);
   }
   return points;
+}
+
+export function streetFurniture(elements, to, inside, isRoad = () => true) {
+  const points = mappedPoints(elements, to, inside, isRoad);
+  return {
+    streetPoints: points.filter(([kind]) => kind !== 'signals'),
+    signalCrossings: points.filter(([kind]) => kind === 'signals').map(([, ...at]) => at),
+  };
 }
 
 const onRoads = (e) => e.open && !/^(motorway|ramp)$/.test(e.kind);

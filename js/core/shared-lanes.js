@@ -57,6 +57,7 @@ function runsAgainstOthers(M, e, idx) {
   return false;
 }
 export function liesOnOtherRoad(M, e, idx) {
+  if (e.shared) return e.shared[idx];
   const lane = e.lane[idx];
   if (!sharedLanes.has(lane)) sharedLanes.set(lane, beginsOnAnArm(e, idx) || runsAgainstOthers(M, e, idx));
   return sharedLanes.get(lane);

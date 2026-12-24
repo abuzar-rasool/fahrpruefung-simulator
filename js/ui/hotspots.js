@@ -1,9 +1,10 @@
 import { busEmit, busOn } from '../core/events.js';
 import { loadProgress } from '../core/learning.js';
 import { MAP, sigState } from '../core/map.js';
+import { junctionsOf } from '../core/starts.js';
 import { SIM } from '../core/state.js';
 import { escHtml } from '../core/util.js';
-import { JUNCTIONS, PATTERN_HINTS } from '../data/hotspots.js';
+import { PATTERN_HINTS } from '../data/hotspots.js';
 import { EX } from '../sim/examiner.js';
 import { P } from '../sim/player.js';
 import { isTrainedJunction, junctionSpots } from '../sim/spots.js';
@@ -19,7 +20,7 @@ const INSTRUCTION_S = 4;
 const CITY = { facts: null, hints: new Map() };
 const RUN = { told: new Set(), now: null, since: 0 };
 
-const junctionsHere = () => JUNCTIONS[MAP.town] || [];
+const junctionsHere = () => junctionsOf(MAP.world?.graph || { id: MAP.town });
 
 export function patternOf({ pattern, clear, count, typeCount, typeBike, typeFoot }, light) {
   if (!clear || count < ENOUGH.count || typeCount < ENOUGH.typeCount) return null;
@@ -49,6 +50,10 @@ export function useFacts(facts) {
   forgetHints();
   renderSources();
   busEmit('factsReady');
+}
+
+export function addHazards(hazards) {
+  for (const [id, hint] of hintsByNode(hazards, junctionsHere(), MAP.nodes)) CITY.hints.set(id, hint);
 }
 
 export function practiceJunctions() {
@@ -91,11 +96,8 @@ const LINK = /https:\/\/[^\s)]+/g;
 const inEnglish = (note) =>
   note
     .replace('bearbeitet', 'modified')
-    .replace('Linien und Fahrplan der Haltestellen', 'Lines and timetable of the stops')
-    .replace(
-      'Haltestellen, Querungen, Schulen, Kindergärten und Spielplätze',
-      'Stops, crossings, schools, kindergartens and playgrounds',
-    );
+    .replace('Haltestellen und Fahrplan', 'Stops and timetable')
+    .replace('Querungen, Schulen, Kindergärten und Spielplätze', 'Crossings, schools, kindergartens and playgrounds');
 const withLinks = (note) =>
   escHtml(note).replace(LINK, (url) => `<a href="${url}" target="_blank" rel="noopener">${url}</a>`);
 

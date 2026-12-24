@@ -1,6 +1,8 @@
 import { isAdvisory } from '../core/cycle-lanes.js';
+import { junctionLines } from '../core/junction-lines.js';
+import { roadLines, strokes } from '../core/road-lines.js';
 import { clamp } from '../core/util.js';
-import { laneDividers, ribbon } from './road-geom.js';
+import { dashes, ribbon } from './road-geom.js';
 
 const CROSSING_HALF = 2.2;
 const SHORTEST_LINE = 1;
@@ -14,44 +16,19 @@ function besideCrossing(edge, from, to) {
 }
 
 export function paintRoadLines(batch, edge, core) {
-  function section(a, b, span = null) {
-    if (b - a < 0.01 || span?.lines === 'no') return;
-    const paint = (lo, hi, off, w) => {
-      for (const [c, d] of besideCrossing(edge, lo, hi))
-        ribbon(batch.white, c === 0 && d === core.len ? core : core.slice(c, d), off - w, off + w, 0.02);
-    };
-    const stripe = (off, type, length = 3) => {
-      const w = type === 'B' ? 0.125 : 0.065;
-      if (type && type !== '.') return paint(a, b, off, w);
-      const step = length * 3;
-      for (let d = 1 + Math.floor((a - 1) / step) * step; d < b; d += step) {
-        const lo = Math.max(a, d);
-        const hi = Math.min(d + length, b, core.len - 0.8);
-        if (hi - lo > 0.08) paint(lo, hi, off, w);
+  for (const line of roadLines(edge, core))
+    for (const [from, to] of strokes(line, core.len))
+      for (const [a, b] of besideCrossing(edge, from, to)) {
+        const poly = a === 0 && b === core.len ? core : core.slice(a, b);
+        ribbon(batch.white, poly, line.off - line.half, line.off + line.half, 0.02);
       }
-    };
-    if (!edge.cs && !edge.oneway && (span?.lines || edge.center)) {
-      const mid = edge.mid || 0;
-      if (span?.lines === 'double') {
-        for (const offset of [-0.14, 0.14]) stripe(mid + offset, '|');
-      } else stripe(mid, '.', edge.town ? 3 : 4);
-    }
-    laneDividers(edge, (off, idx, k) => {
-      const marks = span?.dividers?.[idx];
-      const style = marks?.length === edge.nl[idx] - 1 ? marks[k - 1] : null;
-      stripe(off, style === 'B' && !edge.carSlots?.[idx] ? null : style);
-    });
+}
+
+export function paintJunctionLines(batch, node) {
+  for (const { poly, half, dash } of junctionLines(node)) {
+    if (dash) dashes(batch.white, poly, 0, half * 2, 0.02, dash[0], dash[1], Math.min(dash[1], 1));
+    else ribbon(batch.white, poly, -half, half, 0.02);
   }
-  let start = 0;
-  for (const span of edge.markings || []) {
-    if (!span.lines && !span.dividers?.some(Boolean)) continue;
-    const a = clamp(span.start * edge.len - edge.trimA, 0, core.len);
-    const b = clamp(span.end * edge.len - edge.trimA, 0, core.len);
-    section(start, a);
-    section(a, b, span);
-    start = b;
-  }
-  section(start, core.len);
 }
 
 export function paintCycleLanes(batch, edge, core) {

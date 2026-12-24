@@ -1,19 +1,32 @@
-import { Poly } from '../core/util.js';
+import { Poly, addAll } from '../core/util.js';
 import { heightAt } from '../core/levels.js';
+import { pocketLine } from '../core/road-lines.js';
 import { RB as STANDARD_RING } from '../core/map.js';
-import { junctionHeight, profileLine, roadProfiles } from './road-height.js';
+import { STONES, stonesOf } from '../core/paving.js';
+import { bumpHeight } from '../sim/bumps.js';
+import { junctionHeight, profileLine, roadProfiles, trackHeight } from './road-height.js';
 import {
   GeomBatch,
   RoadMask,
+  TEXTURE_SCALE,
   dashes,
   edgeSurface,
   junctionSurface,
+  layBump,
+  layRails,
   portalReach,
   ribbon,
   wallStrip,
   wideOf,
 } from './road-geom.js';
-import { paintArrows, paintCycleLanes, paintJunction, paintRoadLines, roadGlyph } from './road-markings.js';
+import {
+  paintArrows,
+  paintCycleLanes,
+  paintJunction,
+  paintJunctionLines,
+  paintRoadLines,
+  roadGlyph,
+} from './road-markings.js';
 
 const RAIL_REACH = 700;
 const NOTHING = () => {};
@@ -63,7 +76,8 @@ function centreStrip(B, e, painted) {
     }
     const T = tl.len + tl.taper;
     z0[idx] = T;
-    ribbon(B.white, S(0.8, Math.min(20, tl.len)), o - 0.06, o + 0.06, y);
+    const { off, half, from, to } = pocketLine(e, idx);
+    ribbon(B.white, core.slice(from, to), off - half, off + half, y);
     dashes(B.white, S(Math.min(20, tl.len), T), o, 0.12, y, 1.5, 1.5);
     ribbon(B.white, S(T, L / 2), o - 0.06, o + 0.06, y);
     ribbon(B.white, S(0.8, T), -o - 0.06, -o + 0.06, y);
@@ -153,8 +167,7 @@ function railTrack(B, e) {
   const track = new Poly(railLine(e));
   B.ballast.height = B.steel.height = null;
   ribbon(B.ballast, track, -1.9, 1.9, 0.004);
-  ribbon(B.steel, track, -0.79, -0.69, 0.035);
-  ribbon(B.steel, track, 0.69, 0.79, 0.035);
+  layRails(B.steel, track, 0.035);
   const { core } = e;
   const at = e.rail - e.trimA;
   const lanes = e.lw * wideOf(e) - 0.1;
@@ -163,9 +176,15 @@ function railTrack(B, e) {
 }
 
 const PLAIN = 'ab gravel white walk kerb kerbV gutter iron red green bay rail ballast steel'.split(' ');
+function laidBatch(batch) {
+  const place = batch.v;
+  batch.v = (x, y, z, u = x * TEXTURE_SCALE, w = z * TEXTURE_SCALE) => place.call(batch, x, y, z, u, w);
+  return batch;
+}
 export function roadBatches(make = (wear) => new GeomBatch(wear)) {
   const B = { asph: make([]), zone: make([]) };
   for (const kind of PLAIN) B[kind] = make();
+  for (const kind of STONES) B[kind] = laidBatch(make());
   return { B, K: { walk: make(), kerb: make(), kerbV: make(), bay: make() } };
 }
 
@@ -183,7 +202,7 @@ function boxOf(points, pad) {
 const SIDE_ROOM = 6;
 const roomBeside = (e) => 2 * (e.hw + (e.sw || 0) + SIDE_ROOM);
 
-function edgeBox(e, reach) {
+export function edgeBox(e, reach) {
   const points = [...e.poly.p];
   for (const [n, end, sg] of [
     [e.na, 'a', -1],
@@ -194,7 +213,7 @@ function edgeBox(e, reach) {
     const far = reach.get(e.id + ':' + end) ?? 500;
     points.push({ x: p.x + p.dx * sg * far, z: p.z + p.dz * sg * far });
   }
-  if (e.rail != null) points.push(...railLine(e));
+  if (e.rail != null) addAll(points, railLine(e));
   return boxOf(points, roomBeside(e));
 }
 
@@ -203,7 +222,7 @@ function nodeBox(n) {
   return boxOf([n], ring + Math.max(...n.arms.map(({ e, trim }) => (trim || 0) + roomBeside(e))));
 }
 
-const surfaceKind = (e) => (e.vb ? 'bay' : e.zone ? 'zone' : e.kind === 'ramp' ? 'ab' : 'asph');
+export const surfaceKind = (e) => stonesOf(e) ?? (e.vb ? 'bay' : e.zone ? 'zone' : e.kind === 'ramp' ? 'ab' : 'asph');
 function usedKinds(edges, nodes, tram) {
   const kinds = new Set(['asph', 'zone', 'bay', 'white', 'walk', 'kerb', 'kerbV', 'gutter', 'iron']);
   const when = (used, ...names) => used && names.forEach((name) => kinds.add(name));
@@ -215,6 +234,11 @@ function usedKinds(edges, nodes, tram) {
     edges.some((e) => surfaceKind(e) === 'ab'),
     'ab',
   );
+  for (const kind of STONES)
+    when(
+      edges.some((e) => stonesOf(e) === kind || (kind === 'paving' && e.bumps)),
+      kind,
+    );
   when(
     edges.some((e) => e.bike),
     'red',
@@ -256,7 +280,14 @@ export function roadWorks(M, { painted = false, tram = [], batches = roadBatches
       },
       surface: (over, later) =>
         edgeSurface(B, K, e, e.core, surf(e), (job) => later('kerb', job), NOTHING, reach, over),
-      after: () => paintEdge(B, e, painted),
+      after() {
+        if (!e.bumps) return void paintEdge(B, e, painted);
+        for (const bump of e.bumps) layBump(B.paving, e, bump);
+        const { height } = B.white;
+        B.white.height = (x, z) => (height ? height(x, z) : 0) + bumpHeight(edge, edge.poly.project(x, z).s);
+        paintEdge(B, e, painted);
+        B.white.height = height;
+      },
     };
   }
 
@@ -266,6 +297,7 @@ export function roadWorks(M, { painted = false, tram = [], batches = roadBatches
       box: nodeBox(n),
       height: raised ? (x, z) => junctionHeight(n.arms, profiles, x, z) : null,
       surface: (over, later) => junctionSurface(B, n, surf, over, (job) => later('node', job)),
+      after: () => paintJunctionLines(B, n),
     };
   }
 
@@ -273,13 +305,16 @@ export function roadWorks(M, { painted = false, tram = [], batches = roadBatches
     const points = [];
     for (let i = 0; i + 1 < flat.length; i += 2) points.push({ x: flat[i], z: flat[i + 1] });
     if (points.length < 2) return null;
+    const track = new Poly(points);
+    const height = (x, z) => {
+      const a = track.at(track.project(x, z).s);
+      return trackHeight(M, x, z, a.dx, a.dz);
+    };
     return {
       box: boxOf(points, 3),
-      height: null,
+      height: profiles && points.some((p) => height(p.x, p.z) > 0) ? height : null,
       after() {
-        const track = new Poly(points);
-        ribbon(B.steel, track, -0.75, -0.685, 0.016);
-        ribbon(B.steel, track, 0.685, 0.75, 0.016);
+        layRails(B.steel, track, 0.016);
       },
     };
   }

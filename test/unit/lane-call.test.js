@@ -122,7 +122,7 @@ test('where the next road is straight on, the lane sentence says so', () => {
 
 test('without lane arrows the lane and the turn come in one call when both are due', () => {
   useTown('offenbach');
-  const [call, ...more] = listen('q3397', 'Q1692', 'q2405');
+  const [call, ...more] = listen('q3397', 'Q1692', 'q2405', { to: 50 });
   assert.equal(call.de, 'Bitte ordnen Sie sich links ein. Danach biegen Sie an der Ampel nach links ab.');
   assert.equal(call.en, 'Please move into the left lane. Then at the traffic lights, turn left.');
   assert.ok(call.seconds > 9, `${call.seconds} s`);

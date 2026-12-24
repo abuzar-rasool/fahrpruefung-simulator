@@ -19,7 +19,7 @@ const plateOn = ({ x, z, height }) => ({
   },
 });
 
-function city(posts) {
+function city(posts, { cells = false } = {}) {
   const poles = new InstancedMesh(new BoxGeometry(0.08, 1, 0.08), new MeshBasicMaterial(), posts.length);
   posts.forEach(({ x, z, height }, i) =>
     poles.setMatrixAt(i, new Matrix4().makeScale(1, height, 1).setPosition(x, 0, z)),
@@ -27,14 +27,22 @@ function city(posts) {
   W3.signMaterials = [new MeshBasicMaterial(), new MeshBasicMaterial()];
   const tiles = plateBuilder(posts.map(plateOn));
   STREAM.on = true;
-  STREAM.fixed = [staticInstanceCells(poles, 300)];
+  poles.name = 'signPoles';
+  STREAM.fixed = cells ? [] : [staticInstanceCells(poles, 300)];
+  if (cells) W3.posts = null;
   STREAM.statics.clear();
   for (const key of tiles.keys()) {
     const steps = tiles.build(key);
     let step = steps.next();
     while (!step.done) step = steps.next();
-    STREAM.statics.set(key, { roads: step.value.map(({ geometry }) => new Mesh(geometry, W3.signMaterials[0])) });
+    const roads = step.value.map(({ geometry }) => new Mesh(geometry, W3.signMaterials[0]));
+    for (const mesh of cells ? roads : []) {
+      mesh.material = new MeshBasicMaterial();
+      mesh.userData.ownMaterial = true;
+    }
+    STREAM.statics.set(key, { roads });
   }
+  if (cells) STREAM.statics.get('0,0').roads.push(poles);
   return () => {
     const corners = [];
     for (const { roads } of STREAM.statics.values())
@@ -45,18 +53,19 @@ function city(posts) {
   };
 }
 
-test('in a large city the plate of a sign falls with its post, and stands again after the accident', () => {
-  const plates = city([POST, NEIGHBOUR]);
-  const before = plates();
-  const mine = before.map((p) => Math.abs(p.x - POST.x) < 1);
-  assert.equal(mine.filter(Boolean).length, 4);
-  const car = { inv: 1, x: POST.x - 1.9, z: POST.z, h: 0, vx: 6, vz: 0, hl: 2.1, hw: 0.9 };
-  const accident = { own: car, bodies: [car] };
-  for (let t = 0; t < 2; t += 1 / 60) knockFrame(accident, t);
-  plates().forEach((p, i) => {
-    if (!mine[i]) return assert.ok(p.distanceTo(before[i]) < 1e-6, 'the next sign stands');
-    assert.ok(p.y < 1.2 && p.x > POST.x + 1, `the plate lies at ${p.x.toFixed(1)}, ${p.y.toFixed(1)}`);
+for (const cells of [false, true])
+  test(`${cells ? 'on a map in cells the name plate' : 'in a large city the plate'} of a sign falls with its post, and stands again after the accident`, () => {
+    const plates = city([POST, NEIGHBOUR], { cells });
+    const before = plates();
+    const mine = before.map((p) => Math.abs(p.x - POST.x) < 1);
+    assert.equal(mine.filter(Boolean).length, 4);
+    const car = { inv: 1, x: POST.x - 1.9, z: POST.z, h: 0, vx: 6, vz: 0, hl: 2.1, hw: 0.9 };
+    const accident = { own: car, bodies: [car] };
+    for (let t = 0; t < 2; t += 1 / 60) knockFrame(accident, t);
+    plates().forEach((p, i) => {
+      if (!mine[i]) return assert.ok(p.distanceTo(before[i]) < 1e-6, 'the next sign stands');
+      assert.ok(p.y < 1.2 && p.x > POST.x + 1, `the plate lies at ${p.x.toFixed(1)}, ${p.y.toFixed(1)}`);
+    });
+    busEmit('accidentOver');
+    plates().forEach((p, i) => assert.ok(p.distanceTo(before[i]) < 1e-5, 'it stands again'));
   });
-  busEmit('accidentOver');
-  plates().forEach((p, i) => assert.ok(p.distanceTo(before[i]) < 1e-5, 'it stands again'));
-});

@@ -113,8 +113,31 @@ test(
       return { calls, mutedAtStart, mutedInDrive, unmuted: audio.master.gain.value };
     });
     assert.deepEqual(playback, { calls: ['play', 'pause', 'play'], mutedAtStart: 0, mutedInDrive: 0, unmuted: 1 });
-    await page.waitForFunction(() => audio.eg.gain.value > 0.01, null, POLL);
+    await page.evaluate(() => {
+      const { ctx, quiet } = audio;
+      const low = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 120 });
+      const listen = (from) => {
+        const ear = new AnalyserNode(ctx, { fftSize: 8192 });
+        const samples = new Float32Array(ear.fftSize);
+        from.connect(ear);
+        return () => {
+          ear.getFloatTimeDomainData(samples);
+          return Math.sqrt(samples.reduce((sum, v) => sum + v * v, 0) / samples.length);
+        };
+      };
+      quiet.connect(low);
+      window.heard = { engine: listen(low), all: listen(quiet), levels: [] };
+    });
+    await page.waitForFunction(
+      () => {
+        heard.levels.push(heard.engine());
+        const lately = heard.levels.slice(-30).sort((x, y) => x - y);
+        return lately.length === 30 && lately[15] > 0.0055;
+      },
+      null,
+      POLL,
+    );
     await page.evaluate(() => toMenu());
-    await page.waitForFunction(() => audio.eg.gain.value < 0.00001, null, POLL);
+    await page.waitForFunction(() => heard.all() < 0.00001, null, POLL);
   },
 );

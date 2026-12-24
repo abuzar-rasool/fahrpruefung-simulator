@@ -5,6 +5,7 @@ import { touching } from '../sim/impact.js';
 import { PROP_FIELDS } from './stream-detail.js';
 import { STREAM_TILE } from './stream-mesh.js';
 import { STREAM } from './stream.js';
+import { meshPosts } from './visibility.js';
 import { W3 } from './world.js';
 
 const REACH = 26;
@@ -63,8 +64,21 @@ function findProps(x, z) {
   }
 }
 
+function squaresNear(x, z, reach) {
+  const keys = [];
+  for (let i = Math.floor((x - reach) / STREAM_TILE); i <= Math.floor((x + reach) / STREAM_TILE); i++)
+    for (let j = Math.floor((z - reach) / STREAM_TILE); j <= Math.floor((z + reach) / STREAM_TILE); j++)
+      keys.push(i + ',' + j);
+  return keys.flatMap((key) => STREAM.statics.get(key)?.roads ?? []);
+}
+
+const squarePosts = (x, z, reach) =>
+  squaresNear(x, z, reach)
+    .filter((mesh) => mesh.name === 'signPoles')
+    .flatMap((mesh) => meshPosts(mesh, x, z, reach));
+
 function findSigns(x, z) {
-  for (const post of (STREAM.fixed?.[0]?.near ?? W3.posts)?.(x, z, REACH) ?? [])
+  for (const post of (STREAM.fixed?.[0]?.near ?? W3.posts ?? squarePosts)(x, z, REACH))
     K.items.push({ kind: SIGN, post, x: post.x, y: post.y, z: post.z, h: 0, hl: POST, hw: POST });
 }
 
@@ -104,22 +118,16 @@ function moveProp(item, move) {
 function platesNear(x, z) {
   const found = [];
   const look = (mesh) => {
-    if (!mesh.isMesh || !W3.signMaterials.includes(mesh.material)) return;
+    if (!mesh.isMesh || !(mesh.userData.ownMaterial || W3.signMaterials.includes(mesh.material))) return;
     const { position } = mesh.geometry.attributes;
     const rows = [];
     for (let i = 0; i < position.count; i++)
       if (hyp(position.getX(i) - x, position.getZ(i) - z) < PLATE)
         rows.push([i, position.getX(i), position.getY(i), position.getZ(i)]);
-    if (rows.length) found.push({ mesh, position, rows });
+    if (rows.length) found.push({ position, rows });
   };
   if (!W3.signMaterials) return found;
-  if (STREAM.on)
-    for (const dx of [-PLATE, PLATE])
-      for (const dz of [-PLATE, PLATE]) {
-        const key = Math.floor((x + dx) / STREAM_TILE) + ',' + Math.floor((z + dz) / STREAM_TILE);
-        for (const mesh of STREAM.statics.get(key)?.roads ?? []) if (!found.some((f) => f.mesh === mesh)) look(mesh);
-      }
-  else for (const mesh of W3.signMeshes ?? []) look(mesh);
+  for (const mesh of STREAM.on ? squaresNear(x, z, PLATE) : (W3.signMeshes ?? [])) look(mesh);
   return found;
 }
 

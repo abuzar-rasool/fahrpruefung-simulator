@@ -1,0 +1,2 @@
+{"version":6,"revision":"dd05a9657441b5c446f77436","key":"-6,-27","signs":[],"poles":[],"lights":[],"hazards":[],"stops":[],"closures":[],"crosses":[],"detail":{"roads":[],"nodes":[]},"cover":"R0NWMQAAIECvGgAAQQcAAM0AAADNAAAABAAAAAkAAAAAqcgC998DsdAQBIwBRtI3vx4AbhTuB4weAG4U4AXgFwB4FJQDvgsAlgEUygHaBwR4PHjHAQCgATwIygIEZDJWuwEAqgFQ","tram":[]}
+{"end":"-6,-27"}

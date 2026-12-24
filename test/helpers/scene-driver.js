@@ -6,7 +6,8 @@ import { clamp, ms, mulberry32, setRng } from '../../js/core/util.js';
 import { driveStep, startSimDrive } from '../../js/sim/drive.js';
 import { EX, exLook } from '../../js/sim/examiner.js';
 import { CAR, P, playerAction, playerReset } from '../../js/sim/player.js';
-import { TR, mustWait, updatePlayerNav } from '../../js/sim/traffic.js';
+import { TR, mustWait, railClosed, updatePlayerNav } from '../../js/sim/traffic.js';
+import { tramStopRule } from '../../js/sim/trams.js';
 import { EASE, WHEEL_DEG, pedals, steering, stopping } from './learner.js';
 import { streetOf } from './scene-town.js';
 
@@ -24,7 +25,9 @@ export const CAREFUL = {
   follow: 2,
   lineGap: 1,
   sortsIn: true,
+  takesExit: 'inTime',
   signal: true,
+  signalsAhead: 30,
   mirror: true,
   shoulder: true,
   stops: true,
@@ -104,6 +107,35 @@ function drivenWay(scene, sortsIn) {
   return { points, parts, conns, idx, laneChanges };
 }
 
+const TO_EXIT = {
+  inTime: { lane: { from: -180, over: 90 }, ramp: { from: -5, over: 25 } },
+  late: { lane: null, ramp: { from: 10, over: 60 } },
+};
+
+function sideOfRamp(ramp) {
+  const points = [];
+  for (let s = 0; s < ramp.len; s += STEP) points.push(CW.local(ramp.at(s).x, ramp.at(s).z));
+  return (s) => points.find((p) => p.s >= s)?.d ?? points.at(-1).d;
+}
+
+function exitWay({ autobahn, metres = 1500, exits }, habit) {
+  const { lane, ramp } = TO_EXIT[habit];
+  const [middle, side, end] = [CW.laneE[0], sideOfRamp(streetOf(exits).lane[0]), CW.decel[1]];
+  const share = (part, s) => (part ? smooth(clamp((s - end - part.from) / part.over, 0, 1)) : 0);
+  const at = (s) => {
+    const d = middle + (CW.dAux - middle) * share(lane, s);
+    return CW.world(s, d + (side(s) - d) * share(ramp, s));
+  };
+  const points = [];
+  for (let s = autobahn; s < autobahn + metres; s += STEP) {
+    const [p, q] = [at(s), at(s + STEP)];
+    const far = Math.hypot(q.x - p.x, q.z - p.z);
+    points.push({ ...p, dx: (q.x - p.x) / far, dz: (q.z - p.z) / far });
+  }
+  const { from, over } = lane || ramp;
+  return { points, parts: [], conns: [], idx: 0, laneChanges: [{ by: CW.lw, at: end + from - autobahn, over }] };
+}
+
 function autobahnWay({ autobahn, metres = 1500, lane = 0 }) {
   const points = [];
   const d = lane === 'aux' ? CW.dAux : CW.laneE[lane];
@@ -176,6 +208,12 @@ function zebraTarget(D, habits) {
   return room > -1 ? stopping(room) : Infinity;
 }
 
+function railTarget(D, habits) {
+  if (!habits.lights || P.e?.rail == null || railClosed() < 0) return Infinity;
+  const room = (P.dir ? P.es - P.e.rail : P.e.rail - P.es) - CAR.len / 2 - 5;
+  return room > -1 ? stopping(room) : Infinity;
+}
+
 function busTarget(D, habits) {
   const b = TR.bus;
   if (!habits.givesWay || !b || P.jx || b.e !== P.e || b.idx !== P.dir) return Infinity;
@@ -183,6 +221,11 @@ function busTarget(D, habits) {
   if (gap > b.len + P.len) return Infinity;
   if (b.st === 'out' || b.st === 'go') return gap < -2 ? stopping(-gap - 4) : Infinity;
   return b.st === 'stop' ? slowTo(ms(6), -gap - 2) : Infinity;
+}
+
+function tramTarget(D, habits) {
+  const rule = habits.givesWay && tramStopRule(P);
+  return rule ? Math.min(rule.v0, stopping(rule.gap)) : Infinity;
 }
 
 function followTarget(habits) {
@@ -219,13 +262,13 @@ function doorTarget(habits) {
 
 function speedTarget(D, habits) {
   const junctions = D.way.parts.filter(({ conn }) => conn).map((part) => junctionTarget(D, habits, part));
-  const others = [zebraTarget, busTarget].map((target) => target(D, habits));
+  const others = [zebraTarget, railTarget, busTarget, tramTarget].map((target) => target(D, habits));
   const near = [followTarget, peopleTarget, doorTarget].map((target) => target(habits));
   return Math.min(limitTarget(D, habits), ...junctions, ...others, ...near);
 }
 
 function signalling(D, habits) {
-  const lead = Math.max(30, P.v * 3.5);
+  const lead = Math.max(habits.signalsAhead, P.v * 3.5);
   const next = D.manoeuvres.find((m) => D.front < (m.ring ? m.to - 2 : m.to + 2));
   const before = next?.ring ? 12 : lead;
   const on = next && D.front > next.from - before;
@@ -274,7 +317,8 @@ function setOff(scene, habits, seed) {
   const spot = { edgeId: first?.id, dir: scene.dir || 0, s: 20, parked: !!scene.parked };
   startAt(first ? spot : { at: scene.autobahn, v: 30 }, scene, seed);
   scene.place?.();
-  const way = first ? drivenWay(scene, habits.sortsIn) : autobahnWay(scene);
+  const onAutobahn = scene.exits ? exitWay : autobahnWay;
+  const way = first ? drivenWay(scene, habits.sortsIn) : onAutobahn(scene, habits.takesExit);
   const moves = scene.moves || [];
   const points = shifted(habits.reversed ? reversed(way.points) : way.points, moves);
   const [{ x, z, dx, dz }] = points;
@@ -291,13 +335,14 @@ function setOff(scene, habits, seed) {
 export const verdict = () => ({
   faults: [...new Set(EX.faults.filter((f) => f.sev > 0).map((f) => f.code))],
   severity: Object.fromEntries(EX.faults.map((f) => [f.code, f.sev])),
+  times: (code) => EX.faults.filter((f) => f.code === code).length,
   praise: EX.faults.filter((f) => f.sev === 0).map((f) => f.code),
   crash: EX.crash,
 });
 
 export function drive(scene, change = {}, seed = 1) {
   const habits = { ...CAREFUL, ...scene.careful, ...change };
-  const planned = { ...scene, moves: change.moves || scene.moves };
+  const planned = { ...scene, to: change.to || scene.to, moves: change.moves || scene.moves };
   const { way, moves } = setOff(planned, habits, seed);
   const D = {
     way,

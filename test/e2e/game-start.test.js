@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { POLL } from '../helpers/browser.js';
 import { gameSuite } from '../helpers/suite.js';
 
 const ONE_TEST = { timeout: 180000 };
@@ -61,11 +62,12 @@ test(
   async () => {
     const g = await game('?nointro');
     for (const mode of ['exam', 'train', 'free', 'demo']) {
-      const r = await g.page.evaluate((m) => {
-        startDrive(m);
+      await g.page.evaluate((m) => startDrive(m), mode);
+      await g.page.waitForFunction(() => SIM.state === 'drive', null, POLL);
+      const r = await g.page.evaluate(() => {
         for (let i = 0; i < 60 * 20 && SIM.state === 'drive'; i++) step(DT);
         return { state: SIM.state, t: EX.t, city: MAP.city };
-      }, mode);
+      });
       await g.page.waitForTimeout(300);
       assert.equal(r.state, 'drive', mode);
       assert.equal(r.city, true, mode);
@@ -205,4 +207,19 @@ test('a pedal key that is still held when the result opens starts nothing', ONE_
   assert.deepEqual(await g.page.evaluate(() => [SIM.state, SIM.runId]), ['report', run]);
   assert.deepEqual(g.errors, []);
   await g.page.context().close();
+});
+
+test('the start button of the mock test starts the drive at once, with no window in between', ONE_TEST, async () => {
+  const visitor = () => Object.defineProperty(navigator, 'webdriver', { get: () => false });
+  const { page, errors } = await game('?nointro&debug&seed=7&mute', visitor);
+  await page.locator('#consentNo').click();
+  await page.locator('#bExam').click();
+  await page.locator('#bStartGo').click();
+  const now = await page.evaluate(() => ({
+    state: SIM.state,
+    mode: SIM.mode,
+    windows: [...document.querySelectorAll('[role$="dialog"]')].filter((el) => el.checkVisibility()).map((el) => el.id),
+  }));
+  assert.deepEqual(now, { state: 'drive', mode: 'exam', windows: [] });
+  assert.deepEqual(errors, []);
 });

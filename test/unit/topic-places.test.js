@@ -16,7 +16,7 @@ const OFFERED = {
   offenbach: EVERY,
   frankfurt: ['left', 'right', 'giveway', 'zebra', 'basics'],
   'frankfurt-kalbach': ['left', 'right', 'rvl', 'roundabout', 'giveway', 'narrow', 'zebra', 'basics'],
-  'frankfurt-rebstock': ['left', 'right', 'narrow', 'basics'],
+  'frankfurt-rebstock': ['left', 'right', 'giveway', 'narrow', 'basics'],
 };
 const use = (town) => (town === 'offenbach' ? useCity(1, 'exam') : useTown(town, 1));
 

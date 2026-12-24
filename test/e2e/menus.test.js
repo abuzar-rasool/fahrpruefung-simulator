@@ -51,6 +51,8 @@ test('the home screen marks neither free roam nor the mock test, and keys reach 
 
   await g.page.focus('#bExam');
   await g.page.keyboard.press('Enter');
+  assert.equal(await g.page.locator('#start').isVisible(), true);
+  await g.page.keyboard.press('Enter');
   assert.deepEqual(await g.page.evaluate(() => [SIM.state, SIM.mode]), ['drive', 'exam']);
 
   await g.page.keyboard.press('Escape');
@@ -177,7 +179,9 @@ test('leaving a menu page returns the focus to the button that opened it', ONE_T
   const g = await game();
   await g.page.click('#consentNo');
   for (const [open, screen] of [
-    ['bTown', 'town'],
+    ['bTown', 'start'],
+    ['bRoam', 'start'],
+    ['bExam', 'start'],
     ['bSettings', 'settings'],
     ['bHelp', 'help'],
   ]) {
@@ -199,7 +203,7 @@ test('the practice list is worked with keys, and its start button fits into 1280
   const g = await game();
   await g.page.setViewportSize({ width: 1280, height: 720 });
   await g.page.click('#consentNo');
-  await g.page.evaluate(() => APP.openFreePicker({ practise: true }));
+  await g.page.evaluate(() => APP.openPractice());
   const box = await g.page.locator('#spotGoBtn').boundingBox();
   assert.ok(box.y > 0 && box.y + box.height <= 720, JSON.stringify(box));
   const at = () =>
@@ -217,53 +221,96 @@ test('the practice list is worked with keys, and its start button fits into 1280
 
   await g.page.click('#spotList [data-item="lesson:rvl"]');
   assert.equal(await g.page.evaluate(() => SIM.state), 'menu', 'a click only selects');
-  await g.page.click('#spotMap');
-  assert.match(await g.page.locator('#spotMapTip').innerText(), /, Richtung /);
-  assert.deepEqual((await at()).checked, ['spot:roam'], 'a click on the map chooses free roam');
+  await g.page.mouse.click(1240, 690);
+  assert.deepEqual((await at()).checked, ['lesson:rvl'], 'a click beside the exercises changes nothing');
   await g.page.focus('#spotList [data-item="lesson:rvl"]');
   await g.page.keyboard.press('Enter');
   assert.deepEqual(await g.page.evaluate(() => [SIM.state, SIM.lesson.id]), ['drive', 'rvl']);
   assert.deepEqual(g.errors, []);
 });
 
-test('the city list shows a place before it is chosen, and only Enter or the button chooses it', ONE_TEST, async () => {
+test('the start list only chooses with Enter or the button, and a list that was left forgets', ONE_TEST, async () => {
   const g = await game();
   await g.page.setViewportSize({ width: 1280, height: 720 });
   await g.page.click('#consentNo');
-  await g.page.click('#bTown');
+  await g.page.click('#bRoam');
   const at = () =>
     g.page.evaluate(() => ({
-      focus: document.activeElement.dataset.town,
-      checked: [...document.querySelectorAll('#townList [aria-checked="true"]')].map((el) => el.dataset.town),
-      picture: document.getElementById('townView').dataset.pic,
+      focus: document.activeElement.dataset.start,
+      checked: [...document.querySelectorAll('#startList [aria-checked="true"]')].map((el) => el.dataset.start),
+      view: document.getElementById('start').dataset.view,
       saved: SIM.opt.town,
     }));
-  const box = await g.page.locator('#bTownGo').boundingBox();
+  const box = await g.page.locator('#bStartGo').boundingBox();
   assert.ok(box.y > 0 && box.y + box.height <= 720, JSON.stringify(box));
   const first = await at();
-  assert.deepEqual([first.checked, first.focus], [['auto'], 'auto']);
+  assert.deepEqual([first.checked, first.focus, first.view], [['more:auto'], 'more:auto', 'picture']);
+  assert.equal(await g.page.locator('#startMore').getAttribute('open'), '', 'the list with the choice is open');
   await g.page.keyboard.press('ArrowDown');
-  assert.equal((await at()).focus, 'offenbach-city', 'the arrows go round');
+  assert.equal((await at()).focus, 'city:offenbach', 'the arrows go round');
   await g.page.keyboard.press('ArrowDown');
   assert.deepEqual(await at(), {
-    focus: 'frankfurt-kalbach-city',
-    checked: ['frankfurt-kalbach-city'],
-    picture: './brand/place-frankfurt-kalbach.webp',
+    focus: 'city:bamberg',
+    checked: ['city:bamberg'],
+    view: 'germany',
     saved: first.saved,
   });
   await g.page.keyboard.press('Escape');
-  assert.deepEqual(await g.page.evaluate(() => [SIM.opt.town, document.activeElement.id]), [first.saved, 'bTown']);
+  assert.deepEqual(await g.page.evaluate(() => [SIM.opt.town, document.activeElement.id]), [first.saved, 'bRoam']);
 
-  await g.page.click('#bTown');
+  await g.page.click('#bRoam');
   assert.deepEqual((await at()).checked, first.checked, 'a list that was left shows the real choice again');
-  assert.equal(await g.page.locator('#townMore').getAttribute('open'), '', 'the list with the choice is open');
-  await g.page.click('#townList [data-town="hanau"]');
-  assert.equal((await at()).saved, first.saved, 'a click only selects');
+  await g.page.click('#startList [data-start="more:hanau"]');
+  assert.deepEqual([(await at()).saved, (await at()).view], [first.saved, 'picture'], 'a click only selects');
   await g.page.keyboard.press('Enter');
-  assert.deepEqual(await g.page.evaluate(() => [SIM.opt.town, document.getElementById('town').hidden]), [
-    'hanau',
-    true,
-  ]);
+  assert.deepEqual(await g.page.evaluate(() => [SIM.opt.town, SIM.state]), ['hanau', 'drive']);
+  assert.deepEqual(g.errors, []);
+});
+
+test('the city button only changes the city and comes back to the menu', ONE_TEST, async () => {
+  const g = await game('?nointro&mute&town=offenbach-city&route=exam');
+  await g.page.click('#consentNo');
+  const button = g.page.locator('#bTown');
+  const now = () => g.page.evaluate(() => [SIM.opt.town, SIM.state, document.activeElement.id]);
+  const preselected = () => g.page.locator('#startList [aria-checked="true"]').getAttribute('data-start');
+  assert.equal(await button.innerText(), 'Offenbach');
+  const before = (await now())[0];
+  await button.click();
+  assert.deepEqual([await preselected(), await g.page.locator('#bStartAside').isVisible()], ['city:offenbach', false]);
+  await g.page.click('#startList [data-start="city:bamberg"]');
+  assert.equal(await g.page.locator('#bStartGo').innerText(), 'Bamberg wählen');
+  await g.page.click('#bStartBack');
+  assert.deepEqual([await button.innerText(), ...(await now())], ['Offenbach', before, 'menu', 'bTown']);
+
+  await button.click();
+  await g.page.click('#startList [data-start="city:bamberg"]');
+  await g.page.click('#bStartGo');
+  assert.equal(await g.page.locator('#menu').isVisible(), true);
+  assert.deepEqual([await button.innerText(), ...(await now())], ['Bamberg', 'bamberg', 'menu', 'bTown']);
+  await g.page.click('#menu [data-lang-pick="en"]');
+  assert.equal(await button.getAttribute('aria-label'), 'Change city, now Bamberg');
+  for (const [width, height] of [
+    [844, 390],
+    [390, 780],
+    [1280, 800],
+  ]) {
+    await g.page.setViewportSize({ width, height });
+    const [city, english, title] = await Promise.all(
+      ['#bTown', '#menu [data-lang-pick="en"]', '#homeT'].map((id) => g.page.locator(id).boundingBox()),
+    );
+    const where = `${width} × ${height}: ${JSON.stringify([city, english, title])}`;
+    assert.ok(city.x >= 0 && english.x + english.width <= width, where);
+    assert.ok(city.y + city.height <= title.y, where);
+  }
+  for (const id of ['bRoam', 'bExam']) {
+    await g.page.click('#' + id);
+    assert.equal(await preselected(), 'city:bamberg', id);
+    await g.page.keyboard.press('Escape');
+  }
+  await button.click();
+  await g.page.fill('#startQ', 'Munich');
+  assert.equal(await g.page.locator('#startList [data-start="city:muenchen"]').count(), 0);
+  assert.equal(await g.page.locator('#bStartGo').innerText(), 'Choose Bamberg for now');
   assert.deepEqual(g.errors, []);
 });
 
@@ -348,10 +395,10 @@ test('in a narrow window the main button never covers a row of the list', ONE_TE
       },
       [list, button],
     );
-  await g.page.click('#bTown');
-  assert.ok((await gap('#townList .pickRow, #townMore', '#bTownGo')) >= 0);
+  await g.page.click('#bRoam');
+  assert.ok((await gap('#startList', '#bStartGo')) >= 0);
   await g.page.keyboard.press('Escape');
-  await g.page.evaluate(() => APP.openFreePicker({ practise: true }));
+  await g.page.evaluate(() => APP.openPractice());
   assert.ok((await gap('#spotList .pickRow', '#spotGoBtn')) >= 0);
   assert.deepEqual(g.errors, []);
 });

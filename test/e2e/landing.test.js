@@ -128,7 +128,8 @@ test('a phone gets the situations and a link to send, but no way into a drive it
   assert.ok(await page.locator('.hero button.send').isVisible());
   await page.locator('#answers button').first().click();
   const drive = await page.evaluate(
-    () => [...document.querySelectorAll('a[href*="town="], a[data-play]')].filter((a) => a.checkVisibility()).length,
+    () =>
+      [...document.querySelectorAll('a[href*="drive.html?"], a[data-play]')].filter((a) => a.checkVisibility()).length,
   );
   assert.equal(drive, 0);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
@@ -192,6 +193,24 @@ test('a computer visit loads no statistics on the start page, whatever was chose
     await page.reload({ waitUntil: 'networkidle' });
   }
   assert.deepEqual(counted, []);
+  await close();
+});
+
+test('each city on the start page has a button that opens its own map', async () => {
+  const { page, problems, close } = await openStart();
+  const link = () => page.locator('#townGo').getAttribute('href');
+  const expected = {
+    offenbach: './drive.html?world=rhein-main&place=offenbach-start',
+    frankfurt: './drive.html?world=rhein-main&place=frankfurt-start',
+    paderborn: './drive.html?town=paderborn&city=1&route=exam',
+    bamberg: './drive.html?town=bamberg&city=1&route=exam',
+  };
+  assert.equal(await link(), expected.offenbach, 'before the first click');
+  for (const id of ['frankfurt', 'paderborn', 'bamberg', 'offenbach']) {
+    await page.click(`[data-town="${id}"]`);
+    assert.equal(await link(), expected[id]);
+  }
+  assert.deepEqual(problems, []);
   await close();
 });
 

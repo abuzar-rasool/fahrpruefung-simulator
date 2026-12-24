@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { Poly } from '../../js/core/util.js';
 import { laneWindow } from '../../js/sim/lane-window.js';
 
 const left = { turn: 'left' };
@@ -8,6 +9,15 @@ function approach(dir = 0) {
     len: 120,
     trimA: 10,
     trimB: 10,
+    core: new Poly([
+      { x: 0, z: 0 },
+      { x: 100, z: 0 },
+    ]),
+    town: true,
+    center: true,
+    cs: 0,
+    lw: 3,
+    band: 6,
     nl: [2, 2],
     lanes: [
       [{}, {}],

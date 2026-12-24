@@ -17,7 +17,7 @@ function save(car) {
 export function beginSweep(player, traffic) {
   tick++;
   save(player);
-  for (const list of [traffic.veh, traffic.ab, traffic.peds]) {
+  for (const list of [traffic.veh, traffic.ab, traffic.peds, traffic.trams || []]) {
     for (const car of list) if (Math.abs(car.x - player.x) < 18 && Math.abs(car.z - player.z) < 18) save(car);
   }
   if (traffic.bus) save(traffic.bus);

@@ -2,10 +2,7 @@ import { Poly, hyp } from './util.js';
 import { polyFrame, useCarriageway, closing } from './carriageway.js';
 import { levelAt } from './levels.js';
 
-export const A3 = {
-  from: '52',
-  to: '53',
-  detour: '54',
+export const LANES = {
   lw: 3.75,
   margin: 1000,
   taper: 40,
@@ -62,22 +59,22 @@ function prevMotorway(e) {
   return best;
 }
 
-function chainOf(M, p52, p53, toEnd = false) {
-  const way = { x: p53[0] - p52[0], z: p53[1] - p52[1] };
+function chainOf(M, pFrom, pTo, toEnd = false) {
+  const way = { x: pTo[0] - pFrom[0], z: pTo[1] - pFrom[1] };
   const L = hyp(way.x, way.z);
   const unit = { x: way.x / L, z: way.z / L };
-  const along = (p) => (p.x - p52[0]) * unit.x + (p.z - p52[1]) * unit.z;
+  const along = (p) => (p.x - pFrom[0]) * unit.x + (p.z - pFrom[1]) * unit.z;
   const first = M.edgeList
     .filter((e) => e.kind === 'motorway' && ahead(e, unit) > 0.5)
-    .map((e) => [e.poly.project(p52[0], p52[1]).dist, e])
+    .map((e) => [e.poly.project(pFrom[0], pFrom[1]).dist, e])
     .sort((a, b) => a[0] - b[0])[0];
   if (!first) return null;
   const chain = [first[1]];
-  for (let e = prevMotorway(first[1]); e && !chain.includes(e) && along(e.nb) > -A3.margin; e = prevMotorway(e))
+  for (let e = prevMotorway(first[1]); e && !chain.includes(e) && along(e.nb) > -LANES.margin; e = prevMotorway(e))
     chain.unshift(e);
   for (let e = nextMotorway(first[1]); e && !chain.includes(e); e = nextMotorway(e)) {
     chain.push(e);
-    if (!toEnd && along(e.na) > L + A3.margin) break;
+    if (!toEnd && along(e.na) > L + LANES.margin) break;
   }
   return along(chain[chain.length - 1].nb) > L ? chain : null;
 }
@@ -97,14 +94,14 @@ function specOf(chain, pIn, pOut, names, canEnter = (e) => !!e) {
     at.set(e.nb, s);
   }
   const poly = new Poly(pts);
-  const s52 = poly.project(pIn[0], pIn[1]).s;
-  const s53 = poly.project(pOut[0], pOut[1]).s;
+  const sFrom = poly.project(pIn[0], pIn[1]).s;
+  const sTo = poly.project(pOut[0], pOut[1]).s;
   const rampIn = (n) => n.arms.find((a) => a.e.kind === 'ramp' && a.e.nb === n && canEnter(a.e));
   const rampOut = (n) => n.arms.find((a) => a.e.kind === 'ramp' && a.e.na === n);
-  const entryEdge = chain.find((e) => at.get(e.na) >= s52 - A3.entryBack && rampIn(e.na));
+  const entryEdge = chain.find((e) => at.get(e.na) >= sFrom - LANES.entryBack && rampIn(e.na));
   const exitEdge = chain
-    .filter((e) => at.get(e.nb) > s52 && at.get(e.nb) < s53 + A3.exitAhead && rampOut(e.nb))
-    .sort((a, b) => Math.abs(at.get(a.nb) - s53) - Math.abs(at.get(b.nb) - s53))[0];
+    .filter((e) => at.get(e.nb) > sFrom && at.get(e.nb) < sTo + LANES.exitAhead && rampOut(e.nb))
+    .sort((a, b) => Math.abs(at.get(a.nb) - sTo) - Math.abs(at.get(b.nb) - sTo))[0];
   if (!entryEdge || !exitEdge) return null;
   const entry = entryEdge.na;
   const exit = exitEdge.nb;
@@ -124,46 +121,46 @@ function specOf(chain, pIn, pOut, names, canEnter = (e) => !!e) {
       gain = null;
     }
   }
-  const lw = A3.lw;
-  const exitLane = lanes(exitEdge) > n ? startOf.get(exitEdge) : sOut - A3.decel;
-  const decel = [Math.min(exitLane, sOut - A3.decelMin), sOut];
+  const lw = LANES.lw;
+  const exitLane = lanes(exitEdge) > n ? startOf.get(exitEdge) : sOut - LANES.decel;
+  const decel = [Math.min(exitLane, sOut - LANES.decelMin), sOut];
   const laneE = Array.from({ length: n }, (_, k) => ((n - 1) / 2) * lw - k * lw);
   const dEdgeE = (n * lw) / 2;
   const edgeAt = (q) => {
     for (const e of chain) if (q <= startOf.get(e) + e.len) return e;
     return chain[chain.length - 1];
   };
-  const after = chain.find((e) => startOf.get(e) >= sOut - 1 && lanes(e) < n && e.len >= A3.dropMin);
+  const after = chain.find((e) => startOf.get(e) >= sOut - 1 && lanes(e) < n && e.len >= LANES.dropMin);
   const dropN = after ? n - lanes(after) : 0;
-  const drop = after ? [startOf.get(after) - A3.dropAhead, startOf.get(after)] : null;
+  const drop = after ? [startOf.get(after) - LANES.dropAhead, startOf.get(after)] : null;
   const spec = {
     drop,
     dropN,
     s0: 0,
     s1: poly.len,
-    dMed: -dEdgeE - A3.median,
+    dMed: -dEdgeE - LANES.median,
     laneE,
     laneW: [],
     dAux: dEdgeE + lw / 2,
-    dAuxOuter: dEdgeE + A3.auxOuter,
+    dAuxOuter: dEdgeE + LANES.auxOuter,
     dEdgeE,
     dLaneSep: laneE[0] - lw / 2,
     dMedE: -dEdgeE,
-    dOuterE: dEdgeE + A3.aux,
+    dOuterE: dEdgeE + LANES.aux,
     lw,
     accel,
     gain,
     decel,
-    taper: A3.taper,
+    taper: LANES.taper,
     joins: [
       [sIn - 60, sIn + 15],
       [sOut - 15, sOut + 60],
     ],
-    gore: [sOut, sOut + A3.gore],
-    exitCall: decel[0] - A3.call,
-    backTo: Math.max(sIn + 100, decel[0] - A3.back),
-    indicateExit: decel[0] - A3.indicate,
-    shoulderCheckExit: decel[0] - A3.shoulder,
+    gore: [sOut, sOut + LANES.gore],
+    exitCall: decel[0] - LANES.call,
+    backTo: Math.max(sIn + 100, decel[0] - LANES.back),
+    indicateExit: decel[0] - LANES.indicate,
+    shoulderCheckExit: decel[0] - LANES.shoulder,
     exits: { [names[0]]: sIn, [names[1]]: sOut },
     limitAt: (q) => {
       const e = edgeAt(q);
@@ -207,13 +204,13 @@ function carriageway(M, chain, from, to, next, after, canEnter) {
   const T = M.ab.T;
   const made = chain && T.exits[from] && T.exits[to] && specOf(chain, T.exits[from], T.exits[to], [from, to], canEnter);
   if (!made) return null;
-  return Object.assign(made, { next, after });
+  return Object.assign(made, { next, after, from, to });
 }
 
 function markLaneEnd(M, C) {
   const { drop, dropN, chain } = C.spec;
   if (!drop) return;
-  const from = drop[1] - A3.dropMark;
+  const from = drop[1] - LANES.dropMark;
   let s = 0;
   for (const id of chain) {
     const e = M.edges[id];
@@ -231,22 +228,47 @@ export function useAutobahn(M, name) {
   return true;
 }
 
+function motorwayRef(T, chain) {
+  const on = new Set(chain.map((e) => parseInt(e.id.slice(1), 10)));
+  const way = (T.ways || []).find((w) => w.c === 'motorway' && w.ref && w.on?.some((i) => on.has(i)));
+  return way ? way.ref.split(';')[0].trim() : '';
+}
+
+export function loadMotorway(M, T, motorway) {
+  M.ab = { T, list: {}, ref: motorway.ref };
+  for (const { name, chain, exits, roles, next, after } of motorway.roads) {
+    const road = carriageway(
+      M,
+      chain.map((id) => M.edges[id]),
+      exits[0],
+      exits[1],
+      next,
+      after,
+      (e) => e.id === roles.abEntryRamp,
+    );
+    if (!road || road.roles.exitRamp !== roles.exitRamp) throw new Error('Incomplete test motorway');
+    M.ab.list[name] = road;
+  }
+  if (!useAutobahn(M, 'main')) throw new Error('Missing test motorway');
+}
+
 export function realAutobahn(M, T) {
   const ex = T.exits || {};
-  if (!ex[A3.from] || !ex[A3.to]) return null;
-  M.ab = { T, list: {} };
-  const east = chainOf(M, ex[A3.from], ex[A3.to]);
-  const main = carriageway(M, east, A3.from, A3.to, ex[A3.detour] ? 'detour' : null, null);
+  const [from, to, turn] = Object.keys(ex).sort((a, b) => (ex[a][2] ?? 0) - (ex[b][2] ?? 0));
+  if (!to) return null;
+  const east = chainOf(M, ex[from], ex[to]);
+  M.ab = { T, list: {}, ref: motorwayRef(T, east || []) || 'Autobahn' };
+  const main = carriageway(M, east, from, to, turn ? 'detour' : null, null);
   if (!main) return null;
   M.ab.list.main = main;
-  if (ex[A3.detour]) {
-    const far = chainOf(M, ex[A3.from], ex[A3.detour], true);
-    const detour = carriageway(M, far, A3.from, A3.detour, null, 'back');
-    const west = chainOf(M, ex[A3.detour], ex[A3.to], true);
+  if (turn) {
+    const far = chainOf(M, ex[from], ex[turn], true);
+    const detour = carriageway(M, far, from, turn, null, 'back');
+    const west = chainOf(M, ex[turn], ex[to], true);
     const out = detour ? reachable(M, M.edges[detour.roles.exitRamp]) : new Set();
     const enter = (e) => out.has(e);
-    const back = carriageway(M, west, A3.detour, A3.to, 'back2', null, enter);
-    const back2 = carriageway(M, west, A3.detour, A3.from, null, null, enter);
+    const back = carriageway(M, west, turn, to, 'back2', null, enter);
+    const back2 = carriageway(M, west, turn, from, null, null, enter);
     if (detour && back && back2 && far[0] === east[0]) Object.assign(M.ab.list, { detour, back, back2 });
     else main.next = null;
   }

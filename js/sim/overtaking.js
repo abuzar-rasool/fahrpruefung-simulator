@@ -1,7 +1,9 @@
 import { limitNow } from '../core/map.js';
+import { solidLines } from '../core/road-lines.js';
 import { signalSide } from '../core/roundabouts.js';
 import { SIM } from '../core/state.js';
 import { clamp, hyp, ms } from '../core/util.js';
+import { besideCarLane, needsWholeStreet } from './cyclist-room.js';
 
 const ROOM = { town: 1.9, country: 2.4 };
 const RIDES_AT = -0.55;
@@ -22,9 +24,11 @@ const BEHIND = { car: 45, learner: 60 };
 const UNDER_WAY = 0.3;
 const AGAIN = 8;
 const CROSSING = 6;
+const TRAM_ASIDE = 9;
 const POCKET = { apart: 0.3, step: 5 };
 
-const isRider = (w) => w?.type === 'bike' && w.carLane && !w.situation && !w.dead;
+const isRider = (w) => w?.type === 'bike' && !w.situation && !w.dead && (w.carLane || needsWholeStreet(w));
+const ridesAt = (w) => (w.carLane ? Math.max(w.lo, RIDES_AT) : -besideCarLane(w));
 const country = (e) => e.kind === 'land';
 const waysOn = (e, idx) =>
   ((idx === 0 ? e.nb : e.na).connMap?.[e.id] || []).filter((c) => !c.bike && !c.closed && !c.out.noAI);
@@ -105,8 +109,8 @@ function seesAlong({ parts, to }) {
 const quiet = (e) =>
   e.narrow == null && e.rail == null && !e.closure && !e.fstr && !e.bikeStreet && !e.school && !e.bumps;
 const laneMetre = (e, idx, s) => (idx === 0 ? s - e.trimA : e.len - e.trimB - s);
-const doubleLine = (e, from, to) =>
-  (e.markings || []).some((m) => m.lines === 'double' && m.start * e.len < to && m.end * e.len > from);
+const solidMiddle = (e, from, to) =>
+  solidLines(e).some((line) => line.kind === 'centre' && line.from + e.trimA < to && line.to + e.trimA > from);
 
 function leftRoom(e, idx) {
   if (e.oneway) return { own: e.hw * 2 - e.lw / 2 - EDGE_ROOM, across: 0 };
@@ -115,9 +119,25 @@ function leftRoom(e, idx) {
   return { own, across: open ? e.lw + LINE_ROOM - EDGE_ROOM : 0 };
 }
 
+const LANE_STEP = 4;
+function bendsInwards({ e, idx, poly }, from, to) {
+  const outwards = (s) => {
+    const p = poly.at(s);
+    return e.core.project(p.x, p.z).d * (idx === 0 ? 1 : -1);
+  };
+  let widest = -Infinity;
+  let least = Infinity;
+  for (let s = 0; s < poly.len + LANE_STEP; s += LANE_STEP) {
+    widest = Math.max(widest, outwards(Math.min(s, poly.len)));
+    if (s >= from && s - LANE_STEP < to) least = Math.min(least, outwards(Math.min(s, to)));
+  }
+  return widest - least;
+}
+
 function wayPast(road, { want, limit, rural }, half, metres, spare) {
   let across = false;
-  for (const { e, idx, poly, from } of road.parts) {
+  for (const part of road.parts) {
+    const { e, idx, poly, from } = part;
     if (!e || from > metres + spare) continue;
     if (!quiet(e) || e.limit < limit || country(e) !== rural) return null;
     if (e.zebra != null) {
@@ -126,11 +146,11 @@ function wayPast(road, { want, limit, rural }, half, metres, spare) {
     }
     if (from > metres) continue;
     const room = leftRoom(e, idx);
-    if (want + half <= room.own) continue;
-    const [a, b] = [clamp(-from, 0, poly.len), clamp(metres - from, 0, poly.len)].map((s) =>
-      idx === 0 ? e.trimA + s : e.len - e.trimB - s,
-    );
-    if (want + half > room.own + room.across || doubleLine(e, Math.min(a, b), Math.max(a, b))) return null;
+    const [start, end] = [clamp(-from, 0, poly.len), clamp(metres - from, 0, poly.len)];
+    const own = room.own - bendsInwards(part, start, end);
+    if (want + half <= own) continue;
+    const [a, b] = [start, end].map((s) => (idx === 0 ? e.trimA + s : e.len - e.trimB - s));
+    if (want + half > own + room.across || solidMiddle(e, Math.min(a, b), Math.max(a, b))) return null;
     across = true;
   }
   return { across };
@@ -201,6 +221,20 @@ function goingAt(W, parts) {
   return part ? part.from + W.s : null;
 }
 
+function tramComes(TR, v, run, limit, share) {
+  const front = run.metres + v.len / 2;
+  const h = v.h - (v.loH || 0);
+  return TR.trams.some((m) => {
+    const cos = Math.cos(m.h - h);
+    const aside = (m.z - v.z) * Math.cos(h) - (m.x - v.x) * Math.sin(h);
+    if (Math.abs(cos) < 0.7 || Math.abs(aside) > TRAM_ASIDE) return false;
+    const ahead = metresAhead(v, m);
+    if (ahead < 0) return cos > 0 && ahead > -BEHIND.car;
+    const speed = Math.max(m.v, limit);
+    return ahead < front + speed * run.seconds + share * COMING.seconds * (speed + run.speed);
+  });
+}
+
 const onTheWay = ({ x, z }, parts) => parts.some(({ poly }) => poly.project(x, z).dist < CROSSING);
 
 const roomBehind = (run, share) => ((1 + share) / 2) * (FOLLOW.metres + FOLLOW.seconds * run.speed);
@@ -212,9 +246,10 @@ function roadFree(TR, v, w, road, run, across, limit, share) {
   const inTheWay = (d, half, speed) => d - half + 0.8 * speed * run.seconds < front + roomBehind(run, share);
   const rider = metresAhead(v, w);
   for (const W of TR.veh) {
-    if (W === v || W === w || W.isGhost || (W.type === 'bike' && !W.carLane)) continue;
+    if (W === v || W === w || W.isGhost) continue;
     const half = W.len / 2;
     const going = goingAt(W, road.parts);
+    if (W.type === 'bike' && !W.carLane && (going == null || !needsWholeStreet(W))) continue;
     if (going != null) {
       if (going < 0 && going > -BEHIND.car && (W.over || Math.abs(W.lo) > 1)) return false;
       if (going > 0 && going < rider) return false;
@@ -223,7 +258,8 @@ function roadFree(TR, v, w, road, run, across, limit, share) {
     }
     if (!across) continue;
     const coming = comingAt(W, road.parts);
-    if (coming != null && meets(coming, half, Math.max(W.v, limit * COMING.faster))) return false;
+    if (coming == null || coming < -half) continue;
+    if (meets(coming, half, Math.max(W.v, limit * COMING.faster))) return false;
   }
   return !TR.peds.some((p) => p.onRoad && hyp(p.x - v.x, p.z - v.z) < front && onTheWay(p, road.parts));
 }
@@ -246,7 +282,7 @@ function learnerClear(v, w, P, run, limit, share) {
 
 function planned(v, w) {
   const rural = country(v.e);
-  const want = Math.max(w.lo, RIDES_AT) + (v.wid + w.wid) / 2 + (rural ? ROOM.country : ROOM.town);
+  const want = ridesAt(w) + (v.wid + w.wid) / 2 + (rural ? ROOM.country : ROOM.town);
   return { want, rural, limit: v.e.limit };
 }
 
@@ -265,6 +301,7 @@ function mayPass(TR, v, w, v0, wait, share = 1) {
   const sight = run.metres + (way.across ? limit * run.seconds : spare);
   if (share === 1 && !seesAlong(extended(road, sight))) return null;
   if (!learnerClear(v, w, TR.player, run, limit, share)) return null;
+  if (TR.trams.length && tramComes(TR, v, run, limit, share)) return null;
   if (!roadFree(TR, v, w, road, run, way.across, limit, share)) return null;
   return plan;
 }

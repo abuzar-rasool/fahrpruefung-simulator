@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { addAll, boundsOf } from '../js/core/util.js';
 
 const ROOT = path.join(import.meta.dirname, '..');
 const OUT = path.join(ROOT, 'js/data/towns.js');
@@ -465,7 +466,7 @@ function readOsm(data, town) {
     if (el.type === 'way' && el.tags && el.tags.highway && new RegExp(ROADS).test(el.tags.highway)) {
       if (el.tags.area === 'yes' || el.tags.access === 'private' || el.tags.access === 'no') continue;
       ways.push({ nodes: el.nodes.map((id) => pts.get(id)).filter(Boolean), attr: attrsOf(el.tags) });
-      lefts.push(...leftApproaches(el.tags, ways[ways.length - 1].nodes));
+      addAll(lefts, leftApproaches(el.tags, ways[ways.length - 1].nodes));
     }
   const signals = [...pts.values()].filter((p) => p.sig);
   return { ways, schools, signals, lefts };
@@ -680,6 +681,19 @@ function makeUF() {
   return { find, union };
 }
 
+const RING_PIECE = 7;
+const TURNING_PLACE = 64;
+const SPECK = 10;
+
+function areaOf(pts) {
+  let twice = 0;
+  for (let k = 0; k < pts.length; k++) {
+    const [p, q] = [pts[k], pts[(k + 1) % pts.length]];
+    twice += p.x * q.z - q.x * p.z;
+  }
+  return Math.abs(twice) / 2;
+}
+
 export class Net {
   constructor(nodes, edges, keep = [], opts = {}) {
     this.nodes = nodes;
@@ -731,8 +745,8 @@ export class Net {
     for (const e of this.edges) {
       const a = uf.find(e.a);
       const b = uf.find(e.b);
-      if (a === b && !(this.loops && polyLen(e.pts) > this.loops)) {
-        nodes.get(a).was.push(...(e.through || []));
+      if (a === b && !(this.loops && polyLen(e.pts) > this.loops && areaOf(e.pts) > TURNING_PLACE)) {
+        addAll(nodes.get(a).was, e.through || []);
         continue;
       }
       const A = nodes.get(a);
@@ -781,7 +795,7 @@ export class Net {
         base.through = allOf(base.through, e.through);
         base.ways = allOf(base.ways, e.ways);
       }
-      out.push(...kept);
+      addAll(out, kept);
     }
     this.edges = out;
   }
@@ -819,11 +833,12 @@ export class Net {
         if (p.b !== id) p = flip(p);
         if (q.a !== id) q = flip(q);
         if (!!p.ow !== !!q.ow || (p.ow && p.ow !== q.ow) || !!p.dead !== !!q.dead) continue;
-        const sameRule = p.kind === q.kind || this.strictLimits;
-        if (sameRule && (p.limit !== q.limit || condKey(p.cond) !== condKey(q.cond))) continue;
-        if (p.acc !== q.acc || p.link !== q.link || p.ring !== q.ring) continue;
         const lp = polyLen(p.pts);
         const lq = polyLen(q.pts);
+        const speck = !!this.strictLimits && Math.min(lp, lq) < SPECK;
+        const sameRule = p.kind === q.kind || this.strictLimits;
+        if (sameRule && !speck && (p.limit !== q.limit || condKey(p.cond) !== condKey(q.cond))) continue;
+        if (p.acc !== q.acc || p.link !== q.link || p.ring !== q.ring) continue;
         const sameLanes = laneKey(p.nl, p.tu) === laneKey(q.nl, q.tu);
         const joinable = this.laneJoin && Math.min(lp, lq) < this.laneJoin && !this.fixed(p) && !this.fixed(q);
         if (!sameLanes && !joinable) continue;
@@ -839,7 +854,7 @@ export class Net {
           ways: allOf(p.ways, q.ways),
         };
         if (!sameLanes) Object.assign(joined, joinLanes(p, q));
-        joined.limit = Math.min(p.limit, q.limit);
+        joined.limit = speck ? main.limit : Math.min(p.limit, q.limit);
         if (p.vb !== q.vb) joined.vb = false;
         if (joined.a === joined.b) continue;
         this.edges = this.edges.filter((e) => e !== list[0] && e !== list[1]);
@@ -892,6 +907,7 @@ export class Net {
     for (const e of this.edges) {
       const core = polyLen(e.pts) - (e.tA || 0) - (e.tB || 0);
       if (core >= minCore || this.fixed(e) || (this.loops && e.a === e.b)) continue;
+      if (this.apart && e.ring && polyLen(e.pts) >= RING_PIECE) continue;
       const A = this.nodes.get(e.a);
       const B = this.nodes.get(e.b);
       const deadEnd = [...new Set([e.a, e.b])].some((id) => (deadAt.get(id) || []).some((o) => o !== e));
@@ -1090,7 +1106,7 @@ export function wayPoints(data, ids, proj) {
     if (!way) throw new Error('way ' + id + ' is not in the map data');
     tags = tags || way.tags;
     const list = way.nodes.map((k) => at.get(k)).map((n) => proj(n.lat, n.lon));
-    pts.push(...(pts.length ? list.slice(1) : list));
+    addAll(pts, pts.length ? list.slice(1) : list);
   }
   return { pts, tags };
 }
@@ -1207,7 +1223,7 @@ export function build(town, data) {
   const site = town.site ? attachSite(net, town, data) : null;
   markLefts(net, lefts, 35);
 
-  const minZ = Math.min(...[...net.nodes.values()].map((n) => n.z), ...net.edges.flatMap((e) => e.pts.map((p) => p.z)));
+  const minZ = boundsOf([...net.nodes.values(), ...net.edges.flatMap((e) => e.pts)]).z0;
   const exits = [...net.nodes.values()]
     .filter((n) => n.edge)
     .map((n) => ({ n, e: net.edges.find((e) => e.a === n.id || e.b === n.id) }))

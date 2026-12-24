@@ -9,6 +9,7 @@ import {
   VectorKeyframeTrack,
 } from 'three';
 import { cycleModels } from './furniture.js';
+import { addAll } from '../core/util.js';
 
 const PEDAL_FRAMES = 16;
 export const CRANK = { x: -0.05, y: 0.3, r: 0.17, side: 0.12 };
@@ -98,8 +99,8 @@ export function rideClip(source, stand) {
     source.updateMatrixWorld(true);
     ridePose(source, bones, frame / PEDAL_FRAMES);
     times.push(frame / PEDAL_FRAMES);
-    for (const [bone, list] of turns) list.push(...bone.quaternion.toArray());
-    places.push(...root.position.toArray());
+    for (const [bone, list] of turns) addAll(list, bone.quaternion.toArray());
+    addAll(places, root.position.toArray());
     mixer.stopAllAction();
     mixer.uncacheRoot(source);
   }

@@ -91,9 +91,7 @@ function gridOf(list) {
   return grid;
 }
 
-export function readFacts(raw, graph = null) {
-  const problem = problemOf(raw, graph);
-  if (problem) return empty(problem);
+function partOf(raw) {
   const { years } = raw.accidents;
   const accidents = records(raw.accidents).map(({ type, edge, nodes, ...rest }) => ({
     kind: 'accidents',
@@ -104,8 +102,6 @@ export function readFacts(raw, graph = null) {
     edge: edgeId(edge),
     nodes: nodes.map((n) => 'Q' + n),
   }));
-  if (!tableProblem('scenes', raw.scenes, SCENE_TABLE))
-    for (const { spot, ...scene } of records(raw.scenes)) if (accidents[spot]) accidents[spot].scene = scene;
   const crossings = records(raw.crossings).map(({ kind, edge, ...rest }) => ({
     kind: 'crossing',
     ...rest,
@@ -123,23 +119,69 @@ export function readFacts(raw, graph = null) {
     edge: edgeId(edge),
     perHour: departures / raw.stops.hours,
   }));
-  const traffic = new Map(
-    records(raw.traffic).map(({ edge, hundredsPerDay, counted }) => {
-      const perDay = hundredsPerDay * 100;
-      const level = 1 + TRAFFIC_STEPS.filter((step) => perDay >= step).length;
-      return [edgeId(edge), { level, perDay, counted: counted === 1 }];
-    }),
-  );
-  const hazards = [...accidents, ...crossings, ...places];
+  const traffic = records(raw.traffic).map(({ edge, hundredsPerDay, counted }) => {
+    const perDay = hundredsPerDay * 100;
+    const level = 1 + TRAFFIC_STEPS.filter((step) => perDay >= step).length;
+    return [edgeId(edge), { level, perDay, counted: counted === 1 }];
+  });
+  return { accidents, hazards: [...accidents, ...crossings, ...places], stops, traffic };
+}
+
+function areasOf(raw) {
+  const { size, files } = raw.areas || {};
+  if (!(size > 0) || !Array.isArray(files)) return null;
+  const heads = Object.fromEntries(Object.keys(TABLES).map((name) => [name, { ...raw[name], rows: [] }]));
+  return { size, heads, left: files.map(([i, j]) => ({ i, j })) };
+}
+
+export function readFacts(raw, graph = null) {
+  const problem = problemOf(raw, graph);
+  if (problem) return empty(problem);
+  const { accidents, hazards, stops, traffic } = partOf(raw);
+  if (!tableProblem('scenes', raw.scenes, SCENE_TABLE))
+    for (const { spot, ...scene } of records(raw.scenes)) if (accidents[spot]) accidents[spot].scene = scene;
   return {
     problem: null,
     sources: raw.sources,
     hazards,
     stops,
-    traffic,
+    traffic: new Map(traffic),
     hazardGrid: gridOf(hazards),
     stopGrid: gridOf(stops),
+    areas: areasOf(raw),
   };
+}
+
+export const areaFile = ({ i, j }) => `facts_${i}_${j}.json`;
+
+export function takeAreas(facts, x, z, reach) {
+  if (!facts?.areas) return [];
+  const { size, left } = facts.areas;
+  const gap = (at, k) => Math.max(0, k * size - at, at - (k + 1) * size);
+  const wanted = left.filter(({ i, j }) => hyp(gap(x, i), gap(z, j)) <= reach);
+  if (wanted.length) facts.areas.left = left.filter((area) => !wanted.includes(area));
+  return wanted;
+}
+
+export function returnArea(facts, area) {
+  facts.areas.left.push(area);
+}
+
+export function addArea(facts, raw) {
+  const { heads } = facts.areas;
+  const part = Object.fromEntries(Object.entries(heads).map(([name, head]) => [name, { ...head, rows: raw?.[name] }]));
+  if (Object.entries(TABLES).some(([name, wanted]) => tableProblem(name, part[name], wanted))) return null;
+  const { hazards, stops, traffic } = partOf(part);
+  for (const hazard of hazards) {
+    facts.hazards.push(hazard);
+    gridAdd(facts.hazardGrid, hazard, hazard.x, hazard.z);
+  }
+  for (const stop of stops) {
+    facts.stops.push(stop);
+    gridAdd(facts.stopGrid, stop, stop.x, stop.z);
+  }
+  for (const [edge, count] of traffic) facts.traffic.set(edge, count);
+  return hazards;
 }
 
 const fetchJson = async (url) => {
@@ -155,6 +197,18 @@ export async function loadFacts(url, graph = null, read = fetchJson) {
   } catch {
     return empty('missing');
   }
+}
+
+export async function loadAreas(facts, url, { x, z }, reach, read = fetchJson) {
+  const loaded = await Promise.all(
+    takeAreas(facts, x, z, reach).map(async (area) => {
+      const raw = await read(url.replace(/facts\.json$/, areaFile(area))).catch(() => null);
+      if (!raw) returnArea(facts, area);
+      return raw ? addArea(facts, raw) : null;
+    }),
+  );
+  const parts = loaded.filter(Boolean);
+  return { count: parts.length, hazards: parts.flat() };
 }
 
 function near(grid, x, z, reach) {

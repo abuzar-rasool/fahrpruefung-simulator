@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import path from 'node:path';
-import { readFacts } from '../../js/core/facts.js';
+import { openFacts } from '../../tools/facts_files.js';
 import { MAP } from '../../js/core/map.js';
 import { JUNCTIONS } from '../../js/data/hotspots.js';
 import { startSimDrive } from '../../js/sim/drive.js';
@@ -14,6 +13,7 @@ import { useTown } from './district.js';
 import { demoToJunction, driveToJunction } from './learner.js';
 
 const SEEDS = [1, 2, 3];
+const SHARES = [0.6, 1];
 const LONGEST = 75;
 const TOGETHER_S = 7;
 const HIDDEN_FROM = 25;
@@ -31,7 +31,7 @@ const RIGHT_FAULT = {
 const TOWNS = path.join(import.meta.dirname, '..', '..', 'public', 'towns');
 
 export function spotsAt(id, visit) {
-  const { hazards } = readFacts(JSON.parse(fs.readFileSync(path.join(TOWNS, id, 'v1', 'facts.json'), 'utf8')));
+  const { hazards } = openFacts(path.join(TOWNS, id, 'v1'));
   return junctionSpots(MAP, hazards, JUNCTIONS[id], () => visit);
 }
 
@@ -45,7 +45,7 @@ function firstLook(found) {
   };
 }
 
-function meetsCarefully(spot, seed) {
+export function meetsCarefully(spot, seed) {
   const { hint, other, calm } = spot.scene;
   const name = `${spot.id} (${other}) with seed ${seed}`;
   const found = new Map();
@@ -66,18 +66,54 @@ function meetsCarefully(spot, seed) {
     assert.ok(passEta < TOGETHER_S, `${name}: ${passEta} s apart`);
 }
 
+function everybodyIsThere(spot) {
+  startSimDrive('free', true, spot);
+  const { actors = [], crossers = [], person } = SCENE.now;
+  const crossing = Math.max(0, crossers.length - 1);
+  assert.equal(actors.length + crossing + (person ? 1 : 0), 1 + spot.scene.more, spot.id);
+  for (const v of actors) assert.ok(TR.veh.includes(v), spot.id);
+  for (const p of [...crossers, ...(person ? [person] : [])]) assert.ok(TR.peds.includes(p), spot.id);
+}
+
+function getsThrough(spot, share) {
+  const drive = driveToJunction(spot, { share, minds: true });
+  const name = `${spot.id} at ${share * 100} % of the limit`;
+  assert.equal(drive.crash, null, name);
+  assert.equal(drive.result?.state, 'met', name);
+}
+
+function faultWhenIgnored(spot) {
+  const { result, faults } = driveToJunction(spot, { share: 0.85 });
+  const name = `${spot.id} (${spot.scene.other})`;
+  assert.equal(result?.state, 'missed', name);
+  const codes = faults.map((f) => f.code);
+  assert.ok(result.fault, `${name}: ${codes}`);
+  assert.ok(RIGHT_FAULT[spot.scene.hint].includes(result.fault.code), `${name}: ${result.fault.code}`);
+}
+
+export function provesItself(spotOf) {
+  const spot = spotOf(0);
+  everybodyIsThere(spot);
+  faultWhenIgnored(spot);
+  for (const share of SHARES) getsThrough(spot, share);
+  for (const seed of SEEDS) meetsCarefully(spot, seed);
+  meetsCarefully(spotOf(2), SEEDS[0]);
+}
+
+export function passesTheTests(spotOf) {
+  for (const spot of [0, 1].map(spotOf)) {
+    everybodyIsThere(spot);
+    faultWhenIgnored(spot);
+    for (const seed of SEEDS) meetsCarefully(spot, seed);
+  }
+  for (const share of SHARES) getsThrough(spotOf(0), share);
+  meetsCarefully(spotOf(2), SEEDS[0]);
+}
+
 export function junctionTests(id) {
   test(`${id}: everybody the situation needs is on the road from the start`, () => {
     useTown(id, 7);
-    for (const visit of [0, 1])
-      for (const spot of spotsAt(id, visit)) {
-        startSimDrive('free', true, spot);
-        const { actors = [], crossers = [], person } = SCENE.now;
-        const crossing = Math.max(0, crossers.length - 1);
-        assert.equal(actors.length + crossing + (person ? 1 : 0), 1 + spot.scene.more, spot.id);
-        for (const v of actors) assert.ok(TR.veh.includes(v), spot.id);
-        for (const p of [...crossers, ...(person ? [person] : [])]) assert.ok(TR.peds.includes(p), spot.id);
-      }
+    for (const visit of [0, 1]) for (const spot of spotsAt(id, visit)) everybodyIsThere(spot);
   });
 
   test(`${id}: at every trained junction a careful driver meets the typical situation without a fault`, () => {
@@ -96,25 +132,11 @@ export function junctionTests(id) {
 
   test(`${id}: slow or fast, a learner who looks and waits gets through without harm`, () => {
     useTown(id, 7);
-    for (const spot of spotsAt(id, 0))
-      for (const share of [0.6, 1]) {
-        const drive = driveToJunction(spot, { share, minds: true });
-        const name = `${spot.id} at ${share * 100} % of the limit`;
-        assert.equal(drive.crash, null, name);
-        assert.equal(drive.result?.state, 'met', name);
-      }
+    for (const spot of spotsAt(id, 0)) for (const share of SHARES) getsThrough(spot, share);
   });
 
   test(`${id}: a learner who ignores the others gets the fault that belongs to it`, () => {
     useTown(id, 7);
-    for (const visit of [0, 1])
-      for (const spot of spotsAt(id, visit)) {
-        const { result, faults } = driveToJunction(spot, { share: 0.85 });
-        const name = `${spot.id} (${spot.scene.other})`;
-        assert.equal(result?.state, 'missed', name);
-        const codes = faults.map((f) => f.code);
-        assert.ok(result.fault, `${name}: ${codes}`);
-        assert.ok(RIGHT_FAULT[spot.scene.hint].includes(result.fault.code), `${name}: ${result.fault.code}`);
-      }
+    for (const visit of [0, 1]) for (const spot of spotsAt(id, visit)) faultWhenIgnored(spot);
   });
 }
