@@ -3,6 +3,8 @@ import { distanceTo, squaresAround } from './squares.js';
 const JUMP = 64;
 const LOOK_AGAIN = 24;
 const HURRY = 4;
+const NEAR = 100;
+const LANDING_MS = 60;
 
 const apart = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const spot = ({ x, z }) => ({ x, z });
@@ -14,6 +16,7 @@ export function squareStream({ builders, range, place, drop, clock = () => perfo
   let eye = null;
   let looked = null;
   let resting = true;
+  let landing = false;
 
   const has = (key) => builders.some((builder) => builder.has(key));
 
@@ -51,14 +54,27 @@ export function squareStream({ builders, range, place, drop, clock = () => perfo
     job = null;
   }
 
-  function buildAround(p) {
+  const waiting = (p, reach) => (job && distanceTo(job.key, p) < reach) || queue.some((q) => q.d < reach);
+
+  function leaveJob() {
     job?.steps.return();
     job = null;
+  }
+
+  function buildAround(p) {
     look(p);
     const later = queue.filter((q) => q.d >= range.statics + JUMP);
     queue = queue.filter((q) => q.d < range.statics + JUMP);
     while (job || queue.length) work();
     queue = later;
+  }
+
+  function land(p, toward) {
+    const end = clock() + LANDING_MS;
+    look(p, toward);
+    queue.sort((a, b) => Number(b.d < NEAR) - Number(a.d < NEAR));
+    while (waiting(p, NEAR) || (waiting(p, range.statics) && clock() < end)) work();
+    landing = waiting(p, range.statics);
   }
 
   function rest() {
@@ -70,20 +86,30 @@ export function squareStream({ builders, range, place, drop, clock = () => perfo
     built,
     has,
     idle: () => !job && !queue.length,
-    arrive(p) {
-      const jumped = !eye || apart(eye, p) > JUMP;
+    arrive(p, toward = p) {
+      const first = !eye;
+      const jumped = first || apart(eye, p) > JUMP;
       eye = spot(p);
-      if (jumped) buildAround(p);
-      return jumped;
+      if (!jumped) return false;
+      leaveJob();
+      if (first) buildAround(p);
+      else land(p, toward);
+      return true;
     },
     step(p, toward, budgetMs, busy = false) {
       if (apart(looked, p) > LOOK_AGAIN) look(p, toward);
-      if (!job && !queue.length) return rest();
-      const late = queue.some((q) => q.d < range.statics) || (job && distanceTo(job.key, p) < range.statics);
-      if (busy && !late) return;
-      const end = clock() + budgetMs * (late ? HURRY : 1);
+      if (!job && !queue.length) {
+        rest();
+        return false;
+      }
+      const late = waiting(p, range.statics);
+      if (busy && !late) return false;
+      const landed = landing;
+      const end = clock() + (landing ? LANDING_MS : budgetMs * (late ? HURRY : 1));
       do work();
-      while ((job || queue.length) && clock() < end);
+      while ((job || queue.length) && clock() < end && (!landing || waiting(p, range.statics)));
+      landing &&= waiting(p, range.statics);
+      return landed;
     },
   };
 }

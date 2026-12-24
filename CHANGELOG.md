@@ -6,6 +6,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ### Improved
 - **A large city loads faster and takes less memory.** The game now builds the roads and signs around you first and the rest while you drive, before you can see it. Before, it built every road of the city before the start. Offenbach gains the most.
+- **The road is there when you change the place.** When you started an exercise or picked another street, the car stood without a road for a moment. The road at the car is now there from the first picture.
 
 ## 2.2.0 (2026-12-23)
 

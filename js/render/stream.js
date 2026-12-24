@@ -446,8 +446,11 @@ export function streamSquares(builders, samples, eye) {
   squaresArrive(eye);
 }
 
-function squaresArrive(eye) {
-  if (!STREAM.squares?.arrive(eye)) return;
+function squaresArrive(eye, toward) {
+  if (STREAM.squares?.arrive(eye, toward)) showSquares(eye);
+}
+
+function showSquares(eye) {
   for (const st of STREAM.statics.values())
     if (rectDistance(st.i, st.j, eye.x, eye.z) < STREAM_RANGE.statics) st.gpu = true;
 }
@@ -880,7 +883,7 @@ function streamStep(camera, budgetMs, budgetBytes) {
   const x = p.x + ahead.x * 135;
   const z = p.z + ahead.z * 135;
   STREAM.at = { x: p.x, z: p.z };
-  squaresArrive(p);
+  squaresArrive(p, { x, z });
   const R = STREAM_RANGE;
   const reach = Math.ceil(R.farDrop / STREAM_TILE) + 1;
   const ci = Math.floor(p.x / STREAM_TILE);
@@ -967,7 +970,7 @@ function streamStep(camera, budgetMs, budgetBytes) {
   treesLight(STREAM.trees.T, SIM.sun, SIM.hemi);
   treesUpdate(STREAM.trees.T, p.x, p.z, false, camera);
   if (SIGNAL_EVERY.n++ % 10 === 0) placeSignals(p);
-  STREAM.squares?.step(p, { x, z }, budgetMs / 2, didHeavy);
+  if (STREAM.squares?.step(p, { x, z }, budgetMs / 2, didHeavy)) showSquares(p);
   let nextStatic = null;
   let nextStaticD = Infinity;
   for (const st of STREAM.statics.values()) {

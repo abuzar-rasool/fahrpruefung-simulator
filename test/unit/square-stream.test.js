@@ -40,19 +40,47 @@ function missing(roads, p, reach) {
   return out;
 }
 
-test('the area in view is complete before the first picture and after every jump', () => {
+test('the area in view is complete before the first picture', () => {
+  const { roads } = setup();
+  const p = { x: 100, z: 100 };
+  assert.equal(roads.arrive(p), true);
+  assert.deepEqual(missing(roads, p, range.statics), []);
+});
+
+test('after a jump the road at the car is there at once and the rest of the view follows in a few short pictures', () => {
   const { roads, log } = setup();
+  roads.arrive({ x: 100, z: 100 });
   for (const p of [
-    { x: 100, z: 100 },
     { x: 5000, z: -3000 },
     { x: 5400, z: -3000 },
     { x: -4000, z: 200 },
   ]) {
-    assert.equal(roads.arrive(p), true);
-    assert.deepEqual(missing(roads, p, range.statics), []);
-    roads.step(p, p, 1);
+    const toward = { x: p.x + 135, z: p.z };
+    let before = log.now;
+    assert.equal(roads.arrive(p, toward), true);
+    assert.ok(log.now - before < 61, 'first picture ' + (log.now - before));
+    assert.deepEqual(missing(roads, p, 100), []);
+    let pictures = 0;
+    while (missing(roads, p, range.statics).length) {
+      before = log.now;
+      assert.equal(roads.step(p, toward, 1, true), true);
+      assert.ok(log.now - before < 61, 'later picture ' + (log.now - before));
+      assert.ok(++pictures < 4);
+    }
+    before = log.now;
+    assert.equal(roads.step(p, toward, 1), false);
+    assert.ok(log.now - before <= 1.11);
   }
   assert.equal(new Set(log.placed).size, log.placed.length);
+});
+
+test('on a slow computer the road at the car is still complete in the first picture', () => {
+  const { roads } = setup({ stepMs: 5 });
+  roads.arrive({ x: 100, z: 100 });
+  const p = { x: 5120, z: -3072 };
+  roads.arrive(p);
+  assert.deepEqual(missing(roads, p, 100), []);
+  assert.notDeepEqual(missing(roads, p, range.statics), []);
 });
 
 test('at 200 km/h every tile is finished before it can be seen, in small slices', () => {

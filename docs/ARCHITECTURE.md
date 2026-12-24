@@ -234,9 +234,10 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   `js/render/squares.js` defines the squares for everybody. `road-works.js` cuts the map into parts (one road, one
   junction, one tram line) that can be laid in any order; `road-tiles.js` collects the triangles whose centre lies in
   a square, so all squares together are exactly the road built in one piece (`test/unit/road-tiles.test.js`).
-  `square-stream.js` decides what is built when: everything within 564 m before a picture is shown at a new place
-  (start, practice, free roam, fade at the map edge), further squares up to 900 m in slices of about 1 ms per picture,
-  away again beyond 1200 m; road tiles are shown up to 500 m. A builder in `W3.squares` has `has(key)`, `*build(key)`
+  `square-stream.js` decides what is built when: everything within 564 m while the game loads, further squares up to
+  900 m in slices of about 1 ms per picture, away again beyond 1200 m; road tiles are shown up to 500 m. After a jump
+  (practice, free roam, map edge) the first picture has every square within 100 m, and the rest of the view follows in
+  the next pictures with 60 ms of building each, so that no picture stands still for long on a slow computer. A builder in `W3.squares` has `has(key)`, `*build(key)`
   (a `yield` after each small step, returns `[{ name, geometry }]` with a layer of `ROAD_LAYERS`) and, if it needs
   them, `drop(key)` and `forget()` (nothing is left to build).
   The hidden group `roadSamples` holds one tiny mesh per layer with the vertex format of the tiles, so every material
