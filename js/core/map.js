@@ -1655,14 +1655,14 @@ export function buildMap() {
   const M = MAP;
   if (M.world && M.town === M.world.id && M.city && M.seed === M.builtSeed) return M;
   const town = realTown();
-  const styleKey =
+  const styleKey = () =>
     M.seed +
     '|' +
     (styleChoice() || 'auto') +
     '|' +
     (town ? placeKey(town) : '') +
     (M.city ? (M.cityOnly ? '|city' : '|cityab') : '');
-  if (M.built && M.builtKey === styleKey) return M;
+  if (M.built && M.builtKey === styleKey()) return M;
   for (let at = 0; at < 30; at++) {
     if (generateMap(M.seed, at) && buildGraph() && roadsAbove(M) && planRoute(M.seed + at * 1000003)) {
       M.info.attempt = at;
@@ -1670,9 +1670,10 @@ export function buildMap() {
       planKerbs(M, cornerSites(M), START);
       if (M.info.city) for (const st of M.route) if (M.nodes[st.node]) cornerFits(M.nodes[st.node]);
       M.builtSeed = M.seed;
-      M.builtKey = styleKey;
+      M.builtKey = styleKey();
       break;
     }
+    if (M.role.plan) M.cityOnly = false;
   }
   return M;
 }
