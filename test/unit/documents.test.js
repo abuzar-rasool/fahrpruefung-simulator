@@ -114,7 +114,7 @@ const missingInHelp = (name, record) => {
     ['bearbeitet', 'modified']
       .filter((edited, language) => {
         const named = entries.find((entry) => {
-          const text = entry[language + 1].replace(/<[^>]*>/g, '');
+          const text = entry[language + 1].split(/<[^>]*>/).join('');
           return [name, source, licence || '', edited].every((part) => text.includes(part));
         });
         return !named || (licence && !named[language + 1].includes(`href="${LICENCE_LINKS[licence]}"`));
