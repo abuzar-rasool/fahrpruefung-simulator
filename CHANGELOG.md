@@ -4,48 +4,38 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+## 2.3.0 (2026-12-24)
+
 ### New
 - **You feel the road.** The car dips when you brake, leans in bends and moves over bumps. You can turn this off in the settings under *View*.
-- **Accidents look serious.** You see the impact and the damage for about two seconds. Then you read how fast you were. No injured people are shown.
-- **Look left and right.** In practice, a hint reminds you to look at junctions where others go first. The mock test gives you a tip at the end.
-- **Park in a bay.** You park between other cars, forwards or backwards, then drive out again. You can practise it in every city.
-- **Safety check.** The mock test starts with two short questions about the car. They do not count, and you can skip them.
+- **More like the real test.** The mock test starts with two short questions about the car. Then it has a calm first minute and three basic exercises.
+- **Park in a bay.** You park between other cars, forwards or backwards, then drive out again.
 - **Everyday traffic at the right moment.** A mock test brings up to six typical situations, for example a car from the right or people at a turn.
-- **Cars overtake cyclists.** They wait until they have enough room and nobody comes. The demo drive does the same.
+- **Look left and right.** In practice, a hint reminds you to look at junctions where others go first. The mock test gives you a tip at the end.
+- **Accidents look serious.** You see the impact and the damage, then how fast you were. No injured people are shown.
 
 ### Better
-- **Three basic exercises.** Every mock test now has three, as in the real test for class B.
-- **Calm start.** In the first minute of the mock test nothing special happens, so you can get used to the car.
-- **More places to practise.** All areas of Frankfurt now have enough places for the basic exercises.
-- **Large cities load faster.** They also need less memory.
-- **The road is there at once.** You see it from the first picture when you change the place.
-- **Mock test.** A collision ends it. In practice you can drive on.
-- **Right of way.** It is a mistake if somebody who goes first must brake hard for you.
-- **Blocked junctions.** The examiner also sees in real cities that your car blocks the cross traffic.
-- **Surprises.** Only one of three mock tests has one, never more. In free roam, at least two minutes lie between two special situations.
+- **Cyclists.** Other cars overtake them with enough distance. They no longer stop suddenly in a junction.
+- **Other cars.** They brake smoothly, see red lights in time and let you go first where no rule decides.
+- **Surprises.** Only one of three mock tests has one. In free roam, at least two minutes lie between two special situations.
 - **Fair starts.** Cars, cyclists and people start where you cannot see them.
-- **People at a turn.** They wait while your light is red. If they must run because you drive on, it is a mistake.
+- **Right of way.** It is a mistake if somebody who goes first must brake hard or run because of you.
+- **Faster start.** Offenbach loads faster. When you change the place, you see the road from the first picture.
 
 ### Fixed
-- **Cyclists who turn left.** They no longer stand still at a green light.
-- **Cyclists beside you.** They no longer stop suddenly in the middle of a junction.
-- **Parked cars.** They no longer reach into your lane.
-- **Lane change with a stop.** If you must wait in the middle of a lane change, you do not need to look again.
-- **Kerbs.** The examiner sees a mistake only if a wheel really is on the kerb.
-- **Stop line.** One stop beyond the line counts as one mistake.
-- **Back in after a cyclist.** The examiner gives you time to move back calmly. Before, this could count as driving on the wrong side.
-- **Demo drive.** It signals in time, keeps its distance from cyclists and keeps junctions free. It also waits for a car that speeds up.
-- **Other cars.** They let you go first where no rule decides.
-- **Short middle between two lights.** Cars that turn left no longer block each other there.
-- **Other cars and buses.** They brake to a stop and no longer stand still at once. They brake hard only if they must.
-- **Red lights in a row.** Other cars see the second red light in time.
-- **Buses that leave a stop.** They wait until their whole way is free, stay in their lane and no longer touch other cars.
-- **Cars behind you.** They see you in time, also behind a short street, and no longer drive into your car.
-- **Cars that give way.** They decide in time. They are through before the other car comes, or they stop before the line.
-- **Emergency vehicles.** They start only when the way to you is free. They no longer steer back into your car when somebody comes the other way.
-- **Streets with an island.** Where a street splits in two, turning cars no longer touch your car.
-- **Opening doors.** A car door opens only where you can still stop, also in the rain.
-- **Emergency stop.** Other cars keep its street free, so it takes place more often.
+- **Fewer wrong mistakes.** The examiner is fairer at kerbs, at stop lines and when you must stop in a lane change.
+- **Blocked junctions.** The examiner now also sees in real cities that your car blocks the cross traffic.
+- **Turning cars.** They no longer block each other between two lights, or touch your car where a street splits in two.
+- **Parked cars.** They no longer reach into your lane. A door opens only where you can still stop.
+- **Exercises.** All areas of Frankfurt now have enough places for them, and other cars keep the emergency stop free.
+- **Demo drive.** It signals in time, keeps its distance from cyclists and keeps junctions free.
+
+### Kurz auf Deutsch
+- **Du spürst die Straße.** Das Auto nickt beim Bremsen, neigt sich in Kurven und federt über Unebenheiten.
+- **Näher an der echten Prüfung.** Sie beginnt mit zwei Fragen zum Auto und hat drei Grundfahraufgaben. Neu ist die Parklücke.
+- **Typischer Verkehr.** Eine Prüfung bringt bis zu sechs Situationen, zum Beispiel ein Auto von rechts.
+- **Andere Autos.** Sie bremsen sanft und überholen Radfahrer mit genug Abstand.
+- **Fairerer Prüfer.** Er gibt weniger falsche Fehler an Bordsteinen, Haltlinien und beim Spurwechsel.
 
 ## 2.2.1 (2026-12-24)
 
