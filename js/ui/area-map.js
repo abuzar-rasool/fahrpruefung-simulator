@@ -78,6 +78,17 @@ const ringsOf = (rings, shift) =>
   (rings || []).map((ring) => pairs(ring).map(([x, z]) => ({ x: x + shift.x, z: z + shift.z })));
 
 const canStartOn = (road) => !!road.pack || startDirections(MAP, road).length > 0;
+export const streetName = (spot) => spot.street || MAP.edges[spot.edgeId]?.street || '';
+
+export function startNear(one, spotAt) {
+  const middle = spotAt(one.x, one.z);
+  const isThere = (spot) => !!spot && (one.kind !== 'street' || streetName(spot) === one.name[0]);
+  if (isThere(middle) || one.kind !== 'street') return { spot: middle, isThere: isThere(middle) };
+  const road = one.edges.find(canStartOn);
+  const q = road?.poly.at(road.len / 2);
+  const other = q && spotAt(q.x, q.z);
+  return isThere(other) ? { spot: other, isThere: true } : { spot: middle, isThere: false };
+}
 const CITY_NAMES = PLACE_CITIES.map(({ shortDe }) => shortDe);
 const partOf = (graph, shift, roads) => ({
   roads,
