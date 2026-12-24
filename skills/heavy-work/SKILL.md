@@ -11,7 +11,8 @@ description: Run big Glowlane jobs on GitHub's free computers. Load before a ful
 | All tests, stored drives, map fidelity, layout | `npm run test:online` |
 | Bot exams, long drives, routes | `npm run test:online -- deep` |
 | Check of every city | `npm run test:online -- cities` |
-| City builds, speed, real pictures | on your computer: they need local data or a graphics card |
+| Build a city | `npm run test:online -- build <id>` |
+| Speed, real pictures | on your computer: they need a graphics card |
 
 With an open pull request its checks are enough: they are the same tests as `npm run test:online`. For map, traffic, examiner or
 car physics always run `-- deep` too.

@@ -11,22 +11,31 @@ import { houseSources, writeFronts } from './build_house_fronts.js';
 import { buildSkyline } from './build_skyline.js';
 import { buildFacts } from './build_street_facts.js';
 import { checkDrives, checkPack, report } from './city_check.js';
-import { CACHE, RECORDS, ROOT, cityRecord, fallbacks, packDir, sourcesOf } from './city_sources.js';
+import { CACHE, RECORDS, ROOT, cityRecord, fallbacks, packDir, sourcesOf, TILE, isPackFile } from './city_sources.js';
 import { buildGraph, buildPack } from './generate_city.js';
+import {
+  addressesOf,
+  changedInputs,
+  isSame,
+  listFile,
+  listInputs,
+  readList,
+  watchReads,
+  writeList,
+} from './raw_inputs.js';
 import { describeCity } from './register_city.js';
 
-const TILE = /^t_-?\d+_-?\d+\.bin$|^facts_-?\d+_-?\d+\.json$/;
-const PACK = /^(graph|index|facts|fits|bays|fronts|houses|old-places|shop-names)\.json$|^cover\.bin$/;
 const NOT_INPUT = [
   'add_city.js',
+  'city_builds.js',
   'city_check.js',
   'city_look.js',
   'new_city.js',
+  'raw_inputs.js',
   'register_city.js',
   'city_junctions.js',
   'remove_bridges.js',
 ];
-const isPackFile = (name) => PACK.test(name) || TILE.test(name);
 
 function toolsKey() {
   const sha = createHash('sha256');
@@ -38,23 +47,50 @@ function toolsKey() {
 
 export async function runSteps(work, key, steps, log = console.log) {
   const file = path.join(work, 'steps.json');
-  const done = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
+  const done = readList(file) || {};
+  const inputs = done.key === key ? done.inputs || {} : {};
   let kept = done.key === key ? done.steps : [];
-  for (const [i, [name, run]] of steps.entries()) {
-    if (kept[i] === name) {
-      log(`${name}: already done`);
-      continue;
+  const save = () => fs.writeFileSync(file, JSON.stringify({ key, steps: kept, inputs }));
+  const watch = watchReads();
+  try {
+    for (const [i, [name, run]] of steps.entries()) {
+      const changed = inputs[name]?.find((stamp) => !isSame(stamp));
+      if (kept[i] === name && !changed) {
+        log(`${name}: already done`);
+        continue;
+      }
+      if (kept[i] === name) log(`  the raw file ${changed[0]} changed`);
+      log(name);
+      kept = kept.slice(0, i);
+      save();
+      const began = Date.now();
+      watch.take();
+      await run();
+      inputs[name] = watch.take();
+      const gb = (process.resourceUsage().maxRSS / 1e6).toFixed(1);
+      log(`${name}: ${Math.round((Date.now() - began) / 1000)} s, peak memory so far ${gb} GB`);
+      kept.push(name);
+      save();
     }
-    log(name);
-    kept = kept.slice(0, i);
-    fs.writeFileSync(file, JSON.stringify({ key, steps: kept }));
-    const began = Date.now();
-    await run();
-    const gb = (process.resourceUsage().maxRSS / 1e6).toFixed(1);
-    log(`${name}: ${Math.round((Date.now() - began) / 1000)} s, peak memory so far ${gb} GB`);
-    kept.push(name);
-    fs.writeFileSync(file, JSON.stringify({ key, steps: kept }));
+  } finally {
+    watch.stop();
   }
+  return steps.flatMap(([name]) => inputs[name] || []);
+}
+
+async function checkInputs(record, work, stamps, same) {
+  const list = { addresses: addressesOf(record), files: await listInputs(stamps) };
+  writeList(path.join(work, 'inputs.json'), list);
+  const known = readList(listFile(record.id));
+  const changed = known ? changedInputs(known.files, list.files) : [];
+  if (changed.length) console.log(`  note     other raw data than for the published city: ${changed.join(', ')}`);
+  if (same && (changed.length || !known)) {
+    console.log(
+      known ? 'Nothing was published, because --same asks for the same raw data' : `No list ${listFile(record.id)}`,
+    );
+    return null;
+  }
+  return list;
 }
 
 export function publish(from, to, previous) {
@@ -103,10 +139,13 @@ async function buildAll(record, work, dir, offline) {
   const { aerial } = sourcesOf(record);
   const key = createHash('sha256')
     .update(
-      JSON.stringify([{ ...record, startConfirmed: undefined, plates: undefined }, houseSources(record)]) + toolsKey(),
+      JSON.stringify([
+        { ...record, startConfirmed: undefined, startSource: undefined, plates: undefined },
+        houseSources(record),
+      ]) + toolsKey(),
     )
     .digest('hex');
-  await runSteps(work, key, [
+  return runSteps(work, key, [
     [
       'map',
       async () => {
@@ -122,7 +161,10 @@ async function buildAll(record, work, dir, offline) {
   ]);
 }
 
-export async function addCity(id, { manifest = RECORDS, out, offline = false, fresh = false, graph = false } = {}) {
+export async function addCity(
+  id,
+  { manifest = RECORDS, out, offline = false, fresh = false, graph = false, same = false } = {},
+) {
   const record = cityRecord(id, manifest);
   if (record.cities && !out)
     throw new Error(`${id} joins several cities, and the game cannot load it yet. Build it with --out=folder`);
@@ -133,8 +175,12 @@ export async function addCity(id, { manifest = RECORDS, out, offline = false, fr
     throw new Error('Choose an output folder outside public/');
   if (fresh) fs.rmSync(path.join(work, 'steps.json'), { force: true });
   fs.mkdirSync(dir, { recursive: true });
+  let inputs = null;
   if (graph) await onlyGraph(record, dir, offline);
-  else await buildAll(record, work, dir, offline);
+  else {
+    inputs = await checkInputs(record, work, await buildAll(record, work, dir, offline), same);
+    if (!inputs) return false;
+  }
   console.log('check');
   const checks = [checkPack(dir, record)];
   if (!checks[0].problems.length) checks.push(checkDrives(dir));
@@ -150,6 +196,7 @@ export async function addCity(id, { manifest = RECORDS, out, offline = false, fr
   const stamp = new Date().toISOString().replace(/\D/g, '').slice(0, 14);
   const kept = publish(dir, packDir(id), path.join(CACHE, 'previous', `${id}-${stamp}`));
   console.log(`Published ${path.relative(ROOT, packDir(id))}${kept ? `, the old files are in ${kept}` : ''}`);
+  if (inputs) writeList(listFile(id), inputs);
   buildSkyline();
   execFileSync(
     process.execPath,
@@ -182,11 +229,12 @@ if (import.meta.url === 'file://' + process.argv[1]) {
       offline: { type: 'boolean' },
       fresh: { type: 'boolean' },
       graph: { type: 'boolean' },
+      same: { type: 'boolean' },
     },
   });
   if (positionals.length !== 1)
     throw new Error(
-      'Usage: npm run city:add -- <id> [--offline] [--fresh] [--graph] [--manifest=file.json] [--out=folder]',
+      'Usage: npm run city:add -- <id> [--offline] [--fresh] [--graph] [--same] [--manifest=file.json] [--out=folder]',
     );
   if (!(await addCity(positionals[0], values))) process.exitCode = 1;
 }
