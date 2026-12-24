@@ -5,6 +5,8 @@ import { noCarriageway } from '../js/core/carriageway.js';
 import { boxPlaces, placePracticeBoxes } from '../js/core/bays.js';
 import { worldKey } from '../js/core/world-format.js';
 
+const SEEDS_PER_TEST = 12;
+
 export function position(M, start) {
   const p = M.edges[start.edge].poly.at(start.s);
   return { x: p.x, z: p.z, h: Math.atan2(p.dz, p.dx) };
@@ -56,7 +58,7 @@ export function planTests(M, graph, count, stage) {
     M.cityOnly = !realAutobahn(M, town);
     const roads = M.cityOnly ? null : motorway(M.ab);
     const seen = new Set();
-    for (let attempt = 0; seen.size < count && attempt < count * 4; attempt++) {
+    for (let attempt = 0; seen.size < count && attempt < count * SEEDS_PER_TEST; attempt++) {
       const seed = M.seed + attempt;
       M.role = { ...base };
       M.info = { ...info };
