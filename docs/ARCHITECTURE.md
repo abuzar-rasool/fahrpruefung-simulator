@@ -124,8 +124,8 @@ Lower layers never import higher ones. They use one of these:
 - **A practice topic:** a record in `TOPICS` (`js/data/topics.js`) and a finder in `js/sim/topic-places.js`. The finder returns every place for it:
   start, plan, edges on the way, finish and what to stage (`stagePlace` in `js/sim/topic-run.js`). `chooseRound` takes up to five places, never the
   last set again. A town needs three different places. Test: `test/integration/topic-drives-*.test.js`.
-- **A step of the introduction:** `TASKS` in `js/sim/intro-run.js`; card and prompt in `js/ui/intro-text.js`. The next task starts only when `done`
-  is true. See [The introduction](#the-introduction).
+- **A step of the first drive:** `TASKS` in `js/sim/intro-run.js`; card and prompt in `js/ui/intro-text.js`. The next task starts only when `done`
+  is true. See [The first drive](#the-first-drive).
 - **A basic task (Grundfahraufgabe):**
   1. Generated towns: `pickBasicTasks` and `genRoute` in `js/core/map.js`. Whole city: `planExam` in `js/core/exam-route.js`, with the usual time in
      `TASK_S`. `completeTasks` (`js/core/exam-tasks.js`) adds what is missing.
@@ -294,11 +294,12 @@ on a wide screen. `node tools/junction_looks.js [samples] [seeds] [mock tests]` 
 - **People on the pavement** are only a picture (`js/core/streetlife.js`, `js/render/walkers.js`). People who cross and count for the examiner come from
   the traffic simulation.
 
-### The introduction
+### The first drive
 
+- `TASKS` begin as the examiner wants it: signal left, mirror, shoulder check, then go. The car stands at the kerb until all three are done.
 - `introStep` finds the car on the line and says in `INTRO.now.cue` what to do now. `goBack` puts a lost car back for another try. The examiner is
   silent (`EX.quiet`) and the traffic is away.
-- `pickCalmSpot` chooses a wide, straight street near the start with a left turn at the end. Without such a turn the introduction ends after five
+- `pickCalmSpot` chooses a wide, straight street near the start with a left turn at the end. Without such a turn the first drive ends after five
   steps (`withoutTurn`). Without such a street a normal free drive starts.
 - Every way out goes through `closeIntro`, so the next drive has traffic again.
 - `test/helpers/intro-learner.js` is a beginner who does only what the prompts say. `test/unit/intro-run.test.js` lets it drive in every city.
@@ -419,7 +420,10 @@ Small real towns use `scenery.js`. The rules for where scenery may stand are in 
 
 - **Loading screen.** `public/boot.js` is a classic script, so it runs before any module. It keeps its own list of names (`REAL`). The picture
   `public/brand/place-<id>.webp` is the first camera view of the menu, so it fades into nearly the same live view.
-- **First visit:** the question about statistics (`#consent`), once the camera, then the home screen.
+- **First visit:** the question about statistics (`#consent`), then the home screen with the first drive. The camera question comes once, when the
+  player is back in the menu after a drive (`askForCamera` in `js/ui/screens.js`).
+- **First mock test:** `hintsFirst` in the learning progress is true for a new player. It switches *With hints* on and makes the mock test with hints
+  the next step after the first drive. The first mock test sets it to false.
 - **The camera is recommended, never needed.** `js/ui/camrules.js` decides who is asked. `camInUse` is true only when the setup is done. Then the head looks
   and the look keys rest. In a mock test the drive waits when the camera does not see the face.
 - **Automated tests,** `?nointro` and `?debug` skip the loading screen and keep the look keys (`?onboard` turns this off).

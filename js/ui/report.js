@@ -2,6 +2,7 @@ import { escHtml } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { MAP } from '../core/map.js';
 import {
+  isOnboardingDone,
   loadProgress,
   nextAfterDrive,
   recordDrive,
@@ -62,6 +63,7 @@ const LABELS = {
   continue: ['Nochmal fahren', 'Drive again'],
   result: ['Zurück zur Auswertung', 'Back to the result'],
   roam: ROAM_NAME,
+  hints: MODES.train.name,
 };
 
 function againLabel(at, kind) {
@@ -274,6 +276,7 @@ function record({ lesson, lessonCompleted, incomplete, s, top, finished }) {
   const runId = SIM.runId || 0;
   if (runId === recordedRunId) return prog;
   recordedRunId = runId;
+  if (lesson?.onboarding && lessonCompleted && !isOnboardingDone(prog)) busEmit('firstDrive', 'finished');
   if (finished) prog = recordRound(prog);
   else if (lesson && !lesson.again)
     prog = recordLessonAttempt(prog, lesson.id, {

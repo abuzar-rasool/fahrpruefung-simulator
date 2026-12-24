@@ -11,7 +11,7 @@ import { lessonSpotFor } from '../../js/ui/lesson-run.js';
 
 const STEER = ['left', 'right'];
 const SWITCH = ['indL', 'indR'];
-const LOOK = ['shL', 'shR'];
+const LOOK = ['mirror', 'shL', 'shR'];
 const GEARS = { hand: 1.6, first: 2.5, press: 3 };
 const lookByKey = (key) => (LOOK.includes(key) ? [key] : []);
 

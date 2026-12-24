@@ -4,10 +4,16 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### New
+- **Your first drive.** New players start with two minutes on an empty road: signal, mirror, shoulder check, then go. After it, a mock test *With hints* is one click away.
+
 ### Better
+- **First mock test.** For new players *With hints* is on the first time. You can switch it off.
+- **Fewer questions at the start.** The game asks a new player about the camera only after the first drive.
 - **Richer graphics.** Wet roads shine and raindrops make rings in puddles. Lights glow at night, traffic lights have real visors, and the cockpit and car paint have more detail. Slower computers leave out the extra effects.
 
 ### Kurz auf Deutsch
+- **Deine erste Fahrt.** Neue Spieler beginnen mit zwei Minuten auf einer leeren Straße: Blinker, Spiegel, Schulterblick, dann los. Danach führt ein Klick zur Probeprüfung *Mit Hinweisen*. Sie sind beim ersten Mal an und lassen sich ausschalten.
 - **Schönere Grafik.** Nasse Straßen glänzen, und Regentropfen ziehen Ringe in Pfützen. Lichter leuchten nachts, Ampeln haben echte Blenden, Cockpit und Autolack haben mehr Details. Langsamere Computer lassen die Extras weg.
 
 ## 2.4.1 (2026-12-24)

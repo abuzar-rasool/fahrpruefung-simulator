@@ -58,7 +58,7 @@ const learner = (seconds) => {
 };
 
 test(
-  'the visible prompts lead through the first visit one thing at a time, up to free roam and the mock test',
+  'the visible prompts lead through the first visit one thing at a time, up to a mock test with hints',
   ONE_TEST,
   async () => {
     const g = await game('?nointro&mute', () => {
@@ -87,34 +87,33 @@ test(
     const tasks = seen.map(({ task }) => task);
     assert.equal(tasks.at(-1), 'turn');
     assert.deepEqual([...new Set(tasks)].length, 13, tasks.join());
-    assert.match(seen[0].card, /Auf Tempo 20 beschleunigen\s+Schritt 1 von 6/);
+    assert.match(seen[0].card, /Vor dem Losfahren: links blinken\s+Schritt 1 von 6/);
     assert.match(seen.at(-1).card, /Schritt 6 von 6/);
     assert.ok(seen.every(({ keys, faults }) => keys <= 1 && !faults));
 
     await page.waitForFunction(() => SIM.state === 'report');
-    const next = page.locator('#repNext .choice');
-    await next.first().waitFor();
-    assert.deepEqual(
-      (await next.allInnerTexts()).map((text) => text.split('\n')[0]),
-      ['Frei fahren', 'Probeprüfung'],
-    );
-    const [roam, exam] = [await next.first().boundingBox(), await next.last().boundingBox()];
-    assert.deepEqual([roam.width, roam.height, roam.y], [exam.width, exam.height, exam.y], 'two equal choices');
-
-    await next.first().click();
-    assert.equal(await page.locator('#spotList').isVisible(), false);
-    await page.keyboard.press('Enter');
+    assert.deepEqual(await page.locator('#repNext button').allInnerTexts(), [
+      'Probeprüfung mit Hinweisen',
+      'Frei fahren',
+    ]);
+    await page.click('#bAgain');
     await page.waitForFunction(() => SIM.state === 'drive');
     assert.deepEqual(
-      await page.evaluate(() => [INTRO.now, EX.roam, EX.quiet, TR.veh.length > 0]),
-      [null, true, false, true],
-      'a normal free drive with traffic',
+      await page.evaluate(() => [INTRO.now, SIM.mode, SIM.help, EX.roam, EX.quiet, TR.veh.length > 0]),
+      [null, 'train', true, false, false, true],
+      'a mock test with hints and with traffic',
     );
 
     await page.reload();
     await page.waitForFunction(() => window.renderer && document.documentElement.dataset.boot === 'ready');
     assert.equal(await page.locator('#bRoam').isVisible(), true);
-    assert.equal(await page.locator('#bContinue').isVisible(), false, 'the intro is not offered as the start again');
+    assert.equal(
+      await page.locator('#bContinue').isVisible(),
+      false,
+      'the first drive is not offered as the start again',
+    );
+    await page.click('#bExam');
+    assert.equal(await page.locator('#startHints').isChecked(), false, 'the player chooses the second mock test');
     assert.deepEqual(g.errors, []);
   },
 );
@@ -137,7 +136,7 @@ test('leaving the intro early offers it again and free roam', ONE_TEST, async ()
   assert.deepEqual(await page.evaluate(() => [SIM.state, SIM.lesson.id, INTRO.now.task]), [
     'drive',
     'first-drive',
-    'gas',
+    'indL',
   ]);
   assert.deepEqual(g.errors, []);
 });

@@ -52,6 +52,7 @@ test('the home screen marks neither free roam nor the mock test, and keys reach 
   await g.page.focus('#bExam');
   await g.page.keyboard.press('Enter');
   assert.equal(await g.page.locator('#start').isVisible(), true);
+  assert.equal(await g.page.locator('#startHints').isChecked(), false, 'who has driven before sees no change');
   await g.page.keyboard.press('Enter');
   assert.deepEqual(await g.page.evaluate(() => [SIM.state, SIM.mode]), ['drive', 'exam']);
 

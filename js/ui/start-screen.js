@@ -2,6 +2,7 @@ import { MAP, START } from '../core/map.js';
 import { SIM } from '../core/state.js';
 import { escHtml } from '../core/util.js';
 import { busEmit } from '../core/events.js';
+import { loadProgress } from '../core/learning.js';
 import { PLACE_BY_ID } from '../data/places.js';
 import { STATES } from '../data/town-names.js';
 import { EX } from '../sim/examiner.js';
@@ -604,7 +605,7 @@ export function openStart(purpose = 'roam') {
   const city = lastCity();
   Object.assign(PICK, { fromPause, more, city, town: null, query: '', street: null, world: '' });
   const hints = $('startHints');
-  if (hints instanceof HTMLInputElement) hints.checked = false;
+  if (hints instanceof HTMLInputElement) hints.checked = loadProgress().hintsFirst;
   openDialog($('start'));
   for (const id of ['menu', 'pause', 'settings', 'help', 'freeSpot']) $(id).hidden = true;
   germany.open(cities());
@@ -659,6 +660,13 @@ function startExam() {
   }
   busEmit('modeSelected', 'exam');
   APP.startDrive('exam');
+}
+
+export function startWithHints() {
+  rememberPlace(chosenMore() || firstCentre(chosenCity('exam').id, SIM.opt.place).id);
+  SIM.freeSpot = null;
+  keepSeedOnce();
+  startPracticeDrive('train');
 }
 
 export const headingOf = (degrees) => (degrees == null ? null : (degrees * Math.PI) / 180);

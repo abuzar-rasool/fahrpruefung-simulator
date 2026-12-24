@@ -14,7 +14,7 @@ const reverseSteps = 20;
 const half = TYRE.side + 0.18;
 const REVERSE_TINT = 0.25;
 const LINE = { count: 48, from: 3, reach: 40, half: 1, y: 0.041, seconds: 0.35 };
-const LINE_LIGHT = { lane: 1, turn: 1, stop: 0.55 };
+const LINE_LIGHT = { gas: 0.55, offL: 0.55, lane: 1, turn: 1, stop: 0.55 };
 
 export function tyrePaths(p, write, k = p.steeringCurvature) {
   if (p.gear === 'R' || p.sv < 0) return;

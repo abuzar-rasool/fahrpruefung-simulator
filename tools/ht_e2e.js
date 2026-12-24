@@ -52,15 +52,10 @@ const check = (n, ok, info) => {
   check('the city loads', await openPage());
   if (await p.isVisible('#consentNo')) await p.click('#consentNo');
   check(
-    'first visit: the camera comes first, once',
-    await waitFor(() => OB.pg === 'why' && document.getElementById('bObBack').hidden, 60000),
+    'first visit: the first drive comes first, not the camera',
+    await waitFor(() => !OB.open && document.activeElement.id === 'bContinue', 60000),
   );
   await shot('first');
-  await p.click('#bObNoCam');
-  check(
-    'going on with the keys leads to the home screen',
-    await waitFor(() => !OB.open && !document.getElementById('menu').hidden, 3000),
-  );
   await p.click('#bHomeCam');
   check('the setup opens from the home screen', await waitFor(() => OB.open && OB.pg === 'why', 3000));
 
