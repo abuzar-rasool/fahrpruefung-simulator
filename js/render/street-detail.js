@@ -19,8 +19,10 @@ function visorGeometry(yCenter) {
   const pos = [];
   const norm = [];
   const pushTri = (a, b, c, nx, ny, nz) => {
-    pos.push(...a, ...b, ...c);
-    norm.push(nx, ny, nz, nx, ny, nz, nx, ny, nz);
+    for (const corner of [a, b, c]) {
+      pos.push(corner[0], corner[1], corner[2]);
+      norm.push(nx, ny, nz);
+    }
   };
   const arcStart = -Math.PI * 0.62;
   const arcEnd = Math.PI * 0.62;

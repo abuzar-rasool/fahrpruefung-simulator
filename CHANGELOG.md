@@ -5,10 +5,10 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ## Unreleased
 
 ### Better
-- **Sharper, smoother graphics.** WebGPU adds contact shadows, wet-road reflections, glowing lights, 3D traffic-light visors and a richer cockpit while running faster. Effects step down cleanly on slower laptops and WebGL.
+- **Richer graphics.** Wet roads shine and raindrops make rings in puddles. Lights glow at night, traffic lights have real visors, and the cockpit and car paint have more detail. Slower computers leave out the extra effects.
 
 ### Kurz auf Deutsch
-- **Bessere und flüssigere Grafik.** WebGPU bringt Kontaktschatten, Spiegelungen auf nassen Straßen, leuchtende Lichter, 3D-Ampelblenden und ein detaillierteres Cockpit bei kürzerer Rechenzeit.
+- **Schönere Grafik.** Nasse Straßen glänzen, und Regentropfen ziehen Ringe in Pfützen. Lichter leuchten nachts, Ampeln haben echte Blenden, Cockpit und Autolack haben mehr Details. Langsamere Computer lassen die Extras weg.
 
 ## 2.3.0 (2026-12-24)
 

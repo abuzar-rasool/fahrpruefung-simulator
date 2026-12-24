@@ -16,7 +16,6 @@ import {
   output,
   positionView,
   positionWorld,
-  reference,
   reflect,
   renderGroup,
   smoothstep,
@@ -30,7 +29,7 @@ import {
   vec4,
   wgslFn,
 } from 'three/tsl';
-import { streetGlow } from './gpu-light.js';
+import { live, streetGlow } from './gpu-light.js';
 import { GLASS, ROOM_LIGHT, THROUGH_FOG, shellWgsl } from './shell-windows.js';
 import { FACADE_CODE, toWgsl } from './facade-shader.js';
 
@@ -96,7 +95,7 @@ export function masonry(m, table, photos, environment, reach) {
   const cover = front.element(3);
   const near = smoothstep(reach * 0.6, reach * 0.9, far).oneMinus();
   const stone = photos ? mix(plasterOrBrick(photos.walls.map.value, along, relief.w), vec3(1), cover.x) : vec3(1);
-  const wet = reference('value', 'float', environment.envWet).mul(0.14).oneMinus();
+  const wet = live(environment.envWet).mul(0.14).oneMinus();
   const footing = smoothstep(0, 2.6, positionWorld.y).mul(0.28).add(0.72);
   const heightLift = smoothstep(2, 14, positionWorld.y).mul(0.08).add(0.95);
   const wall = mix(paint.mul(0.86), surface.rgb.mul(stone), near).mul(wet).mul(footing).mul(heightLift).toVar();
@@ -110,11 +109,7 @@ export function masonry(m, table, photos, environment, reach) {
     const detail = smoothstep(26, 70, far).oneMinus().mul(step(room.x, 0.5)).mul(0.8);
     inside = mix(inside, picture.mul(vec3(0.98, 0.94, 0.88)).mul(1.25), detail);
   }
-  const daylight = mix(
-    1,
-    uniform(environment.envBas.value).g.max(0.055),
-    reference('value', 'float', environment.envOn),
-  );
+  const daylight = mix(1, uniform(environment.envBas.value).g.max(0.055), live(environment.envOn));
   const grazing = abs(dot(out, eye)).oneMinus();
   const mirror = grazing.pow(3).mul(0.68).add(0.2);
   const street = reflection(reflect(eye.negate(), out), view.w);
@@ -123,7 +118,7 @@ export function masonry(m, table, photos, environment, reach) {
   const hue = fract(evening.mul(57.3).add(seed.mul(9.1)));
   const warm = mix(vec3(1, 0.44, 0.13), vec3(1, 0.68, 0.36), hue);
   const lamp = mix(warm, vec3(0.24, 0.33, 0.54), step(0.93, hue));
-  const lit = step(evening, uniform(environment.envWinOn.value).x).mul(reference('value', 'float', environment.envOn));
+  const lit = step(evening, uniform(environment.envWinOn.value).x).mul(live(environment.envOn));
   const glow = lamp
     .mul(lit)
     .mul(interior.a)
@@ -151,7 +146,7 @@ export function shell(m, environment) {
   const at = vec2(dot(positionWorld, side), positionWorld.y).toVar();
   const pane = paneAt(at, abs(dFdx(at)).add(abs(dFdy(at))), attribute('color', 'vec4').a).toVar();
   const share = uniform(environment.envWinOn.value).x;
-  const lit = mix(step(pane.y, share), share, pane.z).mul(reference('value', 'float', environment.envOn));
+  const lit = mix(step(pane.y, share), share, pane.z).mul(live(environment.envOn));
   m.colorNode = vec4(materialColor.rgb.mul(mix(vec3(1), vec3(...GLASS), pane.x)), 1);
   const room = vec3(...ROOM_LIGHT)
     .mul(pane.x)

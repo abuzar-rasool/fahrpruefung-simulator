@@ -1567,9 +1567,6 @@ export function envInit() {
   envGlowBuild();
   envRainBuild();
   envScreenBuild();
-  if (renderer.finishedPicture && !renderer.userData?.lowEnd && W3.sigLenses?.round?.material) {
-    W3.sigLenses.round.material.color.setScalar(1.38);
-  }
   if (W3.sigLenses?.box) {
     W3.sigLenses.box.geometry.dispose();
     W3.sigLenses.box.geometry = signalHousingGeometry();
@@ -1596,11 +1593,11 @@ export function envInit() {
         name: m.name,
         color: m.color,
         map: m.map,
-        roughness: 0.24,
-        metalness: 0.52,
-        clearcoat: 1,
-        clearcoatRoughness: 0.05,
-        envMapIntensity: 1.45,
+        roughness: m.roughness,
+        metalness: m.metalness,
+        clearcoat: 0.55,
+        clearcoatRoughness: 0.08,
+        envMapIntensity: 0.6,
         side: m.side,
       });
       coat.userData = { ...m.userData, envK: 1 };

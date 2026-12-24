@@ -11,7 +11,6 @@ import {
   positionGeometry,
   positionLocal,
   positionViewDirection,
-  reference,
   referenceAttribute,
   sin,
   smoothstep,
@@ -21,6 +20,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
+import { live } from './gpu-light.js';
 import { installTreeNodes, WIND } from './trees.js';
 
 class LeafLighting extends PhongLightingModel {
@@ -38,7 +38,7 @@ class LeafLighting extends PhongLightingModel {
 }
 
 function sway(mat, amp, normalized) {
-  const t = reference('value', 'float', WIND);
+  const t = live(WIND);
   const phase = positionLocal.xz.dot(vec2(0.37, 0.23));
   const h = positionGeometry.y;
   const weight = (normalized ? h.smoothstep(-1, 1) : h.sub(2).max(0)).mul(amp);

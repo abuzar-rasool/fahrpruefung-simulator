@@ -5,7 +5,7 @@ import { illuminanceToScene } from '../../js/render/light.js';
 import { streetLit } from '../../js/render/gpu-light.js';
 import { bakeCabinAO, pebbleRoughness } from '../../js/render/cabin-detail.js';
 import { signalHousingGeometry } from '../../js/render/street-detail.js';
-import { finishTier } from '../../js/render/gpu-finish.js';
+import { finishedPicture, richPicture } from '../../js/render/gpu-finish.js';
 
 test('sRGB paint enters the linear working space exactly once', () => {
   assert.ok(Math.abs(new THREE.Color(0x808080).r - 0.2158605) < 0.000001);
@@ -80,10 +80,18 @@ test('3D signal housing geometry extends curved sun visors forward in front of t
   geo.dispose();
 });
 
-test('post-processing scales down cleanly across strong, mid-range, low-end and WebGL devices', () => {
-  assert.equal(finishTier({ native: true, lowEnd: false, graphics: 0 }), 'full');
-  assert.equal(finishTier({ native: true, lowEnd: false, graphics: 1 }), 'lite');
-  assert.equal(finishTier({ native: true, lowEnd: false, graphics: 2 }), 'off');
-  assert.equal(finishTier({ native: true, lowEnd: true, graphics: 0 }), 'off');
-  assert.equal(finishTier({ native: false, lowEnd: false, graphics: 0 }), 'off');
+test('the scene keeps one drawing target at every quality step, so no shader is missing after a change', () => {
+  let ratio = 1.5;
+  const drawingSize = (size) => size.set(1280 * ratio, 800 * ratio);
+  const finish = finishedPicture({ samples: 4, getDrawingBufferSize: drawingSize });
+  const target = finish.fit();
+  assert.deepEqual([target.width, target.height, target.samples], [1920, 1200, 4]);
+  ratio = 0.75;
+  assert.equal(finish.fit(), target);
+  assert.deepEqual([target.width, target.height, target.samples], [960, 600, 4]);
+  assert.notEqual(finish.rich, finish.plain);
+});
+
+test('the glow and sharpening switch off after the first quality step down', () => {
+  assert.deepEqual([0, 1, 2, 6].map(richPicture), [true, true, false, false]);
 });

@@ -21,7 +21,6 @@ import {
   normalViewGeometry,
   normalWorld,
   positionWorld,
-  reference,
   reflect,
   sin,
   smoothstep,
@@ -33,7 +32,7 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
-import { puddlesOn, streetGlow } from './gpu-light.js';
+import { live, puddlesOn, streetGlow } from './gpu-light.js';
 
 export function facades(m, rooms, panorama, walls, environment) {
   const shop = m.userData.envWin === 'shop';
@@ -187,7 +186,7 @@ export function cover(m, view, pavers, plain = false) {
 }
 
 export function road(m, kind, image, environment, damage = null, pavers = null) {
-  const wet = reference('value', 'float', environment.envWet);
+  const wet = live(environment.envWet);
   const st = uv().mul(uniform(m.map.repeat));
   const scaled = st.mul(kind === 3 ? 0.56 : 0.32);
   const cell = scaled.floor();
@@ -226,8 +225,8 @@ export function road(m, kind, image, environment, damage = null, pavers = null) 
   );
   m.roughnessNode = mix(dryRough, puddles ? mix(0.22, 0.022, puddles) : 0.32, wet);
   if (puddles) {
-    const rain = reference('value', 'float', environment.envRain);
-    const time = reference('value', 'float', environment.envT);
+    const rain = live(environment.envRain);
+    const time = live(environment.envT);
     const nearRain = puddles.mul(rain).mul(smoothstep(48, 12, viewDist));
     const rippleLayer = (scale, speed, shift) => {
       const grid = positionWorld.xz.mul(scale).add(shift);

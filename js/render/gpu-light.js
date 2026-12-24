@@ -32,10 +32,17 @@ import { LAMP_LIMIT } from './tone.js';
 
 const shared = new WeakMap();
 
-function live(holder) {
-  return uniform(holder.value)
-    .setGroup(renderGroup)
-    .onRenderUpdate(() => holder.value);
+const followed = new WeakMap();
+
+export function live(holder) {
+  let node = followed.get(holder);
+  if (!node) {
+    node = uniform(holder.value)
+      .setGroup(renderGroup)
+      .onRenderUpdate(() => holder.value);
+    followed.set(holder, node);
+  }
+  return node;
 }
 
 function lamps(environment) {

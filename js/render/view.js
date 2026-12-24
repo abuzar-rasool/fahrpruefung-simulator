@@ -140,7 +140,7 @@ async function createRenderer() {
       gpu.gpuTone = tone.streetTone;
       gpu.gpuSurfaces = { ...surfaces, ...facades, streetLit: light.streetLit };
       gpu.finishedPicture = finish.finishedPicture;
-      gpu.finishTier = finish.finishTier;
+      gpu.richPicture = finish.richPicture;
       gpu.capabilities = gpu.backend.capabilities;
       gpu.cockpitNodes = cockpitNodes;
       const deviceLost = gpu.onDeviceLost.bind(gpu);
@@ -222,15 +222,15 @@ export async function init3D() {
   sun.shadow.mapSize.set(shadowSize, shadowSize);
   if (native) sun.shadow.autoUpdate = false;
   const sc = sun.shadow.camera;
-  sc.left = sc.bottom = lowEnd ? -48 : -58;
-  sc.right = sc.top = lowEnd ? 48 : 58;
+  sc.left = sc.bottom = lowEnd ? -65 : -80;
+  sc.right = sc.top = lowEnd ? 65 : 80;
   sc.near = 1;
   sc.far = 420;
   sun.shadow.bias = -0.0006;
   if (v2) {
     sun.shadow.bias = -0.0003;
     sun.shadow.normalBias = 0.03;
-    sun.shadow.radius = lowEnd ? 1.5 : 2;
+    sun.shadow.radius = lowEnd ? 1.5 : 2.5;
   }
   scene.add(sun, sun.target);
   SIM.sun = sun;
@@ -418,8 +418,8 @@ function lightShadowTarget(light) {
 function cityStream() {
   if (!native) lightShadowTarget(SIM.sun);
   const sc = SIM.sun.shadow.camera;
-  sc.left = sc.bottom = -46;
-  sc.right = sc.top = 46;
+  sc.left = sc.bottom = -64;
+  sc.right = sc.top = 64;
   sc.updateProjectionMatrix();
   const ready = streamInit(scene, {
     renderer,
@@ -541,7 +541,7 @@ export async function warmUp(onStep) {
     const clear = warmStandIns(scene);
     try {
       await warmCrowd(async () => {
-        await compileView(null, camera);
+        await compileView(sceneTarget(), camera);
         onStep(2, 3);
         const [mirror] = cockpit.mirrors;
         if (!mirror) return;
@@ -557,6 +557,7 @@ export async function warmUp(onStep) {
     await practiseCrash(fleetCars(), VR.list ?? [], () =>
       pipelines.drawUntilReady(() => render(SIM.state === 'street')),
     );
+    if (sceneTarget()) await pipelines.drawUntilReady(() => [false, true].forEach((rich) => drawMain(rich)));
     render(SIM.state === 'street');
     onStep(3, 3);
     return;
@@ -677,8 +678,7 @@ function driverCamera(now) {
   headThrow(camera, calmView());
   cockpit.spin.rotation.z = -P.wheel;
 }
-const SHADOW_AHEAD = 24;
-function centreOn(fx, fz, sx = fx, sz = fz) {
+function centreOn(fx, fz) {
   sceneryUpdate(fx, fz);
   SIM.sky.position.set(fx, 0, fz);
   SIM.skyline?.at(fx, fz);
@@ -695,9 +695,9 @@ function centreOn(fx, fz, sx = fx, sz = fz) {
     }
     const sc = SIM.sun.shadow.camera;
     const tex = (sc.right - sc.left) / SIM.sun.shadow.mapSize.x;
-    const a = Math.round((sx * sn.u.x + sz * sn.u.z) / tex) * tex;
-    const b = Math.round((sx * sn.v.x + sz * sn.v.z) / tex) * tex;
-    const c = sx * D.x + sz * D.z;
+    const a = Math.round((fx * sn.u.x + fz * sn.u.z) / tex) * tex;
+    const b = Math.round((fx * sn.v.x + fz * sn.v.z) / tex) * tex;
+    const c = fx * D.x + fz * D.z;
     const tx = sn.u.x * a + sn.v.x * b + D.x * c;
     const ty = sn.u.y * a + sn.v.y * b + D.y * c;
     const tz = sn.u.z * a + sn.v.z * b + D.z * c;
@@ -827,27 +827,24 @@ function updateSunGlare() {
   finish.sunScreen.value.set(u, v, intensity, aspect);
   finish.sunTint.value.set(SIM.sun.color.r, SIM.sun.color.g, SIM.sun.color.b);
 }
-function drawMain() {
-  const wanted = renderer.finishTier
-    ? renderer.finishTier({ native, lowEnd, graphics: level.graphics, hasPipeline: !!renderer.finishedPicture })
-    : 'off';
-  if (finish && finish.tier !== wanted) {
-    finish.dispose();
-    finish = null;
-  }
-  if (W3.sigLenses?.round?.material) {
-    W3.sigLenses.round.material.color.setScalar(wanted === 'off' ? 1 : 1.38);
-  }
-  if (wanted !== 'off') {
-    finish ??= renderer.finishedPicture(renderer, scene, camera, wanted);
-    finish.strength.value = SIM.env?.dark ? 0.34 : SIM.env?.rain ? 0.24 : 0.19;
-    finish.ssrMix.value = SIM.env?.wet ? 0.52 : 0.28;
-    finish.aoMix.value = SIM.env?.dark ? 0.55 : 0.72;
-    updateSunGlare();
-    finish.pipeline.render();
-    return;
-  }
+const SIGNAL_GLOW = 1.38;
+function sceneTarget() {
+  if (!renderer.finishedPicture || lowEnd) return null;
+  finish ??= renderer.finishedPicture(renderer);
+  return finish.fit();
+}
+function drawMain(rich = renderer.richPicture?.(level.graphics)) {
+  const target = sceneTarget();
+  if (target) W3.sigLenses?.round?.material.color.setScalar(rich ? SIGNAL_GLOW : 1);
+  renderer.setRenderTarget(target);
   renderer.render(scene, camera);
+  if (!target) return;
+  renderer.setRenderTarget(null);
+  if (rich) {
+    finish.strength.value = SIM.env?.dark ? 0.34 : SIM.env?.rain ? 0.24 : 0.19;
+    updateSunGlare();
+  }
+  finish[rich ? 'rich' : 'plain'].render();
 }
 function drawPicture(street, shownAt) {
   placePlayer();
@@ -857,7 +854,7 @@ function drawPicture(street, shownAt) {
   else if (attract) centreOn(ATTRACT.focus.x, ATTRACT.focus.z);
   else {
     driverCamera(now);
-    centreOn(P.x, P.z, P.x + Math.cos(P.h) * SHADOW_AHEAD, P.z + Math.sin(P.h) * SHADOW_AHEAD);
+    centreOn(P.x, P.z);
   }
   if (STREAM.on) streamUpdate(camera, 0);
   if (!attract && SIM.frame % 3 === 0) dashDraw(cockpit.dash, (TR.time * 1.5) % 1 < 0.5);
@@ -885,7 +882,7 @@ function drawPicture(street, shownAt) {
   if (attract) {
     (native ? SIM.sun.shadow : renderer.shadowMap).needsUpdate = shadowDue();
     renderer.setRenderTarget(null);
-    pipelines.draw(drawMain);
+    pipelines.draw(() => drawMain());
     return;
   }
   camera.updateMatrix();
@@ -894,7 +891,7 @@ function drawPicture(street, shownAt) {
   drawMirrors(shownAt);
   (native ? SIM.sun.shadow : renderer.shadowMap).needsUpdate = shadowDue();
   renderer.setRenderTarget(null);
-  pipelines.draw(drawMain);
+  pipelines.draw(() => drawMain());
 }
 function drawMirrors(shownAt) {
   const checking = P.lookKey === 'mirror' && SIM.state === 'drive';
