@@ -13,7 +13,7 @@ import { TR } from '../../js/sim/traffic.js';
 import { EX } from '../../js/sim/examiner.js';
 import { STREET } from '../../js/sim/street-events.js';
 import { JAM } from '../../js/sim/jam.js';
-import { WINDOW, worldWindow } from '../../js/core/world-window.js';
+import { WINDOW, workTime, worldWindow } from '../../js/core/world-window.js';
 
 const settle = async (drive, p) => {
   for (let i = 0; i < 5000; i++) {
@@ -271,4 +271,12 @@ test('a stale response cannot advance the car beyond the checkpoint and retries 
   await settle(drive, at);
   assert.ok(retried);
   assert.notEqual(drive.view, view);
+});
+
+test('the map gets more time when pictures are slow, and long steps while nobody drives', () => {
+  assert.equal(workTime(20, false), 2);
+  assert.equal(workTime(1000 / 240, false), 1.5);
+  assert.equal(workTime(300, false), 30);
+  assert.equal(workTime(60000, false), 40, 'no long stop after the page was hidden');
+  assert.equal(workTime(1000 / 60, true), 40);
 });

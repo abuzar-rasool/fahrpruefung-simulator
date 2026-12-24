@@ -1,6 +1,7 @@
 import { MAP, START } from '../core/map.js';
 import { mapText } from '../core/map-file.js';
 import { WORLD_BASE, worldCellUrl, testFile, testNumber } from '../core/world-format.js';
+import { workTime } from '../core/world-window.js';
 import { streamDrive } from '../sim/world-drive.js';
 import { P } from '../sim/player.js';
 import { roamSpot } from '../sim/roam.js';
@@ -14,6 +15,8 @@ let drive = null;
 let notice = null;
 let transfer = 0;
 let retryAt = 0;
+let halted = false;
+let pumpedAt = 0;
 let manifest;
 let from;
 
@@ -74,14 +77,17 @@ function show(waiting, failed = false) {
 }
 
 export const connected = () => !!drive;
+export const preparing = () => transfer > 0;
 
 export function workOnWorld() {
   if (!drive || transfer) return;
-  pump();
+  pump(halted);
 }
 
-function pump() {
-  const until = performance.now() + 1.5;
+function pump(standing) {
+  const now = performance.now();
+  const until = now + workTime(now - pumpedAt, standing);
+  pumpedAt = now;
   if (drive.error && until > retryAt) {
     retryAt = until + 2000;
     drive.retry();
@@ -92,12 +98,12 @@ function pump() {
 export function canDrive() {
   if (!drive) return true;
   if (transfer) return false;
-  const ready = drive.ready(P);
-  show(!ready);
-  return ready;
+  halted = !drive.ready(P);
+  show(halted);
+  return !halted;
 }
 
-const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+const breathe = () => new Promise((resolve) => setTimeout(resolve, 0));
 let serial = 0;
 function startFrom(place) {
   if (!place || place === from || !manifest.centres[place]) return;
@@ -119,11 +125,8 @@ export async function prepareStart(mode, spot, boot = false) {
     const started = performance.now();
     while (!drive.ready(where)) {
       if (drive.error || performance.now() - started > 180) show(true);
-      pump();
-      if (drive.pending) {
-        if (boot && drive.working) await new Promise((resolve) => setTimeout(resolve, 0));
-        else await nextFrame();
-      }
+      pump(true);
+      if (drive.pending) await breathe();
       if (turn !== transfer) return null;
     }
     const start = spot && !spot.edgeId && spot.at == null ? roamSpot(MAP, where.x, where.z, { heading: spot.h }) : spot;

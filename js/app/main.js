@@ -1,4 +1,4 @@
-import { canDrive, connected, openWorld, prepareStart, workOnWorld } from './connected.js';
+import { canDrive, connected, openWorld, prepareStart, preparing, workOnWorld } from './connected.js';
 import { busEmit, busOn } from '../core/events.js';
 import {
   MAP,
@@ -319,7 +319,7 @@ export function frame(now) {
   } else padSettle();
   audioUpdate(real);
   followFacts({ x: P.x, z: P.z });
-  drawFrame(now, startedAt);
+  if (!preparing()) drawFrame(now, startedAt);
 }
 
 const CITY_LABEL = { de: 'Der Stadtplan wird geladen', en: 'Loading the city map' };
