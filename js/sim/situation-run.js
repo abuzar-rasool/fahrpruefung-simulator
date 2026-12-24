@@ -131,7 +131,16 @@ function sceneAt({ n, e }, { sit, conn }) {
   return { id: sit.id, sit, node: n, conn, gives, t0: EX.t, share: RUN.share, lost: secondsLostBefore(n), actors: [] };
 }
 
-const arrives = (S, metres) => arrival(S, metres, !S.sit.inOurLane) + S.lost;
+const COMES_LATER = 9;
+const laterAt = ({ node, conn }) => COMES_LATER * mulberry32((textHash(node.id + '|' + conn.in.id) + MAP.seed) | 0)();
+function arrives(S, metres) {
+  const { inOurLane, kind } = S.sit;
+  if (kind !== 'rider') return arrival(S, metres) + S.lost;
+  const rides = arrival(S, metres, false);
+  if (inOurLane) return rides + S.lost;
+  S.later ??= laterAt(S);
+  return rides + Math.min(S.later, arrival(S, metres) - rides) + S.lost;
+}
 
 const laneFree = ({ e, idx, s }) =>
   !e.narrow?.live &&

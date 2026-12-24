@@ -105,7 +105,7 @@ export function driveWithCare(planned, { alone = false, watch } = {}) {
 }
 export const driveAgain = (fault) => driveFrom(againLesson({ code: fault.code, fault, back: fault.back }, 0, 1).spot);
 
-export function driveWithoutLooking(planned) {
+export function driveWithoutLooking(planned, { watch = () => {} } = {}) {
   const { conn, spot } = planned;
   let road = null;
   const begin = () => {
@@ -124,7 +124,10 @@ export function driveWithoutLooking(planned) {
     seconds: LONGEST,
     begin,
     guided: () => AP.on && (!!P.jx || P.e !== conn.in),
-    watch: () => road.step(),
+    watch() {
+      road.step();
+      watch();
+    },
   });
   SIM.lesson = null;
   return report(road);
