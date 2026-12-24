@@ -9,7 +9,8 @@ export const LAYOUT_TESTS = {
     'every page of the camera setup keeps its buttons in reach in a low window, in both languages',
   ],
   'drive-screens.test.js': [
-    'the pause screen fits into a low window and a wide one shows the menus larger',
+    'the pause screen fits into a low window',
+    'a wide window shows the menus larger, and a click on the larger map hits the same street',
     'a fault card leaves the inside mirror free in a small window',
   ],
   'start-screen.test.js': ['the map of the places is large, and the buttons fit into every window'],

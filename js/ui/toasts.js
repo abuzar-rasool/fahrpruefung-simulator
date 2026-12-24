@@ -83,3 +83,4 @@ export function toastsClear() {
 }
 
 busOn('driveStart', toastsClear);
+busOn('keptDriving', toastsClear);

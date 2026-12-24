@@ -11,10 +11,10 @@ import { chosenName } from './seedui.js';
 import { NB } from './verdict.js';
 
 const FIRST_VISIT = {
-  title: ['Zuerst das Auto kennenlernen', 'First, get to know the car'],
+  title: ['Deine erste Fahrt', 'Your first drive'],
   text: [
-    `2${NB}Minuten auf einer ruhigen Straße, eins nach dem anderen: Gas, Lenkung, Bremse, Blinker, Abbiegen.`,
-    `2${NB}minutes on a quiet road, one thing at a time: gas, steering, brake, signals, turning.`,
+    `2${NB}Minuten auf einer leeren Straße: richtig anfahren, lenken, bremsen, blinken, abbiegen.`,
+    `2${NB}minutes on an empty road: set off correctly, steer, brake, signal, turn.`,
   ],
 };
 const CHOOSE = { title: ['Wie möchtest du fahren?', 'How do you want to drive?'], text: null };
@@ -93,13 +93,17 @@ function startLesson(id) {
 }
 
 export function bindHome(focusMenu) {
-  $('bContinue').addEventListener('click', () => startLesson(LESSONS[0].id));
+  $('bContinue').addEventListener('click', () => {
+    busEmit('firstDrive', 'started');
+    startLesson(LESSONS[0].id);
+  });
   $('bTown').addEventListener('click', () => APP.openStart('city'));
   $('bRoam').addEventListener('click', () => APP.openStart('roam'));
   $('bExam').addEventListener('click', () => APP.openStart('exam'));
   $('bLesson').addEventListener('click', () => startLesson($('bLesson').dataset.lesson));
   $('bPractice').addEventListener('click', () => APP.openPractice());
   $('bSkipOnboard').addEventListener('click', () => {
+    busEmit('firstDrive', 'skipped');
     saveProgress(skipOnboarding(loadProgress()));
     refreshHome();
     focusMenu();

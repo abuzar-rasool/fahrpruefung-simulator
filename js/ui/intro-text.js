@@ -3,20 +3,21 @@ import { roundDistance } from './direction.js';
 const card = (icon, de, en) => ({ icon, de, en, stays: true });
 const follow = (icon) => card(icon, 'Der leuchtenden Linie folgen', 'Follow the glowing line');
 const CARDS = {
-  gas: card('speed', 'Auf Tempo 20 beschleunigen', 'Speed up to 20 km/h'),
+  gas: card('speed', 'Losfahren, bis Tempo 20', 'Drive off, up to 20 km/h'),
   left: card('dir-left', 'Kurz nach links lenken', 'Steer left for a moment'),
   right: card('dir-right', 'Und kurz nach rechts', 'And right for a moment'),
   lane: follow('dir-straight'),
   stop: card('stop', 'Bis zum Stillstand bremsen', 'Brake to a full stop'),
-  indL: card('ind-l', 'Nach links blinken', 'Signal left'),
-  count: card('ind-l', 'Drei Sekunden lang blinken', 'Signal for three seconds'),
+  indL: card('ind-l', 'Vor dem Losfahren: links blinken', 'Before you go: signal left'),
+  mirror: card('mirror', 'In den Spiegel schauen', 'Look in the mirror'),
   offL: card('ind-l', 'Blinker wieder ausschalten', 'Signal off again'),
   indR: card('ind-r', 'Nach rechts blinken', 'Signal right'),
-  offR: card('ind-r', 'Und wieder aus', 'And off again'),
+  offR: card('ind-r', 'Blinker wieder ausschalten', 'Signal off again'),
   shL: card('shoulder-l', 'Über die linke Schulter schauen', 'Look over your left shoulder'),
-  shR: card('shoulder-r', 'Und über die rechte Schulter', 'And over your right shoulder'),
+  shR: card('shoulder-r', 'Über die rechte Schulter schauen', 'Look over your right shoulder'),
 };
 const TURN = {
+  count: card('ind-l', 'Drei Sekunden lang blinken', 'Signal for three seconds'),
   ahead: { ...card('', 'Links abbiegen', 'Turn left'), arrow: 'left' },
   now: follow('dir-left'),
   indL: card('ind-l', 'Erst links blinken', 'Signal left first'),
@@ -42,6 +43,7 @@ const PROMPTS = {
   steer: prompt('left', 'dir-left', 'Links lenken', 'Steer left'),
   stop: prompt('brake', 'stop', 'Sanft bremsen', 'Brake gently'),
   slow: prompt('brake', 'speed', 'Auf 10 abbremsen', 'Slow to 10'),
+  mirror: prompt('mirror', 'mirror', 'Spiegel prüfen', 'Check mirror'),
   indL: prompt('indL', 'ind-l', 'Links blinken', 'Signal left'),
   offL: prompt('indL', 'ind-l', 'Nochmal drücken', 'Press again'),
   cancelL: prompt('indL', 'ind-l', 'Blinker aus', 'Signal off'),
@@ -53,12 +55,12 @@ const PROMPTS = {
 };
 const TAP = { de: 'Kurz antippen', en: 'Tap briefly' };
 
-function stepText({ task, step, steps, held, laneLeft, signalLeft }) {
+function stepText({ task, step, steps, held, laneLeft }) {
   if (held) return { subDe: 'Das Auto wartet auf dich', subEn: 'The car waits for you' };
   const de = `Schritt ${step} von ${steps}`;
   const en = `Step ${step} of ${steps}`;
-  if (task !== 'lane' && task !== 'count') return { subDe: de, subEn: en };
-  const left = task === 'lane' ? Math.ceil(laneLeft / 10) * 10 + ' m' : Math.ceil(signalLeft) + ' s';
+  if (task !== 'lane') return { subDe: de, subEn: en };
+  const left = Math.ceil(laneLeft / 10) * 10 + ' m';
   return { subDe: `${de} · noch ${left}`, subEn: `${en} · ${left} to go` };
 }
 
@@ -66,7 +68,7 @@ function goalNow(I) {
   if (I.again?.why === 'steer') return I.keys ? AGAIN.helped : AGAIN.calm;
   if (AGAIN[I.again?.why]) return AGAIN[I.again.why];
   if (I.task !== 'turn') return CARDS[I.task];
-  if (I.held) return TURN[I.cue] || CARDS.count;
+  if (I.held) return TURN[I.cue] || TURN.count;
   return I.room > 0 ? { ...TURN.ahead, metres: roundDistance(I.room) } : TURN.now;
 }
 

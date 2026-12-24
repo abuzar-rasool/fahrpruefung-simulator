@@ -3,6 +3,7 @@ import { busEmit, busOn } from '../core/events.js';
 import { loadProgress, recordDrive, saveProgress } from '../core/learning.js';
 import { EX } from '../sim/examiner.js';
 import { endAccident } from '../sim/accident.js';
+import { canKeepDriving } from '../sim/drive.js';
 import { RUN } from '../sim/situation-plan.js';
 import { INPUT } from '../input/controls.js';
 import { obBind } from './onboard.js';
@@ -36,7 +37,7 @@ export function bindMenu() {
   $('bMenu').onclick = toMenu;
   $('bMenu2').onclick = toMenu;
   for (const id of ['bAgain', 'bRepAlt']) $(id).onclick = () => runNext($(id).dataset.act);
-  $('bRecover').onclick = () => APP.recover();
+  $('bRecover').onclick = () => (SIM.mode === 'exam' ? APP.driveOn() : APP.recover());
   $('bCrashEnd').onclick = () => showReport({ endedEarly: true });
 }
 function runNext(act) {
@@ -48,6 +49,14 @@ function runNext(act) {
   if (act === 'roam' || (act === 'exam' && SIM.mode !== 'exam')) {
     toMenu();
     APP.openStart(act);
+    return;
+  }
+  if (act === 'hints') {
+    APP.startWithHints();
+    return;
+  }
+  if (act === 'driveOn') {
+    APP.driveOn();
     return;
   }
   if (act === 'result') {
@@ -99,13 +108,15 @@ export function crashOpen(cause) {
   $('crashPractice').hidden = exam;
   const go = $('bRecover');
   const end = $('bCrashEnd');
-  go.hidden = exam;
+  const stay = exam && !canKeepDriving();
+  go.hidden = stay;
+  $('crashGoOn').hidden = !exam || stay;
   end.innerHTML = exam ? bi('Auswertung ansehen', 'See result') : bi('Beenden und auswerten', 'End and see result');
-  end.classList.toggle('go', exam);
+  end.classList.toggle('go', stay);
   openDialog($('crash'), $('crashT'));
 }
 export function crashMain() {
-  $(SIM.mode === 'exam' ? 'bCrashEnd' : 'bRecover').click();
+  $($('bRecover').hidden ? 'bCrashEnd' : 'bRecover').click();
 }
 function keepParagraphSigns() {
   for (const id of ['tipDe', 'tipHowDe']) $(id).textContent = $(id).textContent.replace(/§ (?=\d)/g, '§\u00a0');

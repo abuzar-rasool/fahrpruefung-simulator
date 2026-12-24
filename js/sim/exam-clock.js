@@ -198,7 +198,7 @@ function leaveOut(plan) {
 export function noteMissing() {
   leaveOut(EX.plan);
   if (EX.clock.dropped.includes('autobahn') && EX.clock.fast < EXAM.fast.enough) EX.clock.dropped.push('fast');
-  const braked = EX.faults.some(({ code }) => code === 'gb' || code === 'gbok');
+  const braked = [...(EX.test?.faults || []), ...EX.faults].some(({ code }) => code === 'gb' || code === 'gbok');
   const names = [...new Set(EX.clock.dropped)]
     .filter((kind) => kind !== 'gb' || !braked)
     .filter((kind) => kind !== 'fast' || EX.clock.fast < EXAM.fast.enough)

@@ -21,6 +21,7 @@ export const result = (page) =>
 
 export const visitor = () => {
   localStorage.setItem('fahrsimConsent', 'no');
+  localStorage.fahrsimLearn ||= JSON.stringify({ v: 1, onboardingDone: true });
   Object.defineProperty(navigator, 'webdriver', { get: () => false });
   navigator.mediaDevices.enumerateDevices = async () => [{ kind: 'videoinput' }];
   window.addEventListener('pageshow', (ev) => ev.persisted && sessionStorage.setItem('cameBack', '1'));

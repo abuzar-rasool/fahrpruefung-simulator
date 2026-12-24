@@ -13,6 +13,7 @@ import { waterMaterial } from './river-water.js';
 import { GLOW_KINDS, LOD2_KINDS } from './lod2mesh.js';
 import { ROAD_COLOURS, STREAM_TILE, graphRoads, roadIndex, signalHeads } from './stream-mesh.js';
 import { ROAD_LAYERS } from './road-tiles.js';
+import { roadSheets } from './road-sheets.js';
 import { PROP_FIELDS, TREE_FIELDS } from './stream-detail.js';
 import { LAMP_HEADS, propMaterials, propsLoad } from './props.js';
 import { WIND, makeTrees, treeMaterials, treesBake, treesBuild, treesLight, treesUpdate } from './trees.js';
@@ -89,6 +90,8 @@ export const STREAM = {
   city: null,
   statics: new Map(),
   squares: null,
+  sheets: null,
+  sheetsDirty: false,
 };
 
 function lambert(o) {
@@ -494,11 +497,16 @@ function placeRoads(key, made, samples, parent) {
     STREAM.stats.staticBytes = (STREAM.stats.staticBytes || 0) + geometry.userData.bytes;
     if (geo) fixedFrustum(mesh, geometry.boundingBox);
     mesh.receiveShadow = sample.receiveShadow;
-    mesh.layers.set(STREAM_LAYER.far);
+    if (geo && !material && ROAD_LAYERS[name] && !ROAD_LAYERS[name].sign) {
+      mesh.name = name;
+      mesh.userData.sheet = true;
+      mesh.layers.disableAll();
+    } else mesh.layers.set(STREAM_LAYER.far);
     mesh.matrixAutoUpdate = false;
     group.add(mesh);
     roads.push(mesh);
   }
+  STREAM.sheetsDirty = true;
   freeze(group);
 }
 
@@ -520,6 +528,18 @@ function dropRoads(key) {
   }
   st.group.removeFromParent();
   STREAM.statics.delete(key);
+  STREAM.sheetsDirty = true;
+}
+
+function layRoads() {
+  if (!STREAM.sheetsDirty || !STREAM.city) return;
+  STREAM.sheetsDirty = false;
+  STREAM.sheets ??= roadSheets(STREAM.city, STREAM_LAYER.far);
+  STREAM.sheets.show(
+    [...STREAM.statics.values()]
+      .filter(({ group }) => group.visible)
+      .flatMap(({ roads }) => roads.filter((mesh) => mesh.userData.sheet)),
+  );
 }
 
 export function streamSquares(builders, samples, eye) {
@@ -1075,7 +1095,9 @@ function streamStep(camera, budgetMs, budgetBytes) {
       st.gpu = false;
       for (const o of st.group.children) if (o.isMesh && o.geometry.userData.bytes !== undefined) o.geometry.dispose();
     }
-    st.group.visible = show && st.gpu;
+    const visible = show && !!st.gpu;
+    if (st.group.visible !== visible) STREAM.sheetsDirty = true;
+    st.group.visible = visible;
     const mirror = d < STREAM_RANGE.mirrorSignals;
     if (st.small && mirror !== st.mirror) {
       st.mirror = mirror;
@@ -1085,12 +1107,14 @@ function streamStep(camera, budgetMs, budgetBytes) {
   if (nextStatic) {
     nextStatic.gpu = true;
     nextStatic.group.visible = true;
+    STREAM.sheetsDirty = true;
     STREAM.stats.staticUploads = (STREAM.stats.staticUploads || 0) + 1;
     upload(
       STREAM.opts.renderer,
-      nextStatic.group.children.filter((o) => o.isMesh),
+      nextStatic.group.children.filter((o) => o.isMesh && !o.userData.sheet),
     );
   }
+  layRoads();
 }
 
 const SIGNAL_EVERY = { n: 0 };
@@ -1356,6 +1380,9 @@ function streamDispose() {
   STREAM.cover?.map.dispose();
   STREAM.cover = null;
   STREAM.fixed = [];
+  STREAM.sheets?.dispose();
+  STREAM.sheets = null;
+  STREAM.sheetsDirty = false;
   STREAM.city?.removeFromParent();
   STREAM.city = null;
   STREAM.statics.clear();

@@ -16,6 +16,7 @@ export function defaultProgress() {
   return {
     v: VERSION,
     onboardingDone: false,
+    hintsFirst: true,
     skills: {},
     examsPassed: 0,
     examsTaken: 0,
@@ -81,6 +82,7 @@ export function loadProgress() {
         if (Number.isInteger(inARow)) base.situations[id] = Math.max(0, Math.min(SURE, inARow));
       base.lastSituations = textList(raw.lastSituations);
       if (isOnboardingDone(base)) base.onboardingDone = true;
+      base.hintsFirst = typeof raw.hintsFirst === 'boolean' ? raw.hintsFirst : !base.onboardingDone;
     }
   } catch (e) {}
   return base;
@@ -228,6 +230,7 @@ export function nextAfterDrive({
   hasExamRoute = true,
   places = 0,
   round = null,
+  canGoOn = false,
 }) {
   const lesson = (id) => 'lesson:' + id;
   const exam = hasExamRoute ? 'exam' : 'choose';
@@ -245,12 +248,14 @@ export function nextAfterDrive({
   if (kind === 'lesson') {
     const intro = LESSON_BY_ID[lessonId]?.onboarding;
     if (!clean) return { main: 'retry', second: intro ? 'roam' : 'choose' };
-    if (intro) return { main: 'roam', second: exam };
+    if (intro)
+      return progress?.hintsFirst && hasExamRoute ? { main: 'hints', second: 'roam' } : { main: 'roam', second: exam };
     const next = nextOpenLesson(progress, lessonId);
     if (next) return { main: lesson(next), second: exam };
     return hasExamRoute ? { main: 'exam', second: 'choose' } : { main: 'choose', second: 'retry' };
   }
   if (kind === 'exam') {
+    if (canGoOn) return { main: 'driveOn', second: places ? 'again:0' : 'exam' };
     if (!incomplete && verdict !== 'pass' && places) return { main: 'again:0', second: 'exam' };
     if (!incomplete && verdict !== 'pass' && faultLesson) return { main: lesson(faultLesson), second: 'exam' };
     return { main: 'exam', second: places ? 'again:0' : 'same' };

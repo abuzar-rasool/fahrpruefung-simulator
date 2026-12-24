@@ -106,7 +106,7 @@ Lower layers never import higher ones. They use one of these:
 - **Registered hooks.** The scenery knows where a parked car may stand and gives `setKerbCheck(kerbBlocked)` to the traffic.
 - **Driveways.** The scenery places the garages and calls `addDrive` (`core/kerbs.js`) for each, which lowers the kerb. So the kerbs are drawn
   after the scenery. Without a browser there are no driveways; tests add them with `addDrive`.
-- **Event bus** (`core/events.js`): `busEmit` and `busOn` with `beforeDrive`, `driveStart`, `step`, `fault`, `examEnd`, `menu`, `carPlaced`,
+- **Event bus** (`core/events.js`): `busEmit` and `busOn` with `beforeDrive`, `driveStart`, `keptDriving`, `step`, `fault`, `examEnd`, `menu`, `carPlaced`,
   `loadProgress` and `loaded`. A failing listener never breaks the game.
 - **App actions** (`ui/actions.js`): the menu calls `APP.startDrive(mode)`; `app/main.js` fills in `APP`.
 
@@ -124,8 +124,8 @@ Lower layers never import higher ones. They use one of these:
 - **A practice topic:** a record in `TOPICS` (`js/data/topics.js`) and a finder in `js/sim/topic-places.js`. The finder returns every place for it:
   start, plan, edges on the way, finish and what to stage (`stagePlace` in `js/sim/topic-run.js`). `chooseRound` takes up to five places, never the
   last set again. A town needs three different places. Test: `test/integration/topic-drives-*.test.js`.
-- **A step of the introduction:** `TASKS` in `js/sim/intro-run.js`; card and prompt in `js/ui/intro-text.js`. The next task starts only when `done`
-  is true. See [The introduction](#the-introduction).
+- **A step of the first drive:** `TASKS` in `js/sim/intro-run.js`; card and prompt in `js/ui/intro-text.js`. The next task starts only when `done`
+  is true. See [The first drive](#the-first-drive).
 - **A basic task (Grundfahraufgabe):**
   1. Generated towns: `pickBasicTasks` and `genRoute` in `js/core/map.js`. Whole city: `planExam` in `js/core/exam-route.js`, with the usual time in
      `TASK_S`. `completeTasks` (`js/core/exam-tasks.js`) adds what is missing.
@@ -194,6 +194,8 @@ time for each kind of junction, and a usual time for each task. A new kind of ju
   the route has two different ones. The third is parking or reversing at the end (Annex 7 no. 2.1.4.2 FeV).
 - **Bays.** `boxPlaces` (`js/core/bays.js`) reads the places from `bays.json`; without the file it finds some by the shape of the streets.
 - **Calm start.** `calmStart()` (`js/sim/examiner.js`) is true until 60 seconds after pulling out. Ask it before you stage a situation.
+- **Keep driving.** `EX.stopped` names the fault that ended a mock test early. `keepDriving()` (`js/sim/drive.js`) keeps the test in `EX.test`,
+  empties `EX.faults` and puts the car back on its lane with free road. The mode is then `train`, so nothing changes the result.
 - The Frankfurt districts have no complete Autobahn, so their route uses what the area offers.
 - `js/sim/exam-clock.js` compares drive and plan after each junction. A late driver first loses optional sights, then gets a nearer last task, then
   loses the country road. The basic exercises go only if even a drive without delays takes too long. If nothing fits, the examiner asks for a safe
@@ -294,11 +296,12 @@ on a wide screen. `node tools/junction_looks.js [samples] [seeds] [mock tests]` 
 - **People on the pavement** are only a picture (`js/core/streetlife.js`, `js/render/walkers.js`). People who cross and count for the examiner come from
   the traffic simulation.
 
-### The introduction
+### The first drive
 
+- `TASKS` begin as the examiner wants it: signal left, mirror, shoulder check, then go. The car stands at the kerb until all three are done.
 - `introStep` finds the car on the line and says in `INTRO.now.cue` what to do now. `goBack` puts a lost car back for another try. The examiner is
   silent (`EX.quiet`) and the traffic is away.
-- `pickCalmSpot` chooses a wide, straight street near the start with a left turn at the end. Without such a turn the introduction ends after five
+- `pickCalmSpot` chooses a wide, straight street near the start with a left turn at the end. Without such a turn the first drive ends after five
   steps (`withoutTurn`). Without such a street a normal free drive starts.
 - Every way out goes through `closeIntro`, so the next drive has traffic again.
 - `test/helpers/intro-learner.js` is a beginner who does only what the prompts say. `test/unit/intro-run.test.js` lets it drive in every city.
@@ -380,6 +383,8 @@ part. Unclear matches stay without data. Everything else on a front is an estima
   hole is needed (`RIVER_ORDER`). What stands in the water needs a foot down to the bed, for example houses and piers.
 - **Roads** are built on the main thread. `road-works.js` cuts the map into parts, and `road-tiles.js` puts each triangle into one square. All squares
   together are exactly the road built in one piece (`test/unit/road-tiles.test.js`).
+- **One draw for each road layer** (`road-sheets.js`): the driver's view shows all squares in range as one mesh per layer. A square that comes or goes
+  changes only its own part of the buffers. The mirrors still draw the near squares one by one.
 - **When squares are built** (`square-stream.js`): everything within 564 m while the game loads, up to 900 m in slices of about 1 ms per picture, away
   again beyond 1200 m. After a jump the first picture has every square within 100 m.
 - **A new builder** in `W3.squares` has `has(key)` and `*build(key)` with a `yield` after each small step. It returns `[{ name, geometry }]` with a layer
@@ -420,7 +425,10 @@ Small real towns use `scenery.js`. The rules for where scenery may stand are in 
 
 - **Loading screen.** `public/boot.js` is a classic script, so it runs before any module. It keeps its own list of names (`REAL`). The picture
   `public/brand/place-<id>.webp` is the first camera view of the menu, so it fades into nearly the same live view.
-- **First visit:** the question about statistics (`#consent`), once the camera, then the home screen.
+- **First visit:** the question about statistics (`#consent`), then the home screen with the first drive. The camera question comes once, when the
+  player is back in the menu after a drive (`askForCamera` in `js/ui/screens.js`).
+- **First mock test:** `hintsFirst` in the learning progress is true for a new player. It switches *With hints* on and makes the mock test with hints
+  the next step after the first drive. The first mock test sets it to false.
 - **The camera is recommended, never needed.** `js/ui/camrules.js` decides who is asked. `camInUse` is true only when the setup is done. Then the head looks
   and the look keys rest. In a mock test the drive waits when the camera does not see the face.
 - **Automated tests,** `?nointro` and `?debug` skip the loading screen and keep the look keys (`?onboard` turns this off).

@@ -75,7 +75,7 @@ export function practiceItems({ spots, junctions = [], topicPlaces = {}, progres
   const lessons = LESSONS.filter((l) => ANYWHERE.includes(l.id) || spotOf(l.spot)).map((l) => ({
     id: 'lesson:' + l.id,
     lessonId: l.id,
-    name: l.onboarding ? ['Einführung wiederholen', 'Repeat the intro'] : [l.de, l.en],
+    name: l.onboarding ? ['Erste Fahrt wiederholen', 'Repeat the first drive'] : [l.de, l.en],
     minutes: l.minutes,
     status: STATUS[skillStatus(progress, l.id)] || null,
     spot: spotOf(l.spot) || spotOf(l.fallbackSpot),
