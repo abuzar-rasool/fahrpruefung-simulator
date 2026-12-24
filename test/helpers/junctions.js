@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { openFacts } from '../../tools/facts_files.js';
+import { closuresOf } from '../../js/core/closures.js';
 import { MAP } from '../../js/core/map.js';
 import { JUNCTIONS } from '../../js/data/hotspots.js';
 import { startSimDrive } from '../../js/sim/drive.js';
@@ -110,7 +111,23 @@ export function passesTheTests(spotOf) {
   meetsCarefully(spotOf(2), SEEDS[0]);
 }
 
+function closedAtRandom(spot) {
+  const mapped = new Set(MAP.turnBans);
+  const touches = ({ node, edge }) =>
+    spot.scene.nodes.some((n) => n === node || [MAP.edges[edge].a, MAP.edges[edge].b].includes(n));
+  return closuresOf(MAP)
+    .list.filter((cl) => !mapped.has(cl) && touches(cl))
+    .map((cl) => `${spot.id}: ${cl.kind} ${cl.edge}`);
+}
+
 export function junctionTests(id) {
+  test(`${id}: no road is closed at a trained junction, whatever the number of the drive`, () => {
+    for (const seed of SEEDS) {
+      useTown(id, seed);
+      assert.deepEqual(spotsAt(id, 0).flatMap(closedAtRandom), [], `drive ${seed}`);
+    }
+  });
+
   test(`${id}: everybody the situation needs is on the road from the start`, () => {
     useTown(id, 7);
     for (const visit of [0, 1]) for (const spot of spotsAt(id, visit)) everybodyIsThere(spot);
