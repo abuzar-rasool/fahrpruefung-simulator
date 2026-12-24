@@ -9,7 +9,7 @@ import { AP } from '../../js/sim/autopilot.js';
 import { driveStep, startSimDrive } from '../../js/sim/drive.js';
 import { EX, bikeGapNeed } from '../../js/sim/examiner.js';
 import { P } from '../../js/sim/player.js';
-import { TR, mkVeh, placeOnLane, stepVeh } from '../../js/sim/traffic.js';
+import { TR, laneIndex, mkVeh, placeOnLane, stepVeh } from '../../js/sim/traffic.js';
 import { DT, putCar, useTown } from '../helpers/district.js';
 import { emptyTraffic, town } from '../helpers/game.js';
 import { demoFrom } from '../helpers/topic-drive.js';
@@ -106,6 +106,30 @@ test('the demo drive waits before a narrow place for a car that is still turning
     }
   }
   assert.ok(driven >= CITIES.length, `only ${driven} places`);
+});
+
+test('the demo drive gives no misleading signal inside a junction when it changes lanes right behind it', () => {
+  let driven = 0;
+  const laneOn = ({ in: e, inIdx }, { x, z }) => {
+    const { d } = e.poly.project(x, z);
+    return laneIndex(e, inIdx, inIdx === 0 ? d : -d);
+  };
+  const changesLane = (c) => laneOn(c, c.lead.at(0)) !== laneOn(c, c.lead.at(Math.min(20, c.lead.len)));
+  for (const { id } of CITIES) {
+    useTown(id);
+    const longest = turnsOf(MAP)
+      .filter((c) => c.lead && c.in.lanes?.[c.inIdx]?.length > 1 && changesLane(c))
+      .flatMap((c) => waysInto(c).map((q) => [q, c]))
+      .filter(([q]) => !signalSide(q) && q.node.type !== 'pass' && lengthOf(q) > 50 && !q.in.noAI)
+      .toSorted(([a], [b]) => b.poly.len - a.poly.len)
+      .slice(0, PER_CITY);
+    for (const ways of longest) {
+      driven++;
+      const faults = showTheWay(ways);
+      assert.ok(!faults.some((code) => /^ind/.test(code)), `${id} ${ways.map((c) => c.id)}: ${faults}`);
+    }
+  }
+  assert.ok(driven > 0, 'no such place');
 });
 
 test('the demo drive slows down before a sharp swerve into the next lane', () => {

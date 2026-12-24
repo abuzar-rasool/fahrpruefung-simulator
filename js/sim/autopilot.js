@@ -403,7 +403,7 @@ export function apStep(dt, P) {
   P.v = g.v;
   P.ind = ind;
 }
-const DRIFT = { step: 2, look: 3.5, sh: 1.6 };
+const DRIFT = { step: 2, look: 3.5, inside: 1.7, sh: 1.6 };
 const multiLane = (e, idx) => !!(e.lanes && e.lanes[idx] && e.lanes[idx].length > 1);
 function laneAt(e, idx, x, z, prev) {
   const pr = e.poly.project(x, z);
@@ -421,7 +421,8 @@ function driftOn(e, idx, poly, s, d, ln, reach, fresh = false) {
   return null;
 }
 function driftAhead(g, P) {
-  const reach = g.v * DRIFT.look + 10;
+  const inside = g.conn && g.conn.node.type !== 'pass';
+  const reach = inside ? g.v * DRIFT.inside : g.v * DRIFT.look + 10;
   if (g.conn) {
     const c = g.conn;
     const poly = (g.aheadFor === c && g.ahead) || laneOf(g, c.out, c.outIdx);
