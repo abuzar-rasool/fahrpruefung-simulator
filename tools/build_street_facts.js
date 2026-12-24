@@ -45,12 +45,21 @@ export const SOURCES = {
   accidents:
     `Unfallatlas ${YEARS[0]}–${YEARS.at(-1)} · © Statistische Ämter des Bundes und der Länder · dl-de/by-2-0 (https://www.govdata.de/dl-de/by-2-0), bearbeitet · ` +
     'https://unfallatlas.statistikportal.de/',
-  map: '© OpenStreetMap contributors · ODbL 1.0 · https://www.openstreetmap.org/copyright',
+  map: 'Haltestellen, Querungen, Schulen, Kindergärten und Spielplätze: © OpenStreetMap contributors · ODbL 1.0 · https://www.openstreetmap.org/copyright',
   timetable:
-    'Fahrplan: DELFI e.V. / GTFS.DE · CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), bearbeitet · https://gtfs.de/',
+    'Linien und Fahrplan der Haltestellen: DELFI e.V. / GTFS.DE · CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), bearbeitet · https://gtfs.de/',
   stations:
     `Dauerzählstellen ${STATION_YEARS.join('/')} · Bundesanstalt für Straßen- und Verkehrswesen (BASt) · CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), bearbeitet · ` +
     'https://www.bast.de/',
+};
+
+export const LICENCES = {
+  accidents: ['dl-de/by-2-0'],
+  scenes: ['dl-de/by-2-0'],
+  stops: ['ODbL 1.0', 'CC BY 4.0'],
+  crossings: ['ODbL 1.0'],
+  places: ['ODbL 1.0'],
+  traffic: ['CC BY 4.0'],
 };
 
 export const defaultCache = () => path.join(os.homedir(), '.cache', 'street-facts');
@@ -144,7 +153,7 @@ export const unionBox = (boxes) => ({
   e: Math.max(...boxes.map((b) => b.e)),
 });
 
-export function factsOf(graph, { accidents, elements, timetable, counts, countsCredit, stationTables }) {
+export function factsOf(graph, { accidents, elements, timetable, counts, countsCredit, countsLicence, stationTables }) {
   const index = streetIndex(graph);
   const { to } = graphProjection(graph);
   const placed = accidents.map((a) => ({ ...a, ...to(a.lat, a.lon) }));
@@ -184,6 +193,10 @@ export function factsOf(graph, { accidents, elements, timetable, counts, countsC
     places: { kinds: PLACE_KINDS, ...table(PLACE_FIELDS, placesByRoad(index, elements, to)) },
     traffic: table(TRAFFIC_FIELDS, flows),
   };
+  for (const [name, own] of Object.entries(LICENCES)) {
+    const licences = name === 'traffic' && local.length ? [...own, countsLicence] : own;
+    facts[name] = { licences, ...facts[name] };
+  }
   return { facts, index, spots, stops };
 }
 
@@ -231,7 +244,8 @@ export async function buildFacts(record, dir, { offline = false, cache = default
   const counts = known ? readJson(await download(path.join(cache, known.file), known.url, offline)) : null;
   const elements = await mapElements(cache, id, graphBox(graph), offline);
   const countsCredit = known?.credit;
-  const result = factsOf(graph, { accidents, elements, timetable, counts, countsCredit, stationTables });
+  const countsLicence = known?.licence;
+  const result = factsOf(graph, { accidents, elements, timetable, counts, countsCredit, countsLicence, stationTables });
   const text = JSON.stringify(result.facts) + '\n';
   fs.writeFileSync(path.join(dir, 'facts.json'), text);
   console.log(`${id}: ${text.length} characters, ${zlib.gzipSync(text, { level: 9 }).length} bytes gzip`);
