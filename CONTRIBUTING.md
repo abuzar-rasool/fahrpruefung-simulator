@@ -56,7 +56,8 @@ and where to add a city, a lesson, a rule, a sign, a task or a setting.
   `chore/update-eslint`.
 - One topic per pull request. Small pull requests are reviewed fast; large ones wait.
 - Every pull request that changes what a player sees updates the [README](README.md) and the
-  [CHANGELOG](CHANGELOG.md) (section *Unreleased*).
+  [CHANGELOG](CHANGELOG.md) (section *Unreleased*), short and simple:
+  [how to write documents](docs/CONVENTIONS.md#documents-and-release-notes).
 - Pull requests are squash-merged when CI is green.
 - Releases are tagged `vX.Y.Z` (first release: v1.0.0). New entries go under *Unreleased* in the CHANGELOG; a release
   renames that section to the version and date. To release:

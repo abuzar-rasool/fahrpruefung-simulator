@@ -136,6 +136,16 @@ itself, and the explanations that are worth keeping go where they are reviewed a
 - A new text colour pair goes into `PAIRS` in `test/unit/brand.test.js`, which fails below WCAG AA contrast.
 - The logo lives in `public/brand/`. Edit the SVGs, then run `npm run brand` to render the PNGs again.
 
+## Documents and release notes
+
+Write so that a learner understands it at once (ASD-STE100 style).
+
+- One idea in a sentence, at most 20 words. Use everyday words and the active voice.
+- Use one word for one thing. Say each thing once.
+- The CHANGELOG has one line for each change: a short bold title, then at most 25 words. Say what the player gets.
+- Leave out causes, street names and measurements. They belong in the issue or the pull request.
+- When you change a document, cut what is not needed.
+
 ## Layers
 
 `core` → `sim` → `input` → `render`, `audio`, `ui` → `app`, plus `data` (generated data and two hand-written
