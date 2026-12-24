@@ -5,6 +5,7 @@ import { bi } from './dom.js';
 import { keyLabel } from './settings.js';
 
 const PAD = {
+  lights: 'Menu',
   pause: 'View',
   hand: 'A',
   gas: 'RT',
@@ -14,10 +15,18 @@ const PAD = {
   indL: 'LB',
   indR: 'RB',
   mirror: 'B',
+  gear: 'Y',
+  gearUp: 'D-Pad ▲',
+  gearDn: 'D-Pad ▼',
+  clutch: ['L-Stick drücken', 'Press L-Stick'],
   shL: 'D-Pad ◀',
   shR: 'D-Pad ▶',
 };
 const WHEEL = {
+  clutch: ['Kupplungspedal', 'Clutch pedal'],
+  gearUp: 'B5',
+  gearDn: 'B6',
+  lights: 'B3',
   hand: 'B1',
   gas: ['Gaspedal', 'Gas pedal'],
   brake: ['Bremspedal', 'Brake pedal'],
@@ -26,6 +35,7 @@ const WHEEL = {
   indL: 'B6',
   indR: 'B5',
   mirror: 'B2',
+  gear: 'B4',
   shL: 'B8',
   shR: 'B7',
 };
@@ -66,10 +76,15 @@ export function capsKey(actions, kind) {
   return key;
 }
 
+function wheelCap(action) {
+  if (action === 'clutch' && !INPUT.pad?.clutchPedal) return null;
+  if (P.manual ? /^ind/.test(action) : /^gear(Up|Dn)$/.test(action)) return null;
+  return WHEEL[action];
+}
+
 function capText(action, kind) {
   if (!keyWorks(action)) return '';
-  const set = kind === 'pad' ? PAD : kind === 'wheel' ? WHEEL : null;
-  const fixed = set && !(kind === 'wheel' && P.manual && /^ind/.test(action)) ? set[action] : null;
+  const fixed = kind === 'pad' ? PAD[action] : kind === 'wheel' ? wheelCap(action) : null;
   if (Array.isArray(fixed)) return bi(escHtml(fixed[0]), escHtml(fixed[1]));
   if (fixed) return escHtml(fixed);
   const code = keyOf(action);

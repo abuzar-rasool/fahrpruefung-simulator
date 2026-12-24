@@ -103,12 +103,16 @@ const TIPS = {
     'Der Radfahrstreifen (durchgezogene Linie) darf nicht befahren werden.',
     'You may not drive on a cycle lane marked with a solid line.',
   ],
+  advisory: [
+    'Der Schutzstreifen (gestrichelte Linie) gehört zur Fahrbahn. Du darfst nur bei Bedarf darauf fahren, zum Beispiel für Gegenverkehr, und nur wenn kein Radfahrer dort ist. Halten ist dort verboten.',
+    'An advisory cycle lane (dashed line) is part of the road. Drive on it only when you need the room, for example for oncoming traffic, and only when no cyclist is there. You may not stop on it.',
+  ],
   bikegap: [
     'Radfahrer nur mit ausreichendem Seitenabstand überholen: innerorts mindestens 1,5 m, außerorts mindestens 2 m (§ 5 Abs. 4 StVO). Reicht der Platz nicht, dahinter bleiben – Warten ist kein Fehler.',
     'Pass cyclists only with enough side clearance: at least 1.5 m in town and 2 m outside town. If there is no room, stay behind – waiting is never a fault.',
   ],
   bikecross: [
-    'Bevor du auf oder über den Radfahrstreifen fährst (z. B. zum Anhalten am Rand), erst in den Spiegel und dann über die rechte Schulter schauen. Radfahrer kommen oft schnell von hinten.',
+    'Bevor du auf oder über einen Radstreifen fährst (z. B. zum Anhalten am Rand), erst in den Spiegel und dann über die rechte Schulter schauen. Radfahrer kommen oft schnell von hinten.',
     'Before you move onto or across the cycle lane (for example to stop at the kerb), check the mirror and then look over your right shoulder. Cyclists often come up fast from behind.',
   ],
   bikeout: [

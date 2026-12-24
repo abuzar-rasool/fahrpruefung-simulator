@@ -3173,7 +3173,7 @@ function occFoot(g, mw, v3) {
   if (h < 0.3 || y0 > 0.6 || ext > 3.2 || !isFinite(ext)) return null;
   return C.map((c) => [c[0], c[1]]);
 }
-function occSweep() {
+export function findKerbObstacles() {
   if (OCC.swept || !scene) return;
   OCC.swept = true;
   const skip = new Set();
@@ -3245,7 +3245,7 @@ function occVehDim(k) {
   return (OCC.dims[k] = r);
 }
 function kerbBlocked(v) {
-  occSweep();
+  findKerbObstacles();
   const x = v.x;
   const z = v.z;
   const c = Math.cos(v.h);

@@ -41,6 +41,8 @@ export function serve(root = ROOT, cache = 'no-store') {
   );
 }
 
+export const publicAddress = (url) => url.replace('127.0.0.1', 'glowlane.localhost');
+
 const CHROME = [
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   '/usr/bin/google-chrome',

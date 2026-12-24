@@ -21,6 +21,7 @@ import { useAutobahn } from '../core/autobahn.js';
 import { CELL, listGrid, listNear } from '../core/grid.js';
 import { arrowsAllow, bends, headingAlong, hurried, laneTask, unhurriedSeconds } from '../core/lane-choice.js';
 import { levelAt } from '../core/levels.js';
+import { isAdvisory } from '../core/cycle-lanes.js';
 import { onRing, ringExit, ringPart, signalSide } from '../core/roundabouts.js';
 import { openRoads, stepsBack, waysOn } from '../core/open-roads.js';
 
@@ -2120,21 +2121,63 @@ export function roadChecks(dt) {
         20,
       );
   }
-  if (e.bike) {
-    const fromStart = P.dir === 0 ? loc.s - e.trimA : e.len - e.trimB - loc.s;
-    const driving = EX.started && !EX.inBay && !EX.task && P.v > 1 && EX.t - EX.pullOutT > PULL_OUT_S;
-    const onLane = P.lat + 0.9 > e.hw - e.bike + 0.2 && P.apDist > 14 && fromStart > 10;
-    if (tm('bikelane', driving && onLane, dt) > 1.5)
-      exFault(
-        'bikelane',
-        vulnerableNear(15) ? 2 : 1,
-        'FP',
-        'Unzulässiges Befahren des Radfahrstreifens',
-        'Drove on the cycle lane',
-        10,
-      );
-  }
+  if (e.bike) cycleLaneCheck(P, e, loc, dt);
 }
+const CYCLE_LANE = { mouth: 14, start: 10, real: 1.5, noNeed: 4, rider: 1, roomAhead: 60, roomBehind: 10 };
+function cycleLaneCheck(P, e, loc, dt) {
+  const fromStart = P.dir === 0 ? loc.s - e.trimA : e.len - e.trimB - loc.s;
+  const driving = EX.started && !EX.inBay && !EX.task && P.v > 1 && EX.t - EX.pullOutT > PULL_OUT_S;
+  const over = P.lat + 0.9 > e.hw - e.bike + 0.2 && P.apDist > CYCLE_LANE.mouth && fromStart > CYCLE_LANE.start;
+  const advisory = isAdvisory(e, P.dir, loc.s);
+  const onLane = driving && over;
+  if (tm('bikelane', onLane && !advisory, dt) > CYCLE_LANE.real)
+    exFault(
+      'bikelane',
+      vulnerableNear(15) ? 2 : 1,
+      'FP',
+      'Unzulässiges Befahren des Radfahrstreifens',
+      'Drove on the cycle lane',
+      10,
+    );
+  if (tm('advisoryRider', onLane && advisory && riderOnTheLane(P), dt) > CYCLE_LANE.rider)
+    exFault(
+      'advisory',
+      2,
+      'FP',
+      'Radfahrer auf dem Schutzstreifen gefährdet (Anlage 3 StVO, Zeichen 340)',
+      'Drove on the advisory cycle lane next to or close behind a cyclist',
+      10,
+    );
+  if (tm('advisory', onLane && advisory && !needsAdvisoryLane(P), dt) > CYCLE_LANE.noNeed)
+    exFault(
+      'advisory',
+      1,
+      'FP',
+      'Ohne Bedarf auf dem Schutzstreifen für Radfahrer gefahren (Anlage 3 StVO, Zeichen 340)',
+      'Drove on the advisory cycle lane without need',
+      20,
+    );
+}
+const seenFrom = (P, w) => {
+  const ch = Math.cos(P.h);
+  const sh = Math.sin(P.h);
+  return { dx: (w.x - P.x) * ch + (w.z - P.z) * sh, dy: -(w.x - P.x) * sh + (w.z - P.z) * ch };
+};
+const riderOnTheLane = (P) =>
+  TR.veh.some((w) => {
+    if (w.type !== 'bike' || Math.cos(w.h - P.h) < 0.6) return false;
+    const { dx, dy } = seenFrom(P, w);
+    return dx > -6 && dx < Math.max(8, P.v * 1.2) && dy > -1 && dy < 3;
+  });
+const needsAdvisoryLane = (P) =>
+  P.ind === 1 ||
+  !!TR.siren ||
+  TR.veh.some((w) => {
+    const oncoming = Math.cos(w.h - P.h) < -0.5;
+    if (w.type === 'bike' || !(oncoming || w.v < 2)) return false;
+    const { dx, dy } = seenFrom(P, w);
+    return dx > -CYCLE_LANE.roomBehind && dx < CYCLE_LANE.roomAhead && dy > -7 && dy < 0.5;
+  });
 const PASSING = { gain: 1, upTo: ms(30) };
 export function secondsToPass(metres, v) {
   if (v >= PASSING.upTo) return metres / v;
@@ -2402,12 +2445,15 @@ export function bikeLookCheck(dt) {
     const deep = right > edge + BIKE_LOOK.into && fromStart > 10 && P.v > 1;
     if (deep && !EX.bikeIn) EX.bikeIn = { from: latStart(1), done: !settled(latStart(1)) };
     if (EX.bikeIn && !EX.bikeIn.done && tm('bikecross', deep, dt) > BIKE_LOOK.hold) {
+      const advisory = isAdvisory(e, P.dir, loc.s);
       EX.bikeIn.done = true;
       bikeLookFault(
         1,
         EX.bikeIn.from,
-        'Unzureichende Verkehrsbeobachtung vor dem Befahren des Radfahrstreifens',
-        'before moving onto the cycle lane',
+        advisory
+          ? 'Unzureichende Verkehrsbeobachtung vor dem Befahren des Schutzstreifens'
+          : 'Unzureichende Verkehrsbeobachtung vor dem Befahren des Radfahrstreifens',
+        advisory ? 'before moving onto the advisory cycle lane' : 'before moving onto the cycle lane',
       );
     }
     if (right < edge) EX.bikeIn = null;

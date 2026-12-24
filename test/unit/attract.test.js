@@ -69,6 +69,35 @@ for (const [screen, next] of Object.entries(SCREENS))
     assert.ok(seen.change < 40, `the camera jerked with ${seen.change.toFixed(1)} m/s²`);
   });
 
+function openMenu(settledAfter, gap = () => 1000 / 60) {
+  const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 2000);
+  let now = performance.now();
+  let passed = 0;
+  attractStart({ scene: new THREE.Scene(), camera }, true);
+  while (ATTRACT.waiting && passed < 10) {
+    const ms = gap(passed);
+    now += ms;
+    passed += ms / 1000;
+    attractCamera(camera, now, () => passed >= settledAfter);
+    if (ATTRACT.waiting) assert.equal(ATTRACT.fade, 1, 'the street shows before it runs evenly');
+  }
+  return passed;
+}
+
+test('after loading the street stays dark until the city is complete and the pictures come evenly, then it fades in', () => {
+  const opens = openMenu(0.7);
+  assert.ok(opens > 0.7 && opens < 1, `it opened after ${opens.toFixed(2)} s`);
+  assert.equal(ATTRACT.shot, 0);
+  assert.ok(ATTRACT.t < 0.1, 'the first shot starts from its beginning');
+  const stops = openMenu(0.2, (passed) => (passed < 0.9 ? 60 : 1000 / 60));
+  assert.ok(stops > 0.9 && stops < 1.2, `with slow pictures it opened after ${stops.toFixed(2)} s`);
+});
+
+test('a slow computer shows the street after three seconds at the latest', () => {
+  const opens = openMenu(Infinity, () => 90);
+  assert.ok(opens >= 3 && opens < 3.2, `it opened after ${opens.toFixed(2)} s`);
+});
+
 test('beside a standing car the camera only glides: one straight, slow and even movement per shot, without sway', () => {
   const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 2000);
   let now = performance.now();

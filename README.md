@@ -86,6 +86,8 @@ You drive with the keyboard. If your computer has a camera, your first visit ask
 | Headlights / wipers                       | `L` / `J`                                         |
 | Repeat directions / pause                 | `I` / Esc                                         |
 
+Not sure how to reverse? In free roam, stop the car and press the brake again: the screen shows the key.
+
 ### Run locally
 
 With Git and Node.js installed, run these commands and open [Glowlane on your computer](http://localhost:8765/).

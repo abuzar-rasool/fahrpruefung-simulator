@@ -102,7 +102,7 @@ test('the home screen fits the windows of small laptops in both languages, camer
   assert.deepEqual(g.errors, []);
 });
 
-test('in a window too low for them, the wheel reaches the end of the home and the pause screen', ONE_TEST, async () => {
+test('low windows: the wheel reaches the end of home and pause, and no settings tab is cut off', ONE_TEST, async () => {
   const g = await game('?nointro&seed=7&mute', returningPlayer);
   await g.page.setViewportSize({ width: 910, height: 433 });
   const wheelTo = async (id) => {
@@ -122,6 +122,31 @@ test('in a window too low for them, the wheel reaches the end of the home and th
     togglePause();
   });
   await wheelTo('#bPauseSet');
+
+  await g.page.click('#bPauseSet');
+  const cutOff = () =>
+    g.page.evaluate(() =>
+      [...document.querySelectorAll('#settings :is([role="tab"], .setPanel)')]
+        .filter((el) => {
+          const { left, right, top, bottom } = el.getBoundingClientRect();
+          return ![top + 2, bottom - 2].every((y) => el.contains(document.elementFromPoint((left + right) / 2, y)));
+        })
+        .map((el) => el.dataset.tab ?? 'panel'),
+    );
+  for (const font of FONTS) {
+    await useFont(g.page, font);
+    for (const [width, height] of [
+      [1000, 429],
+      [910, 350],
+      [320, 400],
+    ]) {
+      await g.page.setViewportSize({ width, height });
+      assert.deepEqual(await cutOff(), [], `${width} × ${height}, ${font}`);
+    }
+  }
+  await g.page.setViewportSize({ width: 1000, height: 300 });
+  await g.page.keyboard.press('ArrowUp');
+  assert.equal((await cutOff()).includes('sound'), false, 'a key brings the last tab into view');
   assert.deepEqual(g.errors, []);
 });
 
