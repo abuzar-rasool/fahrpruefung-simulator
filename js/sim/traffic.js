@@ -873,11 +873,13 @@ function pastConverging(c, W) {
   return W.s - W.len / 2 > memo.get(c);
 }
 const SPLIT = { step: 0.5, len: 4.5, wid: 2 };
-const splitPair = (c, o) => MAP.info.city && (splitFlows(c, o) || splitFlows(o, c));
+const splitPair = (c, o) => !!MAP.info.city && (splitFlows(c, o) || splitFlows(o, c));
 function carsAlong({ poly }) {
   const cars = [];
-  for (let s = 0; s <= poly.len; s += SPLIT.step)
+  for (let k = 0; k * SPLIT.step < poly.len + SPLIT.step; k++) {
+    const s = Math.min(k * SPLIT.step, poly.len);
     cars.push({ ...poly.at(s), h: poly.heading(s), len: SPLIT.len, wid: SPLIT.wid });
+  }
   return cars;
 }
 function lastTouch(o, c) {
@@ -885,7 +887,7 @@ function lastTouch(o, c) {
   if (!memo.has(c)) {
     const mine = carsAlong(c);
     const last = carsAlong(o).findLastIndex((car) => mine.some((other) => contactTime(car, other) < Infinity));
-    memo.set(c, last * SPLIT.step);
+    memo.set(c, (last + 1) * SPLIT.step);
   }
   return memo.get(c);
 }
@@ -1020,8 +1022,8 @@ export function mustWait(v, n, c, front, dt, room = true) {
       if (W.isPlayer && !n.cr[c.id + '|' + W.conn.id] && W.conn.in === c.out && tightPair(c, W.conn))
         return W.s - W.len / 2 < W.conn.poly.len * 0.6;
       const r = n.cr[c.id + '|' + W.conn.id];
-      if (!r && (v.isGhost || W.isPlayer) && splitPair(c, W.conn)) return W.s < lastTouch(W.conn, c);
-      if (!r || W.s - W.len / 2 > r[1]) return false;
+      if (!r || W.s - W.len / 2 > r[1])
+        return (v.isGhost || W.isPlayer) && splitPair(c, W.conn) && W.s < lastTouch(W.conn, c);
       if (W.isPlayer && learnerStandsShortOfPath(W, r)) return false;
       if (n.type === 'roundabout' && (r[0] - W.s) / Math.max(W.v, 2) > (v.v < 2.5 ? 5.5 : 3.8) + (v.isGhost ? 2 : 0))
         return false;

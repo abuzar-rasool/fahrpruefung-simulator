@@ -37,6 +37,7 @@
   "unit/situation-run.test.js": 40,
   "unit/situations.test.js": 12,
   "unit/speed-limits.test.js": 8,
+  "unit/split-streets.test.js": 6,
   "unit/spots.test.js": 8,
   "unit/stops-in-time.test.js": 10,
   "unit/street-events.test.js": 7,
