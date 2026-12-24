@@ -1,0 +1,94 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { MAP } from '../../js/core/map.js';
+import { signalSide } from '../../js/core/roundabouts.js';
+import { hyp } from '../../js/core/util.js';
+import { CITIES } from '../../js/data/cities.js';
+import { AP } from '../../js/sim/autopilot.js';
+import { driveStep } from '../../js/sim/drive.js';
+import { EX } from '../../js/sim/examiner.js';
+import { P } from '../../js/sim/player.js';
+import { TR, mkVeh, placeOnLane } from '../../js/sim/traffic.js';
+import { DT, putCar, useTown } from '../helpers/district.js';
+import { demoFrom } from '../helpers/topic-drive.js';
+
+const PER_CITY = 3;
+
+test.after(() => Object.assign(MAP, { town: null, city: false, cityOnly: false, built: false }));
+
+const turnsOf = (map) => map.nodeList.flatMap((n) => Object.values(n.connMap || {}).flat()).filter((c) => !c.bike);
+const lengthOf = (c) => c.in.lane[c.inIdx].len;
+const startOf = (c) => (c.inIdx === 0 ? c.in.na : c.in.nb);
+const waysInto = (c) => (startOf(c).conns || []).filter((q) => !q.bike && q.out === c.in && q.outIdx === c.inIdx);
+const evenly = (list, count) => list.filter((_, i) => i % Math.ceil(list.length / count) === 0);
+
+function showTheWay(ways, { v = 8, front = 45, seconds = 40, others = [], each = () => {} } = {}) {
+  const [first] = ways;
+  TR.density = 0;
+  putCar(first.in, first.inIdx, front, v);
+  EX.plan = ways.map((c) => ({ node: c.node.id, out: c.out.id, said: true, calledAt: -60 }));
+  demoFrom({ dir: first.inIdx, s: lengthOf(first) - front - P.len / 2, v });
+  TR.veh.push(...others);
+  const last = ways.at(-1).out;
+  for (let t = 0; t < seconds && !(P.e === last && !P.jx && EX.t > 1); t += DT) {
+    driveStep(DT, { keySteer: false }, null);
+    each();
+  }
+  AP.on = false;
+  return EX.faults.filter((f) => f.sev > 0).map((f) => f.code);
+}
+
+test('the demo drive signals in time when only a short street lies before the turn', () => {
+  let driven = 0;
+  for (const { id } of CITIES) {
+    useTown(id);
+    const places = turnsOf(MAP)
+      .filter((c) => signalSide(c) && startOf(c).type === 'pass' && lengthOf(c) < 20 && c.node.type !== 'pass')
+      .flatMap((c) => waysInto(c).map((q) => [q, c]))
+      .filter(([q]) => lengthOf(q) > 50 && !q.in.noAI);
+    for (const ways of evenly(places, PER_CITY)) {
+      driven++;
+      const faults = showTheWay(ways);
+      assert.ok(!faults.some((code) => /^ind/.test(code)), `${id} ${ways.map((c) => c.id)}: ${faults}`);
+    }
+  }
+  assert.ok(driven >= CITIES.length, `only ${driven} places`);
+});
+
+test('the demo drive slows down before a sharp swerve into the next lane', () => {
+  let driven = 0;
+  const swerve = ({ lead }) => {
+    for (let s = 2; s < lead.len - 2; s += 2) if (Math.abs(lead.turn(s - 2, s + 2)) > 0.5) return true;
+    return false;
+  };
+  for (const { id } of CITIES) {
+    useTown(id);
+    const places = turnsOf(MAP)
+      .filter((c) => c.lead && c.lead.len < 15 && swerve(c))
+      .flatMap((c) => waysInto(c).map((q) => [q, c]))
+      .filter(([q]) => lengthOf(q) > 50 && !q.in.noAI && q.turn === 'straight');
+    for (const ways of evenly(places, PER_CITY)) {
+      driven++;
+      const faults = showTheWay(ways);
+      assert.ok(!faults.includes('lat'), `${id} ${ways.map((c) => c.id)}: ${faults}`);
+    }
+  }
+  assert.ok(driven > 0, 'no such place');
+});
+
+test('the demo drive stays behind a cyclist it cannot pass with enough room', () => {
+  for (const { id } of CITIES) {
+    useTown(id);
+    const way = turnsOf(MAP).find((c) => lengthOf(c) > 200 && c.turn === 'straight' && !c.in.oneway && !c.in.blane);
+    const rider = Object.assign(mkVeh('bike'), { carLane: true, v: 4, vb: 4 });
+    placeOnLane(rider, way.in, way.inIdx, lengthOf(way) - 160 + 5);
+    Object.assign(rider, { carLane: true, lo: -2 });
+    let passed = false;
+    const each = () => {
+      const along = (P.x - rider.x) * Math.cos(rider.h) + (P.z - rider.z) * Math.sin(rider.h);
+      passed ||= along > 0 && hyp(P.x - rider.x, P.z - rider.z) < 6;
+    };
+    const faults = showTheWay([way], { v: 4, front: 160, seconds: 12, others: [rider], each });
+    assert.deepEqual([passed, faults.includes('bikegap')], [false, false], `${id} ${way.id}: ${faults}`);
+  }
+});

@@ -1071,7 +1071,9 @@ export function stepVeh(v, dt) {
     v.conn ? Math.min(limitNow(v.conn.in, SIM.env), limitNow(v.conn.out, SIM.env)) : limitNow(e, SIM.env),
   );
   let v0 = v.type === 'bike' ? v.vb : v.siren ? Math.min(ms(e.limit > 60 ? 115 : 68), v.sirenCap) : limit * v.v0f;
-  if (!v.conn) v0 = Math.min(v0, e.vcap || Infinity, curveAhead(v.poly, v.s, MAP.info.city && v.isGhost ? 1.8 : 2.4));
+  const calm = MAP.info.city && v.isGhost;
+  if (!v.conn) v0 = Math.min(v0, e.vcap || Infinity, calm ? calmPace(v.poly, v.s) : curveAhead(v.poly, v.s, 2.4));
+  if (calm) v0 = Math.min(v0, paceBeyond(v));
   if (e.bumps && !v.conn && v.type !== 'bike') v0 = Math.min(v0, speedBeforeBump(e, edgeS(v), v.idx === 0));
   if (MAP.info.city && v.type !== 'bike') v0 = Math.min(v0, junctionAfterNext(v));
   if (!v.conn) {
@@ -1256,13 +1258,28 @@ let kerbCheck = null;
 export function setKerbCheck(fn) {
   kerbCheck = fn;
 }
-function curveAhead(poly, s, lat = 2.4) {
+const CALM = { bend: 1.8, swerve: 2.4, sharp: 0.3, look: 24, brake: 1.5 };
+function calmPace(poly, s, before = 0) {
+  let cap = curveAhead(poly, s, CALM.bend, before);
+  for (let d = 0; d <= CALM.look && s + d < poly.len; d += 2) {
+    const turn = Math.abs(poly.turn(s + d - 2, s + d + 2));
+    if (turn > CALM.sharp) cap = Math.min(cap, Math.sqrt((CALM.swerve * 4) / turn + 2 * CALM.brake * (d + before)));
+  }
+  return cap;
+}
+function paceBeyond(v) {
+  const c = v.conn || v.next;
+  if (!c) return Infinity;
+  const toExit = v.poly.len - v.s + (v.conn ? 0 : c.poly.len);
+  return calmPace((v.aheadFor === c && v.ahead) || laneOf(v, c.out, c.outIdx), 0, toExit);
+}
+function curveAhead(poly, s, lat, before = 0) {
   let cap = Infinity;
   for (let d = 0; d <= 48 && s + d < poly.len; d += 4) {
     const turn = Math.abs(poly.turn(s + d - 5, s + d + 5));
     if (turn < 0.05) continue;
     const vc = Math.sqrt((lat * 10) / turn);
-    cap = Math.min(cap, Math.sqrt(vc * vc + 2 * 2.2 * d));
+    cap = Math.min(cap, Math.sqrt(vc * vc + 2 * 2.2 * (d + before)));
   }
   return cap;
 }
