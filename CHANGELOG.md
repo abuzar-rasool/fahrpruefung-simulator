@@ -4,16 +4,29 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
-### Improved
-- **The key for reverse is easy to find.** In free roam, stop the car and press the brake again. The screen then shows the key for reverse. In neutral, the screen shows the key with “Press once more”. With a gamepad or a steering wheel you see the button of your device.
+## 2.2.1 (2026-12-24)
+
+### Better
+- **Smooth menu.** The street behind the menu no longer stutters. It needs about 40 % less work.
+- **Reverse is easy to find.** In free roam, stop and press the brake again. The screen shows the key.
+- **Wheel and gamepad.** The hints show the pedals and buttons of your device.
+- **Clear sources.** *Help › Sources* shows which data comes from which source, and its licence.
 
 ### Fixed
-- **The street behind the menu runs smoothly.** Before, it could stutter, most of all right after loading and on a busy computer. After loading, the menu drew every car in the area in each picture, also those behind the camera, and finished the last parts of the city while the street was already in view. It now draws only what you can see, which takes about 40 % less work, and the street fades in when everything is ready, usually after less than a second. You can use the menu at once.
-- **The right message when the game cannot start.** If the download worked but the game itself fails, the loading screen no longer sends you to check your connection. It says that the game could not start and what you can do next.
-- **Steering wheel with manual gears: the screen shows your device.** Hints for the clutch and the gears now name the clutch pedal and the buttons of your wheel or gamepad, not the keys of the keyboard. The hint for the headlights does the same. If your wheel has no clutch pedal, you still see the key.
-- **The settings fit low windows too.** In a very low window, half of the last tab was cut off, and so was the end of the list beside it. The title now stands next to the logo there, and every tab is in view. If a window is lower still, the tabs scroll.
-- **Manual gears: the screen asks for the right gear.** If you must park backwards and you are in neutral, the screen now asks for reverse. Before, it asked for first gear.
-- **Advisory cycle lanes have their own rule.** A cycle lane with a dashed line (Schutzstreifen) is part of the road: you may use it when you need the room, for example for an oncoming car. The examiner counted this as a mistake, as on a real cycle lane with a solid line. It now counts only if you stay on it without need or drive next to or close behind a cyclist there. The line on the road is dashed where the real one is, in every city.
+- **Sharp turns.** The examiner no longer thinks that you drive the wrong way in a very sharp turn.
+- **Sudden queue.** If cars stop beyond a junction and you could not see it in time, it is not your mistake.
+- **Dashed cycle lanes.** You may use them when you need the room. Keep away from cyclists.
+- **Manual gears.** When you park backwards, the screen asks for reverse, not for first gear.
+- **Low windows.** All tabs of the settings are in view.
+- **Start problems.** If the game cannot start, the screen says what you can do.
+- **Silent in the background.** The sound now always stops when you open another tab.
+
+### Kurz auf Deutsch
+- **Flüssiges Menü.** Die Straße hinter dem Menü ruckelt nicht mehr.
+- **Rückwärtsgang.** Halte beim freien Fahren an und tritt noch einmal auf die Bremse. Der Bildschirm zeigt die Taste.
+- **Fairerer Prüfer.** Er bewertet sehr scharfes Abbiegen, plötzlichen Stau und gestrichelte Radstreifen jetzt richtig.
+- **Lenkrad und Gamepad.** Die Hinweise zeigen die Pedale und Knöpfe deines Geräts.
+- **Einstellungen und Start.** Alle Reiter passen in niedrige Fenster. Startet das Spiel nicht, liest du, was du tun kannst.
 
 ## 2.2.0 (2026-12-23)
 

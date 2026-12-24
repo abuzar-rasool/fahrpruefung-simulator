@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { analyticsSuite, FAKE, named, keys, ONE_TEST } from '../helpers/analytics.js';
 import { POLL, browser, publicAddress, serve } from '../helpers/browser.js';
 
-const { game, openGame } = analyticsSuite();
+const { game } = analyticsSuite();
 
 test(
   'analytics: errors are sent as exceptions with fingerprint and version, only after consent',
@@ -159,20 +159,27 @@ test('analytics: a failed start is not sent without consent', ONE_TEST, async ()
 });
 
 test('analytics: a visit from the own computer sends nothing, whatever was answered', ONE_TEST, async () => {
-  for (const host of ['127.0.0.1', 'localhost'])
-    for (const choice of ['yes', 'no']) {
-      const g = await openGame();
-      const sent = [];
-      await g.page.route(/posthog\.com/, (r) => {
-        sent.push(r.request().url());
-        return r.fulfill({ contentType: 'text/javascript', body: FAKE });
-      });
-      await g.page.addInitScript((c) => localStorage.setItem('fahrsimConsent', c), choice);
-      await g.page.goto(g.page.url().replace('127.0.0.1', host));
-      await g.page.waitForFunction(() => document.documentElement.dataset.boot === 'ready', null, POLL);
-      await g.page.evaluate(() => Promise.reject(new Error('rejected boom')) && null);
-      await g.page.waitForTimeout(300);
-      assert.deepEqual(sent, [], host + ' ' + choice);
-      await g.page.context().close();
-    }
+  const srv = await serve();
+  const br = await browser({ picture: false });
+  try {
+    for (const host of ['127.0.0.1', 'localhost'])
+      for (const choice of ['yes', 'no']) {
+        const page = await (await br.newContext({ locale: 'de-DE' })).newPage();
+        const sent = [];
+        await page.route(/posthog\.com/, (r) => {
+          sent.push(r.request().url());
+          return r.fulfill({ contentType: 'text/javascript', body: FAKE });
+        });
+        await page.addInitScript((c) => localStorage.setItem('fahrsimConsent', c), choice);
+        await page.goto(srv.url.replace('127.0.0.1', host) + 'drive.html?nointro&seed=7&mute');
+        await page.waitForFunction(() => document.documentElement.dataset.boot === 'ready', null, POLL);
+        await page.evaluate(() => Promise.reject(new Error('rejected boom')) && null);
+        await page.waitForTimeout(300);
+        assert.deepEqual(sent, [], host + ' ' + choice);
+        await page.context().close();
+      }
+  } finally {
+    await br.close();
+    srv.close();
+  }
 });

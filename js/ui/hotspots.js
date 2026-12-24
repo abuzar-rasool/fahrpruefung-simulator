@@ -88,7 +88,14 @@ export function hotspotHint(otherPrompt = false) {
 }
 
 const LINK = /https:\/\/[^\s)]+/g;
-const inEnglish = (note) => note.replace('bearbeitet', 'modified').replace('Fahrplan', 'Timetable');
+const inEnglish = (note) =>
+  note
+    .replace('bearbeitet', 'modified')
+    .replace('Linien und Fahrplan der Haltestellen', 'Lines and timetable of the stops')
+    .replace(
+      'Haltestellen, Querungen, Schulen, Kindergärten und Spielplätze',
+      'Stops, crossings, schools, kindergartens and playgrounds',
+    );
 const withLinks = (note) =>
   escHtml(note).replace(LINK, (url) => `<a href="${url}" target="_blank" rel="noopener">${url}</a>`);
 

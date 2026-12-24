@@ -7,7 +7,7 @@ import { MAP, buildPieceMap, cityGraphUrl, setCityGraph } from '../../js/core/ma
 import { factsUrl, hazardsNear, loadFacts, readFacts, stopsNear, trafficOf } from '../../js/core/facts.js';
 import { JUNCTIONS } from '../../js/data/hotspots.js';
 import { isTrainedJunction } from '../../js/sim/spots.js';
-import { SOURCES, graphStamp } from '../../tools/build_street_facts.js';
+import { LICENCES, SOURCES, graphStamp } from '../../tools/build_street_facts.js';
 
 const TOWNS = path.join(import.meta.dirname, '..', '..', 'public', 'towns');
 const file = (id, name) => path.join(TOWNS, id, 'v1', name);
@@ -157,6 +157,14 @@ for (const { id } of CITIES)
     assert.equal(raw.graph.stamp, graphStamp(graph), 'the map changed: run node tools/build_street_facts.js');
     assert.equal(readFacts(raw, graph).problem, null);
     for (const source of [SOURCES.accidents, SOURCES.map, SOURCES.timetable]) assert.ok(raw.sources.includes(source));
+    for (const [name, own] of Object.entries(LICENCES)) {
+      assert.deepEqual(raw[name].licences.slice(0, own.length), own, name);
+      for (const licence of raw[name].licences)
+        assert.ok(
+          raw.sources.some((s) => s.includes(licence)),
+          licence,
+        );
+    }
     for (const [name, least] of Object.entries(LEAST[id] || {}))
       assert.ok(raw[name].rows.length >= least, `${id} ${name}`);
   });

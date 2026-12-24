@@ -37,7 +37,7 @@ import {
   trapConfirm,
   trapOptions,
 } from './signtrap.js';
-import { JAM, JAM_SAY, jamAt, jamInit, jamLate, jamStep } from './jam.js';
+import { JAM, JAM_SAY, jamAt, jamInit, jamLate, jamStep, stopWay } from './jam.js';
 import { cornerStep, corrections, releaseRoads, startCornerTask } from './basictasks.js';
 import { brakeLater, clockExit, clockInit, halting, noteMissing, windDown } from './exam-clock.js';
 import { EXAM } from '../core/exam-route.js';
@@ -4433,22 +4433,35 @@ export function jamCheck(dt) {
   }
   const n = P.jx ? P.jx.node : P.apNode;
   const c = P.jx ? P.conn : P.apConn;
-  if (!EX.started || EX.task || !n || !c || !JAM_NODES.includes(n.type) || (!P.jx && P.apDist > 30)) {
+  const decideAt = Math.max(30, stopWay(P.v) + 10);
+  if (!EX.started || EX.task || !n || !c || !JAM_NODES.includes(n.type) || (!P.jx && P.apDist > decideAt)) {
+    JAM.choice = null;
     jamTimers(dt);
     return;
   }
   const full = exitFull(P, c);
-  if (P.jx && P.jx.jamFull == null) P.jx.jamFull = full;
+  const choice = jamChoice(n, full);
+  if (P.jx && P.jx.jamFull == null) P.jx.jamFull = full && (choice.full || choice.stood);
   const depth = P.jx ? (P.s || 0) + P.len / 2 : -P.apDist;
   const still = P.v < 0.3;
   const red = n.type === 'light' && P.e && !P.jx && /^r/.test(sigState(n, P.e.id, TR.time, c.turn));
   const inBox = !!P.jx && depth > jamMargin(c);
   const overLine = n.type === 'light' && depth > 1 && !inBox && !red;
-  const entered = P.jx ? P.jx.jamFull : true;
+  const entered = P.jx ? P.jx.jamFull : choice.full;
   if (tm('jam', full && still && entered && (inBox || overLine) && !jamLate(n), dt) > 1.5) jamFault(n, inBox);
   jamBlockCheck(n, c, dt);
   if (tm('jamwait', full && still && !P.jx && depth <= 1, dt) > 2) JAM.waitedAt = n;
   jamPraise();
+}
+
+function jamChoice(n, full) {
+  const P = EX.P;
+  if (!JAM.choice || JAM.choice.node !== n) JAM.choice = { node: n, full: true, stood: false };
+  const choice = JAM.choice;
+  if (P.jx) return choice;
+  if (P.apDist > stopWay(P.v)) Object.assign(choice, { full, stood: false });
+  else if (P.v < 0.3) choice.stood = full;
+  return choice;
 }
 
 function jamTimers(dt) {
