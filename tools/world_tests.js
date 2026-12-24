@@ -2,10 +2,9 @@ import { START, planCityTest } from '../js/core/map.js';
 import { startFrom } from '../js/core/starts.js';
 import { realAutobahn } from '../js/core/autobahn.js';
 import { noCarriageway } from '../js/core/carriageway.js';
+import { offersTrap } from '../js/core/closures.js';
 import { boxPlaces, placePracticeBoxes } from '../js/core/bays.js';
 import { worldKey } from '../js/core/world-format.js';
-
-const SEEDS_PER_TEST = 12;
 
 export function position(M, start) {
   const p = M.edges[start.edge].poly.at(start.s);
@@ -40,6 +39,7 @@ const bayInTheWay = (M, bays, tests) =>
   tests.flatMap(quietStreets).some((id) => M.edges[id].bay && M.edges[id].bay !== bays.get(M.edges[id]));
 
 const ROUNDS = 4;
+const ATTEMPTS = { withTrap: 2, all: 12 };
 
 const standsInTheWayOf = (M, bays, test) =>
   bayInTheWay(M, bays, [test]) || quietStreets(M).some((id) => usedBays(test).has(id));
@@ -81,17 +81,18 @@ export function planTests(M, graph, count, stage) {
       const found = [];
       const seen = new Set();
       const blocked = new Map();
-      for (let attempt = 0; seen.size < count && attempt < count * SEEDS_PER_TEST; attempt++) {
+      for (let attempt = 0; seen.size < count && attempt < count * ATTEMPTS.all; attempt++) {
         const seed = M.seed + attempt;
         if (skip.has(seed)) continue;
         M.role = { ...base };
         M.info = { ...info };
         M.route = [];
         const bays = allBays(M);
-        const fits = planCityTest(M, town, seed);
+        const planned = planCityTest(M, town, seed);
         stage?.('plan test ' + id + ' seed ' + seed);
         const key = M.route.map((st) => st.out).join();
-        const used = fits && !seen.has(key) ? usedBays(M) : new Set();
+        const fits = planned && !seen.has(key) && (attempt >= count * ATTEMPTS.withTrap || offersTrap(M));
+        const used = fits ? usedBays(M) : new Set();
         keepBays(M, bays, used);
         if (!used.size) continue;
         if (bayInTheWay(M, mapped, [...tests, ...found, M])) {
