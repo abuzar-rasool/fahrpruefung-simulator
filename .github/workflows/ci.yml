@@ -39,6 +39,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run maps
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run build
@@ -76,6 +77,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run maps
       - name: Run the logic test files of this job
         env:
           FILES: ${{ matrix.files }}
@@ -120,6 +122,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run maps
       - run: npm run build
       - name: Run the browser test files of this job
         env:
@@ -154,6 +157,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run maps
       - run: sh tools/make_dist.sh
       - run: node tools/layout_tests.js
 

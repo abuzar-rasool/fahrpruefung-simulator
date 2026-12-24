@@ -67,6 +67,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run maps
       - name: Drive four at a time
         env:
           COMMANDS: ${{ matrix.commands }}
@@ -92,6 +93,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run maps
       - run: npm run build
       - name: Drive three at a time
         env:
@@ -113,6 +115,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run maps
       - name: Drive four at a time with numbers that no night had before
         run: |
           set -o pipefail

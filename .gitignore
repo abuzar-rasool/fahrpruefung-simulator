@@ -28,6 +28,10 @@ tools/elevenlabs.js
 # Intermediate output of the Blender scripts (the game uses js/data/)
 models/
 
+# Large maps come from a GitHub release (npm run maps)
+public/worlds/
+.maps-*/
+
 # Local OSM downloads and district previews
 .district-cache/
 dev/generated/

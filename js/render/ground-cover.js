@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { worldKey, WORLD_SIZE } from '../core/world-format.js';
 import { decodeCover, greenCell } from '../core/cover.js';
+import { mapBytes } from '../core/map-file.js';
 
 const SIZE = 1024;
 const REFILL = 260;
@@ -12,7 +13,7 @@ export async function loadCover(base, info) {
   try {
     const res = await fetch(base + info.file);
     if (!res.ok) throw new Error(String(res.status));
-    return coverWindow(decodeCover(new Uint8Array(await res.arrayBuffer())));
+    return coverWindow(decodeCover(await mapBytes(res)));
   } catch (err) {
     console.warn('Ground cover unavailable', err);
     return null;

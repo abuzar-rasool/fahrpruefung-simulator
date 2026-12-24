@@ -20,6 +20,7 @@ The checker rebuilds the reference map and visits cells in reverse order.
   All parts carry the same format and revision. The revision is made from the written cells, tests and manifest,
   so any change of data or build code gives a new one. Change `WORLD_VERSION` when the format changes.
 - `map.json` holds the streets, names, districts and city borders in whole metres. The start screen loads it to choose a street.
+- Finished maps live in a [GitHub release](CITIES.md#large-maps-live-in-a-github-release), not in git.
 - `test_ID_N.json` holds one route, its tasks, traps, start, motorway chains and required cells.
   Only starts marked `exam` get tests. A single-centre graph uses its own id. Without districts, the splitter skips planning.
 

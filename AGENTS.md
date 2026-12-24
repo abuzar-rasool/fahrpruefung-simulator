@@ -30,6 +30,7 @@ Load [skills/easy-writing/SKILL.md](skills/easy-writing/SKILL.md) before you wri
 | `npm test` | All logic tests in `test/unit/` and `test/integration/` |
 | `npm run test:city` | 3 stored drives in Offenbach must replay exactly |
 | `npm run fidelity` | Compares the Offenbach map with its sources |
+| `npm run maps` | Fetches the maps of large cities that are not in git ([how](docs/CITIES.md#large-maps-live-in-a-github-release)) |
 | `npm run build` | Builds the game into `dist/` |
 | `npm run test:e2e` | Builds, then tests the real page in headless Chrome |
 | `npm run test:bot` | Builds, then a test bot drives 10 full exams |

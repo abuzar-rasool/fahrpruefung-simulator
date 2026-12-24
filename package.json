@@ -5,7 +5,8 @@
   "description": "Browser simulator for the German practical driving test (Klasse B), with head tracking for mirror and shoulder checks.",
   "license": "UNLICENSED",
   "scripts": {
-    "start": "vite",
+    "start": "node tools/maps.js hint && vite",
+    "maps": "node tools/maps.js",
     "city:generate": "node tools/generate_city.js",
     "city:new": "node tools/new_city.js",
     "city:add": "node tools/add_city.js",
