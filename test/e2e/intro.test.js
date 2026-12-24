@@ -70,6 +70,7 @@ test(
     await page.click('#bContinue');
     await page.waitForFunction(() => SIM.state === 'drive' && INTRO.now);
     const seen = [];
+    const tasks = [await page.evaluate(() => INTRO.now.task)];
     for (let k = 0; k < 40; k++) {
       await page.waitForFunction((n) => SIM.frame > n, await page.evaluate(() => SIM.frame + 1));
       seen.push(
@@ -82,9 +83,9 @@ test(
       );
       const next = await page.evaluate(() => driveUntilNextTask());
       if (next === 'done') break;
+      tasks.push(next);
       assert.notEqual(next, seen.at(-1).task, 'the prompts do not lead on: ' + (await onScreen(page)));
     }
-    const tasks = seen.map(({ task }) => task);
     assert.equal(tasks.at(-1), 'turn');
     assert.deepEqual([...new Set(tasks)].length, 13, tasks.join());
     assert.match(seen[0].card, /Vor dem Losfahren: links blinken\s+Schritt 1 von 6/);
