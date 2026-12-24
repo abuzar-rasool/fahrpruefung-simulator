@@ -15,7 +15,7 @@
 
 </div>
 
-You need a computer and nothing else. New here? The game starts with an introduction of two minutes.
+You need a computer and nothing else. New here? Your first drive takes two minutes and shows you how to set off, steer, brake and turn.
 
 - **Take a mock test.** An examiner gives directions for up to 30 minutes, on a new route each time.
 - **Meet typical traffic.** A mock test brings up to six situations, for example a car from the right.

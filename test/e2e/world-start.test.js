@@ -24,8 +24,10 @@ const filesOf = (graph) => {
   ];
 };
 const game = gameSuite(new Map([...filesOf(joinedCities()), ...filesOf(munich)]));
-const visitorOnRequest = () =>
+const visitorOnRequest = () => {
   Object.defineProperty(navigator, 'webdriver', { get: () => !globalThis.actsAsVisitor, configurable: true });
+  localStorage.fahrsimLearn ||= JSON.stringify({ v: 1, onboardingDone: true });
+};
 const driving = () => window.SIM?.state === 'drive';
 const where = () => ({
   mode: SIM.mode,

@@ -54,8 +54,7 @@ test('the intro names one goal and one key at a time, short and in both language
       },
     });
   for (let n = 1; n <= INTRO_STEPS; n++) assert.ok(steps.has(`Schritt ${n} von ${INTRO_STEPS}`), 'step ' + n);
-  for (const text of ['Schritt 2 von 6 · noch 10 m', 'Schritt 4 von 6 · noch 1 s', 'Das Auto wartet auf dich'])
-    assert.ok(steps.has(text), text);
+  for (const text of ['Schritt 3 von 6 · noch 10 m', 'Das Auto wartet auf dich']) assert.ok(steps.has(text), text);
 });
 
 test('a failed try is explained in a few words, and mouse or gamepad players are not told to tap', () => {

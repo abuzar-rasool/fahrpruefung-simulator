@@ -46,6 +46,31 @@ test('analytics: pause, instructions, tips, report, settings and town style even
   await g.page.context().close();
 });
 
+test(
+  'analytics: the first drive counts its start, its first finish and a skip, and nothing else',
+  ONE_TEST,
+  async () => {
+    const g = await game('yes');
+    const actions = async () => (await named(g, 'first_drive')).map((c) => c.p);
+    await g.page.click('#bContinue');
+    await g.page.evaluate(() => showReport({ lessonCompleted: true }));
+    assert.deepEqual(await actions(), [{ action: 'started' }, { action: 'finished' }]);
+    await g.page.evaluate(() => {
+      APP.startLesson('first-drive');
+      showReport({ lessonCompleted: true });
+    });
+    assert.equal((await actions()).length, 2, 'a repeat is not a first drive');
+    await g.page.evaluate(() => {
+      toMenu();
+      localStorage.removeItem('fahrsimLearn');
+      busEmit('menu');
+    });
+    await g.page.click('#bSkipOnboard');
+    assert.deepEqual((await actions()).at(-1), { action: 'skipped' });
+    await g.page.context().close();
+  },
+);
+
 test('analytics: WebGL context loss is reported', ONE_TEST, async () => {
   const g = await game('yes', '?nointro&seed=7&webgpu=0');
   await g.page.evaluate(() => {

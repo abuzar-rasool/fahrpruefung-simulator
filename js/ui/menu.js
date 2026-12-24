@@ -50,6 +50,10 @@ function runNext(act) {
     APP.openStart(act);
     return;
   }
+  if (act === 'hints') {
+    APP.startWithHints();
+    return;
+  }
   if (act === 'result') {
     showResultAgain();
     return;

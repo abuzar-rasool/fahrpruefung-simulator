@@ -117,7 +117,7 @@ test(
     await g.page.click('#bExam');
     assert.equal(await go(), 'Probeprüfung in Offenbach starten');
     assert.equal(await hints(), true, 'one test centre: the test starts right here');
-    assert.equal(await g.page.locator('#startHints').isChecked(), false);
+    assert.equal(await g.page.locator('#startHints').isChecked(), true, 'a new player gets hints the first time');
     await g.page.click('#startList [data-start="city:frankfurt"]');
     assert.equal(await go(), 'Probeprüfung in Frankfurt starten');
     await g.page.keyboard.press('Escape');
@@ -200,6 +200,7 @@ test('a city with several test centres asks for one of them, on the map or in th
   await g.page.click('#bStartGo');
   await g.page.click('#startList [data-start="centre:muster-3"]');
   assert.equal(await text('#bStartGo'), 'Probeprüfung starten');
+  await g.page.click('#startHints');
   await g.page.click('#bStartGo');
   assert.deepEqual(await g.page.evaluate(() => [SIM.state, SIM.mode, SIM.opt.place]), ['drive', 'exam', 'muster-3']);
   await g.page.evaluate(() => toMenu());
