@@ -64,6 +64,9 @@ the cells in `public/worlds/rhein-main/` and the house tiles in `public/towns/rh
 such as Munich. To try this, run `npm run build`, then `node tools/world_server.js [--port N] [--dist DIR] WORLD PACK [WORLD PACK …]`, and
 open the address it prints. The mock test lists only cities with a test centre.
 
+**Practice opens the small maps** (`practicePlaces` in `js/ui/area-map.js`), because a joined map offers only what is loaded near the start.
+A city with several small maps asks which one. An exercise chosen in the pause of a drive uses the open map.
+
 An old link such as `?town=offenbach&city=1&seed=7` still opens the small map of that place, until the player chooses a place.
 A drive in another city of the same map needs no new page (`startAt` in `js/sim/world-drive.js`).
 

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { defaultProgress, skipOnboarding } from '../../js/core/learning.js';
 import { GAME, POLL, browser, serve } from '../helpers/browser.js';
 import { visitor } from '../helpers/interruptions.js';
 import { gameSuite } from '../helpers/suite.js';
@@ -366,3 +367,75 @@ test('a new version downloads only what changed, and one release removes the kep
     fs.rmSync(dist, { recursive: true });
   }
 });
+
+test(
+  'practice opens the small map, and the free drive goes on where it ended on the joined map',
+  ONE_TEST,
+  async () => {
+    const srv = await serve();
+    const br = await browser();
+    try {
+      const page = await (await br.newContext({ viewport: { width: 1280, height: 800 }, locale: 'de-DE' })).newPage();
+      page.setDefaultTimeout(POLL.timeout);
+      const errors = [];
+      page.on('pageerror', (e) => errors.push(String(e)));
+      await page.addInitScript(visitor);
+      const learnt = skipOnboarding(defaultProgress());
+      learnt.skills['junction-taunusring'] = { attempts: 2, completed: 2, clean: 2, needsReview: false };
+      await page.addInitScript((progress) => {
+        if (!localStorage.getItem('fahrsimLearn')) localStorage.setItem('fahrsimLearn', JSON.stringify(progress));
+      }, learnt);
+      const opened = (key, id) =>
+        page.waitForFunction(
+          ([k, v]) => new URLSearchParams(location.search).get(k) === v && document.getElementById('boot')?.hidden,
+          [key, id],
+          POLL,
+        );
+      const saved = (key) => page.evaluate((k) => JSON.parse(localStorage.getItem(k) || '{}'), key);
+      const rows = () =>
+        page.locator('#spotList .pickRow').evaluateAll((all) => all.map((row) => row.dataset.item).join());
+
+      await page.goto(srv.url + 'drive.html?world=rhein-main&place=offenbach-start&nointro&mute&go=roam');
+      await opened('world', 'rhein-main');
+      await page.waitForFunction(() => document.getElementById('drive')?.checkVisibility(), null, POLL);
+      await page.keyboard.press('Escape');
+      await page.click('#bMenu');
+      const { stops } = await saved('fahrsim');
+      assert.equal(stops.offenbach.pack, 'rhein-main');
+      await page.click('#bPractice');
+      await opened('town', 'offenbach');
+      await page.waitForSelector('#spotList .pickRow', POLL);
+      assert.match(await rows(), /topic:autobahn.*junction-taunusring/);
+      assert.match(await page.locator('[data-item="lesson:junction-taunusring"] .state').innerText(), /sicher/);
+      await page.click('[data-item="lesson:junction-taunusring"]');
+      await page.click('#spotGoBtn');
+      await page.waitForFunction(() => document.getElementById('drive')?.checkVisibility(), null, POLL);
+      await page.keyboard.press('Escape');
+      await page.click('#bMenu');
+      assert.deepEqual((await saved('fahrsim')).stops, stops, 'practice does not move the last stop');
+
+      await page.click('#bPractice');
+      await page.click('#bSpotPlace');
+      await page.click('#startList [data-start="city:frankfurt"]');
+      await page.click('#bStartGo');
+      assert.equal(await page.locator('#startList .pickRow').count(), 3);
+      await page.click('#startList [data-start="centre:rebstock"]');
+      await page.click('#bStartGo');
+      await opened('town', 'frankfurt-rebstock');
+      await page.waitForSelector('#spotList .pickRow', POLL);
+      assert.match(await rows(), /junction-oeser/);
+
+      await page.keyboard.press('Escape');
+      await page.click('#bRoam');
+      await page.click('#startList [data-start="city:offenbach"]');
+      assert.equal(await page.locator('#startNote').innerText(), 'Du startest dort, wo du zuletzt gefahren bist.');
+      await page.click('#bStartGo');
+      await opened('world', 'rhein-main');
+      await page.waitForFunction(() => document.getElementById('drive')?.checkVisibility(), null, POLL);
+      assert.deepEqual(errors, []);
+    } finally {
+      await br.close();
+      srv.close();
+    }
+  },
+);
