@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MAP, splitFlows } from '../../js/core/map.js';
+import { MAP, sigState, splitFlows } from '../../js/core/map.js';
 import { CITIES } from '../../js/data/cities.js';
 import { P } from '../../js/sim/player.js';
 import { useTown } from '../helpers/district.js';
 
 const STEP = 0.5;
+const SEVERAL_CYCLES = 300;
 const ALLOWED_OVERLAP = 0.5;
 const TIGHTEST = { mapEdge: 2.4, betweenJunctions: 0.8 };
 
@@ -49,7 +50,14 @@ function deepestOverlap(a, b) {
   return deepest;
 }
 
+function greenTogether(n, a, b) {
+  const green = (c, t) => sigState(n, c.in.id, t, c.sigTurn || c.turn) === 'g';
+  for (let t = 0; t < SEVERAL_CYCLES; t += STEP) if (green(a, t) && green(b, t)) return true;
+  return false;
+}
+
 function passEachOther(n, a, b) {
+  if (n.type === 'light' && !greenTogether(n, a, b)) return false;
   const oneWaits = n.cr[a.id + '|' + b.id] || n.cr[b.id + '|' + a.id] || splitFlows(a, b) || splitFlows(b, a);
   return a.in !== b.in && a.out !== b.out && !oneWaits;
 }
