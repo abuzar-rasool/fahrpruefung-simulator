@@ -17,6 +17,7 @@ import { startFrom } from '../js/core/starts.js';
 import { packOutlines } from '../js/core/pavement-houses.js';
 import { storefrontsOf } from './city_shops.js';
 import { landmarksIn, skylineOf, towersOf } from './build_skyline.js';
+import { withKnownTowers } from './known_towers.js';
 import { cityLimits } from './limit_signs.js';
 import { droppedAreas } from './city_check.js';
 import {
@@ -503,7 +504,9 @@ export async function district(conf, target, offline = false) {
   const stands = (g) => g && keep(g.c) && !outdated(g.c);
   const footprints = data.elements.map((w) => osmPart(w, to)).filter(stands);
   const official = files.length ? await cityParts(files, to, near, undefined, utmZone) : [];
-  const fused = combineBuildings(footprints, official.filter(stands), { fillGaps: !apart });
+  const fused = combineBuildings(footprints, withKnownTowers(official.filter(stands), to, region.inside), {
+    fillGaps: !apart,
+  });
   const missing = apart ? gapsNearRoads(fused.missing, sim.edgeList) : null;
   if (missing)
     console.log(

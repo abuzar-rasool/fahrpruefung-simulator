@@ -340,6 +340,8 @@ change anything else; neither weaken the check nor move to another test centre.
   the game loads those within 3 km of the start, and the others when the car comes near.
 - Towers of at least 70 m lie in `skyline` of the city's own `graph.json`. `js/data/skyline.js` holds only the towers
   that Offenbach and the Frankfurt districts share.
+- The official data show a tower with a sphere or a platform as one solid block. `tools/known_towers.js` holds the true shape
+  of such towers. Add a tower there when it looks wrong in the game.
 - `plates` in `js/data/cities.js` lists the letters on the number plates, the city's own first. Three of five cars have them.
 
 ## Trams

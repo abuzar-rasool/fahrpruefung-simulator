@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { decodeBuildingTile } from '../js/core/tiles.js';
 import { projector } from './build_city.js';
+import { TOWER_SILHOUETTES } from './known_towers.js';
 import { ROOT as root } from './city_sources.js';
 
 const towns = path.join(root, 'public', 'towns');
@@ -54,22 +55,13 @@ export function skylineOf(list, first = []) {
   return out.sort((a, b) => b[2] - a[2] || a[0] - b[0] || a[1] - b[1]);
 }
 
+const rowOf = ({ lat, lon, height, half, from = 0 }) => [lat, lon, height, half, half, 0, from];
+
 export const landmarksIn = (inside) =>
-  LANDMARKS.filter(({ lat, lon }) => inside(lat, lon)).map((l) => [
-    l.lat,
-    l.lon,
-    l.height,
-    l.half,
-    l.half,
-    0,
-    l.from || 0,
-  ]);
+  [...LANDMARKS, ...TOWER_SILHOUETTES].filter(({ lat, lon }) => inside(lat, lon)).map(rowOf);
 
 export function buildSkyline() {
-  const list = skylineOf(
-    fs.readdirSync(towns).sort().flatMap(towers),
-    landmarksIn(() => true),
-  );
+  const list = skylineOf(fs.readdirSync(towns).sort().flatMap(towers), LANDMARKS.map(rowOf));
   const rows = list.map((t) => '  ' + JSON.stringify(t).replaceAll(',', ', ') + ',').join('\n');
   fs.writeFileSync(path.join(root, 'js', 'data', 'skyline.js'), 'export const SKYLINE = [\n' + rows + '\n];\n');
   console.log(list.length, 'towers', list.slice(0, 8));
