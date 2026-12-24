@@ -77,6 +77,23 @@ test('waiting beyond the line at a light is a fault only for whoever did not dri
     assert.equal(grade('stopline'), sev, `over the line at ${shown}`);
   }
 });
+test('a car whose bumper is over the line on green may roll on at amber, but not at red', () => {
+  for (const [shown, sev] of [
+    ['y', undefined],
+    ['r', 1],
+  ]) {
+    reset();
+    const e = MAP.edges.h02;
+    const lamp = () => sigState(MAP.nodes.K12, e.id, TR.time, 'straight');
+    while (lamp() !== 'g') TR.time += dt;
+    pose(e, 0, -0.6, 1.5);
+    while (lamp() !== shown) TR.time += dt;
+    pose(e, 0, -1.4, 0);
+    while (lamp() !== 'r') TR.time += dt;
+    for (let j = 0; j < 3; j++) pose(e, 0, -1.4, 0);
+    assert.equal(grade('stopline'), sev, `front wheels over the line at ${shown}`);
+  }
+});
 test('amber at the bumper stays amber when the centre reaches the junction on red', () => {
   for (const [begin, offset, code] of [
     [-180, 6, 'yellow'],
