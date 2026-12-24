@@ -2391,19 +2391,21 @@ export function examRoads(M, startAt, withAutobahn) {
     return autobahnEnds.some((n) => from(n) < CITY.region) ? 1 : 0;
   });
 }
-const BAY_ROOM = { straight: 20, step: 5, toEnd: 45 };
-export function straightNearMiddle(e) {
+const BAY_ROOM = { straight: 14, step: 2, toEnd: 36, bend: 0.05 };
+function straightNearMiddle(e) {
   const middle = e.len / 2;
-  const isStraight = (s) => {
+  const bendAt = (s) => {
+    let most = 0;
     for (let d = -BAY_ROOM.straight; d <= BAY_ROOM.straight; d += 2)
-      if (Math.abs(e.poly.turn(s - BAY_ROOM.straight, s + d)) > 0.1) return false;
-    return true;
+      most = Math.max(most, Math.abs(e.poly.turn(s - BAY_ROOM.straight, s + d)));
+    return most;
   };
-  for (let off = 0; off <= middle - BAY_ROOM.toEnd; off += BAY_ROOM.step)
-    for (const s of [middle - off, middle + off]) if (isStraight(s)) return s;
-  return middle;
+  let best = { s: middle, bend: bendAt(middle) };
+  for (let off = BAY_ROOM.step; best.bend > BAY_ROOM.bend && off <= middle - BAY_ROOM.toEnd; off += BAY_ROOM.step)
+    for (const s of [middle - off, middle + off]) if (bendAt(s) < best.bend) best = { s, bend: bendAt(s) };
+  return best.s;
 }
-function moveParkingBay(M, { edge, side }) {
+export function moveParkingBay(M, { edge, side }) {
   if (!M.info.worldBake && M.edges[M.role.park]) M.edges[M.role.park].bay = undefined;
   edge.bay = parkingBay(straightNearMiddle(edge) - 10, side);
   M.role.park = edge.id;
