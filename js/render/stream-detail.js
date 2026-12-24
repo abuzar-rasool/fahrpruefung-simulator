@@ -3,7 +3,7 @@ import { STOP_POLE } from '../core/activities.js';
 import { GROUND } from '../core/tiles.js';
 import { FROM_PHOTO, measuredTree, rowModel, treeKey } from '../core/cover.js';
 import { cutGroundAreas, tunnelCuts } from './tunnel-ground.js';
-import { groundAreas, groundLines, wallSeed } from './lod2mesh.js';
+import { GeoB, groundAreas, groundLines, wallSeed } from './lod2mesh.js';
 import { commercialFronts, realFronts } from './fronts.js';
 import { siteModel } from './site.js';
 import { partBoxes } from './placement.js';
@@ -103,6 +103,7 @@ export function streetOf(roads, ri) {
     bay: r.bay || null,
     bus: r.bus,
     zebra: r.zebra,
+    flat: r.flat,
   };
   streetCache.set(r, e);
   return e;
@@ -194,13 +195,17 @@ export function driveways(streets, ground, x0, z0, x1, z1) {
 export function tileAreas(G, ground, roads, keys, shell) {
   const start = G.plain.n;
   const groundStart = G.plain.idx.length;
-  groundAreas(() => G, ground);
+  groundAreas(() => G, { ...ground, water: [] });
   if (keys) cutGroundAreas(G.plain, groundStart, tunnelCuts([...keys.roads].map((ri) => roads[ri])));
-  if (shell) shell.append(G.plain, start, groundStart);
+  if (!shell) return;
+  shell.append(G.plain, start, groundStart);
+  const farWater = new GeoB();
+  groundAreas(() => ({ plain: farWater }), { water: ground.water });
+  shell.append(farWater);
 }
 
 export function tileDetail(job) {
-  const { i, j, size, G, sign, parts, realParts, ground, roads, keys, look, site, worldLamps } = job;
+  const { i, j, size, G, sign, parts, realParts, ground, roads, keys, look, site, worldLamps, river } = job;
   const x0 = i * size;
   const z0 = j * size;
   const x1 = x0 + size;
@@ -227,7 +232,7 @@ export function tileDetail(job) {
   });
   const footprintFree = (f) => footprints.every((o) => apart(o, f));
   const Gof = () => G;
-  groundLines(Gof, ground, (width) => (x, z) => !nearRoad(x, z, width / 2 + 0.15));
+  groundLines(Gof, ground, (width) => (x, z) => !river.inWater(x, z) && !nearRoad(x, z, width / 2 + 0.15));
   const gardenTrees = [];
   realFronts(
     {
@@ -300,8 +305,8 @@ export function tileDetail(job) {
     }
   furniture(streets, near, inTile, put, kerbFree, lamps, footprintFree, R2, rr, pick, trunks, !!worldLamps);
   for (let k = 0; k + 1 < ground.lamps.length; k += 2) {
-    const x = ground.lamps[k];
-    const z = ground.lamps[k + 1];
+    let x = ground.lamps[k];
+    let z = ground.lamps[k + 1];
     let best = null;
     for (const e of near) {
       const pr = e.poly.project(x, z);
@@ -310,6 +315,12 @@ export function tileDetail(job) {
     if (best && Math.abs(best.pr.d) < best.e.hw + KERB_OFF && best.pr.s > 0 && best.pr.s < best.e.len) continue;
     const q = best ? best.e.poly.at(best.pr.s) : null;
     const sd = best && best.pr.d > 0 ? 1 : -1;
+    if (river.inWater(x, z)) {
+      if (!best) continue;
+      const parapet = (best.e.hw + best.e.sw + BRIDGE.beside) * sd;
+      x = q.x - q.dz * parapet;
+      z = q.z + q.dx * parapet;
+    }
     put(best && best.e.kind === 'zone' ? 'lamp_post' : 'lamp_led', x, z, q ? Math.atan2(q.dz * sd, -q.dx * sd) : 0, {
       y: best ? streetHeight(best.e, best.pr.s) : 0,
     });
@@ -321,6 +332,7 @@ export function tileDetail(job) {
   const inHouse = (x, z) => !footprintFree(footprint(x, z, 1, 0, TRUNK, TRUNK));
   const sp2v = (sp) => (sp === 6 ? 6 : sp >= 7 ? 7 + Math.floor(R2() * 2) : sp * 2 + Math.floor(R2() * 2));
   const tree = (x, z, k, v, width = 0, plain = 0) => {
+    if (river.inWater(x, z)) return;
     const conifer = v >= 7;
     trees.push(
       x,

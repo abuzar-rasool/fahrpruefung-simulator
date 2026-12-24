@@ -21,6 +21,7 @@ export const BRIDGE = {
   walk: 0.13,
   gap: 2,
   shortest: 2,
+  beside: 0.2,
 };
 const COLOUR = {
   fascia: 0xbdb9b0,
@@ -381,7 +382,7 @@ function besideRoads(roads, index, size) {
 
 function flatRails(road, taken, draw) {
   const line = new Poly(road.pts);
-  const reach = road.hw + road.sw + 0.2;
+  const reach = road.hw + road.sw + BRIDGE.beside;
   for (const [a, b] of road.flat)
     for (const side of road.kind === 'motorway' && road.oneway ? [1] : [-1, 1]) {
       const point = (s) => {
@@ -600,4 +601,11 @@ export function bridgeInstances(roads, index, size) {
     for (const pier of piers(road, lower)) box(...pier);
   }
   return groups;
+}
+
+export function pierFootings(boxes) {
+  const under = 3;
+  return boxes
+    .filter(([, y, , , , height, , colour]) => colour === COLOUR.pier && height > 1 && y - height / 2 < 0.05)
+    .map(([x, , z, angle, length, , width, colour]) => [x, -under / 2, z, angle, length, under, width, colour]);
 }
