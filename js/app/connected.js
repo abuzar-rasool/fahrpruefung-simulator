@@ -1,4 +1,5 @@
 import { MAP, START } from '../core/map.js';
+import { mapText } from '../core/map-file.js';
 import { WORLD_BASE, worldCellUrl, testFile, testNumber } from '../core/world-format.js';
 import { streamDrive } from '../sim/world-drive.js';
 import { P } from '../sim/player.js';
@@ -168,7 +169,7 @@ export async function openWorld(id, query) {
           cache: retry ? 'reload' : 'force-cache',
         });
         if (!response.ok) throw new Error('Missing world cell ' + key);
-        return response.text();
+        return mapText(response);
       },
       (view, jump) => {
         if (view.world.facts) useFacts(view.world.facts);

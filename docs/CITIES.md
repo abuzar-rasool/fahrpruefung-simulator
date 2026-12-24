@@ -352,3 +352,24 @@ direction of the line. `tramPoints` says what the lines cannot:
 - `['street', x, z]`: a stop where people step onto the road, so § 20 (2) StVO applies.
 
 A stop without a mapped platform is left out. Without the list, the room between tram and kerb decides about the stop.
+
+## Large maps live in a GitHub release
+
+A new build of a large map would make the git history grow by its full size. So git keeps only one line for it in `maps.json`:
+name, size, checksum of the download, number of files and checksum of the content.
+
+- `npm run maps` fetches the maps that are missing or old. The small cities work without it.
+- The build and the tests stop when a map is missing, not complete or different.
+- The build packs the map files with gzip. `js/core/map-file.js` unpacks them in the game. It also reads files that are not packed.
+- The build prints the size of each city and stops when the website is larger than 900 MB. GitHub Pages takes at most 1 GB.
+
+**To publish a new build of a large map:**
+
+1. Put the finished files into `public/towns/<id>/` and `public/worlds/<id>/`. Add both folders to `.gitignore`. Run all checks.
+2. `node tools/maps.js pack <id> <folder>` writes one file and prints the name of the release, the line for `maps.json` and the text.
+   Read the list of files first: `tar -tzf <file>`. Only finished city files belong in it.
+3. Make the release. It must never be the latest one, because the latest one is the game:
+   `gh release create <name> <file> --prerelease --latest=false --title "Map data: <city>" --notes-file <text>`.
+4. Put the line into `maps.json`, commit it, and run `npm run test:online`.
+
+Keep the release of every map that a published version uses. Without it, that version cannot go live again.

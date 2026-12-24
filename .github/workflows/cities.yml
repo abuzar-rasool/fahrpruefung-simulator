@@ -57,6 +57,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run maps
       - name: Check the rules of a city
         run: |
           set -o pipefail

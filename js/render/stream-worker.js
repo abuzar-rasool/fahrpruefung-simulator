@@ -6,6 +6,7 @@ import { matchShops, shopGrid, shopNames, shopsAround } from '../core/shop-match
 import { joinPlaces, openPlaces, segmentsOf } from './house-places.js';
 import { decodeBuildingTile, tileOf } from '../core/tiles.js';
 import { buildingTilesFor, meshTile, roadIndex, tileParts } from './stream-mesh.js';
+import { mapBytes, mapText } from '../core/map-file.js';
 import { addAll } from '../core/util.js';
 
 const S = { base: '', have: new Set(), cache: new Map(), roads: [], nodes: [], index: new Map(), look: {}, site: null };
@@ -20,10 +21,10 @@ function load([a, b]) {
       fetch(S.base + `t_${a}_${b}.bin`)
         .then((res) => {
           if (!res.ok) throw new Error('building tile ' + key + ': ' + res.status);
-          return res.arrayBuffer();
+          return mapBytes(res);
         })
-        .then((buf) => {
-          const tile = decodeBuildingTile(new Uint8Array(buf));
+        .then((bytes) => {
+          const tile = decodeBuildingTile(bytes);
           if (S.placeAt) joinPlaces(tile.parts, S.placeAt, S.nearRoads);
           const trees = S.forecourtTrees.get(key);
           if (trees && tile.ground) addAll(tile.ground.trees, trees);
@@ -49,7 +50,11 @@ async function detailAt(i, j) {
       fetch(worldCellUrl(S.world, key), { cache: 'force-cache', signal: AbortSignal.timeout(15000) })
         .then(async (response) => {
           if (!response.ok) throw new Error('Missing world detail ' + key);
-          const { roads, nodes, lamps, trees, frontages } = workerDetail(key, await response.text(), S.world.revision);
+          const { roads, nodes, lamps, trees, frontages } = workerDetail(
+            key,
+            await mapText(response),
+            S.world.revision,
+          );
           return {
             roads,
             nodes,

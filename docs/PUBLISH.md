@@ -8,7 +8,7 @@ device.
 
 The game is at https://abuzar-rasool.github.io/fahrpruefung-simulator/. Pushing a version tag such as `v1.4.0` starts
 `.github/workflows/pages.yml`. It builds the game with `tools/make_dist.sh` and puts it on GitHub Pages. If the deploy fails, it tries
-once more. A merge into `main` or a release page does not deploy.
+once more. A missing or broken map stops it. A merge into `main` or a release page does not deploy.
 
 **To put an existing version live again:** *Actions › Pages › Run workflow*, branch `main`, then the version tag. Its checks must be
 green. An older tag brings the older version back.

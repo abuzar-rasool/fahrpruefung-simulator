@@ -1,7 +1,9 @@
 #!/bin/sh
 set -e
 cd "$(dirname "$0")/.."
+node tools/maps.js check
 npx vite build --logLevel warn
+node tools/pack_maps.js dist
 cp docs/PUBLISH.md dist/README.md
 cp docs/CREDITS.md dist/CREDITS.md
 touch dist/.nojekyll
