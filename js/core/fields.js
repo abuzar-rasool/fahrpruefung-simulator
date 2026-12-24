@@ -41,6 +41,7 @@ export const PLAYER_FIELDS = blank(
     'apNode apConn conn jn horn indArm indTurn rpm gearNo shiftT shiftDuration driveForce acc thrEff steerT steerDir',
     'lookYaw lookPitch lookT lookKey lookKeyT lookBack clutch clEng mg stalled stallN restartT abs brakeDec pitch',
     'roll heave ride tyres tireLoad lights wiper grind manual padLook apLook gearDenied movedAt lv apDist inTL dir lat ln es',
-    'fwd s wantOut',
+    'fwd s wantOut lookD lookAt lookAtMirror lookLog lookPrev lookTgt lookHold lookBackKey lookBackT lookEvT lookEvPrev',
+    'lookEvLast',
   ].join(' '),
 );

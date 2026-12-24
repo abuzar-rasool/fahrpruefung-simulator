@@ -1,9 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { MAP } from '../../js/core/map.js';
-import { JUNCTION_FIELDS, STREET_FIELDS, VEHICLE_FIELDS, WAY_FIELDS } from '../../js/core/fields.js';
+import { JUNCTION_FIELDS, PLAYER_FIELDS, STREET_FIELDS, VEHICLE_FIELDS, WAY_FIELDS } from '../../js/core/fields.js';
 import { CITIES } from '../../js/data/cities.js';
 import { AP } from '../../js/sim/autopilot.js';
+import { P } from '../../js/sim/player.js';
 import { TR } from '../../js/sim/traffic.js';
 import { driveStep, startSimDrive } from '../../js/sim/drive.js';
 import { closeCity } from '../helpers/exam-drive.js';
@@ -47,4 +50,15 @@ test('generated town: all streets, junctions, ways and cars have the same fields
     town(seed);
     checkAfterSeconds(20);
   }
+});
+
+test('every field that the game sets on the car of the player has a name in the list', () => {
+  const js = path.join(import.meta.dirname, '..', '..', 'js');
+  const files = fs.readdirSync(js, { recursive: true }).filter((file) => file.endsWith('.js'));
+  const set = files.flatMap((file) => [
+    ...fs.readFileSync(path.join(js, file), 'utf8').matchAll(/\bP\.(\w+)\s*(?:=(?![=>])|[-+*/]=|\+\+|--|\?\?=|\|\|=)/g),
+  ]);
+  assert.ok(set.length > 100);
+  const unnamed = new Set(set.map(([, name]) => name).filter((name) => !(name in PLAYER_FIELDS)));
+  assert.deepEqual([...unnamed, ...Object.keys(P).filter((name) => !(name in PLAYER_FIELDS))], []);
 });
