@@ -675,6 +675,7 @@ export const WAITS_BEFORE = 1.8;
 export const TAIL_ROOM = 1.2;
 const STOP_BACK = { most: 10, step: 0.5, before: 30, after: 8, room: 0.6, better: 0.05 };
 const WAITING_CAR = { len: 4.6, half: 0.925 };
+const CORNER_REACHES = [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1];
 const NEEDLE = { reach: 1.5, metres: 45, reaches: [0.4, 0.55, 0.7, 0.85, 1, 1.2] };
 const CROSSES = { side: 0.5, ends: 0.3 };
 function pathsCross(a, b) {
@@ -830,6 +831,7 @@ function realLayout(T, seed, h) {
     }
     if (city && KIND[kind].oneway && !(f & 1)) o.oneway = false;
     E(id, 'Q' + a, 'Q' + b, kind, o);
+    MAPPED_PATH.set(M.edges[id], { first: 'Q' + a, path: sh });
     if (T.walkBlocks?.[id]) M.edges[id].walkBlocks = T.walkBlocks[id];
   });
   for (const [i, idx] of T.noThrough || []) for (const e of partsOf(i)) e.noThrough = idx;
@@ -1720,24 +1722,51 @@ export function metresTogether(path, along, lim) {
   const first = firstTogether(path, along, lim, 0, 1);
   return first < 0 ? null : [first, firstTogether(path, along, lim, Math.floor(along.len / CROSSING.step), -1)];
 }
+const MOUTH = { corner: 5, zoneCorner: 3.5, least: 2, core: 1.5 };
+const cornerRoom = (e) => (e.zone || e.vb ? MOUTH.zoneCorner : MOUTH.corner);
+function setTrim(arm, trim) {
+  arm.trim = trim;
+  if (arm.end === 0) arm.e.trimA = trim;
+  else arm.e.trimB = trim;
+}
+const MAPPED_PATH = new WeakMap();
+function moveEnd(n, e, metres) {
+  const { d } = n.arms[0];
+  n.x -= d.x * metres;
+  n.z -= d.z * metres;
+  const { first, path } = MAPPED_PATH.get(e);
+  e.shape = e.a === first ? cityShape(e.na, e.nb, e.kind, path) : cityShape(e.nb, e.na, e.kind, path).reverse();
+  e.poly = new Poly([e.na, ...e.shape, e.nb].map((p) => ({ x: p.x, z: p.z })));
+  streetDimensions(e);
+  for (const end of [e.na, e.nb]) setArm(end, end.armOf[e.id]);
+}
+function lengthenAtMapEdge(M) {
+  for (const n of M.nodeList) {
+    if (n.type !== 'portal') continue;
+    const { e } = n.arms[0];
+    const missing = e.trimA + e.trimB + CORE_MIN - e.len;
+    if (missing <= 0 || (e.na.type === 'portal' && e.nb.type === 'portal')) continue;
+    moveEnd(n, e, missing);
+  }
+}
+function leastTrim(n, arm) {
+  if (n.type !== 'rvl' && n.type !== 'prio') return 0;
+  return arm.trim - cornerRoom(arm.e) + MOUTH.least;
+}
 function fitShortTrims(M) {
   for (const e of M.edgeList) {
     const sum = e.trimA + e.trimB;
     if (e.len - sum >= CORE_MIN) continue;
-    if (sum <= 0) {
-      e.short = true;
-      continue;
-    }
-    const k = Math.max(0, e.len - CORE_MIN) / sum || 0;
-    const room = e.len - CORE_MIN > 0 ? k : (e.len * 0.4) / sum;
-    for (const n of [e.na, e.nb])
-      for (const a of n.arms)
-        if (a.e === e) {
-          a.trim *= room;
-          if (a.end === 0) e.trimA = a.trim;
-          else e.trimB = a.trim;
-        }
     e.short = true;
+    if (sum <= 0) continue;
+    const room = e.len > CORE_MIN ? (e.len - CORE_MIN) / sum : (e.len * 0.4) / sum;
+    const arms = [e.na, e.nb].map((n) => n.arms.find((a) => a.e === e));
+    const least = arms.map((a) => a.trim * room);
+    const lights = arms.some((a) => a.n.type === 'light');
+    const more = arms.map((a, k) => (lights ? 0 : Math.max(0, leastTrim(a.n, a) - least[k])));
+    const free = e.len - MOUTH.core - least[0] - least[1];
+    const share = clamp(free / (more[0] + more[1] || 1), 0, 1);
+    arms.forEach((a, k) => setTrim(a, least[k] + more[k] * share));
   }
 }
 const dot = (a, b) => a.x * b.x + a.z * b.z;
@@ -1919,16 +1948,15 @@ function buildGraph() {
             const want = a.e.hw >= other.e.hw ? clamp(gap * 6.5, 5, 16) : clamp(gap * 1.5, 1.5, 4);
             t = Math.min(want, Math.max(0.5, a.e.len * 0.28));
           } else t = 0.5;
-        } else t = t === 0 ? 0.5 : t + (a.e.zone || a.e.vb ? 3.5 : 5);
+        } else t = t === 0 ? 0.5 : t + cornerRoom(a.e);
       }
-      a.trim = t;
-      if (a.end === 0) a.e.trimA = t;
-      else a.e.trimB = t;
+      setTrim(a, t);
       n.rad = Math.max(n.rad, t);
     }
   }
-  if (M.info.city) fitShortTrims(M);
   if (M.info.city) {
+    lengthenAtMapEdge(M);
+    fitShortTrims(M);
     M.info.stops = placeMappedStops(M.edgeList, realTown()?.streetPoints || []);
     for (const e of M.edgeList)
       if (e.bumps) e.bumps = e.bumps.map((b) => ({ ...b, s: e.poly.project(b.x, b.z).s })).sort((a, b) => a.s - b.s);
@@ -2113,8 +2141,10 @@ export function makeConn(n, ai, ao, bike, far = null, saved = null) {
     const X = lineX(p0, fa, p1, fo);
     const apart = hyp(p1.x - p0.x, p1.z - p0.z);
     const needle = !!X && Math.max(X.t, -X.u) > NEEDLE.reach * apart && X.t - X.u > NEEDLE.metres;
-    if (Math.abs(cr) > 0.15 && X && X.t > 0.2 && X.u < -0.2 && !needle) pts = bezQ(p0, X, p1, 14);
-    else {
+    if (Math.abs(cr) > 0.15 && X && X.t > 0.2 && X.u < -0.2 && !needle) {
+      pts = bezQ(p0, X, p1, 14);
+      if (turn !== 'straight' && (ai.e.short || ao.e.short)) pts = widestInCorner(pts, p0, X, p1);
+    } else {
       const curve = (a, b) =>
         bezC(p0, { x: p0.x + fa.x * a, z: p0.z + fa.z * a }, { x: p1.x - fo.x * b, z: p1.z - fo.z * b }, p1, 12);
       pts = curve(apart * 0.4, apart * 0.4);
@@ -2154,6 +2184,16 @@ export function makeConn(n, ai, ao, bike, far = null, saved = null) {
     ...(lead ? { lead } : {}),
     rmin: tightest(pts),
   };
+}
+function widestInCorner(line, p0, X, p1) {
+  const towards = (p, share) => ({ x: p.x + (X.x - p.x) * share, z: p.z + (X.z - p.z) * share });
+  let best = line;
+  for (const a of CORNER_REACHES)
+    for (const b of CORNER_REACHES) {
+      const pts = bezC(p0, towards(p0, a), towards(p1, b), p1, 14);
+      if (tightest(pts) > tightest(best) * 1.02) best = pts;
+    }
+  return best;
 }
 function roundest(curve, apart) {
   let best = null;

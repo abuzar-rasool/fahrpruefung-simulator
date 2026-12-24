@@ -38,6 +38,7 @@
   "unit/road-surface.test.js": 16,
   "unit/roadsurface.test.js": 14,
   "unit/roam.test.js": 48,
+  "unit/short-streets.test.js": 3,
   "unit/sign-posts.test.js": 5,
   "unit/signalpairs.test.js": 58,
   "unit/signtrap.test.js": 9,
