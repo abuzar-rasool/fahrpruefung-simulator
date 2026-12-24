@@ -420,6 +420,39 @@ test('a car turning from another arm waits while the learner stands at a stop li
   assert.deepEqual(drove, []);
 });
 
+test('a car does not stop for the learner who rolls to the line in the middle of the own lane', () => {
+  city();
+  const car = () => ({ id: 2, type: 'car', v: 3, len: 4.5, wid: 1.8, waitT: 0, stopped: true, stopT: 1 });
+  const stopped = [];
+  let checked = 0;
+  try {
+    TR.veh = [];
+    for (const n of Object.values(MAP.nodes)) {
+      if (n.type !== 'rvl' && n.type !== 'prio') continue;
+      for (const c of n.conns) {
+        const lane = c.appr || c.lead || c.in.lane[c.inIdx];
+        if (c.bike || lane.len < 12) continue;
+        const atTheLine = atLine(c, n);
+        const s = lane.len - 6 - atTheLine.len / 2;
+        const q = lane.at(s);
+        const rolls = { ...atTheLine, x: q.x, z: q.z, h: lane.heading(s), v: 3, apDist: 6 };
+        for (const o of n.conns) {
+          if (o.bike || o.in === c.in || sweepsOver(o, atTheLine) || sweepsOver(o, rolls)) continue;
+          TR.player = null;
+          if (mustWait(car(), n, o, 2, DT, false) !== 0) continue;
+          checked++;
+          TR.player = rolls;
+          if (mustWait(car(), n, o, 2, DT, false) === 1) stopped.push(o.id + ' for ' + c.id);
+        }
+      }
+    }
+  } finally {
+    TR.player = null;
+  }
+  assert.ok(checked > 500, 'only ' + checked + ' pairs could be checked');
+  assert.deepEqual(stopped, []);
+});
+
 test('at Q93 a car turning left into q156 waits before its line while a learner stands at the q3319 stop line', () => {
   city();
   const n = MAP.nodes.Q93;
