@@ -136,6 +136,7 @@ export const CELL_FIELDS = {
   advisory: 'dashed cycle lanes',
   markings: 'road markings',
   surfaces: 'street surface',
+  lit: 'street with or without lamps',
   bumps: 'bumps along each street',
   turns: 'permitted turns',
   ways: 'heights and motorway names',

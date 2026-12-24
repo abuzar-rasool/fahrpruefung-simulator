@@ -30,7 +30,7 @@ import {
   signCacheComplete,
 } from './mapillary_signs.js';
 import { streetFurniture } from './city_crossings.js';
-import { bumpKind, edgeSurfaces, speedBumps } from './city_surfaces.js';
+import { bumpKind, edgeLights, edgeSurfaces, speedBumps } from './city_surfaces.js';
 import { edgeLimits, isTownSign } from './city_limits.js';
 import { advisoryLanes, cityMarkings } from './city_markings.js';
 import { spreadPairs } from './city_pairs.js';
@@ -1492,6 +1492,7 @@ export function cityOut(town, read, region, net, site, lone = [], bans = []) {
     markings: cityMarkings(read.ways, oriented),
     limits: edgeLimits(read.ways, read.townSigns, oriented),
     surfaces: edgeSurfaces(read.ways, oriented),
+    lit: edgeLights(read.ways, oriented),
     bumps: speedBumps(read.ways, oriented, at),
     turns: oriented.flatMap((f, i) => {
       const nl = f.nl || [1, 1];
