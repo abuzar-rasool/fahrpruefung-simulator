@@ -12,6 +12,8 @@ import { PROP_FIELDS, TREE_FIELDS } from './stream-detail.js';
 import { LAMP_HEADS, propMaterials, propsLoad } from './props.js';
 import { WIND, makeTrees, treeMaterials, treesBake, treesBuild, treesLight, treesUpdate } from './trees.js';
 import { SIM } from '../core/state.js';
+import { squareStream } from './square-stream.js';
+import { keyOf, rectDistance, squareAt } from './squares.js';
 import {
   asphaltTexture,
   curtainWallTile,
@@ -34,6 +36,8 @@ export const STREAM_LAYER = { detail: 2, mirror: 3, far: 4 };
 export const STREAM_RANGE = {
   statics: 500,
   staticsDrop: 700,
+  roads: 900,
+  roadsDrop: 1200,
   mirrorSignals: 120,
   mirrorDetail: 56,
   detail: 350,
@@ -79,17 +83,8 @@ export const STREAM = {
   cover: null,
   city: null,
   statics: new Map(),
+  squares: null,
 };
-
-const keyOf = (i, j) => i + ',' + j;
-
-function rectDistance(i, j, x, z) {
-  const x0 = i * STREAM_TILE;
-  const z0 = j * STREAM_TILE;
-  const dx = Math.max(x0 - x, 0, x - x0 - STREAM_TILE);
-  const dz = Math.max(z0 - z, 0, z - z0 - STREAM_TILE);
-  return Math.hypot(dx, dz);
-}
 
 function lambert(o) {
   return new THREE.MeshLambertMaterial(Object.assign({ side: THREE.DoubleSide }, o || {}));
@@ -410,110 +405,54 @@ export async function streamInit(scene, opts) {
   return { roads: roads.length, nodes: nodes.length, signals: STREAM.heads.length };
 }
 
-export function streamAdopt(meshes) {
-  let made = 0;
-  const buckets = new Map();
-  const matIds = new Map();
-  let nextMatId = 1;
-  const matIdOf = (m) => {
-    if (!matIds.has(m)) matIds.set(m, nextMatId++);
-    return matIds.get(m);
-  };
-  for (const m of meshes) {
-    const g = m.geometry;
-    if (!g.index || !g.attributes.position) continue;
-    const pos = g.attributes.position.array;
-    const idx = g.index.array;
-    const byTile = new Map();
-    for (let t = 0; t < idx.length; t += 3) {
-      const a = idx[t] * 3;
-      const b = idx[t + 1] * 3;
-      const c = idx[t + 2] * 3;
-      const x = (pos[a] + pos[b] + pos[c]) / 3;
-      const z = (pos[a + 2] + pos[b + 2] + pos[c + 2]) / 3;
-      const key = Math.floor(x / STREAM_TILE) + ',' + Math.floor(z / STREAM_TILE);
-      if (!byTile.has(key)) byTile.set(key, []);
-      byTile.get(key).push(t);
-    }
-    const attrSig = Object.keys(g.attributes).sort().join(',');
-    for (const [key, tris] of byTile) {
-      const bucketKey = `${key}|${matIdOf(m.material)}|${m.castShadow ? 1 : 0}|${m.receiveShadow ? 1 : 0}|${m.renderOrder}|${attrSig}`;
-      if (!buckets.has(bucketKey)) buckets.set(bucketKey, { key, template: m, sources: [] });
-      buckets.get(bucketKey).sources.push({ mesh: m, tris });
-    }
-  }
-  const toDispose = new Set();
-  const remaps = new Map();
-  const remapOf = (g) => {
-    if (!remaps.has(g)) remaps.set(g, new Uint32Array(g.attributes.position.count));
-    return remaps.get(g);
-  };
-  for (const { key, template, sources } of buckets.values()) {
-    const attrNames = Object.keys(template.geometry.attributes);
-    const totalTris = sources.reduce((s, q) => s + q.tris.length, 0);
-    const index = new Uint32Array(totalTris * 3);
-    const chunks = [];
-    let totalVerts = 0;
-    let outT = 0;
-    for (const { mesh, tris } of sources) {
-      const g = mesh.geometry;
-      const idx = g.index.array;
-      const remap = remapOf(g);
-      const used = [];
-      for (const t of tris) {
-        for (let q = 0; q < 3; q++) {
-          const v = idx[t + q];
-          if (!remap[v]) remap[v] = used.push(v);
-          index[outT * 3 + q] = totalVerts + remap[v] - 1;
-        }
-        outT++;
-      }
-      for (const v of used) remap[v] = 0;
-      chunks.push({ g, used, base: totalVerts });
-      totalVerts += used.length;
-      toDispose.add(mesh);
-    }
-    const part = new THREE.BufferGeometry();
-    for (const name of attrNames) {
-      const sample = template.geometry.attributes[name];
-      const n = sample.itemSize;
-      const packNormal = name === 'normal' && n === 3 && sample.array instanceof Float32Array;
-      const m4 = packNormal ? 4 : n;
-      const arr = packNormal ? new Int8Array(totalVerts * 4) : new sample.array.constructor(totalVerts * n);
-      for (const { g, used, base } of chunks) {
-        const src = g.attributes[name].array;
-        for (let k = 0; k < used.length; k++) {
-          const v = used[k];
-          const dst = (base + k) * m4;
-          for (let q = 0; q < n; q++) arr[dst + q] = packNormal ? Math.round(src[v * n + q] * 127) : src[v * n + q];
-        }
-      }
-      part.setAttribute(name, new THREE.BufferAttribute(arr, m4, packNormal || sample.normalized));
-    }
-    part.setIndex(new THREE.BufferAttribute(totalVerts > 65535 ? index : new Uint16Array(index), 1));
-    part.computeBoundingBox();
-    part.boundingSphere = part.boundingBox.getBoundingSphere(new THREE.Sphere());
-    part.userData.bytes = geometryBytes(part);
-    STREAM.stats.staticBytes = (STREAM.stats.staticBytes || 0) + part.userData.bytes;
-    const mesh = new THREE.Mesh(part, template.material);
-    fixedFrustum(mesh, part.boundingBox);
-    mesh.castShadow = template.castShadow;
-    mesh.receiveShadow = template.receiveShadow;
+function placeRoads(key, made, samples, parent) {
+  const group = staticGroup(key, parent);
+  const { roads } = STREAM.statics.get(key);
+  for (const { name, geometry } of made) {
+    const sample = samples.getObjectByName(name);
+    const mesh = new THREE.Mesh(geometry, sample.material);
+    geometry.userData.bytes = geometryBytes(geometry);
+    STREAM.stats.staticBytes = (STREAM.stats.staticBytes || 0) + geometry.userData.bytes;
+    fixedFrustum(mesh, geometry.boundingBox);
+    mesh.receiveShadow = sample.receiveShadow;
     mesh.layers.set(STREAM_LAYER.far);
-    mesh.renderOrder = template.renderOrder;
-    mesh.name = template.name;
-    mesh.userData = template.userData;
     mesh.matrixAutoUpdate = false;
-    staticGroup(key, template.parent).add(mesh);
-    STREAM.statics.get(key).roads.push(mesh);
-    made++;
+    group.add(mesh);
+    roads.push(mesh);
   }
-  for (const m of toDispose) {
-    if (m.parent) m.parent.remove(m);
-    m.geometry.dispose();
+  freeze(group);
+}
+
+function dropRoads(key) {
+  const st = STREAM.statics.get(key);
+  if (!st) return;
+  for (const { geometry } of st.roads) {
+    STREAM.stats.staticBytes -= geometry.userData.bytes;
+    geometry.dispose();
   }
-  for (const st of STREAM.statics.values()) freeze(st.group);
-  return made;
+  st.group.removeFromParent();
+  STREAM.statics.delete(key);
+}
+
+export function streamSquares(builders, samples, eye) {
+  for (const sample of samples.children) sample.layers.set(STREAM_LAYER.far);
+  freeze(samples);
+  STREAM.squares = squareStream({
+    builders,
+    range: STREAM_RANGE,
+    place: (key, made) => placeRoads(key, made, samples, samples.parent),
+    drop: dropRoads,
+  });
+  squaresArrive(eye);
+}
+
+function squaresArrive(eye, toward) {
+  if (STREAM.squares?.arrive(eye, toward)) showSquares(eye);
+}
+
+function showSquares(eye) {
+  for (const st of STREAM.statics.values())
+    if (rectDistance(st.i, st.j, eye.x, eye.z) < STREAM_RANGE.statics) st.gpu = true;
 }
 
 function warmTriangle() {
@@ -697,7 +636,7 @@ function upload(renderer, meshes) {
 
 export function streamAdoptObjects(objects, parent) {
   for (const o of objects) {
-    const key = Math.floor(o.position.x / STREAM_TILE) + ',' + Math.floor(o.position.z / STREAM_TILE);
+    const key = squareAt(o.position.x, o.position.z);
     staticGroup(key, parent).add(o);
     const st = STREAM.statics.get(key);
     st.small = st.small || [];
@@ -944,6 +883,7 @@ function streamStep(camera, budgetMs, budgetBytes) {
   const x = p.x + ahead.x * 135;
   const z = p.z + ahead.z * 135;
   STREAM.at = { x: p.x, z: p.z };
+  squaresArrive(p, { x, z });
   const R = STREAM_RANGE;
   const reach = Math.ceil(R.farDrop / STREAM_TILE) + 1;
   const ci = Math.floor(p.x / STREAM_TILE);
@@ -1030,6 +970,7 @@ function streamStep(camera, budgetMs, budgetBytes) {
   treesLight(STREAM.trees.T, SIM.sun, SIM.hemi);
   treesUpdate(STREAM.trees.T, p.x, p.z, false, camera);
   if (SIGNAL_EVERY.n++ % 10 === 0) placeSignals(p);
+  if (STREAM.squares?.step(p, { x, z }, budgetMs / 2, didHeavy)) showSquares(p);
   let nextStatic = null;
   let nextStaticD = Infinity;
   for (const st of STREAM.statics.values()) {
@@ -1240,7 +1181,10 @@ export function streamIdle(shells = STREAM_RANGE.farBuild) {
   if (!STREAM.on) return true;
   if (
     shells === STREAM_RANGE.farBuild &&
-    (STREAM.jobs.size || STREAM.ready.length || (STREAM.trees && (STREAM.trees.dirty || STREAM.trees.next)))
+    (STREAM.jobs.size ||
+      STREAM.ready.length ||
+      (STREAM.trees && (STREAM.trees.dirty || STREAM.trees.next)) ||
+      STREAM.squares?.idle() === false)
   )
     return false;
   for (const tile of STREAM.tiles.values()) {
@@ -1302,6 +1246,7 @@ function streamDispose() {
   STREAM.city?.removeFromParent();
   STREAM.city = null;
   STREAM.statics.clear();
+  STREAM.squares = null;
   STREAM.tiles.clear();
   STREAM.group = null;
   STREAM.on = false;

@@ -7,6 +7,10 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ### New
 - **You feel the road.** Your car now rides on four springs, with the values of a normal small car. It dips when you brake, rocks back once when it stops, leans in a bend and lifts over a kerb. Rough streets, paving, tram rails and the joints of a bridge move the car, smooth asphalt hardly does. Cars near you dip and lean, too. The car itself drives and brakes exactly as before. If the movement makes you feel sick, turn off *The view moves with the car* in the settings under *View*.
 
+### Improved
+- **A large city loads faster and takes less memory.** The game now builds the roads and signs around you first and the rest while you drive, before you can see it. Before, it built every road of the city before the start. Offenbach gains the most.
+- **The road is there when you change the place.** When you started an exercise or picked another street, the car stood without a road for a moment. The road at the car is now there from the first picture.
+
 ## 2.2.1 (2026-12-24)
 
 ### In short

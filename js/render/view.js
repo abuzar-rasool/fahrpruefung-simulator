@@ -43,10 +43,10 @@ import {
   STREAM,
   STREAM_RANGE,
   onePicture,
-  streamAdopt,
   streamAdoptObjects,
   streamIdle,
   streamInit,
+  streamSquares,
   streamUpdate,
   warmTiles,
 } from './stream.js';
@@ -184,6 +184,8 @@ export async function init3D() {
     STREAM_RANGE.farDrop = 1120;
     STREAM_RANGE.statics = 340;
     STREAM_RANGE.staticsDrop = 480;
+    STREAM_RANGE.roads = 700;
+    STREAM_RANGE.roadsDrop = 1000;
     STREAM_RANGE.poles = 220;
   }
   renderer.setPixelRatio(sharpest());
@@ -413,11 +415,6 @@ function cityStream() {
   sc.left = sc.bottom = -64;
   sc.right = sc.top = 64;
   sc.updateProjectionMatrix();
-  const big = scene.children.filter((o) => {
-    if (!o.isMesh || o.isInstancedMesh || o === SIM.sky || o.material.isShaderMaterial) return false;
-    if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
-    return o.geometry.boundingSphere.radius > 600;
-  });
   const ready = streamInit(scene, {
     renderer,
     camera,
@@ -440,7 +437,7 @@ function cityStream() {
       setDeliveryPull(streetPull(MAP, shops));
     },
   });
-  streamAdopt(big);
+  streamSquares(W3.squares, W3.roadSamples, P);
   if (W3.sigGroup && !W3.sigGroup.userData.instanced) {
     streamAdoptObjects([...W3.sigGroup.children], scene);
     scene.remove(W3.sigGroup);

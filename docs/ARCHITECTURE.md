@@ -261,6 +261,20 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   merged vertex-coloured shell. Near tiles enter layer 2 at 350 m and stay there until 398 m. Wall and roof textures blend into the shell colour between 210 and 315 m. The main camera uses layer 2 and distant shells on
   layer 4 beyond that and on layer 3 for the mirrors; only near buildings cast shadows. The dev page
   `dev/city.html` (`vite.city.config.js`, `node tools/citybench.js`) checks it without the game.
+  The roads of the game itself (asphalt, kerbs, paint, signs) are built in the same 256 m tiles on the main thread.
+  `js/render/squares.js` defines the squares for everybody. `road-works.js` cuts the map into parts (one road, one
+  junction, one tram line) that can be laid in any order; `road-tiles.js` collects the triangles whose centre lies in
+  a square, so all squares together are exactly the road built in one piece (`test/unit/road-tiles.test.js`).
+  `square-stream.js` decides what is built when: everything within 564 m while the game loads, further squares up to
+  900 m in slices of about 1 ms per picture, away again beyond 1200 m; road tiles are shown up to 500 m. After a jump
+  (practice, free roam, map edge) the first picture has every square within 100 m, and the rest of the view follows in
+  the next pictures with 60 ms of building each, so that no picture stands still for long on a slow computer. A builder in `W3.squares` has `has(key)`, `*build(key)`
+  (a `yield` after each small step, returns `[{ name, geometry }]` with a layer of `ROAD_LAYERS`) and, if it needs
+  them, `drop(key)` and `forget()` (nothing is left to build).
+  The hidden group `roadSamples` holds one tiny mesh per layer with the vertex format of the tiles, so every material
+  is patched and compiled during loading; a new tile takes the material its sample has at that moment. Which signs
+  stand where is still decided once for the whole city (`streetprops.js`), because signs make room for each other.
+  Generated towns build the same parts in one piece.
   House fronts are drawn by one material for all buildings of a tile. `js/render/facades.js` holds the style table
   (`FACADES`), the palettes and `facadeLook`, which picks ground floor, upper floors and colour from the survey hash and
   the place, so neighbours differ and a building is the same on all walls. `lod2mesh.js` writes the choice per vertex
