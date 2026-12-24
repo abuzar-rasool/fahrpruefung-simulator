@@ -149,7 +149,7 @@
   <div class="dlg" id="consentCard" tabindex="-1">
     <div class="langs" role="group" aria-label="Sprache · Language"><button type="button" data-lang-pick="de" lang="de" aria-pressed="false">Deutsch</button><button type="button" data-lang-pick="en" lang="en" aria-pressed="false">English</button></div>
     <h2 id="consentT"><span class="de">Anonyme Nutzungsstatistik erlauben?</span><span class="en">Allow anonymous usage statistics?</span></h2>
-    <p id="consentD"><span class="de">Bei „Ja“ senden wir Fahrzeit, Fehler und Ladezeit, gespeichert in der EU. Bei „Nein“ zählen wir nur den Besuch, anonym und ohne Kennung auf deinem Gerät. Kamerabilder verlassen nie dein Gerät. Du kannst das jederzeit in den Einstellungen ändern.</span><span class="en">With “Yes” we send drive time, faults and load time, stored in the EU. With “No” we only count the visit, anonymously and with no ID on your device. Camera images never leave your device. You can change this anytime in Settings.</span></p>
+    <p id="consentD"><span class="de">Bei „Ja“ senden wir Fahrzeit, Fehler und Ladezeit, gespeichert in der EU. Auch dein ungefährer Ort wird dann gespeichert, geschätzt aus deiner Internetadresse. Bei „Nein“ zählen wir nur den Besuch, anonym und ohne Kennung auf deinem Gerät. Kamerabilder verlassen nie dein Gerät. Du kannst das jederzeit in den Einstellungen ändern.</span><span class="en">With “Yes” we send drive time, faults and load time, stored in the EU. Your approximate place is then stored too, estimated from your internet address. With “No” we only count the visit, anonymously and with no ID on your device. Camera images never leave your device. You can change this anytime in Settings.</span></p>
     <p><a href="privacy.html#stats"><span class="de">Datenschutzerklärung</span><span class="en">Privacy policy</span></a></p>
     <div class="dlgAct"><button class="btn" id="consentYes" type="button" data-sfx="select"><span class="de">Ja, erlauben</span><span class="en">Yes, allow</span></button><button class="btn" id="consentNo" type="button" data-sfx="select"><span class="de">Nein, danke</span><span class="en">No, thanks</span></button></div>
   </div>
@@ -218,8 +218,8 @@
         <details class="fold"><summary><span class="de">Weitere Einstellungen</span><span class="en">More settings</span></summary>
           <label class="setRow" for="oSens"><span class="ml"><strong><span class="de">Empfindlichkeit der Lenkung</span><span class="en">Steering sensitivity</span></strong></span><input type="range" id="oSens" min="0.5" max="1.6" step="0.05"><output for="oSens" data-value="oSens"></output></label>
         </details>
-        <label class="setRow" for="oStats" id="oStatsRow" hidden><span class="ml"><strong><span class="de">Anonyme Statistik</span><span class="en">Anonymous statistics</span></strong></span><input type="checkbox" id="oStats"></label>
-        <p class="setNote"><a href="privacy.html"><span class="de">Datenschutzerklärung</span><span class="en">Privacy policy</span></a></p>
+        <label class="setRow" for="oStats" id="oStatsRow" hidden><span class="ml"><strong><span class="de">Anonyme Statistik</span><span class="en">Anonymous statistics</span></strong><small><span class="de">Fahrzeit, Fehler, Ladezeit und dein ungefährer Ort</span><span class="en">Drive time, faults, load time and your approximate place</span></small></span><input type="checkbox" id="oStats"></label>
+        <p class="setNote"><a href="privacy.html#stats"><span class="de">Datenschutzerklärung</span><span class="en">Privacy policy</span></a></p>
       </section>
       <section class="panel" id="panel-aids" data-panel="aids" role="tabpanel" aria-labelledby="tab-aids" hidden>
         <h2><span class="de">Beim Üben</span><span class="en">While practising</span></h2>

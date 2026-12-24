@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analyticsSuite, FAKE, named, keys, ONE_TEST } from '../helpers/analytics.js';
+import { AGREED, analyticsSuite, FAKE, named, keys, ONE_TEST } from '../helpers/analytics.js';
 import { POLL, browser, publicAddress, serve } from '../helpers/browser.js';
 
 const { game } = analyticsSuite();
@@ -142,7 +142,7 @@ test(
   'analytics: a failed start says why, and missing graphics are not also reported as an error',
   ONE_TEST,
   async () => {
-    const seen = async (prepare) => await failedLoad('yes', prepare);
+    const seen = async (prepare) => await failedLoad(AGREED, prepare);
     assert.deepEqual(await seen(withoutGraphics('Could not create a WebGL context')), {
       failures: [{ reason: 'graphics' }],
       errors: ['rejected boom'],
@@ -163,7 +163,7 @@ test('analytics: a visit from the own computer sends nothing, whatever was answe
   const br = await browser({ picture: false });
   try {
     for (const host of ['127.0.0.1', 'localhost'])
-      for (const choice of ['yes', 'no']) {
+      for (const choice of [AGREED, 'no']) {
         const page = await (await br.newContext({ locale: 'de-DE' })).newPage();
         const sent = [];
         await page.route(/posthog\.com/, (r) => {
