@@ -414,6 +414,7 @@ test('a source that gives nothing is named, each year of the traffic counts on i
   const sources = {
     accidents: [{}],
     elements: [{}],
+    oneways: [{}],
     timetable: { stops: { a: {} } },
     counts: null,
     stationTables: [table, table],
@@ -424,7 +425,10 @@ test('a source that gives nothing is named, each year of the traffic counts on i
     'accidents (Unfallatlas)',
     'traffic counts 2025 (BASt)',
   ]);
-  assert.deepEqual(emptySources({ ...sources, counts: { features: [] } }), ['traffic counts of the city']);
+  assert.deepEqual(emptySources({ ...sources, oneways: [], counts: { features: [] } }), [
+    'one-way streets (OpenStreetMap)',
+    'traffic counts of the city',
+  ]);
 });
 
 test('a tool that stops gives its own reason and not only the command', (t) => {

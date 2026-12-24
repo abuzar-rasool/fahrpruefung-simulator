@@ -11,11 +11,12 @@ import {
   typicalHours,
 } from '../../tools/city_accidents.js';
 import { crossingKind, crossings, placesByRoad } from '../../tools/city_crossings.js';
+import { bothWaysStreets, cyclistsBothWays } from '../../tools/city_cyclists.js';
 import { countStations, edgeRefs, stationTraffic, streetTraffic } from '../../tools/city_traffic.js';
 import { activeServices, csvCells, roadVehicle, transitStops, weekdaysOf } from '../../tools/city_transit.js';
 import { municipalitiesAt, municipalitiesOf, stopName } from '../../tools/stop_names.js';
 import { graphBox, graphProjection, inBox, plainStreet, streetIndex } from '../../tools/street_index.js';
-import { mapQuery, table, unionBox } from '../../tools/build_street_facts.js';
+import { mapQuery, onewayQuery, table, unionBox } from '../../tools/build_street_facts.js';
 
 const NAMES = ['Hauptstraße', 'Querweg', '', 'Ringstraße'];
 const graph = {
@@ -232,6 +233,57 @@ test('a playground is noted on every street it touches, a private one is not', (
     ],
   );
   assert.deepEqual(placesByRoad(index, [way({ access: 'private' })], to), []);
+});
+
+test('the sign lets cyclists ride against a one-way street, their own track beside it does not', () => {
+  const open = [
+    { 'oneway:bicycle': 'no' },
+    { 'oneway:bicycle': 'no', 'cycleway:left': 'lane' },
+    { cycleway: 'opposite' },
+    { 'cycleway:left': 'opposite_lane' },
+  ];
+  const closed = [
+    {},
+    { 'oneway:bicycle': 'yes' },
+    { cycleway: 'opposite_track' },
+    { 'oneway:bicycle': 'no', 'cycleway:left': 'track' },
+    { 'oneway:bicycle': 'no', 'cycleway:both': 'separate' },
+  ];
+  assert.deepEqual(open.map(cyclistsBothWays), [true, true, true, true]);
+  assert.deepEqual(closed.map(cyclistsBothWays), [false, false, false, false, false]);
+});
+
+test('a one-way street is open to cyclists when most of it is, not because of the street beside it', () => {
+  const corners = [
+    [0, 0, 0],
+    [400, 0, 0],
+    [400, 5, 0],
+    [0, 5, 0],
+    [0, 100, 0],
+    [400, 100, 0],
+  ];
+  const street = (a, b, oneway) => [a, b, 'zone', oneway, 30, 0, []];
+  const edges = [street(0, 1, 1), street(2, 3, 1), street(4, 5, 1), street(0, 4, 0)];
+  const oneWays = streetIndex({ ...graph, nodes: corners, edges });
+  const way = (points, tags = {}) => ({
+    type: 'way',
+    tags: { highway: 'residential', oneway: 'yes', ...tags },
+    geometry: points.map(([x, z]) => geo(x, z)),
+  });
+  const open = { 'oneway:bicycle': 'no' };
+  const found = (...ways) => bothWaysStreets(oneWays, ways, to).map(({ edge }) => edge);
+  const [there, back, long] = [
+    [corners[0], corners[1]],
+    [corners[2], corners[3]],
+    [corners[4], corners[5]],
+  ];
+  assert.deepEqual(found(way(there, open), way(back)), [0]);
+  assert.deepEqual(found(way(there), way(back, open)), [1]);
+  assert.deepEqual(found(way([...there].reverse(), { ...open, oneway: '-1' })), [0]);
+  const twoWays = (x) => [way([long[0], [x, 100]], open), way([[x, 100], long[1]])];
+  assert.deepEqual(found(...twoWays(300)), [2]);
+  assert.deepEqual(found(...twoWays(100)), []);
+  assert.deepEqual(found(way([corners[0], corners[4]], { ...open, oneway: 'no' })), []);
 });
 
 const square = (gen, w, e) => ({
@@ -458,11 +510,12 @@ test('a motorway takes the count of the nearest station on the same road', () =>
   assert.deepEqual(stationTraffic(index, countStations([text], to), refs), [{ edge: 4, perDay: 113481, counted: 1 }]);
 });
 
-test('the map query asks for the box only, and a table holds whole numbers in the order of its fields', () => {
-  assert.match(
-    mapQuery({ s: 50, w: 8, n: 51, e: 9 }),
-    /^\[out:json\]\[timeout:180\]\[bbox:50\.00000,8\.00000,51\.00000,9\.00000\];/,
-  );
+test('the map queries ask for the box only, and a table holds whole numbers in the order of its fields', () => {
+  for (const query of [mapQuery, onewayQuery])
+    assert.match(
+      query({ s: 50, w: 8, n: 51, e: 9 }),
+      /^\[out:json\]\[timeout:180\]\[bbox:50\.00000,8\.00000,51\.00000,9\.00000\];/,
+    );
   assert.deepEqual(table(['x', 'name'], [{ name: 'a', x: -0.4, extra: 1 }]), {
     fields: ['x', 'name'],
     rows: [[0, 'a']],

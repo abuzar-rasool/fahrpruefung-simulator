@@ -332,7 +332,7 @@ A city is the folder `public/towns/<id>/v<version>/`. `npm run city:add` builds 
 | `graph.json` | streets, junctions, lanes, signs, turn bans, cycle lanes, zebras and stops | `js/core/map.js` |
 | `index.json`, `t_*.bin` | buildings (LoD2) in tiles of 512 m, shops | `js/core/tiles.js` |
 | `cover.bin` | green or paved for each 2.5 m, trees with a known species | `js/core/cover.js` |
-| `facts.json` | accidents, stops, crossings, schools, traffic counts | `js/core/facts.js` |
+| `facts.json` | accidents, stops, crossings, schools, traffic counts, one-way streets open to cyclists | `js/core/facts.js` |
 | `fits.json` | kerb corners that are already worked out | `js/core/kerbs.js` |
 | `bays.json` | places for parking in a bay | `js/core/bays.js` |
 | `houses.json` | only Bavaria: all house outlines, and the towers | `js/core/pavement-houses.js` |
