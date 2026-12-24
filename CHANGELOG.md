@@ -91,6 +91,9 @@ The richer graphics, rivers, railings and street lamps are by [FaazAbidi](https:
 - **Bridges over rivers.** No wall stands in the middle of a bridge any more, for example at the Marienbrücke in Bamberg. Bridges with two roads have no gap between them.
 - **Search for a street.** The drive starts on the street you chose. If you cannot start there, the button says that you start nearby.
 
+### Fixed
+- **Turning left into the same street.** An oncoming car no longer brakes when you wait in the junction for it, and you get no wrong mistake.
+
 ### Kurz auf Deutsch
 - **Deine erste Fahrt.** Neue Spieler beginnen mit zwei Minuten auf einer leeren Straße: Blinker, Spiegel, Schulterblick, dann los. Danach führt ein Klick zur Probeprüfung *Mit Hinweisen*. Sie sind beim ersten Mal an und lassen sich ausschalten.
 - **Nach einer nicht bestandenen Probeprüfung weiterfahren.** Beendet der Prüfer die Probeprüfung oder gibt es einen Unfall, fährst du den Rest der Strecke als Übung. Das Ergebnis bleibt. Am Ende siehst du die Fehler beider Teile.
