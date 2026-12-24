@@ -1,4 +1,4 @@
-import { RenderPipeline, Vector3, Vector4 } from 'three/webgpu';
+import { BlendMode, MaterialBlending, RenderPipeline, Vector3, Vector4 } from 'three/webgpu';
 import {
   abs,
   dot,
@@ -36,7 +36,17 @@ export function finishedPicture(renderer, scene, camera, tier = 'full') {
   const full = tier === 'full';
   const pipeline = new RenderPipeline(renderer);
   const drawn = pass(scene, camera, { samples: 4 });
-  if (full) drawn.setMRT(mrt({ output, normal: normalView, metalrough: vec2(metalness, roughness) }));
+  if (full) {
+    const gbuf = mrt({
+      output,
+      normal: vec4(normalView, 0),
+      metalrough: vec4(metalness, roughness, 0, 0),
+    });
+    const keepOpaque = new BlendMode(MaterialBlending);
+    gbuf.setBlendMode('normal', keepOpaque);
+    gbuf.setBlendMode('metalrough', keepOpaque);
+    drawn.setMRT(gbuf);
+  }
   const colour = drawn.getTextureNode('output');
   const glow = bloom(colour, 0.2, 0.52, 1.04);
   const step = screenSize.reciprocal().toVar();
@@ -90,10 +100,10 @@ export function finishedPicture(renderer, scene, camera, tier = 'full') {
     const aSum = a0.add(tapAO(1, 1)).add(tapAO(-1, 1)).add(tapAO(1, -1)).add(tapAO(-1, -1));
     const smoothAO = aSum.x.div(aSum.y);
     const aoFade = smoothstep(1.2, 2.8, viewDist).mul(smoothstep(95, 35, viewDist));
-    const glossMask = smoothstep(0.42, 0.08, safeRough);
-    const ssrFade = smoothstep(1.3, 2.1, viewDist).max(metalrough.x).mul(glossMask);
+    const glossMask = smoothstep(0.42, 0.1, safeRough);
+    const ssrFade = smoothstep(2.2, 4.2, viewDist).mul(glossMask);
     const occluded = sharp.mul(mix(float(1), smoothAO, aoMix.mul(aoFade)));
-    base = mix(occluded, reflections.rgb, reflections.a.mul(ssrMix).mul(ssrFade).clamp(0, 0.85));
+    base = mix(occluded, reflections.rgb, reflections.a.mul(ssrMix).mul(ssrFade).clamp(0, 0.58));
   }
   const sunScreen = uniform(new Vector4(0.5, 0.2, 0, 1.6));
   const sunTint = uniform(new Vector3(1, 0.9, 0.72));

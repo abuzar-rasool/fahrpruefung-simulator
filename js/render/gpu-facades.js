@@ -1,7 +1,6 @@
 import {
   abs,
   attribute,
-  bumpMap,
   cameraPosition,
   dFdx,
   dFdy,
@@ -134,11 +133,6 @@ export function masonry(m, table, photos, environment, reach) {
     .add(glow)
     .mul(mask)
     .add(streetGlow(environment, wall.mul(mask.oneMinus())));
-  const vertical = smoothstep(0.15, 0.02, abs(out.y));
-  const reliefHeight = dot(stone, vec3(0.3, 0.59, 0.11))
-    .mul(0.6)
-    .add(cover.x.mul(0.1));
-  m.normalNode = bumpMap(reliefHeight, float(0.45).mul(near).mul(vertical).mul(mask.oneMinus()));
   m.roughnessNode = mix(float(0.9), float(0.08), mask);
   m.needsUpdate = true;
 }

@@ -841,7 +841,7 @@ function drawMain() {
   if (wanted !== 'off') {
     finish ??= renderer.finishedPicture(renderer, scene, camera, wanted);
     finish.strength.value = SIM.env?.dark ? 0.34 : SIM.env?.rain ? 0.24 : 0.19;
-    finish.ssrMix.value = SIM.env?.wet ? 0.78 : 0.3;
+    finish.ssrMix.value = SIM.env?.wet ? 0.52 : 0.28;
     finish.aoMix.value = SIM.env?.dark ? 0.55 : 0.72;
     updateSunGlare();
     finish.pipeline.render();
