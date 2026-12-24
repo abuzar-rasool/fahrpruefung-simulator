@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAP, sigState, yieldsTo } from '../../js/core/map.js';
+import { CITIES } from '../../js/data/cities.js';
 import { liesOnOtherRoad } from '../../js/core/shared-lanes.js';
 import { clamp, hyp } from '../../js/core/util.js';
 import { P, playerReset } from '../../js/sim/player.js';
@@ -598,6 +599,66 @@ test('a cyclist at the line moves into the lane in front of a car that stands be
   });
   assert.ok(entered, `the cyclist still stands ${(bike.poly.len - bike.s).toFixed(1)} m before the junction`);
 });
+
+const evenly = (list, most) => list.filter((_, k) => k % Math.ceil(list.length / most) === 0);
+const straightWays = () =>
+  MAP.nodeList
+    .filter((n) => n.type === 'light')
+    .flatMap((n) => n.conns)
+    .filter((c) => !c.bike && !c.closed && c.turn === 'straight' && c.poly.len > 24 && !(c.vmax < 6));
+
+function riderInJunction(way, s, lo) {
+  const rider = mkVeh('bike');
+  placeOnLane(Object.assign(rider, { carLane: true }), way.in, way.inIdx, 0);
+  Object.assign(rider, { conn: way, poly: way.poly, next: null, s, lo, v: 4.5, vb: 4.5 });
+  setPose(rider);
+  TR.veh = [rider];
+  return rider;
+}
+
+function learnerInJunction(way, s, v) {
+  const p = way.poly.at(s);
+  playerReset(p.x, p.z, Math.atan2(p.dz, p.dx), 0);
+  Object.assign(P, { e: null, v });
+  updatePlayerNav(P);
+  TR.player = P;
+}
+
+test('a cyclist at the right edge rides on beside the learner in the middle of a junction', () => {
+  for (const { id } of CITIES) {
+    emptyStreets(id);
+    const ways = evenly(straightWays(), 6);
+    assert.ok(ways.length, id);
+    for (const way of ways) {
+      const rider = riderInJunction(way, 8, -2.4);
+      let slowest = rider.v;
+      for (let t = 0; t < 2; t += DT) {
+        learnerInJunction(way, 4.4 + 5 * t, 5);
+        stepVeh(rider, DT);
+        slowest = Math.min(slowest, rider.v);
+      }
+      assert.ok(slowest > 4, `${id} ${way.id}: the cyclist slows down to ${slowest.toFixed(1)} m/s`);
+    }
+  }
+});
+
+test('a cyclist at the right edge rides past a car that waits in the middle of a junction', () => {
+  for (const { id } of CITIES) {
+    emptyStreets(id);
+    const ways = evenly(straightWays(), 6);
+    for (const way of ways) {
+      const rider = riderInJunction(way, 1, -2.4);
+      learnerInJunction(way, 14, 0);
+      let slowest = rider.v;
+      for (let t = 0; t < 2.5; t += DT) {
+        stepVeh(rider, DT);
+        slowest = Math.min(slowest, rider.v);
+      }
+      assert.ok(slowest > 4, `${id} ${way.id}: the cyclist slows down to ${slowest.toFixed(1)} m/s`);
+    }
+  }
+});
+
 test('a cyclist who finds no gap beside a queue to turn left rides on instead of standing at green', () => {
   emptyStreets('frankfurt-rebstock');
   const left = connection('q42>q44');

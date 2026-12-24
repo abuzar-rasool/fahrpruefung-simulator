@@ -214,12 +214,14 @@ export function placeOnLane(v, e, idx, s) {
   if (v.next && (v.next.appr || v.next.lead) && (v.type !== 'bike' || v.carLane)) v.poly = v.next.appr || v.next.lead;
   setPose(v);
 }
+const leftX = (p, metres) => p.x + p.dz * metres;
+const leftZ = (p, metres) => p.z - p.dx * metres;
 export function setPose(v) {
   v.lv = v.conn ? connLevel(v.conn, v.s) : v.e?.levels ? levelAt(v.e, edgeS(v)) : 0;
   const p = v.poly.at(v.s);
   const lo = v.lo || 0;
-  v.x = p.x + p.dz * lo;
-  v.z = p.z - p.dx * lo;
+  v.x = leftX(p, lo);
+  v.z = leftZ(p, lo);
   v.h = Math.atan2(p.dz, p.dx) + (v.loH || 0);
 }
 export function navInfo(v) {
@@ -299,9 +301,9 @@ function pathAhead(v, least = 0) {
       continue;
     }
     const p = poly.at(s);
-    const lo = stage === 0 && !v.conn ? v.lo || 0 : 0;
-    LS.x[n] = p.x + p.dz * lo;
-    LS.z[n] = p.z - p.dx * lo;
+    const lo = stage === 0 ? v.lo || 0 : 0;
+    LS.x[n] = leftX(p, lo);
+    LS.z[n] = leftZ(p, lo);
     LS.d[n] = d;
     LS.h[n] = Math.atan2(p.dz, p.dx);
     LS.l[n] = across ? connLevel(across, s) : laneLevel(le, li, s);
@@ -414,8 +416,9 @@ function swingsAtLearner(v, P) {
   return SWING.ahead.some((ds) => {
     const q = v.poly.at(Math.min(v.s + ds, v.poly.len));
     return [-1, 0, 1].some((side) => {
-      const x = q.x + (q.dx * v.len) / 2 - (q.dz * v.wid * side) / 2;
-      const z = q.z + (q.dz * v.len) / 2 + (q.dx * v.wid * side) / 2;
+      const left = (v.lo || 0) + (v.wid * side) / 2;
+      const x = leftX(q, left) + (q.dx * v.len) / 2;
+      const z = leftZ(q, left) + (q.dz * v.len) / 2;
       return path.some((pose) => boxGap(pose, x, z) < SWING.room);
     });
   });
@@ -1028,7 +1031,8 @@ function besideFree(v, shift) {
     if (left < -0.5 || left > shift + (W.wid + v.wid) / 2 + RIDER.beside || W.h == null) return false;
     const behind = W.v < 0.3 && v.v < 0.3 ? 0.5 : RIDER.behind;
     const back = W.len / 2 + behind + Math.max(0, W.v - v.v) * RIDER.seconds;
-    return along > -back && along < (W.len + v.len) / 2;
+    const ahead = v.conn ? Math.max(0, v.v - W.v) * RIDER.seconds : 0;
+    return along > -back && along < (W.len + v.len) / 2 + ahead;
   };
   for (const i of vehiclesNear(v.x, v.z, 40)) if (TR.veh[i] !== v && blocks(TR.veh[i])) return false;
   return !(TR.player && blocks(TR.player));

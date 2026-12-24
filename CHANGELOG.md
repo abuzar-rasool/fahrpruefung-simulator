@@ -14,6 +14,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ### Fixed
 - **Cyclists who turn left.** They no longer stand still at a green light.
+- **Cyclists beside you.** They no longer stop suddenly in the middle of a junction.
 - **Parked cars.** They no longer reach into your lane.
 - **Lane change with a stop.** If you must wait in the middle of a lane change, you do not need to look again.
 - **Kerbs.** The examiner sees a mistake only if a wheel really is on the kerb.

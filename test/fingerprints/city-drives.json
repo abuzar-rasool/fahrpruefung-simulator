@@ -63,8 +63,8 @@
     ]
   },
   "3": {
-    "hash": "872ef82eedc0c8074d4a",
-    "steps": 88600,
+    "hash": "60ee75eedb668ea57302",
+    "steps": 91435,
     "phase": "done",
     "end": [
       2726.07,
@@ -82,17 +82,17 @@
       "trapok0@521.05 q3364",
       "turnok0@597.433333 q3358",
       "pedturnok0@652.55 q421",
-      "umkehrok0@737.833333 q424",
-      "doorok0@753.9 q424",
-      "turnok0@775.55 q423",
-      "trapok0@832.6 q442",
-      "turnok0@853.216667 q439",
-      "jamok0@909.2 q434",
-      "turnok0@979.35 q712",
-      "turnok0@1132.5 q3448",
-      "turnok0@1444.45 q2510",
-      "pedturnok0@1444.833333 q2510",
-      "parkok0@1476.666667 q3178"
+      "umkehrok0@743.8 q424",
+      "doorok0@759.05 q424",
+      "turnok0@780.7 q423",
+      "trapok0@844.583333 q442",
+      "turnok0@872.933333 q439",
+      "jamok0@927.983333 q434",
+      "turnok0@953 q436",
+      "turnok0@1055.566667 q718",
+      "turnok0@1176.85 q3448",
+      "turnok0@1491.7 q2510",
+      "parkok0@1523.916667 q3178"
     ]
   }
 }
