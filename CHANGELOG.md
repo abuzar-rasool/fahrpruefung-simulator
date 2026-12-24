@@ -4,6 +4,9 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+### New
+- **Cyclists against a one-way street.** Where a sign allows it, a cyclist may come towards you. Keep right and slow down. From your right they go first.
+
 ### Better
 - **Every pull-out counts.** The examiner wants signal, mirror and shoulder check each time you pull out, also after a stop at the kerb and after the emergency stop. *With hints* reminds you.
 - **Smaller updates.** After a new version, your browser downloads only the files of the game that changed.
@@ -42,6 +45,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Zeit in der Probeprüfung.** Die geplante Strecke ist kürzer. So schaffst du sie auch, wenn du langsam fährst.
 - **Enge Kurven.** Autos bremsen nur noch vor der Kurve, nicht mehr auf der ganzen Straße.
 - **Radfahrende neben dir.** An einer roten Ampel fahren sie neben dir vor, wo Platz ist. Lass sie zuerst fahren, wenn du rechts abbiegst.
+- **Radfahrende gegen die Einbahnstraße.** Wo ein Schild es erlaubt, kommen sie dir entgegen. Fahr rechts und langsam.
 
 ## 2.5.0 (2026-12-25)
 

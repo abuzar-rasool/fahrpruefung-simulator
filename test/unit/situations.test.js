@@ -18,6 +18,7 @@ import { P, playerReset } from '../../js/sim/player.js';
 import { SITUATIONS, castOf, crossingPeds, startPlaces } from '../../js/sim/situations.js';
 import { emptyTraffic } from '../helpers/game.js';
 import { useRoute } from '../helpers/mock-test.js';
+import { openOneWays } from '../helpers/one-way.js';
 
 const DT = 1 / 60;
 const SEEDS = [1, 2, 3, 5, 7, 11, 23, 42];
@@ -220,7 +221,8 @@ test('a car waiting at a junction stops before the pedestrians crossing its road
 });
 
 const heading = ({ in: e, inIdx }) => {
-  const { dx, dz } = e.lane[inIdx].at(e.lane[inIdx].len);
+  const lane = e.lane[inIdx] || e.counterLane;
+  const { dx, dz } = lane.at(lane.len);
   return Math.atan2(dz, dx);
 };
 const turnedTo = (c, other) => wrapPi(heading(other) - heading(c));
@@ -229,6 +231,7 @@ const COMES_FROM = {
   left: (c, other) => turnedTo(c, other) > 0.5 && turnedTo(c, other) < 2.7,
   ahead: (c, other) => Math.abs(turnedTo(c, other)) > 2.2,
   beside: (c, other) => other.in === c.in,
+  mouth: (c, other) => other.in === c.out,
 };
 const NAMED = {
   rvlRight: [['right']],
@@ -242,6 +245,8 @@ const NAMED = {
   turnPeds: [[]],
   bikeRight: [['beside']],
   bikeAhead: [['beside']],
+  bikeOutOfOneWay: [['right']],
+  bikeAgainstOneWay: [['mouth']],
 };
 
 const examCities = CITIES.filter(({ mockTest }) => mockTest);
@@ -250,6 +255,7 @@ const carWays = () => MAP.nodeList.flatMap((n) => n.conns).filter((c) => !c.bike
 test('in every city the others come from the side that the text of the situation names', () => {
   for (const city of examCities) {
     useRoute(city, 1);
+    openOneWays();
     const found = new Set();
     for (const c of carWays())
       for (const { id, who } of SITUATIONS) {

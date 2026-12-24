@@ -44,8 +44,7 @@ export function approach(type, conn, place, mayGo) {
 export const aimAt = (S, v, late) =>
   Object.assign(v, { mine: range(v.path, S.conn)[0], theirs: range(S.conn, v.path)[0], late });
 
-const laneTo = (v, c) =>
-  v.type !== 'bike' || v.carLane ? c.appr || c.lead || c.in.lane[c.inIdx] : laneOf(v, c.in, c.inIdx);
+const laneTo = (v, c) => ((v.type !== 'bike' || v.carLane) && (c.appr || c.lead)) || laneOf(v, c.in, c.inIdx);
 
 export function leftOver(v) {
   const c = v.path;
@@ -276,11 +275,18 @@ export function notePassing(S) {
   }
 }
 
+export function noteMeeting(S) {
+  const { P } = EX;
+  const behind = (v) => (v.x - P.x) * Math.cos(P.h) + (v.z - P.z) * Math.sin(P.h) < 0;
+  if (!S.met && S.left && P.e === S.conn.out) S.met = S.actors.some((v) => v.e === P.e && !v.conn && behind(v));
+}
+
 const CRASHES = ['crash', 'pedhit'];
-export const faultFrom = (S, codes) =>
-  EX.faults.find(
-    (f) => f.sev > 0 && f.t >= S.t0 && f.t <= (S.left ?? EX.t) + 0.8 && [...CRASHES, ...codes].includes(f.code),
-  ) || null;
+export function faultFrom(S, codes) {
+  const until = S.sit?.beyond ? EX.t : (S.left ?? EX.t) + 0.8;
+  const fits = (f) => f.sev > 0 && f.t >= S.t0 && f.t <= until && [...CRASHES, ...codes].includes(f.code);
+  return EX.faults.find(fits) || null;
+}
 
 export const outOfTheWay = (S, v) => leftOver(v) + range(S.conn, v.path)[1] + v.len <= 0;
 
