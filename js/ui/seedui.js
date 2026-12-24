@@ -63,8 +63,8 @@ export function wantedWorld() {
 const practisesOnSmallMap = () => !!currentPlace()?.pack;
 let picked = false;
 export const pickedPlace = () => (picked ? currentPlace()?.id : null) || null;
-const seedUrl = (seed, go, { lesson = '', at = null, place: from = '', world: open = '' } = {}) => {
-  const world = open || (go === 'practice' && practisesOnSmallMap() ? '' : wantedWorld());
+const seedUrl = (seed, go, { lesson = '', at = null, place: from = '', world: open = null } = {}) => {
+  const world = open ?? (go === 'practice' && practisesOnSmallMap() ? '' : wantedWorld());
   const place = from || (world && !open ? currentPlace().id : '');
   const c = townChoice();
   const city = cityPickOf(c);
@@ -88,7 +88,7 @@ const seedUrl = (seed, go, { lesson = '', at = null, place: from = '', world: op
   );
 };
 const worldStart = () =>
-  MAP.world ? { world: seedQ('world') || MAP.world.id, place: MAP.world.graph.from || '' } : {};
+  MAP.world ? { world: seedQ('world') || MAP.world.id, place: MAP.world.graph.from || '' } : { world: '' };
 export const routeLink = () => location.origin + seedUrl(MAP.seed, 'exam', worldStart());
 let seedDrives = 0;
 let townWanted = false;
