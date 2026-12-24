@@ -21,6 +21,10 @@ import { driveStep } from '../../js/sim/drive.js';
 import { TYRE, kerbContact, liveCorners } from '../../js/sim/kerb.js';
 import { reverseSteer, siteInfo, startCornerTask } from '../../js/sim/basictasks.js';
 import { tipFor } from '../../js/ui/tips.js';
+import { CITIES } from '../../js/data/cities.js';
+import { AP } from '../../js/sim/autopilot.js';
+import { putCar, useTown } from '../helpers/district.js';
+import { demoFrom } from '../helpers/topic-drive.js';
 import { exam, town } from '../helpers/game.js';
 
 const DT = 1 / 60;
@@ -793,4 +797,35 @@ test('the corner kerb meets the kerb of each street, also where a real street be
         }
       }
   }
+});
+
+test('in every city a driver who keeps to the lane passes a tiny corner without a kerb fault', () => {
+  let driven = 0;
+  const near = (a, b) => Math.hypot(a.x - b.x, a.z - b.z) < 4;
+  const tinyCorners = (n) => liveCorners(n).filter((k) => k.poly.len < 1.2 && k.out > 0);
+  const sharp = (n) =>
+    n.arms.some((a, i) => {
+      const { d } = n.arms[(i + 1) % n.arms.length];
+      const along = a.d.x * d.x + a.d.z * d.z;
+      return along > 0.8 && along < 0.95;
+    });
+  for (const { id } of CITIES) {
+    useTown(id);
+    const nodes = MAP.nodeList.filter((n) => n.type !== 'roundabout' && sharp(n));
+    const ways = nodes.flatMap((n) => {
+      const corners = tinyCorners(n).map((k) => k.poly.p[0]);
+      return n.conns.filter((c) => !c.bike && corners.some((k) => near(c.poly.at(0), k) || near(c.poly.at(3), k)));
+    });
+    for (const c of ways) {
+      driven++;
+      putCar(c.in, c.inIdx, 8, 6);
+      EX.plan = [{ node: c.node.id, out: c.out.id, said: true, calledAt: -60 }];
+      demoFrom({ dir: c.inIdx, s: c.in.lane[c.inIdx].len - 8 - P.len / 2, v: 6 });
+      for (let s = 0; s < 4; s += DT) driveStep(DT, { keySteer: false }, null);
+      assert.deepEqual(kerbFaults(), [], `${id} ${c.id}`);
+    }
+  }
+  AP.on = false;
+  Object.assign(MAP, { town: null, city: false, cityOnly: false, built: false });
+  assert.ok(driven > 0, 'no such place');
 });

@@ -89,6 +89,8 @@ export function exInit(mode, P) {
     speedIncident: null,
     busOverlap: null,
     kerbDeep: false,
+    kerbWas: null,
+    kerbLeap: null,
     kerbIn: null,
     kerbSide: 1,
     kerbHit: false,
@@ -1895,10 +1897,20 @@ function kerbAcrossLine(P) {
     return false;
   });
 }
+const KERB_LEAP = { by: 1, sure: 0.8 };
+function leapsOverCorner(w, metres) {
+  const leaps = w.s == null && EX.kerbWas != null && w.overlap - EX.kerbWas > KERB_LEAP.by;
+  EX.kerbWas = w.overlap;
+  if (w.overlap <= TYRE.touch) EX.kerbLeap = null;
+  else if (leaps) EX.kerbLeap = 0;
+  else if (EX.kerbLeap != null) EX.kerbLeap += metres;
+  return EX.kerbLeap != null && EX.kerbLeap < KERB_LEAP.sure;
+}
 export function kerbChecks(dt = 1 / 60) {
   const P = EX.P;
   const r = kerbState(P, EX.task && EX.task.corner ? EX.task.I.n : null);
   const w = r.worst;
+  if (leapsOverCorner(w, P.v * dt)) return;
   const relSide = w.side ? (P.dir === 1 ? -w.side : w.side) : 1;
   EX.kerbSide = relSide;
   EX.kerbIn = driveEntry(P, r, EX.kerbIn);
