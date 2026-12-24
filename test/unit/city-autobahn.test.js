@@ -4,7 +4,9 @@ import { realAutobahn } from '../../js/core/autobahn.js';
 import { CITY, MAP, firstLight, setCityGraph } from '../../js/core/map.js';
 import { joinRampMouths } from '../../tools/city_ramps.js';
 import { drivableChoices } from '../../tools/build_districts.js';
-import { sameCity, useCity } from '../helpers/fingerprint.js';
+import { putCar } from '../helpers/district.js';
+import { AUTOBAHN_SEEDS, sameCity, useCity } from '../helpers/fingerprint.js';
+import { EX, reroute } from '../../js/sim/examiner.js';
 
 const close = () => Object.assign(MAP, { city: false, cityOnly: false, town: undefined, built: false });
 after(close);
@@ -110,5 +112,22 @@ test('only exits that a test can reach and leave again are tried', () => {
   } finally {
     setCityGraph(graph, facts);
     close();
+  }
+});
+
+test('a new way is found on streets when the motorway exit is not loaded yet', () => {
+  sameCity(AUTOBAHN_SEEDS[0], 'exam');
+  const { abEntry, abEntryRamp, exitRamp } = MAP.role;
+  assert.ok(abEntry && MAP.edges[exitRamp]);
+  const ramp = MAP.edges[abEntryRamp];
+  const exit = MAP.edges[exitRamp];
+  putCar(ramp, 0, 60, 10, 'exam');
+  const plan = [{ node: exit.nb.id, out: 'not on this way' }];
+  try {
+    delete MAP.edges[exitRamp];
+    EX.plan = plan;
+    assert.doesNotThrow(() => reroute(ramp, 0, null));
+  } finally {
+    MAP.edges[exitRamp] = exit;
   }
 });
