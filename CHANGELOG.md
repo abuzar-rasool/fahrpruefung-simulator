@@ -20,7 +20,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Surprises.** Only one of three mock tests has one. In free roam, at least two minutes lie between two special situations.
 - **Fair starts.** Cars, cyclists and people start where you cannot see them.
 - **Right of way.** It is a mistake if somebody who goes first must brake hard or run because of you.
-- **Faster start.** Offenbach loads faster. When you change the place, you see the road from the first picture.
+- **Faster and lighter.** Offenbach loads faster, and long drives no longer need more and more memory. When you change the place, you see the road from the first picture.
 
 ### Fixed
 - **Fewer wrong mistakes.** The examiner is fairer at kerbs, at stop lines and when you must stop in a lane change.
