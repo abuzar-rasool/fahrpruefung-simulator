@@ -369,9 +369,9 @@ const standsOn = ({ e, cx, cz }, w) => {
 };
 
 export function letWalk(S, eta) {
-  const { v, acc } = TR.player;
+  const { v, acc, len } = TR.player;
   const comes = v > AT_KERB.slow || acc > AT_KERB.starts;
-  const red = toLine(S) > 0 && ownSignal(S) !== 'g';
+  const red = toLine(S) > -len / 2 && ownSignal(S) !== 'g';
   for (const p of S.crossers) p.holds = red || (comes && eta > p.stepOut);
   if (S.walking || eta > S.walkAt || TR.veh.some((w) => standsOn(S.crossers[0], w))) return;
   S.walking = true;

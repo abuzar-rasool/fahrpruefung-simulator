@@ -238,9 +238,11 @@ test('people cross a narrow one-way street one after the other, so whoever does 
   assert.deepEqual({ problems, missed }, { problems: [], missed: [] }, name);
 });
 
-function standAtLight(conn, spot, more = {}) {
-  const s = roomBefore(conn) - 4;
-  startSimDrive('free', true, { ...spot, edgeId: conn.in.id, dir: conn.inIdx, s, plan: [], v: 0 });
+function standAtLight(conn, spot, { front = 2, ...more } = {}) {
+  startSimDrive('free', true, { ...spot, edgeId: conn.in.id, dir: conn.inIdx, s: 4, plan: [], v: 0 });
+  const { x, z, dx, dz } = conn.in.lane[conn.inIdx].at(roomBefore(conn) - front - P.len / 2);
+  Object.assign(P, { x, z, h: Math.atan2(dz, dx) });
+  updatePlayerNav(P);
   TR.density = 0;
   trafficInit(P);
   const S = { node: conn.node, conn, ...more };
@@ -248,23 +250,25 @@ function standAtLight(conn, spot, more = {}) {
   return S;
 }
 
-test('people wait at the kerb while the learner stands at a red light and cross when it turns green', () => {
+test('people wait at the kerb while the learner stands at a red light, also a little over the line, and cross when it turns green', () => {
   const { conn, spot } = turnWithPeople(({ conn: c }) => c.node.type === 'light' && roomBefore(c) > 20);
-  const S = standAtLight(conn, spot, { walking: true });
-  for (const p of S.crossers) {
-    const toKerb = conn.out.hw + 0.4;
-    Object.assign(p, { state: 'kerb', kerbT: 0, delay: 0, x: p.cx - p.dirX * toKerb, z: p.cz - p.dirZ * toKerb });
-  }
-  const statesAt = (signal) => {
-    while (ownSignal(S) !== signal) TR.time += DT;
-    for (let t = 0; t < 0.5; t += DT) {
-      letWalk(S, 4);
-      trafficStep(DT);
+  for (const front of [2, 0, -1]) {
+    const S = standAtLight(conn, spot, { front, walking: true });
+    for (const p of S.crossers) {
+      const toKerb = conn.out.hw + 0.4;
+      Object.assign(p, { state: 'kerb', kerbT: 0, delay: 0, x: p.cx - p.dirX * toKerb, z: p.cz - p.dirZ * toKerb });
     }
-    return S.crossers.map(({ state }) => state);
-  };
-  assert.deepEqual(statesAt('r'), ['kerb', 'kerb']);
-  assert.deepEqual(statesAt('g'), ['cross', 'cross']);
+    const statesAt = (signal) => {
+      while (ownSignal(S) !== signal) TR.time += DT;
+      for (let t = 0; t < 0.5; t += DT) {
+        letWalk(S, 4);
+        trafficStep(DT);
+      }
+      return S.crossers.map(({ state }) => state);
+    };
+    assert.deepEqual(statesAt('r'), ['kerb', 'kerb'], `${front} m before the line`);
+    assert.deepEqual(statesAt('g'), ['cross', 'cross'], `${front} m before the line`);
+  }
 });
 
 test('people at a light are across early enough, so the learner can still turn at the same green', () => {
