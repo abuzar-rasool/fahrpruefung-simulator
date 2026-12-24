@@ -64,6 +64,7 @@ test('places on the earth and places in the game convert both ways', () => {
 test('the accident table is read by its column names, whatever their order in a year', () => {
   const p = geo(400, 0);
   const comma = (v) => String(v).replace('.', ',');
+  const nineDigits = (v) => Number(String(v).slice(0, String(v).indexOf('.') + 10));
   const old =
     '﻿OID_;UJAHR;UMONAT;USTUNDE;UWOCHENTAG;UKATEGORIE;UART;UTYP1;IstRad;IstPKW;IstFuss;IstKrad;IstGkfz;ULICHTVERH;XGCSWGS84;YGCSWGS84;IstStrassenzustand\r\n' +
     `1;2021;11;17;3;2;5;2;1;1;0;0;1;2;${comma(p.lon)};${comma(p.lat)};1\r\n2;2021;1;8;2;3;2;6;0;1;0;0;0;0;9,99;53,55;0\r\n`;
@@ -73,7 +74,8 @@ test('the accident table is read by its column names, whatever their order in a 
   const [first, ...rest] = parseAccidents(old, graphBox(graph));
   assert.equal(rest.length, 0);
   assert.deepEqual(first, {
-    ...p,
+    lat: nineDigits(p.lat),
+    lon: nineDigits(p.lon),
     year: 2021,
     severe: true,
     type: 2,

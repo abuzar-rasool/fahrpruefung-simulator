@@ -1,4 +1,5 @@
 import { hyp } from '../js/core/util.js';
+import { SHARED } from './city_sources.js';
 
 const NEAR_BORDER = 2000;
 const AROUND = 0.03;
@@ -9,7 +10,8 @@ const DIRECTION = /^(nord|süd|ost|west|mitte|[\W\d_]*)$/iu;
 const NO_TOWN = /^(s|u|st)$/i;
 
 export const municipalityUrl = ({ s, w, n, e }) =>
-  'https://sgx.geodatenzentrum.de/wfs_vg250?service=WFS&version=2.0.0&request=GetFeature' +
+  SHARED.borders +
+  '?service=WFS&version=2.0.0&request=GetFeature' +
   '&typeNames=vg250:vg250_gem&outputFormat=application/json&srsName=EPSG:4326' +
   `&bbox=${[w - AROUND, s - AROUND, e + AROUND, n + AROUND].map((v) => v.toFixed(5)).join(',')},EPSG:4326`;
 

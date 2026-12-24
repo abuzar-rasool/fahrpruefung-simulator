@@ -11,6 +11,13 @@ export const OSM_CREDIT = '© OpenStreetMap contributors · ODbL 1.0';
 export const packDir = (id) => path.join(ROOT, 'public', 'towns', id, 'v' + (CITY_BY_ID[id]?.version || 1));
 export const TILE = /^t_-?\d+_-?\d+\.bin$|^facts_-?\d+_-?\d+\.json$/;
 const PACK = /^(graph|index|facts|fits|bays|fronts|houses|old-places|shop-names)\.json$|^cover\.bin$/;
+export const SHARED = {
+  accidents: 'https://www.opengeodata.nrw.de/produkte/transport_verkehr/unfallatlas/',
+  accidentsCopy: 'https://data.mfdz.de/destatis_Unfalldaten/body.zip',
+  timetable: 'https://download.gtfs.de/germany/nv_free/latest.zip',
+  borders: 'https://sgx.geodatenzentrum.de/wfs_vg250',
+  stations: 'https://www.bast.de/DE/Themen/Digitales/HF_1/Massnahmen/verkehrszaehlung/Daten/',
+};
 export const isPackFile = (name) => PACK.test(name) || TILE.test(name);
 
 const BAVARIA =
