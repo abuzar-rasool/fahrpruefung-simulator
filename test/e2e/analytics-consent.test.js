@@ -137,6 +137,8 @@ test('analytics: the box in the settings follows the first answer and an answer 
   const g = await game('yes');
   const box = g.page.locator('#oStats');
   assert.equal(await box.isChecked(), true);
+  const row = await g.page.locator('#oStatsRow').textContent();
+  assert.match(row, /dein ungefährer Ort.*your approximate place/, 'the switch says what a yes stores');
   await g.page.evaluate(() => startDrive('exam'));
   const other = await g.page.context().newPage();
   await other.goto(new URL('/privacy.html', g.page.url()).href);
