@@ -371,6 +371,31 @@ The commands are in [CONTRIBUTING.md](../CONTRIBUTING.md#tests). Where things ar
 | `tools/fidelity.js`, `test/fidelity/` | the Offenbach map against its sources |
 | `tools/ht_e2e.js`, `tools/ht-recordings/` | head tracking with a recorded video as webcam |
 
+### Scenes for the examiner
+
+The faults of the examiner are tested in a small town that only the tests know (`test/helpers/scene-town.js`). It has the
+format of a city graph and one place of every kind, such as a yield sign, a roundabout or an Autobahn. Streets have names:
+`yield.south` is the south arm of the junction `yield`. To add a place, add one line to `STREETS` or `JUNCTIONS`. The other
+scenes stay the same.
+
+A scene in `test/helpers/examiner-scenes.js` names the expected fault, the start and the end of the drive, and the mistake:
+
+```js
+{
+  fault: 'stop',
+  when: 'rolls past the stop sign',
+  from: 'stop.south',
+  to: 'stop.north',
+  back: 70,
+  careless: { stops: false },
+}
+```
+
+- `scene-driver.js` drives with the pedals and the wheel. `CAREFUL` lists the habits that a scene can change.
+- `scene-tasks.js` parks, reverses and turns round.
+- `scene-traffic.js` places the other road users.
+- `also` names faults that come with the mistake.
+
 `js/dev/debug.js` makes the modules available in the browser console with `?debug`. The generated towns and the small towns are hidden and have no
 stored drives.
 

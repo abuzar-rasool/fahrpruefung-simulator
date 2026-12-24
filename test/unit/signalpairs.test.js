@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MAP, sigState } from '../../js/core/map.js';
+import { MAP, sigState, yieldsTo } from '../../js/core/map.js';
 import { hyp, mulberry32, setRng } from '../../js/core/util.js';
-import { TR, laneClear, mkVeh, placeOnLane, trafficInit, trafficStep } from '../../js/sim/traffic.js';
+import { TR, laneClear, mkVeh, mustWait, placeOnLane, trafficInit, trafficStep } from '../../js/sim/traffic.js';
 import { useCity } from '../helpers/fingerprint.js';
 
 const CYCLE = 52;
@@ -124,6 +124,36 @@ test('no car turns back through a median: a car that came into it by turning doe
     placeOnLane(v, e, into.outIdx, 1);
     assert.notEqual(v.next && v.next.turn, 'left', 'a car turned back through the median');
   }
+});
+
+function leftTurnsOutOfMedian() {
+  return links().flatMap((e) =>
+    [e.na, e.nb].flatMap((n) =>
+      (n.connMap[e.id] || [])
+        .filter((c) => c.turn === 'left' && !c.bike)
+        .flatMap((c) => n.conns.filter((o) => !o.bike && o.out === e && yieldsTo(c, o)).map((o) => ({ n, c, o }))),
+    ),
+  );
+}
+
+test('the automatic driver in a median lets an oncoming car pass and only goes first when that car waits', () => {
+  useCity(1);
+  trafficInit(null);
+  const meetings = leftTurnsOutOfMedian().filter(({ n, c, o }) => {
+    const both = (t) => green(n, c.in.id, t) && green(n, o.in.id, t);
+    const t = Array.from({ length: CYCLE }, (_, k) => k).find((k) => both(k) && both(k + 3));
+    if (t == null) return false;
+    TR.time = t;
+    const comes = { v: 10, apNode: n, apConn: o, apDist: 25, waiting: false };
+    const oncoming = Object.assign(mkVeh('car'), comes);
+    const learner = () => Object.assign(mkVeh('car'), { isGhost: true });
+    TR.veh = [oncoming];
+    assert.equal(mustWait(learner(), n, c, 1, 1 / 60, false), 2, c.id + ' in front of ' + o.id);
+    Object.assign(oncoming, { waiting: true });
+    assert.equal(mustWait(learner(), n, c, 1, 1 / 60, false), 0, c.id + ' although ' + o.id + ' waits');
+    return true;
+  });
+  assert.ok(meetings.length >= 5, 'found ' + meetings.length);
 });
 
 const inMedian = (v) => (v.conn ? v.conn.in.pairLink || v.conn.out.pairLink : !!v.e.pairLink);

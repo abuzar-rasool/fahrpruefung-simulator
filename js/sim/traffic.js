@@ -890,6 +890,7 @@ export function wayTo(W, n) {
   return null;
 }
 export function mustWait(v, n, c, front, dt, room = true) {
+  v.waitsForLearner = false;
   if (TR.hold && TR.hold.node === n && TR.hold.on && !v.isGhost && c.in !== TR.hold.free) return 1;
   const learnerHeld = !!TR.player && !v.isGhost && learnerHeldLegally(TR.player, n, v);
   const clearing = n.type === 'light' && leftTurnerClears(v, n, c, front);
@@ -942,8 +943,8 @@ export function mustWait(v, n, c, front, dt, room = true) {
     let apD = W.apDist;
     if (clearing && apC && stopsAtLight(W, n, apC, apD)) return false;
     if (n.paired && apC && heldAtPair(W, n, apC, apD)) return false;
-    if (n.paired && apC && c.in.pairLink && c.turn === 'left' && apC.out === c.in && !W.commit && !W.isPlayer)
-      return false;
+    const letsPairClear = !W.commit && !W.isPlayer && (!v.isGhost || W.waiting);
+    if (n.paired && apC && c.in.pairLink && c.turn === 'left' && apC.out === c.in && letsPairClear) return false;
     if (!apC) {
       const way = wayTo(W, n);
       if (way) {
@@ -983,8 +984,8 @@ export function mustWait(v, n, c, front, dt, room = true) {
     return true;
   };
   for (const W of TR.veh) if ((W.jn === n || W.apNode === n || wayTo(W, n)) && check(W)) return 2;
-  if (TR.player && !v.isGhost && check(TR.player)) return 2;
-  return 0;
+  v.waitsForLearner = !!TR.player && !v.isGhost && check(TR.player);
+  return v.waitsForLearner ? 2 : 0;
 }
 
 function crossBlocked(v, front, c) {
@@ -1078,10 +1079,12 @@ function decidesHere(v, front, c) {
   if (!MAP.info.city || !v.isGhost || front >= Math.max(0, (v.v * v.v) / (2 * LAST_STOP.brake))) return false;
   return !v.lead || v.leadGap > front + c.poly.len + LAST_STOP.behind;
 }
+const HARD_BRAKE = -6;
 export function stepVeh(v, dt) {
   if (v.jamHold && holdQueueHead(v)) return;
   const e = v.e;
   let stopGap = 1e9;
+  let learnerGap = 1e9;
   if (v.pull || v.siren) {
     const r = specialVeh(v, dt);
     if (r === 'hold') {
@@ -1147,6 +1150,7 @@ export function stepVeh(v, dt) {
               (MAP.info.city && !v.isGhost && (n.type === 'light' || v.type !== 'bike') ? 1.8 + (c.back || 0) : 0.4);
             v.waiting = true;
             v.waitedAt = TR.time;
+            if (v.waitsForLearner) learnerGap = stopGap;
             if (why === 2 && v.v < 0.5) v.waitT += dt;
           } else {
             v.waiting = false;
@@ -1212,7 +1216,12 @@ export function stepVeh(v, dt) {
   let acc = idm(v.v, v0, L.gap, L.lv, 2, v.T);
   if (L.w && L.w.isPlayer && acc < -4 && v.v > 3 && !v.siren && !v.pull)
     TR.events.push({ type: 'forcedBrake', veh: v, acc });
-  if (stopGap < 1e8) acc = Math.min(acc, idm(v.v, v0, Math.max(stopGap, 0.01) + 0.5, 0, 0.5));
+  if (stopGap < 1e8) {
+    const stopping = idm(v.v, v0, Math.max(stopGap, 0.01) + 0.5, 0, 0.5);
+    if (stopGap === learnerGap && stopping < Math.min(acc, HARD_BRAKE) && v.v > 3 && !v.siren && !v.pull)
+      TR.events.push({ type: 'forcedBrake', veh: v, acc: stopping, crossing: true });
+    acc = Math.min(acc, stopping);
+  }
   if (v.sb > 0) acc = Math.min(acc, -4.6);
   v.acc = acc;
   v.brake = acc < -0.7 || v.v < 0.1;

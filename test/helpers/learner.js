@@ -8,8 +8,8 @@ import { SCENE } from '../../js/sim/junction-scene.js';
 import { CAR, P } from '../../js/sim/player.js';
 import { TR, mkVeh, placeOnLane } from '../../js/sim/traffic.js';
 
-const EASE = 2;
-const WHEEL_DEG = 900;
+export const EASE = 2;
+export const WHEEL_DEG = 900;
 
 function wayAhead(spot) {
   const points = [];
@@ -36,7 +36,7 @@ function wayAhead(spot) {
   return { points, line, turn };
 }
 
-function steering(way, state) {
+export function steering(way, state) {
   const { points } = way;
   const rearX = P.x - Math.cos(P.h) * CAR.cRear;
   const rearZ = P.z - Math.sin(P.h) * CAR.cRear;
@@ -53,14 +53,14 @@ function steering(way, state) {
   return clamp(((wheel * 180) / Math.PI / WHEEL_DEG) * 2, -1, 1);
 }
 
-function pedals(target) {
+export function pedals(target) {
   const gap = target - P.v;
   if (target < 0.2 && P.v < 0.4) return { gas: 0, brake: 0.5 };
   if (gap > 0) return { gas: clamp(0.14 + gap * 0.5, 0, 0.75), brake: 0 };
   return { gas: 0, brake: gap < -0.4 ? clamp(-gap * 0.35, 0, 0.8) : 0 };
 }
 
-const stopping = (room) => Math.sqrt(2 * EASE * Math.max(0, room));
+export const stopping = (room) => Math.sqrt(2 * EASE * Math.max(0, room));
 
 function behindLead(S, minds, state) {
   const lead = S.other === 'ahead' && S.actors[0];

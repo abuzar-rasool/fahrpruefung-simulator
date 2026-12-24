@@ -11,6 +11,8 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ### Better
 - **Large cities load faster.** They also need less memory.
 - **The road is there at once.** You see it from the first picture when you change the place.
+- **Right of way.** It is a mistake if somebody who goes first must brake hard for you.
+- **Blocked junctions.** The examiner also sees in real cities that your car blocks the cross traffic.
 
 ### Fixed
 - **Cyclists who turn left.** They no longer stand still at a green light.
