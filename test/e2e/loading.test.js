@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, { after, before, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { POLL, browser, serve } from '../helpers/browser.js';
 import { visitor } from '../helpers/interruptions.js';
@@ -99,38 +99,55 @@ test(
   },
 );
 
-test('a place in another city loads that city and starts the chosen drive there', { timeout: 300000 }, async () => {
-  const srv = await serve();
-  const br = await browser();
-  try {
-    const page = await (await br.newContext({ viewport: { width: 1280, height: 800 }, locale: 'de-DE' })).newPage();
+describe('a place in another city loads that city and starts the chosen drive there', () => {
+  const errors = [];
+  let srv;
+  let br;
+  let page;
+  let reached = 'the first menu';
+  const from = (step) => assert.equal(reached, step, 'the step before this one did not end');
+  const ready = () => page.waitForFunction(() => document.getElementById('boot')?.hidden, null, POLL);
+  const pauseIn = async (town) => {
+    await page.waitForFunction((t) => new URLSearchParams(location.search).get('town') === t, town, POLL);
+    await page.waitForFunction(
+      () => document.getElementById('boot')?.hidden && document.getElementById('drive')?.checkVisibility(),
+      null,
+      POLL,
+    );
+    await page.waitForFunction(() => !/[?&](go|place|at)=/.test(location.search), null, POLL);
+    await page.waitForTimeout(500);
+    await page.keyboard.press('Escape');
+    return page.locator('#pMode').innerText();
+  };
+
+  before(async () => {
+    srv = await serve();
+    br = await browser();
+    page = await (await br.newContext({ viewport: { width: 1280, height: 800 }, locale: 'de-DE' })).newPage();
     page.setDefaultTimeout(POLL.timeout);
-    const errors = [];
     page.on('pageerror', (e) => errors.push(String(e)));
     await page.addInitScript(visitor);
-    const pauseIn = async (town) => {
-      await page.waitForFunction((t) => new URLSearchParams(location.search).get('town') === t, town, POLL);
-      await page.waitForFunction(
-        () => document.getElementById('boot')?.hidden && document.getElementById('drive')?.checkVisibility(),
-        null,
-        POLL,
-      );
-      await page.waitForFunction(() => !/[?&](go|place|at)=/.test(location.search), null, POLL);
-      await page.waitForTimeout(500);
-      await page.keyboard.press('Escape');
-      return page.locator('#pMode').innerText();
-    };
-    const startAt = async (place) => {
-      await page.click(`#startList [data-start="${place}"]`);
-      await page.click('#bStartGo');
-    };
+  });
+  after(async () => {
+    await br?.close();
+    srv?.close();
+  });
+
+  test('a free drive in another city', ONE_TEST, async () => {
+    from('the first menu');
     await page.goto(srv.url + 'drive.html?town=offenbach&city=1&mute');
-    await page.waitForFunction(() => document.getElementById('boot')?.hidden, null, POLL);
+    await ready();
     await page.click('#bObNoCam');
     await page.click('#bRoam');
-    await startAt('city:frankfurt');
+    await page.click('#startList [data-start="city:frankfurt"]');
+    await page.click('#bStartGo');
     assert.match(await pauseIn('frankfurt'), /^Frei fahren · .*Barckhausstraße/);
+    assert.deepEqual(errors, []);
+    reached = 'the free drive';
+  });
 
+  test('then a mock test with hints, in the city chosen last', ONE_TEST, async () => {
+    from('the free drive');
     await page.click('#bMenu');
     await page.click('#bExam');
     assert.equal(
@@ -141,18 +158,16 @@ test('a place in another city loads that city and starts the chosen drive there'
     await page.click('#startHints');
     await page.click('#bStartGo');
     assert.match(await pauseIn('frankfurt-kalbach'), /^Probeprüfung mit Hinweisen · /);
+    assert.deepEqual(errors, []);
+    reached = 'the mock test';
+  });
 
+  test('then a free drive again, where the last one ended', ONE_TEST, async () => {
+    from('the mock test');
     await page.click('#bMenu');
     await page.click('#bRoam');
     await page.click('#bStartGo');
-    assert.match(
-      await pauseIn('frankfurt'),
-      /^Frei fahren · .*Barckhausstraße/,
-      'back where the last free drive ended',
-    );
+    assert.match(await pauseIn('frankfurt'), /^Frei fahren · .*Barckhausstraße/);
     assert.deepEqual(errors, []);
-  } finally {
-    await br.close();
-    srv.close();
-  }
+  });
 });
