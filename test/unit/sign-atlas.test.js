@@ -43,6 +43,14 @@ test('a city with many street names gets a wider picture, a smaller one keeps it
   assert.deepEqual(fits(invented(100, 6000)), [8192, 7040]);
 });
 
+test('a map in cells needs a picture for one view, not for the whole map', () => {
+  useTown('frankfurt');
+  const all = signNames(MAP);
+  const view = signNames(MAP, 1000);
+  assert.ok(view.length > 0 && view.length < all.length);
+  assert.ok(view.every((name) => all.includes(name)));
+});
+
 test('the check reports the size and refuses a city whose signs do not fit', () => {
   const good = findings();
   checkSigns(invented(99, 1359), good);

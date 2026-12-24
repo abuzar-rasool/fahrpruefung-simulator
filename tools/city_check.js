@@ -10,6 +10,7 @@ import { DT } from '../js/core/state.js';
 import { startFrom } from '../js/core/starts.js';
 import { ON_ROAD, decodeBuildingTile } from '../js/core/tiles.js';
 import { mulberry32, setRng } from '../js/core/util.js';
+import { WINDOW } from '../js/core/world-window.js';
 import { CITIES, CITY_BY_ID } from '../js/data/cities.js';
 import { PLACES } from '../js/data/places.js';
 import { JUNCTIONS } from '../js/data/hotspots.js';
@@ -63,7 +64,7 @@ export function findings() {
   };
 }
 
-const NAMED_REACH = { lights: 20, exits: 5, places: 120 };
+export const NAMED_REACH = { lights: 20, exits: 5, places: 120 };
 
 export const viewsOf = (pack) =>
   pack.graph.starts?.map(({ id }) => ({ ...pack, graph: startFrom(pack.graph, id) })) || [pack];
@@ -356,9 +357,18 @@ export function checkSurroundings(M, pack, out) {
   );
 }
 
-export const signNames = (M) => [
-  ...new Set(streetProps(M, { has: (t) => !PIC_ONLY.test(t) || t in SIGN_IMG }).signs.map((q) => q.type)),
-];
+export function signNames(M, square = 0) {
+  const { signs } = streetProps(M, { has: (t) => !PIC_ONLY.test(t) || t in SIGN_IMG });
+  if (!square) return [...new Set(signs.map((q) => q.type))];
+  const views = new Map();
+  for (const { x, z, type } of signs)
+    for (const i of [-1, 0, 1])
+      for (const j of [-1, 0, 1]) {
+        const key = Math.floor(x / square) + i + ',' + (Math.floor(z / square) + j);
+        (views.get(key) || views.set(key, new Set()).get(key)).add(type);
+      }
+  return [...views.values()].reduce((most, names) => (names.size > most.length ? [...names] : most), []);
+}
 
 export function describeSurfaces(M) {
   const km = new Map();
@@ -619,7 +629,7 @@ export function checkPack(dir, record) {
   checkJunctions(M, out);
   checkConflicts(M, out);
   checkLimits(M, out);
-  checkSigns(signNames(M), out);
+  checkSigns(signNames(M, record.cities ? WINDOW.drop : 0), out);
   checkSurroundings(M, pack, out);
   out.note(describeLimits(M));
   checkNamed(M, pack, out);

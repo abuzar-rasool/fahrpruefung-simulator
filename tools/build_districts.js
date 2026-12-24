@@ -19,7 +19,7 @@ import { storefrontsOf } from './city_shops.js';
 import { landmarksIn, skylineOf, towersOf } from './build_skyline.js';
 import { withKnownTowers } from './known_towers.js';
 import { cityLimits } from './limit_signs.js';
-import { droppedAreas } from './city_check.js';
+import { NAMED_REACH, droppedAreas } from './city_check.js';
 import {
   cityList,
   addFrontages,
@@ -427,7 +427,10 @@ async function cityGraph(conf, offline) {
       (await citySignStep(net, proj.to, { giveWay: read.giveWay, box, offline, keep: plain.hasSigns }))) ||
     mappedSigns(net, proj.to, read.giveWay);
   Object.assign(graph, streetFurniture(data.elements, to, region.inside, isRoad));
-  graph.places = stationEntrances(data.elements, to, region.inside);
+  const streets = streetIndex(graph);
+  graph.places = stationEntrances(data.elements, to, region.inside).filter(
+    ({ x, z }) => streets.near(x, z, NAMED_REACH.places, () => true).length,
+  );
   const tram = tramTracks(data.elements, to, region.inside);
   if (tram.length) {
     graph.tram = tram;
