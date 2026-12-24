@@ -29,6 +29,8 @@ const KINDS = {
 };
 const FIXED = { mass: 0, stiff: 1e12 };
 const PEOPLE = new Set(['ped', 'bike']);
+const PERSON = 0.55;
+const STEP_AHEAD = 0.9;
 const POST = 0.5;
 const MOST_CARS = 6;
 const REACH = 16;
@@ -157,6 +159,16 @@ function others(acc, P) {
   return list.filter((v) => !v.wreck && level(v) === level(P) && hyp(v.x - P.x, v.z - P.z) < REACH + (v.hl ?? 6));
 }
 
+const personAt = ({ x, z }, reach) => ({ x, z, h: 0, hl: reach, hw: reach });
+
+export function walkerNear(walker) {
+  const acc = ACC.now;
+  if (!acc || acc.dark || acc.done) return;
+  acc.dark = acc.bodies.some(
+    (b) => b.inv && hyp(b.vx, b.vz) > LIVELY && touching(b, personAt(walker, STEP_AHEAD)) !== null,
+  );
+}
+
 function meetOthers(acc, near) {
   const moving = acc.bodies.filter((b) => b.inv && hyp(b.vx, b.vz) > LIVELY * 2);
   for (const a of moving) {
@@ -178,7 +190,7 @@ function meetOthers(acc, near) {
     }
     for (const p of TR.peds) {
       if (p.ball || level(p) !== level(a.car)) continue;
-      if (touching(a, { x: p.x, z: p.z, h: 0, hl: 0.55, hw: 0.55 })) {
+      if (touching(a, personAt(p, PERSON))) {
         acc.dark = true;
         return;
       }

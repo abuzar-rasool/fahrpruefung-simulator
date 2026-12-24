@@ -4,7 +4,7 @@ import { crashSounds } from '../../js/audio/crash-sounds.js';
 import { busOn } from '../../js/core/events.js';
 import { PLAYER_FIELDS, VEHICLE_FIELDS } from '../../js/core/fields.js';
 import { mulberry32, setRng } from '../../js/core/util.js';
-import { ACC, accidentStep, endAccident, startAccident } from '../../js/sim/accident.js';
+import { ACC, accidentStep, endAccident, startAccident, walkerNear } from '../../js/sim/accident.js';
 import { driveStep, recoverCar, startSimDrive } from '../../js/sim/drive.js';
 import { EX, OBST } from '../../js/sim/examiner.js';
 import { newBodyOf, strike, strikeStep, contactOf } from '../../js/sim/impact.js';
@@ -173,6 +173,24 @@ test('the picture is dark for a person or a cyclist, and nothing of the impact i
     assert.equal(hit.x, P.x + 2.3, other.type);
   }
   endAccident();
+});
+
+test('the picture is dark before a pushed car reaches a person on the pavement', () => {
+  const { hit } = driveInto(50);
+  const { bodies } = ACC.now;
+  ACC.now.done = false;
+  const van = bodies.find((b) => b.car === hit);
+  const ahead = (gap) => ({ x: van.x + Math.cos(van.h) * (van.hl + gap), z: van.z + Math.sin(van.h) * (van.hl + gap) });
+  walkerNear(ahead(0.5));
+  assert.ok(!ACC.now.dark, 'the car stands still');
+  van.vx = 5;
+  walkerNear(ahead(2));
+  assert.ok(!ACC.now.dark, 'the person is far away');
+  walkerNear(ahead(0.8));
+  assert.ok(ACC.now.dark);
+  endAccident();
+  walkerNear(ahead(0));
+  assert.equal(ACC.now, null);
 });
 
 test('after the accident the cars are whole, and a parked car stands where it stood', () => {

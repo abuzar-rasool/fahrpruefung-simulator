@@ -28,6 +28,7 @@ import { ROAD_LAYERS, facingUp, roadBuilder, sampleGeometry } from './road-tiles
 import { plateBuilder } from './sign-tiles.js';
 import { TR, railClosed } from '../sim/traffic.js';
 import { buildScenery } from './scenery.js';
+import { walkerNear } from '../sim/accident.js';
 import { P } from '../sim/player.js';
 import { MODELS_PROPS } from '../data/models_props.js';
 import { SIGN_IMG } from '../data/signs.js';
@@ -2669,7 +2670,10 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
   for (const v of TR.parked) one(v);
   for (const v of TR.peds) one(v);
   if (MAP.info?.city) {
-    const sidewalk = (v) => one(v, true);
+    const sidewalk = (v) => {
+      walkerNear(v);
+      one(v, true);
+    };
     if (TR.bus && (TR.bus.x - px) ** 2 + (TR.bus.z - pz) ** 2 < 95 ** 2) busPassengers(TR.bus, sidewalk);
     pavementWalkers(MAP, TR.parkBubble.edges, eye, time, sidewalk, {
       cond: SIM.cond,
