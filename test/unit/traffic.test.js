@@ -9,11 +9,15 @@ import {
   navInfo,
   placeOnLane,
   sirenAlongside,
+  spawnRoadBike,
   stepVeh,
   trafficInit,
   trafficStep,
+  unseen,
+  updatePlayerNav,
 } from '../../js/sim/traffic.js';
 import { closuresOf } from '../../js/core/closures.js';
+import { hyp } from '../../js/core/util.js';
 import { P, playerReset } from '../../js/sim/player.js';
 import { emptyTraffic, town } from '../helpers/game.js';
 import { useCity } from '../helpers/fingerprint.js';
@@ -283,6 +287,26 @@ test('priority road: a car that went first stops again when the learner starts a
   assert.ok(v.v < 0.3, 'the car stands and lets the learner go');
   TR.veh = [];
   TR.player = null;
+});
+
+test('the cyclist on a cycle street comes from a place that the learner cannot see', () => {
+  emptyTraffic(7);
+  const street = MAP.edgeList.find((e) => e.bikeStreet);
+  let came = 0;
+  for (const { in: e, inIdx, out, outIdx } of [street.na, street.nb].flatMap((n) => n.conns)) {
+    if (out !== street || !e.lane[inIdx]) continue;
+    for (let s = 5; s < e.lane[inIdx].len; s += 5) {
+      const q = e.lane[inIdx].at(s);
+      playerReset(q.x, q.z, Math.atan2(q.dz, q.dx), 8);
+      updatePlayerNav(P);
+      TR.veh = [];
+      const rider = spawnRoadBike(P, street, outIdx);
+      if (!rider) continue;
+      came++;
+      assert.ok(unseen(P, rider.x, rider.z), `${Math.round(hyp(rider.x - P.x, rider.z - P.z))} m away`);
+    }
+  }
+  assert.ok(came > 10, `${came} times`);
 });
 
 function landRoad() {

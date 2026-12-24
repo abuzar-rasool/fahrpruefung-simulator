@@ -1,6 +1,6 @@
 import { RNG, setRng, mulberry32 } from '../../js/core/util.js';
 import { MAP, START, buildMap } from '../../js/core/map.js';
-import { TR, trafficInit } from '../../js/sim/traffic.js';
+import { TR, trafficInit, updatePlayerNav } from '../../js/sim/traffic.js';
 import { EX, exInit } from '../../js/sim/examiner.js';
 import { P, playerReset } from '../../js/sim/player.js';
 
@@ -47,6 +47,14 @@ export function exam(seed = 7) {
   exInit('exam', P);
   TR.veh.length = 0;
   return EX;
+}
+
+export function onTheRoad(v = 0) {
+  const lane = MAP.edges[START.edge].lane[0];
+  const q = lane.at(lane.project(P.x, P.z).s);
+  playerReset(q.x, q.z, Math.atan2(q.dz, q.dx), v);
+  updatePlayerNav(P);
+  return P;
 }
 
 export function emptyTraffic(seed) {

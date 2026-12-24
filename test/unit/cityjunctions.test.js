@@ -17,7 +17,6 @@ import {
 import { useCity } from '../helpers/fingerprint.js';
 import { EX, fastMerge } from '../../js/sim/examiner.js';
 import { AP } from '../../js/sim/autopilot.js';
-import { JAM } from '../../js/sim/jam.js';
 import { contactTime } from '../../js/sim/contact.js';
 import { driveStep, startSimDrive } from '../../js/sim/drive.js';
 
@@ -111,7 +110,6 @@ test('a car does not drive into a junction when the short piece beyond it ends a
 
 test('the demo car indicates, checks the mirror and looks over the shoulder where its lane runs into the next one', () => {
   SIM.opt.townStyle = 'auto';
-  JAM.drives = 0;
   const soonThere = (seed) => {
     useCity(seed, 'exam');
     return MAP.route.slice(0, 40).some((st) => st.out === 'q3124');

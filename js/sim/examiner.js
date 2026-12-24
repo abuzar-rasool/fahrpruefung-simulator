@@ -15,7 +15,7 @@ import { contactTime, crossingDuringStep, stopAtImpact } from './contact.js';
 import { RNG, clamp, hyp, kmh, ms, pick, rand, wrapPi } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { busEmit } from '../core/events.js';
-import { MAP, START, guessConn, leftish, limitNow, sigState, yieldsTo } from '../core/map.js';
+import { MAP, START, leftish, limitNow, sigState, yieldsTo } from '../core/map.js';
 import { CW, entryS, rightEdge, laneClosed } from '../core/carriageway.js';
 import { useAutobahn } from '../core/autobahn.js';
 import { CELL, listGrid, listNear } from '../core/grid.js';
@@ -26,7 +26,6 @@ import { onRing, ringExit, ringPart, signalSide } from '../core/roundabouts.js';
 import { openRoads, stepsBack, waysOn } from '../core/open-roads.js';
 
 const NEAR = [];
-import { maybeStage } from './situations.js';
 import { TRAPS, closedConn, closuresOf } from '../core/closures.js';
 import {
   TRAP_BRAKE,
@@ -41,7 +40,18 @@ import { JAM, JAM_SAY, jamAt, jamInit, jamLate, jamStep, stopWay } from './jam.j
 import { cornerStep, corrections, releaseRoads, startCornerTask } from './basictasks.js';
 import { brakeLater, clockExit, clockInit, halting, noteMissing, windDown } from './exam-clock.js';
 import { EXAM } from '../core/exam-route.js';
-import { STREET, VAN_GAP, hurryStage, streetInit, trackHurry, trackVan, vanStep } from './street-events.js';
+import {
+  STREET,
+  VAN_GAP,
+  hurryStage,
+  stoppingRoom,
+  streetInit,
+  trackHurry,
+  trackVan,
+  vanStep,
+} from './street-events.js';
+import { RUN, isPlanned, onSituation, somethingWithin } from './situation-plan.js';
+import { surpriseCame, surpriseDue, surpriseInit } from './surprises.js';
 import {
   TR,
   abSwitch,
@@ -49,18 +59,18 @@ import {
   edgeS,
   endNode,
   exitFull,
-  laneClear,
+  hideout,
   laneS,
-  mkVeh,
+  meetAtZebra,
   mustWait,
-  placeOnLane,
   railClosed,
   spawnBall,
   spawnChild,
   spawnPullOut,
   spawnRoadBike,
   spawnSiren,
-  spawnZebraPed,
+  unseen,
+  zebraHidden,
 } from './traffic.js';
 import { stillPullingOut } from './local-traffic.js';
 import { CAR } from './player.js';
@@ -120,10 +130,6 @@ export function exInit(mode, P) {
     lead: null,
     leadSince: 0,
     leadGap: 1e9,
-    childN: 0,
-    childT: rand(95, 165),
-    sbN: 0,
-    sbT: rand(120, 200),
     inBay: true,
     wasBay: true,
     pullOutT: -99,
@@ -158,15 +164,13 @@ export function exInit(mode, P) {
     puT: rand(65, 125),
     sirDone: false,
     sirT: rand(150, 260),
-    doorN: 0,
-    doorT: rand(110, 210),
     doorEv: null,
     hazardCoolT: 0,
+    busyT: -99,
     lookHist: { shL: [], shR: [] },
     sit: null,
     scene: false,
     quiet: false,
-    sitBook: { count: 0, lastT: null, t: 0 },
     indOnAt: [null, null],
     prevSide: 0,
     prevSince: 0,
@@ -184,7 +188,7 @@ export function exInit(mode, P) {
     stallT: null,
     stopT: 0,
     trap: null,
-    trapBook: { used: {}, lastT: null, quietT: 0, dice: null },
+    trapBook: { used: {}, quietT: 0, dice: null },
     busBehind: undefined,
     dtNow: undefined,
     gpStop: undefined,
@@ -201,7 +205,6 @@ export function exInit(mode, P) {
     lnAt: undefined,
     tlAt: undefined,
     tlPrev: undefined,
-    trigNode: undefined,
     zebraTurnE: undefined,
     prep: null,
     ring: null,
@@ -215,6 +218,7 @@ export function exInit(mode, P) {
   clockInit();
   jamInit(mode, EX.plan);
   streetInit(mode);
+  surpriseInit(mode);
 }
 export function exRoam(spot) {
   EX.roam = !!spot.roam;
@@ -1046,10 +1050,10 @@ function trapNow(n, inE, st) {
     book.used[key] = true;
     return options.find((o) => o.edge === closure.edge) || null;
   }
-  if (book.lastT != null && EX.t - book.lastT < TRAPS.freeGap) return null;
+  if (RUN.mode === 'place' || RUN.now || EX.t < EX.hazardCoolT) return null;
   if (!book.dice) book.dice = freeTrapDice(MAP.seed || 0);
   if (book.dice() >= TRAPS.free) return null;
-  book.lastT = EX.t;
+  EX.hazardCoolT = EX.t + HAZARD_REST;
   return options[Math.floor(book.dice() * options.length)];
 }
 function trapJunction(n, inE) {
@@ -2779,6 +2783,7 @@ function clearOfCar(p, ch, sh) {
   const away = -p.dirX * sh + p.dirZ * ch;
   return Math.abs(side) >= 2.6 && side * away > 0;
 }
+const PUSHED = { speed: 3, seconds: 2.5 };
 export function pedChecks() {
   const P = EX.P;
   const ch = Math.cos(P.h);
@@ -2833,7 +2838,8 @@ export function pedChecks() {
             );
           else if (
             (p.onRoad && !clearOfCar(p, ch, sh)) ||
-            (p.state === 'kerb' && p.t - p.kerbT > 2.5 && EX.t - (p.t - p.kerbT) < (EX.lastEnterT ?? Infinity) - 0.3)
+            (p.state === 'kerb' && p.t - p.kerbT > 2.5 && EX.t - (p.t - p.kerbT) < (EX.lastEnterT ?? Infinity) - 0.3) ||
+            (P.v > PUSHED.speed && EX.t - (p.pushedT ?? -Infinity) < PUSHED.seconds)
           )
             exFault(
               'pedturn',
@@ -3192,6 +3198,8 @@ const BRAKE_ORDER = { after: 1.2, quiet: 4.5, explained: 9.5, least: 4, room: 40
 const explained = (T, P) =>
   EX.t - T.t > BRAKE_ORDER.explained ||
   (EX.t - T.t > BRAKE_ORDER.least && P.apDist < BRAKE_ORDER.room + P.v * BRAKE_ORDER.lastSeconds);
+const brakingStreet = () =>
+  EX.task?.type === 'gb' ? EX.task.edge || MAP.role.gb : EX.plan.find(({ task }) => task === 'gb')?.out;
 function taskStep(dt) {
   const P = EX.P;
   if (EX.gbPending && !EX.task && P.e?.id === MAP.role.gb && !P.jx && P.apDist > 70) {
@@ -3199,6 +3207,7 @@ function taskStep(dt) {
     EX.task = { type: 'gb', st: 0, t: EX.t };
   }
   const T = EX.task;
+  TR.keepsFree = brakingStreet();
   TR.learnerBacksUp = T?.type === 'park' || manoeuvring();
   if (T?.type !== 'box') TR.keepClear = null;
   if (EX.inBay !== EX.wasBay && !EX.inBay && !EX.started) {
@@ -3782,154 +3791,121 @@ function scenarioStep(dt) {
       );
   }
 }
-function scenarioEvents() {
-  const P = EX.P;
+export const HAZARD_REST = 120;
+const othersWait = () => EX.t < EX.hazardCoolT || !!STREET.busVisit?.person;
+function carPullsOut() {
+  const { P } = EX;
   const e = P.e;
-  if (!e || P.jx || EX.task || EX.inBay || !EX.started || calmStart()) return;
-  if (
-    !EX.sirDone &&
-    !TR.siren &&
-    e.kind === 'land' &&
-    P.v > 14 &&
-    P.apDist > 320 &&
-    !e.rail &&
-    (EX.mode === 'exam' ? e.id === MAP.role.siren && P.dir === MAP.role.sirenDir : EX.t > EX.sirT)
-  ) {
-    if (spawnSiren(P)) EX.sirDone = true;
-  }
-  const hazardQuiet = EX.t >= (EX.hazardCoolT || 0);
-  if (
-    !EX.pullEv &&
-    hazardQuiet &&
-    EX.t > EX.puT &&
-    e.sw &&
-    !e.bike &&
-    !e.narrow &&
-    !e.bikeStreet &&
-    P.v > 4.5 &&
-    P.apDist > 65 &&
-    (!EX.lastExit || EX.t - EX.lastExit.t > 8)
-  ) {
-    const v = spawnPullOut(P);
-    if (v) {
-      EX.pullEv = { v, t0: EX.t };
-      EX.hazardCoolT = EX.t + 110;
-      EX.seen.pullout = true;
-    }
-  }
-  {
-    const s0 = EX.plan[0];
-    const ze = s0 && !s0.ab && P.apNode && s0.node === P.apNode.id ? MAP.edges[s0.out] : null;
-    if (ze && ze.zebraNear && EX.zebraTurnE !== ze && P.apDist < 45 && P.apDist > 15 && !TR.peds.some((p) => p.zebra)) {
-      EX.zebraTurnE = ze;
-      if (EX.mode === 'exam' || RNG() < 0.7) {
-        spawnZebraPed(ze);
-        EX.seen.zebraTurn = true;
-      }
-    }
-  }
-  const doorCap = EX.mode === 'exam' ? 1 : 2;
-  if (
-    !EX.doorEv &&
-    (EX.doorN || 0) < doorCap &&
-    EX.t >= (EX.hazardCoolT || 0) &&
-    EX.t > (EX.doorT || 1e9) &&
-    e.sw &&
-    !e.narrow &&
-    !e.bikeStreet &&
-    !e.oneway &&
-    P.v > 4 &&
-    P.apDist > 52 &&
-    (!EX.pullEv || EX.pullEv.done) &&
-    (!EX.lastExit || EX.t - EX.lastExit.t > 8)
-  ) {
-    const ch = Math.cos(P.h);
-    const sh = Math.sin(P.h);
-    const dLo = clamp(P.v * 3.1, 26, 40);
-    const dHi = clamp(P.v * 4.4, 38, 56);
-    let best = null;
-    for (const c of TR.parked)
-      if (c.type === 'car' && !c.bay && !c.van && Math.cos(c.h - P.h) > 0.95) {
-        const dx = (c.x - P.x) * ch + (c.z - P.z) * sh;
-        const dy = -(c.x - P.x) * sh + (c.z - P.z) * ch;
-        if (dx > dLo && dx < dHi && dy > 1.8 && dy < 4.5 && (!best || dx < best.dx)) best = { c, dx };
-      }
-    if (best) {
-      EX.doorEv = { c: best.c, t0: EX.t, warn: 1.1, hold: rand(5, 7) };
-      EX.doorN = (EX.doorN || 0) + 1;
-      EX.hazardCoolT = EX.t + 120;
-      EX.seen.door = true;
-      EX.doorT = EX.t + rand(280, 420);
-    }
-  }
-  if (e.bikeStreet && EX.bsEdge !== e) {
-    EX.bsEdge = e;
-    if (!TR.veh.some((w) => w.carLane && hyp(w.x - P.x, w.z - P.z) < 80) && laneS(e, P.dir, P.es) < 40)
-      spawnRoadBike(P, 32);
-  }
-  if (!e.bikeStreet) EX.bsEdge = null;
-  const n = P.apNode;
-  const st = EX.plan[0];
-  if (n && !EX.scene && EX.trigNode !== n && P.apDist > 34 && P.apDist < 48 && P.v > 4 && !jamAt(n)) {
-    EX.trigNode = n;
-    const arm = n.armOf[e.id];
-    const path = st && st.node === n.id ? connFor(n, e, st.out) : guessConn(n, e, P.ind);
-    const mode = SIM.mode === 'demo' ? 'train' : SIM.mode || EX.mode;
-    EX.sitBook.t = EX.t;
-    const sit = maybeStage(EX.sitBook, mode, n, arm, path, P.apDist / Math.max(P.v * 0.9, 3.5));
-    if (sit) {
-      EX.sit = sit;
-      EX.seen['sit_' + sit.id] = true;
-      return;
-    }
-    const wanted = EX.sitBook.wish?.node === n.id;
-    if (n.type === 'rvl' && (wanted || RNG() < 0.55))
-      for (const o of n.arms)
-        if (o !== arm && o.canIn && o.d.x * arm.d.z - o.d.z * arm.d.x > 0.5 && !o.e.noAI) {
-          const ln = o.e.lane[o.inIdx];
-          const eta = P.apDist / Math.max(P.v * 0.7, 4);
-          const s = ln.len - (eta * 6.5 + rand(2, 9));
-          if (s > 6 && laneClear(o.e, o.inIdx, s, 'car', 16) && !TR.veh.some((w) => w.apNode === n && w.apDist < 45)) {
-            const v = mkVeh('car');
-            v.aggr = false;
-            placeOnLane(v, o.e, o.inIdx, s);
-            v.v = 6.5;
-            TR.veh.push(v);
-            EX.seen.rvlcar = true;
-          }
-          break;
-        }
-    const c = st && st.node === n.id ? connFor(n, e, st.out) : null;
-    if (e.bike && c && c.turn === 'right' && n.type !== 'roundabout' && (wanted || RNG() < 0.6)) {
-      const s = laneS(e, P.dir, P.es) - rand(6, 14);
-      if (s > 4 && laneClear(e, P.dir, s, 'bike', 12)) {
-        const v = mkVeh('bike');
-        v.vb = rand(5.2, 6.2);
-        placeOnLane(v, e, P.dir, s);
-        v.v = v.vb;
-        TR.veh.push(v);
-        EX.seen.bikeRight = true;
-      }
-    }
-  }
-  if (!n) EX.trigNode = null;
+  if (EX.pullEv || EX.t < EX.puT || othersWait() || somethingWithin(P, EX.plan, CALM.pullOut)) return;
+  if (!e.sw || e.bike || e.narrow || e.bikeStreet || P.v <= 4.5 || P.apDist <= 65 || EX.t - EX.lastExit?.t <= 8) return;
+  const v = spawnPullOut(P);
+  if (!v) return;
+  EX.pullEv = { v, t0: EX.t };
+  EX.hazardCoolT = EX.t + HAZARD_REST;
 }
-const HAZARD_REST = 110;
-const HURRY_REST = 25;
-function streetStage(dt) {
+function sirenBehind() {
+  const { P } = EX;
+  const e = P.e;
+  if (EX.sirDone || TR.siren || e.kind !== 'land' || P.v <= 14 || P.apDist <= 320 || e.rail) return;
+  if (EX.mode === 'exam' ? e.id !== MAP.role.siren || P.dir !== MAP.role.sirenDir : EX.t <= EX.sirT) return;
+  if (spawnSiren(P)) EX.sirDone = true;
+}
+function personAtNextZebra() {
+  for (const step of EX.plan.slice(0, 2)) {
+    const e = !step.ab && MAP.edges[step.out];
+    if (!e?.zebraNear || EX.zebraTurnE === e || isPlanned(step) || !zebraHidden(EX.P, e)) continue;
+    EX.zebraTurnE = e;
+    if (EX.mode === 'exam' || RNG() < 0.7) meetAtZebra(e);
+    return;
+  }
+}
+function riderOnCycleStreet() {
+  const { e, dir, apConn: c } = EX.P;
+  for (const [street, idx] of [
+    [c?.out, c?.outIdx],
+    [e, dir],
+  ])
+    if (street?.bikeStreet && EX.bsEdge !== street && spawnRoadBike(EX.P, street, idx)) EX.bsEdge = street;
+}
+function everydayEvents(dt) {
+  const { P } = EX;
+  if (!P.e || P.jx || EX.task || EX.inBay || !EX.started || calmStart()) return;
+  sirenBehind();
+  carPullsOut();
+  personAtNextZebra();
+  riderOnCycleStreet();
+  deliveryVan(dt);
+}
+function deliveryVan(dt) {
   if (SIM.lesson) return;
-  const P = EX.P;
-  const calm = EX.started && !EX.task && !EX.inBay && EX.ab.zone == null && !calmStart();
-  const cool = EX.hazardCoolT || 0;
-  const queued = (e) => JAM.on?.conn.out === e || JAM.step?.out === e.id;
-  vanStep(dt, TR, P, EX.plan, calm && EX.t >= cool, queued);
-  const van = STREET.van;
-  const vanNear = !!van && !van.passed && hyp(van.car.x - P.x, van.car.z - P.z) < 200;
-  const quiet = calm && !vanNear && EX.t >= cool - HAZARD_REST + HURRY_REST;
-  const person = hurryStage(dt, TR, P, EX.plan, quiet, !!SIM.env?.wet);
-  const planned = STREET.busVisit?.planned && STREET.busVisit.wanted;
-  if (person) EX.hazardCoolT = EX.t + HAZARD_REST;
-  else if (vanNear || planned) EX.hazardCoolT = Math.max(cool, EX.t + 45);
+  const { P } = EX;
+  const inUse = (e) => onSituation(e) || JAM.on?.conn.out === e || JAM.step?.out === e.id;
+  vanStep(dt, TR, P, EX.plan, !othersWait(), inUse);
+  if (vanAhead()) EX.hazardCoolT = Math.max(EX.hazardCoolT, EX.t + 45);
+}
+const vanAhead = () => {
+  const { van } = STREET;
+  return !!van && !van.passed && hyp(van.car.x - EX.P.x, van.car.z - EX.P.z) < 200;
+};
+
+const CALM = { ahead: 250, pullOut: 120, after: 25 };
+function calmForSurprise() {
+  const { P } = EX;
+  if (EX.task || EX.gbPending || RUN.now || JAM.on || TR.siren) EX.busyT = EX.t;
+  if (!P.e || P.jx || EX.inBay || !EX.started || EX.quiet || EX.scene || SIM.lesson || EX.ab.zone != null) return false;
+  if (calmStart() || EX.t < Math.max(EX.busyT + CALM.after, EX.hazardCoolT)) return false;
+  return !somethingWithin(P, EX.plan, CALM.ahead);
+}
+function childRunsOut() {
+  const { P } = EX;
+  const e = P.e;
+  if (!e.zone || P.v <= 4.5 || P.apDist <= 48 || laneS(e, P.dir, P.es) <= 20) return false;
+  const withBall = e.school || RNG() < 0.5;
+  const place = hideout(P, ...(withBall ? CHILD.ball : CHILD.alone));
+  if (!place) return false;
+  if (withBall) EX.ballEv = { p: spawnBall(place), t0: EX.t, v0: P.v };
+  else spawnChild(place);
+  return true;
+}
+const CHILD = { alone: [25, 33], ball: [30, 38] };
+const DOOR = { ajar: 1.1, seen: 1.2, within: 16 };
+function doorOpens() {
+  const { P } = EX;
+  const e = P.e;
+  if (!e.sw || e.narrow || e.bikeStreet || e.oneway || P.v <= 4 || EX.t - EX.lastExit?.t <= 8) return false;
+  const near = P.v * DOOR.seen + stoppingRoom(P.v, !!SIM.env?.wet);
+  const far = Math.min(near + DOOR.within, P.apDist);
+  const next = TR.parked
+    .filter((c) => c.type === 'car' && !c.bay && !c.van && Math.cos(c.h - P.h) > 0.95)
+    .map((c) => ({ c, ...relPos(c) }))
+    .filter(({ dx, dy }) => dx > near && dx < far && dy > 1.8 && dy < 4.5)
+    .sort((a, b) => a.dx - b.dx)[0];
+  if (!next) return false;
+  EX.doorEv = { c: next.c, t0: EX.t, warn: DOOR.ajar, hold: rand(5, 7) };
+  return true;
+}
+function leadBrakesHard() {
+  const L = EX.lead;
+  if (!L || L.ab || L.conn || L.type !== 'car' || L.siren || L.pull || L.situation || L.v <= 6) return false;
+  if (EX.t - EX.leadSince <= 3 || EX.leadGap <= 8 || EX.leadGap >= 45 || L.poly.len - L.s <= 45) return false;
+  L.sb = 1.8;
+  return true;
+}
+function personRunsToBus(dt, quiet) {
+  const { P } = EX;
+  const seen = (x, z) => !unseen(P, x, z);
+  const wanted = surpriseDue('hurry', EX.t) && !SIM.lesson;
+  return !!hurryStage(dt, TR, P, EX.plan, { wanted, quiet, wet: !!SIM.env?.wet, seen });
+}
+const SURPRISES = { child: childRunsOut, door: doorOpens, braking: leadBrakesHard };
+function surprises(dt) {
+  const quiet = calmForSurprise();
+  const kind = personRunsToBus(dt, quiet)
+    ? 'hurry'
+    : quiet && Object.keys(SURPRISES).find((k) => surpriseDue(k, EX.t) && SURPRISES[k]());
+  if (!kind) return;
+  surpriseCame(kind, EX.t);
+  EX.hazardCoolT = EX.t + HAZARD_REST;
 }
 function streetJudge() {
   const ev = trackVan(EX.P, EX.t);
@@ -3974,56 +3950,6 @@ export function exFinish() {
   EX.phase = 'done';
   busEmit('examEnd');
   if (EX.onFinish) EX.onFinish();
-}
-function randomEvents() {
-  const P = EX.P;
-  const e = P.e;
-  if (!e || P.jx || EX.task || calmStart()) return;
-  const childCap = EX.mode === 'exam' ? 1 : 2;
-  if (
-    e.zone &&
-    EX.childN < childCap &&
-    EX.t >= (EX.hazardCoolT || 0) &&
-    EX.t > EX.childT &&
-    P.v > 4.5 &&
-    P.apDist > 48 &&
-    !EX.inBay &&
-    (P.dir === 0 ? P.es - e.trimA : e.len - e.trimB - P.es) > 20 &&
-    !TR.peds.some((p) => p.child)
-  ) {
-    if (EX.childN === 0 && (e.school || RNG() < 0.5)) {
-      const b = spawnBall(P);
-      EX.ballEv = { p: b, t0: EX.t, v0: P.v };
-      EX.seen.ball = true;
-    } else spawnChild(P);
-    EX.childN++;
-    EX.hazardCoolT = EX.t + 110;
-    EX.childT = EX.t + rand(160, 260);
-  }
-  const L = EX.lead;
-  const sbCap = EX.mode === 'exam' ? 1 : 2;
-  if (
-    (EX.sbN || 0) < sbCap &&
-    EX.t >= (EX.hazardCoolT || 0) &&
-    EX.t > EX.sbT &&
-    L &&
-    !L.ab &&
-    !L.conn &&
-    L.type === 'car' &&
-    !L.siren &&
-    !L.pull &&
-    !L.situation &&
-    EX.t - EX.leadSince > 3 &&
-    L.v > 6 &&
-    EX.leadGap > 8 &&
-    EX.leadGap < 45 &&
-    L.poly.len - L.s > 45
-  ) {
-    L.sb = 1.8;
-    EX.sbN = (EX.sbN || 0) + 1;
-    EX.hazardCoolT = EX.t + 110;
-    EX.sbT = EX.t + rand(240, 360);
-  }
 }
 function laneAdvice(st) {
   const P = EX.P;
@@ -4424,13 +4350,10 @@ export function exStep(dt, frame) {
   }
   trapWatch(dt);
   taskStep(dt);
-  if (!EX.quiet) {
-    randomEvents();
-    streetStage(dt);
-  }
+  if (!EX.quiet) surprises(dt);
   softEdge();
   if (abz == null) {
-    if (!EX.quiet) scenarioEvents();
+    if (!EX.quiet) everydayEvents(dt);
     mapEdgeCheck();
   }
   TR.events.length = 0;
@@ -4454,9 +4377,10 @@ const boxWord = (n) => (n.arms.length > 3 ? 'Kreuzung' : 'Einmündung');
 export function jamCheck(dt) {
   const P = EX.P;
   jamExplain();
-  const on = EX.task && !JAM.on ? null : jamStep(dt, P, EX.plan, EX.mode);
+  const busy = EX.task || (EX.mode === 'free' && (RUN.now || EX.t < EX.hazardCoolT));
+  const on = busy && !JAM.on ? null : jamStep(dt, P, EX.plan, EX.mode);
   if (on) {
-    EX.seen.sit_jam = true;
+    EX.hazardCoolT = Math.max(EX.hazardCoolT, EX.t + HAZARD_REST);
     JAM.sayAt = { node: on.node, t: EX.t };
   }
   const n = P.jx ? P.jx.node : P.apNode;

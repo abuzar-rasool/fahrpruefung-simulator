@@ -7,10 +7,13 @@ import { JUNCTION_FIELDS, PLAYER_FIELDS, STREET_FIELDS, VEHICLE_FIELDS, WAY_FIEL
 import { CITIES } from '../../js/data/cities.js';
 import { AP } from '../../js/sim/autopilot.js';
 import { P } from '../../js/sim/player.js';
+import { RUN } from '../../js/sim/situation-plan.js';
 import { TR } from '../../js/sim/traffic.js';
 import { driveStep, startSimDrive } from '../../js/sim/drive.js';
 import { closeCity } from '../helpers/exam-drive.js';
 import { town } from '../helpers/game.js';
+import { useRoute } from '../helpers/mock-test.js';
+import { driveWithCare, placesOnMap } from '../helpers/planned-place.js';
 import { realTown } from '../helpers/real-town.js';
 
 const order = (o) => Object.keys(o).join(' ');
@@ -61,4 +64,14 @@ test('every field that the game sets on the car of the player has a name in the 
   assert.ok(set.length > 100);
   const unnamed = new Set(set.map(([, name]) => name).filter((name) => !(name in PLAYER_FIELDS)));
   assert.deepEqual([...unnamed, ...Object.keys(P).filter((name) => !(name in PLAYER_FIELDS))], []);
+});
+
+test('the cars that come for a traffic situation have the same fields as all others', () => {
+  useRoute(
+    CITIES.find(({ mockTest }) => mockTest),
+    1,
+  );
+  const watch = () => RUN.now && checkFields([['vehicle', VEHICLE_FIELDS, RUN.now.actors]]);
+  const [planned] = placesOnMap('rvlRight');
+  assert.equal(driveWithCare(planned, { watch }).state, 'met');
 });

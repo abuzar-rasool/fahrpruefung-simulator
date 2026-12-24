@@ -32,9 +32,9 @@ test('a new drive forgets what the examiner noted about junctions and cars in th
   carAtStart();
   trafficInit(P);
   exInit('exam', P);
-  Object.assign(EX, { rowStill: { ids: new Set([1]) }, indDist: 500, gpStop: {}, trigNode: {}, laneSaid: 'x' });
+  Object.assign(EX, { rowStill: { ids: new Set([1]) }, indDist: 500, gpStop: {}, laneSaid: 'x' });
   exInit('exam', P);
-  for (const key of ['rowStill', 'indDist', 'gpStop', 'trigNode', 'laneSaid']) assert.equal(EX[key], undefined, key);
+  for (const key of ['rowStill', 'indDist', 'gpStop', 'laneSaid']) assert.equal(EX[key], undefined, key);
 });
 
 test('a new drive starts on the ground, also when the last one ended on a bridge', () => {

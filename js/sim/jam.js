@@ -1,6 +1,6 @@
 import { hyp, mulberry32, wrapPi } from '../core/util.js';
-import { MAP, realTown, sigState } from '../core/map.js';
-import { TR, endNode, exitFull, mkVeh, placeOnLane } from './traffic.js';
+import { MAP, driveDice, sigState } from '../core/map.js';
+import { TR, endNode, exitFull, mkVeh, placeOnLane, unseen } from './traffic.js';
 
 const JAM_RATE = 0.5;
 const JAM_FREE_CHANCE = 0.1;
@@ -24,7 +24,6 @@ export const JAM_SAY = {
 };
 
 export const JAM = {
-  drives: 0,
   rng: mulberry32(1),
   mode: 'exam',
   step: null,
@@ -39,15 +38,8 @@ export const JAM = {
   choice: null,
 };
 
-const textHash = (t) => {
-  let h = 0;
-  for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0;
-  return h;
-};
-
 export function jamInit(mode, plan) {
-  const town = realTown();
-  const rng = mulberry32((MAP.seed * 7907 + textHash(town ? town.id : '') + JAM.drives++ * 101 + 17) | 0);
+  const rng = driveDice(17, mode);
   Object.assign(JAM, {
     rng,
     mode,
@@ -125,22 +117,23 @@ const laneBusy = (o, idx, upTo) =>
     W.conn ? W.conn.out === o && W.conn.outIdx === idx : W.e === o && W.idx === idx && !W.dead && W.s < upTo,
   );
 
-export function stageJam(n, c, rng) {
+export function stageJam(n, c, rng, viewer = null) {
   const o = c.out;
   const idx = c.outIdx;
   const half = 4.3 / 2;
   const tailS = 1.5 + rng() * 1.5 + half;
   const count = 4 + Math.floor(rng() * 3);
   if (laneBusy(o, idx, tailS + count * CAR_GAP + 10)) return null;
-  const cars = [];
-  for (let k = 0; k < count; k++) {
+  const places = Array.from({ length: count }, (_, k) => tailS + k * CAR_GAP);
+  if (viewer && places.map((s) => o.lane[idx].at(s)).some((q) => !unseen(viewer, q.x, q.z))) return null;
+  const cars = places.map((s) => {
     const v = mkVeh('car');
     Object.assign(v, { aggr: false, situation: true, jam: true });
-    placeOnLane(v, o, idx, tailS + k * CAR_GAP);
+    placeOnLane(v, o, idx, s);
     v.v = 0;
     TR.veh.push(v);
-    cars.push(v);
-  }
+    return v;
+  });
   const head = cars[cars.length - 1];
   Object.assign(head, { jamHold: { until: TR.time + JAM_HOLD, ind: -1 } });
   return { node: n, conn: c, cars, head, t0: TR.time, step: null, standT: 0, boxT: 0 };
@@ -184,7 +177,7 @@ function stageOnRoute(P, plan) {
     return null;
   }
   if (d < VIEW_FAR && inView(P, c)) return null;
-  const on = stageJam(n, c, JAM.rng);
+  const on = stageJam(n, c, JAM.rng, P);
   if (on) {
     on.step = st;
     JAM.step = null;
@@ -204,7 +197,7 @@ function stageFree(P, plan) {
   const fit = (m.connMap[c0.out.id] || []).filter((c) => jamFits(m, c0.out, c) && !inView(P, c));
   if (!fit.length || JAM.rng() >= JAM_FREE_CHANCE) return null;
   const c = fit[Math.floor(JAM.rng() * fit.length)];
-  const on = stageJam(m, c, JAM.rng);
+  const on = stageJam(m, c, JAM.rng, P);
   if (!on) return null;
   on.step = { node: m.id, out: c.out.id };
   plan.push(on.step);

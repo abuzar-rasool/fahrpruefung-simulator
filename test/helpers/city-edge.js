@@ -3,7 +3,6 @@ import { CW } from '../../js/core/carriageway.js';
 import { SIM } from '../../js/core/state.js';
 import { EX } from '../../js/sim/examiner.js';
 import { AP } from '../../js/sim/autopilot.js';
-import { JAM } from '../../js/sim/jam.js';
 import { P } from '../../js/sim/player.js';
 import { driveStep, startSimDrive } from '../../js/sim/drive.js';
 import { useCity } from './fingerprint.js';
@@ -17,7 +16,6 @@ export const close = () => {
 
 export function demo(seed, route) {
   SIM.opt.townStyle = 'auto';
-  JAM.drives = 0;
   useCity(seed, route);
   startSimDrive('demo');
   EX.maxT = Infinity;

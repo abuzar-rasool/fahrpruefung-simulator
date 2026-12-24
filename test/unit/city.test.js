@@ -5,7 +5,6 @@ import { hyp } from '../../js/core/util.js';
 import { EX } from '../../js/sim/examiner.js';
 import { AP } from '../../js/sim/autopilot.js';
 import { TR } from '../../js/sim/traffic.js';
-import { JAM } from '../../js/sim/jam.js';
 import { P, playerReset } from '../../js/sim/player.js';
 import { driveStep, startSimDrive } from '../../js/sim/drive.js';
 import { sameCity, useCity } from '../helpers/fingerprint.js';
@@ -145,9 +144,8 @@ test('lanes of a street that splits into two one-way halves stay on its carriage
     );
 });
 
-test('two city drives of one seed in one process run exactly alike once the queue counter starts again', () => {
+test('two city drives of one seed in one process run exactly alike', () => {
   const drive = () => {
-    JAM.drives = 0;
     useCity(3);
     startSimDrive('demo');
     const poses = [];

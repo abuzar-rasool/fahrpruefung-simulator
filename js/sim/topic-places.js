@@ -169,13 +169,13 @@ const leftTurns = (roads) =>
     if (c.turn !== 'left' || ringPart(c)) return null;
     const kind = hasPriority(n, e) ? 'prio' : n.type === 'light' && !n.arrows ? 'light' : null;
     const oncoming = otherArms(n, c.ai).some((o) => opposite(c.ai, o) && connFrom(n, o, 'straight'));
-    return kind && oncoming ? { kind, stage: { node: n.id, ids: ['leftOncomingBike'] } } : null;
+    return kind && oncoming ? { kind, stage: { node: n.id, ids: ['leftOncoming'] } } : null;
   });
 
 const rightTurns = (roads) =>
   eachTurn(roads, ({ e, c, n }) => {
     if (c.turn !== 'right' || ringPart(c) || !c.out.sw || !(n.type === 'light' || hasPriority(n, e))) return null;
-    if (e.bike) return { kind: 'bike', stage: { node: n.id, ids: [] } };
+    if (e.bike) return { kind: 'bike', stage: { node: n.id, ids: ['bikeRight'] } };
     return c.out.zebra == null ? { kind: 'walker', stage: { node: n.id, ids: ['turnPeds'] } } : null;
   });
 
@@ -183,7 +183,7 @@ const rightOfWay = (roads) =>
   eachTurn(roads, ({ c, n }) => {
     if (n.type !== 'rvl' || c.turn === 'right') return null;
     const busy = otherArms(n, c.ai).some((o) => fromRight(c.ai, o) && !o.e.dead);
-    return busy ? { kind: c.turn, stage: { node: n.id, ids: ['rvlBoth', 'rvlLeftOncoming'] } } : null;
+    return busy ? { kind: c.turn, stage: { node: n.id, ids: ['rvlLeftOncoming', 'rvlBoth', 'rvlRight'] } } : null;
   });
 
 function ringWays(net, link) {
@@ -251,7 +251,7 @@ const zebras = (roads) =>
   onRoads(roads, (road) => {
     if (road.e.zebra == null) return [];
     const from = laneMetre(road.e, road.dir, road.e.zebra);
-    const stage = { zebra: road.e.id, ahead: 50, pause: 20 };
+    const stage = { zebra: road.e.id, ahead: 50 };
     return stretch(roads, road, { kind: road.e.zebraNear ? 'corner' : 'open', from, after: AFTER.zebra, stage });
   });
 

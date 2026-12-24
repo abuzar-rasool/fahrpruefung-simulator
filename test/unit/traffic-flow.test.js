@@ -5,12 +5,13 @@ import { CITIES } from '../../js/data/cities.js';
 import { liesOnOtherRoad } from '../../js/core/shared-lanes.js';
 import { clamp, hyp } from '../../js/core/util.js';
 import { P, playerReset } from '../../js/sim/player.js';
-import { SITUATIONS, crossingPeds } from '../../js/sim/situations.js';
+import { crossingPeds, situationOf } from '../../js/sim/situations.js';
 import {
   TR,
   boxGap,
   chooseNext,
   endNode,
+  hideout,
   mkPed,
   mkVeh,
   mustWait,
@@ -23,6 +24,7 @@ import {
   stepVeh,
   trafficInit,
   trafficStep,
+  unseen,
   updatePlayerNav,
 } from '../../js/sim/traffic.js';
 import { REAL_TOWNS, connection, realTown } from '../helpers/real-town.js';
@@ -171,18 +173,31 @@ test('nobody appears beside a zebra that the learner already sees', () => {
     for (const p of TR.peds) {
       if (known.has(p.id)) continue;
       known.add(p.id);
-      if (p.zebra && hyp(p.x - P.x, p.z - P.z) < 68) near.push(Math.round(hyp(p.x - P.x, p.z - P.z)));
+      if (p.zebra && !unseen(P, p.x, p.z)) near.push(Math.round(hyp(p.x - P.x, p.z - P.z)));
     }
   }
   assert.deepEqual(near, []);
 });
 
+const CAR_OFF_KERB = 1.05;
+function parkBeside(e, s, side) {
+  const q = e.poly.at(s);
+  const lat = side * (e.hw + Math.min(CAR_OFF_KERB, e.sw * 0.55));
+  const at = { x: q.x - q.dz * lat, z: q.z + q.dx * lat, h: Math.atan2(q.dz, q.dx) };
+  TR.parked.push({ type: 'car', len: 4.4, wid: 1.8, ...at });
+  return TR.parked.at(-1);
+}
+const behindParkedCar = (e) => {
+  parkBeside(e, e.zebra + 10, 1);
+  return hideout(P, 5, 60);
+};
+
 test('people who crossed walk on along the pavement and stay as long as the learner sees them', () => {
   for (const start of [
     (e) => [spawnZebraPed(e)],
-    () => [spawnChild(P)],
-    () => {
-      spawnBall(P);
+    (e) => [spawnChild(behindParkedCar(e))],
+    (e) => {
+      spawnBall(behindParkedCar(e));
       return TR.peds.slice(-2);
     },
   ]) {
@@ -208,19 +223,7 @@ test('people who crossed do not walk through a parked car', () => {
   emptyStreets('frankfurt', 2);
   const e = zebraOf();
   learnerAt(e, e.zebra - 24);
-  const lat = e.hw + Math.min(1.05, e.sw * 0.55);
-  for (const side of [1, -1])
-    for (const along of [-9, 9]) {
-      const q = e.poly.at(e.zebra + along);
-      TR.parked.push({
-        x: q.x - q.dz * side * lat,
-        z: q.z + q.dx * side * lat,
-        h: Math.atan2(q.dz, q.dx),
-        len: 4.4,
-        wid: 1.8,
-      });
-    }
-  const cars = TR.parked.slice(-4);
+  const cars = [1, -1].flatMap((side) => [-9, 9].map((along) => parkBeside(e, e.zebra + along, side)));
   const p = spawnZebraPed(e);
   TR.pedT = 1e9;
   let inside = 0;
@@ -253,7 +256,7 @@ test('a child that runs onto the road does not run through a car', () => {
   emptyStreets('frankfurt', 2);
   const e = zebraOf();
   learnerAt(e, e.zebra - 24);
-  const p = spawnChild(P);
+  const p = spawnChild(behindParkedCar(e));
   playerReset(p.path.cx, p.path.cz, P.h, 0);
   TR.pedT = 1e9;
   let closest = 9;
@@ -265,29 +268,11 @@ test('a child that runs onto the road does not run through a car', () => {
   assert.ok(closest > 0 && closest < 1.5, `${closest} m`);
 });
 
-test('no pedestrians are sent across between cars that already wait at the lights', () => {
-  emptyStreets('frankfurt', 2);
-  const turnPeds = SITUATIONS.find((s) => s.id === 'turnPeds');
-  const c = MAP.nodeList
-    .filter((n) => n.type === 'light')
-    .flatMap((n) => n.conns)
-    .find((o) => !o.bike && o.turn !== 'straight' && o.out.sw && o.out.lane[1 - o.outIdx]?.len > 40);
-  const arm = c.in;
-  assert.equal(turnPeds.stage(c.node, arm, c, 6).length, 2);
-  TR.peds = [];
-  car(c.out, 1 - c.outIdx, 4);
-  assert.equal(turnPeds.stage(c.node, arm, c, 6).length, 0);
-  assert.equal(TR.peds.length, 0);
-});
-
 test('people only cross an exit that has a pavement on both sides, not into the lane of the exit next to it', () => {
   emptyStreets('frankfurt');
-  const turnPeds = SITUATIONS.find((s) => s.id === 'turnPeds');
-  const narrow = connection('q596>q370');
-  assert.ok(!turnPeds.fits(narrow.node, null, narrow));
-  const others = MAP.nodeList
-    .flatMap((n) => n.conns || [])
-    .filter((c) => !c.bike && c.turn !== 'straight' && turnPeds.fits(c.node, null, c));
+  const turnPeds = situationOf('turnPeds');
+  assert.equal(turnPeds.who(connection('q596>q370')), null);
+  const others = MAP.nodeList.flatMap((n) => n.conns || []).filter((c) => !c.bike && turnPeds.who(c));
   assert.ok(others.length > 300, `${others.length} exits left`);
 });
 

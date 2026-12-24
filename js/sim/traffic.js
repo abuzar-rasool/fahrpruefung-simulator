@@ -149,17 +149,32 @@ function findBlindLanes(edges) {
   const blind = new Map(edges.map((e) => [e, [0, 1].map((idx) => !!e.lane[idx] && lanes.has(e.lane[idx]))]));
   blindLanes = { edges, lanes: blind };
 }
-function leadsOn(e, idx) {
+export function leadsOn(e, idx) {
   if (blindLanes.edges !== MAP.edgeList) findBlindLanes(MAP.edgeList);
   return !blindLanes.lanes.get(e)?.[idx];
 }
+export const sharesRoad = (e, idx) => !!MAP.info.city && liesOnOtherRoad(MAP, e, idx);
+const waysOn = (e, idx) => (endNode(e, idx).connMap?.[e.id] || []).filter((c) => !c.out.noAI && !c.closed);
+const KEPT_FREE_AHEAD = 5;
+function keptFree(e, idx) {
+  if (!TR.keepsFree) return false;
+  for (let k = 0; k < KEPT_FREE_AHEAD && e.id !== TR.keepsFree; k++) {
+    const [way, another] = waysOn(e, idx);
+    if (!way || another) return false;
+    e = way.out;
+    idx = way.outIdx;
+  }
+  return e.id === TR.keepsFree;
+}
 function pickNext(v, e, idx, last) {
+  const own = v.way?.find((c) => c.in === e && c.inIdx === idx);
+  if (own) return own;
   const n = endNode(e, idx);
   if (v.type === 'bike' && !v.carLane) return n.bconnMap ? n.bconnMap[e.id] || null : null;
-  const open = ((n.connMap && n.connMap[e.id]) || []).filter((c) => !c.out.noAI && !c.closed);
+  const open = preferred(waysOn(e, idx), (c) => !keptFree(c.out, c.outIdx));
   const usable = v.type === 'bike' ? preferred(open, (c) => !sideLane(c)) : open;
   const onward = preferred(usable, (c) => leadsOn(c.out, c.outIdx) && !endsInSight(c.out, c.outIdx));
-  const clear = MAP.info.city ? preferred(onward, (c) => !liesOnOtherRoad(MAP, c.out, c.outIdx)) : onward;
+  const clear = preferred(onward, (c) => !sharesRoad(c.out, c.outIdx));
   const all = preferred(clear, (c) => !v.trail?.includes(c.out));
   const via = e.pairLink ? last : null;
   const pocket = via && !via.far && (via.node.connMap[via.in.id] || []).some((q) => q.far && q.out === e);
@@ -1100,9 +1115,7 @@ function backOnCycleLane(v) {
 }
 const sideLane = (c) => !!(c.far || c.appr || c.lead);
 function staysRight(v) {
-  const ways = v.next.node.connMap[v.e.id].filter(
-    (c) => c.turn !== 'left' && !sideLane(c) && !c.bike && !c.closed && !c.out.noAI && leadsOn(c.out, c.outIdx),
-  );
+  const ways = waysOn(v.e, v.idx).filter((c) => c.turn !== 'left' && !sideLane(c) && leadsOn(c.out, c.outIdx));
   const next = ways.find((c) => c.turn === 'straight') || ways[0];
   if (next) Object.assign(v, { next, after: null });
   return !!next;
@@ -1328,6 +1341,7 @@ function holdQueueHead(v) {
 }
 
 export function laneClear(e, idx, s, type, gap) {
+  if (keptFree(e, idx)) return false;
   for (const w of TR.veh)
     if (w.e === e && w.idx === idx && !w.conn && (w.type === 'bike') === (type === 'bike') && Math.abs(w.s - s) < gap)
       return false;
@@ -1437,7 +1451,7 @@ function ringSlots() {
     for (const idx of [0, 1]) {
       if (!leadsOn(e, idx)) continue;
       const lane = e.lane[idx];
-      if (MAP.info.city && lane && liesOnOtherRoad(MAP, e, idx)) continue;
+      if (lane && sharesRoad(e, idx)) continue;
       const perKm = MAP.info.city ? usual * throughput(e, idx) : usual;
       if (MAP.info.city && lane && lane.len >= SHORT_LANE && lane.len < 60) {
         const p = lane.at(lane.len / 2);
@@ -1460,7 +1474,7 @@ const ringCar = (v) => v.type === 'car' && !v.isGhost;
 const carBetween = (e, idx, s0, s1) =>
   TR.veh.some((w) => w.e === e && w.idx === idx && !w.conn && w.s > s0 && w.s < s1);
 const ringKeeps = (v) => v.situation || v.siren || v.pull;
-const slotOpen = (q) => !q.e.noAI && !(TR.hold && q.e === TR.hold.free);
+const slotOpen = (q) => !q.e.noAI && !keptFree(q.e, q.idx) && !(TR.hold && q.e === TR.hold.free);
 export function sightRange(P, x, z) {
   const dx = x - P.x;
   const dz = z - P.z;
@@ -1808,6 +1822,7 @@ export function trafficInit(player) {
   TR.player = player;
   TR.spawnT = 0;
   TR.pedT = 6;
+  TR.keepsFree = null;
   const nCars = player ? 0 : Math.round(26 * TR.density);
   const nBikes = Math.round(5 * Math.min(1.4, TR.density));
   const edges = MAP.edgeList.filter((e) => !e.noAI && !e.narrow);
@@ -1858,7 +1873,7 @@ export function trafficInit(player) {
   abInit();
   if (!player) return;
   ringFill(player);
-  const near = zebraAhead(player, 0, ZEBRA_WALK.near);
+  const near = zebraAhead(player, ZEBRA_WALK.atStart, () => true);
   if (near) meetAtZebra(near);
 }
 
@@ -2090,14 +2105,21 @@ export function spawnPullOut(P) {
   TR.veh.push(v);
   return v;
 }
-export function spawnRoadBike(P, ahead) {
-  const e = P.e;
-  if (!e || P.jx) return null;
-  const ps = laneS(e, P.dir, P.es) + ahead;
-  if (ps > e.lane[P.dir].len - 10) return null;
+const ROAD_BIKE = { from: 5, step: 5, end: 10, alone: 250 };
+export function spawnRoadBike(P, e, idx) {
+  if (TR.veh.some((w) => w.carLane && hyp(w.x - P.x, w.z - P.z) < ROAD_BIKE.alone)) return null;
+  const lane = e.lane[idx];
+  const from = P.e === e && P.dir === idx && !P.jx ? laneS(e, idx, P.es) : 0;
+  const seen = (s) => {
+    const { x, z, dx, dz } = lane.at(s);
+    return !unseen(P, x + dz * RIDER.lane, z - dx * RIDER.lane);
+  };
+  let s = from + ROAD_BIKE.from;
+  while (s < lane.len - ROAD_BIKE.end && seen(s)) s += ROAD_BIKE.step;
+  if (s >= lane.len - ROAD_BIKE.end) return null;
   const v = mkVeh('bike');
   Object.assign(v, { carLane: true, vb: rand(4.6, 5.4), lo: RIDER.lane });
-  placeOnLane(v, e, P.dir, ps);
+  placeOnLane(v, e, idx, s);
   v.v = v.vb;
   TR.veh.push(v);
   return v;
@@ -2120,13 +2142,16 @@ export function mkPed(x, z) {
     color: pick([0xc0392b, 0x2e6f95, 0x444444, 0xd4a017, 0x5b3a8c]),
   };
 }
-export function spawnZebraPed(e) {
+function besideZebra(e, side) {
   const c = e.poly.at(e.zebra);
-  const side = RNG() < 0.5 ? 1 : -1;
   const rx = -c.dz * side;
   const rz = c.dx * side;
   const offset = e.hw + (MAP.info.city && e.sw ? Math.max(0.7, e.sw - 0.45) : 4.5);
-  const ped = mkPed(c.x + rx * offset, c.z + rz * offset);
+  return { c, rx, rz, x: c.x + rx * offset, z: c.z + rz * offset };
+}
+export function spawnZebraPed(e) {
+  const { c, rx, rz, x, z } = besideZebra(e, RNG() < 0.5 ? 1 : -1);
+  const ped = mkPed(x, z);
   ped.zebra = true;
   ped.e = e;
   ped.hes = RNG() < 0.35 ? rand(2.2, 3.6) : 0.8;
@@ -2138,35 +2163,43 @@ export function spawnZebraPed(e) {
   TR.peds.push(ped);
   return ped;
 }
-const ZEBRA_WALK = { near: 70, far: 260, seconds: 6, metres: 14, patience: 20, odds: 0.5 };
-function zebraAhead(P, near, far) {
+const ZEBRA_WALK = { atStart: 70, far: 260, seconds: 6, metres: 14, patience: 45, odds: 0.5 };
+function zebraAhead(P, far, mayStand) {
   const c = Math.cos(P.h);
   const s = Math.sin(P.h);
   let best = null;
   let least = far;
   for (const q of mapGrids(MAP).zebras) {
     const d = hyp(q.x - P.x, q.z - P.z);
-    if (d < near || d >= least || (q.x - P.x) * c + (q.z - P.z) * s <= 0) continue;
+    if (d >= least || (q.x - P.x) * c + (q.z - P.z) * s <= 0 || !mayStand(q)) continue;
     least = d;
     best = q.e;
   }
   return best;
 }
 const onZebra = () => TR.peds.some((p) => p.zebra);
-function meetAtZebra(e) {
-  const p = spawnZebraPed(e);
-  p.expects = TR.time + ZEBRA_WALK.patience;
+export function meetAtZebra(e, wait = {}) {
+  return Object.assign(spawnZebraPed(e), { expects: TR.time + ZEBRA_WALK.patience }, wait);
+}
+const unseenBeside = (P, e) =>
+  [1, -1].every((side) => {
+    const { x, z } = besideZebra(e, side);
+    return unseen(P, x, z);
+  });
+export function zebraHidden(P, e) {
+  const { x, z } = e.poly.at(e.zebra);
+  return !onZebra() && hyp(x - P.x, z - P.z) < ZEBRA_WALK.far && unseenBeside(P, e);
 }
 function awaitsLearner(p) {
   const P = TR.player;
   if (!p.expects || !P || TR.time > p.expects) return false;
-  return hyp(p.cx - P.x, p.cz - P.z) > P.v * ZEBRA_WALK.seconds + ZEBRA_WALK.metres;
+  return hyp(p.cx - P.x, p.cz - P.z) > (p.setsOff ?? P.v * ZEBRA_WALK.seconds + ZEBRA_WALK.metres);
 }
 function zebraCalls(dt) {
   TR.pedT -= dt;
   const P = TR.player;
   if (!P || TR.pedT > 0 || onZebra()) return;
-  const e = zebraAhead(P, ZEBRA_WALK.near, ZEBRA_WALK.far);
+  const e = zebraAhead(P, ZEBRA_WALK.far, (q) => unseenBeside(P, q.e));
   if (!e) return;
   TR.pedT = rand(16, 38) / Math.max(0.5, TR.density);
   if (RNG() < ZEBRA_WALK.odds) meetAtZebra(e);
@@ -2369,7 +2402,7 @@ export function crossingPedStep(p, dt) {
       const along = (p.cx - W.x) * Math.cos(W.h) + (p.cz - W.z) * Math.sin(W.h);
       return (
         (d < Math.max(6, e.hw + 1.5) && Math.abs(along) < (W.len || 4.5) / 2 + 1.5) ||
-        (W.v > 0.8 && along > 0 && d < (p.trusts && W === TR.player ? W.v + 4 : W.v * 1.6 + 7))
+        (W.v > 0.8 && along > 0 && d < W.v * 1.6 + 7 && !(p.trusts && W === TR.player))
       );
     };
     let blocked = 0;
@@ -2398,53 +2431,47 @@ export function crossingPedStep(p, dt) {
   }
 }
 
-export function spawnChild(P) {
-  const e = P.e;
-  const c = e.poly.at(P.dir === 0 ? P.es + 27 : P.es - 27);
-  const sg = P.dir === 0 ? 1 : -1;
-  const rx = -c.dz * sg;
-  const rz = c.dx * sg;
-  const p = mkPed(c.x + rx * (e.hw + 1.2), c.z + rz * (e.hw + 1.2));
-  if (MAP.info.city) p.heightEdge = e;
-  p.child = true;
-  p.path = { e, s: e.poly.project(c.x, c.z).s, cx: c.x, cz: c.z };
-  p.len = p.wid = 0.4;
-  p.dirX = -rx;
-  p.dirZ = -rz;
-  p.h = Math.atan2(-rz, -rx);
-  p.onRoad = true;
+const HIDEOUT = { beyond: 0.7, side: 1.2, gap: 0.5, far: 45 };
+export function hideout(P, near, far) {
+  const { e } = P;
+  const way = P.dir === 0 ? 1 : -1;
+  const behind = (c) => {
+    const along = (e.poly.project(c.x, c.z).s - P.es) * way + c.len / 2 + HIDEOUT.beyond;
+    const q = e.poly.at(P.es + along * way);
+    const out = { x: -q.dz * way, z: q.dx * way };
+    const x = q.x + out.x * (e.hw + HIDEOUT.side);
+    const z = q.z + out.z * (e.hw + HIDEOUT.side);
+    return { along, x, z, out, path: { e, s: P.es + along * way, cx: q.x, cz: q.z }, gap: boxGap(c, x, z) };
+  };
+  const free = ({ x, z }) => TR.parked.every((c) => c.type !== 'car' || boxGap(c, x, z) > HIDEOUT.gap);
+  const places = TR.parked
+    .filter((c) => c.type === 'car' && !c.bay && hyp(c.x - P.x, c.z - P.z) < HIDEOUT.far)
+    .map(behind)
+    .filter((q) => q.along > near && q.along < far && q.gap < 2 * HIDEOUT.beyond && free(q));
+  return places.sort((a, b) => a.along - b.along)[0] || null;
+}
+
+function comesOut({ x, z, out, path }, kind) {
+  const p = Object.assign(mkPed(x, z), { dirX: -out.x, dirZ: -out.z, h: Math.atan2(-out.z, -out.x), path }, kind);
+  if (MAP.info.city) p.heightEdge = path.e;
   TR.peds.push(p);
   return p;
 }
-export function spawnBall(P) {
-  const e = P.e;
-  const c = e.poly.at(P.dir === 0 ? P.es + 33 : P.es - 33);
-  const sg = P.dir === 0 ? 1 : -1;
-  const rx = -c.dz * sg;
-  const rz = c.dx * sg;
-  const b = mkPed(c.x + rx * (e.hw + 0.6), c.z + rz * (e.hw + 0.6));
-  Object.assign(b, {
+export const spawnChild = (place, delay = 0) =>
+  comesOut(place, { child: true, len: 0.4, wid: 0.4, onRoad: !delay, delay });
+export function spawnBall(place) {
+  const { e } = place.path;
+  const ball = comesOut(place, {
     type: 'ball',
     ball: true,
     len: 0.24,
     wid: 0.24,
     color: 0xd83a2a,
-    dirX: -rx,
-    dirZ: -rz,
-    h: Math.atan2(-rz, -rx),
     life: (2 * e.hw + 2) / 2.2,
     onRoad: true,
-    path: { e, s: e.poly.project(c.x, c.z).s, cx: c.x, cz: c.z },
   });
-  if (MAP.info.city) b.heightEdge = e;
-  TR.peds.push(b);
-  const k = spawnChild(P);
-  k.x = c.x + rx * (e.hw + 1.4);
-  k.z = c.z + rz * (e.hw + 1.4);
-  k.path = b.path;
-  k.delay = 1.4;
-  k.onRoad = false;
-  return b;
+  spawnChild(place, 1.4);
+  return ball;
 }
 
 function abPlace(c) {

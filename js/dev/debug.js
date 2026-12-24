@@ -18,7 +18,7 @@ import * as sim_junction_look from '../sim/junction-look.js';
 import * as sim_junction_scene from '../sim/junction-scene.js';
 import * as sim_kerb from '../sim/kerb.js';
 import * as sim_player from '../sim/player.js';
-import * as sim_situations from '../sim/situations.js';
+import * as sim_situation_plan from '../sim/situation-plan.js';
 import * as sim_traffic from '../sim/traffic.js';
 import * as sim_street_events from '../sim/street-events.js';
 import * as input_controls from '../input/controls.js';
@@ -66,7 +66,7 @@ const mods = {
   sim_junction_scene,
   sim_kerb,
   sim_player,
-  sim_situations,
+  sim_situation_plan,
   sim_traffic,
   sim_street_events,
   input_controls,

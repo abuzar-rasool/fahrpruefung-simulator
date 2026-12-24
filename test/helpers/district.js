@@ -7,7 +7,6 @@ import { useFitTable } from '../../js/core/kerbs.js';
 import { levelAt } from '../../js/core/levels.js';
 import { SIM } from '../../js/core/state.js';
 import { EX, exInit, exStep } from '../../js/sim/examiner.js';
-import { JAM } from '../../js/sim/jam.js';
 import { P, playerReset } from '../../js/sim/player.js';
 import { TR, updatePlayerNav } from '../../js/sim/traffic.js';
 import { sameCity } from './fingerprint.js';
@@ -19,7 +18,6 @@ const TOWNS = path.join(import.meta.dirname, '..', '..', 'public', 'towns');
 
 export function useTown(id, seed = 1) {
   SIM.opt.townStyle = 'auto';
-  JAM.drives = 0;
   if (id === 'offenbach') sameCity(seed);
   else loadOnce(`${id} ${seed}`, seed, () => loadDistrict(id, seed));
 }
@@ -42,7 +40,7 @@ export function putCar(e, idx, front, v = 0, mode = 'free') {
   Object.assign(P, { hand: false, gear: 'D', lastEdge: e, e, level: levelAt(e, e.poly.project(q.x, q.z).s) });
   exInit(mode, P);
   Object.assign(EX, { started: true, inBay: false, wasBay: false, onSay: null, onFault: null, dist: 20 });
-  Object.assign(EX, { doorT: 1e9, puT: 1e9, childT: 1e9, sbT: 1e9, sirT: 1e9, hazardCoolT: 1e9 });
+  Object.assign(EX, { puT: 1e9, sirT: 1e9, hazardCoolT: 1e9 });
   Object.assign(TR, { veh: [], peds: [], parked: [], siren: null, player: P });
   updatePlayerNav(P);
   P.navEv.length = 0;

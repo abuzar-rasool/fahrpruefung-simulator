@@ -4,10 +4,12 @@ import fs from 'node:fs';
 import { CITIES } from '../../js/data/cities.js';
 import {
   SIZES,
+  PLACE_PARTS,
   WIP_MACHINES,
   browserPlan,
   cityPlan,
   deepPlan,
+  isRelease,
   logicFiles,
   logicPlan,
   logicTimes,
@@ -150,6 +152,24 @@ test('CI: the deep checks drive every seed once', () => {
   assert.deepEqual(seeds(drives, 'tools/city_drives.js exam'), upTo(11));
   assert.deepEqual(seeds(drives, 'tools/city_drives.js city'), upTo(14));
   assert.deepEqual(seeds(bots, 'tools/botdrive.js'), upTo(10));
+  assert.ok(drives.some((job) => job.commands.includes('tools/situation_drives.js 1 exam')));
+});
+
+test('CI: a release tries every junction where a traffic situation fits, any other deep check a sample', () => {
+  const parts = (release) =>
+    deepPlan(wip(1), release)
+      .drives.flatMap((job) => job.commands.split('\n'))
+      .filter((command) => command.includes(' places '))
+      .map((command) => Number(command.split(' ')[1]))
+      .sort((a, b) => a - b);
+  assert.deepEqual(
+    parts(true),
+    Array.from({ length: PLACE_PARTS }, (_, i) => i + 1),
+  );
+  assert.deepEqual(parts(false), [1]);
+  assert.ok(isRelease({ GITHUB_HEAD_REF: 'release/v9.9.9' }));
+  assert.ok(!isRelease({ GITHUB_HEAD_REF: 'fix/release-notes' }));
+  assert.ok(!isRelease({}));
 });
 
 test('CI: a night never repeats the drives of another night or of the deep checks', () => {

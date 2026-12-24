@@ -5,8 +5,6 @@ import { MAP, buildPieceMap, setCityGraph } from '../../js/core/map.js';
 import { SIM } from '../../js/core/state.js';
 import { mulberry32, setRng } from '../../js/core/util.js';
 import { OBST } from '../../js/sim/examiner.js';
-import { JAM } from '../../js/sim/jam.js';
-import { STREET } from '../../js/sim/street-events.js';
 
 export const SCENE_TOWN = 'scene-town';
 const SEED = 1;
@@ -237,8 +235,6 @@ function undoRandomPlaces() {
 
 export function useSceneTown() {
   SIM.opt.townStyle = 'auto';
-  JAM.drives = 0;
-  STREET.drives = 0;
   OBST.length = 0;
   if (TOWN.built && MAP.edges === TOWN.built) return useAutobahn(MAP, 'main');
   const { graph, index } = sceneTownGraph();

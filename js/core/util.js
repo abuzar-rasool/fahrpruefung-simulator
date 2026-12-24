@@ -38,6 +38,7 @@ export const setRng = (fn) => {
 };
 export const rand = (a, b) => a + (b - a) * RNG();
 export const pick = (arr) => arr[Math.floor(RNG() * arr.length)];
+export const textHash = (t) => [...t].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 0);
 
 export function lineX(p, d, q, e) {
   const den = d.x * e.z - d.z * e.x;

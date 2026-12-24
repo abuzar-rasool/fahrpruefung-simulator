@@ -132,7 +132,8 @@ Lower layers never import higher ones. They use one of these:
   2. The examiner starts it in `routeOnExit` and runs it in `taskStep`. Tasks at a junction are in `js/sim/basictasks.js`, parking in a bay in
      `js/sim/box-task.js`.
   3. Teach it to the demo driver (`js/sim/autopilot.js`) and the test bot (`tools/testbot.js`).
-- **A situation at a junction:** `SITUATIONS` in `js/sim/situations.js`.
+- **A situation at a junction:** a record in `SITUATIONS` (`js/sim/situations.js`) says who comes (`who`, or `null` when the junction does not
+  fit), which faults belong to it, and one spoken sentence. See [Traffic and situations](#traffic-and-situations).
 - **A street event:** `js/sim/street-events.js`. See [Traffic and situations](#traffic-and-situations).
 - **A junction or road feature:** the generator is `js/core/map.js`, the drawing is `js/render/world.js`. For cities it is `js/render/road-works.js`.
 - **A house front:** a new row in `FACADES` (`js/render/facades.js`). It costs no texture, material or draw call.
@@ -197,6 +198,7 @@ time for each kind of junction, and a usual time for each task. A new kind of ju
 - `js/sim/exam-clock.js` compares drive and plan after each junction. A late driver first loses optional sights, then gets a nearer last task, then
   loses the country road. The basic exercises go only if even a drive without delays takes too long. If nothing fits, the examiner asks for a safe
   stop. The report names what was left out.
+- `TR.keepsFree` names the street of the emergency stop. Nobody turns into it or is placed there until the learner has braked.
 - `node tools/city_routes.js exam 1-40` prints routes and how much they share.
 
 ### Directions and lanes
@@ -249,8 +251,20 @@ on a wide screen. `node tools/junction_looks.js [samples] [seeds] [mock tests]` 
 - **Street events** (`js/sim/street-events.js`) happen between junctions. They have their own random numbers, so an event that does not happen
   changes nothing else.
   - A delivery van gives its street an `e.narrow` with `live: true`. Everybody then treats it like a built narrow place.
-  - A person who runs to the bus steps out only when every vehicle has `stoppingRoom`.
-  - The demo drive has no street events (`streetQuiet`), so the stored drives do not depend on them.
+  - A person who runs to the bus stands on the pavement before the learner can see the stop. They step out only when every vehicle has
+    `stoppingRoom`.
+  - The demo drive has no van (`streetQuiet`).
+- **Traffic situations of a drive.** A mock test brings at most six, for example a car from the right.
+  - `js/sim/situation-plan.js` finds the junctions where everybody can start out of sight and still arrive in time (`fairPlaces`). `planRoute`
+    chooses from them with the mix `MIX`. The route number decides, so the same route brings the same situations.
+  - `js/sim/situation-run.js` opens one when the learner comes near. In free roam it takes a junction ahead (`CHANCE`, `REST`). `RUN.done` says
+    how it went: `met`, `missed` or `apart`.
+  - `js/sim/meeting.js` works out when the learner arrives and sets the pace of the others. Trained junctions use it, too.
+  - People at a turn step out only when the learner can still stop. If they must stop or run (`pushedT`), it is a fault.
+  - `node tools/situation_drives.js <route numbers>` counts what a learner meets in every city. `1-20 places` tries every junction that fits.
+- **Surprises** (`js/sim/surprises.js`): a child or a ball from behind a parked car, an opening door, a car ahead that brakes hard, or a person who
+  runs to the bus. One of three mock tests has one, and free roam at most one in ten minutes. `calmForSurprise` in `examiner.js` keeps them away
+  from exercises, situations and lessons.
 - **Trained junctions.** `ways` in `js/data/hotspots.js` says which way the learner goes (`go`, `to`), where the other one comes from (`other`) and how
   many follow. `openScene` (`js/sim/junction-scene.js`) places the others out of sight. `sceneTraffic` sets their pace in each step so that they
   arrive together with the learner. They follow the normal rules. `sceneJudge` gives `met`, `calm`, `missed` or `apart`. The number of earlier

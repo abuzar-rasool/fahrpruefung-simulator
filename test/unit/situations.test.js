@@ -1,12 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAP } from '../../js/core/map.js';
-import { hyp } from '../../js/core/util.js';
-import { TR, endNode, mkVeh, mustWait, placeOnLane, trafficStep, updatePlayerNav } from '../../js/sim/traffic.js';
+import { hyp, wrapPi } from '../../js/core/util.js';
+import { CITIES } from '../../js/data/cities.js';
+import {
+  TR,
+  endNode,
+  mkVeh,
+  mustWait,
+  placeOnLane,
+  sharesRoad,
+  trafficStep,
+  updatePlayerNav,
+} from '../../js/sim/traffic.js';
 import { EX, exInit, pedChecks } from '../../js/sim/examiner.js';
 import { P, playerReset } from '../../js/sim/player.js';
-import { SITUATIONS, crossingPeds, maybeStage } from '../../js/sim/situations.js';
-import { emptyTraffic, town } from '../helpers/game.js';
+import { SITUATIONS, castOf, crossingPeds, startPlaces } from '../../js/sim/situations.js';
+import { emptyTraffic } from '../helpers/game.js';
+import { useRoute } from '../helpers/mock-test.js';
 
 const DT = 1 / 60;
 const SEEDS = [1, 2, 3, 5, 7, 11, 23, 42];
@@ -15,38 +26,6 @@ const car = (o) =>
     { id: 9001, type: 'car', v: 4, waitT: 0, stopped: false, stopT: 0, aggr: false, tookPrio: false, len: 4.3 },
     o,
   );
-
-function junctionFor(sit) {
-  for (const seed of SEEDS) {
-    emptyTraffic(seed);
-    for (const n of MAP.nodeList)
-      for (const arm of n.arms)
-        if (arm.canIn)
-          for (const c of n.connMap[arm.e.id] || []) if (!c.bike && sit.fits(n, arm, c)) return { seed, n, arm, c };
-  }
-  return null;
-}
-
-for (const sit of SITUATIONS.filter((s) => s.id !== 'turnPeds')) {
-  test(`situation ${sit.id}: everyone reaches the junction around the player's time, and all get through`, () => {
-    const j = junctionFor(sit);
-    assert.ok(j, 'no junction in the test towns fits ' + sit.id);
-    const eta = 8;
-    const actors = sit.stage(j.n, j.arm, j.c, eta).filter(Boolean);
-    assert.ok(actors.length >= 2, `only ${actors.length} road user(s) placed`);
-    const reached = new Map();
-    for (let i = 0; i < 60 * 40 && reached.size < actors.length; i++) {
-      trafficStep(DT);
-      for (const v of actors) if (!reached.has(v) && v.conn && v.conn.node === j.n) reached.set(v, i * DT);
-    }
-    assert.equal(reached.size, actors.length, 'someone never got through the junction (blocked?)');
-    for (const [v, t] of reached)
-      assert.ok(
-        t > eta - 3 && t < eta + 12,
-        `${v.type} #${v.id} arrived at ${t.toFixed(1)} s, the player at about ${eta} s`,
-      );
-  });
-}
 
 function turnWithPeds() {
   for (const seed of SEEDS) {
@@ -173,22 +152,29 @@ test('examiner: pedestrians who are already across give praise, no fault', () =>
   assert.ok(EX.faults.some((f) => f.code === 'pedturnok'));
 });
 
-test('an exam has at most 4 situations, at least 25 s apart', () => {
-  town(7);
-  const book = { count: 0, lastT: null, t: 0 };
-  let staged = 0;
-  for (let k = 0; k < 400; k++) {
-    book.t = k * 10;
-    for (const n of MAP.nodeList)
-      for (const arm of n.arms)
-        if (arm.canIn) {
-          const c = (n.connMap[arm.e.id] || []).find((x) => !x.bike);
-          if (maybeStage(book, 'exam', n, arm, c, 8)) staged++;
-          TR.veh.length = 0;
-          TR.peds.length = 0;
-        }
+test('examiner: people who just had to run or stop for the car were not let across: a minor fault, no praise', () => {
+  const { c } = turnWithPeds();
+  for (const [ago, speed, want] of [
+    [1, 5, [2]],
+    [4, 5, []],
+    [1, 2, []],
+  ]) {
+    exInit('exam', P);
+    EX.started = true;
+    TR.peds.length = 0;
+    const [p] = crossingPeds(c, 0, 1);
+    playerBefore(c, p.cs, 1.5);
+    P.v = speed;
+    Object.assign(p, { state: 'leave', onRoad: false, t: 10, delay: 0, pushedT: EX.t - ago });
+    drivePast(c);
+    const name = `${ago} s before, the car at ${speed} m/s`;
+    assert.deepEqual(faults(), want, name);
+    assert.equal(
+      EX.faults.some((f) => f.code === 'pedturnok'),
+      !want.length,
+      name,
+    );
   }
-  assert.equal(staged, 4);
 });
 
 function sideRoadWithPeds() {
@@ -231,4 +217,81 @@ test('a car waiting at a junction stops before the pedestrians crossing its road
     'the pedestrians are stuck at the kerb',
   );
   assert.ok(front < cs - 1.5, `the car stood on the crossing: front ${front.toFixed(1)}, crossing ${cs.toFixed(1)}`);
+});
+
+const heading = ({ in: e, inIdx }) => {
+  const { dx, dz } = e.lane[inIdx].at(e.lane[inIdx].len);
+  return Math.atan2(dz, dx);
+};
+const turnedTo = (c, other) => wrapPi(heading(other) - heading(c));
+const COMES_FROM = {
+  right: (c, other) => turnedTo(c, other) < -0.5 && turnedTo(c, other) > -2.7,
+  left: (c, other) => turnedTo(c, other) > 0.5 && turnedTo(c, other) < 2.7,
+  ahead: (c, other) => Math.abs(turnedTo(c, other)) > 2.2,
+  beside: (c, other) => other.in === c.in,
+};
+const NAMED = {
+  rvlRight: [['right']],
+  rvlBoth: [['right', 'left']],
+  rvlLeftOncoming: [['right', 'ahead']],
+  leftOncoming: [['ahead', 'ahead']],
+  sideRoadBothWays: [
+    ['left', 'right', 'right'],
+    ['left', 'left'],
+  ],
+  turnPeds: [[]],
+  bikeRight: [['beside']],
+};
+
+const examCities = CITIES.filter(({ mockTest }) => mockTest);
+const carWays = () => MAP.nodeList.flatMap((n) => n.conns).filter((c) => !c.bike && !c.far && !c.closed);
+
+test('in every city the others come from the side that the text of the situation names', () => {
+  for (const city of examCities) {
+    useRoute(city, 1);
+    const found = new Set();
+    for (const c of carWays())
+      for (const { id, who } of SITUATIONS) {
+        const others = who(c);
+        if (!others) continue;
+        found.add(id);
+        const name = `${id} at ${c.id}, ${city.id}`;
+        const sides = NAMED[id].find(({ length }) => length === others.length);
+        assert.ok(
+          sides?.every((side, i) => COMES_FROM[side](c, others[i].conn)),
+          name,
+        );
+        const cars = others.filter(({ type }) => type === 'car');
+        assert.equal(new Set(cars.map(({ arm }) => arm)).size, cars.length, `${name}: one car per street`);
+        const stands = others.find(({ conn: { out, outIdx } }) => out.pairLink || sharesRoad(out, outIdx));
+        assert.equal(stands?.conn.id, undefined, `${name}: comes to stand where others have to drive`);
+      }
+    assert.ok(found.size >= 4, `${city.id}: ${[...found].join(', ')}`);
+  }
+});
+
+const people = SITUATIONS.find(({ walkers }) => walkers);
+test('in every city people come to a turn only when each of them starts out of sight', () => {
+  for (const city of examCities) {
+    useRoute(city, 1);
+    const c = carWays().find((way) => castOf(people, way));
+    const cast = castOf(people, c);
+    const at = ({ x, z }) => [x, z];
+    assert.deepEqual(cast.people.map(at), crossingPeds(c, 0, people.walkers).map(at), city.id);
+    const comes = (mayStand) => !!startPlaces(cast, mayStand, 10);
+    assert.ok(
+      comes(() => true),
+      city.id,
+    );
+    for (const seen of cast.people) assert.ok(!comes((q) => q !== seen), city.id);
+  }
+});
+
+test('people wait as long as a red light lasts, but nobody stands at another junction for a minute', () => {
+  useRoute(examCities.at(-1), 1);
+  const turns = carWays().filter((way) => castOf(people, way));
+  const stay = (way, seconds) => !!startPlaces(castOf(people, way), () => true, seconds);
+  const atLight = turns.find(({ node }) => node.type === 'light');
+  const elsewhere = turns.find(({ node }) => node.type !== 'light');
+  assert.deepEqual([stay(atLight, 60), stay(elsewhere, 60), stay(elsewhere, 20)], [true, false, true]);
 });

@@ -1,7 +1,7 @@
 import { applyPaintLayout } from './road-paint.js';
 import { readAdvisory } from './cycle-lanes.js';
 import { applyStreetFacts, placeMappedStops } from './activities.js';
-import { Poly, TAU, bezC, bezQ, clamp, hyp, lineX, mulberry32, wrapPi } from './util.js';
+import { Poly, RNG, TAU, bezC, bezQ, clamp, hyp, lineX, mulberry32, textHash, wrapPi } from './util.js';
 import { SIM } from './state.js';
 import { TOWNS } from '../data/towns.js';
 import { CITY_BY_ID } from '../data/cities.js';
@@ -89,6 +89,10 @@ export function realTown() {
   const id = MAP.town || (SIM.opt && SIM.opt.town);
   if (MAP.city && CITY.graphs[id]) return CITY.graphs[id];
   return TOWNS.find((t) => t.id === id) || null;
+}
+export function driveDice(salt, mode) {
+  const another = mode === 'free' ? Math.floor(RNG() * 1e9) : 0;
+  return mulberry32((MAP.seed * 7919 + textHash(realTown()?.id || '') + salt + another) | 0);
 }
 export function cityFromSearch(search) {
   return /[?&]city=1\b/.test(search || '');

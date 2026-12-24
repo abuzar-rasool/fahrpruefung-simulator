@@ -264,16 +264,7 @@ function quietRoads() {
     abGapE: NEVER,
     abGapW: NEVER,
   });
-  Object.assign(EX, {
-    doorT: NEVER,
-    puT: NEVER,
-    childT: NEVER,
-    sbT: NEVER,
-    sirT: NEVER,
-    hazardCoolT: NEVER,
-    scene: true,
-  });
-  EX.trapBook.lastT = Infinity;
+  Object.assign(EX, { puT: NEVER, sirT: NEVER, hazardCoolT: NEVER, scene: true });
 }
 
 const reversed = (points) => points.toReversed().map((p) => ({ x: p.x, z: p.z, dx: -p.dx, dz: -p.dz }));
@@ -292,7 +283,6 @@ function setOff(scene, habits, seed) {
   Object.assign(P, { hand: false, lights: false, wiper: false });
   P.lastEdge = first || P.lastEdge;
   EX.plan = way.conns.map((c) => ({ node: c.node.id, out: c.out.id, said: true, said2: true, calledAt: -60 }));
-  EX.trapBook.lastT = Infinity;
   updatePlayerNav(P);
   P.navEv.length = 0;
   return { way: { ...way, points }, moves };

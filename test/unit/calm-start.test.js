@@ -4,17 +4,19 @@ import { MAP } from '../../js/core/map.js';
 import { CITIES } from '../../js/data/cities.js';
 import { driveStep, startSimDrive } from '../../js/sim/drive.js';
 import { CALM_START_S, EX, calmStart } from '../../js/sim/examiner.js';
+import { RUN } from '../../js/sim/situation-plan.js';
 import { STREET } from '../../js/sim/street-events.js';
+import { SURPRISE } from '../../js/sim/surprises.js';
 import { closeCity } from '../helpers/exam-drive.js';
 import { DT, useTown } from '../helpers/district.js';
 
-const STAGED = /^(sit_|door|ball|pullout|rvlcar|bikeRight|zebraTurn)/;
+const EVENTS = ['doorEv', 'pullEv', 'ballEv', 'zebraTurnE'];
 const staged = () => [
-  ...Object.keys(EX.seen).filter((key) => STAGED.test(key)),
-  ...(TRAFFIC_EVENTS.some((key) => EX[key]) ? ['event'] : []),
+  ...EVENTS.filter((key) => EX[key]),
+  ...(RUN.now ? [RUN.now.id] : []),
+  ...(SURPRISE.cameT > 0 ? ['a surprise'] : []),
   ...(STREET.van ? ['van'] : []),
 ];
-const TRAFFIC_EVENTS = ['sit', 'doorEv', 'pullEv', 'ballEv'];
 
 for (const { id } of CITIES)
   test(`the first minute of a mock test in ${id} has no staged situation and no exercise`, () => {
@@ -22,6 +24,7 @@ for (const { id } of CITIES)
       for (const seed of [1, 2]) {
         useTown(id, seed);
         startSimDrive('demo');
+        EX.puT = 0;
         assert.ok(calmStart(), 'calm before the car has pulled out');
         while (!EX.started && EX.t < 120) driveStep(DT, {}, null);
         const from = EX.pullOutT;

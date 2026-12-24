@@ -1,7 +1,7 @@
 import { EX, OBST } from '../../js/sim/examiner.js';
 import { P } from '../../js/sim/player.js';
 import { parkVan } from '../../js/sim/street-events.js';
-import { TR, spawnBall, spawnSiren } from '../../js/sim/traffic.js';
+import { TR, hideout, spawnBall, spawnSiren } from '../../js/sim/traffic.js';
 import {
   autobahnCar,
   car,
@@ -410,10 +410,11 @@ export const SCENES = [
     when: 'does not brake for a ball on the road',
     from: 'quietStreet',
     stopShort: 200,
+    traffic: () => parkedCar({ on: 'quietStreet', at: 80 }),
     act: once(
       (D) => D.t > 3,
       () => {
-        EX.ballEv = { p: spawnBall(P), t0: EX.t, v0: P.v };
+        EX.ballEv = { p: spawnBall(hideout(P, 30, 38)), t0: EX.t, v0: P.v };
       },
     ),
     careless: PUSHY,
@@ -441,11 +442,13 @@ export const SCENES = [
     from: 'townStreet',
     at: 60,
     stopShort: 200,
-    traffic: () => {
-      parkedCar({ on: 'townStreet', at: 140 });
-      EX.doorT = 0.1;
-      EX.hazardCoolT = 0;
-    },
+    traffic: () => parkedCar({ on: 'townStreet', at: 140 }),
+    act: once(
+      (D) => D.t > 2,
+      () => {
+        EX.doorEv = { c: TR.parked.at(-1), t0: EX.t, warn: 1.1, hold: 6 };
+      },
+    ),
     careless: PUSHY,
   },
   {

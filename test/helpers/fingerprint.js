@@ -8,7 +8,6 @@ import { useFitTable } from '../../js/core/kerbs.js';
 import { SIM } from '../../js/core/state.js';
 import { EX } from '../../js/sim/examiner.js';
 import { AP } from '../../js/sim/autopilot.js';
-import { JAM } from '../../js/sim/jam.js';
 import { P } from '../../js/sim/player.js';
 import { driveStep, startSimDrive } from '../../js/sim/drive.js';
 import { loadOnce, town } from './game.js';
@@ -54,7 +53,6 @@ export function driveTrace(seed) {
   const keep = SIM.opt.townStyle;
   SIM.opt.townStyle = 'auto';
   try {
-    JAM.drives = 0;
     useCity(seed);
     startSimDrive('demo');
     const poses = [];

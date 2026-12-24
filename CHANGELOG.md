@@ -10,6 +10,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Look left and right.** In practice, a hint reminds you to look at junctions where others go first. The mock test gives you a tip at the end.
 - **Park in a bay.** You park between other cars, forwards or backwards, then drive out again. You can practise it in every city.
 - **Safety check.** The mock test starts with two short questions about the car. They do not count, and you can skip them.
+- **Everyday traffic at the right moment.** A mock test brings up to six typical situations, for example a car from the right or people at a turn.
 
 ### Better
 - **Three basic exercises.** Every mock test now has three, as in the real test for class B.
@@ -20,6 +21,9 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Mock test.** A collision ends it. In practice you can drive on.
 - **Right of way.** It is a mistake if somebody who goes first must brake hard for you.
 - **Blocked junctions.** The examiner also sees in real cities that your car blocks the cross traffic.
+- **Surprises.** Only one of three mock tests has one, never more. In free roam, at least two minutes lie between two special situations.
+- **Fair starts.** Cars, cyclists and people start where you cannot see them.
+- **People at a turn.** They wait while your light is red. If they must run because you drive on, it is a mistake.
 
 ### Fixed
 - **Cyclists who turn left.** They no longer stand still at a green light.
@@ -37,6 +41,8 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Cars behind you.** They see you in time, also behind a short street, and no longer drive into your car.
 - **Cars that give way.** They decide in time. They are through before the other car comes, or they stop before the line.
 - **Emergency vehicles.** They no longer steer back into your car when somebody comes the other way.
+- **Opening doors.** A car door opens only where you can still stop, also in the rain.
+- **Emergency stop.** Other cars keep its street free, so it takes place more often.
 
 ## 2.2.1 (2026-12-24)
 

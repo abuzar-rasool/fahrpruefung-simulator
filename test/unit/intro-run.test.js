@@ -9,6 +9,7 @@ import { EX, fadeLevel } from '../../js/sim/examiner.js';
 import { INTRO, introStep } from '../../js/sim/intro-run.js';
 import { P, playerAction } from '../../js/sim/player.js';
 import { STREET } from '../../js/sim/street-events.js';
+import { SURPRISE } from '../../js/sim/surprises.js';
 import { TR } from '../../js/sim/traffic.js';
 import { discoverSpots } from '../../js/sim/spots.js';
 import { introAction, introCard } from '../../js/ui/intro-text.js';
@@ -345,7 +346,7 @@ test('the intro street is empty, and every way out of the intro leads to a norma
     return {
       traffic: [TR.density, TR.abGapE, TR.abGapW, TR.pedT],
       cars: [TR.veh.map((v) => [v.type, v.x, v.z]), TR.parked.length],
-      street: [STREET.vansLeft, STREET.hurriesLeft],
+      street: [STREET.vansLeft, SURPRISE.left],
       examiner: [EX.quiet, EX.roam, EX.started, EX.fade, EX.teleport, EX.crash, EX.plan.length],
       intro: INTRO.now,
     };

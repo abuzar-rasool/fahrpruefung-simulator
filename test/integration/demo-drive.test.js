@@ -1,12 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { demoExam, finishesWell } from '../helpers/demo-drive.js';
+import { assertFair, watchRoad } from '../helpers/road-watch.js';
 
 const met = [];
 for (const seed of [21, 43051])
   test(`town ${seed}: the demonstration drive finishes the whole exam route and obeys every sign trap on it`, () => {
-    const r = demoExam(seed);
+    let road = null;
+    const r = demoExam(seed, () => {
+      road ??= watchRoad();
+      road.step();
+    });
     finishesWell(r);
+    assertFair(road.seen);
     assert.equal(r.signTraps.length, r.traps, 'every trap on the route was met');
     met.push(...r.signTraps);
   });

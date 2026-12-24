@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Poly, mulberry32, setRng } from '../../js/core/util.js';
-import { TRAPS, armSide, closuresOf } from '../../js/core/closures.js';
+import { armSide, closuresOf } from '../../js/core/closures.js';
 import { MAP } from '../../js/core/map.js';
 import { SIM } from '../../js/core/state.js';
 import { busOn } from '../../js/core/events.js';
-import { EX, connFor, describe, exInit, exLook, exStep, exSummary } from '../../js/sim/examiner.js';
+import { EX, HAZARD_REST, connFor, describe, exInit, exLook, exStep, exSummary } from '../../js/sim/examiner.js';
+import { startRun } from '../../js/sim/situation-run.js';
 import { TR, mkPed, mkVeh, navInfo, placeOnLane, setPose, updatePlayerNav } from '../../js/sim/traffic.js';
 import { exam } from '../helpers/game.js';
 
@@ -251,15 +252,22 @@ function freeApproaches(gap, drives, approaches) {
 }
 
 test('free driving: about 4 of 10 restricted junctions are scored for sign awareness', () => {
-  const calls = freeApproaches(TRAPS.freeGap + 10, 20, 8);
+  const calls = freeApproaches(HAZARD_REST + 10, 20, 8);
   const share = calls.flat().length / (20 * 8);
   assert.ok(share > 0.25 && share < 0.55, share.toFixed(2));
   assert.ok(calls.filter((t) => t.length).length >= 16, 'a trap in nearly every drive');
 });
 
-test('free driving: two sign traps are never closer than the free-driving gap', () => {
+test('free driving: two sign traps are never closer than any two surprises', () => {
   for (const times of freeApproaches(31, 10, 12))
-    for (let i = 1; i < times.length; i++) assert.ok(times[i] - times[i - 1] >= TRAPS.freeGap, times.join(','));
+    for (let i = 1; i < times.length; i++) assert.ok(times[i] - times[i - 1] >= HAZARD_REST, times.join(','));
+});
+
+test('a drive to a practice place brings no sign trap', () => {
+  startRun('free', true);
+  const calls = freeApproaches(HAZARD_REST + 10, 5, 8);
+  startRun('free');
+  assert.deepEqual(calls.flat(), []);
 });
 
 for (const kind of Object.keys(TOWN))

@@ -110,8 +110,8 @@ Rules for tests:
 |---|---|
 | Draft pull request, or only Markdown and `docs/` changed | nothing. `docs/PUBLISH.md` and `docs/CREDITS.md` start CI, because they ship with the game |
 | Ready pull request, push to `main` | lint, types and build first; then all logic tests, city drives, map fidelity, browser tests, layout on Windows |
-| Release pull request, and each night if `main` changed (`deep.yml`) | 25 more city drives and mock tests, 50 planned routes, 10 bot exams (shown, not blocking) |
-| Each night (`deep.yml`) | 40 new drives that no night had before (not blocking). The summary has the command to repeat a failed one |
+| Release pull request, and each night if `main` changed (`deep.yml`) | 25 more city drives and mock tests, 50 planned routes, drives that count the traffic situations, 10 bot exams (shown, not blocking) |
+| Each night (`deep.yml`) | 48 new drives that no night had before (not blocking). The summary has the command to repeat a failed one |
 | A city or a city tool changed (`cities.yml`) | one job for each city in `js/data/cities.js` |
 | Version tag | deploys the game after CI has passed ([docs/PUBLISH.md](docs/PUBLISH.md#where-it-is-hosted)) |
 

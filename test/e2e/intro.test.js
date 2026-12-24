@@ -161,7 +161,7 @@ test('another street picked in the pause of the intro is a normal free drive', O
     intro: INTRO.now,
     examinerSpeaks: !EX.quiet && typeof EX.onSay === 'function',
     traffic: TR.veh.length > 0 && Number.isFinite(TR.abGapE) && Number.isFinite(TR.abGapW),
-    street: STREET.vansLeft > 0 && STREET.hurriesLeft > 0,
+    street: STREET.vansLeft > 0,
   }));
   assert.deepEqual(drive, {
     state: 'drive',

@@ -18,6 +18,7 @@
 You need a computer and nothing else. New here? The game starts with an introduction of two minutes.
 
 - **Take a mock test.** An examiner gives directions for up to 30 minutes, on a new route each time.
+- **Meet typical traffic.** A mock test brings up to six situations, for example a car from the right.
 - **Drive freely.** Choose a street on the city map. Glowlane shows your mistakes.
 - **Practise one topic,** for example roundabouts, left turns or the Autobahn.
 - **Train at real junctions** where official statistics record many accidents.
