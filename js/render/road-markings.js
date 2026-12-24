@@ -1,9 +1,10 @@
+import { isAdvisory } from '../core/cycle-lanes.js';
 import { clamp } from '../core/util.js';
 import { laneDividers, ribbon } from './road-geom.js';
 
 const CROSSING_HALF = 2.2;
 const SHORTEST_LINE = 1;
-export function besideCrossing(edge, from, to) {
+function besideCrossing(edge, from, to) {
   if (edge.zebra == null) return [[from, to]];
   const middle = edge.zebra - edge.trimA;
   return [
@@ -51,6 +52,36 @@ export function paintRoadLines(batch, edge, core) {
     start = b;
   }
   section(start, core.len);
+}
+
+export function paintCycleLanes(batch, edge, core) {
+  const { hw } = edge;
+  const line = hw - edge.bike;
+  const mouth = Math.min(18, core.len / 3);
+  for (const idx of [0, 1]) {
+    const side = idx ? -1 : 1;
+    const along = (a, b) => (idx ? core.slice(core.len - b, core.len - a) : core.slice(a, b));
+    const strip = (mesh, a, b, inner, outer, y) =>
+      ribbon(mesh, along(a, b), Math.min(side * inner, side * outer), Math.max(side * inner, side * outer), y);
+    for (const [a, b] of besideCrossing(edge, 0, core.len))
+      for (const [c, d, half] of cycleLaneDashes(edge, idx, a, b))
+        ribbon(batch.white, core.slice(c, d), side * line - half, side * line + half, 0.02);
+    strip(batch.red, core.len - mouth, core.len, line + 0.14, hw - 0.1, 0.012);
+    strip(batch.red, 0, 6, line + 0.14, hw - 0.1, 0.012);
+  }
+}
+
+function cycleLaneDashes(edge, idx, from, to) {
+  const lines = [];
+  let solid = from;
+  for (let s = from; s < to; s += 2) {
+    if (!isAdvisory(edge, idx, s + edge.trimA)) continue;
+    if (s - solid > 0.01) lines.push([solid, s, 0.12]);
+    lines.push([s, Math.min(s + 1, to), 0.06]);
+    solid = s + 2;
+  }
+  if (to - solid > 0.01) lines.push([solid, to, 0.12]);
+  return lines;
 }
 
 export function paintArrows(edge, draw) {

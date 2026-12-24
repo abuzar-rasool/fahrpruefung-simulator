@@ -7,7 +7,8 @@ this document, the tests and the commit history explain it. `drive.html` is the 
 A phone (main pointer is a finger, short side under 600 px, no `?phone` in the address) never loads the game: `start.js` keeps it on
 the start page, `public/boot.js` sends it there from `drive.html`, and *Send the link to your computer* passes on the drive it asked for
 (`<html data-drive>`). The start page counts nothing on a computer; on a phone `countPhoneVisit` (`js/app/usage.js`) counts the visit
-without cookies or storage.
+without cookies or storage. Nothing is counted at `localhost` and `127.0.0.1` (`fromDevelopment`), in the game neither, so a test server
+never shows up in the statistics.
 
 ## Layers
 
@@ -196,7 +197,7 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   writes `js/data/towns.js`. In `js/core/map.js`, `realLayout` turns it into nodes and edges (`easeBends` rounds corners
   that are tighter than a car can follow), puts the start next to the test centre, links the northernmost exit to the
   same Landstraße and Autobahn as the generated towns, and then reuses the priority rules and `genRoute`.
-  `test/unit/realtown.test.js` checks every new town. The test-centre site of a town is set in its `site` entry: the
+  The test-centre site of a town is set in its `site` entry: the
   yard lane (`drive`, in metres from the test centre, ending at the gate), the street that reaches the gate (`street`,
   OSM way ids, kept even when it is a dead end), the bay and the yard model (`model`: apron, bays, signs, fences, flags
   …). After simplifying, the tool adds these as edges with flags: 8 dead end (no route goes in, no traffic), 16 exit
@@ -272,6 +273,11 @@ Lower layers never import higher ones. When they need to reach up, they use one 
   `ways[].on`. `closeMappedTurns` (`js/core/closures.js`) closes the turns in the game and gives them sign 209 or 214
   when one fits. `closeTraps` then closes every way into a street that has no way on, so neither traffic nor a route
   gets stuck there. A mapped stop or give-way sign (last value 1 in `msigns.list`) outranks every guess and photo sign.
+- **Cycle lanes of a city:** `bikes` in `graph.json` lists the streets with a cycle lane and `advisory` the parts that are
+  only advisory (Schutzstreifen, dashed line): `[edge, start, end, sides]`, start and end in 1/10000 of the street, bit 1
+  for the lane along the street and bit 2 for the one against it. `advisoryLanes` (`tools/city_markings.js`) reads them
+  from the OpenStreetMap tags for every city, so a new pack has them too. `isAdvisory` (`js/core/cycle-lanes.js`) is the
+  one question for the line on the road and for the examiner. A lane without a kind in the map counts as a real one.
 - **Real zebras and bus stops of a city:** `streetPoints` in `graph.json` lists the mapped points (`['crossing' | 'bus', x, z]`).
   `streetPoints` in `tools/city_crossings.js` picks them for every city: `tools/build_city.js` writes them for Offenbach
   and `tools/build_districts.js` for the districts. `placeMappedStops` (`js/core/activities.js`) removes every invented
@@ -468,7 +474,8 @@ The drive display (`js/ui/hud.js`) shows each fact once: one direction card at t
 what it says, how long, and when it steps back so that it never covers a traffic light), one action line
 (`js/ui/prompts.js`, task steps in `js/ui/taskhint.js`, key caps in `js/ui/keycaps.js`), the speed, and one fault card
 (`js/ui/toasts.js`). `js/ui/lookneed.js` asks the examiner's own `mirrorOk` and `shJudge`, so a hint and a fault cannot
-disagree. The HUD compares before it writes: on a straight road only the speed number changes. In practice the in-car
+disagree. `js/ui/gearneed.js` shows the gear key outside a task: in neutral, and in free roam when the driver stands and
+brakes again. The HUD compares before it writes: on a straight road only the speed number changes. In practice the in-car
 tablet shows the map (`js/render/drive-screen.js`).
 
 Styles: tokens in `css/theme.css`, shared components and the drive display in `css/ui.css`, the full-screen screens in

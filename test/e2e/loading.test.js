@@ -41,6 +41,25 @@ test('a city that cannot be loaded says so and offers to load again', ONE_TEST, 
   assert.deepEqual([at.bar, at.retry, at.focus], [false, true, 'bBootReload']);
 });
 
+test('a game that fails after the download says so instead of blaming the connection', ONE_TEST, async () => {
+  const throws = { contentType: 'text/javascript', body: 'throw new Error("broken game")' };
+  for (const [name, broken] of [
+    ['unusable city', (page) => page.route(/graph\.json/, (route) => route.fulfill({ json: {} }))],
+    ['broken code', (page) => page.route(/\/assets\/main-[^/]+\.js/, (route) => route.fulfill(throws))],
+  ]) {
+    const g = await game('?nointro&seed=7&mute');
+    await g.page.addInitScript(asVisitor);
+    await broken(g.page);
+    await g.page.goto(g.page.url().replace(/\?.*/, '?town=frankfurt&city=1&seed=7&mute'));
+    await g.page.waitForSelector('html.boot-fail', { timeout: 90000 });
+    const at = await screen(g.page);
+    assert.match(at.text, /^Das Spiel konnte nicht starten\..*Lade neu/, name);
+    assert.match(await g.page.locator('#bootSay .en').textContent(), /^The game could not start\..*Reload/, name);
+    assert.match(await g.page.locator('#bootSay .de a').getAttribute('href'), /\/issues$/, name);
+    assert.deepEqual([at.bar, at.retry, at.focus], [false, true, 'bBootReload'], name);
+  }
+});
+
 test(
   'the back button after changing the city shows a working menu, not an endless loading screen',
   ONE_TEST,

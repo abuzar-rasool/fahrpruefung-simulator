@@ -2,6 +2,7 @@
   const SLOW_MS = 12000;
   const GPU_WAIT_MS = 2000;
   const BLOCKED_RETRY_MS = 5000;
+  const ISSUES = 'https://github.com/abuzar-rasool/fahrpruefung-simulator/issues';
   const root = document.documentElement;
   const q = location.search;
   const phone =
@@ -88,6 +89,15 @@
     }
     if (state === 'ready' && waited)
       say('Die 3D-Grafik ist wieder freigegeben. Lade jetzt neu.', '3D graphics are allowed again. Reload now.');
+    else if (state === 'ready' && reason === 'game')
+      say(
+        'Das Spiel konnte nicht starten. An deiner Verbindung liegt es nicht. Lade neu. Hilft das nicht, nimm einen anderen Browser oder <a href="' +
+          ISSUES +
+          '">sag uns Bescheid</a>.',
+        'The game could not start. Your connection is not the problem. Reload. If that does not help, try another browser or <a href="' +
+          ISSUES +
+          '">let us know</a>.',
+      );
     else if (state === 'ready' && !reason.startsWith('graphics'))
       say(
         'Die Stadt konnte nicht geladen werden. Prüfe deine Verbindung.',

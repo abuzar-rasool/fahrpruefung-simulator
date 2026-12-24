@@ -31,7 +31,7 @@ import {
   wallStrip,
   wideOf,
 } from './road-geom.js';
-import { besideCrossing, paintArrows, paintJunction, paintRoadLines, roadGlyph } from './road-markings.js';
+import { paintArrows, paintCycleLanes, paintJunction, paintRoadLines, roadGlyph } from './road-markings.js';
 import { TR, railClosed } from '../sim/traffic.js';
 import { buildScenery } from './scenery.js';
 import { P } from '../sim/player.js';
@@ -1177,7 +1177,6 @@ export function buildWorld(scene) {
       ribbon(B.white, core, hw - 0.38, hw - 0.2, 0.02);
       continue;
     }
-    const bl = e.hw - e.bike;
     if (e.cs) centreStrip(e);
     paintRoadLines(B, e, core);
     if (mappedPaint) paintArrows(e, laneArrow);
@@ -1186,15 +1185,7 @@ export function buildWorld(scene) {
       ribbon(B.white, core, -hw + 0.2, -hw + 0.34, 0.02);
       ribbon(B.white, core, hw - 0.34, hw - 0.2, 0.02);
     }
-    if (e.bike) {
-      for (const [a, b] of besideCrossing(e, 0, core.len))
-        for (const o of [bl, -bl]) ribbon(B.white, core.slice(a, b), o - 0.12, o + 0.12, 0.02);
-      const k = Math.min(18, core.len / 3);
-      ribbon(B.red, core.slice(core.len - k, core.len), bl + 0.14, hw - 0.1, 0.012);
-      ribbon(B.red, core.slice(0, k), -hw + 0.1, -bl - 0.14, 0.012);
-      ribbon(B.red, core.slice(0, 6), bl + 0.14, hw - 0.1, 0.012);
-      ribbon(B.red, core.slice(core.len - 6, core.len), -hw + 0.1, -bl - 0.14, 0.012);
-    }
+    if (e.bike) paintCycleLanes(B, e, core);
     paintJunction(B, e, core);
     if (e.zebra != null) {
       const z = core.slice(e.zebra - e.trimA - 2, e.zebra - e.trimA + 2);

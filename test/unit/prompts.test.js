@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ICONS } from '../../js/ui/icons.js';
 import { promptDone, promptFor } from '../../js/ui/prompts.js';
+import { TASK_STEPS } from '../../js/ui/taskhint.js';
 
 const START = {
   demo: false,
@@ -104,6 +105,12 @@ test('a manual car asks for the clutch and first gear with both keys', () => {
   assert.deepEqual([p.id, p.keys], ['first', ['clutch', 'gearUp']]);
   assert.equal(id({ ...rolling, manual: true, gearDenied: 0.5 }), 'clutch');
   assert.equal(id({ ...rolling, gearDenied: 0.5 }), 'gearstop');
+});
+
+test('a manual car in neutral that has to go back is asked for reverse, not for first gear', () => {
+  const neutral = { ...START, hand: false, manual: true, mg: 0 };
+  assert.equal(id(neutral), 'first');
+  assert.equal(id({ ...neutral, gearStep: TASK_STEPS.reverseManual }), 'reverseManual');
 });
 
 test('every key prompt has at most three words in each language', () => {
