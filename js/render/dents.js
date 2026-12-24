@@ -44,7 +44,8 @@ export function bend(dents, p) {
     const crease = uneven(x * 5.7, y * 4.1 + dent.depth, z * 5.7);
     const move = share * dent.depth * (1 + 0.3 * bow) + Math.sqrt(share) * dent.depth * 0.07 * crease;
     const sheet = smooth01((y - 0.55) / 0.3) * (1 - smooth01((y - BONNET.from) / (BONNET.to - BONNET.from)));
-    const fold = Math.sin(Math.PI * share) * dent.depth * sheet * (0.36 + 0.42 * bow + 0.16 * crease);
+    const ridge = 1 - 2 * Math.abs(uneven(x * 1.9 + z * 0.8, y * 0.5, z * 1.6 - x * 0.7 + dent.width));
+    const fold = Math.sin(Math.PI * share) * dent.depth * sheet * (0.2 + 0.3 * bow + 0.34 * ridge + 0.08 * crease);
     p[0] = x + dent.nx * move;
     p[1] = Math.max(0.06, y + fold);
     p[2] = z + dent.nz * move;
