@@ -7,10 +7,12 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ### Better
 - **Richer graphics.** Wet roads shine and raindrops make rings in puddles. Lights glow at night, traffic lights have real visors, and the cockpit and car paint have more detail. Slower computers leave out the extra effects.
 - **Railings on bridges.** Bridges at street level have a railing now, for example the Untere Brücke in Bamberg.
+- **Real rivers.** The water lies below the street, with quay walls in town and green banks outside. It has waves and mirrors the sky, the sun and the lamps.
 
 ### Kurz auf Deutsch
 - **Schönere Grafik.** Nasse Straßen glänzen, und Regentropfen ziehen Ringe in Pfützen. Lichter leuchten nachts, Ampeln haben echte Blenden, Cockpit und Autolack haben mehr Details. Langsamere Computer lassen die Extras weg.
 - **Geländer an Brücken.** Auch Brücken auf Straßenhöhe haben jetzt ein Geländer, zum Beispiel die Untere Brücke in Bamberg.
+- **Echte Flüsse.** Das Wasser liegt unter der Straße, mit Kaimauern in der Stadt und grünen Ufern draußen. Es hat Wellen und spiegelt Himmel, Sonne und Lampen.
 
 ## 2.4.1 (2026-12-24)
 

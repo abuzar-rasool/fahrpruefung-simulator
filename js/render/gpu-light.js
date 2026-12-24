@@ -99,7 +99,7 @@ function beam(point, source, aim) {
   };
 }
 
-export function streetGlow(environment, colour, gloss = null, puddles = null) {
+export function streetGlow(environment, colour, gloss = null, puddles = null, waves = null) {
   return Fn(() => {
     const nodes = lamps(environment);
     const eye = cameraPosition.sub(positionWorld).normalize().toVar();
@@ -122,9 +122,11 @@ export function streetGlow(environment, colour, gloss = null, puddles = null) {
         const fwd = flat.div(max(flat.length(), 0.001)).toVar();
         const side = vec2(fwd.y.negate(), fwd.x).toVar();
         const stretch = mix(0.42, 0.22, pond).toVar();
-        const ripple = sin(positionWorld.x.mul(13.7).add(positionWorld.z.mul(9.3)))
-          .mul(mix(0.022, 0.009, pond))
-          .toVar();
+        const ripple = (
+          waves
+            ? dot(waves, side).mul(1.4)
+            : sin(positionWorld.x.mul(13.7).add(positionWorld.z.mul(9.3))).mul(mix(0.022, 0.009, pond))
+        ).toVar();
         mirrored = (toLight) => {
           const half = toLight.add(eye).toVar();
           const invH = float(1).div(max(half.y, 0.05));

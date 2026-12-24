@@ -5,6 +5,7 @@ import {
   atan,
   attribute,
   cameraPosition,
+  cameraViewMatrix,
   clamp,
   dFdx,
   dFdy,
@@ -249,5 +250,32 @@ export function road(m, kind, image, environment, damage = null, pavers = null) 
     m.normalNode = mix(materialNormal, rippleNormal, puddles.mul(wet)).normalize();
   }
   m.emissiveNode = streetGlow(environment, diffuseColor.rgb, puddles && wet, puddles);
+  m.needsUpdate = true;
+}
+
+export function river(m, ripples, { waves, sky, shore }, environment) {
+  const time = live(environment.envT);
+  const point = positionWorld.xz;
+  const slope = waves
+    .map(({ metres, drift, slope }) =>
+      texture(ripples, point.div(metres).add(time.mul(vec2(...drift))))
+        .rg.sub(0.5)
+        .mul(slope * 2),
+    )
+    .reduce((sum, wave) => sum.add(wave))
+    .mul(live(environment.envRain).add(1))
+    .toVar();
+  const up = vec3(slope.x.negate(), 1, slope.y.negate()).normalize().toVar();
+  const eye = cameraPosition.sub(positionWorld).normalize().toVar();
+  const bright = attribute('color', 'vec3').r;
+  const open = smoothstep(sky[0], sky[1], reflect(eye.negate(), up).y).mul(bright).toVar();
+  const edge = dot(up, eye).max(0).oneMinus().pow(5).mul(0.98).add(0.02);
+  m.normalNode = cameraViewMatrix.mul(vec4(up, 0)).xyz.normalize();
+  m.specularIntensityNode = open;
+  m.emissiveNode = vec3(...shore)
+    .mul(live(environment.envBas))
+    .mul(open.oneMinus())
+    .mul(edge.mul(3).mul(bright))
+    .add(streetGlow(environment, diffuseColor.rgb.mul(0.3), float(0.45), float(0.5), slope).mul(bright));
   m.needsUpdate = true;
 }
