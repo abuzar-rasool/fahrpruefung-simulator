@@ -62,7 +62,7 @@ function carAheadBrakes(change = () => {}, seconds = 5) {
   TR.veh.push(L);
   EX.started = true;
   Object.assign(SURPRISE, { left: 1, order: ['braking'], from: 0 });
-  change();
+  change(L);
   for (let t = 0; t < seconds; t += DT) {
     exStep(DT);
     if (L.sb > 0) return true;
@@ -78,6 +78,7 @@ test('no surprise in the first minute, or shortly before, during or after a task
     assert.ok(!carAheadBrakes(() => (EX.busyT = 0)));
     assert.ok(carAheadBrakes(() => (EX.busyT = 0), 40));
     assert.ok(!carAheadBrakes(() => (EX.pullOutT = 0)));
+    assert.ok(!carAheadBrakes((car) => (car.over = { st: 'out' })));
     assert.ok(!carAheadBrakes(() => (SIM.lesson = { id: 'left' })));
   } finally {
     SIM.lesson = null;

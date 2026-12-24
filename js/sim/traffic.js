@@ -29,6 +29,7 @@ import {
 } from './local-traffic.js';
 import { contactTime } from './contact.js';
 import { STREET, busDoorStep, courtesyStep, hurryPersonStep, streetReset } from './street-events.js';
+import { calmBrake, offsetAhead, overtakeStep } from './overtaking.js';
 
 export const TR = {
   parked: [],
@@ -303,7 +304,7 @@ function pathAhead(v, least = 0) {
   let le = v.conn ? null : v.e;
   let li = v.idx;
   const range = Math.max(clamp(v.v * 3 + 12, 14, 80), Math.min(least, 80));
-  LS.reach = range + v.len / 2 + 1.5 + 2 * Math.abs(v.lo || 0);
+  LS.reach = range + v.len / 2 + 1.5 + 2 * Math.abs(v.over?.want || v.lo || 0);
   while (d < range && n < 64) {
     if (s > poly.len) {
       s -= poly.len;
@@ -342,7 +343,7 @@ function pathAhead(v, least = 0) {
       continue;
     }
     const p = poly.at(s);
-    const lo = stage === 0 ? v.lo || 0 : 0;
+    const lo = v.over ? offsetAhead(v, d) : stage === 0 ? v.lo || 0 : 0;
     LS.x[n] = leftX(p, lo);
     LS.z[n] = leftZ(p, lo);
     LS.d[n] = d;
@@ -1303,11 +1304,12 @@ export function stepVeh(v, dt) {
     v.sb -= dt;
     v0 = Math.min(v0, 1.2);
   }
+  v0 = overtakeStep(TR, v, v0, dt);
   const L = leader(v);
   v.lead = L.w;
   v.leadGap = L.gap;
   if (v.lead) freeHeadLock(v, dt);
-  let acc = idm(v.v, v0, L.gap, L.lv, 2, v.T);
+  let acc = calmBrake(v, idm(v.v, v0, L.gap, L.lv, 2, v.T));
   if (L.w && L.w.isPlayer && acc < -4 && v.v > 3 && !v.siren && !v.pull)
     TR.events.push({ type: 'forcedBrake', veh: v, acc });
   if (stopGap < 1e8) {
@@ -1330,7 +1332,7 @@ export function stepVeh(v, dt) {
     if (v.conn) {
       const c = v.conn;
       v.lastConn = c;
-      if (!v.carLane) v.lo = 0;
+      if (!v.carLane && !v.over) v.lo = 0;
       v.loH = 0;
       v.commit = false;
       v.stopped = false;

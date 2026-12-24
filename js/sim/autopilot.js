@@ -174,8 +174,8 @@ function onWayAhead(g, w) {
   const way = wayAhead(g);
   let from = -g.s;
   for (const poly of way) {
-    const { s, dist } = poly.project(w.x, w.z);
-    if (s < poly.len || poly === way.at(-1)) return { ahead: from + s, dist };
+    const { s, d, dist } = poly.project(w.x, w.z);
+    if (s < poly.len || poly === way.at(-1)) return { ahead: from + s, d, dist };
     from += poly.len;
   }
 }
@@ -183,9 +183,10 @@ const BEHIND_BIKE = { reach: 30, room: 2, seconds: 0.5, ease: 0.5, brake: 4 };
 function stayBehindBikes(g, dt) {
   for (const w of TR.veh) {
     if (w.type !== 'bike' || hyp(w.x - g.x, w.z - g.z) > BEHIND_BIKE.reach || Math.cos(w.h - g.h) < 0.6) continue;
-    const { ahead, dist } = onWayAhead(g, w);
+    const { ahead, d, dist } = onWayAhead(g, w);
     const room = ahead - (g.len + w.len) / 2;
-    if (room < -1 || dist - (g.wid + w.wid) / 2 >= bikeGapNeed(g.e, w)) continue;
+    const beside = (g.over ? Math.abs(d + g.lo) : dist) - (g.wid + w.wid) / 2;
+    if (room < -1 || beside >= bikeGapNeed(g.e, w)) continue;
     const spare = room - BEHIND_BIKE.room - BEHIND_BIKE.seconds * w.v;
     const pace = Math.max(0, w.v + spare * BEHIND_BIKE.ease);
     g.v = Math.max(Math.min(g.v, pace), g.v - BEHIND_BIKE.brake * dt);
@@ -386,6 +387,13 @@ export function apStep(dt, P) {
     if (Math.abs(lc) > 0.3) ind = lc > 0 ? -1 : 1;
     else if (!AP.lc) ind = laneDrift(g, P, ind);
   }
+  if (g.over) {
+    ind = g.ind;
+    exLook('mirror');
+    if (g.over.st === 'back') exLook('shR');
+    else if (g.lo < 0.3) exLook('shL');
+  }
+  off -= g.lo;
   const p = g.poly.at(g.s);
   const ca = g.poly.at(g.s - 1.2);
   const cb = g.poly.at(g.s + 1.2);

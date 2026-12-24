@@ -22,12 +22,15 @@ inOffenbach(
   },
 );
 
+const timesLeft = () => EX.faults.filter(({ code }) => code === 'nav').length;
+const leavesFrom = (from, to, times) => EX.t > from && (EX.t < to || timesLeft() < times);
+
 inOffenbach(
   'a driver who twice leaves the announced way for a minute still ends at a standstill in time',
   3,
   {
     each: () => {
-      AP.astray = (EX.t > 200 && EX.t < 290) || (EX.t > 520 && EX.t < 580);
+      AP.astray = leavesFrom(200, 290, 1) || leavesFrom(520, 580, 2);
     },
   },
   (r) => {

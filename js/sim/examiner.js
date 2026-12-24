@@ -1993,6 +1993,7 @@ export function kerbChecks(dt = 1 / 60) {
   }
 }
 const PULL_OUT_S = 5;
+const BIKE_BESIDE = { ahead: 22, behind: 16, aside: 4.5 };
 function lineCrossing(P, e, last) {
   const here = last?.e === e && last.dir === P.dir;
   if (here && last.ln === P.ln) return last;
@@ -2046,14 +2047,14 @@ export function roadChecks(dt) {
       );
     return;
   }
-  let bikeAhead = false;
+  let bikeNear = false;
   const ch = Math.cos(P.h);
   const sh = Math.sin(P.h);
   for (const w of TR.veh)
     if (w.type === 'bike') {
       const dx = (w.x - P.x) * ch + (w.z - P.z) * sh;
       const dy = -(w.x - P.x) * sh + (w.z - P.z) * ch;
-      if (dx > -4 && dx < 22 && Math.abs(dy) < 4.5) bikeAhead = true;
+      if (dx > -BIKE_BESIDE.behind && dx < BIKE_BESIDE.ahead && Math.abs(dy) < BIKE_BESIDE.aside) bikeNear = true;
     }
   const nw = e.narrow;
   const inNw = nw && loc.s > nw.s0 - 16 && loc.s < nw.s1 + 16;
@@ -2095,7 +2096,7 @@ export function roadChecks(dt) {
     EX.tlPrev = st;
   } else EX.tlPrev = null;
   if (e.lot) EX.timers.wrong = -dt;
-  if (tm('wrong', lat + c2 < (e.zone ? -1 : -0.45) && P.v > 1 && !bikeAhead && !bay && !inNw && !manoeuvring(), dt) > 2)
+  if (tm('wrong', lat + c2 < (e.zone ? -1 : -0.45) && P.v > 1 && !bikeNear && !bay && !inNw && !manoeuvring(), dt) > 2)
     exFault(
       'wrong',
       2,
@@ -2127,7 +2128,7 @@ export function roadChecks(dt) {
         lat < 0.45 &&
           lat >= (e.zone ? -1 : -0.45) &&
           P.v > 3 &&
-          !bikeAhead &&
+          !bikeNear &&
           !bay &&
           !inNw &&
           !busy &&
@@ -3886,7 +3887,7 @@ function doorOpens() {
 }
 function leadBrakesHard() {
   const L = EX.lead;
-  if (!L || L.ab || L.conn || L.type !== 'car' || L.siren || L.pull || L.situation || L.v <= 6) return false;
+  if (!L || L.ab || L.conn || L.type !== 'car' || L.siren || L.pull || L.situation || L.over || L.v <= 6) return false;
   if (EX.t - EX.leadSince <= 3 || EX.leadGap <= 8 || EX.leadGap >= 45 || L.poly.len - L.s <= 45) return false;
   L.sb = 1.8;
   return true;

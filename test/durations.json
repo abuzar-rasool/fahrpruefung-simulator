@@ -27,6 +27,7 @@
   "unit/map.test.js": 9,
   "unit/mapped-rules.test.js": 14,
   "unit/offenbach-streets.test.js": 10,
+  "unit/overtaking.test.js": 20,
   "unit/pavement.test.js": 15,
   "unit/roadsurface.test.js": 14,
   "unit/roam.test.js": 48,

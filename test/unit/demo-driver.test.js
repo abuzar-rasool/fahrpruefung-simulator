@@ -300,7 +300,10 @@ test('the demo drive stays behind a cyclist it cannot pass with enough room', ()
       const along = (P.x - rider.x) * Math.cos(rider.h) + (P.z - rider.z) * Math.sin(rider.h);
       passed ||= along > 0 && hyp(P.x - rider.x, P.z - rider.z) < 6;
     };
+    const { markings } = way.in;
+    way.in.markings = [{ start: 0, end: 1, lines: 'double' }];
     const faults = showTheWay([way], { v: 4, front: 160, seconds: 12, others: [rider], each });
+    way.in.markings = markings;
     assert.deepEqual([passed, faults.includes('bikegap')], [false, false], `${id} ${way.id}: ${faults}`);
   }
 });

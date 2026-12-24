@@ -11,6 +11,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Park in a bay.** You park between other cars, forwards or backwards, then drive out again. You can practise it in every city.
 - **Safety check.** The mock test starts with two short questions about the car. They do not count, and you can skip them.
 - **Everyday traffic at the right moment.** A mock test brings up to six typical situations, for example a car from the right or people at a turn.
+- **Cars overtake cyclists.** They wait until they have enough room and nobody comes. The demo drive does the same.
 
 ### Better
 - **Three basic exercises.** Every mock test now has three, as in the real test for class B.
@@ -32,6 +33,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Lane change with a stop.** If you must wait in the middle of a lane change, you do not need to look again.
 - **Kerbs.** The examiner sees a mistake only if a wheel really is on the kerb.
 - **Stop line.** One stop beyond the line counts as one mistake.
+- **Back in after a cyclist.** The examiner gives you time to move back calmly. Before, this could count as driving on the wrong side.
 - **Demo drive.** It signals in time, keeps its distance from cyclists and keeps junctions free. It also waits for a car that speeds up.
 - **Other cars.** They let you go first where no rule decides.
 - **Short middle between two lights.** Cars that turn left no longer block each other there.
