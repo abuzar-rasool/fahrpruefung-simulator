@@ -30,7 +30,7 @@ test('the loading screen names the chosen place, shows its picture and gives way
   await g.page.waitForFunction(() => document.getElementById('boot').hidden, null, { timeout: 90000 });
   assert.equal(await g.page.locator('#menu').isVisible(), true);
   assert.equal((await screen(g.page)).text, 'Geladen');
-  assert.ok(!g.requests.some((url) => /place-(?!frankfurt\.)/.test(url)), 'only one picture is downloaded');
+  assert.ok(!g.requests.some((url) => /brand\/place-(?!frankfurt\.)/.test(url)), 'only one picture is downloaded');
   assert.deepEqual(g.errors, []);
 });
 
@@ -111,8 +111,8 @@ describe('a place in another city loads that city and starts the chosen drive th
   let reached = 'the first menu';
   const from = (step) => assert.equal(reached, step, 'the step before this one did not end');
   const ready = () => page.waitForFunction(() => document.getElementById('boot')?.hidden, null, POLL);
-  const pauseIn = async (town) => {
-    await page.waitForFunction((t) => new URLSearchParams(location.search).get('town') === t, town, POLL);
+  const pauseIn = async (key, id) => {
+    await page.waitForFunction(([k, v]) => new URLSearchParams(location.search).get(k) === v, [key, id], POLL);
     await page.waitForFunction(
       () => document.getElementById('boot')?.hidden && document.getElementById('drive')?.checkVisibility(),
       null,
@@ -145,7 +145,7 @@ describe('a place in another city loads that city and starts the chosen drive th
     await page.click('#bRoam');
     await page.click('#startList [data-start="city:frankfurt"]');
     await page.click('#bStartGo');
-    assert.match(await pauseIn('frankfurt'), /^Frei fahren · .*Barckhausstraße/);
+    assert.match(await pauseIn('world', 'rhein-main'), /^Frei fahren · .*Barckhausstraße/);
     assert.deepEqual(errors, []);
     reached = 'the free drive';
   });
@@ -161,7 +161,7 @@ describe('a place in another city loads that city and starts the chosen drive th
     );
     await page.click('#startHints');
     await page.click('#bStartGo');
-    assert.match(await pauseIn('frankfurt-kalbach'), /^Probeprüfung mit Hinweisen · /);
+    assert.match(await pauseIn('world', 'rhein-main'), /^Probeprüfung mit Hinweisen · /);
     assert.deepEqual(errors, []);
     reached = 'the mock test';
   });
@@ -171,7 +171,18 @@ describe('a place in another city loads that city and starts the chosen drive th
     await page.click('#bMenu');
     await page.click('#bRoam');
     await page.click('#bStartGo');
-    assert.match(await pauseIn('frankfurt'), /^Frei fahren · .*Barckhausstraße/);
+    assert.match(await pauseIn('world', 'rhein-main'), /^Frei fahren · .*Barckhausstraße/);
+    assert.deepEqual(errors, []);
+    reached = 'the second free drive';
+  });
+
+  test('then a free drive in a city that is not on the joined map', ONE_TEST, async () => {
+    from('the second free drive');
+    await page.click('#bMenu');
+    await page.click('#bRoam');
+    await page.click('#startList [data-start="city:paderborn"]');
+    await page.click('#bStartGo');
+    assert.match(await pauseIn('town', 'paderborn'), /^Frei fahren · /);
     assert.deepEqual(errors, []);
   });
 });

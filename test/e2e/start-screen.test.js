@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mapDrawn } from '../helpers/browser.js';
+import { POLL, mapDrawn } from '../helpers/browser.js';
 import { FONTS, useFont } from '../helpers/fonts.js';
 import { addMadeUpCity } from '../helpers/made-up-city.js';
 import { gameSuite } from '../helpers/suite.js';
@@ -141,7 +141,7 @@ test(
   'the start map finds a district or a street by name, and the button says where the drive begins',
   ONE_TEST,
   async () => {
-    const g = await game('?nointro&mute&town=offenbach-city&route=exam');
+    const g = await game('?nointro&mute&world=rhein-main&place=tuev-offenbach');
     await g.page.click('#consentNo');
     await g.page.click('#bSkipOnboard');
     await g.page.click('#bRoam');
@@ -174,6 +174,7 @@ test(
     assert.notEqual(await chosen(), name, 'the arrow keys go through the list');
     await g.page.fill('#startQ', street);
     await g.page.keyboard.press('Enter');
+    await g.page.waitForFunction(() => SIM.state === 'drive', null, POLL);
     assert.deepEqual(await g.page.evaluate(() => [SIM.state, EX.roam, P.e.street]), ['drive', true, street]);
     assert.deepEqual(g.errors, []);
   },
