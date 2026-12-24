@@ -22,7 +22,8 @@ test('the link from a replay opens the route that was driven', { timeout: 180000
   });
   assert.ok(first.length);
   assert.deepEqual(second, first);
-  assert.equal(new URL(link).searchParams.get('seed'), '2');
+  const asked = new URL(link).searchParams;
+  assert.deepEqual([asked.get('seed'), asked.get('town'), asked.get('world')], ['2', town.id, null]);
   await page.goto(link);
   await page.waitForFunction(() => window.SIM?.state === 'drive' && SIM.mode === 'exam', null, POLL);
   assert.deepEqual(await page.evaluate(() => MAP.route.map((st) => st.out)), second);
