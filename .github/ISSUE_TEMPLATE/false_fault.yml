@@ -1,12 +1,12 @@
 name: Examiner was wrong
-description: A fault you think the examiner should not have given, or a fault it missed
+description: The examiner gave a wrong fault or missed one
 labels: [examiner]
 body:
   - type: input
     id: fault
     attributes:
       label: Fault
-      description: The fault text and its time from the report.
+      description: Copy the text and the time from the report.
       placeholder: "2:31 – Did not give way to oncoming traffic at the narrow section"
     validations:
       required: true
@@ -26,24 +26,24 @@ body:
     id: mode
     attributes:
       label: Mode, lesson and route number
-      description: For example exam with route number 7, or free practice at the traffic lights.
+      description: For example mock test, route 7.
     validations:
       required: true
   - type: input
     id: street
     attributes:
       label: Street or junction
-      description: Where it happened, if you know it.
+      description: If you know it.
   - type: textarea
     id: what
     attributes:
       label: What you did
-      description: What happened in the seconds before, and why the decision was wrong (rule or StVO paragraph if you know it).
+      description: What happened just before? Why is the decision wrong? Name the rule (StVO) if you know it.
     validations:
       required: true
   - type: textarea
     id: log
     attributes:
       label: Live log (optional)
-      description: With `npm run log` and `?live`, paste the output of `node tools/drivelog.js <number>` and attach the screenshot.
+      description: For developers. Start `npm run log`, drive with `?live`, then paste the output of `node tools/drivelog.js <number>` and add the screenshot.
       render: text

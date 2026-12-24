@@ -49,6 +49,9 @@ Google Chrome when it is installed, otherwise Playwright's Chromium (`npx playwr
 Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before your first change: it shows the layers, one frame of the game
 and where to add a city, a lesson, a rule, a sign, a task or a setting.
 
+AI agents start with [AGENTS.md](AGENTS.md), the rules in short. The folder [skills/](skills/) has a guide for each common
+task, for example [adding a city](skills/add-city/SKILL.md). Both also help people.
+
 ## How we work
 
 - `main` is always green and always playable. Every change goes through a pull request.
