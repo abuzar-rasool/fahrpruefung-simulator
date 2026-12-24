@@ -1190,7 +1190,7 @@ export function stepVeh(v, dt) {
     }
   } else {
     const o = v.conn.out;
-    if (MAP.info.city && v.isGhost && o && o.zebra != null && zebraBusy(o)) {
+    if (v.isGhost && o && o.zebra != null && zebraBusy(o)) {
       const zs = v.conn.outIdx === 0 ? o.zebra - o.trimA : o.len - o.trimB - o.zebra;
       const g = v.conn.poly.len - v.s + zs - 5 - v.len / 2;
       if (g > -1.5) stopGap = Math.min(stopGap, Math.max(g, 0));

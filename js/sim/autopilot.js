@@ -480,7 +480,7 @@ function apAb(dt, P) {
   };
   const free = (lz) => {
     for (const c of TR.ab)
-      if (c.dir > 0 && Math.abs(c.d - lz) < 2.6) {
+      if (c.dir > 0 && (Math.abs(c.d - lz) < 2.6 || CW.laneE[c.ln] === lz)) {
         const dx = c.s - a.s;
         const dv = Math.max(0, c.v - a.v);
         if (dx > -(8 + c.v * 0.8 + (dv * dv) / 2.2) && dx < Math.max(14, a.v * 1.3) + Math.max(0, a.v - c.v) * 3)
@@ -536,7 +536,7 @@ function apAb(dt, P) {
     ind = 1;
     if (Math.abs(a.d - CW.dAux) < 1.2) v0 = Math.sqrt(ms(50) ** 2 + 4.2 * Math.max(0, CW.decel[1] - a.s));
   }
-  if (MAP.info.city && a.ph !== 'exit') {
+  if (a.ph !== 'exit') {
     let k0 = 0;
     CW.laneE.forEach((d, k) => {
       if (Math.abs(d - a.d) < Math.abs(CW.laneE[k0] - a.d)) k0 = k;

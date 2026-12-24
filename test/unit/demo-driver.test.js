@@ -1,15 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { CW } from '../../js/core/carriageway.js';
 import { MAP, sigState, yieldsTo } from '../../js/core/map.js';
 import { signalSide } from '../../js/core/roundabouts.js';
 import { hyp } from '../../js/core/util.js';
 import { CITIES } from '../../js/data/cities.js';
 import { AP } from '../../js/sim/autopilot.js';
-import { driveStep } from '../../js/sim/drive.js';
+import { driveStep, startSimDrive } from '../../js/sim/drive.js';
 import { EX } from '../../js/sim/examiner.js';
 import { P } from '../../js/sim/player.js';
-import { TR, mkVeh, placeOnLane } from '../../js/sim/traffic.js';
+import { TR, mkVeh, placeOnLane, stepVeh } from '../../js/sim/traffic.js';
 import { DT, putCar, useTown } from '../helpers/district.js';
+import { emptyTraffic, town } from '../helpers/game.js';
 import { demoFrom } from '../helpers/topic-drive.js';
 
 const PER_CITY = 3;
@@ -248,4 +250,60 @@ test('the demo drive stays behind a cyclist it cannot pass with enough room', ()
     const faults = showTheWay([way], { v: 4, front: 160, seconds: 12, others: [rider], each });
     assert.deepEqual([passed, faults.includes('bikegap')], [false, false], `${id} ${way.id}: ${faults}`);
   }
+});
+
+function onAutobahn(own, other) {
+  MAP.town = null;
+  town(1);
+  startSimDrive('free', true);
+  demoFrom({ at: own.s, v: own.v });
+  Object.assign(AP.ab, own);
+  const [car] = TR.ab.filter((c) => c.dir > 0 && c.type === 'car');
+  Object.assign(car, { lcT: 99, lcIntent: null, v0: other.v }, other);
+  TR.ab = [car];
+  return car;
+}
+
+test('the demo drive does not join the lane that a faster car is just moving to', () => {
+  const s = 80;
+  const joins = (ln) => {
+    const own = { ph: 'acc', s: CW.accel[0] + s, d: CW.dAux, td: CW.dAux, v: 25 };
+    onAutobahn(own, { ln, s: own.s - 50, d: CW.laneE[1], v: 39 });
+    driveStep(DT, {}, null);
+    AP.on = false;
+    return AP.ab.ph === 'cruise';
+  };
+  town(1);
+  assert.equal(joins(1), true, 'the car stays in the left lane');
+  assert.equal(joins(0), false, 'the car moves to the right lane');
+});
+
+test('the demo drive does not overtake a slower car on the right', () => {
+  town(1);
+  const s = CW.accel[1] + 200;
+  const car = onAutobahn({ s, v: 32 }, { ln: 1, s: s + 25, d: CW.laneE[1], v: 24 });
+  for (let t = 0; t < 15; t += DT) {
+    driveStep(DT, {}, null);
+    assert.ok(car.s > AP.ab.s, `passed on the right after ${t.toFixed(1)} s`);
+  }
+  AP.on = false;
+});
+
+test('the demo drive brakes in the junction for a person who waits at the zebra behind it', () => {
+  let found = 0;
+  for (let seed = 1; seed <= 9; seed++) {
+    MAP.town = null;
+    emptyTraffic(seed);
+    const mouth = (c) => (c.outIdx === 0 ? c.out.zebra - c.out.trimA : c.out.len - c.out.trimB - c.out.zebra);
+    for (const c of turnsOf(MAP).filter((q) => q.turn === 'straight' && q.out.zebra != null && mouth(q) < 25)) {
+      found++;
+      const v = mkVeh('car');
+      placeOnLane(v, c.in, c.inIdx, lengthOf(c) - 1);
+      Object.assign(v, { isGhost: true, conn: c, next: null, poly: c.poly, s: 1, v: 10 });
+      TR.peds = [{ zebra: true, e: c.out, state: 'wait' }];
+      stepVeh(v, DT);
+      assert.ok(v.acc < -1, `town ${seed} ${c.id}: ${v.acc.toFixed(1)}`);
+    }
+  }
+  assert.ok(found, 'no zebra right behind a junction');
 });
