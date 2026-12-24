@@ -173,7 +173,7 @@ test('the street is as before when the van has gone and when a new drive starts'
   P.x += 5000;
   vanStep(DT, TR, P, [], true);
   assert.equal(STREET.van, null);
-  assert.ok(!('narrow' in e) && e.lane[idx] === lane && !TR.parked.includes(van.car));
+  assert.ok(!e.narrow && e.lane[idx] === lane && !TR.parked.includes(van.car));
   parkVan(TR, van);
   assert.ok(e.narrow);
   trafficInit(P);
