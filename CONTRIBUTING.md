@@ -79,6 +79,7 @@ is still true.
 | `npm run format` | formats the code |
 | `npm run lint` | ESLint and the format check |
 | `npm run typecheck` | type check of the game code |
+| `npm run test:quick` | only the logic tests that read something you changed |
 | `npm test` | logic: rules, traffic, routes, examiner, 3 mock tests without a browser |
 | `npm run test:city` | the 3 stored city drives must replay exactly |
 | `npm run fidelity` | the Offenbach map against OpenStreetMap and the official buildings |
@@ -87,8 +88,8 @@ is still true.
 | `npm run test:bot` | a test bot drives 10 full mock tests (about 15 minutes) |
 | `npm run test:online` | all tests on the computers of GitHub |
 
-1. On your computer, run format, lint, typecheck and the test files of your change, for example
-   `node --test test/unit/examiner.test.js`.
+1. On your computer, run format, lint, typecheck and `npm run test:quick`. The first quick run takes longer: it skips only tests that
+   passed before on this computer.
 2. Run everything else [on GitHub](#heavy-work-runs-on-github). If you changed the examiner, traffic or route, also run
    `npm run test:online -- deep`: a careful driver must still finish without a fault.
 
@@ -97,6 +98,9 @@ Rules for tests:
 - Every new rule gets a test. Every repaired false fault gets the test that would have found it.
 - Test what a driver notices, not how the code is built.
 - Use simulation steps, never real time.
+- Use fixed random numbers, never chance.
+- Break the rule on purpose: a good test fails then.
+- A test file needs at most 30 seconds of processor time. Load a town once, and start a drive near the place of the test.
 - `test/unit/speed-limits.test.js` counts work, not time. If it fails, make your change cheaper. Raise a limit only on purpose and
   give the reason in the commit message.
 
