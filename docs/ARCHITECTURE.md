@@ -68,6 +68,10 @@ app/entry.js                       small first file, runs at once
 - **People, rich trees and street things load behind the menu.** They register with `STREET.later(load)` (`render/street-parts.js`). Loading
   begins when all files of the first picture are there. Until `STREET.state.whole`, the menu shows the picture of the place, and a drive waits
   under the loading screen (`whenStreetComplete()`, `ui/street-wait.js`). Links that start a drive, and automated tests, wait before the start.
+- **Files that did not change stay in the browser.** `public/sw.js` keeps only files from `assets/`; their names change with their content, so old and
+  new files never mix. Pages, maps, voices and statistics always come from the server. When a page of a new version is complete, the files of the old
+  version are deleted. The build stops when `assets/` is larger than 40 MB. To switch this off for all players, set `KEEP` in `public/sw.js` to `false` and
+  release: the worker then removes itself and its files.
 - `test/e2e/loading.test.js` limits the size of the first download and finds files that load twice.
 - The statistics tell download, town and graphics apart (`loadTimes()`, `app/analytics.js`). Time in a hidden tab stands alone.
 - Each `js/data/` file and three.js is a file of its own in the build, so it stays in the browser cache between releases.

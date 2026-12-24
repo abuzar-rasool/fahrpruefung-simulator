@@ -1,6 +1,7 @@
 import test, { after, before, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { GAME, POLL, browser, serve } from '../helpers/browser.js';
@@ -242,5 +243,115 @@ test('the menu needs only a small download, and no file comes twice', ONE_TEST, 
     assert.deepEqual([...new Set(names.filter((name, i) => names.indexOf(name) !== i))], []);
   } finally {
     await close();
+  }
+});
+
+const otherHash = (name) => name.replace(/(.)(\.\w+)$/, (_, last, ending) => (last === '0' ? '1' : '0') + ending);
+
+function newVersion(dist, first) {
+  const assets = path.join(dist, 'assets');
+  const texts = [
+    ...['drive.html', 'index.html', 'privacy.html', 'sw.js'].map((name) => path.join(dist, name)),
+    ...fs.readdirSync(assets).flatMap((name) => (/\.(js|css)$/.test(name) ? [path.join(assets, name)] : [])),
+  ];
+  const text = new Map(texts.map((file) => [file, fs.readFileSync(file, 'utf8')]));
+  const renamed = new Set([first]);
+  for (const name of renamed)
+    for (const [file, old] of text)
+      if (old.includes(name)) {
+        text.set(file, old.replaceAll(name, otherHash(name)));
+        if (file.startsWith(assets)) renamed.add(path.basename(file));
+      }
+  for (const [file, content] of text) fs.writeFileSync(file, content);
+  for (const name of renamed) fs.renameSync(path.join(assets, name), path.join(assets, otherHash(name)));
+  return [...renamed];
+}
+
+const inStore = () =>
+  caches
+    .open('glowlane-files')
+    .then((store) => store.keys())
+    .then((keys) => keys.map(({ url }) => new URL(url).pathname));
+const usedFiles = () => [
+  ...new Set(
+    performance
+      .getEntriesByType('resource')
+      .map(({ name }) => new URL(name))
+      .filter(({ origin, pathname }) => origin === location.origin && pathname.startsWith('/assets/'))
+      .map(({ pathname }) => pathname),
+  ),
+];
+
+test('a new version downloads only what changed, and one release removes the kept files', ONE_TEST, async () => {
+  const dist = fs.mkdtempSync(path.join(os.tmpdir(), 'glowlane-'));
+  fs.cpSync('dist', dist, { recursive: true });
+  const srv = await serve(dist, 'no-store');
+  const br = await browser({ picture: false });
+  try {
+    const context = await br.newContext({ serviceWorkers: 'allow', viewport: { width: 1280, height: 800 } });
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(String(error)));
+    await page.addInitScript(visitor);
+    const open = async () => {
+      srv.asked.length = 0;
+      await page.goto(srv.url + GAME + '?town=offenbach&city=1&seed=7&mute');
+      await page.waitForFunction(() => document.documentElement.dataset.street === 'complete', null, POLL);
+    };
+    const until = async (what, met) => {
+      const end = Date.now() + 60000;
+      while (!(await met())) {
+        assert.ok(Date.now() < end, what);
+        await page.waitForTimeout(200);
+      }
+    };
+    const everythingKept = async () => {
+      const [kept, used] = [new Set(await page.evaluate(inStore)), await page.evaluate(usedFiles)];
+      return used.length > 0 && used.every((file) => kept.has(file));
+    };
+
+    await open();
+    await until('the files of the first visit are kept', everythingKept);
+    const kept = await page.evaluate(inStore);
+    assert.deepEqual(
+      kept.filter((file) => !file.startsWith('/assets/')),
+      [],
+      'only files of the game are kept',
+    );
+
+    const changed = newVersion(
+      dist,
+      kept.map((file) => path.basename(file)).find((name) => /^drive-.*\.css$/.test(name)),
+    );
+    await open();
+    const again = srv.asked.filter((file) => kept.includes(file));
+    assert.deepEqual(again, [], 'no old and no unchanged file is downloaded');
+    const used = await page.evaluate(usedFiles);
+    assert.deepEqual(
+      used.filter((file) => changed.includes(path.basename(file))),
+      [],
+      'the new page uses no old file',
+    );
+    assert.ok(used.some((file) => changed.map(otherHash).includes(path.basename(file))));
+    await until('the old files are removed', async () =>
+      (await page.evaluate(inStore)).every((file) => !changed.includes(path.basename(file))),
+    );
+    await until('the files of the new version are kept', everythingKept);
+
+    const worker = path.join(dist, 'sw.js');
+    fs.writeFileSync(worker, fs.readFileSync(worker, 'utf8').replace('const KEEP = true', 'const KEEP = false'));
+    await open();
+    await until('all kept files are gone', () =>
+      page.evaluate(
+        async () =>
+          (await caches.keys()).length === 0 && (await navigator.serviceWorker.getRegistrations()).length === 0,
+      ),
+    );
+    await open();
+    assert.deepEqual(errors, []);
+  } finally {
+    await br.close();
+    srv.close();
+    fs.rmSync(dist, { recursive: true });
   }
 });

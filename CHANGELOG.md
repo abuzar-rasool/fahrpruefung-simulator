@@ -31,6 +31,7 @@ The richer graphics, rivers, railings and street lamps are by [FaazAbidi](https:
 - **Railings on bridges.** Bridges at street level have a railing now, for example the Untere Brücke in Bamberg.
 - **Real rivers.** The water lies below the street, with quay walls in town and green banks outside. It has waves and mirrors the sky, the sun and the lamps. Islands in rivers and lakes are there too.
 - **Starts faster, drives smoother.** The menu needs less than half of the download from before. People and trees come while you read it. Each picture of the drive takes less work.
+- **Smaller updates.** After a new version, your browser downloads only the files of the game that changed.
 
 ### Fixed
 - **Bridges over rivers.** No wall stands in the middle of a bridge any more, for example at the Marienbrücke in Bamberg. Bridges with two roads have no gap between them.
@@ -45,6 +46,7 @@ The richer graphics, rivers, railings and street lamps are by [FaazAbidi](https:
 - **Echte Flüsse.** Das Wasser liegt unter der Straße, mit Kaimauern in der Stadt und grünen Ufern draußen. Es hat Wellen und spiegelt Himmel, Sonne und Lampen. Auch die Inseln in Flüssen und Seen sind da.
 - **Leichter lenken mit der Tastatur.** Kurzes Drücken wirkt früher, und das Lenkrad kommt schneller zurück. Du bleibst leichter in deiner Spur.
 - **Startet schneller, fährt flüssiger.** Das Menü braucht weniger als die Hälfte des Downloads von vorher. Menschen und Bäume kommen, während du es liest. Jedes Bild der Fahrt braucht weniger Rechenzeit.
+- **Kleinere Updates.** Nach einer neuen Version lädt dein Browser nur die Dateien des Spiels, die sich geändert haben.
 - **Straße suchen.** Die Fahrt beginnt auf der gewählten Straße. Geht das dort nicht, sagt der Knopf, dass du in der Nähe startest.
 
 ## 2.4.1 (2026-12-24)

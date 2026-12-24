@@ -27,8 +27,10 @@ export const mapDrawn = () =>
   });
 
 export function serve(root = ROOT, cache = 'no-store', made = new Map(), port = 0) {
+  const asked = [];
   const server = http.createServer((req, res) => {
     const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    asked.push(rel);
     if (made.has(rel)) {
       res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': cache });
       res.end(made.get(rel));
@@ -49,7 +51,7 @@ export function serve(root = ROOT, cache = 'no-store', made = new Map(), port = 
   return new Promise((ok, failed) => {
     server.once('error', failed);
     server.listen(port, '127.0.0.1', () =>
-      ok({ url: `http://127.0.0.1:${server.address().port}/`, close: () => server.close() }),
+      ok({ url: `http://127.0.0.1:${server.address().port}/`, asked, close: () => server.close() }),
     );
   });
 }
@@ -101,6 +103,8 @@ export async function browser({ ignoreDefaultArgs = [], picture = true } = {}) {
       '--mute-audio',
     ],
   });
+  const newContext = br.newContext.bind(br);
+  br.newContext = (options) => newContext({ serviceWorkers: 'block', ...options });
   const plain = process.env.NO_PICTURE && !LOOK_AT_THE_PICTURE.includes(path.basename(process.argv[1] || ''));
   return plain || !picture ? withoutPictures(br) : br;
 }
