@@ -18,7 +18,7 @@ export function analyticsSuite() {
   const ctx = { srv: null, br: null, pages: [] };
   test.before(async () => {
     ctx.srv = await serve();
-    ctx.br = await browser();
+    ctx.br = await browser({ picture: false });
   });
   test.afterEach(async () => {
     for (const g of ctx.pages.splice(0))
