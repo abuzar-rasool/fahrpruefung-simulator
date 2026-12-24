@@ -1668,6 +1668,10 @@ label.setRow {
 .repTop .repWhen {
   margin-bottom: 12px;
 }
+.repTop .keyLegend {
+  justify-content: flex-start;
+  margin-top: 12px;
+}
 .repMore,
 .repRows,
 .repLog {

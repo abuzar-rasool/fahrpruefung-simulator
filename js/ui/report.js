@@ -152,17 +152,22 @@ function topHtml(ranked, named) {
 
 function lookHtml(tip) {
   if (!tip) return '';
-  const caps = capsHtml(
-    tip.sides.map((side) => (side === 'left' ? 'shL' : 'shR')),
-    inputKind(),
-  );
+  const kind = inputKind();
+  const keys = tip.sides
+    .map((side) => {
+      const cap = capsHtml([side === 'left' ? 'shL' : 'shR'], kind);
+      const name = side === 'left' ? tx('Blick nach links', 'Look left') : tx('Blick nach rechts', 'Look right');
+      return cap && '<li>' + cap + name + '</li>';
+    })
+    .join('');
   return (
     '<section class="repTop" id="repLook"><h2>' +
     tx(tip.title[0], tip.title[1]) +
     '</h2><p>' +
     tx(tip.text[0], tip.text[1]) +
-    (caps ? ' ' + caps : '') +
-    '</p></section>'
+    '</p>' +
+    (keys ? '<ul class="keyLegend">' + keys + '</ul>' : '') +
+    '</section>'
   );
 }
 

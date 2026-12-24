@@ -160,11 +160,11 @@ test(
       startDrive('exam');
       junctionLooks().push({ key: 'a', kind: 'right', judged: ['right'], missed: ['right'] });
       showReport();
-      return { hint, tip: document.getElementById('repLook')?.innerText, faults: EX.faults.length };
+      return { hint, tip: document.getElementById('repLook')?.innerText.trim(), faults: EX.faults.length };
     });
     assert.match(seen.hint, /Look right/);
     assert.match(seen.hint, /B/);
-    assert.match(seen.tip, /look right[\s\S]*At 1 of 1 junction[\s\S]*not count as a fault[\s\S]*B/i);
+    assert.match(seen.tip, /look right[\s\S]*At 1 of 1 junction[\s\S]*not count as a fault[\s\S]*B\s*Look right$/i);
     assert.equal(seen.faults, 0);
     assert.deepEqual(g.errors, []);
     await g.page.context().close();
