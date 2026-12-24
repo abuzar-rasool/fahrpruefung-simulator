@@ -65,7 +65,7 @@ test(
   ONE_TEST,
   async () => {
     const srv = await serve(undefined, 'no-cache');
-    const br = await browser({ ignoreDefaultArgs: ['--disable-back-forward-cache'] });
+    const br = await browser({ ignoreDefaultArgs: ['--disable-back-forward-cache'], picture: false });
     try {
       const page = await (await br.newContext({ viewport: { width: 1280, height: 800 }, locale: 'de-DE' })).newPage();
       await page.addInitScript(visitor);
