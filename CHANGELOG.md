@@ -12,6 +12,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **First mock test.** For new players *With hints* is on the first time. You can switch it off.
 - **Fewer questions at the start.** The game asks a new player about the camera only after the first drive.
 - **Richer graphics.** Wet roads shine and raindrops make rings in puddles. Lights glow at night, traffic lights have real visors, and the cockpit and car paint have more detail. Slower computers leave out the extra effects.
+- **Railings on bridges.** Bridges at street level have a railing now, for example the Untere Brücke in Bamberg.
 
 ### Fixed
 - **Search for a street.** The drive starts on the street you chose. If you cannot start there, the button says that you start nearby.
@@ -20,6 +21,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Deine erste Fahrt.** Neue Spieler beginnen mit zwei Minuten auf einer leeren Straße: Blinker, Spiegel, Schulterblick, dann los. Danach führt ein Klick zur Probeprüfung *Mit Hinweisen*. Sie sind beim ersten Mal an und lassen sich ausschalten.
 - **Nach einer nicht bestandenen Probeprüfung weiterfahren.** Beendet der Prüfer die Probeprüfung oder gibt es einen Unfall, fährst du den Rest der Strecke als Übung. Das Ergebnis bleibt. Am Ende siehst du die Fehler beider Teile.
 - **Schönere Grafik.** Nasse Straßen glänzen, und Regentropfen ziehen Ringe in Pfützen. Lichter leuchten nachts, Ampeln haben echte Blenden, Cockpit und Autolack haben mehr Details. Langsamere Computer lassen die Extras weg.
+- **Geländer an Brücken.** Auch Brücken auf Straßenhöhe haben jetzt ein Geländer, zum Beispiel die Untere Brücke in Bamberg.
 - **Straße suchen.** Die Fahrt beginnt auf der gewählten Straße. Geht das dort nicht, sagt der Knopf, dass du in der Nähe startest.
 
 ## 2.4.1 (2026-12-24)

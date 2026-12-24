@@ -1,7 +1,7 @@
 import { Color, DataUtils } from 'three';
 import { heightAt } from '../core/levels.js';
 import { stonesOf } from '../core/paving.js';
-import { bridgeFaces, bridgeSections, embankments } from './bridges.js';
+import { bridgeFaces, bridgeSections, embankments, flatBridges } from './bridges.js';
 import { profileLine, roadProfiles } from './road-height.js';
 import { BUILDING_TILE, ON_ROAD } from '../core/tiles.js';
 import { GLOW_KINDS, GeoB, LOD2_KINDS, LOOKS, ROOF_COLOURS, WALL_COLOURS, lod2Set, meshPart } from './lod2mesh.js';
@@ -95,6 +95,7 @@ export function mappedRoad(e, i, a, b, profile) {
   const pts = line.p.map(({ x, z }, k) => (profile ? { x, z, y: heightAt(profile, line.cum[k]) } : { x, z }));
   const kind = e.kind;
   const vb = !!e.vb;
+  const flat = flatBridges(e, profile);
   return {
     i,
     street: e.street || '',
@@ -104,6 +105,7 @@ export function mappedRoad(e, i, a, b, profile) {
     kind,
     spans: profile && profile.spans.length ? profile.spans : null,
     sections: profile ? bridgeSections(e, line, pts, profile.spans, profile.over) : null,
+    flat: flat.length ? flat : null,
     hw: e.hw,
     sw: e.sw || 0,
     med: e.median ? e.median.sd : 0,

@@ -311,7 +311,7 @@ function onWorker(k, data) {
 }
 
 function bridgeSupports(roads) {
-  if (!roads.some((r) => r.sections)) return;
+  if (!roads.some((r) => r.sections || r.flat)) return;
   const groups = bridgeInstances(roads, roadIndex(roads, [], STREAM_TILE), STREAM_TILE);
   if (groups.size) {
     const mesh = supportMesh([...groups.values()].flat(), STREAM.mats.support);

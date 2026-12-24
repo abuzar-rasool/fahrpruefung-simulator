@@ -1,3 +1,4 @@
+import { heightAt } from '../core/levels.js';
 import { Poly } from '../core/util.js';
 
 export const BRIDGE = {
@@ -16,6 +17,10 @@ export const BRIDGE = {
   low: 0.15,
   piece: 0.5,
   cap: 0.3,
+  flat: 0.5,
+  walk: 0.13,
+  gap: 2,
+  shortest: 2,
 };
 const COLOUR = {
   fascia: 0xbdb9b0,
@@ -29,6 +34,15 @@ const COLOUR = {
   rail: 0x8f959b,
   post: 0x6f757b,
 };
+
+export function flatBridges(edge, profile) {
+  const from = edge.na.arms.length > 2 ? edge.trimA || 0 : 0;
+  const to = edge.len - (edge.nb.arms.length > 2 ? edge.trimB || 0 : 0);
+  return (edge.levels || [])
+    .filter(([a, b, level]) => level > 0 && [a, (a + b) / 2, b].every((s) => heightAt(profile, s) < BRIDGE.flat))
+    .map(([a, b]) => [Math.max(a, from), Math.min(b, to)])
+    .filter(([a, b]) => b - a >= BRIDGE.shortest);
+}
 
 const within = (s, runs) => runs.find(([a, b]) => s > a && s < b);
 
@@ -349,6 +363,44 @@ function motorwayRail(road, rail) {
   }
 }
 
+function besideRoads(roads, index, size) {
+  const lines = new Map();
+  const lineOf = (i) => {
+    if (!lines.has(i)) lines.set(i, new Poly(roads[i].pts));
+    return lines.get(i);
+  };
+  return (self, { x, z }) => {
+    const nearby = index.get(Math.floor(x / size) + ',' + Math.floor(z / size))?.roads || [];
+    for (const i of nearby) {
+      const other = roads[i];
+      if (other !== self && lineOf(i).project(x, z).dist < other.hw + other.sw + BRIDGE.gap) return true;
+    }
+    return false;
+  };
+}
+
+function flatRails(road, taken, draw) {
+  const line = new Poly(road.pts);
+  const reach = road.hw + road.sw + 0.2;
+  for (const [a, b] of road.flat)
+    for (const side of road.kind === 'motorway' && road.oneway ? [1] : [-1, 1]) {
+      const point = (s) => {
+        const q = line.at(s);
+        return { s, x: q.x - q.dz * side * reach, z: q.z + q.dx * side * reach };
+      };
+      const parts = Math.ceil((b - a) / BRIDGE.piece);
+      let open = [];
+      for (let k = 0; k <= parts; k++) {
+        const p = point(a + ((b - a) * k) / parts);
+        const free = !taken(road, p);
+        if (free) open.push(p);
+        if (free && k < parts) continue;
+        if (open.length > 1 && open.at(-1).s - open[0].s >= BRIDGE.shortest) draw(open);
+        open = [];
+      }
+    }
+}
+
 export function piers(road, lower) {
   const out = [];
   if (!road.spans?.some((span) => span[2] > 0)) return out;
@@ -474,10 +526,43 @@ export function bridgeInstances(roads, index, size) {
     along(a, b, y0, y1, 0.45, 0.32, 0.1, COLOUR.rail);
     posts(key, a, b, y0, y1, 0.8, 0.12);
   }
+  const taken = besideRoads(roads, index, size);
+  function parapet(points, lift) {
+    const corners = points.filter((p, k) => {
+      const [before, after] = [points[k - 1], points[k + 1]];
+      if (!before || !after) return true;
+      const turn = (p.x - before.x) * (after.z - p.z) - (p.z - before.z) * (after.x - p.x);
+      return Math.abs(turn) > 0.002;
+    });
+    for (let k = 1; k < corners.length; k++) {
+      const [p, q] = [corners[k - 1], corners[k]].map(({ x, z }) => [x, 0, z]);
+      along(p, q, 0, 0, -0.05, lift + 0.15, 0.3, COLOUR.parapet);
+      along(p, q, lift, lift, BRIDGE.parapet - 0.06, 0.06, 0.08, COLOUR.post);
+      for (const height of [0.4, 0.72]) along(p, q, lift, lift, height, 0.04, 0.04, COLOUR.rail);
+    }
+    const first = points[0].s;
+    const spans = Math.max(1, Math.round((points.at(-1).s - first) / BRIDGE.gap));
+    for (let k = 0; k <= spans; k++) {
+      const p = points[Math.round((k * (points.length - 1)) / spans)];
+      const next = points[Math.min(points.length - 1, points.indexOf(p) + 1)];
+      const back = next === p ? points.at(-2) : p;
+      box(
+        p.x,
+        lift + BRIDGE.parapet / 2,
+        p.z,
+        -Math.atan2(next.z - back.z, next.x - back.x),
+        0.06,
+        BRIDGE.parapet,
+        0.06,
+        COLOUR.post,
+      );
+    }
+  }
   const inset = (p, q, d) => outward(p, q, d)(p, p[1]);
   const lower = lowerRoads(roads, index, size);
   for (const road of roads) {
     if (road.kind === 'motorway' && road.oneway) motorwayRail(road, rail);
+    if (road.flat) flatRails(road, taken, (points) => parapet(points, road.sw ? BRIDGE.walk : 0));
     if (!road.sections) continue;
     for (const sec of road.sections) {
       const [l0, l1, r1, r0] = sec.ring;
