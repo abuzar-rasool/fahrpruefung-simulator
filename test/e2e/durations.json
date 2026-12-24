@@ -4,6 +4,9 @@
   "analytics-perf.test.js": 152,
   "analytics-quality.test.js": 77,
   "analytics-ui.test.js": 68,
+  "car-sound.test.js": 80,
+  "city-replay.test.js": 44,
+  "city-request.test.js": 65,
   "city-sounds.test.js": 10,
   "drive-screens.test.js": 261,
   "exit-route.test.js": 49,
@@ -23,10 +26,12 @@
   "lighting-weather.test.js": 49,
   "loading.test.js": 181,
   "menus.test.js": 375,
-  "roam.test.js": 205,
-  "safety-check.test.js": 80,
+  "roam.test.js": 300,
   "sign-plates.test.js": 31,
+  "start-screen.test.js": 320,
   "touch-screens.test.js": 162,
   "touch.test.js": 155,
-  "webgpu.test.js": 61
+  "webgpu.test.js": 61,
+  "world-cells.test.js": 60,
+  "world-start.test.js": 40
 }

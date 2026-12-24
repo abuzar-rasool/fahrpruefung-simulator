@@ -1,26 +1,28 @@
 import { MAP, TOWN_STYLES, realTown, townStyle } from '../core/map.js';
+import { mapOf, worldOf } from '../core/place-maps.js';
 import { SIM } from '../core/state.js';
+import { otherSeed } from '../core/world-format.js';
 import { busEmit } from '../core/events.js';
 import { APP } from './actions.js';
-import { $, bi, tx } from './dom.js';
+import { CITY_LIST, citiesFor } from './area-map.js';
+import { nearestCity } from './city-search.js';
+import { $, tx } from './dom.js';
 import { MODES, practiceModeOf } from './modes.js';
+import { WORLD_BY_ID } from '../data/cities.js';
+import { PLACE_BY_ID } from '../data/places.js';
 import {
-  ALL_PLACES,
-  CITY_PICK,
-  PLACE_LINES,
+  MORE_PLACES,
   cityPickForTown,
   cityPickOf,
   isRealPlace,
+  packPlaces,
   placeName,
   placePic,
   placeShort,
   placeTitle,
+  worldPlace,
 } from './places.js';
 import { saveOpt } from './settings.js';
-
-export { CITY_PICK };
-export const TOWN_LINES = PLACE_LINES;
-export const MENU_TOWNS = ALL_PLACES;
 
 const seedQ = (k) => (location.search.match(new RegExp('[?&]' + k + '=([a-zA-Z0-9_-]+)')) || [])[1];
 const seedKeep = () => {
@@ -33,10 +35,36 @@ const seedKeep = () => {
 export const townChoice = () => {
   const cityPick = cityPickForTown(SIM.opt.town, SIM.opt.city);
   if (cityPick) return cityPick;
-  if (isRealPlace(SIM.opt.town)) return SIM.opt.town;
+  if (isRealPlace(SIM.opt.town) || (SIM.opt.city && WORLD_BY_ID[SIM.opt.town])) return SIM.opt.town;
   return SIM.opt.townStyle in TOWN_STYLES ? SIM.opt.townStyle : 'auto';
 };
-const seedUrl = (seed, go, lessonId = '') => {
+const townOf = (place) => place.pack || worldOf(place);
+export function currentPlace() {
+  const { city, town, place } = SIM.opt;
+  if (!city) return null;
+  const last = PLACE_BY_ID[place];
+  return last && mapOf(last) && townOf(last) === town ? last : packPlaces(town)[0] || null;
+}
+export const chosenMore = () => MORE_PLACES.find((key) => key === townChoice()) || '';
+export function chosenCity(purpose) {
+  const { city } = currentPlace() || PLACE_BY_ID[SIM.opt.place] || Object.values(PLACE_BY_ID)[0];
+  const open = citiesFor(purpose);
+  return open.find(({ id }) => id === city) || nearestCity(CITY_LIST.find(({ id }) => id === city).at, open);
+}
+export function chosenName() {
+  if (chosenMore()) return placeName(chosenMore());
+  const { shortDe, shortEn } = chosenCity('city');
+  return [shortDe, shortEn];
+}
+export function wantedWorld() {
+  const place = currentPlace();
+  return place ? worldOf(place) : '';
+}
+let picked = false;
+export const pickedPlace = () => (picked ? currentPlace()?.id : null) || null;
+const seedUrl = (seed, go, { lesson = '', at = null, place: from = '', world: open = '' } = {}) => {
+  const world = open || wantedWorld();
+  const place = from || (world && !open ? currentPlace().id : '');
   const c = townChoice();
   const city = cityPickOf(c);
   const where = city
@@ -48,19 +76,30 @@ const seedUrl = (seed, go, lessonId = '') => {
     location.pathname +
     '?seed=' +
     seed +
-    where +
+    (world ? '&world=' + world : where) +
     (go ? '&go=' + go : '') +
-    (lessonId ? '&lesson=' + lessonId : '') +
-    (/[?&]nointro/.test(location.search) ? '&nointro' : '')
+    (lesson ? '&lesson=' + lesson : '') +
+    (place ? '&place=' + place : '') +
+    (at ? '&at=' + at.join('_') : '') +
+    ['nointro', 'worlds']
+      .map((key) => (new RegExp('[?&]' + key + '\\b').test(location.search) ? '&' + key : ''))
+      .join('')
   );
 };
-export const routeLink = () => location.origin + seedUrl(MAP.seed, 'exam');
+const worldStart = () =>
+  MAP.world ? { world: seedQ('world') || MAP.world.id, place: MAP.world.graph.from || '' } : {};
+export const routeLink = () => location.origin + seedUrl(MAP.seed, 'exam', worldStart());
 let seedDrives = 0;
 let townWanted = false;
 let keepOnce = false;
+let testedSeed = null;
 
 export function keepSeedOnce() {
   keepOnce = true;
+}
+
+export function keepFreshSeed() {
+  if (testedSeed !== MAP.seed) keepSeedOnce();
 }
 
 export function townNeedsBuild({ pick, builtTown, builtStyle, wantNew }) {
@@ -69,6 +108,9 @@ export function townNeedsBuild({ pick, builtTown, builtStyle, wantNew }) {
   return pick === 'auto' ? wantNew : pick !== builtStyle;
 }
 export function townPending() {
+  const world = wantedWorld();
+  if (MAP.world && !picked) return false;
+  if (MAP.world || world) return MAP.world?.id !== world;
   const here = realTown();
   const cityPick = here ? cityPickForTown(here.id, MAP.city) : null;
   return townNeedsBuild({
@@ -79,7 +121,7 @@ export function townPending() {
   });
 }
 
-function openTown(seed, go, lessonId = '') {
+function openTown(seed, go, more = {}) {
   const html = document.documentElement;
   const choice = townChoice();
   const place = choice === 'auto' ? townStyle(seed, choice) : choice;
@@ -94,7 +136,7 @@ function openTown(seed, go, lessonId = '') {
   boot.classList.remove('out');
   boot.hidden = false;
   setTimeout(() => {
-    location.href = seedUrl(seed, go, lessonId);
+    location.href = seedUrl(seed, go, more);
   }, 350);
 }
 
@@ -102,56 +144,73 @@ export function newTownGate(mode, lessonId = '') {
   const hold = keepOnce || seedKeep() || Boolean(lessonId);
   keepOnce = false;
   const another = seedDrives > 0 && !hold;
+  if (MAP.world && !townPending()) {
+    if (mode === 'free') return true;
+    if (!navigator.webdriver && another) {
+      const { manifest } = MAP.world;
+      const start = worldStart();
+      if (manifest.tests[pickedPlace()]) start.place = pickedPlace();
+      const centre = start.place || Object.keys(manifest.tests)[0];
+      location.href = seedUrl(otherSeed(manifest, centre, MAP.seed, newSeed()), mode, start);
+      return false;
+    }
+    seedDrives++;
+    return true;
+  }
   if (!navigator.webdriver && (another || townPending())) {
-    openTown(hold && !another ? MAP.seed : newSeed(), mode, lessonId);
+    openTown(hold && !another ? MAP.seed : newSeed(), mode, { lesson: lessonId });
     return false;
   }
   seedDrives++;
+  if (mode === 'exam') testedSeed = MAP.seed;
   return true;
 }
 
 export function routeMeta() {
   const info = MAP.info.route || {};
   const town = realTown();
-  const place = town ? placeShort(cityPickForTown(town.id, MAP.city) || town.id) : placeName(MAP.style || townChoice());
+  const place = MAP.world
+    ? worldPlace(MAP.world.graph)
+    : town
+      ? placeShort(cityPickForTown(town.id, MAP.city) || town.id)
+      : placeName(MAP.style || townChoice());
   return { place, seed: MAP.seed, km: info.km || '?' };
 }
 
-export const placeHasExam = (key = townChoice()) => cityPickOf(key)?.mockTest !== false;
+export const placeHasExam = (key = townChoice()) =>
+  MAP.world && key === townChoice() ? MAP.info.testAvailable : cityPickOf(key)?.mockTest !== false;
 
-export function townRefresh() {
-  const c = townChoice();
-  const here = realTown();
-  const cityPick = here ? cityPickForTown(here.id, MAP.city) : null;
-  const shown = c === 'auto' ? cityPick || (here ? here.id : MAP.style) : c;
-  const name = c === 'auto' ? placeName('auto') : placeShort(shown);
-  $('townName').innerHTML = bi(name[0], name[1]);
-  $('bTown').setAttribute('aria-label', tx('Ort ändern, aktuell ' + name[0], 'Change place, currently ' + name[1]));
-  if ($('menuOsm')) $('menuOsm').hidden = !here;
-}
-
-function townPick(key) {
+export function rememberPlace(key, start = null) {
   const before = townChoice();
-  const city = cityPickOf(key);
-  SIM.opt.city = !!city;
-  if (city) SIM.opt.town = city.id;
-  else if (isRealPlace(key)) SIM.opt.town = key;
+  const place = PLACE_BY_ID[key];
+  const world = place && worldOf(place);
+  const pack = world ? townOf(place) : start?.pack || place?.pack;
+  picked = true;
+  SIM.opt.city = !!pack;
+  if (pack) {
+    SIM.opt.town = pack;
+    SIM.opt.place = world || place?.pack === pack ? key : packPlaces(pack)[0]?.id || '';
+  } else if (isRealPlace(key)) SIM.opt.town = key;
   else {
     SIM.opt.town = 'auto';
     SIM.opt.townStyle = key;
-    if (key === 'auto') townWanted = true;
+    if (key === 'auto') townWanted ||= before !== 'auto';
   }
   saveOpt();
-  if (key !== before) busEmit('townChanged', key);
-  townRefresh();
 }
 
 const newSeed = () => 1 + Math.floor(Math.random() * 99998);
 
-export function goToTown(key) {
-  townPick(key);
-  if (navigator.webdriver || !townPending()) return false;
-  openTown(newSeed(), '');
+export function startsElsewhere(go) {
+  if (!MAP.world || !picked) return false;
+  const { from, city } = MAP.world.graph;
+  if (go === 'practice') return currentPlace()?.id !== from;
+  return !go && currentPlace()?.city !== city;
+}
+
+export function goToPlace(go, more = {}) {
+  if (navigator.webdriver || !(townPending() || startsElsewhere(go))) return false;
+  openTown(newSeed(), go, more);
   return true;
 }
 
@@ -163,25 +222,41 @@ export function startPracticeDrive(mode) {
   APP.startDrive(chosen);
 }
 
+const LAUNCH = ['go', 'lesson', 'place', 'at'];
+const OLD_PICKER = 'picker';
+
+export function launchStart(search, pack) {
+  const query = new URLSearchParams(search);
+  const place = PLACE_BY_ID[query.get('place')];
+  const at = /^(-?\d{1,6})_(-?\d{1,6})(?:_(-?\d{1,3}))?$/.exec(query.get('at') || '');
+  return {
+    place: place && mapOf(place) === pack ? place : null,
+    at: at ? { x: Number(at[1]), z: Number(at[2]), h: at[3] ? (Number(at[3]) * Math.PI) / 180 : null } : null,
+  };
+}
+
 function clearLaunchParams() {
   try {
     const url = new URL(location.href);
-    if (!url.searchParams.has('go') && !url.searchParams.has('lesson')) return;
-    url.searchParams.delete('go');
-    url.searchParams.delete('lesson');
+    if (!LAUNCH.some((name) => url.searchParams.has(name))) return;
+    for (const name of LAUNCH) url.searchParams.delete(name);
     history.replaceState(null, '', url.pathname + (url.search || '') + (url.hash || ''));
   } catch (e) {}
 }
 
 export function seedUiInit() {
-  if (/[?&](town|seed)=/.test(location.search)) {
+  if (!MAP.world && /[?&](town|seed)=/.test(location.search)) {
     const here = realTown();
     SIM.opt.town = here ? here.id : 'auto';
     SIM.opt.city = !!here && MAP.city;
+    const { place } = launchStart(location.search, SIM.opt.city ? here.id : '');
+    if (place) SIM.opt.place = place.id;
     saveOpt();
   }
-  townRefresh();
-  busEmit('townChanged', townChoice());
+  if (MAP.world) {
+    const { place } = launchStart(location.search, MAP.world.id);
+    if (place) rememberPlace(place.id);
+  }
   const lessonId = seedQ('lesson');
   const go = seedQ('go');
   if (lessonId && APP.startLesson)
@@ -193,9 +268,11 @@ export function seedUiInit() {
   else if (go)
     setTimeout(() => {
       seedDrives = 0;
+      const start = launchStart(location.search, MAP.city ? MAP.town : '');
       clearLaunchParams();
-      if (['picker', 'practice'].includes(go) && !navigator.webdriver && APP.openFreePicker)
-        APP.openFreePicker({ practise: go === 'practice' });
-      else APP.startDrive(go in MODES ? go : 'exam');
+      if (go === OLD_PICKER) APP.openStart('roam');
+      else if (go === 'practice') APP.openPractice();
+      else if (go === 'roam') APP.driveFrom(start);
+      else APP.startDrive(go === 'free' || !placeHasExam() ? 'free' : go in MODES ? go : 'exam');
     }, 300);
 }

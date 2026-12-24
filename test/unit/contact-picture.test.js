@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { MAP } from '../../js/core/map.js';
 import { DT } from '../../js/core/state.js';
 import { wrapPi } from '../../js/core/util.js';
+import { CITIES } from '../../js/data/cities.js';
 import { trafficPose } from '../../js/render/motion.js';
 import { contactTime } from '../../js/sim/contact.js';
 import { parkBus } from '../../js/sim/local-traffic.js';
@@ -135,4 +136,73 @@ test('the drawn direction gives way gradually while the learner drives past a ca
   assert.ok(Math.min(...seen.map((h) => degrees(h - v.h))) < 2.5);
   const steps = seen.slice(1).map((h, i) => degrees(h - seen[i]));
   assert.ok(Math.max(...steps) < 1.6, `${Math.max(...steps)} degrees from one picture to the next`);
+});
+
+const LANE = 3;
+const sharpest = (line) => {
+  let most = 0;
+  for (let s = 0; s + 1 <= line.len; s += 0.25) most = Math.max(most, Math.abs(line.turn(s, s + 1)));
+  return most;
+};
+const isSharp = (c) => {
+  const after = c.out.lane[c.outIdx];
+  return sharpest(c.poly) > 0.8 || Math.abs(wrapPi(after.heading(0.3) - c.poly.heading(c.poly.len - 0.7))) > 0.8;
+};
+const goesStraightBeside = (c) => (o) => o.in === c.in && o.inIdx === c.inIdx && o.turn === 'straight' && !o.bike;
+
+function placesBeside(c) {
+  const lines = [c.poly, c.in.lane[c.inIdx], c.out.lane[c.outIdx]];
+  const places = [];
+  for (const o of c.node.conns.filter(goesStraightBeside(c)))
+    for (let s = 0; s <= o.poly.len; s += 0.5) {
+      const p = o.poly.at(s);
+      if (lines.every((line) => Math.abs(line.project(p.x, p.z).d) >= LANE))
+        places.push({ x: p.x, z: p.z, h: Math.atan2(p.dz, p.dx) });
+    }
+  return places;
+}
+
+const tailOf = (v) => ({
+  ...v,
+  x: v.x - (Math.cos(v.h) * v.len) / 4,
+  z: v.z - (Math.sin(v.h) * v.len) / 4,
+  len: v.len / 2,
+});
+
+function tailInTheTurn(c) {
+  const v = mkVeh('car');
+  placeOnLane(v, c.in, c.inIdx, c.in.lane[c.inIdx].len);
+  Object.assign(v, { aggr: false, conn: c, poly: c.poly, next: null, s: 0, v: Math.min(5, c.vmax) });
+  setPose(v);
+  TR.veh = [v];
+  const poses = [];
+  while (!v.dead && (v.conn === c || v.s < v.len) && poses.length < 1200) {
+    TR.time += DT;
+    navInfo(v);
+    stepVeh(v, DT);
+    poses.push(tailOf(v));
+  }
+  return poses;
+}
+
+test('a car that turns sharply does not swing its tail into a learner who drives straight on in the lane beside it', () => {
+  let looked = 0;
+  const touched = [];
+  for (const { id } of CITIES) {
+    realTown(id);
+    emptyStreets();
+    for (const c of MAP.nodeList.flatMap((n) => n.conns || []).filter((q) => !q.bike && !q.closed && isSharp(q))) {
+      const places = placesBeside(c);
+      if (!places.length) continue;
+      looked++;
+      const poses = tailInTheTurn(c);
+      for (const at of places) {
+        Object.assign(P, at);
+        if (poses.some(hits)) touched.push(`${id} ${c.id}`);
+      }
+      P.x = P.z = FAR;
+    }
+  }
+  assert.ok(looked > 20, `${looked} places`);
+  assert.deepEqual([...new Set(touched)], []);
 });

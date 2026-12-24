@@ -4,7 +4,7 @@ import { SIM } from '../core/state.js';
 import { AP } from '../sim/autopilot.js';
 import { INPUT } from '../input/controls.js';
 import { P, playerAction } from '../sim/player.js';
-import { sfx } from '../audio/sound.js';
+import { actionSound } from '../audio/sound.js';
 import { $ } from '../ui/dom.js';
 import { repeatInstruction } from '../ui/hud.js';
 import { togglePause } from '../ui/menu.js';
@@ -76,7 +76,7 @@ function tap(el, act) {
     if (!touchOn() || !driving()) return;
     ev.preventDefault();
     playerAction(act);
-    sfx(act === 'hand' ? 'hand' : 'click');
+    actionSound(act);
   });
 }
 
@@ -135,7 +135,7 @@ export function bindTouch() {
     if (!touchOn() || !driving() || P.manual) return;
     ev.preventDefault();
     playerAction('gear');
-    sfx('click');
+    actionSound('gear');
   });
   $('tPause').addEventListener('click', () => {
     if (SIM.state === 'drive' || SIM.state === 'pause') togglePause();

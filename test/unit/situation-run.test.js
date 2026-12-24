@@ -1,15 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { quietStraight } from '../../js/core/exam-route.js';
+import { defaultProgress, recordDrive } from '../../js/core/learning.js';
 import { MAP } from '../../js/core/map.js';
-import { DT } from '../../js/core/state.js';
+import { DT, SIM } from '../../js/core/state.js';
+import { hyp, mulberry32, setRng } from '../../js/core/util.js';
 import { CITIES } from '../../js/data/cities.js';
-import { startSimDrive } from '../../js/sim/drive.js';
+import { driveStep, startSimDrive } from '../../js/sim/drive.js';
 import { EX, exInit, pedChecks } from '../../js/sim/examiner.js';
 import {
   aimAt,
   approach,
   arrival,
+  beyondCrossing,
   junctionsAhead,
   letWalk,
   notePassing,
@@ -18,11 +21,21 @@ import {
 } from '../../js/sim/meeting.js';
 import { P, playerReset } from '../../js/sim/player.js';
 import { RUN } from '../../js/sim/situation-plan.js';
+import { drawByNeed, startRun } from '../../js/sim/situation-run.js';
 import { SITUATIONS, castOf, situationOf, startPlaces } from '../../js/sim/situations.js';
 import { surpriseCame } from '../../js/sim/surprises.js';
-import { TR, endNode, mkVeh, placeOnLane, trafficInit, trafficStep, updatePlayerNav } from '../../js/sim/traffic.js';
+import {
+  TR,
+  endNode,
+  leaveToLearner,
+  mkVeh,
+  placeOnLane,
+  trafficInit,
+  trafficStep,
+  updatePlayerNav,
+} from '../../js/sim/traffic.js';
 import { useRoute } from '../helpers/mock-test.js';
-import { driveWithCare, placesOnMap, tryPlace } from '../helpers/planned-place.js';
+import { driveAgain, driveWithCare, driveWithoutLooking, placesOnMap, tryPlace } from '../helpers/planned-place.js';
 
 const TRIES = 3;
 const cities = CITIES.filter(({ mockTest }) => mockTest);
@@ -49,14 +62,16 @@ test('a careful driver meets each kind of situation without a fault, one who ign
   assert.deepEqual([...neverMet], []);
 });
 
-function turnWithPeople(fits) {
+function firstPlace(id, fits) {
   for (const city of cities.toReversed()) {
     useRoute(city, 1);
-    const planned = placesOnMap('turnPeds').find(fits);
+    const planned = placesOnMap(id).find(fits);
     if (planned) return planned;
   }
-  throw new Error('no city has such a turn');
+  throw new Error(`no city has such a place for ${id}`);
 }
+const turnWithPeople = (fits) => firstPlace('turnPeds', fits);
+const carWays = () => MAP.nodeList.flatMap(({ conns }) => conns).filter((c) => !c.bike && !c.far && !c.closed);
 const faultCodes = () => EX.faults.filter(({ sev }) => sev > 0).map(({ code }) => code);
 const peopleAtATurn = () => turnWithPeople(({ conn }) => conn.out.lane[1 - conn.outIdx]);
 const roomBefore = ({ in: e, inIdx }) => e.lane[inIdx].len;
@@ -98,7 +113,8 @@ test('nothing is prepared at a junction that lies behind an exercise which is st
 
 test('behind the last junction before a dead end there is no other junction', () => {
   useRoute(cities.at(-1), 1);
-  const intoDeadEnd = ({ bike, closed, out, outIdx }) => !bike && !closed && endNode(out, outIdx).type === 'deadend';
+  const intoDeadEnd = ({ bike, closed, in: e, inIdx, out, outIdx }) =>
+    !bike && !closed && e.lane[inIdx].len < 100 && endNode(out, outIdx).type === 'deadend';
   const { node, in: e, inIdx: dir, out } = MAP.nodeList.flatMap(({ conns }) => conns).find(intoDeadEnd);
   startSimDrive('free', true, { edgeId: e.id, dir, s: 20, v: 5, plan: [{ node: node.id, out: out.id }] });
   assert.deepEqual(
@@ -117,16 +133,29 @@ test('somebody who comes fast to a turn is still expected to take it slowly, so 
 });
 
 test('when the light turns yellow, only somebody who can no longer stop is expected to drive on', () => {
-  const { conn, spot } = turnWithPeople(({ conn: c }) => c.node.type === 'light' && roomBefore(c) > 50);
-  const S = { node: conn.node, conn };
-  const secondsToTheLine = (metres) => {
-    const s = roomBefore(conn) - metres;
-    startSimDrive('free', true, { ...spot, edgeId: conn.in.id, dir: conn.inIdx, s, v: 12, plan: [] });
-    for (const signal of ['g', 'y']) while (ownSignal(S) !== signal) TR.time += DT;
-    return arrival(S, 0);
+  let places = 0;
+  const expectAt = ({ conn, spot }) => {
+    const S = { node: conn.node, conn };
+    const secondsToTheLine = (metres) => {
+      const s = roomBefore(conn) - metres;
+      startSimDrive('free', true, { ...spot, edgeId: conn.in.id, dir: conn.inIdx, s, v: 12, plan: [] });
+      for (const signal of ['g', 'y']) while (ownSignal(S) !== signal) TR.time += DT;
+      return arrival(S, 0);
+    };
+    assert.ok(secondsToTheLine(10) < 3, conn.id);
+    const seconds = secondsToTheLine(40);
+    const yellowAt = TR.time;
+    while (ownSignal(S) !== 'g') TR.time += DT;
+    const untilGreen = TR.time - yellowAt;
+    assert.ok(seconds >= untilGreen, `${conn.id}: ${seconds.toFixed(1)} s, green in ${untilGreen.toFixed(1)} s`);
+    places++;
   };
-  assert.ok(secondsToTheLine(10) < 3);
-  assert.ok(secondsToTheLine(40) > 10);
+  for (const city of cities) {
+    useRoute(city, 1);
+    const atALight = ({ conn: c }) => c.node.type === 'light' && roomBefore(c) > 50;
+    for (const planned of placesOnMap('turnPeds').filter(atALight).take(TRIES)) expectAt(planned);
+  }
+  assert.ok(places > TRIES);
 });
 
 test('people step onto the road only as long as the learner can still stop', () => {
@@ -191,20 +220,19 @@ test('people cross a narrow one-way street one after the other, so whoever does 
   assert.deepEqual({ problems, missed }, { problems: [], missed: [] }, name);
 });
 
-test('people wait at the kerb while the learner stands at a red light and cross when it turns green', () => {
-  const { conn, spot } = turnWithPeople(({ conn: c }) => c.node.type === 'light' && roomBefore(c) > 20);
-  startSimDrive('free', true, {
-    ...spot,
-    edgeId: conn.in.id,
-    dir: conn.inIdx,
-    s: roomBefore(conn) - 4,
-    plan: [],
-    v: 0,
-  });
+function standAtLight(conn, spot, more = {}) {
+  const s = roomBefore(conn) - 4;
+  startSimDrive('free', true, { ...spot, edgeId: conn.in.id, dir: conn.inIdx, s, plan: [], v: 0 });
   TR.density = 0;
   trafficInit(P);
-  const S = { node: conn.node, conn, walking: true };
+  const S = { node: conn.node, conn, ...more };
   stageCrossing(S, 2);
+  return S;
+}
+
+test('people wait at the kerb while the learner stands at a red light and cross when it turns green', () => {
+  const { conn, spot } = turnWithPeople(({ conn: c }) => c.node.type === 'light' && roomBefore(c) > 20);
+  const S = standAtLight(conn, spot, { walking: true });
   for (const p of S.crossers) {
     const toKerb = conn.out.hw + 0.4;
     Object.assign(p, { state: 'kerb', kerbT: 0, delay: 0, x: p.cx - p.dirX * toKerb, z: p.cz - p.dirZ * toKerb });
@@ -219,6 +247,32 @@ test('people wait at the kerb while the learner stands at a red light and cross 
   };
   assert.deepEqual(statesAt('r'), ['kerb', 'kerb']);
   assert.deepEqual(statesAt('g'), ['cross', 'cross']);
+});
+
+test('people at a light are across early enough, so the learner can still turn at the same green', () => {
+  for (const city of cities) {
+    useRoute(city, 1);
+    const turns = MAP.nodeList
+      .filter(({ type }) => type === 'light')
+      .flatMap(({ conns }) => conns)
+      .filter((c) => !c.bike && !c.closed && roomBefore(c) > 20 && castOf(situationOf('turnPeds'), c));
+    for (const conn of turns.toSorted((a, b) => b.out.hw - a.out.hw).slice(0, TRIES)) {
+      const S = standAtLight(conn, {});
+      while (ownSignal(S) !== 'r') TR.time += DT;
+      let green = 0;
+      while (S.crossers.some(({ state }) => state !== 'leave')) {
+        const eta = arrival(S, beyondCrossing(S));
+        letWalk(S, ownSignal(S) === 'g' ? Math.min(eta, S.walkAt) : eta);
+        trafficStep(DT);
+        if (ownSignal(S) === 'g') green += DT;
+        assert.ok(
+          !green || ownSignal(S, 2) === 'g',
+          `${city.id} ${conn.id}: no green left after ${green.toFixed(0)} s`,
+        );
+      }
+      assert.ok(green > 1, `${city.id} ${conn.id}: they cross at green`);
+    }
+  }
 });
 
 test('an oncoming car that waited for others and starts together with the learner was not forced to brake', () => {
@@ -259,4 +313,139 @@ test('people cross in front of a car that waits behind the crossing, not through
     };
     assert.equal(driveWithCare(planned, { watch }).state, state, `${behind} m behind the crossing`);
   }
+});
+
+test('who drives a mistake again meets the same situation at the same place', () => {
+  useRoute(cities.at(-1), 1);
+  const repeated = [];
+  for (const { id } of SITUATIONS) {
+    const [planned] = placesOnMap(id);
+    const code = planned && driveWithoutLooking(planned).code;
+    if (!code) continue;
+    const again = driveAgain(EX.faults.find((fault) => fault.code === code));
+    assert.deepEqual([again.id, again.state, again.codes], [id, 'met', []]);
+    repeated.push(id);
+  }
+  assert.ok(repeated.length > 2, `only ${repeated}`);
+});
+
+test('free roam brings what went wrong more often and what goes well less often, but neither always nor never', () => {
+  startRun('free');
+  const [weak, known] = ['bikeRight', 'turnPeds'].map((id) => ({ sit: situationOf(id) }));
+  const [wrong, well] = [[{ id: 'bikeRight', state: 'missed' }], [{ id: 'turnPeds', state: 'met' }]];
+  SIM.learned = [well, well, well, wrong, [{ id: 'rvlRight', state: 'met' }]].reduce(
+    (progress, done) => recordDrive(progress, 0, done),
+    defaultProgress(),
+  );
+  const outOfThousand = () => {
+    const dice = mulberry32(1);
+    const drawn = Array.from({ length: 1000 }, () => drawByNeed([weak, known], 0.3, dice));
+    return [weak, known].map((place) => drawn.filter((q) => q === place).length);
+  };
+  const [weakCame, knownCame] = outOfThousand();
+  assert.ok(knownCame > 0 && weakCame > 10 * knownCame && weakCame < 500, `${weakCame} and ${knownCame}`);
+  RUN.done = wrong;
+  assert.ok(outOfThousand()[0] < weakCame / 3, 'the same one comes much less often in the same drive');
+  SIM.learned = null;
+});
+
+test('a cyclist ahead keeps their own pace as soon as the learner is close behind them', () => {
+  useRoute(cities.at(-1), 1);
+  const [planned] = placesOnMap('bikeAhead');
+  const paces = [];
+  const watch = () => {
+    const [cyclist] = RUN.now?.actors ?? [];
+    if (cyclist && hyp(cyclist.x - P.x, cyclist.z - P.z) < 35 && cyclist.vb !== paces.at(-1)) paces.push(cyclist.vb);
+  };
+  assert.equal(driveWithCare(planned, { watch }).state, 'met');
+  assert.equal(paces.length, 1, `rides at ${paces.map((v) => v.toFixed(1))} m/s`);
+});
+
+test('a cyclist who comes in close ahead when the learner drives a place again rides on at once', () => {
+  const { conn, spot } = firstPlace('bikeAhead', ({ ahead, conn: c }) => ahead === 0 && roomBefore(c) > 120);
+  const stage = { node: conn.node.id, ids: ['bikeAhead'] };
+  startSimDrive('free', true, { ...spot, s: roomBefore(conn) - 92, v: 0, stage });
+  for (let t = 0; t < 2; t += DT) driveStep(DT, {}, null);
+  const [cyclist] = RUN.now.actors;
+  assert.ok(hyp(cyclist.x - P.x, cyclist.z - P.z) < 40, 'close ahead');
+  assert.ok(cyclist.v > 2, `rides at ${cyclist.v.toFixed(1)} m/s`);
+});
+
+test('a cyclist ahead comes only when the learner sees nobody else on the way to them', () => {
+  const planned = firstPlace('bikeAhead', ({ ahead }) => ahead === 0);
+  const other = mkVeh('car');
+  const watch = () => {
+    const [{ e, idx, metres }] = junctionsAhead();
+    const { len } = e.lane[idx];
+    placeOnLane(other, e, idx, Math.max(1, Math.min(len - 1, len - metres + 30)));
+    other.v = P.v;
+    if (!TR.veh.includes(other)) TR.veh.push(other);
+  };
+  assert.equal(driveWithCare(planned, { watch }).state, 'nothing came');
+  assert.equal(driveWithCare(planned).state, 'met');
+});
+
+function secondsOver(street, demo) {
+  useRoute(cities.at(-1), 1);
+  const { conn, spot } = placesOnMap('bikeAhead').find(({ ahead }) => ahead > 0);
+  startSimDrive('free', true, spot);
+  P.demo = demo;
+  const { e } = P;
+  const { vcap, limit } = e;
+  const S = { node: conn.node, conn };
+  const usual = arrival(S, 0, false);
+  Object.assign(e, street);
+  const changed = arrival(S, 0, false);
+  Object.assign(e, { vcap, limit });
+  return { usual, changed };
+}
+
+test('a slow street on the way makes the learner arrive later at the junction behind it', () => {
+  for (const demo of [false, true]) {
+    const { usual, changed } = secondsOver({ limit: 15 }, demo);
+    assert.ok(changed > usual + 3, `${usual.toFixed(1)} s, on the slow street ${changed.toFixed(1)} s`);
+  }
+});
+
+test('one tight bend slows the demo drive on the whole street, but not a person', () => {
+  const demo = secondsOver({ vcap: 4 }, true);
+  assert.ok(demo.changed > demo.usual + 3, `${demo.usual.toFixed(1)} s, with the bend ${demo.changed.toFixed(1)} s`);
+  const person = secondsOver({ vcap: 4 }, false);
+  assert.equal(person.changed, person.usual);
+});
+
+test('other cars leave the way to a cyclist ahead free, but nobody sees a car change its mind', () => {
+  useRoute(cities.at(-1), 1);
+  setRng(mulberry32(1));
+  const openWays = ({ node, in: e }) => node.connMap[e.id].filter((c) => !c.bike && !c.closed && !c.out.noAI);
+  const way = carWays().find((c) => openWays(c).includes(c) && openWays(c).length > 2 && c.in.lane[c.inIdx].len > 150);
+  const { len } = way.in.lane[way.inIdx];
+  const car = mkVeh('car');
+  TR.veh = [car];
+  const keepsItsWay = (metresBefore, learnerBehind) => {
+    leaveToLearner([]);
+    for (let k = 0; k < 100 && car.next?.out !== way.out; k++) placeOnLane(car, way.in, way.inIdx, len - metresBefore);
+    const { x, z, dx, dz } = car.poly.at(car.s);
+    TR.player = { x: x - dx * learnerBehind, z: z - dz * learnerBehind, h: Math.atan2(dz, dx) };
+    leaveToLearner([way.out]);
+    return car.next.out === way.out;
+  };
+  assert.ok(!keepsItsWay(20, 500), 'nobody sees it');
+  assert.ok(!keepsItsWay(100, 30), 'the learner cannot know its way yet');
+  assert.ok(keepsItsWay(40, 30), 'close to the junction it keeps its way');
+});
+
+test('a learner who has to stop on the way still meets the others, who wait where nobody sees them', () => {
+  useRoute(cities.at(-1), 1);
+  const [planned] = placesOnMap('leftOncoming');
+  const obstacle = mkVeh('car');
+  let since = null;
+  const watch = () => {
+    if (!RUN.now || P.jx || (since != null && EX.t - since > 25)) TR.veh = TR.veh.filter((w) => w !== obstacle);
+    if (!RUN.now || P.jx || since != null) return;
+    since = EX.t;
+    placeOnLane(obstacle, P.e, P.dir, P.e.lane[P.dir].project(P.x, P.z).s + 25);
+    TR.veh.push(obstacle);
+  };
+  assert.equal(driveWithCare(planned, { watch }).state, 'met');
 });

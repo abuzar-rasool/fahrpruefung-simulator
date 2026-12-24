@@ -63,10 +63,26 @@
     ),
     linear-gradient(0deg, rgba(11, 16, 23, 0.78) 0%, rgba(11, 16, 23, 0) 30%),
     linear-gradient(180deg, rgba(11, 16, 23, 0.72) 0%, rgba(11, 16, 23, 0) 24%);
+  --scrim-map: linear-gradient(90deg, rgba(11, 16, 23, 0.96) 0, rgba(11, 16, 23, 0.9) 420px, rgba(11, 16, 23, 0) 560px);
   --scrim-full: rgba(11, 16, 23, 0.94);
   --scrim-dialog: rgba(11, 16, 23, 0.72);
   --map-street: #2b384a;
   --map-main: #55687f;
+  --map-area: rgba(142, 197, 255, 0.1);
+  --map-area-edge: rgba(142, 197, 255, 0.2);
+  --map-water: #1a3a57;
+  --map-green: #13231f;
+  --map-district: #b9d3ee;
+  --place-station: #7fd6a0;
+  --place-hospital: #ff9d94;
+  --place-sight: #ffd98a;
+  --place-water: #79b8ff;
+  --night-land: #141d29;
+  --night-edge: #33445a;
+  --night-town: #56657a;
+  --lamp: #ffe3a6;
+  --lamp-glow: rgba(255, 200, 100, 0.55);
+  --lamp-far: rgba(255, 200, 100, 0);
 
   --r-sm: 8px;
   --r-md: 12px;

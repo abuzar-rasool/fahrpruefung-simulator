@@ -241,6 +241,7 @@ const NAMED = {
   ],
   turnPeds: [[]],
   bikeRight: [['beside']],
+  bikeAhead: [['beside']],
 };
 
 const examCities = CITIES.filter(({ mockTest }) => mockTest);

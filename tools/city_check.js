@@ -2,19 +2,31 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { decodeCover } from '../js/core/cover.js';
-import { readFacts } from '../js/core/facts.js';
+import { openFacts } from './facts_files.js';
 import { MAP, START, buildMap, buildPieceMap, setCityGraph, sigState, yieldsTo } from '../js/core/map.js';
+import { CW } from '../js/core/carriageway.js';
+import { autobahnSeconds, planSeconds } from '../js/core/exam-route.js';
 import { DT } from '../js/core/state.js';
+import { startFrom } from '../js/core/starts.js';
 import { ON_ROAD, decodeBuildingTile } from '../js/core/tiles.js';
 import { mulberry32, setRng } from '../js/core/util.js';
 import { CITIES, CITY_BY_ID } from '../js/data/cities.js';
+import { PLACES } from '../js/data/places.js';
 import { JUNCTIONS } from '../js/data/hotspots.js';
+import { SIGN_ATLAS_MAX, signAtlas } from '../js/render/sign-atlas.js';
+import { SIGN_IMG } from '../js/data/signs.js';
+import { PIC_ONLY, streetProps } from '../js/render/streetprops.js';
 import { AP } from '../js/sim/autopilot.js';
 import { driveStep, startSimDrive } from '../js/sim/drive.js';
 import { EX } from '../js/sim/examiner.js';
 import { P } from '../js/sim/player.js';
+import { junctionSpots } from '../js/sim/spots.js';
 import { TR } from '../js/sim/traffic.js';
+import { cityLook, describeLook } from './city_look.js';
 import { STATES, cityRecord, packDir, sourcesOf } from './city_sources.js';
+import { checkApart } from './check_apart.js';
+import { compareHand, frontsWithoutWall, handLayers } from './kept_data.js';
+import { streetIndex } from './street_index.js';
 
 export const DRIVE_SEEDS = [1, 2, 3];
 const LIMITS = [5, 7, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130];
@@ -23,7 +35,7 @@ const STANDSTILL = 150;
 const CELL = 24;
 const MEDIANS = 3;
 const PICTURE = 110000;
-const SHARE = { streets: 0.01, crossing: 0.15, bus: 0.25, trees: 0.05, walls: 0.001, lights: 0.05 };
+const SHARE = { streets: 0.01, crossing: 0.15, bus: 0.25, trees: 0.05, walls: 0.001, lights: 0.05, ages: 0.5 };
 
 const read = (dir, name) => JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
 const some = (list, n = 5) => list.slice(0, n).join(', ') + (list.length > n ? ` and ${list.length - n} more` : '');
@@ -46,7 +58,13 @@ export function findings() {
   };
 }
 
-function layOut(pack, seed = 7, cityOnly = true) {
+const NAMED_REACH = { lights: 20, exits: 5, places: 120 };
+
+export const viewsOf = (pack) =>
+  pack.graph.starts?.map(({ id }) => ({ ...pack, graph: startFrom(pack.graph, id) })) || [pack];
+const fromStart = ({ from }) => (from ? ` from ${from}` : '');
+
+export function layOut(pack, seed = 7, cityOnly = true) {
   setCityGraph(pack.graph, pack.facts);
   setRng(mulberry32(seed * 7919));
   Object.assign(MAP, { town: pack.graph.id, city: true, cityOnly, seed, built: false, route: [] });
@@ -94,7 +112,18 @@ export function checkStreets(M, out) {
   const away = walk(back, [home, ...leave]);
   const usable = new Set(lanes.filter((l) => there.has(l.key) && away.has(l.key)).map((l) => l.e));
   const open = (e) => !e.dead && !e.private && !e.cut && e.noThrough == null;
-  const lost = M.edgeList.filter((e) => open(e) && !usable.has(e));
+  const byKey = new Map(lanes.map((l) => [l.key, l]));
+  const single = (e) => !e.lane[0] || !e.lane[1];
+  const leadsOut = (e) => {
+    const own = lanes.filter((l) => l.e === e);
+    if (own.length !== 1 || there.has(own[0].key) || !away.has(own[0].key)) return false;
+    const before = [...walk(back, [own[0].key])].map((key) => byKey.get(key));
+    return (
+      before.some((l) => l.e.dead && start(l).type === 'deadend') &&
+      before.every((l) => l.e.dead || usable.has(l.e) || (single(l.e) && away.has(l.key)))
+    );
+  };
+  const lost = M.edgeList.filter((e) => open(e) && !usable.has(e) && !leadsOut(e));
   out.share(
     lost.length,
     M.edgeList.length,
@@ -179,6 +208,23 @@ export function checkConflicts(M, out) {
     );
 }
 
+export function checkOneLine(graph, out) {
+  const { edges, near } = streetIndex(graph);
+  const against = (e, s) => {
+    const p = e.poly.at(s);
+    return near(p.x, p.z, 0.6, (o) => o.oneway && o !== e).some(({ edge, s: at }) => {
+      const q = edge.poly.at(at);
+      return p.dx * q.dx + p.dz * q.dz < -0.9;
+    });
+  };
+  const blocked = edges.filter((e) => e.oneway && [0.1, 0.3, 0.5, 0.7, 0.9].every((f) => against(e, e.poly.len * f)));
+  if (blocked.length)
+    out.note(
+      `${blocked.length} one-way pieces lie on the line of the opposite direction, so cars can meet head-on: ` +
+        `${some(blocked.map((e) => `q${e.i} ${e.name}`.trim()))}. The next build joins them into one street`,
+    );
+}
+
 export function checkLimits(M, out) {
   const wrong = M.edgeList.filter(
     (e) => !LIMITS.includes(e.limit) || (['zone', 'town', 'main'].includes(e.kind) && !e.vb && e.limit > 100),
@@ -229,6 +275,18 @@ function footSamples([, [cx, cz], walls]) {
   return points;
 }
 
+export function describeLimits(M) {
+  const km = (wanted) => M.edgeList.reduce((sum, e) => sum + (wanted(e) ? e.len / 1000 : 0), 0);
+  const known = km((e) => e.outside != null);
+  if (!known) return 'town limits: not in the data of this city';
+  const outside = km((e) => e.outside);
+  const maybe = km((e) => e.maybeOutside);
+  return (
+    `town limits: ${outside.toFixed(1)} of ${known.toFixed(1)} km outside town; ` +
+    `${maybe.toFixed(1)} km more may lie outside and count as town`
+  );
+}
+
 export function checkSurroundings(M, pack, out) {
   const road = nearestRoad(M);
   for (const [kind, gap, name] of [
@@ -249,6 +307,7 @@ export function checkSurroundings(M, pack, out) {
   let trees = 0;
   let parts = 0;
   let treesOn = 0;
+  let known = 0;
   const avenues = new Set();
   const wallsOn = [];
   for (const [i, j] of pack.index.buildings.tiles) {
@@ -263,11 +322,19 @@ export function checkSurroundings(M, pack, out) {
     }
     tile.parts.forEach((part, k) => {
       parts++;
+      if (part[4]) known++;
       if (tile.flags[k] & ON_ROAD) return;
       const hits = footSamples(part).filter(([x, z]) => road(x, z, ground).gap < -0.5).length;
       if (hits > 2) wallsOn.push(part[1].slice(0, 2).map(Math.round).join('/'));
     });
   }
+  const { kinds } = pack.index.buildings;
+  const written = kinds && kinds.aged + kinds.church + (kinds.palace || 0);
+  if (kinds && known !== written)
+    out.bad(
+      `The tiles hold ${known} building ages, but index.json says ${written}`,
+      `Run node tools/build_house_kinds.js ${pack.graph.id}`,
+    );
   out.share(
     treesOn,
     trees,
@@ -284,21 +351,69 @@ export function checkSurroundings(M, pack, out) {
   );
 }
 
+export const signNames = (M) => [
+  ...new Set(streetProps(M, { has: (t) => !PIC_ONLY.test(t) || t in SIGN_IMG }).signs.map((q) => q.type)),
+];
+
+export function describeSurfaces(M) {
+  const km = new Map();
+  const bumps = new Map();
+  for (const e of M.edgeList) {
+    const name = e.surface || 'asphalt or no data';
+    km.set(name, (km.get(name) || 0) + e.len / 1000);
+    for (const { kind } of e.bumps || []) bumps.set(kind, (bumps.get(kind) || 0) + 1);
+  }
+  const list = (counts, text) => [...counts].sort((a, b) => b[1] - a[1]).map(text);
+  const total = [...bumps.values()].reduce((a, b) => a + b, 0);
+  const kinds = list(bumps, ([kind, n]) => `${n} ${kind}`).join(', ');
+  return (
+    `road surface: ${list(km, ([name, n]) => `${name} ${n.toFixed(1)} km`).join(', ')}; ` +
+    `${total} speed bumps and raised crossings${total ? ` (${kinds})` : ''}`
+  );
+}
+
+export function checkSigns(names, out) {
+  const { width, height, plates } = signAtlas(names);
+  const size = `${names.length} different signs, ${plates} of them street names, need a picture of ${width} x ${height}`;
+  if (Math.max(width, height) > SIGN_ATLAS_MAX)
+    out.bad(
+      `${size}, and graphics cards allow ${SIGN_ATLAS_MAX}: the game would stay black`,
+      'Load the street names in parts',
+    );
+  else out.note(size);
+}
+
+const OUTSIDE = /^(land|motorway|ramp)$/;
+
+export function outsideShare(M, start = M.edges[START.edge], autobahn = autobahnSeconds(CW)) {
+  const secs = (route) => planSeconds(M, start, start.len, route, autobahn);
+  let before = secs([]);
+  let outside = OUTSIDE.test(start.kind) ? before : 0;
+  for (const [i, step] of M.route.entries()) {
+    const now = secs(M.route.slice(0, i + 1));
+    if (step.ab || OUTSIDE.test(M.edges[step.out]?.kind)) outside += now - before;
+    before = now;
+  }
+  return outside / before;
+}
+
 export function checkExam(pack, out) {
   const { id, areas } = pack.graph;
   if (CITY_BY_ID[id]?.mockTest === false) {
     out.note('no mock test: the city is registered with mockTest: false');
     return;
   }
+  const shares = [];
   for (const seed of DRIVE_SEEDS) {
     const M = layOut(pack, seed, !areas);
     if ((areas && !M.info.plan) || !M.route.length) {
       out.bad(
-        `No exam route for seed ${seed}`,
+        `No exam route for seed ${seed}${fromStart(pack.graph)}`,
         'Build the map again with a larger radius, or register the city with mockTest: false in js/data/cities.js',
       );
       continue;
     }
+    shares.push(Math.round(outsideShare(M) * 100) + ' %');
     const closed = M.route.filter((step) => {
       const e = M.edges[step.out];
       const conns = Object.values(M.nodes[step.node]?.connMap || {}).flat();
@@ -308,9 +423,104 @@ export function checkExam(pack, out) {
     });
     if (closed.length)
       out.bad(
-        `The exam route of seed ${seed} uses closed streets: ${some(closed.map((s) => M.edges[s.out]?.street || s.out))}`,
+        `The exam route of seed ${seed}${fromStart(pack.graph)} uses closed streets: ${some(closed.map((s) => M.edges[s.out]?.street || s.out))}`,
         'Check the plan in js/core/exam-route.js',
       );
+  }
+  if (shares.length)
+    out.note(
+      `planned driving time outside town: ${shares.join(', ')} (FeV annex 7, 2.4 asks for about half where possible)`,
+    );
+}
+
+export function checkStarts({ starts = [] }, out) {
+  const partial = starts.filter((start) => start.test && !start.exam);
+  if (partial.length)
+    out.bad(
+      `No full mock test from ${some(partial.map(({ name }) => name))}`,
+      'Every test centre needs a light within 800 m, a road of 70 km/h or more and parts of town in reach: see docs/CITIES.md',
+    );
+}
+
+export function checkNamed(M, pack, out) {
+  const { graph } = pack;
+  const streets = streetIndex(graph);
+  const spot = ({ x, z, name }) => `${name ? name + ' ' : ''}${Math.round(x)}/${Math.round(z)}`;
+  const missing = (list, what) => {
+    if (list.length)
+      out.bad(
+        `${list.length} ${what}: ${some(list, 3)}`,
+        'What the data names must be on the map: build the map again, or correct its source',
+      );
+  };
+  const { list: signs = [], types = [] } = graph.msigns || {};
+  const drawn = new Map(M.edgeList.map((e) => [e.id, e.msigns?.length || 0]));
+  const named = new Map();
+  for (const [, edge] of signs) named.set('q' + edge, (named.get('q' + edge) || 0) + 1);
+  const offMap = [...named].filter(([id, count]) => drawn.get(id) !== count);
+  missing(
+    offMap.map(([id]) => id),
+    'streets do not have all their signs',
+  );
+  missing(
+    signs.filter(([type]) => !types[type]).map(([type, edge]) => `${type} on q${edge}`),
+    'signs have no kind',
+  );
+  const limits = (graph.limits?.rows || []).filter(([edge]) => !graph.edges[edge]);
+  missing(
+    limits.map(([edge]) => 'q' + edge),
+    'town signs stand on no street',
+  );
+  const hand = handLayers(pack);
+  missing(frontsWithoutWall(hand).map(spot), 'house fronts belong to no building');
+  const points = {
+    lights: (graph.lights || []).map(([x, z]) => ({ x, z })),
+    exits: (graph.junctions || []).map(([x, z, , name]) => ({ x, z, name })),
+    places: hand.places,
+  };
+  for (const [kind, rows] of Object.entries(points))
+    missing(
+      rows.filter(({ x, z }) => !streets.near(x, z, NAMED_REACH[kind], () => true).length).map(spot),
+      `${kind} lie at no street`,
+    );
+}
+
+export const oldPacks = ({ starts = [] }) => starts.flatMap(({ pack }) => pack || []);
+
+export function checkKept(pack, out, packs = oldPacks(pack.graph).map(packDir)) {
+  const now = handLayers(pack);
+  for (const dir of packs.filter((d) => fs.existsSync(path.join(d, 'graph.json')))) {
+    const old = openPack(dir);
+    for (const [name, { before, lost, shifted }] of Object.entries(compareHand(old, pack, now))) {
+      const at = ({ name: what, x, z }) => `${what ? what + ' ' : ''}${Math.round(x)}/${Math.round(z)}`;
+      const gone = lost.filter(({ reason }) => !reason);
+      const spare = lost.filter(({ reason }) => reason);
+      if (spare.length)
+        out.note(
+          `${spare.length} of ${before} ${name} of ${old.graph.id} left out, ${spare[0].reason}: ${some(spare.map(at), 3)}`,
+        );
+      if (gone.length)
+        out.bad(
+          `${gone.length} of ${before} ${name} of ${old.graph.id} are missing: ${some(gone.map(at), 3)}`,
+          'Run node tools/compare_packs.js and look at the places',
+        );
+      const unexplained = shifted.filter(({ reason }) => !reason);
+      for (const reason of new Set(shifted.map((p) => p.reason).filter(Boolean))) {
+        const rows = shifted.filter((p) => p.reason === reason);
+        const most = rows.reduce((far, { by }) => Math.max(far, by), 0).toFixed(1);
+        out.note(
+          `${rows.length} of ${before} ${name} of ${old.graph.id} moved by at most ${most} m, ${reason}: ${some(rows.map(at), 3)}`,
+        );
+      }
+      if (unexplained.length)
+        out.bad(
+          `${unexplained.length} of ${before} ${name} of ${old.graph.id} moved: ${some(
+            unexplained.map((p) => `${at(p)} by ${p.by.toFixed(1)} m`),
+            3,
+          )}`,
+          'Run node tools/compare_packs.js and look at the places',
+        );
+    }
   }
 }
 
@@ -338,6 +548,8 @@ export function checkFiles(pack, record, out) {
   for (const other of Object.values(STATES))
     if (other.holder !== holder && credits.some((c) => c.includes(other.holder)))
       out.bad(`index.json credits ${other.holder}, but the city is in ${record.state}`, 'Check "state" in its record');
+  if (record.startConfirmed === false)
+    out.note('the start is a proposal: nobody has confirmed that driving tests begin there ("startConfirmed")');
   if (graph.msigns?.attribution === undefined)
     out.note('no real signs from Mapillary: only the signs of OpenStreetMap (docs/CITIES.md says how to add a token)');
   if (aerial && !index.cover) out.bad('No ground cover', 'Run npm run city:add again');
@@ -345,14 +557,39 @@ export function checkFiles(pack, record, out) {
     if (size('cover.bin') !== index.cover.bytes) out.bad('cover.bin does not fit index.json', 'Build the city again');
     else decodeCover(new Uint8Array(fs.readFileSync(path.join(dir, 'cover.bin'))));
   }
+  if (index.fronts && size(index.fronts.file) !== index.fronts.bytes)
+    out.bad(`${index.fronts.file} does not fit index.json`, 'Build the city again');
+  const { kinds } = index.buildings;
+  const agesTool = `node tools/build_house_kinds.js ${record.id}`;
+  if (!kinds) {
+    if (index.buildings.parts)
+      out.bad('The houses have no building age', `Run ${agesTool}. Every tool that writes a map does this at the end`);
+  } else {
+    if (kinds.aged < SHARE.ages * kinds.homes)
+      out.bad(
+        `The building age is known for only ${kinds.aged} of ${kinds.homes} homes`,
+        `Run ${agesTool} and compare the place of the city with the census cells`,
+      );
+    const { fronts = {} } = index.fronts ? read(dir, 'fronts.json') : {};
+    const seen = Object.keys(fronts).length;
+    out.note(
+      `houses: the building age is known for ${Math.round((100 * kinds.aged) / Math.max(1, kinds.homes))} % of ` +
+        `${kinds.homes} homes, ${seen} fronts are recorded from the street, ${kinds.church} parts belong to churches and ${kinds.palace || 0} to palaces or monasteries`,
+    );
+  }
   if (pack.facts.problem) out.bad(`facts.json: ${pack.facts.problem}`, `Run npm run city:facts -- ${record.id}`);
 }
 
 export function openPack(dir) {
   const graph = read(dir, 'graph.json');
-  const facts = readFacts(fs.existsSync(path.join(dir, 'facts.json')) ? read(dir, 'facts.json') : null, graph);
+  const facts = openFacts(dir, graph);
+  if (fs.existsSync(path.join(dir, 'houses.json'))) graph.houses = read(dir, 'houses.json');
   return { dir, graph, facts, index: read(dir, 'index.json') };
 }
+
+export const droppedAreas = ({ dropped, seed }) =>
+  `the list of ${dropped} districts is not used: test ${seed} found no route from the start over a traffic light and a ` +
+  `country road to one of them. The city gets the test without districts: profile 'district' in js/data/cities.js`;
 
 export function checkPack(dir, record) {
   const out = findings();
@@ -363,20 +600,37 @@ export function checkPack(dir, record) {
   }
   const pack = openPack(dir);
   checkFiles(pack, record, out);
+  checkApart(dir, sourcesOf(record).buildings, out);
   if (out.problems.length) return out;
-  checkExam(pack, out);
+  const audit = path.join(dir, 'validation.json');
+  const lost = fs.existsSync(audit) && read(dir, 'validation.json').areas;
+  if (lost) out.note(droppedAreas(lost));
+  checkStarts(pack.graph, out);
+  if (pack.graph.starts) checkKept(pack, out);
+  for (const view of viewsOf(pack)) checkExam(view, out);
   const M = layOut(pack);
   checkStreets(M, out);
+  checkOneLine(pack.graph, out);
   checkJunctions(M, out);
   checkConflicts(M, out);
   checkLimits(M, out);
+  checkSigns(signNames(M), out);
   checkSurroundings(M, pack, out);
+  out.note(describeLimits(M));
+  checkNamed(M, pack, out);
+  out.note(describeSurfaces(M));
+  for (const line of describeLook(cityLook(dir))) out.note(line);
   return out;
 }
 
 export function checkDrives(dir, { seeds = DRIVE_SEEDS, minutes = 5 } = {}) {
   const out = findings();
-  const pack = openPack(dir);
+  for (const view of viewsOf(openPack(dir))) checkDrivesOf(view, seeds, minutes, out);
+  return out;
+}
+
+function checkDrivesOf(pack, seeds, minutes, out) {
+  const from = fromStart(pack.graph);
   const faulty = [];
   for (const seed of seeds) {
     layOut(pack, seed, !pack.graph.areas);
@@ -395,15 +649,15 @@ export function checkDrives(dir, { seeds = DRIVE_SEEDS, minutes = 5 } = {}) {
         jam = Math.max(jam, waits.get(v));
       }
     }
-    const where = `seed ${seed}, minute ${(EX.t / 60).toFixed(1)}, ${P.e?.street || P.e?.id || 'off the road'}`;
+    const where = `seed ${seed}${from}, minute ${(EX.t / 60).toFixed(1)}, ${P.e?.street || P.e?.id || 'off the road'}`;
     const again = `Drive ?town=${pack.graph.id}&city=1&seed=${seed} as a demo and look at the place`;
     const faults = EX.faults.filter((f) => f.sev > 1);
     if (EX.crash) out.bad(`The demo drive crashed (${where}): ${EX.crash.en}`, again);
-    if (faults.length) faulty.push(`${some(faults.map((f) => `${f.code} on ${f.road}`))} (seed ${seed})`);
+    if (faults.length) faulty.push(`${some(faults.map((f) => `${f.code} on ${f.road}`))} (seed ${seed}${from})`);
     if (longest > STANDSTILL) out.bad(`The demo car stood for ${Math.round(longest)} s (${where})`, again);
-    if (jam > STANDSTILL) out.bad(`Other cars stood for ${jam} s (seed ${seed}): the traffic is stuck`, again);
+    if (jam > STANDSTILL) out.bad(`Other cars stood for ${jam} s (seed ${seed}${from}): the traffic is stuck`, again);
     if (!AP.on && !EX.crash)
-      out.note(`the demo drive of seed ${seed} left the area after ${(EX.t / 60).toFixed(1)} min`);
+      out.note(`the demo drive of seed ${seed}${from} left the area after ${(EX.t / 60).toFixed(1)} min`);
   }
   if (faulty.length > 1)
     out.bad(
@@ -411,7 +665,14 @@ export function checkDrives(dir, { seeds = DRIVE_SEEDS, minutes = 5 } = {}) {
       `Drive ?town=${pack.graph.id}&city=1&seed=${seeds[0]} as a demo and look at the places`,
     );
   else if (faulty.length) out.note(`one demo drive got a serious fault: ${faulty[0]}. Look at the place once`);
-  return out;
+}
+
+function foundJunctions(id) {
+  const { graph, facts } = openPack(packDir(id));
+  setCityGraph(graph, facts);
+  Object.assign(MAP, { town: id, city: true, cityOnly: true, built: false, builtKey: null });
+  buildPieceMap(DRIVE_SEEDS[0]);
+  return junctionSpots(MAP, facts.hazards || [], JUNCTIONS[id] || []).length;
 }
 
 export function checkRegistration(id, city = CITIES.find((c) => c.id === id)) {
@@ -423,8 +684,15 @@ export function checkRegistration(id, city = CITIES.find((c) => c.id === id)) {
   const at = (...names) => path.join(import.meta.dirname, '..', ...names);
   const dir = packDir(id);
   const graph = fs.existsSync(path.join(dir, 'graph.json')) ? read(dir, 'graph.json') : {};
-  for (const key of ['city', 'pick', 'version', 'de', 'en', 'areaDe', 'areaEn', 'lineDe', 'lineEn'])
+  for (const key of ['city', 'pick', 'version', 'de', 'en'])
     if (!city[key]) out.bad(`${id} has no "${key}"`, 'Complete its record in js/data/cities.js');
+  if (!city.plates?.length || !city.plates.every((letters) => /^[A-ZÄÖÜ]{1,3}$/.test(letters)))
+    out.bad(
+      `${id} has no letters for its number plates`,
+      `Write "plates" in js/data/cities.js: first the letters of ${city.de || id}, then those of the areas around it`,
+    );
+  if (!PLACES.some((place) => place.pack === id))
+    out.bad(`${id} has no place to start`, 'Add at least one to js/data/places.js');
   if ((city.profile === 'exam') !== !!graph.areas)
     out.bad(
       `${id} is registered with the profile "${city.profile}", but its map ${graph.areas ? 'has' : 'has no'} exam routes`,
@@ -432,9 +700,14 @@ export function checkRegistration(id, city = CITIES.find((c) => c.id === id)) {
     );
   if (!!city.fits !== fs.existsSync(path.join(dir, 'fits.json')))
     out.bad(`${id}: "fits" does not say if fits.json exists`, 'Correct "fits" in js/data/cities.js');
-  const spots = JUNCTIONS[id]?.length || 0;
+  if (!!city.houses !== fs.existsSync(path.join(dir, 'houses.json')))
+    out.bad(`${id}: "houses" does not say if houses.json exists`, 'Correct "houses" in js/data/cities.js');
+  const spots = graph.nodes ? foundJunctions(id) : 0;
   if (spots < 3 || spots > 5)
-    out.bad(`${id} has ${spots} practice junctions`, 'Add three to five to js/data/hotspots.js');
+    out.bad(
+      `The map of ${id} has ${spots} practice junctions`,
+      `Three to five are needed in js/data/hotspots.js: npm run city:register -- ${id}`,
+    );
   const boot = fs.readFileSync(at('public', 'boot.js'), 'utf8').match(/const REAL = \{([^}]*)\}/)?.[1] || '';
   if (!new RegExp(`^\\s*'?${id}'?:`, 'm').test(boot))
     out.bad(`The loading screen does not know ${id}`, 'Add the name to REAL in public/boot.js');

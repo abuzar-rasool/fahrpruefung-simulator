@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MAP, sigState } from '../../js/core/map.js';
+import { MAP, fastMerge, sigState } from '../../js/core/map.js';
 import { SIM } from '../../js/core/state.js';
 import {
   STOP_ROOM,
@@ -15,7 +15,7 @@ import {
   trafficStep,
 } from '../../js/sim/traffic.js';
 import { useCity } from '../helpers/fingerprint.js';
-import { EX, fastMerge } from '../../js/sim/examiner.js';
+import { EX } from '../../js/sim/examiner.js';
 import { AP } from '../../js/sim/autopilot.js';
 import { contactTime } from '../../js/sim/contact.js';
 import { driveStep, startSimDrive } from '../../js/sim/drive.js';
@@ -303,13 +303,13 @@ test('a car in a narrow street brakes as soon as the learner is turning into its
 
 test('at a light the demo car gives way to an oncoming left turner whose path crosses its own left turn', () => {
   city();
-  const n = MAP.nodes.Q93;
-  const mine = connOf('Q93', 'q3249', 'q3119');
-  const theirs = connOf('Q93', 'q3329', 'q156');
+  const n = MAP.nodes.Q77;
+  const mine = connOf('Q77', 'q3116', 'q3139');
+  const theirs = connOf('Q77', 'q3377', 'q130');
   assert.ok(n.cr[mine.id + '|' + theirs.id], 'the two left turns cross');
   let green = null;
   for (let t = 0; t < 200 && green == null; t += 0.5)
-    if (sigState(n, 'q3249', t, 'left') === 'g' && sigState(n, 'q3329', t, 'left') === 'g') green = t;
+    if (sigState(n, 'q3116', t, 'left') === 'g' && sigState(n, 'q3377', t, 'left') === 'g') green = t;
   assert.ok(green != null, 'both arms get green together');
   TR.time = green;
   TR.player = null;

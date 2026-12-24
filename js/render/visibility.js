@@ -31,7 +31,7 @@ export function instanceSource(mesh) {
   };
 }
 
-function upload(attribute, n) {
+export function upload(attribute, n) {
   attribute.clearUpdateRanges();
   attribute.addUpdateRange(0, n * attribute.itemSize);
   attribute.needsUpdate = true;
@@ -265,7 +265,7 @@ export function staticInstanceCells(mesh, range, size = 80) {
   return select;
 }
 
-export function movable(matrices, i, changed) {
+function movable(matrices, i, changed) {
   const stood = new Matrix4().fromArray(matrices, i);
   return {
     x: matrices[i + 12],
@@ -278,6 +278,19 @@ export function movable(matrices, i, changed) {
       changed();
     },
   };
+}
+
+export function meshPosts(mesh, x, z, reach) {
+  const { array } = mesh.instanceMatrix;
+  const near = [];
+  for (let i = 0; i < mesh.count * 16; i += 16)
+    if (Math.hypot(array[i + 12] - x, array[i + 14] - z) < reach)
+      near.push(
+        movable(array, i, () => {
+          mesh.instanceMatrix.needsUpdate = true;
+        }),
+      );
+  return near;
 }
 
 export function fixedFrustum(mesh, box) {

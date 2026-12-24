@@ -148,3 +148,81 @@ test('a branch that turns off keeps its own line when another street goes straig
   laneEnds(net);
   assert.deepEqual(net.edges.find((e) => e.b === 'w').pts, branch);
 });
+
+const streetNet = (streets, opts) => {
+  const nodes = new Map();
+  const edges = streets.map(({ from, to, pts, limit = 50, ow = 0 }) => {
+    const line = pts.map(([x, z]) => ({ x, z }));
+    nodes.set(from, { id: from, ...line[0] }).set(to, { id: to, ...line.at(-1) });
+    return { kind: 'town', limit, name: 'Ring', a: from, b: to, ow, nl: ow ? [1, 0] : [1, 1], pts: line };
+  });
+  return new Net(nodes, edges, [], opts);
+};
+
+test('a turning place at the end of a street is no loop, a ring of houses is one', () => {
+  const loopOf = (side) =>
+    streetNet(
+      [
+        {
+          from: 's',
+          to: 'j',
+          pts: [
+            [0, 90],
+            [0, 0],
+          ],
+        },
+        {
+          from: 'j',
+          to: 'j',
+          pts: [
+            [0, 0],
+            [-40, 0],
+            [-40, -side],
+            [0, -side],
+            [0, 0],
+          ],
+        },
+      ],
+      { loops: 40 },
+    );
+  for (const [side, loops] of [
+    [1, 0],
+    [30, 1],
+  ]) {
+    const net = loopOf(side);
+    net.merge([]);
+    assert.equal(net.edges.filter((e) => e.a === e.b).length, loops, `${side} m deep`);
+  }
+});
+
+test('a speck of street with another speed limit takes the limit of the street around it', () => {
+  const limitsWith = (length) => {
+    const net = streetNet(
+      [
+        {
+          from: 'a',
+          to: 'b',
+          limit: 70,
+          pts: [
+            [0, 0],
+            [200, 0],
+          ],
+        },
+        {
+          from: 'b',
+          to: 'c',
+          limit: 30,
+          pts: [
+            [200, 0],
+            [200 + length, 0],
+          ],
+        },
+      ],
+      { strictLimits: true },
+    );
+    net.joinPasses();
+    return net.edges.map((e) => e.limit);
+  };
+  assert.deepEqual(limitsWith(5), [70]);
+  assert.deepEqual(limitsWith(40), [70, 30]);
+});

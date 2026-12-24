@@ -2,12 +2,22 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { createHash } from 'node:crypto';
 import { shopLabel, storeDirectory } from './city_shops.js';
 import { groundKind, partGeometry, shopKind } from './build_buildings.js';
 import { CITY, cityTown, defaultCache, loadGround, loadRegion, projector, rings } from './build_city.js';
+import { writeHouseKinds } from './build_house_kinds.js';
 import { bulkArchives, cityRecord } from './city_sources.js';
-import { fetchBulk, gmlMembers, readMember, utmToLatLon, zipEntries } from './lod2_bulk.js';
-import { BUILDING_TILE, GROUND, ON_ROAD, encodeBuildingTile, tileOf } from '../js/core/tiles.js';
+import { buildingFiles, fetchBulk, gmlMembers, readMember, utmToLatLon } from './lod2_bulk.js';
+import {
+  BUILDING_TILE,
+  GROUND,
+  ON_ROAD,
+  decodeBuildingTile,
+  encodeBuildingTile,
+  groupFlags,
+  tileOf,
+} from '../js/core/tiles.js';
 
 const ROOT = path.join(import.meta.dirname, '..');
 export const CITY_DIR = path.join(ROOT, 'public/towns', CITY.id, 'v' + CITY.version);
@@ -90,8 +100,7 @@ export async function cityParts(files, toGame, keep, log = () => {}, zone = 32) 
   const seen = new Set();
   const out = [];
   for (const file of files)
-    for await (const entry of zipEntries(file)) {
-      if (!/\.gml$/i.test(entry.name)) continue;
+    for await (const entry of buildingFiles(file)) {
       let n = 0;
       for await (const member of gmlMembers(entry))
         for (const raw of readMember(member)) {
@@ -111,7 +120,7 @@ export async function cityParts(files, toGame, keep, log = () => {}, zone = 32) 
           };
           const g = partGeometry(part, toGame);
           if (g && keep(g.c)) {
-            out.push({ id: g.id, c: g.c, foot: g.foot, rec: partRecord(g) });
+            out.push({ id: g.id, c: g.c, foot: g.foot, bridge: raw.bridge, rec: partRecord(g) });
             n++;
           }
         }
@@ -120,14 +129,16 @@ export async function cityParts(files, toGame, keep, log = () => {}, zone = 32) 
   return out;
 }
 
-export function tileParts(parts, flagOf) {
+export const buildingGroup = (id) => groupFlags(createHash('sha256').update(String(id)).digest().readUInt16LE() + 1);
+
+export function tileParts(parts, flagOf, stripsOf = () => undefined) {
   const tiles = new Map();
   for (const g of parts) {
     const rec = g.rec;
     const [i, j] = tileOf(rec[1][0], rec[1][1]);
     const k = i + ',' + j;
     if (!tiles.has(k)) tiles.set(k, { i, j, list: [] });
-    tiles.get(k).list.push({ rec, flag: flagOf(g), id: g.id });
+    tiles.get(k).list.push({ rec, flag: flagOf(g), id: g.id, strips: stripsOf(g) });
   }
   return [...tiles.values()]
     .sort((p, q) => p.j - q.j || p.i - q.i)
@@ -328,6 +339,7 @@ export async function buildBuildings({
   shopsOnly = false,
   cachedGround = false,
   facadeFile,
+  offline = false,
 }) {
   const graph = JSON.parse(fs.readFileSync(path.join(dir, 'graph.json'), 'utf8'));
   const town = cityTown();
@@ -353,7 +365,7 @@ export async function buildBuildings({
   const local = (poly) => poly.map(([x, z]) => ({ x: o.x + dx + x, z: o.z + dz + z }));
   const siteArea = (town.site.area || []).map(local);
   const siteDrop = (town.site.drop || []).map(local);
-  const kept = parts.filter((g) => !siteDrop.some((poly) => inside(g.c, poly)));
+  const kept = parts.filter((g) => !g.bridge && !siteDrop.some((poly) => inside(g.c, poly)));
   for (const g of kept) if (siteArea.some((poly) => inside(g.c, poly))) g.rec[0] = 's';
   const onRoad = roadTest(graph);
   const tiles = tileParts(kept, (g) => (onRoad(g.foot) ? ON_ROAD : 0));
@@ -390,6 +402,7 @@ export async function buildBuildings({
     const { bakeFacades } = await import('./city_facades.js');
     console.log(bakeFacades(dir, kept, JSON.parse(fs.readFileSync(facadeFile))));
   }
+  console.log('building ages', await writeHouseKinds(dir, cityRecord(CITY.id), { offline }));
   const list = index.buildings.tiles;
   const raw = list.reduce((s, t) => s + t[3], 0);
   const gz = list.reduce((s, t) => s + t[4], 0);
@@ -399,34 +412,45 @@ export async function buildBuildings({
   );
 }
 
-export function writeCityTiles(dir, city, tiles, groundTiles, shops, attribution) {
+export function graphFile(dir) {
+  const text = fs.readFileSync(path.join(dir, 'graph.json'));
+  return { file: 'graph.json', bytes: text.length, gzip: zlib.gzipSync(text, { level: 9 }).length };
+}
+
+export function lookTable(list) {
+  return list.flatMap(({ flag, strips }, k) => (flag || strips ? [{ k, flag, strips }] : []));
+}
+
+export function writeCityTiles(dir, city, tiles, groundTiles, shops, attribution, { apart = null } = {}) {
   const list = [];
   for (const t of tiles) {
     const bytes = encodeBuildingTile(
       t.i,
       t.j,
       t.list.map((p) => p.rec),
-      t.list.map((p) => p.flag),
+      apart ? [] : t.list.map((p) => p.flag),
       (groundTiles.get(t.i + ',' + t.j) || {}).g || null,
+      apart ? lookTable(t.list) : null,
+      apart,
     );
     fs.writeFileSync(path.join(dir, `t_${t.i}_${t.j}.bin`), bytes);
-    list.push([t.i, t.j, t.list.length, bytes.length, zlib.gzipSync(bytes, { level: 9 }).length]);
+    const count = apart ? decodeBuildingTile(bytes).parts.length : t.list.length;
+    list.push([t.i, t.j, count, bytes.length, zlib.gzipSync(bytes, { level: 9 }).length]);
   }
-  const graphText = fs.readFileSync(path.join(dir, 'graph.json'));
   const index = {
     id: city.id,
     version: city.version,
     attribution,
-    graph: { file: 'graph.json', bytes: graphText.length, gzip: zlib.gzipSync(graphText, { level: 9 }).length },
+    graph: graphFile(dir),
     buildings: {
       size: BUILDING_TILE.size,
       format: BUILDING_TILE.version,
-      parts: tiles.reduce((n, t) => n + t.list.length, 0),
+      parts: list.reduce((n, [, , count]) => n + count, 0),
       onRoad: tiles.reduce((s, t) => s + t.list.filter((p) => p.flag & ON_ROAD).length, 0),
       tiles: list,
     },
   };
-  storeDirectory(dir, index, shops);
+  storeDirectory(dir, index, shops, { apart: !!apart });
   return index;
 }
 

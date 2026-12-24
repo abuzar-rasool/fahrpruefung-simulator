@@ -1,4 +1,5 @@
 import { distanceTo, squaresAround } from './squares.js';
+import { addAll } from '../core/util.js';
 
 const JUMP = 64;
 const LOOK_AGAIN = 24;
@@ -22,7 +23,7 @@ export function squareStream({ builders, range, place, drop, clock = () => perfo
 
   function* build(key) {
     const made = [];
-    for (const builder of builders) if (builder.has(key)) made.push(...(yield* builder.build(key)));
+    for (const builder of builders) if (builder.has(key)) addAll(made, yield* builder.build(key));
     return made;
   }
 

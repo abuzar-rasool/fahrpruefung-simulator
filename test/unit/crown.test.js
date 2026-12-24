@@ -25,3 +25,28 @@ test('the street tree of the game is no longer as wide at the top as in the midd
   const top = Math.max(...position.array.filter((_, i) => i % 3 === 1));
   assert.ok(radiusNear(position.array, top * 0.62, 0.7) > 1.35 * radiusNear(position.array, top * 0.95, 0.5));
 });
+
+test('the inside of a crown is leaves that close around the trunk, for no more triangles than before', () => {
+  const geo = propsLoad();
+  const used = ({ index, attributes }, name, test) =>
+    [...new Set(index.array)].filter((i) => test(attributes[name].getX(i), attributes[name].getY(i)));
+  for (const name of ['linde0', 'linde1', 'kastanie0', 'kastanie1', 'saeule0']) {
+    for (const part of ['_wood', '_wood1'])
+      assert.deepEqual(
+        used(geo[name + part], 'color', (r, g) => g > r * 1.05),
+        [],
+        'no dark block is left in ' + name + part,
+      );
+    const leaf = geo[name + '_leaf'];
+    const { position, uv, normal, color } = leaf.attributes;
+    assert.ok([uv, normal, color].every((a) => a.count === position.count));
+    assert.equal(leaf.index.count, ((position.count - 56) / 4) * 6 + 84 * 3);
+    assert.ok(Math.max(...leaf.index.array) < position.count);
+    const heart = Array.from({ length: 56 }, (_, k) => position.count - 56 + k);
+    const low = Math.min(...heart.map((i) => position.getY(i)));
+    const foot = heart.filter((i) => position.getY(i) < low + 0.05);
+    assert.equal(foot.length, 8);
+    assert.ok(foot.every((i) => Math.hypot(position.getX(i), position.getZ(i)) < 0.16));
+  }
+  assert.ok(used(geo.birke0_wood, 'color', () => true).length > 100);
+});

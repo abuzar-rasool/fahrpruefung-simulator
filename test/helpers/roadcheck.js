@@ -1,8 +1,10 @@
+import { STONES } from '../../js/core/paving.js';
+import { surfaceKind } from '../../js/render/road-works.js';
 import { GeomBatch, RoadMask, edgeSurface, junctionSurface, portalReach } from '../../js/render/road-geom.js';
 import { armKerb, hasCorner } from '../../js/core/kerbs.js';
 
 const CELL = 4;
-const ROAD = ['asph', 'zone', 'ab', 'bay'];
+const ROAD = ['asph', 'zone', 'ab', 'bay', ...STONES];
 const WALK = ['walk', 'kerb', 'kwalk', 'kkerb', 'kbay'];
 
 class TagBatch extends GeomBatch {
@@ -22,7 +24,7 @@ const raised = (e) => (e.levels || []).some((l) => l[2] !== 0) || e.kind === 'mo
 export function surfaceOf(M) {
   const B = {};
   for (const k of ['asph', 'zone']) B[k] = new TagBatch(k, []);
-  for (const k of ['ab', 'gravel', 'white', 'walk', 'kerb', 'kerbV', 'iron', 'red', 'green', 'bay', 'rail'])
+  for (const k of [...STONES, 'ab', 'gravel', 'white', 'walk', 'kerb', 'kerbV', 'iron', 'red', 'green', 'bay', 'rail'])
     B[k] = new TagBatch(k);
   const K = {
     walk: new TagBatch('kwalk'),
@@ -37,7 +39,7 @@ export function surfaceOf(M) {
       b.tag = tag;
     }
   };
-  const surf = (e) => (e.vb ? B.bay : e.zone ? B.zone : e.kind === 'ramp' ? B.ab : B.asph);
+  const surf = (e) => B[surfaceKind(e)];
   const reach = portalReach(M);
   const mask = new RoadMask();
   const kerbJobs = [];

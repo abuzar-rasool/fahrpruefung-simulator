@@ -4,6 +4,7 @@ import { LAMP_LIMIT } from './tone.js';
 import { CLEAR_DAY, illuminanceToScene, skyOutput } from './light.js';
 import { upholsteryWeave } from './cabin-detail.js';
 import { ENV_TEX, roadFinish } from './surfaces.js';
+import { TEXTURE_SCALE } from './road-geom.js';
 import { MODELS_HDR } from '../data/models_tex.js';
 import { clamp, hyp, mulberry32 } from '../core/util.js';
 import { SIM } from '../core/state.js';
@@ -765,6 +766,21 @@ function surfaceData(m) {
   if (renderer.gpuEnv) delete data.envP;
   return data;
 }
+const STONE_PHOTOS = {
+  gutter: {
+    d: new URL('../../assets/textures/gutter_cobble_albedo.webp', import.meta.url).href,
+    n: new URL('../../assets/textures/gutter_cobble_normal.webp', import.meta.url).href,
+  },
+  setts: {
+    d: new URL('../../assets/textures/road_setts_albedo.webp', import.meta.url).href,
+    n: new URL('../../assets/textures/road_setts_normal.webp', import.meta.url).href,
+  },
+  blocks: {
+    d: new URL('../../assets/textures/road_blocks_albedo.webp', import.meta.url).href,
+    n: new URL('../../assets/textures/road_blocks_normal.webp', import.meta.url).href,
+  },
+};
+const STONE_LAYERS = { 5: ['gutter', 1.09], 6: ['setts', 2.5], 7: ['blocks', 1.92] };
 function envSurfaces() {
   if (!ENV_TEX.ready) return;
   ENV_TEX.ready.then(() => {
@@ -813,12 +829,10 @@ function envSurfaces() {
       },
     };
     const kerbTex = ENV_TEX.img.gran_d?.width ? { d: tex('gran_d', 1, 1.2), n: tex('gran_n', 0, 1.2) } : null;
-    const gutterTex = MAP.info?.city
-      ? {
-          d: webTex(new URL('../../assets/textures/gutter_cobble_albedo.webp', import.meta.url).href, true, 1 / 0.24),
-          n: webTex(new URL('../../assets/textures/gutter_cobble_normal.webp', import.meta.url).href, false, 1 / 0.24),
-        }
-      : null;
+    const stoneTex = (name, size) => ({
+      d: webTex(STONE_PHOTOS[name].d, true, 1 / (TEXTURE_SCALE * size)),
+      n: webTex(STONE_PHOTOS[name].n, false, 1 / (TEXTURE_SCALE * size)),
+    });
     const finish = MAP.info?.city ? roadFinish(renderer.gpuSurfaces) : null;
     const swap = new Map();
     scene.traverse((o) => {
@@ -846,13 +860,14 @@ function envSurfaces() {
         o.material = n;
         return;
       }
-      if (rk === 5 && gutterTex) {
+      if (MAP.info?.city && STONE_LAYERS[rk]) {
         let n = swap.get(m);
         if (!n) {
+          const photo = stoneTex(...STONE_LAYERS[rk]);
           n = new THREE.MeshStandardMaterial({
             color: m.color,
-            map: gutterTex.d,
-            normalMap: gutterTex.n,
+            map: photo.d,
+            normalMap: photo.n,
             normalScale: new THREE.Vector2(0.95, 0.95),
             roughness: 0.85,
             metalness: 0,

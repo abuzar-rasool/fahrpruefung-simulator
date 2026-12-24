@@ -6,7 +6,7 @@ import {
   QuaternionKeyframeTrack,
   VectorKeyframeTrack,
 } from 'three';
-import { smooth01, TAU } from '../core/util.js';
+import { smooth01, TAU, addAll } from '../core/util.js';
 
 const X = new Vector3(1, 0, 0);
 const Y = new Vector3(0, 1, 0);
@@ -176,7 +176,7 @@ export function gait(body, source) {
       const t = i / n;
       times.push(t);
       pose(t, m);
-      tracks.forEach(([o, k], j) => values[j].push(...o[k].toArray()));
+      tracks.forEach(([o, k], j) => addAll(values[j], o[k].toArray()));
     }
     return new AnimationClip(
       name,

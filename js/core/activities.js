@@ -79,15 +79,24 @@ export function placeMappedStops(edges, points) {
 }
 
 const STOP_REACH = 45;
+const SAME_STREET_REACH = 90;
+const NAME_REACH = 140;
+const STREET_REACH = 175;
 const BIKE_SPOT = { least: 3, share: 0.3, full: 8 };
 
-function nameStop(e, facts) {
+function nameStop(e, facts, streets) {
   const { s, side } = e.bus;
   const p = e.poly.at(s + side * STOP_POLE);
   const d = side * (e.hw + 2);
-  const hits = stopsNear(facts, p.x - p.dz * d, p.z + p.dx * d, STOP_REACH).filter((stop) => !stop.tram);
-  const here = hits.find((stop) => stop.edge === e.id && e.poly.project(stop.x, stop.z).d * side > 0);
-  const { name, lines, perHour } = here || hits[0] || {};
+  const hits = stopsNear(facts, p.x - p.dz * d, p.z + p.dx * d, STREET_REACH).filter((stop) => !stop.tram);
+  const here = hits.filter((stop) => stop.edge === e.id && stop.dist <= SAME_STREET_REACH);
+  const { name, lines, perHour } =
+    here.find((stop) => stop.side === side) ||
+    hits.find((stop) => stop.dist <= STOP_REACH) ||
+    here[0] ||
+    hits.find((stop) => stop.dist <= NAME_REACH) ||
+    hits.find((stop) => e.street && streets.get(stop.edge) === e.street) ||
+    {};
   if (name) Object.assign(e.bus, { name, lines, perHour });
 }
 
@@ -99,10 +108,11 @@ export function applyStreetFacts(edges, facts) {
     if (kind !== 'accidents' || bike < BIKE_SPOT.least || bike < count * BIKE_SPOT.share) continue;
     for (const id of nodes) spots.set(id, Math.max(spots.get(id) || 0, Math.min(1, bike / BIKE_SPOT.full)));
   }
+  const streets = new Map(edges.map((e) => [e.id, e.street]));
   for (const e of edges) {
     const { perDay } = facts.traffic.get(e.id) || {};
     if (perDay) e.perDay = perDay;
-    if (e.bus) nameStop(e, facts);
+    if (e.bus) nameStop(e, facts, streets);
     const riders = Math.max(e.fstr ? 1 : 0, roomForRiders(e) ? Math.max(spots.get(e.a) || 0, spots.get(e.b) || 0) : 0);
     if (riders && !e.oneway) e.riders = riders;
   }

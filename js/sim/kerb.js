@@ -59,6 +59,8 @@ function wheelAt(x, z, h, k) {
   return { x: x + c * lon - s * sd * TYRE.side, z: z + s * lon + c * sd * TYRE.side };
 }
 
+export const wheelsOf = ({ x, z, h }) => WHEELS.map((_, k) => wheelAt(x, z, h, k));
+
 function streetUnder(streets, w) {
   let street = null;
   for (const e of streets) {

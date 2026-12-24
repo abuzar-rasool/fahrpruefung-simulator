@@ -1,11 +1,12 @@
 import { Color, DataUtils } from 'three';
 import { heightAt } from '../core/levels.js';
+import { stonesOf } from '../core/paving.js';
 import { bridgeFaces, bridgeSections, embankments } from './bridges.js';
 import { profileLine, roadProfiles } from './road-height.js';
 import { BUILDING_TILE, ON_ROAD } from '../core/tiles.js';
 import { GLOW_KINDS, GeoB, LOD2_KINDS, LOOKS, ROOF_COLOURS, WALL_COLOURS, lod2Set, meshPart } from './lod2mesh.js';
 import { SQUARE } from './squares.js';
-import { farTrees, nearRoadFor, tileAreas, tileDetail, tileGround } from './stream-detail.js';
+import { farTrees, streetsNear, tileAreas, tileDetail, tileGround } from './stream-detail.js';
 
 export const STREAM_TILE = SQUARE;
 export const ROAD = { walkY: 0.13, kerbTop: 0.135, kerbW: 0.18, markY: 0.02, uv: 0.22 };
@@ -16,6 +17,8 @@ export const ROAD_COLOURS = {
   asph: 0x45484e,
   zone: 0x52555b,
   ab: 0x3e4147,
+  cobbles: 0x6c6a66,
+  paving: 0x77746e,
   walk: 0xa6a29a,
   kerb: 0x9b9790,
   kerbV: 0x7b7871,
@@ -29,7 +32,7 @@ export function graphRoads(graph) {
   const gaps = new Map(graph.duals.map(([i, g]) => [i, g]));
   const medians = new Map((graph.medians || []).map(([i, side]) => [i, side]));
   const nodes = graph.nodes.map(([x, z, f]) => ({ x, z, sig: !!(f & 1), arms: [] }));
-  const roads = graph.edges.map(([a, b, kind, f, , , sh], i) => {
+  const roads = graph.edges.map(([a, b, kind, f, , name, sh], i) => {
     const pts = [{ x: graph.nodes[a][0], z: graph.nodes[a][1] }];
     for (let k = 0; k + 1 < sh.length; k += 2) pts.push({ x: sh[k], z: sh[k + 1] });
     pts.push({ x: graph.nodes[b][0], z: graph.nodes[b][1] });
@@ -44,6 +47,7 @@ export function graphRoads(graph) {
     const sw = vb || f & 32 ? 0 : WALK_W[kind] || 0;
     const road = {
       i,
+      street: graph.names?.[name] || '',
       a,
       b,
       pts,
@@ -86,6 +90,44 @@ function armDir(road, end) {
   return { x: (b.x - a.x) / L, z: (b.z - a.z) / L };
 }
 
+export function mappedRoad(e, i, a, b, profile) {
+  const line = profile ? profileLine(e, profile) : e.poly;
+  const pts = line.p.map(({ x, z }, k) => (profile ? { x, z, y: heightAt(profile, line.cum[k]) } : { x, z }));
+  const kind = e.kind;
+  const vb = !!e.vb;
+  return {
+    i,
+    street: e.street || '',
+    a,
+    b,
+    pts,
+    kind,
+    spans: profile && profile.spans.length ? profile.spans : null,
+    sections: profile ? bridgeSections(e, line, pts, profile.spans, profile.over) : null,
+    hw: e.hw,
+    sw: e.sw || 0,
+    med: e.median ? e.median.sd : 0,
+    cs: e.cs || 0,
+    lw: e.lw,
+    nl: e.nl || [1, 1],
+    oneway: !!e.oneway,
+    vb,
+    lot: !!e.lot,
+    dead: !!e.dead,
+    surface: vb ? 'zone' : SURFACE[kind] || 'asph',
+    stones: stonesOf(e),
+    center: !!e.center,
+    edgeLine: !!e.edgeLine,
+    len: e.poly.len,
+    trimA: e.trimA || 0,
+    trimB: e.trimB || 0,
+    bus: e.bus || null,
+    zebra: e.zebra,
+    bay: e.bay ? { ...e.bay } : null,
+    laneEnd: e.laneEnd || null,
+  };
+}
+
 export function mapRoads(M) {
   const profiles = roadProfiles(M);
   const edges = M.edgeList;
@@ -94,43 +136,11 @@ export function mapRoads(M) {
   const nodes = M.nodeList.map((n) => ({ x: n.x, z: n.z, sig: n.type === 'light', arms: [] }));
   const roads = edges.map((e, i) => {
     const profile = profiles?.get(e);
-    const line = profile ? profileLine(e, profile) : e.poly;
-    const pts = line.p.map(({ x, z }, k) => (profile ? { x, z, y: heightAt(profile, line.cum[k]) } : { x, z }));
     const a = nodeAt.get(e.na.id);
     const b = nodeAt.get(e.nb.id);
-    const kind = e.kind;
-    const vb = !!e.vb;
     nodes[a].arms.push({ r: i, end: 0 });
     nodes[b].arms.push({ r: i, end: 1 });
-    return {
-      i,
-      a,
-      b,
-      pts,
-      kind,
-      spans: profile && profile.spans.length ? profile.spans : null,
-      sections: profile ? bridgeSections(e, line, pts, profile.spans, profile.over) : null,
-      hw: e.hw,
-      sw: e.sw || 0,
-      med: e.median ? e.median.sd : 0,
-      cs: e.cs || 0,
-      lw: e.lw,
-      nl: e.nl || [1, 1],
-      oneway: !!e.oneway,
-      vb,
-      lot: !!e.lot,
-      dead: !!e.dead,
-      surface: vb ? 'zone' : SURFACE[kind] || 'asph',
-      center: !!e.center,
-      edgeLine: !!e.edgeLine,
-      len: e.poly.len,
-      trimA: e.trimA || 0,
-      trimB: e.trimB || 0,
-      bus: e.bus || null,
-      zebra: e.zebra,
-      bay: e.bay ? { ...e.bay } : null,
-      laneEnd: e.laneEnd || null,
-    };
+    return mappedRoad(e, i, a, b, profile);
   });
   if (profiles) embankments(roads, nodes, roadIndex(roads, nodes), STREAM_TILE);
   return { roads, nodes };
@@ -419,8 +429,8 @@ function pack(src, ox, oz, opts = {}) {
     const one = DataUtils.toHalfFloat(1);
     for (let v = 0; v < count; v++) {
       for (let q = 0; q < 3; q++) out.col[v * 4 + q] = DataUtils.toHalfFloat(src.col[v * 3 + q]);
-      const glazing = src.glazing?.[v];
-      out.col[v * 4 + 3] = glazing ? DataUtils.toHalfFloat(glazing) : one;
+      const alpha = src.glazing?.[v] || src.trims?.[v];
+      out.col[v * 4 + 3] = alpha ? DataUtils.toHalfFloat(alpha) : one;
     }
   }
   if (opts.seed) out.seed = new Float32Array(src.sd);
@@ -542,7 +552,7 @@ export function meshTile(job) {
   }
   if (detail && extra.yardSign && extra.yardSign.n)
     meshes.push({ mat: 'yardSign', shadow: false, ...pack(extra.yardSign, ox, oz) });
-  if (shell) treeBlobs(shell, farTrees(ground, nearRoadFor(roads, keys)));
+  if (shell) treeBlobs(shell, farTrees(ground, streetsNear(roads, keys)));
   const surf = { asph: new Buf(), zone: new Buf(), ab: new Buf() };
   const walk = new Buf();
   const kerb = new Buf();
@@ -555,7 +565,7 @@ export function meshTile(job) {
     if (r.lot) continue;
     const core = slicePts(r.pts, r.trimA, r.len - r.trimB);
     if (core.length < 2) continue;
-    if (shell) strip(shellRoad, core, -r.hw, r.hw, 0, inTile, tint[r.surface]);
+    if (shell) strip(shellRoad, core, -r.hw, r.hw, 0, inTile, tint[r.stones ?? r.surface]);
     if (shell && r.sw) {
       if (r.med !== 1) strip(shellRoad, core, r.hw, r.hw + r.sw, ROAD.walkY, inTile, tint.walk);
       if (r.med !== -1) strip(shellRoad, core, -r.hw - r.sw, -r.hw, ROAD.walkY, inTile, tint.walk);
@@ -578,7 +588,7 @@ export function meshTile(job) {
   for (const ni of keys && (shell || drawRoads) ? keys.nodes : []) {
     const n = nodes[ni];
     const wide = n.arms.map((a) => roads[a.r]).sort((p, q) => q.hw - p.hw)[0];
-    if (shell) junctionPatch(shellRoad, n, roads, 0.004, tint[wide.surface]);
+    if (shell) junctionPatch(shellRoad, n, roads, 0.004, tint[wide.stones ?? wide.surface]);
     if (drawRoads) {
       junctionPatch(surf[wide.surface], n, roads, 0.004);
       corners(walk, kerb, kerbV, n, roads);

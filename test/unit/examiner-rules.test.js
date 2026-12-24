@@ -1,9 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { BIKE_GAP, bikeGapNeed } from '../../js/sim/cyclist-room.js';
 import {
-  BIKE_GAP,
   EX,
-  bikeGapNeed,
   bikeLookCheck,
   exLook,
   exStep,
@@ -14,6 +13,7 @@ import {
 import { TR, mkVeh, updatePlayerNav } from '../../js/sim/traffic.js';
 import { JAM } from '../../js/sim/jam.js';
 import { MAP } from '../../js/core/map.js';
+import { Poly } from '../../js/core/util.js';
 import { exam } from '../helpers/game.js';
 
 const DT = 1 / 60;
@@ -116,6 +116,19 @@ test('after waiting beside a cyclist, steering towards them or staying close sti
   assert.deepEqual(drive(staying, 1, { v: 3, bikeV: 2.7 }), ['bikegap']);
 });
 
+test('a cyclist who rides up beside the car from behind and then brakes is not passed too closely', () => {
+  const ridesUp = () => {
+    const side = besideCyclist({ gap: 0.5, v: 5 });
+    side.w.x = -4;
+    drive(side, 1.5, { v: 3.5 });
+    return side;
+  };
+  const beside = ridesUp();
+  assert.deepEqual(drive(beside, 2, { v: 3.5, bikeV: 1 }), []);
+  assert.ok(beside.P.x - beside.w.x > 3.05, 'the car is past the cyclist');
+  assert.deepEqual(drive(ridesUp(), 1, { v: 3.5, bikeV: 3, z: 0.4 }), ['bikegap']);
+});
+
 test('pulling up close beside a waiting cyclist counts, and so does passing one who stood away from a junction', () => {
   const pullUp = besideCyclist({ gap: 0.9 });
   pullUp.P.x = -8;
@@ -144,6 +157,50 @@ test('a cyclist who leaves the cycle lane beside the car gives the driver a mome
   const squeezed = start();
   squeezed.w.z -= 0.4;
   assert.deepEqual(drive(squeezed, 0.1), ['bikegap'], 'the distance to a cycle lane is needed all the time');
+});
+
+function besideAdvisoryCyclist({ x = 0, ...scene }) {
+  const { P, w } = besideCyclist({ gap: 0.9, apDist: 120, ...scene });
+  const line = new Poly([
+    { x: -500, z: 0 },
+    { x: 500, z: 0 },
+  ]);
+  const advisory = [{ start: 0, end: 1, sides: 3 }];
+  P.e = { kind: 'main', hw: 6, lw: 3.25, len: 1000, trimA: 0, trimB: 0, advisory, lane: [line, line] };
+  Object.assign(w, { x, e: P.e, idx: 0, s: 500, carLane: false, cycleLo: null, lo: 0 });
+  return { P, w };
+}
+
+test('a cyclist on an advisory lane who comes from behind gives the driver a moment to react', () => {
+  const side = besideAdvisoryCyclist({ x: -12, v: 8, speed: 5 });
+  assert.deepEqual(drive(side, 4), []);
+  assert.deepEqual(drive(side, 4, { bikeV: 4.5 }), []);
+  assert.deepEqual(drive(side, 1.5), ['bikegap'], 'staying close is a fault');
+  const passed = besideAdvisoryCyclist({ x: 6, v: 4, speed: 5 });
+  assert.deepEqual(drive(passed, 4), ['bikegap'], 'so is passing one who rode ahead');
+});
+
+test('a driver who turns into a street beside a cyclist on an advisory lane has a moment to react', () => {
+  const leaving = (type) => {
+    const side = besideAdvisoryCyclist({ v: 4.5, speed: 5 });
+    side.P.jx = { node: { type } };
+    drive(side, 0.5);
+    side.P.jx = null;
+    return drive(side, 2.5);
+  };
+  assert.deepEqual(leaving('light'), []);
+  assert.deepEqual(leaving('pass'), ['bikegap'], 'a joint of the same street is no junction');
+});
+
+test('beside an advisory lane, 1 m is a slight fault and less is a serious one', () => {
+  const levels = (gap) => {
+    drive(besideAdvisoryCyclist({ x: 6, gap, v: 4, speed: 5 }), 4);
+    return EX.faults.map((f) => f.code + f.sev);
+  };
+  assert.deepEqual(levels(1.6), []);
+  assert.deepEqual(levels(1.2), ['bikegap1']);
+  assert.match(EX.faults[0].en, /advisory cycle lane/);
+  assert.deepEqual(levels(0.8), ['bikegap2']);
 });
 
 function straightRoad(extra = {}) {

@@ -5,6 +5,7 @@ import { EX, exSummary } from '../sim/examiner.js';
 import { P } from '../sim/player.js';
 import { HT } from '../input/headtrack.js';
 import { pictureReport } from '../render/view.js';
+import { APP } from '../ui/actions.js';
 import { closeDialog, openDialog } from '../ui/dialog.js';
 import { $ } from '../ui/dom.js';
 import { touchOn } from './touch.js';
@@ -492,7 +493,16 @@ function onFace(on) {
   }
 }
 
+const takesRequests = () => analyticsEnabled() && consentGiven() && ready() && !fromDevelopment();
+
+function requestCity(name) {
+  if (!takesRequests()) return false;
+  track('city_requested', { city: name });
+  return true;
+}
+
 function wire() {
+  Object.assign(APP, { takesRequests, requestCity });
   busOn('loadFailed', (reason) => {
     ph.loadFailure = reason;
     sendLoadFailure();

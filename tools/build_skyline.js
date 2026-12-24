@@ -15,38 +15,61 @@ const LANDMARKS = [
 
 const round = (v, k) => Math.round(v * k) / k;
 
-function towers(id) {
-  const dir = path.join(towns, id, 'v1');
-  const read = (name) => JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
-  const [lat0, lon0, dx, dz] = read('graph.json').geo;
+export function towersOf(parts, [lat0, lon0, dx, dz]) {
   const back = projector(lat0, lon0).back;
   const out = [];
-  for (const [i, j] of read('index.json').buildings.tiles) {
-    const { parts } = decodeBuildingTile(new Uint8Array(fs.readFileSync(path.join(dir, `t_${i}_${j}.bin`))));
-    for (const [, [x, z, hl, hw, ang], walls] of parts) {
-      const height = Math.max(0, ...walls.flatMap((w) => w.filter((_, k) => k % 3 === 1))) / 10;
-      if (height < TALL || Math.min(hl, hw) < SLIM) continue;
-      const { lat, lon } = back(x - dx, z - dz);
-      out.push([
-        round(lat, 1e5),
-        round(lon, 1e5),
-        Math.round(height),
-        round(hl, 1),
-        round(hw, 1),
-        round(ang, 100) || 0,
-        0,
-      ]);
-    }
+  for (const [, [x, z, hl, hw, ang], walls] of parts) {
+    const height = Math.max(0, ...walls.flatMap((w) => w.filter((_, k) => k % 3 === 1))) / 10;
+    if (height < TALL || Math.min(hl, hw) < SLIM) continue;
+    const { lat, lon } = back(x - dx, z - dz);
+    out.push([
+      round(lat, 1e5),
+      round(lon, 1e5),
+      Math.round(height),
+      round(hl, 1),
+      round(hw, 1),
+      round(ang, 100) || 0,
+      0,
+    ]);
   }
   return out;
 }
 
+function towers(id) {
+  const dir = path.join(towns, id, 'v1');
+  const read = (name) => JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
+  const { geo, skyline } = read('graph.json');
+  if (skyline || fs.existsSync(path.join(dir, 'houses.json'))) return [];
+  return read('index.json').buildings.tiles.flatMap(([i, j]) => {
+    const { parts } = decodeBuildingTile(new Uint8Array(fs.readFileSync(path.join(dir, `t_${i}_${j}.bin`))));
+    return towersOf(parts, geo);
+  });
+}
+
+const same = (o, t) => Math.hypot(o[0] - t[0], (o[1] - t[1]) * 0.64) < 0.00007 && o[2] >= t[2];
+
+export function skylineOf(list, first = []) {
+  const out = [...first];
+  for (const t of list) if (!out.some((o) => same(o, t))) out.push(t);
+  return out.sort((a, b) => b[2] - a[2] || a[0] - b[0] || a[1] - b[1]);
+}
+
+export const landmarksIn = (inside) =>
+  LANDMARKS.filter(({ lat, lon }) => inside(lat, lon)).map((l) => [
+    l.lat,
+    l.lon,
+    l.height,
+    l.half,
+    l.half,
+    0,
+    l.from || 0,
+  ]);
+
 export function buildSkyline() {
-  const list = LANDMARKS.map((l) => [l.lat, l.lon, l.height, l.half, l.half, 0, l.from || 0]);
-  for (const id of fs.readdirSync(towns).sort())
-    for (const t of towers(id))
-      if (!list.some((o) => Math.hypot(o[0] - t[0], (o[1] - t[1]) * 0.64) < 0.00007 && o[2] >= t[2])) list.push(t);
-  list.sort((a, b) => b[2] - a[2] || a[0] - b[0] || a[1] - b[1]);
+  const list = skylineOf(
+    fs.readdirSync(towns).sort().flatMap(towers),
+    landmarksIn(() => true),
+  );
   const rows = list.map((t) => '  ' + JSON.stringify(t).replaceAll(',', ', ') + ',').join('\n');
   fs.writeFileSync(path.join(root, 'js', 'data', 'skyline.js'), 'export const SKYLINE = [\n' + rows + '\n];\n');
   console.log(list.length, 'towers', list.slice(0, 8));

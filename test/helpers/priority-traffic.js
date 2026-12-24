@@ -24,7 +24,7 @@ function reasonToStand(v, n) {
   if (c.out.narrow || v.e.narrow || v.e.rail != null || v.e.bus) return 'road';
   if (v.sb > 0) return 'brake test';
   if (v.jamHold) return 'holds a queue';
-  if (v.fresh) return 'waits out of sight for the learner';
+  if (v.fresh || (v.situation && !v.v0f)) return 'waits out of sight for the learner';
   return null;
 }
 

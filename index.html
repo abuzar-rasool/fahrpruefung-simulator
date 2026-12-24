@@ -2,10 +2,11 @@
 <html lang="en" data-lang="en" data-game="./drive.html">
 <head>
 <meta charset="utf-8">
+<meta name="tdm-reservation" content="1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://eu-assets.i.posthog.com; connect-src 'self' https://eu.i.posthog.com https://eu-assets.i.posthog.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title data-de="Glowlane – Mach deine Fehler hier. Fahrprüfung im Browser üben" data-en="Glowlane – Make your mistakes here. German driving test simulator">Glowlane – Make your mistakes here. German driving test simulator</title>
-<meta name="description" content="Practise the German practical driving test in your browser: real streets in Offenbach and Frankfurt, and an examiner who writes down every mistake. Free. Play it on a laptop or computer. Die praktische Fahrprüfung am Computer üben, kostenlos.">
+<meta name="description" content="Practise the German practical driving test in your browser: the real streets of Frankfurt, Offenbach, Paderborn and Bamberg, and an examiner who writes down every mistake. Free. Play it on a laptop or computer. Die praktische Fahrprüfung am Computer üben, kostenlos.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Glowlane – the free German driving test simulator">
 <meta property="og:description" content="Not available on phones. Play it on a laptop or computer.">
@@ -42,7 +43,7 @@
     </div>
     <p class="about forPhone"><span class="de">Kostenloser Fahrprüfungs-Simulator.</span><span class="en">The free German driving test simulator.</span></p>
     <p class="about forDrive"><span class="de">Am Computer öffnet der Link direkt diese Fahrt.</span><span class="en">On your computer, the link opens this drive right away.</span></p>
-    <p class="lead forDesk"><span class="de">Glowlane ist die praktische Fahrprüfung für die Klasse B, zum Üben im Browser. Du fährst durch Offenbach und Frankfurt. Ein Prüfer sagt den Weg an und schreibt jeden Fehler mit.</span><span class="en">Glowlane is the German practical driving test for a car licence, to practise in your browser. You drive through Offenbach and Frankfurt. An examiner tells you where to go and writes down every mistake.</span></p>
+    <p class="lead forDesk"><span class="de">Glowlane ist die praktische Fahrprüfung für die Klasse B, zum Üben im Browser. Du fährst durch Frankfurt, Offenbach, Paderborn oder Bamberg. Ein Prüfer sagt den Weg an und schreibt jeden Fehler mit.</span><span class="en">Glowlane is the German practical driving test for a car licence, to practise in your browser. You drive through Frankfurt, Offenbach, Paderborn or Bamberg. An examiner tells you where to go and writes down every mistake.</span></p>
     <div class="actions">
       <a class="go" href="./drive.html" data-play><span class="first"><span class="de">Kostenlos losfahren</span><span class="en">Drive for free</span></span><span class="again"><span class="de">Weiterfahren</span><span class="en">Keep driving</span></span></a>
       <button class="go send" type="button"><span class="de">Link an den Computer schicken</span><span class="en">Send the link to your computer</span></button>
@@ -121,9 +122,11 @@
 <section class="town" aria-labelledby="townT">
   <div class="townText">
     <div class="sign"><h2 id="townT">Offenbach am Main</h2><p id="signSub">Glowlane</p></div>
-    <div class="townPick" role="group" aria-label="Stadt · City"><button type="button" data-town="offenbach" aria-pressed="true">Offenbach</button><button type="button" data-town="frankfurt" aria-pressed="false">Frankfurt</button></div>
+    <div class="townPick" role="group" aria-label="Stadt · City"><button type="button" data-town="offenbach" aria-pressed="true">Offenbach</button><button type="button" data-town="frankfurt" aria-pressed="false">Frankfurt</button><button type="button" data-town="paderborn" aria-pressed="false">Paderborn</button><button type="button" data-town="bamberg" aria-pressed="false">Bamberg</button></div>
     <p data-for="offenbach"><span class="de">Die ganze Stadt: 406 Kilometer Straße und 673 Straßennamen. Die Häuser stehen da, wo sie wirklich stehen, denn ihre Form kommt aus amtlichen Vermessungsdaten.</span><span class="en">The whole city: 406 kilometres of road and 673 street names. The houses stand where they really stand, because their shape comes from official survey data.</span></p>
     <p data-for="frankfurt" hidden><span class="de">Die Innenstadt zwischen Hochhäusern und Main, dazu die Straßen rund um die Prüfstellen Kalbach und Rebstock. Mit Radstreifen, Einbahnstraßen und viel Verkehr.</span><span class="en">The city centre between the towers and the river, plus the streets around the Kalbach and Rebstock test centres. With cycle lanes, one-way streets and plenty of traffic.</span></p>
+    <p data-for="paderborn" hidden><span class="de">Die ganze Stadt: 884 Kilometer Straße und 1227 Straßennamen. Vom engen Zentrum bis zur Autobahn A 33.</span><span class="en">The whole city: 884 kilometres of road and 1227 street names. From the narrow centre to the A 33 Autobahn.</span></p>
+    <p data-for="bamberg" hidden><span class="de">Die ganze Stadt: 316 Kilometer Straße und 587 Straßennamen. Mit engen Gassen, Kopfsteinpflaster und Brücken über die Regnitz.</span><span class="en">The whole city: 316 kilometres of road and 587 street names. With narrow lanes, cobbles and bridges over the Regnitz.</span></p>
     <a class="quiet" id="townGo" href="./drive.html?town=offenbach&amp;city=1&amp;route=exam"><span class="de">Hier fahren</span><span class="en">Drive here</span></a>
   </div>
   <img class="townMap" id="townMap" src="./landing/map-offenbach.svg" width="1000" height="1000" loading="lazy" alt="Straßennetz von Offenbach · Street map of Offenbach">
@@ -180,6 +183,7 @@
 <footer class="foot">
   <p><span class="de">Glowlane ist ein Hobbyprojekt. Beim Programmieren hat KI geholfen, deshalb kann auch der Prüfer einmal falsch liegen. Dann <a href="https://github.com/abuzar-rasool/fahrpruefung-simulator/issues">sag uns Bescheid</a>.</span><span class="en">Glowlane is a hobby project. AI helped with the programming, so the examiner can be wrong once in a while. If so, <a href="https://github.com/abuzar-rasool/fahrpruefung-simulator/issues">let us know</a>.</span></p>
   <p><span class="de">Diese Seite speichert nur deine Sprache. <span class="forDesk">Gezählt wird hier nichts. Im Simulator fragen wir dich vorher.</span><span class="forPhone">Deinen Besuch zählen wir anonym, ohne Cookies.</span></span><span class="en">This page only stores your language. <span class="forDesk">It counts nothing. In the simulator we ask you first.</span><span class="forPhone">We count your visit anonymously, without cookies.</span></span></p>
+  <p><span class="de">Du darfst Glowlane nicht kopieren, auch nicht mit KI: <a href="https://github.com/abuzar-rasool/fahrpruefung-simulator/blob/main/LICENSE">Lizenz</a>.</span><span class="en">You may not copy Glowlane, also not with AI: <a href="https://github.com/abuzar-rasool/fahrpruefung-simulator/blob/main/LICENSE">licence</a>.</span></p>
   <nav><a href="https://github.com/abuzar-rasool/fahrpruefung-simulator"><span class="de">Code auf GitHub</span><span class="en">Code on GitHub</span></a><a href="./privacy.html"><span class="de">Datenschutz</span><span class="en">Privacy</span></a><a href="https://www.openstreetmap.org/copyright"><span class="de">Karten: © OpenStreetMap-Mitwirkende</span><span class="en">Maps: © OpenStreetMap contributors</span></a></nav>
 </footer>
 <script type="module" src="./js/site/landing.js"></script>

@@ -51,6 +51,10 @@ export function useFacts(facts) {
   busEmit('factsReady');
 }
 
+export function addHazards(hazards) {
+  for (const [id, hint] of hintsByNode(hazards, junctionsHere(), MAP.nodes)) CITY.hints.set(id, hint);
+}
+
 export function practiceJunctions() {
   if (!CITY.facts) return [];
   const { skills } = loadProgress();
@@ -91,11 +95,8 @@ const LINK = /https:\/\/[^\s)]+/g;
 const inEnglish = (note) =>
   note
     .replace('bearbeitet', 'modified')
-    .replace('Linien und Fahrplan der Haltestellen', 'Lines and timetable of the stops')
-    .replace(
-      'Haltestellen, Querungen, Schulen, Kindergärten und Spielplätze',
-      'Stops, crossings, schools, kindergartens and playgrounds',
-    );
+    .replace('Haltestellen und Fahrplan', 'Stops and timetable')
+    .replace('Querungen, Schulen, Kindergärten und Spielplätze', 'Crossings, schools, kindergartens and playgrounds');
 const withLinks = (note) =>
   escHtml(note).replace(LINK, (url) => `<a href="${url}" target="_blank" rel="noopener">${url}</a>`);
 

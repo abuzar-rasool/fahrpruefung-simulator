@@ -35,6 +35,11 @@ function dutyPrompt(s) {
   return null;
 }
 
+const testPrompt = (s) =>
+  s.test
+    ? key('test', ['test'], 'examiner', 'Probeprüfung hier starten', 'Start the mock test here', { press: true })
+    : null;
+
 function helpPrompt(s) {
   if (!s.hints) return null;
   const duty = dutyPrompt(s);
@@ -59,11 +64,13 @@ export function promptFor(s) {
   if (s.demo) return key('demo', ['pause'], 'info', 'Vorführung anhalten', 'Pause the demo');
   if (s.paused) return null;
   if (s.speedWarning) return key('speed', ['brake'], 'speed', 'Tempo reduzieren', 'Slow down');
+  const test = testPrompt(s);
+  if (test && s.test.arrived && !s.stalled) return test;
   const control = controlPrompt(s);
   if (control) return control;
   if (s.lesson) return s.lesson;
   const help = s.help ? helpPrompt(s) : null;
-  return help || coachPrompt(s.coach) || (s.help && s.hints && (s.task || s.notice)) || null;
+  return help || test || coachPrompt(s.coach) || (s.help && s.hints && (s.task || s.notice)) || null;
 }
 
 export function promptDone(prompt, s) {

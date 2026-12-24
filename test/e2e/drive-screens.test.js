@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mapDrawn } from '../helpers/browser.js';
 import { gameSuite } from '../helpers/suite.js';
 import { FONTS, useFont } from '../helpers/fonts.js';
 import { visibleTexts } from '../helpers/visible-texts.js';
@@ -32,14 +33,16 @@ test('switching to English during a drive leaves no German text in the menus', O
     () => {},
     () => document.getElementById('bSetBack').click(),
     () => toMenu(),
-    () => document.getElementById('bTown').click(),
+    () => APP.openStart('exam'),
     () => {
-      document.getElementById('bTownBack').click();
-      APP.openFreePicker({ practise: true });
+      document.getElementById('bStartBack').click();
+      APP.openPractice();
     },
     () => {
       document.getElementById('bSpotBack').click();
-      APP.openFreePicker();
+      APP.openStart('roam');
+      document.getElementById('bStartAside').click();
+      document.getElementById('bStartTurn').click();
     },
   ]) {
     await g.page.evaluate(open);
@@ -47,7 +50,7 @@ test('switching to English during a drive leaves no German text in the menus', O
     const shown = await g.page.evaluate(() => document.body.innerText);
     assert.doesNotMatch(shown, german, String(open));
   }
-  assert.match(await g.page.locator('#spotMapTip').innerText(), /, heading (north|east|south|west)$/);
+  assert.match(await g.page.locator('#startTip').innerText(), /, heading (north|east|south|west)$/);
   assert.deepEqual(g.errors, []);
 });
 
@@ -72,6 +75,15 @@ test('pause, tip and crash screens take the focus, keep it and give the drive ba
   assert.equal((await at()).focus, 'bPauseRestart');
   await g.page.keyboard.press('Escape');
   assert.deepEqual(await at(), { state: 'drive', focus: '', inert: false, held: 0 });
+  const quick = await g.page.evaluate(async () => {
+    for (const code of ['Escape', 'ArrowDown'])
+      document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: code, code, bubbles: true }));
+    const chosen = document.activeElement.id;
+    for (let i = 0; i < 3; i++) await new Promise((ok) => requestAnimationFrame(ok));
+    return [chosen, document.activeElement.id];
+  });
+  assert.deepEqual(quick, ['bPauseRestart', 'bPauseRestart'], 'a quick choice stays');
+  await g.page.keyboard.press('Escape');
 
   const tip = () =>
     g.page.evaluate(() => tipOpen({ code: 'speed1', sev: 1, cat: 'GA', de: 'Zu schnell (§ 3 StVO)', en: 'Too fast' }));
@@ -207,11 +219,12 @@ test('the pause screen fits into a low window and a wide one shows the menus lar
   await g.page.evaluate(() => toMenu());
   const share = async (width, height) => {
     await g.page.setViewportSize({ width, height });
-    await g.page.click('#bTown');
+    await g.page.click('#bRoam');
     const r = await g.page.evaluate(() => {
-      const button = document.getElementById('bTownGo').getBoundingClientRect();
-      const list = document.getElementById('townList').getBoundingClientRect();
-      return { size: button.height, gap: button.top - list.bottom, inside: button.bottom <= innerHeight };
+      const button = document.getElementById('bStartGo').getBoundingClientRect();
+      const list = document.getElementById('startMain').getBoundingClientRect();
+      const last = document.getElementById('bStartAside').getBoundingClientRect();
+      return { size: button.height, gap: list.bottom - last.bottom, inside: last.bottom <= innerHeight };
     });
     await g.page.keyboard.press('Escape');
     return r;
@@ -221,16 +234,21 @@ test('the pause screen fits into a low window and a wide one shows the menus lar
   assert.ok(large.size >= laptop.size * 1.8, JSON.stringify([laptop, large]));
   assert.ok(large.gap < 60 && large.inside && laptop.inside, JSON.stringify([laptop, large]));
 
-  await g.page.evaluate(() => APP.openFreePicker());
-  const street = async () => (await g.page.locator('#spotMapTip').innerText()).split(',')[0];
+  await g.page.evaluate(() => {
+    APP.openStart('roam');
+    document.getElementById('bStartAside').click();
+  });
+  const street = async () => (await g.page.locator('#startTip').innerText()).split(',')[0];
   const streetBesideTheMiddle = async (width, height) => {
     await g.page.setViewportSize({ width, height });
-    await g.page.waitForTimeout(300);
+    await g.page.evaluate(mapDrawn);
     const at = await g.page.evaluate(() => {
-      const map = document.getElementById('spotMap');
-      const box = map.getBoundingClientRect();
-      const zoom = box.width / map.offsetWidth;
-      return [box.x + box.width / 2 + 110 * zoom, box.y + box.height / 2 - 90 * zoom];
+      const map = document.getElementById('startMap');
+      const main = document.getElementById('startMain');
+      const zoom = map.getBoundingClientRect().width / map.offsetWidth;
+      const left = main.offsetLeft + main.offsetWidth + 32;
+      const x = (left + map.offsetWidth - 124) / 2;
+      return [(x + 110) * zoom, (map.offsetHeight / 2 - 90) * zoom];
     });
     await g.page.mouse.click(at[0], at[1]);
     return street();
@@ -264,10 +282,10 @@ test('a fault card leaves the inside mirror free in a small window', ONE_TEST, a
 test('a topic leads through several places, ends with an overview and then offers other places', ONE_TEST, async () => {
   const g = await game('?nointro&mute&town=offenbach-city&route=exam');
   await g.page.click('#consentNo');
-  await g.page.evaluate(() => APP.openFreePicker({ practise: true }));
+  await g.page.evaluate(() => APP.openPractice());
   const rows = await g.page.locator('#spotList .pickRow').evaluateAll((all) => all.map((row) => row.dataset.item));
-  assert.deepEqual(rows.slice(0, 2), ['spot:roam', 'topic:autobahn']);
-  assert.ok(rows.indexOf('route') > rows.lastIndexOf('topic:basics'), 'topics are the first group');
+  assert.equal(rows[0], 'topic:autobahn', 'topics are the first group');
+  for (const row of rows) assert.match(row, /^(topic|lesson|spot):/);
   await g.page.focus('#spotList [data-item="topic:rvl"]');
   await g.page.keyboard.press('Enter');
   const session = () => g.page.evaluate(() => JSON.parse(localStorage.fahrsimLearn).lastRounds['offenbach:rvl']);

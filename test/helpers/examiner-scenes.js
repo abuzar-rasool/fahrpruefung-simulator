@@ -1,4 +1,6 @@
+import { clamp } from '../../js/core/util.js';
 import { EX, OBST } from '../../js/sim/examiner.js';
+import { openScene } from '../../js/sim/junction-scene.js';
 import { P } from '../../js/sim/player.js';
 import { parkVan } from '../../js/sim/street-events.js';
 import { TR, hideout, spawnBall, spawnSiren } from '../../js/sim/traffic.js';
@@ -9,6 +11,7 @@ import {
   lampShows,
   parkedCar,
   standingCar,
+  tramOn,
   walkerAtZebra,
   walkersAcross,
 } from './scene-traffic.js';
@@ -22,7 +25,7 @@ import {
   without,
   withoutShoulderChecks,
 } from './scene-tasks.js';
-import { streetId, streetOf } from './scene-town.js';
+import { closeRoad, layRails, streetId, streetOf } from './scene-town.js';
 
 const across = (junction, back = 70) => ({ from: junction + '.west', to: junction + '.east', back });
 const right = (junction, back = 90) => ({ from: junction + '.west', to: junction + '.south', back });
@@ -42,6 +45,56 @@ const leftAtLight = (metres) => ({
     car({ on: 'light.east', to: 'light.west', metres, kmh: 48 });
   },
 });
+const pastClosedRoad = {
+  ...across('rightBeforeLeft'),
+  place: () => closeRoad('rightBeforeLeft.south'),
+};
+const sentIntoClosedRoad = {
+  ...pastClosedRoad,
+  traffic: (D) => {
+    const { node, in: from } = firstTurn(D);
+    const edge = streetId('rightBeforeLeft.south');
+    EX.trap = { kind: 'works', edge, node: node.id, inE: from.id, out: edge, planTurn: 'right', t: EX.t, exitT: null };
+  },
+};
+const toTheExit = {
+  autobahn: 4300,
+  metres: 600,
+  exits: 'autobahn.off',
+  careful: { kmh: (D) => clamp(100 - (D.s - 4650) * 0.45, 54, 100) },
+};
+const driveway = (e) => e.drives[0].s;
+const zebra = (e) => e.zebra;
+const metresTo = (street, place) => {
+  const e = streetOf(street);
+  return place(e) - e.poly.project(P.x, P.z).s;
+};
+const turnsRightAt = (street, place) => (D, habits, pad) => {
+  if (metresTo(street, place) < 3) pad.steer = 1;
+};
+const slowsDownBefore = (street, place, kmh) => () => clamp(kmh + (metresTo(street, place) - 6) * 1.2, kmh, 27);
+const offTheRoad = (street) => () => {
+  const e = streetOf(street);
+  return e.poly.project(P.x, P.z).dist > e.hw + 1;
+};
+const levelCrossing = (closedFor) => ({
+  from: 'light.south',
+  at: 20,
+  stopShort: 40,
+  place: () => layRails('light.south'),
+  traffic: () => {
+    TR.time = 43 + closedFor;
+  },
+  careless: { lights: false },
+});
+const crossingOnGreen = {
+  ...across('light'),
+  traffic: (D) => {
+    const { node, in: from, out } = firstTurn(D);
+    const spec = { node: node.id, from: from.id, out: out.id, nodes: [node.id] };
+    openScene({ ...spec, hint: 'crossingLight', other: 'left', more: 0, calm: false });
+  },
+};
 const once = (when, then) => {
   let last = null;
   return (D) => {
@@ -68,6 +121,16 @@ const aroundCyclist = {
     { at: 120, by: 2.6, over: 30 },
   ],
 };
+const pastCyclistOutsideTown = (by) => ({
+  moves: [
+    { at: 50, by: -by, over: 32 },
+    { at: 106, by, over: 40 },
+  ],
+});
+const passing = (metres, back) => [
+  { at: 15, by: -metres, over: 25 },
+  { at: back, by: metres, over: 20 },
+];
 const wallOn = (street) => {
   const { x, z, dx, dz } = streetOf(street).poly.at(20);
   return { x, z, c: dx, s: dz, hl: 0.5, hw: 4 };
@@ -93,6 +156,48 @@ const queueBehind = (junction) => (D) => {
 const changeToLeft = { from: 'widening', at: 40, stopShort: 250, moves: [{ at: 60, by: -3, over: 40 }] };
 
 export const SCENES = [
+  {
+    fault: 'indearly',
+    when: 'signals before a driveway, long before the turn',
+    ...right('rightBeforeLeft'),
+    careless: { signalsAhead: 70 },
+  },
+  {
+    fault: 'kerbLow',
+    when: 'drives into a driveway faster than walking pace',
+    from: 'quietStreet',
+    at: 190,
+    careful: { kmh: slowsDownBefore('quietStreet', driveway, 7), act: turnsRightAt('quietStreet', driveway) },
+    until: offTheRoad('quietStreet'),
+    careless: { kmh: slowsDownBefore('quietStreet', driveway, 14) },
+  },
+  {
+    fault: 'kerbRamp',
+    when: 'drives onto the pavement at the lowered kerb of the zebra',
+    from: 'zebra',
+    at: 190,
+    stopShort: 150,
+    also: ['kerbTouch'],
+    careless: { kmh: slowsDownBefore('zebra', zebra, 8), act: turnsRightAt('zebra', zebra) },
+    until: offTheRoad('zebra'),
+  },
+  {
+    fault: 'rail',
+    when: 'drives over the level crossing on red',
+    ...levelCrossing(-3),
+  },
+  {
+    fault: 'train',
+    also: ['rail'],
+    when: 'drives in front of a train',
+    ...levelCrossing(4.5),
+  },
+  {
+    fault: 'lookout',
+    when: 'drives off on green without a look at a car that still crosses',
+    ...crossingOnGreen,
+    careless: PUSHY,
+  },
   {
     fault: 'rvlfast',
     when: 'rushes into a junction with priority from the right',
@@ -304,6 +409,18 @@ export const SCENES = [
     careless: { kmh: (D) => (D.s > 4525 ? 60 : 100) },
   },
   {
+    fault: 'exitslow',
+    when: 'brakes on the main lane and then rolls into the exit lane',
+    ...toTheExit,
+    careless: { kmh: (D) => clamp(100 - (D.s - 4400) * 0.45, 54, 100) },
+  },
+  {
+    fault: 'gore',
+    when: 'takes the exit too late, over the painted area',
+    ...toTheExit,
+    careless: { takesExit: 'late' },
+  },
+  {
     fault: 'passR',
     when: 'overtakes on the right',
     autobahn: 2300,
@@ -348,6 +465,27 @@ export const SCENES = [
     careless: NO_SHOULDER,
   },
   {
+    fault: 'bikeout',
+    when: 'pulls out early around a cyclist who is still far ahead',
+    ...aroundCyclist,
+    careless: NO_SHOULDER,
+  },
+  {
+    fault: 'bikeout',
+    when: 'pulls out around a cyclist on a dashed cycle lane of a narrow street without a shoulder check',
+    ...aroundCyclist,
+    from: 'narrowAdvisoryLane',
+    traffic: () => {
+      const w = cyclist({ on: 'narrowAdvisoryLane', at: 122, kmh: 10, onLane: true });
+      w.situation = false;
+    },
+    moves: [
+      { at: 60, by: -1.2, over: 30 },
+      { at: 120, by: 1.2, over: 30 },
+    ],
+    careless: NO_SHOULDER,
+  },
+  {
     fault: 'bikegap',
     when: 'passes a cyclist far too closely',
     ...aroundCyclist,
@@ -358,6 +496,18 @@ export const SCENES = [
         { at: 120, by: 1.7, over: 30 },
       ],
     },
+  },
+  {
+    fault: 'bikegap',
+    when: 'leaves a cyclist outside town less than 2 metres',
+    from: 'country',
+    at: 60,
+    stopShort: 1000,
+    v: 16.6,
+    traffic: () => cyclist({ on: 'country', at: 136, kmh: 10 }),
+    careful: { kmh: 60, keepsBack: false },
+    ...pastCyclistOutsideTown(2.8),
+    careless: pastCyclistOutsideTown(2.2),
   },
   {
     fault: 'bikefollow',
@@ -477,6 +627,14 @@ export const SCENES = [
     careless: { follow: 0.4 },
   },
   { fault: 'ind', when: 'turns without indicating', ...right('light'), traffic: greenAhead, careless: NO_SIGNAL },
+  {
+    fault: 'ind',
+    when: 'follows the bending priority road without indicating',
+    from: 'bend.west',
+    to: 'bend.north',
+    back: 90,
+    careless: NO_SIGNAL,
+  },
   {
     fault: 'indside',
     when: 'indicates left and turns right',
@@ -649,11 +807,48 @@ export const SCENES = [
     },
   },
   {
+    fault: 'rbfast',
+    also: ['lat'],
+    when: 'enters the roundabout too fast',
+    ...across('ring'),
+    careless: { approach: 32, turnsFaster: 3 },
+  },
+  {
+    fault: 'closed',
+    when: 'turns into a closed road',
+    ...pastClosedRoad,
+    careless: { to: 'rightBeforeLeft.south' },
+  },
+  {
+    fault: 'trapstop',
+    when: 'stops in the junction because the way is closed',
+    ...sentIntoClosedRoad,
+    careless: { kmh: (D) => (D.t > 20 ? 28 : clamp((74 - D.front) * 1.5, 0, 28)) },
+  },
+  {
+    fault: 'trapbrake',
+    when: 'brakes hard because the way is closed',
+    ...sentIntoClosedRoad,
+    careless: {
+      act: (D, habits, pad) => {
+        if (D.front > 45 && D.front < 52 && P.v > 3) Object.assign(pad, { gas: 0, brake: 1 });
+      },
+    },
+  },
+  {
     fault: 'red',
     when: 'drives through a red light',
     ...across('light'),
     traffic: (D) => lampShows(firstTurn(D), 'r', 7),
     careless: { lights: false },
+  },
+  {
+    fault: 'red',
+    also: ['einordnen'],
+    when: 'turns left from the straight lane while only the left arrow is green',
+    ...left('leftArrow'),
+    traffic: (D) => lampShows(firstTurn(D), 'g', 9, 3),
+    careless: { sortsIn: false, lights: false },
   },
   {
     fault: 'yellow',
@@ -677,6 +872,14 @@ export const SCENES = [
     to: 'stop.north',
     back: 70,
     careless: { lineGap: -1.3 },
+  },
+  {
+    fault: 'stopline',
+    when: 'stops beyond the line at a red light and waits there for half a minute',
+    ...across('light'),
+    traffic: (D) => lampShows(firstTurn(D), 'r', 9),
+    careless: { lineGap: -1.3 },
+    times: 1,
   },
   {
     fault: 'row',
@@ -713,6 +916,22 @@ export const SCENES = [
     back: 70,
     traffic: () => cyclist({ on: 'yield.west', to: 'yield.east', metres: 52, kmh: 20 }),
     careless: PUSHY,
+  },
+  {
+    fault: 'rowH',
+    when: 'overtakes a cyclist just before turning right and makes them brake',
+    ...right('yield', 110),
+    traffic: () => cyclist({ on: 'yield.west', to: 'yield.east', metres: 52, kmh: 16 }),
+    careless: { ...PUSHY, keepsBack: false, moves: passing(2.8, 84) },
+    also: ['bikegap'],
+  },
+  {
+    fault: 'row',
+    when: 'turns right across the way of a cyclist who goes straight on',
+    ...right('yield', 110),
+    traffic: () => cyclist({ on: 'yield.west', to: 'yield.east', metres: 48, kmh: 17 }),
+    careless: { ...PUSHY, keepsBack: false, moves: passing(3.2, 95) },
+    also: ['bikegap', 'wrong'],
   },
   {
     fault: 'rowH',
@@ -757,6 +976,46 @@ export const SCENES = [
     careless: { sortsIn: 'late' },
   },
   { fault: 'speed1', when: 'drives 55 where 50 is allowed', from: 'townStreet', careless: { kmh: 54.8 } },
+  {
+    fault: 'tramrow',
+    when: 'turns left in front of a tram',
+    ...left('tramRoad', 70),
+    traffic: () => tramOn({ on: 'tramRoad.east', at: 108, kmh: 30 }),
+    careless: PUSHY,
+  },
+  {
+    fault: 'tramblock',
+    also: ['tramrow', 'jam'],
+    when: 'follows a queue onto the tracks and stands there',
+    from: 'tramRoad.south',
+    to: 'tramRoad.north',
+    back: 70,
+    traffic: () => {
+      for (const at of [3, 9]) standingCar({ on: 'tramRoad.north', dir: 1, at });
+      tramOn({ on: 'tramRoad.east', at: 52, kmh: 30 });
+    },
+    until: (D) => D.t > 40,
+    careless: { givesWay: false, follow: 0.8 },
+  },
+  {
+    fault: 'tramstop',
+    when: 'drives past a tram while people get off',
+    from: 'tramStreet',
+    at: 20,
+    stopShort: 150,
+    traffic: () => tramOn({ on: 'tramStreet', at: 190, kmh: 12, stopIn: 6 }),
+    careless: PUSHY,
+  },
+  {
+    fault: 'tramleft',
+    also: ['solid', 'wrong'],
+    when: 'overtakes a tram on the left',
+    from: 'tramStreet',
+    at: 30,
+    stopShort: 120,
+    traffic: () => tramOn({ on: 'tramStreet', at: 110, kmh: 10 }),
+    careless: { moves: [{ at: 10, by: -6, over: 30 }] },
+  },
   {
     fault: 'speed2',
     when: 'speeds up to more than 60 for a moment where 50 is allowed',

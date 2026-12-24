@@ -1,10 +1,10 @@
 import test from 'node:test';
 import { serve, browser, openGame } from './browser.js';
 
-export function gameSuite() {
+export function gameSuite(made = undefined) {
   const ctx = { srv: null, br: null, pages: [] };
   test.before(async () => {
-    ctx.srv = await serve();
+    ctx.srv = await serve(undefined, undefined, made);
     ctx.br = await browser();
   });
   test.afterEach(async () => {

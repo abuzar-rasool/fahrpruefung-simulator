@@ -2,7 +2,8 @@ import { shopModel, shopPortal } from '../../js/render/shop-model.js';
 import { GeoB } from '../../js/render/lod2mesh.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { matchShops, shopLabel } from '../../tools/city_shops.js';
+import { matchShops } from '../../js/core/shop-match.js';
+import { shopLabel } from '../../tools/city_shops.js';
 import { commercialBays, commercialFronts, storefrontBays } from '../../js/render/fronts.js';
 
 test('a shop belongs to its own building even when the point and the building centre lie in different tiles', () => {

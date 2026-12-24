@@ -9,6 +9,7 @@ import {
   rememberedLevel,
   shadowPause,
   shadowTurn,
+  treeReach,
   slowSide,
 } from '../../js/render/quality.js';
 
@@ -490,4 +491,9 @@ test('going full screen keeps the running level until the new window proves its 
   assert.equal(ladder.settled(resized.now), null);
   const saved = { ...FULL, graphics: 3 };
   assert.equal(pictureLadder({ current, start: saved, remembered: true }).level, saved);
+});
+
+test('a slow computer shows full trees only half as far, a fast one keeps them', () => {
+  const at = (graphics, script, lowEnd = false) => treeReach({ graphics, script }, lowEnd);
+  assert.deepEqual([at(0, 0), at(1, 1), at(2, 0), at(0, 2), at(0, 0, true)], [1, 1, 0.5, 0.5, 0.5]);
 });

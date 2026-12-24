@@ -43,7 +43,7 @@ attribute vec4 color;
 varying vec2 vFacadeAt;
 varying vec3 vFacadePoint;
 varying vec3 vFacadeNormal;
-varying vec3 vFacadePaint;
+varying vec4 vFacadePaint;
 flat varying vec4 vFacadeStyle;
 flat varying float vFacadeSeed;
 `;
@@ -53,7 +53,7 @@ const VERTEX_SET = `
 vFacadeAt = uv;
 vFacadePoint = (modelMatrix * vec4(transformed, 1.0)).xyz;
 vFacadeNormal = mat3(modelMatrix) * normal;
-vFacadePaint = color.rgb;
+vFacadePaint = color;
 vFacadeStyle = floor(style * 255.0 + 0.5);
 vFacadeSeed = envSeed;
 `;
@@ -62,7 +62,7 @@ const FRAGMENT = `
 varying vec2 vFacadeAt;
 varying vec3 vFacadePoint;
 varying vec3 vFacadeNormal;
-varying vec3 vFacadePaint;
+varying vec4 vFacadePaint;
 flat varying vec4 vFacadeStyle;
 flat varying float vFacadeSeed;
 uniform vec4 facadeTable[${FACADE_ROWS.length}];
@@ -96,8 +96,8 @@ mat4 front = facade(
   facadeTable[facadeRow + 1],
   facadeRelief,
   facadeTable[facadeRow + 3],
-  vec4(vFacadeStyle.z, vFacadeSeed, vFacadeStyle.w, 0.0),
-  vFacadePaint,
+  vec4(vFacadeStyle.z, vFacadeSeed, vFacadeStyle.w, vFacadePaint.a),
+  vFacadePaint.rgb,
   vFacadePoint.y,
   facadeAlong
 );
@@ -116,7 +116,7 @@ if (facadeHasPhotos > 0.0) {
     facadeStone = vec3(clamp(grain / calm, 0.72, 1.24) * 0.6 + 0.4);
   }
 }
-diffuseColor.rgb = mix(front[0].rgb * mix(facadeStone, vec3(1.0), front[3].x), vFacadePaint * 0.86,
+diffuseColor.rgb = mix(front[0].rgb * mix(facadeStone, vec3(1.0), front[3].x), vFacadePaint.rgb * 0.86,
   smoothstep(${(reach * 0.6).toFixed(1)}, ${(reach * 0.9).toFixed(1)}, facadeFar));
 float facadeNear = 1.0 - smoothstep(${(reach * 0.6).toFixed(1)}, ${(reach * 0.9).toFixed(1)}, facadeFar);
 `;

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { worldKey, WORLD_SIZE } from '../core/world-format.js';
 import { decodeCover, greenCell } from '../core/cover.js';
 
 const SIZE = 1024;
@@ -18,12 +19,37 @@ export async function loadCover(base, info) {
   }
 }
 
+export function worldCover(meta, current) {
+  const { x0, z0, cell } = meta;
+  const fillRow = (dst, offset, i, j, count) => {
+    const z = z0 + j * cell;
+    const cells = current().cells;
+    const end = i + count;
+    while (i < end) {
+      const x = x0 + i * cell;
+      const block = cells.get(worldKey(x, z))?.local.cover;
+      const until = Math.min(
+        end,
+        Math.max(i + 1, Math.ceil(((Math.floor(x / WORLD_SIZE) + 1) * WORLD_SIZE - x0) / cell)),
+      );
+      if (!block) {
+        dst.fill(255, offset, offset + until - i);
+        offset += until - i;
+        i = until;
+      } else {
+        for (; i < until; i++) dst[offset++] = greenCell(block, i - block.i0, j - block.j0) * 255;
+      }
+    }
+  };
+  return coverWindow({ ...meta, fillRow, current });
+}
+
 export function coverWindow(cover) {
   let spare = new Uint8Array(SIZE * SIZE);
   const map = new THREE.DataTexture(new Uint8Array(SIZE * SIZE).fill(255), SIZE, SIZE, THREE.RedFormat);
   map.magFilter = map.minFilter = THREE.LinearFilter;
   const at = { value: new THREE.Vector4(0, 0, 1 / (SIZE * cover.cell), 1) };
-  const whole = Math.max(cover.w, cover.h) <= SIZE - 2;
+  const whole = !cover.current && Math.max(cover.w, cover.h) <= SIZE - 2;
   let centre = null;
   let next = null;
   const away = (from, x, z) => Math.max(Math.abs(from.x - x), Math.abs(from.z - z));
@@ -31,8 +57,10 @@ export function coverWindow(cover) {
   function fill(rows, busy) {
     const end = Math.min(SIZE, next.row + rows);
     for (; next.row < end; next.row++)
-      for (let i = 0; i < SIZE; i++)
-        spare[next.row * SIZE + i] = greenCell(cover, next.i0 + i, next.j0 + next.row) * 255;
+      if (cover.fillRow) cover.fillRow(spare, next.row * SIZE, next.i0, next.j0 + next.row, SIZE);
+      else
+        for (let i = 0; i < SIZE; i++)
+          spare[next.row * SIZE + i] = greenCell(cover, next.i0 + i, next.j0 + next.row) * 255;
     if (next.row < SIZE || busy) return false;
     [map.image.data, spare] = [spare, whole ? null : map.image.data];
     map.needsUpdate = true;
@@ -46,11 +74,12 @@ export function coverWindow(cover) {
   function follow(x, z, busy = false) {
     if (whole && centre) return false;
     const far = !centre || away(centre, x, z) > JUMP;
-    if (!next || (far && away(next, x, z) > REFILL)) {
-      if (centre && away(centre, x, z) < REFILL) return false;
+    const cells = cover.current?.().cells;
+    if (!next || next.cells !== cells || (far && away(next, x, z) > REFILL)) {
+      if (centre && centre.cells === cells && away(centre, x, z) < REFILL) return false;
       const i0 = whole ? (cover.w - SIZE) >> 1 : Math.round((x - cover.x0) / cover.cell) - SIZE / 2;
       const j0 = whole ? (cover.h - SIZE) >> 1 : Math.round((z - cover.z0) / cover.cell) - SIZE / 2;
-      next = { x, z, i0, j0, row: 0 };
+      next = { x, z, i0, j0, row: 0, cells };
     }
     return fill(far ? SIZE : ROWS, busy && !far);
   }

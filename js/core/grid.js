@@ -1,3 +1,5 @@
+import { addAll } from './util.js';
+
 export const CELL = 32;
 
 const OFF = 1 << 20;
@@ -79,30 +81,62 @@ export function gridBox(g, x0, x1, z0, z1, out = []) {
 
 const MAP_GRIDS = new WeakMap();
 
-function buildMapGrids(edges) {
+function* indexBox(grid, item, x0, x1, z0, z1) {
+  const size = grid.cell;
+  if ((x1 - x0 + size) * (z1 - z0 + size) < 128 * size * size) {
+    gridAddBox(grid, item, x0, x1, z0, z1);
+    return;
+  }
+  const i = grid.items.push(item) - 1;
+  let left = 128;
+  for (let a = Math.floor(x0 / size); a <= Math.floor(x1 / size); a++)
+    for (let b = Math.floor(z0 / size); b <= Math.floor(z1 / size); b++) {
+      addTo(grid, keyOf(a, b), i);
+      if (--left === 0) {
+        left = 128;
+        yield;
+      }
+    }
+}
+
+export function* prepareMapGrids(edges) {
   const boxes = makeGrid();
   const segs = makeGrid();
   const zebras = [];
   let hwMax = 0;
-  edges.forEach((e, k) => {
+  for (const [k, e] of edges.entries()) {
     hwMax = Math.max(hwMax, e.hw);
     const b = e.bb;
-    gridAddBox(boxes, e, b[0], b[1], b[2], b[3]);
+    yield* indexBox(boxes, e, b[0], b[1], b[2], b[3]);
     const p = e.poly.p;
-    for (let i = 0; i < p.length - 1; i++) gridAddSegment(segs, { e, k, i }, p[i], p[i + 1]);
+    for (let i = 0; i < p.length - 1; i++) {
+      const a = p[i];
+      const end = p[i + 1];
+      yield* indexBox(
+        segs,
+        { e, k, i },
+        Math.min(a.x, end.x),
+        Math.max(a.x, end.x),
+        Math.min(a.z, end.z),
+        Math.max(a.z, end.z),
+      );
+      if (i % 64 === 63) yield;
+    }
     if (e.zebra != null) {
       const c = e.poly.at(e.zebra);
       zebras.push({ e, x: c.x, z: c.z });
     }
-  });
-  return { boxes, segs, zebras, hwMax };
+    if (k % 8 === 7) yield;
+  }
+  MAP_GRIDS.set(edges, { boxes, segs, zebras, hwMax });
 }
 
 export function mapGrids(M) {
   let g = MAP_GRIDS.get(M.edgeList);
   if (!g || g.boxes.items.length !== M.edgeList.length) {
-    g = buildMapGrids(M.edgeList);
-    MAP_GRIDS.set(M.edgeList, g);
+    const job = prepareMapGrids(M.edgeList);
+    while (!job.next().done) continue;
+    g = MAP_GRIDS.get(M.edgeList);
   }
   return g;
 }
@@ -136,6 +170,6 @@ export function listGrid(list, cell = CELL, extent = null, loose = null) {
 export function listNear(g, x, z, r, out = []) {
   gridNear(g, x, z, r, out);
   if (!g.loose || !g.loose.length) return out;
-  out.push(...g.loose);
+  addAll(out, g.loose);
   return out.sort((p, q) => p - q);
 }

@@ -1,14 +1,45 @@
 import { gridNear, mapGrids } from '../core/grid.js';
 import { MAP, realTown } from '../core/map.js';
+import { clamp, hyp } from '../core/util.js';
 import { partOfTown, streetLabel, streetLabelStep } from '../core/whereabouts.js';
 import { EX } from '../sim/examiner.js';
 import { INTRO } from '../sim/intro-run.js';
 import { CAR, P } from '../sim/player.js';
+import { drivesFreely, testStarts } from '../sim/place-spots.js';
 import { TR } from '../sim/traffic.js';
+import { tx } from '../ui/dom.js';
 
 const WIDTH = 1024;
 const HEIGHT = 592;
+const MIDDLE = 362;
+const TEST = { r: 34, label: 70, near: 12, bar: 110 };
 const nearby = [];
+function testMark(s, at, away) {
+  const [x, y] = at;
+  if (Math.abs(x) > WIDTH / 2 + TEST.r || y < TEST.bar - MIDDLE || y > HEIGHT - MIDDLE + TEST.r) return;
+  s.beginPath();
+  s.arc(x, y, TEST.r, 0, 2 * Math.PI);
+  s.fillStyle = '#8ec5ff';
+  s.fill();
+  s.lineWidth = 6;
+  s.strokeStyle = '#04121f';
+  s.stroke();
+  s.textAlign = 'center';
+  s.textBaseline = 'middle';
+  s.font = '700 46px Arial';
+  s.fillStyle = '#04121f';
+  s.fillText('T', x, y + 2);
+  if (away < TEST.near) return;
+  const text = tx('Probeprüfung beginnt hier', 'Mock test starts here');
+  s.font = '600 50px Arial';
+  const side = WIDTH / 2 - s.measureText(text).width / 2 - 16;
+  const above = y < 0 && y - 1.5 * TEST.label > TEST.bar - MIDDLE;
+  const labelAt = [clamp(x, -side, side), y + (above ? -TEST.label : TEST.label)];
+  s.lineWidth = 10;
+  s.strokeText(text, ...labelAt);
+  s.fillStyle = '#e4f2ff';
+  s.fillText(text, ...labelAt);
+}
 function roadMap(s) {
   const { boxes } = mapGrids(MAP);
   const c = Math.cos(P.h);
@@ -20,18 +51,19 @@ function roadMap(s) {
   s.clip();
   s.fillStyle = '#182a36';
   s.fillRect(0, 0, WIDTH, HEIGHT);
-  s.translate(WIDTH / 2, 362);
+  s.translate(WIDTH / 2, MIDDLE);
   s.lineCap = 'round';
   s.lineJoin = 'round';
+  const place = (point) => {
+    const x = point.x - P.x;
+    const z = point.z - P.z;
+    return [(z * c - x * h) * scale, -(x * c + z * h) * scale];
+  };
   const line = (points, color, width) => {
     s.strokeStyle = color;
     s.lineWidth = width;
     s.beginPath();
-    for (const point of points) {
-      const x = point.x - P.x;
-      const z = point.z - P.z;
-      s.lineTo((z * c - x * h) * scale, -(x * c + z * h) * scale);
-    }
+    for (const point of points) s.lineTo(...place(point));
     s.stroke();
   };
   gridNear(boxes, P.x, P.z, 220, nearby);
@@ -41,6 +73,7 @@ function roadMap(s) {
   }
   const way = INTRO.now?.points || P.e?.poly.p;
   if (way) line(way, '#27b7fe', 14);
+  if (drivesFreely()) for (const start of testStarts()) testMark(s, place(start), hyp(start.x - P.x, start.z - P.z));
   s.beginPath();
   s.moveTo(0, -45);
   s.lineTo(34, 31);

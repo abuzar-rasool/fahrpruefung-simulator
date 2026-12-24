@@ -4,6 +4,10 @@ const STORAGE_KEY = 'fahrsimLearn';
 const VERSION = 1;
 const DRIVEN_ENOUGH_M = 500;
 const MOST_IDS = 8;
+export const NEVER_MET = 2;
+const NEED = [3, 1, 1, 0.5];
+const SURE = NEED.length - 1;
+const RECENT = { thisDrive: 0.25, lastDrive: 0.5 };
 
 const textList = (list) => (Array.isArray(list) ? list.filter((id) => typeof id === 'string').slice(0, MOST_IDS) : []);
 export const topicSkill = (topicId) => 'topic:' + topicId;
@@ -19,6 +23,8 @@ export function defaultProgress() {
     lastFaultLesson: null,
     lastLessonId: null,
     lastRounds: {},
+    situations: {},
+    lastSituations: [],
   };
 }
 
@@ -39,9 +45,23 @@ export function skipOnboarding(progress) {
   };
 }
 
-export function recordDistance(progress, metres) {
-  if (progress?.onboardingDone || !(metres >= DRIVEN_ENOUGH_M)) return progress;
-  return skipOnboarding(progress);
+const came = (done, id) => done.filter((q) => q.id === id && q.state !== 'apart');
+const inARow = (before, results) =>
+  results.reduce((row, { state }) => (state === 'met' ? Math.min(SURE, (row ?? 0) + 1) : 0), before);
+
+export function recordDrive(progress, metres, done) {
+  const lastSituations = [...new Set(done.map(({ id }) => id))].filter((id) => came(done, id).length);
+  const situations = { ...progress.situations };
+  for (const id of lastSituations) situations[id] = inARow(situations[id], came(done, id));
+  const next = lastSituations.length ? { ...progress, situations, lastSituations } : progress;
+  return next.onboardingDone || !(metres >= DRIVEN_ENOUGH_M) ? next : skipOnboarding(next);
+}
+
+export function situationNeed(progress, id, done) {
+  const { situations, lastSituations } = progress || defaultProgress();
+  const now = came(done, id);
+  const need = NEED[inARow(situations[id], now)] ?? NEVER_MET;
+  return need * (now.length ? RECENT.thisDrive : lastSituations.includes(id) ? RECENT.lastDrive : 1);
 }
 
 export function loadProgress() {
@@ -57,6 +77,9 @@ export function loadProgress() {
       base.lastFaultLesson = typeof raw.lastFaultLesson === 'string' ? raw.lastFaultLesson : null;
       base.lastLessonId = typeof raw.lastLessonId === 'string' ? raw.lastLessonId : null;
       for (const [key, ids] of Object.entries(raw.lastRounds || {})) base.lastRounds[key] = textList(ids);
+      for (const [id, inARow] of Object.entries(raw.situations || {}))
+        if (Number.isInteger(inARow)) base.situations[id] = Math.max(0, Math.min(SURE, inARow));
+      base.lastSituations = textList(raw.lastSituations);
       if (isOnboardingDone(base)) base.onboardingDone = true;
     }
   } catch (e) {}

@@ -12,7 +12,7 @@ export const LAYOUT_TESTS = {
     'the pause screen fits into a low window and a wide one shows the menus larger',
     'a fault card leaves the inside mirror free in a small window',
   ],
-  'roam.test.js': ['the map for a free drive is large, and its button fits into every window'],
+  'start-screen.test.js': ['the map of the places is large, and the buttons fit into every window'],
 };
 
 function main() {

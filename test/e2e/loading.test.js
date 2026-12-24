@@ -79,10 +79,12 @@ test(
       await ready();
       await page.click('#bObNoCam');
       await page.click('#bTown');
-      await page.click('#townList [data-town="dorf"]');
-      await page.click('#bTownGo');
+      await page.click('#startList [data-start="more:dorf"]');
+      await page.click('#bStartGo');
       await page.waitForFunction(() => !/town=hanau/.test(location.search), null, POLL);
       await ready();
+      assert.equal(await page.locator('#menu').isVisible(), true, 'the choice of a city starts no drive');
+      assert.equal(await page.locator('#bTown').innerText(), 'Dorf');
       await page.goBack({ waitUntil: 'commit' }).catch(() => {});
       await page.waitForFunction(() => /town=hanau/.test(location.search), null, POLL);
       await ready();
@@ -96,3 +98,61 @@ test(
     }
   },
 );
+
+test('a place in another city loads that city and starts the chosen drive there', { timeout: 300000 }, async () => {
+  const srv = await serve();
+  const br = await browser();
+  try {
+    const page = await (await br.newContext({ viewport: { width: 1280, height: 800 }, locale: 'de-DE' })).newPage();
+    page.setDefaultTimeout(POLL.timeout);
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(String(e)));
+    await page.addInitScript(visitor);
+    const pauseIn = async (town) => {
+      await page.waitForFunction((t) => new URLSearchParams(location.search).get('town') === t, town, POLL);
+      await page.waitForFunction(
+        () => document.getElementById('boot')?.hidden && document.getElementById('drive')?.checkVisibility(),
+        null,
+        POLL,
+      );
+      await page.waitForFunction(() => !/[?&](go|place|at)=/.test(location.search), null, POLL);
+      await page.waitForTimeout(500);
+      await page.keyboard.press('Escape');
+      return page.locator('#pMode').innerText();
+    };
+    const startAt = async (place) => {
+      await page.click(`#startList [data-start="${place}"]`);
+      await page.click('#bStartGo');
+    };
+    await page.goto(srv.url + 'drive.html?town=offenbach&city=1&mute');
+    await page.waitForFunction(() => document.getElementById('boot')?.hidden, null, POLL);
+    await page.click('#bObNoCam');
+    await page.click('#bRoam');
+    await startAt('city:frankfurt');
+    assert.match(await pauseIn('frankfurt'), /^Frei fahren · .*Barckhausstraße/);
+
+    await page.click('#bMenu');
+    await page.click('#bExam');
+    assert.equal(
+      await page.locator('#startList [aria-checked="true"]').getAttribute('data-start'),
+      'city:frankfurt',
+      'the city chosen last',
+    );
+    await page.click('#startHints');
+    await page.click('#bStartGo');
+    assert.match(await pauseIn('frankfurt-kalbach'), /^Probeprüfung mit Hinweisen · /);
+
+    await page.click('#bMenu');
+    await page.click('#bRoam');
+    await page.click('#bStartGo');
+    assert.match(
+      await pauseIn('frankfurt'),
+      /^Frei fahren · .*Barckhausstraße/,
+      'back where the last free drive ended',
+    );
+    assert.deepEqual(errors, []);
+  } finally {
+    await br.close();
+    srv.close();
+  }
+});

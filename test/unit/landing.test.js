@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { PRACTICE, SITUATIONS, closing } from '../../js/site/situations.js';
 import { LESSONS } from '../../js/data/lessons.js';
-import { cityGraphPath, landingMaps } from '../../tools/landing_map.js';
+import { cityGraphPath, cityLength, landingMaps } from '../../tools/landing_map.js';
 
 const ROOT = path.join(import.meta.dirname, '..', '..');
 const LANDING = path.join(ROOT, 'public', 'landing');
@@ -62,6 +62,11 @@ test('a shared link to a drive has the same preview and stands for its own addre
   assert.equal(meta('og:url', drive), undefined);
 });
 
+test('the start page, the game and the privacy page tell machines that text and data mining is reserved', () => {
+  const privacy = fs.readFileSync(path.join(ROOT, 'privacy.html'), 'utf8');
+  for (const html of [page, drive, privacy]) assert.equal(meta('tdm-reservation', html.split('</head>')[0]), '1');
+});
+
 test('a phone reads the same two lines before the four situations and after them', () => {
   const told = [...page.matchAll(/<div class="onComputer forPhone">([\s\S]*?)<\/div>/g)].map((m) =>
     m[1].replace(/\s+/g, ' ').trim(),
@@ -90,4 +95,18 @@ test('the city maps on the start page are drawn from the streets of today', () =
   const maps = landingMaps((id) => JSON.parse(fs.readFileSync(cityGraphPath(ROOT, id))));
   for (const [name, map] of Object.entries(maps))
     assert.equal(fs.readFileSync(path.join(LANDING, name), 'utf8'), map, name + ': node tools/build_landing_maps.js');
+});
+
+test('the kilometres and street names on the start page are those of the city', () => {
+  const texts = [...page.matchAll(/<p data-for="([^"]+)"[^>]*>(.*?)<\/p>/g)].filter(([, , text]) =>
+    /\d+ kilometres/.test(text),
+  );
+  assert.ok(texts.length > 0);
+  for (const [, id, text] of texts) {
+    const graph = JSON.parse(fs.readFileSync(cityGraphPath(ROOT, id)));
+    for (const [, km, names] of text.matchAll(/(\d+) (?:Kilometer Straße und|kilometres of road and) (\d+)/g)) {
+      assert.ok(Math.abs(km - cityLength(graph)) < 2, `${id}: ${cityLength(graph).toFixed(0)} km`);
+      assert.equal(+names, graph.names.length, id);
+    }
+  }
 });

@@ -1,18 +1,22 @@
 import { Poly, TAU, hyp, mulberry32 } from '../core/util.js';
 import { STOP_POLE } from '../core/activities.js';
 import { GROUND } from '../core/tiles.js';
-import { measuredTree, treeKey } from '../core/cover.js';
+import { FROM_PHOTO, measuredTree, rowModel, treeKey } from '../core/cover.js';
 import { cutGroundAreas, tunnelCuts } from './tunnel-ground.js';
 import { groundAreas, groundLines, wallSeed } from './lod2mesh.js';
 import { commercialFronts, realFronts } from './fronts.js';
 import { siteModel } from './site.js';
 import { partBoxes } from './placement.js';
+import { BRIDGE } from './bridges.js';
 
+const DECK_EDGE = 0.6;
+const OTHER_LEVEL = 2;
 const DOOR_COLOURS = [0x5a3d2b, 0x2f4a3a, 0x7a2a22, 0x2d3b55, 0xe9e6df];
 const BIN_COLOURS = [0x3a3d40, 0x3a3d40, 0x2c5fa8, 0x6b4a2e, 0xe8c516];
 const BALCONY_COLOURS = [0xe9e5dc, 0xc9d6dc, 0xd7c3a0, 0xb8c7b0, 0xf0f0ec, 0xc96f4a, 0x8aa1b5];
 export const PROP_FIELDS = 8;
-export const TREE_FIELDS = 9;
+export const TREE_FIELDS = 10;
+export const LAMP_TOPS = { lamp_led: 8.3, lamp_peitsche: 8.8, lamp_post: 5.2 };
 
 export function clipPolygon(pts, x0, z0, x1, z1) {
   let poly = pts;
@@ -72,16 +76,17 @@ export function tileGround(decoded, x0, z0, x1, z1) {
   return g;
 }
 
-const streetCache = new Map();
+const streetCache = new WeakMap();
 
 export function streetOf(roads, ri) {
-  if (streetCache.has(ri)) return streetCache.get(ri);
   const r = roads[ri];
+  if (streetCache.has(r)) return streetCache.get(r);
   const poly = new Poly(r.pts);
   const xs = r.pts.map((p) => p.x);
   const zs = r.pts.map((p) => p.z);
   const e = {
     ri,
+    street: r.street,
     poly,
     bb: [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)],
     hw: r.hw,
@@ -99,7 +104,7 @@ export function streetOf(roads, ri) {
     bus: r.bus,
     zebra: r.zebra,
   };
-  streetCache.set(ri, e);
+  streetCache.set(r, e);
   return e;
 }
 
@@ -115,10 +120,34 @@ function nearRoadOf(streets) {
   };
 }
 
+export function carriagewayOf(streets) {
+  return (x, z) =>
+    streets.some((e) => {
+      const m = e.hw + TRUNK;
+      const [x0, x1, z0, z1] = e.bb;
+      return x > x0 - m && x < x1 + m && z > z0 - m && z < z1 + m && e.poly.project(x, z).dist < m;
+    });
+}
+
+const ROW = 6;
+
+export function rowOf(streets) {
+  return (x, z) => {
+    let best = null;
+    let gap = ROW;
+    for (const e of streets) {
+      const m = e.hw + gap;
+      const [x0, x1, z0, z1] = e.bb;
+      if (x < x0 - m || x > x1 + m || z < z0 - m || z > z1 + m) continue;
+      const g = e.poly.project(x, z).dist - e.hw;
+      if (g < gap) [gap, best] = [g, e];
+    }
+    return best && rowModel(best.street);
+  };
+}
+
 const KERB_OFF = 0.9;
-const TREE_OFF = 1.5;
-const TREE_SW = 2;
-const TREE_GAP = 2;
+const TRUNK = 0.5;
 const footprint = (x, z, ax, az, w, dp) => ({ x, z, ax, az, hw: w / 2, hd: dp / 2 });
 const reach = (f, lx, lz) => f.hw * Math.abs(f.ax * lx + f.az * lz) + f.hd * Math.abs(-f.az * lx + f.ax * lz);
 const apart = (a, b) =>
@@ -177,7 +206,7 @@ export function tileDetail(job) {
   const x1 = x0 + size;
   const z1 = z0 + size;
   const inTile = (x, z) => x >= x0 && x < x1 && z >= z0 && z < z1;
-  const near = keys ? [...keys.roads].map((ri) => streetOf(roads, ri)) : [];
+  const near = streetsNear(roads, keys);
   const streets = near.filter((e) => e.town && !e.lot && e.sw);
   const nearRoad = nearRoadOf(near);
   const R2 = mulberry32(((i * 73856093) ^ (j * 19349663)) >>> 0);
@@ -186,6 +215,7 @@ export function tileDetail(job) {
   const props = {};
   const put = (name, x, z, ry, o) => {
     const q = o || {};
+    if (LAMP_TOPS[name] && !lampFits(near, name, x, z, q.y)) return;
     const s = Array.isArray(q.s) ? q.s : [q.s || 1, q.s || 1, q.s || 1];
     (props[name] || (props[name] = [])).push(x, z, ry || 0, q.y || 0, s[0], s[1], s[2], q.c == null ? 0xffffff : q.c);
   };
@@ -259,6 +289,8 @@ export function tileDetail(job) {
     !(e.zebra != null && Math.abs(e.zebra - s) < 6) &&
     !drives.some((d) => d.ri === e.ri && d.side === sd && s > d.s0 - 1 && s < d.s1 + 1);
   const trees = [];
+  const trunks = [];
+  for (let k = 0; k + 1 < ground.trees.length; k += 2) trunks.push({ x: ground.trees[k], z: ground.trees[k + 1] });
   const lamps = [];
   for (let k = 0; k + 1 < ground.lamps.length; k += 2) lamps.push({ x: ground.lamps[k], z: ground.lamps[k + 1] });
   for (const l of worldLamps || [])
@@ -266,7 +298,7 @@ export function tileDetail(job) {
       lamps.push({ x: l.x, z: l.z });
       put('lamp_led', l.x, l.z, Math.atan2(Math.cos(l.h), Math.sin(l.h)), { y: l.y });
     }
-  furniture(streets, near, inTile, put, kerbFree, lamps, footprintFree, R2, rr, pick, trees, !!worldLamps);
+  furniture(streets, near, inTile, put, kerbFree, lamps, footprintFree, R2, rr, pick, trunks, !!worldLamps);
   for (let k = 0; k + 1 < ground.lamps.length; k += 2) {
     const x = ground.lamps[k];
     const z = ground.lamps[k + 1];
@@ -284,22 +316,41 @@ export function tileDetail(job) {
   }
   const blocked = (x, z, r) =>
     nearRoad(x, z, r) || footprints.some((f) => hyp(f.x - x, f.z - z) < Math.hypot(f.hw, f.hd) * 0.8 + r);
+  const onCarriageway = carriagewayOf(near);
+  const inRow = rowOf(near);
+  const inHouse = (x, z) => !footprintFree(footprint(x, z, 1, 0, TRUNK, TRUNK));
   const sp2v = (sp) => (sp === 6 ? 6 : sp >= 7 ? 7 + Math.floor(R2() * 2) : sp * 2 + Math.floor(R2() * 2));
-  const tree = (x, z, k, v, width = 0) => {
+  const tree = (x, z, k, v, width = 0, plain = 0) => {
     const conifer = v >= 7;
-    trees.push(x, z, k, v, R2() * TAU, (conifer ? 0.3 : 0.23) + rr(-0.03, 0.04), rr(0.12, 0.32), rr(0.78, 0.98), width);
+    trees.push(
+      x,
+      z,
+      k,
+      v,
+      R2() * TAU,
+      (conifer ? 0.3 : 0.23) + rr(-0.03, 0.04),
+      rr(0.12, 0.32),
+      rr(0.78, 0.98),
+      width,
+      plain,
+    );
   };
-  const street = trees.splice(0);
-  for (let k = 0; k < street.length; k += 4) tree(street[k], street[k + 1], street[k + 2], sp2v(street[k + 3]));
   for (let k = 0; k + 1 < ground.trees.length; k += 2) {
     const x = ground.trees[k];
     const z = ground.trees[k + 1];
-    if (blocked(x, z, TREE_GAP)) continue;
+    if (onCarriageway(x, z) || inHouse(x, z)) continue;
     const known = job.species?.[treeKey(x, z)];
+    const model = inRow(x, z);
     if (known) {
-      const real = measuredTree(...known, R2() < 0.5);
-      tree(x, z, real.k, real.v, real.width);
-    } else tree(x, z, 0.85 + rr(-0.1, 0.25), sp2v(Math.floor(R2() * 3)));
+      const half = R2() < 0.5;
+      const [kind, height, crown] = known;
+      const real = measuredTree(kind % FROM_PHOTO, height, crown, model == null ? half : model % 2 === 1);
+      tree(x, z, real.k, real.v, real.width, kind >= FROM_PHOTO ? 1 : 0);
+    } else {
+      const k = 0.85 + rr(-0.1, 0.25);
+      const v = sp2v(Math.floor(R2() * 3));
+      tree(x, z, k, model ?? v);
+    }
   }
   for (const t of gardenTrees) if (inTile(t.x, t.z)) tree(t.x, t.z, t.k, sp2v(t.sp));
   for (const flat of ground.wood) {
@@ -321,6 +372,7 @@ export function tileDetail(job) {
   }
   for (const flat of ground.green) {
     const poly = pairs(flat);
+    if (trunks.some((t) => inPolygon(t.x, t.z, poly))) continue;
     const xs = poly.map((q) => q[0]);
     const zs = poly.map((q) => q[1]);
     for (let x = Math.floor(Math.min(...xs) / 23) * 23 + 11; x < Math.max(...xs); x += 23)
@@ -344,15 +396,26 @@ function streetHeight(e, s) {
   return a + (b - a) * t;
 }
 
+export function lampFits(streets, name, x, z, foot = 0) {
+  return !streets.some((e) => {
+    const reach = e.hw + (e.sw || 0) + DECK_EDGE;
+    if (x < e.bb[0] - reach || x > e.bb[1] + reach || z < e.bb[2] - reach || z > e.bb[3] + reach) return false;
+    const at = e.poly.project(x, z);
+    if (at.dist > reach) return false;
+    const deck = streetHeight(e, at.s);
+    return deck > foot + OTHER_LEVEL && deck - BRIDGE.deck < foot + LAMP_TOPS[name];
+  });
+}
+
 const inOtherRoad = (roads, own, q, height = 0) =>
   roads.some((o) => {
     if (o === own || q.x < o.bb[0] - o.hw || q.x > o.bb[1] + o.hw || q.z < o.bb[2] - o.hw || q.z > o.bb[3] + o.hw)
       return false;
     const at = o.poly.project(q.x, q.z);
-    return at.dist < o.hw && Math.abs(streetHeight(o, at.s) - height) < 2;
+    return at.dist < o.hw && Math.abs(streetHeight(o, at.s) - height) < OTHER_LEVEL;
   });
 
-function furniture(streets, near, inTile, put, kerbFree, lamps, footprintFree, R2, rr, pick, trees, mainLamps) {
+function furniture(streets, near, inTile, put, kerbFree, lamps, footprintFree, R2, rr, pick, trunks, mainLamps) {
   const onSide = (e, s, sd, o) => {
     const p = e.poly.at(s);
     return { x: p.x - p.dz * sd * o, z: p.z + p.dx * sd * o, ry: Math.atan2(p.dz * sd, -p.dx * sd), s };
@@ -360,7 +423,9 @@ function furniture(streets, near, inTile, put, kerbFree, lamps, footprintFree, R
   const osmLamp = (q, r = 14) => lamps.some((l) => hyp(l.x - q.x, l.z - q.z) < r);
   for (const e of streets) {
     const free = (q, r) =>
-      footprintFree({ x: q.x, z: q.z, ax: 1, az: 0, hw: r, hd: r }) && !inOtherRoad(near, e, q, streetHeight(e, q.s));
+      footprintFree({ x: q.x, z: q.z, ax: 1, az: 0, hw: r, hd: r }) &&
+      !inOtherRoad(near, e, q, streetHeight(e, q.s)) &&
+      !trunks.some((t) => hyp(t.x - q.x, t.z - q.z) < r + TRUNK);
     const s0 = e.trimA + 6;
     const s1 = e.len - e.trimB - 6;
     const here = (q) => inTile(q.x, q.z);
@@ -379,14 +444,6 @@ function furniture(streets, near, inTile, put, kerbFree, lamps, footprintFree, R
       if (here(bin) && free(bin, 0.4)) put('bin', bin.x, bin.z, bin.ry, opts);
     }
     if (e.kind === 'main') {
-      for (let s = s0 + 9; s < s1 - 4; s += rr(17, 23))
-        for (const sd of [1, -1]) {
-          if (R2() < 0.25 || !kerbFree(e, s + sd * 4, sd) || (e.sw || 0) < TREE_SW) continue;
-          const q = onSide(e, s + sd * 4, sd, e.hw + TREE_OFF);
-          if (!here(q) || osmLamp(q, 5) || Math.abs(streetHeight(e, s + sd * 4)) > 0.15 || !free(q, 0.6)) continue;
-          put('treeguard', q.x, q.z, q.ry, { y: 0.131 });
-          trees.push(q.x, q.z, rr(0.75, 0.95), 6);
-        }
       for (let s = s0 + 4; s < s1; s += rr(26, 40)) {
         const sd = R2() < 0.5 ? 1 : -1;
         if (!kerbFree(e, s, sd) || !kerbFree(e, s + 2, sd) || !kerbFree(e, s - 1, sd)) continue;
@@ -463,10 +520,12 @@ function inPolygon(x, z, poly) {
   return c;
 }
 
-export function farTrees(ground, nearRoad) {
+export function farTrees(ground, streets) {
+  const nearRoad = nearRoadOf(streets);
+  const onCarriageway = carriagewayOf(streets);
   const out = [];
   for (let k = 0; k + 1 < ground.trees.length; k += 2)
-    if (!nearRoad(ground.trees[k], ground.trees[k + 1], 1)) out.push(ground.trees[k], ground.trees[k + 1], 1);
+    if (!onCarriageway(ground.trees[k], ground.trees[k + 1])) out.push(ground.trees[k], ground.trees[k + 1], 1);
   for (const flat of ground.wood) {
     const poly = pairs(flat);
     const xs = poly.map((q) => q[0]);
@@ -481,6 +540,4 @@ export function farTrees(ground, nearRoad) {
   return out;
 }
 
-export function nearRoadFor(roads, keys) {
-  return nearRoadOf(keys ? [...keys.roads].map((ri) => streetOf(roads, ri)) : []);
-}
+export const streetsNear = (roads, keys) => (keys ? [...keys.roads].map((ri) => streetOf(roads, ri)) : []);

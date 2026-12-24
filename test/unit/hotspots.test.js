@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { readFacts } from '../../js/core/facts.js';
+import { openFacts } from '../../tools/facts_files.js';
 import { MAP, START, buildPieceMap, setCityGraph, sigState } from '../../js/core/map.js';
 import { DT, SIM } from '../../js/core/state.js';
 import { mulberry32, setRng } from '../../js/core/util.js';
@@ -13,7 +14,7 @@ import { EX } from '../../js/sim/examiner.js';
 import { P } from '../../js/sim/player.js';
 import { discoverSpots } from '../../js/sim/spots.js';
 import { TR } from '../../js/sim/traffic.js';
-import { practiceItems } from '../../js/ui/free-picker.js';
+import { practiceItems } from '../../js/ui/practice-list.js';
 import { forgetHints, hotspotHint, patternOf, practiceJunctions, sourcesHtml, useFacts } from '../../js/ui/hotspots.js';
 import { promptFor } from '../../js/ui/prompts.js';
 
@@ -25,7 +26,7 @@ function openCity(id) {
   setCityGraph(graph);
   Object.assign(MAP, { town: id, city: true, cityOnly: true, built: false, builtKey: null });
   assert.ok(buildPieceMap(7));
-  useFacts(readFacts(read(id, 'facts.json'), graph));
+  useFacts(openFacts(path.join(TOWNS, id, 'v1'), graph));
 }
 
 const runUp = (spot) =>
@@ -175,7 +176,7 @@ test('a hint near a real junction', async (t) => {
 test('without the facts the city offers its usual exercises and no hint', () => {
   openCity('frankfurt-kalbach');
   const spots = discoverSpots(MAP, START);
-  const items = () => practiceItems({ spots, junctions: practiceJunctions(), hasRoute: false, progress: {} });
+  const items = () => practiceItems({ spots, junctions: practiceJunctions(), progress: {} });
   const withFacts = items();
   nearJunction('berner');
   useFacts(readFacts(null));

@@ -31,6 +31,7 @@ function passesOneByOne(e, idx) {
   return both < green * TRICKLE.inStep;
 }
 export function throughput(e, idx) {
+  if (e.throughput) return e.throughput[idx];
   if (!trickles.has(e)) trickles.set(e, [passesOneByOne(e, 0), passesOneByOne(e, 1)]);
   return trickles.get(e)[idx] ? TRICKLE.share : 1;
 }
@@ -54,7 +55,7 @@ export function parkBus(TR, e) {
     parked: true,
     x,
     z,
-    h: Math.atan2(p.dz * side, p.dx * side),
+    h: 0,
     v: 0,
     len: 11.5,
     wid: 2.5,
@@ -74,6 +75,7 @@ export function parkBus(TR, e) {
     loH: 0,
     lane: nearestLaneTo(e, beside.d),
   };
+  placeBus(bus);
   TR.bus = bus;
   TR.parked.push(bus);
   return bus;
@@ -129,6 +131,65 @@ export function wayOutFree(bus, others) {
   return !others.some((W) => inTheWay(bus, W, metres, seconds));
 }
 
+const BEND = {
+  step: 0.5,
+  halfCar: 0.9,
+  spare: 0.15,
+  brake: 1.5,
+  hardest: 4,
+  fastest: 8.5,
+  before: 1,
+  seconds: 1.5,
+  moving: 0.5,
+};
+const wideBends = new WeakMap();
+function leavesRoom(bus, s, oncoming) {
+  const at = { ...bus, s, lo: bus.lane, loH: 0 };
+  placeBus(at);
+  const [ahead, right] = [
+    { x: (Math.cos(at.h) * at.len) / 2, z: (Math.sin(at.h) * at.len) / 2 },
+    { x: (-Math.sin(at.h) * at.wid) / 2, z: (Math.cos(at.h) * at.wid) / 2 },
+  ];
+  return [-1, 1].every((end) =>
+    [-1, 1].every((side) => {
+      const x = at.x + end * ahead.x + side * right.x;
+      const z = at.z + end * ahead.z + side * right.z;
+      const q = oncoming.project(x, z);
+      return q.s < 0.1 || q.s > oncoming.len - 0.1 || q.dist > BEND.halfCar + BEND.spare;
+    }),
+  );
+}
+export function bendsForOne(bus) {
+  const lane = bus.e.lane[bus.idx];
+  if (wideBends.has(lane)) return wideBends.get(lane);
+  const bends = [];
+  const oncoming = bus.e.lane[1 - bus.idx];
+  for (let s = bus.s0; oncoming && s < lane.len; s += BEND.step) {
+    if (leavesRoom(bus, s, oncoming)) continue;
+    const last = bends.at(-1);
+    if (last && s - last.to < bus.len) last.to = s + BEND.step;
+    else bends.push({ from: s - BEND.step, to: s + BEND.step });
+  }
+  wideBends.set(lane, bends);
+  return bends;
+}
+function meetsIn(bus, bend, W) {
+  const at = seenFromBus(bus, W);
+  if (!at || at.same) return false;
+  const long = (bus.len + W.len) / 2;
+  const place = bus.s + at.along;
+  if (place < bend.from - long) return false;
+  const metres = bend.to + long - bus.s;
+  const rolling = (Math.sqrt(bus.v * bus.v + 2 * BUS_OUT.speedUp * metres) - bus.v) / BUS_OUT.speedUp;
+  const seconds = Math.max(rolling, metres / BEND.fastest) + BEND.seconds;
+  return place - bend.to - long < (W.v > BEND.moving ? W.v * seconds : 0);
+}
+export function speedBeforeBend(bus, others) {
+  const bend = bendsForOne(bus).find((q) => q.from - (bus.v * bus.v) / (2 * BEND.hardest) > bus.s);
+  if (!bend || !others.some((W) => meetsIn(bus, bend, W))) return Infinity;
+  return Math.sqrt(2 * BEND.brake * Math.max(0, bend.from - BEND.before - bus.s));
+}
+
 function stopSeenFrom(P, e) {
   const q = e.poly.at(e.bus.s);
   const dx = q.x - P.x;
@@ -173,6 +234,10 @@ export function serveStops(TR, P, bubble, arrived, roll) {
 }
 
 const riderState = { edges: null, grid: null };
+
+export function forgetRiderPlaces() {
+  riderState.edges = null;
+}
 
 function riderPlaces(edges) {
   if (riderState.edges === edges) return riderState.grid;

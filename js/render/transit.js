@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-export function transitDetails(add) {
+export function transitDetails(add, letters) {
   const box = new THREE.BoxGeometry();
   const color = new THREE.Color();
   const gray = 0x788791;
@@ -102,7 +102,7 @@ export function transitDetails(add) {
   g.fillText('D', 12, 244);
   g.fillStyle = '#14191b';
   g.font = 'bold 86px Arial';
-  g.fillText('OF · GL 217', 61, 231, 439);
+  g.fillText(letters + ' · GL 217', 61, 231, 439);
   const texture = new THREE.CanvasTexture(c);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 4;
@@ -116,6 +116,7 @@ export function transitDetails(add) {
   }
   decal(5.777, 2.51, 1.88, 0.25, 1, 0.46, 1);
   decal(5.817, 0.435, 0.52, 0.113, 0.5, 0, 0.435);
+  decal(-5.826, 0.49, -0.52, 0.113, 0.5, 0, 0.435);
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geo.setIndex(indices);

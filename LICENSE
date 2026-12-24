@@ -20,21 +20,34 @@ Copyright (c) 2026 Abuzar Rasool and Syed Hasan Faaz Abidi. All rights reserved.
        this software.
    (c) Use this software or any part of it for commercial purposes, paid training,
        resale, sublicensing, or as part of another product or service.
+   All rights under this licence end at once if you break it.
 
-3. Third-Party Components and Data
+3. Artificial Intelligence, Text and Data Mining
+   Without prior written permission from the copyright holders, you may NOT:
+   (a) Use this software, its source code, assets, or builds to train, fine-tune, or test
+       an AI model, or to build a dataset for that purpose.
+   (b) Use an AI system or any other tool to copy, translate, rewrite, or adapt the source
+       code or assets for another product or project, also in another programming language.
+   The copyright holders reserve their rights to text and data mining under Section 44b(3)
+   of the German Copyright Act (UrhG) and Article 4(3) of Directive (EU) 2019/790.
+   You may use AI tools to understand the code for the uses in Section 1 and to prepare a
+   pull request to this repository.
+
+4. Third-Party Components and Data
    This repository incorporates third-party open-source libraries, map data, 3D assets,
    textures, signs, and audio governed by their own licences (including MIT, Apache 2.0,
-   CC0 1.0, CC BY-SA 4.0, ODbL 1.0, dl-de/zero-2.0, and dl-de/by-2-0). In particular,
-   derived OpenStreetMap / Mapillary datasets under public/towns/ and
+   CC0 1.0, CC BY 4.0, CC BY-SA 4.0, ODbL 1.0, dl-de/zero-2.0, and dl-de/by-2-0). In
+   particular, derived OpenStreetMap / Mapillary datasets under public/towns/ and
    js/data/offenbach-frontages.js remain governed by ODbL 1.0 and/or CC BY-SA 4.0 as
    applicable. Full attributions and licence notices are listed in docs/CREDITS.md and
-   public/licenses/. Nothing in this licence restricts any rights granted by those
-   third-party licences with respect to their respective components. The incorporated
-   game music and sound bundles public/audio/ui.bin and public/audio/drive.bin, and any
-   sound taken from them, are part of Glowlane only and may not be extracted,
-   redistributed, or reused outside Glowlane, on their own or in another work.
+   public/licenses/. Nothing in this licence, including Section 3, restricts any rights
+   granted by those third-party licences with respect to their respective components.
+   The incorporated game music and sound bundles public/audio/ui.bin and
+   public/audio/drive.bin, and any sound taken from them, are part of Glowlane only and
+   may not be extracted, redistributed, or reused outside Glowlane, on their own or in
+   another work.
 
-4. No Warranty and Driving-School Disclaimer
+5. No Warranty and Driving-School Disclaimer
    THIS SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
    INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
    PARTICULAR PURPOSE, AND NON-INFRINGEMENT. IN NO EVENT SHALL THE COPYRIGHT HOLDERS BE

@@ -2,11 +2,13 @@ import { guessConn, limitNow, sigState } from '../core/map.js';
 import { SIM } from '../core/state.js';
 import { clamp, hyp, ms } from '../core/util.js';
 import { EX, FORCED_TO_BRAKE, exFault } from './examiner.js';
-import { BIKE, CAR, SLOWEST, crossingPeds, givesWay, range, usualPace } from './situations.js';
+import { BIKE, CAR, SLOWEST, carPace, crossingPeds, givesWay, range, usualPace } from './situations.js';
 import { stoppingRoom } from './street-events.js';
-import { TR, crossingPedStep, endNode, laneOf, mkVeh, placeOnLane } from './traffic.js';
+import { RIDER, TR, crossingPedStep, endNode, laneOf, mkVeh, placeOnLane } from './traffic.js';
+import { makeRoomOnTracks } from './trams.js';
 
 const LEARNER = { accel: 1.7, brake: 1.8, atYellow: 3, cruise: 0.85, yield: 6.5, turn: 6.5, start: 1.2, horizon: 60 };
+const STEADY = { v: 4, acc: 0.4, seconds: 1.5 };
 const LOCK = { eta: 3.2, travel: 2.8 };
 const EVADE = { brake: 4.4, learner: 5, spare: 0.5, before: 0.6, after: 0.4 };
 const CROSS = { walk: 5.6, pace: 1.35, hurry: 2.4, ahead: 3, second: 1, look: 2.2, side: 0.5, beyond: 2.5, free: 1 };
@@ -30,10 +32,11 @@ export function approach(type, conn, place, mayGo) {
   const waits = type === 'bike' ? { vb: 0 } : { v0f: 0 };
   Object.assign(v, { own: { v0f: v.v0f, vb: v.vb }, ...waits, aggr: false, situation: true });
   Object.assign(v, { path: conn, way: [...chain, conn] });
-  if (type === 'bike' && !conn.bike) Object.assign(v, { carLane: true, lo: -0.55 });
+  if (type === 'bike' && !conn.bike) Object.assign(v, { carLane: true, lo: RIDER.lane });
   clearLane(e, idx, s - 12, FAR, mayGo);
   for (const c of chain) clearLane(c.out, c.outIdx, 0, FAR, mayGo);
   placeOnLane(v, e, idx, s);
+  makeRoomOnTracks(TR, v);
   TR.veh.push(v);
   return v;
 }
@@ -82,7 +85,7 @@ export function junctionsAhead() {
     const step = EX.plan[at.k];
     const planned = step?.node === n.id && !step.ab && !step.uturn;
     const c = planned ? wayOn(n, at.e, step) : EX.roam ? guessConn(n, at.e, list.length ? 0 : P.ind) : null;
-    list.push({ n, e: at.e, c, metres: at.metres, step: planned ? step : null });
+    list.push({ n, e: at.e, idx: at.idx, c, metres: at.metres, step: planned ? step : null });
     if (!c || c.bike || c.closed) break;
     const next = c.out.lane[c.outIdx];
     at = { e: c.out, idx: c.outIdx, metres: at.metres + c.poly.len + next.len, k: at.k + 1 };
@@ -125,7 +128,31 @@ export function toLine(S) {
   return q?.e === S.conn.in ? q.metres : FAR;
 }
 
-const runsYellow = (S, t, v, room) => room < (v * v) / (2 * LEARNER.atYellow) && ownSignal(S, t) === 'y';
+const paceOn = (e) => (EX.P.demo ? carPace(e) : ms(limitNow(e, SIM.env)) * LEARNER.cruise);
+
+export function notePace(S, dt) {
+  const P = EX.P;
+  if (!P.e || P.jx) return;
+  S.steady = P.v > STEADY.v && Math.abs(P.acc || 0) < STEADY.acc ? (S.steady || 0) + dt : 0;
+  if (S.steady > STEADY.seconds) S.share = P.v / paceOn(P.e);
+}
+
+function cruiseTo({ node, conn, share = 1 }) {
+  const here = EX.P.e;
+  const pace = (e) => paceOn(e) * (e === here ? share : Math.min(1, share));
+  if (here === conn.in) return pace(here);
+  const list = junctionsAhead();
+  let at = 0;
+  let seconds = 0;
+  for (const { e, metres } of list.slice(0, list.findIndex(({ n }) => n === node) + 1)) {
+    seconds += (metres - at) / pace(e);
+    at = metres;
+  }
+  return at > 0 ? at / seconds : pace(conn.in);
+}
+
+const AT_LINE = 0.5;
+const tooLateToStop = (v, room) => room < (v * v) / (2 * LEARNER.atYellow);
 const brakingSpeed = (end, room) => Math.sqrt(end * end + 2 * LEARNER.brake * Math.max(0, room));
 
 export function arrival(S, beyond, signals = true) {
@@ -133,8 +160,7 @@ export function arrival(S, beyond, signals = true) {
   const line = toLine(S);
   const goal = line + beyond;
   if (goal <= 0) return 0;
-  const limit = ms(limitNow(P.e || S.conn.in, SIM.env));
-  const cruise = S.cruise || limit * LEARNER.cruise;
+  const cruise = cruiseTo(S);
   const usual = passingSpeed(S.conn, S.gives, cruise);
   const tooFast = line > 0 && P.v > usual && P.v > brakingSpeed(usual, line) + 0.6;
   const pushes = tooFast && S.conn.turn === 'straight' && (P.acc || 0) > -0.8;
@@ -143,10 +169,15 @@ export function arrival(S, beyond, signals = true) {
   let v = P.v;
   let t = v < 0.3 && line > 1.5 ? LEARNER.start : 0;
   let waited = P.jx?.node === S.node;
+  let sawYellow = false;
   while (left > 0 && t < LEARNER.horizon) {
     const room = left - beyond;
-    if (signals && !waited) waited = runsYellow(S, t, v, room);
-    if (!waited && room <= 0.5) {
+    if (signals && !waited) {
+      const yellow = ownSignal(S, t) === 'y';
+      waited = yellow && !sawYellow && tooLateToStop(v, room);
+      sawYellow = yellow;
+    }
+    if (!waited && room <= AT_LINE) {
       waited = true;
       while (signals && ownSignal(S, t) !== 'g' && t < LEARNER.horizon) {
         t += 0.25;
@@ -156,16 +187,11 @@ export function arrival(S, beyond, signals = true) {
     }
     v = Math.min(v + LEARNER.accel * 0.2, cruise);
     v = Math.min(v, brakingSpeed(slow, room));
-    left -= Math.max(v, 0.5) * 0.2;
+    const step = Math.max(v, 0.5) * 0.2;
+    left -= waited ? step : Math.min(step, room - AT_LINE + 0.01);
     t += 0.2;
   }
   return t;
-}
-
-export function noteCruise(S, dt) {
-  const P = EX.P;
-  S.steady = P.v > 4 && Math.abs(P.acc || 0) < 0.4 ? (S.steady || 0) + dt : 0;
-  if (S.steady > 1.5) S.cruise = P.v;
 }
 
 function travel(v, metres, pace) {
@@ -182,7 +208,7 @@ function timeFor(v) {
 }
 export const due = (v, eta) => eta + v.late <= timeFor(v);
 
-export function driveOther(v, eta, goes = due(v, eta)) {
+export function driveOther(v, eta, goes = due(v, eta), mayStand = false) {
   const bike = v.type === 'bike';
   const metres = leftOver(v) + v.theirs;
   const e = v.conn?.in || v.e;
@@ -198,7 +224,12 @@ export function driveOther(v, eta, goes = due(v, eta)) {
   if (!v.released && !goes) return;
   v.released = true;
   const wanted = metres / Math.max(0.5, eta + v.late);
-  const speed = set(clamp(wanted, bike ? BIKE.slow : CAR.slow, top));
+  const slowest = bike ? BIKE.slow : CAR.slow;
+  if (mayStand && wanted < slowest) {
+    set(0);
+    return;
+  }
+  const speed = set(clamp(wanted, slowest, top));
   if (v.fresh) Object.assign(v, { v: speed, fresh: false });
   if (eta < LOCK.eta || timeFor(v) < LOCK.travel) {
     v.locked = true;

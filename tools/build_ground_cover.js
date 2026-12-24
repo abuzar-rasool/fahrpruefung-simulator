@@ -1,12 +1,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { decodeBuildingTile } from '../js/core/tiles.js';
-import { encodeCover } from '../js/core/cover.js';
+import { decodeBuildingTile, tileOf, withGround } from '../js/core/tiles.js';
+import { FROM_PHOTO, decodeCover, encodeCover, treeKey } from '../js/core/cover.js';
+import { MAP, buildPieceMap, setCityGraph } from '../js/core/map.js';
+import { boundsOf, mulberry32, setRng } from '../js/core/util.js';
 import { graphRoads } from '../js/render/stream-mesh.js';
 import { projector } from './build_city.js';
-import { CACHE as cache, cityRecord, packDir, sourcesOf } from './city_sources.js';
+import { CACHE as cache, cityRecord, findsPhotoTrees, packDir, sourcesOf } from './city_sources.js';
 import { fetchTreeCsv, readTreeSpecies } from './city_trees.js';
+import { openFacts } from './facts_files.js';
+import { datesOf, patiently } from './photo_dates.js';
+import { photoSheets, sheetReach, streetTrees } from './photo_trees.js';
 import { CITIES } from '../js/data/cities.js';
 
 const CELL = 2.5;
@@ -56,6 +61,14 @@ export function decodePng(file) {
   return { w, h, channels, pixels: out, palette };
 }
 
+async function aerialPng(name, url) {
+  const res = await fetch(url, { headers: { 'User-Agent': 'glowlane-build (ground cover)' } });
+  const body = Buffer.from(await res.arrayBuffer());
+  if (!res.ok || body.length < 8 || body.readUInt32BE(0) !== 0x89504e47)
+    throw new Error('aerial image ' + name + ': ' + res.status + ' ' + body.subarray(0, 300));
+  return body;
+}
+
 async function image({ wms, layer }, name, bbox, size, offline) {
   const file = path.join(cache, 'dop20', name + '.png');
   if (!fs.existsSync(file)) {
@@ -72,10 +85,7 @@ async function image({ wms, layer }, name, bbox, size, offline) {
       HEIGHT: String(size),
       FORMAT: 'image/png',
     });
-    const res = await fetch(wms + '?' + query, { headers: { 'User-Agent': 'glowlane-build (ground cover)' } });
-    const body = Buffer.from(await res.arrayBuffer());
-    if (!res.ok || body.readUInt32BE(0) !== 0x89504e47)
-      throw new Error('aerial image ' + name + ': ' + body.subarray(0, 300));
+    const body = await patiently(() => aerialPng(name, wms + '?' + query));
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, body);
   }
@@ -83,14 +93,15 @@ async function image({ wms, layer }, name, bbox, size, offline) {
 }
 
 export function spread(state, w, h) {
-  let edge = [];
-  for (let i = 0; i < state.length; i++) if (state[i] < 2) edge.push(i);
   const around = [-1, 1, -w, w, -w - 1, -w + 1, w - 1, w + 1];
   const near = (i, d) => {
     const n = i + d;
     const step = (n % w) - (i % w);
     return n >= 0 && n < w * h && step >= -1 && step <= 1 ? n : -1;
   };
+  const open = (i) => around.some((d) => near(i, d) >= 0 && state[near(i, d)] === 2);
+  let edge = [];
+  for (let i = 0; i < state.length; i++) if (state[i] < 2 && open(i)) edge.push(i);
   while (edge.length) {
     const next = new Set();
     for (const i of edge) for (const d of around) if (near(i, d) >= 0 && state[near(i, d)] === 2) next.add(near(i, d));
@@ -131,9 +142,25 @@ export function blankShare(pixels, channels, cells) {
   return blank / Math.max(1, cells.length);
 }
 
+export function cityMap(dir, graph, seed = 7) {
+  setCityGraph(graph, openFacts(dir, graph));
+  setRng(mulberry32(seed * 7919));
+  Object.assign(MAP, { town: graph.id, city: true, cityOnly: true, seed, built: false, route: [] });
+  buildPieceMap(seed);
+  return MAP;
+}
+
+export function withoutTrees(ground, keys) {
+  const trees = [];
+  for (let k = 0; k + 1 < ground.trees.length; k += 2)
+    if (!keys.has(treeKey(ground.trees[k], ground.trees[k + 1]))) trees.push(ground.trees[k], ground.trees[k + 1]);
+  return { ...ground, trees };
+}
+
 export async function groundCover(dir, record, offline = false) {
   const { id } = record;
-  const { aerial, trees: register, utmZone, name: stateName } = sourcesOf(record);
+  const sources = sourcesOf(record);
+  const { aerial, trees: register, utmZone, name: stateName } = sources;
   if (!aerial)
     throw new Error(`${id}: no aerial photographs for ${record.state}. The game uses the OpenStreetMap areas`);
   const graph = JSON.parse(fs.readFileSync(path.join(dir, 'graph.json'), 'utf8'));
@@ -142,11 +169,14 @@ export async function groundCover(dir, record, offline = false) {
   const proj = projector(lat0, lon0);
   const latlon = (x, z) => proj.back(x - dx, z - dz);
   const { roads } = graphRoads(graph);
-  const points = roads.flatMap((r) => r.pts);
-  const x0 = Math.floor(Math.min(...points.map((p) => p.x)) - CORRIDOR);
-  const z0 = Math.floor(Math.min(...points.map((p) => p.z)) - CORRIDOR);
-  const w = Math.ceil((Math.max(...points.map((p) => p.x)) + CORRIDOR - x0) / CELL);
-  const h = Math.ceil((Math.max(...points.map((p) => p.z)) + CORRIDOR - z0) / CELL);
+  const bounds = boundsOf(
+    roads.flatMap((r) => r.pts),
+    CORRIDOR,
+  );
+  const x0 = Math.floor(bounds.x0);
+  const z0 = Math.floor(bounds.z0);
+  const w = Math.ceil((bounds.x1 - x0) / CELL);
+  const h = Math.ceil((bounds.z1 - z0) / CELL);
   const wanted = new Uint8Array(w * h);
   const disc = (grid, x, z, r, value) => {
     for (let j = Math.floor((z - r - z0) / CELL); j <= (z + r - z0) / CELL; j++)
@@ -163,6 +193,16 @@ export async function groundCover(dir, record, offline = false) {
       }
   };
   along(CORRIDOR / 2, (x, z) => disc(wanted, x, z, CORRIDOR, 1));
+  const photo = findsPhotoTrees(sources) ? photoSheets(x0, z0) : null;
+  const season = { summer: () => true };
+  if (photo && aerial.flown) {
+    const file = path.join(cache, 'dop20', `${id}_${x0}_${z0}_dates.json`);
+    const places = [];
+    along(200, (x, z) => places.push([x, z]));
+    Object.assign(season, await datesOf(aerial, { file, places, latlon, offline }));
+    console.log(`  ${id}: aerial photographs of`, season.dates.join(', '));
+  }
+  if (photo) along(40, (x, z) => season.summer(x, z) && photo.want(x, z, sheetReach));
   const state = new Uint8Array(w * h).fill(2);
   for (let bj = 0; bj * BLOCK < h; bj++)
     for (let bi = 0; bi * BLOCK < w; bi++) {
@@ -199,6 +239,7 @@ export async function groundCover(dir, record, offline = false) {
           }
         state[j * w + i] = sum / OVERSAMPLE ** 2 > VEGETATION ? 1 : 0;
       }
+      photo?.fill(png, bi * BLOCK * OVERSAMPLE, bj * BLOCK * OVERSAMPLE);
       console.log(`  ${id}: aerial block ${bi},${bj}, ${cells.length} cells`);
     }
   for (let i = 0; i < state.length; i++) if (!wanted[i]) state[i] = 1;
@@ -208,22 +249,57 @@ export async function groundCover(dir, record, offline = false) {
     return { x: p.x + dx, z: p.z + dz };
   };
   const species = register ? readTreeSpecies(await fetchTreeCsv(register, cache, offline), placed, utmZone) : new Map();
+  const files = index.buildings.tiles.map(([i, j]) => path.join(dir, `t_${i}_${j}.bin`));
+  const tiles = files.map((file) => decodeBuildingTile(new Uint8Array(fs.readFileSync(file))));
+  const old = path.join(dir, 'cover.bin');
+  if (!register && fs.existsSync(old)) {
+    const { trees } = decodeCover(new Uint8Array(fs.readFileSync(old)));
+    const keys = new Set();
+    for (let k = 0; k < trees.length; k += 5) if (trees[k + 2] >= FROM_PHOTO) keys.add(trees[k] + ',' + trees[k + 1]);
+    for (const tile of tiles) if (tile.ground) tile.ground = withoutTrees(tile.ground, keys);
+  }
+  if (photo) {
+    const found = streetTrees({
+      photo,
+      M: cityMap(dir, graph),
+      tiles,
+      points: graph.streetPoints,
+      summer: season.summer,
+    });
+    const at = new Map(tiles.map((tile) => [tile.i + ',' + tile.j, tile]));
+    for (const { x, z, kind, height, crown } of found.trees) {
+      const ground = at.get(tileOf(x, z).join())?.ground;
+      if (!ground) continue;
+      ground.trees.push(x, z);
+      species.set(treeKey(x, z), {
+        kind: kind + FROM_PHOTO,
+        height: Math.round(height * 10),
+        crown: Math.round(crown * 10),
+      });
+    }
+    console.log(`  ${id}: ${species.size} street trees from the aerial photographs, left out:`, found.left);
+  }
   const trees = [];
-  for (const [i, j] of index.buildings.tiles) {
-    const { ground } = decodeBuildingTile(new Uint8Array(fs.readFileSync(path.join(dir, `t_${i}_${j}.bin`))));
+  for (const { ground } of tiles)
     for (let k = 0; ground && k + 1 < ground.trees.length; k += 2) {
       const [x, z] = [ground.trees[k], ground.trees[k + 1]];
-      const known = species.get(Math.round(x * 10) + ',' + Math.round(z * 10));
+      const known = species.get(treeKey(x, z));
       if (known) trees.push([Math.round(x * 10), Math.round(z * 10), known.kind, known.height, known.crown]);
       disc(state, x, z, (known ? known.crown / 20 : 4) + SKIRT, 2);
     }
-  }
   for (const r of roads) if (!(r.hw > 0)) throw new Error('road without a width');
   along(CELL, (x, z, r) => disc(state, x, z, r.hw + (r.sw || 0), 0));
   const green = smooth(spread(state, w, h), w, h);
   trees.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
   const bytes = encodeCover({ cell: CELL, x0, z0, w, h, green, trees });
-  fs.writeFileSync(path.join(dir, 'cover.bin'), bytes);
+  fs.writeFileSync(old, bytes);
+  if (!register)
+    tiles.forEach((tile, t) => {
+      if (!tile.ground) return;
+      const body = withGround(new Uint8Array(fs.readFileSync(files[t])), tile.ground);
+      fs.writeFileSync(files[t], body);
+      index.buildings.tiles[t].splice(3, 2, body.length, zlib.gzipSync(body, { level: 9 }).length);
+    });
   index.cover = { file: 'cover.bin', bytes: bytes.length, gzip: zlib.gzipSync(bytes, { level: 9 }).length };
   index.attribution = [...new Set([...index.attribution, aerial.credit])];
   fs.writeFileSync(path.join(dir, 'index.json'), JSON.stringify(index) + '\n');

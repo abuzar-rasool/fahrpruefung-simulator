@@ -2,6 +2,7 @@ import { gridAddSegment, gridNear, makeGrid } from './grid.js';
 import { clamp, hyp } from './util.js';
 
 export const LEVEL = { height: 6.5, grade: 0.05, round: 0.25, match: 4, along: 0.95, step: 2, shortest: 6 };
+export const UNDERPASS = { grade: 0.1, round: 0.1, low: 0.3 };
 
 const familyOf = (c) => (c === 'motorway' ? 'motorway' : c === 'motorway_link' ? 'ramp' : 'street');
 const edgeFamily = (e) => (e.kind === 'motorway' || e.kind === 'ramp' ? e.kind : 'street');
@@ -66,8 +67,7 @@ export function levelAt(e, s) {
   return 0;
 }
 
-export function rampShape(w) {
-  const t = LEVEL.round;
+export function rampShape(w, t = LEVEL.round) {
   if (w <= 0) return 0;
   if (w >= 1) return 1;
   if (w < t) return (w * w) / (2 * t * (1 - t));
@@ -77,10 +77,11 @@ export function rampShape(w) {
 
 export function heightAt(e, s) {
   let h = 0;
-  const ramp = LEVEL.height / LEVEL.grade;
-  for (const [a, b, level] of (e && e.levels) || []) {
+  const usual = LEVEL.height / LEVEL.grade;
+  for (const [a, b, level, before = usual, after = usual] of (e && e.levels) || []) {
     const out = s < a ? a - s : s > b ? s - b : 0;
-    const k = rampShape(1 - out / ramp) * level * LEVEL.height;
+    const ramp = s < a ? before : after;
+    const k = rampShape(1 - out / ramp, ramp < usual ? UNDERPASS.round : LEVEL.round) * level * LEVEL.height;
     if (Math.abs(k) > Math.abs(h)) h = k;
   }
   return h;

@@ -5,6 +5,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { residents } from '../js/render/crowd.js';
 import { packBodies, skinnedParts } from '../js/render/crowd-far.js';
+import { addAll } from '../js/core/util.js';
 
 const ROOT = path.join(import.meta.dirname, '..');
 const TRIANGLES = 760;
@@ -191,7 +192,12 @@ export function simplify(meshes, target) {
     }
   }
   const parts = meshes.map(() => []);
-  for (const c of corners) if (c) parts[c[0].part].push(...c.map((k) => k.i));
+  for (const c of corners)
+    if (c)
+      addAll(
+        parts[c[0].part],
+        c.map((k) => k.i),
+      );
   return parts;
 }
 

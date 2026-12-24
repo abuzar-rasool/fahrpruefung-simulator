@@ -21,8 +21,12 @@ export function behindParkedCar({ x, z }) {
 
 const runsOut = (v) => v.child || v.ball;
 const cameInAt = ({ x, z, h, v = 0 }) => [x - Math.cos(h) * v * DT, z - Math.sin(h) * v * DT];
+const stepsOutOfTram = (v) => v.passenger && v.state === 'out';
 const cameFairly = (v, eyes) =>
-  eyes.some((from) => unseen(from, ...cameInAt(v))) || !!v.pull || (runsOut(v) && behindParkedCar(v));
+  stepsOutOfTram(v) ||
+  eyes.some((from) => unseen(from, ...cameInAt(v))) ||
+  !!v.pull ||
+  (runsOut(v) && behindParkedCar(v));
 
 const GOING_ON = {
   situation: () => RUN.now && !RUN.now.left,
@@ -41,12 +45,19 @@ export function watchRoad() {
   let { from } = SURPRISE;
   let faults = EX.faults.length;
   let before = [];
+  const passengers = new WeakSet(TR.peds.filter((p) => p.passenger));
+  const isNew = (v) => {
+    if (!v.passenger) return v.id >= nextId;
+    if (passengers.has(v)) return false;
+    passengers.add(v);
+    return true;
+  };
   let eyes = P;
   const seen = { appeared: [], together: [], began: [], surprises: [], faults: [] };
   const now = () => Math.round(EX.t);
   const step = () => {
     for (const v of [...TR.veh, ...TR.peds])
-      if (v.id >= nextId && !cameFairly(v, [eyes, P]))
+      if (isNew(v) && !cameFairly(v, [eyes, P]))
         seen.appeared.push(`${v.type} ${Math.round(hyp(v.x - P.x, v.z - P.z))} m away at ${now()} s`);
     nextId = TR.nextId;
     eyes = { x: P.x, z: P.z, h: P.h };

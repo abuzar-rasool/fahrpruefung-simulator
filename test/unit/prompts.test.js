@@ -207,3 +207,20 @@ test('after signalling a turn in practice mode, the prompt guides the shoulder c
   assert.equal(promptFor({ ...afterInd, help: false }), null);
   assert.deepEqual(promptFor({ ...rolling, turn: 'right', turnNear: true, ind: 1, lookTurn: 'right' }).keys, ['shR']);
 });
+
+test('where the mock test begins the line offers it, after the first steps of a drive that began there', () => {
+  const begun = { ...START, test: { arrived: false } };
+  const arrived = { ...START, test: { arrived: true } };
+  const p = promptFor(arrived);
+  assert.deepEqual(
+    [p.id, p.keys, p.de, p.en],
+    ['test', ['test'], 'Probeprüfung hier starten', 'Start the mock test here'],
+  );
+  assert.ok(ICONS[p.icon]);
+  assert.equal(id(begun), 'hand');
+  assert.equal(id({ ...begun, hand: false }), 'test');
+  assert.equal(id({ ...arrived, manual: true, mg: 0 }), 'test', 'also with the gearbox in neutral');
+  assert.equal(id({ ...arrived, stalled: true }), 'stall');
+  assert.equal(id({ ...arrived, test: null, hand: false }), null, 'gone when the car drives on');
+  assert.equal(id({ ...arrived, paused: true }), null);
+});

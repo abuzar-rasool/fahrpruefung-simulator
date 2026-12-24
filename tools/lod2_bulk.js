@@ -1,5 +1,8 @@
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pipeline } from 'node:stream';
+import { pipeline as pipeAll } from 'node:stream/promises';
 import zlib from 'node:zlib';
 
 const UA = 'glowlane-build (3D buildings for a driving simulator)';
@@ -37,6 +40,30 @@ export function utmToLatLon(e, n, zone = 32) {
   return { lat: (lat * 180) / Math.PI, lon: (lon * 180) / Math.PI };
 }
 
+export function latLonToUtm(lat, lon, zone = 32) {
+  const f = 1 / 298.257222101;
+  const n = f / (2 - f);
+  const A = (6378137 / (1 + n)) * (1 + (n * n) / 4 + n ** 4 / 64);
+  const alpha = [
+    n / 2 - (2 / 3) * n * n + (5 / 16) * n ** 3,
+    (13 / 48) * n * n - (3 / 5) * n ** 3,
+    (61 / 240) * n ** 3,
+  ];
+  const phi = (lat * Math.PI) / 180;
+  const dl = ((lon - (zone * 6 - 183)) * Math.PI) / 180;
+  const e = (2 * Math.sqrt(n)) / (1 + n);
+  const t = Math.sinh(Math.atanh(Math.sin(phi)) - e * Math.atanh(e * Math.sin(phi)));
+  const xi = Math.atan2(t, Math.cos(dl));
+  const eta = Math.atanh(Math.sin(dl) / Math.hypot(1, t));
+  let [x, y] = [eta, xi];
+  for (const [j, a] of alpha.entries()) {
+    const k = 2 * (j + 1);
+    x += a * Math.cos(k * xi) * Math.sinh(k * eta);
+    y += a * Math.sin(k * xi) * Math.cosh(k * eta);
+  }
+  return { e: 500000 + 0.9996 * A * x, n: 0.9996 * A * y };
+}
+
 const USE_OF = (code) => {
   const k = +String(code || '').split('_')[1] || 0;
   if (k >= 1000 && k < 2000) return 'r';
@@ -51,6 +78,8 @@ export function useOf(code) {
   return USE_OF(code);
 }
 
+export const isBridge = (code) => /^53001_18/.test(code || '');
+
 const RING = /<gml:LinearRing[^>]*>\s*<gml:posList[^>]*>([^<]*)<\/gml:posList>/g;
 
 function ringsOf(text, keep) {
@@ -64,19 +93,23 @@ function ringsOf(text, keep) {
   return out;
 }
 
+const ownText = (part) => Buffer.from(part).toString();
+
 export function readMember(xml, keep = () => true) {
   const head = xml.match(/<bldg:Building gml:id="([^"]+)"/);
   if (!head) return [];
-  const id = head[1];
-  const use = useOf((xml.match(/<bldg:function>([^<]+)</) || [])[1]);
+  const id = ownText(head[1]);
+  const code = (xml.match(/<bldg:function>([^<]+)</) || [])[1];
+  const bridge = isBridge(code);
+  const use = useOf(code);
   const pieces = xml.split(/<bldg:BuildingPart gml:id="/);
   const parts = [];
   const own = ringsOf(pieces[0], keep);
-  if (own.length) parts.push({ id, gid: id, use, rings: own });
+  if (own.length) parts.push({ id, gid: id, use, bridge, rings: own });
   for (const piece of pieces.slice(1)) {
-    const gid = piece.slice(0, piece.indexOf('"'));
+    const gid = ownText(piece.slice(0, piece.indexOf('"')));
     const rings = ringsOf(piece, keep);
-    if (rings.length) parts.push({ id, gid, use, rings });
+    if (rings.length) parts.push({ id, gid, use, bridge, rings });
   }
   return parts;
 }
@@ -135,14 +168,27 @@ export async function* zipEntries(file) {
   }
 }
 
+const MEMBER_TAG = '<core:cityObjectMember>'.length;
+
 export async function* gmlMembers(entry) {
   const raw = fs.createReadStream(entry.file, { start: entry.start, end: entry.start + entry.csize - 1 });
-  const text = entry.method === 8 ? raw.pipe(zlib.createInflateRaw()) : raw;
+  const unpack = { 8: zlib.createInflateRaw, gzip: zlib.createGunzip }[entry.method];
+  const text = unpack ? pipeline(raw, unpack(), () => {}) : raw;
   let buf = '';
-  const open = '<core:cityObjectMember>';
-  const close = '</core:cityObjectMember>';
+  let prefix = null;
   for await (const chunk of text) {
     buf += chunk.toString('utf8');
+    prefix ??=
+      buf
+        .match(/<(core:)?cityObjectMember>/)
+        ?.slice(1)
+        .map((p) => p || '')[0] ?? null;
+    if (prefix === null) {
+      buf = buf.slice(-MEMBER_TAG);
+      continue;
+    }
+    const open = `<${prefix}cityObjectMember>`;
+    const close = `</${prefix}cityObjectMember>`;
     let end;
     while ((end = buf.indexOf(close)) >= 0) {
       const begin = buf.lastIndexOf(open, end);
@@ -152,13 +198,20 @@ export async function* gmlMembers(entry) {
   }
 }
 
+export async function* buildingFiles(file) {
+  if (/\.gml(\.gz)?$/i.test(file)) {
+    const method = file.endsWith('.gz') ? 'gzip' : 0;
+    yield { name: path.basename(file), method, start: 0, csize: fs.statSync(file).size, file };
+    return;
+  }
+  for await (const entry of zipEntries(file)) if (/\.(gml|xml)$/i.test(entry.name)) yield entry;
+}
+
 export async function readBulk(zipFile, keepPart) {
   const parts = [];
-  for await (const entry of zipEntries(zipFile)) {
-    if (!/\.gml$/i.test(entry.name)) continue;
+  for await (const entry of buildingFiles(zipFile))
     for await (const member of gmlMembers(entry))
       for (const part of readMember(member)) if (keepPart(part)) parts.push(part);
-  }
   return parts;
 }
 
@@ -198,21 +251,83 @@ export async function fetchBulk(area, name, cache, log = console.log) {
   if (!item) throw new Error(name + ' is not in the download centre under ' + area);
   const url = 'https://gds.hessen.de' + item.uri.split('/').map(encodeURIComponent).join('/');
   log(`  downloading ${name} (${item.size}, ${item.date})`);
+  return download(url, file, log);
+}
+
+async function* hashed(chunks, sum) {
+  for await (const chunk of chunks) {
+    sum.update(chunk);
+    yield chunk;
+  }
+}
+
+export async function download(url, file, log = console.log, { sha256, pause = 20000 } = {}) {
+  const name = path.basename(file);
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
       const res = await fetch(url, { headers: { 'User-Agent': UA } });
       if (!res.ok) throw new Error('status ' + res.status);
       const tmp = file + '.part';
-      fs.mkdirSync(cache, { recursive: true });
-      const out = fs.createWriteStream(tmp);
-      for await (const chunk of res.body) if (!out.write(chunk)) await new Promise((r) => out.once('drain', r));
-      await new Promise((r) => out.end(r));
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      const pack = file.endsWith('.gz') && !url.endsWith('.gz') ? [zlib.createGzip()] : [];
+      const sum = createHash('sha256');
+      await pipeAll(hashed(res.body, sum), ...pack, fs.createWriteStream(tmp));
+      if (sha256 && sum.digest('hex') !== sha256) throw new Error('the checksum differs');
       fs.renameSync(tmp, file);
       return file;
     } catch (err) {
       log(`  ${name}: ${err.message}, retrying`);
-      await sleep(20000 * (attempt + 1));
+      await sleep(pause * (attempt + 1));
     }
   }
-  throw new Error('the download centre did not deliver ' + name);
+  throw new Error('no download of ' + url);
+}
+
+export function tileNames({ inside, bounds }, back, zone, { step = 50, km = 1, from = [0, 0] } = {}) {
+  const corner = (metres, first) => Math.floor((metres / 1000 - first) / km) * km + first;
+  const names = new Set();
+  for (let x = bounds.x0; x <= bounds.x1; x += step)
+    for (let z = bounds.z0; z <= bounds.z1; z += step) {
+      if (!inside(x, z)) continue;
+      const { lat, lon } = back(x, z);
+      const { e, n } = latLonToUtm(lat, lon, zone);
+      names.add(corner(e, from[0]) + '_' + corner(n, from[1]));
+    }
+  return [...names].sort();
+}
+
+const TILES_AT_ONCE = 4;
+
+export async function fetchTiles({ index, tile }, wanted, folder, { offline = false, log = console.log, pause } = {}) {
+  let text = '';
+  if (index) {
+    const list = path.join(folder, 'index' + path.extname(index));
+    if (!fs.existsSync(list)) {
+      if (offline) throw new Error('Missing local list of LoD2 tiles: ' + list);
+      await download(index, list, log);
+    }
+    text = fs.readFileSync(list, 'utf8');
+  }
+  const offered = new Set(text.match(/\w+\.(gml|zip)/g));
+  const sums = new Map();
+  for (const [, name, sha256] of text.matchAll(/<file name="([^"]+)">(?:(?!<\/file>)[^])*?"sha-256">(\w+)</g))
+    sums.set(name, sha256);
+  const files = wanted.map(tile).filter((url) => !index || offered.has(path.basename(url)));
+  const local = files.map((url) => {
+    const file = path.join(folder, path.basename(url));
+    return !fs.existsSync(file) && file.endsWith('.gml') ? file + '.gz' : file;
+  });
+  const missing = [...files.keys()].filter((k) => !fs.existsSync(local[k]));
+  if (missing.length && offline) throw new Error(`${missing.length} LoD2 tiles missing in ${folder}`);
+  if (missing.length) log(`  downloading ${missing.length} LoD2 tiles`);
+  let next = 0;
+  const worker = async () => {
+    while (next < missing.length) {
+      const k = missing[next++];
+      await download(files[k], local[k], log, { sha256: sums.get(path.basename(files[k])), pause });
+      if (next % 20 === 0) log(`  LoD2 ${next}/${missing.length} tiles`);
+    }
+  };
+  await Promise.all(Array.from({ length: TILES_AT_ONCE }, worker));
+  return local;
 }

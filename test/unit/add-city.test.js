@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { pointAt } from '../../js/core/geo.js';
+import { MAP } from '../../js/core/map.js';
 import { CITIES } from '../../js/data/cities.js';
+import { roamSpot } from '../../js/sim/roam.js';
 import { publish, runSteps } from '../../tools/add_city.js';
 import { writeFits } from '../../tools/build_city_fits.js';
 import { blankShare } from '../../tools/build_ground_cover.js';
@@ -15,8 +18,10 @@ import {
   cityRecords,
   fallbacks,
   packDir,
+  findsPhotoTrees,
   sourcesOf,
 } from '../../tools/city_sources.js';
+import { buildMapOf, describeCity, describePlaces } from '../../tools/register_city.js';
 import { signGrid, signTiles } from '../../tools/mapillary_signs.js';
 
 const folder = (t) => {
@@ -102,15 +107,22 @@ test('every registered city has one record with a known way to its sources', () 
 });
 
 test('a state without an entry falls back to OpenStreetMap and never borrows the sources of Hessen', () => {
-  const place = { id: 'musterstadt', state: 'DE-BY' };
+  const place = { id: 'musterstadt', state: 'DE-SN' };
   const { buildings, aerial, trees, counts } = sourcesOf(place);
   assert.deepEqual([buildings, aerial ?? null, trees, counts ?? null], [null, null, null, null]);
   assert.equal(fallbacks(place).length, 3);
   assert.deepEqual(fallbacks(cityRecord('frankfurt')), []);
   assert.throws(() => sourcesOf({ id: 'musterstadt' }), /federal state/);
-  assert.throws(() => sourcesOf({ ...place, lod2Bulk: ['a/b'] }), /no LoD2 source for DE-BY/);
+  assert.throws(() => sourcesOf({ ...place, lod2Bulk: ['a/b'] }), /no LoD2 source for DE-SN/);
   assert.throws(() => sourcesOf({ ...place, trees: 'frankfurt' }), /no tree register/);
   for (const state of Object.values(STATES)) assert.ok([32, 33].includes(state.utmZone) && state.holder);
+});
+
+test('photo trees never go into the OpenStreetMap table of a state that keeps its houses apart', () => {
+  const aerial = { leaves: true };
+  assert.equal(findsPhotoTrees({ aerial, trees: null, buildings: {} }), true);
+  assert.equal(findsPhotoTrees({ aerial, trees: null, buildings: { apart: true } }), false);
+  assert.equal(findsPhotoTrees({ aerial, trees: { credit: 'x' }, buildings: {} }), false);
 });
 
 test('an empty aerial photograph is noticed instead of turning a city into paving', () => {
@@ -134,4 +146,26 @@ test('a city takes its timetable day from its own region, not from cities far aw
   const box = (s, w) => ({ s, w, n: s + 0.02, e: w + 0.02 });
   const offenbach = box(50.1, 8.75);
   assert.deepEqual(regionOf(box(50.12, 8.6), [offenbach, box(52.5, 13.4)]), { s: 50.1, w: 8.6, n: 50.14, e: 8.77 });
+});
+
+test('the record of a city describes a whole city and a small area', () => {
+  const place = { state: 'DE-HE', lat: 50.105, lon: 8.76, start: { lat: 50.08686, lon: 8.77182 } };
+  const offenbach = { ...place, id: 'offenbach', name: 'Offenbach am Main', relation: 1, plates: ['OF'] };
+  const map = buildMapOf(offenbach, packDir('offenbach'));
+  const whole = describeCity(offenbach, map);
+  assert.deepEqual([whole.profile, whole.autobahn, whole.plates], ['exam', true, ['OF']]);
+  const { city, places } = describePlaces(offenbach, map);
+  assert.deepEqual([city.shortDe, city.de, city.state], ['Offenbach', 'Offenbach am Main', 6]);
+  const [centre, start] = places;
+  assert.equal(centre.lineDe, 'Ganze Stadt, Landstraßen und die A 3');
+  assert.deepEqual([centre.testCentre, start.testCentre, start.start], [true, false, true]);
+  const { x, z } = pointAt(map.geo, start.at);
+  const spot = roamSpot(MAP, x, z);
+  assert.equal(MAP.edges[spot.edgeId].kind, 'zone');
+  assert.ok(spot.turnable);
+  const middle = pointAt(map.geo, [place.lat, place.lon]);
+  assert.ok(Math.hypot(x - middle.x, z - middle.z) < 300, 'near the middle of the city');
+  const frankfurt = { ...place, id: 'frankfurt', name: 'Frankfurt' };
+  const small = describeCity(frankfurt, buildMapOf(frankfurt, packDir('frankfurt')));
+  assert.deepEqual([small.profile, small.autobahn, small.en], ['district', false, 'Frankfurt']);
 });

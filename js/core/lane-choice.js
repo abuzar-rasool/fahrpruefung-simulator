@@ -1,4 +1,5 @@
 import { leftish } from './map.js';
+import { solidBefore } from './road-lines.js';
 import { onRing, ringPart } from './roundabouts.js';
 import { clamp, ms, wrapPi } from './util.js';
 
@@ -49,18 +50,10 @@ function crossingEnd(e, dir, k, start, metres) {
   const slots = e.carSlots?.[dir];
   const a = slots?.[k] ?? k;
   const b = slots?.[k + 1] ?? k + 1;
-  const spans = e.markings || [];
-  for (let i = 0; i < spans.length; i++) {
-    const s = spans[dir ? spans.length - 1 - i : i];
-    const marks = s.dividers?.[dir];
-    if (s.lines === 'no' || !marks || marks.length !== e.nl[dir] - 1) continue;
-    const divider = marks.slice(a, b);
-    if (!divider.includes('|') && !(slots && divider.includes('B'))) continue;
-    const near = dir ? e.trimA : e.len - e.trimB;
-    const from = dir ? s.end * e.len - near : near - s.start * e.len;
-    const to = dir ? s.start * e.len - near : near - s.end * e.len;
-    if (start - metres >= from) break;
-    start = Math.min(start, to);
+  const solid = Array.from({ length: b - a }, (_, i) => solidBefore(e, dir, a + i + 1)).flat();
+  for (const { far, near } of solid.sort((p, q) => q.far - p.far)) {
+    if (start - metres >= far) break;
+    start = Math.min(start, near);
   }
   return start - metres;
 }

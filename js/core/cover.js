@@ -69,6 +69,14 @@ function paint(bits, from, end) {
 }
 
 export function decodeCover(bytes) {
+  const job = decodeCoverSteps(bytes);
+  let part;
+  do part = job.next();
+  while (!part.done);
+  return part.value;
+}
+
+export function* decodeCoverSteps(bytes) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (bytes.byteLength < HEAD || view.getUint32(0, true) !== MAGIC) throw new Error('not a ground cover file');
   const [w, h, mask, count] = [16, 20, 24, 28].map((at) => view.getUint32(at, true));
@@ -91,11 +99,13 @@ export function decodeCover(bytes) {
   };
   const green = new Uint8Array(Math.ceil((w * h) / 8));
   let from = 0;
+  let runs = 0;
   for (let on = false; at < HEAD + mask; on = !on) {
     const end = from + get();
     if (end > w * h) throw new Error('ground cover is incomplete');
     if (on) paint(green, from, end);
     from = end;
+    if (++runs % 1024 === 0) yield;
   }
   if (from !== w * h) throw new Error('ground cover is incomplete');
   const trees = new Int32Array(count * 5);
@@ -105,6 +115,7 @@ export function decodeCover(bytes) {
     x += signed();
     z += signed();
     trees.set([x, z, get(), get(), get()], i);
+    if (i % 1280 === 1275) yield;
   }
   return {
     cell: view.getFloat32(4, true),
@@ -130,6 +141,16 @@ export function speciesTable(trees) {
   for (let i = 0; i < trees.length; i += 5)
     table[trees[i] + ',' + trees[i + 1]] = [trees[i + 2], trees[i + 3], trees[i + 4]];
   return table;
+}
+
+export const FROM_PHOTO = 16;
+
+const ROW_MODELS = [0, 1, 4, 5];
+
+export function rowModel(street) {
+  let h = 7;
+  for (const letter of street || '') h = (h * 31 + letter.codePointAt(0)) % 65521;
+  return ROW_MODELS[h % ROW_MODELS.length];
 }
 
 const BUILT = [

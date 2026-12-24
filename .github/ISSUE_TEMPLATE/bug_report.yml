@@ -16,8 +16,10 @@ body:
       options:
         - Offenbach – whole city
         - Frankfurt · TÜV Kalbach
-        - Frankfurt · TÜV Rebstock
+        - Frankfurt · Rebstock
         - Frankfurt · Innenstadt
+        - Paderborn – whole city
+        - Bamberg – whole city
         - Generated or other practice town
         - Not in a drive (menu, setup, settings)
     validations:

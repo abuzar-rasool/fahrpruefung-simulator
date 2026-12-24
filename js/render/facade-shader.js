@@ -17,14 +17,21 @@ mat4 facade(vec2 at, vec2 span, vec3 eye, vec4 window, vec4 trim, vec4 relief, v
   float narrow = step(column, 0.34) * step(0.001, relief.y) * step(1.5, build.z);
   float hw = window.x * mix(1.0, 1.0 - relief.y, narrow) * mix(1.0, 0.72, roofed);
   float low = window.y;
-  float top = window.z;
+  float arch = facadeIs(relief.z, 5.0);
+  float top = window.z - arch * 0.09 * min(p.x * p.x / (hw * hw + 0.0001), 1.6);
   float panes = max(1.0, trim.y - narrow);
   float wy = span.y * 3.0;
   float period = facadeIs(relief.z, 2.0);
-  float stone = step(0.7, seed) * max(period, facadeIs(relief.z, 1.0));
+  float seen = step(1.5, build.w);
+  float code = floor(build.w + 0.5) - 1.5;
+  float red = floor(code / 144.0);
+  float green = floor(code / 12.0) - red * 12.0;
+  float blue = floor(code - (red * 12.0 + green) * 12.0);
+  vec3 seenTrim = pow(max(vec3(red, green, blue) / 11.0, vec3(0.0, 0.0, 0.0)), vec3(2.2, 2.2, 2.2));
+  float stone = step(0.7, seed) * max(period, facadeIs(relief.z, 1.0)) * (1.0 - seen);
   vec3 bright = mix(paint, vec3(0.68, 0.65, 0.58), 0.62);
   vec3 sandstone = mix(vec3(0.42, 0.31, 0.19), vec3(0.27, 0.115, 0.08), step(0.85, seed));
-  vec3 trimming = mix(bright, sandstone, stone);
+  vec3 trimming = mix(mix(bright, sandstone, stone), seenTrim, seen);
 
   vec3 wall = paint;
   float seams = facadeIs(relief.z, 1.0);
@@ -37,9 +44,9 @@ mat4 facade(vec2 at, vec2 span, vec3 eye, vec4 window, vec4 trim, vec4 relief, v
   float rib = facadeBox(fract(along * 3.2), 0.0, 0.32, span.x * 9.3);
   wall *= 1.0 - metal * (0.26 * rib - 0.05);
   float spandrel = facadeIs(relief.z, 4.0) * under * step(0.0, at.y);
-  float panel = facadeBox(p.x, -0.5, 0.5, span.x) * (1.0 - facadeBox(p.y, low - 0.03, top + 0.03, span.y));
-  vec3 accent = mix(paint * 0.55, vec3(0.06, 0.075, 0.085), step(0.5, seed));
-  wall = mix(wall, accent, spandrel * panel * step(0.35, fract(seed * 7.3)) * step(cell.y + 0.5, floors) * 0.85);
+  float panel = facadeBox(p.x, -0.499, 0.499, span.x) * (1.0 - facadeBox(p.y, low - 0.03, top + 0.03, span.y));
+  vec3 accent = mix(mix(paint * 0.55, vec3(0.06, 0.075, 0.085), step(0.5, seed)), seenTrim, seen);
+  wall = mix(wall, accent, spandrel * panel * max(seen, step(0.35, fract(seed * 7.3))) * step(cell.y + 0.5, floors) * 0.85);
 
   float ledge = facadeBox(at.y, 0.985, 1.04, span.y) * period;
   float ledgeShade = facadeBox(at.y, 0.935, 0.985, span.y) * max(period, seams);
@@ -56,6 +63,7 @@ mat4 facade(vec2 at, vec2 span, vec3 eye, vec4 window, vec4 trim, vec4 relief, v
   float plinth = facadeBox(height, -2.0, footing, wy) * (1.0 - step(0.5, cell.y));
   float solid = step(2.5, room.x);
   vec3 base = mix(paint * 0.4 + vec3(0.03, 0.03, 0.028), min(sandstone * 0.85, paint * 0.7), max(seams, stone) * step(0.45, seed));
+  base = mix(base, seenTrim * 0.75, seen);
   float opened = facadeBox(p.x, 0.0 - hw, hw, span.x) * present * step(low, 0.05);
   wall = mix(wall, base, plinth * (1.0 - opened));
   wall += 0.05 * facadeBox(height, footing - 0.05, footing, wy) * (1.0 - opened) * (1.0 - step(1.0, at.y));
@@ -74,7 +82,7 @@ mat4 facade(vec2 at, vec2 span, vec3 eye, vec4 window, vec4 trim, vec4 relief, v
   float below = max(low - 0.035 - p.y, 0.0);
   wall *= 1.0 - (0.13 * drip + 0.05 * sillX) * raised * step(0.0001, below) * exp(0.0 - below * 11.0);
   wall *= 1.0 - 0.4 * sillX * facadeBox(p.y, low - 0.062, low - 0.032, span.y);
-  wall = mix(wall, mix(vec3(0.5, 0.49, 0.46), trimming, period), sillX * facadeBox(p.y, low - 0.032, low + 0.002, span.y));
+  wall = mix(wall, mix(vec3(0.5, 0.49, 0.46), trimming, max(period, seen)), sillX * facadeBox(p.y, low - 0.032, low + 0.002, span.y));
 
   float leafW = hw * 0.98;
   float leaves = facadeBox(abs(p.x), hw + 0.012, hw + 0.012 + leafW, span.x) * facadeBox(p.y, low, top, span.y);
@@ -128,13 +136,13 @@ mat4 facade(vec2 at, vec2 span, vec3 eye, vec4 window, vec4 trim, vec4 relief, v
   vec3 inside = vec3(0.34, 0.32, 0.28) * fold;
   inside = mix(inside, vec3(0.27, 0.285, 0.3) * fold, step(0.5, kind));
   float blind = facadeBox(fract(q.y * 34.0), 0.0, 0.45, span.y * 34.0);
-  inside = mix(inside, vec3(0.17, 0.175, 0.17) * (1.0 - 0.5 * blind), step(1.5, kind) * (1.0 - work) + work * step(kind, 1.5));
+  inside = mix(inside, vec3(0.17, 0.175, 0.17) * (1.0 - 0.5 * blind), step(1.5, kind) * (1.0 - work) + work * step(kind, 1.5) * (1.0 - arch));
   float deep = 0.6 + 0.8 * smoothstep(low, top, q.y);
   inside = mix(inside, mix(vec3(0.026, 0.028, 0.031), vec3(0.2, 0.19, 0.17) * fold, side) * deep, step(2.5, kind));
-  inside *= shade;
+  inside = mix(inside, vec3(0.03, 0.032, 0.036), arch) * shade;
 
   float far = smoothstep(0.4, 1.0, max(span.x, span.y * 0.8));
-  float share = 2.0 * hw * (top - low) * present * 0.72 * (1.0 - solid);
+  float share = 2.0 * hw * (window.z - low) * present * 0.72 * (1.0 - solid);
   surface = mix(surface, paint * 0.94, far);
   glass = mix(glass, share, far);
 

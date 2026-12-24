@@ -1,6 +1,7 @@
 import { hyp, mulberry32, wrapPi } from '../core/util.js';
 import { MAP, driveDice, sigState } from '../core/map.js';
 import { TR, endNode, exitFull, mkVeh, placeOnLane, unseen } from './traffic.js';
+import { makeRoomOnTracks } from './trams.js';
 
 const JAM_RATE = 0.5;
 const JAM_FREE_CHANCE = 0.1;
@@ -130,6 +131,7 @@ export function stageJam(n, c, rng, viewer = null) {
     const v = mkVeh('car');
     Object.assign(v, { aggr: false, situation: true, jam: true });
     placeOnLane(v, o, idx, s);
+    makeRoomOnTracks(TR, v);
     v.v = 0;
     TR.veh.push(v);
     return v;

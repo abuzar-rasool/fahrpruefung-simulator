@@ -5,11 +5,14 @@ import {
   defaultProgress,
   isOnboardingDone,
   lessonForFault,
+  loadProgress,
   nextAfterDrive,
   progressSummary,
-  recordDistance,
+  recordDrive,
   recordExamOutcome,
   recordLessonAttempt,
+  saveProgress,
+  situationNeed,
   skillStatus,
   skipOnboarding,
 } from '../../js/core/learning.js';
@@ -149,6 +152,51 @@ test('a place without a mock test is never offered one after practice', () => {
 });
 
 test('any drive of 500 m or more counts as knowing the controls', () => {
-  assert.equal(isOnboardingDone(recordDistance(defaultProgress(), 499)), false);
-  assert.equal(isOnboardingDone(recordDistance(defaultProgress(), 500)), true);
+  assert.equal(isOnboardingDone(recordDrive(defaultProgress(), 499, [])), false);
+  assert.equal(isOnboardingDone(recordDrive(defaultProgress(), 500, [])), true);
+});
+
+const [WRONG, WELL, APART] = ['missed', 'met', 'apart'].map((state) => [{ id: 'bikeRight', state }]);
+const OTHER = [{ id: 'turnPeds', state: 'met' }];
+const afterDrives = (...drives) => drives.reduce((progress, done) => recordDrive(progress, 0, done), defaultProgress());
+const needOf = (progress, done = []) => situationNeed(progress, 'bikeRight', done);
+const falls = (list) => list.every((x, i) => i === 0 || x < list[i - 1]);
+
+test('a traffic situation that went wrong is needed most, then one never met, and least of all one that went well three times', () => {
+  const histories = [[WRONG, OTHER], [], [WELL, OTHER], [WELL, WELL, WELL, OTHER]];
+  const needs = histories.map((drives) => needOf(afterDrives(...drives)));
+  assert.ok(falls(needs), needs.join(' '));
+  assert.equal(needOf(afterDrives(WELL, WELL, WELL, WRONG, OTHER)), needs[0]);
+});
+
+test('the same traffic situation does not come again too soon', () => {
+  const earlier = afterDrives(WRONG, OTHER);
+  const needs = [needOf(earlier), needOf(afterDrives(WRONG)), needOf(earlier, WRONG)];
+  assert.ok(falls(needs), needs.join(' '));
+});
+
+test('a traffic situation that did not really take place does not count', () => {
+  assert.deepEqual(afterDrives(APART), defaultProgress());
+  assert.equal(needOf(defaultProgress(), APART), needOf(defaultProgress()));
+});
+
+test('how traffic situations went is part of the learning progress and is gone when that is deleted', () => {
+  const store = new Map();
+  globalThis.localStorage = { getItem: (key) => store.get(key) ?? null, setItem: (key, text) => store.set(key, text) };
+  try {
+    const progress = afterDrives(WELL, WRONG, OTHER);
+    saveProgress(progress);
+    assert.deepEqual(loadProgress(), progress);
+    assert.deepEqual([...store.keys()], ['fahrsimLearn']);
+
+    const broken = { situations: { bikeRight: 99, turnPeds: 'x' }, lastSituations: [7, 'bikeRight'] };
+    store.set('fahrsimLearn', JSON.stringify(broken));
+    const { situations, lastSituations } = loadProgress();
+    assert.deepEqual({ situations, lastSituations }, { situations: { bikeRight: 3 }, lastSituations: ['bikeRight'] });
+
+    store.clear();
+    assert.deepEqual(loadProgress(), defaultProgress());
+  } finally {
+    delete globalThis.localStorage;
+  }
 });

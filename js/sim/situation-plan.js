@@ -13,6 +13,8 @@ export const RUN = {
   draws: new Map(),
   restT: 0,
   lookT: 0,
+  steady: 0,
+  share: 1,
   done: [],
 };
 
@@ -30,18 +32,33 @@ export function somethingWithin(P, route, metres) {
   return false;
 }
 
+export function streetsBefore(P, route, metres, wanted) {
+  const streets = [P.jx ? P.conn?.out : P.e];
+  let left = metres - (P.jx ? 0 : P.apDist);
+  for (const step of route) {
+    if (left < 0 || !streets.at(-1)) break;
+    if (wanted(step, streets.at(-1))) return streets;
+    streets.push(MAP.edges[step.out]);
+    left -= streets.at(-1)?.len;
+  }
+  return [];
+}
+
 const CALM_START = 450;
 const AWAY = 1000;
-export const LOOK = { near: 60, far: 300, step: 10 };
+export const LOOK = { near: 60, far: 300, inOurLane: 400, step: 10 };
+export const looksFrom = (sit) => (sit.inOurLane ? LOOK.inOurLane : LOOK.far);
 const LEARNER = { pace: 0.7, gives: 1.5, light: 10 };
-const APART = { any: 200, same: 600 };
+const APART = { any: 200, same: 600, rest: 100 };
 const KEEP = {
   task: { before: 150, after: 50 },
   jam: { before: 150, after: 60 },
   sign: { before: 80, after: 40 },
   siren: { after: 40 },
 };
-const MIX = { rvl: [4, 2], left: [5, 2], side: [3], turn: [2] };
+const MIX = { rvl: [4, 2], left: [5, 2], side: [3], turn: [2], rider: [3] };
+const MOST = 6;
+const RIDER_COMES = 0.6;
 const TRIES = 200;
 
 export function stretches(M, route) {
@@ -80,7 +97,7 @@ function secondsBefore(list, i, metres) {
   let seconds = 0;
   for (let k = i; metres > 0; k--) {
     const { c, lane } = list[k];
-    seconds += Math.min(metres, lane.len) / (ms(c.in.limit) * LEARNER.pace);
+    seconds += Math.min(metres, lane.len) / Math.min(ms(c.in.limit) * LEARNER.pace, c.in.vcap || Infinity);
     metres -= lane.len;
     if (metres <= 0) break;
     seconds += lostAt(list[k - 1].c);
@@ -92,7 +109,7 @@ function secondsBefore(list, i, metres) {
 function lastChance(sit, list, i) {
   const cast = castOf(sit, list[i].c);
   if (!cast) return null;
-  for (let metres = LOOK.near; metres < LOOK.far; metres += LOOK.step) {
+  for (let metres = LOOK.near; metres < looksFrom(sit); metres += LOOK.step) {
     const pose = poseBefore(list, i, metres);
     if (!pose) return null;
     if (startPlaces(cast, (q) => unseen(pose, q.x, q.z), secondsBefore(list, i, metres))) return metres;
@@ -126,29 +143,33 @@ export function fairPlaces(M, route) {
   });
 }
 
-const tooClose = (a, b) => Math.abs(a.at - b.at) < (a.id === b.id ? APART.same : APART.any);
+function tooClose(a, b) {
+  const [first, next] = a.at < b.at ? [a, b] : [b, a];
+  return next.at - first.at < Math.max(a.id === b.id ? APART.same : APART.any, next.last + APART.rest);
+}
 
-function drawn(places, share, rng) {
+function drawn(places, share, need, rng) {
   const had = {};
   const set = [];
   let worth = 0;
   for (const { p } of places.map((p) => ({ p, k: rng() })).sort((a, b) => a.k - b.k)) {
     const n = (had[p.kind] ??= 0);
     const value = MIX[p.kind][Math.floor(n / share)];
-    if (!value || set.some((q) => tooClose(p, q))) continue;
+    if (!value || set.length >= MOST * share || set.some((q) => tooClose(p, q))) continue;
     had[p.kind]++;
-    worth += value;
+    worth += value * need(p.id);
     set.push(p);
   }
   return { set, worth };
 }
 
-export function planRoute(M, route, share = 1) {
-  const places = fairPlaces(M, route);
+export function planRoute(M, route, share = 1, need = () => 1) {
   const rng = mulberry32((M.seed * 7927 + 11) | 0);
+  const rides = share > 1 || rng() < RIDER_COMES;
+  const places = fairPlaces(M, route).filter(({ kind }) => rides || kind !== 'rider');
   let best = { set: [], worth: 0 };
   for (let k = 0; k < TRIES; k++) {
-    const next = drawn(places, share, rng);
+    const next = drawn(places, share, need, rng);
     if (next.worth > best.worth) best = next;
   }
   return best.set.sort((a, b) => a.at - b.at);
