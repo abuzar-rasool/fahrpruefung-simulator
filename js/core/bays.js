@@ -13,6 +13,24 @@ export const BOX = {
   cell: 120,
   behind: 1.2,
 };
+const SPACE = { half: 14, step: 2, toEnd: 36, straight: 0.05, most: 0.07 };
+export function straightestPlace(e) {
+  const middle = e.len / 2;
+  const bendAt = (s) => {
+    let most = 0;
+    for (let d = -SPACE.half; d <= SPACE.half; d += 2)
+      most = Math.max(most, Math.abs(e.poly.turn(s - SPACE.half, s + d)));
+    return most;
+  };
+  let best = { s: middle, bend: bendAt(middle) };
+  for (let off = SPACE.step; best.bend > SPACE.straight && off <= middle - SPACE.toEnd; off += SPACE.step)
+    for (const s of [middle - off, middle + off]) {
+      const bend = bendAt(s);
+      if (bend < best.bend) best = { s, bend };
+    }
+  return best;
+}
+export const roomToPark = (e) => straightestPlace(e).bend <= SPACE.most;
 export const BOX_ANGLES = [90, 45];
 const ONE_WAY_ANGLE = 45;
 export const boxAngle = (e, k) => (e.oneway ? ONE_WAY_ANGLE : BOX_ANGLES[k % BOX_ANGLES.length]);

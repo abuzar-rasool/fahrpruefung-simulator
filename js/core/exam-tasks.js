@@ -1,4 +1,4 @@
-import { boxPlaces, boxStreet, placeBoxes, placePracticeBoxes } from './bays.js';
+import { boxPlaces, boxStreet, placeBoxes, placePracticeBoxes, roomToPark } from './bays.js';
 import { EXAM, planSeconds, quietStraight, reach, roadNet, stepsTo } from './exam-route.js';
 import { countRushed } from './lane-choice.js';
 import { loopRoads } from './open-roads.js';
@@ -75,7 +75,8 @@ const parkingStreet = (e) =>
   !e.oneway &&
   !e.bay &&
   e.core.len >= PARKING_ROOM &&
-  Math.abs(e.poly.turn(e.len / 2 - 20, e.len / 2 + 20)) < 0.1;
+  Math.abs(e.poly.turn(e.len / 2 - 20, e.len / 2 + 20)) < 0.1 &&
+  roomToPark(e);
 export const brakingRoom = (e) => !(e.limit < BRAKING_KMH) && quietStraight(e);
 const brakingStreet = (e) => !e.median && brakingRoom({ ...e, oneway: false });
 const bothWays = (edges) => edges.flatMap((e) => (e.oneway ? [1] : [1, -1]).map((side) => ({ e, side })));
