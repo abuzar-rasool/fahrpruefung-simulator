@@ -147,7 +147,7 @@ export const JUNCTIONS = {
       id: 'waldschul',
       hint: 'following',
       ways: [
-        { go: 'right', to: 'Mainzer Landstraße', other: 'ahead' },
+        { to: 'Mainzer Landstraße', other: 'ahead' },
         { go: 'left', other: 'ahead' },
       ],
       at: [-558, 748],
