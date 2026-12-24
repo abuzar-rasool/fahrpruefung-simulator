@@ -728,6 +728,34 @@ for (const id of REAL_TOWNS)
     }
   });
 
+for (const id of REAL_TOWNS)
+  test(`${id}: a car with room to stop does not brake with full force`, () => {
+    emptyStreets(id);
+    const speed = 8;
+    const room = 12;
+    const needed = speed ** 2 / (2 * room);
+    const ways = MAP.nodeList
+      .filter((n) => ['light', 'prio', 'rvl'].includes(n.type))
+      .flatMap((n) => n.conns.filter((c) => !c.bike && !c.closed && c.in.lane[c.inIdx].len > 60 && c.in.limit >= 30))
+      .slice(0, 12);
+    assert.ok(ways.length, 'no junction to look at');
+    for (const c of ways) {
+      TR.veh = [];
+      const v = car(c.in, c.inIdx, 2.15 + 1.8 + (c.back || 0) + room, c);
+      v.v = speed;
+      TR.hold = { node: c.node, on: true, free: null };
+      let hardest = 0;
+      let before = v.v;
+      step(8, () => {
+        hardest = Math.max(hardest, lossPerSecond(before, v.v));
+        before = v.v;
+      });
+      TR.hold = null;
+      assert.ok(hardest < needed * 2, `${c.id}: ${hardest.toFixed(1)} m/s² where ${needed.toFixed(1)} are enough`);
+      assert.ok(v.v < 0.1 && !v.conn && v.apDist > 0, `${c.id}: does not stand before the line`);
+    }
+  });
+
 test('a bus that finds a car close ahead brakes instead of standing still at once', () => {
   emptyStreets('offenbach');
   const e = MAP.edgeList.find((x) => x.lane[0]?.len > 150 && !x.oneway && x.lane[0].turn(0, x.lane[0].len) < 0.05);

@@ -244,6 +244,8 @@ const BRAKES = 2.2;
 const TIME_GAP = 1.3;
 const EASE = 2 * Math.sqrt(PULLS * BRAKES);
 const calmBefore = (gap) => (EASE / 2) * (Math.sqrt(TIME_GAP * TIME_GAP + (4 * Math.max(0, gap)) / EASE) - TIME_GAP);
+const FIRM_BRAKE = 3.5;
+const enoughBrake = (v, gap) => Math.max(FIRM_BRAKE, (1.25 * v * v) / (2 * Math.max(gap, 0.01)));
 export function idm(v, v0, gap, lv, s0, T) {
   if (v0 < 0.05) return v > 0 ? -2.5 : 0;
   const ss = s0 + Math.max(0, v * (T || TIME_GAP) + (v * (v - lv)) / EASE);
@@ -1229,7 +1231,8 @@ export function stepVeh(v, dt) {
     const stopping = idm(v.v, v0, Math.max(stopGap, 0.01) + 0.5, 0, 0.5);
     if (stopGap === learnerGap && stopping < Math.min(acc, HARD_BRAKE) && v.v > 3 && !v.siren && !v.pull)
       TR.events.push({ type: 'forcedBrake', veh: v, acc: stopping, crossing: true });
-    acc = Math.min(acc, stopping);
+    const calm = MAP.info.city && !v.isGhost && stopGap !== learnerGap;
+    acc = Math.min(acc, calm ? Math.max(stopping, -enoughBrake(v.v, stopGap)) : stopping);
   }
   if (v.sb > 0) acc = Math.min(acc, -4.6);
   v.acc = acc;
