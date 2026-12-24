@@ -11,10 +11,14 @@ node tools/city_builds.js compare <folder>          compares all builds of the s
 
 export function buildList(text, known) {
   const ids = text.split(/[\s,]+/).filter(Boolean);
-  const wrong = ids.filter((id) => !known.includes(id));
+  const wrong = ids.filter((id) => !known.some((record) => record.id === id));
   if (!ids.length || wrong.length)
     throw new Error(`No record in tools/cities.json for: ${wrong.join(', ') || 'an empty list'}`);
-  return ids.map((city, i) => ({ city, copy: ids.slice(0, i + 1).filter((id) => id === city).length }));
+  return ids.map((city, i) => ({
+    city,
+    copy: ids.slice(0, i + 1).filter((id) => id === city).length,
+    cells: !!known.find(({ id }) => id === city).cities,
+  }));
 }
 
 export function collect(from, to) {
@@ -89,10 +93,7 @@ function compare(folder) {
 if (import.meta.url === 'file://' + process.argv[1]) {
   const [mode, ...args] = process.argv.slice(2);
   if (mode === 'list') {
-    const builds = buildList(
-      process.env.BUILD || '',
-      cityRecords().map(({ id }) => id),
-    );
+    const builds = buildList(process.env.BUILD || '', cityRecords());
     fs.appendFileSync(process.env.GITHUB_OUTPUT, `builds=${JSON.stringify(builds)}\n`);
   } else if (mode === 'sources') await showServers(cityRecords());
   else if (mode === 'collect' && args.length === 2) console.log(`${collect(...args)} files`);
