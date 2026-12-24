@@ -7,6 +7,8 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ### Better
 - **Every pull-out counts.** The examiner wants signal, mirror and shoulder check each time you pull out, also after a stop at the kerb and after the emergency stop. *With hints* reminds you.
 - **Smaller updates.** After a new version, your browser downloads only the files of the game that changed.
+- **Cyclists beside you at a red light.** They come up beside you while you wait, where there is room. Let them go first when you turn right.
+- **Turning right in front of a cyclist.** The examiner now also sees it when the cyclist waited beside you at the light.
 
 ### Fixed
 - **Passing a cyclist.** It is a mistake when you move back in too early and the cyclist must brake hard.
@@ -39,6 +41,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Langsames Auto vor dir.** Ein parkendes Auto, das vor dir ausfährt, fährt danach normal schnell weiter.
 - **Zeit in der Probeprüfung.** Die geplante Strecke ist kürzer. So schaffst du sie auch, wenn du langsam fährst.
 - **Enge Kurven.** Autos bremsen nur noch vor der Kurve, nicht mehr auf der ganzen Straße.
+- **Radfahrende neben dir.** An einer roten Ampel fahren sie neben dir vor, wo Platz ist. Lass sie zuerst fahren, wenn du rechts abbiegst.
 
 ## 2.5.0 (2026-12-25)
 
