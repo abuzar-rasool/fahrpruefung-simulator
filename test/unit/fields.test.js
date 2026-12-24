@@ -3,7 +3,16 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { MAP } from '../../js/core/map.js';
-import { JUNCTION_FIELDS, PLAYER_FIELDS, STREET_FIELDS, VEHICLE_FIELDS, WAY_FIELDS } from '../../js/core/fields.js';
+import {
+  CELL_JUNCTION_FIELDS,
+  CELL_STREET_FIELDS,
+  JUNCTION_FIELDS,
+  PLAYER_FIELDS,
+  STREET_FIELDS,
+  VEHICLE_FIELDS,
+  WAY_FIELDS,
+} from '../../js/core/fields.js';
+import { decodeCell, prepareView, runSlice } from '../../js/core/world-cells.js';
 import { CITIES } from '../../js/data/cities.js';
 import { AP } from '../../js/sim/autopilot.js';
 import { P } from '../../js/sim/player.js';
@@ -15,6 +24,8 @@ import { town } from '../helpers/game.js';
 import { useRoute } from '../helpers/mock-test.js';
 import { driveWithCare, placesOnMap } from '../helpers/planned-place.js';
 import { realTown } from '../helpers/real-town.js';
+import { gridTown } from '../helpers/world.js';
+import { bakeWorld, cellText } from '../../tools/split_world.js';
 
 const order = (o) => Object.keys(o).join(' ');
 
@@ -53,6 +64,20 @@ test('generated town: all streets, junctions, ways and cars have the same fields
     town(seed);
     checkAfterSeconds(20);
   }
+});
+
+test('streets, junctions and ways that come in cells have the same fields', () => {
+  const graph = { ...gridTown(), bumps: [[3, 'table', 505, 270]], surfaces: { cobblestone: [5] } };
+  graph.signalCrossings = [[526, 270]];
+  const { world, records } = bakeWorld(graph);
+  const finish = (job) => runSlice(job, () => true).value;
+  const cells = world.keys.map((key) => [key, finish(decodeCell(key, cellText(records, key)))]);
+  const view = finish(prepareView(world, null, new Map(cells)))();
+  checkFields([
+    ['street', CELL_STREET_FIELDS, view.edgeList],
+    ['junction', CELL_JUNCTION_FIELDS, view.nodeList],
+    ['way', WAY_FIELDS, view.nodeList.flatMap((n) => n.conns)],
+  ]);
 });
 
 test('every field that the game sets on the car of the player has a name in the list', () => {

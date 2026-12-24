@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { mapOf } from '../../js/core/place-maps.js';
 import { CITIES } from '../../js/data/cities.js';
+import { PLACES } from '../../js/data/places.js';
+import { cityRecord, sourcesOf } from '../../tools/city_sources.js';
 
 const ROOT = path.join(import.meta.dirname, '..', '..');
 const read = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
@@ -80,16 +83,65 @@ test('the README, the changelog and the game have the same version', () => {
 
 test('the README names the cities and test centres of the game, and no others', () => {
   const readme = read('README.md');
-  const areas = CITIES.map((city) => city.areaDe);
-  for (const city of CITIES) {
-    assert.ok(readme.includes(city.de.split(' · ')[0]), city.id);
-    assert.ok(readme.includes(city.areaDe), city.areaDe);
-  }
+  const places = PLACES.map((place) => place.de);
+  for (const { de } of [...CITIES.map((city) => ({ de: city.de.split(' · ')[0] })), ...PLACES.filter(mapOf)])
+    assert.ok(readme.includes(de), de);
   const named = [...readme.matchAll(/TÜV \p{Lu}\p{L}+/gu)].map(([name]) => name);
   assert.deepEqual(
-    named.filter((name) => !areas.includes(name)),
+    named.filter((name) => !places.includes(name)),
     [],
   );
+});
+
+const LICENCE_LINKS = {
+  'CC BY 4.0': 'https://creativecommons.org/licenses/by/4.0/',
+  'dl-de/by-2-0': 'https://www.govdata.de/dl-de/by-2-0',
+  'dl-de/zero-2.0': 'https://www.govdata.de/dl-de/zero-2-0',
+};
+const creditsOf = (record) => {
+  const { buildings, aerial, trees } = sourcesOf(record);
+  return [buildings, aerial, trees].filter(Boolean).map(({ credit }) => ({
+    source: credit
+      .replace(/^(LoD2 · |Ground cover: [^,]+, (© )?)/, '')
+      .split(/(?: · |, )(?=CC BY|dl-de|bearbeitet)/)[0],
+    licence: Object.keys(LICENCE_LINKS).find((name) => credit.includes(name)),
+  }));
+};
+const missingInHelp = (name, record) => {
+  const help = read('drive.html').match(/<section id="helpSources">([\s\S]*?)<\/section>/)[1];
+  const entries = [...help.matchAll(/<li><span class="de">(.*?)<\/span><span class="en">(.*?)<\/span><\/li>/g)];
+  return creditsOf(record).flatMap(({ source, licence }) =>
+    ['bearbeitet', 'modified']
+      .filter((edited, language) => {
+        const named = entries.find((entry) => {
+          const text = entry[language + 1].split(/<[^>]*>/).join('');
+          return [name, source, licence || '', edited].every((part) => text.includes(part));
+        });
+        return !named || (licence && !named[language + 1].includes(`href="${LICENCE_LINKS[licence]}"`));
+      })
+      .map((edited) => `${name}: ${source} (${edited})`),
+  );
+};
+
+test('the help, the README and the credits name the sources of the houses, lawns and trees of every city', () => {
+  for (const { id, de } of CITIES) {
+    const record = cityRecord(id);
+    assert.deepEqual(missingInHelp(de.split(' · ')[0], record), []);
+    for (const { source } of creditsOf(record))
+      for (const file of ['README.md', 'docs/CREDITS.md'])
+        assert.ok(
+          read(file)
+            .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+            .replace(/\s+/g, ' ')
+            .includes(source),
+          `${file}: ${source}`,
+        );
+  }
+});
+
+test('a new city is noticed when the help does not name its sources, also in a state that is there already', () => {
+  for (const state of ['DE-BW', 'DE-BY'])
+    assert.equal(missingInHelp('Neustadt', { id: 'neustadt', state }).length, 4, state);
 });
 
 test('every picture in docs/images is shown in a document', () => {

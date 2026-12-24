@@ -20,6 +20,7 @@ export function pixelRatioAt(step, cap, floor) {
   return cap - (Math.max(0, cap - floor) * Math.min(step, SHARPNESS_STEPS)) / SHARPNESS_STEPS;
 }
 export const shadowPause = (step) => Math.max(0, step - SHARPNESS_STEPS) * 2;
+export const treeReach = ({ graphics, script }, lowEnd) => (lowEnd || graphics >= 2 || script >= 2 ? 0.5 : 1);
 const SELDOM = 4;
 export function shadowTurn(base, { graphics, script, hold }, lowEnd) {
   if (lowEnd) return Math.max(base, SELDOM + shadowPause(graphics));

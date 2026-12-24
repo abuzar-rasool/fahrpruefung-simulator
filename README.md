@@ -7,7 +7,7 @@
 <p><a href="https://abuzar-rasool.github.io/fahrpruefung-simulator/"><img alt="Play now, free in your browser" src="https://img.shields.io/badge/Play_now-free_in_your_browser-2f855a?style=for-the-badge"></a></p>
 
 <p>
-  <img alt="Version 2.3.0" src="https://img.shields.io/badge/version-v2.3.0-2b6cb0">
+  <img alt="Version 2.4.0" src="https://img.shields.io/badge/version-v2.4.0-2b6cb0">
   <a href="LICENSE"><img alt="Source-Available licence" src="https://img.shields.io/badge/licence-Source--Available-4a5568"></a>
 </p>
 
@@ -19,19 +19,19 @@ You need a computer and nothing else. New here? The game starts with an introduc
 
 - **Take a mock test.** An examiner gives directions for up to 30 minutes, on a new route each time.
 - **Meet typical traffic.** A mock test brings up to six situations, for example a car from the right.
-- **Drive freely.** Choose a street on the city map. Glowlane shows your mistakes.
+- **Drive freely.** Choose a street on the city map. Situations that went wrong come again.
 - **Practise one topic,** for example roundabouts, left turns or the Autobahn.
 - **Train at real junctions** where official statistics record many accidents.
 - **Turn your head to look.** A webcam sees when you check your mirrors and blind spots.
 - **Learn from the report.** It shows each mistake and what to practise next.
 
-You drive in **Offenbach am Main** (TÜV Offenbach) and **Frankfurt am Main** (TÜV Kalbach, TÜV Rebstock, Innenstadt).
+You drive in **Offenbach am Main** (TÜV Offenbach), **Frankfurt am Main** (TÜV Kalbach, Rebstock, Innenstadt), **Paderborn** (TÜV Paderborn) and **Bamberg** (TÜV Bamberg).
 
 <table>
   <tr>
     <td width="33%"><img src="docs/images/story-1-menu.jpg" alt="Home screen with free roam and the mock test side by side, practice below"><br><b>Choose</b> free roam or the mock test.</td>
     <td width="33%"><img src="docs/images/story-2-drive.jpg" alt="The examiner starts the test and asks you to move off"><br><b>Drive.</b> The examiner speaks German; you can read English.</td>
-    <td width="33%"><img src="docs/images/story-3-report.jpg" alt="Result page: Bestanden, with one minor fault and a tip"><br><b>Read your result.</b> <em>Bestanden</em> means “passed”.</td>
+    <td width="33%"><img src="docs/images/story-3-report.jpg" alt="Result page: Bestanden without a mistake, with a tip"><br><b>Read your result.</b> <em>Bestanden</em> means “passed”.</td>
   </tr>
 </table>
 
@@ -104,6 +104,9 @@ statistics only if you agree, and you can change that in the settings. Read the
     <td width="50%"><img src="docs/images/zebra.jpg" alt="A pedestrian on a zebra crossing in Offenbach"><br>Stop for people at a zebra crossing.</td>
   </tr>
   <tr>
+    <td colspan="2"><img src="docs/images/bamberg.jpg" alt="Free drive through the shopping street Lange Straße in Bamberg, past a bus at its stop"><br>Drive through the old town of Bamberg.</td>
+  </tr>
+  <tr>
     <td><img src="docs/images/night-rain.jpg" alt="Driving at night with headlights and wipers on"><br>Drive in the dark or in the rain.</td>
     <td><img src="docs/images/report.jpg" alt="Result page: Nicht bestanden, with the main reason and a matching exercise"><br>See your biggest mistake and practise it.</td>
   </tr>
@@ -128,8 +131,10 @@ Open http://localhost:8765/. Then read [how to help](CONTRIBUTING.md), the [arch
 ## Licence and credits
 
 **Source-Available.** You may read the code, run it for personal, non-commercial practice or learning, and fork it to send a pull
-request. Everything else needs written permission first, for example copies, hosting and commercial use. The
-[full licence](LICENSE) counts.
+request. **You may not copy it, also not with AI tools.** Everything else needs written permission first, for example hosting,
+commercial use and AI training. The [full licence](LICENSE) counts.
 
-Map data © OpenStreetMap contributors. Buildings and aerial photographs: HVBG Hessen. Street trees: Baumkataster Stadt Frankfurt
-am Main. Material from others keeps its own licence: see [Credits](docs/CREDITS.md).
+Map data © OpenStreetMap contributors. Buildings and aerial photographs, all edited: HVBG Hessen (Frankfurt, Offenbach), Geobasis NRW
+(Paderborn) and Bayerische Vermessungsverwaltung – [www.geodaten.bayern.de](https://www.geodaten.bayern.de) (Bamberg,
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Street trees, edited: Baumkataster Stadt Frankfurt am Main
+([dl-de/by-2-0](https://www.govdata.de/dl-de/by-2-0)). Material from others keeps its own licence: see [Credits](docs/CREDITS.md).

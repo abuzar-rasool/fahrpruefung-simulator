@@ -1,5 +1,5 @@
 import { gridAddSegment, gridNear, makeGrid } from '../js/core/grid.js';
-import { Poly } from '../js/core/util.js';
+import { Poly, boundsOf } from '../js/core/util.js';
 import { projector } from './build_city.js';
 
 const ONEWAY = 1;
@@ -20,11 +20,13 @@ export function graphProjection(graph) {
 }
 
 export function graphBox(graph, margin = 60) {
-  const xs = graph.nodes.map((n) => n[0]);
-  const zs = graph.nodes.map((n) => n[1]);
+  const box = boundsOf(
+    graph.nodes.map(([x, z]) => ({ x, z })),
+    margin,
+  );
   const { back } = graphProjection(graph);
-  const sw = back(Math.min(...xs) - margin, Math.max(...zs) + margin);
-  const ne = back(Math.max(...xs) + margin, Math.min(...zs) - margin);
+  const sw = back(box.x0, box.z1);
+  const ne = back(box.x1, box.z0);
   return { s: sw.lat, w: sw.lon, n: ne.lat, e: ne.lon };
 }
 

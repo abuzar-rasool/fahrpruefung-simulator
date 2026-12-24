@@ -6,6 +6,7 @@ import { CW, entryS } from '../core/carriageway.js';
 import { useAutobahn } from '../core/autobahn.js';
 import { SIM } from '../core/state.js';
 import { trailStep } from '../core/retry.js';
+import { featureRng } from '../core/world-format.js';
 import { rollConditions } from '../core/conditions.js';
 import { clamp, hyp, ms } from '../core/util.js';
 import { AP, apGaze, apStart, apStep, apTurned } from './autopilot.js';
@@ -21,18 +22,21 @@ import {
   exStep,
   lateralSpeed,
   offRoadMargin,
+  onGore,
 } from './examiner.js';
 import { CAR, P, WHEEL_MAX, gearboxStep, playerReset, playerStep } from './player.js';
 import { kerbGuardFor, laneCurvatureFor, speedHelpOn, turnDragFor, turnLoadFor } from './keyassist.js';
 import { kerbDeflect, kerbResist, liveCorners, onPavement } from './kerb.js';
 import { rideStep } from './road-feel.js';
 import { TR, trafficInit, trafficStep, updatePlayerNav } from './traffic.js';
+import { clearTrams } from './trams.js';
 import { onYard } from '../core/kerbs.js';
 import { levelAt } from '../core/levels.js';
 import { stagePlace } from './topic-run.js';
 import { streetQuiet } from './street-events.js';
 import { closeScene, openScene, sceneJudge, sceneTraffic } from './junction-scene.js';
 import { junctionLookInit, junctionLookStep } from './junction-look.js';
+import { RUN } from './situation-plan.js';
 import { runJudge, runTraffic, startRun } from './situation-run.js';
 import { INTRO, closeIntro, introCurvature, introPedals, introStep, openIntro } from './intro-run.js';
 
@@ -59,6 +63,7 @@ function clearAround(x, z, r) {
   TR.veh = TR.veh.filter((w) => hyp(w.x - x, w.z - z) > r);
   TR.ab = TR.ab.filter((w) => w.dir < 0 || hyp(w.x - x, w.z - z) > r);
   TR.peds = TR.peds.filter((w) => hyp(w.x - x, w.z - z) > r);
+  clearTrams(TR, x, z, r);
 }
 
 function placeOnAutobahn({ at, v }) {
@@ -109,7 +114,8 @@ export function startSimDrive(mode, keepConditions = false, spot = null) {
   buildMap();
   if (MAP.ab) useAutobahn(MAP, spot?.ab || 'main');
   if (MAP.info.city) for (const st of MAP.route) if (MAP.nodes[st.node]) liveCorners(MAP.nodes[st.node]);
-  if (!keepConditions) rollConditions(undefined, spot?.typical);
+  if (!keepConditions)
+    rollConditions(undefined, spot?.typical, MAP.world ? featureRng(MAP.seed, 'conditions:' + START.edge) : null);
   TR.density = spot?.intro ? 0 : +SIM.cond.dens * (spot?.scene ? SCENE_TRAFFIC : 1);
   P.lookYaw = 0;
   P.lookPitch = 0;
@@ -152,7 +158,7 @@ export function jumpToSpot(spot) {
   Object.assign(EX, { crash: null, fade: null, teleport: null, plan: [], timers: {}, started: !spot.parked });
   EX.ab.zone = null;
   exRoam(spot);
-  startRun('free');
+  startRun('free', false, RUN.done);
   updatePlayerNav(P);
   P.navEv.length = 0;
   resetWatch();
@@ -170,6 +176,7 @@ export function laneHeadingForKeySteering(ctl) {
 
 export function driveStep(dt, ctl, looks) {
   const sweep = beginSweep(P, TR);
+  P.demo = AP.on;
   if (AP.on) {
     const previousSpeed = P.v;
     apStep(dt, P);
@@ -265,7 +272,7 @@ function nearAutobahn() {
 function offRoadGap() {
   const loc = P.loc;
   if (!loc) return Infinity;
-  if (onYard(P.x, P.z)) return -1;
+  if (onYard(P.x, P.z) || onGore(P) || EX.timers.wrongway > 0) return -1;
   const gap =
     loc.dist -
     loc.e.hw -

@@ -1,10 +1,33 @@
-import { LEVEL, heightAt, levelAt } from '../core/levels.js';
+import { LEVEL, UNDERPASS, heightAt, levelAt, rampShape } from '../core/levels.js';
 import { gridAddSegment, gridNear, makeGrid, mapGrids } from '../core/grid.js';
-import { Poly } from '../core/util.js';
+import { Poly, addAll } from '../core/util.js';
 
 const ramp = LEVEL.height / LEVEL.grade;
 export const SPAN = { keep: 80, touch: 3, join: 2 * ramp };
 const cache = new WeakMap();
+
+function underpassRamp(e, atEnd, distance, level, inTunnel) {
+  const shortest = (-level * LEVEL.height) / UNDERPASS.grade / (1 - UNDERPASS.round);
+  if (level >= 0 || shortest >= ramp) return ramp;
+  let road = e;
+  let end = atEnd;
+  let way = distance;
+  while (way < ramp) {
+    const node = end ? road.nb : road.na;
+    if (inTunnel(node)) return ramp;
+    if (node.arms.length > 2) {
+      const low = -level * LEVEL.height * rampShape(1 - way / ramp);
+      const trim = (end ? road.trimB : road.trimA) || 0;
+      return low > UNDERPASS.low ? Math.min(ramp, Math.max(shortest, way - trim)) : ramp;
+    }
+    const next = node.arms.find((arm) => arm.e !== road);
+    if (!next) return ramp;
+    road = next.e;
+    end = next.end ? 0 : 1;
+    way += road.len;
+  }
+  return ramp;
+}
 
 function crossings(edges) {
   const grid = makeGrid(32);
@@ -89,13 +112,20 @@ export function levelRuns(edges) {
   return runs.map((r) => ({ ...r, raised: r.group.crossed || (r.level > 0 && r.group.length >= SPAN.keep) }));
 }
 
+const rampsOf = (before = ramp, after = ramp) => (Math.min(before, after) < ramp ? [before, after] : []);
+
 function joined(levels, len) {
   const inside = levels.filter(([a, b]) => a >= -SPAN.touch && b <= len + SPAN.touch).sort((p, q) => p[0] - q[0]);
   const out = levels.filter((l) => !inside.includes(l));
   let last = null;
   for (const l of inside) {
-    if (last && last[2] === l[2] && l[0] - last[1] < SPAN.join) last[1] = Math.max(last[1], l[1]);
-    else {
+    if (last && last[2] === l[2] && l[0] - last[1] < SPAN.join) {
+      if (l[1] > last[1]) {
+        const ramps = rampsOf(last[3], l[4]);
+        last.length = 1;
+        addAll(last, [l[1], l[2], ...ramps]);
+      }
+    } else {
       last = [...l];
       out.push(last);
     }
@@ -105,17 +135,20 @@ function joined(levels, len) {
 
 export function roadProfiles(map) {
   if (!map.info?.city) return null;
+  if (map.world) return map.world.profiles;
   if (cache.has(map.edgeList)) return cache.get(map.edgeList);
   const profiles = new Map();
   const ends = new Map();
   const queue = [];
-  function approach(node, level, distance) {
-    if (distance >= ramp) return;
+  function approach(node, level, distance, length = ramp) {
+    if (distance >= length) return;
     if (!ends.has(node)) ends.set(node, new Map());
     const seen = ends.get(node);
-    if (distance >= (seen.get(level) ?? Infinity)) return;
-    seen.set(level, distance);
-    queue.push([node, level, distance]);
+    const key = level + '|' + length;
+    if (distance >= (seen.get(key)?.distance ?? Infinity)) return;
+    const found = { level, distance, length };
+    seen.set(key, found);
+    queue.push([node, key, found]);
   }
   const profileOf = (e) => {
     if (!profiles.has(e)) profiles.set(e, { levels: [], spans: [], over: [] });
@@ -128,6 +161,10 @@ export function roadProfiles(map) {
     if (r.a <= SPAN.touch) raisedAt.set(r.e.na, (raisedAt.get(r.e.na) || 0) + 1);
     if (r.b >= r.e.len - SPAN.touch) raisedAt.set(r.e.nb, (raisedAt.get(r.e.nb) || 0) + 1);
   }
+  const inTunnel = (n) =>
+    runs.some(
+      (r) => r.level < 0 && ((r.e.na === n && r.a <= SPAN.touch) || (r.e.nb === n && r.b >= r.e.len - SPAN.touch)),
+    );
   const street = (n) => n.arms.length > 2 && raisedAt.get(n) === 1;
   for (const r of runs) {
     const profile = profileOf(r.e);
@@ -146,21 +183,26 @@ export function roadProfiles(map) {
   }
   for (const [e, profile] of profiles) {
     profile.levels = joined(profile.levels, e.len);
-    for (const [a, b, level] of profile.levels) {
-      approach(e.na, level, Math.max(0, a));
-      approach(e.nb, level, Math.max(0, e.len - b));
+    for (const line of profile.levels) {
+      const [a, b, level] = line;
+      const before = underpassRamp(e, 0, Math.max(0, a), level, inTunnel);
+      const after = underpassRamp(e, 1, Math.max(0, e.len - b), level, inTunnel);
+      addAll(line, rampsOf(before, after));
+      approach(e.na, level, Math.max(0, a), before);
+      approach(e.nb, level, Math.max(0, e.len - b), after);
     }
   }
-  for (const [node, level, d] of queue) {
-    if (ends.get(node).get(level) !== d) continue;
-    for (const { e, end } of node.arms) approach(end ? e.na : e.nb, level, d + e.len);
+  for (const [node, key, found] of queue) {
+    if (ends.get(node).get(key) !== found) continue;
+    const { level, distance, length } = found;
+    for (const { e, end } of node.arms) approach(end ? e.na : e.nb, level, distance + e.len, length);
   }
   for (const [node, distances] of ends)
     for (const { e, end } of node.arms) {
       const profile = profileOf(e);
-      for (const [level, d] of distances) {
-        const s = end ? e.len + d : -d;
-        profile.levels.push([s, s, level]);
+      for (const { level, distance, length } of distances.values()) {
+        const s = end ? e.len + distance : -distance;
+        profile.levels.push([s, s, level, ...rampsOf(length, length)]);
       }
     }
   for (const [e, profile] of profiles) {
@@ -173,11 +215,11 @@ export function roadProfiles(map) {
 
 export function profileLine(e, profile) {
   const stations = new Set([...e.poly.cum, e.trimA || 0, e.len - (e.trimB || 0)]);
-  for (const [a, b] of profile.levels) {
+  for (const [a, b, , before = ramp, after = ramp] of profile.levels) {
     for (let s = Math.max(0, a); s < Math.min(e.len, b); s += 24) stations.add(s);
     for (const [start, end] of [
-      [a - ramp, a],
-      [b, b + ramp],
+      [a - before, a],
+      [b, b + after],
     ]) {
       const lo = Math.max(0, start);
       const hi = Math.min(e.len, end);
@@ -225,4 +267,24 @@ export function groundHeight(map, profiles, x, z) {
     else if (!best || gap < best.gap) best = { gap, y };
   }
   return best && !ground ? best.y : 0;
+}
+
+const TRACK_NEAR = [];
+export function trackHeight(M, x, z, dx, dz) {
+  const profiles = roadProfiles(M);
+  if (!profiles) return 0;
+  const { segs } = mapGrids(M);
+  let height = 0;
+  let nearest = 6;
+  for (const i of gridNear(segs, x, z, 16, TRACK_NEAR)) {
+    const { e } = segs.items[i];
+    const profile = profiles.get(e);
+    if (!profile) continue;
+    const q = e.poly.project(x, z);
+    const a = e.poly.at(q.s);
+    if (Math.abs(a.dx * dx + a.dz * dz) < 0.9 || q.dist - e.hw >= nearest) continue;
+    nearest = q.dist - e.hw;
+    height = Math.max(0, heightAt(profile, q.s));
+  }
+  return height;
 }

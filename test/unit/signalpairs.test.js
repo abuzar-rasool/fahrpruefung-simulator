@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MAP, sigState, yieldsTo } from '../../js/core/map.js';
+import { MAP, groupOf, sigState, yieldsTo } from '../../js/core/map.js';
 import { hyp, mulberry32, setRng } from '../../js/core/util.js';
 import { TR, laneClear, mkVeh, mustWait, placeOnLane, trafficInit, trafficStep } from '../../js/sim/traffic.js';
 import { useCity } from '../helpers/fingerprint.js';
@@ -31,16 +31,16 @@ test('two lights joined by a short median run one program, and the median opens 
     assert.equal(na.sigOff, nb.sigOff, e.id);
     for (const n of [na, nb]) {
       const ids = inbound(n);
-      for (let t = 0; t < CYCLE; t += 0.5) {
+      for (let t = 0; t < n.sigCycle; t += 0.5) {
         const on = ids.filter((id) => green(n, id, t));
-        const groups = new Set(on.map((id) => n.groups[0].includes(id)));
-        assert.ok(groups.size < 2, `${n.id} at ${t} s: both groups green (${on.join(', ')})`);
+        const groups = new Set(on.map((id) => groupOf(n, id)));
+        assert.ok(groups.size < 2, `${n.id} at ${t} s: two groups green (${on.join(', ')})`);
       }
       if (!n.pairIn) continue;
-      const own = n.groups[0].includes(n.pairIn);
-      const outer = ids.filter((id) => id !== n.pairIn && n.groups[0].includes(id) === own);
+      const own = groupOf(n, n.pairIn);
+      const outer = ids.filter((id) => id !== n.pairIn && groupOf(n, id) === own);
       for (const id of outer)
-        for (let t = 0; t < CYCLE; t += 0.5)
+        for (let t = 0; t < n.sigCycle; t += 0.5)
           if (green(n, id, t)) {
             assert.ok(green(n, n.pairIn, t), `${n.id}: ${id} green at ${t} s while the median is not`);
             assert.ok(green(n, n.pairIn, t - 4), `${n.id}: the median opens less than 4 s before ${id}`);
@@ -105,7 +105,7 @@ test('a longer cycle still shows every light in the right order, and never green
       assert.equal(seen.size, 4, `${n.id} ${id} shows ${[...seen]}`);
     }
     for (let t = 0; t < n.sigCycle; t += 0.5) {
-      const on = ids.filter((id) => green(n, id, t)).map((id) => n.groups[0].includes(id));
+      const on = ids.filter((id) => green(n, id, t)).map((id) => groupOf(n, id));
       assert.ok(new Set(on).size < 2, `${n.id} at ${t} s: both streets green`);
     }
   }

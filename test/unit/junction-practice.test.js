@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { readFacts } from '../../js/core/facts.js';
+import { openFacts } from '../../tools/facts_files.js';
 import { defaultProgress, nextAfterDrive, recordLessonAttempt } from '../../js/core/learning.js';
 import { levelAt } from '../../js/core/levels.js';
 import { MAP, buildPieceMap, setCityGraph } from '../../js/core/map.js';
@@ -14,9 +14,11 @@ import { JUNCTIONS } from '../../js/data/hotspots.js';
 import { driveStep, startSimDrive } from '../../js/sim/drive.js';
 import { EX } from '../../js/sim/examiner.js';
 import { SCENE } from '../../js/sim/junction-scene.js';
+import { ownSignal } from '../../js/sim/meeting.js';
 import { P } from '../../js/sim/player.js';
 import { junctionSpots } from '../../js/sim/spots.js';
-import { practiceItems } from '../../js/ui/free-picker.js';
+import { TRAMS } from '../../js/sim/trams.js';
+import { practiceItems } from '../../js/ui/practice-list.js';
 import { practiceJunctions, useFacts } from '../../js/ui/hotspots.js';
 import { factsLine, junctionLesson, junctionVerdict } from '../../js/ui/junction-practice.js';
 import { LESSON_RUN, lessonById, lessonCard, lessonClear, lessonSpotFor, lessonStart } from '../../js/ui/lesson-run.js';
@@ -31,10 +33,11 @@ function openCity(id) {
   setCityGraph(graph);
   Object.assign(MAP, { town: id, city: true, cityOnly: true, built: false, builtKey: null });
   assert.ok(buildPieceMap(7));
-  useFacts(readFacts(read(id, 'facts.json'), graph));
+  useFacts(openFacts(path.join(TOWNS, id, 'v1'), graph));
 }
 
-const visit = (n) => junctionSpots(MAP, readFacts(read(MAP.town, 'facts.json')).hazards, JUNCTIONS[MAP.town], () => n);
+const visit = (n) =>
+  junctionSpots(MAP, openFacts(path.join(TOWNS, MAP.town, 'v1')).hazards, JUNCTIONS[MAP.town], () => n);
 
 test('the list says how many accidents there were, with whom and when, in both languages', () => {
   const scene = { count: 11, from: 9, to: 18, workdays: 10 };
@@ -94,7 +97,7 @@ test('people who want to cross wait beside the road and not in the lane of the o
 
 test('a junction runs like an exercise: it is chosen from the list, starts, and remembers its visits', () => {
   openCity('offenbach');
-  const items = practiceItems({ spots: [], junctions: practiceJunctions(), hasRoute: false, progress: {} });
+  const items = practiceItems({ spots: [], junctions: practiceJunctions(), progress: {} });
   const item = items.find((i) => i.lessonId === 'junction-bleichstrasse');
   assert.match(item.note[0], /^16 Unfälle/);
   const lesson = lessonById(item.lessonId);
@@ -112,6 +115,37 @@ test('a junction runs like an exercise: it is chosen from the list, starts, and 
   assert.deepEqual([card.de, card.subEn], ['Bleichstraße / Friedrichstraße', lesson.goalEn]);
   assert.ok(SCENE.now.actors.length > 0);
   lessonClear();
+});
+
+test('nobody waits for a second red light at a junction, also when a tram and oncoming cars fill one green', () => {
+  let driven = 0;
+  for (const { id } of CITIES) {
+    openCity(id);
+    const turns = [0, 1].flatMap(visit).filter((spot) => {
+      const way = MAP.nodes[spot.scene.node].connMap[spot.scene.from].find(
+        (c) => !c.bike && c.out.id === spot.scene.out,
+      );
+      return way?.node.type === 'light' && way.turn === 'left' && spot.scene.other === 'ahead';
+    });
+    for (const spot of turns)
+      for (const [seed, trams] of [
+        [2, 1],
+        [4, 0],
+        [5, 1],
+      ]) {
+        TRAMS.drives = trams;
+        let [reds, before] = [0, 'g'];
+        const watch = (S) => {
+          const light = P.apNode === S.node ? ownSignal(S) : 'g';
+          if (light === 'r' && before !== 'r') reds++;
+          before = light;
+        };
+        const { seconds } = demoToJunction(spot, { seed, watch });
+        driven++;
+        assert.ok(reds <= 1, `${spot.id} with seed ${seed}: ${reds} red lights in ${seconds.toFixed(0)} s`);
+      }
+  }
+  assert.ok(driven, 'no left turn behind another car at a light');
 });
 
 test('leaving the junction practice gives the street back its usual life', () => {

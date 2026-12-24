@@ -8,9 +8,12 @@ import { P } from '../sim/player.js';
 import { VOICE } from '../data/voice.js';
 import { MUTED, uiAudioContext } from './uisfx.js';
 import { driveClips, loopClip } from './clips.js';
+import { knob, stereoSide } from './hearing.js';
 
 const SPEECH_DUCK = 0.5;
 const HORN_LEVEL = 0.9;
+const CAR_SOUND_PATIENCE = 2.5;
+const PART_EVERY = 0.03;
 
 export let audio = null;
 let voiceEl = null;
@@ -18,15 +21,6 @@ let voiceRoute = null;
 let spoken = null;
 let voiceSeq = 0;
 const voiceCache = {};
-
-export function stereoSide(x, z, player = P) {
-  const dx = x - player.x;
-  const dz = z - player.z;
-  const d = Math.hypot(dx, dz);
-  if (d < 0.5) return 0;
-  const heading = player.h - (player.lookYaw || 0);
-  return clamp((dz * Math.cos(heading) - dx * Math.sin(heading)) / d, -1, 1) * 0.85;
-}
 
 export function sirenMix(on, traffic, player = P) {
   const S = traffic.siren;
@@ -60,12 +54,12 @@ function recordedBeds(ctx, out, clips) {
         source.connect(gain);
         gain.connect(out);
         source.start(0, source.loopStart);
-        bed = { source, gain };
+        const fade = name === 'horn' ? 0.012 : 0.12;
+        bed = { level: knob(ctx, gain.gain, fade, 0.0005), rate: knob(ctx, source.playbackRate, 0.12, 0.004) };
         beds.set(name, bed);
       }
-      const fade = name === 'horn' ? 0.012 : 0.12;
-      bed.gain.gain.setTargetAtTime(level, ctx.currentTime, fade);
-      bed.source.playbackRate.setTargetAtTime(rate, ctx.currentTime, 0.12);
+      bed.level(level);
+      if (level) bed.rate(rate);
     },
   };
 }
@@ -73,6 +67,7 @@ function recordedBeds(ctx, out, clips) {
 export function audioInit() {
   if (audio) {
     audio.city.setSites(townSoundSites(MAP));
+    audio.arriving = true;
     return;
   }
   const ctx = uiAudioContext();
@@ -100,9 +95,9 @@ export function audioInit() {
     g.gain.value = 0;
     src.connect(f);
     f.connect(g);
-    g.connect(master);
+    g.connect(quiet);
     src.start();
-    return { f, g };
+    return { g, src, tone: knob(ctx, f.frequency, 0.06, 8), level: knob(ctx, g.gain, 0.06, 0.0005) };
   };
   const lp = ctx.createBiquadFilter();
   lp.type = 'lowpass';
@@ -111,7 +106,7 @@ export function audioInit() {
   const eg = ctx.createGain();
   eg.gain.value = 0;
   lp.connect(eg);
-  eg.connect(master);
+  eg.connect(quiet);
   const osc = (type, vol) => {
     const o = ctx.createOscillator();
     const g = ctx.createGain();
@@ -128,13 +123,13 @@ export function audioInit() {
   const crank = osc('triangle', 0.1);
   const hg = ctx.createGain();
   hg.gain.value = 0;
-  hg.connect(master);
+  hg.connect(quiet);
   const pass = noise('bandpass', 800, 0.9);
   if (ctx.createStereoPanner) {
     pass.pan = ctx.createStereoPanner();
     pass.g.disconnect();
     pass.g.connect(pass.pan);
-    pass.pan.connect(master);
+    pass.pan.connect(quiet);
   }
   for (const f of [415, 520]) {
     const h = ctx.createOscillator();
@@ -147,8 +142,9 @@ export function audioInit() {
     ctx,
     master,
     quiet,
+    setQuiet: knob(ctx, quiet.gain, 0.15, 0.001),
     beds: recordedBeds(ctx, quiet, clips),
-    signals: recordedBeds(ctx, master, clips),
+    signals: recordedBeds(ctx, quiet, clips),
     city: cityAmbience(ctx, quiet, townSoundSites(MAP), clips),
     siren: sirenHorn(ctx, master),
     firing,
@@ -156,27 +152,72 @@ export function audioInit() {
     lp,
     eg,
     hg,
+    setHorn: knob(ctx, hg.gain, 0.01, 0.001),
     road: noise('bandpass', 480, 0.6),
     wind: noise('highpass', 1700, 0.5),
     tires: noise('bandpass', 1450, 0.8),
     pass,
     rumble: noise('lowpass', 110, 0.8),
+    car: null,
+    asked: false,
+    failed: false,
+    simpleFrom: Infinity,
+    arriving: true,
+    ran: null,
+    othersWait: 0,
+    townWait: 0,
     tickOn: false,
     bellT: 0,
   };
 }
+function loadCarSound(a) {
+  a.asked = true;
+  a.simpleFrom = a.ctx.currentTime + CAR_SOUND_PATIENCE;
+  import('./car-sound.js')
+    .then(({ carSound }) => carSound(a.ctx, a.quiet))
+    .then((car) => {
+      a.car = car;
+      a.city.busHeardElsewhere();
+      retireSimpleCar(a);
+    })
+    .catch(() => {
+      a.failed = true;
+    });
+}
+
+function retireSimpleCar({ ctx, eg, pass, firing, crank }) {
+  const t = ctx.currentTime;
+  eg.gain.setTargetAtTime(0, t, 0.08);
+  pass.g.gain.setTargetAtTime(0, t, 0.08);
+  for (const source of [firing, crank, pass.src]) source.stop(t + 0.6);
+}
+
+const CAR_EFFECTS = { hand: 0, click: 0.05, gear: 0, tick: 0.075, tock: 0.075, crash: 0 };
+const ACTION_EFFECT = { hand: 'hand', gear: 'gear', gearUp: 'gear', gearDn: 'gear' };
+export const actionSound = (action) => sfx(ACTION_EFFECT[action] ?? 'click');
+
+function carEffect(car, kind) {
+  if (!(kind in CAR_EFFECTS)) return false;
+  if (kind === 'crash') car.impact(1, 'car');
+  else car.play(kind === 'click' ? 'stalk' : kind, CAR_EFFECTS[kind]);
+  return true;
+}
+
 export function impact(strength, material, from = null) {
-  if (material !== 'glass') sfx('crash', from);
+  if (!audio) return;
+  if (audio.car) audio.car.impact(strength, material, from ? stereoSide(from.x, from.z, P) : 0);
+  else if (material !== 'glass') sfx('crash', from);
 }
 
 export function sfx(kind, from) {
   if (!audio) return;
+  if (audio.car && carEffect(audio.car, kind)) return;
   const c = audio.ctx;
   const t = c.currentTime;
   let out = audio.master;
   if (from && c.createStereoPanner) {
     out = c.createStereoPanner();
-    out.pan.value = stereoSide(from.x, from.z);
+    out.pan.value = stereoSide(from.x, from.z, P);
     out.connect(audio.master);
     setTimeout(() => out.disconnect(), 1000);
   }
@@ -199,7 +240,7 @@ export function sfx(kind, from) {
     blip(1240, 0.008, 0.04, 'triangle');
     blip(380, 0.026, 0.045, 'sine', 0.003);
   } else if (kind === 'hand') for (let i = 0; i < 5; i++) blip(1200 - i * 60, 0.02, 0.05, 'square', i * 0.05);
-  else if (kind === 'click') blip(1500, 0.02, 0.05, 'square');
+  else if (kind === 'click' || kind === 'gear') blip(1500, 0.02, 0.05, 'square');
   else if (kind === 'bell') {
     blip(1240, 0.28, 0.05, 'sine');
     blip(1870, 0.2, 0.025, 'sine');
@@ -220,41 +261,25 @@ export function sfx(kind, from) {
     blip(390, 0.18, 0.05, 'sine', 0.12);
   }
 }
-export function audioUpdate(dt) {
-  if (voiceRoute) voiceRoute.update();
-  if (!audio) return;
-  const a = audio;
-  const t = a.ctx.currentTime;
-  const run = SIM.state === 'drive';
-  a.city(run && SIM.opt.sound, P, TR, SIM.cond.time !== 'nacht');
-  a.siren(...sirenMix(run && SIM.opt.sound, TR, P));
-  const set = (p, v, k) => p.setTargetAtTime(v, t, k || 0.06);
+const setter =
+  (a) =>
+  (param, value, time = 0.06) =>
+    param.setTargetAtTime(value, a.ctx.currentTime, time);
+function simpleEngine(a, run) {
+  const set = setter(a);
   const rpm = P.rpm ?? 850;
-  const speed = P.v || 0;
   const load = P.thrEff || 0;
   const firingHz = Math.max(1, rpm / 30);
+  const sounds = run && !(P.manual && P.stalled) && (a.failed || a.ctx.currentTime > a.simpleFrom);
   set(a.firing.frequency, firingHz, 0.035);
   set(a.crank.frequency, firingHz / 2, 0.035);
   set(a.lp.frequency, 480 + rpm * 0.2 + load * 650);
-  set(a.eg.gain, run && !(P.manual && P.stalled) ? 0.042 + load * 0.082 + rpm * 0.000003 : 0);
-  set(a.road.f.frequency, 200 + Math.min(speed, 45) * 10);
-  const wet = SIM.env?.wet;
-  const levels = bedLevels(speed, { drive: run, wet, rain: SIM.env?.rain, day: SIM.cond.time !== 'nacht' });
-  a.beds.set('road', levels.road, 0.8 + Math.min(speed, 45) * 0.012);
-  a.beds.set('wet', levels.wet, 0.85 + Math.min(speed, 45) * 0.008);
-  a.beds.set('wind', levels.wind);
-  a.beds.set('rain', levels.rain);
-  a.beds.set('city', levels.city);
-  set(a.quiet.gain, voiceEl || spoken ? SPEECH_DUCK : 1, 0.15);
-  set(a.road.g.gain, run && !a.beds.has('road') ? Math.min(0.045, speed * 0.0016) : 0);
-  const scrub = clamp(((P.tireLoad || 0) - 0.58) / 0.44, 0, 1);
-  const spray = wet && !a.beds.has('wet') ? Math.min(0.08, speed * 0.0025) : 0;
-  set(a.tires.f.frequency, spray ? 2300 : 1080 + 420 * scrub);
-  set(a.tires.g.gain, run ? (spray + scrub * 0.085) * Math.min(1, speed / 4) : 0);
-  set(a.wind.g.gain, run && !a.beds.has('wind') ? Math.min(0.035, speed * speed * 0.00003) : 0);
+  set(a.eg.gain, sounds ? 0.042 + load * 0.082 + rpm * 0.000003 : 0);
+}
+
+function simplePassing(a, run) {
   let pg = 0;
   let loudest = null;
-  const rg = SIM.offroad ? Math.min(1, P.v / 5) * 0.35 : 0;
   if (run) {
     const pvx = Math.cos(P.h) * P.v;
     const pvz = Math.sin(P.h) * P.v;
@@ -270,26 +295,94 @@ export function audioUpdate(dt) {
     };
     for (const w of TR.veh) hear(w);
     for (const w of TR.ab) hear(w);
-    const T = TR.train;
-    const dT = hyp(T.cx - P.x, T.z - P.z);
-    a.bellT -= dt;
-    if (railClosed() >= 0 && dT < 130 && a.bellT <= 0) {
-      a.bellT = 0.55;
-      a.master.gain.value && sfx('bell', { x: T.cx, z: T.z });
-    }
   }
-  set(a.pass.g.gain, pg * 0.16, 0.08);
-  if (a.pass.pan && loudest) set(a.pass.pan.pan, stereoSide(loudest.x, loudest.z), 0.05);
+  a.pass.level(pg * 0.16);
+  if (a.pass.pan && loudest) setter(a)(a.pass.pan.pan, stereoSide(loudest.x, loudest.z, P), 0.05);
+}
+
+function ownEngine(a, run, dt) {
+  if (!a.car) {
+    simpleEngine(a, run);
+    return;
+  }
+  if (run && a.arriving) {
+    a.arriving = false;
+    a.car.begin(P);
+  }
+  a.car.own(P, run, !!SIM.offroad, dt);
+}
+
+function otherCars(a, run, dt) {
+  if (a.car) a.car.others.update(P, TR, run, !!SIM.env?.wet, dt);
+  else simplePassing(a, run);
+}
+
+function townAndWeather(a, run, dt) {
+  const speed = P.v || 0;
+  const wet = SIM.env?.wet;
+  const day = SIM.cond.time !== 'nacht';
+  a.city(run, P, TR, day);
+  a.siren(...sirenMix(run, TR, P));
+  const levels = bedLevels(speed, { drive: run, wet, rain: SIM.env?.rain, day });
+  a.beds.set('road', levels.road, 0.8 + Math.min(speed, 45) * 0.012);
+  a.beds.set('wet', levels.wet, 0.85 + Math.min(speed, 45) * 0.008);
+  a.beds.set('wind', levels.wind);
+  a.beds.set('rain', levels.rain);
+  a.beds.set('city', levels.city);
+  a.setQuiet(voiceEl || spoken ? SPEECH_DUCK : 1);
+  const roll = run && !a.car && !a.beds.has('road') ? Math.min(0.045, speed * 0.0016) : 0;
+  if (roll) a.road.tone(200 + Math.min(speed, 45) * 10);
+  a.road.level(roll);
+  const scrub = clamp(((P.tireLoad || 0) - 0.58) / 0.44, 0, 1);
+  const spray = wet && !a.beds.has('wet') ? Math.min(0.08, speed * 0.0025) : 0;
+  a.tires.tone(spray ? 2300 : 1080 + 420 * scrub);
+  a.tires.level(run ? (spray + scrub * 0.085) * Math.min(1, speed / 4) : 0);
+  a.wind.level(run && !a.beds.has('wind') ? Math.min(0.035, speed * speed * 0.00003) : 0);
+  if (!run) return;
+  const T = TR.train;
+  a.bellT -= dt;
+  if (railClosed() >= 0 && hyp(T.cx - P.x, T.z - P.z) < 130 && a.bellT <= 0) {
+    a.bellT = 0.55;
+    a.master.gain.value && sfx('bell', { x: T.cx, z: T.z });
+  }
+}
+
+function signalsAndRumble(a, run) {
+  const speed = P.v || 0;
+  const verge = SIM.offroad && !a.car ? Math.min(1, speed / 5) * 0.35 : 0;
   const absRattle = P.abs ? 0.065 * (1 + Math.sin(TR.time * 75)) : 0;
-  const kerbRumble = P.kerbLoad > 0 ? Math.min(0.22, P.kerbLoad * 0.08) * Math.min(1, speed / 3) : 0;
-  set(a.rumble.g.gain, run ? Math.max(rg, absRattle, kerbRumble) : 0, P.abs ? 0.012 : 0.08);
+  const kerbRumble = P.kerbLoad > 0 && !a.car ? Math.min(0.22, P.kerbLoad * 0.08) * Math.min(1, speed / 3) : 0;
+  a.rumble.level(run ? Math.max(verge, absRattle, kerbRumble) : 0, P.abs ? 0.012 : 0.08);
   const honk = run && P.horn;
   a.signals.set('horn', honk ? HORN_LEVEL : 0);
-  set(a.hg.gain, honk && !a.signals.has('horn') ? 0.05 : 0, 0.01);
+  a.setHorn(honk && !a.signals.has('horn') ? 0.05 : 0);
   const on = run && P.ind !== 0 && (TR.time * 1.5) % 1 < 0.5;
   if (on !== a.tickOn) {
     a.tickOn = on;
     if (P.ind !== 0 && run) sfx(on ? 'tick' : 'tock');
+  }
+}
+
+export function audioUpdate(dt) {
+  if (voiceRoute) voiceRoute.update();
+  if (!audio) return;
+  const a = audio;
+  const run = SIM.state === 'drive' && !!SIM.opt.sound;
+  if (run && !a.asked) loadCarSound(a);
+  ownEngine(a, run, dt);
+  signalsAndRumble(a, run);
+  a.othersWait += dt;
+  a.townWait += dt;
+  const turned = run !== a.ran;
+  a.ran = run;
+  const othersDue = turned || a.othersWait >= PART_EVERY;
+  if (othersDue) {
+    otherCars(a, run, a.othersWait);
+    a.othersWait = 0;
+  }
+  if (turned || a.townWait >= (othersDue ? 2 * PART_EVERY : PART_EVERY)) {
+    townAndWeather(a, run, a.townWait);
+    a.townWait = 0;
   }
 }
 function passengerVoice(clip) {

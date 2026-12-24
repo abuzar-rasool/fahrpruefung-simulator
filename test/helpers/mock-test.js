@@ -29,9 +29,9 @@ const START = {
   },
 };
 
-export function useRoute({ id, profile }, seed) {
+export function useRoute({ id }, seed) {
   SIM.opt.townStyle = 'auto';
-  if (profile === 'exam') sameCity(seed, 'exam');
+  if (id === 'offenbach') sameCity(seed, 'exam');
   else useTown(id, seed);
 }
 

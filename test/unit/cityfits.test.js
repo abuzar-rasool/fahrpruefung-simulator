@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { CITIES } from '../../js/data/cities.js';
-import { readFacts } from '../../js/core/facts.js';
+import { openFacts } from '../../tools/facts_files.js';
 import { MAP, buildPieceMap, setCityGraph } from '../../js/core/map.js';
 import { FIT_TABLE, cornerFits, cornerKerbs, fitCode, fitKey, mouthExt, useFitTable } from '../../js/core/kerbs.js';
 import { town } from '../helpers/game.js';
@@ -22,9 +22,7 @@ const close = () => {
 function loadCity(city, seed, route = 'exam') {
   const dir = cityDir(city);
   const graph = JSON.parse(fs.readFileSync(path.join(dir, 'graph.json'), 'utf8'));
-  const factsFile = path.join(dir, 'facts.json');
-  const facts = fs.existsSync(factsFile) ? JSON.parse(fs.readFileSync(factsFile, 'utf8')) : null;
-  setCityGraph(graph, facts ? readFacts(facts, graph) : null);
+  setCityGraph(graph, openFacts(dir, graph));
   MAP.town = city.id;
   MAP.city = true;
   MAP.cityOnly = city.profile === 'district' || route === 'city';

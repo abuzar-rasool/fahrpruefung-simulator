@@ -10,6 +10,8 @@ const ROADS = {
 const VIEWS = {
   offenbach: { box: [-1500, -1900, 2700, 2300] },
   frankfurt: { box: [-900, -900, 900, 900] },
+  paderborn: { box: [-2100, -2100, 2100, 2100] },
+  bamberg: { box: [-2100, -2100, 2100, 2100] },
 };
 
 export const cityGraphPath = (root, id) =>
@@ -52,6 +54,12 @@ export function cityMap(graph, box) {
     'path{fill:none;stroke-linecap:round;stroke-linejoin:round}.minor{stroke:#33445a;stroke-width:2.2}.main{stroke:#8ec5ff;stroke-width:4}.fast{stroke:#5b7da6;stroke-width:5}';
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${WIDTH} ${height}"><style>${style}</style>${layers.join('')}</svg>\n`;
 }
+
+export const cityLength = (graph) =>
+  graph.edges.reduce((sum, edge) => {
+    const points = edgePoints(graph, edge);
+    return sum + points.slice(1).reduce((s, p, k) => s + Math.hypot(p[0] - points[k][0], p[1] - points[k][1]), 0);
+  }, 0) / 1000;
 
 export const landingMaps = (readGraph) =>
   Object.fromEntries(Object.entries(VIEWS).map(([id, view]) => [`map-${id}.svg`, cityMap(readGraph(id), view.box)]));

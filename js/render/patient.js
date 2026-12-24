@@ -30,4 +30,7 @@ export function patientPipelines(backend) {
     },
   };
 }
+export function wholeShaders(nodes) {
+  nodes.getForRenderAsync = async (renderObject) => nodes.getForRender(renderObject);
+}
 export const impatient = { draw: (picture) => picture() };

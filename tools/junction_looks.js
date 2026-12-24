@@ -65,10 +65,10 @@ function measureJunctions(city) {
     }
 }
 
-function measureMockTests({ id, mockTest, profile }) {
+function measureMockTests({ id, mockTest }) {
   for (let seed = 1; mockTest && seed <= exams; seed++)
     for (const name of ['careful', 'careless']) {
-      if (profile === 'exam') useCity(seed, 'exam');
+      if (id === 'offenbach') useCity(seed, 'exam');
       else useTown(id, seed);
       const habit = HABIT_NAMES[seed % HABIT_NAMES.length];
       const input = inputs[seed % inputs.length];

@@ -1,14 +1,17 @@
 {
   "name": "fahrpruefung-simulator",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "private": true,
   "description": "Browser simulator for the German practical driving test (Klasse B), with head tracking for mirror and shoulder checks.",
   "license": "UNLICENSED",
   "scripts": {
     "start": "vite",
     "city:generate": "node tools/generate_city.js",
+    "city:new": "node tools/new_city.js",
     "city:add": "node tools/add_city.js",
+    "city:register": "node tools/register_city.js",
     "city:check": "node tools/city_check.js",
+    "city:look": "node tools/city_look.js",
     "city:cover": "node tools/build_ground_cover.js",
     "city:bays": "node tools/city_bays.js",
     "city:facts": "node tools/build_street_facts.js",

@@ -1,18 +1,21 @@
+import { canDrive, connected, openWorld, prepareStart, workOnWorld } from './connected.js';
 import { busEmit, busOn } from '../core/events.js';
 import {
   MAP,
-  START,
   buildPieceMap,
   cityFacts,
   cityGraphUrl,
   defaultToCity,
   pinTown,
   setCityGraph,
+  wholeCity,
 } from '../core/map.js';
 import { CITY_BY_ID } from '../data/cities.js';
-import { factsUrl, loadFacts } from '../core/facts.js';
+import { factsUrl } from '../core/facts.js';
 import { loadBays } from '../core/bays.js';
+import { housesUrl, loadHouses } from '../core/pavement-houses.js';
 import { useFitTable } from '../core/kerbs.js';
+import { tryWorlds } from '../core/place-maps.js';
 import { DT, SIM } from '../core/state.js';
 import { mulberry32, setRng } from '../core/util.js';
 import { chooseRound, enoughPlaces } from '../core/topic-round.js';
@@ -42,11 +45,13 @@ import { shortInstruction } from '../ui/instrshort.js';
 import { lessonById, lessonClear, lessonSpotFor, lessonStart, lessonTick, withKeys } from '../ui/lesson-run.js';
 import { showReport } from '../ui/report.js';
 import { lessonAgain, openTopicRound } from '../ui/again.js';
-import { safetyCheck } from '../ui/safety-check.js';
-import { newTownGate, seedUiInit } from '../ui/seedui.js';
+import { refreshHome } from '../ui/home.js';
+import { currentPlace, newTownGate, seedUiInit, wantedWorld } from '../ui/seedui.js';
+import { practiceStart } from '../sim/place-spots.js';
 import { bindOptions, camApply, loadKeyLayout, loadOpt, renderKeys, saveOpt } from '../ui/settings.js';
 import { bindInput } from './keys.js';
 import { analyticsInit } from './analytics.js';
+import { followFacts, startFacts } from './city-facts.js';
 import { bindInterrupts } from './interrupts.js';
 import { bindLostPicture, resumeDrive, resumeTown } from './lost-picture.js';
 import { preload } from './preload.js';
@@ -67,11 +72,23 @@ function resultSoon(runId, wait) {
 
 export function startDrive(mode, practice = false, wanted = null) {
   if (!practice && !newTownGate(mode, wanted ? wanted.id : '')) return;
-  if (mode === 'exam' && !practice) safetyCheck(() => beginDrive(mode, practice, wanted));
-  else beginDrive(mode, practice, wanted);
-}
-function beginDrive(mode, practice, wanted) {
   const spot = wanted ? lessonSpotFor(wanted) : mode === 'free' ? SIM.freeSpot || null : null;
+  if (connected()) {
+    prepareStart(mode, spot)
+      .then((result) => {
+        if (!result) return;
+        if (mode === 'free' && !wanted) SIM.freeSpot = result.spot;
+        beginDrive(mode, practice, wanted, result.spot);
+      })
+      .catch((error) => {
+        console.error(error);
+        loadFail('city');
+      });
+    return;
+  }
+  beginDrive(mode, practice, wanted, spot);
+}
+function beginDrive(mode, practice, wanted, spot) {
   const lesson = wanted?.onboarding && !spot?.intro ? null : wanted;
   if (finishTimer) {
     clearTimeout(finishTimer);
@@ -89,8 +106,9 @@ function beginDrive(mode, practice, wanted) {
   driveEl.dataset.hud = lesson ? lesson.hud : mode === 'exam' ? 'exam' : 'city';
   driveEl.dataset.lesson = lesson ? lesson.id : '';
   driveEl.classList.toggle('real', !SIM.help);
-  setRng(Math.random);
+  setRng(connected() ? mulberry32(MAP.seed) : Math.random);
   if (wanted && !wanted.again) SIM.freeSpot = wanted.junction || spot?.intro ? null : spot;
+  SIM.learned = learned();
   startSimDrive(mode, practice, spot);
   if (lesson) lessonStart(lesson, EX.dist);
   speakStop();
@@ -100,7 +118,8 @@ function beginDrive(mode, practice, wanted) {
   SIM.exList = [];
   SIM.lastFault = null;
   SIM.praiseT = -1e9;
-  for (const id of ['menu', 'pause', 'crash', 'report', 'tip', 'faceWait', 'freeSpot']) if ($(id)) $(id).hidden = true;
+  for (const id of ['menu', 'pause', 'crash', 'report', 'tip', 'faceWait', 'start', 'freeSpot'])
+    if ($(id)) $(id).hidden = true;
   $('drive').hidden = false;
   SIM.state = 'drive';
   SIM.acc = 0;
@@ -151,7 +170,7 @@ export function startAgain(at) {
   if (lesson) startDrive(lesson.mode, true, lesson);
 }
 export function startTopic(topicId) {
-  const places = placesFor(MAP, topicId, START);
+  const places = placesFor(MAP, topicId, practiceStart(currentPlace()));
   if (!enoughPlaces(places)) return;
   const progress = learned();
   const seed = Math.floor(Math.random() * 2 ** 32);
@@ -163,6 +182,11 @@ export function startTopic(topicId) {
   startAgain(0);
 }
 export function jumpSpot(spot) {
+  if (connected()) {
+    SIM.freeSpot = spot;
+    startDrive('free', true);
+    return;
+  }
   if (!jumpToSpot(spot)) return;
   lessonClear();
   EX.onSay = showInstr;
@@ -171,7 +195,7 @@ export function jumpSpot(spot) {
     driveEl.dataset.hud = 'city';
     driveEl.dataset.lesson = '';
   }
-  for (const id of ['pause', 'crash', 'tip', 'freeSpot']) if ($(id)) $(id).hidden = true;
+  for (const id of ['pause', 'crash', 'tip', 'start', 'freeSpot']) if ($(id)) $(id).hidden = true;
   SIM.state = 'drive';
   SIM.acc = 0;
   hudClear();
@@ -219,7 +243,7 @@ const MENU_DEMO =
   !(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
 let menuDemo = false;
 function menuDemoStart(fresh) {
-  if (!MENU_DEMO) return;
+  if (!MENU_DEMO || connected()) return;
   EX.onSay = null;
   EX.onFault = null;
   EX.onFinish = null;
@@ -250,6 +274,7 @@ export function frame(now) {
   const startedAt = performance.now();
   const real = Math.min(0.1, (now - SIM.last) / 1000 || 0);
   SIM.last = now;
+  workOnWorld();
   htTick();
   if (SIM.state === 'onboard') obFrame(real);
   if (menuDemoVisible()) menuDemoStep(real);
@@ -260,6 +285,10 @@ export function frame(now) {
     let n = 0;
     const cap = 4 * SIM.speed;
     while (SIM.acc >= DT && n < cap) {
+      if (!canDrive()) {
+        SIM.acc = 0;
+        break;
+      }
       step(DT);
       SIM.acc -= DT;
       n++;
@@ -271,6 +300,7 @@ export function frame(now) {
     camViewDraw();
   } else padSettle();
   audioUpdate(real);
+  followFacts({ x: P.x, z: P.z });
   drawFrame(now, startedAt);
 }
 
@@ -302,11 +332,14 @@ function boot() {
   bindInput();
   bindInterrupts();
   bindLostPicture();
-  defaultToCity(location.search, SIM.opt);
+  tryWorlds(location.search);
+  const query = new URLSearchParams(location.search);
+  const chosenWorld = () => query.get('world') || (query.has('town') || query.has('seed') ? '' : wantedWorld());
+  if (!chosenWorld()) defaultToCity(location.search, SIM.opt);
+  const world = chosenWorld();
   pinTown(location.search, SIM.opt);
   resumeTown();
   if (import.meta.env?.DEV) {
-    const query = new URLSearchParams(location.search);
     const id = query.get('district');
     if (query.has('street') && id && /^[a-z0-9][a-z0-9-]*$/.test(id)) {
       Object.assign(MAP, { district: id, town: id, city: true, cityOnly: true });
@@ -315,38 +348,53 @@ function boot() {
   const citySpec = CITY_BY_ID[MAP.town];
   const isDistrictCity = Boolean(MAP.district || citySpec?.profile === 'district');
   let failure = 'download';
-  const city = MAP.city
-    ? Promise.all([
-        fetch(cityGraphUrl(MAP.town)).then((r) => {
-          if (!r.ok) throw new Error('City graph unavailable: ' + r.status);
-          return r.json();
-        }),
-        MAP.district || citySpec?.fits === false
-          ? null
-          : fetch(cityGraphUrl(MAP.town).replace(/graph\.json$/, 'fits.json'))
+  let initial = null;
+  const city =
+    world && /^[a-z0-9][a-z0-9-]*$/.test(world)
+      ? openWorld(world, query).then((start) => {
+          initial = start;
+          SIM.freeSpot = start.spot;
+          cityProgress(1);
+        })
+      : MAP.city
+        ? Promise.all([
+            fetch(cityGraphUrl(MAP.town)).then((r) => {
+              if (!r.ok) throw new Error('City graph unavailable: ' + r.status);
+              return r.json();
+            }),
+            MAP.district || citySpec?.fits === false
+              ? null
+              : fetch(cityGraphUrl(MAP.town).replace(/graph\.json$/, 'fits.json'))
+                  .then((r) => (r.ok ? r.json() : null))
+                  .catch(() => null),
+            fetch(factsUrl(cityGraphUrl(MAP.town)))
               .then((r) => (r.ok ? r.json() : null))
               .catch(() => null),
-        fetch(factsUrl(cityGraphUrl(MAP.town)))
-          .then((r) => (r.ok ? r.json() : null))
-          .catch(() => null),
-        loadBays(cityGraphUrl(MAP.town)),
-      ]).then(async ([graph, fits, facts]) => {
-        failure = 'game';
-        useFitTable(fits);
-        setCityGraph(graph, await loadFacts('', graph, async () => facts));
-        if (isDistrictCity && (graph.id !== MAP.town || !buildPieceMap(MAP.seed))) throw new Error('Unusable district');
-        cityProgress(1);
-        return new Promise((ok) => {
-          requestAnimationFrame(() => setTimeout(ok, 0));
-          setTimeout(ok, 100);
-        });
-      })
-    : Promise.resolve();
-  if (MAP.city) cityProgress(0);
+            loadBays(cityGraphUrl(MAP.town)),
+            MAP.district || citySpec?.houses ? loadHouses(housesUrl(cityGraphUrl(MAP.town))) : null,
+          ]).then(async ([graph, fits, facts, , houses]) => {
+            failure = 'game';
+            useFitTable(fits);
+            graph.houses = houses;
+            wholeCity(graph);
+            setCityGraph(graph, await startFacts(graph, facts));
+            if (isDistrictCity && (graph.id !== MAP.town || !buildPieceMap(MAP.seed)))
+              throw new Error('Unusable district');
+            cityProgress(1);
+            return new Promise((ok) => {
+              requestAnimationFrame(() => setTimeout(ok, 0));
+              setTimeout(ok, 100);
+            });
+          })
+        : Promise.resolve();
+  if (MAP.city || world) cityProgress(0);
   city
     .then(() => {
       failure = 'game';
-      startSimDrive(isDistrictCity ? 'free' : 'exam');
+      if (initial) {
+        setRng(mulberry32(MAP.seed));
+        startSimDrive(initial.mode, false, initial.spot);
+      } else startSimDrive(isDistrictCity ? 'free' : 'exam');
     })
     .then(() => MAP.city && cityProgress(2))
     .then(() => preload(loadProgress))
@@ -354,6 +402,7 @@ function boot() {
       camApply();
       loadKeyLayout();
       seedUiInit();
+      refreshHome();
       if (result.failed.includes('world')) {
         loadFail(noGraphics || failure);
         return;

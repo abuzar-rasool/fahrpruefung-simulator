@@ -17,6 +17,7 @@ import { demoFrom } from '../helpers/topic-drive.js';
 
 const EACH = 2;
 const LONGEST = 300;
+const RUN_UP = { edge: 12, metres: 150 };
 const degrees = (id) => Math.round((MAP.edges[id].bay.angle * 180) / Math.PI);
 
 function comeTowards({ site }, metres) {
@@ -100,6 +101,49 @@ for (const { id } of CITIES)
           `${label}: ${EX.faults.map(({ code }) => code)}`,
         );
       }
+    } finally {
+      closeCity();
+    }
+  });
+
+function longRunUp(place) {
+  const { edgeId, dir, s } = place.spot;
+  const lane = MAP.edges[edgeId].lane[dir];
+  const from = Math.max(RUN_UP.edge, s - RUN_UP.metres);
+  const { x, z, dx, dz } = lane.at(from);
+  return { ...place, metres: s - from, spot: { ...place.spot, s: from, x, z, h: Math.atan2(dz, dx), v: 5 } };
+}
+
+function cyclistAhead(metres) {
+  const v = Object.assign(mkVeh('bike'), { carLane: true, vb: 4.6, lo: -0.55 });
+  placeOnLane(v, AP.g.e, AP.g.idx, AP.g.s + metres);
+  v.v = v.vb;
+  TR.veh = [v];
+  return v;
+}
+
+for (const { id } of CITIES)
+  test(`a careful driver in ${id} who looks for the bay stays behind a cyclist instead of overtaking`, () => {
+    try {
+      useTown(id);
+      SIM.lesson = null;
+      const [place] = placesFor(MAP, 'basics', START)
+        .filter(({ kind }) => kind === 'box')
+        .map(longRunUp)
+        .sort((a, b) => b.metres - a.metres);
+      let rider = null;
+      let overtook = false;
+      inAndOut(place, 1, () => {
+        rider ||= cyclistAhead(16);
+        overtook ||= !!EX.task && !!AP.g.over;
+      });
+      assert.equal(overtook, false, `${place.id}: overtook on the way to the bay`);
+      assert.equal(EX.crash, null, place.id);
+      assert.deepEqual(
+        EX.faults.map(({ code }) => code),
+        ['boxok'],
+        place.id,
+      );
     } finally {
       closeCity();
     }

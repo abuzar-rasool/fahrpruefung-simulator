@@ -1,7 +1,8 @@
-import { buildPlaces } from './places.js';
+import { signQuad, worldSquares } from './world-squares.js';
+import { buildPlaces, placeWalls } from './places.js';
 import { trafficPose } from './motion.js';
 import { ownLean, trafficLean } from './car-lean.js';
-import { movable } from './visibility.js';
+import { meshPosts } from './visibility.js';
 import { drawWreck, wreckReady } from './wrecks.js';
 import { hurtAt } from './dents.js';
 import { noteInstanceBounds } from './mirror-batches.js';
@@ -12,15 +13,19 @@ import './light.js';
 import { articulate, peopleMeshes } from './people.js';
 import { CRANK, cycleMeshes } from './riding.js';
 import { transitDetails } from './transit.js';
+import { tramInit, tramSync } from './trams.js';
+import { trackLines, tramways } from '../core/tramways.js';
 import { busPassengers, pavementWalkers } from './walkers.js';
+import { signAtlas } from './sign-atlas.js';
 import { heightAt } from '../core/levels.js';
 import { junctionHeight, roadProfiles } from './road-height.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MODELS } from '../data/models.js';
 import { MODELS_TRAFFIC, MODELS_TRAFFIC_META } from '../data/models_traffic.js';
-import { TAU, clamp, mulberry32 } from '../core/util.js';
+import { TAU, clamp, mulberry32, addAll } from '../core/util.js';
 import { SIM } from '../core/state.js';
-import { MAP, buildMap, realTown, sigState } from '../core/map.js';
+import { platesOf } from '../data/cities.js';
+import { MAP, buildMap, cityFacts, realTown, sigState } from '../core/map.js';
 import { CW } from '../core/carriageway.js';
 import { WALK_Y, GeomBatch, rectXZ } from './road-geom.js';
 import { roadBatches, roadWorks } from './road-works.js';
@@ -32,9 +37,9 @@ import { walkerNear } from '../sim/accident.js';
 import { P } from '../sim/player.js';
 import { MODELS_PROPS } from '../data/models_props.js';
 import { SIGN_IMG } from '../data/signs.js';
-import { asphaltTexture, grassTexture, pavingTexture, roadPaintTexture } from './textures.js';
+import { asphaltTexture, grassTexture, pavingTexture, railTexture, roadPaintTexture } from './textures.js';
 import { PLATES } from './plates.js';
-import { PIC_ONLY, plateRatio, streetProps } from './streetprops.js';
+import { GROUP_LAMPS, PIC_ONLY, plateRatio, streetProps } from './streetprops.js';
 
 const SIGN_PICS = {};
 function loadSignImage(code, done) {
@@ -1143,6 +1148,38 @@ function railGates(scene, e) {
   }
 }
 
+export function localScenery(scene, paving) {
+  const shared = [paving, placeWalls()];
+  const groups = new Map();
+  return (M) => {
+    const active = new Set();
+    function add(owner, build) {
+      active.add(owner);
+      if (groups.has(owner)) return;
+      const group = new THREE.Group();
+      build(group);
+      scene.add(group);
+      groups.set(owner, group);
+    }
+    for (const { local } of M.world.cells.values())
+      if (local.places) add(local, (group) => buildPlaces(group, { places: local.places }, paving));
+    for (const e of M.edgeList) if (!e.lot && e.rail != null) add(e, (group) => railGates(group, e));
+    for (const [owner, group] of groups)
+      if (!active.has(owner)) {
+        group.removeFromParent();
+        groups.delete(owner);
+        group.traverse((o) => {
+          o.geometry?.dispose();
+          if (o.material && o.material !== W3.railLamps) {
+            if (!shared.includes(o.material.map)) o.material.map?.dispose();
+            o.material.dispose();
+          }
+        });
+        W3.booms = W3.booms.filter((pivot) => pivot.parent.parent !== group);
+      }
+  };
+}
+
 function sampleMesh(kind, material) {
   const mesh = new THREE.Mesh(sampleGeometry(kind), material);
   mesh.name = kind;
@@ -1183,7 +1220,7 @@ function meadow(material) {
   return ground;
 }
 
-function plateAt(q, u0, v0, u1, v1) {
+export function plateAt(q, u0, v0, u1, v1) {
   return {
     box: [Math.min(q[0], q[3]), Math.min(q[2], q[4]), Math.max(q[0], q[3]), Math.max(q[2], q[4])],
     lay(front, back) {
@@ -1215,13 +1252,15 @@ export function buildWorld(scene) {
   W3.signStats = { moved: 0, blocked: 0 };
   W3.booms = [];
   W3.railLamps = new THREE.MeshBasicMaterial({ color: 0x3a0806 });
-  for (const e of M.edgeList) if (!e.lot && e.rail != null) railGates(scene, e);
-  const works = roadWorks(M, {
-    painted: city && !!realTown()?.markings,
-    tram: realTown()?.tram ?? [],
-    batches: roadBatches((wear) => new Batch(wear)),
-  });
-  const { B, K } = works.batches;
+  if (!M.world) for (const e of M.edgeList) if (!e.lot && e.rail != null) railGates(scene, e);
+  const works = M.world
+    ? null
+    : roadWorks(M, {
+        painted: city && !!realTown()?.markings,
+        tram: trackLines(tramways(M, cityFacts())),
+        batches: roadBatches((wear) => new Batch(wear)),
+      });
+  const { B, K } = works?.batches ?? roadBatches();
   const kerbs = [];
   if (!city) {
     const corners = [];
@@ -1232,29 +1271,27 @@ export function buildWorld(scene) {
     corners.forEach(works.finish);
     buildAutobahn(B);
   }
-  const SP = streetProps(M, { has: (t) => !PIC_ONLY.test(t) || !!SIGN_PICS[t], lampProps: LAMP_PROPS });
+  const SP = M.world
+    ? { signs: [], poles: [], stats: {}, real: {}, lights: M.world.props.lights }
+    : streetProps(M, { has: (t) => !PIC_ONLY.test(t) || !!SIGN_PICS[t], lampProps: LAMP_PROPS });
   W3.signStats = SP.stats;
   W3.realSigns = SP.real;
+  if (M.world) for (const type of M.world.manifest.kinds) signs[type] = { art: signCanvas(type), q: [] };
   for (const q of SP.signs) {
     const sg = signs[q.type] || (signs[q.type] = { art: signCanvas(q.type), q: [] });
-    const tx = Math.cos(q.h);
-    const tz = Math.sin(q.h);
-    const rx = (-tz * q.w) / 2;
-    const rz = (tx * q.w) / 2;
-    const y = q.height + q.baseY;
-    sg.q.push([q.x - rx, y - q.hh, q.z - rz, q.x + rx, q.z + rz, y + q.hh, tx * 0.03, tz * 0.03]);
+    sg.q.push(signQuad(q));
     W3.signLog.push({ type: q.type, x: q.x, z: q.z, h: q.h, height: q.height, w: q.w, pole: q.pole, y: q.baseY });
   }
-  poles.push(...SP.poles);
+  addAll(poles, SP.poles);
+  W3.followCells = null;
   buildSignals();
 
   const samples = new THREE.Group();
   const add = (kind, batch, mat) => {
-    if (city ? !works.kinds.has(kind) : !batch.n) return;
-    if (ROAD_LAYERS[kind].worn) {
-      mat.vertexColors = true;
-      mat.userData.envWet = 1;
-    }
+    if (city ? works && !works.kinds.has(kind) : !batch.n) return;
+    const { worn, wet } = ROAD_LAYERS[kind];
+    if (worn) mat.vertexColors = true;
+    if (wet) mat.userData.envWet = 1;
     if (city) samples.add(sampleMesh(kind, mat));
     else scene.add(wholeMesh(kind, batch, mat));
   };
@@ -1272,13 +1309,18 @@ export function buildWorld(scene) {
     material.userData.roadKind = roadKind;
     add(kind, B[kind], material);
   }
+  for (const [roadKind, kind, color] of [
+    [6, 'cobbles', 0xb4bfd0],
+    [7, 'paving', 0xb6bdc6],
+  ]) {
+    const material = lam(color, { map: pavingTexture() });
+    material.userData.roadKind = roadKind;
+    add(kind, B[kind], material);
+  }
   const bayMat = lam(0x63666c, { map: asphT });
-  const bikeMat = lam(0x9a4c3d, { map: asphT, ...mark });
-  for (const material of [bayMat, bikeMat]) material.userData.envWet = 1;
   add('bay', B.bay, bayMat);
-  add('red', B.red, bikeMat);
-  const paintMaterial = lam(0xe9e8e3, { ...mark, map: roadPaintTexture() });
-  add('white', B.white, paintMaterial);
+  add('red', B.red, lam(0x9a4c3d, { map: asphT, ...mark }));
+  add('white', B.white, lam(0xe9e8e3, { ...mark, map: roadPaintTexture() }));
   const walkMat = lam(0xa6a29a, { map: pavingTexture() });
   const kerbMat = lam(0x9b9790);
   const kerbVMat = lam(0x7b7871);
@@ -1294,7 +1336,7 @@ export function buildWorld(scene) {
   add('iron', B.iron, lam(0x3a3e40));
   add('green', B.green, lam(0x5a7646, { map: grassT }));
   add('ballast', B.ballast, lam(0x6b6259, Object.assign({ map: asphT }, mark)));
-  add('steel', B.steel, lam(0xb9bec4, mark));
+  add('steel', B.steel, lam(0xffffff, { map: railTexture(), ...mark }));
   W3.train = new THREE.Group();
   {
     const cm = new THREE.MeshLambertMaterial({ color: 0xc8202c });
@@ -1315,7 +1357,11 @@ export function buildWorld(scene) {
   W3.train.visible = false;
   scene.add(W3.train);
   W3.lamps = poles.filter((p) => p.lamp != null).map((p) => ({ x: p.x, z: p.z, y: p.y, h: p.lamp }));
-  if (LAMP_PROPS) poles.splice(0, poles.length, ...poles.filter((p) => p.lamp == null));
+  if (LAMP_PROPS) {
+    const plain = poles.filter((p) => p.lamp == null);
+    poles.length = 0;
+    addAll(poles, plain);
+  }
   {
     const heads = new Batch();
     for (const p of poles)
@@ -1336,29 +1382,13 @@ export function buildWorld(scene) {
   add('rail', B.rail, lam(0xaab0b6));
   {
     const names = Object.keys(signs);
-    const packed = names.length > 128;
-    const small = (t) => packed && /^(sn|hs):/.test(t);
-    const cells = new Map();
-    let height;
-    let top;
-    if (packed) {
-      const big = names.filter((t) => !small(t));
-      const plates = names.filter(small);
-      top = Math.ceil(big.length / 8) * 256;
-      big.forEach((t, k) => cells.set(t, [(k % 8) * 256 + 4, Math.floor(k / 8) * 256 + 4, 248, 248]));
-      plates.forEach((t, k) => cells.set(t, [(k % 16) * 128 + 2, top + Math.floor(k / 16) * 64 + 2, 124, 60]));
-      height = top + Math.ceil(plates.length / 16) * 64;
-    } else {
-      const rows = Math.max(1, Math.ceil(names.length / 8));
-      height = (rows <= 4 ? 4 : rows <= 8 ? 8 : 16) * 256;
-      top = height;
-      names.forEach((t, k) => cells.set(t, [(k % 8) * 256 + 4, Math.floor(k / 8) * 256 + 4, 248, 248]));
-    }
+    const { cells, small, packed, width, height, top } = signAtlas(names);
     const ac = document.createElement('canvas');
-    ac.width = 2048;
+    ac.width = width;
     ac.height = height;
     const ag = ac.getContext('2d');
     const plates = [];
+    const uv = new Map();
     names.forEach((t) => {
       const sg = signs[t];
       const [cx, cy, cw, ch] = cells.get(t);
@@ -1367,16 +1397,15 @@ export function buildWorld(scene) {
         const sy = (S * (1 - sg.art.ratio)) / 2;
         ag.drawImage(sg.art.canvas, 0, sy, S, S * sg.art.ratio, cx, cy, cw, ch);
       } else ag.drawImage(sg.art.canvas, cx, cy, cw, ch);
-      const u0 = cx / 2048;
-      const u1 = (cx + cw) / 2048;
+      const u0 = cx / width;
+      const u1 = (cx + cw) / width;
       const v1 = 1 - cy / ac.height;
       const v0 = 1 - (cy + ch) / ac.height;
-      for (const q of sg.q) {
-        const va = sg.art.plate && !small(t) ? (1 - sg.art.ratio) / 2 : 0;
-        const w0 = v0 + (v1 - v0) * va;
-        const w1 = v1 - (v1 - v0) * va;
-        plates.push(plateAt(q, u0, w0, u1, w1));
-      }
+      const va = sg.art.plate && !small(t) ? (1 - sg.art.ratio) / 2 : 0;
+      const w0 = v0 + (v1 - v0) * va;
+      const w1 = v1 - (v1 - v0) * va;
+      uv.set(t, [u0, w0, u1, w1]);
+      for (const q of sg.q) plates.push(plateAt(q, u0, w0, u1, w1));
     });
     const tex = new THREE.CanvasTexture(ac);
     tex.anisotropy = 16;
@@ -1409,10 +1438,11 @@ export function buildWorld(scene) {
     };
     W3.signMaterials = Object.values(faces);
     W3.signMeshes = [];
-    if (city) W3.squares = [roadBuilder(works), plateBuilder(plates)];
+    if (M.world) W3.squares = [worldSquares(M, { art: signCanvas, plateAt, uv })];
+    else if (city) W3.squares = [roadBuilder(works), plateBuilder(plates)];
     const batch = { front: new Batch(), back: new Batch() };
     if (!city) for (const plate of plates) plate.lay(batch.front, batch.back);
-    if (plates.length)
+    if (plates.length || M.world)
       for (const side of ['front', 'back']) {
         if (city) samples.add(sampleMesh(side, faces[side]));
         else W3.signMeshes.push(wholeMesh(side, batch[side], faces[side]));
@@ -1432,18 +1462,18 @@ export function buildWorld(scene) {
     poleM.setMatrixAt(i, d.matrix);
   });
   poleM.name = 'signPoles';
-  W3.cityPoles = M.info.big ? poleM : null;
-  W3.posts = (x, z, reach) =>
-    poles.flatMap((p, i) =>
-      Math.hypot(p.x - x, p.z - z) < reach
-        ? movable(poleM.instanceMatrix.array, i * 16, () => {
-            poleM.instanceMatrix.needsUpdate = true;
-          })
-        : [],
-    );
-  scene.add(poleM);
+  W3.posts = M.world ? null : (x, z, reach) => meshPosts(poleM, x, z, reach);
+  W3.cityPoles = M.info.big && !M.world ? poleM : null;
+  if (M.world) {
+    samples.add(new THREE.Mesh(poleM.geometry, poleM.material));
+    samples.children.at(-1).name = 'signPoles';
+    const sample = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshLambertMaterial({ color: 0xffffff }));
+    sample.name = 'bridgeSupports';
+    sample.receiveShadow = true;
+    samples.add(sample);
+  } else scene.add(poleM);
   if (!M.info.city) buildScenery(scene);
-  else if (realTown()) buildPlaces(scene, realTown(), walkMat.map);
+  else if (!M.world && realTown()) buildPlaces(scene, realTown(), walkMat.map);
   if (city) {
     samples.name = 'roadSamples';
     samples.visible = false;
@@ -1494,20 +1524,22 @@ export function buildWorld(scene) {
     const partObj = new THREE.Object3D();
     const mat4 = new THREE.Matrix4();
     const initCol = new THREE.Color(0x101419);
-    const buckets = () => ({ A: [], B: [], C: [], R: [], I: [] });
-    for (const L of SP.lights) {
+    const buckets = () => Object.fromEntries(LAMPS.map((g) => [g, []]));
+    const known = new WeakMap();
+    function signal(L) {
       const n = L.n;
+      if (known.has(n)) return known.get(n);
       const slots = buckets();
       const S = {
         n,
         slots,
-        prev: { A: '', B: '', C: '', R: '', I: '' },
+        prev: Object.fromEntries(LAMPS.map((g) => [g, ''])),
         left: L.left,
         right: (n.rarr || [])[0] || null,
         parts: { box: [], bracket: [], round: [], left: [], right: [] },
         first: null,
       };
-      W3.sigs.push(S);
+      known.set(n, S);
       for (const q of L.heads) {
         headObj.position.set(q.x, q.y, q.z);
         headObj.rotation.set(0, -q.h, 0);
@@ -1538,7 +1570,32 @@ export function buildWorld(scene) {
         }
         slots[q.m].push({ kind, base });
       }
-      for (const kind in total) total[kind] += S.parts[kind].length;
+      return S;
+    }
+    W3.sigs = SP.lights.map(signal);
+    for (const S of W3.sigs) for (const kind in total) total[kind] += S.parts[kind].length;
+    if (M.world) {
+      const max = M.world.manifest.heads;
+      total.box = total.bracket = max;
+      total.round = total.left = total.right = 3 * max;
+      let seen = null;
+      let scenery;
+      W3.followCells = () => {
+        if (seen === M.world.cells) return;
+        seen = M.world.cells;
+        scenery ??= localScenery(scene, walkMat.map);
+        scenery(M);
+        const { lights, signs, poles } = M.world.props;
+        W3.sigs = lights.map(signal);
+        W3.sigAt = null;
+        W3.signLog = signs;
+        W3.poles = poles.filter((p) => p.lamp == null);
+        W3.lamps = poles.filter((p) => p.lamp != null).map((p) => ({ x: p.x, z: p.z, y: p.y, h: p.lamp }));
+        W3.signAt = (pick) => {
+          const q = signs.find((s) => pick(s.type));
+          return q && signFinder([[q.type, signQuad(q)]])(pick);
+        };
+      };
     }
     const batch = (geo, mat, n, name, coloured) => {
       if (!n) return null;
@@ -1572,6 +1629,7 @@ const SIG_YEL_OFF = new THREE.Color(0x211e15);
 const SIG_GRN_ON = new THREE.Color(0x2cff84);
 const SIG_GRN_OFF = new THREE.Color(0x10251e);
 
+const LAMPS = [...GROUP_LAMPS, 'B', 'R', 'I'];
 const SIGNAL_REPACK = 40;
 export function packSignals(sigs, meshes, at, reach) {
   const limit = (reach + SIGNAL_REPACK) ** 2;
@@ -1601,7 +1659,15 @@ export function packSignals(sigs, meshes, at, reach) {
   }
 }
 
+export function lampShows({ n, left, right }, lamp, t) {
+  if (lamp === 'B') return sigState(n, left || n.groups[0][0], t, 'left');
+  if (lamp === 'R') return sigState(n, right, t, 'right');
+  if (lamp === 'I') return sigState(n, n.pairIn, t, 'straight');
+  const arm = n.groups[GROUP_LAMPS.indexOf(lamp)].find((id) => id !== n.pairIn);
+  return sigState(n, arm ?? '-', t, 'straight');
+}
 export function updateSignals(t, at = null, reach = Infinity) {
+  W3.followCells?.();
   const rc = railClosed();
   const down = rc < 0 ? 0 : clamp((rc - 2.5) / 3, 0, 1);
   for (const b of W3.booms) b.rotation.x = (1 - down) * 1.35;
@@ -1617,26 +1683,11 @@ export function updateSignals(t, at = null, reach = Infinity) {
   const dirty = { round: false, left: false, right: false };
   for (const S of W3.sigs) {
     if (!S.first) continue;
-    for (const g of ['A', 'B', 'C', 'R', 'I']) {
+    for (const g of LAMPS) {
       if ((g === 'R' && !S.right) || (g === 'I' && !S.n.pairIn)) continue;
       const list = S.slots[g];
       if (!list || !list.length) continue;
-      const n = S.n;
-      const st =
-        g === 'A'
-          ? sigState(
-              n,
-              n.groups[0].find((id) => id !== n.pairIn),
-              t,
-              'straight',
-            )
-          : g === 'B'
-            ? sigState(n, S.left || n.groups[0][0], t, 'left')
-            : g === 'R'
-              ? sigState(n, S.right, t, 'right')
-              : g === 'I'
-                ? sigState(n, n.pairIn, t, 'straight')
-                : sigState(n, '-', t);
+      const st = lampShows(S, g, t);
       if (S.prev[g] === st) continue;
       S.prev[g] = st;
       const cR = st === 'r' || st === 'ry' ? SIG_RED_ON : SIG_RED_OFF;
@@ -2033,6 +2084,7 @@ function vehSyncBox(clock, lead, hero) {
 const BIG_WHEELS2 = 110 * 110;
 const VEH_LOD2 = 58 * 58;
 export function vehInit(scene, patch = null, studio = false, gpu = null) {
+  tramInit(scene);
   if (!MG.tr || !MG.tr.hatch) {
     vehInitBox(scene);
     return;
@@ -2112,7 +2164,8 @@ export function vehInit(scene, patch = null, studio = false, gpu = null) {
           scene.add(plates.mesh);
         });
   }
-  if ((MAP.info?.city || studio) && MG.tr.bus) transitDetails(add);
+  const [ownLetters] = platesOf(MAP.town, MAP.world?.graph);
+  if ((MAP.info?.city || studio) && MG.tr.bus) transitDetails(add, ownLetters);
   const sign = (k, w, h, d, bg, fg, txt, font) => {
     const c = document.createElement('canvas');
     c.width = 256;
@@ -2130,7 +2183,7 @@ export function vehInit(scene, patch = null, studio = false, gpu = null) {
     for (let i = 8; i < uv.count; i++) uv.setXY(i, 0.01, 0.02);
     add(k, geo, new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(c) }), false, 40);
   };
-  sign('schoolPlate', 0.525, 0.118, 0.018, '#e8eef3', '#0a1422', 'OF  GL  7', 'bold 47px Arial');
+  sign('schoolPlate', 0.525, 0.118, 0.018, '#e8eef3', '#0a1422', ownLetters + '  GL  7', 'bold 47px Arial');
   sign('taxisign', 0.5, 0.13, 0.16, '#f4d23c', '#111111', 'TAXI', 'bold 46px Arial');
   sign('fsign', 0.86, 0.17, 0.2, '#ffffff', '#1d3f8f', 'FAHRSCHULE', 'bold 38px Arial');
   if (VR.meta.bus && VR.meta.bus.ad) {
@@ -2314,6 +2367,7 @@ export function vehStyle(v) {
 }
 const bodyPart = ({ m, paint }) => (paint ? 'paint' : m.material === VR.glassMat ? 'glass' : 'trim');
 export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, crowd = null) {
+  tramSync(MAP, lead);
   const time = clock + lead;
   if (!VR.tr) {
     vehSyncBox(clock, lead, hero);

@@ -117,7 +117,7 @@ Lower layers never import higher ones. They use one of these:
   the right function first (`roadChecks`, `speedCheck`, `specialChecks`, `onExit` …).
 - **A setting:** default in `SIM.opt` (`js/core/state.js`), control in `drive.html` and `js/ui/settings.js`. A new `localStorage` key also goes into
   `privacy.html`.
-- **A practice spot:** `discoverSpots` (`js/sim/spots.js`) finds each spot once per town. `js/ui/free-picker.js` lists them, and `jumpToSpot`
+- **A practice spot:** `discoverSpots` (`js/sim/spots.js`) finds each spot once per town. `js/ui/practice-list.js` lists them, and `jumpToSpot`
   (`js/sim/drive.js`) puts the car there.
 - **A guided lesson:** a record in `LESSONS` (`js/data/lessons.js`) names its spot and its goal. `lessonTick` in `js/ui/lesson-run.js` judges the
   goal. `nextAfterDrive` in `js/core/learning.js` chooses the next step with `FAULT_TO_LESSON`.
@@ -138,7 +138,7 @@ Lower layers never import higher ones. They use one of these:
 - **A junction or road feature:** the generator is `js/core/map.js`, the drawing is `js/render/world.js`. For cities it is `js/render/road-works.js`.
 - **A house front:** a new row in `FACADES` (`js/render/facades.js`). It costs no texture, material or draw call.
 - **A small real town** (Hanau and the old Offenbach; not in the menu): `TOWNS` in `tools/build_towns.js`, then `node tools/build_towns.js <id>`,
-  `node tools/build_buildings.js`, a picture, a line in `PLACE_LINES` (`js/ui/places.js`) and the name in `REAL` (`public/boot.js`).
+  `node tools/build_buildings.js`, a picture, a record in `MORE_PLACES` and a line in `MORE_LINES` (`js/ui/places.js`) and the name in `REAL` (`public/boot.js`).
   `test/unit/townpick.test.js` finds what is missing.
 
 ## The car and the input device
@@ -166,6 +166,8 @@ stored drives stay the same.
 - `js/sim/road-feel.js` gives the height of the road at each wheel. `SURFACES` holds the roughness (ISO 8608). The same place always feels the same.
 - `js/sim/bumps.js` holds speed bumps from `e.bumps` (`{ kind, s }`) with German sizes (EAE, RASt). Two values are estimates: how far a small car
   climbs on a cushion (5 cm), and the passing speeds.
+- A city map names the streets with `cobbles`, `paving` or `poor` road (`e.surface`). `js/core/paving.js` gives a junction the stones of most of
+  its streets, for the tyres and for the picture. All other streets are asphalt.
 - `P.tyres` tells the sound what each tyre hits.
 - `js/render/car-lean.js` moves the picture. The head follows 40 % of the car, and nothing in the calm view (`SIM.opt.carMotion` off, or reduced
   motion in the system). Other vehicles have springs only within 45 m.
@@ -192,8 +194,6 @@ time for each kind of junction, and a usual time for each task. A new kind of ju
   the route has two different ones. The third is parking or reversing at the end (Annex 7 no. 2.1.4.2 FeV).
 - **Bays.** `boxPlaces` (`js/core/bays.js`) reads the places from `bays.json`; without the file it finds some by the shape of the streets.
 - **Calm start.** `calmStart()` (`js/sim/examiner.js`) is true until 60 seconds after pulling out. Ask it before you stage a situation.
-- **Safety check.** `js/ui/safety-check.js` asks two questions from `js/data/safety-check.js` before the drive. Scripted browsers skip them; `?safety`
-  shows them.
 - The Frankfurt districts have no complete Autobahn, so their route uses what the area offers.
 - `js/sim/exam-clock.js` compares drive and plan after each junction. A late driver first loses optional sights, then gets a nearer last task, then
   loses the country road. The basic exercises go only if even a drive without delays takes too long. If nothing fits, the examiner asks for a safe
@@ -250,6 +250,15 @@ on a wide screen. `node tools/junction_looks.js [samples] [seeds] [mock tests]` 
   there, and the others wait for the learner.
 - **Cyclists on the road.** A car overtakes them only when the whole way is clear (`js/sim/overtaking.js`). `rehearse` works out how long the pass
   takes and how far it goes. `mayPass` then checks the room, the lines, the view and everybody who comes. The demo drive uses the same rules.
+- **Cyclists on a dashed cycle lane** (advisory lane, `js/sim/cyclist-room.js`) need the same distance as on the road. Cars move aside in their own
+  half (`makeRoom`). Where the half is too narrow (`needsWholeStreet`), they stay behind or overtake. Examiner, demo drive and lane help use the
+  same numbers.
+- **Trams** drive near the car in every city with tracks. They have their own random numbers, so a city without tracks drives as before.
+  - `tramways(MAP, facts)` (`js/core/tramways.js`) makes the lines from `graph.tram`. It moves a line up to 1.6 m, so that a tram stays on its
+    side of the street. The game draws the rails on the same lines.
+  - `zonesOn` lists where a line meets a lane, and the rule that lets the tram go first. A tram claims a zone only when it is free. Then cars
+    wait (`tramHasWay`, `tramGap` in `js/sim/trams.js`).
+  - `js/sim/tram-passengers.js` moves the people at a stop, `js/sim/tram-rules.js` judges the learner, `js/render/trams.js` draws.
 - **A queue** (`js/sim/jam.js`) is planned once for each drive, out of sight. If the driver first sees it closer than the stopping distance
   (`JAM.lateAt`), there is no fault.
 - **Street events** (`js/sim/street-events.js`) happen between junctions. They have their own random numbers, so an event that does not happen
@@ -263,8 +272,14 @@ on a wide screen. `node tools/junction_looks.js [samples] [seeds] [mock tests]` 
     chooses from them with the mix `MIX`. The route number decides, so the same route brings the same situations.
   - `js/sim/situation-run.js` opens one when the learner comes near. In free roam it takes a junction ahead (`CHANCE`, `REST`). `RUN.done` says
     how it went: `met`, `missed` or `apart`.
-  - `js/sim/meeting.js` works out when the learner arrives and sets the pace of the others. Trained junctions use it, too.
-  - People at a turn step out only when the learner can still stop. If they must stop or run (`pushedT`), it is a fault.
+  - `js/sim/meeting.js` works out when the learner arrives and sets the pace of the others. Trained junctions use it, too. When something holds the
+    learner up, the others wait where nobody sees them.
+  - People at a turn step out only when the learner can still stop. If they must stop or run (`pushedT`), it is a fault. At a light they come only
+    where the green lasts long enough for them and the learner.
+  - A cyclist at a right turn rides beside the learner or ahead in the same lane (`inOurLane`). `RIDER_COMES` says how many mock tests may have
+    one. Nobody may drive between the learner and a cyclist ahead: `leaveToLearner` sends the cars that nobody sees another way.
+  - `recordDrive` (`js/core/learning.js`) keeps how each situation went. `situationNeed` makes a weight from it: what went wrong or never came is
+    chosen more often in free roam. The app hands the progress in as `SIM.learned`. The mock test never uses it.
   - `node tools/situation_drives.js <route numbers>` counts what a learner meets in every city. `1-20 places` tries every junction that fits.
 - **Surprises** (`js/sim/surprises.js`): a child or a ball from behind a parked car, an opening door, a car ahead that brakes hard, or a person who
   runs to the bus. One of three mock tests has one, and free roam at most one in ten minutes. `calmForSurprise` in `examiner.js` keeps them away
@@ -300,6 +315,9 @@ A city is the folder `public/towns/<id>/v<version>/`. `npm run city:add` builds 
 | `facts.json` | accidents, stops, crossings, schools, traffic counts | `js/core/facts.js` |
 | `fits.json` | kerb corners that are already worked out | `js/core/kerbs.js` |
 | `bays.json` | places for parking in a bay | `js/core/bays.js` |
+| `houses.json` | only Bavaria: all house outlines, and the towers | `js/core/pavement-houses.js` |
+| `shop-names.json` | only Bavaria: shop names with their places | `js/core/shop-match.js` |
+| `old-places.json` | only Bavaria: outlines of churches, palaces and other old buildings | `js/render/house-places.js` |
 
 - **Facts change the simulation.** `setCityGraph(graph, facts)` gives them to the town builder, so new facts also change the stored drives. The file has
   a stamp of its graph; a test fails when it is old. A missing file gives empty facts, never an error. The table `scenes` belongs to the junctions in
@@ -310,8 +328,23 @@ A city is the folder `public/towns/<id>/v<version>/`. `npm run city:add` builds 
 - **Signs.** A mapped stop or give-way sign (last value 1 in `msigns.list`) wins over every guess and photo sign.
 - **Cycle lanes.** `bikes` lists the streets with a lane, `advisory` the parts with a dashed line (Schutzstreifen): `[edge, start, end, sides]`, in
   1/10000 of the street. `isAdvisory` (`js/core/cycle-lanes.js`) is the one question for drawing and examiner. A lane without a kind counts as a real one.
+- **Road lines.** `js/core/road-lines.js` knows every painted line along a street, by the RMS and the StVO. `road-markings.js` only paints what it
+  says. `markSolids` writes the solid lengths to `e.solids` when the map is built, so a tile needs only its own street.
+- **Solid before a stop line:** the last 20 m, outside town 40 m. It is shorter where a car needs the room to change lanes (`ROOM`).
+- **One source for solid lines:** `solidLines(e)`. The painter, the examiner (`js/sim/solid-line.js`, fault `solid`) and the lane choice
+  (`solidBefore`) use it, so picture and examiner cannot differ. `openForWays` opens a mapped solid line where a lane must cross it (`e.gaps`).
+- **Lines in a junction** are in `js/core/junction-lines.js`: guide lines, joints of a cut street, crossings with traffic lights.
+- **Crossings with traffic lights.** `signalCrossings` lists the mapped ones. `markSignalCrossings` gives each one to an arm of a junction
+  (`n.crossings`). A junction without a mapped crossing gets one on every arm with a pavement.
+  Two crossings never overlap: the junction gets as many as fit. A mapped one may also lie on a one-way street that only leads away. One that does
+  not fit is not painted.
 - **Zebras and stops.** `placeMappedStops` (`js/core/activities.js`) removes the invented ones and puts the real `streetPoints` on streets that can
   carry them. After a change there, run `node tools/build_city_fits.js write`.
+
+- **Crossings with traffic lights.** `streetFurniture` (`tools/city_crossings.js`) writes the mapped ones to `signalCrossings` (`[x, z]`).
+  `markSignalCrossings` (`js/core/signal-crossings.js`) gives each one to an arm of a junction with lights. A junction without any mapped crossing gets
+  one on every arm with a pavement.
+- **One large map in cells.** [WORLD.md](WORLD.md) says how several cities become one map that loads around the car.
 
 ### Offenbach road markings
 
@@ -388,16 +421,38 @@ Small real towns use `scenery.js`. The rules for where scenery may stand are in 
 - **The camera is recommended, never needed.** `js/ui/camrules.js` decides who is asked. `camInUse` is true only when the setup is done. Then the head looks
   and the look keys rest. In a mock test the drive waits when the camera does not see the face.
 - **Automated tests,** `?nointro` and `?debug` skip the loading screen and keep the look keys (`?onboard` turns this off).
-- **Another town needs a new page,** because the 3D town is built once. `pinTown` keeps the present town, and `goToTown` loads the page of the new one.
-  `&go=<mode>` starts the drive by itself.
+- **Another town needs a new page,** because the 3D town is built once. `pinTown` keeps the present town, and `goToPlace` loads the page of the new one.
+  `&go=<mode>` starts the drive by itself, `&place=<id>` or `&at=<x>_<z>` (metres in that map) says where.
 - **Behind the menu** the demo driver drives without the examiner's callbacks. `js/render/attract.js` moves the camera. The menu has its own picture
   ladder and never changes what the drives have learned.
 - **One layout** for all menus: `.stage` in `css/stage.css`. `js/ui/dialog.js` keeps the focus in the top screen. Colours are in `css/theme.css`, the drive
   display in `css/ui.css`.
+- **Start screen** (`js/ui/start-screen.js`, `#start`): free roam and the mock test begin here. The city button of the menu
+  (`#bTown`) opens only step 1 and comes back to the menu. Its steps are:
+  1. `city`: the map of Germany (`germany-map.js`), a search (`city-search.js`) and the list, always with the same choice. A missing town can be
+     requested (`city-request.js`), only when statistics are allowed.
+  2. `centre`: only for the mock test in a city with several test centres. The map shades the area of the tests (`js/data/exam-areas.js`, made by
+     `tools/build_exam_areas.js`), never a route.
+  3. `street`: only for free roam, and never needed. A calm place, or the last stop (`last-stop.js`), is already chosen.
+- **A place is a starting point, not a map.** `js/data/places.js` lists cities and places. `pack` names the map with its streets. `area-map.js` puts the
+  maps of one city on one picture and finds the street next to a place. An area with `connected: true` uses its joined map instead
+  ([WORLD.md](WORLD.md), `js/core/place-maps.js`). Texts never name a city: names come from the list.
+- **Names on the map** come from the map data (`map-names.js`): districts, well-known places, streets. `spot-map.js` writes the important ones first and
+  never one over another.
+- **Every test centre marks itself.** `testStarts()` (`js/sim/place-spots.js`) gives the start for each place with `testCentre: true`.
+  `test-mark.js` draws a light on the ground, and `test-here.js` starts the test when the car stands there. A new centre needs no code.
 - **The drive display** (`js/ui/hud.js`) shows each fact once: one direction card, one line for the next action, the speed, one fault card. It writes
   only what changed. `js/ui/lookneed.js` asks the examiner's own `mirrorOk` and `shJudge`, so a hint and a fault cannot disagree.
 - **Sounds.** `js/audio/clips.js` loads the recordings at the first drive. Each has a synthetic replacement, except rain and town ambience. They get quieter
   while the examiner speaks.
+- **Car and traffic sounds.** They are calculated in the browser, not downloaded. `loadCarSound` in `js/audio/sound.js` starts this at the first drive.
+  If it fails, the simple engine plays.
+  - `engine-synth.js` makes the engines (`ENGINES`), `effect-synth.js` the roads (`TEXTURES`) and single sounds (`EFFECTS`), in `sound-worker.js`.
+  - `own-car.js` plays your car. A new road surface is a row in `TEXTURES`, a row in `SURFACE_LEVEL` and its name in `GROUNDS`.
+  - `traffic-voices.js` plays the six loudest vehicles near you (three on weak computers). `KINDS` has a row for each kind of vehicle.
+  - `impact(strength, material, from)` in `sound.js` plays a crash with `car`, `metal`, `wall` or `glass`. The strength is 0 to 1.
+  - All of this goes into `audio.quiet`, which gets quieter while the examiner speaks.
+  - `audioUpdate` plays your own car in every picture. The other cars and the town take turns, each about 30 times a second.
 
 ## Tests
 

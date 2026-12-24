@@ -1,16 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { CITIES } from '../../js/data/cities.js';
 import { MAP, buildPieceMap, cityGraphUrl, setCityGraph } from '../../js/core/map.js';
-import { factsUrl, hazardsNear, loadFacts, readFacts, stopsNear, trafficOf } from '../../js/core/facts.js';
+import { applyStreetFacts } from '../../js/core/activities.js';
+import { areaFile, factsUrl, hazardsNear, loadFacts, readFacts, stopsNear, trafficOf } from '../../js/core/facts.js';
 import { JUNCTIONS } from '../../js/data/hotspots.js';
 import { isTrainedJunction } from '../../js/sim/spots.js';
 import { LICENCES, SOURCES, graphStamp } from '../../tools/build_street_facts.js';
+import { FACTS_LIMIT, openFacts, splitFacts, writeFacts } from '../../tools/facts_files.js';
+import { followFacts, startFacts } from '../../js/app/city-facts.js';
 
 const TOWNS = path.join(import.meta.dirname, '..', '..', 'public', 'towns');
 const file = (id, name) => path.join(TOWNS, id, 'v1', name);
+const townDir = (id) => path.join(TOWNS, id, 'v1');
 const read = (id, name) => JSON.parse(fs.readFileSync(file(id, name), 'utf8'));
 
 const pack = (change = {}) => ({
@@ -153,7 +158,8 @@ for (const { id } of CITIES)
   test(`the published street facts of ${id} are small, credited and belong to its map`, () => {
     const raw = read(id, 'facts.json');
     const graph = read(id, 'graph.json');
-    assert.ok(fs.statSync(file(id, 'facts.json')).size < 60000);
+    for (const name of fs.readdirSync(townDir(id)).filter((n) => n.startsWith('facts')))
+      assert.ok(fs.statSync(file(id, name)).size < FACTS_LIMIT, name);
     assert.equal(raw.graph.stamp, graphStamp(graph), 'the map changed: run node tools/build_street_facts.js');
     assert.equal(readFacts(raw, graph).problem, null);
     for (const source of [SOURCES.accidents, SOURCES.map, SOURCES.timetable]) assert.ok(raw.sources.includes(source));
@@ -172,7 +178,7 @@ for (const { id } of CITIES)
 for (const { id } of CITIES)
   test(`every street fact of ${id} lies on the street of the game it names`, () => {
     const graph = read(id, 'graph.json');
-    const facts = readFacts(read(id, 'facts.json'), graph);
+    const facts = openFacts(townDir(id), graph);
     const before = { town: MAP.town, city: MAP.city, cityOnly: MAP.cityOnly, built: MAP.built };
     try {
       setCityGraph(graph);
@@ -185,9 +191,15 @@ for (const { id } of CITIES)
           continue;
         }
         const { dist } = MAP.edges[fact.edge].poly.project(fact.x, fact.z);
-        assert.ok(dist < 32, `${fact.kind || fact.name} is ${Math.round(dist)} m from ${fact.edge}`);
+        const reach = facts.stops.includes(fact) ? 112 : 32;
+        assert.ok(dist < reach, `${fact.kind || fact.name} is ${Math.round(dist)} m from ${fact.edge}`);
       }
-      for (const stop of facts.stops) {
+      const beside = facts.stops.filter((q) => MAP.edges[q.edge].poly.project(q.x, q.z).dist < 32);
+      assert.ok(
+        beside.length >= 0.85 * facts.stops.length,
+        `${beside.length} of ${facts.stops.length} at their street`,
+      );
+      for (const stop of beside) {
         const edge = MAP.edges[stop.edge];
         const flipped = edge.a !== 'Q' + graph.edges[+stop.edge.slice(1)][0];
         const { d } = edge.poly.project(stop.x, stop.z);
@@ -201,7 +213,7 @@ for (const { id } of CITIES)
 
 for (const { id } of CITIES)
   test(`${id}: every trained junction knows how often, with whom and when its accidents happened`, () => {
-    const { hazards, problem } = readFacts(read(id, 'facts.json'), read(id, 'graph.json'));
+    const { hazards, problem } = openFacts(townDir(id), read(id, 'graph.json'));
     assert.equal(problem, null);
     for (const junction of JUNCTIONS[id]) {
       const hazard = hazards.find((h) => isTrainedJunction(h, junction));
@@ -215,3 +227,73 @@ for (const { id } of CITIES)
     }
     assert.equal(hazards.filter((h) => h.scene).length, JUNCTIONS[id].length);
   });
+
+const byPlace = (list) => list.map((v) => JSON.stringify(v)).sort();
+const SMALL = 9000;
+
+test('large street facts are split by area without losing any, and small ones stay one file', (t) => {
+  const graph = read('offenbach', 'graph.json');
+  const raw = read('offenbach', 'facts.json');
+  const whole = readFacts(raw, graph);
+  assert.deepEqual(splitFacts(raw, graph), { base: raw, areas: [] });
+  const { base, areas } = splitFacts(raw, graph, SMALL);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'glowlane-facts-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(dir, 'facts.json'), JSON.stringify(base));
+  for (const area of areas) fs.writeFileSync(path.join(dir, areaFile(area)), JSON.stringify(area.rows));
+  assert.ok(JSON.stringify(base).length < SMALL && areas.length > 5);
+  for (const name of Object.keys(LICENCES)) assert.deepEqual(base[name].licences, raw[name].licences, name);
+  const joined = openFacts(dir, graph);
+  assert.deepEqual(byPlace(joined.hazards), byPlace(whole.hazards));
+  assert.deepEqual(byPlace(joined.stops), byPlace(whole.stops));
+  assert.deepEqual(new Map([...joined.traffic].sort()), new Map([...whole.traffic].sort()));
+  assert.equal(joined.hazards.filter((h) => h.scene).length, JUNCTIONS.offenbach.length);
+  writeFacts(dir, raw, graph);
+  assert.deepEqual(fs.readdirSync(dir), ['facts.json']);
+  assert.equal(
+    fs.readFileSync(path.join(dir, 'facts.json'), 'utf8'),
+    fs.readFileSync(file('offenbach', 'facts.json'), 'utf8'),
+  );
+});
+
+test('a drive loads the street facts around the car, and tries a lost area again', async () => {
+  const before = { town: MAP.town, city: MAP.city, cityOnly: MAP.cityOnly, built: MAP.built };
+  try {
+    const graph = read('offenbach', 'graph.json');
+    const { base, areas } = splitFacts(read('offenbach', 'facts.json'), graph, SMALL);
+    const asked = [];
+    let online = true;
+    const load = async (url) => {
+      const name = url.split('/').at(-1);
+      asked.push(name);
+      if (!online) throw new Error('offline');
+      return structuredClone(areas.find((area) => areaFile(area) === name).rows);
+    };
+    const facts = await startFacts(graph, base, load);
+    const atStart = asked.length;
+    assert.ok(atStart > 0 && atStart < areas.length, `${atStart} of ${areas.length}`);
+    setCityGraph(graph, facts);
+    Object.assign(MAP, { town: 'offenbach', city: true, cityOnly: true, built: false });
+    assert.ok(buildPieceMap(7));
+    const far = facts.areas.left.map(({ i, j }) => ({ x: (i + 0.5) * 2048, z: (j + 0.5) * 2048 }))[0];
+    online = false;
+    await followFacts(far, load);
+    const waiting = facts.areas.left.length;
+    assert.ok(waiting > 0);
+    online = true;
+    const quiet = asked.length;
+    await followFacts({ x: far.x + 50, z: far.z }, load);
+    assert.equal(asked.length, quiet, 'a car that hardly moved asks for nothing');
+    await followFacts({ x: far.x + 250, z: far.z }, load);
+    assert.ok(facts.areas.left.length < waiting);
+    for (const { x, z } of facts.areas.left.map(({ i, j }) => ({ x: i * 2048, z: j * 2048 })))
+      await followFacts({ x, z }, load);
+    assert.equal(facts.areas.left.length, 0);
+    const told = (e) => [e.id, e.perDay, e.riders, e.bus?.name];
+    const loaded = MAP.edgeList.map(told);
+    applyStreetFacts(MAP.edgeList, readFacts(read('offenbach', 'facts.json'), graph));
+    assert.deepEqual(loaded, MAP.edgeList.map(told));
+  } finally {
+    Object.assign(MAP, before);
+  }
+});

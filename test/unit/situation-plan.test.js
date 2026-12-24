@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { closuresOf } from '../../js/core/closures.js';
+import { defaultProgress, recordDrive } from '../../js/core/learning.js';
 import { MAP } from '../../js/core/map.js';
+import { SIM } from '../../js/core/state.js';
 import { mulberry32, setRng } from '../../js/core/util.js';
 import { CITIES } from '../../js/data/cities.js';
 import { startSimDrive } from '../../js/sim/drive.js';
@@ -9,15 +11,16 @@ import { EX } from '../../js/sim/examiner.js';
 import { JAM } from '../../js/sim/jam.js';
 import { RUN, planRoute, stretches } from '../../js/sim/situation-plan.js';
 import { startRun } from '../../js/sim/situation-run.js';
+import { SITUATIONS } from '../../js/sim/situations.js';
 import { useRoute } from '../helpers/mock-test.js';
 
-const MOST = { rvl: 2, left: 2, side: 1, turn: 1 };
-const APART = { any: 200, same: 600 };
+const MOST = { rvl: 2, left: 2, side: 1, turn: 1, rider: 1 };
+const APART = { any: 200, same: 600, rest: 100 };
 const AWAY = 80;
 
 const inShort = (plan) => plan.map(({ id, at }) => `${id} after ${Math.round(at)} m`);
 const kindsOf = (plan) => {
-  const had = { rvl: 0, left: 0, side: 0, turn: 0 };
+  const had = { rvl: 0, left: 0, side: 0, turn: 0, rider: 0 };
   for (const { kind } of plan) had[kind]++;
   return had;
 };
@@ -25,7 +28,7 @@ const kindsOf = (plan) => {
 function spreadOut(plan) {
   for (const [i, a] of plan.entries())
     for (const b of plan.slice(i + 1)) {
-      const room = a.id === b.id ? APART.same : APART.any;
+      const room = Math.max(a.id === b.id ? APART.same : APART.any, b.last + APART.rest);
       assert.ok(b.at - a.at >= room, `${a.id} and ${b.id} are ${Math.round(b.at - a.at)} m apart`);
     }
 }
@@ -37,6 +40,12 @@ function keepsAway(plan) {
     if (what) for (const p of plan) assert.ok(line - p.at > AWAY || p.at > line, `${p.id} just before: ${what}`);
   }
 }
+
+const LEARNER = recordDrive(
+  defaultProgress(),
+  0,
+  SITUATIONS.map(({ id }, i) => ({ id, state: i % 2 ? 'missed' : 'met' })),
+);
 
 for (const city of CITIES.filter(({ mockTest }) => mockTest))
   test(`${city.id}: the route number alone decides on at most six traffic situations, spread over the mock test`, () => {
@@ -52,13 +61,31 @@ for (const city of CITIES.filter(({ mockTest }) => mockTest))
     const first = inShort(plan);
 
     setRng(mulberry32(99));
+    SIM.learned = LEARNER;
     startSimDrive('exam');
+    SIM.learned = null;
     assert.deepEqual(inShort(RUN.plan), first);
 
     const more = planRoute(MAP, EX.plan, 2);
     spreadOut(more);
     assert.ok(more.length >= plan.length && more.length <= 12, 'with hints there may be twice as many');
+    for (const { id } of plan) {
+      const often = (need) => planRoute(MAP, EX.plan, 2, need).filter((q) => q.id === id).length;
+      assert.ok(often((q) => (q === id ? 3 : 1)) >= often((q) => (q === id ? 1 : 3)), `with hints ${id} comes by need`);
+    }
   });
+
+test('a cyclist at a right turn comes in some mock tests only, with hints on every route that has a place for one', () => {
+  useRoute(
+    CITIES.find(({ mockTest }) => mockTest),
+    1,
+  );
+  startSimDrive('exam');
+  const comes = (seed, share) => planRoute({ ...MAP, seed }, EX.plan, share).some(({ kind }) => kind === 'rider');
+  const outOf20 = (share) => Array.from({ length: 20 }, (_, k) => comes(1000 * k, share)).filter(Boolean).length;
+  assert.ok(outOf20(1) > 4 && outOf20(1) < 16, `${outOf20(1)} of 20`);
+  assert.equal(outOf20(2), 20);
+});
 
 test('free roam plans nothing ahead', () => {
   startRun('free');

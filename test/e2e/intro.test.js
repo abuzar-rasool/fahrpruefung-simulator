@@ -153,8 +153,7 @@ test('another street picked in the pause of the intro is a normal free drive', O
     togglePause();
   });
   await page.click('#bPauseSpot');
-  await page.click('#spotList [data-item="spot:roam"]');
-  await page.click('#spotGoBtn');
+  await page.click('#bStartGo');
   const drive = await page.evaluate(() => ({
     state: SIM.state,
     hud: document.getElementById('drive').dataset.hud,

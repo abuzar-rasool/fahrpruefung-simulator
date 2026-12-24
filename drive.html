@@ -2,10 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="tdm-reservation" content="1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://eu-assets.i.posthog.com 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https://cdn.jsdelivr.net https://storage.googleapis.com https://eu.i.posthog.com https://eu-assets.i.posthog.com data: blob: http://localhost:8766; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title data-de="Glowlane – Mach deine Fehler hier. Fahrprüfung im Browser üben" data-en="Glowlane – Make your mistakes here. German driving test simulator">Glowlane – Make your mistakes here. German driving test simulator</title>
-<meta name="description" content="Practise the German practical driving test in your browser: real streets in Offenbach and Frankfurt, and an examiner who writes down every mistake. Free. Play it on a laptop or computer. Die praktische Fahrprüfung am Computer üben, kostenlos.">
+<meta name="description" content="Practise the German practical driving test in your browser: the real streets of Frankfurt, Offenbach, Paderborn and Bamberg, and an examiner who writes down every mistake. Free. Play it on a laptop or computer. Die praktische Fahrprüfung am Computer üben, kostenlos.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Glowlane – the free German driving test simulator">
 <meta property="og:description" content="Not available on phones. Play it on a laptop or computer.">
@@ -91,6 +92,7 @@
   <button type="button" id="instr" class="gone"><span id="instrIc"><svg class="ic" aria-hidden="true"><use href="#i-examiner"/></svg></span><span class="lines"><span class="go"><span class="de" id="instrShDe"></span><span class="en" id="instrShEn"></span><b id="instrDist"></b></span><span class="sub"><span class="de" id="instrSubDe"></span><span class="en" id="instrSubEn"></span></span></span></button>
   <p id="instrSay" aria-live="polite"><span class="de" id="instrDe"></span><span class="en" id="instrEn"></span></p>
   <div id="topR"><div id="toasts"></div></div>
+  <p id="placeName" role="status" hidden><strong id="placeMain"></strong><span id="placeSub"></span></p>
   <div id="low">
     <div id="hint" hidden></div>
     <div id="looks"><button type="button" id="lkL"><svg class="ic" aria-hidden="true"><use href="#i-shoulder-l"/></svg><span class="de">Links</span><span class="en">Left</span></button><button type="button" id="lkM"><svg class="ic" aria-hidden="true"><use href="#i-mirror"/></svg><span class="de">Spiegel</span><span class="en">Mirror</span></button><button type="button" id="lkR"><svg class="ic" aria-hidden="true"><use href="#i-shoulder-r"/></svg><span class="de">Rechts</span><span class="en">Right</span></button></div>
@@ -131,9 +133,9 @@
       <div class="row" id="homeIntro" hidden><button class="btn go" id="bContinue" type="button" data-sfx="confirm"><span class="de">Einführung starten</span><span class="en">Start the intro</span></button><button class="btn text" id="bSkipOnboard" type="button" data-sfx="select"><span class="de">Ich kenne die Steuerung</span><span class="en">I know the controls</span></button></div>
       <div class="choices">
         <button class="choice" id="bRoam" type="button" data-sfx="select"><strong><span class="de">Frei fahren</span><span class="en">Free roam</span></strong><small id="homeRoamN"></small></button>
-        <button class="choice" id="bExam" type="button" data-sfx="confirm"><strong><span class="de">Probeprüfung</span><span class="en">Mock test</span></strong><small id="homeExamN"></small></button>
+        <button class="choice" id="bExam" type="button" data-sfx="select"><strong><span class="de">Probeprüfung</span><span class="en">Mock test</span></strong><small id="homeExamN"></small></button>
       </div>
-      <button class="listRow" id="bPractice" type="button" data-sfx="select"><span class="ml"><strong><span class="de">Üben</span><span class="en">Practise</span></strong></span><small><span class="de">Situation oder Straße wählen</span><span class="en">Choose a situation or a street</span></small></button>
+      <button class="listRow" id="bPractice" type="button" data-sfx="select"><span class="ml"><strong><span class="de">Üben</span><span class="en">Practise</span></strong></span><small id="homePracticeN"></small></button>
       <button class="listRow" id="bLesson" type="button" hidden data-sfx="confirm"><span class="ml"><strong id="homeLessonT"></strong></span><small id="homeLessonN"></small></button>
       <button class="camRow" id="bHomeCam" type="button" hidden data-sfx="select"><svg class="ic" aria-hidden="true"><use href="#i-shoulder-l"/></svg><span class="ml"><strong><span class="de">Mit dem Kopf umsehen</span><span class="en">Look around with your head</span></strong><span class="tag"><span class="de">Empfohlen</span><span class="en">Recommended</span></span><small><span class="de">Mit der Webcam drehst du den Kopf wie in der echten Prüfung.</span><span class="en">With your webcam you turn your head as in the real test.</span></small></span><span class="go" aria-hidden="true">›</span></button>
     </nav>
@@ -152,37 +154,42 @@
     <div class="dlgAct"><button class="btn" id="consentYes" type="button" data-sfx="select"><span class="de">Ja, erlauben</span><span class="en">Yes, allow</span></button><button class="btn" id="consentNo" type="button" data-sfx="select"><span class="de">Nein, danke</span><span class="en">No, thanks</span></button></div>
   </div>
 </div>
-<div class="screen sub stage" id="town" hidden role="dialog" aria-modal="true" aria-labelledby="townT">
-  <header class="stageTop"><div class="wordmark"><img class="lockup" src="./brand/glowlane-logo-dark.svg" alt="Glowlane – Fahrprüfung-Simulator" width="196" height="52"></div><button class="btn text back" id="bTownBack" type="button" data-sfx="back"><span class="de">Zurück</span><span class="en">Back</span> <kbd>Esc</kbd></button></header>
-  <main class="split">
-    <h1 class="stageTitle" id="townT"><span class="de">Wo möchtest du fahren?</span><span class="en">Where do you want to drive?</span></h1>
-    <div class="splitList">
-      <div class="pickList" id="townList" role="radiogroup" aria-labelledby="townT"></div>
-      <button class="btn go" id="bTownGo" type="button"></button>
-    </div>
-    <div class="splitView" id="townView" aria-hidden="true"></div>
+<div class="screen sub stage" id="start" hidden role="dialog" aria-modal="true" aria-labelledby="startT">
+  <header class="stageTop"><div class="wordmark"><img class="lockup" src="./brand/glowlane-logo-dark.svg" alt="Glowlane – Fahrprüfung-Simulator" width="196" height="52"></div><button class="btn text back" id="bStartBack" type="button" data-sfx="back"><span class="de">Zurück</span><span class="en">Back</span> <kbd>Esc</kbd></button></header>
+  <main id="startMain">
+    <h1 class="stageTitle" id="startT" tabindex="-1"></h1>
+    <label class="search" id="startSearch"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg><input id="startQ" type="search" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="search" aria-label="Stadt suchen · Search for a city" aria-controls="startList"></label>
+    <div class="pickList" id="startList" role="radiogroup" aria-labelledby="startT"></div>
+    <label class="setRow" id="startHintsRow" for="startHints" hidden><span class="ml"><strong><span class="de">Mit Hinweisen</span><span class="en">With hints</span></strong><small><span class="de">Zählt dann nicht als Probeprüfung</span><span class="en">Then it does not count as a mock test</span></small></span><input type="checkbox" role="switch" id="startHints"></label>
+    <p id="startNote" role="status" hidden></p>
+    <button class="btn go" id="bStartGo" type="button" data-sfx="confirm"></button>
+    <button class="btn" id="bStartAside" type="button" hidden></button>
   </main>
+  <div id="startView">
+    <canvas id="startMap" tabindex="0" role="application" aria-label="Karte: Startort wählen · Map: choose where to start" aria-describedby="startTip"></canvas>
+    <div id="startPic" aria-hidden="true"></div>
+    <div id="startGermany" aria-hidden="true"></div>
+    <div class="mapZoom"><button class="btn" id="bStartIn" type="button" aria-label="Karte vergrößern · Zoom in">+</button><button class="btn" id="bStartOut" type="button" aria-label="Karte verkleinern · Zoom out">−</button></div>
+    <div id="startFoot"><p id="startTip" role="status"></p><button class="btn text" id="bStartTurn" type="button" hidden><span class="de">Richtung wechseln</span><span class="en">Turn round</span></button></div>
+    <a id="startOsm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>
+  </div>
 </div>
 
 <div class="screen sub stage" id="freeSpot" hidden role="dialog" aria-modal="true" aria-labelledby="spotT">
   <header class="stageTop"><div class="wordmark"><img class="lockup" src="./brand/glowlane-logo-dark.svg" alt="Glowlane – Fahrprüfung-Simulator" width="196" height="52"></div><button class="btn text back" id="bSpotBack" type="button"><span class="de">Zurück</span><span class="en">Back</span> <kbd>Esc</kbd></button></header>
   <main class="split">
-    <h1 class="stageTitle" id="spotT"></h1>
+    <div class="spotHead"><h1 class="stageTitle" id="spotT"><span class="de">Was möchtest du üben?</span><span class="en">What do you want to practise?</span></h1><p><span id="spotNear"></span><button class="linkish" id="bSpotPlace" type="button"><span class="de">Stadt ändern</span><span class="en">Change city</span></button></p></div>
     <div class="splitList">
       <div class="pickList" id="spotList" role="radiogroup" aria-labelledby="spotT"></div>
       <button class="btn go" id="spotGoBtn" type="button"><span class="de">Übung starten</span><span class="en">Start exercise</span></button>
     </div>
     <div class="splitView">
       <div class="mapBox">
-        <canvas id="spotMap" tabindex="0" role="application" aria-label="Karte: Startort wählen · Map: choose where to start" aria-describedby="spotMapTip"></canvas>
+        <canvas id="spotMap" tabindex="0" role="application" aria-label="Karte: Hier liegen die Übungen · Map: where the exercises are"></canvas>
         <div class="mapZoom">
           <button class="btn" id="bMapIn" type="button" aria-label="Karte vergrößern · Zoom in">+</button>
           <button class="btn" id="bMapOut" type="button" aria-label="Karte verkleinern · Zoom out">−</button>
         </div>
-      </div>
-      <div class="mapFoot">
-        <p id="spotMapTip" role="status"></p>
-        <button class="btn text" id="bSpotTurn" type="button" hidden><span class="de">Richtung wechseln</span><span class="en">Turn round</span></button>
       </div>
     </div>
   </main>
@@ -288,10 +295,20 @@
     </section>
     <section id="helpSources">
       <h2><span class="de">Quellen und Lizenzen</span><span class="en">Sources and licences</span></h2>
-      <p><span class="de">Kartendaten © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende, ODbL. 3D-Gebäudemodelle LoD2: HVBG Hessen, dl-de/zero-2.0, bearbeitet.</span><span class="en">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors, ODbL. 3D building models LoD2: HVBG Hessen, dl-de/zero-2.0, modified.</span></p>
+      <p><span class="de">Kartendaten © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende, ODbL. Häuser, Grünflächen und Bäume der Städte:</span><span class="en">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors, ODbL. Houses, green areas and trees of the cities:</span></p>
+      <ul class="sources">
+        <li><span class="de">Frankfurt, Offenbach, Hanau: 3D-Gebäudemodelle LoD2 und Luftbilder: HVBG Hessen, <a href="https://www.govdata.de/dl-de/zero-2-0" target="_blank" rel="noopener">dl-de/zero-2.0</a>, bearbeitet.</span><span class="en">Frankfurt, Offenbach, Hanau: 3D building models LoD2 and aerial photographs: HVBG Hessen, <a href="https://www.govdata.de/dl-de/zero-2-0" target="_blank" rel="noopener">dl-de/zero-2.0</a>, modified.</span></li>
+        <li><span class="de">Frankfurt: Straßenbäume: <a href="https://offenedaten.frankfurt.de/dcat/dataset/de-he-frankfurtam-baumkataster_op.html" target="_blank" rel="noopener">Baumkataster Stadt Frankfurt am Main</a>, <a href="https://www.govdata.de/dl-de/by-2-0" target="_blank" rel="noopener">dl-de/by-2-0</a>, bearbeitet.</span><span class="en">Frankfurt: street trees: <a href="https://offenedaten.frankfurt.de/dcat/dataset/de-he-frankfurtam-baumkataster_op.html" target="_blank" rel="noopener">Baumkataster Stadt Frankfurt am Main</a>, <a href="https://www.govdata.de/dl-de/by-2-0" target="_blank" rel="noopener">dl-de/by-2-0</a>, modified.</span></li>
+        <li><span class="de">Paderborn: 3D-Gebäudemodelle LoD2 und Luftbilder: Geobasis NRW, <a href="https://www.govdata.de/dl-de/zero-2-0" target="_blank" rel="noopener">dl-de/zero-2.0</a>, bearbeitet.</span><span class="en">Paderborn: 3D building models LoD2 and aerial photographs: Geobasis NRW, <a href="https://www.govdata.de/dl-de/zero-2-0" target="_blank" rel="noopener">dl-de/zero-2.0</a>, modified.</span></li>
+        <li><span class="de">Bamberg: 3D-Gebäudemodelle LoD2 und Luftbilder: Bayerische Vermessungsverwaltung – <a href="https://www.geodaten.bayern.de" target="_blank" rel="noopener">www.geodaten.bayern.de</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, bearbeitet.</span><span class="en">Bamberg: 3D building models LoD2 and aerial photographs: Bayerische Vermessungsverwaltung – <a href="https://www.geodaten.bayern.de" target="_blank" rel="noopener">www.geodaten.bayern.de</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, modified.</span></li>
+      </ul>
+      <p><span class="de">Städteliste: © Statistisches Bundesamt (Destatis), 2026, Gemeindeverzeichnis, Auszug. Umriss von Deutschland: Natural Earth.</span><span class="en">List of towns: © Statistisches Bundesamt (Destatis), 2026, municipality register, extract. Outline of Germany: Natural Earth.</span></p>
       <p><span class="de">Verkehrszeichen in Offenbach: aus Straßenfotos erkannt von Mapillary, bearbeitet.</span><span class="en">Traffic signs in Offenbach: detected in street photos by Mapillary, modified.</span></p>
+      <p><span class="de">Baujahre der Häuser: <a href="https://www.zensus2022.de/" target="_blank" rel="noopener">Zensus 2022</a>, © Statistische Ämter des Bundes und der Länder, <a href="https://www.govdata.de/dl-de/by-2-0" target="_blank" rel="noopener">dl-de/by-2-0</a>, bearbeitet.</span><span class="en">Building years: <a href="https://www.zensus2022.de/" target="_blank" rel="noopener">Census 2022</a>, © Statistische Ämter des Bundes und der Länder, <a href="https://www.govdata.de/dl-de/by-2-0" target="_blank" rel="noopener">dl-de/by-2-0</a>, modified.</span></p>
+      <p><span class="de">Hausfassaden der Waldstraße in Offenbach: nach Straßenfotos von <a href="https://www.mapillary.com/app/user/robffm" target="_blank" rel="noopener">robffm</a> auf Mapillary, <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL</a>.</span><span class="en">House fronts of Waldstraße in Offenbach: from street photos by <a href="https://www.mapillary.com/app/user/robffm" target="_blank" rel="noopener">robffm</a> on Mapillary, <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL</a>.</span></p>
       <p><a class="sourceLogo" href="https://www.mapillary.com" target="_blank" rel="noopener"><img src="./brand/mapillary-logo.png" alt="Logo von Mapillary · Mapillary logo" width="144" height="48" loading="lazy"></a></p>
       <div id="factSourcesBox" hidden><p><span class="de">Unfälle, Haltestellen und Verkehr, jede Quelle mit ihrer eigenen Lizenz:</span><span class="en">Accidents, stops and traffic, each source with its own licence:</span></p><ul class="sources" id="factSources"></ul></div>
+      <p><span class="de">Du darfst Glowlane nicht kopieren, auch nicht mit KI: <a href="https://github.com/abuzar-rasool/fahrpruefung-simulator/blob/main/LICENSE" target="_blank" rel="noopener">Lizenz</a>.</span><span class="en">You may not copy Glowlane, also not with AI: <a href="https://github.com/abuzar-rasool/fahrpruefung-simulator/blob/main/LICENSE" target="_blank" rel="noopener">licence</a>.</span></p>
       <p id="disclaimer"><span class="de"><strong>Hinweis:</strong> Diese Simulation beruht auf dem eigenen Lernen und den Erfahrungen des Autors. Die Regeln sind so dargestellt, wie der Autor sie nach bestem Wissen verstanden hat – ohne Gewähr für Richtigkeit und Vollständigkeit. Sie ersetzt keine Fahrstunden bei einer Fahrschule und keine amtliche Prüfung. Maßgeblich sind allein die geltenden Vorschriften (StVO, FeV), deine Fahrlehrerin oder dein Fahrlehrer und die Prüferin oder der Prüfer.</span><span class="en"><strong>Note:</strong> This simulator is based on the author's own learning and experience. The rules are shown as the author understood them, to the best of their knowledge, with no guarantee that they are correct or complete. It does not replace lessons at a driving school or the official test. Only the rules in force (StVO, FeV), your driving instructor and your examiner are authoritative.</span></p>
       <p><a href="privacy.html"><span class="de">Datenschutzerklärung</span><span class="en">Privacy policy</span></a></p>
     </section>
@@ -307,24 +324,13 @@
     <nav class="mList" aria-label="Pause">
       <button class="btn go" id="bResume" type="button" data-sfx="confirm"><span class="de">Weiterfahren</span><span class="en">Continue</span></button>
       <button class="listRow" id="bPauseRestart" type="button"><span class="ml"><strong><span class="de">Neu starten</span><span class="en">Start again</span></strong></span></button>
-      <button class="listRow" id="bPauseSpot" type="button"><span class="ml"><strong><span class="de">Etwas anderes fahren</span><span class="en">Drive something else</span></strong></span></button>
+      <button class="listRow" id="bPauseSpot" type="button"><span class="ml"><strong id="pauseSpotT"></strong></span></button>
       <button class="listRow" id="bEnd" type="button"><span class="ml"><strong><span class="de">Beenden und auswerten</span><span class="en">End and see result</span></strong><small id="bEndNote"><span class="de">Zählt nicht als Probeprüfung</span><span class="en">Does not count as a mock test</span></small></span></button>
       <button class="listRow" id="bMenu" type="button" data-sfx="back"><span class="ml"><strong><span class="de">Zum Startbildschirm</span><span class="en">Go to home screen</span></strong><small><span class="de">Ohne Auswertung</span><span class="en">Without a result</span></small></span></button>
       <button class="listRow" id="bHtRec" type="button" hidden><span class="ml"><strong><span class="de">Kopfdaten speichern</span><span class="en">Save head data</span></strong></span></button>
     </nav>
   </main>
   <footer class="stageFoot"><nav class="mLinks" aria-label="Mehr · More"><button class="mItem" id="bPauseSet" type="button"><span class="de">Einstellungen</span><span class="en">Settings</span></button></nav><ul class="keyLegend" data-legend aria-label="Tasten · Keys"></ul></footer>
-</div>
-<div class="screen stage" id="safety" hidden role="dialog" aria-modal="true" aria-labelledby="safetyT">
-  <header class="stageTop"><div class="wordmark"><img class="lockup" src="./brand/glowlane-logo-dark.svg" alt="Glowlane – Fahrprüfung-Simulator" width="196" height="52"></div><button class="btn text back" id="bSafetyBack" type="button" data-sfx="back"><span class="de">Zurück</span><span class="en">Back</span> <kbd>Esc</kbd></button></header>
-  <main class="stageMain">
-    <p class="tag" id="safetyTag"></p>
-    <h1 class="stageTitle" id="safetyT" tabindex="-1"></h1>
-    <p class="lede"><span class="de">Kurze Sicherheitskontrolle vor der Fahrt, wie in der echten Prüfung. Sie zählt hier nicht.</span><span class="en">A short safety check before the drive, as in the real test. It does not count here.</span></p>
-    <div class="mList" id="safetyList"></div>
-    <p class="lede" id="safetyWhy" role="status"></p>
-    <div class="row"><button class="btn go" id="bSafetyNext" type="button" data-sfx="confirm" hidden></button><button class="btn text" id="bSafetySkip" type="button"><span class="de">Überspringen und losfahren</span><span class="en">Skip and drive</span></button></div>
-  </main>
 </div>
 <div class="screen" id="tip" hidden role="dialog" aria-modal="true" aria-labelledby="tipT">
   <div class="dlg">

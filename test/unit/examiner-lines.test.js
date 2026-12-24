@@ -57,6 +57,26 @@ test('one stop beyond the line at a red light is one mistake, however long the l
     ['stopline'],
   );
 });
+test('waiting beyond the line at a light is a fault only for whoever did not drive over it on green', () => {
+  for (const [shown, sev] of [
+    ['g', undefined],
+    ['y', 1],
+    ['r', 1],
+  ]) {
+    reset();
+    const e = MAP.edges.h02;
+    const lamp = () => sigState(MAP.nodes.K12, e.id, TR.time, 'straight');
+    while (lamp() !== shown) TR.time += dt;
+    for (const [d, v] of [
+      [0.5, 2],
+      [-1.6, 0],
+    ])
+      pose(e, 0, d, v);
+    while (lamp() !== 'r') TR.time += dt;
+    for (let j = 0; j < 3; j++) pose(e, 0, -1.6, 0);
+    assert.equal(grade('stopline'), sev, `over the line at ${shown}`);
+  }
+});
 test('amber at the bumper stays amber when the centre reaches the junction on red', () => {
   for (const [begin, offset, code] of [
     [-180, 6, 'yellow'],

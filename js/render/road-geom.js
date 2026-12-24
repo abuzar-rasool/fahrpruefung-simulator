@@ -1,9 +1,12 @@
 import { ShapeUtils, Vector2 } from 'three';
-import { Poly, TAU, bezC, bezQ } from '../core/util.js';
+import { Poly, TAU, addAll, bezQ } from '../core/util.js';
 import { bayDepth, boxAlong, rowFrame, rowPoint } from '../core/bays.js';
 import { RB as STANDARD_RING } from '../core/map.js';
-import { KERB, armKerb, cornerCurve, cornerFits, hasCorner, mouthExt } from '../core/kerbs.js';
+import { stonesAt, stonesOf } from '../core/paving.js';
+import { bumpHeight, kindOf } from '../sim/bumps.js';
+import { KERB, cornerCurve, cornerFits, hasCorner, junctionOutline, mouthExt } from '../core/kerbs.js';
 
+export const TEXTURE_SCALE = 0.22;
 export class GeomBatch {
   constructor(wear = null) {
     this.wear = wear;
@@ -30,27 +33,62 @@ export class GeomBatch {
   }
 }
 
-export function ribbon(b, poly, oL, oR, y) {
+export function ribbon(b, poly, oL, oR, y, uL, uR) {
   const A = poly.offset(oL).p;
   const B = poly.offset(oR).p;
   const n = Math.min(A.length, B.length);
   let pa = -1;
   let pb = -1;
   for (let i = 0; i < n; i++) {
-    const a = b.v(A[i].x, y, A[i].z);
-    const c = b.v(B[i].x, y, B[i].z);
+    const a = b.v(A[i].x, y, A[i].z, uL);
+    const c = b.v(B[i].x, y, B[i].z, uR);
     if (i) b.quad(pa, pb, c, a);
     pa = a;
     pb = c;
   }
 }
+export const RAIL = {
+  outer: 0.79,
+  inner: 0.64,
+  across: [
+    { width: 0.015, colour: '#26282a' },
+    { width: 0.0575, colour: '#5b6066' },
+    { width: 0.042, colour: '#0d0e0f' },
+    { width: 0.0205, colour: '#44484c' },
+    { width: 0.015, colour: '#26282a' },
+  ],
+};
+export function layRails(b, track, y) {
+  for (const side of [-1, 1]) ribbon(b, track, side * RAIL.outer, side * RAIL.inner, y, 0, 1);
+}
 export const wideOf = (e) => (e.nl ? Math.max(...e.nl) : 1);
-export function laneDividers(e, at) {
-  if (!e.nl) return;
-  for (const idx of e.oneway ? [0] : [0, 1]) {
-    const outer = e.oneway ? (e.lw * e.nl[0]) / 2 : e.cs / 2 + e.band;
-    for (let k = 1; k < e.nl[idx]; k++) at((idx ? -1 : 1) * (outer - k * e.lw), idx, k);
+function layStones(batch, { core, hw }) {
+  const [left, right] = [core.offset(-hw).p, core.offset(hw).p];
+  const n = Math.min(left.length, right.length);
+  for (let i = 0; i < n; i++) {
+    const along = (core.cum[i] ?? core.len) * TEXTURE_SCALE;
+    const v = batch.v(left[i].x, 0, left[i].z, -hw * TEXTURE_SCALE, along);
+    batch.v(right[i].x, 0, right[i].z, hw * TEXTURE_SCALE, along);
+    if (i) batch.quad(v - 2, v - 1, v + 1, v);
   }
+}
+const BUMP_GAP = 0.25;
+export function layBump(batch, e, bump) {
+  const { length, ramp } = kindOf(bump);
+  const [half, side] = [length / 2, e.hw - BUMP_GAP];
+  const slope = [1, 0.75, 0.5, 0.25, 0].map((part) => half - ramp * (1 - part));
+  const stations = [...new Set([...slope.map((d) => -d), ...slope.toReversed()])].filter(
+    (d) => bump.s + d > 0 && bump.s + d < e.len,
+  );
+  stations.forEach((d, i) => {
+    const q = e.poly.at(bump.s + d);
+    const y = 0.006 + bumpHeight(e, bump.s + d);
+    const at = (off) =>
+      batch.v(q.x - q.dz * off, y, q.z + q.dx * off, off * TEXTURE_SCALE, (bump.s + d) * TEXTURE_SCALE);
+    const v = at(-side);
+    at(side);
+    if (i) batch.quad(v - 2, v - 1, v + 1, v);
+  });
 }
 function roadWithWear(batch, edge) {
   const core = edge.core;
@@ -339,6 +377,7 @@ function cellsOf(x0, z0, x1, z1, add) {
 }
 
 export function portalReach(M) {
+  if (M.world) return M.world.reach;
   const out = new Map();
   if (!M.info || !M.info.city) return out;
   const grid = new Map();
@@ -381,7 +420,7 @@ export function portalReach(M) {
       const z = ray.z + ray.dz * d;
       const seen = new Set();
       const near = [];
-      cellsOf(x - 40, z - 40, x + 40, z + 40, (k) => near.push(...(grid.get(k) || [])));
+      cellsOf(x - 40, z - 40, x + 40, z + 40, (k) => addAll(near, grid.get(k) || []));
       for (const item of near) {
         if (item.e) {
           if (item.e === ray.e || seen.has(item.e)) continue;
@@ -412,12 +451,14 @@ function boxLines(b, e) {
     b.quad(...ends.map((q) => b.v(q.x, 0.02, q.z)));
   }
 }
+const carriageways = (B) => [B.asph, B.zone, B.ab, B.bay, B.cobbles, B.paving];
 export function edgeSurface(B, K, e, core, bat, kerbJob, onBay, reach = null, mask = null) {
   const hw = e.hw;
-  const roads = [B.asph, B.zone, B.ab, B.bay];
+  const roads = carriageways(B);
   const marks = mask && mask.mark(roads);
   const own = mask && flatRoad(e) ? mask : null;
-  if (bat.wear && !e.oneway) roadWithWear(bat, e);
+  if (stonesOf(e)) layStones(bat, e);
+  else if (bat.wear && !e.oneway) roadWithWear(bat, e);
   else ribbon(bat, core, -hw, hw, 0);
   for (const [n, sg] of [
     [e.na, -1],
@@ -532,10 +573,10 @@ function sideWalk(a, s) {
 }
 
 export function junctionSurface(B, n, surf, mask = null, defer = (job) => job()) {
-  const roads = [B.asph, B.zone, B.ab, B.bay];
+  const roads = carriageways(B);
   const marks = mask && mask.mark(roads);
   const own = mask && n.arms.every((a) => flatRoad(a.e)) ? mask : null;
-  const bat = n.arms.every((a) => a.e.zone) ? B.zone : B.asph;
+  const bat = B[stonesAt(n)] ?? (n.arms.every((a) => a.e.zone) ? B.zone : B.asph);
   if (n.type === 'deadend') {
     const a = n.arms[0];
     if (a.e.lot) return null;
@@ -610,17 +651,14 @@ export function junctionSurface(B, n, surf, mask = null, defer = (job) => job())
     }
     return RB.mini ? null : { x: n.x, z: n.z };
   }
-  const pts = [];
   const walks = [];
   const K = n.arms.length;
   const fits = cornerFits(n);
+  const outline = junctionOutline(n, fits);
   for (let i = 0; i < K; i++) {
     const a = n.arms[i];
     const b = n.arms[(i + 1) % K];
-    const corner = (wa, wb, fit = fits[i]) => cornerCurve(a, b, wa, wb, 8, fit);
-    const inner = corner(a.e.hw, b.e.hw);
-    const left = armKerb(a, a.e.hw, -1);
-    pts.push({ x: left.x, z: left.z }, ...inner);
+    const corner = (wa, wb) => cornerCurve(a, b, wa, wb, 8, fits[i]);
     const dot = a.d.x * b.d.x + a.d.z * b.d.z;
     if (K === 2 ? dot > 0.95 : !hasCorner(n, i)) continue;
     const wa = sideWalk(a, 1);
@@ -628,32 +666,11 @@ export function junctionSurface(B, n, surf, mask = null, defer = (job) => job())
     if (wa || wb) {
       const outer = corner(a.e.hw + wa, b.e.hw + wb);
       const outk = corner(a.e.hw + Math.min(wa, KERB_W), b.e.hw + Math.min(wb, KERB_W));
-      walks.push([inner, outer, outk]);
+      walks.push([outline[i].slice(1), outer, outk]);
     }
   }
-  pts.push(pts[0]);
-  fill(bat, n, pts, 0.0005);
-  if (n.taper && K === 2) {
-    const a = n.arms[0];
-    const b = n.arms[1];
-    if (!a.e.oneway && !b.e.oneway && !a.e.cs && !b.e.cs && (a.e.center || b.e.center)) {
-      const am = (a.e.mid || 0) * (a.end === 0 ? 1 : -1);
-      const bm = (b.e.mid || 0) * (b.end === 0 ? 1 : -1);
-      const p0 = armKerb(a, am, 1);
-      const p1 = armKerb(b, bm, 1);
-      const k = Math.hypot(p1.x - p0.x, p1.z - p0.z) * 0.42;
-      const midLine = new Poly(
-        bezC(
-          p0,
-          { x: p0.x - p0.d.x * k, z: p0.z - p0.d.z * k },
-          { x: p1.x - p1.d.x * k, z: p1.z - p1.d.z * k },
-          p1,
-          10,
-        ),
-      );
-      dashes(B.white, midLine, 0, 0.13, 0.02, a.e.town ? 3 : 4, a.e.town ? 6 : 8, 1);
-    }
-  }
+  const pts = outline.flat();
+  fill(bat, n, [...pts, pts[0]], 0.0005);
   if (own) own.add(roads, marks, n);
   defer(() => {
     for (const [inner, outer, outk] of walks)

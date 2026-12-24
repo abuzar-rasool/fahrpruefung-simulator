@@ -114,6 +114,7 @@ export function playerReset(x, z, h, v) {
     lights: !!P.lights,
     wiper: !!P.wiper,
     grind: 0,
+    demo: false,
   });
   P.navEv.length = 0;
   parkAround(P);

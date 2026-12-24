@@ -1,0 +1,109 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { MAP } from '../../js/core/map.js';
+import { CITIES } from '../../js/data/cities.js';
+import { SIGN_IMG } from '../../js/data/signs.js';
+import { POST, sharePosts } from '../../js/render/sign-posts.js';
+import { PIC_ONLY, streetProps } from '../../js/render/streetprops.js';
+import { closeCity } from '../helpers/exam-drive.js';
+import { realTown } from '../helpers/real-town.js';
+
+const FEW = 2;
+const drawn = (type) => !PIC_ONLY.test(type) || type in SIGN_IMG;
+
+function post(x, z, ...signs) {
+  const all = signs.map(([type, h, height = 2.4, hh = 0.3]) => ({ type, x, z, h, w: 0.6, hh, height, baseY: 0 }));
+  return { pole: { x, z, y: 0, h: all[0].height }, signs: all };
+}
+function put(...posts) {
+  const gone = sharePosts(posts, () => true);
+  return {
+    poles: posts.map((p) => p.pole).filter((p) => !gone.has(p)),
+    signs: posts.flatMap((p) => p.signs).filter((s) => !gone.has(s)),
+  };
+}
+
+function closePairs(poles) {
+  const cells = new Map();
+  const pairs = [];
+  for (const p of poles) {
+    const [i, j] = [Math.floor(p.x), Math.floor(p.z)];
+    for (const a of [i - 1, i, i + 1])
+      for (const b of [j - 1, j, j + 1])
+        for (const q of cells.get(`${a} ${b}`) || [])
+          if (Math.hypot(p.x - q.x, p.z - q.z) < POST.apart && Math.abs((p.y || 0) - (q.y || 0)) < POST.level)
+            pairs.push(`${p.type} and ${q.type} at ${p.x.toFixed(1)},${p.z.toFixed(1)}`);
+    cells.set(`${i} ${j}`, [...(cells.get(`${i} ${j}`) || []), p]);
+  }
+  return pairs;
+}
+function hiddenOnPost(signs) {
+  const posts = new Map();
+  for (const s of signs) {
+    const key = `${(s.x + Math.cos(s.h) * POST.behind).toFixed(2)} ${(s.z + Math.sin(s.h) * POST.behind).toFixed(2)}`;
+    posts.set(key, [...(posts.get(key) || []), s]);
+  }
+  return [...posts.values()].flatMap((list) =>
+    list.flatMap((a, i) =>
+      list
+        .slice(i + 1)
+        .filter((b) => Math.cos(a.h - b.h) > 0.9 && a.baseY === b.baseY)
+        .filter((b) => Math.min(a.height + a.hh, b.height + b.hh) - Math.max(a.height - a.hh, b.height - b.hh) > 0.05)
+        .map((b) => `${a.type} and ${b.type} at ${a.x.toFixed(1)},${a.z.toFixed(1)}`),
+    ),
+  );
+}
+
+for (const { id } of CITIES)
+  test(`${id}: close signs share one post and do not hide each other`, () => {
+    realTown(id);
+    const props = streetProps(MAP, { has: drawn, lampProps: true });
+    const pairs = closePairs(props.poles.filter((p) => p.kind === 'sign'));
+    assert.ok(pairs.length <= FEW, `${pairs.length} pairs\n` + pairs.join('\n'));
+    const hidden = hiddenOnPost(props.signs);
+    assert.equal(hidden.length, 0, `${hidden.length} hidden\n` + hidden.slice(0, 15).join('\n'));
+    assert.equal(props.plates.length, props.signs.length, 'every sign has its plate');
+    closeCity();
+  });
+
+test('two different signs for the same driver stand one above the other, the street name on top', () => {
+  const { poles, signs } = put(post(0, 0, ['sn:Ring', 0]), post(0.4, 0, ['yield', 0]));
+  assert.equal(poles.length, 1);
+  const [name, yieldSign] = signs;
+  assert.ok(name.height - name.hh >= yieldSign.height + yieldSign.hh);
+  assert.equal(name.x, yieldSign.x);
+  assert.ok(poles[0].h >= name.height);
+});
+
+test('the same sign for the same driver is shown once, for the other direction it stays', () => {
+  assert.equal(put(post(0, 0, ['z30', 0]), post(0.4, 0, ['z30', 0])).signs.length, 1);
+  const { poles, signs } = put(post(0, 0, ['z30', 0]), post(0.4, 0, ['z30', Math.PI]));
+  assert.equal(poles.length, 1);
+  assert.equal(signs.length, 2);
+  assert.equal(signs[0].height, signs[1].height);
+});
+
+test('a priority sign keeps its place and its height, whatever stands next to it', () => {
+  for (const type of ['stop', 'yield', 'prio']) {
+    const { poles, signs } = put(post(0, 0, ['sn:Ring', 0]), post(0.3, 0, ['l50', 0]), post(0.6, 0, [type, 0]));
+    assert.equal(poles.length, 1);
+    assert.equal(poles[0].x, 0.6);
+    const [name, limit, first] = signs;
+    assert.equal(first.height, 2.4);
+    assert.ok(limit.height > first.height && name.height > limit.height);
+  }
+});
+
+test('an extra plate stays with its sign', () => {
+  const { signs } = put(post(0, 0, ['stop', 0]), post(0.4, 0, ['stop', 0], ['zz:100 m', 0, 1.9, 0.15]));
+  assert.ok(signs.some((s) => s.type === 'stop' && signs.some((p) => /^zz/.test(p.type) && p.height < s.height)));
+});
+
+test('a town sign gets its own place, signs on a bridge and below it stay apart', () => {
+  const { poles } = put(post(0, 0, ['yield', 0]), post(0.4, 0, ['ortE', 0]));
+  assert.equal(poles.length, 2);
+  assert.ok(Math.hypot(poles[0].x - poles[1].x, poles[0].z - poles[1].z) >= POST.apart);
+  const above = post(0.4, 0, ['yield', 0]);
+  above.pole.y = 5;
+  assert.equal(put(post(0, 0, ['yield', 0]), above).poles.length, 2);
+});

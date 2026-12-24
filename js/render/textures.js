@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { TAU, mulberry32 } from '../core/util.js';
+import { LEAF_SCALE, smallLeaves } from './atlas.js';
+import { RAIL } from './road-geom.js';
 
 export function tileTexture(draw, size) {
   const c = document.createElement('canvas');
@@ -497,6 +499,24 @@ export function roadPaintTexture() {
   return texture;
 }
 
+export function railTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 4;
+  const ctx = canvas.getContext('2d');
+  const scale = canvas.width / (RAIL.outer - RAIL.inner);
+  let from = 0;
+  for (const { width, colour } of RAIL.across) {
+    ctx.fillStyle = colour;
+    ctx.fillRect(from * scale, 0, width * scale, canvas.height);
+    from += width;
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 16;
+  return texture;
+}
+
 export function pavingTexture() {
   const S = 1024;
   const N = 16;
@@ -927,6 +947,12 @@ export function leafAtlas() {
       }
     }
     g.restore();
+    if (cl.k === 'fir') return;
+    const drawn = document.createElement('canvas');
+    drawn.width = drawn.height = 256;
+    drawn.getContext('2d').drawImage(c, ox, oy, 256, 256, 0, 0, 256, 256);
+    g.clearRect(ox, oy, 256, 256);
+    smallLeaves(g, (to, size) => to.drawImage(drawn, 0, 0, size, size), ox, oy, 256, LEAF_SCALE[i]);
   });
   const im = g.getImageData(0, 0, W, H).data;
   const out = new Uint8Array(W * H * 4);

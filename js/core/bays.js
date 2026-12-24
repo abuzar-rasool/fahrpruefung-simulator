@@ -170,11 +170,14 @@ function rulePlaces(M) {
   return onePerCell(found).map((place, k) => ({ ...place, angle: boxAngle(place.e, k) }));
 }
 
+const sameRow = (bay, other) =>
+  !!bay.boxes && bay.side === other.side && bay.angle === other.angle && Math.abs(bay.s0 - other.s0) < 0.01;
+
 export function boxPlaces(M) {
   const rows = TABLES[M.info.town];
   const mapped = rows ? mappedPlaces(M, rows) : [];
   return (mapped.length ? mapped : rulePlaces(M)).filter(
-    ({ e, s, side, angle }) => !e.bay && roomForBoxes(M, e, s, side, angle),
+    ({ e, s, side, angle }) => (!e.bay || sameRow(e.bay, boxBay(s, side, angle))) && roomForBoxes(M, e, s, side, angle),
   );
 }
 
@@ -185,7 +188,7 @@ export function placeBoxes({ e, s, side, angle }) {
 export function placePracticeBoxes(M, places, taken, home) {
   const kept = [];
   const near = places
-    .filter(({ e }) => !e.bay && !taken.has(e.id))
+    .filter(({ e }) => !taken.has(e.id))
     .sort((a, b) => hyp(a.x - home.x, a.z - home.z) - hyp(b.x - home.x, b.z - home.z));
   for (const degrees of BOX_ANGLES)
     for (const place of near) {

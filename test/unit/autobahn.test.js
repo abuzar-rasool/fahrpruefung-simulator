@@ -1,11 +1,11 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { MAP, locate } from '../../js/core/map.js';
+import { CITY, MAP, buildMap, locate, setCityGraph } from '../../js/core/map.js';
 import { CW, laneClosed, laneEnding, rightEdge } from '../../js/core/carriageway.js';
 import { useAutobahn } from '../../js/core/autobahn.js';
 import { LEVEL, heightAt, levelAt } from '../../js/core/levels.js';
 import { town } from '../helpers/game.js';
-import { AUTOBAHN_SEEDS, sameCity } from '../helpers/fingerprint.js';
+import { AUTOBAHN_SEEDS, sameCity, useCity } from '../helpers/fingerprint.js';
 import { SIM } from '../../js/core/state.js';
 import { driveStep, laneHeadingForKeySteering, startSimDrive } from '../../js/sim/drive.js';
 import { EX, latStart } from '../../js/sim/examiner.js';
@@ -35,6 +35,54 @@ test('the real A 3 eastbound becomes the carriageway, from the Offenbacher Kreuz
   assert.equal(MAP.edges[MAP.role.abEntryRamp].kind, 'ramp');
   assert.equal(MAP.edges[MAP.role.exitRamp].kind, 'ramp');
   assert.equal(MAP.edges[MAP.role.exitRamp].na, exit);
+});
+
+test('the number of the Autobahn and its exits come from the city, not from the code', () => {
+  useCity(1, 'exam');
+  const [graph, facts] = [CITY.graphs.offenbach, CITY.facts.offenbach];
+  const number = { 52: '25', 53: '26' };
+  try {
+    setCityGraph(
+      {
+        ...graph,
+        exits: Object.fromEntries(Object.entries(number).map(([old, ref]) => [ref, graph.exits[old]])),
+        ways: graph.ways.map((w) => (w.ref === 'A 3' ? { ...w, ref: 'A 33' } : w)),
+      },
+      facts,
+    );
+    MAP.built = false;
+    buildMap();
+    assert.equal(MAP.ab.ref, 'A 33');
+    assert.deepEqual(Object.keys(MAP.ab.list), ['main'], 'two exits, so no detour');
+    assert.deepEqual(Object.keys(CW.exits), ['25', '26']);
+  } finally {
+    setCityGraph(graph, facts);
+    close();
+  }
+});
+
+test('the number of the Autobahn and its exits come from the city, not from the code', () => {
+  useCity(1, 'exam');
+  const [graph, facts] = [CITY.graphs.offenbach, CITY.facts.offenbach];
+  const number = { 52: '25', 53: '26' };
+  try {
+    setCityGraph(
+      {
+        ...graph,
+        exits: Object.fromEntries(Object.entries(number).map(([old, ref]) => [ref, graph.exits[old]])),
+        ways: graph.ways.map((w) => (w.ref === 'A 3' ? { ...w, ref: 'A 33' } : w)),
+      },
+      facts,
+    );
+    MAP.built = false;
+    buildMap();
+    assert.equal(MAP.ab.ref, 'A 33');
+    assert.deepEqual(Object.keys(MAP.ab.list), ['main'], 'two exits, so no detour');
+    assert.deepEqual(Object.keys(CW.exits), ['25', '26']);
+  } finally {
+    setCityGraph(graph, facts);
+    close();
+  }
 });
 
 test('the A 3 has a carriageway for every way through: exit AS 53, on to AS 54, and back westbound to AS 53 or AS 52', () => {

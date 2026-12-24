@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { streetAsset } from './street-assets.js';
 
 import { bindFleetBody, fleetParts, lensMap, preloadFleet, tailCentre } from './fleet.js';
+import { MAP } from '../core/map.js';
+import { platesOf } from '../data/cities.js';
 import { plateBatch, plateTexture } from './plates.js';
 const styles = ['plane-tree', 'european-beech', 'silver-birch', 'silver-birch', 'horse-chestnut', 'european-beech'];
 export async function trafficDetail(add, patch, fleet) {
@@ -23,7 +25,7 @@ export async function trafficDetail(add, patch, fleet) {
   const trim = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.18 });
   const lamp = new THREE.MeshBasicMaterial();
   const lens = new THREE.MeshBasicMaterial({ map: lensMap() });
-  const plate = new THREE.MeshLambertMaterial({ map: plateTexture() });
+  const plate = new THREE.MeshLambertMaterial({ map: plateTexture(platesOf(MAP.town, MAP.world?.graph)) });
   const mats = { paint, glass, trim, wheel: trim, head: lamp, tail: lens };
   for (const mat of [paint, glass, trim, plate]) patch(mat);
   const models = await preloadFleet();
@@ -66,7 +68,7 @@ export function treeDetail(group, T, patch) {
       }
     },
     put(t, d2) {
-      if (!t.specimen || d2 > 92 * 92) return false;
+      if (!t.specimen || d2 > (92 * T.reach) ** 2) return false;
       const item = entries.get(styles[t.v]);
       if (!item) return false;
       const k = item.used++;

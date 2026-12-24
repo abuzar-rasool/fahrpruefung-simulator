@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { crashSounds } from '../../js/audio/crash-sounds.js';
+import { EFFECT_NAMES } from '../../js/audio/effect-synth.js';
 import { busOn } from '../../js/core/events.js';
 import { PLAYER_FIELDS, VEHICLE_FIELDS } from '../../js/core/fields.js';
 import { mulberry32, setRng } from '../../js/core/util.js';
@@ -118,6 +119,8 @@ test('each impact has a sound: louder when harder, of its material, and with gla
   assert.ok(soft < 0.2 && heard[0][0] > 0.9, `${soft} and ${heard[0][0]}`);
   assert.ok(heard.every(([strength]) => strength > 0 && strength <= 1));
   const hit = { own: true, speed: 8, change: 9 };
+  for (const what of ['car', 'truck', 'wall', 'post', 'barrier'])
+    for (const [, material] of crashSounds({ ...hit, what })) assert.ok(EFFECT_NAMES.includes(material), material);
   assert.equal(crashSounds({ ...hit, what: 'wall' })[0][1], 'wall');
   assert.equal(crashSounds({ ...hit, what: 'post' })[0][1], 'metal');
   endAccident();

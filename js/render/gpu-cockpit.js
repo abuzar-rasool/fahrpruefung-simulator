@@ -1,4 +1,5 @@
 import { DoubleSide, NodeMaterial } from 'three/webgpu';
+import { POINTS } from './cabin-light.js';
 import {
   abs,
   clamp,
@@ -9,6 +10,8 @@ import {
   min,
   mix,
   positionGeometry,
+  renderGroup,
+  reference,
   smoothstep,
   texture,
   uniform,
@@ -24,6 +27,22 @@ function filteredMirror(map, st) {
   const diagonal = vec2(radius.x, radius.y.negate());
   const sample = (offset) => texture(map, centre.add(offset)).rgb;
   return sample(radius).add(sample(radius.negate())).add(sample(diagonal)).add(sample(diagonal.negate())).mul(0.25);
+}
+
+export function cabinShade(material, sun, cabin) {
+  const live = (value) => uniform(value).setGroup(renderGroup);
+  const { cabinAt, cabinStep } = cabin;
+  material.receivedShadowNode = () => {
+    const matrix = live(sun.shadow.matrix);
+    const at = matrix.mul(vec4(live(cabinAt.value), 1)).xyz.toVar();
+    const along = matrix.mul(vec4(live(cabinStep.value), 0)).xyz.toVar();
+    let open = float(0);
+    for (let k = 0; k < POINTS; k++) {
+      const p = at.add(along.mul(k - (POINTS - 1) / 2));
+      open = open.add(texture(sun.shadow.map.depthTexture, vec2(p.x, p.y.oneMinus())).compare(p.z));
+    }
+    return mix(1, open.div(POINTS), reference('intensity', 'float', sun.shadow).setGroup(renderGroup));
+  };
 }
 
 export function mirrorGlass(map) {
@@ -109,6 +128,20 @@ export function glowMaterial(opacity) {
       .mul(max(core.mul(0.86), halo))
       .pow(1.6),
   );
+  return mat;
+}
+
+export function poolMaterial(opacity) {
+  const mat = new NodeMaterial();
+  mat.fog = false;
+  mat.transparent = true;
+  mat.depthWrite = false;
+  mat.side = DoubleSide;
+  mat.toneMapped = false;
+  const path = uv();
+  const across = path.y.mul(2).sub(1);
+  const soft = max(0, path.x.mul(path.x).add(across.mul(across)).oneMinus());
+  mat.fragmentNode = vec4(vec3(0.8, 0.9, 1).pow(2.2), opacity.mul(soft.mul(soft)));
   return mat;
 }
 

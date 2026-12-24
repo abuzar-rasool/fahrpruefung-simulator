@@ -81,18 +81,24 @@ export function openRoads(M) {
   if (known) return known;
   closuresOf(M);
   const net = roadNet(M);
-  const loop = loopRoads(net);
-  const roads = { net, loop, steps: stepsToLoop(net, loop) };
+  const loop = M.world ? Uint8Array.from(M.edgeList.flatMap((e) => e.loop)) : loopRoads(net);
+  const steps = M.world ? Float64Array.from(M.edgeList.flatMap((e) => e.steps)) : stepsToLoop(net, loop);
+  const roads = { net, loop, steps };
   KNOWN.set(M.edges, roads);
   return roads;
 }
 
 export function stepsBack(M, e, idx) {
+  if (e.steps) return e.steps[idx];
   const { net, steps } = openRoads(M);
   return steps[net.index.get(e) * 2 + idx];
 }
 
 export function waysOn(M, e, idx) {
+  if (e.onward) {
+    const turns = endOf(e, idx).connMap[e.id] || [];
+    return e.onward[idx].map((i) => turns[i]).filter(Boolean);
+  }
   const { net, loop, steps } = openRoads(M);
   const good = net.out[net.index.get(e) * 2 + idx].filter((q) => !q.c.closed && loop[q.to] && !q.c.out.vb);
   if (good.length) return good.map((q) => q.c);

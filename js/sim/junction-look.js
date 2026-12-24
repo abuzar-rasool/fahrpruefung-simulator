@@ -1,6 +1,7 @@
 import { onRing } from '../core/roundabouts.js';
-import { MAP, yieldsTo } from '../core/map.js';
-import { EX, fastMerge, ruleHint } from './examiner.js';
+import { MAP, fastMerge, yieldsTo } from '../core/map.js';
+import { addAll } from '../core/util.js';
+import { EX, ruleHint } from './examiner.js';
 import { P } from './player.js';
 
 export const JUNCTION_LOOK = {
@@ -112,10 +113,10 @@ export function junctionLookStep() {
   const due = open.filter((side) => depth >= from[side]);
   if (!due.length) return;
   if (!pass.judged.length) LOOKS.passes.push(pass);
-  pass.judged.push(...due);
+  addAll(pass.judged, due);
   const missed = due.filter((side) => !lookSeen(side));
   if (!missed.length) return;
-  pass.missed.push(...missed);
+  addAll(pass.missed, missed);
   hint(
     pass.kind,
     open.filter((side) => !lookSeen(side)),

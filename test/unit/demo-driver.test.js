@@ -1,15 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { markSolids } from '../../js/core/road-lines.js';
 import { CW } from '../../js/core/carriageway.js';
 import { MAP, sigState, yieldsTo } from '../../js/core/map.js';
 import { signalSide } from '../../js/core/roundabouts.js';
-import { hyp } from '../../js/core/util.js';
+import { hyp, ms } from '../../js/core/util.js';
 import { CITIES } from '../../js/data/cities.js';
 import { AP } from '../../js/sim/autopilot.js';
 import { driveStep, startSimDrive } from '../../js/sim/drive.js';
-import { EX, bikeGapNeed } from '../../js/sim/examiner.js';
+import { bikeGapNeed } from '../../js/sim/cyclist-room.js';
+import { EX } from '../../js/sim/examiner.js';
 import { P } from '../../js/sim/player.js';
-import { TR, laneIndex, mkVeh, placeOnLane, stepVeh } from '../../js/sim/traffic.js';
+import { TR, laneIndex, mkVeh, placeOnLane, setPose, stepVeh, waitingPoint } from '../../js/sim/traffic.js';
 import { DT, putCar, useTown } from '../helpers/district.js';
 import { emptyTraffic, town } from '../helpers/game.js';
 import { demoFrom } from '../helpers/topic-drive.js';
@@ -153,6 +155,87 @@ test('the demo drive slows down before a sharp swerve into the next lane', () =>
   assert.ok(driven > 0, 'no such place');
 });
 
+const givesWay = ({ node: n, in: e }) =>
+  n.type === 'rvl' || n.type === 'roundabout' || (n.type === 'prio' && !n.prio.includes(e.id));
+const isOpen = (c) => !c.closed && !c.in.noAI && !c.out.noAI;
+const named = (ways) => ways.map((c) => c.id).join(' ');
+
+test('the demo drive slows down in time where a fast road ends, also with short streets before the line', () => {
+  const FAST = { limit: 70, share: 0.9 };
+  const AT_LINE = 28;
+  const metres = (ways) => ways.reduce((sum, c) => sum + c.poly.len + lengthOf(c), -ways.at(-1).poly.len);
+  const speedOf = ([first]) => ms(first.in.limit) * FAST.share;
+  const toBrake = (ways) => speedOf(ways) ** 2 / 2.6 + 10;
+  const rollsOn = (q) => isOpen(q) && q.turn === 'straight' && q.node.type !== 'light' && !givesWay(q);
+  const comingFast = (c) => {
+    const ways = [c];
+    while (metres(ways) - 8 < toBrake(ways)) {
+      const [q] = waysInto(ways[0])
+        .filter(rollsOn)
+        .toSorted((a, b) => b.in.limit - a.in.limit);
+      if (!q || ways.includes(q)) return [];
+      ways.unshift(q);
+    }
+    return ways[0].in.limit >= FAST.limit ? [ways] : [];
+  };
+  const seen = { direct: 0, beyond: 0 };
+  for (const { id } of CITIES) {
+    useTown(id);
+    const places = turnsOf(MAP)
+      .filter((c) => givesWay(c) && isOpen(c))
+      .flatMap(comingFast)
+      .toSorted((a, b) => speedOf(b) - speedOf(a) || b.length - a.length);
+    const kinds = {
+      direct: places.filter((ways) => ways.length === 1),
+      beyond: places.filter((ways) => ways.length > 2),
+    };
+    for (const [kind, list] of Object.entries(kinds))
+      for (const ways of list.slice(0, PER_CITY)) {
+        seen[kind]++;
+        const line = ways.at(-1);
+        let kmh = null;
+        const each = () => {
+          if (P.jx && P.conn === line) kmh ??= P.v * 3.6;
+        };
+        const front = Math.max(20, toBrake(ways) - metres(ways) + lengthOf(ways[0]));
+        const faults = showTheWay(ways, { v: speedOf(ways), front, each });
+        const place = `${id} ${named(ways)}: ${kmh?.toFixed(0)} km/h, ${faults}`;
+        assert.ok(kmh != null && kmh <= AT_LINE, place);
+        assert.ok(!faults.some((code) => /^(rvl|yield|rb)fast$/.test(code)), place);
+      }
+  }
+  assert.ok(seen.direct > 0 && seen.beyond > 0, JSON.stringify(seen));
+});
+
+test('the demo drive brakes softly for a red light behind a short street', () => {
+  let driven = 0;
+  const RED = { short: 25, from: 70, lasts: 16, softest: -5 };
+  const plain = (e) => !e.narrow && !e.bus && e.zebra == null;
+  const lamp = (c, t) => sigState(c.node, c.in.id, t, c.sigTurn || c.turn);
+  const seconds = Array.from({ length: 120 }, (_, i) => i);
+  const redFrom = (c) => seconds.find((t) => seconds.slice(0, RED.lasts).every((k) => lamp(c, t + k) === 'r'));
+  const rollsOn = (q) => q.turn === 'straight' && q.node.type !== 'light' && !givesWay(q) && lengthOf(q) > RED.from;
+  for (const { id } of CITIES) {
+    useTown(id);
+    const places = turnsOf(MAP)
+      .filter((c) => c.node.type === 'light' && lengthOf(c) < RED.short && isOpen(c) && redFrom(c) != null)
+      .flatMap((c) => waysInto(c).map((q) => [q, c]))
+      .filter(([q, c]) => isOpen(q) && rollsOn(q) && plain(q.in) && plain(c.in));
+    for (const ways of evenly(places, PER_CITY)) {
+      driven++;
+      let hardest = 0;
+      const each = () => {
+        if (P.v > 0.5) hardest = Math.min(hardest, P.acc);
+      };
+      TR.time = redFrom(ways[1]);
+      const v = ms(Math.min(ways[0].in.limit, 50)) * 0.9;
+      showTheWay(ways, { v, front: RED.from - 8, seconds: RED.lasts - 2, each });
+      assert.ok(hardest > RED.softest, `${id} ${named(ways)}: brakes with ${hardest.toFixed(1)} m/s²`);
+    }
+  }
+  assert.ok(driven >= CITIES.length, `only ${driven} places`);
+});
+
 test('the demo drive stops behind a queue in the lane that it takes after a short street', () => {
   let driven = 0;
   const besideTheLane = ({ lead, in: e, inIdx }) => {
@@ -183,6 +266,38 @@ test('the demo drive stops behind a queue in the lane that it takes after a shor
     }
   }
   assert.ok(driven > 0, 'no such place');
+});
+
+test('the demo drive does not swerve into its lane while a queue beside it still blocks the start of that lane', () => {
+  let driven = 0;
+  for (const { id } of CITIES) {
+    useTown(id);
+    const places = turnsOf(MAP)
+      .filter((c) => c.lead && startOf(c).type === 'pass' && lengthOf(c) < 60)
+      .flatMap((c) => waysInto(c).map((q) => [q, c]))
+      .filter(
+        ([q, c]) =>
+          lengthOf(q) > 18 && lengthOf(q) < 60 && !q.in.noAI && c.node.connMap[c.in.id].some((o) => !o.lead && !o.bike),
+      );
+    for (const ways of places)
+      for (const at of [7.5, 9.5]) {
+        const [, c] = ways;
+        const beside = c.node.connMap[c.in.id].find((o) => !o.lead && !o.bike);
+        const waits = mkVeh('car');
+        placeOnLane(waits, c.in, c.inIdx, at);
+        Object.assign(waits, { next: beside, after: null, v: 0, v0f: 0, situation: true });
+        let asPlanned = true;
+        const each = () => {
+          Object.assign(waits, { v: 0, s: at });
+          asPlanned &&= EX.plan.some(({ out }) => out === c.out.id);
+        };
+        showTheWay(ways, { v: 8, front: Math.min(40, lengthOf(ways[0]) - 6), seconds: 14, others: [waits], each });
+        if (!asPlanned) continue;
+        driven++;
+        assert.ok(!EX.crash, `${id} ${ways.map((q) => q.id)}, car at ${at} m`);
+      }
+  }
+  assert.ok(driven > CITIES.length, `only ${driven} places`);
 });
 
 const beforeShortStreets = () =>
@@ -250,7 +365,8 @@ test('the demo drive does not stop dead behind the stop line when somebody stand
       driven++;
       const [from, to] = c.node.cr[o.id + '|' + c.id];
       const stands = Object.assign(mkVeh('car'), { conn: o, poly: o.poly, s: (from + to) / 2, v: 0, v0f: 0 });
-      Object.assign(stands, o.poly.at(stands.s), { situation: true });
+      Object.assign(stands, { situation: true });
+      setPose(stands);
       let [before, drop] = [7, 0];
       const each = () => {
         if (P.apNode === c.node && !P.jx && P.apDist < -0.1 && !TR.veh.includes(stands)) TR.veh.push(stands);
@@ -265,11 +381,127 @@ test('the demo drive does not stop dead behind the stop line when somebody stand
   assert.ok(driven >= CITIES.length, `only ${driven} places`);
 });
 
+test('the demo drive waits inside the junction to turn left and clears it when the green ends', () => {
+  let driven = 0;
+  const NEVER_IN_THE_WAY = ['yellow', 'red', 'stopline', 'jam', 'jamline', 'crash', 'row', 'rowH', 'mir', 'sh'];
+  const steps = Array.from({ length: 240 }, (_, i) => i / 2);
+  const lamp = (c, t) => sigState(c.node, c.in.id, t, c.sigTurn || c.turn);
+  const roomBehind = (c) => c.out.lane[c.outIdx].len > 25 && !c.out.noAI;
+  for (const { id } of CITIES) {
+    useTown(id);
+    const places = turnsOf(MAP)
+      .filter((c) => c.node.type === 'light' && c.turn === 'left' && waitingPoint(c) > 2 && lengthOf(c) > 50)
+      .filter((c) => !c.lead && !c.appr && !c.in.noAI && !c.closed && roomBehind(c))
+      .map((c) => {
+        const meets = (o) => !o.bike && o.turn === 'straight' && yieldsTo(c, o) && lengthOf(o) > 40 && roomBehind(o);
+        return [c, c.node.conns.find(meets), steps.find((t) => lamp(c, t) !== 'g' && lamp(c, t + 0.5) === 'g')];
+      })
+      .filter(([, o, from]) => o && from != null);
+    for (const [c, o, from] of evenly(places, 5 * PER_CITY)) {
+      driven++;
+      let next = 0;
+      let deepest = -99;
+      let greenEnds = null;
+      const each = () => {
+        if (lamp(c, TR.time) === 'g' && greenEnds == null && P.v < 0.2)
+          deepest = Math.max(deepest, AP.g.conn ? AP.g.s : -9);
+        if (lamp(c, TR.time) !== 'g' && EX.t > 1) greenEnds ??= EX.t;
+        if (EX.t < next || TR.veh.some((w) => w.e === o.in && !w.conn && Math.abs(w.s - lengthOf(o) + 34) < 8)) return;
+        next = EX.t + 1.5;
+        const w = mkVeh('car');
+        placeOnLane(w, o.in, o.inIdx, lengthOf(o) - 34);
+        TR.veh.push(Object.assign(w, { next: o, after: null, v: 9, aggr: false, v0f: 1 }));
+      };
+      TR.time = from;
+      const faults = showTheWay([c], { v: 7, front: 20, seconds: 45, each });
+      const place = `${id} ${c.id} against ${o.id}`;
+      assert.ok(deepest > 0, `${place}: does not wait inside the junction`);
+      assert.ok(P.e === c.out && EX.t < greenEnds + 12, `${place}: ${(EX.t - greenEnds).toFixed(0)} s after the green`);
+      assert.deepEqual(
+        faults.filter((code) => NEVER_IN_THE_WAY.includes(code)),
+        [],
+        place,
+      );
+    }
+  }
+  assert.ok(driven >= CITIES.length, `only ${driven} places`);
+});
+
+test('the demo drive still waits after a long time for a slow car that rolls out of the junction right before', () => {
+  let driven = 0;
+  const steps = Array.from({ length: 240 }, (_, i) => i / 2);
+  const free = (c, t) => c.node.type !== 'light' || sigState(c.node, c.in.id, t, c.sigTurn || c.turn) === 'g';
+  const isOpen = (c) => !c.bike && !c.closed && !c.in.noAI && !c.out.noAI;
+  const real = (c) => c.node.type !== 'pass' && c.node.type !== 'roundabout';
+  for (const { id } of CITIES) {
+    useTown(id);
+    const places = turnsOf(MAP)
+      .filter((o) => isOpen(o) && real(o) && lengthOf(o) < 8 && o.out.lane[o.outIdx].len > 25)
+      .flatMap((o) => {
+        const before = waysInto(o).find((q) => isOpen(q) && real(q) && q.poly.len > 12);
+        const own = o.node.conns.find((c) => isOpen(c) && c.in !== o.in && yieldsTo(c, o) && lengthOf(c) > 6);
+        return before && own ? [[own, o, before]] : [];
+      })
+      .map(([c, o, q]) => [c, o, q, steps.find((t) => [0, 6].every((s) => free(c, t + s) && free(o, t + s)))])
+      .filter(([, , , from]) => from != null);
+    for (const [c, o, q, from] of evenly(places, 4 * PER_CITY)) {
+      driven++;
+      const slow = mkVeh('car');
+      placeOnLane(slow, q.in, q.inIdx, lengthOf(q) - 3);
+      const s = Math.max(slow.len / 2, q.poly.len + lengthOf(o) - 9 - slow.len / 2);
+      const there = { conn: q, jn: q.node, poly: q.poly, s: Math.min(s, q.poly.len - 1), v: 1, aggr: false };
+      Object.assign(slow, there, { next: null, after: { e: q.out, idx: q.outIdx, c: o }, situation: true });
+      const each = () => {
+        AP.g.waitT = Math.max(AP.g.waitT, 21);
+        if (!P.jx && P.apDist > 0 && slow.conn === q) Object.assign(slow, { v: Math.min(slow.v, 1), acc: 0 });
+      };
+      TR.time = from;
+      const faults = showTheWay([c], { v: 0.3, front: 1, seconds: 14, others: [slow], each });
+      const blamed = faults.filter((code) => ['row', 'rowH', 'crash'].includes(code));
+      assert.deepEqual(blamed, [], `${id} ${c.id} against ${o.id} from ${q.id}`);
+    }
+  }
+  assert.ok(driven >= CITIES.length, `only ${driven} places`);
+});
+
+test('the demo drive lets a car pass that is just driving into the roundabout from the left', () => {
+  let driven = 0;
+  const isOpen = (c) => !c.bike && !c.closed && !c.in.noAI && !c.out.noAI && lengthOf(c) > 12;
+  for (let seed = 1; seed <= 8; seed++) {
+    MAP.town = null;
+    town(seed);
+    const places = turnsOf(MAP)
+      .filter((c) => c.node.type === 'roundabout' && isOpen(c))
+      .flatMap((c) => {
+        const meets = (o) => isOpen(o) && o.in !== c.in && c.node.cr[c.id + '|' + o.id]?.[0] < 25;
+        return c.node.conns.filter((o) => meets(o) && crossesLate(c, o)).map((o) => [c, o]);
+      });
+    for (const [c, o] of places) {
+      driven++;
+      const other = mkVeh('car');
+      placeOnLane(other, o.in, o.inIdx, lengthOf(o) - other.len / 2 - 4);
+      Object.assign(other, { next: o, after: null, v: 6.5, aggr: false, situation: true });
+      const faults = showTheWay([c], { v: 0.6, front: 1, seconds: 12, others: [other] });
+      const blamed = faults.filter((code) => ['row', 'rowH', 'crash'].includes(code));
+      assert.deepEqual(blamed, [], `town ${seed}, ${c.id} against ${o.id}`);
+    }
+  }
+  assert.ok(driven >= PER_CITY, `only ${driven} places`);
+});
+
+const GENERATED = 'generated town';
+function useAnyTown(id) {
+  if (id !== GENERATED) return useTown(id);
+  MAP.town = null;
+  town(1);
+  startSimDrive('free', true);
+}
+
 test('another car lets the learner go first where two ways cross and no rule decides', () => {
   let driven = 0;
   const open = (a, b) => a.in !== b.in && !!a.node.cr[a.id + '|' + b.id] && !yieldsTo(a, b) && !yieldsTo(b, a);
-  for (const { id } of CITIES) {
-    useTown(id);
+  for (const id of [...CITIES.map((city) => city.id), GENERATED]) {
+    useAnyTown(id);
     const places = MAP.nodeList
       .filter((n) => n.type === 'prio' || n.type === 'rvl')
       .flatMap((n) => {
@@ -302,8 +534,10 @@ test('the demo drive stays behind a cyclist it cannot pass with enough room', ()
     };
     const { markings } = way.in;
     way.in.markings = [{ start: 0, end: 1, lines: 'double' }];
+    markSolids([way.in]);
     const faults = showTheWay([way], { v: 4, front: 160, seconds: 12, others: [rider], each });
     way.in.markings = markings;
+    markSolids([way.in]);
     assert.deepEqual([passed, faults.includes('bikegap')], [false, false], `${id} ${way.id}: ${faults}`);
   }
 });
@@ -337,16 +571,15 @@ test('the demo drive stays behind a cyclist over two junctions close together', 
   }
 });
 
-function onAutobahn(own, other) {
+function onAutobahn(own, ...others) {
   MAP.town = null;
   town(1);
   startSimDrive('free', true);
   demoFrom({ at: own.s, v: own.v });
   Object.assign(AP.ab, own);
   const [car] = TR.ab.filter((c) => c.dir > 0 && c.type === 'car');
-  Object.assign(car, { lcT: 99, lcIntent: null, v0: other.v }, other);
-  TR.ab = [car];
-  return car;
+  TR.ab = others.map((other, k) => ({ ...car, id: car.id + k, lcT: 99, lcIntent: null, v0: other.v, ...other }));
+  return TR.ab[0];
 }
 
 test('the demo drive does not join the lane that a faster car is just moving to', () => {
@@ -361,6 +594,47 @@ test('the demo drive does not join the lane that a faster car is just moving to'
   town(1);
   assert.equal(joins(1), true, 'the car stays in the left lane');
   assert.equal(joins(0), false, 'the car moves to the right lane');
+});
+
+test('a fast car on the Autobahn stays in the left lane while the learner joins', () => {
+  town(1);
+  const own = { ph: 'acc', s: CW.accel[0] + 40, d: CW.dAux, td: CW.dAux, v: 18 };
+  for (const behind of [80, 95, 110, 125, 140]) {
+    const car = onAutobahn(own, { ln: 1, s: own.s - behind, d: CW.laneE[1], v: 38, lcT: 0 });
+    let hardest = 0;
+    for (let t = 0; t < 12; t += DT) {
+      driveStep(DT, {}, null);
+      hardest = Math.min(hardest, car.acc);
+    }
+    AP.on = false;
+    const faults = EX.faults.filter((f) => f.sev > 0).map((f) => f.code);
+    assert.ok(hardest > -3 && !faults.length, `${behind} m behind: ${hardest.toFixed(1)} m/s², ${faults}`);
+  }
+});
+
+test('the demo drive that finds no gap stops before the acceleration lane ends, then joins without a mistake', () => {
+  town(1);
+  const waited = [];
+  for (const between of [30, 38, 45]) {
+    const s = CW.accel[0] + 5;
+    const row = Array.from({ length: 22 }, (_, k) => {
+      const at = s + (3.5 - k) * between;
+      return { ln: 0, s: at, d: CW.laneE[0], v: 28 };
+    });
+    onAutobahn({ s, v: 15, ph: 'acc', d: CW.dAux, td: CW.dAux }, ...row);
+    let stood = 0;
+    for (let t = 0; t < 90 && AP.ab.s < CW.accel[1] + 100; t += DT) {
+      driveStep(DT, {}, null);
+      if (P.v < 0.3) stood += DT;
+      assert.ok(typeof EX.ab.zone !== 'string' || AP.ab.s < CW.accel[1], `${between} m: past the end of the lane`);
+    }
+    AP.on = false;
+    const faults = EX.faults.filter((f) => f.sev > 0).map((f) => f.code);
+    assert.deepEqual([EX.crash, faults], [null, []], `cars ${between} m apart`);
+    assert.ok(AP.ab.s > CW.accel[1], `${between} m: never joins`);
+    waited.push(stood);
+  }
+  assert.ok(Math.max(...waited) > 3, `never had to wait: ${waited}`);
 });
 
 test('the demo drive does not overtake a slower car on the right', () => {

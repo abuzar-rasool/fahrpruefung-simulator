@@ -1,7 +1,7 @@
 import { furnitureModels } from './furniture.js';
 import { PLANTER } from '../data/planter.js';
 import * as THREE from 'three';
-import { eggCrown } from './crown.js';
+import { eggCrown, leafyHeart } from './crown.js';
 import { MODELS_PROPS } from '../data/models_props.js';
 import { hedgeTexture, posterTexture } from './textures.js';
 
@@ -13,6 +13,48 @@ export const LAMP_HEADS = [
 
 const STREET_TREE_TOP = 11.4;
 export const PROPS = { geo: {}, ready: false };
+
+function leafNormals(g) {
+  g.computeBoundingBox();
+  const bb = g.boundingBox;
+  const c = new THREE.Vector3();
+  const q = new THREE.Vector3();
+  const { position } = g.attributes;
+  const normals = new Float32Array(position.count * 3);
+  bb.getCenter(c);
+  c.y = bb.min.y + (bb.max.y - bb.min.y) * 0.45;
+  for (let i = 0; i < position.count; i++) {
+    q.fromBufferAttribute(position, i).sub(c);
+    q.y *= 0.8;
+    q.normalize();
+    q.y += 0.35;
+    q.normalize().toArray(normals, i * 3);
+  }
+  g.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+}
+
+function fillCrown(geo, name) {
+  const plain = ({ index, attributes: { position, color, uv } }) => ({
+    index: index.array,
+    position: position.array,
+    colour: color.array,
+    uv: uv.array,
+  });
+  const leaf = geo[name + '_leaf'];
+  const filled = [geo[name + '_wood'], geo[name + '_wood1']].map((wood) => [
+    wood,
+    leafyHeart(plain(wood), plain(leaf)),
+  ]);
+  if (!filled[0][1]) return;
+  for (const [wood, { wood: rest }] of filled) wood.setIndex(rest);
+  const { index, position, uv, colour } = filled[0][1];
+  leaf.setIndex(index);
+  leaf.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  leaf.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  leaf.setAttribute('color', new THREE.Float32BufferAttribute(colour, 3));
+  leafNormals(leaf);
+}
+
 export function propsLoad() {
   if (PROPS.ready) return PROPS.geo;
   PROPS.ready = true;
@@ -75,28 +117,13 @@ export function propsLoad() {
         }
         const I = read(pr.indices);
         g.setIndex(new THREE.BufferAttribute(I.ct === 5125 ? new Uint32Array(I.src) : new Uint16Array(I.src), 1));
-        if (/_leaf$/.test(me.name)) {
-          g.computeBoundingBox();
-          const bb = g.boundingBox;
-          const c = new THREE.Vector3();
-          const q = new THREE.Vector3();
-          const nn = new Float32Array(P.count * 3);
-          bb.getCenter(c);
-          c.y = bb.min.y + (bb.max.y - bb.min.y) * 0.45;
-          for (let i = 0; i < P.count; i++) {
-            q.set(pos[i * 3] - c.x, (pos[i * 3 + 1] - c.y) * 0.8, pos[i * 3 + 2] - c.z).normalize();
-            q.y += 0.35;
-            q.normalize();
-            nn[i * 3] = q.x;
-            nn[i * 3 + 1] = q.y;
-            nn[i * 3 + 2] = q.z;
-          }
-          g.setAttribute('normal', new THREE.BufferAttribute(nn, 3));
-        } else g.computeVertexNormals();
+        if (/_leaf$/.test(me.name)) leafNormals(g);
+        else g.computeVertexNormals();
         g.computeBoundingBox();
         g.computeBoundingSphere();
         PROPS.geo[me.name] = g;
       }
+      for (const { name } of J.meshes) if (/_leaf$/.test(name)) fillCrown(PROPS.geo, name.slice(0, -5));
     } catch (e) {
       console.warn('props: could not read ' + key, e);
     }

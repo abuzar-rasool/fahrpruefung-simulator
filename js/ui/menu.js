@@ -1,8 +1,9 @@
 import { SIM } from '../core/state.js';
 import { busEmit, busOn } from '../core/events.js';
-import { loadProgress, recordDistance, saveProgress } from '../core/learning.js';
+import { loadProgress, recordDrive, saveProgress } from '../core/learning.js';
 import { EX } from '../sim/examiner.js';
 import { endAccident } from '../sim/accident.js';
+import { RUN } from '../sim/situation-plan.js';
 import { INPUT } from '../input/controls.js';
 import { obBind } from './onboard.js';
 import { speakStop } from '../audio/sound.js';
@@ -39,9 +40,14 @@ export function bindMenu() {
   $('bCrashEnd').onclick = () => showReport({ endedEarly: true });
 }
 function runNext(act) {
-  if (act === 'choose' || act === 'roam') {
+  if (act === 'choose') {
     toMenu();
-    APP.openFreePicker({ practise: act === 'choose' });
+    APP.openPractice();
+    return;
+  }
+  if (act === 'roam' || (act === 'exam' && SIM.mode !== 'exam')) {
+    toMenu();
+    APP.openStart(act);
     return;
   }
   if (act === 'result') {
@@ -69,7 +75,7 @@ function runNext(act) {
   APP.startDrive(mode);
 }
 export function toMenu() {
-  if (DRIVEN.includes(SIM.state) && SIM.mode !== 'demo') saveProgress(recordDistance(loadProgress(), EX.dist));
+  if (DRIVEN.includes(SIM.state) && SIM.mode !== 'demo') saveProgress(recordDrive(loadProgress(), EX.dist, RUN.done));
   lessonClear();
   endAccident();
   speakStop();

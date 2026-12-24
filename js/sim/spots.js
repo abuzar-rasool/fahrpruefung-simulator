@@ -194,7 +194,7 @@ function pickEdgeSpot(map, test, used, preferMid = true) {
 }
 
 export function discoverSpots(map, start) {
-  const cacheKey = (map.builtKey || '') + '|' + (start ? start.edge + ':' + start.s : '');
+  const cacheKey = map.world ? map.edgeList : (map.builtKey || '') + '|' + (start ? start.edge + ':' + start.s : '');
   if (cacheKey !== '|' && SPOT_CACHE.key === cacheKey && SPOT_CACHE.spots) return SPOT_CACHE.spots;
   const spots = [];
   const used = new Set();
@@ -400,8 +400,12 @@ function approachTo(map, nodeIds, street) {
     for (const { e, canIn, inIdx } of map.nodes[id]?.arms || []) {
       if (!canIn || e.street !== street || !edgeDriveable(e) || !e.lane[inIdx]) continue;
       if (nodeIds.includes(e.a) && nodeIds.includes(e.b)) continue;
-      const len = e.lane[inIdx].len;
-      if (len >= JUNCTION.shortest && (!best || len > best.len)) best = { e, dir: inIdx, len, node: id };
+      const single = e.lane[inIdx].len;
+      const whole = single >= JUNCTION.shortest;
+      const len = whole ? single : runUp(map, e, inIdx).len;
+      if (len < JUNCTION.shortest || (best && (best.whole > whole || (best.whole === whole && best.len >= len))))
+        continue;
+      best = { e, dir: inIdx, len, node: id, whole };
     }
   return best;
 }

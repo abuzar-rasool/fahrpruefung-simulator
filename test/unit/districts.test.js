@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { districtRegion, mergeData, osmPart } from '../../tools/build_districts.js';
+import { districtRegion, mergeData, osmPart, takeOver } from '../../tools/build_districts.js';
 
 test('district bounds use metres and ids stay in the local preview directory', () => {
   const area = { lat: 50.1, lon: 8.75, id: 'offenbach-zentrum', radius: 500 };
@@ -72,4 +72,18 @@ test('a coordinate pair has a stable district id without a manually written mani
   assert.notEqual(a.id, fromCenter('50.1046,8.7645', { radius: '800' }).id);
   assert.throws(() => fromCenter('50.1,'));
   assert.throws(() => fromCenter('50.1,8.75', { id: '../oops' }));
+});
+
+test('a graph made again keeps what the buildings gave it, names what is new, and never fits other streets', () => {
+  const streets = { id: 'x', geo: [50, 8], nodes: [[0, 0, 0]], edges: [[0, 0]], lights: [[1, 2]] };
+  const old = { ...streets, attribution: 'OSM and LoD2', walkBlocks: [3], skyline: [4] };
+  const { graph, added, changed } = takeOver(old, {
+    ...streets,
+    attribution: 'OSM',
+    lights: [],
+    signalCrossings: [[5, 6]],
+  });
+  assert.deepEqual([added, changed], [['signalCrossings'], ['lights']]);
+  assert.deepEqual(graph, { ...old, lights: [], signalCrossings: [[5, 6]] });
+  assert.throws(() => takeOver(old, { ...streets, nodes: [[1, 0, 0]] }), /streets of x changed \(nodes\)/);
 });

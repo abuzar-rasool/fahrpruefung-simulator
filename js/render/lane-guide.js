@@ -68,7 +68,7 @@ function guideCaution() {
   return Math.max(kerbWarn, speedWarn);
 }
 
-function stripMesh(count, half, mat, name, layer) {
+export function stripMesh(count, half, mat, name, layer) {
   const geo = new BufferGeometry();
   const pos = new BufferAttribute(new Float32Array((count + 1) * 6), 3).setUsage(DynamicDrawUsage);
   const uv = new BufferAttribute(new Float32Array((count + 1) * 4), 2);

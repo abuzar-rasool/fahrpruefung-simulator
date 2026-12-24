@@ -2,19 +2,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import zlib from 'node:zlib';
-import { createHash } from 'node:crypto';
 import { osmPart } from './build_districts.js';
 import { combineBuildings } from './district_geometry.js';
-import { BULK, CITY_DIR, cityParts } from './build_city_buildings.js';
+import { BULK, CITY_DIR, buildingGroup, cityParts } from './build_city_buildings.js';
 import { defaultCache, loadRegion } from './build_city.js';
-import {
-  decodeBuildingTile,
-  encodeBuildingTile,
-  facadeColour,
-  facadeLevels,
-  groupFlags,
-  ON_ROAD,
-} from '../js/core/tiles.js';
+import { decodeBuildingTile, encodeBuildingTile, facadeColour, facadeLevels, ON_ROAD } from '../js/core/tiles.js';
 
 export function matchFacades(official, extract, geo) {
   const [lat0, lon0, dx, dz] = geo;
@@ -27,10 +19,9 @@ export function matchFacades(official, extract, geo) {
   for (const p of official) counts.set(p.id, (counts.get(p.id) || 0) + 1);
   const flags = new Map();
   for (const p of parts.slice(0, official.length)) {
-    const group =
-      p.id && counts.get(p.id) > 1 ? createHash('sha256').update(String(p.id)).digest().readUInt16LE() + 1 : 0;
-    const key = JSON.stringify(p.rec.slice(1));
-    flags.set(key, flags.has(key) ? 0 : (p.facade || 0) + groupFlags(group));
+    const group = p.id && counts.get(p.id) > 1 ? buildingGroup(p.id) : 0;
+    const key = JSON.stringify(p.rec.slice(1, 4));
+    flags.set(key, flags.has(key) ? 0 : (p.facade || 0) + group);
   }
   return { flags, summary };
 }
@@ -54,7 +45,7 @@ export function bakeFacades(dir, official, extract) {
     const original = fs.readFileSync(file);
     const tile = decodeBuildingTile(original);
     const values = tile.parts.map((rec, k) => {
-      const value = flags.get(JSON.stringify(rec.slice(1)));
+      const value = flags.get(JSON.stringify(rec.slice(1, 4)));
       if (value == null) return tile.flags[k];
       return value + (tile.flags[k] & ON_ROAD);
     });

@@ -247,6 +247,7 @@ window.BOT = {
     for (const W of TR.veh)
       if (!(X.pullout && W.pull) && !(X.bikefollow && W.carLane))
         chk(W, W.type === 'bike' ? 1.35 : P.jx && W.v < 0.3 ? 2.15 : 1.95 - offR);
+    for (const W of TR.trams) chk(W, 2.35);
     for (const W of TR.parked) if (!W.bay) chk(W, 1.6);
     for (const W of TR.peds) if (W.onRoad && !(X.ball && (W.ball || W.child))) chk(W, 1.6);
     if (EX.doorEv && EX.doorEv.c.door > 0.02 && !X.door) {
@@ -411,7 +412,7 @@ window.BOT = {
             ? -1.15
             : sir && P.e && !P.e.zone
               ? Math.min(0.45, P.e.lw / 2 - 1.1)
-              : 0;
+              : -learnerAside(P, TR.veh);
         const inJ =
           P.jx ||
           (P.apDist < 6 && !(MAP.info.city && P.apNode && P.apNode.type === 'pass')) ||
@@ -559,6 +560,24 @@ window.BOT = {
             vt = Math.min(vt, dc < 9 ? 0 : need(0, dc - 6) * 0.7);
           }
         }
+        if (TR.trams.length && P.e) {
+          const stop = tramStopRule(P);
+          if (stop) vt = Math.min(vt, stop.v0, need(0, stop.gap - 1) * 0.85);
+          if (!P.jx) {
+            const s = laneS(P.e, P.dir, P.es);
+            const gap = tramGap({
+              e: P.e,
+              idx: P.dir,
+              s,
+              v: P.v,
+              len: P.len,
+              isPlayer: true,
+              lead: L.w,
+              leadGap: L.gap,
+            });
+            if (gap < 60) vt = Math.min(vt, gap > 1 ? need(0, gap - 1) * 0.85 : 0);
+          }
+        }
         if (P.e && P.e.zebra != null && !P.jx) {
           const zd = (P.dir === 0 ? P.e.zebra - P.es : P.es - P.e.zebra) - 2.5 - P.len / 2;
           if (
@@ -602,7 +621,7 @@ window.BOT = {
             if (toE > -2 && toE < 70) {
               let busy = false;
               for (const W of TR.veh)
-                if (W.e === P.e && !W.conn && W.type === 'car' && W.idx !== bi) {
+                if (W.e === P.e && !W.conn && W.type === 'car' && W.idx !== bi && !(nw.letThrough && W.v < 0.5)) {
                   const wes = edgeS(W);
                   const wd = W.idx === 0 ? a - wes : wes - b;
                   if ((wes > a - 2 && wes < b + 2) || (wd >= -2 && wd < Math.max(26, W.v * 6))) busy = true;

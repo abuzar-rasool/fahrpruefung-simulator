@@ -4,7 +4,7 @@ import { MAP } from '../../js/core/map.js';
 import { ms, wrapPi } from '../../js/core/util.js';
 import { CITIES } from '../../js/data/cities.js';
 import { contactTime } from '../../js/sim/contact.js';
-import { canPullOut, parkBus, stillPullingOut } from '../../js/sim/local-traffic.js';
+import { bendsForOne, canPullOut, parkBus, stillPullingOut } from '../../js/sim/local-traffic.js';
 import { P, playerReset } from '../../js/sim/player.js';
 import { TR, mkVeh, navInfo, placeOnLane, trafficInit, trafficStep } from '../../js/sim/traffic.js';
 import { realTown } from '../helpers/real-town.js';
@@ -66,6 +66,40 @@ const cornersOf = ({ x, z, h, len, wid }) =>
     })),
   );
 
+const inBend = (bus) => bendsForOne(bus).some((q) => bus.s > q.from && bus.s < q.to);
+
+test('a bus lets an oncoming car through before it drives into a bend that is too narrow for both', () => {
+  let met = 0;
+  for (const { id } of CITIES)
+    for (const e of busStreets(id)) {
+      const bends = bendsForOne(busAt(e)).filter((q) => q.to < e.lane[parkBus(TR, e).idx].len - LEAVES_BEFORE);
+      for (const bend of bends)
+        for (const later of [-3, -1, 1, 3]) {
+          const bus = busAt(e);
+          const speed = ms(Math.min(e.limit, 50));
+          const { len } = e.lane[1 - bus.idx];
+          let car = null;
+          let through = false;
+          const name = `${id} ${e.id}, ${later} s later`;
+          watch(130, () => {
+            if (!car && drives(bus) && bus.s > bend.from - 30) {
+              const place = len - bend.to - speed * (4 + later);
+              if (place < 5 || place > len - 5) return;
+              met++;
+              car = carAt(e, 1 - bus.idx, place, speed);
+            }
+            if (!car) return;
+            through ||= drives(bus) && bus.s > bend.to;
+            assert.equal(contactTime(bus, car), Infinity, `${name}: they touch`);
+            const beside = car.e === e && !car.conn && Math.abs(len - car.s - bus.s) < (bus.len + car.len) / 2;
+            assert.ok(!drives(bus) || !beside || !inBend(bus), `${name}: both are in the bend`);
+          });
+          assert.ok(!car || through, `${name}: the bus never gets through`);
+        }
+    }
+  assert.ok(met >= CITIES.length, 'meetings: ' + met);
+});
+
 for (const { id } of CITIES) {
   test(`${id}: a bus stays at its stop while a car stands beside it`, () => {
     for (const e of evenly(busStreets(id), PER_CITY))
@@ -124,7 +158,7 @@ for (const { id } of CITIES) {
       }
   });
 
-  test(`${id}: a bus turns smoothly and leaves room for an oncoming car, also in bends`, () => {
+  test(`${id}: a bus turns smoothly and leaves room for an oncoming car, unless it waits before the bend`, () => {
     for (const e of evenly(busStreets(id), PER_CITY * 5)) {
       const bus = busAt(e);
       const lane = e.lane[1 - bus.idx];
@@ -137,7 +171,7 @@ for (const { id } of CITIES) {
         }
         if (before != null) assert.ok(Math.abs(wrapPi(bus.h - before)) < 0.02, `${e.id}: the bus jumps round`);
         before = bus.h;
-        if (bus.s > e.lane[bus.idx].len - LEAVES_BEFORE) return;
+        if (bus.s > e.lane[bus.idx].len - LEAVES_BEFORE || inBend(bus)) return;
         for (const { x, z } of cornersOf(bus)) {
           const { s, dist } = lane.project(x, z);
           if (s > 0.1 && s < lane.len - 0.1) least = Math.min(least, dist - HALF_CAR);

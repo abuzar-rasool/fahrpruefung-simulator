@@ -410,7 +410,25 @@ svg.ic.lg {
   display: none;
 }
 
-#hint > .ic {
+#hint button {
+  display: flex;
+  align-items: center;
+  gap: inherit;
+  margin: calc(-7px * var(--hud-u)) calc(-16px * var(--hud-u)) calc(-7px * var(--hud-u)) calc(-12px * var(--hud-u));
+  padding: calc(7px * var(--hud-u)) calc(16px * var(--hud-u)) calc(7px * var(--hud-u)) calc(12px * var(--hud-u));
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+#hint :is(button:hover, button:focus-visible) .pt {
+  color: var(--brand-hi);
+}
+
+#hint .ic {
   color: var(--brand-hi);
   font-size: calc(26px * var(--hud-u));
 }
@@ -699,5 +717,52 @@ html.touch #hud .lamp:is(#lpAbs, #lpStall):not(.on) {
   #instr .go,
   #instr .sub {
     transition: none;
+  }
+}
+
+#placeName {
+  position: fixed;
+  bottom: 40px;
+  left: 40px;
+  display: grid;
+  gap: 6px;
+  max-width: 34vw;
+  margin: 0;
+  color: var(--ink);
+  text-shadow:
+    0 0 2px var(--hud-solid),
+    0 1px 14px var(--hud-solid);
+  pointer-events: none;
+  animation: placeName var(--t-med) var(--ease-calm);
+}
+
+#placeName[hidden] {
+  display: none;
+}
+
+#placeMain {
+  font: 700 40px / 1 var(--display);
+}
+
+#placeSub {
+  font-size: var(--fs-md);
+}
+
+body:has(#camBox.bl:not([hidden])) #placeName {
+  bottom: 184px;
+}
+
+html.touch #placeName {
+  bottom: 176px;
+  left: max(16px, env(safe-area-inset-left));
+}
+
+html.touch #placeMain {
+  font-size: 28px;
+}
+
+@keyframes placeName {
+  from {
+    opacity: 0;
   }
 }

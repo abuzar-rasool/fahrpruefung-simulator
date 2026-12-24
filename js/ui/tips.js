@@ -95,6 +95,10 @@ const TIPS = {
     'Die Absenkungen an Kreuzungen und Zebrastreifen sind für Fußgänger, Rollstühle und Räder. Nie mit dem Auto darüber fahren. Beim Rechtsabbiegen nicht zu früh einlenken.',
     'The lowered kerbs at junctions and zebra crossings are for people on foot, wheelchairs and bikes. Never drive over them. When turning right do not steer in too early.',
   ],
+  solid: [
+    'Eine durchgezogene Linie darfst du nicht überfahren, auch nicht mit einem Rad. Ordne dich ein, solange die Linie noch gestrichelt ist. Bist du zu spät, bleib in deinem Fahrstreifen und folge seinem Pfeil.',
+    'You may not cross a solid line, not even with one wheel. Choose your lane while the line is still dashed. If you are too late, stay in your lane and follow its arrow.',
+  ],
   wrong: [
     'Es gilt das Rechtsfahrgebot: möglichst weit rechts auf deiner Fahrbahnhälfte bleiben.',
     'Keep to the right: stay on your own half of the road.',
@@ -108,8 +112,8 @@ const TIPS = {
     'An advisory cycle lane (dashed line) is part of the road. Drive on it only when you need the room, for example for oncoming traffic, and only when no cyclist is there. You may not stop on it.',
   ],
   bikegap: [
-    'Radfahrer nur mit ausreichendem Seitenabstand überholen: innerorts mindestens 1,5 m, außerorts mindestens 2 m (§ 5 Abs. 4 StVO). Reicht der Platz nicht, dahinter bleiben – Warten ist kein Fehler.',
-    'Pass cyclists only with enough side clearance: at least 1.5 m in town and 2 m outside town. If there is no room, stay behind – waiting is never a fault.',
+    'Radfahrer nur mit ausreichendem Seitenabstand überholen: innerorts mindestens 1,5 m, außerorts mindestens 2 m (§ 5 Abs. 4 StVO). Das gilt auch neben einem Schutzstreifen (gestrichelte Linie). Reicht der Platz nicht, dahinter bleiben – Warten ist kein Fehler.',
+    'Pass cyclists only with enough side clearance: at least 1.5 m in town and 2 m outside town. This also applies beside an advisory cycle lane (dashed line). If there is no room, stay behind – waiting is never a fault.',
   ],
   bikecross: [
     'Bevor du auf oder über einen Radstreifen fährst (z. B. zum Anhalten am Rand), erst in den Spiegel und dann über die rechte Schulter schauen. Radfahrer kommen oft schnell von hinten.',
@@ -219,6 +223,22 @@ const TIPS = {
   bus: [
     'Hat ein Bus an der Haltestelle das Warnblinklicht an, darfst du nur mit Schrittgeschwindigkeit vorbeifahren. Das gilt auch für den Gegenverkehr.',
     'If a bus at a stop has its hazard lights on, you may pass only at walking pace. That also applies to oncoming traffic.',
+  ],
+  tramrow: [
+    'Über Gleise abbiegen heißt: Straßenbahnen aus beiden Richtungen durchlassen, auch bei Grün (§ 9 Abs. 3 StVO). Vor den Gleisen warten, Spiegel und Schulterblick, dann erst fahren.',
+    'Turning across tracks means letting trams from both directions through, even on green (§ 9 (3) StVO). Wait before the tracks, check mirrors and shoulder, and only then go.',
+  ],
+  tramstop: [
+    'Steigen Fahrgäste auf der Fahrbahn ein oder aus, darfst du rechts nur mit Schrittgeschwindigkeit vorbeifahren und musst sie durchlassen, notfalls warten (§ 20 Abs. 2 StVO).',
+    'While passengers get on or off in the road, you may pass on the right only at walking pace and must let them through, waiting if needed (§ 20 (2) StVO).',
+  ],
+  tramleft: [
+    'Straßenbahnen werden rechts überholt. Links geht es nur, wenn die Gleise zu weit rechts liegen oder in Einbahnstraßen (§ 5 Abs. 7 StVO).',
+    'Overtake trams on the right. The left is allowed only if the tracks lie too far to the right, or in one-way streets (§ 5 (7) StVO).',
+  ],
+  tramblock: [
+    'Stockt der Verkehr hinter den Gleisen, warte davor. Fahre erst, wenn dein Auto dahinter ganz Platz hat (§ 11 Abs. 1 StVO).',
+    'If traffic is backed up beyond the tracks, wait before them. Go only when your whole car fits on the far side (§ 11 (1) StVO).',
   ],
   rail: [
     'Bei rotem Blinklicht oder sich senkender Schranke vor dem Andreaskreuz anhalten.',

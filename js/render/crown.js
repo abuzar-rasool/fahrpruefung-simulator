@@ -1,4 +1,9 @@
+import { addAll } from '../core/util.js';
+
 const FOOT = 0.32;
+const TIP = 0.05;
+const SIDES = 7;
+const SHADE = 0.45;
 
 function eggShare(height) {
   const h = Math.min(1, Math.max(0, height));
@@ -22,4 +27,41 @@ export function eggCrown(positions, top) {
     positions[i + 2] = z * share;
   }
   return positions;
+}
+
+export function leafyHeart(wood, leaf) {
+  const heart = (i) => wood.colour[i * 3 + 1] > wood.colour[i * 3] * 1.05;
+  const height = (i) => wood.position[i * 3 + 1];
+  const moved = new Map();
+  const index = [];
+  const rest = [];
+  for (let t = 0; t < wood.index.length; t += 3) {
+    const face = [0, 1, 2].map((k) => wood.index[t + k]);
+    if (!heart(face[0])) addAll(rest, face);
+    else if (face.some((i) => Math.abs(height(i) - height(face[0])) > 0.05))
+      for (const i of face) {
+        if (!moved.has(i)) moved.set(i, moved.size);
+        index.push(leaf.position.length / 3 + moved.get(i));
+      }
+  }
+  if (!moved.size) return null;
+  const card = Array.from({ length: 4 }, (_, i) => [leaf.uv[i * 2], leaf.uv[i * 2 + 1]]);
+  const [left, low, right, high] = [Math.min, Math.max].flatMap((end) =>
+    [0, 1].map((k) => end(...card.map((c) => c[k]))),
+  );
+  const old = [...moved.keys()];
+  const rings = [...new Set(old.map((i) => Math.round(height(i) * 10)))].sort((a, b) => a - b);
+  const ring = (i) => rings.indexOf(Math.round(height(i) * 10));
+  const side = (i) => Math.round(wood.uv[i * 2] * SIDES);
+  const slim = (i) => (ring(i) ? 1 : TIP);
+  return {
+    wood: rest,
+    index: [...leaf.index, ...index],
+    position: [
+      ...leaf.position,
+      ...old.flatMap((i) => [wood.position[i * 3] * slim(i), height(i), wood.position[i * 3 + 2] * slim(i)]),
+    ],
+    uv: [...leaf.uv, ...old.flatMap((i) => [side(i) % 2 ? right : left, ring(i) % 2 ? high : low])],
+    colour: [...leaf.colour, ...old.flatMap(() => [SHADE, SHADE, SHADE])],
+  };
 }
