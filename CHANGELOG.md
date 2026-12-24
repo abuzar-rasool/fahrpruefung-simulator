@@ -19,6 +19,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Manual gears.** When you park backwards, the screen asks for reverse, not for first gear.
 - **Low windows.** All tabs of the settings are in view.
 - **Start problems.** If the game cannot start, the screen says what you can do.
+- **Silent in the background.** The sound now always stops when you open another tab.
 
 ### Kurz auf Deutsch
 - **Flüssiges Menü.** Die Straße hinter dem Menü ruckelt nicht mehr.

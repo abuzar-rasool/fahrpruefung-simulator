@@ -51,6 +51,7 @@ let context = null;
 const samples = new Map();
 let loading = null;
 let unlocked = false;
+let sleeping = false;
 let bus = null;
 let noiseBuffer = null;
 let music = null;
@@ -71,6 +72,9 @@ export function uiAudioContext() {
   if (!AC) return null;
   context = new AC();
   if (MUTED && context.setSinkId) context.setSinkId({ type: 'none' }).catch(() => {});
+  context.addEventListener?.('statechange', () => {
+    if (sleeping && context.state === 'running') context.suspend().catch(() => {});
+  });
   bus = null;
   noiseBuffer = null;
   return context;
@@ -150,6 +154,7 @@ export function uiAudioUnlock() {
 }
 
 export function uiAudioSleep(asleep) {
+  sleeping = asleep;
   if (!context || context.state === 'closed' || (!asleep && !unlocked)) return;
   (asleep ? context.suspend() : context.resume()).catch(() => {});
 }
