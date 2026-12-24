@@ -4,7 +4,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { CITIES } from '../js/data/cities.js';
-import { cityRecord, fetchExtract, packDir, relationsOf, sourcesOf } from './city_sources.js';
+import { SHARED, cityRecord, fetchExtract, packDir, relationsOf, sourcesOf } from './city_sources.js';
 import { readExtract } from './osm_pbf.js';
 import { DRIVABLE } from './build_city.js';
 import { zipEntries } from './lod2_bulk.js';
@@ -35,12 +35,8 @@ import { graphBox, graphProjection, streetIndex } from './street_index.js';
 
 const AGENT = 'street-map-research/1.0';
 const YEARS = [2021, 2022, 2023, 2024, 2025];
-const ACCIDENTS = 'https://www.opengeodata.nrw.de/produkte/transport_verkehr/unfallatlas/';
-const TIMETABLE = 'https://download.gtfs.de/germany/nv_free/latest.zip';
 const OVERPASS = 'https://overpass-api.de/api/interpreter';
-const stationUrl = (year) =>
-  'https://www.bast.de/DE/Themen/Digitales/HF_1/Massnahmen/verkehrszaehlung/Daten/' +
-  `${year}_1/Jawe${year}.csv?view=renderTcDataExportCSV`;
+const stationUrl = (year) => `${SHARED.stations}${year}_1/Jawe${year}.csv?view=renderTcDataExportCSV`;
 const STATION_YEARS = [2024, 2025];
 const REGION = 0.6;
 
@@ -68,11 +64,11 @@ export const LICENCES = {
 export const defaultCache = () => path.join(os.homedir(), '.cache', 'street-facts');
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
-async function cached(file, offline, request) {
+async function cached(file, offline, request, attempts = 6) {
   if (fs.existsSync(file)) return file;
   if (offline) throw new Error('Offline input missing: ' + file);
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  for (let attempt = 0; attempt < 6; attempt++) {
+  for (let attempt = 0; attempt < attempts; attempt++) {
     if (attempt) await sleep(15000 * 2 ** (attempt - 1));
     const response = await request().catch((error) => ({ ok: false, status: error.message }));
     if (response.ok) {
@@ -83,12 +79,13 @@ async function cached(file, offline, request) {
         return file;
       }
     }
-    console.log(`  ${path.basename(file)}: ${response.status}, trying again`);
+    console.log(`  ${path.basename(file)}: ${response.status}`);
   }
   throw new Error('No answer for ' + file);
 }
 
-const download = (file, url, offline) => cached(file, offline, () => fetch(url, { headers: { 'User-Agent': AGENT } }));
+const download = (file, url, offline, attempts) =>
+  cached(file, offline, () => fetch(url, { headers: { 'User-Agent': AGENT } }), attempts);
 
 const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
 
@@ -130,7 +127,7 @@ async function mapElements(cache, record, box, offline) {
 
 async function accidentTable(file) {
   for await (const entry of zipEntries(file)) {
-    if (!/unfallorte.*\.(csv|txt)$/i.test(entry.name) || !entry.csize) continue;
+    if (!/(unfallorte.*|body)\.(csv|txt)$/i.test(entry.name) || !entry.csize) continue;
     const raw = Buffer.alloc(entry.csize);
     const fd = fs.openSync(file, 'r');
     fs.readSync(fd, raw, 0, entry.csize, entry.start);
@@ -140,8 +137,24 @@ async function accidentTable(file) {
   throw new Error('No accident table in ' + file);
 }
 
+async function accidentsIn(cache, box, offline) {
+  const all = path.join(cache, 'unfall', 'all-years.zip');
+  const files = YEARS.map((year) => path.join(cache, 'unfall', `Unfallorte${year}.zip`));
+  try {
+    if (!files.every(fs.existsSync) && fs.existsSync(all)) throw new Error('The years are in one file');
+    for (const [i, year] of YEARS.entries())
+      await download(files[i], `${SHARED.accidents}Unfallorte${year}_EPSG25832_CSV.zip`, offline, 2);
+  } catch {
+    await download(all, SHARED.accidentsCopy, offline);
+    return parseAccidents(await accidentTable(all), box).filter((a) => YEARS.includes(a.year));
+  }
+  const tables = [];
+  for (const file of files) tables.push(parseAccidents(await accidentTable(file), box));
+  return tables.flat();
+}
+
 async function timetableFor(cache, box, offline) {
-  const zip = await download(path.join(cache, 'gtfs', 'nv_free.zip'), TIMETABLE, offline);
+  const zip = await download(path.join(cache, 'gtfs', 'nv_free.zip'), SHARED.timetable, offline);
   const key = createHash('sha256')
     .update(JSON.stringify(box) + fs.statSync(zip).size)
     .digest('hex')
@@ -258,13 +271,7 @@ export async function buildFacts(record, dir, { offline = false, cache = default
   const graph = readJson(path.join(dir, 'graph.json'));
   const neighbours = CITIES.filter((c) => c.id !== id).map((c) => readJson(path.join(packDir(c.id), 'graph.json')));
   const region = regionOf(graphBox(graph), neighbours.map(graphBox));
-  let accidents = [];
-  for (const year of YEARS) {
-    const name = `Unfallorte${year}`;
-    const file = path.join(cache, 'unfall', name + '.zip');
-    await download(file, ACCIDENTS + name + '_EPSG25832_CSV.zip', offline);
-    accidents = accidents.concat(parseAccidents(await accidentTable(file), region));
-  }
+  const accidents = await accidentsIn(cache, region, offline);
   const timetable = await timetableFor(cache, region, offline);
   const municipalities = await municipalitiesIn(cache, region, offline);
   const stationTables = [];

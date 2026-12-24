@@ -5,8 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { runSteps } from '../../tools/add_city.js';
-import { buildList, collect, differences } from '../../tools/city_builds.js';
-import { CACHE, extractFile } from '../../tools/city_sources.js';
+import { buildList, collect, differences, serversOf } from '../../tools/city_builds.js';
+import { parseAccidents } from '../../tools/city_accidents.js';
+import { CACHE, cityRecords, extractFile } from '../../tools/city_sources.js';
 import { changedInputs, inputName, listInputs, watchReads } from '../../tools/raw_inputs.js';
 
 const folder = (t) => {
@@ -20,6 +21,31 @@ const put = (dir, name, data) => {
   fs.writeFileSync(file, data);
   return [file, 0, Date.UTC(2026, 11, 24)];
 };
+
+test('the accidents of all years in one file read like the files of the statistical offices', () => {
+  const fields =
+    'UJAHR UKATEGORIE UTYP1 UART USTUNDE UWOCHENTAG UMONAT ULICHTVERH IstKrad IstGkfz IstRad IstPKW IstFuss'.split(' ');
+  const values = [2024, 2, 3, 5, 17, 4, 11, 2, 0, 0, 1, 1, 0, 1];
+  const office = [
+    [...fields, 'IstStrassenzustand', 'XGCSWGS84', 'YGCSWGS84'].join(';'),
+    [...values, '10,891234567000088', '49,902345678900012'].join(';'),
+  ].join('\r\n');
+  const copy = [
+    [...fields, 'STRZUSTAND', 'LON', 'LAT'].join(','),
+    [...values, '10.891234567', '49.902345678'].join(','),
+  ].join('\n');
+  const box = { s: 49, n: 50, w: 10, e: 11 };
+  const [accident] = parseAccidents(office, box);
+  assert.equal(accident.lat, 49.902345678);
+  assert.ok(accident.severe && accident.dark && accident.wet && accident.bike);
+  assert.deepEqual(parseAccidents(copy, box), [accident]);
+});
+
+test('every city names the servers of its raw data', () => {
+  const servers = serversOf(cityRecords());
+  for (const name of ['gdi.berlin.de', 'download1.bayernwolke.de', 'www.bast.de', 'data.mfdz.de'])
+    assert.ok(servers.includes('https://' + name), name);
+});
 
 test('the list of raw files is the same on every computer, packed or not, and in any order', async (t) => {
   const [one, two] = [folder(t), folder(t)];

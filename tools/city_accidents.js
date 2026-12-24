@@ -43,15 +43,16 @@ export const SCENE_FIELDS = [
   'wet',
 ];
 
-const decimal = (text) => Number(String(text).replace(',', '.'));
+const degrees = (text) => Number(text.replace(',', '.').match(/^-?\d+(\.\d{1,9})?/)?.[0] ?? NaN);
 
 export function parseAccidents(text, box) {
   const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
-  const names = lines[0].split(';');
+  const mark = lines[0].includes(';') ? ';' : ',';
+  const names = lines[0].split(mark);
   const column = (...options) => names.findIndex((n) => options.includes(n.trim().toLowerCase()));
   const at = {
-    lat: column('ygcswgs84'),
-    lon: column('xgcswgs84'),
+    lat: column('ygcswgs84', 'lat'),
+    lon: column('xgcswgs84', 'lon'),
     year: column('ujahr'),
     harm: column('ukategorie'),
     type: column('utyp1'),
@@ -65,16 +66,16 @@ export function parseAccidents(text, box) {
     bike: column('istrad'),
     car: column('istpkw'),
     foot: column('istfuss'),
-    road: column('iststrassenzustand', 'ustrzustand', 'iststrasse'),
+    road: column('iststrassenzustand', 'ustrzustand', 'iststrasse', 'strzustand'),
   };
   const missing = Object.keys(at).filter((k) => at[k] < 0);
   if (missing.length) throw new Error('Accident table without ' + missing.join(', '));
   const out = [];
   for (const line of lines.slice(1)) {
-    const cells = line.split(';');
+    const cells = line.split(mark);
     if (cells.length < names.length) continue;
-    const lat = decimal(cells[at.lat]);
-    const lon = decimal(cells[at.lon]);
+    const lat = degrees(cells[at.lat]);
+    const lon = degrees(cells[at.lon]);
     if (!inBox(box, lat, lon)) continue;
     out.push({
       lat,

@@ -1,10 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { cityRecords, isPackFile } from './city_sources.js';
-import { changedInputs, readList } from './raw_inputs.js';
+import { SHARED, cityRecords, isPackFile, sourcesOf } from './city_sources.js';
+import { addressesOf, changedInputs, readList } from './raw_inputs.js';
 
 const USAGE = `node tools/city_builds.js list                    reads the ids in BUILD for the machines of GitHub
+node tools/city_builds.js sources                 shows which servers of the raw data answer this machine
 node tools/city_builds.js collect <build> <result>  copies the finished city and writes the checksum of each file
 node tools/city_builds.js compare <folder>          compares all builds of the same city in a folder`;
 
@@ -27,6 +28,31 @@ export function collect(from, to) {
   });
   fs.writeFileSync(path.join(to, 'checksums.txt'), sums.map((line) => line + '\n').join(''));
   return names.length;
+}
+
+export function serversOf(records) {
+  const addresses = records.flatMap((record) => [
+    ...Object.values(addressesOf(record)),
+    sourcesOf(record).buildings?.index,
+    sourcesOf(record).buildings?.tile?.('0_0'),
+  ]);
+  return [
+    ...new Set([...addresses, ...Object.values(SHARED)].filter(Boolean).map((url) => new URL(url).origin)),
+  ].sort();
+}
+
+async function showServers(records) {
+  const answers = await Promise.all(
+    serversOf(records).map(async (origin) => {
+      const options = { method: 'HEAD', redirect: 'manual', signal: AbortSignal.timeout(30000) };
+      const status = await fetch(origin, options).then(
+        (response) => `answers (${response.status})`,
+        (error) => `no answer (${error.cause?.code || error.name})`,
+      );
+      return `${origin}: ${status}`;
+    }),
+  );
+  console.log(answers.join('\n'));
 }
 
 const readSums = (dir) =>
@@ -68,7 +94,8 @@ if (import.meta.url === 'file://' + process.argv[1]) {
       cityRecords().map(({ id }) => id),
     );
     fs.appendFileSync(process.env.GITHUB_OUTPUT, `builds=${JSON.stringify(builds)}\n`);
-  } else if (mode === 'collect' && args.length === 2) console.log(`${collect(...args)} files`);
+  } else if (mode === 'sources') await showServers(cityRecords());
+  else if (mode === 'collect' && args.length === 2) console.log(`${collect(...args)} files`);
   else if (mode === 'compare' && args.length === 1) process.exitCode = compare(...args) ? 0 : 1;
   else throw new Error(USAGE);
 }

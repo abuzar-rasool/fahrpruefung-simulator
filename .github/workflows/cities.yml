@@ -92,6 +92,8 @@ jobs:
         env:
           BUILD: ${{ inputs.build }}
         run: node tools/city_builds.js list
+      - name: Show which servers of the raw data answer
+        run: node tools/city_builds.js sources | tee -a "$GITHUB_STEP_SUMMARY"
 
   build:
     name: Build ${{ matrix.city }} (${{ matrix.copy }})

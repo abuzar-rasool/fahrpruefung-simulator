@@ -4,7 +4,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { pipeline } from 'node:stream/promises';
-import { CACHE, ROOT, sourcesOf } from './city_sources.js';
+import { SHARED, CACHE, ROOT, sourcesOf } from './city_sources.js';
 
 const HOME_CACHE = path.join(os.homedir(), '.cache');
 const OWN_WORK = ['build', 'previous', 'new-city'].map((name) => path.join(CACHE, name) + path.sep);
@@ -104,6 +104,7 @@ export function addressesOf(record) {
     ...(aerial ? { photographs: aerial.wms } : {}),
     ...(trees ? { trees: trees.url } : {}),
     ...(counts ? { traffic: counts.url } : {}),
+    ...SHARED,
   };
 }
 
