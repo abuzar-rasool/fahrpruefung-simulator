@@ -6,11 +6,13 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ### New
 - **You feel the road.** The car dips when you brake, leans in bends and moves over bumps. You can turn this off in the settings under *View*.
+- **Accidents look serious.** You see the impact and the damage for about two seconds. Then you read how fast you were. No injured people are shown.
 - **Look left and right.** In practice, a hint reminds you to look at junctions where others go first. The mock test gives you a tip at the end.
 
 ### Better
 - **Large cities load faster.** They also need less memory.
 - **The road is there at once.** You see it from the first picture when you change the place.
+- **Mock test.** A collision ends it. In practice you can drive on.
 - **Right of way.** It is a mistake if somebody who goes first must brake hard for you.
 - **Blocked junctions.** The examiner also sees in real cities that your car blocks the cross traffic.
 

@@ -2893,6 +2893,7 @@ function collisionCheck(frame) {
   if (!hit) return;
   const speed = P.v;
   const at = kind === 'traffic' && speed > 0.8 ? priorityOver(hit) : null;
+  const impact = { kind, hit, sv: P.sv, yawRate: P.yawRate };
   if (frame) stopAtImpact(P, frame, time, hit);
   if (at && (!rowTaken(hit) || EX.rowTaken.slight) && !hit.tookPrio && !hit.runsRed && !stoodWhenLearnerCame(hit, at.n))
     rowFault(hit, at.n);
@@ -2911,8 +2912,7 @@ function collisionCheck(frame) {
       hit.type === 'bike' ? 'Zusammenstoß mit einem Radfahrer' : 'Zusammenstoß mit einem anderen Fahrzeug',
       hit.type === 'bike' ? 'Collision with a cyclist' : 'Collision with another vehicle',
     );
-  EX.crash.speed = speed;
-  EX.crash.fraction = time;
+  Object.assign(EX.crash, { speed, fraction: time, impact });
 }
 
 const entryEnd = () => (CW.accel ? CW.accel[1] : CW.exits[Object.keys(CW.exits)[0]]);

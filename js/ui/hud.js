@@ -440,8 +440,8 @@ function dashUpdate() {
   put('speed', 'text', String(Math.round(speed)));
   cls('speed', 'over', SIM.help && EX.speedWarning);
   const blink = (TR.time * 1.5) % 1 < 0.5;
-  cls('indL', 'on', P.ind < 0 && blink);
-  cls('indR', 'on', P.ind > 0 && blink);
+  cls('indL', 'on', (P.haz || P.ind < 0) && blink);
+  cls('indR', 'on', (P.haz || P.ind > 0) && blink);
   const gear = gearText();
   put('gear', 'text', gear);
   put('gearbox', 'hidden', !gear);

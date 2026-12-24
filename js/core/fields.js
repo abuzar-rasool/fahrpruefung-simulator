@@ -31,7 +31,7 @@ export const VEHICLE_FIELDS = blank(
     'tookPrio wentFirst sb color apNode apConn apDist jn dead lo loH lead leadGap stuckT roomT lockT besideT passing',
     'passUntil trail cycleLo isGhost T after ahead aheadFor aheadLead yc lv carLane rider held waitedAt stillAt',
     'lastConn situation sitT path released runsRed siren sirenCap sty pull jam jamHold noGapT unsureT',
-    'waitsForLearner',
+    'waitsForLearner haz wreck',
   ].join(' '),
 );
 
@@ -43,6 +43,6 @@ export const PLAYER_FIELDS = blank(
     'lookYaw lookPitch lookT lookKey lookKeyT lookBack clutch clEng mg stalled stallN restartT abs brakeDec pitch',
     'roll heave ride tyres tireLoad lights wiper grind manual padLook apLook gearDenied movedAt lv apDist inTL dir lat ln es',
     'fwd s wantOut lookD lookAt lookAtMirror lookLog lookPrev lookTgt lookHold lookBackKey lookBackT lookEvT lookEvPrev',
-    'lookEvLast',
+    'lookEvLast haz wreck',
   ].join(' '),
 );

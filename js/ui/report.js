@@ -12,6 +12,7 @@ import {
 import { LESSON_BY_ID } from '../data/lessons.js';
 import { INPUT } from '../input/controls.js';
 import { EX, exSummary } from '../sim/examiner.js';
+import { endAccident } from '../sim/accident.js';
 import { SCENE } from '../sim/junction-scene.js';
 import { placeText, whereabouts } from '../core/whereabouts.js';
 import { junctionLooks } from '../sim/junction-look.js';
@@ -366,6 +367,7 @@ export function showReport({ endedEarly = false, lessonCompleted = false } = {})
   const judged = LESSON_RUN.place && judgePlace(LESSON_RUN.place);
   coachDriveEnd(lessonCompleted || (!early && EX.dist >= 40));
   lessonClear();
+  endAccident();
   speakStop();
   SIM.state = 'report';
   EX.phase = 'done';

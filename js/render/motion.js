@@ -6,7 +6,10 @@ import { nearOutline } from './near-outline.js';
 
 export const frameLead = () => Math.max(0, Math.min(DT, SIM.acc));
 
+export const wreckPose = (b, lead) => ({ x: b.x + b.vx * lead, z: b.z + b.vz * lead, h: b.h + b.w * lead });
+
 export function leadPose(car, lead) {
+  if (car.wreck) return wreckPose(car.wreck, lead);
   const speed = car.sv ?? car.v;
   const turn = (car.yawRate || 0) * lead;
   const middle = car.h + turn / 2;
@@ -60,6 +63,7 @@ function lanePose(v, clock, lead) {
 }
 
 export function trafficPose(v, clock, lead) {
+  if (v.wreck) return wreckPose(v.wreck, lead);
   if (v.type === 'ped') return v;
   if (followsLane(v)) return lanePose(v, clock, lead);
   const speed = v.sv ?? v.v;

@@ -1,6 +1,9 @@
 import { buildPlaces } from './places.js';
 import { trafficPose } from './motion.js';
 import { ownLean, trafficLean } from './car-lean.js';
+import { movable } from './visibility.js';
+import { drawWreck, wreckReady } from './wrecks.js';
+import { hurtAt } from './dents.js';
 import { noteInstanceBounds } from './mirror-batches.js';
 import { fleetLevel } from './fleet.js';
 import { crowdStart, drawAdult, drawRider, crowdEnd } from './crowd.js';
@@ -1403,14 +1406,17 @@ export function buildWorld(scene) {
       front: new THREE.MeshBasicMaterial({ map: tex, alphaTest: 0.5, side: THREE.FrontSide }),
       back: new THREE.MeshLambertMaterial({ map: btex, alphaTest: 0.5, side: THREE.FrontSide }),
     };
+    W3.signMaterials = Object.values(faces);
+    W3.signMeshes = [];
     if (city) W3.squares = [roadBuilder(works), plateBuilder(plates)];
     const batch = { front: new Batch(), back: new Batch() };
     if (!city) for (const plate of plates) plate.lay(batch.front, batch.back);
     if (plates.length)
       for (const side of ['front', 'back']) {
         if (city) samples.add(sampleMesh(side, faces[side]));
-        else scene.add(wholeMesh(side, batch[side], faces[side]));
+        else W3.signMeshes.push(wholeMesh(side, batch[side], faces[side]));
       }
+    if (!city && plates.length) scene.add(...W3.signMeshes);
   }
   const poleM = new THREE.InstancedMesh(
     new THREE.CylinderGeometry(0.04, 0.04, 1, 6).translate(0, 0.5, 0),
@@ -1426,6 +1432,14 @@ export function buildWorld(scene) {
   });
   poleM.name = 'signPoles';
   W3.cityPoles = M.info.big ? poleM : null;
+  W3.posts = (x, z, reach) =>
+    poles.flatMap((p, i) =>
+      Math.hypot(p.x - x, p.z - z) < reach
+        ? movable(poleM.instanceMatrix.array, i * 16, () => {
+            poleM.instanceMatrix.needsUpdate = true;
+          })
+        : [],
+    );
   scene.add(poleM);
   if (!M.info.city) buildScenery(scene);
   else if (realTown()) buildPlaces(scene, realTown(), walkMat.map);
@@ -2047,6 +2061,7 @@ export function vehInit(scene, patch = null, studio = false, gpu = null) {
     }),
     trim: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0, envMapIntensity: 0.7 }),
   };
+  VR.glassMat = mats.glass;
   const cap = (k) =>
     /^wheel$/.test(k)
       ? VR.max * 4
@@ -2296,6 +2311,7 @@ export function vehStyle(v) {
   v._clo = c;
   v._sign = sign;
 }
+const bodyPart = ({ m, paint }) => (paint ? 'paint' : m.material === VR.glassMat ? 'glass' : 'trim');
 export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, crowd = null) {
   const time = clock + lead;
   if (!VR.tr) {
@@ -2352,7 +2368,18 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
   };
   const put = (k, v, ox, oy, oz, sx, sy, sz, hex, ry, rz) => {
     const parts = VR.parts[k];
-    if (parts) fill(parts, place(v, ox, oy, oz, sx, sy, sz, ry, rz), hex);
+    if (!parts) return;
+    const at = place(v, ox, oy, oz, sx, sy, sz, ry, rz);
+    const body = v.wreck?.dents.length && !ox && !oy && !oz && !ry;
+    const bent =
+      body &&
+      wreckReady(
+        v.wreck,
+        parts.map((p) => [p.m, bodyPart(p)]),
+        sx,
+      );
+    if (bent) for (const p of parts) drawWreck(v.wreck, p.m, at, p.paint ? (hex ?? 0xffffff) : null);
+    else fill(parts, at, hex);
   };
   const putOnRoad = (k, v, ox, oy, oz, sx, sy, sz, hex, ry, rz) => {
     const parts = VR.parts[k];
@@ -2395,6 +2422,7 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
     const k = sc || 1;
     for (const l of list) {
       if (nl >= lmax) return;
+      if (v.wreck && hurtAt(v.wreck.dents, l[1] * (sc || 1), l[2] * (sc || 1), l[3] * (sc || 1)) > 0.03) continue;
       const z = ry ? -l[1] * k : l[3] * k;
       const x = ry ? l[3] * k : l[1] * k;
       VR.lamp.setMatrixAt(
@@ -2472,15 +2500,35 @@ export function vehSync(clock, eye = P, visible = null, hero = null, lead = 0, c
           for (const [x, , z] of axles) putOnRoad('contact', v, x, 0.033, z, 1.3, 1, 0.73);
         }
         v._fleetLevel = fleetLevel(v._fleetLevel, dist2);
-        const { paint, head, tail, wheel } = bodies[v._fleetLevel];
+        const { paint, head, tail, wheel, trim, glass } = bodies[v.wreck ? 0 : v._fleetLevel];
         if (paint.userData.n >= paint.userData.cap) return;
-        const slot = paint.userData.n++;
-        paint.setMatrixAt(slot, place(v, 0, 0, 0, 1, 1, 1));
-        paint.setColorAt(slot, col.setHex(v._c ?? 0xffffff));
-        head.setColorAt(slot, col.setHex(v.parked ? 0x85898e : dim ? 0xfff7df : 0xe6edf3));
-        tail.setColorAt(slot, col.setHex(v.brake ? 0xff281b : dim && !v.parked ? 0xc41008 : 0x720c0a));
+        const headHex = v.parked ? 0x85898e : dim ? 0xfff7df : 0xe6edf3;
+        const tailHex = v.brake ? 0xff281b : dim && !v.parked ? 0xc41008 : 0x720c0a;
+        const at = place(v, 0, 0, 0, 1, 1, 1);
+        const broken =
+          v.wreck?.dents.length > 0 &&
+          wreckReady(v.wreck, [
+            [paint, 'paint'],
+            [trim, 'trim'],
+            [glass, 'glass'],
+            [head, 'head'],
+            [tail, 'tail'],
+          ]);
+        if (broken) {
+          drawWreck(v.wreck, paint, at, v._c ?? 0xffffff);
+          drawWreck(v.wreck, trim, at);
+          drawWreck(v.wreck, glass, at);
+          drawWreck(v.wreck, head, at, headHex);
+          drawWreck(v.wreck, tail, at, tailHex);
+        } else {
+          const slot = paint.userData.n++;
+          paint.setMatrixAt(slot, at);
+          paint.setColorAt(slot, col.setHex(v._c ?? 0xffffff));
+          head.setColorAt(slot, col.setHex(headHex));
+          tail.setColorAt(slot, col.setHex(tailHex));
+        }
         const a = (v._tread = ((v._tread || 0) + (v.v * dt) / axles[0][1]) % (Math.PI * 2));
-        if (v._fleetLevel < 2 && v !== hero) {
+        if (v._fleetLevel < 2 && v !== hero && !broken) {
           v._plate ??= Math.floor(vehHash(v, 21) * PLATES);
           VR.plates.put(place(v, 0, 0, 0, 1, 1, 1), model in VR.fleet ? model : v._k, v._plate, eye);
         }

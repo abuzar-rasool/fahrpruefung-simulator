@@ -214,11 +214,13 @@ export function staticInstanceCells(mesh, range, size = 80) {
     colors: color && pack(color, indices),
     active: false,
   }));
+  let dirty = false;
   mesh.count = 0;
   mesh.visible = false;
   mesh.boundingSphere = new Sphere();
-  return (eye, views) => {
-    let changed = false;
+  const select = (eye, views) => {
+    let changed = dirty;
+    dirty = false;
     for (const cell of cells) {
       const { center, radius } = cell.bound;
       const d2 = (center.x - eye.x) ** 2 + (center.z - eye.z) ** 2;
@@ -246,6 +248,35 @@ export function staticInstanceCells(mesh, range, size = 80) {
       upload(matrix, n);
       if (color) upload(color, n);
     }
+  };
+  select.near = (x, z, reach) => {
+    const found = [];
+    for (const { bound, matrices } of cells) {
+      if ((bound.center.x - x) ** 2 + (bound.center.z - z) ** 2 > (reach + bound.radius) ** 2) continue;
+      for (let i = 0; i < matrices.length; i += 16)
+        found.push(
+          movable(matrices, i, () => {
+            dirty = true;
+          }),
+        );
+    }
+    return found.filter((post) => (post.x - x) ** 2 + (post.z - z) ** 2 < reach * reach);
+  };
+  return select;
+}
+
+export function movable(matrices, i, changed) {
+  const stood = new Matrix4().fromArray(matrices, i);
+  return {
+    x: matrices[i + 12],
+    y: matrices[i + 13],
+    z: matrices[i + 14],
+    set(move) {
+      transform.copy(stood);
+      if (move) transform.premultiply(move);
+      transform.toArray(matrices, i);
+      changed();
+    },
   };
 }
 
