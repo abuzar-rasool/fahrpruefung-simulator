@@ -89,6 +89,7 @@ export default [
       'tools/lighting-benchmark.js',
       'tools/citybench.js',
       'tools/cityload.js',
+      'tools/speed_test.js',
       'tools/botdrive.js',
       'tools/build_signs.js',
       'tools/build_share_picture.js',

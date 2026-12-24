@@ -13,5 +13,6 @@ Follow the release steps in [How we work](../../CONTRIBUTING.md#how-we-work). Be
 3. **Files:** every new module, asset and city file is committed. No secret, log or private file is in the commits.
 4. **Build:** after `npm run build`, `dist/licenses/` holds every file of `public/licenses/`.
 5. **Tests:** `npm run test:online` and `npm run test:online -- deep` are green on the last commit.
+6. **Speed:** `npm run test:speed` on a computer with a graphics card ends with "Not slower".
 
 Push the tag only when the owner says so: it puts the game live and publishes the release notes.
