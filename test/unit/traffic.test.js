@@ -371,6 +371,46 @@ test('an emergency vehicle standing next to the learner does not slide or turn o
   TR.player = null;
 });
 
+test('an emergency vehicle that meets an oncoming car while it passes keeps clear of the learner', () => {
+  emptyTraffic(5);
+  const roads = MAP.edgeList.filter((x) => x.kind === 'land' && !x.oneway && !x.narrow && x.rail == null);
+  const e = roads.toSorted((a, b) => b.len - a.len)[0];
+  const COMES_IN_AT = 285;
+  const room = (w, o) => {
+    const h = w.h - (w.loH || 0);
+    const along = Math.abs((o.x - w.x) * Math.cos(h) + (o.z - w.z) * Math.sin(h)) - (w.len + o.len) / 2;
+    const beside = Math.abs((o.z - w.z) * Math.cos(h) - (o.x - w.x) * Math.sin(h)) - (w.wid + o.wid) / 2;
+    return Math.max(along, beside);
+  };
+  for (const speed of [8, 11, 14])
+    for (const behind of [40, 32, 25, 18, 12]) {
+      const name = `learner at ${speed} m/s, ${behind} m ahead when the other car came`;
+      let ps = 90;
+      const w = sirenOn(e, ps - 45, 20);
+      const other = mkVeh('car');
+      let near = Infinity;
+      for (let t = 0; t < 14 && !w.dead; t += DT) {
+        TR.player = learnerOnLane(e, ps, speed);
+        if (ps - w.s < behind && TR.veh.length === 1) {
+          placeOnLane(other, e, 1, e.lane[1].len - w.s - COMES_IN_AT);
+          Object.assign(other, { v: 24, v0f: 0.9, aggr: false });
+          TR.veh.push(other);
+        }
+        for (const v of TR.veh) {
+          navInfo(v);
+          stepVeh(v, DT);
+        }
+        ps += speed * DT;
+        TR.time += DT;
+        near = Math.min(near, ...[TR.player, ...TR.veh].filter((v) => v !== w).map((v) => room(w, v)));
+      }
+      assert.equal(TR.veh.length, 2, `${name}: it came`);
+      assert.ok(near > 1, `${name}: ${near.toFixed(1)} m of room`);
+    }
+  TR.veh = [];
+  TR.player = null;
+});
+
 test('an emergency vehicle pulls back in only with half the speedometer in metres ahead of the learner', () => {
   const e = landRoad();
   const lane = e.lane[0];

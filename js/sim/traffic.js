@@ -2007,29 +2007,37 @@ export function sirenAlongside(v, P) {
   const half = (v.len + P.len) / 2;
   return side < 5.5 && along > -half - 2 && along < half + 3;
 }
-function oncomingClear(v, e) {
+const OVERTAKES = { clear: 160, seconds: 6, spare: 140, firm: 4, gap: 3 };
+function oncomingClear(v, e, seconds) {
   for (const W of TR.veh)
     if (W !== v && W.e === e && W.idx !== v.idx && !W.conn) {
-      const ws = e.len - e.trimB - e.trimA - W.s;
-      if (ws > v.s - 10 && ws < v.s + 160 + 6 * v.v) return false;
+      const ahead = e.len - e.trimB - e.trimA - W.s - v.s;
+      const needed = Math.min(OVERTAKES.clear + OVERTAKES.seconds * v.v, OVERTAKES.spare + seconds * (v.v + W.v));
+      if (ahead > -10 && ahead < needed) return false;
     }
   return true;
 }
 function sirenStep(v, P, dt) {
   const e = v.e;
+  const out = v.lo > 0.5;
   let want = 0;
+  let tooClose = false;
   v.sirenCap = Infinity;
   if (P && !v.conn && P.e === e && !P.jx && P.dir === v.idx) {
     const ds = laneS(e, v.idx, P.es) - v.s;
-    const pullIn = (v.len + P.len) / 2 + 1.8 * P.v + 8;
-    v.outT = v.lo > 0.5 ? (v.outT || 0) + dt : 0;
+    const half = (v.len + P.len) / 2;
+    const pullIn = half + 1.8 * P.v + 8;
+    const faster = Math.max(0, v.v - P.v);
+    v.outT = out ? (v.outT || 0) + dt : 0;
+    tooClose = ds > 0 && ds - half < OVERTAKES.gap + (faster * faster) / (2 * OVERTAKES.firm);
     if (ds > -pullIn && ds < 45) {
       const canFinish = v.apDist > ds + pullIn + 30 && v.outT < 12;
-      if (canFinish && (v.lo > 0.5 || v.apDist > 150) && oncomingClear(v, e)) want = e.lw;
+      const seconds = out ? (ds + pullIn) / Math.max(1, faster) : Infinity;
+      if (canFinish && (out || v.apDist > 150) && oncomingClear(v, e, seconds)) want = e.lw;
     }
   }
-  if (want === 0 && v.lo > 0.5 && P && sirenAlongside(v, P)) {
-    want = v.lo;
+  if (want === 0 && out && P && (tooClose || sirenAlongside(v, P))) {
+    want = v.conn ? v.lo : e.lw;
     v.sirenCap = Math.max(0, P.v - 3);
   }
   const rate = 1.7 * clamp(v.v / 4, 0, 1) * dt;
