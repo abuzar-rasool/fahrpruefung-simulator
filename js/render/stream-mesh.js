@@ -2,7 +2,8 @@ import { Color, DataUtils } from 'three';
 import { heightAt } from '../core/levels.js';
 import { stonesOf } from '../core/paving.js';
 import { isLit } from '../core/town-limits.js';
-import { bridgeFaces, bridgeSections, embankments } from './bridges.js';
+import { riverMeshes, riverPieces } from './river.js';
+import { bridgeFaces, bridgeSections, embankments, flatBridges } from './bridges.js';
 import { profileLine, roadProfiles } from './road-height.js';
 import { BUILDING_TILE, ON_ROAD } from '../core/tiles.js';
 import { GLOW_KINDS, GeoB, LOD2_KINDS, LOOKS, ROOF_COLOURS, WALL_COLOURS, lod2Set, meshPart } from './lod2mesh.js';
@@ -97,6 +98,7 @@ export function mappedRoad(e, i, a, b, profile) {
   const pts = line.p.map(({ x, z }, k) => (profile ? { x, z, y: heightAt(profile, line.cum[k]) } : { x, z }));
   const kind = e.kind;
   const vb = !!e.vb;
+  const flat = flatBridges(e, profile);
   return {
     i,
     street: e.street || '',
@@ -106,6 +108,7 @@ export function mappedRoad(e, i, a, b, profile) {
     kind,
     spans: profile && profile.spans.length ? profile.spans : null,
     sections: profile ? bridgeSections(e, line, pts, profile.spans, profile.over) : null,
+    flat: flat.length ? flat : null,
     hw: e.hw,
     sw: e.sw || 0,
     med: e.median ? e.median.sd : 0,
@@ -512,6 +515,7 @@ export function meshTile(job) {
   }
   const decoded = job.decoded || [];
   const ground = tileGround(decoded, ox, oz, ox + size, oz + size);
+  const river = riverPieces(ground.water);
   tileAreas(G, job.paved ? { ...ground, yard: [], green: [] } : ground, roads, keys, shell);
   const extra = detail
     ? tileDetail({
@@ -533,6 +537,7 @@ export function meshTile(job) {
         site: job.site,
         worldLamps: job.worldLamps,
         houses: decoded.flatMap((tile) => tile.parts),
+        river,
       })
     : { props: {}, trees: new Float32Array(0), drives: [] };
   const start = G.plain.n;
@@ -540,6 +545,17 @@ export function meshTile(job) {
   for (const ri of mine) if (roads[ri].sections) bridgeFaces(G.plain, roads[ri].sections, inTile);
   if (shell) shell.append(G.plain, start, firstIndex);
   const meshes = [];
+  const water = detail
+    ? riverMeshes(river, {
+        plain: G.plain,
+        parts: keptParts,
+        around: decoded.flatMap((tile) => tile.parts),
+        roads: streetsNear(roads, keys),
+        onRoad,
+        inTile,
+      })
+    : [];
+  for (const { mat, g, order } of water) if (g.n) meshes.push({ mat, order, shadow: false, ...pack(g, ox, oz) });
   for (const k of LOD2_KINDS) {
     const g = G[k];
     if (!g.n) continue;

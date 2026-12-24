@@ -378,6 +378,9 @@ part. Unclear matches stay without data. Everything else on a front is an estima
 
 - **Buildings.** Workers (`stream-worker.js`) load and mesh them (`stream-mesh.js`, `lod2mesh.js`). Near tiles have full detail from 350 m and keep it
   until 398 m, so they do not flicker. Farther away there is one simple shell per tile. Only near buildings cast shadows.
+- **Rivers.** The map has only the outline of the water (`water` in a building tile). `river.js` builds the bed, the banks and the lower
+  surface from it, `river-water.js` the waves. They are drawn first. Then a lid at street level that nobody sees hides the ground there, so no
+  hole is needed (`RIVER_ORDER`). What stands in the water needs a foot down to the bed, for example houses and piers.
 - **Roads** are built on the main thread. `road-works.js` cuts the map into parts, and `road-tiles.js` puts each triangle into one square. All squares
   together are exactly the road built in one piece (`test/unit/road-tiles.test.js`).
 - **One draw for each road layer** (`road-sheets.js`): the driver's view shows all squares in range as one mesh per layer. A square that comes or goes

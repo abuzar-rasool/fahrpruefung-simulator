@@ -7,7 +7,9 @@ import { facadeMaterial, facadePhotos } from './facade-material.js';
 import { coverGround, loadCover, worldCover } from './ground-cover.js';
 import { shellWindows } from './shell-windows.js';
 import { cityGround, cutsNear, tunnelCuts } from './tunnel-ground.js';
-import { bridgeInstances } from './bridges.js';
+import { bridgeInstances, pierFootings } from './bridges.js';
+import { RIVER_ORDER } from './river.js';
+import { waterMaterial } from './river-water.js';
 import { GLOW_KINDS, LOD2_KINDS } from './lod2mesh.js';
 import { ROAD_COLOURS, STREAM_TILE, graphRoads, roadIndex, signalHeads } from './stream-mesh.js';
 import { ROAD_LAYERS } from './road-tiles.js';
@@ -183,9 +185,11 @@ function materials(opts, detailed) {
   mats.support = lambert({ color: 0xffffff });
   mats.white = lambert({ color: ROAD_COLOURS.white, map: roadPaintTexture(), ...mark });
   mats.shell = lambert({ vertexColors: true });
+  mats.water = waterMaterial(opts.renderer, opts.shared);
   for (const [k, { wet }] of Object.entries(ROAD_LAYERS)) if (wet && mats[k]) mats[k].userData.envWet = 1;
   mats.walk.userData.envWet = 0.75;
   for (const m of Object.values(mats)) if (opts.patch) opts.patch(m);
+  mats.lid = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
   const gpu = opts.renderer?.gpuSurfaces;
   if (opts.patch) shellWindows(mats.shell, gpu);
   const photos = detailed ? facadePhotos() : null;
@@ -311,15 +315,30 @@ function onWorker(k, data) {
 }
 
 function bridgeSupports(roads) {
-  if (!roads.some((r) => r.sections)) return;
+  if (!roads.some((r) => r.sections || r.flat)) return;
   const groups = bridgeInstances(roads, roadIndex(roads, [], STREAM_TILE), STREAM_TILE);
   if (groups.size) {
-    const mesh = supportMesh([...groups.values()].flat(), STREAM.mats.support);
+    const boxes = [...groups.values()].flat();
+    addFootings(boxes);
+    const mesh = supportMesh(boxes, STREAM.mats.support);
     STREAM.fixed.push(staticInstanceCells(mesh, STREAM_RANGE.far));
     STREAM.group.add(mesh);
     freeze(mesh);
     STREAM.supports.push(mesh);
   }
+}
+
+function addFootings(boxes) {
+  const below = pierFootings(boxes);
+  if (!below.length) return;
+  const mesh = supportMesh(below, STREAM.mats.support);
+  mesh.name = 'pierFootings';
+  mesh.renderOrder = RIVER_ORDER.bed;
+  mesh.castShadow = false;
+  STREAM.fixed.push(staticInstanceCells(mesh, STREAM_RANGE.detail));
+  STREAM.group.add(mesh);
+  freeze(mesh);
+  STREAM.supports.push(mesh);
 }
 
 function supportMesh(boxes, material) {
@@ -556,7 +575,7 @@ function warmTriangle() {
 
 export function warmTiles(at) {
   const one = THREE.DataUtils.toHalfFloat(1);
-  const meshes = LOD2_KINDS.map((mat) => {
+  const meshes = [...LOD2_KINDS, 'water', 'lid'].map((mat) => {
     const mesh = geometryOf(
       {
         mat,
@@ -840,7 +859,8 @@ function place(key, result) {
         mesh.userData.storefronts = true;
       }
       mesh.castShadow = m.shadow;
-      mesh.receiveShadow = true;
+      mesh.receiveShadow = m.mat !== 'lid';
+      if (m.order) mesh.renderOrder = m.order;
       mesh.layers.set(STREAM_LAYER.detail);
       tile.detail.add(mesh);
       bytes += geometryBytes(mesh.geometry);

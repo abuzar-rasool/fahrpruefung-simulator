@@ -7,6 +7,8 @@ import { bayDepth } from '../../js/core/bays.js';
 import { decodeBuildingTile } from '../../js/core/tiles.js';
 import { isLit } from '../../js/core/town-limits.js';
 import { decodeCell, prepareView, runSlice } from '../../js/core/world-cells.js';
+import { BRIDGE } from '../../js/render/bridges.js';
+import { riverPieces } from '../../js/render/river.js';
 import { LAMP_TOPS, PROP_FIELDS } from '../../js/render/stream-detail.js';
 import { buildingTilesFor, mapRoads, meshTile, roadIndex, tileParts } from '../../js/render/stream-mesh.js';
 import { streetProps } from '../../js/render/streetprops.js';
@@ -159,6 +161,38 @@ test('no lamp of a street without pavement stands on a road, in a house, on a dr
       }
     }
   assert.ok(seen > 200, `${seen} lamps`);
+  assert.deepEqual(wrong, []);
+});
+
+test('Bamberg: a lamp over water stands on a bridge, and none stands in or outside the railing of a flat bridge', () => {
+  realTown('bamberg');
+  const { roads } = mapRoads(MAP);
+  const bridges = MAP.edgeList.filter(
+    (e, i) => roads[i].flat || roads[i].sections?.some(({ kind }) => kind === 'deck'),
+  );
+  const flat = MAP.edgeList.flatMap((e, i) => (roads[i].flat && !e.sw ? [{ e, spans: roads[i].flat }] : []));
+  assert.ok(flat.length > 3, `${flat.length} flat bridges without pavement`);
+  for (const { e } of flat) e.lit = false;
+  const mapped = new Set(lampsIn('bamberg', new Set(bridges)).map(({ x, z }) => `${x},${z}`));
+  for (const e of MAP.edgeList) if (!e.lot) e.lit = true;
+  const lamps = lampsIn('bamberg', new Set(bridges));
+  const wrong = [];
+  let over = 0;
+  for (const l of lamps) {
+    const where = `${Math.round(l.x)},${Math.round(l.z)}`;
+    const river = riverPieces(l.decoded.flatMap(({ ground }) => ground?.water ?? []));
+    if (river.inWater(l.x, l.z)) {
+      over++;
+      const holds = (e) => e.poly.project(l.x, l.z).dist < e.hw + e.sw + BRIDGE.beside + 0.01;
+      if (!MAP.edgeList.some(holds)) wrong.push('water ' + where);
+    }
+    if (mapped.has(`${l.x},${l.z}`)) continue;
+    for (const { e, spans } of flat) {
+      const at = e.poly.project(l.x, l.z);
+      if (at.dist < e.hw + 1 && spans.some(([a, b]) => at.s > a && at.s < b)) wrong.push('railing ' + where);
+    }
+  }
+  assert.ok(over > 0, 'lamps on bridges over water');
   assert.deepEqual(wrong, []);
 });
 

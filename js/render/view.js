@@ -1,4 +1,5 @@
 import { crashFrame, crashSceneInit, headThrow, practiseCrash } from './crash-scene.js';
+import { cabinBeforeRiver } from './river-water.js';
 import { mirrorBatches } from './mirror-batches.js';
 import { mirrorPace, mirrorRound } from './mirror-pace.js';
 import { facadesReady } from './facade-material.js';
@@ -406,6 +407,7 @@ export async function init3D() {
   driven = ladder.level;
   applyLevel(driven);
   if (MAP.info.big) SIM.cityStream = cityStream();
+  if (MAP.info.city) cabinBeforeRiver(carGroup);
 }
 function lightShadowTarget(light) {
   const sh = light.shadow;
