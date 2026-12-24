@@ -368,6 +368,11 @@ export const CITY_METRICS = {
     better: 'higher',
     what: 'real bus stops of the city that lie beside a street of the game graph (within 12 m)',
   },
+  'lanes.advisory': {
+    unit: 'm',
+    better: 'higher',
+    what: 'length of advisory cycle lanes, told apart from the lanes that are for cyclists only',
+  },
   'turns.banned': {
     unit: 'turns',
     better: 'higher',
@@ -475,6 +480,15 @@ export function cityEdges(C) {
 const pointsAtStreet = (C, kind, nearestGame, reach) =>
   (C.streetPoints || []).filter(([k, x, z]) => k === kind && nearestGame(x, z, reach)).length;
 
+const advisoryMetres = (C, edges) => {
+  const byIndex = new Map(edges.map((e) => [e.i, e]));
+  const metres = (e) => samples(e.p).reduce((sum, s) => sum + s.len, 0);
+  return (C.advisory || []).reduce(
+    (sum, [i, from, to, sides]) => sum + ((to - from) / 10000) * metres(byIndex.get(i)) * (sides === 3 ? 2 : 1),
+    0,
+  );
+};
+
 export function measureCity(C = readCity(), ref = readRef(), dir = CITY_DIR) {
   const R = referenceIn(ref, { dx: C.geo[2], dz: C.geo[3] });
   const outline = C.outline.map((flat) => {
@@ -543,6 +557,7 @@ export function measureCity(C = readCity(), ref = readRef(), dir = CITY_DIR) {
       'signs.priorityAtJunction': signsAtJunction(C),
       'crossings.atStreet': pointsAtStreet(C, 'crossing', nearestGame, 3),
       'stops.atStreet': pointsAtStreet(C, 'bus', nearestGame, 12),
+      'lanes.advisory': advisoryMetres(C, edges),
       'turns.banned': (C.bans || []).length,
       'streets.halfOpen': (C.noThrough || []).length,
       ...cityAutobahn(C, R, edges),

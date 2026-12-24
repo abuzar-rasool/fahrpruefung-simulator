@@ -122,3 +122,46 @@ export function cityMarkings(ways, edges) {
   });
   return rows;
 }
+
+const SOFT_LANE = /^(soft_lane|shared_lane)$/;
+const sideTag = (tags, side, suffix = '') =>
+  tags[`cycleway:${side}${suffix}`] ?? tags['cycleway:both' + suffix] ?? tags['cycleway' + suffix];
+
+function cycleLaneOn(tags, side) {
+  const lane = sideTag(tags, side);
+  if (!/lane/.test(lane || '')) return null;
+  return SOFT_LANE.test(lane) || /^(advisory|pictogram)$/.test(sideTag(tags, side, ':lane')) ? 'advisory' : 'exclusive';
+}
+
+export function cycleLaneKinds(tags, dir = 1) {
+  const right = cycleLaneOn(tags, 'right');
+  const left = cycleLaneOn(tags, 'left');
+  const [along, against] = dir > 0 ? [right, left] : [left, right];
+  return along || against ? [along || against, against || along] : null;
+}
+
+const fillGaps = (kinds) => {
+  const known = kinds.flatMap((k, i) => (k ? [i] : []));
+  return kinds.map((k, i) => k || kinds[known.reduce((a, b) => (Math.abs(b - i) < Math.abs(a - i) ? b : a), known[0])]);
+};
+
+export function advisoryLanes(ways, edges, bikes) {
+  const source = paintSource(ways);
+  return bikes.flatMap((i) => {
+    const line = new Poly(edges[i].pts);
+    const count = Math.ceil(line.len / 2);
+    const samples = Array.from({ length: count }, (_, k) => {
+      const hit = source(edges[i], line.at((line.len * (k + 0.5)) / count));
+      return hit && cycleLaneKinds(hit.way.tags, hit.dir);
+    });
+    const rows = [];
+    fillGaps(samples).forEach((kinds, k) => {
+      const sides = (kinds || []).reduce((bits, kind, idx) => bits | (kind === 'advisory' ? 1 << idx : 0), 0);
+      const end = Math.round(((k + 1) * 10000) / count);
+      const last = rows.at(-1);
+      if (last?.[3] === sides) last[2] = end;
+      else rows.push([i, Math.round((k * 10000) / count), end, sides]);
+    });
+    return rows.filter((row) => row[3]);
+  });
+}
