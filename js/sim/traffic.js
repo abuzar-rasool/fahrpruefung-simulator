@@ -152,7 +152,7 @@ function pickNext(v, e, idx, last) {
   const n = endNode(e, idx);
   if (v.type === 'bike' && !v.carLane) return n.bconnMap ? n.bconnMap[e.id] || null : null;
   const open = ((n.connMap && n.connMap[e.id]) || []).filter((c) => !c.out.noAI && !c.closed);
-  const usable = v.type === 'bike' ? preferred(open, (c) => !c.far && !c.appr && !c.lead) : open;
+  const usable = v.type === 'bike' ? preferred(open, (c) => !sideLane(c)) : open;
   const onward = preferred(usable, (c) => leadsOn(c.out, c.outIdx) && !endsInSight(c.out, c.outIdx));
   const clear = MAP.info.city ? preferred(onward, (c) => !liesOnOtherRoad(MAP, c.out, c.outIdx)) : onward;
   const all = preferred(clear, (c) => !v.trail?.includes(c.out));
@@ -184,7 +184,7 @@ function pickNext(v, e, idx, last) {
   return list[i];
 }
 const TRAIL = 4;
-const RIDER = { lane: -0.55, ease: 32, rate: 0.09, stop: 5, beside: 0.4, behind: 6, seconds: 2.5 };
+const RIDER = { lane: -0.55, ease: 32, rate: 0.09, stop: 5, patience: 3, beside: 0.4, behind: 6, seconds: 2.5 };
 const cycleLaneGoesOn = (e, idx) => {
   const n = endNode(e, idx);
   return n.type === 'portal' || !!n.bconnMap?.[e.id];
@@ -1022,6 +1022,15 @@ function backOnCycleLane(v) {
   Object.assign(v, { carLane: false, lo: 0, loH: 0, poly: lane, s: lane.project(v.x, v.z).s, after: null });
   chooseNext(v);
 }
+const sideLane = (c) => !!(c.far || c.appr || c.lead);
+function staysRight(v) {
+  const ways = v.next.node.connMap[v.e.id].filter(
+    (c) => c.turn !== 'left' && !sideLane(c) && !c.bike && !c.closed && !c.out.noAI && leadsOn(c.out, c.outIdx),
+  );
+  const next = ways.find((c) => c.turn === 'straight') || ways[0];
+  if (next) Object.assign(v, { next, after: null });
+  return !!next;
+}
 function riderDrift(v, dt) {
   v.loH = 0;
   const left = v.poly.len - v.s;
@@ -1033,7 +1042,12 @@ function riderDrift(v, dt) {
     if (goesOn && left > RIDER.stop) backOnCycleLane(v);
     return 1e9;
   }
-  if (gap > 0 && !besideFree(v, gap)) return v.next?.turn === 'left' ? Math.max(0.1, left - RIDER.stop) : 1e9;
+  if (gap > 0 && !besideFree(v, gap)) {
+    if (v.next?.turn !== 'left') return 1e9;
+    v.noGapT = left < RIDER.stop + 1 ? (v.noGapT || 0) + dt : 0;
+    return v.noGapT > RIDER.patience && staysRight(v) ? 1e9 : Math.max(0.1, left - RIDER.stop);
+  }
+  v.noGapT = 0;
   const d = clamp(gap, -RIDER.rate * v.v * dt, RIDER.rate * v.v * dt);
   v.lo += d;
   v.loH = -Math.atan2(d, Math.max(v.v * dt, 1e-3));

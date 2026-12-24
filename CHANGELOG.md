@@ -12,6 +12,9 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **A large city loads faster and takes less memory.** The game now builds the roads and signs around you first and the rest while you drive, before you can see it. Before, it built every road of the city before the start. Offenbach gains the most.
 - **The road is there when you change the place.** When you started an exercise or picked another street, the car stood without a road for a moment. The road at the car is now there from the first picture.
 
+### Fixed
+- **Cyclists do not stand still at a green light any more.** A cyclist who wanted to turn left and found no gap beside a queue stood at the edge of the road, even while the light was green, and passing them could cost you a mistake. Now they ride straight on.
+
 ## 2.2.1 (2026-12-24)
 
 ### In short

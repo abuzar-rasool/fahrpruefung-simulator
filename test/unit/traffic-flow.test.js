@@ -598,6 +598,25 @@ test('a cyclist at the line moves into the lane in front of a car that stands be
   });
   assert.ok(entered, `the cyclist still stands ${(bike.poly.len - bike.s).toFixed(1)} m before the junction`);
 });
+test('a cyclist who finds no gap beside a queue to turn left rides on instead of standing at green', () => {
+  emptyStreets('frankfurt-rebstock');
+  const left = connection('q42>q44');
+  const ahead = connection('q42>q46');
+  const green = () => sigState(left.node, left.in.id, TR.time, left.sigTurn || left.turn) === 'g';
+  while (green()) TR.time += DT;
+  for (let k = 0; k < 9; k++) car(left.in, left.inIdx, 3 + 7 * k, ahead);
+  const bike = mkVeh('bike');
+  Object.assign(bike, { carLane: true, cycleLo: -2.4, lo: -2.4 });
+  placeOnLane(bike, left.in, left.inIdx, left.in.lane[left.inIdx].len - 25);
+  Object.assign(bike, { next: left, after: null });
+  setPose(bike);
+  TR.veh.push(bike);
+  while (!green()) step(DT);
+  assert.equal(bike.e, left.in);
+  assert.ok(bike.poly.len - bike.s < 10, 'waits beside the first cars');
+  while (green()) step(DT);
+  assert.ok(bike.conn || bike.e !== left.in, 'still stands beside the queue');
+});
 
 for (const [town, id] of [
   ['frankfurt', 'q270'],
