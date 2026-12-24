@@ -9,14 +9,14 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ### In short
 - **The street behind the menu runs smoothly.** It appears when the city is ready and needs about 40 % less work.
 - **Reverse is easy to find.** In free roam, stop and press the brake again: the screen shows the key.
-- **The examiner knows the dashed cycle lane.** You may use it when you need the room, but never close to a cyclist.
+- **The examiner is fairer.** You may use a dashed cycle lane when you need the room, but never close to a cyclist. And a queue beyond a junction that you could not see coming is no longer your mistake.
 - **Steering wheels and gamepads:** the hints show the pedals and buttons of your device.
 - **The settings fit low windows,** and you read what to do if the game cannot start.
 
 ### Kurz auf Deutsch
 - **Die Straße hinter dem Menü läuft flüssig.** Sie erscheint, wenn die Stadt fertig ist, und braucht etwa 40 % weniger Rechenarbeit.
 - **Den Rückwärtsgang findest du jetzt leicht.** Halte beim freien Fahren an und tritt noch einmal auf die Bremse: Der Bildschirm zeigt dir die Taste.
-- **Der Prüfer kennt den Schutzstreifen.** Auf den gestrichelten Radstreifen darfst du, wenn du den Platz brauchst, aber nie dicht bei einem Radfahrer.
+- **Der Prüfer ist fairer.** Auf den gestrichelten Radstreifen (Schutzstreifen) darfst du, wenn du den Platz brauchst, aber nie dicht bei einem Radfahrer. Und ein Stau hinter einer Kreuzung, den du nicht kommen sehen konntest, ist nicht mehr dein Fehler.
 - **Lenkrad und Gamepad:** Die Hinweise zeigen die Pedale und Knöpfe deines Geräts.
 - **Die Einstellungen passen in niedrige Fenster,** und du liest, was du tun kannst, wenn das Spiel nicht startet.
 
@@ -24,6 +24,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **The key for reverse is easy to find.** In free roam, stop the car and press the brake again. The screen then shows the key for reverse. In neutral, the screen shows the key with “Press once more”. With a gamepad or a steering wheel you see the button of your device.
 
 ### Fixed
+- **No mistake for a queue you could not see coming.** When the cars beyond a junction stop only after you can no longer stop before it, waiting in the junction no longer counts as a mistake. Driving in although there is no room beyond it still does.
 - **The street behind the menu runs smoothly.** Before, it could stutter, most of all right after loading and on a busy computer. After loading, the menu drew every car in the area in each picture, also those behind the camera, and finished the last parts of the city while the street was already in view. It now draws only what you can see, which takes about 40 % less work, and the street fades in when everything is ready, usually after less than a second. You can use the menu at once.
 - **The right message when the game cannot start.** If the download worked but the game itself fails, the loading screen no longer sends you to check your connection. It says that the game could not start and what you can do next.
 - **Steering wheel with manual gears: the screen shows your device.** Hints for the clutch and the gears now name the clutch pedal and the buttons of your wheel or gamepad, not the keys of the keyboard. The hint for the headlights does the same. If your wheel has no clutch pedal, you still see the key.

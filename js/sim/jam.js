@@ -36,6 +36,7 @@ export const JAM = {
   faultAt: null,
   sayAt: null,
   lateAt: null,
+  choice: null,
 };
 
 const textHash = (t) => {
@@ -59,6 +60,7 @@ export function jamInit(mode, plan) {
     faultAt: null,
     sayAt: null,
     lateAt: null,
+    choice: null,
   });
   if (mode === 'exam' && rng() < JAM_RATE) JAM.step = pickJamStep(plan, rng);
 }
@@ -209,7 +211,8 @@ function stageFree(P, plan) {
   return on;
 }
 
-const seenTooLate = (d, v) => d < SEEN_MARGIN + v + (v * v) / (2 * SEEN_DECEL);
+export const stopWay = (v) => v + (v * v) / (2 * SEEN_DECEL);
+const seenTooLate = (d, v) => d < SEEN_MARGIN + stopWay(v);
 
 function noteFirstSight(J, P) {
   if (J.seen || !inView(P, J.conn)) return;

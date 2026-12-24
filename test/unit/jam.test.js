@@ -303,6 +303,47 @@ test('a driver who stops 20 m before the junction with nobody ahead also counts 
   assert.deepEqual(jamCodes(), []);
 });
 
+test('traffic that stops beyond the junction when the driver can no longer stop before it gives no fault', () => {
+  const speed = 4.4;
+  for (const type of ['prio', 'light'])
+    for (const [stopsAt, codes] of [
+      [-0.5, []],
+      [-20, ['jam2']],
+    ]) {
+      const { c } = junction(type);
+      startBefore(c);
+      for (let depth = -25; depth < 9; depth += speed * DT) {
+        if (depth >= stopsAt && !TR.veh.length) standing(c, 1.5);
+        EX.t += DT;
+        placePlayer(c, depth, speed);
+        jamCheck(DT);
+      }
+      placePlayer(c, 9, 0);
+      judge(2);
+      assert.deepEqual(
+        jamCodes(),
+        codes,
+        `${type}: the traffic stopped when the driver was ${-stopsAt} m before the line`,
+      );
+    }
+});
+
+test('a driver who waits before the junction and then drives in although it is still full gets the fault', () => {
+  const { c } = junction('prio');
+  startBefore(c);
+  standing(c, 1.5);
+  placePlayer(c, -0.5, 0);
+  judge(1);
+  for (let depth = -0.5; depth < 9; depth += 2 * DT) {
+    EX.t += DT;
+    placePlayer(c, depth, 2);
+    jamCheck(DT);
+  }
+  placePlayer(c, 9, 0);
+  judge(2);
+  assert.deepEqual(jamCodes(), ['jam2']);
+});
+
 test('a queue that comes into sight only when the driver is too close to stop gives no fault; seen in time, it does', () => {
   for (const [from, v, codes] of [
     [-12, 12, []],
