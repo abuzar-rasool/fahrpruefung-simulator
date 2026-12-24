@@ -42,6 +42,21 @@ test('STOP needs two stationary ticks at the line and loses credit on retreat', 
     assert.equal(EX.stopFlag, null);
   }
 });
+test('one stop beyond the line at a red light is one mistake, however long the light stays red', () => {
+  reset();
+  const e = MAP.edges.h02;
+  const n = MAP.nodes.K12;
+  let red = 0;
+  while (sigState(n, e.id, red, 'straight') !== 'r') red += dt;
+  for (let stood = 0; stood < 45; stood += dt) {
+    TR.time = red + 1;
+    pose(e, 0, -1.6, 0);
+  }
+  assert.deepEqual(
+    EX.faults.filter((f) => f.sev > 0).map((f) => f.code),
+    ['stopline'],
+  );
+});
 test('amber at the bumper stays amber when the centre reaches the junction on red', () => {
   for (const [begin, offset, code] of [
     [-180, 6, 'yellow'],

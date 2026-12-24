@@ -17,6 +17,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 - **Every parked car leaves room.** In a bend of a narrow one-way street in Offenbach a parked car stood askew and reached into the road, so you could hit it although you kept to your lane.
 - **A red light in the middle of a lane change costs no mistake.** If you looked, moved over and then had to wait behind other cars, half in the new lane, the examiner asked for a second look when you drove on. Now the look before you moved over counts.
 - **No kerb fault without a kerb.** In Berner Straße in Frankfurt (Kalbach) the examiner could say that you had driven over the high kerb, and end your mock test, although you kept to your lane. The end of a very short corner between two streets was measured on the wrong side. Now the examiner checks for a moment longer whether a wheel really is on the pavement.
+- **One stop beyond the stop line is one mistake.** If you stopped with the front of the car over the line at a red light, the examiner wrote down the same mistake again every 20 seconds until the light was green.
 
 ## 2.2.1 (2026-12-24)
 

@@ -4334,7 +4334,8 @@ export function exStep(dt, frame) {
       EX.stopTicks >= 2 &&
       overrun &&
       P.apDist > -3 &&
-      /^r/.test(sigState(n, P.e.id, TR.time, myTurn))
+      /^r/.test(sigState(n, P.e.id, TR.time, myTurn)) &&
+      firstOverLine()
     )
       exFault(
         'stopline',
@@ -4501,10 +4502,17 @@ function jamExplain() {
   if (SIM.help) exSay(JAM_SAY.de, JAM_SAY.en, 'i');
 }
 
+function firstOverLine() {
+  const at = EX.approach;
+  if (at?.overLine) return false;
+  if (at) at.overLine = true;
+  return true;
+}
 function jamFault(n, inBox) {
   const P = EX.P;
   JAM.faultAt = n;
   if (!inBox) {
+    if (!firstOverLine()) return;
     exFault(
       'jamline',
       1,

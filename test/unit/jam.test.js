@@ -371,8 +371,11 @@ test('at the lights, stopping with the front over the stop line behind a queue i
   assert.deepEqual(jamCodes(), []);
   placePlayer(c, 2, 0);
   assert.equal(P.jx, null);
+  EX.approach = { node: n, edge: inE };
   judge(2);
   assert.deepEqual(jamCodes(), ['jamline1']);
+  judge(45);
+  assert.deepEqual(jamCodes(), ['jamline1'], 'the same stop counts again and again');
 });
 
 test('on red, a car over the stop line gets no queue fault as well (the stop-line rule covers it)', () => {
