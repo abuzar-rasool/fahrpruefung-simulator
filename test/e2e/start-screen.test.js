@@ -148,17 +148,17 @@ test(
     await g.page.click('#bStartAside');
     const go = () => g.page.locator('#bStartGo').innerText();
     const chosen = () => g.page.locator('#startList [aria-checked="true"] strong').innerText();
-    const { street, district } = await g.page.evaluate(() => {
-      const [[name]] = realTown().areas;
-      const spot = roamSpot(MAP, P.x + 900, P.z + 300);
-      return { street: MAP.edges[spot.edgeId].street, district: name };
-    });
+    const district = await g.page.evaluate(() => realTown().areas[0][0]);
+    const street = 'Isenburger Straße';
+    const noStart = 'Franziusstraße';
     const first = await chosen();
     assert.equal(await go(), `Ab ${first} losfahren`, 'a place is chosen from the beginning');
     assert.equal(await g.page.evaluate(() => document.activeElement.id), 'bStartGo');
     await g.page.fill('#startQ', district.toUpperCase());
     assert.deepEqual([await chosen(), await go()], [district, `Ab ${district} losfahren`]);
-    await g.page.fill('#startQ', street.replace(/straße$/, 'str'));
+    await g.page.fill('#startQ', noStart.replace(/straße$/, 'str'));
+    assert.deepEqual([await chosen(), await go()], [noStart, `In der Nähe von ${noStart} losfahren`]);
+    await g.page.fill('#startQ', street.replace(/Straße$/, 'Str'));
     assert.deepEqual([await chosen(), await go()], [street, `Ab ${street} losfahren`]);
     await g.page.fill('#startQ', 'zzzz');
     assert.equal(await g.page.locator('#startList').innerText(), 'Hier nichts gefunden.');

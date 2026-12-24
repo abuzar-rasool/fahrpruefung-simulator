@@ -20,7 +20,9 @@ import {
   placesIn,
   pointOn,
   startIn,
+  startNear,
   streetInCity,
+  streetName,
   townHere,
 } from './area-map.js';
 import { canRequest, requestTown, wasRequested } from './city-request.js';
@@ -95,6 +97,7 @@ const STREETS = {
   choose: ['Startort selbst wählen', 'Choose where to start'],
   search: ['Straße, Stadtteil oder Ort', 'Street, district or place'],
   from: (name) => [`Ab ${name[0]} losfahren`, `Drive from ${name[1]}`],
+  near: (name) => [`In der Nähe von ${name[0]} losfahren`, `Drive near ${name[1]}`],
   tip: ['Klicke auf einen Namen oder eine Straße.', 'Click a name or a street.'],
   nothing: ['Hier nichts gefunden.', 'Nothing found here.'],
 };
@@ -275,8 +278,6 @@ const placesOnMap = () =>
       return nameAt(place.testCentre ? 'test' : 'place', [place.de, place.en], x, z);
     });
 
-const streetName = (spot) => spot.street || MAP.edges[spot.edgeId]?.street || '';
-
 function firstAt() {
   if (PICK.more) return { kind: 'start', spot: roamFromStart(MAP, START) };
   const stop = startsWhereStopped(PICK);
@@ -358,7 +359,7 @@ export function goText({ step, purpose, city, more, town } = PICK) {
   const { go, inCity, meanwhile } = PURPOSES[purpose];
   if (town) return takesRequest() ? TEXT.ask(townLabel(town)) : meanwhile(nearestTo(town));
   const from = step === 'street' && chosenName();
-  if (from) return STREETS.from(from.name);
+  if (from) return (PICK.name?.kind === 'street' ? STREETS.near : STREETS.from)(from.name);
   if (step !== 'city' || more) return go;
   return purpose === 'exam' && centresIn(city).length > 1 ? CENTRES.go(cityOf(city)) : inCity(cityOf(city));
 }
@@ -463,9 +464,9 @@ function chooseName(id, calm = true) {
   if (!one) return;
   if (one === PICK.first) Object.assign(PICK, { street: null, name: null });
   else {
-    const spot = spotAt(one.x, one.z);
+    const { spot, isThere } = startNear(one, spotAt);
     if (!spot) return;
-    Object.assign(PICK, { street: withPack(spot), name: one.kind === 'street' ? null : one });
+    Object.assign(PICK, { street: withPack(spot), name: one.kind === 'street' && isThere ? null : one });
   }
   paint();
   if (calm) map.around({ x: one.x, z: one.z, span: one.kind === 'street' ? CLOSE_M : VIEW_M, calm });
