@@ -13,8 +13,9 @@ import {
   speedCheck,
   shJudge,
 } from '../../js/sim/examiner.js';
+import { SURPRISE } from '../../js/sim/surprises.js';
 import { TR, mkVeh, placeOnLane, updatePlayerNav } from '../../js/sim/traffic.js';
-import { exam } from '../helpers/game.js';
+import { exam, onTheRoad } from '../helpers/game.js';
 import { MAP, START, limitNow, yieldsTo } from '../../js/core/map.js';
 import { SIM } from '../../js/core/state.js';
 import { busOn } from '../../js/core/events.js';
@@ -37,20 +38,6 @@ test('no faults are recorded once the exam is over', () => {
   EX.phase = 'done';
   assert.equal(exFault('red', 3, 'VB', 'de', 'en'), null);
   assert.equal(codes().length, 0);
-});
-
-test('the verdict follows the official scheme: one serious fault fails, minor faults only when they pile up', () => {
-  const verdict = (sevs) => {
-    exam();
-    EX.faults = sevs.map((s) => ({ sev: s, cat: 'VB' }));
-    return exSummary().verdict;
-  };
-  assert.equal(verdict([]), 'pass');
-  assert.equal(verdict([0, 0, 1, 1, 1]), 'pass');
-  assert.equal(verdict([1, 1, 1, 1, 1, 1, 1]), 'fail');
-  assert.equal(verdict([2]), 'border');
-  assert.equal(verdict([2, 2]), 'fail');
-  assert.equal(verdict([3]), 'fail');
 });
 
 function speeding(limit, kmhDriven, seconds, kind = 'town') {
@@ -529,15 +516,14 @@ test('leaving the Autobahn gives the homeward turn as soon as the exit ramp is r
 
 function leadAhead(gap, kind) {
   exam();
-  const P = EX.P;
-  P.v = 12;
-  updatePlayerNav(P);
+  const P = onTheRoad(12);
   const L = mkVeh('car');
   placeOnLane(L, P.e, P.dir, 5);
   const d = gap + (L.len + P.len) / 2;
   Object.assign(L, { x: P.x + d * Math.cos(P.h), z: P.z + d * Math.sin(P.h), h: P.h, v: 12 }, kind);
   TR.veh.push(L);
-  EX.sbT = 0;
+  EX.started = true;
+  Object.assign(SURPRISE, { left: 1, order: ['braking'], from: 0 });
   return L;
 }
 function driveBehind(seconds, L) {

@@ -1,5 +1,7 @@
 import { busEmit } from '../core/events.js';
+import { PLAYER_FIELDS, withFields } from '../core/fields.js';
 import { clamp, smooth01, wrapPi } from '../core/util.js';
+import { newRide, newTyres } from './suspension.js';
 import { TR, parkAround } from './traffic.js';
 
 export const CAR = { L: 2.63, len: 4.3, wid: 1.8, cRear: 1.3, maxSteer: 0.61, ratio: 14.5, eye: [1.28, 1.24, -0.37] };
@@ -10,7 +12,6 @@ const UNDERSTEER = 0.0028;
 const yawDelay = (speed) => 0.035 + Math.min(speed, 22) * 0.004;
 const KEY_STEER = { lateral: 4, rate: 12, calmSpeed: 6.4, rampTime: 0.26, unwind: 4, counter: 4.5 };
 const REVERSE_TOP = { key: 2.2, pedal: 5.5 };
-const DIVE = { stiffness: 90, damping: 9 };
 const STICK = { lateral: 5.5, fastLateral: 4, fastSpeed: 25 };
 const GUARD = { lateral: 1.5, settleTime: 0.8 };
 const STABILISER = { minSpeed: 4, maxError: 0.1, settleTime: 1, lateral: 0.6 };
@@ -40,7 +41,7 @@ function wheelThatLeavesTheKerb(guard) {
   return clamp(wheelForCurvature(error / (P.sv * GUARD.settleTime), P.sv), -limit, limit);
 }
 
-export const P = { len: CAR.len, wid: CAR.wid, isPlayer: true, navEv: [] };
+export const P = withFields(PLAYER_FIELDS, { len: CAR.len, wid: CAR.wid, isPlayer: true, navEv: [] });
 export function playerReset(x, z, h, v) {
   busEmit('carPlaced');
   Object.assign(P, {
@@ -105,8 +106,10 @@ export function playerReset(x, z, h, v) {
     abs: false,
     brakeDec: 0,
     pitch: 0,
-    pitchRate: 0,
     roll: 0,
+    heave: 0,
+    ride: newRide(),
+    tyres: newTyres(),
     tireLoad: 0,
     lights: !!P.lights,
     wiper: !!P.wiper,
@@ -467,9 +470,6 @@ export function playerStep(dt, opt, ctl) {
   }
   const travel = (P.sv + v) * 0.5 * dt;
   P.acc = (v - P.sv) / dt;
-  const dive = clamp(P.acc * 0.0024, -0.022, 0.01);
-  P.pitchRate += (DIVE.stiffness * (dive - P.pitch) - DIVE.damping * P.pitchRate) * dt;
-  P.pitch += P.pitchRate * dt;
   P.sv = v;
   P.v = Math.abs(v);
   if (!P.manual) gearboxStep(dt);
@@ -481,7 +481,6 @@ export function playerStep(dt, opt, ctl) {
   const availableYaw = Math.sqrt(Math.max(0, grip * grip - (tireForce * traction) ** 2)) / Math.max(sp, 0.001);
   P.yawRate = clamp(P.yawRate, -availableYaw, availableYaw);
   const turn = P.yawRate * dt;
-  P.roll += (clamp(P.v * P.yawRate * 0.0035, -0.035, 0.035) - P.roll) * (1 - Math.exp(-dt / 0.3));
   const middle = P.h + turn / 2;
   const rx = P.x - Math.cos(P.h) * CAR.cRear;
   const rz = P.z - Math.sin(P.h) * CAR.cRear;

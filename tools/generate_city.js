@@ -211,6 +211,6 @@ if (import.meta.url === 'file://' + process.argv[1]) {
     throw new Error('Usage: npm run city:generate -- <id> [--center=lat,lon --state=DE-HE]');
   const report = await generate(positionals[0], values);
   console.log(report);
-  console.log('Open http://127.0.0.1:5173' + report.simulator);
-  console.log('Compare http://127.0.0.1:5173' + report.review);
+  console.log('Open http://localhost:8765' + report.simulator);
+  console.log('Compare http://localhost:8765' + report.review);
 }

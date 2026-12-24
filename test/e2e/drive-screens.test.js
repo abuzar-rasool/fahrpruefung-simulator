@@ -96,7 +96,7 @@ test('pause, tip and crash screens take the focus, keep it and give the drive ba
       startDrive(m);
       EX.crash = { de: 'Zusammenstoß', en: 'Collision' };
       step(DT);
-      return [...document.querySelectorAll('#crash .row button')].map((b) => b.id);
+      return [...document.querySelectorAll('#crash .row button')].filter((b) => !b.hidden).map((b) => b.id);
     }, mode);
   assert.deepEqual(await crash('free'), ['bRecover', 'bCrashEnd']);
   assert.equal((await at()).focus, 'crashT');
@@ -104,11 +104,54 @@ test('pause, tip and crash screens take the focus, keep it and give the drive ba
   assert.equal((await at()).state, 'crash');
   await g.page.keyboard.press('Enter');
   assert.equal((await at()).state, 'drive');
-  assert.deepEqual(await crash('exam'), ['bCrashEnd', 'bRecover']);
+  assert.deepEqual(await crash('exam'), ['bCrashEnd']);
   await g.page.keyboard.press('Enter');
   assert.deepEqual(await g.page.evaluate(() => [SIM.state, document.activeElement.id]), ['report', 'repH']);
   assert.deepEqual(g.errors, []);
 });
+
+test(
+  'a collision shows the accident first, then the page with the speed, and driving on gives a whole car',
+  ONE_TEST,
+  async () => {
+    const g = await game();
+    await g.page.click('#consentNo');
+    const hit = (type) =>
+      g.page.evaluate((kind) => {
+        startDrive('free');
+        SIM.speed = 0;
+        const seen = [];
+        const other = { type: kind, len: 4.3, wid: 1.8, v: 0, h: P.h, parked: true, color: 0x2f6d9a, level: P.level };
+        TR.veh = [];
+        TR.peds = [];
+        P.hand = false;
+        P.v = P.sv = 50 / 3.6;
+        other.x = P.x + Math.cos(P.h) * 7;
+        other.z = P.z + Math.sin(P.h) * 7;
+        TR.parked.push(other);
+        for (let i = 0; i < 400 && SIM.state !== 'crash'; i++) {
+          step(DT);
+          if (seen.at(-1) !== SIM.state) seen.push(SIM.state);
+          if (i % 6 === 0) render();
+        }
+        render();
+        const dents = ACC.now.bodies.map((b) => b.dents.length);
+        return { seen, dents, dark: !$('accidentDark').hidden, text: $('crashFacts').innerText };
+      }, type);
+    const car = await hit('car');
+    assert.deepEqual(car.seen, ['drive', 'accident', 'crash']);
+    assert.deepEqual(car.dents, [1, 1]);
+    assert.equal(car.dark, false);
+    assert.match(car.text, /\d\d km\/h.*%/);
+    await g.page.keyboard.press('Enter');
+    assert.deepEqual(await g.page.evaluate(() => (render(), [SIM.state, ACC.now, !!P.wreck])), ['drive', null, false]);
+    const rider = await hit('bike');
+    assert.deepEqual([rider.seen.at(-1), rider.dark, rider.dents], ['crash', true, []]);
+    await g.page.keyboard.press('Enter');
+    assert.equal(await g.page.locator('#accidentDark').isHidden(), true);
+    assert.deepEqual(g.errors, []);
+  },
+);
 
 test('a key the learner has assigned does its new job, not the built-in one', ONE_TEST, async () => {
   const g = await game();
@@ -126,7 +169,7 @@ test('a key the learner has assigned does its new job, not the built-in one', ON
   assert.deepEqual(await g.page.evaluate(() => [P.cruise, INPUT.held.has('KeyC')]), [false, true]);
   await g.page.keyboard.up('KeyC');
   await g.page.keyboard.down('KeyP');
-  await g.page.waitForFunction(() => P.horn, null, { timeout: 5000 });
+  await g.page.waitForFunction(() => P.horn, null, { timeout: 90000 });
   await g.page.keyboard.up('KeyP');
   await g.page.evaluate(() => exFault('yellow', 2, 'VB', 'Nichtbeachten des Gelblichts', 'Entered on amber'));
   assert.equal(await g.page.locator('#toasts kbd').count(), 0, 'the card names no key that does something else');

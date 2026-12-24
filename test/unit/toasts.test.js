@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { toastMs } from '../../js/ui/faulttitles.js';
 import { cardClass, cardHtml, toastStep } from '../../js/ui/toasts.js';
 
 const fault = (code, sev) => ({ code, sev, cat: 'VB', de: code, en: code });
@@ -14,6 +15,9 @@ test('only one fault card is shown, and a new fault of the same weight replaces 
 test('a minor fault is not shown while a serious one is still on screen', () => {
   const serious = toastStep(null, fault('yellow', 2), 0);
   assert.equal(toastStep(serious, fault('mir', 1), 900), null);
+  assert.equal(toastStep(serious, fault('turnok', 0), 900), null, 'praise waits too');
+  assert.equal(toastStep(serious, fault('mir', 1), toastMs(serious) - 1), null);
+  assert.equal(toastStep(serious, fault('mir', 1), toastMs(serious)).code, 'mir');
   assert.equal(toastStep(serious, fault('red', 3), 900).code, 'red');
 });
 

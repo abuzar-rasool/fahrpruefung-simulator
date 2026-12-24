@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { MAP } from '../../js/core/map.js';
 import { CW } from '../../js/core/carriageway.js';
 import { SIM } from '../../js/core/state.js';
-import { wrapPi } from '../../js/core/util.js';
+import { mulberry32, setRng, wrapPi } from '../../js/core/util.js';
 import { EX } from '../../js/sim/examiner.js';
 import { driveStep, startSimDrive } from '../../js/sim/drive.js';
 import { laneCurvatureFor } from '../../js/sim/keyassist.js';
@@ -17,6 +17,7 @@ const KEYS = { keySteer: true };
 function freshDrive(level = 'full') {
   SIM.opt.keyAssist = level;
   SIM.opt.steer = 'keys';
+  setRng(mulberry32(7919));
   startSimDrive('free');
   TR.veh.length = 0;
   TR.peds.length = 0;

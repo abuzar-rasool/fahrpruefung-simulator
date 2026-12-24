@@ -4,6 +4,39 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ## Unreleased
 
+## 2.3.0 (2026-12-24)
+
+### New
+- **You feel the road.** The car dips when you brake, leans in bends and moves over bumps. You can turn this off in the settings under *View*.
+- **More like the real test.** The mock test starts with two short questions about the car. Then it has a calm first minute and three basic exercises.
+- **Park in a bay.** You park between other cars, forwards or backwards, then drive out again.
+- **Everyday traffic at the right moment.** A mock test brings up to six typical situations, for example a car from the right or people at a turn.
+- **Look left and right.** In practice, a hint reminds you to look at junctions where others go first. The mock test gives you a tip at the end.
+- **Accidents look serious.** You see the impact and the damage, then how fast you were. No injured people are shown.
+
+### Better
+- **Cyclists.** Other cars overtake them with enough distance. They no longer stop suddenly in a junction.
+- **Other cars.** They brake smoothly, see red lights in time and let you go first where no rule decides.
+- **Surprises.** Only one of three mock tests has one. In free roam, at least two minutes lie between two special situations.
+- **Fair starts.** Cars, cyclists and people start where you cannot see them.
+- **Right of way.** It is a mistake if somebody who goes first must brake hard or run because of you.
+- **Faster and lighter.** Offenbach loads faster. Slow computers show about 10 % more pictures per second. Long drives no longer need more and more memory.
+
+### Fixed
+- **Fewer wrong mistakes.** The examiner is fairer at kerbs, at stop lines and when you must stop in a lane change.
+- **Blocked junctions.** The examiner now also sees in real cities that your car blocks the cross traffic.
+- **Turning cars.** They no longer block each other between two lights, or touch your car where a street splits in two.
+- **Parked cars.** They no longer reach into your lane. A door opens only where you can still stop.
+- **Exercises.** All areas of Frankfurt now have enough places for them, and other cars keep the emergency stop free.
+- **Demo drive.** It signals in time, keeps its distance from cyclists and keeps junctions free.
+
+### Kurz auf Deutsch
+- **Du spürst die Straße.** Das Auto nickt beim Bremsen, neigt sich in Kurven und federt über Unebenheiten.
+- **Näher an der echten Prüfung.** Sie beginnt mit zwei Fragen zum Auto und hat drei Grundfahraufgaben. Neu ist die Parklücke.
+- **Typischer Verkehr.** Eine Prüfung bringt bis zu sechs Situationen, zum Beispiel ein Auto von rechts.
+- **Andere Autos.** Sie bremsen sanft und überholen Radfahrer mit genug Abstand.
+- **Fairerer Prüfer.** Er gibt weniger falsche Fehler an Bordsteinen, Haltlinien und beim Spurwechsel.
+
 ## 2.2.1 (2026-12-24)
 
 ### Better

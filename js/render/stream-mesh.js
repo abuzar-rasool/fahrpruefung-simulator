@@ -4,9 +4,10 @@ import { bridgeFaces, bridgeSections, embankments } from './bridges.js';
 import { profileLine, roadProfiles } from './road-height.js';
 import { BUILDING_TILE, ON_ROAD } from '../core/tiles.js';
 import { GLOW_KINDS, GeoB, LOD2_KINDS, LOOKS, ROOF_COLOURS, WALL_COLOURS, lod2Set, meshPart } from './lod2mesh.js';
+import { SQUARE } from './squares.js';
 import { farTrees, nearRoadFor, tileAreas, tileDetail, tileGround } from './stream-detail.js';
 
-export const STREAM_TILE = 256;
+export const STREAM_TILE = SQUARE;
 export const ROAD = { walkY: 0.13, kerbTop: 0.135, kerbW: 0.18, markY: 0.02, uv: 0.22 };
 const LANE_W = { zone: 2.75, town: 3.0, main: 3.25, land: 3.5, ramp: 4.5, motorway: 3.75 };
 const WALK_W = { zone: 2.0, town: 2.0, main: 2.2 };
@@ -127,7 +128,7 @@ export function mapRoads(M) {
       trimB: e.trimB || 0,
       bus: e.bus || null,
       zebra: e.zebra,
-      bay: e.bay ? { s0: e.bay.s0, s1: e.bay.s1, side: e.bay.side } : null,
+      bay: e.bay ? { ...e.bay } : null,
       laneEnd: e.laneEnd || null,
     };
   });

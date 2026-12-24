@@ -5,6 +5,7 @@ import { INPUT, inputLoadMap } from '../../js/input/controls.js';
 import { lookStep } from '../../js/input/look.js';
 import { P } from '../../js/sim/player.js';
 import { EX, exFinish } from '../../js/sim/examiner.js';
+import { mulberry32, setRng } from '../../js/core/util.js';
 import { startSimDrive } from '../../js/sim/drive.js';
 import {
   FACE_LOST_MS,
@@ -152,6 +153,7 @@ test('with camera-only driving the mirror and shoulder keys, a tap and the pad l
 });
 
 test('the face guard is on for the whole test the examiner runs and off once the test is finished', () => {
+  setRng(mulberry32(7919));
   startSimDrive('exam');
   const guard = () => faceGuardOn({ camFree: false, mode: 'exam', opt: { cam: true }, phase: EX.phase });
   assert.equal(guard(), true);

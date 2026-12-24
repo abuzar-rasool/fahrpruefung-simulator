@@ -6,12 +6,13 @@ import { EX } from '../../js/sim/examiner.js';
 import { AP } from '../../js/sim/autopilot.js';
 import { P } from '../../js/sim/player.js';
 import { startSimDrive } from '../../js/sim/drive.js';
-import { close, demo, serious } from '../helpers/city-edge.js';
+import { close, demo, serious, startBeforeAutobahn } from '../helpers/city-edge.js';
 import { AUTOBAHN_SEEDS } from '../helpers/fingerprint.js';
 
 test('a learner who misses AS 53 drives on to AS 54, comes back westbound and finishes the exam with no teleport', () => {
   try {
     const { log, run } = demo(AUTOBAHN_SEEDS[0], 'exam');
+    startBeforeAutobahn(run);
     AP.miss.add('main');
     run(() => false);
     assert.equal(

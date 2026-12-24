@@ -67,7 +67,7 @@ export function giveRingsTheWay(M) {
     if (round.length !== 2) continue;
     n.prio = round.map((e) => e.id);
     n.stop = n.stop.filter((id) => !n.prio.includes(id));
-    delete n.bend;
+    n.bend = undefined;
     for (const e of round) {
       first.add(n.id + e.id);
       e.realAt = e.realAt?.filter((id) => id !== n.id);

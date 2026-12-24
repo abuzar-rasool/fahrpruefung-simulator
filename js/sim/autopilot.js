@@ -16,9 +16,20 @@ import {
   placeOnLane,
   stepVeh,
 } from './traffic.js';
-import { EX, connFor, doorTip, emergencyStopCommanded, exLook, parkPose, signalWait, straightOn } from './examiner.js';
+import {
+  EX,
+  bikeGapNeed,
+  connFor,
+  doorTip,
+  emergencyStopCommanded,
+  exLook,
+  parkPose,
+  signalWait,
+  straightOn,
+} from './examiner.js';
 import { CAR, WHEEL_MAX } from './player.js';
 import { reverseSteer } from './basictasks.js';
+import { boxWay } from './box-task.js';
 import { hurryStopRoom } from './street-events.js';
 import { strollerRoom } from './junction-scene.js';
 import { stillPullingOut } from './local-traffic.js';
@@ -51,6 +62,7 @@ export function apStart() {
   AP.wheel = null;
   AP.lc = null;
   AP.lastPoly = null;
+  AP.box = null;
   AP.miss = new Set();
   AP.astray = false;
   Object.assign(GAZE, { queue: [], cur: null, t: 0, gap: 0, last: {}, seen: {} });
@@ -127,19 +139,16 @@ function apRoute(g) {
   const T = EX.task;
   if (T && T.corner && !T.passed && g.e === T.I.A && g.idx === T.I.ai) g.next = T.I.approach;
   if (!g.conn) g.poly = (g.next && (g.next.appr || g.next.lead)) || laneOf(g, g.e, g.idx);
-  g.yc = MAP.info.city && g.next ? planConn(g.next) : null;
+  laneBeyond(g, g.next);
+}
+function laneBeyond(g, c) {
+  const nc = MAP.info.city && c ? planConn(c) : null;
+  Object.assign(g, { yc: nc, aheadFor: c, ahead: nc?.appr || nc?.lead || null });
 }
 function apAhead(g) {
-  g.ahead = null;
-  g.aheadLead = false;
-  if (!MAP.info.city) return;
-  const c = g.conn;
-  g.aheadFor = c;
-  const nc = planConn(c);
-  g.yc = nc;
-  if (!nc) return;
-  g.ahead = (nc && (nc.appr || nc.lead)) || null;
-  g.aheadLead = !!(nc && !nc.appr && nc.lead && nc.lead.len < 80);
+  laneBeyond(g, g.conn);
+  const { yc } = g;
+  g.aheadLead = !!yc?.lead && !yc.appr && yc.lead.len < 80;
 }
 const PULL_OUT = { seconds: 5, metres: 12 };
 const carFromBehind = (g) =>
@@ -154,11 +163,54 @@ const carFromBehind = (g) =>
       back < PULL_OUT.metres + w.v * PULL_OUT.seconds
     );
   });
+function wayAhead(g) {
+  const c = g.conn || g.next;
+  if (!c) return [g.poly];
+  const lane = (g.aheadFor === c && g.ahead) || laneOf(g, c.out, c.outIdx);
+  const beyond = g.yc?.in === c.out ? [g.yc.poly, laneOf(g, g.yc.out, g.yc.outIdx)] : [];
+  return [g.poly, ...(g.conn ? [] : [c.poly]), lane, ...beyond];
+}
+function onWayAhead(g, w) {
+  const way = wayAhead(g);
+  let from = -g.s;
+  for (const poly of way) {
+    const { s, d, dist } = poly.project(w.x, w.z);
+    if (s < poly.len || poly === way.at(-1)) return { ahead: from + s, d, dist };
+    from += poly.len;
+  }
+}
+const BEHIND_BIKE = { reach: 30, room: 2, seconds: 0.5, ease: 0.5, brake: 4 };
+function stayBehindBikes(g, dt) {
+  for (const w of TR.veh) {
+    if (w.type !== 'bike' || hyp(w.x - g.x, w.z - g.z) > BEHIND_BIKE.reach || Math.cos(w.h - g.h) < 0.6) continue;
+    const { ahead, d, dist } = onWayAhead(g, w);
+    const room = ahead - (g.len + w.len) / 2;
+    const beside = (g.over ? Math.abs(d + g.lo) : dist) - (g.wid + w.wid) / 2;
+    if (room < -1 || beside >= bikeGapNeed(g.e, w)) continue;
+    const spare = room - BEHIND_BIKE.room - BEHIND_BIKE.seconds * w.v;
+    const pace = Math.max(0, w.v + spare * BEHIND_BIKE.ease);
+    g.v = Math.max(Math.min(g.v, pace), g.v - BEHIND_BIKE.brake * dt);
+  }
+}
 const SIGNAL_FROM = { told: { lane: 78, turn: 45 }, untold: { lane: 66, turn: 28 } };
 function signalFrom(n, changesLane) {
-  const step = EX.plan[0];
-  const waits = step?.node === n.id && !step.said && step.laneAt == null;
+  const step = EX.plan.slice(0, 4).find((s) => s.node === n.id);
+  const waits = !!step && !step.said && step.laneAt == null;
   return SIGNAL_FROM[waits ? 'untold' : 'told'][changesLane ? 'lane' : 'turn'];
+}
+function signalBeyond(g, pass, toExit) {
+  let c = pass;
+  let front = toExit;
+  while (c?.node.type === 'pass' && front < SIGNAL_FROM.told.lane) {
+    if (c !== pass) front += c.poly.len;
+    front += c.out.lane[c.outIdx].len;
+    c = planConn(c);
+  }
+  const side = signalSide(c);
+  if (!side || front > signalFrom(c.node, !!(c.appr || c.lead))) return 0;
+  if (!g.conn && signalWait(g.e, g.idx, g.e.poly.project(g.x, g.z).s, front, c.turn)) return 0;
+  exLook('mirror');
+  return side;
 }
 export function apStep(dt, P) {
   AP.t += dt;
@@ -168,6 +220,7 @@ export function apStep(dt, P) {
   if (AP.mode === 'ab') return apAb(dt, P);
   if (AP.mode === 'park') return apPark(dt, P);
   if (AP.mode === 'corner') return apCorner(dt, P);
+  if (AP.mode === 'box') return apBox(dt, P);
   if (!AP.g) {
     const e = MAP.edges[START.edge];
     const ln = e.lane[0];
@@ -204,7 +257,7 @@ export function apStep(dt, P) {
     const b = TR.bus;
     if (b && (b.st === 'out' || (b.st === 'go' && stillPullingOut(b))) && !g.conn && g.e === b.e && g.idx === b.idx) {
       const bd = b.s - g.s - 12;
-      if (bd > -6 && bd < 45) g.v = Math.min(g.v, Math.sqrt(2 * 2 * Math.max(0, bd)));
+      if (bd > -4 && bd < 45) g.v = Math.min(g.v, Math.sqrt(2 * 2 * Math.max(0, bd)));
     }
   }
   if (TR.bus?.e === g.e && TR.bus.haz && !g.conn) {
@@ -219,6 +272,7 @@ export function apStep(dt, P) {
     const dd = pr.s - g.s - g.len / 2;
     if (pr.dist < 1.85 && dd > -1 && dd < 45) g.v = Math.min(g.v, Math.sqrt(2 * 2.5 * Math.max(0, dd - 3)));
   }
+  stayBehindBikes(g, dt);
   const personRoom = (find) => (g.conn ? null : find(g.poly, g.s, g.len));
   const hurryRoom = personRoom(hurryStopRoom) ?? personRoom(strollerRoom);
   if (hurryRoom != null && hurryRoom > 0)
@@ -232,7 +286,9 @@ export function apStep(dt, P) {
     return;
   }
   navInfo(g);
+  const crossing = g.conn;
   stepVeh(g, dt);
+  if (crossing && !g.conn && !g.dead) apRoute(g);
   if (EX.task?.type === 'gb' && EX.task.st === 1) g.v = Math.min(g.v, ms(30));
   if (g.dead) {
     if (g.e.id === 'r1') joinAutobahn(g);
@@ -250,7 +306,8 @@ export function apStep(dt, P) {
       if (front < signalFrom(n, !!early) && !wait) ind = side;
       if (front < (early ? 74 : 28)) exLook('mirror');
       if (front < 9 || (early && front < 66 && front > 40)) exLook(side < 0 ? 'shL' : 'shR');
-    } else if (n.type !== 'pass' && n.type !== 'roundabout' && c.lead) {
+    } else if (n.type === 'pass') ind = signalBeyond(g, c, front + c.poly.len);
+    else if (n.type !== 'roundabout' && c.lead) {
       if (front < 80 && front > (MAP.info.city ? Math.min(24, g.poly.len / 2 - g.len / 2) : 24)) ind = -1;
       if (front < 78 && front > 30) exLook('mirror');
       if (front < 70 && front > 50) exLook('shL');
@@ -266,7 +323,7 @@ export function apStep(dt, P) {
       ind = -1;
       exLook('mirror');
       if (g.poly.len - g.s < 12) exLook('shL');
-    }
+    } else ind = signalBeyond(g, c, g.poly.len - g.s - g.len / 2);
   }
   if (g.e.narrow && !g.conn && g.idx === (g.e.narrow.side < 0 ? 1 : 0)) {
     const es = edgeS(g);
@@ -276,7 +333,7 @@ export function apStep(dt, P) {
       ind = -1;
       exLook('mirror');
       if (d < 12) exLook('shL');
-    } else if (d <= -6 && d > -(nw.s1 - nw.s0 + 26)) ind = d < -(nw.s1 - nw.s0 + 8) ? 1 : 0;
+    } else if (!ind && d < -(nw.s1 - nw.s0 + 8) && d > -(nw.s1 - nw.s0 + 26)) ind = 1;
   }
   if (AP.off > 0 && g.e.id === START.edge && !g.conn) {
     off = AP.off * (1 - smooth(clamp((g.s - AP.s0) / 12, 0, 1)));
@@ -306,6 +363,10 @@ export function apStep(dt, P) {
       AP.ck = { ph: 'look', t: 0 };
     }
   }
+  if (EX.task?.type === 'box' && EX.task.phase === 'in' && g.e.id === EX.task.edge && !g.conn) {
+    off = toBox(g, P);
+    ind = 1;
+  } else if (AP.box?.left && !g.conn) off = fromBox(g);
   if (EX.task && EX.task.type === 'halt' && !g.conn) {
     ind = 1;
     exLook('mirror');
@@ -326,6 +387,13 @@ export function apStep(dt, P) {
     if (Math.abs(lc) > 0.3) ind = lc > 0 ? -1 : 1;
     else if (!AP.lc) ind = laneDrift(g, P, ind);
   }
+  if (g.over) {
+    ind = g.ind;
+    exLook('mirror');
+    if (g.over.st === 'back') exLook('shR');
+    else if (g.lo < 0.3) exLook('shL');
+  }
+  off -= g.lo;
   const p = g.poly.at(g.s);
   const ca = g.poly.at(g.s - 1.2);
   const cb = g.poly.at(g.s + 1.2);
@@ -343,7 +411,7 @@ export function apStep(dt, P) {
   P.v = g.v;
   P.ind = ind;
 }
-const DRIFT = { step: 2, look: 3.5, sh: 1.6 };
+const DRIFT = { step: 2, look: 3.5, inside: 1.7, sh: 1.6 };
 const multiLane = (e, idx) => !!(e.lanes && e.lanes[idx] && e.lanes[idx].length > 1);
 function laneAt(e, idx, x, z, prev) {
   const pr = e.poly.project(x, z);
@@ -361,7 +429,8 @@ function driftOn(e, idx, poly, s, d, ln, reach, fresh = false) {
   return null;
 }
 function driftAhead(g, P) {
-  const reach = g.v * DRIFT.look + 10;
+  const inside = g.conn && g.conn.node.type !== 'pass';
+  const reach = inside ? g.v * DRIFT.inside : g.v * DRIFT.look + 10;
   if (g.conn) {
     const c = g.conn;
     const poly = (g.aheadFor === c && g.ahead) || laneOf(g, c.out, c.outIdx);
@@ -436,7 +505,7 @@ function apAb(dt, P) {
   };
   const free = (lz) => {
     for (const c of TR.ab)
-      if (c.dir > 0 && Math.abs(c.d - lz) < 2.6) {
+      if (c.dir > 0 && (Math.abs(c.d - lz) < 2.6 || CW.laneE[c.ln] === lz)) {
         const dx = c.s - a.s;
         const dv = Math.max(0, c.v - a.v);
         if (dx > -(8 + c.v * 0.8 + (dv * dv) / 2.2) && dx < Math.max(14, a.v * 1.3) + Math.max(0, a.v - c.v) * 3)
@@ -492,7 +561,7 @@ function apAb(dt, P) {
     ind = 1;
     if (Math.abs(a.d - CW.dAux) < 1.2) v0 = Math.sqrt(ms(50) ** 2 + 4.2 * Math.max(0, CW.decel[1] - a.s));
   }
-  if (MAP.info.city && a.ph !== 'exit') {
+  if (a.ph !== 'exit') {
     let k0 = 0;
     CW.laneE.forEach((d, k) => {
       if (Math.abs(d - a.d) < Math.abs(CW.laneE[k0] - a.d)) k0 = k;
@@ -685,4 +754,104 @@ function apCorner(dt, P) {
   }
   AP.wheel = AP.mode === 'corner' ? d * CAR.ratio : null;
   P.v = Math.abs(v);
+}
+
+const WAY_OUT = { room: 0.4, next: [0.4, 1, 1.6] };
+const BOX_LANE = { ease: 14, back: 12, speed: 0.8 };
+function besideLane(e, way) {
+  const lane = e.lane[e.bay.side > 0 ? 0 : 1];
+  const q = lane.at(lane.len / 2);
+  return way.lat + e.hw - e.poly.project(q.x, q.z).dist;
+}
+
+function toBox(g, P) {
+  AP.box ??= { way: boxWay(g.e), phase: 'look', t: 0, u: 0 };
+  const { way } = AP.box;
+  const start = way.at(0);
+  const dist = (start.x - P.x) * Math.cos(start.h) + (start.z - P.z) * Math.sin(start.h);
+  exLook('mirror');
+  g.v = Math.min(g.v, Math.sqrt(2 * Math.max(0, dist)));
+  if (dist < 0.05) {
+    g.v = 0;
+    AP.mode = 'box';
+  }
+  return besideLane(g.e, way) * smooth(clamp((BOX_LANE.ease - dist) / BOX_LANE.back, 0, 1));
+}
+
+function fromBox(g) {
+  const { left, way } = AP.box;
+  const k = clamp((g.s - left) / BOX_LANE.back, 0, 1);
+  if (k === 1) AP.box = null;
+  return besideLane(g.e, way) * (1 - smooth(k));
+}
+
+function inTheWay({ x, z, h }) {
+  const { len, wid } = EX.P;
+  return TR.veh.some((v) => {
+    const c = Math.cos(h);
+    const s = Math.sin(h);
+    const dx = v.x - x;
+    const dz = v.z - z;
+    const along = Math.abs(Math.cos(v.h - h));
+    const across = Math.abs(Math.sin(v.h - h));
+    return (
+      Math.abs(dx * c + dz * s) < (len + along * v.len + across * v.wid) / 2 + WAY_OUT.room &&
+      Math.abs(dz * c - dx * s) < (wid + along * v.wid + across * v.len) / 2 + WAY_OUT.room
+    );
+  });
+}
+const swingBlocked = ({ way, u }, sign) => WAY_OUT.next.some((m) => inTheWay(way.at(clamp(u + sign * m, 0, way.len))));
+const wayOutBlocked = (K) =>
+  K.u > K.way.arc ? [0, K.way.arc / 2].some((u) => inTheWay(K.way.at(u))) : swingBlocked(K, -1);
+
+function boxLook(K, backwards, next) {
+  if (K.t > 0.4) exLook('mirror');
+  if (K.t > 0.9) exLook('shR');
+  if (K.t > 1.5) exLook('shL');
+  const free = K.t > PARK_WAIT.longest || !carComing(EX.P, PARK_WAIT.before);
+  if (K.t > 2.2 && free && !(next === 'out' && wayOutBlocked(K))) Object.assign(K, { phase: next, t: 0 });
+  EX.P.gear = backwards ? 'R' : 'D';
+}
+
+function apBox(dt, P) {
+  const K = AP.box;
+  const { way } = K;
+  K.t += dt;
+  let v = 0;
+  AP.rev = false;
+  P.ind = K.phase === 'look' || K.phase === 'in' ? 1 : 0;
+  if (K.phase === 'look') boxLook(K, way.backwards, 'in');
+  else if (K.phase === 'stand') {
+    P.gear = 'N';
+    if (EX.task?.phase !== 'in' && K.t > 1) Object.assign(K, { phase: 'lookOut', t: 0 });
+  } else if (K.phase === 'lookOut') boxLook(K, !way.backwards, 'out');
+  else if (K.phase === 'out' ? wayOutBlocked(K) : K.phase === 'in' && swingBlocked(K, 1)) exLook('shL');
+  else if (carComing(P, PARK_WAIT.during) && K.u < way.arc && (K.held = (K.held || 0) + dt) < PARK_WAIT.longest)
+    exLook('shL');
+  else {
+    const into = K.phase === 'in';
+    const sign = into ? way.sign : -way.sign;
+    v = sign * BOX_LANE.speed * clamp(K.t / 0.8, 0.2, 1);
+    K.u = clamp(K.u + (into ? 1 : -1) * Math.abs(v) * dt, 0, way.len);
+    exLook('mirror');
+    exLook(Math.floor(K.t) % 2 ? 'shR' : 'shL');
+    AP.rev = sign < 0;
+    if (into && K.u >= way.len) Object.assign(K, { phase: 'stand', t: 0, held: 0 });
+  }
+  const q = way.at(K.u);
+  P.yawRate = wrapPi(q.h - P.h) / dt;
+  Object.assign(P, { x: q.x, z: q.z, h: q.h, v: Math.abs(v) });
+  AP.wheel = K.u < way.arc && K.u > 0 ? way.steer * CAR.ratio : 0;
+  if (K.phase !== 'out' || K.u > 0) return;
+  const g = AP.g;
+  g.dead = false;
+  const idx = g.e.bay.side > 0 ? 0 : 1;
+  placeOnLane(g, g.e, idx, laneOf(g, g.e, idx).project(P.x, P.z).s);
+  g.v = P.v;
+  P.gear = 'D';
+  K.left = g.s;
+  AP.prevOff = besideLane(g.e, way);
+  AP.mode = 'road';
+  AP.rev = false;
+  AP.wheel = null;
 }

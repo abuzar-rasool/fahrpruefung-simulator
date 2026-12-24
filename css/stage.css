@@ -22,7 +22,7 @@ html[data-lang='en'] .stage .de:not(:only-child) {
   position: relative;
   min-width: 0;
 }
-:is(#menu, #pause, #ob) {
+:is(#menu, #pause, #ob, #safety) {
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--line-hi) transparent;
@@ -446,6 +446,11 @@ html.touch :is(kbd, .keyLegend):not(#keys *) {
   backdrop-filter: none;
   animation: appear var(--t-show) var(--ease-calm);
 }
+#accidentDark {
+  position: fixed;
+  inset: 0;
+  background: #000;
+}
 #consent {
   z-index: 50;
 }
@@ -509,7 +514,7 @@ html.touch :is(kbd, .keyLegend):not(#keys *) {
   gap: 12px;
   margin-top: 32px;
 }
-body:has(> :is(#menu, #pause, #settings, #help, #town, #freeSpot, #report, #ob):not([hidden])) > #drive {
+body:has(> :is(#menu, #pause, #settings, #help, #town, #freeSpot, #report, #ob, #safety):not([hidden])) > #drive {
   visibility: hidden;
 }
 
@@ -809,6 +814,30 @@ html:not(.touch) .onTouch {
   display: none;
 }
 
+#safety .stageMain {
+  width: min(640px, 100%);
+}
+#safetyList {
+  margin: 24px 0 0;
+}
+#safetyList .listRow:disabled {
+  background: transparent;
+  box-shadow: none;
+  cursor: default;
+}
+#safetyList .listRow:disabled:not([data-result='right']) strong {
+  color: var(--dim);
+}
+#safetyList [data-result='right'] small {
+  color: var(--good);
+}
+#safetyList [data-result='wrong'] small {
+  color: var(--warn);
+}
+#safetyWhy {
+  min-height: 3em;
+  color: var(--ink);
+}
 #ob {
   z-index: 40;
 }
@@ -1149,8 +1178,27 @@ html:not(.touch) .onTouch {
     min-height: 48px;
   }
 }
+@media (max-height: 680px) {
+  #safetyList {
+    margin-top: 16px;
+  }
+  #safetyList .listRow {
+    min-height: 44px;
+  }
+  #safetyWhy {
+    min-height: 0;
+  }
+  #safety .row {
+    margin-top: 16px;
+  }
+}
+@media (max-height: 680px) and (min-width: 640px) {
+  #safety .stageTitle {
+    font-size: 36px;
+  }
+}
 @media (max-height: 620px) and (min-width: 640px) {
-  :is(#menu, #pause, #ob) {
+  :is(#menu, #pause, #ob, #safety) {
     gap: 8px;
     padding-block: 16px;
   }
@@ -1667,6 +1715,10 @@ label.setRow {
 }
 .repTop .repWhen {
   margin-bottom: 12px;
+}
+.repTop .keyLegend {
+  justify-content: flex-start;
+  margin-top: 12px;
 }
 .repMore,
 .repRows,

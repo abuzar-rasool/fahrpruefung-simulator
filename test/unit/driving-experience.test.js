@@ -6,7 +6,8 @@ import { EX, exStep, roadChecks } from '../../js/sim/examiner.js';
 import { P, playerReset } from '../../js/sim/player.js';
 import { TR, mkVeh, placeOnLane, spawnPullOut, stepVeh, trafficInit, updatePlayerNav } from '../../js/sim/traffic.js';
 import { TYRE, kerbContact } from '../../js/sim/kerb.js';
-import { exam, town } from '../helpers/game.js';
+import { SURPRISE } from '../../js/sim/surprises.js';
+import { exam, onTheRoad, town } from '../helpers/game.js';
 import { useCity } from '../helpers/fingerprint.js';
 
 const DT = 1 / 60;
@@ -102,7 +103,7 @@ function parkedCarSignals(metresAhead, speed) {
   };
   playerReset(0, 0, 0, speed);
   drive(speed, 0);
-  const parked = lane.at(learner.s + 45);
+  const parked = lane.at(learner.s + 45.5);
   const at = { x: parked.x - parked.dz * 3.1, z: parked.z + parked.dx * 3.1, h: Math.atan2(parked.dz, parked.dx) };
   TR.parked.push({ type: 'car', parked: true, ...at, len: 4.3, wid: 1.8, color: 0xd9d9d9 });
   TR.peds.length = 0;
@@ -244,22 +245,22 @@ test('opening door hazard telegraphs with brake lights and slight crack before s
   assert.ok(c.door > 0.7, `door should swing open after warning: ${c.door}`);
 });
 
-test('exam mode caps sudden braking to one event and sets shared hazard cooldown', () => {
+test('a car that brakes hard uses up the one surprise of the exam and keeps other events away for a while', () => {
   exam(7);
-  P.v = 12;
-  updatePlayerNav(P);
+  onTheRoad(12);
   const L = mkVeh('car');
   placeOnLane(L, P.e, P.dir, 5);
   const d = 20 + (L.len + P.len) / 2;
   Object.assign(L, { x: P.x + d * Math.cos(P.h), z: P.z + d * Math.sin(P.h), h: P.h, v: 12 });
   TR.veh.push(L);
-  EX.sbT = 0;
+  EX.started = true;
+  Object.assign(SURPRISE, { left: 1, order: ['braking'], from: 0 });
   for (let i = 0; i < 60 * 5; i++) exStep(DT);
-  assert.equal(EX.sbN, 1);
+  assert.ok(L.sb > 0);
+  assert.equal(SURPRISE.left, 0);
   assert.ok(EX.hazardCoolT >= EX.t + 100);
-  EX.sbT = 0;
   EX.hazardCoolT = 0;
   L.sb = 0;
   for (let i = 0; i < 60 * 5; i++) exStep(DT);
-  assert.equal(EX.sbN, 1, 'exam should cap sudden brake to 1');
+  assert.equal(L.sb, 0, 'no second time');
 });

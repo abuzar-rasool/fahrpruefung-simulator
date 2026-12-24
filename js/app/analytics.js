@@ -16,7 +16,8 @@ export { ANALYTICS, APP_VERSION };
 const CONSENT_KEY = 'fahrsimConsent';
 const DRIVES_KEY = 'fahrsimDrives';
 const STATS_KEY = 'fahrsimStats';
-const TASK_CODE = /^(parkok|parkBad|parkMinor|revok|revBad|revMinor|umkehrok|turnBad|turnHint|gbok|gb)$/;
+const TASK_CODE =
+  /^(parkok|parkBad|parkMinor|boxok|boxBad|boxMinor|revok|revBad|revMinor|umkehrok|turnBad|turnHint|gbok|gb)$/;
 const VERDICT_RANK = { fail: 1, border: 2, pass: 3 };
 const LOST_MIN_S = 2;
 const LOST_EVERY_MS = 60000;

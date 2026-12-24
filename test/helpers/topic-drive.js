@@ -5,7 +5,6 @@ import { mulberry32, setRng } from '../../js/core/util.js';
 import { AP, apStart } from '../../js/sim/autopilot.js';
 import { driveStep, startSimDrive } from '../../js/sim/drive.js';
 import { EX } from '../../js/sim/examiner.js';
-import { JAM } from '../../js/sim/jam.js';
 import { P } from '../../js/sim/player.js';
 import { judgePlace, runInit, runStep } from '../../js/sim/topic-run.js';
 import { mkVeh, placeOnLane } from '../../js/sim/traffic.js';
@@ -25,7 +24,6 @@ export function demoFrom(spot) {
 }
 
 export function drivePlace(place, { seed = 1, seconds = 420, each = () => {} } = {}) {
-  JAM.drives = 0;
   SIM.lesson = { id: 'place', place };
   setRng(mulberry32(seed * 7919));
   startSimDrive('free', true, { ...place.spot, stage: place.stage });

@@ -1,8 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAP, sigState } from '../../js/core/map.js';
-import { mulberry32, setRng } from '../../js/core/util.js';
-import { TR, exitFull, mkVeh, mustWait, placeOnLane, trafficStep, updatePlayerNav } from '../../js/sim/traffic.js';
+import { hyp, mulberry32, setRng } from '../../js/core/util.js';
+import {
+  TR,
+  exitFull,
+  mkVeh,
+  mustWait,
+  placeOnLane,
+  trafficStep,
+  unseen,
+  updatePlayerNav,
+} from '../../js/sim/traffic.js';
 import { EX, jamCheck } from '../../js/sim/examiner.js';
 import { P, playerReset } from '../../js/sim/player.js';
 import { SIM } from '../../js/core/state.js';
@@ -371,8 +380,11 @@ test('at the lights, stopping with the front over the stop line behind a queue i
   assert.deepEqual(jamCodes(), []);
   placePlayer(c, 2, 0);
   assert.equal(P.jx, null);
+  EX.approach = { node: n, edge: inE };
   judge(2);
   assert.deepEqual(jamCodes(), ['jamline1']);
+  judge(45);
+  assert.deepEqual(jamCodes(), ['jamline1'], 'the same stop counts again and again');
 });
 
 test('on red, a car over the stop line gets no queue fault as well (the stop-line rule covers it)', () => {
@@ -514,6 +526,38 @@ test('when the player leaves the route, the queue drives off at once', () => {
   jamStep(DT, P, EX.plan, 'exam');
   assert.equal(JAM.on, null);
   assert.ok(head.jamHold.until <= TR.time);
+});
+
+test('no car of a queue comes into being where the learner could see it', () => {
+  let staged = 0;
+  const seen = [];
+  for (const seed of SEEDS.slice(0, 3)) {
+    exam(seed);
+    allConns((n, mid, c) => {
+      if (!jamFits(n, mid, c)) return;
+      const before = c.inIdx === 0 ? mid.na : mid.nb;
+      for (const c0 of before.conns || []) {
+        if (c0.bike || c0.out !== mid || c0.outIdx !== c.inIdx) continue;
+        const lane = c0.in.lane[c0.inIdx];
+        for (let s = lane.len - 5; s > 0; s -= 10) {
+          const q = lane.at(s);
+          playerReset(q.x, q.z, Math.atan2(q.dz, q.dx), 0);
+          updatePlayerNav(P);
+          JAM.on = null;
+          JAM.step = { node: n.id, out: c.out.id };
+          const on = jamStep(DT, P, [{ node: before.id, out: mid.id }, JAM.step], 'exam');
+          if (!on) continue;
+          staged++;
+          for (const v of on.cars)
+            if (!unseen(P, v.x, v.z))
+              seen.push(`${c.id} from ${c0.id}: ${Math.round(hyp(v.x - P.x, v.z - P.z))} m away`);
+          TR.veh.length = 0;
+        }
+      }
+    });
+  }
+  assert.ok(staged > 50, `only ${staged} queues`);
+  assert.deepEqual(seen, []);
 });
 
 function freeApproach() {

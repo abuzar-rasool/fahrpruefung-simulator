@@ -127,21 +127,6 @@ test('wet emergency stops take more distance and stay stopped with the pedal hel
   assert.ok(distances[1] > distances[0] * 1.25);
 });
 
-test('the body leans out of a bend: a right-hand bend rolls the car to the left, a left-hand bend to the right', () => {
-  for (const [ctl, sign] of [
-    [{ right: true }, 1],
-    [{ left: true }, -1],
-  ]) {
-    car({ v: 40 / 3.6 });
-    drive(1.2, { gas: true, ...ctl });
-    assert.ok(P.roll * sign > 0.005, `roll ${P.roll.toFixed(4)} rad`);
-    assert.ok(Math.abs(P.roll) <= 0.035, 'roll stays within a few degrees');
-  }
-  car({ v: 40 / 3.6 });
-  drive(2, { gas: true });
-  assert.ok(Math.abs(P.roll) < 1e-3, 'no lean on a straight road');
-});
-
 test('weight moves to the front wheels when braking, so a braking car turns in more sharply than one on the gas', () => {
   const heading = (pedal) => {
     car({ v: 45 / 3.6 });
@@ -365,18 +350,19 @@ function indicating(side) {
   P.ind = side;
 }
 
-test('a lane change keeps the indicator on: the wheel goes 75 degrees right, 75 degrees left, then back to centre', () => {
+test('a lane change, small corrections and a bend keep the indicator on: the wheel stays below a quarter turn', () => {
   indicating(1);
   steerTo(75, 0.6);
   steerTo(-75, 0.6);
   steerTo(0, 0.6);
-  assert.equal(P.ind, 1);
-});
-
-test('small steering corrections keep the indicator on, also a 70 degree steer that the old 63 degree limit cancelled', () => {
+  assert.equal(P.ind, 1, 'lane change');
   indicating(-1);
   for (const deg of [-20, 10, -30, 0, -70, 0]) steerTo(deg, 0.4);
-  assert.equal(P.ind, -1);
+  assert.equal(P.ind, -1, 'corrections');
+  steerTo(-75, 3);
+  assert.ok(degrees(Math.abs(P.h)) > 25, `the bend turned the car by ${degrees(Math.abs(P.h)).toFixed(0)} degrees`);
+  steerTo(0, 0.6);
+  assert.equal(P.ind, -1, 'bend');
 });
 
 test('after a real turn the indicator goes off when the wheel comes back near the centre', () => {
@@ -615,26 +601,4 @@ test('in a town corner at 10 km/h a held steer key reaches 90% of its turn rate 
     t += DT;
   }
   assert.ok(t < 0.9, `took ${t.toFixed(2)} s`);
-});
-
-test('a firm stop dips the nose and rocks back once, a stop with the brake eased off barely moves the car', () => {
-  const rock = (ease) => {
-    car({ v: 30 / 3.6 });
-    let dip = 0;
-    let back = 0;
-    for (let i = 0; i < 600; i++) {
-      const pedal = ease && P.v < 1.2 ? 0.16 : 0.55;
-      playerStep(DT, OPT, { pad: { brake: pedal } });
-      dip = Math.min(dip, P.pitch);
-      if (!P.v) back = Math.max(back, P.pitch);
-    }
-    assert.equal(P.v, 0);
-    assert.ok(Math.abs(P.pitch) < 1e-4, 'the car settles level');
-    return { dip, back };
-  };
-  const firm = rock(false);
-  const eased = rock(true);
-  assert.ok(firm.dip < -0.008 && firm.dip > -0.04, `dip ${firm.dip}`);
-  assert.ok(firm.back > 0.001 && firm.back < 0.012, `rocks back ${firm.back}`);
-  assert.ok(eased.back < firm.back * 0.5, `eased ${eased.back} against ${firm.back}`);
 });

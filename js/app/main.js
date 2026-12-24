@@ -11,6 +11,7 @@ import {
 } from '../core/map.js';
 import { CITY_BY_ID } from '../data/cities.js';
 import { factsUrl, loadFacts } from '../core/facts.js';
+import { loadBays } from '../core/bays.js';
 import { useFitTable } from '../core/kerbs.js';
 import { DT, SIM } from '../core/state.js';
 import { mulberry32, setRng } from '../core/util.js';
@@ -19,13 +20,15 @@ import { lastRound, loadProgress as learned, rememberRound, saveProgress } from 
 import { AP, apStart } from '../sim/autopilot.js';
 import { driveStep, jumpToSpot, recoverCar, startSimDrive } from '../sim/drive.js';
 import { EX } from '../sim/examiner.js';
+import { ACC, accidentStep, startAccident } from '../sim/accident.js';
 import { P } from '../sim/player.js';
-import { padSettle, readControls } from '../input/controls.js';
+import { INPUT, padSettle, readControls } from '../input/controls.js';
 import { placesFor } from '../sim/topic-places.js';
 import { HT, htTick } from '../input/headtrack.js';
 import { lookStep } from '../input/look.js';
 import { drawFrame, noGraphics } from '../render/view.js';
-import { audio, audioInit, audioUpdate, sfx, speakStop } from '../audio/sound.js';
+import { crashSounds } from '../audio/crash-sounds.js';
+import { audio, audioInit, audioUpdate, impact, sfx, speakStop } from '../audio/sound.js';
 import { uiSfx } from '../audio/uisfx.js';
 import { APP } from '../ui/actions.js';
 import { $ } from '../ui/dom.js';
@@ -39,6 +42,7 @@ import { shortInstruction } from '../ui/instrshort.js';
 import { lessonById, lessonClear, lessonSpotFor, lessonStart, lessonTick, withKeys } from '../ui/lesson-run.js';
 import { showReport } from '../ui/report.js';
 import { lessonAgain, openTopicRound } from '../ui/again.js';
+import { safetyCheck } from '../ui/safety-check.js';
 import { newTownGate, seedUiInit } from '../ui/seedui.js';
 import { bindOptions, camApply, loadKeyLayout, loadOpt, renderKeys, saveOpt } from '../ui/settings.js';
 import { bindInput } from './keys.js';
@@ -63,6 +67,10 @@ function resultSoon(runId, wait) {
 
 export function startDrive(mode, practice = false, wanted = null) {
   if (!practice && !newTownGate(mode, wanted ? wanted.id : '')) return;
+  if (mode === 'exam' && !practice) safetyCheck(() => beginDrive(mode, practice, wanted));
+  else beginDrive(mode, practice, wanted);
+}
+function beginDrive(mode, practice, wanted) {
   const spot = wanted ? lessonSpotFor(wanted) : mode === 'free' ? SIM.freeSpot || null : null;
   const lesson = wanted?.onboarding && !spot?.intro ? null : wanted;
   if (finishTimer) {
@@ -174,12 +182,33 @@ export function recover() {
   $('crash').hidden = true;
   SIM.state = 'drive';
 }
+const showDark = (dark) => {
+  $('accidentDark').hidden = !dark;
+};
+function accidentOpen(crash) {
+  INPUT.held.clear();
+  SIM.state = 'accident';
+  showDark(startAccident(crash, P).dark);
+}
+function accidentGo(dt) {
+  const over = accidentStep(dt, P);
+  showDark(!!ACC.now?.dark);
+  if (over) crashOpen(EX.crash);
+  busEmit('step', dt);
+}
 export function step(dt) {
+  if (SIM.state === 'accident') {
+    accidentGo(dt);
+    return;
+  }
   driveStep(dt, readControls(), (t) => lookStep(t, HT));
   if (EX.crash && SIM.state === 'drive') {
     if (AP.on) AP.on = false;
-    sfx('crash');
-    crashOpen(EX.crash);
+    if (EX.crash.impact) accidentOpen(EX.crash);
+    else {
+      sfx('crash');
+      crashOpen(EX.crash);
+    }
   }
   if (SIM.state === 'drive') lessonTick(P, EX, () => showReport({ lessonCompleted: true }));
   busEmit('step', dt);
@@ -225,7 +254,8 @@ export function frame(now) {
   if (SIM.state === 'onboard') obFrame(real);
   if (menuDemoVisible()) menuDemoStep(real);
   if (SIM.state === 'look' || SIM.state === 'drive') faceGuardStep();
-  if (SIM.state === 'drive') {
+  const running = () => SIM.state === 'drive' || SIM.state === 'accident';
+  if (running()) {
     SIM.acc += real * SIM.speed;
     let n = 0;
     const cap = 4 * SIM.speed;
@@ -233,7 +263,7 @@ export function frame(now) {
       step(DT);
       SIM.acc -= DT;
       n++;
-      if (SIM.state !== 'drive') break;
+      if (!running()) break;
     }
     if (n >= cap) SIM.acc = 0;
     hudUpdate();
@@ -250,6 +280,10 @@ function cityProgress(done) {
   loadProgress({ stage: 'city', label: CITY_LABEL, done, total: 2, fraction: share + 0.03 * done });
 }
 function boot() {
+  busOn('accidentOver', () => showDark(false));
+  busOn('impact', (hit) => {
+    for (const [strength, material] of crashSounds(hit)) impact(strength, material, hit);
+  });
   Object.assign(APP, {
     startDrive: (mode) => startDrive(mode),
     startLesson,
@@ -295,6 +329,7 @@ function boot() {
         fetch(factsUrl(cityGraphUrl(MAP.town)))
           .then((r) => (r.ok ? r.json() : null))
           .catch(() => null),
+        loadBays(cityGraphUrl(MAP.town)),
       ]).then(async ([graph, fits, facts]) => {
         failure = 'game';
         useFitTable(fits);

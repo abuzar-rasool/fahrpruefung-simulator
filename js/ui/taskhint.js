@@ -3,6 +3,9 @@ const step = (id, keys, icon, de, en) => ({ id, keys, icon, de, en });
 export const TASK_STEPS = {
   faster: step('faster', ['gas'], 'speed', 'Schneller fahren', 'Drive faster'),
   priority: step('priority', ['gas'], 'priority', 'Sie haben Vorfahrt', 'You have priority'),
+  lookLeft: step('lookLeft', ['shL'], 'shoulder-l', 'Links schauen', 'Look left'),
+  lookRight: step('lookRight', ['shR'], 'shoulder-r', 'Rechts schauen', 'Look right'),
+  lookBoth: step('lookBoth', ['shL', 'shR'], 'eye', 'Links, rechts schauen', 'Look both ways'),
   kerbRight: step('kerbRight', ['right'], 'kerb', 'Etwas nach rechts', 'A little right'),
   kerbLeft: step('kerbLeft', ['left'], 'kerb', 'Etwas nach links', 'A little left'),
   signalLeft: step('signalLeft', ['indL'], 'ind-l', 'Links blinken', 'Signal left'),
@@ -22,14 +25,21 @@ export const TASK_STEPS = {
   forward: step('forward', ['gear'], 'gear', 'Vorwärtsgang einlegen', 'Select forward gear'),
   forwardManual: step('forwardManual', ['clutch', 'gearUp'], 'gear', 'Vorwärtsgang einlegen', 'Select forward gear'),
   forwardNeutral: step('forwardNeutral', ['gearUp'], 'gear', 'Vorwärtsgang einlegen', 'Select forward gear'),
+  passBay: step('passBay', ['gas'], 'dir-straight', 'An Lücke vorbei', 'Pass the bay'),
+  steerIn: step('steerIn', ['right'], 'dir-park', 'Rechts einlenken', 'Steer in right'),
+  deeper: step('deeper', ['gas'], 'dir-park', 'Weiter hinein', 'Further in'),
   driveOut: step('driveOut', ['gas'], 'dir-straight', 'Vorwärts herausfahren', 'Drive out forwards'),
 };
 
 const S = TASK_STEPS;
+const BAY = { beside: 4, turnIn: -7, straight: 6, line: 0.05 };
 
 export function ruleStep(text) {
   const gap = /mindestens ([\d,]+) m\b/.exec(text);
   if (gap) return step('gap', [], 'distance', gap[1] + ' m Abstand', 'Leave ' + gap[1].replace(',', '.') + ' m');
+  if (/^Links und rechts schauen/.test(text)) return S.lookBoth;
+  if (/^Links schauen/.test(text)) return S.lookLeft;
+  if (/^Rechts schauen/.test(text)) return S.lookRight;
   return /^Sie haben Vorfahrt/.test(text) ? S.priority : null;
 }
 
@@ -44,10 +54,14 @@ export function selectReverse(s) {
   return s.gear === 'N' ? S.reverseAgain : S.reverse;
 }
 
-const readyToReverse = (s) => !s.reversing && s.v <= 0.3 && (s.type === 'corner' ? s.passed : s.toCar <= 3);
+const readyInBox = ({ backs, out, moved, entered, along }) =>
+  out ? backs && !moved : backs && !entered && along >= BAY.beside;
+const readyToReverse = (s) =>
+  !s.reversing && s.v <= 0.3 && (s.type === 'box' ? readyInBox(s.box) : s.type === 'corner' ? s.passed : s.toCar <= 3);
 
+export const onYourOwn = (s) => s.type === 'box' && !s.help;
 export function gearStep(s) {
-  return s.type && readyToReverse(s) ? selectReverse(s) : null;
+  return s.type && !onYourOwn(s) && readyToReverse(s) ? selectReverse(s) : null;
 }
 
 function cornerStep(s) {
@@ -65,6 +79,28 @@ function parkStep(s) {
   return beforeReverse(s) || S.backRight;
 }
 
+function boxOutStep(s) {
+  const { backs, moved } = s.box;
+  if (!moved && s.around) return S.around;
+  if (backs) return selectReverse(s) || (moved ? null : S.back);
+  if (s.gear === 'R' || s.gear === 'N') return s.manual ? S.forwardManual : S.forward;
+  return moved ? null : S.driveOut;
+}
+
+function boxStep(s) {
+  const { out, backs, along, entered, angle, road } = s.box;
+  if (out) return boxOutStep(s);
+  if (entered) {
+    if (angle > BAY.straight * 3) return s.gear === 'R' ? S.backRight : S.steerIn;
+    if (angle > BAY.straight) return S.straighten;
+    return road > BAY.line ? S.deeper : S.stop;
+  }
+  if (s.ind <= 0) return S.signalRight;
+  if (backs) return along < BAY.beside ? S.passBay : beforeReverse(s) || S.backRight;
+  if (along < BAY.turnIn) return null;
+  return s.around ? S.around : S.steerIn;
+}
+
 export function taskStep(s) {
   if (s.slow) return S.faster;
   if (s.rule) {
@@ -73,5 +109,6 @@ export function taskStep(s) {
   }
   if (s.kerb) return s.kerb < 0 ? S.kerbRight : S.kerbLeft;
   if (s.type === 'corner') return cornerStep(s);
+  if (s.type === 'box') return boxStep(s);
   return s.type === 'park' ? parkStep(s) : null;
 }

@@ -81,10 +81,6 @@ function drive(turn, { off = 0, ind, indAt = 40, onStep } = {}) {
 const codes = (list) => list.map((f) => f.code);
 const free = () => (site().e.lw - P.wid) / 2;
 
-test('a plain junction with one lane each way exists in the test town', () => {
-  assert.ok(site(), 'no junction with one lane, a left and a right turn');
-});
-
 test('indicating to the other side before a turn is a serious, misleading fault', () => {
   const left = drive('left', { ind: 1 });
   assert.ok(codes(left).includes('indside'), codes(left).join());

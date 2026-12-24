@@ -11,7 +11,15 @@ export const wrapPi = (a) => {
 };
 export const kmh = (v) => v * 3.6;
 export const ms = (k) => k / 3.6;
-export const hyp = Math.hypot;
+export const hyp = (x, z) => {
+  const a = Math.abs(x);
+  const b = Math.abs(z);
+  const most = Math.max(a, b);
+  if (!(most > 0 && most < Infinity)) return Math.hypot(x, z);
+  const p = a / most;
+  const q = b / most;
+  return Math.sqrt(p * p + q * q) * most;
+};
 export const escHtml = (t) =>
   String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -30,6 +38,7 @@ export const setRng = (fn) => {
 };
 export const rand = (a, b) => a + (b - a) * RNG();
 export const pick = (arr) => arr[Math.floor(RNG() * arr.length)];
+export const textHash = (t) => [...t].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 0);
 
 export function lineX(p, d, q, e) {
   const den = d.x * e.z - d.z * e.x;

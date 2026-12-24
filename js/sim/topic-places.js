@@ -1,4 +1,5 @@
-import { autobahnSeconds, isCountryRoad, quietStraight } from '../core/exam-route.js';
+import { autobahnSeconds, isCountryRoad } from '../core/exam-route.js';
+import { brakingRoom } from '../core/exam-tasks.js';
 import { cornerSites } from '../core/map.js';
 import { openRoads } from '../core/open-roads.js';
 import { onRing, ringExit, ringPart } from '../core/roundabouts.js';
@@ -14,6 +15,7 @@ const AFTER = { junction: 60, zebra: 45, narrow: 45, country: 60 };
 const ONWARD = 330;
 const QUIET = 100;
 const COUNTRY = { limit: 70, run: 320, runUp: 240 };
+const BOX_RUN_UP = 65;
 const LANE_ROOM = 110;
 const CRAMPED = 30;
 const LANE_CHANGE = { before: 60, speed: 12 };
@@ -22,7 +24,7 @@ const SPREAD = 140;
 const MOST = 24;
 const PACE = { town: 7, country: 14 };
 const WAITS = 15;
-const TASK_S = { gb: 25, turn: 60, rev: 60, park: 60 };
+const TASK_S = { gb: 25, turn: 60, rev: 60, park: 60, box: 75 };
 const AB = { rampRun: 440, mainRun: 1170, merged: 250, left: 90, rampSpeed: 60 / 3.6, speed: 105 / 3.6, mean: 27 };
 
 const laneOf = (net, k) => net.edges[k >> 1].lane[k & 1];
@@ -167,13 +169,13 @@ const leftTurns = (roads) =>
     if (c.turn !== 'left' || ringPart(c)) return null;
     const kind = hasPriority(n, e) ? 'prio' : n.type === 'light' && !n.arrows ? 'light' : null;
     const oncoming = otherArms(n, c.ai).some((o) => opposite(c.ai, o) && connFrom(n, o, 'straight'));
-    return kind && oncoming ? { kind, stage: { node: n.id, ids: ['leftOncomingBike'] } } : null;
+    return kind && oncoming ? { kind, stage: { node: n.id, ids: ['leftOncoming'] } } : null;
   });
 
 const rightTurns = (roads) =>
   eachTurn(roads, ({ e, c, n }) => {
     if (c.turn !== 'right' || ringPart(c) || !c.out.sw || !(n.type === 'light' || hasPriority(n, e))) return null;
-    if (e.bike) return { kind: 'bike', stage: { node: n.id, ids: [] } };
+    if (e.bike) return { kind: 'bike', stage: { node: n.id, ids: ['bikeRight'] } };
     return c.out.zebra == null ? { kind: 'walker', stage: { node: n.id, ids: ['turnPeds'] } } : null;
   });
 
@@ -181,7 +183,7 @@ const rightOfWay = (roads) =>
   eachTurn(roads, ({ c, n }) => {
     if (n.type !== 'rvl' || c.turn === 'right') return null;
     const busy = otherArms(n, c.ai).some((o) => fromRight(c.ai, o) && !o.e.dead);
-    return busy ? { kind: c.turn, stage: { node: n.id, ids: ['rvlBoth', 'rvlLeftOncoming'] } } : null;
+    return busy ? { kind: c.turn, stage: { node: n.id, ids: ['rvlLeftOncoming', 'rvlBoth', 'rvlRight'] } } : null;
   });
 
 function ringWays(net, link) {
@@ -249,7 +251,7 @@ const zebras = (roads) =>
   onRoads(roads, (road) => {
     if (road.e.zebra == null) return [];
     const from = laneMetre(road.e, road.dir, road.e.zebra);
-    const stage = { zebra: road.e.id, ahead: 50, pause: 20 };
+    const stage = { zebra: road.e.id, ahead: 50 };
     return stretch(roads, road, { kind: road.e.zebraNear ? 'corner' : 'open', from, after: AFTER.zebra, stage });
   });
 
@@ -344,10 +346,34 @@ function taskPlace(roads, kind, k, step, more = {}) {
   };
 }
 
+function boxPlace(e) {
+  if (!e.street || !drivable(e)) return [];
+  const { side, s0, s1 } = e.bay;
+  const dir = side > 0 ? 0 : 1;
+  const middle = e.poly.at((s0 + s1) / 2);
+  const lane = e.lane[dir];
+  const s = Math.max(RUN_UP.edge, lane.project(middle.x, middle.z).s - BOX_RUN_UP);
+  const q = lane.at(s);
+  return {
+    kind: 'box',
+    site: e.id,
+    x: middle.x,
+    z: middle.z,
+    name: roadName(e, (s0 + s1) / 2),
+    spot: { edgeId: e.id, dir, s, x: q.x, z: q.z, h: Math.atan2(q.dz, q.dx), street: e.street, plan: [] },
+    stage: { box: e.id },
+    metres: 0,
+    task: 'box',
+    way: [e.id],
+    finish: { edge: e.id, dir, s },
+    quiet: ONWARD,
+  };
+}
+
 function basicTasks(roads) {
   const { net, loop } = roads;
   const M = net.M;
-  const quiet = onRoads(roads, ({ k, e }) => (quietStraight(e) ? taskPlace(roads, 'gb', k) : []));
+  const quiet = onRoads(roads, ({ k, e }) => (brakingRoom(e) ? taskPlace(roads, 'gb', k) : []));
   const corners = cornerSites(M).flatMap((site) => {
     const k = net.state(site.A, site.ai);
     if (!loop[k] || !loop[k ^ 1]) return [];
@@ -360,7 +386,8 @@ function basicTasks(roads) {
   const parking = bay?.gap
     ? taskPlace(roads, 'park', net.state(M.role.park, bay.side > 0 ? 0 : 1), {}, { then: [] })
     : [];
-  return [...quiet, ...corners, ...[parking].flat()];
+  const boxes = (M.role.boxes || []).flatMap((id) => boxPlace(M.edges[id]));
+  return [...quiet, ...corners, ...[parking].flat(), ...boxes];
 }
 
 function exitName(M, ref) {

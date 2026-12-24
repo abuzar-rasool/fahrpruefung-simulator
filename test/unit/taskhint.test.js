@@ -64,3 +64,39 @@ test('the reverse gear key stays on screen from stopping at the place until reve
   assert.equal(gear({ type: 'park', reversing: false, v: 0, gear: 'D', toCar: 20 }), null);
   assert.equal(gear({ type: '', v: 0, gear: 'D' }), null);
 });
+
+test('in the mock test nothing tells the candidate where to stop and reverse into a bay', () => {
+  const box = { out: false, backs: true, moved: false, entered: false, along: 5 };
+  const s = { type: 'box', v: 0, gear: 'D', reversing: false, box };
+  assert.equal(gearStep({ ...s, help: true })?.id, 'reverse');
+  assert.equal(gearStep({ ...s, help: false }), null);
+});
+
+test('parking in a square bay: past it, stop, reverse, look round, steer in, straighten, and further in', () => {
+  const box = { out: false, backs: true, moved: false, entered: false, along: -20, angle: 90, road: 3 };
+  const s = { type: 'box', v: 3, ind: 0, gear: 'D', around: true, reversing: false, box };
+  const at = (more, bay) => id({ ...s, ind: 1, ...more, box: { ...box, ...bay } });
+  assert.equal(id(s), 'signalRight');
+  assert.equal(at({}, {}), 'passBay');
+  assert.equal(at({}, { along: 5 }), 'stop');
+  assert.equal(at({ v: 0 }, { along: 5 }), 'reverse');
+  assert.equal(at({ v: 0, gear: 'R' }, { along: 5 }), 'around');
+  assert.equal(at({ v: 0, gear: 'R', around: false }, { along: 5 }), 'backRight');
+  assert.equal(at({ gear: 'R', reversing: true }, { entered: true, angle: 50 }), 'backRight');
+  assert.equal(at({ gear: 'R', reversing: true }, { entered: true, angle: 10 }), 'straighten');
+  assert.equal(at({ gear: 'R', reversing: true }, { entered: true, angle: 2, road: 1 }), 'deeper');
+  assert.equal(at({ gear: 'R', reversing: true }, { entered: true, angle: 2, road: -0.3 }), 'stop');
+});
+
+test('parking in an angled bay goes forwards, and the way out asks for the look round first', () => {
+  const box = { out: false, backs: false, moved: false, entered: false, along: -20, angle: 45, road: 3 };
+  const s = { type: 'box', v: 3, ind: 1, gear: 'D', around: true, reversing: false, box };
+  assert.equal(id(s), null);
+  assert.equal(id({ ...s, box: { ...box, along: -6 } }), 'around');
+  assert.equal(id({ ...s, around: false, box: { ...box, along: -6 } }), 'steerIn');
+  const leaving = { ...s, v: 0, box: { ...box, out: true, backs: true } };
+  assert.equal(id(leaving), 'around');
+  assert.equal(id({ ...leaving, around: false }), 'reverse');
+  assert.equal(id({ ...leaving, around: false, gear: 'R' }), 'back');
+  assert.equal(id({ ...leaving, around: false, gear: 'R', box: { ...leaving.box, moved: true } }), null);
+});

@@ -4,9 +4,7 @@ import { POLL } from '../helpers/browser.js';
 import { analyticsSuite, named, keys, ONE_TEST } from '../helpers/analytics.js';
 
 const { game } = analyticsSuite();
-const SMALL_PICTURE = { width: 480, height: 300 };
 const PAUSE_MS = 10000;
-const SLOW_DRAWING = { ...POLL, timeout: 240000 };
 
 test('analytics: one performance sample per drive after 60 s', ONE_TEST, async () => {
   const g = await game('yes');
@@ -43,10 +41,9 @@ test(
   { timeout: 420000 },
   async () => {
     const g = await game('yes');
-    await g.page.setViewportSize(SMALL_PICTURE);
     const drawn = async (n) => {
       const from = await g.page.evaluate(() => SIM.frame);
-      await g.page.waitForFunction((to) => SIM.frame >= to, from + n, SLOW_DRAWING);
+      await g.page.waitForFunction((to) => SIM.frame >= to, from + n, POLL);
     };
     await g.page.evaluate(() => startDrive('free'));
     await drawn(70);

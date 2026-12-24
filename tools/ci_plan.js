@@ -14,8 +14,13 @@ const OTHER_JOBS = 1;
 const CITY_CHECKS = 'city checks';
 const CITY_SECONDS = 85;
 const WIP_BRANCH = 'refs/heads/wip/';
-const DEEP_JOBS = { drives: 1, bots: 1 };
-const NIGHT = { first: 1000, exam: 20, city: 20 };
+const DEEP_JOBS = { drives: 1, release: 3, bots: 1 };
+const NIGHT = { first: 1000, exam: 20, city: 20, situations: 2 };
+export const PLACE_PARTS = 20;
+const SITUATIONS = {
+  usual: { exam: 1, train: 1, free: 1, places: 1 },
+  release: { exam: 5, train: 2, free: 2, places: PLACE_PARTS },
+};
 
 const ROOT = path.join(import.meta.dirname, '..');
 const LOGIC_TIMES = path.join(ROOT, 'test', 'durations.json');
@@ -49,7 +54,7 @@ const RULES = [
   { match: (f) => f.startsWith('tools/ht-recordings/'), e2e: 'none', why: 'head-tracking recordings' },
   {
     match: (f) =>
-      /^tools\/(add_city|botdrive|city_check|testbot|drivelog|htreplay|ht_e2e|graphics-bench|build_signs|phrases|fingerprint|views|fidelity|slow_tests|online_upload|test_online|test_times)\.js$/.test(
+      /^tools\/(add_city|botdrive|city_check|testbot|drivelog|htreplay|ht_e2e|graphics-bench|build_signs|phrases|fingerprint|views|fidelity|slow_tests|logic_tests|shared_cores|test_inputs|online_upload|test_online|test_times)\.js$/.test(
         f,
       ),
 
@@ -150,12 +155,19 @@ function summary(plan, why) {
 const range = (from, count) => Array.from({ length: count }, (_, i) => from + i);
 const spread = (list, jobs) => range(0, jobs).map((j) => list.filter((_, i) => i % jobs === j));
 
-export function deepPlan(machine) {
+const situationDrives = (seed, kind) => `tools/situation_drives.js ${seed} ${kind} 1`;
+
+export const isRelease = ({ GITHUB_HEAD_REF = '' }) => GITHUB_HEAD_REF.startsWith('release/');
+
+export function deepPlan(machine, release = false) {
   const drives = [
     'tools/city_routes.js city 1-40',
     ...range(1, 11).map((seed) => `tools/city_drives.js exam ${seed}`),
     ...range(1, 14).map((seed) => `tools/city_drives.js city ${seed}`),
     'tools/city_routes.js exam 1-10',
+    ...Object.entries(release ? SITUATIONS.release : SITUATIONS.usual).flatMap(([kind, count]) =>
+      range(1, count).map((seed) => situationDrives(seed, kind)),
+    ),
   ];
   const jobs = (list, count) =>
     spread(list, count).map((part, i) => ({
@@ -164,7 +176,7 @@ export function deepPlan(machine) {
       machine: machine(),
     }));
   return {
-    drives: jobs(drives, DEEP_JOBS.drives),
+    drives: jobs(drives, release ? DEEP_JOBS.release : DEEP_JOBS.drives),
     bots: jobs(
       range(1, 10).map((seed) => `tools/botdrive.js ${seed}`),
       DEEP_JOBS.bots,
@@ -173,10 +185,11 @@ export function deepPlan(machine) {
 }
 
 export function nightPlan(night) {
-  const from = (count) => NIGHT.first + night * count;
-  return ['exam', 'city'].flatMap((kind) =>
-    range(from(NIGHT[kind]), NIGHT[kind]).map((seed) => `tools/city_drives.js ${kind} ${seed}`),
-  );
+  const numbers = (kind) => range(NIGHT.first + night * NIGHT[kind], NIGHT[kind]);
+  return [
+    ...['exam', 'city'].flatMap((kind) => numbers(kind).map((seed) => `tools/city_drives.js ${kind} ${seed}`)),
+    ...numbers('situations').map((seed) => situationDrives(seed, 'exam')),
+  ];
 }
 
 export const cityPlan = (cities, machine) => cities.map(({ id }) => ({ city: id, machine: machine() }));
@@ -200,7 +213,7 @@ function main() {
   const [mode, listFile] = process.argv.slice(2);
   const machine = machines(process.env);
   if (mode === 'deep') {
-    const { drives, bots } = deepPlan(machine);
+    const { drives, bots } = deepPlan(machine, isRelease(process.env));
     write({ drives: include(drives), bots: include(bots) }, '');
     return;
   }

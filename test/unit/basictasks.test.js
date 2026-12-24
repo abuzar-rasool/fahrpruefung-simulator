@@ -292,6 +292,27 @@ function brakeOrders(kmhNow, spokenBefore) {
   return orders;
 }
 
+test('nobody turns into the street of the emergency stop before the learner has braked there', () => {
+  exam();
+  const { out: street } = EX.plan.find(({ task }) => task === 'gb');
+  const lanes = MAP.edgeList.flatMap((e) => [0, 1].filter((idx) => e.lane[idx]).map((idx) => ({ e, idx })));
+  const comesThrough = ({ e, idx }) => {
+    const v = mkVeh('car');
+    placeOnLane(v, e, idx, 5);
+    const way = [];
+    for (let k = 0; k < 6 && v.next; k++) {
+      way.push(v.next.out.id);
+      placeOnLane(v, v.next.out, v.next.outIdx, 5);
+    }
+    return way.slice(1).includes(street);
+  };
+  driveStep(DT, {}, null);
+  assert.equal(lanes.filter(comesThrough).length, 0);
+  EX.plan = [];
+  driveStep(DT, {}, null);
+  assert.ok(lanes.filter(comesThrough).length > 5, 'afterwards the street is open again');
+});
+
 test('the emergency stop is explained in full before the command, and no turn is called in between', () => {
   const [explained, command] = brakeOrders(30, 60);
   assert.match(explained.de, /Gefahrbremsung durch/);

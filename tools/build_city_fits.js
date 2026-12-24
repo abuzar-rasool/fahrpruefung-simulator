@@ -18,7 +18,7 @@ const USAGE = `node tools/build_city_fits.js [write|check] [cityId ...]
   junction itself when the junction's geometry key differs (a seed pick, or a changed graph or layout).
   check counts how many junctions of each stored file still match the layout. Run write after build_city.js or build_districts.js.`;
 
-function layOut(dir, id) {
+export function layOut(dir, id) {
   const graph = JSON.parse(fs.readFileSync(path.join(dir, 'graph.json'), 'utf8'));
   const factsFile = path.join(dir, 'facts.json');
   const facts = fs.existsSync(factsFile) ? JSON.parse(fs.readFileSync(factsFile, 'utf8')) : null;

@@ -2,15 +2,16 @@ import { MAP } from '../../js/core/map.js';
 import { SIM } from '../../js/core/state.js';
 import { EX } from '../../js/sim/examiner.js';
 import { AP } from '../../js/sim/autopilot.js';
-import { JAM } from '../../js/sim/jam.js';
 import { driveStep, startSimDrive } from '../../js/sim/drive.js';
 import { useCity } from './fingerprint.js';
+import { watchRoad } from './road-watch.js';
 
 const DT = 1 / 60;
 const TASK_RESULT = {
   gb: ['gbok', 'gb'],
   turn: ['umkehrok', 'turnHint', 'turnBad'],
   rev: ['revok', 'revMinor', 'revBad'],
+  box: ['boxok', 'boxMinor', 'boxBad'],
   park: ['parkok', 'parkMinor', 'parkBad'],
 };
 
@@ -20,7 +21,6 @@ export function closeCity() {
 
 export function driveExam(seed, { route = 'exam', each = () => {} } = {}) {
   SIM.opt.townStyle = 'auto';
-  JAM.drives = 0;
   useCity(seed, route);
   startSimDrive('demo');
   const planned = MAP.route.filter((st) => st.task).map((st) => (st.task === 'last' ? 'park' : st.task));
@@ -36,10 +36,12 @@ export function driveExam(seed, { route = 'exam', each = () => {} } = {}) {
   };
   const said = [];
   EX.onSay = (de) => said.push(de);
+  const road = watchRoad();
   let pastStart = false;
   while (EX.phase === 'drive' && !EX.crash && AP.on && EX.t < 35 * 60) {
     each();
     driveStep(DT, {}, null);
+    road.step();
     const { P } = EX;
     log.fastest = Math.max(log.fastest, P.v * 3.6);
     if (P.jx && P.jx.node.id === MAP.role.plan.light) pastStart = true;
@@ -57,6 +59,7 @@ export function driveExam(seed, { route = 'exam', each = () => {} } = {}) {
   const codes = EX.faults.map((f) => f.code);
   return {
     ...log,
+    road: road.seen,
     autobahn: MAP.info.route.tags.includes('autobahn'),
     said,
     phase: EX.phase,

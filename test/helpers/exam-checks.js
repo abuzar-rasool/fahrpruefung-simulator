@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { EXAM_MAX_S } from '../../js/sim/examiner.js';
 import { AP } from '../../js/sim/autopilot.js';
 import { closeCity, driveExam } from './exam-drive.js';
+import { assertFair } from './road-watch.js';
 
 export const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 export const inOffenbach = (name, seed, options, check) =>
@@ -18,6 +19,9 @@ export const properEnd = (r) => {
   assert.equal(r.crash, null, 'crash: ' + r.crash);
   assert.equal(r.phase, 'done', `not finished at ${clock(r.end)}`);
   assert.deepEqual(r.serious, []);
+  assert.equal(r.said.at(-1), 'Danke. Damit ist die Prüfungsfahrt beendet.');
+  assert.ok(!r.said.includes('Bitte wenden Sie, sobald es möglich ist.'), 'asked to turn round');
+  assertFair(r.road);
   assert.ok(r.speedAtEnd < 0.1, `cut off at ${Math.round(r.speedAtEnd * 3.6)} km/h`);
 };
 

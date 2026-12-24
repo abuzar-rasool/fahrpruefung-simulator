@@ -1,10 +1,12 @@
 import { clamp, escHtml, kmh } from '../core/util.js';
 import { SIM } from '../core/state.js';
 import { MAP } from '../core/map.js';
+import { squareBay } from '../core/bays.js';
 import { CW } from '../core/carriageway.js';
 import { busEmit, busOn } from '../core/events.js';
 import { TR } from '../sim/traffic.js';
 import { EX, RULE_HINT_S, connFor, fadeLevel, parkPose } from '../sim/examiner.js';
+import { boxNow } from '../sim/box-task.js';
 import { AP } from '../sim/autopilot.js';
 import { INPUT, keyUnused } from '../input/controls.js';
 import { P, playerAction } from '../sim/player.js';
@@ -22,7 +24,7 @@ import { gearNeed } from './gearneed.js';
 import { lookNeed, turnSide } from './lookneed.js';
 import { promptDone, promptFor } from './prompts.js';
 import { hotspotHint } from './hotspots.js';
-import { gearStep, taskStep } from './taskhint.js';
+import { gearStep, onYourOwn, taskStep } from './taskhint.js';
 import { hudScale } from './hudscale.js';
 
 const PROMPT_OK_MS = 500;
@@ -233,6 +235,8 @@ function parkingNow() {
 }
 
 function parkIn() {
+  if (EX.task?.type === 'box')
+    return EX.task.phase === 'in' ? Math.max(0, -boxNow(MAP.edges[EX.task.edge]).along) : null;
   if (!parkingNow()) return null;
   const G = parkPose();
   return Math.max(0, (G.gu0 + G.gu1) / 2 - G.u);
@@ -319,11 +323,30 @@ function lookBackDue() {
   return !HUD.sawBack && HUD.reversedAt != null && EX.t - HUD.reversedAt < LOOK_BACK_HINT_S;
 }
 
+const BOX_NEAR = 45;
+const boxNear = (T) =>
+  T?.type === 'box' && T.phase !== 'soon' && !P.jx && P.e?.id === T.edge && boxNow(P.e).away < BOX_NEAR;
+function boxState(T) {
+  const e = MAP.edges[T.edge];
+  const G = boxNow(e);
+  const out = T.phase === 'out';
+  return {
+    out,
+    backs: out ? Math.abs(G.turned) < Math.PI / 2 : T.first ? T.first < 0 : squareBay(e.bay),
+    moved: T.moved,
+    entered: !!T.first,
+    along: G.along,
+    angle: G.angle,
+    road: G.road,
+  };
+}
+
 function taskState() {
   const T = EX.task;
   const s = TASK;
-  s.type = EX.phase !== 'drive' ? '' : T && T.corner ? 'corner' : parkingNow() ? 'park' : '';
+  s.type = EX.phase !== 'drive' ? '' : boxNear(T) ? 'box' : T && T.corner ? 'corner' : parkingNow() ? 'park' : '';
   if (!s.type) return s;
+  s.help = !!SIM.help;
   s.v = P.v;
   s.gear = P.gear;
   s.ind = P.ind || 0;
@@ -332,6 +355,7 @@ function taskState() {
   s.passed = !!T.passed;
   s.revIn = !!T.revIn;
   s.turnRound = T.type === 'turn';
+  if (s.type === 'box') s.box = boxState(T);
   if (s.type === 'park') {
     const G = parkPose();
     s.angle = G.dh;
@@ -394,7 +418,7 @@ function promptSnap() {
   const task = taskState();
   const gear = gearNeed(helping);
   s.gearStep = gearStep(task) || gear;
-  s.lookBackDue = lookBackDue();
+  s.lookBackDue = lookBackDue() && !onYourOwn(task);
   s.lookingBack = task.lookingBack = lookingBack();
   s.task = helping ? taskNow(task, need) : null;
   s.notice = null;
@@ -440,8 +464,8 @@ function dashUpdate() {
   put('speed', 'text', String(Math.round(speed)));
   cls('speed', 'over', SIM.help && EX.speedWarning);
   const blink = (TR.time * 1.5) % 1 < 0.5;
-  cls('indL', 'on', P.ind < 0 && blink);
-  cls('indR', 'on', P.ind > 0 && blink);
+  cls('indL', 'on', (P.haz || P.ind < 0) && blink);
+  cls('indR', 'on', (P.haz || P.ind > 0) && blink);
   const gear = gearText();
   put('gear', 'text', gear);
   put('gearbox', 'hidden', !gear);

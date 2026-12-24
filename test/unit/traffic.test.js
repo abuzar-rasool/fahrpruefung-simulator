@@ -9,11 +9,16 @@ import {
   navInfo,
   placeOnLane,
   sirenAlongside,
+  spawnRoadBike,
+  spawnSiren,
   stepVeh,
   trafficInit,
   trafficStep,
+  unseen,
+  updatePlayerNav,
 } from '../../js/sim/traffic.js';
 import { closuresOf } from '../../js/core/closures.js';
+import { hyp } from '../../js/core/util.js';
 import { P, playerReset } from '../../js/sim/player.js';
 import { emptyTraffic, town } from '../helpers/game.js';
 import { useCity } from '../helpers/fingerprint.js';
@@ -57,6 +62,18 @@ test('right before left: a far-away car does not make anyone wait', () => {
   assert.equal(mustWait(car({ id: 1 }), n, a, 10, DT), 0);
 });
 
+test('the demo car waits for a car that is still slow but just speeding up', () => {
+  const { n, a, b } = rvlJunction();
+  for (const [acc, answer] of [
+    [0, 0],
+    [1.7, 2],
+  ]) {
+    TR.veh = [Object.assign(coming(n, b, 27, 3), { acc })];
+    assert.equal(mustWait(car({ isGhost: true, v: 6 }), n, a, 9, DT), answer, `${acc} m/s² faster`);
+  }
+  TR.veh = [];
+});
+
 test('traffic light: a car waits at red and goes at green', () => {
   emptyTraffic(7);
   const a = MAP.nodeList
@@ -85,10 +102,12 @@ test('stop sign: a car must stand still at the line for a moment before it may g
     if (!c) continue;
     const v = car({ v: 0 });
     assert.equal(mustWait(v, c.node, c, 1.5, DT), 1, 'just arrived: must stop first');
-    for (let i = 0; i < 60; i++) mustWait(v, c.node, c, 1.5, DT);
-    assert.equal(v.stopped, true);
-    const rolling = car({ v: 6 });
-    for (let i = 0; i < 120; i++) mustWait(rolling, c.node, c, 10, DT);
+    for (let i = 0; i < 30; i++) mustWait(v, c.node, c, 1.5, DT);
+    assert.equal(v.stopped, false, 'half a second is too short');
+    for (let i = 0; i < 30; i++) mustWait(v, c.node, c, 1.5, DT);
+    assert.equal(v.stopped, true, 'one second is enough');
+    const rolling = car({ v: 1 });
+    for (let i = 0; i < 120; i++) mustWait(rolling, c.node, c, 1.5, DT);
     assert.equal(rolling.stopped, false, 'rolling through never counts as a stop');
     return;
   }
@@ -283,6 +302,26 @@ test('priority road: a car that went first stops again when the learner starts a
   TR.player = null;
 });
 
+test('the cyclist on a cycle street comes from a place that the learner cannot see', () => {
+  emptyTraffic(7);
+  const street = MAP.edgeList.find((e) => e.bikeStreet);
+  let came = 0;
+  for (const { in: e, inIdx, out, outIdx } of [street.na, street.nb].flatMap((n) => n.conns)) {
+    if (out !== street || !e.lane[inIdx]) continue;
+    for (let s = 5; s < e.lane[inIdx].len; s += 5) {
+      const q = e.lane[inIdx].at(s);
+      playerReset(q.x, q.z, Math.atan2(q.dz, q.dx), 8);
+      updatePlayerNav(P);
+      TR.veh = [];
+      const rider = spawnRoadBike(P, street, outIdx);
+      if (!rider) continue;
+      came++;
+      assert.ok(unseen(P, rider.x, rider.z), `${Math.round(hyp(rider.x - P.x, rider.z - P.z))} m away`);
+    }
+  }
+  assert.ok(came > 10, `${came} times`);
+});
+
 function landRoad() {
   emptyTraffic(7);
   const e = MAP.edgeList.find((x) => x.kind === 'land' && !x.oneway && !x.narrow && x.rail == null && x.len > 300);
@@ -320,6 +359,26 @@ function sirenOn(e, s, v) {
   TR.veh = [w];
   return w;
 }
+
+test('an emergency vehicle comes only when nobody drives between it and the learner', () => {
+  const e = landRoad();
+  const learner = learnerOnLane(e, 200, 20);
+  const comesWith = (other) => {
+    TR.veh = other ? [other] : [];
+    return !!spawnSiren(learner);
+  };
+  const on = (idx, s) => {
+    const w = mkVeh('car');
+    placeOnLane(w, e, idx, s);
+    return w;
+  };
+  assert.ok(comesWith(null));
+  assert.ok(!comesWith(on(0, 150)), 'a car behind the learner');
+  assert.ok(!comesWith(on(0, 72)), 'a car where it starts');
+  assert.ok(comesWith(on(0, 240)), 'a car ahead of the learner');
+  assert.ok(comesWith(on(1, e.lane[1].len - 150)), 'a car that comes the other way');
+  Object.assign(TR, { veh: [], siren: null });
+});
 
 test('an emergency vehicle that cannot finish passing before the junction drops back and never steers into the learner', () => {
   const e = landRoad();
@@ -365,6 +424,46 @@ test('an emergency vehicle standing next to the learner does not slide or turn o
   }
   assert.equal(w.lo, lo0, 'slid sideways while standing');
   assert.ok(Math.abs(w.h - h0) < 0.01, 'turned on the spot');
+  TR.veh = [];
+  TR.player = null;
+});
+
+test('an emergency vehicle that meets an oncoming car while it passes keeps clear of the learner', () => {
+  emptyTraffic(5);
+  const roads = MAP.edgeList.filter((x) => x.kind === 'land' && !x.oneway && !x.narrow && x.rail == null);
+  const e = roads.toSorted((a, b) => b.len - a.len)[0];
+  const COMES_IN_AT = 285;
+  const room = (w, o) => {
+    const h = w.h - (w.loH || 0);
+    const along = Math.abs((o.x - w.x) * Math.cos(h) + (o.z - w.z) * Math.sin(h)) - (w.len + o.len) / 2;
+    const beside = Math.abs((o.z - w.z) * Math.cos(h) - (o.x - w.x) * Math.sin(h)) - (w.wid + o.wid) / 2;
+    return Math.max(along, beside);
+  };
+  for (const speed of [8, 11, 14])
+    for (const behind of [40, 32, 25, 18, 12]) {
+      const name = `learner at ${speed} m/s, ${behind} m ahead when the other car came`;
+      let ps = 90;
+      const w = sirenOn(e, ps - 45, 20);
+      const other = mkVeh('car');
+      let near = Infinity;
+      for (let t = 0; t < 14 && !w.dead; t += DT) {
+        TR.player = learnerOnLane(e, ps, speed);
+        if (ps - w.s < behind && TR.veh.length === 1) {
+          placeOnLane(other, e, 1, e.lane[1].len - w.s - COMES_IN_AT);
+          Object.assign(other, { v: 24, v0f: 0.9, aggr: false });
+          TR.veh.push(other);
+        }
+        for (const v of TR.veh) {
+          navInfo(v);
+          stepVeh(v, DT);
+        }
+        ps += speed * DT;
+        TR.time += DT;
+        near = Math.min(near, ...[TR.player, ...TR.veh].filter((v) => v !== w).map((v) => room(w, v)));
+      }
+      assert.equal(TR.veh.length, 2, `${name}: it came`);
+      assert.ok(near > 1, `${name}: ${near.toFixed(1)} m of room`);
+    }
   TR.veh = [];
   TR.player = null;
 });

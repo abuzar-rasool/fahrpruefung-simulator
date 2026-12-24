@@ -1,3 +1,4 @@
+import { crashFrame, crashSceneInit, headThrow, practiseCrash } from './crash-scene.js';
 import { mirrorBatches } from './mirror-batches.js';
 import { mirrorPace, mirrorRound } from './mirror-pace.js';
 import { facadesReady } from './facade-material.js';
@@ -30,6 +31,7 @@ import { makeSkyline } from './skyline.js';
 import { makeBirds } from './birds.js';
 import { streetLook } from './tone.js';
 import { frameLead, leadPose, shownLook } from './motion.js';
+import { headTurn, ownLean } from './car-lean.js';
 import { TR } from '../sim/traffic.js';
 import { W3, VR, buildWorld, updateSignals, vehInit, vehSync } from './world.js';
 import { findKerbObstacles, sceneryBake, sceneryUpdate } from './scenery.js';
@@ -42,10 +44,10 @@ import {
   STREAM,
   STREAM_RANGE,
   onePicture,
-  streamAdopt,
   streamAdoptObjects,
   streamIdle,
   streamInit,
+  streamSquares,
   streamUpdate,
   warmTiles,
 } from './stream.js';
@@ -183,6 +185,8 @@ export async function init3D() {
     STREAM_RANGE.farDrop = 1120;
     STREAM_RANGE.statics = 340;
     STREAM_RANGE.staticsDrop = 480;
+    STREAM_RANGE.roads = 700;
+    STREAM_RANGE.roadsDrop = 1000;
     STREAM_RANGE.poles = 220;
   }
   renderer.setPixelRatio(sharpest());
@@ -335,6 +339,7 @@ export async function init3D() {
   carGroup = new THREE.Group();
   scene.add(carGroup);
   cockpit = buildCockpit(carGroup, renderer);
+  crashSceneInit(scene, cockpit, renderer);
   {
     const seen = new Set();
     scene.traverse((o) => {
@@ -412,11 +417,6 @@ function cityStream() {
   sc.left = sc.bottom = -64;
   sc.right = sc.top = 64;
   sc.updateProjectionMatrix();
-  const big = scene.children.filter((o) => {
-    if (!o.isMesh || o.isInstancedMesh || o === SIM.sky || o.material.isShaderMaterial) return false;
-    if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
-    return o.geometry.boundingSphere.radius > 600;
-  });
   const ready = streamInit(scene, {
     renderer,
     camera,
@@ -439,7 +439,7 @@ function cityStream() {
       setDeliveryPull(streetPull(MAP, shops));
     },
   });
-  streamAdopt(big);
+  streamSquares(W3.squares, W3.roadSamples, P);
   if (W3.sigGroup && !W3.sigGroup.userData.instanced) {
     streamAdoptObjects([...W3.sigGroup.children], scene);
     scene.remove(W3.sigGroup);
@@ -458,7 +458,8 @@ export async function cityReady(limit = 90000, near = false) {
   return false;
 }
 function placePlayer() {
-  const { x, z, h } = leadPose(P, frameLead());
+  const lead = frameLead();
+  const { x, z, h } = leadPose(P, lead);
   const c = Math.cos(h);
   const s = Math.sin(h);
   const ox = x - c * CAR.cRear;
@@ -477,8 +478,9 @@ function placePlayer() {
       if (y) pitch = Math.atan2(ground(ox + c * 2.6, oz + s * 2.6) - y, 2.6);
     }
   }
-  carGroup.position.set(ox, y, oz);
-  carGroup.rotation.set(0, -h, pitch);
+  const lean = ownLean(P.ride.body, lead, calmView());
+  carGroup.position.set(ox, y + lean.heave - lean.pitch * CAR.cRear, oz);
+  carGroup.rotation.set(-lean.roll, -h, pitch + lean.pitch, 'YZX');
 }
 function cameraAt() {
   placePlayer();
@@ -507,6 +509,24 @@ async function compileView(target, eye) {
   renderer.setRenderTarget(null);
   await compiled;
 }
+function drawOnePoint() {
+  const [mirrorView] = cockpit.mirrors;
+  try {
+    if (mirrorView) {
+      renderer.setRenderTarget(mirrorView.rt);
+      renderer.render(scene, mirrorView.cam);
+      renderer.setRenderTarget(null);
+    }
+    renderer.setScissor(0, 0, 1, 1);
+    renderer.setScissorTest(true);
+    renderer.render(scene, camera);
+  } finally {
+    renderer.setRenderTarget(null);
+    renderer.setScissorTest(false);
+    renderer.shadowMap.needsUpdate = true;
+  }
+}
+const fleetCars = () => Object.values(VR.fleet ?? {}).flatMap(({ bodies }) => bodies?.slice(0, 1) ?? []);
 export async function warmUp(onStep) {
   const tiles = cityReady(90000, true);
   await Promise.all([VR.fleetReady, crowdReady]);
@@ -530,7 +550,10 @@ export async function warmUp(onStep) {
       clear();
       cool?.();
     }
-    await pipelines.drawUntilReady(() => render(SIM.state === 'street'));
+    await practiseCrash(fleetCars(), VR.list ?? [], () =>
+      pipelines.drawUntilReady(() => render(SIM.state === 'street')),
+    );
+    render(SIM.state === 'street');
     onStep(3, 3);
     return;
   }
@@ -548,23 +571,12 @@ export async function warmUp(onStep) {
   await tiles;
   await Promise.all([surfacesReady(), facadesReady()]);
   if (MAP.info?.city) {
-    await warmCrowd(() => {
-      try {
-        if (mirrorView) {
-          renderer.setRenderTarget(mirrorView.rt);
-          renderer.render(scene, mirrorView.cam);
-          renderer.setRenderTarget(null);
-        }
-        renderer.setScissor(0, 0, 1, 1);
-        renderer.setScissorTest(true);
-        renderer.render(scene, camera);
-      } finally {
-        renderer.setRenderTarget(null);
-        renderer.setScissorTest(false);
-        renderer.shadowMap.needsUpdate = true;
-      }
-    });
+    await warmCrowd(drawOnePoint);
   }
+  await practiseCrash(fleetCars(), VR.list ?? [], () => {
+    renderer.shadowMap.needsUpdate = true;
+    drawOnePoint();
+  });
   render(SIM.state === 'street');
   onStep(total, total);
 }
@@ -599,6 +611,7 @@ function attractMode(now) {
 const turnGaze = { yaw: 0, fov: 0, last: 0 };
 const reducedMotionQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
 const reducedMotion = () => !!reducedMotionQuery?.matches;
+const calmView = () => SIM.opt.carMotion === false || reducedMotion();
 
 const BACK_VIEW = { eye: new THREE.Vector3(0.4, 1.36, 0), fov: 62 };
 function driverCamera(now) {
@@ -654,9 +667,10 @@ function driverCamera(now) {
   const mirLean = lean && Math.abs(HT.leanX) > 0.02 ? Math.sign(HT.leanX) * (Math.abs(HT.leanX) - 0.02) * 0.3 : 0;
   for (const m of cockpit.mirrors) m.cam.rotation.y = Math.PI / 2 + m.yaw + mirLean;
   camera.rotation.y = -Math.PI / 2 + lookYaw + gaze.yaw;
-  camera.rotation.x =
-    lookPitch + (P.pitch || 0) * Math.cos(lookYaw) - 0.07 * Math.max(0, 1 - Math.abs(lookYaw)) - 0.1 * sR - 0.05 * sL;
-  camera.rotation.z = (P.roll || 0) * Math.cos(lookYaw);
+  const steady = headTurn(ownLean(P.ride.body, frameLead(), calmView()), lookYaw + gaze.yaw, calmView());
+  camera.rotation.x = lookPitch + steady.x - 0.07 * Math.max(0, 1 - Math.abs(lookYaw)) - 0.1 * sR - 0.05 * sL;
+  camera.rotation.z = steady.z;
+  headThrow(camera, calmView());
   cockpit.spin.rotation.z = -P.wheel;
 }
 function centreOn(fx, fz) {
@@ -774,7 +788,8 @@ export function pictureReport() {
   };
 }
 function shadowDue() {
-  const base = MAP.info?.city && SIM.state === 'drive' && SIM.shadowEvery === 1 ? 2 : (SIM.shadowEvery ?? 1);
+  const base =
+    MAP.info?.city && ['drive', 'accident'].includes(SIM.state) && SIM.shadowEvery === 1 ? 2 : (SIM.shadowEvery ?? 1);
   if (base <= 0) return false;
   return SIM.frame % shadowTurn(base, level, lowEnd) === 0;
 }
@@ -810,6 +825,7 @@ function drawPicture(street, shownAt) {
     (cutTraffic ? CROWD_CUT : CROWD)[lowEnd ? 'low' : 'full'],
   );
   envFrame();
+  if (!attract) crashFrame(camera, carGroup.position.y, frameLead());
   carGroup.visible = !attract;
   introLine(!attract);
   laneGuide(!attract);

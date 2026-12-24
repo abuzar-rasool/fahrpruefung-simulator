@@ -10,7 +10,6 @@ export const TRAPS = {
   works: 0.5,
   turnban: 0.6,
   free: 0.4,
-  freeGap: 90,
   weights: { noentry: 1, oneway: 1, turnban: 1, works: 1, anlieger: 1 },
 };
 const CLOSURE_SIGN = { anlieger: 'nokfz', works: 'noveh' };

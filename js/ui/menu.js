@@ -2,11 +2,13 @@ import { SIM } from '../core/state.js';
 import { busEmit, busOn } from '../core/events.js';
 import { loadProgress, recordDistance, saveProgress } from '../core/learning.js';
 import { EX } from '../sim/examiner.js';
+import { endAccident } from '../sim/accident.js';
 import { INPUT } from '../input/controls.js';
 import { obBind } from './onboard.js';
 import { speakStop } from '../audio/sound.js';
 import { closeDialog, openDialog } from './dialog.js';
 import { $, bi } from './dom.js';
+import { crashFacts } from './crash-facts.js';
 import { camApply, renderKeys, saveOpt } from './settings.js';
 import { showReport, showResultAgain } from './report.js';
 import { lessonClear } from './lesson-run.js';
@@ -14,7 +16,7 @@ import { APP } from './actions.js';
 import { keepSeedOnce } from './seedui.js';
 import { bindScreens } from './screens.js';
 
-const DRIVEN = ['drive', 'pause', 'crash', 'tip', 'look'];
+const DRIVEN = ['drive', 'pause', 'accident', 'crash', 'tip', 'look'];
 
 export function bindMenu() {
   bindScreens();
@@ -69,6 +71,7 @@ function runNext(act) {
 export function toMenu() {
   if (DRIVEN.includes(SIM.state) && SIM.mode !== 'demo') saveProgress(recordDistance(loadProgress(), EX.dist));
   lessonClear();
+  endAccident();
   speakStop();
   SIM.state = 'menu';
   for (const id of ['pause', 'crash', 'report', 'drive', 'tip', 'faceWait']) $(id).hidden = true;
@@ -83,15 +86,16 @@ export function crashOpen(cause) {
   INPUT.held.clear();
   $('crashDe').textContent = cause.de;
   $('crashEn').textContent = cause.en;
+  const facts = crashFacts(cause.speed);
+  $('crashFacts').hidden = !facts;
+  $('crashFacts').innerHTML = facts ? bi(facts.de, facts.en) : '';
   $('crashExam').hidden = !exam;
   $('crashPractice').hidden = exam;
   const go = $('bRecover');
   const end = $('bCrashEnd');
-  go.innerHTML = exam ? bi('Zum Üben weiterfahren', 'Continue for practice') : bi('Weiterfahren', 'Continue');
+  go.hidden = exam;
   end.innerHTML = exam ? bi('Auswertung ansehen', 'See result') : bi('Beenden und auswerten', 'End and see result');
-  go.classList.toggle('go', !exam);
   end.classList.toggle('go', exam);
-  go.parentElement.prepend(exam ? end : go);
   openDialog($('crash'), $('crashT'));
 }
 export function crashMain() {

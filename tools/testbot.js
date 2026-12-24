@@ -272,6 +272,11 @@ window.BOT = {
         step(DT);
         continue;
       }
+      if (this.bx || this.boxAhead(T)) {
+        this.box(key);
+        step(DT);
+        continue;
+      }
       if (!T || !T.corner) this.ck = null;
       else if (this.ck && this.ck.ph !== 'out') {
         this.corner(key);
@@ -849,6 +854,75 @@ window.BOT = {
     const sp = P.v;
     key('KeyS', !(W.parkFast && rev && P.gear === 'R') && (sp > vt + 0.15 || vt === 0 || (rev && P.gear !== 'R')));
     if (P.hand && K.ph !== 'done') playerAction('hand');
+  },
+  boxAhead(T) {
+    if (!T || T.type !== 'box' || T.phase !== 'in' || P.jx || P.e !== MAP.edges[T.edge]) return false;
+    const way = boxWay(P.e);
+    const start = way.at(0);
+    const dist = (start.x - P.x) * Math.cos(start.h) + (start.z - P.z) * Math.sin(start.h);
+    if (dist < 0 || dist > 35) return false;
+    this.bx = { way, ph: 'appr', t: 0, u: 0 };
+    return true;
+  },
+  box(key) {
+    const K = this.bx;
+    const W = this.wrong;
+    const { way } = K;
+    const into = K.ph === 'appr' || K.ph === 'look' || K.ph === 'in';
+    const back = K.ph !== 'appr' && into === way.backwards;
+    const gear = back ? 'R' : 'D';
+    const q = way.at(K.u);
+    const c = Math.cos(q.h);
+    const s = Math.sin(q.h);
+    const dx = P.x - Math.cos(P.h) * CAR.cRear - (q.x - c * CAR.cRear);
+    const dz = P.z - Math.sin(P.h) * CAR.cRear - (q.z - s * CAR.cRear);
+    const right = dz * c - dx * s;
+    const askew = wrapPi(P.h - q.h);
+    const set = (ph) => Object.assign(K, { ph, t: 0 });
+    let wheelT = 0;
+    let vt = 0;
+    K.t += DT;
+    if (K.ph === 'appr') {
+      const dist = -(dx * c + dz * s);
+      const far = 3 + P.v * 0.6;
+      wheelT = Math.atan((2 * CAR.L * Math.sin(Math.atan2(-right, far) - askew)) / far) * CAR.ratio;
+      const free = !this.lead([[P.x + c * 6, P.z + s * 6, 6]], 0).w;
+      vt = dist > 0.1 && free ? Math.min(ms(20), Math.sqrt(1.8 * dist)) : 0;
+      if (this.i % 20 === 0) {
+        exLook('mirror');
+        if (P.ind !== 1 && !W.parkInd) playerAction('indR');
+      }
+      if (dist <= 0.1 && P.v < 0.05) set('look');
+    } else if (K.ph === 'look' || K.ph === 'lookOut') {
+      if (P.gear !== gear && K.t > 0.3 && this.i % 10 === 0) playerAction('gear');
+      if (!W.parkLook && K.t > 0.6) exLook('shR');
+      if (!W.parkLook && K.t > 1) exLook('shL');
+      wheelT = K.u < way.arc ? way.steer * CAR.ratio : 0;
+      if (K.ph === 'lookOut' && P.ind && this.i % 20 === 0) playerAction(P.ind < 0 ? 'indL' : 'indR');
+      if (P.gear === gear && K.t > 2 && !carComing(P, 7) && !this.someoneBehind()) set(into ? 'in' : 'out');
+    } else if (K.ph === 'in' || K.ph === 'out') {
+      K.u = Math.max(0, K.u + (dx * c + dz * s) * way.sign);
+      const turning = K.u < way.arc ? way.steer : 0;
+      wheelT = (turning + (back ? 3.2 : -3.2) * askew - 0.95 * right) * CAR.ratio;
+      vt = 0.75;
+      if (back && this.someoneBehind()) vt = 0;
+      if (!W.parkLook && this.i % 40 === 0) exLook(this.i % 80 ? 'shR' : 'shL');
+      if (into ? K.u >= way.len - 0.05 : K.u <= 0.05) set(into ? 'stand' : 'gearD');
+    } else if (K.ph === 'stand') {
+      if (EX.task?.phase !== 'in' && K.t > 1) set('lookOut');
+    } else if (P.v < 0.05) {
+      if (P.gear === 'D') this.bx = null;
+      else if (this.i % 10 === 0) playerAction('gear');
+    }
+    wheelT = clamp(wheelT, -WHEEL_MAX, WHEEL_MAX);
+    const err = wheelT - P.wheel;
+    if (K.ph !== 'appr' && Math.abs(err) > 1.2) vt = 0;
+    key('KeyD', err > 0.15);
+    key('KeyA', err < -0.15);
+    key('KeyW', K.ph === 'appr' && P.v < vt - 0.4);
+    key('ShiftLeft', false);
+    key('KeyS', P.v > vt + 0.15 || vt === 0);
+    if (P.hand) playerAction('hand');
   },
   corner(key) {
     const T = EX.task;

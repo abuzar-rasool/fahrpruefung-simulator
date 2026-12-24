@@ -1,68 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
 import {
   FAULT_ICON,
   FAULT_TITLES,
   ICON_VARIANTS,
   TITLE_VARIANTS,
-  admitToast,
   faultIcon,
   faultLabel,
   faultTitle,
   toastMs,
 } from '../../js/ui/faulttitles.js';
 import { ICONS } from '../../js/ui/icons.js';
-
-const SIM_DIR = path.join(import.meta.dirname, '..', '..', 'js', 'sim');
-
-function closingParen(src, open) {
-  let depth = 0;
-  let quote = '';
-  for (let i = open; i < src.length; i++) {
-    const c = src[i];
-    if (quote) {
-      if (c === '\\') i++;
-      else if (c === quote) quote = '';
-    } else if (c === "'" || c === '"' || c === '`') quote = c;
-    else if (c === '(') depth++;
-    else if (c === ')' && --depth === 0) return i;
-  }
-  return src.length;
-}
-
-function firstArgument(call) {
-  let depth = 0;
-  let quote = '';
-  for (let i = 0; i < call.length; i++) {
-    const c = call[i];
-    if (quote) {
-      if (c === '\\') i++;
-      else if (c === quote) quote = '';
-    } else if (c === "'" || c === '"' || c === '`') quote = c;
-    else if (c === '(' || c === '[' || c === '{') depth++;
-    else if (c === ')' || c === ']' || c === '}') depth--;
-    else if (c === ',' && depth === 0) return call.slice(0, i);
-  }
-  return call;
-}
-
-function faultCalls() {
-  const calls = [];
-  for (const file of fs.readdirSync(SIM_DIR).filter((f) => f.endsWith('.js'))) {
-    const src = fs.readFileSync(path.join(SIM_DIR, file), 'utf8');
-    for (const m of src.matchAll(/\b(exFault|exPraise|exCrash)\(/g)) {
-      if (/function\s+$/.test(src.slice(Math.max(0, m.index - 12), m.index))) continue;
-      const open = m.index + m[0].length - 1;
-      const call = src.slice(open + 1, closingParen(src, open));
-      const codes = [...firstArgument(call).matchAll(/'([^']+)'/g)].map((q) => q[1]);
-      const texts = [...call.matchAll(/'((?:[^'\\]|\\.)*)'/g)].map((q) => q[1]);
-      calls.push({ file, codes, texts });
-    }
-  }
-  return calls;
-}
+import { faultCalls } from '../helpers/fault-calls.js';
 
 const withSides = (texts) => [...texts, texts.join('links'), texts.join('rechts')];
 const words = (t) => t.trim().split(/\s+/).length;
@@ -76,24 +25,15 @@ test('every fault code the examiner can give has a short title in German and Eng
   assert.deepEqual(missing, [], 'add a short title to FAULT_TITLES in js/ui/faulttitles.js');
 });
 
-test('every short fault title has at most five words in each language', () => {
+test('every short fault title fits its card: one to five words and at most 24 characters in each language', () => {
   const titles = [
     ...Object.values(FAULT_TITLES),
     ...Object.values(TITLE_VARIANTS).flatMap((list) => list.map(([, de, en]) => [de, en])),
   ];
-  for (const [de, en] of titles) {
-    assert.ok(words(de) >= 1 && words(de) <= 5, de);
-    assert.ok(words(en) >= 1 && words(en) <= 5, en);
+  for (const title of titles) {
+    assert.equal(title.length, 2);
+    for (const t of title) assert.ok(t.trim() && words(t) <= 5 && t.length <= 24, t);
   }
-});
-
-test('every short fault title has at most 24 characters in each language', () => {
-  const titles = [
-    ...Object.values(FAULT_TITLES),
-    ...Object.values(TITLE_VARIANTS).flatMap((list) => list.map(([, de, en]) => [de, en])),
-  ];
-  const long = titles.flat().filter((t) => t.length > 24);
-  assert.deepEqual(long, []);
 });
 
 test('every fault code has an icon that exists', () => {
@@ -205,25 +145,6 @@ test('a serious fault stays on screen longer than a minor one, and a fail longer
   assert.ok(ms(1) >= 3500);
   assert.ok(ms(2) > ms(1));
   assert.ok(ms(3) > ms(2));
-});
-
-test('a minor fault never replaces a serious one during its display time', () => {
-  const serious = { code: 'yellow', sev: 2, t: 1000 };
-  const minor = { code: 'mir', sev: 1 };
-  assert.equal(admitToast(serious, minor, 1100), 'drop');
-  assert.equal(admitToast(serious, minor, 1000 + toastMs(serious) - 1), 'drop');
-  assert.equal(admitToast(serious, minor, 1000 + toastMs(serious)), 'show');
-  assert.equal(admitToast(serious, { code: 'turnok', sev: 0 }, 1100), 'drop');
-});
-
-test('a fault that is as bad or worse replaces the one on screen at once', () => {
-  assert.equal(admitToast(null, { code: 'mir', sev: 1 }, 0), 'show');
-  assert.equal(admitToast({ code: 'mir', sev: 1, t: 1000 }, { code: 'sh', sev: 1 }, 1001), 'show');
-  assert.equal(admitToast({ code: 'mir', sev: 1, t: 1000 }, { code: 'red', sev: 3 }, 1001), 'show');
-});
-
-test('the same fault twice refreshes its card instead of adding a second one', () => {
-  assert.equal(admitToast({ code: 'mir', sev: 1, t: 1000 }, { code: 'mir', sev: 1 }, 1500), 'refresh');
 });
 
 test('a card label has no language separator, so a language change cannot cut it in half', () => {

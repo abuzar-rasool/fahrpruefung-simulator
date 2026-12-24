@@ -1,27 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
 import { MAP, sigState } from '../../js/core/map.js';
-import { useFitTable } from '../../js/core/kerbs.js';
 import { SIGN_IMG } from '../../js/data/signs.js';
 import { clearances, roadIndex } from '../../js/render/carriageways.js';
 import { PIC_ONLY, streetProps } from '../../js/render/streetprops.js';
-import { CITY_GRAPH, useCity } from '../helpers/fingerprint.js';
+import { useCity } from '../helpers/fingerprint.js';
 import { town } from '../helpers/game.js';
 
-const FITS = path.join(path.dirname(CITY_GRAPH), 'fits.json');
 const MARGIN = 0.5;
 const drawn = (t) => !PIC_ONLY.test(t) || t in SIGN_IMG;
 
 function city() {
-  useFitTable(JSON.parse(fs.readFileSync(FITS, 'utf8')));
   useCity(7, 'exam');
   return streetProps(MAP, { has: drawn, lampProps: true });
 }
 
 test.after(() => {
-  useFitTable(null);
   MAP.city = false;
   MAP.town = undefined;
   MAP.built = false;
@@ -98,7 +92,6 @@ test('every signal approach in the city keeps a signal head and every stop and g
 });
 
 test('the carriageway shapes cover the lanes and turn paths that cars drive on', () => {
-  useFitTable(JSON.parse(fs.readFileSync(FITS, 'utf8')));
   useCity(7, 'exam');
   const roads = roadIndex(MAP);
   let all = 0;

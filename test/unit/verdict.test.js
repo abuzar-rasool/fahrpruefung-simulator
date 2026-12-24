@@ -95,6 +95,14 @@ test('the written rule matches the judge: 6 minor pass, 1 serious with 3 minor i
   assert.equal(examWith(1, 4).verdict, 'fail');
 });
 
+test('praise is counted on its own and never changes the verdict', () => {
+  const { faults } = EX;
+  EX.faults = [fault(2, 1), fault(1, 2), fault(1, 3), ...[4, 5, 6, 7, 8].map((at) => fault(0, at))];
+  const { good, light, severe, fatal, verdict } = exSummary();
+  EX.faults = faults;
+  assert.deepEqual([good, light, severe, fatal, verdict], [5, 2, 1, 0, 'border']);
+});
+
 test('a mock test that ended early gets no verdict', () => {
   const summary = { light: 0, severe: 2, fatal: 0, verdict: 'fail', time: 60, dist: 800 };
   const r = driveVerdict({ kind: 'exam', summary, incomplete: true });

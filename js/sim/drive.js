@@ -1,5 +1,6 @@
 import { beginSweep } from './contact.js';
 import { busEmit } from '../core/events.js';
+import { bayDepth } from '../core/bays.js';
 import { MAP, START, buildMap } from '../core/map.js';
 import { CW, entryS } from '../core/carriageway.js';
 import { useAutobahn } from '../core/autobahn.js';
@@ -24,12 +25,15 @@ import {
 import { CAR, P, WHEEL_MAX, gearboxStep, playerReset, playerStep } from './player.js';
 import { kerbGuardFor, laneCurvatureFor, speedHelpOn, turnDragFor, turnLoadFor } from './keyassist.js';
 import { kerbDeflect, kerbResist, liveCorners, onPavement } from './kerb.js';
+import { rideStep } from './road-feel.js';
 import { TR, trafficInit, trafficStep, updatePlayerNav } from './traffic.js';
 import { onYard } from '../core/kerbs.js';
 import { levelAt } from '../core/levels.js';
-import { stagePlace, stageStep } from './topic-run.js';
+import { stagePlace } from './topic-run.js';
 import { streetQuiet } from './street-events.js';
 import { closeScene, openScene, sceneJudge, sceneTraffic } from './junction-scene.js';
+import { junctionLookInit, junctionLookStep } from './junction-look.js';
+import { runJudge, runTraffic, startRun } from './situation-run.js';
 import { INTRO, closeIntro, introCurvature, introPedals, introStep, openIntro } from './intro-run.js';
 
 export const OFF_ROAD_SECONDS = 3;
@@ -96,14 +100,12 @@ function placeAtSpot(spot) {
 
 function followPlan({ plan, stage }) {
   EX.plan = plan.map((step) => ({ ...step }));
-  EX.trapBook.lastT = Infinity;
   stagePlace(stage);
 }
 
 export function startSimDrive(mode, keepConditions = false, spot = null) {
   closeScene();
   closeIntro();
-  stagePlace(null);
   buildMap();
   if (MAP.ab) useAutobahn(MAP, spot?.ab || 'main');
   if (MAP.info.city) for (const st of MAP.route) if (MAP.nodes[st.node]) liveCorners(MAP.nodes[st.node]);
@@ -122,6 +124,8 @@ export function startSimDrive(mode, keepConditions = false, spot = null) {
   trafficInit(P);
   if (custom) clearAround(P.x, P.z, 36);
   exInit(mode === 'free' ? 'free' : 'exam', P);
+  junctionLookInit();
+  startRun(mode, !!(custom && spot.plan));
   if (custom && !spot.parked) EX.started = true;
   if (custom) exRoam(spot);
   if (custom && spot.plan) followPlan(spot);
@@ -148,6 +152,7 @@ export function jumpToSpot(spot) {
   Object.assign(EX, { crash: null, fade: null, teleport: null, plan: [], timers: {}, started: !spot.parked });
   EX.ab.zone = null;
   exRoam(spot);
+  startRun('free');
   updatePlayerNav(P);
   P.navEv.length = 0;
   resetWatch();
@@ -222,13 +227,16 @@ export function driveStep(dt, ctl, looks) {
     }
   }
   updatePlayerNav(P);
+  rideStep(dt, P, TR.time, EX.task && EX.task.corner ? EX.task.I.n : null);
   sceneTraffic(dt);
+  runTraffic(dt);
   trafficStep(dt);
   exStep(dt, sweep);
+  if (!AP.on) junctionLookStep();
   sceneJudge();
+  runJudge(dt);
   introStep(dt);
   trailStep(P, EX);
-  stageStep(P);
   watchOffRoad(dt);
   if (EX.ab.zone != null && P.ind && !AP.on) {
     if (EX.t - EX.ab.lcT > 1.5 && EX.t - EX.ab.lcT < 1.7 && Math.abs(lateralSpeed(P)) < 0.3) P.ind = 0;
@@ -258,7 +266,10 @@ function offRoadGap() {
   const loc = P.loc;
   if (!loc) return Infinity;
   if (onYard(P.x, P.z)) return -1;
-  const gap = loc.dist - loc.e.hw - (EX.inBay ? Math.max(2.8, offRoadMargin(loc.e, loc)) : offRoadMargin(loc.e, loc));
+  const gap =
+    loc.dist -
+    loc.e.hw -
+    (EX.inBay ? Math.max(bayDepth(loc.e.bay) + 0.3, offRoadMargin(loc.e, loc)) : offRoadMargin(loc.e, loc));
   if (gap <= 0 || !P.jx) return gap;
   let nearest = Infinity;
   for (const c of P.jx.node.conns) nearest = Math.min(nearest, c.poly.project(P.x, P.z).dist);

@@ -2,7 +2,6 @@ import { MAP } from '../js/core/map.js';
 import { SIM } from '../js/core/state.js';
 import { EX } from '../js/sim/examiner.js';
 import { AP } from '../js/sim/autopilot.js';
-import { JAM } from '../js/sim/jam.js';
 import { driveStep, startSimDrive } from '../js/sim/drive.js';
 import { useCity } from '../test/helpers/fingerprint.js';
 
@@ -23,7 +22,6 @@ if (!/^(city|exam|full)$/.test(kind || '') || !list.length || list.some((s) => !
 const bad = [];
 for (const seed of list) {
   SIM.opt.townStyle = 'auto';
-  JAM.drives = 0;
   const t0 = process.cpuUsage();
   useCity(seed, kind);
   const plan = MAP.info.plan || {};

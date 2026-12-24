@@ -121,6 +121,41 @@ test('changing lanes with indicator, mirror and shoulder check in time is no fau
   for (const code of ['lcInd', 'lcMir', 'lcSh']) assert.ok(!faults.includes(code), code + ' in ' + faults);
 });
 
+function overToTheLeftBehindAQueue({ looks, wait }) {
+  const { n, e, a, c, lanes } = multiLaneTurns().find(
+    (t) => t.c.turn === 'left' && !t.c.appr && t.lanes.length === 2 && t.lanes[0].len > 90,
+  );
+  start(e, a.inIdx);
+  const at = (lane, back) => lane.at(lane.len - back);
+  const path = new Poly([
+    ...[80, 70, 60, 50, 40].map((back) => at(lanes[0], back)),
+    ...[34, 30, 26, 22, 18].map((back) => at(lanes[1], back)),
+  ]);
+  let stopped = false;
+  const faults = driveAlong(path, n, c.out, (s) => {
+    P.ind = -1;
+    if (looks && !stopped && Math.round(s * 10) % 10 === 0) {
+      exLook('mirror');
+      exLook('shL');
+    }
+    if (stopped || s < 1 || P.ln !== 1) return;
+    stopped = true;
+    P.v = P.sv = 0;
+    for (let t = 0; t < wait * 60; t++) {
+      updatePlayerNav(P);
+      exStep(1 / 60);
+    }
+    P.v = P.sv = 6;
+  });
+  assert.ok(stopped, 'the car never crossed the line');
+  return faults.filter((code) => /^lc/.test(code));
+}
+
+test('a red light in the middle of a lane change asks for no second look over the shoulder', () => {
+  assert.deepEqual(overToTheLeftBehindAQueue({ looks: true, wait: 30 }), []);
+  assert.deepEqual(overToTheLeftBehindAQueue({ looks: false, wait: 30 }), ['lcMir', 'lcSh']);
+});
+
 test('a signal that comes less than a second before the lane change is late, only one that is off is missing', () => {
   let changedAt = 0;
   let lane = 0;
@@ -148,17 +183,4 @@ test('a bend in a street with two lanes is no junction: the car keeps its lane a
   const bends = MAP.nodeList.filter((n) => n.type === 'pass' && n.arms.some((a) => a.e.lanes));
   assert.ok(bends.length > 0);
   for (const n of bends) for (const c of n.conns) assert.ok(!c.lead, n.id + ' ' + c.id);
-});
-
-test('no road works squeeze a street with several lanes per direction into one', () => {
-  for (let seed = 1; seed <= 12; seed++) {
-    useCity(seed);
-    const squeezed = MAP.edgeList.filter((e) => e.narrow && e.lanes);
-    assert.deepEqual(
-      squeezed.map((e) => e.id),
-      [],
-      'seed ' + seed,
-    );
-  }
-  cityBuilt = false;
 });

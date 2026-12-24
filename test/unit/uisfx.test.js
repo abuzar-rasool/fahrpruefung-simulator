@@ -1,9 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { SIM } from '../../js/core/state.js';
 import { UI_SFX_KINDS, bindUiSounds, uiAudioUnlock, uiMusic, uiSfx } from '../../js/audio/uisfx.js';
 import { packUiAudio } from '../../tools/pack_ui_audio.js';
 
+const ROOT = path.join(import.meta.dirname, '..', '..');
 const BED = 'menu-bed';
 async function bedPlaying(audio) {
   for (let i = 0; i < 200 && audio.log.played.at(-1) !== BED; i++) await new Promise((ok) => setImmediate(ok));
@@ -101,19 +104,18 @@ function fakeControl({ tag = 'BUTTON', type = '', attrs = {}, disabled = false, 
   return el;
 }
 
-test('every menu sound kind is listed', () => {
-  assert.deepEqual(UI_SFX_KINDS, [
-    'hover',
-    'select',
-    'back',
-    'toggle',
-    'whoosh',
-    'confirm',
-    'error',
-    'reveal',
-    'pass',
-    'fail',
-  ]);
+test('every sound that a button or a page asks for exists, and no sound is left unused', () => {
+  const sources = ['js/app', 'js/ui', '.'].flatMap((folder) =>
+    fs
+      .readdirSync(path.join(ROOT, folder))
+      .filter((name) => /\.(js|html)$/.test(name))
+      .map((name) => fs.readFileSync(path.join(ROOT, folder, name), 'utf8')),
+  );
+  const asked = new Set(sources.flatMap((text) => [...text.matchAll(/data-sfx="([a-z]+)"/g)].map((m) => m[1])));
+  for (const text of sources)
+    for (const [, kinds] of text.matchAll(/uiSfx\((.*)\)/g))
+      for (const [, , kind] of kinds.matchAll(/(^|[?:] )'([a-z]+)'/g)) asked.add(kind);
+  assert.deepEqual([...asked].sort(), [...UI_SFX_KINDS].sort());
 });
 
 test('menu sounds stay silent and never throw when there is no browser audio', () => {

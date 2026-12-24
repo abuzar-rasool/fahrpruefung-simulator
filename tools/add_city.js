@@ -5,6 +5,7 @@ import { parseArgs } from 'node:util';
 import { MAP, buildPieceMap, setCityGraph } from '../js/core/map.js';
 import { CITY_BY_ID } from '../js/data/cities.js';
 import { writeFits } from './build_city_fits.js';
+import { writeBays } from './city_bays.js';
 import { groundCover } from './build_ground_cover.js';
 import { buildSkyline } from './build_skyline.js';
 import { buildFacts } from './build_street_facts.js';
@@ -13,7 +14,7 @@ import { CACHE, RECORDS, ROOT, cityRecord, fallbacks, packDir, sourcesOf } from 
 import { buildPack } from './generate_city.js';
 
 const TILE = /^t_-?\d+_-?\d+\.bin$/;
-const PACK = /^(graph|index|facts|fits)\.json$|^cover\.bin$/;
+const PACK = /^(graph|index|facts|fits|bays)\.json$|^cover\.bin$/;
 const NOT_INPUT = ['add_city.js', 'city_check.js'];
 const isPackFile = (name) => PACK.test(name) || TILE.test(name);
 
@@ -120,6 +121,7 @@ export async function addCity(id, { manifest = RECORDS, out, offline = false, fr
     ...(aerial ? [['ground', () => groundCover(dir, record, offline)]] : []),
     ['facts', () => buildFacts(record, dir, { offline })],
     ['kerbs', () => writeFits(dir, id)],
+    ['bays', () => writeBays(dir, id)],
   ]);
   console.log('check');
   const checks = [checkPack(dir, record)];

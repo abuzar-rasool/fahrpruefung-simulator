@@ -8,6 +8,7 @@ export const LAYERS = [
   'faceWait',
   'tip',
   'crash',
+  'safety',
   'report',
   'ob',
   'freeSpot',

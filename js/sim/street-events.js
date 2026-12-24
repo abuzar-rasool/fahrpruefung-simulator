@@ -1,5 +1,5 @@
 import { Poly, clamp, hyp, ms, mulberry32, wrapPi } from '../core/util.js';
-import { MAP, START, realTown } from '../core/map.js';
+import { MAP, START, driveDice } from '../core/map.js';
 
 export const VAN = {
   len: 5.9,
@@ -22,14 +22,15 @@ export const HURRY = {
   wetDecel: 3,
   margin: 3,
   pause: 0.5,
+  run: 10,
   ahead: 6,
   minBusTime: 9,
   busWaits: 70,
 };
 
 const QUOTA = {
-  exam: { van: 1, vanChance: 0.7, vanRest: 0, hurry: 1, hurryChance: 0.6, hurryRest: 0 },
-  free: { van: 99, vanChance: 1, vanRest: 200, hurry: 99, hurryChance: 0.7, hurryRest: 240 },
+  exam: { van: 1, chance: 0.7, rest: 0 },
+  free: { van: 99, chance: 1, rest: 200 },
 };
 const VAN_ODDS = { main: 0.4, town: 0.35, zone: 0.25 };
 const FIRST = 50;
@@ -40,11 +41,9 @@ const BUS_CYCLE = 64;
 const BUS_STAYS = 26;
 const BUS_CLOCK = 12;
 const DOORS_OPEN = 12;
-const HURRY_ID = 920000;
 const COATS = [0xc0392b, 0x2e6f95, 0xd4a017, 0x5b3a8c, 0x3d5a40];
 
 export const STREET = {
-  drives: 0,
   rng: mulberry32(1),
   mode: 'exam',
   van: null,
@@ -53,8 +52,6 @@ export const STREET = {
   lookT: 0,
   tried: new Map(),
   hurry: null,
-  hurriesLeft: 0,
-  hurryT: 0,
   busVisit: null,
   pull: null,
 };
@@ -68,21 +65,17 @@ const headingOf = (d) => Math.atan2(d.dz, d.dx);
 
 export function streetReset() {
   if (STREET.van) reopenLane(STREET.van);
-  Object.assign(STREET, { van: null, hurry: null, busVisit: null, vansLeft: 0, hurriesLeft: 0, tried: new Map() });
+  Object.assign(STREET, { van: null, hurry: null, busVisit: null, vansLeft: 0, tried: new Map() });
 }
 
 export function streetInit(mode) {
-  const town = realTown();
-  const name = [...(town ? town.id : '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 0);
-  const rng = mulberry32((MAP.seed * 6151 + name + STREET.drives++ * 131 + 29) | 0);
+  const rng = driveDice(29, mode);
   const q = QUOTA[mode] || QUOTA.free;
   Object.assign(STREET, {
     rng,
     mode,
-    vansLeft: rng() < q.vanChance ? q.van : 0,
+    vansLeft: rng() < q.chance ? q.van : 0,
     vanT: FIRST + rng() * 60,
-    hurriesLeft: q.hurry,
-    hurryT: FIRST,
     lookT: 0,
     tried: new Map(),
     busVisit: null,
@@ -92,7 +85,6 @@ export function streetInit(mode) {
 
 export function streetQuiet() {
   STREET.vansLeft = 0;
-  STREET.hurriesLeft = 0;
 }
 
 const nearTask = (e) =>
@@ -188,7 +180,7 @@ export function parkVan(TR, { e, idx, s }) {
 }
 
 function reopenLane(van) {
-  delete van.e.narrow;
+  van.e.narrow = undefined;
   van.e.lane[van.idx] = van.lane;
 }
 
@@ -271,7 +263,7 @@ export function vanStep(dt, TR, P, plan, quiet, queued = () => false) {
   STREET.lookT = LOOK_EVERY;
   if (!lookForVan(TR, P, plan, queued)) return;
   STREET.vansLeft--;
-  STREET.vanT = TR.time + (QUOTA[STREET.mode] || QUOTA.free).vanRest;
+  STREET.vanT = TR.time + (QUOTA[STREET.mode] || QUOTA.free).rest;
 }
 
 export function sideGap(P, car) {
@@ -333,9 +325,9 @@ export function hurryLine(bus) {
   return s > e.trimA + 8 && s < e.len - e.trimB - 8 ? s : null;
 }
 
-function hiddenByParked(TR, P, e, s, from) {
+function hiddenByParked(TR, dir, e, s, from) {
   const q = e.poly.at(s);
-  const travel = P.dir === 0 ? 1 : -1;
+  const travel = dir === 0 ? 1 : -1;
   return TR.parked.some((c) => {
     if (c.type !== 'car' || hyp(c.x - q.x, c.z - q.z) > 22) return false;
     const r = e.poly.project(c.x, c.z);
@@ -346,37 +338,39 @@ function hiddenByParked(TR, P, e, s, from) {
   });
 }
 
-function sendHurrying(TR, P, run) {
-  const bus = TR.bus;
+function waitingPerson(TR, bus, dir, seen) {
   const e = bus.e;
   const s = hurryLine(bus);
   const from = bus.idx === 0 ? -1 : 1;
-  if (s == null || hiddenByParked(TR, P, e, s, from)) return null;
+  if (hiddenByParked(TR, dir, e, s, from)) return null;
   const q = e.poly.at(s);
   const outX = -q.dz * from;
   const outZ = q.dx * from;
   const walk = e.hw + Math.max(0.7, (e.sw || 2) - 0.45);
-  const beyond = P.dir === 0 ? 1 : -1;
+  const beyond = dir === 0 ? 1 : -1;
+  const x = q.x + outX * walk + q.dx * beyond * HURRY.run;
+  const z = q.z + outZ * walk + q.dz * beyond * HURRY.run;
+  if (seen(x, z)) return null;
   const person = {
-    id: HURRY_ID + STREET.drives * 100 + STREET.hurriesLeft,
+    id: TR.nextId++,
     type: 'ped',
     hurry: true,
     e,
     cs: s,
     cx: q.x,
     cz: q.z,
-    x: q.x + outX * walk + q.dx * beyond * run,
-    z: q.z + outZ * walk + q.dz * beyond * run,
+    x,
+    z,
     dirX: -q.dx * beyond,
     dirZ: -q.dz * beyond,
     acrossX: -outX,
     acrossZ: -outZ,
-    run,
+    run: HURRY.run,
     h: Math.atan2(-q.dz * beyond, -q.dx * beyond),
-    v: HURRY.speed,
+    v: 0,
     len: 0.5,
     wid: 0.5,
-    state: 'run',
+    state: 'stand',
     onRoad: false,
     t: 0,
     waitT: 0,
@@ -384,13 +378,13 @@ function sendHurrying(TR, P, run) {
   };
   if (MAP.info.city) person.heightEdge = e;
   TR.peds.push(person);
-  STREET.hurry = { p: person, slowest: Infinity, v0: P.v, near: false };
   return person;
 }
 
 export function hurryPersonStep(p, dt, TR, wet) {
   const e = p.e;
   const out = -((p.x - p.cx) * p.acrossX + (p.z - p.cz) * p.acrossZ);
+  if (p.state === 'stand') return;
   if (p.state === 'run') {
     p.run -= p.v * dt;
     if (p.run <= 0) {
@@ -442,29 +436,35 @@ function holdBus(bus, visit, dt) {
   visit.held += dt;
 }
 
-function comesToBus(P, bus, plan, room) {
-  if (P.jx ? P.conn?.out === bus.e : P.e === bus.e) return room == null || room > 0;
-  return plan.slice(0, 2).some((st) => st.out === bus.e.id);
+function wayToBus(P, bus, plan, room) {
+  if (P.jx && P.conn?.out === bus.e) return P.conn.outIdx;
+  if (!P.jx && P.e === bus.e) return room > 0 ? P.dir : null;
+  const step = plan.slice(0, 2).find((st) => st.out === bus.e.id);
+  return step ? (bus.e.na.id === step.node ? 0 : 1) : null;
 }
 
 const roomToLine = (P, bus, s) => (P.jx || P.e !== bus.e ? null : (P.dir === 0 ? s - P.es : P.es - s) - P.len / 2);
 
-export function hurryStage(dt, TR, P, plan, quiet, wet) {
+function endVisit() {
+  const { person } = STREET.busVisit || {};
+  if (person) Object.assign(person, { state: 'missed', waitT: 1 });
+  STREET.busVisit = null;
+}
+
+export function hurryStage(dt, TR, P, plan, { wanted, quiet, wet, seen }) {
   const bus = TR.bus;
   const s = bus ? hurryLine(bus) : null;
   if (s == null || STREET.hurry) return null;
   const room = roomToLine(P, bus, s);
-  if (!comesToBus(P, bus, plan, room)) {
-    STREET.busVisit = null;
+  const dir = wanted ? wayToBus(P, bus, plan, room) : null;
+  if (dir == null) {
+    endVisit();
     return null;
   }
-  const quota = QUOTA[STREET.mode] || QUOTA.free;
-  STREET.busVisit ??= {
-    wanted: STREET.hurriesLeft > 0 && TR.time > STREET.hurryT && STREET.rng() < quota.hurryChance,
-    held: 0,
-  };
-  const visit = STREET.busVisit;
-  if (!visit.wanted || !(visit.planned ||= quiet)) return null;
+  const visit = (STREET.busVisit ??= { planned: false, person: null, held: 0 });
+  if (!(visit.planned ||= quiet)) return null;
+  visit.person ??= waitingPerson(TR, bus, dir, seen);
+  if (!visit.person) return null;
   if (!bus.haz) {
     callBus(TR, P);
     return null;
@@ -474,12 +474,12 @@ export function hurryStage(dt, TR, P, plan, quiet, wet) {
     if (visit.held < HURRY.busWaits && busTimeLeft(TR, bus) < BUS_STAYS - 4) holdBus(bus, visit, dt);
     return null;
   }
-  if (!quiet || spare < HURRY.pause + 1.4 || bus.hazT < 1 || busTimeLeft(TR, bus) < HURRY.minBusTime) return null;
-  const person = sendHurrying(TR, P, clamp((spare - HURRY.pause - 1) * HURRY.speed, 1, 10));
-  visit.wanted = false;
-  if (!person) return null;
-  STREET.hurriesLeft--;
-  STREET.hurryT = TR.time + quota.hurryRest;
+  const { person } = visit;
+  const needs = HURRY.run / HURRY.speed + HURRY.pause + 1;
+  if (!quiet || spare < needs || bus.hazT < 1 || busTimeLeft(TR, bus) < HURRY.minBusTime) return null;
+  Object.assign(person, { state: 'run', v: HURRY.speed });
+  STREET.hurry = { p: person, slowest: Infinity, v0: P.v, near: false };
+  STREET.busVisit = null;
   return person;
 }
 

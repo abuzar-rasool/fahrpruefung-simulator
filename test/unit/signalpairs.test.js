@@ -1,11 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MAP, sigState } from '../../js/core/map.js';
-import { mulberry32, setRng } from '../../js/core/util.js';
-import { TR, laneClear, mkVeh, placeOnLane, trafficInit, trafficStep } from '../../js/sim/traffic.js';
+import { MAP, sigState, yieldsTo } from '../../js/core/map.js';
+import { hyp, mulberry32, setRng } from '../../js/core/util.js';
+import { TR, laneClear, mkVeh, mustWait, placeOnLane, trafficInit, trafficStep } from '../../js/sim/traffic.js';
 import { useCity } from '../helpers/fingerprint.js';
 
 const CYCLE = 52;
+const NEAR = 250;
+
+useCity(1);
 
 test.after(() => {
   MAP.town = null;
@@ -19,7 +22,6 @@ const inbound = (n) => n.arms.filter((a) => a.canIn).map((a) => a.e.id);
 const green = (n, id, t) => sigState(n, id, t, 'straight') === 'g';
 
 test('two lights joined by a short median run one program, and the median opens before the cross street and closes after it', () => {
-  useCity(1);
   const list = links();
   assert.ok(list.length >= 30, `only ${list.length} signal pairs kept apart`);
   for (const e of list) {
@@ -65,7 +67,6 @@ const throughBoth = (from, e, to) => {
 };
 
 test('lights a few metres apart are green together, so more than one car gets through both', () => {
-  useCity(1);
   const shares = [];
   for (const e of MAP.edgeList) {
     if (e.na.type !== 'light' || e.nb.type !== 'light') continue;
@@ -88,7 +89,6 @@ test('lights a few metres apart are green together, so more than one car gets th
 });
 
 test('a longer cycle still shows every light in the right order, and never green for both streets', () => {
-  useCity(1);
   const next = { r: 'ry', ry: 'g', g: 'y', y: 'r' };
   const lights = MAP.nodeList.filter((n) => n.sigCycle && !n.paired);
   assert.ok(lights.length > 20, 'coordinated lights: ' + lights.length);
@@ -112,7 +112,6 @@ test('a longer cycle still shows every light in the right order, and never green
 });
 
 test('no car turns back through a median: a car that came into it by turning does not turn the same way out of it', () => {
-  useCity(1);
   setRng(mulberry32(3));
   trafficInit(null);
   const e = links().find((q) => !q.oneway);
@@ -127,10 +126,73 @@ test('no car turns back through a median: a car that came into it by turning doe
   }
 });
 
+function leftTurnsOutOfMedian() {
+  return links().flatMap((e) =>
+    [e.na, e.nb].flatMap((n) =>
+      (n.connMap[e.id] || [])
+        .filter((c) => c.turn === 'left' && !c.bike)
+        .flatMap((c) => n.conns.filter((o) => !o.bike && o.out === e && yieldsTo(c, o)).map((o) => ({ n, c, o }))),
+    ),
+  );
+}
+
+test('the automatic driver in a median lets an oncoming car pass and only goes first when that car waits', () => {
+  useCity(1);
+  trafficInit(null);
+  const meetings = leftTurnsOutOfMedian().filter(({ n, c, o }) => {
+    const both = (t) => green(n, c.in.id, t) && green(n, o.in.id, t);
+    const t = Array.from({ length: CYCLE }, (_, k) => k).find((k) => both(k) && both(k + 3));
+    if (t == null) return false;
+    TR.time = t;
+    const comes = { v: 10, apNode: n, apConn: o, apDist: 25, waiting: false };
+    const oncoming = Object.assign(mkVeh('car'), comes);
+    const learner = () => Object.assign(mkVeh('car'), { isGhost: true });
+    TR.veh = [oncoming];
+    assert.equal(mustWait(learner(), n, c, 1, 1 / 60, false), 2, c.id + ' in front of ' + o.id);
+    Object.assign(oncoming, { waiting: true });
+    assert.equal(mustWait(learner(), n, c, 1, 1 / 60, false), 0, c.id + ' although ' + o.id + ' waits');
+    return true;
+  });
+  assert.ok(meetings.length >= 5, 'found ' + meetings.length);
+});
+
+test('two left-turning cars that meet in a short median get out of it, also with a car behind each of them', () => {
+  useCity(1);
+  setRng(mulberry32(1));
+  trafficInit(null);
+  TR.veh = [];
+  const e = MAP.edges.q3088;
+  const from = [
+    [e.na, 0],
+    [e.nb, 1],
+  ].map(([n, idx]) => ({ idx, into: n.conns.find((c) => c.out === e && c.outIdx === idx && c.turn === 'straight') }));
+  const ends = [e.nb, e.na].map((n) => n.connMap[e.id].find((c) => c.turn === 'left' && !c.bike));
+  const cars = from.flatMap(({ idx, into }) =>
+    [0, 1].map((behind) => {
+      const v = mkVeh('car');
+      const [on, side] = [into.in, into.inIdx];
+      placeOnLane(v, on, side, on.lane[side].len - 3 - behind * 7);
+      v.next = into;
+      v.after = { e, idx, c: ends[idx] };
+      v.v = 6;
+      return v;
+    }),
+  );
+  TR.veh.push(...cars);
+  TR.time = 0;
+  while (!from.every(({ into }) => green(into.node, into.in.id, TR.time))) TR.time += 0.5;
+  const out = new Set();
+  for (let k = 0; k < 30 * CYCLE; k++) {
+    trafficStep(1 / 30);
+    for (const v of cars)
+      if (TR.veh.includes(v) && !v.conn && v.e !== e && !from.some(({ into }) => into.in === v.e)) out.add(v);
+  }
+  assert.equal(out.size, 4, `${out.size} of 4 cars came out of the median within one cycle`);
+});
+
 const inMedian = (v) => (v.conn ? v.conn.in.pairLink || v.conn.out.pairLink : !!v.e.pairLink);
 
 function flood(streets, seconds) {
-  useCity(1);
   setRng(mulberry32(1));
   trafficInit(null);
   TR.veh = [];
@@ -147,6 +209,7 @@ function flood(streets, seconds) {
     const t = k * dt;
     if (t >= next) {
       next = t + 2.5;
+      TR.veh = TR.veh.filter((v) => nodes.some((n) => hyp(v.x - n.x, v.z - n.z) < NEAR));
       for (const a of arms) {
         const ln = a.e.lane[a.inIdx];
         const s = Math.max(2, ln.len - 70);

@@ -1,15 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAP, sigState, yieldsTo } from '../../js/core/map.js';
+import { CITIES } from '../../js/data/cities.js';
 import { liesOnOtherRoad } from '../../js/core/shared-lanes.js';
 import { clamp, hyp } from '../../js/core/util.js';
 import { P, playerReset } from '../../js/sim/player.js';
-import { SITUATIONS, crossingPeds } from '../../js/sim/situations.js';
+import { crossingPeds, situationOf } from '../../js/sim/situations.js';
 import {
   TR,
   boxGap,
   chooseNext,
   endNode,
+  hideout,
   mkPed,
   mkVeh,
   mustWait,
@@ -22,6 +24,7 @@ import {
   stepVeh,
   trafficInit,
   trafficStep,
+  unseen,
   updatePlayerNav,
 } from '../../js/sim/traffic.js';
 import { REAL_TOWNS, connection, realTown } from '../helpers/real-town.js';
@@ -170,18 +173,31 @@ test('nobody appears beside a zebra that the learner already sees', () => {
     for (const p of TR.peds) {
       if (known.has(p.id)) continue;
       known.add(p.id);
-      if (p.zebra && hyp(p.x - P.x, p.z - P.z) < 68) near.push(Math.round(hyp(p.x - P.x, p.z - P.z)));
+      if (p.zebra && !unseen(P, p.x, p.z)) near.push(Math.round(hyp(p.x - P.x, p.z - P.z)));
     }
   }
   assert.deepEqual(near, []);
 });
 
+const CAR_OFF_KERB = 1.05;
+function parkBeside(e, s, side) {
+  const q = e.poly.at(s);
+  const lat = side * (e.hw + Math.min(CAR_OFF_KERB, e.sw * 0.55));
+  const at = { x: q.x - q.dz * lat, z: q.z + q.dx * lat, h: Math.atan2(q.dz, q.dx) };
+  TR.parked.push({ type: 'car', len: 4.4, wid: 1.8, ...at });
+  return TR.parked.at(-1);
+}
+const behindParkedCar = (e) => {
+  parkBeside(e, e.zebra + 10, 1);
+  return hideout(P, 5, 60);
+};
+
 test('people who crossed walk on along the pavement and stay as long as the learner sees them', () => {
   for (const start of [
     (e) => [spawnZebraPed(e)],
-    () => [spawnChild(P)],
-    () => {
-      spawnBall(P);
+    (e) => [spawnChild(behindParkedCar(e))],
+    (e) => {
+      spawnBall(behindParkedCar(e));
       return TR.peds.slice(-2);
     },
   ]) {
@@ -207,19 +223,7 @@ test('people who crossed do not walk through a parked car', () => {
   emptyStreets('frankfurt', 2);
   const e = zebraOf();
   learnerAt(e, e.zebra - 24);
-  const lat = e.hw + Math.min(1.05, e.sw * 0.55);
-  for (const side of [1, -1])
-    for (const along of [-9, 9]) {
-      const q = e.poly.at(e.zebra + along);
-      TR.parked.push({
-        x: q.x - q.dz * side * lat,
-        z: q.z + q.dx * side * lat,
-        h: Math.atan2(q.dz, q.dx),
-        len: 4.4,
-        wid: 1.8,
-      });
-    }
-  const cars = TR.parked.slice(-4);
+  const cars = [1, -1].flatMap((side) => [-9, 9].map((along) => parkBeside(e, e.zebra + along, side)));
   const p = spawnZebraPed(e);
   TR.pedT = 1e9;
   let inside = 0;
@@ -252,7 +256,7 @@ test('a child that runs onto the road does not run through a car', () => {
   emptyStreets('frankfurt', 2);
   const e = zebraOf();
   learnerAt(e, e.zebra - 24);
-  const p = spawnChild(P);
+  const p = spawnChild(behindParkedCar(e));
   playerReset(p.path.cx, p.path.cz, P.h, 0);
   TR.pedT = 1e9;
   let closest = 9;
@@ -264,29 +268,11 @@ test('a child that runs onto the road does not run through a car', () => {
   assert.ok(closest > 0 && closest < 1.5, `${closest} m`);
 });
 
-test('no pedestrians are sent across between cars that already wait at the lights', () => {
-  emptyStreets('frankfurt', 2);
-  const turnPeds = SITUATIONS.find((s) => s.id === 'turnPeds');
-  const c = MAP.nodeList
-    .filter((n) => n.type === 'light')
-    .flatMap((n) => n.conns)
-    .find((o) => !o.bike && o.turn !== 'straight' && o.out.sw && o.out.lane[1 - o.outIdx]?.len > 40);
-  const arm = c.in;
-  assert.equal(turnPeds.stage(c.node, arm, c, 6).length, 2);
-  TR.peds = [];
-  car(c.out, 1 - c.outIdx, 4);
-  assert.equal(turnPeds.stage(c.node, arm, c, 6).length, 0);
-  assert.equal(TR.peds.length, 0);
-});
-
 test('people only cross an exit that has a pavement on both sides, not into the lane of the exit next to it', () => {
   emptyStreets('frankfurt');
-  const turnPeds = SITUATIONS.find((s) => s.id === 'turnPeds');
-  const narrow = connection('q596>q370');
-  assert.ok(!turnPeds.fits(narrow.node, null, narrow));
-  const others = MAP.nodeList
-    .flatMap((n) => n.conns || [])
-    .filter((c) => !c.bike && c.turn !== 'straight' && turnPeds.fits(c.node, null, c));
+  const turnPeds = situationOf('turnPeds');
+  assert.equal(turnPeds.who(connection('q596>q370')), null);
+  const others = MAP.nodeList.flatMap((n) => n.conns || []).filter((c) => !c.bike && turnPeds.who(c));
   assert.ok(others.length > 300, `${others.length} exits left`);
 });
 
@@ -599,6 +585,85 @@ test('a cyclist at the line moves into the lane in front of a car that stands be
   assert.ok(entered, `the cyclist still stands ${(bike.poly.len - bike.s).toFixed(1)} m before the junction`);
 });
 
+const evenly = (list, most) => list.filter((_, k) => k % Math.ceil(list.length / most) === 0);
+const straightWays = () =>
+  MAP.nodeList
+    .filter((n) => n.type === 'light')
+    .flatMap((n) => n.conns)
+    .filter((c) => !c.bike && !c.closed && c.turn === 'straight' && c.poly.len > 24 && !(c.vmax < 6));
+
+function riderInJunction(way, s, lo) {
+  const rider = mkVeh('bike');
+  placeOnLane(Object.assign(rider, { carLane: true }), way.in, way.inIdx, 0);
+  Object.assign(rider, { conn: way, poly: way.poly, next: null, s, lo, v: 4.5, vb: 4.5 });
+  setPose(rider);
+  TR.veh = [rider];
+  return rider;
+}
+
+function learnerInJunction(way, s, v) {
+  const p = way.poly.at(s);
+  playerReset(p.x, p.z, Math.atan2(p.dz, p.dx), 0);
+  Object.assign(P, { e: null, v });
+  updatePlayerNav(P);
+  TR.player = P;
+}
+
+test('a cyclist at the right edge rides on beside the learner in the middle of a junction', () => {
+  for (const { id } of CITIES) {
+    emptyStreets(id);
+    const ways = evenly(straightWays(), 6);
+    assert.ok(ways.length, id);
+    for (const way of ways) {
+      const rider = riderInJunction(way, 8, -2.4);
+      let slowest = rider.v;
+      for (let t = 0; t < 2; t += DT) {
+        learnerInJunction(way, 4.4 + 5 * t, 5);
+        stepVeh(rider, DT);
+        slowest = Math.min(slowest, rider.v);
+      }
+      assert.ok(slowest > 4, `${id} ${way.id}: the cyclist slows down to ${slowest.toFixed(1)} m/s`);
+    }
+  }
+});
+
+test('a cyclist at the right edge rides past a car that waits in the middle of a junction', () => {
+  for (const { id } of CITIES) {
+    emptyStreets(id);
+    const ways = evenly(straightWays(), 6);
+    for (const way of ways) {
+      const rider = riderInJunction(way, 1, -2.4);
+      learnerInJunction(way, 14, 0);
+      let slowest = rider.v;
+      for (let t = 0; t < 2.5; t += DT) {
+        stepVeh(rider, DT);
+        slowest = Math.min(slowest, rider.v);
+      }
+      assert.ok(slowest > 4, `${id} ${way.id}: the cyclist slows down to ${slowest.toFixed(1)} m/s`);
+    }
+  }
+});
+
+test('a cyclist who finds no gap beside a queue to turn left rides on instead of standing at green', () => {
+  emptyStreets('frankfurt-rebstock');
+  const left = connection('q42>q44');
+  const ahead = connection('q42>q46');
+  const green = () => sigState(left.node, left.in.id, TR.time, left.sigTurn || left.turn) === 'g';
+  while (green()) TR.time += DT;
+  for (let k = 0; k < 9; k++) car(left.in, left.inIdx, 3 + 7 * k, ahead);
+  const bike = mkVeh('bike');
+  Object.assign(bike, { carLane: true, cycleLo: -2.4, lo: -2.4 });
+  placeOnLane(bike, left.in, left.inIdx, left.in.lane[left.inIdx].len - 25);
+  Object.assign(bike, { next: left, after: null });
+  setPose(bike);
+  TR.veh.push(bike);
+  while (!green()) step(DT);
+  assert.equal(bike.e, left.in);
+  assert.ok(bike.poly.len - bike.s < 10, 'waits beside the first cars');
+  while (green()) step(DT);
+  assert.ok(bike.conn || bike.e !== left.in, 'still stands beside the queue');
+});
+
 for (const [town, id] of [
   ['frankfurt', 'q270'],
   ['frankfurt-rebstock', 'q214'],
@@ -611,5 +676,136 @@ for (const [town, id] of [
       assert.ok(shared.length, `${id} lies on another road`);
       const wrong = MAP.route.filter((st) => st.out === id && !shared.includes(MAP.nodes[st.node]));
       assert.deepEqual(wrong, [], `seed ${seed}`);
+    }
+  });
+
+const FULL_BRAKE = 9;
+const lossPerSecond = (before, after) => (before - after) / DT;
+
+for (const id of REAL_TOWNS)
+  test(`${id}: a car told late to wait brakes to a stop before the line instead of standing still at once`, () => {
+    emptyStreets(id);
+    for (const type of ['light', 'prio', 'rvl']) {
+      const ways = MAP.nodeList
+        .filter((n) => n.type === type)
+        .flatMap((n) => n.conns.filter((c) => !c.bike && !c.closed && c.in.lane[c.inIdx].len > 40))
+        .slice(0, 8);
+      assert.ok(ways.length, `no ${type} junction to look at`);
+      for (const c of ways) {
+        TR.veh = [];
+        const v = car(c.in, c.inIdx, 2.15 + 1.7, c);
+        v.v = 4;
+        TR.hold = { node: c.node, on: true, free: null };
+        let hardest = 0;
+        let before = v.v;
+        const stood = [];
+        step(6, (t) => {
+          hardest = Math.max(hardest, lossPerSecond(before, v.v));
+          before = v.v;
+          if (t > 2) stood.push(v.s);
+        });
+        TR.hold = null;
+        assert.ok(hardest <= FULL_BRAKE + 1e-6, `${c.id}: ${hardest.toFixed(0)} m/s² in one step`);
+        assert.equal(v.conn, null, `${c.id}: drove into the junction`);
+        assert.ok(v.apDist > 0, `${c.id}: stands ${(-v.apDist).toFixed(1)} m past the line`);
+        assert.ok(stood.at(-1) - stood[0] < 0.01, `${c.id}: creeps on while it waits`);
+      }
+    }
+  });
+
+for (const id of REAL_TOWNS)
+  test(`${id}: a car with room to stop does not brake with full force`, () => {
+    emptyStreets(id);
+    const speed = 8;
+    const room = 12;
+    const needed = speed ** 2 / (2 * room);
+    const ways = MAP.nodeList
+      .filter((n) => ['light', 'prio', 'rvl'].includes(n.type))
+      .flatMap((n) => n.conns.filter((c) => !c.bike && !c.closed && c.in.lane[c.inIdx].len > 60 && c.in.limit >= 30))
+      .slice(0, 12);
+    assert.ok(ways.length, 'no junction to look at');
+    for (const c of ways) {
+      TR.veh = [];
+      const v = car(c.in, c.inIdx, 2.15 + 1.8 + (c.back || 0) + room, c);
+      v.v = speed;
+      TR.hold = { node: c.node, on: true, free: null };
+      let hardest = 0;
+      let before = v.v;
+      step(8, () => {
+        hardest = Math.max(hardest, lossPerSecond(before, v.v));
+        before = v.v;
+      });
+      TR.hold = null;
+      assert.ok(hardest < needed * 2, `${c.id}: ${hardest.toFixed(1)} m/s² where ${needed.toFixed(1)} are enough`);
+      assert.ok(v.v < 0.1 && !v.conn && v.apDist > 0, `${c.id}: does not stand before the line`);
+    }
+  });
+
+test('a bus that finds a car close ahead brakes instead of standing still at once', () => {
+  emptyStreets('offenbach');
+  const e = MAP.edgeList.find((x) => x.lane[0]?.len > 150 && !x.oneway && x.lane[0].turn(0, x.lane[0].len) < 0.05);
+  const front = car(e, 0, e.lane[0].len - 60);
+  const bus = { type: 'bus', e, idx: 0, s: 45, lo: 0, lane: 0, len: 12, wid: 2.5, v: 7, st: 'go', t: 0 };
+  TR.bus = bus;
+  let hardest = 0;
+  for (let i = 0; i < 240; i++) {
+    const before = bus.v;
+    front.v = 0;
+    front.s = 60;
+    trafficStep(DT);
+    hardest = Math.max(hardest, lossPerSecond(before, bus.v));
+  }
+  TR.bus = null;
+  assert.ok(hardest <= FULL_BRAKE + 1e-6, `${hardest.toFixed(0)} m/s² in one step`);
+  assert.ok(front.s - bus.s > (front.len + bus.len) / 2, 'the bus ran into the car');
+});
+
+const SHORT_STREET = 20;
+const redFor = (n, c, from, seconds) =>
+  Array.from({ length: seconds * 2 }, (_, k) => sigState(n, c.in.id, from + k / 2, c.sigTurn || c.turn)).every(
+    (x) => x === 'r',
+  );
+const greenFor = (n, c, from, seconds) =>
+  n.type !== 'light' ||
+  Array.from({ length: seconds * 2 }, (_, k) => sigState(n, c.in.id, from + k / 2, c.sigTurn || c.turn)).every(
+    (x) => x === 'g',
+  );
+function redBehindJunction() {
+  const found = [];
+  for (const n of MAP.nodeList) {
+    if (!['light', 'prio'].includes(n.type)) continue;
+    for (const c of n.conns) {
+      if (c.bike || c.closed || c.turn !== 'straight' || c.out.lane[c.outIdx].len > SHORT_STREET) continue;
+      if (c.in.lane[c.inIdx].len < 45 || (n.type === 'prio' && !n.prio.includes(c.in.id))) continue;
+      const next = endNode(c.out, c.outIdx);
+      const then = next.type === 'light' && usable(c.out, c.outIdx)[0];
+      if (!then) continue;
+      const time = Array.from({ length: 200 }, (_, k) => k / 2).find(
+        (t) => greenFor(n, c, t, 7) && redFor(next, then, t, 14),
+      );
+      if (time != null) found.push({ c, then, time });
+    }
+  }
+  return found;
+}
+
+for (const id of REAL_TOWNS)
+  test(`${id}: a car sees the red light on a short street behind the junction in time`, (t) => {
+    emptyStreets(id);
+    const places = redBehindJunction();
+    if (!places.length) return t.skip('no such place in this city');
+    for (const { c, then, time } of places) {
+      Object.assign(TR, { veh: [], time });
+      const v = car(c.in, c.inIdx, 40, c);
+      Object.assign(v, { v: 11, after: { e: c.out, idx: c.outIdx, c: then } });
+      let hardest = 0;
+      let before = v.v;
+      step(14, () => {
+        if (before > 2) hardest = Math.max(hardest, lossPerSecond(before, v.v));
+        before = v.v;
+      });
+      const place = `${c.id} at ${c.node.id}, then ${c.out.lane[c.outIdx].len.toFixed(0)} m to ${then.node.id}`;
+      assert.ok(v.e === c.out && !v.conn && v.apDist > 0, `${place}: did not stop at the red light`);
+      assert.ok(hardest < 4, `${place}: brakes with ${hardest.toFixed(1)} m/s²`);
     }
   });

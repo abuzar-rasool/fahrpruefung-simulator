@@ -495,7 +495,7 @@ export function dashDraw(dash, blink) {
     g.stroke();
   };
   const spd = kmh(P.v || 0);
-  needle(CL, (P.rpm || 850) / 7000);
+  needle(CL, (P.rpm ?? 850) / 7000);
   needle(CR, spd / 240);
   small(CL, Math.min(0.5, 0.15 + (TR.time || 0) / 400));
   small(CR, 0.72);
@@ -555,8 +555,8 @@ export function dashDraw(dash, blink) {
     g.fill();
     g.shadowBlur = 0;
   };
-  arrow(W / 2 - 150, -1, P.ind < 0 && blink);
-  arrow(W / 2 + 150, 1, P.ind > 0 && blink);
+  arrow(W / 2 - 150, -1, (P.haz || P.ind < 0) && blink);
+  arrow(W / 2 + 150, 1, (P.haz || P.ind > 0) && blink);
   if (P.hand || P.autoHold) {
     const x = W / 2 + 60;
     const y = 34;

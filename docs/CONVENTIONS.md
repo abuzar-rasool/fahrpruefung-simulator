@@ -1,53 +1,43 @@
 # Code conventions
 
-How the code of Fahrprüfung Simulator is written. The code has no comments, so this page holds what a reader needs to
-know that names alone cannot say: units, coordinates, the shared state, the words used for road parts, and the rules
-for faults, texts and tests. Tools check most of it; the rest is checked in review.
+The code has no comments. This page holds what names alone cannot say: units, coordinates, shared state, words for road parts, and the
+rules for faults, texts and tests.
 
 | Checked by | What |
 |---|---|
-| Prettier (`npm run format`, `npm run lint`) | Layout: 2 spaces, single quotes, semicolons, trailing commas, lines up to 120 characters |
-| TypeScript (`npm run typecheck`) | Types of all game code, inferred from the JavaScript; browser-only names are declared in `types/globals.d.ts`, helper types in `.d.ts` files next to their module |
-| ESLint (`npm run lint`) | No comments, no unused code, `const` unless reassigned, one variable per declaration, `===` |
-| `test/unit/conventions.test.js` | No comments in Python, shell, workflow files, the page or generated data; every scripted Chromium is muted |
-| Review | Everything else on this page |
+| Prettier (`npm run format`, `npm run lint`) | 2 spaces, single quotes, semicolons, trailing commas, lines up to 120 characters |
+| TypeScript (`npm run typecheck`) | types of the game code; browser names are in `types/globals.d.ts`, helper types in `.d.ts` files beside their module |
+| ESLint (`npm run lint`) | no comments, no unused code, `const` where possible, one variable for each declaration, `===` |
+| `test/unit/conventions.test.js` | no comments in Python, shell, workflow files, pages and generated data; scripted browsers are silent |
+| Review | everything else on this page |
 
 ## Format and language
 
-- Run `npm run format` before you commit; `npm run lint` fails on unformatted code.
-- ES modules with **named exports only** (no `export default`). One file, one job.
-- `const` by default, `let` only when the value changes, never `var`. One variable per `const` or `let`.
-- Arrow functions for small helpers, `function` declarations for the named steps of a module.
-- Prefer early `return` over nested `if`. Keep functions short enough that their name says all they do.
-- No comments (see [No comments in code](#no-comments-in-code)). If you want to write one, rename, split the
-  function, or write a test whose name says it.
+- ES modules with **named exports only**. One file, one job.
+- `const` by default, `let` only when the value changes, never `var`.
+- Arrow functions for small helpers, `function` for the named steps of a module.
+- Return early instead of nesting `if`. Keep functions so short that the name says everything.
 
 ## No comments in code
 
-Code has **no comments**: not in JavaScript, Python, shell scripts, workflow files or the page. ESLint
-(`house/no-comments`) and `test/unit/conventions.test.js` fail on any comment.
-
-The reason: comments drift. Code changes, the comment stays, and soon it tells the next reader something that is no
-longer true. So the code has to explain
-itself, and the explanations that are worth keeping go where they are reviewed and versioned:
+Comments become wrong when the code changes. So put an explanation where people review it:
 
 | What you want to explain | Where it goes |
 |---|---|
-| What a piece of code does | A clear name. Split the function until each part has a name that says it. |
-| Why the code is like this | The commit message and the pull request description. |
-| How the parts fit together | [ARCHITECTURE.md](ARCHITECTURE.md). |
-| Which traffic rule the examiner checks | The fault text the player sees (with the StVO paragraph), and its tip in `js/ui/tips.js`. |
-| A tricky case that must keep working | A test with a name that reads like a sentence. |
+| What the code does | a clear name; split the function until each part has one |
+| Why it is like this | the commit message and the pull request |
+| How the parts fit together | [ARCHITECTURE.md](ARCHITECTURE.md) |
+| Which traffic rule the examiner checks | the fault text (with the StVO paragraph) and its tip in `js/ui/tips.js` |
+| A difficult case that must keep working | a test whose name is a sentence |
 
 ## Names
 
-- Whole words for anything local and short-lived: `distance`, `speed`, `pedestrians`.
-- The short names below are used all over the simulation; keep them, and do not invent new abbreviations.
-- German traffic terms stay German where the driving test uses them: `Einordnen`, `Vorfahrt`, `Grundfahraufgabe`,
-  `Schulterblick`. Everything else is English.
-- Module state objects are single upper-case words (`MAP`, `TR`, `EX`, `P`, `AP`, `SIM`, `W3`). They are the only
-  shared mutable state; everything else is passed in.
-- Booleans read as a statement: `inBay`, `passed`, `revDone`, not `flag2`.
+- Whole words for local things: `distance`, `speed`, `pedestrians`. The short names below are used everywhere; invent no new ones.
+- German traffic terms stay German where the test uses them: `Einordnen`, `Vorfahrt`, `Grundfahraufgabe`, `Schulterblick`. Everything
+  else is English.
+- Module state objects are in capital letters (`MAP`, `TR`, `EX`, `P`, `AP`, `SIM`, `W3`). They are the only shared state that changes.
+  Pass everything else in.
+- Booleans are statements: `inBay`, `passed`, `revDone`, not `flag2`.
 
 ### Shared state
 
@@ -93,75 +83,74 @@ itself, and the explanations that are worth keeping go where they are reviewed a
 
 ## Units and geometry
 
-- **Metres, seconds, metres per second, radians** inside the simulation. Convert only at the edges with `kmh(v)` and
-  `ms(kmh)` from `core/util.js`. Anything shown to the player is in km/h.
-- The ground is the **x–z plane**, `y` is up.
-- A heading `h` is `Math.atan2(dz, dx)` of the direction of travel. Normalise angle differences with `wrapPi`.
-- **Right of a direction** `(dx, dz)` is `(-dz, dx)`. Offsets that are positive to the right are the rule everywhere
-  (`Poly.project(...).d`, `P.lat`, the `side` of bays and stops).
-- `Poly` is the polyline type: `at(s)` gives the point and unit direction at arc length `s`, `project(x, z)` gives
-  `{ s, d, dist }`. Build paths as `Poly`s instead of passing point lists around.
+- The simulation uses **metres, seconds, metres per second and radians**. Convert only at the edges, with `kmh(v)` and `ms(kmh)` from
+  `core/util.js`. Players see km/h.
+- The ground is the **x–z plane**; `y` is up.
+- A heading `h` is `Math.atan2(dz, dx)` of the direction of travel. Use `wrapPi` for differences of angles.
+- **Right of a direction** `(dx, dz)` is `(-dz, dx)`. Offsets are positive to the right everywhere (`Poly.project(...).d`, `P.lat`, the
+  `side` of bays and stops).
+- `Poly` is the type for lines: `at(s)` gives the point and direction at length `s`, `project(x, z)` gives `{ s, d, dist }`. Do not pass
+  lists of points.
 
 ## Randomness
 
-- The simulation never calls `Math.random` directly: it uses `RNG()` from `core/util.js`, which tests replace with a
-  seeded generator (`setRng(mulberry32(seed))`).
-- The town and route come from the town number alone (`mulberry32` seeded by it), so the same number gives the same
-  town and route in one build. Generated towns are small test fixtures and are not kept identical between builds.
+- The simulation uses `RNG()` from `core/util.js`, never `Math.random`. Tests set it with `setRng(mulberry32(seed))`.
+- The town number alone decides the town and the route. The same number gives the same result in one build, but not always in the next.
 
 ## Faults, praise and texts
 
 - A fault is `exFault(code, severity, category, german, english, cooldownSeconds)`.
-  - `code`: short and stable, used by tips, the report and tests (`kerb`, `pedturn`, `einordnen`).
-  - `severity`: `0` praise or a note, `1` minor, `2` serious, `3` ends the test.
-  - `category`: the five competence areas of the official test: `VB` observation, `FP` vehicle positioning,
-    `GA` speed, `KO` communication, `FB` vehicle control and basic tasks.
-  - Rules of the road name their source in the German text (StVO §, FeV, Fahraufgabenkatalog).
-- `exPraise(code, german, english)` for good driving; `exSay(german, english, icon)` for what the examiner says.
-- **Every text the player sees is written in German and in English**, in simple words, and the player sees one of
-  them (`SIM.opt.lang`, `'de'` or `'en'`). In HTML, put both in `<span class="de">` and `<span class="en">`; the page
-  hides the other one. In code, use the helpers in `js/ui/dom.js`: `bi(de, en)` for HTML, `tx(de, en)` for text and
-  attributes, and `pick('Deutsch · English')` for hints that are kept as one string. Options in a `<select>` carry
-  `data-de` and `data-en`.
-- Every fault code that can happen often has a tip in `ui/tips.js`.
-- **Never write a key letter into a text.** Players use QWERTZ, AZERTY and their own bindings. Show a key with
-  `keyLabel(code)` (`js/ui/settings.js`) for the action's binding in `INPUT.map`. Texts below the UI layer write the
-  action as a placeholder, `({shL})`, and the UI resolves it with `withKeys(text)` (`js/ui/lesson-run.js`).
+  - `code`: short and stable. Tips, report and tests use it (`kerb`, `pedturn`, `einordnen`).
+  - `severity`: `0` praise or note, `1` minor, `2` serious, `3` ends the test.
+  - `category`: the five areas of the official test: `VB` observation, `FP` vehicle positioning, `GA` speed, `KO` communication,
+    `FB` vehicle control and basic tasks.
+  - The German text names the rule (StVO §, FeV, Fahraufgabenkatalog).
+- `exPraise(code, german, english)` is for good driving. `exSay(german, english, icon)` is what the examiner says.
+- A fault that happens often has a tip in `js/ui/tips.js`.
+- **Every text for players is in German and in English,** in simple words. The player sees one of them (`SIM.opt.lang`).
+  - HTML: `<span class="de">` and `<span class="en">`. Options in a `<select>`: `data-de` and `data-en`.
+  - Code (`js/ui/dom.js`): `bi(de, en)` for HTML, `tx(de, en)` for text and attributes, `pick('Deutsch · English')` for one string.
+- **Never write a key letter into a text.** Players change their keys. Use `keyLabel(code)` (`js/ui/settings.js`) with the binding from
+  `INPUT.map`. Below the UI layer write `({shL})`; `withKeys(text)` (`js/ui/lesson-run.js`) fills it in.
 
 ## Colours and logo
 
-- Every colour of the interface is a CSS variable in `css/theme.css`, the one place for the theme. Use the token,
-  never a hex value, in `index.html`, `drive.html`, `privacy.html` and the UI modules. Real road-sign colours and the in-car
-  screens are the exception.
-- A new text colour pair goes into `PAIRS` in `test/unit/brand.test.js`, which fails below WCAG AA contrast.
-- The logo lives in `public/brand/`. Edit the SVGs, then run `npm run brand` to render the PNGs again.
+- Colours of the interface are CSS variables in `css/theme.css`. Never use a hex value elsewhere. Road signs and the screens in the car
+  are the exception.
+- Add a new pair of text colours to `PAIRS` in `test/unit/brand.test.js`. It fails below WCAG AA contrast.
+- The logo is in `public/brand/`. Change the SVG files, then run `npm run brand`.
+
+## Documents and release notes
+
+Write so that a learner understands it at once (ASD-STE100 style).
+
+- One idea in a sentence, at most 20 words. Use everyday words and the active voice.
+- Use one word for one thing. Say each thing once.
+- The CHANGELOG has one line for each change: a short bold title, then at most 25 words. Say what the player gets.
+- Leave out causes, street names and measurements. They belong in the issue or the pull request.
+- When you change a document, cut what is not needed.
 
 ## Layers
 
-`core` → `sim` → `input` → `render`, `audio`, `ui` → `app`, plus `data` (generated data and two hand-written
-registries) and `dev` (developer tools). A module imports only from its own layer and the layers before it; `render`,
-`audio` and `ui` are one group and may import each other. The simulation (`core`, `sim`, `input`) never touches
-the page, so it runs in Node for the tests. Details: [ARCHITECTURE.md](ARCHITECTURE.md).
+`core` → `sim` → `input` → `render`, `audio`, `ui` → `app`. A module imports only from its own layer and the layers before it. Details and
+the check: [ARCHITECTURE.md](ARCHITECTURE.md#layers).
 
 ## Tests
 
-- `node:test` and `node:assert/strict`, no test framework.
-- A test name is a sentence about behaviour a driver would notice:
-  `'turning left from the straight-on lane is a wrong-lane fault'`.
-- Tests drive the simulation in steps (`exStep`, `driveStep`, `trafficStep` with `1 / 60` s), never with real time.
-- Use the helpers in `test/helpers/` (`town`, `exam`, `emptyTraffic`, `openGame`) instead of building state by hand.
-- Every new rule gets a test; every fixed false fault gets the test that would have caught it.
-- Scripted browsers make no sound: every `chromium.launch` passes `--mute-audio`, and a page opened by a
-  tool adds `mute` to the query (`?town=offenbach&city=1&mute`). A person who plays
-  leaves it out.
+- Use `node:test` and `node:assert/strict`, no test framework.
+- A test name is a sentence that a driver understands: `'turning left from the straight-on lane is a wrong-lane fault'`.
+- Drive the simulation in steps (`exStep`, `driveStep`, `trafficStep` with `1 / 60` s), never in real time.
+- Use the helpers in `test/helpers/` (`town`, `exam`, `emptyTraffic`, `openGame`); do not build state by hand.
+- Scripted browsers are silent: `--mute-audio` for every `chromium.launch`, and `mute` in the address
+  (`?town=offenbach&city=1&mute`).
+- Every fault of the examiner has a scene in `test/helpers/examiner-scenes.js`: a careful driver gets no fault, a driver
+  who makes one mistake gets exactly that fault. A new fault code without a scene fails `examiner-scenes.test.js`.
 
 ## Safety and generated files
 
-- No inline scripts and no new script or connection hosts without updating the Content Security Policy in
-  `index.html` or `drive.html` on purpose.
+- No inline scripts. A new script or connection host needs a deliberate change of the Content Security Policy in `index.html` or
+  `drive.html`.
 - Text from outside (saved settings, the address) goes through `escHtml` before it becomes HTML.
-- `js/data/*.js` is generated by the scripts in `tools/`. Change the script and run it again; never edit the output.
-- The city data in `public/towns/*/v1/` and the stored drives in `test/fingerprints/city-drives.json` are generated too.
-  Rewrite the drives (`node tools/fingerprint.js write-city`) only when the change of driving is intended, in the same
-  commit, and say why in the commit message.
-- A new `localStorage` key or analytics event is listed in `privacy.html` in both languages.
+- Never edit generated files: most of `js/data/`, `public/towns/*/v1/` and `test/fingerprints/city-drives.json`. Change the script in
+  `tools/` and run it again. [Hard rules 7 and 8](../AGENTS.md#hard-rules) list the exceptions and say when the stored drives may change.
+- List a new `localStorage` key or statistics event in `privacy.html`, in both languages.

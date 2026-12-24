@@ -1,44 +1,32 @@
 import { MAP } from '../core/map.js';
+import { boxSoon } from './box-task.js';
 import { EX } from './examiner.js';
+import { wishSituation } from './situation-run.js';
 import { parkVan } from './street-events.js';
-import { TR, spawnZebraPed } from './traffic.js';
+import { TR, meetAtZebra } from './traffic.js';
 
-const STAGE = { walker: null, clear: 60 };
+const VAN_CLEAR = 60;
 const OFF_WAY = { settle: 12, end: 45 };
 const TASK_DONE = {
   gb: ['gbok', 'gb'],
   turn: ['umkehrok', 'turnHint', 'turnBad'],
   rev: ['revok', 'revMinor', 'revBad'],
   park: ['parkok', 'parkMinor', 'parkBad'],
+  box: ['boxok', 'boxMinor', 'boxBad'],
 };
 const TASK_REST = 3;
 
 function stageVan({ edge, dir, s }) {
   const e = MAP.edges[edge];
-  TR.veh = TR.veh.filter((w) => w.e !== e || w.idx !== dir || Math.abs(w.s - s) > STAGE.clear);
+  TR.veh = TR.veh.filter((w) => w.e !== e || w.idx !== dir || Math.abs(w.s - s) > VAN_CLEAR);
   parkVan(TR, { e, idx: dir, s });
 }
 
 export function stagePlace(stage) {
-  STAGE.walker = null;
-  if (!stage) return;
-  if (stage.node) EX.sitBook.wish = { node: stage.node, ids: stage.ids };
-  if (stage.van) stageVan(stage.van);
-  if (stage.zebra) {
-    STAGE.walker = stage;
-    TR.pedT = Infinity;
-  }
-}
-
-export function stageStep(P) {
-  const stage = STAGE.walker;
-  if (!stage) return;
-  const e = MAP.edges[stage.zebra];
-  const q = e.poly.at(e.zebra);
-  if (Math.hypot(q.x - P.x, q.z - P.z) > stage.ahead) return;
-  spawnZebraPed(e);
-  TR.pedT = stage.pause;
-  STAGE.walker = null;
+  if (stage?.box) boxSoon(MAP.edges[stage.box]);
+  if (stage?.node) wishSituation(stage);
+  if (stage?.van) stageVan(stage.van);
+  if (stage?.zebra) meetAtZebra(MAP.edges[stage.zebra], { expects: Infinity, setsOff: stage.ahead });
 }
 
 export function runInit(place) {

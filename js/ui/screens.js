@@ -15,6 +15,7 @@ import { bindTownPicker, openTownPicker } from './town-picker.js';
 import { driveName } from './modes.js';
 import { bindHome, refreshHome } from './home.js';
 import { mountIcons } from './icons.js';
+import { bindSafetyCheck } from './safety-check.js';
 import { bindFreePicker, closeFreePicker, openFreePicker } from './free-picker.js';
 import { APP } from './actions.js';
 import { roundState } from './again.js';
@@ -383,6 +384,7 @@ export function bindScreens() {
     APP.startDrive(SIM.mode);
   });
   bindFreePicker();
+  bindSafetyCheck();
   Object.assign(APP, { openFreePicker });
   $('bSettings').addEventListener('click', () => openSub('settings'));
   $('bHelp').addEventListener('click', () => openSub('help'));

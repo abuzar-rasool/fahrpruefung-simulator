@@ -25,8 +25,10 @@ import {
   STREAM,
   STREAM_LAYER,
   STREAM_RANGE,
+  dropPart,
   showTileDetail,
   streamAdoptObjects,
+  streamSquares,
   updateTileLayers,
 } from '../../js/render/stream.js';
 import { driveways } from '../../js/render/stream-detail.js';
@@ -407,5 +409,74 @@ test('all fixed tiles of the city hang on one frozen group, so a picture passes 
   } finally {
     STREAM.statics.clear();
     STREAM.city = null;
+  }
+});
+
+test('the renderer forgets the houses of a tile that is left behind', () => {
+  const mesh = () => new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshLambertMaterial());
+  const detail = new THREE.Group().add(mesh(), mesh());
+  const tile = { detail, shell: mesh(), bytes: 0 };
+  let forgotten = 0;
+  for (const drawn of [...detail.children, tile.shell]) drawn.addEventListener('dispose', () => forgotten++);
+  STREAM.group = new THREE.Group().add(detail, tile.shell);
+  const { bytes } = STREAM.stats;
+  try {
+    dropPart(tile, 'detail');
+    dropPart(tile, 'shell');
+    assert.equal(forgotten, 3);
+    assert.deepEqual([tile.detail, tile.shell, STREAM.group.children.length], [null, null, 0]);
+  } finally {
+    STREAM.group = null;
+    STREAM.stats.bytes = bytes;
+  }
+});
+
+test('road tiles join the frozen city, take the current material of their sample and leave it when far away', () => {
+  const scene = new THREE.Scene();
+  const samples = new THREE.Group();
+  const sample = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshLambertMaterial());
+  sample.name = 'asph';
+  sample.receiveShadow = true;
+  samples.add(sample);
+  scene.add(samples);
+  const plane = () => {
+    const geometry = new THREE.PlaneGeometry();
+    geometry.computeBoundingBox();
+    return geometry;
+  };
+  const tiles = {
+    has: () => true,
+    forget() {},
+    *build() {
+      yield;
+      return [{ name: 'asph', geometry: plane() }];
+    },
+  };
+  const eye = { x: 10, z: 10 };
+  try {
+    streamSquares([tiles], samples, eye);
+    const { group, gpu, roads } = STREAM.statics.get('0,0');
+    assert.deepEqual([gpu, roads.length, group.children.length], [true, 1, 1]);
+    assert.equal(roads[0].material, sample.material);
+    assert.equal(roads[0].receiveShadow, true);
+    assert.equal(roads[0].layers.mask, 1 << STREAM_LAYER.far);
+    assert.equal(group.userData.frozen, true);
+    assert.equal(STREAM.statics.has('3,0'), false);
+    sample.material = new THREE.MeshStandardMaterial();
+    while (!STREAM.squares.idle()) STREAM.squares.step(eye, eye, 1);
+    assert.equal(STREAM.statics.get('3,0').roads[0].material, sample.material);
+    const bytes = STREAM.stats.staticBytes;
+    let freed = 0;
+    let forgotten = 0;
+    roads[0].geometry.addEventListener('dispose', () => freed++);
+    roads[0].addEventListener('dispose', () => forgotten++);
+    STREAM.squares.arrive({ x: 9000, z: 10 });
+    assert.equal(STREAM.statics.has('0,0'), false);
+    assert.deepEqual([freed, forgotten, group.parent], [1, 1, null]);
+    assert.ok(STREAM.stats.staticBytes < bytes);
+  } finally {
+    STREAM.statics.clear();
+    STREAM.city = STREAM.squares = null;
+    STREAM.stats.staticBytes = 0;
   }
 });

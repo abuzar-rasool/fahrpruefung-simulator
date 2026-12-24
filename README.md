@@ -7,7 +7,7 @@
 <p><a href="https://abuzar-rasool.github.io/fahrpruefung-simulator/"><img alt="Play now, free in your browser" src="https://img.shields.io/badge/Play_now-free_in_your_browser-2f855a?style=for-the-badge"></a></p>
 
 <p>
-  <img alt="Version 2.2.1" src="https://img.shields.io/badge/version-v2.2.1-2b6cb0">
+  <img alt="Version 2.3.0" src="https://img.shields.io/badge/version-v2.3.0-2b6cb0">
   <a href="LICENSE"><img alt="Source-Available licence" src="https://img.shields.io/badge/licence-Source--Available-4a5568"></a>
 </p>
 
@@ -18,6 +18,7 @@
 You need a computer and nothing else. New here? The game starts with an introduction of two minutes.
 
 - **Take a mock test.** An examiner gives directions for up to 30 minutes, on a new route each time.
+- **Meet typical traffic.** A mock test brings up to six situations, for example a car from the right.
 - **Drive freely.** Choose a street on the city map. Glowlane shows your mistakes.
 - **Practise one topic,** for example roundabouts, left turns or the Autobahn.
 - **Train at real junctions** where official statistics record many accidents.
@@ -45,7 +46,7 @@ You drive in **Offenbach am Main** (TÜV Offenbach) and **Frankfurt am Main** (T
 | Steer | ← / → or `A` / `D` |
 | Signal left / right | `Q` / `E` |
 | Look in the mirror | `M` |
-| Look over your left / right shoulder | `Z` (`Y` on a German keyboard) / `X` |
+| Look left / right and over your shoulder | `Z` (`Y` on a German keyboard) / `X` |
 
 <details>
 <summary><b>All other keys</b></summary>

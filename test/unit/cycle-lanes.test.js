@@ -8,6 +8,7 @@ import { P } from '../../js/sim/player.js';
 import { TR, mkVeh, updatePlayerNav } from '../../js/sim/traffic.js';
 import { GeomBatch } from '../../js/render/road-geom.js';
 import { paintCycleLanes } from '../../js/render/road-markings.js';
+import { roadWorks } from '../../js/render/road-works.js';
 import { DT, putCar, useTown } from '../helpers/district.js';
 import { closeCity } from '../helpers/exam-drive.js';
 import { advisoryLanes, cycleLaneKinds } from '../../tools/city_markings.js';
@@ -98,6 +99,28 @@ test('the examples above cover both kinds of cycle lane in more than one city', 
     return [straightLanes(true).length > 0, straightLanes(false).length > 0];
   });
   for (const k of [0, 1]) assert.ok(kinds.filter((found) => found[k]).length > 1);
+});
+
+test('the road that the game builds has the dashed line where the cycle lane is advisory', () => {
+  for (const { id } of CITIES) {
+    useTown(id);
+    for (const [wanted, fits] of [
+      [true, (share) => share < 0.6],
+      [false, (share) => share > 0.9],
+    ])
+      for (const [e, idx] of straightLanes(wanted)) {
+        const works = roadWorks(Object.assign(Object.create(MAP), { edgeList: [e], nodeList: [] }));
+        works.lay(works.parts[0]);
+        const { pos, idx: corners } = works.batches.B.white;
+        const line = (idx ? -1 : 1) * (e.hw - e.bike);
+        let metres = 0;
+        for (let i = 0; i < corners.length; i += 6) {
+          const at = corners.slice(i, i + 3).map((v) => e.core.project(pos[v * 3], pos[v * 3 + 2]));
+          if (at.every(({ d }) => Math.abs(d - line) < 0.2)) metres += Math.abs(at[2].s - at[0].s);
+        }
+        assert.ok(fits(metres / e.core.len), `${id} ${e.id}: ${metres.toFixed(1)} of ${e.core.len.toFixed(1)} m`);
+      }
+  }
 });
 
 test('the painted line of an advisory cycle lane is dashed on its own side only', () => {

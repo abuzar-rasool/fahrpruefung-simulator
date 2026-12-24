@@ -6,22 +6,23 @@ import {
   TASK_S,
   autobahnSeconds,
   isCountryRoad,
-  planSeconds,
-  quietStraight,
   reach,
   roadSeconds,
   roadNet,
   stepsTo,
 } from '../core/exam-route.js';
+import { brakingRoom, routeSeconds } from '../core/exam-tasks.js';
 import { EX, exFault, exFinish, exSay } from './examiner.js';
 
 const SPARE_S = 15;
 const STEADY_S = 300;
 const HALT = { before: 45, room: 45, brake: 1.5, stand: 1, longest: 40, grace: 120 };
-const DROP_ORDER = ['sight', 'nearer', 'turn', 'gb', 'fast'];
+const DROP_ORDER = ['sight', 'nearer', 'turn', 'box', 'gb', 'fast'];
+const EXERCISES = ['turn', 'box', 'gb'];
 const WORTH_S = 20;
 const LEG_NAMES = {
   turn: ['Umkehren', 'turning round'],
+  box: ['Einparken', 'parking in a bay'],
   gb: ['Gefahrbremsung', 'emergency stop'],
   fast: ['Landstraße', 'country road'],
   autobahn: ['Autobahn', 'Autobahn'],
@@ -39,7 +40,7 @@ function secondsToFinalTask() {
   const P = EX.P;
   const { task } = EX.plan[EX.plan.length - 1] || {};
   if (!P.e || !task) return Infinity;
-  return (planSeconds(MAP, P.e, Math.max(0, P.apDist || 0), EX.plan, roadClock()) - TASK_S[task]) * pace();
+  return (routeSeconds(MAP, P.e, Math.max(0, P.apDist || 0), EX.plan, roadClock()) - TASK_S[task]) * pace();
 }
 
 function stateOf(net, st) {
@@ -50,11 +51,8 @@ function stateOf(net, st) {
 const onStreets = (net, from) =>
   reach(net, from, { cost: (link) => (link.c.out.kind === 'ramp' ? Infinity : link.secs) });
 
-function dropLeg(plan, kind, here) {
+function dropLeg(plan, leg, here) {
   const net = roadNet(MAP);
-  const goalAt = plan.findIndex((st) => st.goal && st.kind === kind);
-  if (goalAt < 0) return null;
-  const { leg } = plan[goalAt];
   const nextGoal = plan.findIndex((st) => st.goal && st.leg > leg);
   if (nextGoal < 0) return null;
   let first = plan.findIndex((st) => st.leg === leg);
@@ -89,10 +87,15 @@ function nearerFinish(plan, here, tooMuch) {
   return [...plan.slice(0, first), ...steps];
 }
 
+function shorterPlans(kind, here, tooMuch) {
+  if (kind === 'nearer') return [nearerFinish(EX.plan, here, tooMuch)];
+  return EX.plan.filter((st) => st.goal && st.kind === kind).map(({ leg }) => dropLeg(EX.plan, leg, here));
+}
+
 const autobahnAhead = () => EX.plan.some((st) => st.ab);
 const missingName = (kind) => (kind === 'fast' && autobahnAhead() ? 'autobahn' : kind);
 
-const secondsFrom = (outE, plan) => planSeconds(MAP, outE, outE.len, plan, roadClock());
+const secondsFrom = (outE, plan) => routeSeconds(MAP, outE, outE.len, plan, roadClock());
 
 function fastRunFits(outE) {
   const last = EX.plan.findIndex((st) => st.kind === 'last');
@@ -105,9 +108,13 @@ function shorten(outE, dir, tooMuch) {
   const here = (net) => net.state(outE.id, dir);
   const now = secondsFrom(outE, EX.plan);
   const fastDone = EX.clock.fast >= EXAM.fast.enough && !autobahnAhead();
+  const inTime = EX.t + now < EX.maxT - SPARE_S;
   for (const kind of fastDone ? ['fast', ...DROP_ORDER] : DROP_ORDER) {
-    const plan = kind === 'nearer' ? nearerFinish(EX.plan, here, tooMuch) : dropLeg(EX.plan, kind, here);
-    if (!plan || now - secondsFrom(outE, plan) < WORTH_S || leftTooShort(outE, plan)) continue;
+    if (inTime && EXERCISES.includes(kind)) continue;
+    const plan = shorterPlans(kind, here, tooMuch).find(
+      (q) => q && now - secondsFrom(outE, q) >= WORTH_S && !leftTooShort(outE, q),
+    );
+    if (!plan) continue;
     const spare = tooMuch - now + secondsFrom(outE, plan);
     const giveUpFast = kind === 'fast' && !fastDone;
     if (giveUpFast && fastRunFits(outE)) return;
@@ -128,7 +135,7 @@ export function brakeLater() {
     if (goalAt >= 0) C.dropped.push('gb');
     return false;
   }
-  const detour = place.secs + TASK_S.gb - planSeconds(MAP, MAP.edges[plan[0].out], 0, plan.slice(1, goalAt + 1), 0);
+  const detour = place.secs + TASK_S.gb - routeSeconds(MAP, MAP.edges[plan[0].out], 0, plan.slice(1, goalAt + 1), 0);
   if (EX.t + secondsToFinalTask() + detour * pace() > EX.maxT - SPARE_S) {
     C.dropped.push('gb');
     return false;
@@ -153,7 +160,7 @@ function nearestQuietStreet(net, from, goal) {
   const back = reach(net, goal, { back: true });
   let best = null;
   net.edges.forEach((e, j) => {
-    if (e.closure || !quietStraight(e)) return;
+    if (e.closure || !brakingRoom(e)) return;
     for (const k of [j * 2, j * 2 + 1]) {
       const secs = there.secs[k] + back.secs[k];
       if (k !== from && k !== goal && (!best || secs < best.secs)) best = { k, secs };
@@ -167,7 +174,7 @@ function nearestQuietStreet(net, from, goal) {
 export function clockExit(n, inE, outE) {
   const C = EX.clock;
   if (EX.mode !== 'exam' || inE === outE) return;
-  C.driven += planSeconds(MAP, inE, 0, [{ node: n.id, out: outE.id }], 0);
+  C.driven += routeSeconds(MAP, inE, 0, [{ node: n.id, out: outE.id }], 0);
   if (isCountryRoad(inE)) C.fast += roadSeconds(inE);
   const next = EX.plan[0];
   if (EX.task || EX.trap || !next || next.said || next.ab || !EX.plan.some((st) => st.goal)) return;

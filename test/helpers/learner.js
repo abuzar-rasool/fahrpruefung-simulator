@@ -8,8 +8,8 @@ import { SCENE } from '../../js/sim/junction-scene.js';
 import { CAR, P } from '../../js/sim/player.js';
 import { TR, mkVeh, placeOnLane } from '../../js/sim/traffic.js';
 
-const EASE = 2;
-const WHEEL_DEG = 900;
+export const EASE = 2;
+export const WHEEL_DEG = 900;
 
 function wayAhead(spot) {
   const points = [];
@@ -17,7 +17,7 @@ function wayAhead(spot) {
     for (let s = from; s < poly.len; s += 0.5) points.push(poly.at(s));
   };
   let e = MAP.edges[spot.edgeId];
-  let lane = null;
+  let lane = e.lane[spot.dir];
   let from = null;
   let line = 0;
   let turn = 0;
@@ -32,11 +32,11 @@ function wayAhead(spot) {
     e = conn.out;
     lane = e.lane[conn.outIdx];
   }
-  add(lane);
+  add(lane, from ?? lane.project(P.x, P.z).s);
   return { points, line, turn };
 }
 
-function steering(way, state) {
+export function steering(way, state) {
   const { points } = way;
   const rearX = P.x - Math.cos(P.h) * CAR.cRear;
   const rearZ = P.z - Math.sin(P.h) * CAR.cRear;
@@ -53,18 +53,40 @@ function steering(way, state) {
   return clamp(((wheel * 180) / Math.PI / WHEEL_DEG) * 2, -1, 1);
 }
 
-function pedals(target) {
+export function pedals(target) {
   const gap = target - P.v;
   if (target < 0.2 && P.v < 0.4) return { gas: 0, brake: 0.5 };
   if (gap > 0) return { gas: clamp(0.14 + gap * 0.5, 0, 0.75), brake: 0 };
   return { gas: 0, brake: gap < -0.4 ? clamp(-gap * 0.35, 0, 0.8) : 0 };
 }
 
-const stopping = (room) => Math.sqrt(2 * EASE * Math.max(0, room));
+const SAFE = { seconds: 1.5, least: 4 };
+function behindCar() {
+  const { lead, leadGap } = EX;
+  return lead ? Math.max(0, lead.v + (leadGap - SAFE.least - P.v * SAFE.seconds) * 0.4) : Infinity;
+}
+export function driveStreet(spot, { alarm, begin = () => {}, watch = () => false, reaction = 1.2, seconds = 25 }) {
+  setRng(mulberry32(1));
+  SIM.lesson = null;
+  Object.assign(SIM.opt, { steerSens: 1, wheelDeg: WHEEL_DEG, trans: 'auto' });
+  startSimDrive('free', true, { ...spot, plan: [] });
+  begin();
+  const way = wayAhead({ ...spot, plan: [] });
+  const state = { k: 0 };
+  let seen = Infinity;
+  for (let t = 0; t < seconds && !EX.crash && !watch(t); t += DT) {
+    if (alarm()) seen = Math.min(seen, t);
+    const feet = t > seen + reaction ? { gas: 0, brake: 0.8 } : pedals(Math.min(spot.v, behindCar()));
+    driveStep(DT, { keySteer: false, pad: { steer: steering(way, state), wheel: true, ...feet } }, null);
+  }
+  return seen;
+}
+
+export const stopping = (room) => Math.sqrt(2 * EASE * Math.max(0, room));
 
 function behindLead(S, minds, state) {
   const lead = S.other === 'ahead' && S.actors[0];
-  if (!lead || lead.lastConn === S.conn) return Infinity;
+  if (!lead || (lead.lastConn === S.conn && !minds)) return Infinity;
   const gap = hyp(lead.x - P.x, lead.z - P.z) - (lead.len + P.len) / 2;
   state.leadSpeeds.push(lead.v);
   if (state.leadSpeeds.length > 60) state.leadSpeeds.shift();
@@ -85,7 +107,7 @@ function crossesUs({ node, conn }, v) {
 }
 
 function forPeople(S, way, at) {
-  if (S.crossers?.some((p) => p.state === 'cross')) return stopping(way.turn - 1 - at);
+  if (S.crossers?.some((p) => ['kerb', 'cross'].includes(p.state))) return stopping(way.turn - 1 - at);
   return S.person?.state === 'cross' ? stopping(way.line - S.line - 3.5 - at) : Infinity;
 }
 
@@ -121,13 +143,15 @@ const report = (S, seconds) => ({
   faults: EX.faults.filter((f) => f.sev > 0),
 });
 
-export function driveToJunction(spot, { seed = 1, share = 0.85, minds = false, seconds = 150, watch = null } = {}) {
+export function driveToJunction(spot, options = {}) {
+  const { seed = 1, share = 0.85, minds = false, seconds = 150, watch = null } = options;
+  const { begin = () => SCENE.now, guided = () => false } = options;
   setRng(mulberry32(seed));
   SIM.mode = 'free';
   SIM.lesson = { id: spot.id, junction: true };
   Object.assign(SIM.opt, { steerSens: 1, wheelDeg: WHEEL_DEG, trans: 'auto' });
   startSimDrive('free', true, spot);
-  const S = SCENE.now;
+  const S = begin();
   const way = wayAhead(spot);
   const state = { k: 0, leadSpeeds: [] };
   const { conn, node } = S;
@@ -148,12 +172,16 @@ export function driveToJunction(spot, { seed = 1, share = 0.85, minds = false, s
     if (next && at > way.line && !/g/.test(sigState(next, P.e.id, TR.time, P.apConn?.turn)))
       target = Math.min(target, stopping(P.apDist - 1));
     const pad = { steer: steering(way, state), wheel: true, ...pedals(target) };
-    const side = conn.turn === 'left' ? -1 : conn.turn === 'right' ? 1 : 0;
-    P.ind = room < 40 && at < way.turn ? side : 0;
-    if (minds && P.ind && at < way.turn - 4) for (const look of ['mirror', side < 0 ? 'shL' : 'shR']) exLook(look);
+    AP.on = guided();
+    if (!AP.on) {
+      const side = conn.turn === 'left' ? -1 : conn.turn === 'right' ? 1 : 0;
+      P.ind = room < 40 && at < way.turn ? side : 0;
+      if (minds && P.ind && at < way.turn - 4) for (const look of ['mirror', side < 0 ? 'shL' : 'shR']) exLook(look);
+    }
     driveStep(DT, { keySteer: false, pad }, null);
     t += DT;
     watch?.(S, t);
   }
+  AP.on = false;
   return report(S, t);
 }

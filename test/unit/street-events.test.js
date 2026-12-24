@@ -24,6 +24,7 @@ import {
   vanSpots,
   vanStep,
 } from '../../js/sim/street-events.js';
+import { SURPRISE } from '../../js/sim/surprises.js';
 import { exam } from '../helpers/game.js';
 
 const DT = 1 / 60;
@@ -38,10 +39,15 @@ function quietExam(seed) {
   TR.pedT = 1e9;
   EX.started = true;
   EX.plan = [];
-  Object.assign(EX, { childT: 1e9, sbT: 1e9, puT: 1e9, doorT: 1e9, sirT: 1e9 });
+  Object.assign(EX, { puT: 1e9, sirT: 1e9 });
   STREET.vansLeft = 0;
-  STREET.hurriesLeft = 0;
+  SURPRISE.left = 0;
 }
+const letSomebodyRun = () => {
+  Object.assign(SURPRISE, { left: 1, order: ['hurry'], from: 0 });
+  Object.assign(STREET, { busVisit: null, hurry: null, rng: () => 0 });
+};
+const COMING = { wanted: true, quiet: true, wet: false, seen: () => false };
 
 function put(e, idx, s, v, lat = 0) {
   const q = e.lane[idx].at(s);
@@ -103,7 +109,7 @@ function oncoming(van, front, v = 7) {
   w.aggr = false;
   const at = e.lane[1 - idx].project(van.car.x, van.car.z).s;
   placeOnLane(w, e, 1 - idx, at - front);
-  w.v = v;
+  Object.assign(w, { v, v0f: 1 });
   TR.veh.push(w);
   return w;
 }
@@ -173,7 +179,7 @@ test('the street is as before when the van has gone and when a new drive starts'
   P.x += 5000;
   vanStep(DT, TR, P, [], true);
   assert.equal(STREET.van, null);
-  assert.ok(!('narrow' in e) && e.lane[idx] === lane && !TR.parked.includes(van.car));
+  assert.ok(!e.narrow && e.lane[idx] === lane && !TR.parked.includes(van.car));
   parkVan(TR, van);
   assert.ok(e.narrow);
   trafficInit(P);
@@ -306,7 +312,7 @@ test('the demonstration driver waits for oncoming traffic and passes the van wit
   assert.ok(good().includes('narrowok'));
 });
 
-function busStreet() {
+function busStreet(dir = 0) {
   for (const seed of SEEDS) {
     quietExam(seed);
     if (!TR.bus) continue;
@@ -323,15 +329,16 @@ function busStreet() {
         q.core.len > 170,
     );
     if (!e) continue;
-    e.bus = { s: e.len / 2, side: 1 };
+    const at = e.len * (dir === 0 ? 0.6 : 0.4);
+    e.bus = { s: at, side: 1 };
     movedStop = e;
     TR.parked = [TR.bus];
-    const q = e.poly.at(e.len / 2);
+    const q = e.poly.at(at);
     const off = e.hw + 1.55;
     return Object.assign(TR.bus, {
       e,
       idx: 0,
-      s: laneS(e, 0, e.len / 2),
+      s: laneS(e, 0, at),
       x: q.x - q.dz * off,
       z: q.z + q.dx * off,
       h: Math.atan2(q.dz, q.dx),
@@ -345,13 +352,22 @@ test.afterEach(() => {
   movedStop = null;
 });
 
+const farFrom = (bus) => MAP.edgeList.find((e) => e !== bus.e && hyp(e.na.x - bus.x, e.na.z - bus.z) > 200);
+const wayTo = ({ e }, dir) => [{ node: (dir === 0 ? e.na : e.nb).id, out: e.id }];
+function somebodyWaitsFor(bus, dir) {
+  letSomebodyRun();
+  TR.time = 64 - 12 + 1;
+  Object.assign(bus, { st: 'stop', haz: true, hazT: 2, shift: 0 });
+  put(farFrom(bus), 0, 10, 0);
+  hurryStage(DT, TR, P, wayTo(bus, dir), COMING);
+  assert.equal(STREET.busVisit.person.state, 'stand');
+}
+
 function approachBus(bus, dir, speed, { brake = true, until = 40 } = {}) {
   const { e } = bus;
   const lane = e.lane[dir];
   const line = laneS(e, dir, hurryLine(bus));
-  Object.assign(STREET, { hurriesLeft: 1, hurryT: 0, busVisit: null, hurry: null, rng: () => 0 });
-  TR.time = 64 - 12 + 1;
-  Object.assign(bus, { st: 'stop', haz: true, hazT: 2, shift: 0 });
+  somebodyWaitsFor(bus, dir);
   let s = Math.max(4, line - P.len / 2 - stoppingRoom(speed) - 7 * speed);
   let v = speed;
   const log = { person: null, onRoadRoom: null, minRoom: Infinity, needed: null };
@@ -381,8 +397,7 @@ function approachBus(bus, dir, speed, { brake = true, until = 40 } = {}) {
 for (const dir of [0, 1])
   for (const speed of [15, 30, 50])
     test(`direction ${dir}, ${speed} km/h: a person running to the bus steps out only beyond the stopping distance`, () => {
-      const bus = busStreet();
-      const seen = approachBus(bus, dir, ms(speed));
+      const seen = approachBus(busStreet(dir), dir, ms(speed));
       assert.ok(seen.person, 'the person came');
       assert.ok(seen.onRoadRoom > seen.needed, `${seen.onRoadRoom.toFixed(0)} m, needs ${seen.needed.toFixed(0)} m`);
       assert.ok(!EX.crash);
@@ -390,9 +405,9 @@ for (const dir of [0, 1])
     });
 
 test('braking for the person who runs to the bus is praised, driving on at the person is a fault', () => {
-  approachBus(busStreet(), 1, ms(30));
+  approachBus(busStreet(1), 1, ms(30));
   assert.ok(good().includes('react'));
-  const p = approachBus(busStreet(), 1, ms(30), { brake: false }).person;
+  const p = approachBus(busStreet(1), 1, ms(30), { brake: false }).person;
   assert.ok(p);
   assert.ok(!good().includes('react'));
   assert.ok(EX.crash || bad().some((c) => /^(ped|bus)/.test(c)), 'crash or fault: ' + bad().join());
@@ -409,11 +424,9 @@ test('the bus keeps its door open until the person is on board', () => {
 
 test('the demonstration driver lets the person run to the bus and drives on', () => {
   for (const dir of [0, 1]) {
-    const bus = busStreet();
+    const bus = busStreet(dir);
     const { e } = bus;
-    Object.assign(STREET, { hurriesLeft: 1, hurryT: 0, busVisit: null, hurry: null, rng: () => 0 });
-    TR.time = 64 - 12 + 1;
-    Object.assign(bus, { st: 'stop', haz: true, hazT: 2, shift: 0 });
+    somebodyWaitsFor(bus, dir);
     const line = laneS(e, dir, hurryLine(bus));
     demoDriver(e, dir, Math.max(4, line - 75), 7);
     let person = null;
@@ -431,25 +444,25 @@ test('the demonstration driver lets the person run to the bus and drives on', ()
 test('the bus is called out of sight, waits for the learner and never appears before their eyes', () => {
   const bus = busStreet();
   const line = laneS(bus.e, 0, hurryLine(bus));
-  const other = MAP.edgeList.find((q) => q !== bus.e && hyp(q.na.x - bus.x, q.na.z - bus.z) > 200);
+  const other = farFrom(bus);
   const ready = () => {
-    Object.assign(STREET, { hurriesLeft: 1, hurryT: 0, busVisit: null, hurry: null, rng: () => 0 });
+    letSomebodyRun();
     Object.assign(bus, { st: 'away', haz: false, hazT: 0, shift: 0 });
     TR.time = 64 - 12 + 40;
   };
-  const next = [{ out: bus.e.id }];
+  const next = wayTo(bus, 0);
   const phase = () => (TR.time + 12 + bus.shift) % 64;
 
   ready();
   put(other, 0, 10, 0);
-  hurryStage(DT, TR, P, [{ out: other.id }], true, false);
+  hurryStage(DT, TR, P, [{ out: other.id }], COMING);
   assert.equal(bus.shift, 0, 'the learner is not coming this way');
-  hurryStage(DT, TR, P, next, true, false);
+  hurryStage(DT, TR, P, next, COMING);
   assert.ok(phase() < 1e-6, 'the bus has just arrived');
 
   ready();
   put(bus.e, 0, line - 50, 0);
-  hurryStage(DT, TR, P, [], true, false);
+  hurryStage(DT, TR, P, [], COMING);
   assert.equal(bus.shift, 0, 'not in view of the learner');
 
   ready();
@@ -457,7 +470,7 @@ test('the bus is called out of sight, waits for the learner and never appears be
   let longest = 0;
   let stands = 0;
   for (let i = 0; i < 150 / DT; i++) {
-    hurryStage(DT, TR, P, next, true, false);
+    hurryStage(DT, TR, P, next, COMING);
     trafficStep(DT);
     stands = bus.st === 'stop' ? stands + DT : 0;
     longest = Math.max(longest, stands);
@@ -470,27 +483,27 @@ test('the bus is called out of sight, waits for the learner and never appears be
 test('nobody runs to a bus without hazard lights, to one about to leave, or behind parked cars', () => {
   const start = () => {
     const bus = busStreet();
-    Object.assign(STREET, { hurriesLeft: 1, hurryT: 0, busVisit: null, hurry: null, rng: () => 0 });
+    letSomebodyRun();
     TR.time = 64 - 12 + 2;
     Object.assign(bus, { st: 'stop', haz: true, hazT: 2, shift: 0 });
     const line = laneS(bus.e, 0, hurryLine(bus));
-    put(bus.e, 0, line - P.len / 2 - stoppingRoom(8) - 8 * 3.5, 8);
+    put(bus.e, 0, line - P.len / 2 - stoppingRoom(8) - 8 * 5.5, 8);
     return bus;
   };
   start();
-  assert.ok(hurryStage(DT, TR, P, [], true, false), 'comes when everything fits');
+  assert.ok(hurryStage(DT, TR, P, [], COMING), 'comes when everything fits');
   start().haz = false;
-  assert.equal(hurryStage(DT, TR, P, [], true, false), null);
+  assert.equal(hurryStage(DT, TR, P, [], COMING), null);
   start();
   TR.time += 20;
-  assert.equal(hurryStage(DT, TR, P, [], true, false), null);
+  assert.equal(hurryStage(DT, TR, P, [], COMING), null);
   const bus = start();
   const q = bus.e.poly.at(hurryLine(bus));
   const off = -bus.e.bus.side * (bus.e.hw + 1);
   TR.parked.push({ type: 'car', x: q.x - q.dz * off, z: q.z + q.dx * off, h: 0, len: 4.3, wid: 1.8 });
-  assert.equal(hurryStage(DT, TR, P, [], true, false), null);
+  assert.equal(hurryStage(DT, TR, P, [], COMING), null);
   start();
-  assert.equal(hurryStage(DT, TR, P, [], false, false), null, 'not while another hazard is on');
+  assert.equal(hurryStage(DT, TR, P, [], { ...COMING, quiet: false }), null, 'not while another hazard is on');
 });
 
 test('a wet road and a higher speed ask for more room before anyone steps out', () => {
@@ -512,20 +525,20 @@ test('street events draw nothing from the shared random numbers until they happe
   STREET.vanT = 0;
   for (let i = 0; i < 120; i++) {
     vanStep(DT, TR, P, MAP.route.slice(0, 5), true);
-    hurryStage(DT, TR, P, [], true, false);
+    hurryStage(DT, TR, P, [], COMING);
   }
   assert.equal(RNG(), expected);
 });
 
-test('an exam brings at most one van and one person, the demonstration drive none', () => {
+test('an exam brings at most one van, the demonstration drive none', () => {
   for (const seed of SEEDS) {
     quietExam(seed);
     streetInit('exam');
-    assert.ok(STREET.vansLeft <= 1 && STREET.hurriesLeft <= 1);
+    assert.ok(STREET.vansLeft <= 1);
   }
   startSimDrive('demo');
   AP.on = false;
-  assert.deepEqual([STREET.vansLeft, STREET.hurriesLeft], [0, 0]);
+  assert.equal(STREET.vansLeft, 0);
 });
 
 test('a guided lesson has no surprise events', () => {

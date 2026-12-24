@@ -1,15 +1,17 @@
 import { applyPaintLayout } from './road-paint.js';
 import { readAdvisory } from './cycle-lanes.js';
 import { applyStreetFacts, placeMappedStops } from './activities.js';
-import { Poly, TAU, bezC, bezQ, clamp, hyp, lineX, mulberry32, wrapPi } from './util.js';
+import { Poly, RNG, TAU, bezC, bezQ, clamp, hyp, lineX, mulberry32, textHash, wrapPi } from './util.js';
 import { SIM } from './state.js';
 import { TOWNS } from '../data/towns.js';
 import { CITY_BY_ID } from '../data/cities.js';
 import { cornerFits, planKerbs } from './kerbs.js';
+import { JUNCTION_FIELDS, STREET_FIELDS, WAY_FIELDS, withFields } from './fields.js';
 import { COUNTRY_AUTOBAHN, CW, noCarriageway, useCarriageway } from './carriageway.js';
 import { realAutobahn } from './autobahn.js';
 import { closeMappedTurns, closeTraps } from './closures.js';
 import { levelAt, levelProfiles } from './levels.js';
+import { completeTasks } from './exam-tasks.js';
 import { autobahnSeconds, planExam, roadSeconds } from './exam-route.js';
 import { OpenList } from './open-list.js';
 import { giveRingsTheWay } from './roundabouts.js';
@@ -88,6 +90,10 @@ export function realTown() {
   if (MAP.city && CITY.graphs[id]) return CITY.graphs[id];
   return TOWNS.find((t) => t.id === id) || null;
 }
+export function driveDice(salt, mode) {
+  const another = mode === 'free' ? Math.floor(RNG() * 1e9) : 0;
+  return mulberry32((MAP.seed * 7919 + textHash(realTown()?.id || '') + salt + another) | 0);
+}
 export function cityFromSearch(search) {
   return /[?&]city=1\b/.test(search || '');
 }
@@ -141,9 +147,9 @@ function generateMap(seed, attempt) {
     }
     return a;
   };
-  const N = (id, x, z, o) => (M.nodes[id] = Object.assign({ id, x, z, arms: [] }, o || {}));
+  const N = (id, x, z, o) => (M.nodes[id] = withFields(JUNCTION_FIELDS, { id, x, z, arms: [], ...o }));
   const E = (id, a, b, kind, o) => {
-    const e = Object.assign({ id, a, b, kind, shape: [] }, KIND[kind], o || {});
+    const e = withFields(STREET_FIELDS, { id, a, b, kind, shape: [], ...KIND[kind], ...o });
     M.edges[id] = e;
     M.edgeList.push(e);
     return e;
@@ -641,7 +647,7 @@ function easeBends(pts, minR) {
   out.push(p[p.length - 1]);
   return out;
 }
-const splitFlows = (a, b) => a.in === b.out && !a.in.oneway && a.out.oneway && b.in.oneway && a.out !== b.in;
+export const splitFlows = (a, b) => a.in === b.out && !a.in.oneway && a.out.oneway && b.in.oneway && a.out !== b.in;
 const STOP_BACK = { gap: 2.1, most: 8, exit: 8, forExit: 4 };
 const NEEDLE = { reach: 1.5, metres: 45, reaches: [0.4, 0.55, 0.7, 0.85, 1, 1.2] };
 const CROSSES = { side: 0.5, ends: 0.3 };
@@ -1235,7 +1241,7 @@ function realSigns(S, inc) {
     n.prio = pair;
     const [p, q] = pair.map((id) => M.edges[id]);
     if (dotOf(armDir(n, p), armDir(n, q)) > -0.7 && !(p.ring && q.ring)) n.bend = true;
-    else delete n.bend;
+    else n.bend = undefined;
     n.stop = known(g.stop).filter((id) => !onlySure || g.sure.has(id));
     n.signed = true;
     n.guess = guess;
@@ -1552,7 +1558,7 @@ export function buildPieceMap(seed) {
   M.seed = seed;
   M.built = false;
   if (!(generateMap(seed, 0) && buildGraph() && roadsAbove(M))) return null;
-  if (!town.piece && !M.role.plan) openExam(M, seed);
+  if (!town.piece) withAllTasks(M, seed, !!M.role.plan || openExam(M, seed));
   planKerbs(M, cornerSites(M), START);
   M.builtSeed = M.seed;
   M.builtKey = M.seed + '|' + (styleChoice() || 'auto') + '|' + town.id + (M.cityOnly ? '|city' : '|cityab');
@@ -1610,7 +1616,7 @@ function buildGraph() {
     e.band = asym ? (e.lw * (e.nl[0] + e.nl[1])) / 2 : e.lw * wide;
     if (asym) e.mid = (e.lw * (e.nl[1] - e.nl[0])) / 2;
     e.hw = e.oneway ? (e.lw * wide) / 2 : e.band + e.bike + e.cs / 2;
-    if (!e.nl) delete e.band;
+    if (!e.nl) e.band = undefined;
     e.tl = [null, null];
     e.na.arms.push({ e, end: 0 });
     e.nb.arms.push({ e, end: 1 });
@@ -1904,6 +1910,7 @@ function buildGraph() {
     const want = left ? 'L' : turn === 'right' ? 'R' : 'S';
     const sigTurn = letters && !letters.includes(want) ? (letters.includes('L') ? 'left' : 'right') : null;
     return {
+      ...WAY_FIELDS,
       ...(sigTurn ? { sigTurn } : {}),
       id: (bike ? 'b:' : '') + ai.e.id + '>' + ao.e.id + (far ? '+' + far : ''),
       ...(far ? { far } : {}),
@@ -2128,7 +2135,7 @@ function examRoads(M, startAt, withAutobahn) {
   });
 }
 function moveParkingBay(M, { edge, side }) {
-  delete M.edges[M.role.park].bay;
+  if (M.edges[M.role.park]) M.edges[M.role.park].bay = undefined;
   edge.bay = parkingBay(edge.len / 2 - 10, side);
   M.role.park = edge.id;
 }
@@ -2208,7 +2215,22 @@ function openExam(M, seed) {
   };
   return true;
 }
-const planRoute = (seed) => (MAP.info.city ? cityExam(MAP, seed) : genRoute(seed));
+function withAllTasks(M, seed, planned) {
+  if (!planned) return false;
+  const near = M.info.city && !M.info.openExam && M.route.length;
+  const autobahn = near && !M.cityOnly && !!M.role.abEntry;
+  completeTasks(M, seed, {
+    start: START.edge,
+    usable: near
+      ? examRoads(M, M.edges[START.edge].poly.at(START.s), autobahn)
+      : new Uint8Array(M.edgeList.length).fill(1),
+    inLoop: !!M.info.openExam,
+    abSecs: autobahn ? autobahnSeconds(CW) : 0,
+    moveParking: (edge, side) => moveParkingBay(M, { edge, side }),
+  });
+  return true;
+}
+const planRoute = (seed) => withAllTasks(MAP, seed, MAP.info.city ? cityExam(MAP, seed) : genRoute(seed));
 function genRoute(seed) {
   const M = MAP;
   const R = mulberry32((seed * 31337 + 7) | 0);

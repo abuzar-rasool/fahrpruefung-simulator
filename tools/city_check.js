@@ -12,7 +12,6 @@ import { JUNCTIONS } from '../js/data/hotspots.js';
 import { AP } from '../js/sim/autopilot.js';
 import { driveStep, startSimDrive } from '../js/sim/drive.js';
 import { EX } from '../js/sim/examiner.js';
-import { JAM } from '../js/sim/jam.js';
 import { P } from '../js/sim/player.js';
 import { TR } from '../js/sim/traffic.js';
 import { STATES, cityRecord, packDir, sourcesOf } from './city_sources.js';
@@ -380,7 +379,6 @@ export function checkDrives(dir, { seeds = DRIVE_SEEDS, minutes = 5 } = {}) {
   const pack = openPack(dir);
   const faulty = [];
   for (const seed of seeds) {
-    JAM.drives = 0;
     layOut(pack, seed, !pack.graph.areas);
     startSimDrive('demo');
     const waits = new Map();

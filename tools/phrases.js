@@ -66,6 +66,7 @@ const re = /(?:exSay|showInstr)\(\s*'((?:[^'\\]|\\.)*)',\s*'((?:[^'\\]|\\.)*)'/g
 for (const f of [
   'sim/examiner.js',
   'sim/basictasks.js',
+  'sim/box-task.js',
   'sim/exam-clock.js',
   'sim/drive.js',
   'app/main.js',

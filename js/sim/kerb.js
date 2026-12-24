@@ -1,4 +1,6 @@
 import { CORNER_FIT, KERB, cornerKerbs, driveDepth, kerbFlare, mouthExt, onYard } from '../core/kerbs.js';
+import { MAP } from '../core/map.js';
+import { bayDepth } from '../core/bays.js';
 import { wrapPi } from '../core/util.js';
 import { CAR } from './player.js';
 
@@ -21,15 +23,19 @@ function inBay(e, s, side) {
   return !!b && side === b.side && s > b.s0 - 1 && s < b.s1 + 1;
 }
 
+const bayRoom = (e) => (e.bay?.boxes ? bayDepth(e.bay) : 0);
 function edgeContact(e, x, z) {
   const pr = e.poly.project(x, z);
-  if (pr.s < e.trimA || pr.s > e.len - e.trimB || pr.dist > e.hw + (e.sw || 0) + REACH) return null;
+  if (pr.s < e.trimA || pr.s > e.len - e.trimB || pr.dist > e.hw + Math.max(e.sw || 0, bayRoom(e)) + REACH) return null;
   const side = pr.d >= 0 ? 1 : -1;
   const nearA = pr.s < e.trimA + CORNER_FIT.pull;
   const nearB = pr.s > e.len - e.trimB - CORNER_FIT.pull;
   if ((nearA && pr.s < e.trimA + mouthExt(e, 0, side)) || (nearB && pr.s > e.len - e.trimB - mouthExt(e, 1, side)))
     return null;
-  if (inBay(e, pr.s, side)) return null;
+  if (inBay(e, pr.s, side)) {
+    if (!e.bay.boxes) return null;
+    return { overlap: pr.dist - e.hw - bayDepth(e.bay), e, s: pr.s, side, kind: 'high', h: KERB.high, k: null };
+  }
   const k = e.sw ? kerbFlare(e, pr.s, side) : { kind: 'edge', h: 0, piece: null };
   return { overlap: pr.dist - e.hw, e, s: pr.s, side, kind: k.kind, h: k.h, k: k.piece };
 }
@@ -140,8 +146,13 @@ function contactAt(P, node, x, z, h) {
   return { wheels, worst };
 }
 
+const LAST = { place: [], contact: null };
 export function kerbContact(P, node) {
-  return contactAt(P, node, P.x, P.z, P.h);
+  if (!P.isPlayer) return contactAt(P, node, P.x, P.z, P.h);
+  const place = [P.x, P.z, P.h, P.e, P.jx, P.loc?.e, P.loc?.s, node ?? null, MAP.edges];
+  if (!LAST.contact || place.some((v, i) => v !== LAST.place[i]))
+    Object.assign(LAST, { place, contact: contactAt(P, node, P.x, P.z, P.h) });
+  return LAST.contact;
 }
 
 const MET = new WeakMap();
