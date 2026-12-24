@@ -254,6 +254,43 @@ function routeSlots(M, used) {
   return slots;
 }
 
+function neededStates(M, routes) {
+  const { there, back } = stateGraph(M);
+  return routes.flatMap(routeStates).filter((k) => there.has(k) && back.has(k));
+}
+function allReachable(M, need) {
+  const { there, back } = stateGraph(M);
+  return need.every((k) => there.has(k) && back.has(k));
+}
+
+function closeFor(M, spec, cl) {
+  if (spec.kind === 'anlieger' || spec.kind === 'works') {
+    const edge = M.edges[spec.edge];
+    return edge.closure ? null : { edge, conns: closeEdge(edge, cl) };
+  }
+  if (spec.kind !== 'turnban') return { edge: null, conns: [] };
+  const all = plainConns(M.nodes[spec.node], M.edges[spec.inEdge]);
+  const c = all.find((q) => q.out.id === spec.edge);
+  const mapped = (M.turnBans || []).some((q) => q.node === spec.node && q.inEdge === spec.inEdge);
+  if (!c || c.closed || mapped) return null;
+  closeConn(c, cl);
+  cl.sign = turnSign(all.filter((q) => !q.closed));
+  if (cl.sign) return { edge: null, conns: [c] };
+  undo([c], null);
+  return null;
+}
+
+export function offersTrap(M) {
+  const need = neededStates(M, [M]);
+  return routeSlots(M, usedByRoute(M)).some((slot) => {
+    const shut = closeFor(M, slot, { ...slot });
+    if (!shut) return false;
+    const fits = !shut.conns.length || allReachable(M, need);
+    undo(shut.conns, shut.edge);
+    return fits;
+  });
+}
+
 function shuffled(R, list) {
   const a = list.slice();
   for (let i = a.length - 1; i > 0; i--) {
@@ -278,35 +315,13 @@ function buildClosures(M, tests) {
   const mapped = M.turnBans || [];
   const list = [...mapped];
   const traps = {};
-  const base = stateGraph(M);
-  const need = [M, ...routes].flatMap(routeStates).filter((k) => base.there.has(k) && base.back.has(k));
-  const reachable = () => {
-    const g = stateGraph(M);
-    return need.every((k) => g.there.has(k) && g.back.has(k));
-  };
+  const need = neededStates(M, [M, ...routes]);
   const apply = (spec) => {
-    const n = M.nodes[spec.node];
     const cl = { id: 'cl' + list.length, ...spec };
-    let conns = [];
-    let edge = null;
-    if (spec.kind === 'anlieger' || spec.kind === 'works') {
-      edge = M.edges[spec.edge];
-      if (edge.closure) return null;
-      conns = closeEdge(edge, cl);
-    } else if (spec.kind === 'turnban') {
-      const all = plainConns(n, M.edges[spec.inEdge]);
-      const c = all.find((q) => q.out.id === spec.edge);
-      if (!c || c.closed || mapped.some((q) => q.node === n.id && q.inEdge === spec.inEdge)) return null;
-      conns = [c];
-      closeConn(c, cl);
-      cl.sign = turnSign(all.filter((q) => !q.closed));
-      if (!cl.sign) {
-        undo(conns, null);
-        return null;
-      }
-    }
-    if (conns.length && !reachable()) {
-      undo(conns, edge);
+    const shut = closeFor(M, spec, cl);
+    if (!shut) return null;
+    if (shut.conns.length && !allReachable(M, need)) {
+      undo(shut.conns, shut.edge);
       return null;
     }
     if (!cl.sign) cl.sign = CLOSURE_SIGN[spec.kind] || 'noentry';
