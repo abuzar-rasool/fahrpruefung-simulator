@@ -4,9 +4,11 @@ import { MAP, sigState } from '../../js/core/map.js';
 import { hyp, mulberry32, setRng } from '../../js/core/util.js';
 import {
   TR,
+  endNode,
   exitFull,
   mkVeh,
   mustWait,
+  navInfo,
   placeOnLane,
   trafficStep,
   unseen,
@@ -184,6 +186,49 @@ test('a car that has waited 25 s for room drives in anyway, so traffic never sta
   const w2 = car({ v: 0 });
   for (let i = 0; i < 30 / DT; i++) mustWait(w2, n, c, 1, DT);
   assert.equal(mustWait(w2, n, c, 1, DT), 1);
+});
+
+test('room for one car beyond the junction is no room for two: the second car waits before the line', () => {
+  const { n, c } = junction('prio', 'straight', emptyTraffic);
+  const tail = standing(c, 9);
+  assert.equal(mustWait(car({}), n, c, 10, DT), 0, 'room for one');
+  const first = standing(c, 0, 5);
+  assert.equal(mustWait(car({}), n, c, 10, DT), 1, 'the car ahead takes it');
+  tail.s += first.len + 3;
+  assert.equal(mustWait(car({}), n, c, 10, DT), 0, 'room for both');
+});
+
+function junctionBeforeLight() {
+  for (const seed of SEEDS) {
+    emptyTraffic(seed);
+    let hit = null;
+    allConns((n, inE, c) => {
+      const light = endNode(c.out, c.outIdx);
+      const on = light.type === 'light' && light.connMap[c.out.id]?.find((x) => !x.bike && x.turn === 'straight');
+      if (!hit && on && ['rvl', 'prio'].includes(n.type)) hit = { n, c, light, on };
+    });
+    if (hit) return hit;
+  }
+  throw new Error('no junction before a light');
+}
+
+test('a queue at a red light is no reason to lose patience: nobody drives into the junction behind it', () => {
+  const { n, c, light, on } = junctionBeforeLight();
+  const head = standing(c, 20);
+  Object.assign(standing(c, 1), { lead: head });
+  head.next = on;
+  navInfo(head);
+  const w = car({ v: 0 });
+  const waits = (seconds) => {
+    let t = 0;
+    while (mustWait(w, n, c, 1, DT) && t < seconds) t += DT;
+    return t;
+  };
+  TR.time = signalAt(light, c.out, 'r');
+  assert.ok(waits(60) >= 60, 'drove in at red');
+  TR.time = signalAt(light, c.out, 'g');
+  const t = waits(60);
+  assert.ok(t > 24 && t < 26, `waited ${t.toFixed(1)} s at green`);
 });
 
 test('the queue always clears: the first car drives off at the latest 150 s after it was placed', () => {

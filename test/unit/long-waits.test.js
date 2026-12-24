@@ -281,3 +281,60 @@ test('the learner turns left out of a short street although the queue of oncomin
   }
   assert.ok(driven > 0, 'no such place');
 });
+
+const COMES_FROM = { learner: 28, others: 20 };
+const paceTo = (metres) => Math.min(8, Math.sqrt(4 * (metres - 2)));
+const isOpen = (c) => !c.bike && !c.closed && !c.in.noAI && !c.out.noAI && lanesBefore(c) > 12;
+const carsFromEverySide = (c) =>
+  c.node.arms
+    .filter(({ e, canIn }) => canIn && e !== c.in)
+    .map(({ e }) => (c.node.connMap[e.id] || []).filter(isOpen))
+    .map((ways) => ways.find((o) => !!c.node.cr[`${c.id}|${o.id}`]) || ways[0]);
+
+function learnerMeets(c, others, seconds) {
+  const front = Math.min(COMES_FROM.learner, lanesBefore(c) - P.len - 1);
+  const v = paceTo(front);
+  TR.density = 0;
+  putCar(c.in, c.inIdx, front, v);
+  EX.plan = [c, ...onwardFrom(c).slice(0, 1)].map((q) => ({
+    node: q.node.id,
+    out: q.out.id,
+    said: true,
+    calledAt: -60,
+  }));
+  demoFrom({ dir: c.inIdx, s: lengthOf(c) - front - P.len / 2, v });
+  for (const o of others) {
+    const metres = Math.max(3, Math.min(COMES_FROM.others, lanesBefore(o) - 5));
+    TR.veh.push(Object.assign(carBefore(o, onwardFrom(o)[0], metres), { v: paceTo(metres), v0f: 0.93 }));
+  }
+  for (let t = 0; t < seconds; t += DT) {
+    driveStep(DT, { keySteer: false }, null);
+    if (P.e === c.out && !P.jx) return t;
+  }
+  return Infinity;
+}
+
+const PER_CITY = 40;
+const evenly = (list, count) => list.filter((_, i) => i % Math.ceil(list.length / count) === 0);
+
+test('the learner gets over a right-before-left crossing where a car comes from every side at the same time', () => {
+  let driven = 0;
+  const bad = [];
+  for (const { id } of CITIES) {
+    useTown(id);
+    const places = MAP.nodeList
+      .filter((n) => n.type === 'rvl')
+      .flatMap((n) => n.conns.filter(isOpen))
+      .map((c) => [c, carsFromEverySide(c)])
+      .filter(([, others]) => others.length > 2 && !others.includes(undefined));
+    for (const [c, others] of evenly(places, PER_CITY)) {
+      driven++;
+      const seconds = learnerMeets(c, others, 60);
+      if (seconds > 45) bad.push(`${id} ${c.id}: ${seconds.toFixed(0)} s`);
+      const blamed = seriousFaults().filter((code) => ['row', 'rowH', 'crash'].includes(code));
+      if (blamed.length) bad.push(`${id} ${c.id}: ${blamed}`);
+    }
+  }
+  assert.ok(driven > PER_CITY, `only ${driven} places`);
+  assert.deepEqual(bad, []);
+});

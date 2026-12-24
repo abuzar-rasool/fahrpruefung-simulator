@@ -184,6 +184,18 @@ export function leadsOn(e, idx) {
 }
 export const sharesRoad = (e, idx) => !!MAP.info.city && liesOnOtherRoad(MAP, e, idx);
 const waysOn = (e, idx) => (endNode(e, idx).connMap?.[e.id] || []).filter(carTurn);
+const COMES_BACK = { metres: 15, facing: -0.87 };
+function comesBack({ in: e, inIdx, out: o, outIdx }, last) {
+  const own = e.lane[inIdx];
+  const before = own?.len < COMES_BACK.metres && last?.out === e ? last.in.lane[last.inIdx] : own;
+  const after = o.lane[outIdx];
+  if (!before || !after) return false;
+  const facing = (metres) => {
+    const [a, b] = [before.at(Math.max(0, before.len - metres)), after.at(Math.min(metres, after.len))];
+    return a.dx * b.dx + a.dz * b.dz;
+  };
+  return facing(0) < 0 && facing(COMES_BACK.metres) < COMES_BACK.facing;
+}
 const KEPT_FREE_AHEAD = 5;
 function keptFree(e, idx) {
   if (TR.learnersWay.includes(e)) return true;
@@ -205,7 +217,8 @@ function pickNext(v, e, idx, last) {
   const usable = v.type === 'bike' ? preferred(open, (c) => !sideLane(c)) : open;
   const onward = preferred(usable, (c) => leadsOn(c.out, c.outIdx) && !endsInSight(c.out, c.outIdx));
   const clear = preferred(onward, (c) => !sharesRoad(c.out, c.outIdx));
-  const all = preferred(clear, (c) => !v.trail?.includes(c.out));
+  const fresh = preferred(clear, (c) => !v.trail?.includes(c.out));
+  const all = preferred(fresh, (c) => !comesBack(c, last));
   const via = e.pairLink ? last : null;
   const pocket = via && !via.far && (via.node.connMap[via.in.id] || []).some((q) => q.far && q.out === e);
   const ahead = !via
@@ -746,6 +759,7 @@ const ROOM_SLOW = 2.5;
 const ROOM_PATIENCE = 25;
 const SHORT_ROOM = 12;
 const SURE_ROOM = 1.5;
+const QUEUE_SPACE = 2;
 const LAST_PATIENCE = 120;
 
 function exitRoomFrom(c, W, ln, held) {
@@ -794,13 +808,14 @@ function exitRoom(c, v) {
   const ln = c.out.lane[c.outIdx];
   const held = pairHeld(c) || (MAP.info.city && !(v && v.isPlayer) && redBeyond(c));
   const mayStop = (W) => comesToRest(W, v) || (!v?.isPlayer && turnsLeftAtPair(W, c));
-  let room = 1e9;
-  for (const W of TR.veh)
-    if (W !== v && (W.conn ? W.conn.out : W.e) === c.out)
-      room = Math.min(room, exitRoomFrom(c, W, ln, held || mayStop(W)));
-  const P = TR.player;
-  if (P && P !== v && !v.isGhost) room = Math.min(room, exitRoomFrom(c, P, ln, held));
-  return room;
+  const P = TR.player === v || v.isGhost ? null : TR.player;
+  const others = TR.veh.filter((W) => W !== v && (W.conn ? W.conn.out : W.e) === c.out);
+  let room = P ? exitRoomFrom(c, P, ln, held) : 1e9;
+  for (const W of others) room = Math.min(room, exitRoomFrom(c, W, ln, held || mayStop(W)));
+  if (room > 1e8 || v.isPlayer) return room;
+  if (P) others.push(P);
+  const goFirst = others.filter((W) => exitRoomFrom(c, W, ln, true) < room - 0.1);
+  return goFirst.reduce((left, W) => left - W.len - QUEUE_SPACE, room);
 }
 
 function standsOnZebra(c, room, len) {
@@ -875,7 +890,7 @@ function waitForRoom(v, c, dt) {
     return v.isGhost && stillUnsure(v, dt);
   }
   v.unsureT = MAP.info.city ? SURE_ROOM : 0;
-  v.roomT = heldQueueOn(c) ? 0 : (v.roomT || 0) + dt;
+  v.roomT = heldQueueOn(c) ? 0 : (v.roomT || 0) + (redQueueOn(c) ? 0 : dt);
   if (v.isGhost || !!c.out.pairLink || v.roomT < ROOM_PATIENCE) return true;
   return c.out.lane[c.outIdx].len < SHORT_ROOM && (takeOtherWay(v, c) || v.roomT < LAST_PATIENCE);
 }
@@ -890,6 +905,7 @@ function takeOtherWay(v, c) {
       !x.far &&
       from(x) === from(c) &&
       leadsOn(x.out, x.outIdx) &&
+      !comesBack(x, v.lastConn) &&
       !exitFull(v, x),
   );
   if (!other) return false;
@@ -899,6 +915,13 @@ function takeOtherWay(v, c) {
   return true;
 }
 const heldQueueOn = (c) => TR.veh.some((W) => W.jamHold && W.e === c.out && W.idx === c.outIdx);
+const IN_QUEUE = 8;
+function queuesAtRed(W) {
+  for (let k = 0; k < IN_QUEUE && W.lead?.v < ROOM_SLOW && !W.lead.isPlayer; k++) W = W.lead;
+  const { apNode: n, apConn: c } = W;
+  return n?.type === 'light' && !!c && sigState(n, c.in.id, TR.time, c.sigTurn || c.turn) !== 'g';
+}
+const redQueueOn = (c) => TR.veh.some((W) => W.e === c.out && W.idx === c.outIdx && W.v < ROOM_SLOW && queuesAtRed(W));
 
 const learnerConnAt = (W, n) => (W.jn === n ? W.conn : W.apNode === n ? W.apConn : null);
 const zebraNearMouth = (c) =>
@@ -1112,11 +1135,13 @@ export function boxGap(W, x, z, ext = 0) {
   const b = Math.abs(rz * ch - rx * sh) - (W.wid || 1.8) / 2;
   return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0);
 }
-function learnerAtLineOnPath(v, n, c) {
+const ROLLS_UP = 4;
+function learnerAtLineOnPath(v, n, c, front) {
   const W = TR.player;
   if (!MAP.info.city || v.isGhost || !W || W.jn || W.apNode !== n || !W.apConn || W.apConn.in === c.in) return false;
   if (W.apDist > 8 || W.x == null) return false;
-  const ext = Math.max(0, W.apDist);
+  const stands = TR.time - W.movedAt > ROLLS_UP;
+  const ext = stands || cannotStop(v, front) ? 0 : Math.max(0, W.apDist);
   for (let s = 0; s <= c.poly.len; s += 0.5) {
     const p = c.poly.at(s);
     if (boxGap(W, p.x, p.z, ext) < STOP_ROOM) return true;
@@ -1135,6 +1160,15 @@ const noRule = (c, o) =>
   c.in !== o.in &&
   !!c.node.cr[c.id + '|' + o.id] &&
   !yieldsTo(o, c);
+const STARTS = 1;
+const takesTurn = (U, n) =>
+  U.apNode === n && !U.conn && U.tookPrio && !U.waiting && (U.v > 0.3 || TR.time - U.waitedAt < STARTS);
+function mayStartFirst(v, n) {
+  if (!v.isGhost && takesTurn(v, n)) return true;
+  if (TR.veh.some((U) => U !== v && takesTurn(U, n))) return false;
+  const P = TR.player;
+  return v.isGhost || !P || P.apNode !== n || P.jn || P.apDist > AT_LINE || !learnerStarting(P);
+}
 const LOOK_BACK = { sections: 3, metres: 140 };
 export function wayTo(W, n) {
   if (!W.conn && !(MAP.info.city && W.v > 1 && W.apNode && W.apNode !== n)) return null;
@@ -1195,7 +1229,7 @@ export function mustWait(v, n, c, front, dt, room = true) {
     }
     return 1;
   }
-  if (learnerAtLineOnPath(v, n, c)) return 1;
+  if (learnerAtLineOnPath(v, n, c, front)) return 1;
   if (room && waitForRoom(v, c, dt)) return 1;
   if (
     c.turn !== 'straight' &&
@@ -1275,7 +1309,8 @@ export function mustWait(v, n, c, front, dt, room = true) {
       !learnerKeepsWay &&
       W.v < 0.3 &&
       (heldByLearner || ((W.waiting || W.isPlayer) && W.waitT > 1.5)) &&
-      v.waitT > 2.5 + (v.id % 7) * 0.6
+      v.waitT > 2.5 + (v.id % 7) * 0.6 &&
+      mayStartFirst(v, n)
     ) {
       v.tookPrio = true;
       if (W.isPlayer) v.wentFirst = true;
