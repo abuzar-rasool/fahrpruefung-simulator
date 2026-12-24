@@ -125,9 +125,15 @@ jobs:
           path: ${{ env.RAW }}
           key: city-raw-${{ matrix.city }}-none
           restore-keys: city-raw-${{ matrix.city }}-
+      - name: Add memory on the disk for a large city
+        run: |
+          sudo fallocate -l 16G /mnt/more-memory
+          sudo chmod 600 /mnt/more-memory
+          sudo mkswap /mnt/more-memory
+          sudo swapon /mnt/more-memory
       - name: Build and check
         env:
-          NODE_OPTIONS: --max-old-space-size=13000
+          NODE_OPTIONS: --max-old-space-size=20000
         run: |
           set -o pipefail
           mkdir -p "$RUNNER_TEMP/result"

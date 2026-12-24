@@ -499,7 +499,7 @@ export async function graphAgain(conf, dir, offline = false) {
   return { added, changed, rivers };
 }
 
-export async function district(conf, target, offline = false) {
+async function writeMap(conf, target, offline) {
   const { id, seed = 7 } = conf;
   const { buildings, trees, utmZone, holder } = sourcesOf(conf);
   const apart = !!buildings?.apart;
@@ -598,17 +598,10 @@ export async function district(conf, target, offline = false) {
     ],
   });
   if (hand) addFrontages(dest, index, hand);
-  const houses = await writeHouseKinds(dest, conf, { offline });
   const heights = {};
   for (const p of parts) {
     const k = p.heightSource || 'lod2';
     heights[k] = (heights[k] || 0) + 1;
-  }
-  const hash = createHash('sha256');
-  const more = apart ? ['houses.json', index.shopNames.file, 'old-places.json'] : [];
-  for (const name of ['graph.json', 'index.json', ...more, ...tiles.map((t) => 't_' + t.i + '_' + t.j + '.bin')]) {
-    const bytes = fs.readFileSync(path.join(dest, name));
-    hash.update(name + '|' + bytes.length + '|').update(bytes);
   }
   const audit = {
     roads,
@@ -622,22 +615,45 @@ export async function district(conf, target, offline = false) {
     clearance,
   };
   fs.writeFileSync(path.join(dest, 'validation.json'), JSON.stringify(audit, null, 2) + '\n');
+  return {
+    index,
+    names: [
+      ...['graph.json', 'index.json'],
+      ...(apart ? ['houses.json', index.shopNames.file, 'old-places.json'] : []),
+      ...tiles.map((t) => 't_' + t.i + '_' + t.j + '.bin'),
+    ],
+    facts: {
+      ...cityStats(graph),
+      buildings: parts.length,
+      heights,
+      roadConflicts: index.buildings.onRoad,
+      pavementOnly: clearance.pavementOnly,
+      alignmentP95m: roads.graphToOsm.p95M,
+      tiles: tiles.length,
+      namedShops: ground.shops.filter((s) => s.name).length,
+      activities,
+    },
+  };
+}
+
+export async function district(conf, target, offline = false) {
+  const { id, seed = 7 } = conf;
+  const dest = path.join(target, id);
+  const { index, names, facts } = await writeMap(conf, target, offline);
+  const houses = await writeHouseKinds(dest, conf, { offline });
+  const hash = createHash('sha256');
+  for (const name of names) {
+    const bytes = fs.readFileSync(path.join(dest, name));
+    hash.update(name + '|' + bytes.length + '|').update(bytes);
+  }
   const report = {
     id,
     seed,
     sha256: hash.digest('hex'),
-    ...cityStats(graph),
-    buildings: parts.length,
-    heights,
+    ...facts,
     houses,
-    roadConflicts: index.buildings.onRoad,
-    pavementOnly: clearance.pavementOnly,
-    alignmentP95m: roads.graphToOsm.p95M,
     validation: '/dev/generated/' + id + '/validation.json',
-    tiles: tiles.length,
-    namedShops: ground.shops.filter((s) => s.name).length,
     matchedShops: Object.values(storefrontsOf(dest, index)).flat().length,
-    activities,
     simulator: '/?district=' + id + '&seed=' + seed + '&nointro&mute&street',
     preview: '/dev/city.html?district=' + id + '&kmh=30&mute',
   };
