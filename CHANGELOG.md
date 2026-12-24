@@ -9,14 +9,14 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ### In short
 - **The street behind the menu runs smoothly.** It appears when the city is ready and needs about 40 % less work.
 - **Reverse is easy to find.** In free roam, stop and press the brake again: the screen shows the key.
-- **The examiner is fairer.** You may use a dashed cycle lane when you need the room, but never close to a cyclist. And a queue beyond a junction that you could not see coming is no longer your mistake.
+- **The examiner is fairer.** You may use a dashed cycle lane when you need the room, but never close to a cyclist. And a queue beyond a junction that you could not see coming is no longer your mistake. In a very sharp turn, the examiner no longer thinks that you drive the wrong way.
 - **Steering wheels and gamepads:** the hints show the pedals and buttons of your device.
 - **The settings fit low windows,** and you read what to do if the game cannot start.
 
 ### Kurz auf Deutsch
 - **Die Straße hinter dem Menü läuft flüssig.** Sie erscheint, wenn die Stadt fertig ist, und braucht etwa 40 % weniger Rechenarbeit.
 - **Den Rückwärtsgang findest du jetzt leicht.** Halte beim freien Fahren an und tritt noch einmal auf die Bremse: Der Bildschirm zeigt dir die Taste.
-- **Der Prüfer ist fairer.** Auf den gestrichelten Radstreifen (Schutzstreifen) darfst du, wenn du den Platz brauchst, aber nie dicht bei einem Radfahrer. Und ein Stau hinter einer Kreuzung, den du nicht kommen sehen konntest, ist nicht mehr dein Fehler.
+- **Der Prüfer ist fairer.** Auf den gestrichelten Radstreifen (Schutzstreifen) darfst du, wenn du den Platz brauchst, aber nie dicht bei einem Radfahrer. Und ein Stau hinter einer Kreuzung, den du nicht kommen sehen konntest, ist nicht mehr dein Fehler. In sehr engen Abbiegungen glaubt der Prüfer nicht mehr, dass du falsch herum fährst.
 - **Lenkrad und Gamepad:** Die Hinweise zeigen die Pedale und Knöpfe deines Geräts.
 - **Die Einstellungen passen in niedrige Fenster,** und du liest, was du tun kannst, wenn das Spiel nicht startet.
 
