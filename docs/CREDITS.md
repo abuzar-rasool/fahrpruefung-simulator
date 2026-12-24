@@ -88,6 +88,13 @@ game and counts it for each junction, street or stop (edited).
 | `traffic`: vehicles per day on Frankfurt's streets | [Verkehrsmengen 2019–2023](https://geowebdienste.frankfurt.de/Verkehrsmengen?service=WFS&request=GetCapabilities), Stadt Frankfurt am Main, Straßenverkehrsamt, bearbeitet | dl-de/by-2-0 (https://www.govdata.de/dl-de/by-2-0) |
 | `traffic`: vehicles per day on motorways and federal roads | Dauerzählstellen 2024 and 2025, [Bundesanstalt für Straßen- und Verkehrswesen (BASt)](https://www.bast.de/), bearbeitet | CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) |
 
+## Places for parking in a bay (`public/towns/*/v1/bays.json`)
+
+`tools/city_bays.js` finds straight, quiet streets with room beside them (edited).
+
+- **Sources:** streets, parking areas, trees and fences © OpenStreetMap contributors, ODbL 1.0; buildings HVBG Hessen, LoD2, dl-de/zero-2.0.
+- **Licence of the file:** ODbL 1.0.
+
 ## Frankfurt skyline (`js/data/skyline.js`)
 
 `tools/build_skyline.js` takes the position, size and height of every building part of at least 70 m from the LoD2 tiles
