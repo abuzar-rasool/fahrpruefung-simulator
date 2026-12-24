@@ -45,6 +45,22 @@ export function staysBehindRider(v, w) {
   return ahead > (v.len + w.len) / 2 + FOLLOW.ahead;
 }
 
+const QUEUE = { car: 1.8, least: 0.9, most: 2.4, edge: 0.35, aside: 0.8, step: 8 };
+function toTheEdge({ e, idx, poly }, s) {
+  const { x, z } = poly.at(Math.min(s, poly.len));
+  return e.hw - e.core.project(x, z).d * (idx === 0 ? 1 : -1);
+}
+export const outermost = (lane) => QUEUE.edge - toTheEdge(lane, 0);
+export function besideQueue(v) {
+  let room = Infinity;
+  for (let s = v.s; s < v.poly.len + QUEUE.step; s += QUEUE.step) {
+    const free = toTheEdge(v, s) - QUEUE.car / 2;
+    if (free < QUEUE.least || free > QUEUE.most) return null;
+    room = Math.min(room, free);
+  }
+  return -QUEUE.car / 2 - Math.min(room - QUEUE.edge, QUEUE.aside);
+}
+
 function advisoryAhead({ e, idx, poly, next }) {
   const ways = [];
   if (e.advisory) ways.push({ e, idx, poly });

@@ -345,6 +345,7 @@ window.BOT = {
     }
     return cap;
   },
+  roomForBike: ({ rollUp }) => (rollUp && !rollUp.on && rollUp.lo < RIDER.lane ? 2.7 : 1.35),
   lead(pts, offR) {
     let best = { gap: 1e9, v: 0, w: null };
     const ch = Math.cos(P.h);
@@ -369,7 +370,7 @@ window.BOT = {
     const X = this.wrong;
     for (const W of TR.veh)
       if (!(X.pullout && W.pull) && !(X.bikefollow && W.carLane))
-        chk(W, W.type === 'bike' ? 1.35 : P.jx && W.v < 0.3 ? 2.15 : 1.95 - offR);
+        chk(W, W.type === 'bike' ? this.roomForBike(W) : P.jx && W.v < 0.3 ? 2.15 : 1.95 - offR);
     for (const W of TR.trams) chk(W, 2.35);
     for (const W of TR.parked) if (!W.bay) chk(W, 1.6);
     for (const W of TR.peds) if (W.onRoad && !(X.ball && (W.ball || W.child))) chk(W, 1.6);
