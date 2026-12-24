@@ -148,6 +148,7 @@ function scaleApply() {
 
 busOn('beforeDrive', hudClear);
 busOn('driveStart', hudReset);
+busOn('keptDriving', hudReset);
 busOn('settingChanged', (k) => {
   if (k === 'lang') relabel();
 });

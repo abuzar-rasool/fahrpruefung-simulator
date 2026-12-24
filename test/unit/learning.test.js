@@ -112,8 +112,10 @@ const ALL_DONE = LESSONS.reduce(
   defaultProgress(),
 );
 
+const FIRST_DRIVE = { kind: 'lesson', lessonId: 'first-drive', clean: true };
 const AFTER_DRIVE = [
-  ['intro', { kind: 'lesson', lessonId: 'first-drive', clean: true }, 'roam', 'exam'],
+  ['first drive', FIRST_DRIVE, 'hints', 'roam'],
+  ['first drive again', { ...FIRST_DRIVE, progress: { ...defaultProgress(), hintsFirst: false } }, 'roam', 'exam'],
   ['intro, ended early', { kind: 'lesson', lessonId: 'first-drive', clean: false }, 'retry', 'roam'],
   ['lesson, clean', { kind: 'lesson', lessonId: 'pull-out', clean: true }, 'lesson:zone30', 'exam'],
   ['lesson, clean, none open', { kind: 'lesson', lessonId: 'rvl', clean: true, progress: ALL_DONE }, 'exam', 'choose'],
@@ -132,6 +134,12 @@ for (const [name, drive, main, second] of AFTER_DRIVE)
     assert.deepEqual(nextAfterDrive({ progress: defaultProgress(), ...drive }), { main, second });
   });
 
+test('after the examiner stopped a mock test the learner can keep driving first', () => {
+  const stopped = { kind: 'exam', verdict: 'fail', topFault: 'speed3', canGoOn: true, progress: defaultProgress() };
+  assert.deepEqual(nextAfterDrive(stopped), { main: 'driveOn', second: 'exam' });
+  assert.deepEqual(nextAfterDrive({ ...stopped, places: 2 }), { main: 'driveOn', second: 'again:0' });
+});
+
 test('no drive other than the intro ever leads back to the intro', () => {
   for (const [name, drive] of AFTER_DRIVE) {
     const next = nextAfterDrive({ progress: defaultProgress(), ...drive });
@@ -146,7 +154,7 @@ test('a place without a mock test is never offered one after practice', () => {
     { kind: 'free' },
   ]) {
     const next = nextAfterDrive({ progress: defaultProgress(), ...drive, hasExamRoute: false });
-    assert.ok(!Object.values(next).includes('exam'), JSON.stringify(next));
+    assert.ok(!['exam', 'hints'].some((id) => Object.values(next).includes(id)), JSON.stringify(next));
     assert.notEqual(next.main, next.second);
   }
 });
@@ -178,6 +186,25 @@ test('the same traffic situation does not come again too soon', () => {
 test('a traffic situation that did not really take place does not count', () => {
   assert.deepEqual(afterDrives(APART), defaultProgress());
   assert.equal(needOf(defaultProgress(), APART), needOf(defaultProgress()));
+});
+
+test('the first mock test comes with hints only for a player who has not driven before', () => {
+  const store = new Map();
+  globalThis.localStorage = { getItem: (key) => store.get(key) ?? null, setItem: (key, text) => store.set(key, text) };
+  const hintsFirst = (saved) => {
+    store.set('fahrsimLearn', JSON.stringify(saved));
+    return loadProgress().hintsFirst;
+  };
+  try {
+    assert.equal(loadProgress().hintsFirst, true, 'nothing is stored yet');
+    for (const old of [{ onboardingDone: true }, { examsTaken: 1 }, { skills: { 'first-drive': { completed: 1 } } }])
+      assert.equal(hintsFirst(old), false, JSON.stringify(old));
+    assert.equal(hintsFirst(skipOnboarding(defaultProgress())), true, 'skipping keeps the hints');
+    assert.equal(hintsFirst({ ...defaultProgress(), hintsFirst: false }), false);
+    assert.equal(hintsFirst({ hintsFirst: 'x' }), true);
+  } finally {
+    delete globalThis.localStorage;
+  }
 });
 
 test('how traffic situations went is part of the learning progress and is gone when that is deleted', () => {

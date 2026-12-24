@@ -178,6 +178,8 @@ export function exInit(mode, P) {
     prevRs: null,
     seen: {},
     crash: null,
+    stopped: null,
+    test: null,
     teleport: null,
     curLim: 30,
     limGrace: 0,
@@ -343,6 +345,7 @@ function exCrash(code, de, en) {
   if (EX.crash) return;
   exFault(code, 3, 'VB', de, en, 3);
   EX.crash = { de, en };
+  EX.stopped = { code, crash: true };
 }
 export const IND_TIME = {
   late: 2.5,
@@ -1794,7 +1797,8 @@ export function speedCheck(dt, abz) {
           cnd[1],
         0,
       );
-      if (fatal && EX.mode === 'exam') {
+      if (fatal && EX.mode === 'exam' && !EX.test) {
+        EX.stopped = { code: 'speed3' };
         exFinish();
         return;
       }
@@ -4105,7 +4109,7 @@ function vanPassed({ gap, fastest, since }) {
 }
 export function exFinish() {
   if (EX.phase !== 'drive') return;
-  noteMissing();
+  if (!EX.stopped) noteMissing();
   EX.phase = 'done';
   busEmit('examEnd');
   if (EX.onFinish) EX.onFinish();
@@ -4523,7 +4527,17 @@ export function exSummary() {
   else if (c[3] === 0 && c[2] === 1 && c[1] <= 3) verdict = 'border';
   const cats = {};
   for (const f of EX.faults) if (f.sev > 0) cats[f.cat] = (cats[f.cat] || 0) + 1;
-  return { good: c[0], light: c[1], severe: c[2], fatal: c[3], verdict, cats, time: EX.t, dist: EX.dist };
+  const before = EX.test?.summary || { time: 0, dist: 0 };
+  return {
+    good: c[0],
+    light: c[1],
+    severe: c[2],
+    fatal: c[3],
+    verdict,
+    cats,
+    time: EX.t - before.time,
+    dist: EX.dist - before.dist,
+  };
 }
 
 const JAM_NODES = ['light', 'prio', 'rvl'];

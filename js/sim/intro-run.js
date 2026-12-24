@@ -12,6 +12,7 @@ const LIMIT = { street: 25, turn: 20 };
 const TAP = { on: 0.25, off: 0.12, far: 0.8 };
 const LANE = { metres: 30, inside: 0.9, ahead: [7, 9], seconds: 1.3, calm: 0.25 };
 const SIGNAL = { seconds: 3, look: 12, grace: 3 };
+const KERB = { gap: 0.35, most: 1.2 };
 const ROOM = { rolling: 45, stopping: 10, turning: 40, junction: 62, again: 45 };
 const TURN = { signal: 50, look: 22, wait: 4, speed: 3, top: 3.3, ease: 0.7, firm: 2.6 };
 const TURNED = { aligned: 0.44, past: 4, side: 1.5 };
@@ -57,20 +58,21 @@ function followLine(I) {
 }
 
 const TASKS = [
-  { id: 'gas', step: 1, rolling: true, done: () => P.sv >= PACE.goal },
-  { id: 'left', step: 2, rolling: true, done: (I) => tapped(I, -1) },
-  { id: 'right', step: 2, rolling: true, done: (I) => tapped(I, 1) },
-  { id: 'lane', step: 2, rolling: true, done: (I) => I.inside >= LANE.metres },
-  { id: 'stop', step: 3, done: (I) => I.braked && P.v < PACE.stopped },
-  { id: 'indL', step: 4, standing: true, done: () => P.ind < 0 },
-  { id: 'count', step: 4, standing: true, done: () => !signalLeft() },
-  { id: 'offL', step: 4, standing: true, done: () => !P.ind },
-  { id: 'indR', step: 4, standing: true, done: () => P.ind > 0 },
-  { id: 'offR', step: 4, standing: true, done: () => !P.ind },
-  { id: 'shL', step: 5, standing: true, done: (I) => EX.look.shL > I.since },
+  { id: 'indL', step: 1, standing: true, done: () => P.ind < 0 },
+  { id: 'mirror', step: 1, standing: true, signals: true, done: (I) => EX.look.mirror > I.since },
+  { id: 'shL', step: 1, standing: true, signals: true, done: (I) => EX.look.shL > I.since },
+  { id: 'gas', step: 2, rolling: true, done: () => P.sv >= PACE.goal },
+  { id: 'offL', step: 2, rolling: true, done: () => !P.ind },
+  { id: 'left', step: 3, rolling: true, done: (I) => tapped(I, -1) },
+  { id: 'right', step: 3, rolling: true, done: (I) => tapped(I, 1) },
+  { id: 'lane', step: 3, rolling: true, done: (I) => I.inside >= LANE.metres },
+  { id: 'stop', step: 4, done: (I) => I.braked && P.v < PACE.stopped },
+  { id: 'indR', step: 5, standing: true, done: () => P.ind > 0 },
   { id: 'shR', step: 5, standing: true, done: (I) => EX.look.shR > I.since },
+  { id: 'offR', step: 5, standing: true, done: () => !P.ind },
   { id: 'turn', step: 6, done: turned },
 ];
+const SETS_OFF = ['gas', 'offL'];
 const taskAt = (id) => TASKS.findIndex((task) => task.id === id);
 const lastTask = (I) => !TASKS[I.k + 1] || TASKS[I.k + 1].step > I.steps;
 
@@ -106,8 +108,18 @@ export function closeIntro() {
   EX.quiet = false;
 }
 
+function standAtKerb({ edgeId }) {
+  const e = MAP.edges[edgeId];
+  const { x, z, dx, dz } = e.poly.at(e.poly.project(P.x, P.z).s);
+  const beside = Math.abs((P.x - x) * -dz + (P.z - z) * dx);
+  const aside = clamp(e.hw - KERB.gap - P.wid / 2 - beside, 0, KERB.most);
+  P.x -= Math.sin(P.h) * aside;
+  P.z += Math.cos(P.h) * aside;
+}
+
 export function openIntro(spot) {
   const line = lineOf(spot);
+  standAtKerb(spot);
   const free = (c) => !line.points.some((q) => hyp(q.x - c.x, q.z - c.z) < LINE.clear);
   TR.parked = TR.parked.filter(free);
   TR.peds = TR.peds.filter(free);
@@ -153,7 +165,8 @@ function goTo(I, at, why) {
 function goBack(I, why) {
   const turning = I.task === 'turn';
   const helped = I.helped || why === 'steer';
-  if (I.task === 'right') begin(I, taskAt('left'));
+  if (SETS_OFF.includes(I.task)) begin(I, 0);
+  else if (I.task === 'right') begin(I, taskAt('left'));
   else begin(I, I.k);
   I.helped = helped;
   goTo(I, turning ? I.mouth - ROOM.again - P.len / 2 : 0, why);
@@ -208,7 +221,7 @@ function cueNow(I) {
   if (rolling && tooSlow(I)) return 'gas';
   if (id === 'lane') return drift(I);
   if (id === 'offL' || id === 'offR') return P.ind > 0 ? 'offR' : 'offL';
-  return id === 'count' ? null : id;
+  return id;
 }
 
 const turning = (I) => I.task === 'turn' && I.room < 0 && !I.done;
@@ -233,7 +246,7 @@ function advance(I, dt) {
   if (P.sv > PACE.rolling) I.rolled = true;
   else if (P.v < PACE.stopped && !I.braked) I.rolled = false;
   if (I.task === 'lane' && Math.abs(I.off) < LANE.inside) I.inside += Math.max(0, P.sv) * dt;
-  if (I.task === 'count' && P.ind >= 0) begin(I, I.k - 1);
+  if (TASKS[I.k].signals && P.ind >= 0) begin(I, taskAt('indL'));
   if (!TASKS[I.k].done(I)) return;
   if (lastTask(I)) I.done = true;
   else begin(I, I.k + 1);
@@ -258,7 +271,6 @@ export function introStep(dt) {
   }
   I.cue = I.done ? null : cueNow(I);
   I.held = I.waits && P.v < 0.3 && I.road < TURN.wait * 2;
-  I.signalLeft = signalLeft();
   I.laneLeft = Math.max(0, LANE.metres - I.inside);
 }
 

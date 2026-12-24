@@ -43,14 +43,14 @@ export function countText(serious, minor) {
   const en = [];
   if (serious) {
     de.push(seriousDe(serious));
-    en.push(serious + NB + 'serious');
+    en.push(serious + NB + 'serious ' + (serious === 1 ? 'fault' : 'faults'));
   }
   if (minor) {
     de.push(minorDe(minor));
-    en.push(minor + NB + 'minor');
+    en.push(minor + NB + 'minor ' + (minor === 1 ? 'fault' : 'faults'));
   }
   if (!de.length) return NO_FAULTS;
-  return [de.join(', ') + ' Fehler', en.join(', ') + (serious + minor === 1 ? ' fault' : ' faults')];
+  return [de.join(', ') + ' Fehler', en.join(', ')];
 }
 
 export function rankFaults(faults) {
@@ -103,7 +103,7 @@ function examVerdict(s, incomplete, fatal) {
         title,
         reason: [
           '1' + NB + 'schwerer und ' + s.light + NB + 'leichte Fehler sind zusammen zu viel.',
-          '1' + NB + 'serious and ' + s.light + NB + 'minor faults are too many together.',
+          '1' + NB + 'serious fault and ' + s.light + NB + 'minor faults are too many together.',
         ],
       };
     return {

@@ -117,7 +117,7 @@ test(
     await g.page.click('#bExam');
     assert.equal(await go(), 'Probeprüfung in Offenbach starten');
     assert.equal(await hints(), true, 'one test centre: the test starts right here');
-    assert.equal(await g.page.locator('#startHints').isChecked(), false);
+    assert.equal(await g.page.locator('#startHints').isChecked(), true, 'a new player gets hints the first time');
     await g.page.click('#startList [data-start="city:frankfurt"]');
     assert.equal(await go(), 'Probeprüfung in Frankfurt starten');
     await g.page.keyboard.press('Escape');
@@ -148,17 +148,17 @@ test(
     await g.page.click('#bStartAside');
     const go = () => g.page.locator('#bStartGo').innerText();
     const chosen = () => g.page.locator('#startList [aria-checked="true"] strong').innerText();
-    const { street, district } = await g.page.evaluate(() => {
-      const [[name]] = realTown().areas;
-      const spot = roamSpot(MAP, P.x + 900, P.z + 300);
-      return { street: MAP.edges[spot.edgeId].street, district: name };
-    });
+    const district = await g.page.evaluate(() => realTown().areas[0][0]);
+    const street = 'Isenburger Straße';
+    const noStart = 'Franziusstraße';
     const first = await chosen();
     assert.equal(await go(), `Ab ${first} losfahren`, 'a place is chosen from the beginning');
     assert.equal(await g.page.evaluate(() => document.activeElement.id), 'bStartGo');
     await g.page.fill('#startQ', district.toUpperCase());
     assert.deepEqual([await chosen(), await go()], [district, `Ab ${district} losfahren`]);
-    await g.page.fill('#startQ', street.replace(/straße$/, 'str'));
+    await g.page.fill('#startQ', noStart.replace(/straße$/, 'str'));
+    assert.deepEqual([await chosen(), await go()], [noStart, `In der Nähe von ${noStart} losfahren`]);
+    await g.page.fill('#startQ', street.replace(/Straße$/, 'Str'));
     assert.deepEqual([await chosen(), await go()], [street, `Ab ${street} losfahren`]);
     await g.page.fill('#startQ', 'zzzz');
     assert.equal(await g.page.locator('#startList').innerText(), 'Hier nichts gefunden.');
@@ -200,6 +200,7 @@ test('a city with several test centres asks for one of them, on the map or in th
   await g.page.click('#bStartGo');
   await g.page.click('#startList [data-start="centre:muster-3"]');
   assert.equal(await text('#bStartGo'), 'Probeprüfung starten');
+  await g.page.click('#startHints');
   await g.page.click('#bStartGo');
   assert.deepEqual(await g.page.evaluate(() => [SIM.state, SIM.mode, SIM.opt.place]), ['drive', 'exam', 'muster-3']);
   await g.page.evaluate(() => toMenu());

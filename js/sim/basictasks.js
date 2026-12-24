@@ -293,6 +293,19 @@ function revCheck(T, e) {
   exFinish();
 }
 
+export function dropTask() {
+  const T = EX.task;
+  if (T?.type === 'gb') {
+    T.st = Math.min(T.st, 1);
+    return;
+  }
+  EX.task = null;
+  if (!T?.corner) return;
+  releaseRoads();
+  if (EX.plan[0]?.back) EX.plan.shift();
+  if (EX.P.e) reroute(EX.P.e, EX.P.dir);
+}
+
 function giveUp(T, why) {
   const turn = T.type === 'turn';
   const de = turn ? 'Umkehren' : 'Rückwärtsfahren nach rechts um eine Ecke';

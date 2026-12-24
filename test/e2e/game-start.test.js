@@ -218,6 +218,6 @@ test('the start button of the mock test starts the drive at once, with no window
     mode: SIM.mode,
     windows: [...document.querySelectorAll('[role$="dialog"]')].filter((el) => el.checkVisibility()).map((el) => el.id),
   }));
-  assert.deepEqual(now, { state: 'drive', mode: 'exam', windows: [] });
+  assert.deepEqual(now, { state: 'drive', mode: 'train', windows: [] });
   assert.deepEqual(errors, []);
 });

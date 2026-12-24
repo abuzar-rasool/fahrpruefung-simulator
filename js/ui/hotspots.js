@@ -111,3 +111,4 @@ function renderSources() {
 }
 
 busOn('driveStart', forgetHints);
+busOn('keptDriving', forgetHints);

@@ -20,7 +20,7 @@ import { DISTRICTS, useTown } from '../helpers/district.js';
 import { town } from '../helpers/game.js';
 import { introSpot, learnIntro, sideOfTheLine, startIntro } from '../helpers/intro-learner.js';
 
-const TASKS = 'gas left right lane stop indL count offL indR offR shL shR turn'.split(' ');
+const TASKS = 'indL mirror shL gas offL left right lane stop indR shR offR turn'.split(' ');
 const STEERING = { steer: 'left', moreL: 'left', moreR: 'right' };
 const tasksOf = (log) => log.map(([, task]) => task);
 
@@ -61,11 +61,51 @@ test('the intro works on small invented towns, with a manual gearbox and for a s
 
 test('the next thing only comes after the player has managed the one before', () => {
   boxTown(3);
-  for (const cue of ['gas', 'left', 'right', 'stop', 'indL', 'offL', 'indR', 'offR', 'shL', 'shR']) {
-    const { I, log } = learnIntro({ ignores: [cue], watchesRoad: !['left', 'right'].includes(cue), seconds: 45 });
+  for (const cue of ['indL', 'mirror', 'shL', 'gas', 'offL', 'left', 'right', 'stop', 'indR', 'shR', 'offR']) {
+    const { I, log } = learnIntro({
+      ignores: [cue],
+      watchesRoad: !['offL', 'left', 'right'].includes(cue),
+      seconds: 45,
+    });
     assert.equal(I.done, false, cue);
     assert.equal(TASKS[Math.max(...tasksOf(log).map((task) => TASKS.indexOf(task)))], cue);
   }
+});
+
+test('the car stands at the kerb until the player has signalled, checked the mirror and looked over the shoulder', () => {
+  for (const use of [() => boxTown(3), () => useTown('offenbach')]) {
+    use();
+    const { I } = learnIntro({ until: ({ task }) => task === 'gas' });
+    assert.equal(P.v, 0);
+    assert.ok(P.ind < 0, 'the signal is still on when the car sets off');
+    assert.ok(I.off > 0.2 && !SIM.offroad, `${I.off.toFixed(2)} m to the right of the line, on the road`);
+    startIntro();
+    steps(5, { gas: true });
+    assert.deepEqual([INTRO.now.task, P.v], ['indL', 0], 'the gas alone does not move the car');
+  }
+});
+
+test('a signal that goes off before the shoulder look is asked for again', () => {
+  boxTown(3);
+  const { I } = learnIntro({ until: ({ task }) => task === 'shL' });
+  playerAction('indL');
+  steps(0.1, {});
+  assert.deepEqual([I.task, I.cue, I.step], ['indL', 'indL', 1]);
+  assert.ok(learnIntro().I.done);
+});
+
+test('a player who loses the line while setting off sets off again, with signal and looks', () => {
+  boxTown(3);
+  let slipped = false;
+  const { I, log } = learnIntro({
+    each: (now) => {
+      if (now.task !== 'gas' || slipped || P.v < 2) return;
+      slipped = true;
+      EX.crash = { de: 'Kollision', en: 'Collision', t: EX.t };
+    },
+  });
+  assert.ok(slipped && I.done);
+  assert.deepEqual(tasksOf(log), [...TASKS.slice(0, 4), ...TASKS]);
 });
 
 test('running out of road or standing still by itself does not count as braking', () => {
@@ -79,7 +119,7 @@ test('running out of road or standing still by itself does not count as braking'
     },
   });
   assert.ok(stood > 0, 'the car was put back and stood still');
-  assert.ok(!tasksOf(log).includes('indL'));
+  assert.ok(!tasksOf(log).includes('indR'));
   assert.equal(I.done, false);
 });
 
@@ -111,7 +151,7 @@ test('only the brake pedal counts as braking, not the handbrake', () => {
   const pull = ({ task }) => task === 'stop' && ignores.length && P.v > 5 && !P.hand && playerAction('hand');
   const { I, log } = learnIntro({ ignores, heldGas: false, seconds: 60, each: pull });
   assert.equal(I.task, 'stop');
-  assert.ok(!tasksOf(log).includes('indL'));
+  assert.ok(!tasksOf(log).includes('indR'));
 
   let stood = false;
   const pedal = learnIntro({
@@ -135,7 +175,7 @@ test('every press of an analogue brake that stops the car counts, however gentle
     let stood = 0;
     steps(20, { pad: { brake } }, () => (stood += P.v < 0.05 ? DT : 0));
     assert.ok(stood > 1, `${brake}: the car stops`);
-    assert.deepEqual([I.task, I.again], ['indL', null], `${brake}: and the step is done`);
+    assert.deepEqual([I.task, I.again], ['indR', null], `${brake}: and the step is done`);
   }
 });
 
@@ -145,7 +185,7 @@ test('switching to the other side does not cancel the indicator, and the prompt 
   const asked = new Set();
   const { I } = learnIntro({
     ignores: ['offL', 'offR'],
-    seconds: 60,
+    seconds: 8,
     each: (now) => {
       if (now.task !== 'offL') return;
       if (!switched) playerAction('indR');
@@ -177,12 +217,17 @@ test('a prompt gets its tick when the thing is managed, not when another prompt 
   const other = { offL: 'indR', offR: 'indL' };
   let switched = 0;
   const flip = (I) => other[I.cue] && switched++ < 4 && playerAction(other[I.cue]);
-  const sides = ticksOf({ ignores: ['offL', 'offR'], seconds: 60, each: flip });
+  const sides = ticksOf({ ignores: ['offL', 'offR'], seconds: 8, each: flip });
   assert.ok(switched > 4 && !sides.some(({ id }) => other[id]), 'the indicator is still on');
 
-  const pull = (I) => I.task === 'stop' && P.v > 5 && !P.hand && playerAction('hand');
+  let pulled = 0;
+  const pull = (I) => {
+    if (I.task !== 'stop' || P.v <= 5 || P.hand) return;
+    playerAction('hand');
+    pulled++;
+  };
   const handbrake = ticksOf({ ignores: ['stop'], heldGas: false, seconds: 60, each: pull });
-  assert.ok(P.hand && !handbrake.some(({ id }) => id === 'stop'), 'the brake was not used');
+  assert.ok(pulled && !handbrake.some(({ id }) => id === 'stop'), 'the brake was not used');
 
   const managed = new Set();
   for (const delay of [0.4, 0.8])
@@ -190,7 +235,21 @@ test('a prompt gets its tick when the thing is managed, not when another prompt 
       managed.add(id);
       if (STEERING[id]) assert.ok(drift < 1, `${id}: the car is on the line again`);
     }
-  for (const id of ['gas', 'left', 'right', 'stop', 'indL', 'offL', 'indR', 'offR', 'shL', 'shR', 'slow', 'steer'])
+  for (const id of [
+    'indL',
+    'mirror',
+    'shL',
+    'gas',
+    'offL',
+    'left',
+    'right',
+    'stop',
+    'indR',
+    'shR',
+    'offR',
+    'slow',
+    'steer',
+  ])
     assert.ok(managed.has(id), id);
 });
 
@@ -375,7 +434,7 @@ test('the intro street is empty, and every way out of the intro leads to a norma
 
 test('a retry that has just begun does not pull the car back once the player drives somewhere else', () => {
   boxTown(3);
-  startIntro();
+  learnIntro({ until: ({ task }) => task === 'left' });
   while (P.v < 5) steps(DT, { gas: true });
   while (!EX.fade) steps(DT, { gas: true, left: true });
   assert.equal(EX.fade.at, null, 'the picture is still going dark');

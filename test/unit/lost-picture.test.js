@@ -5,8 +5,8 @@ import { SIM } from '../../js/core/state.js';
 import { EX } from '../../js/sim/examiner.js';
 import { AP } from '../../js/sim/autopilot.js';
 import { P } from '../../js/sim/player.js';
-import { driveStep, jumpToSpot, startSimDrive } from '../../js/sim/drive.js';
-import { placeOnRoad, resumePoint, stepsLeft } from '../../js/app/lost-picture.js';
+import { driveStep, jumpToSpot, placeOnRoad, startSimDrive } from '../../js/sim/drive.js';
+import { resumePoint, stepsLeft } from '../../js/app/lost-picture.js';
 import { town } from '../helpers/game.js';
 
 const SECONDS = 240;

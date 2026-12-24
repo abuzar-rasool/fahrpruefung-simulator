@@ -4,6 +4,7 @@ import { EX, exSummary } from '../sim/examiner.js';
 import { P } from '../sim/player.js';
 import { placeText, whereabouts } from '../core/whereabouts.js';
 import { busEmit, busOn } from '../core/events.js';
+import { isOnboardingDone, loadProgress, saveProgress } from '../core/learning.js';
 import { bindUiSounds, uiAudioUnlock, uiMusic, uiSfx } from '../audio/uisfx.js';
 import { $, $$, $1, bi, biPair, isEn, pick } from './dom.js';
 import { camNoteRender, fillKeys, remapCancel, renderKeys, saveOpt } from './settings.js';
@@ -11,11 +12,11 @@ import { JUDGE_RULE, JUDGE_TITLE, NB, clockText, countText } from './verdict.js'
 import { obOpen } from './onboard.js';
 import { cameraAsked, cameraKnown, lookForCamera } from './camera-offer.js';
 import { keepSeedOnce, routeMeta } from './seedui.js';
-import { driveName } from './modes.js';
+import { KEPT_NAME, driveName } from './modes.js';
 import { bindHome, refreshHome } from './home.js';
 import { mountIcons } from './icons.js';
 import { bindPractice, closePractice, openPractice } from './practice-list.js';
-import { bindStart, closeStart, driveFrom, openStart } from './start-screen.js';
+import { bindStart, closeStart, driveFrom, openStart, startWithHints } from './start-screen.js';
 import { APP } from './actions.js';
 import { testFromHere } from './test-here.js';
 import { bindLastStop } from './last-stop.js';
@@ -199,7 +200,7 @@ async function askForCamera() {
   await cameraKnown();
   const { classList } = root();
   if (!menuOpen() || classList.contains('booting') || classList.contains('consent-open')) return;
-  if (cameraAsked()) obOpen({ first: true });
+  if (cameraAsked() && isOnboardingDone(loadProgress())) obOpen({ first: true });
 }
 
 function reloadStaleReturn() {
@@ -236,11 +237,17 @@ function bindBoot() {
   window.addEventListener('glowlane:lang', (ev) => setLang(ev instanceof CustomEvent ? ev.detail : ''));
 }
 
+function hintsShown() {
+  const progress = loadProgress();
+  if (progress.hintsFirst) saveProgress({ ...progress, hintsFirst: false });
+}
+
 function bindProgress() {
   busOn('driveStart', (mode) => {
     uiMusic(false);
     SIM.opt.lastMode = mode;
     saveOpt();
+    if (mode === 'exam' || mode === 'train') hintsShown();
   });
   busOn('reportViewed', (r) => {
     uiSfx(r.verdict === 'pass' ? 'pass' : r.verdict === 'fail' ? 'fail' : 'select');
@@ -251,6 +258,7 @@ function bindProgress() {
     recommendCamera();
     if (!root().classList.contains('booting') && $('ob').hidden) uiMusic(true);
     focusMenuSoon();
+    askForCamera();
   });
   busOn('pause', (on) => {
     uiSfx(on ? 'whoosh' : 'back');
@@ -294,7 +302,7 @@ export function otherDrive({ mode, lesson, freeSpot } = SIM) {
 
 function pauseFill() {
   const practice = SIM.mode === 'train' || SIM.mode === 'free';
-  const name = driveName(SIM);
+  const name = EX.test ? KEPT_NAME : driveName(SIM);
   const street = placeText(whereabouts(P.e, P.es));
   const place = (street[0] ? street : routeMeta().place).map(escHtml);
   const time = clockText(EX.t) + NB;
@@ -305,7 +313,7 @@ function pauseFill() {
   const faults = pauseFaults(practice);
   $('pFaults').innerHTML = bi(faults[0], faults[1]);
   $('pFaults').hidden = SIM.mode === 'demo';
-  $('bPauseRestart').hidden = !practice;
+  $('bPauseRestart').hidden = !practice || !!EX.test;
   const other = otherDrive();
   $('bPauseSpot').hidden = !other;
   if (other) $('pauseSpotT').innerHTML = biPair(other === 'practice' ? OTHER_EXERCISE : OTHER_START);
@@ -411,7 +419,7 @@ export function bindScreens() {
   bindStart();
   bindLastStop();
   bindPractice();
-  Object.assign(APP, { openStart, openPractice, driveFrom });
+  Object.assign(APP, { openStart, openPractice, driveFrom, startWithHints });
   $('bPauseSpot').addEventListener('click', () => {
     const other = otherDrive();
     if (other === 'practice') openPractice();

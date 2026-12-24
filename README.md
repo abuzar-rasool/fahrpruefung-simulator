@@ -15,7 +15,7 @@
 
 </div>
 
-You need a computer and nothing else. New here? The game starts with an introduction of two minutes.
+You need a computer and nothing else. New here? Your first drive takes two minutes and shows you how to set off, steer, brake and turn.
 
 - **Take a mock test.** An examiner gives directions for up to 30 minutes, on a new route each time.
 - **Meet typical traffic.** A mock test brings up to six situations, for example a car from the right.
@@ -23,7 +23,7 @@ You need a computer and nothing else. New here? The game starts with an introduc
 - **Practise one topic,** for example roundabouts, left turns or the Autobahn.
 - **Train at real junctions** where official statistics record many accidents.
 - **Turn your head to look.** A webcam sees when you check your mirrors and blind spots.
-- **Learn from the report.** It shows each mistake and what to practise next.
+- **Learn from the report.** It shows each mistake and what to practise next. After a failed test you can keep driving on the same route.
 
 You drive in **Offenbach am Main** (TÜV Offenbach), **Frankfurt am Main** (TÜV Kalbach, Rebstock, Innenstadt), **Paderborn** (TÜV Paderborn) and **Bamberg** (TÜV Bamberg).
 
