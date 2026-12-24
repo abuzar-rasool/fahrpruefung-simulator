@@ -16,6 +16,7 @@ import { placeBoxes } from './bays.js';
 import { completeTasks } from './exam-tasks.js';
 import { autobahnSeconds, planExam, roadSeconds } from './exam-route.js';
 import { OpenList } from './open-list.js';
+import { junctionsOf } from './starts.js';
 import { giveRingsTheWay } from './roundabouts.js';
 import { markSignalCrossings } from './signal-crossings.js';
 import { markSolids, openForWays, sizesOf } from './road-lines.js';
@@ -89,6 +90,7 @@ export const MAP = {
   parks: [],
   route: [],
   turnBans: [],
+  trained: [],
   info: {},
   drives: [],
 };
@@ -153,6 +155,7 @@ function generateMap(seed, attempt) {
   M.role = {};
   M.route = [];
   M.turnBans = [];
+  M.trained = [];
   M.info = {};
   const R = mulberry32((seed * 7919 + (attempt || 0) * 104729 + 13) | 0);
   const rr = (a, b) => a + (b - a) * R();
@@ -1104,6 +1107,7 @@ function realLayout(T, seed, h) {
     }
   }
   M.info = { mir: 1, cols: [], rows: [], rt: [], town: T.id, attribution: T.attribution };
+  M.trained = junctionsOf(T).map(({ at }) => at);
   if (city) Object.assign(M.info, { city: true, big: true });
   if (T.testArea > 0) M.info.testArea = T.testArea;
   if (T.worldBake) Object.assign(M.info, { worldBake: true, centres });
