@@ -825,6 +825,10 @@ function rollsOn(W) {
   return W.acc < 0 ? (W.v * W.v) / (-2 * W.acc) : Infinity;
 }
 const learnerStandsShortOfPath = (W, r) => W.s + W.len / 2 + rollsOn(W) < r[0];
+function learnerWaitsToTurn(W, c) {
+  const r = c.node.cr[c.id + '|' + W.conn.id];
+  return !!r && yieldsTo(W.conn, c) && learnerStandsShortOfPath(W, r);
+}
 
 const ROOM_SLOW = 2.5;
 const ROOM_PATIENCE = 25;
@@ -841,6 +845,7 @@ function exitRoomFrom(c, W, ln, held) {
     if (W.jx) {
       const pc = W.conn;
       if (!pc || pc.node !== c.node || pc.out !== c.out || pc.outIdx !== c.outIdx) return 1e9;
+      if (learnerWaitsToTurn(W, c)) return 1e9;
       return W.s - pc.poly.len - half + W.v;
     }
     if (W.e !== c.out || W.dir !== c.outIdx || W.es == null) return 1e9;
@@ -1349,6 +1354,7 @@ export function mustWait(v, n, c, front, dt, room = true) {
     if (W.jn === n) {
       if (!W.conn) return false;
       if (stuckInside(W) && v.v < 0.3) return false;
+      if (W.isPlayer && learnerWaitsToTurn(W, c)) return false;
       if (convergingLanes(c, W.conn)) return W.isPlayer || v.isGhost || !pastConverging(c, W);
       if (W.isPlayer && sameExit(c, W.conn)) return roomBehind(v, c, W) < BESIDE.letsIn;
       if (W.isPlayer && !n.cr[c.id + '|' + W.conn.id] && W.conn.in === c.out && tightPair(c, W.conn))
