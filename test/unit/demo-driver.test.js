@@ -57,6 +57,26 @@ test('the demo drive signals in time when only a short street lies before the tu
   assert.ok(driven >= CITIES.length, `only ${driven} places`);
 });
 
+test('the demo drive signals its turn in time when the road is narrow shortly before', () => {
+  let driven = 0;
+  const plain = ({ in: e }) => !e.oneway && !e.noAI && !e.narrow && !e.bus && !e.lanes && e.zebra == null;
+  for (const { id } of CITIES) {
+    useTown(id);
+    const places = turnsOf(MAP)
+      .filter((c) => signalSide(c) && c.node.type !== 'pass' && !c.lead && !c.appr && !c.closed && plain(c))
+      .filter((c) => c.in.len > 85 && c.in.len < 115);
+    for (const c of evenly(places, 2 * PER_CITY)) {
+      driven++;
+      const middle = c.in.len / 2;
+      c.in.narrow = { s0: middle - 12, s1: middle + 12, side: c.inIdx === 0 ? 1 : -1 };
+      const faults = showTheWay([c], { v: 7, front: lengthOf(c) - 8 });
+      delete c.in.narrow;
+      assert.ok(!faults.some((code) => /^ind/.test(code)), `${id} ${c.id}: ${faults}`);
+    }
+  }
+  assert.ok(driven >= CITIES.length, `only ${driven} places`);
+});
+
 test('the demo drive slows down before a sharp swerve into the next lane', () => {
   let driven = 0;
   const swerve = ({ lead }) => {

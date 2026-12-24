@@ -313,7 +313,7 @@ export function apStep(dt, P) {
       ind = -1;
       exLook('mirror');
       if (d < 12) exLook('shL');
-    } else if (d <= -6 && d > -(nw.s1 - nw.s0 + 26)) ind = d < -(nw.s1 - nw.s0 + 8) ? 1 : 0;
+    } else if (!ind && d < -(nw.s1 - nw.s0 + 8) && d > -(nw.s1 - nw.s0 + 26)) ind = 1;
   }
   if (AP.off > 0 && g.e.id === START.edge && !g.conn) {
     off = AP.off * (1 - smooth(clamp((g.s - AP.s0) / 12, 0, 1)));
