@@ -350,18 +350,19 @@ function indicating(side) {
   P.ind = side;
 }
 
-test('a lane change keeps the indicator on: the wheel goes 75 degrees right, 75 degrees left, then back to centre', () => {
+test('a lane change, small corrections and a bend keep the indicator on: the wheel stays below a quarter turn', () => {
   indicating(1);
   steerTo(75, 0.6);
   steerTo(-75, 0.6);
   steerTo(0, 0.6);
-  assert.equal(P.ind, 1);
-});
-
-test('small steering corrections keep the indicator on, also a 70 degree steer that the old 63 degree limit cancelled', () => {
+  assert.equal(P.ind, 1, 'lane change');
   indicating(-1);
   for (const deg of [-20, 10, -30, 0, -70, 0]) steerTo(deg, 0.4);
-  assert.equal(P.ind, -1);
+  assert.equal(P.ind, -1, 'corrections');
+  steerTo(-75, 3);
+  assert.ok(degrees(Math.abs(P.h)) > 25, `the bend turned the car by ${degrees(Math.abs(P.h)).toFixed(0)} degrees`);
+  steerTo(0, 0.6);
+  assert.equal(P.ind, -1, 'bend');
 });
 
 test('after a real turn the indicator goes off when the wheel comes back near the centre', () => {

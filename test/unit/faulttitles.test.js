@@ -75,24 +75,15 @@ test('every fault code the examiner can give has a short title in German and Eng
   assert.deepEqual(missing, [], 'add a short title to FAULT_TITLES in js/ui/faulttitles.js');
 });
 
-test('every short fault title has at most five words in each language', () => {
+test('every short fault title fits its card: one to five words and at most 24 characters in each language', () => {
   const titles = [
     ...Object.values(FAULT_TITLES),
     ...Object.values(TITLE_VARIANTS).flatMap((list) => list.map(([, de, en]) => [de, en])),
   ];
-  for (const [de, en] of titles) {
-    assert.ok(words(de) >= 1 && words(de) <= 5, de);
-    assert.ok(words(en) >= 1 && words(en) <= 5, en);
+  for (const title of titles) {
+    assert.equal(title.length, 2);
+    for (const t of title) assert.ok(t.trim() && words(t) <= 5 && t.length <= 24, t);
   }
-});
-
-test('every short fault title has at most 24 characters in each language', () => {
-  const titles = [
-    ...Object.values(FAULT_TITLES),
-    ...Object.values(TITLE_VARIANTS).flatMap((list) => list.map(([, de, en]) => [de, en])),
-  ];
-  const long = titles.flat().filter((t) => t.length > 24);
-  assert.deepEqual(long, []);
 });
 
 test('every fault code has an icon that exists', () => {
