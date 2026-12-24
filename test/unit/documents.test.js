@@ -14,7 +14,7 @@ const FOLDERS = new Set(FILES.flatMap((file) => file.split('/').map((_, i, parts
 const NAMES = new Set(FILES.map((file) => path.posix.basename(file)));
 
 const HISTORY = 'CHANGELOG.md';
-const DOCUMENTS = FILES.filter((file) => /^(docs\/|\.github\/)?[^/]+\.md$/.test(file));
+const DOCUMENTS = FILES.filter((file) => /^((docs\/|\.github\/)?[^/]+|skills\/[^/]+\/SKILL)\.md$/.test(file));
 const GUIDES = DOCUMENTS.filter((file) => file !== HISTORY);
 
 const withoutCode = (text) => text.replace(/^```[\s\S]*?^```/gm, '').replace(/`[^`\n]*`/g, '');
