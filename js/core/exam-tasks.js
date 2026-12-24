@@ -135,8 +135,10 @@ function onTheRoute(plan, route, kind, places) {
   const seen = new Map(places.map((p) => [p.k, p]));
   const spots = [];
   route.forEach((st, k) => {
-    const place = seen.get(plan.stateAfter(route.slice(0, k + 1)));
-    if (place && k > 3 && !st.task && !st.goal && !st.back) spots.push([k, place]);
+    const way = route.slice(0, k + 1);
+    const place = seen.get(plan.stateAfter(way));
+    if (place && k > 3 && !st.task && !st.goal && !st.back && plan.secondsOf(way) > FIRST_TASK_S)
+      spots.push([k, place]);
   });
   for (const [k, place] of shuffled(R, spots)) {
     const first = route.findIndex((st) => st.leg === route[k].leg);
