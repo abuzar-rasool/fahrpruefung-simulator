@@ -79,6 +79,17 @@ test('a hidden tab pauses the drive and is silent until it is shown again', ONE_
   await hide(false);
   await g.page.waitForFunction(() => audio.ctx.state === 'running', null, POLL);
   assert.equal(await g.page.evaluate(() => SIM.state), 'pause', 'the learner decides when to go on');
+  const late = await g.page.evaluate(async () => {
+    const { ctx } = audio;
+    await ctx.suspend();
+    ctx.resume();
+    for (const from = performance.now(); performance.now() - from < 200;);
+    Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    await new Promise((done) => setTimeout(done, 1000));
+    return ctx.state;
+  });
+  assert.equal(late, 'suspended', 'sound that was still starting stays silent, too');
   assert.deepEqual(g.errors, []);
 });
 
