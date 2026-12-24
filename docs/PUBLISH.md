@@ -31,6 +31,7 @@ You need written permission first: see the licence. Then run `npm run build` and
 
 - `?town=offenbach&city=1&route=exam&seed=123`: a fixed route in Offenbach. `seed` without a town opens a made-up
   practice town.
+- `?world=rhein-main&place=frankfurt-start`: the joined map of Frankfurt and Offenbach, with a place from `js/data/places.js`.
 - `?nointro`: no introduction on the first visit.
 
 ## Browsers

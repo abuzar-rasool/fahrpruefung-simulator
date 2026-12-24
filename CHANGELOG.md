@@ -7,6 +7,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 ### New
 - **Cyclists against a one-way street.** Where a sign allows it, a cyclist may come towards you. Keep right and slow down. From your right they go first.
 - **Version on the loading screen.** A small number at the bottom shows which version you play. This helps when you report a fault.
+- **Frankfurt and Offenbach are one map.** Drive from one city to the other. The map loads while you drive.
 
 ### Better
 - **Every pull-out counts.** The examiner wants signal, mirror and shoulder check each time you pull out, also after a stop at the kerb and after the emergency stop. *With hints* reminds you.
