@@ -172,6 +172,29 @@ jobs:
         with:
           path: ${{ env.RAW }}
           key: city-raw-${{ matrix.city }}-${{ github.run_id }}
+      - name: Make the cells of a connected map
+        if: ${{ !cancelled() && matrix.cells && matrix.copy == 1 }}
+        env:
+          NODE_OPTIONS: --max-old-space-size=20000
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/cells"
+          graph="$RUNNER_TEMP/build/$CITY/graph.json"
+          {
+            date
+            node tools/split_world.js "$graph" "$RUNNER_TEMP/cells/$CITY"
+            date
+            node tools/check_world.js "$graph" "$RUNNER_TEMP/cells/$CITY"
+            date
+          } 2>&1 | tee "$RUNNER_TEMP/cells/cells.log"
+          du -sh "$RUNNER_TEMP/cells/$CITY" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Keep the cells for three days
+        if: ${{ !cancelled() && matrix.cells && matrix.copy == 1 }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: cells-${{ matrix.city }}
+          path: ${{ runner.temp }}/cells
+          retention-days: 3
 
   compare:
     name: Compare builds of the same city

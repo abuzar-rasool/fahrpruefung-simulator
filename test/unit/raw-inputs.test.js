@@ -106,13 +106,14 @@ test('a step runs again, with all steps after it, when a raw file it read has ch
 });
 
 test('the same city can be built twice, an unknown one stops the run', () => {
-  assert.deepEqual(buildList('bamberg, berlin bamberg', ['bamberg', 'berlin']), [
-    { city: 'bamberg', copy: 1 },
-    { city: 'berlin', copy: 1 },
-    { city: 'bamberg', copy: 2 },
+  const known = [{ id: 'bamberg' }, { id: 'berlin', cities: [{}] }];
+  assert.deepEqual(buildList('bamberg, berlin bamberg', known), [
+    { city: 'bamberg', copy: 1, cells: false },
+    { city: 'berlin', copy: 1, cells: true },
+    { city: 'bamberg', copy: 2, cells: false },
   ]);
-  assert.throws(() => buildList('atlantis', ['bamberg']), /No record.*atlantis/);
-  assert.throws(() => buildList(' ', ['bamberg']), /an empty list/);
+  assert.throws(() => buildList('atlantis', known), /No record.*atlantis/);
+  assert.throws(() => buildList(' ', known), /an empty list/);
 });
 
 test('two builds are compared file by file, and only the finished city is offered', (t) => {
