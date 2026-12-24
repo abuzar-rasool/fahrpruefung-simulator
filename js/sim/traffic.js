@@ -2499,11 +2499,17 @@ export function laneIndex(e, idx, lat, prev) {
 }
 
 const REENTER = 1.5;
+function headsAlong(P, { out, outIdx }, s) {
+  const { dx, dz } = out.poly.at(s);
+  const along = Math.cos(P.h) * dx + Math.sin(P.h) * dz;
+  return outIdx === 0 ? along > 0 : along < 0;
+}
 function followConn(P, loc) {
   const c = MAP.info.city && P.jx && P.jx.conn;
   if (!c || !loc || loc.e === c.out) return loc;
   const pr = c.out.poly.project(P.x, P.z);
-  return pr.dist <= c.out.hw + CONN_KEEP.out ? { e: c.out, s: pr.s, d: pr.d, dist: pr.dist } : loc;
+  if (pr.dist > c.out.hw + CONN_KEEP.out || !headsAlong(P, c, pr.s)) return loc;
+  return { e: c.out, s: pr.s, d: pr.d, dist: pr.dist };
 }
 const CONN_KEEP = { end: 2, near: 4, out: 1.5, planned: 2 };
 function stillOnConn(P, e) {

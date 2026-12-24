@@ -5,6 +5,7 @@ import { roadNet } from '../../js/core/exam-route.js';
 import { signalSide } from '../../js/core/roundabouts.js';
 import { hyp } from '../../js/core/util.js';
 import { connFor, describe } from '../../js/sim/examiner.js';
+import { updatePlayerNav } from '../../js/sim/traffic.js';
 import { REAL_TOWNS, realTown } from '../helpers/real-town.js';
 
 const CYCLE = 240;
@@ -113,6 +114,17 @@ const drivenSide = (c) => (sweep(c.poly) > 0 ? 'right' : 'left');
 const turning = (c) =>
   c.turn !== 'straight' && c.poly.len >= SHORTEST_CONNECTION && !['pass', 'roundabout'].includes(c.node.type);
 
+function takenForWrongWay(c) {
+  const [side, out] = [c.turn === 'left' ? -1 : 1, `${c.node.id}>${c.out.id}`];
+  const car = { len: 4.3, v: 3, sv: 3, ind: side, wantOut: out, e: c.in, lastEdge: c.in };
+  for (let s = 0; s <= c.poly.len; s += 0.5) {
+    const { x, z, dx, dz } = c.poly.at(s);
+    updatePlayerNav(Object.assign(car, { x, z, h: Math.atan2(dz, dx) }));
+    if (!car.jx && car.e === c.out && car.fwd > 0 !== (c.outIdx === 0)) return true;
+  }
+  return false;
+}
+
 const REAL_HAIRPINS = { offenbach: ['q3084'] };
 
 for (const id of REAL_TOWNS)
@@ -141,6 +153,14 @@ for (const id of REAL_TOWNS)
       assert.ok(turns.some((c) => sweep(c.poly) < -2.6));
       assert.deepEqual(
         turns.filter((c) => c.turn !== drivenSide(c)).map((c) => `${c.id} ${c.turn}`),
+        [],
+      );
+    });
+    await t.test('nobody who turns sharply is taken for a driver against the traffic of the new street', () => {
+      const sharp = MAP.nodeList.flatMap(carConns).filter((c) => turning(c) && Math.abs(sweep(c.poly)) > 2);
+      assert.ok(sharp.length > 1);
+      assert.deepEqual(
+        sharp.filter(takenForWrongWay).map((c) => c.id),
         [],
       );
     });
