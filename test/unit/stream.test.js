@@ -25,6 +25,7 @@ import {
   STREAM,
   STREAM_LAYER,
   STREAM_RANGE,
+  dropPart,
   showTileDetail,
   streamAdoptObjects,
   streamSquares,
@@ -411,6 +412,25 @@ test('all fixed tiles of the city hang on one frozen group, so a picture passes 
   }
 });
 
+test('the renderer forgets the houses of a tile that is left behind', () => {
+  const mesh = () => new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshLambertMaterial());
+  const detail = new THREE.Group().add(mesh(), mesh());
+  const tile = { detail, shell: mesh(), bytes: 0 };
+  let forgotten = 0;
+  for (const drawn of [...detail.children, tile.shell]) drawn.addEventListener('dispose', () => forgotten++);
+  STREAM.group = new THREE.Group().add(detail, tile.shell);
+  const { bytes } = STREAM.stats;
+  try {
+    dropPart(tile, 'detail');
+    dropPart(tile, 'shell');
+    assert.equal(forgotten, 3);
+    assert.deepEqual([tile.detail, tile.shell, STREAM.group.children.length], [null, null, 0]);
+  } finally {
+    STREAM.group = null;
+    STREAM.stats.bytes = bytes;
+  }
+});
+
 test('road tiles join the frozen city, take the current material of their sample and leave it when far away', () => {
   const scene = new THREE.Scene();
   const samples = new THREE.Group();
@@ -447,10 +467,12 @@ test('road tiles join the frozen city, take the current material of their sample
     assert.equal(STREAM.statics.get('3,0').roads[0].material, sample.material);
     const bytes = STREAM.stats.staticBytes;
     let freed = 0;
+    let forgotten = 0;
     roads[0].geometry.addEventListener('dispose', () => freed++);
+    roads[0].addEventListener('dispose', () => forgotten++);
     STREAM.squares.arrive({ x: 9000, z: 10 });
     assert.equal(STREAM.statics.has('0,0'), false);
-    assert.deepEqual([freed, group.parent], [1, null]);
+    assert.deepEqual([freed, forgotten, group.parent], [1, 1, null]);
     assert.ok(STREAM.stats.staticBytes < bytes);
   } finally {
     STREAM.statics.clear();
