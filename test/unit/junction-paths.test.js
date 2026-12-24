@@ -5,7 +5,8 @@ import { roadNet } from '../../js/core/exam-route.js';
 import { signalSide } from '../../js/core/roundabouts.js';
 import { hyp } from '../../js/core/util.js';
 import { connFor, describe } from '../../js/sim/examiner.js';
-import { updatePlayerNav } from '../../js/sim/traffic.js';
+import { P } from '../../js/sim/player.js';
+import { boxGap, parkedOn, updatePlayerNav } from '../../js/sim/traffic.js';
 import { REAL_TOWNS, realTown } from '../helpers/real-town.js';
 
 const CYCLE = 240;
@@ -125,6 +126,16 @@ function takenForWrongWay(c) {
   return false;
 }
 
+const HALF_CAR = P.wid / 2;
+const isInTheWay = (e, c) =>
+  e.lane.some((lane) => {
+    if (!lane) return false;
+    const { s, dist } = lane.project(c.x, c.z);
+    if (dist > c.len + HALF_CAR) return false;
+    for (let q = Math.max(0, s - c.len); q < Math.min(lane.len, s + c.len); q += 0.25)
+      if (boxGap(c, lane.at(q).x, lane.at(q).z) < HALF_CAR) return true;
+    return false;
+  });
 const REAL_HAIRPINS = { offenbach: ['q3084'] };
 
 for (const id of REAL_TOWNS)
@@ -161,6 +172,15 @@ for (const id of REAL_TOWNS)
       assert.ok(sharp.length > 1);
       assert.deepEqual(
         sharp.filter(takenForWrongWay).map((c) => c.id),
+        [],
+      );
+    });
+    await t.test('a car that keeps to the middle of its lane passes every parked car', () => {
+      const streets = MAP.edgeList.filter((e) => !e.noAI && !e.narrow);
+      const parked = streets.flatMap((e) => parkedOn(e).map((c) => ({ e, c })));
+      assert.ok(parked.length > 100);
+      assert.deepEqual(
+        parked.filter(({ e, c }) => isInTheWay(e, c)).map(({ e }) => e.id),
         [],
       );
     });

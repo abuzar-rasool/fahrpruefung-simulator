@@ -1283,6 +1283,17 @@ function onOtherRoad(e, x, z) {
   }
   return false;
 }
+const PASSING_CAR = { half: 0.9, spare: 0.2 };
+function reachesIntoLane(e, { x, z, h, len, wid }) {
+  const c = Math.cos(h) / 2;
+  const s = Math.sin(h) / 2;
+  const free = PASSING_CAR.half + PASSING_CAR.spare;
+  return [len, -len].some((a) =>
+    [wid, -wid].some((b) =>
+      e.lane.some((lane) => lane && lane.project(x + c * a - s * b, z + s * a + c * b).dist < free),
+    ),
+  );
+}
 function tightBend(e, q) {
   return Math.abs(e.poly.turn(q - 7, q + 7)) > 0.3;
 }
@@ -1540,6 +1551,7 @@ function parkAlong(e, R) {
         brake: false,
         color: CAR_COLORS[Math.floor(R() * CAR_COLORS.length)],
       };
+      if (reachesIntoLane(e, c)) continue;
       if ((!kerbCheck || !kerbCheck(c)) && loweredFree(e, q, sd, PARK_CLEAR)) {
         TR.parked.push(c);
         out.push(c);

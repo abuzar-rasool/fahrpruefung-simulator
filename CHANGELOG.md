@@ -14,6 +14,7 @@ Released versions are tagged `vX.Y.Z` on GitHub. Changes on `main` after the las
 
 ### Fixed
 - **Cyclists do not stand still at a green light any more.** A cyclist who wanted to turn left and found no gap beside a queue stood at the edge of the road, even while the light was green, and passing them could cost you a mistake. Now they ride straight on.
+- **Every parked car leaves room.** In a bend of a narrow one-way street in Offenbach a parked car stood askew and reached into the road, so you could hit it although you kept to your lane.
 
 ## 2.2.1 (2026-12-24)
 
